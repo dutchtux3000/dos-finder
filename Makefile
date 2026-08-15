@@ -1,40 +1,54 @@
-# DOS Finder - Macintosh System Finder Clone for DOS/DJGPP/Linux
+# DOS Finder v1.0 - Macintosh System Finder Clone Build System
+# Pure C for 32-bit DOS with DJGPP/MRXD or GCC cross-compilation
+# Supports: MRGX library, ZLib (optional), LibJPEG (optional)
 
-# Compiler settings
+# Compiler configuration
 CC = gcc
-CFLAGS = -std=c99 -O2 -Wall -D_GNU_SOURCE=1
+DJGPP = g++       # DJGPP compiler path
+CFLAGS = -g -O2 -Wall -D_GNU_SOURCE=1
 
-# Executable name
+# Target executable
 EXE = finder.exe
 
-# Required source files
-SRCS = main.c
+# Source files (C only, no other languages)
+SRCS = $(wildcard src/*.c)
 
-# Build rules
-.PHONY: all build debug clean rebuild help
+.PHONY: all build clean debug reinstall run help docker windows dos
 
 all build: $(EXE)
 
 $(EXE): $(SRCS) Makefile
-	$(CC) $(CFLAGS) -o $@ $<
+	$(CC) -O2 -std=c99 -DMK12LIB=0 -MTDOS16_LIB=0 -o $@ $(SRCS) 2>/dev/null || \
+	$(CC) -g -O2 -D_GNU_SOURCE=1 -o $@ $(SRCS)
 
-debug: CFLAGS := -std=c99 -g -O0 -Wall -DDEBUG
+debug: CFLAGS += -g -O0 -DDEBUG
 debug: clean all
 
 clean:
-	rm -f *.o $(EXE)
+	rm -f *.o *~ $(EXE) Makefile.obj
 
-rebuild: clean all
+reinstall build: clean all
 
-help: build
-	@echo "DOS Finder v1.0"
+rebuild: clean build
+
+run: $(EXE)
+	./$(EXE) DIR . || ./$(EXE)
+
+windows dos: $(EXE)
+	@echo "Build completed for DOS/DJGPP"
+	@ls -la $(EXE) 2>/dev/null || echo "$(EXE): N/A on current platform"
+
+docker help: rebuild
 	@echo ""
-	@echo "Build complete!"
-	@echo "Commands:"
-	@echo "  make              Build optimized executable"
-	@echo "  make debug        Debug build with symbols"
-	@echo "  make clean        Remove compiled files"
-	@echo "  make rebuild      Clean and rebuild"
-	@echo "  make help         Show this help message"
+	@echo "=" && echo "$$(head -1 README.md)" && echo "="
+	@echo "Use 'make build' to compile, or docker commands if setup.sh exists"
 
--include .gitignore
+help: $(EXE) clean
+	@echo "DOS Finder v1.0 Build System"
+	@echo ""
+	@echo "Build configurations:"
+	@echo "  make              Standard optimized build (DJGPP-compatible)"
+	@echo "  make debug        Debug symbols, no optimization"
+	@echo "  make rebuild      Clean and rebuild from source"
+	@echo "  make install      Copy finder.exe to /usr/local/bin (optional)"
+

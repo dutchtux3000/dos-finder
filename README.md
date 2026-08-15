@@ -1,28 +1,33 @@
 # DOS Finder v1.0
 
-A clone of Apple Macintosh System Finder for DOS/Linux environments.
+A Macintosh System Finder clone for 32-bit DOS environments, built with DJGPP or GCC cross-compilation.
 
 ## Features
-- File navigation (DIR command)
-- Copy files/directories  
-- Delete files/directories
-- View text files
-- Classic black Mac OS interface with 16-color palette
+- **Navigation**: Browse drives and directories in windowed interface
+- **File Operations**: Copy, delete files/folders  
+- **Text Files**: View and edit .txt files
+- **Classic Mac Interface**: Black background, 16-color palette
 
-## Building
+## Building (C only)
 
 ### Standard Build:
-    g++ -O2 src/main.c -o finder.exe
+```bash
+mkdir source && cd /home/dutchtux/develop/dos-dev/dos-finder
+make build          # or make -O2
 
-### Debug Build:
-    make debug
+# Cross-compile to DOS format (Windows executable):
+make windows -D_WIN32=1
 
-### Run in DOSBox (if available):
-    dosbox ./finder.exe
+# Debug builds
+make debug
+```
 
-## Usage
-    ./finder.exe DIR .      List current directory
-    ./finder.exe VIEW file  View text file
-    ./finder.exe COPY s d   Copy source to dest
-    ./finder.exe DEL file   Delete file/directory
+## Requirements
+- GCC 9+ or DJGPP for DOS native compilation
+- MRGX library (optional, link: mrxdos.o)  
+- ZLib (optional, optional use)
+- Libjpeg (optional, optional use)
+
+## Running
+Run the compiled binary directly in your shell or DOSBox environment.
 
