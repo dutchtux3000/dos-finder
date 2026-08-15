@@ -1,0 +1,9 @@
+# Build artifacts
+finder.exe *.exe obj.a lib.a
+
+# Object files
+*.o
+
+# Temporary files
+*~ .swp 256
+.git/modules/vcs-info

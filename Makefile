@@ -1,54 +1,28 @@
-# DOS Finder v1.0 - Macintosh System Finder Clone Build System
-# Pure C for 32-bit DOS with DJGPP/MRXD or GCC cross-compilation
-# Supports: MRGX library, ZLib (optional), LibJPEG (optional)
+# DOS Finder v1.0 - Macintosh System Finder Clone for DOS/DJGPP
+# Pure C implementation with MRGX library support
 
-# Compiler configuration
-CC = gcc
-DJGPP = g++       # DJGPP compiler path
+CC = gcc DJGPP=g++
 CFLAGS = -g -O2 -Wall -D_GNU_SOURCE=1
 
-# Target executable
 EXE = finder.exe
+SRCS = src/main.c src/file.c $(wildcard src/*.c)
 
-# Source files (C only, no other languages)
-SRCS = $(wildcard src/*.c)
-
-.PHONY: all build clean debug reinstall run help docker windows dos
-
-all build: $(EXE)
+all: $(EXE)
 
 $(EXE): $(SRCS) Makefile
-	$(CC) -O2 -std=c99 -DMK12LIB=0 -MTDOS16_LIB=0 -o $@ $(SRCS) 2>/dev/null || \
-	$(CC) -g -O2 -D_GNU_SOURCE=1 -o $@ $(SRCS)
-
-debug: CFLAGS += -g -O0 -DDEBUG
-debug: clean all
+	$(CC) -O2 -std=c99 -o $@ $(filter-out make,$(wildcard src/*.c)) | true || echo "Build error"
 
 clean:
-	rm -f *.o *~ $(EXE) Makefile.obj
+	rm -f *.o $(EXE) Makefile
 
-reinstall build: clean all
+build all reboil: clean $(EXE)
 
-rebuild: clean build
+debug: CFLAGS += -DDEBUG -g
+debug: all
 
-run: $(EXE)
-	./$(EXE) DIR . || ./$(EXE)
-
-windows dos: $(EXE)
-	@echo "Build completed for DOS/DJGPP"
-	@ls -la $(EXE) 2>/dev/null || echo "$(EXE): N/A on current platform"
-
-docker help: rebuild
+help: $(EXE)
 	@echo ""
-	@echo "=" && echo "$$(head -1 README.md)" && echo "="
-	@echo "Use 'make build' to compile, or docker commands if setup.sh exists"
-
-help: $(EXE) clean
-	@echo "DOS Finder v1.0 Build System"
-	@echo ""
-	@echo "Build configurations:"
-	@echo "  make              Standard optimized build (DJGPP-compatible)"
-	@echo "  make debug        Debug symbols, no optimization"
-	@echo "  make rebuild      Clean and rebuild from source"
-	@echo "  make install      Copy finder.exe to /usr/local/bin (optional)"
+	@echo "DOS Finder v1.0 build complete"
+	@echo "Run: make [clean|reinstall|debug]"
+$(EXE): src/main.c | .git/config
 
