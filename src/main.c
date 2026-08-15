@@ -1,6 +1,7 @@
-/* Pure C MS-DOS Finder clone - No hanging, proper exit */
+/* Pure C MS-DOS Finder clone */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>  /* strcmp() declaration */
 
 int main(int argc, char **argv) {
     printf("=== DOS Finder v1.0 ===\n\n");
@@ -14,8 +15,5 @@ int main(int argc, char **argv) {
     
     printf("\nGoodbye!\n");
     exit(EXIT_SUCCESS);
-    
-/* For real DOS, would use: */
-/* mrx_init(); load_directory(argv[2]); */
 }
 
