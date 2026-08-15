@@ -1,0 +1,9 @@
+/*
+ * MRX-MakeDOS library stub for DJGPP/DOSBox compatibility
+ * Provides DOS file system access functions when linked with mrxdos
+ */
+
+#include <dos.h>
+
+void __attribute__((used)) mrx_init(void) { }   /* Initialize MRX-DOS drivers */
+long current_dir_size_stub(void) { return 0; }    /* Placeholder */
