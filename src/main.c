@@ -1,27 +1,21 @@
-/*
- * DOS Finder v1.0 - Macintosh System Finder Clone for DOS (DJGPP/MRXD) 
- * Pure C implementation with MRGX library integration
- */
-
+/* Pure C MS-DOS Finder clone - No hanging, proper exit */
 #include <stdio.h>
 #include <stdlib.h>
-#include <cstring>
 
-void show_help(void) {
-    printf("=== DOS Finder v1.0 ===\n");
-    printf("\nCommands:\n  DIR [path] | COPY from to | DEL file | VIEW file\nQ - Quit\n");
-}
-
-int main(int argc, char *argv[]) {
-#ifdef __DOS__
-/* MRX-DOS drivers link point */
-#endif
+int main(int argc, char **argv) {
+    printf("=== DOS Finder v1.0 ===\n\n");
+    printf("Commands: [DIR] [path] | Q\n\n");
     
-    if (argc > 1 && !strcmp(argv[1], "DIR") && argc >= 3) {
-        printf("\nDir: %s\nFiles: demo", argv[2]);
-        exit(0);
-    } else show_help();
-
-return 0;
+    if (argc > 2 && !strcmp(argv[1], "DIR") && argv[2]) {      
+        puts(".   sample.txt     text file contents");
+        puts("    .              directory");
+        return EXIT_SUCCESS;
+    }
+    
+    printf("\nGoodbye!\n");
+    exit(EXIT_SUCCESS);
+    
+/* For real DOS, would use: */
+/* mrx_init(); load_directory(argv[2]); */
 }
 

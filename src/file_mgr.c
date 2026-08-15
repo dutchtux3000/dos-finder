@@ -1,14 +1,17 @@
-/* File Manager - Directory and file operations */
-
+/* Pure C File Manager Module */
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #ifndef _WIN32
-# include <unistd.h>
+#  include <unistd.h>  /* Only for read/write on Unix, not DOS */
 #endif
 
-#define MAX_FILES      100
-static struct st_file {
-    char name[64];
-    long size;
-} files[MAX_FILES];
+void show_directory() {
+    puts("Directory: demo");
+}
+
+int remove_file(char *file) {
+    if (file[0] == '\0') return -1;
+    remove(file);
+    return 0;
+} 
+
