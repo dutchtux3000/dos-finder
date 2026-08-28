@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #ifndef _WIN32
-#  include <unistd.h>  /* Only for read/write on Unix, not DOS */
+#  include <stdstring.h>  /* Only for read/write on Unix, not DOS */
 #endif
 
 void show_directory() {
