@@ -1,0 +1,64 @@
+# Step 3 — File management
+
+Real file manager: open folder/drive, create folders, copy/move/delete one or many, progress with working Cancel.
+
+Contract: [DESIGN.md](../DESIGN.md) § File manager. PRs: [BUILD-PLAN.md](../BUILD-PLAN.md) **PR8–PR13**. Drag/chrome/list view/keyboard: [UI-SPEC.md](../UI-SPEC.md).
+
+## Volumes
+
+- DOS: `getmntent` for desktop disks; do not probe empty A:/B: at startup. Infinite HD = current/`C:`; Saved HD = `D:` if present.
+- Linux: subdirectories of `dosroot/` named `C`, `D`, …. **`dosroot/C` is DOS `C:\`.**
+- `plat_init` `realpath`s the sandbox **once**. Every later path must remain a prefix of that root. No `$HOME`. Reject `..` and escaping symlinks (`FS_ERR_SANDBOX`).
+
+## Folder windows
+
+Live `FolderModel` (max 512 entries, 8 open folder windows). Default **icon view** on `UI_ICON_GRID_*`. **List view** (PR9) is per-window: columns Name (16×16 + label), Size, Kind (`Folder`/`Text`/`Application`/`Document`), Date `MM/DD/YY`; header click sorts; Shift-click is a **range**; no list-view marquee. Info strip: `n items    xK in disk    yK available`. One window per path (raise if already open).
+
+Selection: click (single), shift-click (union), marquee on empty content. Double-click: folder/volume opens; documents wait for Step 4 (PR9 Alerts “Not a folder” until PR12).
+
+Open in PR11: **selected folder/volume only**. Empty selection: Alert “Select a folder to open.” SFGetFile is **PR13**.
+
+## Keyboard walking (PR10)
+
+Arrows move the **selection** (inverted icon or list row) on the desktop or the frontmost folder. Shift+arrows extend (icon: union in that direction; list: range). Enter / Ctrl+O opens. Esc **clears selection**. Type-to-select skipped. Tab among windows skipped. Editor owns keys when a document is frontmost. See [DESIGN.md](../DESIGN.md) § Keyboard icon walking.
+
+9th folder window: Alert **“Too many windows to open.”** and refuse.
+
+## Naming (8.3 only)
+
+- **New Folder:** `NEWFOLDR`, `NEWFOLD1`…`NEWFOLD9`, `NEWFOL10`…`NEWFOL99`. Display = directory entry. No “Empty Folder”.
+- **Duplicate:** `NAME.EXT` → `NAME.001`…`999` (replace extension; directories included). Collision loop. Not `COPYOF~1`.
+
+## Copy / move / delete
+
+Primary UI: **icon drag-and-drop** (Key Decision 21) plus File → Copy To… / Move To… / Delete….
+
+| Op | Rule |
+| --- | --- |
+| Copy | Drag onto folder/volume/folder icon, or Copy To… (choose-folder picker, PR13) |
+| Move | `rename` same volume; else copy+delete. Unmodified drag: move same letter, copy across |
+| Delete / Trash drop | Confirm, then immediate recursive unlink/rmdir |
+
+**Prescan** includes directories; create empty dirs; detect copy-into-self.
+
+**Progress:** determinate bar (bytes, or counts if only empty dirs). Pump **`GrEventRead` + `GrEventCheck`** only. Cancel: leave completed dest; unlink partial current file; do **not** delete unmoved sources. Overwrite Confirm per name; Esc aborts the **whole** op. No “Yes to all”.
+
+`ops.c` uses POSIX `open`/`read`/`write`/`rename`/`unlink`/… Copy buffer 32 KiB static.
+
+## Errors
+
+Map `errno` to Alert copy ([DESIGN.md](../DESIGN.md) error table). Do not spawn `.EXE`/`.COM`/`.BAT`.
+
+## Tests
+
+`make test-fs`: `tests/fs_test.c` + `src/fs/*.c` + `plat_linux.c` + `plat_common.c` — **no** MGRX, **no** `plat_clip.c`. Must reject `dosroot/C/../../etc/passwd`. Empty-dir copy covered.
+
+## Acceptance (live `FolderModel`)
+
+- [ ] Double-click System Tools / volume lists **real** `dosroot/C` (Linux) = DOS `C:\` under DOSBox.
+- [ ] New Folder (`NEWFOLDR`…) appears and survives refresh.
+- [ ] List view: Name/Size/Kind/Date, header sort, per-window mode, View menu.
+- [ ] Keyboard icon walking: arrows, Shift-extend, Enter opens, Esc clears; no type-to-select.
+- [ ] Multi-select; drag-and-drop (4 px, move-vs-copy); Copy To… / Move To…; Delete; Progress with working Cancel.
+- [ ] Overwrite Confirm; Esc aborts the whole op; errors via Alert.
+- [ ] Linux `../../` fails closed; `make test-fs` passes.

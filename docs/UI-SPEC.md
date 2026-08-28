@@ -1,0 +1,141 @@
+# UI specification — DOS Finder
+
+Authoritative pictures: [references/ui/](references/ui/). Pixel tokens, patterns, and widget behavior come from [DESIGN.md](DESIGN.md) § finderui. If a PNG and this file disagree by ≤2 px, prefer the table below. Dialogs are **centered** on 640×480 (not necessarily the PNG’s absolute x/y).
+
+Toolkit: custom **`finderui`** on MGRX primitives. **Do not use GrGUI.** Paint only `GrBlack()`, `GrWhite()`, and 2-color `GrBitmap` patterns. Font v1: `GrFont_PC8x14` (`PC8x8` allowed in tight strips).
+
+## Visual spec files
+
+| PNG | Chrome to match |
+| --- | --- |
+| `Desktop.png` | Dithered desktop, menu bar, right-column icons, Trash at bottom |
+| `Files Window.png` | Folder chrome, info strip, icon grid, scrollbars, grow box |
+| `Multiple Files Window.png` | Overlap; active striped title vs inactive white title |
+| `Menu.png` | Pulldown border, 2 px shadow, inverted title, dotted disabled Print |
+| `About Dialog.png` | Two-column About + memory bars (**adapt copy**; no Apple marks) |
+| `Alert Dialog.png` | Double-line frame, left icon, default OK ring |
+| `Confirm Dialog.png` | Cancel left, default right; selected-icon invert |
+| `Open Dialog.png` | SFGetFile layout (v1 dir control is a parent-walk **button**, accepted delta) |
+| `Save dialog.png` | Same navigator + “Save this document as:” field |
+| `Text Editor Or Viewer.png` | Document window; File+Edit while editor is frontmost |
+
+**File menu visual delta (Key Decision 22):** screenshot match is **chrome and metrics**, not item-for-item `Menu.png`. v1 keeps Mac order for rows we ship (New Folder, Open, Print disabled, Close, Get Info, Duplicate, Put Away disabled, Eject disabled) and **appends** Copy To…, Move To…, Delete…, Quit. Get Privileges / Page Setup / Print Catalog are **omitted**. Get Info is an Alert.
+
+**View menu (v1, user decision 2026-08-28):** by Icon (default, checked in icon view), by Name, by Size, by Kind, by Date. The last four switch the **frontmost folder window** to list view and set sort. Desktop frontmost: by Icon checked; list items disabled. No screenshot for list view — homage spec in this file.
+
+**Menu glyph:** original **12×12 “DF” monogram**, not a fruit.
+
+## Pixel metrics (`ui_metrics.h`)
+
+Logical pixels at 640×480.
+
+| Token | Px | Notes |
+| --- | --- | --- |
+| `UI_SCREEN_W` / `UI_SCREEN_H` | 640 / 480 | requested mode |
+| `UI_MENUBAR_H` | 20 | white; 1 px black rule inside the 20 |
+| `UI_MENU_PAD_X` | 8 | |
+| `UI_TITLEBAR_H` | 19 | |
+| `UI_CLOSEBOX` | 11 | 4 px from inner left, 3 px from title top |
+| `UI_CLOSEBOX_INSET` | 4 | |
+| `UI_INFOSTRIP_H` | 16 | “n items … K in disk … K available” |
+| `UI_SCROLL_W` | 16 | |
+| `UI_GROWBOX` | 16 | overlaps both bars, bottom-right |
+| `UI_ARROW` | 16 | scrollbar arrow button |
+| `UI_FRAME` | 1 | black outer frame |
+| `UI_WINDOW_MIN_W` / `_H` | 128 / 80 | |
+| `UI_ICON` | 32 | 32×32 1-bit + mask |
+| `UI_ICON_LABEL_H` | 24 | |
+| `UI_ICON_GRID_W` / `_H` | 80 / 64 | folder icon cells |
+| `UI_DESK_RIGHT` / `UI_DESK_GAP` | 8 / 8 | |
+| `UI_SHADOW` | 2 | drop shadow offset |
+| `UI_DIALOG_FRAME` | 3 | black, white, black |
+| `UI_BTN_H` / `UI_BTN_W` | 20 / 62 | |
+| `UI_DEFAULT_RING` | 3 | extra outline around default button |
+| `UI_MENU_ITEM_H` / `UI_MENU_SEP_H` | 16 / 6 | |
+| `UI_MENU_MIN_W` | 160 | |
+| `UI_CMDGLYPH_W` | 8 | Command stand-in |
+| `UI_DIALOG_W` | 420 | Alert/Confirm |
+| `UI_DIALOG_H_ALERT` / `_CONFIRM` | 140 / 140 | |
+| `UI_DIALOG_ICON` | 32 | |
+| `UI_DIALOG_ICON_X` / `TEXT_X` / `TEXT_Y` | 20 / 64 / 24 | |
+| `UI_DIALOG_BTN_Y_OFF` / `BTN_GAP` | 28 / 16 | |
+| `UI_ROUND_R` | 4 | button corner radius |
+| `UI_PROGRESS_W` / `_H` / `BAR_H` / `BAR_X` | 360 / 120 / 12 / 16 | |
+| `UI_ABOUT_W` / `_H` | 460 / 220 | |
+| `UI_ABOUT_COL_GAP` | 16 | |
+| `UI_ABOUT_BAR_W` / `_H` | 180 / 10 | |
+| `UI_PICKER_W` / `_H` | 420 / 280 | Save is +40 for the name field |
+| `UI_PICKER_LIST_H` | 16 | |
+| `UI_PICKER_DIRBTN_W` / `_H` | 160 / 20 | parent-walk button |
+| `UI_PICKER_BTN_W` | 80 | Eject / Drive / Open / Cancel |
+| `UI_FIELD_H` | 16 | |
+| `UI_SCROLL_THUMB_MIN` | 16 | |
+| `UI_LIST_ROW_H` / `UI_LIST_HEADER_H` | 16 / 16 | list view |
+| `UI_LIST_ICON` | 16 | Name-column icon |
+| `UI_LIST_COL_NAME` / `_SIZE` / `_KIND` / `_DATE` | 200 / 72 / 88 / 72 | Date `MM/DD/YY` |
+| `UI_LIST_ROW_H` / `UI_LIST_HEADER_H` | 16 / 16 | list view |
+| `UI_LIST_ICON` | 16 | Name-column icon |
+| `UI_LIST_COL_NAME` / `_SIZE` / `_KIND` / `_DATE` | 200 / 72 / 88 / 72 | Date `MM/DD/YY` |
+
+Document window default: **440×280** outer (content 422 px = 52 columns of PC8x14).
+
+## Patterns (`GrBitmap`, always 8 px wide)
+
+| Name | Bits | Use |
+| --- | --- | --- |
+| Desktop 50% | `AA`, `55` | desktop; align to screen (0,0) |
+| Title stripes | `FF`, `00` | **active** title bar only (not lozenge, not close box) |
+| Scroll track | vertical lines | idle page region / unused bar |
+| Disabled text | stamp black, AND 50% white | dotted Print in `Menu.png` |
+
+## Menu bar + pulldowns
+
+- Always 640×20 at (0,0). Left glyph, then File, Edit, View, Special.
+- Open: invert title (black pill, white text); white panel, 1 px border, 2 px black shadow drawn first.
+- Disabled: dotted/gray. Highlight: invert row. Ctrl+letter works while open. Alt opens Apple menu (index 0). Esc closes. Disabled invoke: `plat_beep()`.
+- Command glyph: original 7×7 bitmap in `glyphs.c`, then the letter (N, O, I, D, E, Q, …). Ctrl = Command.
+
+## Windows
+
+- Overlapping, not tiling. Front: striped title + white lozenge around centered title (truncate with `...` if needed). Back: white title, no stripes.
+- Close: press-inside/release-inside. Grow: clamp min size and screen.
+- Grow box on top of both scrollbar ends (`Files Window.png`).
+- Thumb: `max(UI_SCROLL_THUMB_MIN, track_len * visible / content)`; if content ≤ visible, patterned track only (no thumb). Page-click: `visible - 16`. Arrow: 16 px or one editor line.
+- Cap: 16 windows, **8 folders**. 9th folder or 17th window: Alert **“Too many windows to open.”** and refuse.
+
+## Desktop icons
+
+Right column, top to bottom: System Tools, Welcome!, Infinite HD, Saved HD, Trash at `y = UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`. Original 32×32 1-bit + mask (not Apple ICN#).
+
+**Selection invert:** invert the 32×32 inside the mask **and** invert the label to a black lozenge with white text (`Confirm Dialog.png` Saved HD).
+
+## List view (no PNG — System 6 homage)
+
+Per-window; default **icon view**. White content; header strip with 1 px rule and vertical column rules; active sort column **underlined** plus a 5×3 triangle (up=asc, down=desc). Rows 16 px. Name: 16×16 icon + label. Size: files as bytes/`nK`, folders `—`. Kind: `Folder` / `Text` / `Application` / `Document`. Date: `MM/DD/YY`. Selected row: full-row invert (no separate focus ring). Click header to sort (first click on a new column → asc and enter list view; click again → toggle dir). Shift-click = **range** from anchor. **No marquee in list view.** Double-click opens. Drag ≥ 4 px from a selected row uses the same drop rules as icon view.
+
+## Keyboard icon walking
+
+Arrows **move the selection** (the inverted icon or list row). Shift+arrows extend (icon view: union in that direction; list view: range). Enter / Ctrl+O opens the primary selected item. Esc **clears selection**. Type-to-select **skipped**. Tab among windows **skipped**. Walk desktop when no folder/document is frontmost; else walk the frontmost folder (grid or list order). Document frontmost → editor keys only. First arrow with nothing selected picks the first item in walk order.
+
+## Drag-and-drop (Key Decision 21)
+
+1. Press on an **unselected** icon: select it first (deselect others unless Shift).
+2. Move **< 4 px** before release: click (or double-click if within 500 ms).
+3. Empty content + move ≥ 4 px: marquee.
+4. Icon + move ≥ 4 px: `UI_TRACK_DRAG_ICON`, XOR outline ghost.
+5. Drop targets (front to back): Trash, desktop volume, desktop folder, folder icon inside a window, folder-window content. Else cancel.
+6. No modifier: **move** same volume letter, **copy** across. Ctrl: force copy. Trash: Confirm then delete.
+
+## Dialogs
+
+All modal: `UI_DIALOG_FRAME` + shadow, centered. Outside click: beep, no dismiss (Progress Cancel excepted).
+
+- **Alert** (`Alert Dialog.png`): icon left, message, one default OK, Enter = OK.
+- **Confirm** (`Confirm Dialog.png`): Cancel left, default right; Esc = Cancel (aborts entire file op).
+- **Progress:** filename, `n of m`, determinate bar, Cancel. Pump `GrEventRead` + `GrEventCheck` (no `GrEventWait` timeout).
+- **About:** title “About DOS Finder”; two columns; memory bars from `plat_mem_info`; no Apple copy.
+- **Open/Save:** directory **button** (folder icon + name; click = parent). Eject disabled. Drive cycles volumes. Save: inverted 8.3 field.
+
+## Redraw
+
+Full-frame from a backbuffer (`GrSaveContext` stack struct; `GrMouseBlock` around `GrBitBlt`). Dirty flag; wait when idle; poll while tracking/progress.

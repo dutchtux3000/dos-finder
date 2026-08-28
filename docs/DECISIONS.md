@@ -1,0 +1,67 @@
+# Key Decisions — DOS Finder
+
+Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (2026-08-28)**. User decisions 2026-08-28 are folded in below (items 10, 16, 25–28).
+
+## Locked
+
+1. **Product name.** User-facing **DOS Finder**. Repo `dos-finder`. DOS binary `FINDER.EXE`. Linux demo `bin/finder-linux`. **User decision 2026-08-28:** keep this name. About credits names remain **TBD**.
+
+2. **C dialect.** Application: **`-std=gnu89`**. No `//` comments, mixed declarations, C99 `for (int i…)`, `stdbool.h`, or VLAs. Booleans: **`FINDER_TRUE` / `FINDER_FALSE`**. MGRX is built with **its** `-std=gnu11`.
+
+3. **Dual target.** Linux X11 host demo + DJGPP DOS 32-bit DPMI, one application tree. `#ifdef __DJGPP__` / `__XWIN__` only in `src/platform/` and Makefile `CFLAGS`.
+
+4. **Custom `finderui`, no GrGUI.** `INCLUDE_GRGUI=n`. Chrome is MGRX primitives.
+
+5. **Video: request 640×480×4 bpp; paint only `GrBlack()` / `GrWhite()`.** Fallback 8 then 32 bpp. `GrSetDriver("stdvga")` is **DOS-only**.
+
+6. **Double-buffered full-frame redraw.** One off-screen `GrContext`; blit to screen.
+
+7. **Keyboard (menus).** **Ctrl = Command.** **Alt** opens the menu bar (Apple menu index 0). Ctrl+letter still fires while a pulldown is open. Icon walking is KD 26.
+
+8. **Filenames.** Display the directory-entry name. **Creates always 8.3:** `NEWFOLDR` / `NEWFOLD1`…; Save `UNTITLED.TXT`; Duplicate `NAME.001`. No “Empty Folder” LFN mkdir.
+
+9. **Linux sandbox.** All Linux file ops rooted at `dosroot/`. **`dosroot/C` is DOS `C:\`.** `plat_init` `realpath`s the sandbox once.
+
+10. **Trash v1.** Drop target: Confirm then **immediate** unlink/rmdir. No `C:\TRASH\`. Put Away / Empty Trash stay disabled. **User decision 2026-08-28.**
+
+11. **Editor is in-process.** Frontmost document window swaps the menu bar to File + Edit.
+
+12. **Editor wrap off.** Default document window **440×280** outer (52 columns of `PC8x14`). `WELCOME.TXT` ≤52 columns, CRLF, original copy.
+
+13. **JPEG/PNG/zlib off.**
+
+14. **MGRX fetch (pinned).** See [TOOLCHAIN.md](TOOLCHAIN.md).
+
+15. **DJGPP cross fetch (pinned).** See [TOOLCHAIN.md](TOOLCHAIN.md).
+
+16. **No Apple trademarks in About.** Title “About DOS Finder”. Credits **TBD**. Menu-bar glyph: original **12×12 “DF” monogram**, not a fruit. **User decision 2026-08-28.**
+
+17. **Static link only.** `INCLUDE_SHARED_SUPPORT=n`.
+
+18. **Always generate mouse-move events.** `GrEventGenMmove(GR_GEN_MMOVE_ALWAYS)`.
+
+19. **Budgets and window cap.** Copy 32 KiB; editor `min(512 KiB, remaining/4)`; max 8 folder windows; 9th folder or 17th window Alerts **“Too many windows to open.”** and refuses.
+
+20. **Application license.** GPL-2.0-or-later. Name MGRX.
+
+21. **Icon drag-and-drop is primary copy/move.** 4 px threshold; unselected-first; move same volume / copy across; Ctrl=copy; Trash=delete after Confirm.
+
+22. **File menu visual delta.** Chrome/metrics match `Menu.png`, not item-for-item. DOS extras appended. Get Privileges / Page Setup / Print Catalog omitted.
+
+23. **Editor text is 8-bit CP437.**
+
+24. **POSIX I/O in `ops.c`.** Clipboard in `plat_clip.c`, not `test-fs`.
+
+25. **List view in v1.** Per-window icon vs list; default icon. View menu: by Icon / by Name / by Size / by Kind / by Date. Columns Name (16×16 + label), Size, Kind, Date (`MM/DD/YY`). Header click sorts. Shift-click = range. No list-view marquee. **User decision 2026-08-28.**
+
+26. **Keyboard icon walking in v1.** Arrows move **selection** (inverted icon/row), not a separate focus ring. Shift+arrows extend. Enter/Ctrl+O opens. Esc **clears selection**. Type-to-select **skipped**. Tab among windows **skipped**. Desktop vs frontmost folder; editor owns keys when a document is frontmost. **User decision 2026-08-28.**
+
+27. **Product name locked** as KD1 (user 2026-08-28).
+
+28. **Font in v1 is `GrFont_PC8x14`.** Chicago-like `.fnt` later, not a Step 2 blocker. **User decision 2026-08-28.**
+
+## Open Questions
+
+| # | Question | Status |
+| --- | --- | --- |
+| 1 | About box **human names** (who to credit)? | **TBD.** Product name is DOS Finder. Until named, print “DOS Finder contributors” or a `TBD` line. |

@@ -1,0 +1,126 @@
+# Toolchain & bootstrap — DOS Finder
+
+Implementation contract: [DESIGN.md](DESIGN.md) § Toolchain & bootstrap. Step 1 spec: [specs/01-bootstrap.md](specs/01-bootstrap.md).
+
+## Host assumption
+
+**Linux x86_64**, Debian/Ubuntu-class, glibc. No system-wide DJGPP. Self-contained means pin-fetch into gitignored trees, not “every tarball in git.”
+
+```
+sudo apt-get install build-essential make gcc libx11-dev pkg-config \
+    wget ca-certificates unzip tar bzip2 coreutils dosbox
+```
+
+- `pkg-config` + `libx11-dev`: MGRX `makefile.x11`.
+- `nasm` is **not** required.
+- `dosbox` required for Step 1 DOS acceptance.
+
+Optional gcc-from-source (`scripts/build-djgpp-from-source.sh`, andrewwutw/build-djgpp `12.2.0`) is **not** the default (hours, extra deps).
+
+## Pins (`scripts/pins.txt`)
+
+Verified 2026-08-28 by live download. Fetch must check **both** MD5 and SHA-256; mismatch is fatal. PR1 cannot merge without this file.
+
+| Artifact | URL | Size | MD5 | SHA-256 |
+| --- | --- | --- | --- | --- |
+| MGRX 1.5.1 | https://www.fgrim.com/mgrx/zfiles/mgrx151.tar.gz | 4 295 383 | `c98a6b3b6e648c23742499f33236a4c9` | `a2f8bf43abd2b3194172feb6f1d5ce4dc9a5f9049267f2540532aaa07f2877e4` |
+| DJGPP Linux64 GCC 12.2.0 | https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-linux64-gcc1220.tar.bz2 | 80 596 981 | `1f6e2178fc1e04713bacca256aa36439` | `8464f17017d6ab1b2bb2df4ed82357b5bf692e6e2b7fee37e315638f3d505f00` |
+| CWSDPMI r7 | https://www.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip | 71 339 | `6e9c8a7c396454031abdf586fa55b70f` | `deacda0488e1cdd7c4a9f32fab45662b34c0ed6b2d7d4d13bc07041b62004a8c` |
+
+**Layout:**
+
+- MGRX tarball top-level `mgrx151/` → `third_party/mgrx-1.5.1/`.
+- DJGPP tarball top-level `djgpp/` → `tar -xjf … -C tools/` → `tools/djgpp/bin/i586-pc-msdosdjgpp-gcc`.
+- CWSDPMI zip `bin/CWSDPMI.EXE` → `bin/CWSDPMI.EXE` and into `dosroot/C/` for DOSBox.
+
+**CWSDPMI mirrors:** (1) Delorie URL above; (2) https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/util/system/cwsdpmi/csdpmi7b.zip ; (3) https://sandmann.dotster.com/cwsdpmi/ (HTML index only — do not pin a zip path). Source: Delorie `csdpmi7s.zip`.
+
+After DJGPP unpack: `tools/djgpp/bin/i586-pc-msdosdjgpp-gcc -dumpversion` must print `12.2.0`.
+
+## MGRX makedefs flags
+
+Change only these lines in `makedefs.grx` (`scripts/patch-mgrx.sh`):
+
+```
+INCLUDE_GRGUI=n
+HAVE_LIBJPEG=n
+HAVE_LIBPNG=n
+NEED_ZLIB=n
+INCLUDE_SHARED_SUPPORT=n
+BUILD_I386=n
+BUILD_X86_64=y
+BUILD_ARM=n
+```
+
+Leave MGRX `CCOPT` (`-std=gnu11`). Application CFLAGS stay `-std=gnu89`.
+
+Linux X11:
+
+```
+cd third_party/mgrx-1.5.1/src
+make -f makefile.x11
+# lib/unix/libmgrxX.a
+gcc -std=gnu89 -D__XWIN__ -o bin/finder-linux $(objs) \
+    -Lthird_party/mgrx-1.5.1/lib/unix -lmgrxX -lX11 -lm
+```
+
+## DJGPP overlay (mandatory)
+
+Upstream `src/makefile.dj2` is **native DOS** (`command.com`, `del`, `copy`). MGRX 1.5.1 `makedefs.grx` has **no** `CROSS_PLATFORM` / `HAVE_UNIX_TOOLS`. Setting those knobs is a no-op.
+
+**Normative rule:** `scripts/build-mgrx-djgpp.sh` **parses** `makefile.dj2` + `stdobjs.mak`. Do **not** transcribe an abbreviated `DJ_O` list.
+
+1. `CC`/`AR`/`RANLIB` = `i586-pc-msdosdjgpp-*`.
+2. Compile `STD_*` (or `STD_Oa`/`STD_Ob`), omit `GRGUI_1`, compile `DJ_O` **in full**, plus `NOJPG_1`/`NOPNG_1`. MGRX 1.5.1 `DJ_O` includes `fdrivers/egavga1.o`, `ega4.o`, all `lfb*` / `svga*` / `vga8x.o` / `lfbblt*`, `input/grev_dj2.o`, `input/clb_gen.o`, `misc/dj2delay.o`, `misc/dosmisc.o`, `vdrivers/stdega.o`, `stdvga.o`, `u_egavga.o`, `u_vesa.o`, `u_vsvirt.o`, `vesa.o`, plus JPEG/PNG stubs. Missing any of these breaks `GrSetMode`.
+3. `CCOPT` from MGRX, `GRXVDJ2=y`, archive `lib/dj2/libmgrx.a`.
+4. Do **not** build `UTILP`. Do **not** `include depend.dj2`. Do **not** run `del` clean rules.
+5. Comment: generated from MGRX **1.5.1**; a tarball bump requires regeneration.
+
+```
+i586-pc-msdosdjgpp-gcc -std=gnu89 -o bin/FINDER.EXE $(objs) \
+    -Lthird_party/mgrx-1.5.1/lib/dj2 -lmgrx -lm
+```
+
+Always bundle `CWSDPMI.EXE` next to `FINDER.EXE` (required on FreeDOS; optional under DOSBox’s built-in DPMI).
+
+## Video mode
+
+Shared helper `finder_set_mode()`:
+
+- Request `GrSetMode(GR_width_height_bpp_graphics, 640, 480, 4)`.
+- If fail or `GrNumColors() < 2`, retry bpp **8**, then **32**.
+- DOS only, after a failed autodetect: `GrSetDriver("stdvga")` then retry. Never `stdvga` on Linux (`xwin`).
+- Log `GrScreenX/Y`, `GrNumColors()`, `GrCurrentVideoDriver()->name`.
+- Paint only `GrBlack()` / `GrWhite()` / 2-color `GrBitmap` patterns.
+
+## DOSBox mounts
+
+**Linux `dosroot/C` is DOS `C:\`.** Do not mount `bin/` as `C:`. Do not mount the `dosroot/` parent as `D:`.
+
+`scripts/run-dosbox.sh` copies `FINDER.EXE` + `CWSDPMI.EXE` into `dosroot/C/` (gitignored) and uses:
+
+```
+mount C path/to/repo/dosroot/C
+mount D path/to/repo/dosroot/D
+C:
+FINDER.EXE
+```
+
+Omit `D:` if `dosroot/D` is absent. `machine=svga_s3`, `cycles=max`.
+
+## Makefile targets (eventual)
+
+| Target | What |
+| --- | --- |
+| `make bootstrap` | Fetch+build **MGRX X11 only** |
+| `make bootstrap-djgpp` | DJGPP tarball + CWSDPMI + `libmgrx.a`; `-dumpversion` smoke |
+| `make hello-linux` | Step 1, `-DFINDER_HELLO` |
+| `make hello-dos` | Step 1 DOS hello |
+| `make linux` | Full `bin/finder-linux` (never `FINDER_HELLO`); `-D__XWIN__ -lmgrxX -lX11 -lm` |
+| `make dos` | Full `FINDER.EXE` + copy `CWSDPMI.EXE` |
+| `make test-fs` | `tests/fs_test.c` + `src/fs/*.c` + `plat_linux.c` + `plat_common.c` — **no** MGRX, **no** `plat_clip.c` |
+| `make run-linux` | `./bin/finder-linux` |
+| `make run-dosbox` | Stage EXE; mount `dosroot/C` as `C:` |
+| `make clean` / `distclean` | Objects/binaries; distclean also drops fetched trees, not `pins.txt` |
+
+Application `CFLAGS`: `-std=gnu89 -Wall -Wextra -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Werror=implicit-function-declaration -fno-common -O2 -Ithird_party/mgrx-1.5.1/include -Isrc`.

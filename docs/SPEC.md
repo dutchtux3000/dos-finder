@@ -1,0 +1,101 @@
+# DOS Finder — Product specification
+
+Extracted from [DESIGN.md](DESIGN.md) (Approved 2026-08-28). Structs, overlay object-list rules, and the full PR text live there. This file is the product contract: what ships, what does not, and how to know a step is done.
+
+## Problem
+
+The user wants a graphical file manager that **runs in 32-bit DPMI DOS** and **looks like** classic Macintosh System 6/7 Finder (`docs/references/ui/`). The compiler is DJGPP (the request said “DGJJP”). Graphics are MGRX 1.5.1. The compile should be self-contained in the project (pinned toolchain + MGRX, not a system-wide DJGPP). Linux is for iteration; the product is DOS.
+
+## Constraints
+
+| Item | Constraint |
+| --- | --- |
+| Language | GNU C89 (`-std=gnu89`); no C++ |
+| Target | 32-bit DPMI DOS (`FINDER.EXE` + `CWSDPMI.EXE`) |
+| Host | Linux x86_64, Debian/Ubuntu-class, glibc; X11 demo `bin/finder-linux` |
+| Graphics | MGRX 1.5.1 static; `INCLUDE_GRGUI=n`; JPEG/PNG/zlib off |
+| Video | Request 640×480×4 bpp; fallback 8 then 32; paint black/white + 50% dither |
+| Dual target | Shared application C; platform bits in `src/platform/` |
+| Filenames | Display LFN if present; **creates are 8.3** |
+| Linux FS | Sandbox at `dosroot/`; `dosroot/C` **is** DOS `C:\` |
+| License | GPL-2.0-or-later app; name MGRX; no Apple trademarks/ROM assets |
+
+## Goals
+
+1. **Step 1 — Bootstrap.** Pin-fetch MGRX and DJGPP; hello 640×480 checkerboard + “DOS Finder” on Linux X11 and DOSBox.
+2. **Step 2 — UI library.** Custom `finderui` (not GrGUI): menu bar, pulldowns, overlapping System 6 windows, desktop icons, scrollbars, grow/close, Alert/Confirm.
+3. **Step 3 — File management.** Open folder/drive, New Folder, copy/move/delete one or many (recursive), determinate progress with working Cancel, overwrite Confirm, errno Alerts.
+4. **Step 4 — Viewer/editor.** In-process text viewer/editor; Open/Save dialogs; About with real DPMI/host memory stats.
+
+## Non-goals (v1)
+
+- Making the repo buildable in the **documentation** pass (no `src/` yet).
+- GrGUI, JPEG, PNG, zlib.
+- 16-bit real-mode DOS; Windows; Wayland; Linux framebuffer as shipping targets.
+- Print, Page Setup, Print Catalog, Get Privileges, floppy Eject, disk Initialize/erase.
+- Real Trash directory / Put Away / Empty Trash (Trash is a drop target that deletes after Confirm). **User decision 2026-08-28.**
+- Icon Clean Up, color beyond B/W + dither. **List view is in v1. Keyboard icon walking is in v1.**
+- Separate editor EXE; spawning `.EXE`/`.COM`/`.BAT`.
+- Apple ROM fonts, Apple marks in About, copied ICN# icons.
+- Network. VESA high-color as default. C99/C++ app dialect. gcc-from-source as default bootstrap.
+
+## Visual spec
+
+Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SPEC.md](UI-SPEC.md). File menu **chrome** matches `Menu.png`; **items** follow Key Decision 22 (DOS extras at the bottom; some Mac rows omitted).
+
+## User-facing behavior
+
+### Desktop and windows
+
+- Full-screen 50% checkerboard desktop; 20 px white menu bar with 1 px black rule.
+- Menus: Apple-position original **12×12 DF monogram**, File, Edit, View, Special. View: by Icon / by Name / by Size / by Kind / by Date (list view per folder window; default icon). Editor frontmost: File + Edit only.
+- Desktop icons, right column: System Tools, Welcome!, Infinite HD (`C:`), Saved HD (`D:` if present), Trash at the bottom.
+- Overlapping windows. Active title bar striped; inactive white. Close box, grow box, 16 px scrollbars.
+- Selected icons: invert 32×32 + invert label (black lozenge, white text). List-view selection inverts the full row.
+- Keyboard: arrows move the selection among desktop or frontmost-folder icons; Shift extends; Enter opens; Esc clears selection. No type-to-select. No Tab-between-windows. Document windows use editor keys.
+
+### File manager (Step 3)
+
+- Double-click folder or volume → folder window of that path. Default **icon view**; View menu or column headers switch that window to **list view** (Name / Size / Kind / Date).
+- New Folder: first free `NEWFOLDR`, `NEWFOLD1`… Select the new icon.
+- Duplicate: `NAME.001`…`999` (files and directories).
+- Copy/move: **drag** onto a folder/volume/folder icon, or File → Copy To… / Move To…. No modifier: move same volume, copy across; Ctrl at drop forces copy.
+- Delete / drop on Trash: Confirm, then immediate recursive delete.
+- Progress: filename, counts, determinate bar, Cancel that actually aborts (leave completed dest; unlink partial file; do not delete unmoved sources).
+- Overwrite Confirm per name; Esc/Cancel aborts the **whole** op. No “Yes to all”.
+- Linux: paths outside `dosroot/` Alert and fail. No spawn of programs.
+
+### Editor (Step 4)
+
+- Double-click a text file (no NUL in first 512 bytes, size under cap) → document window 440×280, wrap off, both scrollbars.
+- Mouse: click-to-caret, drag-to-select. Keys, Cut/Copy/Paste via MGRX clipboard. 8-bit CP437.
+- Save always writes CRLF. Binary → Alert, do not open. Dirty close/Quit Confirm.
+- About DOS Finder: versions, credits **TBD**, approximate memory bars. No Apple marks. DF monogram in the menu bar.
+
+### Keyboard
+
+- Ctrl+N New Folder, Ctrl+O Open, Ctrl+W Close, Ctrl+Q Quit, Ctrl+I Get Info (Alert), Ctrl+D Duplicate, plus editor Ctrl+X/C/V/A.
+- Alt opens menus. Esc dismisses menus / Cancel on Confirm / **clears icon selection** when a folder or the desktop is focused.
+
+## In-scope operations
+
+Open Folder/Drive, New Folder, Duplicate, Copy (drag or Copy To…), Move (drag or Move To…), Delete (menu or Trash drop), list view, keyboard icon walking, Open/Save dialogs (PR13), view/edit text, About.
+
+## Out-of-scope operations
+
+Print, Eject (disabled), Erase Disk, Empty Trash, Put Away, Get Privileges, Page Setup, Print Catalog, run programs, real Trash folder (`C:\TRASH\`). List view **is** in scope.
+
+## Acceptance (summary)
+
+Full checklists: [DESIGN.md](DESIGN.md) § Rollout Plan and [specs/](specs/).
+
+| Step | Done when |
+| --- | --- |
+| 1 | `make bootstrap` + `hello-linux`; `make bootstrap-djgpp hello-dos`; DOSBox mounts `dosroot/C` as `C:`; checkerboard + “DOS Finder”. |
+| 2 | Chrome: menus (DF glyph), Alert/Confirm, desktop icons, dummy overlapping folder windows. View menu shows by Icon (checked) and list-sort items (may wait until PR9). **Not** a live filesystem. |
+| 3 | Live `FolderModel`; list view; keyboard icon walking; New Folder; multi-select; drag copy/move; Delete; Progress+Cancel; sandbox tests. |
+| 4 | Welcome! editor; mouse selection; Save As; binary Alert; About without Apple marks. |
+
+## Related
+
+[DECISIONS.md](DECISIONS.md) · [BUILD-PLAN.md](BUILD-PLAN.md) · [TOOLCHAIN.md](TOOLCHAIN.md) · [UI-SPEC.md](UI-SPEC.md)

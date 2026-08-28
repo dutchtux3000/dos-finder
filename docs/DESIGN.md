@@ -1,0 +1,1834 @@
+# DOS Finder — Technical Design
+
+| Field | Value |
+| --- | --- |
+| Title | DOS Finder Technical Design |
+| Product | DOS Finder (internal: `dos-finder`) |
+| Binary | `FINDER.EXE` (DOS 32-bit DPMI); `bin/finder-linux` (Linux X11 host demo) |
+| Author | TBD |
+| Date | 2026-08-28 |
+| Status | Approved (2026-08-28) |
+| Language | GNU C89 (`-std=gnu89`) |
+| Compiler | Host: Linux gcc. Target: DJGPP (`i586-pc-msdosdjgpp-gcc`) |
+| Graphics | MGRX 1.5.1 (static; no GrGUI, no libjpeg, no libpng, no zlib) |
+| Visual spec | `docs/references/ui/*.png` (System 6/7 Finder homage, 1-bit chrome) |
+| User decisions | 2026-08-28: name DOS Finder; About credits TBD; Trash = immediate delete; **list view in v1**; font PC8x14 now; **keyboard icon walking in v1**; menu glyph = 12×12 “DF” monogram |
+
+This document is the implementation contract. A later coding pass should be able to build the product from it without redesign. It does **not** create application source; it specifies every file that source tree will eventually contain.
+
+---
+
+## Overview
+
+DOS Finder is a greenfield 32-bit DPMI DOS graphical file manager whose chrome, desktop, menus, windows, and dialogs match classic Macintosh System 6/7 Finder as captured in `docs/references/ui/`. The shipping target is a DJGPP-built `FINDER.EXE` that runs on real DOS / FreeDOS with CWSDPMI (and under DOSBox for development). Linux is a **development host only**: the same application C sources compile against MGRX's X11 backend (`libmgrxX.a`) so iteration does not require a DOS reboot.
+
+The product is built in four user-facing steps: (1) bootstrap a pinned, in-tree toolchain and show a 640×480 MGRX hello on Linux and DOS; (2) a custom `finderui` widget toolkit on MGRX primitives that reproduces the reference chrome; (3) a real file manager (volumes, folder windows, copy/move/delete with progress); (4) an in-process text viewer/editor with Open/Save dialogs. GrGUI is **not** used. JPEG/PNG/zlib are disabled. Apple trademarks, ROM fonts, and copyrighted icon bitmaps are not shipped.
+
+---
+
+## Background & Motivation
+
+The repository at `/home/dutchtux/develop/dos-dev/dos-finder` currently contains only planning material:
+
+- `docs/Description.md` — raw product request (DJGPP, MGRX, four steps, planning-only).
+- `docs/references/ui/` — ten screenshots that are the **authoritative visual spec**.
+
+There is no `src/`, no `Makefile`, no vendored libraries, and no commits of application code. That is intentional: this design is written first.
+
+Pain points the design exists to prevent:
+
+- **Host vs target confusion.** MGRX natively supports both Linux X11 and DJGPP DOS. Using only DOS would make UI iteration painfully slow; using only Linux would never produce the shipping binary. One source tree, two backends.
+- **Toolchain drift.** DJGPP is not a typical distro package. The build must bootstrap a **pinned** Linux→DJGPP cross compiler and a **pinned** MGRX 1.5.1 tarball into gitignored trees, with checksums.
+- **Wrong GUI kit.** MGRX ships GrGUI, a mini-GUI with EGA color chrome that looks nothing like System 6/7 Finder. Product chrome is a custom toolkit (`finderui`) drawn with MGRX primitives.
+- **16-bit vs 32-bit DOS.** The user asked for DJGPP (written “DGJJP”). That is 32-bit DPMI, not 16-bit real-mode. CWSDPMI (or another DPMI host) is required at runtime on bare DOS.
+- **FAT 8.3 vs LFN, Linux vs DOS paths.** One codebase must present a volume/folder model that is honest on DOS and **sandboxed** on Linux so a host-side bug cannot `rm -rf /`.
+
+---
+
+## Goals & Non-Goals
+
+### Goals
+
+1. **Step 1.** Bootstrap scripts download and verify pinned MGRX 1.5.1 and a prebuilt Linux→DJGPP cross compiler. `make linux` produces a 640×480 X11 window that loads MGRX and draws a checkerboard plus “DOS Finder”. `make dos` produces `FINDER.EXE` that does the same under DOSBox/FreeDOS.
+2. **Step 2.** Custom `finderui`: menu bar, pulldown menus, overlapping windows with System 6 chrome, desktop icons, scrollbars, grow/close boxes, modal dialogs. Pixel metrics taken from the reference screenshots.
+3. **Step 3.** File manager operations: open folder/drive, new folder, copy/move/delete one or many files/folders, determinate progress with working Cancel, overwrite confirms, errno-mapped alerts.
+4. **Step 4.** In-process text viewer/editor matching the Welcome! document window. Open/Save (SFGetFile / SFPutFile homage). About box with real DPMI memory stats, not Apple copyright.
+5. Dual-target from day one: Linux X11 for iteration, DJGPP for the product. Shared application C; platform isolation in `src/platform/`.
+6. Self-contained compile: no system-wide DJGPP assumed. Host packages limited to ordinary Debian/Ubuntu build tools plus `libx11-dev`.
+
+### Non-Goals (v1)
+
+- Making this repository buildable as part of the **design** pass. No `src/`, no vendored MGRX, no compiled artifacts in this round.
+- GrGUI, JPEG, PNG, zlib.
+- 16-bit real-mode DOS, Windows, Wayland, Linux framebuffer as shipping targets.
+- Printing, Page Setup, Print Catalog, Get Privileges, floppy Eject hardware, disk Initialize/erase.
+- A real Trash directory with Put Away / Empty Trash (Trash icon is a drop target; deletes are immediate after Confirm). **User decision 2026-08-28.**
+- Icon cleanup, color (beyond B/W + 50% dither painted in a 16-color VGA mode). **List view is in v1** (View menu). **Keyboard icon walking is in v1.**
+- Multi-process “app switching” (separate editor EXE). Menu bar swaps with the frontmost in-process window instead.
+- Apple ROM fonts, Apple trademarked names in the About box, copied Apple icon bitmaps.
+- Network, TCP, packet drivers.
+- VESA high-color / high-res as the default DOS mode.
+- C99/C++ as the application dialect.
+- Building gcc from source as the default bootstrap (offered only as an optional documented fallback).
+
+---
+
+## Key Decisions
+
+Each item below is **decided**. The only remaining Open Question is About-credit **names** (placeholder TBD). User decisions 2026-08-28 locked items 1, 10, 16 (glyph), 25 (list view), 26 (keyboard walking), and confirmed PC8x14 (item 4 of the old Open Questions → still KD font strategy).
+
+1. **Product name.** User-facing: **DOS Finder**. Internal repo: `dos-finder`. DOS binary: `FINDER.EXE`. Linux demo: `bin/finder-linux`. Rationale: matches the working name; 8.3-safe EXE.
+
+2. **C dialect.** Application sources compile with **`-std=gnu89`**. No `//` comments, no mixed declarations and code, no C99 `for (int i…)`, no `stdbool.h`, no VLAs. Boolean macros in `src/app/types.h` are **`FINDER_TRUE` / `FINDER_FALSE`** (not `TRUE`/`FALSE`) so they do not collide with DJGPP `<dos.h>` / Windows-style headers. GNU extensions actually required by DJGPP (`__DJGPP__`, `__attribute__` only if a platform file needs it) are allowed. MGRX itself is built with **its** `makedefs.grx` flags (`-std=gnu11`); that is the library’s dialect, not ours. Rationale: C89 is the intersection DJGPP libc documentation assumes and that both host gcc and `i586-pc-msdosdjgpp-gcc` accept without surprises.
+
+3. **Dual target.** Linux X11 host demo + DJGPP DOS 32-bit DPMI product, one application source tree. Platform `#ifdef __DJGPP__` / `#ifdef __XWIN__` only inside `src/platform/` and the top-level Makefile’s `CFLAGS`. Rationale: MGRX already does this (`makefile.x11` → `libmgrxX.a`, `makefile.dj2` → `libmgrx.a`).
+
+4. **Custom `finderui`, no GrGUI.** Set `INCLUDE_GRGUI=n`. Product chrome is drawn with MGRX primitives (`GrBox`, `GrFilledBox`, `GrPatternFilledBox`, `GrBitBlt`, `GrDrawString`, …). Rationale: GrGUI is EGA-color motif-like and does not match the 1-bit System 6 chrome in the screenshots.
+
+5. **Video mode: request 640×480×4 bpp; paint only `GrBlack()` / `GrWhite()`.** DOS shipping mode is VGA 12h via `GrSetMode(GR_width_height_bpp_graphics, 640, 480, 4)` (4 bpp = 16 colors). After a failed autodetect **on DOS only**, `GrSetDriver("stdvga")` then retry (never call this on Linux; X11 driver name is `xwin`). **Fallback chain (both hosts):** if `GrSetMode` fails or `GrNumColors() < 2`, retry `…, 640, 480, 8` then `…, 640, 480, 32`. Log `GrScreenX()`, `GrScreenY()`, `GrNumColors()`, `GrCurrentVideoDriver()->name`. v1 chrome paints **only** `GrBlack()`, `GrWhite()`, and 2-color `GrBitmap` patterns (desktop dither, title stripes, scroll track, disabled-text stipple). No EGA index 7 “gray”, no `GrAllocEgaColors` for product chrome. Linux backbuffer at 32 bpp is ~1.2 MiB and is **not** the DOS memory budget (~150 KiB at 16-color). Rationale: 640×480×2 is VESA-dependent; modern X11 TrueColor often cannot give 4 bpp PseudoColor; MGRX substitutes “the more similar mode.”
+
+6. **Double-buffered full-frame redraw.** One off-screen `GrContext` the size of the screen. Every frame: draw desktop + windows + menus into the backbuffer, then `GrBitBlt` to `GrScreenContext()`. Dirty-rect tracking is a later optimization, not v1. Rationale: MGRX documents this exact pattern; VGA 640×480×16 backbuffer is ~150 KiB, cheap on a 4 MB DPMI machine; overlapping windows make dirty rects error-prone.
+
+7. **Keyboard mapping.** **Ctrl = Command** (⌘). **Alt** alone opens the menu bar (first menu, then Left/Right to move, Up/Down to highlight, Enter to invoke, Esc to dismiss). Shift is shift-click / menu-bar equivalents. Rationale: PC keyboards have no Command key; Ctrl is the DOS/Windows muscle-memory analog. Alt-for-menus is the PC standard and does not collide with Ctrl-letter commands.
+
+8. **Filenames.** Display whatever the directory entry name is (8.3 on plain FAT; LFN when DJGPP `_USE_LFN` is true). **Creates always emit 8.3 only** — New Folder is `NEWFOLDR`, `NEWFOLD1`…`NEWFOLD9`, `NEWFOL10`…; Save default `UNTITLED.TXT`; Duplicate is `NAME.001` (see New Folder / Duplicate algorithm). There is **no** “Empty Folder” LFN mkdir. Linux sandbox still creates those 8.3 names so a later DOS boot sees them. Rationale: `mkdir("NEWFOLDR")` cannot produce an LFN of “Empty Folder”; v1 must run on plain FAT12/FAT16.
+
+9. **Linux file-ops sandbox.** All Linux-build filesystem operations are rooted at `dosroot/` (repo-relative, gitignored contents except a committed fixture). Volume `C:` → `dosroot/C/`, `D:` → `dosroot/D/`. **Linux `dosroot/C` is DOS `C:\`** (same fixture tree under DOSBox). `plat_init` `realpath`s the sandbox root **once** into a stored `sandbox_root` (absolute); every later path is `realpath`’d and must remain a prefix of that stored root (`next char` `/` or `'\0'`). Relative `./dosroot` after a `chdir` must not be re-joined. There is **no** access to `$HOME` or `/` in v1. Rationale: a file manager that can copy/delete is a loaded gun on a Unix host.
+
+10. **Trash v1.** The Trash desktop icon **is** a drop target: drop = Confirm then **immediate unlink/rmdir** of the selection (same as File → Delete). It is not a delayed-delete directory. No `C:\TRASH\`. Put Away / Empty Trash stay disabled. **User decision 2026-08-28.**
+
+11. **Editor is in-process.** Not a second EXE. When a document window is frontmost the menu bar swaps to File + Edit (as in `Text Editor Or Viewer.png`); when a folder/desktop is frontmost it is File/Edit/View/Special. Rationale: launching a second DPMI image from DJGPP is possible (`spawn`) but blows the v1 memory budget and splits the UI toolkit.
+
+12. **Editor wrap.** Default **off** (TeachText/SimpleText): horizontal scrollbar is real. Default document window is **440×280** outer (`content width = 440 − 2×UI_FRAME − UI_SCROLL_W = 422` px → **52** columns of `PC8x14` at 8 px). `dosroot/C/WELCOME.TXT` is **original** project copy, hard-wrapped to **≤52 columns** with CRLF, so wrap-off shows idle h-track (no thumb) like `Text Editor Or Viewer.png`. Do **not** ship the Infinite Macintosh welcome paragraph visible in that PNG (copyright). Both scrollbars are always drawn as chrome (inactive track = vertical line pattern). View → Wrap is a follow-up, not v1. Rationale: TeachText semantics; the screenshot’s “wrapped” look is hard line breaks, not a wrap flag. 440 px outer matches that screenshot better than a 70-col / ~578 px window.
+
+13. **JPEG/PNG/zlib off.** `HAVE_LIBJPEG=n`, `HAVE_LIBPNG=n`, `NEED_ZLIB=n` in the MGRX `makedefs.grx` we generate. Icons are 1-bit XBM/C arrays. Rationale: user request; also drops host/DOS third-party libs.
+
+14. **MGRX fetch (pinned).** Bootstrap downloads `https://www.fgrim.com/mgrx/zfiles/mgrx151.tar.gz` (size 4 295 383; MD5 `c98a6b3b6e648c23742499f33236a4c9`; SHA-256 `a2f8bf43abd2b3194172feb6f1d5ce4dc9a5f9049267f2540532aaa07f2877e4`) into gitignored `third_party/mgrx-1.5.1/` (tarball top-level is `mgrx151/`; extract and rename). Source is **not** committed. `scripts/pins.txt` is required in PR1 and is the pin authority — fetch must fail on checksum mismatch.
+
+15. **DJGPP cross fetch (pinned).** Bootstrap downloads the **prebuilt** `andrewwutw/build-djgpp` v3.4 Linux64 GCC 12.2.0 tarball into gitignored `tools/` (see pins table). Tarball top-level is `djgpp/`; `tar -xjf … -C tools/` yields compiler `tools/djgpp/bin/i586-pc-msdosdjgpp-gcc`. Host assumption: **Linux x86_64, Debian/Ubuntu-class, glibc**. After unpack, smoke `tools/djgpp/bin/i586-pc-msdosdjgpp-gcc -dumpversion` (expect `12.2.0`). Building gcc from source is an optional fallback (`scripts/build-djgpp-from-source.sh`), not the default.
+
+16. **No Apple trademarks in the shipped About box.** Title: “About DOS Finder”. Credits: original project authors (**TBD** until named). Memory bars: real DJGPP/DPMI numbers. No “Macintosh”, no “Finder 6.1”, no “© Apple Computer, Inc.”, no Apple logo as a trademarked mark. The menu-bar left glyph is an original **12×12 “DF” monogram** (not a fruit). **User decision 2026-08-28.** Rationale: homage UI, original assets.
+
+17. **Static link only.** `INCLUDE_SHARED_SUPPORT=n`. DOS and Linux binaries statically link `libmgrx.a` / `libmgrxX.a`. Linux still dynamically links `libX11` (unavoidable for the X11 driver).
+
+18. **Full-frame blit, mouse moves always generated.** Call `GrEventGenMmove(GR_GEN_MMOVE_ALWAYS)` after `GrEventInit()` so title-bar drags, marquee selection, and scrollbar thumbs work. On X11 also `GrEventGenWMEnd(GR_GEN_YES)` so the X close button is a clean quit, not an abort.
+
+19. **Copy buffer 32 KiB; editor cap `min(512 KiB, remaining/4)`.** Folder **windows** hard-capped at **8** (`UI_MAX_FOLDER_WINDOWS`). Opening a 9th folder or a 17th window of any kind: **Alert “Too many windows to open.” and refuse** — do not close an LRU window. `FolderModel` is a path-keyed cache of at most 8, covering **currently open** folder windows only (closing a folder frees its cache slot). Total `UiWindow` pool remains 16 (8 folders + documents + dialogs). No per-widget malloc storms.
+
+20. **Application license.** GPL-2.0-or-later (compatible with MGRX/GRX LGPL and with CWSDPMI’s GPL). README and About must name MGRX and point at https://www.fgrim.com/mgrx/ (required by `copying.grx` DOS binary exception; we will also ship MGRX source via bootstrap so LGPL relink is possible).
+
+21. **Icon drag-and-drop is a primary copy/move UI.** Press on an icon: if it was unselected, select it (and deselect others unless Shift) **first** (System 6). Move ≥ **4 px** before the press becomes `UI_TRACK_DRAG_ICON` rather than a click/marquee. Drop targets: desktop volume icon, desktop folder icon, folder-window **content**, folder **icon inside** a folder window, Trash. Ghost: 1px XOR outline of the dragged icon(s). **No modifier:** move if source and dest are the **same volume letter**; copy if different letters. **Ctrl** held at drop: force copy. Drop on Trash: Confirm then delete. Drop on empty desktop / no target: cancel. See finderui tracking.
+
+22. **File menu visual delta.** Screenshot match for menus is **chrome and metrics**, not item-for-item `Menu.png`. v1 File menu keeps Mac order for the rows we ship (New Folder, Open, Print disabled, Close, Get Info, Duplicate, Put Away disabled, Eject disabled) and **appends** Copy To…, Move To…, Delete…, Quit at the bottom. Get Privileges / Page Setup / Print Catalog are **omitted** (not disabled stubs) so the pulldown is shorter than the PNG. Get Info is a one-button Alert, not a Get Info window. Quit is required on DOS (classic Finder had none).
+
+23. **Editor text is 8-bit.** Storage, files, and `GrDrawString` use `GR_BYTE_TEXT` as **CP437** on DOS and **CP437** (same byte values) on Linux. `GREV_KEY` bytes `0x20–0x7E` insert as-is. Bytes `0x01–0x1F` except Tab/Enter are ignored. On Linux, if `p2` indicates a multi-byte UTF-8 key (`nbytes > 1`), **drop** the key (do not insert a UTF-8 fragment). High bytes `0x80–0xFF` from a single-byte key event are stored as that byte (box-drawing / CP437). No locale recode in v1. Clipboard uses `GR_BYTE_TEXT` with the same policy.
+
+24. **POSIX I/O in `ops.c`.** `open`/`read`/`write`/`close`/`rename`/`unlink`/`rmdir`/`opendir`/`readdir`/`stat`/`lstat` are used directly in `src/fs/ops.c` (DJGPP provides them). `plat.h` owns volumes, attributes (`plat_get_attr` / `plat_set_attr`), `plat_mkdir` (mode 0 vs 0755), `plat_pathcasecmp`, sandbox realpath, `plat_mem_info`, `plat_beep`, `plat_is_dos` / `plat_has_lfn`. Clipboard lives in `src/platform/plat_clip.c` and is **not** linked into `make test-fs`.
+
+25. **List view in v1.** Each folder window has its own view mode (icon or list), default **icon** so `Desktop.png` / `Files Window.png` still match. View menu: by Icon (checked in icon mode), by Name, by Size, by Kind, by Date — the last four switch to list view and set the sort column. See § List view. **User decision 2026-08-28.**
+
+26. **Keyboard icon walking in v1.** Arrow keys move the selection among desktop or frontmost-folder icons (classic Mac: arrows move selection unless Shift extends). Enter / Ctrl+O opens. Esc clears selection. Type-to-select **skipped**. Tab-between-windows **skipped**. Editor keeps its own keys when a document is frontmost. See § Keyboard icon walking. **User decision 2026-08-28.**
+
+27. **Product name locked.** **DOS Finder** / `FINDER.EXE` / `bin/finder-linux`. About credits remain **TBD**. **User decision 2026-08-28** (confirms KD1).
+
+28. **Font in v1 is `GrFont_PC8x14`.** Original Chicago-like `.fnt` is a follow-up, not a Step 2 blocker. **User decision 2026-08-28.**
+
+---
+
+## Proposed Design
+
+### Runtime architecture
+
+```mermaid
+flowchart TB
+    subgraph Host["Linux development host"]
+      GCC[host gcc -std=gnu89 -D__XWIN__]
+      MX[libmgrxX.a + libX11]
+      BL[bin/finder-linux]
+      GCC --> BL
+      MX --> BL
+    end
+
+    subgraph Cross["Linux → DOS cross"]
+      DJ[i586-pc-msdosdjgpp-gcc -std=gnu89]
+      MD[libmgrx.a]
+      EX[bin/FINDER.EXE]
+      CWS[CWSDPMI.EXE bundled]
+      DJ --> EX
+      MD --> EX
+    end
+
+    subgraph App["Shared application C"]
+      MAIN[src/app]
+      UI[src/ui finderui]
+      FS[src/fs]
+      ED[src/editor]
+      PL[src/platform]
+      RES[src/res]
+      MAIN --> UI
+      MAIN --> FS
+      MAIN --> ED
+      UI --> PL
+      FS --> PL
+      ED --> UI
+      ED --> FS
+      RES --> UI
+    end
+
+    App --> GCC
+    App --> DJ
+
+    subgraph DOS["DOS 32-bit DPMI target"]
+      EX2[FINDER.EXE]
+      VGA[VGA 640x480x16 stdvga]
+      FAT[FAT volumes A:..Z:]
+      EX2 --> VGA
+      EX2 --> FAT
+    end
+    EX --> EX2
+```
+
+Layers, top to bottom:
+
+| Layer | Directory | Talks to |
+| --- | --- | --- |
+| App shell (menus, desktop, About) | `src/app/` | finderui, fs, editor |
+| Editor | `src/editor/` | finderui, fs |
+| File model + ops | `src/fs/` | platform |
+| finderui toolkit | `src/ui/` | MGRX + platform event pump |
+| Platform | `src/platform/` | DJGPP libc / POSIX, DPMI, X11 extras |
+| MGRX | `third_party/mgrx-1.5.1` | VGA / X11 |
+
+The process is single-threaded. The main loop lives in `src/app/main.c`:
+
+1. `plat_init()`
+2. `finder_set_mode()` (request 640×480×4; fallback 8 then 32 bpp; DOS-only `GrSetDriver("stdvga")` after a failed autodetect)
+3. `GrEventInit()`; `GrEventGenMmove(GR_GEN_MMOVE_ALWAYS)`; optional `GrEventGenWMEnd(GR_GEN_YES)` on X11
+4. `GrMouseDisplayCursor()`; `GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite())` until a custom Mac arrow is drawn
+5. Allocate backbuffer `GrCreateContext(GrScreenX(), GrScreenY(), NULL, NULL)`
+6. `ui_init()`; `desktop_init()`; `menus_init()`
+7. Loop: `GrEventRead` / `GrEventWait` → `ui_dispatch` → if dirty, `ui_frame()` (draw all into backbuffer, `GrBitBlt` to screen)
+8. On quit: destroy context, `GrMouseEraseCursor()`, `GrEventUnInit()`, `GrSetMode(GR_default_text)`
+
+`GrEventRead` returns immediately with `GREV_NULL` when idle. The loop should `GrEventWait` when nothing is dirty and no tracking (drag/marquee/progress) is active, to avoid a 100% CPU spin. During drag/progress it polls.
+
+### Event / UI stack
+
+```mermaid
+flowchart TB
+    EV[GrEventRead / GrEventWait]
+    EV --> KIND{ev.type}
+    KIND -->|GREV_KEY| KEY[menu shortcuts, editor caret, dialog default button]
+    KIND -->|GREV_MOUSE| MOUSE[hit-test topmost: menu / modal / window chrome / content / desktop]
+    KIND -->|GREV_MMOVE| MOVE[drag title, marquee, scrollbar thumb, menu tracking]
+    KIND -->|GREV_WMEND| QUIT[quit path, same as File-Quit]
+    KIND -->|GREV_EXPOSE| REDRAW[mark full frame dirty - X11 only]
+    KIND -->|GREV_CBREPLY| CLIP[editor paste completion - X11]
+    KIND -->|GREV_NULL| IDLE[wait or pump progress]
+
+    MOUSE --> HIT{hit}
+    HIT --> MENU[ui_menu]
+    HIT --> MODAL[ui_dialog stack top]
+    HIT --> CHROME[close / grow / title / scroll]
+    HIT --> CONTENT[folder view or editor]
+    HIT --> DESK[desktop icons]
+```
+
+Hit-testing is front-to-back:
+
+1. Pulldown menu panel, if open (plus menu bar).
+2. Modal dialog stack, top-most only. Clicks outside a modal beep (no-op); classic Mac modal.
+3. Window list in z-order (front first): close box, grow box, title bar, scrollbars, content.
+4. Desktop icon layer.
+5. Desktop background (marquee start, or no-op).
+
+A click on a back window brings it to front (`wm_raise`) and does **not** also activate the control that was clicked (classic Mac click-to-activate). The next click operates.
+
+### Build / toolchain flow
+
+```mermaid
+flowchart LR
+    subgraph Bootstrap["scripts/bootstrap.sh"]
+      PINS[scripts/pins.txt]
+      MGRXDL[fetch mgrx151.tar.gz + MD5/SHA256]
+      DJDL[fetch djgpp-linux64-gcc1220.tar.bz2]
+      CWSDL[fetch csdpmi7b.zip]
+      PATCH[generate makedefs.grx flags + Unix DJGPP overlay]
+      PINS --> MGRXDL --> PATCH
+      PINS --> DJDL
+      PINS --> CWSDL
+    end
+
+    PATCH --> X11["make -f makefile.x11 → lib/unix/libmgrxX.a"]
+    PATCH --> DJ2["scripts/build-mgrx-djgpp.sh → lib/dj2/libmgrx.a"]
+    DJDL --> DJ2
+
+    X11 --> LAPP["host gcc src/*.c -lmgrxX -lX11 → bin/finder-linux"]
+    DJ2 --> DAPP["i586-pc-msdosdjgpp-gcc src/*.c -lmgrx → bin/FINDER.EXE"]
+    CWSDL --> DIST["bin/CWSDPMI.EXE next to FINDER.EXE"]
+```
+
+---
+
+## Proposed source tree
+
+Every planned file, with a one-line responsibility. **Do not create these in the design pass.** Implementation PRs add them incrementally (see PR Plan).
+
+```
+dos-finder/
+├── Makefile                          # linux, dos, hello-*, bootstrap, run-*, clean
+├── .gitignore                        # tools/, third_party/mgrx-1.5.1/, bin/, dosroot/{C,D,...} data, *.o
+├── LICENSE                           # GPL-2.0-or-later
+├── README.md                         # build, run, MGRX attribution, CWSDPMI attribution
+├── docs/
+│   ├── Description.md                # original request (exists)
+│   ├── references/ui/*.png           # visual spec (exists)
+│   └── design/                       # this document, split by the orchestrator after review
+├── scripts/
+│   ├── pins.txt                      # URLs, sizes, MD5, SHA-256
+│   ├── bootstrap.sh                  # orchestrates fetch + MGRX host build
+│   ├── fetch.sh                      # wget/curl + checksum verify
+│   ├── fetch-mgrx.sh
+│   ├── fetch-djgpp.sh
+│   ├── fetch-cwsdpmi.sh
+│   ├── patch-mgrx.sh                 # rewrite makedefs.grx flags (do not edit tarball by hand)
+│   ├── build-mgrx-x11.sh             # make -f makefile.x11 in third_party/mgrx-1.5.1/src
+│   ├── build-mgrx-djgpp.sh           # Unix overlay: parse makefile.dj2 + stdobjs.mak; compile with the cross gcc
+│   ├── build-djgpp-from-source.sh    # OPTIONAL fallback (andrewwutw/build-djgpp script)
+│   └── run-dosbox.sh                 # stage EXE+CWSDPMI; mount dosroot/C as C:
+├── patches/
+│   └── mgrx-1.5.1-makedefs.env       # the flag set we apply (not a fragile binary diff)
+├── src/
+│   ├── app/
+│   │   ├── types.h                   # FINDER_TRUE/FINDER_FALSE, u8/u16/u32, FINDER_VERSION
+│   │   ├── main.c                    # entry, mode set, event loop, shutdown
+│   │   ├── app.h / app.c             # AppState: front window, mouse tracking, quit flag
+│   │   ├── menus.c                   # command table + enablement
+│   │   ├── desktop.c                 # desktop icon layout, icon hit-test, open-on-double-click
+│   │   └── about.c                   # About DOS Finder dialog
+│   ├── ui/
+│   │   ├── finderui.h                # public toolkit API
+│   │   ├── ui_metrics.h              # pixel constants (see table below)
+│   │   ├── ui_core.c                 # backbuffer, frame, dirty, event dispatch
+│   │   ├── ui_draw.c                 # patterns, title stripes, 1px frames, rounded buttons
+│   │   ├── ui_window.c               # Window pool, z-order, drag, grow, close, clip
+│   │   ├── ui_menu.c                 # menu bar + pulldown + disabled + shortcuts
+│   │   ├── ui_scroll.c               # 16px Mac scrollbars + grow box overlap
+│   │   ├── ui_control.c              # push buttons, default-button ring, text field
+│   │   ├── ui_dialog.c               # modal stack, Alert, Confirm, progress
+│   │   ├── ui_icon.c                 # 32×32 + mask blit, label draw, grid
+│   │   └── ui_cursor.c               # optional custom Mac arrow (PR5+)
+│   ├── fs/
+│   │   ├── fs.h                      # Volume, FolderEntry, FolderModel, FsErr
+│   │   ├── volume.c                  # enumerate A:..Z: / dosroot
+│   │   ├── folder.c                  # directory listing, sort, refresh
+│   │   ├── path.c                    # join, 8.3 sanitize, sandbox realpath
+│   │   ├── ops.c                     # mkdir, copy, move, delete (recursive)
+│   │   ├── progress.c                # determinate progress + cancel flag
+│   │   └── error.c                   # errno / DOS error → Alert copy
+│   ├── editor/
+│   │   ├── editor.h
+│   │   ├── editor.c                  # document window, caret, selection, wrap-off layout
+│   │   ├── buffer.c                  # gap buffer or line-index buffer, dirty flag
+│   │   └── fileio.c                  # load/save, CRLF, binary sniff, size cap
+│   ├── platform/
+│   │   ├── plat.h                    # volumes, attrs, mkdir, pathcasecmp, sandbox, mem, beep
+│   │   ├── plat_common.c             # shared path helpers that are pure C
+│   │   ├── plat_dos.c                # DJGPP: drives, diskfree, DPMI memory, LFN flag
+│   │   ├── plat_linux.c              # dosroot sandbox, fake drives, mallinfo (no MGRX)
+│   │   ├── plat_clip.h               # clipboard API; GUI binary only
+│   │   └── plat_clip.c               # MGRX clipboard wrapper; not linked into fs_test
+│   └── res/
+│       ├── icons.h / icons.c         # 32×32 1-bit icon + mask tables
+│       ├── patterns.c                # desktop dither, title stripes, scroll track
+│       └── glyphs.c                  # menu-bar left glyph, close box, arrows, command-key
+├── third_party/
+│   └── README                        # “bootstrap fills mgrx-1.5.1/; do not commit the tarball”
+├── tools/
+│   └── README                        # “bootstrap fills djgpp/ and cwsdpmi/; do not commit”
+├── dosroot/
+│   ├── README                        # sandbox policy
+│   └── C/
+│       ├── WELCOME.TXT               # original project copy, ≤52-col CRLF; NOT Infinite Mac text
+│       └── SYSTOOLS/                 # empty fixture folder
+├── tests/
+│   ├── fs_test.c                     # host-side copy/move/delete/sandbox tests (no MGRX)
+│   ├── fixtures/tree/                # known file tree for copy/move/delete tests
+│   └── README                        # how to run host-side fs tests
+└── dosbox/
+    └── finder.conf                   # 640x480; mount dosroot/C as C:, dosroot/D as D:
+```
+
+### Makefile targets (eventual)
+
+| Target | What it does |
+| --- | --- |
+| `make bootstrap` | Fetch+verify+build **MGRX X11 only** (`libmgrxX.a`). No DJGPP. |
+| `make bootstrap-djgpp` | Fetch DJGPP tarball + CWSDPMI, smoke `-dumpversion`, build `libmgrx.a` via the Unix overlay |
+| `make linux` | Full `bin/finder-linux` from all `src/` (not hello) + `libmgrxX.a` `-D__XWIN__ -lmgrxX -lX11 -lm` |
+| `make dos` | Full `bin/FINDER.EXE` + copy `CWSDPMI.EXE` beside it (not hello) |
+| `make hello-linux` | Step 1: `src/app/main.c` with `-DFINDER_HELLO` only |
+| `make hello-dos` | Step 1 DOS hello (`-DFINDER_HELLO`) |
+| `make run-linux` | `./bin/finder-linux` |
+| `make run-dosbox` | `scripts/run-dosbox.sh` (stages EXE into a run dir; mounts `dosroot/C` as `C:`) |
+| `make test-fs` | `tests/fs_test.c` + `src/fs/*.c` + `plat_linux.c` + `plat_common.c` — **no** MGRX, **no** `plat_clip.c` |
+| `make clean` | objects and `bin/finder-linux`, `bin/FINDER.EXE` |
+| `make distclean` | `clean` + remove `third_party/mgrx-1.5.1/` and `tools/djgpp/` (does not delete `pins.txt`) |
+
+`FINDER_HELLO` is the only switch in `main.c` between the Step 1 checkerboard program and the real event loop. `make linux` / `make dos` never define it.
+
+`CFLAGS` for the application (both hosts):
+
+```
+-std=gnu89 -Wall -Wextra -Wshadow -Wmissing-prototypes -Wstrict-prototypes
+-Werror=implicit-function-declaration -fno-common -O2
+-Ithird_party/mgrx-1.5.1/include -Isrc
+```
+
+Linux add: `-D__XWIN__`. DOS add: nothing (`__DJGPP__` is predefined). Link Linux with `-lmgrxX -lX11 -lm`. Link DOS with `-lmgrx -lm`. Do **not** compile application code with MGRX’s `-std=gnu11`.
+
+---
+
+## Toolchain & bootstrap (Step 1)
+
+### Host packages
+
+On Debian/Ubuntu-class Linux:
+
+```
+sudo apt-get install build-essential make gcc libx11-dev pkg-config \
+    wget ca-certificates unzip tar bzip2 coreutils dosbox
+```
+
+- `pkg-config` + `libx11-dev`: MGRX `makefile.x11` uses `pkg-config x11 --cflags/--libs`.
+- `nasm` is **not** required (MGRX DJGPP objects are C; CWSDPMI is a prebuilt EXE).
+- `dosbox` is optional for `make run-dosbox` but required for the Step 1 DOS acceptance path.
+
+### Pinned downloads (`scripts/pins.txt`)
+
+Host: **Linux x86_64**, Debian/Ubuntu-class glibc. These checksums were verified 2026-08-28 by live download.
+
+| Artifact | URL | Size | MD5 | SHA-256 |
+| --- | --- | --- | --- | --- |
+| MGRX 1.5.1 source | https://www.fgrim.com/mgrx/zfiles/mgrx151.tar.gz | 4 295 383 | `c98a6b3b6e648c23742499f33236a4c9` | `a2f8bf43abd2b3194172feb6f1d5ce4dc9a5f9049267f2540532aaa07f2877e4` |
+| DJGPP cross, Linux x86_64, GCC 12.2.0 | https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-linux64-gcc1220.tar.bz2 | 80 596 981 | `1f6e2178fc1e04713bacca256aa36439` | `8464f17017d6ab1b2bb2df4ed82357b5bf692e6e2b7fee37e315638f3d505f00` |
+| CWSDPMI r7 binaries | https://www.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip | 71 339 | `6e9c8a7c396454031abdf586fa55b70f` | `deacda0488e1cdd7c4a9f32fab45662b34c0ed6b2d7d4d13bc07041b62004a8c` |
+
+Layout after extract:
+
+- MGRX tarball top-level `mgrx151/` → rename/move to `third_party/mgrx-1.5.1/`.
+- DJGPP tarball top-level `djgpp/` → `tar -xjf … -C tools/` yields `tools/djgpp/bin/i586-pc-msdosdjgpp-gcc`.
+- CWSDPMI zip: `bin/CWSDPMI.EXE` → copy to `bin/CWSDPMI.EXE` and into the DOSBox run directory.
+
+CWSDPMI mirrors (primary first): (1) Delorie URL above; (2) https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/util/system/cwsdpmi/csdpmi7b.zip ; (3) author page https://sandmann.dotster.com/cwsdpmi/ (HTML index, live 200 OK in 2026-08, path to the zip may move — always checksum). Source zip for the GPL notice: Delorie `csdpmi7s.zip`.
+
+MGRX GitHub mirror of the same 1.5.1 tree: https://github.com/malfer/mgrx — still verify SHA-256 of the official tarball.
+
+`scripts/fetch.sh` algorithm: if the destination exists and **both** MD5 and SHA-256 match, skip; else download to a temp file, verify both, atomic rename. Refuse to proceed on mismatch. PR1 cannot merge without `scripts/pins.txt` containing these rows.
+
+After DJGPP unpack: `tools/djgpp/bin/i586-pc-msdosdjgpp-gcc -dumpversion` must print `12.2.0`.
+
+**Optional** gcc-from-source: `scripts/build-djgpp-from-source.sh` clones https://github.com/andrewwutw/build-djgpp and runs `./build-djgpp.sh 12.2.0` with `DJGPP_PREFIX` set to `tools/djgpp`. Not the default; takes hours and needs extra host libs (gmp/mpfr/mpc).
+
+### MGRX configure flags
+
+`scripts/patch-mgrx.sh` writes `third_party/mgrx-1.5.1/makedefs.grx` from the upstream file with these values (only these lines change):
+
+```
+INCLUDE_GRGUI=n
+HAVE_LIBJPEG=n
+HAVE_LIBPNG=n
+NEED_ZLIB=n
+INCLUDE_SHARED_SUPPORT=n
+BUILD_I386=n
+BUILD_X86_64=y          # Linux X11 host lib
+BUILD_ARM=n
+```
+
+Leave `CC=gcc` for the X11 build. Do not change `CCOPT` (`-std=gnu11` is MGRX’s business).
+
+### Building MGRX for Linux X11
+
+```
+cd third_party/mgrx-1.5.1/src
+make -f makefile.x11
+# produces third_party/mgrx-1.5.1/lib/unix/libmgrxX.a
+```
+
+Headers: `third_party/mgrx-1.5.1/include/mgrx.h`, `mgrxkeys.h`, `mgrxcolr.h`. Application compile line (from MGRX manual, x86_64 X11):
+
+```
+gcc -std=gnu89 -D__XWIN__ -o bin/finder-linux $(objs) \
+    -Lthird_party/mgrx-1.5.1/lib/unix -lmgrxX -lX11 -lm
+```
+
+### Building MGRX for DJGPP from Linux (important)
+
+Upstream `src/makefile.dj2` is a **native DOS** makefile (`del`, `copy`, `command.com`, backslash paths). It is **not** usable as-is under Linux GNU make with a cross compiler. v1 does **not** try to run that makefile under DOSBox.
+
+`scripts/build-mgrx-djgpp.sh` is a Unix overlay. **Normative rule (do not transcribe an abbreviated object list from this design):**
+
+1. Set `CC=$DJGPP_PREFIX/bin/i586-pc-msdosdjgpp-gcc`, `AR=…-ar`, `RANLIB=…-ranlib`.
+2. **Parse** `third_party/mgrx-1.5.1/src/makefile.dj2` and `stdobjs.mak` for `STD_*` (or `STD_Oa`/`STD_Ob`), `GRGUI_1` (**omit** — `INCLUDE_GRGUI=n`), `DJ_O` **in full**, and `NOJPG_1` / `NOPNG_1` (because JPEG/PNG are off). `DJ_O` in MGRX 1.5.1 includes `fdrivers/egavga1.o`, `fdrivers/ega4.o`, all `lfb*` / `svga*` / `vga8x.o` / `lfbblt*` objects, `input/grev_dj2.o`, `input/clb_gen.o`, `misc/dj2delay.o`, `misc/dosmisc.o`, `vdrivers/stdega.o`, `vdrivers/stdvga.o`, `vdrivers/u_egavga.o`, `vdrivers/u_vesa.o`, `vdrivers/u_vsvirt.o`, `vdrivers/vesa.o`, plus JPEG/PNG stubs. Missing any of these yields a `libmgrx.a` that fails to link or fails at `GrSetMode`.
+3. Compile those `.c` files with MGRX `CCOPT` (`-std=gnu11 -O1 -Wall`), `INCDIR=-I. -I./include -I../include`, and `GRXVDJ2=y` (as `makefile.dj2` does before including `makedefs.grx`).
+4. Archive `third_party/mgrx-1.5.1/lib/dj2/libmgrx.a`.
+5. **Do not** build `UTILP` (`bin2c.exe`, `fnt2c.exe`, `vesainfo.exe`, `modetest.exe`). **Do not** `include depend.dj2` (DOS paths). **Do not** run the `clean` rules that call `del`.
+6. Comment at the top of `build-mgrx-djgpp.sh`: generated from MGRX **1.5.1** `makefile.dj2` + `stdobjs.mak`; a tarball bump requires regeneration.
+
+MGRX 1.5.1 `makedefs.grx` has **no** `CROSS_PLATFORM` / `HAVE_UNIX_TOOLS` knobs (those existed in old GRX). Setting them does nothing; the overlay is mandatory.
+
+Application DOS link:
+
+```
+i586-pc-msdosdjgpp-gcc -std=gnu89 -o bin/FINDER.EXE $(objs) \
+    -Lthird_party/mgrx-1.5.1/lib/dj2 -lmgrx -lm
+```
+
+DJGPP emits COFF + a DOS stub. The stub looks for a DPMI host:
+
+- **DOSBox** provides DPMI internally; `CWSDPMI.EXE` is optional there.
+- **FreeDOS / real DOS** need `CWSDPMI.EXE` in the same directory as `FINDER.EXE` or on `PATH`. Always bundle it.
+
+### DOSBox run
+
+Linux `dosroot/C` **is** DOS `C:\`. Do **not** mount `bin/` as `C:` and do **not** mount the `dosroot/` parent as `D:` (that would make Welcome `D:\C\WELCOME.TXT`).
+
+`scripts/run-dosbox.sh`:
+
+1. Create a gitignored run directory `build/dosbox-run/` (or `/tmp/dos-finder-run/`).
+2. Copy `bin/FINDER.EXE` and `bin/CWSDPMI.EXE` into `dosroot/C/` for the session (or into the run dir **and** `PATH` via a tiny `C:\` that is `dosroot/C` — preferred: copy the two EXEs into `dosroot/C/` if not already there; they are gitignored).
+3. Write `finder.conf` `autoexec` as below.
+4. Launch DOSBox.
+
+`dosbox/finder.conf` (essentials):
+
+```
+[sdl]
+fullscreen=false
+[cpu]
+core=auto
+cycles=max
+[dos]
+xms=true
+ems=true
+umb=true
+[dosbox]
+machine=svga_s3
+[midi]
+mpu401=none
+[autoexec]
+mount C path/to/repo/dosroot/C
+mount D path/to/repo/dosroot/D
+C:
+FINDER.EXE
+```
+
+If `dosroot/D` does not exist, omit the `D:` mount and hide the Saved HD desktop icon. `machine=svga_s3` still offers VGA 16-color 640×480; MGRX `stdvga` will take it. Mouse is enabled by default in DOSBox. DOSBox provides DPMI internally; `CWSDPMI.EXE` is still copied so the same tree boots on FreeDOS.
+
+### Hello MGRX (Step 1 program)
+
+Step 1 `main` (later `src/app/main.c` with `#ifdef FINDER_HELLO`) must:
+
+1. Video: `finder_set_mode()` (shared helper, used by hello and the real app):
+   - DOS only, if a previous attempt failed: `GrSetDriver("stdvga")`.
+   - Try `GrSetMode(GR_width_height_bpp_graphics, 640, 480, 4)`; if it fails or `GrNumColors() < 2`, retry bpp **8**, then **32**.
+   - If all fail → print to stderr / DOS stdout and return 1.
+   - Log `GrScreenX()`, `GrScreenY()`, `GrNumColors()`, `GrCurrentVideoDriver()->name`.
+2. `GrEventInit()`; `GrMouseDisplayCursor()`.
+3. Fill the screen with a 50% checkerboard using an 8-wide `GrBitmap` pattern (not a per-pixel `GrPlot` nest — that is too slow on DOS):
+
+```c
+static unsigned char checker_bits[2] = { 0xAA, 0x55 };
+static GrBitmap checker;
+static GrPattern checker_pat;
+
+checker.bmp_ptype   = GR_PTYPE_BITMAP;
+checker.bmp_height  = 2;
+checker.bmp_data    = (char *)checker_bits;
+checker.bmp_fgcolor = GrWhite();
+checker.bmp_bgcolor = GrBlack();
+checker.bmp_memflags = 0;
+checker_pat.gp_bitmap = checker;
+GrPatternFilledBox(0, 0, GrMaxX(), GrMaxY(), &checker_pat);
+```
+
+4. Draw a white filled box (title chip) and `"DOS Finder"` with `GrDrawString` using `GrGetDefaultFont()` (`GrFont_PC8x14` initially), `txo_fgcolor = GrBlack()`, `txo_bgcolor = GrWhite()`, `txo_chrtype = GR_BYTE_TEXT`, centered via `GR_ALIGN_CENTER`.
+5. `GrEventWaitKeyOrClick(&ev)`.
+6. Tear down: `GrMouseEraseCursor()`; `GrEventUnInit()`; `GrSetMode(GR_default_text)`.
+
+This is the Step 1 acceptance image on both Linux and DOS. If MGRX substitutes a different geometry, still draw (clip to `GrMaxX/Y`); do not abort. Paint only `GrBlack()` / `GrWhite()` in this program.
+
+---
+
+## finderui toolkit (Step 2)
+
+`finderui` is a small immediate/retained hybrid: widgets are retained structs in fixed pools; painting is immediate into the backbuffer every frame.
+
+### Pixel metrics (`src/ui/ui_metrics.h`)
+
+Measured from System 6 chrome in the reference PNGs and canonical Inside Macintosh desktop metrics. Values are **logical pixels** at 640×480.
+
+| Token | Px | Notes |
+| --- | --- | --- |
+| `UI_SCREEN_W` / `UI_SCREEN_H` | 640 / 480 | requested mode |
+| `UI_MENUBAR_H` | 20 | white bar, 1px black rule on the bottom edge (rule is inside the 20) |
+| `UI_MENU_PAD_X` | 8 | left padding before the first menu title; gap between titles ~12 |
+| `UI_TITLEBAR_H` | 19 | includes 1px black window frame top |
+| `UI_CLOSEBOX` | 11 | square; top-left of title bar, 4px from window’s inner left, 3px from title top |
+| `UI_CLOSEBOX_INSET` | 4 | |
+| `UI_INFOSTRIP_H` | 16 | “6 items    720K in disk    65K available” |
+| `UI_SCROLL_W` | 16 | classic Mac scrollbar thickness |
+| `UI_GROWBOX` | 16 | overlaps both scrollbars at bottom-right |
+| `UI_ARROW` | 16 | scrollbar arrow button is 16×16 |
+| `UI_FRAME` | 1 | black outer frame |
+| `UI_WINDOW_MIN_W` / `_H` | 128 / 80 | grow-box clamp |
+| `UI_ICON` | 32 | 32×32 1-bit + mask |
+| `UI_ICON_LABEL_H` | 24 | up to two lines of 8×8 or one line of 8×14 |
+| `UI_ICON_GRID_W` | 80 | folder-window icon cell |
+| `UI_ICON_GRID_H` | 64 | |
+| `UI_DESK_RIGHT` | 8 | icons flush to the right edge minus this |
+| `UI_DESK_GAP` | 8 | vertical gap between desktop icon cells |
+| `UI_SHADOW` | 2 | pulldown and dialog drop shadow: black copy offset +2x+2y, drawn first |
+| `UI_DIALOG_FRAME` | 3 | modal: black, white, black (double-line look) |
+| `UI_BTN_H` | 20 | |
+| `UI_BTN_W` | 62 | Cancel/OK typical |
+| `UI_DEFAULT_RING` | 3 | extra black outline around default button (rounded rect) |
+| `UI_MENU_ITEM_H` | 16 | |
+| `UI_MENU_SEP_H` | 6 | |
+| `UI_MENU_MIN_W` | 160 | File menu in the screenshot is ~160–180 |
+| `UI_CMDGLYPH_W` | 8 | ⌘ stand-in (see glyphs) |
+| `UI_DIALOG_W` | 420 | Alert/Confirm outer width (from Alert Dialog.png ~ proportional to 640) |
+| `UI_DIALOG_H_ALERT` | 140 | Alert inner height including buttons |
+| `UI_DIALOG_H_CONFIRM` | 140 | Confirm (two buttons) |
+| `UI_DIALOG_ICON` | 32 | left icon in Alert/Confirm |
+| `UI_DIALOG_ICON_X` | 20 | icon left inset inside inner frame |
+| `UI_DIALOG_TEXT_X` | 64 | message left (icon + gap) |
+| `UI_DIALOG_TEXT_Y` | 24 | message top inset |
+| `UI_DIALOG_BTN_Y_OFF` | 28 | button row is this many px above inner bottom |
+| `UI_DIALOG_BTN_GAP` | 16 | gap between Cancel and default |
+| `UI_ROUND_R` | 4 | button corner radius (see rounded-button algorithm) |
+| `UI_PROGRESS_W` | 360 | Progress dialog width |
+| `UI_PROGRESS_H` | 120 | Progress dialog height |
+| `UI_PROGRESS_BAR_H` | 12 | determinate bar thickness |
+| `UI_PROGRESS_BAR_X` | 16 | bar left inset |
+| `UI_ABOUT_W` | 460 | About window (About Dialog.png two-column) |
+| `UI_ABOUT_H` | 220 | |
+| `UI_ABOUT_COL_GAP` | 16 | gap between version column and credits column |
+| `UI_ABOUT_BAR_W` | 180 | memory bar length |
+| `UI_ABOUT_BAR_H` | 10 | memory bar height |
+| `UI_PICKER_W` | 420 | Open/Save dialog width |
+| `UI_PICKER_H` | 280 | Open; Save is +40 for the name field |
+| `UI_PICKER_LIST_H` | 16 | file-list row height |
+| `UI_PICKER_DIRBTN_W` | 160 | directory-parent button (folder icon + name) |
+| `UI_PICKER_DIRBTN_H` | 20 | |
+| `UI_PICKER_BTN_W` | 80 | Eject / Drive / Open / Cancel |
+| `UI_FIELD_H` | 16 | Save-as filename field height |
+| `UI_SCROLL_THUMB_MIN` | 16 | scrollbar thumb minimum |
+| `UI_LIST_ROW_H` | 16 | list-view row (PC8x14 + 1 px pad) |
+| `UI_LIST_HEADER_H` | 16 | column-header strip |
+| `UI_LIST_ICON` | 16 | 16×16 1-bit icon in the Name column |
+| `UI_LIST_COL_NAME` | 200 | Name (icon + label); remaining width can grow |
+| `UI_LIST_COL_SIZE` | 72 | Size, right-aligned |
+| `UI_LIST_COL_KIND` | 88 | Kind |
+| `UI_LIST_COL_DATE` | 72 | Date MM/DD/YY |
+
+**Measure-from-PNG rule:** the tokens above are normative anchors. If a screenshot disagrees by ≤2 px, prefer the table. Dialogs are **centered** on the 640×480 desktop (not necessarily matching the PNG’s absolute x/y). Default-button ring is a rounded rect **outside** the button, 3 px padding (`UI_DEFAULT_RING`), 2 px stroke (two concentric 1px black rounded rects).
+
+**Rounded-button algorithm:** fill a rect inset by `UI_ROUND_R` on each axis, then `GrFilledCircle` (or four `GrFilledCircle` quadrants) of radius `UI_ROUND_R` at the corners; outline with `GrBox` plus four `GrCircleArc` 90° corners. v1 may approximate with `GrBox` + missing 1 px corners if arcs are slow — acceptable if the default ring still reads as rounded in the PNG.
+
+Title bar **active**: horizontal 1px black/white stripes across the bar, with a white lozenge (padding ~6px) around the centered title so stripes do not run through the text. **Inactive**: same chrome but **no stripes** (solid white title bar, black text, still a close box drawn but dimmed/ignored). This matches `Multiple Files Window.png`.
+
+Window **outer** frame: 1px black rectangle. No 3D bevel.
+
+### Pattern fills (`src/res/patterns.c`)
+
+MGRX `GrBitmap` patterns are **always 8 pixels wide**. Heights are ours.
+
+| Name | Bits (hex per row) | Use |
+| --- | --- | --- |
+| Desktop 50% | `AA`, `55` | desktop background |
+| Title stripes | `FF`, `00` | active title bar (drawn only in the stripe region, not in the title lozenge or close box) |
+| Scroll track | `11`, `11`, `11`, `11` or `22`,`11` vertical lines | idle scrollbar page region (see Files Window.png empty bars) |
+| Disabled text | not a fill — draw in black then XOR a 50% dither on the glyph bounding box, **or** draw every other pixel. Pick: **stamp the string in black, then AND a 50% pattern in white** so glyphs look gray/dotted as in Menu.png “Print”. |
+
+`GrPatternFilledBox` is the primitive. Align origin to (0,0) of the **screen** (not the window) for the desktop so overlapping windows do not shift the checkerboard.
+
+### Font strategy
+
+v1: **MGRX built-in** `GrFont_PC8x14` for menus, titles, dialogs, and icon labels. `GrFont_PC8x8` is allowed inside the info strip and tight dialogs if 14px does not fit. Set `GrSetDefaultFont(&GrFont_PC8x14)` at startup.
+
+A Chicago-like proportional bitmap converted to MGRX `.fnt` (`GrLoadFont`, `GrDumpGrxFont` / FEdit / [GrxFntConv](https://github.com/SuperIlu/GrxFntConv)) is a **follow-up**, not a Step 2 blocker (Key Decision 28). **Do not** copy Apple’s Chicago from a ROM dump or from copyrighted font files.
+
+Command-key glyph: a small original bitmap resembling a looped square / clover is fine; a literal Unicode ⌘ is not in CP437. Draw a 7×7 bitmap glyph in `src/res/glyphs.c` and blit it in the menu shortcut column. Keyboard letter after it is `N`, `O`, `I`, `D`, `E` as in Menu.png.
+
+### Bitmap icon format
+
+Not XPM (color). Not GIF. A C struct:
+
+```c
+#define ICON_SIZE 32
+#define ICON_ROWBYTES 4   /* 32 bits */
+
+typedef struct {
+    char name[16];                       /* debug */
+    unsigned char bits[ICON_SIZE * ICON_ROWBYTES];
+    unsigned char mask[ICON_SIZE * ICON_ROWBYTES]; /* 1 = opaque */
+} UiIcon;
+```
+
+Blit: for each set mask bit, plot `bits` as black (1) or white (0). Faster path: build a 1bpp `GrContext` once and `GrBitBlt1bpp` (MGRX documents `GrBitBlt1bpp` for 1bpp sources) with `fg=GrBlack()`, `bg=GrWhite()`, then mask. v1 may plot; if it is slow on DOSBox, switch to `GrBitBlt1bpp`.
+
+v1 icon set (all **original** 1-bit drawings inspired by the screenshots, not copied pixel-for-pixel from Apple ROM ICN# resources):
+
+- Folder (plain)
+- Folder with tools (System Tools)
+- Document (dog-ear)
+- Hard disk
+- Trash (empty)
+- Alert stop / document “D” mark
+- Disk for Confirm Initialize (v1 unused if Initialize is disabled)
+
+Desktop layout (`Desktop.png`): a **right column**, top to bottom: System Tools, Welcome!, Infinite HD, Saved HD, Trash at the **bottom** of the column (Trash y is `UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`). Labels centered under icons, black text, no wrap (ellipsis not needed at 8.3).
+
+On DOS, Infinite HD maps to the boot/current volume (usually `C:`), Saved HD to `D:` if present else hidden. On Linux, `dosroot/C` and `dosroot/D`. Welcome! is `C:\WELCOME.TXT`. System Tools is `C:\SYSTOOLS`.
+
+### C structs (normative)
+
+```c
+/* src/ui/finderui.h — condensed, implementation-ready */
+
+#define UI_MAX_WINDOWS          16
+#define UI_MAX_FOLDER_WINDOWS   8    /* hard cap; FolderModel cache size */
+#define UI_MAX_MENUS            8
+#define UI_MAX_ITEMS            24
+#define UI_MAX_DESK_ICONS       32   /* desktop layer only; folder icons live on FolderModel */
+#define UI_MAX_MODALS           4
+#define UI_TITLE_N              64
+#define UI_PATH_N               260
+#define UI_MSG_N                240
+#define UI_FIELD_N              13   /* 8.3 + NUL */
+
+typedef enum {
+    UI_WK_DESKTOP = 0,
+    UI_WK_FOLDER,
+    UI_WK_DOCUMENT,
+    UI_WK_DIALOG
+} UiWindowKind;
+
+typedef enum {
+    UI_TRACK_NONE = 0,
+    UI_TRACK_TITLE,      /* move window */
+    UI_TRACK_GROW,
+    UI_TRACK_SCROLL_V,
+    UI_TRACK_SCROLL_H,
+    UI_TRACK_MENU,
+    UI_TRACK_MARQUEE,
+    UI_TRACK_BTN,
+    UI_TRACK_DRAG_ICON,  /* desktop or folder-window icons */
+    UI_TRACK_CARET,      /* editor mouse-select */
+    UI_TRACK_CLOSEBOX
+} UiTracking;
+
+typedef enum {
+    UI_DROP_NONE = 0,
+    UI_DROP_VOLUME,      /* desktop disk icon */
+    UI_DROP_DESK_FOLDER,
+    UI_DROP_FOLDER_WIN,  /* empty/content of a folder window */
+    UI_DROP_FOLDER_ICON, /* folder icon inside a window */
+    UI_DROP_TRASH
+} UiDropKind;
+
+typedef struct UiWindow UiWindow;
+struct UiWindow {
+    int in_use;
+    int z;                   /* higher = fronter; wm_raise bumps */
+    UiWindowKind kind;
+    char title[UI_TITLE_N];
+    int x, y, w, h;          /* outer frame, screen coords */
+    int min_w, min_h;
+    int has_close;
+    int has_grow;
+    int has_info;            /* folder info strip */
+    int modal;
+    int scroll_x, scroll_y;
+    int content_w, content_h;
+    void *model;             /* FolderModel* or EditorDoc* */
+    void (*draw_content)(UiWindow *w);
+    int  (*event_content)(UiWindow *w, GrEvent *ev);
+    int  (*close_query)(UiWindow *w); /* 0 = veto */
+};
+
+typedef struct {
+    char label[32];
+    int shortcut;            /* GrKey_Control_N etc, or 0 */
+    char shortcut_letter;    /* 'N' drawn after command glyph, 0=none */
+    int disabled;
+    int separator;           /* if set, ignore label */
+    int command;             /* CMD_* from menus.c */
+} UiMenuItem;
+
+typedef struct {
+    char title[16];          /* "File" */
+    int apple;               /* 1 = left glyph instead of text */
+    int nitems;
+    UiMenuItem items[UI_MAX_ITEMS];
+} UiMenu;
+
+typedef struct {
+    int x, y;                /* icon top-left */
+    const UiIcon *icon;
+    char label[32];
+    int selected;
+    int volume;              /* 0=none, 'C' etc */
+    char path[UI_PATH_N];
+    int is_folder;
+    int is_trash;
+} UiDeskIcon;
+
+typedef struct {
+    int x, y, w, h;          /* inner content (inside double frame) */
+    const UiIcon *icon;      /* left 32×32 or NULL */
+    char message[UI_MSG_N];
+    char btn_left[16];       /* empty = no left button */
+    char btn_right[16];      /* default action; Alert uses "OK" here */
+    int default_right;       /* FINDER_TRUE: Enter hits right */
+    int result;              /* 0=none, 1=left, 2=right, -1=cancel/esc */
+} UiDialog;
+
+typedef struct {
+    char filename[UI_PATH_N];
+    unsigned long done, total;   /* bytes, or counts for delete */
+    unsigned long n_done, n_total;
+    int cancelled;
+    int x, y, w, h;
+} UiProgress;
+
+typedef struct {
+    int x, y, w, h;
+    char text[64];           /* 8.3 field uses 13 */
+    int caret;
+    int sel_a, sel_b;
+    int focused;
+    int maxlen;
+} UiTextField;
+
+typedef struct {
+    int save_mode;           /* 0=Open, 1=Save, 2=choose-folder (Copy To) */
+    char dir[UI_PATH_N];
+    char filename[UI_FIELD_N]; /* Save as */
+    UiTextField name_field;
+    int list_top;            /* scroll index */
+    int list_sel;
+    int vol_index;
+} UiFilePicker;
+
+typedef struct {
+    UiWindow windows[UI_MAX_WINDOWS];
+    UiMenu menus[UI_MAX_MENUS];
+    int nmenus;
+    int menu_open;           /* -1 none, else index */
+    int menu_hilite;         /* item index */
+    UiDeskIcon desk[UI_MAX_DESK_ICONS];
+    int ndesk;
+    UiTracking tracking;
+    int track_wx, track_wy;  /* grab offset / press origin */
+    int track_win;           /* window index */
+    UiDropKind drop_kind;
+    int drop_index;          /* desk icon or window index */
+    char drop_path[UI_PATH_N];
+    UiDialog dialog;         /* at most one Alert/Confirm besides Progress */
+    UiProgress progress;
+    UiFilePicker picker;
+    GrContext *back;
+    int dirty;
+    int active_win;          /* index, or -1 desktop */
+} UiState;
+```
+
+**Title truncation:** if `GrFontStringWidth(title)` exceeds the lozenge (title-bar width minus close box minus 24 px pad), draw as many characters as fit then a `…` (three periods in PC8x14). Inactive and active use the same rule.
+
+Window **content rect** (client):
+
+```
+cx = x + UI_FRAME
+cy = y + UI_FRAME + UI_TITLEBAR_H + (has_info ? UI_INFOSTRIP_H : 0)
+cw = w - 2*UI_FRAME - UI_SCROLL_W
+ch = h - 2*UI_FRAME - UI_TITLEBAR_H - (has_info ? UI_INFOSTRIP_H : 0) - UI_SCROLL_W
+```
+
+Grow box occupies the 16×16 at `(x+w-UI_FRAME-16, y+h-UI_FRAME-16)` **on top of** both scrollbar ends, as in Files Window.png.
+
+### Window manager
+
+- Overlapping, not tiling. z-order list. Front window has the striped title; others white.
+- Drag: left-press in title bar (not on close box) starts `UI_TRACK_TITLE`. Live-move the window rect (classic Mac dragged an outline; v1 may **move the live window** every frame — cheaper to implement with full-frame blit than XOR outlines. Optional XOR outline is a later polish).
+- Close box: left-press, track until release; if release still inside the box, `close_query` then destroy. Classic Mac “press inside, release inside”.
+- Grow: press in grow box, track, clamp to min size and screen. Content + scrollbars reflow.
+- Clip children: all content drawing is done with `GrSetClipBox` on the content rect after `GrSetContext(back)`.
+- Desktop is not a `UiWindow`; it is a layer behind all windows.
+- Max 16 windows in the pool; **max 8 folder windows** (Key Decision 19). A 9th folder or a 17th window: Alert “Too many windows to open.” and **refuse** (do not close LRU).
+- **Scrollbar thumb:** `thumb_len = max(UI_SCROLL_THUMB_MIN, track_len * visible / content)` with integer math; if `content <= visible`, draw the **patterned track only** (no thumb), arrows still present. Page-click (track above/below thumb) moves by `visible - 16`. Arrow click moves by 16 px (icon view) or one line (editor).
+- **Beep:** `plat_beep()` — DOS: `write(1, "\a", 1)` or DJGPP `sound`/`delay` 80 ms @ 880 Hz then `nosound`; Linux: `XBell` if we have the Display (MGRX does not export it) otherwise `write(2, "\a", 1)`. Used for modal outside-click and disabled menu item.
+
+### Menu bar + pulldown
+
+Menu bar is always 640×20 at (0,0), white, 1px black bottom rule, titles in black. The Apple-position glyph is left-most.
+
+Press on a title: invert the title (black pill, white text) as in Menu.png “File”, open a white panel below it with 1px black border and a 2px black drop shadow (draw shadow rect offset first). Items: 16px row, 8px left pad, shortcut column right-aligned. Separator: 1px black horizontal rule with 1px white above/below inside `UI_MENU_SEP_H`. Disabled items: dotted/gray (pattern). Highlight: invert the item row while tracking (`GREV_MMOVE`). Release on an enabled item → fire `command`. Release outside → cancel.
+
+Keyboard: **Ctrl+letter still fires while a pulldown is open** (classic Mac Command-key works during menus); the menu then closes. Alt (no Ctrl) focuses the menu bar: **Alt opens Apple menu index 0**, Left/Right walk. Esc closes. Disabled-item invoke → `plat_beep()`, no command.
+
+### Dialogs
+
+All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, centered on the screen. Clicks outside → `plat_beep()`, no dismiss (except Progress Cancel).
+
+1. **Alert** (`Alert Dialog.png`): `UI_DIALOG_W` × `UI_DIALOG_H_ALERT`. Left `UI_DIALOG_ICON` at (`UI_DIALOG_ICON_X`, 24). Message at (`UI_DIALOG_TEXT_X`, `UI_DIALOG_TEXT_Y`), wrap at inner width − text_x − 16. One default **OK** (`UI_BTN_W` × `UI_BTN_H`) bottom-right, rounded + default ring. Enter/Return = OK. `UiDialog.btn_left` empty, `btn_right="OK"`.
+2. **Confirm** (`Confirm Dialog.png`): same frame, `UI_DIALOG_H_CONFIRM`. Two buttons: **Cancel left**, default action **right** (Delete / Replace / Initialize-lookalike). Esc = left/Cancel, Enter = right. Per-file overwrite Confirm: Esc/Cancel **aborts the entire op** (not only that file) — avoids a click storm without “Yes to all”.
+3. **Progress** (no screenshot; System 6 copy dialog): `UI_PROGRESS_W` × `UI_PROGRESS_H`, title “Copy” / “Move” / “Delete”. Filename (truncated) under the title; line `n of m items`; determinate bar (`UI_PROGRESS_BAR_H`) fill `done/total` in black on white, 1px black frame; **Cancel** bottom-center. Pump: `GrEventRead` + `GrEventCheck` only — **`GrEventWait` has no timeout in MGRX 1.5.1**.
+
+**About** is modal in v1 (`About Dialog.png` layout): `UI_ABOUT_W` × `UI_ABOUT_H`. Two columns: left “DOS Finder” / version / “32-bit DPMI”; right credits (project authors, not Apple). Below: “Total Memory” / “Largest Unused Block” numbers from `plat_mem_info`. Two bars `UI_ABOUT_BAR_W` × `UI_ABOUT_BAR_H`: Finder = this process, System = remaining. Fill = black; empty = white; 1px frame. Title “About DOS Finder”.
+
+**Open / Save** (`UiFilePicker`): `UI_PICKER_W` × `UI_PICKER_H` (Save +40 px).
+
+- **Directory control (accepted visual delta vs `Open Dialog.png` path popup):** a  button `UI_PICKER_DIRBTN_W` × `UI_PICKER_DIRBTN_H` showing the folder icon + current directory **name** (not the full path). Click = `chdir ..` (walk to parent). Root of a volume: beep, stay. A later PR may restore the true popup menu of ancestors.
+- Scrolling file list, row `UI_PICKER_LIST_H`, folders with folder icons, files with document icons. Double-click folder enters; double-click file Open/Save. Single-click selects.
+- Right column buttons, top to bottom: **Eject** (always disabled), **Drive** (cycles volumes), then a gap, **Open** or **Save** (default ring), **Cancel**.
+- Save: label “Save this document as:” + `UiTextField` (`UI_FIELD_H`, inverted when focused, 8.3 `maxlen=12`).
+
+### Icon selection invert
+
+Selected desktop and folder icons: **invert the 32×32 icon** (swap black/white inside the mask) **and invert the label** to a black lozenge with white text, as in Confirm Dialog.png “Saved HD”. No marching ants in v1. Marquee: XOR 1px rect in the backbuffer each frame.
+
+### Redraw strategy
+
+```c
+void ui_frame(UiState *ui)
+{
+    GrContext saved;
+    int mb;
+
+    GrSaveContext(&saved);              /* stack struct, as in the MGRX manual */
+    GrSetContext(ui->back);
+
+    ui_draw_desktop(ui);                /* dither + icons */
+    ui_draw_windows_back_to_front(ui);  /* chrome + content + scrollbars */
+    ui_draw_menubar(ui);
+    if (ui->menu_open >= 0) ui_draw_pulldown(ui);
+    /* modals are windows with modal=1 and highest z */
+
+    GrSetContext(&saved);
+    mb = GrMouseBlock(NULL, 0, 0, GrMaxX(), GrMaxY());
+    GrBitBlt(GrScreenContext(), 0, 0,
+             ui->back, 0, 0, ui->back->gc_xmax, ui->back->gc_ymax, GrWRITE);
+    GrMouseUnBlock(mb);
+}
+```
+
+Mark `ui->dirty = 1` on any state change. The main loop blits only when dirty **or** while tracking. Do not redraw on every `GREV_NULL`.
+
+On X11 `GREV_EXPOSE` with `kbstat==0` (count 0), mark dirty. Ignore nonzero counts (MGRX documents this coalescing).
+
+### Custom cursor (optional in PR5)
+
+`GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite())` is acceptable for Step 1–2. A later polish can load a 16×16 1-bit Mac arrow via `GrMouseSetCursor`. Watchdog: MGRX clipping primitives hide the cursor when drawing; full-frame blit to the screen should `GrMouseBlock` the whole screen or erase/display around the blit to avoid cursor droppings.
+
+---
+
+## File manager (Step 3)
+
+### Volume model
+
+```c
+#define FS_MAX_VOLS 26
+typedef struct {
+    int present;
+    char letter;             /* 'A'..'Z' */
+    char label[12];          /* 8.3 or "C:" */
+    unsigned long total_k;
+    unsigned long free_k;
+    char root[260];          /* "C:/" or "…/dosroot/C/" */
+} Volume;
+```
+
+**DOS (`plat_dos.c`):**
+
+- Enumerate `'A'`..`'Z'`. A drive is present if `_dos_getdiskfree(letter-'A'+1, &df)` returns 0.
+- **Do not** blindly touch `A:`/`B:` at startup (floppy “Please insert disk”). Probe `C:` first. For floppies, only probe when the user opens the icon / presses Drive.
+- `getmntent`/`setmntent` (DJGPP) is the better enumerator: it **skips empty** A:/B:. Use it for the desktop disk icons.
+- Size: `total = clusters * sectors_per_cluster * bytes_per_sector`. Watch `unsigned short` overflow on FAT16; use `unsigned long` intermediates. Large FAT32 volumes may saturate; clamp and show `****K` if overflow.
+- Current drive: `_dos_getdrive` / `_dos_setdrive`.
+- Listing: `opendir`/`readdir`/`closedir` (DJGPP POSIX) plus `stat`. Skip `.` and `..` in icon views (except the dialog “parent” is the popup). Optionally skip `volume label` entries (`FA_LABEL`).
+- `_USE_LFN` (DJGPP global) gates long-name display. `findfirst`/`findnext` fill `ff_name` (8.3) and LFN fields when `lfn_magic` is `"LFN32"`.
+
+**Linux (`plat_linux.c`):**
+
+- Volumes = subdirectories of `dosroot/` named `C`, `D`, … that exist. v1 ships `dosroot/C` (Infinite HD) and optionally `dosroot/D` (Saved HD).
+- `total_k`/`free_k`: `statvfs` on that directory.
+- **Sandbox:** `plat_init` stores `sandbox_root = realpath("dosroot")` (absolute, no trailing slash except `/`). `fs_realpath_in_sandbox(path, out)`:
+  1. Join against `sandbox_root` if `path` is volume-relative (`C:/FOO`).
+  2. `realpath` (or a C89 walk that rejects `..` after join).
+  3. Require `strncmp(out, sandbox_root, len)==0` and the next char is `/` or `'\0'`.
+  4. Fail with `FS_ERR_SANDBOX` otherwise — Alert “That item is not in the virtual DOS disk.”
+- Never follow symlinks that escape (`lstat` before `stat`; `copy` of a symlink copies the **target bytes** if the target is still in sandbox; otherwise skip with Alert).
+
+Desktop icons for volumes open a folder window on that volume’s root.
+
+### Folder window as a view of `FolderModel`
+
+```c
+#define FS_MAX_ENTRIES 512
+typedef struct {
+    char name83[13];
+    char label[32];          /* LFN or 8.3 */
+    unsigned long size;
+    unsigned attr;           /* directory bit */
+    int selected;
+    int x, y;                /* icon position in content coords */
+} FolderEntry;
+
+typedef struct {
+    char path[260];
+    char title[UI_TITLE_N];
+    int n;
+    FolderEntry ents[FS_MAX_ENTRIES];
+    unsigned long disk_total_k, disk_free_k;
+    int view;                /* 0=icon, 1=list */
+    int sort;                /* 0=name, 1=size, 2=kind, 3=date */
+    int sort_dir;            /* 0=asc, 1=desc */
+} FolderModel;
+```
+
+If `readdir` exceeds 512, list the first 512 and Alert “This folder has too many items (showing 512).”
+
+Icon view: place entries on `UI_ICON_GRID_W` × `UI_ICON_GRID_H` cells, left-to-right, top-to-bottom, padded 16px. Selection:
+
+- Click: select one, deselect others.
+- Shift-click: union (Mac System 6 shift-click is additive in icon view).
+- Drag on empty content: marquee (`GrMouseSetCursorMode` rubberband **or** XOR rect in the backbuffer). Anything intersecting the rect is selected.
+- Double-click: Open (folder → new window or raise existing; document → editor; volume → root). Double-click: second click within 500 ms **and** movement `< 4 px`. Movement ≥ 4 px from press on an icon starts a **drag**, not a marquee.
+
+### Icon drag-and-drop
+
+Press on an icon (desktop or folder window):
+
+1. If the icon is **unselected**, select it and deselect others (unless Shift is down, then add). System 6: drag starts from the post-press selection.
+2. If the pointer moves **< 4 px** before release: treat as click (or part of double-click). Press on **empty** content + move ≥ 4 px: `UI_TRACK_MARQUEE`.
+3. If the pointer moves **≥ 4 px** from an icon: `UI_TRACK_DRAG_ICON`. Draw XOR outline(s) of the dragged icon(s).
+4. While moving, hit-test drop targets **front-to-back**:
+   - Trash desktop icon → `UI_DROP_TRASH` (invert it).
+   - Desktop volume icon → `UI_DROP_VOLUME` (invert).
+   - Desktop folder icon → `UI_DROP_DESK_FOLDER`.
+   - Folder icon **inside** a folder window → `UI_DROP_FOLDER_ICON` (that folder is dest).
+   - Folder window **content** (not an icon, not chrome) → `UI_DROP_FOLDER_WIN` (that window’s path is dest).
+   - Otherwise `UI_DROP_NONE` (no invert; release = cancel).
+5. Drop on a target that is **inside the source selection** (folder onto itself) → Alert “Cannot copy a folder into itself.”
+6. **Move vs copy** (Key Decision 21): no modifier → **move** if `src_volume == dest_volume`, else **copy**. Ctrl at drop → force copy. Drop on Trash → delete (Confirm), never copy.
+7. File → **Copy To…** / **Move To…** are the non-drag commands (Open dialog in choose-folder mode). There is no Edit-menu Copy of files.
+
+Info strip format (Files Window.png):
+
+```
+6 items        720K in disk        65K available
+```
+
+Left / center / right. Update on refresh. “items” counts entries in the model, not selection.
+
+One window per folder path. Opening an already-open folder raises it. View mode is **per window** (not global); default `view=0` (icon).
+
+### List view
+
+No screenshot exists. Homage to System 6/7 list view in 1-bit chrome, using the same metrics as the rest of finderui.
+
+**Layout (content rect, below the info strip):**
+
+- Header row `UI_LIST_HEADER_H`: white, 1 px black rule under it. Four columns, left to right: **Name**, **Size**, **Kind**, **Date**. 1 px black vertical rules between columns. Header text black, `PC8x14`. The active sort column is **underlined**; a 5×3 black triangle (point up = asc, down = desc) sits 4 px after the header label.
+- Rows `UI_LIST_ROW_H`. Name: 16×16 1-bit icon (folder/document/disk; same artwork scaled or a dedicated 16×16 set) + 4 px gap + label. Size: right-aligned bytes for files (`123K` if ≥ 1024, else `123`); folders show `—`. Kind: `Folder`, `Text` (`.TXT` / known text), `Application` (`.EXE`/`.COM`/`.BAT`), else `Document`. Date: `mtime` as `MM/DD/YY` (DOS-style); unknown `—`.
+- Selected row: invert the **full row** (black fill, white text and icon) — same invert language as selected desktop icons, not a separate focus ring.
+- Vertical scrollbar as in icon view. Horizontal scrollbar idle unless Name column is clipped (v1: Name column takes leftover width after Size+Kind+Date; if the window is narrower than `UI_LIST_COL_NAME + SIZE + KIND + DATE`, clip Name with `...` and keep h-bar chrome idle if possible).
+- Empty area below the last row: white (not desktop dither).
+
+**Interaction:**
+
+- Click a row: select that item, deselect others; sets the keyboard/selection **anchor**.
+- Shift-click a row: **range** from anchor to that row in current sort order (list-view Finder). Not additive-union (that is icon-view Shift-click).
+- **Marquee in list view: skip in v1** (click/shift-click/keyboard only).
+- Double-click: Open (same policy as icon view).
+- Click a column header: if it is not the sort column, sort by that column ascending and switch `view=1`. If it already is the sort column, toggle `sort_dir`. Switching View → by Name/Size/Kind/Date does the same as clicking that header (always enters list view).
+- Default sort when first entering list view: **Name ascending** (case-insensitive via `plat_pathcasecmp`). Size sorts folders first then by bytes. Kind sorts by Kind string then Name. Date sorts by mtime then Name.
+- Drag from a selected row onto a drop target still uses Key Decision 21 (list-view drag starts if move ≥ 4 px on a selected row).
+
+**View menu** (folder or desktop frontmost; disabled when a document is frontmost):
+
+| Item | v1 |
+| --- | --- |
+| by Icon | checks; sets front folder window to icon view. Disabled if desktop is front (desktop is always icons). |
+| by Name | list view, sort Name |
+| by Size | list view, sort Size |
+| by Kind | list view, sort Kind |
+| by Date | list view, sort Date |
+
+The checked item is the frontmost folder window’s mode/sort. Desktop frontmost: by Icon checked; list items disabled.
+
+### Keyboard icon walking
+
+**User decision 2026-08-28.** Classic Mac: arrows **move the selection** (the inverted icon or list row). There is **no** separate focus ring.
+
+**Where keys go:**
+
+- Document window frontmost → editor handles keys; icon walking is off.
+- Modal dialog → dialog keys only.
+- Menu open → menu keys.
+- Else if a **folder window** is frontmost → walk that window’s contents (icon grid order L→R, T→B; or list sort order).
+- Else (**desktop** focused, `active_win == -1`) → walk desktop icons in column order (top to bottom: System Tools … Trash).
+
+Clicking the desktop (not an icon) focuses the desktop (`active_win = -1`) without necessarily changing selection. Clicking a folder window focuses it (click-to-activate; first click does not also open).
+
+**Keys (desktop or folder content):**
+
+| Key | Action |
+| --- | --- |
+| Arrow | Move selection to the next icon in that direction (icon view: grid neighbor, skip empty cells, clamp at edges). List view: Up/Down one row; Left/Right treated as Up/Down. If multiple items were selected, the first arrow **collapses** to one item (the previous primary / last selected) then moves. |
+| Shift+Arrow | **Extend** selection: icon view additive in that direction (union with items passed); list view range from anchor to new primary. |
+| Enter or Ctrl+O | Open the **primary** selected item (last clicked or last arrowed). If several folders are selected, open each until the window cap; extra → Alert “Too many windows to open.” Multiple documents: open the primary only in v1. |
+| Esc | **Clear selection.** Does not close the window. |
+| Backspace / Delete | Same as File → Delete if selection nonempty (Confirm). |
+| Tab | **Skipped in v1** (no cycle among windows). |
+| Type-to-select | **Skipped in v1** (no prefix match). |
+
+Empty folder / empty desktop: arrows no-op (beep optional, prefer silent). If nothing is selected, the first arrow selects the first item in walk order (desktop: System Tools; folder: first in grid/sort).
+
+### Operations
+
+All ops go through `src/fs/ops.c`. They never call `system("copy …")`.
+
+| Op | Implementation | Notes |
+| --- | --- | --- |
+| New Folder | `mkdir` via `plat_mkdir` | 8.3 only: first free `NEWFOLDR`, `NEWFOLD1`…`NEWFOLD9`, `NEWFOL10`…. Display name = directory entry. Select the new icon. |
+| Open | see Open policy | PR11: selected folder/volume only. SFGetFile is PR13. |
+| Duplicate | same-dir copy | Algorithm below. |
+| Copy | recursive | **Drag** onto a folder window / volume / folder icon, **or** File → Copy To… (choose-folder picker). |
+| Move | `rename` if same volume; else copy+delete | Drag, **or** File → Move To…. Same-volume default for unmodified drag. |
+| Delete | recursive unlink/rmdir | Confirm first. Drag to Trash is the same op. |
+
+**Conflict policy:** before overwriting an existing dest name, Confirm: `An item named "FOO.TXT" already exists. Replace it?` Buttons: Cancel (abort entire op), OK (replace this one). v1 has **no** “Yes to all”. Replacing a folder merges names and confirms per file.
+
+**Recursive copy algorithm:**
+
+1. Pre-scan the source list **including directories**: count files, count dirs, sum file bytes, detect cycles (`dest` is inside `src` → Alert “Cannot copy a folder into itself.”). Empty directories are entries with `n_total` credit of 1 and 0 bytes.
+2. Open Progress modal: bar 0%, filename `""`, Cancel enabled. `total` = byte sum if > 0, else `n_total` (so a tree of empty dirs still moves the bar).
+3. Walk dirs first (create dest dir even if empty), then files. File copy: 32 KiB `read`/`write` (`ops.c` POSIX I/O). After each chunk: update `done`, pump **`GrEventRead` until `GREV_NULL` plus `GrEventCheck`** — not `GrEventWait` (no timeout in MGRX 1.5.1). Handle Progress Cancel. Ignore `GREV_WMEND` during the op except as Cancel.
+4. **Cancel:** stop; **leave completed dest items**; `unlink` the **partial current file**; do **not** delete destination items already fully copied; for **move**, do **not** delete source items not yet moved (already-moved sources are already gone). Alert “Copy was cancelled.” (or Move/Delete).
+5. On disk full (`ENOSPC`): abort, Alert; same partial-file cleanup.
+6. Close Progress.
+
+Move and delete use the same wrapper (delete’s bar is file+dir **count** based). Overwrite Confirm Cancel aborts the **whole** op.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant UI as finderui
+    participant OP as fs/ops
+    participant PL as platform
+    U->>UI: drag selection onto folder window
+    UI->>UI: Confirm if overwrite needed
+    UI->>OP: fs_copy(srcs, dest_dir, &cancel)
+    OP->>OP: prescan count/bytes
+    OP->>UI: progress_begin(total)
+    loop each file, 32 KiB chunks
+        OP->>PL: read/write
+        OP->>UI: progress_update(name, done, total)
+        UI->>UI: GrEventRead (Cancel?)
+        UI-->>OP: cancel flag
+    end
+    alt cancelled
+        OP->>PL: unlink partial
+        OP->>UI: Alert cancelled
+    else error
+        OP->>UI: Alert mapped errno
+    else ok
+        OP->>UI: progress_end, refresh both windows
+    end
+```
+
+### New Folder and Duplicate naming (8.3 only)
+
+**New Folder.** In the destination directory, try `NEWFOLDR`; if it exists, `NEWFOLD1` … `NEWFOLD9`, then `NEWFOL10` … `NEWFOL99`. If all exist, Alert “Could not create a new folder.” Display label = the name as `readdir` returns it (no “Empty Folder” alias).
+
+**Duplicate** of `NAME.EXT` (files **and** directories), in the same parent:
+
+1. Split 8.3 into stem (≤8) and ext (≤3). Directories with no ext: stem = whole name, ext empty.
+2. Candidate `stem` + `.` + `001` (if ext was present, **replace** the extension: `README.TXT` → `README.001`). If the stem is 8 chars, keep it (`NEWFOLDR.TXT` → `NEWFOLDR.001`).
+3. If that exists, `002` … `999`. If all exist, Alert.
+4. Copy (recursive if directory) under that name.
+
+This is one algorithm — not a mix of `COPYOF~1` and `FILE.001`. Save As uses the user’s 8.3 field, sanitized (`A–Z0–9_!#$%&'()-@^`~`, uppercased on DOS).
+
+### Open policy
+
+| Item | Action |
+| --- | --- |
+| Folder | Folder window |
+| Volume / disk icon | Folder window on root |
+| `WELCOME.TXT` / text document | Editor |
+| Name looks binary (NUL in first 512 bytes) | **Do not open.** Alert “This file does not look like text.” |
+| `.EXE`/`.COM`/`.BAT` | v1: do **not** spawn. Alert “DOS Finder cannot run programs yet.” |
+| Trash | v1: no-op or Alert “Trash is empty.” |
+
+### Error mapping (`src/fs/error.c`)
+
+| errno (DJGPP/POSIX) | Alert text |
+| --- | --- |
+| `ENOENT` | “The item could not be found.” |
+| `EACCES` / `EPERM` / `EROFS` | “That item is locked or not writable.” |
+| `ENOSPC` | “The disk is full.” |
+| `EEXIST` | “An item with that name already exists.” |
+| `ENAMETOOLONG` | “That name is too long.” |
+| `ENOTDIR` | “That item is not a folder.” |
+| `EISDIR` | “That item is a folder.” |
+| `EXDEV` | internal — convert move to copy+delete, do not show |
+| `ENOMEM` | “There is not enough memory.” |
+| `EINVAL` / `ENODEV` | “That disk is not available.” |
+| `FS_ERR_SANDBOX` | “That item is not in the virtual DOS disk.” |
+| other | “Could not complete the operation.” + numeric `errno` in the log |
+
+Always one OK button (Alert). Do not dump raw `strerror` as the only copy; it can be used as a second line.
+
+---
+
+## Editor (Step 4)
+
+In-process. One `EditorDoc` per document window. Default window **440×280** outer. Content width is `440 − 2×UI_FRAME − UI_SCROLL_W = 422` px = **52** columns of `PC8x14`. `WELCOME.TXT` is hard-wrapped to ≤52 columns so the h-scrollbar stays idle (patterned track, no thumb), matching `Text Editor Or Viewer.png`.
+
+```c
+#define ED_MAX_BYTES  (512u * 1024u)
+typedef struct {
+    char path[260];
+    char title[UI_TITLE_N];
+    char *buf;               /* malloc, NUL-terminated for convenience */
+    unsigned len;
+    unsigned cap;
+    unsigned caret;          /* byte index */
+    unsigned sel_a, sel_b;   /* equal = no selection */
+    int dirty;
+    int readonly;
+    int wrap;                /* v1 always 0 */
+    int scroll_x, scroll_y;  /* pixels */
+} EditorDoc;
+```
+
+### Load / save
+
+```mermaid
+flowchart LR
+    OPEN[File-Open or double-click] --> SFGET[SFGetFile dialog]
+    SFGET --> SNIFF{NUL in first 512?}
+    SNIFF -->|yes| ALERT[Alert not text]
+    SNIFF -->|no| SIZE{len > min(512KiB, remain/4)?}
+    SIZE -->|yes| BIG[Alert too large]
+    SIZE -->|no| DOC[EditorDoc window]
+    DOC --> EDIT[caret / keys / clipboard]
+    EDIT --> SAVE[File-Save]
+    SAVE -->|has path| WRITE[CRLF write]
+    SAVE -->|untitled| SFPUT[SFPutFile dialog]
+    EDIT --> SAVEAS[File-Save As → SFPutFile]
+    EDIT --> REVERT[File-Revert if dirty]
+    EDIT --> CLOSE[close box → Confirm if dirty]
+```
+
+- **Always write CRLF.** On load, accept CR, LF, or CRLF; normalize internally to LF; save always CRLF (Linux sandbox is a fake DOS disk).
+
+**`WELCOME.TXT` fixture (original, not the PNG’s Infinite Macintosh paragraph), hard-wrapped ≤52 cols, CRLF:**
+
+```
+Welcome to DOS Finder!
+
+A 32-bit DPMI file manager for DOS, with a
+desktop inspired by classic Macintosh System 6.
+
+Tips
+- This file lives on volume C: (Linux: dosroot/C).
+- Drag icons onto folders to move or copy them.
+- Use Ctrl as Command. Alt opens the menus.
+- Save writes CRLF so the file round-trips to DOS.
+```
+- Binary sniff: if a `'\0'` appears in the first `min(512, len)` bytes → not text.
+- Cap: `min(512 KiB, plat_mem_remaining() / 4)`. Alert if the file is larger; do not load a prefix (avoids silent truncation).
+- Dirty flag: any insert/delete. Title gets a leading `•` or the classic “don’t close without confirm”. Close / Quit: Confirm “Save changes to "Welcome!" before closing?” Yes / No / Cancel.
+
+### Caret, selection, clipboard
+
+- Font `GrFont_PC8x14` (monospace). Column = `x / char_w`. Line height = `GrFontCharHeight`. No tabs-as-tabs in v1: Tab inserts/displays as 4 spaces.
+- **Hit-testing:** chrome (close, title, scroll, grow) is handled by the window manager **before** content. A click in the document **content rect** goes to the editor, never starts a window drag.
+- **Mouse:** click in content places the caret at the nearest character cell (`col = (x + scroll_x) / char_w`, `line` similarly; clamp to line length). Drag (`UI_TRACK_CARET`) extends `sel_a`/`sel_b`. Shift-click extends from the existing caret. Double-click selects the word (bytes `A–Za–z0–9_` run).
+- **I-beam:** v1 keeps the **arrow** cursor in the editor (optional I-beam is a follow-up via `GrMouseSetCursor`).
+- Keys: arrows, Home/End, PageUp/Down, Backspace, Delete, Enter inserts LF (displayed as line break; stored LF, written CRLF). Shift+arrows extend selection.
+- **Encoding:** Key Decision 23 (8-bit CP437 / `GR_BYTE_TEXT`; drop UTF-8 multi-byte keys on Linux).
+- Ctrl+X/C/V/A map to Cut/Copy/Paste/Select All.
+- Clipboard: MGRX API in `plat_clip.c` (not `plat_linux.c`). Internal on DOS; X11 system clipboard on Linux:
+
+```c
+GrSetClipBoardMaxChars(32000);
+GrPutClipBoard(buf, len, GR_BYTE_TEXT);
+/* paste: */
+r = GrIsClipBoardReadyToGet();
+if (r == -1) { /* X11 async: wait for GREV_CBREPLY, p1==1 */ }
+len = GrGetClipBoardLen(NULL);
+p = GrGetClipBoard(len, GR_BYTE_TEXT);
+```
+
+DOS never returns `-1` from `GrIsClipBoardReadyToGet`. `plat_clipboard_get` hides the X11 wait (`GREV_CBREPLY`, `p1==1`). Inserted paste text is filtered with the same 8-bit policy (drop NULs).
+
+### View vs edit
+
+Read-only if the file failed writability (`EACCES`) or was opened as view-only. Binary files are not opened. There is no hex editor in v1.
+
+### Capacity / allocation
+
+One `malloc(cap)` for the buffer. Recalloc on growth doubling, up to the cap. **No malloc per line.** A side array of line offsets (`unsigned *lines; int nlines`) is rebuilt on edit in the dirty region, or fully rebuilt if `nlines` is small. Cap `nlines` at 16384; if exceeded, Alert and refuse further inserts.
+
+---
+
+## Menu command table
+
+Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
+
+**Visual delta (Key Decision 22):** chrome/metrics match `Menu.png`; the item list is Mac-ordered for rows we ship, with DOS extras (Copy To… / Move To… / Delete… / Quit) **appended**, and Get Privileges / Page Setup / Print Catalog **omitted**. Get Info is an Alert.
+
+### Apple menu (left glyph)
+
+| Item | v1 | Command |
+| --- | --- | --- |
+| About DOS Finder… | implemented | `CMD_ABOUT` |
+| separator | | |
+| (desk accessories) | omitted | |
+
+### File (desktop / folder frontmost)
+
+| Item | Shortcut | v1 |
+| --- | --- | --- |
+| New Folder | Ctrl+N | implemented |
+| Open | Ctrl+O | implemented (selection or Open dialog if none) |
+| Print | | **disabled** |
+| Close | Ctrl+W | close front window |
+| separator | | |
+| Get Privileges | | **omitted** (not a Mac privilege model) |
+| Get Info | Ctrl+I | v1: simple Alert with size/path; full Get Info window later |
+| Duplicate | Ctrl+D | implemented |
+| Put Away | | **disabled** (no Trash recovery) |
+| separator | | |
+| Page Setup… | | **omitted** |
+| Print Catalog… | | **omitted** |
+| separator | | |
+| Eject | Ctrl+E | **disabled** (no floppy control) |
+| Copy To… | | implemented (folder picker) — extra vs Mac, needed for copy-without-drag |
+| Move To… | | implemented |
+| Delete… | | implemented (Confirm) |
+| separator | | |
+| Quit | Ctrl+Q | implemented (not on classic Finder File menu; **required on DOS**) |
+
+Classic Finder had no Quit (it was the OS). A DOS application must quit. Put **Quit** at the bottom of File. Do not call it “Shut Down”. Optionally keeping omitted rows as disabled lines to match PNG height is **rejected** (it would advertise features we will not ship).
+
+### Edit (folder)
+
+| Item | Shortcut | v1 |
+| --- | --- | --- |
+| Undo | Ctrl+Z | **disabled** (no undo stack) |
+| separator | | |
+| Cut | Ctrl+X | **disabled** in folder (no clipboard of files in v1) |
+| Copy | Ctrl+C | **disabled** in folder (use Duplicate / Copy To) |
+| Paste | Ctrl+V | **disabled** in folder |
+| Clear | | Delete alias, enabled if selection |
+| Select All | Ctrl+A | implemented |
+
+File-copy via clipboard (Mac System 7+) is a non-goal.
+
+### Edit (editor frontmost) — `Text Editor Or Viewer.png` has only File + Edit
+
+| Item | Shortcut | v1 |
+| --- | --- | --- |
+| Undo | Ctrl+Z | **disabled** v1 |
+| Cut / Copy / Paste / Clear / Select All | Ctrl+X/C/V, Delete, Ctrl+A | implemented |
+
+Editor File menu: New (untitled), Open, Close, Save, Save As, Revert, separator, Quit. Print disabled.
+
+### View
+
+| Item | Shortcut | v1 |
+| --- | --- | --- |
+| by Icon | | implemented; checked in icon view |
+| by Name | | list view, sort Name |
+| by Size | | list view, sort Size |
+| by Kind | | list view, sort Kind |
+| by Date | | list view, sort Date |
+
+### Special
+
+| Item | v1 |
+| --- | --- |
+| Clean Up | **disabled** or omit |
+| Empty Trash | **disabled** |
+| Erase Disk / Initialize | **disabled** (too destructive; Confirm Dialog.png is the visual spec for Confirm in general, not a feature we ship) |
+| Set Startup | omitted |
+
+Enablement is recomputed on each menu open (`menus_update(UiMenu *m)`): e.g. Duplicate disabled if no selection; Open disabled if nothing selected and no default.
+
+---
+
+## DOS vs Linux filesystem differences
+
+| Topic | DOS (DJGPP) | Linux host | Shared handling |
+| --- | --- | --- | --- |
+| Path separator | `\` (DJGPP also accepts `/`) | `/` | Internal paths use `/`; `plat_native_path` converts for display and for libc calls |
+| Roots | `C:\`, drive letters | `dosroot/C/` | `Volume.root` is native; UI shows `C:` |
+| Case | FAT is case-insensitive, case-preserving if LFN | case-sensitive | Compare with `plat_pathcasecmp`; Linux sandbox created with upper-case 8.3 names |
+| 8.3 | real | simulated at create | `fs_make_83(name, out)` |
+| LFN | `_USE_LFN` | always “LFN” inside sandbox | Display `label`, create 8.3 |
+| mkdir | `mkdir(path, 0)` on DJGPP (mode ignored) | `mkdir(path, 0755)` | `plat_mkdir` |
+| stat size dirs | often 0 | 4096 etc. | do not show size on folders |
+| delete readonly | may fail `EACCES`; `_chmod` / `_dos_setfileattr` to clear `FA_RDONLY` after Confirm | `chmod` | Confirm “The file is locked. Delete anyway?” |
+| move across drives | `EXDEV` | `EXDEV` if different volume letters | copy+delete |
+| cwd | per-drive cwd on DOS | one cwd | do not rely on cwd; always absolute paths |
+| Memory stats | `_go32_dpmi_remaining_physical_memory()`, `_go32_dpmi_remaining_virtual_memory()`, `__dpmi_get_free_memory_information` | `sysconf(_SC_PHYS_PAGES)` + `mallinfo` / `sbrk(0)` | `plat_mem_info()` |
+| Mouse missing | `GrMouseDetect()==0` | always present under X11 | keyboard menus still work; Alert once “No mouse. Use Alt for menus.” |
+
+`plat.h` is frozen as follows. **No `DIR *` in this header.** Folder listing is either POSIX `opendir` inside `folder.c`/`ops.c` or a callback iterator implemented in plat:
+
+```c
+int  plat_init(const char *sandbox_rel); /* realpath sandbox once; DOS: no-op sandbox */
+void plat_shutdown(void);
+
+int  plat_list_volumes(Volume *vols, int max);
+int  plat_disk_free(char letter, unsigned long *total_k, unsigned long *free_k);
+
+int  plat_mkdir(const char *path);       /* DOS mode 0; Linux 0755 */
+int  plat_get_attr(const char *path, unsigned *attr);
+int  plat_set_attr(const char *path, unsigned attr); /* FA_RDONLY etc. */
+
+int  plat_pathcasecmp(const char *a, const char *b);
+int  plat_path_in_sandbox(const char *path, char *canon, int canon_max);
+const char *plat_sandbox_root(void);
+
+void plat_mem_info(unsigned long *total, unsigned long *unused_largest);
+unsigned long plat_mem_remaining(void);
+int  plat_has_lfn(void);
+int  plat_is_dos(void);
+void plat_beep(void);
+```
+
+`ops.c` uses POSIX `open`/`read`/`write`/`close`/`rename`/`unlink`/`rmdir`/`stat`/`lstat`/`opendir`/`readdir`/`closedir` directly (DJGPP libc provides them). `plat_remove` is **not** required.
+
+Clipboard (GUI binary only), in `src/platform/plat_clip.h` + `plat_clip.c`:
+
+```c
+int  plat_clipboard_put(const char *buf, int len);
+int  plat_clipboard_get(char **out, int *len); /* malloc; caller frees; waits GREV_CBREPLY on X11 */
+```
+
+`make test-fs` links `tests/fs_test.c`, `src/fs/*.c`, `plat_linux.c`, `plat_common.c` — **not** `plat_clip.c`, **not** MGRX.
+
+Application code never includes `<dos.h>` or `<dpmi.h>` outside `plat_dos.c`. `mgrx.h` is not included from `src/fs/` or `plat_linux.c`.
+
+---
+
+## API / Interface Changes
+
+Greenfield — no existing public API. The stable-enough interfaces for implementers are:
+
+- `finderui.h` (structs above)
+- `fs.h` / `plat.h` / `editor.h`
+- MGRX 1.5.1 as documented at https://www.fgrim.com/mgrx/mgrxpm.htm — we consume, we do not patch APIs.
+
+Critical MGRX entry points we actually call:
+
+| API | Use |
+| --- | --- |
+| `finder_set_mode()` → `GrSetMode(GR_width_height_bpp_graphics, 640, 480, {4,8,32})` | video + fallback |
+| `GrSetDriver("stdvga")` | **DOS only**, after a failed autodetect |
+| `GrCurrentVideoDriver()->name` | log actual driver (`xwin` / `stdvga` / `VESA`) |
+| `GrCreateContext` / `GrDestroyContext` / `GrSetContext` / `GrBitBlt` | backbuffer |
+| `GrPatternFilledBox` / `GrFilledBox` / `GrBox` / `GrHLine` / `GrVLine` / `GrPlot` | chrome |
+| `GrDrawString` / `GrTextOption` / `GrGetDefaultFont` / `GrFont_PC8x14` | text |
+| `GrBitBlt1bpp` | icons |
+| `GrEventInit` / `GrEventRead` / `GrEventWait` / `GrEventUnInit` | events |
+| `GrEventGenMmove` / `GrEventGenWMEnd` / `GrEventGenExpose` | enable extra events |
+| `GrMouseDisplayCursor` / `GrMouseDetect` / `GrMouseBlock` / `GrMouseSetInternalCursor` | mouse |
+| `GrPutClipBoard` / `GrGetClipBoard` / `GrIsClipBoardReadyToGet` | editor |
+| `GrBlack` / `GrWhite` | **only** product colors |
+| `GrScreenX` / `GrScreenY` / `GrNumColors` | actual mode |
+| `GrSaveContext` / `GrMouseBlock` / `GrMouseUnBlock` | blit without cursor droppings |
+| `GrFontStringWidth` | title truncation, menu width |
+
+Do not call `GUIInit` or anything in `grgui.h`.
+
+---
+
+## Data Model Changes
+
+No database. On-disk format is the user’s FAT (or the Linux sandbox tree). No sidecar `.DS_Store` in v1 (icon positions in folder windows are **computed**, not saved). Desktop icon positions are hard-coded layout, not written to disk.
+
+Transient state (in RAM only):
+
+- Window positions/sizes
+- Selection
+- Editor buffer
+- Clipboard (MGRX)
+
+**Migration:** none.
+
+**Fixture tree** committed under `dosroot/C/` and `tests/fixtures/tree/` so Step 3 can be demoed without a real DOS hard disk.
+
+---
+
+## Memory & performance budgets
+
+Target machine: **4–8 MB** DPMI (386-era PC with 4 MB, or DOSBox default). VGA 640×480×16.
+
+| Item | Budget | Notes |
+| --- | --- | --- |
+| VGA framebuffer | ~80 KiB | 640×480×4bpp; MGRX may pad |
+| Backbuffer `GrContext` (DOS 16-color) | ~150 KiB | `GrContextSize(640,480)` at 16 colors; **one** of these. Linux 32 bpp ≈ 1.2 MiB — **not** this budget. |
+| finderui pools | < 32 KiB | 16 windows × ~200 B + menus + 32 desktop icons |
+| FolderModel cache | 8 × 512 × ~80 B ≈ 320 KiB | hard cap 8 folder windows, path-keyed cache |
+| Copy buffer | **32 KiB** static | not malloc per copy |
+| Editor buffer | **≤ 512 KiB** | or `remaining/4` if smaller |
+| MGRX lib + .text/.data | ~300–800 KiB | static `libmgrx.a` without JPEG/PNG/GrGUI |
+| CWSDPMI overhead | hundreds of KiB | |
+| Headroom | ≥ 1 MB | |
+
+Rules:
+
+- No malloc in the per-frame paint path.
+- `FolderEntry` and `UiWindow` live in static arrays. Opening a 9th folder window is **refused** with Alert “Too many windows to open.” (same copy as a 17th window). Closing a folder frees its `FolderModel` cache slot.
+- Editor: one heap buffer, one line-index buffer.
+- If `GrCreateContext` fails, Alert and run **unbuffered** (draw to screen, accept flicker) rather than abort — but still try to quit gracefully if even that fails.
+- About box numbers:
+  - DOS: `total = physical + reported`; `largest unused = _go32_dpmi_remaining_physical_memory()` at start minus `(sbrk(0) - start_sbrk)` as a rough “Finder” use; “System” bar = DPMI remaining. Document that CWSDPMI does not page-in until touch, so these bars are approximate (DJGPP FAQ 15.2).
+  - Linux: `sysconf` + `mallinfo` (`uordblks`).
+
+Latency targets (soft):
+
+- Frame blit 640×480×16 on DOSBox `cycles=max`: < 30 ms (aim 15+ fps while dragging).
+- Folder of 100 entries: list + first paint < 200 ms on DOSBox.
+- Copy throughput: dominated by DOS disk; 32 KiB chunks keep the UI alive.
+
+---
+
+## Testing strategy
+
+No CI YAML is added in the design pass. Plan:
+
+1. **Linux X11 smoke (Step 1–4).** `make bootstrap linux run-linux`. Manual: hello checkerboard; later, menus, windows, sandbox copy under `dosroot/`.
+2. **DOSBox VGA smoke.** `make dos run-dosbox`. Confirm 640×480 16-color, mouse, no “no DPMI” error. On a FreeDOS VM, confirm `CWSDPMI.EXE` beside `FINDER.EXE`.
+3. **File-op tests on a fixture tree.** `tests/fixtures/tree/` with known files (including a small text file, an empty folder, a nested folder, a read-only file, a 100 KiB binary with a NUL). Host-side: `make test-fs` builds `tests/fs_test.c` **without** MGRX, linking `src/fs/*.c` + `plat_linux.c` + `plat_common.c` (no `plat_clip.c`). Asserts copy/move/delete, empty-dir copy, cancel-does-not-unlink-completed-dest (if simulated), and sandbox reject of `../..`. `plat_init` realpath of the test sandbox is part of the assertions.
+4. **Editor tests.** Load `WELCOME.TXT` (CRLF), dirty, save, compare bytes (CRLF preserved). Reject a file containing a NUL in the first 512.
+5. **Manual visual diff.** Screenshot Linux X11 640×480 and compare to `docs/references/ui/` (not pixel-identical because of font, but chrome geometry must match the metrics table).
+6. **Negative tests.** No mouse (`GrMouseDetect` stub if we can); too-large file; copy into self; copy with Cancel mid-way; Linux path `dosroot/C/../../etc/passwd` must fail sandbox.
+
+---
+
+## Alternatives Considered
+
+### 1. Native DJGPP-in-DOSBox compile vs Linux cross
+
+| | Linux cross (`i586-pc-msdosdjgpp-gcc`) | Native DJGPP inside DOSBox/FreeDOS |
+| --- | --- | --- |
+| Speed | host cores, seconds | 386-era, minutes–hours |
+| Repeatability | pinned tarball | requires a full DJGPP install on a DOS volume |
+| MGRX `makefile.dj2` | **not Unix-friendly**; we write an overlay | works as upstream intended |
+| Decision | **Linux cross is default** | keep native-DOS compile as an undocumented last resort |
+
+MGRX 1.5.1 `makedefs.grx` has **no** `CROSS_PLATFORM` / `HAVE_UNIX_TOOLS` (those knobs existed in GRX 2.4.x). `makefile.dj2` still says “Make sure your shell is command.com!” Verified against https://github.com/malfer/mgrx/blob/master/src/makefile.dj2 and `makedefs.grx`. The overlay is therefore mandatory; setting old GRX variables is a no-op.
+
+Building gcc from source in-tree was rejected as the default (hours, extra deps). Prebuilt `andrewwutw/build-djgpp` v3.4 / gcc 12.2.0 is the path.
+
+### 2. GrGUI vs custom finderui
+
+GrGUI (`GUIInit`, `GUIContextCreate`, EGA color widgets) is the MGRX mini-GUI. It looks like a 1990s PC toolkit, not System 6. Implementing Finder chrome on top of GrGUI would fight its look constantly. **Custom finderui on primitives** is more code but is the actual product. `INCLUDE_GRGUI=n` also shrinks `libmgrx.a`.
+
+### 3. Allegro / SVGAlib / direct VESA vs MGRX
+
+The user chose MGRX. It is still the right choice:
+
+- Written **for DJGPP** originally (GRX by Csaba Biegl); MGRX still first-class DOS VGA/VESA.
+- Same API on Linux X11 — unique among hobby DOS graphics libs.
+- 1-bit / 16-color primitives and `GrBitmap` 8-wide patterns match Mac chrome.
+- Input API (`GrEvent`) unifies mouse/key/X11.
+- Allegro 4 is heavier and less 16-color-Mac-friendly; SVGAlib is Linux-only; raw VESA would duplicate a driver MGRX already has.
+
+### 4. Immediate full-frame redraw vs dirty rects
+
+Dirty rects save blit bandwidth but interact badly with overlapping windows, drop shadows, and XOR tracking. VGA 640×480×16 is ~150 KiB; a 386 can blit that. **Full-frame from a backbuffer** is the MGRX-documented double-buffer example and is the v1 choice. Dirty rects may be added if DOSBox `cycles=fixed` 3000 is a target later (it is not).
+
+### 5. 1-bit vs 16-color VGA
+
+True 1-bit (`nc=2`, 640×480×2) is the Mac’s native look but is **not** a standard VGA BIOS mode (mode 12h is 16-color). It usually needs VESA. 16-color VGA is everywhere. We paint B/W + dither into a 16-color mode. Direct-color VESA (64K/16M) is rejected for v1 (driver variance, more RAM per backbuffer).
+
+### 6. Separate editor EXE vs in-process
+
+A TeachText-style second EXE would match classic Mac app switching but costs a second DPMI image, a second copy of MGRX, and IPC for “open this file”. **In-process** with a swapping menu bar matches `Text Editor Or Viewer.png` closely enough and stays in one 4 MB box.
+
+### 7. Vendor tarball in git vs pin-fetch to gitignore
+
+The user asked for a compile that is “self contained in the project.” Two readings:
+
+| | Commit `mgrx151.tar.gz` (+ maybe DJGPP) | Fetch into gitignored trees (chosen) |
+| --- | --- | --- |
+| Clone-offline | yes | no, first `make bootstrap` needs network |
+| Repo size | +4 MB MGRX; +77 MB DJGPP is unreasonable | small |
+| Pin authority | git blob | `scripts/pins.txt` SHA-256 (now filled) |
+| License | still need attribution | same |
+
+**Decision: pin-fetch.** Self-contained means “no system-wide DJGPP/MGRX install,” not “every binary in git.” Optional: a developer may drop already-downloaded tarballs into `third_party/` / `tools/` and skip the HTTP step if checksums match. Committing the 77 MB DJGPP tarball is rejected.
+
+---
+
+## Security & Privacy Considerations
+
+This is a **local** DOS file manager. There is no network, no TLS, no user accounts.
+
+Threats:
+
+| ID | Severity | Threat | Mitigation |
+| --- | --- | --- | --- |
+| S1 | **High** (Linux host) | Linux build deletes or overwrites host files (`rm -rf /`, copy over `~/.ssh`) | All ops rooted at `./dosroot/`; `realpath` prefix check; reject `..` and symlinks that escape; no `$HOME` mapping in v1 |
+| S2 | **High** (DOS) | Recursive delete of the wrong volume | Confirm dialog names the item; no “Erase Disk” in v1; selection required |
+| S3 | Medium | Path traversal in copy dest (`..\..\WINDOWS`) | Join + canonicalize before every op; 8.3 sanitizer strips `/`, `\`, `:`, glob chars |
+| S4 | Medium | Overwrite of existing files | Confirm per name |
+| S5 | Low | Running `.EXE` from the Finder | v1 refuses to spawn |
+| S6 | Low | Progress Cancel ignored → user thinks they aborted a delete | Cancel is checked every chunk; delete is depth-first but still checks between entries |
+| S7 | Info | About box memory numbers leak nothing sensitive | OK |
+
+There is no authentication. DOS has no permissions beyond FAT readonly. We honor readonly attributes and Confirm before clearing them.
+
+Clipboard on Linux X11 may copy editor text to the **host** clipboard (MGRX behavior). That is acceptable for a demo; do not put sandbox file paths into the X clipboard except as the user Copied.
+
+---
+
+## Observability
+
+No syslog on DOS.
+
+- Compile flag `FINDER_TRACE` (Makefile `make TRACE=1`) enables `finder.log` in the cwd (DOS: `C:\FINDER.LOG` next to the EXE or in cwd). Write with buffered `fwrite`, flush on Alert and on shutdown. Do not log file **contents**.
+- Log lines: `frame time`, `GrSetMode` actual geometry/`GrNumColors`/driver name, `errno` with op name, sandbox rejects, copy progress start/stop.
+- On fatal MGRX failure (`GrSetMode` 0): message on `stderr` (Linux) or `printf` before graphics (DOS), return 1.
+- On panic after graphics init: `ui_alert` “DOS Finder has encountered a problem.” then orderly shutdown. No `abort()` if we can avoid it (skips restore to text mode).
+- No metrics daemon. Optional: print FPS in the menu bar only if `FINDER_TRACE`.
+
+---
+
+## Rollout Plan
+
+The four user steps **are** the rollout. No feature flags; each step is a git tag (`step1-hello`, `step2-ui`, `step3-fs`, `step4-editor`). Rollback = git revert of the step’s PRs. Linux and DOS must both work at the end of Step 1 so later steps cannot “forget” DOS.
+
+### Step 1 acceptance
+
+- [ ] `scripts/pins.txt` has URL, size, MD5, **and SHA-256** for MGRX, DJGPP, and CWSDPMI (values in this design).
+- [ ] `make bootstrap` on a clean tree, no system DJGPP, fetches and builds `libmgrxX.a`.
+- [ ] `make hello-linux` opens a 640×480 X11 window, checkerboard, “DOS Finder”, waits for key/click (bpp fallback if 4 bpp unavailable).
+- [ ] `make bootstrap-djgpp hello-dos` produces `FINDER.EXE` + `CWSDPMI.EXE`; `i586-pc-msdosdjgpp-gcc -dumpversion` is 12.2.0.
+- [ ] DOSBox `run-dosbox.sh` mounts `dosroot/C` as `C:` and runs the hello.
+- [ ] `INCLUDE_GRGUI=n`, no jpeg/png/zlib link errors.
+
+### Step 2 acceptance
+
+Step 2 is **chrome**, not a live filesystem. Dummy/static content is enough.
+
+- [ ] Menu bar: **12×12 DF monogram**, File, Edit, View, Special; File pulldown uses v1 command table (disabled Print dotted). Item list may differ from `Menu.png` (Key Decision 22). View menu lists by Icon (checked) and by Name/Size/Kind/Date (may stay disabled until PR9).
+- [ ] Alert and Confirm can be invoked (stub menu items or a debug key) and match dialog metrics.
+- [ ] Desktop dither + right-column icons with labels; selected icon inverts icon + label.
+- [ ] One **dummy** folder window: close, striped title, info strip, static icon cells, both scrollbars (thumb formula), grow box. Need not list a real directory.
+- [ ] Second window behind: inactive title (no stripes); overlapping, not tiling.
+- [ ] Ctrl+W/Q mapped; Alt opens menus; Ctrl+letter still works while a menu is open.
+- [ ] Looks like the reference PNGs at the metrics table, not like GrGUI.
+
+### Step 3 acceptance
+
+Step 3 is **live `FolderModel`**.
+
+- [ ] Double-click System Tools / volume opens a **real** directory listing from `dosroot/C` (Linux) which is the same tree as DOS `C:\` under DOSBox.
+- [ ] New Folder (`NEWFOLDR`…) appears and survives refresh.
+- [ ] Folder **list view**: columns Name/Size/Kind/Date, header sort, per-window mode default icon; View menu switches.
+- [ ] Keyboard icon walking: arrows move selection on desktop and front folder; Enter opens; Esc clears; no type-to-select.
+- [ ] Multi-select, icon drag-and-drop (4 px threshold, move-vs-copy rule), Copy To… / Move To…, Delete, Progress with working Cancel (leaves completed dest, unlinks partial file).
+- [ ] Overwrite Confirm; Esc aborts the whole op; errors via Alert.
+- [ ] Linux: attempting to copy to `../../` fails closed; `make test-fs` passes.
+
+### Step 4 acceptance
+
+- [ ] Double-click Welcome! opens a document window with File+Edit menu bar. Fixture is original ≤52-col CRLF text, not Infinite Macintosh copy. Default window 440×280.
+- [ ] Mouse click-to-caret, drag-to-select; scroll; type; Save As via SFPutFile homage; reload.
+- [ ] Binary file with NUL → Alert, not a corrupted editor.
+- [ ] About DOS Finder shows DPMI or host memory numbers, no Apple copyright.
+
+---
+
+## License notes
+
+- **MGRX / GRX:** `copying.grx` — library is **LGPL** with a **DOS-only** binary exception if documentation (a) says MGRX is used and (b) tells the user how to obtain it (https://www.fgrim.com/mgrx/). Fonts: mostly MIT/X11 (`copying.mit`); `pc`/`px` families unrestricted; Terminus-derived `tmgrx*` are OFL. We ship MGRX as a **fetched tarball**, not as a silent static blob without attribution. README + About name MGRX.
+- **DJGPP gcc/binutils:** GPL. We distribute the **prebuilt cross** only inside a gitignored `tools/` tree on the developer’s machine, not as a product artifact. The DOS **binary** we ship (`FINDER.EXE`) is an application linked against DJGPP libc (GPL with the well-known DJGPP linking exception / stub — follow DJGPP `COPYING.DJ`).
+- **CWSDPMI r7:** GPL-2 with a binary-redistribution exception if `CWSDPMI.EXE` is unmodified (except `CWSPARAM`) and the user is told they can get source. Primary zip: Delorie `csdpmi7b.zip`; source: `csdpmi7s.zip`. Second mirror: ibiblio FreeDOS `cwsdpmi` tree. Author page https://sandmann.dotster.com/cwsdpmi/ is a fallback index (do not pin a zip path there). Bundle the unmodified EXE; mention it in README.
+- **Apple:** Screenshots in `docs/references/ui/` are **visual references only**, not redistributable product art. Do not copy Apple ROM icons (`ICN#`), Chicago/Geneva/Monaco bitmaps, or the Apple logo trademark. Draw original 1-bit icons. Do not name the product “Macintosh Finder” or “Mac OS”. Homage chrome (striped title bars, checkerboard desktop) is a look-and-feel recreation, not a license to use Apple marks.
+- **Our code:** GPL-2.0-or-later, so static LGPL MGRX is straightforward.
+
+---
+
+## Risks
+
+| ID | Severity | Risk | Mitigation |
+| --- | --- | --- | --- |
+| R1 | **High** | MGRX `makefile.dj2` is DOS-native; naive `make -f makefile.dj2` on Linux fails | Unix overlay **parses** `makefile.dj2` + `stdobjs.mak`; skip UTILP/depend.dj2 |
+| R2 | **High** | VESA-only modes; X11 4 bpp unavailable | Fallback 4→8→32 bpp; `GrSetDriver("stdvga")` **DOS only** |
+| R3 | Medium | FAT 8.3 truncates “Utilities Folder” → `UTILIT~1` ugly labels | Display LFN when `_USE_LFN`; fixture names are 8.3 (`SYSTOOLS`, `WELCOME.TXT`) |
+| R4 | Medium | No mouse on real DOS | `GrMouseDetect`; Alt menus; Alert once |
+| R5 | Medium | “Load error: no DPMI” on FreeDOS | Bundle `CWSDPMI.EXE`; document it |
+| R6 | Medium | `_dos_getdiskfree` on empty A: throws “insert disk” | Do not probe A:/B: at startup; use `getmntent` |
+| R7 | Medium | DPMI memory numbers lie (CWSDPMI pages on touch; `free` does not return to DPMI) | About box copy says “approximate”; measure `sbrk` delta |
+| R8 | Medium | Chicago font copyright | Built-in PC8x14; original homage font only if newly drawn |
+| R9 | Low | MGRX LGPL compliance forgotten at ship | README template in this design; About string `uses MGRX (mgrx.fgrim.com)` |
+| R10 | Low | Apple look-and-feel complaint | Homage, original assets, no marks in About; not a Mac emulator |
+| R11 | Low | X11 window is 640×480 **inside** WM decorations, not full-screen | Accept; do not enable `rszwin` in v1 |
+| R12 | Low | Full-frame blit too slow on a real 386-40 | 16-color is small; if needed, later dirty rects; DOSBox `cycles=max` is the dev target |
+| R13 | Low | DJGPP prebuilt tarball disappears or glibc mismatch | pinned SHA-256; `-dumpversion` smoke; optional from-source script; host is Linux x86_64 Debian/Ubuntu |
+| R15 | Medium | Busy-loop using `GrEventWait` “timeout” that does not exist | Progress pump is `GrEventRead` + `GrEventCheck` only |
+| R14 | Info | `GrEventRead` busy-loop | `GrEventWait` when idle |
+
+---
+
+## Open Questions
+
+User decisions 2026-08-28 locked name, Trash, list view, font timing, keyboard walking, and the DF monogram (see Key Decisions 10, 16, 25–28).
+
+The only remaining placeholder:
+
+1. **About credits names.** Product is **DOS Finder**. The About box still needs the human names to print (TBD). Until then use “DOS Finder contributors” or leave a `TBD` line.
+
+---
+
+## References
+
+- User request: `docs/Description.md`
+- Visual spec: `docs/references/ui/{Desktop,Files Window,Multiple Files Window,Menu,About Dialog,Alert Dialog,Confirm Dialog,Open Dialog,Save dialog,Text Editor Or Viewer}.png`
+- MGRX: https://www.fgrim.com/mgrx/ — v1.5.1 tarball https://www.fgrim.com/mgrx/zfiles/mgrx151.tar.gz (size 4295383, MD5 `c98a6b3b6e648c23742499f33236a4c9`, SHA-256 `a2f8bf43abd2b3194172feb6f1d5ce4dc9a5f9049267f2540532aaa07f2877e4`)
+- MGRX Programmer’s Manual: https://www.fgrim.com/mgrx/mgrxpm.htm
+- GrGUI guide (not used): https://www.fgrim.com/mgrx/grguipm.htm
+- MGRX GitHub: https://github.com/malfer/mgrx — `makedefs.grx`, `copying.grx`, `makefile.x11`, `makefile.dj2`
+- DJGPP: https://www.delorie.com/djgpp/
+- DJGPP libc: `_dos_getdrive`, `_dos_setdrive`, `_dos_getdiskfree`, `findfirst`, `opendir`, `_USE_LFN`, `_go32_dpmi_remaining_physical_memory` — https://www.delorie.com/djgpp/doc/libc/
+- DJGPP FAQ 15.2 (memory accounting): https://www.delorie.com/djgpp/v2faq/faq15_2.html
+- Linux→DJGPP prebuilt: https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-linux64-gcc1220.tar.bz2 (size 80596981, MD5 `1f6e2178fc1e04713bacca256aa36439`, SHA-256 `8464f17017d6ab1b2bb2df4ed82357b5bf692e6e2b7fee37e315638f3d505f00`; unpacks `djgpp/bin/i586-pc-msdosdjgpp-gcc`)
+- Optional from-source: https://github.com/andrewwutw/build-djgpp , https://github.com/jwt27/build-gcc
+- CWSDPMI r7: https://www.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip (size 71339, MD5 `6e9c8a7c396454031abdf586fa55b70f`, SHA-256 `deacda0488e1cdd7c4a9f32fab45662b34c0ed6b2d7d4d13bc07041b62004a8c`). Mirror: https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/util/system/cwsdpmi/ . Author index: https://sandmann.dotster.com/cwsdpmi/
+- GrxFntConv (later fonts): https://github.com/SuperIlu/GrxFntConv
+
+---
+
+## PR Plan
+
+Incremental, independently reviewable PRs mapped onto Steps 1–4. No PR dumps the entire toolkit. Each PR must keep `make hello-linux` green from PR1, `make hello-dos` from PR2, `make linux` from PR3, and `make dos` from PR3 onward.
+
+### PR1 — Bootstrap Linux MGRX hello
+
+- **Title:** Bootstrap pinned MGRX 1.5.1 and Linux X11 hello
+- **Files/components:** `Makefile`, `.gitignore`, `scripts/{pins.txt,fetch.sh,fetch-mgrx.sh,patch-mgrx.sh,build-mgrx-x11.sh,bootstrap.sh}`, `patches/mgrx-1.5.1-makedefs.env`, `third_party/README`, `src/app/main.c` (`-DFINDER_HELLO`), `src/app/types.h`, `LICENSE`, `README.md`
+- **Depends on:** none
+- **Description:** `pins.txt` **must** contain the SHA-256s in this design. Fetch/verify `mgrx151.tar.gz`, apply `INCLUDE_GRGUI=n` and JPEG/PNG/zlib off, `make -f makefile.x11`, link checkerboard hello with bpp fallback and `-lm`. Step 1 Linux checklist.
+
+### PR2 — DJGPP cross + DOSBox FINDER.EXE hello
+
+- **Title:** Pin DJGPP gcc 12.2 cross and CWSDPMI; DOS hello
+- **Files/components:** `scripts/{fetch-djgpp.sh,fetch-cwsdpmi.sh,build-mgrx-djgpp.sh,run-dosbox.sh}`, `dosbox/finder.conf`, `Makefile` `bootstrap-djgpp` / `hello-dos` / `run-dosbox`
+- **Depends on:** PR1
+- **Description:** Overlay **parses** `makefile.dj2` + `stdobjs.mak` (full `DJ_O`, omit GrGUI/UTILP/depend.dj2). Smoke `-dumpversion`. `run-dosbox.sh` mounts `dosroot/C` as `C:`. Step 1 DOS checklist.
+
+### PR3 — finderui core (backbuffer, event loop, patterns, fonts)
+
+- **Title:** finderui core: backbuffer, event pump, Mac patterns
+- **Files/components:** `src/ui/{finderui.h,ui_metrics.h,ui_core.c,ui_draw.c}`, `src/res/patterns.c`, `src/app/app.c`, `src/platform/{plat.h,plat_common.c,plat_linux.c,plat_dos.c}` stubs (no clip yet), `main.c` real loop without `FINDER_HELLO`
+- **Depends on:** PR1, PR2
+- **Description:** `GrCreateContext` backbuffer, `GrEventWait` when idle, desktop dither, `GrFont_PC8x14`, `GREV_WMEND` / `GREV_EXPOSE`. Paint only `GrBlack()`/`GrWhite()`. `make linux` / `make dos` exist.
+
+### PR4 — Alert, Confirm, and push buttons
+
+- **Title:** finderui Alert/Confirm dialogs
+- **Files/components:** `src/ui/{ui_control.c,ui_dialog.c}`, dialog metrics, `plat_beep`
+- **Depends on:** PR3
+- **Description:** Modal stack, double-line frame, default-button ring, Esc/Enter, outside-click beep. No Progress yet. Needed before menus/windows Alert “not implemented” / “too many windows.”
+
+### PR5 — Menu bar + pulldowns
+
+- **Title:** System 6 menu bar and File pulldown
+- **Files/components:** `src/ui/ui_menu.c`, `src/app/menus.c`, `src/res/glyphs.c`
+- **Depends on:** PR4
+- **Description:** Metrics, invert-on-open, drop shadow, disabled Print, Ctrl shortcuts (work while open), Alt tracking. Stub commands call Alert from PR4. Chrome match to `Menu.png`; item list follows Key Decision 22.
+
+### PR6 — Window chrome + dragging + scrollbars + grow/close
+
+- **Title:** Overlapping window manager with System 6 chrome
+- **Files/components:** `src/ui/{ui_window.c,ui_scroll.c}`, `src/ui/ui_cursor.c` (optional)
+- **Depends on:** PR4
+- **Description:** Striped vs inactive title, close box, grow box, thumb formula, dummy white content. 17th window / 9th folder → Alert. Drag/resize with `GREV_MMOVE`.
+
+### PR7 — Desktop icons
+
+- **Title:** Desktop icon layer
+- **Files/components:** `src/ui/ui_icon.c`, `src/res/icons.c`, `src/app/desktop.c`
+- **Depends on:** PR3
+- **Description:** Original 32×32 1-bit icons + masks, right-column layout, invert-on-select, double-click stub. Visual match to `Desktop.png`. Drag-and-drop tracking can land as a no-op drop until PR12. **Step 2 acceptance** is PR4–PR7 plus a dummy folder window (PR6 content + static icons).
+
+### PR8 — Folder model + directory window icon view
+
+- **Title:** FolderModel and icon-view folder windows
+- **Files/components:** `src/fs/{fs.h,volume.c,folder.c,path.c}`, live `plat_*` listing, `dosroot/C/{WELCOME.TXT,SYSTOOLS/}`, `tests/fs_test.c` listing/sandbox tests
+- **Depends on:** PR6, PR7
+- **Description:** Linux sandbox `realpath` at init + DOS `getmntent`. Opening a disk/folder icon lists a real directory. Info strip, icon grid, 512-entry cap, 8-folder-window cap. Dummy Step 2 window becomes live here (Step 3 start). View mode field defaults to icon.
+
+### PR9 — Folder list view
+
+- **Title:** List view (Name / Size / Kind / Date)
+- **Files/components:** folder list drawing + header hit-test, View menu enablement, `FolderModel.view/sort/sort_dir`, 16×16 list icons
+- **Depends on:** PR8, PR5
+- **Description:** Per-window list view as specified in § List view. Click headers to sort; View → by Name/Size/Kind/Date. Default remains icon view. No list-view marquee. Step 3 list-view acceptance.
+
+### PR10 — Keyboard icon walking
+
+- **Title:** Arrow-key selection on desktop and folder windows
+- **Files/components:** `src/app` / folder view / `desktop.c` key path; no type-to-select
+- **Depends on:** PR7, PR8, PR9
+- **Description:** § Keyboard icon walking. Arrows move selection (Shift extends); Enter/Ctrl+O opens; Esc clears. Works in icon and list view. Editor still owns keys when a document is frontmost.
+
+### PR11 — Multi-select + New Folder + Open (selected folder only)
+
+- **Title:** Selection, New Folder, Open selected
+- **Files/components:** folder view events, `src/fs/ops.c` (`mkdir` only), menu enablement
+- **Depends on:** PR8, PR5, PR9
+- **Description:** Click / shift-click / marquee (icon view). Ctrl+N `NEWFOLDR` algorithm. **Open selected folder or volume only** — no SFGetFile yet; Open with empty selection Alerts “Select a folder to open.” Document double-click still opens folders. Document-file double-click Alerts “Not a folder” until PR14.
+
+### PR12 — Copy / move / delete + progress + drag-and-drop
+
+- **Title:** Recursive copy, move, delete with progress and icon drag
+- **Files/components:** `src/fs/{ops.c,progress.c,error.c}`, Progress UI in `ui_dialog.c`, `UI_TRACK_DRAG_ICON`, `make test-fs` full ops
+- **Depends on:** PR11, PR4
+- **Description:** Determinate progress (`GrEventRead` pump), working Cancel policy, overwrite Confirm (Esc aborts all), errno Alerts, drag drop-targets, Copy To… / Move To… **temporarily** as “drop on the front folder window” if picker is not ready — **prefer** landing choose-folder on PR13. Step 3 acceptance except picker-based Copy To.
+
+### PR13 — Open/Save dialogs
+
+- **Title:** SFGetFile / SFPutFile homage dialogs
+- **Files/components:** `UiFilePicker`, directory-parent button (click = `..`), Drive cycle, Eject disabled
+- **Depends on:** PR8, PR4, PR6
+- **Description:** Visual match to `Open Dialog.png` / `Save dialog.png` except the accepted parent-button delta. File → Open with no selection uses this. Copy To… / Move To… use choose-folder mode. Completes Step 3.
+
+### PR14 — Text viewer
+
+- **Title:** In-process text viewer
+- **Files/components:** `src/editor/{editor.h,editor.c,buffer.c,fileio.c}` (read-only), original `WELCOME.TXT`
+- **Depends on:** PR6, PR13
+- **Description:** Document window, wrap off, mouse caret/selection, both scrollbars, CRLF load, binary sniff, size cap, 8-bit encoding. Menu bar swaps to File+Edit.
+
+### PR15 — Text editor + save + About dialog
+
+- **Title:** Editor typing/save and About DOS Finder
+- **Files/components:** editor keys + `plat_clip.c`, Save/Save As/Revert/dirty Confirm, `src/app/about.c`
+- **Depends on:** PR14
+- **Description:** Typing, clipboard, always-CRLF save. About box with real DPMI/host stats, no Apple marks; credits TBD. Step 4 acceptance. Tag `v1`.
+
+**Suggested follow-ups (not v1):** Chicago-like original `.fnt`; real Trash directory; I-beam cursor; ancestor path popup; XOR-outline window drag; Yes-to-all overwrite; type-to-select; Tab among windows; run EXE with Confirm; VESA 800×600 optional.
