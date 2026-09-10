@@ -2,7 +2,7 @@
 
 DOS Finder is a 32-bit DPMI DOS graphical file manager whose chrome matches classic Macintosh System 6/7 Finder, as captured in `docs/references/ui/`. The shipping binary is `FINDER.EXE` (DJGPP + CWSDPMI). Linux X11 is a development host only. The implementation contract is [DESIGN.md](DESIGN.md).
 
-**Steps 1–2 are implemented** (`make linux` / `make dos` show Finder chrome: menu bar, desktop icons, dummy windows). File management is Step 3.
+**Steps 1–3 are implemented** (`make linux` / `make dos` are a live file manager on `dosroot/C` = DOS `C:\\`). The text editor is Step 4.
 
 ## Reading order
 

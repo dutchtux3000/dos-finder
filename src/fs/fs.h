@@ -1,0 +1,91 @@
+#ifndef FINDER_FS_H
+#define FINDER_FS_H
+
+#define FS_MAX_VOLS     26
+#define FS_MAX_ENTRIES  512
+#define FS_PATH_N       260
+#define FS_OK           0
+#define FS_ERR_SANDBOX  1000
+#define FS_ERR_CANCEL   1001
+#define FS_ERR_SELF     1002
+#define FS_ERR_TOOMANY  1003
+#define FS_ATTR_DIR     0x10
+
+typedef struct {
+    int present;
+    char letter;
+    char label[12];
+    unsigned long total_k;
+    unsigned long free_k;
+    char root[FS_PATH_N];
+} Volume;
+
+typedef struct {
+    char name83[13];
+    char label[32];
+    unsigned long size;
+    unsigned long mtime;
+    unsigned attr;
+    int selected;
+    int x, y;
+} FolderEntry;
+
+typedef struct {
+    int in_use;
+    int refs;
+    char path[FS_PATH_N];
+    char title[64];
+    int n;
+    FolderEntry ents[FS_MAX_ENTRIES];
+    unsigned long disk_total_k, disk_free_k;
+    int view;      /* 0 icon, 1 list */
+    int sort;      /* 0 name, 1 size, 2 kind, 3 date */
+    int sort_dir;  /* 0 asc, 1 desc */
+    int primary;
+    int anchor;
+    int truncated;
+} FolderModel;
+
+typedef struct {
+    int (*pump)(void *ctx);
+    void (*begin)(void *ctx, const char *title, unsigned long total);
+    void (*update)(void *ctx, const char *name, unsigned long done,
+                   unsigned long total, unsigned long n_done, unsigned long n_total);
+    void (*end)(void *ctx);
+    int (*overwrite)(void *ctx, const char *name);
+    void *ctx;
+} FsHooks;
+
+const char *fs_err_text(int err);
+
+int  fs_init(void);
+int  fs_refresh_volumes(void);
+int  fs_volume_count(void);
+const Volume *fs_volume_at(int i);
+const Volume *fs_volume_letter(int letter);
+int  fs_volume_of(const char *logical);
+
+int  fs_join(char *out, int n, const char *dir, const char *name);
+int  fs_parent(const char *path, char *out, int n);
+int  fs_basename(const char *path, char *out, int n);
+int  fs_is_text_name(const char *name);
+int  fs_is_app_name(const char *name);
+int  fs_kind(const FolderEntry *e);
+
+FolderModel *fs_model_acquire(const char *logical);
+void fs_model_release(FolderModel *m);
+int  fs_model_reload(FolderModel *m);
+void fs_model_sort(FolderModel *m);
+void fs_model_layout_xy(FolderModel *m, int pad, int cell_w, int cell_h, int content_w);
+void fs_model_clear_sel(FolderModel *m);
+int  fs_model_sel_count(const FolderModel *m);
+FolderEntry *fs_model_primary(FolderModel *m);
+
+int  fs_exists(const char *logical);
+int  fs_is_dir(const char *logical);
+int  fs_mkdir_newfolder(const char *dir, char *created, int n);
+int  fs_duplicate_name(const char *dir, const char *name, char *out, int n);
+int  fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk);
+int  fs_delete(char *const *srcs, int nsrc, FsHooks *hk);
+
+#endif

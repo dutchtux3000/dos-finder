@@ -1,11 +1,21 @@
 #ifndef FINDER_PLAT_H
 #define FINDER_PLAT_H
 
+#define PLAT_PATH_N 260
+#define PLAT_ERR_SANDBOX 1000
+
 int  plat_clamp_int(int v, int lo, int hi);
 int  plat_init(void);
+int  plat_init_ex(const char *dosroot);
 void plat_shutdown(void);
 void plat_beep(void);
 int  plat_is_dos(void);
 void plat_mem_info(unsigned long *total_k, unsigned long *unused_k);
+int  plat_pathcasecmp(const char *a, const char *b);
+int  plat_mkdir(const char *host);
+int  plat_host_path(const char *logical, char *host, int n);
+const char *plat_sandbox(void);
+int  plat_list_drives(char *letters, int max);
+int  plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k);
 
 #endif

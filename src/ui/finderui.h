@@ -167,6 +167,12 @@ typedef struct {
     long last_click_time;
     int last_click_icon;
     int btn_press; /* 0 none, 1 left, 2 right */
+    int progress_open;
+    int picker_open;
+    int mouse_x, mouse_y;
+    int drag_from; /* -2 none, -1 desktop, >=0 window */
+    int drag_moved;
+    int kb_ctrl;
 } UiState;
 
 UiState *ui_get(void);
@@ -212,6 +218,15 @@ void ui_fill_stripes(int x1, int y1, int x2, int y2);
 void ui_fill_scroll(int x1, int y1, int x2, int y2);
 void ui_rect(int x1, int y1, int x2, int y2, GrColor c);
 void ui_icon_blit(int x, int y, const UiIcon *ic, int invert);
+void ui_icon_blit16(int x, int y, const UiIcon *ic, int invert);
+void ui_draw_progress(void);
+void ui_draw_picker(void);
+void ui_progress_begin(const char *title, unsigned long total);
+void ui_progress_update(const char *name, unsigned long done, unsigned long total,
+                        unsigned long n_done, unsigned long n_total);
+int  ui_progress_cancelled(void);
+void ui_progress_end(void);
+int  ui_pick_folder(char *out, int n);
 void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default);
 int  ui_in_rect(int x, int y, int rx, int ry, int rw, int rh);
 void ui_draw_disabled_text(int x, int y, const char *s);

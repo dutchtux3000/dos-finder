@@ -1,0 +1,167 @@
+#include <ctype.h>
+#include <string.h>
+#include "fs/fs.h"
+#include "platform/plat.h"
+
+int
+fs_volume_of(const char *logical)
+{
+    if (logical == NULL || logical[1] != ':') {
+        return 0;
+    }
+    return (int)toupper((unsigned char)logical[0]);
+}
+
+int
+fs_join(char *out, int n, const char *dir, const char *name)
+{
+    int ld, ln;
+    char sep;
+    if (out == NULL || n < 4 || dir == NULL || name == NULL) {
+        return -1;
+    }
+    ld = (int)strlen(dir);
+    ln = (int)strlen(name);
+    sep = '/';
+    if (ld > 0 && (dir[ld - 1] == '/' || dir[ld - 1] == '\\')) {
+        if (ld + ln + 1 > n) {
+            return -1;
+        }
+        memcpy(out, dir, (size_t)ld);
+        memcpy(out + ld, name, (size_t)ln + 1);
+        return 0;
+    }
+    if (ld + 1 + ln + 1 > n) {
+        return -1;
+    }
+    memcpy(out, dir, (size_t)ld);
+    out[ld] = sep;
+    memcpy(out + ld + 1, name, (size_t)ln + 1);
+    return 0;
+}
+
+int
+fs_parent(const char *path, char *out, int n)
+{
+    int i, len;
+    if (path == NULL || out == NULL) {
+        return -1;
+    }
+    len = (int)strlen(path);
+    if (len < 3) {
+        return -1;
+    }
+    i = len - 1;
+    while (i > 2 && (path[i] == '/' || path[i] == '\\')) {
+        i--;
+    }
+    while (i > 2 && path[i] != '/' && path[i] != '\\') {
+        i--;
+    }
+    if (i <= 2) {
+        if (n < 4) {
+            return -1;
+        }
+        out[0] = (char)toupper((unsigned char)path[0]);
+        out[1] = ':';
+        out[2] = '/';
+        out[3] = '\0';
+        return 0;
+    }
+    if (i + 1 > n) {
+        return -1;
+    }
+    memcpy(out, path, (size_t)i);
+    out[i] = '\0';
+    return 0;
+}
+
+int
+fs_basename(const char *path, char *out, int n)
+{
+    const char *p, *s;
+    int len;
+    if (path == NULL || out == NULL || n < 2) {
+        return -1;
+    }
+    p = path;
+    s = path;
+    while (*p) {
+        if (*p == '/' || *p == '\\') {
+            s = p + 1;
+        }
+        p++;
+    }
+    if (s[0] == '\0') {
+        out[0] = (char)toupper((unsigned char)path[0]);
+        out[1] = ':';
+        out[2] = '\0';
+        return 0;
+    }
+    len = (int)strlen(s);
+    if (len >= n) {
+        len = n - 1;
+    }
+    memcpy(out, s, (size_t)len);
+    out[len] = '\0';
+    return 0;
+}
+
+int
+fs_is_text_name(const char *name)
+{
+    const char *dot;
+    if (name == NULL) {
+        return 0;
+    }
+    dot = strrchr(name, '.');
+    if (dot == NULL) {
+        return 0;
+    }
+    if (plat_pathcasecmp(dot, ".TXT") == 0
+        || plat_pathcasecmp(dot, ".MD") == 0
+        || plat_pathcasecmp(dot, ".C") == 0
+        || plat_pathcasecmp(dot, ".H") == 0
+        || plat_pathcasecmp(dot, ".BAT") == 0) {
+        /* .BAT is an app, not text for Kind */
+        if (plat_pathcasecmp(dot, ".BAT") == 0) {
+            return 0;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+int
+fs_is_app_name(const char *name)
+{
+    const char *dot;
+    if (name == NULL) {
+        return 0;
+    }
+    dot = strrchr(name, '.');
+    if (dot == NULL) {
+        return 0;
+    }
+    return plat_pathcasecmp(dot, ".EXE") == 0
+        || plat_pathcasecmp(dot, ".COM") == 0
+        || plat_pathcasecmp(dot, ".BAT") == 0;
+}
+
+int
+fs_kind(const FolderEntry *e)
+{
+    if (e == NULL) {
+        return 3;
+    }
+    if (e->attr & FS_ATTR_DIR) {
+        return 0;
+    }
+    if (fs_is_app_name(e->label)) {
+        return 2;
+    }
+    if (fs_is_text_name(e->label)) {
+        return 1;
+    }
+    return 3;
+}

@@ -186,9 +186,10 @@ main(void)
         GrSetMode(GR_default_text);
         return 1;
     }
+    app_init();
     desktop_init();
     menus_init();
-    app_init();
+    app_sync_menus();
     ui_frame();
 
     ui = ui_get();

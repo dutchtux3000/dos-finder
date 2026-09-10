@@ -1,0 +1,541 @@
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <dirent.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include "fs/fs.h"
+#include "platform/plat.h"
+
+#define COPY_CHUNK 32768
+#define MAX_DEPTH 32
+
+static unsigned char g_buf[COPY_CHUNK];
+
+static int
+pump(FsHooks *hk)
+{
+    if (hk && hk->pump) {
+        return hk->pump(hk->ctx);
+    }
+    return 0;
+}
+
+static void
+upd(FsHooks *hk, const char *name, unsigned long done, unsigned long total,
+    unsigned long nd, unsigned long nt)
+{
+    if (hk && hk->update) {
+        hk->update(hk->ctx, name, done, total, nd, nt);
+    }
+}
+
+static int
+confirm_ow(FsHooks *hk, const char *name)
+{
+    if (hk && hk->overwrite) {
+        return hk->overwrite(hk->ctx, name);
+    }
+    return 1;
+}
+
+static int
+host_of(const char *logical, char *host, int n)
+{
+    int e;
+    e = plat_host_path(logical, host, n);
+    if (e == PLAT_ERR_SANDBOX) {
+        return FS_ERR_SANDBOX;
+    }
+    return e;
+}
+
+static int
+is_prefix_path(const char *parent, const char *child)
+{
+    int lp;
+    lp = (int)strlen(parent);
+    if (lp <= 0) {
+        return 0;
+    }
+    if (plat_pathcasecmp(parent, child) == 0) {
+        return 1;
+    }
+    if ((int)strlen(child) <= lp) {
+        return 0;
+    }
+    if (plat_pathcasecmp(parent, child) != 0) {
+        /* compare prefix */
+        char tmp[FS_PATH_N];
+        if (lp >= FS_PATH_N) {
+            return 0;
+        }
+        memcpy(tmp, child, (size_t)lp);
+        tmp[lp] = '\0';
+        if (plat_pathcasecmp(tmp, parent) != 0) {
+            return 0;
+        }
+        return child[lp] == '/' || child[lp] == '\\';
+    }
+    return 0;
+}
+
+static int
+scan_one(const char *src, unsigned long *bytes, unsigned long *nfiles,
+         unsigned long *ndirs, int depth)
+{
+    char host[PLAT_PATH_N], child[FS_PATH_N], hchild[PLAT_PATH_N];
+    DIR *dp;
+    struct dirent *de;
+    struct stat st;
+    int e;
+
+    if (depth > MAX_DEPTH) {
+        return -1;
+    }
+    e = host_of(src, host, (int)sizeof(host));
+    if (e != 0) {
+        return e;
+    }
+    if (stat(host, &st) != 0) {
+        return errno ? errno : ENOENT;
+    }
+    if (S_ISDIR(st.st_mode)) {
+        (*ndirs)++;
+        dp = opendir(host);
+        if (dp == NULL) {
+            return errno ? errno : EACCES;
+        }
+        while ((de = readdir(dp)) != NULL) {
+            if (de->d_name[0] == '.' && (de->d_name[1] == '\0'
+                || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
+                continue;
+            }
+            if (fs_join(child, (int)sizeof(child), src, de->d_name) != 0) {
+                continue;
+            }
+            e = scan_one(child, bytes, nfiles, ndirs, depth + 1);
+            if (e != 0) {
+                closedir(dp);
+                return e;
+            }
+        }
+        closedir(dp);
+        return 0;
+    }
+    (*nfiles)++;
+    *bytes += (unsigned long)st.st_size;
+    (void)hchild;
+    return 0;
+}
+
+static int
+copy_file(const char *src, const char *dest, FsHooks *hk,
+          unsigned long *done, unsigned long total,
+          unsigned long *nd, unsigned long nt)
+{
+    char hs[PLAT_PATH_N], hd[PLAT_PATH_N];
+    int in, out, e;
+    int nread, nwrite, off;
+    struct stat st;
+
+    e = host_of(src, hs, (int)sizeof(hs));
+    if (e != 0) {
+        return e;
+    }
+    e = host_of(dest, hd, (int)sizeof(hd));
+    if (e != 0) {
+        return e;
+    }
+    if (stat(hd, &st) == 0) {
+        if (!confirm_ow(hk, dest)) {
+            return FS_ERR_CANCEL;
+        }
+        if (S_ISDIR(st.st_mode)) {
+            return EISDIR;
+        }
+        unlink(hd);
+    }
+    in = open(hs, O_RDONLY);
+    if (in < 0) {
+        return errno ? errno : EACCES;
+    }
+    out = open(hd, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (out < 0) {
+        e = errno ? errno : EACCES;
+        close(in);
+        return e;
+    }
+    for (;;) {
+        if (pump(hk)) {
+            close(in);
+            close(out);
+            unlink(hd);
+            return FS_ERR_CANCEL;
+        }
+        nread = (int)read(in, g_buf, COPY_CHUNK);
+        if (nread < 0) {
+            e = errno ? errno : EIO;
+            close(in);
+            close(out);
+            unlink(hd);
+            return e;
+        }
+        if (nread == 0) {
+            break;
+        }
+        off = 0;
+        while (off < nread) {
+            nwrite = (int)write(out, g_buf + off, (size_t)(nread - off));
+            if (nwrite <= 0) {
+                e = errno ? errno : ENOSPC;
+                close(in);
+                close(out);
+                unlink(hd);
+                return e;
+            }
+            off += nwrite;
+            *done += (unsigned long)nwrite;
+            upd(hk, dest, *done, total, *nd, nt);
+        }
+    }
+    close(in);
+    close(out);
+    (*nd)++;
+    upd(hk, dest, *done, total, *nd, nt);
+    return 0;
+}
+
+static int
+copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
+          unsigned long *done, unsigned long total,
+          unsigned long *nd, unsigned long nt, int depth)
+{
+    char host[PLAT_PATH_N], childs[FS_PATH_N], childd[FS_PATH_N];
+    DIR *dp;
+    struct dirent *de;
+    struct stat st;
+    int e;
+
+    if (depth > MAX_DEPTH) {
+        return -1;
+    }
+    if (pump(hk)) {
+        return FS_ERR_CANCEL;
+    }
+    e = host_of(src, host, (int)sizeof(host));
+    if (e != 0) {
+        return e;
+    }
+    if (stat(host, &st) != 0) {
+        return errno ? errno : ENOENT;
+    }
+    if (!S_ISDIR(st.st_mode)) {
+        e = copy_file(src, dest, hk, done, total, nd, nt);
+        if (e == 0 && move) {
+            char hs[PLAT_PATH_N];
+            if (host_of(src, hs, (int)sizeof(hs)) == 0) {
+                unlink(hs);
+            }
+        }
+        return e;
+    }
+    /* directory */
+    e = host_of(dest, host, (int)sizeof(host));
+    if (e != 0) {
+        return e;
+    }
+    if (stat(host, &st) != 0) {
+        e = plat_mkdir(host);
+        if (e != 0 && e != EEXIST) {
+            return e;
+        }
+    }
+    (*nd)++;
+    upd(hk, dest, *done, total, *nd, nt);
+    e = host_of(src, host, (int)sizeof(host));
+    if (e != 0) {
+        return e;
+    }
+    dp = opendir(host);
+    if (dp == NULL) {
+        return errno ? errno : EACCES;
+    }
+    while ((de = readdir(dp)) != NULL) {
+        if (de->d_name[0] == '.' && (de->d_name[1] == '\0'
+            || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
+            continue;
+        }
+        if (fs_join(childs, (int)sizeof(childs), src, de->d_name) != 0
+            || fs_join(childd, (int)sizeof(childd), dest, de->d_name) != 0) {
+            continue;
+        }
+        e = copy_tree(childs, childd, move, hk, done, total, nd, nt, depth + 1);
+        if (e != 0) {
+            closedir(dp);
+            return e;
+        }
+    }
+    closedir(dp);
+    if (move) {
+        if (host_of(src, host, (int)sizeof(host)) == 0) {
+            rmdir(host);
+        }
+    }
+    return 0;
+}
+
+static int
+del_tree(const char *src, FsHooks *hk, unsigned long *nd, unsigned long nt, int depth)
+{
+    char host[PLAT_PATH_N], child[FS_PATH_N];
+    DIR *dp;
+    struct dirent *de;
+    struct stat st;
+    int e;
+
+    if (depth > MAX_DEPTH) {
+        return -1;
+    }
+    if (pump(hk)) {
+        return FS_ERR_CANCEL;
+    }
+    e = host_of(src, host, (int)sizeof(host));
+    if (e != 0) {
+        return e;
+    }
+    if (stat(host, &st) != 0) {
+        return errno ? errno : ENOENT;
+    }
+    if (S_ISDIR(st.st_mode)) {
+        dp = opendir(host);
+        if (dp == NULL) {
+            return errno ? errno : EACCES;
+        }
+        while ((de = readdir(dp)) != NULL) {
+            if (de->d_name[0] == '.' && (de->d_name[1] == '\0'
+                || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
+                continue;
+            }
+            if (fs_join(child, (int)sizeof(child), src, de->d_name) != 0) {
+                continue;
+            }
+            e = del_tree(child, hk, nd, nt, depth + 1);
+            if (e != 0) {
+                closedir(dp);
+                return e;
+            }
+        }
+        closedir(dp);
+        if (rmdir(host) != 0) {
+            return errno ? errno : EACCES;
+        }
+    } else {
+        if (unlink(host) != 0) {
+            return errno ? errno : EACCES;
+        }
+    }
+    (*nd)++;
+    upd(hk, src, *nd, nt, *nd, nt);
+    return 0;
+}
+
+int
+fs_mkdir_newfolder(const char *dir, char *created, int n)
+{
+    char name[16], path[FS_PATH_N], host[PLAT_PATH_N];
+    int i, e;
+    const char *cand;
+
+    for (i = 0; i < 100; i++) {
+        if (i == 0) {
+            cand = "NEWFOLDR";
+        } else if (i < 10) {
+            sprintf(name, "NEWFOLD%d", i);
+            cand = name;
+        } else {
+            sprintf(name, "NEWFOL%02d", i);
+            cand = name;
+        }
+        if (fs_join(path, (int)sizeof(path), dir, cand) != 0) {
+            return -1;
+        }
+        e = host_of(path, host, (int)sizeof(host));
+        if (e != 0) {
+            return e;
+        }
+        if (!fs_exists(path)) {
+            e = plat_mkdir(host);
+            if (e != 0) {
+                return e;
+            }
+            if (created && n > 0) {
+                strncpy(created, cand, (size_t)n - 1);
+                created[n - 1] = '\0';
+            }
+            return 0;
+        }
+    }
+    return EEXIST;
+}
+
+int
+fs_duplicate_name(const char *dir, const char *name, char *out, int n)
+{
+    char stem[9], ext[4], cand[16], path[FS_PATH_N];
+    const char *dot;
+    int i, sl, el;
+
+    memset(stem, 0, sizeof(stem));
+    memset(ext, 0, sizeof(ext));
+    dot = strrchr(name, '.');
+    if (dot && dot != name) {
+        sl = (int)(dot - name);
+        if (sl > 8) {
+            sl = 8;
+        }
+        memcpy(stem, name, (size_t)sl);
+        el = (int)strlen(dot + 1);
+        if (el > 3) {
+            el = 3;
+        }
+        memcpy(ext, dot + 1, (size_t)el);
+    } else {
+        sl = (int)strlen(name);
+        if (sl > 8) {
+            sl = 8;
+        }
+        memcpy(stem, name, (size_t)sl);
+    }
+    for (i = 1; i <= 999; i++) {
+        sprintf(cand, "%s.%03d", stem, i);
+        if (fs_join(path, (int)sizeof(path), dir, cand) != 0) {
+            return -1;
+        }
+        if (!fs_exists(path)) {
+            if (out && n > 0) {
+                strncpy(out, cand, (size_t)n - 1);
+                out[n - 1] = '\0';
+            }
+            return 0;
+        }
+    }
+    return EEXIST;
+}
+
+int
+fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk)
+{
+    unsigned long bytes, nfiles, ndirs, total, done, nd, nt;
+    char dest[FS_PATH_N], base[64];
+    int i, e, samevol;
+    const char *title;
+
+    if (srcs == NULL || nsrc <= 0 || dest_dir == NULL) {
+        return EINVAL;
+    }
+    bytes = nfiles = ndirs = 0;
+    for (i = 0; i < nsrc; i++) {
+        if (is_prefix_path(srcs[i], dest_dir)) {
+            return FS_ERR_SELF;
+        }
+        e = scan_one(srcs[i], &bytes, &nfiles, &ndirs, 0);
+        if (e != 0) {
+            return e;
+        }
+    }
+    nt = nfiles + ndirs;
+    total = bytes > 0 ? bytes : nt;
+    title = move ? "Move" : "Copy";
+    if (hk && hk->begin) {
+        hk->begin(hk->ctx, title, total);
+    }
+    done = 0;
+    nd = 0;
+    e = 0;
+    for (i = 0; i < nsrc; i++) {
+        fs_basename(srcs[i], base, (int)sizeof(base));
+        if (fs_join(dest, (int)sizeof(dest), dest_dir, base) != 0) {
+            e = -1;
+            break;
+        }
+        samevol = (fs_volume_of(srcs[i]) == fs_volume_of(dest_dir));
+        if (move && samevol) {
+            char hs[PLAT_PATH_N], hd[PLAT_PATH_N];
+            e = host_of(srcs[i], hs, (int)sizeof(hs));
+            if (e == 0) {
+                e = host_of(dest, hd, (int)sizeof(hd));
+            }
+            if (e == 0 && fs_exists(dest)) {
+                if (!confirm_ow(hk, dest)) {
+                    e = FS_ERR_CANCEL;
+                } else if (fs_is_dir(dest)) {
+                    /* merge via copy_tree then delete src */
+                    e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt, 0);
+                } else {
+                    unlink(hd);
+                    if (rename(hs, hd) != 0) {
+                        e = errno ? errno : EACCES;
+                    } else {
+                        nd++;
+                    }
+                }
+            } else if (e == 0) {
+                if (rename(hs, hd) != 0) {
+                    if (errno == EXDEV) {
+                        e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt, 0);
+                    } else {
+                        e = errno ? errno : EACCES;
+                    }
+                } else {
+                    nd += 1;
+                    upd(hk, dest, done, total, nd, nt);
+                }
+            }
+        } else {
+            e = copy_tree(srcs[i], dest, move, hk, &done, total, &nd, nt, 0);
+        }
+        if (e != 0) {
+            break;
+        }
+    }
+    if (hk && hk->end) {
+        hk->end(hk->ctx);
+    }
+    return e;
+}
+
+int
+fs_delete(char *const *srcs, int nsrc, FsHooks *hk)
+{
+    unsigned long bytes, nfiles, ndirs, nd, nt;
+    int i, e;
+
+    if (srcs == NULL || nsrc <= 0) {
+        return EINVAL;
+    }
+    bytes = nfiles = ndirs = 0;
+    for (i = 0; i < nsrc; i++) {
+        e = scan_one(srcs[i], &bytes, &nfiles, &ndirs, 0);
+        if (e != 0) {
+            return e;
+        }
+    }
+    nt = nfiles + ndirs;
+    if (hk && hk->begin) {
+        hk->begin(hk->ctx, "Delete", nt);
+    }
+    nd = 0;
+    e = 0;
+    for (i = 0; i < nsrc; i++) {
+        e = del_tree(srcs[i], hk, &nd, nt, 0);
+        if (e != 0) {
+            break;
+        }
+    }
+    if (hk && hk->end) {
+        hk->end(hk->ctx);
+    }
+    return e;
+}

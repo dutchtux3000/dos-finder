@@ -34,6 +34,7 @@ ui_init(void)
     g_ui.active_win = -1;
     g_ui.last_click_icon = -1;
     g_ui.track_win = -1;
+    g_ui.drag_from = -2;
     patterns_init();
     icons_init();
     g_ui.back = GrCreateContext(GrScreenX(), GrScreenY(), NULL, NULL);
@@ -73,6 +74,24 @@ ui_frame(void)
     }
     if (g_ui.dialog_open) {
         ui_draw_dialog();
+    }
+    if (g_ui.progress_open) {
+        ui_draw_progress();
+    }
+    if (g_ui.picker_open) {
+        ui_draw_picker();
+    }
+    if (g_ui.tracking == UI_TRACK_MARQUEE) {
+        int x0, y0, x1, y1;
+        x0 = g_ui.track_orig_x;
+        y0 = g_ui.track_orig_y;
+        x1 = g_ui.mouse_x;
+        y1 = g_ui.mouse_y;
+        GrBox(x0, y0, x1, y1, GrBlack());
+    }
+    if (g_ui.tracking == UI_TRACK_DRAG_ICON && g_ui.drag_moved) {
+        GrBox(g_ui.mouse_x - 16, g_ui.mouse_y - 16,
+              g_ui.mouse_x + 16, g_ui.mouse_y + 16, GrBlack());
     }
 
     GrSetContext(&saved);
@@ -193,26 +212,27 @@ handle_mouse_down(int mx, int my, long t, int shift)
         if (t - g_ui.last_click_time < 500L
             && g_ui.last_click_icon == dhit
             && mx - g_ui.last_click_x < 6 && mx - g_ui.last_click_x > -6) {
-            /* double-click */
             desk_select(dhit, 0);
-            if (g_ui.desk[dhit].is_folder) {
-                dummy_open_named(g_ui.desk[dhit].label, 60, 40, 360, 240,
-                                 1, "1 item    720K in disk    65K available");
-            } else if (g_ui.desk[dhit].is_trash) {
-                ui_alert("The Trash is empty.");
-            } else {
-                ui_alert("Can't open documents yet.");
-            }
+            app_open_desk_icon(dhit);
         } else {
-            desk_select(dhit, shift);
+            if (!g_ui.desk[dhit].selected) {
+                desk_select(dhit, shift);
+            }
+            g_ui.drag_from = -1;
+            g_ui.track_wx = mx;
+            g_ui.track_wy = my;
+            g_ui.drag_moved = 0;
+            g_ui.tracking = UI_TRACK_DRAG_ICON;
         }
         g_ui.last_click_time = t;
         g_ui.last_click_x = mx;
         g_ui.last_click_y = my;
         g_ui.last_click_icon = dhit;
+        g_ui.active_win = -1;
         return;
     }
 
+    g_ui.active_win = -1;
     if (!shift) {
         desk_select(-1, 0);
     }
@@ -247,6 +267,14 @@ handle_mouse_up(int mx, int my)
         ui_mark_dirty();
         return;
     }
+    if (g_ui.tracking == UI_TRACK_DRAG_ICON) {
+        app_drag_drop(mx, my, g_ui.kb_ctrl);
+        return;
+    }
+    if (g_ui.tracking == UI_TRACK_MARQUEE) {
+        app_marquee_end(mx, my);
+        return;
+    }
 }
 
 static void
@@ -267,6 +295,16 @@ handle_mouse_move(int mx, int my)
     }
     w = &g_ui.windows[g_ui.track_win];
     if (!w->in_use) {
+        return;
+    }
+    g_ui.mouse_x = mx;
+    g_ui.mouse_y = my;
+    if (g_ui.tracking == UI_TRACK_DRAG_ICON) {
+        app_drag_update(mx, my);
+        return;
+    }
+    if (g_ui.tracking == UI_TRACK_MARQUEE) {
+        app_marquee_update(mx, my);
         return;
     }
     if (g_ui.tracking == UI_TRACK_TITLE) {
@@ -308,6 +346,7 @@ ui_dispatch(GrEvent *ev)
         return;
     }
     if (ev->type == GREV_KEY) {
+        g_ui.kb_ctrl = (ev->kbstat & GRKBS_CTRL) ? 1 : 0;
         if (g_ui.dialog_open) {
             ui_dialog_handle_key(ev);
             return;
@@ -315,12 +354,14 @@ ui_dispatch(GrEvent *ev)
         if (ui_menu_handle_key(ev)) {
             return;
         }
+        app_handle_key(ev);
         return;
     }
     if (ev->type == GREV_MOUSE) {
         mx = (int)ev->p2;
         my = (int)ev->p3;
         shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
+        g_ui.kb_ctrl = (ev->kbstat & GRKBS_CTRL) ? 1 : 0;
         if (ev->p1 == GRMOUSE_LB_PRESSED) {
             handle_mouse_down(mx, my, ev->time, shift);
         } else if (ev->p1 == GRMOUSE_LB_RELEASED) {

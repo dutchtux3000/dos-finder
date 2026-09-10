@@ -10,9 +10,7 @@
 *.a
 
 # Staged DOS binaries inside the sandbox
-/dosroot/C/*.EXE
-/dosroot/C/*.exe
-/dosroot/C/*.EXE
+/dosroot/C/
 /dosroot/D/
 
 # Editor / OS junk

@@ -187,6 +187,36 @@ ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int i
 }
 
 void
+ui_icon_blit16(int x, int y, const UiIcon *ic, int invert)
+{
+    int px, py, sx, sy, i;
+    unsigned char bit, m, b;
+    GrColor c;
+
+    if (ic == NULL) {
+        return;
+    }
+    for (py = 0; py < 16; py++) {
+        sy = py * 2;
+        for (px = 0; px < 16; px++) {
+            sx = px * 2;
+            i = sy * ICON_ROWBYTES + (sx >> 3);
+            bit = (unsigned char)(0x80u >> (sx & 7));
+            m = ic->mask[i];
+            b = ic->bits[i];
+            if (m & bit) {
+                if (b & bit) {
+                    c = invert ? GrWhite() : GrBlack();
+                } else {
+                    c = invert ? GrBlack() : GrWhite();
+                }
+                GrPlot(x + px, y + py, c);
+            }
+        }
+    }
+}
+
+void
 ui_icon_blit(int x, int y, const UiIcon *ic, int invert)
 {
     int px, py, i;

@@ -1,0 +1,57 @@
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include "fs/fs.h"
+
+const char *
+fs_err_text(int err)
+{
+    static char buf[80];
+    if (err < 0) {
+        err = -err;
+    }
+    switch (err) {
+    case FS_OK:
+        return "OK";
+    case FS_ERR_SANDBOX:
+        return "That item is not in the virtual DOS disk.";
+    case FS_ERR_CANCEL:
+        return "The operation was cancelled.";
+    case FS_ERR_SELF:
+        return "Cannot copy a folder into itself.";
+    case FS_ERR_TOOMANY:
+        return "This folder has too many items (showing 512).";
+    case ENOENT:
+        return "The item could not be found.";
+    case EACCES:
+#ifdef EPERM
+    case EPERM:
+#endif
+#ifdef EROFS
+    case EROFS:
+#endif
+        return "That item is locked or not writable.";
+    case ENOSPC:
+        return "The disk is full.";
+    case EEXIST:
+        return "An item with that name already exists.";
+#ifdef ENAMETOOLONG
+    case ENAMETOOLONG:
+        return "That name is too long.";
+#endif
+    case ENOTDIR:
+        return "That item is not a folder.";
+    case EISDIR:
+        return "That item is a folder.";
+    case ENOMEM:
+        return "There is not enough memory.";
+#ifdef ENODEV
+    case ENODEV:
+#endif
+    case EINVAL:
+        return "That disk is not available.";
+    default:
+        sprintf(buf, "Could not complete the operation. (%d)", err);
+        return buf;
+    }
+}

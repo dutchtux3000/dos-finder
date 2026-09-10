@@ -116,7 +116,7 @@ void
 menus_handle_command(int cmd)
 {
     UiState *ui;
-    int i, front;
+    int front;
     ui = ui_get();
     front = ui_window_front();
 
@@ -125,54 +125,57 @@ menus_handle_command(int cmd)
         ui_alert("DOS Finder " FINDER_VERSION "\n32-bit DPMI  |  GNU C89 + MGRX");
         break;
     case CMD_NEW_FOLDER:
-        ui_alert("Can't create folders yet.");
+        app_new_folder();
         break;
     case CMD_OPEN:
-        for (i = 0; i < ui->ndesk; i++) {
-            if (ui->desk[i].selected && (ui->desk[i].is_folder || ui->desk[i].volume)) {
-                dummy_open_named(ui->desk[i].label, 80, 50, 360, 240,
-                                 1, "1 item    720K in disk    65K available");
-                return;
-            }
-        }
-        ui_alert("Select a folder or disk to open.");
+        app_open_selection();
         break;
     case CMD_CLOSE:
         if (front >= 0) {
-            ui_window_destroy(front);
+            if (ui->windows[front].close_query == NULL
+                || ui->windows[front].close_query(&ui->windows[front])) {
+                ui_window_destroy(front);
+            }
         }
         break;
     case CMD_GET_INFO:
-        ui_alert("Get Info is a stub in Step 2.");
+        app_get_info();
         break;
     case CMD_DUPLICATE:
-        ui_alert("Can't duplicate yet.");
+        app_duplicate();
         break;
     case CMD_COPY_TO:
+        app_copy_to(0);
+        break;
     case CMD_MOVE_TO:
-        ui_alert("Copy/Move land in Step 3.");
+        app_copy_to(1);
         break;
     case CMD_DELETE:
-        if (ui_confirm("Delete the selected items?", "Cancel", "Delete") == 2) {
-            ui_alert("Delete lands in Step 3.");
-        }
+        app_delete_sel();
         break;
     case CMD_QUIT:
         app_request_quit();
         break;
     case CMD_SELECT_ALL:
-        for (i = 0; i < ui->ndesk; i++) {
-            ui->desk[i].selected = 1;
-        }
-        ui_mark_dirty();
+        app_select_all();
         break;
     case CMD_CLEAR:
-        for (i = 0; i < ui->ndesk; i++) {
-            ui->desk[i].selected = 0;
-        }
-        ui_mark_dirty();
+        app_clear_sel();
         break;
     case CMD_VIEW_ICON:
+        app_set_view(0, 0);
+        break;
+    case CMD_VIEW_NAME:
+        app_set_view(1, 0);
+        break;
+    case CMD_VIEW_SIZE:
+        app_set_view(1, 1);
+        break;
+    case CMD_VIEW_KIND:
+        app_set_view(1, 2);
+        break;
+    case CMD_VIEW_DATE:
+        app_set_view(1, 3);
         break;
     case CMD_PRINT:
     case CMD_PUT_AWAY:
@@ -181,10 +184,6 @@ menus_handle_command(int cmd)
     case CMD_CUT:
     case CMD_COPY:
     case CMD_PASTE:
-    case CMD_VIEW_NAME:
-    case CMD_VIEW_SIZE:
-    case CMD_VIEW_KIND:
-    case CMD_VIEW_DATE:
     case CMD_CLEAN_UP:
     case CMD_EMPTY_TRASH:
     case CMD_ERASE_DISK:

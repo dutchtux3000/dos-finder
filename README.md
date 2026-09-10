@@ -9,9 +9,9 @@ GrGUI, no JPEG/PNG/zlib). Dual target: Linux X11 for iteration, DJGPP for DOS.
 
 ## Status
 
-**Steps 1–2** are implemented: pinned MGRX + DJGPP, and Finder chrome
-(menu bar, desktop icons, overlapping dummy windows). File management
-and the editor are still ahead (Steps 3–4).
+**Steps 1–3** are implemented: Finder chrome plus a live file manager
+(open disks/folders, New Folder, copy/move/delete with progress, list
+view, keyboard walking). The in-window text editor is Step 4.
 
 ## Build (Linux x86_64)
 
@@ -34,6 +34,7 @@ make run-dosbox         # mounts dosroot/C as C:\
                         # DOSBox Staging or DOSBox-X
 
 make hello-linux / hello-dos   # Step 1 checkerboard only
+make test-fs                   # sandbox + copy/mkdir/delete tests
 ```
 
 Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.

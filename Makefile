@@ -19,6 +19,7 @@ APP_SRCS := \
 	src/app/app.c \
 	src/app/menus.c \
 	src/app/desktop.c \
+	src/app/folder_view.c \
 	src/ui/ui_core.c \
 	src/ui/ui_draw.c \
 	src/ui/ui_dialog.c \
@@ -26,10 +27,27 @@ APP_SRCS := \
 	src/ui/ui_window.c \
 	src/ui/ui_scroll.c \
 	src/ui/ui_icon.c \
+	src/ui/ui_progress.c \
+	src/ui/ui_picker.c \
 	src/res/patterns.c \
 	src/res/glyphs.c \
 	src/res/icons.c \
+	src/fs/error.c \
+	src/fs/path.c \
+	src/fs/volume.c \
+	src/fs/folder.c \
+	src/fs/ops.c \
 	src/platform/plat_common.c
+
+FS_TEST_SRCS := \
+	tests/fs_test.c \
+	src/fs/error.c \
+	src/fs/path.c \
+	src/fs/volume.c \
+	src/fs/folder.c \
+	src/fs/ops.c \
+	src/platform/plat_common.c \
+	src/platform/plat_linux.c
 
 LINUX_SRCS := $(APP_SRCS) src/platform/plat_linux.c
 DOS_SRCS   := $(APP_SRCS) src/platform/plat_dos.c
@@ -89,9 +107,9 @@ run-linux: linux
 run-dosbox: dos
 	$(ROOT)/scripts/run-dosbox.sh
 
-test-fs:
-	@echo "test-fs: not in Step 2" >&2
-	@exit 1
+test-fs: bin
+	$(CC) $(CFLAGS) -o $(ROOT)/bin/fs_test $(FS_TEST_SRCS)
+	$(ROOT)/bin/fs_test
 
 clean:
 	rm -f $(ROOT)/bin/finder-linux $(ROOT)/bin/finder-hello-linux

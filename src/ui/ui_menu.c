@@ -2,6 +2,7 @@
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "app/menus.h"
+#include "app/app.h"
 #include "platform/plat.h"
 
 static int
@@ -172,10 +173,11 @@ ui_draw_pulldown(void)
                 }
             }
         }
-        if (m->items[i].command == CMD_VIEW_ICON) {
-            /* check mark in left pad */
-            GrLine(x + 3, iy + 8, x + 5, iy + 11, GrBlack());
-            GrLine(x + 5, iy + 11, x + 9, iy + 4, GrBlack());
+        if (app_view_checked(m->items[i].command)) {
+            GrColor ck;
+            ck = (ui->menu_hilite == i && !m->items[i].disabled) ? GrWhite() : GrBlack();
+            GrLine(x + 3, iy + 8, x + 5, iy + 11, ck);
+            GrLine(x + 5, iy + 11, x + 9, iy + 4, ck);
         }
         iy += itemh;
     }

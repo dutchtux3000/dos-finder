@@ -1,0 +1,298 @@
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <dirent.h>
+#include <errno.h>
+#include "fs/fs.h"
+#include "platform/plat.h"
+
+static FolderModel g_models[8];
+
+static int
+kind_rank(const FolderEntry *e)
+{
+    return fs_kind(e);
+}
+
+static int
+cmp_ent(const FolderEntry *a, const FolderEntry *b, int sort, int dir)
+{
+    int r, ka, kb;
+    r = 0;
+    switch (sort) {
+    case 1:
+        ka = (a->attr & FS_ATTR_DIR) ? 1 : 0;
+        kb = (b->attr & FS_ATTR_DIR) ? 1 : 0;
+        if (ka != kb) {
+            r = kb - ka; /* folders first */
+        } else if (a->size < b->size) {
+            r = -1;
+        } else if (a->size > b->size) {
+            r = 1;
+        } else {
+            r = plat_pathcasecmp(a->label, b->label);
+        }
+        break;
+    case 2:
+        ka = kind_rank(a);
+        kb = kind_rank(b);
+        if (ka != kb) {
+            r = ka - kb;
+        } else {
+            r = plat_pathcasecmp(a->label, b->label);
+        }
+        break;
+    case 3:
+        if (a->mtime < b->mtime) {
+            r = -1;
+        } else if (a->mtime > b->mtime) {
+            r = 1;
+        } else {
+            r = plat_pathcasecmp(a->label, b->label);
+        }
+        break;
+    default:
+        r = plat_pathcasecmp(a->label, b->label);
+        break;
+    }
+    if (dir) {
+        r = -r;
+    }
+    return r;
+}
+
+void
+fs_model_sort(FolderModel *m)
+{
+    int i, j;
+    FolderEntry tmp;
+    if (m == NULL) {
+        return;
+    }
+    for (i = 0; i < m->n; i++) {
+        for (j = i + 1; j < m->n; j++) {
+            if (cmp_ent(&m->ents[j], &m->ents[i], m->sort, m->sort_dir) < 0) {
+                tmp = m->ents[i];
+                m->ents[i] = m->ents[j];
+                m->ents[j] = tmp;
+            }
+        }
+    }
+}
+
+void
+fs_model_layout_xy(FolderModel *m, int pad, int cell_w, int cell_h, int content_w)
+{
+    int cols, i;
+    if (m == NULL) {
+        return;
+    }
+    cols = (content_w - pad) / cell_w;
+    if (cols < 1) {
+        cols = 1;
+    }
+    for (i = 0; i < m->n; i++) {
+        m->ents[i].x = pad + (i % cols) * cell_w;
+        m->ents[i].y = pad + (i / cols) * cell_h;
+    }
+}
+
+int
+fs_model_reload(FolderModel *m)
+{
+    char host[PLAT_PATH_N];
+    DIR *dp;
+    struct dirent *de;
+    struct stat st;
+    char child[FS_PATH_N], hchild[PLAT_PATH_N];
+    int err, n, trunc;
+    const Volume *vol;
+
+    if (m == NULL) {
+        return -1;
+    }
+    err = plat_host_path(m->path, host, (int)sizeof(host));
+    if (err != 0) {
+        return err;
+    }
+    dp = opendir(host);
+    if (dp == NULL) {
+        return errno ? errno : ENOENT;
+    }
+    n = 0;
+    trunc = 0;
+    while ((de = readdir(dp)) != NULL) {
+        if (de->d_name[0] == '.' && (de->d_name[1] == '\0'
+            || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
+            continue;
+        }
+        if (n >= FS_MAX_ENTRIES) {
+            trunc = 1;
+            break;
+        }
+        if (fs_join(child, (int)sizeof(child), m->path, de->d_name) != 0) {
+            continue;
+        }
+        memset(&m->ents[n], 0, sizeof(m->ents[n]));
+        {
+            int nl;
+            nl = (int)strlen(de->d_name);
+            if (nl > 31) {
+                nl = 31;
+            }
+            memcpy(m->ents[n].label, de->d_name, (size_t)nl);
+            m->ents[n].label[nl] = '\0';
+            if (nl > 12) {
+                nl = 12;
+            }
+            memcpy(m->ents[n].name83, de->d_name, (size_t)nl);
+            m->ents[n].name83[nl] = '\0';
+        }
+        m->ents[n].attr = 0;
+        m->ents[n].size = 0;
+        m->ents[n].mtime = 0;
+        if (plat_host_path(child, hchild, (int)sizeof(hchild)) == 0
+            && stat(hchild, &st) == 0) {
+            if (S_ISDIR(st.st_mode)) {
+                m->ents[n].attr |= FS_ATTR_DIR;
+            }
+            m->ents[n].size = (unsigned long)st.st_size;
+            m->ents[n].mtime = (unsigned long)st.st_mtime;
+        }
+        n++;
+    }
+    closedir(dp);
+    m->n = n;
+    m->truncated = trunc;
+    vol = fs_volume_letter(fs_volume_of(m->path));
+    if (vol) {
+        m->disk_total_k = vol->total_k;
+        m->disk_free_k = vol->free_k;
+    } else {
+        plat_disk_space(fs_volume_of(m->path), &m->disk_total_k, &m->disk_free_k);
+    }
+    fs_model_sort(m);
+    if (m->primary >= m->n) {
+        m->primary = m->n ? 0 : -1;
+    }
+    if (m->anchor >= m->n) {
+        m->anchor = m->primary;
+    }
+    return trunc ? FS_ERR_TOOMANY : 0;
+}
+
+FolderModel *
+fs_model_acquire(const char *logical)
+{
+    int i, freei;
+    FolderModel *m;
+    if (logical == NULL || logical[0] == '\0') {
+        return NULL;
+    }
+    freei = -1;
+    for (i = 0; i < 8; i++) {
+        if (g_models[i].in_use
+            && plat_pathcasecmp(g_models[i].path, logical) == 0) {
+            g_models[i].refs++;
+            return &g_models[i];
+        }
+        if (!g_models[i].in_use && freei < 0) {
+            freei = i;
+        }
+    }
+    if (freei < 0) {
+        return NULL;
+    }
+    m = &g_models[freei];
+    memset(m, 0, sizeof(*m));
+    m->in_use = 1;
+    m->refs = 1;
+    m->primary = -1;
+    m->anchor = -1;
+    strncpy(m->path, logical, FS_PATH_N - 1);
+    fs_basename(logical, m->title, (int)sizeof(m->title));
+    if (m->title[0] == '\0' || (m->title[1] == ':' && m->title[2] == '\0')) {
+        strncpy(m->title, logical, sizeof(m->title) - 1);
+    }
+    if (fs_model_reload(m) != 0 && fs_model_reload(m) != FS_ERR_TOOMANY) {
+        /* still return model so UI can show empty/error */
+    }
+    return m;
+}
+
+void
+fs_model_release(FolderModel *m)
+{
+    if (m == NULL) {
+        return;
+    }
+    if (m->refs > 0) {
+        m->refs--;
+    }
+    if (m->refs <= 0) {
+        m->in_use = 0;
+    }
+}
+
+void
+fs_model_clear_sel(FolderModel *m)
+{
+    int i;
+    if (m == NULL) {
+        return;
+    }
+    for (i = 0; i < m->n; i++) {
+        m->ents[i].selected = 0;
+    }
+    m->primary = -1;
+}
+
+int
+fs_model_sel_count(const FolderModel *m)
+{
+    int i, n;
+    if (m == NULL) {
+        return 0;
+    }
+    n = 0;
+    for (i = 0; i < m->n; i++) {
+        if (m->ents[i].selected) {
+            n++;
+        }
+    }
+    return n;
+}
+
+FolderEntry *
+fs_model_primary(FolderModel *m)
+{
+    if (m == NULL || m->primary < 0 || m->primary >= m->n) {
+        return NULL;
+    }
+    return &m->ents[m->primary];
+}
+
+int
+fs_exists(const char *logical)
+{
+    char host[PLAT_PATH_N];
+    struct stat st;
+    if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
+        return 0;
+    }
+    return stat(host, &st) == 0;
+}
+
+int
+fs_is_dir(const char *logical)
+{
+    char host[PLAT_PATH_N];
+    struct stat st;
+    if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
+        return 0;
+    }
+    if (stat(host, &st) != 0) {
+        return 0;
+    }
+    return S_ISDIR(st.st_mode) ? 1 : 0;
+}
