@@ -1,0 +1,303 @@
+#include <string.h>
+#include "ui/finderui.h"
+#include "platform/plat.h"
+
+void
+ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch)
+{
+    int info;
+    info = w->has_info ? UI_INFOSTRIP_H : 0;
+    *cx = w->x + UI_FRAME;
+    *cy = w->y + UI_FRAME + UI_TITLEBAR_H + info;
+    *cw = w->w - 2 * UI_FRAME - UI_SCROLL_W;
+    *ch = w->h - 2 * UI_FRAME - UI_TITLEBAR_H - info - UI_SCROLL_W;
+    if (*cw < 1) {
+        *cw = 1;
+    }
+    if (*ch < 1) {
+        *ch = 1;
+    }
+}
+
+int
+ui_hit_closebox(const UiWindow *w, int x, int y)
+{
+    int bx, by;
+    bx = w->x + UI_FRAME + UI_CLOSEBOX_INSET;
+    by = w->y + UI_FRAME + 3;
+    return ui_in_rect(x, y, bx, by, UI_CLOSEBOX, UI_CLOSEBOX);
+}
+
+int
+ui_hit_growbox(const UiWindow *w, int x, int y)
+{
+    int gx, gy;
+    if (!w->has_grow) {
+        return 0;
+    }
+    gx = w->x + w->w - UI_FRAME - UI_GROWBOX;
+    gy = w->y + w->h - UI_FRAME - UI_GROWBOX;
+    return ui_in_rect(x, y, gx, gy, UI_GROWBOX, UI_GROWBOX);
+}
+
+int
+ui_hit_title(const UiWindow *w, int x, int y)
+{
+    return ui_in_rect(x, y, w->x, w->y, w->w, UI_FRAME + UI_TITLEBAR_H)
+           && !ui_hit_closebox(w, x, y);
+}
+
+int
+ui_count_kind(UiWindowKind kind)
+{
+    UiState *ui;
+    int i, n;
+    ui = ui_get();
+    n = 0;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].kind == kind) {
+            n++;
+        }
+    }
+    return n;
+}
+
+int
+ui_window_front(void)
+{
+    UiState *ui;
+    int i, best, z;
+    ui = ui_get();
+    best = -1;
+    z = -1;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].z >= z) {
+            z = ui->windows[i].z;
+            best = i;
+        }
+    }
+    ui->active_win = best;
+    return best;
+}
+
+void
+ui_window_raise(int idx)
+{
+    UiState *ui;
+    ui = ui_get();
+    if (idx < 0 || idx >= UI_MAX_WINDOWS || !ui->windows[idx].in_use) {
+        return;
+    }
+    ui->zseq++;
+    ui->windows[idx].z = ui->zseq;
+    ui->active_win = idx;
+    ui_mark_dirty();
+}
+
+int
+ui_window_at(int x, int y)
+{
+    UiState *ui;
+    int i, best, z;
+    ui = ui_get();
+    best = -1;
+    z = -1;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use) {
+            continue;
+        }
+        if (ui_in_rect(x, y, ui->windows[i].x, ui->windows[i].y,
+                       ui->windows[i].w, ui->windows[i].h)
+            && ui->windows[i].z >= z) {
+            z = ui->windows[i].z;
+            best = i;
+        }
+    }
+    return best;
+}
+
+int
+ui_window_create(UiWindowKind kind, const char *title,
+                 int x, int y, int w, int h)
+{
+    UiState *ui;
+    int i, slot;
+    ui = ui_get();
+
+    if (kind == UI_WK_FOLDER && ui_count_kind(UI_WK_FOLDER) >= UI_MAX_FOLDER_WINDOWS) {
+        ui_alert("Too many windows to open.");
+        return -1;
+    }
+
+    slot = -1;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot < 0) {
+        ui_alert("Too many windows to open.");
+        return -1;
+    }
+
+    memset(&ui->windows[slot], 0, sizeof(ui->windows[slot]));
+    ui->windows[slot].in_use = 1;
+    ui->windows[slot].kind = kind;
+    if (title) {
+        strncpy(ui->windows[slot].title, title, UI_TITLE_N - 1);
+    }
+    ui->windows[slot].x = x;
+    ui->windows[slot].y = y;
+    ui->windows[slot].w = w;
+    ui->windows[slot].h = h;
+    ui->windows[slot].min_w = UI_WINDOW_MIN_W;
+    ui->windows[slot].min_h = UI_WINDOW_MIN_H;
+    ui->windows[slot].has_close = 1;
+    ui->windows[slot].has_grow = 1;
+    ui->windows[slot].has_info = (kind == UI_WK_FOLDER);
+    ui->zseq++;
+    ui->windows[slot].z = ui->zseq;
+    ui->active_win = slot;
+    ui_mark_dirty();
+    return slot;
+}
+
+void
+ui_window_destroy(int idx)
+{
+    UiState *ui;
+    ui = ui_get();
+    if (idx < 0 || idx >= UI_MAX_WINDOWS) {
+        return;
+    }
+    ui->windows[idx].in_use = 0;
+    if (ui->active_win == idx) {
+        ui_window_front();
+    }
+    ui_mark_dirty();
+}
+
+static void
+draw_title_truncated(UiWindow *w, int loz_x, int loz_y, int loz_w, int active)
+{
+    char buf[UI_TITLE_N];
+    int n, tw, maxw;
+    GrColor fg, bg;
+
+    fg = GrBlack();
+    bg = GrWhite();
+    strncpy(buf, w->title, UI_TITLE_N - 1);
+    buf[UI_TITLE_N - 1] = '\0';
+    maxw = loz_w - 8;
+    if (maxw < 16) {
+        maxw = 16;
+    }
+    n = (int)strlen(buf);
+    tw = ui_text_width(buf);
+    while (n > 1 && tw > maxw) {
+        n--;
+        buf[n] = '\0';
+        if (n > 3) {
+            buf[n - 3] = '.';
+            buf[n - 2] = '.';
+            buf[n - 1] = '.';
+        }
+        tw = ui_text_width(buf);
+    }
+    (void)active;
+    ui_text_center(loz_x + loz_w / 2, loz_y + 2, buf, fg, bg);
+}
+
+void
+ui_draw_window_chrome(UiWindow *w, int active)
+{
+    int bx, by, tx1, ty1, tx2, ty2;
+    int loz_w, loz_x, tw;
+    int cx, cy, cw, ch;
+    int info_y;
+
+    tx1 = w->x;
+    ty1 = w->y;
+    tx2 = w->x + w->w - 1;
+    ty2 = w->y + w->h - 1;
+    GrBox(tx1, ty1, tx2, ty2, GrBlack());
+    ui_fill_white(tx1 + 1, ty1 + 1, tx2 - 1, ty2 - 1);
+
+    /* title bar */
+    if (active) {
+        ui_fill_stripes(tx1 + 1, ty1 + 1, tx2 - 1, ty1 + UI_TITLEBAR_H);
+    } else {
+        ui_fill_white(tx1 + 1, ty1 + 1, tx2 - 1, ty1 + UI_TITLEBAR_H);
+    }
+    GrBox(tx1, ty1, tx2, ty1 + UI_TITLEBAR_H, GrBlack());
+
+    /* close box */
+    bx = tx1 + UI_FRAME + UI_CLOSEBOX_INSET;
+    by = ty1 + UI_FRAME + 3;
+    ui_fill_white(bx, by, bx + UI_CLOSEBOX - 1, by + UI_CLOSEBOX - 1);
+    GrBox(bx, by, bx + UI_CLOSEBOX - 1, by + UI_CLOSEBOX - 1, GrBlack());
+
+    tw = ui_text_width(w->title) + 12;
+    loz_w = tw;
+    if (loz_w < 40) {
+        loz_w = 40;
+    }
+    if (loz_w > w->w - 40) {
+        loz_w = w->w - 40;
+    }
+    loz_x = tx1 + (w->w - loz_w) / 2;
+    ui_fill_white(loz_x, ty1 + 2, loz_x + loz_w - 1, ty1 + UI_TITLEBAR_H - 2);
+    draw_title_truncated(w, loz_x, ty1 + 2, loz_w, active);
+
+    if (w->has_info) {
+        info_y = ty1 + UI_FRAME + UI_TITLEBAR_H;
+        ui_fill_white(tx1 + 1, info_y, tx2 - 1, info_y + UI_INFOSTRIP_H - 1);
+        GrBox(tx1, info_y, tx2, info_y + UI_INFOSTRIP_H, GrBlack());
+        if (w->info_text[0]) {
+            ui_text_font(&GrFont_PC8x8, tx1 + 8, info_y + 4, w->info_text,
+                         GrBlack(), GrWhite());
+        }
+    }
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    ui_fill_white(cx, cy, cx + cw - 1, cy + ch - 1);
+    GrSetClipBox(cx, cy, cx + cw - 1, cy + ch - 1);
+    if (w->draw_content) {
+        w->draw_content(w);
+    }
+    GrResetClipBox();
+
+    ui_draw_scrollbars(w);
+}
+
+void
+ui_draw_windows(void)
+{
+    UiState *ui;
+    int order[UI_MAX_WINDOWS];
+    int n, i, j, tmp, front;
+
+    ui = ui_get();
+    n = 0;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use) {
+            order[n++] = i;
+        }
+    }
+    /* sort by z ascending (back to front) */
+    for (i = 0; i < n; i++) {
+        for (j = i + 1; j < n; j++) {
+            if (ui->windows[order[j]].z < ui->windows[order[i]].z) {
+                tmp = order[i];
+                order[i] = order[j];
+                order[j] = tmp;
+            }
+        }
+    }
+    front = (n > 0) ? order[n - 1] : -1;
+    ui->active_win = front;
+    for (i = 0; i < n; i++) {
+        ui_draw_window_chrome(&ui->windows[order[i]], order[i] == front);
+    }
+}

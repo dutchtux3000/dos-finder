@@ -1,0 +1,39 @@
+#ifndef FINDER_MENUS_H
+#define FINDER_MENUS_H
+
+enum {
+    CMD_NONE = 0,
+    CMD_ABOUT,
+    CMD_NEW_FOLDER,
+    CMD_OPEN,
+    CMD_PRINT,
+    CMD_CLOSE,
+    CMD_GET_INFO,
+    CMD_DUPLICATE,
+    CMD_PUT_AWAY,
+    CMD_EJECT,
+    CMD_COPY_TO,
+    CMD_MOVE_TO,
+    CMD_DELETE,
+    CMD_QUIT,
+    CMD_UNDO,
+    CMD_CUT,
+    CMD_COPY,
+    CMD_PASTE,
+    CMD_CLEAR,
+    CMD_SELECT_ALL,
+    CMD_VIEW_ICON,
+    CMD_VIEW_NAME,
+    CMD_VIEW_SIZE,
+    CMD_VIEW_KIND,
+    CMD_VIEW_DATE,
+    CMD_CLEAN_UP,
+    CMD_EMPTY_TRASH,
+    CMD_ERASE_DISK
+};
+
+void menus_init(void);
+void menus_handle_command(int cmd);
+int  menus_shortcut_command(int key);
+
+#endif

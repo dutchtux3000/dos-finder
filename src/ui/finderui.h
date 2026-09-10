@@ -1,0 +1,251 @@
+#ifndef FINDER_UI_H
+#define FINDER_UI_H
+
+#include <mgrx.h>
+#include "app/types.h"
+#include "ui/ui_metrics.h"
+
+#define UI_MAX_WINDOWS          16
+#define UI_MAX_FOLDER_WINDOWS   8
+#define UI_MAX_MENUS            8
+#define UI_MAX_ITEMS            24
+#define UI_MAX_DESK_ICONS       32
+#define UI_MAX_MODALS           4
+#define UI_TITLE_N              64
+#define UI_PATH_N               260
+#define UI_MSG_N                240
+#define UI_FIELD_N              13
+
+#define ICON_SIZE     32
+#define ICON_ROWBYTES 4
+
+typedef struct {
+    char name[16];
+    unsigned char bits[ICON_SIZE * ICON_ROWBYTES];
+    unsigned char mask[ICON_SIZE * ICON_ROWBYTES];
+} UiIcon;
+
+typedef enum {
+    UI_WK_DESKTOP = 0,
+    UI_WK_FOLDER,
+    UI_WK_DOCUMENT,
+    UI_WK_DIALOG
+} UiWindowKind;
+
+typedef enum {
+    UI_TRACK_NONE = 0,
+    UI_TRACK_TITLE,
+    UI_TRACK_GROW,
+    UI_TRACK_SCROLL_V,
+    UI_TRACK_SCROLL_H,
+    UI_TRACK_MENU,
+    UI_TRACK_MARQUEE,
+    UI_TRACK_BTN,
+    UI_TRACK_DRAG_ICON,
+    UI_TRACK_CARET,
+    UI_TRACK_CLOSEBOX
+} UiTracking;
+
+typedef enum {
+    UI_DROP_NONE = 0,
+    UI_DROP_VOLUME,
+    UI_DROP_DESK_FOLDER,
+    UI_DROP_FOLDER_WIN,
+    UI_DROP_FOLDER_ICON,
+    UI_DROP_TRASH
+} UiDropKind;
+
+typedef struct UiWindow UiWindow;
+struct UiWindow {
+    int in_use;
+    int z;
+    UiWindowKind kind;
+    char title[UI_TITLE_N];
+    char info_text[80];
+    int x, y, w, h;
+    int min_w, min_h;
+    int has_close;
+    int has_grow;
+    int has_info;
+    int modal;
+    int scroll_x, scroll_y;
+    int content_w, content_h;
+    void *model;
+    void (*draw_content)(UiWindow *w);
+    int  (*event_content)(UiWindow *w, GrEvent *ev);
+    int  (*close_query)(UiWindow *w);
+};
+
+typedef struct {
+    char label[32];
+    int shortcut;
+    char shortcut_letter;
+    int disabled;
+    int separator;
+    int command;
+} UiMenuItem;
+
+typedef struct {
+    char title[16];
+    int apple;
+    int nitems;
+    UiMenuItem items[UI_MAX_ITEMS];
+} UiMenu;
+
+typedef struct {
+    int x, y;
+    const UiIcon *icon;
+    char label[32];
+    int selected;
+    int volume;
+    char path[UI_PATH_N];
+    int is_folder;
+    int is_trash;
+} UiDeskIcon;
+
+typedef struct {
+    int x, y, w, h;
+    const UiIcon *icon;
+    char message[UI_MSG_N];
+    char btn_left[16];
+    char btn_right[16];
+    int default_right;
+    int result;
+} UiDialog;
+
+typedef struct {
+    char filename[UI_PATH_N];
+    unsigned long done, total;
+    unsigned long n_done, n_total;
+    int cancelled;
+    int x, y, w, h;
+} UiProgress;
+
+typedef struct {
+    int x, y, w, h;
+    char text[64];
+    int caret;
+    int sel_a, sel_b;
+    int focused;
+    int maxlen;
+} UiTextField;
+
+typedef struct {
+    int save_mode;
+    char dir[UI_PATH_N];
+    char filename[UI_FIELD_N];
+    UiTextField name_field;
+    int list_top;
+    int list_sel;
+    int vol_index;
+} UiFilePicker;
+
+typedef struct {
+    UiWindow windows[UI_MAX_WINDOWS];
+    UiMenu menus[UI_MAX_MENUS];
+    int nmenus;
+    int menu_open;
+    int menu_hilite;
+    UiDeskIcon desk[UI_MAX_DESK_ICONS];
+    int ndesk;
+    UiTracking tracking;
+    int track_wx, track_wy;
+    int track_win;
+    int track_orig_x, track_orig_y, track_orig_w, track_orig_h;
+    UiDropKind drop_kind;
+    int drop_index;
+    char drop_path[UI_PATH_N];
+    UiDialog dialog;
+    int dialog_open;
+    UiProgress progress;
+    UiFilePicker picker;
+    GrContext *back;
+    int dirty;
+    int active_win;
+    int zseq;
+    int last_click_x, last_click_y;
+    long last_click_time;
+    int last_click_icon;
+    int btn_press; /* 0 none, 1 left, 2 right */
+} UiState;
+
+UiState *ui_get(void);
+int  ui_init(void);
+void ui_shutdown(void);
+void ui_frame(void);
+void ui_dispatch(GrEvent *ev);
+void ui_mark_dirty(void);
+int  ui_is_tracking(void);
+
+void ui_alert(const char *msg);
+int  ui_confirm(const char *msg, const char *cancel, const char *ok);
+
+int  ui_window_create(UiWindowKind kind, const char *title,
+                      int x, int y, int w, int h);
+void ui_window_destroy(int idx);
+void ui_window_raise(int idx);
+int  ui_window_front(void);
+int  ui_count_kind(UiWindowKind kind);
+void ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch);
+int  ui_window_at(int x, int y);
+int  ui_hit_closebox(const UiWindow *w, int x, int y);
+int  ui_hit_growbox(const UiWindow *w, int x, int y);
+int  ui_hit_title(const UiWindow *w, int x, int y);
+
+void ui_draw_desktop_layer(void);
+void ui_draw_windows(void);
+void ui_draw_menubar(void);
+void ui_draw_pulldown(void);
+void ui_draw_dialog(void);
+void ui_draw_window_chrome(UiWindow *w, int active);
+void ui_draw_scrollbars(UiWindow *w);
+
+void ui_text(int x, int y, const char *s, GrColor fg, GrColor bg);
+void ui_text_font(GrFont *font, int x, int y, const char *s, GrColor fg, GrColor bg);
+void ui_text_center(int cx, int y, const char *s, GrColor fg, GrColor bg);
+int  ui_text_width(const char *s);
+int  ui_text_height(void);
+void ui_fill_white(int x1, int y1, int x2, int y2);
+void ui_fill_black(int x1, int y1, int x2, int y2);
+void ui_fill_desktop(int x1, int y1, int x2, int y2);
+void ui_fill_stripes(int x1, int y1, int x2, int y2);
+void ui_fill_scroll(int x1, int y1, int x2, int y2);
+void ui_rect(int x1, int y1, int x2, int y2, GrColor c);
+void ui_icon_blit(int x, int y, const UiIcon *ic, int invert);
+void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default);
+int  ui_in_rect(int x, int y, int rx, int ry, int rw, int rh);
+void ui_draw_disabled_text(int x, int y, const char *s);
+void ui_draw_cmd_glyph(int x, int y);
+void ui_draw_df_glyph(int x, int y, int invert);
+void ui_draw_label(int cx, int y, const char *s, int selected);
+
+void ui_menu_press(int mx, int my);
+void ui_menu_move(int mx, int my);
+void ui_menu_release(int mx, int my);
+int  ui_menu_hit_title(int mx, int my);
+void ui_menu_open(int idx);
+void ui_menu_close(void);
+int  ui_menu_handle_key(GrEvent *ev);
+void ui_menu_pulldown_rect(int idx, int *x, int *y, int *w, int *h);
+
+void ui_dialog_move(int mx, int my);
+void ui_dialog_press(int mx, int my);
+void ui_dialog_release(int mx, int my);
+int  ui_dialog_handle_key(GrEvent *ev);
+
+void ui_scroll_press(UiWindow *w, int mx, int my);
+void ui_scroll_move(int mx, int my);
+void ui_scroll_release(void);
+int  ui_thumb_len(int track, int visible, int content);
+
+void icons_init(void);
+const UiIcon *icon_folder(void);
+const UiIcon *icon_folder_tools(void);
+const UiIcon *icon_document(void);
+const UiIcon *icon_disk(void);
+const UiIcon *icon_trash(void);
+const UiIcon *icon_alert(void);
+
+void patterns_init(void);
+
+#endif

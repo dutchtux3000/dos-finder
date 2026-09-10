@@ -1,17 +1,21 @@
 /*
  * DOS Finder — entry point.
  *
- * FINDER_HELLO (Step 1): 640x480 checkerboard + "DOS Finder", wait for
- * key or click. make linux / make dos never define FINDER_HELLO; the
- * real event loop lands in a later PR.
+ * FINDER_HELLO (Step 1): 640x480 checkerboard + "DOS Finder".
+ * make linux / make dos never define FINDER_HELLO; they run finderui.
  */
 
 #include <stdio.h>
 #include <string.h>
 
 #include <mgrx.h>
+#include <mgrxkeys.h>
 
 #include "app/types.h"
+#include "app/app.h"
+#include "app/menus.h"
+#include "ui/finderui.h"
+#include "platform/plat.h"
 
 static void
 log_mode(void)
@@ -50,7 +54,6 @@ finder_set_mode(void)
     }
 
 #ifdef __DJGPP__
-    /* Never call GrSetDriver("stdvga") on Linux; X11 driver name is xwin. */
     if (!GrSetDriver("stdvga")) {
         fprintf(stderr, "DOS Finder: GrSetDriver(\"stdvga\") failed\n");
     }
@@ -152,10 +155,66 @@ main(void)
 int
 main(void)
 {
-    fprintf(stderr,
-            "DOS Finder %s: full UI is not built yet. Use `make hello-linux` or `make hello-dos`.\n",
-            FINDER_VERSION);
-    return 1;
+    GrEvent ev;
+    UiState *ui;
+
+    if (plat_init() != 0) {
+        fprintf(stderr, "DOS Finder: plat_init failed\n");
+        return 1;
+    }
+    if (!finder_set_mode()) {
+        return 1;
+    }
+
+    GrEventInit();
+    GrEventGenMmove(GR_GEN_MMOVE_ALWAYS);
+#ifdef __XWIN__
+    GrEventGenWMEnd(GR_GEN_YES);
+    GrEventGenExpose(GR_GEN_YES);
+    {
+        char wt[] = "DOS Finder";
+        GrSetWindowTitle(wt);
+    }
+#endif
+    GrMouseDisplayCursor();
+    GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite());
+    GrSetDefaultFont(&GrFont_PC8x14);
+
+    if (!ui_init()) {
+        fprintf(stderr, "DOS Finder: ui_init failed (backbuffer)\n");
+        GrEventUnInit();
+        GrSetMode(GR_default_text);
+        return 1;
+    }
+    desktop_init();
+    menus_init();
+    app_init();
+    ui_frame();
+
+    ui = ui_get();
+    for (;;) {
+        if (app_should_quit()) {
+            break;
+        }
+        if (ui->dirty || ui_is_tracking()) {
+            GrEventRead(&ev);
+        } else {
+            GrEventWait(&ev);
+        }
+        if (ev.type != GREV_NULL) {
+            ui_dispatch(&ev);
+        }
+        if (ui->dirty || ui_is_tracking()) {
+            ui_frame();
+        }
+    }
+
+    ui_shutdown();
+    GrMouseEraseCursor();
+    GrEventUnInit();
+    GrSetMode(GR_default_text);
+    plat_shutdown();
+    return 0;
 }
 
 #endif /* FINDER_HELLO */

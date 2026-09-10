@@ -14,10 +14,33 @@ CFLAGS   := -std=gnu89 -Wall -Wextra -Wshadow -Wmissing-prototypes \
             -fno-common -O2 -I$(MGRX)/include -I$(ROOT)/src
 HELLO_SRC := $(ROOT)/src/app/main.c
 
+APP_SRCS := \
+	src/app/main.c \
+	src/app/app.c \
+	src/app/menus.c \
+	src/app/desktop.c \
+	src/ui/ui_core.c \
+	src/ui/ui_draw.c \
+	src/ui/ui_dialog.c \
+	src/ui/ui_menu.c \
+	src/ui/ui_window.c \
+	src/ui/ui_scroll.c \
+	src/ui/ui_icon.c \
+	src/res/patterns.c \
+	src/res/glyphs.c \
+	src/res/icons.c \
+	src/platform/plat_common.c
+
+LINUX_SRCS := $(APP_SRCS) src/platform/plat_linux.c
+DOS_SRCS   := $(APP_SRCS) src/platform/plat_dos.c
+
+LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(LINUX_SRCS))
+DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(DOS_SRCS))
+
 .PHONY: all bootstrap bootstrap-djgpp hello-linux hello-dos linux dos \
         run-linux run-dosbox test-fs clean distclean
 
-all: hello-linux
+all: linux
 
 bootstrap:
 	$(ROOT)/scripts/bootstrap.sh
@@ -37,36 +60,43 @@ bin:
 	mkdir -p $(ROOT)/bin
 
 hello-linux: $(MGRX_X11_LIB) bin
-	$(CC) $(CFLAGS) -D__XWIN__ -DFINDER_HELLO -o $(ROOT)/bin/finder-linux \
+	$(CC) $(CFLAGS) -D__XWIN__ -DFINDER_HELLO -o $(ROOT)/bin/finder-hello-linux \
 		$(HELLO_SRC) -L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
 hello-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin
-	$(DJGPP_CC) $(CFLAGS) -DFINDER_HELLO -o $(ROOT)/bin/FINDER.EXE \
+	$(DJGPP_CC) $(CFLAGS) -DFINDER_HELLO -o $(ROOT)/bin/HELLO.EXE \
 		$(HELLO_SRC) -L$(MGRX)/lib/dj2 -lmgrx -lm
 
-linux: $(MGRX_X11_LIB) bin
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux \
-		$(HELLO_SRC) -L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+$(ROOT)/build/linux/%.o: src/%.c
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -D__XWIN__ -c $< -o $@
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin
-	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE \
-		$(HELLO_SRC) -L$(MGRX)/lib/dj2 -lmgrx -lm
+$(ROOT)/build/dos/%.o: src/%.c
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(CFLAGS) -c $< -o $@
 
-run-linux: hello-linux
+linux: $(MGRX_X11_LIB) bin $(LINUX_OBJS)
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) \
+		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+
+dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(DOS_OBJS)
+	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) \
+		-L$(MGRX)/lib/dj2 -lmgrx -lm
+
+run-linux: linux
 	$(ROOT)/bin/finder-linux
 
-run-dosbox: hello-dos
+run-dosbox: dos
 	$(ROOT)/scripts/run-dosbox.sh
 
-# Host fs tests land in a later PR (no MGRX, no plat_clip.c).
 test-fs:
-	@echo "test-fs: not in Step 1" >&2
+	@echo "test-fs: not in Step 2" >&2
 	@exit 1
 
 clean:
-	rm -f $(ROOT)/bin/finder-linux $(ROOT)/bin/FINDER.EXE
-	rm -f $(ROOT)/src/app/*.o
-	rm -rf $(ROOT)/build/dosbox-run
+	rm -f $(ROOT)/bin/finder-linux $(ROOT)/bin/finder-hello-linux
+	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/HELLO.EXE
+	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos $(ROOT)/build/dosbox-run
 
 distclean: clean
 	rm -rf $(ROOT)/third_party/mgrx-1.5.1 $(ROOT)/tools/djgpp

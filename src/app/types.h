@@ -13,7 +13,7 @@ typedef unsigned char  u8;
 typedef unsigned short u16;
 typedef unsigned int   u32;
 
-#define FINDER_VERSION "0.1.0-hello"
+#define FINDER_VERSION "0.2.0-ui"
 
 /* Shared video helper (hello and later the real app). */
 int finder_set_mode(void);

@@ -1,0 +1,337 @@
+#include <string.h>
+#include <mgrxkeys.h>
+#include "ui/finderui.h"
+#include "platform/plat.h"
+#include "app/app.h"
+#include "app/menus.h"
+
+static UiState g_ui;
+
+UiState *
+ui_get(void)
+{
+    return &g_ui;
+}
+
+void
+ui_mark_dirty(void)
+{
+    g_ui.dirty = 1;
+}
+
+int
+ui_is_tracking(void)
+{
+    return g_ui.tracking != UI_TRACK_NONE;
+}
+
+int
+ui_init(void)
+{
+    memset(&g_ui, 0, sizeof(g_ui));
+    g_ui.menu_open = -1;
+    g_ui.menu_hilite = -1;
+    g_ui.active_win = -1;
+    g_ui.last_click_icon = -1;
+    g_ui.track_win = -1;
+    patterns_init();
+    icons_init();
+    g_ui.back = GrCreateContext(GrScreenX(), GrScreenY(), NULL, NULL);
+    if (g_ui.back == NULL) {
+        return 0;
+    }
+    ui_mark_dirty();
+    return 1;
+}
+
+void
+ui_shutdown(void)
+{
+    if (g_ui.back) {
+        GrDestroyContext(g_ui.back);
+        g_ui.back = NULL;
+    }
+}
+
+void
+ui_frame(void)
+{
+    GrContext saved;
+    int mb;
+
+    if (g_ui.back == NULL) {
+        return;
+    }
+    GrSaveContext(&saved);
+    GrSetContext(g_ui.back);
+
+    ui_draw_desktop_layer();
+    ui_draw_windows();
+    ui_draw_menubar();
+    if (g_ui.menu_open >= 0) {
+        ui_draw_pulldown();
+    }
+    if (g_ui.dialog_open) {
+        ui_draw_dialog();
+    }
+
+    GrSetContext(&saved);
+    mb = GrMouseBlock(NULL, 0, 0, GrMaxX(), GrMaxY());
+    GrBitBlt(GrScreenContext(), 0, 0,
+             g_ui.back, 0, 0, g_ui.back->gc_xmax, g_ui.back->gc_ymax, GrWRITE);
+    GrMouseUnBlock(mb);
+    g_ui.dirty = 0;
+}
+
+static int
+desk_hit(int mx, int my)
+{
+    int i;
+    for (i = 0; i < g_ui.ndesk; i++) {
+        if (ui_in_rect(mx, my, g_ui.desk[i].x, g_ui.desk[i].y,
+                       UI_ICON, UI_ICON + UI_ICON_LABEL_H)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void
+desk_select(int idx, int extend)
+{
+    int i;
+    if (!extend) {
+        for (i = 0; i < g_ui.ndesk; i++) {
+            g_ui.desk[i].selected = 0;
+        }
+    }
+    if (idx >= 0 && idx < g_ui.ndesk) {
+        g_ui.desk[idx].selected = 1;
+    }
+    ui_mark_dirty();
+}
+
+static int
+is_scroll_hit(UiWindow *w, int mx, int my)
+{
+    int cx, cy, cw, ch;
+    int vx, hy;
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    vx = w->x + w->w - UI_FRAME - UI_SCROLL_W;
+    hy = w->y + w->h - UI_FRAME - UI_SCROLL_W;
+    if (ui_in_rect(mx, my, vx, cy, UI_SCROLL_W, ch + UI_SCROLL_W)) {
+        return 1;
+    }
+    if (ui_in_rect(mx, my, cx, hy, cw + UI_SCROLL_W, UI_SCROLL_W)) {
+        return 1;
+    }
+    return 0;
+}
+
+static void
+handle_mouse_down(int mx, int my, long t, int shift)
+{
+    int idx, dhit;
+    UiWindow *w;
+
+    if (g_ui.dialog_open) {
+        ui_dialog_press(mx, my);
+        return;
+    }
+    if (my < UI_MENUBAR_H || g_ui.menu_open >= 0) {
+        ui_menu_press(mx, my);
+        if (g_ui.menu_open >= 0 || my < UI_MENUBAR_H) {
+            return;
+        }
+    }
+
+    idx = ui_window_at(mx, my);
+    if (idx >= 0) {
+        w = &g_ui.windows[idx];
+        ui_window_raise(idx);
+        if (ui_hit_closebox(w, mx, my)) {
+            g_ui.tracking = UI_TRACK_CLOSEBOX;
+            g_ui.track_win = idx;
+            ui_mark_dirty();
+            return;
+        }
+        if (ui_hit_growbox(w, mx, my)) {
+            g_ui.tracking = UI_TRACK_GROW;
+            g_ui.track_win = idx;
+            g_ui.track_wx = mx;
+            g_ui.track_wy = my;
+            g_ui.track_orig_w = w->w;
+            g_ui.track_orig_h = w->h;
+            return;
+        }
+        if (ui_hit_title(w, mx, my)) {
+            g_ui.tracking = UI_TRACK_TITLE;
+            g_ui.track_win = idx;
+            g_ui.track_wx = mx - w->x;
+            g_ui.track_wy = my - w->y;
+            return;
+        }
+        if (is_scroll_hit(w, mx, my)) {
+            ui_scroll_press(w, mx, my);
+            return;
+        }
+        if (w->event_content) {
+            GrEvent ev;
+            memset(&ev, 0, sizeof(ev));
+            ev.type = GREV_MOUSE;
+            ev.p1 = GRMOUSE_LB_PRESSED;
+            ev.p2 = mx;
+            ev.p3 = my;
+            ev.time = t;
+            w->event_content(w, &ev);
+        }
+        return;
+    }
+
+    dhit = desk_hit(mx, my);
+    if (dhit >= 0) {
+        if (t - g_ui.last_click_time < 500L
+            && g_ui.last_click_icon == dhit
+            && mx - g_ui.last_click_x < 6 && mx - g_ui.last_click_x > -6) {
+            /* double-click */
+            desk_select(dhit, 0);
+            if (g_ui.desk[dhit].is_folder) {
+                dummy_open_named(g_ui.desk[dhit].label, 60, 40, 360, 240,
+                                 1, "1 item    720K in disk    65K available");
+            } else if (g_ui.desk[dhit].is_trash) {
+                ui_alert("The Trash is empty.");
+            } else {
+                ui_alert("Can't open documents yet.");
+            }
+        } else {
+            desk_select(dhit, shift);
+        }
+        g_ui.last_click_time = t;
+        g_ui.last_click_x = mx;
+        g_ui.last_click_y = my;
+        g_ui.last_click_icon = dhit;
+        return;
+    }
+
+    if (!shift) {
+        desk_select(-1, 0);
+    }
+}
+
+static void
+handle_mouse_up(int mx, int my)
+{
+    UiWindow *w;
+    if (g_ui.dialog_open && g_ui.tracking == UI_TRACK_BTN) {
+        ui_dialog_release(mx, my);
+        return;
+    }
+    if (g_ui.tracking == UI_TRACK_MENU || g_ui.menu_open >= 0) {
+        ui_menu_release(mx, my);
+        return;
+    }
+    if (g_ui.tracking == UI_TRACK_CLOSEBOX) {
+        w = &g_ui.windows[g_ui.track_win];
+        if (w->in_use && ui_hit_closebox(w, mx, my)) {
+            if (w->close_query == NULL || w->close_query(w)) {
+                ui_window_destroy(g_ui.track_win);
+            }
+        }
+        g_ui.tracking = UI_TRACK_NONE;
+        ui_mark_dirty();
+        return;
+    }
+    if (g_ui.tracking == UI_TRACK_TITLE || g_ui.tracking == UI_TRACK_GROW
+        || g_ui.tracking == UI_TRACK_SCROLL_V || g_ui.tracking == UI_TRACK_SCROLL_H) {
+        g_ui.tracking = UI_TRACK_NONE;
+        ui_mark_dirty();
+        return;
+    }
+}
+
+static void
+handle_mouse_move(int mx, int my)
+{
+    UiWindow *w;
+    int nx, ny, nw, nh;
+    if (g_ui.dialog_open) {
+        ui_dialog_move(mx, my);
+        return;
+    }
+    if (g_ui.tracking == UI_TRACK_MENU || g_ui.menu_open >= 0) {
+        ui_menu_move(mx, my);
+        return;
+    }
+    if (g_ui.track_win < 0 || g_ui.track_win >= UI_MAX_WINDOWS) {
+        return;
+    }
+    w = &g_ui.windows[g_ui.track_win];
+    if (!w->in_use) {
+        return;
+    }
+    if (g_ui.tracking == UI_TRACK_TITLE) {
+        nx = mx - g_ui.track_wx;
+        ny = my - g_ui.track_wy;
+        if (ny < UI_MENUBAR_H) {
+            ny = UI_MENUBAR_H;
+        }
+        w->x = nx;
+        w->y = ny;
+        ui_mark_dirty();
+    } else if (g_ui.tracking == UI_TRACK_GROW) {
+        nw = g_ui.track_orig_w + (mx - g_ui.track_wx);
+        nh = g_ui.track_orig_h + (my - g_ui.track_wy);
+        nw = plat_clamp_int(nw, w->min_w, UI_SCREEN_W - w->x);
+        nh = plat_clamp_int(nh, w->min_h, UI_SCREEN_H - w->y);
+        w->w = nw;
+        w->h = nh;
+        ui_mark_dirty();
+    } else if (g_ui.tracking == UI_TRACK_SCROLL_V
+               || g_ui.tracking == UI_TRACK_SCROLL_H) {
+        ui_scroll_move(mx, my);
+    }
+}
+
+void
+ui_dispatch(GrEvent *ev)
+{
+    int mx, my, shift;
+
+    if (ev->type == GREV_WMEND) {
+        app_request_quit();
+        return;
+    }
+    if (ev->type == GREV_EXPOSE) {
+        if (ev->kbstat == 0) {
+            ui_mark_dirty();
+        }
+        return;
+    }
+    if (ev->type == GREV_KEY) {
+        if (g_ui.dialog_open) {
+            ui_dialog_handle_key(ev);
+            return;
+        }
+        if (ui_menu_handle_key(ev)) {
+            return;
+        }
+        return;
+    }
+    if (ev->type == GREV_MOUSE) {
+        mx = (int)ev->p2;
+        my = (int)ev->p3;
+        shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
+        if (ev->p1 == GRMOUSE_LB_PRESSED) {
+            handle_mouse_down(mx, my, ev->time, shift);
+        } else if (ev->p1 == GRMOUSE_LB_RELEASED) {
+            handle_mouse_up(mx, my);
+        }
+        return;
+    }
+    if (ev->type == GREV_MMOVE) {
+        mx = (int)ev->p2;
+        my = (int)ev->p3;
+        handle_mouse_move(mx, my);
+        return;
+    }
+}

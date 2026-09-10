@@ -9,11 +9,9 @@ GrGUI, no JPEG/PNG/zlib). Dual target: Linux X11 for iteration, DJGPP for DOS.
 
 ## Status
 
-**Step 1 (bootstrap)** is implemented: pinned MGRX + DJGPP, a 640×480
-checkerboard hello on Linux and DOS.
-
-Later steps (Finder chrome, file manager, editor) are specified in
-[docs/](docs/README.md) and not built yet.
+**Steps 1–2** are implemented: pinned MGRX + DJGPP, and Finder chrome
+(menu bar, desktop icons, overlapping dummy windows). File management
+and the editor are still ahead (Steps 3–4).
 
 ## Build (Linux x86_64)
 
@@ -26,14 +24,16 @@ sudo apt-get install build-essential make gcc libx11-dev pkg-config \
 
 ```
 make bootstrap          # fetch/verify MGRX 1.5.1, build libmgrxX.a
-make hello-linux        # bin/finder-linux  (X11, 640×480 hello)
+make linux              # bin/finder-linux  (Finder chrome)
 make run-linux
 
 make bootstrap-djgpp    # DJGPP gcc 12.2 + CWSDPMI + libmgrx.a
-make hello-dos          # bin/FINDER.EXE
+make dos                # bin/FINDER.EXE
 make run-dosbox         # mounts dosroot/C as C:\
                         # uses dosbox on PATH, else Flatpak
                         # DOSBox Staging or DOSBox-X
+
+make hello-linux / hello-dos   # Step 1 checkerboard only
 ```
 
 Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.
