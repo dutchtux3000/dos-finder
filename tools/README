@@ -1,0 +1,6 @@
+Bootstrap fills `djgpp/` (Linux→DJGPP gcc 12.2.0) and CWSDPMI here. Do not commit the tarball or the extracted tree.
+
+    make bootstrap-djgpp
+
+Pins and checksums: `scripts/pins.txt`.
+After unpack, `tools/djgpp/bin/i586-pc-msdosdjgpp-gcc -dumpversion` must print `12.2.0`.

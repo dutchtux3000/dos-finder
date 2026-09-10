@@ -1,0 +1,187 @@
+#!/bin/sh
+# Unix overlay for MGRX 1.5.1 makefile.dj2.
+#
+# Generated from MGRX 1.5.1 src/makefile.dj2 + src/stdobjs.mak.
+# A tarball bump requires re-checking this script still parses those files.
+#
+# Upstream makefile.dj2 is native DOS (command.com, del, copy, depend.dj2).
+# MGRX 1.5.1 makedefs.grx has no CROSS_PLATFORM / HAVE_UNIX_TOOLS knobs.
+# Do not transcribe an abbreviated DJ_O list — parse the makefiles.
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+MGRX=$ROOT/third_party/mgrx-1.5.1
+SRC=$MGRX/src
+DJGPP_PREFIX=${DJGPP_PREFIX:-$ROOT/tools/djgpp}
+CC=$DJGPP_PREFIX/bin/i586-pc-msdosdjgpp-gcc
+AR=$DJGPP_PREFIX/bin/i586-pc-msdosdjgpp-ar
+RANLIB=$DJGPP_PREFIX/bin/i586-pc-msdosdjgpp-ranlib
+LIB=$MGRX/lib/dj2/libmgrx.a
+GEN=$SRC/Makefile.djgpp-cross
+
+if [ ! -x "$CC" ]; then
+    echo "build-mgrx-djgpp: missing $CC (run fetch-djgpp.sh)" >&2
+    exit 1
+fi
+if [ ! -f "$SRC/makefile.dj2" ] || [ ! -f "$SRC/stdobjs.mak" ]; then
+    echo "build-mgrx-djgpp: MGRX source missing" >&2
+    exit 1
+fi
+
+# CCOPT from makedefs.grx (library dialect, not the app).
+CCOPT="-std=gnu11 -O1 -Wall"
+INCDIR="-I. -I./include -I../include"
+
+python - "$SRC" "$GEN" "$CC" "$AR" "$RANLIB" "$CCOPT" "$INCDIR" "$LIB" <<'PY'
+"""Parse makefile.dj2 + stdobjs.mak and emit a Unix overlay Makefile.
+
+Collect STD_1..STD_12 (empty if missing), omit GRGUI_1, compile DJ_O in full,
+plus NOJPG_1 / NOPNG_1. Do not emit UTILP or include depend.dj2.
+"""
+from __future__ import print_function
+import os
+import re
+import sys
+
+src, gen, cc, ar, ranlib, ccopt, incdir, lib = sys.argv[1:]
+
+def load_joined(path):
+    text = open(path, "r").read()
+    text = text.replace("\r\n", "\n")
+    # Drop comments but keep the line structure for continuation joins.
+    lines = []
+    buf = ""
+    for raw in text.split("\n"):
+        line = raw.split("#", 1)[0]
+        if buf:
+            line = buf + " " + line.lstrip()
+            buf = ""
+        if line.rstrip().endswith("\\"):
+            buf = line.rstrip()[:-1].rstrip()
+            continue
+        lines.append(line)
+    if buf:
+        lines.append(buf)
+    return lines
+
+assign = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*\+?=\s*(.*)$")
+
+def parse_vars(path, vars_map):
+    for line in load_joined(path):
+        s = line.strip()
+        if not s:
+            continue
+        m = assign.match(s)
+        if not m:
+            continue
+        key, val = m.group(1), m.group(2).strip()
+        # makefile.dj2 uses "=" not "?=". Last assignment of a simple = wins
+        # except += which we treat as append when the original used +=.
+        if "+=" in line.split("#")[0].split(key, 1)[-1][:3] or re.match(r"^\s*" + re.escape(key) + r"\s*\+=", line):
+            vars_map[key] = (vars_map.get(key, "") + " " + val).strip()
+        else:
+            vars_map[key] = val
+
+vars_map = {
+    "OP": "",
+    "OX": ".o",
+}
+
+parse_vars(os.path.join(src, "stdobjs.mak"), vars_map)
+parse_vars(os.path.join(src, "makefile.dj2"), vars_map)
+
+# JPEG/PNG off, GrGUI off — match patches/mgrx-1.5.1-makedefs.env
+vars_map["ADDON_O"] = "$(NOJPG_1) $(NOPNG_1)"
+vars_map["STD_Oc"] = ""
+
+expand_re = re.compile(r"\$\(([^)]+)\)")
+
+def expand(val, depth=0):
+    if depth > 30:
+        raise SystemExit("build-mgrx-djgpp: recursive makefile variable")
+    def repl(m):
+        k = m.group(1)
+        return expand(vars_map.get(k, ""), depth + 1)
+    return expand_re.sub(repl, val)
+
+def objs_of(*keys):
+    out = []
+    seen = set()
+    for k in keys:
+        for tok in expand(vars_map.get(k, "")).split():
+            tok = tok.strip()
+            if not tok:
+                continue
+            if tok not in seen:
+                seen.add(tok)
+                out.append(tok)
+    return out
+
+std_keys = ["STD_%d" % i for i in range(1, 13)]
+# STD_Oa / STD_Ob are defined in makefile.dj2 in terms of STD_* — expanding
+# STD_1..12 plus DJ_O is the normative full list (GrGUI omitted).
+objs = objs_of(*std_keys) + objs_of("DJ_O")
+
+# DJ_O already includes $(ADDON_O) which we set to NOJPG/NOPNG stubs.
+# If a tarball stops referencing ADDON_O, still add the stubs.
+for extra in objs_of("NOJPG_1") + objs_of("NOPNG_1"):
+    if extra not in objs:
+        objs.append(extra)
+
+if not objs:
+    raise SystemExit("build-mgrx-djgpp: parsed empty object list")
+
+# Sanity: DJ_O must include stdvga and vesa or GrSetMode will fail.
+need = ("vdrivers/stdvga.o", "vdrivers/vesa.o", "fdrivers/ega4.o",
+        "input/grev_dj2.o", "misc/dosmisc.o")
+missing = [n for n in need if n not in objs]
+if missing:
+    raise SystemExit("build-mgrx-djgpp: parsed DJ_O missing %s" % (missing,))
+
+csrcs = []
+for o in objs:
+    if not o.endswith(".o"):
+        raise SystemExit("build-mgrx-djgpp: not an object: %s" % o)
+    c = o[:-2] + ".c"
+    cpath = os.path.join(src, c)
+    if not os.path.isfile(cpath):
+        raise SystemExit("build-mgrx-djgpp: missing source %s" % c)
+    # Keep DJGPP objects out of the X11 .o tree.
+    csrcs.append(("dj2obj/" + o, c))
+
+lines = [
+    "# Generated by scripts/build-mgrx-djgpp.sh from MGRX 1.5.1",
+    "# makefile.dj2 + stdobjs.mak. Do not include depend.dj2. Do not build UTILP.",
+    "# Objects go in dj2obj/ so they never mix with Linux X11 .o files.",
+    "CC = %s" % cc,
+    "AR = %s" % ar,
+    "RANLIB = %s" % ranlib,
+    "CCOPT = %s" % ccopt,
+    "INCDIR = %s" % incdir,
+    "LIB = %s" % lib,
+    "OBJS = " + " \\\n\t".join(o for o, _ in csrcs),
+    "",
+    ".PHONY: all",
+    "all: $(LIB)",
+    "",
+    "$(LIB): $(OBJS)",
+    "\tmkdir -p $(dir $@)",
+    "\trm -f $@",
+    "\t$(AR) rcs $@ $(OBJS)",
+    "\t$(RANLIB) $@",
+    "",
+]
+for obj, c in csrcs:
+    lines.append("%s: %s" % (obj, c))
+    lines.append("\tmkdir -p $(dir $@)")
+    lines.append("\t$(CC) -c $(CCOPT) $(INCDIR) $< -o $@")
+    lines.append("")
+open(gen, "w").write("\n".join(lines))
+print("build-mgrx-djgpp: %d objects -> %s" % (len(csrcs), gen))
+PY
+
+make -C "$SRC" -f "$GEN" -j"$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
+if [ ! -f "$LIB" ]; then
+    echo "build-mgrx-djgpp: expected $LIB" >&2
+    exit 1
+fi
+echo "build-mgrx-djgpp: $LIB"

@@ -74,6 +74,7 @@ Upstream `src/makefile.dj2` is **native DOS** (`command.com`, `del`, `copy`). MG
 2. Compile `STD_*` (or `STD_Oa`/`STD_Ob`), omit `GRGUI_1`, compile `DJ_O` **in full**, plus `NOJPG_1`/`NOPNG_1`. MGRX 1.5.1 `DJ_O` includes `fdrivers/egavga1.o`, `ega4.o`, all `lfb*` / `svga*` / `vga8x.o` / `lfbblt*`, `input/grev_dj2.o`, `input/clb_gen.o`, `misc/dj2delay.o`, `misc/dosmisc.o`, `vdrivers/stdega.o`, `stdvga.o`, `u_egavga.o`, `u_vesa.o`, `u_vsvirt.o`, `vesa.o`, plus JPEG/PNG stubs. Missing any of these breaks `GrSetMode`.
 3. `CCOPT` from MGRX, `GRXVDJ2=y`, archive `lib/dj2/libmgrx.a`.
 4. Do **not** build `UTILP`. Do **not** `include depend.dj2`. Do **not** run `del` clean rules.
+5. Compile objects into `src/dj2obj/` (not next to the X11 `.o` files). Mixing host gcc objects into `libmgrx.a` produces an un-linkable DOS library.
 5. Comment: generated from MGRX **1.5.1**; a tarball bump requires regeneration.
 
 ```
@@ -97,7 +98,9 @@ Shared helper `finder_set_mode()`:
 
 **Linux `dosroot/C` is DOS `C:\`.** Do not mount `bin/` as `C:`. Do not mount the `dosroot/` parent as `D:`.
 
-`scripts/run-dosbox.sh` copies `FINDER.EXE` + `CWSDPMI.EXE` into `dosroot/C/` (gitignored) and uses:
+`scripts/run-dosbox.sh` copies `FINDER.EXE` + `CWSDPMI.EXE` into `dosroot/C/` (gitignored) and launches a DOSBox engine. Search order: `$DOSBOX`, then `dosbox` / `dosbox-staging` / `dosbox-x` on `PATH`, then Flatpak `io.github.dosbox-staging`, then Flatpak `com.dosbox_x.DOSBox-X`. Flatpak runs with `--filesystem=host` so the mount path is visible in the sandbox.
+
+Uses:
 
 ```
 mount C path/to/repo/dosroot/C

@@ -1,0 +1,5 @@
+Bootstrap fills `mgrx-1.5.1/` here. Do not commit the MGRX tarball or the extracted tree.
+
+    make bootstrap
+
+Pins and checksums: `scripts/pins.txt`.

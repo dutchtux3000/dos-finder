@@ -1,16 +1,55 @@
 # DOS Finder
 
-A 32-bit DPMI DOS graphical file manager that looks like classic Macintosh System 6/7 Finder. Shipping binary: `FINDER.EXE` (DJGPP + CWSDPMI). Linux X11 is a development host, not the product.
+A 32-bit DPMI DOS graphical file manager that looks like classic Macintosh
+System 6/7 Finder. Shipping binary: `FINDER.EXE` (DJGPP + CWSDPMI). Linux X11
+is a development host, not the product.
 
-**Status: documentation only.** There is no application source, Makefile, or vendored toolchain in this repository yet. Do not expect `make` to work.
+Language: GNU C89. Graphics: [MGRX 1.5.1](https://www.fgrim.com/mgrx/) (no
+GrGUI, no JPEG/PNG/zlib). Dual target: Linux X11 for iteration, DJGPP for DOS.
 
-Start here:
+## Status
 
-- [docs/README.md](docs/README.md) — documentation map and reading order
-- [docs/DESIGN.md](docs/DESIGN.md) — implementation contract (approved 2026-08-28)
-- [docs/Description.md](docs/Description.md) — original request
-- [docs/references/ui/](docs/references/ui/) — authoritative screenshots
+**Step 1 (bootstrap)** is implemented: pinned MGRX + DJGPP, a 640×480
+checkerboard hello on Linux and DOS.
 
-Language: GNU C89. Graphics: MGRX 1.5.1 (no GrGUI, no JPEG/PNG/zlib). Dual target: Linux X11 for iteration, DJGPP for DOS.
+Later steps (Finder chrome, file manager, editor) are specified in
+[docs/](docs/README.md) and not built yet.
 
-License for the eventual application is GPL-2.0-or-later; MGRX and CWSDPMI attribution is required. Screenshots under `docs/references/ui/` are visual references only — do not copy Apple ROM fonts, icons, or trademarks into the product.
+## Build (Linux x86_64)
+
+Host packages (Debian/Ubuntu-class):
+
+```
+sudo apt-get install build-essential make gcc libx11-dev pkg-config \
+    wget ca-certificates unzip tar bzip2 coreutils dosbox
+```
+
+```
+make bootstrap          # fetch/verify MGRX 1.5.1, build libmgrxX.a
+make hello-linux        # bin/finder-linux  (X11, 640×480 hello)
+make run-linux
+
+make bootstrap-djgpp    # DJGPP gcc 12.2 + CWSDPMI + libmgrx.a
+make hello-dos          # bin/FINDER.EXE
+make run-dosbox         # mounts dosroot/C as C:\
+                        # uses dosbox on PATH, else Flatpak
+                        # DOSBox Staging or DOSBox-X
+```
+
+Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.
+
+`i586-pc-msdosdjgpp-gcc -dumpversion` after bootstrap-djgpp must be `12.2.0`.
+
+## Documentation
+
+- [docs/README.md](docs/README.md) — map and reading order
+- [docs/DESIGN.md](docs/DESIGN.md) — implementation contract
+- [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md) — PR1–PR15
+- [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md) — pins and overlay rule
+- [docs/references/ui/](docs/references/ui/) — visual spec (homage; not Apple art)
+
+## License
+
+GPL-2.0-or-later. See [LICENSE](LICENSE). MGRX and CWSDPMI must be named in
+the shipped About box and README. Screenshots under `docs/references/ui/` are
+visual references only — do not copy Apple ROM fonts, icons, or trademarks.

@@ -1,0 +1,21 @@
+# Fetched / built trees (do not commit)
+/third_party/mgrx-1.5.1/
+/third_party/dist/
+/tools/djgpp/
+/tools/cwsdpmi/
+/tools/dist/
+/bin/
+/build/
+*.o
+*.a
+
+# Staged DOS binaries inside the sandbox
+/dosroot/C/*.EXE
+/dosroot/C/*.exe
+/dosroot/C/*.EXE
+/dosroot/D/
+
+# Editor / OS junk
+*~
+*.swp
+.DS_Store

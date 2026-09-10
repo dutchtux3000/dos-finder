@@ -1,0 +1,5 @@
+Linux file-ops sandbox. **`dosroot/C` is DOS `C:\`.**
+
+DOSBox (`scripts/run-dosbox.sh`) mounts this `C/` directory as `C:`. Do not mount `bin/` as `C:` and do not mount this parent as `D:`.
+
+`FINDER.EXE` and `CWSDPMI.EXE` are copied into `C/` for a DOSBox session (gitignored).

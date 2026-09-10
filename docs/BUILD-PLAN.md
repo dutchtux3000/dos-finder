@@ -2,7 +2,7 @@
 
 **Goal:** a dual-target Finder-like file manager: Linux X11 for iteration, DJGPP `FINDER.EXE` for 32-bit DPMI DOS. Implementation contract: [DESIGN.md](DESIGN.md). Step specs: [specs/](specs/).
 
-This round is **documentation only**. When coding starts, work the **15 PRs** in order. Each PR must keep `make hello-linux` green from PR1, `make hello-dos` from PR2, `make linux` / `make dos` from PR3 onward.
+**PR1–PR2 (Step 1) are implemented.** Remaining work is PR3–PR15. Each later PR must keep `make hello-linux` and `make hello-dos` green.
 
 **Bootstrap model:** pin-fetch into gitignored trees (`third_party/mgrx-1.5.1/`, `tools/djgpp/`). Do not commit MGRX or the DJGPP tarball. Pins: [TOOLCHAIN.md](TOOLCHAIN.md). Optional: drop already-downloaded tarballs in place if checksums match.
 

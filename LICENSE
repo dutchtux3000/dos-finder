@@ -1,0 +1,28 @@
+DOS Finder
+Copyright (C) 2026 DOS Finder contributors
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See
+the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+---
+
+This program uses MGRX, a 2D graphics library derived from GRX
+(https://www.fgrim.com/mgrx/). MGRX/GRX is free software; see
+copying.grx in the MGRX distribution. DOS binaries that statically
+link MGRX must name MGRX and point at that site (GRX DOS binary
+exception). Bootstrap fetches MGRX 1.5.1 source so relinking is
+possible.
+
+CWSDPMI (Charles W. Sandmann) is used as the DPMI host for the
+DJGPP-built FINDER.EXE on real DOS / FreeDOS. CWSDPMI is GPL;
+see its own license in the csdpmi7s.zip source distribution.
