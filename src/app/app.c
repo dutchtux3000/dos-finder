@@ -8,6 +8,8 @@
 #include "app/menus.h"
 #include "fs/fs.h"
 #include "platform/plat.h"
+#include "platform/plat_clip.h"
+#include "editor/editor.h"
 
 static int g_quit;
 
@@ -81,12 +83,31 @@ app_init(void)
 {
     g_quit = 0;
     fs_init();
+    plat_clip_init();
 }
 
 void
 app_request_quit(void)
 {
+    UiState *ui;
+    int i;
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_DOCUMENT) {
+            if (ui->windows[i].close_query
+                && !ui->windows[i].close_query(&ui->windows[i])) {
+                return;
+            }
+            ui_window_destroy(i);
+        }
+    }
     g_quit = 1;
+}
+
+int
+app_open_document(const char *logical)
+{
+    return editor_open_path(logical);
 }
 
 int
@@ -132,7 +153,7 @@ app_open_desk_icon(int idx)
         ui_alert("DOS Finder cannot run programs yet.");
         return;
     }
-    ui_alert("Can't open documents yet.");
+    editor_open_path(d->path);
 }
 
 static int
@@ -192,8 +213,12 @@ app_open_selection(void)
     }
     if (!opened) {
         char dest[FS_PATH_N];
-        if (ui_pick_folder(dest, (int)sizeof(dest))) {
-            app_open_folder(dest, 80, 50);
+        if (ui_pick_file(dest, (int)sizeof(dest))) {
+            if (fs_is_dir(dest)) {
+                app_open_folder(dest, 80, 50);
+            } else {
+                editor_open_path(dest);
+            }
         }
     }
 }
@@ -368,6 +393,10 @@ app_select_all(void)
     FolderModel *m;
     UiState *ui;
     int i;
+    if (editor_front()) {
+        editor_select_all(editor_front());
+        return;
+    }
     m = front_folder();
     if (m) {
         for (i = 0; i < m->n; i++) {
@@ -392,6 +421,10 @@ app_clear_sel(void)
     FolderModel *m;
     UiState *ui;
     int i;
+    if (editor_front()) {
+        editor_clear(editor_front());
+        return;
+    }
     m = front_folder();
     if (m) {
         fs_model_clear_sel(m);

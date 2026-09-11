@@ -28,5 +28,7 @@ void app_marquee_update(int mx, int my);
 void app_marquee_end(int mx, int my);
 int  app_desk_hit(int mx, int my);
 int  app_view_checked(int cmd);
+void app_about(void);
+int  app_open_document(const char *logical);
 
 #endif

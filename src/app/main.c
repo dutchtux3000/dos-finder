@@ -16,6 +16,7 @@
 #include "app/menus.h"
 #include "ui/finderui.h"
 #include "platform/plat.h"
+#include "editor/editor.h"
 
 static void
 log_mode(void)
@@ -153,7 +154,7 @@ main(void)
 #else /* !FINDER_HELLO */
 
 int
-main(void)
+main(int argc, char **argv)
 {
     GrEvent ev;
     UiState *ui;
@@ -190,6 +191,14 @@ main(void)
     desktop_init();
     menus_init();
     app_sync_menus();
+    if (argc > 1 && argv[1] != NULL && argv[1][0] != '\0') {
+        if (strcmp(argv[1], "--about") == 0) {
+            ui_frame();
+            app_about();
+        } else {
+            editor_open_path(argv[1]);
+        }
+    }
     ui_frame();
 
     ui = ui_get();

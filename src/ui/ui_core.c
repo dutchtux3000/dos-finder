@@ -4,6 +4,7 @@
 #include "platform/plat.h"
 #include "app/app.h"
 #include "app/menus.h"
+#include "editor/editor.h"
 
 static UiState g_ui;
 
@@ -63,6 +64,7 @@ ui_frame(void)
     if (g_ui.back == NULL) {
         return;
     }
+    menus_apply_front();
     GrSaveContext(&saved);
     GrSetContext(g_ui.back);
 
@@ -275,6 +277,11 @@ handle_mouse_up(int mx, int my)
         app_marquee_end(mx, my);
         return;
     }
+    if (g_ui.tracking == UI_TRACK_CARET) {
+        g_ui.tracking = UI_TRACK_NONE;
+        ui_mark_dirty();
+        return;
+    }
 }
 
 static void
@@ -299,6 +306,10 @@ handle_mouse_move(int mx, int my)
     }
     g_ui.mouse_x = mx;
     g_ui.mouse_y = my;
+    if (g_ui.tracking == UI_TRACK_CARET) {
+        editor_mouse_drag(mx, my);
+        return;
+    }
     if (g_ui.tracking == UI_TRACK_DRAG_ICON) {
         app_drag_update(mx, my);
         return;
@@ -352,6 +363,10 @@ ui_dispatch(GrEvent *ev)
             return;
         }
         if (ui_menu_handle_key(ev)) {
+            return;
+        }
+        if (editor_front_is_doc()) {
+            editor_key(editor_front(), &g_ui.windows[ui_window_front()], ev);
             return;
         }
         app_handle_key(ev);

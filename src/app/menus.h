@@ -29,10 +29,15 @@ enum {
     CMD_VIEW_DATE,
     CMD_CLEAN_UP,
     CMD_EMPTY_TRASH,
-    CMD_ERASE_DISK
+    CMD_ERASE_DISK,
+    CMD_SAVE,
+    CMD_SAVE_AS,
+    CMD_REVERT,
+    CMD_NEW_DOC
 };
 
 void menus_init(void);
+void menus_apply_front(void);
 void menus_handle_command(int cmd);
 int  menus_shortcut_command(int key);
 

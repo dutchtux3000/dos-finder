@@ -4,6 +4,7 @@
 #include "app/menus.h"
 #include "app/app.h"
 #include "platform/plat.h"
+#include "editor/editor.h"
 
 static void
 add_item(UiMenu *m, const char *label, int shortcut, char letter,
@@ -36,8 +37,8 @@ add_sep(UiMenu *m)
     it->separator = 1;
 }
 
-void
-menus_init(void)
+static void
+menus_build_finder(void)
 {
     UiState *ui;
     UiMenu *m;
@@ -97,9 +98,90 @@ menus_init(void)
     add_item(m, "Erase Disk", 0, 0, 1, CMD_ERASE_DISK);
 }
 
+static void
+menus_build_editor(void)
+{
+    UiState *ui;
+    UiMenu *m;
+    ui = ui_get();
+    ui->nmenus = 0;
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    m->apple = 1;
+    add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    strcpy(m->title, "File");
+    add_item(m, "New", GrKey_Control_N, 'N', 0, CMD_NEW_DOC);
+    add_item(m, "Open", GrKey_Control_O, 'O', 0, CMD_OPEN);
+    add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
+    add_item(m, "Save", GrKey_Control_S, 'S', 0, CMD_SAVE);
+    add_item(m, "Save As...", 0, 0, 0, CMD_SAVE_AS);
+    add_item(m, "Revert", 0, 0, 0, CMD_REVERT);
+    add_sep(m);
+    add_item(m, "Print", 0, 0, 1, CMD_PRINT);
+    add_sep(m);
+    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    strcpy(m->title, "Edit");
+    add_item(m, "Undo", GrKey_Control_Z, 'Z', 1, CMD_UNDO);
+    add_sep(m);
+    add_item(m, "Cut", GrKey_Control_X, 'X', 0, CMD_CUT);
+    add_item(m, "Copy", GrKey_Control_C, 'C', 0, CMD_COPY);
+    add_item(m, "Paste", GrKey_Control_V, 'V', 0, CMD_PASTE);
+    add_item(m, "Clear", 0, 0, 0, CMD_CLEAR);
+    add_item(m, "Select All", GrKey_Control_A, 'A', 0, CMD_SELECT_ALL);
+}
+
+void
+menus_init(void)
+{
+    menus_build_finder();
+}
+
+void
+menus_apply_front(void)
+{
+    static int mode = -1;
+    int want;
+    want = editor_front_is_doc() ? 1 : 0;
+    if (want == mode) {
+        if (want == 0) {
+            app_sync_menus();
+        }
+        return;
+    }
+    mode = want;
+    ui_menu_close();
+    if (want) {
+        menus_build_editor();
+    } else {
+        menus_build_finder();
+        app_sync_menus();
+    }
+}
+
 int
 menus_shortcut_command(int key)
 {
+    if (editor_front_is_doc()) {
+        switch (key) {
+        case GrKey_Control_N: return CMD_NEW_DOC;
+        case GrKey_Control_O: return CMD_OPEN;
+        case GrKey_Control_W: return CMD_CLOSE;
+        case GrKey_Control_S: return CMD_SAVE;
+        case GrKey_Control_Q: return CMD_QUIT;
+        case GrKey_Control_A: return CMD_SELECT_ALL;
+        case GrKey_Control_X: return CMD_CUT;
+        case GrKey_Control_C: return CMD_COPY;
+        case GrKey_Control_V: return CMD_PASTE;
+        default: return CMD_NONE;
+        }
+    }
     switch (key) {
     case GrKey_Control_N: return CMD_NEW_FOLDER;
     case GrKey_Control_O: return CMD_OPEN;
@@ -122,7 +204,46 @@ menus_handle_command(int cmd)
 
     switch (cmd) {
     case CMD_ABOUT:
-        ui_alert("DOS Finder " FINDER_VERSION "\n32-bit DPMI  |  GNU C89 + MGRX");
+        app_about();
+        break;
+    case CMD_NEW_DOC:
+        editor_new_untitled();
+        break;
+    case CMD_SAVE:
+        if (editor_front()) {
+            editor_save(editor_front());
+        }
+        break;
+    case CMD_SAVE_AS:
+        if (editor_front()) {
+            editor_save_as(editor_front());
+        }
+        break;
+    case CMD_REVERT:
+        if (editor_front()) {
+            editor_revert(editor_front());
+        }
+        break;
+    case CMD_CUT:
+        if (editor_front()) {
+            editor_cut(editor_front());
+        } else {
+            plat_beep();
+        }
+        break;
+    case CMD_COPY:
+        if (editor_front()) {
+            editor_copy(editor_front());
+        } else {
+            plat_beep();
+        }
+        break;
+    case CMD_PASTE:
+        if (editor_front()) {
+            editor_paste(editor_front());
+        } else {
+            plat_beep();
+        }
         break;
     case CMD_NEW_FOLDER:
         app_new_folder();
@@ -181,9 +302,6 @@ menus_handle_command(int cmd)
     case CMD_PUT_AWAY:
     case CMD_EJECT:
     case CMD_UNDO:
-    case CMD_CUT:
-    case CMD_COPY:
-    case CMD_PASTE:
     case CMD_CLEAN_UP:
     case CMD_EMPTY_TRASH:
     case CMD_ERASE_DISK:

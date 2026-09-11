@@ -7,6 +7,9 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 #include <fcntl.h>
+#ifdef __linux__
+#include <sys/sysinfo.h>
+#endif
 #include "platform/plat.h"
 
 static char g_sandbox[PLAT_PATH_N];
@@ -91,10 +94,16 @@ plat_init_ex(const char *dosroot)
     }
     if (join2(tmp, (int)sizeof(tmp), g_sandbox, "C/WELCOME.TXT") == 0) {
         ensure_file(tmp,
-            "Welcome to DOS Finder.\r\n"
+            "Welcome to DOS Finder!\r\n"
             "\r\n"
-            "A System 6/7-style file manager for 32-bit DOS.\r\n"
-            "Open disks and folders, copy, move, and delete.\r\n");
+            "A 32-bit DPMI file manager for DOS, with a\r\n"
+            "desktop inspired by classic Macintosh System 6.\r\n"
+            "\r\n"
+            "Tips\r\n"
+            "- This file lives on volume C: (Linux: dosroot/C).\r\n"
+            "- Drag icons onto folders to move or copy them.\r\n"
+            "- Use Ctrl as Command. Alt opens the menus.\r\n"
+            "- Save writes CRLF so the file round-trips to DOS.\r\n");
     }
     return 0;
 }
@@ -122,14 +131,42 @@ plat_is_dos(void)
     return 0;
 }
 
+unsigned long
+plat_mem_remaining(void)
+{
+#ifdef __linux__
+    long pages, psz;
+    pages = sysconf(_SC_AVPHYS_PAGES);
+    psz = sysconf(_SC_PAGESIZE);
+    if (pages > 0 && psz > 0) {
+        return (unsigned long)pages * (unsigned long)psz;
+    }
+#endif
+    return 8ul * 1024ul * 1024ul;
+}
+
 void
 plat_mem_info(unsigned long *total_k, unsigned long *unused_k)
 {
+#ifdef __linux__
+    struct sysinfo si;
+    if (sysinfo(&si) == 0) {
+        unsigned long unit;
+        unit = si.mem_unit ? (unsigned long)si.mem_unit : 1ul;
+        if (total_k) {
+            *total_k = (unsigned long)((si.totalram * unit) / 1024ul);
+        }
+        if (unused_k) {
+            *unused_k = (unsigned long)((si.freeram * unit) / 1024ul);
+        }
+        return;
+    }
+#endif
     if (total_k) {
-        *total_k = 4096ul;
+        *total_k = plat_mem_remaining() / 1024ul;
     }
     if (unused_k) {
-        *unused_k = 2048ul;
+        *unused_k = plat_mem_remaining() / 2048ul;
     }
 }
 

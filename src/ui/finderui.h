@@ -108,6 +108,7 @@ typedef struct {
     const UiIcon *icon;
     char message[UI_MSG_N];
     char btn_left[16];
+    char btn_mid[16];
     char btn_right[16];
     int default_right;
     int result;
@@ -185,6 +186,9 @@ int  ui_is_tracking(void);
 
 void ui_alert(const char *msg);
 int  ui_confirm(const char *msg, const char *cancel, const char *ok);
+int  ui_confirm3(const char *msg, const char *left, const char *mid, const char *right);
+int  ui_pick_file(char *out, int n);
+int  ui_pick_save(char *out, int n, const char *defname);
 
 int  ui_window_create(UiWindowKind kind, const char *title,
                       int x, int y, int w, int h);

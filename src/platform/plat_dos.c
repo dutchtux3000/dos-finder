@@ -7,6 +7,8 @@
 #ifdef __DJGPP__
 #include <dos.h>
 #include <mntent.h>
+#include <go32.h>
+#include <dpmi.h>
 #endif
 #include "platform/plat.h"
 
@@ -40,14 +42,26 @@ plat_is_dos(void)
     return 1;
 }
 
+unsigned long
+plat_mem_remaining(void)
+{
+#ifdef __DJGPP__
+    return (unsigned long)_go32_dpmi_remaining_physical_memory();
+#else
+    return 4ul * 1024ul * 1024ul;
+#endif
+}
+
 void
 plat_mem_info(unsigned long *total_k, unsigned long *unused_k)
 {
-    if (total_k) {
-        *total_k = 4096ul;
-    }
+    unsigned long rem;
+    rem = plat_mem_remaining();
     if (unused_k) {
-        *unused_k = 2048ul;
+        *unused_k = rem / 1024ul;
+    }
+    if (total_k) {
+        *total_k = rem / 1024ul + 256ul;
     }
 }
 

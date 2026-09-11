@@ -1,0 +1,765 @@
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+#include <mgrxkeys.h>
+#include "editor/editor.h"
+#include "platform/plat.h"
+#include "platform/plat_clip.h"
+#include "fs/fs.h"
+#include "app/app.h"
+
+#define ED_CHW 8
+#define ED_CHH 14
+
+void editor_rebuild_lines(EditorDoc *d);
+int  editor_grow(EditorDoc *d, unsigned need);
+void editor_delete_range(EditorDoc *d, unsigned a, unsigned b);
+int  editor_insert(EditorDoc *d, const char *s, unsigned n);
+unsigned editor_index_from_xy(EditorDoc *d, UiWindow *w, int mx, int my);
+void editor_caret_xy(EditorDoc *d, int *col, int *row);
+void editor_scroll_to_caret(EditorDoc *d, UiWindow *w);
+void editor_update_content_size(EditorDoc *d, UiWindow *w);
+unsigned editor_sel_lo(const EditorDoc *d);
+unsigned editor_sel_hi(const EditorDoc *d);
+int  editor_load_into(EditorDoc *d, const char *logical);
+int  editor_write_path(EditorDoc *d, const char *logical);
+
+static int g_untitled_n = 1;
+
+static void
+set_title(UiWindow *w, EditorDoc *d)
+{
+    if (d->dirty) {
+        w->title[0] = '*';
+        strncpy(w->title + 1, d->title, UI_TITLE_N - 2);
+        w->title[UI_TITLE_N - 1] = '\0';
+    } else {
+        strncpy(w->title, d->title, UI_TITLE_N - 1);
+        w->title[UI_TITLE_N - 1] = '\0';
+    }
+}
+
+static EditorDoc *
+doc_from_win(UiWindow *w)
+{
+    if (w == NULL || w->kind != UI_WK_DOCUMENT) {
+        return NULL;
+    }
+    return (EditorDoc *)w->model;
+}
+
+EditorDoc *
+editor_front(void)
+{
+    UiState *ui;
+    int f;
+    ui = ui_get();
+    f = ui_window_front();
+    if (f < 0) {
+        return NULL;
+    }
+    return doc_from_win(&ui->windows[f]);
+}
+
+int
+editor_front_is_doc(void)
+{
+    return editor_front() != NULL;
+}
+
+static int
+find_doc_path(const char *logical)
+{
+    UiState *ui;
+    int i;
+    EditorDoc *d;
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_DOCUMENT) {
+            d = (EditorDoc *)ui->windows[i].model;
+            if (d && d->path[0] && plat_pathcasecmp(d->path, logical) == 0) {
+                return i;
+            }
+        }
+    }
+    return -1;
+}
+
+static void
+free_doc(EditorDoc *d)
+{
+    if (d == NULL) {
+        return;
+    }
+    free(d->buf);
+    free(d->lines);
+    free(d);
+}
+
+int
+editor_close_query(UiWindow *w)
+{
+    EditorDoc *d;
+    int r;
+    char msg[180];
+    d = doc_from_win(w);
+    if (d == NULL) {
+        return 1;
+    }
+    if (d->dirty) {
+        sprintf(msg, "Save changes to \"%s\" before closing?", d->title);
+        r = ui_confirm3(msg, "Don't Save", "Cancel", "Save");
+        if (r == 3 || r == 0) {
+            return 0; /* cancel */
+        }
+        if (r == 2) {
+            if (!editor_save(d)) {
+                return 0;
+            }
+        }
+    }
+    free_doc(d);
+    w->model = NULL;
+    return 1;
+}
+
+static EditorDoc *
+new_doc(void)
+{
+    EditorDoc *d;
+    unsigned cap;
+    d = (EditorDoc *)calloc(1, sizeof(*d));
+    if (d == NULL) {
+        return NULL;
+    }
+    cap = plat_mem_remaining() / 4u;
+    if (cap > ED_MAX_BYTES) {
+        cap = ED_MAX_BYTES;
+    }
+    if (cap < 4096u) {
+        cap = 4096u;
+    }
+    d->max_cap = cap;
+    d->buf = (char *)malloc(4097u);
+    if (d->buf == NULL) {
+        free(d);
+        return NULL;
+    }
+    d->buf[0] = '\0';
+    d->cap = 4096u;
+    d->len = 0;
+    editor_rebuild_lines(d);
+    return d;
+}
+
+static int
+attach_window(EditorDoc *d, int x, int y)
+{
+    int idx;
+    UiWindow *w;
+    idx = ui_window_create(UI_WK_DOCUMENT, d->title, x, y, 440, 280);
+    if (idx < 0) {
+        return -1;
+    }
+    w = &ui_get()->windows[idx];
+    w->has_info = 0;
+    w->model = d;
+    w->draw_content = editor_draw;
+    w->event_content = editor_event;
+    w->close_query = editor_close_query;
+    editor_update_content_size(d, w);
+    set_title(w, d);
+    ui_mark_dirty();
+    return idx;
+}
+
+int
+editor_open_path(const char *logical)
+{
+    int idx;
+    EditorDoc *d;
+    if (logical == NULL || logical[0] == '\0') {
+        return -1;
+    }
+    if (fs_is_app_name(logical)) {
+        ui_alert("DOS Finder cannot run programs yet.");
+        return -1;
+    }
+    idx = find_doc_path(logical);
+    if (idx >= 0) {
+        ui_window_raise(idx);
+        return idx;
+    }
+    d = new_doc();
+    if (d == NULL) {
+        ui_alert("There is not enough memory.");
+        return -1;
+    }
+    if (!editor_load_into(d, logical)) {
+        free_doc(d);
+        return -1;
+    }
+    idx = attach_window(d, 80, 60);
+    if (idx < 0) {
+        free_doc(d);
+        return -1;
+    }
+    return idx;
+}
+
+int
+editor_new_untitled(void)
+{
+    EditorDoc *d;
+    int idx;
+    d = new_doc();
+    if (d == NULL) {
+        ui_alert("There is not enough memory.");
+        return -1;
+    }
+    if (g_untitled_n == 1) {
+        strcpy(d->title, "Untitled");
+    } else {
+        sprintf(d->title, "Untitled %d", g_untitled_n);
+    }
+    g_untitled_n++;
+    d->untitled = 1;
+    d->path[0] = '\0';
+    idx = attach_window(d, 100, 70);
+    if (idx < 0) {
+        free_doc(d);
+        return -1;
+    }
+    return idx;
+}
+
+int
+editor_save(EditorDoc *d)
+{
+    if (d == NULL) {
+        return 0;
+    }
+    if (d->untitled || d->path[0] == '\0') {
+        return editor_save_as(d);
+    }
+    if (d->readonly) {
+        ui_alert("That item is locked or not writable.");
+        return 0;
+    }
+    if (!editor_write_path(d, d->path)) {
+        return 0;
+    }
+    {
+        UiState *ui;
+        int i;
+        ui = ui_get();
+        for (i = 0; i < UI_MAX_WINDOWS; i++) {
+            if (ui->windows[i].in_use && ui->windows[i].model == (void *)d) {
+                set_title(&ui->windows[i], d);
+            }
+        }
+    }
+    app_refresh_folders();
+    ui_mark_dirty();
+    return 1;
+}
+
+int
+editor_save_as(EditorDoc *d)
+{
+    char path[FS_PATH_N], def[16];
+    if (d == NULL) {
+        return 0;
+    }
+    if (d->title[0]) {
+        strncpy(def, d->title, 12);
+        def[12] = '\0';
+    } else {
+        strcpy(def, "UNTITLED.TXT");
+    }
+    if (strchr(def, '.') == NULL && strlen(def) < 9) {
+        strcat(def, ".TXT");
+    }
+    if (!ui_pick_save(path, (int)sizeof(path), def)) {
+        return 0;
+    }
+    if (fs_exists(path)) {
+        char msg[160], base[64];
+        fs_basename(path, base, (int)sizeof(base));
+        sprintf(msg, "An item named \"%s\" already exists. Replace it?", base);
+        if (ui_confirm(msg, "Cancel", "OK") != 2) {
+            return 0;
+        }
+    }
+    if (!editor_write_path(d, path)) {
+        return 0;
+    }
+    {
+        UiState *ui;
+        int i;
+        ui = ui_get();
+        for (i = 0; i < UI_MAX_WINDOWS; i++) {
+            if (ui->windows[i].in_use && ui->windows[i].model == (void *)d) {
+                set_title(&ui->windows[i], d);
+            }
+        }
+    }
+    app_refresh_folders();
+    ui_mark_dirty();
+    return 1;
+}
+
+int
+editor_revert(EditorDoc *d)
+{
+    if (d == NULL || d->untitled || d->path[0] == '\0') {
+        plat_beep();
+        return 0;
+    }
+    if (d->dirty) {
+        if (ui_confirm("Discard changes and reload from disk?", "Cancel", "Revert") != 2) {
+            return 0;
+        }
+    }
+    if (!editor_load_into(d, d->path)) {
+        return 0;
+    }
+    ui_mark_dirty();
+    return 1;
+}
+
+void
+editor_draw(UiWindow *w)
+{
+    EditorDoc *d;
+    int cx, cy, cw, ch, row, col, x, y, r, c;
+    unsigned start, end, i, lo, hi, pos;
+    char chs[2];
+    GrColor fg, bg;
+    int selected;
+
+    d = doc_from_win(w);
+    if (d == NULL || d->buf == NULL) {
+        return;
+    }
+    editor_update_content_size(d, w);
+    d->scroll_x = w->scroll_x;
+    d->scroll_y = w->scroll_y;
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    lo = editor_sel_lo(d);
+    hi = editor_sel_hi(d);
+    editor_caret_xy(d, &col, &row);
+    for (r = 0; r < d->nlines; r++) {
+        y = cy + r * ED_CHH - d->scroll_y;
+        if (y + ED_CHH < cy || y > cy + ch) {
+            continue;
+        }
+        start = d->lines[r];
+        end = (r + 1 < d->nlines) ? d->lines[r + 1] : d->len;
+        if (end > start && d->buf[end - 1] == '\n') {
+            end--;
+        }
+        for (i = start, c = 0; i < end; i++, c++) {
+            x = cx + c * ED_CHW - d->scroll_x;
+            if (x + ED_CHW < cx || x > cx + cw) {
+                continue;
+            }
+            pos = i;
+            selected = (hi > lo && pos >= lo && pos < hi);
+            fg = selected ? GrWhite() : GrBlack();
+            bg = selected ? GrBlack() : GrWhite();
+            if (selected) {
+                ui_fill_black(x, y, x + ED_CHW - 1, y + ED_CHH - 1);
+            }
+            chs[0] = d->buf[i];
+            chs[1] = '\0';
+            if (chs[0] >= 32 || (unsigned char)chs[0] >= 0x80) {
+                ui_text_font(&GrFont_PC8x14, x, y, chs, fg, bg);
+            }
+        }
+    }
+    if (lo == hi) {
+        x = cx + col * ED_CHW - d->scroll_x;
+        y = cy + row * ED_CHH - d->scroll_y;
+        if (x >= cx && x < cx + cw && y >= cy && y + ED_CHH <= cy + ch + ED_CHH) {
+            GrVLine(x, y, y + ED_CHH - 2, GrBlack());
+        }
+    }
+}
+
+static int
+is_word(unsigned char c)
+{
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')
+        || (c >= 'a' && c <= 'z') || c == '_';
+}
+
+static void
+select_word(EditorDoc *d)
+{
+    unsigned a, b;
+    a = d->caret;
+    b = d->caret;
+    while (a > 0 && is_word((unsigned char)d->buf[a - 1])) {
+        a--;
+    }
+    while (b < d->len && is_word((unsigned char)d->buf[b])) {
+        b++;
+    }
+    d->sel_a = a;
+    d->sel_b = b;
+    d->caret = b;
+}
+
+int
+editor_event(UiWindow *w, GrEvent *ev)
+{
+    EditorDoc *d;
+    UiState *ui;
+    unsigned idx;
+    int mx, my, shift;
+    d = doc_from_win(w);
+    ui = ui_get();
+    if (d == NULL || ev->type != GREV_MOUSE || ev->p1 != GRMOUSE_LB_PRESSED) {
+        return 0;
+    }
+    mx = (int)ev->p2;
+    my = (int)ev->p3;
+    shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
+    idx = editor_index_from_xy(d, w, mx, my);
+    if (ev->time - ui->last_click_time < 500L
+        && mx - ui->last_click_x < 4 && mx - ui->last_click_x > -4) {
+        d->caret = idx;
+        select_word(d);
+    } else if (shift) {
+        d->sel_b = idx;
+        d->caret = idx;
+    } else {
+        d->caret = idx;
+        d->sel_a = d->sel_b = idx;
+    }
+    ui->tracking = UI_TRACK_CARET;
+    ui->track_win = (int)(w - ui->windows);
+    ui->last_click_time = ev->time;
+    ui->last_click_x = mx;
+    ui->last_click_y = my;
+    editor_scroll_to_caret(d, w);
+    ui_mark_dirty();
+    return 1;
+}
+
+void
+editor_mouse_drag(int mx, int my)
+{
+    UiState *ui;
+    UiWindow *w;
+    EditorDoc *d;
+    ui = ui_get();
+    if (ui->track_win < 0 || ui->track_win >= UI_MAX_WINDOWS) {
+        return;
+    }
+    w = &ui->windows[ui->track_win];
+    d = doc_from_win(w);
+    if (d == NULL) {
+        return;
+    }
+    d->sel_b = editor_index_from_xy(d, w, mx, my);
+    d->caret = d->sel_b;
+    editor_scroll_to_caret(d, w);
+    ui_mark_dirty();
+}
+
+static void
+move_caret(EditorDoc *d, UiWindow *w, int dcol, int drow, int extend)
+{
+    int col, row;
+    unsigned start, end, linelen, idx;
+    editor_caret_xy(d, &col, &row);
+    col += dcol;
+    row += drow;
+    if (row < 0) {
+        row = 0;
+        col = 0;
+    }
+    if (row >= d->nlines) {
+        row = d->nlines - 1;
+    }
+    if (col < 0) {
+        col = 0;
+    }
+    start = d->lines[row];
+    end = (row + 1 < d->nlines) ? d->lines[row + 1] : d->len;
+    linelen = end - start;
+    if (linelen > 0 && d->buf[end - 1] == '\n') {
+        linelen--;
+    }
+    if ((unsigned)col > linelen) {
+        col = (int)linelen;
+    }
+    idx = start + (unsigned)col;
+    d->caret = idx;
+    if (extend) {
+        d->sel_b = idx;
+    } else {
+        d->sel_a = d->sel_b = idx;
+    }
+    editor_scroll_to_caret(d, w);
+    ui_mark_dirty();
+}
+
+void
+editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
+{
+    long k;
+    int extend, nbytes;
+    char ch[8];
+    unsigned lo, hi;
+    if (d == NULL) {
+        return;
+    }
+    k = ev->p1;
+    nbytes = (int)ev->p2;
+    extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
+    if (nbytes > 1) {
+        return; /* drop UTF-8 fragments */
+    }
+    if (k == GrKey_Left) {
+        if (d->caret > 0) {
+            d->caret--;
+        }
+        if (extend) {
+            d->sel_b = d->caret;
+        } else {
+            d->sel_a = d->sel_b = d->caret;
+        }
+        editor_scroll_to_caret(d, w);
+        ui_mark_dirty();
+        return;
+    }
+    if (k == GrKey_Right) {
+        if (d->caret < d->len) {
+            d->caret++;
+        }
+        if (extend) {
+            d->sel_b = d->caret;
+        } else {
+            d->sel_a = d->sel_b = d->caret;
+        }
+        editor_scroll_to_caret(d, w);
+        ui_mark_dirty();
+        return;
+    }
+    if (k == GrKey_Up) {
+        move_caret(d, w, 0, -1, extend);
+        return;
+    }
+    if (k == GrKey_Down) {
+        move_caret(d, w, 0, 1, extend);
+        return;
+    }
+    if (k == GrKey_Home) {
+        int col, row;
+        editor_caret_xy(d, &col, &row);
+        d->caret = d->lines[row];
+        if (extend) {
+            d->sel_b = d->caret;
+        } else {
+            d->sel_a = d->sel_b = d->caret;
+        }
+        editor_scroll_to_caret(d, w);
+        ui_mark_dirty();
+        return;
+    }
+    if (k == GrKey_End) {
+        int col, row;
+        unsigned start, end;
+        editor_caret_xy(d, &col, &row);
+        start = d->lines[row];
+        end = (row + 1 < d->nlines) ? d->lines[row + 1] : d->len;
+        if (end > start && d->buf[end - 1] == '\n') {
+            end--;
+        }
+        d->caret = end;
+        (void)start;
+        if (extend) {
+            d->sel_b = d->caret;
+        } else {
+            d->sel_a = d->sel_b = d->caret;
+        }
+        editor_scroll_to_caret(d, w);
+        ui_mark_dirty();
+        return;
+    }
+    if (k == GrKey_PageUp) {
+        int cx, cy, cw, vh, rows;
+        ui_window_content_rect(w, &cx, &cy, &cw, &vh);
+        rows = vh / ED_CHH;
+        if (rows < 1) {
+            rows = 1;
+        }
+        move_caret(d, w, 0, -rows, extend);
+        return;
+    }
+    if (k == GrKey_PageDown) {
+        int cx, cy, cw, vh, rows;
+        ui_window_content_rect(w, &cx, &cy, &cw, &vh);
+        rows = vh / ED_CHH;
+        if (rows < 1) {
+            rows = 1;
+        }
+        move_caret(d, w, 0, rows, extend);
+        return;
+    }
+    if (d->readonly) {
+        return;
+    }
+    if (k == GrKey_BackSpace) {
+        lo = editor_sel_lo(d);
+        hi = editor_sel_hi(d);
+        if (hi > lo) {
+            editor_delete_range(d, lo, hi);
+        } else if (d->caret > 0) {
+            editor_delete_range(d, d->caret - 1, d->caret);
+        }
+        editor_scroll_to_caret(d, w);
+        set_title(w, d);
+        ui_mark_dirty();
+        return;
+    }
+    if (k == GrKey_Delete) {
+        lo = editor_sel_lo(d);
+        hi = editor_sel_hi(d);
+        if (hi > lo) {
+            editor_delete_range(d, lo, hi);
+        } else if (d->caret < d->len) {
+            editor_delete_range(d, d->caret, d->caret + 1);
+        }
+        editor_scroll_to_caret(d, w);
+        set_title(w, d);
+        ui_mark_dirty();
+        return;
+    }
+    if (k == GrKey_Return || k == '\n' || k == '\r') {
+        editor_insert(d, "\n", 1);
+        editor_scroll_to_caret(d, w);
+        set_title(w, d);
+        ui_mark_dirty();
+        return;
+    }
+    if (k == '\t' || k == GrKey_Control_I) {
+        editor_insert(d, "    ", 4);
+        editor_scroll_to_caret(d, w);
+        set_title(w, d);
+        ui_mark_dirty();
+        return;
+    }
+    if (k >= 0x20 && k <= 0x7E) {
+        ch[0] = (char)k;
+        editor_insert(d, ch, 1);
+        editor_scroll_to_caret(d, w);
+        set_title(w, d);
+        ui_mark_dirty();
+        return;
+    }
+    if (k >= 0x80 && k <= 0xFF) {
+        ch[0] = (char)k;
+        editor_insert(d, ch, 1);
+        editor_scroll_to_caret(d, w);
+        set_title(w, d);
+        ui_mark_dirty();
+        return;
+    }
+}
+
+void
+editor_copy(EditorDoc *d)
+{
+    unsigned lo, hi;
+    if (d == NULL) {
+        return;
+    }
+    lo = editor_sel_lo(d);
+    hi = editor_sel_hi(d);
+    if (hi <= lo) {
+        plat_beep();
+        return;
+    }
+    plat_clip_put(d->buf + lo, (int)(hi - lo));
+}
+
+void
+editor_cut(EditorDoc *d)
+{
+    unsigned lo, hi;
+    if (d == NULL || d->readonly) {
+        plat_beep();
+        return;
+    }
+    lo = editor_sel_lo(d);
+    hi = editor_sel_hi(d);
+    if (hi <= lo) {
+        plat_beep();
+        return;
+    }
+    plat_clip_put(d->buf + lo, (int)(hi - lo));
+    editor_delete_range(d, lo, hi);
+    ui_mark_dirty();
+}
+
+void
+editor_paste(EditorDoc *d)
+{
+    char tmp[32000];
+    int n, i, o;
+    if (d == NULL || d->readonly) {
+        plat_beep();
+        return;
+    }
+    n = plat_clip_get(tmp, (int)sizeof(tmp) - 1);
+    if (n <= 0) {
+        plat_beep();
+        return;
+    }
+    o = 0;
+    for (i = 0; i < n; i++) {
+        if (tmp[i] == '\0') {
+            continue;
+        }
+        tmp[o++] = tmp[i];
+    }
+    if (o <= 0) {
+        return;
+    }
+    editor_insert(d, tmp, (unsigned)o);
+    ui_mark_dirty();
+}
+
+void
+editor_select_all(EditorDoc *d)
+{
+    if (d == NULL) {
+        return;
+    }
+    d->sel_a = 0;
+    d->sel_b = d->len;
+    d->caret = d->len;
+    ui_mark_dirty();
+}
+
+void
+editor_clear(EditorDoc *d)
+{
+    unsigned lo, hi;
+    if (d == NULL || d->readonly) {
+        plat_beep();
+        return;
+    }
+    lo = editor_sel_lo(d);
+    hi = editor_sel_hi(d);
+    if (hi <= lo) {
+        plat_beep();
+        return;
+    }
+    editor_delete_range(d, lo, hi);
+    ui_mark_dirty();
+}

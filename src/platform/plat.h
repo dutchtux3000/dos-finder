@@ -11,6 +11,7 @@ void plat_shutdown(void);
 void plat_beep(void);
 int  plat_is_dos(void);
 void plat_mem_info(unsigned long *total_k, unsigned long *unused_k);
+unsigned long plat_mem_remaining(void);
 int  plat_pathcasecmp(const char *a, const char *b);
 int  plat_mkdir(const char *host);
 int  plat_host_path(const char *logical, char *host, int n);

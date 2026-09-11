@@ -146,6 +146,7 @@ ui_window_create(UiWindowKind kind, const char *title,
     ui->windows[slot].kind = kind;
     if (title) {
         strncpy(ui->windows[slot].title, title, UI_TITLE_N - 1);
+        ui->windows[slot].title[UI_TITLE_N - 1] = '\0';
     }
     ui->windows[slot].x = x;
     ui->windows[slot].y = y;

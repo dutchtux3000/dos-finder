@@ -20,6 +20,11 @@ APP_SRCS := \
 	src/app/menus.c \
 	src/app/desktop.c \
 	src/app/folder_view.c \
+	src/app/about.c \
+	src/editor/editor.c \
+	src/editor/buffer.c \
+	src/editor/fileio.c \
+	src/platform/plat_clip.c \
 	src/ui/ui_core.c \
 	src/ui/ui_draw.c \
 	src/ui/ui_dialog.c \
@@ -87,11 +92,14 @@ hello-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin
 
 $(ROOT)/build/linux/%.o: src/%.c
 	mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -D__XWIN__ -c $< -o $@
+	$(CC) $(CFLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
 
 $(ROOT)/build/dos/%.o: src/%.c
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(CFLAGS) -c $< -o $@
+	$(DJGPP_CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+-include $(LINUX_OBJS:.o=.d)
+-include $(DOS_OBJS:.o=.d)
 
 linux: $(MGRX_X11_LIB) bin $(LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) \

@@ -4,6 +4,7 @@
 #include "ui/finderui.h"
 #include "fs/fs.h"
 #include "app/app.h"
+#include "editor/editor.h"
 #include "platform/plat.h"
 
 static void
@@ -458,5 +459,5 @@ app_open_entry(FolderModel *m, int idx)
         ui_alert("DOS Finder cannot run programs yet.");
         return;
     }
-    ui_alert("Can't open documents yet.");
+    editor_open_path(path);
 }
