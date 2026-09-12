@@ -1,0 +1,81 @@
+# DOS Finder — post-v1 TODO
+
+Steps 1–4 (PR1–PR15) are implemented. This file is the backlog after v1.
+Authoritative look: [docs/references/ui/](docs/references/ui/). Metrics:
+[docs/UI-SPEC.md](docs/UI-SPEC.md). Follow-ups listed in
+[docs/DESIGN.md](docs/DESIGN.md) and [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md).
+
+Homage is chrome and metrics. Do **not** copy Apple ROM fonts, `ICN#` icons,
+or trademarks. Keep the DF monogram (not a fruit) and original 1-bit icons.
+
+## Visual fidelity
+
+- [ ] **Match the UI to the screenshot references.** Walk every PNG in
+      `docs/references/ui/` against a live `make linux` / `make dos` frame
+      and close the gaps in chrome, spacing, and widget drawing (not
+      item-for-item File menu contents — that delta is Key Decision 22).
+      At least:
+      - `Desktop.png` — dither, 20 px menu bar, right-column icons, Trash
+        at the bottom, label wrapping
+      - `Files Window.png` / `Multiple Files Window.png` — striped vs
+        inactive title, close box, info strip, icon grid, scroll arrows,
+        grow box overlapping both bars
+      - `Menu.png` — pulldown border, 2 px shadow, inverted title, dotted
+        disabled items, Command-key column
+      - `Alert Dialog.png` / `Confirm Dialog.png` — double-line frame,
+        left icon, rounded buttons, default-button ring
+      - `Open Dialog.png` / `Save dialog.png` — list + Eject/Drive/Open
+        (or Save)/Cancel column, name field on Save
+      - `About Dialog.png` — two-column layout and memory bars (adapted
+        copy; no Apple marks)
+      - `Text Editor Or Viewer.png` — 440×280 document chrome, File+Edit
+        while the editor is frontmost, both scrollbars always drawn
+
+## Rendering
+
+- [ ] **Dirty-rect updates instead of a full-frame blit.** v1 redraws
+      the whole 640×480 backbuffer and `GrBitBlt`s it to the screen on
+      every dirty frame (`ui_frame`). Only invalidate and blit the
+      regions that actually changed (moved window, caret, menu, dialog,
+      icon invert). Keep the off-screen context if it still helps with
+      flicker, but do not composite the entire desktop + all windows
+      when a small rect is enough. Overlapping windows, drop shadows,
+      and pulldowns must still clip correctly.
+
+## Features (from the v1 follow-up list)
+
+- [ ] **Live desktop: drives plus a Desktop folder.** Show every present
+      volume as a disk icon (not only hardcoded `C:` / `D:`). Let the
+      user put files and folders on the desktop; those items come from a
+      `DESKTOP` directory in the Finder installation folder (the
+      directory that contains `FINDER.EXE`, e.g. `C:\DESKTOP` next to
+      the binary). Dropping onto empty desktop copies or moves into that
+      folder; removing a desktop icon deletes or moves the file there.
+      Refresh the icon list when the folder or volume set changes. Keep
+      Trash as chrome (until real Trash is implemented).
+
+- [ ] **Loadable icons and mouse cursors.** Stop baking graphic resources
+      only as C arrays (`src/res/icons.c`, `glyphs.c`, MGRX built-in
+      arrow). Load 1-bit icons (32×32 + mask, 16×16 list) and mouse
+      cursors (arrow, I-beam, and later variants) from files in the
+      Finder installation folder so they can be replaced without a
+      rebuild. Document the format (plain PBM or a tiny custom bitmap;
+      no PNG/JPEG). Missing files fall back to the current built-ins.
+      Keep original art — do not ship Apple `ICN#` or ROM cursors.
+
+- [ ] **Chicago-like original `.fnt`.** Load an original proportional
+      bitmap (MGRX `.fnt` via `GrLoadFont`). Do not dump Chicago from a
+      ROM or a copyrighted font file. v1 stays on `PC8x14`.
+- [ ] **Real Trash directory.** Put Away / Empty Trash; Trash is a folder
+      on disk, not immediate delete-after-Confirm.
+- [ ] **I-beam cursor** in the editor (`GrMouseSetCursor`). v1 keeps the
+      arrow.
+- [ ] **Ancestor path popup** on the Open/Save directory control (replace
+      the v1 parent-walk button accepted as a delta vs `Open Dialog.png`).
+- [ ] **XOR-outline window drag.** v1 live-moves the window every frame.
+- [ ] **Yes to all** on overwrite Confirm during multi-item copy/move.
+- [ ] **Type-to-select** in folder windows and on the desktop.
+- [ ] **Tab among windows.**
+- [ ] **Run EXE / COM / BAT** from Open / double-click, with a Confirm
+      before spawn.
+- [ ] **Optional VESA 800×600** (keep 640×480 as the default).
