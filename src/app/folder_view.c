@@ -246,6 +246,7 @@ sel_one(FolderModel *m, int idx, int shift, int list)
         m->anchor = idx;
     }
     m->primary = idx;
+    app_deselect_desktop();
 }
 
 static int
@@ -436,6 +437,7 @@ app_refresh_folders(void)
             fmt_info(m, ui->windows[i].info_text, (int)sizeof(ui->windows[i].info_text));
         }
     }
+    desktop_rebuild();
     ui_mark_dirty();
 }
 

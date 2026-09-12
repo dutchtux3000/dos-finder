@@ -7,6 +7,8 @@
 int  plat_clamp_int(int v, int lo, int hi);
 int  plat_init(void);
 int  plat_init_ex(const char *dosroot);
+void plat_set_exe(const char *argv0);
+int  plat_install_dir(char *logical, int n);
 void plat_shutdown(void);
 void plat_beep(void);
 int  plat_is_dos(void);
@@ -18,5 +20,6 @@ int  plat_host_path(const char *logical, char *host, int n);
 const char *plat_sandbox(void);
 int  plat_list_drives(char *letters, int max);
 int  plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k);
+int  plat_volume_label(int letter, char *out, int n);
 
 #endif

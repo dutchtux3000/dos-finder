@@ -6,8 +6,8 @@ Contract: [DESIGN.md](../DESIGN.md) § File manager. PRs: [BUILD-PLAN.md](../BUI
 
 ## Volumes
 
-- DOS: `getmntent` for desktop disks; do not probe empty A:/B: at startup. Infinite HD = current/`C:`; Saved HD = `D:` if present.
-- Linux: subdirectories of `dosroot/` named `C`, `D`, …. **`dosroot/C` is DOS `C:\`.**
+- DOS: BIOS floppy count for `A:` / `B:` (no media probe); MSCDEX for CD-ROM letters; `getmntent` for other `C`–`Z`. Desktop caption is the volume label (`C: (MS-DOS)`).
+- Linux: subdirectories of `dosroot/` named `A`…`Z` that exist. **`dosroot/C` is DOS `C:\`.**
 - `plat_init` `realpath`s the sandbox **once**. Every later path must remain a prefix of that root. No `$HOME`. Reject `..` and escaping symlinks (`FS_ERR_SANDBOX`).
 
 ## Folder windows

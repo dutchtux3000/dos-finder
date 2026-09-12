@@ -105,7 +105,7 @@ Document window default: **440×280** outer (content 422 px = 52 columns of PC8x
 
 ## Desktop icons
 
-Right column, top to bottom: System Tools, Welcome!, Infinite HD, Saved HD, Trash at `y = UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`. Original 32×32 1-bit + mask (not Apple ICN#).
+Right column, top to bottom: present volume icons labeled from the disk (`C: (MS-DOS)` when the volume name is MS-DOS; `C:` if unlabeled), then files and folders from the install-dir `DESKTOP` folder, Trash at `y = UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`. Overflow wraps left. Original 32×32 1-bit + mask (not Apple ICN#).
 
 **Selection invert:** invert the 32×32 inside the mask **and** invert the label to a black lozenge with white text (`Confirm Dialog.png` Saved HD).
 
@@ -123,7 +123,7 @@ Arrows **move the selection** (the inverted icon or list row). Shift+arrows exte
 2. Move **< 4 px** before release: click (or double-click if within 500 ms).
 3. Empty content + move ≥ 4 px: marquee.
 4. Icon + move ≥ 4 px: `UI_TRACK_DRAG_ICON`, XOR outline ghost.
-5. Drop targets (front to back): Trash, desktop volume, desktop folder, folder icon inside a window, folder-window content. Else cancel.
+5. Drop targets (front to back): Trash, desktop volume, desktop folder, folder icon inside a window, folder-window content, empty desktop (`DESKTOP` folder). Else cancel.
 6. No modifier: **move** same volume letter, **copy** across. Ctrl: force copy. Trash: Confirm then delete.
 
 ## Dialogs

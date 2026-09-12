@@ -52,7 +52,8 @@ typedef enum {
     UI_DROP_DESK_FOLDER,
     UI_DROP_FOLDER_WIN,
     UI_DROP_FOLDER_ICON,
-    UI_DROP_TRASH
+    UI_DROP_TRASH,
+    UI_DROP_DESKTOP
 } UiDropKind;
 
 typedef struct UiWindow UiWindow;

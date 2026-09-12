@@ -15,7 +15,7 @@ DOS Finder is a 32-bit DPMI DOS graphical file manager whose chrome matches clas
 7. [BUILD-PLAN.md](BUILD-PLAN.md) — 15 PRs mapped onto Steps 1–4.
 8. [TOOLCHAIN.md](TOOLCHAIN.md) — pins, bootstrap, DOSBox mounts.
 9. [UI-SPEC.md](UI-SPEC.md) — pixel metrics, chrome, menus, drag-and-drop.
-10. Step specs: [specs/01-bootstrap.md](specs/01-bootstrap.md) → [02-ui-library.md](specs/02-ui-library.md) → [03-file-management.md](specs/03-file-management.md) → [04-file-viewer-editor.md](specs/04-file-viewer-editor.md).
+10. Step specs: [specs/01-bootstrap.md](specs/01-bootstrap.md) → [02-ui-library.md](specs/02-ui-library.md) → [03-file-management.md](specs/03-file-management.md) → [04-file-viewer-editor.md](specs/04-file-viewer-editor.md). Post-v1: [specs/05-live-desktop.md](specs/05-live-desktop.md).
 
 If a later doc disagrees with [DESIGN.md](DESIGN.md), **DESIGN.md wins**.
 
@@ -34,6 +34,7 @@ If a later doc disagrees with [DESIGN.md](DESIGN.md), **DESIGN.md wins**.
 | [specs/02-ui-library.md](specs/02-ui-library.md) | Step 2 `finderui` (chrome + dummy window). |
 | [specs/03-file-management.md](specs/03-file-management.md) | Step 3 live file manager. |
 | [specs/04-file-viewer-editor.md](specs/04-file-viewer-editor.md) | Step 4 viewer/editor and About. |
+| [specs/05-live-desktop.md](specs/05-live-desktop.md) | Post-v1 live volumes + `DESKTOP` folder. |
 | [references/ui/*.png](references/ui/) | Authoritative look. Homage references, not shippable Apple art. |
 
 ## Visual spec (PNGs)

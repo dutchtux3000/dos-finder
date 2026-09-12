@@ -200,7 +200,7 @@ menus_handle_command(int cmd)
     UiState *ui;
     int front;
     ui = ui_get();
-    front = ui_window_front();
+    front = ui->active_win;
 
     switch (cmd) {
     case CMD_ABOUT:
@@ -252,7 +252,7 @@ menus_handle_command(int cmd)
         app_open_selection();
         break;
     case CMD_CLOSE:
-        if (front >= 0) {
+        if (front >= 0 && front < UI_MAX_WINDOWS && ui->windows[front].in_use) {
             if (ui->windows[front].close_query == NULL
                 || ui->windows[front].close_query(&ui->windows[front])) {
                 ui_window_destroy(front);

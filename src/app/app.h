@@ -4,6 +4,7 @@
 #include "fs/fs.h"
 
 void desktop_init(void);
+void desktop_rebuild(void);
 void app_init(void);
 void app_request_quit(void);
 int  app_should_quit(void);
@@ -20,6 +21,8 @@ void app_copy_to(int move);
 void app_get_info(void);
 void app_select_all(void);
 void app_clear_sel(void);
+void app_deselect_folders(void);
+void app_deselect_desktop(void);
 void app_set_view(int view, int sort);
 void app_sync_menus(void);
 void app_drag_update(int mx, int my);

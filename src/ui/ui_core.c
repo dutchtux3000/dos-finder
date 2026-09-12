@@ -128,6 +128,7 @@ desk_select(int idx, int extend)
     }
     if (idx >= 0 && idx < g_ui.ndesk) {
         g_ui.desk[idx].selected = 1;
+        app_deselect_folders();
     }
     ui_mark_dirty();
 }
@@ -170,6 +171,9 @@ handle_mouse_down(int mx, int my, long t, int shift)
     if (idx >= 0) {
         w = &g_ui.windows[idx];
         ui_window_raise(idx);
+        if (w->kind == UI_WK_FOLDER) {
+            app_deselect_desktop();
+        }
         if (ui_hit_closebox(w, mx, my)) {
             g_ui.tracking = UI_TRACK_CLOSEBOX;
             g_ui.track_win = idx;
@@ -219,6 +223,8 @@ handle_mouse_down(int mx, int my, long t, int shift)
         } else {
             if (!g_ui.desk[dhit].selected) {
                 desk_select(dhit, shift);
+            } else {
+                app_deselect_folders();
             }
             g_ui.drag_from = -1;
             g_ui.track_wx = mx;
@@ -297,6 +303,12 @@ handle_mouse_move(int mx, int my)
         ui_menu_move(mx, my);
         return;
     }
+    if (g_ui.tracking == UI_TRACK_DRAG_ICON) {
+        g_ui.mouse_x = mx;
+        g_ui.mouse_y = my;
+        app_drag_update(mx, my);
+        return;
+    }
     if (g_ui.track_win < 0 || g_ui.track_win >= UI_MAX_WINDOWS) {
         return;
     }
@@ -308,10 +320,6 @@ handle_mouse_move(int mx, int my)
     g_ui.mouse_y = my;
     if (g_ui.tracking == UI_TRACK_CARET) {
         editor_mouse_drag(mx, my);
-        return;
-    }
-    if (g_ui.tracking == UI_TRACK_DRAG_ICON) {
-        app_drag_update(mx, my);
         return;
     }
     if (g_ui.tracking == UI_TRACK_MARQUEE) {

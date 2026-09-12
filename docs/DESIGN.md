@@ -117,7 +117,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 20. **Application license.** GPL-2.0-or-later (compatible with MGRX/GRX LGPL and with CWSDPMI’s GPL). README and About must name MGRX and point at https://www.fgrim.com/mgrx/ (required by `copying.grx` DOS binary exception; we will also ship MGRX source via bootstrap so LGPL relink is possible).
 
-21. **Icon drag-and-drop is a primary copy/move UI.** Press on an icon: if it was unselected, select it (and deselect others unless Shift) **first** (System 6). Move ≥ **4 px** before the press becomes `UI_TRACK_DRAG_ICON` rather than a click/marquee. Drop targets: desktop volume icon, desktop folder icon, folder-window **content**, folder **icon inside** a folder window, Trash. Ghost: 1px XOR outline of the dragged icon(s). **No modifier:** move if source and dest are the **same volume letter**; copy if different letters. **Ctrl** held at drop: force copy. Drop on Trash: Confirm then delete. Drop on empty desktop / no target: cancel. See finderui tracking.
+21. **Icon drag-and-drop is a primary copy/move UI.** Press on an icon: if it was unselected, select it (and deselect others unless Shift) **first** (System 6). Move ≥ **4 px** before the press becomes `UI_TRACK_DRAG_ICON` rather than a click/marquee. Drop targets: desktop volume icon, desktop folder icon, folder-window **content**, folder **icon inside** a folder window, Trash, **empty desktop** (`DESKTOP` folder). Ghost: 1px XOR outline of the dragged icon(s). **No modifier:** move if source and dest are the **same volume letter**; copy if different letters. **Ctrl** held at drop: force copy. Drop on Trash: Confirm then delete. Drop on empty desktop: copy/move into `DESKTOP` (same-folder sources cancel; no reposition). See finderui tracking. **Amended with KD 29.**
 
 22. **File menu visual delta.** Screenshot match for menus is **chrome and metrics**, not item-for-item `Menu.png`. v1 File menu keeps Mac order for the rows we ship (New Folder, Open, Print disabled, Close, Get Info, Duplicate, Put Away disabled, Eject disabled) and **appends** Copy To…, Move To…, Delete…, Quit at the bottom. Get Privileges / Page Setup / Print Catalog are **omitted** (not disabled stubs) so the pulldown is shorter than the PNG. Get Info is a one-button Alert, not a Get Info window. Quit is required on DOS (classic Finder had none).
 
@@ -132,6 +132,8 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 27. **Product name locked.** **DOS Finder** / `FINDER.EXE` / `bin/finder-linux`. About credits remain **TBD**. **User decision 2026-08-28** (confirms KD1).
 
 28. **Font in v1 is `GrFont_PC8x14`.** Original Chicago-like `.fnt` is a follow-up, not a Step 2 blocker. **User decision 2026-08-28.**
+
+29. **Live desktop.** Desktop icons are live volumes plus the contents of a `DESKTOP` directory next to `FINDER.EXE` (Linux: `C:/DESKTOP` inside the sandbox). First create of `DESKTOP` copies sibling `WELCOME.TXT` into it; System Tools is not pinned. Volume captions use the disk’s volume label (`C: (MS-DOS)`); unlabeled disks are `C:`. Show `A:` from the BIOS floppy count (and `B:` only if a second floppy exists); **do not probe** floppy media (`_dos_getdiskfree` / `FA_LABEL` skipped for A/B). Trash stays chrome. Volume icons are open-only (not copy/move/delete sources). Rebuild after file ops. **Post-v1, 2026-09-12.**
 
 ---
 
@@ -688,9 +690,9 @@ v1 icon set (all **original** 1-bit drawings inspired by the screenshots, not co
 - Alert stop / document “D” mark
 - Disk for Confirm Initialize (v1 unused if Initialize is disabled)
 
-Desktop layout (`Desktop.png`): a **right column**, top to bottom: System Tools, Welcome!, Infinite HD, Saved HD, Trash at the **bottom** of the column (Trash y is `UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`). Labels centered under icons, black text, no wrap (ellipsis not needed at 8.3).
+Desktop layout (`Desktop.png` homage, live contents): a **right column**, top to bottom: present volume icons, then `DESKTOP` folder items (folders first, then name), Trash at the **bottom** of the rightmost column (Trash y is `UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`). Overflow wraps to a new column to the left. Labels centered under icons, black text, directory-entry names (8.3).
 
-On DOS, Infinite HD maps to the boot/current volume (usually `C:`), Saved HD to `D:` if present else hidden. On Linux, `dosroot/C` and `dosroot/D`. Welcome! is `C:\WELCOME.TXT`. System Tools is `C:\SYSTOOLS`.
+On DOS, each present letter is a disk icon captioned from the FAT volume label (`C: (MS-DOS)`). On Linux, every `dosroot/A`…`Z` directory that exists; labels from `dosroot/C.VOL` (seeded `MS-DOS`). First-run seed: `C:/DESKTOP/WELCOME.TXT` copied from the install dir. System Tools is `C:\SYSTOOLS` (open from the volume window, not a pinned desktop icon).
 
 ### C structs (normative)
 
@@ -735,7 +737,8 @@ typedef enum {
     UI_DROP_DESK_FOLDER,
     UI_DROP_FOLDER_WIN,  /* empty/content of a folder window */
     UI_DROP_FOLDER_ICON, /* folder icon inside a window */
-    UI_DROP_TRASH
+    UI_DROP_TRASH,
+    UI_DROP_DESKTOP      /* empty desktop → DESKTOP folder */
 } UiDropKind;
 
 typedef struct UiWindow UiWindow;
@@ -952,9 +955,10 @@ typedef struct {
 
 **DOS (`plat_dos.c`):**
 
-- Enumerate `'A'`..`'Z'`. A drive is present if `_dos_getdiskfree(letter-'A'+1, &df)` returns 0.
-- **Do not** blindly touch `A:`/`B:` at startup (floppy “Please insert disk”). Probe `C:` first. For floppies, only probe when the user opens the icon / presses Drive.
-- `getmntent`/`setmntent` (DJGPP) is the better enumerator: it **skips empty** A:/B:. Use it for the desktop disk icons.
+- Floppy icons from the BIOS equipment word (INT 11h / `biosequip`): `A:` if a floppy drive exists, `B:` only if the count is two or more. This does not read the disk.
+- CD-ROM letters from MSCDEX/SHSUCDX (`INT 2Fh AX=1500h` and `_is_cdrom_drive` / `AX=150Bh`). `getmntent` skips empty CDs the same way it skips empty floppies.
+- Other letters `'C'`..`'Z'` via `getmntent`/`setmntent`.
+- **Do not probe** floppy or CD media at startup: never call `_dos_getdiskfree` or `FA_LABEL` on `A:`/`B:` or CD-ROM letters. Disk space for those is reported as 0. Hard disks still use `_dos_getdiskfree`.
 - Size: `total = clusters * sectors_per_cluster * bytes_per_sector`. Watch `unsigned short` overflow on FAT16; use `unsigned long` intermediates. Large FAT32 volumes may saturate; clamp and show `****K` if overflow.
 - Current drive: `_dos_getdrive` / `_dos_setdrive`.
 - Listing: `opendir`/`readdir`/`closedir` (DJGPP POSIX) plus `stat`. Skip `.` and `..` in icon views (except the dialog “parent” is the popup). Optionally skip `volume label` entries (`FA_LABEL`).
@@ -962,7 +966,7 @@ typedef struct {
 
 **Linux (`plat_linux.c`):**
 
-- Volumes = subdirectories of `dosroot/` named `C`, `D`, … that exist. v1 ships `dosroot/C` (Infinite HD) and optionally `dosroot/D` (Saved HD).
+- Volumes = subdirectories of `dosroot/` named `A`…`Z` that exist. Ships `dosroot/C` and optionally `D`; `A`/`B`/`E`… appear if those directories exist. Volume name: `dosroot/C.VOL` (seeded `MS-DOS`).
 - `total_k`/`free_k`: `statvfs` on that directory.
 - **Sandbox:** `plat_init` stores `sandbox_root = realpath("dosroot")` (absolute, no trailing slash except `/`). `fs_realpath_in_sandbox(path, out)`:
   1. Join against `sandbox_root` if `path` is volume-relative (`C:/FOO`).
@@ -1020,9 +1024,10 @@ Press on an icon (desktop or folder window):
    - Desktop folder icon → `UI_DROP_DESK_FOLDER`.
    - Folder icon **inside** a folder window → `UI_DROP_FOLDER_ICON` (that folder is dest).
    - Folder window **content** (not an icon, not chrome) → `UI_DROP_FOLDER_WIN` (that window’s path is dest).
-   - Otherwise `UI_DROP_NONE` (no invert; release = cancel).
+   - Empty desktop (below menu bar, not on a window or icon) → `UI_DROP_DESKTOP` (`DESKTOP` folder).
+   - Otherwise `UI_DROP_NONE` (no invert; release = cancel). Desktop **file** icons are not drop targets.
 5. Drop on a target that is **inside the source selection** (folder onto itself) → Alert “Cannot copy a folder into itself.”
-6. **Move vs copy** (Key Decision 21): no modifier → **move** if `src_volume == dest_volume`, else **copy**. Ctrl at drop → force copy. Drop on Trash → delete (Confirm), never copy.
+6. **Move vs copy** (Key Decision 21): no modifier → **move** if `src_volume == dest_volume`, else **copy**. Ctrl at drop → force copy. Drop on Trash → delete (Confirm), never copy. Drop on empty desktop → dest is `DESKTOP`; if every source already lives there, cancel.
 7. File → **Copy To…** / **Move To…** are the non-drag commands (Open dialog in choose-folder mode). There is no Edit-menu Copy of files.
 
 Info strip format (Files Window.png):
@@ -1079,7 +1084,7 @@ The checked item is the frontmost folder window’s mode/sort. Desktop frontmost
 - Modal dialog → dialog keys only.
 - Menu open → menu keys.
 - Else if a **folder window** is frontmost → walk that window’s contents (icon grid order L→R, T→B; or list sort order).
-- Else (**desktop** focused, `active_win == -1`) → walk desktop icons in column order (top to bottom: System Tools … Trash).
+- Else (**desktop** focused, `active_win == -1`) → walk desktop icons in column order (volumes, then `DESKTOP` items, Trash last).
 
 Clicking the desktop (not an icon) focuses the desktop (`active_win = -1`) without necessarily changing selection. Clicking a folder window focuses it (click-to-activate; first click does not also open).
 
@@ -1095,7 +1100,7 @@ Clicking the desktop (not an icon) focuses the desktop (`active_win = -1`) witho
 | Tab | **Skipped in v1** (no cycle among windows). |
 | Type-to-select | **Skipped in v1** (no prefix match). |
 
-Empty folder / empty desktop: arrows no-op (beep optional, prefer silent). If nothing is selected, the first arrow selects the first item in walk order (desktop: System Tools; folder: first in grid/sort).
+Empty folder / empty desktop: arrows no-op (beep optional, prefer silent). If nothing is selected, the first arrow selects the first item in walk order (desktop: first volume or first `DESKTOP` item; folder: first in grid/sort).
 
 ### Operations
 
@@ -1831,4 +1836,4 @@ Incremental, independently reviewable PRs mapped onto Steps 1–4. No PR dumps t
 - **Depends on:** PR14
 - **Description:** Typing, clipboard, always-CRLF save. About box with real DPMI/host stats, no Apple marks; credits TBD. Step 4 acceptance. Tag `v1`.
 
-**Suggested follow-ups (not v1):** Chicago-like original `.fnt`; real Trash directory; I-beam cursor; ancestor path popup; XOR-outline window drag; Yes-to-all overwrite; type-to-select; Tab among windows; run EXE with Confirm; VESA 800×600 optional.
+**Suggested follow-ups (not v1):** Chicago-like original `.fnt`; real Trash directory; I-beam cursor; ancestor path popup; XOR-outline window drag; Yes-to-all overwrite; type-to-select; Tab among windows; run EXE with Confirm; VESA 800×600 optional. Live desktop (KD 29) is implemented post-v1.

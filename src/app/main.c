@@ -159,6 +159,7 @@ main(int argc, char **argv)
     GrEvent ev;
     UiState *ui;
 
+    plat_set_exe(argv[0]);
     if (plat_init() != 0) {
         fprintf(stderr, "DOS Finder: plat_init failed\n");
         return 1;

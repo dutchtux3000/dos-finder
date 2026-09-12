@@ -5,6 +5,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #ifdef __DJGPP__
+#include <bios.h>
+#include <dir.h>
 #include <dos.h>
 #include <mntent.h>
 #include <go32.h>
@@ -12,10 +14,70 @@
 #endif
 #include "platform/plat.h"
 
+static char g_install[PLAT_PATH_N] = "C:/";
+
 int
 plat_init_ex(const char *dosroot)
 {
     (void)dosroot;
+    return 0;
+}
+
+void
+plat_set_exe(const char *argv0)
+{
+    char full[PLAT_PATH_N];
+    char *slash;
+    int i, len;
+
+    strcpy(g_install, "C:/");
+    if (argv0 != NULL && argv0[0] != '\0') {
+#ifdef __DJGPP__
+        _fixpath(argv0, full);
+#else
+        strncpy(full, argv0, sizeof(full) - 1);
+        full[sizeof(full) - 1] = '\0';
+#endif
+    } else if (getcwd(full, sizeof(full)) == NULL) {
+        return;
+    }
+    for (i = 0; full[i]; i++) {
+        if (full[i] == '\\') {
+            full[i] = '/';
+        }
+    }
+    if (argv0 != NULL && argv0[0] != '\0') {
+        slash = strrchr(full, '/');
+        if (slash != NULL && slash != full) {
+            *slash = '\0';
+        }
+    }
+    if (!((full[0] >= 'A' && full[0] <= 'Z')
+          || (full[0] >= 'a' && full[0] <= 'z'))
+        || full[1] != ':') {
+        return;
+    }
+    len = (int)strlen(full);
+    if (len >= PLAT_PATH_N) {
+        len = PLAT_PATH_N - 1;
+    }
+    memcpy(g_install, full, (size_t)len);
+    g_install[len] = '\0';
+    g_install[0] = (char)toupper((unsigned char)g_install[0]);
+    if (g_install[2] == '\0') {
+        g_install[2] = '/';
+        g_install[3] = '\0';
+    }
+}
+
+int
+plat_install_dir(char *logical, int n)
+{
+    if (logical == NULL || n < 4) {
+        return -1;
+    }
+    strncpy(logical, g_install, (size_t)n - 1);
+    logical[n - 1] = '\0';
     return 0;
 }
 
@@ -150,6 +212,84 @@ plat_host_path(const char *logical, char *host, int n)
     return 0;
 }
 
+static int
+drive_listed(const char *letters, int n, char L)
+{
+    int i;
+    for (i = 0; i < n; i++) {
+        if (letters[i] == L) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int
+add_drive(char *letters, int *n, int max, char L)
+{
+    if (*n >= max || drive_listed(letters, *n, L)) {
+        return 0;
+    }
+    letters[(*n)++] = L;
+    return 1;
+}
+
+static int
+drive_is_cdrom(int letter)
+{
+    letter = toupper((unsigned char)letter);
+    if (letter < 'A' || letter > 'Z') {
+        return 0;
+    }
+    return _is_cdrom_drive(letter - 'A' + 1);
+}
+
+static void
+add_cdrom_drives(char *letters, int *n, int max)
+{
+    __dpmi_regs r;
+    int i, ncd, first;
+    char L;
+
+    /* MSCDEX/SHSUCDX: INT 2Fh AX=1500h, no media access. */
+    memset(&r, 0, sizeof(r));
+    r.x.ax = 0x1500;
+    r.x.bx = 0;
+    __dpmi_int(0x2f, &r);
+    ncd = (int)r.x.bx;
+    first = (int)r.x.cx;
+    if (ncd > 0 && ncd <= 26 && first >= 0 && first <= 25) {
+        for (i = 0; i < ncd; i++) {
+            L = (char)('A' + first + i);
+            if (L >= 'C' && L <= 'Z') {
+                add_drive(letters, n, max, L);
+            }
+        }
+    }
+    /* Per-drive check (AX=150Bh) catches non-contiguous letters. */
+    for (L = 'C'; L <= 'Z'; L++) {
+        if (drive_is_cdrom(L)) {
+            add_drive(letters, n, max, L);
+        }
+    }
+}
+
+static void
+sort_letters(char *letters, int n)
+{
+    int i, j;
+    char t;
+    for (i = 0; i < n; i++) {
+        for (j = i + 1; j < n; j++) {
+            if (letters[j] < letters[i]) {
+                t = letters[i];
+                letters[i] = letters[j];
+                letters[j] = t;
+            }
+        }
+    }
+}
+
 int
 plat_list_drives(char *letters, int max)
 {
@@ -158,18 +298,38 @@ plat_list_drives(char *letters, int max)
     FILE *fp;
     struct mntent *mnt;
     char L;
+    unsigned eq;
+    int nflop;
+
+    /* INT 11h equipment word: floppy count without touching media.
+     * getmntent skips empty A:/B: because it reads the BPB. */
+    eq = (unsigned)biosequip();
+    if (eq & 1u) {
+        nflop = (int)(((eq >> 6) & 3u) + 1u);
+    } else {
+        nflop = 0;
+    }
+    if (nflop >= 1) {
+        add_drive(letters, &n, max, 'A');
+    }
+    if (nflop >= 2) {
+        add_drive(letters, &n, max, 'B');
+    }
+
     fp = setmntent("", "r");
     if (fp) {
         while ((mnt = getmntent(fp)) != NULL && n < max) {
             if (mnt->mnt_dir && mnt->mnt_dir[0] && mnt->mnt_dir[1] == ':') {
                 L = (char)toupper((unsigned char)mnt->mnt_dir[0]);
-                if (L >= 'C' && L <= 'Z') {
-                    letters[n++] = L;
+                if (L >= 'A' && L <= 'Z') {
+                    add_drive(letters, &n, max, L);
                 }
             }
         }
         endmntent(fp);
     }
+    add_cdrom_drives(letters, &n, max);
+    sort_letters(letters, n);
     if (n == 0 && n < max) {
         letters[n++] = 'C';
     }
@@ -187,6 +347,17 @@ plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k)
 #ifdef __DJGPP__
     struct diskfree_t df;
     unsigned long spc, bps, tot, fr;
+    letter = toupper((unsigned char)letter);
+    /* Floppy and CD-ROM: show the icon, do not touch media. */
+    if (letter == 'A' || letter == 'B' || drive_is_cdrom(letter)) {
+        if (total_k) {
+            *total_k = 0;
+        }
+        if (free_k) {
+            *free_k = 0;
+        }
+        return 0;
+    }
     if (_dos_getdiskfree((unsigned)(letter - 'A' + 1), &df) != 0) {
         if (total_k) {
             *total_k = 0;
@@ -215,6 +386,64 @@ plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k)
     if (free_k) {
         *free_k = 0;
     }
+    return -1;
+#endif
+}
+
+int
+plat_volume_label(int letter, char *out, int n)
+{
+#ifdef __DJGPP__
+    struct ffblk ff;
+    char spec[8], tmp[16];
+    char *dot;
+    int len;
+
+    if (out != NULL && n > 0) {
+        out[0] = '\0';
+    }
+    if (out == NULL || n < 2) {
+        return -1;
+    }
+    letter = toupper((unsigned char)letter);
+    /* findfirst on floppy/CD with no media: hang or Abort/Retry. */
+    if (letter == 'A' || letter == 'B' || drive_is_cdrom(letter)) {
+        return -1;
+    }
+    spec[0] = (char)letter;
+    spec[1] = ':';
+    spec[2] = '/';
+    spec[3] = '*';
+    spec[4] = '.';
+    spec[5] = '*';
+    spec[6] = '\0';
+    if (findfirst(spec, &ff, FA_LABEL) != 0) {
+        return -1;
+    }
+    strncpy(tmp, ff.ff_name, sizeof(tmp) - 1);
+    tmp[sizeof(tmp) - 1] = '\0';
+    dot = strchr(tmp, '.');
+    if (dot != NULL) {
+        memmove(dot, dot + 1, strlen(dot));
+    }
+    len = (int)strlen(tmp);
+    while (len > 0 && tmp[len - 1] == ' ') {
+        tmp[--len] = '\0';
+    }
+    if (tmp[0] == '\0') {
+        return -1;
+    }
+    strncpy(out, tmp, (size_t)n - 1);
+    out[n - 1] = '\0';
+    if ((int)strlen(out) > 11) {
+        out[11] = '\0';
+    }
+    return 0;
+#else
+    if (out != NULL && n > 0) {
+        out[0] = '\0';
+    }
+    (void)letter;
     return -1;
 #endif
 }

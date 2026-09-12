@@ -44,7 +44,14 @@ or trademarks. Keep the DF monogram (not a fruit) and original 1-bit icons.
 
 ## Features (from the v1 follow-up list)
 
-- [ ] **Live desktop: drives plus a Desktop folder.** Show every present
+- [ ] **Boot screen with status.** Show a startup screen after graphics
+      mode is up, with a short status line for each step (set video
+      mode, sandbox/volumes, load icons and cursors, scan Desktop
+      folder, build the desktop). Stay on that screen until the Finder
+      is ready to draw the desktop, then dismiss it. Keep it 1-bit
+      homage chrome (no Apple marks).
+
+- [x] **Live desktop: drives plus a Desktop folder.** Show every present
       volume as a disk icon (not only hardcoded `C:` / `D:`). Let the
       user put files and folders on the desktop; those items come from a
       `DESKTOP` directory in the Finder installation folder (the

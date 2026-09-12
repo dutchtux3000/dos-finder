@@ -64,6 +64,9 @@ int  fs_volume_count(void);
 const Volume *fs_volume_at(int i);
 const Volume *fs_volume_letter(int letter);
 int  fs_volume_of(const char *logical);
+int  fs_desktop_path(char *out, int n);
+int  fs_ensure_desktop(void);
+int  fs_list_dir(const char *logical, FolderEntry *ents, int max, int *n);
 
 int  fs_join(char *out, int n, const char *dir, const char *name);
 int  fs_parent(const char *path, char *out, int n);

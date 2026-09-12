@@ -44,7 +44,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 20. **Application license.** GPL-2.0-or-later. Name MGRX.
 
-21. **Icon drag-and-drop is primary copy/move.** 4 px threshold; unselected-first; move same volume / copy across; Ctrl=copy; Trash=delete after Confirm.
+21. **Icon drag-and-drop is primary copy/move.** 4 px threshold; unselected-first; move same volume / copy across; Ctrl=copy; Trash=delete after Confirm. Empty desktop drops into `DESKTOP` (KD 29).
 
 22. **File menu visual delta.** Chrome/metrics match `Menu.png`, not item-for-item. DOS extras appended. Get Privileges / Page Setup / Print Catalog omitted.
 
@@ -59,6 +59,8 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 27. **Product name locked** as KD1 (user 2026-08-28).
 
 28. **Font in v1 is `GrFont_PC8x14`.** Chicago-like `.fnt` later, not a Step 2 blocker. **User decision 2026-08-28.**
+
+29. **Live desktop.** Volumes + `DESKTOP` folder next to `FINDER.EXE` (Linux: `C:/DESKTOP`). First-run seed `WELCOME.TXT` only. Volume captions from the disk label (`C: (MS-DOS)`). A:/B: shown if listed, never probed. Trash chrome. Volume icons open-only. **Post-v1, 2026-09-12.**
 
 ## Open Questions
 

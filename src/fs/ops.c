@@ -381,6 +381,46 @@ fs_mkdir_newfolder(const char *dir, char *created, int n)
 }
 
 int
+fs_ensure_desktop(void)
+{
+    char desk[FS_PATH_N], host[PLAT_PATH_N];
+    char install[FS_PATH_N], welcome[FS_PATH_N];
+    struct stat st;
+    int e, created;
+    char *srcs[1];
+
+    if (fs_desktop_path(desk, (int)sizeof(desk)) != 0) {
+        return -1;
+    }
+    e = host_of(desk, host, (int)sizeof(host));
+    if (e != 0) {
+        return e;
+    }
+    created = 0;
+    if (stat(host, &st) != 0) {
+        e = plat_mkdir(host);
+        if (e != 0) {
+            if (stat(host, &st) == 0 && S_ISDIR(st.st_mode)) {
+                return 0;
+            }
+            return e;
+        }
+        created = 1;
+    } else if (!S_ISDIR(st.st_mode)) {
+        return ENOTDIR;
+    }
+    if (created) {
+        if (plat_install_dir(install, (int)sizeof(install)) == 0
+            && fs_join(welcome, (int)sizeof(welcome), install, "WELCOME.TXT") == 0
+            && fs_exists(welcome)) {
+            srcs[0] = welcome;
+            fs_copy(srcs, 1, desk, 0, NULL);
+        }
+    }
+    return 0;
+}
+
+int
 fs_duplicate_name(const char *dir, const char *name, char *out, int n)
 {
     char stem[9], ext[4], cand[16], path[FS_PATH_N];

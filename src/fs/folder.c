@@ -97,21 +97,23 @@ fs_model_layout_xy(FolderModel *m, int pad, int cell_w, int cell_h, int content_
     }
 }
 
-int
-fs_model_reload(FolderModel *m)
+static int
+fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
 {
     char host[PLAT_PATH_N];
     DIR *dp;
     struct dirent *de;
     struct stat st;
     char child[FS_PATH_N], hchild[PLAT_PATH_N];
-    int err, n, trunc;
-    const Volume *vol;
+    int err, n, trunc, nl;
 
-    if (m == NULL) {
+    if (out_n) {
+        *out_n = 0;
+    }
+    if (logical == NULL || ents == NULL || max < 0) {
         return -1;
     }
-    err = plat_host_path(m->path, host, (int)sizeof(host));
+    err = plat_host_path(logical, host, (int)sizeof(host));
     if (err != 0) {
         return err;
     }
@@ -126,44 +128,67 @@ fs_model_reload(FolderModel *m)
             || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
             continue;
         }
-        if (n >= FS_MAX_ENTRIES) {
+        if (n >= max) {
             trunc = 1;
             break;
         }
-        if (fs_join(child, (int)sizeof(child), m->path, de->d_name) != 0) {
+        if (fs_join(child, (int)sizeof(child), logical, de->d_name) != 0) {
             continue;
         }
-        memset(&m->ents[n], 0, sizeof(m->ents[n]));
-        {
-            int nl;
-            nl = (int)strlen(de->d_name);
-            if (nl > 31) {
-                nl = 31;
-            }
-            memcpy(m->ents[n].label, de->d_name, (size_t)nl);
-            m->ents[n].label[nl] = '\0';
-            if (nl > 12) {
-                nl = 12;
-            }
-            memcpy(m->ents[n].name83, de->d_name, (size_t)nl);
-            m->ents[n].name83[nl] = '\0';
+        memset(&ents[n], 0, sizeof(ents[n]));
+        nl = (int)strlen(de->d_name);
+        if (nl > 31) {
+            nl = 31;
         }
-        m->ents[n].attr = 0;
-        m->ents[n].size = 0;
-        m->ents[n].mtime = 0;
+        memcpy(ents[n].label, de->d_name, (size_t)nl);
+        ents[n].label[nl] = '\0';
+        if (nl > 12) {
+            nl = 12;
+        }
+        memcpy(ents[n].name83, de->d_name, (size_t)nl);
+        ents[n].name83[nl] = '\0';
+        ents[n].attr = 0;
+        ents[n].size = 0;
+        ents[n].mtime = 0;
         if (plat_host_path(child, hchild, (int)sizeof(hchild)) == 0
             && stat(hchild, &st) == 0) {
             if (S_ISDIR(st.st_mode)) {
-                m->ents[n].attr |= FS_ATTR_DIR;
+                ents[n].attr |= FS_ATTR_DIR;
             }
-            m->ents[n].size = (unsigned long)st.st_size;
-            m->ents[n].mtime = (unsigned long)st.st_mtime;
+            ents[n].size = (unsigned long)st.st_size;
+            ents[n].mtime = (unsigned long)st.st_mtime;
         }
         n++;
     }
     closedir(dp);
+    if (out_n) {
+        *out_n = n;
+    }
+    return trunc ? FS_ERR_TOOMANY : 0;
+}
+
+int
+fs_list_dir(const char *logical, FolderEntry *ents, int max, int *n)
+{
+    return fill_dir_ents(logical, ents, max, n);
+}
+
+int
+fs_model_reload(FolderModel *m)
+{
+    int err, n;
+    const Volume *vol;
+
+    if (m == NULL) {
+        return -1;
+    }
+    err = fill_dir_ents(m->path, m->ents, FS_MAX_ENTRIES, &n);
+    if (err != 0 && err != FS_ERR_TOOMANY) {
+        m->n = 0;
+        return err;
+    }
     m->n = n;
-    m->truncated = trunc;
+    m->truncated = (err == FS_ERR_TOOMANY);
     vol = fs_volume_letter(fs_volume_of(m->path));
     if (vol) {
         m->disk_total_k = vol->total_k;
@@ -178,7 +203,7 @@ fs_model_reload(FolderModel *m)
     if (m->anchor >= m->n) {
         m->anchor = m->primary;
     }
-    return trunc ? FS_ERR_TOOMANY : 0;
+    return err;
 }
 
 FolderModel *

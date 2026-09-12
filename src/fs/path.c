@@ -13,6 +13,16 @@ fs_volume_of(const char *logical)
 }
 
 int
+fs_desktop_path(char *out, int n)
+{
+    char install[FS_PATH_N];
+    if (plat_install_dir(install, (int)sizeof(install)) != 0) {
+        return -1;
+    }
+    return fs_join(out, n, install, "DESKTOP");
+}
+
+int
 fs_join(char *out, int n, const char *dir, const char *name)
 {
     int ld, ln;

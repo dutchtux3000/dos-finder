@@ -65,17 +65,56 @@ hooks(void)
     return h;
 }
 
+static int desk_has_file_sel(void);
+
+static FolderModel *
+folder_at(int idx)
+{
+    UiState *ui;
+    ui = ui_get();
+    if (idx < 0 || idx >= UI_MAX_WINDOWS) {
+        return NULL;
+    }
+    if (!ui->windows[idx].in_use || ui->windows[idx].kind != UI_WK_FOLDER) {
+        return NULL;
+    }
+    return (FolderModel *)ui->windows[idx].model;
+}
+
 static FolderModel *
 front_folder(void)
 {
     UiState *ui;
-    int f;
     ui = ui_get();
-    f = ui_window_front();
-    if (f < 0 || ui->windows[f].kind != UI_WK_FOLDER) {
-        return NULL;
+    /* Do not call ui_window_front() here: it overwrites desktop focus. */
+    return folder_at(ui->active_win);
+}
+
+void
+app_deselect_folders(void)
+{
+    UiState *ui;
+    FolderModel *m;
+    int i;
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_FOLDER
+            && ui->windows[i].model) {
+            m = (FolderModel *)ui->windows[i].model;
+            fs_model_clear_sel(m);
+        }
     }
-    return (FolderModel *)ui->windows[f].model;
+}
+
+void
+app_deselect_desktop(void)
+{
+    UiState *ui;
+    int i;
+    ui = ui_get();
+    for (i = 0; i < ui->ndesk; i++) {
+        ui->desk[i].selected = 0;
+    }
 }
 
 void
@@ -165,7 +204,16 @@ collect_sel(char **buf, int max)
     static char paths[64][FS_PATH_N];
     ui = ui_get();
     n = 0;
-    m = front_folder();
+    m = NULL;
+    if (ui->tracking == UI_TRACK_DRAG_ICON && ui->drag_from >= 0) {
+        m = folder_at(ui->drag_from);
+    } else if (ui->tracking == UI_TRACK_DRAG_ICON && ui->drag_from == -1) {
+        m = NULL;
+    } else if (desk_has_file_sel()) {
+        m = NULL;
+    } else {
+        m = front_folder();
+    }
     if (m) {
         for (i = 0; i < m->n && n < max && n < 64; i++) {
             if (m->ents[i].selected) {
@@ -177,13 +225,66 @@ collect_sel(char **buf, int max)
         return n;
     }
     for (i = 0; i < ui->ndesk && n < max && n < 64; i++) {
-        if (ui->desk[i].selected && ui->desk[i].path[0] && !ui->desk[i].is_trash) {
+        if (ui->desk[i].selected && ui->desk[i].path[0]
+            && !ui->desk[i].is_trash && !ui->desk[i].volume) {
             strncpy(paths[n], ui->desk[i].path, FS_PATH_N - 1);
+            paths[n][FS_PATH_N - 1] = '\0';
             buf[n] = paths[n];
             n++;
         }
     }
     return n;
+}
+
+static int
+desk_has_volume_sel(void)
+{
+    UiState *ui;
+    int i;
+    ui = ui_get();
+    for (i = 0; i < ui->ndesk; i++) {
+        if (ui->desk[i].selected && ui->desk[i].volume) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int
+desk_has_file_sel(void)
+{
+    UiState *ui;
+    int i;
+    ui = ui_get();
+    for (i = 0; i < ui->ndesk; i++) {
+        if (ui->desk[i].selected && ui->desk[i].path[0]
+            && !ui->desk[i].is_trash && !ui->desk[i].volume) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void
+desk_select_path(const char *path)
+{
+    UiState *ui;
+    int i;
+    ui = ui_get();
+    for (i = 0; i < ui->ndesk; i++) {
+        ui->desk[i].selected = 0;
+    }
+    if (path == NULL || path[0] == '\0') {
+        return;
+    }
+    for (i = 0; i < ui->ndesk; i++) {
+        if (plat_pathcasecmp(ui->desk[i].path, path) == 0) {
+            ui->desk[i].selected = 1;
+            break;
+        }
+    }
+    app_deselect_folders();
+    ui_mark_dirty();
 }
 
 void
@@ -206,7 +307,7 @@ app_open_selection(void)
     ui = ui_get();
     opened = 0;
     for (i = 0; i < ui->ndesk; i++) {
-        if (ui->desk[i].selected && (ui->desk[i].is_folder || ui->desk[i].volume)) {
+        if (ui->desk[i].selected) {
             app_open_desk_icon(i);
             opened = 1;
         }
@@ -227,98 +328,128 @@ void
 app_new_folder(void)
 {
     FolderModel *m;
-    char created[16], path[FS_PATH_N];
+    char created[16], path[FS_PATH_N], dir[FS_PATH_N];
     int e, i;
     m = front_folder();
-    if (m == NULL) {
+    if (m) {
+        strncpy(dir, m->path, FS_PATH_N - 1);
+        dir[FS_PATH_N - 1] = '\0';
+    } else if (fs_desktop_path(dir, (int)sizeof(dir)) != 0) {
         ui_alert("Open a folder to create a new folder.");
         return;
     }
-    e = fs_mkdir_newfolder(m->path, created, (int)sizeof(created));
+    e = fs_mkdir_newfolder(dir, created, (int)sizeof(created));
     if (e != 0) {
         ui_alert(fs_err_text(e));
         return;
     }
-    fs_model_reload(m);
-    for (i = 0; i < m->n; i++) {
-        if (plat_pathcasecmp(m->ents[i].label, created) == 0) {
-            fs_model_clear_sel(m);
-            m->ents[i].selected = 1;
-            m->primary = i;
-            m->anchor = i;
-            break;
+    app_refresh_folders();
+    if (m) {
+        for (i = 0; i < m->n; i++) {
+            if (plat_pathcasecmp(m->ents[i].label, created) == 0) {
+                fs_model_clear_sel(m);
+                m->ents[i].selected = 1;
+                m->primary = i;
+                m->anchor = i;
+                break;
+            }
+        }
+    } else if (fs_join(path, (int)sizeof(path), dir, created) == 0) {
+        desk_select_path(path);
+    }
+}
+
+static int
+duplicate_in_dir(const char *dir, const char *src, const char *src_name,
+                 char *out_path, int out_n)
+{
+    char destname[16], tmpdir[FS_PATH_N], tmpname[16];
+    char copied[FS_PATH_N], finalp[FS_PATH_N];
+    char hosts[PLAT_PATH_N], hostd[PLAT_PATH_N];
+    char *srcs[1];
+    char *del[1];
+    FsHooks h;
+    int e;
+
+    e = fs_duplicate_name(dir, src_name, destname, (int)sizeof(destname));
+    if (e != 0) {
+        return e;
+    }
+    e = fs_mkdir_newfolder(dir, tmpname, (int)sizeof(tmpname));
+    if (e != 0) {
+        return e;
+    }
+    fs_join(tmpdir, (int)sizeof(tmpdir), dir, tmpname);
+    srcs[0] = (char *)src;
+    h = hooks();
+    e = fs_copy(srcs, 1, tmpdir, 0, &h);
+    if (e == 0) {
+        fs_join(copied, (int)sizeof(copied), tmpdir, src_name);
+        fs_join(finalp, (int)sizeof(finalp), dir, destname);
+        if (plat_host_path(copied, hosts, (int)sizeof(hosts)) == 0
+            && plat_host_path(finalp, hostd, (int)sizeof(hostd)) == 0) {
+            rename(hosts, hostd);
+        }
+        del[0] = tmpdir;
+        fs_delete(del, 1, NULL);
+        if (out_path && out_n > 0) {
+            strncpy(out_path, finalp, (size_t)out_n - 1);
+            out_path[out_n - 1] = '\0';
         }
     }
-    app_refresh_folders();
-    (void)path;
+    return e;
 }
 
 void
 app_duplicate(void)
 {
     FolderModel *m;
-    char destname[16], dest[FS_PATH_N], src[FS_PATH_N];
-    char *srcs[1];
-    FsHooks h;
-    int e;
+    char src[FS_PATH_N], dir[FS_PATH_N], base[64], created[FS_PATH_N];
+    int e, i, on_desk;
     FolderEntry *pe;
+    UiState *ui;
+
+    created[0] = '\0';
+    on_desk = 0;
     m = front_folder();
-    if (m == NULL || (pe = fs_model_primary(m)) == NULL) {
-        ui_alert("Select an item to duplicate.");
-        return;
-    }
-    e = fs_duplicate_name(m->path, pe->label, destname, (int)sizeof(destname));
-    if (e != 0) {
-        ui_alert(fs_err_text(e));
-        return;
-    }
-    fs_join(src, (int)sizeof(src), m->path, pe->label);
-    fs_join(dest, (int)sizeof(dest), m->path, destname);
-    srcs[0] = src;
-    /* copy into same dir under new name: dest_dir is parent, but dest name is destname.
-       fs_copy uses basename of src. So copy then rename? Easier: copy to parent
-       would collide. Implement by copying to dest_dir after temporarily...
-       Use fs_copy to parent then we need custom dest name.
-       Workaround: copy_tree via dest_dir + destname: change fs_copy to use basename.
-       Duplicate: copy src to dest_dir with new name = destname.
-    */
-    {
-        /* copy into dest_dir, then rename C:/NAME to C:/NAME.001 if needed.
-           If source is A.TXT, copy creates dest_dir/A.TXT which exists.
-           So pass dest_dir as a unique temp... simpler path: dest_dir is parent,
-           but first rename isn't right.
-           Call fs_copy with dest_dir and then rename the copy.
-        */
-        char tmpdir[FS_PATH_N], tmpname[16];
-        e = fs_mkdir_newfolder(m->path, tmpname, (int)sizeof(tmpname));
-        if (e != 0) {
-            ui_alert(fs_err_text(e));
+    if (m) {
+        pe = fs_model_primary(m);
+        if (pe == NULL) {
+            ui_alert("Select an item to duplicate.");
             return;
         }
-        fs_join(tmpdir, (int)sizeof(tmpdir), m->path, tmpname);
-        srcs[0] = src;
-        h = hooks();
-        e = fs_copy(srcs, 1, tmpdir, 0, &h);
-        if (e == 0) {
-            char copied[FS_PATH_N], finalp[FS_PATH_N];
-            char hosts[PLAT_PATH_N], hostd[PLAT_PATH_N];
-            fs_join(copied, (int)sizeof(copied), tmpdir, pe->label);
-            fs_join(finalp, (int)sizeof(finalp), m->path, destname);
-            if (plat_host_path(copied, hosts, (int)sizeof(hosts)) == 0
-                && plat_host_path(finalp, hostd, (int)sizeof(hostd)) == 0) {
-                rename(hosts, hostd);
-            }
-            {
-                char *del[1];
-                del[0] = tmpdir;
-                fs_delete(del, 1, NULL);
+        fs_join(src, (int)sizeof(src), m->path, pe->label);
+        e = duplicate_in_dir(m->path, src, pe->label, created, (int)sizeof(created));
+    } else {
+        ui = ui_get();
+        src[0] = '\0';
+        for (i = 0; i < ui->ndesk; i++) {
+            if (ui->desk[i].selected && ui->desk[i].path[0]
+                && !ui->desk[i].is_trash && !ui->desk[i].volume) {
+                strncpy(src, ui->desk[i].path, FS_PATH_N - 1);
+                src[FS_PATH_N - 1] = '\0';
+                break;
             }
         }
-        if (e != 0 && e != FS_ERR_CANCEL) {
-            ui_alert(fs_err_text(e));
+        if (src[0] == '\0') {
+            ui_alert("Select an item to duplicate.");
+            return;
         }
+        if (fs_desktop_path(dir, (int)sizeof(dir)) != 0) {
+            ui_alert("Select an item to duplicate.");
+            return;
+        }
+        fs_basename(src, base, (int)sizeof(base));
+        e = duplicate_in_dir(dir, src, base, created, (int)sizeof(created));
+        on_desk = 1;
+    }
+    if (e != 0 && e != FS_ERR_CANCEL) {
+        ui_alert(fs_err_text(e));
     }
     app_refresh_folders();
+    if (e == 0 && on_desk && created[0]) {
+        desk_select_path(created);
+    }
 }
 
 void
@@ -329,7 +460,11 @@ app_delete_sel(void)
     FsHooks h;
     n = collect_sel(srcs, 64);
     if (n <= 0) {
-        ui_alert("Select items to delete.");
+        if (front_folder() == NULL && desk_has_volume_sel()) {
+            ui_alert("Cannot delete a disk.");
+        } else {
+            ui_alert("Select items to delete.");
+        }
         return;
     }
     if (ui_confirm("Delete the selected items?", "Cancel", "Delete") != 2) {
@@ -354,7 +489,11 @@ app_copy_to(int move)
     FsHooks h;
     n = collect_sel(srcs, 64);
     if (n <= 0) {
-        ui_alert(move ? "Select items to move." : "Select items to copy.");
+        if (front_folder() == NULL && desk_has_volume_sel()) {
+            ui_alert(move ? "Cannot move a disk." : "Cannot copy a disk.");
+        } else {
+            ui_alert(move ? "Select items to move." : "Select items to copy.");
+        }
         return;
     }
     if (!ui_pick_folder(dest, (int)sizeof(dest))) {
@@ -375,7 +514,10 @@ app_get_info(void)
 {
     FolderModel *m;
     FolderEntry *e;
+    UiState *ui;
+    UiDeskIcon *d;
     char path[FS_PATH_N], msg[240];
+    int i;
     m = front_folder();
     if (m && (e = fs_model_primary(m))) {
         fs_join(path, (int)sizeof(path), m->path, e->label);
@@ -383,6 +525,24 @@ app_get_info(void)
                 (e->attr & FS_ATTR_DIR) ? "Folder" : "File");
         ui_alert(msg);
         return;
+    }
+    ui = ui_get();
+    for (i = 0; i < ui->ndesk; i++) {
+        d = &ui->desk[i];
+        if (!d->selected || d->is_trash) {
+            continue;
+        }
+        if (d->volume) {
+            sprintf(msg, "%s\n%s\nVolume", d->label, d->path);
+            ui_alert(msg);
+            return;
+        }
+        if (d->path[0]) {
+            sprintf(msg, "%s\n%s", d->path,
+                    d->is_folder ? "Folder" : "File");
+            ui_alert(msg);
+            return;
+        }
     }
     ui_alert("Select an item.");
 }
@@ -399,6 +559,7 @@ app_select_all(void)
     }
     m = front_folder();
     if (m) {
+        app_deselect_desktop();
         for (i = 0; i < m->n; i++) {
             m->ents[i].selected = 1;
         }
@@ -409,6 +570,7 @@ app_select_all(void)
         return;
     }
     ui = ui_get();
+    app_deselect_folders();
     for (i = 0; i < ui->ndesk; i++) {
         ui->desk[i].selected = 1;
     }
@@ -580,6 +742,7 @@ app_handle_key(GrEvent *ev)
             || k == GrKey_Up || k == GrKey_Down)) {
             idx = 0;
             fs_model_clear_sel(m);
+            app_deselect_desktop();
             m->ents[0].selected = 1;
             m->primary = 0;
             m->anchor = 0;
@@ -616,6 +779,7 @@ app_handle_key(GrEvent *ev)
                 m->primary = idx;
                 m->anchor = idx;
             }
+            app_deselect_desktop();
             ui_mark_dirty();
             return;
         }
@@ -639,6 +803,7 @@ app_handle_key(GrEvent *ev)
             }
             m->ents[nidx].selected = 1;
             m->primary = nidx;
+            app_deselect_desktop();
             ui_mark_dirty();
         }
         return;
@@ -652,6 +817,7 @@ app_handle_key(GrEvent *ev)
     }
     if (idx < 0 && ui->ndesk > 0 && (k == GrKey_Up || k == GrKey_Down
         || k == GrKey_Left || k == GrKey_Right)) {
+        app_deselect_folders();
         ui->desk[0].selected = 1;
         ui_mark_dirty();
         return;
@@ -662,6 +828,7 @@ app_handle_key(GrEvent *ev)
                 ui->desk[i].selected = 0;
             }
         }
+        app_deselect_folders();
         ui->desk[idx - 1].selected = 1;
         ui_mark_dirty();
     } else if (k == GrKey_Down && idx >= 0 && idx + 1 < ui->ndesk) {
@@ -670,6 +837,7 @@ app_handle_key(GrEvent *ev)
                 ui->desk[i].selected = 0;
             }
         }
+        app_deselect_folders();
         ui->desk[idx + 1].selected = 1;
         ui_mark_dirty();
     }
@@ -748,6 +916,14 @@ app_drag_update(int mx, int my)
             strncpy(ui->drop_path, m->path, UI_PATH_N - 1);
         }
     }
+    if (ui->drop_kind == UI_DROP_NONE && my >= UI_MENUBAR_H
+        && ui_window_at(mx, my) < 0) {
+        ui->drop_kind = UI_DROP_DESKTOP;
+        if (fs_desktop_path(ui->drop_path, UI_PATH_N) != 0) {
+            ui->drop_kind = UI_DROP_NONE;
+            ui->drop_path[0] = '\0';
+        }
+    }
     ui_mark_dirty();
 }
 
@@ -768,7 +944,25 @@ app_drag_drop(int mx, int my, int ctrl)
     n = collect_sel(srcs, 64);
     if (n <= 0) {
         ui->tracking = UI_TRACK_NONE;
+        ui->drag_from = -2;
         return;
+    }
+    if (ui->drop_kind == UI_DROP_DESKTOP) {
+        char parent[FS_PATH_N];
+        int i, all_here;
+        all_here = 1;
+        for (i = 0; i < n; i++) {
+            if (fs_parent(srcs[i], parent, (int)sizeof(parent)) != 0
+                || plat_pathcasecmp(parent, ui->drop_path) != 0) {
+                all_here = 0;
+                break;
+            }
+        }
+        if (all_here) {
+            ui->tracking = UI_TRACK_NONE;
+            ui->drag_from = -2;
+            return;
+        }
     }
     if (ui->drop_kind == UI_DROP_TRASH) {
         ui->tracking = UI_TRACK_NONE;
@@ -823,6 +1017,7 @@ app_marquee_end(int mx, int my)
         ui->tracking = UI_TRACK_NONE;
         return;
     }
+    app_deselect_desktop();
     x0 = ui->track_orig_x;
     y0 = ui->track_orig_y;
     x1 = mx;

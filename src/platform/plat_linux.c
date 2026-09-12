@@ -105,6 +105,9 @@ plat_init_ex(const char *dosroot)
             "- Use Ctrl as Command. Alt opens the menus.\r\n"
             "- Save writes CRLF so the file round-trips to DOS.\r\n");
     }
+    if (join2(tmp, (int)sizeof(tmp), g_sandbox, "C.VOL") == 0) {
+        ensure_file(tmp, "MS-DOS\r\n");
+    }
     return 0;
 }
 
@@ -112,6 +115,25 @@ int
 plat_init(void)
 {
     return plat_init_ex("dosroot");
+}
+
+void
+plat_set_exe(const char *argv0)
+{
+    (void)argv0;
+}
+
+int
+plat_install_dir(char *logical, int n)
+{
+    if (logical == NULL || n < 4) {
+        return -1;
+    }
+    logical[0] = 'C';
+    logical[1] = ':';
+    logical[2] = '/';
+    logical[3] = '\0';
+    return 0;
 }
 
 void
@@ -268,7 +290,7 @@ plat_list_drives(char *letters, int max)
     int n, L;
     n = 0;
     let[1] = '\0';
-    for (L = 'C'; L <= 'Z' && n < max; L++) {
+    for (L = 'A'; L <= 'Z' && n < max; L++) {
         let[0] = (char)L;
         if (join2(path, (int)sizeof(path), g_sandbox, let) != 0) {
             continue;
@@ -309,6 +331,59 @@ plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k)
     }
     if (free_k) {
         *free_k = (b / 1024ul) * fr + ((b % 1024ul) * fr) / 1024ul;
+    }
+    return 0;
+}
+
+int
+plat_volume_label(int letter, char *out, int n)
+{
+    char path[PLAT_PATH_N], name[8], buf[32];
+    FILE *fp;
+    int i, len;
+
+    if (out != NULL && n > 0) {
+        out[0] = '\0';
+    }
+    if (out == NULL || n < 2) {
+        return -1;
+    }
+    letter = toupper((unsigned char)letter);
+    name[0] = (char)letter;
+    name[1] = '.';
+    name[2] = 'V';
+    name[3] = 'O';
+    name[4] = 'L';
+    name[5] = '\0';
+    if (join2(path, (int)sizeof(path), g_sandbox, name) != 0) {
+        return -1;
+    }
+    fp = fopen(path, "rb");
+    if (fp == NULL) {
+        return -1;
+    }
+    if (fgets(buf, (int)sizeof(buf), fp) == NULL) {
+        fclose(fp);
+        return -1;
+    }
+    fclose(fp);
+    len = (int)strlen(buf);
+    while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r'
+           || buf[len - 1] == ' ')) {
+        buf[--len] = '\0';
+    }
+    i = 0;
+    while (buf[i] == ' ') {
+        i++;
+    }
+    if (buf[i] == '\0' || strchr(buf + i, '/') != NULL
+        || strchr(buf + i, '\\') != NULL) {
+        return -1;
+    }
+    strncpy(out, buf + i, (size_t)n - 1);
+    out[n - 1] = '\0';
+    if ((int)strlen(out) > 11) {
+        out[11] = '\0';
     }
     return 0;
 }
