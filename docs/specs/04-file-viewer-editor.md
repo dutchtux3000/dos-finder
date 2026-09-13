@@ -40,7 +40,7 @@ Tips
 - Cap: `min(512 KiB, plat_mem_remaining() / 4)`. Too large → Alert; no truncated load.
 - Load: accept CR / LF / CRLF; normalize internally to LF.
 - Save: **always CRLF**. Save As uses SFPutFile; default `UNTITLED.TXT`; 8.3 field.
-- Dirty close/Quit: Confirm Save / Don’t Save / Cancel.
+- Dirty close: Confirm Save / Don’t Save / Cancel. Quit is on the Apple menu (Ctrl+Q); Confirm “Are you sure you want to quit?” then dirty-document Confirm if needed.
 
 ## Editing
 

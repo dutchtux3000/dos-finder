@@ -21,6 +21,8 @@ fs_err_text(int err)
         return "Cannot copy a folder into itself.";
     case FS_ERR_TOOMANY:
         return "This folder has too many items (showing 512).";
+    case FS_ERR_BADNAME:
+        return "That name is not valid.";
     case ENOENT:
         return "The item could not be found.";
     case EACCES:

@@ -547,6 +547,54 @@ fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk
 }
 
 int
+fs_rename(const char *src, const char *new_name)
+{
+    char parent[FS_PATH_N], dest[FS_PATH_N], base[64];
+    char hs[PLAT_PATH_N], hd[PLAT_PATH_N];
+    int e, same;
+
+    if (src == NULL || src[0] == '\0' || new_name == NULL || new_name[0] == '\0') {
+        return FS_ERR_BADNAME;
+    }
+    if (strchr(new_name, '/') != NULL || strchr(new_name, '\\') != NULL
+        || strchr(new_name, ':') != NULL) {
+        return FS_ERR_BADNAME;
+    }
+    if (!fs_valid_83(new_name)) {
+        return FS_ERR_BADNAME;
+    }
+    if (src[1] == ':' && (src[2] == '/' || src[2] == '\\') && src[3] == '\0') {
+        return EINVAL;
+    }
+    if (fs_parent(src, parent, (int)sizeof(parent)) != 0) {
+        return FS_ERR_BADNAME;
+    }
+    if (fs_join(dest, (int)sizeof(dest), parent, new_name) != 0) {
+        return -1;
+    }
+    fs_basename(src, base, (int)sizeof(base));
+    if (strcmp(base, new_name) == 0) {
+        return 0;
+    }
+    e = host_of(src, hs, (int)sizeof(hs));
+    if (e != 0) {
+        return e;
+    }
+    e = host_of(dest, hd, (int)sizeof(hd));
+    if (e != 0) {
+        return e;
+    }
+    same = (plat_pathcasecmp(src, dest) == 0);
+    if (!same && fs_exists(dest)) {
+        return EEXIST;
+    }
+    if (rename(hs, hd) != 0) {
+        return errno ? errno : EACCES;
+    }
+    return 0;
+}
+
+int
 fs_delete(char *const *srcs, int nsrc, FsHooks *hk)
 {
     unsigned long bytes, nfiles, ndirs, nd, nt;

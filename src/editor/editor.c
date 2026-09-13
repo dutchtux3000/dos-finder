@@ -626,7 +626,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         ui_mark_dirty();
         return;
     }
-    if (k == GrKey_Delete) {
+    if (k == GrKey_Delete || k == GrKey_Control_Backspace) {
         lo = editor_sel_lo(d);
         hi = editor_sel_hi(d);
         if (hi > lo) {

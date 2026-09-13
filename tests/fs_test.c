@@ -147,6 +147,24 @@ main(void)
     expect(m != NULL && m->n >= 2, "list C:/");
     fs_model_release(m);
 
+    expect(fs_valid_83("A.TXT") && fs_valid_83("NEWFOLDR")
+           && fs_valid_83("HELLO.C"), "valid 8.3 names");
+    expect(!fs_valid_83("") && !fs_valid_83("ABCDEFGHI")
+           && !fs_valid_83("A.BCDE") && !fs_valid_83("A.")
+           && !fs_valid_83(".A") && !fs_valid_83("A B")
+           && !fs_valid_83("A/B"), "reject bad 8.3 names");
+
+    e = fs_rename("C:/A.TXT", "B.TXT");
+    expect(e == 0 && fs_exists("C:/B.TXT") && !fs_exists("C:/A.TXT"),
+           "rename file A.TXT to B.TXT");
+    e = fs_rename("C:/B.TXT", "NEWFOLDR");
+    expect(e == EEXIST, "rename onto existing name fails");
+    e = fs_rename("C:/B.TXT", "not valid");
+    expect(e == FS_ERR_BADNAME, "rename rejects invalid name");
+    e = fs_rename("C:/NEWFOLD1", "RENAMED");
+    expect(e == 0 && fs_is_dir("C:/RENAMED") && !fs_is_dir("C:/NEWFOLD1"),
+           "rename folder");
+
     srcs[0] = "C:/NEWFOLDR";
     e = fs_copy(srcs, 1, "C:/NEWFOLDR", 0, NULL);
     expect(e == FS_ERR_SELF, "copy into self");

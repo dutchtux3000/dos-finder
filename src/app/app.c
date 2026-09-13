@@ -131,6 +131,12 @@ app_request_quit(void)
     UiState *ui;
     int i;
     ui = ui_get();
+    if (ui->dialog_open) {
+        return;
+    }
+    if (ui_confirm("Are you sure you want to quit?", "Cancel", "Quit") != 2) {
+        return;
+    }
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_DOCUMENT) {
             if (ui->windows[i].close_query
@@ -452,6 +458,171 @@ app_duplicate(void)
     }
 }
 
+static void
+rewrite_if_under(char *path, int n, const char *oldp, const char *newp)
+{
+    char tmp[FS_PATH_N], rest[FS_PATH_N];
+    int lo, lp;
+
+    if (path == NULL || path[0] == '\0' || oldp == NULL || newp == NULL || n < 2) {
+        return;
+    }
+    lo = (int)strlen(oldp);
+    lp = (int)strlen(path);
+    if (plat_pathcasecmp(path, oldp) == 0) {
+        strncpy(path, newp, (size_t)n - 1);
+        path[n - 1] = '\0';
+        return;
+    }
+    if (lp <= lo || lo >= FS_PATH_N) {
+        return;
+    }
+    memcpy(tmp, path, (size_t)lo);
+    tmp[lo] = '\0';
+    if (plat_pathcasecmp(tmp, oldp) != 0) {
+        return;
+    }
+    if (path[lo] != '/' && path[lo] != '\\') {
+        return;
+    }
+    strncpy(rest, path + lo, FS_PATH_N - 1);
+    rest[FS_PATH_N - 1] = '\0';
+    if ((int)strlen(newp) + (int)strlen(rest) >= n) {
+        return;
+    }
+    strcpy(path, newp);
+    strcat(path, rest);
+}
+
+static void
+retarget_open_items(const char *oldp, const char *newp)
+{
+    UiState *ui;
+    UiWindow *w;
+    FolderModel *m;
+    EditorDoc *d;
+    int i, n;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        w = &ui->windows[i];
+        if (!w->in_use || w->model == NULL) {
+            continue;
+        }
+        if (w->kind == UI_WK_FOLDER) {
+            m = (FolderModel *)w->model;
+            rewrite_if_under(m->path, FS_PATH_N, oldp, newp);
+            fs_basename(m->path, m->title, (int)sizeof(m->title));
+            n = (int)strlen(m->title);
+            if (n > UI_TITLE_N - 1) {
+                n = UI_TITLE_N - 1;
+            }
+            memcpy(w->title, m->title, (size_t)n);
+            w->title[n] = '\0';
+        } else if (w->kind == UI_WK_DOCUMENT) {
+            d = (EditorDoc *)w->model;
+            rewrite_if_under(d->path, (int)sizeof(d->path), oldp, newp);
+            if (d->path[0]) {
+                fs_basename(d->path, d->title, (int)sizeof(d->title));
+                n = (int)strlen(d->title);
+                if (d->dirty) {
+                    if (n > UI_TITLE_N - 2) {
+                        n = UI_TITLE_N - 2;
+                    }
+                    w->title[0] = '*';
+                    memcpy(w->title + 1, d->title, (size_t)n);
+                    w->title[n + 1] = '\0';
+                } else {
+                    if (n > UI_TITLE_N - 1) {
+                        n = UI_TITLE_N - 1;
+                    }
+                    memcpy(w->title, d->title, (size_t)n);
+                    w->title[n] = '\0';
+                }
+            }
+        }
+    }
+}
+
+static void
+select_renamed(FolderModel *m, int on_desk, const char *dest)
+{
+    char base[64];
+    int i;
+
+    if (on_desk) {
+        desk_select_path(dest);
+        return;
+    }
+    if (m == NULL) {
+        return;
+    }
+    fs_basename(dest, base, (int)sizeof(base));
+    fs_model_clear_sel(m);
+    for (i = 0; i < m->n; i++) {
+        if (plat_pathcasecmp(m->ents[i].label, base) == 0) {
+            m->ents[i].selected = 1;
+            m->primary = i;
+            m->anchor = i;
+            break;
+        }
+    }
+}
+
+void
+app_rename_sel(void)
+{
+    FolderModel *m;
+    char *srcs[64];
+    char src[FS_PATH_N], dest[FS_PATH_N], dir[FS_PATH_N];
+    char base[64], newname[UI_FIELD_N], desk[FS_PATH_N];
+    int n, e, on_desk;
+
+    n = collect_sel(srcs, 64);
+    if (n <= 0) {
+        if (front_folder() == NULL && desk_has_volume_sel()) {
+            ui_alert("Cannot rename a disk.");
+        } else {
+            ui_alert("Select an item to rename.");
+        }
+        return;
+    }
+    if (n > 1) {
+        ui_alert("Select only one item to rename.");
+        return;
+    }
+    strncpy(src, srcs[0], FS_PATH_N - 1);
+    src[FS_PATH_N - 1] = '\0';
+    if (fs_desktop_path(desk, (int)sizeof(desk)) == 0
+        && plat_pathcasecmp(src, desk) == 0) {
+        ui_alert("Cannot rename the Desktop folder.");
+        return;
+    }
+    fs_basename(src, base, (int)sizeof(base));
+    if (!ui_prompt("Rename this item:", "Rename", base, newname,
+                   (int)sizeof(newname))) {
+        return;
+    }
+    if (strcmp(base, newname) == 0) {
+        return;
+    }
+    e = fs_rename(src, newname);
+    if (e != 0) {
+        ui_alert(fs_err_text(e));
+        return;
+    }
+    if (fs_parent(src, dir, (int)sizeof(dir)) != 0
+        || fs_join(dest, (int)sizeof(dest), dir, newname) != 0) {
+        app_refresh_folders();
+        return;
+    }
+    retarget_open_items(src, dest);
+    m = front_folder();
+    on_desk = (m == NULL);
+    app_refresh_folders();
+    select_renamed(m, on_desk, dest);
+}
+
 void
 app_delete_sel(void)
 {
@@ -728,10 +899,6 @@ app_handle_key(GrEvent *ev)
     }
     if (k == GrKey_Return) {
         app_open_selection();
-        return;
-    }
-    if (k == GrKey_Delete || k == GrKey_BackSpace) {
-        app_delete_sel();
         return;
     }
     m = front_folder();

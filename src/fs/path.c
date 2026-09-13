@@ -118,6 +118,55 @@ fs_basename(const char *path, char *out, int n)
 }
 
 int
+fs_valid_83(const char *name)
+{
+    int i, stem, ext, seen_dot;
+    unsigned char c;
+
+    if (name == NULL || name[0] == '\0') {
+        return 0;
+    }
+    if (name[0] == '.' && (name[1] == '\0'
+        || (name[1] == '.' && name[2] == '\0'))) {
+        return 0;
+    }
+    stem = 0;
+    ext = 0;
+    seen_dot = 0;
+    for (i = 0; name[i] != '\0'; i++) {
+        c = (unsigned char)name[i];
+        if (c == '.') {
+            if (seen_dot || stem == 0) {
+                return 0;
+            }
+            seen_dot = 1;
+            continue;
+        }
+        if (c <= (unsigned char)' ' || c > 0x7E) {
+            return 0;
+        }
+        if (strchr("\"*+,/:;<=>?[]\\|", (int)c) != NULL) {
+            return 0;
+        }
+        if (seen_dot) {
+            ext++;
+            if (ext > 3) {
+                return 0;
+            }
+        } else {
+            stem++;
+            if (stem > 8) {
+                return 0;
+            }
+        }
+    }
+    if (seen_dot && ext == 0) {
+        return 0;
+    }
+    return stem >= 1;
+}
+
+int
 fs_is_text_name(const char *name)
 {
     const char *dot;

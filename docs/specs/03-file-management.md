@@ -28,6 +28,7 @@ Arrows move the **selection** (inverted icon or list row) on the desktop or the 
 
 - **New Folder:** `NEWFOLDR`, `NEWFOLD1`…`NEWFOLD9`, `NEWFOL10`…`NEWFOL99`. Display = directory entry. No “Empty Folder”.
 - **Duplicate:** `NAME.EXT` → `NAME.001`…`999` (replace extension; directories included). Collision loop. Not `COPYOF~1`.
+- **Rename:** File → Rename… (Ctrl+R). Exactly one selected file or folder. Prompt with 8.3 field pre-filled (selected). Cancel left, Rename default right. Same name is a no-op. Dest exists → Alert, no overwrite. Invalid 8.3 → beep, stay in the prompt. Not volumes, Trash, or the Desktop folder. Open folder/document windows whose path is the source (or under it) are retargeted.
 
 ## Copy / move / delete
 
@@ -57,6 +58,7 @@ Map `errno` to Alert copy ([DESIGN.md](../DESIGN.md) error table). Do not spawn 
 
 - [ ] Double-click System Tools / volume lists **real** `dosroot/C` (Linux) = DOS `C:\` under DOSBox.
 - [ ] New Folder (`NEWFOLDR`…) appears and survives refresh.
+- [ ] Rename… (one item): prompt, 8.3, dest-exists Alert, folder window path retarget.
 - [ ] List view: Name/Size/Kind/Date, header sort, per-window mode, View menu.
 - [ ] Keyboard icon walking: arrows, Shift-extend, Enter opens, Esc clears; no type-to-select.
 - [ ] Multi-select; drag-and-drop (4 px, move-vs-copy); Copy To… / Move To…; Delete; Progress with working Cancel.

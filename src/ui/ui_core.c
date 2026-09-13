@@ -74,11 +74,12 @@ ui_frame(void)
     if (g_ui.menu_open >= 0) {
         ui_draw_pulldown();
     }
-    if (g_ui.dialog_open) {
-        ui_draw_dialog();
-    }
+    /* Progress stays behind overwrite/error dialogs so Confirm remains readable. */
     if (g_ui.progress_open) {
         ui_draw_progress();
+    }
+    if (g_ui.dialog_open) {
+        ui_draw_dialog();
     }
     if (g_ui.picker_open) {
         ui_draw_picker();

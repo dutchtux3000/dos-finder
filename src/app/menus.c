@@ -50,6 +50,7 @@ menus_build_finder(void)
     m->apple = 1;
     add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
     add_sep(m);
+    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
@@ -61,14 +62,13 @@ menus_build_finder(void)
     add_sep(m);
     add_item(m, "Get Info", GrKey_Control_I, 'I', 0, CMD_GET_INFO);
     add_item(m, "Duplicate", GrKey_Control_D, 'D', 0, CMD_DUPLICATE);
+    add_item(m, "Rename...", GrKey_Control_R, 'R', 0, CMD_RENAME);
     add_item(m, "Put Away", 0, 0, 1, CMD_PUT_AWAY);
     add_sep(m);
     add_item(m, "Eject", GrKey_Control_E, 'E', 1, CMD_EJECT);
     add_item(m, "Copy To...", 0, 0, 0, CMD_COPY_TO);
     add_item(m, "Move To...", 0, 0, 0, CMD_MOVE_TO);
-    add_item(m, "Delete...", 0, 0, 0, CMD_DELETE);
-    add_sep(m);
-    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
+    add_item(m, "Delete...", GrKey_Delete, 0, 0, CMD_DELETE);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
@@ -110,6 +110,8 @@ menus_build_editor(void)
     memset(m, 0, sizeof(*m));
     m->apple = 1;
     add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
+    add_sep(m);
+    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
@@ -122,8 +124,6 @@ menus_build_editor(void)
     add_item(m, "Revert", 0, 0, 0, CMD_REVERT);
     add_sep(m);
     add_item(m, "Print", 0, 0, 1, CMD_PRINT);
-    add_sep(m);
-    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
@@ -188,8 +188,12 @@ menus_shortcut_command(int key)
     case GrKey_Control_W: return CMD_CLOSE;
     case GrKey_Control_I: return CMD_GET_INFO;
     case GrKey_Control_D: return CMD_DUPLICATE;
+    case GrKey_Control_R: return CMD_RENAME;
     case GrKey_Control_Q: return CMD_QUIT;
     case GrKey_Control_A: return CMD_SELECT_ALL;
+    case GrKey_Delete:
+    case GrKey_Control_Backspace:
+        return CMD_DELETE;
     default: return CMD_NONE;
     }
 }
@@ -273,6 +277,9 @@ menus_handle_command(int cmd)
         break;
     case CMD_DELETE:
         app_delete_sel();
+        break;
+    case CMD_RENAME:
+        app_rename_sel();
         break;
     case CMD_QUIT:
         app_request_quit();

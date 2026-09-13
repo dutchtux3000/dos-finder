@@ -115,7 +115,8 @@ ui_draw_label(int cx, int y, const char *s, int selected)
     l2[0] = '\0';
     lines = 1;
     if (n * 8 > UI_ICON_GRID_W) {
-        sp = strrchr(s, ' ');
+        /* First space so "C: (MS-DOS)" wraps as "C:" / "(MS-DOS)". */
+        sp = strchr(s, ' ');
         if (sp && (sp - s) < 15 && (n - (int)(sp - s) - 1) < 15) {
             cut = (int)(sp - s);
             memcpy(l1, s, (size_t)cut);
@@ -147,6 +148,17 @@ ui_draw_label(int cx, int y, const char *s, int selected)
     y1 = y - 1;
     x2 = cx + w / 2 + 1;
     y2 = y + lines * 8 + 1;
+    if (x2 > UI_SCREEN_W - 1) {
+        cut = x2 - (UI_SCREEN_W - 1);
+        x1 -= cut;
+        x2 -= cut;
+        cx -= cut;
+    }
+    if (x1 < 0) {
+        cx -= x1;
+        x2 -= x1;
+        x1 = 0;
+    }
     fg = selected ? GrWhite() : GrBlack();
     bg = selected ? GrBlack() : GrWhite();
     if (selected) {

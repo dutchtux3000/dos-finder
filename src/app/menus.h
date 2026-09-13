@@ -15,6 +15,7 @@ enum {
     CMD_COPY_TO,
     CMD_MOVE_TO,
     CMD_DELETE,
+    CMD_RENAME,
     CMD_QUIT,
     CMD_UNDO,
     CMD_CUT,

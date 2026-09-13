@@ -19,7 +19,7 @@ Toolkit: custom **`finderui`** on MGRX primitives. **Do not use GrGUI.** Paint o
 | `Save dialog.png` | Same navigator + “Save this document as:” field |
 | `Text Editor Or Viewer.png` | Document window; File+Edit while editor is frontmost |
 
-**File menu visual delta (Key Decision 22):** screenshot match is **chrome and metrics**, not item-for-item `Menu.png`. v1 keeps Mac order for rows we ship (New Folder, Open, Print disabled, Close, Get Info, Duplicate, Put Away disabled, Eject disabled) and **appends** Copy To…, Move To…, Delete…, Quit. Get Privileges / Page Setup / Print Catalog are **omitted**. Get Info is an Alert.
+**File menu visual delta (Key Decision 22):** screenshot match is **chrome and metrics**, not item-for-item `Menu.png`. v1 keeps Mac order for rows we ship (New Folder, Open, Print disabled, Close, Get Info, Duplicate, Rename…, Put Away disabled, Eject disabled) and **appends** Copy To…, Move To…, Delete…. Get Privileges / Page Setup / Print Catalog are **omitted**. Get Info is an Alert. Rename is a DOS extra (prompt with 8.3 field; one item). **Quit** is on the Apple menu under About (separator above); Confirm before exit.
 
 **View menu (v1, user decision 2026-08-28):** by Icon (default, checked in icon view), by Name, by Size, by Kind, by Date. The last four switch the **frontmost folder window** to list view and set sort. Desktop frontmost: by Icon checked; list items disabled. No screenshot for list view — homage spec in this file.
 
@@ -46,7 +46,7 @@ Logical pixels at 640×480.
 | `UI_ICON` | 32 | 32×32 1-bit + mask |
 | `UI_ICON_LABEL_H` | 24 | |
 | `UI_ICON_GRID_W` / `_H` | 80 / 64 | folder icon cells |
-| `UI_DESK_RIGHT` / `UI_DESK_GAP` | 8 / 8 | |
+| `UI_DESK_RIGHT` / `UI_DESK_GAP` | 24 / 8 | inset so two-line labels stay on-screen |
 | `UI_SHADOW` | 2 | drop shadow offset |
 | `UI_DIALOG_FRAME` | 3 | black, white, black |
 | `UI_BTN_H` / `UI_BTN_W` | 20 / 62 | |
@@ -56,6 +56,7 @@ Logical pixels at 640×480.
 | `UI_CMDGLYPH_W` | 8 | Command stand-in |
 | `UI_DIALOG_W` | 420 | Alert/Confirm |
 | `UI_DIALOG_H_ALERT` / `_CONFIRM` | 140 / 140 | |
+| `UI_DIALOG_H_PROMPT` | 160 | Rename (name field) |
 | `UI_DIALOG_ICON` | 32 | |
 | `UI_DIALOG_ICON_X` / `TEXT_X` / `TEXT_Y` | 20 / 64 / 24 | |
 | `UI_DIALOG_BTN_Y_OFF` / `BTN_GAP` | 28 / 16 | |
@@ -132,6 +133,7 @@ All modal: `UI_DIALOG_FRAME` + shadow, centered. Outside click: beep, no dismiss
 
 - **Alert** (`Alert Dialog.png`): icon left, message, one default OK, Enter = OK.
 - **Confirm** (`Confirm Dialog.png`): Cancel left, default right; Esc = Cancel (aborts entire file op).
+- **Prompt:** Confirm chrome plus an inverted 8.3 name field. Cancel left, default right (Rename). Esc = Cancel; Enter accepts a valid name. Empty/invalid name beeps and stays open.
 - **Progress:** filename, `n of m`, determinate bar, Cancel. Pump `GrEventRead` + `GrEventCheck` (no `GrEventWait` timeout).
 - **About:** title “About DOS Finder”; two columns; memory bars from `plat_mem_info`; no Apple copy.
 - **Open/Save:** directory **button** (folder icon + name; click = parent). Eject disabled. Drive cycles volumes. Save: inverted 8.3 field.

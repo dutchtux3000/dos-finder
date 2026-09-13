@@ -119,7 +119,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 21. **Icon drag-and-drop is a primary copy/move UI.** Press on an icon: if it was unselected, select it (and deselect others unless Shift) **first** (System 6). Move ≥ **4 px** before the press becomes `UI_TRACK_DRAG_ICON` rather than a click/marquee. Drop targets: desktop volume icon, desktop folder icon, folder-window **content**, folder **icon inside** a folder window, Trash, **empty desktop** (`DESKTOP` folder). Ghost: 1px XOR outline of the dragged icon(s). **No modifier:** move if source and dest are the **same volume letter**; copy if different letters. **Ctrl** held at drop: force copy. Drop on Trash: Confirm then delete. Drop on empty desktop: copy/move into `DESKTOP` (same-folder sources cancel; no reposition). See finderui tracking. **Amended with KD 29.**
 
-22. **File menu visual delta.** Screenshot match for menus is **chrome and metrics**, not item-for-item `Menu.png`. v1 File menu keeps Mac order for the rows we ship (New Folder, Open, Print disabled, Close, Get Info, Duplicate, Put Away disabled, Eject disabled) and **appends** Copy To…, Move To…, Delete…, Quit at the bottom. Get Privileges / Page Setup / Print Catalog are **omitted** (not disabled stubs) so the pulldown is shorter than the PNG. Get Info is a one-button Alert, not a Get Info window. Quit is required on DOS (classic Finder had none).
+22. **File menu visual delta.** Screenshot match for menus is **chrome and metrics**, not item-for-item `Menu.png`. v1 File menu keeps Mac order for the rows we ship (New Folder, Open, Print disabled, Close, Get Info, Duplicate, Put Away disabled, Eject disabled) and **appends** Copy To…, Move To…, Delete… at the bottom. Get Privileges / Page Setup / Print Catalog are **omitted** (not disabled stubs) so the pulldown is shorter than the PNG. Get Info is a one-button Alert, not a Get Info window. **Quit** is required on DOS (classic Finder had none): it lives on the Apple menu under About, with a separator above, and Confirm (Cancel / Quit) before exit.
 
 23. **Editor text is 8-bit.** Storage, files, and `GrDrawString` use `GR_BYTE_TEXT` as **CP437** on DOS and **CP437** (same byte values) on Linux. `GREV_KEY` bytes `0x20–0x7E` insert as-is. Bytes `0x01–0x1F` except Tab/Enter are ignored. On Linux, if `p2` indicates a multi-byte UTF-8 key (`nbytes > 1`), **drop** the key (do not insert a UTF-8 fragment). High bytes `0x80–0xFF` from a single-byte key event are stored as that byte (box-drawing / CP437). No locale recode in v1. Clipboard uses `GR_BYTE_TEXT` with the same policy.
 
@@ -223,7 +223,7 @@ flowchart TB
     KIND -->|GREV_KEY| KEY[menu shortcuts, editor caret, dialog default button]
     KIND -->|GREV_MOUSE| MOUSE[hit-test topmost: menu / modal / window chrome / content / desktop]
     KIND -->|GREV_MMOVE| MOVE[drag title, marquee, scrollbar thumb, menu tracking]
-    KIND -->|GREV_WMEND| QUIT[quit path, same as File-Quit]
+    KIND -->|GREV_WMEND| QUIT[quit path, same as Apple-Quit]
     KIND -->|GREV_EXPOSE| REDRAW[mark full frame dirty - X11 only]
     KIND -->|GREV_CBREPLY| CLIP[editor paste completion - X11]
     KIND -->|GREV_NULL| IDLE[wait or pump progress]
@@ -588,7 +588,7 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_ICON_LABEL_H` | 24 | up to two lines of 8×8 or one line of 8×14 |
 | `UI_ICON_GRID_W` | 80 | folder-window icon cell |
 | `UI_ICON_GRID_H` | 64 | |
-| `UI_DESK_RIGHT` | 8 | icons flush to the right edge minus this |
+| `UI_DESK_RIGHT` | 24 | right inset so icon labels (e.g. `C: (MS-DOS)`) are not clipped |
 | `UI_DESK_GAP` | 8 | vertical gap between desktop icon cells |
 | `UI_SHADOW` | 2 | pulldown and dialog drop shadow: black copy offset +2x+2y, drawn first |
 | `UI_DIALOG_FRAME` | 3 | modal: black, white, black (double-line look) |
@@ -602,6 +602,7 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_DIALOG_W` | 420 | Alert/Confirm outer width (from Alert Dialog.png ~ proportional to 640) |
 | `UI_DIALOG_H_ALERT` | 140 | Alert inner height including buttons |
 | `UI_DIALOG_H_CONFIRM` | 140 | Confirm (two buttons) |
+| `UI_DIALOG_H_PROMPT` | 160 | Rename prompt (name field) |
 | `UI_DIALOG_ICON` | 32 | left icon in Alert/Confirm |
 | `UI_DIALOG_ICON_X` | 20 | icon left inset inside inner frame |
 | `UI_DIALOG_TEXT_X` | 64 | message left (icon + gap) |
@@ -887,7 +888,8 @@ All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, 
 
 1. **Alert** (`Alert Dialog.png`): `UI_DIALOG_W` × `UI_DIALOG_H_ALERT`. Left `UI_DIALOG_ICON` at (`UI_DIALOG_ICON_X`, 24). Message at (`UI_DIALOG_TEXT_X`, `UI_DIALOG_TEXT_Y`), wrap at inner width − text_x − 16. One default **OK** (`UI_BTN_W` × `UI_BTN_H`) bottom-right, rounded + default ring. Enter/Return = OK. `UiDialog.btn_left` empty, `btn_right="OK"`.
 2. **Confirm** (`Confirm Dialog.png`): same frame, `UI_DIALOG_H_CONFIRM`. Two buttons: **Cancel left**, default action **right** (Delete / Replace / Initialize-lookalike). Esc = left/Cancel, Enter = right. Per-file overwrite Confirm: Esc/Cancel **aborts the entire op** (not only that file) — avoids a click storm without “Yes to all”.
-3. **Progress** (no screenshot; System 6 copy dialog): `UI_PROGRESS_W` × `UI_PROGRESS_H`, title “Copy” / “Move” / “Delete”. Filename (truncated) under the title; line `n of m items`; determinate bar (`UI_PROGRESS_BAR_H`) fill `done/total` in black on white, 1px black frame; **Cancel** bottom-center. Pump: `GrEventRead` + `GrEventCheck` only — **`GrEventWait` has no timeout in MGRX 1.5.1**.
+3. **Prompt** (Rename…): `UI_DIALOG_H_PROMPT`. Confirm chrome plus an inverted 8.3 field under the message. Cancel left, **Rename** default right. Esc = Cancel; Enter accepts a valid 8.3 name. Empty/invalid beeps and stays open. One selected file or folder only.
+4. **Progress** (no screenshot; System 6 copy dialog): `UI_PROGRESS_W` × `UI_PROGRESS_H`, title “Copy” / “Move” / “Delete”. Filename (truncated) under the title; line `n of m items`; determinate bar (`UI_PROGRESS_BAR_H`) fill `done/total` in black on white, 1px black frame; **Cancel** bottom-center. Pump: `GrEventRead` + `GrEventCheck` only — **`GrEventWait` has no timeout in MGRX 1.5.1**.
 
 **About** is modal in v1 (`About Dialog.png` layout): `UI_ABOUT_W` × `UI_ABOUT_H`. Two columns: left “DOS Finder” / version / “32-bit DPMI”; right credits (project authors, not Apple). Below: “Total Memory” / “Largest Unused Block” numbers from `plat_mem_info`. Two bars `UI_ABOUT_BAR_W` × `UI_ABOUT_BAR_H`: Finder = this process, System = remaining. Fill = black; empty = white; 1px frame. Title “About DOS Finder”.
 
@@ -1096,7 +1098,7 @@ Clicking the desktop (not an icon) focuses the desktop (`active_win = -1`) witho
 | Shift+Arrow | **Extend** selection: icon view additive in that direction (union with items passed); list view range from anchor to new primary. |
 | Enter or Ctrl+O | Open the **primary** selected item (last clicked or last arrowed). If several folders are selected, open each until the window cap; extra → Alert “Too many windows to open.” Multiple documents: open the primary only in v1. |
 | Esc | **Clear selection.** Does not close the window. |
-| Backspace / Delete | Same as File → Delete if selection nonempty (Confirm). |
+| Delete | Same as File → Delete if selection nonempty (Confirm). |
 | Tab | **Skipped in v1** (no cycle among windows). |
 | Type-to-select | **Skipped in v1** (no prefix match). |
 
@@ -1111,6 +1113,7 @@ All ops go through `src/fs/ops.c`. They never call `system("copy …")`.
 | New Folder | `mkdir` via `plat_mkdir` | 8.3 only: first free `NEWFOLDR`, `NEWFOLD1`…`NEWFOLD9`, `NEWFOL10`…. Display name = directory entry. Select the new icon. |
 | Open | see Open policy | PR11: selected folder/volume only. SFGetFile is PR13. |
 | Duplicate | same-dir copy | Algorithm below. |
+| Rename | `rename` same directory | File → Rename… (Ctrl+R). One item. Prompt, 8.3. No overwrite. |
 | Copy | recursive | **Drag** onto a folder window / volume / folder icon, **or** File → Copy To… (choose-folder picker). |
 | Move | `rename` if same volume; else copy+delete | Drag, **or** File → Move To…. Same-volume default for unmodified drag. |
 | Delete | recursive unlink/rmdir | Confirm first. Drag to Trash is the same op. |
@@ -1258,7 +1261,7 @@ Tips
 ```
 - Binary sniff: if a `'\0'` appears in the first `min(512, len)` bytes → not text.
 - Cap: `min(512 KiB, plat_mem_remaining() / 4)`. Alert if the file is larger; do not load a prefix (avoids silent truncation).
-- Dirty flag: any insert/delete. Title gets a leading `•` or the classic “don’t close without confirm”. Close / Quit: Confirm “Save changes to "Welcome!" before closing?” Yes / No / Cancel.
+- Dirty flag: any insert/delete. Title gets a leading `•` or the classic “don’t close without confirm”. Close: Confirm “Save changes to "Welcome!" before closing?” Yes / No / Cancel. Quit (Apple menu / Ctrl+Q / window close): Confirm “Are you sure you want to quit?” then the dirty-document Confirm if needed.
 
 ### Caret, selection, clipboard
 
@@ -1297,7 +1300,7 @@ One `malloc(cap)` for the buffer. Recalloc on growth doubling, up to the cap. **
 
 Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 
-**Visual delta (Key Decision 22):** chrome/metrics match `Menu.png`; the item list is Mac-ordered for rows we ship, with DOS extras (Copy To… / Move To… / Delete… / Quit) **appended**, and Get Privileges / Page Setup / Print Catalog **omitted**. Get Info is an Alert.
+**Visual delta (Key Decision 22):** chrome/metrics match `Menu.png`; the item list is Mac-ordered for rows we ship, with DOS extras (Rename… after Duplicate; Copy To… / Move To… / Delete… **appended**), and Get Privileges / Page Setup / Print Catalog **omitted**. Get Info is an Alert. Quit is on the Apple menu, not File.
 
 ### Apple menu (left glyph)
 
@@ -1305,7 +1308,7 @@ Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 | --- | --- | --- |
 | About DOS Finder… | implemented | `CMD_ABOUT` |
 | separator | | |
-| (desk accessories) | omitted | |
+| Quit | Ctrl+Q | implemented (not on classic Finder; **required on DOS**). Confirm before exit. |
 
 ### File (desktop / folder frontmost)
 
@@ -1319,6 +1322,7 @@ Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 | Get Privileges | | **omitted** (not a Mac privilege model) |
 | Get Info | Ctrl+I | v1: simple Alert with size/path; full Get Info window later |
 | Duplicate | Ctrl+D | implemented |
+| Rename… | Ctrl+R | implemented (prompt; one item; 8.3). Extra vs Mac |
 | Put Away | | **disabled** (no Trash recovery) |
 | separator | | |
 | Page Setup… | | **omitted** |
@@ -1327,11 +1331,9 @@ Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 | Eject | Ctrl+E | **disabled** (no floppy control) |
 | Copy To… | | implemented (folder picker) — extra vs Mac, needed for copy-without-drag |
 | Move To… | | implemented |
-| Delete… | | implemented (Confirm) |
-| separator | | |
-| Quit | Ctrl+Q | implemented (not on classic Finder File menu; **required on DOS**) |
+| Delete… | Delete | implemented (Confirm). Extra vs Mac. |
 
-Classic Finder had no Quit (it was the OS). A DOS application must quit. Put **Quit** at the bottom of File. Do not call it “Shut Down”. Optionally keeping omitted rows as disabled lines to match PNG height is **rejected** (it would advertise features we will not ship).
+Classic Finder had no Quit (it was the OS). A DOS application must quit. Put **Quit** on the Apple menu under About, with a separator above. Do not call it “Shut Down”. Confirm before exit (Cancel / Quit). Optionally keeping omitted File-menu rows as disabled lines to match PNG height is **rejected** (it would advertise features we will not ship).
 
 ### Edit (folder)
 
@@ -1354,7 +1356,7 @@ File-copy via clipboard (Mac System 7+) is a non-goal.
 | Undo | Ctrl+Z | **disabled** v1 |
 | Cut / Copy / Paste / Clear / Select All | Ctrl+X/C/V, Delete, Ctrl+A | implemented |
 
-Editor File menu: New (untitled), Open, Close, Save, Save As, Revert, separator, Quit. Print disabled.
+Editor File menu: New (untitled), Open, Close, Save, Save As, Revert, separator, Print disabled. Quit is on the Apple menu.
 
 ### View
 

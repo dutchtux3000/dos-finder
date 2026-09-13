@@ -5,6 +5,26 @@
 #include "app/app.h"
 #include "platform/plat.h"
 
+static void
+draw_item_shortcut(const UiMenuItem *it, int x, int w, int iy, GrColor fg, GrColor bg)
+{
+    int hx;
+    char s[2];
+
+    if (it->shortcut_letter) {
+        hx = x + w - 18;
+        ui_draw_cmd_glyph(hx, iy + 4);
+        s[0] = it->shortcut_letter;
+        s[1] = '\0';
+        ui_text(hx + 8, iy + 1, s, fg, bg);
+        return;
+    }
+    if (it->shortcut == GrKey_Delete) {
+        hx = x + w - 8 - ui_text_width("Del");
+        ui_text(hx, iy + 1, "Del", fg, bg);
+    }
+}
+
 static int
 title_x(int idx)
 {
@@ -63,6 +83,8 @@ pulldown_width(const UiMenu *m)
         sw = 0;
         if (m->items[i].shortcut_letter) {
             sw = UI_CMDGLYPH_W + 10;
+        } else if (m->items[i].shortcut == GrKey_Delete) {
+            sw = ui_text_width("Del") + 8;
         }
         if (tw + sw + 16 > w) {
             w = tw + sw + 16;
@@ -124,7 +146,6 @@ ui_draw_pulldown(void)
     UiState *ui;
     UiMenu *m;
     int x, y, w, h, i, iy, itemh;
-    int hx;
 
     ui = ui_get();
     if (ui->menu_open < 0 || ui->menu_open >= ui->nmenus) {
@@ -147,31 +168,12 @@ ui_draw_pulldown(void)
         if (ui->menu_hilite == i && !m->items[i].disabled) {
             GrFilledBox(x + 1, iy, x + w - 2, iy + itemh - 1, GrBlack());
             ui_text(x + 8, iy + 1, m->items[i].label, GrWhite(), GrBlack());
-            if (m->items[i].shortcut_letter) {
-                hx = x + w - 18;
-                ui_draw_cmd_glyph(hx, iy + 4);
-                /* glyph is black; invert by plotting white on black bg already */
-                {
-                    char s[2];
-                    s[0] = m->items[i].shortcut_letter;
-                    s[1] = '\0';
-                    ui_text(hx + 8, iy + 1, s, GrWhite(), GrBlack());
-                }
-            }
+            draw_item_shortcut(&m->items[i], x, w, iy, GrWhite(), GrBlack());
         } else if (m->items[i].disabled) {
             ui_draw_disabled_text(x + 8, iy + 1, m->items[i].label);
         } else {
             ui_text(x + 8, iy + 1, m->items[i].label, GrBlack(), GrWhite());
-            if (m->items[i].shortcut_letter) {
-                hx = x + w - 18;
-                ui_draw_cmd_glyph(hx, iy + 4);
-                {
-                    char s[2];
-                    s[0] = m->items[i].shortcut_letter;
-                    s[1] = '\0';
-                    ui_text(hx + 8, iy + 1, s, GrBlack(), GrWhite());
-                }
-            }
+            draw_item_shortcut(&m->items[i], x, w, iy, GrBlack(), GrWhite());
         }
         if (app_view_checked(m->items[i].command)) {
             GrColor ck;

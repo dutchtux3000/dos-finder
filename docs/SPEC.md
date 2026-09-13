@@ -59,6 +59,7 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 - Double-click folder or volume → folder window of that path. Default **icon view**; View menu or column headers switch that window to **list view** (Name / Size / Kind / Date).
 - New Folder: first free `NEWFOLDR`, `NEWFOLD1`… Select the new icon.
 - Duplicate: `NAME.001`…`999` (files and directories).
+- Rename: File → Rename… (Ctrl+R). **One** selected file or folder. Prompt dialog with an 8.3 name field (Cancel / Rename). Volumes, Trash, and the Desktop folder cannot be renamed. Existing dest name Alerts; does not overwrite.
 - Copy/move: **drag** onto a folder/volume/folder icon, or File → Copy To… / Move To…. No modifier: move same volume, copy across; Ctrl at drop forces copy.
 - Delete / drop on Trash: Confirm, then immediate recursive delete.
 - Progress: filename, counts, determinate bar, Cancel that actually aborts (leave completed dest; unlink partial file; do not delete unmoved sources).
@@ -69,17 +70,17 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 
 - Double-click a text file (no NUL in first 512 bytes, size under cap) → document window 440×280, wrap off, both scrollbars.
 - Mouse: click-to-caret, drag-to-select. Keys, Cut/Copy/Paste via MGRX clipboard. 8-bit CP437.
-- Save always writes CRLF. Binary → Alert, do not open. Dirty close/Quit Confirm.
+- Save always writes CRLF. Binary → Alert, do not open. Dirty close: Confirm Save / Don’t Save / Cancel. Quit (Apple menu, Ctrl+Q, window close): Confirm, then dirty-document Confirm if needed.
 - About DOS Finder: versions, credits **TBD**, approximate memory bars. No Apple marks. DF monogram in the menu bar.
 
 ### Keyboard
 
-- Ctrl+N New Folder, Ctrl+O Open, Ctrl+W Close, Ctrl+Q Quit, Ctrl+I Get Info (Alert), Ctrl+D Duplicate, plus editor Ctrl+X/C/V/A.
+- Ctrl+N New Folder, Ctrl+O Open, Ctrl+W Close, Ctrl+Q Quit, Ctrl+I Get Info (Alert), Ctrl+D Duplicate, Ctrl+R Rename, plus editor Ctrl+X/C/V/A. Delete deletes the selection (Confirm).
 - Alt opens menus. Esc dismisses menus / Cancel on Confirm / **clears icon selection** when a folder or the desktop is focused.
 
 ## In-scope operations
 
-Open Folder/Drive, New Folder, Duplicate, Copy (drag or Copy To…), Move (drag or Move To…), Delete (menu or Trash drop), list view, keyboard icon walking, Open/Save dialogs (PR13), view/edit text, About.
+Open Folder/Drive, New Folder, Duplicate, Rename (one item, prompt), Copy (drag or Copy To…), Move (drag or Move To…), Delete (menu or Trash drop), list view, keyboard icon walking, Open/Save dialogs (PR13), view/edit text, About.
 
 ## Out-of-scope operations
 

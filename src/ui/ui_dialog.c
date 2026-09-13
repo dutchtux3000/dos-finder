@@ -1,7 +1,51 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
+#include "fs/fs.h"
 #include "platform/plat.h"
+
+static int
+is_83_char(int ch)
+{
+    if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
+        || (ch >= '0' && ch <= '9')) {
+        return 1;
+    }
+    return strchr("!#$%&'()-@^_`{}~", ch) != NULL;
+}
+
+static int
+can_type_83(const char *cur, int ch)
+{
+    const char *dot;
+
+    if (ch == '.') {
+        if (cur[0] == '\0' || strchr(cur, '.') != NULL) {
+            return 0;
+        }
+        return 1;
+    }
+    if (!is_83_char(ch)) {
+        return 0;
+    }
+    dot = strchr(cur, '.');
+    if (dot == NULL) {
+        return (int)strlen(cur) < 8;
+    }
+    return (int)strlen(dot + 1) < 3;
+}
+
+static int
+field_ready(const UiDialog *d)
+{
+    if (!d->has_field) {
+        return 1;
+    }
+    if (d->field[0] == '\0') {
+        return 0;
+    }
+    return fs_valid_83(d->field);
+}
 
 static void
 layout_dialog(UiDialog *d, int h)
@@ -107,6 +151,18 @@ ui_draw_dialog(void)
         }
     }
 
+    if (d->has_field) {
+        int fx, fy, fw, fh;
+        fx = d->x + UI_DIALOG_TEXT_X;
+        fy = d->y + UI_DIALOG_TEXT_Y + ui_text_height() + 8;
+        fw = 180;
+        fh = UI_FIELD_H;
+        ui_fill_black(fx, fy, fx + fw - 1, fy + fh - 1);
+        if (d->field[0]) {
+            ui_text(fx + 2, fy + 1, d->field, GrWhite(), GrBlack());
+        }
+    }
+
     if (d->btn_left[0]) {
         btn_rect(d, 1, &bx, &by, &bw, &bh);
         ui_draw_button(bx, by, bw, bh, d->btn_left, ui->btn_press == 1, 0);
@@ -196,8 +252,12 @@ ui_dialog_release(int mx, int my)
     ui = ui_get();
     hit = hit_btn(&ui->dialog, mx, my);
     if (ui->tracking == UI_TRACK_BTN && hit != 0 && hit == ui->btn_press) {
-        ui->dialog.result = hit;
-        ui->dialog_open = 0;
+        if (hit == 2 && !field_ready(&ui->dialog)) {
+            plat_beep();
+        } else {
+            ui->dialog.result = hit;
+            ui->dialog_open = 0;
+        }
     }
     ui->tracking = UI_TRACK_NONE;
     ui->btn_press = 0;
@@ -208,8 +268,11 @@ int
 ui_dialog_handle_key(GrEvent *ev)
 {
     UiState *ui;
+    UiDialog *d;
     long k;
+    int L;
     ui = ui_get();
+    d = &ui->dialog;
     k = ev->p1;
     if (k == GrKey_Escape || k == 27) {
         ui->dialog.result = ui->dialog.btn_mid[0] ? 3 : (ui->dialog.btn_left[0] ? 1 : 2);
@@ -218,10 +281,49 @@ ui_dialog_handle_key(GrEvent *ev)
         return 1;
     }
     if (k == GrKey_Return || k == '\n' || k == '\r') {
+        if (!field_ready(d)) {
+            plat_beep();
+            return 1;
+        }
         ui->dialog.result = ui->dialog.default_right ? 2 : 1;
         ui->dialog_open = 0;
         ui_mark_dirty();
         return 1;
+    }
+    if (d->has_field) {
+        if (k == GrKey_BackSpace || k == 8 || k == GrKey_Delete
+            || k == GrKey_Control_Backspace) {
+            if (d->field_selall) {
+                d->field[0] = '\0';
+                d->field_selall = 0;
+            } else {
+                L = (int)strlen(d->field);
+                if (L > 0) {
+                    d->field[L - 1] = '\0';
+                }
+            }
+            ui_mark_dirty();
+            return 1;
+        }
+        if (k >= 0x20 && k <= 0x7E) {
+            if (d->field_selall) {
+                d->field[0] = '\0';
+                d->field_selall = 0;
+            }
+            if (!can_type_83(d->field, (int)k)) {
+                plat_beep();
+                return 1;
+            }
+            L = (int)strlen(d->field);
+            if (L < UI_FIELD_N - 1) {
+                d->field[L] = (char)k;
+                d->field[L + 1] = '\0';
+                ui_mark_dirty();
+            } else {
+                plat_beep();
+            }
+            return 1;
+        }
     }
     return 0;
 }
@@ -294,4 +396,33 @@ ui_confirm3(const char *msg, const char *left, const char *mid, const char *righ
     ui->dialog_open = 1;
     modal_run();
     return ui->dialog.result;
+}
+
+int
+ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n)
+{
+    UiState *ui;
+    ui = ui_get();
+    memset(&ui->dialog, 0, sizeof(ui->dialog));
+    layout_dialog(&ui->dialog, UI_DIALOG_H_PROMPT);
+    ui->dialog.icon = icon_alert();
+    strncpy(ui->dialog.message, msg ? msg : "", UI_MSG_N - 1);
+    strcpy(ui->dialog.btn_left, "Cancel");
+    strncpy(ui->dialog.btn_right, ok ? ok : "OK", 15);
+    ui->dialog.default_right = 1;
+    ui->dialog.has_field = 1;
+    ui->dialog.field_selall = 1;
+    if (def) {
+        strncpy(ui->dialog.field, def, UI_FIELD_N - 1);
+        ui->dialog.field[UI_FIELD_N - 1] = '\0';
+    }
+    ui->dialog.result = 0;
+    ui->dialog_open = 1;
+    modal_run();
+    if (ui->dialog.result == 2 && out && n > 0) {
+        strncpy(out, ui->dialog.field, (size_t)n - 1);
+        out[n - 1] = '\0';
+        return 1;
+    }
+    return 0;
 }

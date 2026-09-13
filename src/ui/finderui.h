@@ -113,6 +113,9 @@ typedef struct {
     char btn_right[16];
     int default_right;
     int result;
+    int has_field;
+    int field_selall;
+    char field[UI_FIELD_N];
 } UiDialog;
 
 typedef struct {
@@ -188,6 +191,7 @@ int  ui_is_tracking(void);
 void ui_alert(const char *msg);
 int  ui_confirm(const char *msg, const char *cancel, const char *ok);
 int  ui_confirm3(const char *msg, const char *left, const char *mid, const char *right);
+int  ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n);
 int  ui_pick_file(char *out, int n);
 int  ui_pick_save(char *out, int n, const char *defname);
 

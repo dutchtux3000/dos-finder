@@ -9,6 +9,7 @@
 #define FS_ERR_CANCEL   1001
 #define FS_ERR_SELF     1002
 #define FS_ERR_TOOMANY  1003
+#define FS_ERR_BADNAME  1004
 #define FS_ATTR_DIR     0x10
 
 typedef struct {
@@ -88,6 +89,8 @@ int  fs_exists(const char *logical);
 int  fs_is_dir(const char *logical);
 int  fs_mkdir_newfolder(const char *dir, char *created, int n);
 int  fs_duplicate_name(const char *dir, const char *name, char *out, int n);
+int  fs_valid_83(const char *name);
+int  fs_rename(const char *src, const char *new_name);
 int  fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk);
 int  fs_delete(char *const *srcs, int nsrc, FsHooks *hk);
 

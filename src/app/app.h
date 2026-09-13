@@ -17,6 +17,7 @@ void app_new_folder(void);
 void app_open_selection(void);
 void app_duplicate(void);
 void app_delete_sel(void);
+void app_rename_sel(void);
 void app_copy_to(int move);
 void app_get_info(void);
 void app_select_all(void);

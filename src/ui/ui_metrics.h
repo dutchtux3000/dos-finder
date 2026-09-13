@@ -19,7 +19,7 @@
 #define UI_ICON_LABEL_H      24
 #define UI_ICON_GRID_W       80
 #define UI_ICON_GRID_H       64
-#define UI_DESK_RIGHT        8
+#define UI_DESK_RIGHT        24
 #define UI_DESK_GAP          8
 #define UI_SHADOW            2
 #define UI_DIALOG_FRAME      3
@@ -33,6 +33,7 @@
 #define UI_DIALOG_W          420
 #define UI_DIALOG_H_ALERT    140
 #define UI_DIALOG_H_CONFIRM  140
+#define UI_DIALOG_H_PROMPT   160
 #define UI_DIALOG_ICON       32
 #define UI_DIALOG_ICON_X     20
 #define UI_DIALOG_TEXT_X     64
@@ -44,6 +45,7 @@
 #define UI_PROGRESS_H        120
 #define UI_PROGRESS_BAR_H    12
 #define UI_PROGRESS_BAR_X    16
+#define UI_PROGRESS_Y        42
 #define UI_ABOUT_W           460
 #define UI_ABOUT_H           220
 #define UI_ABOUT_COL_GAP     16

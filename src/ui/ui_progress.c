@@ -71,7 +71,7 @@ ui_progress_begin(const char *title, unsigned long total)
     ui->progress.w = UI_PROGRESS_W;
     ui->progress.h = UI_PROGRESS_H;
     ui->progress.x = (UI_SCREEN_W - UI_PROGRESS_W) / 2;
-    ui->progress.y = (UI_SCREEN_H - UI_PROGRESS_H) / 2;
+    ui->progress.y = UI_PROGRESS_Y;
     ui->progress.total = total ? total : 1;
     ui->progress_open = 1;
     ui_mark_dirty();
