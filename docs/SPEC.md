@@ -14,7 +14,7 @@ The user wants a graphical file manager that **runs in 32-bit DPMI DOS** and **l
 | Target | 32-bit DPMI DOS (`FINDER.EXE` + `CWSDPMI.EXE`) |
 | Host | Linux x86_64, Debian/Ubuntu-class, glibc; X11 demo `bin/finder-linux` |
 | Graphics | MGRX 1.5.1 static; `INCLUDE_GRGUI=n`; JPEG/PNG/zlib off |
-| Video | Request 640×480×4 bpp; fallback 8 then 32; paint black/white + 50% dither |
+| Video | Request 640×480×4 bpp (default); optional VESA 800×600 / 1024×768; fallback 8 then 32 bpp, then 640×480; paint black/white + 50% dither |
 | Dual target | Shared application C; platform bits in `src/platform/` |
 | Filenames | Display LFN if present; **creates are 8.3** |
 | Linux FS | Sandbox at `dosroot/`; `dosroot/C` **is** DOS `C:\` |

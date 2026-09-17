@@ -183,6 +183,8 @@ typedef struct {
 UiState *ui_get(void);
 int  ui_init(void);
 void ui_shutdown(void);
+int  ui_recreate_backbuffer(void);
+void ui_clamp_windows(void);
 void ui_frame(void);
 void ui_dispatch(GrEvent *ev);
 void ui_mark_dirty(void);
@@ -222,6 +224,9 @@ int  ui_text_width(const char *s);
 int  ui_text_height(void);
 void ui_fill_white(int x1, int y1, int x2, int y2);
 void ui_fill_black(int x1, int y1, int x2, int y2);
+void ui_fill_shadow(int x1, int y1, int x2, int y2);
+void ui_drop_shadow(int x, int y, int w, int h);
+GrColor ui_shadow_color(void);
 void ui_fill_desktop(int x1, int y1, int x2, int y2);
 void ui_fill_stripes(int x1, int y1, int x2, int y2);
 void ui_fill_scroll(int x1, int y1, int x2, int y2);

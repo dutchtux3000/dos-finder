@@ -46,6 +46,21 @@ ui_init(void)
     return 1;
 }
 
+int
+ui_recreate_backbuffer(void)
+{
+    if (g_ui.back) {
+        GrDestroyContext(g_ui.back);
+        g_ui.back = NULL;
+    }
+    g_ui.back = GrCreateContext(GrScreenX(), GrScreenY(), NULL, NULL);
+    if (g_ui.back == NULL) {
+        return 0;
+    }
+    ui_mark_dirty();
+    return 1;
+}
+
 void
 ui_shutdown(void)
 {

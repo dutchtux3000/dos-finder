@@ -110,10 +110,10 @@ dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(DOS_OBJS)
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 
 run-linux: linux
-	$(ROOT)/bin/finder-linux
+	$(ROOT)/bin/finder-linux $(ARGS)
 
 run-dosbox: dos
-	$(ROOT)/scripts/run-dosbox.sh
+	$(ROOT)/scripts/run-dosbox.sh $(ARGS)
 
 test-fs: bin
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/fs_test $(FS_TEST_SRCS)

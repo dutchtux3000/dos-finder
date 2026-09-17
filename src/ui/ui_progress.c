@@ -29,9 +29,9 @@ ui_draw_progress(void)
     p = &ui->progress;
     ox = p->x - UI_DIALOG_FRAME;
     oy = p->y - UI_DIALOG_FRAME;
-    ui_fill_black(ox + UI_SHADOW, oy + UI_SHADOW,
-                  ox + p->w + 2 * UI_DIALOG_FRAME - 1 + UI_SHADOW,
-                  oy + p->h + 2 * UI_DIALOG_FRAME - 1 + UI_SHADOW);
+    ui_drop_shadow(ox, oy,
+                   p->w + 2 * UI_DIALOG_FRAME,
+                   p->h + 2 * UI_DIALOG_FRAME);
     ui_fill_black(ox, oy, ox + p->w + 2 * UI_DIALOG_FRAME - 1,
                   oy + p->h + 2 * UI_DIALOG_FRAME - 1);
     ui_fill_white(ox + 1, oy + 1, ox + p->w + 2 * UI_DIALOG_FRAME - 2,

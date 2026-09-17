@@ -85,7 +85,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 4. **Custom `finderui`, no GrGUI.** Set `INCLUDE_GRGUI=n`. Product chrome is drawn with MGRX primitives (`GrBox`, `GrFilledBox`, `GrPatternFilledBox`, `GrBitBlt`, `GrDrawString`, …). Rationale: GrGUI is EGA-color motif-like and does not match the 1-bit System 6 chrome in the screenshots.
 
-5. **Video mode: request 640×480×4 bpp; paint only `GrBlack()` / `GrWhite()`.** DOS shipping mode is VGA 12h via `GrSetMode(GR_width_height_bpp_graphics, 640, 480, 4)` (4 bpp = 16 colors). After a failed autodetect **on DOS only**, `GrSetDriver("stdvga")` then retry (never call this on Linux; X11 driver name is `xwin`). **Fallback chain (both hosts):** if `GrSetMode` fails or `GrNumColors() < 2`, retry `…, 640, 480, 8` then `…, 640, 480, 32`. Log `GrScreenX()`, `GrScreenY()`, `GrNumColors()`, `GrCurrentVideoDriver()->name`. v1 chrome paints **only** `GrBlack()`, `GrWhite()`, and 2-color `GrBitmap` patterns (desktop dither, title stripes, scroll track, disabled-text stipple). No EGA index 7 “gray”, no `GrAllocEgaColors` for product chrome. Linux backbuffer at 32 bpp is ~1.2 MiB and is **not** the DOS memory budget (~150 KiB at 16-color). Rationale: 640×480×2 is VESA-dependent; modern X11 TrueColor often cannot give 4 bpp PseudoColor; MGRX substitutes “the more similar mode.”
+5. **Video mode: request 640×480×4 bpp; paint only `GrBlack()` / `GrWhite()`.** DOS shipping default is VGA 12h via `GrSetMode(GR_width_height_bpp_graphics, 640, 480, 4)` (4 bpp = 16 colors). Optional VESA **800×600** and **1024×768** (`--800x600` / `--1024x768`, `/800` / `/1024`, `FINDER_RES`, Special menu). After a failed autodetect **on DOS only**, `GrSetDriver("stdvga")` then retry (never call this on Linux; X11 driver name is `xwin`). Higher sizes try `GrSetDriver("VESA")` on DOS if autodetect misses. **Fallback chain (both hosts):** if `GrSetMode` fails or `GrNumColors() < 2`, retry bpp **8**, then **32** at the requested size; if a non-default size still fails, fall back to 640×480. Log `GrScreenX()`, `GrScreenY()`, `GrNumColors()`, `GrCurrentVideoDriver()->name`. Chrome layout uses `GrScreenX()` / `GrScreenY()`. v1 chrome paints **only** `GrBlack()`, `GrWhite()`, and 2-color `GrBitmap` patterns (desktop dither, title stripes, scroll track, disabled-text stipple). No EGA index 7 “gray”, no `GrAllocEgaColors` for product chrome. Linux backbuffer at 32 bpp is ~1.2 MiB (640×480) and is **not** the DOS memory budget (~150 KiB at 16-color; ~384 KiB at 1024×768×4 bpp). Rationale: 640×480×2 is VESA-dependent; modern X11 TrueColor often cannot give 4 bpp PseudoColor; MGRX substitutes “the more similar mode.”
 
 6. **Double-buffered full-frame redraw.** One off-screen `GrContext` the size of the screen. Every frame: draw desktop + windows + menus into the backbuffer, then `GrBitBlt` to `GrScreenContext()`. Dirty-rect tracking is a later optimization, not v1. Rationale: MGRX documents this exact pattern; VGA 640×480×16 backbuffer is ~150 KiB, cheap on a 4 MB DPMI machine; overlapping windows make dirty rects error-prone.
 
@@ -533,7 +533,7 @@ Step 1 `main` (later `src/app/main.c` with `#ifdef FINDER_HELLO`) must:
 
 1. Video: `finder_set_mode()` (shared helper, used by hello and the real app):
    - DOS only, if a previous attempt failed: `GrSetDriver("stdvga")`.
-   - Try `GrSetMode(GR_width_height_bpp_graphics, 640, 480, 4)`; if it fails or `GrNumColors() < 2`, retry bpp **8**, then **32**.
+   - Try `GrSetMode(GR_width_height_bpp_graphics, w, h, 4)` (default `w,h` = 640,480; optional 800×600 / 1024×768); if it fails or `GrNumColors() < 2`, retry bpp **8**, then **32**. If a non-default size still fails, fall back to 640×480.
    - If all fail → print to stderr / DOS stdout and return 1.
    - Log `GrScreenX()`, `GrScreenY()`, `GrNumColors()`, `GrCurrentVideoDriver()->name`.
 2. `GrEventInit()`; `GrMouseDisplayCursor()`.
@@ -572,7 +572,7 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 
 | Token | Px | Notes |
 | --- | --- | --- |
-| `UI_SCREEN_W` / `UI_SCREEN_H` | 640 / 480 | requested mode |
+| `UI_SCREEN_W` / `UI_SCREEN_H` | `GrScreenX()` / `GrScreenY()` | actual mode; default request 640×480; optional 800×600 / 1024×768 |
 | `UI_MENUBAR_H` | 20 | white bar, 1px black rule on the bottom edge (rule is inside the 20) |
 | `UI_MENU_PAD_X` | 8 | left padding before the first menu title; gap between titles ~12 |
 | `UI_TITLEBAR_H` | 19 | includes 1px black window frame top |
@@ -635,7 +635,7 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_LIST_COL_KIND` | 88 | Kind |
 | `UI_LIST_COL_DATE` | 72 | Date MM/DD/YY |
 
-**Measure-from-PNG rule:** the tokens above are normative anchors. If a screenshot disagrees by ≤2 px, prefer the table. Dialogs are **centered** on the 640×480 desktop (not necessarily matching the PNG’s absolute x/y). Default-button ring is a rounded rect **outside** the button, 3 px padding (`UI_DEFAULT_RING`), 2 px stroke (two concentric 1px black rounded rects).
+**Measure-from-PNG rule:** the tokens above are normative anchors. If a screenshot disagrees by ≤2 px, prefer the table. Dialogs are **centered** on the live desktop (default 640×480; optional 800×600 / 1024×768) — not necessarily matching the PNG’s absolute x/y. Default-button ring is a rounded rect **outside** the button, 3 px padding (`UI_DEFAULT_RING`), 2 px stroke (two concentric 1px black rounded rects).
 
 **Rounded-button algorithm:** fill a rect inset by `UI_ROUND_R` on each axis, then `GrFilledCircle` (or four `GrFilledCircle` quadrants) of radius `UI_ROUND_R` at the corners; outline with `GrBox` plus four `GrCircleArc` 90° corners. v1 may approximate with `GrBox` + missing 1 px corners if arcs are slow — acceptable if the default ring still reads as rounded in the PNG.
 
@@ -891,7 +891,7 @@ All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, 
 3. **Prompt** (Rename…): `UI_DIALOG_H_PROMPT`. Confirm chrome plus an inverted 8.3 field under the message. Cancel left, **Rename** default right. Esc = Cancel; Enter accepts a valid 8.3 name. Empty/invalid beeps and stays open. One selected file or folder only.
 4. **Progress** (no screenshot; System 6 copy dialog): `UI_PROGRESS_W` × `UI_PROGRESS_H`, title “Copy” / “Move” / “Delete”. Filename (truncated) under the title; line `n of m items`; determinate bar (`UI_PROGRESS_BAR_H`) fill `done/total` in black on white, 1px black frame; **Cancel** bottom-center. Pump: `GrEventRead` + `GrEventCheck` only — **`GrEventWait` has no timeout in MGRX 1.5.1**.
 
-**About** is modal in v1 (`About Dialog.png` layout): `UI_ABOUT_W` × `UI_ABOUT_H`. Two columns: left “DOS Finder” / version / “32-bit DPMI”; right credits (project authors, not Apple). Below: “Total Memory” / “Largest Unused Block” numbers from `plat_mem_info`. Two bars `UI_ABOUT_BAR_W` × `UI_ABOUT_BAR_H`: Finder = this process, System = remaining. Fill = black; empty = white; 1px frame. Title “About DOS Finder”.
+**About** is modal in v1 (`About Dialog.png` layout): `UI_ABOUT_W` × `UI_ABOUT_H`. Two columns: left “DOS Finder” / version / “32-bit DPMI”; right credits (project authors, not Apple). Below: live video line (`GrScreenX()` × `GrScreenY()`, bpp from `GrCurrentVideoMode()`, plus color count when ≤256); then “Total Memory” / “Largest Unused Block” numbers from `plat_mem_info`. Two bars `UI_ABOUT_BAR_W` × `UI_ABOUT_BAR_H`: Finder = this process, System = remaining. Fill = black; empty = white; 1px frame. Title “About DOS Finder”.
 
 **Open / Save** (`UiFilePicker`): `UI_PICKER_W` × `UI_PICKER_H` (Save +40 px).
 
@@ -1449,7 +1449,7 @@ Critical MGRX entry points we actually call:
 
 | API | Use |
 | --- | --- |
-| `finder_set_mode()` → `GrSetMode(GR_width_height_bpp_graphics, 640, 480, {4,8,32})` | video + fallback |
+| `finder_set_mode(w,h)` → `GrSetMode(GR_width_height_bpp_graphics, w, h, {4,8,32})` | video + fallback; default 640×480, optional 800×600 / 1024×768 |
 | `GrSetDriver("stdvga")` | **DOS only**, after a failed autodetect |
 | `GrCurrentVideoDriver()->name` | log actual driver (`xwin` / `stdvga` / `VESA`) |
 | `GrCreateContext` / `GrDestroyContext` / `GrSetContext` / `GrBitBlt` | backbuffer |
@@ -1838,4 +1838,4 @@ Incremental, independently reviewable PRs mapped onto Steps 1–4. No PR dumps t
 - **Depends on:** PR14
 - **Description:** Typing, clipboard, always-CRLF save. About box with real DPMI/host stats, no Apple marks; credits TBD. Step 4 acceptance. Tag `v1`.
 
-**Suggested follow-ups (not v1):** Chicago-like original `.fnt`; real Trash directory; I-beam cursor; ancestor path popup; XOR-outline window drag; Yes-to-all overwrite; type-to-select; Tab among windows; run EXE with Confirm; VESA 800×600 optional. Live desktop (KD 29) is implemented post-v1.
+**Suggested follow-ups (not v1):** Chicago-like original `.fnt`; real Trash directory; I-beam cursor; ancestor path popup; XOR-outline window drag; Yes-to-all overwrite; type-to-select; Tab among windows; run EXE with Confirm. Optional VESA 800×600 / 1024×768 and live desktop (KD 29) are implemented post-v1.

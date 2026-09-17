@@ -85,4 +85,6 @@ or trademarks. Keep the DF monogram (not a fruit) and original 1-bit icons.
 - [ ] **Tab among windows.**
 - [ ] **Run EXE / COM / BAT** from Open / double-click, with a Confirm
       before spawn.
-- [ ] **Optional VESA 800×600** (keep 640×480 as the default).
+- [x] **Optional VESA 800×600 and 1024×768** (keep 640×480 as the default).
+      Command line `--800x600` / `--1024x768` (or `/800`, `/1024`);
+      `FINDER_RES`; Special menu. Falls back to 640×480 if the mode fails.

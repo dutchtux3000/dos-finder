@@ -15,7 +15,19 @@ typedef unsigned int   u32;
 
 #define FINDER_VERSION "1.0.0"
 
-/* Shared video helper (hello and later the real app). */
-int finder_set_mode(void);
+#define FINDER_RES_VGA_W    640
+#define FINDER_RES_VGA_H    480
+#define FINDER_RES_SVGA_W   800
+#define FINDER_RES_SVGA_H   600
+#define FINDER_RES_XGA_W    1024
+#define FINDER_RES_XGA_H    768
+
+/* Shared video helper (hello and later the real app).
+ * Default request is 640x480. Optional 800x600 and 1024x768 (VESA). */
+int  finder_parse_geometry(const char *s, int *width, int *height);
+int  finder_set_mode(int width, int height);
+int  finder_try_mode(int width, int height);
+void finder_init_input(void);
+void finder_restore_gfx(void);
 
 #endif /* FINDER_TYPES_H */

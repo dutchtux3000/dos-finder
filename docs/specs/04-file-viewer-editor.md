@@ -53,7 +53,7 @@ Tips
 
 ## About
 
-Modal. Title **“About DOS Finder”**. Two-column layout inspired by `About Dialog.png`. Memory bars from `plat_mem_info()` (approximate; DJGPP FAQ 15.2). **No** Apple copyright, “Macintosh”, or “Finder 6.1”. Credits: **TBD** (print “DOS Finder contributors” until named). Must mention MGRX (https://www.fgrim.com/mgrx/). Menu bar uses the DF monogram, not a fruit.
+Modal. Title **“About DOS Finder”**. Two-column layout inspired by `About Dialog.png`. Shows the live screen size and color depth (`640 x 480, 4-bit (16 colors)` / `800 x 600, 8-bit (256 colors)` / `…, 32-bit`). Memory bars from `plat_mem_info()` (approximate; DJGPP FAQ 15.2). **No** Apple copyright, “Macintosh”, or “Finder 6.1”. Credits: **TBD** (print “DOS Finder contributors” until named). Must mention MGRX (https://www.fgrim.com/mgrx/). Menu bar uses the DF monogram, not a fruit.
 
 ## Acceptance
 

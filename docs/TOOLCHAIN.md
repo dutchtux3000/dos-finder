@@ -86,13 +86,17 @@ Always bundle `CWSDPMI.EXE` next to `FINDER.EXE` (required on FreeDOS; optional 
 
 ## Video mode
 
-Shared helper `finder_set_mode()`:
+Shared helper `finder_set_mode(width, height)`:
 
-- Request `GrSetMode(GR_width_height_bpp_graphics, 640, 480, 4)`.
-- If fail or `GrNumColors() < 2`, retry bpp **8**, then **32**.
-- DOS only, after a failed autodetect: `GrSetDriver("stdvga")` then retry. Never `stdvga` on Linux (`xwin`).
+- Default request `GrSetMode(GR_width_height_bpp_graphics, 640, 480, 4)`.
+- Optional VESA **800×600** and **1024×768** (`--800x600` / `--1024x768`, `/800` / `/1024`, `FINDER_RES`, Special menu).
+- If fail, `GrNumColors() < 2`, **or the actual `GrScreenX/Y` is not the requested size**, retry bpp. 640×480 tries **4**, then **8**, **32**, **16**. Higher sizes try **8** first (VESA 800×600×4 is often missing; MGRX would otherwise pick inherited VGA 640×480×4).
+- If a non-default size still fails, fall back to 640×480.
+- DOS: higher sizes call `GrSetDriver("VESA")` first. After a failed 640×480 autodetect: `GrSetDriver("stdvga")` then retry. Never `stdvga` on Linux (`xwin`).
+- After a live mode change: `GrEventUnInit` / `GrEventInit` and `GrMouseSetLimits` so the DOS mouse is not stuck on the previous size.
 - Log `GrScreenX/Y`, `GrNumColors()`, `GrCurrentVideoDriver()->name`.
 - Paint only `GrBlack()` / `GrWhite()` / 2-color `GrBitmap` patterns.
+- Chrome layout uses `GrScreenX()` / `GrScreenY()`, not a baked 640×480.
 
 ## DOSBox mounts
 

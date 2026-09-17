@@ -26,16 +26,24 @@ sudo apt-get install build-essential make gcc libx11-dev pkg-config \
 make bootstrap          # fetch/verify MGRX 1.5.1, build libmgrxX.a
 make linux              # bin/finder-linux  (Finder chrome)
 make run-linux
+make run-linux ARGS='--800x600'   # optional VESA sizes; default 640x480
+make run-linux ARGS='--1024x768'
 
 make bootstrap-djgpp    # DJGPP gcc 12.2 + CWSDPMI + libmgrx.a
 make dos                # bin/FINDER.EXE
 make run-dosbox         # mounts dosroot/C as C:\
+make run-dosbox ARGS='--800x600'
                         # uses dosbox on PATH, else Flatpak
                         # DOSBox Staging or DOSBox-X
 
 make hello-linux / hello-dos   # Step 1 checkerboard only
 make test-fs                   # sandbox + copy/mkdir/delete tests
 ```
+
+Default video is 640×480. Optional VESA **800×600** and **1024×768**:
+`--800x600` / `--1024x768` (DOS also accepts `/800` / `/1024`), `FINDER_RES`,
+or **Special → 800 x 600 / 1024 x 768**. If the mode fails, Finder falls back
+to 640×480.
 
 Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.
 

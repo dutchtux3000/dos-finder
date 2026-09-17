@@ -1,8 +1,10 @@
 #ifndef FINDER_UI_METRICS_H
 #define FINDER_UI_METRICS_H
 
-#define UI_SCREEN_W          640
-#define UI_SCREEN_H          480
+/* Actual framebuffer after GrSetMode. Default request is 640x480;
+ * optional VESA 800x600 and 1024x768. */
+#define UI_SCREEN_W          GrScreenX()
+#define UI_SCREEN_H          GrScreenY()
 #define UI_MENUBAR_H         20
 #define UI_MENU_PAD_X        8
 #define UI_TITLEBAR_H        19

@@ -165,6 +165,48 @@ ui_window_create(UiWindowKind kind, const char *title,
 }
 
 void
+ui_clamp_windows(void)
+{
+    UiState *ui;
+    UiWindow *w;
+    int i, maxw, maxh;
+
+    ui = ui_get();
+    maxw = UI_SCREEN_W;
+    maxh = UI_SCREEN_H;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        w = &ui->windows[i];
+        if (!w->in_use) {
+            continue;
+        }
+        if (w->w > maxw) {
+            w->w = maxw;
+        }
+        if (w->h > maxh - UI_MENUBAR_H) {
+            w->h = maxh - UI_MENUBAR_H;
+        }
+        if (w->w < w->min_w) {
+            w->w = w->min_w;
+        }
+        if (w->h < w->min_h) {
+            w->h = w->min_h;
+        }
+        if (w->x + w->w > maxw) {
+            w->x = maxw - w->w;
+        }
+        if (w->y + w->h > maxh) {
+            w->y = maxh - w->h;
+        }
+        if (w->x < 0) {
+            w->x = 0;
+        }
+        if (w->y < UI_MENUBAR_H) {
+            w->y = UI_MENUBAR_H;
+        }
+    }
+}
+
+void
 ui_window_destroy(int idx)
 {
     UiState *ui;
@@ -222,6 +264,7 @@ ui_draw_window_chrome(UiWindow *w, int active)
     ty1 = w->y;
     tx2 = w->x + w->w - 1;
     ty2 = w->y + w->h - 1;
+    ui_drop_shadow(w->x, w->y, w->w, w->h);
     GrBox(tx1, ty1, tx2, ty2, GrBlack());
     ui_fill_white(tx1 + 1, ty1 + 1, tx2 - 1, ty2 - 1);
 

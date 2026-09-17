@@ -2,7 +2,7 @@
 
 Authoritative pictures: [references/ui/](references/ui/). Pixel tokens, patterns, and widget behavior come from [DESIGN.md](DESIGN.md) § finderui. If a PNG and this file disagree by ≤2 px, prefer the table below. Dialogs are **centered** on 640×480 (not necessarily the PNG’s absolute x/y).
 
-Toolkit: custom **`finderui`** on MGRX primitives. **Do not use GrGUI.** Paint only `GrBlack()`, `GrWhite()`, and 2-color `GrBitmap` patterns. Font v1: `GrFont_PC8x14` (`PC8x8` allowed in tight strips).
+Toolkit: custom **`finderui`** on MGRX primitives. **Do not use GrGUI.** Paint only `GrBlack()`, `GrWhite()`, and 2-color `GrBitmap` patterns. Font v1: `GrFont_PC8x14` (`PC8x8` allowed in tight strips). Default video is 640×480; optional VESA 800×600 / 1024×768. Dialogs stay centered on the live `GrScreenX()` × `GrScreenY()`.
 
 ## Visual spec files
 
@@ -31,7 +31,7 @@ Logical pixels at 640×480.
 
 | Token | Px | Notes |
 | --- | --- | --- |
-| `UI_SCREEN_W` / `UI_SCREEN_H` | 640 / 480 | requested mode |
+| `UI_SCREEN_W` / `UI_SCREEN_H` | `GrScreenX()` / `GrScreenY()` | actual mode (default request 640×480) |
 | `UI_MENUBAR_H` | 20 | white; 1 px black rule inside the 20 |
 | `UI_MENU_PAD_X` | 8 | |
 | `UI_TITLEBAR_H` | 19 | |
@@ -135,7 +135,7 @@ All modal: `UI_DIALOG_FRAME` + shadow, centered. Outside click: beep, no dismiss
 - **Confirm** (`Confirm Dialog.png`): Cancel left, default right; Esc = Cancel (aborts entire file op).
 - **Prompt:** Confirm chrome plus an inverted 8.3 name field. Cancel left, default right (Rename). Esc = Cancel; Enter accepts a valid name. Empty/invalid name beeps and stays open.
 - **Progress:** filename, `n of m`, determinate bar, Cancel. Pump `GrEventRead` + `GrEventCheck` (no `GrEventWait` timeout).
-- **About:** title “About DOS Finder”; two columns; memory bars from `plat_mem_info`; no Apple copy.
+- **About:** title “About DOS Finder”; two columns; live resolution and color depth; memory bars from `plat_mem_info`; no Apple copy.
 - **Open/Save:** directory **button** (folder icon + name; click = parent). Eject disabled. Drive cycles volumes. Save: inverted 8.3 field.
 
 ## Redraw

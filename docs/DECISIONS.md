@@ -12,7 +12,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 4. **Custom `finderui`, no GrGUI.** `INCLUDE_GRGUI=n`. Chrome is MGRX primitives.
 
-5. **Video: request 640×480×4 bpp; paint only `GrBlack()` / `GrWhite()`.** Fallback 8 then 32 bpp. `GrSetDriver("stdvga")` is **DOS-only**.
+5. **Video: request 640×480×4 bpp; paint only `GrBlack()` / `GrWhite()`.** Fallback 8 then 32 bpp. `GrSetDriver("stdvga")` is **DOS-only**. Optional VESA **800×600** and **1024×768** (`--800x600` / `--1024x768`, `FINDER_RES`, Special menu); default remains 640×480. If the requested mode fails, fall back to 640×480. Layout uses `GrScreenX()` / `GrScreenY()`.
 
 6. **Double-buffered full-frame redraw.** One off-screen `GrContext`; blit to screen.
 

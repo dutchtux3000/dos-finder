@@ -77,6 +77,12 @@ if [ -d "$DROOT" ]; then
     DMOUNT="mount D $DROOT"
 fi
 
+# Extra args (e.g. --800x600 / --1024x768) go to FINDER.EXE.
+FINDER_CMD="FINDER.EXE"
+if [ "$#" -gt 0 ]; then
+    FINDER_CMD="FINDER.EXE $*"
+fi
+
 # Vanilla-compatible conf. Staging still accepts cycles=max.
 cat > "$CONF" <<EOF
 [sdl]
@@ -96,7 +102,7 @@ mpu401=none
 mount C $CROOT
 $DMOUNT
 C:
-FINDER.EXE
+$FINDER_CMD
 EOF
 
 # Flatpak needs host files so the mount path is visible inside the sandbox.

@@ -93,8 +93,7 @@ ui_draw_dialog(void)
     ow = d->w + 2 * UI_DIALOG_FRAME;
     oh = d->h + 2 * UI_DIALOG_FRAME;
 
-    ui_fill_black(ox + UI_SHADOW, oy + UI_SHADOW,
-                  ox + ow - 1 + UI_SHADOW, oy + oh - 1 + UI_SHADOW);
+    ui_drop_shadow(ox, oy, ow, oh);
     ui_fill_black(ox, oy, ox + ow - 1, oy + oh - 1);
     ui_fill_white(ox + 1, oy + 1, ox + ow - 2, oy + oh - 2);
     GrBox(ox + 2, oy + 2, ox + ow - 3, oy + oh - 3, GrBlack());

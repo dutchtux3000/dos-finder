@@ -1,4 +1,5 @@
 #include <string.h>
+#include <mgrxcolr.h>
 #include "ui/finderui.h"
 
 int
@@ -17,6 +18,26 @@ void
 ui_fill_black(int x1, int y1, int x2, int y2)
 {
     GrFilledBox(x1, y1, x2, y2, GrBlack());
+}
+
+GrColor
+ui_shadow_color(void)
+{
+    /* MGRX EGA Dark Gray (EGAR_DARKGRAY / egacolors[8]). */
+    return GrAllocColor2(EGAR_DARKGRAY);
+}
+
+void
+ui_fill_shadow(int x1, int y1, int x2, int y2)
+{
+    GrFilledBox(x1, y1, x2, y2, ui_shadow_color());
+}
+
+void
+ui_drop_shadow(int x, int y, int w, int h)
+{
+    ui_fill_shadow(x + UI_SHADOW, y + UI_SHADOW,
+                   x + w - 1 + UI_SHADOW, y + h - 1 + UI_SHADOW);
 }
 
 void

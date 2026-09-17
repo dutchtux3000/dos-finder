@@ -33,6 +33,7 @@ void app_marquee_end(int mx, int my);
 int  app_desk_hit(int mx, int my);
 int  app_view_checked(int cmd);
 void app_about(void);
+void app_set_resolution(int width, int height);
 int  app_open_document(const char *logical);
 
 #endif

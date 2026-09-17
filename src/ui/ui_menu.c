@@ -153,7 +153,7 @@ ui_draw_pulldown(void)
     }
     m = &ui->menus[ui->menu_open];
     ui_menu_pulldown_rect(ui->menu_open, &x, &y, &w, &h);
-    ui_fill_black(x + UI_SHADOW, y + UI_SHADOW, x + w - 1 + UI_SHADOW, y + h - 1 + UI_SHADOW);
+    ui_drop_shadow(x, y, w, h);
     ui_fill_white(x, y, x + w - 1, y + h - 1);
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
 

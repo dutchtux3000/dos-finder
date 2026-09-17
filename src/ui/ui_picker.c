@@ -45,7 +45,7 @@ ui_draw_picker(void)
     x = (UI_SCREEN_W - w) / 2;
     y = (UI_SCREEN_H - h) / 2;
 
-    ui_fill_black(x + UI_SHADOW, y + UI_SHADOW, x + w - 1 + UI_SHADOW, y + h - 1 + UI_SHADOW);
+    ui_drop_shadow(x, y, w, h);
     ui_fill_white(x, y, x + w - 1, y + h - 1);
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
     GrBox(x + 2, y + 2, x + w - 3, y + h - 3, GrBlack());

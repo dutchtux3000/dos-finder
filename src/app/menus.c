@@ -96,6 +96,10 @@ menus_build_finder(void)
     add_item(m, "Clean Up", 0, 0, 1, CMD_CLEAN_UP);
     add_item(m, "Empty Trash", 0, 0, 1, CMD_EMPTY_TRASH);
     add_item(m, "Erase Disk", 0, 0, 1, CMD_ERASE_DISK);
+    add_sep(m);
+    add_item(m, "640 x 480", 0, 0, 0, CMD_RES_640);
+    add_item(m, "800 x 600", 0, 0, 0, CMD_RES_800);
+    add_item(m, "1024 x 768", 0, 0, 0, CMD_RES_1024);
 }
 
 static void
@@ -304,6 +308,15 @@ menus_handle_command(int cmd)
         break;
     case CMD_VIEW_DATE:
         app_set_view(1, 3);
+        break;
+    case CMD_RES_640:
+        app_set_resolution(FINDER_RES_VGA_W, FINDER_RES_VGA_H);
+        break;
+    case CMD_RES_800:
+        app_set_resolution(FINDER_RES_SVGA_W, FINDER_RES_SVGA_H);
+        break;
+    case CMD_RES_1024:
+        app_set_resolution(FINDER_RES_XGA_W, FINDER_RES_XGA_H);
         break;
     case CMD_PRINT:
     case CMD_PUT_AWAY:

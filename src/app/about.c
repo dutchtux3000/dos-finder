@@ -7,12 +7,36 @@
 #include "app/app.h"
 
 static void
+fmt_video(char *out, int n)
+{
+    const GrVideoMode *vm;
+    int w, h, bpp;
+    unsigned long nc;
+
+    if (out == NULL || n < 8) {
+        return;
+    }
+    w = GrScreenX();
+    h = GrScreenY();
+    nc = (unsigned long)GrNumColors();
+    vm = GrCurrentVideoMode();
+    bpp = (vm != NULL) ? (int)(unsigned char)vm->bpp : 0;
+    if (bpp > 0 && bpp <= 8 && nc > 0 && nc <= 256ul) {
+        sprintf(out, "%d x %d, %d-bit (%lu colors)", w, h, bpp, nc);
+    } else if (bpp > 0) {
+        sprintf(out, "%d x %d, %d-bit", w, h, bpp);
+    } else {
+        sprintf(out, "%d x %d, %lu colors", w, h, nc);
+    }
+    out[n - 1] = '\0';
+}
+
+static void
 paint_about(int x, int y, int w, int h, unsigned long tot, unsigned long unused,
             int fill_f, int fill_s, int barw)
 {
     char line[80];
-    ui_fill_black(x + UI_SHADOW, y + UI_SHADOW,
-                  x + w - 1 + UI_SHADOW, y + h - 1 + UI_SHADOW);
+    ui_drop_shadow(x, y, w, h);
     ui_fill_white(x, y, x + w - 1, y + h - 1);
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
     ui_fill_stripes(x + 1, y + 1, x + w - 2, y + UI_TITLEBAR_H);
@@ -26,6 +50,8 @@ paint_about(int x, int y, int w, int h, unsigned long tot, unsigned long unused,
     ui_text_font(&GrFont_PC8x8, x + w / 2, y + 28, "DOS Finder contributors", GrBlack(), GrWhite());
     ui_text_font(&GrFont_PC8x8, x + w / 2, y + 46, "Graphics: MGRX", GrBlack(), GrWhite());
     ui_text_font(&GrFont_PC8x8, x + w / 2, y + 58, "mgrx.fgrim.com", GrBlack(), GrWhite());
+    fmt_video(line, (int)sizeof(line));
+    ui_text_font(&GrFont_PC8x8, x + 16, y + 72, line, GrBlack(), GrWhite());
     sprintf(line, "Total Memory %luK    Unused %luK", tot, unused);
     ui_text_font(&GrFont_PC8x8, x + 16, y + 90, line, GrBlack(), GrWhite());
     ui_text_font(&GrFont_PC8x8, x + 16, y + 112, "Finder", GrBlack(), GrWhite());
