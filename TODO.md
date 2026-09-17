@@ -75,8 +75,8 @@ or trademarks. Keep the DF monogram (not a fruit) and original 1-bit icons.
       ROM or a copyrighted font file. v1 stays on `PC8x14`.
 - [ ] **Real Trash directory.** Put Away / Empty Trash; Trash is a folder
       on disk, not immediate delete-after-Confirm.
-- [ ] **I-beam cursor** in the editor (`GrMouseSetCursor`). v1 keeps the
-      arrow.
+- [x] **I-beam cursor** in the editor (`GrMouseSetCursor`). Baked from
+      `gfx/cursors/` at compile time with arrow and wait shapes.
 - [ ] **Ancestor path popup** on the Open/Save directory control (replace
       the v1 parent-walk button accepted as a delta vs `Open Dialog.png`).
 - [ ] **XOR-outline window drag.** v1 live-moves the window every frame.

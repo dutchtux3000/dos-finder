@@ -1,0 +1,5 @@
+# png  hotx hoty
+# Compile-time cursor map for scripts/png2cursor.py
+normal.png       1  1
+wait.png         8 12
+textcursor.png   4  9

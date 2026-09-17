@@ -45,7 +45,7 @@ Tips
 ## Editing
 
 - Click-to-caret, drag-to-select, shift-click extend; double-click word. Chrome hit-tests before content (no accidental window drag).
-- v1 cursor stays the **arrow** (I-beam is a follow-up).
+- I-beam cursor over document content (`gfx/cursors/textcursor.png`, hot 4,9). Arrow elsewhere; wait cursor during Progress.
 - Keys: arrows, Home/End, PageUp/Down, Backspace, Delete, Enter (LF stored). Tab → 4 spaces.
 - **Encoding:** CP437 / `GR_BYTE_TEXT`. Insert `0x20–0x7E`; ignore most C0 except Tab/Enter; drop UTF-8 multi-byte keys on Linux; store single-byte `0x80–0xFF`.
 - Clipboard: `plat_clip.h` / `plat_clip.c` (MGRX API; X11 `GREV_CBREPLY` wait). Not linked into `test-fs`.

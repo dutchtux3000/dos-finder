@@ -1,0 +1,144 @@
+#include "ui/finderui.h"
+#include "cursors_data.h"
+
+#define UI_CUR_N  3
+
+static GrCursor *g_cur[UI_CUR_N];
+static int g_ready;
+static int g_kind = -1;
+
+static void
+fallback_arrow(void)
+{
+    GrMouseEraseCursor();
+    GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite());
+    GrMouseDisplayCursor();
+}
+
+int
+ui_cursors_init(void)
+{
+    GrColor cols[3];
+
+    if (g_ready) {
+        return 1;
+    }
+    cols[0] = 2;
+    cols[1] = GrWhite();
+    cols[2] = GrBlack();
+    g_cur[UI_CUR_NORMAL] = GrBuildCursor(
+        finder_cur_normal,
+        FINDER_CUR_NORMAL_W,
+        FINDER_CUR_NORMAL_W,
+        FINDER_CUR_NORMAL_H,
+        FINDER_CUR_NORMAL_HOTX,
+        FINDER_CUR_NORMAL_HOTY,
+        cols);
+    g_cur[UI_CUR_WAIT] = GrBuildCursor(
+        finder_cur_wait,
+        FINDER_CUR_WAIT_W,
+        FINDER_CUR_WAIT_W,
+        FINDER_CUR_WAIT_H,
+        FINDER_CUR_WAIT_HOTX,
+        FINDER_CUR_WAIT_HOTY,
+        cols);
+    g_cur[UI_CUR_IBEAM] = GrBuildCursor(
+        finder_cur_ibeam,
+        FINDER_CUR_IBEAM_W,
+        FINDER_CUR_IBEAM_W,
+        FINDER_CUR_IBEAM_H,
+        FINDER_CUR_IBEAM_HOTX,
+        FINDER_CUR_IBEAM_HOTY,
+        cols);
+    if (g_cur[UI_CUR_NORMAL] == NULL
+        || g_cur[UI_CUR_WAIT] == NULL
+        || g_cur[UI_CUR_IBEAM] == NULL) {
+        ui_cursors_shutdown();
+        return 0;
+    }
+    g_ready = 1;
+    return 1;
+}
+
+void
+ui_cursors_shutdown(void)
+{
+    int i;
+
+    GrMouseEraseCursor();
+    GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite());
+    for (i = 0; i < UI_CUR_N; i++) {
+        if (g_cur[i] != NULL) {
+            GrDestroyCursor(g_cur[i]);
+            g_cur[i] = NULL;
+        }
+    }
+    g_ready = 0;
+    g_kind = -1;
+}
+
+void
+ui_cursors_rebuild(void)
+{
+    ui_cursors_shutdown();
+    if (!ui_cursors_init()) {
+        fallback_arrow();
+        return;
+    }
+    ui_cursor_set(UI_CUR_NORMAL);
+}
+
+void
+ui_cursor_set(UiCursorKind k)
+{
+    if ((int)k == g_kind) {
+        return;
+    }
+    if (!g_ready || k < 0 || k >= UI_CUR_N || g_cur[k] == NULL) {
+        fallback_arrow();
+        g_kind = (int)k;
+        return;
+    }
+    GrMouseEraseCursor();
+    GrMouseSetCursor(g_cur[k]);
+    GrMouseDisplayCursor();
+    g_kind = (int)k;
+}
+
+void
+ui_cursor_update(int mx, int my)
+{
+    UiState *ui;
+    UiWindow *w;
+    int idx, cx, cy, cw, ch;
+
+    ui = ui_get();
+    if (ui->progress_open && !ui->dialog_open) {
+        ui_cursor_set(UI_CUR_WAIT);
+        return;
+    }
+    if (ui->dialog_open || ui->picker_open) {
+        ui_cursor_set(UI_CUR_NORMAL);
+        return;
+    }
+    if (ui->tracking == UI_TRACK_CARET) {
+        ui_cursor_set(UI_CUR_IBEAM);
+        return;
+    }
+    if (ui->menu_open >= 0 || my < UI_MENUBAR_H) {
+        ui_cursor_set(UI_CUR_NORMAL);
+        return;
+    }
+    idx = ui_window_at(mx, my);
+    if (idx >= 0) {
+        w = &ui->windows[idx];
+        if (w->in_use && w->kind == UI_WK_DOCUMENT) {
+            ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+            if (ui_in_rect(mx, my, cx, cy, cw, ch)) {
+                ui_cursor_set(UI_CUR_IBEAM);
+                return;
+            }
+        }
+    }
+    ui_cursor_set(UI_CUR_NORMAL);
+}

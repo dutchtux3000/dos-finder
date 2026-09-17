@@ -170,6 +170,11 @@ attach_window(EditorDoc *d, int x, int y)
     editor_update_content_size(d, w);
     set_title(w, d);
     ui_mark_dirty();
+    {
+        UiState *ui;
+        ui = ui_get();
+        ui_cursor_update(ui->mouse_x, ui->mouse_y);
+    }
     return idx;
 }
 

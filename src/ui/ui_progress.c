@@ -74,6 +74,7 @@ ui_progress_begin(const char *title, unsigned long total)
     ui->progress.y = UI_PROGRESS_Y;
     ui->progress.total = total ? total : 1;
     ui->progress_open = 1;
+    ui_cursor_update(ui->mouse_x, ui->mouse_y);
     ui_mark_dirty();
     ui_frame();
 }
@@ -137,6 +138,7 @@ ui_progress_end(void)
     UiState *ui;
     ui = ui_get();
     ui->progress_open = 0;
+    ui_cursor_update(ui->mouse_x, ui->mouse_y);
     ui_mark_dirty();
     ui_frame();
 }

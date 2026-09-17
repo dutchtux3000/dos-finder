@@ -200,8 +200,12 @@ void
 finder_restore_gfx(void)
 {
     GrSetDefaultFont(&GrFont_PC8x14);
+#ifndef FINDER_HELLO
+    ui_cursors_rebuild();
+#else
     GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite());
     GrMouseDisplayCursor();
+#endif
 #ifdef __XWIN__
     {
         char wt[] = "DOS Finder";

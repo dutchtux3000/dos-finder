@@ -11,7 +11,14 @@ CWSDPMI      := $(ROOT)/bin/CWSDPMI.EXE
 CC       ?= gcc
 CFLAGS   := -std=gnu89 -Wall -Wextra -Wshadow -Wmissing-prototypes \
             -Wstrict-prototypes -Werror=implicit-function-declaration \
-            -fno-common -O2 -I$(MGRX)/include -I$(ROOT)/src
+            -fno-common -O2 -I$(MGRX)/include -I$(ROOT)/src \
+            -I$(ROOT)/build/gen
+PYTHON   ?= python3
+CURSORS_H := $(ROOT)/build/gen/cursors_data.h
+CURSOR_PNGS := \
+	$(ROOT)/gfx/cursors/normal.png \
+	$(ROOT)/gfx/cursors/wait.png \
+	$(ROOT)/gfx/cursors/textcursor.png
 HELLO_SRC := $(ROOT)/src/app/main.c
 
 APP_SRCS := \
@@ -34,6 +41,7 @@ APP_SRCS := \
 	src/ui/ui_icon.c \
 	src/ui/ui_progress.c \
 	src/ui/ui_picker.c \
+	src/ui/ui_cursor.c \
 	src/res/patterns.c \
 	src/res/glyphs.c \
 	src/res/icons.c \
@@ -90,6 +98,16 @@ hello-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin
 	$(DJGPP_CC) $(CFLAGS) -DFINDER_HELLO -o $(ROOT)/bin/HELLO.EXE \
 		$(HELLO_SRC) -L$(MGRX)/lib/dj2 -lmgrx -lm
 
+$(CURSORS_H): $(CURSOR_PNGS) $(ROOT)/gfx/cursors/hotspots.txt \
+		$(ROOT)/scripts/png2cursor.py
+	mkdir -p $(dir $@)
+	$(PYTHON) $(ROOT)/scripts/png2cursor.py --out $@ \
+		--dir $(ROOT)/gfx/cursors \
+		--hotspots $(ROOT)/gfx/cursors/hotspots.txt
+
+$(ROOT)/build/linux/ui/ui_cursor.o: $(CURSORS_H)
+$(ROOT)/build/dos/ui/ui_cursor.o: $(CURSORS_H)
+
 $(ROOT)/build/linux/%.o: src/%.c
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
@@ -101,11 +119,11 @@ $(ROOT)/build/dos/%.o: src/%.c
 -include $(LINUX_OBJS:.o=.d)
 -include $(DOS_OBJS:.o=.d)
 
-linux: $(MGRX_X11_LIB) bin $(LINUX_OBJS)
+linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(DOS_OBJS)
+dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(DOS_OBJS)
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 
@@ -122,7 +140,8 @@ test-fs: bin
 clean:
 	rm -f $(ROOT)/bin/finder-linux $(ROOT)/bin/finder-hello-linux
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/HELLO.EXE
-	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos $(ROOT)/build/dosbox-run
+	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos $(ROOT)/build/gen \
+		$(ROOT)/build/dosbox-run
 
 distclean: clean
 	rm -rf $(ROOT)/third_party/mgrx-1.5.1 $(ROOT)/tools/djgpp

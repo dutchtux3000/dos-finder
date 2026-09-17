@@ -36,6 +36,8 @@ ui_init(void)
     g_ui.last_click_icon = -1;
     g_ui.track_win = -1;
     g_ui.drag_from = -2;
+    g_ui.mouse_x = GrScreenX() / 2;
+    g_ui.mouse_y = GrScreenY() / 2;
     patterns_init();
     icons_init();
     g_ui.back = GrCreateContext(GrScreenX(), GrScreenY(), NULL, NULL);
@@ -64,6 +66,7 @@ ui_recreate_backbuffer(void)
 void
 ui_shutdown(void)
 {
+    ui_cursors_shutdown();
     if (g_ui.back) {
         GrDestroyContext(g_ui.back);
         g_ui.back = NULL;
@@ -411,17 +414,23 @@ ui_dispatch(GrEvent *ev)
         my = (int)ev->p3;
         shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
         g_ui.kb_ctrl = (ev->kbstat & GRKBS_CTRL) ? 1 : 0;
+        g_ui.mouse_x = mx;
+        g_ui.mouse_y = my;
         if (ev->p1 == GRMOUSE_LB_PRESSED) {
             handle_mouse_down(mx, my, ev->time, shift);
         } else if (ev->p1 == GRMOUSE_LB_RELEASED) {
             handle_mouse_up(mx, my);
         }
+        ui_cursor_update(mx, my);
         return;
     }
     if (ev->type == GREV_MMOVE) {
         mx = (int)ev->p2;
         my = (int)ev->p3;
+        g_ui.mouse_x = mx;
+        g_ui.mouse_y = my;
         handle_mouse_move(mx, my);
+        ui_cursor_update(mx, my);
         return;
     }
 }

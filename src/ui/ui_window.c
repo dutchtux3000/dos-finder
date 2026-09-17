@@ -226,6 +226,7 @@ ui_window_destroy(int idx)
         ui_window_front();
     }
     ui_mark_dirty();
+    ui_cursor_update(ui->mouse_x, ui->mouse_y);
 }
 
 static void

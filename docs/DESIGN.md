@@ -933,9 +933,17 @@ Mark `ui->dirty = 1` on any state change. The main loop blits only when dirty **
 
 On X11 `GREV_EXPOSE` with `kbstat==0` (count 0), mark dirty. Ignore nonzero counts (MGRX documents this coalescing).
 
-### Custom cursor (optional in PR5)
+### Custom cursors
 
-`GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite())` is acceptable for Step 1–2. A later polish can load a 16×16 1-bit Mac arrow via `GrMouseSetCursor`. Watchdog: MGRX clipping primitives hide the cursor when drawing; full-frame blit to the screen should `GrMouseBlock` the whole screen or erase/display around the blit to avoid cursor droppings.
+PNGs in `gfx/cursors/` are converted at compile time (`scripts/png2cursor.py`) to `GrBuildCursor` pixel maps (0 transparent, 1 white, 2 black). Runtime `src/ui/ui_cursor.c` builds three `GrCursor`s after `GrSetMode` and switches with erase → `GrMouseSetCursor` → display (MGRX no-ops `SetCursor` while the cursor is shown). Rebuild after a mode change; destroy before `GrSetMode` or the work contexts leak.
+
+| File | Kind | Hot point |
+| --- | --- | --- |
+| `normal.png` | default arrow | 1, 1 |
+| `wait.png` | Progress (copy/move/delete) | 8, 12 |
+| `textcursor.png` | I-beam over document content | 4, 9 |
+
+Watchdog: MGRX clipping primitives hide the cursor when drawing; full-frame blit to the screen should `GrMouseBlock` the whole screen or erase/display around the blit to avoid cursor droppings.
 
 ---
 
@@ -1268,7 +1276,7 @@ Tips
 - Font `GrFont_PC8x14` (monospace). Column = `x / char_w`. Line height = `GrFontCharHeight`. No tabs-as-tabs in v1: Tab inserts/displays as 4 spaces.
 - **Hit-testing:** chrome (close, title, scroll, grow) is handled by the window manager **before** content. A click in the document **content rect** goes to the editor, never starts a window drag.
 - **Mouse:** click in content places the caret at the nearest character cell (`col = (x + scroll_x) / char_w`, `line` similarly; clamp to line length). Drag (`UI_TRACK_CARET`) extends `sel_a`/`sel_b`. Shift-click extends from the existing caret. Double-click selects the word (bytes `A–Za–z0–9_` run).
-- **I-beam:** v1 keeps the **arrow** cursor in the editor (optional I-beam is a follow-up via `GrMouseSetCursor`).
+- **I-beam:** over the document **content rect** (and while `UI_TRACK_CARET`). Arrow on chrome, menus, desktop, and dialogs. Wait cursor while Progress is open (arrow during overwrite Confirm).
 - Keys: arrows, Home/End, PageUp/Down, Backspace, Delete, Enter inserts LF (displayed as line break; stored LF, written CRLF). Shift+arrows extend selection.
 - **Encoding:** Key Decision 23 (8-bit CP437 / `GR_BYTE_TEXT`; drop UTF-8 multi-byte keys on Linux).
 - Ctrl+X/C/V/A map to Cut/Copy/Paste/Select All.
@@ -1838,4 +1846,4 @@ Incremental, independently reviewable PRs mapped onto Steps 1–4. No PR dumps t
 - **Depends on:** PR14
 - **Description:** Typing, clipboard, always-CRLF save. About box with real DPMI/host stats, no Apple marks; credits TBD. Step 4 acceptance. Tag `v1`.
 
-**Suggested follow-ups (not v1):** Chicago-like original `.fnt`; real Trash directory; I-beam cursor; ancestor path popup; XOR-outline window drag; Yes-to-all overwrite; type-to-select; Tab among windows; run EXE with Confirm. Optional VESA 800×600 / 1024×768 and live desktop (KD 29) are implemented post-v1.
+**Suggested follow-ups (not v1):** Chicago-like original `.fnt`; real Trash directory; ancestor path popup; XOR-outline window drag; Yes-to-all overwrite; type-to-select; Tab among windows; run EXE with Confirm. Optional VESA 800×600 / 1024×768, live desktop (KD 29), and I-beam / custom cursors are implemented post-v1.

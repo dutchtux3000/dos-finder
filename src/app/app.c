@@ -1233,6 +1233,7 @@ app_set_resolution(int width, int height)
     }
 
     GrMouseEraseCursor();
+    ui_cursors_shutdown();
     GrEventUnInit();
 #ifdef __DJGPP__
     GrSetMode(GR_default_text);

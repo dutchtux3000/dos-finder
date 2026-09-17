@@ -47,6 +47,12 @@ typedef enum {
 } UiTracking;
 
 typedef enum {
+    UI_CUR_NORMAL = 0,
+    UI_CUR_WAIT,
+    UI_CUR_IBEAM
+} UiCursorKind;
+
+typedef enum {
     UI_DROP_NONE = 0,
     UI_DROP_VOLUME,
     UI_DROP_DESK_FOLDER,
@@ -248,6 +254,12 @@ void ui_draw_disabled_text(int x, int y, const char *s);
 void ui_draw_cmd_glyph(int x, int y);
 void ui_draw_df_glyph(int x, int y, int invert);
 void ui_draw_label(int cx, int y, const char *s, int selected);
+
+int  ui_cursors_init(void);
+void ui_cursors_rebuild(void);
+void ui_cursors_shutdown(void);
+void ui_cursor_set(UiCursorKind k);
+void ui_cursor_update(int mx, int my);
 
 void ui_menu_press(int mx, int my);
 void ui_menu_move(int mx, int my);

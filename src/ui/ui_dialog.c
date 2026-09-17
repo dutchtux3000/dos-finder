@@ -342,6 +342,7 @@ modal_run(void)
             ui_frame();
         }
     }
+    ui_cursor_update(ui->mouse_x, ui->mouse_y);
 }
 
 void
