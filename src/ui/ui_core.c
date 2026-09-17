@@ -154,6 +154,9 @@ is_scroll_hit(UiWindow *w, int mx, int my)
 {
     int cx, cy, cw, ch;
     int vx, hy;
+    if (!ui_window_has_scroll(w)) {
+        return 0;
+    }
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     vx = w->x + w->w - UI_FRAME - UI_SCROLL_W;
     hy = w->y + w->h - UI_FRAME - UI_SCROLL_W;
@@ -368,7 +371,7 @@ handle_mouse_move(int mx, int my)
 void
 ui_dispatch(GrEvent *ev)
 {
-    int mx, my, shift;
+    int mx, my, shift, front;
 
     if (ev->type == GREV_WMEND) {
         app_request_quit();
@@ -391,6 +394,13 @@ ui_dispatch(GrEvent *ev)
         }
         if (editor_front_is_doc()) {
             editor_key(editor_front(), &g_ui.windows[ui_window_front()], ev);
+            return;
+        }
+        front = g_ui.active_win;
+        if (front >= 0 && front < UI_MAX_WINDOWS
+            && g_ui.windows[front].in_use
+            && g_ui.windows[front].event_content
+            && g_ui.windows[front].event_content(&g_ui.windows[front], ev)) {
             return;
         }
         app_handle_key(ev);

@@ -366,7 +366,6 @@ main(int argc, char **argv)
     menus_init();
     app_sync_menus();
     if (show_about) {
-        ui_frame();
         app_about();
     } else if (open_path != NULL) {
         editor_open_path(open_path);

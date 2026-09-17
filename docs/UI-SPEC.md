@@ -135,7 +135,7 @@ All modal: `UI_DIALOG_FRAME` + shadow, centered. Outside click: beep, no dismiss
 - **Confirm** (`Confirm Dialog.png`): Cancel left, default right; Esc = Cancel (aborts entire file op).
 - **Prompt:** Confirm chrome plus an inverted 8.3 name field. Cancel left, default right (Rename). Esc = Cancel; Enter accepts a valid name. Empty/invalid name beeps and stays open.
 - **Progress:** filename, `n of m`, determinate bar, Cancel. Pump `GrEventRead` + `GrEventCheck` (no `GrEventWait` timeout).
-- **About:** title “About DOS Finder”; two columns; live resolution and color depth; memory bars from `plat_mem_info`; no Apple copy.
+- **About:** modeless window (`UI_WK_DIALOG`); title “About DOS Finder”; close box; no scrollbars/grow; two columns; live resolution and color depth; memory bars from `plat_mem_info`; no Apple copy.
 - **Open/Save:** directory **button** (folder icon + name; click = parent). Eject disabled. Drive cycles volumes. Save: inverted 8.3 field.
 
 ## Redraw

@@ -203,6 +203,7 @@ void ui_window_destroy(int idx);
 void ui_window_raise(int idx);
 int  ui_window_front(void);
 int  ui_count_kind(UiWindowKind kind);
+int  ui_window_has_scroll(const UiWindow *w);
 void ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch);
 int  ui_window_at(int x, int y);
 int  ui_hit_closebox(const UiWindow *w, int x, int y);

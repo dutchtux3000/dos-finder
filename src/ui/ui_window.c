@@ -2,15 +2,22 @@
 #include "ui/finderui.h"
 #include "platform/plat.h"
 
+int
+ui_window_has_scroll(const UiWindow *w)
+{
+    return w != NULL && w->kind != UI_WK_DIALOG;
+}
+
 void
 ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch)
 {
-    int info;
+    int info, scroll;
     info = w->has_info ? UI_INFOSTRIP_H : 0;
+    scroll = ui_window_has_scroll(w) ? UI_SCROLL_W : 0;
     *cx = w->x + UI_FRAME;
     *cy = w->y + UI_FRAME + UI_TITLEBAR_H + info;
-    *cw = w->w - 2 * UI_FRAME - UI_SCROLL_W;
-    *ch = w->h - 2 * UI_FRAME - UI_TITLEBAR_H - info - UI_SCROLL_W;
+    *cw = w->w - 2 * UI_FRAME - scroll;
+    *ch = w->h - 2 * UI_FRAME - UI_TITLEBAR_H - info - scroll;
     if (*cw < 1) {
         *cw = 1;
     }
@@ -155,7 +162,7 @@ ui_window_create(UiWindowKind kind, const char *title,
     ui->windows[slot].min_w = UI_WINDOW_MIN_W;
     ui->windows[slot].min_h = UI_WINDOW_MIN_H;
     ui->windows[slot].has_close = 1;
-    ui->windows[slot].has_grow = 1;
+    ui->windows[slot].has_grow = (kind != UI_WK_DIALOG);
     ui->windows[slot].has_info = (kind == UI_WK_FOLDER);
     ui->zseq++;
     ui->windows[slot].z = ui->zseq;
@@ -312,7 +319,9 @@ ui_draw_window_chrome(UiWindow *w, int active)
     }
     GrResetClipBox();
 
-    ui_draw_scrollbars(w);
+    if (ui_window_has_scroll(w)) {
+        ui_draw_scrollbars(w);
+    }
 }
 
 void
