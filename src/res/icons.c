@@ -7,6 +7,7 @@ static UiIcon ic_doc;
 static UiIcon ic_disk;
 static UiIcon ic_trash;
 static UiIcon ic_alert;
+static UiIcon ic_finder;
 
 static void
 icon_plot(UiIcon *ic, int x, int y, int black)
@@ -172,6 +173,27 @@ make_alert(UiIcon *ic)
     icon_vline(ic, 21, 11, 21, 1);
 }
 
+static void
+make_finder(UiIcon *ic)
+{
+    memset(ic, 0, sizeof(*ic));
+    strcpy(ic->name, "finder");
+    icon_fill_white(ic);
+    icon_rect(ic, 0, 0, 31, 31, 0, 1);
+    icon_rect(ic, 1, 1, 30, 30, 1, 0);
+    /* D */
+    icon_rect(ic, 4, 5, 6, 26, 1, 1);
+    icon_rect(ic, 4, 5, 14, 7, 1, 1);
+    icon_rect(ic, 4, 24, 14, 26, 1, 1);
+    icon_rect(ic, 13, 8, 16, 23, 1, 1);
+    icon_plot(ic, 16, 8, 0);
+    icon_plot(ic, 16, 23, 0);
+    /* F */
+    icon_rect(ic, 19, 5, 21, 26, 1, 1);
+    icon_rect(ic, 19, 5, 28, 7, 1, 1);
+    icon_rect(ic, 19, 14, 26, 16, 1, 1);
+}
+
 void
 icons_init(void)
 {
@@ -181,6 +203,7 @@ icons_init(void)
     make_disk(&ic_disk);
     make_trash(&ic_trash);
     make_alert(&ic_alert);
+    make_finder(&ic_finder);
 }
 
 const UiIcon *icon_folder(void)       { return &ic_folder; }
@@ -189,3 +212,4 @@ const UiIcon *icon_document(void)     { return &ic_doc; }
 const UiIcon *icon_disk(void)         { return &ic_disk; }
 const UiIcon *icon_trash(void)        { return &ic_trash; }
 const UiIcon *icon_alert(void)        { return &ic_alert; }
+const UiIcon *icon_finder(void)       { return &ic_finder; }

@@ -359,16 +359,25 @@ main(int argc, char **argv)
     finder_init_input();
     finder_restore_gfx();
 
+    boot_begin();
+    boot_step("Setting video mode...", 1, 5);
+    boot_step("Starting sandbox...", 2, 5);
+
     if (!ui_init()) {
         fprintf(stderr, "DOS Finder: ui_init failed (backbuffer)\n");
+        boot_end();
         GrEventUnInit();
         GrSetMode(GR_default_text);
         return 1;
     }
+    boot_step("Loading icons and cursors...", 3, 5);
     app_init();
+    boot_step("Scanning Desktop folder...", 4, 5);
     desktop_init();
     menus_init();
     app_sync_menus();
+    boot_step("Building desktop...", 5, 5);
+    boot_end();
     if (show_about) {
         app_about();
     } else if (open_path != NULL) {

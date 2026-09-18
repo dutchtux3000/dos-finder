@@ -62,6 +62,7 @@ Logical pixels at 640×480.
 | `UI_DIALOG_BTN_Y_OFF` / `BTN_GAP` | 28 / 16 | |
 | `UI_ROUND_R` | 4 | button corner radius |
 | `UI_PROGRESS_W` / `_H` / `BAR_H` / `BAR_X` | 360 / 120 / 12 / 16 | |
+| `UI_BOOT_W` / `_H` / `BAR_X` | 360 / 108 / 24 | startup splash panel |
 | `UI_ABOUT_W` / `_H` | 460 / 220 | |
 | `UI_ABOUT_COL_GAP` | 16 | |
 | `UI_ABOUT_BAR_W` / `_H` | 180 / 10 | |
@@ -137,6 +138,7 @@ All modal: `UI_DIALOG_FRAME` + shadow, centered. Outside click: beep, no dismiss
 - **Progress:** filename, `n of m`, determinate bar, Cancel. Pump `GrEventRead` + `GrEventCheck` (no `GrEventWait` timeout).
 - **About:** modeless window (`UI_WK_DIALOG`); title “About DOS Finder”; close box; no scrollbars/grow; two columns; live resolution and color depth; memory bars from `plat_mem_info`; no Apple copy.
 - **Open/Save:** directory **button** (folder icon + name; click = parent). Eject disabled. Drive cycles volumes. Save: inverted 8.3 field.
+- **Boot:** after graphics mode is up, full-screen desktop dither with a centered dialog-chrome panel (double frame + 2 px shadow). 32×32 DF program icon at the top-left of the panel, “DOS Finder” to its right, PC8x8 status line, determinate bar. Steps: set video mode, sandbox/volumes, load icons and cursors, scan Desktop folder, build the desktop. First frame and expose paint the whole splash; later steps dirty only the status line and bar. Dismissed before the first desktop `ui_frame`. No Apple marks. Not shown for `FINDER_HELLO`.
 
 ## Redraw
 

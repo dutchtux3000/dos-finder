@@ -6,6 +6,9 @@
 void desktop_init(void);
 void desktop_rebuild(void);
 void app_init(void);
+void boot_begin(void);
+void boot_step(const char *status, int done, int total);
+void boot_end(void);
 void app_request_quit(void);
 int  app_should_quit(void);
 int  app_open_folder(const char *logical, int x, int y);

@@ -287,6 +287,7 @@ const UiIcon *icon_document(void);
 const UiIcon *icon_disk(void);
 const UiIcon *icon_trash(void);
 const UiIcon *icon_alert(void);
+const UiIcon *icon_finder(void);
 
 void patterns_init(void);
 

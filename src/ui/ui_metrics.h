@@ -47,6 +47,9 @@
 #define UI_PROGRESS_H        120
 #define UI_PROGRESS_BAR_H    12
 #define UI_PROGRESS_BAR_X    16
+#define UI_BOOT_W            360
+#define UI_BOOT_H            108
+#define UI_BOOT_BAR_X        24
 #define UI_PROGRESS_Y        42
 #define UI_ABOUT_W           460
 #define UI_ABOUT_H           220

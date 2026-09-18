@@ -28,6 +28,7 @@ APP_SRCS := \
 	src/app/desktop.c \
 	src/app/folder_view.c \
 	src/app/about.c \
+	src/app/boot.c \
 	src/editor/editor.c \
 	src/editor/buffer.c \
 	src/editor/fileio.c \

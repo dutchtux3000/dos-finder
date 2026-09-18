@@ -44,7 +44,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original 1-bit icons.
 
 ## Features (from the v1 follow-up list)
 
-- [ ] **Boot screen with status.** Show a startup screen after graphics
+- [x] **Boot screen with status.** Show a startup screen after graphics
       mode is up, with a short status line for each step (set video
       mode, sandbox/volumes, load icons and cursors, scan Desktop
       folder, build the desktop). Stay on that screen until the Finder
