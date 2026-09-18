@@ -202,7 +202,16 @@ handle_mouse_down(int mx, int my, long t, int shift)
             ui_mark_dirty();
             return;
         }
+        if (ui_hit_zoombox(w, mx, my)) {
+            g_ui.tracking = UI_TRACK_ZOOMBOX;
+            g_ui.track_win = idx;
+            ui_mark_dirty();
+            return;
+        }
         if (ui_hit_growbox(w, mx, my)) {
+            if (w->zoomed) {
+                w->zoomed = 0;
+            }
             g_ui.tracking = UI_TRACK_GROW;
             g_ui.track_win = idx;
             g_ui.track_wx = mx;
@@ -212,6 +221,9 @@ handle_mouse_down(int mx, int my, long t, int shift)
             return;
         }
         if (ui_hit_title(w, mx, my)) {
+            if (w->zoomed) {
+                ui_window_unzoom_for_drag(w, mx, my);
+            }
             g_ui.tracking = UI_TRACK_TITLE;
             g_ui.track_win = idx;
             g_ui.track_wx = mx - w->x;
@@ -286,6 +298,15 @@ handle_mouse_up(int mx, int my)
             if (w->close_query == NULL || w->close_query(w)) {
                 ui_window_destroy(g_ui.track_win);
             }
+        }
+        g_ui.tracking = UI_TRACK_NONE;
+        ui_mark_dirty();
+        return;
+    }
+    if (g_ui.tracking == UI_TRACK_ZOOMBOX) {
+        w = &g_ui.windows[g_ui.track_win];
+        if (w->in_use && ui_hit_zoombox(w, mx, my)) {
+            ui_window_zoom_toggle(w);
         }
         g_ui.tracking = UI_TRACK_NONE;
         ui_mark_dirty();

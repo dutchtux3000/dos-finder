@@ -12,7 +12,8 @@ Not a second EXE. When a document window is frontmost the menu bar is **File + E
 
 - Default outer size **440×280**. Content width 422 px = **52** columns of `PC8x14`.
 - Wrap **off**. Horizontal scrollbar is real chrome; idle track (no thumb) when lines fit.
-- Both scrollbars always drawn (inactive = vertical line pattern).
+- Both scrollbars always drawn (inactive = white track, no thumb).
+- Zoom box on the title bar (same as folder windows): click to fill the screen below the menu bar with a 2 px margin; click again to restore the previous size.
 
 ## Fixture `dosroot/C/WELCOME.TXT`
 
@@ -53,7 +54,7 @@ Tips
 
 ## About
 
-Modeless `UiWindow` (`UI_WK_DIALOG`). Title **“About DOS Finder”**. Close box; no scrollbars or grow box. A second About command raises the existing window. Two-column layout inspired by `About Dialog.png`. Shows the live screen size and color depth (`640 x 480, 4-bit (16 colors)` / `800 x 600, 8-bit (256 colors)` / `…, 32-bit`). Memory bars from `plat_mem_info()` (approximate; DJGPP FAQ 15.2). **No** Apple copyright, “Macintosh”, or “Finder 6.1”. Credits: **TBD** (print “DOS Finder contributors” until named). Must mention MGRX (https://www.fgrim.com/mgrx/). Menu bar uses the DF monogram, not a fruit.
+Modeless `UiWindow` (`UI_WK_DIALOG`). Title **“About DOS Finder”**. Close box; no scrollbars, grow box, or zoom box. A second About command raises the existing window. Two-column layout inspired by `About Dialog.png`. Shows the live screen size and color depth (`640 x 480, 4-bit (16 colors)` / `800 x 600, 8-bit (256 colors)` / `…, 32-bit`). Memory bars from `plat_mem_info()` (approximate; DJGPP FAQ 15.2). **No** Apple copyright, “Macintosh”, or “Finder 6.1”. Credits: **TBD** (print “DOS Finder contributors” until named). Must mention MGRX (https://www.fgrim.com/mgrx/). Menu bar uses the DF monogram, not a fruit.
 
 ## Acceptance
 

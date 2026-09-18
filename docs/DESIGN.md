@@ -99,7 +99,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 11. **Editor is in-process.** Not a second EXE. When a document window is frontmost the menu bar swaps to File + Edit (as in `Text Editor Or Viewer.png`); when a folder/desktop is frontmost it is File/Edit/View/Special. Rationale: launching a second DPMI image from DJGPP is possible (`spawn`) but blows the v1 memory budget and splits the UI toolkit.
 
-12. **Editor wrap.** Default **off** (TeachText/SimpleText): horizontal scrollbar is real. Default document window is **440×280** outer (`content width = 440 − 2×UI_FRAME − UI_SCROLL_W = 422` px → **52** columns of `PC8x14` at 8 px). `dosroot/C/WELCOME.TXT` is **original** project copy, hard-wrapped to **≤52 columns** with CRLF, so wrap-off shows idle h-track (no thumb) like `Text Editor Or Viewer.png`. Do **not** ship the Infinite Macintosh welcome paragraph visible in that PNG (copyright). Both scrollbars are always drawn as chrome (inactive track = vertical line pattern). View → Wrap is a follow-up, not v1. Rationale: TeachText semantics; the screenshot’s “wrapped” look is hard line breaks, not a wrap flag. 440 px outer matches that screenshot better than a 70-col / ~578 px window.
+12. **Editor wrap.** Default **off** (TeachText/SimpleText): horizontal scrollbar is real. Default document window is **440×280** outer (`content width = 440 − 2×UI_FRAME − UI_SCROLL_W = 422` px → **52** columns of `PC8x14` at 8 px). `dosroot/C/WELCOME.TXT` is **original** project copy, hard-wrapped to **≤52 columns** with CRLF, so wrap-off shows idle h-track (no thumb) like `Text Editor Or Viewer.png`. Do **not** ship the Infinite Macintosh welcome paragraph visible in that PNG (copyright). Both scrollbars are always drawn as chrome (inactive track = white, no thumb). View → Wrap is a follow-up, not v1. Rationale: TeachText semantics; the screenshot’s “wrapped” look is hard line breaks, not a wrap flag. 440 px outer matches that screenshot better than a 70-col / ~578 px window.
 
 13. **JPEG/PNG/zlib off.** `HAVE_LIBJPEG=n`, `HAVE_LIBPNG=n`, `NEED_ZLIB=n` in the MGRX `makedefs.grx` we generate. Icons are 1-bit XBM/C arrays. Rationale: user request; also drops host/DOS third-party libs.
 
@@ -240,7 +240,7 @@ Hit-testing is front-to-back:
 
 1. Pulldown menu panel, if open (plus menu bar).
 2. Modal dialog stack, top-most only. Clicks outside a modal beep (no-op); classic Mac modal.
-3. Window list in z-order (front first): close box, grow box, title bar, scrollbars, content.
+3. Window list in z-order (front first): close box, zoom box, grow box, title bar, scrollbars, content.
 4. Desktop icon layer.
 5. Desktop background (marquee start, or no-op).
 
@@ -578,6 +578,11 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_TITLEBAR_H` | 19 | includes 1px black window frame top |
 | `UI_CLOSEBOX` | 11 | square; top-left of title bar, 4px from window’s inner left, 3px from title top |
 | `UI_CLOSEBOX_INSET` | 4 | |
+| `UI_ZOOMBOX` | 11 | square; top-right of title bar, 4px from window’s inner right, 3px from title top |
+| `UI_ZOOMBOX_INSET` | 4 | |
+| `UI_ZOOMBOX_INNER_W` | 7 | inner square width; shares outer top-left |
+| `UI_ZOOMBOX_INNER_H` | 6 | inner square height |
+| `UI_ZOOM_MARGIN` | 2 | inset around a maximized window, below the menu bar |
 | `UI_INFOSTRIP_H` | 16 | “6 items    720K in disk    65K available” |
 | `UI_SCROLL_W` | 16 | classic Mac scrollbar thickness |
 | `UI_GROWBOX` | 16 | overlaps both scrollbars at bottom-right |
@@ -639,7 +644,7 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 
 **Rounded-button algorithm:** fill a rect inset by `UI_ROUND_R` on each axis, then `GrFilledCircle` (or four `GrFilledCircle` quadrants) of radius `UI_ROUND_R` at the corners; outline with `GrBox` plus four `GrCircleArc` 90° corners. v1 may approximate with `GrBox` + missing 1 px corners if arcs are slow — acceptable if the default ring still reads as rounded in the PNG.
 
-Title bar **active**: horizontal 1px black/white stripes across the bar, with a white lozenge (padding ~6px) around the centered title so stripes do not run through the text. **Inactive**: same chrome but **no stripes** (solid white title bar, black text, still a close box drawn but dimmed/ignored). This matches `Multiple Files Window.png`.
+Title bar **active**: horizontal 1px black/white stripes across the bar, with a white lozenge (padding ~6px) around the centered title so stripes do not run through the text. **Inactive**: same chrome but **no stripes** (solid white title bar, black text, still a close box and zoom box drawn). This matches `Multiple Files Window.png`. Close box is top-left; zoom box is top-right (`Files Window.png`).
 
 Window **outer** frame: 1px black rectangle. No 3D bevel.
 
@@ -650,8 +655,8 @@ MGRX `GrBitmap` patterns are **always 8 pixels wide**. Heights are ours.
 | Name | Bits (hex per row) | Use |
 | --- | --- | --- |
 | Desktop 50% | `AA`, `55` | desktop background |
-| Title stripes | `FF`, `00` | active title bar (drawn only in the stripe region, not in the title lozenge or close box) |
-| Scroll track | `11`, `11`, `11`, `11` or `22`,`11` vertical lines | idle scrollbar page region (see Files Window.png empty bars) |
+| Title stripes | `FF`, `00` | active title bar (drawn only in the stripe region, not in the title lozenge, close box, or zoom box) |
+| Scroll track | `AA`, `55` 50% dither | active scrollbar page region (`Scrollbar-display.png`); idle track is white, no thumb |
 | Disabled text | not a fill — draw in black then XOR a 50% dither on the glyph bounding box, **or** draw every other pixel. Pick: **stamp the string in black, then AND a 50% pattern in white** so glyphs look gray/dotted as in Menu.png “Print”. |
 
 `GrPatternFilledBox` is the primitive. Align origin to (0,0) of the **screen** (not the window) for the desktop so overlapping windows do not shift the checkerboard.
@@ -729,7 +734,8 @@ typedef enum {
     UI_TRACK_BTN,
     UI_TRACK_DRAG_ICON,  /* desktop or folder-window icons */
     UI_TRACK_CARET,      /* editor mouse-select */
-    UI_TRACK_CLOSEBOX
+    UI_TRACK_CLOSEBOX,
+    UI_TRACK_ZOOMBOX
 } UiTracking;
 
 typedef enum {
@@ -753,6 +759,9 @@ struct UiWindow {
     int has_close;
     int has_grow;
     int has_info;            /* folder info strip */
+    int has_zoom;            /* folder/document; not dialogs */
+    int zoomed;
+    int rest_x, rest_y, rest_w, rest_h; /* pre-zoom rect */
     int modal;
     int scroll_x, scroll_y;
     int content_w, content_h;
@@ -849,7 +858,7 @@ typedef struct {
 } UiState;
 ```
 
-**Title truncation:** if `GrFontStringWidth(title)` exceeds the lozenge (title-bar width minus close box minus 24 px pad), draw as many characters as fit then a `…` (three periods in PC8x14). Inactive and active use the same rule.
+**Title truncation:** if `GrFontStringWidth(title)` exceeds the lozenge (title-bar width minus close box minus zoom box minus 24 px pad), draw as many characters as fit then a `…` (three periods in PC8x14). Inactive and active use the same rule.
 
 Window **content rect** (client):
 
@@ -865,13 +874,14 @@ Grow box occupies the 16×16 at `(x+w-UI_FRAME-16, y+h-UI_FRAME-16)` **on top of
 ### Window manager
 
 - Overlapping, not tiling. z-order list. Front window has the striped title; others white.
-- Drag: left-press in title bar (not on close box) starts `UI_TRACK_TITLE`. Live-move the window rect (classic Mac dragged an outline; v1 may **move the live window** every frame — cheaper to implement with full-frame blit than XOR outlines. Optional XOR outline is a later polish).
+- Drag: left-press in title bar (not on close box or zoom box) starts `UI_TRACK_TITLE`. Live-move the window rect (classic Mac dragged an outline; v1 may **move the live window** every frame — cheaper to implement with full-frame blit than XOR outlines. Optional XOR outline is a later polish). If the window is maximized (`zoomed`), the press restores `rest_w`/`rest_h` first and places the restored window under the cursor, then the drag moves that unmaximized rect.
 - Close box: left-press, track until release; if release still inside the box, `close_query` then destroy. Classic Mac “press inside, release inside”.
-- Grow: press in grow box, track, clamp to min size and screen. Content + scrollbars reflow.
+- Zoom box: same press-inside/release-inside tracking (`UI_TRACK_ZOOMBOX`). Folder and document windows (`has_zoom`); dialogs do not. First click stores `x,y,w,h` in `rest_*` and sizes the window to fill the screen below the menu bar with a `UI_ZOOM_MARGIN` (2 px) gap on all sides (`x=2`, `y=UI_MENUBAR_H+2`, `w=UI_SCREEN_W-4`, `h=UI_SCREEN_H-UI_MENUBAR_H-4`). Second click restores `rest_*` (unmaximized, movable). A live resolution change re-applies the maximized rect while `zoomed` is set. Draw: 11×11 outer square, 7×6 inner square sharing the outer top-left (`Files Window.png`).
+- Grow: press in grow box, track, clamp to min size and screen. Content + scrollbars reflow. Growing a maximized window clears `zoomed` so the new size is the user rect.
 - Clip children: all content drawing is done with `GrSetClipBox` on the content rect after `GrSetContext(back)`.
 - Desktop is not a `UiWindow`; it is a layer behind all windows.
 - Max 16 windows in the pool; **max 8 folder windows** (Key Decision 19). A 9th folder or a 17th window: Alert “Too many windows to open.” and **refuse** (do not close LRU).
-- **Scrollbar thumb:** `thumb_len = max(UI_SCROLL_THUMB_MIN, track_len * visible / content)` with integer math; if `content <= visible`, draw the **patterned track only** (no thumb), arrows still present. Page-click (track above/below thumb) moves by `visible - 16`. Arrow click moves by 16 px (icon view) or one line (editor).
+- **Scrollbar thumb:** `thumb_len = max(UI_SCROLL_THUMB_MIN, track_len * visible / content)` with integer math; white fill, 1 px black border. If `content <= visible`, draw a **white track only** (no thumb, no dither), arrows still present. Active track is 50% dither (`Scrollbar-display.png`). Page-click (track above/below thumb) moves by `visible - 16`. Arrow click moves by 16 px (icon view) or one line (editor).
 - **Beep:** `plat_beep()` — DOS: `write(1, "\a", 1)` or DJGPP `sound`/`delay` 80 ms @ 880 Hz then `nosound`; Linux: `XBell` if we have the Display (MGRX does not export it) otherwise `write(2, "\a", 1)`. Used for modal outside-click and disabled menu item.
 
 ### Menu bar + pulldown
@@ -891,7 +901,7 @@ All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, 
 3. **Prompt** (Rename…): `UI_DIALOG_H_PROMPT`. Confirm chrome plus an inverted 8.3 field under the message. Cancel left, **Rename** default right. Esc = Cancel; Enter accepts a valid 8.3 name. Empty/invalid beeps and stays open. One selected file or folder only.
 4. **Progress** (no screenshot; System 6 copy dialog): `UI_PROGRESS_W` × `UI_PROGRESS_H`, title “Copy” / “Move” / “Delete”. Filename (truncated) under the title; line `n of m items`; determinate bar (`UI_PROGRESS_BAR_H`) fill `done/total` in black on white, 1px black frame; **Cancel** bottom-center. Pump: `GrEventRead` + `GrEventCheck` only — **`GrEventWait` has no timeout in MGRX 1.5.1**.
 
-**About** is a modeless `UI_WK_DIALOG` window (`About Dialog.png` layout): `UI_ABOUT_W` × `UI_ABOUT_H`, close box, no scrollbars, no grow box. Opening About while it is already open raises the existing window. Two columns: left “DOS Finder” / version / “32-bit DPMI”; right credits (project authors, not Apple). Below: live video line (`GrScreenX()` × `GrScreenY()`, bpp from `GrCurrentVideoMode()`, plus color count when ≤256); then “Total Memory” / “Largest Unused Block” numbers from `plat_mem_info`. Two bars `UI_ABOUT_BAR_W` × `UI_ABOUT_BAR_H`: Finder = this process, System = remaining. Fill = black; empty = white; 1px frame. Title “About DOS Finder”.
+**About** is a modeless `UI_WK_DIALOG` window (`About Dialog.png` layout): `UI_ABOUT_W` × `UI_ABOUT_H`, close box, no scrollbars, no grow box, no zoom box. Opening About while it is already open raises the existing window. Two columns: left “DOS Finder” / version / “32-bit DPMI”; right credits (project authors, not Apple). Below: live video line (`GrScreenX()` × `GrScreenY()`, bpp from `GrCurrentVideoMode()`, plus color count when ≤256); then “Total Memory” / “Largest Unused Block” numbers from `plat_mem_info`. Two bars `UI_ABOUT_BAR_W` × `UI_ABOUT_BAR_H`: Finder = this process, System = remaining. Fill = black; empty = white; 1px frame. Title “About DOS Finder”.
 
 **Open / Save** (`UiFilePicker`): `UI_PICKER_W` × `UI_PICKER_H` (Save +40 px).
 
@@ -1213,7 +1223,7 @@ Always one OK button (Alert). Do not dump raw `strerror` as the only copy; it ca
 
 ## Editor (Step 4)
 
-In-process. One `EditorDoc` per document window. Default window **440×280** outer. Content width is `440 − 2×UI_FRAME − UI_SCROLL_W = 422` px = **52** columns of `PC8x14`. `WELCOME.TXT` is hard-wrapped to ≤52 columns so the h-scrollbar stays idle (patterned track, no thumb), matching `Text Editor Or Viewer.png`.
+In-process. One `EditorDoc` per document window. Default window **440×280** outer. Content width is `440 − 2×UI_FRAME − UI_SCROLL_W = 422` px = **52** columns of `PC8x14`. `WELCOME.TXT` is hard-wrapped to ≤52 columns so the h-scrollbar stays idle (white track, no thumb).
 
 ```c
 #define ED_MAX_BYTES  (512u * 1024u)
@@ -1776,12 +1786,12 @@ Incremental, independently reviewable PRs mapped onto Steps 1–4. No PR dumps t
 - **Depends on:** PR4
 - **Description:** Metrics, invert-on-open, drop shadow, disabled Print, Ctrl shortcuts (work while open), Alt tracking. Stub commands call Alert from PR4. Chrome match to `Menu.png`; item list follows Key Decision 22.
 
-### PR6 — Window chrome + dragging + scrollbars + grow/close
+### PR6 — Window chrome + dragging + scrollbars + grow/close/zoom
 
 - **Title:** Overlapping window manager with System 6 chrome
 - **Files/components:** `src/ui/{ui_window.c,ui_scroll.c}`, `src/ui/ui_cursor.c` (optional)
 - **Depends on:** PR4
-- **Description:** Striped vs inactive title, close box, grow box, thumb formula, dummy white content. 17th window / 9th folder → Alert. Drag/resize with `GREV_MMOVE`.
+- **Description:** Striped vs inactive title, close box, zoom box, grow box, thumb formula, dummy white content. 17th window / 9th folder → Alert. Drag/resize with `GREV_MMOVE`. Zoom fills the screen below the menu bar with a 2 px margin; click again restores.
 
 ### PR7 — Desktop icons
 

@@ -11,7 +11,7 @@ Step 2 is **chrome**. Dummy/static folder-window content is enough. Live directo
 - Backbuffer, event loop, patterns, `PC8x14` (PR3).
 - Alert + Confirm **before** menus need them (PR4). Progress stays with file ops (PR12).
 - Menu bar + pulldowns (PR5). File **chrome** matches `Menu.png`; **items** follow Key Decision 22. View menu: by Icon (checked) plus by Name/Size/Kind/Date (may stay disabled until PR9). Glyph: **12×12 DF monogram**.
-- Window chrome, drag title, scrollbars, grow/close (PR6).
+- Window chrome, drag title, scrollbars, grow/close/zoom (PR6).
 - Desktop icons, invert-on-select (PR7).
 
 Do **not** use `GUIInit` / `grgui.h`. `INCLUDE_GRGUI=n`.
@@ -24,7 +24,7 @@ Hit-test front-to-back: pulldown → modal → window chrome → content → des
 
 ## Widgets (v1)
 
-Menu bar, pulldown, overlapping `UiWindow`, 16 px Mac scrollbars, grow/close, desktop `UiDeskIcon`, Alert/Confirm (`UiDialog`), push buttons with default ring. Caps: 16 windows, 8 folder windows, 32 desktop icons.
+Menu bar, pulldown, overlapping `UiWindow`, 16 px Mac scrollbars, grow/close/zoom, desktop `UiDeskIcon`, Alert/Confirm (`UiDialog`), push buttons with default ring. Caps: 16 windows, 8 folder windows, 32 desktop icons.
 
 9th folder or 17th window: Alert **“Too many windows to open.”** and refuse.
 
@@ -39,7 +39,7 @@ Ctrl = Command. Alt opens Apple menu. Ctrl+letter works while a pulldown is open
 - [ ] Menu bar: **12×12 DF monogram**, File, Edit, View, Special; File pulldown uses v1 command table (disabled Print dotted). Item list may differ from `Menu.png`. View menu lists by Icon (checked) and by Name/Size/Kind/Date (may be disabled until PR9).
 - [ ] Alert and Confirm can be invoked and match [UI-SPEC.md](../UI-SPEC.md) dialog metrics.
 - [ ] Desktop dither + right-column icons with labels; selected icon inverts icon + label (`Desktop.png`, `Confirm Dialog.png`).
-- [ ] One **dummy** folder window: close, striped title, info strip, static icon cells, both scrollbars (thumb formula), grow box (`Files Window.png`). Need not list a real directory.
+- [ ] One **dummy** folder window: close, zoom, striped title, info strip, static icon cells, both scrollbars (thumb formula), grow box (`Files Window.png`). Need not list a real directory.
 - [ ] Second window behind: inactive title (no stripes); overlapping (`Multiple Files Window.png`).
 - [ ] Ctrl+W/Q mapped; Alt opens menus; Ctrl+letter still works while a menu is open.
 - [ ] Looks like the reference PNGs at the metrics table, **not** like GrGUI.

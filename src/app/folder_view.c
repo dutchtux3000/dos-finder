@@ -111,7 +111,7 @@ static void
 draw_folder(UiWindow *w)
 {
     FolderModel *m;
-    int cx, cy, cw, ch, i, ix, iy;
+    int cx, cy, cw, ch, i, ix, iy, cols;
     int nx, sx, kx, dx, yy, invert;
     char buf[32], kind[20], date[16];
     const FolderEntry *e;
@@ -124,11 +124,12 @@ draw_folder(UiWindow *w)
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     if (m->view == 0) {
         fs_model_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
-        w->content_w = 16 + UI_ICON_GRID_W * 4;
-        w->content_h = 16 + ((m->n + 3) / 4) * UI_ICON_GRID_H + 16;
-        if (w->content_h < ch + 1) {
-            w->content_h = ch + 1;
+        cols = (cw - 16) / UI_ICON_GRID_W;
+        if (cols < 1) {
+            cols = 1;
         }
+        w->content_w = 16 + UI_ICON_GRID_W * cols;
+        w->content_h = 16 + ((m->n + cols - 1) / cols) * UI_ICON_GRID_H + 16;
         for (i = 0; i < m->n; i++) {
             e = &m->ents[i];
             ix = cx + e->x - w->scroll_x;

@@ -50,7 +50,7 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 - Full-screen 50% checkerboard desktop; 20 px white menu bar with 1 px black rule.
 - Menus: Apple-position original **12×12 DF monogram**, File, Edit, View, Special. View: by Icon / by Name / by Size / by Kind / by Date (list view per folder window; default icon). Editor frontmost: File + Edit only.
 - Desktop icons, right column: live volumes labeled from the disk (`C: (MS-DOS)`), `DESKTOP` folder items, Trash at the bottom.
-- Overlapping windows. Active title bar striped; inactive white. Close box, grow box, 16 px scrollbars.
+- Overlapping windows. Active title bar striped; inactive white. Close box, zoom box (folder/document; fills the screen below the menu bar with a 2 px margin, click again restores), grow box, 16 px scrollbars.
 - Selected icons: invert 32×32 + invert label (black lozenge, white text). List-view selection inverts the full row.
 - Keyboard: arrows move the selection among desktop or frontmost-folder icons; Shift extends; Enter opens; Esc clears selection. No type-to-select. No Tab-between-windows. Document windows use editor keys.
 

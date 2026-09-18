@@ -2,7 +2,8 @@
 
 static unsigned char pat_desk[2]    = { 0xAAu, 0x55u };
 static unsigned char pat_stripe[2]  = { 0xFFu, 0x00u };
-static unsigned char pat_scroll[2]  = { 0x11u, 0x11u };
+/* Active scrollbar track: 50% dither reads as dark gray. Idle tracks stay white. */
+static unsigned char pat_scroll[2]  = { 0xAAu, 0x55u };
 
 static GrBitmap bmp_desk;
 static GrBitmap bmp_stripe;

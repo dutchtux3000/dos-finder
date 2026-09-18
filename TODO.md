@@ -18,8 +18,8 @@ or trademarks. Keep the DF monogram (not a fruit) and original 1-bit icons.
       - `Desktop.png` — dither, 20 px menu bar, right-column icons, Trash
         at the bottom, label wrapping
       - `Files Window.png` / `Multiple Files Window.png` — striped vs
-        inactive title, close box, info strip, icon grid, scroll arrows,
-        grow box overlapping both bars
+        inactive title, close box, zoom box, info strip, icon grid, scroll
+        arrows, grow box overlapping both bars
       - `Menu.png` — pulldown border, 2 px shadow, inverted title, dotted
         disabled items, Command-key column
       - `Alert Dialog.png` / `Confirm Dialog.png` — double-line frame,

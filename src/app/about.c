@@ -127,6 +127,7 @@ app_about(void)
     ui = ui_get();
     w = &ui->windows[idx];
     w->has_grow = 0;
+    w->has_zoom = 0;
     w->min_w = UI_ABOUT_W;
     w->min_h = UI_ABOUT_H;
     w->draw_content = draw_about;

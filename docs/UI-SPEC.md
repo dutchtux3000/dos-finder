@@ -9,7 +9,7 @@ Toolkit: custom **`finderui`** on MGRX primitives. **Do not use GrGUI.** Paint o
 | PNG | Chrome to match |
 | --- | --- |
 | `Desktop.png` | Dithered desktop, menu bar, right-column icons, Trash at bottom |
-| `Files Window.png` | Folder chrome, info strip, icon grid, scrollbars, grow box |
+| `Files Window.png` | Folder chrome, info strip, icon grid, scrollbars, grow box, zoom box |
 | `Multiple Files Window.png` | Overlap; active striped title vs inactive white title |
 | `Menu.png` | Pulldown border, 2 px shadow, inverted title, dotted disabled Print |
 | `About Dialog.png` | Two-column About + memory bars (**adapt copy**; no Apple marks) |
@@ -18,6 +18,7 @@ Toolkit: custom **`finderui`** on MGRX primitives. **Do not use GrGUI.** Paint o
 | `Open Dialog.png` | SFGetFile layout (v1 dir control is a parent-walk **button**, accepted delta) |
 | `Save dialog.png` | Same navigator + “Save this document as:” field |
 | `Text Editor Or Viewer.png` | Document window; File+Edit while editor is frontmost |
+| `Scrollbar-display.png` | Idle scrollbar = white track; active = 50% dither + white thumb with black border |
 
 **File menu visual delta (Key Decision 22):** screenshot match is **chrome and metrics**, not item-for-item `Menu.png`. v1 keeps Mac order for rows we ship (New Folder, Open, Print disabled, Close, Get Info, Duplicate, Rename…, Put Away disabled, Eject disabled) and **appends** Copy To…, Move To…, Delete…. Get Privileges / Page Setup / Print Catalog are **omitted**. Get Info is an Alert. Rename is a DOS extra (prompt with 8.3 field; one item). **Quit** is on the Apple menu under About (separator above); Confirm before exit.
 
@@ -37,6 +38,10 @@ Logical pixels at 640×480.
 | `UI_TITLEBAR_H` | 19 | |
 | `UI_CLOSEBOX` | 11 | 4 px from inner left, 3 px from title top |
 | `UI_CLOSEBOX_INSET` | 4 | |
+| `UI_ZOOMBOX` | 11 | same size as close box; 4 px from inner right, 3 px from title top |
+| `UI_ZOOMBOX_INSET` | 4 | |
+| `UI_ZOOMBOX_INNER_W` / `_H` | 7 / 6 | inner rect shares the outer top-left corner |
+| `UI_ZOOM_MARGIN` | 2 | inset around a maximized window (below the menu bar) |
 | `UI_INFOSTRIP_H` | 16 | “n items … K in disk … K available” |
 | `UI_SCROLL_W` | 16 | |
 | `UI_GROWBOX` | 16 | overlaps both bars, bottom-right |
@@ -86,8 +91,8 @@ Document window default: **440×280** outer (content 422 px = 52 columns of PC8x
 | Name | Bits | Use |
 | --- | --- | --- |
 | Desktop 50% | `AA`, `55` | desktop; align to screen (0,0) |
-| Title stripes | `FF`, `00` | **active** title bar only (not lozenge, not close box) |
-| Scroll track | vertical lines | idle page region / unused bar |
+| Title stripes | `FF`, `00` | **active** title bar only (not lozenge, not close box, not zoom box) |
+| Scroll track | `AA`, `55` 50% dither | active (scrollable) page region; idle track is white |
 | Disabled text | stamp black, AND 50% white | dotted Print in `Menu.png` |
 
 ## Menu bar + pulldowns
@@ -101,8 +106,9 @@ Document window default: **440×280** outer (content 422 px = 52 columns of PC8x
 
 - Overlapping, not tiling. Front: striped title + white lozenge around centered title (truncate with `...` if needed). Back: white title, no stripes.
 - Close: press-inside/release-inside. Grow: clamp min size and screen.
+- Zoom box (`Files Window.png`, right of the title bar): 11×11 outer square with a 7×6 inner square sharing the top-left corner. Folder and document windows have it; dialogs do not. Press-inside/release-inside toggles: first click sizes the window to fill the screen below the menu bar with a `UI_ZOOM_MARGIN` (2 px) inset on all sides (`x=2`, `y=UI_MENUBAR_H+2`, `w=UI_SCREEN_W-4`, `h=UI_SCREEN_H-UI_MENUBAR_H-4`) and remembers the previous rect; second click restores that rect so the window can be dragged again. Dragging the title bar of a maximized window also restores the previous size and then moves that unmaximized window with the mouse.
 - Grow box on top of both scrollbar ends (`Files Window.png`).
-- Thumb: `max(UI_SCROLL_THUMB_MIN, track_len * visible / content)`; if content ≤ visible, patterned track only (no thumb). Page-click: `visible - 16`. Arrow: 16 px or one editor line.
+- Thumb: `max(UI_SCROLL_THUMB_MIN, track_len * visible / content)`; white fill with 1 px black border. If content ≤ visible, white track only (no thumb). Active track is 50% dither (`Scrollbar-display.png`). Page-click: `visible - 16`. Arrow: 16 px or one editor line.
 - Cap: 16 windows, **8 folders**. 9th folder or 17th window: Alert **“Too many windows to open.”** and refuse.
 
 ## Desktop icons
@@ -136,7 +142,7 @@ All modal: `UI_DIALOG_FRAME` + shadow, centered. Outside click: beep, no dismiss
 - **Confirm** (`Confirm Dialog.png`): Cancel left, default right; Esc = Cancel (aborts entire file op).
 - **Prompt:** Confirm chrome plus an inverted 8.3 name field. Cancel left, default right (Rename). Esc = Cancel; Enter accepts a valid name. Empty/invalid name beeps and stays open.
 - **Progress:** filename, `n of m`, determinate bar, Cancel. Pump `GrEventRead` + `GrEventCheck` (no `GrEventWait` timeout).
-- **About:** modeless window (`UI_WK_DIALOG`); title “About DOS Finder”; close box; no scrollbars/grow; two columns; live resolution and color depth; memory bars from `plat_mem_info`; no Apple copy.
+- **About:** modeless window (`UI_WK_DIALOG`); title “About DOS Finder”; close box; no scrollbars/grow/zoom; two columns; live resolution and color depth; memory bars from `plat_mem_info`; no Apple copy.
 - **Open/Save:** directory **button** (folder icon + name; click = parent). Eject disabled. Drive cycles volumes. Save: inverted 8.3 field.
 - **Boot:** after graphics mode is up, full-screen desktop dither with a centered dialog-chrome panel (double frame + 2 px shadow). 32×32 DF program icon at the top-left of the panel, “DOS Finder” to its right, PC8x8 status line, determinate bar. Steps: set video mode, sandbox/volumes, load icons and cursors, scan Desktop folder, build the desktop. First frame and expose paint the whole splash; later steps dirty only the status line and bar. Dismissed before the first desktop `ui_frame`. No Apple marks. Not shown for `FINDER_HELLO`.
 

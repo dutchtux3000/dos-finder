@@ -36,6 +36,18 @@ ui_hit_closebox(const UiWindow *w, int x, int y)
 }
 
 int
+ui_hit_zoombox(const UiWindow *w, int x, int y)
+{
+    int bx, by;
+    if (w == NULL || !w->has_zoom) {
+        return 0;
+    }
+    bx = w->x + w->w - UI_FRAME - UI_ZOOMBOX_INSET - UI_ZOOMBOX;
+    by = w->y + UI_FRAME + 3;
+    return ui_in_rect(x, y, bx, by, UI_ZOOMBOX, UI_ZOOMBOX);
+}
+
+int
 ui_hit_growbox(const UiWindow *w, int x, int y)
 {
     int gx, gy;
@@ -51,7 +63,104 @@ int
 ui_hit_title(const UiWindow *w, int x, int y)
 {
     return ui_in_rect(x, y, w->x, w->y, w->w, UI_FRAME + UI_TITLEBAR_H)
-           && !ui_hit_closebox(w, x, y);
+           && !ui_hit_closebox(w, x, y)
+           && !ui_hit_zoombox(w, x, y);
+}
+
+static void
+apply_zoomed_rect(UiWindow *w)
+{
+    w->x = UI_ZOOM_MARGIN;
+    w->y = UI_MENUBAR_H + UI_ZOOM_MARGIN;
+    w->w = UI_SCREEN_W - 2 * UI_ZOOM_MARGIN;
+    w->h = UI_SCREEN_H - UI_MENUBAR_H - 2 * UI_ZOOM_MARGIN;
+}
+
+static void
+clamp_window_scroll(UiWindow *w)
+{
+    int cx, cy, cw, ch, maxs;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    maxs = w->content_h - ch;
+    if (maxs < 0) {
+        maxs = 0;
+    }
+    if (w->scroll_y > maxs) {
+        w->scroll_y = maxs;
+    }
+    if (w->scroll_y < 0) {
+        w->scroll_y = 0;
+    }
+    maxs = w->content_w - cw;
+    if (maxs < 0) {
+        maxs = 0;
+    }
+    if (w->scroll_x > maxs) {
+        w->scroll_x = maxs;
+    }
+    if (w->scroll_x < 0) {
+        w->scroll_x = 0;
+    }
+}
+
+void
+ui_window_zoom_toggle(UiWindow *w)
+{
+    if (w == NULL || !w->in_use || !w->has_zoom) {
+        return;
+    }
+    if (w->zoomed) {
+        w->x = w->rest_x;
+        w->y = w->rest_y;
+        w->w = w->rest_w;
+        w->h = w->rest_h;
+        w->zoomed = 0;
+    } else {
+        w->rest_x = w->x;
+        w->rest_y = w->y;
+        w->rest_w = w->w;
+        w->rest_h = w->h;
+        apply_zoomed_rect(w);
+        w->zoomed = 1;
+    }
+    clamp_window_scroll(w);
+    ui_clamp_windows();
+    ui_mark_dirty();
+}
+
+void
+ui_window_unzoom_for_drag(UiWindow *w, int mx, int my)
+{
+    int old_w, rel, nx, ny;
+
+    if (w == NULL || !w->in_use || !w->zoomed || !w->has_zoom) {
+        return;
+    }
+    old_w = w->w;
+    rel = mx - w->x;
+    if (rel < 0) {
+        rel = 0;
+    }
+    if (rel > old_w) {
+        rel = old_w;
+    }
+    if (old_w < 1) {
+        old_w = 1;
+    }
+    w->w = w->rest_w;
+    w->h = w->rest_h;
+    w->zoomed = 0;
+    nx = mx - (rel * w->w) / old_w;
+    ny = my - (UI_FRAME + UI_TITLEBAR_H / 2);
+    if (ny < UI_MENUBAR_H) {
+        ny = UI_MENUBAR_H;
+    }
+    w->x = nx;
+    w->y = ny;
+    clamp_window_scroll(w);
+    ui_clamp_windows();
+    ui_mark_dirty();
 }
 
 int
@@ -163,6 +272,7 @@ ui_window_create(UiWindowKind kind, const char *title,
     ui->windows[slot].min_h = UI_WINDOW_MIN_H;
     ui->windows[slot].has_close = 1;
     ui->windows[slot].has_grow = (kind != UI_WK_DIALOG);
+    ui->windows[slot].has_zoom = (kind != UI_WK_DIALOG);
     ui->windows[slot].has_info = (kind == UI_WK_FOLDER);
     ui->zseq++;
     ui->windows[slot].z = ui->zseq;
@@ -184,6 +294,11 @@ ui_clamp_windows(void)
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         w = &ui->windows[i];
         if (!w->in_use) {
+            continue;
+        }
+        if (w->zoomed && w->has_zoom) {
+            apply_zoomed_rect(w);
+            clamp_window_scroll(w);
             continue;
         }
         if (w->w > maxw) {
@@ -263,8 +378,8 @@ draw_title_truncated(UiWindow *w, int loz_x, int loz_y, int loz_w, int active)
 void
 ui_draw_window_chrome(UiWindow *w, int active)
 {
-    int bx, by, tx1, ty1, tx2, ty2;
-    int loz_w, loz_x, tw;
+    int bx, by, zx, zy, tx1, ty1, tx2, ty2;
+    int loz_w, loz_x, tw, loz_pad;
     int cx, cy, cw, ch;
     int info_y;
 
@@ -290,13 +405,25 @@ ui_draw_window_chrome(UiWindow *w, int active)
     ui_fill_white(bx, by, bx + UI_CLOSEBOX - 1, by + UI_CLOSEBOX - 1);
     GrBox(bx, by, bx + UI_CLOSEBOX - 1, by + UI_CLOSEBOX - 1, GrBlack());
 
+    /* zoom box (Files Window.png): 11×11 outer, 7×6 inner sharing top-left */
+    if (w->has_zoom) {
+        zx = tx2 - UI_FRAME - UI_ZOOMBOX_INSET - UI_ZOOMBOX + 1;
+        zy = ty1 + UI_FRAME + 3;
+        ui_fill_white(zx, zy, zx + UI_ZOOMBOX - 1, zy + UI_ZOOMBOX - 1);
+        GrBox(zx, zy, zx + UI_ZOOMBOX - 1, zy + UI_ZOOMBOX - 1, GrBlack());
+        GrBox(zx, zy,
+              zx + UI_ZOOMBOX_INNER_W - 1,
+              zy + UI_ZOOMBOX_INNER_H - 1, GrBlack());
+    }
+
     tw = ui_text_width(w->title) + 12;
     loz_w = tw;
     if (loz_w < 40) {
         loz_w = 40;
     }
-    if (loz_w > w->w - 40) {
-        loz_w = w->w - 40;
+    loz_pad = w->has_zoom ? 56 : 40;
+    if (loz_w > w->w - loz_pad) {
+        loz_w = w->w - loz_pad;
     }
     loz_x = tx1 + (w->w - loz_w) / 2;
     ui_fill_white(loz_x, ty1 + 2, loz_x + loz_w - 1, ty1 + UI_TITLEBAR_H - 2);

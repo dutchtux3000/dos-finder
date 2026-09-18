@@ -43,7 +43,8 @@ typedef enum {
     UI_TRACK_BTN,
     UI_TRACK_DRAG_ICON,
     UI_TRACK_CARET,
-    UI_TRACK_CLOSEBOX
+    UI_TRACK_CLOSEBOX,
+    UI_TRACK_ZOOMBOX
 } UiTracking;
 
 typedef enum {
@@ -74,6 +75,9 @@ struct UiWindow {
     int has_close;
     int has_grow;
     int has_info;
+    int has_zoom;
+    int zoomed;
+    int rest_x, rest_y, rest_w, rest_h;
     int modal;
     int scroll_x, scroll_y;
     int content_w, content_h;
@@ -213,8 +217,11 @@ int  ui_window_has_scroll(const UiWindow *w);
 void ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch);
 int  ui_window_at(int x, int y);
 int  ui_hit_closebox(const UiWindow *w, int x, int y);
+int  ui_hit_zoombox(const UiWindow *w, int x, int y);
 int  ui_hit_growbox(const UiWindow *w, int x, int y);
 int  ui_hit_title(const UiWindow *w, int x, int y);
+void ui_window_zoom_toggle(UiWindow *w);
+void ui_window_unzoom_for_drag(UiWindow *w, int mx, int my);
 
 void ui_draw_desktop_layer(void);
 void ui_draw_windows(void);

@@ -42,7 +42,7 @@ If a later doc disagrees with [DESIGN.md](DESIGN.md), **DESIGN.md wins**.
 | PNG | What it specifies |
 | --- | --- |
 | `Desktop.png` | Checkerboard desktop, menu bar, right-column icons, Trash. |
-| `Files Window.png` | Folder window chrome, info strip, icon view, scrollbars, grow box. |
+| `Files Window.png` | Folder window chrome, info strip, icon view, scrollbars, grow box, zoom box. |
 | `Multiple Files Window.png` | Overlapping windows; active striped title vs inactive white title. |
 | `Menu.png` | Pulldown chrome (border, shadow, disabled Print). Item list is **not** copied item-for-item — see Key Decision 22. |
 | `About Dialog.png` | Two-column About layout and memory bars (adapt copy; no Apple marks). |
@@ -51,3 +51,4 @@ If a later doc disagrees with [DESIGN.md](DESIGN.md), **DESIGN.md wins**.
 | `Open Dialog.png` | SFGetFile homage (v1 directory control is a parent-walk button). |
 | `Save dialog.png` | SFPutFile homage + filename field. |
 | `Text Editor Or Viewer.png` | Document window; File+Edit menu bar while editor is frontmost. |
+| `Scrollbar-display.png` | Idle scrollbar = white track; active = 50% dither + white thumb with black border. |
