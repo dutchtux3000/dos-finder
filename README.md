@@ -59,6 +59,7 @@ Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.
 
 ## License
 
-GPL-2.0-or-later. See [LICENSE](LICENSE). MGRX and CWSDPMI must be named in
-the shipped About box and README. Screenshots under `docs/references/ui/` are
-visual references only — do not copy Apple ROM fonts, icons, or trademarks.
+MIT for DOS Finder source. See [LICENSE](LICENSE). Third-party libraries keep
+their own licenses: MGRX (LGPL) and CWSDPMI (GPL) must be named in the shipped
+About box and README. Screenshots under `docs/references/ui/` are visual
+references only — do not copy Apple ROM fonts, icons, or trademarks.

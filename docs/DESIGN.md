@@ -115,7 +115,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 19. **Copy buffer 32 KiB; editor cap `min(512 KiB, remaining/4)`.** Folder **windows** hard-capped at **8** (`UI_MAX_FOLDER_WINDOWS`). Opening a 9th folder or a 17th window of any kind: **Alert “Too many windows to open.” and refuse** — do not close an LRU window. `FolderModel` is a path-keyed cache of at most 8, covering **currently open** folder windows only (closing a folder frees its cache slot). Total `UiWindow` pool remains 16 (8 folders + documents + dialogs). No per-widget malloc storms.
 
-20. **Application license.** GPL-2.0-or-later (compatible with MGRX/GRX LGPL and with CWSDPMI’s GPL). README and About must name MGRX and point at https://www.fgrim.com/mgrx/ (required by `copying.grx` DOS binary exception; we will also ship MGRX source via bootstrap so LGPL relink is possible).
+20. **Application license.** MIT for DOS Finder source. Third-party libraries keep their own licenses (MGRX/GRX LGPL; CWSDPMI GPL; DJGPP libc `COPYING.DJ`). README and About must name MGRX and point at https://www.fgrim.com/mgrx/ (required by `copying.grx` DOS binary exception; we will also ship MGRX source via bootstrap so LGPL relink is possible).
 
 21. **Icon drag-and-drop is a primary copy/move UI.** Press on an icon: if it was unselected, select it (and deselect others unless Shift) **first** (System 6). Move ≥ **4 px** before the press becomes `UI_TRACK_DRAG_ICON` rather than a click/marquee. Drop targets: desktop volume icon, desktop folder icon, folder-window **content**, folder **icon inside** a folder window, Trash, **empty desktop** (`DESKTOP` folder). Ghost: 1px XOR outline of the dragged icon(s). **No modifier:** move if source and dest are the **same volume letter**; copy if different letters. **Ctrl** held at drop: force copy. Drop on Trash: Confirm then delete. Drop on empty desktop: copy/move into `DESKTOP` (same-folder sources cancel; no reposition). See finderui tracking. **Amended with KD 29.**
 
@@ -280,7 +280,7 @@ Every planned file, with a one-line responsibility. **Do not create these in the
 dos-finder/
 ├── Makefile                          # linux, dos, hello-*, bootstrap, run-*, clean
 ├── .gitignore                        # tools/, third_party/mgrx-1.5.1/, bin/, dosroot/{C,D,...} data, *.o
-├── LICENSE                           # GPL-2.0-or-later
+├── LICENSE                           # MIT (app source); third-party notices
 ├── README.md                         # build, run, MGRX attribution, CWSDPMI attribution
 ├── docs/
 │   ├── Description.md                # original request (exists)
@@ -1693,7 +1693,7 @@ Step 3 is **live `FolderModel`**.
 - **DJGPP gcc/binutils:** GPL. We distribute the **prebuilt cross** only inside a gitignored `tools/` tree on the developer’s machine, not as a product artifact. The DOS **binary** we ship (`FINDER.EXE`) is an application linked against DJGPP libc (GPL with the well-known DJGPP linking exception / stub — follow DJGPP `COPYING.DJ`).
 - **CWSDPMI r7:** GPL-2 with a binary-redistribution exception if `CWSDPMI.EXE` is unmodified (except `CWSPARAM`) and the user is told they can get source. Primary zip: Delorie `csdpmi7b.zip`; source: `csdpmi7s.zip`. Second mirror: ibiblio FreeDOS `cwsdpmi` tree. Author page https://sandmann.dotster.com/cwsdpmi/ is a fallback index (do not pin a zip path there). Bundle the unmodified EXE; mention it in README.
 - **Apple:** Screenshots in `docs/references/ui/` are **visual references only**, not redistributable product art. Do not copy Apple ROM icons (`ICN#`), Chicago/Geneva/Monaco bitmaps, or the Apple logo trademark. Draw original 1-bit icons. Do not name the product “Macintosh Finder” or “Mac OS”. Homage chrome (striped title bars, checkerboard desktop) is a look-and-feel recreation, not a license to use Apple marks.
-- **Our code:** GPL-2.0-or-later, so static LGPL MGRX is straightforward.
+- **Our code:** MIT. Static LGPL MGRX still requires naming MGRX and (on Linux) relink materials; the DOS binary exception still applies. Libraries are not relicensed.
 
 ---
 

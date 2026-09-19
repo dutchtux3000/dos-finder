@@ -18,7 +18,7 @@ The user wants a graphical file manager that **runs in 32-bit DPMI DOS** and **l
 | Dual target | Shared application C; platform bits in `src/platform/` |
 | Filenames | Display LFN if present; **creates are 8.3** |
 | Linux FS | Sandbox at `dosroot/`; `dosroot/C` **is** DOS `C:\` |
-| License | GPL-2.0-or-later app; name MGRX; no Apple trademarks/ROM assets |
+| License | MIT app source; name MGRX; libraries keep their own licenses; no Apple trademarks/ROM assets |
 
 ## Goals
 

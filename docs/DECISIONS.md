@@ -42,7 +42,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 19. **Budgets and window cap.** Copy 32 KiB; editor `min(512 KiB, remaining/4)`; max 8 folder windows; 9th folder or 17th window Alerts **“Too many windows to open.”** and refuses.
 
-20. **Application license.** GPL-2.0-or-later. Name MGRX.
+20. **Application license.** MIT for DOS Finder source. Name MGRX (and CWSDPMI). Third-party libraries keep their own licenses.
 
 21. **Icon drag-and-drop is primary copy/move.** 4 px threshold; unselected-first; move same volume / copy across; Ctrl=copy; Trash=delete after Confirm. Empty desktop drops into `DESKTOP` (KD 29).
 
