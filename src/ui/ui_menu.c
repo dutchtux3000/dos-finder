@@ -215,6 +215,16 @@ item_at(int mx, int my)
     return -1;
 }
 
+static void
+menu_untrack(void)
+{
+    UiState *ui;
+    ui = ui_get();
+    if (ui->tracking == UI_TRACK_MENU) {
+        ui->tracking = UI_TRACK_NONE;
+    }
+}
+
 void
 ui_menu_open(int idx)
 {
@@ -225,7 +235,6 @@ ui_menu_open(int idx)
     }
     ui->menu_open = idx;
     ui->menu_hilite = -1;
-    ui->tracking = UI_TRACK_MENU;
     ui_mark_dirty();
 }
 
@@ -236,23 +245,30 @@ ui_menu_close(void)
     ui = ui_get();
     ui->menu_open = -1;
     ui->menu_hilite = -1;
-    if (ui->tracking == UI_TRACK_MENU) {
-        ui->tracking = UI_TRACK_NONE;
-    }
+    menu_untrack();
     ui_mark_dirty();
 }
 
 void
 ui_menu_press(int mx, int my)
 {
+    UiState *ui;
     int idx;
+
+    ui = ui_get();
     idx = ui_menu_hit_title(mx, my);
     if (idx >= 0) {
+        if (ui->menu_open == idx) {
+            ui_menu_close();
+            return;
+        }
         ui_menu_open(idx);
+        ui->tracking = UI_TRACK_MENU;
         return;
     }
-    if (ui_get()->menu_open >= 0) {
-        ui_get()->menu_hilite = item_at(mx, my);
+    if (ui->menu_open >= 0) {
+        ui->menu_hilite = item_at(mx, my);
+        ui->tracking = UI_TRACK_MENU;
         ui_mark_dirty();
     }
 }
@@ -283,7 +299,8 @@ ui_menu_release(int mx, int my)
 {
     UiState *ui;
     UiMenu *m;
-    int hit;
+    int hit, x, y, w, h;
+
     ui = ui_get();
     if (ui->menu_open < 0) {
         return;
@@ -299,6 +316,17 @@ ui_menu_release(int mx, int my)
             ui_menu_close();
             menus_handle_command(cmd);
         }
+        return;
+    }
+    /* Click (or release) on the title or inside the pulldown keeps the
+     * menu open. Drag-release on an item still selects, above. */
+    if (ui_menu_hit_title(mx, my) >= 0) {
+        menu_untrack();
+        return;
+    }
+    ui_menu_pulldown_rect(ui->menu_open, &x, &y, &w, &h);
+    if (ui_in_rect(mx, my, x, y, w, h)) {
+        menu_untrack();
         return;
     }
     ui_menu_close();

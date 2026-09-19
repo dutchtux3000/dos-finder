@@ -81,6 +81,15 @@ or trademarks. Keep the DF monogram (not a fruit) and original 1-bit icons.
       the v1 parent-walk button accepted as a delta vs `Open Dialog.png`).
 - [ ] **XOR-outline window drag.** v1 live-moves the window every frame.
 - [ ] **Yes to all** on overwrite Confirm during multi-item copy/move.
+- [ ] **Show Copy/Move progress immediately on drop.** `fs_copy` walks
+      the whole tree (`scan_one`) to count files, folders, and bytes
+      before `ui_progress_begin`, so dropping a large folder looks frozen
+      until the scan finishes. Open the Copy/Move window right after
+      drop, with a discovering status (files and folders found so far)
+      while the tree is scanned, then switch to the existing determinate
+      progress for the actual copy/move. Cancel should work during
+      discovery too. Same pattern for Copy To… / Move To… (and Delete,
+      which also scans before the dialog).
 - [ ] **Type-to-select** in folder windows and on the desktop.
 - [ ] **Tab among windows.**
 - [ ] **Run EXE / COM / BAT** from Open / double-click, with a Confirm
