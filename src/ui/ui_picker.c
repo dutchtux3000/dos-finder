@@ -14,6 +14,7 @@ reload_pick(void)
 {
     UiState *ui;
     ui = ui_get();
+    ui_cursor_begin_wait();
     if (g_pick_model) {
         fs_model_release(g_pick_model);
         g_pick_model = NULL;
@@ -22,6 +23,7 @@ reload_pick(void)
     ui->picker.list_top = 0;
     ui->picker.list_sel = 0;
     ui_mark_dirty();
+    ui_cursor_end_wait();
 }
 
 void

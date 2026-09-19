@@ -6,6 +6,7 @@
 static GrCursor *g_cur[UI_CUR_N];
 static int g_ready;
 static int g_kind = -1;
+static int g_wait;
 
 static void
 fallback_arrow(void)
@@ -75,6 +76,7 @@ ui_cursors_shutdown(void)
     }
     g_ready = 0;
     g_kind = -1;
+    g_wait = 0;
 }
 
 void
@@ -106,6 +108,30 @@ ui_cursor_set(UiCursorKind k)
 }
 
 void
+ui_cursor_begin_wait(void)
+{
+    g_wait++;
+    ui_cursor_set(UI_CUR_WAIT);
+    /* Flush the software cursor to the screen (X11 needs XFlush). */
+    GrSleep(0);
+}
+
+void
+ui_cursor_end_wait(void)
+{
+    UiState *ui;
+
+    if (g_wait > 0) {
+        g_wait--;
+    }
+    if (g_wait > 0) {
+        return;
+    }
+    ui = ui_get();
+    ui_cursor_update(ui->mouse_x, ui->mouse_y);
+}
+
+void
 ui_cursor_update(int mx, int my)
 {
     UiState *ui;
@@ -113,11 +139,15 @@ ui_cursor_update(int mx, int my)
     int idx, cx, cy, cw, ch;
 
     ui = ui_get();
-    if (ui->progress_open && !ui->dialog_open) {
+    if (ui->dialog_open) {
+        ui_cursor_set(UI_CUR_NORMAL);
+        return;
+    }
+    if (g_wait > 0 || ui->progress_open) {
         ui_cursor_set(UI_CUR_WAIT);
         return;
     }
-    if (ui->dialog_open || ui->picker_open) {
+    if (ui->picker_open) {
         ui_cursor_set(UI_CUR_NORMAL);
         return;
     }

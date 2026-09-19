@@ -267,6 +267,8 @@ void ui_cursors_rebuild(void);
 void ui_cursors_shutdown(void);
 void ui_cursor_set(UiCursorKind k);
 void ui_cursor_update(int mx, int my);
+void ui_cursor_begin_wait(void);
+void ui_cursor_end_wait(void);
 
 void ui_menu_press(int mx, int my);
 void ui_menu_move(int mx, int my);

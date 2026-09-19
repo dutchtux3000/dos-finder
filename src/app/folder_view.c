@@ -395,8 +395,10 @@ app_open_folder(const char *logical, int x, int y)
             }
         }
     }
+    ui_cursor_begin_wait();
     m = fs_model_acquire(logical);
     if (m == NULL) {
+        ui_cursor_end_wait();
         ui_alert("Too many windows to open.");
         return -1;
     }
@@ -407,6 +409,7 @@ app_open_folder(const char *logical, int x, int y)
     idx = ui_window_create(UI_WK_FOLDER, title, x, y, 400, 280);
     if (idx < 0) {
         fs_model_release(m);
+        ui_cursor_end_wait();
         return -1;
     }
     w = &ui->windows[idx];
@@ -415,10 +418,12 @@ app_open_folder(const char *logical, int x, int y)
     w->event_content = folder_event;
     w->close_query = folder_close;
     fmt_info(m, w->info_text, (int)sizeof(w->info_text));
+    ui_mark_dirty();
+    ui_frame();
+    ui_cursor_end_wait();
     if (m->truncated) {
         ui_alert("This folder has too many items (showing 512).");
     }
-    ui_mark_dirty();
     return idx;
 }
 
