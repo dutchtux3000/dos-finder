@@ -82,10 +82,27 @@ is_prefix_path(const char *parent, const char *child)
 }
 
 static int
-scan_one(const char *src, unsigned long *bytes, unsigned long *nfiles,
-         unsigned long *ndirs, int depth)
+scan_cancel(FsHooks *hk)
 {
-    char host[PLAT_PATH_N], child[FS_PATH_N], hchild[PLAT_PATH_N];
+    if (hk && hk->discover && pump(hk)) {
+        return 1;
+    }
+    return 0;
+}
+
+static void
+scan_note(FsHooks *hk, const char *title, unsigned long nfiles, unsigned long ndirs)
+{
+    if (hk && hk->discover) {
+        hk->discover(hk->ctx, title, nfiles, ndirs);
+    }
+}
+
+static int
+scan_one(const char *src, unsigned long *bytes, unsigned long *nfiles,
+         unsigned long *ndirs, int depth, FsHooks *hk, const char *title)
+{
+    char host[PLAT_PATH_N], child[FS_PATH_N];
     DIR *dp;
     struct dirent *de;
     struct stat st;
@@ -93,6 +110,9 @@ scan_one(const char *src, unsigned long *bytes, unsigned long *nfiles,
 
     if (depth > MAX_DEPTH) {
         return -1;
+    }
+    if (scan_cancel(hk)) {
+        return FS_ERR_CANCEL;
     }
     e = host_of(src, host, (int)sizeof(host));
     if (e != 0) {
@@ -103,6 +123,7 @@ scan_one(const char *src, unsigned long *bytes, unsigned long *nfiles,
     }
     if (S_ISDIR(st.st_mode)) {
         (*ndirs)++;
+        scan_note(hk, title, *nfiles, *ndirs);
         dp = opendir(host);
         if (dp == NULL) {
             return errno ? errno : EACCES;
@@ -112,10 +133,14 @@ scan_one(const char *src, unsigned long *bytes, unsigned long *nfiles,
                 || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
                 continue;
             }
+            if (scan_cancel(hk)) {
+                closedir(dp);
+                return FS_ERR_CANCEL;
+            }
             if (fs_join(child, (int)sizeof(child), src, de->d_name) != 0) {
                 continue;
             }
-            e = scan_one(child, bytes, nfiles, ndirs, depth + 1);
+            e = scan_one(child, bytes, nfiles, ndirs, depth + 1, hk, title);
             if (e != 0) {
                 closedir(dp);
                 return e;
@@ -126,8 +151,46 @@ scan_one(const char *src, unsigned long *bytes, unsigned long *nfiles,
     }
     (*nfiles)++;
     *bytes += (unsigned long)st.st_size;
-    (void)hchild;
+    scan_note(hk, title, *nfiles, *ndirs);
     return 0;
+}
+
+/* Open progress before the walk when discover is set. A self-copy is
+ * rejected before that, so the window does not flash for an instant error.
+ * Cancel during the walk copies or deletes nothing. */
+static int
+prescan(char *const *srcs, int nsrc, const char *dest_dir, int check_self,
+        FsHooks *hk, const char *title,
+        unsigned long *bytes, unsigned long *nfiles, unsigned long *ndirs)
+{
+    int i, e, opened;
+
+    *bytes = 0;
+    *nfiles = 0;
+    *ndirs = 0;
+    opened = 0;
+    e = 0;
+    for (i = 0; i < nsrc; i++) {
+        if (check_self && dest_dir != NULL && is_prefix_path(srcs[i], dest_dir)) {
+            e = FS_ERR_SELF;
+            break;
+        }
+        if (!opened && hk && hk->discover) {
+            hk->discover(hk->ctx, title, 0, 0);
+            opened = 1;
+        }
+        e = scan_one(srcs[i], bytes, nfiles, ndirs, 0, hk, title);
+        if (e != 0) {
+            break;
+        }
+    }
+    if (e == 0 && opened && scan_cancel(hk)) {
+        e = FS_ERR_CANCEL;
+    }
+    if (e != 0 && opened && hk && hk->end) {
+        hk->end(hk->ctx);
+    }
+    return e;
 }
 
 static int
@@ -475,19 +538,13 @@ fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk
     if (srcs == NULL || nsrc <= 0 || dest_dir == NULL) {
         return EINVAL;
     }
-    bytes = nfiles = ndirs = 0;
-    for (i = 0; i < nsrc; i++) {
-        if (is_prefix_path(srcs[i], dest_dir)) {
-            return FS_ERR_SELF;
-        }
-        e = scan_one(srcs[i], &bytes, &nfiles, &ndirs, 0);
-        if (e != 0) {
-            return e;
-        }
+    title = move ? "Move" : "Copy";
+    e = prescan(srcs, nsrc, dest_dir, 1, hk, title, &bytes, &nfiles, &ndirs);
+    if (e != 0) {
+        return e;
     }
     nt = nfiles + ndirs;
     total = bytes > 0 ? bytes : nt;
-    title = move ? "Move" : "Copy";
     if (hk && hk->begin) {
         hk->begin(hk->ctx, title, total);
     }
@@ -603,12 +660,9 @@ fs_delete(char *const *srcs, int nsrc, FsHooks *hk)
     if (srcs == NULL || nsrc <= 0) {
         return EINVAL;
     }
-    bytes = nfiles = ndirs = 0;
-    for (i = 0; i < nsrc; i++) {
-        e = scan_one(srcs[i], &bytes, &nfiles, &ndirs, 0);
-        if (e != 0) {
-            return e;
-        }
+    e = prescan(srcs, nsrc, NULL, 0, hk, "Delete", &bytes, &nfiles, &ndirs);
+    if (e != 0) {
+        return e;
     }
     nt = nfiles + ndirs;
     if (hk && hk->begin) {

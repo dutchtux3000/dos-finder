@@ -21,6 +21,14 @@ hook_pump(void *ctx)
 }
 
 static void
+hook_discover(void *ctx, const char *title, unsigned long nfiles,
+              unsigned long ndirs)
+{
+    (void)ctx;
+    ui_progress_discover(title, nfiles, ndirs);
+}
+
+static void
 hook_begin(void *ctx, const char *title, unsigned long total)
 {
     (void)ctx;
@@ -58,6 +66,7 @@ hooks(void)
     FsHooks h;
     memset(&h, 0, sizeof(h));
     h.pump = hook_pump;
+    h.discover = hook_discover;
     h.begin = hook_begin;
     h.update = hook_update;
     h.end = hook_end;
@@ -1156,6 +1165,9 @@ app_drag_drop(int mx, int my, int ctrl)
     if (!ctrl && n > 0) {
         move = (fs_volume_of(srcs[0]) == fs_volume_of(ui->drop_path));
     }
+    /* Drop outline would paint over the progress window once it opens. */
+    ui->tracking = UI_TRACK_NONE;
+    ui->drag_from = -2;
     h = hooks();
     e = fs_copy(srcs, n, ui->drop_path, move, &h);
     if (e == FS_ERR_CANCEL) {
@@ -1163,8 +1175,6 @@ app_drag_drop(int mx, int my, int ctrl)
     } else if (e != 0) {
         ui_alert(fs_err_text(e));
     }
-    ui->tracking = UI_TRACK_NONE;
-    ui->drag_from = -2;
     app_refresh_folders();
 }
 

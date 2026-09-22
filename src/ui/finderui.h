@@ -134,6 +134,9 @@ typedef struct {
     unsigned long n_done, n_total;
     int cancelled;
     int x, y, w, h;
+    int discovering;
+    char title[16];
+    unsigned long nfiles, ndirs;
 } UiProgress;
 
 typedef struct {
@@ -250,6 +253,8 @@ void ui_icon_blit16(int x, int y, const UiIcon *ic, int invert);
 void ui_draw_progress(void);
 void ui_draw_picker(void);
 void ui_progress_begin(const char *title, unsigned long total);
+void ui_progress_discover(const char *title, unsigned long nfiles,
+                          unsigned long ndirs);
 void ui_progress_update(const char *name, unsigned long done, unsigned long total,
                         unsigned long n_done, unsigned long n_total);
 int  ui_progress_cancelled(void);

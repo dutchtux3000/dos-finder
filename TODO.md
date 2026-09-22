@@ -80,8 +80,15 @@ or trademarks. Keep the DF monogram (not a fruit) and original 1-bit icons.
 - [ ] **Ancestor path popup** on the Open/Save directory control (replace
       the v1 parent-walk button accepted as a delta vs `Open Dialog.png`).
 - [ ] **XOR-outline window drag.** v1 live-moves the window every frame.
-- [ ] **Yes to all** on overwrite Confirm during multi-item copy/move.
-- [ ] **Show Copy/Move progress immediately on drop.** `fs_copy` walks
+- [ ] **Yes to all / No to all** on overwrite Confirm during multi-item
+      copy/move. Today that dialog is only Cancel (abort the whole op)
+      and OK (replace this name, then ask again). Add two more buttons
+      on the same dialog: **Yes to all** replaces this name and every
+      later conflict without asking; **No to all** skips this name and
+      every later conflict (leave the existing destination) and continues
+      the rest of the copy/move. Cancel and OK keep their current
+      meanings. Single-item overwrite stays Cancel / OK.
+- [x] **Show Copy/Move progress immediately on drop.** `fs_copy` walks
       the whole tree (`scan_one`) to count files, folders, and bytes
       before `ui_progress_begin`, so dropping a large folder looks frozen
       until the scan finishes. Open the Copy/Move window right after
@@ -97,3 +104,22 @@ or trademarks. Keep the DF monogram (not a fruit) and original 1-bit icons.
 - [x] **Optional VESA 800×600 and 1024×768** (keep 640×480 as the default).
       Command line `--800x600` / `--1024x768` (or `/800`, `/1024`);
       `FINDER_RES`; Special menu. Falls back to 640×480 if the mode fails.
+- [ ] **Finder settings window.** A modeless window to change Finder
+      preferences, opened from the DF menu (Settings…, with About).
+      Persist in an INI file next to `FINDER.EXE` (same installation
+      folder as `DESKTOP/`; 8.3 name `FINDER.INI`). Load on boot before
+      the first desktop paint so the saved mode and desktop look apply
+      immediately. When this window exists, drop the Special menu
+      resolution items (`640 x 480` / `800 x 600` / `1024 x 768`).
+      Command line / `FINDER_RES` remain as session overrides. Cover
+      at least:
+      - Screen resolution and color depth (the live VESA sizes plus
+        bpp; keep 640×480 as the default if the INI is missing or the
+        mode fails).
+      - Mouse speed.
+      - Mouse double-click speed, with an on-window test (click the
+        sample twice to see whether the current threshold counts as a
+        double-click). v1 is a fixed 500 ms.
+      - Desktop background color and pattern (replace the hardcoded
+        50% dither in `patterns.c`). Preview in the window; apply to
+        the desktop on OK/Apply.

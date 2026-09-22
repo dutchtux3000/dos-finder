@@ -49,6 +49,10 @@ typedef struct {
 
 typedef struct {
     int (*pump)(void *ctx);
+    /* Live counts while the tree is walked. (0, 0) is before the first stat.
+     * When set, pump may cancel the walk; nothing is copied or deleted yet. */
+    void (*discover)(void *ctx, const char *title,
+                     unsigned long nfiles, unsigned long ndirs);
     void (*begin)(void *ctx, const char *title, unsigned long total);
     void (*update)(void *ctx, const char *name, unsigned long done,
                    unsigned long total, unsigned long n_done, unsigned long n_total);
