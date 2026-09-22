@@ -118,10 +118,12 @@ typedef struct {
     int x, y, w, h;
     const UiIcon *icon;
     char message[UI_MSG_N];
-    char btn_left[16];
-    char btn_mid[16];
-    char btn_right[16];
+    char btn_left[16];     /* result 1 */
+    char btn_midleft[16];  /* result 4, between left and mid */
+    char btn_mid[16];      /* result 3 */
+    char btn_right[16];    /* result 2 */
     int default_right;
+    int esc_result;        /* if nonzero, Esc returns this */
     int result;
     int has_field;
     int field_selall;
@@ -184,7 +186,7 @@ typedef struct {
     int last_click_x, last_click_y;
     long last_click_time;
     int last_click_icon;
-    int btn_press; /* 0 none, 1 left, 2 right */
+    int btn_press; /* 0 none, 1 left, 2 right, 3 mid, 4 mid-left */
     int progress_open;
     int picker_open;
     int mouse_x, mouse_y;
@@ -206,6 +208,9 @@ int  ui_is_tracking(void);
 void ui_alert(const char *msg);
 int  ui_confirm(const char *msg, const char *cancel, const char *ok);
 int  ui_confirm3(const char *msg, const char *left, const char *mid, const char *right);
+/* Left to right. Results are 1, 4, 3, 2. Esc returns 1, Enter returns 2. */
+int  ui_confirm4(const char *msg, const char *b0, const char *b1,
+                 const char *b2, const char *b3);
 int  ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n);
 int  ui_pick_file(char *out, int n);
 int  ui_pick_save(char *out, int n, const char *defname);

@@ -19,6 +19,12 @@ static int g_cancel_at;
 static int g_cancel_after_begin;
 static unsigned long g_files, g_dirs, g_begin_total;
 static char g_title[16];
+static int g_ow_calls;
+static int g_ow_many;
+static int g_ow_n;
+static int g_ow_script[4];
+static char g_ow_name[32];
+static char g_ow_first[32];
 
 static void
 hook_reset(int cancel_at, int cancel_after_begin)
@@ -105,6 +111,48 @@ test_hooks(void)
 }
 
 static void
+ow_set(int a, int b, int n)
+{
+    g_ow_calls = 0;
+    g_ow_many = -1;
+    g_ow_n = n;
+    g_ow_script[0] = a;
+    g_ow_script[1] = b;
+    g_ow_script[2] = FS_OW_CANCEL;
+    g_ow_script[3] = FS_OW_CANCEL;
+    g_ow_name[0] = '\0';
+    g_ow_first[0] = '\0';
+}
+
+static int
+hook_ow(void *ctx, const char *name, int many)
+{
+    int r;
+    (void)ctx;
+    g_ow_many = many;
+    fs_basename(name, g_ow_name, (int)sizeof(g_ow_name));
+    if (g_ow_calls == 0) {
+        strncpy(g_ow_first, g_ow_name, sizeof(g_ow_first) - 1);
+        g_ow_first[sizeof(g_ow_first) - 1] = '\0';
+    }
+    r = FS_OW_CANCEL;
+    if (g_ow_calls < g_ow_n && g_ow_calls < 4) {
+        r = g_ow_script[g_ow_calls];
+    }
+    g_ow_calls++;
+    return r;
+}
+
+static FsHooks
+ow_hooks(void)
+{
+    FsHooks h;
+    h = test_hooks();
+    h.overwrite = hook_ow;
+    return h;
+}
+
+static void
 make_dir(const char *logical)
 {
     char host[PLAT_PATH_N];
@@ -147,6 +195,270 @@ write_file(const char *logical, const char *text)
     }
     fputs(text, fp);
     fclose(fp);
+}
+
+static int
+file_is(const char *logical, const char *text)
+{
+    char host[PLAT_PATH_N];
+    char buf[64];
+    FILE *fp;
+    size_t n, want;
+
+    if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
+        return 0;
+    }
+    fp = fopen(host, "rb");
+    if (fp == NULL) {
+        return 0;
+    }
+    want = strlen(text);
+    n = fread(buf, 1, sizeof(buf) - 1, fp);
+    fclose(fp);
+    if (n != want) {
+        return 0;
+    }
+    buf[n] = '\0';
+    return strcmp(buf, text) == 0;
+}
+
+static void
+remove_file(const char *logical)
+{
+    char host[PLAT_PATH_N];
+    if (plat_host_path(logical, host, (int)sizeof(host)) == 0) {
+        unlink(host);
+    }
+}
+
+static void
+test_overwrite(void)
+{
+    FsHooks h;
+    char *one[1];
+    char *two[2];
+    char *three[3];
+    int e;
+
+    make_dir("C:/OWSRC");
+    make_dir("C:/OWDST");
+    write_file("C:/OWSRC/A.TXT", "new-a");
+    write_file("C:/OWSRC/B.TXT", "new-b");
+    write_file("C:/OWSRC/D.TXT", "new-d");
+    write_file("C:/OWDST/A.TXT", "old-a");
+    write_file("C:/OWDST/B.TXT", "old-b");
+
+    one[0] = "C:/OWSRC/A.TXT";
+    hook_reset(0, 0);
+    ow_set(FS_OW_CANCEL, 0, 1);
+    h = ow_hooks();
+    e = fs_copy(one, 1, "C:/OWDST", 0, &h);
+    expect(e == FS_ERR_CANCEL && g_ow_calls == 1 && g_ow_many == 0
+           && strcmp(g_ow_name, "A.TXT") == 0, "single file cancel asks once");
+    expect(file_is("C:/OWDST/A.TXT", "old-a") && fs_exists("C:/OWSRC/A.TXT"),
+           "single file cancel leaves both");
+
+    hook_reset(0, 0);
+    ow_set(FS_OW_REPLACE, 0, 1);
+    h = ow_hooks();
+    e = fs_copy(one, 1, "C:/OWDST", 0, &h);
+    expect(e == 0 && g_ow_calls == 1 && g_ow_many == 0, "single file replace");
+    expect(file_is("C:/OWDST/A.TXT", "new-a") && fs_exists("C:/OWSRC/A.TXT"),
+           "single file replace keeps source");
+
+    write_file("C:/OWDST/A.TXT", "old-a");
+    three[0] = "C:/OWSRC/A.TXT";
+    three[1] = "C:/OWSRC/D.TXT";
+    hook_reset(0, 0);
+    ow_set(FS_OW_CANCEL, 0, 1);
+    h = ow_hooks();
+    e = fs_copy(three, 2, "C:/OWDST", 0, &h);
+    expect(e == FS_ERR_CANCEL && g_ow_calls == 1 && g_ow_many == 1,
+           "cancel aborts a multi-file copy");
+    expect(file_is("C:/OWDST/A.TXT", "old-a") && !fs_exists("C:/OWDST/D.TXT"),
+           "cancel copies nothing after the conflict");
+
+    two[0] = "C:/OWSRC/A.TXT";
+    two[1] = "C:/OWSRC/B.TXT";
+    hook_reset(0, 0);
+    ow_set(FS_OW_REPLACE, FS_OW_REPLACE, 2);
+    h = ow_hooks();
+    e = fs_copy(two, 2, "C:/OWDST", 0, &h);
+    expect(e == 0 && g_ow_calls == 2 && g_ow_many == 1, "ok asks for each name");
+    expect(file_is("C:/OWDST/A.TXT", "new-a") && file_is("C:/OWDST/B.TXT", "new-b"),
+           "each ok replaces that name");
+
+    write_file("C:/OWDST/A.TXT", "old-a");
+    write_file("C:/OWDST/B.TXT", "old-b");
+    hook_reset(0, 0);
+    ow_set(FS_OW_YES_ALL, 0, 1);
+    h = ow_hooks();
+    e = fs_copy(two, 2, "C:/OWDST", 0, &h);
+    expect(e == 0 && g_ow_calls == 1 && g_ow_many == 1
+           && strcmp(g_ow_first, "A.TXT") == 0, "yes to all asks once");
+    expect(file_is("C:/OWDST/A.TXT", "new-a") && file_is("C:/OWDST/B.TXT", "new-b"),
+           "yes to all replaces later names");
+
+    write_file("C:/OWDST/A.TXT", "old-a");
+    write_file("C:/OWDST/B.TXT", "old-b");
+    remove_file("C:/OWDST/D.TXT");
+    three[0] = "C:/OWSRC/A.TXT";
+    three[1] = "C:/OWSRC/B.TXT";
+    three[2] = "C:/OWSRC/D.TXT";
+    hook_reset(0, 0);
+    ow_set(FS_OW_NO_ALL, 0, 1);
+    h = ow_hooks();
+    e = fs_copy(three, 3, "C:/OWDST", 0, &h);
+    expect(e == 0 && g_ow_calls == 1 && g_ow_many == 1, "no to all asks once");
+    expect(file_is("C:/OWDST/A.TXT", "old-a") && file_is("C:/OWDST/B.TXT", "old-b"),
+           "no to all leaves conflicting names");
+    expect(file_is("C:/OWDST/D.TXT", "new-d") && fs_exists("C:/OWSRC/A.TXT")
+           && fs_exists("C:/OWSRC/B.TXT"),
+           "no to all still copies new names");
+
+    write_file("C:/OWDST/A.TXT", "old-a");
+    hook_reset(0, 0);
+    ow_set(FS_OW_YES_ALL, 0, 1);
+    h = test_hooks();
+    e = fs_copy(one, 1, "C:/OWDST", 0, &h);
+    expect(e == 0 && g_ow_calls == 0 && file_is("C:/OWDST/A.TXT", "new-a"),
+           "missing overwrite hook still replaces");
+
+    make_dir("C:/OWSRC/TREE");
+    make_dir("C:/OWDST/TREE");
+    write_file("C:/OWSRC/TREE/A.TXT", "new-ta");
+    write_file("C:/OWSRC/TREE/B.TXT", "new-tb");
+    write_file("C:/OWSRC/TREE/N.TXT", "new-n");
+    write_file("C:/OWDST/TREE/A.TXT", "old-ta");
+    write_file("C:/OWDST/TREE/B.TXT", "old-tb");
+    one[0] = "C:/OWSRC/TREE";
+    hook_reset(0, 0);
+    ow_set(FS_OW_YES_ALL, 0, 1);
+    h = ow_hooks();
+    e = fs_copy(one, 1, "C:/OWDST", 0, &h);
+    expect(e == 0 && g_ow_calls == 1 && g_ow_many == 1, "directory yes to all");
+    expect(file_is("C:/OWDST/TREE/A.TXT", "new-ta")
+           && file_is("C:/OWDST/TREE/B.TXT", "new-tb")
+           && file_is("C:/OWDST/TREE/N.TXT", "new-n"),
+           "directory yes to all replaces and copies");
+    expect(fs_exists("C:/OWSRC/TREE/A.TXT"), "directory copy keeps the source");
+
+    write_file("C:/OWDST/TREE/A.TXT", "old-ta");
+    write_file("C:/OWDST/TREE/B.TXT", "old-tb");
+    remove_file("C:/OWDST/TREE/N.TXT");
+    hook_reset(0, 0);
+    ow_set(FS_OW_NO_ALL, 0, 1);
+    h = ow_hooks();
+    e = fs_copy(one, 1, "C:/OWDST", 0, &h);
+    expect(e == 0 && g_ow_calls == 1 && g_ow_many == 1, "directory no to all");
+    expect(file_is("C:/OWDST/TREE/A.TXT", "old-ta")
+           && file_is("C:/OWDST/TREE/B.TXT", "old-tb")
+           && file_is("C:/OWDST/TREE/N.TXT", "new-n"),
+           "directory no to all skips conflicts and copies new files");
+    expect(fs_exists("C:/OWSRC/TREE/A.TXT") && fs_exists("C:/OWSRC/TREE/N.TXT"),
+           "directory no to all keeps sources");
+
+    make_dir("C:/OWMSRC");
+    make_dir("C:/OWMOVE");
+    write_file("C:/OWMSRC/S.TXT", "new-s");
+    write_file("C:/OWMOVE/S.TXT", "old-s");
+    one[0] = "C:/OWMSRC/S.TXT";
+    hook_reset(0, 0);
+    ow_set(FS_OW_REPLACE, 0, 1);
+    h = ow_hooks();
+    e = fs_copy(one, 1, "C:/OWMOVE", 1, &h);
+    expect(e == 0 && g_ow_calls == 1 && g_ow_many == 0, "single file move replace");
+    expect(file_is("C:/OWMOVE/S.TXT", "new-s") && !fs_exists("C:/OWMSRC/S.TXT"),
+           "single file move removes the source");
+
+    write_file("C:/OWMSRC/A.TXT", "new-a");
+    write_file("C:/OWMSRC/B.TXT", "new-b");
+    write_file("C:/OWMOVE/A.TXT", "old-a");
+    write_file("C:/OWMOVE/B.TXT", "old-b");
+    two[0] = "C:/OWMSRC/A.TXT";
+    two[1] = "C:/OWMSRC/B.TXT";
+    hook_reset(0, 0);
+    ow_set(FS_OW_CANCEL, 0, 1);
+    h = ow_hooks();
+    e = fs_copy(two, 2, "C:/OWMOVE", 1, &h);
+    expect(e == FS_ERR_CANCEL && g_ow_many == 1, "multi move cancel");
+    expect(file_is("C:/OWMOVE/A.TXT", "old-a") && fs_exists("C:/OWMSRC/A.TXT")
+           && fs_exists("C:/OWMSRC/B.TXT") && file_is("C:/OWMOVE/B.TXT", "old-b"),
+           "multi move cancel keeps every file");
+
+    hook_reset(0, 0);
+    ow_set(FS_OW_NO_ALL, 0, 1);
+    h = ow_hooks();
+    e = fs_copy(two, 2, "C:/OWMOVE", 1, &h);
+    expect(e == 0 && g_ow_calls == 1 && g_ow_many == 1, "multi move no to all");
+    expect(file_is("C:/OWMOVE/A.TXT", "old-a") && file_is("C:/OWMOVE/B.TXT", "old-b")
+           && fs_exists("C:/OWMSRC/A.TXT") && fs_exists("C:/OWMSRC/B.TXT"),
+           "multi move no to all leaves sources and dests");
+
+    hook_reset(0, 0);
+    ow_set(FS_OW_YES_ALL, 0, 1);
+    h = ow_hooks();
+    e = fs_copy(two, 2, "C:/OWMOVE", 1, &h);
+    expect(e == 0 && g_ow_calls == 1, "multi move yes to all");
+    expect(file_is("C:/OWMOVE/A.TXT", "new-a") && file_is("C:/OWMOVE/B.TXT", "new-b")
+           && !fs_exists("C:/OWMSRC/A.TXT") && !fs_exists("C:/OWMSRC/B.TXT"),
+           "multi move yes to all replaces and removes sources");
+
+    make_dir("C:/OWMSRC/SUB");
+    make_dir("C:/OWMDST");
+    make_dir("C:/OWMDST/SUB");
+    write_file("C:/OWMSRC/SUB/A.TXT", "new-ta");
+    write_file("C:/OWMSRC/SUB/B.TXT", "new-tb");
+    write_file("C:/OWMSRC/SUB/N.TXT", "new-n");
+    write_file("C:/OWMDST/SUB/A.TXT", "old-ta");
+    write_file("C:/OWMDST/SUB/B.TXT", "old-tb");
+    one[0] = "C:/OWMSRC/SUB";
+    hook_reset(0, 0);
+    ow_set(FS_OW_NO_ALL, 0, 1);
+    h = ow_hooks();
+    e = fs_copy(one, 1, "C:/OWMDST", 1, &h);
+    expect(e == 0 && g_ow_calls == 1 && g_ow_many == 1
+           && strcmp(g_ow_first, "SUB") == 0, "move folder no to all asks once");
+    expect(file_is("C:/OWMDST/SUB/A.TXT", "old-ta")
+           && !fs_exists("C:/OWMDST/SUB/N.TXT")
+           && fs_exists("C:/OWMSRC/SUB/A.TXT")
+           && fs_exists("C:/OWMSRC/SUB/N.TXT"),
+           "move folder no to all skips the whole folder");
+
+    hook_reset(0, 0);
+    ow_set(FS_OW_YES_ALL, 0, 1);
+    h = ow_hooks();
+    e = fs_copy(one, 1, "C:/OWMDST", 1, &h);
+    expect(e == 0 && g_ow_calls == 1 && strcmp(g_ow_first, "SUB") == 0,
+           "move folder yes to all asks once");
+    expect(file_is("C:/OWMDST/SUB/A.TXT", "new-ta")
+           && file_is("C:/OWMDST/SUB/B.TXT", "new-tb")
+           && file_is("C:/OWMDST/SUB/N.TXT", "new-n")
+           && !fs_exists("C:/OWMSRC/SUB"),
+           "move folder yes to all merges and removes the source");
+
+    make_dir("C:/OWMSRC/NEST");
+    make_dir("C:/OWMDST/NEST");
+    write_file("C:/OWMSRC/NEST/A.TXT", "new-ta");
+    write_file("C:/OWMSRC/NEST/B.TXT", "new-tb");
+    write_file("C:/OWMSRC/NEST/N.TXT", "new-n");
+    write_file("C:/OWMDST/NEST/A.TXT", "old-ta");
+    write_file("C:/OWMDST/NEST/B.TXT", "old-tb");
+    one[0] = "C:/OWMSRC/NEST";
+    hook_reset(0, 0);
+    ow_set(FS_OW_REPLACE, FS_OW_NO_ALL, 2);
+    h = ow_hooks();
+    e = fs_copy(one, 1, "C:/OWMDST", 1, &h);
+    expect(e == 0 && g_ow_calls == 2 && g_ow_many == 1
+           && strcmp(g_ow_first, "NEST") == 0,
+           "ok on a folder then no to all on files");
+    expect(file_is("C:/OWMDST/NEST/A.TXT", "old-ta")
+           && file_is("C:/OWMDST/NEST/B.TXT", "old-tb")
+           && file_is("C:/OWMDST/NEST/N.TXT", "new-n"),
+           "folder merge no to all skips conflicts and moves new files");
+    expect(fs_exists("C:/OWMSRC/NEST/A.TXT") && fs_exists("C:/OWMSRC/NEST/B.TXT")
+           && !fs_exists("C:/OWMSRC/NEST/N.TXT"),
+           "skipped move files stay in the source");
 }
 
 int
@@ -383,6 +695,8 @@ main(void)
         e = fs_delete(srcs, 1, &h);
         expect(e == 0 && !fs_exists("C:/CANCELME"), "delete cancelme");
     }
+
+    test_overwrite();
 
     if (g_fail) {
         fprintf(stderr, "fs_test failed (dir %s)\n", dir);

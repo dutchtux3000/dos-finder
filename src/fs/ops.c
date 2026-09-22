@@ -10,6 +10,8 @@
 
 #define COPY_CHUNK 32768
 #define MAX_DEPTH 32
+/* copy_file left the destination in place. Caller must not delete the source. */
+#define COPY_SKIPPED 1005
 
 static unsigned char g_buf[COPY_CHUNK];
 
@@ -31,13 +33,54 @@ upd(FsHooks *hk, const char *name, unsigned long done, unsigned long total,
     }
 }
 
+/* Remember Yes-to-all / No-to-all for the rest of this fs_copy.
+ * *replace is 1 to overwrite, 0 to leave the destination and continue. */
 static int
-confirm_ow(FsHooks *hk, const char *name)
+take_ow(FsHooks *hk, const char *name, int many, int *policy, int *replace)
 {
-    if (hk && hk->overwrite) {
-        return hk->overwrite(hk->ctx, name);
+    int r;
+
+    *replace = 1;
+    if (*policy == FS_OW_YES_ALL) {
+        return 0;
     }
-    return 1;
+    if (*policy == FS_OW_NO_ALL) {
+        *replace = 0;
+        return 0;
+    }
+    if (hk == NULL || hk->overwrite == NULL) {
+        return 0;
+    }
+    r = hk->overwrite(hk->ctx, name, many);
+    if (r == FS_OW_YES_ALL) {
+        *policy = FS_OW_YES_ALL;
+        return 0;
+    }
+    if (r == FS_OW_NO_ALL) {
+        *policy = FS_OW_NO_ALL;
+        *replace = 0;
+        return 0;
+    }
+    if (r == FS_OW_REPLACE) {
+        return 0;
+    }
+    return FS_ERR_CANCEL;
+}
+
+static int
+copy_is_many(char *const *srcs, int nsrc)
+{
+    int i;
+
+    if (nsrc > 1) {
+        return 1;
+    }
+    for (i = 0; i < nsrc; i++) {
+        if (srcs[i] != NULL && fs_is_dir(srcs[i])) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static int
@@ -196,7 +239,7 @@ prescan(char *const *srcs, int nsrc, const char *dest_dir, int check_self,
 static int
 copy_file(const char *src, const char *dest, FsHooks *hk,
           unsigned long *done, unsigned long total,
-          unsigned long *nd, unsigned long nt)
+          unsigned long *nd, unsigned long nt, int many, int *policy)
 {
     char hs[PLAT_PATH_N], hd[PLAT_PATH_N];
     int in, out, e;
@@ -212,10 +255,21 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
         return e;
     }
     if (stat(hd, &st) == 0) {
-        if (!confirm_ow(hk, dest)) {
-            return FS_ERR_CANCEL;
+        int replace, de, isdir;
+        isdir = S_ISDIR(st.st_mode);
+        de = take_ow(hk, dest, many, policy, &replace);
+        if (de != 0) {
+            return de;
         }
-        if (S_ISDIR(st.st_mode)) {
+        if (!replace) {
+            if (stat(hs, &st) == 0 && st.st_size > 0) {
+                *done += (unsigned long)st.st_size;
+            }
+            (*nd)++;
+            upd(hk, dest, *done, total, *nd, nt);
+            return COPY_SKIPPED;
+        }
+        if (isdir) {
             return EISDIR;
         }
         unlink(hd);
@@ -273,7 +327,8 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
 static int
 copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
           unsigned long *done, unsigned long total,
-          unsigned long *nd, unsigned long nt, int depth)
+          unsigned long *nd, unsigned long nt, int depth,
+          int many, int *policy)
 {
     char host[PLAT_PATH_N], childs[FS_PATH_N], childd[FS_PATH_N];
     DIR *dp;
@@ -295,7 +350,10 @@ copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
         return errno ? errno : ENOENT;
     }
     if (!S_ISDIR(st.st_mode)) {
-        e = copy_file(src, dest, hk, done, total, nd, nt);
+        e = copy_file(src, dest, hk, done, total, nd, nt, many, policy);
+        if (e == COPY_SKIPPED) {
+            return 0;
+        }
         if (e == 0 && move) {
             char hs[PLAT_PATH_N];
             if (host_of(src, hs, (int)sizeof(hs)) == 0) {
@@ -334,7 +392,8 @@ copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
             || fs_join(childd, (int)sizeof(childd), dest, de->d_name) != 0) {
             continue;
         }
-        e = copy_tree(childs, childd, move, hk, done, total, nd, nt, depth + 1);
+        e = copy_tree(childs, childd, move, hk, done, total, nd, nt, depth + 1,
+                      many, policy);
         if (e != 0) {
             closedir(dp);
             return e;
@@ -532,7 +591,7 @@ fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk
 {
     unsigned long bytes, nfiles, ndirs, total, done, nd, nt;
     char dest[FS_PATH_N], base[64];
-    int i, e, samevol;
+    int i, e, samevol, many, policy;
     const char *title;
 
     if (srcs == NULL || nsrc <= 0 || dest_dir == NULL) {
@@ -551,6 +610,8 @@ fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk
     done = 0;
     nd = 0;
     e = 0;
+    many = copy_is_many(srcs, nsrc);
+    policy = 0;
     for (i = 0; i < nsrc; i++) {
         fs_basename(srcs[i], base, (int)sizeof(base));
         if (fs_join(dest, (int)sizeof(dest), dest_dir, base) != 0) {
@@ -565,11 +626,17 @@ fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk
                 e = host_of(dest, hd, (int)sizeof(hd));
             }
             if (e == 0 && fs_exists(dest)) {
-                if (!confirm_ow(hk, dest)) {
-                    e = FS_ERR_CANCEL;
+                int replace, de;
+                replace = 1;
+                de = take_ow(hk, dest, many, &policy, &replace);
+                if (de != 0) {
+                    e = de;
+                } else if (!replace) {
+                    e = 0;
                 } else if (fs_is_dir(dest)) {
                     /* merge via copy_tree then delete src */
-                    e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt, 0);
+                    e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt, 0,
+                                  many, &policy);
                 } else {
                     unlink(hd);
                     if (rename(hs, hd) != 0) {
@@ -581,7 +648,8 @@ fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk
             } else if (e == 0) {
                 if (rename(hs, hd) != 0) {
                     if (errno == EXDEV) {
-                        e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt, 0);
+                        e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt, 0,
+                                      many, &policy);
                     } else {
                         e = errno ? errno : EACCES;
                     }
@@ -591,7 +659,8 @@ fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk
                 }
             }
         } else {
-            e = copy_tree(srcs[i], dest, move, hk, &done, total, &nd, nt, 0);
+            e = copy_tree(srcs[i], dest, move, hk, &done, total, &nd, nt, 0,
+                          many, &policy);
         }
         if (e != 0) {
             break;

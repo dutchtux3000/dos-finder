@@ -10,6 +10,11 @@
 #define FS_ERR_SELF     1002
 #define FS_ERR_TOOMANY  1003
 #define FS_ERR_BADNAME  1004
+/* Answers from FsHooks.overwrite. Cancel aborts the whole copy/move. */
+#define FS_OW_CANCEL    0
+#define FS_OW_REPLACE   1
+#define FS_OW_YES_ALL   2
+#define FS_OW_NO_ALL    3
 #define FS_ATTR_DIR     0x10
 
 typedef struct {
@@ -57,7 +62,8 @@ typedef struct {
     void (*update)(void *ctx, const char *name, unsigned long done,
                    unsigned long total, unsigned long n_done, unsigned long n_total);
     void (*end)(void *ctx);
-    int (*overwrite)(void *ctx, const char *name);
+    /* many is 1 when more than one name can conflict. */
+    int (*overwrite)(void *ctx, const char *name, int many);
     void *ctx;
 } FsHooks;
 

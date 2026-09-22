@@ -51,13 +51,27 @@ hook_end(void *ctx)
 }
 
 static int
-hook_overwrite(void *ctx, const char *name)
+hook_overwrite(void *ctx, const char *name, int many)
 {
     char msg[200], base[64];
+    int r;
     (void)ctx;
     fs_basename(name, base, (int)sizeof(base));
     sprintf(msg, "An item named \"%s\" already exists. Replace it?", base);
-    return ui_confirm(msg, "Cancel", "OK") == 2;
+    if (!many) {
+        return ui_confirm(msg, "Cancel", "OK") == 2 ? FS_OW_REPLACE : FS_OW_CANCEL;
+    }
+    r = ui_confirm4(msg, "Cancel", "No to all", "Yes to all", "OK");
+    if (r == 2) {
+        return FS_OW_REPLACE;
+    }
+    if (r == 3) {
+        return FS_OW_YES_ALL;
+    }
+    if (r == 4) {
+        return FS_OW_NO_ALL;
+    }
+    return FS_OW_CANCEL;
 }
 
 static FsHooks

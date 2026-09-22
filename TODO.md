@@ -80,14 +80,14 @@ or trademarks. Keep the DF monogram (not a fruit) and original 1-bit icons.
 - [ ] **Ancestor path popup** on the Open/Save directory control (replace
       the v1 parent-walk button accepted as a delta vs `Open Dialog.png`).
 - [ ] **XOR-outline window drag.** v1 live-moves the window every frame.
-- [ ] **Yes to all / No to all** on overwrite Confirm during multi-item
-      copy/move. Today that dialog is only Cancel (abort the whole op)
-      and OK (replace this name, then ask again). Add two more buttons
-      on the same dialog: **Yes to all** replaces this name and every
-      later conflict without asking; **No to all** skips this name and
-      every later conflict (leave the existing destination) and continues
-      the rest of the copy/move. Cancel and OK keep their current
-      meanings. Single-item overwrite stays Cancel / OK.
+- [x] **Yes to all / No to all** on overwrite Confirm during multi-item
+      copy/move. Cancel still aborts the whole op. OK still replaces
+      this name and asks again. **Yes to all** replaces this name and
+      every later conflict without asking. **No to all** skips this name
+      and every later conflict (leave the existing destination) and
+      continues the rest of the copy/move. A single file stays
+      Cancel / OK. A directory counts as multi-item, because names
+      inside it can conflict one by one.
 - [x] **Show Copy/Move progress immediately on drop.** `fs_copy` walks
       the whole tree (`scan_one`) to count files, folders, and bytes
       before `ui_progress_begin`, so dropping a large folder looks frozen

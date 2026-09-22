@@ -56,20 +56,77 @@ layout_dialog(UiDialog *d, int h)
     d->y = (UI_SCREEN_H - h) / 2 + UI_DIALOG_FRAME;
 }
 
+static int
+label_btn_w(const char *label)
+{
+    int w;
+    w = ui_text_width(label) + 16;
+    if (w < UI_BTN_W) {
+        w = UI_BTN_W;
+    }
+    return w;
+}
+
 static void
 btn_rect(const UiDialog *d, int which, int *x, int *y, int *w, int *h)
 {
-    int by;
+    const char *labs[4];
+    int ids[4], ws[4];
+    int by, i, n, gap, total, avail, cursor;
+
     by = d->y + d->h - UI_DIALOG_BTN_Y_OFF;
-    *w = d->btn_mid[0] ? 90 : UI_BTN_W;
     *h = UI_BTN_H;
     *y = by;
-    if (which == 1) {
-        *x = d->x + 12;
-    } else if (which == 3) {
-        *x = d->x + (d->w - *w) / 2;
-    } else {
-        *x = d->x + d->w - 12 - *w;
+    *w = d->btn_mid[0] ? 90 : UI_BTN_W;
+    *x = d->x + 12;
+    if (!d->btn_midleft[0]) {
+        if (which == 1) {
+            *x = d->x + 12;
+        } else if (which == 3) {
+            *x = d->x + (d->w - *w) / 2;
+        } else {
+            *x = d->x + d->w - 12 - *w;
+        }
+        return;
+    }
+
+    n = 0;
+    if (d->btn_left[0]) {
+        labs[n] = d->btn_left;
+        ids[n] = 1;
+        n++;
+    }
+    labs[n] = d->btn_midleft;
+    ids[n] = 4;
+    n++;
+    if (d->btn_mid[0]) {
+        labs[n] = d->btn_mid;
+        ids[n] = 3;
+        n++;
+    }
+    if (d->btn_right[0]) {
+        labs[n] = d->btn_right;
+        ids[n] = 2;
+        n++;
+    }
+    total = 0;
+    for (i = 0; i < n; i++) {
+        ws[i] = label_btn_w(labs[i]);
+        total += ws[i];
+    }
+    avail = d->w - 24;
+    gap = 8;
+    if (n > 1 && total + gap * (n - 1) < avail) {
+        gap = (avail - total) / (n - 1);
+    }
+    cursor = d->x + 12;
+    for (i = 0; i < n; i++) {
+        if (ids[i] == which) {
+            *x = cursor;
+            *w = ws[i];
+            return;
+        }
+        cursor += ws[i] + gap;
     }
 }
 
@@ -166,6 +223,10 @@ ui_draw_dialog(void)
         btn_rect(d, 1, &bx, &by, &bw, &bh);
         ui_draw_button(bx, by, bw, bh, d->btn_left, ui->btn_press == 1, 0);
     }
+    if (d->btn_midleft[0]) {
+        btn_rect(d, 4, &bx, &by, &bw, &bh);
+        ui_draw_button(bx, by, bw, bh, d->btn_midleft, ui->btn_press == 4, 0);
+    }
     if (d->btn_mid[0]) {
         btn_rect(d, 3, &bx, &by, &bw, &bh);
         ui_draw_button(bx, by, bw, bh, d->btn_mid, ui->btn_press == 3, 0);
@@ -185,6 +246,12 @@ hit_btn(const UiDialog *d, int mx, int my)
         btn_rect(d, 1, &bx, &by, &bw, &bh);
         if (ui_in_rect(mx, my, bx, by, bw, bh)) {
             return 1;
+        }
+    }
+    if (d->btn_midleft[0]) {
+        btn_rect(d, 4, &bx, &by, &bw, &bh);
+        if (ui_in_rect(mx, my, bx, by, bw, bh)) {
+            return 4;
         }
     }
     if (d->btn_mid[0]) {
@@ -274,7 +341,11 @@ ui_dialog_handle_key(GrEvent *ev)
     d = &ui->dialog;
     k = ev->p1;
     if (k == GrKey_Escape || k == 27) {
-        ui->dialog.result = ui->dialog.btn_mid[0] ? 3 : (ui->dialog.btn_left[0] ? 1 : 2);
+        if (d->esc_result) {
+            ui->dialog.result = d->esc_result;
+        } else {
+            ui->dialog.result = d->btn_mid[0] ? 3 : (d->btn_left[0] ? 1 : 2);
+        }
         ui->dialog_open = 0;
         ui_mark_dirty();
         return 1;
@@ -392,6 +463,28 @@ ui_confirm3(const char *msg, const char *left, const char *mid, const char *righ
     strncpy(ui->dialog.btn_mid, mid ? mid : "Cancel", 15);
     strncpy(ui->dialog.btn_right, right ? right : "Yes", 15);
     ui->dialog.default_right = 1;
+    ui->dialog.result = 0;
+    ui->dialog_open = 1;
+    modal_run();
+    return ui->dialog.result;
+}
+
+int
+ui_confirm4(const char *msg, const char *b0, const char *b1,
+            const char *b2, const char *b3)
+{
+    UiState *ui;
+    ui = ui_get();
+    memset(&ui->dialog, 0, sizeof(ui->dialog));
+    layout_dialog(&ui->dialog, UI_DIALOG_H_CONFIRM);
+    ui->dialog.icon = icon_alert();
+    strncpy(ui->dialog.message, msg ? msg : "", UI_MSG_N - 1);
+    strncpy(ui->dialog.btn_left, b0 ? b0 : "Cancel", 15);
+    strncpy(ui->dialog.btn_midleft, b1 ? b1 : "No to all", 15);
+    strncpy(ui->dialog.btn_mid, b2 ? b2 : "Yes to all", 15);
+    strncpy(ui->dialog.btn_right, b3 ? b3 : "OK", 15);
+    ui->dialog.default_right = 1;
+    ui->dialog.esc_result = 1;
     ui->dialog.result = 0;
     ui->dialog_open = 1;
     modal_run();
