@@ -38,6 +38,10 @@ make run-dosbox ARGS='--800x600'
 
 make hello-linux / hello-dos   # Step 1 checkerboard only
 make test-fs                   # sandbox + copy/mkdir/delete tests
+make uitest                    # bin/ui-gallery — call each UI piece
+make run-uitest
+make run-uitest ARGS='--800x600'
+make uitest-dos                # bin/UITEST.EXE, the same gallery for DOS
 ```
 
 Default video is 640×480. Optional VESA **800×600** and **1024×768**:

@@ -19,10 +19,11 @@ CURSOR_PNGS := \
 	$(ROOT)/gfx/cursors/normal.png \
 	$(ROOT)/gfx/cursors/wait.png \
 	$(ROOT)/gfx/cursors/textcursor.png
-HELLO_SRC := $(ROOT)/src/app/main.c
+HELLO_SRCS := $(ROOT)/src/app/main.c $(ROOT)/src/app/video.c
 
 APP_SRCS := \
 	src/app/main.c \
+	src/app/video.c \
 	src/app/app.c \
 	src/app/menus.c \
 	src/app/desktop.c \
@@ -66,11 +67,41 @@ FS_TEST_SRCS := \
 LINUX_SRCS := $(APP_SRCS) src/platform/plat_linux.c
 DOS_SRCS   := $(APP_SRCS) src/platform/plat_dos.c
 
+UITEST_SRCS := \
+	src/uitest/gallery.c \
+	src/app/video.c \
+	src/app/about.c \
+	src/app/boot.c \
+	src/ui/ui_core.c \
+	src/ui/ui_draw.c \
+	src/ui/ui_dialog.c \
+	src/ui/ui_menu.c \
+	src/ui/ui_window.c \
+	src/ui/ui_scroll.c \
+	src/ui/ui_icon.c \
+	src/ui/ui_progress.c \
+	src/ui/ui_picker.c \
+	src/ui/ui_cursor.c \
+	src/res/patterns.c \
+	src/res/glyphs.c \
+	src/res/icons.c \
+	src/fs/error.c \
+	src/fs/path.c \
+	src/fs/volume.c \
+	src/fs/folder.c \
+	src/fs/ops.c \
+	src/platform/plat_common.c
+
+UITEST_LINUX_SRCS := $(UITEST_SRCS) src/platform/plat_linux.c
+UITEST_DOS_SRCS   := $(UITEST_SRCS) src/platform/plat_dos.c
+
 LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(LINUX_SRCS))
 DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(DOS_SRCS))
+UITEST_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(UITEST_LINUX_SRCS))
+UITEST_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(UITEST_DOS_SRCS))
 
 .PHONY: all bootstrap bootstrap-djgpp hello-linux hello-dos linux dos \
-        run-linux run-dosbox test-fs clean distclean
+        uitest uitest-dos run-uitest run-linux run-dosbox test-fs clean distclean
 
 all: linux
 
@@ -93,11 +124,11 @@ bin:
 
 hello-linux: $(MGRX_X11_LIB) bin
 	$(CC) $(CFLAGS) -D__XWIN__ -DFINDER_HELLO -o $(ROOT)/bin/finder-hello-linux \
-		$(HELLO_SRC) -L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+		$(HELLO_SRCS) -L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
 hello-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin
 	$(DJGPP_CC) $(CFLAGS) -DFINDER_HELLO -o $(ROOT)/bin/HELLO.EXE \
-		$(HELLO_SRC) -L$(MGRX)/lib/dj2 -lmgrx -lm
+		$(HELLO_SRCS) -L$(MGRX)/lib/dj2 -lmgrx -lm
 
 $(CURSORS_H): $(CURSOR_PNGS) $(ROOT)/gfx/cursors/hotspots.txt \
 		$(ROOT)/scripts/png2cursor.py
@@ -119,6 +150,8 @@ $(ROOT)/build/dos/%.o: src/%.c
 
 -include $(LINUX_OBJS:.o=.d)
 -include $(DOS_OBJS:.o=.d)
+-include $(UITEST_LINUX_OBJS:.o=.d)
+-include $(UITEST_DOS_OBJS:.o=.d)
 
 linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) \
@@ -127,6 +160,17 @@ linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(LINUX_OBJS)
 dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(DOS_OBJS)
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
+
+uitest: $(MGRX_X11_LIB) bin $(CURSORS_H) $(UITEST_LINUX_OBJS)
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui-gallery $(UITEST_LINUX_OBJS) \
+		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+
+uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(UITEST_DOS_OBJS)
+	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/UITEST.EXE $(UITEST_DOS_OBJS) \
+		-L$(MGRX)/lib/dj2 -lmgrx -lm
+
+run-uitest: uitest
+	$(ROOT)/bin/ui-gallery $(ARGS)
 
 run-linux: linux
 	$(ROOT)/bin/finder-linux $(ARGS)
@@ -140,6 +184,7 @@ test-fs: bin
 
 clean:
 	rm -f $(ROOT)/bin/finder-linux $(ROOT)/bin/finder-hello-linux
+	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/HELLO.EXE
 	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos $(ROOT)/build/gen \
 		$(ROOT)/build/dosbox-run
