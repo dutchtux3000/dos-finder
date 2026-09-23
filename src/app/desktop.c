@@ -54,13 +54,25 @@ fmt_vol_caption(const Volume *v, char *out, int n)
 }
 
 static const UiIcon *
+vol_icon(const Volume *v)
+{
+    if (v != NULL && v->drive == PLAT_DRIVE_FLOPPY) {
+        return icon_floppy();
+    }
+    if (v != NULL && v->drive == PLAT_DRIVE_CDROM) {
+        return icon_cdrom();
+    }
+    return icon_disk();
+}
+
+static const UiIcon *
 ent_icon(const FolderEntry *e)
 {
     if (e->attr & FS_ATTR_DIR) {
         return icon_folder();
     }
     if (fs_is_app_name(e->label)) {
-        return icon_folder_tools();
+        return icon_program();
     }
     return icon_document();
 }
@@ -170,7 +182,7 @@ desktop_rebuild(void)
         path[1] = ':';
         path[2] = '/';
         path[3] = '\0';
-        add_icon(x, y, icon_disk(), label, v->letter, 1, 0, path);
+        add_icon(x, y, vol_icon(v), label, v->letter, 1, 0, path);
         y += cell;
     }
     for (i = 0; i < fkeep; i++) {

@@ -6,7 +6,7 @@ Authoritative look: [docs/references/ui/](docs/references/ui/). Metrics:
 [docs/DESIGN.md](docs/DESIGN.md) and [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md).
 
 Homage is chrome and metrics. Do **not** copy Apple ROM fonts, `ICN#` icons,
-or trademarks. Keep the DF monogram (not a fruit) and original 1-bit icons.
+or trademarks. Keep the DF monogram (not a fruit) and original icons.
 
 ## Visual fidelity
 
@@ -61,14 +61,15 @@ or trademarks. Keep the DF monogram (not a fruit) and original 1-bit icons.
       Refresh the icon list when the folder or volume set changes. Keep
       Trash as chrome (until real Trash is implemented).
 
-- [ ] **Loadable icons and mouse cursors.** Stop baking graphic resources
-      only as C arrays (`src/res/icons.c`, `glyphs.c`, MGRX built-in
-      arrow). Load 1-bit icons (32×32 + mask, 16×16 list) and mouse
-      cursors (arrow, I-beam, and later variants) from files in the
-      Finder installation folder so they can be replaced without a
-      rebuild. Document the format (plain PBM or a tiny custom bitmap;
-      no PNG/JPEG). Missing files fall back to the current built-ins.
-      Keep original art — do not ship Apple `ICN#` or ROM cursors.
+- [x] **Compile-time 16-color icons.** Mouse cursors stay as they are
+      (`gfx/cursors/`, baked by `scripts/png2cursor.py`). Icons are
+      32×32 16-color PNGs in `gfx/icons/` (exact VGA/EGA colors,
+      transparent background). `scripts/png2icon.py` writes
+      `build/gen/icons_data.h` and the program links that in. Nothing
+      is loaded from disk at runtime. Replace a PNG and rebuild.
+      List view uses `name_16.png` when that 16×16 file is present,
+      otherwise a 2×2 reduction. Original art, not Apple `ICN#`.
+      The DF monogram and command glyph stay in `glyphs.c`.
 
 - [ ] **Chicago-like original `.fnt`.** Load an original proportional
       bitmap (MGRX `.fnt` via `GrLoadFont`). Do not dump Chicago from a

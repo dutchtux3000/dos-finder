@@ -282,6 +282,38 @@ plat_host_path(const char *logical, char *host, int n)
     return 0;
 }
 
+static int
+cd_marker(int letter)
+{
+    char path[PLAT_PATH_N];
+    char name[8];
+    struct stat st;
+
+    name[0] = (char)letter;
+    name[1] = '.';
+    name[2] = 'C';
+    name[3] = 'D';
+    name[4] = '\0';
+    if (join2(path, (int)sizeof(path), g_sandbox, name) != 0) {
+        return 0;
+    }
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+int
+plat_drive_kind(int letter)
+{
+    letter = toupper((unsigned char)letter);
+    if (letter == 'A' || letter == 'B') {
+        return PLAT_DRIVE_FLOPPY;
+    }
+    /* No MSCDEX on the host. dosroot/D.CD (next to D.VOL) marks a CD-ROM. */
+    if (letter >= 'C' && letter <= 'Z' && cd_marker(letter)) {
+        return PLAT_DRIVE_CDROM;
+    }
+    return PLAT_DRIVE_HARD;
+}
+
 int
 plat_list_drives(char *letters, int max)
 {

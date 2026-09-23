@@ -219,60 +219,39 @@ ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int i
     }
 }
 
-void
-ui_icon_blit16(int x, int y, const UiIcon *ic, int invert)
+static void
+icon_blit_px(int x, int y, const unsigned char *px, int n, int invert)
 {
-    int px, py, sx, sy, i;
-    unsigned char bit, m, b;
-    GrColor c;
+    int sx, sy;
+    unsigned char v;
 
-    if (ic == NULL) {
+    if (px == NULL) {
         return;
     }
-    for (py = 0; py < 16; py++) {
-        sy = py * 2;
-        for (px = 0; px < 16; px++) {
-            sx = px * 2;
-            i = sy * ICON_ROWBYTES + (sx >> 3);
-            bit = (unsigned char)(0x80u >> (sx & 7));
-            m = ic->mask[i];
-            b = ic->bits[i];
-            if (m & bit) {
-                if (b & bit) {
-                    c = invert ? GrWhite() : GrBlack();
-                } else {
-                    c = invert ? GrBlack() : GrWhite();
-                }
-                GrPlot(x + px, y + py, c);
+    for (sy = 0; sy < n; sy++) {
+        for (sx = 0; sx < n; sx++) {
+            v = px[(sy * n) + sx];
+            if (v != 0) {
+                GrPlot(x + sx, y + sy, icon_color(v, invert));
             }
         }
     }
 }
 
 void
-ui_icon_blit(int x, int y, const UiIcon *ic, int invert)
+ui_icon_blit16(int x, int y, const UiIcon *ic, int invert)
 {
-    int px, py, i;
-    unsigned char bit, m, b;
-    GrColor c;
-
     if (ic == NULL) {
         return;
     }
-    for (py = 0; py < ICON_SIZE; py++) {
-        for (px = 0; px < ICON_SIZE; px++) {
-            i = py * ICON_ROWBYTES + (px >> 3);
-            bit = (unsigned char)(0x80u >> (px & 7));
-            m = ic->mask[i];
-            b = ic->bits[i];
-            if (m & bit) {
-                if (b & bit) {
-                    c = invert ? GrWhite() : GrBlack();
-                } else {
-                    c = invert ? GrBlack() : GrWhite();
-                }
-                GrPlot(x + px, y + py, c);
-            }
-        }
+    icon_blit_px(x, y, ic->px16, ICON_SMALL, invert);
+}
+
+void
+ui_icon_blit(int x, int y, const UiIcon *ic, int invert)
+{
+    if (ic == NULL) {
+        return;
     }
+    icon_blit_px(x, y, ic->px, ICON_SIZE, invert);
 }

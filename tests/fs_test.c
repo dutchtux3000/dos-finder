@@ -499,8 +499,28 @@ main(void)
         if (plat_host_path("A:/", apath, (int)sizeof(apath)) == 0) {
             mkdir(apath, 0755);
         }
-        expect(fs_refresh_volumes() >= 1 && fs_volume_letter('A') != NULL,
-               "volume A if present");
+        expect(fs_refresh_volumes() >= 1 && fs_volume_letter('A') != NULL
+               && fs_volume_letter('A')->drive == PLAT_DRIVE_FLOPPY,
+               "volume A is a floppy");
+    }
+    expect(fs_volume_letter('C') != NULL
+           && fs_volume_letter('C')->drive == PLAT_DRIVE_HARD,
+           "C is a hard disk");
+    {
+        char dpath[PLAT_PATH_N];
+        FILE *fp;
+        const Volume *vd;
+        if (plat_host_path("D:/", dpath, (int)sizeof(dpath)) == 0) {
+            mkdir(dpath, 0755);
+        }
+        fp = fopen("dosroot/D.CD", "wb");
+        expect(fp != NULL, "write D.CD");
+        if (fp != NULL) {
+            fclose(fp);
+        }
+        expect(fs_refresh_volumes() >= 1, "volumes after D.CD");
+        vd = fs_volume_letter('D');
+        expect(vd != NULL && vd->drive == PLAT_DRIVE_CDROM, "D.CD is a CD-ROM");
     }
 
     e = plat_host_path("C:/../../etc/passwd", dest, (int)sizeof(dest));

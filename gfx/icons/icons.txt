@@ -1,0 +1,19 @@
+# DOS Finder icons for scripts/png2icon.py
+# One 32x32 PNG per line: filename, then the C ident.
+#
+# Opaque pixels must be exact VGA/EGA colors (MGRX EGAR_*).
+# Index 0 / alpha below 128 is transparent. There is no 17th color.
+# List view uses folder_16.png (16x16, same suffix on every icon) when
+# that file is present. Otherwise it uses a 2x2 reduction of the 32x32
+# image (black on a transparent edge stays black; otherwise the majority
+# opaque color wins). Rebuild after adding or editing a _16 file.
+
+folder.png       folder
+program.png      program
+document.png     document
+disk.png         disk
+floppy.png       floppy
+cdrom.png        cdrom
+trash.png        trash
+alert.png        alert
+finder.png       finder

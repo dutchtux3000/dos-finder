@@ -34,7 +34,7 @@ title_x(int idx)
     x = UI_MENU_PAD_X;
     for (i = 0; i < idx && i < ui->nmenus; i++) {
         if (ui->menus[i].apple) {
-            x += 12 + UI_MENU_TITLE_GAP;
+            x += ui_df_glyph_w() + UI_MENU_TITLE_GAP;
         } else {
             x += ui_text_width(ui->menus[i].title) + UI_MENU_TITLE_GAP;
         }
@@ -46,7 +46,7 @@ static int
 title_w(const UiMenu *m)
 {
     if (m->apple) {
-        return 12;
+        return ui_df_glyph_w();
     }
     return ui_text_width(m->title);
 }

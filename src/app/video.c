@@ -192,6 +192,8 @@ finder_restore_gfx(void)
 {
     GrSetDefaultFont(&GrFont_PC8x14);
 #ifndef FINDER_HELLO
+    /* EGAR_* values are allocated in the current mode. */
+    icons_init();
     ui_cursors_rebuild();
 #else
     GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite());

@@ -17,12 +17,14 @@
 #define UI_FIELD_N              13
 
 #define ICON_SIZE     32
-#define ICON_ROWBYTES 4
+#define ICON_SMALL    16
 
+/* px: ICON_SIZE*ICON_SIZE. px16: ICON_SMALL*ICON_SMALL.
+ * 0 = transparent, 1..16 = EGA index + 1. */
 typedef struct {
     char name[16];
-    unsigned char bits[ICON_SIZE * ICON_ROWBYTES];
-    unsigned char mask[ICON_SIZE * ICON_ROWBYTES];
+    const unsigned char *px;
+    const unsigned char *px16;
 } UiIcon;
 
 typedef enum {
@@ -269,6 +271,8 @@ void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, 
 int  ui_in_rect(int x, int y, int rx, int ry, int rw, int rh);
 void ui_draw_disabled_text(int x, int y, const char *s);
 void ui_draw_cmd_glyph(int x, int y);
+int  ui_df_glyph_w(void);
+int  ui_df_glyph_h(void);
 void ui_draw_df_glyph(int x, int y, int invert);
 void ui_draw_label(int cx, int y, const char *s, int selected);
 
@@ -300,10 +304,13 @@ void ui_scroll_release(void);
 int  ui_thumb_len(int track, int visible, int content);
 
 void icons_init(void);
+GrColor icon_color(unsigned char pix, int invert);
 const UiIcon *icon_folder(void);
-const UiIcon *icon_folder_tools(void);
+const UiIcon *icon_program(void);
 const UiIcon *icon_document(void);
 const UiIcon *icon_disk(void);
+const UiIcon *icon_floppy(void);
+const UiIcon *icon_cdrom(void);
 const UiIcon *icon_trash(void);
 const UiIcon *icon_alert(void);
 const UiIcon *icon_finder(void);

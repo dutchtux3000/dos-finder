@@ -20,6 +20,7 @@
 typedef struct {
     int present;
     char letter;
+    int drive;             /* PLAT_DRIVE_HARD, FLOPPY, or CDROM */
     char label[12];
     unsigned long total_k;
     unsigned long free_k;

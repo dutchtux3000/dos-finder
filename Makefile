@@ -19,6 +19,21 @@ CURSOR_PNGS := \
 	$(ROOT)/gfx/cursors/normal.png \
 	$(ROOT)/gfx/cursors/wait.png \
 	$(ROOT)/gfx/cursors/textcursor.png
+ICONS_H := $(ROOT)/build/gen/icons_data.h
+ICON_PNGS := \
+	$(ROOT)/gfx/icons/folder.png \
+	$(ROOT)/gfx/icons/program.png \
+	$(ROOT)/gfx/icons/document.png \
+	$(ROOT)/gfx/icons/disk.png \
+	$(ROOT)/gfx/icons/floppy.png \
+	$(ROOT)/gfx/icons/cdrom.png \
+	$(ROOT)/gfx/icons/trash.png \
+	$(ROOT)/gfx/icons/alert.png \
+	$(ROOT)/gfx/icons/finder.png
+# Optional 16x16 list-view art, e.g. gfx/icons/folder_16.png.
+ICON_16_PNGS := $(wildcard $(ROOT)/gfx/icons/*_16.png)
+DF_H := $(ROOT)/build/gen/df_data.h
+DF_PNG := $(ROOT)/gfx/glyphs/df.png
 HELLO_SRCS := $(ROOT)/src/app/main.c $(ROOT)/src/app/video.c
 
 APP_SRCS := \
@@ -140,6 +155,23 @@ $(CURSORS_H): $(CURSOR_PNGS) $(ROOT)/gfx/cursors/hotspots.txt \
 $(ROOT)/build/linux/ui/ui_cursor.o: $(CURSORS_H)
 $(ROOT)/build/dos/ui/ui_cursor.o: $(CURSORS_H)
 
+$(ICONS_H): $(ICON_PNGS) $(ICON_16_PNGS) $(ROOT)/gfx/icons/icons.txt \
+		$(ROOT)/scripts/png2icon.py
+	mkdir -p $(dir $@)
+	$(PYTHON) $(ROOT)/scripts/png2icon.py --out $@ \
+		--dir $(ROOT)/gfx/icons \
+		--list $(ROOT)/gfx/icons/icons.txt
+
+$(ROOT)/build/linux/res/icons.o: $(ICONS_H)
+$(ROOT)/build/dos/res/icons.o: $(ICONS_H)
+
+$(DF_H): $(DF_PNG) $(ROOT)/scripts/png2glyph.py $(ROOT)/scripts/png2icon.py
+	mkdir -p $(dir $@)
+	$(PYTHON) $(ROOT)/scripts/png2glyph.py --png $(DF_PNG) --out $@
+
+$(ROOT)/build/linux/res/glyphs.o: $(DF_H)
+$(ROOT)/build/dos/res/glyphs.o: $(DF_H)
+
 $(ROOT)/build/linux/%.o: src/%.c
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
@@ -153,19 +185,19 @@ $(ROOT)/build/dos/%.o: src/%.c
 -include $(UITEST_LINUX_OBJS:.o=.d)
 -include $(UITEST_DOS_OBJS:.o=.d)
 
-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(LINUX_OBJS)
+linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(DF_H) $(LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(DOS_OBJS)
+dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(DF_H) $(DOS_OBJS)
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 
-uitest: $(MGRX_X11_LIB) bin $(CURSORS_H) $(UITEST_LINUX_OBJS)
+uitest: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(DF_H) $(UITEST_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui-gallery $(UITEST_LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(UITEST_DOS_OBJS)
+uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(DF_H) $(UITEST_DOS_OBJS)
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/UITEST.EXE $(UITEST_DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 

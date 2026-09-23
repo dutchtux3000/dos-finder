@@ -18,7 +18,12 @@ int  plat_pathcasecmp(const char *a, const char *b);
 int  plat_mkdir(const char *host);
 int  plat_host_path(const char *logical, char *host, int n);
 const char *plat_sandbox(void);
+#define PLAT_DRIVE_HARD    0
+#define PLAT_DRIVE_FLOPPY  1
+#define PLAT_DRIVE_CDROM   2
+
 int  plat_list_drives(char *letters, int max);
+int  plat_drive_kind(int letter);
 int  plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k);
 int  plat_volume_label(int letter, char *out, int n);
 

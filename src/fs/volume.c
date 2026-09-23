@@ -18,6 +18,7 @@ fs_refresh_volumes(void)
         Volume *v = &g_vols[g_nvols];
         v->present = 1;
         v->letter = letters[i];
+        v->drive = plat_drive_kind(letters[i]);
         v->label[0] = '\0';
         plat_volume_label(letters[i], v->label, (int)sizeof(v->label));
         v->root[0] = letters[i];

@@ -6,14 +6,14 @@ Post-v1. Contract: [DESIGN.md](../DESIGN.md) KD 21 (amended) and KD 29. Backlog 
 
 Replace hardcoded desktop icons with:
 
-1. A disk icon for **every present volume** (`A`–`Z` if listed).
+1. An icon for **every present volume** (`A`–`Z` if listed): hard disk, floppy, or CD-ROM.
 2. Files and folders from a `DESKTOP` directory next to `FINDER.EXE`.
 3. Trash as chrome (not a real Trash directory).
 
 ## Volumes
 
 - DOS: BIOS equipment word (INT 11h) for floppy count — show `A:` if the machine has a floppy, `B:` only if it has two. MSCDEX `INT 2Fh AX=1500h` / `_is_cdrom_drive` for CD-ROM letters. Then `getmntent` for other letters. **Do not probe** floppy or CD media (`_dos_getdiskfree` / `FA_LABEL` skipped for A, B, and CD-ROM).
-- Linux: subdirectories of `dosroot/` named `A`…`Z`.
+- Linux: subdirectories of `dosroot/` named `A`…`Z`. `A:` and `B:` use the floppy icon. A file `dosroot/D.CD` (same folder as `D.VOL`) marks `D:` as a CD-ROM. Other letters use the hard-disk icon.
 - Labels come from the drive’s volume name. Caption is `C: (MS-DOS)` when the label is `MS-DOS`; unlabeled disks show `C:` only. Linux sandbox: `dosroot/C.VOL` (first line, 11 chars); `plat_init` seeds `C.VOL` with `MS-DOS` if missing. DOS: `findfirst` `FA_LABEL`. A:/B: are not probed, so they stay `A:` / `B:` unless a Linux `.VOL` sidecar exists.
 - Volume icons are **open-only**. Copy / Move / Delete / Duplicate of a disk Alerts and refuses (must not recurse `C:/`).
 

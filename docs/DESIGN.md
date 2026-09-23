@@ -63,7 +63,7 @@ Pain points the design exists to prevent:
 - 16-bit real-mode DOS, Windows, Wayland, Linux framebuffer as shipping targets.
 - Printing, Page Setup, Print Catalog, Get Privileges, floppy Eject hardware, disk Initialize/erase.
 - A real Trash directory with Put Away / Empty Trash (Trash icon is a drop target; deletes are immediate after Confirm). **User decision 2026-08-28.**
-- Icon cleanup, color (beyond B/W + 50% dither painted in a 16-color VGA mode). **List view is in v1** (View menu). **Keyboard icon walking is in v1.**
+- Icon Clean Up. Chrome stays black, white, and the 50% dither in a 16-color VGA mode. Icons are 16-color VGA art. **List view is in v1** (View menu). **Keyboard icon walking is in v1.**
 - Multi-process “app switching” (separate editor EXE). Menu bar swaps with the frontmost in-process window instead.
 - Apple ROM fonts, Apple trademarked names in the About box, copied Apple icon bitmaps.
 - Network, TCP, packet drivers.
@@ -101,7 +101,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 12. **Editor wrap.** Default **off** (TeachText/SimpleText): horizontal scrollbar is real. Default document window is **440×280** outer (`content width = 440 − 2×UI_FRAME − UI_SCROLL_W = 422` px → **52** columns of `PC8x14` at 8 px). `dosroot/C/WELCOME.TXT` is **original** project copy, hard-wrapped to **≤52 columns** with CRLF, so wrap-off shows idle h-track (no thumb) like `Text Editor Or Viewer.png`. Do **not** ship the Infinite Macintosh welcome paragraph visible in that PNG (copyright). Both scrollbars are always drawn as chrome (inactive track = white, no thumb). View → Wrap is a follow-up, not v1. Rationale: TeachText semantics; the screenshot’s “wrapped” look is hard line breaks, not a wrap flag. 440 px outer matches that screenshot better than a 70-col / ~578 px window.
 
-13. **JPEG/PNG/zlib off.** `HAVE_LIBJPEG=n`, `HAVE_LIBPNG=n`, `NEED_ZLIB=n` in the MGRX `makedefs.grx` we generate. Icons are 1-bit XBM/C arrays. Rationale: user request; also drops host/DOS third-party libs.
+13. **JPEG/PNG/zlib off.** `HAVE_LIBJPEG=n`, `HAVE_LIBPNG=n`, `NEED_ZLIB=n` in the MGRX `makedefs.grx` we generate. Icons are 16-color PNGs under `gfx/icons/`, baked to C by `scripts/png2icon.py`. The program does not decode PNG. Rationale: user request; also drops host/DOS third-party libs.
 
 14. **MGRX fetch (pinned).** Bootstrap downloads `https://www.fgrim.com/mgrx/zfiles/mgrx151.tar.gz` (size 4 295 383; MD5 `c98a6b3b6e648c23742499f33236a4c9`; SHA-256 `a2f8bf43abd2b3194172feb6f1d5ce4dc9a5f9049267f2540532aaa07f2877e4`) into gitignored `third_party/mgrx-1.5.1/` (tarball top-level is `mgrx151/`; extract and rename). Source is **not** committed. `scripts/pins.txt` is required in PR1 and is the pin authority — fetch must fail on checksum mismatch.
 
@@ -341,7 +341,7 @@ dos-finder/
 │   │   ├── plat_clip.h               # clipboard API; GUI binary only
 │   │   └── plat_clip.c               # MGRX clipboard wrapper; not linked into fs_test
 │   └── res/
-│       ├── icons.h / icons.c         # 32×32 1-bit icon + mask tables
+│       ├── icons.c                   # 32×32 icons from gfx/icons PNGs
 │       ├── patterns.c                # desktop dither, title stripes, scroll track
 │       └── glyphs.c                  # menu-bar left glyph, close box, arrows, command-key
 ├── third_party/
@@ -589,7 +589,7 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_ARROW` | 16 | scrollbar arrow button is 16×16 |
 | `UI_FRAME` | 1 | black outer frame |
 | `UI_WINDOW_MIN_W` / `_H` | 128 / 80 | grow-box clamp |
-| `UI_ICON` | 32 | 32×32 1-bit + mask |
+| `UI_ICON` | 32 | 32×32 16-color VGA icon |
 | `UI_ICON_LABEL_H` | 24 | up to two lines of 8×8 or one line of 8×14 |
 | `UI_ICON_GRID_W` | 80 | folder-window icon cell |
 | `UI_ICON_GRID_H` | 64 | |
@@ -634,7 +634,7 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_SCROLL_THUMB_MIN` | 16 | scrollbar thumb minimum |
 | `UI_LIST_ROW_H` | 16 | list-view row (PC8x14 + 1 px pad) |
 | `UI_LIST_HEADER_H` | 16 | column-header strip |
-| `UI_LIST_ICON` | 16 | 16×16 1-bit icon in the Name column |
+| `UI_LIST_ICON` | 16 | 16×16 reduction of the 32×32 icon |
 | `UI_LIST_COL_NAME` | 200 | Name (icon + label); remaining width can grow |
 | `UI_LIST_COL_SIZE` | 72 | Size, right-aligned |
 | `UI_LIST_COL_KIND` | 88 | Kind |
@@ -669,36 +669,31 @@ A Chicago-like proportional bitmap converted to MGRX `.fnt` (`GrLoadFont`, `GrDu
 
 Command-key glyph: a small original bitmap resembling a looped square / clover is fine; a literal Unicode ⌘ is not in CP437. Draw a 7×7 bitmap glyph in `src/res/glyphs.c` and blit it in the menu shortcut column. Keyboard letter after it is `N`, `O`, `I`, `D`, `E` as in Menu.png.
 
+Menu-bar DF monogram: `gfx/glyphs/df.png`, same 16 VGA colors and transparency as the icons, baked by `scripts/png2glyph.py`. Shipped art is 12×12. It is drawn at y=4 in the 20 px menu bar, so keep the height at 15 or less. An open menu inverts each opaque pixel to its EGA complement. Rebuild to change it.
+
 ### Bitmap icon format
 
-Not XPM (color). Not GIF. A C struct:
+32×32 icons are 16-color PNGs in `gfx/icons/` (one file per icon, named in `gfx/icons/icons.txt`). `scripts/png2icon.py` bakes them into `build/gen/icons_data.h` at compile time. The Finder binary does not decode PNG. Replace a PNG and rebuild to change an icon.
+
+Opaque pixels must be exact VGA/EGA colors (`EGAR_*` in `mgrxcolr.h`). Alpha below 128 is transparent. Stored pixels are `0` for transparent and `1..16` for the EGA index plus one. `icons_init` maps those indexes with `GrAllocColor2` after every mode set (`finder_restore_gfx`).
+
+List view uses the `*_16` arrays. If `gfx/icons/folder_16.png` is present (the 32×32 filename plus `_16`, same for every icon), that 16×16 PNG is baked in. Otherwise the array is a 2×2 reduction of the 32×32 image: a block that contains black and transparency stays black, so the outline survives; otherwise the majority opaque color wins, and black wins a tie.
 
 ```c
-#define ICON_SIZE 32
-#define ICON_ROWBYTES 4   /* 32 bits */
-
 typedef struct {
-    char name[16];                       /* debug */
-    unsigned char bits[ICON_SIZE * ICON_ROWBYTES];
-    unsigned char mask[ICON_SIZE * ICON_ROWBYTES]; /* 1 = opaque */
+    char name[16];
+    const unsigned char *px;    /* 32*32, 0 = transparent, 1..16 = EGA+1 */
+    const unsigned char *px16;  /* 16*16 file, or a 2x2 reduction */
 } UiIcon;
 ```
 
-Blit: for each set mask bit, plot `bits` as black (1) or white (0). Faster path: build a 1bpp `GrContext` once and `GrBitBlt1bpp` (MGRX documents `GrBitBlt1bpp` for 1bpp sources) with `fg=GrBlack()`, `bg=GrWhite()`, then mask. v1 may plot; if it is slow on DOSBox, switch to `GrBitBlt1bpp`.
+Blit plots each opaque pixel. Selection remaps every EGA color to its complement (brown pairs with light blue; the other pairs are exact RGB inverses) and leaves transparent pixels transparent. The label still inverts to a black lozenge.
 
-v1 icon set (all **original** 1-bit drawings inspired by the screenshots, not copied pixel-for-pixel from Apple ROM ICN# resources):
-
-- Folder (plain)
-- Folder with tools (System Tools)
-- Document (dog-ear)
-- Hard disk
-- Trash (empty)
-- Alert stop / document “D” mark
-- Disk for Confirm Initialize (v1 unused if Initialize is disabled)
+Original art, not Apple `ICN#`: folder, executable (`program.png`, a program window; `.EXE` / `.COM` / `.BAT`), document, hard disk (`disk.png`), floppy (`floppy.png`), CD-ROM drive (`cdrom.png`), trash, alert, and the DF program icon (`finder.png`).
 
 Desktop layout (`Desktop.png` homage, live contents): a **right column**, top to bottom: present volume icons, then `DESKTOP` folder items (folders first, then name), Trash at the **bottom** of the rightmost column (Trash y is `UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`). Overflow wraps to a new column to the left. Labels centered under icons, black text, directory-entry names (8.3).
 
-On DOS, each present letter is a disk icon captioned from the FAT volume label (`C: (MS-DOS)`). On Linux, every `dosroot/A`…`Z` directory that exists; labels from `dosroot/C.VOL` (seeded `MS-DOS`). First-run seed: `C:/DESKTOP/WELCOME.TXT` copied from the install dir. System Tools is `C:\SYSTOOLS` (open from the volume window, not a pinned desktop icon).
+On DOS, each present letter is a volume icon captioned from the FAT volume label (`C: (MS-DOS)`). The picture follows the drive: `A:` and `B:` are floppies, MSCDEX letters are CD-ROM drives, everything else is a hard disk. On Linux, every `dosroot/A`…`Z` directory that exists; `A:` and `B:` are floppies, and a `dosroot/D.CD` file (next to `D.VOL`) marks that letter as a CD-ROM. Labels come from `dosroot/C.VOL` (seeded `MS-DOS`). First-run seed: `C:/DESKTOP/WELCOME.TXT` copied from the install dir. System Tools is `C:\SYSTOOLS` (open from the volume window, not a pinned desktop icon).
 
 ### C structs (normative)
 
@@ -912,7 +907,7 @@ All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, 
 
 ### Icon selection invert
 
-Selected desktop and folder icons: **invert the 32×32 icon** (swap black/white inside the mask) **and invert the label** to a black lozenge with white text, as in Confirm Dialog.png “Saved HD”. No marching ants in v1. Marquee: XOR 1px rect in the backbuffer each frame.
+Selected desktop and folder icons: **remap each opaque pixel to its EGA complement** and invert the label to a black lozenge with white text, as in Confirm Dialog.png “Saved HD”. No marching ants in v1. Marquee: XOR 1px rect in the backbuffer each frame.
 
 ### Redraw strategy
 
@@ -1067,7 +1062,7 @@ No screenshot exists. Homage to System 6/7 list view in 1-bit chrome, using the 
 **Layout (content rect, below the info strip):**
 
 - Header row `UI_LIST_HEADER_H`: white, 1 px black rule under it. Four columns, left to right: **Name**, **Size**, **Kind**, **Date**. 1 px black vertical rules between columns. Header text black, `PC8x14`. The active sort column is **underlined**; a 5×3 black triangle (point up = asc, down = desc) sits 4 px after the header label.
-- Rows `UI_LIST_ROW_H`. Name: 16×16 1-bit icon (folder/document/disk; same artwork scaled or a dedicated 16×16 set) + 4 px gap + label. Size: right-aligned bytes for files (`123K` if ≥ 1024, else `123`); folders show `—`. Kind: `Folder`, `Text` (`.TXT` / known text), `Application` (`.EXE`/`.COM`/`.BAT`), else `Document`. Date: `mtime` as `MM/DD/YY` (DOS-style); unknown `—`.
+- Rows `UI_LIST_ROW_H`. Name: 16×16 icon (`folder_16.png` when present, otherwise the 2×2 reduction) + 4 px gap + label. Size: right-aligned bytes for files (`123K` if ≥ 1024, else `123`); folders show `—`. Kind: `Folder`, `Text` (`.TXT` / known text), `Application` (`.EXE`/`.COM`/`.BAT`), else `Document`. Date: `mtime` as `MM/DD/YY` (DOS-style); unknown `—`.
 - Selected row: invert the **full row** (black fill, white text and icon) — same invert language as selected desktop icons, not a separate focus ring.
 - Vertical scrollbar as in icon view. Horizontal scrollbar idle unless Name column is clipped (v1: Name column takes leftover width after Size+Kind+Date; if the window is narrower than `UI_LIST_COL_NAME + SIZE + KIND + DATE`, clip Name with `...` and keep h-bar chrome idle if possible).
 - Empty area below the last row: white (not desktop dither).
@@ -1473,12 +1468,12 @@ Critical MGRX entry points we actually call:
 | `GrCreateContext` / `GrDestroyContext` / `GrSetContext` / `GrBitBlt` | backbuffer |
 | `GrPatternFilledBox` / `GrFilledBox` / `GrBox` / `GrHLine` / `GrVLine` / `GrPlot` | chrome |
 | `GrDrawString` / `GrTextOption` / `GrGetDefaultFont` / `GrFont_PC8x14` | text |
-| `GrBitBlt1bpp` | icons |
+| `GrPlot` | icon pixels |
 | `GrEventInit` / `GrEventRead` / `GrEventWait` / `GrEventUnInit` | events |
 | `GrEventGenMmove` / `GrEventGenWMEnd` / `GrEventGenExpose` | enable extra events |
 | `GrMouseDisplayCursor` / `GrMouseDetect` / `GrMouseBlock` / `GrMouseSetInternalCursor` | mouse |
 | `GrPutClipBoard` / `GrGetClipBoard` / `GrIsClipBoardReadyToGet` | editor |
-| `GrBlack` / `GrWhite` | **only** product colors |
+| `GrBlack` / `GrWhite` | chrome. Icons also use `GrAllocColor2(EGAR_*)` |
 | `GrScreenX` / `GrScreenY` / `GrNumColors` | actual mode |
 | `GrSaveContext` / `GrMouseBlock` / `GrMouseUnBlock` | blit without cursor droppings |
 | `GrFontStringWidth` | title truncation, menu width |
@@ -1692,7 +1687,7 @@ Step 3 is **live `FolderModel`**.
 - **MGRX / GRX:** `copying.grx` — library is **LGPL** with a **DOS-only** binary exception if documentation (a) says MGRX is used and (b) tells the user how to obtain it (https://www.fgrim.com/mgrx/). Fonts: mostly MIT/X11 (`copying.mit`); `pc`/`px` families unrestricted; Terminus-derived `tmgrx*` are OFL. We ship MGRX as a **fetched tarball**, not as a silent static blob without attribution. README + About name MGRX.
 - **DJGPP gcc/binutils:** GPL. We distribute the **prebuilt cross** only inside a gitignored `tools/` tree on the developer’s machine, not as a product artifact. The DOS **binary** we ship (`FINDER.EXE`) is an application linked against DJGPP libc (GPL with the well-known DJGPP linking exception / stub — follow DJGPP `COPYING.DJ`).
 - **CWSDPMI r7:** GPL-2 with a binary-redistribution exception if `CWSDPMI.EXE` is unmodified (except `CWSPARAM`) and the user is told they can get source. Primary zip: Delorie `csdpmi7b.zip`; source: `csdpmi7s.zip`. Second mirror: ibiblio FreeDOS `cwsdpmi` tree. Author page https://sandmann.dotster.com/cwsdpmi/ is a fallback index (do not pin a zip path there). Bundle the unmodified EXE; mention it in README.
-- **Apple:** Screenshots in `docs/references/ui/` are **visual references only**, not redistributable product art. Do not copy Apple ROM icons (`ICN#`), Chicago/Geneva/Monaco bitmaps, or the Apple logo trademark. Draw original 1-bit icons. Do not name the product “Macintosh Finder” or “Mac OS”. Homage chrome (striped title bars, checkerboard desktop) is a look-and-feel recreation, not a license to use Apple marks.
+- **Apple:** Screenshots in `docs/references/ui/` are **visual references only**, not redistributable product art. Do not copy Apple ROM icons (`ICN#`), Chicago/Geneva/Monaco bitmaps, or the Apple logo trademark. Draw original icons (`gfx/icons/`, 16-color VGA). Do not name the product “Macintosh Finder” or “Mac OS”. Homage chrome (striped title bars, checkerboard desktop) is a look-and-feel recreation, not a license to use Apple marks.
 - **Our code:** MIT. Static LGPL MGRX still requires naming MGRX and (on Linux) relink materials; the DOS binary exception still applies. Libraries are not relicensed.
 
 ---

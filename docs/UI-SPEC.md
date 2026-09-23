@@ -24,7 +24,7 @@ Toolkit: custom **`finderui`** on MGRX primitives. **Do not use GrGUI.** Paint o
 
 **View menu (v1, user decision 2026-08-28):** by Icon (default, checked in icon view), by Name, by Size, by Kind, by Date. The last four switch the **frontmost folder window** to list view and set sort. Desktop frontmost: by Icon checked; list items disabled. No screenshot for list view — homage spec in this file.
 
-**Menu glyph:** original **12×12 “DF” monogram**, not a fruit.
+**Menu glyph:** original **12×12 “DF” monogram** in `gfx/glyphs/df.png`, not a fruit. Edit that PNG and rebuild.
 
 ## Pixel metrics (`ui_metrics.h`)
 
@@ -113,9 +113,9 @@ Document window default: **440×280** outer (content 422 px = 52 columns of PC8x
 
 ## Desktop icons
 
-Right column, top to bottom: present volume icons labeled from the disk (`C: (MS-DOS)` when the volume name is MS-DOS; `C:` if unlabeled), then files and folders from the install-dir `DESKTOP` folder, Trash at `y = UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`. Overflow wraps left. Original 32×32 1-bit + mask (not Apple ICN#).
+Right column, top to bottom: present volume icons labeled from the disk (`C: (MS-DOS)` when the volume name is MS-DOS; `C:` if unlabeled), then files and folders from the install-dir `DESKTOP` folder, Trash at `y = UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`. Overflow wraps left. Hard disks, floppies (`A:`/`B:`), and CD-ROM drives each have their own 32×32 icon. Original 16-color art (`gfx/icons/`, VGA palette, transparent outside the art). Not Apple ICN#.
 
-**Selection invert:** invert the 32×32 inside the mask **and** invert the label to a black lozenge with white text (`Confirm Dialog.png` Saved HD).
+**Selection invert:** each opaque pixel is remapped to its EGA complement, and the label becomes a black lozenge with white text (`Confirm Dialog.png` Saved HD).
 
 ## List view (no PNG — System 6 homage)
 

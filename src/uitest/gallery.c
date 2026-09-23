@@ -395,8 +395,8 @@ static void
 draw_widgets(UiWindow *w)
 {
     int cx, cy, cw, ch, x, y;
-    const UiIcon *icons[7];
-    const char *names[7];
+    const UiIcon *icons[9];
+    const char *names[9];
     int i;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
@@ -428,21 +428,25 @@ draw_widgets(UiWindow *w)
     ui_text(x, y, "Icons", GrBlack(), GrWhite());
     icons[0] = icon_folder();
     names[0] = "Folder";
-    icons[1] = icon_folder_tools();
-    names[1] = "Tools";
+    icons[1] = icon_program();
+    names[1] = "Exe";
     icons[2] = icon_document();
     names[2] = "Doc";
     icons[3] = icon_disk();
-    names[3] = "Disk";
-    icons[4] = icon_trash();
-    names[4] = "Trash";
-    icons[5] = icon_alert();
-    names[5] = "Alert";
-    icons[6] = icon_finder();
-    names[6] = "Finder";
+    names[3] = "Hard";
+    icons[4] = icon_floppy();
+    names[4] = "Floppy";
+    icons[5] = icon_cdrom();
+    names[5] = "CD-ROM";
+    icons[6] = icon_trash();
+    names[6] = "Trash";
+    icons[7] = icon_alert();
+    names[7] = "Alert";
+    icons[8] = icon_finder();
+    names[8] = "Finder";
     y += 18;
-    for (i = 0; i < 7; i++) {
-        ui_icon_blit(x + i * 52, y, icons[i], i == 4);
+    for (i = 0; i < 9; i++) {
+        ui_icon_blit(x + i * 52, y, icons[i], i == 6);
         ui_text_font(&GrFont_PC8x8, x + i * 52, y + 34, names[i],
                      GrBlack(), GrWhite());
         ui_icon_blit16(x + i * 52 + 8, y + 48, icons[i], 0);
@@ -473,7 +477,7 @@ open_widgets(void)
 {
     open_window(UI_WK_FOLDER, "Widgets",
                 48, UI_MENUBAR_H + 28, 360, 260,
-                draw_widgets, NULL, 420, 340, "buttons, icons, fills");
+                draw_widgets, NULL, 520, 340, "buttons, icons, fills");
 }
 
 static int
@@ -1112,7 +1116,7 @@ place_icons(void)
     y += cell;
     add_icon(x, y, icon_document(), "Read Me", 0, 0, 0, "C:/README.TXT");
     y += cell;
-    add_icon(x, y, icon_folder_tools(), "Tools", 0, 1, 0, "C:/SYSTOOLS");
+    add_icon(x, y, icon_program(), "HELLO.EXE", 0, 0, 0, "C:/HELLO.EXE");
     add_icon(x, trash_y, icon_trash(), "Trash", 0, 0, 1, NULL);
 }
 

@@ -34,7 +34,7 @@ The user wants a graphical file manager that **runs in 32-bit DPMI DOS** and **l
 - 16-bit real-mode DOS; Windows; Wayland; Linux framebuffer as shipping targets.
 - Print, Page Setup, Print Catalog, Get Privileges, floppy Eject, disk Initialize/erase.
 - Real Trash directory / Put Away / Empty Trash (Trash is a drop target that deletes after Confirm). **User decision 2026-08-28.**
-- Icon Clean Up, color beyond B/W + dither. **List view is in v1. Keyboard icon walking is in v1.**
+- Icon Clean Up. Chrome stays black, white, and dither. Icons are 16-color VGA art. **List view is in v1. Keyboard icon walking is in v1.**
 - Separate editor EXE; spawning `.EXE`/`.COM`/`.BAT`.
 - Apple ROM fonts, Apple marks in About, copied ICN# icons.
 - Network. VESA high-color as default. C99/C++ app dialect. gcc-from-source as default bootstrap.

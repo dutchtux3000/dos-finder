@@ -291,6 +291,21 @@ sort_letters(char *letters, int n)
 }
 
 int
+plat_drive_kind(int letter)
+{
+    letter = toupper((unsigned char)letter);
+    if (letter == 'A' || letter == 'B') {
+        return PLAT_DRIVE_FLOPPY;
+    }
+#ifdef __DJGPP__
+    if (drive_is_cdrom(letter)) {
+        return PLAT_DRIVE_CDROM;
+    }
+#endif
+    return PLAT_DRIVE_HARD;
+}
+
+int
 plat_list_drives(char *letters, int max)
 {
     int n = 0;

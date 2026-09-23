@@ -102,7 +102,7 @@ ent_icon(const FolderEntry *e)
         return icon_folder();
     }
     if (fs_is_app_name(e->label)) {
-        return icon_folder_tools();
+        return icon_program();
     }
     return icon_document();
 }
