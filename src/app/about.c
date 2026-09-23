@@ -55,6 +55,7 @@ draw_about(UiWindow *w)
     x = w->x;
     y = w->y;
     plat_mem_info(&tot, &unused);
+    ui_icon_blit(x + 16, y + UI_TITLEBAR_H + 6, icon_finder(), 0);
     barw = UI_ABOUT_BAR_W;
     fill_f = tot ? (int)((160ul * (unsigned long)barw) / tot) : 20;
     fill_s = tot ? (int)((unused * (unsigned long)barw) / tot) : barw / 2;
@@ -68,9 +69,11 @@ draw_about(UiWindow *w)
         fill_s = barw;
     }
 
-    ui_text(x + 16, y + 28, "DOS Finder", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, x + 16, y + 46, FINDER_VERSION, GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, x + 16, y + 58, "32-bit DPMI", GrBlack(), GrWhite());
+    ui_text(x + 60, y + UI_TITLEBAR_H + 6, "DOS Finder", GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC8x8, x + 60, y + UI_TITLEBAR_H + 22, FINDER_VERSION,
+                 GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC8x8, x + 60, y + UI_TITLEBAR_H + 34, "32-bit DPMI",
+                 GrBlack(), GrWhite());
     ui_text_font(&GrFont_PC8x8, x + w->w / 2, y + 28, "DOS Finder contributors",
                  GrBlack(), GrWhite());
     ui_text_font(&GrFont_PC8x8, x + w->w / 2, y + 46, "Graphics: MGRX",

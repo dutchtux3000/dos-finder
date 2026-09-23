@@ -176,7 +176,7 @@ def sample_bytes(row, x, n, bit_depth):
     raise ValueError("bit depth %d" % bit_depth)
 
 
-def decode_png(data, label):
+def decode_png_rgba(data, label):
     width = height = None
     bit_depth = color_type = interlace = None
     palette = None
@@ -302,6 +302,18 @@ def decode_png(data, label):
                     a = 0
             else:
                 r, g, b, a = sample_bytes(rows[y], x, 4, bit_depth)
+            out.append((r, g, b, a))
+        pixels.append(out)
+    return width, height, pixels
+
+
+def decode_png(data, label):
+    """Decode to palette indices: 0 transparent, 1..16 = EGA index + 1."""
+    width, height, rgba = decode_png_rgba(data, label)
+    pixels = []
+    for y, row in enumerate(rgba):
+        out = []
+        for x, (r, g, b, a) in enumerate(row):
             out.append(match_ega(r, g, b, a, label, x, y))
         pixels.append(out)
     return width, height, pixels

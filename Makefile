@@ -116,7 +116,8 @@ UITEST_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(UITEST_LINUX_S
 UITEST_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(UITEST_DOS_SRCS))
 
 .PHONY: all bootstrap bootstrap-djgpp hello-linux hello-dos linux dos \
-        uitest uitest-dos run-uitest run-linux run-dosbox test-fs clean distclean
+        uitest uitest-dos run-uitest run-linux run-dosbox test-fs fix-icons \
+        clean distclean
 
 all: linux
 
@@ -156,9 +157,17 @@ $(ROOT)/build/linux/ui/ui_cursor.o: $(CURSORS_H)
 $(ROOT)/build/dos/ui/ui_cursor.o: $(CURSORS_H)
 
 $(ICONS_H): $(ICON_PNGS) $(ICON_16_PNGS) $(ROOT)/gfx/icons/icons.txt \
-		$(ROOT)/scripts/png2icon.py
+		$(ROOT)/scripts/png2icon.py $(ROOT)/scripts/fix-icon-ega.py
 	mkdir -p $(dir $@)
+	$(PYTHON) $(ROOT)/scripts/fix-icon-ega.py \
+		--dir $(ROOT)/gfx/icons \
+		--list $(ROOT)/gfx/icons/icons.txt
 	$(PYTHON) $(ROOT)/scripts/png2icon.py --out $@ \
+		--dir $(ROOT)/gfx/icons \
+		--list $(ROOT)/gfx/icons/icons.txt
+
+fix-icons:
+	$(PYTHON) $(ROOT)/scripts/fix-icon-ega.py \
 		--dir $(ROOT)/gfx/icons \
 		--list $(ROOT)/gfx/icons/icons.txt
 
