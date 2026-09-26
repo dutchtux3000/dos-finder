@@ -54,7 +54,7 @@ Pain points the design exists to prevent:
 3. **Step 3.** File manager operations: open folder/drive, new folder, copy/move/delete one or many files/folders, determinate progress with working Cancel, overwrite confirms, errno-mapped alerts.
 4. **Step 4.** In-process text viewer/editor matching the Welcome! document window. Open/Save (SFGetFile / SFPutFile homage). About box with real DPMI memory stats, not Apple copyright.
 5. Dual-target from day one: Linux X11 for iteration, DJGPP for the product. Shared application C; platform isolation in `src/platform/`.
-6. Self-contained compile: no system-wide DJGPP assumed. Host packages limited to ordinary Debian/Ubuntu build tools plus `libx11-dev`.
+6. Self-contained compile: no system-wide DJGPP assumed. Host packages limited to ordinary Debian/Ubuntu build tools plus `libx11-dev` and `libfl2` (flex runtime; the pinned DJGPP `ar` loads `libfl.so.2`).
 
 ### Non-Goals (v1)
 
@@ -399,10 +399,11 @@ On Debian/Ubuntu-class Linux:
 
 ```
 sudo apt-get install build-essential make gcc libx11-dev pkg-config \
-    wget ca-certificates unzip tar bzip2 coreutils dosbox
+    wget ca-certificates unzip tar bzip2 coreutils dosbox libfl2
 ```
 
 - `pkg-config` + `libx11-dev`: MGRX `makefile.x11` uses `pkg-config x11 --cflags/--libs`.
+- `libfl2`: pinned DJGPP `ar` and `ranlib` load `libfl.so.2`. `scripts/fetch-djgpp.sh` refuses to continue when it is missing. Fedora package name is the same: `sudo dnf install libfl2`.
 - `nasm` is **not** required (MGRX DJGPP objects are C; CWSDPMI is a prebuilt EXE).
 - `dosbox` is optional for `make run-dosbox` but required for the Step 1 DOS acceptance path.
 

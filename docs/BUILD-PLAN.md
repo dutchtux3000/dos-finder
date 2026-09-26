@@ -10,10 +10,10 @@
 
 ```
 sudo apt-get install build-essential make gcc libx11-dev pkg-config \
-    wget ca-certificates unzip tar bzip2 coreutils dosbox
+    wget ca-certificates unzip tar bzip2 coreutils dosbox libfl2
 ```
 
-`nasm` is not required. `dosbox` is required for Step 1 DOS acceptance.
+`libfl2` provides `libfl.so.2` for the pinned DJGPP `ar` and `ranlib` (`make bootstrap-djgpp`). Fedora: `sudo dnf install libfl2`. `nasm` is not required. `dosbox` is required for Step 1 DOS acceptance.
 
 ## Makefile targets (eventual)
 

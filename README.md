@@ -19,8 +19,10 @@ Host packages (Debian/Ubuntu-class):
 
 ```
 sudo apt-get install build-essential make gcc libx11-dev pkg-config \
-    wget ca-certificates unzip tar bzip2 coreutils dosbox
+    wget ca-certificates unzip tar bzip2 coreutils dosbox libfl2
 ```
+
+`libfl2` provides `libfl.so.2`. The pinned DJGPP `ar` and `ranlib` need it. `make bootstrap-djgpp` checks for the library and stops with install instructions if it is missing. On Fedora: `sudo dnf install libfl2`.
 
 ```
 make bootstrap          # fetch/verify MGRX 1.5.1, build libmgrxX.a

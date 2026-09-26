@@ -8,10 +8,11 @@ Implementation contract: [DESIGN.md](DESIGN.md) § Toolchain & bootstrap. Step 1
 
 ```
 sudo apt-get install build-essential make gcc libx11-dev pkg-config \
-    wget ca-certificates unzip tar bzip2 coreutils dosbox
+    wget ca-certificates unzip tar bzip2 coreutils dosbox libfl2
 ```
 
 - `pkg-config` + `libx11-dev`: MGRX `makefile.x11`.
+- `libfl2`: pinned DJGPP `ar` and `ranlib` load `libfl.so.2`. `scripts/fetch-djgpp.sh` exits if it is missing. Fedora: `sudo dnf install libfl2`.
 - `nasm` is **not** required.
 - `dosbox` required for Step 1 DOS acceptance.
 
