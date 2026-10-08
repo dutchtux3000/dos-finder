@@ -107,7 +107,8 @@ UITEST_SRCS := \
 	src/fs/volume.c \
 	src/fs/folder.c \
 	src/fs/ops.c \
-	src/platform/plat_common.c
+	src/platform/plat_common.c \
+	src/platform/plat_clip.c
 
 UITEST_LINUX_SRCS := $(UITEST_SRCS) src/platform/plat_linux.c
 UITEST_DOS_SRCS   := $(UITEST_SRCS) src/platform/plat_dos.c

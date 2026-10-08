@@ -18,6 +18,7 @@
 #include "app/menus.h"
 #include "ui/finderui.h"
 #include "platform/plat.h"
+#include "platform/plat_clip.h"
 #include "editor/editor.h"
 
 #define GUIDE_TITLE  "UI Gallery"
@@ -1178,6 +1179,7 @@ main(int argc, char **argv)
         fail_gfx();
         return 1;
     }
+    plat_clip_init();
 
     fprintf(stderr,
             "ui-gallery: Alt opens menus. F1 guide. Ctrl+Q quits.\n");

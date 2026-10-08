@@ -21,8 +21,8 @@ ui_thumb_len(int track, int visible, int content)
     return t;
 }
 
-static int
-thumb_pos(int track, int thumb, int scroll, int visible, int content)
+int
+ui_thumb_pos(int track, int thumb, int scroll, int visible, int content)
 {
     int maxs, range;
     maxs = content - visible;
@@ -45,10 +45,44 @@ draw_thumb(int x1, int y1, int x2, int y2)
 }
 
 void
+ui_draw_vscroll(int x, int y, int h, int scroll, int visible, int content)
+{
+    int track, thumb, pos;
+
+    if (h < 2) {
+        return;
+    }
+    GrBox(x, y, x + UI_SCROLL_W - 1, y + h - 1, GrBlack());
+    ui_fill_white(x + 1, y + 1, x + UI_SCROLL_W - 2, y + h - 2);
+    if (h < 2 * UI_ARROW) {
+        return;
+    }
+    GrBox(x, y, x + UI_SCROLL_W - 1, y + UI_ARROW - 1, GrBlack());
+    GrBox(x, y + h - UI_ARROW, x + UI_SCROLL_W - 1, y + h - 1, GrBlack());
+    /* up caret: peak at top */
+    GrLine(x + UI_SCROLL_W / 2, y + 4, x + 4, y + UI_ARROW - 5, GrBlack());
+    GrLine(x + UI_SCROLL_W / 2, y + 4, x + UI_SCROLL_W - 5, y + UI_ARROW - 5, GrBlack());
+    GrLine(x + 4, y + UI_ARROW - 5, x + UI_SCROLL_W - 5, y + UI_ARROW - 5, GrBlack());
+    /* down caret: peak at bottom */
+    GrLine(x + UI_SCROLL_W / 2, y + h - 5, x + 4, y + h - UI_ARROW + 4, GrBlack());
+    GrLine(x + UI_SCROLL_W / 2, y + h - 5, x + UI_SCROLL_W - 5, y + h - UI_ARROW + 4, GrBlack());
+    GrLine(x + 4, y + h - UI_ARROW + 4, x + UI_SCROLL_W - 5, y + h - UI_ARROW + 4, GrBlack());
+
+    track = h - 2 * UI_ARROW;
+    thumb = ui_thumb_len(track, visible, content);
+    if (thumb > 0) {
+        ui_fill_scroll(x + 1, y + UI_ARROW, x + UI_SCROLL_W - 2, y + h - UI_ARROW - 1);
+        pos = ui_thumb_pos(track, thumb, scroll, visible, content);
+        draw_thumb(x + 1, y + UI_ARROW + pos,
+                   x + UI_SCROLL_W - 2, y + UI_ARROW + pos + thumb - 1);
+    }
+}
+
+void
 ui_draw_scrollbars(UiWindow *w)
 {
     int cx, cy, cw, ch;
-    int vx, vy, vw, vh;
+    int vx, vy, vh;
     int hx, hy, hw, hh;
     int track, thumb, pos;
     int gx, gy;
@@ -57,38 +91,13 @@ ui_draw_scrollbars(UiWindow *w)
 
     vx = w->x + w->w - UI_FRAME - UI_SCROLL_W;
     vy = cy;
-    vw = UI_SCROLL_W;
     vh = ch;
+    ui_draw_vscroll(vx, vy, vh, w->scroll_y, ch, w->content_h);
 
     hx = cx;
     hy = w->y + w->h - UI_FRAME - UI_SCROLL_W;
     hw = cw;
     hh = UI_SCROLL_W;
-
-    /* vertical */
-    GrBox(vx, vy, vx + vw - 1, vy + vh - 1, GrBlack());
-    ui_fill_white(vx + 1, vy + 1, vx + vw - 2, vy + vh - 2);
-    GrBox(vx, vy, vx + vw - 1, vy + UI_ARROW - 1, GrBlack());
-    GrBox(vx, vy + vh - UI_ARROW, vx + vw - 1, vy + vh - 1, GrBlack());
-    /* up caret: peak at top */
-    GrLine(vx + vw / 2, vy + 4, vx + 4, vy + UI_ARROW - 5, GrBlack());
-    GrLine(vx + vw / 2, vy + 4, vx + vw - 5, vy + UI_ARROW - 5, GrBlack());
-    GrLine(vx + 4, vy + UI_ARROW - 5, vx + vw - 5, vy + UI_ARROW - 5, GrBlack());
-    /* down caret: peak at bottom */
-    GrLine(vx + vw / 2, vy + vh - 5, vx + 4, vy + vh - UI_ARROW + 4, GrBlack());
-    GrLine(vx + vw / 2, vy + vh - 5, vx + vw - 5, vy + vh - UI_ARROW + 4, GrBlack());
-    GrLine(vx + 4, vy + vh - UI_ARROW + 4, vx + vw - 5, vy + vh - UI_ARROW + 4, GrBlack());
-
-    track = vh - 2 * UI_ARROW;
-    if (track > 0) {
-        thumb = ui_thumb_len(track, ch, w->content_h);
-        if (thumb > 0) {
-            ui_fill_scroll(vx + 1, vy + UI_ARROW, vx + vw - 2, vy + vh - UI_ARROW - 1);
-            pos = thumb_pos(track, thumb, w->scroll_y, ch, w->content_h);
-            draw_thumb(vx + 1, vy + UI_ARROW + pos,
-                       vx + vw - 2, vy + UI_ARROW + pos + thumb - 1);
-        }
-    }
 
     /* horizontal */
     GrBox(hx, hy, hx + hw - 1, hy + hh - 1, GrBlack());
@@ -107,7 +116,7 @@ ui_draw_scrollbars(UiWindow *w)
         thumb = ui_thumb_len(track, cw, w->content_w);
         if (thumb > 0) {
             ui_fill_scroll(hx + UI_ARROW, hy + 1, hx + hw - UI_ARROW - 1, hy + hh - 2);
-            pos = thumb_pos(track, thumb, w->scroll_x, cw, w->content_w);
+            pos = ui_thumb_pos(track, thumb, w->scroll_x, cw, w->content_w);
             draw_thumb(hx + UI_ARROW + pos, hy + 1,
                        hx + UI_ARROW + pos + thumb - 1, hy + hh - 2);
         }
@@ -169,7 +178,7 @@ ui_scroll_press(UiWindow *w, int mx, int my)
     } else if (ui_in_rect(mx, my, vx, vy + UI_ARROW, UI_SCROLL_W, vh - 2 * UI_ARROW)) {
         track = vh - 2 * UI_ARROW;
         thumb = ui_thumb_len(track, ch, w->content_h);
-        pos = thumb_pos(track, thumb, w->scroll_y, ch, w->content_h);
+        pos = ui_thumb_pos(track, thumb, w->scroll_y, ch, w->content_h);
         if (thumb > 0 && my < vy + UI_ARROW + pos) {
             w->scroll_y -= page;
         } else if (thumb > 0 && my > vy + UI_ARROW + pos + thumb) {
@@ -186,7 +195,7 @@ ui_scroll_press(UiWindow *w, int mx, int my)
     } else if (ui_in_rect(mx, my, hx + UI_ARROW, hy, hw - 2 * UI_ARROW, UI_SCROLL_W)) {
         track = hw - 2 * UI_ARROW;
         thumb = ui_thumb_len(track, cw, w->content_w);
-        pos = thumb_pos(track, thumb, w->scroll_x, cw, w->content_w);
+        pos = ui_thumb_pos(track, thumb, w->scroll_x, cw, w->content_w);
         if (thumb > 0 && mx < hx + UI_ARROW + pos) {
             w->scroll_x -= (cw - 16);
         } else if (thumb > 0 && mx > hx + UI_ARROW + pos + thumb) {

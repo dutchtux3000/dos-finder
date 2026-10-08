@@ -148,7 +148,11 @@ ui_cursor_update(int mx, int my)
         return;
     }
     if (ui->picker_open) {
-        ui_cursor_set(UI_CUR_NORMAL);
+        if (ui_picker_ibeam(mx, my)) {
+            ui_cursor_set(UI_CUR_IBEAM);
+        } else {
+            ui_cursor_set(UI_CUR_NORMAL);
+        }
         return;
     }
     if (ui->tracking == UI_TRACK_CARET) {

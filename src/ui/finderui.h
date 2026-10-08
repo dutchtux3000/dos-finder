@@ -261,6 +261,8 @@ void ui_icon_blit(int x, int y, const UiIcon *ic, int invert);
 void ui_icon_blit16(int x, int y, const UiIcon *ic, int invert);
 void ui_draw_progress(void);
 void ui_draw_picker(void);
+/* 1 when the save-dialog filename field should show the I-beam. */
+int  ui_picker_ibeam(int x, int y);
 void ui_progress_begin(const char *title, unsigned long total);
 void ui_progress_discover(const char *title, unsigned long nfiles,
                           unsigned long ndirs);
@@ -304,6 +306,9 @@ void ui_scroll_press(UiWindow *w, int mx, int my);
 void ui_scroll_move(int mx, int my);
 void ui_scroll_release(void);
 int  ui_thumb_len(int track, int visible, int content);
+int  ui_thumb_pos(int track, int thumb, int scroll, int visible, int content);
+/* Vertical System 6 bar. scroll, visible, and content share one unit. */
+void ui_draw_vscroll(int x, int y, int h, int scroll, int visible, int content);
 
 void icons_init(void);
 GrColor icon_color(unsigned char pix, int invert);
