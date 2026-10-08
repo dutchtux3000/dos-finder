@@ -4,6 +4,7 @@
 enum {
     CMD_NONE = 0,
     CMD_ABOUT,
+    CMD_SETTINGS,
     CMD_NEW_FOLDER,
     CMD_OPEN,
     CMD_PRINT,
@@ -31,9 +32,6 @@ enum {
     CMD_CLEAN_UP,
     CMD_EMPTY_TRASH,
     CMD_ERASE_DISK,
-    CMD_RES_640,
-    CMD_RES_800,
-    CMD_RES_1024,
     CMD_SAVE,
     CMD_SAVE_AS,
     CMD_REVERT,

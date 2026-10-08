@@ -1,0 +1,340 @@
+#include <stdio.h>
+#include <string.h>
+
+#include <mgrx.h>
+
+#include "app/prefs.h"
+#include "platform/plat.h"
+#include "ui/finderui.h"
+
+/* Index 4 is GrMouseSetSpeed(1, 1), the speed GrEventInit installs. */
+static const int k_speed_mult[PREFS_SPEED_N] = {
+    1, 1, 1, 1, 1, 2, 3, 4, 6
+};
+static const int k_speed_div[PREFS_SPEED_N] = {
+    6, 4, 3, 2, 1, 1, 1, 1, 1
+};
+
+static FinderPrefs g_prefs;
+
+static int
+bpp_ok(int bpp)
+{
+    return bpp == 4 || bpp == 8 || bpp == 16 || bpp == 32;
+}
+
+static int
+size_ok(int w, int h)
+{
+    if (w == FINDER_RES_VGA_W && h == FINDER_RES_VGA_H) {
+        return 1;
+    }
+    if (w == FINDER_RES_SVGA_W && h == FINDER_RES_SVGA_H) {
+        return 1;
+    }
+    if (w == FINDER_RES_XGA_W && h == FINDER_RES_XGA_H) {
+        return 1;
+    }
+    return 0;
+}
+
+void
+prefs_defaults(FinderPrefs *p)
+{
+    if (p == NULL) {
+        return;
+    }
+    p->width = FINDER_RES_VGA_W;
+    p->height = FINDER_RES_VGA_H;
+    p->bpp = 4;
+    p->mouse = 4;
+    p->dblclick_ms = 500;
+    p->color = 15;
+    p->pattern = 0;
+}
+
+void
+prefs_sanitize(FinderPrefs *p)
+{
+    if (p == NULL) {
+        return;
+    }
+    if (!size_ok(p->width, p->height)) {
+        p->width = FINDER_RES_VGA_W;
+        p->height = FINDER_RES_VGA_H;
+    }
+    if (!bpp_ok(p->bpp)) {
+        p->bpp = 4;
+    }
+    if (p->mouse < 0) {
+        p->mouse = 0;
+    }
+    if (p->mouse >= PREFS_SPEED_N) {
+        p->mouse = PREFS_SPEED_N - 1;
+    }
+    if (p->dblclick_ms < PREFS_DBL_MIN) {
+        p->dblclick_ms = PREFS_DBL_MIN;
+    }
+    if (p->dblclick_ms > PREFS_DBL_MAX) {
+        p->dblclick_ms = PREFS_DBL_MAX;
+    }
+    p->dblclick_ms = ((p->dblclick_ms + 50) / 100) * 100;
+    if (p->dblclick_ms < PREFS_DBL_MIN) {
+        p->dblclick_ms = PREFS_DBL_MIN;
+    }
+    if (p->dblclick_ms > PREFS_DBL_MAX) {
+        p->dblclick_ms = PREFS_DBL_MAX;
+    }
+    if (p->color < 0) {
+        p->color = 0;
+    }
+    if (p->color > 15) {
+        p->color = 15;
+    }
+    if (p->pattern < 0 || p->pattern >= UI_DESK_PATTERNS) {
+        p->pattern = 0;
+    }
+}
+
+void
+prefs_get(FinderPrefs *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    *out = g_prefs;
+}
+
+void
+prefs_set(const FinderPrefs *in)
+{
+    if (in == NULL) {
+        return;
+    }
+    g_prefs = *in;
+    prefs_sanitize(&g_prefs);
+}
+
+static int
+key_eq(const char *a, const char *b)
+{
+    unsigned char ca, cb;
+
+    if (a == NULL || b == NULL) {
+        return 0;
+    }
+    while (*a || *b) {
+        ca = (unsigned char)*a;
+        cb = (unsigned char)*b;
+        if (ca >= 'A' && ca <= 'Z') {
+            ca = (unsigned char)(ca - 'A' + 'a');
+        }
+        if (cb >= 'A' && cb <= 'Z') {
+            cb = (unsigned char)(cb - 'A' + 'a');
+        }
+        if (ca != cb) {
+            return 0;
+        }
+        if (*a) {
+            a++;
+        }
+        if (*b) {
+            b++;
+        }
+    }
+    return 1;
+}
+
+static char *
+skip_space(char *s)
+{
+    while (*s == ' ' || *s == '\t') {
+        s++;
+    }
+    return s;
+}
+
+static void
+rtrim(char *s)
+{
+    int n;
+
+    n = (int)strlen(s);
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t'
+                     || s[n - 1] == '\r' || s[n - 1] == '\n')) {
+        n--;
+        s[n] = '\0';
+    }
+}
+
+static int
+parse_int(const char *s, int *out)
+{
+    int v, any, sign;
+
+    v = 0;
+    any = 0;
+    sign = 1;
+    while (*s == ' ' || *s == '\t') {
+        s++;
+    }
+    if (*s == '-') {
+        sign = -1;
+        s++;
+    }
+    while (*s >= '0' && *s <= '9') {
+        any = 1;
+        v = v * 10 + (*s - '0');
+        s++;
+    }
+    if (!any) {
+        return 0;
+    }
+    *out = v * sign;
+    return 1;
+}
+
+static void
+apply_key(FinderPrefs *p, const char *key, const char *val)
+{
+    int n;
+
+    if (!parse_int(val, &n)) {
+        return;
+    }
+    if (key_eq(key, "width")) {
+        p->width = n;
+    } else if (key_eq(key, "height")) {
+        p->height = n;
+    } else if (key_eq(key, "bpp")) {
+        p->bpp = n;
+    } else if (key_eq(key, "mouse")) {
+        p->mouse = n;
+    } else if (key_eq(key, "dblclick")) {
+        p->dblclick_ms = n;
+    } else if (key_eq(key, "color")) {
+        p->color = n;
+    } else if (key_eq(key, "pattern")) {
+        p->pattern = n;
+    }
+}
+
+static int
+ini_host(char *host, int n)
+{
+    char dir[PLAT_PATH_N];
+    char logical[PLAT_PATH_N];
+    int len;
+
+    if (host == NULL || n < 4) {
+        return -1;
+    }
+    if (plat_install_dir(dir, (int)sizeof(dir)) != 0) {
+        return -1;
+    }
+    len = (int)strlen(dir);
+    if (len < 1 || len + 11 >= (int)sizeof(logical)) {
+        return -1;
+    }
+    if (dir[len - 1] != '/' && dir[len - 1] != '\\') {
+        if (len + 1 >= (int)sizeof(dir)) {
+            return -1;
+        }
+        dir[len] = '/';
+        dir[len + 1] = '\0';
+        len++;
+    }
+    if (len + 11 >= (int)sizeof(logical)) {
+        return -1;
+    }
+    memcpy(logical, dir, (size_t)len);
+    memcpy(logical + len, "FINDER.INI", 11);
+    return plat_host_path(logical, host, n);
+}
+
+void
+prefs_load(void)
+{
+    FILE *fp;
+    char host[PLAT_PATH_N];
+    char line[96];
+    char *key, *eq, *val;
+    FinderPrefs p;
+
+    prefs_defaults(&g_prefs);
+    prefs_defaults(&p);
+    if (ini_host(host, (int)sizeof(host)) != 0) {
+        return;
+    }
+    fp = fopen(host, "r");
+    if (fp == NULL) {
+        return;
+    }
+    while (fgets(line, (int)sizeof(line), fp) != NULL) {
+        rtrim(line);
+        key = skip_space(line);
+        if (key[0] == '\0' || key[0] == ';' || key[0] == '#') {
+            continue;
+        }
+        eq = strchr(key, '=');
+        if (eq == NULL) {
+            continue;
+        }
+        *eq = '\0';
+        val = skip_space(eq + 1);
+        rtrim(key);
+        apply_key(&p, key, val);
+    }
+    fclose(fp);
+    prefs_sanitize(&p);
+    g_prefs = p;
+    fprintf(stderr, "DOS Finder: loaded %s (%dx%d, %d-bit)\n",
+            host, p.width, p.height, p.bpp);
+}
+
+int
+prefs_save(void)
+{
+    FILE *fp;
+    char host[PLAT_PATH_N];
+    FinderPrefs p;
+
+    p = g_prefs;
+    prefs_sanitize(&p);
+    g_prefs = p;
+    if (ini_host(host, (int)sizeof(host)) != 0) {
+        return -1;
+    }
+    fp = fopen(host, "w");
+    if (fp == NULL) {
+        return -1;
+    }
+    fprintf(fp, "; DOS Finder settings\n");
+    fprintf(fp, "width=%d\n", p.width);
+    fprintf(fp, "height=%d\n", p.height);
+    fprintf(fp, "bpp=%d\n", p.bpp);
+    fprintf(fp, "mouse=%d\n", p.mouse);
+    fprintf(fp, "dblclick=%d\n", p.dblclick_ms);
+    fprintf(fp, "color=%d\n", p.color);
+    fprintf(fp, "pattern=%d\n", p.pattern);
+    if (fclose(fp) != 0) {
+        return -1;
+    }
+    return 0;
+}
+
+void
+prefs_apply(void)
+{
+    int i;
+
+    i = g_prefs.mouse;
+    if (i < 0 || i >= PREFS_SPEED_N) {
+        i = 4;
+    }
+    /* DOS scales mickeys by mult/div. X11 motion is absolute and ignores
+     * these factors; the value is still stored for a DOS session. */
+    GrMouseSetSpeed(k_speed_mult[i], k_speed_div[i]);
+    ui_set_dblclick_ms(g_prefs.dblclick_ms);
+    patterns_set_desktop(g_prefs.color, g_prefs.pattern);
+}

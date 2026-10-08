@@ -13,7 +13,8 @@ find_about(void)
 
     ui = ui_get();
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_DIALOG) {
+        if (ui->windows[i].in_use
+            && strcmp(ui->windows[i].title, "About DOS Finder") == 0) {
             return i;
         }
     }

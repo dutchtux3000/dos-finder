@@ -90,7 +90,7 @@ Document window default: **440×280** outer (content 422 px = 52 columns of PC8x
 
 | Name | Bits | Use |
 | --- | --- | --- |
-| Desktop 50% | `AA`, `55` | desktop; align to screen (0,0) |
+| Desktop | 8×8; default `AA`, `55` | desktop, aligned to screen (0,0). Settings chooses one of ten patterns (the last two are diagonal lines in each direction) and one EGA background (default white). Ink is black, or white when the background is black. |
 | Title stripes | `FF`, `00` | **active** title bar only (not lozenge, not close box, not zoom box) |
 | Scroll track | `AA`, `55` 50% dither | active (scrollable) page region; idle track is white |
 | Disabled text | stamp black, AND 50% white | dotted Print in `Menu.png` |
@@ -128,7 +128,7 @@ Arrows **move the selection** (the inverted icon or list row). Shift+arrows exte
 ## Drag-and-drop (Key Decision 21)
 
 1. Press on an **unselected** icon: select it first (deselect others unless Shift).
-2. Move **< 4 px** before release: click (or double-click if within 500 ms).
+2. Move **< 4 px** before release: click (or double-click if within the double-click threshold, default 500 ms).
 3. Empty content + move ≥ 4 px: marquee.
 4. Icon + move ≥ 4 px: `UI_TRACK_DRAG_ICON`, XOR outline ghost.
 5. Drop targets (front to back): Trash, desktop volume, desktop folder, folder icon inside a window, folder-window content, empty desktop (`DESKTOP` folder). Else cancel.
@@ -143,6 +143,7 @@ All modal: `UI_DIALOG_FRAME` + shadow, centered. Outside click: beep, no dismiss
 - **Prompt:** Confirm chrome plus an inverted 8.3 name field. Cancel left, default right (Rename). Esc = Cancel; Enter accepts a valid name. Empty/invalid name beeps and stays open.
 - **Progress:** filename, `n of m`, determinate bar, Cancel. Pump `GrEventRead` + `GrEventCheck` (no `GrEventWait` timeout).
 - **About:** modeless window (`UI_WK_DIALOG`); title “About DOS Finder”; close box; no scrollbars/grow/zoom; the 32×32 DOS Finder icon at the top left of the content, with the name and version to its right; two columns below that; live resolution and color depth; memory bars from `plat_mem_info`; no Apple copy.
+- **Settings:** modeless window (`UI_WK_DIALOG`, 512×360); title “Finder Settings”; DF menu **Settings...** next to About. A second command raises the existing window. Screen size (640×480, 800×600, 1024×768), color depth (4/8/16/32), mouse speed, double-click speed (100–900 ms in 100 ms steps, with an on-window test), and desktop color and pattern with a preview. OK and Apply save `FINDER.INI` and apply; Cancel, the close box, and Esc discard the draft. Return = OK. A failed mode switch restores the previous mode and leaves the window open.
 - **Open/Save:** directory **button** (folder icon + name; click = parent). Eject disabled. Drive cycles volumes. Save: inverted 8.3 field.
 - **Boot:** after graphics mode is up, full-screen desktop dither with a centered dialog-chrome panel (double frame + 2 px shadow). 32×32 DF program icon at the top-left of the panel, “DOS Finder” to its right, PC8x8 status line, determinate bar. Steps: set video mode, sandbox/volumes, load icons and cursors, scan Desktop folder, build the desktop. First frame and expose paint the whole splash; later steps dirty only the status line and bar. Dismissed before the first desktop `ui_frame`. No Apple marks. Not shown for `FINDER_HELLO`.
 

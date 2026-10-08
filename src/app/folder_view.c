@@ -308,7 +308,7 @@ folder_event(UiWindow *w, GrEvent *ev)
         }
         hit = hit_list(m, cx, cy, ch, mx, my, w->scroll_y, cw);
         if (hit >= 0) {
-            if (ev->time - ui->last_click_time < 500L
+            if (ev->time - ui->last_click_time < (long)ui_dblclick_ms()
                 && ui->last_click_icon == hit
                 && mx - ui->last_click_x < 4 && mx - ui->last_click_x > -4) {
                 sel_one(m, hit, 0, 1);
@@ -339,7 +339,7 @@ folder_event(UiWindow *w, GrEvent *ev)
     fs_model_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
     hit = hit_icon(m, cx, cy, mx, my, w->scroll_x, w->scroll_y);
     if (hit >= 0) {
-        if (ev->time - ui->last_click_time < 500L
+        if (ev->time - ui->last_click_time < (long)ui_dblclick_ms()
             && ui->last_click_icon == hit
             && mx - ui->last_click_x < 4 && mx - ui->last_click_x > -4) {
             sel_one(m, hit, 0, 0);

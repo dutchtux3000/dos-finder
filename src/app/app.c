@@ -5,6 +5,7 @@
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "app/app.h"
+#include "app/prefs.h"
 #include "app/menus.h"
 #include "fs/fs.h"
 #include "platform/plat.h"
@@ -823,18 +824,6 @@ int
 app_view_checked(int cmd)
 {
     FolderModel *m;
-    if (cmd == CMD_RES_640) {
-        return GrScreenX() == FINDER_RES_VGA_W
-            && GrScreenY() == FINDER_RES_VGA_H;
-    }
-    if (cmd == CMD_RES_800) {
-        return GrScreenX() == FINDER_RES_SVGA_W
-            && GrScreenY() == FINDER_RES_SVGA_H;
-    }
-    if (cmd == CMD_RES_1024) {
-        return GrScreenX() == FINDER_RES_XGA_W
-            && GrScreenY() == FINDER_RES_XGA_H;
-    }
     m = front_folder();
     if (cmd == CMD_VIEW_ICON) {
         return m == NULL || m->view == 0;
@@ -1245,15 +1234,16 @@ app_marquee_end(int mx, int my)
     ui_mark_dirty();
 }
 
-void
-app_set_resolution(int width, int height)
+int
+app_set_video(int width, int height, int bpp)
 {
-    int oldw, oldh;
+    int oldw, oldh, oldbpp, changed;
 
     oldw = GrScreenX();
     oldh = GrScreenY();
-    if (oldw == width && oldh == height) {
-        return;
+    oldbpp = finder_screen_bpp();
+    if (oldw == width && oldh == height && oldbpp == bpp) {
+        return FINDER_TRUE;
     }
 
     GrMouseEraseCursor();
@@ -1262,14 +1252,25 @@ app_set_resolution(int width, int height)
 #ifdef __DJGPP__
     GrSetMode(GR_default_text);
 #endif
-    if (!finder_try_mode(width, height)) {
-        if (!finder_try_mode(oldw, oldh)) {
+    if (!finder_try_mode_bpp(width, height, bpp)) {
+        if (!finder_try_mode_bpp(oldw, oldh, oldbpp)) {
             finder_set_mode(FINDER_RES_VGA_W, FINDER_RES_VGA_H);
         }
         finder_init_input();
         finder_restore_gfx();
-        ui_alert("Cannot set that resolution.");
-        return;
+        prefs_apply();
+        changed = (GrScreenX() != oldw || GrScreenY() != oldh
+                   || finder_screen_bpp() != oldbpp);
+        if (changed) {
+            /* Screen size or depth changed, so rebuild the backbuffer. */
+            if (!ui_recreate_backbuffer()) {
+                return -1;
+            }
+            ui_clamp_windows();
+            desktop_rebuild();
+        }
+        ui_mark_dirty();
+        return FINDER_FALSE;
     }
     if (!ui_recreate_backbuffer()) {
         GrMouseEraseCursor();
@@ -1277,19 +1278,21 @@ app_set_resolution(int width, int height)
 #ifdef __DJGPP__
         GrSetMode(GR_default_text);
 #endif
-        if (!finder_try_mode(oldw, oldh)
+        if (!finder_try_mode_bpp(oldw, oldh, oldbpp)
             || !ui_recreate_backbuffer()) {
             finder_set_mode(FINDER_RES_VGA_W, FINDER_RES_VGA_H);
             ui_recreate_backbuffer();
         }
         finder_init_input();
         finder_restore_gfx();
-        ui_alert("Not enough memory for that resolution.");
-        return;
+        prefs_apply();
+        return -1;
     }
     finder_init_input();
     finder_restore_gfx();
+    prefs_apply();
     ui_clamp_windows();
     desktop_rebuild();
     ui_mark_dirty();
+    return FINDER_TRUE;
 }

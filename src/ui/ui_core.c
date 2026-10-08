@@ -7,6 +7,25 @@
 #include "editor/editor.h"
 
 static UiState g_ui;
+static int g_dblclick_ms = 500;
+
+void
+ui_set_dblclick_ms(int ms)
+{
+    if (ms < 50) {
+        ms = 50;
+    }
+    if (ms > 2000) {
+        ms = 2000;
+    }
+    g_dblclick_ms = ms;
+}
+
+int
+ui_dblclick_ms(void)
+{
+    return g_dblclick_ms;
+}
 
 UiState *
 ui_get(void)
@@ -249,7 +268,7 @@ handle_mouse_down(int mx, int my, long t, int shift)
 
     dhit = desk_hit(mx, my);
     if (dhit >= 0) {
-        if (t - g_ui.last_click_time < 500L
+        if (t - g_ui.last_click_time < (long)ui_dblclick_ms()
             && g_ui.last_click_icon == dhit
             && mx - g_ui.last_click_x < 6 && mx - g_ui.last_click_x > -6) {
             desk_select(dhit, 0);
@@ -281,9 +300,27 @@ handle_mouse_down(int mx, int my, long t, int shift)
 }
 
 static void
+forward_content(UiWindow *w, int type, int p1, int mx, int my)
+{
+    GrEvent ev;
+
+    if (w == NULL || w->event_content == NULL) {
+        return;
+    }
+    memset(&ev, 0, sizeof(ev));
+    ev.type = type;
+    ev.p1 = p1;
+    ev.p2 = mx;
+    ev.p3 = my;
+    w->event_content(w, &ev);
+}
+
+static void
 handle_mouse_up(int mx, int my)
 {
     UiWindow *w;
+    int idx;
+
     if (g_ui.dialog_open && g_ui.tracking == UI_TRACK_BTN) {
         ui_dialog_release(mx, my);
         return;
@@ -331,6 +368,19 @@ handle_mouse_up(int mx, int my)
         ui_mark_dirty();
         return;
     }
+    /* Modeless windows (Settings) track buttons themselves. Clear tracking
+     * before the callback so a modal alert opened from the click does not
+     * inherit the press. */
+    if (!g_ui.dialog_open && g_ui.tracking == UI_TRACK_BTN) {
+        idx = g_ui.track_win;
+        g_ui.tracking = UI_TRACK_NONE;
+        if (idx >= 0 && idx < UI_MAX_WINDOWS && g_ui.windows[idx].in_use) {
+            forward_content(&g_ui.windows[idx], GREV_MOUSE,
+                            GRMOUSE_LB_RELEASED, mx, my);
+        }
+        ui_mark_dirty();
+        return;
+    }
 }
 
 static void
@@ -350,6 +400,17 @@ handle_mouse_move(int mx, int my)
         g_ui.mouse_x = mx;
         g_ui.mouse_y = my;
         app_drag_update(mx, my);
+        return;
+    }
+    if (!g_ui.dialog_open && g_ui.tracking == UI_TRACK_BTN) {
+        if (g_ui.track_win >= 0 && g_ui.track_win < UI_MAX_WINDOWS) {
+            w = &g_ui.windows[g_ui.track_win];
+            if (w->in_use) {
+                g_ui.mouse_x = mx;
+                g_ui.mouse_y = my;
+                forward_content(w, GREV_MMOVE, 0, mx, my);
+            }
+        }
         return;
     }
     if (g_ui.track_win < 0 || g_ui.track_win >= UI_MAX_WINDOWS) {

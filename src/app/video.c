@@ -90,6 +90,50 @@ mode_matches(int w, int h)
 }
 
 static int
+screen_bpp(void)
+{
+    const GrVideoMode *vm;
+
+    vm = GrCurrentVideoMode();
+    if (vm == NULL) {
+        return 0;
+    }
+    return (int)(unsigned char)vm->bpp;
+}
+
+int
+finder_screen_bpp(void)
+{
+    return screen_bpp();
+}
+
+static void
+select_driver(int width, int height)
+{
+#ifdef __DJGPP__
+    if (width != FINDER_RES_VGA_W || height != FINDER_RES_VGA_H) {
+        if (!GrSetDriver("VESA")) {
+            fprintf(stderr, "DOS Finder: GrSetDriver(\"VESA\") failed\n");
+        }
+    }
+#else
+    (void)width;
+    (void)height;
+#endif
+}
+
+static int
+try_one_bpp(int w, int h, int bpp)
+{
+    if (GrSetMode(GR_width_height_bpp_graphics, w, h, bpp)
+        && mode_matches(w, h)
+        && screen_bpp() == bpp) {
+        return FINDER_TRUE;
+    }
+    return FINDER_FALSE;
+}
+
+static int
 try_bpp_chain(int w, int h)
 {
     /* VGA 12h is 4 bpp. VESA 800x600x4 is often missing; asking for 4 bpp
@@ -121,13 +165,7 @@ finder_try_mode(int width, int height)
         height = FINDER_RES_VGA_H;
     }
 
-#ifdef __DJGPP__
-    if (width != FINDER_RES_VGA_W || height != FINDER_RES_VGA_H) {
-        if (!GrSetDriver("VESA")) {
-            fprintf(stderr, "DOS Finder: GrSetDriver(\"VESA\") failed\n");
-        }
-    }
-#endif
+    select_driver(width, height);
 
     if (try_bpp_chain(width, height)) {
         log_mode();
@@ -140,6 +178,38 @@ finder_try_mode(int width, int height)
             fprintf(stderr, "DOS Finder: GrSetDriver(\"stdvga\") failed\n");
         }
         if (try_bpp_chain(width, height)) {
+            log_mode();
+            return FINDER_TRUE;
+        }
+    }
+#endif
+
+    return FINDER_FALSE;
+}
+
+int
+finder_try_mode_bpp(int width, int height, int bpp)
+{
+    if (width <= 0 || height <= 0) {
+        width = FINDER_RES_VGA_W;
+        height = FINDER_RES_VGA_H;
+    }
+    if (bpp != 4 && bpp != 8 && bpp != 16 && bpp != 32) {
+        return finder_try_mode(width, height);
+    }
+
+    select_driver(width, height);
+    if (try_one_bpp(width, height, bpp)) {
+        log_mode();
+        return FINDER_TRUE;
+    }
+
+#ifdef __DJGPP__
+    if (width == FINDER_RES_VGA_W && height == FINDER_RES_VGA_H) {
+        if (!GrSetDriver("stdvga")) {
+            fprintf(stderr, "DOS Finder: GrSetDriver(\"stdvga\") failed\n");
+        }
+        if (try_one_bpp(width, height, bpp)) {
             log_mode();
             return FINDER_TRUE;
         }

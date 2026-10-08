@@ -15,6 +15,7 @@
 
 #include "app/types.h"
 #include "app/app.h"
+#include "app/prefs.h"
 #include "app/menus.h"
 #include "ui/finderui.h"
 #include "platform/plat.h"
@@ -52,7 +53,7 @@ arg_eq(const char *a, const char *b)
 
 static void
 pick_startup_mode(int argc, char **argv, int *width, int *height,
-                  const char **open_path, int *show_about)
+                  const char **open_path, int *show_about, int *video_override)
 {
     int i;
     const char *env;
@@ -61,10 +62,16 @@ pick_startup_mode(int argc, char **argv, int *width, int *height,
     *height = FINDER_RES_VGA_H;
     *open_path = NULL;
     *show_about = 0;
+    if (video_override != NULL) {
+        *video_override = 0;
+    }
 
     env = getenv("FINDER_RES");
-    if (env != NULL && env[0] != '\0') {
-        finder_parse_geometry(env, width, height);
+    if (env != NULL && env[0] != '\0'
+        && finder_parse_geometry(env, width, height)) {
+        if (video_override != NULL) {
+            *video_override = 1;
+        }
     }
 
     for (i = 1; i < argc; i++) {
@@ -76,6 +83,9 @@ pick_startup_mode(int argc, char **argv, int *width, int *height,
             continue;
         }
         if (finder_parse_geometry(argv[i], width, height)) {
+            if (video_override != NULL) {
+                *video_override = 1;
+            }
             continue;
         }
         if (*open_path == NULL) {
@@ -151,7 +161,7 @@ main(int argc, char **argv)
     int width, height, show_about;
     const char *open_path;
 
-    pick_startup_mode(argc, argv, &width, &height, &open_path, &show_about);
+    pick_startup_mode(argc, argv, &width, &height, &open_path, &show_about, NULL);
     (void)open_path;
     (void)show_about;
     if (!finder_set_mode(width, height)) {
@@ -179,7 +189,8 @@ main(int argc, char **argv)
 {
     GrEvent ev;
     UiState *ui;
-    int width, height, show_about;
+    FinderPrefs saved;
+    int width, height, show_about, video_override;
     const char *open_path;
 
     plat_set_exe(argv[0]);
@@ -187,13 +198,33 @@ main(int argc, char **argv)
         fprintf(stderr, "DOS Finder: plat_init failed\n");
         return 1;
     }
-    pick_startup_mode(argc, argv, &width, &height, &open_path, &show_about);
-    if (!finder_set_mode(width, height)) {
-        return 1;
+    prefs_load();
+    pick_startup_mode(argc, argv, &width, &height, &open_path, &show_about,
+                      &video_override);
+    if (video_override) {
+        if (!finder_set_mode(width, height)) {
+            return 1;
+        }
+    } else {
+        prefs_get(&saved);
+        if (!finder_try_mode_bpp(saved.width, saved.height, saved.bpp)) {
+            if (saved.width != FINDER_RES_VGA_W
+                || saved.height != FINDER_RES_VGA_H) {
+                fprintf(stderr,
+                        "DOS Finder: saved %dx%d %d-bit failed, trying %dx%d\n",
+                        saved.width, saved.height, saved.bpp,
+                        FINDER_RES_VGA_W, FINDER_RES_VGA_H);
+            }
+            if (!finder_set_mode(FINDER_RES_VGA_W, FINDER_RES_VGA_H)) {
+                return 1;
+            }
+        }
     }
 
     finder_init_input();
     finder_restore_gfx();
+    /* After GrEventInit, which resets mouse speed to 1:1. */
+    prefs_apply();
 
     boot_begin();
     boot_step("Setting video mode...", 1, 5);

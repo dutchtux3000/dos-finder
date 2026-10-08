@@ -46,10 +46,12 @@ make run-uitest ARGS='--800x600'
 make uitest-dos                # bin/UITEST.EXE, the same gallery for DOS
 ```
 
-Default video is 640×480. Optional VESA **800×600** and **1024×768**:
-`--800x600` / `--1024x768` (DOS also accepts `/800` / `/1024`), `FINDER_RES`,
-or **Special → 800 x 600 / 1024 x 768**. If the mode fails, Finder falls back
-to 640×480.
+Default video is 640×480×4. Optional sizes are **800×600** and **1024×768**,
+at 4, 8, 16, or 32 bits per pixel. **DF → Settings…** saves the choice in
+`FINDER.INI` next to the program (`C:\FINDER.INI`; on Linux,
+`dosroot/C/FINDER.INI`). `--800x600` / `--1024x768` (DOS also accepts `/800` /
+`/1024`) and `FINDER_RES` override the saved size for that session. If a saved
+or requested mode fails at startup, Finder uses 640×480.
 
 Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.
 

@@ -27,6 +27,9 @@ typedef unsigned int   u32;
 int  finder_parse_geometry(const char *s, int *width, int *height);
 int  finder_set_mode(int width, int height);
 int  finder_try_mode(int width, int height);
+/* Exact bpp (4, 8, 16, or 32). Does not fall back to another size. */
+int  finder_try_mode_bpp(int width, int height, int bpp);
+int  finder_screen_bpp(void);
 void finder_init_input(void);
 void finder_restore_gfx(void);
 

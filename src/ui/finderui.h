@@ -206,6 +206,8 @@ void ui_frame(void);
 void ui_dispatch(GrEvent *ev);
 void ui_mark_dirty(void);
 int  ui_is_tracking(void);
+void ui_set_dblclick_ms(int ms);
+int  ui_dblclick_ms(void);
 
 void ui_alert(const char *msg);
 int  ui_confirm(const char *msg, const char *cancel, const char *ok);
@@ -305,6 +307,7 @@ int  ui_thumb_len(int track, int visible, int content);
 
 void icons_init(void);
 GrColor icon_color(unsigned char pix, int invert);
+GrColor icons_ega(int index);
 const UiIcon *icon_folder(void);
 const UiIcon *icon_program(void);
 const UiIcon *icon_document(void);
@@ -316,5 +319,8 @@ const UiIcon *icon_alert(void);
 const UiIcon *icon_finder(void);
 
 void patterns_init(void);
+void patterns_set_desktop(int color, int pattern);
+void patterns_rebind(void);
+void patterns_preview(int x1, int y1, int x2, int y2, int color, int pattern);
 
 #endif

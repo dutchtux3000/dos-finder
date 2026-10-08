@@ -58,6 +58,23 @@ icons_init(void)
         g_ega[i] = GrAllocColor2(ega_rgb[i]);
     }
     g_ready = 1;
+    /* Mode changes hand out new color handles. Rebuild the desktop pattern. */
+    patterns_rebind();
+}
+
+GrColor
+icons_ega(int index)
+{
+    if (index < 0) {
+        index = 0;
+    }
+    if (index > 15) {
+        index = 15;
+    }
+    if (!g_ready) {
+        icons_init();
+    }
+    return g_ega[index];
 }
 
 GrColor

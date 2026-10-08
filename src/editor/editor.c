@@ -432,7 +432,7 @@ editor_event(UiWindow *w, GrEvent *ev)
     my = (int)ev->p3;
     shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
     idx = editor_index_from_xy(d, w, mx, my);
-    if (ev->time - ui->last_click_time < 500L
+    if (ev->time - ui->last_click_time < (long)ui_dblclick_ms()
         && mx - ui->last_click_x < 4 && mx - ui->last_click_x > -4) {
         d->caret = idx;
         select_word(d);

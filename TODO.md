@@ -104,8 +104,8 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       before spawn.
 - [x] **Optional VESA 800×600 and 1024×768** (keep 640×480 as the default).
       Command line `--800x600` / `--1024x768` (or `/800`, `/1024`);
-      `FINDER_RES`; Special menu. Falls back to 640×480 if the mode fails.
-- [ ] **Finder settings window.** A modeless window to change Finder
+      `FINDER_RES`; Finder Settings. Falls back to 640×480 if the mode fails.
+- [x] **Finder settings window.** A modeless window to change Finder
       preferences, opened from the DF menu (Settings…, with About).
       Persist in an INI file next to `FINDER.EXE` (same installation
       folder as `DESKTOP/`; 8.3 name `FINDER.INI`). Load on boot before

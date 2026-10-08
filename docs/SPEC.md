@@ -14,7 +14,7 @@ The user wants a graphical file manager that **runs in 32-bit DPMI DOS** and **l
 | Target | 32-bit DPMI DOS (`FINDER.EXE` + `CWSDPMI.EXE`) |
 | Host | Linux x86_64, Debian/Ubuntu-class, glibc; X11 demo `bin/finder-linux` |
 | Graphics | MGRX 1.5.1 static; `INCLUDE_GRGUI=n`; JPEG/PNG/zlib off |
-| Video | Request 640×480×4 bpp (default); optional VESA 800×600 / 1024×768; fallback 8 then 32 bpp, then 640×480; paint black/white + 50% dither |
+| Video | Request 640×480×4 bpp (default); optional VESA 800×600 / 1024×768 and 4/8/16/32 bpp via Finder Settings (`FINDER.INI`); fallback 8 then 32 bpp, then 640×480; chrome is black/white; the desktop pattern may use one EGA color |
 | Dual target | Shared application C; platform bits in `src/platform/` |
 | Filenames | Display LFN if present; **creates are 8.3** |
 | Linux FS | Sandbox at `dosroot/`; `dosroot/C` **is** DOS `C:\` |
@@ -47,7 +47,7 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 
 ### Desktop and windows
 
-- Full-screen 50% checkerboard desktop; 20 px white menu bar with 1 px black rule.
+- Full-screen desktop (default 50% checkerboard; Settings can change the pattern and background color); 20 px white menu bar with 1 px black rule.
 - Menus: Apple-position original **12×12 DF monogram**, File, Edit, View, Special. View: by Icon / by Name / by Size / by Kind / by Date (list view per folder window; default icon). Editor frontmost: File + Edit only.
 - Desktop icons, right column: live volumes labeled from the disk (`C: (MS-DOS)`), `DESKTOP` folder items, Trash at the bottom.
 - Overlapping windows. Active title bar striped; inactive white. Close box, zoom box (folder/document; fills the screen below the menu bar with a 2 px margin, click again restores), grow box, 16 px scrollbars.
