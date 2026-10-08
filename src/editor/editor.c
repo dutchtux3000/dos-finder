@@ -474,17 +474,54 @@ editor_mouse_drag(int mx, int my)
     ui_mark_dirty();
 }
 
+/* Linux reports Shift+arrows as GrKey_Shift_*; DOS keeps the plain
+ * arrow and sets GRKBS_SHIFT. Both should extend the selection. */
+static long
+nav_key(long k, int *extend)
+{
+    switch (k) {
+    case GrKey_Shift_Left:
+        *extend = 1;
+        return GrKey_Left;
+    case GrKey_Shift_Right:
+        *extend = 1;
+        return GrKey_Right;
+    case GrKey_Shift_Up:
+        *extend = 1;
+        return GrKey_Up;
+    case GrKey_Shift_Down:
+        *extend = 1;
+        return GrKey_Down;
+    case GrKey_Shift_Home:
+        *extend = 1;
+        return GrKey_Home;
+    case GrKey_Shift_End:
+        *extend = 1;
+        return GrKey_End;
+    case GrKey_Shift_PageUp:
+        *extend = 1;
+        return GrKey_PageUp;
+    case GrKey_Shift_PageDown:
+        *extend = 1;
+        return GrKey_PageDown;
+    default:
+        return k;
+    }
+}
+
 static void
 move_caret(EditorDoc *d, UiWindow *w, int dcol, int drow, int extend)
 {
     int col, row;
     unsigned start, end, linelen, idx;
+    if (d->nlines < 1 || d->lines == NULL) {
+        return;
+    }
     editor_caret_xy(d, &col, &row);
     col += dcol;
     row += drow;
     if (row < 0) {
         row = 0;
-        col = 0;
     }
     if (row >= d->nlines) {
         row = d->nlines - 1;
@@ -516,18 +553,20 @@ void
 editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
 {
     long k;
-    int extend, nbytes;
+    int extend;
     char ch[8];
     unsigned lo, hi;
     if (d == NULL) {
         return;
     }
     k = ev->p1;
-    nbytes = (int)ev->p2;
     extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
-    if (nbytes > 1) {
-        return; /* drop UTF-8 fragments */
+    /* Special keys (arrows, Home, End, Page Up/Down, Delete) use
+     * p2 == GRKEY_KEYCODE (100). UTF-8 text uses p2 == 2..4. */
+    if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
+        return;
     }
+    k = nav_key(k, &extend);
     if (k == GrKey_Left) {
         if (d->caret > 0) {
             d->caret--;
@@ -564,6 +603,9 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
     }
     if (k == GrKey_Home) {
         int col, row;
+        if (d->nlines < 1 || d->lines == NULL) {
+            return;
+        }
         editor_caret_xy(d, &col, &row);
         d->caret = d->lines[row];
         if (extend) {
@@ -578,6 +620,9 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
     if (k == GrKey_End) {
         int col, row;
         unsigned start, end;
+        if (d->nlines < 1 || d->lines == NULL) {
+            return;
+        }
         editor_caret_xy(d, &col, &row);
         start = d->lines[row];
         end = (row + 1 < d->nlines) ? d->lines[row + 1] : d->len;
