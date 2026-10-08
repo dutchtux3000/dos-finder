@@ -58,6 +58,109 @@ layout_dialog(UiDialog *d, int h)
     d->y = (UI_SCREEN_H - h) / 2 + UI_DIALOG_FRAME;
 }
 
+/* Width of s[0, n). Later bytes belong to the next line. */
+static int
+span_width(const char *s, int n)
+{
+    char tmp[UI_MSG_N];
+
+    if (s == NULL || n <= 0) {
+        return 0;
+    }
+    if (n >= UI_MSG_N) {
+        n = UI_MSG_N - 1;
+    }
+    memcpy(tmp, s, (size_t)n);
+    tmp[n] = '\0';
+    return ui_text_width(tmp);
+}
+
+/* Break msg[start..) into one visual line. *end is the exclusive draw end.
+ * The return value is where the next line starts. */
+static int
+message_break(const char *msg, int n, int start, int wrap_w, int *end)
+{
+    int i, last_sp;
+
+    last_sp = -1;
+    for (i = start; i < n; i++) {
+        if (msg[i] == '\n') {
+            *end = i;
+            return i + 1;
+        }
+        if (span_width(msg + start, i - start + 1) > wrap_w) {
+            if (msg[i] == ' ') {
+                *end = i;
+                return i + 1;
+            }
+            if (last_sp > start) {
+                *end = last_sp;
+                return last_sp + 1;
+            }
+            if (i > start) {
+                *end = i;
+                return i;
+            }
+            *end = start + 1;
+            return *end;
+        }
+        if (msg[i] == ' ') {
+            last_sp = i;
+        }
+    }
+    *end = n;
+    return n;
+}
+
+static int
+message_limit_y(const UiDialog *d)
+{
+    int limit, fx, fy, fw, fh;
+
+    limit = d->y + d->h - UI_DIALOG_BTN_Y_OFF - 4;
+    if (d->has_field) {
+        prompt_field_rect(d, &fx, &fy, &fw, &fh);
+        if (fy - 4 < limit) {
+            limit = fy - 4;
+        }
+    }
+    return limit;
+}
+
+static void
+draw_message(const UiDialog *d)
+{
+    int wrap_w, line_y, limit_y, n, start, end, next, len, x;
+    char line[UI_MSG_N];
+
+    wrap_w = d->w - UI_DIALOG_TEXT_X - 16;
+    if (wrap_w < 8) {
+        wrap_w = 8;
+    }
+    x = d->x + UI_DIALOG_TEXT_X;
+    line_y = d->y + UI_DIALOG_TEXT_Y;
+    limit_y = message_limit_y(d);
+    n = (int)strlen(d->message);
+    start = 0;
+    while (start < n && line_y + ui_text_height() <= limit_y) {
+        next = message_break(d->message, n, start, wrap_w, &end);
+        len = end - start;
+        if (len >= UI_MSG_N) {
+            len = UI_MSG_N - 1;
+        }
+        if (len > 0) {
+            memcpy(line, d->message + start, (size_t)len);
+            line[len] = '\0';
+            ui_text(x, line_y, line, GrBlack(), GrWhite());
+        }
+        line_y += ui_text_height();
+        if (next <= start) {
+            break;
+        }
+        start = next;
+    }
+}
+
 static int
 label_btn_w(const char *label)
 {
@@ -139,8 +242,6 @@ ui_draw_dialog(void)
     UiDialog *d;
     int ox, oy, ow, oh;
     int bx, by, bw, bh;
-    int wrap_w, line_y, i, n, start, col, ch;
-    char line[64];
 
     ui = ui_get();
     if (!ui->dialog_open) {
@@ -162,52 +263,7 @@ ui_draw_dialog(void)
         ui_icon_blit(d->x + UI_DIALOG_ICON_X, d->y + UI_DIALOG_TEXT_Y, d->icon, 0);
     }
 
-    wrap_w = d->w - UI_DIALOG_TEXT_X - 16;
-    line_y = d->y + UI_DIALOG_TEXT_Y;
-    n = (int)strlen(d->message);
-    start = 0;
-    col = 0;
-    i = 0;
-    while (start < n) {
-        ch = d->message[i];
-        if (ch == '\0' || ch == '\n' || ui_text_width(d->message + start) > wrap_w) {
-            int len;
-            if (ch == '\0' || ch == '\n') {
-                len = i - start;
-            } else {
-                len = col > 0 ? col : 1;
-                i = start + len;
-            }
-            if (len > 63) {
-                len = 63;
-            }
-            memcpy(line, d->message + start, (size_t)len);
-            line[len] = '\0';
-            ui_text(d->x + UI_DIALOG_TEXT_X, line_y, line, GrBlack(), GrWhite());
-            line_y += ui_text_height();
-            if (ch == '\n') {
-                i++;
-            }
-            start = i;
-            col = 0;
-            if (ch == '\0') {
-                break;
-            }
-            continue;
-        }
-        i++;
-        col++;
-        if (d->message[i] == '\0') {
-            int len = i - start;
-            if (len > 63) {
-                len = 63;
-            }
-            memcpy(line, d->message + start, (size_t)len);
-            line[len] = '\0';
-            ui_text(d->x + UI_DIALOG_TEXT_X, line_y, line, GrBlack(), GrWhite());
-            break;
-        }
-    }
+    draw_message(d);
 
     if (d->has_field) {
         int fx, fy, fw, fh;

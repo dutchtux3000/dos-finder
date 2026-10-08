@@ -714,6 +714,70 @@ main(void)
         h = test_hooks();
         e = fs_delete(srcs, 1, &h);
         expect(e == 0 && !fs_exists("C:/CANCELME"), "delete cancelme");
+
+        /* Files that sit after a subdirectory in directory order must all
+         * arrive. DOS FindNext used to end the listing when the copy created
+         * the subdirectory. */
+        {
+            int fi;
+            char name[16], path[FS_PATH_N];
+            make_dir("C:/WIDE");
+            make_dir("C:/WIDE/SUB");
+            write_file("C:/WIDE/SUB/IN.TXT", "in");
+            for (fi = 0; fi < 40; fi++) {
+                sprintf(name, "F%02d.TXT", fi);
+                if (fs_join(path, (int)sizeof(path), "C:/WIDE", name) != 0) {
+                    g_fail = 1;
+                    break;
+                }
+                write_file(path, "x");
+            }
+            srcs[0] = "C:/WIDE";
+            e = fs_copy(srcs, 1, "C:/NEWFOLDR", 0, NULL);
+            expect(e == 0, "wide directory copy");
+            expect(fs_exists("C:/NEWFOLDR/WIDE/F00.TXT")
+                   && fs_exists("C:/NEWFOLDR/WIDE/F39.TXT")
+                   && fs_exists("C:/NEWFOLDR/WIDE/SUB/IN.TXT")
+                   && fs_exists("C:/WIDE/F39.TXT"),
+                   "wide copy keeps files around the subdirectory");
+        }
+        {
+            char host[PLAT_PATH_N], copyh[PLAT_PATH_N];
+            unsigned char raw[8];
+            unsigned char got[8];
+            FILE *fp;
+            size_t n;
+            int same;
+            raw[0] = 'A';
+            raw[1] = '\r';
+            raw[2] = '\n';
+            raw[3] = 0x1a;
+            raw[4] = 'B';
+            raw[5] = 0;
+            raw[6] = '\n';
+            raw[7] = 'C';
+            expect(plat_host_path("C:/BIN.DAT", host, (int)sizeof(host)) == 0,
+                   "host path for binary sample");
+            fp = fopen(host, "wb");
+            expect(fp != NULL, "write binary sample");
+            if (fp != NULL) {
+                fwrite(raw, 1, sizeof(raw), fp);
+                fclose(fp);
+            }
+            srcs[0] = "C:/BIN.DAT";
+            e = fs_copy(srcs, 1, "C:/NEWFOLDR", 0, NULL);
+            same = 0;
+            if (e == 0
+                && plat_host_path("C:/NEWFOLDR/BIN.DAT", copyh, (int)sizeof(copyh)) == 0) {
+                fp = fopen(copyh, "rb");
+                if (fp != NULL) {
+                    n = fread(got, 1, sizeof(got), fp);
+                    fclose(fp);
+                    same = (n == sizeof(raw) && memcmp(got, raw, sizeof(raw)) == 0);
+                }
+            }
+            expect(e == 0 && same, "copy keeps Ctrl-Z and CRLF bytes");
+        }
     }
 
     test_overwrite();

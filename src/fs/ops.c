@@ -1,5 +1,6 @@
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <dirent.h>
@@ -10,6 +11,9 @@
 
 #define COPY_CHUNK 32768
 #define MAX_DEPTH 32
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
 /* copy_file left the destination in place. Caller must not delete the source. */
 #define COPY_SKIPPED 1005
 
@@ -133,6 +137,100 @@ scan_cancel(FsHooks *hk)
     return 0;
 }
 
+struct dir_names {
+    char **names;
+    int n;
+};
+
+static void
+dir_names_free(struct dir_names *list)
+{
+    int i;
+
+    if (list->names != NULL) {
+        for (i = 0; i < list->n; i++) {
+            free(list->names[i]);
+        }
+        free(list->names);
+    }
+    list->names = NULL;
+    list->n = 0;
+}
+
+/* Read every name, then close the directory. DOS FindNext is one global
+ * search: creating files or opening a subdirectory while it is active makes
+ * readdir return end-of-directory. The copy then finishes with no error and
+ * the rest of a large folder is missing. */
+static int
+dir_names_load(const char *host, struct dir_names *list, FsHooks *hk, int scanning)
+{
+    DIR *dp;
+    struct dirent *de;
+    char **nn;
+    char *s;
+    int cap, e, stop;
+
+    list->names = NULL;
+    list->n = 0;
+    dp = opendir(host);
+    if (dp == NULL) {
+        return errno ? errno : EACCES;
+    }
+    cap = 0;
+    for (;;) {
+        if (scanning) {
+            stop = scan_cancel(hk);
+        } else {
+            stop = pump(hk);
+        }
+        if (stop) {
+            closedir(dp);
+            dir_names_free(list);
+            return FS_ERR_CANCEL;
+        }
+        errno = 0;
+        de = readdir(dp);
+        if (de == NULL) {
+#ifdef ENMFILE
+            if (errno == ENMFILE) {
+                errno = 0;
+            }
+#endif
+            if (errno != 0) {
+                e = errno;
+                closedir(dp);
+                dir_names_free(list);
+                return e;
+            }
+            break;
+        }
+        if (de->d_name[0] == '.' && (de->d_name[1] == '\0'
+            || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
+            continue;
+        }
+        if (list->n >= cap) {
+            cap = cap == 0 ? 32 : cap * 2;
+            nn = (char **)realloc(list->names, (size_t)cap * sizeof(char *));
+            if (nn == NULL) {
+                closedir(dp);
+                dir_names_free(list);
+                return ENOMEM;
+            }
+            list->names = nn;
+        }
+        s = (char *)malloc(strlen(de->d_name) + 1);
+        if (s == NULL) {
+            closedir(dp);
+            dir_names_free(list);
+            return ENOMEM;
+        }
+        strcpy(s, de->d_name);
+        list->names[list->n++] = s;
+    }
+    closedir(dp);
+    return 0;
+}
+
 static void
 scan_note(FsHooks *hk, const char *title, unsigned long nfiles, unsigned long ndirs)
 {
@@ -146,10 +244,9 @@ scan_one(const char *src, unsigned long *bytes, unsigned long *nfiles,
          unsigned long *ndirs, int depth, FsHooks *hk, const char *title)
 {
     char host[PLAT_PATH_N], child[FS_PATH_N];
-    DIR *dp;
-    struct dirent *de;
+    struct dir_names kids;
     struct stat st;
-    int e;
+    int i, e;
 
     if (depth > MAX_DEPTH) {
         return -1;
@@ -167,29 +264,25 @@ scan_one(const char *src, unsigned long *bytes, unsigned long *nfiles,
     if (S_ISDIR(st.st_mode)) {
         (*ndirs)++;
         scan_note(hk, title, *nfiles, *ndirs);
-        dp = opendir(host);
-        if (dp == NULL) {
-            return errno ? errno : EACCES;
+        e = dir_names_load(host, &kids, hk, 1);
+        if (e != 0) {
+            return e;
         }
-        while ((de = readdir(dp)) != NULL) {
-            if (de->d_name[0] == '.' && (de->d_name[1] == '\0'
-                || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
-                continue;
-            }
+        for (i = 0; i < kids.n; i++) {
             if (scan_cancel(hk)) {
-                closedir(dp);
+                dir_names_free(&kids);
                 return FS_ERR_CANCEL;
             }
-            if (fs_join(child, (int)sizeof(child), src, de->d_name) != 0) {
+            if (fs_join(child, (int)sizeof(child), src, kids.names[i]) != 0) {
                 continue;
             }
             e = scan_one(child, bytes, nfiles, ndirs, depth + 1, hk, title);
             if (e != 0) {
-                closedir(dp);
+                dir_names_free(&kids);
                 return e;
             }
         }
-        closedir(dp);
+        dir_names_free(&kids);
         return 0;
     }
     (*nfiles)++;
@@ -274,11 +367,12 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
         }
         unlink(hd);
     }
-    in = open(hs, O_RDONLY);
+    /* DOS text mode stops at Ctrl-Z and rewrites CRLF. Copy the bytes. */
+    in = open(hs, O_RDONLY | O_BINARY);
     if (in < 0) {
         return errno ? errno : EACCES;
     }
-    out = open(hd, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    out = open(hd, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0644);
     if (out < 0) {
         e = errno ? errno : EACCES;
         close(in);
@@ -331,10 +425,9 @@ copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
           int many, int *policy)
 {
     char host[PLAT_PATH_N], childs[FS_PATH_N], childd[FS_PATH_N];
-    DIR *dp;
-    struct dirent *de;
+    struct dir_names kids;
     struct stat st;
-    int e;
+    int i, e;
 
     if (depth > MAX_DEPTH) {
         return -1;
@@ -379,27 +472,23 @@ copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
     if (e != 0) {
         return e;
     }
-    dp = opendir(host);
-    if (dp == NULL) {
-        return errno ? errno : EACCES;
+    e = dir_names_load(host, &kids, hk, 0);
+    if (e != 0) {
+        return e;
     }
-    while ((de = readdir(dp)) != NULL) {
-        if (de->d_name[0] == '.' && (de->d_name[1] == '\0'
-            || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
-            continue;
-        }
-        if (fs_join(childs, (int)sizeof(childs), src, de->d_name) != 0
-            || fs_join(childd, (int)sizeof(childd), dest, de->d_name) != 0) {
+    for (i = 0; i < kids.n; i++) {
+        if (fs_join(childs, (int)sizeof(childs), src, kids.names[i]) != 0
+            || fs_join(childd, (int)sizeof(childd), dest, kids.names[i]) != 0) {
             continue;
         }
         e = copy_tree(childs, childd, move, hk, done, total, nd, nt, depth + 1,
                       many, policy);
         if (e != 0) {
-            closedir(dp);
+            dir_names_free(&kids);
             return e;
         }
     }
-    closedir(dp);
+    dir_names_free(&kids);
     if (move) {
         if (host_of(src, host, (int)sizeof(host)) == 0) {
             rmdir(host);
@@ -412,10 +501,9 @@ static int
 del_tree(const char *src, FsHooks *hk, unsigned long *nd, unsigned long nt, int depth)
 {
     char host[PLAT_PATH_N], child[FS_PATH_N];
-    DIR *dp;
-    struct dirent *de;
+    struct dir_names kids;
     struct stat st;
-    int e;
+    int i, e;
 
     if (depth > MAX_DEPTH) {
         return -1;
@@ -431,25 +519,21 @@ del_tree(const char *src, FsHooks *hk, unsigned long *nd, unsigned long nt, int 
         return errno ? errno : ENOENT;
     }
     if (S_ISDIR(st.st_mode)) {
-        dp = opendir(host);
-        if (dp == NULL) {
-            return errno ? errno : EACCES;
+        e = dir_names_load(host, &kids, hk, 0);
+        if (e != 0) {
+            return e;
         }
-        while ((de = readdir(dp)) != NULL) {
-            if (de->d_name[0] == '.' && (de->d_name[1] == '\0'
-                || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
-                continue;
-            }
-            if (fs_join(child, (int)sizeof(child), src, de->d_name) != 0) {
+        for (i = 0; i < kids.n; i++) {
+            if (fs_join(child, (int)sizeof(child), src, kids.names[i]) != 0) {
                 continue;
             }
             e = del_tree(child, hk, nd, nt, depth + 1);
             if (e != 0) {
-                closedir(dp);
+                dir_names_free(&kids);
                 return e;
             }
         }
-        closedir(dp);
+        dir_names_free(&kids);
         if (rmdir(host) != 0) {
             return errno ? errno : EACCES;
         }
