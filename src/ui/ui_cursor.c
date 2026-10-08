@@ -140,7 +140,11 @@ ui_cursor_update(int mx, int my)
 
     ui = ui_get();
     if (ui->dialog_open) {
-        ui_cursor_set(UI_CUR_NORMAL);
+        if (ui_dialog_ibeam(mx, my)) {
+            ui_cursor_set(UI_CUR_IBEAM);
+        } else {
+            ui_cursor_set(UI_CUR_NORMAL);
+        }
         return;
     }
     if (g_wait > 0 || ui->progress_open) {

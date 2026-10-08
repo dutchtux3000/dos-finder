@@ -4,35 +4,37 @@
 #include "fs/fs.h"
 #include "platform/plat.h"
 
-static int
-is_83_char(int ch)
+static int g_field_drag;
+
+static void
+prompt_field_rect(const UiDialog *d, int *x, int *y, int *w, int *h)
 {
-    if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
-        || (ch >= '0' && ch <= '9')) {
-        return 1;
+    *x = d->x + UI_DIALOG_TEXT_X;
+    *y = d->y + UI_DIALOG_TEXT_Y + ui_text_height() + 8;
+    *w = d->w - UI_DIALOG_TEXT_X - 16;
+    if (*w < 8) {
+        *w = 8;
     }
-    return strchr("!#$%&'()-@^_`{}~", ch) != NULL;
+    *h = UI_FIELD_H;
 }
 
-static int
-can_type_83(const char *cur, int ch)
+int
+ui_dialog_ibeam(int x, int y)
 {
-    const char *dot;
+    UiState *ui;
+    UiDialog *d;
+    int fx, fy, fw, fh;
 
-    if (ch == '.') {
-        if (cur[0] == '\0' || strchr(cur, '.') != NULL) {
-            return 0;
-        }
-        return 1;
-    }
-    if (!is_83_char(ch)) {
+    ui = ui_get();
+    d = &ui->dialog;
+    if (!ui->dialog_open || !d->has_field) {
         return 0;
     }
-    dot = strchr(cur, '.');
-    if (dot == NULL) {
-        return (int)strlen(cur) < 8;
+    if (g_field_drag) {
+        return 1;
     }
-    return (int)strlen(dot + 1) < 3;
+    prompt_field_rect(d, &fx, &fy, &fw, &fh);
+    return ui_in_rect(x, y, fx, fy, fw, fh);
 }
 
 static int
@@ -209,14 +211,8 @@ ui_draw_dialog(void)
 
     if (d->has_field) {
         int fx, fy, fw, fh;
-        fx = d->x + UI_DIALOG_TEXT_X;
-        fy = d->y + UI_DIALOG_TEXT_Y + ui_text_height() + 8;
-        fw = 180;
-        fh = UI_FIELD_H;
-        ui_fill_black(fx, fy, fx + fw - 1, fy + fh - 1);
-        if (d->field[0]) {
-            ui_text(fx + 2, fy + 1, d->field, GrWhite(), GrBlack());
-        }
+        prompt_field_rect(d, &fx, &fy, &fw, &fh);
+        ui_field_draw(fx, fy, fw, fh, d->field, &d->edit);
     }
 
     if (d->btn_left[0]) {
@@ -270,12 +266,13 @@ hit_btn(const UiDialog *d, int mx, int my)
 }
 
 void
-ui_dialog_press(int mx, int my)
+ui_dialog_press(int mx, int my, long time, int shift)
 {
     UiState *ui;
     UiDialog *d;
     int ox, oy, ow, oh;
     int hit;
+    int fx, fy, fw, fh;
 
     ui = ui_get();
     d = &ui->dialog;
@@ -284,9 +281,22 @@ ui_dialog_press(int mx, int my)
     ow = d->w + 2 * UI_DIALOG_FRAME;
     oh = d->h + 2 * UI_DIALOG_FRAME;
     if (!ui_in_rect(mx, my, ox, oy, ow, oh)) {
+        g_field_drag = 0;
         plat_beep();
         return;
     }
+    if (d->has_field) {
+        prompt_field_rect(d, &fx, &fy, &fw, &fh);
+        if (ui_in_rect(mx, my, fx, fy, fw, fh)) {
+            ui_field_press(d->field, &d->edit, mx, my, ui_field_text_x(fx),
+                           time, shift);
+            g_field_drag = 1;
+            ui->btn_press = 0;
+            ui->tracking = UI_TRACK_NONE;
+            return;
+        }
+    }
+    g_field_drag = 0;
     hit = hit_btn(d, mx, my);
     ui->btn_press = hit;
     ui->tracking = (hit ? UI_TRACK_BTN : UI_TRACK_NONE);
@@ -297,8 +307,17 @@ void
 ui_dialog_move(int mx, int my)
 {
     UiState *ui;
+    UiDialog *d;
     int hit;
+    int fx, fy, fw, fh;
+
     ui = ui_get();
+    d = &ui->dialog;
+    if (g_field_drag && d->has_field) {
+        prompt_field_rect(d, &fx, &fy, &fw, &fh);
+        ui_field_drag(d->field, &d->edit, mx, ui_field_text_x(fx));
+        return;
+    }
     if (ui->tracking != UI_TRACK_BTN) {
         return;
     }
@@ -325,6 +344,7 @@ ui_dialog_release(int mx, int my)
             ui->dialog_open = 0;
         }
     }
+    g_field_drag = 0;
     ui->tracking = UI_TRACK_NONE;
     ui->btn_press = 0;
     ui_mark_dirty();
@@ -336,7 +356,6 @@ ui_dialog_handle_key(GrEvent *ev)
     UiState *ui;
     UiDialog *d;
     long k;
-    int L;
     ui = ui_get();
     d = &ui->dialog;
     k = ev->p1;
@@ -361,37 +380,15 @@ ui_dialog_handle_key(GrEvent *ev)
         return 1;
     }
     if (d->has_field) {
-        if (k == GrKey_BackSpace || k == 8 || k == GrKey_Delete
-            || k == GrKey_Control_Backspace) {
-            if (d->field_selall) {
-                d->field[0] = '\0';
-                d->field_selall = 0;
-            } else {
-                L = (int)strlen(d->field);
-                if (L > 0) {
-                    d->field[L - 1] = '\0';
-                }
-            }
-            ui_mark_dirty();
+        int extend;
+        if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
+            /* UTF-8 text. The field is 8.3 bytes, not composed characters. */
             return 1;
         }
-        if (k >= 0x20 && k <= 0x7E) {
-            if (d->field_selall) {
-                d->field[0] = '\0';
-                d->field_selall = 0;
-            }
-            if (!can_type_83(d->field, (int)k)) {
-                plat_beep();
-                return 1;
-            }
-            L = (int)strlen(d->field);
-            if (L < UI_FIELD_N - 1) {
-                d->field[L] = (char)k;
-                d->field[L + 1] = '\0';
-                ui_mark_dirty();
-            } else {
-                plat_beep();
-            }
+        extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
+        k = ui_field_map_nav(k, &extend);
+        if (ui_field_key(d->field, &d->edit, k, extend)) {
+            ui_mark_dirty();
             return 1;
         }
     }
@@ -404,8 +401,10 @@ modal_run(void)
     UiState *ui;
     GrEvent ev;
     ui = ui_get();
+    g_field_drag = 0;
     ui_mark_dirty();
     ui_frame();
+    ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (ui->dialog_open) {
         GrEventWait(&ev);
         ui_dispatch(&ev);
@@ -413,6 +412,7 @@ modal_run(void)
             ui_frame();
         }
     }
+    g_field_drag = 0;
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
 }
 
@@ -504,11 +504,8 @@ ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n)
     strncpy(ui->dialog.btn_right, ok ? ok : "OK", 15);
     ui->dialog.default_right = 1;
     ui->dialog.has_field = 1;
-    ui->dialog.field_selall = 1;
-    if (def) {
-        strncpy(ui->dialog.field, def, UI_FIELD_N - 1);
-        ui->dialog.field[UI_FIELD_N - 1] = '\0';
-    }
+    /* Whole name selected, same box as the save dialog. */
+    ui_field_set(ui->dialog.field, &ui->dialog.edit, def, 1);
     ui->dialog.result = 0;
     ui->dialog_open = 1;
     modal_run();

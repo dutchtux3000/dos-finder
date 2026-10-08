@@ -53,6 +53,7 @@ APP_SRCS := \
 	src/platform/plat_clip.c \
 	src/ui/ui_core.c \
 	src/ui/ui_draw.c \
+	src/ui/ui_field.c \
 	src/ui/ui_dialog.c \
 	src/ui/ui_menu.c \
 	src/ui/ui_window.c \
@@ -91,6 +92,7 @@ UITEST_SRCS := \
 	src/app/boot.c \
 	src/ui/ui_core.c \
 	src/ui/ui_draw.c \
+	src/ui/ui_field.c \
 	src/ui/ui_dialog.c \
 	src/ui/ui_menu.c \
 	src/ui/ui_window.c \

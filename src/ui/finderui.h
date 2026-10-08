@@ -118,6 +118,15 @@ typedef struct {
 
 typedef struct {
     int x, y, w, h;
+    char text[64];
+    int caret;
+    int sel_a, sel_b;
+    int focused;
+    int maxlen;
+} UiTextField;
+
+typedef struct {
+    int x, y, w, h;
     const UiIcon *icon;
     char message[UI_MSG_N];
     char btn_left[16];     /* result 1 */
@@ -128,8 +137,8 @@ typedef struct {
     int esc_result;        /* if nonzero, Esc returns this */
     int result;
     int has_field;
-    int field_selall;
     char field[UI_FIELD_N];
+    UiTextField edit;
 } UiDialog;
 
 typedef struct {
@@ -142,15 +151,6 @@ typedef struct {
     char title[16];
     unsigned long nfiles, ndirs;
 } UiProgress;
-
-typedef struct {
-    int x, y, w, h;
-    char text[64];
-    int caret;
-    int sel_a, sel_b;
-    int focused;
-    int maxlen;
-} UiTextField;
 
 typedef struct {
     int save_mode;
@@ -263,6 +263,20 @@ void ui_draw_progress(void);
 void ui_draw_picker(void);
 /* 1 when the save-dialog filename field should show the I-beam. */
 int  ui_picker_ibeam(int x, int y);
+/* 1 when the prompt field should show the I-beam. */
+int  ui_dialog_ibeam(int x, int y);
+
+/* One-line 8.3 field. text is UI_FIELD_N bytes. Same box as Save. */
+void ui_field_set(char *text, UiTextField *f, const char *name, int select_all);
+long ui_field_map_nav(long k, int *extend);
+int  ui_field_key(char *text, UiTextField *f, long k, int extend);
+void ui_field_draw(int x, int y, int w, int h, const char *text,
+                   const UiTextField *f);
+int  ui_field_text_x(int box_x);
+int  ui_field_text_y(int box_y, int box_h);
+void ui_field_press(char *text, UiTextField *f, int mx, int my, int text_x,
+                    long time, int shift);
+void ui_field_drag(char *text, UiTextField *f, int mx, int text_x);
 void ui_progress_begin(const char *title, unsigned long total);
 void ui_progress_discover(const char *title, unsigned long nfiles,
                           unsigned long ndirs);
@@ -298,7 +312,7 @@ int  ui_menu_handle_key(GrEvent *ev);
 void ui_menu_pulldown_rect(int idx, int *x, int *y, int *w, int *h);
 
 void ui_dialog_move(int mx, int my);
-void ui_dialog_press(int mx, int my);
+void ui_dialog_press(int mx, int my, long time, int shift);
 void ui_dialog_release(int mx, int my);
 int  ui_dialog_handle_key(GrEvent *ev);
 

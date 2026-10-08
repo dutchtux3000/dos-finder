@@ -198,7 +198,7 @@ handle_mouse_down(int mx, int my, long t, int shift)
     UiWindow *w;
 
     if (g_ui.dialog_open) {
-        ui_dialog_press(mx, my);
+        ui_dialog_press(mx, my, t, shift);
         return;
     }
     if (my < UI_MENUBAR_H || g_ui.menu_open >= 0) {
@@ -321,7 +321,7 @@ handle_mouse_up(int mx, int my)
     UiWindow *w;
     int idx;
 
-    if (g_ui.dialog_open && g_ui.tracking == UI_TRACK_BTN) {
+    if (g_ui.dialog_open) {
         ui_dialog_release(mx, my);
         return;
     }

@@ -3,11 +3,7 @@
 #include "ui/finderui.h"
 #include "fs/fs.h"
 #include "platform/plat.h"
-#include "platform/plat_clip.h"
 
-/* Same cell as the editor (PC8x14). The field box is UI_FIELD_H. */
-#define FIELD_CHW 8
-#define FIELD_CHH 14
 #define SAVE_LABEL_H 14
 #define SAVE_LABEL_GAP 4
 #define SAVE_LIST_GAP 8
@@ -609,464 +605,17 @@ pop_on_key(long k)
     return 1;
 }
 
-static int
-is_83_char(int ch)
-{
-    if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
-        || (ch >= '0' && ch <= '9')) {
-        return 1;
-    }
-    return strchr("!#$%&'()-@^_`{}~", ch) != NULL;
-}
-
-/* Empty and a trailing dot are allowed while typing. */
-static int
-partial_83(const char *s)
-{
-    int stem, ext, dot, i;
-    unsigned char c;
-
-    stem = 0;
-    ext = 0;
-    dot = 0;
-    if (s == NULL) {
-        return 0;
-    }
-    for (i = 0; s[i] != '\0'; i++) {
-        c = (unsigned char)s[i];
-        if (c == '.') {
-            if (dot || stem == 0) {
-                return 0;
-            }
-            dot = 1;
-            continue;
-        }
-        if (!is_83_char((int)c)) {
-            return 0;
-        }
-        if (dot) {
-            ext++;
-            if (ext > 3) {
-                return 0;
-            }
-        } else {
-            stem++;
-            if (stem > 8) {
-                return 0;
-            }
-        }
-    }
-    return 1;
-}
-
-static int
-field_lo(const UiTextField *f)
-{
-    return f->sel_a < f->sel_b ? f->sel_a : f->sel_b;
-}
-
-static int
-field_hi(const UiTextField *f)
-{
-    return f->sel_a < f->sel_b ? f->sel_b : f->sel_a;
-}
-
-static void
-field_clamp(UiFilePicker *p)
-{
-    int n;
-    UiTextField *f;
-
-    n = (int)strlen(p->filename);
-    f = &p->name_field;
-    if (f->caret < 0) {
-        f->caret = 0;
-    }
-    if (f->caret > n) {
-        f->caret = n;
-    }
-    if (f->sel_a < 0) {
-        f->sel_a = 0;
-    }
-    if (f->sel_b < 0) {
-        f->sel_b = 0;
-    }
-    if (f->sel_a > n) {
-        f->sel_a = n;
-    }
-    if (f->sel_b > n) {
-        f->sel_b = n;
-    }
-}
-
-static void
-field_set_name(UiFilePicker *p, const char *name, int select_all)
-{
-    int n;
-
-    if (name == NULL) {
-        name = "";
-    }
-    strncpy(p->filename, name, UI_FIELD_N - 1);
-    p->filename[UI_FIELD_N - 1] = '\0';
-    n = (int)strlen(p->filename);
-    if (select_all && n > 0) {
-        p->name_field.sel_a = 0;
-        p->name_field.sel_b = n;
-        p->name_field.caret = n;
-    } else {
-        p->name_field.caret = n;
-        p->name_field.sel_a = n;
-        p->name_field.sel_b = n;
-    }
-    p->name_field.focused = 1;
-    p->name_field.maxlen = 12;
-}
-
-/* Replace the selection with ins. Rejects a result that is not a partial 8.3 name. */
-static int
-field_apply(UiFilePicker *p, const char *ins)
-{
-    char tmp[UI_FIELD_N];
-    int a, b, n, L, insl;
-    UiTextField *f;
-
-    field_clamp(p);
-    f = &p->name_field;
-    L = (int)strlen(p->filename);
-    a = field_lo(f);
-    b = field_hi(f);
-    insl = (ins != NULL) ? (int)strlen(ins) : 0;
-    n = a + insl + (L - b);
-    if (n >= UI_FIELD_N) {
-        return 0;
-    }
-    memcpy(tmp, p->filename, (size_t)a);
-    if (insl > 0) {
-        memcpy(tmp + a, ins, (size_t)insl);
-    }
-    memcpy(tmp + a + insl, p->filename + b, (size_t)(L - b));
-    tmp[n] = '\0';
-    if (!partial_83(tmp)) {
-        return 0;
-    }
-    memcpy(p->filename, tmp, (size_t)n + 1);
-    f->caret = a + insl;
-    f->sel_a = f->caret;
-    f->sel_b = f->caret;
-    return 1;
-}
-
-static void
-field_move(UiFilePicker *p, int pos, int extend)
-{
-    int n;
-
-    n = (int)strlen(p->filename);
-    if (pos < 0) {
-        pos = 0;
-    }
-    if (pos > n) {
-        pos = n;
-    }
-    p->name_field.caret = pos;
-    if (extend) {
-        p->name_field.sel_b = pos;
-    } else {
-        p->name_field.sel_a = pos;
-        p->name_field.sel_b = pos;
-    }
-}
-
-static int
-is_word(unsigned char c)
-{
-    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')
-        || (c >= 'a' && c <= 'z') || c == '_';
-}
-
-static void
-field_select_word(UiFilePicker *p)
-{
-    int a, b, n;
-
-    field_clamp(p);
-    n = (int)strlen(p->filename);
-    a = p->name_field.caret;
-    b = a;
-    while (a > 0 && is_word((unsigned char)p->filename[a - 1])) {
-        a--;
-    }
-    while (b < n && is_word((unsigned char)p->filename[b])) {
-        b++;
-    }
-    p->name_field.sel_a = a;
-    p->name_field.sel_b = b;
-    p->name_field.caret = b;
-}
-
-static int
-field_col(int mx, int text_x, int len)
-{
-    int col;
-
-    if (mx < text_x) {
-        return 0;
-    }
-    col = (mx - text_x) / FIELD_CHW;
-    if (col < 0) {
-        col = 0;
-    }
-    if (col > len) {
-        col = len;
-    }
-    return col;
-}
-
-static int
-field_text_x(const PickGeom *g)
-{
-    return g->fx + 2;
-}
-
-static int
-field_text_y(const PickGeom *g)
-{
-    return g->fy + (g->fh - FIELD_CHH) / 2;
-}
-
 static void
 field_drag(int mx)
 {
     UiFilePicker *p;
     PickGeom g;
-    int idx;
 
     p = &ui_get()->picker;
     pick_geom(p, &g);
-    idx = field_col(mx, field_text_x(&g), (int)strlen(p->filename));
-    p->name_field.caret = idx;
-    p->name_field.sel_b = idx;
-    ui_mark_dirty();
+    ui_field_drag(p->filename, &p->name_field, mx, ui_field_text_x(g.fx));
 }
 
-static void
-field_copy(UiFilePicker *p)
-{
-    int a, b;
-
-    field_clamp(p);
-    a = field_lo(&p->name_field);
-    b = field_hi(&p->name_field);
-    if (b <= a) {
-        plat_beep();
-        return;
-    }
-    plat_clip_put(p->filename + a, b - a);
-}
-
-static void
-field_cut(UiFilePicker *p)
-{
-    int a, b;
-
-    field_clamp(p);
-    a = field_lo(&p->name_field);
-    b = field_hi(&p->name_field);
-    if (b <= a) {
-        plat_beep();
-        return;
-    }
-    plat_clip_put(p->filename + a, b - a);
-    if (!field_apply(p, "")) {
-        plat_beep();
-    }
-}
-
-static void
-field_paste(UiFilePicker *p)
-{
-    char raw[64];
-    char clean[UI_FIELD_N];
-    int n, i, o;
-
-    n = plat_clip_get(raw, (int)sizeof(raw) - 1);
-    if (n <= 0) {
-        plat_beep();
-        return;
-    }
-    o = 0;
-    for (i = 0; i < n && o < UI_FIELD_N - 1; i++) {
-        if (raw[i] == '\0' || raw[i] == '\r' || raw[i] == '\n') {
-            break;
-        }
-        if ((unsigned char)raw[i] < 0x20) {
-            continue;
-        }
-        clean[o++] = raw[i];
-    }
-    clean[o] = '\0';
-    if (o == 0 || !field_apply(p, clean)) {
-        plat_beep();
-    }
-}
-
-/* Linux reports Shift+arrows as GrKey_Shift_*; DOS keeps the plain
- * key and sets GRKBS_SHIFT. Both should extend the selection. */
-static long
-map_nav(long k, int *extend)
-{
-    switch (k) {
-    case GrKey_Shift_Left:
-        *extend = 1;
-        return GrKey_Left;
-    case GrKey_Shift_Right:
-        *extend = 1;
-        return GrKey_Right;
-    case GrKey_Shift_Up:
-        *extend = 1;
-        return GrKey_Up;
-    case GrKey_Shift_Down:
-        *extend = 1;
-        return GrKey_Down;
-    case GrKey_Shift_Home:
-        *extend = 1;
-        return GrKey_Home;
-    case GrKey_Shift_End:
-        *extend = 1;
-        return GrKey_End;
-    case GrKey_Shift_PageUp:
-        *extend = 1;
-        return GrKey_PageUp;
-    case GrKey_Shift_PageDown:
-        *extend = 1;
-        return GrKey_PageDown;
-    default:
-        return k;
-    }
-}
-
-/* 1 if the filename field consumed the key. Up/Down stay with the list. */
-static int
-field_on_key(UiFilePicker *p, long k, int extend)
-{
-    int n;
-    char ch[2];
-
-    field_clamp(p);
-    n = (int)strlen(p->filename);
-    if (k == GrKey_Left) {
-        field_move(p, p->name_field.caret - 1, extend);
-        return 1;
-    }
-    if (k == GrKey_Right) {
-        field_move(p, p->name_field.caret + 1, extend);
-        return 1;
-    }
-    if (k == GrKey_Home) {
-        field_move(p, 0, extend);
-        return 1;
-    }
-    if (k == GrKey_End) {
-        field_move(p, n, extend);
-        return 1;
-    }
-    if (k == GrKey_BackSpace || k == 8) {
-        if (field_hi(&p->name_field) > field_lo(&p->name_field)) {
-            if (!field_apply(p, "")) {
-                plat_beep();
-            }
-        } else if (p->name_field.caret > 0) {
-            p->name_field.sel_a = p->name_field.caret - 1;
-            p->name_field.sel_b = p->name_field.caret;
-            if (!field_apply(p, "")) {
-                plat_beep();
-            }
-        }
-        return 1;
-    }
-    /* Linux Delete is often ASCII 0x7F (p2 == 1). DOS Delete is GrKey_Delete. */
-    if (k == GrKey_Delete || k == 0x7F || k == GrKey_Control_Backspace) {
-        if (field_hi(&p->name_field) > field_lo(&p->name_field)) {
-            if (!field_apply(p, "")) {
-                plat_beep();
-            }
-        } else if (p->name_field.caret < n) {
-            p->name_field.sel_a = p->name_field.caret;
-            p->name_field.sel_b = p->name_field.caret + 1;
-            if (!field_apply(p, "")) {
-                plat_beep();
-            }
-        }
-        return 1;
-    }
-    if (k == GrKey_Control_A) {
-        p->name_field.sel_a = 0;
-        p->name_field.sel_b = n;
-        p->name_field.caret = n;
-        return 1;
-    }
-    if (k == GrKey_Control_C) {
-        field_copy(p);
-        return 1;
-    }
-    if (k == GrKey_Control_X) {
-        field_cut(p);
-        return 1;
-    }
-    if (k == GrKey_Control_V) {
-        field_paste(p);
-        return 1;
-    }
-    if (k >= 0x20 && k <= 0x7E) {
-        ch[0] = (char)k;
-        ch[1] = '\0';
-        if (!field_apply(p, ch)) {
-            plat_beep();
-        }
-        return 1;
-    }
-    return 0;
-}
-
-static void
-draw_name_field(const UiFilePicker *p, const PickGeom *g)
-{
-    int i, n, x, y, lo, hi, selected;
-    char chs[2];
-    GrColor fg, bg;
-
-    ui_fill_white(g->fx, g->fy, g->fx + g->fw - 1, g->fy + g->fh - 1);
-    GrBox(g->fx, g->fy, g->fx + g->fw - 1, g->fy + g->fh - 1, GrBlack());
-    n = (int)strlen(p->filename);
-    lo = field_lo(&p->name_field);
-    hi = field_hi(&p->name_field);
-    if (lo < 0) {
-        lo = 0;
-    }
-    if (hi > n) {
-        hi = n;
-    }
-    x = field_text_x(g);
-    y = field_text_y(g);
-    chs[1] = '\0';
-    for (i = 0; i < n; i++) {
-        selected = (hi > lo && i >= lo && i < hi);
-        fg = selected ? GrWhite() : GrBlack();
-        bg = selected ? GrBlack() : GrWhite();
-        if (selected) {
-            ui_fill_black(x, y, x + FIELD_CHW - 1, y + FIELD_CHH - 1);
-        }
-        chs[0] = p->filename[i];
-        ui_text_font(&GrFont_PC8x14, x, y, chs, fg, bg);
-        x += FIELD_CHW;
-    }
-    if (lo == hi) {
-        x = field_text_x(g) + p->name_field.caret * FIELD_CHW;
-        GrVLine(x, y, y + FIELD_CHH - 2, GrBlack());
-    }
-    GrBox(g->fx, g->fy, g->fx + g->fw - 1, g->fy + g->fh - 1, GrBlack());
-}
 
 void
 ui_draw_picker(void)
@@ -1140,7 +689,7 @@ ui_draw_picker(void)
     if (p->save_mode == 1) {
         ui_text_font(&GrFont_PC8x14, g.lx, g.fy - SAVE_LABEL_GAP - SAVE_LABEL_H,
                      "Save this document as:", GrBlack(), GrWhite());
-        draw_name_field(p, &g);
+        ui_field_draw(g.fx, g.fy, g.fw, g.fh, p->filename, &p->name_field);
     }
     draw_pop(&g);
 }
@@ -1245,7 +794,7 @@ enter_sel(void)
         return;
     }
     if (ui->picker.save_mode == 1) {
-        field_set_name(&ui->picker, e->label, 1);
+        ui_field_set(ui->picker.filename, &ui->picker.name_field, e->label, 1);
         ui_mark_dirty();
         return;
     }
@@ -1257,34 +806,14 @@ enter_sel(void)
 static void
 field_press(int mx, int my, long time, int shift)
 {
-    UiState *ui;
     UiFilePicker *p;
     PickGeom g;
-    int idx, n;
 
-    ui = ui_get();
-    p = &ui->picker;
+    p = &ui_get()->picker;
     pick_geom(p, &g);
-    n = (int)strlen(p->filename);
-    idx = field_col(mx, field_text_x(&g), n);
-    if (time - ui->last_click_time < (long)ui_dblclick_ms()
-        && mx - ui->last_click_x < 4 && mx - ui->last_click_x > -4
-        && my - ui->last_click_y < 4 && my - ui->last_click_y > -4) {
-        p->name_field.caret = idx;
-        field_select_word(p);
-    } else if (shift) {
-        p->name_field.sel_b = idx;
-        p->name_field.caret = idx;
-    } else {
-        p->name_field.caret = idx;
-        p->name_field.sel_a = idx;
-        p->name_field.sel_b = idx;
-    }
+    ui_field_press(p->filename, &p->name_field, mx, my, ui_field_text_x(g.fx),
+                   time, shift);
     g_field_drag = 1;
-    ui->last_click_time = time;
-    ui->last_click_x = mx;
-    ui->last_click_y = my;
-    ui_mark_dirty();
 }
 
 static void
@@ -1479,7 +1008,7 @@ picker_common_key(GrEvent *ev)
         return 1;
     }
     extend = 0;
-    k = map_nav(ev->p1, &extend);
+    k = ui_field_map_nav(ev->p1, &extend);
     (void)extend;
     if (pop_on_key(k)) {
         return 1;
@@ -1586,9 +1115,9 @@ pick_run(char *out, int n, int mode, const char *defname)
     if (mode == 1) {
         /* Caret at the end, black text on the white field, as in Save dialog.png. */
         if (defname && defname[0]) {
-            field_set_name(&ui->picker, defname, 0);
+            ui_field_set(ui->picker.filename, &ui->picker.name_field, defname, 0);
         } else {
-            field_set_name(&ui->picker, "UNTITLED.TXT", 0);
+            ui_field_set(ui->picker.filename, &ui->picker.name_field, "UNTITLED.TXT", 0);
         }
     }
     ui->picker_open = 1;
@@ -1606,7 +1135,7 @@ pick_run(char *out, int n, int mode, const char *defname)
                 /* UTF-8 text. The filename field is 8.3 bytes, not composed characters. */
             } else {
                 extend = (ev.kbstat & GRKBS_SHIFT) ? 1 : 0;
-                k = map_nav(ev.p1, &extend);
+                k = ui_field_map_nav(ev.p1, &extend);
                 if (pop_on_key(k)) {
                     /* Menu owns the key. Esc closes it and leaves the dialog up. */
                 } else if (k == GrKey_Escape || k == 27) {
@@ -1617,7 +1146,8 @@ pick_run(char *out, int n, int mode, const char *defname)
                     } else {
                         enter_sel();
                     }
-                } else if (mode == 1 && field_on_key(&ui->picker, k, extend)) {
+                } else if (mode == 1 && ui_field_key(ui->picker.filename,
+                                                    &ui->picker.name_field, k, extend)) {
                     ui_mark_dirty();
                 } else if (k == GrKey_Up) {
                     move_list(&ui->picker, -1);
