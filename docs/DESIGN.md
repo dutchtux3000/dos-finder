@@ -119,7 +119,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 21. **Icon drag-and-drop is a primary copy/move UI.** Press on an icon: if it was unselected, select it (and deselect others unless Shift) **first** (System 6). Move ≥ **4 px** before the press becomes `UI_TRACK_DRAG_ICON` rather than a click/marquee. Drop targets: desktop volume icon, desktop folder icon, folder-window **content**, folder **icon inside** a folder window, Trash, **empty desktop** (`DESKTOP` folder). Ghost: 1px XOR outline of the dragged icon(s). **No modifier:** move if source and dest are the **same volume letter**; copy if different letters. **Ctrl** held at drop: force copy. Drop on Trash: Confirm then delete. Drop on empty desktop: copy/move into `DESKTOP` (same-folder sources cancel; no reposition). See finderui tracking. **Amended with KD 29.**
 
-22. **File menu visual delta.** Screenshot match for menus is **chrome and metrics**, not item-for-item `Menu.png`. v1 File menu keeps Mac order for the rows we ship (New Folder, Open, Print disabled, Close, Get Info, Duplicate, Put Away disabled, Eject disabled) and **appends** Copy To…, Move To…, Delete… at the bottom. Get Privileges / Page Setup / Print Catalog are **omitted** (not disabled stubs) so the pulldown is shorter than the PNG. Get Info is a one-button Alert, not a Get Info window. **Quit** is required on DOS (classic Finder had none): it lives on the Apple menu under About, with a separator above, and Confirm (Cancel / Quit) before exit.
+22. **File menu visual delta.** Screenshot match for menus is **chrome and metrics**, not item-for-item `Menu.png`. v1 File menu keeps Mac order for the rows we ship (New Folder, Open, Print disabled, Close, Get Info, Duplicate, Put Away disabled, Eject disabled) and **appends** Copy To…, Move To…, Delete… at the bottom. Get Privileges / Page Setup / Print Catalog are **omitted** (not disabled stubs) so the pulldown is shorter than the PNG. Get Info is a modeless Info window (icon, name, Locked, Kind, Size, Where, Created, Modified). Version and the comment box are omitted. **Quit** is required on DOS (classic Finder had none): it lives on the Apple menu under About, with a separator above, and Confirm (Cancel / Quit) before exit.
 
 23. **Editor text is 8-bit.** Storage, files, and `GrDrawString` use `GR_BYTE_TEXT` as **CP437** on DOS and **CP437** (same byte values) on Linux. `GREV_KEY` bytes `0x20–0x7E` insert as-is. Bytes `0x01–0x1F` except Tab/Enter are ignored. On Linux, if `p2` indicates a multi-byte UTF-8 key (`nbytes > 1`), **drop** the key (do not insert a UTF-8 fragment). High bytes `0x80–0xFF` from a single-byte key event are stored as that byte (box-drawing / CP437). No locale recode in v1. Clipboard uses `GR_BYTE_TEXT` with the same policy.
 
@@ -1314,7 +1314,7 @@ One `malloc(cap)` for the buffer. Recalloc on growth doubling, up to the cap. **
 
 Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 
-**Visual delta (Key Decision 22):** chrome/metrics match `Menu.png`; the item list is Mac-ordered for rows we ship, with DOS extras (Rename… after Duplicate; Copy To… / Move To… / Delete… **appended**), and Get Privileges / Page Setup / Print Catalog **omitted**. Get Info is an Alert. Quit is on the Apple menu, not File.
+**Visual delta (Key Decision 22):** chrome/metrics match `Menu.png`; the item list is Mac-ordered for rows we ship, with DOS extras (Rename… after Duplicate; Copy To… / Move To… / Delete… **appended**), and Get Privileges / Page Setup / Print Catalog **omitted**. Get Info is a modeless Info window. Quit is on the Apple menu, not File.
 
 ### Apple menu (left glyph)
 
@@ -1334,7 +1334,7 @@ Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 | Close | Ctrl+W | close front window |
 | separator | | |
 | Get Privileges | | **omitted** (not a Mac privilege model) |
-| Get Info | Ctrl+I | v1: simple Alert with size/path; full Get Info window later |
+| Get Info | Ctrl+I | modeless Info window: icon, name, Locked (read-only), Kind, Size, Where, Created, Modified |
 | Duplicate | Ctrl+D | implemented |
 | Rename… | Ctrl+R | implemented (prompt; one item; 8.3). Extra vs Mac |
 | Put Away | | **disabled** (no Trash recovery) |

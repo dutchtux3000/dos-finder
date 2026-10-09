@@ -75,7 +75,7 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 
 ### Keyboard
 
-- Ctrl+N New Folder, Ctrl+O Open, Ctrl+W Close, Ctrl+Q Quit, Ctrl+I Get Info (Alert), Ctrl+D Duplicate, Ctrl+R Rename, plus editor Ctrl+X/C/V/A. Delete deletes the selection (Confirm).
+- Ctrl+N New Folder, Ctrl+O Open, Ctrl+W Close, Ctrl+Q Quit, Ctrl+I Get Info (Info window), Ctrl+D Duplicate, Ctrl+R Rename, plus editor Ctrl+X/C/V/A. Delete deletes the selection (Confirm).
 - Alt opens menus. Esc dismisses menus / Cancel on Confirm / **clears icon selection** when a folder or the desktop is focused.
 
 ## In-scope operations

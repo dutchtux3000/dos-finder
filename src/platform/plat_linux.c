@@ -5,10 +5,12 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 #include <fcntl.h>
 #ifdef __linux__
 #include <sys/sysinfo.h>
+#include <linux/stat.h>
 #endif
 #include "platform/plat.h"
 
@@ -418,4 +420,68 @@ plat_volume_label(int letter, char *out, int n)
         out[11] = '\0';
     }
     return 0;
+}
+
+int
+plat_readonly(const char *host)
+{
+    struct stat st;
+
+    if (host == NULL || stat(host, &st) != 0) {
+        return -1;
+    }
+    if (access(host, W_OK) == 0) {
+        return 0;
+    }
+    return 1;
+}
+
+int
+plat_set_readonly(const char *host, int on)
+{
+    struct stat st;
+    mode_t mode;
+
+    if (host == NULL || stat(host, &st) != 0) {
+        return errno ? errno : -1;
+    }
+    mode = st.st_mode;
+    if (on) {
+        mode &= ~(mode_t)(S_IWUSR | S_IWGRP | S_IWOTH);
+    } else {
+        mode |= (mode_t)S_IWUSR;
+    }
+    if (chmod(host, mode) != 0) {
+        return errno ? errno : -1;
+    }
+    return 0;
+}
+
+int
+plat_creation_time(const char *host, unsigned long *out)
+{
+#ifdef __linux__
+    struct statx sx;
+
+    if (host == NULL || out == NULL) {
+        return 0;
+    }
+    memset(&sx, 0, sizeof(sx));
+#ifndef SYS_statx
+    return 0;
+#else
+    if (syscall(SYS_statx, AT_FDCWD, host, 0, STATX_BTIME, &sx) != 0) {
+        return 0;
+    }
+    if ((sx.stx_mask & STATX_BTIME) == 0 || sx.stx_btime.tv_sec <= 0) {
+        return 0;
+    }
+    *out = (unsigned long)sx.stx_btime.tv_sec;
+    return 1;
+#endif
+#else
+    (void)host;
+    (void)out;
+    return 0;
+#endif
 }

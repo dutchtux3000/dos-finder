@@ -8,9 +8,11 @@
 #include <bios.h>
 #include <dir.h>
 #include <dos.h>
+#include <io.h>
 #include <mntent.h>
 #include <go32.h>
 #include <dpmi.h>
+#include <time.h>
 #endif
 #include "platform/plat.h"
 
@@ -460,5 +462,102 @@ plat_volume_label(int letter, char *out, int n)
     }
     (void)letter;
     return -1;
+#endif
+}
+
+int
+plat_readonly(const char *host)
+{
+#ifdef __DJGPP__
+    int a;
+
+    if (host == NULL) {
+        return -1;
+    }
+    a = _chmod(host, 0);
+    if (a < 0) {
+        return -1;
+    }
+    return (a & _A_RDONLY) ? 1 : 0;
+#else
+    (void)host;
+    return -1;
+#endif
+}
+
+int
+plat_set_readonly(const char *host, int on)
+{
+#ifdef __DJGPP__
+    int a;
+
+    if (host == NULL) {
+        return -1;
+    }
+    a = _chmod(host, 0);
+    if (a < 0) {
+        return errno ? errno : -1;
+    }
+    if (on) {
+        a |= _A_RDONLY;
+    } else {
+        a &= ~_A_RDONLY;
+    }
+    if (_chmod(host, 1, a) < 0) {
+        return errno ? errno : -1;
+    }
+    return 0;
+#else
+    (void)host;
+    (void)on;
+    return -1;
+#endif
+}
+
+int
+plat_creation_time(const char *host, unsigned long *out)
+{
+#ifdef __DJGPP__
+    struct ffblk ff;
+    struct tm tm;
+    time_t t;
+    unsigned short d, tim;
+    int year, month, day;
+
+    if (host == NULL || out == NULL) {
+        return 0;
+    }
+    if (findfirst(host, &ff, FA_RDONLY | FA_HIDDEN | FA_SYSTEM | FA_DIREC) != 0) {
+        return 0;
+    }
+    if (memcmp(ff.lfn_magic, "LFN32", 5) != 0 || ff.lfn_cdate == 0) {
+        return 0;
+    }
+    d = ff.lfn_cdate;
+    tim = ff.lfn_ctime;
+    year = ((d >> 9) & 127) + 1980;
+    month = (d >> 5) & 15;
+    day = d & 31;
+    if (month < 1 || month > 12 || day < 1 || day > 31) {
+        return 0;
+    }
+    memset(&tm, 0, sizeof(tm));
+    tm.tm_year = year - 1900;
+    tm.tm_mon = month - 1;
+    tm.tm_mday = day;
+    tm.tm_hour = (tim >> 11) & 31;
+    tm.tm_min = (tim >> 5) & 63;
+    tm.tm_sec = (tim & 31) * 2;
+    tm.tm_isdst = -1;
+    t = mktime(&tm);
+    if (t == (time_t)-1) {
+        return 0;
+    }
+    *out = (unsigned long)t;
+    return 1;
+#else
+    (void)host;
+    (void)out;
+    return 0;
 #endif
 }

@@ -27,4 +27,11 @@ int  plat_drive_kind(int letter);
 int  plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k);
 int  plat_volume_label(int letter, char *out, int n);
 
+/* 1 when the item is read-only, 0 when it is writable, -1 on error. */
+int  plat_readonly(const char *host);
+/* on is 1 to set the read-only attribute, 0 to clear it. 0 on success. */
+int  plat_set_readonly(const char *host, int on);
+/* 1 and writes a unix time when the filesystem has a creation time. */
+int  plat_creation_time(const char *host, unsigned long *out);
+
 #endif

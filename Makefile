@@ -44,6 +44,7 @@ APP_SRCS := \
 	src/app/desktop.c \
 	src/app/folder_view.c \
 	src/app/about.c \
+	src/app/info.c \
 	src/app/prefs.c \
 	src/app/settings.c \
 	src/app/boot.c \

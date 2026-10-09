@@ -58,6 +58,8 @@
 #define UI_PROGRESS_Y        42
 #define UI_ABOUT_W           460
 #define UI_ABOUT_H           220
+#define UI_INFO_W            400
+#define UI_INFO_H            202
 #define UI_SETTINGS_W        512
 #define UI_SETTINGS_H        360
 #define UI_DESK_PATTERNS     10

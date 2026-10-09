@@ -23,6 +23,7 @@ void app_delete_sel(void);
 void app_rename_sel(void);
 void app_copy_to(int move);
 void app_get_info(void);
+void app_info_show(const char *logical);
 void app_select_all(void);
 void app_clear_sel(void);
 void app_deselect_folders(void);

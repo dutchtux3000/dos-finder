@@ -711,39 +711,26 @@ app_get_info(void)
     FolderEntry *e;
     UiState *ui;
     UiDeskIcon *d;
-    char path[FS_PATH_N], msg[FS_PATH_N + 64], sz[32];
+    char path[FS_PATH_N];
     int i;
+
     m = front_folder();
     if (m && (e = fs_model_primary(m))) {
-        fs_join(path, (int)sizeof(path), m->path, e->label);
-        fs_format_size(e->size, sz, (int)sizeof(sz));
-        if (e->size < 1024ul) {
-            sprintf(msg, "%s\n%s bytes\n%s", path, sz,
-                    (e->attr & FS_ATTR_DIR) ? "Folder" : "File");
-        } else {
-            sprintf(msg, "%s\n%s\n%s", path, sz,
-                    (e->attr & FS_ATTR_DIR) ? "Folder" : "File");
+        if (fs_join(path, (int)sizeof(path), m->path, e->label) != 0) {
+            ui_alert("The item could not be found.");
+            return;
         }
-        ui_alert(msg);
+        app_info_show(path);
         return;
     }
     ui = ui_get();
     for (i = 0; i < ui->ndesk; i++) {
         d = &ui->desk[i];
-        if (!d->selected || d->is_trash) {
+        if (!d->selected || d->is_trash || d->path[0] == '\0') {
             continue;
         }
-        if (d->volume) {
-            sprintf(msg, "%s\n%s\nVolume", d->label, d->path);
-            ui_alert(msg);
-            return;
-        }
-        if (d->path[0]) {
-            sprintf(msg, "%s\n%s", d->path,
-                    d->is_folder ? "Folder" : "File");
-            ui_alert(msg);
-            return;
-        }
+        app_info_show(d->path);
+        return;
     }
     ui_alert("Select an item.");
 }
