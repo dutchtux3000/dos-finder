@@ -577,12 +577,12 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_MENUBAR_H` | 20 | white bar, 1px black rule on the bottom edge (rule is inside the 20) |
 | `UI_MENU_PAD_X` | 8 | left padding before the first menu title; gap between titles ~12 |
 | `UI_TITLEBAR_H` | 19 | includes 1px black window frame top |
-| `UI_CLOSEBOX` | 11 | square; top-left of title bar, 4px from window’s inner left, 3px from title top |
-| `UI_CLOSEBOX_INSET` | 4 | |
-| `UI_ZOOMBOX` | 11 | square; top-right of title bar, 4px from window’s inner right, 3px from title top |
-| `UI_ZOOMBOX_INSET` | 4 | |
+| `UI_CLOSEBOX` | 11 | square; top-left of title bar, 8px from window’s inner left, 3px from title top |
+| `UI_CLOSEBOX_INSET` | 8 | 1px gap, 6px stripe, 1px gap |
+| `UI_ZOOMBOX` | 11 | square; top-right of title bar, 8px from window’s inner right, 3px from title top |
+| `UI_ZOOMBOX_INSET` | 8 | |
 | `UI_ZOOMBOX_INNER_W` | 7 | inner square width; shares outer top-left |
-| `UI_ZOOMBOX_INNER_H` | 6 | inner square height |
+| `UI_ZOOMBOX_INNER_H` | 7 | inner square height; bottom edge is the fourth pinstripe |
 | `UI_ZOOM_MARGIN` | 2 | inset around a maximized window, below the menu bar |
 | `UI_INFOSTRIP_H` | 16 | “6 items    720K in disk    65K available” |
 | `UI_SCROLL_W` | 16 | classic Mac scrollbar thickness |
@@ -645,7 +645,7 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 
 **Rounded-button algorithm:** fill a rect inset by `UI_ROUND_R` on each axis, then `GrFilledCircle` (or four `GrFilledCircle` quadrants) of radius `UI_ROUND_R` at the corners; outline with `GrBox` plus four `GrCircleArc` 90° corners. v1 may approximate with `GrBox` + missing 1 px corners if arcs are slow — acceptable if the default ring still reads as rounded in the PNG.
 
-Title bar **active**: horizontal 1px black/white stripes across the bar, with a white lozenge (padding ~6px) around the centered title so stripes do not run through the text. **Inactive**: same chrome but **no stripes** (solid white title bar, black text, still a close box and zoom box drawn). This matches `Multiple Files Window.png`. Close box is top-left; zoom box is top-right (`Files Window.png`).
+Title bar **active**: six 1px black lines, each separated by 1px white, starting 3px below the top frame. The close box and zoom box sit on that band: their top and bottom edges are the first and last lines. A 6px piece of each line sits between the frame and each box, with a 1px gap on both sides of the box. A white lozenge (padding ~6px) covers the lines around the centered title. Lines are aligned to the window, not the screen. **Inactive**: solid white title bar and black text, with no lines, no close box, and no zoom box. A click on that bar brings the window forward. This matches `Multiple Files Window.png`. Close box is top-left; zoom box is top-right (`Files Window.png`).
 
 Window **outer** frame: 1px black rectangle. No 3D bevel.
 
@@ -656,7 +656,7 @@ MGRX `GrBitmap` patterns are **always 8 pixels wide**. Heights are ours.
 | Name | Bits (hex per row) | Use |
 | --- | --- | --- |
 | Desktop 50% | `AA`, `55` | desktop background |
-| Title stripes | `FF`, `00` | active title bar (drawn only in the stripe region, not in the title lozenge, close box, or zoom box) |
+| Title stripes | six 1px lines in `ui_window.c` | active title bar only; not a `GrPatternFilledBox`. The `FF`/`00` bitmap remains the gallery swatch |
 | Scroll track | `AA`, `55` 50% dither | active scrollbar page region (`Scrollbar-display.png`); idle track is white, no thumb |
 | Disabled text | not a fill — draw in black then XOR a 50% dither on the glyph bounding box, **or** draw every other pixel. Pick: **stamp the string in black, then AND a 50% pattern in white** so glyphs look gray/dotted as in Menu.png “Print”. |
 
@@ -872,7 +872,7 @@ Grow box occupies the 16×16 at `(x+w-UI_FRAME-16, y+h-UI_FRAME-16)` **on top of
 - Overlapping, not tiling. z-order list. Front window has the striped title; others white.
 - Drag: left-press in title bar (not on close box or zoom box) starts `UI_TRACK_TITLE`. Live-move the window rect (classic Mac dragged an outline; v1 may **move the live window** every frame — cheaper to implement with full-frame blit than XOR outlines. Optional XOR outline is a later polish). If the window is maximized (`zoomed`), the press restores `rest_w`/`rest_h` first and places the restored window under the cursor, then the drag moves that unmaximized rect.
 - Close box: left-press, track until release; if release still inside the box, `close_query` then destroy. Classic Mac “press inside, release inside”.
-- Zoom box: same press-inside/release-inside tracking (`UI_TRACK_ZOOMBOX`). Folder and document windows (`has_zoom`); dialogs do not. First click stores `x,y,w,h` in `rest_*` and sizes the window to fill the screen below the menu bar with a `UI_ZOOM_MARGIN` (2 px) gap on all sides (`x=2`, `y=UI_MENUBAR_H+2`, `w=UI_SCREEN_W-4`, `h=UI_SCREEN_H-UI_MENUBAR_H-4`). Second click restores `rest_*` (unmaximized, movable). A live resolution change re-applies the maximized rect while `zoomed` is set. Draw: 11×11 outer square, 7×6 inner square sharing the outer top-left (`Files Window.png`).
+- Zoom box: same press-inside/release-inside tracking (`UI_TRACK_ZOOMBOX`). Folder and document windows (`has_zoom`); dialogs do not. First click stores `x,y,w,h` in `rest_*` and sizes the window to fill the screen below the menu bar with a `UI_ZOOM_MARGIN` (2 px) gap on all sides (`x=2`, `y=UI_MENUBAR_H+2`, `w=UI_SCREEN_W-4`, `h=UI_SCREEN_H-UI_MENUBAR_H-4`). Second click restores `rest_*` (unmaximized, movable). A live resolution change re-applies the maximized rect while `zoomed` is set. Draw: 11×11 outer square, 7×7 inner square sharing the outer top-left (`Files Window.png`). The inner bottom edge is the fourth title pinstripe.
 - Grow: press in grow box, track, clamp to min size and screen. Content + scrollbars reflow. Growing a maximized window clears `zoomed` so the new size is the user rect.
 - Clip children: all content drawing is done with `GrSetClipBox` on the content rect after `GrSetContext(back)`.
 - Desktop is not a `UiWindow`; it is a layer behind all windows.

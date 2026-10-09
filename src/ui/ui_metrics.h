@@ -9,11 +9,13 @@
 #define UI_MENU_PAD_X        8
 #define UI_TITLEBAR_H        19
 #define UI_CLOSEBOX          11
-#define UI_CLOSEBOX_INSET    4
+/* Inner edge of the frame, then 1 px gap, 6 px stripe, 1 px gap. */
+#define UI_CLOSEBOX_INSET    8
 #define UI_ZOOMBOX           11
-#define UI_ZOOMBOX_INSET     4
+#define UI_ZOOMBOX_INSET     8
 #define UI_ZOOMBOX_INNER_W   7
-#define UI_ZOOMBOX_INNER_H   6
+/* Bottom edge lands on the fourth title pinstripe. */
+#define UI_ZOOMBOX_INNER_H   7
 #define UI_ZOOM_MARGIN       2
 #define UI_INFOSTRIP_H       16
 #define UI_SCROLL_W          16

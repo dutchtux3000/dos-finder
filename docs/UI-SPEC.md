@@ -37,11 +37,11 @@ Logical pixels at 640×480.
 | `UI_MENUBAR_H` | 20 | white; 1 px black rule inside the 20 |
 | `UI_MENU_PAD_X` | 8 | |
 | `UI_TITLEBAR_H` | 19 | |
-| `UI_CLOSEBOX` | 11 | 4 px from inner left, 3 px from title top |
-| `UI_CLOSEBOX_INSET` | 4 | |
-| `UI_ZOOMBOX` | 11 | same size as close box; 4 px from inner right, 3 px from title top |
-| `UI_ZOOMBOX_INSET` | 4 | |
-| `UI_ZOOMBOX_INNER_W` / `_H` | 7 / 6 | inner rect shares the outer top-left corner |
+| `UI_CLOSEBOX` | 11 | 8 px from inner left, 3 px from title top |
+| `UI_CLOSEBOX_INSET` | 8 | 1 px gap, 6 px stripe, 1 px gap |
+| `UI_ZOOMBOX` | 11 | same size as close box; 8 px from inner right, 3 px from title top |
+| `UI_ZOOMBOX_INSET` | 8 | |
+| `UI_ZOOMBOX_INNER_W` / `_H` | 7 / 7 | inner rect shares the outer top-left; bottom sits on a pinstripe |
 | `UI_ZOOM_MARGIN` | 2 | inset around a maximized window (below the menu bar) |
 | `UI_INFOSTRIP_H` | 16 | “n items … K in disk … K available” |
 | `UI_SCROLL_W` | 16 | |
@@ -92,7 +92,7 @@ Document window default: **440×280** outer (content 422 px = 52 columns of PC8x
 | Name | Bits | Use |
 | --- | --- | --- |
 | Desktop | 8×8; default `AA`, `55` | desktop, aligned to screen (0,0). Settings chooses one of ten patterns (the last two are diagonal lines in each direction) and one EGA background (default white). Ink is black, or white when the background is black. |
-| Title stripes | `FF`, `00` | **active** title bar only (not lozenge, not close box, not zoom box) |
+| Title stripes | six 1 px lines | **active** title only. 3 px white under the top frame, then a black line every other row. Lines stop for the title and for a 1 px gap around the close and zoom boxes. A 6 px piece of each line sits between the frame and each box. Window-aligned, not a screen fill. |
 | Scroll track | `AA`, `55` 50% dither | active (scrollable) page region; idle track is white |
 | Disabled text | stamp black, AND 50% white | dotted Print in `Menu.png` |
 
@@ -105,9 +105,9 @@ Document window default: **440×280** outer (content 422 px = 52 columns of PC8x
 
 ## Windows
 
-- Overlapping, not tiling. Front: striped title + white lozenge around centered title (truncate with `...` if needed). Back: white title, no stripes.
+- Overlapping, not tiling. Front: six pinstripes, close box, zoom box, and a white lozenge around the centered title (truncate with `...` if needed). Back: white title, no stripes, no close box, no zoom box. A click there brings the window forward.
 - Close: press-inside/release-inside. Grow: clamp min size and screen.
-- Zoom box (`Files Window.png`, right of the title bar): 11×11 outer square with a 7×6 inner square sharing the top-left corner. Folder and document windows have it; dialogs do not. Press-inside/release-inside toggles: first click sizes the window to fill the screen below the menu bar with a `UI_ZOOM_MARGIN` (2 px) inset on all sides (`x=2`, `y=UI_MENUBAR_H+2`, `w=UI_SCREEN_W-4`, `h=UI_SCREEN_H-UI_MENUBAR_H-4`) and remembers the previous rect; second click restores that rect so the window can be dragged again. Dragging the title bar of a maximized window also restores the previous size and then moves that unmaximized window with the mouse.
+- Zoom box (`Files Window.png`, right of the title bar): 11×11 outer square with a 7×7 inner square sharing the top-left corner. The inner bottom edge is the fourth title pinstripe. Folder and document windows have it; dialogs do not. Press-inside/release-inside toggles: first click sizes the window to fill the screen below the menu bar with a `UI_ZOOM_MARGIN` (2 px) inset on all sides (`x=2`, `y=UI_MENUBAR_H+2`, `w=UI_SCREEN_W-4`, `h=UI_SCREEN_H-UI_MENUBAR_H-4`) and remembers the previous rect; second click restores that rect so the window can be dragged again. Dragging the title bar of a maximized window also restores the previous size and then moves that unmaximized window with the mouse.
 - Grow box on top of both scrollbar ends (`Files Window.png`).
 - Thumb: `max(UI_SCROLL_THUMB_MIN, track_len * visible / content)`; white fill with 1 px black border. If content ≤ visible, white track only (no thumb). Active track is 50% dither (`Scrollbar-display.png`). Page-click: `visible - 16`. Arrow: 16 px or one editor line.
 - Cap: 16 windows, **8 folders**. 9th folder or 17th window: Alert **“Too many windows to open.”** and refuse.

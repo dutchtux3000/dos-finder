@@ -194,7 +194,7 @@ is_scroll_hit(UiWindow *w, int mx, int my)
 static void
 handle_mouse_down(int mx, int my, long t, int shift)
 {
-    int idx, dhit;
+    int idx, dhit, front;
     UiWindow *w;
 
     if (g_ui.dialog_open) {
@@ -211,17 +211,19 @@ handle_mouse_down(int mx, int my, long t, int shift)
     idx = ui_window_at(mx, my);
     if (idx >= 0) {
         w = &g_ui.windows[idx];
+        front = ui_window_front();
         ui_window_raise(idx);
         if (w->kind == UI_WK_FOLDER) {
             app_deselect_desktop();
         }
-        if (ui_hit_closebox(w, mx, my)) {
+        /* Hidden on a background window: the click only brings it forward. */
+        if (front == idx && ui_hit_closebox(w, mx, my)) {
             g_ui.tracking = UI_TRACK_CLOSEBOX;
             g_ui.track_win = idx;
             ui_mark_dirty();
             return;
         }
-        if (ui_hit_zoombox(w, mx, my)) {
+        if (front == idx && ui_hit_zoombox(w, mx, my)) {
             g_ui.tracking = UI_TRACK_ZOOMBOX;
             g_ui.track_win = idx;
             ui_mark_dirty();
@@ -239,7 +241,9 @@ handle_mouse_down(int mx, int my, long t, int shift)
             g_ui.track_orig_h = w->h;
             return;
         }
-        if (ui_hit_title(w, mx, my)) {
+        if (ui_hit_title(w, mx, my)
+            || (front != idx
+                && (ui_hit_closebox(w, mx, my) || ui_hit_zoombox(w, mx, my)))) {
             if (w->zoomed) {
                 ui_window_unzoom_for_drag(w, mx, my);
             }

@@ -375,6 +375,45 @@ draw_title_truncated(UiWindow *w, int loz_x, int loz_y, int loz_w, int active)
     ui_text_center(loz_x + loz_w / 2, loz_y + 2, buf, fg, bg);
 }
 
+static void
+title_hline(int x1, int x2, int y)
+{
+    if (x1 <= x2) {
+        GrLine(x1, y, x2, y, GrBlack());
+    }
+}
+
+/*
+ * Active title pinstripes from Multiple Files Window.png.
+ * Six 1 px lines, one white pixel apart, the first on the close-box top
+ * and the last on its bottom. A 6 px ear sits beside each box, with a
+ * 1 px gap on both sides of the box. Lines are window-aligned: a
+ * screen-aligned pattern shifts when the window moves and merges with
+ * the frame. The title lozenge is painted later and covers the center.
+ */
+static void
+draw_title_lines(int x1, int x2, int box_y, int has_zoom)
+{
+    int i, y, left, right, box_l, box_r;
+
+    box_l = x1 + UI_FRAME + UI_CLOSEBOX_INSET;
+    left = box_l + UI_CLOSEBOX + 1;
+    box_r = 0;
+    right = x2 - UI_FRAME - 1;
+    if (has_zoom) {
+        box_r = x2 - UI_FRAME - UI_ZOOMBOX_INSET;
+        right = box_r - UI_ZOOMBOX - 1;
+    }
+    for (i = 0; i < 6; i++) {
+        y = box_y + 2 * i;
+        title_hline(x1 + UI_FRAME + 1, box_l - 2, y);
+        title_hline(left, right, y);
+        if (has_zoom) {
+            title_hline(box_r + 2, x2 - UI_FRAME - 1, y);
+        }
+    }
+}
+
 void
 ui_draw_window_chrome(UiWindow *w, int active)
 {
@@ -391,29 +430,26 @@ ui_draw_window_chrome(UiWindow *w, int active)
     GrBox(tx1, ty1, tx2, ty2, GrBlack());
     ui_fill_white(tx1 + 1, ty1 + 1, tx2 - 1, ty2 - 1);
 
-    /* title bar */
-    if (active) {
-        ui_fill_stripes(tx1 + 1, ty1 + 1, tx2 - 1, ty1 + UI_TITLEBAR_H);
-    } else {
-        ui_fill_white(tx1 + 1, ty1 + 1, tx2 - 1, ty1 + UI_TITLEBAR_H);
-    }
+    /* title bar: white band, then six pinstripes when this window is front */
     GrBox(tx1, ty1, tx2, ty1 + UI_TITLEBAR_H, GrBlack());
 
-    /* close box */
+    /* Close and zoom are only drawn on the front window. */
     bx = tx1 + UI_FRAME + UI_CLOSEBOX_INSET;
     by = ty1 + UI_FRAME + 3;
-    ui_fill_white(bx, by, bx + UI_CLOSEBOX - 1, by + UI_CLOSEBOX - 1);
-    GrBox(bx, by, bx + UI_CLOSEBOX - 1, by + UI_CLOSEBOX - 1, GrBlack());
-
-    /* zoom box (Files Window.png): 11×11 outer, 7×6 inner sharing top-left */
-    if (w->has_zoom) {
-        zx = tx2 - UI_FRAME - UI_ZOOMBOX_INSET - UI_ZOOMBOX + 1;
-        zy = ty1 + UI_FRAME + 3;
-        ui_fill_white(zx, zy, zx + UI_ZOOMBOX - 1, zy + UI_ZOOMBOX - 1);
-        GrBox(zx, zy, zx + UI_ZOOMBOX - 1, zy + UI_ZOOMBOX - 1, GrBlack());
-        GrBox(zx, zy,
-              zx + UI_ZOOMBOX_INNER_W - 1,
-              zy + UI_ZOOMBOX_INNER_H - 1, GrBlack());
+    if (active) {
+        draw_title_lines(tx1, tx2, by, w->has_zoom);
+        ui_fill_white(bx, by, bx + UI_CLOSEBOX - 1, by + UI_CLOSEBOX - 1);
+        GrBox(bx, by, bx + UI_CLOSEBOX - 1, by + UI_CLOSEBOX - 1, GrBlack());
+        /* zoom box (Files Window.png): 11×11 outer, 7×7 inner sharing top-left */
+        if (w->has_zoom) {
+            zx = tx2 - UI_FRAME - UI_ZOOMBOX_INSET - UI_ZOOMBOX + 1;
+            zy = ty1 + UI_FRAME + 3;
+            ui_fill_white(zx, zy, zx + UI_ZOOMBOX - 1, zy + UI_ZOOMBOX - 1);
+            GrBox(zx, zy, zx + UI_ZOOMBOX - 1, zy + UI_ZOOMBOX - 1, GrBlack());
+            GrBox(zx, zy,
+                  zx + UI_ZOOMBOX_INNER_W - 1,
+                  zy + UI_ZOOMBOX_INNER_H - 1, GrBlack());
+        }
     }
 
     tw = ui_text_width(w->title) + 12;
@@ -421,7 +457,8 @@ ui_draw_window_chrome(UiWindow *w, int active)
     if (loz_w < 40) {
         loz_w = 40;
     }
-    loz_pad = w->has_zoom ? 56 : 40;
+    /* Boxes sit 4 px further in than a 4 px inset, so the title stays clear. */
+    loz_pad = w->has_zoom ? 64 : 48;
     if (loz_w > w->w - loz_pad) {
         loz_w = w->w - loz_pad;
     }

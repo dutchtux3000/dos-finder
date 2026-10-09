@@ -1,5 +1,6 @@
 #include "ui/finderui.h"
 
+/* Gallery swatch. Window titles draw six lines in ui_window.c instead. */
 static unsigned char pat_stripe[2]  = { 0xFFu, 0x00u };
 /* Active scrollbar track: 50% dither reads as dark gray. Idle tracks stay white. */
 static unsigned char pat_scroll[2]  = { 0xAAu, 0x55u };
