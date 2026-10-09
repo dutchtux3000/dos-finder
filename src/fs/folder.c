@@ -321,3 +321,58 @@ fs_is_dir(const char *logical)
     }
     return S_ISDIR(st.st_mode) ? 1 : 0;
 }
+
+/* unit 0 is bytes, then K, MB, GB, TB. Divide until the count fits one step. */
+static void
+format_scaled(unsigned long amount, int unit, char *tmp)
+{
+    static const char *suffix[] = { "", "K", "MB", "GB", "TB" };
+
+    if (unit < 0) {
+        unit = 0;
+    }
+    if (unit > 4) {
+        unit = 4;
+    }
+    while (unit < 4 && amount >= 1024ul) {
+        amount /= 1024ul;
+        unit++;
+    }
+    if (unit == 0) {
+        sprintf(tmp, "%lu", amount);
+    } else {
+        sprintf(tmp, "%lu%s", amount, suffix[unit]);
+    }
+}
+
+static void
+format_copy(const char *tmp, char *buf, int n)
+{
+    int i;
+
+    if (buf == NULL || n < 1) {
+        return;
+    }
+    for (i = 0; i < n - 1 && tmp[i] != '\0'; i++) {
+        buf[i] = tmp[i];
+    }
+    buf[i] = '\0';
+}
+
+void
+fs_format_size(unsigned long bytes, char *buf, int n)
+{
+    char tmp[32];
+
+    format_scaled(bytes, 0, tmp);
+    format_copy(tmp, buf, n);
+}
+
+void
+fs_format_k(unsigned long kb, char *buf, int n)
+{
+    char tmp[32];
+
+    format_scaled(kb, 1, tmp);
+    format_copy(tmp, buf, n);
+}

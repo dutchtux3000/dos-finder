@@ -711,13 +711,19 @@ app_get_info(void)
     FolderEntry *e;
     UiState *ui;
     UiDeskIcon *d;
-    char path[FS_PATH_N], msg[240];
+    char path[FS_PATH_N], msg[FS_PATH_N + 64], sz[32];
     int i;
     m = front_folder();
     if (m && (e = fs_model_primary(m))) {
         fs_join(path, (int)sizeof(path), m->path, e->label);
-        sprintf(msg, "%s\n%lu bytes\n%s", path, e->size,
-                (e->attr & FS_ATTR_DIR) ? "Folder" : "File");
+        fs_format_size(e->size, sz, (int)sizeof(sz));
+        if (e->size < 1024ul) {
+            sprintf(msg, "%s\n%s bytes\n%s", path, sz,
+                    (e->attr & FS_ATTR_DIR) ? "Folder" : "File");
+        } else {
+            sprintf(msg, "%s\n%s\n%s", path, sz,
+                    (e->attr & FS_ATTR_DIR) ? "Folder" : "File");
+        }
         ui_alert(msg);
         return;
     }

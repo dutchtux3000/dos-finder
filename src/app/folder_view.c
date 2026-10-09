@@ -10,20 +10,15 @@
 static void
 fmt_info(FolderModel *m, char *buf, int n)
 {
-    unsigned long tot, fr;
-    tot = m->disk_total_k;
-    fr = m->disk_free_k;
-    if (tot > 999999ul) {
-        sprintf(buf, "%d items    ****K in disk    ****K available", m->n);
-    } else {
-        sprintf(buf, "%d items    %luK in disk    %luK available",
-                m->n, tot, fr);
-    }
+    char tot[24], fr[24];
     (void)n;
+    fs_format_k(m->disk_total_k, tot, (int)sizeof(tot));
+    fs_format_k(m->disk_free_k, fr, (int)sizeof(fr));
+    sprintf(buf, "%d items    %s in disk    %s available", m->n, tot, fr);
 }
 
 static void
-fmt_size(const FolderEntry *e, char *buf)
+fmt_size(const FolderEntry *e, char *buf, int n)
 {
     if (e->attr & FS_ATTR_DIR) {
         strcpy(buf, "--");
@@ -34,11 +29,7 @@ fmt_size(const FolderEntry *e, char *buf)
         strcpy(buf, "-");
         return;
     }
-    if (e->size >= 1024ul) {
-        sprintf(buf, "%luK", e->size / 1024ul);
-    } else {
-        sprintf(buf, "%lu", e->size);
-    }
+    fs_format_size(e->size, buf, n);
 }
 
 static void
@@ -181,7 +172,7 @@ draw_folder(UiWindow *w)
         }
         ui_icon_blit16(nx + 2, yy, ent_icon(e), invert);
         ui_text_font(&GrFont_PC8x8, nx + 22, yy + 3, e->label, fg, bg);
-        fmt_size(e, buf);
+        fmt_size(e, buf, (int)sizeof(buf));
         ui_text_font(&GrFont_PC8x8, sx + 4, yy + 3, buf, fg, bg);
         fmt_kind(e, kind);
         ui_text_font(&GrFont_PC8x8, kx + 4, yy + 3, kind, fg, bg);

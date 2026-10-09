@@ -49,7 +49,7 @@ fmt_video(char *out, int n)
 static void
 draw_about(UiWindow *w)
 {
-    char line[80];
+    char line[80], tot_s[24], free_s[24];
     unsigned long tot, unused;
     int x, y, barw, fill_f, fill_s;
 
@@ -83,7 +83,9 @@ draw_about(UiWindow *w)
                  GrBlack(), GrWhite());
     fmt_video(line, (int)sizeof(line));
     ui_text_font(&GrFont_PC8x8, x + 16, y + 72, line, GrBlack(), GrWhite());
-    sprintf(line, "Total Memory %luK    Unused %luK", tot, unused);
+    fs_format_k(tot, tot_s, (int)sizeof(tot_s));
+    fs_format_k(unused, free_s, (int)sizeof(free_s));
+    sprintf(line, "Total Memory %s    Unused %s", tot_s, free_s);
     ui_text_font(&GrFont_PC8x8, x + 16, y + 90, line, GrBlack(), GrWhite());
     ui_text_font(&GrFont_PC8x8, x + 16, y + 112, "Finder", GrBlack(), GrWhite());
     GrBox(x + 70, y + 112, x + 70 + barw, y + 112 + UI_ABOUT_BAR_H, GrBlack());
