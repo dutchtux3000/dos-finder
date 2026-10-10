@@ -43,7 +43,7 @@ Logical pixels at 640×480.
 | `UI_ZOOMBOX_INSET` | 8 | |
 | `UI_ZOOMBOX_INNER_W` / `_H` | 7 / 7 | inner rect shares the outer top-left; bottom sits on a pinstripe |
 | `UI_ZOOM_MARGIN` | 2 | inset around a maximized window (below the menu bar) |
-| `UI_INFOSTRIP_H` | 16 | “n items … K in disk … K available” |
+| `UI_INFOSTRIP_H` | 20 | counts in `PC6x8`, then a double rule (black, 1 px white, black) |
 | `UI_SCROLL_W` | 16 | |
 | `UI_GROWBOX` | 16 | overlaps both bars, bottom-right |
 | `UI_ARROW` | 16 | scrollbar arrow button |
@@ -99,7 +99,7 @@ Document window default: **440×280** outer (content 422 px = 52 columns of PC8x
 ## Menu bar + pulldowns
 
 - Always 640×20 at (0,0). Left glyph, then File, Edit, View, Special.
-- Open: invert title (black pill, white text); white panel, 1 px border, 2 px black shadow drawn first.
+- Open: invert title (black pill, white text); white panel directly under that pill (left edges aligned), 1 px border, 2 px black shadow drawn first.
 - Disabled: dotted/gray. Highlight: invert row. Ctrl+letter works while open. Alt opens Apple menu (index 0). Esc closes. Disabled invoke: `plat_beep()`.
 - Command glyph: original 7×7 bitmap in `glyphs.c`, then the letter (N, O, I, D, E, Q, …). Ctrl = Command.
 

@@ -79,6 +79,25 @@ ui_draw_vscroll(int x, int y, int h, int scroll, int visible, int content)
 }
 
 void
+ui_vscroll_rect(const UiWindow *w, int *x, int *y, int *h)
+{
+    int cx, cy, cw, ch;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cx;
+    (void)cw;
+    *x = w->x + w->w - UI_FRAME - UI_SCROLL_W;
+    /* Folder windows: the lower info rule is this bar's top edge. */
+    if (w->has_info) {
+        *y = cy - 1;
+        *h = ch + 1;
+    } else {
+        *y = cy;
+        *h = ch;
+    }
+}
+
+void
 ui_draw_scrollbars(UiWindow *w)
 {
     int cx, cy, cw, ch;
@@ -88,10 +107,8 @@ ui_draw_scrollbars(UiWindow *w)
     int gx, gy;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-
-    vx = w->x + w->w - UI_FRAME - UI_SCROLL_W;
-    vy = cy;
-    vh = ch;
+    (void)cy;
+    ui_vscroll_rect(w, &vx, &vy, &vh);
     ui_draw_vscroll(vx, vy, vh, w->scroll_y, ch, w->content_h);
 
     hx = cx;
@@ -160,9 +177,8 @@ ui_scroll_press(UiWindow *w, int mx, int my)
 
     ui = ui_get();
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    vx = w->x + w->w - UI_FRAME - UI_SCROLL_W;
-    vy = cy;
-    vh = ch;
+    ui_vscroll_rect(w, &vx, &vy, &vh);
+    (void)cy;
     hx = cx;
     hy = w->y + w->h - UI_FRAME - UI_SCROLL_W;
     hw = cw;
@@ -216,6 +232,7 @@ ui_scroll_move(int mx, int my)
     UiState *ui;
     UiWindow *w;
     int cx, cy, cw, ch;
+    int vx, vy, vh;
     int track, thumb, range, maxs, pos;
 
     ui = ui_get();
@@ -224,13 +241,16 @@ ui_scroll_move(int mx, int my)
     }
     w = &ui->windows[ui->track_win];
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cy;
     if (ui->tracking == UI_TRACK_SCROLL_V) {
-        track = ch - 2 * UI_ARROW;
+        ui_vscroll_rect(w, &vx, &vy, &vh);
+        (void)vx;
+        track = vh - 2 * UI_ARROW;
         thumb = ui_thumb_len(track, ch, w->content_h);
         range = track - thumb;
         maxs = w->content_h - ch;
         if (range > 0 && maxs > 0 && thumb > 0) {
-            pos = my - (cy + UI_ARROW) - ui->track_wy;
+            pos = my - (vy + UI_ARROW) - ui->track_wy;
             pos = plat_clamp_int(pos, 0, range);
             w->scroll_y = (int)(((long)pos * (long)maxs) / (long)range);
         }

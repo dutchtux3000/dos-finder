@@ -313,7 +313,7 @@ draw_folder(UiWindow *w)
         y = cy + 8 + row * UI_ICON_GRID_H - w->scroll_y;
         ic = (strchr(name, '.') != NULL) ? icon_document() : icon_folder();
         ui_icon_blit(x, y, ic, 0);
-        ui_draw_label(x + UI_ICON / 2, y + UI_ICON + 2, name, 0);
+        ui_draw_label(x + UI_ICON / 2, y + UI_ICON + UI_ICON_LABEL_GAP, name, 0);
     }
     (void)cw;
     (void)ch;

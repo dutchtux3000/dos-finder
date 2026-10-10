@@ -14,7 +14,8 @@ fmt_info(FolderModel *m, char *buf, int n)
     (void)n;
     fs_format_k(m->disk_total_k, tot, (int)sizeof(tot));
     fs_format_k(m->disk_free_k, fr, (int)sizeof(fr));
-    sprintf(buf, "%d items    %s in disk    %s available", m->n, tot, fr);
+    /* Tabs split left / center / right for the info strip. */
+    sprintf(buf, "%d items\t%s in disk\t%s available", m->n, tot, fr);
 }
 
 static void
@@ -126,7 +127,8 @@ draw_folder(UiWindow *w)
             ix = cx + e->x - w->scroll_x;
             iy = cy + e->y - w->scroll_y;
             ui_icon_blit(ix, iy, ent_icon(e), e->selected);
-            ui_draw_label(ix + UI_ICON / 2, iy + UI_ICON + 2, e->label, e->selected);
+            ui_draw_label(ix + UI_ICON / 2, iy + UI_ICON + UI_ICON_LABEL_GAP,
+                          e->label, e->selected);
         }
         return;
     }
@@ -171,13 +173,13 @@ draw_folder(UiWindow *w)
             ui_fill_black(cx, yy, cx + cw - 1, yy + UI_LIST_ROW_H - 1);
         }
         ui_icon_blit16(nx + 2, yy, ent_icon(e), invert);
-        ui_text_font(&GrFont_PC8x8, nx + 22, yy + 3, e->label, fg, bg);
+        ui_text_font(&GrFont_PC6x8, nx + 22, yy + 4, e->label, fg, bg);
         fmt_size(e, buf, (int)sizeof(buf));
-        ui_text_font(&GrFont_PC8x8, sx + 4, yy + 3, buf, fg, bg);
+        ui_text_font(&GrFont_PC6x8, sx + 4, yy + 4, buf, fg, bg);
         fmt_kind(e, kind);
-        ui_text_font(&GrFont_PC8x8, kx + 4, yy + 3, kind, fg, bg);
+        ui_text_font(&GrFont_PC6x8, kx + 4, yy + 4, kind, fg, bg);
         fmt_date(e, date);
-        ui_text_font(&GrFont_PC8x8, dx + 4, yy + 3, date, fg, bg);
+        ui_text_font(&GrFont_PC6x8, dx + 4, yy + 4, date, fg, bg);
     }
 }
 
@@ -268,6 +270,10 @@ folder_event(UiWindow *w, GrEvent *ev)
     my = (int)ev->p3;
     shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    /* The info strip is chrome. A click there must not clear or marquee. */
+    if (mx < cx || my < cy || mx >= cx + cw || my >= cy + ch) {
+        return 1;
+    }
 
     if (m->view == 1) {
         nx = cx;

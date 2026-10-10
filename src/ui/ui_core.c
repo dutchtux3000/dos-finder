@@ -175,14 +175,15 @@ static int
 is_scroll_hit(UiWindow *w, int mx, int my)
 {
     int cx, cy, cw, ch;
-    int vx, hy;
+    int vx, vy, vh, hy;
     if (!ui_window_has_scroll(w)) {
         return 0;
     }
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    vx = w->x + w->w - UI_FRAME - UI_SCROLL_W;
+    (void)cy;
+    ui_vscroll_rect(w, &vx, &vy, &vh);
     hy = w->y + w->h - UI_FRAME - UI_SCROLL_W;
-    if (ui_in_rect(mx, my, vx, cy, UI_SCROLL_W, ch + UI_SCROLL_W)) {
+    if (ui_in_rect(mx, my, vx, vy, UI_SCROLL_W, vh + UI_SCROLL_W)) {
         return 1;
     }
     if (ui_in_rect(mx, my, cx, hy, cw + UI_SCROLL_W, UI_SCROLL_W)) {

@@ -383,6 +383,131 @@ title_hline(int x1, int x2, int y)
     }
 }
 
+static int
+info_font_width(const char *s)
+{
+    if (s == NULL || s[0] == '\0') {
+        return 0;
+    }
+    return GrFontStringWidth(&GrFont_PC6x8, s, (int)strlen(s), GR_BYTE_TEXT);
+}
+
+static void
+copy_span(char *dst, int n, const char *s, int len)
+{
+    if (n < 1) {
+        return;
+    }
+    if (len < 0) {
+        len = 0;
+    }
+    if (len >= n) {
+        len = n - 1;
+    }
+    if (len > 0) {
+        memcpy(dst, s, (size_t)len);
+    }
+    dst[len] = '\0';
+}
+
+/* "left" alone, or "left\tcenter\tright" for the folder counts. */
+static int
+split_info(const char *src, char *left, char *mid, char *right, int n)
+{
+    const char *t1;
+    const char *t2;
+
+    left[0] = '\0';
+    mid[0] = '\0';
+    right[0] = '\0';
+    if (src == NULL || src[0] == '\0') {
+        return 0;
+    }
+    t1 = strchr(src, '\t');
+    if (t1 == NULL) {
+        copy_span(left, n, src, (int)strlen(src));
+        return 1;
+    }
+    t2 = strchr(t1 + 1, '\t');
+    if (t2 == NULL) {
+        copy_span(left, n, src, (int)strlen(src));
+        return 1;
+    }
+    copy_span(left, n, src, (int)(t1 - src));
+    copy_span(mid, n, t1 + 1, (int)(t2 - (t1 + 1)));
+    copy_span(right, n, t2 + 1, (int)strlen(t2 + 1));
+    return 3;
+}
+
+static void
+draw_info_text(int x, int y, int x1, int y1, int x2, int y2, const char *s)
+{
+    if (s == NULL || s[0] == '\0' || x1 > x2 || y1 > y2) {
+        return;
+    }
+    GrSetClipBox(x1, y1, x2, y2);
+    ui_text_font(&GrFont_PC6x8, x, y, s, GrBlack(), GrWhite());
+}
+
+/*
+ * Counts sit in the white band. "items" stays at the left pad. "in disk"
+ * is centered on the window. "available" is inset the same pad from the
+ * right edge. Two 1 px rules with a 1 px gap close the band.
+ */
+static void
+draw_info_strip(UiWindow *w, int tx1, int tx2, int info_y)
+{
+    char left[80];
+    char mid[80];
+    char right[80];
+    int band, ty, lw, mw, rw, lx, mx, rx;
+    int rule_a, rule_b;
+    int pad, gap, c1, c2, rclip;
+
+    pad = 8;
+    gap = 4;
+    band = UI_INFOSTRIP_H - 3;
+    ui_fill_white(tx1 + 1, info_y, tx2 - 1, info_y + UI_INFOSTRIP_H - 1);
+    rule_a = info_y + band;
+    rule_b = info_y + UI_INFOSTRIP_H - 1;
+    GrLine(tx1, rule_a, tx2, rule_a, GrBlack());
+    GrLine(tx1, rule_b, tx2, rule_b, GrBlack());
+
+    if (split_info(w->info_text, left, mid, right, 80) == 0) {
+        return;
+    }
+    /* PC6x8 ink is 7 px inside an 8 px cell. Five px under the title
+     * rule matches Files Window.png. */
+    ty = info_y + 5;
+    if (ty + 8 > info_y + band) {
+        ty = info_y + band - 8;
+    }
+    if (ty < info_y) {
+        ty = info_y;
+    }
+    lw = info_font_width(left);
+    mw = info_font_width(mid);
+    rw = info_font_width(right);
+    lx = tx1 + pad;
+    rx = tx2 - pad - rw + 1;
+    mx = tx1 + (w->w - mw) / 2;
+    rclip = tx2 - 1;
+    if (right[0] != '\0' && rx - gap > lx) {
+        rclip = rx - gap;
+    }
+    draw_info_text(lx, ty, tx1 + 1, info_y, rclip, info_y + band - 1, left);
+    draw_info_text(rx, ty, rx, info_y, tx2 - 1, info_y + band - 1, right);
+    c1 = lx + lw + gap;
+    c2 = (right[0] != '\0') ? (rx - gap) : (tx2 - pad);
+    if (left[0] == '\0') {
+        c1 = tx1 + 1;
+    }
+    if (c1 <= c2) {
+        draw_info_text(mx, ty, c1, info_y, c2, info_y + band - 1, mid);
+    }
+    GrResetClipBox();
+}
+
 /*
  * Active title pinstripes from Multiple Files Window.png.
  * Six 1 px lines, one white pixel apart, the first on the close-box top
@@ -468,12 +593,7 @@ ui_draw_window_chrome(UiWindow *w, int active)
 
     if (w->has_info) {
         info_y = ty1 + UI_FRAME + UI_TITLEBAR_H;
-        ui_fill_white(tx1 + 1, info_y, tx2 - 1, info_y + UI_INFOSTRIP_H - 1);
-        GrBox(tx1, info_y, tx2, info_y + UI_INFOSTRIP_H, GrBlack());
-        if (w->info_text[0]) {
-            ui_text_font(&GrFont_PC8x8, tx1 + 8, info_y + 4, w->info_text,
-                         GrBlack(), GrWhite());
-        }
+        draw_info_strip(w, tx1, tx2, info_y);
     }
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);

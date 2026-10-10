@@ -7,6 +7,8 @@
 #define UI_SCREEN_H          GrScreenY()
 #define UI_MENUBAR_H         20
 #define UI_MENU_PAD_X        8
+/* Title highlight hangs this far past the glyphs. The pulldown shares that left edge. */
+#define UI_MENU_HILITE_PAD   4
 #define UI_TITLEBAR_H        19
 #define UI_CLOSEBOX          11
 /* Inner edge of the frame, then 1 px gap, 6 px stripe, 1 px gap. */
@@ -17,7 +19,9 @@
 /* Bottom edge lands on the fourth title pinstripe. */
 #define UI_ZOOMBOX_INNER_H   7
 #define UI_ZOOM_MARGIN       2
-#define UI_INFOSTRIP_H       16
+/* 17 px of counts under the title rule, then black / white / black.
+ * Files Window.png. The lower rule is the vertical scrollbar's top edge. */
+#define UI_INFOSTRIP_H       20
 #define UI_SCROLL_W          16
 #define UI_GROWBOX           16
 #define UI_ARROW             16
@@ -26,6 +30,10 @@
 #define UI_WINDOW_MIN_H      80
 #define UI_ICON              32
 #define UI_ICON_LABEL_H      24
+/* Gap under the bitmap, then space inside the label on every side. */
+#define UI_ICON_LABEL_GAP    4
+#define UI_ICON_LABEL_PAD_X  4
+#define UI_ICON_LABEL_PAD_Y  2
 #define UI_ICON_GRID_W       80
 #define UI_ICON_GRID_H       64
 #define UI_DESK_RIGHT        24

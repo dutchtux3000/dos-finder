@@ -19,7 +19,8 @@ ui_draw_desktop_layer(void)
             }
             ui_icon_blit(ui->desk[i].x, ui->desk[i].y, ui->desk[i].icon, inv);
             lx = ui->desk[i].x + UI_ICON / 2;
-            ui_draw_label(lx, ui->desk[i].y + UI_ICON + 2, ui->desk[i].label, inv);
+            ui_draw_label(lx, ui->desk[i].y + UI_ICON + UI_ICON_LABEL_GAP,
+                          ui->desk[i].label, inv);
         }
     }
 }

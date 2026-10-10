@@ -63,7 +63,7 @@ ui_menu_hit_title(int mx, int my)
     for (i = 0; i < ui->nmenus; i++) {
         x = title_x(i);
         w = title_w(&ui->menus[i]);
-        if (mx >= x - 4 && mx < x + w + 4) {
+        if (mx >= x - UI_MENU_HILITE_PAD && mx < x + w + UI_MENU_HILITE_PAD) {
             return i;
         }
     }
@@ -109,7 +109,8 @@ ui_menu_pulldown_rect(int idx, int *x, int *y, int *w, int *h)
 {
     UiState *ui;
     ui = ui_get();
-    *x = title_x(idx);
+    /* Menu.png: the panel's left border is the title highlight's left edge. */
+    *x = title_x(idx) - UI_MENU_HILITE_PAD;
     *y = UI_MENUBAR_H;
     *w = pulldown_width(&ui->menus[idx]);
     *h = pulldown_height(&ui->menus[idx]);
@@ -128,7 +129,8 @@ ui_draw_menubar(void)
         w = title_w(&ui->menus[i]);
         invert = (ui->menu_open == i);
         if (invert) {
-            GrFilledBox(x - 4, 1, x + w + 3, UI_MENUBAR_H - 2, GrBlack());
+            GrFilledBox(x - UI_MENU_HILITE_PAD, 1,
+                        x + w + UI_MENU_HILITE_PAD - 1, UI_MENUBAR_H - 2, GrBlack());
         }
         if (ui->menus[i].apple) {
             ui_draw_df_glyph(x, 4, invert);

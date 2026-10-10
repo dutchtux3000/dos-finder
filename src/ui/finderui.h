@@ -242,6 +242,7 @@ void ui_draw_pulldown(void);
 void ui_draw_dialog(void);
 void ui_draw_window_chrome(UiWindow *w, int active);
 void ui_draw_scrollbars(UiWindow *w);
+void ui_vscroll_rect(const UiWindow *w, int *x, int *y, int *h);
 
 void ui_text(int x, int y, const char *s, GrColor fg, GrColor bg);
 void ui_text_font(GrFont *font, int x, int y, const char *s, GrColor fg, GrColor bg);

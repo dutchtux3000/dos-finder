@@ -125,17 +125,19 @@ ui_draw_label(int cx, int y, const char *s, int selected)
 {
     char l1[16], l2[16];
     const char *sp;
-    int n, cut, w1, w2, w, x1, y1, x2, y2, lines;
+    int n, cut, w1, w2, w, x1, y1, x2, y2, lines, cw;
     GrColor fg, bg;
 
     if (s == NULL) {
         return;
     }
+    /* Same 6x8 face as the folder info strip. Height stays 8. */
+    cw = 6;
     n = (int)strlen(s);
     l1[0] = '\0';
     l2[0] = '\0';
     lines = 1;
-    if (n * 8 > UI_ICON_GRID_W) {
+    if (n * cw > UI_ICON_GRID_W) {
         /* First space so "C: (MS-DOS)" wraps as "C:" / "(MS-DOS)". */
         sp = strchr(s, ' ');
         if (sp && (sp - s) < 15 && (n - (int)(sp - s) - 1) < 15) {
@@ -146,7 +148,10 @@ ui_draw_label(int cx, int y, const char *s, int selected)
             l2[15] = '\0';
             lines = 2;
         } else {
-            cut = 8;
+            cut = UI_ICON_GRID_W / cw;
+            if (cut > 15) {
+                cut = 15;
+            }
             if (cut > n) {
                 cut = n;
             }
@@ -162,13 +167,13 @@ ui_draw_label(int cx, int y, const char *s, int selected)
         strncpy(l1, s, 15);
         l1[15] = '\0';
     }
-    w1 = (int)strlen(l1) * 8;
-    w2 = (int)strlen(l2) * 8;
+    w1 = (int)strlen(l1) * cw;
+    w2 = (int)strlen(l2) * cw;
     w = w1 > w2 ? w1 : w2;
-    x1 = cx - w / 2 - 2;
-    y1 = y - 1;
-    x2 = cx + w / 2 + 1;
-    y2 = y + lines * 8 + 1;
+    x1 = cx - w / 2 - UI_ICON_LABEL_PAD_X;
+    y1 = y - UI_ICON_LABEL_PAD_Y;
+    x2 = cx + w / 2 + UI_ICON_LABEL_PAD_X - 1;
+    y2 = y + lines * 8 + UI_ICON_LABEL_PAD_Y - 1;
     if (x2 > UI_SCREEN_W - 1) {
         cut = x2 - (UI_SCREEN_W - 1);
         x1 -= cut;
@@ -182,12 +187,12 @@ ui_draw_label(int cx, int y, const char *s, int selected)
     }
     fg = selected ? GrWhite() : GrBlack();
     bg = selected ? GrBlack() : GrWhite();
-    if (selected) {
-        GrFilledBox(x1, y1, x2, y2, GrBlack());
-    }
-    ui_text_font(&GrFont_PC8x8, cx - w1 / 2, y, l1, fg, bg);
+    /* Same margin when the caption is not selected, so the desktop
+     * dither does not sit against the letters. */
+    GrFilledBox(x1, y1, x2, y2, bg);
+    ui_text_font(&GrFont_PC6x8, cx - w1 / 2, y, l1, fg, bg);
     if (lines == 2) {
-        ui_text_font(&GrFont_PC8x8, cx - w2 / 2, y + 8, l2, fg, bg);
+        ui_text_font(&GrFont_PC6x8, cx - w2 / 2, y + 8, l2, fg, bg);
     }
 }
 

@@ -584,7 +584,7 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_ZOOMBOX_INNER_W` | 7 | inner square width; shares outer top-left |
 | `UI_ZOOMBOX_INNER_H` | 7 | inner square height; bottom edge is the fourth pinstripe |
 | `UI_ZOOM_MARGIN` | 2 | inset around a maximized window, below the menu bar |
-| `UI_INFOSTRIP_H` | 16 | “6 items    720K in disk    65K available” |
+| `UI_INFOSTRIP_H` | 20 | counts in `PC6x8`, then black / white / black under the text |
 | `UI_SCROLL_W` | 16 | classic Mac scrollbar thickness |
 | `UI_GROWBOX` | 16 | overlaps both scrollbars at bottom-right |
 | `UI_ARROW` | 16 | scrollbar arrow button is 16×16 |
@@ -664,7 +664,7 @@ MGRX `GrBitmap` patterns are **always 8 pixels wide**. Heights are ours.
 
 ### Font strategy
 
-v1: **MGRX built-in** `GrFont_PC8x14` for menus, titles, dialogs, and icon labels. `GrFont_PC8x8` is allowed inside the info strip and tight dialogs if 14px does not fit. Set `GrSetDefaultFont(&GrFont_PC8x14)` at startup.
+v1: **MGRX built-in** `GrFont_PC8x14` for menus, titles, and dialogs. `GrFont_PC8x8` is allowed in tight dialogs if 14px does not fit. Icon captions, list-view rows, and the folder info strip use `GrFont_PC6x8`. List headers stay `PC8x8`. Set `GrSetDefaultFont(&GrFont_PC8x14)` at startup.
 
 A Chicago-like proportional bitmap converted to MGRX `.fnt` (`GrLoadFont`, `GrDumpGrxFont` / FEdit / [GrxFntConv](https://github.com/SuperIlu/GrxFntConv)) is a **follow-up**, not a Step 2 blocker (Key Decision 28). **Do not** copy Apple’s Chicago from a ROM dump or from copyrighted font files.
 
@@ -884,7 +884,7 @@ Grow box occupies the 16×16 at `(x+w-UI_FRAME-16, y+h-UI_FRAME-16)` **on top of
 
 Menu bar is always 640×20 at (0,0), white, 1px black bottom rule, titles in black. The Apple-position glyph is left-most.
 
-Press on a title: invert the title (black pill, white text) as in Menu.png “File”, open a white panel below it with 1px black border and a 2px black drop shadow (draw shadow rect offset first). Items: 16px row, 8px left pad, shortcut column right-aligned. Separator: 1px black horizontal rule with 1px white above/below inside `UI_MENU_SEP_H`. Disabled items: dotted/gray (pattern). Highlight: invert the item row while tracking (`GREV_MMOVE`). Release on an enabled item → fire `command`. Release outside → cancel.
+Press on a title: invert the title (black pill, white text) as in Menu.png “File”, open a white panel directly under that pill (left edges aligned) with 1px black border and a 2px black drop shadow (draw shadow rect offset first). Items: 16px row, 8px left pad, shortcut column right-aligned. Separator: 1px black horizontal rule with 1px white above/below inside `UI_MENU_SEP_H`. Disabled items: dotted/gray (pattern). Highlight: invert the item row while tracking (`GREV_MMOVE`). Release on an enabled item → fire `command`. Release outside → cancel.
 
 Keyboard: **Ctrl+letter still fires while a pulldown is open** (classic Mac Command-key works during menus); the menu then closes. Alt (no Ctrl) focuses the menu bar: **Alt opens Apple menu index 0**, Left/Right walk. Esc closes. Disabled-item invoke → `plat_beep()`, no command.
 
@@ -1052,7 +1052,7 @@ Info strip format (Files Window.png):
 6 items        720K in disk        65K available
 ```
 
-Left / center / right. Update on refresh. “items” counts entries in the model, not selection.
+Left / center / right, each anchored on its own (`items` at the left pad, `in disk` on the window center, `available` at the same pad from the right edge). Font is `GrFont_PC6x8`. Under the text, two 1 px rules with a 1 px white gap span the window; the lower rule is the vertical scrollbar’s top edge. Update on refresh. “items” counts entries in the model, not selection.
 
 One window per folder path. Opening an already-open folder raises it. View mode is **per window** (not global); default `view=0` (icon).
 
