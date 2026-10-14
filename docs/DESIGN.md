@@ -1049,7 +1049,7 @@ Press on an icon (desktop or folder window):
 Info strip format (Files Window.png):
 
 ```
-6 items        720K in disk        65K available
+6 items        720.00K in disk        65.00K available
 ```
 
 Left / center / right, each anchored on its own (`items` at the left pad, `in disk` on the window center, `available` at the same pad from the right edge). Font is `GrFont_PC6x8`. Under the text, two 1 px rules with a 1 px white gap span the window; the lower rule is the vertical scrollbar’s top edge. Update on refresh. “items” counts entries in the model, not selection.

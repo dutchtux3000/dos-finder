@@ -83,8 +83,9 @@ int  fs_list_dir(const char *logical, FolderEntry *ents, int max, int *n);
 int  fs_join(char *out, int n, const char *dir, const char *name);
 int  fs_parent(const char *path, char *out, int n);
 int  fs_basename(const char *path, char *out, int n);
-/* 1024-based, truncated. bytes: "123", "4K", "2MB", "1GB", "3TB".
- * kb is already kilobytes: "512K", "4MB", "1GB", "2TB". buf holds the text. */
+/* 1024-based. Bytes stay whole ("123", "1023"). KB and up show two digits
+ * after the decimal, truncated ("1.50K", "2.00MB", "1.00GB", "3.99TB").
+ * kb is already kilobytes ("0.00K", "512.00K", "1.00MB"). buf holds the text. */
 void fs_format_size(unsigned long bytes, char *buf, int n);
 void fs_format_k(unsigned long kb, char *buf, int n);
 int  fs_is_text_name(const char *name);

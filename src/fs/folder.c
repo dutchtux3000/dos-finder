@@ -322,11 +322,14 @@ fs_is_dir(const char *logical)
     return S_ISDIR(st.st_mode) ? 1 : 0;
 }
 
-/* unit 0 is bytes, then K, MB, GB, TB. Divide until the count fits one step. */
+/* unit 0 is bytes, then K, MB, GB, TB.
+ * Bytes stay a whole number. KB and up show two digits after the decimal,
+ * truncated. Two remainder steps keep that hundredth exact on 32-bit longs. */
 static void
 format_scaled(unsigned long amount, int unit, char *tmp)
 {
     static const char *suffix[] = { "", "K", "MB", "GB", "TB" };
+    unsigned long rem_hi, rem_lo, sub, frac;
 
     if (unit < 0) {
         unit = 0;
@@ -334,15 +337,21 @@ format_scaled(unsigned long amount, int unit, char *tmp)
     if (unit > 4) {
         unit = 4;
     }
+    rem_hi = 0;
+    rem_lo = 0;
     while (unit < 4 && amount >= 1024ul) {
+        rem_lo = rem_hi;
+        rem_hi = amount % 1024ul;
         amount /= 1024ul;
         unit++;
     }
     if (unit == 0) {
         sprintf(tmp, "%lu", amount);
-    } else {
-        sprintf(tmp, "%lu%s", amount, suffix[unit]);
+        return;
     }
+    sub = rem_hi * 1024ul + rem_lo;
+    frac = (sub * 100ul) / (1024ul * 1024ul);
+    sprintf(tmp, "%lu.%02lu%s", amount, frac, suffix[unit]);
 }
 
 static void

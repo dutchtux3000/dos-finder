@@ -197,53 +197,55 @@ test_format_size(void)
     fs_format_size(1023, buf, (int)sizeof(buf));
     expect_fmt("1023", buf, "1023 bytes");
     fs_format_size(1024, buf, (int)sizeof(buf));
-    expect_fmt("1K", buf, "1K");
+    expect_fmt("1.00K", buf, "1.00K");
     fs_format_size(1536, buf, (int)sizeof(buf));
-    expect_fmt("1K", buf, "1.5K truncates");
+    expect_fmt("1.50K", buf, "1.50K");
+    fs_format_size(2000, buf, (int)sizeof(buf));
+    expect_fmt("1.95K", buf, "1.95K truncates");
     fs_format_size(1024ul * 1024ul - 1ul, buf, (int)sizeof(buf));
-    expect_fmt("1023K", buf, "just under 1MB");
+    expect_fmt("1023.99K", buf, "just under 1MB");
     fs_format_size(1024ul * 1024ul, buf, (int)sizeof(buf));
-    expect_fmt("1MB", buf, "1MB");
+    expect_fmt("1.00MB", buf, "1.00MB");
     fs_format_size(1536ul * 1024ul, buf, (int)sizeof(buf));
-    expect_fmt("1MB", buf, "1.5MB truncates");
+    expect_fmt("1.50MB", buf, "1.50MB");
     fs_format_size(1024ul * 1024ul * 1024ul - 1ul, buf, (int)sizeof(buf));
-    expect_fmt("1023MB", buf, "just under 1GB");
+    expect_fmt("1023.99MB", buf, "just under 1GB");
     fs_format_size(1024ul * 1024ul * 1024ul, buf, (int)sizeof(buf));
-    expect_fmt("1GB", buf, "1GB");
+    expect_fmt("1.00GB", buf, "1.00GB");
     b = 1024ul * 1024ul * 1024ul;
     b *= 1024ul;
     if (b != 0) {
         fs_format_size(b - 1ul, buf, (int)sizeof(buf));
-        expect_fmt("1023GB", buf, "just under 1TB");
+        expect_fmt("1023.99GB", buf, "just under 1TB");
         fs_format_size(b, buf, (int)sizeof(buf));
-        expect_fmt("1TB", buf, "1TB");
+        expect_fmt("1.00TB", buf, "1.00TB");
         fs_format_size(b + b, buf, (int)sizeof(buf));
-        expect_fmt("2TB", buf, "2TB");
+        expect_fmt("2.00TB", buf, "2.00TB");
     }
     fs_format_size(4294967295ul, buf, (int)sizeof(buf));
-    expect_fmt("3GB", buf, "4GB-1 truncates to 3GB");
+    expect_fmt("3.99GB", buf, "4GB-1 is 3.99GB");
 
     fs_format_k(0, buf, (int)sizeof(buf));
-    expect_fmt("0K", buf, "0K");
+    expect_fmt("0.00K", buf, "0.00K");
     fs_format_k(1023, buf, (int)sizeof(buf));
-    expect_fmt("1023K", buf, "1023K");
+    expect_fmt("1023.00K", buf, "1023.00K");
     fs_format_k(1024, buf, (int)sizeof(buf));
-    expect_fmt("1MB", buf, "1024K is 1MB");
+    expect_fmt("1.00MB", buf, "1024K is 1.00MB");
     fs_format_k(999999ul, buf, (int)sizeof(buf));
-    expect_fmt("976MB", buf, "999999K is 976MB");
+    expect_fmt("976.56MB", buf, "999999K is 976.56MB");
     fs_format_k(1000000ul, buf, (int)sizeof(buf));
-    expect_fmt("976MB", buf, "former ****K threshold");
+    expect_fmt("976.56MB", buf, "1000000K is 976.56MB");
     fs_format_k(1024ul * 1024ul, buf, (int)sizeof(buf));
-    expect_fmt("1GB", buf, "1GB of kilobytes");
+    expect_fmt("1.00GB", buf, "1.00GB of kilobytes");
     fs_format_k(1024ul * 1024ul * 1024ul, buf, (int)sizeof(buf));
-    expect_fmt("1TB", buf, "1TB of kilobytes");
+    expect_fmt("1.00TB", buf, "1.00TB of kilobytes");
 
     fs_format_size(2048, buf, 1);
     expect_fmt("", buf, "short buffer stays empty");
-    fs_format_size(2048, buf, 3);
-    expect_fmt("2K", buf, "2K fits in 3");
-    fs_format_size(5ul * 1024ul * 1024ul, buf, 4);
-    expect_fmt("5MB", buf, "5MB fits in 4");
+    fs_format_size(2048, buf, 6);
+    expect_fmt("2.00K", buf, "2.00K fits in 6");
+    fs_format_size(5ul * 1024ul * 1024ul, buf, 7);
+    expect_fmt("5.00MB", buf, "5.00MB fits in 7");
 }
 
 static void
