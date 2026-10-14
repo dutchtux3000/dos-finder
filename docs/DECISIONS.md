@@ -46,7 +46,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 21. **Icon drag-and-drop is primary copy/move.** 4 px threshold; unselected-first; move same volume / copy across; Ctrl=copy; Trash=delete after Confirm. Empty desktop drops into `DESKTOP` (KD 29).
 
-22. **File menu visual delta.** Chrome/metrics match `Menu.png`, not item-for-item. DOS extras: Rename… after Duplicate; Copy To… / Move To… / Delete… appended. Get Privileges / Page Setup / Print Catalog omitted. **Quit** is on the Apple menu under About (separator above), not File; Confirm before exit.
+22. **File menu visual delta.** Chrome/metrics match `Menu.png`, not item-for-item. DOS extras: New text file after New Folder (empty untitled text document; no shortcut); Rename… after Duplicate; Copy To… / Move To… / Delete… appended. Get Privileges / Page Setup / Print Catalog omitted. **Quit** is on the Apple menu under About (separator above), not File; Confirm before exit.
 
 23. **Editor text is 8-bit CP437.**
 

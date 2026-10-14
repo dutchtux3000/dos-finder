@@ -57,6 +57,7 @@ menus_build_finder(void)
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "File");
     add_item(m, "New Folder", GrKey_Control_N, 'N', 0, CMD_NEW_FOLDER);
+    add_item(m, "New text file", 0, 0, 0, CMD_NEW_DOC);
     add_item(m, "Open", GrKey_Control_O, 'O', 0, CMD_OPEN);
     add_item(m, "Print", 0, 0, 1, CMD_PRINT);
     add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);

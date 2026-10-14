@@ -301,6 +301,8 @@ handle_mouse_down(int mx, int my, long t, int shift)
     g_ui.active_win = -1;
     if (!shift) {
         desk_select(-1, 0);
+    } else {
+        ui_mark_dirty();
     }
 }
 

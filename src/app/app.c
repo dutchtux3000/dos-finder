@@ -110,7 +110,7 @@ front_folder(void)
 {
     UiState *ui;
     ui = ui_get();
-    /* Do not call ui_window_front() here: it overwrites desktop focus. */
+    /* active_win == -1 is the desktop. Do not replace it with top z-order. */
     return folder_at(ui->active_win);
 }
 

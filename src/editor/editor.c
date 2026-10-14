@@ -384,10 +384,17 @@ editor_draw(UiWindow *w)
         }
     }
     if (lo == hi) {
-        x = cx + col * ED_CHW - d->scroll_x;
-        y = cy + row * ED_CHH - d->scroll_y;
-        if (x >= cx && x < cx + cw && y >= cy && y + ED_CHH <= cy + ch + ED_CHH) {
-            GrVLine(x, y, y + ED_CHH - 2, GrBlack());
+        UiState *ui;
+        int focused;
+        ui = ui_get();
+        focused = ui->active_win >= 0 && ui->active_win < UI_MAX_WINDOWS
+            && &ui->windows[ui->active_win] == w;
+        if (focused) {
+            x = cx + col * ED_CHW - d->scroll_x;
+            y = cy + row * ED_CHH - d->scroll_y;
+            if (x >= cx && x < cx + cw && y >= cy && y + ED_CHH <= cy + ch + ED_CHH) {
+                GrVLine(x, y, y + ED_CHH - 2, GrBlack());
+            }
         }
     }
 }

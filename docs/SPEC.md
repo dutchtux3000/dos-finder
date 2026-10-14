@@ -80,7 +80,7 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 
 ## In-scope operations
 
-Open Folder/Drive, New Folder, Duplicate, Rename (one item, prompt), Copy (drag or Copy To…), Move (drag or Move To…), Delete (menu or Trash drop), list view, keyboard icon walking, Open/Save dialogs (PR13), view/edit text, About.
+Open Folder/Drive, New Folder, New text file (empty untitled text document), Duplicate, Rename (one item, prompt), Copy (drag or Copy To…), Move (drag or Move To…), Delete (menu or Trash drop), list view, keyboard icon walking, Open/Save dialogs (PR13), view/edit text, About.
 
 ## Out-of-scope operations
 

@@ -184,6 +184,16 @@ ui_window_front(void)
     UiState *ui;
     int i, best, z;
     ui = ui_get();
+    if (ui->active_win >= 0 && ui->active_win < UI_MAX_WINDOWS
+        && ui->windows[ui->active_win].in_use) {
+        return ui->active_win;
+    }
+    /* Desktop focus. A click on the desktop sets this to -1 while a
+       document can still be the top z-order window. Leave it alone so
+       the menu bar and keys follow the desktop. */
+    if (ui->active_win < 0) {
+        return -1;
+    }
     best = -1;
     z = -1;
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
@@ -633,8 +643,11 @@ ui_draw_windows(void)
             }
         }
     }
-    front = (n > 0) ? order[n - 1] : -1;
-    ui->active_win = front;
+    /* Focus, not z-order. Desktop focus leaves every title inactive. */
+    front = ui->active_win;
+    if (front < 0 || front >= UI_MAX_WINDOWS || !ui->windows[front].in_use) {
+        front = -1;
+    }
     for (i = 0; i < n; i++) {
         ui_draw_window_chrome(&ui->windows[order[i]], order[i] == front);
     }
