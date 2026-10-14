@@ -12,6 +12,18 @@ void boot_end(void);
 void app_request_quit(void);
 int  app_should_quit(void);
 int  app_open_folder(const char *logical, int x, int y);
+/* Scroll the front list-view folder so the primary row stays visible. */
+void app_list_reveal(void);
+/* Fully visible list rows under the header. At least 1. */
+int  app_list_page_rows(void);
+/* Shift list scroll by delta rows. The highlight stays put on screen. */
+void app_list_scroll_rows(int delta);
+/* Scroll the front icon-view folder so the primary icon stays visible. */
+void app_icon_reveal(void);
+/* Icons in one screen: visible grid rows times columns. At least 1. */
+int  app_icon_page_items(void);
+/* Shift icon scroll by the grid rows between the two indexes. */
+void app_icon_scroll_items(int old_idx, int new_idx);
 void app_open_entry(FolderModel *m, int idx);
 void app_refresh_folders(void);
 void app_open_desk_icon(int idx);

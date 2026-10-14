@@ -864,6 +864,80 @@ app_sync_menus(void)
     }
 }
 
+/* Linux sends Shift+Home/End/Page as their own keys. DOS sets GRKBS_SHIFT. */
+static int
+map_nav_key(int k, int *shift)
+{
+    if (k == GrKey_Shift_PageUp) {
+        *shift = 1;
+        return GrKey_PageUp;
+    }
+    if (k == GrKey_Shift_PageDown) {
+        *shift = 1;
+        return GrKey_PageDown;
+    }
+    if (k == GrKey_Shift_Home) {
+        *shift = 1;
+        return GrKey_Home;
+    }
+    if (k == GrKey_Shift_End) {
+        *shift = 1;
+        return GrKey_End;
+    }
+    return k;
+}
+
+static int
+folder_nav_key(int k)
+{
+    return k == GrKey_Left || k == GrKey_Right
+        || k == GrKey_Up || k == GrKey_Down
+        || k == GrKey_PageUp || k == GrKey_PageDown
+        || k == GrKey_Home || k == GrKey_End;
+}
+
+static void
+folder_select(FolderModel *m, int idx, int shift, int list_range)
+{
+    int i, a, b, t;
+
+    if (idx < 0 || idx >= m->n) {
+        return;
+    }
+    if (shift && list_range) {
+        a = m->anchor >= 0 ? m->anchor : idx;
+        b = idx;
+        if (a > b) {
+            t = a;
+            a = b;
+            b = t;
+        }
+        for (i = 0; i < m->n; i++) {
+            m->ents[i].selected = (i >= a && i <= b);
+        }
+        m->primary = idx;
+    } else if (shift) {
+        m->ents[idx].selected = 1;
+        m->primary = idx;
+    } else {
+        fs_model_clear_sel(m);
+        m->ents[idx].selected = 1;
+        m->primary = idx;
+        m->anchor = idx;
+    }
+    app_deselect_desktop();
+}
+
+static void
+reveal_folder(FolderModel *m)
+{
+    if (m->view == 1) {
+        app_list_reveal();
+    } else {
+        app_icon_reveal();
+    }
+}
+
 static int
 neighbor_icon(FolderModel *m, int idx, int dx, int dy)
 {
@@ -907,7 +981,7 @@ app_handle_key(GrEvent *ev)
 {
     FolderModel *m;
     UiState *ui;
-    int k, shift, idx, i;
+    int k, shift, idx, i, page, prev;
     k = (int)ev->p1;
     shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
     if (k == GrKey_Escape || k == 27) {
@@ -921,49 +995,133 @@ app_handle_key(GrEvent *ev)
     m = front_folder();
     ui = ui_get();
     if (m) {
+        k = map_nav_key(k, &shift);
         idx = m->primary;
-        if (idx < 0 && m->n > 0 && (k == GrKey_Left || k == GrKey_Right
-            || k == GrKey_Up || k == GrKey_Down)) {
-            idx = 0;
+        if (idx < 0 && m->n > 0 && folder_nav_key(k)) {
+            idx = (k == GrKey_End) ? m->n - 1 : 0;
             fs_model_clear_sel(m);
             app_deselect_desktop();
-            m->ents[0].selected = 1;
-            m->primary = 0;
-            m->anchor = 0;
+            m->ents[idx].selected = 1;
+            m->primary = idx;
+            m->anchor = idx;
+            reveal_folder(m);
             ui_mark_dirty();
             return;
         }
         if (m->view == 1) {
+            if (idx < 0) {
+                return;
+            }
             if (k == GrKey_Left) {
                 k = GrKey_Up;
             }
             if (k == GrKey_Right) {
                 k = GrKey_Down;
             }
-            if (k == GrKey_Up && idx > 0) {
+            prev = idx;
+            if (k == GrKey_Home) {
+                if (idx == 0) {
+                    app_list_reveal();
+                    ui_mark_dirty();
+                    return;
+                }
+                idx = 0;
+            } else if (k == GrKey_End) {
+                if (idx + 1 >= m->n) {
+                    app_list_reveal();
+                    ui_mark_dirty();
+                    return;
+                }
+                idx = m->n - 1;
+            } else if (k == GrKey_PageUp || k == GrKey_PageDown) {
+                page = app_list_page_rows();
+                if (k == GrKey_PageUp) {
+                    if (idx == 0) {
+                        app_list_reveal();
+                        ui_mark_dirty();
+                        return;
+                    }
+                    idx -= page;
+                    if (idx < 0) {
+                        idx = 0;
+                    }
+                } else if (idx + 1 >= m->n) {
+                    app_list_reveal();
+                    ui_mark_dirty();
+                    return;
+                } else {
+                    idx += page;
+                    if (idx >= m->n) {
+                        idx = m->n - 1;
+                    }
+                }
+            } else if (k == GrKey_Up && idx > 0) {
                 idx--;
             } else if (k == GrKey_Down && idx + 1 < m->n) {
                 idx++;
+            } else if (k != GrKey_Up && k != GrKey_Down) {
+                return;
             } else {
+                /* Already at the end. Bring that row back into the body. */
+                app_list_reveal();
+                ui_mark_dirty();
                 return;
             }
-            if (shift) {
-                int a = m->anchor >= 0 ? m->anchor : idx;
-                int b = idx, t, j;
-                if (a > b) {
-                    t = a; a = b; b = t;
-                }
-                for (j = 0; j < m->n; j++) {
-                    m->ents[j].selected = (j >= a && j <= b);
-                }
-                m->primary = idx;
-            } else {
-                fs_model_clear_sel(m);
-                m->ents[idx].selected = 1;
-                m->primary = idx;
-                m->anchor = idx;
+            folder_select(m, idx, shift, 1);
+            if (k == GrKey_PageUp || k == GrKey_PageDown) {
+                app_list_scroll_rows(idx - prev);
             }
-            app_deselect_desktop();
+            app_list_reveal();
+            ui_mark_dirty();
+            return;
+        }
+        if (idx < 0 || m->n <= 0) {
+            return;
+        }
+        prev = idx;
+        if (k == GrKey_Home || k == GrKey_End
+            || k == GrKey_PageUp || k == GrKey_PageDown) {
+            if (k == GrKey_Home) {
+                if (idx == 0) {
+                    app_icon_reveal();
+                    ui_mark_dirty();
+                    return;
+                }
+                idx = 0;
+            } else if (k == GrKey_End) {
+                if (idx + 1 >= m->n) {
+                    app_icon_reveal();
+                    ui_mark_dirty();
+                    return;
+                }
+                idx = m->n - 1;
+            } else if (k == GrKey_PageUp) {
+                if (idx == 0) {
+                    app_icon_reveal();
+                    ui_mark_dirty();
+                    return;
+                }
+                page = app_icon_page_items();
+                idx -= page;
+                if (idx < 0) {
+                    idx = 0;
+                }
+            } else if (idx + 1 >= m->n) {
+                app_icon_reveal();
+                ui_mark_dirty();
+                return;
+            } else {
+                page = app_icon_page_items();
+                idx += page;
+                if (idx >= m->n) {
+                    idx = m->n - 1;
+                }
+            }
+            folder_select(m, idx, shift, 0);
+            if (k == GrKey_PageUp || k == GrKey_PageDown) {
+                app_icon_scroll_items(prev, idx);
+            }
+            app_icon_reveal();
             ui_mark_dirty();
             return;
         }
@@ -981,13 +1139,8 @@ app_handle_key(GrEvent *ev)
                 return;
             }
             nidx = neighbor_icon(m, idx, dx, dy);
-            if (!shift) {
-                fs_model_clear_sel(m);
-                m->anchor = nidx;
-            }
-            m->ents[nidx].selected = 1;
-            m->primary = nidx;
-            app_deselect_desktop();
+            folder_select(m, nidx, shift, 0);
+            app_icon_reveal();
             ui_mark_dirty();
         }
         return;

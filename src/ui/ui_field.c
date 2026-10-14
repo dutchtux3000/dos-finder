@@ -418,7 +418,7 @@ ui_field_key(char *text, UiTextField *f, long k, int extend)
 void
 ui_field_draw(int x, int y, int w, int h, const char *text, const UiTextField *f)
 {
-    int i, n, tx, ty, lo, hi, selected, caret;
+    int i, n, tx, ty, lo, hi, selected, caret, focused;
     char chs[2];
     GrColor fg, bg;
 
@@ -431,10 +431,12 @@ ui_field_draw(int x, int y, int w, int h, const char *text, const UiTextField *f
     lo = 0;
     hi = 0;
     caret = 0;
+    focused = 0;
     if (f != NULL) {
         lo = field_lo(f);
         hi = field_hi(f);
         caret = f->caret;
+        focused = f->focused;
     }
     if (lo < 0) {
         lo = 0;
@@ -452,7 +454,7 @@ ui_field_draw(int x, int y, int w, int h, const char *text, const UiTextField *f
     ty = ui_field_text_y(y, h);
     chs[1] = '\0';
     for (i = 0; i < n; i++) {
-        selected = (hi > lo && i >= lo && i < hi);
+        selected = (focused && hi > lo && i >= lo && i < hi);
         fg = selected ? GrWhite() : GrBlack();
         bg = selected ? GrBlack() : GrWhite();
         if (selected) {
@@ -462,7 +464,7 @@ ui_field_draw(int x, int y, int w, int h, const char *text, const UiTextField *f
         ui_text_font(&GrFont_PC8x14, tx, ty, chs, fg, bg);
         tx += FIELD_CHW;
     }
-    if (lo == hi) {
+    if (focused && lo == hi) {
         tx = ui_field_text_x(x) + caret * FIELD_CHW;
         GrVLine(tx, ty, ty + FIELD_CHH - 2, GrBlack());
     }
@@ -479,6 +481,7 @@ ui_field_press(char *text, UiTextField *f, int mx, int my, int text_x,
     if (text == NULL || f == NULL) {
         return;
     }
+    f->focused = 1;
     ui = ui_get();
     n = (int)strlen(text);
     idx = field_col(mx, text_x, n);

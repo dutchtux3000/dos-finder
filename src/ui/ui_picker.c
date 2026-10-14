@@ -77,7 +77,9 @@ list_vis(const PickGeom *g)
 {
     int vis;
 
-    vis = g->lh / UI_PICKER_LIST_H;
+    /* Rows start 1px under the top border. Count only rows the draw loop
+     * paints in full, so the last file can scroll into that last slot. */
+    vis = (g->lh - 1) / UI_PICKER_LIST_H;
     if (vis < 1) {
         vis = 1;
     }
@@ -85,6 +87,7 @@ list_vis(const PickGeom *g)
 }
 
 static void clamp_top(UiFilePicker *p, int vis);
+static void save_name_from_list(UiFilePicker *p);
 
 static void
 reveal_sel(UiFilePicker *p, int vis)
@@ -237,6 +240,11 @@ reload_pick(void)
     g_pick_model = fs_model_acquire(ui->picker.dir);
     ui->picker.list_top = 0;
     ui->picker.list_sel = 0;
+    if (ui->picker.save_mode == 1
+        && (g_pick_model == NULL || g_pick_model->n <= 0)) {
+        /* An empty folder has no row to highlight. Keep the caret. */
+        ui->picker.name_field.focused = 1;
+    }
     ui_mark_dirty();
     ui_cursor_end_wait();
 }
@@ -661,7 +669,9 @@ ui_draw_picker(void)
             if (iy + UI_PICKER_LIST_H > g.ly + g.lh) {
                 break;
             }
-            if (row == p->list_sel) {
+            /* Save keeps one focus: the filename field, or this list. */
+            if (row == p->list_sel
+                && (p->save_mode != 1 || !p->name_field.focused)) {
                 ui_fill_black(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
                 ui_icon_blit16(g.lx + 4, iy, (e->attr & FS_ATTR_DIR) ? icon_folder() : icon_document(), 1);
                 GrSetClipBox(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
@@ -905,10 +915,14 @@ picker_press(int mx, int my, long time, int shift)
         vis = list_vis(&g);
         row = ui->picker.list_top + (my - g.ly) / UI_PICKER_LIST_H;
         if (row >= 0 && row < g_pick_model->n && row < ui->picker.list_top + vis) {
+            if (ui->picker.save_mode == 1) {
+                ui->picker.name_field.focused = 0;
+            }
             if (row == ui->picker.list_sel) {
                 enter_sel();
             } else {
                 ui->picker.list_sel = row;
+                save_name_from_list(&ui->picker);
                 ui_mark_dirty();
             }
         }
@@ -972,28 +986,230 @@ picker_pointer(GrEvent *ev)
     ui_cursor_update(mx, my);
 }
 
+static int
+list_nav_key(long k)
+{
+    return k == GrKey_Up || k == GrKey_Down
+        || k == GrKey_PageUp || k == GrKey_PageDown
+        || k == GrKey_Home || k == GrKey_End;
+}
+
+/* Up/Down step one row. Page Up/Down move by the fully visible rows and
+ * shift list_top by the same count so the highlight stays put. Home/End
+ * jump to the ends. The list is single-selection, so Shift does not extend.
+ * At the first or last row the key still reveals that row. */
 static void
-move_list(UiFilePicker *p, int dir)
+nav_list(UiFilePicker *p, long k)
 {
     PickGeom g;
+    int n, vis, idx, prev, page;
 
     if (g_pick_model == NULL) {
         return;
     }
-    if (dir < 0) {
-        if (p->list_sel <= 0) {
+    n = g_pick_model->n;
+    if (n <= 0) {
+        return;
+    }
+    pick_geom(p, &g);
+    vis = list_vis(&g);
+    idx = p->list_sel;
+    if (idx < 0 || idx >= n) {
+        idx = (k == GrKey_End) ? n - 1 : 0;
+        p->list_sel = idx;
+        reveal_sel(p, vis);
+        ui_mark_dirty();
+        return;
+    }
+    prev = idx;
+    if (k == GrKey_Home) {
+        if (idx == 0) {
+            reveal_sel(p, vis);
+            ui_mark_dirty();
             return;
         }
-        p->list_sel--;
+        idx = 0;
+    } else if (k == GrKey_End) {
+        if (idx + 1 >= n) {
+            reveal_sel(p, vis);
+            ui_mark_dirty();
+            return;
+        }
+        idx = n - 1;
+    } else if (k == GrKey_PageUp || k == GrKey_PageDown) {
+        page = vis;
+        if (page < 1) {
+            page = 1;
+        }
+        if (k == GrKey_PageUp) {
+            if (idx == 0) {
+                reveal_sel(p, vis);
+                ui_mark_dirty();
+                return;
+            }
+            idx -= page;
+            if (idx < 0) {
+                idx = 0;
+            }
+        } else if (idx + 1 >= n) {
+            reveal_sel(p, vis);
+            ui_mark_dirty();
+            return;
+        } else {
+            idx += page;
+            if (idx >= n) {
+                idx = n - 1;
+            }
+        }
+    } else if (k == GrKey_Up && idx > 0) {
+        idx--;
+    } else if (k == GrKey_Down && idx + 1 < n) {
+        idx++;
+    } else if (k == GrKey_Up || k == GrKey_Down) {
+        reveal_sel(p, vis);
+        ui_mark_dirty();
+        return;
     } else {
-        if (p->list_sel + 1 >= g_pick_model->n) {
-            return;
-        }
-        p->list_sel++;
+        return;
+    }
+    p->list_sel = idx;
+    if (k == GrKey_PageUp || k == GrKey_PageDown) {
+        p->list_top += idx - prev;
+    }
+    reveal_sel(p, vis);
+    ui_mark_dirty();
+}
+
+/* Copy a selected file's name into the save field and leave that field
+ * unfocused, so only the list row is highlighted. */
+static void
+save_name_from_list(UiFilePicker *p)
+{
+    FolderEntry *e;
+    int n;
+
+    if (p->save_mode != 1 || p->name_field.focused) {
+        return;
+    }
+    if (g_pick_model == NULL || p->list_sel < 0
+        || p->list_sel >= g_pick_model->n) {
+        return;
+    }
+    e = &g_pick_model->ents[p->list_sel];
+    if (e->attr & FS_ATTR_DIR) {
+        return;
+    }
+    n = 0;
+    while (n < UI_FIELD_N - 1 && e->label[n] != '\0') {
+        p->filename[n] = e->label[n];
+        n++;
+    }
+    p->filename[n] = '\0';
+    p->name_field.caret = n;
+    p->name_field.sel_a = n;
+    p->name_field.sel_b = n;
+    p->name_field.focused = 0;
+    p->name_field.maxlen = 12;
+}
+
+/* Show the current row and drop the filename caret. An empty list stays
+ * on the field. */
+static void
+focus_list(UiFilePicker *p)
+{
+    PickGeom g;
+    int n;
+
+    n = list_count();
+    if (n <= 0) {
+        return;
+    }
+    p->name_field.focused = 0;
+    if (p->list_sel < 0 || p->list_sel >= n) {
+        p->list_sel = 0;
     }
     pick_geom(p, &g);
     reveal_sel(p, list_vis(&g));
     ui_mark_dirty();
+}
+
+/* Caret at the end of the name. The list highlight is not drawn. */
+static void
+focus_name(UiFilePicker *p)
+{
+    int n;
+
+    n = (int)strlen(p->filename);
+    p->name_field.focused = 1;
+    p->name_field.caret = n;
+    p->name_field.sel_a = n;
+    p->name_field.sel_b = n;
+    p->name_field.maxlen = 12;
+    ui_mark_dirty();
+}
+
+static int
+field_edit_key(long k)
+{
+    if (k == GrKey_Left || k == GrKey_Right) {
+        return 1;
+    }
+    if (k == GrKey_BackSpace || k == 8) {
+        return 1;
+    }
+    if (k == GrKey_Delete || k == 0x7F || k == GrKey_Control_Backspace) {
+        return 1;
+    }
+    if (k == GrKey_Control_A || k == GrKey_Control_C
+        || k == GrKey_Control_X || k == GrKey_Control_V) {
+        return 1;
+    }
+    if (k >= 0x20 && k <= 0x7E) {
+        return 1;
+    }
+    return 0;
+}
+
+/* List had focus. A typed key replaces the name; Left/Right edit it. */
+static void
+field_from_list(UiFilePicker *p, long k, int extend)
+{
+    int n;
+
+    n = (int)strlen(p->filename);
+    p->name_field.focused = 1;
+    p->name_field.maxlen = 12;
+    if (k == GrKey_Left || k == GrKey_Right) {
+        p->name_field.caret = n;
+        p->name_field.sel_a = n;
+        p->name_field.sel_b = n;
+    } else {
+        p->name_field.sel_a = 0;
+        p->name_field.sel_b = n;
+        p->name_field.caret = n;
+    }
+    if (ui_field_key(p->filename, &p->name_field, k, extend)) {
+        ui_mark_dirty();
+    }
+}
+
+static void
+nav_focused_list(UiFilePicker *p, long k)
+{
+    int prev;
+
+    if (p->save_mode == 1 && list_count() <= 0) {
+        return;
+    }
+    prev = p->list_sel;
+    if (p->save_mode == 1) {
+        p->name_field.focused = 0;
+    }
+    nav_list(p, k);
+    if (p->save_mode == 1 && p->list_sel != prev) {
+        save_name_from_list(p);
+        ui_mark_dirty();
+    }
 }
 
 static int
@@ -1017,12 +1233,8 @@ picker_common_key(GrEvent *ev)
         g_pick_result = -1;
         return 1;
     }
-    if (k == GrKey_Up) {
-        move_list(&ui->picker, -1);
-        return 1;
-    }
-    if (k == GrKey_Down) {
-        move_list(&ui->picker, 1);
+    if (list_nav_key(k)) {
+        nav_list(&ui->picker, k);
         return 1;
     }
     return 0;
@@ -1146,13 +1358,25 @@ pick_run(char *out, int n, int mode, const char *defname)
                     } else {
                         enter_sel();
                     }
-                } else if (mode == 1 && ui_field_key(ui->picker.filename,
-                                                    &ui->picker.name_field, k, extend)) {
-                    ui_mark_dirty();
-                } else if (k == GrKey_Up) {
-                    move_list(&ui->picker, -1);
-                } else if (k == GrKey_Down) {
-                    move_list(&ui->picker, 1);
+                } else if (mode == 1 && (k == '\t' || k == GrKey_Control_I)) {
+                    if (ui->picker.name_field.focused) {
+                        focus_list(&ui->picker);
+                    } else {
+                        focus_name(&ui->picker);
+                    }
+                } else if (mode == 1 && ui->picker.name_field.focused) {
+                    /* Up/Down/Page move focus onto the list. Home/End edit the name. */
+                    if (k == GrKey_Up || k == GrKey_Down
+                        || k == GrKey_PageUp || k == GrKey_PageDown) {
+                        focus_list(&ui->picker);
+                    } else if (ui_field_key(ui->picker.filename,
+                                           &ui->picker.name_field, k, extend)) {
+                        ui_mark_dirty();
+                    }
+                } else if (list_nav_key(k)) {
+                    nav_focused_list(&ui->picker, k);
+                } else if (mode == 1 && field_edit_key(k)) {
+                    field_from_list(&ui->picker, k, extend);
                 }
             }
         } else if (ev.type == GREV_MOUSE || ev.type == GREV_MMOVE) {

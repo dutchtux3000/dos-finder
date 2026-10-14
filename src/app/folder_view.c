@@ -100,14 +100,96 @@ ent_icon(const FolderEntry *e)
 }
 
 static void
+list_columns(int cx, int cw, int *sx, int *kx, int *dx)
+{
+    int s;
+
+    s = cx + cw - UI_LIST_COL_DATE - UI_LIST_COL_KIND - UI_LIST_COL_SIZE;
+    if (s < cx + 80) {
+        s = cx + 80;
+    }
+    *sx = s;
+    *kx = s + UI_LIST_COL_SIZE;
+    *dx = *kx + UI_LIST_COL_KIND;
+}
+
+/* Header stays fixed. Rows are clipped to the area under it. */
+static void
+draw_list_header(int cx, int cy, int cw, int sx, int kx, int dx, int sort)
+{
+    ui_fill_white(cx, cy, cx + cw - 1, cy + UI_LIST_HEADER_H - 1);
+    GrLine(cx, cy + UI_LIST_HEADER_H - 1, cx + cw - 1,
+           cy + UI_LIST_HEADER_H - 1, GrBlack());
+    GrLine(sx, cy, sx, cy + UI_LIST_HEADER_H - 1, GrBlack());
+    GrLine(kx, cy, kx, cy + UI_LIST_HEADER_H - 1, GrBlack());
+    GrLine(dx, cy, dx, cy + UI_LIST_HEADER_H - 1, GrBlack());
+    ui_text_font(&GrFont_PC8x8, cx + 4, cy + 3, "Name", GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC8x8, sx + 4, cy + 3, "Size", GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC8x8, kx + 4, cy + 3, "Kind", GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC8x8, dx + 4, cy + 3, "Date", GrBlack(), GrWhite());
+    if (sort == 0) {
+        GrLine(cx + 4, cy + 12, cx + 4 + 32, cy + 12, GrBlack());
+    } else if (sort == 1) {
+        GrLine(sx + 4, cy + 12, sx + 4 + 32, cy + 12, GrBlack());
+    } else if (sort == 2) {
+        GrLine(kx + 4, cy + 12, kx + 4 + 32, cy + 12, GrBlack());
+    } else {
+        GrLine(dx + 4, cy + 12, dx + 4 + 32, cy + 12, GrBlack());
+    }
+}
+
+static void
+draw_list_rows(UiWindow *w, FolderModel *m, int cx, int cy, int cw, int ch,
+               int sx, int kx, int dx)
+{
+    int i, yy, invert, row_top, row_bot;
+    int clip_x1, clip_y1, clip_x2, clip_y2;
+    char buf[32], kind[20], date[16];
+    const FolderEntry *e;
+    GrColor fg, bg;
+
+    row_top = cy + UI_LIST_HEADER_H;
+    row_bot = cy + ch - 1;
+    if (row_bot < row_top) {
+        return;
+    }
+    /* Keep scrolled rows from painting the column titles. */
+    GrGetClipBox(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
+    GrSetClipBox(cx, row_top, cx + cw - 1, row_bot);
+    GrLine(sx, row_top, sx, row_bot, GrBlack());
+    GrLine(kx, row_top, kx, row_bot, GrBlack());
+    GrLine(dx, row_top, dx, row_bot, GrBlack());
+    for (i = 0; i < m->n; i++) {
+        e = &m->ents[i];
+        yy = cy + UI_LIST_HEADER_H + i * UI_LIST_ROW_H - w->scroll_y;
+        if (yy + UI_LIST_ROW_H <= row_top || yy > row_bot) {
+            continue;
+        }
+        invert = e->selected;
+        fg = invert ? GrWhite() : GrBlack();
+        bg = invert ? GrBlack() : GrWhite();
+        if (invert) {
+            ui_fill_black(cx, yy, cx + cw - 1, yy + UI_LIST_ROW_H - 1);
+        }
+        ui_icon_blit16(cx + 2, yy, ent_icon(e), invert);
+        ui_text_font(&GrFont_PC6x8, cx + 22, yy + 4, e->label, fg, bg);
+        fmt_size(e, buf, (int)sizeof(buf));
+        ui_text_font(&GrFont_PC6x8, sx + 4, yy + 4, buf, fg, bg);
+        fmt_kind(e, kind);
+        ui_text_font(&GrFont_PC6x8, kx + 4, yy + 4, kind, fg, bg);
+        fmt_date(e, date);
+        ui_text_font(&GrFont_PC6x8, dx + 4, yy + 4, date, fg, bg);
+    }
+    GrSetClipBox(clip_x1, clip_y1, clip_x2, clip_y2);
+}
+
+static void
 draw_folder(UiWindow *w)
 {
     FolderModel *m;
     int cx, cy, cw, ch, i, ix, iy, cols;
-    int nx, sx, kx, dx, yy, invert;
-    char buf[32], kind[20], date[16];
+    int sx, kx, dx;
     const FolderEntry *e;
-    GrColor fg, bg;
 
     m = (FolderModel *)w->model;
     if (m == NULL) {
@@ -132,55 +214,272 @@ draw_folder(UiWindow *w)
         }
         return;
     }
-    /* list view */
-    nx = cx;
-    sx = cx + cw - UI_LIST_COL_DATE - UI_LIST_COL_KIND - UI_LIST_COL_SIZE;
-    if (sx < cx + 80) {
-        sx = cx + 80;
-    }
-    kx = sx + UI_LIST_COL_SIZE;
-    dx = kx + UI_LIST_COL_KIND;
-    ui_fill_white(cx, cy, cx + cw - 1, cy + UI_LIST_HEADER_H - 1);
-    GrLine(cx, cy + UI_LIST_HEADER_H - 1, cx + cw - 1, cy + UI_LIST_HEADER_H - 1, GrBlack());
-    GrLine(sx, cy, sx, cy + ch - 1, GrBlack());
-    GrLine(kx, cy, kx, cy + ch - 1, GrBlack());
-    GrLine(dx, cy, dx, cy + ch - 1, GrBlack());
-    ui_text_font(&GrFont_PC8x8, nx + 4, cy + 3, "Name", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, sx + 4, cy + 3, "Size", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, kx + 4, cy + 3, "Kind", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, dx + 4, cy + 3, "Date", GrBlack(), GrWhite());
-    if (m->sort == 0) {
-        GrLine(nx + 4, cy + 12, nx + 4 + 32, cy + 12, GrBlack());
-    } else if (m->sort == 1) {
-        GrLine(sx + 4, cy + 12, sx + 4 + 32, cy + 12, GrBlack());
-    } else if (m->sort == 2) {
-        GrLine(kx + 4, cy + 12, kx + 4 + 32, cy + 12, GrBlack());
-    } else {
-        GrLine(dx + 4, cy + 12, dx + 4 + 32, cy + 12, GrBlack());
-    }
+    /* list view: titles last, so a scrolled row cannot cover them */
+    list_columns(cx, cw, &sx, &kx, &dx);
     w->content_w = cw;
     w->content_h = UI_LIST_HEADER_H + m->n * UI_LIST_ROW_H + 8;
-    for (i = 0; i < m->n; i++) {
-        e = &m->ents[i];
-        yy = cy + UI_LIST_HEADER_H + i * UI_LIST_ROW_H - w->scroll_y;
-        if (yy + UI_LIST_ROW_H < cy + UI_LIST_HEADER_H || yy > cy + ch) {
-            continue;
-        }
-        invert = e->selected;
-        fg = invert ? GrWhite() : GrBlack();
-        bg = invert ? GrBlack() : GrWhite();
-        if (invert) {
-            ui_fill_black(cx, yy, cx + cw - 1, yy + UI_LIST_ROW_H - 1);
-        }
-        ui_icon_blit16(nx + 2, yy, ent_icon(e), invert);
-        ui_text_font(&GrFont_PC6x8, nx + 22, yy + 4, e->label, fg, bg);
-        fmt_size(e, buf, (int)sizeof(buf));
-        ui_text_font(&GrFont_PC6x8, sx + 4, yy + 4, buf, fg, bg);
-        fmt_kind(e, kind);
-        ui_text_font(&GrFont_PC6x8, kx + 4, yy + 4, kind, fg, bg);
-        fmt_date(e, date);
-        ui_text_font(&GrFont_PC6x8, dx + 4, yy + 4, date, fg, bg);
+    draw_list_rows(w, m, cx, cy, cw, ch, sx, kx, dx);
+    draw_list_header(cx, cy, cw, sx, kx, dx, m->sort);
+}
+
+static UiWindow *
+front_folder_window(void)
+{
+    UiState *ui;
+    UiWindow *w;
+
+    ui = ui_get();
+    if (ui->active_win < 0 || ui->active_win >= UI_MAX_WINDOWS) {
+        return NULL;
     }
+    w = &ui->windows[ui->active_win];
+    if (!w->in_use || w->kind != UI_WK_FOLDER || w->model == NULL) {
+        return NULL;
+    }
+    return w;
+}
+
+static UiWindow *
+front_list_window(void)
+{
+    UiWindow *w;
+    FolderModel *m;
+
+    w = front_folder_window();
+    if (w == NULL) {
+        return NULL;
+    }
+    m = (FolderModel *)w->model;
+    if (m->view != 1) {
+        return NULL;
+    }
+    return w;
+}
+
+static void
+clamp_scroll(UiWindow *w, int cw, int ch)
+{
+    int maxs;
+
+    maxs = w->content_h - ch;
+    if (maxs < 0) {
+        maxs = 0;
+    }
+    if (w->scroll_y < 0) {
+        w->scroll_y = 0;
+    } else if (w->scroll_y > maxs) {
+        w->scroll_y = maxs;
+    }
+    maxs = w->content_w - cw;
+    if (maxs < 0) {
+        maxs = 0;
+    }
+    if (w->scroll_x < 0) {
+        w->scroll_x = 0;
+    } else if (w->scroll_x > maxs) {
+        w->scroll_x = maxs;
+    }
+}
+
+static void
+icon_metrics(UiWindow *w, FolderModel *m, int *cw_out, int *ch_out, int *cols_out)
+{
+    int cx, cy, cw, ch, cols;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cx;
+    (void)cy;
+    fs_model_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
+    cols = (cw - 16) / UI_ICON_GRID_W;
+    if (cols < 1) {
+        cols = 1;
+    }
+    w->content_w = 16 + UI_ICON_GRID_W * cols;
+    w->content_h = 16 + ((m->n + cols - 1) / cols) * UI_ICON_GRID_H + 16;
+    *cw_out = cw;
+    *ch_out = ch;
+    *cols_out = cols;
+}
+
+void
+app_list_reveal(void)
+{
+    UiWindow *w;
+    FolderModel *m;
+    int cx, cy, cw, ch;
+    int vis, row_y, idx;
+
+    w = front_list_window();
+    if (w == NULL) {
+        return;
+    }
+    m = (FolderModel *)w->model;
+    idx = m->primary;
+    if (idx < 0 || idx >= m->n) {
+        return;
+    }
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cx;
+    (void)cy;
+    w->content_w = cw;
+    w->content_h = UI_LIST_HEADER_H + m->n * UI_LIST_ROW_H + 8;
+    /* Body under the fixed header. scroll_y is the first row's offset. */
+    vis = ch - UI_LIST_HEADER_H;
+    if (vis < 1) {
+        vis = 1;
+    }
+    row_y = idx * UI_LIST_ROW_H;
+    if (row_y < w->scroll_y) {
+        w->scroll_y = row_y;
+    } else if (row_y + UI_LIST_ROW_H > w->scroll_y + vis) {
+        w->scroll_y = row_y + UI_LIST_ROW_H - vis;
+        if (w->scroll_y > row_y) {
+            w->scroll_y = row_y;
+        }
+    }
+    clamp_scroll(w, cw, ch);
+}
+
+int
+app_list_page_rows(void)
+{
+    UiWindow *w;
+    int cx, cy, cw, ch, vis, rows;
+
+    w = front_list_window();
+    if (w == NULL) {
+        return 1;
+    }
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cx;
+    (void)cy;
+    (void)cw;
+    vis = ch - UI_LIST_HEADER_H;
+    rows = vis / UI_LIST_ROW_H;
+    if (rows < 1) {
+        rows = 1;
+    }
+    return rows;
+}
+
+void
+app_list_scroll_rows(int delta)
+{
+    UiWindow *w;
+    FolderModel *m;
+    int cx, cy, cw, ch;
+
+    if (delta == 0) {
+        return;
+    }
+    w = front_list_window();
+    if (w == NULL) {
+        return;
+    }
+    m = (FolderModel *)w->model;
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cx;
+    (void)cy;
+    w->content_w = cw;
+    w->content_h = UI_LIST_HEADER_H + m->n * UI_LIST_ROW_H + 8;
+    w->scroll_y += delta * UI_LIST_ROW_H;
+    clamp_scroll(w, cw, ch);
+}
+
+void
+app_icon_reveal(void)
+{
+    UiWindow *w;
+    FolderModel *m;
+    int cw, ch, cols, idx;
+    int top, bot, left, right;
+    const FolderEntry *e;
+
+    w = front_folder_window();
+    if (w == NULL) {
+        return;
+    }
+    m = (FolderModel *)w->model;
+    if (m->view != 0) {
+        return;
+    }
+    idx = m->primary;
+    if (idx < 0 || idx >= m->n) {
+        return;
+    }
+    icon_metrics(w, m, &cw, &ch, &cols);
+    (void)cols;
+    e = &m->ents[idx];
+    /* First icon includes the grid pad so Home shows the top of the window. */
+    top = (idx == 0) ? 0 : e->y;
+    bot = e->y + UI_ICON_GRID_H;
+    left = (idx == 0) ? 0 : e->x;
+    right = e->x + UI_ICON_GRID_W;
+    if (top < w->scroll_y) {
+        w->scroll_y = top;
+    } else if (bot > w->scroll_y + ch) {
+        w->scroll_y = bot - ch;
+        if (w->scroll_y > top) {
+            w->scroll_y = top;
+        }
+    }
+    if (left < w->scroll_x) {
+        w->scroll_x = left;
+    } else if (right > w->scroll_x + cw) {
+        w->scroll_x = right - cw;
+        if (w->scroll_x > left) {
+            w->scroll_x = left;
+        }
+    }
+    clamp_scroll(w, cw, ch);
+}
+
+int
+app_icon_page_items(void)
+{
+    UiWindow *w;
+    FolderModel *m;
+    int cw, ch, cols, rows;
+
+    w = front_folder_window();
+    if (w == NULL) {
+        return 1;
+    }
+    m = (FolderModel *)w->model;
+    if (m->view != 0) {
+        return 1;
+    }
+    icon_metrics(w, m, &cw, &ch, &cols);
+    rows = ch / UI_ICON_GRID_H;
+    if (rows < 1) {
+        rows = 1;
+    }
+    return rows * cols;
+}
+
+void
+app_icon_scroll_items(int old_idx, int new_idx)
+{
+    UiWindow *w;
+    FolderModel *m;
+    int cw, ch, cols, old_row, new_row;
+
+    if (old_idx == new_idx) {
+        return;
+    }
+    w = front_folder_window();
+    if (w == NULL) {
+        return;
+    }
+    m = (FolderModel *)w->model;
+    if (m->view != 0) {
+        return;
+    }
+    icon_metrics(w, m, &cw, &ch, &cols);
+    old_row = (old_idx < 0) ? 0 : old_idx / cols;
+    new_row = (new_idx < 0) ? 0 : new_idx / cols;
+    w->scroll_y += (new_row - old_row) * UI_ICON_GRID_H;
+    clamp_scroll(w, cw, ch);
 }
 
 static int
@@ -258,7 +557,7 @@ folder_event(UiWindow *w, GrEvent *ev)
 {
     FolderModel *m;
     int cx, cy, cw, ch, hit, mx, my, shift;
-    int nx, sx, kx, dx;
+    int sx, kx, dx;
     UiState *ui;
 
     m = (FolderModel *)w->model;
@@ -276,13 +575,7 @@ folder_event(UiWindow *w, GrEvent *ev)
     }
 
     if (m->view == 1) {
-        nx = cx;
-        sx = cx + cw - UI_LIST_COL_DATE - UI_LIST_COL_KIND - UI_LIST_COL_SIZE;
-        if (sx < cx + 80) {
-            sx = cx + 80;
-        }
-        kx = sx + UI_LIST_COL_SIZE;
-        dx = kx + UI_LIST_COL_KIND;
+        list_columns(cx, cw, &sx, &kx, &dx);
         if (my >= cy && my < cy + UI_LIST_HEADER_H) {
             int col = 0;
             if (mx >= dx) {
@@ -368,7 +661,6 @@ folder_event(UiWindow *w, GrEvent *ev)
     ui->track_orig_y = my;
     ui->drag_from = ui->track_win;
     ui_mark_dirty();
-    (void)nx;
     return 1;
 }
 
