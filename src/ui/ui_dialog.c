@@ -462,10 +462,16 @@ modal_run(void)
     ui_frame();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (ui->dialog_open) {
-        GrEventWait(&ev);
+        ui_wait_event(&ev, ui_clock_wake_ms());
+        if (ev.type == GREV_NULL) {
+            ui_clock_refresh();
+            continue;
+        }
         ui_dispatch(&ev);
         if (ui->dirty || ui->tracking != UI_TRACK_NONE) {
             ui_frame();
+        } else {
+            ui_clock_refresh();
         }
     }
     g_field_drag = 0;

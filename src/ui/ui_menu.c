@@ -1,9 +1,20 @@
+#include <stdio.h>
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "app/menus.h"
 #include "app/app.h"
 #include "platform/plat.h"
+
+/* Time is the default ("HH:MM", or "HH:MM:SS" when seconds are on).
+ * A click switches to the date ("DD-MM-YYYY"); the next click switches
+ * back. The slot is only as wide as the text on screen. g_clock_left is
+ * the previous slot's left edge so a shorter string still erases the
+ * digits it replaced, without a full frame. -1 means nothing painted yet. */
+static int g_clock_seconds;
+static int g_clock_date;
+static int g_clock_left = -1;
+static char g_clock_shown[24];
 
 static void
 draw_item_shortcut(const UiMenuItem *it, int x, int w, int iy, GrColor fg, GrColor bg)
@@ -140,6 +151,224 @@ ui_draw_menubar(void)
                     invert ? GrBlack() : GrWhite());
         }
     }
+    ui_clock_paint();
+}
+
+static int
+clock_format(char *buf, int n)
+{
+    int year, mon, day, hour, min, sec, hund;
+
+    if (buf == NULL || n < 20) {
+        return 0;
+    }
+    if (plat_local_now(&year, &mon, &day, &hour, &min, &sec, &hund) != 0) {
+        return 0;
+    }
+    (void)hund;
+    if (g_clock_date) {
+        sprintf(buf, "%02d-%02d-%04d", day, mon, year);
+    } else if (g_clock_seconds) {
+        sprintf(buf, "%02d:%02d:%02d", hour, min, sec);
+    } else {
+        sprintf(buf, "%02d:%02d", hour, min);
+    }
+    return 1;
+}
+
+static void
+clock_slot(const char *text, int *x1, int *y1, int *x2, int *y2)
+{
+    int tw;
+
+    tw = (text != NULL && text[0] != '\0') ? ui_text_width(text) : 0;
+    *x2 = UI_SCREEN_W - 1;
+    *x1 = UI_SCREEN_W - UI_MENU_PAD_X - tw - 4;
+    if (*x1 < 0) {
+        *x1 = 0;
+    }
+    /* Text band only. The 1 px rule under the bar does not change. */
+    *y1 = 1;
+    *y2 = UI_MENUBAR_H - 2;
+}
+
+static int
+clock_hit(int mx, int my)
+{
+    int x1, y1, x2, y2;
+
+    if (g_clock_shown[0] == '\0') {
+        return 0;
+    }
+    if (my < 0 || my >= UI_MENUBAR_H) {
+        return 0;
+    }
+    clock_slot(g_clock_shown, &x1, &y1, &x2, &y2);
+    return mx >= x1 && mx <= x2;
+}
+
+static void
+paint_clock(const char *text)
+{
+    int x1, y1, x2, y2, clear_x, tw, tx;
+
+    clock_slot(text, &x1, &y1, &x2, &y2);
+    clear_x = x1;
+    if (g_clock_left >= 0 && g_clock_left < clear_x) {
+        clear_x = g_clock_left;
+    }
+    ui_fill_white(clear_x, y1, x2, y2);
+    if (text != NULL && text[0] != '\0') {
+        tw = ui_text_width(text);
+        tx = UI_SCREEN_W - UI_MENU_PAD_X - tw;
+        if (tx < x1) {
+            tx = x1;
+        }
+        ui_text(tx, 3, text, GrBlack(), GrWhite());
+    }
+    g_clock_left = x1;
+    if (text != g_clock_shown) {
+        if (text == NULL) {
+            g_clock_shown[0] = '\0';
+        } else {
+            strncpy(g_clock_shown, text, sizeof(g_clock_shown) - 1);
+            g_clock_shown[sizeof(g_clock_shown) - 1] = '\0';
+        }
+    }
+}
+
+void
+ui_clock_paint(void)
+{
+    char buf[24];
+
+    if (!clock_format(buf, (int)sizeof(buf))) {
+        if (g_clock_shown[0] != '\0') {
+            paint_clock(g_clock_shown);
+        }
+        return;
+    }
+    paint_clock(buf);
+}
+
+int
+ui_clock_seconds(void)
+{
+    return g_clock_seconds;
+}
+
+long
+ui_clock_wake_ms(void)
+{
+    int year, mon, day, hour, min, sec, hund;
+    long now, remain;
+
+    now = GrMsecTime();
+    if (plat_local_now(&year, &mon, &day, &hour, &min, &sec, &hund) != 0) {
+        return now + 1000;
+    }
+    (void)year;
+    (void)mon;
+    (void)day;
+    (void)hour;
+    (void)min;
+    if (sec < 0) {
+        sec = 0;
+    }
+    if (sec > 59) {
+        sec = 59;
+    }
+    if (hund < 0) {
+        hund = 0;
+    }
+    if (hund > 99) {
+        hund = 99;
+    }
+    /* Date mode changes at midnight, so a minute wake is enough even
+     * when the seconds preference is on. */
+    if (g_clock_seconds && !g_clock_date) {
+        remain = (long)(100 - hund) * 10;
+    } else {
+        remain = (long)(59 - sec) * 1000 + (long)(100 - hund) * 10;
+    }
+    if (remain < 20) {
+        remain = 20;
+    }
+    if (remain > 60000) {
+        remain = 60000;
+    }
+    return now + remain;
+}
+
+void
+ui_clock_refresh(void)
+{
+    UiState *ui;
+    GrContext saved;
+    char buf[24];
+    int old_left, x1, y1, x2, y2, mb;
+
+    ui = ui_get();
+    if (ui == NULL || ui->back == NULL) {
+        return;
+    }
+    if (!clock_format(buf, (int)sizeof(buf))) {
+        return;
+    }
+    if (strcmp(buf, g_clock_shown) == 0) {
+        return;
+    }
+    old_left = g_clock_left;
+    GrSaveContext(&saved);
+    GrSetContext(ui->back);
+    paint_clock(buf);
+    GrSetContext(&saved);
+    clock_slot(buf, &x1, &y1, &x2, &y2);
+    if (old_left >= 0 && old_left < x1) {
+        x1 = old_left;
+    }
+    mb = GrMouseBlock(NULL, x1, y1, x2, y2);
+    GrBitBlt(GrScreenContext(), x1, y1,
+             ui->back, x1, y1, x2, y2, GrWRITE);
+    GrMouseUnBlock(mb);
+}
+
+void
+ui_clock_set_seconds(int on)
+{
+    on = on ? 1 : 0;
+    if (g_clock_seconds == on) {
+        return;
+    }
+    g_clock_seconds = on;
+    /* Drop or add :SS in the menu bar without waiting for a full frame.
+     * While the date is showing the text does not change; the next time
+     * view picks up the new width. */
+    ui_clock_refresh();
+}
+
+static void
+clock_toggle(void)
+{
+    g_clock_date = g_clock_date ? 0 : 1;
+    ui_clock_refresh();
+}
+
+void
+ui_wait_event(GrEvent *ev, long until_ms)
+{
+    if (ev == NULL) {
+        return;
+    }
+    for (;;) {
+        GrEventRead(ev);
+        if (ev->type != GREV_NULL) {
+            return;
+        }
+        if ((long)(GrMsecTime() - until_ms) >= 0) {
+            return;
+        }
+    }
 }
 
 void
@@ -272,6 +501,10 @@ ui_menu_press(int mx, int my)
         ui->menu_hilite = item_at(mx, my);
         ui->tracking = UI_TRACK_MENU;
         ui_mark_dirty();
+        return;
+    }
+    if (clock_hit(mx, my)) {
+        clock_toggle();
     }
 }
 

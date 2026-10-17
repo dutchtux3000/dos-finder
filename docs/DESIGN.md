@@ -107,7 +107,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 15. **DJGPP cross fetch (pinned).** Bootstrap downloads the **prebuilt** `andrewwutw/build-djgpp` v3.4 Linux64 GCC 12.2.0 tarball into gitignored `tools/` (see pins table). Tarball top-level is `djgpp/`; `tar -xjf … -C tools/` yields compiler `tools/djgpp/bin/i586-pc-msdosdjgpp-gcc`. Host assumption: **Linux x86_64, Debian/Ubuntu-class, glibc**. After unpack, smoke `tools/djgpp/bin/i586-pc-msdosdjgpp-gcc -dumpversion` (expect `12.2.0`). Building gcc from source is an optional fallback (`scripts/build-djgpp-from-source.sh`), not the default.
 
-16. **No Apple trademarks in the shipped About box.** Title: “About DOS Finder”. Credits: original project authors (**TBD** until named). Memory bars: real DJGPP/DPMI numbers. No “Macintosh”, no “Finder 6.1”, no “© Apple Computer, Inc.”, no Apple logo as a trademarked mark. The menu-bar left glyph is an original **12×12 “DF” monogram** (not a fruit). **User decision 2026-08-28.** Rationale: homage UI, original assets.
+16. **No Apple trademarks in the shipped About box.** Title: “About DOS Finder”. Credits: original project authors (**TBD** until named). Memory lines: real DJGPP/DPMI numbers (Used, Free, Total). No “Macintosh”, no “Finder 6.1”, no “© Apple Computer, Inc.”, no Apple logo as a trademarked mark. The menu-bar left glyph is an original **12×12 “DF” monogram** (not a fruit). **User decision 2026-08-28.** Rationale: homage UI, original assets.
 
 17. **Static link only.** `INCLUDE_SHARED_SUPPORT=n`. DOS and Linux binaries statically link `libmgrx.a` / `libmgrxX.a`. Linux still dynamically links `libX11` (unavoidable for the X11 driver).
 
@@ -620,11 +620,8 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_PROGRESS_H` | 120 | Progress dialog height |
 | `UI_PROGRESS_BAR_H` | 12 | determinate bar thickness |
 | `UI_PROGRESS_BAR_X` | 16 | bar left inset |
-| `UI_ABOUT_W` | 460 | About window (About Dialog.png two-column) |
+| `UI_ABOUT_W` | 460 | About window, single column |
 | `UI_ABOUT_H` | 220 | |
-| `UI_ABOUT_COL_GAP` | 16 | gap between version column and credits column |
-| `UI_ABOUT_BAR_W` | 180 | memory bar length |
-| `UI_ABOUT_BAR_H` | 10 | memory bar height |
 | `UI_PICKER_W` | 420 | Open/Save dialog width |
 | `UI_PICKER_H` | 280 | Open; Save is +40 for the name field |
 | `UI_PICKER_LIST_H` | 16 | file-list row height |
@@ -897,7 +894,7 @@ All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, 
 3. **Prompt** (Rename…): `UI_DIALOG_H_PROMPT`. Confirm chrome plus an inverted 8.3 field under the message. Cancel left, **Rename** default right. Esc = Cancel; Enter accepts a valid 8.3 name. Empty/invalid beeps and stays open. One selected file or folder only.
 4. **Progress** (no screenshot; System 6 copy dialog): `UI_PROGRESS_W` × `UI_PROGRESS_H`, title “Copy” / “Move” / “Delete”. Filename (truncated) under the title; line `n of m items`; determinate bar (`UI_PROGRESS_BAR_H`) fill `done/total` in black on white, 1px black frame; **Cancel** bottom-center. Pump: `GrEventRead` + `GrEventCheck` only — **`GrEventWait` has no timeout in MGRX 1.5.1**.
 
-**About** is a modeless `UI_WK_DIALOG` window (`About Dialog.png` layout): `UI_ABOUT_W` × `UI_ABOUT_H`, close box, no scrollbars, no grow box, no zoom box. Opening About while it is already open raises the existing window. The 32×32 DOS Finder icon (`icon_finder`) sits at the top left of the content, with “DOS Finder” / version / “32-bit DPMI” to its right. The right column is credits (project authors, not Apple). Below: live video line (`GrScreenX()` × `GrScreenY()`, bpp from `GrCurrentVideoMode()`, plus color count when ≤256); then “Total Memory” / “Largest Unused Block” numbers from `plat_mem_info`. Two bars `UI_ABOUT_BAR_W` × `UI_ABOUT_BAR_H`: Finder = this process, System = remaining. Fill = black; empty = white; 1px frame. Title “About DOS Finder”.
+**About** is a modeless `UI_WK_DIALOG` window: `UI_ABOUT_W` × `UI_ABOUT_H`, close box, no scrollbars, no grow box, no zoom box. Opening About while it is already open raises the existing window. The 32×32 DOS Finder icon (`icon_finder`) sits at the top left of the content. “DOS Finder version ” plus `FINDER_VERSION` is normal PC8x14 (the window-title face, not bold), vertically centered to its right. One column under that, PC8x8 like the file-window headers, same left edge as the version: “DOS Finder contributors”; a blank line; “Graphics: MGRX (mgrx.fgrim.com)”; the live video line (`GrScreenX()` × `GrScreenY()`, bpp from `GrCurrentVideoMode()`, color count when ≤256, no comma: `800 x 600 8-bit (256 colors)`); a blank line; “Used memory”, “Free memory”, and “Total memory”. Figures use `fs_format_k` with a space before the unit (`1.12 MB`, `46.97 GB`). Used is total minus free from `plat_mem_info`. No memory bars and no “32-bit DPMI” line. Title “About DOS Finder”.
 
 **Open / Save** (`UiFilePicker`): `UI_PICKER_W` × `UI_PICKER_H` (Save +40 px).
 
@@ -1523,9 +1520,7 @@ Rules:
 - `FolderEntry` and `UiWindow` live in static arrays. Opening a 9th folder window is **refused** with Alert “Too many windows to open.” (same copy as a 17th window). Closing a folder frees its `FolderModel` cache slot.
 - Editor: one heap buffer, one line-index buffer.
 - If `GrCreateContext` fails, Alert and run **unbuffered** (draw to screen, accept flicker) rather than abort — but still try to quit gracefully if even that fails.
-- About box numbers:
-  - DOS: `total = physical + reported`; `largest unused = _go32_dpmi_remaining_physical_memory()` at start minus `(sbrk(0) - start_sbrk)` as a rough “Finder” use; “System” bar = DPMI remaining. Document that CWSDPMI does not page-in until touch, so these bars are approximate (DJGPP FAQ 15.2).
-  - Linux: `sysconf` + `mallinfo` (`uordblks`).
+- About box numbers come from `plat_mem_info` and are shown as Used, Free, and Total on the file-size scale with a space (`1.12 MB`, `46.97 GB`). Used is total minus free. CWSDPMI does not page in until touch, so the DOS figures stay approximate (DJGPP FAQ 15.2). Linux uses `sysinfo` totalram and freeram.
 
 Latency targets (soft):
 
@@ -1704,9 +1699,9 @@ Step 3 is **live `FolderModel`**.
 | R4 | Medium | No mouse on real DOS | `GrMouseDetect`; Alt menus; Alert once |
 | R5 | Medium | “Load error: no DPMI” on FreeDOS | Bundle `CWSDPMI.EXE`; document it |
 | R6 | Medium | `_dos_getdiskfree` on empty A: throws “insert disk” | Do not probe A:/B: at startup; use `getmntent` |
-| R7 | Medium | DPMI memory numbers lie (CWSDPMI pages on touch; `free` does not return to DPMI) | About box copy says “approximate”; measure `sbrk` delta |
+| R7 | Medium | DPMI memory numbers lie (CWSDPMI pages on touch; `free` does not return to DPMI) | About shows Used, Free, and Total from `plat_mem_info`; figures stay approximate (DJGPP FAQ 15.2) |
 | R8 | Medium | Chicago font copyright | Built-in PC8x14; original homage font only if newly drawn |
-| R9 | Low | MGRX LGPL compliance forgotten at ship | README template in this design; About string `uses MGRX (mgrx.fgrim.com)` |
+| R9 | Low | MGRX LGPL compliance forgotten at ship | README template in this design; About string `Graphics: MGRX (mgrx.fgrim.com)` |
 | R10 | Low | Apple look-and-feel complaint | Homage, original assets, no marks in About; not a Mac emulator |
 | R11 | Low | X11 window is 640×480 **inside** WM decorations, not full-screen | Accept; do not enable `rszwin` in v1 |
 | R12 | Low | Full-frame blit too slow on a real 386-40 | 16-color is small; if needed, later dirty rects; DOSBox `cycles=max` is the dev target |

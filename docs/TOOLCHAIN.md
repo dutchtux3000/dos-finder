@@ -97,7 +97,7 @@ Shared helper `finder_set_mode(width, height)`:
 - After a live mode change: `GrEventUnInit` / `GrEventInit` and `GrMouseSetLimits` so the DOS mouse is not stuck on the previous size.
 - Log `GrScreenX/Y`, `GrNumColors()`, `GrCurrentVideoDriver()->name`.
 - Paint window chrome with `GrBlack()` / `GrWhite()` / 2-color `GrBitmap` patterns. The desktop pattern uses one EGA background color (default white) and black ink, or white ink when the background is black.
-- Saved size, depth, mouse speed, double-click speed, and desktop pattern live in `FINDER.INI` beside the program (`C:\FINDER.INI`; Linux `dosroot/C/FINDER.INI`). **DF → Settings…** writes that file. Command line and `FINDER_RES` override the saved size for one session.
+- Saved size, depth, mouse speed, double-click speed, desktop pattern, and menu-bar seconds live in `FINDER.INI` beside the program (`C:\FINDER.INI`; Linux `dosroot/C/FINDER.INI`). **DF → Settings…** writes that file. Command line and `FINDER_RES` override the saved size for one session.
 - Chrome layout uses `GrScreenX()` / `GrScreenY()`, not a baked 640×480.
 
 ## DOSBox mounts

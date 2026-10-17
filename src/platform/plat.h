@@ -34,4 +34,9 @@ int  plat_set_readonly(const char *host, int on);
 /* 1 and writes a unix time when the filesystem has a creation time. */
 int  plat_creation_time(const char *host, unsigned long *out);
 
+/* Local civil time. hund is hundredths of a second, 0..99.
+ * Returns 0 on success. */
+int  plat_local_now(int *year, int *mon, int *day,
+                    int *hour, int *min, int *sec, int *hund);
+
 #endif

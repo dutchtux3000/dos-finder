@@ -45,7 +45,7 @@ If a later doc disagrees with [DESIGN.md](DESIGN.md), **DESIGN.md wins**.
 | `Files Window.png` | Folder window chrome, info strip, icon view, scrollbars, grow box, zoom box. |
 | `Multiple Files Window.png` | Overlapping windows; active striped title vs inactive white title. |
 | `Menu.png` | Pulldown chrome (border, shadow, disabled Print). Item list is **not** copied item-for-item — see Key Decision 22. |
-| `About Dialog.png` | Two-column About layout and memory bars (adapt copy; no Apple marks). |
+| `About Dialog.png` | Historical reference. Shipping About is a single column: icon, bold version, credits, MGRX, mode, Used/Free/Total memory. No Apple marks. |
 | `Alert Dialog.png` | Modal alert, icon, default OK ring. |
 | `Confirm Dialog.png` | Two-button confirm (Cancel left, default right); selected-icon invert. |
 | `Open Dialog.png` | SFGetFile homage (v1 directory control is a parent-walk button). |

@@ -51,6 +51,7 @@ prefs_defaults(FinderPrefs *p)
     p->dblclick_ms = 500;
     p->color = 15;
     p->pattern = 0;
+    p->seconds = 0;
 }
 
 void
@@ -94,6 +95,7 @@ prefs_sanitize(FinderPrefs *p)
     if (p->pattern < 0 || p->pattern >= UI_DESK_PATTERNS) {
         p->pattern = 0;
     }
+    p->seconds = p->seconds ? 1 : 0;
 }
 
 void
@@ -216,6 +218,8 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
         p->color = n;
     } else if (key_eq(key, "pattern")) {
         p->pattern = n;
+    } else if (key_eq(key, "seconds")) {
+        p->seconds = n;
     }
 }
 
@@ -317,6 +321,7 @@ prefs_save(void)
     fprintf(fp, "dblclick=%d\n", p.dblclick_ms);
     fprintf(fp, "color=%d\n", p.color);
     fprintf(fp, "pattern=%d\n", p.pattern);
+    fprintf(fp, "seconds=%d\n", p.seconds);
     if (fclose(fp) != 0) {
         return -1;
     }
@@ -337,4 +342,5 @@ prefs_apply(void)
     GrMouseSetSpeed(k_speed_mult[i], k_speed_div[i]);
     ui_set_dblclick_ms(g_prefs.dblclick_ms);
     patterns_set_desktop(g_prefs.color, g_prefs.pattern);
+    ui_clock_set_seconds(g_prefs.seconds);
 }

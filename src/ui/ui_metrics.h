@@ -71,11 +71,8 @@
 #define UI_INFO_W            400
 #define UI_INFO_H            202
 #define UI_SETTINGS_W        512
-#define UI_SETTINGS_H        360
+#define UI_SETTINGS_H        392
 #define UI_DESK_PATTERNS     10
-#define UI_ABOUT_COL_GAP     16
-#define UI_ABOUT_BAR_W       180
-#define UI_ABOUT_BAR_H       10
 #define UI_PICKER_W          420
 #define UI_PICKER_H          280
 #define UI_PICKER_LIST_H     16

@@ -561,3 +561,50 @@ plat_creation_time(const char *host, unsigned long *out)
     return 0;
 #endif
 }
+
+int
+plat_local_now(int *year, int *mon, int *day,
+               int *hour, int *min, int *sec, int *hund)
+{
+#ifdef __DJGPP__
+    struct date d;
+    struct time t;
+
+    getdate(&d);
+    gettime(&t);
+    if (year) {
+        *year = d.da_year;
+    }
+    if (mon) {
+        *mon = (int)d.da_mon;
+    }
+    if (day) {
+        *day = (int)d.da_day;
+    }
+    if (hour) {
+        *hour = (int)t.ti_hour;
+    }
+    if (min) {
+        *min = (int)t.ti_min;
+    }
+    if (sec) {
+        *sec = (int)t.ti_sec;
+    }
+    if (hund) {
+        *hund = (int)t.ti_hund;
+        if (*hund > 99) {
+            *hund = 99;
+        }
+    }
+    return 0;
+#else
+    (void)year;
+    (void)mon;
+    (void)day;
+    (void)hour;
+    (void)min;
+    (void)sec;
+    (void)hund;
+    return -1;
+#endif
+}

@@ -1292,7 +1292,11 @@ ui_pick_folder(char *out, int n)
     ui_frame();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (g_pick_result == 0) {
-        GrEventWait(&ev);
+        ui_wait_event(&ev, ui_clock_wake_ms());
+        if (ev.type == GREV_NULL) {
+            ui_clock_refresh();
+            continue;
+        }
         if (ev.type == GREV_KEY) {
             if (!picker_common_key(&ev) && ev.p1 == GrKey_Return) {
                 enter_sel();
@@ -1341,7 +1345,11 @@ pick_run(char *out, int n, int mode, const char *defname)
     ui_frame();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (g_pick_result == 0) {
-        GrEventWait(&ev);
+        ui_wait_event(&ev, ui_clock_wake_ms());
+        if (ev.type == GREV_NULL) {
+            ui_clock_refresh();
+            continue;
+        }
         if (ev.type == GREV_KEY) {
             if (ev.p2 != GRKEY_KEYCODE && ev.p2 > 1) {
                 /* UTF-8 text. The filename field is 8.3 bytes, not composed characters. */

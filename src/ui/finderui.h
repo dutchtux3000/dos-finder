@@ -239,6 +239,17 @@ void ui_draw_desktop_layer(void);
 void ui_draw_windows(void);
 void ui_draw_menubar(void);
 void ui_draw_pulldown(void);
+/* Menu-bar clock. Default is the time; a click toggles the date.
+ * A tick redraws only that rectangle. */
+void ui_clock_paint(void);
+void ui_clock_set_seconds(int on);
+int  ui_clock_seconds(void);
+/* Absolute GrMsecTime when the shown clock text can next change. */
+long ui_clock_wake_ms(void);
+/* Blit the clock if its text changed. Does not mark the screen dirty. */
+void ui_clock_refresh(void);
+/* Wait for an input event, or return GREV_NULL at until_ms. */
+void ui_wait_event(GrEvent *ev, long until_ms);
 void ui_draw_dialog(void);
 void ui_draw_window_chrome(UiWindow *w, int active);
 void ui_draw_scrollbars(UiWindow *w);

@@ -10,7 +10,8 @@
 /* mouse 0 is slowest, 4 is 1:1 (the v1 speed), 8 is fastest.
  * dblclick_ms is snapped to 100 ms steps from 100 to 900. Default 500.
  * color is an EGA index 0..15. pattern is 0..UI_DESK_PATTERNS-1.
- * pattern 0 on white is the v1 50% dither. */
+ * pattern 0 on white is the v1 50% dither.
+ * seconds is 1 when the menu-bar clock shows seconds. */
 typedef struct FinderPrefs {
     int width;
     int height;
@@ -19,6 +20,7 @@ typedef struct FinderPrefs {
     int dblclick_ms;
     int color;
     int pattern;
+    int seconds;
 } FinderPrefs;
 
 void prefs_defaults(FinderPrefs *p);

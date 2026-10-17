@@ -21,6 +21,31 @@ find_about(void)
     return -1;
 }
 
+/* Same units as file sizes (K, MB, GB, TB), with a space: "1.12 MB", "46.97 GB". */
+static void
+fmt_mem(unsigned long kb, char *buf, int n)
+{
+    char raw[32];
+    int i, j;
+
+    if (buf == NULL || n < 2) {
+        return;
+    }
+    fs_format_k(kb, raw, (int)sizeof(raw));
+    j = 0;
+    for (i = 0; raw[i] != '\0' && j < n - 1; i++) {
+        if (raw[i] >= 'A' && raw[i] <= 'Z' && j > 0
+            && buf[j - 1] >= '0' && buf[j - 1] <= '9') {
+            buf[j++] = ' ';
+            if (j >= n - 1) {
+                break;
+            }
+        }
+        buf[j++] = raw[i];
+    }
+    buf[j] = '\0';
+}
+
 static void
 fmt_video(char *out, int n)
 {
@@ -37,66 +62,64 @@ fmt_video(char *out, int n)
     vm = GrCurrentVideoMode();
     bpp = (vm != NULL) ? (int)(unsigned char)vm->bpp : 0;
     if (bpp > 0 && bpp <= 8 && nc > 0 && nc <= 256ul) {
-        sprintf(out, "%d x %d, %d-bit (%lu colors)", w, h, bpp, nc);
+        sprintf(out, "%d x %d %d-bit (%lu colors)", w, h, bpp, nc);
     } else if (bpp > 0) {
-        sprintf(out, "%d x %d, %d-bit", w, h, bpp);
+        sprintf(out, "%d x %d %d-bit", w, h, bpp);
     } else {
-        sprintf(out, "%d x %d, %lu colors", w, h, nc);
+        sprintf(out, "%d x %d %lu colors", w, h, nc);
     }
     out[n - 1] = '\0';
 }
 
 static void
+draw_thin(int x, int y, const char *s)
+{
+    ui_text_font(&GrFont_PC8x8, x, y, s, GrBlack(), GrWhite());
+}
+
+static void
 draw_about(UiWindow *w)
 {
-    char line[80], tot_s[24], free_s[24];
-    unsigned long tot, unused;
-    int x, y, barw, fill_f, fill_s;
+    char line[96], mem[32], ver[48];
+    unsigned long tot, unused, used;
+    int cx, cy, cw, ch, tx, iy, y;
 
-    x = w->x;
-    y = w->y;
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cw;
+    (void)ch;
     plat_mem_info(&tot, &unused);
-    ui_icon_blit(x + 16, y + UI_TITLEBAR_H + 6, icon_finder(), 0);
-    barw = UI_ABOUT_BAR_W;
-    fill_f = tot ? (int)((160ul * (unsigned long)barw) / tot) : 20;
-    fill_s = tot ? (int)((unused * (unsigned long)barw) / tot) : barw / 2;
-    if (fill_f < 4) {
-        fill_f = 4;
+    if (unused > tot) {
+        unused = tot;
     }
-    if (fill_f > barw) {
-        fill_f = barw;
-    }
-    if (fill_s > barw) {
-        fill_s = barw;
-    }
+    used = tot - unused;
 
-    ui_text(x + 60, y + UI_TITLEBAR_H + 6, "DOS Finder", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, x + 60, y + UI_TITLEBAR_H + 22, FINDER_VERSION,
-                 GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, x + 60, y + UI_TITLEBAR_H + 34, "32-bit DPMI",
-                 GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, x + w->w / 2, y + 28, "DOS Finder contributors",
-                 GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, x + w->w / 2, y + 46, "Graphics: MGRX",
-                 GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, x + w->w / 2, y + 58, "mgrx.fgrim.com",
-                 GrBlack(), GrWhite());
+    iy = cy + 8;
+    ui_icon_blit(cx + 16, iy, icon_finder(), 0);
+    tx = cx + 16 + UI_ICON + 12;
+    sprintf(ver, "DOS Finder version %s", FINDER_VERSION);
+    ui_text(tx, iy + (UI_ICON - ui_text_height()) / 2, ver, GrBlack(), GrWhite());
+
+    y = iy + UI_ICON + 8;
+    draw_thin(tx, y, "DOS Finder contributors");
+
+    y += 24;
+    draw_thin(tx, y, "Graphics: MGRX (mgrx.fgrim.com)");
+    y += 12;
     fmt_video(line, (int)sizeof(line));
-    ui_text_font(&GrFont_PC8x8, x + 16, y + 72, line, GrBlack(), GrWhite());
-    fs_format_k(tot, tot_s, (int)sizeof(tot_s));
-    fs_format_k(unused, free_s, (int)sizeof(free_s));
-    sprintf(line, "Total Memory %s    Unused %s", tot_s, free_s);
-    ui_text_font(&GrFont_PC8x8, x + 16, y + 90, line, GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, x + 16, y + 112, "Finder", GrBlack(), GrWhite());
-    GrBox(x + 70, y + 112, x + 70 + barw, y + 112 + UI_ABOUT_BAR_H, GrBlack());
-    if (fill_f > 0) {
-        ui_fill_black(x + 70, y + 113, x + 69 + fill_f, y + 111 + UI_ABOUT_BAR_H);
-    }
-    ui_text_font(&GrFont_PC8x8, x + 16, y + 132, "System", GrBlack(), GrWhite());
-    GrBox(x + 70, y + 132, x + 70 + barw, y + 132 + UI_ABOUT_BAR_H, GrBlack());
-    if (fill_s > 0) {
-        ui_fill_black(x + 70, y + 133, x + 69 + fill_s, y + 131 + UI_ABOUT_BAR_H);
-    }
+    draw_thin(tx, y, line);
+
+    y += 24;
+    fmt_mem(used, mem, (int)sizeof(mem));
+    sprintf(line, "Used memory: %s", mem);
+    draw_thin(tx, y, line);
+    y += 12;
+    fmt_mem(unused, mem, (int)sizeof(mem));
+    sprintf(line, "Free memory: %s", mem);
+    draw_thin(tx, y, line);
+    y += 12;
+    fmt_mem(tot, mem, (int)sizeof(mem));
+    sprintf(line, "Total memory: %s", mem);
+    draw_thin(tx, y, line);
 }
 
 static int

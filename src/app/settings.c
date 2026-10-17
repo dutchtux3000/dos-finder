@@ -33,6 +33,8 @@
 #define SET_SWATCH_X   72
 #define SET_PREVIEW_W  220
 #define SET_PREVIEW_H  36
+#define SET_SEC_Y      288
+#define SET_BOX        12
 #define SET_SLIDER_N   8
 
 enum {
@@ -44,6 +46,7 @@ enum {
     HIT_SAMPLE,
     HIT_COLOR,
     HIT_PAT,
+    HIT_SECONDS,
     HIT_CANCEL,
     HIT_APPLY,
     HIT_OK
@@ -234,6 +237,14 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
             return HIT_PAT;
         }
     }
+    {
+        int lw;
+        lw = ui_text_width("Show seconds");
+        if (ui_in_rect(mx, my, cx + SET_PAD, cy + SET_SEC_Y,
+                       SET_BOX + 8 + lw, 16)) {
+            return HIT_SECONDS;
+        }
+    }
     bw = UI_BTN_W;
     bh = UI_BTN_H;
     btn_rect(w, 0, &x, &y);
@@ -262,6 +273,17 @@ draw_radio(int x, int y, const char *label, int on)
         GrFilledCircle(x + 7, cy, 3, GrBlack());
     }
     ui_text_font(&GrFont_PC8x8, x + 18, y + 4, label, GrBlack(), GrWhite());
+}
+
+static void
+draw_check(int x, int y, int on)
+{
+    ui_fill_white(x, y, x + SET_BOX - 1, y + SET_BOX - 1);
+    GrBox(x, y, x + SET_BOX - 1, y + SET_BOX - 1, GrBlack());
+    if (on) {
+        GrLine(x + 2, y + 2, x + SET_BOX - 3, y + SET_BOX - 3, GrBlack());
+        GrLine(x + SET_BOX - 3, y + 2, x + 2, y + SET_BOX - 3, GrBlack());
+    }
 }
 
 static void
@@ -367,6 +389,10 @@ draw_settings(UiWindow *w)
                      g_draft.color, g_draft.pattern);
     GrBox(x, y, x + SET_PREVIEW_W - 1, y + SET_PREVIEW_H - 1, GrBlack());
 
+    draw_check(cx + SET_PAD, cy + SET_SEC_Y + 1, g_draft.seconds);
+    ui_text(cx + SET_PAD + SET_BOX + 8, cy + SET_SEC_Y,
+            "Show seconds", GrBlack(), GrWhite());
+
     btn_rect(w, 0, &bx, &by);
     GrLine(cx, by - 8, cx + cw - 1, by - 8, GrBlack());
     ui_draw_button(bx, by, UI_BTN_W, UI_BTN_H, "OK",
@@ -377,6 +403,21 @@ draw_settings(UiWindow *w)
     btn_rect(w, 2, &bx, &by);
     ui_draw_button(bx, by, UI_BTN_W, UI_BTN_H, "Apply",
                    g_hit == HIT_APPLY && g_over, 0);
+}
+
+static void
+clock_from_draft(void)
+{
+    ui_clock_set_seconds(g_draft.seconds);
+}
+
+static void
+clock_from_saved(void)
+{
+    FinderPrefs live;
+
+    prefs_get(&live);
+    ui_clock_set_seconds(live.seconds);
 }
 
 static void
@@ -430,6 +471,7 @@ commit_draft(void)
     cur.dblclick_ms = next.dblclick_ms;
     cur.color = next.color;
     cur.pattern = next.pattern;
+    cur.seconds = next.seconds;
 
     want = (GrScreenX() != next.width || GrScreenY() != next.height
             || finder_screen_bpp() != next.bpp);
@@ -496,6 +538,9 @@ on_press(UiWindow *w, int mx, int my, long t)
         g_draft.color = idx;
     } else if (hit == HIT_PAT) {
         g_draft.pattern = idx;
+    } else if (hit == HIT_SECONDS) {
+        g_draft.seconds = g_draft.seconds ? 0 : 1;
+        clock_from_draft();
     } else if (hit == HIT_SPEED || hit == HIT_DBL) {
         track_rect(w, hit == HIT_SPEED ? SET_SPEED_Y : SET_DBL_Y, &tx, &ty);
         (void)ty;
@@ -596,6 +641,7 @@ settings_close(UiWindow *w)
     (void)w;
     g_hit = HIT_NONE;
     g_over = 0;
+    clock_from_saved();
     return 1;
 }
 
@@ -604,6 +650,7 @@ close_settings(UiWindow *w)
 {
     g_hit = HIT_NONE;
     g_over = 0;
+    clock_from_saved();
     ui_window_destroy(win_index(w));
 }
 

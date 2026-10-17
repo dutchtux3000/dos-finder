@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include <sys/time.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/syscall.h>
@@ -484,4 +486,44 @@ plat_creation_time(const char *host, unsigned long *out)
     (void)out;
     return 0;
 #endif
+}
+
+int
+plat_local_now(int *year, int *mon, int *day,
+               int *hour, int *min, int *sec, int *hund)
+{
+    struct timeval tv;
+    struct tm tm;
+
+    if (gettimeofday(&tv, NULL) != 0) {
+        return -1;
+    }
+    if (localtime_r(&tv.tv_sec, &tm) == NULL) {
+        return -1;
+    }
+    if (year) {
+        *year = tm.tm_year + 1900;
+    }
+    if (mon) {
+        *mon = tm.tm_mon + 1;
+    }
+    if (day) {
+        *day = tm.tm_mday;
+    }
+    if (hour) {
+        *hour = tm.tm_hour;
+    }
+    if (min) {
+        *min = tm.tm_min;
+    }
+    if (sec) {
+        *sec = tm.tm_sec;
+    }
+    if (hund) {
+        *hund = (int)(tv.tv_usec / 10000);
+        if (*hund > 99) {
+            *hund = 99;
+        }
+    }
+    return 0;
 }

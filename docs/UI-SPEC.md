@@ -12,7 +12,7 @@ Toolkit: custom **`finderui`** on MGRX primitives. **Do not use GrGUI.** Paint o
 | `Files Window.png` | Folder chrome, info strip, icon grid, scrollbars, grow box, zoom box |
 | `Multiple Files Window.png` | Overlap; active striped title vs inactive white title |
 | `Menu.png` | Pulldown border, 2 px shadow, inverted title, dotted disabled Print |
-| `About Dialog.png` | Two-column About + memory bars (**adapt copy**; no Apple marks) |
+| `About Dialog.png` | Historical reference only. Shipping About is a single column (icon, bold version, credits, MGRX, mode, Used/Free/Total memory). No Apple marks. |
 | `Alert Dialog.png` | Double-line frame, left icon, default OK ring |
 | `Confirm Dialog.png` | Cancel left, default right; selected-icon invert |
 | `Open Dialog.png` | SFGetFile layout (v1 dir control is a parent-walk **button**, accepted delta) |
@@ -69,9 +69,7 @@ Logical pixels at 640×480.
 | `UI_ROUND_R` | 4 | button corner radius |
 | `UI_PROGRESS_W` / `_H` / `BAR_H` / `BAR_X` | 360 / 120 / 12 / 16 | |
 | `UI_BOOT_W` / `_H` / `BAR_X` | 360 / 108 / 24 | startup splash panel |
-| `UI_ABOUT_W` / `_H` | 460 / 220 | |
-| `UI_ABOUT_COL_GAP` | 16 | |
-| `UI_ABOUT_BAR_W` / `_H` | 180 / 10 | |
+| `UI_ABOUT_W` / `_H` | 460 / 220 | single-column About |
 | `UI_PICKER_W` / `_H` | 420 / 280 | Save is +40 for the name field |
 | `UI_PICKER_LIST_H` | 16 | |
 | `UI_PICKER_DIRBTN_W` / `_H` | 160 / 20 | parent-walk button |
@@ -99,6 +97,7 @@ Document window default: **440×280** outer (content 422 px = 52 columns of PC8x
 ## Menu bar + pulldowns
 
 - Always 640×20 at (0,0). Left glyph, then File, Edit, View, Special.
+- Clock on the right. Default is the local 24-hour time (`HH:MM`). A click switches to the date (`DD-MM-YYYY`); another click switches back to the time. That choice is not saved. **Show seconds** in Finder Settings appends `:SS` while the time is showing.
 - Open: invert title (black pill, white text); white panel directly under that pill (left edges aligned), 1 px border, 2 px black shadow drawn first.
 - Disabled: dotted/gray. Highlight: invert row. Ctrl+letter works while open. Alt opens Apple menu (index 0). Esc closes. Disabled invoke: `plat_beep()`.
 - Command glyph: original 7×7 bitmap in `glyphs.c`, then the letter (N, O, I, D, E, Q, …). Ctrl = Command.
@@ -143,12 +142,12 @@ All modal: `UI_DIALOG_FRAME` + shadow, centered. Outside click: beep, no dismiss
 - **Confirm** (`Confirm Dialog.png`): Cancel left, default right; Esc = Cancel (aborts entire file op).
 - **Prompt:** Confirm chrome plus an inverted 8.3 name field. Cancel left, default right (Rename). Esc = Cancel; Enter accepts a valid name. Empty/invalid name beeps and stays open.
 - **Progress:** filename, `n of m`, determinate bar, Cancel. Pump `GrEventRead` + `GrEventCheck` (no `GrEventWait` timeout).
-- **About:** modeless window (`UI_WK_DIALOG`); title “About DOS Finder”; close box; no scrollbars/grow/zoom; the 32×32 DOS Finder icon at the top left of the content, with the name and version to its right; two columns below that; live resolution and color depth; memory bars from `plat_mem_info`; no Apple copy.
-- **Info** (`file and folder info.png`): modeless window (`UI_WK_DIALOG`, 400×202); title “Info”; close box; no scrollbars, grow, or zoom. Get Info opens it for the primary selected file, folder, or volume. The same path raises the existing window. Content is the item icon and name, then Kind, Size, Where, Created, and Modified. Locked is the DOS read-only attribute and is hidden for a volume; checking it sets read-only, and clearing it asks Confirm first. Version and the comment box are omitted. A file size uses the list-view form (`123`, `4.00K`, `2.00MB`). Bytes stay whole. KB and up show two digits after the decimal. A folder size is an item count. A volume size matches the folder info strip (`4.00MB in disk, 512.00K available`). Where is the parent folder. An item in a volume root uses the volume caption (`C:` or `C: (label)`). A volume’s Where is its root (`C:/`). Dates are `Sat, Jan 14, 2023, 3:38 PM` when known, otherwise `-`. Created is the filesystem birth time when the disk has one.
-- **Settings:** modeless window (`UI_WK_DIALOG`, 512×360); title “Finder Settings”; DF menu **Settings...** next to About. A second command raises the existing window. Screen size (640×480, 800×600, 1024×768), color depth (4/8/16/32), mouse speed, double-click speed (100–900 ms in 100 ms steps, with an on-window test), and desktop color and pattern with a preview. OK and Apply save `FINDER.INI` and apply; Cancel, the close box, and Esc discard the draft. Return = OK. A failed mode switch restores the previous mode and leaves the window open.
+- **About:** modeless window (`UI_WK_DIALOG`, 460×220); title “About DOS Finder”; close box; no scrollbars/grow/zoom. The 32×32 DOS Finder icon sits at the top left of the content. To its right, “DOS Finder version 1.0.0” (`FINDER_VERSION`) in normal PC8x14, the same face as the window title, vertically centered on the icon. One column under that, in PC8x8 like the file-window column headers, aligned with the version: “DOS Finder contributors”; a blank line; “Graphics: MGRX (mgrx.fgrim.com)”; the live mode (`800 x 600 8-bit (256 colors)`, no comma); a blank line; “Used memory”, “Free memory”, and “Total memory”. Memory uses the file-size scale with a space before the unit (`256.00 K`, `1.12 MB`, `46.97 GB`, `1.00 TB`). Used is total minus free from `plat_mem_info`. No memory bars, no “32-bit DPMI” line, no Apple copy.
+- **Info** (`file and folder info.png`): modeless window (`UI_WK_DIALOG`, 400×202); title “Info”; close box; no scrollbars, grow, or zoom. Get Info opens it for the primary selected file, folder, or volume. The same path raises the existing window. Content is the item icon and name, then Kind, Size, Where, Created, and Modified. Locked is the DOS read-only attribute and is hidden for a volume; checking it sets read-only, and clearing it asks Confirm first. Version and the comment box are omitted. A file size uses the list-view form (`123`, `4.00K`, `2.00MB`, `1.00GB`). Bytes stay whole. KB and up show two digits after the decimal. The scale continues through GB and TB. A folder size is an item count. A volume size matches the folder info strip (`4.00MB in disk, 512.00K available`). Where is the parent folder. An item in a volume root uses the volume caption (`C:` or `C: (label)`). A volume’s Where is its root (`C:/`). Dates are `Sat, Jan 14, 2023, 3:38 PM` when known, otherwise `-`. Created is the filesystem birth time when the disk has one.
+- **Settings:** modeless window (`UI_WK_DIALOG`, 512×392); title “Finder Settings”; DF menu **Settings...** next to About. A second command raises the existing window. Screen size (640×480, 800×600, 1024×768), color depth (4/8/16/32), mouse speed, double-click speed (100–900 ms in 100 ms steps, with an on-window test), desktop color and pattern with a preview, and a **Show seconds** checkbox for the menu-bar clock. The checkbox shows or hides `:SS` on the time immediately. While the date is showing, the next click back to the time uses the new setting. OK and Apply save `FINDER.INI` and apply; Cancel, the close box, and Esc discard the draft and put the saved clock back. Return = OK. A failed mode switch restores the previous mode and leaves the window open.
 - **Open/Save:** directory **button** (folder icon + name; click = parent). Eject disabled. Drive cycles volumes. Save: inverted 8.3 field.
 - **Boot:** after graphics mode is up, full-screen desktop dither with a centered dialog-chrome panel (double frame + 2 px shadow). 32×32 DF program icon at the top-left of the panel, “DOS Finder” to its right, PC8x8 status line, determinate bar. Steps: set video mode, sandbox/volumes, load icons and cursors, scan Desktop folder, build the desktop. First frame and expose paint the whole splash; later steps dirty only the status line and bar. Dismissed before the first desktop `ui_frame`. No Apple marks. Not shown for `FINDER_HELLO`.
 
 ## Redraw
 
-Full-frame from a backbuffer (`GrSaveContext` stack struct; `GrMouseBlock` around `GrBitBlt`). Dirty flag; wait when idle; poll while tracking/progress.
+Full-frame from a backbuffer (`GrSaveContext` stack struct; `GrMouseBlock` around `GrBitBlt`). Dirty flag; wait when idle; poll while tracking/progress. The menu-bar clock is the exception: when only its text changes, that rectangle is redrawn in the backbuffer and blitted by itself. A shorter string also clears the digits it replaced.

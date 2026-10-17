@@ -198,6 +198,8 @@ ui_progress_cancelled(void)
     }
     if (redraw) {
         ui_frame();
+    } else {
+        ui_clock_refresh();
     }
     return ui->progress.cancelled;
 }

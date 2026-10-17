@@ -54,7 +54,7 @@ Tips
 
 ## About
 
-Modeless `UiWindow` (`UI_WK_DIALOG`). Title **“About DOS Finder”**. Close box; no scrollbars, grow box, or zoom box. A second About command raises the existing window. Two-column layout inspired by `About Dialog.png`. Shows the live screen size and color depth (`640 x 480, 4-bit (16 colors)` / `800 x 600, 8-bit (256 colors)` / `…, 32-bit`). Memory bars from `plat_mem_info()` (approximate; DJGPP FAQ 15.2). **No** Apple copyright, “Macintosh”, or “Finder 6.1”. Credits: **TBD** (print “DOS Finder contributors” until named). Must mention MGRX (https://www.fgrim.com/mgrx/). Menu bar uses the DF monogram, not a fruit.
+Modeless `UiWindow` (`UI_WK_DIALOG`). Title **“About DOS Finder”**. Close box; no scrollbars, grow box, or zoom box. A second About command raises the existing window. Single column: 32×32 icon at the top left, normal PC8x14 “DOS Finder version 1.0.0” to its right, then PC8x8 lines (file-window header face): “DOS Finder contributors”, “Graphics: MGRX (mgrx.fgrim.com)”, the live mode (`640 x 480 4-bit (16 colors)` / `800 x 600 8-bit (256 colors)` / `… 32-bit`), and Used / Free / Total memory on the file-size scale (`1.12 MB`, `46.97 GB`) from `plat_mem_info()` (approximate; DJGPP FAQ 15.2). **No** memory bars, “32-bit DPMI” line, Apple copyright, “Macintosh”, or “Finder 6.1”. Credits: **TBD** (print “DOS Finder contributors” until named). Must mention MGRX (https://www.fgrim.com/mgrx/). Menu bar uses the DF monogram, not a fruit.
 
 ## Acceptance
 

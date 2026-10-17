@@ -26,8 +26,8 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
         left icon, rounded buttons, default-button ring
       - `Open Dialog.png` / `Save dialog.png` — list + Eject/Drive/Open
         (or Save)/Cancel column, name field on Save
-      - `About Dialog.png` — two-column layout and memory bars (adapted
-        copy; no Apple marks)
+      - `About Dialog.png` — historical reference; shipping About is a
+        single column (icon, version, credits, MGRX, mode, memory)
       - `Text Editor Or Viewer.png` — 440×280 document chrome, File+Edit
         while the editor is frontmost, both scrollbars always drawn
 

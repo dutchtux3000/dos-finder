@@ -71,7 +71,7 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 - Double-click a text file (no NUL in first 512 bytes, size under cap) → document window 440×280, wrap off, both scrollbars.
 - Mouse: click-to-caret, drag-to-select. Keys, Cut/Copy/Paste via MGRX clipboard. 8-bit CP437.
 - Save always writes CRLF. Binary → Alert, do not open. Dirty close: Confirm Save / Don’t Save / Cancel. Quit (Apple menu, Ctrl+Q, window close): Confirm, then dirty-document Confirm if needed.
-- About DOS Finder: versions, credits **TBD**, approximate memory bars. No Apple marks. DF monogram in the menu bar.
+- About DOS Finder: version, credits **TBD**, Used / Free / Total memory on the file-size scale (`1.12 MB`, `46.97 GB`). No Apple marks. DF monogram in the menu bar.
 
 ### Keyboard
 

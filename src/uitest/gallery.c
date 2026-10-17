@@ -1194,13 +1194,15 @@ main(int argc, char **argv)
         if (ui->dirty || ui_is_tracking()) {
             GrEventRead(&ev);
         } else {
-            GrEventWait(&ev);
+            ui_wait_event(&ev, ui_clock_wake_ms());
         }
         if (ev.type != GREV_NULL) {
             ui_dispatch(&ev);
         }
         if (ui->dirty || ui_is_tracking()) {
             ui_frame();
+        } else {
+            ui_clock_refresh();
         }
     }
 
