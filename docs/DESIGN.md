@@ -133,7 +133,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 28. **Font in v1 is `GrFont_PC8x14`.** Original Chicago-like `.fnt` is a follow-up, not a Step 2 blocker. **User decision 2026-08-28.**
 
-29. **Live desktop.** Desktop icons are live volumes plus the contents of a `DESKTOP` directory next to `FINDER.EXE` (Linux: `C:/DESKTOP` inside the sandbox). First create of `DESKTOP` copies sibling `WELCOME.TXT` into it; System Tools is not pinned. Volume captions use the disk’s volume label (`C: (MS-DOS)`); unlabeled disks are `C:`. Show `A:` from the BIOS floppy count (and `B:` only if a second floppy exists); **do not probe** floppy media (`_dos_getdiskfree` / `FA_LABEL` skipped for A/B). Trash stays chrome. Volume icons are open-only (not copy/move/delete sources). Rebuild after file ops. **Post-v1, 2026-09-12.**
+29. **Live desktop.** Desktop icons are live volumes plus the contents of a `DESKTOP` directory next to `FINDER.EXE` (Linux: `C:/DESKTOP` inside the sandbox). First create of `DESKTOP` copies sibling `WELCOME.TXT` into it; System Tools is not pinned. Volume captions use the disk’s volume label (`C: (MS-DOS)`); unlabeled disks are `C:`. Show `A:` from the BIOS floppy count (and `B:` only if a second floppy exists). Startup and the desktop scan do not probe floppy or CD-ROM media. After that drive’s listing succeeds, total space, free space, and any volume label are stored on the volume. The folder strip, the desktop caption (`A: (LABEL)`), and drive Info use those stored values. A later open reads them again. No media leaves the icon unlabeled and the sizes blank. Trash stays chrome. Volume icons are open-only (not copy/move/delete sources). Rebuild after file ops. **Post-v1, 2026-09-12.**
 
 ---
 
@@ -971,7 +971,7 @@ typedef struct {
 - Floppy icons from the BIOS equipment word (INT 11h / `biosequip`): `A:` if a floppy drive exists, `B:` only if the count is two or more. This does not read the disk.
 - CD-ROM letters from MSCDEX/SHSUCDX (`INT 2Fh AX=1500h` and `_is_cdrom_drive` / `AX=150Bh`). `getmntent` skips empty CDs the same way it skips empty floppies.
 - Other letters `'C'`..`'Z'` via `getmntent`/`setmntent`.
-- **Do not probe** floppy or CD media at startup: never call `_dos_getdiskfree` or `FA_LABEL` on `A:`/`B:` or CD-ROM letters. Disk space for those is reported as 0. Hard disks still use `_dos_getdiskfree`.
+- **Do not probe** floppy or CD media at startup or during a desktop scan: never call `_dos_getdiskfree` or `FA_LABEL` on `A:`/`B:` or CD-ROM letters until a listing of that drive succeeds. Until then the label is empty and the folder strip and drive Info leave the sizes blank. Opening the folder, or Get Info on the drive, lists it. A successful listing stores total space, free space, and any volume label on the `Volume`. Kilobytes are `clusters * bytes_per_cluster / 1024`, so a 512-byte floppy cluster is not reported as 0. A later open reads them again. A failed listing of the drive itself clears them. Hard disks still use `_dos_getdiskfree` at scan time.
 - Size: `total = clusters * sectors_per_cluster * bytes_per_sector`. Watch `unsigned short` overflow on FAT16; use `unsigned long` intermediates. Large FAT32 volumes may saturate; clamp and show `****K` if overflow.
 - Current drive: `_dos_getdrive` / `_dos_setdrive`.
 - Listing: `opendir`/`readdir`/`closedir` (DJGPP POSIX) plus `stat`. Skip `.` and `..` in icon views (except the dialog “parent” is the popup). Optionally skip `volume label` entries (`FA_LABEL`).
@@ -1041,7 +1041,7 @@ Press on an icon (desktop or folder window):
    - Otherwise `UI_DROP_NONE` (no invert; release = cancel). Desktop **file** icons are not drop targets.
 5. Drop on a target that is **inside the source selection** (folder onto itself) → Alert “Cannot copy a folder into itself.”
 6. **Move vs copy** (Key Decision 21): no modifier → **move** if `src_volume == dest_volume`, else **copy**. Ctrl at drop → force copy. Drop on Trash → delete (Confirm), never copy. Drop on empty desktop → dest is `DESKTOP`; if every source already lives there, cancel.
-7. File → **Copy To…** / **Move To…** are the non-drag commands (Open dialog in choose-folder mode). There is no Edit-menu Copy of files.
+7. File → **Copy To…** / **Move To…** are the non-drag commands (Open dialog in choose-folder mode). Edit → **Cut / Copy / Paste** (Ctrl+X / Ctrl+C / Ctrl+V) remember the selected files and folders. Paste writes into the front folder, or into `DESKTOP` when the desktop is front.
 
 Info strip format (Files Window.png):
 
@@ -1049,9 +1049,9 @@ Info strip format (Files Window.png):
 6 items        720.00K in disk        65.00K available
 ```
 
-Left / center / right, each anchored on its own (`items` at the left pad, `in disk` on the window center, `available` at the same pad from the right edge). Font is `GrFont_PC6x8`. Under the text, two 1 px rules with a 1 px white gap span the window; the lower rule is the vertical scrollbar’s top edge. Update on refresh. “items” counts entries in the model, not selection.
+Left / center / right, each anchored on its own (`items` at the left pad, `in disk` on the window center, `available` at the same pad from the right edge). Font is `GrFont_PC6x8`. Under the text, two 1 px rules with a 1 px white gap span the window; the lower rule is the vertical scrollbar’s top edge. Update on refresh. “items” counts entries in the model, not selection. A floppy or CD-ROM that has not been opened leaves the center and the right blank. After that drive’s listing succeeds, those phrases show the stored size.
 
-One window per folder path. Opening an already-open folder raises it. View mode is **per window** (not global); default `view=0` (icon).
+One window per folder path. Opening an already-open folder raises it. Opening an already-open floppy or CD-ROM folder also reads that disc again. View mode is **per window** (not global); default `view=0` (icon).
 
 ### List view
 
@@ -1110,6 +1110,9 @@ Clicking the desktop (not an icon) focuses the desktop (`active_win = -1`) witho
 | Enter or Ctrl+O | Open the **primary** selected item (last clicked or last arrowed). If several folders are selected, open each until the window cap; extra → Alert “Too many windows to open.” Multiple documents: open the primary only in v1. |
 | Esc | **Clear selection.** Does not close the window. |
 | Delete | Same as File → Delete if selection nonempty (Confirm). |
+| Ctrl+X | Cut the selected files and folders. The next Paste moves them, then the cut is spent. |
+| Ctrl+C | Copy the selected files and folders. Paste can repeat. |
+| Ctrl+V | Paste into this folder, or into the Desktop folder when the desktop is front. |
 | Tab | **Skipped in v1** (no cycle among windows). |
 | Type-to-select | **Skipped in v1** (no prefix match). |
 
@@ -1125,8 +1128,8 @@ All ops go through `src/fs/ops.c`. They never call `system("copy …")`.
 | Open | see Open policy | PR11: selected folder/volume only. SFGetFile is PR13. |
 | Duplicate | same-dir copy | Algorithm below. |
 | Rename | `rename` same directory | File → Rename… (Ctrl+R). One item. Prompt, 8.3. No overwrite. |
-| Copy | recursive | **Drag** onto a folder window / volume / folder icon, **or** File → Copy To… (choose-folder picker). |
-| Move | `rename` if same volume; else copy+delete | Drag, **or** File → Move To…. Same-volume default for unmodified drag. |
+| Copy | recursive | **Drag** onto a folder window / volume / folder icon, File → Copy To…, **or** Edit → Copy then Paste. |
+| Move | `rename` if same volume; else copy+delete | Drag, File → Move To…, **or** Edit → Cut then Paste (one Paste). Same-volume default for unmodified drag. |
 | Delete | recursive unlink/rmdir | Confirm first. Drag to Trash is the same op. |
 
 **Conflict policy:** before overwriting an existing dest name, Confirm: `An item named "FOO.TXT" already exists. Replace it?` Buttons: Cancel (abort entire op), OK (replace this one). v1 has **no** “Yes to all”. Replacing a folder merges names and confirms per file.
@@ -1283,7 +1286,7 @@ Tips
 - Keys: arrows, Home/End, PageUp/Down, Backspace, Delete, Enter inserts LF (displayed as line break; stored LF, written CRLF). Shift+arrows extend selection.
 - **Encoding:** Key Decision 23 (8-bit CP437 / `GR_BYTE_TEXT`; drop UTF-8 multi-byte keys on Linux).
 - Ctrl+X/C/V/A map to Cut/Copy/Paste/Select All.
-- Clipboard: MGRX API in `plat_clip.c` (not `plat_linux.c`). Internal on DOS; X11 system clipboard on Linux:
+- Clipboard: MGRX API in `plat_clip.c` (not `plat_linux.c`). Internal on DOS; X11 system clipboard on Linux. Folder and desktop Cut / Copy / Paste keep a separate list of paths and do not call this:
 
 ```c
 GrSetClipBoardMaxChars(32000);
@@ -1351,13 +1354,13 @@ Classic Finder had no Quit (it was the OS). A DOS application must quit. Put **Q
 | --- | --- | --- |
 | Undo | Ctrl+Z | **disabled** (no undo stack) |
 | separator | | |
-| Cut | Ctrl+X | **disabled** in folder (no clipboard of files in v1) |
-| Copy | Ctrl+C | **disabled** in folder (use Duplicate / Copy To) |
-| Paste | Ctrl+V | **disabled** in folder |
+| Cut | Ctrl+X | remembers the selected files and folders. The next Paste moves them, then the list is cleared. A failed or cancelled Paste leaves the cut in place. |
+| Copy | Ctrl+C | remembers the selected files and folders. Paste can repeat. |
+| Paste | Ctrl+V | writes into the front folder, or into `DESKTOP` when the desktop is front. Same progress, overwrite Confirm, and Cancel as Copy To / Move To. |
 | Clear | | Delete alias, enabled if selection |
 | Select All | Ctrl+A | implemented |
 
-File-copy via clipboard (Mac System 7+) is a non-goal.
+The file list is not `plat_clip`. Copying files does not replace editor text, and pasting text does not create a file. A disk cannot be cut or copied: if one is selected, Cut and Copy alert and leave the list unchanged. Nothing selected, or Paste with an empty list, beeps. Paste into the folder that already holds those items duplicates them (`NAME.001`, the Duplicate rule) instead of overwriting the source. A cut pasted into that same folder leaves the items there and spends the cut. Pasting a folder into itself, or into a folder inside it, alerts “Cannot copy a folder into itself.” Enabled when the command can run: Cut and Copy when a file, folder, or disk is selected in the front folder or on the desktop; Paste when the list is non-empty and a folder or the desktop is front.
 
 ### Edit (editor frontmost) — `Text Editor Or Viewer.png` has only File + Edit
 

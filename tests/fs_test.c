@@ -308,6 +308,21 @@ test_format_size(void)
     fs_format_size(4294967295ul, buf, (int)sizeof(buf));
     expect_fmt("3.99GB", buf, "4GB-1 is 3.99GB");
 
+    expect(plat_k_from_clusters(512, 2880) == 1440ul,
+           "1.44MB floppy is 1440K");
+    expect(plat_k_from_clusters(512, 1440) == 720ul,
+           "720K floppy is 720K");
+    expect(plat_k_from_clusters(1024, 1440) == 1440ul,
+           "1024-byte clusters");
+    expect(plat_k_from_clusters(2048, 100) == 200ul,
+           "2048-byte sectors");
+    expect(plat_k_from_clusters(4096, 100) == 400ul,
+           "4096-byte clusters");
+    expect(plat_k_from_clusters(512, 1) == 0ul,
+           "one 512-byte cluster is under 1K");
+    expect(plat_k_from_clusters(512, 0) == 0ul, "no clusters");
+    expect(plat_k_from_clusters(0, 10) == 0ul, "no cluster size");
+
     fs_format_k(0, buf, (int)sizeof(buf));
     expect_fmt("0.00K", buf, "0.00K");
     fs_format_k(1023, buf, (int)sizeof(buf));
@@ -714,25 +729,100 @@ main(void)
         vc = fs_volume_letter('C');
         expect(vc != NULL && strcmp(vc->label, "MS-DOS") == 0,
                "C label from drive");
+        expect(vc != NULL && vc->media == 1 && vc->total_k > 0,
+               "hard disk size is read at scan");
         expect(plat_volume_label('C', lab, (int)sizeof(lab)) == 0
                && strcmp(lab, "MS-DOS") == 0, "plat C.VOL MS-DOS");
     }
     {
         char apath[PLAT_PATH_N];
-        if (plat_host_path("A:/", apath, (int)sizeof(apath)) == 0) {
-            mkdir(apath, 0755);
+        char lab[16];
+        FILE *fp;
+        const Volume *va;
+        FolderModel *ma;
+        FolderModel *miss;
+        FolderEntry ents[4];
+        int nlist;
+
+        expect(plat_host_path("A:/", apath, (int)sizeof(apath)) == 0,
+               "A host path");
+        mkdir(apath, 0755);
+        fp = fopen("dosroot/A.VOL", "wb");
+        expect(fp != NULL, "write A.VOL");
+        if (fp != NULL) {
+            fputs("ONE\n", fp);
+            fclose(fp);
         }
         expect(fs_refresh_volumes() >= 1 && fs_volume_letter('A') != NULL
                && fs_volume_letter('A')->drive == PLAT_DRIVE_FLOPPY,
                "volume A is a floppy");
+        va = fs_volume_letter('A');
+        expect(va != NULL && va->media == 0 && va->label[0] == '\0'
+               && va->total_k == 0 && va->free_k == 0,
+               "floppy scan leaves size and label empty");
+        expect(plat_volume_label('A', lab, (int)sizeof(lab)) == 0
+               && strcmp(lab, "ONE") == 0,
+               "A.VOL is readable and the scan did not copy it");
+        expect(fs_list_dir("A:/", ents, 4, &nlist) == 0,
+               "list A without reading its size");
+        va = fs_volume_letter('A');
+        expect(va != NULL && va->media == 0,
+               "listing alone does not read floppy size");
+        expect(fs_volume_mount('A') == 0, "Get Info lists the floppy");
+        va = fs_volume_letter('A');
+        expect(va != NULL && va->media == 1
+               && strcmp(va->label, "ONE") == 0 && va->total_k > 0
+               && va->free_k > 0,
+               "Get Info stores floppy size and label");
+        ma = fs_model_acquire("A:/");
+        va = fs_volume_letter('A');
+        expect(ma != NULL && va != NULL && va->media == 1
+               && strcmp(va->label, "ONE") == 0 && va->total_k > 0
+               && ma->disk_total_k == va->total_k
+               && ma->disk_free_k == va->free_k,
+               "opening A reads size and label");
+        fp = fopen("dosroot/A.VOL", "wb");
+        if (fp != NULL) {
+            fputs("TWO\n", fp);
+            fclose(fp);
+        }
+        expect(fs_refresh_volumes() >= 1, "refresh after A label change");
+        va = fs_volume_letter('A');
+        expect(va != NULL && va->media == 1 && strcmp(va->label, "ONE") == 0,
+               "scan keeps the floppy label already read");
+        expect(fs_model_reload(ma) == 0, "reopen A");
+        va = fs_volume_letter('A');
+        expect(va != NULL && va->media == 1 && strcmp(va->label, "TWO") == 0
+               && ma->disk_total_k == va->total_k,
+               "a later open refreshes the floppy label");
+        miss = fs_model_acquire("A:/NOSUCH");
+        va = fs_volume_letter('A');
+        expect(miss != NULL && va != NULL && va->media == 1
+               && strcmp(va->label, "TWO") == 0,
+               "a missing folder does not clear the disc");
+        fs_model_release(miss);
+        expect(rmdir(apath) == 0, "remove floppy root");
+        expect(fs_model_reload(ma) != 0, "open with no floppy media fails");
+        va = fs_volume_letter('A');
+        expect(va != NULL && va->media == 0 && va->label[0] == '\0'
+               && va->total_k == 0 && va->free_k == 0,
+               "no media clears the floppy size and label");
+        expect(fs_volume_mount('A') != 0, "Get Info with no floppy fails");
+        va = fs_volume_letter('A');
+        expect(va != NULL && va->media == 0 && va->total_k == 0
+               && va->free_k == 0,
+               "failed Get Info leaves the floppy empty");
+        fs_model_release(ma);
     }
     expect(fs_volume_letter('C') != NULL
            && fs_volume_letter('C')->drive == PLAT_DRIVE_HARD,
            "C is a hard disk");
     {
         char dpath[PLAT_PATH_N];
+        char lab[16];
         FILE *fp;
         const Volume *vd;
+        FolderModel *md;
         if (plat_host_path("D:/", dpath, (int)sizeof(dpath)) == 0) {
             mkdir(dpath, 0755);
         }
@@ -741,9 +831,28 @@ main(void)
         if (fp != NULL) {
             fclose(fp);
         }
+        fp = fopen("dosroot/D.VOL", "wb");
+        expect(fp != NULL, "write D.VOL");
+        if (fp != NULL) {
+            fputs("DISC\n", fp);
+            fclose(fp);
+        }
         expect(fs_refresh_volumes() >= 1, "volumes after D.CD");
         vd = fs_volume_letter('D');
         expect(vd != NULL && vd->drive == PLAT_DRIVE_CDROM, "D.CD is a CD-ROM");
+        expect(vd != NULL && vd->media == 0 && vd->label[0] == '\0'
+               && vd->total_k == 0,
+               "CD-ROM scan leaves size and label empty");
+        expect(plat_volume_label('D', lab, (int)sizeof(lab)) == 0
+               && strcmp(lab, "DISC") == 0,
+               "D.VOL is readable and the scan did not copy it");
+        md = fs_model_acquire("D:/");
+        vd = fs_volume_letter('D');
+        expect(md != NULL && vd != NULL && vd->media == 1
+               && strcmp(vd->label, "DISC") == 0 && vd->total_k > 0
+               && md->disk_total_k == vd->total_k,
+               "opening D reads the CD-ROM size and label");
+        fs_model_release(md);
         expect(plat_eject('C') != 0, "hard disk does not eject");
         expect(plat_eject('D') == 0, "eject CD");
         expect(fs_refresh_volumes() >= 1, "volumes after eject");
@@ -814,6 +923,33 @@ main(void)
     write_file("C:/A.TXT", "hello");
     e = fs_duplicate_name("C:/", "A.TXT", dup, (int)sizeof(dup));
     expect(e == 0 && strcmp(dup, "A.001") == 0, "duplicate name A.001");
+    {
+        char *nm[1];
+
+        srcs[0] = "C:/A.TXT";
+        nm[0] = "A/B";
+        e = fs_copy_as(srcs, 1, "C:/", nm, 0, NULL);
+        expect(e == FS_ERR_BADNAME && !fs_exists("C:/A/B"),
+               "copy-as rejects a slash in the name");
+        nm[0] = "A.TXT";
+        e = fs_copy_as(srcs, 1, "C:/", nm, 0, NULL);
+        expect(e == FS_ERR_SELF && fs_exists("C:/A.TXT"),
+               "copy-as onto the same path is refused");
+        nm[0] = dup;
+        e = fs_copy_as(srcs, 1, "C:/", nm, 0, NULL);
+        expect(e == 0 && fs_exists("C:/A.001") && fs_exists("C:/A.TXT"),
+               "copy-as keeps the source and writes the new name");
+        srcs[0] = "C:/NEWFOLD1";
+        nm[0] = "NF.001";
+        e = fs_copy_as(srcs, 1, "C:/", nm, 0, NULL);
+        expect(e == 0 && fs_is_dir("C:/NF.001") && fs_is_dir("C:/NEWFOLD1"),
+               "copy-as a folder beside itself");
+        srcs[0] = "C:/NEWFOLDR";
+        nm[0] = "X.001";
+        e = fs_copy_as(srcs, 1, "C:/NEWFOLDR", nm, 0, NULL);
+        expect(e == FS_ERR_SELF && !fs_exists("C:/NEWFOLDR/X.001"),
+               "copy-as into the folder itself is refused");
+    }
     srcs[0] = "C:/A.TXT";
     e = fs_copy(srcs, 1, "C:/NEWFOLDR", 0, NULL);
     expect(e == 0, "copy A.TXT into NEWFOLDR");

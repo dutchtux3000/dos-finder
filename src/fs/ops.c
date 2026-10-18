@@ -746,8 +746,36 @@ fs_duplicate_name(const char *dir, const char *name, char *out, int n)
     return EEXIST;
 }
 
-int
-fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk)
+/* Name created in the destination. A set dest_names entry replaces the
+ * source base name. A slash or colon is rejected so the name stays one entry. */
+static int
+dest_base(char *const *dest_names, int i, const char *src, char *base, int n)
+{
+    const char *name;
+
+    name = NULL;
+    if (dest_names != NULL && dest_names[i] != NULL && dest_names[i][0] != '\0') {
+        name = dest_names[i];
+        if (strchr(name, '/') != NULL || strchr(name, '\\') != NULL
+            || strchr(name, ':') != NULL) {
+            return FS_ERR_BADNAME;
+        }
+    }
+    if (name != NULL) {
+        if (n < 2) {
+            return -1;
+        }
+        strncpy(base, name, (size_t)n - 1);
+        base[n - 1] = '\0';
+        return 0;
+    }
+    fs_basename(src, base, n);
+    return 0;
+}
+
+static int
+copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
+           char *const *dest_names, int move, FsHooks *hk)
 {
     unsigned long bytes, nfiles, ndirs, total, done, nd, nt;
     char dest[FS_PATH_N], base[64];
@@ -756,6 +784,22 @@ fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk
 
     if (srcs == NULL || nsrc <= 0 || dest_dir == NULL) {
         return EINVAL;
+    }
+    /* Refuse a destination that is the source before progress opens.
+     * Copying a file onto itself would unlink it. */
+    if (dest_names != NULL) {
+        for (i = 0; i < nsrc; i++) {
+            e = dest_base(dest_names, i, srcs[i], base, (int)sizeof(base));
+            if (e != 0) {
+                return e;
+            }
+            if (fs_join(dest, (int)sizeof(dest), dest_dir, base) != 0) {
+                return -1;
+            }
+            if (plat_pathcasecmp(srcs[i], dest) == 0) {
+                return FS_ERR_SELF;
+            }
+        }
     }
     title = move ? "Move" : "Copy";
     e = prescan(srcs, nsrc, dest_dir, 1, hk, title, &bytes, &nfiles, &ndirs);
@@ -773,9 +817,16 @@ fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk
     many = copy_is_many(srcs, nsrc);
     policy = 0;
     for (i = 0; i < nsrc; i++) {
-        fs_basename(srcs[i], base, (int)sizeof(base));
+        e = dest_base(dest_names, i, srcs[i], base, (int)sizeof(base));
+        if (e != 0) {
+            break;
+        }
         if (fs_join(dest, (int)sizeof(dest), dest_dir, base) != 0) {
             e = -1;
+            break;
+        }
+        if (dest_names != NULL && plat_pathcasecmp(srcs[i], dest) == 0) {
+            e = FS_ERR_SELF;
             break;
         }
         samevol = (fs_volume_of(srcs[i]) == fs_volume_of(dest_dir));
@@ -830,6 +881,19 @@ fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk
         hk->end(hk->ctx);
     }
     return e;
+}
+
+int
+fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk)
+{
+    return copy_paths(srcs, nsrc, dest_dir, NULL, move, hk);
+}
+
+int
+fs_copy_as(char *const *srcs, int nsrc, const char *dest_dir,
+           char *const *dest_names, int move, FsHooks *hk)
+{
+    return copy_paths(srcs, nsrc, dest_dir, dest_names, move, hk);
 }
 
 int

@@ -174,27 +174,90 @@ fs_list_dir(const char *logical, FolderEntry *ents, int max, int *n)
 }
 
 int
+fs_volume_mount(int letter)
+{
+    char path[4];
+    char host[PLAT_PATH_N];
+    DIR *dp;
+    int err;
+
+    if (letter >= 'a' && letter <= 'z') {
+        letter = letter - 'a' + 'A';
+    }
+    if (!fs_volume_is_removable(letter)) {
+        return 0;
+    }
+    path[0] = (char)letter;
+    path[1] = ':';
+    path[2] = '/';
+    path[3] = '\0';
+    err = plat_host_path(path, host, (int)sizeof(host));
+    if (err != 0) {
+        fs_volume_clear_media(letter);
+        return err;
+    }
+    dp = opendir(host);
+    if (dp == NULL) {
+        fs_volume_clear_media(letter);
+        return errno ? errno : ENOENT;
+    }
+    closedir(dp);
+    fs_volume_read_media(letter);
+    if (fs_volume_letter(letter) == NULL || !fs_volume_letter(letter)->media) {
+        return -1;
+    }
+    return 0;
+}
+
+static int
+path_is_root(const char *path)
+{
+    if (path == NULL || path[0] == '\0' || path[1] != ':') {
+        return 0;
+    }
+    if (path[2] == '\0') {
+        return 1;
+    }
+    if ((path[2] == '/' || path[2] == '\\') && path[3] == '\0') {
+        return 1;
+    }
+    return 0;
+}
+
+int
 fs_model_reload(FolderModel *m)
 {
-    int err, n;
+    int err, n, letter;
     const Volume *vol;
 
     if (m == NULL) {
         return -1;
     }
     err = fill_dir_ents(m->path, m->ents, FS_MAX_ENTRIES, &n);
+    letter = fs_volume_of(m->path);
     if (err != 0 && err != FS_ERR_TOOMANY) {
         m->n = 0;
+        /* The drive itself did not list: no disc. A missing folder
+         * inside a disc that is already open leaves the size alone. */
+        if (path_is_root(m->path) && fs_volume_is_removable(letter)) {
+            fs_volume_clear_media(letter);
+            m->disk_total_k = 0;
+            m->disk_free_k = 0;
+        }
         return err;
     }
     m->n = n;
     m->truncated = (err == FS_ERR_TOOMANY);
-    vol = fs_volume_letter(fs_volume_of(m->path));
+    /* Listing succeeded, so the disc is in. Read size and label now. */
+    if (fs_volume_is_removable(letter)) {
+        fs_volume_read_media(letter);
+    }
+    vol = fs_volume_letter(letter);
     if (vol) {
         m->disk_total_k = vol->total_k;
         m->disk_free_k = vol->free_k;
     } else {
-        plat_disk_space(fs_volume_of(m->path), &m->disk_total_k, &m->disk_free_k);
+        plat_disk_space(letter, &m->disk_total_k, &m->disk_free_k);
     }
     fs_model_sort(m);
     if (m->primary >= m->n) {

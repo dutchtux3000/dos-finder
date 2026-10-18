@@ -284,7 +284,7 @@ fill_info(InfoWin *inf, const char *logical)
     struct stat st;
     const Volume *vol;
     unsigned long created, total_k, free_k;
-    int e, letter, root, drive, is_dir, attrs;
+    int e, letter, root, drive, is_dir, attrs, skip_stat;
 
     if (inf == NULL || logical == NULL || logical[0] == '\0') {
         return ENOENT;
@@ -307,16 +307,27 @@ fill_info(InfoWin *inf, const char *logical)
         inf->where[1] = ':';
         inf->where[2] = '/';
         inf->where[3] = '\0';
-        if (plat_disk_space(letter, &total_k, &free_k) != 0) {
-            if (vol) {
-                total_k = vol->total_k;
-                free_k = vol->free_k;
+        if (drive == PLAT_DRIVE_FLOPPY || drive == PLAT_DRIVE_CDROM) {
+            /* Stored by the open that listed the disc. Do not probe here. */
+            if (vol != NULL && vol->media) {
+                fmt_volume_size(vol->total_k, vol->free_k, inf->size_line,
+                                (int)sizeof(inf->size_line));
             } else {
-                total_k = 0;
-                free_k = 0;
+                inf->size_line[0] = '\0';
             }
+        } else {
+            if (plat_disk_space(letter, &total_k, &free_k) != 0) {
+                if (vol) {
+                    total_k = vol->total_k;
+                    free_k = vol->free_k;
+                } else {
+                    total_k = 0;
+                    free_k = 0;
+                }
+            }
+            fmt_volume_size(total_k, free_k, inf->size_line,
+                            (int)sizeof(inf->size_line));
         }
-        fmt_volume_size(total_k, free_k, inf->size_line, (int)sizeof(inf->size_line));
         inf->show_attrs = 0;
         inf->attrs = 0;
     } else {
@@ -360,7 +371,12 @@ fill_info(InfoWin *inf, const char *logical)
     inf->icon = kind_icon(root, drive, is_dir, inf->name);
     if (root) {
         created = 0;
-        if (plat_host_path(logical, host, (int)sizeof(host)) == 0 && stat(host, &st) == 0) {
+        /* An unread floppy or CD-ROM has not been listed. Leave it alone. */
+        skip_stat = (drive == PLAT_DRIVE_FLOPPY || drive == PLAT_DRIVE_CDROM)
+                    && (vol == NULL || !vol->media);
+        if (!skip_stat
+            && plat_host_path(logical, host, (int)sizeof(host)) == 0
+            && stat(host, &st) == 0) {
             fmt_when((unsigned long)st.st_mtime, inf->modified,
                      (int)sizeof(inf->modified));
             if (!plat_creation_time(host, &created)) {
@@ -789,6 +805,16 @@ app_info_show(const char *logical)
         ui_alert("The item could not be found.");
         return;
     }
+    /* Get Info on the drive lists it. A successful list stores size
+     * and label, the same values a folder window would show. */
+    if (path_is_root(logical)
+        && fs_volume_is_removable(fs_volume_of(logical))) {
+        ui_cursor_begin_wait();
+        ui_frame();
+        fs_volume_mount(fs_volume_of(logical));
+        ui_cursor_end_wait();
+        app_refresh_volume_chrome(logical);
+    }
     idx = find_info(logical);
     if (idx >= 0) {
         ui = ui_get();
@@ -836,4 +862,27 @@ app_info_show(const char *logical)
     w->event_content = info_event;
     w->close_query = info_close;
     ui_mark_dirty();
+}
+
+void
+app_info_refresh_volume(int letter)
+{
+    UiState *ui;
+    InfoWin *inf;
+    int i;
+
+    if (letter >= 'a' && letter <= 'z') {
+        letter = letter - 'a' + 'A';
+    }
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        inf = info_of(&ui->windows[i]);
+        if (inf == NULL || fs_volume_of(inf->path) != letter) {
+            continue;
+        }
+        if (fill_info(inf, inf->path) != 0) {
+            continue;
+        }
+        ui_mark_dirty();
+    }
 }

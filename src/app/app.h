@@ -34,8 +34,15 @@ void app_duplicate(void);
 void app_delete_sel(void);
 void app_rename_sel(void);
 void app_copy_to(int move);
+void app_file_cut(void);
+void app_file_copy(void);
+void app_file_paste(void);
 void app_get_info(void);
 void app_info_show(const char *logical);
+/* Refill open Info windows whose path is on this volume letter. */
+void app_info_refresh_volume(int letter);
+/* Folder strips, the desktop caption, and open Info windows on this path's volume. */
+void app_refresh_volume_chrome(const char *logical);
 void app_select_all(void);
 void app_clear_sel(void);
 void app_deselect_folders(void);

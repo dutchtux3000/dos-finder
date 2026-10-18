@@ -29,6 +29,23 @@ plat_set_readonly(const char *host, int on)
     return plat_set_attrs(host, attrs);
 }
 
+unsigned long
+plat_k_from_clusters(unsigned long bytes_per_cluster, unsigned long clusters)
+{
+    unsigned long whole, extra;
+
+    if (bytes_per_cluster == 0 || clusters == 0) {
+        return 0;
+    }
+    /* Divide the cluster first. Multiplying sectors by bytes and then
+     * dividing by 1024 turns a 512-byte floppy cluster into 0. */
+    whole = bytes_per_cluster / 1024ul;
+    extra = bytes_per_cluster % 1024ul;
+    return whole * clusters
+        + (clusters / 1024ul) * extra
+        + ((clusters % 1024ul) * extra) / 1024ul;
+}
+
 int
 plat_clamp_int(int v, int lo, int hi)
 {

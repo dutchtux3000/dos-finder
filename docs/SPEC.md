@@ -60,7 +60,7 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 - New Folder: prompt for an 8.3 name, prefilled with `NEWFOLDR`, then create that folder. Cancel or an empty name creates nothing. An existing name Alerts. Select the new icon.
 - Duplicate: `NAME.001`…`999` (files and directories).
 - Rename: File → Rename… (Ctrl+R). **One** selected file or folder. Prompt dialog with an 8.3 name field (Cancel / Rename). Volumes, Trash, and the Desktop folder cannot be renamed. Existing dest name Alerts; does not overwrite.
-- Copy/move: **drag** onto a folder/volume/folder icon, or File → Copy To… / Move To…. No modifier: move same volume, copy across; Ctrl at drop forces copy.
+- Copy/move: **drag** onto a folder/volume/folder icon, File → Copy To… / Move To…, or Edit → Cut / Copy / Paste. No modifier: move same volume, copy across; Ctrl at drop forces copy. File Paste uses that same progress and Confirm. A copy pasted into the folder that already holds the items duplicates them (`NAME.001`).
 - Delete / drop on Trash: Confirm, then immediate recursive delete.
 - Progress: filename, counts, determinate bar, Cancel that actually aborts (leave completed dest; unlink partial file; do not delete unmoved sources).
 - Overwrite Confirm per name; Esc/Cancel aborts the **whole** op. No “Yes to all”.
@@ -75,12 +75,12 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 
 ### Keyboard
 
-- Ctrl+N New Folder, Ctrl+O Open, Ctrl+W Close, Ctrl+Q Quit, Ctrl+I Get Info (Info window), Ctrl+D Duplicate, Ctrl+R Rename, Ctrl+E Eject (CD-ROM on the Special menu), plus editor Ctrl+X/C/V/A. Delete deletes the selection (Confirm).
+- Ctrl+N New Folder, Ctrl+O Open, Ctrl+W Close, Ctrl+Q Quit, Ctrl+I Get Info (Info window), Ctrl+D Duplicate, Ctrl+R Rename, Ctrl+E Eject (CD-ROM on the Special menu), Ctrl+X/C/V Cut/Copy/Paste (editor text, or files in a folder or on the desktop). Delete deletes the selection (Confirm).
 - Alt opens menus. Esc dismisses menus / Cancel on Confirm / **clears icon selection** when a folder or the desktop is focused.
 
 ## In-scope operations
 
-Open Folder/Drive, New Folder, New text file (empty untitled text document), Duplicate, Rename (one item, prompt), Copy (drag or Copy To…), Move (drag or Move To…), Delete (menu or Trash drop), list view, keyboard icon walking, Open/Save dialogs (PR13), view/edit text, About, Eject CD-ROM (Special menu).
+Open Folder/Drive, New Folder, New text file (empty untitled text document), Duplicate, Rename (one item, prompt), Copy (drag, Copy To…, or Edit → Copy/Paste), Move (drag, Move To…, or Edit → Cut/Paste), Delete (menu or Trash drop), list view, keyboard icon walking, Open/Save dialogs (PR13), view/edit text, About, Eject CD-ROM (Special menu).
 
 ## Out-of-scope operations
 

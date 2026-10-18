@@ -75,9 +75,9 @@ menus_build_finder(void)
     strcpy(m->title, "Edit");
     add_item(m, "Undo", GrKey_Control_Z, 'Z', 1, CMD_UNDO);
     add_sep(m);
-    add_item(m, "Cut", GrKey_Control_X, 'X', 1, CMD_CUT);
-    add_item(m, "Copy", GrKey_Control_C, 'C', 1, CMD_COPY);
-    add_item(m, "Paste", GrKey_Control_V, 'V', 1, CMD_PASTE);
+    add_item(m, "Cut", GrKey_Control_X, 'X', 0, CMD_CUT);
+    add_item(m, "Copy", GrKey_Control_C, 'C', 0, CMD_COPY);
+    add_item(m, "Paste", GrKey_Control_V, 'V', 0, CMD_PASTE);
     add_item(m, "Clear", 0, 0, 0, CMD_CLEAR);
     add_item(m, "Select All", GrKey_Control_A, 'A', 0, CMD_SELECT_ALL);
 
@@ -194,6 +194,9 @@ menus_shortcut_command(int key)
     case GrKey_Control_E: return CMD_EJECT;
     case GrKey_Control_Q: return CMD_QUIT;
     case GrKey_Control_A: return CMD_SELECT_ALL;
+    case GrKey_Control_X: return CMD_CUT;
+    case GrKey_Control_C: return CMD_COPY;
+    case GrKey_Control_V: return CMD_PASTE;
     case GrKey_Delete:
     case GrKey_Control_Backspace:
         return CMD_DELETE;
@@ -238,21 +241,21 @@ menus_handle_command(int cmd)
         if (editor_front()) {
             editor_cut(editor_front());
         } else {
-            plat_beep();
+            app_file_cut();
         }
         break;
     case CMD_COPY:
         if (editor_front()) {
             editor_copy(editor_front());
         } else {
-            plat_beep();
+            app_file_copy();
         }
         break;
     case CMD_PASTE:
         if (editor_front()) {
             editor_paste(editor_front());
         } else {
-            plat_beep();
+            app_file_paste();
         }
         break;
     case CMD_NEW_FOLDER:

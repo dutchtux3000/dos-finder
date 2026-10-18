@@ -3,6 +3,7 @@
 #include "ui/finderui.h"
 #include "fs/fs.h"
 #include "platform/plat.h"
+#include "app/app.h"
 
 #define SAVE_LABEL_H 14
 #define SAVE_LABEL_GAP 4
@@ -318,6 +319,11 @@ reload_pick(void)
         g_pick_model = NULL;
     }
     g_pick_model = fs_model_acquire(ui->picker.dir);
+    if (g_pick_model != NULL
+        && fs_volume_is_removable(fs_volume_of(ui->picker.dir))) {
+        desktop_rebuild();
+        app_info_refresh_volume(fs_volume_of(ui->picker.dir));
+    }
     ui->picker.list_top = 0;
     ui->picker.list_sel = 0;
     if (ui->picker.save_mode == 1

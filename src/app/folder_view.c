@@ -11,9 +11,26 @@ static void
 fmt_info(FolderModel *m, char *buf, int n)
 {
     char tot[24], fr[24];
+    const Volume *vol;
+    unsigned long total_k, free_k;
+
     (void)n;
-    fs_format_k(m->disk_total_k, tot, (int)sizeof(tot));
-    fs_format_k(m->disk_free_k, fr, (int)sizeof(fr));
+    vol = fs_volume_letter(fs_volume_of(m->path));
+    /* Unread floppy or CD-ROM: item count only. Sizes stay blank. */
+    if (vol != NULL && !vol->media
+        && (vol->drive == PLAT_DRIVE_FLOPPY || vol->drive == PLAT_DRIVE_CDROM)) {
+        sprintf(buf, "%d items\t\t", m->n);
+        return;
+    }
+    if (vol != NULL) {
+        total_k = vol->total_k;
+        free_k = vol->free_k;
+    } else {
+        total_k = m->disk_total_k;
+        free_k = m->disk_free_k;
+    }
+    fs_format_k(total_k, tot, (int)sizeof(tot));
+    fs_format_k(free_k, fr, (int)sizeof(fr));
     /* Tabs split left / center / right for the info strip. */
     sprintf(buf, "%d items\t%s in disk\t%s available", m->n, tot, fr);
 }
@@ -664,6 +681,35 @@ folder_event(UiWindow *w, GrEvent *ev)
     return 1;
 }
 
+/* Folder strips, the desktop caption, and an open drive Info window. */
+void
+app_refresh_volume_chrome(const char *logical)
+{
+    UiState *ui;
+    FolderModel *m;
+    int i, letter;
+
+    letter = fs_volume_of(logical);
+    if (!fs_volume_is_removable(letter)) {
+        return;
+    }
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use || ui->windows[i].kind != UI_WK_FOLDER
+            || ui->windows[i].model == NULL) {
+            continue;
+        }
+        m = (FolderModel *)ui->windows[i].model;
+        if (fs_volume_of(m->path) != letter) {
+            continue;
+        }
+        fmt_info(m, ui->windows[i].info_text,
+                 (int)sizeof(ui->windows[i].info_text));
+    }
+    desktop_rebuild();
+    app_info_refresh_volume(letter);
+}
+
 int
 app_open_folder(const char *logical, int x, int y)
 {
@@ -680,6 +726,15 @@ app_open_folder(const char *logical, int x, int y)
             m = (FolderModel *)ui->windows[i].model;
             if (plat_pathcasecmp(m->path, logical) == 0) {
                 ui_window_raise(i);
+                /* A later open of a floppy or CD-ROM reads the disc again. */
+                if (fs_volume_is_removable(fs_volume_of(logical))) {
+                    ui_cursor_begin_wait();
+                    fs_model_reload(m);
+                    app_refresh_volume_chrome(logical);
+                    ui_mark_dirty();
+                    ui_frame();
+                    ui_cursor_end_wait();
+                }
                 return i;
             }
         }
@@ -707,6 +762,7 @@ app_open_folder(const char *logical, int x, int y)
     w->event_content = folder_event;
     w->close_query = folder_close;
     fmt_info(m, w->info_text, (int)sizeof(w->info_text));
+    app_refresh_volume_chrome(logical);
     ui_mark_dirty();
     ui_frame();
     ui_cursor_end_wait();
@@ -720,6 +776,7 @@ void
 app_refresh_folders(void)
 {
     UiState *ui;
+    const Volume *v;
     int i;
     FolderModel *m;
     ui = ui_get();
@@ -733,6 +790,12 @@ app_refresh_folders(void)
         }
     }
     desktop_rebuild();
+    for (i = 0; i < fs_volume_count(); i++) {
+        v = fs_volume_at(i);
+        if (v != NULL && fs_volume_is_removable(v->letter)) {
+            app_info_refresh_volume(v->letter);
+        }
+    }
     ui_mark_dirty();
 }
 

@@ -5,6 +5,10 @@
 #define PLAT_ERR_SANDBOX 1000
 
 int  plat_clamp_int(int v, int lo, int hi);
+/* Kilobytes in `clusters` clusters of `bytes_per_cluster` bytes.
+ * A 512-byte cluster stays a half kilobyte per cluster, not zero. */
+unsigned long plat_k_from_clusters(unsigned long bytes_per_cluster,
+                                   unsigned long clusters);
 int  plat_init(void);
 int  plat_init_ex(const char *dosroot);
 void plat_set_exe(const char *argv0);
@@ -28,8 +32,14 @@ int  plat_drive_kind(int letter);
  * was hidden for this process (Linux). The letter stays off the drive
  * list until the program starts again. -1 otherwise. */
 int  plat_eject(int letter);
+/* On DOS, A:, B:, and CD-ROM return empty without touching the disc.
+ * Hard disks are read. Linux reads every letter. */
 int  plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k);
 int  plat_volume_label(int letter, char *out, int n);
+/* Always read the disc. On DOS this can hang or raise Abort/Retry when
+ * the drive is empty. Call only after a listing of that drive succeeded. */
+int  plat_media_space(int letter, unsigned long *total_k, unsigned long *free_k);
+int  plat_media_label(int letter, char *out, int n);
 
 /* DOS attribute byte. Read only is the write permission on Linux.
  * Hidden, System, and Archive are the DOS bits (user.DOSATTRIB there). */

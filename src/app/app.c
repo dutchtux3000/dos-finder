@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -13,6 +14,12 @@
 #include "editor/editor.h"
 
 static int g_quit;
+
+/* Edit → Cut / Copy / Paste for files. Not the text clipboard (plat_clip). */
+#define FILE_CLIP_MAX 64
+static char g_file_clip[FILE_CLIP_MAX][FS_PATH_N];
+static int g_file_clip_n;
+static int g_file_clip_cut;
 
 static int
 hook_pump(void *ctx)
@@ -712,6 +719,288 @@ app_copy_to(int move)
     app_refresh_folders();
 }
 
+static int
+desk_is_front(void)
+{
+    UiState *ui;
+    ui = ui_get();
+    return ui->active_win < 0;
+}
+
+/* Copyable files and folders in the front folder, or on the desktop.
+ * *volumes is 1 when a disk icon is selected. */
+static int
+front_copyable(int *volumes)
+{
+    FolderModel *m;
+    UiState *ui;
+    int i, n;
+
+    if (volumes) {
+        *volumes = 0;
+    }
+    n = 0;
+    m = front_folder();
+    if (m) {
+        for (i = 0; i < m->n; i++) {
+            if (m->ents[i].selected) {
+                n++;
+            }
+        }
+        return n;
+    }
+    if (!desk_is_front()) {
+        return 0;
+    }
+    ui = ui_get();
+    for (i = 0; i < ui->ndesk; i++) {
+        if (!ui->desk[i].selected) {
+            continue;
+        }
+        if (ui->desk[i].volume) {
+            if (volumes) {
+                *volumes = 1;
+            }
+            continue;
+        }
+        if (ui->desk[i].is_trash || ui->desk[i].path[0] == '\0') {
+            continue;
+        }
+        n++;
+    }
+    return n;
+}
+
+static void
+file_clip_store(int cut)
+{
+    FolderModel *m;
+    UiState *ui;
+    int i, n;
+
+    n = 0;
+    m = front_folder();
+    if (m) {
+        for (i = 0; i < m->n && n < FILE_CLIP_MAX; i++) {
+            if (!m->ents[i].selected) {
+                continue;
+            }
+            if (fs_join(g_file_clip[n], FS_PATH_N, m->path,
+                        m->ents[i].label) != 0) {
+                continue;
+            }
+            n++;
+        }
+    } else if (desk_is_front()) {
+        /* A disk is not a file. Refuse the whole selection so a mixed
+         * selection does not quietly drop the disk. */
+        if (desk_has_volume_sel()) {
+            ui_alert(cut ? "Cannot cut a disk." : "Cannot copy a disk.");
+            return;
+        }
+        ui = ui_get();
+        for (i = 0; i < ui->ndesk && n < FILE_CLIP_MAX; i++) {
+            if (!ui->desk[i].selected || ui->desk[i].is_trash
+                || ui->desk[i].volume || ui->desk[i].path[0] == '\0') {
+                continue;
+            }
+            strncpy(g_file_clip[n], ui->desk[i].path, FS_PATH_N - 1);
+            g_file_clip[n][FS_PATH_N - 1] = '\0';
+            n++;
+        }
+    }
+    if (n <= 0) {
+        plat_beep();
+        return;
+    }
+    g_file_clip_n = n;
+    g_file_clip_cut = cut ? 1 : 0;
+}
+
+void
+app_file_cut(void)
+{
+    file_clip_store(1);
+}
+
+void
+app_file_copy(void)
+{
+    file_clip_store(0);
+}
+
+/* 1 when path is a direct child of dir. */
+static int
+path_in_dir(const char *path, const char *dir)
+{
+    char parent[FS_PATH_N];
+    if (path == NULL || dir == NULL) {
+        return 0;
+    }
+    if (fs_parent(path, parent, (int)sizeof(parent)) != 0) {
+        return 0;
+    }
+    return plat_pathcasecmp(parent, dir) == 0;
+}
+
+static int
+paste_dest(char *out, int n)
+{
+    FolderModel *m;
+    int np;
+    if (out == NULL || n < 2) {
+        return -1;
+    }
+    m = front_folder();
+    if (m) {
+        np = (int)strlen(m->path);
+        if (np >= n) {
+            return -1;
+        }
+        memcpy(out, m->path, (size_t)np + 1);
+        return 0;
+    }
+    if (desk_is_front()) {
+        return fs_desktop_path(out, n);
+    }
+    return -1;
+}
+
+/* Next free NAME.001 in dir, skipping names already reserved in taken. */
+static int
+pick_dup_name(const char *dir, const char *name, char taken[][16], int ntaken,
+              char *out, int n)
+{
+    char stem[9], cand[16], path[FS_PATH_N];
+    const char *dot;
+    int i, k, sl, used;
+
+    if (out == NULL || n < 2 || dir == NULL || name == NULL) {
+        return -1;
+    }
+    memset(stem, 0, sizeof(stem));
+    dot = strrchr(name, '.');
+    if (dot && dot != name) {
+        sl = (int)(dot - name);
+        if (sl > 8) {
+            sl = 8;
+        }
+        memcpy(stem, name, (size_t)sl);
+    } else {
+        sl = (int)strlen(name);
+        if (sl > 8) {
+            sl = 8;
+        }
+        memcpy(stem, name, (size_t)sl);
+    }
+    for (i = 1; i <= 999; i++) {
+        sprintf(cand, "%s.%03d", stem, i);
+        used = 0;
+        for (k = 0; k < ntaken; k++) {
+            if (plat_pathcasecmp(taken[k], cand) == 0) {
+                used = 1;
+                break;
+            }
+        }
+        if (used) {
+            continue;
+        }
+        if (fs_join(path, (int)sizeof(path), dir, cand) != 0) {
+            return -1;
+        }
+        if (!fs_exists(path)) {
+            sl = (int)strlen(cand);
+            if (sl >= n) {
+                return -1;
+            }
+            memcpy(out, cand, (size_t)sl + 1);
+            return 0;
+        }
+    }
+    return EEXIST;
+}
+
+/* Copy sources into dir under Duplicate names. Same-folder paste must not
+ * overwrite the source with itself. */
+static int
+copy_with_new_names(char **srcs, int n, const char *dir)
+{
+    static char names[FILE_CLIP_MAX][16];
+    char *namep[FILE_CLIP_MAX];
+    char base[64];
+    FsHooks h;
+    int i, e;
+
+    if (n > FILE_CLIP_MAX) {
+        n = FILE_CLIP_MAX;
+    }
+    for (i = 0; i < n; i++) {
+        fs_basename(srcs[i], base, (int)sizeof(base));
+        e = pick_dup_name(dir, base, names, i, names[i], 16);
+        if (e != 0) {
+            return e;
+        }
+        namep[i] = names[i];
+    }
+    h = hooks();
+    return fs_copy_as(srcs, n, dir, namep, 0, &h);
+}
+
+static void
+report_transfer(int e, int move)
+{
+    if (e == FS_ERR_CANCEL) {
+        ui_alert(move ? "Move was cancelled." : "Copy was cancelled.");
+    } else if (e != 0) {
+        ui_alert(fs_err_text(e));
+    }
+}
+
+void
+app_file_paste(void)
+{
+    char dest[FS_PATH_N];
+    char *go[FILE_CLIP_MAX];
+    char *stay[FILE_CLIP_MAX];
+    int i, ngo, nstay, e, cut;
+    FsHooks h;
+
+    if (g_file_clip_n <= 0) {
+        plat_beep();
+        return;
+    }
+    if (paste_dest(dest, (int)sizeof(dest)) != 0) {
+        plat_beep();
+        return;
+    }
+    ngo = 0;
+    nstay = 0;
+    for (i = 0; i < g_file_clip_n; i++) {
+        if (path_in_dir(g_file_clip[i], dest)) {
+            stay[nstay++] = g_file_clip[i];
+        } else {
+            go[ngo++] = g_file_clip[i];
+        }
+    }
+    cut = g_file_clip_cut;
+    e = 0;
+    if (ngo > 0) {
+        h = hooks();
+        e = fs_copy(go, ngo, dest, cut, &h);
+    }
+    /* Items already in this folder: a copy becomes NAME.001. A cut is
+     * already here, so the paste spends it without moving them. */
+    if (e == 0 && !cut && nstay > 0) {
+        e = copy_with_new_names(stay, nstay, dest);
+    }
+    report_transfer(e, cut);
+    if (e == 0 && cut) {
+        g_file_clip_n = 0;
+        g_file_clip_cut = 0;
+    }
+    app_refresh_folders();
+}
+
 void
 app_get_info(void)
 {
@@ -966,11 +1255,13 @@ app_sync_menus(void)
 {
     UiState *ui;
     FolderModel *m;
-    int i, j, eject_off;
+    int i, j, eject_off, files, vols, paste_on;
     UiMenu *vm;
     ui = ui_get();
     m = front_folder();
     eject_off = (eject_letter() == 0);
+    files = front_copyable(&vols);
+    paste_on = (g_file_clip_n > 0 && (m != NULL || desk_is_front()));
     for (i = 0; i < ui->nmenus; i++) {
         vm = &ui->menus[i];
         if (strcmp(vm->title, "View") == 0) {
@@ -980,6 +1271,15 @@ app_sync_menus(void)
                 } else if (vm->items[j].command >= CMD_VIEW_NAME
                            && vm->items[j].command <= CMD_VIEW_DATE) {
                     vm->items[j].disabled = (m == NULL);
+                }
+            }
+        } else if (strcmp(vm->title, "Edit") == 0) {
+            for (j = 0; j < vm->nitems; j++) {
+                if (vm->items[j].command == CMD_CUT
+                    || vm->items[j].command == CMD_COPY) {
+                    vm->items[j].disabled = (files <= 0 && !vols);
+                } else if (vm->items[j].command == CMD_PASTE) {
+                    vm->items[j].disabled = !paste_on;
                 }
             }
         } else if (strcmp(vm->title, "Special") == 0) {

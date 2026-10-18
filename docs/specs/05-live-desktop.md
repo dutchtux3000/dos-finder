@@ -12,9 +12,9 @@ Replace hardcoded desktop icons with:
 
 ## Volumes
 
-- DOS: BIOS equipment word (INT 11h) for floppy count — show `A:` if the machine has a floppy, `B:` only if it has two. MSCDEX `INT 2Fh AX=1500h` / `_is_cdrom_drive` for CD-ROM letters. Then `getmntent` for other letters. **Do not probe** floppy or CD media (`_dos_getdiskfree` / `FA_LABEL` skipped for A, B, and CD-ROM).
-- Linux: subdirectories of `dosroot/` named `A`…`Z`. `A:` and `B:` use the floppy icon. A file `dosroot/D.CD` (same folder as `D.VOL`) marks `D:` as a CD-ROM. Other letters use the hard-disk icon.
-- Labels come from the drive’s volume name. Caption is `C: (MS-DOS)` when the label is `MS-DOS`; unlabeled disks show `C:` only. Linux sandbox: `dosroot/C.VOL` (first line, 11 chars); `plat_init` seeds `C.VOL` with `MS-DOS` if missing. DOS: `findfirst` `FA_LABEL`. A:/B: are not probed, so they stay `A:` / `B:` unless a Linux `.VOL` sidecar exists.
+- DOS: BIOS equipment word (INT 11h) for floppy count — show `A:` if the machine has a floppy, `B:` only if it has two. MSCDEX `INT 2Fh AX=1500h` / `_is_cdrom_drive` for CD-ROM letters. Then `getmntent` for other letters. Startup and the desktop scan do not probe floppy or CD media (`_dos_getdiskfree` / `FA_LABEL` skipped for A, B, and CD-ROM). A listing that succeeds reads total space, free space, and any volume label and stores them on the volume. A later open reads them again. A failed listing of the drive clears them.
+- Linux: subdirectories of `dosroot/` named `A`…`Z`. `A:` and `B:` use the floppy icon. A file `dosroot/D.CD` (same folder as `D.VOL`) marks `D:` as a CD-ROM. Other letters use the hard-disk icon. The scan does not apply a floppy or CD `.VOL` sidecar or `statvfs` size; the open that lists the drive does.
+- Labels come from the drive’s volume name. Caption is `C: (MS-DOS)` when the label is `MS-DOS`; unlabeled disks show `C:` only. Linux sandbox: `dosroot/C.VOL` (first line, 11 chars); `plat_init` seeds `C.VOL` with `MS-DOS` if missing. DOS: `findfirst` `FA_LABEL`. A floppy or CD-ROM stays `A:` / `D:` with blank sizes until that open. The desktop caption is then `A: (LABEL)` when the disc has a label.
 - Volume icons are **open-only**. Copy / Move / Delete / Duplicate of a disk Alerts and refuses (must not recurse `C:/`).
 
 ## `DESKTOP` folder

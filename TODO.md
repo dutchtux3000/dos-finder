@@ -171,19 +171,21 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       +----------------------------------------------------+
       ```
 
-- [ ] **Floppy and CD-ROM size and label.** Opening a floppy or CD-ROM
+- [x] **Floppy and CD-ROM size and label.** Opening a floppy or CD-ROM
       leaves "in disk" and "available" wrong. On DOS, `plat_disk_space`
       and `plat_volume_label` skip `A:`, `B:`, and CD-ROM so a missing
       disc does not hang or raise Abort/Retry (`src/platform/plat_dos.c`).
       The folder info strip (`fmt_info`) copies those zeros, and Get
       Info on the drive (`fmt_volume_size` in `src/app/info.c`) does
       the same. Keep the boot and desktop scan from touching the media.
-      When a double-click opens the drive and the listing succeeds,
-      read total and free space and, when the disc has one, the volume
-      label. Store them on the `Volume` so the folder strip, the
-      desktop caption (`A: (LABEL)`), and the drive Info window all
-      show them. A later open refreshes the numbers. No media still
-      leaves the icon unlabeled and the sizes empty.
+      When a double-click opens the drive, or Get Info is opened on
+      the drive, and the listing succeeds, read total and free space
+      and, when the disc has one, the volume label. Store them on the
+      `Volume` so the folder strip, the desktop caption (`A: (LABEL)`),
+      and the drive Info window all show them. A 512-byte cluster
+      counts as half a kilobyte, so a floppy does not show 0 in disk
+      and 0 available. A later open refreshes the numbers. No media
+      still leaves the icon unlabeled and the sizes empty.
 - [ ] **Close a folder window when its folder is deleted.** File → Delete
       and a drop on Trash remove the folder, then `app_refresh_folders`
       reloads every open folder (`fs_model_reload`). If that path is
@@ -245,7 +247,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       up. The key should still arrive as `GrKey_Control_C`: editor
       Copy, and file Copy in a folder window (see the next item).
       Quit stays Ctrl+Q, with the Confirm. Linux is unchanged.
-- [ ] **Cut, Copy, and Paste files.** A folder window and the desktop
+- [x] **Cut, Copy, and Paste files.** A folder window and the desktop
       have Cut, Copy, and Paste disabled. `menus_build_finder` marks
       those Edit items disabled, `menus_shortcut_command` maps
       Ctrl+X, Ctrl+C, and Ctrl+V only while a document is front, and

@@ -471,30 +471,39 @@ plat_list_drives(char *letters, int max)
     return n;
 }
 
-int
-plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k)
+static void
+zero_space(unsigned long *total_k, unsigned long *free_k)
+{
+    if (total_k) {
+        *total_k = 0;
+    }
+    if (free_k) {
+        *free_k = 0;
+    }
+}
+
+static int
+letter_removable(int letter)
+{
+    int kind;
+
+    kind = plat_drive_kind(letter);
+    return kind == PLAT_DRIVE_FLOPPY || kind == PLAT_DRIVE_CDROM;
+}
+
+static int
+read_disk_space(int letter, unsigned long *total_k, unsigned long *free_k)
 {
 #ifdef __DJGPP__
     struct diskfree_t df;
     unsigned long spc, bps, tot, fr;
-    letter = toupper((unsigned char)letter);
-    /* Floppy and CD-ROM: show the icon, do not touch media. */
-    if (letter == 'A' || letter == 'B' || drive_is_cdrom(letter)) {
-        if (total_k) {
-            *total_k = 0;
-        }
-        if (free_k) {
-            *free_k = 0;
-        }
-        return 0;
+
+    if (letter < 'A' || letter > 'Z') {
+        zero_space(total_k, free_k);
+        return -1;
     }
     if (_dos_getdiskfree((unsigned)(letter - 'A' + 1), &df) != 0) {
-        if (total_k) {
-            *total_k = 0;
-        }
-        if (free_k) {
-            *free_k = 0;
-        }
+        zero_space(total_k, free_k);
         return -1;
     }
     spc = df.sectors_per_cluster;
@@ -502,26 +511,40 @@ plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k)
     tot = df.total_clusters;
     fr = df.avail_clusters;
     if (total_k) {
-        *total_k = (spc * bps / 1024ul) * tot;
+        *total_k = plat_k_from_clusters(spc * bps, tot);
     }
     if (free_k) {
-        *free_k = (spc * bps / 1024ul) * fr;
+        *free_k = plat_k_from_clusters(spc * bps, fr);
     }
     return 0;
 #else
     (void)letter;
-    if (total_k) {
-        *total_k = 0;
-    }
-    if (free_k) {
-        *free_k = 0;
-    }
+    zero_space(total_k, free_k);
     return -1;
 #endif
 }
 
 int
-plat_volume_label(int letter, char *out, int n)
+plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k)
+{
+    letter = toupper((unsigned char)letter);
+    /* Floppy and CD-ROM: show the icon, do not touch media. */
+    if (letter_removable(letter)) {
+        zero_space(total_k, free_k);
+        return 0;
+    }
+    return read_disk_space(letter, total_k, free_k);
+}
+
+int
+plat_media_space(int letter, unsigned long *total_k, unsigned long *free_k)
+{
+    letter = toupper((unsigned char)letter);
+    return read_disk_space(letter, total_k, free_k);
+}
+
+static int
+read_volume_label(int letter, char *out, int n)
 {
 #ifdef __DJGPP__
     struct ffblk ff;
@@ -529,17 +552,6 @@ plat_volume_label(int letter, char *out, int n)
     char *dot;
     int len;
 
-    if (out != NULL && n > 0) {
-        out[0] = '\0';
-    }
-    if (out == NULL || n < 2) {
-        return -1;
-    }
-    letter = toupper((unsigned char)letter);
-    /* findfirst on floppy/CD with no media: hang or Abort/Retry. */
-    if (letter == 'A' || letter == 'B' || drive_is_cdrom(letter)) {
-        return -1;
-    }
     spec[0] = (char)letter;
     spec[1] = ':';
     spec[2] = '/';
@@ -570,12 +582,44 @@ plat_volume_label(int letter, char *out, int n)
     }
     return 0;
 #else
+    (void)letter;
+    (void)out;
+    (void)n;
+    return -1;
+#endif
+}
+
+int
+plat_volume_label(int letter, char *out, int n)
+{
     if (out != NULL && n > 0) {
         out[0] = '\0';
     }
-    (void)letter;
-    return -1;
-#endif
+    if (out == NULL || n < 2) {
+        return -1;
+    }
+    letter = toupper((unsigned char)letter);
+    /* findfirst on floppy/CD with no media: hang or Abort/Retry. */
+    if (letter_removable(letter)) {
+        return -1;
+    }
+    return read_volume_label(letter, out, n);
+}
+
+int
+plat_media_label(int letter, char *out, int n)
+{
+    if (out != NULL && n > 0) {
+        out[0] = '\0';
+    }
+    if (out == NULL || n < 2) {
+        return -1;
+    }
+    letter = toupper((unsigned char)letter);
+    if (letter < 'A' || letter > 'Z') {
+        return -1;
+    }
+    return read_volume_label(letter, out, n);
 }
 
 #ifdef __DJGPP__

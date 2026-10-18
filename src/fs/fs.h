@@ -24,6 +24,9 @@ typedef struct {
     char label[12];
     unsigned long total_k;
     unsigned long free_k;
+    /* 1 after label and sizes were read. Floppy and CD-ROM stay 0 until
+     * a listing of that disc succeeds. */
+    int media;
     char root[FS_PATH_N];
 } Volume;
 
@@ -78,6 +81,15 @@ int  fs_refresh_volumes(void);
 int  fs_volume_count(void);
 const Volume *fs_volume_at(int i);
 const Volume *fs_volume_letter(int letter);
+int  fs_volume_is_removable(int letter);
+/* Floppy and CD-ROM only. Reads size and label onto that Volume.
+ * No-op for a hard disk or an unknown letter. */
+void fs_volume_read_media(int letter);
+/* List a floppy or CD-ROM. When the listing succeeds, store size and
+ * label. When it fails, clear them. 0 when the disc listed. */
+int  fs_volume_mount(int letter);
+/* Floppy and CD-ROM only. Drops the stored size and label. */
+void fs_volume_clear_media(int letter);
 int  fs_volume_of(const char *logical);
 int  fs_desktop_path(char *out, int n);
 int  fs_ensure_desktop(void);
@@ -118,6 +130,12 @@ int  fs_duplicate_name(const char *dir, const char *name, char *out, int n);
 int  fs_valid_83(const char *name);
 int  fs_rename(const char *src, const char *new_name);
 int  fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk);
+/* Like fs_copy. dest_names[i], when set, is the name created in dest_dir.
+ * A NULL list or entry uses the source base name. A slash or colon in a
+ * name is FS_ERR_BADNAME. A destination equal to its source is FS_ERR_SELF
+ * and nothing is copied. */
+int  fs_copy_as(char *const *srcs, int nsrc, const char *dest_dir,
+                char *const *dest_names, int move, FsHooks *hk);
 int  fs_delete(char *const *srcs, int nsrc, FsHooks *hk);
 
 #endif

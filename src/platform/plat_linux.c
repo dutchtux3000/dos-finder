@@ -469,6 +469,18 @@ plat_volume_label(int letter, char *out, int n)
     return 0;
 }
 
+int
+plat_media_space(int letter, unsigned long *total_k, unsigned long *free_k)
+{
+    return plat_disk_space(letter, total_k, free_k);
+}
+
+int
+plat_media_label(int letter, char *out, int n)
+{
+    return plat_volume_label(letter, out, n);
+}
+
 /* Samba's DOS attribute record. Text form "0xNN" is the attribute byte. */
 #define DOS_XATTR "user.DOSATTRIB"
 
