@@ -95,7 +95,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 9. **Linux file-ops sandbox.** All Linux-build filesystem operations are rooted at `dosroot/` (repo-relative, gitignored contents except a committed fixture). Volume `C:` → `dosroot/C/`, `D:` → `dosroot/D/`. **Linux `dosroot/C` is DOS `C:\`** (same fixture tree under DOSBox). `plat_init` `realpath`s the sandbox root **once** into a stored `sandbox_root` (absolute); every later path is `realpath`’d and must remain a prefix of that stored root (`next char` `/` or `'\0'`). Relative `./dosroot` after a `chdir` must not be re-joined. There is **no** access to `$HOME` or `/` in v1. Rationale: a file manager that can copy/delete is a loaded gun on a Unix host.
 
-10. **Trash v1.** The Trash desktop icon **is** a drop target: drop = Confirm then **immediate unlink/rmdir** of the selection (same as File → Delete). It is not a delayed-delete directory. No `C:\TRASH\`. Put Away / Empty Trash stay disabled. **User decision 2026-08-28.**
+10. **Trash v1.** The Trash desktop icon **is** a drop target: drop = Confirm then **immediate unlink/rmdir** of the selection (same as File → Delete). It is not a delayed-delete directory. No `C:\TRASH\`. Put Away is not on the File menu. Empty Trash stays disabled. **User decision 2026-08-28.**
 
 11. **Editor is in-process.** Not a second EXE. When a document window is frontmost the menu bar swaps to File + Edit (as in `Text Editor Or Viewer.png`); when a folder/desktop is frontmost it is File/Edit/View/Special. Rationale: launching a second DPMI image from DJGPP is possible (`spawn`) but blows the v1 memory budget and splits the UI toolkit.
 
@@ -119,7 +119,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 21. **Icon drag-and-drop is a primary copy/move UI.** Press on an icon: if it was unselected, select it (and deselect others unless Shift) **first** (System 6). Move ≥ **4 px** before the press becomes `UI_TRACK_DRAG_ICON` rather than a click/marquee. Drop targets: desktop volume icon, desktop folder icon, folder-window **content**, folder **icon inside** a folder window, Trash, **empty desktop** (`DESKTOP` folder). Ghost: 1px XOR outline of the dragged icon(s). **No modifier:** move if source and dest are the **same volume letter**; copy if different letters. **Ctrl** held at drop: force copy. Drop on Trash: Confirm then delete. Drop on empty desktop: copy/move into `DESKTOP` (same-folder sources cancel; no reposition). See finderui tracking. **Amended with KD 29.**
 
-22. **File menu visual delta.** Screenshot match for menus is **chrome and metrics**, not item-for-item `Menu.png`. v1 File menu keeps Mac order for the rows we ship (New Folder, New text file, Open, Print disabled, Close, Get Info, Duplicate, Put Away disabled, Eject disabled) and **appends** Copy To…, Move To…, Delete… at the bottom. Get Privileges / Page Setup / Print Catalog are **omitted** (not disabled stubs) so the pulldown is shorter than the PNG. Get Info is a modeless Info window (icon, name, Locked, Kind, Size, Where, Created, Modified). Version and the comment box are omitted. **New text file** opens an empty untitled text document in the editor. Ctrl+N stays New Folder. **Quit** is required on DOS (classic Finder had none): it lives on the Apple menu under About, with a separator above, and Confirm (Cancel / Quit) before exit.
+22. **File menu visual delta.** Screenshot match for menus is **chrome and metrics**, not item-for-item `Menu.png`. v1 File menu keeps Mac order for the rows we ship (New Folder, New text file, Open, Print disabled, Close, Get Info, Duplicate, Rename…) and **appends** Copy To…, Move To…, Delete… at the bottom. Put Away is omitted. Eject is on the Special menu and works for a selected CD-ROM (or the CD-ROM of the front folder). Get Privileges / Page Setup / Print Catalog are **omitted** (not disabled stubs) so the pulldown is shorter than the PNG. Get Info is a modeless Info window (icon, name, Locked, Kind, Size, Where, Created, Modified). Version and the comment box are omitted. **New text file** opens an empty untitled text document in the editor. Ctrl+N stays New Folder. **Quit** is required on DOS (classic Finder had none): it lives on the Apple menu under About, with a separator above, and Confirm (Cancel / Quit) before exit.
 
 23. **Editor text is 8-bit.** Storage, files, and `GrDrawString` use `GR_BYTE_TEXT` as **CP437** on DOS and **CP437** (same byte values) on Linux. `GREV_KEY` bytes `0x20–0x7E` insert as-is. Bytes `0x01–0x1F` except Tab/Enter are ignored. On Linux, if `p2` indicates a multi-byte UTF-8 key (`nbytes > 1`), **drop** the key (do not insert a UTF-8 fragment). High bytes `0x80–0xFF` from a single-byte key event are stored as that byte (box-drawing / CP437). No locale recode in v1. Clipboard uses `GR_BYTE_TEXT` with the same policy.
 
@@ -868,13 +868,13 @@ Grow box occupies the 16×16 at `(x+w-UI_FRAME-16, y+h-UI_FRAME-16)` **on top of
 
 - Overlapping, not tiling. z-order list. Front window has the striped title; others white.
 - Drag: left-press in title bar (not on close box or zoom box) starts `UI_TRACK_TITLE`. Live-move the window rect (classic Mac dragged an outline; v1 may **move the live window** every frame — cheaper to implement with full-frame blit than XOR outlines. Optional XOR outline is a later polish). If the window is maximized (`zoomed`), the press restores `rest_w`/`rest_h` first and places the restored window under the cursor, then the drag moves that unmaximized rect.
-- Close box: left-press, track until release; if release still inside the box, `close_query` then destroy. Classic Mac “press inside, release inside”.
-- Zoom box: same press-inside/release-inside tracking (`UI_TRACK_ZOOMBOX`). Folder and document windows (`has_zoom`); dialogs do not. First click stores `x,y,w,h` in `rest_*` and sizes the window to fill the screen below the menu bar with a `UI_ZOOM_MARGIN` (2 px) gap on all sides (`x=2`, `y=UI_MENUBAR_H+2`, `w=UI_SCREEN_W-4`, `h=UI_SCREEN_H-UI_MENUBAR_H-4`). Second click restores `rest_*` (unmaximized, movable). A live resolution change re-applies the maximized rect while `zoomed` is set. Draw: 11×11 outer square, 7×7 inner square sharing the outer top-left (`Files Window.png`). The inner bottom edge is the fourth title pinstripe.
+- Close box: left-press, track until release; if release still inside the box, `close_query` then destroy. Classic Mac “press inside, release inside”. While the pointer is down inside the box, the 11×11 control is the pressed glyph (center gap and corner ticks). Dragging outside restores the idle box.
+- Zoom box: same press-inside/release-inside tracking (`UI_TRACK_ZOOMBOX`). Folder and document windows (`has_zoom`); dialogs do not. First click stores `x,y,w,h` in `rest_*` and sizes the window to fill the screen below the menu bar with a `UI_ZOOM_MARGIN` (2 px) gap on all sides (`x=2`, `y=UI_MENUBAR_H+2`, `w=UI_SCREEN_W-4`, `h=UI_SCREEN_H-UI_MENUBAR_H-4`). Second click restores `rest_*` (unmaximized, movable). A live resolution change re-applies the maximized rect while `zoomed` is set. Idle draw: 11×11 outer square, 7×7 inner square sharing the outer top-left (`Files Window.png`). The inner bottom edge is the fourth title pinstripe. While the pointer is down inside the box, that inner square is replaced by the same pressed glyph as the close box. Dragging outside restores the idle box.
 - Grow: press in grow box, track, clamp to min size and screen. Content + scrollbars reflow. Growing a maximized window clears `zoomed` so the new size is the user rect.
 - Clip children: all content drawing is done with `GrSetClipBox` on the content rect after `GrSetContext(back)`.
 - Desktop is not a `UiWindow`; it is a layer behind all windows.
 - Max 16 windows in the pool; **max 8 folder windows** (Key Decision 19). A 9th folder or a 17th window: Alert “Too many windows to open.” and **refuse** (do not close LRU).
-- **Scrollbar thumb:** `thumb_len = max(UI_SCROLL_THUMB_MIN, track_len * visible / content)` with integer math; white fill, 1 px black border. If `content <= visible`, draw a **white track only** (no thumb, no dither), arrows still present. Active track is 50% dither (`Scrollbar-display.png`). Page-click (track above/below thumb) moves by `visible - 16`. Arrow click moves by 16 px (icon view) or one line (editor).
+- **Scrollbar thumb:** `thumb_len = max(UI_SCROLL_THUMB_MIN, track_len * visible / content)` with integer math; white fill, 1 px black border. If `content <= visible`, draw a **white track only** (no thumb, no dither), arrows still present. Active track is 50% dither (`Scrollbar-display.png`). Page-click (track above/below thumb) moves by `visible - 16`. An arrow click moves by 16 px. Holding the arrow repeats that step (250 ms, then every 50 ms) until that end of the file or list, or until the button is released. The held arrow button is filled black and its triangle is white. The same hold applies to the Open/Save list, one row at a time.
 - **Beep:** `plat_beep()` — DOS: `write(1, "\a", 1)` or DJGPP `sound`/`delay` 80 ms @ 880 Hz then `nosound`; Linux: `XBell` if we have the Display (MGRX does not export it) otherwise `write(2, "\a", 1)`. Used for modal outside-click and disabled menu item.
 
 ### Menu bar + pulldown
@@ -1335,12 +1335,10 @@ Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 | Get Info | Ctrl+I | modeless Info window: icon, name, Locked (read-only), Kind, Size, Where, Created, Modified |
 | Duplicate | Ctrl+D | implemented |
 | Rename… | Ctrl+R | implemented (prompt; one item; 8.3). Extra vs Mac |
-| Put Away | | **disabled** (no Trash recovery) |
 | separator | | |
 | Page Setup… | | **omitted** |
 | Print Catalog… | | **omitted** |
 | separator | | |
-| Eject | Ctrl+E | **disabled** (no floppy control) |
 | Copy To… | | implemented (folder picker) — extra vs Mac, needed for copy-without-drag |
 | Move To… | | implemented |
 | Delete… | Delete | implemented (Confirm). Extra vs Mac. |
@@ -1386,6 +1384,7 @@ Editor File menu: New (untitled), Open, Close, Save, Save As, Revert, separator,
 | --- | --- |
 | Clean Up | **disabled** or omit |
 | Empty Trash | **disabled** |
+| Eject | Ctrl+E. Enabled when a CD-ROM icon is selected, or the front folder is on a CD-ROM. DOS asks MSCDEX to open the tray. Linux hides that volume until the program starts again (`D.CD` stays on disk). Dirty documents on that disc are asked to save first; Cancel leaves the disc mounted. Folder windows on it then close. |
 | Erase Disk / Initialize | **disabled** (too destructive; Confirm Dialog.png is the visual spec for Confirm in general, not a feature we ship) |
 | Set Startup | omitted |
 

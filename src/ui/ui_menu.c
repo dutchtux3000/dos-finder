@@ -24,7 +24,7 @@ draw_item_shortcut(const UiMenuItem *it, int x, int w, int iy, GrColor fg, GrCol
 
     if (it->shortcut_letter) {
         hx = x + w - 18;
-        ui_draw_cmd_glyph(hx, iy + 4);
+        ui_draw_cmd_glyph(hx, iy + 4, fg);
         s[0] = it->shortcut_letter;
         s[1] = '\0';
         ui_text(hx + 8, iy + 1, s, fg, bg);

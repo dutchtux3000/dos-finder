@@ -45,16 +45,16 @@ ui_draw_df_glyph(int x, int y, int invert)
 }
 
 void
-ui_draw_cmd_glyph(int x, int y)
+ui_draw_cmd_glyph(int x, int y, GrColor c)
 {
-    int r, c;
+    int r, col;
     unsigned char row;
 
     for (r = 0; r < 7; r++) {
         row = cmd_bits[r];
-        for (c = 0; c < 7; c++) {
-            if (row & (unsigned char)(0x40u >> c)) {
-                GrPlot(x + c, y + r, GrBlack());
+        for (col = 0; col < 7; col++) {
+            if (row & (unsigned char)(0x40u >> col)) {
+                GrPlot(x + col, y + r, c);
             }
         }
     }

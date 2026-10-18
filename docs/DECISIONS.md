@@ -22,7 +22,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 9. **Linux sandbox.** All Linux file ops rooted at `dosroot/`. **`dosroot/C` is DOS `C:\`.** `plat_init` `realpath`s the sandbox once.
 
-10. **Trash v1.** Drop target: Confirm then **immediate** unlink/rmdir. No `C:\TRASH\`. Put Away / Empty Trash stay disabled. **User decision 2026-08-28.**
+10. **Trash v1.** Drop target: Confirm then **immediate** unlink/rmdir. No `C:\TRASH\`. Put Away is not on the File menu. Empty Trash stays disabled. **User decision 2026-08-28.**
 
 11. **Editor is in-process.** Frontmost document window swaps the menu bar to File + Edit.
 

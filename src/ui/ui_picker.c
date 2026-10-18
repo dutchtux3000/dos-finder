@@ -15,6 +15,10 @@ static char g_pick_out[FS_PATH_N];
 static int g_field_drag;
 static int g_scroll_drag;
 static int g_scroll_grab;
+/* 1 up, 2 down. live repeats until that end of the list. */
+static int g_plist_arrow;
+static int g_plist_live;
+static long g_plist_next;
 
 /* Ancestor menu under the directory button. Row 0 is the current folder.
  * Parents follow. The volume is last. Same sticky click as the menu bar:
@@ -155,6 +159,82 @@ scroll_by(UiFilePicker *p, int delta, int vis)
     ui_mark_dirty();
 }
 
+static void
+arm_list_arrow(int dir, int vis)
+{
+    UiFilePicker *p;
+    int before;
+
+    p = &ui_get()->picker;
+    g_plist_arrow = dir;
+    before = p->list_top;
+    scroll_by(p, dir == 1 ? -1 : 1, vis);
+    if (p->list_top != before) {
+        g_plist_live = 1;
+        g_plist_next = (long)GrMsecTime() + UI_SCROLL_ARROW_DELAY;
+    } else {
+        g_plist_live = 0;
+    }
+}
+
+static void
+list_arrow_up(void)
+{
+    if (g_plist_arrow == 0) {
+        return;
+    }
+    g_plist_arrow = 0;
+    g_plist_live = 0;
+    ui_mark_dirty();
+}
+
+static long
+list_repeat_ms(void)
+{
+    if (!g_plist_live) {
+        return -1;
+    }
+    return g_plist_next;
+}
+
+static void
+list_arrow_tick(void)
+{
+    UiFilePicker *p;
+    PickGeom g;
+    int before, vis;
+
+    if (!g_plist_live) {
+        return;
+    }
+    if ((long)(GrMsecTime() - (unsigned long)g_plist_next) < 0) {
+        return;
+    }
+    p = &ui_get()->picker;
+    pick_geom(p, &g);
+    vis = list_vis(&g);
+    before = p->list_top;
+    scroll_by(p, g_plist_arrow == 1 ? -1 : 1, vis);
+    if (p->list_top == before) {
+        g_plist_live = 0;
+        return;
+    }
+    g_plist_next = (long)GrMsecTime() + UI_SCROLL_ARROW_REPEAT;
+}
+
+static void
+picker_wait(GrEvent *ev)
+{
+    long wake, rep;
+
+    wake = ui_clock_wake_ms();
+    rep = list_repeat_ms();
+    if (rep >= 0 && (long)(rep - wake) < 0) {
+        wake = rep;
+    }
+    ui_wait_event(ev, wake);
+}
+
 /* 1 when the point is on the list scrollbar. A thumb press starts a drag. */
 static int
 scroll_press(const PickGeom *g, int mx, int my)
@@ -171,20 +251,20 @@ scroll_press(const PickGeom *g, int mx, int my)
     n = list_count();
     clamp_top(p, vis);
     g_scroll_drag = 0;
+    if (ui_in_rect(mx, my, x, y, UI_SCROLL_W, UI_ARROW)) {
+        arm_list_arrow(1, vis);
+        return 1;
+    }
+    if (ui_in_rect(mx, my, x, y + h - UI_ARROW, UI_SCROLL_W, UI_ARROW)) {
+        arm_list_arrow(2, vis);
+        return 1;
+    }
     if (n <= vis) {
         return 1;
     }
     page = vis - 1;
     if (page < 1) {
         page = 1;
-    }
-    if (ui_in_rect(mx, my, x, y, UI_SCROLL_W, UI_ARROW)) {
-        scroll_by(p, -1, vis);
-        return 1;
-    }
-    if (ui_in_rect(mx, my, x, y + h - UI_ARROW, UI_SCROLL_W, UI_ARROW)) {
-        scroll_by(p, 1, vis);
-        return 1;
     }
     track = h - 2 * UI_ARROW;
     thumb = ui_thumb_len(track, vis, n);
@@ -686,7 +766,8 @@ ui_draw_picker(void)
         }
     }
     ui_draw_vscroll(g.lx + g.lw - UI_SCROLL_W, g.ly, g.lh,
-                    p->list_top, vis, g_pick_model ? g_pick_model->n : 0);
+                    p->list_top, vis, g_pick_model ? g_pick_model->n : 0,
+                    g_plist_arrow);
 
     ui_draw_button(g.x + g.w - 16 - UI_PICKER_BTN_W, g.y + 40, UI_PICKER_BTN_W, UI_BTN_H,
                    "Eject", 0, 0);
@@ -945,6 +1026,7 @@ picker_pointer(GrEvent *ev)
     } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
         g_field_drag = 0;
         g_scroll_drag = 0;
+        list_arrow_up();
         if (g_pop_open && g_pop_arm) {
             PickGeom g;
             int row;
@@ -1248,6 +1330,8 @@ close_pick(void)
     ui = ui_get();
     g_field_drag = 0;
     g_scroll_drag = 0;
+    g_plist_arrow = 0;
+    g_plist_live = 0;
     pop_reset();
     ui->picker_open = 0;
     if (g_pick_model) {
@@ -1292,9 +1376,13 @@ ui_pick_folder(char *out, int n)
     ui_frame();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (g_pick_result == 0) {
-        ui_wait_event(&ev, ui_clock_wake_ms());
+        picker_wait(&ev);
         if (ev.type == GREV_NULL) {
+            list_arrow_tick();
             ui_clock_refresh();
+            if (ui->dirty) {
+                ui_frame();
+            }
             continue;
         }
         if (ev.type == GREV_KEY) {
@@ -1345,9 +1433,13 @@ pick_run(char *out, int n, int mode, const char *defname)
     ui_frame();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (g_pick_result == 0) {
-        ui_wait_event(&ev, ui_clock_wake_ms());
+        picker_wait(&ev);
         if (ev.type == GREV_NULL) {
+            list_arrow_tick();
             ui_clock_refresh();
+            if (ui->dirty) {
+                ui_frame();
+            }
             continue;
         }
         if (ev.type == GREV_KEY) {

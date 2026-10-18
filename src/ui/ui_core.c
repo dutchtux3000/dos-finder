@@ -328,6 +328,7 @@ handle_mouse_up(int mx, int my)
     UiWindow *w;
     int idx;
 
+    ui_scroll_arrow_up();
     if (g_ui.dialog_open) {
         ui_dialog_release(mx, my);
         return;
@@ -429,6 +430,11 @@ handle_mouse_move(int mx, int my)
     }
     g_ui.mouse_x = mx;
     g_ui.mouse_y = my;
+    if (g_ui.tracking == UI_TRACK_CLOSEBOX
+        || g_ui.tracking == UI_TRACK_ZOOMBOX) {
+        ui_mark_dirty();
+        return;
+    }
     if (g_ui.tracking == UI_TRACK_CARET) {
         editor_mouse_drag(mx, my);
         return;

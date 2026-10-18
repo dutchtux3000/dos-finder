@@ -65,9 +65,7 @@ menus_build_finder(void)
     add_item(m, "Get Info", GrKey_Control_I, 'I', 0, CMD_GET_INFO);
     add_item(m, "Duplicate", GrKey_Control_D, 'D', 0, CMD_DUPLICATE);
     add_item(m, "Rename...", GrKey_Control_R, 'R', 0, CMD_RENAME);
-    add_item(m, "Put Away", 0, 0, 1, CMD_PUT_AWAY);
     add_sep(m);
-    add_item(m, "Eject", GrKey_Control_E, 'E', 1, CMD_EJECT);
     add_item(m, "Copy To...", 0, 0, 0, CMD_COPY_TO);
     add_item(m, "Move To...", 0, 0, 0, CMD_MOVE_TO);
     add_item(m, "Delete...", GrKey_Delete, 0, 0, CMD_DELETE);
@@ -97,6 +95,7 @@ menus_build_finder(void)
     strcpy(m->title, "Special");
     add_item(m, "Clean Up", 0, 0, 1, CMD_CLEAN_UP);
     add_item(m, "Empty Trash", 0, 0, 1, CMD_EMPTY_TRASH);
+    add_item(m, "Eject", GrKey_Control_E, 'E', 1, CMD_EJECT);
     add_item(m, "Erase Disk", 0, 0, 1, CMD_ERASE_DISK);
 }
 
@@ -192,6 +191,7 @@ menus_shortcut_command(int key)
     case GrKey_Control_I: return CMD_GET_INFO;
     case GrKey_Control_D: return CMD_DUPLICATE;
     case GrKey_Control_R: return CMD_RENAME;
+    case GrKey_Control_E: return CMD_EJECT;
     case GrKey_Control_Q: return CMD_QUIT;
     case GrKey_Control_A: return CMD_SELECT_ALL;
     case GrKey_Delete:
@@ -311,9 +311,10 @@ menus_handle_command(int cmd)
     case CMD_VIEW_DATE:
         app_set_view(1, 3);
         break;
-    case CMD_PRINT:
-    case CMD_PUT_AWAY:
     case CMD_EJECT:
+        app_eject();
+        break;
+    case CMD_PRINT:
     case CMD_UNDO:
     case CMD_CLEAN_UP:
     case CMD_EMPTY_TRASH:

@@ -42,6 +42,13 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       when a small rect is enough. Overlapping windows, drop shadows,
       and pulldowns must still clip correctly.
 
+- [ ] **Speed up screen rendering with per-window buffers.** Give every
+      window its own buffer, used to render that window, and a flag
+      that says whether the window needs to be redrawn. Extend the same
+      idea to the menu and to other elements that hover over the
+      screen. When a draw is needed, render only the dirty buffers,
+      then copy only the changed parts of the backbuffer to the screen.
+
 ## Features (from the v1 follow-up list)
 
 - [x] **Boot screen with status.** Show a startup screen after graphics
@@ -124,3 +131,71 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       - Desktop background color and pattern (replace the hardcoded
         50% dither in `patterns.c`). Preview in the window; apply to
         the desktop on OK/Apply.
+
+### Settings window
+
+- [ ] **Resolution and color-depth pulldowns.** Replace the Screen
+      radio rows in Finder Settings with pulldowns like the folder
+      control in the Open and Save dialogs. One pulldown lists the
+      screen resolutions. One lists the color depths. Keep the same
+      choices and the same fallback when a mode fails.
+- [ ] **Square double-click test.** Make the Test control a square and
+      place it next to the Speed and Double-click sliders. Clicking
+      it twice still reports whether the draft threshold counts as a
+      double-click.
+- [ ] **Desktop preview square.** The background preview is a simple
+      square of the chosen color and pattern. A small white bar across
+      the top of the square stands in for the menu bar.
+
+### Editor
+
+- [ ] **Word wrap.** Add a word-wrap command on the Edit menu (editor
+      menu bar). The choice is saved in `FINDER.INI` and restored on
+      boot.
+- [ ] **Move by word.** Ctrl+Left and Ctrl+Right move the caret to the
+      previous or next word. Ctrl+Shift+Left and Ctrl+Shift+Right
+      extend the selection by that word.
+
+### Info window
+
+- [ ] **DOS file attributes.** Remove the Locked checkbox. Under the
+      Modified label, add a group named "File attributes" with
+      checkboxes for Read only, Hidden, System, and Archive. Each box
+      reads and writes that DOS attribute on the item.
+
+### UI chrome
+
+- [x] **Scrollbar arrows keep scrolling.** While a scrollbar arrow is
+      pressed, keep scrolling in that direction until the file or list
+      reaches that end.
+- [x] **Scrollbar button turns black.** While the scrollbar button is
+      pressed, fill it black.
+- [x] **Command glyph inverts with the row.** A selected menu item that
+      shows the Ctrl icon inverts that icon with the rest of the row.
+- [x] **Remove Put Away.** Drop the Put Away item from the File menu.
+- [x] **Eject CD-ROM from Special.** Make Eject work for CD-ROM drives
+      and move it from the File menu to the Special menu.
+- [x] **Close and zoom boxes show pressed.** While the pointer is
+      down inside the close box or the zoom box, replace that 11×11
+      box with the glyph below (`#` black, `.` white). The zoom box
+      drops its inner square for this glyph. Dragging outside restores
+      the normal box. Releasing inside still closes or zooms.
+
+      ```
+      ###########
+      #....#....#
+      #.#..#..#.#
+      #..#.#.#..#
+      #.........#
+      ####...####
+      #.........#
+      #..#.#.#..#
+      #.#..#..#.#
+      #....#....#
+      ###########
+      ```
+
+      The border is the existing frame. A vertical stroke runs down
+      the center column and a horizontal stroke runs across the middle
+      row. Both stop for a 3×3 white gap in the center. Each corner of
+      the interior has a two-pixel diagonal tick.

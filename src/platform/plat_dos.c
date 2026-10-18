@@ -12,6 +12,7 @@
 #include <mntent.h>
 #include <go32.h>
 #include <dpmi.h>
+#include <sys/movedata.h>
 #include <time.h>
 #endif
 #include "platform/plat.h"
@@ -292,6 +293,45 @@ sort_letters(char *letters, int n)
     }
 }
 
+/* Bit 0 is A. Set after a successful eject so the letter leaves the list. */
+static unsigned long g_ejected;
+
+static int
+eject_index(int letter)
+{
+    letter = toupper((unsigned char)letter);
+    if (letter < 'A' || letter > 'Z') {
+        return -1;
+    }
+    return letter - 'A';
+}
+
+static int
+drive_ejected(int letter)
+{
+    int i;
+
+    i = eject_index(letter);
+    if (i < 0) {
+        return 0;
+    }
+    return (g_ejected & (1ul << i)) != 0;
+}
+
+static void
+omit_ejected(char *letters, int *n)
+{
+    int r, w;
+
+    w = 0;
+    for (r = 0; r < *n; r++) {
+        if (!drive_ejected(letters[r])) {
+            letters[w++] = letters[r];
+        }
+    }
+    *n = w;
+}
+
 int
 plat_drive_kind(int letter)
 {
@@ -305,6 +345,71 @@ plat_drive_kind(int letter)
     }
 #endif
     return PLAT_DRIVE_HARD;
+}
+
+#ifdef __DJGPP__
+/* MSCDEX INT 2Fh AX=1510h, IOCTL output command 0 (eject). */
+static int
+mscdex_eject(int letter)
+{
+    __dpmi_regs r;
+    unsigned char req[26];
+    unsigned char cmd;
+    unsigned short status;
+    unsigned seg, off;
+    int drive;
+
+    if (!drive_is_cdrom(letter)) {
+        return -1;
+    }
+    drive = toupper((unsigned char)letter) - 'A';
+    cmd = 0;
+    dosmemput(&cmd, 1, __tb);
+    memset(req, 0, sizeof(req));
+    req[0] = 26;
+    req[2] = 12; /* IOCTL output */
+    off = (unsigned)(__tb & 0x0Fu);
+    seg = (unsigned)(__tb >> 4);
+    req[14] = (unsigned char)(off & 0xFFu);
+    req[15] = (unsigned char)((off >> 8) & 0xFFu);
+    req[16] = (unsigned char)(seg & 0xFFu);
+    req[17] = (unsigned char)((seg >> 8) & 0xFFu);
+    req[18] = 1; /* one command byte */
+    dosmemput(req, sizeof(req), __tb + 16);
+    memset(&r, 0, sizeof(r));
+    r.x.ax = 0x1510;
+    r.x.cx = (unsigned short)drive;
+    r.x.es = (unsigned short)(((__tb + 16) >> 4) & 0xFFFFu);
+    r.x.bx = (unsigned short)((__tb + 16) & 0x0Fu);
+    __dpmi_int(0x2f, &r);
+    status = 0;
+    dosmemget(__tb + 16 + 3, 2, &status);
+    if (status == 0 || (status & 0x8000u) != 0) {
+        return -1;
+    }
+    return 0;
+}
+#endif
+
+int
+plat_eject(int letter)
+{
+    int i;
+
+    if (plat_drive_kind(letter) != PLAT_DRIVE_CDROM) {
+        return -1;
+    }
+#ifdef __DJGPP__
+    if (mscdex_eject(letter) != 0) {
+        return -1;
+    }
+#endif
+    i = eject_index(letter);
+    if (i < 0) {
+        return -1;
+    }
+    g_ejected |= 1ul << i;
+    return 0;
 }
 
 int
@@ -347,6 +452,7 @@ plat_list_drives(char *letters, int max)
     }
     add_cdrom_drives(letters, &n, max);
     sort_letters(letters, n);
+    omit_ejected(letters, &n);
     if (n == 0 && n < max) {
         letters[n++] = 'C';
     }

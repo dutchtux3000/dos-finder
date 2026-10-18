@@ -300,7 +300,7 @@ int  ui_pick_folder(char *out, int n);
 void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default);
 int  ui_in_rect(int x, int y, int rx, int ry, int rw, int rh);
 void ui_draw_disabled_text(int x, int y, const char *s);
-void ui_draw_cmd_glyph(int x, int y);
+void ui_draw_cmd_glyph(int x, int y, GrColor c);
 int  ui_df_glyph_w(void);
 int  ui_df_glyph_h(void);
 void ui_draw_df_glyph(int x, int y, int invert);
@@ -331,10 +331,17 @@ int  ui_dialog_handle_key(GrEvent *ev);
 void ui_scroll_press(UiWindow *w, int mx, int my);
 void ui_scroll_move(int mx, int my);
 void ui_scroll_release(void);
+/* Mouse-up ends a held scrollbar arrow. */
+void ui_scroll_arrow_up(void);
+/* -1 when no arrow repeat is waiting. Otherwise the next step's time. */
+long ui_scroll_repeat_ms(void);
+void ui_scroll_repeat_tick(void);
 int  ui_thumb_len(int track, int visible, int content);
 int  ui_thumb_pos(int track, int thumb, int scroll, int visible, int content);
 /* Vertical System 6 bar. scroll, visible, and content share one unit. */
-void ui_draw_vscroll(int x, int y, int h, int scroll, int visible, int content);
+/* pressed: 0 none, 1 up arrow, 2 down arrow. That button is filled black. */
+void ui_draw_vscroll(int x, int y, int h, int scroll, int visible, int content,
+                     int pressed);
 
 void icons_init(void);
 GrColor icon_color(unsigned char pix, int invert);

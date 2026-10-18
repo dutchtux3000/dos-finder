@@ -260,11 +260,18 @@ main(int argc, char **argv)
         if (ui->dirty || ui_is_tracking()) {
             GrEventRead(&ev);
         } else {
-            ui_wait_event(&ev, ui_clock_wake_ms());
+            long wake, rep;
+            wake = ui_clock_wake_ms();
+            rep = ui_scroll_repeat_ms();
+            if (rep >= 0 && (long)(rep - wake) < 0) {
+                wake = rep;
+            }
+            ui_wait_event(&ev, wake);
         }
         if (ev.type != GREV_NULL) {
             ui_dispatch(&ev);
         }
+        ui_scroll_repeat_tick();
         if (ui->dirty || ui_is_tracking()) {
             ui_frame();
         } else {

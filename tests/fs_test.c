@@ -591,6 +591,11 @@ main(void)
         expect(fs_refresh_volumes() >= 1, "volumes after D.CD");
         vd = fs_volume_letter('D');
         expect(vd != NULL && vd->drive == PLAT_DRIVE_CDROM, "D.CD is a CD-ROM");
+        expect(plat_eject('C') != 0, "hard disk does not eject");
+        expect(plat_eject('D') == 0, "eject CD");
+        expect(fs_refresh_volumes() >= 1, "volumes after eject");
+        expect(fs_volume_letter('D') == NULL, "ejected CD is hidden");
+        expect(fs_volume_letter('C') != NULL, "C remains after eject");
     }
 
     e = plat_host_path("C:/../../etc/passwd", dest, (int)sizeof(dest));

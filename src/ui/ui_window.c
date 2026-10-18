@@ -549,6 +549,61 @@ draw_title_lines(int x1, int x2, int box_y, int has_zoom)
     }
 }
 
+/* Pressed close and zoom boxes. # is black, . is white. The border is the
+ * frame. The center row and column stop for a 3x3 white gap. Each corner
+ * of the interior has a two-pixel diagonal tick. */
+static const unsigned short k_pressed_box[11] = {
+    0x7FF, /* ########### */
+    0x421, /* #....#....# */
+    0x525, /* #.#..#..#.# */
+    0x4A9, /* #..#.#.#..# */
+    0x401, /* #.........# */
+    0x78F, /* ####...#### */
+    0x401, /* #.........# */
+    0x4A9, /* #..#.#.#..# */
+    0x525, /* #.#..#..#.# */
+    0x421, /* #....#....# */
+    0x7FF  /* ########### */
+};
+
+static void
+draw_pressed_box(int x, int y)
+{
+    int r, c;
+    unsigned short row;
+
+    for (r = 0; r < 11; r++) {
+        row = k_pressed_box[r];
+        for (c = 0; c < 11; c++) {
+            if (row & (unsigned short)(1u << (10 - c))) {
+                GrPlot(x + c, y + r, GrBlack());
+            } else {
+                GrPlot(x + c, y + r, GrWhite());
+            }
+        }
+    }
+}
+
+static int
+chrome_pressed(const UiWindow *w, int zoom)
+{
+    UiState *ui;
+
+    ui = ui_get();
+    if (ui->track_win < 0 || ui->track_win >= UI_MAX_WINDOWS) {
+        return 0;
+    }
+    if (w != &ui->windows[ui->track_win]) {
+        return 0;
+    }
+    if (zoom) {
+        return ui->tracking == UI_TRACK_ZOOMBOX
+            && ui_hit_zoombox(w, ui->mouse_x, ui->mouse_y);
+    }
+    return ui->tracking == UI_TRACK_CLOSEBOX
+        && ui_hit_closebox(w, ui->mouse_x, ui->mouse_y);
+}
+
 void
 ui_draw_window_chrome(UiWindow *w, int active)
 {
@@ -573,17 +628,25 @@ ui_draw_window_chrome(UiWindow *w, int active)
     by = ty1 + UI_FRAME + 3;
     if (active) {
         draw_title_lines(tx1, tx2, by, w->has_zoom);
-        ui_fill_white(bx, by, bx + UI_CLOSEBOX - 1, by + UI_CLOSEBOX - 1);
-        GrBox(bx, by, bx + UI_CLOSEBOX - 1, by + UI_CLOSEBOX - 1, GrBlack());
+        if (chrome_pressed(w, 0)) {
+            draw_pressed_box(bx, by);
+        } else {
+            ui_fill_white(bx, by, bx + UI_CLOSEBOX - 1, by + UI_CLOSEBOX - 1);
+            GrBox(bx, by, bx + UI_CLOSEBOX - 1, by + UI_CLOSEBOX - 1, GrBlack());
+        }
         /* zoom box (Files Window.png): 11×11 outer, 7×7 inner sharing top-left */
         if (w->has_zoom) {
             zx = tx2 - UI_FRAME - UI_ZOOMBOX_INSET - UI_ZOOMBOX + 1;
             zy = ty1 + UI_FRAME + 3;
-            ui_fill_white(zx, zy, zx + UI_ZOOMBOX - 1, zy + UI_ZOOMBOX - 1);
-            GrBox(zx, zy, zx + UI_ZOOMBOX - 1, zy + UI_ZOOMBOX - 1, GrBlack());
-            GrBox(zx, zy,
-                  zx + UI_ZOOMBOX_INNER_W - 1,
-                  zy + UI_ZOOMBOX_INNER_H - 1, GrBlack());
+            if (chrome_pressed(w, 1)) {
+                draw_pressed_box(zx, zy);
+            } else {
+                ui_fill_white(zx, zy, zx + UI_ZOOMBOX - 1, zy + UI_ZOOMBOX - 1);
+                GrBox(zx, zy, zx + UI_ZOOMBOX - 1, zy + UI_ZOOMBOX - 1, GrBlack());
+                GrBox(zx, zy,
+                      zx + UI_ZOOMBOX_INNER_W - 1,
+                      zy + UI_ZOOMBOX_INNER_H - 1, GrBlack());
+            }
         }
     }
 

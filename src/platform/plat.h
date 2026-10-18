@@ -24,6 +24,10 @@ const char *plat_sandbox(void);
 
 int  plat_list_drives(char *letters, int max);
 int  plat_drive_kind(int letter);
+/* 0 when letter is a CD-ROM and the tray was opened (DOS) or the volume
+ * was hidden for this process (Linux). The letter stays off the drive
+ * list until the program starts again. -1 otherwise. */
+int  plat_eject(int letter);
 int  plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k);
 int  plat_volume_label(int letter, char *out, int n);
 

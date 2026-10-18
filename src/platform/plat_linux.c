@@ -304,6 +304,31 @@ cd_marker(int letter)
     return stat(path, &st) == 0 && S_ISREG(st.st_mode);
 }
 
+/* Bit 0 is A. A set bit stays off plat_list_drives until this process ends. */
+static unsigned long g_ejected;
+
+static int
+eject_index(int letter)
+{
+    letter = toupper((unsigned char)letter);
+    if (letter < 'A' || letter > 'Z') {
+        return -1;
+    }
+    return letter - 'A';
+}
+
+static int
+drive_ejected(int letter)
+{
+    int i;
+
+    i = eject_index(letter);
+    if (i < 0) {
+        return 0;
+    }
+    return (g_ejected & (1ul << i)) != 0;
+}
+
 int
 plat_drive_kind(int letter)
 {
@@ -319,6 +344,22 @@ plat_drive_kind(int letter)
 }
 
 int
+plat_eject(int letter)
+{
+    int i;
+
+    if (plat_drive_kind(letter) != PLAT_DRIVE_CDROM) {
+        return -1;
+    }
+    i = eject_index(letter);
+    if (i < 0) {
+        return -1;
+    }
+    g_ejected |= 1ul << i;
+    return 0;
+}
+
+int
 plat_list_drives(char *letters, int max)
 {
     char path[PLAT_PATH_N], let[2];
@@ -329,6 +370,9 @@ plat_list_drives(char *letters, int max)
     for (L = 'A'; L <= 'Z' && n < max; L++) {
         let[0] = (char)L;
         if (join2(path, (int)sizeof(path), g_sandbox, let) != 0) {
+            continue;
+        }
+        if (drive_ejected(L)) {
             continue;
         }
         if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {

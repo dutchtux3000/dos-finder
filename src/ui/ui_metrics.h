@@ -25,6 +25,9 @@
 #define UI_SCROLL_W          16
 #define UI_GROWBOX           16
 #define UI_ARROW             16
+/* Held arrow: wait, then repeat until that end or the button goes up. */
+#define UI_SCROLL_ARROW_DELAY  250
+#define UI_SCROLL_ARROW_REPEAT 50
 #define UI_FRAME             1
 #define UI_WINDOW_MIN_W      128
 #define UI_WINDOW_MIN_H      80
