@@ -113,6 +113,131 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       and truncate it from the middle, keeping the start of the location
       and the file name, with an ellipsis between them. A path that
       already fits stays unchanged.
+- [ ] **Copy, Move, Delete, and Discovering dialogs.** Replace the
+      progress window in `ui_draw_progress` (`src/ui/ui_progress.c`).
+      Today it draws one title or path, then "N of M items" or
+      "Discovering: N files, M folders", then a bar, then Cancel
+      centered underneath. Use the four layouts below. The headline
+      is the verb plus "N of the M files". Copy and Move show From
+      and To, with the colons lined up. Delete and Discovering show
+      one "File :" line. Cancel sits on the bar's row, at the right,
+      and the bar stops before it. The Discovering bar stays empty.
+      Copy, Move, and Delete fill the bar as they do now. A long
+      path on any of these lines still truncates from the middle.
+      Copy and Move must pass both paths; `ui_progress_update` stores
+      only the destination today. Discovering must pass the path
+      being scanned; the hook currently passes only the title and
+      the file and folder counts.
+
+      Copying files:
+
+      ```
+      +----------------------------------------------------+
+      | Copying 5 of the 10 files                          |
+      | From: C:\Testfile.txt                              |
+      | To : D:\testfile.txt                               |
+      | [===========================        ]  [ Cancel ]  |
+      +----------------------------------------------------+
+      ```
+
+      Moving files:
+
+      ```
+      +----------------------------------------------------+
+      | Moving 5 of the 10 files                           |
+      | From: C:\Testfile.txt                              |
+      | To : D:\testfile.txt                               |
+      | [===========================        ]  [ Cancel ]  |
+      +----------------------------------------------------+
+      ```
+
+      Deleting files:
+
+      ```
+      +----------------------------------------------------+
+      | Deleting 5 of the 10 files                         |
+      | File : D:\testfile.txt                             |
+      | [===========================        ]  [ Cancel ]  |
+      +----------------------------------------------------+
+      ```
+
+      Discovering files:
+
+      ```
+      +----------------------------------------------------+
+      | Discovering 5 of the 10 files                      |
+      | File : D:\testfile.txt                             |
+      | [                                   ]  [ Cancel ]  |
+      +----------------------------------------------------+
+      ```
+
+- [ ] **Floppy and CD-ROM size and label.** Opening a floppy or CD-ROM
+      leaves "in disk" and "available" wrong. On DOS, `plat_disk_space`
+      and `plat_volume_label` skip `A:`, `B:`, and CD-ROM so a missing
+      disc does not hang or raise Abort/Retry (`src/platform/plat_dos.c`).
+      The folder info strip (`fmt_info`) copies those zeros, and Get
+      Info on the drive (`fmt_volume_size` in `src/app/info.c`) does
+      the same. Keep the boot and desktop scan from touching the media.
+      When a double-click opens the drive and the listing succeeds,
+      read total and free space and, when the disc has one, the volume
+      label. Store them on the `Volume` so the folder strip, the
+      desktop caption (`A: (LABEL)`), and the drive Info window all
+      show them. A later open refreshes the numbers. No media still
+      leaves the icon unlabeled and the sizes empty.
+- [ ] **Close a folder window when its folder is deleted.** File → Delete
+      and a drop on Trash remove the folder, then `app_refresh_folders`
+      reloads every open folder (`fs_model_reload`). If that path is
+      gone the window stays on the desktop, empty. Close it, and close
+      any folder window whose path is inside the deleted folder.
+      Destroy goes through the existing close path so the model is
+      released. Other folder windows stay open. A cancelled delete
+      closes only the folders that were actually removed.
+- [ ] **Wait cursor on a long file read or write.** On 86Box a file
+      read or write is in progress (the emulator shows disk activity)
+      while the pointer stays the arrow. The wait cursor is only
+      requested at a few call sites: `ui_cursor_begin_wait` around
+      folder open, the picker reload, and editor load/save, plus
+      `progress_open` during copy/move/delete. Other transfers never
+      ask for it. On DOS `GrSleep(0)` inside `ui_cursor_begin_wait` is
+      `delay(0)`, so the software cursor is not painted before a
+      blocking `read`, `fread`, or `write`, and the arrow stays up for
+      the whole transfer. Detect a long file read or write and show
+      the wait cursor for it. Paint that cursor before the blocking
+      call so it is visible while the disk is busy, not only after the
+      call returns. A short read or write keeps the current cursor.
+      Restore the arrow or I-beam when the transfer ends. The byte
+      loops to cover include `copy_file` in `src/fs/ops.c` and editor
+      load/save in `src/editor/fileio.c`.
+- [ ] **Install DOS Finder on a hard disk.** A separate application,
+      `INSTALL.EXE`, not a command inside Finder. It links `finderui`
+      and uses that chrome (dialog, buttons, hard-disk list, copy
+      progress, Confirm), the same way `UITEST.EXE` is its own
+      program. It is not a text-mode installer. It asks which hard
+      disk to use. Floppies and CD-ROM drives are not destinations.
+      It copies the Finder files that sit next to itself: `FINDER.EXE`
+      and `CWSDPMI.EXE` (required on FreeDOS), plus `WELCOME.TXT`
+      when that file is there so the first `DESKTOP` seed still works.
+      Leave `FINDER.INI` and `DESKTOP` behind; the installed copy
+      creates those for itself. Default folder name is `FINDER`. If
+      that folder already contains `FINDER.EXE`, Confirm before
+      replacing it. Cancel leaves the disk unchanged. Show the copy
+      progress while the files are written.
+- [ ] **Ask for the folder name before creating it.** File → New Folder
+      (Ctrl+N) calls `app_new_folder`, which calls `fs_mkdir_newfolder`
+      and creates `NEWFOLDR`, then `NEWFOLD1`, `NEWFOL%02d`, with no
+      prompt. Ask for the name first, with `ui_prompt`, the same name
+      field as Rename. Create the folder only after the user gives a
+      valid 8.3 name (`fs_valid_83`). Cancel creates nothing. An empty
+      name creates nothing. If that name already exists, alert and do
+      not invent a numbered name. The new folder is still selected
+      afterward. Duplicate keeps using `fs_mkdir_newfolder` for its
+      temporary directory and does not ask.
+- [ ] **Full year in the list-view date column.** List view dates are
+      `MM/DD/YY`. `fmt_date` in `src/app/folder_view.c` prints
+      `y % 100`, so 14 March 2026 shows as `03/14/26`. Show the full
+      year: `03/14/2026` (`MM/DD/YYYY`). An unknown date stays `-`.
+      The column is `UI_LIST_COL_DATE` (72). Widen it if the four
+      digits do not fit in the row. The header label stays "Date".
 - [ ] **Type-to-select** in folder windows and on the desktop.
 - [ ] **Tab among windows.**
 - [ ] **Run EXE / COM / BAT** from Open / double-click, with a Confirm
