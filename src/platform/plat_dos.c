@@ -12,6 +12,7 @@
 #include <mntent.h>
 #include <go32.h>
 #include <dpmi.h>
+#include <crt0.h>
 #include <sys/exceptn.h>
 #include <sys/movedata.h>
 #include <time.h>
@@ -124,16 +125,41 @@ plat_mem_remaining(void)
 #endif
 }
 
+/* Bytes in every DPMI block this program holds. Slot 0 is the stub block
+ * (image, stack, and the first heap). Later slots are sbrk blocks. An
+ * address of 0 ends the list after slot 0. free() keeps a block, so this
+ * stays up after a buffer is released. */
+static unsigned long
+plat_app_bytes(void)
+{
+#ifdef __DJGPP__
+    unsigned long n;
+    int i;
+
+    n = 0;
+    for (i = 0; i < 256; i++) {
+        if (__djgpp_memory_handle_list[i].address == 0 && i != 0) {
+            break;
+        }
+        n += __djgpp_memory_handle_size[i];
+    }
+    return n;
+#else
+    return 256ul * 1024ul;
+#endif
+}
+
 void
 plat_mem_info(unsigned long *total_k, unsigned long *unused_k)
 {
-    unsigned long rem;
+    unsigned long rem, used_k;
     rem = plat_mem_remaining();
+    used_k = plat_app_bytes() / 1024ul;
     if (unused_k) {
         *unused_k = rem / 1024ul;
     }
     if (total_k) {
-        *total_k = rem / 1024ul + 256ul;
+        *total_k = rem / 1024ul + used_k;
     }
 }
 
