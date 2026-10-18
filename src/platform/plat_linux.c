@@ -8,6 +8,7 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/syscall.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 #include <fcntl.h>
 #ifdef __linux__
@@ -468,37 +469,161 @@ plat_volume_label(int letter, char *out, int n)
     return 0;
 }
 
-int
-plat_readonly(const char *host)
-{
-    struct stat st;
+/* Samba's DOS attribute record. Text form "0xNN" is the attribute byte. */
+#define DOS_XATTR "user.DOSATTRIB"
 
-    if (host == NULL || stat(host, &st) != 0) {
+static int
+parse_dos_attr(const char *s, int n, int *out)
+{
+    int i, v, d;
+
+    i = 0;
+    while (i < n && (s[i] == ' ' || s[i] == '\t')) {
+        i++;
+    }
+    if (i + 2 >= n || s[i] != '0' || (s[i + 1] != 'x' && s[i + 1] != 'X')) {
         return -1;
     }
-    if (access(host, W_OK) == 0) {
+    i += 2;
+    if (i >= n || s[i] == '\0' || s[i] == '\n' || s[i] == '\r') {
+        return -1;
+    }
+    v = 0;
+    for (; i < n; i++) {
+        if (s[i] == '\0' || s[i] == '\n' || s[i] == '\r' || s[i] == ' ') {
+            break;
+        }
+        if (s[i] >= '0' && s[i] <= '9') {
+            d = s[i] - '0';
+        } else if (s[i] >= 'a' && s[i] <= 'f') {
+            d = s[i] - 'a' + 10;
+        } else if (s[i] >= 'A' && s[i] <= 'F') {
+            d = s[i] - 'A' + 10;
+        } else {
+            return -1;
+        }
+        v = (v << 4) | d;
+        if (v > 0xff) {
+            return -1;
+        }
+    }
+    *out = v;
+    return 0;
+}
+
+/* 0 and *bits set when the record is missing or the filesystem has none. */
+static int
+read_xattr_bits(const char *host, int *bits)
+{
+    char buf[32];
+    int n, v;
+
+    *bits = 0;
+    n = (int)getxattr(host, DOS_XATTR, buf, sizeof(buf) - 1);
+    if (n < 0) {
+        if (errno == ENODATA || errno == ENOTSUP
+#ifdef EOPNOTSUPP
+            || errno == EOPNOTSUPP
+#endif
+            ) {
+            return 0;
+        }
+        return -1;
+    }
+    if (n > (int)sizeof(buf) - 1) {
+        n = (int)sizeof(buf) - 1;
+    }
+    buf[n] = '\0';
+    if (parse_dos_attr(buf, n, &v) != 0) {
         return 0;
     }
-    return 1;
+    *bits = v & PLAT_ATTR_MASK;
+    return 0;
+}
+
+static int
+xattr_unsupported(int err)
+{
+    if (err == ENOTSUP) {
+        return 1;
+    }
+#ifdef EOPNOTSUPP
+    if (err == EOPNOTSUPP) {
+        return 1;
+    }
+#endif
+    return 0;
 }
 
 int
-plat_set_readonly(const char *host, int on)
+plat_get_attrs(const char *host, int *attrs)
 {
     struct stat st;
-    mode_t mode;
+    int bits, extra;
+
+    if (host == NULL || attrs == NULL) {
+        return -1;
+    }
+    if (stat(host, &st) != 0) {
+        return errno ? errno : -1;
+    }
+    bits = 0;
+    if (access(host, W_OK) != 0) {
+        bits |= PLAT_ATTR_RDONLY;
+    }
+    if (read_xattr_bits(host, &extra) != 0) {
+        return errno ? errno : -1;
+    }
+    bits |= extra & (PLAT_ATTR_HIDDEN | PLAT_ATTR_SYSTEM | PLAT_ATTR_ARCH);
+    *attrs = bits;
+    return 0;
+}
+
+int
+plat_set_attrs(const char *host, int attrs)
+{
+    struct stat st;
+    mode_t orig, final;
+    char buf[8];
+    int want, stored, err, n;
 
     if (host == NULL || stat(host, &st) != 0) {
         return errno ? errno : -1;
     }
-    mode = st.st_mode;
-    if (on) {
-        mode &= ~(mode_t)(S_IWUSR | S_IWGRP | S_IWOTH);
-    } else {
-        mode |= (mode_t)S_IWUSR;
-    }
-    if (chmod(host, mode) != 0) {
+    want = attrs & PLAT_ATTR_MASK;
+    if (read_xattr_bits(host, &stored) != 0) {
         return errno ? errno : -1;
+    }
+    orig = st.st_mode;
+    if (want & PLAT_ATTR_RDONLY) {
+        final = orig & ~(mode_t)(S_IWUSR | S_IWGRP | S_IWOTH);
+    } else {
+        final = orig | (mode_t)S_IWUSR;
+    }
+    /* user xattrs need write permission. Put it back in the final mode. */
+    if ((orig & (mode_t)S_IWUSR) == 0) {
+        if (chmod(host, orig | (mode_t)S_IWUSR) != 0) {
+            return errno ? errno : -1;
+        }
+    }
+    n = sprintf(buf, "0x%02x", want);
+    if (setxattr(host, DOS_XATTR, buf, (size_t)n + 1, 0) != 0) {
+        err = errno ? errno : -1;
+        if (xattr_unsupported(err)
+            && (want & ~PLAT_ATTR_RDONLY) == 0
+            && (stored & ~PLAT_ATTR_RDONLY) == 0) {
+            if (chmod(host, final) != 0) {
+                return errno ? errno : -1;
+            }
+            return 0;
+        }
+        chmod(host, orig);
+        return err;
+    }
+    if (chmod(host, final) != 0) {
+        err = errno ? errno : -1;
+        chmod(host, orig);
+        return err;
     }
     return 0;
 }

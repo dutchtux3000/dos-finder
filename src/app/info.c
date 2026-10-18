@@ -11,16 +11,31 @@
 #include "app/app.h"
 #include "editor/editor.h"
 
-#define INFO_TAG   0x494E464F
-#define INFO_MAX   8
-#define INFO_PAD   16
-#define INFO_BOX   12
+#define INFO_TAG     0x494E464F
+#define INFO_MAX     8
+#define INFO_PAD     16
+#define INFO_BOX     12
+#define INFO_ATTR_N  4
+/* First field baseline. Five rows of 20 end with Modified at 144,
+ * so that text finishes at 158. The group frame starts at 176. */
+#define INFO_ROWS_Y  64
+#define INFO_ROW_H   20
+#define INFO_GROUP_Y 176
+#define INFO_GROUP_H 62
+
+static const int k_attr_bit[INFO_ATTR_N] = {
+    PLAT_ATTR_RDONLY, PLAT_ATTR_HIDDEN, PLAT_ATTR_SYSTEM, PLAT_ATTR_ARCH
+};
+
+static const char *k_attr_name[INFO_ATTR_N] = {
+    "Read only", "Hidden", "System", "Archive"
+};
 
 typedef struct {
     int tag;
     int in_use;
-    int show_lock;
-    int locked;
+    int show_attrs;
+    int attrs;
     int pressed;
     int over;
     const UiIcon *icon;
@@ -42,6 +57,7 @@ static const char *k_row_label[5] = {
 
 static InfoWin *info_of(const UiWindow *w);
 static int fill_info(InfoWin *inf, const char *logical);
+static void draw_attrs(const UiWindow *w, InfoWin *inf);
 static void draw_info(UiWindow *w);
 static int info_event(UiWindow *w, GrEvent *ev);
 static int info_close(UiWindow *w);
@@ -268,12 +284,14 @@ fill_info(InfoWin *inf, const char *logical)
     struct stat st;
     const Volume *vol;
     unsigned long created, total_k, free_k;
-    int e, letter, root, drive, is_dir, ro;
+    int e, letter, root, drive, is_dir, attrs;
 
     if (inf == NULL || logical == NULL || logical[0] == '\0') {
         return ENOENT;
     }
     copy_text(inf->path, (int)sizeof(inf->path), logical);
+    inf->pressed = -1;
+    inf->over = 0;
     letter = fs_volume_of(logical);
     root = path_is_root(logical);
     vol = fs_volume_letter(letter);
@@ -299,8 +317,8 @@ fill_info(InfoWin *inf, const char *logical)
             }
         }
         fmt_volume_size(total_k, free_k, inf->size_line, (int)sizeof(inf->size_line));
-        inf->show_lock = 0;
-        inf->locked = 0;
+        inf->show_attrs = 0;
+        inf->attrs = 0;
     } else {
         e = plat_host_path(logical, host, (int)sizeof(host));
         if (e != 0) {
@@ -324,9 +342,13 @@ fill_info(InfoWin *inf, const char *logical)
             fs_format_size((unsigned long)st.st_size, inf->size_line,
                            (int)sizeof(inf->size_line));
         }
-        ro = plat_readonly(host);
-        inf->show_lock = (ro >= 0) ? 1 : 0;
-        inf->locked = (ro == 1) ? 1 : 0;
+        if (plat_get_attrs(host, &attrs) == 0) {
+            inf->show_attrs = 1;
+            inf->attrs = attrs & PLAT_ATTR_MASK;
+        } else {
+            inf->show_attrs = 0;
+            inf->attrs = 0;
+        }
         if (!plat_creation_time(host, &created)) {
             created = 0;
         }
@@ -365,6 +387,7 @@ alloc_info(void)
             memset(&g_info[i], 0, sizeof(g_info[i]));
             g_info[i].tag = INFO_TAG;
             g_info[i].in_use = 1;
+            g_info[i].pressed = -1;
             return &g_info[i];
         }
     }
@@ -441,28 +464,46 @@ bold_width(const char *s)
 }
 
 static void
-lock_box(const UiWindow *w, int *x, int *y)
+group_rect(const UiWindow *w, int *x, int *y, int *gw, int *gh)
 {
     int cx, cy, cw, ch;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    *x = cx + cw - INFO_PAD - INFO_BOX;
-    *y = cy + 12 + (32 - 14) / 2 + 1;
+    (void)ch;
+    *x = cx + INFO_PAD;
+    *y = cy + INFO_GROUP_Y;
+    *gw = cw - INFO_PAD * 2;
+    *gh = INFO_GROUP_H;
+}
+
+static void
+attr_box_at(const UiWindow *w, int i, int *x, int *y)
+{
+    int gx, gy, gw, gh;
+
+    group_rect(w, &gx, &gy, &gw, &gh);
+    *x = gx + 14 + (i & 1) * (gw / 2);
+    *y = gy + 16 + (i >> 1) * 24;
 }
 
 static int
-hit_lock(const UiWindow *w, int mx, int my)
+hit_attr(const UiWindow *w, int mx, int my)
 {
     InfoWin *inf;
-    int x, y, lw;
+    int i, x, y, lw;
 
     inf = info_of(w);
-    if (inf == NULL || !inf->show_lock) {
-        return 0;
+    if (inf == NULL || !inf->show_attrs) {
+        return -1;
     }
-    lock_box(w, &x, &y);
-    lw = ui_text_width("Locked");
-    return ui_in_rect(mx, my, x - 6 - lw - 2, y - 2, lw + 6 + INFO_BOX + 4, 16);
+    for (i = 0; i < INFO_ATTR_N; i++) {
+        attr_box_at(w, i, &x, &y);
+        lw = ui_text_width(k_attr_name[i]);
+        if (ui_in_rect(mx, my, x - 2, y - 2, INFO_BOX + 8 + lw + 6, 18)) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 static void
@@ -489,7 +530,7 @@ draw_info(UiWindow *w)
 {
     InfoWin *inf;
     const char *vals[5];
-    int cx, cy, cw, ch, i, y, lx, ly, lw, name_x, name_w;
+    int cx, cy, cw, ch, i, y, lw, name_x, name_w;
     int label_r, value_x, value_w, vw;
 
     inf = info_of(w);
@@ -497,19 +538,12 @@ draw_info(UiWindow *w)
         return;
     }
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)ch;
     ui_icon_blit(cx + INFO_PAD, cy + 12, inf->icon, 0);
 
     name_x = cx + INFO_PAD + 32 + 8;
     y = cy + 12 + (32 - 14) / 2;
-    if (inf->show_lock) {
-        lock_box(w, &lx, &ly);
-        lw = ui_text_width("Locked");
-        ui_text(lx - 6 - lw, y, "Locked", GrBlack(), GrWhite());
-        draw_check(lx, ly, inf->locked, inf->pressed && inf->over);
-        name_w = lx - 6 - lw - 8 - name_x;
-    } else {
-        name_w = cx + cw - INFO_PAD - name_x;
-    }
+    name_w = cx + cw - INFO_PAD - name_x;
     draw_fit(name_x, y, inf->name, name_w);
 
     vals[0] = inf->kind;
@@ -539,13 +573,14 @@ draw_info(UiWindow *w)
     if (value_x + value_w > cx + cw - 8) {
         value_w = cx + cw - 8 - value_x;
     }
-    y = cy + 12 + 32 + 20;
+    y = cy + INFO_ROWS_Y;
     for (i = 0; i < 5; i++) {
         lw = bold_width(k_row_label[i]);
         draw_bold(label_r - lw, y, k_row_label[i]);
         draw_fit(value_x, y, vals[i], value_w);
-        y += 20;
+        y += INFO_ROW_H;
     }
+    draw_attrs(w, inf);
 }
 
 static void
@@ -568,32 +603,61 @@ sync_editor_lock(const char *path, int locked)
 }
 
 static void
-toggle_lock(InfoWin *inf)
+draw_attrs(const UiWindow *w, InfoWin *inf)
 {
-    char host[PLAT_PATH_N];
-    int e, want;
+    int gx, gy, gw, gh, tw, tx, i, x, y;
 
-    if (inf == NULL || !inf->show_lock) {
+    if (inf == NULL || !inf->show_attrs) {
         return;
     }
-    want = inf->locked ? 0 : 1;
-    if (!want) {
-        if (ui_confirm("Unlock this item?", "Cancel", "OK") != 2) {
-            return;
-        }
+    group_rect(w, &gx, &gy, &gw, &gh);
+    GrBox(gx, gy, gx + gw - 1, gy + gh - 1, GrBlack());
+    tw = ui_text_width("File attributes");
+    tx = gx + 10;
+    ui_fill_white(tx - 4, gy, tx + tw + 3, gy);
+    ui_text(tx, gy - 7, "File attributes", GrBlack(), GrWhite());
+    for (i = 0; i < INFO_ATTR_N; i++) {
+        attr_box_at(w, i, &x, &y);
+        draw_check(x, y, (inf->attrs & k_attr_bit[i]) != 0,
+                   inf->pressed == i && inf->over);
+        ui_text(x + INFO_BOX + 6, y - 1, k_attr_name[i], GrBlack(), GrWhite());
+    }
+}
+
+static void
+toggle_attr(InfoWin *inf, int which)
+{
+    char host[PLAT_PATH_N];
+    int e, bit, attrs, got;
+
+    if (inf == NULL || !inf->show_attrs || which < 0 || which >= INFO_ATTR_N) {
+        return;
+    }
+    bit = k_attr_bit[which];
+    attrs = inf->attrs;
+    if (attrs & bit) {
+        attrs &= ~bit;
+    } else {
+        attrs |= bit;
     }
     e = plat_host_path(inf->path, host, (int)sizeof(host));
     if (e != 0) {
         ui_alert(fs_err_text(e == PLAT_ERR_SANDBOX ? FS_ERR_SANDBOX : e));
         return;
     }
-    e = plat_set_readonly(host, want);
+    e = plat_set_attrs(host, attrs);
     if (e != 0) {
         ui_alert(fs_err_text(e));
         return;
     }
-    inf->locked = want;
-    sync_editor_lock(inf->path, want);
+    if (plat_get_attrs(host, &got) == 0) {
+        inf->attrs = got & PLAT_ATTR_MASK;
+    } else {
+        inf->attrs = attrs & PLAT_ATTR_MASK;
+    }
+    if (bit == PLAT_ATTR_RDONLY) {
+        sync_editor_lock(inf->path, (inf->attrs & PLAT_ATTR_RDONLY) ? 1 : 0);
+    }
     ui_mark_dirty();
 }
 
@@ -602,12 +666,14 @@ on_press(UiWindow *w, int mx, int my)
 {
     InfoWin *inf;
     UiState *ui;
+    int hit;
 
     inf = info_of(w);
-    if (inf == NULL || !hit_lock(w, mx, my)) {
+    hit = hit_attr(w, mx, my);
+    if (inf == NULL || hit < 0) {
         return;
     }
-    inf->pressed = 1;
+    inf->pressed = hit;
     inf->over = 1;
     ui = ui_get();
     ui->tracking = UI_TRACK_BTN;
@@ -621,10 +687,10 @@ on_move(UiWindow *w, int mx, int my)
     InfoWin *inf;
 
     inf = info_of(w);
-    if (inf == NULL || !inf->pressed) {
+    if (inf == NULL || inf->pressed < 0) {
         return;
     }
-    inf->over = hit_lock(w, mx, my);
+    inf->over = (hit_attr(w, mx, my) == inf->pressed);
     ui_mark_dirty();
 }
 
@@ -632,18 +698,19 @@ static void
 on_release(UiWindow *w, int mx, int my)
 {
     InfoWin *inf;
-    int go;
+    int which, go;
 
     inf = info_of(w);
     if (inf == NULL) {
         return;
     }
-    go = inf->pressed && hit_lock(w, mx, my);
-    inf->pressed = 0;
+    which = inf->pressed;
+    go = which >= 0 && hit_attr(w, mx, my) == which;
+    inf->pressed = -1;
     inf->over = 0;
     ui_mark_dirty();
     if (go) {
-        toggle_lock(inf);
+        toggle_attr(inf, which);
     }
 }
 

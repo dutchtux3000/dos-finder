@@ -571,28 +571,37 @@ plat_volume_label(int letter, char *out, int n)
 #endif
 }
 
+#ifdef __DJGPP__
+#if (_A_RDONLY != PLAT_ATTR_RDONLY) || (_A_HIDDEN != PLAT_ATTR_HIDDEN) \
+    || (_A_SYSTEM != PLAT_ATTR_SYSTEM) || (_A_ARCH != PLAT_ATTR_ARCH)
+#error DOS attribute bits do not match PLAT_ATTR_*
+#endif
+#endif
+
 int
-plat_readonly(const char *host)
+plat_get_attrs(const char *host, int *attrs)
 {
 #ifdef __DJGPP__
     int a;
 
-    if (host == NULL) {
+    if (host == NULL || attrs == NULL) {
         return -1;
     }
     a = _chmod(host, 0);
     if (a < 0) {
-        return -1;
+        return errno ? errno : -1;
     }
-    return (a & _A_RDONLY) ? 1 : 0;
+    *attrs = a & PLAT_ATTR_MASK;
+    return 0;
 #else
     (void)host;
+    (void)attrs;
     return -1;
 #endif
 }
 
 int
-plat_set_readonly(const char *host, int on)
+plat_set_attrs(const char *host, int attrs)
 {
 #ifdef __DJGPP__
     int a;
@@ -604,18 +613,14 @@ plat_set_readonly(const char *host, int on)
     if (a < 0) {
         return errno ? errno : -1;
     }
-    if (on) {
-        a |= _A_RDONLY;
-    } else {
-        a &= ~_A_RDONLY;
-    }
+    a = (a & ~PLAT_ATTR_MASK) | (attrs & PLAT_ATTR_MASK);
     if (_chmod(host, 1, a) < 0) {
         return errno ? errno : -1;
     }
     return 0;
 #else
     (void)host;
-    (void)on;
+    (void)attrs;
     return -1;
 #endif
 }

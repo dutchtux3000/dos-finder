@@ -105,6 +105,14 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       progress for the actual copy/move. Cancel should work during
       discovery too. Same pattern for Copy To… / Move To… (and Delete,
       which also scans before the dialog).
+- [ ] **Truncate long paths in the Copy window.** Copy, Move, and Delete
+      draw the current path on the progress window (`p->filename` in
+      `ui_draw_progress`, `src/ui/ui_progress.c`) with `ui_text` and no
+      width check. A long location runs past the 360 px window and
+      paints over the frame. Fit the path to the text inset (`p->w - 24`)
+      and truncate it from the middle, keeping the start of the location
+      and the file name, with an ellipsis between them. A path that
+      already fits stays unchanged.
 - [ ] **Type-to-select** in folder windows and on the desktop.
 - [ ] **Tab among windows.**
 - [ ] **Run EXE / COM / BAT** from Open / double-click, with a Confirm
@@ -158,7 +166,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
 
 ### Info window
 
-- [ ] **DOS file attributes.** Remove the Locked checkbox. Under the
+- [x] **DOS file attributes.** Remove the Locked checkbox. Under the
       Modified label, add a group named "File attributes" with
       checkboxes for Read only, Hidden, System, and Archive. Each box
       reads and writes that DOS attribute on the item.

@@ -31,9 +31,24 @@ int  plat_eject(int letter);
 int  plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k);
 int  plat_volume_label(int letter, char *out, int n);
 
+/* DOS attribute byte. Read only is the write permission on Linux.
+ * Hidden, System, and Archive are the DOS bits (user.DOSATTRIB there). */
+#define PLAT_ATTR_RDONLY   0x01
+#define PLAT_ATTR_HIDDEN   0x02
+#define PLAT_ATTR_SYSTEM   0x04
+#define PLAT_ATTR_ARCH     0x20
+#define PLAT_ATTR_MASK     (PLAT_ATTR_RDONLY | PLAT_ATTR_HIDDEN \
+                            | PLAT_ATTR_SYSTEM | PLAT_ATTR_ARCH)
+
+/* 0 on success. *attrs receives PLAT_ATTR_* bits only. */
+int  plat_get_attrs(const char *host, int *attrs);
+/* Writes those bits and leaves every other DOS attribute as it was.
+ * 0 on success. */
+int  plat_set_attrs(const char *host, int attrs);
 /* 1 when the item is read-only, 0 when it is writable, -1 on error. */
 int  plat_readonly(const char *host);
-/* on is 1 to set the read-only attribute, 0 to clear it. 0 on success. */
+/* on is 1 to set the read-only attribute, 0 to clear it. Other
+ * attributes stay as they are. 0 on success. */
 int  plat_set_readonly(const char *host, int on);
 /* 1 and writes a unix time when the filesystem has a creation time. */
 int  plat_creation_time(const char *host, unsigned long *out);

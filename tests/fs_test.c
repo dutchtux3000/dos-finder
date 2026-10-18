@@ -531,6 +531,76 @@ test_overwrite(void)
            "skipped move files stay in the source");
 }
 
+static void
+test_attrs(void)
+{
+    char host[PLAT_PATH_N];
+    struct stat st;
+    int attrs, e;
+    int extra;
+
+    extra = PLAT_ATTR_HIDDEN | PLAT_ATTR_SYSTEM | PLAT_ATTR_ARCH;
+    write_file("C:/ATTR.TXT", "attr");
+    expect(plat_host_path("C:/ATTR.TXT", host, (int)sizeof(host)) == 0,
+           "attr host path");
+    e = plat_get_attrs(host, &attrs);
+    expect(e == 0 && (attrs & PLAT_ATTR_RDONLY) == 0, "new file is writable");
+
+    e = plat_set_attrs(host, extra);
+    expect(e == 0, "set hidden, system, and archive");
+    attrs = 0;
+    e = plat_get_attrs(host, &attrs);
+    expect(e == 0 && attrs == extra, "read hidden, system, and archive");
+    expect(access(host, W_OK) == 0, "those bits leave the file writable");
+
+    e = plat_set_attrs(host, PLAT_ATTR_RDONLY | PLAT_ATTR_ARCH);
+    expect(e == 0, "set read only and archive");
+    attrs = 0;
+    e = plat_get_attrs(host, &attrs);
+    expect(e == 0 && attrs == (PLAT_ATTR_RDONLY | PLAT_ATTR_ARCH),
+           "read only kept, hidden and system cleared");
+    expect(stat(host, &st) == 0 && (st.st_mode & S_IWUSR) == 0,
+           "read only clears the user write bit");
+
+    e = plat_set_attrs(host, PLAT_ATTR_RDONLY | PLAT_ATTR_HIDDEN);
+    expect(e == 0, "set hidden while read only");
+    attrs = 0;
+    e = plat_get_attrs(host, &attrs);
+    expect(e == 0 && attrs == (PLAT_ATTR_RDONLY | PLAT_ATTR_HIDDEN),
+           "read only and hidden together");
+
+    e = plat_set_readonly(host, 0);
+    expect(e == 0, "clear read only");
+    attrs = 0;
+    e = plat_get_attrs(host, &attrs);
+    expect(e == 0 && attrs == PLAT_ATTR_HIDDEN,
+           "clearing read only keeps hidden");
+    expect(access(host, W_OK) == 0, "file is writable again");
+
+    e = plat_readonly(host);
+    expect(e == 0, "plat_readonly follows the cleared bit");
+    e = plat_set_readonly(host, 1);
+    expect(e == 0 && plat_readonly(host) == 1, "plat_readonly sets the bit");
+    attrs = 0;
+    e = plat_get_attrs(host, &attrs);
+    expect(e == 0 && attrs == (PLAT_ATTR_RDONLY | PLAT_ATTR_HIDDEN),
+           "plat_set_readonly keeps hidden");
+    plat_set_readonly(host, 0);
+
+    make_dir("C:/ATTRDIR");
+    expect(plat_host_path("C:/ATTRDIR", host, (int)sizeof(host)) == 0,
+           "attr dir host path");
+    e = plat_set_attrs(host, PLAT_ATTR_SYSTEM | PLAT_ATTR_ARCH);
+    expect(e == 0, "directory system and archive");
+    attrs = 0;
+    e = plat_get_attrs(host, &attrs);
+    expect(e == 0 && (attrs & (PLAT_ATTR_SYSTEM | PLAT_ATTR_ARCH))
+           == (PLAT_ATTR_SYSTEM | PLAT_ATTR_ARCH)
+           && (attrs & PLAT_ATTR_RDONLY) == 0,
+           "directory attributes round trip");
+    plat_set_attrs(host, 0);
+}
+
 int
 main(void)
 {
@@ -857,6 +927,7 @@ main(void)
 
     test_format_size();
     test_overwrite();
+    test_attrs();
 
     if (g_fail) {
         fprintf(stderr, "fs_test failed (dir %s)\n", dir);
