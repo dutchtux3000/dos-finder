@@ -105,7 +105,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       progress for the actual copy/move. Cancel should work during
       discovery too. Same pattern for Copy To… / Move To… (and Delete,
       which also scans before the dialog).
-- [ ] **Truncate long paths in the Copy window.** Copy, Move, and Delete
+- [x] **Truncate long paths in the Copy window.** Copy, Move, and Delete
       draw the current path on the progress window (`p->filename` in
       `ui_draw_progress`, `src/ui/ui_progress.c`) with `ui_text` and no
       width check. A long location runs past the 360 px window and
@@ -113,7 +113,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       and truncate it from the middle, keeping the start of the location
       and the file name, with an ellipsis between them. A path that
       already fits stays unchanged.
-- [ ] **Copy, Move, Delete, and Discovering dialogs.** Replace the
+- [x] **Copy, Move, Delete, and Discovering dialogs.** Replace the
       progress window in `ui_draw_progress` (`src/ui/ui_progress.c`).
       Today it draws one title or path, then "N of M items" or
       "Discovering: N files, M folders", then a bar, then Cancel

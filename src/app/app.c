@@ -22,11 +22,11 @@ hook_pump(void *ctx)
 }
 
 static void
-hook_discover(void *ctx, const char *title, unsigned long nfiles,
-              unsigned long ndirs)
+hook_discover(void *ctx, const char *title, const char *path,
+              unsigned long nfiles, unsigned long ndirs)
 {
     (void)ctx;
-    ui_progress_discover(title, nfiles, ndirs);
+    ui_progress_discover(title, path, nfiles, ndirs);
 }
 
 static void
@@ -37,11 +37,11 @@ hook_begin(void *ctx, const char *title, unsigned long total)
 }
 
 static void
-hook_update(void *ctx, const char *name, unsigned long done, unsigned long total,
-            unsigned long n_done, unsigned long n_total)
+hook_update(void *ctx, const char *src, const char *dest, unsigned long done,
+            unsigned long total, unsigned long n_done, unsigned long n_total)
 {
     (void)ctx;
-    ui_progress_update(name, done, total, n_done, n_total);
+    ui_progress_update(src, dest, done, total, n_done, n_total);
 }
 
 static void

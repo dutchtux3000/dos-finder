@@ -2,24 +2,86 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
-#include "platform/plat.h"
+#include "fs/fs.h"
+
+#define PROG_PAD_X     12
+#define PROG_PAD_TOP   8
+#define PROG_LINE_H    18
+#define PROG_GAP       8
+#define PROG_PAD_BOT   10
+
+static void
+copy_path(char *dst, const char *src)
+{
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    strncpy(dst, src, UI_PATH_N - 1);
+    dst[UI_PATH_N - 1] = '\0';
+}
+
+static void
+copy_title(char *dst, const char *title)
+{
+    if (title == NULL) {
+        return;
+    }
+    strncpy(dst, title, 15);
+    dst[15] = '\0';
+}
+
+/* Copy and Move keep a From line and a To line. Delete and Discovering
+ * have one File line, so the window is one row shorter. */
+static int
+progress_lines(const UiProgress *p)
+{
+    if (p->discovering || strcmp(p->title, "Delete") == 0) {
+        return 2;
+    }
+    return 3;
+}
 
 static int
-hit_cancel(UiProgress *p, int mx, int my)
+progress_height(const UiProgress *p)
 {
-    int bx, by;
-    bx = p->x + (p->w - UI_BTN_W) / 2;
-    by = p->y + p->h - UI_DIALOG_BTN_Y_OFF;
-    return ui_in_rect(mx, my, bx, by, UI_BTN_W, UI_BTN_H);
+    return PROG_PAD_TOP + progress_lines(p) * PROG_LINE_H
+        + PROG_GAP + UI_BTN_H + PROG_PAD_BOT;
 }
 
 static void
 progress_place(UiProgress *p)
 {
     p->w = UI_PROGRESS_W;
-    p->h = UI_PROGRESS_H;
+    p->h = progress_height(p);
     p->x = (UI_SCREEN_W - UI_PROGRESS_W) / 2;
     p->y = UI_PROGRESS_Y;
+}
+
+static void
+progress_bar_row(const UiProgress *p, int *barx, int *bary, int *barw,
+                 int *btnx, int *btny)
+{
+    int row;
+
+    row = p->y + p->h - PROG_PAD_BOT - UI_BTN_H;
+    *btnx = p->x + p->w - PROG_PAD_X - UI_BTN_W;
+    *btny = row;
+    *barx = p->x + PROG_PAD_X;
+    *bary = row + (UI_BTN_H - UI_PROGRESS_BAR_H) / 2;
+    *barw = *btnx - PROG_GAP - *barx;
+    if (*barw < 4) {
+        *barw = 4;
+    }
+}
+
+static int
+hit_cancel(UiProgress *p, int mx, int my)
+{
+    int barx, bary, barw, btnx, btny;
+
+    progress_bar_row(p, &barx, &bary, &barw, &btnx, &btny);
+    return ui_in_rect(mx, my, btnx, btny, UI_BTN_W, UI_BTN_H);
 }
 
 static void
@@ -38,14 +100,70 @@ progress_event(UiState *ui, const GrEvent *ev)
     }
 }
 
+static const char *
+progress_verb(const UiProgress *p)
+{
+    if (p->discovering) {
+        return "Discovering";
+    }
+    if (strcmp(p->title, "Move") == 0) {
+        return "Moving";
+    }
+    if (strcmp(p->title, "Delete") == 0) {
+        return "Deleting";
+    }
+    return "Copying";
+}
+
+static void
+fit_end(char *s, int max_px)
+{
+    int n;
+
+    n = (int)strlen(s);
+    while (n > 1 && ui_text_width(s) > max_px) {
+        n--;
+        s[n] = '\0';
+        if (n > 3) {
+            s[n - 3] = '.';
+            s[n - 2] = '.';
+            s[n - 1] = '.';
+        }
+    }
+}
+
+static void
+draw_path_line(int x, int y, const char *label, const char *path, int line_w)
+{
+    char shown[UI_PATH_N];
+    int lw, cell, budget;
+
+    ui_text(x, y, label, GrBlack(), GrWhite());
+    lw = ui_text_width(label);
+    cell = ui_text_width("M");
+    if (cell < 1) {
+        cell = 8;
+    }
+    budget = (line_w - lw) / cell;
+    if (budget < 1) {
+        budget = 1;
+    }
+    fs_fit_path(shown, (int)sizeof(shown), path, budget);
+    if (shown[0] != '\0') {
+        ui_text(x + lw, y, shown, GrBlack(), GrWhite());
+    }
+}
+
 void
 ui_draw_progress(void)
 {
     UiState *ui;
     UiProgress *p;
-    int ox, oy, barx, bary, barw, fill;
+    int ox, oy, barx, bary, barw, fill, btnx, btny, text_x, line_w;
+    int y0, y1, y2;
     char line[80];
-    unsigned long tot;
+    unsigned long n, m, tot;
+    const char *verb;
 
     ui = ui_get();
     if (!ui->progress_open) {
@@ -65,25 +183,36 @@ ui_draw_progress(void)
           oy + p->h + 2 * UI_DIALOG_FRAME - 3, GrBlack());
     ui_fill_white(p->x, p->y, p->x + p->w - 1, p->y + p->h - 1);
 
-    barx = p->x + UI_PROGRESS_BAR_X;
-    bary = p->y + 50;
-    barw = p->w - 2 * UI_PROGRESS_BAR_X;
+    text_x = p->x + PROG_PAD_X;
+    line_w = p->w - 2 * PROG_PAD_X;
+    y0 = p->y + PROG_PAD_TOP;
+    y1 = y0 + PROG_LINE_H;
+    y2 = y1 + PROG_LINE_H;
+    verb = progress_verb(p);
+    /* The scan has no separate total. Both numbers are items found so far,
+     * so the headline uses the same sentence as Copy, Move, and Delete.
+     * Copy and delete count files and folders together. */
     if (p->discovering) {
-        ui_text(p->x + 12, p->y + 8,
-                p->title[0] ? p->title : "Discovering...",
-                GrBlack(), GrWhite());
-        sprintf(line, "Discovering: %lu files, %lu folders",
-                p->nfiles, p->ndirs);
-        if (ui_text_width(line) > p->w - 24) {
-            sprintf(line, "%lu files, %lu folders", p->nfiles, p->ndirs);
-        }
-        ui_text(p->x + 12, p->y + 28, line, GrBlack(), GrWhite());
-        fill = 0;
+        n = p->nfiles + p->ndirs;
+        m = n;
     } else {
-        ui_text(p->x + 12, p->y + 8, p->filename[0] ? p->filename : "Working...",
-                GrBlack(), GrWhite());
-        sprintf(line, "%lu of %lu items", p->n_done, p->n_total);
-        ui_text(p->x + 12, p->y + 28, line, GrBlack(), GrWhite());
+        n = p->n_done;
+        m = p->n_total;
+    }
+    sprintf(line, "%s %lu of the %lu files", verb, n, m);
+    fit_end(line, line_w);
+    ui_text(text_x, y0, line, GrBlack(), GrWhite());
+    if (p->discovering || strcmp(p->title, "Delete") == 0) {
+        draw_path_line(text_x, y1, "File : ", p->filename, line_w);
+    } else {
+        /* "To" is padded so its colon shares a column with "From:". */
+        draw_path_line(text_x, y1, "From: ", p->from, line_w);
+        draw_path_line(text_x, y2, "To  : ", p->filename, line_w);
+    }
+
+    progress_bar_row(p, &barx, &bary, &barw, &btnx, &btny);
+    fill = 0;
+    if (!p->discovering) {
         tot = p->total ? p->total : 1;
         fill = (int)((p->done * (unsigned long)barw) / tot);
         if (fill > barw) {
@@ -94,8 +223,7 @@ ui_draw_progress(void)
     if (fill > 0) {
         ui_fill_black(barx, bary, barx + fill - 1, bary + UI_PROGRESS_BAR_H - 1);
     }
-    ui_draw_button(p->x + (p->w - UI_BTN_W) / 2, p->y + p->h - UI_DIALOG_BTN_Y_OFF,
-                   UI_BTN_W, UI_BTN_H, "Cancel", 0, 0);
+    ui_draw_button(btnx, btny, UI_BTN_W, UI_BTN_H, "Cancel", 0, 0);
 }
 
 void
@@ -113,19 +241,23 @@ ui_progress_begin(const char *title, unsigned long total)
     }
     if (!was_open) {
         memset(&ui->progress, 0, sizeof(ui->progress));
-        progress_place(&ui->progress);
     } else {
         ui->progress.filename[0] = '\0';
+        ui->progress.from[0] = '\0';
         ui->progress.done = 0;
         ui->progress.nfiles = 0;
         ui->progress.ndirs = 0;
-        ui->progress.title[0] = '\0';
     }
-    (void)title;
+    copy_title(ui->progress.title, title);
     ui->progress.discovering = 0;
     ui->progress.n_done = 0;
     ui->progress.n_total = items;
     ui->progress.total = total ? total : 1;
+    if (!was_open) {
+        progress_place(&ui->progress);
+    } else {
+        ui->progress.h = progress_height(&ui->progress);
+    }
     ui->progress_open = 1;
     if (!was_open) {
         ui_cursor_update(ui->mouse_x, ui->mouse_y);
@@ -135,37 +267,46 @@ ui_progress_begin(const char *title, unsigned long total)
 }
 
 void
-ui_progress_discover(const char *title, unsigned long nfiles, unsigned long ndirs)
+ui_progress_discover(const char *title, const char *path,
+                     unsigned long nfiles, unsigned long ndirs)
 {
     UiState *ui;
 
     ui = ui_get();
     if (!ui->progress_open) {
         memset(&ui->progress, 0, sizeof(ui->progress));
-        progress_place(&ui->progress);
         ui->progress_open = 1;
         ui_cursor_update(ui->mouse_x, ui->mouse_y);
     }
     ui->progress.discovering = 1;
     ui->progress.nfiles = nfiles;
     ui->progress.ndirs = ndirs;
-    if (title) {
-        strncpy(ui->progress.title, title, sizeof(ui->progress.title) - 1);
-        ui->progress.title[sizeof(ui->progress.title) - 1] = '\0';
+    ui->progress.from[0] = '\0';
+    copy_title(ui->progress.title, title);
+    copy_path(ui->progress.filename, path);
+    if (ui->progress.w == 0) {
+        progress_place(&ui->progress);
+    } else {
+        ui->progress.h = progress_height(&ui->progress);
     }
     ui_mark_dirty();
     ui_frame();
 }
 
 void
-ui_progress_update(const char *name, unsigned long done, unsigned long total,
-                   unsigned long n_done, unsigned long n_total)
+ui_progress_update(const char *src, const char *dest, unsigned long done,
+                   unsigned long total, unsigned long n_done,
+                   unsigned long n_total)
 {
     UiState *ui;
+
     ui = ui_get();
-    if (name) {
-        strncpy(ui->progress.filename, name, UI_PATH_N - 1);
-        ui->progress.filename[UI_PATH_N - 1] = '\0';
+    if (dest != NULL) {
+        copy_path(ui->progress.from, src);
+        copy_path(ui->progress.filename, dest);
+    } else {
+        ui->progress.from[0] = '\0';
+        copy_path(ui->progress.filename, src);
     }
     ui->progress.done = done;
     if (total) {

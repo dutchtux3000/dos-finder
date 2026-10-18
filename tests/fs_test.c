@@ -19,6 +19,14 @@ static int g_cancel_at;
 static int g_cancel_after_begin;
 static unsigned long g_files, g_dirs, g_begin_total;
 static char g_title[16];
+static char g_disc_path[FS_PATH_N];
+static int g_disc_with_path;
+static int g_saw_tree;
+static int g_saw_tree_file;
+static char g_upd_src[FS_PATH_N];
+static char g_upd_dest[FS_PATH_N];
+static int g_upd_both;
+static int g_upd_src_only;
 static int g_ow_calls;
 static int g_ow_many;
 static int g_ow_n;
@@ -40,6 +48,14 @@ hook_reset(int cancel_at, int cancel_after_begin)
     g_dirs = 0;
     g_begin_total = 0;
     g_title[0] = '\0';
+    g_disc_path[0] = '\0';
+    g_disc_with_path = 0;
+    g_saw_tree = 0;
+    g_saw_tree_file = 0;
+    g_upd_src[0] = '\0';
+    g_upd_dest[0] = '\0';
+    g_upd_both = 0;
+    g_upd_src_only = 0;
 }
 
 static int
@@ -56,7 +72,19 @@ hook_pump(void *ctx)
 }
 
 static void
-hook_discover(void *ctx, const char *title, unsigned long nfiles, unsigned long ndirs)
+remember_path(char *dst, const char *src)
+{
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    strncpy(dst, src, FS_PATH_N - 1);
+    dst[FS_PATH_N - 1] = '\0';
+}
+
+static void
+hook_discover(void *ctx, const char *title, const char *path,
+              unsigned long nfiles, unsigned long ndirs)
 {
     (void)ctx;
     if (g_begin_calls > 0) {
@@ -69,14 +97,47 @@ hook_discover(void *ctx, const char *title, unsigned long nfiles, unsigned long 
         if (nfiles != 0 || ndirs != 0) {
             g_bad_order = 1;
         }
+        if (path != NULL && path[0] != '\0') {
+            g_bad_order = 1;
+        }
         if (title) {
             strncpy(g_title, title, sizeof(g_title) - 1);
             g_title[sizeof(g_title) - 1] = '\0';
         }
     }
+    if (path != NULL && path[0] != '\0') {
+        g_disc_with_path++;
+        remember_path(g_disc_path, path);
+        if (strcmp(path, "C:/TREE") == 0) {
+            g_saw_tree = 1;
+        }
+        if (strcmp(path, "C:/TREE/A.TXT") == 0
+            || strcmp(path, "C:/TREE/SUB/B.TXT") == 0) {
+            g_saw_tree_file = 1;
+        }
+    }
     g_disc_calls++;
     g_files = nfiles;
     g_dirs = ndirs;
+}
+
+static void
+hook_update(void *ctx, const char *src, const char *dest, unsigned long done,
+            unsigned long total, unsigned long n_done, unsigned long n_total)
+{
+    (void)ctx;
+    (void)done;
+    (void)total;
+    (void)n_done;
+    (void)n_total;
+    remember_path(g_upd_src, src);
+    if (dest != NULL) {
+        remember_path(g_upd_dest, dest);
+        g_upd_both++;
+    } else {
+        g_upd_dest[0] = '\0';
+        g_upd_src_only++;
+    }
 }
 
 static void
@@ -106,6 +167,7 @@ test_hooks(void)
     h.pump = hook_pump;
     h.discover = hook_discover;
     h.begin = hook_begin;
+    h.update = hook_update;
     h.end = hook_end;
     return h;
 }
@@ -184,6 +246,27 @@ expect_fmt(const char *want, const char *got, const char *label)
     char msg[80];
     sprintf(msg, "%s is %s", label, got);
     expect(strcmp(got, want) == 0, msg);
+}
+
+static void
+test_fit_path(void)
+{
+    char buf[64];
+
+    fs_fit_path(buf, (int)sizeof(buf), "C:/A.TXT", 40);
+    expect(strcmp(buf, "C:/A.TXT") == 0, "short path unchanged");
+    fs_fit_path(buf, (int)sizeof(buf), "C:/A.TXT", 8);
+    expect(strcmp(buf, "C:/A.TXT") == 0, "path that fits exactly stays");
+    fs_fit_path(buf, (int)sizeof(buf), "C:/FOLDER/SUB/FILE.TXT", 16);
+    expect(strcmp(buf, "C:/FO...FILE.TXT") == 0, "ellipsis keeps the file name");
+    fs_fit_path(buf, (int)sizeof(buf), "C:/FOLDER/SUB/FILE.TXT", 12);
+    expect(strcmp(buf, "C...FILE.TXT") == 0, "ellipsis keeps the location start");
+    fs_fit_path(buf, (int)sizeof(buf), "C:/A.TXT", 7);
+    expect(strcmp(buf, "C...TXT") == 0, "tiny width still keeps both ends");
+    fs_fit_path(buf, (int)sizeof(buf), "ABCDEFGHIJKLMNOP", 10);
+    expect(strcmp(buf, "AB...LMNOP") == 0, "middle ellipsis without a slash");
+    fs_fit_path(buf, (int)sizeof(buf), "C:\\FOLDER\\SUB\\FILE.TXT", 16);
+    expect(strcmp(buf, "C:\\FO...FILE.TXT") == 0, "backslash path ellipsis");
 }
 
 static void
@@ -795,6 +878,11 @@ main(void)
                && g_end_before_begin == 0, "discover then determinate copy");
         expect(strcmp(g_title, "Copy") == 0 && g_begin_total == 7,
                "copy title and byte total");
+        expect(g_disc_with_path == 4 && g_saw_tree && g_saw_tree_file,
+               "discover reports each path");
+        expect(g_upd_both >= 1 && strstr(g_upd_dest, "/NEWFOLDR/") != NULL
+               && g_upd_src[0] != '\0',
+               "copy reports source and destination");
         expect(fs_exists("C:/NEWFOLDR/TREE/A.TXT")
                && fs_exists("C:/NEWFOLDR/TREE/SUB/B.TXT")
                && fs_exists("C:/TREE/A.TXT"), "tree copied, source remains");
@@ -852,6 +940,10 @@ main(void)
                "move discovers then renames");
         expect(fs_exists("C:/NEWFOLDR/A.TXT") && !fs_exists("C:/TREE/A.TXT"),
                "same-volume move");
+        expect(g_upd_both == 1
+               && strcmp(g_upd_src, "C:/TREE/A.TXT") == 0
+               && strcmp(g_upd_dest, "C:/NEWFOLDR/A.TXT") == 0,
+               "move reports from and to");
 
         hook_reset(1, 0);
         h = test_hooks();
@@ -871,6 +963,8 @@ main(void)
                "delete discovers then removes");
         expect(!fs_exists("C:/TREE") && !fs_exists("C:/TREE/SUB/B.TXT"),
                "tree deleted");
+        expect(g_upd_src_only == 3 && g_upd_both == 0 && g_upd_src[0] != '\0',
+               "delete reports the path being removed");
 
         srcs[0] = "C:/CANCELME";
         hook_reset(0, 0);
@@ -943,6 +1037,7 @@ main(void)
         }
     }
 
+    test_fit_path();
     test_format_size();
     test_overwrite();
     test_attrs();

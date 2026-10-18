@@ -142,13 +142,14 @@ typedef struct {
 } UiDialog;
 
 typedef struct {
-    char filename[UI_PATH_N];
+    char filename[UI_PATH_N]; /* destination, or the one path while deleting */
+    char from[UI_PATH_N];     /* source; empty while deleting or discovering */
     unsigned long done, total;
     unsigned long n_done, n_total;
     int cancelled;
     int x, y, w, h;
     int discovering;
-    char title[16];
+    char title[16];           /* "Copy", "Move", or "Delete" */
     unsigned long nfiles, ndirs;
 } UiProgress;
 
@@ -290,10 +291,12 @@ void ui_field_press(char *text, UiTextField *f, int mx, int my, int text_x,
                     long time, int shift);
 void ui_field_drag(char *text, UiTextField *f, int mx, int text_x);
 void ui_progress_begin(const char *title, unsigned long total);
-void ui_progress_discover(const char *title, unsigned long nfiles,
-                          unsigned long ndirs);
-void ui_progress_update(const char *name, unsigned long done, unsigned long total,
-                        unsigned long n_done, unsigned long n_total);
+void ui_progress_discover(const char *title, const char *path,
+                          unsigned long nfiles, unsigned long ndirs);
+/* dest is NULL while deleting. Copy and move pass both paths. */
+void ui_progress_update(const char *src, const char *dest, unsigned long done,
+                        unsigned long total, unsigned long n_done,
+                        unsigned long n_total);
 int  ui_progress_cancelled(void);
 void ui_progress_end(void);
 int  ui_pick_folder(char *out, int n);

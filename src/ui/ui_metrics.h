@@ -61,8 +61,10 @@
 #define UI_DIALOG_BTN_Y_OFF  28
 #define UI_DIALOG_BTN_GAP    16
 #define UI_ROUND_R           4
+/* Copy and Move are the taller dialog (From and To). Delete and
+ * Discovering drop one line. Drawing computes the live height. */
 #define UI_PROGRESS_W        360
-#define UI_PROGRESS_H        120
+#define UI_PROGRESS_H        100
 #define UI_PROGRESS_BAR_H    12
 #define UI_PROGRESS_BAR_X    16
 #define UI_BOOT_W            360

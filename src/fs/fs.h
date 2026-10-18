@@ -55,13 +55,16 @@ typedef struct {
 
 typedef struct {
     int (*pump)(void *ctx);
-    /* Live counts while the tree is walked. (0, 0) is before the first stat.
-     * When set, pump may cancel the walk; nothing is copied or deleted yet. */
-    void (*discover)(void *ctx, const char *title,
+    /* Live counts while the tree is walked. The first call is (NULL, 0, 0)
+     * before the first stat. path is the item just counted. When set, pump
+     * may cancel the walk; nothing is copied or deleted yet. */
+    void (*discover)(void *ctx, const char *title, const char *path,
                      unsigned long nfiles, unsigned long ndirs);
     void (*begin)(void *ctx, const char *title, unsigned long total);
-    void (*update)(void *ctx, const char *name, unsigned long done,
-                   unsigned long total, unsigned long n_done, unsigned long n_total);
+    /* src is the source. dest is NULL while deleting. */
+    void (*update)(void *ctx, const char *src, const char *dest,
+                   unsigned long done, unsigned long total,
+                   unsigned long n_done, unsigned long n_total);
     void (*end)(void *ctx);
     /* many is 1 when more than one name can conflict. */
     int (*overwrite)(void *ctx, const char *name, int many);
@@ -83,6 +86,10 @@ int  fs_list_dir(const char *logical, FolderEntry *ents, int max, int *n);
 int  fs_join(char *out, int n, const char *dir, const char *name);
 int  fs_parent(const char *path, char *out, int n);
 int  fs_basename(const char *path, char *out, int n);
+/* Copy path into out. A path of max_chars or fewer is unchanged. A longer
+ * path keeps the start of the location and the file name, with "..." between
+ * them. max_chars counts bytes. */
+void fs_fit_path(char *out, int n, const char *path, int max_chars);
 /* 1024-based. Bytes stay whole ("123", "1023"). KB and up show two digits
  * after the decimal, truncated ("1.50K", "2.00MB", "1.00GB", "3.99TB").
  * kb is already kilobytes ("0.00K", "512.00K", "1.00MB"). buf holds the text. */

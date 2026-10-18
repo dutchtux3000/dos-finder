@@ -117,6 +117,86 @@ fs_basename(const char *path, char *out, int n)
     return 0;
 }
 
+void
+fs_fit_path(char *out, int n, const char *path, int max_chars)
+{
+    int len, name_off, head, tail, i, p;
+    char tmp[FS_PATH_N];
+
+    if (out == NULL || n < 2) {
+        return;
+    }
+    if (path == NULL) {
+        path = "";
+    }
+    if (max_chars < 1) {
+        max_chars = 1;
+    }
+    if (max_chars > n - 1) {
+        max_chars = n - 1;
+    }
+    if (max_chars > FS_PATH_N - 1) {
+        max_chars = FS_PATH_N - 1;
+    }
+    len = (int)strlen(path);
+    if (len <= max_chars) {
+        memcpy(out, path, (size_t)len);
+        out[len] = '\0';
+        return;
+    }
+    name_off = 0;
+    for (i = 0; i < len; i++) {
+        if (path[i] == '/' || path[i] == '\\') {
+            name_off = i + 1;
+        }
+    }
+    if (name_off <= 0 || name_off >= len) {
+        tail = len / 3;
+        if (tail < 1) {
+            tail = 1;
+        }
+        if (tail > len - 1) {
+            tail = len - 1;
+        }
+        head = len - tail;
+    } else {
+        head = name_off;
+        tail = len - name_off;
+    }
+    /* Drop the middle of the location before touching the file name. */
+    while (head + 3 + tail > max_chars) {
+        if (head > 1) {
+            head--;
+        } else if (tail > 1) {
+            tail--;
+        } else if (head > 0) {
+            head--;
+        } else if (tail > 0) {
+            tail--;
+        } else {
+            break;
+        }
+    }
+    if (head + 3 + tail > max_chars) {
+        memcpy(out, path, (size_t)max_chars);
+        out[max_chars] = '\0';
+        return;
+    }
+    p = 0;
+    if (head > 0) {
+        memcpy(tmp + p, path, (size_t)head);
+        p += head;
+    }
+    memcpy(tmp + p, "...", 3);
+    p += 3;
+    if (tail > 0) {
+        memcpy(tmp + p, path + (len - tail), (size_t)tail);
+        p += tail;
+    }
+    tmp[p] = '\0';
+    memcpy(out, tmp, (size_t)p + 1);
+}
+
 int
 fs_valid_83(const char *name)
 {

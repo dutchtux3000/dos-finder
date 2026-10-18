@@ -29,11 +29,11 @@ pump(FsHooks *hk)
 }
 
 static void
-upd(FsHooks *hk, const char *name, unsigned long done, unsigned long total,
-    unsigned long nd, unsigned long nt)
+upd(FsHooks *hk, const char *src, const char *dest, unsigned long done,
+    unsigned long total, unsigned long nd, unsigned long nt)
 {
     if (hk && hk->update) {
-        hk->update(hk->ctx, name, done, total, nd, nt);
+        hk->update(hk->ctx, src, dest, done, total, nd, nt);
     }
 }
 
@@ -232,10 +232,11 @@ dir_names_load(const char *host, struct dir_names *list, FsHooks *hk, int scanni
 }
 
 static void
-scan_note(FsHooks *hk, const char *title, unsigned long nfiles, unsigned long ndirs)
+scan_note(FsHooks *hk, const char *title, const char *path,
+          unsigned long nfiles, unsigned long ndirs)
 {
     if (hk && hk->discover) {
-        hk->discover(hk->ctx, title, nfiles, ndirs);
+        hk->discover(hk->ctx, title, path, nfiles, ndirs);
     }
 }
 
@@ -263,7 +264,7 @@ scan_one(const char *src, unsigned long *bytes, unsigned long *nfiles,
     }
     if (S_ISDIR(st.st_mode)) {
         (*ndirs)++;
-        scan_note(hk, title, *nfiles, *ndirs);
+        scan_note(hk, title, src, *nfiles, *ndirs);
         e = dir_names_load(host, &kids, hk, 1);
         if (e != 0) {
             return e;
@@ -287,7 +288,7 @@ scan_one(const char *src, unsigned long *bytes, unsigned long *nfiles,
     }
     (*nfiles)++;
     *bytes += (unsigned long)st.st_size;
-    scan_note(hk, title, *nfiles, *ndirs);
+    scan_note(hk, title, src, *nfiles, *ndirs);
     return 0;
 }
 
@@ -312,7 +313,7 @@ prescan(char *const *srcs, int nsrc, const char *dest_dir, int check_self,
             break;
         }
         if (!opened && hk && hk->discover) {
-            hk->discover(hk->ctx, title, 0, 0);
+            hk->discover(hk->ctx, title, NULL, 0, 0);
             opened = 1;
         }
         e = scan_one(srcs[i], bytes, nfiles, ndirs, 0, hk, title);
@@ -359,7 +360,7 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
                 *done += (unsigned long)st.st_size;
             }
             (*nd)++;
-            upd(hk, dest, *done, total, *nd, nt);
+            upd(hk, src, dest, *done, total, *nd, nt);
             return COPY_SKIPPED;
         }
         if (isdir) {
@@ -408,13 +409,13 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
             }
             off += nwrite;
             *done += (unsigned long)nwrite;
-            upd(hk, dest, *done, total, *nd, nt);
+            upd(hk, src, dest, *done, total, *nd, nt);
         }
     }
     close(in);
     close(out);
     (*nd)++;
-    upd(hk, dest, *done, total, *nd, nt);
+    upd(hk, src, dest, *done, total, *nd, nt);
     return 0;
 }
 
@@ -467,7 +468,7 @@ copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
         }
     }
     (*nd)++;
-    upd(hk, dest, *done, total, *nd, nt);
+    upd(hk, src, dest, *done, total, *nd, nt);
     e = host_of(src, host, (int)sizeof(host));
     if (e != 0) {
         return e;
@@ -543,7 +544,7 @@ del_tree(const char *src, FsHooks *hk, unsigned long *nd, unsigned long nt, int 
         }
     }
     (*nd)++;
-    upd(hk, src, *nd, nt, *nd, nt);
+    upd(hk, src, NULL, *nd, nt, *nd, nt);
     return 0;
 }
 
@@ -814,7 +815,7 @@ fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk
                     }
                 } else {
                     nd += 1;
-                    upd(hk, dest, done, total, nd, nt);
+                    upd(hk, srcs[i], dest, done, total, nd, nt);
                 }
             }
         } else {

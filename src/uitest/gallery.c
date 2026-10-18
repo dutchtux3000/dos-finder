@@ -501,10 +501,12 @@ static int
 demo_discover(int leave_open)
 {
     int i;
+    char path[UI_PATH_N];
 
-    ui_progress_discover("Scanning", 0, 0);
+    ui_progress_discover("Copy", NULL, 0, 0);
     for (i = 1; i <= 8; i++) {
-        ui_progress_discover("Scanning", (unsigned long)i * 3,
+        sprintf(path, "C:/DOCUMENTS/PROJECTS/SOURCE/FOLDER/FILE%02d.TXT", i);
+        ui_progress_discover("Copy", path, (unsigned long)i * 3,
                              (unsigned long)i);
         if (pump(140)) {
             ui_progress_end();
@@ -523,12 +525,13 @@ static int
 demo_copy(void)
 {
     int i;
-    char name[16];
+    char from[UI_PATH_N], to[UI_PATH_N];
 
     ui_progress_begin("Copy", 100);
     for (i = 1; i <= 12; i++) {
-        sprintf(name, "FILE%02d.TXT", i);
-        ui_progress_update(name, (unsigned long)i * 100 / 12, 100,
+        sprintf(from, "C:/DOCUMENTS/PROJECTS/SOURCE/FOLDER/FILE%02d.TXT", i);
+        sprintf(to, "D:/BACKUP/PROJECTS/SOURCE/FOLDER/FILE%02d.TXT", i);
+        ui_progress_update(from, to, (unsigned long)i * 100 / 12, 100,
                            (unsigned long)i, 12);
         if (pump(140)) {
             ui_progress_end();
