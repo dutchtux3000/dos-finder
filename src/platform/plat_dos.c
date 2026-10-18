@@ -12,6 +12,7 @@
 #include <mntent.h>
 #include <go32.h>
 #include <dpmi.h>
+#include <sys/exceptn.h>
 #include <sys/movedata.h>
 #include <time.h>
 #endif
@@ -87,6 +88,12 @@ plat_install_dir(char *logical, int n)
 int
 plat_init(void)
 {
+#ifdef __DJGPP__
+    /* Ctrl+C stays in the BIOS buffer as ASCII 3 (GrKey_Control_C).
+     * DJGPP's default hook raises SIGINT and exit() runs first.
+     * Ctrl-Break is unchanged and still raises SIGINT. */
+    __djgpp_set_ctrl_c(0);
+#endif
     return 0;
 }
 

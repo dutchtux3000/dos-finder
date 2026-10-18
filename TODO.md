@@ -238,7 +238,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       year: `03/14/2026` (`MM/DD/YYYY`). An unknown date stays `-`.
       The column is `UI_LIST_COL_DATE` (72). Widen it if the four
       digits do not fit in the row. The header label stays "Date".
-- [ ] **Ctrl+C must not quit on DOS.** Pressing Ctrl+C in `FINDER.EXE`
+- [x] **Ctrl+C must not quit on DOS.** Pressing Ctrl+C in `FINDER.EXE`
       closes the program. DJGPP turns that key into `SIGINT`, and the
       default handler exits before Finder sees it. Stop that abort
       (`plat_init` in `src/platform/plat_dos.c`) so the program stays
