@@ -547,6 +547,81 @@ del_tree(const char *src, FsHooks *hk, unsigned long *nd, unsigned long nt, int 
     return 0;
 }
 
+/* *taken is 1 when dir already has name, ignoring case.
+ * The directory is closed before return. DOS FindNext is one global
+ * search, so the caller must not mkdir while it is open. */
+static int
+dir_has_name(const char *dir, const char *name, int *taken)
+{
+    char host[PLAT_PATH_N];
+    DIR *dp;
+    struct dirent *de;
+    int e;
+
+    *taken = 0;
+    e = host_of(dir, host, (int)sizeof(host));
+    if (e != 0) {
+        return e;
+    }
+    dp = opendir(host);
+    if (dp == NULL) {
+        return errno ? errno : EACCES;
+    }
+    for (;;) {
+        errno = 0;
+        de = readdir(dp);
+        if (de == NULL) {
+#ifdef ENMFILE
+            if (errno == ENMFILE) {
+                errno = 0;
+            }
+#endif
+            break;
+        }
+        if (plat_pathcasecmp(de->d_name, name) == 0) {
+            closedir(dp);
+            *taken = 1;
+            return 0;
+        }
+    }
+    e = errno;
+    closedir(dp);
+    return e;
+}
+
+int
+fs_mkdir(const char *dir, const char *name)
+{
+    char path[FS_PATH_N], host[PLAT_PATH_N];
+    int e, taken;
+
+    if (dir == NULL || dir[0] == '\0' || name == NULL || name[0] == '\0') {
+        return FS_ERR_BADNAME;
+    }
+    if (strchr(name, '/') != NULL || strchr(name, '\\') != NULL
+        || strchr(name, ':') != NULL) {
+        return FS_ERR_BADNAME;
+    }
+    if (!fs_valid_83(name)) {
+        return FS_ERR_BADNAME;
+    }
+    e = dir_has_name(dir, name, &taken);
+    if (e != 0) {
+        return e;
+    }
+    if (taken) {
+        return EEXIST;
+    }
+    if (fs_join(path, (int)sizeof(path), dir, name) != 0) {
+        return -1;
+    }
+    e = host_of(path, host, (int)sizeof(host));
+    if (e != 0) {
+        return e;
+    }
+    return plat_mkdir(host);
+}
+
 int
 fs_mkdir_newfolder(const char *dir, char *created, int n)
 {

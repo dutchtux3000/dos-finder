@@ -57,7 +57,7 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 ### File manager (Step 3)
 
 - Double-click folder or volume → folder window of that path. Default **icon view**; View menu or column headers switch that window to **list view** (Name / Size / Kind / Date).
-- New Folder: first free `NEWFOLDR`, `NEWFOLD1`… Select the new icon.
+- New Folder: prompt for an 8.3 name, prefilled with `NEWFOLDR`, then create that folder. Cancel or an empty name creates nothing. An existing name Alerts. Select the new icon.
 - Duplicate: `NAME.001`…`999` (files and directories).
 - Rename: File → Rename… (Ctrl+R). **One** selected file or folder. Prompt dialog with an 8.3 name field (Cancel / Rename). Volumes, Trash, and the Desktop folder cannot be renamed. Existing dest name Alerts; does not overwrite.
 - Copy/move: **drag** onto a folder/volume/folder icon, or File → Copy To… / Move To…. No modifier: move same volume, copy across; Ctrl at drop forces copy.

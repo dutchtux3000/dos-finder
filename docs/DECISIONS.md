@@ -18,7 +18,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 7. **Keyboard (menus).** **Ctrl = Command.** **Alt** opens the menu bar (Apple menu index 0). Ctrl+letter still fires while a pulldown is open. Icon walking is KD 26.
 
-8. **Filenames.** Display the directory-entry name. **Creates always 8.3:** `NEWFOLDR` / `NEWFOLD1`…; Save `UNTITLED.TXT`; Duplicate `NAME.001`. No “Empty Folder” LFN mkdir.
+8. **Filenames.** Display the directory-entry name. **Creates always 8.3:** New Folder asks for the name; Save `UNTITLED.TXT`; Duplicate `NAME.001`. No “Empty Folder” LFN mkdir. Duplicate’s temporary directory still uses `NEWFOLDR` / `NEWFOLD1`… and does not ask.
 
 9. **Linux sandbox.** All Linux file ops rooted at `dosroot/`. **`dosroot/C` is DOS `C:\`.** `plat_init` `realpath`s the sandbox once.
 

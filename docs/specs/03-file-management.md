@@ -26,7 +26,7 @@ Arrows move the **selection** (inverted icon or list row) on the desktop or the 
 
 ## Naming (8.3 only)
 
-- **New Folder:** `NEWFOLDR`, `NEWFOLD1`…`NEWFOLD9`, `NEWFOL10`…`NEWFOL99`. Display = directory entry. No “Empty Folder”.
+- **New Folder:** prompt for an 8.3 name, prefilled with `NEWFOLDR`, then `mkdir` that name. Cancel or empty creates nothing. Existing name Alerts; no `NEWFOLD1` substitute. Display = directory entry. Select the new icon. Duplicate’s temporary directory still uses `NEWFOLDR`… and does not ask.
 - **Duplicate:** `NAME.EXT` → `NAME.001`…`999` (replace extension; directories included). Collision loop. Not `COPYOF~1`.
 - **Rename:** File → Rename… (Ctrl+R). Exactly one selected file or folder. Prompt with 8.3 field pre-filled (selected). Cancel left, Rename default right. Same name is a no-op. Dest exists → Alert, no overwrite. Invalid 8.3 → beep, stay in the prompt. Not volumes, Trash, or the Desktop folder. Open folder/document windows whose path is the source (or under it) are retargeted.
 
@@ -57,7 +57,7 @@ Map `errno` to Alert copy ([DESIGN.md](../DESIGN.md) error table). Do not spawn 
 ## Acceptance (live `FolderModel`)
 
 - [ ] Double-click System Tools / volume lists **real** `dosroot/C` (Linux) = DOS `C:\` under DOSBox.
-- [ ] New Folder (`NEWFOLDR`…) appears and survives refresh.
+- [ ] New Folder asks for a name, creates that folder, and it survives refresh.
 - [ ] Rename… (one item): prompt, 8.3, dest-exists Alert, folder window path retarget.
 - [ ] List view: Name/Size/Kind/Date, header sort, per-window mode, View menu.
 - [ ] Keyboard icon walking: arrows, Shift-extend, Enter opens, Esc clears; no type-to-select.

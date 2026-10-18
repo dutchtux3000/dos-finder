@@ -103,6 +103,9 @@ FolderEntry *fs_model_primary(FolderModel *m);
 
 int  fs_exists(const char *logical);
 int  fs_is_dir(const char *logical);
+/* Create dir/name. The name must be 8.3. An existing name is EEXIST.
+ * Does not invent NEWFOLDR / NEWFOLD1. */
+int  fs_mkdir(const char *dir, const char *name);
 int  fs_mkdir_newfolder(const char *dir, char *created, int n);
 int  fs_duplicate_name(const char *dir, const char *name, char *out, int n);
 int  fs_valid_83(const char *name);

@@ -91,7 +91,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 7. **Keyboard mapping.** **Ctrl = Command** (⌘). **Alt** alone opens the menu bar (first menu, then Left/Right to move, Up/Down to highlight, Enter to invoke, Esc to dismiss). Shift is shift-click / menu-bar equivalents. Rationale: PC keyboards have no Command key; Ctrl is the DOS/Windows muscle-memory analog. Alt-for-menus is the PC standard and does not collide with Ctrl-letter commands.
 
-8. **Filenames.** Display whatever the directory entry name is (8.3 on plain FAT; LFN when DJGPP `_USE_LFN` is true). **Creates always emit 8.3 only** — New Folder is `NEWFOLDR`, `NEWFOLD1`…`NEWFOLD9`, `NEWFOL10`…; Save default `UNTITLED.TXT`; Duplicate is `NAME.001` (see New Folder / Duplicate algorithm). There is **no** “Empty Folder” LFN mkdir. Linux sandbox still creates those 8.3 names so a later DOS boot sees them. Rationale: `mkdir("NEWFOLDR")` cannot produce an LFN of “Empty Folder”; v1 must run on plain FAT12/FAT16.
+8. **Filenames.** Display whatever the directory entry name is (8.3 on plain FAT; LFN when DJGPP `_USE_LFN` is true). **Creates always emit 8.3 only** — New Folder asks for the name and creates that folder; Save default `UNTITLED.TXT`; Duplicate is `NAME.001` (see New Folder / Duplicate algorithm). There is **no** “Empty Folder” LFN mkdir. Linux sandbox still creates those 8.3 names so a later DOS boot sees them. Rationale: a create must be a legal 8.3 name; v1 must run on plain FAT12/FAT16.
 
 9. **Linux file-ops sandbox.** All Linux-build filesystem operations are rooted at `dosroot/` (repo-relative, gitignored contents except a committed fixture). Volume `C:` → `dosroot/C/`, `D:` → `dosroot/D/`. **Linux `dosroot/C` is DOS `C:\`** (same fixture tree under DOSBox). `plat_init` `realpath`s the sandbox root **once** into a stored `sandbox_root` (absolute); every later path is `realpath`’d and must remain a prefix of that stored root (`next char` `/` or `'\0'`). Relative `./dosroot` after a `chdir` must not be re-joined. There is **no** access to `$HOME` or `/` in v1. Rationale: a file manager that can copy/delete is a loaded gun on a Unix host.
 
@@ -1121,7 +1121,7 @@ All ops go through `src/fs/ops.c`. They never call `system("copy …")`.
 
 | Op | Implementation | Notes |
 | --- | --- | --- |
-| New Folder | `mkdir` via `plat_mkdir` | 8.3 only: first free `NEWFOLDR`, `NEWFOLD1`…`NEWFOLD9`, `NEWFOL10`…. Display name = directory entry. Select the new icon. |
+| New Folder | `mkdir` via `plat_mkdir` | Prompt for an 8.3 name, prefilled with `NEWFOLDR` and selected. Cancel or an empty name creates nothing. An existing name Alerts and does not pick a numbered substitute. Select the new icon. |
 | Open | see Open policy | PR11: selected folder/volume only. SFGetFile is PR13. |
 | Duplicate | same-dir copy | Algorithm below. |
 | Rename | `rename` same directory | File → Rename… (Ctrl+R). One item. Prompt, 8.3. No overwrite. |
@@ -1171,7 +1171,7 @@ sequenceDiagram
 
 ### New Folder and Duplicate naming (8.3 only)
 
-**New Folder.** In the destination directory, try `NEWFOLDR`; if it exists, `NEWFOLD1` … `NEWFOLD9`, then `NEWFOL10` … `NEWFOL99`. If all exist, Alert “Could not create a new folder.” Display label = the name as `readdir` returns it (no “Empty Folder” alias).
+**New Folder.** File → New Folder (Ctrl+N) asks with the same prompt field as Rename before `mkdir`. The field starts as `NEWFOLDR`, selected. The folder is created only after a valid 8.3 name (`fs_valid_83`). Cancel creates nothing. An empty name creates nothing. If that name already exists, Alert “An item with that name already exists.” and do not invent `NEWFOLD1`. Display label = the name as `readdir` returns it. Select the new icon. Duplicate still uses `fs_mkdir_newfolder` (`NEWFOLDR`, `NEWFOLD1`…`NEWFOL99`) for its temporary directory and does not ask.
 
 **Duplicate** of `NAME.EXT` (files **and** directories), in the same parent:
 
@@ -1662,7 +1662,7 @@ Step 2 is **chrome**, not a live filesystem. Dummy/static content is enough.
 Step 3 is **live `FolderModel`**.
 
 - [ ] Double-click System Tools / volume opens a **real** directory listing from `dosroot/C` (Linux) which is the same tree as DOS `C:\` under DOSBox.
-- [ ] New Folder (`NEWFOLDR`…) appears and survives refresh.
+- [ ] New Folder asks for a name; that folder appears and survives refresh.
 - [ ] Folder **list view**: columns Name/Size/Kind/Date, header sort, per-window mode default icon; View menu switches.
 - [ ] Keyboard icon walking: arrows move selection on desktop and front folder; Enter opens; Esc clears; no type-to-select.
 - [ ] Multi-select, icon drag-and-drop (4 px threshold, move-vs-copy rule), Copy To… / Move To…, Delete, Progress with working Cancel (leaves completed dest, unlinks partial file).

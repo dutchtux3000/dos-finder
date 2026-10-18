@@ -358,8 +358,9 @@ void
 app_new_folder(void)
 {
     FolderModel *m;
-    char created[16], path[FS_PATH_N], dir[FS_PATH_N];
+    char name[UI_FIELD_N], path[FS_PATH_N], dir[FS_PATH_N];
     int e, i;
+
     m = front_folder();
     if (m) {
         strncpy(dir, m->path, FS_PATH_N - 1);
@@ -368,7 +369,14 @@ app_new_folder(void)
         ui_alert("Open a folder to create a new folder.");
         return;
     }
-    e = fs_mkdir_newfolder(dir, created, (int)sizeof(created));
+    if (!ui_prompt("Name for the new folder:", "Create", "NEWFOLDR", name,
+                   (int)sizeof(name))) {
+        return;
+    }
+    if (name[0] == '\0') {
+        return;
+    }
+    e = fs_mkdir(dir, name);
     if (e != 0) {
         ui_alert(fs_err_text(e));
         return;
@@ -376,7 +384,7 @@ app_new_folder(void)
     app_refresh_folders();
     if (m) {
         for (i = 0; i < m->n; i++) {
-            if (plat_pathcasecmp(m->ents[i].label, created) == 0) {
+            if (plat_pathcasecmp(m->ents[i].label, name) == 0) {
                 fs_model_clear_sel(m);
                 m->ents[i].selected = 1;
                 m->primary = i;
@@ -384,7 +392,7 @@ app_new_folder(void)
                 break;
             }
         }
-    } else if (fs_join(path, (int)sizeof(path), dir, created) == 0) {
+    } else if (fs_join(path, (int)sizeof(path), dir, name) == 0) {
         desk_select_path(path);
     }
 }

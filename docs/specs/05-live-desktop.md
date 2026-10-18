@@ -36,7 +36,7 @@ Empty desktop (below the menu bar, not on a window or icon) is `UI_DROP_DESKTOP`
 
 ## Commands with the desktop focused
 
-- New Folder → `NEWFOLDR` in `DESKTOP`.
+- New Folder → prompt, then that folder in `DESKTOP`.
 - Duplicate / Open / Get Info → selected desktop file or folder (not volumes for Duplicate).
 - Delete / Trash drop → the file in `DESKTOP` after Confirm.
 
@@ -51,5 +51,5 @@ Empty desktop (below the menu bar, not on a window or icon) is `UI_DROP_DESKTOP`
 - [ ] Drop onto empty desktop copies or moves into `DESKTOP`; the icon appears after refresh.
 - [ ] Delete / move of a desktop file updates `DESKTOP` and the icon list.
 - [ ] Selecting a volume icon and Delete does not delete that drive.
-- [ ] New Folder with the desktop focused creates `NEWFOLDR` in `DESKTOP`.
+- [ ] New Folder with the desktop focused asks for a name and creates that folder in `DESKTOP`.
 - [ ] Trash remains chrome. `make test-fs` / `make linux` / `make dos` pass.

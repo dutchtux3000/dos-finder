@@ -710,6 +710,24 @@ main(void)
     e = fs_mkdir_newfolder("C:/", created, (int)sizeof(created));
     expect(e == 0 && strcmp(created, "NEWFOLD1") == 0, "second folder NEWFOLD1");
 
+    e = fs_mkdir("C:/", "NAMED");
+    expect(e == 0 && fs_is_dir("C:/NAMED"), "mkdir named folder");
+    e = fs_mkdir("C:/", "named");
+    expect(e == EEXIST && fs_is_dir("C:/NAMED") && !fs_is_dir("C:/named"),
+           "mkdir rejects the same name in another case");
+    e = fs_mkdir("C:/", "NAMED");
+    expect(e == EEXIST && fs_is_dir("C:/NAMED"), "mkdir does not replace");
+    e = fs_mkdir("C:/", "");
+    expect(e == FS_ERR_BADNAME, "mkdir rejects empty name");
+    e = fs_mkdir("C:/", "BAD NAME");
+    expect(e == FS_ERR_BADNAME && !fs_exists("C:/BAD NAME"),
+           "mkdir rejects invalid name");
+    write_file("C:/TAKEN.TXT", "x");
+    e = fs_mkdir("C:/", "TAKEN.TXT");
+    expect(e == EEXIST && !fs_is_dir("C:/TAKEN.TXT"),
+           "mkdir rejects an existing file name");
+    expect(!fs_exists("C:/NEWFOLD2"), "named mkdir does not invent NEWFOLD2");
+
     write_file("C:/A.TXT", "hello");
     e = fs_duplicate_name("C:/", "A.TXT", dup, (int)sizeof(dup));
     expect(e == 0 && strcmp(dup, "A.001") == 0, "duplicate name A.001");

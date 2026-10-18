@@ -222,7 +222,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       that folder already contains `FINDER.EXE`, Confirm before
       replacing it. Cancel leaves the disk unchanged. Show the copy
       progress while the files are written.
-- [ ] **Ask for the folder name before creating it.** File → New Folder
+- [x] **Ask for the folder name before creating it.** File → New Folder
       (Ctrl+N) calls `app_new_folder`, which calls `fs_mkdir_newfolder`
       and creates `NEWFOLDR`, then `NEWFOLD1`, `NEWFOL%02d`, with no
       prompt. Ask for the name first, with `ui_prompt`, the same name
