@@ -238,6 +238,44 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       year: `03/14/2026` (`MM/DD/YYYY`). An unknown date stays `-`.
       The column is `UI_LIST_COL_DATE` (72). Widen it if the four
       digits do not fit in the row. The header label stays "Date".
+- [ ] **Ctrl+C must not quit on DOS.** Pressing Ctrl+C in `FINDER.EXE`
+      closes the program. DJGPP turns that key into `SIGINT`, and the
+      default handler exits before Finder sees it. Stop that abort
+      (`plat_init` in `src/platform/plat_dos.c`) so the program stays
+      up. The key should still arrive as `GrKey_Control_C`: editor
+      Copy, and file Copy in a folder window (see the next item).
+      Quit stays Ctrl+Q, with the Confirm. Linux is unchanged.
+- [ ] **Cut, Copy, and Paste files.** A folder window and the desktop
+      have Cut, Copy, and Paste disabled. `menus_build_finder` marks
+      those Edit items disabled, `menus_shortcut_command` maps
+      Ctrl+X, Ctrl+C, and Ctrl+V only while a document is front, and
+      the handlers beep otherwise. Enable them for a folder window
+      and for desktop files, with the same keys as the editor:
+      Ctrl+X Cut, Ctrl+C Copy, Ctrl+V Paste. Copy remembers the
+      selected files and folders. Cut remembers them and Paste moves
+      them (one Paste, then the cut is spent). Paste writes into the
+      front folder, or into the Desktop folder when the desktop is
+      front. Use the existing copy/move progress, overwrite Confirm,
+      and Cancel. A disk cannot be cut or copied. Nothing selected,
+      or Paste with nothing copied, beeps. Pasting a folder into
+      itself, or into a folder inside the selection, is refused.
+      Keep this off the text clipboard (`plat_clip`): a file copy
+      does not replace editor text, and pasted text does not become
+      a file.
+- [ ] **`finder --help` prints the options and exits.** `pick_startup_mode`
+      in `src/app/main.c` reads the arguments and then `main` always
+      enters graphics mode. `--help` (and `-h`, `/help`, `/?` on DOS)
+      prints the options to stdout and exits 0 before `plat_init` and
+      before any video mode. The desktop does not start. List what
+      the program already accepts:
+      - `--640x480`, `--800x600`, `--1024x768` (also `--640`, `--800`,
+        `--1024`, and the DOS forms `/640`, `/800`, `/1024`). One
+        session only. Falls back to 640×480 if the mode fails.
+      - `--about` opens the About window.
+      - A path opens that file or folder.
+      - `FINDER_RES` is the same size override from the environment.
+      `FINDER.EXE --help` does the same. The UI gallery keeps its own
+      arguments.
 - [ ] **Type-to-select** in folder windows and on the desktop.
 - [ ] **Tab among windows.**
 - [ ] **Run EXE / COM / BAT** from Open / double-click, with a Confirm
