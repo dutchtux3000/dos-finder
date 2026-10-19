@@ -95,7 +95,6 @@ menus_build_finder(void)
     strcpy(m->title, "Special");
     add_item(m, "Clean Up", 0, 0, 1, CMD_CLEAN_UP);
     add_item(m, "Empty Trash", 0, 0, 1, CMD_EMPTY_TRASH);
-    add_item(m, "Eject", GrKey_Control_E, 'E', 1, CMD_EJECT);
     add_item(m, "Erase Disk", 0, 0, 1, CMD_ERASE_DISK);
 }
 
@@ -193,7 +192,6 @@ menus_shortcut_command(int key)
     case GrKey_Control_I: return CMD_GET_INFO;
     case GrKey_Control_D: return CMD_DUPLICATE;
     case GrKey_Control_R: return CMD_RENAME;
-    case GrKey_Control_E: return CMD_EJECT;
     case GrKey_Control_Q: return CMD_QUIT;
     case GrKey_Control_A: return CMD_SELECT_ALL;
     case GrKey_Control_X: return CMD_CUT;
@@ -318,9 +316,6 @@ menus_handle_command(int cmd)
         break;
     case CMD_VIEW_DATE:
         app_set_view(1, 3);
-        break;
-    case CMD_EJECT:
-        app_eject();
         break;
     case CMD_PRINT:
     case CMD_UNDO:

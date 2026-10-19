@@ -1141,130 +1141,15 @@ app_view_checked(int cmd)
     return 0;
 }
 
-static const char *
-win_path(const UiWindow *w)
-{
-    if (w == NULL || !w->in_use || w->model == NULL) {
-        return NULL;
-    }
-    if (w->kind == UI_WK_FOLDER) {
-        return ((FolderModel *)w->model)->path;
-    }
-    if (w->kind == UI_WK_DOCUMENT) {
-        return ((EditorDoc *)w->model)->path;
-    }
-    return NULL;
-}
-
-static int
-cd_of(const char *path)
-{
-    int letter;
-    const Volume *v;
-
-    letter = fs_volume_of(path);
-    if (letter < 'A' || letter > 'Z') {
-        return 0;
-    }
-    v = fs_volume_letter(letter);
-    if (v != NULL && v->drive == PLAT_DRIVE_CDROM) {
-        return letter;
-    }
-    return 0;
-}
-
-/* Desktop selection when the desktop is active, otherwise the front window. */
-static int
-eject_letter(void)
-{
-    UiState *ui;
-    int i, letter;
-    const char *path;
-
-    ui = ui_get();
-    if (ui->active_win < 0) {
-        for (i = 0; i < ui->ndesk; i++) {
-            if (!ui->desk[i].selected || ui->desk[i].volume == 0) {
-                continue;
-            }
-            letter = cd_of(ui->desk[i].path);
-            if (letter != 0) {
-                return letter;
-            }
-        }
-        return 0;
-    }
-    if (ui->active_win >= UI_MAX_WINDOWS) {
-        return 0;
-    }
-    path = win_path(&ui->windows[ui->active_win]);
-    if (path == NULL) {
-        return 0;
-    }
-    return cd_of(path);
-}
-
-/* Close windows of one kind whose path is on letter. 0 if a close is cancelled. */
-static int
-close_kind_on(int letter, int kind)
-{
-    UiState *ui;
-    int i;
-    const char *path;
-    UiWindow *w;
-
-    ui = ui_get();
-    for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        w = &ui->windows[i];
-        if (!w->in_use || w->kind != kind) {
-            continue;
-        }
-        path = win_path(w);
-        if (path == NULL || fs_volume_of(path) != letter) {
-            continue;
-        }
-        if (w->close_query != NULL && !w->close_query(w)) {
-            return 0;
-        }
-        ui_window_destroy(i);
-    }
-    return 1;
-}
-
-void
-app_eject(void)
-{
-    int letter;
-
-    letter = eject_letter();
-    if (letter == 0) {
-        plat_beep();
-        return;
-    }
-    /* Save while the disc is still in. A cancel leaves the volume mounted. */
-    if (!close_kind_on(letter, UI_WK_DOCUMENT)) {
-        return;
-    }
-    if (plat_eject(letter) != 0) {
-        ui_alert("Could not eject that disk.");
-        return;
-    }
-    close_kind_on(letter, UI_WK_FOLDER);
-    fs_refresh_volumes();
-    desktop_rebuild();
-    app_sync_menus();
-}
-
 void
 app_sync_menus(void)
 {
     UiState *ui;
     FolderModel *m;
-    int i, j, eject_off, files, vols, paste_on;
+    int i, j, files, vols, paste_on;
     UiMenu *vm;
     ui = ui_get();
     m = front_folder();
-    eject_off = (eject_letter() == 0);
     files = front_copyable(&vols);
     paste_on = (g_file_clip_n > 0 && (m != NULL || desk_is_front()));
     for (i = 0; i < ui->nmenus; i++) {
@@ -1285,12 +1170,6 @@ app_sync_menus(void)
                     vm->items[j].disabled = (files <= 0 && !vols);
                 } else if (vm->items[j].command == CMD_PASTE) {
                     vm->items[j].disabled = !paste_on;
-                }
-            }
-        } else if (strcmp(vm->title, "Special") == 0) {
-            for (j = 0; j < vm->nitems; j++) {
-                if (vm->items[j].command == CMD_EJECT) {
-                    vm->items[j].disabled = eject_off;
                 }
             }
         }

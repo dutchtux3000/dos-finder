@@ -11,7 +11,6 @@ enum {
     CMD_CLOSE,
     CMD_GET_INFO,
     CMD_DUPLICATE,
-    CMD_EJECT,
     CMD_COPY_TO,
     CMD_MOVE_TO,
     CMD_DELETE,

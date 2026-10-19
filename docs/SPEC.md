@@ -75,16 +75,16 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 
 ### Keyboard
 
-- Ctrl+N New Folder, Ctrl+O Open, Ctrl+W Close, Ctrl+Q Quit, Ctrl+I Get Info (Info window), Ctrl+D Duplicate, Ctrl+R Rename, Ctrl+E Eject (CD-ROM on the Special menu), Ctrl+X/C/V Cut/Copy/Paste (editor text, or files in a folder or on the desktop). Delete deletes the selection (Confirm).
+- Ctrl+N New Folder, Ctrl+O Open, Ctrl+W Close, Ctrl+Q Quit, Ctrl+I Get Info (Info window), Ctrl+D Duplicate, Ctrl+R Rename, Ctrl+X/C/V Cut/Copy/Paste (editor text, or files in a folder or on the desktop). Delete deletes the selection (Confirm).
 - Alt opens menus. Esc dismisses menus / Cancel on Confirm / **clears icon selection** when a folder or the desktop is focused.
 
 ## In-scope operations
 
-Open Folder/Drive, New Folder, New text file (empty untitled text document), Duplicate, Rename (one item, prompt), Copy (drag, Copy To…, or Edit → Copy/Paste), Move (drag, Move To…, or Edit → Cut/Paste), Delete (menu or Trash drop), list view, keyboard icon walking, Open/Save dialogs (PR13), view/edit text, About, Eject CD-ROM (Special menu).
+Open Folder/Drive, New Folder, New text file (empty untitled text document), Duplicate, Rename (one item, prompt), Copy (drag, Copy To…, or Edit → Copy/Paste), Move (drag, Move To…, or Edit → Cut/Paste), Delete (menu or Trash drop), list view, keyboard icon walking, Open/Save dialogs (PR13), view/edit text, About.
 
 ## Out-of-scope operations
 
-Print, floppy Eject, Erase Disk, Empty Trash, Put Away, Get Privileges, Page Setup, Print Catalog, run programs, real Trash folder (`C:\TRASH\`). List view **is** in scope. CD-ROM Eject **is** in scope.
+Print, floppy Eject, CD-ROM Eject, Erase Disk, Empty Trash, Put Away, Get Privileges, Page Setup, Print Catalog, run programs, real Trash folder (`C:\TRASH\`). List view **is** in scope.
 
 ## Acceptance (summary)
 

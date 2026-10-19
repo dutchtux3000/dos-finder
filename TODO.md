@@ -234,6 +234,230 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       not invent a numbered name. The new folder is still selected
       afterward. Duplicate keeps using `fs_mkdir_newfolder` for its
       temporary directory and does not ask.
+- [ ] **Long filenames when DOS LFN is enabled.** Plain DOS stores
+      8.3 names only. A long name is possible when the DOS
+      long-filename API is present: a Windows 9x DOS session, or a
+      TSR such as DOSLFN on MS-DOS or FreeDOS. The DJGPP libc in
+      this tree already calls that API. `_use_lfn(path)` in
+      `<fcntl.h>` is 1 for a path on such a volume and 0 otherwise
+      (plain MS-DOS, FreeDOS with no TSR, classic DOSBox, or
+      `LFN=n` in the environment). Check the path, not the
+      `_USE_LFN` macro, so a CD-ROM without long names stays 8.3
+      while a hard disk with the driver does not.
+      `_get_volume_info` reports that volume's max component length
+      (255 on VFAT) and max path length (260). `readdir` then
+      returns the long name in `d_name` (256 bytes). `mkdir`,
+      `rename`, and `open` accept it. `FS_PATH_N`, `PLAT_PATH_N`,
+      and `UI_PATH_N` are already 260, which matches DJGPP
+      `MAXPATH`. Do not add a private INT 21h AH=71h layer.
+
+      When the probe is 0, keep today's rules: show the 8.3 name,
+      and reject a create or rename that fails `fs_valid_83`.
+      `FINDER.EXE`, `CWSDPMI.EXE`, `FINDER.INI`, `DESKTOP`, and
+      `WELCOME.TXT` stay 8.3 names so a disk with no LFN driver
+      still has them. Volume labels stay the 11-character FAT
+      label (`Volume.label`).
+
+      When the probe is 1, list, open, copy, move, delete, and
+      rename use the long name. `FolderEntry.label` is 32 bytes,
+      and `fill_dir_ents` cuts `d_name` at 31, so the rest of the
+      name is dropped and later joins use the cut text. Store the
+      whole component. `FolderModel.title` is 64, and `fs_rename`
+      compares `base[64]`. Widen those so two names that differ
+      only past the cut stay distinct. `name83` is not read after
+      it is filled. Leave the on-disk 8.3 alias to the filesystem.
+
+      New Folder, Rename, and Save accept a long name in that
+      case. The prompt and the Save field are `UI_FIELD_N` (13)
+      with `maxlen` 12 (`ui_field_set`, `fs_mkdir`, `fs_rename`).
+      Let the field hold one component and scroll it inside the
+      existing dialog. Do not widen the dialog to fit 255
+      characters. Reject an empty name, `.` and `..`, control
+      characters, and `\ / : * ? " < > |`. Reject a trailing space
+      or dot. The joined path must still fit in 259 characters
+      plus NUL. A name the volume cannot store alerts and creates
+      nothing. Letters outside the active DOS code page are out
+      of scope: DJGPP converts the UCS-2 directory entry through
+      that code page.
+
+      The Linux sandbox has no `_use_lfn`. Treat it as enabled.
+      The host directory already stores long names. Use the same
+      checks, without the code-page limit.
+
+      Duplicate (`fs_duplicate_name`) still builds `STEM.001` in
+      a 16-byte name from an 8-character stem. When LFN is on,
+      build the numbered copy from the full stem and extension,
+      unique in that folder, and still inside the path limit.
+      When LFN is off, keep `NAME.001`. `fs_mkdir_newfolder`
+      stays `NEWFOLDR` / `NEWFOLD1` / `NEWFOL%02d`.
+
+      Icon labels (`ui_draw_label`) keep two lines of 15
+      characters inside the icon cell. A longer name ellipsizes
+      on the second line. Do not grow the icon grid. List view
+      clips the name to the name column.
+- [ ] **Open a .ZIP as a folder.** Double-click and File → Open
+      on a `.ZIP` file send it to the editor (`app_open_entry`
+      treats anything that is not a directory as a document).
+      Open it as a folder window, the way Total Commander enters
+      an archive. The window lists one directory level of the
+      archive. A directory inside it opens the next level.
+      Entry names use `/`. Show only the next component. A
+      folder still appears when the archive has `dir/file.txt`
+      and no separate directory entry. A real directory whose
+      name ends in `.ZIP` stays a directory. Match `.zip` in
+      any case. An empty archive is an empty folder. A file
+      that is not a zip archive alerts and does not open an
+      empty window. The file keeps its file icon. The window
+      title is the archive name, then the path inside it.
+
+      Use [kuba--/zip](https://github.com/kuba--/zip) (the
+      miniz wrapper, MIT). Vendor `zip.h`, `zip.c`, and
+      `miniz.h` under `third_party/zip/` and keep that
+      `LICENSE.txt` plus the miniz notice in the header. Name
+      the library in the README third-party paragraph. Do not
+      relicense it. Those sources are C99 (`//` comments,
+      mixed declarations, `static inline`). Finder stays
+      `-std=gnu89`. Compile the library with `-std=gnu11`,
+      the same split as MGRX, and define `ZIP_HAVE_SYMLINK`
+      as 0. Do not include `zip.h` from a gnu89 file. A small
+      wrapper is the boundary.
+
+      List with `zip_entries_total` and
+      `zip_entry_openbyindex` (`zip_entry_name`,
+      `zip_entry_isdir`, `zip_entry_size`). Do not extract
+      the archive just to draw the window. Open the file
+      through `plat_host_path` and `zip_cstream_open` on that
+      `FILE`. The library already uses `"rb"` / `"wb"` /
+      `"r+b"`. Do not call `zip_extract`: it creates
+      directories with `lstat` and `/`, and it does not know
+      DOS drive letters or the Linux sandbox. Extract one
+      entry at a time onto a path Finder has already checked.
+
+      Copy and move out of the archive extract the selected
+      files, and the contents of the selected folders, with
+      the existing progress dialog. Copy and move in add
+      entries (`zip_entry_write` / `zip_entry_fwrite`).
+      Delete removes entries (`zip_entries_delete`). Rename
+      and New Folder change the archive through that same
+      write and delete. Saving a text file that was opened
+      from the archive writes that entry back. A symlink
+      entry is shown as a file and is never created on the
+      host, so it cannot escape the sandbox. Reject an entry
+      name that is absolute, has a drive letter, or contains
+      `..` before joining it to a destination. More than
+      `FS_MAX_ENTRIES` (512) names in one level uses the
+      existing too-many alert.
+
+      Traditional PKWARE encryption prompts once with
+      `ui_prompt` and opens through
+      `zip_open_with_password`. WinZip AES is not supported
+      by this library; alert and leave the archive unchanged.
+      DJGPP `fseek` / `ftell` are 32-bit. An archive or an
+      entry that does not fit in that seek alerts and is not
+      opened. A `.ZIP` stored inside another archive stays a
+      file. This library opens a real file, not an entry.
+- [ ] **View BMP, PCX, JPEG, and PNG pictures.** Double-click,
+      File → Open, a desktop icon, and a path on the command
+      line all end in `editor_open_path`. A picture is not
+      text, so it opens in a picture window instead. Match
+      `.BMP`, `.PCX`, `.JPG`, `.JPEG`, and `.PNG` in any
+      case. Get Info says "Picture". The icon stays the
+      document icon.
+
+      MGRX cannot load these. `GrLoadContextFromJpeg` and
+      `GrLoadContextFromPng` are the `NOJPG_1` / `NOPNG_1`
+      stubs (`HAVE_LIBJPEG=n`, `HAVE_LIBPNG=n`,
+      `NEED_ZLIB=n`, Key Decision 13). The BMP addon was
+      removed from MGRX. There is no PCX loader. Leave that
+      build as it is. Do not link libjpeg, libpng, or zlib.
+
+      JPEG and PNG come from
+      [stb_image](https://github.com/nothings/stb) (MIT or
+      public domain; keep the notice and name it in the
+      README). It inflates PNG itself. BMP comes from the
+      same file. PCX is not in stb_image. Decode PCX in
+      Finder: ZSoft, encoding 1 (RLE), 1-bit, 16-color
+      planar, 8-bit with the 256-color palette after the
+      `0x0C` marker, and 24-bit (3 planes). Compile the
+      decoder as `-std=gnu11`. Finder stays `-std=gnu89`,
+      and the gnu89 sources do not include `stb_image.h`.
+      Read the bytes through `plat_host_path` in binary
+      mode and pass that buffer to `stbi_load_from_memory`.
+      Do not let the decoder call `fopen` on a logical path.
+
+      The window is not `UI_WK_DOCUMENT`. A document in
+      front swaps the menu bar to the editor (`menus_apply_front`).
+      The Finder menus stay. Close closes the picture.
+      Text Cut, Copy, and Paste do not apply. Use the
+      document chrome: title is the file name, close box,
+      zoom box, and both scrollbars. Draw the picture 1:1
+      on a white content area. Scroll when it is larger
+      than the content. Composite alpha onto white.
+
+      Map each pixel with `GrAllocColor` onto the mode
+      that is already up. Do not change the palette and
+      do not switch video mode. Icons and chrome use those
+      colors. A 16-color screen posterizes a photo. A
+      256-color or direct-color screen keeps more of it.
+      Show the wait cursor while decoding. If the picture
+      cannot be stored, or the file is not a picture of
+      that type, alert and do not open an empty window.
+      Animated PNG, JPEG 2000, and JPEG XL are out of
+      scope. A JPEG or BMP that stb_image rejects, or a
+      PCX with another encoding, uses that same alert.
+      The viewer does not save or edit the picture.
+- [ ] **FTP folders through libcurl.** Finder is local only
+      (`docs/DESIGN.md`: no network, no TLS). Add an FTP
+      folder with libcurl. curl still builds for this
+      toolchain: DJGPP 2.04 or newer, which this tree has,
+      plus the Watt-32 TCP/IP stack on DOS. The Linux build
+      uses the host sockets and does not link Watt-32.
+      Vendor a curl that still documents that DOS build.
+      The curl license stays with the sources. Name curl,
+      and Watt-32 on DOS, in the README. Finder stays
+      `-std=gnu89`. Build libcurl with its own DOS flags.
+
+      SMB is not this item. curl 8.23.0 removed `smb://`
+      and `smbs://`. The older code spoke SMB1 only, needed
+      NTLM from a TLS library, and could download or upload
+      one named file. It could not list a share, so a
+      window could not open it as a folder. Do not pin a
+      curl older than 8.23.0 to get that back.
+
+      Build FTP only. Leave out SSL, zlib, and every other
+      protocol. DJGPP OpenSSL stops at 1.0.2, so FTPS stays
+      out. Lock each transfer to `ftp` and allow no
+      redirect. A server must not send the program at a
+      `file://` path or at another scheme. Use passive mode
+      and binary type. Read and write the local file in
+      binary mode.
+
+      Do not open a socket during boot or the desktop scan.
+      A missing packet driver, or no Watt-32, still starts
+      the local disks. Special → Connect to FTP server…
+      asks for the host, the remote folder, the user, and
+      the password. An empty user is anonymous. The
+      password stays in that session. Do not write it into
+      `FINDER.INI`. A failed connect alerts and adds no
+      volume.
+
+      The listing opens a folder window. Descending opens
+      the next directory. Copy out downloads and copy in
+      uploads, both through the existing progress dialog.
+      Cancel aborts the transfer from the progress
+      callback. Delete sends `DELE` for a file and `RMD`
+      for an empty directory. Rename sends `RNFR` and
+      `RNTO`. Names and sizes come from the `LIST`
+      response. `NLST` is not enough: some servers omit
+      directories. A line that cannot be parsed is skipped.
+      One easy handle serves one window, one transfer at a
+      time. `curl_global_init` runs once, on the first
+      connect.
+
+      A remote name uses the same `FolderEntry.label` as a
+      disk file, so it is cut at 31 characters until the
+      long-filename item widens that field. The joined
+      local path must still fit `FS_PATH_N`.
 - [ ] **Full year in the list-view date column.** List view dates are
       `MM/DD/YY`. `fmt_date` in `src/app/folder_view.c` prints
       `y % 100`, so 14 March 2026 shows as `03/14/26`. Show the full

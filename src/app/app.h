@@ -49,8 +49,6 @@ void app_deselect_folders(void);
 void app_deselect_desktop(void);
 void app_set_view(int view, int sort);
 void app_sync_menus(void);
-/* Eject the selected CD-ROM, or the CD-ROM of the front window. */
-void app_eject(void);
 void app_drag_update(int mx, int my);
 void app_drag_drop(int mx, int my, int ctrl);
 void app_marquee_update(int mx, int my);
