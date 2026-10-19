@@ -307,18 +307,23 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
 
 ### Settings window
 
-- [ ] **Resolution and color-depth pulldowns.** Replace the Screen
+- [x] **Resolution and color-depth pulldowns.** Replace the Screen
       radio rows in Finder Settings with pulldowns like the folder
       control in the Open and Save dialogs. One pulldown lists the
       screen resolutions. One lists the color depths. Keep the same
       choices and the same fallback when a mode fails.
-- [ ] **Square double-click test.** Make the Test control a square and
+- [x] **Square double-click test.** Make the Test control a square and
       place it next to the Speed and Double-click sliders. Clicking
       it twice still reports whether the draft threshold counts as a
       double-click.
-- [ ] **Desktop preview square.** The background preview is a simple
+- [x] **Desktop preview square.** The background preview is a simple
       square of the chosen color and pattern. A small white bar across
       the top of the square stands in for the menu bar.
+- [x] **Group the settings in boxes.** Put each settings section in a
+      framed group, the same way the Info window boxes File attributes.
+      The group name sits on the top edge of the frame. One box for
+      Screen, one for Mouse, and one for Desktop. Show seconds goes
+      in the Desktop box.
 
 ### Editor
 

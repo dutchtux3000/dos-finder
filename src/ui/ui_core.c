@@ -192,11 +192,25 @@ is_scroll_hit(UiWindow *w, int mx, int my)
     return 0;
 }
 
+static UiWindow *
+open_popup(void)
+{
+    int i;
+
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (g_ui.windows[i].in_use && g_ui.windows[i].pop_open) {
+            return &g_ui.windows[i];
+        }
+    }
+    return NULL;
+}
+
 static void
 handle_mouse_down(int mx, int my, long t, int shift)
 {
     int idx, dhit, front;
     UiWindow *w;
+    UiWindow *pop;
 
     if (g_ui.dialog_open) {
         ui_dialog_press(mx, my, t, shift);
@@ -209,13 +223,35 @@ handle_mouse_down(int mx, int my, long t, int shift)
         }
     }
 
+    /* A settings list consumes a click outside its window, the same
+     * way the folder menu consumes a click outside itself. */
+    pop = open_popup();
+    if (pop != NULL && !ui_in_rect(mx, my, pop->x, pop->y, pop->w, pop->h)) {
+        ui_dismiss_popups();
+        return;
+    }
+
     idx = ui_window_at(mx, my);
+    /* A window in front of the list takes the click. The list closes. */
+    if (pop != NULL && (idx < 0 || &g_ui.windows[idx] != pop)) {
+        ui_dismiss_popups();
+        pop = NULL;
+        if (idx < 0) {
+            return;
+        }
+    }
     if (idx >= 0) {
         w = &g_ui.windows[idx];
         front = ui_window_front();
         ui_window_raise(idx);
         if (w->kind == UI_WK_FOLDER) {
             app_deselect_desktop();
+        }
+        /* Title and close start a chrome gesture. Drop the list first. */
+        if (pop != NULL && w == pop
+            && (ui_hit_closebox(w, mx, my) || ui_hit_zoombox(w, mx, my)
+                || ui_hit_title(w, mx, my) || ui_hit_growbox(w, mx, my))) {
+            ui_dismiss_popups();
         }
         /* Hidden on a background window: the click only brings it forward. */
         if (front == idx && ui_hit_closebox(w, mx, my)) {
@@ -395,6 +431,7 @@ static void
 handle_mouse_move(int mx, int my)
 {
     UiWindow *w;
+    UiWindow *pop;
     int nx, ny, nw, nh;
     if (g_ui.dialog_open) {
         ui_dialog_move(mx, my);
@@ -420,6 +457,17 @@ handle_mouse_move(int mx, int my)
             }
         }
         return;
+    }
+    /* Hover the open list after the button has been released. Tracking
+     * stays clear so the idle loop can still wait. */
+    if (g_ui.tracking == UI_TRACK_NONE) {
+        pop = open_popup();
+        if (pop != NULL && pop->event_content != NULL) {
+            g_ui.mouse_x = mx;
+            g_ui.mouse_y = my;
+            forward_content(pop, GREV_MMOVE, 0, mx, my);
+            return;
+        }
     }
     if (g_ui.track_win < 0 || g_ui.track_win >= UI_MAX_WINDOWS) {
         return;

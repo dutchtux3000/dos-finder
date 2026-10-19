@@ -477,6 +477,8 @@ ui_menu_open(int idx)
     if (idx < 0 || idx >= ui->nmenus) {
         return;
     }
+    /* A menu-bar menu replaces a settings pulldown. */
+    ui_dismiss_popups();
     ui->menu_open = idx;
     ui->menu_hilite = -1;
     ui_mark_dirty();
@@ -500,6 +502,8 @@ ui_menu_press(int mx, int my)
     int idx;
 
     ui = ui_get();
+    /* Clock clicks and title clicks both leave the settings lists. */
+    ui_dismiss_popups();
     idx = ui_menu_hit_title(mx, my);
     if (idx >= 0) {
         if (ui->menu_open == idx) {
@@ -605,6 +609,7 @@ ui_menu_handle_key(GrEvent *ev)
     }
     cmd = menus_shortcut_command((int)k);
     if (cmd != CMD_NONE) {
+        ui_dismiss_popups();
         ui_menu_close();
         menus_handle_command(cmd);
         return 1;

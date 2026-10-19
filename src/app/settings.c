@@ -8,34 +8,32 @@
 #include "app/prefs.h"
 #include "ui/finderui.h"
 
-/* Content layout, y relative to the content origin. */
-#define SET_PAD        12
-#define SET_RES_Y      26
-#define SET_BPP_Y      48
-#define SET_SPEED_Y    92
-#define SET_DBL_Y      116
-#define SET_TEST_Y     140
-#define SET_COLOR_Y    192
-#define SET_PAT_Y      214
-#define SET_PREVIEW_Y  238
-#define SET_RES_W      156
-#define SET_BPP_W      118
-#define SET_ROW_H      18
-#define SET_TRACK_X    156
-#define SET_TRACK_W    160
-#define SET_TEST_W     88
-#define SET_TEST_H     22
-#define SET_SW         16
-#define SET_SW_GAP     4
-#define SET_PW         32
-#define SET_PH         18
-#define SET_PG         6
-#define SET_SWATCH_X   72
-#define SET_PREVIEW_W  220
-#define SET_PREVIEW_H  36
-#define SET_SEC_Y      288
-#define SET_BOX        12
-#define SET_SLIDER_N   8
+/* Three framed groups, titles on the top edge like File attributes.
+ * Screen: resolution and color pulldowns (the Open/Save folder button).
+ * Mouse: sliders, with a square double-click test beside them.
+ * Desktop: swatches, a square preview with a menu-bar strip, Show seconds.
+ */
+#define SET_MARGIN   8
+#define SET_GAP      8
+#define SET_IN       12
+#define SET_SCREEN_H 76
+#define SET_MOUSE_H  88
+#define SET_DESK_H   128
+#define SET_LBL      104
+#define SET_POP_W    144
+#define SET_POP_ROW  16
+#define SET_TRACK_W  120
+#define SET_TEST     44
+#define SET_PREV     64
+#define SET_BAR      7
+#define SET_SW       16
+#define SET_SW_GAP   3
+#define SET_PW       28
+#define SET_PH       16
+#define SET_PG       4
+#define SET_BOX      12
+#define SET_SLIDER_N 8
+#define SET_SWATCH   68
 
 enum {
     HIT_NONE = 0,
@@ -50,6 +48,12 @@ enum {
     HIT_CANCEL,
     HIT_APPLY,
     HIT_OK
+};
+
+enum {
+    POP_NONE = 0,
+    POP_RES = 1,
+    POP_BPP = 2
 };
 
 static const int k_res_w[3] = {
@@ -73,14 +77,46 @@ static int g_sample;
 static long g_sample_t;
 static int g_sample_x;
 static int g_sample_y;
+static int g_pop;
+static int g_pop_hilite;
+static int g_pop_arm;
+/* Opening release lands on the button the list covers, so that
+ * release does not choose. A drag onto a later row, or a later click, does. */
+static int g_pop_skip;
+
+typedef struct {
+    int cx, cy, cw, ch;
+    int gx, gw;
+    int screen_y, mouse_y, desk_y;
+    int res_x, res_y, bpp_x, bpp_y;
+    int slow_x, speed_x, speed_y, dbl_y;
+    int fast_x, ms_x, test_x, test_y;
+    int color_x, color_y, pat_x, pat_y;
+    int prev_x, prev_y;
+    int sec_x, sec_y;
+} SetLay;
 
 static void close_settings(UiWindow *w);
 static int commit_draft(void);
+static void pop_close(UiWindow *w);
 
 static int
 win_index(const UiWindow *w)
 {
     return (int)(w - ui_get()->windows);
+}
+
+static int
+res_index(int width, int height)
+{
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        if (k_res_w[i] == width && k_res_h[i] == height) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 static int
@@ -94,6 +130,30 @@ bpp_index(int bpp)
         }
     }
     return -1;
+}
+
+static const char *
+res_caption(void)
+{
+    int i;
+
+    i = res_index(g_draft.width, g_draft.height);
+    if (i < 0) {
+        return "Custom";
+    }
+    return k_res_name[i];
+}
+
+static const char *
+bpp_caption(void)
+{
+    int i;
+
+    i = bpp_index(g_draft.bpp);
+    if (i < 0) {
+        return "Custom";
+    }
+    return k_bpp_name[i];
 }
 
 static int
@@ -166,84 +226,185 @@ slider_value(int mx, int track_x)
     return v;
 }
 
+static int
+font8_w(const char *s)
+{
+    if (s == NULL) {
+        return 0;
+    }
+    return GrFontStringWidth(&GrFont_PC8x8, s, (int)strlen(s), GR_BYTE_TEXT);
+}
+
+static void
+set_lay(const UiWindow *w, SetLay *L)
+{
+    ui_window_content_rect(w, &L->cx, &L->cy, &L->cw, &L->ch);
+    L->gx = L->cx + SET_MARGIN;
+    L->gw = L->cw - 2 * SET_MARGIN;
+    if (L->gw < 80) {
+        L->gw = 80;
+    }
+    L->screen_y = L->cy + SET_MARGIN;
+    L->mouse_y = L->screen_y + SET_SCREEN_H + SET_GAP;
+    L->desk_y = L->mouse_y + SET_MOUSE_H + SET_GAP;
+
+    L->res_x = L->gx + SET_IN + SET_LBL;
+    L->res_y = L->screen_y + 16;
+    L->bpp_x = L->res_x;
+    L->bpp_y = L->screen_y + 42;
+
+    L->slow_x = L->gx + SET_IN + SET_LBL;
+    L->speed_x = L->slow_x + 40;
+    L->speed_y = L->mouse_y + 16;
+    L->dbl_y = L->mouse_y + 40;
+    L->fast_x = L->speed_x + SET_TRACK_W + 8;
+    L->ms_x = L->fast_x + 40;
+    L->test_x = L->ms_x + 64;
+    L->test_y = L->mouse_y + 14;
+    if (L->test_x + SET_TEST > L->gx + L->gw - SET_IN) {
+        L->test_x = L->gx + L->gw - SET_IN - SET_TEST;
+    }
+
+    L->color_x = L->gx + SET_IN + SET_SWATCH;
+    L->color_y = L->desk_y + 18;
+    L->pat_x = L->color_x;
+    L->pat_y = L->desk_y + 44;
+    L->prev_x = L->gx + L->gw - SET_IN - SET_PREV;
+    L->prev_y = L->desk_y + 28;
+    L->sec_x = L->gx + SET_IN;
+    L->sec_y = L->desk_y + SET_DESK_H - 26;
+    if (L->sec_y < L->prev_y + SET_PREV + 6) {
+        L->sec_y = L->prev_y + SET_PREV + 6;
+    }
+}
+
 static void
 btn_rect(const UiWindow *w, int which, int *x, int *y)
 {
     int cx, cy, cw, ch;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    *y = cy + ch - SET_PAD - UI_DEFAULT_RING - UI_BTN_H;
-    *x = cx + cw - SET_PAD - UI_BTN_W
+    *y = cy + ch - SET_IN - UI_DEFAULT_RING - UI_BTN_H;
+    *x = cx + cw - SET_IN - UI_BTN_W
         - (2 - which) * (UI_BTN_W + 12);
 }
 
-static void
-track_rect(const UiWindow *w, int row_y, int *x, int *y)
+static int
+hit_pop_btn(const SetLay *L, int mx, int my, int which)
 {
-    int cx, cy, cw, ch;
+    int x, y;
 
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    (void)cw;
-    *x = cx + SET_TRACK_X;
-    *y = cy + row_y;
+    if (which == POP_BPP) {
+        x = L->bpp_x;
+        y = L->bpp_y;
+    } else {
+        x = L->res_x;
+        y = L->res_y;
+    }
+    return ui_in_rect(mx, my, x, y, SET_POP_W, UI_BTN_H);
+}
+
+static int
+pop_count(void)
+{
+    if (g_pop == POP_RES) {
+        return 3;
+    }
+    if (g_pop == POP_BPP) {
+        return 4;
+    }
+    return 0;
+}
+
+static const char *
+pop_label(int i)
+{
+    if (g_pop == POP_RES) {
+        return k_res_name[i];
+    }
+    return k_bpp_name[i];
+}
+
+static void
+pop_rect(const UiWindow *w, int *x, int *y, int *pw, int *ph)
+{
+    SetLay L;
+
+    set_lay(w, &L);
+    if (g_pop == POP_BPP) {
+        *x = L.bpp_x;
+        *y = L.bpp_y;
+    } else {
+        *x = L.res_x;
+        *y = L.res_y;
+    }
+    *pw = SET_POP_W;
+    *ph = pop_count() * SET_POP_ROW + 2;
+    if (*ph < 2) {
+        *ph = 2;
+    }
+}
+
+static int
+pop_row_at(const UiWindow *w, int mx, int my)
+{
+    int x, y, pw, ph, row, n;
+
+    n = pop_count();
+    if (n < 1) {
+        return -1;
+    }
+    pop_rect(w, &x, &y, &pw, &ph);
+    if (!ui_in_rect(mx, my, x, y, pw, ph)) {
+        return -1;
+    }
+    row = (my - (y + 1)) / SET_POP_ROW;
+    if (row < 0 || row >= n) {
+        return -1;
+    }
+    return row;
 }
 
 static int
 hit_test(const UiWindow *w, int mx, int my, int *idx)
 {
-    int cx, cy, cw, ch, i, x, y, bw, bh;
+    SetLay L;
+    int i, x, y, bw, bh, lw;
 
     *idx = 0;
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    (void)cw;
-    for (i = 0; i < 3; i++) {
-        if (ui_in_rect(mx, my, cx + SET_PAD + i * SET_RES_W,
-                       cy + SET_RES_Y, SET_RES_W, SET_ROW_H)) {
-            *idx = i;
-            return HIT_RES;
-        }
+    set_lay(w, &L);
+    if (hit_pop_btn(&L, mx, my, POP_RES)) {
+        return HIT_RES;
     }
-    for (i = 0; i < 4; i++) {
-        if (ui_in_rect(mx, my, cx + SET_PAD + i * SET_BPP_W,
-                       cy + SET_BPP_Y, SET_BPP_W, SET_ROW_H)) {
-            *idx = i;
-            return HIT_BPP;
-        }
+    if (hit_pop_btn(&L, mx, my, POP_BPP)) {
+        return HIT_BPP;
     }
-    track_rect(w, SET_SPEED_Y, &x, &y);
-    if (ui_in_rect(mx, my, x, y, SET_TRACK_W, 20)) {
+    if (ui_in_rect(mx, my, L.speed_x, L.speed_y, SET_TRACK_W, 20)) {
         return HIT_SPEED;
     }
-    track_rect(w, SET_DBL_Y, &x, &y);
-    if (ui_in_rect(mx, my, x, y, SET_TRACK_W, 20)) {
+    if (ui_in_rect(mx, my, L.speed_x, L.dbl_y, SET_TRACK_W, 20)) {
         return HIT_DBL;
     }
-    if (ui_in_rect(mx, my, cx + SET_PAD, cy + SET_TEST_Y, SET_TEST_W, SET_TEST_H)) {
+    if (ui_in_rect(mx, my, L.test_x, L.test_y, SET_TEST, SET_TEST)) {
         return HIT_SAMPLE;
     }
     for (i = 0; i < 16; i++) {
-        x = cx + SET_SWATCH_X + i * (SET_SW + SET_SW_GAP);
-        y = cy + SET_COLOR_Y;
-        if (ui_in_rect(mx, my, x, y, SET_SW, SET_SW)) {
+        x = L.color_x + i * (SET_SW + SET_SW_GAP);
+        if (ui_in_rect(mx, my, x, L.color_y, SET_SW, SET_SW)) {
             *idx = i;
             return HIT_COLOR;
         }
     }
     for (i = 0; i < UI_DESK_PATTERNS; i++) {
-        x = cx + SET_SWATCH_X + i * (SET_PW + SET_PG);
-        y = cy + SET_PAT_Y;
-        if (ui_in_rect(mx, my, x, y, SET_PW, SET_PH)) {
+        x = L.pat_x + i * (SET_PW + SET_PG);
+        if (ui_in_rect(mx, my, x, L.pat_y, SET_PW, SET_PH)) {
             *idx = i;
             return HIT_PAT;
         }
     }
-    {
-        int lw;
-        lw = ui_text_width("Show seconds");
-        if (ui_in_rect(mx, my, cx + SET_PAD, cy + SET_SEC_Y,
-                       SET_BOX + 8 + lw, 16)) {
-            return HIT_SECONDS;
-        }
+    lw = ui_text_width("Show seconds");
+    if (ui_in_rect(mx, my, L.sec_x, L.sec_y, SET_BOX + 8 + lw, 16)) {
+        return HIT_SECONDS;
     }
     bw = UI_BTN_W;
     bh = UI_BTN_H;
@@ -263,16 +424,15 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
 }
 
 static void
-draw_radio(int x, int y, const char *label, int on)
+draw_group(int x, int y, int w, int h, const char *title)
 {
-    int cy;
+    int tw, tx;
 
-    cy = y + 8;
-    GrCircle(x + 7, cy, 6, GrBlack());
-    if (on) {
-        GrFilledCircle(x + 7, cy, 3, GrBlack());
-    }
-    ui_text_font(&GrFont_PC8x8, x + 18, y + 4, label, GrBlack(), GrWhite());
+    GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
+    tw = ui_text_width(title);
+    tx = x + 10;
+    ui_fill_white(tx - 4, y, tx + tw + 3, y);
+    ui_text(tx, y - 7, title, GrBlack(), GrWhite());
 }
 
 static void
@@ -312,89 +472,146 @@ draw_swatch(int x, int y, int w, int h, int color, int pat, int selected)
 }
 
 static void
-draw_settings(UiWindow *w)
+draw_preview(int x, int y)
 {
-    int cx, cy, cw, ch, i, x, y, on, bx, by;
-    char ms[16];
+    int s;
+
+    s = SET_PREV;
+    patterns_preview(x + 1, y + 1, x + s - 2, y + s - 2,
+                     g_draft.color, g_draft.pattern);
+    ui_fill_white(x + 1, y + 1, x + s - 2, y + SET_BAR - 1);
+    GrLine(x + 1, y + SET_BAR, x + s - 2, y + SET_BAR, GrBlack());
+    GrBox(x, y, x + s - 1, y + s - 1, GrBlack());
+}
+
+static void
+draw_test(const SetLay *L)
+{
     const char *result;
+    int tw;
+    GrColor fg, bg;
 
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    ui_text(cx + SET_PAD, cy + 6, "Screen", GrBlack(), GrWhite());
-    for (i = 0; i < 3; i++) {
-        on = (g_draft.width == k_res_w[i] && g_draft.height == k_res_h[i]);
-        draw_radio(cx + SET_PAD + i * SET_RES_W, cy + SET_RES_Y,
-                   k_res_name[i], on);
-    }
-    for (i = 0; i < 4; i++) {
-        on = (g_draft.bpp == k_bpp[i]);
-        draw_radio(cx + SET_PAD + i * SET_BPP_W, cy + SET_BPP_Y,
-                   k_bpp_name[i], on);
-    }
-
-    ui_text(cx + SET_PAD, cy + 72, "Mouse", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, cx + SET_PAD, cy + SET_SPEED_Y + 4,
-                 "Speed", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, cx + 112, cy + SET_SPEED_Y + 4,
-                 "Slow", GrBlack(), GrWhite());
-    draw_slider(cx + SET_TRACK_X, cy + SET_SPEED_Y, g_draft.mouse);
-    ui_text_font(&GrFont_PC8x8, cx + SET_TRACK_X + SET_TRACK_W + 8,
-                 cy + SET_SPEED_Y + 4, "Fast", GrBlack(), GrWhite());
-
-    ui_text_font(&GrFont_PC8x8, cx + SET_PAD, cy + SET_DBL_Y + 4,
-                 "Double-click", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, cx + 112, cy + SET_DBL_Y + 4,
-                 "Slow", GrBlack(), GrWhite());
-    draw_slider(cx + SET_TRACK_X, cy + SET_DBL_Y, dbl_index(g_draft.dblclick_ms));
-    ui_text_font(&GrFont_PC8x8, cx + SET_TRACK_X + SET_TRACK_W + 8,
-                 cy + SET_DBL_Y + 4, "Fast", GrBlack(), GrWhite());
-    sprintf(ms, "%d ms", g_draft.dblclick_ms);
-    ui_text_font(&GrFont_PC8x8, cx + SET_TRACK_X + SET_TRACK_W + 44,
-                 cy + SET_DBL_Y + 4, ms, GrBlack(), GrWhite());
-
-    x = cx + SET_PAD;
-    y = cy + SET_TEST_Y;
     if (g_sample == 2) {
-        ui_fill_black(x, y, x + SET_TEST_W - 1, y + SET_TEST_H - 1);
-        ui_text_font(&GrFont_PC8x8, x + 28, y + 7, "Test", GrWhite(), GrBlack());
+        ui_fill_black(L->test_x, L->test_y,
+                      L->test_x + SET_TEST - 1, L->test_y + SET_TEST - 1);
+        fg = GrWhite();
+        bg = GrBlack();
         result = "Double-click";
     } else {
-        ui_fill_white(x, y, x + SET_TEST_W - 1, y + SET_TEST_H - 1);
-        GrBox(x, y, x + SET_TEST_W - 1, y + SET_TEST_H - 1, GrBlack());
-        ui_text_font(&GrFont_PC8x8, x + 28, y + 7, "Test", GrBlack(), GrWhite());
+        ui_fill_white(L->test_x, L->test_y,
+                      L->test_x + SET_TEST - 1, L->test_y + SET_TEST - 1);
+        fg = GrBlack();
+        bg = GrWhite();
         result = (g_sample == 1) ? "Click" : "Click twice";
     }
-    ui_text_font(&GrFont_PC8x8, x + SET_TEST_W + 10, y + 7, result,
-                 GrBlack(), GrWhite());
+    GrBox(L->test_x, L->test_y,
+          L->test_x + SET_TEST - 1, L->test_y + SET_TEST - 1, GrBlack());
+    tw = font8_w("Test");
+    ui_text_font(&GrFont_PC8x8,
+                 L->test_x + (SET_TEST - tw) / 2,
+                 L->test_y + (SET_TEST - 8) / 2,
+                 "Test", fg, bg);
+    tw = font8_w(result);
+    ui_text_font(&GrFont_PC8x8,
+                 L->test_x + SET_TEST - tw,
+                 L->test_y + SET_TEST + 4,
+                 result, GrBlack(), GrWhite());
+}
 
-    ui_text(cx + SET_PAD, cy + 172, "Desktop", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, cx + SET_PAD, cy + SET_COLOR_Y + 4,
+static void
+draw_pop(const UiWindow *w)
+{
+    int x, y, pw, ph, i, iy, n;
+    GrColor fg, bg;
+
+    n = pop_count();
+    if (n < 1) {
+        return;
+    }
+    pop_rect(w, &x, &y, &pw, &ph);
+    ui_drop_shadow(x, y, pw, ph);
+    ui_fill_white(x, y, x + pw - 1, y + ph - 1);
+    GrBox(x, y, x + pw - 1, y + ph - 1, GrBlack());
+    for (i = 0; i < n; i++) {
+        iy = y + 1 + i * SET_POP_ROW;
+        if (i == g_pop_hilite) {
+            ui_fill_black(x + 1, iy, x + pw - 2, iy + SET_POP_ROW - 1);
+            fg = GrWhite();
+            bg = GrBlack();
+        } else {
+            fg = GrBlack();
+            bg = GrWhite();
+        }
+        ui_text(x + 8, iy + 1, pop_label(i), fg, bg);
+    }
+}
+
+static void
+draw_settings(UiWindow *w)
+{
+    SetLay L;
+    int i, bx, by, tw;
+    char ms[16];
+
+    set_lay(w, &L);
+    draw_group(L.gx, L.screen_y, L.gw, SET_SCREEN_H, "Screen");
+    draw_group(L.gx, L.mouse_y, L.gw, SET_MOUSE_H, "Mouse");
+    draw_group(L.gx, L.desk_y, L.gw, SET_DESK_H, "Desktop");
+
+    ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.res_y + 6,
+                 "Resolution", GrBlack(), GrWhite());
+    if (g_pop != POP_RES) {
+        ui_draw_button(L.res_x, L.res_y, SET_POP_W, UI_BTN_H,
+                       res_caption(), 0, 0);
+    }
+    ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.bpp_y + 6,
+                 "Colors", GrBlack(), GrWhite());
+    if (g_pop != POP_BPP) {
+        ui_draw_button(L.bpp_x, L.bpp_y, SET_POP_W, UI_BTN_H,
+                       bpp_caption(), 0, 0);
+    }
+
+    ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.speed_y + 4,
+                 "Speed", GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC8x8, L.slow_x, L.speed_y + 4,
+                 "Slow", GrBlack(), GrWhite());
+    draw_slider(L.speed_x, L.speed_y, g_draft.mouse);
+    ui_text_font(&GrFont_PC8x8, L.fast_x, L.speed_y + 4,
+                 "Fast", GrBlack(), GrWhite());
+
+    ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.dbl_y + 4,
+                 "Double-click", GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC8x8, L.slow_x, L.dbl_y + 4,
+                 "Slow", GrBlack(), GrWhite());
+    draw_slider(L.speed_x, L.dbl_y, dbl_index(g_draft.dblclick_ms));
+    ui_text_font(&GrFont_PC8x8, L.fast_x, L.dbl_y + 4,
+                 "Fast", GrBlack(), GrWhite());
+    sprintf(ms, "%d ms", g_draft.dblclick_ms);
+    ui_text_font(&GrFont_PC8x8, L.ms_x, L.dbl_y + 4, ms, GrBlack(), GrWhite());
+    draw_test(&L);
+
+    ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.color_y + 4,
                  "Color", GrBlack(), GrWhite());
     for (i = 0; i < 16; i++) {
-        draw_swatch(cx + SET_SWATCH_X + i * (SET_SW + SET_SW_GAP),
-                    cy + SET_COLOR_Y, SET_SW, SET_SW,
-                    i, -1, i == g_draft.color);
+        draw_swatch(L.color_x + i * (SET_SW + SET_SW_GAP), L.color_y,
+                    SET_SW, SET_SW, i, -1, i == g_draft.color);
     }
-    ui_text_font(&GrFont_PC8x8, cx + SET_PAD, cy + SET_PAT_Y + 4,
+    ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.pat_y + 4,
                  "Pattern", GrBlack(), GrWhite());
     for (i = 0; i < UI_DESK_PATTERNS; i++) {
-        draw_swatch(cx + SET_SWATCH_X + i * (SET_PW + SET_PG),
-                    cy + SET_PAT_Y, SET_PW, SET_PH,
-                    g_draft.color, i, i == g_draft.pattern);
+        draw_swatch(L.pat_x + i * (SET_PW + SET_PG), L.pat_y,
+                    SET_PW, SET_PH, g_draft.color, i, i == g_draft.pattern);
     }
-    ui_text_font(&GrFont_PC8x8, cx + SET_PAD, cy + SET_PREVIEW_Y + 14,
+    tw = font8_w("Preview");
+    ui_text_font(&GrFont_PC8x8, L.prev_x + (SET_PREV - tw) / 2, L.prev_y - 12,
                  "Preview", GrBlack(), GrWhite());
-    x = cx + SET_SWATCH_X;
-    y = cy + SET_PREVIEW_Y;
-    patterns_preview(x, y, x + SET_PREVIEW_W - 1, y + SET_PREVIEW_H - 1,
-                     g_draft.color, g_draft.pattern);
-    GrBox(x, y, x + SET_PREVIEW_W - 1, y + SET_PREVIEW_H - 1, GrBlack());
+    draw_preview(L.prev_x, L.prev_y);
 
-    draw_check(cx + SET_PAD, cy + SET_SEC_Y + 1, g_draft.seconds);
-    ui_text(cx + SET_PAD + SET_BOX + 8, cy + SET_SEC_Y,
-            "Show seconds", GrBlack(), GrWhite());
+    draw_check(L.sec_x, L.sec_y + 1, g_draft.seconds);
+    ui_text(L.sec_x + SET_BOX + 8, L.sec_y, "Show seconds", GrBlack(), GrWhite());
 
     btn_rect(w, 0, &bx, &by);
-    GrLine(cx, by - 8, cx + cw - 1, by - 8, GrBlack());
+    GrLine(L.cx, by - 8, L.cx + L.cw - 1, by - 8, GrBlack());
     ui_draw_button(bx, by, UI_BTN_W, UI_BTN_H, "OK",
                    g_hit == HIT_OK && g_over, 1);
     btn_rect(w, 1, &bx, &by);
@@ -403,6 +620,10 @@ draw_settings(UiWindow *w)
     btn_rect(w, 2, &bx, &by);
     ui_draw_button(bx, by, UI_BTN_W, UI_BTN_H, "Apply",
                    g_hit == HIT_APPLY && g_over, 0);
+
+    if (g_pop != POP_NONE) {
+        draw_pop(w);
+    }
 }
 
 static void
@@ -436,6 +657,10 @@ load_draft_from_live(void)
     g_sample_t = 0;
     g_hit = HIT_NONE;
     g_over = 0;
+    g_pop = POP_NONE;
+    g_pop_hilite = -1;
+    g_pop_arm = 0;
+    g_pop_skip = 0;
 }
 
 static void
@@ -514,27 +739,153 @@ commit_draft(void)
 }
 
 static void
+pop_close(UiWindow *w)
+{
+    g_pop = POP_NONE;
+    g_pop_hilite = -1;
+    g_pop_arm = 0;
+    g_pop_skip = 0;
+    if (w != NULL) {
+        w->pop_open = 0;
+    }
+    ui_mark_dirty();
+}
+
+static void
+pop_choose(UiWindow *w, int row)
+{
+    int n;
+
+    n = pop_count();
+    if (row < 0 || row >= n) {
+        pop_close(w);
+        return;
+    }
+    if (g_pop == POP_RES) {
+        g_draft.width = k_res_w[row];
+        g_draft.height = k_res_h[row];
+    } else if (g_pop == POP_BPP) {
+        g_draft.bpp = k_bpp[row];
+    }
+    pop_close(w);
+}
+
+static void
+open_pop(UiWindow *w, int which)
+{
+    UiState *ui;
+
+    g_pop = which;
+    g_pop_hilite = -1;
+    g_pop_arm = 1;
+    g_pop_skip = 1;
+    g_hit = HIT_NONE;
+    g_over = 0;
+    if (w != NULL) {
+        w->pop_open = 1;
+    }
+    ui = ui_get();
+    ui->tracking = UI_TRACK_BTN;
+    ui->track_win = win_index(w);
+    ui_mark_dirty();
+}
+
+static int
+pop_key(UiWindow *w, long k)
+{
+    int n, next;
+
+    g_pop_arm = 0;
+    g_pop_skip = 0;
+    n = pop_count();
+    if (k == GrKey_Escape || k == 27) {
+        pop_close(w);
+        return 1;
+    }
+    if (k == GrKey_Up || k == GrKey_Down || k == GrKey_Home || k == GrKey_End) {
+        if (n < 1) {
+            return 1;
+        }
+        if (k == GrKey_Home) {
+            next = 0;
+        } else if (k == GrKey_End) {
+            next = n - 1;
+        } else if (k == GrKey_Up) {
+            next = (g_pop_hilite < 0) ? n - 1 : g_pop_hilite - 1;
+        } else {
+            next = (g_pop_hilite < 0) ? 0 : g_pop_hilite + 1;
+        }
+        if (next < 0) {
+            next = 0;
+        }
+        if (next >= n) {
+            next = n - 1;
+        }
+        if (next != g_pop_hilite) {
+            g_pop_hilite = next;
+            ui_mark_dirty();
+        }
+        return 1;
+    }
+    if (k == GrKey_Return || k == '\n' || k == '\r') {
+        if (g_pop_hilite >= 0) {
+            pop_choose(w, g_pop_hilite);
+        }
+        return 1;
+    }
+    return 1;
+}
+
+static void
+settings_pop_dismiss(UiWindow *w)
+{
+    pop_close(w);
+}
+
+static void
 on_press(UiWindow *w, int mx, int my, long t)
 {
     UiState *ui;
-    int idx, hit, v, tx, ty;
+    SetLay L;
+    int idx, hit, v, row;
+
+    if (g_pop != POP_NONE) {
+        row = pop_row_at(w, mx, my);
+        if (row >= 0) {
+            g_pop_hilite = row;
+            g_pop_arm = 1;
+            g_pop_skip = 0;
+            g_hit = HIT_NONE;
+            ui = ui_get();
+            ui->tracking = UI_TRACK_BTN;
+            ui->track_win = win_index(w);
+            ui_mark_dirty();
+            return;
+        }
+        pop_close(w);
+        return;
+    }
 
     hit = hit_test(w, mx, my, &idx);
     if (hit == HIT_NONE) {
         return;
     }
+    if (hit == HIT_RES) {
+        open_pop(w, POP_RES);
+        return;
+    }
+    if (hit == HIT_BPP) {
+        open_pop(w, POP_BPP);
+        return;
+    }
+
     g_hit = hit;
     g_over = 1;
     ui = ui_get();
     ui->tracking = UI_TRACK_BTN;
     ui->track_win = win_index(w);
 
-    if (hit == HIT_RES && idx >= 0 && idx < 3) {
-        g_draft.width = k_res_w[idx];
-        g_draft.height = k_res_h[idx];
-    } else if (hit == HIT_BPP && idx >= 0 && idx < 4) {
-        g_draft.bpp = k_bpp[idx];
-    } else if (hit == HIT_COLOR) {
+    if (hit == HIT_COLOR) {
         g_draft.color = idx;
     } else if (hit == HIT_PAT) {
         g_draft.pattern = idx;
@@ -542,9 +893,8 @@ on_press(UiWindow *w, int mx, int my, long t)
         g_draft.seconds = g_draft.seconds ? 0 : 1;
         clock_from_draft();
     } else if (hit == HIT_SPEED || hit == HIT_DBL) {
-        track_rect(w, hit == HIT_SPEED ? SET_SPEED_Y : SET_DBL_Y, &tx, &ty);
-        (void)ty;
-        v = slider_value(mx, tx);
+        set_lay(w, &L);
+        v = slider_value(mx, L.speed_x);
         if (hit == HIT_SPEED) {
             g_draft.mouse = v;
         } else {
@@ -559,12 +909,25 @@ on_press(UiWindow *w, int mx, int my, long t)
 static void
 on_move(UiWindow *w, int mx, int my)
 {
-    int idx, hit, v, tx, ty;
+    SetLay L;
+    int idx, hit, v, row;
 
+    if (g_pop != POP_NONE) {
+        set_lay(w, &L);
+        row = pop_row_at(w, mx, my);
+        if (g_pop_skip
+            && (row == 0 || hit_pop_btn(&L, mx, my, g_pop))) {
+            row = -1;
+        }
+        if (row != g_pop_hilite) {
+            g_pop_hilite = row;
+            ui_mark_dirty();
+        }
+        return;
+    }
     if (g_hit == HIT_SPEED || g_hit == HIT_DBL) {
-        track_rect(w, g_hit == HIT_SPEED ? SET_SPEED_Y : SET_DBL_Y, &tx, &ty);
-        (void)ty;
-        v = slider_value(mx, tx);
+        set_lay(w, &L);
+        v = slider_value(mx, L.speed_x);
         if (g_hit == HIT_SPEED) {
             g_draft.mouse = v;
         } else {
@@ -583,7 +946,31 @@ on_move(UiWindow *w, int mx, int my)
 static void
 on_release(UiWindow *w, int mx, int my)
 {
-    int idx, hit, which;
+    SetLay L;
+    int idx, hit, which, row, on_btn;
+
+    if (g_pop != POP_NONE && g_pop_arm) {
+        set_lay(w, &L);
+        row = pop_row_at(w, mx, my);
+        on_btn = hit_pop_btn(&L, mx, my, g_pop);
+        g_pop_arm = 0;
+        if (g_pop_skip) {
+            g_pop_skip = 0;
+            if (!on_btn && row > 0) {
+                pop_choose(w, row);
+            } else if (!on_btn && row < 0) {
+                pop_close(w);
+            }
+        } else if (row >= 0) {
+            pop_choose(w, row);
+        } else {
+            pop_close(w);
+        }
+        g_hit = HIT_NONE;
+        g_over = 0;
+        ui_mark_dirty();
+        return;
+    }
 
     which = g_hit;
     g_hit = HIT_NONE;
@@ -608,6 +995,10 @@ static int
 settings_event(UiWindow *w, GrEvent *ev)
 {
     if (ev->type == GREV_KEY) {
+        if (g_pop != POP_NONE) {
+            pop_key(w, ev->p1);
+            return 1;
+        }
         if (ev->p1 == GrKey_Escape || ev->p1 == 27) {
             close_settings(w);
             return 1;
@@ -638,9 +1029,9 @@ settings_event(UiWindow *w, GrEvent *ev)
 static int
 settings_close(UiWindow *w)
 {
-    (void)w;
     g_hit = HIT_NONE;
     g_over = 0;
+    pop_close(w);
     clock_from_saved();
     return 1;
 }
@@ -650,6 +1041,7 @@ close_settings(UiWindow *w)
 {
     g_hit = HIT_NONE;
     g_over = 0;
+    pop_close(w);
     clock_from_saved();
     ui_window_destroy(win_index(w));
 }
@@ -701,5 +1093,7 @@ app_settings(void)
     w->draw_content = draw_settings;
     w->event_content = settings_event;
     w->close_query = settings_close;
+    w->pop_open = 0;
+    w->pop_dismiss = settings_pop_dismiss;
     ui_mark_dirty();
 }

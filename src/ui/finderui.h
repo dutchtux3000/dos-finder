@@ -87,6 +87,10 @@ struct UiWindow {
     void (*draw_content)(UiWindow *w);
     int  (*event_content)(UiWindow *w, GrEvent *ev);
     int  (*close_query)(UiWindow *w);
+    /* Sticky popup. While set, idle mouse moves reach event_content
+     * and a click outside the window calls pop_dismiss. */
+    int pop_open;
+    void (*pop_dismiss)(UiWindow *w);
 };
 
 typedef struct {
@@ -235,6 +239,8 @@ int  ui_hit_growbox(const UiWindow *w, int x, int y);
 int  ui_hit_title(const UiWindow *w, int x, int y);
 void ui_window_zoom_toggle(UiWindow *w);
 void ui_window_unzoom_for_drag(UiWindow *w, int mx, int my);
+/* Close every window popup. Safe when none is open. */
+void ui_dismiss_popups(void);
 
 void ui_draw_desktop_layer(void);
 void ui_draw_windows(void);

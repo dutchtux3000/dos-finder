@@ -292,6 +292,25 @@ ui_window_create(UiWindowKind kind, const char *title,
 }
 
 void
+ui_dismiss_popups(void)
+{
+    UiState *ui;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use || !ui->windows[i].pop_open) {
+            continue;
+        }
+        if (ui->windows[i].pop_dismiss != NULL) {
+            ui->windows[i].pop_dismiss(&ui->windows[i]);
+        } else {
+            ui->windows[i].pop_open = 0;
+        }
+    }
+}
+
+void
 ui_clamp_windows(void)
 {
     UiState *ui;
