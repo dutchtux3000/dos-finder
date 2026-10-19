@@ -97,19 +97,6 @@ plat_init_ex(const char *dosroot)
     if (join2(tmp, (int)sizeof(tmp), g_sandbox, "C/SYSTOOLS") == 0) {
         mkdir(tmp, 0755);
     }
-    if (join2(tmp, (int)sizeof(tmp), g_sandbox, "C/WELCOME.TXT") == 0) {
-        ensure_file(tmp,
-            "Welcome to DOS Finder!\r\n"
-            "\r\n"
-            "A 32-bit DPMI file manager for DOS, with a\r\n"
-            "desktop inspired by classic Macintosh System 6.\r\n"
-            "\r\n"
-            "Tips\r\n"
-            "- This file lives on volume C: (Linux: dosroot/C).\r\n"
-            "- Drag icons onto folders to move or copy them.\r\n"
-            "- Use Ctrl as Command. Alt opens the menus.\r\n"
-            "- Save writes CRLF so the file round-trips to DOS.\r\n");
-    }
     if (join2(tmp, (int)sizeof(tmp), g_sandbox, "C.VOL") == 0) {
         ensure_file(tmp, "MS-DOS\r\n");
     }

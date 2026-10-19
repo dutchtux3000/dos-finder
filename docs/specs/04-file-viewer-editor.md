@@ -15,23 +15,86 @@ Not a second EXE. When a document window is frontmost the menu bar is **File + E
 - Both scrollbars always drawn (inactive = white track, no thumb).
 - Zoom box on the title bar (same as folder windows): click to fill the screen below the menu bar with a 2 px margin; click again to restore the previous size.
 
-## Fixture `dosroot/C/WELCOME.TXT`
+## Fixture `assets/WELCOME.TXT`
 
-- **Original** project copy. Do **not** ship the Infinite Macintosh paragraph visible in `Text Editor Or Viewer.png` (copyright).
+- Tracked project copy. Do **not** ship the Infinite Macintosh paragraph visible in `Text Editor Or Viewer.png` (copyright).
 - Hard-wrapped **≤52 columns**, **CRLF**.
-- Design’s boxed text (already ≤51 characters) is the normative content.
+- The build copies it to `dosroot/C/WELCOME.TXT` and `dosroot/C/DESKTOP/WELCOME.TXT`. `dosroot/C` is gitignored.
+- Design’s boxed text is the normative content.
 
 ```
-Welcome to DOS Finder!
+# Welcome to DOS Finder
 
-A 32-bit DPMI file manager for DOS, with a
-desktop inspired by classic Macintosh System 6.
+DOS Finder is a file manager for DOS. Disks,
+folders, and files sit on a desktop of overlapping
+windows, in the style of classic System 6.
 
-Tips
-- This file lives on volume C: (Linux: dosroot/C).
-- Drag icons onto folders to move or copy them.
-- Use Ctrl as Command. Alt opens the menus.
-- Save writes CRLF so the file round-trips to DOS.
+Double-click this file to read it. Close the
+window with the box at the left of the title, or
+choose File, Close (Ctrl+W).
+
+## Desktop
+
+The icons on the right are your disks. Open one
+to see its files. Files you keep on the desktop
+live in the Desktop folder next to the program.
+
+- Drag a file onto a folder on the same disk to
+  move it. Drag it to another disk to copy it.
+- Hold Ctrl as you drop to force a copy.
+- Drop a file on the Trash to delete it.
+- Drop a file on an empty part of the desktop
+  to keep it there.
+- Arrow keys move the selection. Shift adds
+  more. Enter opens it. Esc clears it.
+
+## Menus
+
+- Click a menu title. It stays open until you
+  pick an item, click elsewhere, or press Esc.
+- Alt opens the DF menu. Ctrl+Q quits.
+
+## Files
+
+- **New Folder** (Ctrl+N) asks for a name, then
+  makes that folder.
+- **New text file** opens an empty document.
+- **Open** (Ctrl+O) opens the selection, or asks
+  you to choose a file.
+- Double-click a folder to open it.
+- Double-click a text file to edit it.
+- **Get Info** (Ctrl+I) shows the size, the
+  dates, and the DOS attributes.
+- **Duplicate** (Ctrl+D) copies the selection.
+- **Rename** (Ctrl+R) asks for a new 8.3 name.
+- The Delete key deletes after you confirm.
+
+## Edit
+
+Cut, Copy, and Paste are Ctrl+X, Ctrl+C, and
+Ctrl+V.
+
+- On the desktop or in a folder they act on
+  files. Paste puts them in the front folder,
+  or on the desktop when that is in front.
+- In a document the same keys cut and copy text.
+
+## View
+
+- **by Icon** shows icons.
+- **by Name**, **by Size**, **by Kind**, or
+  **by Date** shows a sorted list.
+
+## Saving
+
+- **Save** (Ctrl+S) writes the document.
+- **Save As** asks for a short name such as
+  NOTE.TXT.
+
+## Settings
+
+**DF, Settings** changes the screen size, the
+mouse, and the desktop pattern.
 ```
 
 ## Load / save

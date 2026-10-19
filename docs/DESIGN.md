@@ -99,7 +99,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 11. **Editor is in-process.** Not a second EXE. When a document window is frontmost the menu bar swaps to File + Edit (as in `Text Editor Or Viewer.png`); when a folder/desktop is frontmost it is File/Edit/View/Special. Rationale: launching a second DPMI image from DJGPP is possible (`spawn`) but blows the v1 memory budget and splits the UI toolkit.
 
-12. **Editor wrap.** Default **off** (TeachText/SimpleText): horizontal scrollbar is real. Default document window is **440×280** outer (`content width = 440 − 2×UI_FRAME − UI_SCROLL_W = 422` px → **52** columns of `PC8x14` at 8 px). `dosroot/C/WELCOME.TXT` is **original** project copy, hard-wrapped to **≤52 columns** with CRLF, so wrap-off shows idle h-track (no thumb) like `Text Editor Or Viewer.png`. Do **not** ship the Infinite Macintosh welcome paragraph visible in that PNG (copyright). Both scrollbars are always drawn as chrome (inactive track = white, no thumb). View → Wrap is a follow-up, not v1. Rationale: TeachText semantics; the screenshot’s “wrapped” look is hard line breaks, not a wrap flag. 440 px outer matches that screenshot better than a 70-col / ~578 px window.
+12. **Editor wrap.** Default **off** (TeachText/SimpleText): horizontal scrollbar is real. Default document window is **440×280** outer (`content width = 440 − 2×UI_FRAME − UI_SCROLL_W = 422` px → **52** columns of `PC8x14` at 8 px). `assets/WELCOME.TXT` is the tracked project copy, hard-wrapped to **≤52 columns** with CRLF. The build copies it to `dosroot/C/WELCOME.TXT` and `dosroot/C/DESKTOP/WELCOME.TXT`, so wrap-off shows idle h-track (no thumb) like `Text Editor Or Viewer.png`. Do **not** ship the Infinite Macintosh welcome paragraph visible in that PNG (copyright). Both scrollbars are always drawn as chrome (inactive track = white, no thumb). View → Wrap is a follow-up, not v1. Rationale: TeachText semantics; the screenshot’s “wrapped” look is hard line breaks, not a wrap flag. 440 px outer matches that screenshot better than a 70-col / ~578 px window.
 
 13. **JPEG/PNG/zlib off.** `HAVE_LIBJPEG=n`, `HAVE_LIBPNG=n`, `NEED_ZLIB=n` in the MGRX `makedefs.grx` we generate. Icons are 16-color PNGs under `gfx/icons/`, baked to C by `scripts/png2icon.py`. The program does not decode PNG. Rationale: user request; also drops host/DOS third-party libs.
 
@@ -348,10 +348,12 @@ dos-finder/
 │   └── README                        # “bootstrap fills mgrx-1.5.1/; do not commit the tarball”
 ├── tools/
 │   └── README                        # “bootstrap fills djgpp/ and cwsdpmi/; do not commit”
+├── assets/
+│   └── WELCOME.TXT                   # tracked guide, ≤52-col CRLF; copied into dosroot at build
 ├── dosroot/
 │   ├── README                        # sandbox policy
 │   └── C/
-│       ├── WELCOME.TXT               # original project copy, ≤52-col CRLF; NOT Infinite Mac text
+│       ├── WELCOME.TXT               # build copy of assets/WELCOME.TXT (dosroot/C is gitignored)
 │       └── SYSTOOLS/                 # empty fixture folder
 ├── tests/
 │   ├── fs_test.c                     # host-side copy/move/delete/sandbox tests (no MGRX)
@@ -1261,16 +1263,78 @@ flowchart LR
 **`WELCOME.TXT` fixture (original, not the PNG’s Infinite Macintosh paragraph), hard-wrapped ≤52 cols, CRLF:**
 
 ```
-Welcome to DOS Finder!
+# Welcome to DOS Finder
 
-A 32-bit DPMI file manager for DOS, with a
-desktop inspired by classic Macintosh System 6.
+DOS Finder is a file manager for DOS. Disks,
+folders, and files sit on a desktop of overlapping
+windows, in the style of classic System 6.
 
-Tips
-- This file lives on volume C: (Linux: dosroot/C).
-- Drag icons onto folders to move or copy them.
-- Use Ctrl as Command. Alt opens the menus.
-- Save writes CRLF so the file round-trips to DOS.
+Double-click this file to read it. Close the
+window with the box at the left of the title, or
+choose File, Close (Ctrl+W).
+
+## Desktop
+
+The icons on the right are your disks. Open one
+to see its files. Files you keep on the desktop
+live in the Desktop folder next to the program.
+
+- Drag a file onto a folder on the same disk to
+  move it. Drag it to another disk to copy it.
+- Hold Ctrl as you drop to force a copy.
+- Drop a file on the Trash to delete it.
+- Drop a file on an empty part of the desktop
+  to keep it there.
+- Arrow keys move the selection. Shift adds
+  more. Enter opens it. Esc clears it.
+
+## Menus
+
+- Click a menu title. It stays open until you
+  pick an item, click elsewhere, or press Esc.
+- Alt opens the DF menu. Ctrl+Q quits.
+
+## Files
+
+- **New Folder** (Ctrl+N) asks for a name, then
+  makes that folder.
+- **New text file** opens an empty document.
+- **Open** (Ctrl+O) opens the selection, or asks
+  you to choose a file.
+- Double-click a folder to open it.
+- Double-click a text file to edit it.
+- **Get Info** (Ctrl+I) shows the size, the
+  dates, and the DOS attributes.
+- **Duplicate** (Ctrl+D) copies the selection.
+- **Rename** (Ctrl+R) asks for a new 8.3 name.
+- The Delete key deletes after you confirm.
+
+## Edit
+
+Cut, Copy, and Paste are Ctrl+X, Ctrl+C, and
+Ctrl+V.
+
+- On the desktop or in a folder they act on
+  files. Paste puts them in the front folder,
+  or on the desktop when that is in front.
+- In a document the same keys cut and copy text.
+
+## View
+
+- **by Icon** shows icons.
+- **by Name**, **by Size**, **by Kind**, or
+  **by Date** shows a sorted list.
+
+## Saving
+
+- **Save** (Ctrl+S) writes the document.
+- **Save As** asks for a short name such as
+  NOTE.TXT.
+
+## Settings
+
+**DF, Settings** changes the screen size, the
+mouse, and the desktop pattern.
 ```
 - Binary sniff: if a `'\0'` appears in the first `min(512, len)` bytes → not text.
 - Cap: `min(512 KiB, plat_mem_remaining() / 4)`. Alert if the file is larger; do not load a prefix (avoids silent truncation).

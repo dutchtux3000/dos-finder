@@ -121,6 +121,12 @@ DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(DOS_SRCS))
 UITEST_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(UITEST_LINUX_SRCS))
 UITEST_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(UITEST_DOS_SRCS))
 
+# dosroot/C is gitignored. This tracked file is copied next to the
+# program and onto the desktop when the application is built.
+WELCOME_SRC  := $(ROOT)/assets/WELCOME.TXT
+WELCOME_C    := $(ROOT)/dosroot/C/WELCOME.TXT
+WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
+
 .PHONY: all bootstrap bootstrap-djgpp hello-linux hello-dos linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-editor fix-icons \
@@ -201,11 +207,19 @@ $(ROOT)/build/dos/%.o: src/%.c
 -include $(UITEST_LINUX_OBJS:.o=.d)
 -include $(UITEST_DOS_OBJS:.o=.d)
 
-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LINUX_OBJS)
+$(WELCOME_C): $(WELCOME_SRC)
+	mkdir -p $(dir $@)
+	cp $(WELCOME_SRC) $@
+
+$(WELCOME_DESK): $(WELCOME_SRC)
+	mkdir -p $(dir $@)
+	cp $(WELCOME_SRC) $@
+
+linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LINUX_OBJS) $(WELCOME_C) $(WELCOME_DESK)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(DOS_OBJS)
+dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(DOS_OBJS) $(WELCOME_C) $(WELCOME_DESK)
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 
@@ -226,7 +240,7 @@ run-linux: linux
 run-dosbox: dos
 	$(ROOT)/scripts/run-dosbox.sh $(ARGS)
 
-test-fs: bin
+test-fs: bin $(WELCOME_C) $(WELCOME_DESK)
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/fs_test $(FS_TEST_SRCS)
 	$(ROOT)/bin/fs_test
 

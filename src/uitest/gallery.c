@@ -46,6 +46,7 @@ enum {
     G_FOLDER,
     G_DOC,
     G_WIDGETS,
+    G_CONTROLS,
     G_STACK,
     G_FOLDER_CAP,
     G_WIN_CAP,
@@ -57,6 +58,79 @@ static int g_quit;
 static int g_check;
 static char g_status[96];
 static char g_doc[240];
+
+/* Controls window. Same pieces as Finder Settings and the Info
+ * attribute group: framed title, checkbox, slider, sticky list,
+ * 8.3 field, swatches, preview, pressed scroll arrows, test square. */
+#define CTL_WIN_W      600
+#define CTL_WIN_H      420
+#define CTL_BOX        12
+#define CTL_TRACK_W    120
+#define CTL_SLIDER_N   8
+#define CTL_POP_W      160
+#define CTL_POP_ROW    16
+#define CTL_POP_N      4
+#define CTL_SW         16
+#define CTL_SW_GAP     3
+#define CTL_PW         28
+#define CTL_PH         16
+#define CTL_PG         4
+#define CTL_PREV       64
+#define CTL_BAR        7
+#define CTL_SQUARE     44
+#define CTL_SCROLL_H   56
+
+enum {
+    CTL_NONE = 0,
+    CTL_CHECK,
+    CTL_SLIDER,
+    CTL_POP,
+    CTL_FIELD,
+    CTL_COLOR,
+    CTL_PAT,
+    CTL_TEST
+};
+
+static const char *g_ctl_items[CTL_POP_N] = {
+    "Folder", "Document", "Picture", "Archive"
+};
+
+static int g_ctl_on;
+static int g_ctl_value;
+static int g_ctl_choice;
+static int g_ctl_color;
+static int g_ctl_pat;
+static int g_ctl_sample;
+static long g_ctl_sample_t;
+static int g_ctl_sample_x;
+static int g_ctl_sample_y;
+static int g_ctl_hit;
+static int g_ctl_over;
+static int g_ctl_pop;
+static int g_ctl_hilite;
+static int g_ctl_arm;
+static int g_ctl_skip;
+static char g_ctl_text[UI_FIELD_N];
+static UiTextField g_ctl_field;
+
+typedef struct {
+    int check_x, check_y, check_w, check_h;
+    int box_x[3], box_y;
+    int slide_x, slide_y, slide_w, slide_h;
+    int track_x, track_y;
+    int list_x, list_y, list_w, list_h;
+    int pop_x, pop_y;
+    int field_x, field_y, field_w, field_h;
+    int field_gx, field_gy, field_gw, field_gh;
+    int desk_x, desk_y, desk_w, desk_h;
+    int color_x, color_y;
+    int pat_x, pat_y;
+    int prev_x, prev_y;
+    int arrow_x, arrow_y, arrow_w, arrow_h;
+    int bar_x[3], bar_y, bar_h;
+    int test_gx, test_gy, test_gw, test_gh;
+    int test_x, test_y;
+} CtlLay;
 
 static const char *g_guide_lines[] = {
     "Call each piece from the menus.",
@@ -75,11 +149,17 @@ static const char *g_guide_lines[] = {
     "Progress: Discover, Copy, or both.",
     "Esc or Cancel stops the demo.",
     "",
-    "Folder, document, and widgets.",
-    "Drag a title. Zoom, grow, scroll.",
+    "Folder, document, widgets, and",
+    "controls. Drag a title. Zoom,",
+    "grow, and scroll a window.",
     "Click in a folder for a marquee.",
     "Document shows the I-beam. Type",
     "there. Backspace deletes.",
+    "",
+    "Controls: checkbox, slider, list,",
+    "text field, swatches, preview,",
+    "scroll arrows, and a double-click",
+    "square.",
     "",
     "Folder cap and Window cap open",
     "windows until the alert.",
@@ -482,6 +562,767 @@ open_widgets(void)
                 draw_widgets, NULL, 520, 340, "buttons, icons, fills");
 }
 
+static void
+ctl_lay(const UiWindow *w, CtlLay *L)
+{
+    int cx, cy, cw, ch;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cw;
+    (void)ch;
+
+    L->check_x = cx + 12;
+    L->check_y = cy + 14;
+    L->check_w = 280;
+    L->check_h = 80;
+    L->box_y = L->check_y + 36;
+    L->box_x[0] = L->check_x + 16;
+    L->box_x[1] = L->check_x + 104;
+    L->box_x[2] = L->check_x + 192;
+
+    L->slide_x = cx + 304;
+    L->slide_y = cy + 14;
+    L->slide_w = 284;
+    L->slide_h = 80;
+    L->track_x = L->slide_x + 48;
+    L->track_y = L->slide_y + 32;
+
+    L->list_x = cx + 12;
+    L->list_y = cy + 102;
+    L->list_w = 280;
+    L->list_h = 76;
+    L->pop_x = L->list_x + 16;
+    L->pop_y = L->list_y + 28;
+
+    L->field_gx = cx + 304;
+    L->field_gy = cy + 102;
+    L->field_gw = 284;
+    L->field_gh = 76;
+    L->field_x = L->field_gx + 16;
+    L->field_y = L->field_gy + 30;
+    L->field_w = 168;
+    L->field_h = UI_FIELD_H;
+
+    L->desk_x = cx + 12;
+    L->desk_y = cy + 206;
+    L->desk_w = 576;
+    L->desk_h = 104;
+    L->color_x = L->desk_x + 64;
+    L->color_y = L->desk_y + 22;
+    L->pat_x = L->color_x;
+    L->pat_y = L->desk_y + 56;
+    L->prev_x = L->desk_x + L->desk_w - 16 - CTL_PREV;
+    L->prev_y = L->desk_y + 22;
+
+    L->arrow_x = cx + 12;
+    L->arrow_y = cy + 318;
+    L->arrow_w = 250;
+    L->arrow_h = 80;
+    L->bar_h = CTL_SCROLL_H;
+    L->bar_y = L->arrow_y + 8;
+    L->bar_x[0] = L->arrow_x + 16;
+    L->bar_x[1] = L->arrow_x + 88;
+    L->bar_x[2] = L->arrow_x + 160;
+
+    L->test_gx = cx + 274;
+    L->test_gy = cy + 318;
+    L->test_gw = 314;
+    L->test_gh = 80;
+    L->test_x = L->test_gx + 16;
+    L->test_y = L->test_gy + 14;
+}
+
+static int
+ctl_font8(const char *s)
+{
+    if (s == NULL) {
+        return 0;
+    }
+    return GrFontStringWidth(&GrFont_PC8x8, s, (int)strlen(s), GR_BYTE_TEXT);
+}
+
+static void
+ctl_draw_group(int x, int y, int w, int h, const char *title)
+{
+    int tw, tx;
+
+    GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
+    tw = ui_text_width(title);
+    tx = x + 10;
+    ui_fill_white(tx - 4, y, tx + tw + 3, y);
+    ui_text(tx, y - 7, title, GrBlack(), GrWhite());
+}
+
+static void
+ctl_draw_check(int x, int y, int on, int down)
+{
+    GrColor ink;
+
+    if (down) {
+        ui_fill_black(x, y, x + CTL_BOX - 1, y + CTL_BOX - 1);
+        ink = GrWhite();
+    } else {
+        ui_fill_white(x, y, x + CTL_BOX - 1, y + CTL_BOX - 1);
+        ink = GrBlack();
+    }
+    GrBox(x, y, x + CTL_BOX - 1, y + CTL_BOX - 1, GrBlack());
+    if (on) {
+        GrLine(x + 2, y + 2, x + CTL_BOX - 3, y + CTL_BOX - 3, ink);
+        GrLine(x + CTL_BOX - 3, y + 2, x + 2, y + CTL_BOX - 3, ink);
+    }
+}
+
+static int
+ctl_thumb_x(int track_x, int value)
+{
+    int span;
+
+    if (value < 0) {
+        value = 0;
+    }
+    if (value > CTL_SLIDER_N) {
+        value = CTL_SLIDER_N;
+    }
+    span = CTL_TRACK_W - 11;
+    if (span < 1) {
+        return track_x;
+    }
+    return track_x + (value * span) / CTL_SLIDER_N;
+}
+
+static int
+ctl_slider_value(int mx, int track_x)
+{
+    int span, v;
+
+    span = CTL_TRACK_W - 11;
+    if (span < 1) {
+        return 0;
+    }
+    v = ((mx - track_x - 5) * CTL_SLIDER_N + span / 2) / span;
+    if (v < 0) {
+        v = 0;
+    }
+    if (v > CTL_SLIDER_N) {
+        v = CTL_SLIDER_N;
+    }
+    return v;
+}
+
+static void
+ctl_draw_slider(int x, int y, int value)
+{
+    int tx;
+
+    GrLine(x, y + 10, x + CTL_TRACK_W - 1, y + 10, GrBlack());
+    tx = ctl_thumb_x(x, value);
+    ui_fill_white(tx, y + 2, tx + 10, y + 17);
+    GrBox(tx, y + 2, tx + 10, y + 17, GrBlack());
+}
+
+static void
+ctl_draw_swatch(int x, int y, int w, int h, int color, int pat, int selected)
+{
+    if (selected) {
+        GrBox(x - 2, y - 2, x + w + 1, y + h + 1, GrBlack());
+    }
+    if (pat < 0) {
+        GrFilledBox(x + 1, y + 1, x + w - 2, y + h - 2, icons_ega(color));
+    } else {
+        patterns_preview(x + 1, y + 1, x + w - 2, y + h - 2, color, pat);
+    }
+    GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
+}
+
+static void
+ctl_draw_preview(int x, int y)
+{
+    patterns_preview(x + 1, y + 1, x + CTL_PREV - 2, y + CTL_PREV - 2,
+                     g_ctl_color, g_ctl_pat);
+    ui_fill_white(x + 1, y + 1, x + CTL_PREV - 2, y + CTL_BAR - 1);
+    GrLine(x + 1, y + CTL_BAR, x + CTL_PREV - 2, y + CTL_BAR, GrBlack());
+    GrBox(x, y, x + CTL_PREV - 1, y + CTL_PREV - 1, GrBlack());
+}
+
+static void
+ctl_draw_test(const CtlLay *L)
+{
+    const char *result;
+    int tw;
+    GrColor fg, bg;
+
+    if (g_ctl_sample == 2) {
+        ui_fill_black(L->test_x, L->test_y,
+                      L->test_x + CTL_SQUARE - 1, L->test_y + CTL_SQUARE - 1);
+        fg = GrWhite();
+        bg = GrBlack();
+        result = "Double-click";
+    } else {
+        ui_fill_white(L->test_x, L->test_y,
+                      L->test_x + CTL_SQUARE - 1, L->test_y + CTL_SQUARE - 1);
+        fg = GrBlack();
+        bg = GrWhite();
+        result = (g_ctl_sample == 1) ? "Click" : "Click twice";
+    }
+    GrBox(L->test_x, L->test_y,
+          L->test_x + CTL_SQUARE - 1, L->test_y + CTL_SQUARE - 1, GrBlack());
+    tw = ctl_font8("Test");
+    ui_text_font(&GrFont_PC8x8,
+                 L->test_x + (CTL_SQUARE - tw) / 2,
+                 L->test_y + (CTL_SQUARE - 8) / 2,
+                 "Test", fg, bg);
+    ui_text_font(&GrFont_PC8x8,
+                 L->test_x + CTL_SQUARE + 10,
+                 L->test_y + (CTL_SQUARE - 8) / 2,
+                 result, GrBlack(), GrWhite());
+}
+
+static int
+ctl_pop_count(void)
+{
+    return g_ctl_pop ? CTL_POP_N : 0;
+}
+
+static void
+ctl_pop_rect(const CtlLay *L, int *x, int *y, int *pw, int *ph)
+{
+    *x = L->pop_x;
+    *y = L->pop_y;
+    *pw = CTL_POP_W;
+    *ph = CTL_POP_N * CTL_POP_ROW + 2;
+}
+
+static int
+ctl_pop_row(const CtlLay *L, int mx, int my)
+{
+    int x, y, pw, ph, row;
+
+    if (!g_ctl_pop) {
+        return -1;
+    }
+    ctl_pop_rect(L, &x, &y, &pw, &ph);
+    if (!ui_in_rect(mx, my, x, y, pw, ph)) {
+        return -1;
+    }
+    row = (my - (y + 1)) / CTL_POP_ROW;
+    if (row < 0 || row >= CTL_POP_N) {
+        return -1;
+    }
+    return row;
+}
+
+static void
+ctl_draw_pop(const CtlLay *L)
+{
+    int x, y, pw, ph, i, iy;
+    GrColor fg, bg;
+
+    if (!g_ctl_pop) {
+        return;
+    }
+    ctl_pop_rect(L, &x, &y, &pw, &ph);
+    ui_drop_shadow(x, y, pw, ph);
+    ui_fill_white(x, y, x + pw - 1, y + ph - 1);
+    GrBox(x, y, x + pw - 1, y + ph - 1, GrBlack());
+    for (i = 0; i < CTL_POP_N; i++) {
+        iy = y + 1 + i * CTL_POP_ROW;
+        if (i == g_ctl_hilite) {
+            ui_fill_black(x + 1, iy, x + pw - 2, iy + CTL_POP_ROW - 1);
+            fg = GrWhite();
+            bg = GrBlack();
+        } else {
+            fg = GrBlack();
+            bg = GrWhite();
+        }
+        ui_text(x + 8, iy + 1, g_ctl_items[i], fg, bg);
+    }
+}
+
+static void
+draw_controls(UiWindow *w)
+{
+    CtlLay L;
+    const char *names[3];
+    char num[8];
+    int i, tw;
+
+    ctl_lay(w, &L);
+    ctl_draw_group(L.check_x, L.check_y, L.check_w, L.check_h, "Checks");
+    ctl_draw_group(L.slide_x, L.slide_y, L.slide_w, L.slide_h, "Slider");
+    ctl_draw_group(L.list_x, L.list_y, L.list_w, L.list_h, "List");
+    ctl_draw_group(L.field_gx, L.field_gy, L.field_gw, L.field_gh, "Field");
+    ctl_draw_group(L.desk_x, L.desk_y, L.desk_w, L.desk_h, "Desktop");
+    ctl_draw_group(L.arrow_x, L.arrow_y, L.arrow_w, L.arrow_h, "Arrows");
+    ctl_draw_group(L.test_gx, L.test_gy, L.test_gw, L.test_gh, "Double-click");
+
+    names[0] = "Off";
+    names[1] = "On";
+    names[2] = "Down";
+    ctl_draw_check(L.box_x[0], L.box_y, 0, 0);
+    ctl_draw_check(L.box_x[1], L.box_y, g_ctl_on,
+                   g_ctl_hit == CTL_CHECK && g_ctl_over);
+    ctl_draw_check(L.box_x[2], L.box_y, 1, 1);
+    for (i = 0; i < 3; i++) {
+        ui_text(L.box_x[i] + CTL_BOX + 6, L.box_y - 1, names[i],
+                GrBlack(), GrWhite());
+    }
+
+    ui_text_font(&GrFont_PC8x8, L.track_x - 16, L.track_y + 6,
+                 "0", GrBlack(), GrWhite());
+    ctl_draw_slider(L.track_x, L.track_y, g_ctl_value);
+    ui_text_font(&GrFont_PC8x8, L.track_x + CTL_TRACK_W + 8, L.track_y + 6,
+                 "8", GrBlack(), GrWhite());
+    sprintf(num, "%d", g_ctl_value);
+    ui_text(L.track_x + CTL_TRACK_W + 28, L.track_y + 2, num,
+            GrBlack(), GrWhite());
+
+    if (!g_ctl_pop) {
+        ui_draw_button(L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H,
+                       g_ctl_items[g_ctl_choice], 0, 0);
+    }
+    ui_field_draw(L.field_x, L.field_y, L.field_w, L.field_h,
+                  g_ctl_text, &g_ctl_field);
+
+    ui_text_font(&GrFont_PC8x8, L.desk_x + 12, L.color_y + 4,
+                 "Color", GrBlack(), GrWhite());
+    for (i = 0; i < 16; i++) {
+        ctl_draw_swatch(L.color_x + i * (CTL_SW + CTL_SW_GAP), L.color_y,
+                        CTL_SW, CTL_SW, i, -1, i == g_ctl_color);
+    }
+    ui_text_font(&GrFont_PC8x8, L.desk_x + 12, L.pat_y + 4,
+                 "Pattern", GrBlack(), GrWhite());
+    for (i = 0; i < UI_DESK_PATTERNS; i++) {
+        ctl_draw_swatch(L.pat_x + i * (CTL_PW + CTL_PG), L.pat_y,
+                        CTL_PW, CTL_PH, g_ctl_color, i, i == g_ctl_pat);
+    }
+    tw = ctl_font8("Preview");
+    ui_text_font(&GrFont_PC8x8, L.prev_x + (CTL_PREV - tw) / 2, L.prev_y - 12,
+                 "Preview", GrBlack(), GrWhite());
+    ctl_draw_preview(L.prev_x, L.prev_y);
+
+    ui_draw_vscroll(L.bar_x[0], L.bar_y, L.bar_h, 12, 40, 120, 0);
+    ui_draw_vscroll(L.bar_x[1], L.bar_y, L.bar_h, 12, 40, 120, 1);
+    ui_draw_vscroll(L.bar_x[2], L.bar_y, L.bar_h, 12, 40, 120, 2);
+    ui_text_font(&GrFont_PC8x8, L.bar_x[0] - 2, L.bar_y + L.bar_h + 2,
+                 "Idle", GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC8x8, L.bar_x[1] + 2, L.bar_y + L.bar_h + 2,
+                 "Up", GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC8x8, L.bar_x[2] - 4, L.bar_y + L.bar_h + 2,
+                 "Down", GrBlack(), GrWhite());
+    ctl_draw_test(&L);
+    ctl_draw_pop(&L);
+}
+
+static void
+ctl_pop_close(UiWindow *w)
+{
+    g_ctl_pop = 0;
+    g_ctl_hilite = -1;
+    g_ctl_arm = 0;
+    g_ctl_skip = 0;
+    if (w != NULL) {
+        w->pop_open = 0;
+    }
+    ui_mark_dirty();
+}
+
+static void
+ctl_pop_dismiss(UiWindow *w)
+{
+    ctl_pop_close(w);
+}
+
+static void
+ctl_choose(UiWindow *w, int row)
+{
+    char buf[48];
+
+    if (row < 0 || row >= CTL_POP_N) {
+        ctl_pop_close(w);
+        return;
+    }
+    g_ctl_choice = row;
+    ctl_pop_close(w);
+    sprintf(buf, "list %s", g_ctl_items[row]);
+    note(buf);
+}
+
+static void
+ctl_open_pop(UiWindow *w)
+{
+    UiState *ui;
+
+    g_ctl_pop = 1;
+    g_ctl_hilite = -1;
+    g_ctl_arm = 1;
+    g_ctl_skip = 1;
+    g_ctl_hit = CTL_NONE;
+    g_ctl_over = 0;
+    if (w != NULL) {
+        w->pop_open = 1;
+        w->pop_dismiss = ctl_pop_dismiss;
+    }
+    ui = ui_get();
+    ui->tracking = UI_TRACK_BTN;
+    ui->track_win = win_index(w);
+    ui_mark_dirty();
+}
+
+static void
+ctl_blur_field(void)
+{
+    if (!g_ctl_field.focused) {
+        return;
+    }
+    g_ctl_field.focused = 0;
+    note_path("field", 1, g_ctl_text);
+}
+
+static int
+ctl_hit(const CtlLay *L, int mx, int my, int *idx)
+{
+    int i, x, lw;
+
+    *idx = 0;
+    lw = ui_text_width("On");
+    if (ui_in_rect(mx, my, L->box_x[1] - 2, L->box_y - 2,
+                   CTL_BOX + 8 + lw, 18)) {
+        return CTL_CHECK;
+    }
+    if (ui_in_rect(mx, my, L->track_x, L->track_y, CTL_TRACK_W, 20)) {
+        return CTL_SLIDER;
+    }
+    if (ui_in_rect(mx, my, L->pop_x, L->pop_y, CTL_POP_W, UI_BTN_H)) {
+        return CTL_POP;
+    }
+    if (ui_in_rect(mx, my, L->field_x, L->field_y, L->field_w, L->field_h)) {
+        return CTL_FIELD;
+    }
+    for (i = 0; i < 16; i++) {
+        x = L->color_x + i * (CTL_SW + CTL_SW_GAP);
+        if (ui_in_rect(mx, my, x, L->color_y, CTL_SW, CTL_SW)) {
+            *idx = i;
+            return CTL_COLOR;
+        }
+    }
+    for (i = 0; i < UI_DESK_PATTERNS; i++) {
+        x = L->pat_x + i * (CTL_PW + CTL_PG);
+        if (ui_in_rect(mx, my, x, L->pat_y, CTL_PW, CTL_PH)) {
+            *idx = i;
+            return CTL_PAT;
+        }
+    }
+    if (ui_in_rect(mx, my, L->test_x, L->test_y, CTL_SQUARE, CTL_SQUARE)) {
+        return CTL_TEST;
+    }
+    return CTL_NONE;
+}
+
+static void
+ctl_track(UiWindow *w)
+{
+    UiState *ui;
+
+    ui = ui_get();
+    ui->tracking = UI_TRACK_BTN;
+    ui->track_win = win_index(w);
+}
+
+static void
+ctl_sample(int mx, int my, long t)
+{
+    int dx, dy;
+    long dt;
+    char buf[32];
+
+    dx = mx - g_ctl_sample_x;
+    dy = my - g_ctl_sample_y;
+    dt = t - g_ctl_sample_t;
+    if (g_ctl_sample_t != 0 && dt >= 0 && dt < (long)ui_dblclick_ms()
+        && dx < 4 && dx > -4 && dy < 4 && dy > -4) {
+        g_ctl_sample = 2;
+        sprintf(buf, "double-click");
+    } else {
+        g_ctl_sample = 1;
+        sprintf(buf, "click");
+    }
+    g_ctl_sample_t = t;
+    g_ctl_sample_x = mx;
+    g_ctl_sample_y = my;
+    note(buf);
+}
+
+static int
+ctl_pop_key(UiWindow *w, long k)
+{
+    int n, next;
+
+    g_ctl_arm = 0;
+    g_ctl_skip = 0;
+    n = ctl_pop_count();
+    if (k == GrKey_Escape || k == 27) {
+        ctl_pop_close(w);
+        return 1;
+    }
+    if (k == GrKey_Up || k == GrKey_Down || k == GrKey_Home || k == GrKey_End) {
+        if (n < 1) {
+            return 1;
+        }
+        if (k == GrKey_Home) {
+            next = 0;
+        } else if (k == GrKey_End) {
+            next = n - 1;
+        } else if (k == GrKey_Up) {
+            next = (g_ctl_hilite < 0) ? n - 1 : g_ctl_hilite - 1;
+        } else {
+            next = (g_ctl_hilite < 0) ? 0 : g_ctl_hilite + 1;
+        }
+        if (next < 0) {
+            next = 0;
+        }
+        if (next >= n) {
+            next = n - 1;
+        }
+        if (next != g_ctl_hilite) {
+            g_ctl_hilite = next;
+            ui_mark_dirty();
+        }
+        return 1;
+    }
+    if (k == GrKey_Return || k == '\n' || k == '\r') {
+        if (g_ctl_hilite >= 0) {
+            ctl_choose(w, g_ctl_hilite);
+        }
+        return 1;
+    }
+    return 1;
+}
+
+static void
+ctl_press(UiWindow *w, int mx, int my, long t)
+{
+    CtlLay L;
+    int idx, hit, row;
+
+    ctl_lay(w, &L);
+    if (g_ctl_pop) {
+        row = ctl_pop_row(&L, mx, my);
+        if (row >= 0) {
+            g_ctl_hilite = row;
+            g_ctl_arm = 1;
+            g_ctl_skip = 0;
+            g_ctl_hit = CTL_NONE;
+            ctl_track(w);
+            ui_mark_dirty();
+            return;
+        }
+        ctl_pop_close(w);
+        return;
+    }
+
+    hit = ctl_hit(&L, mx, my, &idx);
+    if (hit != CTL_FIELD) {
+        ctl_blur_field();
+    }
+    if (hit == CTL_NONE) {
+        ui_mark_dirty();
+        return;
+    }
+    if (hit == CTL_POP) {
+        ctl_open_pop(w);
+        return;
+    }
+
+    g_ctl_hit = hit;
+    g_ctl_over = 1;
+    ctl_track(w);
+    if (hit == CTL_COLOR) {
+        g_ctl_color = idx;
+    } else if (hit == CTL_PAT) {
+        g_ctl_pat = idx;
+    } else if (hit == CTL_SLIDER) {
+        g_ctl_value = ctl_slider_value(mx, L.track_x);
+    } else if (hit == CTL_TEST) {
+        ctl_sample(mx, my, t);
+    } else if (hit == CTL_FIELD) {
+        ui_field_press(g_ctl_text, &g_ctl_field, mx, my,
+                       ui_field_text_x(L.field_x), t, 0);
+    }
+    ui_mark_dirty();
+}
+
+static void
+ctl_move(UiWindow *w, int mx, int my)
+{
+    CtlLay L;
+    int row;
+
+    ctl_lay(w, &L);
+    if (g_ctl_pop) {
+        row = ctl_pop_row(&L, mx, my);
+        if (g_ctl_skip
+            && (row == 0
+                || ui_in_rect(mx, my, L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H))) {
+            row = -1;
+        }
+        if (row != g_ctl_hilite) {
+            g_ctl_hilite = row;
+            ui_mark_dirty();
+        }
+        return;
+    }
+    if (g_ctl_hit == CTL_SLIDER) {
+        g_ctl_value = ctl_slider_value(mx, L.track_x);
+        ui_mark_dirty();
+        return;
+    }
+    if (g_ctl_hit == CTL_CHECK) {
+        g_ctl_over = ctl_hit(&L, mx, my, &row) == CTL_CHECK;
+        ui_mark_dirty();
+        return;
+    }
+    if (g_ctl_hit == CTL_FIELD) {
+        ui_field_drag(g_ctl_text, &g_ctl_field, mx, ui_field_text_x(L.field_x));
+    }
+}
+
+static void
+ctl_release(UiWindow *w, int mx, int my)
+{
+    CtlLay L;
+    int row, on_btn, hit;
+    char buf[32];
+
+    ctl_lay(w, &L);
+    if (g_ctl_pop && g_ctl_arm) {
+        row = ctl_pop_row(&L, mx, my);
+        on_btn = ui_in_rect(mx, my, L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H);
+        g_ctl_arm = 0;
+        if (g_ctl_skip) {
+            g_ctl_skip = 0;
+            if (!on_btn && row > 0) {
+                ctl_choose(w, row);
+            } else if (!on_btn && row < 0) {
+                ctl_pop_close(w);
+            }
+        } else if (row >= 0) {
+            ctl_choose(w, row);
+        } else {
+            ctl_pop_close(w);
+        }
+        g_ctl_hit = CTL_NONE;
+        g_ctl_over = 0;
+        ui_mark_dirty();
+        return;
+    }
+
+    hit = g_ctl_hit;
+    g_ctl_hit = CTL_NONE;
+    g_ctl_over = 0;
+    if (hit == CTL_CHECK && ctl_hit(&L, mx, my, &row) == CTL_CHECK) {
+        g_ctl_on = !g_ctl_on;
+        note(g_ctl_on ? "check on" : "check off");
+    } else if (hit == CTL_SLIDER) {
+        sprintf(buf, "slider %d", g_ctl_value);
+        note(buf);
+    } else if (hit == CTL_COLOR) {
+        sprintf(buf, "color %d", g_ctl_color);
+        note(buf);
+    } else if (hit == CTL_PAT) {
+        sprintf(buf, "pattern %d", g_ctl_pat);
+        note(buf);
+    }
+    ui_mark_dirty();
+}
+
+static int
+controls_event(UiWindow *w, GrEvent *ev)
+{
+    long k;
+    int extend;
+
+    if (ev->type == GREV_KEY) {
+        if (g_ctl_pop) {
+            ctl_pop_key(w, ev->p1);
+            return 1;
+        }
+        if (g_ctl_field.focused) {
+            if (ev->p1 == GrKey_Escape || ev->p1 == 27) {
+                ctl_blur_field();
+                ui_mark_dirty();
+                return 1;
+            }
+            if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
+                return 1;
+            }
+            extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
+            k = ui_field_map_nav(ev->p1, &extend);
+            if (ui_field_key(g_ctl_text, &g_ctl_field, k, extend)) {
+                ui_mark_dirty();
+            }
+            return 1;
+        }
+        return 0;
+    }
+    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
+        ctl_press(w, (int)ev->p2, (int)ev->p3, ev->time);
+        return 1;
+    }
+    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+        ctl_release(w, (int)ev->p2, (int)ev->p3);
+        return 1;
+    }
+    if (ev->type == GREV_MMOVE) {
+        ctl_move(w, (int)ev->p2, (int)ev->p3);
+        return 1;
+    }
+    return 0;
+}
+
+static void
+open_controls(void)
+{
+    UiWindow *w;
+    int idx, x, y;
+
+    idx = find_title("Controls");
+    if (idx >= 0) {
+        ui_window_raise(idx);
+        return;
+    }
+    x = (UI_SCREEN_W - CTL_WIN_W) / 2;
+    y = (UI_SCREEN_H - CTL_WIN_H) / 2;
+    if (y < UI_MENUBAR_H) {
+        y = UI_MENUBAR_H;
+    }
+    g_ctl_on = 0;
+    g_ctl_value = 3;
+    g_ctl_choice = 0;
+    g_ctl_color = 15;
+    g_ctl_pat = 0;
+    g_ctl_sample = 0;
+    g_ctl_sample_t = 0;
+    g_ctl_hit = CTL_NONE;
+    g_ctl_over = 0;
+    g_ctl_pop = 0;
+    g_ctl_hilite = -1;
+    g_ctl_arm = 0;
+    g_ctl_skip = 0;
+    memset(&g_ctl_field, 0, sizeof(g_ctl_field));
+    ui_field_set(g_ctl_text, &g_ctl_field, "NOTE.TXT", 1);
+    idx = open_window(UI_WK_DIALOG, "Controls",
+                      x, y, CTL_WIN_W, CTL_WIN_H,
+                      draw_controls, controls_event, 0, 0, NULL);
+    if (idx < 0) {
+        return;
+    }
+    w = &ui_get()->windows[idx];
+    w->min_w = CTL_WIN_W;
+    w->min_h = CTL_WIN_H;
+    w->pop_dismiss = ctl_pop_dismiss;
+    note("controls");
+}
+
 static int
 pump(int ms)
 {
@@ -701,6 +1542,9 @@ run_command(int cmd)
     case G_WIDGETS:
         open_widgets();
         break;
+    case G_CONTROLS:
+        open_controls();
+        break;
     case G_STACK:
         open_folder("Folder B", 90, UI_MENUBAR_H + 78, "24 items");
         open_folder("Folder A", 40, UI_MENUBAR_H + 48, "24 items");
@@ -808,6 +1652,7 @@ build_menus(void)
     add_item(m, "Folder", 0, 0, 0, G_FOLDER);
     add_item(m, "Document", 0, 0, 0, G_DOC);
     add_item(m, "Widgets", 0, 0, 0, G_WIDGETS);
+    add_item(m, "Controls", 0, 0, 0, G_CONTROLS);
     add_item(m, "Two folders", 0, 0, 0, G_STACK);
     add_sep(m);
     add_item(m, "Folder cap", 0, 0, 0, G_FOLDER_CAP);
@@ -874,6 +1719,17 @@ app_deselect_desktop(void)
         ui->desk[i].selected = 0;
     }
     ui_mark_dirty();
+}
+
+void
+desktop_rebuild(void)
+{
+}
+
+void
+app_info_refresh_volume(int letter)
+{
+    (void)letter;
 }
 
 static int
