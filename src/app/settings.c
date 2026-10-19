@@ -16,7 +16,7 @@
 #define SET_MARGIN   8
 #define SET_GAP      8
 #define SET_IN       12
-#define SET_SCREEN_H 76
+#define SET_SCREEN_H 48
 #define SET_MOUSE_H  88
 #define SET_DESK_H   128
 #define SET_LBL      104
@@ -248,10 +248,14 @@ set_lay(const UiWindow *w, SetLay *L)
     L->mouse_y = L->screen_y + SET_SCREEN_H + SET_GAP;
     L->desk_y = L->mouse_y + SET_MOUSE_H + SET_GAP;
 
-    L->res_x = L->gx + SET_IN + SET_LBL;
-    L->res_y = L->screen_y + 16;
-    L->bpp_x = L->res_x;
-    L->bpp_y = L->screen_y + 42;
+    /* Resolution and Colors share one row. */
+    L->res_y = L->screen_y + 14;
+    L->bpp_y = L->res_y;
+    L->res_x = L->gx + SET_IN + font8_w("Resolution") + 8;
+    L->bpp_x = L->res_x + SET_POP_W + 16 + font8_w("Colors") + 8;
+    if (L->bpp_x + SET_POP_W > L->gx + L->gw - SET_IN) {
+        L->bpp_x = L->gx + L->gw - SET_IN - SET_POP_W;
+    }
 
     L->slow_x = L->gx + SET_IN + SET_LBL;
     L->speed_x = L->slow_x + 40;
@@ -564,7 +568,7 @@ draw_settings(UiWindow *w)
         ui_draw_button(L.res_x, L.res_y, SET_POP_W, UI_BTN_H,
                        res_caption(), 0, 0);
     }
-    ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.bpp_y + 6,
+    ui_text_font(&GrFont_PC8x8, L.bpp_x - 8 - font8_w("Colors"), L.bpp_y + 6,
                  "Colors", GrBlack(), GrWhite());
     if (g_pop != POP_BPP) {
         ui_draw_button(L.bpp_x, L.bpp_y, SET_POP_W, UI_BTN_H,
