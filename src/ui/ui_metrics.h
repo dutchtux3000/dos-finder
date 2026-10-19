@@ -49,7 +49,6 @@
 #define UI_MENU_ITEM_H       16
 #define UI_MENU_SEP_H        6
 #define UI_MENU_MIN_W        160
-#define UI_CMDGLYPH_W        8
 #define UI_DIALOG_W          420
 #define UI_DIALOG_H_ALERT    140
 #define UI_DIALOG_H_CONFIRM  140

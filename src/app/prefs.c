@@ -52,6 +52,7 @@ prefs_defaults(FinderPrefs *p)
     p->color = 15;
     p->pattern = 0;
     p->seconds = 0;
+    p->wrap = 0;
 }
 
 void
@@ -96,6 +97,7 @@ prefs_sanitize(FinderPrefs *p)
         p->pattern = 0;
     }
     p->seconds = p->seconds ? 1 : 0;
+    p->wrap = p->wrap ? 1 : 0;
 }
 
 void
@@ -220,6 +222,8 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
         p->pattern = n;
     } else if (key_eq(key, "seconds")) {
         p->seconds = n;
+    } else if (key_eq(key, "wrap")) {
+        p->wrap = n;
     }
 }
 
@@ -322,6 +326,7 @@ prefs_save(void)
     fprintf(fp, "color=%d\n", p.color);
     fprintf(fp, "pattern=%d\n", p.pattern);
     fprintf(fp, "seconds=%d\n", p.seconds);
+    fprintf(fp, "wrap=%d\n", p.wrap);
     if (fclose(fp) != 0) {
         return -1;
     }

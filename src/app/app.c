@@ -1114,6 +1114,11 @@ int
 app_view_checked(int cmd)
 {
     FolderModel *m;
+    FinderPrefs pref;
+    if (cmd == CMD_WORD_WRAP) {
+        prefs_get(&pref);
+        return pref.wrap ? 1 : 0;
+    }
     m = front_folder();
     if (cmd == CMD_VIEW_ICON) {
         return m == NULL || m->view == 0;

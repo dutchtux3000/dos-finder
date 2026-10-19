@@ -16,22 +16,34 @@ static int g_clock_date;
 static int g_clock_left = -1;
 static char g_clock_shown[24];
 
+/* Square check is 2 px inside the panel, then 2 px, then the label.
+ * Every item uses this, so showing a check does not shift the text. */
+static int
+item_label_x(int x)
+{
+    return x + 2 + ui_check_glyph_w() + 2;
+}
+
+/* Clear space between the shortcut key and the right edge of the panel. */
+#define MENU_SHORTCUT_R 12
+
 static void
-draw_item_shortcut(const UiMenuItem *it, int x, int w, int iy, GrColor fg, GrColor bg)
+draw_item_shortcut(const UiMenuItem *it, int x, int w, int iy, int invert)
 {
     int hx;
-    char s[2];
+    char s[12];
+    GrColor fg, bg;
 
+    fg = invert ? GrWhite() : GrBlack();
+    bg = invert ? GrBlack() : GrWhite();
     if (it->shortcut_letter) {
-        hx = x + w - 18;
-        ui_draw_cmd_glyph(hx, iy + 4, fg);
-        s[0] = it->shortcut_letter;
-        s[1] = '\0';
-        ui_text(hx + 8, iy + 1, s, fg, bg);
+        sprintf(s, "Ctrl+%c", it->shortcut_letter);
+        hx = x + w - MENU_SHORTCUT_R - ui_text_width(s);
+        ui_text(hx, iy + 1, s, fg, bg);
         return;
     }
     if (it->shortcut == GrKey_Delete) {
-        hx = x + w - 8 - ui_text_width("Del");
+        hx = x + w - MENU_SHORTCUT_R - ui_text_width("Del");
         ui_text(hx, iy + 1, "Del", fg, bg);
     }
 }
@@ -84,21 +96,22 @@ ui_menu_hit_title(int mx, int my)
 static int
 pulldown_width(const UiMenu *m)
 {
-    int i, w, tw, sw;
+    int i, w, need, left, sw;
+    left = item_label_x(0);
     w = UI_MENU_MIN_W;
     for (i = 0; i < m->nitems; i++) {
         if (m->items[i].separator) {
             continue;
         }
-        tw = ui_text_width(m->items[i].label) + 16;
-        sw = 0;
+        sw = 16;
         if (m->items[i].shortcut_letter) {
-            sw = UI_CMDGLYPH_W + 10;
+            sw = 16 + ui_text_width("Ctrl+M") + MENU_SHORTCUT_R;
         } else if (m->items[i].shortcut == GrKey_Delete) {
-            sw = ui_text_width("Del") + 8;
+            sw = 16 + ui_text_width("Del") + MENU_SHORTCUT_R;
         }
-        if (tw + sw + 16 > w) {
-            w = tw + sw + 16;
+        need = left + ui_text_width(m->items[i].label) + sw;
+        if (need > w) {
+            w = need;
         }
     }
     return w;
@@ -398,19 +411,19 @@ ui_draw_pulldown(void)
         itemh = UI_MENU_ITEM_H;
         if (ui->menu_hilite == i && !m->items[i].disabled) {
             GrFilledBox(x + 1, iy, x + w - 2, iy + itemh - 1, GrBlack());
-            ui_text(x + 8, iy + 1, m->items[i].label, GrWhite(), GrBlack());
-            draw_item_shortcut(&m->items[i], x, w, iy, GrWhite(), GrBlack());
+            ui_text(item_label_x(x), iy + 1, m->items[i].label, GrWhite(), GrBlack());
+            draw_item_shortcut(&m->items[i], x, w, iy, 1);
         } else if (m->items[i].disabled) {
-            ui_draw_disabled_text(x + 8, iy + 1, m->items[i].label);
+            ui_draw_disabled_text(item_label_x(x), iy + 1, m->items[i].label);
         } else {
-            ui_text(x + 8, iy + 1, m->items[i].label, GrBlack(), GrWhite());
-            draw_item_shortcut(&m->items[i], x, w, iy, GrBlack(), GrWhite());
+            ui_text(item_label_x(x), iy + 1, m->items[i].label, GrBlack(), GrWhite());
+            draw_item_shortcut(&m->items[i], x, w, iy, 0);
         }
         if (app_view_checked(m->items[i].command)) {
-            GrColor ck;
-            ck = (ui->menu_hilite == i && !m->items[i].disabled) ? GrWhite() : GrBlack();
-            GrLine(x + 3, iy + 8, x + 5, iy + 11, ck);
-            GrLine(x + 5, iy + 11, x + 9, iy + 4, ck);
+            int gh, invert;
+            gh = ui_check_glyph_h();
+            invert = (ui->menu_hilite == i && !m->items[i].disabled);
+            ui_draw_check_glyph(x + 2, iy + (UI_MENU_ITEM_H - gh) / 2, invert);
         }
         iy += itemh;
     }

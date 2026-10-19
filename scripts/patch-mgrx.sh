@@ -39,3 +39,26 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$ENVF"
 
 echo "patch-mgrx: applied $ENVF"
+
+# Ctrl+Shift+arrow has state ControlMask|ShiftMask, which matched no
+# table, so the key was dropped. Fall through to the Control table.
+# kbstat already carries GRKBS_SHIFT. DOS reports the Control key and
+# the shift bit together, and does not need this change.
+GREV=$ROOT/third_party/mgrx-1.5.1/src/input/grev_x11.c
+if [ -f "$GREV" ]; then
+    if grep -q 'ControlMask | ShiftMask' "$GREV"; then
+        echo "patch-mgrx: Ctrl+Shift keys already mapped"
+    else
+        tmp=$GREV.tmp
+        awk '
+            /^[[:space:]]*case ControlMask:$/ && !done {
+                print "        /* Ctrl+Shift uses the Control codes. kbstat still has SHIFT. */"
+                print "        case ControlMask | ShiftMask:"
+                done = 1
+            }
+            { print }
+        ' "$GREV" > "$tmp"
+        mv "$tmp" "$GREV"
+        echo "patch-mgrx: map Ctrl+Shift keys through the Control table"
+    fi
+fi

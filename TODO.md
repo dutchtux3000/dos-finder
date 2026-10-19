@@ -322,10 +322,10 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
 
 ### Editor
 
-- [ ] **Word wrap.** Add a word-wrap command on the Edit menu (editor
+- [x] **Word wrap.** Add a word-wrap command on the Edit menu (editor
       menu bar). The choice is saved in `FINDER.INI` and restored on
       boot.
-- [ ] **Move by word.** Ctrl+Left and Ctrl+Right move the caret to the
+- [x] **Move by word.** Ctrl+Left and Ctrl+Right move the caret to the
       previous or next word. Ctrl+Shift+Left and Ctrl+Shift+Right
       extend the selection by that word.
 

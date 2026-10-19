@@ -417,8 +417,9 @@ draw_widgets(UiWindow *w)
     ui_text(x, y, "Glyphs", GrBlack(), GrWhite());
     ui_draw_df_glyph(x + 64, y, 0);
     ui_draw_df_glyph(x + 84, y, 1);
-    ui_draw_cmd_glyph(x + 108, y + 2, GrBlack());
-    ui_text(x + 124, y, "Q", GrBlack(), GrWhite());
+    ui_text(x + 108, y, "Ctrl+Q", GrBlack(), GrWhite());
+    ui_draw_check_glyph(x + 188, y, 0);
+    ui_draw_check_glyph(x + 208, y, 1);
 
     y += 28;
     ui_text(x, y, "Labels", GrBlack(), GrWhite());

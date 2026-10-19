@@ -1,20 +1,28 @@
 #include "ui/finderui.h"
-#include "df_data.h"
+#include "glyphs_data.h"
 
 /*
- * Menu-bar DF monogram. Art is gfx/glyphs/df.png, baked into df_data.h.
- * The command-key mark below stays a small bitmap in this file.
+ * Menu glyphs. Art is the PNGs in gfx/glyphs, baked into glyphs_data.h.
+ * df.png is the menu-bar monogram. check.png is the menu check.
+ * An open title or a highlighted row
+ * inverts each opaque pixel to its EGA complement, same as an icon.
  */
 
-static const unsigned char cmd_bits[7] = {
-    0x3E,
-    0x22,
-    0x2A,
-    0x22,
-    0x3E,
-    0x08,
-    0x08
-};
+static void
+draw_glyph(int x, int y, const unsigned char *px, int w, int h, int invert)
+{
+    int r, c;
+    unsigned char v;
+
+    for (r = 0; r < h; r++) {
+        for (c = 0; c < w; c++) {
+            v = px[(r * w) + c];
+            if (v != 0) {
+                GrPlot(x + c, y + r, icon_color(v, invert));
+            }
+        }
+    }
+}
 
 int
 ui_df_glyph_w(void)
@@ -31,31 +39,23 @@ ui_df_glyph_h(void)
 void
 ui_draw_df_glyph(int x, int y, int invert)
 {
-    int r, c;
-    unsigned char v;
+    draw_glyph(x, y, finder_df, FINDER_DF_W, FINDER_DF_H, invert);
+}
 
-    for (r = 0; r < FINDER_DF_H; r++) {
-        for (c = 0; c < FINDER_DF_W; c++) {
-            v = finder_df[(r * FINDER_DF_W) + c];
-            if (v != 0) {
-                GrPlot(x + c, y + r, icon_color(v, invert));
-            }
-        }
-    }
+int
+ui_check_glyph_w(void)
+{
+    return FINDER_CHECK_W;
+}
+
+int
+ui_check_glyph_h(void)
+{
+    return FINDER_CHECK_H;
 }
 
 void
-ui_draw_cmd_glyph(int x, int y, GrColor c)
+ui_draw_check_glyph(int x, int y, int invert)
 {
-    int r, col;
-    unsigned char row;
-
-    for (r = 0; r < 7; r++) {
-        row = cmd_bits[r];
-        for (col = 0; col < 7; col++) {
-            if (row & (unsigned char)(0x40u >> col)) {
-                GrPlot(x + col, y + r, c);
-            }
-        }
-    }
+    draw_glyph(x, y, finder_check, FINDER_CHECK_W, FINDER_CHECK_H, invert);
 }

@@ -137,6 +137,8 @@ menus_build_editor(void)
     add_item(m, "Paste", GrKey_Control_V, 'V', 0, CMD_PASTE);
     add_item(m, "Clear", 0, 0, 0, CMD_CLEAR);
     add_item(m, "Select All", GrKey_Control_A, 'A', 0, CMD_SELECT_ALL);
+    add_sep(m);
+    add_item(m, "Word Wrap", 0, 0, 0, CMD_WORD_WRAP);
 }
 
 void
@@ -295,6 +297,9 @@ menus_handle_command(int cmd)
         break;
     case CMD_SELECT_ALL:
         app_select_all();
+        break;
+    case CMD_WORD_WRAP:
+        editor_toggle_wrap();
         break;
     case CMD_CLEAR:
         app_clear_sel();

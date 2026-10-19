@@ -343,7 +343,7 @@ dos-finder/
 │   └── res/
 │       ├── icons.c                   # 32×32 icons from gfx/icons PNGs
 │       ├── patterns.c                # desktop dither, title stripes, scroll track
-│       └── glyphs.c                  # menu-bar left glyph, close box, arrows, command-key
+│       └── glyphs.c                  # menu-bar left glyph, menu check
 ├── third_party/
 │   └── README                        # “bootstrap fills mgrx-1.5.1/; do not commit the tarball”
 ├── tools/
@@ -604,7 +604,6 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_MENU_ITEM_H` | 16 | |
 | `UI_MENU_SEP_H` | 6 | |
 | `UI_MENU_MIN_W` | 160 | File menu in the screenshot is ~160–180 |
-| `UI_CMDGLYPH_W` | 8 | ⌘ stand-in (see glyphs) |
 | `UI_DIALOG_W` | 420 | Alert/Confirm outer width (from Alert Dialog.png ~ proportional to 640) |
 | `UI_DIALOG_H_ALERT` | 140 | Alert inner height including buttons |
 | `UI_DIALOG_H_CONFIRM` | 140 | Confirm (two buttons) |
@@ -665,9 +664,9 @@ v1: **MGRX built-in** `GrFont_PC8x14` for menus, titles, and dialogs. `GrFont_PC
 
 A Chicago-like proportional bitmap converted to MGRX `.fnt` (`GrLoadFont`, `GrDumpGrxFont` / FEdit / [GrxFntConv](https://github.com/SuperIlu/GrxFntConv)) is a **follow-up**, not a Step 2 blocker (Key Decision 28). **Do not** copy Apple’s Chicago from a ROM dump or from copyrighted font files.
 
-Command-key glyph: a small original bitmap resembling a looped square / clover is fine; a literal Unicode ⌘ is not in CP437. Draw a 7×7 bitmap glyph in `src/res/glyphs.c` and blit it in the menu shortcut column. Keyboard letter after it is `N`, `O`, `I`, `D`, `E` as in Menu.png.
+Menu shortcut: the text `Ctrl+` and the letter (`Ctrl+N`, `Ctrl+O`, `Ctrl+I`, `Ctrl+D`, `Ctrl+E`, …). There is no command-key picture. 12 px of clear space sits to the right of that letter. `Del` uses the same right inset. The menu check is a square `gfx/glyphs/check.png` that fits in the 16 px row, drawn 2 px inside the left edge. Every item label starts 2 px after that square, so a check does not move the text. A highlighted row draws the shortcut text in white and inverts each opaque check pixel.
 
-Menu-bar DF monogram: `gfx/glyphs/df.png`, same 16 VGA colors and transparency as the icons, baked by `scripts/png2glyph.py`. Shipped art is 12×12. It is drawn at y=4 in the 20 px menu bar, so keep the height at 15 or less. An open menu inverts each opaque pixel to its EGA complement. Rebuild to change it.
+Menu glyphs (`df.png`, `check.png`): same 16 VGA colors and transparency as the icons, baked by `scripts/png2glyph.py` into `build/gen/glyphs_data.h`. The monogram is 12×12. The check is 10×10. The monogram is drawn at y=4 in the 20 px menu bar, so keep every glyph’s height at 15 or less. An open menu title, and a highlighted row, inverts each opaque pixel to its EGA complement. Rebuild to change one.
 
 ### Bitmap icon format
 
@@ -767,7 +766,7 @@ struct UiWindow {
 typedef struct {
     char label[32];
     int shortcut;            /* GrKey_Control_N etc, or 0 */
-    char shortcut_letter;    /* 'N' drawn after command glyph, 0=none */
+    char shortcut_letter;    /* 'N' in "Ctrl+N", 0=none */
     int disabled;
     int separator;           /* if set, ignore label */
     int command;             /* CMD_* from menus.c */

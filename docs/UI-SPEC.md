@@ -27,7 +27,7 @@ Toolkit: custom **`finderui`** on MGRX primitives. **Do not use GrGUI.** Paint o
 
 **View menu (v1, user decision 2026-08-28):** by Icon (default, checked in icon view), by Name, by Size, by Kind, by Date. The last four switch the **frontmost folder window** to list view and set sort. Desktop frontmost: by Icon checked; list items disabled. No screenshot for list view — homage spec in this file.
 
-**Menu glyph:** original **12×12 “DF” monogram** in `gfx/glyphs/df.png`, not a fruit. Edit that PNG and rebuild.
+**Menu glyph:** original **12×12 “DF” monogram** in `gfx/glyphs/df.png`, not a fruit. A shortcut is the text `Ctrl+` and the letter, as in `Ctrl+A`, with 12 px of clear space to the right of that letter. The menu check (`check.png`) is a square that fits in the left of a 16 px row. Every item label starts after that square, so a check does not shift the text. Edit a PNG and rebuild.
 
 ## Pixel metrics (`ui_metrics.h`)
 
@@ -61,7 +61,6 @@ Logical pixels at 640×480.
 | `UI_DEFAULT_RING` | 3 | extra outline around default button |
 | `UI_MENU_ITEM_H` / `UI_MENU_SEP_H` | 16 / 6 | |
 | `UI_MENU_MIN_W` | 160 | |
-| `UI_CMDGLYPH_W` | 8 | Command stand-in |
 | `UI_DIALOG_W` | 420 | Alert/Confirm |
 | `UI_DIALOG_H_ALERT` / `_CONFIRM` | 140 / 140 | |
 | `UI_DIALOG_H_PROMPT` | 160 | Rename (name field) |
@@ -102,7 +101,7 @@ Document window default: **440×280** outer (content 422 px = 52 columns of PC8x
 - Clock on the right. Default is the local 24-hour time (`HH:MM`). A click switches to the date (`DD-MM-YYYY`); another click switches back to the time. That choice is not saved. **Show seconds** in Finder Settings appends `:SS` while the time is showing.
 - Open: invert title (black pill, white text); white panel directly under that pill (left edges aligned), 1 px border, 2 px black shadow drawn first.
 - Disabled: dotted/gray. Highlight: invert row. Ctrl+letter works while open. Alt opens Apple menu (index 0). Esc closes. Disabled invoke: `plat_beep()`.
-- Command glyph: original 7×7 bitmap in `glyphs.c`, then the letter (N, O, I, D, E, Q, …). Ctrl = Command. A highlighted row draws that glyph in white with the label.
+- Shortcut: the text `Ctrl+` and the letter (`Ctrl+N`, `Ctrl+O`, `Ctrl+I`, …), drawn in the row color. 12 px of clear space sits to the right of that letter. Delete is the text `Del` with the same right inset. Checkmark: square `gfx/glyphs/check.png`, 2 px inside the left edge of every row. Labels start 2 px after that square on every item, checked or not. The check is a 16-color image baked like the menu-bar icon. A highlighted row inverts each opaque pixel to its EGA complement.
 
 ## Windows
 

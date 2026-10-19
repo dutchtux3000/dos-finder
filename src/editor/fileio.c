@@ -7,6 +7,7 @@
 #include "editor/editor.h"
 #include "platform/plat.h"
 #include "fs/fs.h"
+#include "app/prefs.h"
 
 void editor_rebuild_lines(EditorDoc *d);
 int  editor_grow(EditorDoc *d, unsigned need);
@@ -117,7 +118,12 @@ editor_load_into(EditorDoc *d, const char *logical)
     d->caret = 0;
     d->sel_a = d->sel_b = 0;
     d->dirty = 0;
-    d->wrap = 0;
+    {
+        FinderPrefs pref;
+        prefs_get(&pref);
+        d->wrap = pref.wrap ? 1 : 0;
+    }
+    d->caret_end = 0;
     d->untitled = 0;
     d->scroll_x = d->scroll_y = 0;
     writable = (access(host, W_OK) == 0);

@@ -32,8 +32,8 @@ ICON_PNGS := \
 	$(ROOT)/gfx/icons/finder.png
 # Optional 16x16 list-view art, e.g. gfx/icons/folder_16.png.
 ICON_16_PNGS := $(wildcard $(ROOT)/gfx/icons/*_16.png)
-DF_H := $(ROOT)/build/gen/df_data.h
-DF_PNG := $(ROOT)/gfx/glyphs/df.png
+GLYPHS_H := $(ROOT)/build/gen/glyphs_data.h
+GLYPH_PNGS := $(wildcard $(ROOT)/gfx/glyphs/*.png)
 HELLO_SRCS := $(ROOT)/src/app/main.c $(ROOT)/src/app/video.c
 
 APP_SRCS := \
@@ -122,7 +122,8 @@ UITEST_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(UITEST_LINUX_S
 UITEST_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(UITEST_DOS_SRCS))
 
 .PHONY: all bootstrap bootstrap-djgpp hello-linux hello-dos linux dos \
-        uitest uitest-dos run-uitest run-linux run-dosbox test-fs fix-icons \
+        uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
+        test-editor fix-icons \
         clean distclean
 
 all: linux
@@ -180,12 +181,12 @@ fix-icons:
 $(ROOT)/build/linux/res/icons.o: $(ICONS_H)
 $(ROOT)/build/dos/res/icons.o: $(ICONS_H)
 
-$(DF_H): $(DF_PNG) $(ROOT)/scripts/png2glyph.py $(ROOT)/scripts/png2icon.py
+$(GLYPHS_H): $(GLYPH_PNGS) $(ROOT)/scripts/png2glyph.py $(ROOT)/scripts/png2icon.py
 	mkdir -p $(dir $@)
-	$(PYTHON) $(ROOT)/scripts/png2glyph.py --png $(DF_PNG) --out $@
+	$(PYTHON) $(ROOT)/scripts/png2glyph.py --dir $(ROOT)/gfx/glyphs --out $@
 
-$(ROOT)/build/linux/res/glyphs.o: $(DF_H)
-$(ROOT)/build/dos/res/glyphs.o: $(DF_H)
+$(ROOT)/build/linux/res/glyphs.o: $(GLYPHS_H)
+$(ROOT)/build/dos/res/glyphs.o: $(GLYPHS_H)
 
 $(ROOT)/build/linux/%.o: src/%.c
 	mkdir -p $(dir $@)
@@ -200,19 +201,19 @@ $(ROOT)/build/dos/%.o: src/%.c
 -include $(UITEST_LINUX_OBJS:.o=.d)
 -include $(UITEST_DOS_OBJS:.o=.d)
 
-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(DF_H) $(LINUX_OBJS)
+linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(DF_H) $(DOS_OBJS)
+dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(DOS_OBJS)
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 
-uitest: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(DF_H) $(UITEST_LINUX_OBJS)
+uitest: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UITEST_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui-gallery $(UITEST_LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(DF_H) $(UITEST_DOS_OBJS)
+uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UITEST_DOS_OBJS)
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/UITEST.EXE $(UITEST_DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 
@@ -229,8 +230,14 @@ test-fs: bin
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/fs_test $(FS_TEST_SRCS)
 	$(ROOT)/bin/fs_test
 
+test-editor: bin
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_wrap_test \
+		$(ROOT)/tests/editor_wrap_test.c $(ROOT)/src/editor/buffer.c
+	$(ROOT)/bin/editor_wrap_test
+
 clean:
-	rm -f $(ROOT)/bin/finder-linux $(ROOT)/bin/finder-hello-linux
+	rm -f $(ROOT)/bin/finder-linux $(ROOT)/bin/finder-hello-linux \
+		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/fs_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/HELLO.EXE
 	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos $(ROOT)/build/gen \

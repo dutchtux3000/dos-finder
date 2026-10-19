@@ -17,10 +17,14 @@ typedef struct {
     unsigned sel_a, sel_b;
     int dirty;
     int readonly;
-    int wrap;
+    int wrap;       /* 1: soft-wrap to wrap_cols */
+    int wrap_cols;  /* 0 until the window width is known */
+    int caret_end;  /* caret sits on the end of a soft-wrapped row */
     int scroll_x, scroll_y;
     unsigned *lines;
     int nlines;
+    int lines_cap;
+    int nphys;      /* physical lines, counting the text after the last newline */
     int untitled;
 } EditorDoc;
 
@@ -43,5 +47,9 @@ EditorDoc *editor_front(void);
 int  editor_front_is_doc(void);
 int  editor_load_into(EditorDoc *d, const char *logical);
 int  editor_write_path(EditorDoc *d, const char *logical);
+void editor_toggle_wrap(void);
+/* Next or previous word start. A word is A–Z, a–z, 0–9, and _. */
+unsigned editor_word_next(const EditorDoc *d, unsigned at);
+unsigned editor_word_prev(const EditorDoc *d, unsigned at);
 
 #endif

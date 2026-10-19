@@ -7,6 +7,7 @@
 #include "platform/plat_clip.h"
 #include "fs/fs.h"
 #include "app/app.h"
+#include "app/prefs.h"
 
 #define ED_CHW 8
 #define ED_CHH 14
@@ -65,6 +66,40 @@ int
 editor_front_is_doc(void)
 {
     return editor_front() != NULL;
+}
+
+void
+editor_toggle_wrap(void)
+{
+    FinderPrefs pref;
+    UiState *ui;
+    UiWindow *w;
+    EditorDoc *d;
+    int i;
+
+    prefs_get(&pref);
+    pref.wrap = pref.wrap ? 0 : 1;
+    prefs_set(&pref);
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        w = &ui->windows[i];
+        if (!w->in_use || w->kind != UI_WK_DOCUMENT || w->model == NULL) {
+            continue;
+        }
+        d = (EditorDoc *)w->model;
+        d->wrap = pref.wrap;
+        d->wrap_cols = -1;
+        if (d->wrap) {
+            d->scroll_x = 0;
+            w->scroll_x = 0;
+        }
+        editor_update_content_size(d, w);
+        editor_scroll_to_caret(d, w);
+    }
+    ui_mark_dirty();
+    if (prefs_save() != 0) {
+        ui_alert("Cannot save Finder settings.");
+    }
 }
 
 static int
@@ -148,6 +183,11 @@ new_doc(void)
     d->buf[0] = '\0';
     d->cap = 4096u;
     d->len = 0;
+    {
+        FinderPrefs pref;
+        prefs_get(&pref);
+        d->wrap = pref.wrap ? 1 : 0;
+    }
     editor_rebuild_lines(d);
     return d;
 }
@@ -421,6 +461,7 @@ select_word(EditorDoc *d)
     d->sel_a = a;
     d->sel_b = b;
     d->caret = b;
+    d->caret_end = 0;
 }
 
 int
@@ -517,9 +558,24 @@ nav_key(long k, int *extend)
 }
 
 static void
+set_caret(EditorDoc *d, unsigned idx, int extend)
+{
+    if (idx > d->len) {
+        idx = d->len;
+    }
+    d->caret = idx;
+    d->caret_end = 0;
+    if (extend) {
+        d->sel_b = idx;
+    } else {
+        d->sel_a = d->sel_b = idx;
+    }
+}
+
+static void
 move_caret(EditorDoc *d, UiWindow *w, int dcol, int drow, int extend)
 {
-    int col, row;
+    int col, row, nl;
     unsigned start, end, linelen, idx;
     if (d->nlines < 1 || d->lines == NULL) {
         return;
@@ -538,8 +594,9 @@ move_caret(EditorDoc *d, UiWindow *w, int dcol, int drow, int extend)
     }
     start = d->lines[row];
     end = (row + 1 < d->nlines) ? d->lines[row + 1] : d->len;
+    nl = (end > start && d->buf[end - 1] == '\n');
     linelen = end - start;
-    if (linelen > 0 && d->buf[end - 1] == '\n') {
+    if (nl) {
         linelen--;
     }
     if ((unsigned)col > linelen) {
@@ -547,6 +604,10 @@ move_caret(EditorDoc *d, UiWindow *w, int dcol, int drow, int extend)
     }
     idx = start + (unsigned)col;
     d->caret = idx;
+    d->caret_end = 0;
+    if (!nl && row + 1 < d->nlines && (unsigned)col == (end - start)) {
+        d->caret_end = 1;
+    }
     if (extend) {
         d->sel_b = idx;
     } else {
@@ -560,7 +621,7 @@ void
 editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
 {
     long k;
-    int extend;
+    int extend, ctrl;
     char ch[8];
     unsigned lo, hi;
     if (d == NULL) {
@@ -568,20 +629,33 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
     }
     k = ev->p1;
     extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
+    ctrl = (ev->kbstat & GRKBS_CTRL) ? 1 : 0;
     /* Special keys (arrows, Home, End, Page Up/Down, Delete) use
      * p2 == GRKEY_KEYCODE (100). UTF-8 text uses p2 == 2..4. */
     if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
         return;
     }
     k = nav_key(k, &extend);
+    /* Linux reports Ctrl+Left as GrKey_Control_Left. DOS does too, and
+     * sets GRKBS_CTRL. Ctrl+Shift keeps that key and sets GRKBS_SHIFT.
+     * A BIOS that sends the plain arrow with GRKBS_CTRL is covered too. */
+    if (k == GrKey_Control_Left || (ctrl && k == GrKey_Left)) {
+        set_caret(d, editor_word_prev(d, d->caret), extend);
+        editor_scroll_to_caret(d, w);
+        ui_mark_dirty();
+        return;
+    }
+    if (k == GrKey_Control_Right || (ctrl && k == GrKey_Right)) {
+        set_caret(d, editor_word_next(d, d->caret), extend);
+        editor_scroll_to_caret(d, w);
+        ui_mark_dirty();
+        return;
+    }
     if (k == GrKey_Left) {
         if (d->caret > 0) {
-            d->caret--;
-        }
-        if (extend) {
-            d->sel_b = d->caret;
+            set_caret(d, d->caret - 1, extend);
         } else {
-            d->sel_a = d->sel_b = d->caret;
+            set_caret(d, d->caret, extend);
         }
         editor_scroll_to_caret(d, w);
         ui_mark_dirty();
@@ -589,12 +663,9 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
     }
     if (k == GrKey_Right) {
         if (d->caret < d->len) {
-            d->caret++;
-        }
-        if (extend) {
-            d->sel_b = d->caret;
+            set_caret(d, d->caret + 1, extend);
         } else {
-            d->sel_a = d->sel_b = d->caret;
+            set_caret(d, d->caret, extend);
         }
         editor_scroll_to_caret(d, w);
         ui_mark_dirty();
@@ -614,18 +685,13 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
             return;
         }
         editor_caret_xy(d, &col, &row);
-        d->caret = d->lines[row];
-        if (extend) {
-            d->sel_b = d->caret;
-        } else {
-            d->sel_a = d->sel_b = d->caret;
-        }
+        set_caret(d, d->lines[row], extend);
         editor_scroll_to_caret(d, w);
         ui_mark_dirty();
         return;
     }
     if (k == GrKey_End) {
-        int col, row;
+        int col, row, nl;
         unsigned start, end;
         if (d->nlines < 1 || d->lines == NULL) {
             return;
@@ -633,11 +699,17 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         editor_caret_xy(d, &col, &row);
         start = d->lines[row];
         end = (row + 1 < d->nlines) ? d->lines[row + 1] : d->len;
-        if (end > start && d->buf[end - 1] == '\n') {
-            end--;
+        nl = (end > start && d->buf[end - 1] == '\n');
+        if (nl) {
+            d->caret = end - 1;
+            d->caret_end = 0;
+        } else if (row + 1 < d->nlines) {
+            d->caret = end;
+            d->caret_end = 1;
+        } else {
+            d->caret = end;
+            d->caret_end = 0;
         }
-        d->caret = end;
-        (void)start;
         if (extend) {
             d->sel_b = d->caret;
         } else {
@@ -800,6 +872,7 @@ editor_select_all(EditorDoc *d)
     d->sel_a = 0;
     d->sel_b = d->len;
     d->caret = d->len;
+    d->caret_end = 0;
     ui_mark_dirty();
 }
 

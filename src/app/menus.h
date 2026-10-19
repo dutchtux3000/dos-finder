@@ -34,7 +34,8 @@ enum {
     CMD_SAVE,
     CMD_SAVE_AS,
     CMD_REVERT,
-    CMD_NEW_DOC
+    CMD_NEW_DOC,
+    CMD_WORD_WRAP
 };
 
 void menus_init(void);

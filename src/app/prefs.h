@@ -11,7 +11,8 @@
  * dblclick_ms is snapped to 100 ms steps from 100 to 900. Default 500.
  * color is an EGA index 0..15. pattern is 0..UI_DESK_PATTERNS-1.
  * pattern 0 on white is the v1 50% dither.
- * seconds is 1 when the menu-bar clock shows seconds. */
+ * seconds is 1 when the menu-bar clock shows seconds.
+ * wrap is 1 when document windows soft-wrap to the window width. */
 typedef struct FinderPrefs {
     int width;
     int height;
@@ -21,6 +22,7 @@ typedef struct FinderPrefs {
     int color;
     int pattern;
     int seconds;
+    int wrap;
 } FinderPrefs;
 
 void prefs_defaults(FinderPrefs *p);
