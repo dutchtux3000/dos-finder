@@ -51,6 +51,57 @@ arg_eq(const char *a, const char *b)
     return 1;
 }
 
+/* Help exits before plat_init and before any video mode. */
+static int
+is_help_switch(const char *s)
+{
+    if (arg_eq(s, "--help") || arg_eq(s, "-h")) {
+        return 1;
+    }
+#ifdef __DJGPP__
+    if (arg_eq(s, "/help") || arg_eq(s, "/?")) {
+        return 1;
+    }
+#endif
+    return 0;
+}
+
+static int
+help_requested(int argc, char **argv)
+{
+    int i;
+
+    for (i = 1; i < argc; i++) {
+        if (is_help_switch(argv[i])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void
+print_help(void)
+{
+    fputs(
+        "DOS Finder\n"
+        "\n"
+        "Usage: finder [options] [path]\n"
+        "\n"
+        "  --640x480, --800x600, --1024x768\n"
+        "      Screen size for this session. Also --640, --800, --1024,\n"
+        "      and the DOS forms /640, /800, /1024. Falls back to 640x480\n"
+        "      if the mode fails.\n"
+        "  --about\n"
+        "      Open the About window.\n"
+        "  path\n"
+        "      Open that file or folder.\n"
+        "  --help, -h\n"
+        "      Print this text and exit. On DOS, /help and /? do the same.\n"
+        "\n"
+        "FINDER_RES is the same size override from the environment.\n",
+        stdout);
+}
+
 static void
 pick_startup_mode(int argc, char **argv, int *width, int *height,
                   const char **open_path, int *show_about, int *video_override)
@@ -161,6 +212,10 @@ main(int argc, char **argv)
     int width, height, show_about;
     const char *open_path;
 
+    if (help_requested(argc, argv)) {
+        print_help();
+        return 0;
+    }
     pick_startup_mode(argc, argv, &width, &height, &open_path, &show_about, NULL);
     (void)open_path;
     (void)show_about;
@@ -193,6 +248,10 @@ main(int argc, char **argv)
     int width, height, show_about, video_override;
     const char *open_path;
 
+    if (help_requested(argc, argv)) {
+        print_help();
+        return 0;
+    }
     plat_set_exe(argv[0]);
     if (plat_init() != 0) {
         fprintf(stderr, "DOS Finder: plat_init failed\n");

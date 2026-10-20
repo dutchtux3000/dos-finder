@@ -488,7 +488,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       Keep this off the text clipboard (`plat_clip`): a file copy
       does not replace editor text, and pasted text does not become
       a file.
-- [ ] **`finder --help` prints the options and exits.** `pick_startup_mode`
+- [x] **`finder --help` prints the options and exits.** `pick_startup_mode`
       in `src/app/main.c` reads the arguments and then `main` always
       enters graphics mode. `--help` (and `-h`, `/help`, `/?` on DOS)
       prints the options to stdout and exits 0 before `plat_init` and
