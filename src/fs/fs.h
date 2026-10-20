@@ -71,6 +71,10 @@ typedef struct {
     void (*end)(void *ctx);
     /* many is 1 when more than one name can conflict. */
     int (*overwrite)(void *ctx, const char *name, int many);
+    /* phase 1 is just before a blocking read or write of nbytes.
+     * phase 0 is when that transfer returns. NULL skips it.
+     * Phase 1 paints before it returns. */
+    void (*blocking)(void *ctx, int phase, unsigned long nbytes);
     void *ctx;
 } FsHooks;
 

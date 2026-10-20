@@ -1,12 +1,29 @@
+#include <string.h>
 #include "ui/finderui.h"
 #include "cursors_data.h"
+#ifdef __DJGPP__
+#include <dpmi.h>
+#endif
 
 #define UI_CUR_N  3
+/* delay(0) returns before the wait sprite is scanned out. One frame
+ * lets it reach the glass before a blocking read or write. */
+#define CURSOR_PRESENT_MS 20
 
 static GrCursor *g_cur[UI_CUR_N];
 static int g_ready;
 static int g_kind = -1;
 static int g_wait;
+/* 1 while begin_io is holding the wait cursor. */
+static int g_io;
+#ifdef __DJGPP__
+static int g_mouse_hidden;
+#endif
+
+static void dos_mouse_hide(void);
+static void dos_mouse_show(void);
+static void cursor_present(void);
+static void cursor_draw(UiCursorKind k);
 
 static void
 fallback_arrow(void)
@@ -74,9 +91,11 @@ ui_cursors_shutdown(void)
             g_cur[i] = NULL;
         }
     }
+    dos_mouse_show();
     g_ready = 0;
     g_kind = -1;
     g_wait = 0;
+    g_io = 0;
 }
 
 void
@@ -90,12 +109,59 @@ ui_cursors_rebuild(void)
     ui_cursor_set(UI_CUR_NORMAL);
 }
 
-void
-ui_cursor_set(UiCursorKind k)
+static void
+dos_mouse_hide(void)
 {
-    if ((int)k == g_kind) {
+#ifdef __DJGPP__
+    __dpmi_regs r;
+
+    /* The DOS mouse driver redraws its arrow from the mouse interrupt.
+     * Hide it for the wait so that sprite cannot cover ours during a
+     * blocking read. GrMouseDetect does not reset the driver once
+     * GrEventInit has run. */
+    if (g_mouse_hidden || !GrMouseDetect()) {
         return;
     }
+    memset(&r, 0, sizeof(r));
+    r.x.ax = 2;
+    __dpmi_int(0x33, &r);
+    g_mouse_hidden = 1;
+#endif
+}
+
+static void
+dos_mouse_show(void)
+{
+#ifdef __DJGPP__
+    __dpmi_regs r;
+
+    if (!g_mouse_hidden || !GrMouseDetect()) {
+        return;
+    }
+    memset(&r, 0, sizeof(r));
+    r.x.ax = 1;
+    __dpmi_int(0x33, &r);
+    g_mouse_hidden = 0;
+#endif
+}
+
+static void
+cursor_present(void)
+{
+#ifdef __DJGPP__
+    /* GrSleep(0) is delay(0): the while loop never runs, so the
+     * sprite stays in video memory and the previous arrow is what
+     * the display still shows when read() blocks. */
+    GrSleep(CURSOR_PRESENT_MS);
+#else
+    /* X11 GrSleep calls XFlush, including for 0. */
+    GrSleep(0);
+#endif
+}
+
+static void
+cursor_draw(UiCursorKind k)
+{
     if (!g_ready || k < 0 || k >= UI_CUR_N || g_cur[k] == NULL) {
         fallback_arrow();
         g_kind = (int)k;
@@ -108,12 +174,30 @@ ui_cursor_set(UiCursorKind k)
 }
 
 void
+ui_cursor_set(UiCursorKind k)
+{
+    if ((int)k == g_kind) {
+        return;
+    }
+    cursor_draw(k);
+}
+
+void
 ui_cursor_begin_wait(void)
 {
+    int first;
+
+    first = (g_wait == 0);
     g_wait++;
-    ui_cursor_set(UI_CUR_WAIT);
-    /* Flush the software cursor to the screen (X11 needs XFlush). */
-    GrSleep(0);
+    if (first) {
+        dos_mouse_hide();
+    }
+    /* Draw even when the kind is already wait. A full-screen blit
+     * can have restored the arrow pixels without changing g_kind. */
+    cursor_draw(UI_CUR_WAIT);
+    if (first) {
+        cursor_present();
+    }
 }
 
 void
@@ -129,6 +213,37 @@ ui_cursor_end_wait(void)
     }
     ui = ui_get();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
+#ifdef __DJGPP__
+    /* Showing the driver cursor paints its arrow. Put ours back. */
+    {
+        int kind;
+        kind = g_kind;
+        dos_mouse_show();
+        if (kind >= 0) {
+            cursor_draw((UiCursorKind)kind);
+        }
+    }
+#endif
+}
+
+void
+ui_cursor_begin_io(unsigned long nbytes)
+{
+    if (nbytes < UI_IO_WAIT_BYTES || g_io) {
+        return;
+    }
+    g_io = 1;
+    ui_cursor_begin_wait();
+}
+
+void
+ui_cursor_end_io(void)
+{
+    if (!g_io) {
+        return;
+    }
+    g_io = 0;
+    ui_cursor_end_wait();
 }
 
 void

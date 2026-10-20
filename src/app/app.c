@@ -58,6 +58,17 @@ hook_end(void *ctx)
     ui_progress_end();
 }
 
+static void
+hook_blocking(void *ctx, int phase, unsigned long nbytes)
+{
+    (void)ctx;
+    if (phase) {
+        ui_cursor_begin_io(nbytes);
+    } else {
+        ui_cursor_end_io();
+    }
+}
+
 static int
 hook_overwrite(void *ctx, const char *name, int many)
 {
@@ -93,6 +104,7 @@ hooks(void)
     h.update = hook_update;
     h.end = hook_end;
     h.overwrite = hook_overwrite;
+    h.blocking = hook_blocking;
     return h;
 }
 

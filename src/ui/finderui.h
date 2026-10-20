@@ -324,6 +324,13 @@ void ui_cursor_set(UiCursorKind k);
 void ui_cursor_update(int mx, int my);
 void ui_cursor_begin_wait(void);
 void ui_cursor_end_wait(void);
+/* A read or write of at least this many bytes shows the wait cursor.
+ * A shorter transfer keeps the arrow or the I-beam. */
+#define UI_IO_WAIT_BYTES 8192ul
+/* Paint the wait cursor before returning when nbytes is long enough.
+ * A short count does nothing. end_io restores the arrow or I-beam. */
+void ui_cursor_begin_io(unsigned long nbytes);
+void ui_cursor_end_io(void);
 
 void ui_menu_press(int mx, int my);
 void ui_menu_move(int mx, int my);

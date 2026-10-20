@@ -330,6 +330,14 @@ prescan(char *const *srcs, int nsrc, const char *dest_dir, int check_self,
     return e;
 }
 
+static void
+note_io(FsHooks *hk, int phase, unsigned long nbytes)
+{
+    if (hk != NULL && hk->blocking != NULL) {
+        hk->blocking(hk->ctx, phase, nbytes);
+    }
+}
+
 static int
 copy_file(const char *src, const char *dest, FsHooks *hk,
           unsigned long *done, unsigned long total,
@@ -337,7 +345,8 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
 {
     char hs[PLAT_PATH_N], hd[PLAT_PATH_N];
     int in, out, e;
-    int nread, nwrite, off;
+    int nread, nwrite, off, painted;
+    unsigned long nbytes;
     struct stat st;
 
     e = host_of(src, hs, (int)sizeof(hs));
@@ -379,12 +388,24 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
         close(in);
         return e;
     }
+    nbytes = 0;
+    if (stat(hs, &st) == 0 && st.st_size > 0) {
+        nbytes = (unsigned long)st.st_size;
+    }
+    painted = 0;
+    e = 0;
     for (;;) {
         if (pump(hk)) {
             close(in);
             close(out);
             unlink(hd);
-            return FS_ERR_CANCEL;
+            e = FS_ERR_CANCEL;
+            goto io_out;
+        }
+        /* After pump, which may blit. Paint before the blocking read. */
+        if (!painted) {
+            note_io(hk, 1, nbytes);
+            painted = 1;
         }
         nread = (int)read(in, g_buf, COPY_CHUNK);
         if (nread < 0) {
@@ -392,7 +413,7 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
             close(in);
             close(out);
             unlink(hd);
-            return e;
+            goto io_out;
         }
         if (nread == 0) {
             break;
@@ -405,7 +426,7 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
                 close(in);
                 close(out);
                 unlink(hd);
-                return e;
+                goto io_out;
             }
             off += nwrite;
             *done += (unsigned long)nwrite;
@@ -416,7 +437,11 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
     close(out);
     (*nd)++;
     upd(hk, src, dest, *done, total, *nd, nt);
-    return 0;
+io_out:
+    if (painted) {
+        note_io(hk, 0, nbytes);
+    }
+    return e;
 }
 
 static int

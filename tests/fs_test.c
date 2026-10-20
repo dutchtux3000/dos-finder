@@ -33,6 +33,12 @@ static int g_ow_n;
 static int g_ow_script[4];
 static char g_ow_name[32];
 static char g_ow_first[32];
+static const char *g_io_dest;
+static int g_io_p1;
+static int g_io_p0;
+static unsigned long g_io_n;
+static int g_io_empty;
+static int g_io_full;
 
 static void
 hook_reset(int cancel_at, int cancel_after_begin)
@@ -699,6 +705,113 @@ test_attrs(void)
     plat_set_attrs(host, 0);
 }
 
+static long
+file_size(const char *logical)
+{
+    char host[PLAT_PATH_N];
+    struct stat st;
+
+    if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
+        return -1;
+    }
+    if (stat(host, &st) != 0) {
+        return -1;
+    }
+    return (long)st.st_size;
+}
+
+static void
+hook_blocking(void *ctx, int phase, unsigned long nbytes)
+{
+    long sz;
+
+    (void)ctx;
+    g_io_n = nbytes;
+    sz = file_size(g_io_dest);
+    if (phase) {
+        g_io_p1++;
+        g_io_empty = (sz == 0);
+    } else {
+        g_io_p0++;
+        g_io_full = (sz >= 0 && (unsigned long)sz == nbytes);
+    }
+}
+
+static void
+io_reset(void)
+{
+    g_io_p1 = 0;
+    g_io_p0 = 0;
+    g_io_n = 0;
+    g_io_empty = 0;
+    g_io_full = 0;
+}
+
+static FsHooks
+io_hooks(void)
+{
+    FsHooks h;
+
+    h = test_hooks();
+    h.blocking = hook_blocking;
+    return h;
+}
+
+static void
+write_n(const char *logical, int n)
+{
+    char host[PLAT_PATH_N];
+    FILE *fp;
+    int i;
+
+    if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
+        g_fail = 1;
+        return;
+    }
+    fp = fopen(host, "wb");
+    if (fp == NULL) {
+        g_fail = 1;
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        if (fputc('A' + (i % 26), fp) == EOF) {
+            g_fail = 1;
+            break;
+        }
+    }
+    fclose(fp);
+}
+
+static void
+test_io_notify(void)
+{
+    FsHooks h;
+    char *srcs[1];
+    int e;
+
+    make_dir("C:/IOSRC");
+    make_dir("C:/IODST");
+    write_file("C:/IOSRC/S.TXT", "hi");
+    io_reset();
+    g_io_dest = "C:/IODST/S.TXT";
+    h = io_hooks();
+    srcs[0] = "C:/IOSRC/S.TXT";
+    e = fs_copy(srcs, 1, "C:/IODST", 0, &h);
+    expect(e == 0 && g_io_p1 == 1 && g_io_p0 == 1 && g_io_n == 2
+           && g_io_empty && g_io_full,
+           "short copy reports its size before writing");
+
+    write_n("C:/IOSRC/BIG.DAT", 9000);
+    io_reset();
+    g_io_dest = "C:/IODST/BIG.DAT";
+    h = io_hooks();
+    srcs[0] = "C:/IOSRC/BIG.DAT";
+    e = fs_copy(srcs, 1, "C:/IODST", 0, &h);
+    expect(e == 0 && g_io_p1 == 1 && g_io_p0 == 1 && g_io_n == 9000ul
+           && g_io_empty && g_io_full,
+           "long copy reports its size before writing");
+}
+
 int
 main(void)
 {
@@ -1177,6 +1290,7 @@ main(void)
     test_format_size();
     test_overwrite();
     test_attrs();
+    test_io_notify();
 
     if (g_fail) {
         fprintf(stderr, "fs_test failed (dir %s)\n", dir);

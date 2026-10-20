@@ -194,7 +194,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       Destroy goes through the existing close path so the model is
       released. Other folder windows stay open. A cancelled delete
       closes only the folders that were actually removed.
-- [ ] **Wait cursor on a long file read or write.** On 86Box a file
+- [x] **Wait cursor on a long file read or write.** On 86Box a file
       read or write is in progress (the emulator shows disk activity)
       while the pointer stays the arrow. The wait cursor is only
       requested at a few call sites: `ui_cursor_begin_wait` around

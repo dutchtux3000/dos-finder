@@ -61,7 +61,7 @@ editor_load_into(EditorDoc *d, const char *logical)
         return 0;
     }
 
-    ui_cursor_begin_wait();
+    ui_cursor_begin_io((unsigned long)flen);
     fp = fopen(host, "rb");
     if (fp == NULL) {
         err = "The item could not be found.";
@@ -75,6 +75,7 @@ editor_load_into(EditorDoc *d, const char *logical)
     nread = fread(raw, 1, (size_t)flen, fp);
     fclose(fp);
     fp = NULL;
+    ui_cursor_end_io();
     raw[nread] = '\0';
     {
         size_t sniff, k;
@@ -137,7 +138,7 @@ done:
     if (raw != NULL) {
         free(raw);
     }
-    ui_cursor_end_wait();
+    ui_cursor_end_io();
     if (err) {
         ui_alert(err);
     }
@@ -163,7 +164,7 @@ editor_write_path(EditorDoc *d, const char *logical)
         return 0;
     }
 
-    ui_cursor_begin_wait();
+    ui_cursor_begin_io((unsigned long)d->len);
     fp = fopen(host, "wb");
     if (fp == NULL) {
         err = "That item is locked or not writable.";
@@ -184,6 +185,7 @@ editor_write_path(EditorDoc *d, const char *logical)
     }
     fclose(fp);
     fp = NULL;
+    ui_cursor_end_io();
     strncpy(d->path, logical, sizeof(d->path) - 1);
     d->path[sizeof(d->path) - 1] = '\0';
     fs_basename(logical, d->title, (int)sizeof(d->title));
@@ -195,7 +197,7 @@ done:
     if (fp != NULL) {
         fclose(fp);
     }
-    ui_cursor_end_wait();
+    ui_cursor_end_io();
     if (err) {
         ui_alert(err);
     }
