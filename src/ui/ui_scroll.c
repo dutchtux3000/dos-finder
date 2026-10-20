@@ -275,7 +275,9 @@ ui_scroll_arrow_up(void)
     }
     g_arrow_dir = 0;
     g_arrow_live = 0;
-    ui_mark_dirty();
+    if (g_arrow_win >= 0 && g_arrow_win < UI_MAX_WINDOWS) {
+        ui_invalidate_window(&ui_get()->windows[g_arrow_win]);
+    }
 }
 
 long
@@ -301,7 +303,9 @@ ui_scroll_repeat_tick(void)
         return;
     }
     g_arrow_next = (long)GrMsecTime() + UI_SCROLL_ARROW_REPEAT;
-    ui_mark_dirty();
+    if (g_arrow_win >= 0 && g_arrow_win < UI_MAX_WINDOWS) {
+        ui_invalidate_window(&ui_get()->windows[g_arrow_win]);
+    }
 }
 
 void
@@ -362,7 +366,7 @@ ui_scroll_press(UiWindow *w, int mx, int my)
         }
     }
     clamp_scroll(w);
-    ui_mark_dirty();
+    ui_invalidate_window(w);
 }
 
 void
@@ -405,7 +409,7 @@ ui_scroll_move(int mx, int my)
         }
     }
     clamp_scroll(w);
-    ui_mark_dirty();
+    ui_invalidate_window(w);
 }
 
 void
@@ -413,6 +417,8 @@ ui_scroll_release(void)
 {
     UiState *ui;
     ui = ui_get();
+    if (ui->track_win >= 0 && ui->track_win < UI_MAX_WINDOWS) {
+        ui_invalidate_window(&ui->windows[ui->track_win]);
+    }
     ui->tracking = UI_TRACK_NONE;
-    ui_mark_dirty();
 }

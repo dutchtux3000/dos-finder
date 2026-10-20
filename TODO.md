@@ -33,7 +33,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
 
 ## Rendering
 
-- [ ] **Dirty-rect updates instead of a full-frame blit.** v1 redraws
+- [x] **Dirty-rect updates instead of a full-frame blit.** v1 redraws
       the whole 640×480 backbuffer and `GrBitBlt`s it to the screen on
       every dirty frame (`ui_frame`). Only invalidate and blit the
       regions that actually changed (moved window, caret, menu, dialog,
@@ -601,3 +601,37 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       the center column and a horizontal stroke runs across the middle
       row. Both stop for a 3×3 white gap in the center. Each corner of
       the interior has a two-pixel diagonal tick.
+- [ ] **Keyboard navigation in an open menu.** Alt opens the first
+      menu, and Left and Right move between menus
+      (`ui_menu_handle_key` in `src/ui/ui_menu.c`). Up, Down, Home,
+      End, and Return are not handled there. `ui_dispatch` then gives
+      them to the editor or to `app_handle_key`, so they walk icons
+      or move the caret behind the pulldown. `menu_hilite` changes
+      only when the pointer moves. While a menu is open, those keys
+      stay in the menu. Up and Down move the inverted row, skipping
+      separators and disabled items. With nothing highlighted, Down
+      selects the first item that can run and Up selects the last.
+      Home and End jump to those same ends and stop there. Return
+      runs the highlighted item: close the menu, then
+      `menus_handle_command`, the same as releasing the mouse on
+      that row. Return with nothing highlighted does nothing. Esc
+      still closes. Ctrl+letter still runs and closes. Left and
+      Right still switch menus and clear the highlight. Opening
+      with Alt still starts with no row highlighted.
+- [ ] **The focused widget owns the keyboard.** One control has
+      focus, and only that control takes the keys. A key must not
+      also change another control in the same window. In the
+      installer (`install_event` in `src/install/install.c`) the
+      folder field and the hard-disk list share the window.
+      Clicking the field sets `g_field.focused`. `ui_field_key` in
+      `src/ui/ui_field.c` leaves Up and Down for the caller, and
+      the handler then moves `g_sel` on the drive list. While the
+      folder field is focused, Up and Down stay in the field and
+      do not change the selected drive. Home and End already move
+      the caret. Clicking a drive row clears the field focus, and
+      then Up and Down move the list. Save has the same leak
+      (`pick_run` in `src/ui/ui_picker.c`): Up, Down, Page Up, and
+      Page Down in the filename field move focus onto the file
+      list. Those keys stay in the focused field. Tab still moves
+      focus between the filename field and the list. A control
+      that does not have focus does not take the key.

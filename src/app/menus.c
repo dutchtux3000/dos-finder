@@ -155,6 +155,8 @@ menus_apply_front(void)
     if (want == mode) {
         if (want == 0) {
             app_sync_menus();
+            /* Enablement and checks change while the menu stays open. */
+            ui_menu_invalidate_open();
         }
         return;
     }
@@ -166,6 +168,7 @@ menus_apply_front(void)
         menus_build_finder();
         app_sync_menus();
     }
+    ui_invalidate(0, 0, UI_SCREEN_W, UI_MENUBAR_H);
 }
 
 int

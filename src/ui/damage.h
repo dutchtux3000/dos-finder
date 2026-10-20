@@ -1,0 +1,27 @@
+#ifndef FINDER_DAMAGE_H
+#define FINDER_DAMAGE_H
+
+/* Damaged screen rectangles. No MGRX calls: the list is pure geometry
+ * so a host test can coalesce it. Coordinates are pixels, origin top-left.
+ * A rect is half-open: [x, x+w) by [y, y+h). */
+
+#define UI_DAMAGE_MAX 32
+
+typedef struct {
+    int x, y, w, h;
+} UiDamage;
+
+typedef struct {
+    UiDamage r[UI_DAMAGE_MAX];
+    int n;
+    int all; /* 1: the whole screen, r[] is empty */
+} UiDamageList;
+
+void ui_damage_reset(UiDamageList *d);
+/* Clip to the screen and merge overlaps. A rect that covers most of the
+ * screen, or a list that will not fit, becomes d->all. */
+void ui_damage_add(UiDamageList *d, int x, int y, int w, int h, int sw, int sh);
+int  ui_damage_overlap(int ax, int ay, int aw, int ah,
+                       int bx, int by, int bw, int bh);
+
+#endif

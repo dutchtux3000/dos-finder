@@ -14,7 +14,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 5. **Video: request 640×480×4 bpp; paint chrome with `GrBlack()` / `GrWhite()`.** Fallback 8 then 32 bpp. `GrSetDriver("stdvga")` is **DOS-only**. Optional VESA **800×600** and **1024×768** (`--800x600` / `--1024x768`, `FINDER_RES`, Finder Settings); default remains 640×480. If the requested mode fails, fall back to 640×480. Layout uses `GrScreenX()` / `GrScreenY()`. The desktop pattern may use one EGA background color; menus, windows, and scrollbars stay black and white.
 
-6. **Double-buffered full-frame redraw.** One off-screen `GrContext`; blit to screen.
+6. **Double-buffered dirty-rect redraw.** One off-screen `GrContext`. `ui_frame` paints and blits only damaged rectangles; `ui_mark_dirty` still covers the screen.
 
 7. **Keyboard (menus).** **Ctrl = Command.** **Alt** opens the menu bar (Apple menu index 0). Ctrl+letter still fires while a pulldown is open. Icon walking is KD 26.
 

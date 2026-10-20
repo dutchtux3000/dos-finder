@@ -209,7 +209,6 @@ attach_window(EditorDoc *d, int x, int y)
     w->close_query = editor_close_query;
     editor_update_content_size(d, w);
     set_title(w, d);
-    ui_mark_dirty();
     {
         UiState *ui;
         ui = ui_get();
@@ -378,6 +377,7 @@ editor_draw(UiWindow *w)
 {
     EditorDoc *d;
     int cx, cy, cw, ch, row, col, x, y, r, c;
+    int clip_x1, clip_y1, clip_x2, clip_y2;
     unsigned start, end, i, lo, hi, pos;
     char chs[2];
     GrColor fg, bg;
@@ -394,8 +394,12 @@ editor_draw(UiWindow *w)
     lo = editor_sel_lo(d);
     hi = editor_sel_hi(d);
     editor_caret_xy(d, &col, &row);
+    GrGetClipBox(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
     for (r = 0; r < d->nlines; r++) {
         y = cy + r * ED_CHH - d->scroll_y;
+        if (y > clip_y2 || y + ED_CHH - 1 < clip_y1) {
+            continue;
+        }
         if (y + ED_CHH < cy || y > cy + ch) {
             continue;
         }
@@ -439,6 +443,172 @@ editor_draw(UiWindow *w)
     }
 }
 
+typedef struct {
+    int col, row;
+    int sx, sy;
+    unsigned lo, hi;
+    int nlines;
+    unsigned len;
+} EdSnap;
+
+static UiWindow *
+win_for_doc(EditorDoc *d)
+{
+    UiState *ui;
+    int i;
+
+    if (d == NULL) {
+        return NULL;
+    }
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].model == (void *)d) {
+            return &ui->windows[i];
+        }
+    }
+    return NULL;
+}
+
+static void
+ed_snap(EditorDoc *d, UiWindow *w, EdSnap *s)
+{
+    if (w == NULL) {
+        w = win_for_doc(d);
+    }
+    s->sx = 0;
+    s->sy = 0;
+    if (w != NULL) {
+        s->sx = w->scroll_x;
+        s->sy = w->scroll_y;
+    }
+    s->lo = editor_sel_lo(d);
+    s->hi = editor_sel_hi(d);
+    s->nlines = d->nlines;
+    s->len = d->len;
+    editor_caret_xy(d, &s->col, &s->row);
+}
+
+static int
+row_of_index(const EditorDoc *d, unsigned idx)
+{
+    int r;
+    unsigned end;
+
+    if (d->nlines < 1 || d->lines == NULL) {
+        return 0;
+    }
+    for (r = 0; r < d->nlines; r++) {
+        end = (r + 1 < d->nlines) ? d->lines[r + 1] : d->len;
+        if (idx < end || r + 1 == d->nlines) {
+            return r;
+        }
+    }
+    return d->nlines - 1;
+}
+
+static void
+inval_cell(UiWindow *w, int col, int row, int scroll_x, int scroll_y)
+{
+    int cx, cy, cw, ch, x, y, x2, y2;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    x = cx + col * ED_CHW - scroll_x;
+    y = cy + row * ED_CHH - scroll_y;
+    x2 = x + ED_CHW - 1;
+    y2 = y + ED_CHH - 1;
+    if (x < cx) {
+        x = cx;
+    }
+    if (y < cy) {
+        y = cy;
+    }
+    if (x2 > cx + cw - 1) {
+        x2 = cx + cw - 1;
+    }
+    if (y2 > cy + ch - 1) {
+        y2 = cy + ch - 1;
+    }
+    if (x > x2 || y > y2) {
+        return;
+    }
+    ui_invalidate(x, y, x2 - x + 1, y2 - y + 1);
+}
+
+static void
+editor_damage(EditorDoc *d, UiWindow *w, const EdSnap *old)
+{
+    EdSnap now;
+    int r0, r1, a, b, cx, cy, cw, ch, y, h;
+
+    if (d == NULL) {
+        ui_mark_dirty();
+        return;
+    }
+    if (w == NULL) {
+        w = win_for_doc(d);
+    }
+    if (w == NULL) {
+        ui_mark_dirty();
+        return;
+    }
+    ed_snap(d, w, &now);
+    if (now.sx != old->sx || now.sy != old->sy
+        || now.len != old->len || now.nlines != old->nlines) {
+        ui_invalidate_window(w);
+        return;
+    }
+    if (old->lo == old->hi && now.lo == now.hi) {
+        inval_cell(w, old->col, old->row, now.sx, now.sy);
+        if (now.col != old->col || now.row != old->row) {
+            inval_cell(w, now.col, now.row, now.sx, now.sy);
+        }
+        return;
+    }
+    r0 = old->row;
+    r1 = now.row;
+    a = row_of_index(d, old->lo);
+    b = row_of_index(d, old->hi > 0 ? old->hi - 1 : 0);
+    if (a < r0) {
+        r0 = a;
+    }
+    if (b < r0) {
+        r0 = b;
+    }
+    if (a > r1) {
+        r1 = a;
+    }
+    if (b > r1) {
+        r1 = b;
+    }
+    a = row_of_index(d, now.lo);
+    b = row_of_index(d, now.hi > 0 ? now.hi - 1 : 0);
+    if (a < r0) {
+        r0 = a;
+    }
+    if (b < r0) {
+        r0 = b;
+    }
+    if (a > r1) {
+        r1 = a;
+    }
+    if (b > r1) {
+        r1 = b;
+    }
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    y = cy + r0 * ED_CHH - now.sy;
+    h = (r1 - r0 + 1) * ED_CHH;
+    if (y < cy) {
+        h -= cy - y;
+        y = cy;
+    }
+    if (y + h > cy + ch) {
+        h = cy + ch - y;
+    }
+    if (h > 0) {
+        ui_invalidate(cx, y, cw, h);
+    }
+}
+
 static int
 is_word(unsigned char c)
 {
@@ -471,11 +641,13 @@ editor_event(UiWindow *w, GrEvent *ev)
     UiState *ui;
     unsigned idx;
     int mx, my, shift;
+    EdSnap snap;
     d = doc_from_win(w);
     ui = ui_get();
     if (d == NULL || ev->type != GREV_MOUSE || ev->p1 != GRMOUSE_LB_PRESSED) {
         return 0;
     }
+    ed_snap(d, w, &snap);
     mx = (int)ev->p2;
     my = (int)ev->p3;
     shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
@@ -497,7 +669,7 @@ editor_event(UiWindow *w, GrEvent *ev)
     ui->last_click_x = mx;
     ui->last_click_y = my;
     editor_scroll_to_caret(d, w);
-    ui_mark_dirty();
+    editor_damage(d, w, &snap);
     return 1;
 }
 
@@ -507,6 +679,7 @@ editor_mouse_drag(int mx, int my)
     UiState *ui;
     UiWindow *w;
     EditorDoc *d;
+    EdSnap snap;
     ui = ui_get();
     if (ui->track_win < 0 || ui->track_win >= UI_MAX_WINDOWS) {
         return;
@@ -516,10 +689,11 @@ editor_mouse_drag(int mx, int my)
     if (d == NULL) {
         return;
     }
+    ed_snap(d, w, &snap);
     d->sel_b = editor_index_from_xy(d, w, mx, my);
     d->caret = d->sel_b;
     editor_scroll_to_caret(d, w);
-    ui_mark_dirty();
+    editor_damage(d, w, &snap);
 }
 
 /* Linux reports Shift+arrows as GrKey_Shift_*; DOS keeps the plain
@@ -577,9 +751,11 @@ move_caret(EditorDoc *d, UiWindow *w, int dcol, int drow, int extend)
 {
     int col, row, nl;
     unsigned start, end, linelen, idx;
+    EdSnap snap;
     if (d->nlines < 1 || d->lines == NULL) {
         return;
     }
+    ed_snap(d, w, &snap);
     editor_caret_xy(d, &col, &row);
     col += dcol;
     row += drow;
@@ -614,7 +790,7 @@ move_caret(EditorDoc *d, UiWindow *w, int dcol, int drow, int extend)
         d->sel_a = d->sel_b = idx;
     }
     editor_scroll_to_caret(d, w);
-    ui_mark_dirty();
+    editor_damage(d, w, &snap);
 }
 
 void
@@ -624,9 +800,11 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
     int extend, ctrl;
     char ch[8];
     unsigned lo, hi;
+    EdSnap snap;
     if (d == NULL) {
         return;
     }
+    ed_snap(d, w, &snap);
     k = ev->p1;
     extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
     ctrl = (ev->kbstat & GRKBS_CTRL) ? 1 : 0;
@@ -642,13 +820,13 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
     if (k == GrKey_Control_Left || (ctrl && k == GrKey_Left)) {
         set_caret(d, editor_word_prev(d, d->caret), extend);
         editor_scroll_to_caret(d, w);
-        ui_mark_dirty();
+        editor_damage(d, w, &snap);
         return;
     }
     if (k == GrKey_Control_Right || (ctrl && k == GrKey_Right)) {
         set_caret(d, editor_word_next(d, d->caret), extend);
         editor_scroll_to_caret(d, w);
-        ui_mark_dirty();
+        editor_damage(d, w, &snap);
         return;
     }
     if (k == GrKey_Left) {
@@ -658,7 +836,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
             set_caret(d, d->caret, extend);
         }
         editor_scroll_to_caret(d, w);
-        ui_mark_dirty();
+        editor_damage(d, w, &snap);
         return;
     }
     if (k == GrKey_Right) {
@@ -668,7 +846,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
             set_caret(d, d->caret, extend);
         }
         editor_scroll_to_caret(d, w);
-        ui_mark_dirty();
+        editor_damage(d, w, &snap);
         return;
     }
     if (k == GrKey_Up) {
@@ -687,7 +865,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         editor_caret_xy(d, &col, &row);
         set_caret(d, d->lines[row], extend);
         editor_scroll_to_caret(d, w);
-        ui_mark_dirty();
+        editor_damage(d, w, &snap);
         return;
     }
     if (k == GrKey_End) {
@@ -716,7 +894,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
             d->sel_a = d->sel_b = d->caret;
         }
         editor_scroll_to_caret(d, w);
-        ui_mark_dirty();
+        editor_damage(d, w, &snap);
         return;
     }
     if (k == GrKey_PageUp) {
@@ -752,7 +930,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         }
         editor_scroll_to_caret(d, w);
         set_title(w, d);
-        ui_mark_dirty();
+        editor_damage(d, w, &snap);
         return;
     }
     if (k == GrKey_Delete || k == GrKey_Control_Backspace) {
@@ -765,21 +943,21 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         }
         editor_scroll_to_caret(d, w);
         set_title(w, d);
-        ui_mark_dirty();
+        editor_damage(d, w, &snap);
         return;
     }
     if (k == GrKey_Return || k == '\n' || k == '\r') {
         editor_insert(d, "\n", 1);
         editor_scroll_to_caret(d, w);
         set_title(w, d);
-        ui_mark_dirty();
+        editor_damage(d, w, &snap);
         return;
     }
     if (k == '\t' || k == GrKey_Control_I) {
         editor_insert(d, "    ", 4);
         editor_scroll_to_caret(d, w);
         set_title(w, d);
-        ui_mark_dirty();
+        editor_damage(d, w, &snap);
         return;
     }
     if (k >= 0x20 && k <= 0x7E) {
@@ -787,7 +965,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         editor_insert(d, ch, 1);
         editor_scroll_to_caret(d, w);
         set_title(w, d);
-        ui_mark_dirty();
+        editor_damage(d, w, &snap);
         return;
     }
     if (k >= 0x80 && k <= 0xFF) {
@@ -795,7 +973,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         editor_insert(d, ch, 1);
         editor_scroll_to_caret(d, w);
         set_title(w, d);
-        ui_mark_dirty();
+        editor_damage(d, w, &snap);
         return;
     }
 }
@@ -820,6 +998,7 @@ void
 editor_cut(EditorDoc *d)
 {
     unsigned lo, hi;
+    EdSnap snap;
     if (d == NULL || d->readonly) {
         plat_beep();
         return;
@@ -830,9 +1009,10 @@ editor_cut(EditorDoc *d)
         plat_beep();
         return;
     }
+    ed_snap(d, NULL, &snap);
     plat_clip_put(d->buf + lo, (int)(hi - lo));
     editor_delete_range(d, lo, hi);
-    ui_mark_dirty();
+    editor_damage(d, NULL, &snap);
 }
 
 void
@@ -840,6 +1020,7 @@ editor_paste(EditorDoc *d)
 {
     char tmp[32000];
     int n, i, o;
+    EdSnap snap;
     if (d == NULL || d->readonly) {
         plat_beep();
         return;
@@ -859,27 +1040,31 @@ editor_paste(EditorDoc *d)
     if (o <= 0) {
         return;
     }
+    ed_snap(d, NULL, &snap);
     editor_insert(d, tmp, (unsigned)o);
-    ui_mark_dirty();
+    editor_damage(d, NULL, &snap);
 }
 
 void
 editor_select_all(EditorDoc *d)
 {
+    EdSnap snap;
     if (d == NULL) {
         return;
     }
+    ed_snap(d, NULL, &snap);
     d->sel_a = 0;
     d->sel_b = d->len;
     d->caret = d->len;
     d->caret_end = 0;
-    ui_mark_dirty();
+    editor_damage(d, NULL, &snap);
 }
 
 void
 editor_clear(EditorDoc *d)
 {
     unsigned lo, hi;
+    EdSnap snap;
     if (d == NULL || d->readonly) {
         plat_beep();
         return;
@@ -890,6 +1075,7 @@ editor_clear(EditorDoc *d)
         plat_beep();
         return;
     }
+    ed_snap(d, NULL, &snap);
     editor_delete_range(d, lo, hi);
-    ui_mark_dirty();
+    editor_damage(d, NULL, &snap);
 }

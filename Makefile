@@ -53,6 +53,7 @@ APP_SRCS := \
 	src/editor/fileio.c \
 	src/platform/plat_clip.c \
 	src/ui/ui_core.c \
+	src/ui/damage.c \
 	src/ui/ui_draw.c \
 	src/ui/ui_field.c \
 	src/ui/ui_dialog.c \
@@ -92,6 +93,7 @@ UITEST_SRCS := \
 	src/app/about.c \
 	src/app/boot.c \
 	src/ui/ui_core.c \
+	src/ui/damage.c \
 	src/ui/ui_draw.c \
 	src/ui/ui_field.c \
 	src/ui/ui_dialog.c \
@@ -121,6 +123,7 @@ INSTALL_SRCS := \
 	src/install/files.c \
 	src/app/video.c \
 	src/ui/ui_core.c \
+	src/ui/damage.c \
 	src/ui/ui_draw.c \
 	src/ui/ui_field.c \
 	src/ui/ui_dialog.c \
@@ -171,7 +174,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 
 .PHONY: all bootstrap bootstrap-djgpp hello-linux hello-dos linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
-        test-install test-editor fix-icons \
+        test-install test-editor test-damage fix-icons \
         install install-dos \
         clean distclean
 
@@ -309,6 +312,11 @@ test-editor: bin
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_wrap_test \
 		$(ROOT)/tests/editor_wrap_test.c $(ROOT)/src/editor/buffer.c
 	$(ROOT)/bin/editor_wrap_test
+
+test-damage: bin
+	$(CC) $(CFLAGS) -o $(ROOT)/bin/damage_test \
+		$(ROOT)/tests/damage_test.c $(ROOT)/src/ui/damage.c
+	$(ROOT)/bin/damage_test
 
 clean:
 	rm -f $(ROOT)/bin/finder-linux $(ROOT)/bin/finder-hello-linux \

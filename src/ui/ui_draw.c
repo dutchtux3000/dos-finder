@@ -8,6 +8,87 @@ ui_in_rect(int x, int y, int rx, int ry, int rw, int rh)
     return x >= rx && y >= ry && x < rx + rw && y < ry + rh;
 }
 
+/* Damage clips nest. GrResetClipBox would open the whole backbuffer and
+ * paint outside the rectangle we are about to blit, so every push
+ * intersects the clip already in force. */
+#define UI_CLIP_MAX 8
+
+static int g_clip_n;
+static int g_clip_x1[UI_CLIP_MAX];
+static int g_clip_y1[UI_CLIP_MAX];
+static int g_clip_x2[UI_CLIP_MAX];
+static int g_clip_y2[UI_CLIP_MAX];
+
+static void
+clip_apply(int x1, int y1, int x2, int y2)
+{
+    GrContext *c;
+
+    if (x1 > x2 || y1 > y2) {
+        /* GrSetClipBox sorts its corners, so an inverted box is a pixel.
+         * An empty intersection has to reject every plot. */
+        c = GrCurrentContext();
+        c->gc_xcliplo = 1;
+        c->gc_ycliplo = 1;
+        c->gc_xcliphi = 0;
+        c->gc_ycliphi = 0;
+        return;
+    }
+    GrSetClipBox(x1, y1, x2, y2);
+}
+
+void
+ui_clip_reset(void)
+{
+    g_clip_n = 0;
+    GrResetClipBox();
+}
+
+void
+ui_clip_push(int x1, int y1, int x2, int y2)
+{
+    int p;
+
+    if (g_clip_n > 0) {
+        p = g_clip_n - 1;
+        if (x1 < g_clip_x1[p]) {
+            x1 = g_clip_x1[p];
+        }
+        if (y1 < g_clip_y1[p]) {
+            y1 = g_clip_y1[p];
+        }
+        if (x2 > g_clip_x2[p]) {
+            x2 = g_clip_x2[p];
+        }
+        if (y2 > g_clip_y2[p]) {
+            y2 = g_clip_y2[p];
+        }
+    }
+    if (g_clip_n >= UI_CLIP_MAX) {
+        g_clip_n = UI_CLIP_MAX - 1;
+    }
+    g_clip_x1[g_clip_n] = x1;
+    g_clip_y1[g_clip_n] = y1;
+    g_clip_x2[g_clip_n] = x2;
+    g_clip_y2[g_clip_n] = y2;
+    g_clip_n++;
+    clip_apply(x1, y1, x2, y2);
+}
+
+void
+ui_clip_pop(void)
+{
+    if (g_clip_n > 0) {
+        g_clip_n--;
+    }
+    if (g_clip_n == 0) {
+        GrResetClipBox();
+        return;
+    }
+    clip_apply(g_clip_x1[g_clip_n - 1], g_clip_y1[g_clip_n - 1],
+               g_clip_x2[g_clip_n - 1], g_clip_y2[g_clip_n - 1]);
+}
+
 void
 ui_fill_white(int x1, int y1, int x2, int y2)
 {

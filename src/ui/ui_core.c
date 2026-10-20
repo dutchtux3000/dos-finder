@@ -1,6 +1,7 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
+#include "ui/damage.h"
 #include "platform/plat.h"
 #include "app/app.h"
 #include "app/menus.h"
@@ -8,6 +9,7 @@
 
 static UiState g_ui;
 static int g_dblclick_ms = 500;
+static UiDamageList g_dmg;
 
 void
 ui_set_dblclick_ms(int ms)
@@ -36,7 +38,31 @@ ui_get(void)
 void
 ui_mark_dirty(void)
 {
+    g_dmg.all = 1;
+    g_dmg.n = 0;
     g_ui.dirty = 1;
+}
+
+void
+ui_invalidate(int x, int y, int w, int h)
+{
+    if (g_dmg.all) {
+        g_ui.dirty = 1;
+        return;
+    }
+    ui_damage_add(&g_dmg, x, y, w, h, GrScreenX(), GrScreenY());
+    if (g_dmg.all || g_dmg.n > 0) {
+        g_ui.dirty = 1;
+    }
+}
+
+void
+ui_invalidate_window(const UiWindow *w)
+{
+    if (w == NULL || !w->in_use) {
+        return;
+    }
+    ui_invalidate(w->x, w->y, w->w + UI_SHADOW, w->h + UI_SHADOW);
 }
 
 int
@@ -92,54 +118,150 @@ ui_shutdown(void)
     }
 }
 
+static int
+overlay_hits(int ox, int oy, int ow, int oh, int x, int y, int w, int h)
+{
+    return ui_damage_overlap(ox, oy, ow, oh, x, y, w, h);
+}
+
+static void
+norm_box(int x0, int y0, int x1, int y1, int *x, int *y, int *w, int *h)
+{
+    if (x0 > x1) {
+        int t;
+        t = x0;
+        x0 = x1;
+        x1 = t;
+    }
+    if (y0 > y1) {
+        int t;
+        t = y0;
+        y0 = y1;
+        y1 = t;
+    }
+    *x = x0;
+    *y = y0;
+    *w = x1 - x0 + 1;
+    *h = y1 - y0 + 1;
+}
+
+/* Composite every layer that intersects the rectangle, clipped to it.
+ * The backbuffer keeps the pixels outside the clip. */
+static void
+paint_region(int x, int y, int w, int h)
+{
+    int x2, y2;
+    int mx, my, mw, mh;
+
+    x2 = x + w - 1;
+    y2 = y + h - 1;
+    ui_clip_push(x, y, x2, y2);
+
+    if (y2 >= UI_MENUBAR_H) {
+        ui_draw_desktop_in(x, y, w, h);
+    }
+    ui_draw_windows_in(x, y, w, h);
+    if (y < UI_MENUBAR_H) {
+        ui_draw_menubar();
+    }
+    if (g_ui.menu_open >= 0) {
+        ui_menu_pulldown_rect(g_ui.menu_open, &mx, &my, &mw, &mh);
+        if (overlay_hits(mx, my, mw + UI_SHADOW, mh + UI_SHADOW, x, y, w, h)) {
+            ui_draw_pulldown();
+        }
+    }
+    /* Progress stays behind overwrite/error dialogs so Confirm remains readable. */
+    if (g_ui.progress_open) {
+        mx = g_ui.progress.x - UI_DIALOG_FRAME;
+        my = g_ui.progress.y - UI_DIALOG_FRAME;
+        mw = g_ui.progress.w + 2 * UI_DIALOG_FRAME + UI_SHADOW;
+        mh = g_ui.progress.h + 2 * UI_DIALOG_FRAME + UI_SHADOW;
+        if (overlay_hits(mx, my, mw, mh, x, y, w, h)) {
+            ui_draw_progress();
+        }
+    }
+    if (g_ui.dialog_open) {
+        mx = g_ui.dialog.x - UI_DIALOG_FRAME;
+        my = g_ui.dialog.y - UI_DIALOG_FRAME;
+        mw = g_ui.dialog.w + 2 * UI_DIALOG_FRAME + UI_SHADOW;
+        mh = g_ui.dialog.h + 2 * UI_DIALOG_FRAME + UI_SHADOW;
+        if (overlay_hits(mx, my, mw, mh, x, y, w, h)) {
+            ui_draw_dialog();
+        }
+    }
+    if (g_ui.picker_open && ui_picker_hits(x, y, w, h)) {
+        ui_draw_picker();
+    }
+    if (g_ui.tracking == UI_TRACK_MARQUEE) {
+        norm_box(g_ui.track_orig_x, g_ui.track_orig_y,
+                 g_ui.mouse_x, g_ui.mouse_y, &mx, &my, &mw, &mh);
+        if (overlay_hits(mx, my, mw, mh, x, y, w, h)) {
+            GrBox(g_ui.track_orig_x, g_ui.track_orig_y,
+                  g_ui.mouse_x, g_ui.mouse_y, GrBlack());
+        }
+    }
+    if (g_ui.tracking == UI_TRACK_DRAG_ICON && g_ui.drag_moved) {
+        mx = g_ui.mouse_x - 16;
+        my = g_ui.mouse_y - 16;
+        if (overlay_hits(mx, my, 33, 33, x, y, w, h)) {
+            GrBox(mx, my, g_ui.mouse_x + 16, g_ui.mouse_y + 16, GrBlack());
+        }
+    }
+    ui_clip_pop();
+}
+
+static void
+blit_region(GrContext *saved, int x, int y, int w, int h)
+{
+    int mb, x2, y2;
+
+    x2 = x + w - 1;
+    y2 = y + h - 1;
+    GrSetContext(saved);
+    mb = GrMouseBlock(NULL, x, y, x2, y2);
+    GrBitBlt(GrScreenContext(), x, y, g_ui.back, x, y, x2, y2, GrWRITE);
+    GrMouseUnBlock(mb);
+    GrSetContext(g_ui.back);
+}
+
 void
 ui_frame(void)
 {
     GrContext saved;
-    int mb;
+    UiDamage local[UI_DAMAGE_MAX];
+    int n, i, all;
 
-    if (g_ui.back == NULL) {
+    if (g_ui.back == NULL || !g_ui.dirty) {
         return;
     }
     menus_apply_front();
+    all = g_dmg.all;
+    n = g_dmg.n;
+    if (!all && n == 0) {
+        all = 1;
+    }
+    if (!all) {
+        for (i = 0; i < n; i++) {
+            local[i] = g_dmg.r[i];
+        }
+    }
+    ui_damage_reset(&g_dmg);
+    g_ui.dirty = 0;
+
     GrSaveContext(&saved);
     GrSetContext(g_ui.back);
-
-    ui_draw_desktop_layer();
-    ui_draw_windows();
-    ui_draw_menubar();
-    if (g_ui.menu_open >= 0) {
-        ui_draw_pulldown();
+    ui_clip_reset();
+    if (all) {
+        paint_region(0, 0, GrScreenX(), GrScreenY());
+        blit_region(&saved, 0, 0, GrScreenX(), GrScreenY());
+    } else {
+        for (i = 0; i < n; i++) {
+            paint_region(local[i].x, local[i].y, local[i].w, local[i].h);
+            blit_region(&saved, local[i].x, local[i].y, local[i].w, local[i].h);
+        }
     }
-    /* Progress stays behind overwrite/error dialogs so Confirm remains readable. */
-    if (g_ui.progress_open) {
-        ui_draw_progress();
-    }
-    if (g_ui.dialog_open) {
-        ui_draw_dialog();
-    }
-    if (g_ui.picker_open) {
-        ui_draw_picker();
-    }
-    if (g_ui.tracking == UI_TRACK_MARQUEE) {
-        int x0, y0, x1, y1;
-        x0 = g_ui.track_orig_x;
-        y0 = g_ui.track_orig_y;
-        x1 = g_ui.mouse_x;
-        y1 = g_ui.mouse_y;
-        GrBox(x0, y0, x1, y1, GrBlack());
-    }
-    if (g_ui.tracking == UI_TRACK_DRAG_ICON && g_ui.drag_moved) {
-        GrBox(g_ui.mouse_x - 16, g_ui.mouse_y - 16,
-              g_ui.mouse_x + 16, g_ui.mouse_y + 16, GrBlack());
-    }
-
+    ui_clip_reset();
     GrSetContext(&saved);
-    mb = GrMouseBlock(NULL, 0, 0, GrMaxX(), GrMaxY());
-    GrBitBlt(GrScreenContext(), 0, 0,
-             g_ui.back, 0, 0, g_ui.back->gc_xmax, g_ui.back->gc_ymax, GrWRITE);
-    GrMouseUnBlock(mb);
-    g_ui.dirty = 0;
 }
 
 static int
@@ -156,9 +278,48 @@ desk_hit(int mx, int my)
 }
 
 static void
+inval_closebox(const UiWindow *w)
+{
+    ui_invalidate(w->x + UI_FRAME + UI_CLOSEBOX_INSET,
+                  w->y + UI_FRAME + 3, UI_CLOSEBOX, UI_CLOSEBOX);
+}
+
+static void
+inval_zoombox(const UiWindow *w)
+{
+    if (w == NULL || !w->has_zoom) {
+        return;
+    }
+    ui_invalidate(w->x + w->w - UI_FRAME - UI_ZOOMBOX_INSET - UI_ZOOMBOX,
+                  w->y + UI_FRAME + 3, UI_ZOOMBOX, UI_ZOOMBOX);
+}
+
+/* Desktop becomes front. The previous window loses its title stripes. */
+static void
+focus_desktop(void)
+{
+    int prev;
+
+    prev = g_ui.active_win;
+    if (prev < 0) {
+        return;
+    }
+    g_ui.active_win = -1;
+    if (prev < UI_MAX_WINDOWS && g_ui.windows[prev].in_use) {
+        ui_invalidate_window(&g_ui.windows[prev]);
+    }
+    ui_invalidate(0, 0, UI_SCREEN_W, UI_MENUBAR_H);
+}
+
+static void
 desk_select(int idx, int extend)
 {
     int i;
+    unsigned char was[UI_MAX_DESK_ICONS];
+
+    for (i = 0; i < g_ui.ndesk && i < UI_MAX_DESK_ICONS; i++) {
+        was[i] = (unsigned char)g_ui.desk[i].selected;
+    }
     if (!extend) {
         for (i = 0; i < g_ui.ndesk; i++) {
             g_ui.desk[i].selected = 0;
@@ -168,7 +329,11 @@ desk_select(int idx, int extend)
         g_ui.desk[idx].selected = 1;
         app_deselect_folders();
     }
-    ui_mark_dirty();
+    for (i = 0; i < g_ui.ndesk && i < UI_MAX_DESK_ICONS; i++) {
+        if (was[i] != (unsigned char)g_ui.desk[i].selected) {
+            ui_invalidate_icon_at(g_ui.desk[i].x, g_ui.desk[i].y);
+        }
+    }
 }
 
 static int
@@ -257,13 +422,13 @@ handle_mouse_down(int mx, int my, long t, int shift)
         if (front == idx && ui_hit_closebox(w, mx, my)) {
             g_ui.tracking = UI_TRACK_CLOSEBOX;
             g_ui.track_win = idx;
-            ui_mark_dirty();
+            inval_closebox(w);
             return;
         }
         if (front == idx && ui_hit_zoombox(w, mx, my)) {
             g_ui.tracking = UI_TRACK_ZOOMBOX;
             g_ui.track_win = idx;
-            ui_mark_dirty();
+            inval_zoombox(w);
             return;
         }
         if (ui_hit_growbox(w, mx, my)) {
@@ -330,15 +495,13 @@ handle_mouse_down(int mx, int my, long t, int shift)
         g_ui.last_click_x = mx;
         g_ui.last_click_y = my;
         g_ui.last_click_icon = dhit;
-        g_ui.active_win = -1;
+        focus_desktop();
         return;
     }
 
-    g_ui.active_win = -1;
+    focus_desktop();
     if (!shift) {
         desk_select(-1, 0);
-    } else {
-        ui_mark_dirty();
     }
 }
 
@@ -374,29 +537,38 @@ handle_mouse_up(int mx, int my)
         return;
     }
     if (g_ui.tracking == UI_TRACK_CLOSEBOX) {
+        int destroyed;
+        destroyed = 0;
         w = &g_ui.windows[g_ui.track_win];
         if (w->in_use && ui_hit_closebox(w, mx, my)) {
             if (w->close_query == NULL || w->close_query(w)) {
                 ui_window_destroy(g_ui.track_win);
+                destroyed = 1;
             }
         }
         g_ui.tracking = UI_TRACK_NONE;
-        ui_mark_dirty();
+        if (!destroyed && w->in_use) {
+            inval_closebox(w);
+        }
         return;
     }
     if (g_ui.tracking == UI_TRACK_ZOOMBOX) {
+        int zoomed;
+        zoomed = 0;
         w = &g_ui.windows[g_ui.track_win];
         if (w->in_use && ui_hit_zoombox(w, mx, my)) {
             ui_window_zoom_toggle(w);
+            zoomed = 1;
         }
         g_ui.tracking = UI_TRACK_NONE;
-        ui_mark_dirty();
+        if (!zoomed && w->in_use) {
+            inval_zoombox(w);
+        }
         return;
     }
     if (g_ui.tracking == UI_TRACK_TITLE || g_ui.tracking == UI_TRACK_GROW
         || g_ui.tracking == UI_TRACK_SCROLL_V || g_ui.tracking == UI_TRACK_SCROLL_H) {
         g_ui.tracking = UI_TRACK_NONE;
-        ui_mark_dirty();
         return;
     }
     if (g_ui.tracking == UI_TRACK_DRAG_ICON) {
@@ -409,7 +581,6 @@ handle_mouse_up(int mx, int my)
     }
     if (g_ui.tracking == UI_TRACK_CARET) {
         g_ui.tracking = UI_TRACK_NONE;
-        ui_mark_dirty();
         return;
     }
     /* Modeless windows (Settings) track buttons themselves. Clear tracking
@@ -478,9 +649,12 @@ handle_mouse_move(int mx, int my)
     }
     g_ui.mouse_x = mx;
     g_ui.mouse_y = my;
-    if (g_ui.tracking == UI_TRACK_CLOSEBOX
-        || g_ui.tracking == UI_TRACK_ZOOMBOX) {
-        ui_mark_dirty();
+    if (g_ui.tracking == UI_TRACK_CLOSEBOX) {
+        inval_closebox(w);
+        return;
+    }
+    if (g_ui.tracking == UI_TRACK_ZOOMBOX) {
+        inval_zoombox(w);
         return;
     }
     if (g_ui.tracking == UI_TRACK_CARET) {
@@ -492,6 +666,9 @@ handle_mouse_move(int mx, int my)
         return;
     }
     if (g_ui.tracking == UI_TRACK_TITLE) {
+        int ox, oy;
+        ox = w->x;
+        oy = w->y;
         nx = mx - g_ui.track_wx;
         ny = my - g_ui.track_wy;
         if (ny < UI_MENUBAR_H) {
@@ -499,15 +676,25 @@ handle_mouse_move(int mx, int my)
         }
         w->x = nx;
         w->y = ny;
-        ui_mark_dirty();
+        if (ox != nx || oy != ny) {
+            ui_invalidate(ox, oy, w->w + UI_SHADOW, w->h + UI_SHADOW);
+            ui_invalidate_window(w);
+        }
     } else if (g_ui.tracking == UI_TRACK_GROW) {
+        int ow, oh, uw, uh;
+        ow = w->w;
+        oh = w->h;
         nw = g_ui.track_orig_w + (mx - g_ui.track_wx);
         nh = g_ui.track_orig_h + (my - g_ui.track_wy);
         nw = plat_clamp_int(nw, w->min_w, UI_SCREEN_W - w->x);
         nh = plat_clamp_int(nh, w->min_h, UI_SCREEN_H - w->y);
         w->w = nw;
         w->h = nh;
-        ui_mark_dirty();
+        if (ow != nw || oh != nh) {
+            uw = ow > nw ? ow : nw;
+            uh = oh > nh ? oh : nh;
+            ui_invalidate(w->x, w->y, uw + UI_SHADOW, uh + UI_SHADOW);
+        }
     } else if (g_ui.tracking == UI_TRACK_SCROLL_V
                || g_ui.tracking == UI_TRACK_SCROLL_H) {
         ui_scroll_move(mx, my);

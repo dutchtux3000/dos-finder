@@ -7,6 +7,17 @@
 static int g_field_drag;
 
 static void
+dialog_inval(void)
+{
+    UiDialog *d;
+
+    d = &ui_get()->dialog;
+    ui_invalidate(d->x - UI_DIALOG_FRAME, d->y - UI_DIALOG_FRAME,
+                  d->w + 2 * UI_DIALOG_FRAME + UI_SHADOW,
+                  d->h + 2 * UI_DIALOG_FRAME + UI_SHADOW);
+}
+
+static void
 prompt_field_rect(const UiDialog *d, int *x, int *y, int *w, int *h)
 {
     *x = d->x + UI_DIALOG_TEXT_X;
@@ -356,7 +367,7 @@ ui_dialog_press(int mx, int my, long time, int shift)
     hit = hit_btn(d, mx, my);
     ui->btn_press = hit;
     ui->tracking = (hit ? UI_TRACK_BTN : UI_TRACK_NONE);
-    ui_mark_dirty();
+    dialog_inval();
 }
 
 void
@@ -382,7 +393,7 @@ ui_dialog_move(int mx, int my)
         /* keep original press id; visual press only if still over it */
         (void)hit;
     }
-    ui_mark_dirty();
+    dialog_inval();
 }
 
 void
@@ -403,7 +414,7 @@ ui_dialog_release(int mx, int my)
     g_field_drag = 0;
     ui->tracking = UI_TRACK_NONE;
     ui->btn_press = 0;
-    ui_mark_dirty();
+    dialog_inval();
 }
 
 int
@@ -422,7 +433,7 @@ ui_dialog_handle_key(GrEvent *ev)
             ui->dialog.result = d->btn_mid[0] ? 3 : (d->btn_left[0] ? 1 : 2);
         }
         ui->dialog_open = 0;
-        ui_mark_dirty();
+        dialog_inval();
         return 1;
     }
     if (k == GrKey_Return || k == '\n' || k == '\r') {
@@ -432,7 +443,7 @@ ui_dialog_handle_key(GrEvent *ev)
         }
         ui->dialog.result = ui->dialog.default_right ? 2 : 1;
         ui->dialog_open = 0;
-        ui_mark_dirty();
+        dialog_inval();
         return 1;
     }
     if (d->has_field) {
@@ -444,7 +455,7 @@ ui_dialog_handle_key(GrEvent *ev)
         extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
         k = ui_field_map_nav(k, &extend);
         if (ui_field_key(d->field, &d->edit, k, extend)) {
-            ui_mark_dirty();
+            dialog_inval();
             return 1;
         }
     }
@@ -458,21 +469,16 @@ modal_run(void)
     GrEvent ev;
     ui = ui_get();
     g_field_drag = 0;
-    ui_mark_dirty();
+    dialog_inval();
     ui_frame();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (ui->dialog_open) {
         ui_wait_event(&ev, ui_clock_wake_ms());
-        if (ev.type == GREV_NULL) {
-            ui_clock_refresh();
-            continue;
-        }
-        ui_dispatch(&ev);
-        if (ui->dirty || ui->tracking != UI_TRACK_NONE) {
+        if (ev.type != GREV_NULL) {
+            ui_dispatch(&ev);
             ui_frame();
-        } else {
-            ui_clock_refresh();
         }
+        ui_clock_refresh();
     }
     g_field_drag = 0;
     ui_cursor_update(ui->mouse_x, ui->mouse_y);

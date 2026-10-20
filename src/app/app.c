@@ -21,6 +21,13 @@ static char g_file_clip[FILE_CLIP_MAX][FS_PATH_N];
 static int g_file_clip_n;
 static int g_file_clip_cut;
 
+/* Last rubber-band rects. They are not window state, so the next
+ * paint has to be told to erase them. */
+static int g_drag_box;
+static int g_drag_box_x, g_drag_box_y;
+static int g_marq_on;
+static int g_marq_x, g_marq_y, g_marq_w, g_marq_h;
+
 static int
 hook_pump(void *ctx)
 {
@@ -138,13 +145,22 @@ app_deselect_folders(void)
 {
     UiState *ui;
     FolderModel *m;
-    int i;
+    int i, e;
+    unsigned char was[FS_MAX_ENTRIES];
     ui = ui_get();
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_FOLDER
             && ui->windows[i].model) {
             m = (FolderModel *)ui->windows[i].model;
+            for (e = 0; e < m->n && e < FS_MAX_ENTRIES; e++) {
+                was[e] = (unsigned char)m->ents[e].selected;
+            }
             fs_model_clear_sel(m);
+            for (e = 0; e < m->n && e < FS_MAX_ENTRIES; e++) {
+                if (was[e]) {
+                    app_inval_folder_entry(m, e);
+                }
+            }
         }
     }
 }
@@ -156,7 +172,11 @@ app_deselect_desktop(void)
     int i;
     ui = ui_get();
     for (i = 0; i < ui->ndesk; i++) {
+        if (!ui->desk[i].selected) {
+            continue;
+        }
         ui->desk[i].selected = 0;
+        ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y);
     }
 }
 
@@ -1291,6 +1311,34 @@ map_nav_key(int k, int *shift)
     return k;
 }
 
+static void
+folder_key_damage(FolderModel *m, const unsigned char *was, int sx, int sy)
+{
+    UiState *ui;
+    UiWindow *w;
+    int i;
+
+    ui = ui_get();
+    w = NULL;
+    if (ui->active_win >= 0 && ui->active_win < UI_MAX_WINDOWS
+        && ui->windows[ui->active_win].model == (void *)m) {
+        w = &ui->windows[ui->active_win];
+    }
+    if (w == NULL) {
+        ui_mark_dirty();
+        return;
+    }
+    if (w->scroll_x != sx || w->scroll_y != sy) {
+        ui_invalidate_window(w);
+        return;
+    }
+    for (i = 0; i < m->n && i < FS_MAX_ENTRIES; i++) {
+        if (was[i] != (unsigned char)m->ents[i].selected) {
+            app_inval_folder_entry(m, i);
+        }
+    }
+}
+
 static int
 folder_nav_key(int k)
 {
@@ -1399,6 +1447,18 @@ app_handle_key(GrEvent *ev)
     m = front_folder();
     ui = ui_get();
     if (m) {
+        unsigned char was[FS_MAX_ENTRIES];
+        int sx, sy, fi;
+        UiWindow *fw;
+        fw = NULL;
+        if (ui->active_win >= 0 && ui->active_win < UI_MAX_WINDOWS) {
+            fw = &ui->windows[ui->active_win];
+        }
+        sx = fw ? fw->scroll_x : 0;
+        sy = fw ? fw->scroll_y : 0;
+        for (fi = 0; fi < m->n && fi < FS_MAX_ENTRIES; fi++) {
+            was[fi] = (unsigned char)m->ents[fi].selected;
+        }
         k = map_nav_key(k, &shift);
         idx = m->primary;
         if (idx < 0 && m->n > 0 && folder_nav_key(k)) {
@@ -1409,7 +1469,7 @@ app_handle_key(GrEvent *ev)
             m->primary = idx;
             m->anchor = idx;
             reveal_folder(m);
-            ui_mark_dirty();
+            folder_key_damage(m, was, sx, sy);
             return;
         }
         if (m->view == 1) {
@@ -1426,14 +1486,14 @@ app_handle_key(GrEvent *ev)
             if (k == GrKey_Home) {
                 if (idx == 0) {
                     app_list_reveal();
-                    ui_mark_dirty();
+                    folder_key_damage(m, was, sx, sy);
                     return;
                 }
                 idx = 0;
             } else if (k == GrKey_End) {
                 if (idx + 1 >= m->n) {
                     app_list_reveal();
-                    ui_mark_dirty();
+                    folder_key_damage(m, was, sx, sy);
                     return;
                 }
                 idx = m->n - 1;
@@ -1442,7 +1502,7 @@ app_handle_key(GrEvent *ev)
                 if (k == GrKey_PageUp) {
                     if (idx == 0) {
                         app_list_reveal();
-                        ui_mark_dirty();
+                        folder_key_damage(m, was, sx, sy);
                         return;
                     }
                     idx -= page;
@@ -1451,7 +1511,7 @@ app_handle_key(GrEvent *ev)
                     }
                 } else if (idx + 1 >= m->n) {
                     app_list_reveal();
-                    ui_mark_dirty();
+                    folder_key_damage(m, was, sx, sy);
                     return;
                 } else {
                     idx += page;
@@ -1468,7 +1528,7 @@ app_handle_key(GrEvent *ev)
             } else {
                 /* Already at the end. Bring that row back into the body. */
                 app_list_reveal();
-                ui_mark_dirty();
+                folder_key_damage(m, was, sx, sy);
                 return;
             }
             folder_select(m, idx, shift, 1);
@@ -1476,7 +1536,7 @@ app_handle_key(GrEvent *ev)
                 app_list_scroll_rows(idx - prev);
             }
             app_list_reveal();
-            ui_mark_dirty();
+            folder_key_damage(m, was, sx, sy);
             return;
         }
         if (idx < 0 || m->n <= 0) {
@@ -1488,21 +1548,21 @@ app_handle_key(GrEvent *ev)
             if (k == GrKey_Home) {
                 if (idx == 0) {
                     app_icon_reveal();
-                    ui_mark_dirty();
+                    folder_key_damage(m, was, sx, sy);
                     return;
                 }
                 idx = 0;
             } else if (k == GrKey_End) {
                 if (idx + 1 >= m->n) {
                     app_icon_reveal();
-                    ui_mark_dirty();
+                    folder_key_damage(m, was, sx, sy);
                     return;
                 }
                 idx = m->n - 1;
             } else if (k == GrKey_PageUp) {
                 if (idx == 0) {
                     app_icon_reveal();
-                    ui_mark_dirty();
+                    folder_key_damage(m, was, sx, sy);
                     return;
                 }
                 page = app_icon_page_items();
@@ -1512,7 +1572,7 @@ app_handle_key(GrEvent *ev)
                 }
             } else if (idx + 1 >= m->n) {
                 app_icon_reveal();
-                ui_mark_dirty();
+                folder_key_damage(m, was, sx, sy);
                 return;
             } else {
                 page = app_icon_page_items();
@@ -1526,7 +1586,7 @@ app_handle_key(GrEvent *ev)
                 app_icon_scroll_items(prev, idx);
             }
             app_icon_reveal();
-            ui_mark_dirty();
+            folder_key_damage(m, was, sx, sy);
             return;
         }
         {
@@ -1545,7 +1605,7 @@ app_handle_key(GrEvent *ev)
             nidx = neighbor_icon(m, idx, dx, dy);
             folder_select(m, nidx, shift, 0);
             app_icon_reveal();
-            ui_mark_dirty();
+            folder_key_damage(m, was, sx, sy);
         }
         return;
     }
@@ -1560,39 +1620,70 @@ app_handle_key(GrEvent *ev)
         || k == GrKey_Left || k == GrKey_Right)) {
         app_deselect_folders();
         ui->desk[0].selected = 1;
-        ui_mark_dirty();
+        ui_invalidate_icon_at(ui->desk[0].x, ui->desk[0].y);
         return;
     }
     if (k == GrKey_Up && idx > 0) {
         if (!shift) {
             for (i = 0; i < ui->ndesk; i++) {
-                ui->desk[i].selected = 0;
+                if (ui->desk[i].selected) {
+                    ui->desk[i].selected = 0;
+                    ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y);
+                }
             }
         }
         app_deselect_folders();
         ui->desk[idx - 1].selected = 1;
-        ui_mark_dirty();
+        ui_invalidate_icon_at(ui->desk[idx - 1].x, ui->desk[idx - 1].y);
     } else if (k == GrKey_Down && idx >= 0 && idx + 1 < ui->ndesk) {
         if (!shift) {
             for (i = 0; i < ui->ndesk; i++) {
-                ui->desk[i].selected = 0;
+                if (ui->desk[i].selected) {
+                    ui->desk[i].selected = 0;
+                    ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y);
+                }
             }
         }
         app_deselect_folders();
         ui->desk[idx + 1].selected = 1;
-        ui_mark_dirty();
+        ui_invalidate_icon_at(ui->desk[idx + 1].x, ui->desk[idx + 1].y);
     }
+}
+
+static void
+drag_box_move(int x, int y)
+{
+    if (g_drag_box && g_drag_box_x == x && g_drag_box_y == y) {
+        return;
+    }
+    if (g_drag_box) {
+        ui_invalidate(g_drag_box_x, g_drag_box_y, 33, 33);
+    }
+    ui_invalidate(x, y, 33, 33);
+    g_drag_box = 1;
+    g_drag_box_x = x;
+    g_drag_box_y = y;
+}
+
+static void
+drag_drop_icon(UiState *ui, int idx)
+{
+    if (idx < 0 || idx >= ui->ndesk) {
+        return;
+    }
+    ui_invalidate_icon_at(ui->desk[idx].x, ui->desk[idx].y);
 }
 
 void
 app_drag_update(int mx, int my)
 {
     UiState *ui;
-    int dhit, widx;
+    int dhit, widx, prev_drop;
     UiWindow *w;
     FolderModel *m;
     int cx, cy, cw, ch, hit;
     ui = ui_get();
+    prev_drop = ui->drop_index;
     ui->mouse_x = mx;
     ui->mouse_y = my;
     if (mx - ui->track_wx > 4 || ui->track_wx - mx > 4
@@ -1603,7 +1694,6 @@ app_drag_update(int mx, int my)
     ui->drop_path[0] = '\0';
     ui->drop_index = -1;
     if (!ui->drag_moved) {
-        ui_mark_dirty();
         return;
     }
     dhit = app_desk_hit(mx, my);
@@ -1620,7 +1710,11 @@ app_drag_update(int mx, int my)
             ui->drop_index = dhit;
             strncpy(ui->drop_path, ui->desk[dhit].path, UI_PATH_N - 1);
         }
-        ui_mark_dirty();
+        drag_box_move(mx - 16, my - 16);
+        if (prev_drop != ui->drop_index) {
+            drag_drop_icon(ui, prev_drop);
+            drag_drop_icon(ui, ui->drop_index);
+        }
         return;
     }
     widx = ui_window_at(mx, my);
@@ -1665,7 +1759,11 @@ app_drag_update(int mx, int my)
             ui->drop_path[0] = '\0';
         }
     }
-    ui_mark_dirty();
+    drag_box_move(mx - 16, my - 16);
+    if (prev_drop != ui->drop_index) {
+        drag_drop_icon(ui, prev_drop);
+        drag_drop_icon(ui, ui->drop_index);
+    }
 }
 
 void
@@ -1673,10 +1771,19 @@ app_drag_drop(int mx, int my, int ctrl)
 {
     UiState *ui;
     char *srcs[64];
-    int n, e, move;
+    int n, e, move, di;
     FsHooks h;
     ui = ui_get();
     app_drag_update(mx, my);
+    /* The outline is not window state. Clear it before the next paint. */
+    ui->tracking = UI_TRACK_NONE;
+    if (g_drag_box) {
+        ui_invalidate(g_drag_box_x, g_drag_box_y, 33, 33);
+        g_drag_box = 0;
+    }
+    di = ui->drop_index;
+    ui->drop_index = -1;
+    drag_drop_icon(ui, di);
     if (!ui->drag_moved || ui->drop_kind == UI_DROP_NONE) {
         ui->tracking = UI_TRACK_NONE;
         ui->drag_from = -2;
@@ -1731,14 +1838,48 @@ app_drag_drop(int mx, int my, int ctrl)
     app_refresh_folders();
 }
 
+static void
+marq_norm(int x0, int y0, int x1, int y1, int *x, int *y, int *w, int *h)
+{
+    int t;
+    if (x0 > x1) {
+        t = x0;
+        x0 = x1;
+        x1 = t;
+    }
+    if (y0 > y1) {
+        t = y0;
+        y0 = y1;
+        y1 = t;
+    }
+    *x = x0;
+    *y = y0;
+    *w = x1 - x0 + 1;
+    *h = y1 - y0 + 1;
+}
+
 void
 app_marquee_update(int mx, int my)
 {
     UiState *ui;
+    int x, y, w, h;
     ui = ui_get();
     ui->mouse_x = mx;
     ui->mouse_y = my;
-    ui_mark_dirty();
+    marq_norm(ui->track_orig_x, ui->track_orig_y, mx, my, &x, &y, &w, &h);
+    if (g_marq_on && x == g_marq_x && y == g_marq_y
+        && w == g_marq_w && h == g_marq_h) {
+        return;
+    }
+    if (g_marq_on) {
+        ui_invalidate(g_marq_x, g_marq_y, g_marq_w, g_marq_h);
+    }
+    ui_invalidate(x, y, w, h);
+    g_marq_on = 1;
+    g_marq_x = x;
+    g_marq_y = y;
+    g_marq_w = w;
+    g_marq_h = h;
 }
 
 void
@@ -1748,16 +1889,23 @@ app_marquee_end(int mx, int my)
     UiWindow *w;
     FolderModel *m;
     int cx, cy, cw, ch, i, x0, y0, x1, y1, ix, iy;
+    unsigned char was[FS_MAX_ENTRIES];
     ui = ui_get();
+    ui->tracking = UI_TRACK_NONE;
+    if (g_marq_on) {
+        ui_invalidate(g_marq_x, g_marq_y, g_marq_w, g_marq_h);
+        g_marq_on = 0;
+    }
     if (ui->track_win < 0 || ui->track_win >= UI_MAX_WINDOWS) {
-        ui->tracking = UI_TRACK_NONE;
         return;
     }
     w = &ui->windows[ui->track_win];
     m = (FolderModel *)w->model;
     if (m == NULL) {
-        ui->tracking = UI_TRACK_NONE;
         return;
+    }
+    for (i = 0; i < m->n && i < FS_MAX_ENTRIES; i++) {
+        was[i] = (unsigned char)m->ents[i].selected;
     }
     app_deselect_desktop();
     x0 = ui->track_orig_x;
@@ -1780,8 +1928,11 @@ app_marquee_end(int mx, int my)
             m->primary = i;
         }
     }
-    ui->tracking = UI_TRACK_NONE;
-    ui_mark_dirty();
+    for (i = 0; i < m->n && i < FS_MAX_ENTRIES; i++) {
+        if (was[i] != (unsigned char)m->ents[i].selected) {
+            app_inval_folder_entry(m, i);
+        }
+    }
 }
 
 int

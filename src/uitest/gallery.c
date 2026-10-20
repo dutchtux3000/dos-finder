@@ -2068,9 +2068,8 @@ main(int argc, char **argv)
         ui_scroll_repeat_tick();
         if (ui->dirty || ui_is_tracking()) {
             ui_frame();
-        } else {
-            ui_clock_refresh();
         }
+        ui_clock_refresh();
     }
 
     ui_shutdown();

@@ -59,6 +59,24 @@ progress_place(UiProgress *p)
 }
 
 static void
+progress_outer(const UiProgress *p, int *x, int *y, int *w, int *h)
+{
+    *x = p->x - UI_DIALOG_FRAME;
+    *y = p->y - UI_DIALOG_FRAME;
+    *w = p->w + 2 * UI_DIALOG_FRAME + UI_SHADOW;
+    *h = p->h + 2 * UI_DIALOG_FRAME + UI_SHADOW;
+}
+
+static void
+progress_inval_now(void)
+{
+    int x, y, w, h;
+
+    progress_outer(&ui_get()->progress, &x, &y, &w, &h);
+    ui_invalidate(x, y, w, h);
+}
+
+static void
 progress_bar_row(const UiProgress *p, int *barx, int *bary, int *barw,
                  int *btnx, int *btny)
 {
@@ -230,11 +248,17 @@ void
 ui_progress_begin(const char *title, unsigned long total)
 {
     UiState *ui;
-    int was_open;
+    int was_open, had, ox, oy, ow, oh;
     unsigned long items;
 
     ui = ui_get();
     was_open = ui->progress_open;
+    had = 0;
+    ox = oy = ow = oh = 0;
+    if (was_open && ui->progress.w > 0) {
+        progress_outer(&ui->progress, &ox, &oy, &ow, &oh);
+        had = 1;
+    }
     items = 0;
     if (was_open && ui->progress.discovering) {
         items = ui->progress.nfiles + ui->progress.ndirs;
@@ -262,7 +286,10 @@ ui_progress_begin(const char *title, unsigned long total)
     if (!was_open) {
         ui_cursor_update(ui->mouse_x, ui->mouse_y);
     }
-    ui_mark_dirty();
+    if (had) {
+        ui_invalidate(ox, oy, ow, oh);
+    }
+    progress_inval_now();
     ui_frame();
 }
 
@@ -271,8 +298,15 @@ ui_progress_discover(const char *title, const char *path,
                      unsigned long nfiles, unsigned long ndirs)
 {
     UiState *ui;
+    int had, ox, oy, ow, oh;
 
     ui = ui_get();
+    had = 0;
+    ox = oy = ow = oh = 0;
+    if (ui->progress_open && ui->progress.w > 0) {
+        progress_outer(&ui->progress, &ox, &oy, &ow, &oh);
+        had = 1;
+    }
     if (!ui->progress_open) {
         memset(&ui->progress, 0, sizeof(ui->progress));
         ui->progress_open = 1;
@@ -289,7 +323,10 @@ ui_progress_discover(const char *title, const char *path,
     } else {
         ui->progress.h = progress_height(&ui->progress);
     }
-    ui_mark_dirty();
+    if (had) {
+        ui_invalidate(ox, oy, ow, oh);
+    }
+    progress_inval_now();
     ui_frame();
 }
 
@@ -314,7 +351,7 @@ ui_progress_update(const char *src, const char *dest, unsigned long done,
     }
     ui->progress.n_done = n_done;
     ui->progress.n_total = n_total;
-    ui_mark_dirty();
+    progress_inval_now();
     ui_frame();
 }
 
@@ -339,9 +376,8 @@ ui_progress_cancelled(void)
     }
     if (redraw) {
         ui_frame();
-    } else {
-        ui_clock_refresh();
     }
+    ui_clock_refresh();
     return ui->progress.cancelled;
 }
 
@@ -349,9 +385,12 @@ void
 ui_progress_end(void)
 {
     UiState *ui;
+    int x, y, w, h;
+
     ui = ui_get();
+    progress_outer(&ui->progress, &x, &y, &w, &h);
     ui->progress_open = 0;
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
-    ui_mark_dirty();
+    ui_invalidate(x, y, w, h);
     ui_frame();
 }

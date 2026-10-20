@@ -87,7 +87,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 5. **Video mode: request 640×480×4 bpp; paint only `GrBlack()` / `GrWhite()`.** DOS shipping default is VGA 12h via `GrSetMode(GR_width_height_bpp_graphics, 640, 480, 4)` (4 bpp = 16 colors). Optional VESA **800×600** and **1024×768** (`--800x600` / `--1024x768`, `/800` / `/1024`, `FINDER_RES`, Finder Settings). After a failed autodetect **on DOS only**, `GrSetDriver("stdvga")` then retry (never call this on Linux; X11 driver name is `xwin`). Higher sizes try `GrSetDriver("VESA")` on DOS if autodetect misses. **Fallback chain (both hosts):** if `GrSetMode` fails or `GrNumColors() < 2`, retry bpp **8**, then **32** at the requested size; if a non-default size still fails, fall back to 640×480. Log `GrScreenX()`, `GrScreenY()`, `GrNumColors()`, `GrCurrentVideoDriver()->name`. Chrome layout uses `GrScreenX()` / `GrScreenY()`. v1 chrome paints **only** `GrBlack()`, `GrWhite()`, and 2-color `GrBitmap` patterns (title stripes, scroll track, disabled-text stipple). The desktop pattern is the exception: one EGA background color (default white) and black ink, or white ink when the background is black. No EGA index 7 “gray”, no `GrAllocEgaColors` for the rest of the chrome. Linux backbuffer at 32 bpp is ~1.2 MiB (640×480) and is **not** the DOS memory budget (~150 KiB at 16-color; ~384 KiB at 1024×768×4 bpp). Rationale: 640×480×2 is VESA-dependent; modern X11 TrueColor often cannot give 4 bpp PseudoColor; MGRX substitutes “the more similar mode.”
 
-6. **Double-buffered full-frame redraw.** One off-screen `GrContext` the size of the screen. Every frame: draw desktop + windows + menus into the backbuffer, then `GrBitBlt` to `GrScreenContext()`. Dirty-rect tracking is a later optimization, not v1. Rationale: MGRX documents this exact pattern; VGA 640×480×16 backbuffer is ~150 KiB, cheap on a 4 MB DPMI machine; overlapping windows make dirty rects error-prone.
+6. **Double-buffered dirty-rect redraw.** One off-screen `GrContext` the size of the screen. `ui_frame` paints each damaged rectangle into that backbuffer, clipped to the rectangle, then `GrBitBlt`s only that rectangle to `GrScreenContext()`. `ui_mark_dirty` and an X11 expose still invalidate the whole screen as one rectangle. Overlapping damage is unioned; a region of at least three quarters of the screen, or a list that overflows, becomes one full update. Rationale: the backbuffer still hides flicker, and a caret, menu, or moved window does not composite the whole desktop. The invalidated rect includes the 2px drop shadow and an open pulldown. Per-window buffers are a separate, still-open optimization.
 
 7. **Keyboard mapping.** **Ctrl = Command** (⌘). **Alt** alone opens the menu bar (first menu, then Left/Right to move, Up/Down to highlight, Enter to invoke, Esc to dismiss). Shift is shift-click / menu-bar equivalents. Rationale: PC keyboards have no Command key; Ctrl is the DOS/Windows muscle-memory analog. Alt-for-menus is the PC standard and does not collide with Ctrl-letter commands.
 
@@ -209,7 +209,7 @@ The process is single-threaded. The main loop lives in `src/app/main.c`:
 4. `GrMouseDisplayCursor()`; `GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite())` until a custom Mac arrow is drawn
 5. Allocate backbuffer `GrCreateContext(GrScreenX(), GrScreenY(), NULL, NULL)`
 6. `ui_init()`; `desktop_init()`; `menus_init()`
-7. Loop: `GrEventRead` / `GrEventWait` → `ui_dispatch` → if dirty, `ui_frame()` (draw all into backbuffer, `GrBitBlt` to screen)
+7. Loop: `GrEventRead` / `GrEventWait` → `ui_dispatch` → if dirty, `ui_frame()` (paint damaged rects into the backbuffer, `GrBitBlt` those rects) → `ui_clock_refresh()`
 8. On quit: destroy context, `GrMouseEraseCursor()`, `GrEventUnInit()`, `GrSetMode(GR_default_text)`
 
 `GrEventRead` returns immediately with `GREV_NULL` when idle. The loop should `GrEventWait` when nothing is dirty and no tracking (drag/marquee/progress) is active, to avoid a 100% CPU spin. During drag/progress it polls.
@@ -868,7 +868,7 @@ Grow box occupies the 16×16 at `(x+w-UI_FRAME-16, y+h-UI_FRAME-16)` **on top of
 ### Window manager
 
 - Overlapping, not tiling. z-order list. Front window has the striped title; others white.
-- Drag: left-press in title bar (not on close box or zoom box) starts `UI_TRACK_TITLE`. Live-move the window rect (classic Mac dragged an outline; v1 may **move the live window** every frame — cheaper to implement with full-frame blit than XOR outlines. Optional XOR outline is a later polish). If the window is maximized (`zoomed`), the press restores `rest_w`/`rest_h` first and places the restored window under the cursor, then the drag moves that unmaximized rect.
+- Drag: left-press in title bar (not on close box or zoom box) starts `UI_TRACK_TITLE`. The window moves live. Each step that changes position invalidates the old rectangle and the new one, both including `UI_SHADOW`. If the window is maximized (`zoomed`), the press restores `rest_w`/`rest_h` first and places the restored window under the cursor, then the drag moves that unmaximized rect.
 - Close box: left-press, track until release; if release still inside the box, `close_query` then destroy. Classic Mac “press inside, release inside”. While the pointer is down inside the box, the 11×11 control is the pressed glyph (center gap and corner ticks). Dragging outside restores the idle box.
 - Zoom box: same press-inside/release-inside tracking (`UI_TRACK_ZOOMBOX`). Folder and document windows (`has_zoom`); dialogs do not. First click stores `x,y,w,h` in `rest_*` and sizes the window to fill the screen below the menu bar with a `UI_ZOOM_MARGIN` (2 px) gap on all sides (`x=2`, `y=UI_MENUBAR_H+2`, `w=UI_SCREEN_W-4`, `h=UI_SCREEN_H-UI_MENUBAR_H-4`). Second click restores `rest_*` (unmaximized, movable). A live resolution change re-applies the maximized rect while `zoomed` is set. Idle draw: 11×11 outer square, 7×7 inner square sharing the outer top-left (`Files Window.png`). The inner bottom edge is the fourth title pinstripe. While the pointer is down inside the box, that inner square is replaced by the same pressed glyph as the close box. Dragging outside restores the idle box.
 - Grow: press in grow box, track, clamp to min size and screen. Content + scrollbars reflow. Growing a maximized window clears `zoomed` so the new size is the user rect.
@@ -906,36 +906,15 @@ All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, 
 
 ### Icon selection invert
 
-Selected desktop and folder icons: **remap each opaque pixel to its EGA complement** and invert the label to a black lozenge with white text, as in Confirm Dialog.png “Saved HD”. No marching ants in v1. Marquee: XOR 1px rect in the backbuffer each frame.
+Selected desktop and folder icons: **remap each opaque pixel to its EGA complement** and invert the label to a black lozenge with white text, as in Confirm Dialog.png “Saved HD”. No marching ants in v1. The marquee is a 1px box drawn into the damaged rectangle; the previous rubber rect is invalidated so the next paint erases it.
 
 ### Redraw strategy
 
-```c
-void ui_frame(UiState *ui)
-{
-    GrContext saved;
-    int mb;
+`ui_frame` returns when the backbuffer is missing or `dirty` is clear. Otherwise `menus_apply_front` may add rectangles, the damage list is snapshotted, and the list is cleared before paint. Each rectangle is clipped, and only the desktop, windows, menu, dialogs, and overlays that intersect it are drawn. Then `GrMouseBlock` and `GrBitBlt` cover that rectangle. A full-screen invalidate is one paint and one blit. Callers use `ui_invalidate` for a precise region; `ui_mark_dirty` covers the screen. The clock slot is painted and blitted by `ui_clock_refresh` after the frame and does not set `dirty`.
 
-    GrSaveContext(&saved);              /* stack struct, as in the MGRX manual */
-    GrSetContext(ui->back);
+The main loop calls `ui_frame` when dirty or while tracking, then always `ui_clock_refresh`. Do not redraw on every `GREV_NULL`. Tracking with a clear dirty flag returns immediately from `ui_frame`.
 
-    ui_draw_desktop(ui);                /* dither + icons */
-    ui_draw_windows_back_to_front(ui);  /* chrome + content + scrollbars */
-    ui_draw_menubar(ui);
-    if (ui->menu_open >= 0) ui_draw_pulldown(ui);
-    /* modals are windows with modal=1 and highest z */
-
-    GrSetContext(&saved);
-    mb = GrMouseBlock(NULL, 0, 0, GrMaxX(), GrMaxY());
-    GrBitBlt(GrScreenContext(), 0, 0,
-             ui->back, 0, 0, ui->back->gc_xmax, ui->back->gc_ymax, GrWRITE);
-    GrMouseUnBlock(mb);
-}
-```
-
-Mark `ui->dirty = 1` on any state change. The main loop blits only when dirty **or** while tracking. Do not redraw on every `GREV_NULL`.
-
-On X11 `GREV_EXPOSE` with `kbstat==0` (count 0), mark dirty. Ignore nonzero counts (MGRX documents this coalescing).
+On X11 `GREV_EXPOSE` with `kbstat==0` (count 0), mark the whole frame dirty. Ignore nonzero counts (MGRX documents this coalescing).
 
 ### Custom cursors
 
@@ -947,7 +926,7 @@ PNGs in `gfx/cursors/` are converted at compile time (`scripts/png2cursor.py`) t
 | `wait.png` | Progress (copy/move/delete) | 8, 12 |
 | `textcursor.png` | I-beam over document content | 4, 9 |
 
-Watchdog: MGRX clipping primitives hide the cursor when drawing; full-frame blit to the screen should `GrMouseBlock` the whole screen or erase/display around the blit to avoid cursor droppings.
+Watchdog: MGRX clipping primitives hide the cursor when drawing; each blit `GrMouseBlock`s the rectangle it copies so the software cursor is not left as droppings.
 
 ---
 
@@ -1022,7 +1001,7 @@ Icon view: place entries on `UI_ICON_GRID_W` × `UI_ICON_GRID_H` cells, left-to-
 
 - Click: select one, deselect others.
 - Shift-click: union (Mac System 6 shift-click is additive in icon view).
-- Drag on empty content: marquee (`GrMouseSetCursorMode` rubberband **or** XOR rect in the backbuffer). Anything intersecting the rect is selected.
+- Drag on empty content: marquee (a 1px box in the backbuffer; the previous rect is invalidated). Anything intersecting the rect is selected.
 - Double-click: Open (folder → new window or raise existing; document → editor; volume → root). Double-click: second click within the double-click threshold (default 500 ms) **and** movement `< 4 px`. Movement ≥ 4 px from press on an icon starts a **drag**, not a marquee.
 
 ### Icon drag-and-drop
@@ -1639,7 +1618,7 @@ The user chose MGRX. It is still the right choice:
 
 ### 4. Immediate full-frame redraw vs dirty rects
 
-Dirty rects save blit bandwidth but interact badly with overlapping windows, drop shadows, and XOR tracking. VGA 640×480×16 is ~150 KiB; a 386 can blit that. **Full-frame from a backbuffer** is the MGRX-documented double-buffer example and is the v1 choice. Dirty rects may be added if DOSBox `cycles=fixed` 3000 is a target later (it is not).
+The screen still has one off-screen `GrContext`. `ui_frame` paints and blits only the damaged rectangles, clipped so the rest of the backbuffer stays. Overlaps are unioned, and a large or overflowed list becomes one full-screen update. The backbuffer stays so a partial paint does not flicker. Per-window buffers remain a separate optimization.
 
 ### 5. 1-bit vs 16-color VGA
 
@@ -1769,7 +1748,7 @@ Step 3 is **live `FolderModel`**.
 | R9 | Low | MGRX LGPL compliance forgotten at ship | README template in this design; About string `Graphics: MGRX (mgrx.fgrim.com)` |
 | R10 | Low | Apple look-and-feel complaint | Homage, original assets, no marks in About; not a Mac emulator |
 | R11 | Low | X11 window is 640×480 **inside** WM decorations, not full-screen | Accept; do not enable `rszwin` in v1 |
-| R12 | Low | Full-frame blit too slow on a real 386-40 | 16-color is small; if needed, later dirty rects; DOSBox `cycles=max` is the dev target |
+| R12 | Low | Blit cost on a real 386-40 | Dirty rects copy only changed regions; a full invalidate still copies the 16-color frame; DOSBox `cycles=max` is the dev target |
 | R13 | Low | DJGPP prebuilt tarball disappears or glibc mismatch | pinned SHA-256; `-dumpversion` smoke; optional from-source script; host is Linux x86_64 Debian/Ubuntu |
 | R15 | Medium | Busy-loop using `GrEventWait` “timeout” that does not exist | Progress pump is `GrEventRead` + `GrEventCheck` only |
 | R14 | Info | `GrEventRead` busy-loop | `GrEventWait` when idle |

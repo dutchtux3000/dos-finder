@@ -1,6 +1,7 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
+#include "ui/damage.h"
 #include "fs/fs.h"
 #include "platform/plat.h"
 #include "app/app.h"
@@ -575,6 +576,32 @@ pop_metrics(const PickGeom *g, int *x, int *y, int *w, int *h)
     *w = need;
 }
 
+int
+ui_picker_hits(int x, int y, int w, int h)
+{
+    UiState *ui;
+    PickGeom g;
+    int px, py, pw, ph;
+
+    ui = ui_get();
+    if (!ui->picker_open) {
+        return 0;
+    }
+    pick_geom(&ui->picker, &g);
+    if (ui_damage_overlap(g.x, g.y, g.w + UI_SHADOW, g.h + UI_SHADOW,
+                          x, y, w, h)) {
+        return 1;
+    }
+    if (g_pop_open && g_pop_n > 0) {
+        pop_metrics(&g, &px, &py, &pw, &ph);
+        if (ui_damage_overlap(px, py, pw + UI_SHADOW, ph + UI_SHADOW,
+                              x, y, w, h)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int
 pop_row_at(const PickGeom *g, int mx, int my)
 {
@@ -645,9 +672,9 @@ draw_pop(const PickGeom *g)
             ic = icon_folder();
         }
         ui_icon_blit16(x + 4, iy, ic, i == g_pop_hilite);
-        GrSetClipBox(x + 1, iy, x + w - 2, iy + POP_ROW_H - 1);
+        ui_clip_push(x + 1, iy, x + w - 2, iy + POP_ROW_H - 1);
         ui_text(x + 24, iy + 1, g_pop[i].label, fg, bg);
-        GrResetClipBox();
+        ui_clip_pop();
     }
 }
 
@@ -760,14 +787,14 @@ ui_draw_picker(void)
                 && (p->save_mode != 1 || !p->name_field.focused)) {
                 ui_fill_black(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
                 ui_icon_blit16(g.lx + 4, iy, (e->attr & FS_ATTR_DIR) ? icon_folder() : icon_document(), 1);
-                GrSetClipBox(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
+                ui_clip_push(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
                 ui_text_font(&GrFont_PC8x8, g.lx + 24, iy + 4, e->label, GrWhite(), GrBlack());
-                GrResetClipBox();
+                ui_clip_pop();
             } else {
                 ui_icon_blit16(g.lx + 4, iy, (e->attr & FS_ATTR_DIR) ? icon_folder() : icon_document(), 0);
-                GrSetClipBox(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
+                ui_clip_push(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
                 ui_text_font(&GrFont_PC8x8, g.lx + 24, iy + 4, e->label, GrBlack(), GrWhite());
-                GrResetClipBox();
+                ui_clip_pop();
             }
         }
     }
@@ -1385,13 +1412,7 @@ ui_pick_folder(char *out, int n)
         picker_wait(&ev);
         if (ev.type == GREV_NULL) {
             list_arrow_tick();
-            ui_clock_refresh();
-            if (ui->dirty) {
-                ui_frame();
-            }
-            continue;
-        }
-        if (ev.type == GREV_KEY) {
+        } else if (ev.type == GREV_KEY) {
             if (!picker_common_key(&ev) && ev.p1 == GrKey_Return) {
                 enter_sel();
             }
@@ -1401,6 +1422,7 @@ ui_pick_folder(char *out, int n)
             g_pick_result = -1;
         }
         ui_frame();
+        ui_clock_refresh();
     }
     close_pick();
     if (g_pick_result == 1 && out && n > 0) {
@@ -1442,13 +1464,7 @@ pick_run(char *out, int n, int mode, const char *defname)
         picker_wait(&ev);
         if (ev.type == GREV_NULL) {
             list_arrow_tick();
-            ui_clock_refresh();
-            if (ui->dirty) {
-                ui_frame();
-            }
-            continue;
-        }
-        if (ev.type == GREV_KEY) {
+        } else if (ev.type == GREV_KEY) {
             if (ev.p2 != GRKEY_KEYCODE && ev.p2 > 1) {
                 /* UTF-8 text. The filename field is 8.3 bytes, not composed characters. */
             } else {
@@ -1491,6 +1507,7 @@ pick_run(char *out, int n, int mode, const char *defname)
             g_pick_result = -1;
         }
         ui_frame();
+        ui_clock_refresh();
     }
     close_pick();
     if (g_pick_result == 1 && out && n > 0) {

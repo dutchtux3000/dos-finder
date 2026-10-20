@@ -171,16 +171,17 @@ draw_list_rows(UiWindow *w, FolderModel *m, int cx, int cy, int cw, int ch,
     if (row_bot < row_top) {
         return;
     }
-    /* Keep scrolled rows from painting the column titles. */
+    /* Keep scrolled rows from painting the column titles, and stay
+     * inside the damage clip already on the stack. */
+    ui_clip_push(cx, row_top, cx + cw - 1, row_bot);
     GrGetClipBox(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
-    GrSetClipBox(cx, row_top, cx + cw - 1, row_bot);
     GrLine(sx, row_top, sx, row_bot, GrBlack());
     GrLine(kx, row_top, kx, row_bot, GrBlack());
     GrLine(dx, row_top, dx, row_bot, GrBlack());
     for (i = 0; i < m->n; i++) {
         e = &m->ents[i];
         yy = cy + UI_LIST_HEADER_H + i * UI_LIST_ROW_H - w->scroll_y;
-        if (yy + UI_LIST_ROW_H <= row_top || yy > row_bot) {
+        if (yy > clip_y2 || yy + UI_LIST_ROW_H - 1 < clip_y1) {
             continue;
         }
         invert = e->selected;
@@ -198,7 +199,7 @@ draw_list_rows(UiWindow *w, FolderModel *m, int cx, int cy, int cw, int ch,
         fmt_date(e, date);
         ui_text_font(&GrFont_PC6x8, dx + 4, yy + 4, date, fg, bg);
     }
-    GrSetClipBox(clip_x1, clip_y1, clip_x2, clip_y2);
+    ui_clip_pop();
 }
 
 static void
@@ -215,6 +216,9 @@ draw_folder(UiWindow *w)
     }
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     if (m->view == 0) {
+        int clip_x1, clip_y1, clip_x2, clip_y2;
+        int slot_x, slot_y, slot_w, slot_h;
+        GrGetClipBox(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
         fs_model_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
         cols = (cw - 16) / UI_ICON_GRID_W;
         if (cols < 1) {
@@ -226,6 +230,14 @@ draw_folder(UiWindow *w)
             e = &m->ents[i];
             ix = cx + e->x - w->scroll_x;
             iy = cy + e->y - w->scroll_y;
+            slot_x = ix + UI_ICON / 2 - UI_ICON_GRID_W / 2 - UI_ICON_LABEL_PAD_X;
+            slot_y = iy;
+            slot_w = UI_ICON_GRID_W + 2 * UI_ICON_LABEL_PAD_X;
+            slot_h = UI_ICON + UI_ICON_LABEL_GAP + UI_ICON_LABEL_H;
+            if (slot_x > clip_x2 || slot_x + slot_w - 1 < clip_x1
+                || slot_y > clip_y2 || slot_y + slot_h - 1 < clip_y1) {
+                continue;
+            }
             ui_icon_blit(ix, iy, ent_icon(e), e->selected);
             ui_draw_label(ix + UI_ICON / 2, iy + UI_ICON + UI_ICON_LABEL_GAP,
                           e->label, e->selected);
@@ -533,13 +545,68 @@ hit_list(FolderModel *m, int cx, int cy, int ch, int mx, int my, int sy, int cw)
     return -1;
 }
 
+void
+app_inval_folder_entry(FolderModel *m, int idx)
+{
+    UiState *ui;
+    UiWindow *w;
+    int i, cx, cy, cw, ch, ix, iy, yy;
+
+    if (m == NULL || idx < 0 || idx >= m->n) {
+        return;
+    }
+    ui = ui_get();
+    w = NULL;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].model == (void *)m) {
+            w = &ui->windows[i];
+            break;
+        }
+    }
+    if (w == NULL) {
+        return;
+    }
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    if (m->view == 0) {
+        fs_model_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
+        ix = cx + m->ents[idx].x - w->scroll_x;
+        iy = cy + m->ents[idx].y - w->scroll_y;
+        ui_invalidate_icon_at(ix, iy);
+        return;
+    }
+    yy = cy + UI_LIST_HEADER_H + idx * UI_LIST_ROW_H - w->scroll_y;
+    ui_invalidate(cx, yy, cw, UI_LIST_ROW_H);
+}
+
+static void
+remember_sel(const FolderModel *m, unsigned char *was)
+{
+    int i;
+    for (i = 0; i < m->n && i < FS_MAX_ENTRIES; i++) {
+        was[i] = (unsigned char)m->ents[i].selected;
+    }
+}
+
+static void
+inval_sel_delta(FolderModel *m, const unsigned char *was)
+{
+    int i;
+    for (i = 0; i < m->n && i < FS_MAX_ENTRIES; i++) {
+        if (was[i] != (unsigned char)m->ents[i].selected) {
+            app_inval_folder_entry(m, i);
+        }
+    }
+}
+
 static void
 sel_one(FolderModel *m, int idx, int shift, int list)
 {
     int i, a, b;
+    unsigned char was[FS_MAX_ENTRIES];
     if (idx < 0 || idx >= m->n) {
         return;
     }
+    remember_sel(m, was);
     if (shift && list) {
         a = m->anchor >= 0 ? m->anchor : idx;
         b = idx;
@@ -558,6 +625,7 @@ sel_one(FolderModel *m, int idx, int shift, int list)
     }
     m->primary = idx;
     app_deselect_desktop();
+    inval_sel_delta(m, was);
 }
 
 static int
@@ -611,7 +679,7 @@ folder_event(UiWindow *w, GrEvent *ev)
             }
             m->view = 1;
             fs_model_sort(m);
-            ui_mark_dirty();
+            ui_invalidate_window(w);
             return 1;
         }
         hit = hit_list(m, cx, cy, ch, mx, my, w->scroll_y, cw);
@@ -634,12 +702,13 @@ folder_event(UiWindow *w, GrEvent *ev)
             ui->last_click_x = mx;
             ui->last_click_y = my;
             ui->last_click_icon = hit;
-            ui_mark_dirty();
             return 1;
         }
         if (!shift) {
+            unsigned char was[FS_MAX_ENTRIES];
+            remember_sel(m, was);
             fs_model_clear_sel(m);
-            ui_mark_dirty();
+            inval_sel_delta(m, was);
         }
         return 1;
     }
@@ -666,19 +735,20 @@ folder_event(UiWindow *w, GrEvent *ev)
         ui->last_click_x = mx;
         ui->last_click_y = my;
         ui->last_click_icon = hit;
-        ui_mark_dirty();
         return 1;
     }
     /* empty: marquee */
     if (!shift) {
+        unsigned char was[FS_MAX_ENTRIES];
+        remember_sel(m, was);
         fs_model_clear_sel(m);
+        inval_sel_delta(m, was);
     }
     ui->tracking = UI_TRACK_MARQUEE;
     ui->track_win = (int)(w - ui->windows);
     ui->track_orig_x = mx;
     ui->track_orig_y = my;
     ui->drag_from = ui->track_win;
-    ui_mark_dirty();
     return 1;
 }
 

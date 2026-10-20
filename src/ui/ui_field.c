@@ -471,6 +471,24 @@ ui_field_draw(int x, int y, int w, int h, const char *text, const UiTextField *f
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
 }
 
+/* A prompt field is inside the dialog. Save and the installer stay full-screen. */
+static void
+field_inval(void)
+{
+    UiState *ui;
+    UiDialog *d;
+
+    ui = ui_get();
+    if (ui->dialog_open) {
+        d = &ui->dialog;
+        ui_invalidate(d->x - UI_DIALOG_FRAME, d->y - UI_DIALOG_FRAME,
+                      d->w + 2 * UI_DIALOG_FRAME + UI_SHADOW,
+                      d->h + 2 * UI_DIALOG_FRAME + UI_SHADOW);
+        return;
+    }
+    ui_mark_dirty();
+}
+
 void
 ui_field_press(char *text, UiTextField *f, int mx, int my, int text_x,
                long time, int shift)
@@ -501,7 +519,7 @@ ui_field_press(char *text, UiTextField *f, int mx, int my, int text_x,
     ui->last_click_time = time;
     ui->last_click_x = mx;
     ui->last_click_y = my;
-    ui_mark_dirty();
+    field_inval();
 }
 
 void
@@ -515,5 +533,5 @@ ui_field_drag(char *text, UiTextField *f, int mx, int text_x)
     idx = field_col(mx, text_x, (int)strlen(text));
     f->caret = idx;
     f->sel_b = idx;
-    ui_mark_dirty();
+    field_inval();
 }

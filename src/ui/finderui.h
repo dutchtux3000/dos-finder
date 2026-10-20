@@ -209,7 +209,13 @@ int  ui_recreate_backbuffer(void);
 void ui_clamp_windows(void);
 void ui_frame(void);
 void ui_dispatch(GrEvent *ev);
+/* Whole framebuffer. Use ui_invalidate for a region that is enough. */
 void ui_mark_dirty(void);
+void ui_invalidate(int x, int y, int w, int h);
+/* Window rectangle plus its drop shadow. */
+void ui_invalidate_window(const UiWindow *w);
+/* Icon bitmap and the caption under it. */
+void ui_invalidate_icon_at(int ix, int iy);
 int  ui_is_tracking(void);
 void ui_set_dblclick_ms(int ms);
 int  ui_dblclick_ms(void);
@@ -243,8 +249,12 @@ void ui_window_unzoom_for_drag(UiWindow *w, int mx, int my);
 void ui_dismiss_popups(void);
 
 void ui_draw_desktop_layer(void);
+void ui_draw_desktop_in(int x, int y, int w, int h);
 void ui_draw_windows(void);
+void ui_draw_windows_in(int x, int y, int w, int h);
 void ui_draw_menubar(void);
+/* While a menu is open, damage its pulldown so enablement stays current. */
+void ui_menu_invalidate_open(void);
 void ui_draw_pulldown(void);
 /* Menu-bar clock. Default is the time; a click toggles the date.
  * A tick redraws only that rectangle. */
@@ -280,6 +290,8 @@ void ui_icon_blit(int x, int y, const UiIcon *ic, int invert);
 void ui_icon_blit16(int x, int y, const UiIcon *ic, int invert);
 void ui_draw_progress(void);
 void ui_draw_picker(void);
+/* 1 when the picker, including its ancestor menu and shadow, hits the rect. */
+int  ui_picker_hits(int x, int y, int w, int h);
 /* 1 when the save-dialog filename field should show the I-beam. */
 int  ui_picker_ibeam(int x, int y);
 /* 1 when the prompt field should show the I-beam. */
@@ -308,6 +320,10 @@ void ui_progress_end(void);
 int  ui_pick_folder(char *out, int n);
 void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default);
 int  ui_in_rect(int x, int y, int rx, int ry, int rw, int rh);
+/* Nested clip. push intersects the clip already in force. */
+void ui_clip_reset(void);
+void ui_clip_push(int x1, int y1, int x2, int y2);
+void ui_clip_pop(void);
 void ui_draw_disabled_text(int x, int y, const char *s);
 void ui_draw_check_glyph(int x, int y, int invert);
 int  ui_check_glyph_w(void);

@@ -47,6 +47,8 @@ void app_select_all(void);
 void app_clear_sel(void);
 void app_deselect_folders(void);
 void app_deselect_desktop(void);
+/* Repaint one folder icon or list row. */
+void app_inval_folder_entry(FolderModel *m, int idx);
 void app_set_view(int view, int sort);
 void app_sync_menus(void);
 void app_drag_update(int mx, int my);

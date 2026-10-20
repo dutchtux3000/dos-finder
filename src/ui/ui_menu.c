@@ -469,30 +469,116 @@ menu_untrack(void)
     }
 }
 
+static void
+inval_title(int idx)
+{
+    UiState *ui;
+    int x, w;
+
+    ui = ui_get();
+    if (idx < 0 || idx >= ui->nmenus) {
+        return;
+    }
+    x = title_x(idx);
+    w = title_w(&ui->menus[idx]);
+    ui_invalidate(x - UI_MENU_HILITE_PAD, 0,
+                  w + 2 * UI_MENU_HILITE_PAD, UI_MENUBAR_H);
+}
+
+static void
+inval_pulldown(int idx)
+{
+    int x, y, w, h;
+
+    if (idx < 0) {
+        return;
+    }
+    ui_menu_pulldown_rect(idx, &x, &y, &w, &h);
+    ui_invalidate(x, y, w + UI_SHADOW, h + UI_SHADOW);
+}
+
+/* Row inside the open pulldown. Same walk as item_at. */
+static void
+inval_item(int item)
+{
+    UiState *ui;
+    UiMenu *m;
+    int x, y, w, h, i, iy;
+
+    ui = ui_get();
+    if (item < 0 || ui->menu_open < 0 || ui->menu_open >= ui->nmenus) {
+        return;
+    }
+    m = &ui->menus[ui->menu_open];
+    if (item >= m->nitems) {
+        return;
+    }
+    ui_menu_pulldown_rect(ui->menu_open, &x, &y, &w, &h);
+    iy = y + 2;
+    for (i = 0; i < m->nitems; i++) {
+        if (m->items[i].separator) {
+            iy += UI_MENU_SEP_H;
+            continue;
+        }
+        if (i == item) {
+            ui_invalidate(x, iy, w, UI_MENU_ITEM_H);
+            return;
+        }
+        iy += UI_MENU_ITEM_H;
+    }
+}
+
+void
+ui_menu_invalidate_open(void)
+{
+    UiState *ui;
+
+    ui = ui_get();
+    if (ui->menu_open < 0) {
+        return;
+    }
+    inval_title(ui->menu_open);
+    inval_pulldown(ui->menu_open);
+}
+
 void
 ui_menu_open(int idx)
 {
     UiState *ui;
+    int prev;
+
     ui = ui_get();
     if (idx < 0 || idx >= ui->nmenus) {
         return;
     }
     /* A menu-bar menu replaces a settings pulldown. */
     ui_dismiss_popups();
+    prev = ui->menu_open;
+    if (prev >= 0 && prev != idx) {
+        inval_title(prev);
+        inval_pulldown(prev);
+    }
     ui->menu_open = idx;
     ui->menu_hilite = -1;
-    ui_mark_dirty();
+    inval_title(idx);
+    inval_pulldown(idx);
 }
 
 void
 ui_menu_close(void)
 {
     UiState *ui;
+    int prev;
+
     ui = ui_get();
+    prev = ui->menu_open;
+    if (prev >= 0) {
+        inval_title(prev);
+        inval_pulldown(prev);
+    }
     ui->menu_open = -1;
     ui->menu_hilite = -1;
     menu_untrack();
-    ui_mark_dirty();
 }
 
 void
@@ -515,9 +601,14 @@ ui_menu_press(int mx, int my)
         return;
     }
     if (ui->menu_open >= 0) {
+        int prev;
+        prev = ui->menu_hilite;
         ui->menu_hilite = item_at(mx, my);
         ui->tracking = UI_TRACK_MENU;
-        ui_mark_dirty();
+        if (prev != ui->menu_hilite) {
+            inval_item(prev);
+            inval_item(ui->menu_hilite);
+        }
         return;
     }
     if (clock_hit(mx, my)) {
@@ -541,8 +632,11 @@ ui_menu_move(int mx, int my)
     }
     hit = item_at(mx, my);
     if (hit != ui->menu_hilite) {
+        int prev;
+        prev = ui->menu_hilite;
         ui->menu_hilite = hit;
-        ui_mark_dirty();
+        inval_item(prev);
+        inval_item(hit);
     }
 }
 

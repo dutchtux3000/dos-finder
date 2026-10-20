@@ -1,5 +1,6 @@
 #include <string.h>
 #include "ui/finderui.h"
+#include "ui/damage.h"
 #include "platform/plat.h"
 
 int
@@ -107,9 +108,15 @@ clamp_window_scroll(UiWindow *w)
 void
 ui_window_zoom_toggle(UiWindow *w)
 {
+    int ox, oy, ow, oh;
+
     if (w == NULL || !w->in_use || !w->has_zoom) {
         return;
     }
+    ox = w->x;
+    oy = w->y;
+    ow = w->w;
+    oh = w->h;
     if (w->zoomed) {
         w->x = w->rest_x;
         w->y = w->rest_y;
@@ -126,17 +133,23 @@ ui_window_zoom_toggle(UiWindow *w)
     }
     clamp_window_scroll(w);
     ui_clamp_windows();
-    ui_mark_dirty();
+    ui_invalidate(ox, oy, ow + UI_SHADOW, oh + UI_SHADOW);
+    ui_invalidate_window(w);
 }
 
 void
 ui_window_unzoom_for_drag(UiWindow *w, int mx, int my)
 {
     int old_w, rel, nx, ny;
+    int ox, oy, ow, oh;
 
     if (w == NULL || !w->in_use || !w->zoomed || !w->has_zoom) {
         return;
     }
+    ox = w->x;
+    oy = w->y;
+    ow = w->w;
+    oh = w->h;
     old_w = w->w;
     rel = mx - w->x;
     if (rel < 0) {
@@ -160,7 +173,8 @@ ui_window_unzoom_for_drag(UiWindow *w, int mx, int my)
     w->y = ny;
     clamp_window_scroll(w);
     ui_clamp_windows();
-    ui_mark_dirty();
+    ui_invalidate(ox, oy, ow + UI_SHADOW, oh + UI_SHADOW);
+    ui_invalidate_window(w);
 }
 
 int
@@ -210,14 +224,24 @@ void
 ui_window_raise(int idx)
 {
     UiState *ui;
+    int prev;
+
     ui = ui_get();
     if (idx < 0 || idx >= UI_MAX_WINDOWS || !ui->windows[idx].in_use) {
         return;
     }
+    prev = ui->active_win;
     ui->zseq++;
     ui->windows[idx].z = ui->zseq;
     ui->active_win = idx;
-    ui_mark_dirty();
+    if (prev == idx) {
+        return;
+    }
+    /* The old front loses its stripes. The raised window covers the overlap. */
+    if (prev >= 0 && prev < UI_MAX_WINDOWS && ui->windows[prev].in_use) {
+        ui_invalidate_window(&ui->windows[prev]);
+    }
+    ui_invalidate_window(&ui->windows[idx]);
 }
 
 int
@@ -287,7 +311,7 @@ ui_window_create(UiWindowKind kind, const char *title,
     ui->zseq++;
     ui->windows[slot].z = ui->zseq;
     ui->active_win = slot;
-    ui_mark_dirty();
+    ui_invalidate_window(&ui->windows[slot]);
     return slot;
 }
 
@@ -361,15 +385,25 @@ void
 ui_window_destroy(int idx)
 {
     UiState *ui;
+    int ox, oy, ow, oh;
+
     ui = ui_get();
-    if (idx < 0 || idx >= UI_MAX_WINDOWS) {
+    if (idx < 0 || idx >= UI_MAX_WINDOWS || !ui->windows[idx].in_use) {
         return;
     }
+    ox = ui->windows[idx].x;
+    oy = ui->windows[idx].y;
+    ow = ui->windows[idx].w;
+    oh = ui->windows[idx].h;
     ui->windows[idx].in_use = 0;
     if (ui->active_win == idx) {
         ui_window_front();
     }
-    ui_mark_dirty();
+    ui_invalidate(ox, oy, ow + UI_SHADOW, oh + UI_SHADOW);
+    if (ui->active_win >= 0 && ui->active_win < UI_MAX_WINDOWS
+        && ui->windows[ui->active_win].in_use) {
+        ui_invalidate_window(&ui->windows[ui->active_win]);
+    }
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
 }
 
@@ -474,8 +508,9 @@ draw_info_text(int x, int y, int x1, int y1, int x2, int y2, const char *s)
     if (s == NULL || s[0] == '\0' || x1 > x2 || y1 > y2) {
         return;
     }
-    GrSetClipBox(x1, y1, x2, y2);
+    ui_clip_push(x1, y1, x2, y2);
     ui_text_font(&GrFont_PC6x8, x, y, s, GrBlack(), GrWhite());
+    ui_clip_pop();
 }
 
 /*
@@ -534,7 +569,6 @@ draw_info_strip(UiWindow *w, int tx1, int tx2, int info_y)
     if (c1 <= c2) {
         draw_info_text(mx, ty, c1, info_y, c2, info_y + band - 1, mid);
     }
-    GrResetClipBox();
 }
 
 /*
@@ -690,11 +724,11 @@ ui_draw_window_chrome(UiWindow *w, int active)
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     ui_fill_white(cx, cy, cx + cw - 1, cy + ch - 1);
-    GrSetClipBox(cx, cy, cx + cw - 1, cy + ch - 1);
+    ui_clip_push(cx, cy, cx + cw - 1, cy + ch - 1);
     if (w->draw_content) {
         w->draw_content(w);
     }
-    GrResetClipBox();
+    ui_clip_pop();
 
     if (ui_window_has_scroll(w)) {
         ui_draw_scrollbars(w);
@@ -702,9 +736,10 @@ ui_draw_window_chrome(UiWindow *w, int active)
 }
 
 void
-ui_draw_windows(void)
+ui_draw_windows_in(int x, int y, int w, int h)
 {
     UiState *ui;
+    UiWindow *win;
     int order[UI_MAX_WINDOWS];
     int n, i, j, tmp, front;
 
@@ -731,6 +766,18 @@ ui_draw_windows(void)
         front = -1;
     }
     for (i = 0; i < n; i++) {
-        ui_draw_window_chrome(&ui->windows[order[i]], order[i] == front);
+        win = &ui->windows[order[i]];
+        if (!ui_damage_overlap(win->x, win->y,
+                               win->w + UI_SHADOW, win->h + UI_SHADOW,
+                               x, y, w, h)) {
+            continue;
+        }
+        ui_draw_window_chrome(win, order[i] == front);
     }
+}
+
+void
+ui_draw_windows(void)
+{
+    ui_draw_windows_in(0, 0, UI_SCREEN_W, UI_SCREEN_H);
 }
