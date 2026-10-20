@@ -65,13 +65,13 @@ static void
 fmt_date(const FolderEntry *e, char *buf)
 {
     unsigned long t = e->mtime;
-    /* DOS-ish: show MM/DD/YY from unix mtime crudely via gmtime if available */
+    /* MM/DD/YYYY from the UTC day of mtime. Unknown (0) stays "-". */
     if (t == 0) {
         strcpy(buf, "-");
         return;
     }
     {
-        /* Keep C89: simple epoch breakdown is heavy; show hex-less short. */
+        /* C89: break the UTC day count down without gmtime. */
         unsigned long days = t / 86400ul;
         unsigned long y = 1970, m = 1, d;
         static const int mdays[12] = { 31,28,31,30,31,30,31,31,30,31,30,31 };
@@ -100,7 +100,8 @@ fmt_date(const FolderEntry *e, char *buf)
             }
         }
         d = days + 1;
-        sprintf(buf, "%02lu/%02lu/%02lu", m, d, y % 100ul);
+        /* 10 PC6x8 glyphs (60px) plus the 4px pad fit UI_LIST_COL_DATE. */
+        sprintf(buf, "%02lu/%02lu/%04lu", m, d, y);
     }
 }
 

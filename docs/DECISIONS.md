@@ -52,7 +52,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 24. **POSIX I/O in `ops.c`.** Clipboard in `plat_clip.c`, not `test-fs`.
 
-25. **List view in v1.** Per-window icon vs list; default icon. View menu: by Icon / by Name / by Size / by Kind / by Date. Columns Name (16×16 + label), Size, Kind, Date (`MM/DD/YY`). Header click sorts. Shift-click = range. No list-view marquee. **User decision 2026-08-28.**
+25. **List view in v1.** Per-window icon vs list; default icon. View menu: by Icon / by Name / by Size / by Kind / by Date. Columns Name (16×16 + label), Size, Kind, Date (`MM/DD/YYYY`). Header click sorts. Shift-click = range. No list-view marquee. **User decision 2026-08-28.**
 
 26. **Keyboard icon walking in v1.** Arrows move **selection** (inverted icon/row), not a separate focus ring. Shift+arrows extend. Enter/Ctrl+O opens. Esc **clears selection**. Type-to-select **skipped**. Tab among windows **skipped**. Desktop vs frontmost folder; editor owns keys when a document is frontmost. **User decision 2026-08-28.**
 

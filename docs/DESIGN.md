@@ -637,7 +637,7 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_LIST_COL_NAME` | 200 | Name (icon + label); remaining width can grow |
 | `UI_LIST_COL_SIZE` | 72 | Size, right-aligned |
 | `UI_LIST_COL_KIND` | 88 | Kind |
-| `UI_LIST_COL_DATE` | 72 | Date MM/DD/YY |
+| `UI_LIST_COL_DATE` | 72 | Date MM/DD/YYYY |
 
 **Measure-from-PNG rule:** the tokens above are normative anchors. If a screenshot disagrees by ≤2 px, prefer the table. Dialogs are **centered** on the live desktop (default 640×480; optional 800×600 / 1024×768) — not necessarily matching the PNG’s absolute x/y. Default-button ring is a rounded rect **outside** the button, 3 px padding (`UI_DEFAULT_RING`), 2 px stroke (two concentric 1px black rounded rects).
 
@@ -1061,7 +1061,7 @@ No screenshot exists. Homage to System 6/7 list view in 1-bit chrome, using the 
 **Layout (content rect, below the info strip):**
 
 - Header row `UI_LIST_HEADER_H`: white, 1 px black rule under it. Four columns, left to right: **Name**, **Size**, **Kind**, **Date**. 1 px black vertical rules between columns. Header text black, `PC8x14`. The active sort column is **underlined**; a 5×3 black triangle (point up = asc, down = desc) sits 4 px after the header label.
-- Rows `UI_LIST_ROW_H`. Name: 16×16 icon (`folder_16.png` when present, otherwise the 2×2 reduction) + 4 px gap + label. Size: right-aligned bytes for files (`123K` if ≥ 1024, else `123`); folders show `—`. Kind: `Folder`, `Text` (`.TXT` / known text), `Application` (`.EXE`/`.COM`/`.BAT`), else `Document`. Date: `mtime` as `MM/DD/YY` (DOS-style); unknown `—`.
+- Rows `UI_LIST_ROW_H`. Name: 16×16 icon (`folder_16.png` when present, otherwise the 2×2 reduction) + 4 px gap + label. Size: right-aligned bytes for files (`123K` if ≥ 1024, else `123`); folders show `—`. Kind: `Folder`, `Text` (`.TXT` / known text), `Application` (`.EXE`/`.COM`/`.BAT`), else `Document`. Date: `mtime` as `MM/DD/YYYY`; unknown `—`.
 - Selected row: invert the **full row** (black fill, white text and icon) — same invert language as selected desktop icons, not a separate focus ring.
 - Vertical scrollbar as in icon view. Horizontal scrollbar idle unless Name column is clipped (v1: Name column takes leftover width after Size+Kind+Date; if the window is narrower than `UI_LIST_COL_NAME + SIZE + KIND + DATE`, clip Name with `...` and keep h-bar chrome idle if possible).
 - Empty area below the last row: white (not desktop dither).
@@ -1131,7 +1131,7 @@ All ops go through `src/fs/ops.c`. They never call `system("copy …")`.
 | Rename | `rename` same directory | File → Rename… (Ctrl+R). One item. Prompt, 8.3. No overwrite. |
 | Copy | recursive | **Drag** onto a folder window / volume / folder icon, File → Copy To…, **or** Edit → Copy then Paste. |
 | Move | `rename` if same volume; else copy+delete | Drag, File → Move To…, **or** Edit → Cut then Paste (one Paste). Same-volume default for unmodified drag. |
-| Delete | recursive unlink/rmdir | Confirm first. Drag to Trash is the same op. |
+| Delete | recursive unlink/rmdir | Confirm first. Drag to Trash is the same op. A folder window on a removed folder, or on a folder inside it, closes through the close path so the model is released. Other folder windows stay open. Cancel closes only folders already removed. |
 
 **Conflict policy:** before overwriting an existing dest name, Confirm: `An item named "FOO.TXT" already exists. Replace it?` Buttons: Cancel (abort entire op), OK (replace this one). v1 has **no** “Yes to all”. Replacing a folder merges names and confirms per file.
 

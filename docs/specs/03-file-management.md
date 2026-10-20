@@ -12,7 +12,7 @@ Contract: [DESIGN.md](../DESIGN.md) § File manager. PRs: [BUILD-PLAN.md](../BUI
 
 ## Folder windows
 
-Live `FolderModel` (max 512 entries, 8 open folder windows). Default **icon view** on `UI_ICON_GRID_*`. **List view** (PR9) is per-window: columns Name (16×16 + label), Size, Kind (`Folder`/`Text`/`Application`/`Document`), Date `MM/DD/YY`; header click sorts; Shift-click is a **range**; no list-view marquee. Info strip: `n items    xK in disk    yK available`. One window per path (raise if already open).
+Live `FolderModel` (max 512 entries, 8 open folder windows). Default **icon view** on `UI_ICON_GRID_*`. **List view** (PR9) is per-window: columns Name (16×16 + label), Size, Kind (`Folder`/`Text`/`Application`/`Document`), Date `MM/DD/YYYY`; header click sorts; Shift-click is a **range**; no list-view marquee. Info strip: `n items    xK in disk    yK available`. One window per path (raise if already open).
 
 Selection: click (single), shift-click (union), marquee on empty content. Double-click: folder/volume opens; documents wait for Step 4 (PR9 Alerts “Not a folder” until PR12).
 

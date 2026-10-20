@@ -186,7 +186,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       counts as half a kilobyte, so a floppy does not show 0 in disk
       and 0 available. A later open refreshes the numbers. No media
       still leaves the icon unlabeled and the sizes empty.
-- [ ] **Close a folder window when its folder is deleted.** File → Delete
+- [x] **Close a folder window when its folder is deleted.** File → Delete
       and a drop on Trash remove the folder, then `app_refresh_folders`
       reloads every open folder (`fs_model_reload`). If that path is
       gone the window stays on the desktop, empty. Close it, and close
@@ -458,7 +458,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       disk file, so it is cut at 31 characters until the
       long-filename item widens that field. The joined
       local path must still fit `FS_PATH_N`.
-- [ ] **Full year in the list-view date column.** List view dates are
+- [x] **Full year in the list-view date column.** List view dates are
       `MM/DD/YY`. `fmt_date` in `src/app/folder_view.c` prints
       `y % 100`, so 14 March 2026 shows as `03/14/26`. Show the full
       year: `03/14/2026` (`MM/DD/YYYY`). An unknown date stays `-`.

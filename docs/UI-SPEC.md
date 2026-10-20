@@ -79,10 +79,10 @@ Logical pixels at 640×480.
 | `UI_SCROLL_THUMB_MIN` | 16 | |
 | `UI_LIST_ROW_H` / `UI_LIST_HEADER_H` | 16 / 16 | list view |
 | `UI_LIST_ICON` | 16 | Name-column icon |
-| `UI_LIST_COL_NAME` / `_SIZE` / `_KIND` / `_DATE` | 200 / 72 / 88 / 72 | Date `MM/DD/YY` |
+| `UI_LIST_COL_NAME` / `_SIZE` / `_KIND` / `_DATE` | 200 / 72 / 88 / 72 | Date `MM/DD/YYYY` |
 | `UI_LIST_ROW_H` / `UI_LIST_HEADER_H` | 16 / 16 | list view |
 | `UI_LIST_ICON` | 16 | Name-column icon |
-| `UI_LIST_COL_NAME` / `_SIZE` / `_KIND` / `_DATE` | 200 / 72 / 88 / 72 | Date `MM/DD/YY` |
+| `UI_LIST_COL_NAME` / `_SIZE` / `_KIND` / `_DATE` | 200 / 72 / 88 / 72 | Date `MM/DD/YYYY` |
 
 Document window default: **440×280** outer (content 422 px = 52 columns of PC8x14).
 
@@ -120,7 +120,7 @@ Right column, top to bottom: present volume icons labeled from the disk (`C: (MS
 
 ## List view (no PNG — System 6 homage)
 
-Per-window; default **icon view**. White content; header strip with 1 px rule and vertical column rules; active sort column **underlined** plus a 5×3 triangle (up=asc, down=desc). Rows 16 px. Name: 16×16 icon + label. Size: files as bytes/`nK`, folders `—`. Kind: `Folder` / `Text` / `Application` / `Document`. Date: `MM/DD/YY`. Selected row: full-row invert (no separate focus ring). Click header to sort (first click on a new column → asc and enter list view; click again → toggle dir). Shift-click = **range** from anchor. **No marquee in list view.** Double-click opens. Drag ≥ 4 px from a selected row uses the same drop rules as icon view.
+Per-window; default **icon view**. White content; header strip with 1 px rule and vertical column rules; active sort column **underlined** plus a 5×3 triangle (up=asc, down=desc). Rows 16 px. Name: 16×16 icon + label. Size: files as bytes/`nK`, folders `—`. Kind: `Folder` / `Text` / `Application` / `Document`. Date: `MM/DD/YYYY`. Selected row: full-row invert (no separate focus ring). Click header to sort (first click on a new column → asc and enter list view; click again → toggle dir). Shift-click = **range** from anchor. **No marquee in list view.** Double-click opens. Drag ≥ 4 px from a selected row uses the same drop rules as icon view.
 
 ## Keyboard icon walking
 

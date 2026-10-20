@@ -662,6 +662,85 @@ app_rename_sel(void)
     select_renamed(m, on_desk, dest);
 }
 
+/* 1 when child is parent, or a path inside parent. */
+static int
+path_under(const char *parent, const char *child)
+{
+    int lp;
+    char tmp[FS_PATH_N];
+
+    if (parent == NULL || child == NULL || parent[0] == '\0') {
+        return 0;
+    }
+    lp = (int)strlen(parent);
+    if (plat_pathcasecmp(parent, child) == 0) {
+        return 1;
+    }
+    if ((int)strlen(child) <= lp || lp >= FS_PATH_N) {
+        return 0;
+    }
+    memcpy(tmp, child, (size_t)lp);
+    tmp[lp] = '\0';
+    if (plat_pathcasecmp(tmp, parent) != 0) {
+        return 0;
+    }
+    return child[lp] == '/' || child[lp] == '\\';
+}
+
+/* File → Close: close_query releases the folder model, then destroy. */
+static void
+close_window(int idx)
+{
+    UiState *ui;
+    UiWindow *w;
+
+    ui = ui_get();
+    if (idx < 0 || idx >= UI_MAX_WINDOWS) {
+        return;
+    }
+    w = &ui->windows[idx];
+    if (!w->in_use) {
+        return;
+    }
+    if (w->close_query == NULL || w->close_query(w)) {
+        ui_window_destroy(idx);
+    }
+}
+
+/* Close folder windows whose folder this delete removed, and any folder
+ * window inside that path. A directory that is still there was not
+ * removed, so Cancel leaves it open. Windows outside the selection stay. */
+static void
+close_deleted_folders(char *const *srcs, int nsrc)
+{
+    UiState *ui;
+    UiWindow *w;
+    FolderModel *m;
+    int i, s, under;
+
+    if (srcs == NULL || nsrc <= 0) {
+        return;
+    }
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        w = &ui->windows[i];
+        if (!w->in_use || w->kind != UI_WK_FOLDER || w->model == NULL) {
+            continue;
+        }
+        m = (FolderModel *)w->model;
+        under = 0;
+        for (s = 0; s < nsrc; s++) {
+            if (srcs[s] != NULL && path_under(srcs[s], m->path)) {
+                under = 1;
+                break;
+            }
+        }
+        if (under && !fs_is_dir(m->path)) {
+            close_window(i);
+        }
+    }
+}
+
 void
 app_delete_sel(void)
 {
@@ -682,6 +761,7 @@ app_delete_sel(void)
     }
     h = hooks();
     e = fs_delete(srcs, n, &h);
+    close_deleted_folders(srcs, n);
     if (e == FS_ERR_CANCEL) {
         ui_alert("Delete was cancelled.");
     } else if (e != 0) {
