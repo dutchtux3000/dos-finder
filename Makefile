@@ -116,10 +116,52 @@ UITEST_SRCS := \
 UITEST_LINUX_SRCS := $(UITEST_SRCS) src/platform/plat_linux.c
 UITEST_DOS_SRCS   := $(UITEST_SRCS) src/platform/plat_dos.c
 
+INSTALL_SRCS := \
+	src/install/install.c \
+	src/install/files.c \
+	src/app/video.c \
+	src/ui/ui_core.c \
+	src/ui/ui_draw.c \
+	src/ui/ui_field.c \
+	src/ui/ui_dialog.c \
+	src/ui/ui_menu.c \
+	src/ui/ui_window.c \
+	src/ui/ui_scroll.c \
+	src/ui/ui_icon.c \
+	src/ui/ui_progress.c \
+	src/ui/ui_picker.c \
+	src/ui/ui_cursor.c \
+	src/res/patterns.c \
+	src/res/glyphs.c \
+	src/res/icons.c \
+	src/fs/error.c \
+	src/fs/path.c \
+	src/fs/volume.c \
+	src/fs/folder.c \
+	src/fs/ops.c \
+	src/platform/plat_common.c \
+	src/platform/plat_clip.c
+
+INSTALL_LINUX_SRCS := $(INSTALL_SRCS) src/platform/plat_linux.c
+INSTALL_DOS_SRCS   := $(INSTALL_SRCS) src/platform/plat_dos.c
+
+INSTALL_TEST_SRCS := \
+	tests/install_test.c \
+	src/install/files.c \
+	src/fs/error.c \
+	src/fs/path.c \
+	src/fs/volume.c \
+	src/fs/folder.c \
+	src/fs/ops.c \
+	src/platform/plat_common.c \
+	src/platform/plat_linux.c
+
 LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(LINUX_SRCS))
 DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(DOS_SRCS))
 UITEST_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(UITEST_LINUX_SRCS))
 UITEST_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(UITEST_DOS_SRCS))
+INSTALL_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(INSTALL_LINUX_SRCS))
+INSTALL_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(INSTALL_DOS_SRCS))
 
 # dosroot/C is gitignored. This tracked file is copied next to the
 # program and onto the desktop when the application is built.
@@ -129,7 +171,8 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 
 .PHONY: all bootstrap bootstrap-djgpp hello-linux hello-dos linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
-        test-editor fix-icons \
+        test-install test-editor fix-icons \
+        install install-dos \
         clean distclean
 
 all: linux
@@ -206,6 +249,8 @@ $(ROOT)/build/dos/%.o: src/%.c
 -include $(DOS_OBJS:.o=.d)
 -include $(UITEST_LINUX_OBJS:.o=.d)
 -include $(UITEST_DOS_OBJS:.o=.d)
+-include $(INSTALL_LINUX_OBJS:.o=.d)
+-include $(INSTALL_DOS_OBJS:.o=.d)
 
 $(WELCOME_C): $(WELCOME_SRC)
 	mkdir -p $(dir $@)
@@ -215,13 +260,25 @@ $(WELCOME_DESK): $(WELCOME_SRC)
 	mkdir -p $(dir $@)
 	cp $(WELCOME_SRC) $@
 
-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LINUX_OBJS) $(WELCOME_C) $(WELCOME_DESK)
+linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LINUX_OBJS) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(DOS_OBJS) $(WELCOME_C) $(WELCOME_DESK)
+dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(DOS_OBJS) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
+
+$(ROOT)/bin/install-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(INSTALL_LINUX_OBJS)
+	$(CC) $(CFLAGS) -D__XWIN__ -o $@ $(INSTALL_LINUX_OBJS) \
+		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+
+$(ROOT)/bin/INSTALL.EXE: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(INSTALL_DOS_OBJS)
+	$(DJGPP_CC) $(CFLAGS) -o $@ $(INSTALL_DOS_OBJS) \
+		-L$(MGRX)/lib/dj2 -lmgrx -lm
+
+install: $(ROOT)/bin/install-linux
+
+install-dos: $(ROOT)/bin/INSTALL.EXE
 
 uitest: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UITEST_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui-gallery $(UITEST_LINUX_OBJS) \
@@ -244,6 +301,10 @@ test-fs: bin $(WELCOME_C) $(WELCOME_DESK)
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/fs_test $(FS_TEST_SRCS)
 	$(ROOT)/bin/fs_test
 
+test-install: bin
+	$(CC) $(CFLAGS) -o $(ROOT)/bin/install_test $(INSTALL_TEST_SRCS)
+	$(ROOT)/bin/install_test
+
 test-editor: bin
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_wrap_test \
 		$(ROOT)/tests/editor_wrap_test.c $(ROOT)/src/editor/buffer.c
@@ -251,9 +312,10 @@ test-editor: bin
 
 clean:
 	rm -f $(ROOT)/bin/finder-linux $(ROOT)/bin/finder-hello-linux \
-		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/fs_test
+		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/fs_test \
+		$(ROOT)/bin/install_test $(ROOT)/bin/install-linux
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE
-	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/HELLO.EXE
+	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE $(ROOT)/bin/HELLO.EXE
 	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos $(ROOT)/build/gen \
 		$(ROOT)/build/dosbox-run
 

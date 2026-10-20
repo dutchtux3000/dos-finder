@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stage FINDER.EXE + CWSDPMI.EXE into dosroot/C and run DOSBox.
+# Stage FINDER.EXE, INSTALL.EXE, and CWSDPMI.EXE into dosroot/C and run DOSBox.
 # Linux dosroot/C is DOS C:\. Do not mount bin/ as C: or dosroot/ as D:.
 #
 # Engine search order (override with DOSBOX=command):
@@ -10,6 +10,7 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 EXE=$ROOT/bin/FINDER.EXE
+INST=$ROOT/bin/INSTALL.EXE
 CWS=$ROOT/bin/CWSDPMI.EXE
 CROOT=$ROOT/dosroot/C
 DROOT=$ROOT/dosroot/D
@@ -17,6 +18,10 @@ CONF=$ROOT/build/dosbox-run/finder.conf
 
 if [ ! -f "$EXE" ]; then
     echo "run-dosbox: missing $EXE (make hello-dos)" >&2
+    exit 1
+fi
+if [ ! -f "$INST" ]; then
+    echo "run-dosbox: missing $INST (make dos)" >&2
     exit 1
 fi
 if [ ! -f "$CWS" ]; then
@@ -70,6 +75,7 @@ echo "run-dosbox: engine=$KIND cmd=$CMD"
 
 mkdir -p "$CROOT" "$(dirname "$CONF")"
 cp "$EXE" "$CROOT/FINDER.EXE"
+cp "$INST" "$CROOT/INSTALL.EXE"
 cp "$CWS" "$CROOT/CWSDPMI.EXE"
 
 DMOUNT=""

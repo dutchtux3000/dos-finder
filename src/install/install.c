@@ -1,0 +1,968 @@
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifdef __DJGPP__
+#include <conio.h>
+#endif
+
+#include <mgrx.h>
+#include <mgrxkeys.h>
+
+#include "app/app.h"
+#include "app/menus.h"
+#include "app/types.h"
+#include "editor/editor.h"
+#include "fs/fs.h"
+#include "install/install.h"
+#include "platform/plat.h"
+#include "platform/plat_clip.h"
+#include "ui/finderui.h"
+
+#define INST_W    420
+#define INST_H    300
+#define INST_PAD  12
+#define INST_ROW  16
+
+enum {
+    HIT_NONE = 0,
+    HIT_CANCEL,
+    HIT_INSTALL,
+    HIT_FIELD,
+    HIT_ROW
+};
+
+static int g_quit;
+static int g_busy;
+static int g_hit;
+static int g_over;
+static int g_sel;
+static int g_top;
+static int g_n;
+static char g_letters[FS_MAX_VOLS];
+static long g_last_click;
+static int g_last_row;
+static char g_name[UI_FIELD_N];
+static UiTextField g_field;
+static int g_installed;
+static int g_inst_letter;
+static char g_inst_name[UI_FIELD_N];
+
+typedef struct {
+    int cx, cy, cw, ch;
+    int label_x, label_y;
+    int field_x, field_y, field_w, field_h;
+    int list_x, list_y, list_w, list_h, vis;
+    int cancel_x, cancel_y, cancel_w;
+    int inst_x, inst_y, inst_w;
+} Lay;
+
+static int
+win_index(const UiWindow *w)
+{
+    UiState *ui;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (&ui->windows[i] == w) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int
+btn_w(const char *label)
+{
+    int w;
+
+    w = ui_text_width(label) + 16;
+    if (w < UI_BTN_W) {
+        w = UI_BTN_W;
+    }
+    return w;
+}
+
+static void
+lay_of(const UiWindow *w, Lay *L)
+{
+    int text_h, y, btn_y, right;
+
+    memset(L, 0, sizeof(*L));
+    ui_window_content_rect(w, &L->cx, &L->cy, &L->cw, &L->ch);
+    text_h = ui_text_height();
+    L->field_h = UI_FIELD_H;
+    L->field_y = L->cy + INST_PAD + text_h + 6;
+    L->label_x = L->cx + INST_PAD;
+    L->label_y = L->field_y + (L->field_h - text_h) / 2;
+    L->field_x = L->label_x + ui_text_width("Folder:") + 8;
+    right = L->cx + L->cw - INST_PAD;
+    L->field_w = right - L->field_x;
+    if (L->field_w < 8) {
+        L->field_w = 8;
+    }
+    y = L->field_y + L->field_h + 8;
+    btn_y = L->cy + L->ch - INST_PAD - UI_DEFAULT_RING - UI_BTN_H;
+    L->list_x = L->cx + INST_PAD;
+    L->list_y = y;
+    L->list_w = L->cw - 2 * INST_PAD;
+    L->list_h = (btn_y - 8) - 8 - L->list_y;
+    if (L->list_w < 40) {
+        L->list_w = 40;
+    }
+    if (L->list_h < INST_ROW + 2) {
+        L->list_h = INST_ROW + 2;
+    }
+    L->vis = (L->list_h - 2) / INST_ROW;
+    if (L->vis < 1) {
+        L->vis = 1;
+    }
+    L->cancel_w = btn_w("Cancel");
+    L->inst_w = btn_w("Install");
+    L->cancel_x = L->cx + INST_PAD;
+    L->cancel_y = btn_y;
+    L->inst_x = L->cx + L->cw - INST_PAD - UI_DEFAULT_RING - L->inst_w;
+    L->inst_y = btn_y;
+}
+
+static void
+reveal(int vis)
+{
+    if (vis < 1) {
+        vis = 1;
+    }
+    if (g_n <= 0) {
+        g_sel = -1;
+        g_top = 0;
+        return;
+    }
+    if (g_sel < 0) {
+        g_sel = 0;
+    }
+    if (g_sel >= g_n) {
+        g_sel = g_n - 1;
+    }
+    if (g_sel < g_top) {
+        g_top = g_sel;
+    }
+    if (g_sel >= g_top + vis) {
+        g_top = g_sel - vis + 1;
+    }
+    if (g_top < 0) {
+        g_top = 0;
+    }
+    if (g_n <= vis) {
+        g_top = 0;
+    } else if (g_top > g_n - vis) {
+        g_top = g_n - vis;
+    }
+}
+
+static void
+disk_caption(int letter, char *out, int n)
+{
+    const Volume *v;
+    int i, ch;
+
+    if (out == NULL || n < 3) {
+        return;
+    }
+    ch = letter;
+    if (ch >= 'a' && ch <= 'z') {
+        ch = ch - 'a' + 'A';
+    }
+    out[0] = (char)ch;
+    out[1] = ':';
+    out[2] = '\0';
+    v = fs_volume_letter(letter);
+    if (v == NULL || v->label[0] == '\0' || n < 7) {
+        return;
+    }
+    out[2] = ' ';
+    out[3] = '(';
+    i = 0;
+    while (v->label[i] != '\0' && 4 + i + 2 < n) {
+        out[4 + i] = v->label[i];
+        i++;
+    }
+    out[4 + i] = ')';
+    out[5 + i] = '\0';
+}
+
+static void
+disk_free(int letter, char *out, int n)
+{
+    const Volume *v;
+    char kb[32];
+
+    if (out == NULL || n < 2) {
+        return;
+    }
+    out[0] = '\0';
+    v = fs_volume_letter(letter);
+    if (v == NULL) {
+        return;
+    }
+    fs_format_k(v->free_k, kb, (int)sizeof(kb));
+    if ((int)strlen(kb) + 6 >= n) {
+        return;
+    }
+    sprintf(out, "%s free", kb);
+}
+
+static int
+row_at(const Lay *L, int mx, int my)
+{
+    int row, idx;
+
+    if (g_n <= 0 || !ui_in_rect(mx, my, L->list_x, L->list_y, L->list_w, L->list_h)) {
+        return -1;
+    }
+    row = (my - (L->list_y + 1)) / INST_ROW;
+    if (row < 0 || row >= L->vis) {
+        return -1;
+    }
+    idx = g_top + row;
+    if (idx < 0 || idx >= g_n) {
+        return -1;
+    }
+    return idx;
+}
+
+static int
+hit_test(const UiWindow *w, int mx, int my)
+{
+    Lay L;
+
+    lay_of(w, &L);
+    if (ui_in_rect(mx, my, L.cancel_x, L.cancel_y, L.cancel_w, UI_BTN_H)) {
+        return HIT_CANCEL;
+    }
+    if (ui_in_rect(mx, my, L.inst_x, L.inst_y, L.inst_w, UI_BTN_H)) {
+        return HIT_INSTALL;
+    }
+    if (ui_in_rect(mx, my, L.label_x, L.field_y,
+                   (L.field_x + L.field_w) - L.label_x, L.field_h)) {
+        return HIT_FIELD;
+    }
+    if (row_at(&L, mx, my) >= 0) {
+        return HIT_ROW;
+    }
+    return HIT_NONE;
+}
+
+static void
+draw_install(UiWindow *w)
+{
+    Lay L;
+    int i, idx, iy, letter;
+    int text_right, free_w;
+    char cap[64], freeb[32];
+    GrColor fg, bg;
+    const UiIcon *ic;
+
+    lay_of(w, &L);
+    reveal(L.vis);
+    ui_text(L.cx + INST_PAD, L.cy + INST_PAD,
+            "Copy DOS Finder onto a hard disk.", GrBlack(), GrWhite());
+    ui_text(L.label_x, L.label_y, "Folder:", GrBlack(), GrWhite());
+    ui_field_draw(L.field_x, L.field_y, L.field_w, L.field_h, g_name, &g_field);
+
+    ui_fill_white(L.list_x, L.list_y, L.list_x + L.list_w - 1,
+                  L.list_y + L.list_h - 1);
+    GrBox(L.list_x, L.list_y, L.list_x + L.list_w - 1,
+          L.list_y + L.list_h - 1, GrBlack());
+    ic = icon_disk();
+    for (i = 0; i < L.vis; i++) {
+        idx = g_top + i;
+        if (idx >= g_n) {
+            break;
+        }
+        iy = L.list_y + 1 + i * INST_ROW;
+        letter = g_letters[idx];
+        disk_caption(letter, cap, (int)sizeof(cap));
+        disk_free(letter, freeb, (int)sizeof(freeb));
+        if (idx == g_sel) {
+            ui_fill_black(L.list_x + 1, iy, L.list_x + L.list_w - 2,
+                          iy + INST_ROW - 1);
+            fg = GrWhite();
+            bg = GrBlack();
+        } else {
+            fg = GrBlack();
+            bg = GrWhite();
+        }
+        ui_icon_blit16(L.list_x + 4, iy, ic, idx == g_sel);
+        free_w = freeb[0] != '\0' ? ui_text_width(freeb) : 0;
+        text_right = L.list_x + L.list_w - 6 - free_w;
+        if (free_w > 0) {
+            text_right -= 8;
+        }
+        if (text_right < L.list_x + 22) {
+            text_right = L.list_x + 22;
+        }
+        GrSetClipBox(L.list_x + 22, iy, text_right, iy + INST_ROW - 1);
+        ui_text(L.list_x + 22, iy + 1, cap, fg, bg);
+        GrSetClipBox(L.cx, L.cy, L.cx + L.cw - 1, L.cy + L.ch - 1);
+        if (free_w > 0) {
+            ui_text(L.list_x + L.list_w - 6 - free_w, iy + 1, freeb, fg, bg);
+        }
+    }
+
+    GrLine(L.cx, L.inst_y - 8, L.cx + L.cw - 1, L.inst_y - 8, GrBlack());
+    ui_draw_button(L.cancel_x, L.cancel_y, L.cancel_w, UI_BTN_H, "Cancel",
+                   g_hit == HIT_CANCEL && g_over, 0);
+    ui_draw_button(L.inst_x, L.inst_y, L.inst_w, UI_BTN_H, "Install",
+                   g_hit == HIT_INSTALL && g_over, 1);
+}
+
+static int
+hook_pump(void *ctx)
+{
+    (void)ctx;
+    return ui_progress_cancelled();
+}
+
+static void
+hook_discover(void *ctx, const char *title, const char *path,
+              unsigned long nfiles, unsigned long ndirs)
+{
+    (void)ctx;
+    ui_progress_discover(title, path, nfiles, ndirs);
+}
+
+static void
+hook_begin(void *ctx, const char *title, unsigned long total)
+{
+    (void)ctx;
+    ui_progress_begin(title, total);
+}
+
+static void
+hook_update(void *ctx, const char *src, const char *dest, unsigned long done,
+            unsigned long total, unsigned long n_done, unsigned long n_total)
+{
+    (void)ctx;
+    ui_progress_update(src, dest, done, total, n_done, n_total);
+}
+
+static void
+hook_end(void *ctx)
+{
+    (void)ctx;
+    ui_progress_end();
+}
+
+static void
+hook_blocking(void *ctx, int phase, unsigned long nbytes)
+{
+    (void)ctx;
+    if (phase) {
+        ui_cursor_begin_io(nbytes);
+    } else {
+        ui_cursor_end_io();
+    }
+}
+
+static FsHooks
+copy_hooks(void)
+{
+    FsHooks h;
+
+    memset(&h, 0, sizeof(h));
+    h.pump = hook_pump;
+    h.discover = hook_discover;
+    h.begin = hook_begin;
+    h.update = hook_update;
+    h.end = hook_end;
+    h.blocking = hook_blocking;
+    /* The Replace confirm already ran. Do not ask again per file. */
+    return h;
+}
+
+static void
+report_copy(int letter, const char *folder, int e, const char *missing)
+{
+    char msg[UI_MSG_N];
+
+    if (folder == NULL || folder[0] == '\0') {
+        folder = INSTALL_FOLDER;
+    }
+    if (e == 0) {
+        sprintf(msg, "DOS Finder is installed on %c: in the %s folder.",
+                letter, folder);
+        g_installed = 1;
+        g_inst_letter = letter;
+        strncpy(g_inst_name, folder, sizeof(g_inst_name) - 1);
+        g_inst_name[sizeof(g_inst_name) - 1] = '\0';
+        ui_alert(msg);
+        g_quit = 1;
+        return;
+    }
+    if (e == FS_ERR_CANCEL) {
+        ui_alert("Install was cancelled.");
+        return;
+    }
+    if (e == FS_ERR_SELF) {
+        ui_alert("DOS Finder is already in that folder.");
+        return;
+    }
+    if (e == ENOTDIR) {
+        sprintf(msg, "%s on that disk is a file, not a folder.", folder);
+        ui_alert(msg);
+        return;
+    }
+    if (e == ENOENT) {
+        sprintf(msg, "%s was not found next to the installer.",
+                (missing != NULL && missing[0] != '\0') ? missing : "A file");
+        ui_alert(msg);
+        return;
+    }
+    if (e == EINVAL) {
+        ui_alert("Choose a hard disk.");
+        return;
+    }
+    ui_alert(fs_err_text(e));
+}
+
+static void
+do_install(void)
+{
+    UiState *ui;
+    FsHooks h;
+    char missing[INSTALL_NAME_N];
+    char msg[UI_MSG_N];
+    int letter, e;
+
+    if (g_busy || g_sel < 0 || g_sel >= g_n) {
+        return;
+    }
+    if (!fs_valid_83(g_name)) {
+        plat_beep();
+        return;
+    }
+    g_busy = 1;
+    ui = ui_get();
+    ui->tracking = UI_TRACK_NONE;
+    ui->btn_press = 0;
+    g_hit = HIT_NONE;
+    g_over = 0;
+    letter = (unsigned char)g_letters[g_sel];
+    if (letter >= 'a' && letter <= 'z') {
+        letter = letter - 'a' + 'A';
+    }
+    if (install_has_finder(letter, g_name)) {
+        sprintf(msg, "A copy of DOS Finder is already in %s on %c:. Replace it?",
+                g_name, letter);
+        if (ui_confirm(msg, "Cancel", "Replace") != 2) {
+            g_busy = 0;
+            ui_mark_dirty();
+            return;
+        }
+    }
+    h = copy_hooks();
+    missing[0] = '\0';
+    e = install_copy(NULL, letter, g_name, &h, missing, (int)sizeof(missing));
+    report_copy(letter, g_name, e, missing);
+    g_busy = 0;
+    ui_mark_dirty();
+}
+
+static void
+quit_install(UiWindow *w)
+{
+    g_quit = 1;
+    ui_window_destroy(win_index(w));
+}
+
+static void
+on_press(UiWindow *w, int mx, int my, long t)
+{
+    UiState *ui;
+    Lay L;
+    int hit, row;
+
+    if (g_busy) {
+        return;
+    }
+    lay_of(w, &L);
+    hit = hit_test(w, mx, my);
+    row = row_at(&L, mx, my);
+    if (hit == HIT_FIELD) {
+        g_last_row = -1;
+        g_hit = HIT_FIELD;
+        ui = ui_get();
+        ui->tracking = UI_TRACK_BTN;
+        ui->track_win = win_index(w);
+        if (ui_in_rect(mx, my, L.field_x, L.field_y, L.field_w, L.field_h)) {
+            ui_field_press(g_name, &g_field, mx, my,
+                           ui_field_text_x(L.field_x), t, 0);
+        } else {
+            char tmp[UI_FIELD_N];
+
+            memcpy(tmp, g_name, sizeof(tmp));
+            ui_field_set(g_name, &g_field, tmp, 1);
+        }
+        ui_mark_dirty();
+        return;
+    }
+    if (hit == HIT_ROW && row >= 0) {
+        g_field.focused = 0;
+        if (row == g_sel && g_last_row == row
+            && t - g_last_click < (long)ui_dblclick_ms()
+            && t >= g_last_click) {
+            g_last_click = 0;
+            g_last_row = -1;
+            do_install();
+            return;
+        }
+        g_sel = row;
+        g_last_row = row;
+        g_last_click = t;
+        reveal(L.vis);
+        ui_mark_dirty();
+        return;
+    }
+    if (g_field.focused) {
+        g_field.focused = 0;
+        ui_mark_dirty();
+    }
+    if (hit != HIT_CANCEL && hit != HIT_INSTALL) {
+        return;
+    }
+    g_hit = hit;
+    g_over = 1;
+    ui = ui_get();
+    ui->tracking = UI_TRACK_BTN;
+    ui->track_win = win_index(w);
+    ui_mark_dirty();
+}
+
+static void
+on_move(UiWindow *w, int mx, int my)
+{
+    Lay L;
+    int hit;
+
+    if (g_hit == HIT_FIELD) {
+        lay_of(w, &L);
+        ui_field_drag(g_name, &g_field, mx, ui_field_text_x(L.field_x));
+        return;
+    }
+    if (g_hit != HIT_CANCEL && g_hit != HIT_INSTALL) {
+        return;
+    }
+    hit = hit_test(w, mx, my);
+    g_over = (hit == g_hit);
+    ui_mark_dirty();
+}
+
+static void
+on_release(UiWindow *w, int mx, int my)
+{
+    int which, hit;
+
+    which = g_hit;
+    g_hit = HIT_NONE;
+    g_over = 0;
+    hit = hit_test(w, mx, my);
+    ui_mark_dirty();
+    if (hit != which) {
+        return;
+    }
+    if (which == HIT_CANCEL) {
+        quit_install(w);
+    } else if (which == HIT_INSTALL) {
+        do_install();
+    }
+}
+
+static int
+install_event(UiWindow *w, GrEvent *ev)
+{
+    Lay L;
+    long k;
+    int extend;
+
+    if (ev->type == GREV_KEY) {
+        k = ev->p1;
+        if (k == GrKey_Escape || k == 27) {
+            quit_install(w);
+            return 1;
+        }
+        if (k == GrKey_Return || k == '\n' || k == '\r') {
+            do_install();
+            return 1;
+        }
+        if (g_field.focused) {
+            if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
+                return 1;
+            }
+            extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
+            k = ui_field_map_nav(ev->p1, &extend);
+            if (ui_field_key(g_name, &g_field, k, extend)) {
+                ui_mark_dirty();
+                return 1;
+            }
+        }
+        lay_of(w, &L);
+        if (k == GrKey_Up && g_sel > 0) {
+            g_sel--;
+            reveal(L.vis);
+            ui_mark_dirty();
+            return 1;
+        }
+        if (k == GrKey_Down && g_sel + 1 < g_n) {
+            g_sel++;
+            reveal(L.vis);
+            ui_mark_dirty();
+            return 1;
+        }
+        if (k == GrKey_Home && g_n > 0) {
+            g_sel = 0;
+            reveal(L.vis);
+            ui_mark_dirty();
+            return 1;
+        }
+        if (k == GrKey_End && g_n > 0) {
+            g_sel = g_n - 1;
+            reveal(L.vis);
+            ui_mark_dirty();
+            return 1;
+        }
+        return 0;
+    }
+    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
+        on_press(w, (int)ev->p2, (int)ev->p3, ev->time);
+        return 1;
+    }
+    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+        on_release(w, (int)ev->p2, (int)ev->p3);
+        return 1;
+    }
+    if (ev->type == GREV_MMOVE) {
+        on_move(w, (int)ev->p2, (int)ev->p3);
+        return 1;
+    }
+    return 0;
+}
+
+static int
+install_close(UiWindow *w)
+{
+    (void)w;
+    g_quit = 1;
+    return 1;
+}
+
+static int
+open_install(void)
+{
+    UiWindow *w;
+    int idx, x, y;
+
+    g_n = install_hard_disks(g_letters, FS_MAX_VOLS);
+    g_sel = g_n > 0 ? 0 : -1;
+    g_top = 0;
+    g_last_row = -1;
+    g_last_click = 0;
+    memset(&g_field, 0, sizeof(g_field));
+    ui_field_set(g_name, &g_field, INSTALL_FOLDER, 1);
+    x = (UI_SCREEN_W - INST_W) / 2;
+    y = (UI_SCREEN_H - INST_H) / 2;
+    if (y < UI_MENUBAR_H) {
+        y = UI_MENUBAR_H;
+    }
+    idx = ui_window_create(UI_WK_DIALOG, "Install DOS Finder",
+                           x, y, INST_W, INST_H);
+    if (idx < 0) {
+        return -1;
+    }
+    w = &ui_get()->windows[idx];
+    w->min_w = INST_W;
+    w->min_h = INST_H;
+    w->draw_content = draw_install;
+    w->event_content = install_event;
+    w->close_query = install_close;
+    ui_mark_dirty();
+    return idx;
+}
+
+static void
+shutdown_gfx(void)
+{
+    ui_shutdown();
+    GrMouseEraseCursor();
+    GrEventUnInit();
+    GrSetMode(GR_default_text);
+    plat_shutdown();
+}
+
+static void
+console_write(const char *s)
+{
+#ifdef __DJGPP__
+    /* BIOS console, not stdout. stdout is wiped with the mode restore. */
+    cputs(s);
+#else
+    fputs(s, stdout);
+#endif
+}
+
+/* MGRX's atexit handler restores the DOS text mode and clears the screen
+ * after main returns. This must be registered before GrSetDriver so it
+ * runs after that clear. */
+static void
+print_run_hint(void)
+{
+    char line[80];
+
+    if (!g_installed || g_inst_name[0] == '\0') {
+        return;
+    }
+    sprintf(line, "DOS Finder is installed on %c: in the %s folder.",
+            g_inst_letter, g_inst_name);
+    console_write("\r\n");
+    console_write(line);
+    console_write("\r\n\r\nAt the DOS prompt, type:\r\n\r\n");
+    sprintf(line, "%c:\\%s\\FINDER", g_inst_letter, g_inst_name);
+    console_write(line);
+    console_write("\r\n\r\n");
+    fflush(stdout);
+}
+
+static void
+pick_mode(int argc, char **argv, int *width, int *height)
+{
+    const char *env;
+    int i;
+
+    *width = FINDER_RES_VGA_W;
+    *height = FINDER_RES_VGA_H;
+    env = getenv("FINDER_RES");
+    if (env != NULL && env[0] != '\0') {
+        finder_parse_geometry(env, width, height);
+    }
+    for (i = 1; i < argc; i++) {
+        if (argv[i] != NULL) {
+            finder_parse_geometry(argv[i], width, height);
+        }
+    }
+}
+
+static int
+alert_stop(const char *msg)
+{
+    ui_alert(msg);
+    shutdown_gfx();
+    return 1;
+}
+
+void
+menus_apply_front(void)
+{
+}
+
+int
+menus_shortcut_command(int key)
+{
+    if (key == GrKey_Control_Q) {
+        return CMD_QUIT;
+    }
+    return CMD_NONE;
+}
+
+void
+menus_handle_command(int cmd)
+{
+    if (cmd == CMD_QUIT) {
+        g_quit = 1;
+    }
+}
+
+int
+app_view_checked(int cmd)
+{
+    (void)cmd;
+    return 0;
+}
+
+void
+app_request_quit(void)
+{
+    g_quit = 1;
+}
+
+void
+app_deselect_folders(void)
+{
+}
+
+void
+app_deselect_desktop(void)
+{
+}
+
+void
+desktop_rebuild(void)
+{
+}
+
+void
+app_info_refresh_volume(int letter)
+{
+    (void)letter;
+}
+
+void
+app_open_desk_icon(int idx)
+{
+    (void)idx;
+}
+
+void
+app_drag_update(int mx, int my)
+{
+    (void)mx;
+    (void)my;
+}
+
+void
+app_drag_drop(int mx, int my, int ctrl)
+{
+    (void)mx;
+    (void)my;
+    (void)ctrl;
+    ui_get()->tracking = UI_TRACK_NONE;
+}
+
+void
+app_marquee_update(int mx, int my)
+{
+    (void)mx;
+    (void)my;
+}
+
+void
+app_marquee_end(int mx, int my)
+{
+    (void)mx;
+    (void)my;
+    ui_get()->tracking = UI_TRACK_NONE;
+}
+
+void
+app_handle_key(GrEvent *ev)
+{
+    (void)ev;
+}
+
+EditorDoc *
+editor_front(void)
+{
+    return NULL;
+}
+
+int
+editor_front_is_doc(void)
+{
+    return 0;
+}
+
+void
+editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
+{
+    (void)d;
+    (void)w;
+    (void)ev;
+}
+
+void
+editor_mouse_drag(int mx, int my)
+{
+    (void)mx;
+    (void)my;
+}
+
+int
+main(int argc, char **argv)
+{
+    GrEvent ev;
+    UiState *ui;
+    char paths[INSTALL_MAX_FILES][FS_PATH_N];
+    char names[INSTALL_MAX_FILES][INSTALL_NAME_N];
+    char missing[INSTALL_NAME_N];
+    char msg[UI_MSG_N];
+    int width, height, n;
+
+    plat_set_exe(argv != NULL ? argv[0] : NULL);
+    if (fs_init() != 0) {
+        fprintf(stderr, "install: fs_init failed\n");
+        return 1;
+    }
+    pick_mode(argc, argv, &width, &height);
+    atexit(print_run_hint);
+    if (!finder_set_mode(width, height)) {
+        plat_shutdown();
+        return 1;
+    }
+    finder_init_input();
+    finder_restore_gfx();
+#ifdef __XWIN__
+    {
+        char wt[] = "Install DOS Finder";
+        GrSetWindowTitle(wt);
+    }
+#endif
+    if (!ui_init()) {
+        fprintf(stderr, "install: ui_init failed (backbuffer)\n");
+        shutdown_gfx();
+        return 1;
+    }
+    plat_clip_init();
+
+    n = 0;
+    missing[0] = '\0';
+    if (install_sources(NULL, paths, names, &n, missing, (int)sizeof(missing))
+        != 0) {
+        sprintf(msg, "%s was not found next to the installer.",
+                missing[0] != '\0' ? missing : "FINDER.EXE");
+        return alert_stop(msg);
+    }
+    if (install_hard_disks(g_letters, FS_MAX_VOLS) <= 0) {
+        return alert_stop("There is no hard disk to install on.");
+    }
+    if (open_install() < 0) {
+        shutdown_gfx();
+        return 1;
+    }
+    ui_frame();
+
+    ui = ui_get();
+    while (!g_quit) {
+        if (ui->dirty || ui_is_tracking()) {
+            GrEventRead(&ev);
+        } else {
+            long wake, rep;
+
+            wake = ui_clock_wake_ms();
+            rep = ui_scroll_repeat_ms();
+            if (rep >= 0 && (long)(rep - wake) < 0) {
+                wake = rep;
+            }
+            ui_wait_event(&ev, wake);
+        }
+        if (ev.type != GREV_NULL) {
+            ui_dispatch(&ev);
+        }
+        ui_scroll_repeat_tick();
+        if (ui->dirty || ui_is_tracking()) {
+            ui_frame();
+        } else {
+            ui_clock_refresh();
+        }
+    }
+
+    shutdown_gfx();
+    return 0;
+}

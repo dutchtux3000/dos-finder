@@ -210,7 +210,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       Restore the arrow or I-beam when the transfer ends. The byte
       loops to cover include `copy_file` in `src/fs/ops.c` and editor
       load/save in `src/editor/fileio.c`.
-- [ ] **Install DOS Finder on a hard disk.** A separate application,
+- [x] **Install DOS Finder on a hard disk.** A separate application,
       `INSTALL.EXE`, not a command inside Finder. It links `finderui`
       and uses that chrome (dialog, buttons, hard-disk list, copy
       progress, Confirm), the same way `UITEST.EXE` is its own
