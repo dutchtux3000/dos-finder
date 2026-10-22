@@ -9,7 +9,18 @@
 
 static UiState g_ui;
 static int g_dblclick_ms = 500;
+static int g_live_drag;
 static UiDamageList g_dmg;
+/* XOR outline on the screen. The backbuffer stays the real picture. */
+static int g_ol_want;
+static int g_ol_drawn;
+static int g_ol_x, g_ol_y, g_ol_w, g_ol_h;
+/* Title and grow. Outline mode keeps the window put until release. */
+static int g_title_live;
+static int g_title_nx, g_title_ny;
+static int g_grow_nw, g_grow_nh;
+
+static void outline_stroke(void);
 
 void
 ui_set_dblclick_ms(int ms)
@@ -27,6 +38,188 @@ int
 ui_dblclick_ms(void)
 {
     return g_dblclick_ms;
+}
+
+void
+ui_set_live_drag(int on)
+{
+    g_live_drag = on ? 1 : 0;
+}
+
+int
+ui_live_drag(void)
+{
+    return g_live_drag;
+}
+
+/* Invert one rectangle of the window frame. A second call restores it. */
+static void
+outline_stroke(void)
+{
+    GrContext saved;
+    int x1, y1, x2, y2;
+    int cx1, cy1, cx2, cy2;
+    int mb;
+
+    if (g_ol_w < 1 || g_ol_h < 1) {
+        return;
+    }
+    x1 = g_ol_x;
+    y1 = g_ol_y;
+    x2 = g_ol_x + g_ol_w - 1;
+    y2 = g_ol_y + g_ol_h - 1;
+    GrSaveContext(&saved);
+    GrSetContext(GrScreenContext());
+    GrGetClipBox(&cx1, &cy1, &cx2, &cy2);
+    GrResetClipBox();
+    mb = 0;
+    if (x2 >= 0 && y2 >= 0 && x1 <= GrMaxX() && y1 <= GrMaxY()) {
+        int bx1, by1, bx2, by2;
+        bx1 = x1 < 0 ? 0 : x1;
+        by1 = y1 < 0 ? 0 : y1;
+        bx2 = x2 > GrMaxX() ? GrMaxX() : x2;
+        by2 = y2 > GrMaxY() ? GrMaxY() : y2;
+        mb = GrMouseBlock(NULL, bx1, by1, bx2, by2);
+    }
+    GrBox(x1, y1, x2, y2, GrXorModeColor(GrWhite()));
+    if (mb) {
+        GrMouseUnBlock(mb);
+    }
+    GrSetClipBox(cx1, cy1, cx2, cy2);
+    GrSetContext(&saved);
+}
+
+void
+ui_outline_set(int x, int y, int w, int h)
+{
+    if (w < 1 || h < 1) {
+        ui_outline_clear();
+        return;
+    }
+    if (g_ol_want && g_ol_drawn
+        && g_ol_x == x && g_ol_y == y && g_ol_w == w && g_ol_h == h) {
+        return;
+    }
+    if (g_ol_drawn) {
+        outline_stroke();
+        g_ol_drawn = 0;
+    }
+    g_ol_x = x;
+    g_ol_y = y;
+    g_ol_w = w;
+    g_ol_h = h;
+    g_ol_want = 1;
+    outline_stroke();
+    g_ol_drawn = 1;
+}
+
+void
+ui_outline_clear(void)
+{
+    if (g_ol_drawn) {
+        outline_stroke();
+    }
+    g_ol_drawn = 0;
+    g_ol_want = 0;
+}
+
+void
+ui_outline_suspend(void)
+{
+    if (!g_ol_drawn) {
+        return;
+    }
+    outline_stroke();
+    g_ol_drawn = 0;
+}
+
+void
+ui_outline_resume(void)
+{
+    if (!g_ol_want || g_ol_drawn) {
+        return;
+    }
+    outline_stroke();
+    g_ol_drawn = 1;
+}
+
+int
+ui_outline_covers(int x, int y, int w, int h)
+{
+    if (!g_ol_want || w < 1 || h < 1) {
+        return 0;
+    }
+    return ui_damage_overlap(g_ol_x, g_ol_y, g_ol_w, g_ol_h, x, y, w, h);
+}
+
+static void
+title_drag_pos(int mx, int my, int *nx, int *ny)
+{
+    *nx = mx - g_ui.track_wx;
+    *ny = my - g_ui.track_wy;
+    if (*ny < UI_MENUBAR_H) {
+        *ny = UI_MENUBAR_H;
+    }
+}
+
+static void
+grow_size(const UiWindow *w, int mx, int my, int *nw, int *nh)
+{
+    *nw = g_ui.track_orig_w + (mx - g_ui.track_wx);
+    *nh = g_ui.track_orig_h + (my - g_ui.track_wy);
+    *nw = plat_clamp_int(*nw, w->min_w, UI_SCREEN_W - w->x);
+    *nh = plat_clamp_int(*nh, w->min_h, UI_SCREEN_H - w->y);
+}
+
+static void
+commit_title_outline(void)
+{
+    UiWindow *w;
+    int ox, oy;
+
+    ui_outline_clear();
+    if (g_ui.track_win < 0 || g_ui.track_win >= UI_MAX_WINDOWS) {
+        return;
+    }
+    w = &g_ui.windows[g_ui.track_win];
+    if (!w->in_use) {
+        return;
+    }
+    if (w->x == g_title_nx && w->y == g_title_ny) {
+        return;
+    }
+    ox = w->x;
+    oy = w->y;
+    w->x = g_title_nx;
+    w->y = g_title_ny;
+    ui_invalidate(ox, oy, w->w + UI_SHADOW, w->h + UI_SHADOW);
+    ui_invalidate_window(w);
+}
+
+static void
+commit_grow_outline(void)
+{
+    UiWindow *w;
+    int ow, oh, uw, uh;
+
+    ui_outline_clear();
+    if (g_ui.track_win < 0 || g_ui.track_win >= UI_MAX_WINDOWS) {
+        return;
+    }
+    w = &g_ui.windows[g_ui.track_win];
+    if (!w->in_use) {
+        return;
+    }
+    if (w->w == g_grow_nw && w->h == g_grow_nh) {
+        return;
+    }
+    ow = w->w;
+    oh = w->h;
+    w->w = g_grow_nw;
+    w->h = g_grow_nh;
+    uw = ow > w->w ? ow : w->w;
+    uh = oh > w->h ? oh : w->h;
+    ui_invalidate(w->x, w->y, uw + UI_SHADOW, uh + UI_SHADOW);
 }
 
 UiState *
@@ -111,6 +304,7 @@ ui_recreate_backbuffer(void)
 void
 ui_shutdown(void)
 {
+    ui_outline_clear();
     ui_cursors_shutdown();
     if (g_ui.back) {
         GrDestroyContext(g_ui.back);
@@ -217,10 +411,13 @@ blit_region(GrContext *saved, int x, int y, int w, int h)
 
     x2 = x + w - 1;
     y2 = y + h - 1;
+    /* The outline is not in the backbuffer. Lift it, then put it back. */
+    ui_outline_suspend();
     GrSetContext(saved);
     mb = GrMouseBlock(NULL, x, y, x2, y2);
     GrBitBlt(GrScreenContext(), x, y, g_ui.back, x, y, x2, y2, GrWRITE);
     GrMouseUnBlock(mb);
+    ui_outline_resume();
     GrSetContext(g_ui.back);
 }
 
@@ -441,6 +638,10 @@ handle_mouse_down(int mx, int my, long t, int shift)
             g_ui.track_wy = my;
             g_ui.track_orig_w = w->w;
             g_ui.track_orig_h = w->h;
+            g_title_live = ui_live_drag();
+            g_grow_nw = w->w;
+            g_grow_nh = w->h;
+            ui_outline_clear();
             return;
         }
         if (ui_hit_title(w, mx, my)
@@ -453,6 +654,10 @@ handle_mouse_down(int mx, int my, long t, int shift)
             g_ui.track_win = idx;
             g_ui.track_wx = mx - w->x;
             g_ui.track_wy = my - w->y;
+            g_title_live = ui_live_drag();
+            g_title_nx = w->x;
+            g_title_ny = w->y;
+            ui_outline_clear();
             return;
         }
         if (is_scroll_hit(w, mx, my)) {
@@ -566,8 +771,21 @@ handle_mouse_up(int mx, int my)
         }
         return;
     }
-    if (g_ui.tracking == UI_TRACK_TITLE || g_ui.tracking == UI_TRACK_GROW
-        || g_ui.tracking == UI_TRACK_SCROLL_V || g_ui.tracking == UI_TRACK_SCROLL_H) {
+    if (g_ui.tracking == UI_TRACK_TITLE) {
+        if (!g_title_live) {
+            commit_title_outline();
+        }
+        g_ui.tracking = UI_TRACK_NONE;
+        return;
+    }
+    if (g_ui.tracking == UI_TRACK_GROW) {
+        if (!g_title_live) {
+            commit_grow_outline();
+        }
+        g_ui.tracking = UI_TRACK_NONE;
+        return;
+    }
+    if (g_ui.tracking == UI_TRACK_SCROLL_V || g_ui.tracking == UI_TRACK_SCROLL_H) {
         g_ui.tracking = UI_TRACK_NONE;
         return;
     }
@@ -667,13 +885,19 @@ handle_mouse_move(int mx, int my)
     }
     if (g_ui.tracking == UI_TRACK_TITLE) {
         int ox, oy;
+        title_drag_pos(mx, my, &nx, &ny);
+        if (!g_title_live) {
+            g_title_nx = nx;
+            g_title_ny = ny;
+            if (nx == w->x && ny == w->y) {
+                ui_outline_clear();
+            } else {
+                ui_outline_set(nx, ny, w->w, w->h);
+            }
+            return;
+        }
         ox = w->x;
         oy = w->y;
-        nx = mx - g_ui.track_wx;
-        ny = my - g_ui.track_wy;
-        if (ny < UI_MENUBAR_H) {
-            ny = UI_MENUBAR_H;
-        }
         w->x = nx;
         w->y = ny;
         if (ox != nx || oy != ny) {
@@ -682,12 +906,19 @@ handle_mouse_move(int mx, int my)
         }
     } else if (g_ui.tracking == UI_TRACK_GROW) {
         int ow, oh, uw, uh;
+        grow_size(w, mx, my, &nw, &nh);
+        if (!g_title_live) {
+            g_grow_nw = nw;
+            g_grow_nh = nh;
+            if (nw == w->w && nh == w->h) {
+                ui_outline_clear();
+            } else {
+                ui_outline_set(w->x, w->y, nw, nh);
+            }
+            return;
+        }
         ow = w->w;
         oh = w->h;
-        nw = g_ui.track_orig_w + (mx - g_ui.track_wx);
-        nh = g_ui.track_orig_h + (my - g_ui.track_wy);
-        nw = plat_clamp_int(nw, w->min_w, UI_SCREEN_W - w->x);
-        nh = plat_clamp_int(nh, w->min_h, UI_SCREEN_H - w->y);
         w->w = nw;
         w->h = nh;
         if (ow != nw || oh != nh) {

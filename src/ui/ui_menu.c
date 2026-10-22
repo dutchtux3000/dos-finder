@@ -319,7 +319,7 @@ ui_clock_refresh(void)
     UiState *ui;
     GrContext saved;
     char buf[24];
-    int old_left, x1, y1, x2, y2, mb;
+    int old_left, x1, y1, x2, y2, mb, cover;
 
     ui = ui_get();
     if (ui == NULL || ui->back == NULL) {
@@ -340,10 +340,18 @@ ui_clock_refresh(void)
     if (old_left >= 0 && old_left < x1) {
         x1 = old_left;
     }
+    /* A clock blit replaces screen pixels the outline may be sitting on. */
+    cover = ui_outline_covers(x1, y1, x2 - x1 + 1, y2 - y1 + 1);
+    if (cover) {
+        ui_outline_suspend();
+    }
     mb = GrMouseBlock(NULL, x1, y1, x2, y2);
     GrBitBlt(GrScreenContext(), x1, y1,
              ui->back, x1, y1, x2, y2, GrWRITE);
     GrMouseUnBlock(mb);
+    if (cover) {
+        ui_outline_resume();
+    }
 }
 
 void

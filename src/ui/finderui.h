@@ -219,6 +219,16 @@ void ui_invalidate_icon_at(int ix, int iy);
 int  ui_is_tracking(void);
 void ui_set_dblclick_ms(int ms);
 int  ui_dblclick_ms(void);
+/* 1: a title drag moves the window every frame. 0: XOR outline. */
+void ui_set_live_drag(int on);
+int  ui_live_drag(void);
+/* Screen-only XOR rectangle. A screen blit must suspend it first. */
+void ui_outline_set(int x, int y, int w, int h);
+void ui_outline_clear(void);
+void ui_outline_suspend(void);
+void ui_outline_resume(void);
+/* 1 when the XOR outline intersects the rectangle. */
+int  ui_outline_covers(int x, int y, int w, int h);
 
 void ui_alert(const char *msg);
 int  ui_confirm(const char *msg, const char *cancel, const char *ok);

@@ -138,4 +138,4 @@ Acceptance: [specs/04-file-viewer-editor.md](specs/04-file-viewer-editor.md).
 - **Files:** `src/app/desktop.c`, `src/app/app.c`, `src/fs/{path,folder,ops}.c`, `src/platform/plat_*.c`
 - **Done when:** every present volume (including A:/B: if listed, never probed); `DESKTOP` next to `FINDER.EXE`; empty-desktop drop; first-run `WELCOME.TXT` seed; `make test-fs` covers path/seed/list.
 
-Remaining: Chicago-like original `.fnt`; real Trash directory; ancestor path popup; XOR-outline window drag; Yes-to-all; type-to-select; Tab among windows; run EXE with Confirm. Optional VESA 800×600 / 1024×768 is implemented. I-beam / custom cursors are implemented.
+Remaining: Chicago-like original `.fnt`; real Trash directory; ancestor path popup; Yes-to-all; type-to-select; Tab among windows; run EXE with Confirm. Optional VESA 800×600 / 1024×768 is implemented. I-beam / custom cursors are implemented. XOR-outline window drag is implemented.

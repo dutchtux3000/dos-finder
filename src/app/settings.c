@@ -11,7 +11,8 @@
 /* Three framed groups, titles on the top edge like File attributes.
  * Screen: resolution and color pulldowns (the Open/Save folder button).
  * Mouse: sliders, with a square double-click test beside them.
- * Desktop: swatches, a square preview with a menu-bar strip, Show seconds.
+ * Desktop: swatches, a square preview with a menu-bar strip, Show seconds,
+ * and Show window while dragging.
  */
 #define SET_MARGIN   8
 #define SET_GAP      8
@@ -34,6 +35,7 @@
 #define SET_BOX      12
 #define SET_SLIDER_N 8
 #define SET_SWATCH   68
+#define SET_DRAG_LBL "Show window while dragging"
 
 enum {
     HIT_NONE = 0,
@@ -45,6 +47,7 @@ enum {
     HIT_COLOR,
     HIT_PAT,
     HIT_SECONDS,
+    HIT_DRAG,
     HIT_CANCEL,
     HIT_APPLY,
     HIT_OK
@@ -94,6 +97,7 @@ typedef struct {
     int color_x, color_y, pat_x, pat_y;
     int prev_x, prev_y;
     int sec_x, sec_y;
+    int drag_x, drag_y;
 } SetLay;
 
 static void close_settings(UiWindow *w);
@@ -280,6 +284,8 @@ set_lay(const UiWindow *w, SetLay *L)
     if (L->sec_y < L->prev_y + SET_PREV + 6) {
         L->sec_y = L->prev_y + SET_PREV + 6;
     }
+    L->drag_x = L->sec_x + SET_BOX + 8 + ui_text_width("Show seconds") + 24;
+    L->drag_y = L->sec_y;
 }
 
 static void
@@ -409,6 +415,10 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
     lw = ui_text_width("Show seconds");
     if (ui_in_rect(mx, my, L.sec_x, L.sec_y, SET_BOX + 8 + lw, 16)) {
         return HIT_SECONDS;
+    }
+    lw = ui_text_width(SET_DRAG_LBL);
+    if (ui_in_rect(mx, my, L.drag_x, L.drag_y, SET_BOX + 8 + lw, 16)) {
+        return HIT_DRAG;
     }
     bw = UI_BTN_W;
     bh = UI_BTN_H;
@@ -613,6 +623,8 @@ draw_settings(UiWindow *w)
 
     draw_check(L.sec_x, L.sec_y + 1, g_draft.seconds);
     ui_text(L.sec_x + SET_BOX + 8, L.sec_y, "Show seconds", GrBlack(), GrWhite());
+    draw_check(L.drag_x, L.drag_y + 1, g_draft.livedrag);
+    ui_text(L.drag_x + SET_BOX + 8, L.drag_y, SET_DRAG_LBL, GrBlack(), GrWhite());
 
     btn_rect(w, 0, &bx, &by);
     GrLine(L.cx, by - 8, L.cx + L.cw - 1, by - 8, GrBlack());
@@ -643,6 +655,21 @@ clock_from_saved(void)
 
     prefs_get(&live);
     ui_clock_set_seconds(live.seconds);
+}
+
+static void
+drag_from_draft(void)
+{
+    ui_set_live_drag(g_draft.livedrag);
+}
+
+static void
+drag_from_saved(void)
+{
+    FinderPrefs live;
+
+    prefs_get(&live);
+    ui_set_live_drag(live.livedrag);
 }
 
 static void
@@ -701,6 +728,7 @@ commit_draft(void)
     cur.color = next.color;
     cur.pattern = next.pattern;
     cur.seconds = next.seconds;
+    cur.livedrag = next.livedrag;
 
     want = (GrScreenX() != next.width || GrScreenY() != next.height
             || finder_screen_bpp() != next.bpp);
@@ -896,6 +924,9 @@ on_press(UiWindow *w, int mx, int my, long t)
     } else if (hit == HIT_SECONDS) {
         g_draft.seconds = g_draft.seconds ? 0 : 1;
         clock_from_draft();
+    } else if (hit == HIT_DRAG) {
+        g_draft.livedrag = g_draft.livedrag ? 0 : 1;
+        drag_from_draft();
     } else if (hit == HIT_SPEED || hit == HIT_DBL) {
         set_lay(w, &L);
         v = slider_value(mx, L.speed_x);
@@ -1037,6 +1068,7 @@ settings_close(UiWindow *w)
     g_over = 0;
     pop_close(w);
     clock_from_saved();
+    drag_from_saved();
     return 1;
 }
 
@@ -1047,6 +1079,7 @@ close_settings(UiWindow *w)
     g_over = 0;
     pop_close(w);
     clock_from_saved();
+    drag_from_saved();
     ui_window_destroy(win_index(w));
 }
 

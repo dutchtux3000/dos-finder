@@ -87,7 +87,16 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       `gfx/cursors/` at compile time with arrow and wait shapes.
 - [ ] **Ancestor path popup** on the Open/Save directory control (replace
       the v1 parent-walk button accepted as a delta vs `Open Dialog.png`).
-- [ ] **XOR-outline window drag.** v1 live-moves the window every frame.
+- [x] **XOR-outline window drag.** A title-bar drag draws a 1 px XOR
+      outline and moves the window when the button is released. The
+      window stays where it was during the drag. The grow box uses
+      the same outline and changes the size on release. Finder
+      Settings, in the Desktop group: **Show window while dragging**
+      restores the old behavior and moves or resizes the window every
+      frame. That box starts unchecked. `FINDER.INI` `livedrag` is 1
+      for the live window and 0 for the outline. The checkbox takes
+      effect immediately, the same way Show seconds does. Cancel, the
+      close box, and Esc put the saved choice back. OK and Apply save it.
 - [x] **Yes to all / No to all** on overwrite Confirm during multi-item
       copy/move. Cancel still aborts the whole op. OK still replaces
       this name and asks again. **Yes to all** replaces this name and
@@ -504,6 +513,27 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       arguments.
 - [ ] **Type-to-select** in folder windows and on the desktop.
 - [ ] **Tab among windows.**
+- [ ] **Switch windows from the menu.** A Window menu lists every open
+      window, and choosing a row brings that window to the front.
+      Put the menu on both bars (`menus_build_finder` and
+      `menus_build_editor` in `src/app/menus.c`), after the other
+      titles, so it stays available when the desktop is front, when
+      a folder or dialog is front, and when a document has swapped
+      in the editor menus. Each row is one `in_use` window in
+      `ui->windows` (at most `UI_MAX_WINDOWS`, 16, which fits
+      `UI_MAX_ITEMS`). Show that window's title. Order the rows
+      from the front of the stack down (`z` high to low). Two
+      windows with the same title are two rows: the row is that
+      window. A title longer than the menu label
+      (`UiMenuItem.label`, 31 characters) is cut to fit. A check
+      marks the front window (`ui_window_front`). With the desktop
+      front (`active_win` is -1) no row is checked. Choosing a row
+      calls `ui_window_raise` on that window, the same as clicking
+      it, and the menu bar follows (`menus_apply_front`). With no
+      windows open the menu is still there and has no rows.
+      Rebuild the rows when a window opens, closes, or its title
+      changes, on whichever bar is showing, including while a
+      document is front.
 - [ ] **Run EXE / COM / BAT** from Open / double-click, with a Confirm
       before spawn.
 - [x] **Optional VESA 800×600 and 1024×768** (keep 640×480 as the default).

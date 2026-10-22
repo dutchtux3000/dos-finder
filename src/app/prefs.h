@@ -12,7 +12,9 @@
  * color is an EGA index 0..15. pattern is 0..UI_DESK_PATTERNS-1.
  * pattern 0 on white is the v1 50% dither.
  * seconds is 1 when the menu-bar clock shows seconds.
- * wrap is 1 when document windows soft-wrap to the window width. */
+ * wrap is 1 when document windows soft-wrap to the window width.
+ * livedrag is 1 when a title-bar drag or grow-box resize changes the
+ * window every frame. 0 draws an XOR outline and applies it on release. */
 typedef struct FinderPrefs {
     int width;
     int height;
@@ -23,6 +25,7 @@ typedef struct FinderPrefs {
     int pattern;
     int seconds;
     int wrap;
+    int livedrag;
 } FinderPrefs;
 
 void prefs_defaults(FinderPrefs *p);
