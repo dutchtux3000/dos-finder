@@ -134,7 +134,9 @@ typedef struct {
 
 static const char *g_guide_lines[] = {
     "Call each piece from the menus.",
-    "Alt opens DF. Esc closes a menu.",
+    "Alt opens DF. Up and Down move",
+    "the row. Return runs it. Esc",
+    "closes a menu.",
     "F1 brings this window back.",
     "Ctrl+Q quits. The info bar and",
     "stderr show the last result.",
@@ -2042,7 +2044,7 @@ main(int argc, char **argv)
     plat_clip_init();
 
     fprintf(stderr,
-            "ui-gallery: Alt opens menus. F1 guide. Ctrl+Q quits.\n");
+            "ui-gallery: Alt opens menus. Up and Down move, Return runs. F1 guide. Ctrl+Q quits.\n");
     menus_init();
     place_icons();
     strcpy(g_status, "Ready");

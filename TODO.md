@@ -631,7 +631,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       the center column and a horizontal stroke runs across the middle
       row. Both stop for a 3×3 white gap in the center. Each corner of
       the interior has a two-pixel diagonal tick.
-- [ ] **Keyboard navigation in an open menu.** Alt opens the first
+- [x] **Keyboard navigation in an open menu.** Alt opens the first
       menu, and Left and Right move between menus
       (`ui_menu_handle_key` in `src/ui/ui_menu.c`). Up, Down, Home,
       End, and Return are not handled there. `ui_dispatch` then gives

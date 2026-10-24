@@ -16,7 +16,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 6. **Double-buffered dirty-rect redraw.** One off-screen `GrContext`. `ui_frame` paints and blits only damaged rectangles; `ui_mark_dirty` still covers the screen.
 
-7. **Keyboard (menus).** **Ctrl = Command.** **Alt** opens the menu bar (Apple menu index 0). Ctrl+letter still fires while a pulldown is open. Icon walking is KD 26.
+7. **Keyboard (menus).** **Ctrl = Command.** **Alt** opens the menu bar (Apple menu index 0, no row highlighted). Up and Down move the inverted row, Home and End jump to the ends, and Return runs the highlighted item. Ctrl+letter still fires while a pulldown is open. Icon walking is KD 26.
 
 8. **Filenames.** Display the directory-entry name. **Creates always 8.3:** New Folder asks for the name; Save `UNTITLED.TXT`; Duplicate `NAME.001`. No “Empty Folder” LFN mkdir. Duplicate’s temporary directory still uses `NEWFOLDR` / `NEWFOLD1`… and does not ask.
 

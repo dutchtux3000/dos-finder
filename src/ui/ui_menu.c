@@ -648,11 +648,171 @@ ui_menu_move(int mx, int my)
     }
 }
 
+/* A row the keyboard can invert. Separators and disabled items are not. */
+static int
+item_can_run(const UiMenuItem *it)
+{
+    return it != NULL && !it->separator && !it->disabled;
+}
+
+/* First runnable row, or the last when last is set. -1 when none can run. */
+static int
+menu_end_item(const UiMenu *m, int last)
+{
+    int i;
+
+    if (m == NULL) {
+        return -1;
+    }
+    if (last) {
+        for (i = m->nitems - 1; i >= 0; i--) {
+            if (item_can_run(&m->items[i])) {
+                return i;
+            }
+        }
+        return -1;
+    }
+    for (i = 0; i < m->nitems; i++) {
+        if (item_can_run(&m->items[i])) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* Next runnable row. dir is +1 (down) or -1 (up). A from outside the
+ * menu starts at the first (down) or the last (up). -1 means that
+ * direction has no further row, so the highlight stays put. */
+static int
+menu_step_item(const UiMenu *m, int from, int dir)
+{
+    int i;
+
+    if (m == NULL || (dir != 1 && dir != -1)) {
+        return -1;
+    }
+    if (from < 0 || from >= m->nitems) {
+        i = (dir > 0) ? 0 : m->nitems - 1;
+    } else {
+        i = from + dir;
+    }
+    while (i >= 0 && i < m->nitems) {
+        if (item_can_run(&m->items[i])) {
+            return i;
+        }
+        i += dir;
+    }
+    return -1;
+}
+
+static void
+menu_set_hilite(int item)
+{
+    UiState *ui;
+    int prev;
+
+    ui = ui_get();
+    if (item == ui->menu_hilite) {
+        return;
+    }
+    prev = ui->menu_hilite;
+    ui->menu_hilite = item;
+    inval_item(prev);
+    inval_item(item);
+}
+
+static void
+menu_move_hilite(long k)
+{
+    UiState *ui;
+    UiMenu *m;
+    int next;
+
+    ui = ui_get();
+    if (ui->menu_open < 0 || ui->menu_open >= ui->nmenus) {
+        return;
+    }
+    m = &ui->menus[ui->menu_open];
+    if (k == GrKey_Home) {
+        next = menu_end_item(m, 0);
+    } else if (k == GrKey_End) {
+        next = menu_end_item(m, 1);
+    } else if (k == GrKey_Up) {
+        next = menu_step_item(m, ui->menu_hilite, -1);
+    } else {
+        next = menu_step_item(m, ui->menu_hilite, 1);
+    }
+    /* -1 keeps the current row, including "nothing highlighted". */
+    if (next < 0) {
+        return;
+    }
+    menu_set_hilite(next);
+}
+
+/* Close, then run the command. A disabled row beeps and closes,
+ * the same as releasing the mouse on that row. */
+static void
+menu_invoke(int hit)
+{
+    UiState *ui;
+    UiMenu *m;
+    int cmd;
+
+    ui = ui_get();
+    if (ui->menu_open < 0 || ui->menu_open >= ui->nmenus || hit < 0) {
+        return;
+    }
+    m = &ui->menus[ui->menu_open];
+    if (hit >= m->nitems) {
+        return;
+    }
+    if (m->items[hit].disabled || m->items[hit].separator) {
+        plat_beep();
+        ui_menu_close();
+        return;
+    }
+    cmd = m->items[hit].command;
+    ui_menu_close();
+    menus_handle_command(cmd);
+}
+
+/* Linux reports Shift+arrow and Alt+arrow as GrKey_Shift_* and
+ * GrKey_Alt_*. DOS keeps the plain key and sets the modifier bit.
+ * While a pulldown is open, both stay in that menu. */
+static long
+menu_plain_key(long k)
+{
+    switch (k) {
+    case GrKey_Shift_Left:
+    case GrKey_Alt_Left:
+        return GrKey_Left;
+    case GrKey_Shift_Right:
+    case GrKey_Alt_Right:
+        return GrKey_Right;
+    case GrKey_Shift_Up:
+    case GrKey_Alt_Up:
+        return GrKey_Up;
+    case GrKey_Shift_Down:
+    case GrKey_Alt_Down:
+        return GrKey_Down;
+    case GrKey_Shift_Home:
+    case GrKey_Alt_Home:
+        return GrKey_Home;
+    case GrKey_Shift_End:
+    case GrKey_Alt_End:
+        return GrKey_End;
+    case GrKey_Alt_Return:
+    case GrKey_Alt_Enter:
+        return GrKey_Return;
+    default:
+        return k;
+    }
+}
+
 void
 ui_menu_release(int mx, int my)
 {
     UiState *ui;
-    UiMenu *m;
     int hit, x, y, w, h;
 
     ui = ui_get();
@@ -661,15 +821,7 @@ ui_menu_release(int mx, int my)
     }
     hit = item_at(mx, my);
     if (hit >= 0) {
-        m = &ui->menus[ui->menu_open];
-        if (m->items[hit].disabled || m->items[hit].separator) {
-            plat_beep();
-            ui_menu_close();
-        } else {
-            int cmd = m->items[hit].command;
-            ui_menu_close();
-            menus_handle_command(cmd);
-        }
+        menu_invoke(hit);
         return;
     }
     /* Click (or release) on the title or inside the pulldown keeps the
@@ -690,7 +842,7 @@ int
 ui_menu_handle_key(GrEvent *ev)
 {
     UiState *ui;
-    long k;
+    long k, nav;
     int cmd;
     ui = ui_get();
     k = ev->p1;
@@ -701,13 +853,29 @@ ui_menu_handle_key(GrEvent *ev)
         }
         return 0;
     }
-    if (k == GrKey_Left && ui->menu_open >= 0) {
-        ui_menu_open((ui->menu_open + ui->nmenus - 1) % ui->nmenus);
-        return 1;
-    }
-    if (k == GrKey_Right && ui->menu_open >= 0) {
-        ui_menu_open((ui->menu_open + 1) % ui->nmenus);
-        return 1;
+    /* Up, Down, Home, End, and Return stay here. ui_menu_open clears
+     * the row, so Left, Right, and Alt still start with none. */
+    if (ui->menu_open >= 0) {
+        nav = menu_plain_key(k);
+        if (nav == GrKey_Left) {
+            ui_menu_open((ui->menu_open + ui->nmenus - 1) % ui->nmenus);
+            return 1;
+        }
+        if (nav == GrKey_Right) {
+            ui_menu_open((ui->menu_open + 1) % ui->nmenus);
+            return 1;
+        }
+        if (nav == GrKey_Up || nav == GrKey_Down
+            || nav == GrKey_Home || nav == GrKey_End) {
+            menu_move_hilite(nav);
+            return 1;
+        }
+        if (nav == GrKey_Return || nav == '\n' || nav == '\r') {
+            if (ui->menu_hilite >= 0) {
+                menu_invoke(ui->menu_hilite);
+            }
+            return 1;
+        }
     }
     cmd = menus_shortcut_command((int)k);
     if (cmd != CMD_NONE) {

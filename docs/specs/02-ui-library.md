@@ -30,7 +30,7 @@ Menu bar, pulldown, overlapping `UiWindow`, 16 px Mac scrollbars, grow/close/zoo
 
 ## Keyboard
 
-Ctrl = Command. Alt opens Apple menu. Ctrl+letter works while a pulldown is open. Esc closes menus / Cancel on Confirm.
+Ctrl = Command. Alt opens the Apple menu with no row highlighted. Up, Down, Home, and End move through items that can run. Return runs the highlighted item. Ctrl+letter works while a pulldown is open. Esc closes menus / Cancel on Confirm.
 
 **Icon walking (v1, lands in PR10 / Step 3):** arrows move selection on desktop and folder windows; specified in [UI-SPEC.md](../UI-SPEC.md) and [DESIGN.md](../DESIGN.md). Step 2 only needs menu shortcuts; walking is accepted in Step 3.
 

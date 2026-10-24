@@ -89,7 +89,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 6. **Double-buffered dirty-rect redraw.** One off-screen `GrContext` the size of the screen. `ui_frame` paints each damaged rectangle into that backbuffer, clipped to the rectangle, then `GrBitBlt`s only that rectangle to `GrScreenContext()`. `ui_mark_dirty` and an X11 expose still invalidate the whole screen as one rectangle. Overlapping damage is unioned; a region of at least three quarters of the screen, or a list that overflows, becomes one full update. Rationale: the backbuffer still hides flicker, and a caret, menu, or moved window does not composite the whole desktop. The invalidated rect includes the 2px drop shadow and an open pulldown. Per-window buffers are a separate, still-open optimization.
 
-7. **Keyboard mapping.** **Ctrl = Command** (⌘). **Alt** alone opens the menu bar (first menu, then Left/Right to move, Up/Down to highlight, Enter to invoke, Esc to dismiss). Shift is shift-click / menu-bar equivalents. Rationale: PC keyboards have no Command key; Ctrl is the DOS/Windows muscle-memory analog. Alt-for-menus is the PC standard and does not collide with Ctrl-letter commands.
+7. **Keyboard mapping.** **Ctrl = Command** (⌘). **Alt** alone opens the menu bar (first menu, no row highlighted; Left/Right move between menus and clear the highlight; Up/Down highlight an item that can run; Home/End jump to those ends; Enter invokes; Esc dismisses). Shift is shift-click / menu-bar equivalents. Rationale: PC keyboards have no Command key; Ctrl is the DOS/Windows muscle-memory analog. Alt-for-menus is the PC standard and does not collide with Ctrl-letter commands.
 
 8. **Filenames.** Display whatever the directory entry name is (8.3 on plain FAT; LFN when DJGPP `_USE_LFN` is true). **Creates always emit 8.3 only** — New Folder asks for the name and creates that folder; Save default `UNTITLED.TXT`; Duplicate is `NAME.001` (see New Folder / Duplicate algorithm). There is **no** “Empty Folder” LFN mkdir. Linux sandbox still creates those 8.3 names so a later DOS boot sees them. Rationale: a create must be a legal 8.3 name; v1 must run on plain FAT12/FAT16.
 
@@ -884,7 +884,7 @@ Menu bar is always 640×20 at (0,0), white, 1px black bottom rule, titles in bla
 
 Press on a title: invert the title (black pill, white text) as in Menu.png “File”, open a white panel directly under that pill (left edges aligned) with 1px black border and a 2px black drop shadow (draw shadow rect offset first). Items: 16px row, 8px left pad, shortcut column right-aligned. Separator: 1px black horizontal rule with 1px white above/below inside `UI_MENU_SEP_H`. Disabled items: dotted/gray (pattern). Highlight: invert the item row while tracking (`GREV_MMOVE`). Release on an enabled item → fire `command`. Release outside → cancel.
 
-Keyboard: **Ctrl+letter still fires while a pulldown is open** (classic Mac Command-key works during menus); the menu then closes. Alt (no Ctrl) focuses the menu bar: **Alt opens Apple menu index 0**, Left/Right walk. Esc closes. Disabled-item invoke → `plat_beep()`, no command.
+Keyboard: **Ctrl+letter still fires while a pulldown is open** (classic Mac Command-key works during menus); the menu then closes. Alt (no Ctrl) focuses the menu bar: **Alt opens Apple menu index 0** with no row highlighted. Left and Right walk to the next menu and clear the highlight. Up and Down move the inverted row, skipping separators and disabled items. With nothing highlighted, Down selects the first item that can run and Up selects the last. Home and End jump to those ends and stop there. Return runs the highlighted item (close the menu, then the command), the same as releasing the mouse on that row. Return with nothing highlighted does nothing. Esc closes. A disabled item from the mouse → `plat_beep()`, no command.
 
 ### Dialogs
 
@@ -1075,7 +1075,7 @@ The checked item is the frontmost folder window’s mode/sort. Desktop frontmost
 
 - Document window frontmost → editor handles keys; icon walking is off.
 - Modal dialog → dialog keys only.
-- Menu open → menu keys.
+- Menu open → menu keys. Up, Down, Home, End, and Return stay in the pulldown and do not walk icons or move the caret.
 - Else if a **folder window** is frontmost → walk that window’s contents (icon grid order L→R, T→B; or list sort order).
 - Else (**desktop** focused, `active_win == -1`) → walk desktop icons in column order (volumes, then `DESKTOP` items, Trash last).
 
