@@ -283,7 +283,7 @@ draw_install(UiWindow *w)
         letter = g_letters[idx];
         disk_caption(letter, cap, (int)sizeof(cap));
         disk_free(letter, freeb, (int)sizeof(freeb));
-        if (idx == g_sel) {
+        if (idx == g_sel && !g_field.focused) {
             ui_fill_black(L.list_x + 1, iy, L.list_x + L.list_w - 2,
                           iy + INST_ROW - 1);
             fg = GrWhite();
@@ -292,7 +292,7 @@ draw_install(UiWindow *w)
             fg = GrBlack();
             bg = GrWhite();
         }
-        ui_icon_blit16(L.list_x + 4, iy, ic, idx == g_sel);
+        ui_icon_blit16(L.list_x + 4, iy, ic, idx == g_sel && !g_field.focused);
         free_w = freeb[0] != '\0' ? ui_text_width(freeb) : 0;
         text_right = L.list_x + L.list_w - 6 - free_w;
         if (free_w > 0) {
@@ -578,6 +578,32 @@ on_release(UiWindow *w, int mx, int my)
 }
 
 static int
+key_is_tab(long k)
+{
+    return k == '\t' || k == GrKey_Tab;
+}
+
+static void
+focus_field(void)
+{
+    if (g_field.focused) {
+        return;
+    }
+    g_field.focused = 1;
+    ui_mark_dirty();
+}
+
+static void
+focus_list(void)
+{
+    if (!g_field.focused) {
+        return;
+    }
+    g_field.focused = 0;
+    ui_mark_dirty();
+}
+
+static int
 install_event(UiWindow *w, GrEvent *ev)
 {
     Lay L;
@@ -594,6 +620,15 @@ install_event(UiWindow *w, GrEvent *ev)
             do_install();
             return 1;
         }
+        /* Two controls. Tab and Shift+Tab switch either way. */
+        if (key_is_tab(k) || k == GrKey_BackTab) {
+            if (g_field.focused) {
+                focus_list();
+            } else {
+                focus_field();
+            }
+            return 1;
+        }
         if (g_field.focused) {
             if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
                 return 1;
@@ -604,12 +639,21 @@ install_event(UiWindow *w, GrEvent *ev)
                 ui_mark_dirty();
                 return 1;
             }
+            /* Down leaves for the list. Up does not change the drive. */
+            if (k == GrKey_Down) {
+                focus_list();
+            }
+            return 1;
         }
         lay_of(w, &L);
-        if (k == GrKey_Up && g_sel > 0) {
-            g_sel--;
-            reveal(L.vis);
-            ui_mark_dirty();
+        if (k == GrKey_Up) {
+            if (g_sel > 0) {
+                g_sel--;
+                reveal(L.vis);
+                ui_mark_dirty();
+            } else {
+                focus_field();
+            }
             return 1;
         }
         if (k == GrKey_Down && g_sel + 1 < g_n) {

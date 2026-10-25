@@ -648,20 +648,48 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       still closes. Ctrl+letter still runs and closes. Left and
       Right still switch menus and clear the highlight. Opening
       with Alt still starts with no row highlighted.
-- [ ] **The focused widget owns the keyboard.** One control has
+- [x] **The focused widget owns the keyboard.** One control has
       focus, and only that control takes the keys. A key must not
       also change another control in the same window. In the
       installer (`install_event` in `src/install/install.c`) the
       folder field and the hard-disk list share the window.
-      Clicking the field sets `g_field.focused`. `ui_field_key` in
-      `src/ui/ui_field.c` leaves Up and Down for the caller, and
-      the handler then moves `g_sel` on the drive list. While the
-      folder field is focused, Up and Down stay in the field and
-      do not change the selected drive. Home and End already move
-      the caret. Clicking a drive row clears the field focus, and
-      then Up and Down move the list. Save has the same leak
+      Tab and Shift+Tab switch between them. Down leaves the
+      field for the list. Up on the first drive returns to the
+      field. While the field is focused, Up does not change the
+      selected drive, and Left, Right, Home, and End edit the
+      name. The list row is inverted only while the list has
+      the keys. Clicking the field or a drive row moves focus
+      the same way. Return always starts the install. Esc
+      always closes. Save has the same leak
       (`pick_run` in `src/ui/ui_picker.c`): Up, Down, Page Up, and
       Page Down in the filename field move focus onto the file
       list. Those keys stay in the focused field. Tab still moves
       focus between the filename field and the list. A control
       that does not have focus does not take the key.
+      A dialog with more than one button moves the ring with Tab,
+      Right, and Down to the next button, and with Left, Up, and
+      Shift+Tab to the previous button. Return uses the button
+      that has the ring. The prompt is the exception: Tab focuses
+      the name field, and the arrows stay in that field. The UI
+      gallery’s Button focus window and the Dialogs menu exercise
+      this.
+      Button focus is one chain. Next from OK enters the name
+      field, then that group’s Cancel and OK, then it wraps.
+      In the name field, Tab and Down leave it. Left and Right
+      edit. Open, Save, and choose-folder walk the directory
+      button, the file list, the Save name, Eject, Drive, Open
+      or Save, and Cancel. Return runs the focused button.
+      A click selects a row. A double-click or Return on a folder
+      opens that folder and leaves the dialog up. In choose-folder,
+      the Open button confirms the folder on screen.
+      Return in the Save name still saves, and Up and Down stay
+      in that field.
+      Finder Settings walks Resolution, Colors, Speed,
+      Double-click, the color row, the pattern row, Show
+      seconds, Show window while dragging, OK, Cancel, and Apply.
+      The Test square is mouse only. Tab and Ctrl+I are both
+      key code 0x09, so Get Info runs only when Ctrl is held.
+      Tab and Shift+Tab move the ring. The window opens on OK.
+      Return or Space runs the focused control. A slider uses
+      Left and Right. A swatch row uses Left and Right. An open
+      pulldown keeps the keys.

@@ -891,8 +891,8 @@ Keyboard: **Ctrl+letter still fires while a pulldown is open** (classic Mac Comm
 All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, centered on the screen. Clicks outside → `plat_beep()`, no dismiss (except Progress Cancel).
 
 1. **Alert** (`Alert Dialog.png`): `UI_DIALOG_W` × `UI_DIALOG_H_ALERT`. Left `UI_DIALOG_ICON` at (`UI_DIALOG_ICON_X`, 24). Message at (`UI_DIALOG_TEXT_X`, `UI_DIALOG_TEXT_Y`), wrap at inner width − text_x − 16. One default **OK** (`UI_BTN_W` × `UI_BTN_H`) bottom-right, rounded + default ring. Enter/Return = OK. `UiDialog.btn_left` empty, `btn_right="OK"`.
-2. **Confirm** (`Confirm Dialog.png`): same frame, `UI_DIALOG_H_CONFIRM`. Two buttons: **Cancel left**, default action **right** (Delete / Replace / Initialize-lookalike). Esc = left/Cancel, Enter = right. Per-file overwrite Confirm: Esc/Cancel **aborts the entire op** (not only that file) — avoids a click storm without “Yes to all”.
-3. **Prompt** (Rename…): `UI_DIALOG_H_PROMPT`. Confirm chrome plus an inverted 8.3 field under the message. Cancel left, **Rename** default right. Esc = Cancel; Enter accepts a valid 8.3 name. Empty/invalid beeps and stays open. One selected file or folder only.
+2. **Confirm** (`Confirm Dialog.png`): same frame, `UI_DIALOG_H_CONFIRM`. Two buttons: **Cancel left**, default action **right** (Delete / Replace / Initialize-lookalike). The ring starts on the right button. Tab, Right, and Down move it to the next button; Left, Up, and Shift+Tab move to the previous; the row wraps. Return uses the button that has the ring. Esc = left/Cancel. Three-button and four-button confirms use the same keys, left to right. Per-file overwrite Confirm: Esc/Cancel **aborts the entire op** (not only that file) — avoids a click storm without “Yes to all”.
+3. **Prompt** (Rename…): `UI_DIALOG_H_PROMPT`. Confirm chrome plus an 8.3 field under the message. The field starts focused and owns the keys, including the arrows. Tab focuses the field and does not walk the buttons. While the field is focused, Return accepts a valid 8.3 name on the default (right) button. Clicking a button focuses that button; the arrows then move between the buttons, and Tab returns to the field. Esc = Cancel. Empty/invalid beeps and stays open. One selected file or folder only.
 4. **Progress** (no screenshot; System 6 copy dialog): `UI_PROGRESS_W` × `UI_PROGRESS_H`, title “Copy” / “Move” / “Delete”. Filename (truncated) under the title; line `n of m items`; determinate bar (`UI_PROGRESS_BAR_H`) fill `done/total` in black on white, 1px black frame; **Cancel** bottom-center. Pump: `GrEventRead` + `GrEventCheck` only — **`GrEventWait` has no timeout in MGRX 1.5.1**.
 
 **About** is a modeless `UI_WK_DIALOG` window: `UI_ABOUT_W` × `UI_ABOUT_H`, close box, no scrollbars, no grow box, no zoom box. Opening About while it is already open raises the existing window. The 32×32 DOS Finder icon (`icon_finder`) sits at the top left of the content. “DOS Finder version ” plus `FINDER_VERSION` is normal PC8x14 (the window-title face, not bold), vertically centered to its right. One column under that, PC8x8 like the file-window headers, same left edge as the version: “DOS Finder contributors”; a blank line; “Graphics: MGRX (mgrx.fgrim.com)”; the live video line (`GrScreenX()` × `GrScreenY()`, bpp from `GrCurrentVideoMode()`, color count when ≤256, no comma: `800 x 600 8-bit (256 colors)`); a blank line; “Used memory”, “Free memory”, and “Total memory”. Figures use `fs_format_k` with a space before the unit (`1.12 MB`, `46.97 GB`). Used is total minus free from `plat_mem_info`. No memory bars and no “32-bit DPMI” line. Title “About DOS Finder”.
@@ -900,9 +900,10 @@ All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, 
 **Open / Save** (`UiFilePicker`): `UI_PICKER_W` × `UI_PICKER_H` (Save +40 px).
 
 - **Directory control (accepted visual delta vs `Open Dialog.png` path popup):** a  button `UI_PICKER_DIRBTN_W` × `UI_PICKER_DIRBTN_H` showing the folder icon + current directory **name** (not the full path). Click = `chdir ..` (walk to parent). Root of a volume: beep, stay. A later PR may restore the true popup menu of ancestors.
-- Scrolling file list, row `UI_PICKER_LIST_H`, folders with folder icons, files with document icons. Double-click folder enters; double-click file Open/Save. Single-click selects.
-- Right column buttons, top to bottom: **Eject** (always disabled), **Drive** (cycles volumes), then a gap, **Open** or **Save** (default ring), **Cancel**.
+- Scrolling file list, row `UI_PICKER_LIST_H`, folders with folder icons, files with document icons. A click selects the row. A double-click on a folder opens it and leaves the dialog up. A double-click on a file opens it, or in Save fills the name. In choose-folder, the Open button confirms the folder on screen.
+- Right column buttons, top to bottom: **Eject** (always disabled), **Drive** (cycles volumes), then a gap, **Open** or **Save**, **Cancel**. The ring follows keyboard focus. While the Save name is focused, the ring stays on Save.
 - Save: label “Save this document as:” + `UiTextField` (`UI_FIELD_H`, inverted when focused, 8.3 `maxlen=12`).
+- One control owns the keys. The order is the directory button, the file list, the filename field on Save, Eject, Drive, Open or Save, and Cancel, then it wraps. An empty list is skipped. Tab moves along the chain. On a button, Right and Down also move next, and Left, Up, and Shift+Tab move back. The list keeps Up, Down, Page, Home, and End. The filename field keeps Left, Right, Home, End, and Up and Down. Return runs the focused button. Return in the filename field still saves. Return on a folder in the list opens that folder and leaves the dialog up. In choose-folder, Return on Open confirms the folder on screen. A click only selects; a double-click opens. Return on a selected file in Open still opens it. Save opens on the filename field. Open and choose-folder open on the list when it has rows.
 
 ### Icon selection invert
 
@@ -1074,7 +1075,7 @@ The checked item is the frontmost folder window’s mode/sort. Desktop frontmost
 **Where keys go:**
 
 - Document window frontmost → editor handles keys; icon walking is off.
-- Modal dialog → dialog keys only.
+- Modal dialog → dialog keys only. One control owns the keys. On a dialog with more than one button, Tab and the arrows move the ring and Return uses that button. On a prompt, the name field owns the keys and Tab focuses that field. Open, Save, and choose-folder walk the directory button, the list, the Save name, Eject, Drive, Open or Save, and Cancel. Return runs the focused button. Return on a folder in the list opens that folder and leaves the dialog up. In choose-folder, Return on Open confirms the folder on screen. A click only selects; a double-click opens. Up, Down, and Page stay in the Save name; Tab leaves that field for the next control.
 - Menu open → menu keys. Up, Down, Home, End, and Return stay in the pulldown and do not walk icons or move the caret.
 - Else if a **folder window** is frontmost → walk that window’s contents (icon grid order L→R, T→B; or list sort order).
 - Else (**desktop** focused, `active_win == -1`) → walk desktop icons in column order (volumes, then `DESKTOP` items, Trash last).
@@ -1313,7 +1314,14 @@ Ctrl+V.
 ## Settings
 
 **DF, Settings** changes the screen size, the
-mouse, and the desktop pattern.
+mouse, and the desktop pattern. Tab and Shift+Tab
+move the ring through the controls. The Test
+square is mouse only. The window
+opens on OK, so Return still saves until the ring
+moves. Return or Space runs the focused control.
+On a slider, Left and Right change the value. On
+a color or pattern, Left and Right change the
+swatch. An open pulldown keeps the keys.
 ```
 - Binary sniff: if a `'\0'` appears in the first `min(512, len)` bytes → not text.
 - Cap: `min(512 KiB, plat_mem_remaining() / 4)`. Alert if the file is larger; do not load a prefix (avoids silent truncation).

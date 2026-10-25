@@ -17,6 +17,7 @@
 #include "app/app.h"
 #include "app/menus.h"
 #include "ui/finderui.h"
+#include "fs/fs.h"
 #include "platform/plat.h"
 #include "platform/plat_clip.h"
 #include "editor/editor.h"
@@ -35,6 +36,7 @@ enum {
     G_CONFIRM3,
     G_CONFIRM4,
     G_PROMPT,
+    G_FOCUS,
     G_DISABLED,
     G_OPEN,
     G_SAVE,
@@ -141,12 +143,23 @@ static const char *g_guide_lines[] = {
     "Ctrl+Q quits. The info bar and",
     "stderr show the last result.",
     "",
-    "Dialogs: alert, long alert,",
-    "confirm, three buttons, four",
-    "buttons, prompt. Disabled beeps.",
+    "Dialogs: alert, confirm,",
+    "three and four buttons,",
+    "prompt, and Button focus.",
+    "Tab, Right, Down: next.",
+    "Left, Up, Shift+Tab: back.",
+    "Return uses the ring.",
+    "Prompt: Tab focuses the name.",
+    "Button focus: OK, then name.",
+    "Disabled item beeps.",
     "",
     "Pickers use the dosroot sandbox.",
     "Open, Save, and Pick folder.",
+    "Tab walks list and buttons.",
+    "Double-click opens a folder.",
+    "Open confirms that folder.",
+    "Enter on the ring runs it.",
+    "Save arrows stay in the name.",
     "",
     "Progress: Discover, Copy, or both.",
     "Esc or Cancel stops the demo.",
@@ -239,26 +252,6 @@ note(const char *s)
         copy_text(w->info_text, (int)sizeof(w->info_text), g_status);
     }
     ui_mark_dirty();
-}
-
-static void
-note_code(const char *what, int code)
-{
-    char buf[80];
-    const char *name;
-
-    name = "closed";
-    if (code == 1) {
-        name = "left (1)";
-    } else if (code == 2) {
-        name = "right (2)";
-    } else if (code == 3) {
-        name = "mid (3)";
-    } else if (code == 4) {
-        name = "mid-left (4)";
-    }
-    sprintf(buf, "%s -> %s", what, name);
-    note(buf);
 }
 
 static void
@@ -1457,6 +1450,358 @@ close_all(void)
     open_guide();
 }
 
+/* Live keyboard sample. One chain: Cancel, No, Yes, OK, the name
+ * field, Name Cancel, Name OK, then back to Cancel. */
+#define FOC_TITLE  "Button focus"
+#define FOC_WIN_W  460
+#define FOC_WIN_H  240
+
+static const char *g_row_labs[4] = { "Cancel", "No", "Yes", "OK" };
+
+/* 0 Cancel, 1 No, 2 Yes, 3 OK, 4 name field, 5 name Cancel, 6 name OK. */
+static int g_slot;
+static int g_press;
+static int g_over;
+static char g_name_text[UI_FIELD_N];
+static UiTextField g_name_field;
+static char g_focus_line[64];
+
+typedef struct {
+    int row_x[4];
+    int row_w[4];
+    int row_y;
+    int field_x, field_y, field_w, field_h;
+    int name_x[2];
+    int name_w[2];
+    int name_y;
+    int line_y;
+} FocLay;
+
+static int
+foc_btn_w(const char *label)
+{
+    int w;
+
+    w = ui_text_width(label) + 16;
+    if (w < UI_BTN_W) {
+        w = UI_BTN_W;
+    }
+    return w;
+}
+
+static void
+foc_set(const char *s)
+{
+    copy_text(g_focus_line, (int)sizeof(g_focus_line), s);
+    note(s);
+}
+
+static void
+foc_lay(const UiWindow *w, FocLay *L)
+{
+    int cx, cy, cw, ch, i, x;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)ch;
+    x = cx + 16;
+    L->row_y = cy + 22;
+    for (i = 0; i < 4; i++) {
+        L->row_w[i] = foc_btn_w(g_row_labs[i]);
+        L->row_x[i] = x;
+        x += L->row_w[i] + 12;
+    }
+    L->field_x = cx + 16;
+    L->field_y = cy + 92;
+    L->field_w = cw - 32;
+    if (L->field_w < 80) {
+        L->field_w = 80;
+    }
+    L->field_h = UI_FIELD_H;
+    L->name_y = cy + 120;
+    L->name_w[0] = foc_btn_w("Cancel");
+    L->name_w[1] = foc_btn_w("OK");
+    L->name_x[0] = L->field_x;
+    L->name_x[1] = L->field_x + L->field_w - L->name_w[1];
+    L->line_y = cy + 176;
+}
+
+static int
+foc_hit(const FocLay *L, int mx, int my)
+{
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        if (ui_in_rect(mx, my, L->row_x[i], L->row_y, L->row_w[i], UI_BTN_H)) {
+            return i + 1;
+        }
+    }
+    if (ui_in_rect(mx, my, L->field_x, L->field_y, L->field_w, L->field_h)) {
+        return 5;
+    }
+    if (ui_in_rect(mx, my, L->name_x[0], L->name_y, L->name_w[0], UI_BTN_H)) {
+        return 6;
+    }
+    if (ui_in_rect(mx, my, L->name_x[1], L->name_y, L->name_w[1], UI_BTN_H)) {
+        return 7;
+    }
+    return 0;
+}
+
+static void
+foc_set_slot(int slot)
+{
+    char buf[64];
+
+    if (slot < 0) {
+        slot = 6;
+    }
+    if (slot > 6) {
+        slot = 0;
+    }
+    g_slot = slot;
+    if (slot <= 3) {
+        g_name_field.focused = 0;
+        sprintf(buf, "buttons -> %s", g_row_labs[slot]);
+        foc_set(buf);
+        return;
+    }
+    if (slot == 4) {
+        g_name_field.focused = 1;
+        foc_set("name field");
+        return;
+    }
+    g_name_field.focused = 0;
+    foc_set(slot == 5 ? "name -> Cancel" : "name -> OK");
+}
+
+static int
+foc_tab_key(long k)
+{
+    return k == '\t' || k == GrKey_Tab;
+}
+
+static int
+foc_next_key(long k)
+{
+    return foc_tab_key(k) || k == GrKey_Right || k == GrKey_Down;
+}
+
+static int
+foc_prev_key(long k)
+{
+    return k == GrKey_BackTab || k == GrKey_Left || k == GrKey_Up;
+}
+
+static void
+draw_focus(UiWindow *w)
+{
+    FocLay L;
+    int i, ring, down;
+
+    foc_lay(w, &L);
+    ui_text(L.row_x[0], L.row_y - 18, "Buttons", GrBlack(), GrWhite());
+    for (i = 0; i < 4; i++) {
+        ring = (g_slot == i);
+        down = (g_press == i + 1 && g_over);
+        ui_draw_button(L.row_x[i], L.row_y, L.row_w[i], UI_BTN_H,
+                       g_row_labs[i], down, ring);
+    }
+    ui_text_font(&GrFont_PC8x8, L.row_x[0], L.row_y + UI_BTN_H + 6,
+                 "Tab, Right, Down: next. Left, Up: back.",
+                 GrBlack(), GrWhite());
+
+    ui_text(L.field_x, L.field_y - 18, "Name", GrBlack(), GrWhite());
+    g_name_field.focused = (g_slot == 4);
+    ui_field_draw(L.field_x, L.field_y, L.field_w, L.field_h,
+                  g_name_text, &g_name_field);
+    ring = (g_slot == 5);
+    down = (g_press == 6 && g_over);
+    ui_draw_button(L.name_x[0], L.name_y, L.name_w[0], UI_BTN_H,
+                   "Cancel", down, ring);
+    ring = (g_slot == 6);
+    down = (g_press == 7 && g_over);
+    ui_draw_button(L.name_x[1], L.name_y, L.name_w[1], UI_BTN_H,
+                   "OK", down, ring);
+    ui_text_font(&GrFont_PC8x8, L.field_x, L.name_y + UI_BTN_H + 8,
+                 "Next from OK is the name. Tab and Down leave it.",
+                 GrBlack(), GrWhite());
+    if (g_focus_line[0] != '\0') {
+        ui_text(L.field_x, L.line_y, g_focus_line, GrBlack(), GrWhite());
+    }
+}
+
+static void
+foc_track(UiWindow *w)
+{
+    UiState *ui;
+
+    ui = ui_get();
+    ui->tracking = UI_TRACK_BTN;
+    ui->track_win = win_index(w);
+}
+
+static int
+focus_event(UiWindow *w, GrEvent *ev)
+{
+    FocLay L;
+    long k;
+    int extend, hit;
+    char buf[64];
+
+    foc_lay(w, &L);
+    if (ev->type == GREV_KEY) {
+        if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
+            return 1;
+        }
+        extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
+        k = ui_field_map_nav(ev->p1, &extend);
+        if (k == GrKey_Escape || k == 27) {
+            return 1;
+        }
+        if (g_slot == 4) {
+            /* Left and Right edit. Tab and Down continue the chain.
+             * Up and Shift+Tab return to OK. */
+            if (foc_tab_key(k) || k == GrKey_Down) {
+                foc_set_slot(5);
+                return 1;
+            }
+            if (k == GrKey_BackTab || k == GrKey_Up) {
+                foc_set_slot(3);
+                return 1;
+            }
+            if (k == GrKey_Return || k == '\n' || k == '\r') {
+                if (g_name_text[0] == '\0' || !fs_valid_83(g_name_text)) {
+                    plat_beep();
+                    foc_set("name rejected");
+                } else {
+                    sprintf(buf, "name -> %s", g_name_text);
+                    foc_set(buf);
+                }
+                return 1;
+            }
+            if (ui_field_key(g_name_text, &g_name_field, k, extend)) {
+                ui_mark_dirty();
+            }
+            return 1;
+        }
+        if (k == GrKey_Return || k == '\n' || k == '\r') {
+            if (g_slot <= 3) {
+                sprintf(buf, "buttons -> %s", g_row_labs[g_slot]);
+                foc_set(buf);
+            } else {
+                foc_set(g_slot == 5 ? "name -> Cancel" : "name -> OK");
+            }
+            return 1;
+        }
+        if (foc_next_key(k)) {
+            foc_set_slot(g_slot + 1);
+            return 1;
+        }
+        if (foc_prev_key(k)) {
+            foc_set_slot(g_slot - 1);
+            return 1;
+        }
+        return 1;
+    }
+    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
+        hit = foc_hit(&L, (int)ev->p2, (int)ev->p3);
+        g_press = hit;
+        g_over = (hit != 0);
+        if (hit >= 1 && hit <= 4) {
+            foc_set_slot(hit - 1);
+            foc_track(w);
+        } else if (hit == 5) {
+            foc_set_slot(4);
+            ui_field_press(g_name_text, &g_name_field, (int)ev->p2, (int)ev->p3,
+                           ui_field_text_x(L.field_x), ev->time, 0);
+            foc_track(w);
+        } else if (hit == 6) {
+            foc_set_slot(5);
+            foc_track(w);
+        } else if (hit == 7) {
+            foc_set_slot(6);
+            foc_track(w);
+        }
+        ui_mark_dirty();
+        return 1;
+    }
+    if (ev->type == GREV_MMOVE) {
+        if (g_press == 5) {
+            ui_field_drag(g_name_text, &g_name_field, (int)ev->p2,
+                          ui_field_text_x(L.field_x));
+            return 1;
+        }
+        if (g_press != 0) {
+            hit = foc_hit(&L, (int)ev->p2, (int)ev->p3);
+            g_over = (hit == g_press);
+            ui_mark_dirty();
+        }
+        return 1;
+    }
+    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+        g_press = 0;
+        g_over = 0;
+        ui_mark_dirty();
+        return 1;
+    }
+    return 0;
+}
+
+static void
+open_focus(void)
+{
+    UiWindow *w;
+    int idx, x, y;
+
+    idx = find_title(FOC_TITLE);
+    if (idx >= 0) {
+        ui_window_raise(idx);
+        return;
+    }
+    g_slot = 3;
+    g_press = 0;
+    g_over = 0;
+    g_focus_line[0] = '\0';
+    memset(&g_name_field, 0, sizeof(g_name_field));
+    ui_field_set(g_name_text, &g_name_field, "NOTE.TXT", 1);
+    g_name_field.focused = 0;
+    x = (UI_SCREEN_W - FOC_WIN_W) / 2;
+    y = (UI_SCREEN_H - FOC_WIN_H) / 2;
+    if (y < UI_MENUBAR_H) {
+        y = UI_MENUBAR_H;
+    }
+    idx = open_window(UI_WK_DIALOG, FOC_TITLE, x, y, FOC_WIN_W, FOC_WIN_H,
+                      draw_focus, focus_event, 0, 0, NULL);
+    if (idx < 0) {
+        return;
+    }
+    w = &ui_get()->windows[idx];
+    w->min_w = FOC_WIN_W;
+    w->min_h = FOC_WIN_H;
+    foc_set_slot(3);
+}
+
+static void
+note_choice(const char *what, int code, const char *left, const char *midleft,
+            const char *mid, const char *right)
+{
+    const char *name;
+    char buf[80];
+
+    name = "closed";
+    if (code == 1 && left != NULL && left[0] != '\0') {
+        name = left;
+    } else if (code == 4 && midleft != NULL && midleft[0] != '\0') {
+        name = midleft;
+    } else if (code == 3 && mid != NULL && mid[0] != '\0') {
+        name = mid;
+    } else if (code == 2 && right != NULL && right[0] != '\0') {
+        name = right;
+    }
+    sprintf(buf, "%s -> %s", what, name);
+    note(buf);
+}
+
 static void
 run_command(int cmd)
 {
@@ -1490,16 +1835,19 @@ run_command(int cmd)
         break;
     case G_CONFIRM:
         r = ui_confirm("Are you sure you want to quit?", "Cancel", "Quit");
-        note_code("confirm", r);
+        note_choice("confirm", r, "Cancel", NULL, NULL, "Quit");
         break;
     case G_CONFIRM3:
         r = ui_confirm3("Save changes to Untitled?", "No", "Cancel", "Yes");
-        note_code("confirm3", r);
+        note_choice("confirm3", r, "No", NULL, "Cancel", "Yes");
         break;
     case G_CONFIRM4:
         r = ui_confirm4("Replace the existing file?",
                         "Cancel", "No to all", "Yes to all", "OK");
-        note_code("confirm4", r);
+        note_choice("confirm4", r, "Cancel", "No to all", "Yes to all", "OK");
+        break;
+    case G_FOCUS:
+        open_focus();
         break;
     case G_PROMPT:
         field[0] = '\0';
@@ -1630,6 +1978,7 @@ build_menus(void)
     add_item(m, "Three buttons", 0, 0, 0, G_CONFIRM3);
     add_item(m, "Four buttons", 0, 0, 0, G_CONFIRM4);
     add_item(m, "Prompt", 0, 0, 0, G_PROMPT);
+    add_item(m, "Button focus", 0, 0, 0, G_FOCUS);
     add_sep(m);
     add_item(m, "Disabled item", 0, 0, 1, G_DISABLED);
 

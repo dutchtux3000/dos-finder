@@ -329,7 +329,9 @@ ui_field_map_nav(long k, int *extend)
     }
 }
 
-/* 1 if the field consumed the key. Up/Down are left to the caller. */
+/* 1 if the field consumed the key. Up and Down return 0.
+ * Save keeps those keys in the field. The installer uses Down
+ * to leave for the drive list. */
 int
 ui_field_key(char *text, UiTextField *f, long k, int extend)
 {

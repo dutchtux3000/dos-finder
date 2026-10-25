@@ -11,11 +11,25 @@
 #define SAVE_LIST_GAP 8
 #define SAVE_BOTTOM 16
 
+/* Keyboard focus. One control owns the keys. */
+#define PICK_DIR     0
+#define PICK_LIST    1
+#define PICK_NAME    2
+#define PICK_EJECT   3
+#define PICK_DRIVE   4
+#define PICK_ACTION  5
+#define PICK_CANCEL  6
+
 static FolderModel *g_pick_model;
 static int g_pick_result; /* 0 running, 1 ok, -1 cancel */
 static char g_pick_out[FS_PATH_N];
 static int g_field_drag;
 static int g_scroll_drag;
+/* List double-click. -1 means the next click only selects. */
+static int g_list_click_row = -1;
+static long g_list_click_time;
+static int g_list_click_x;
+static int g_list_click_y;
 static int g_scroll_grab;
 /* 1 up, 2 down. live repeats until that end of the list. */
 static int g_plist_arrow;
@@ -142,6 +156,98 @@ clamp_top(UiFilePicker *p, int vis)
     }
     if (p->list_top > maxs) {
         p->list_top = maxs;
+    }
+}
+
+/* Directory, list, Save name, Eject, Drive, Open/Save, Cancel.
+ * An empty list is not a stop. */
+static int
+pick_chain(const UiFilePicker *p, int *slots)
+{
+    int n;
+
+    n = 0;
+    slots[n++] = PICK_DIR;
+    if (list_count() > 0) {
+        slots[n++] = PICK_LIST;
+    }
+    if (p->save_mode == 1) {
+        slots[n++] = PICK_NAME;
+    }
+    slots[n++] = PICK_EJECT;
+    slots[n++] = PICK_DRIVE;
+    slots[n++] = PICK_ACTION;
+    slots[n++] = PICK_CANCEL;
+    return n;
+}
+
+static void
+pick_set_focus(UiFilePicker *p, int slot)
+{
+    PickGeom g;
+    int n;
+
+    p->focus = slot;
+    if (slot == PICK_NAME) {
+        n = (int)strlen(p->filename);
+        p->name_field.focused = 1;
+        p->name_field.caret = n;
+        p->name_field.sel_a = n;
+        p->name_field.sel_b = n;
+        p->name_field.maxlen = 12;
+    } else {
+        p->name_field.focused = 0;
+    }
+    if (slot == PICK_LIST) {
+        n = list_count();
+        if (n > 0 && (p->list_sel < 0 || p->list_sel >= n)) {
+            p->list_sel = 0;
+        }
+        if (n > 0) {
+            pick_geom(p, &g);
+            reveal_sel(p, list_vis(&g));
+        }
+    }
+    ui_mark_dirty();
+}
+
+static void
+pick_move_focus(UiFilePicker *p, int dir)
+{
+    int slots[8];
+    int n, i, cur;
+
+    n = pick_chain(p, slots);
+    cur = -1;
+    for (i = 0; i < n; i++) {
+        if (slots[i] == p->focus) {
+            cur = i;
+            break;
+        }
+    }
+    if (cur < 0) {
+        cur = (dir > 0) ? -1 : 0;
+    }
+    cur += dir;
+    if (cur < 0) {
+        cur = n - 1;
+    }
+    if (cur >= n) {
+        cur = 0;
+    }
+    pick_set_focus(p, slots[cur]);
+}
+
+/* After a directory change, the list is what the keys should move. */
+static void
+focus_browsing(UiFilePicker *p)
+{
+    if (list_count() > 0) {
+        pick_set_focus(p, PICK_LIST);
+    } else if (p->save_mode == 1) {
+        pick_set_focus(p, PICK_NAME);
+    } else {
+        pick_set_focus(p, PICK_DIR);
     }
 }
 
@@ -327,11 +433,7 @@ reload_pick(void)
     }
     ui->picker.list_top = 0;
     ui->picker.list_sel = 0;
-    if (ui->picker.save_mode == 1
-        && (g_pick_model == NULL || g_pick_model->n <= 0)) {
-        /* An empty folder has no row to highlight. Keep the caret. */
-        ui->picker.name_field.focused = 1;
-    }
+    g_list_click_row = -1;
     ui_mark_dirty();
     ui_cursor_end_wait();
 }
@@ -638,6 +740,7 @@ pop_choose(int row)
     copy_path(ui->picker.dir, g_pop[row].path);
     pop_close();
     reload_pick();
+    focus_browsing(&ui->picker);
 }
 
 static void
@@ -762,7 +865,8 @@ ui_draw_picker(void)
 
     if (!g_pop_open) {
         dir_caption(p->dir, name, (int)sizeof(name));
-        ui_draw_button(g.x + 16, g.y + 12, UI_PICKER_DIRBTN_W, UI_PICKER_DIRBTN_H, name, 0, 0);
+        ui_draw_button(g.x + 16, g.y + 12, UI_PICKER_DIRBTN_W, UI_PICKER_DIRBTN_H, name, 0,
+                       p->focus == PICK_DIR);
     }
 
     ui_fill_white(g.lx, g.ly, g.lx + g.lw - 1, g.ly + g.lh - 1);
@@ -782,9 +886,8 @@ ui_draw_picker(void)
             if (iy + UI_PICKER_LIST_H > g.ly + g.lh) {
                 break;
             }
-            /* Save keeps one focus: the filename field, or this list. */
-            if (row == p->list_sel
-                && (p->save_mode != 1 || !p->name_field.focused)) {
+            /* The row inverts only while the list owns the keys. */
+            if (row == p->list_sel && p->focus == PICK_LIST) {
                 ui_fill_black(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
                 ui_icon_blit16(g.lx + 4, iy, (e->attr & FS_ATTR_DIR) ? icon_folder() : icon_document(), 1);
                 ui_clip_push(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
@@ -803,13 +906,16 @@ ui_draw_picker(void)
                     g_plist_arrow);
 
     ui_draw_button(g.x + g.w - 16 - UI_PICKER_BTN_W, g.y + 40, UI_PICKER_BTN_W, UI_BTN_H,
-                   "Eject", 0, 0);
+                   "Eject", 0, p->focus == PICK_EJECT);
     ui_draw_button(g.x + g.w - 16 - UI_PICKER_BTN_W, g.y + 40 + UI_BTN_H + 8, UI_PICKER_BTN_W, UI_BTN_H,
-                   "Drive", 0, 0);
+                   "Drive", 0, p->focus == PICK_DRIVE);
+    /* While the Save name is focused, Return still saves, so the ring stays. */
     ui_draw_button(g.x + g.w - 16 - UI_PICKER_BTN_W, g.y + g.h - 16 - 2 * UI_BTN_H - 8, UI_PICKER_BTN_W, UI_BTN_H,
-                   (p->save_mode == 1) ? "Save" : "Open", 0, 1);
+                   (p->save_mode == 1) ? "Save" : "Open", 0,
+                   p->focus == PICK_ACTION
+                   || (p->save_mode == 1 && p->focus == PICK_NAME));
     ui_draw_button(g.x + g.w - 16 - UI_PICKER_BTN_W, g.y + g.h - 16 - UI_BTN_H, UI_PICKER_BTN_W, UI_BTN_H,
-                   "Cancel", 0, 0);
+                   "Cancel", 0, p->focus == PICK_CANCEL);
     if (p->save_mode == 1) {
         ui_text_font(&GrFont_PC8x14, g.lx, g.fy - SAVE_LABEL_GAP - SAVE_LABEL_H,
                      "Save this document as:", GrBlack(), GrWhite());
@@ -910,6 +1016,7 @@ enter_sel(void)
         if (fs_join(next, (int)sizeof(next), ui->picker.dir, e->label) == 0) {
             strncpy(ui->picker.dir, next, FS_PATH_N - 1);
             reload_pick();
+            focus_browsing(&ui->picker);
         }
         return;
     }
@@ -919,6 +1026,7 @@ enter_sel(void)
     }
     if (ui->picker.save_mode == 1) {
         ui_field_set(ui->picker.filename, &ui->picker.name_field, e->label, 1);
+        ui->picker.focus = PICK_NAME;
         ui_mark_dirty();
         return;
     }
@@ -938,6 +1046,74 @@ field_press(int mx, int my, long time, int shift)
     ui_field_press(p->filename, &p->name_field, mx, my, ui_field_text_x(g.fx),
                    time, shift);
     g_field_drag = 1;
+}
+
+static void
+cycle_drive(void)
+{
+    UiState *ui;
+    int n, i, cur, next;
+    const Volume *v;
+
+    ui = ui_get();
+    n = fs_volume_count();
+    if (n <= 0) {
+        return;
+    }
+    cur = fs_volume_of(ui->picker.dir);
+    next = 0;
+    for (i = 0; i < n; i++) {
+        v = fs_volume_at(i);
+        if (v && v->letter == cur) {
+            next = (i + 1) % n;
+            break;
+        }
+    }
+    v = fs_volume_at(next);
+    if (v) {
+        strncpy(ui->picker.dir, v->root, FS_PATH_N - 1);
+        ui->picker.dir[FS_PATH_N - 1] = '\0';
+        reload_pick();
+    }
+}
+
+static void
+open_dir_menu(void)
+{
+    build_pop(ui_get()->picker.dir);
+    if (g_pop_n < 1) {
+        plat_beep();
+        return;
+    }
+    g_pop_open = 1;
+    g_pop_hilite = -1;
+    g_pop_arm = 1;
+    g_pop_skip_top = 1;
+    ui_mark_dirty();
+}
+
+/* 1 when this click is the second half of a double-click on row. */
+static int
+list_double_click(int row, int mx, int my, long time)
+{
+    int dbl;
+
+    dbl = 0;
+    if (g_list_click_row == row
+        && time >= g_list_click_time
+        && time - g_list_click_time < (long)ui_dblclick_ms()
+        && mx - g_list_click_x < 4 && mx - g_list_click_x > -4
+        && my - g_list_click_y < 4 && my - g_list_click_y > -4) {
+        dbl = 1;
+    }
+    g_list_click_row = row;
+    g_list_click_time = time;
+    g_list_click_x = mx;
+    g_list_click_y = my;
+    if (dbl) {
+        g_list_click_row = -1;
+    }
+    return dbl;
 }
 
 static void
@@ -964,61 +1140,40 @@ picker_press(int mx, int my, long time, int shift)
         return;
     }
     if (hit_btn_col(mx, my, 0)) {
+        pick_set_focus(&ui->picker, PICK_EJECT);
         plat_beep(); /* Eject disabled */
         return;
     }
     if (hit_btn_col(mx, my, 1)) {
-        /* cycle volumes */
-        {
-            int n, i, cur, next;
-            const Volume *v;
-            n = fs_volume_count();
-            if (n <= 0) {
-                return;
-            }
-            cur = fs_volume_of(ui->picker.dir);
-            next = 0;
-            for (i = 0; i < n; i++) {
-                v = fs_volume_at(i);
-                if (v && v->letter == cur) {
-                    next = (i + 1) % n;
-                    break;
-                }
-            }
-            v = fs_volume_at(next);
-            if (v) {
-                strncpy(ui->picker.dir, v->root, FS_PATH_N - 1);
-                reload_pick();
-            }
-        }
+        pick_set_focus(&ui->picker, PICK_DRIVE);
+        cycle_drive();
         return;
     }
     if (hit_btn_col(mx, my, 2)) {
+        pick_set_focus(&ui->picker, PICK_ACTION);
         if (ui->picker.save_mode == 1) {
             accept_save();
+            return;
+        }
+        if (ui->picker.save_mode == 2) {
+            accept_current();
             return;
         }
         enter_sel();
         return;
     }
     if (hit_btn_col(mx, my, 3)) {
+        pick_set_focus(&ui->picker, PICK_CANCEL);
         g_pick_result = -1;
         return;
     }
     if (hit_btn_col(mx, my, 4)) {
-        build_pop(ui->picker.dir);
-        if (g_pop_n < 1) {
-            plat_beep();
-            return;
-        }
-        g_pop_open = 1;
-        g_pop_hilite = -1;
-        g_pop_arm = 1;
-        g_pop_skip_top = 1;
-        ui_mark_dirty();
+        pick_set_focus(&ui->picker, PICK_DIR);
+        open_dir_menu();
         return;
     }
     if (ui->picker.save_mode == 1 && ui_in_rect(mx, my, g.fx, g.fy, g.fw, g.fh)) {
+        ui->picker.focus = PICK_NAME;
         field_press(mx, my, time, shift);
         return;
     }
@@ -1029,13 +1184,13 @@ picker_press(int mx, int my, long time, int shift)
         vis = list_vis(&g);
         row = ui->picker.list_top + (my - g.ly) / UI_PICKER_LIST_H;
         if (row >= 0 && row < g_pick_model->n && row < ui->picker.list_top + vis) {
-            if (ui->picker.save_mode == 1) {
-                ui->picker.name_field.focused = 0;
-            }
-            if (row == ui->picker.list_sel) {
+            ui->picker.focus = PICK_LIST;
+            ui->picker.name_field.focused = 0;
+            ui->picker.list_sel = row;
+            /* One click selects. A double-click opens the folder or file. */
+            if (list_double_click(row, mx, my, time)) {
                 enter_sel();
             } else {
-                ui->picker.list_sel = row;
                 save_name_from_list(&ui->picker);
                 ui_mark_dirty();
             }
@@ -1227,42 +1382,6 @@ save_name_from_list(UiFilePicker *p)
     p->name_field.maxlen = 12;
 }
 
-/* Show the current row and drop the filename caret. An empty list stays
- * on the field. */
-static void
-focus_list(UiFilePicker *p)
-{
-    PickGeom g;
-    int n;
-
-    n = list_count();
-    if (n <= 0) {
-        return;
-    }
-    p->name_field.focused = 0;
-    if (p->list_sel < 0 || p->list_sel >= n) {
-        p->list_sel = 0;
-    }
-    pick_geom(p, &g);
-    reveal_sel(p, list_vis(&g));
-    ui_mark_dirty();
-}
-
-/* Caret at the end of the name. The list highlight is not drawn. */
-static void
-focus_name(UiFilePicker *p)
-{
-    int n;
-
-    n = (int)strlen(p->filename);
-    p->name_field.focused = 1;
-    p->name_field.caret = n;
-    p->name_field.sel_a = n;
-    p->name_field.sel_b = n;
-    p->name_field.maxlen = 12;
-    ui_mark_dirty();
-}
-
 static int
 field_edit_key(long k)
 {
@@ -1292,6 +1411,7 @@ field_from_list(UiFilePicker *p, long k, int extend)
     int n;
 
     n = (int)strlen(p->filename);
+    p->focus = PICK_NAME;
     p->name_field.focused = 1;
     p->name_field.maxlen = 12;
     if (k == GrKey_Left || k == GrKey_Right) {
@@ -1327,32 +1447,148 @@ nav_focused_list(UiFilePicker *p, long k)
     }
 }
 
+/* -1 none, 0 file, 1 directory. */
 static int
-picker_common_key(GrEvent *ev)
+sel_kind(void)
 {
-    UiState *ui;
-    long k;
-    int extend;
+    UiFilePicker *p;
+    FolderEntry *e;
 
-    ui = ui_get();
-    if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
-        return 1;
+    p = &ui_get()->picker;
+    if (g_pick_model == NULL || p->list_sel < 0
+        || p->list_sel >= g_pick_model->n) {
+        return -1;
     }
-    extend = 0;
-    k = ui_field_map_nav(ev->p1, &extend);
-    (void)extend;
-    if (pop_on_key(k)) {
-        return 1;
-    }
-    if (k == GrKey_Escape || k == 27) {
-        g_pick_result = -1;
-        return 1;
-    }
-    if (list_nav_key(k)) {
-        nav_list(&ui->picker, k);
+    e = &g_pick_model->ents[p->list_sel];
+    if (e->attr & FS_ATTR_DIR) {
         return 1;
     }
     return 0;
+}
+
+static int
+key_return(long k)
+{
+    return k == GrKey_Return || k == '\n' || k == '\r';
+}
+
+static int
+key_tab(long k)
+{
+    return k == '\t' || k == GrKey_Tab;
+}
+
+static void
+pick_activate(UiFilePicker *p)
+{
+    if (p->focus == PICK_DIR) {
+        open_dir_menu();
+        return;
+    }
+    if (p->focus == PICK_EJECT) {
+        plat_beep();
+        return;
+    }
+    if (p->focus == PICK_DRIVE) {
+        cycle_drive();
+        return;
+    }
+    if (p->focus == PICK_ACTION) {
+        if (p->save_mode == 1) {
+            accept_save();
+        } else if (p->save_mode == 2) {
+            /* Choose-folder confirms the folder on screen. */
+            accept_current();
+        } else {
+            enter_sel();
+        }
+        return;
+    }
+    if (p->focus == PICK_CANCEL) {
+        g_pick_result = -1;
+    }
+}
+
+static void
+picker_on_key(GrEvent *ev)
+{
+    UiFilePicker *p;
+    long k;
+    int extend;
+
+    if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
+        return;
+    }
+    extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
+    k = ui_field_map_nav(ev->p1, &extend);
+    if (pop_on_key(k)) {
+        return;
+    }
+    if (k == GrKey_Escape || k == 27) {
+        g_pick_result = -1;
+        return;
+    }
+    p = &ui_get()->picker;
+    if (p->focus == PICK_NAME) {
+        if (key_return(k)) {
+            accept_save();
+            return;
+        }
+        if (key_tab(k)) {
+            pick_move_focus(p, 1);
+            return;
+        }
+        if (k == GrKey_BackTab) {
+            pick_move_focus(p, -1);
+            return;
+        }
+        /* Up, Down, and Page stay in the name. They do not move the list. */
+        if (ui_field_key(p->filename, &p->name_field, k, extend)) {
+            ui_mark_dirty();
+        }
+        return;
+    }
+    if (p->focus == PICK_LIST) {
+        if (list_nav_key(k)) {
+            nav_focused_list(p, k);
+            return;
+        }
+        if (p->save_mode == 1 && field_edit_key(k)) {
+            field_from_list(p, k, extend);
+            return;
+        }
+        if (key_return(k)) {
+            /* Open the folder and stay in the dialog. An empty
+             * choose-folder or Save list must not accept and close.
+             * A file in Open still opens. */
+            if (sel_kind() < 0 && p->save_mode != 0) {
+                plat_beep();
+            } else {
+                enter_sel();
+            }
+            return;
+        }
+        if (key_tab(k) || (p->save_mode != 1 && k == GrKey_Right)) {
+            pick_move_focus(p, 1);
+            return;
+        }
+        if (k == GrKey_BackTab || (p->save_mode != 1 && k == GrKey_Left)) {
+            pick_move_focus(p, -1);
+            return;
+        }
+        return;
+    }
+    if (key_return(k)) {
+        pick_activate(p);
+        return;
+    }
+    if (key_tab(k) || k == GrKey_Right || k == GrKey_Down) {
+        pick_move_focus(p, 1);
+        return;
+    }
+    if (k == GrKey_BackTab || k == GrKey_Left || k == GrKey_Up) {
+        pick_move_focus(p, -1);
+    }
 }
 
 static void
@@ -1406,6 +1642,7 @@ ui_pick_folder(char *out, int n)
     g_field_drag = 0;
     pop_reset();
     reload_pick();
+    focus_browsing(&ui->picker);
     ui_frame();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (g_pick_result == 0) {
@@ -1413,9 +1650,7 @@ ui_pick_folder(char *out, int n)
         if (ev.type == GREV_NULL) {
             list_arrow_tick();
         } else if (ev.type == GREV_KEY) {
-            if (!picker_common_key(&ev) && ev.p1 == GrKey_Return) {
-                enter_sel();
-            }
+            picker_on_key(&ev);
         } else if (ev.type == GREV_MOUSE || ev.type == GREV_MMOVE) {
             picker_pointer(&ev);
         } else if (ev.type == GREV_WMEND) {
@@ -1438,8 +1673,6 @@ pick_run(char *out, int n, int mode, const char *defname)
 {
     UiState *ui;
     GrEvent ev;
-    long k;
-    int extend;
     ui = ui_get();
     memset(&ui->picker, 0, sizeof(ui->picker));
     seed_dir(&ui->picker);
@@ -1458,6 +1691,11 @@ pick_run(char *out, int n, int mode, const char *defname)
     g_field_drag = 0;
     pop_reset();
     reload_pick();
+    if (mode == 1) {
+        pick_set_focus(&ui->picker, PICK_NAME);
+    } else {
+        focus_browsing(&ui->picker);
+    }
     ui_frame();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (g_pick_result == 0) {
@@ -1465,42 +1703,7 @@ pick_run(char *out, int n, int mode, const char *defname)
         if (ev.type == GREV_NULL) {
             list_arrow_tick();
         } else if (ev.type == GREV_KEY) {
-            if (ev.p2 != GRKEY_KEYCODE && ev.p2 > 1) {
-                /* UTF-8 text. The filename field is 8.3 bytes, not composed characters. */
-            } else {
-                extend = (ev.kbstat & GRKBS_SHIFT) ? 1 : 0;
-                k = ui_field_map_nav(ev.p1, &extend);
-                if (pop_on_key(k)) {
-                    /* Menu owns the key. Esc closes it and leaves the dialog up. */
-                } else if (k == GrKey_Escape || k == 27) {
-                    g_pick_result = -1;
-                } else if (k == GrKey_Return || k == '\n' || k == '\r') {
-                    if (mode == 1) {
-                        accept_save();
-                    } else {
-                        enter_sel();
-                    }
-                } else if (mode == 1 && (k == '\t' || k == GrKey_Control_I)) {
-                    if (ui->picker.name_field.focused) {
-                        focus_list(&ui->picker);
-                    } else {
-                        focus_name(&ui->picker);
-                    }
-                } else if (mode == 1 && ui->picker.name_field.focused) {
-                    /* Up/Down/Page move focus onto the list. Home/End edit the name. */
-                    if (k == GrKey_Up || k == GrKey_Down
-                        || k == GrKey_PageUp || k == GrKey_PageDown) {
-                        focus_list(&ui->picker);
-                    } else if (ui_field_key(ui->picker.filename,
-                                           &ui->picker.name_field, k, extend)) {
-                        ui_mark_dirty();
-                    }
-                } else if (list_nav_key(k)) {
-                    nav_focused_list(&ui->picker, k);
-                } else if (mode == 1 && field_edit_key(k)) {
-                    field_from_list(&ui->picker, k, extend);
-                }
-            }
+            picker_on_key(&ev);
         } else if (ev.type == GREV_MOUSE || ev.type == GREV_MMOVE) {
             picker_pointer(&ev);
         } else if (ev.type == GREV_WMEND) {

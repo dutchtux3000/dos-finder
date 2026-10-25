@@ -246,6 +246,128 @@ btn_rect(const UiDialog *d, int which, int *x, int *y, int *w, int *h)
     }
 }
 
+/* Left to right. ids holds button results: 1, 4, 3, 2. */
+static int
+dialog_button_ids(const UiDialog *d, int *ids)
+{
+    int n;
+
+    n = 0;
+    if (d->btn_left[0]) {
+        ids[n++] = 1;
+    }
+    if (d->btn_midleft[0]) {
+        ids[n++] = 4;
+    }
+    if (d->btn_mid[0]) {
+        ids[n++] = 3;
+    }
+    if (d->btn_right[0]) {
+        ids[n++] = 2;
+    }
+    return n;
+}
+
+/* The prompt field is focus 0. Otherwise the ring sits on the default. */
+static void
+focus_initial(UiDialog *d)
+{
+    if (d->has_field) {
+        d->focus_btn = 0;
+        d->edit.focused = 1;
+        return;
+    }
+    if (d->default_right && d->btn_right[0]) {
+        d->focus_btn = 2;
+    } else if (d->btn_left[0]) {
+        d->focus_btn = 1;
+    } else if (d->btn_mid[0]) {
+        d->focus_btn = 3;
+    } else if (d->btn_midleft[0]) {
+        d->focus_btn = 4;
+    } else {
+        d->focus_btn = 2;
+    }
+}
+
+/* While the field is focused, the ring stays on the button Return uses. */
+static int
+button_ring(const UiDialog *d, int which)
+{
+    int id;
+
+    id = d->focus_btn;
+    if (id == 0) {
+        if (d->default_right && d->btn_right[0]) {
+            id = 2;
+        } else if (d->btn_left[0]) {
+            id = 1;
+        } else if (d->btn_mid[0]) {
+            id = 3;
+        } else if (d->btn_midleft[0]) {
+            id = 4;
+        }
+    }
+    return id == which;
+}
+
+static void
+focus_move(UiDialog *d, int dir)
+{
+    int ids[4];
+    int n, i, cur;
+
+    n = dialog_button_ids(d, ids);
+    if (n < 2) {
+        return;
+    }
+    cur = -1;
+    for (i = 0; i < n; i++) {
+        if (ids[i] == d->focus_btn) {
+            cur = i;
+            break;
+        }
+    }
+    if (cur < 0) {
+        cur = (dir > 0) ? -1 : 0;
+    }
+    cur += dir;
+    if (cur < 0) {
+        cur = n - 1;
+    }
+    if (cur >= n) {
+        cur = 0;
+    }
+    d->focus_btn = ids[cur];
+    if (d->has_field) {
+        d->edit.focused = 0;
+    }
+}
+
+static int
+key_is_tab(long k)
+{
+    return k == '\t' || k == GrKey_Tab;
+}
+
+static int
+key_is_backtab(long k)
+{
+    return k == GrKey_BackTab;
+}
+
+static int
+key_is_next(long k)
+{
+    return key_is_tab(k) || k == GrKey_Right || k == GrKey_Down;
+}
+
+static int
+key_is_prev(long k)
+{
+    return key_is_backtab(k) || k == GrKey_Left || k == GrKey_Up;
+}
+
 void
 ui_draw_dialog(void)
 {
@@ -284,20 +406,23 @@ ui_draw_dialog(void)
 
     if (d->btn_left[0]) {
         btn_rect(d, 1, &bx, &by, &bw, &bh);
-        ui_draw_button(bx, by, bw, bh, d->btn_left, ui->btn_press == 1, 0);
+        ui_draw_button(bx, by, bw, bh, d->btn_left, ui->btn_press == 1,
+                       button_ring(d, 1));
     }
     if (d->btn_midleft[0]) {
         btn_rect(d, 4, &bx, &by, &bw, &bh);
-        ui_draw_button(bx, by, bw, bh, d->btn_midleft, ui->btn_press == 4, 0);
+        ui_draw_button(bx, by, bw, bh, d->btn_midleft, ui->btn_press == 4,
+                       button_ring(d, 4));
     }
     if (d->btn_mid[0]) {
         btn_rect(d, 3, &bx, &by, &bw, &bh);
-        ui_draw_button(bx, by, bw, bh, d->btn_mid, ui->btn_press == 3, 0);
+        ui_draw_button(bx, by, bw, bh, d->btn_mid, ui->btn_press == 3,
+                       button_ring(d, 3));
     }
     if (d->btn_right[0]) {
         btn_rect(d, 2, &bx, &by, &bw, &bh);
         ui_draw_button(bx, by, bw, bh, d->btn_right, ui->btn_press == 2,
-                       d->default_right);
+                       button_ring(d, 2));
     }
 }
 
@@ -355,16 +480,24 @@ ui_dialog_press(int mx, int my, long time, int shift)
     if (d->has_field) {
         prompt_field_rect(d, &fx, &fy, &fw, &fh);
         if (ui_in_rect(mx, my, fx, fy, fw, fh)) {
+            d->focus_btn = 0;
             ui_field_press(d->field, &d->edit, mx, my, ui_field_text_x(fx),
                            time, shift);
             g_field_drag = 1;
             ui->btn_press = 0;
             ui->tracking = UI_TRACK_NONE;
+            dialog_inval();
             return;
         }
     }
     g_field_drag = 0;
     hit = hit_btn(d, mx, my);
+    if (hit != 0) {
+        d->focus_btn = hit;
+        if (d->has_field) {
+            d->edit.focused = 0;
+        }
+    }
     ui->btn_press = hit;
     ui->tracking = (hit ? UI_TRACK_BTN : UI_TRACK_NONE);
     dialog_inval();
@@ -417,12 +550,25 @@ ui_dialog_release(int mx, int my)
     dialog_inval();
 }
 
+static int
+accept_button(const UiDialog *d)
+{
+    int which;
+
+    which = d->focus_btn;
+    if (which == 0) {
+        which = (d->default_right && d->btn_right[0]) ? 2 : 1;
+    }
+    return which;
+}
+
 int
 ui_dialog_handle_key(GrEvent *ev)
 {
     UiState *ui;
     UiDialog *d;
     long k;
+    int extend, nbtn, ids[4];
     ui = ui_get();
     d = &ui->dialog;
     k = ev->p1;
@@ -437,27 +583,54 @@ ui_dialog_handle_key(GrEvent *ev)
         return 1;
     }
     if (k == GrKey_Return || k == '\n' || k == '\r') {
-        if (!field_ready(d)) {
+        int which;
+        which = accept_button(d);
+        if (which == 2 && !field_ready(d)) {
             plat_beep();
             return 1;
         }
-        ui->dialog.result = ui->dialog.default_right ? 2 : 1;
+        ui->dialog.result = which;
         ui->dialog_open = 0;
         dialog_inval();
         return 1;
     }
-    if (d->has_field) {
-        int extend;
-        if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
-            /* UTF-8 text. The field is 8.3 bytes, not composed characters. */
+    if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
+        /* UTF-8 text. The field is 8.3 bytes, not composed characters. */
+        return 1;
+    }
+    extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
+    k = ui_field_map_nav(k, &extend);
+    /* The prompt field owns every key, including the arrows.
+     * Tab focuses that field and does not walk the buttons. */
+    if (d->has_field && d->focus_btn == 0) {
+        d->edit.focused = 1;
+        if (key_is_tab(k) || key_is_backtab(k)) {
             return 1;
         }
-        extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
-        k = ui_field_map_nav(k, &extend);
         if (ui_field_key(d->field, &d->edit, k, extend)) {
             dialog_inval();
-            return 1;
         }
+        return 1;
+    }
+    if (d->has_field && (key_is_tab(k) || key_is_backtab(k))) {
+        d->focus_btn = 0;
+        d->edit.focused = 1;
+        dialog_inval();
+        return 1;
+    }
+    nbtn = dialog_button_ids(d, ids);
+    if (nbtn > 1 && key_is_next(k)) {
+        focus_move(d, 1);
+        dialog_inval();
+        return 1;
+    }
+    if (nbtn > 1 && key_is_prev(k)) {
+        focus_move(d, -1);
+        dialog_inval();
+        return 1;
+    }
+    if (key_is_next(k) || key_is_prev(k)) {
+        return 1;
     }
     return 0;
 }
@@ -469,6 +642,7 @@ modal_run(void)
     GrEvent ev;
     ui = ui_get();
     g_field_drag = 0;
+    focus_initial(&ui->dialog);
     dialog_inval();
     ui_frame();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);

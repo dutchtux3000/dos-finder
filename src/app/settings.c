@@ -13,6 +13,8 @@
  * Mouse: sliders, with a square double-click test beside them.
  * Desktop: swatches, a square preview with a menu-bar strip, Show seconds,
  * and Show window while dragging.
+ * Tab walks those controls. The Test square is mouse only.
+ * The ring starts on OK.
  */
 #define SET_MARGIN   8
 #define SET_GAP      8
@@ -86,6 +88,15 @@ static int g_pop_arm;
 /* Opening release lands on the button the list covers, so that
  * release does not choose. A drag onto a later row, or a later click, does. */
 static int g_pop_skip;
+/* One control owns the keys. The window opens on OK. */
+static int g_focus = HIT_OK;
+/* On-screen order. The buttons run OK, Cancel, Apply from the left. */
+static const int k_chain[] = {
+    HIT_RES, HIT_BPP, HIT_SPEED, HIT_DBL,
+    HIT_COLOR, HIT_PAT, HIT_SECONDS, HIT_DRAG,
+    HIT_OK, HIT_CANCEL, HIT_APPLY
+};
+#define CHAIN_N ((int)(sizeof(k_chain) / sizeof(k_chain[0])))
 
 typedef struct {
     int cx, cy, cw, ch;
@@ -450,6 +461,23 @@ draw_group(int x, int y, int w, int h, const char *title)
 }
 
 static void
+draw_focus_ring(int x, int y, int w, int h)
+{
+    GrBox(x - UI_DEFAULT_RING, y - UI_DEFAULT_RING,
+          x + w - 1 + UI_DEFAULT_RING, y + h - 1 + UI_DEFAULT_RING, GrBlack());
+    GrBox(x - UI_DEFAULT_RING + 1, y - UI_DEFAULT_RING + 1,
+          x + w - 1 + UI_DEFAULT_RING - 1, y + h - 1 + UI_DEFAULT_RING - 1,
+          GrBlack());
+}
+
+/* One pixel outside the selection box. A swatch gap is only 3 px. */
+static void
+draw_swatch_focus(int x, int y, int w, int h)
+{
+    GrBox(x - 3, y - 3, x + w + 2, y + h + 2, GrBlack());
+}
+
+static void
 draw_check(int x, int y, int on)
 {
     ui_fill_white(x, y, x + SET_BOX - 1, y + SET_BOX - 1);
@@ -564,7 +592,7 @@ static void
 draw_settings(UiWindow *w)
 {
     SetLay L;
-    int i, bx, by, tw;
+    int i, sx, bx, by, tw;
     char ms[16];
 
     set_lay(w, &L);
@@ -576,13 +604,13 @@ draw_settings(UiWindow *w)
                  "Resolution", GrBlack(), GrWhite());
     if (g_pop != POP_RES) {
         ui_draw_button(L.res_x, L.res_y, SET_POP_W, UI_BTN_H,
-                       res_caption(), 0, 0);
+                       res_caption(), 0, g_focus == HIT_RES);
     }
     ui_text_font(&GrFont_PC8x8, L.bpp_x - 8 - font8_w("Colors"), L.bpp_y + 6,
                  "Colors", GrBlack(), GrWhite());
     if (g_pop != POP_BPP) {
         ui_draw_button(L.bpp_x, L.bpp_y, SET_POP_W, UI_BTN_H,
-                       bpp_caption(), 0, 0);
+                       bpp_caption(), 0, g_focus == HIT_BPP);
     }
 
     ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.speed_y + 4,
@@ -590,6 +618,9 @@ draw_settings(UiWindow *w)
     ui_text_font(&GrFont_PC8x8, L.slow_x, L.speed_y + 4,
                  "Slow", GrBlack(), GrWhite());
     draw_slider(L.speed_x, L.speed_y, g_draft.mouse);
+    if (g_focus == HIT_SPEED) {
+        draw_focus_ring(L.speed_x, L.speed_y, SET_TRACK_W, 20);
+    }
     ui_text_font(&GrFont_PC8x8, L.fast_x, L.speed_y + 4,
                  "Fast", GrBlack(), GrWhite());
 
@@ -598,6 +629,9 @@ draw_settings(UiWindow *w)
     ui_text_font(&GrFont_PC8x8, L.slow_x, L.dbl_y + 4,
                  "Slow", GrBlack(), GrWhite());
     draw_slider(L.speed_x, L.dbl_y, dbl_index(g_draft.dblclick_ms));
+    if (g_focus == HIT_DBL) {
+        draw_focus_ring(L.speed_x, L.dbl_y, SET_TRACK_W, 20);
+    }
     ui_text_font(&GrFont_PC8x8, L.fast_x, L.dbl_y + 4,
                  "Fast", GrBlack(), GrWhite());
     sprintf(ms, "%d ms", g_draft.dblclick_ms);
@@ -607,14 +641,21 @@ draw_settings(UiWindow *w)
     ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.color_y + 4,
                  "Color", GrBlack(), GrWhite());
     for (i = 0; i < 16; i++) {
-        draw_swatch(L.color_x + i * (SET_SW + SET_SW_GAP), L.color_y,
-                    SET_SW, SET_SW, i, -1, i == g_draft.color);
+        sx = L.color_x + i * (SET_SW + SET_SW_GAP);
+        draw_swatch(sx, L.color_y, SET_SW, SET_SW, i, -1, i == g_draft.color);
+        if (g_focus == HIT_COLOR && i == g_draft.color) {
+            draw_swatch_focus(sx, L.color_y, SET_SW, SET_SW);
+        }
     }
     ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.pat_y + 4,
                  "Pattern", GrBlack(), GrWhite());
     for (i = 0; i < UI_DESK_PATTERNS; i++) {
-        draw_swatch(L.pat_x + i * (SET_PW + SET_PG), L.pat_y,
-                    SET_PW, SET_PH, g_draft.color, i, i == g_draft.pattern);
+        sx = L.pat_x + i * (SET_PW + SET_PG);
+        draw_swatch(sx, L.pat_y, SET_PW, SET_PH, g_draft.color, i,
+                    i == g_draft.pattern);
+        if (g_focus == HIT_PAT && i == g_draft.pattern) {
+            draw_swatch_focus(sx, L.pat_y, SET_PW, SET_PH);
+        }
     }
     tw = font8_w("Preview");
     ui_text_font(&GrFont_PC8x8, L.prev_x + (SET_PREV - tw) / 2, L.prev_y - 12,
@@ -622,20 +663,26 @@ draw_settings(UiWindow *w)
     draw_preview(L.prev_x, L.prev_y);
 
     draw_check(L.sec_x, L.sec_y + 1, g_draft.seconds);
+    if (g_focus == HIT_SECONDS) {
+        draw_focus_ring(L.sec_x, L.sec_y + 1, SET_BOX, SET_BOX);
+    }
     ui_text(L.sec_x + SET_BOX + 8, L.sec_y, "Show seconds", GrBlack(), GrWhite());
     draw_check(L.drag_x, L.drag_y + 1, g_draft.livedrag);
+    if (g_focus == HIT_DRAG) {
+        draw_focus_ring(L.drag_x, L.drag_y + 1, SET_BOX, SET_BOX);
+    }
     ui_text(L.drag_x + SET_BOX + 8, L.drag_y, SET_DRAG_LBL, GrBlack(), GrWhite());
 
     btn_rect(w, 0, &bx, &by);
     GrLine(L.cx, by - 8, L.cx + L.cw - 1, by - 8, GrBlack());
     ui_draw_button(bx, by, UI_BTN_W, UI_BTN_H, "OK",
-                   g_hit == HIT_OK && g_over, 1);
+                   g_hit == HIT_OK && g_over, g_focus == HIT_OK);
     btn_rect(w, 1, &bx, &by);
     ui_draw_button(bx, by, UI_BTN_W, UI_BTN_H, "Cancel",
-                   g_hit == HIT_CANCEL && g_over, 0);
+                   g_hit == HIT_CANCEL && g_over, g_focus == HIT_CANCEL);
     btn_rect(w, 2, &bx, &by);
     ui_draw_button(bx, by, UI_BTN_W, UI_BTN_H, "Apply",
-                   g_hit == HIT_APPLY && g_over, 0);
+                   g_hit == HIT_APPLY && g_over, g_focus == HIT_APPLY);
 
     if (g_pop != POP_NONE) {
         draw_pop(w);
@@ -688,6 +735,7 @@ load_draft_from_live(void)
     g_sample_t = 0;
     g_hit = HIT_NONE;
     g_over = 0;
+    g_focus = HIT_OK;
     g_pop = POP_NONE;
     g_pop_hilite = -1;
     g_pop_arm = 0;
@@ -902,6 +950,10 @@ on_press(UiWindow *w, int mx, int my, long t)
     if (hit == HIT_NONE) {
         return;
     }
+    /* The Test square stays a mouse control. */
+    if (hit != HIT_SAMPLE) {
+        g_focus = hit;
+    }
     if (hit == HIT_RES) {
         open_pop(w, POP_RES);
         return;
@@ -1027,23 +1079,212 @@ on_release(UiWindow *w, int mx, int my)
 }
 
 static int
+chain_pos(int hit)
+{
+    int i;
+
+    for (i = 0; i < CHAIN_N; i++) {
+        if (k_chain[i] == hit) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+static void
+focus_move(int dir)
+{
+    int i;
+
+    i = chain_pos(g_focus) + dir;
+    if (i < 0) {
+        i = CHAIN_N - 1;
+    }
+    if (i >= CHAIN_N) {
+        i = 0;
+    }
+    g_focus = k_chain[i];
+    ui_mark_dirty();
+}
+
+static void
+set_slider(int hit, int value)
+{
+    if (value < 0) {
+        value = 0;
+    }
+    if (value > SET_SLIDER_N) {
+        value = SET_SLIDER_N;
+    }
+    if (hit == HIT_SPEED) {
+        g_draft.mouse = value;
+    } else {
+        g_draft.dblclick_ms = dbl_ms(value);
+    }
+    ui_mark_dirty();
+}
+
+static void
+nudge_swatch(int hit, int dir)
+{
+    int n, v;
+
+    if (hit == HIT_COLOR) {
+        n = 16;
+        v = g_draft.color;
+    } else {
+        n = UI_DESK_PATTERNS;
+        v = g_draft.pattern;
+    }
+    v += dir;
+    if (v < 0) {
+        v = n - 1;
+    }
+    if (v >= n) {
+        v = 0;
+    }
+    if (hit == HIT_COLOR) {
+        g_draft.color = v;
+    } else {
+        g_draft.pattern = v;
+    }
+    ui_mark_dirty();
+}
+
+static void
+set_swatch_end(int hit, int last)
+{
+    if (hit == HIT_COLOR) {
+        g_draft.color = last ? 15 : 0;
+    } else {
+        g_draft.pattern = last ? UI_DESK_PATTERNS - 1 : 0;
+    }
+    ui_mark_dirty();
+}
+
+static void
+focus_activate(UiWindow *w)
+{
+    if (g_focus == HIT_OK) {
+        if (commit_draft()) {
+            close_settings(w);
+        }
+        return;
+    }
+    if (g_focus == HIT_APPLY) {
+        commit_draft();
+        return;
+    }
+    if (g_focus == HIT_CANCEL) {
+        close_settings(w);
+        return;
+    }
+    if (g_focus == HIT_RES) {
+        open_pop(w, POP_RES);
+        return;
+    }
+    if (g_focus == HIT_BPP) {
+        open_pop(w, POP_BPP);
+        return;
+    }
+    if (g_focus == HIT_SECONDS) {
+        g_draft.seconds = g_draft.seconds ? 0 : 1;
+        clock_from_draft();
+        ui_mark_dirty();
+        return;
+    }
+    if (g_focus == HIT_DRAG) {
+        g_draft.livedrag = g_draft.livedrag ? 0 : 1;
+        drag_from_draft();
+        ui_mark_dirty();
+    }
+}
+
+static int
+key_is_tab(long k)
+{
+    return k == '\t' || k == GrKey_Tab;
+}
+
+static void
+settings_key(UiWindow *w, GrEvent *ev)
+{
+    long k;
+    int v;
+
+    k = ev->p1;
+    if (g_pop != POP_NONE) {
+        pop_key(w, k);
+        return;
+    }
+    if (k == GrKey_Escape || k == 27) {
+        close_settings(w);
+        return;
+    }
+    if (k == GrKey_Return || k == '\n' || k == '\r' || k == ' ') {
+        focus_activate(w);
+        return;
+    }
+    if (key_is_tab(k)) {
+        focus_move(1);
+        return;
+    }
+    if (k == GrKey_BackTab) {
+        focus_move(-1);
+        return;
+    }
+    /* Sliders and swatch rows own Left and Right. Up and Down leave. */
+    if (g_focus == HIT_SPEED || g_focus == HIT_DBL) {
+        if (g_focus == HIT_SPEED) {
+            v = g_draft.mouse;
+        } else {
+            v = dbl_index(g_draft.dblclick_ms);
+        }
+        if (k == GrKey_Left) {
+            set_slider(g_focus, v - 1);
+        } else if (k == GrKey_Right) {
+            set_slider(g_focus, v + 1);
+        } else if (k == GrKey_Home) {
+            set_slider(g_focus, 0);
+        } else if (k == GrKey_End) {
+            set_slider(g_focus, SET_SLIDER_N);
+        } else if (k == GrKey_Up) {
+            focus_move(-1);
+        } else if (k == GrKey_Down) {
+            focus_move(1);
+        }
+        return;
+    }
+    if (g_focus == HIT_COLOR || g_focus == HIT_PAT) {
+        if (k == GrKey_Left) {
+            nudge_swatch(g_focus, -1);
+        } else if (k == GrKey_Right) {
+            nudge_swatch(g_focus, 1);
+        } else if (k == GrKey_Home) {
+            set_swatch_end(g_focus, 0);
+        } else if (k == GrKey_End) {
+            set_swatch_end(g_focus, 1);
+        } else if (k == GrKey_Up) {
+            focus_move(-1);
+        } else if (k == GrKey_Down) {
+            focus_move(1);
+        }
+        return;
+    }
+    if (k == GrKey_Right || k == GrKey_Down) {
+        focus_move(1);
+        return;
+    }
+    if (k == GrKey_Left || k == GrKey_Up) {
+        focus_move(-1);
+    }
+}
+
+static int
 settings_event(UiWindow *w, GrEvent *ev)
 {
     if (ev->type == GREV_KEY) {
-        if (g_pop != POP_NONE) {
-            pop_key(w, ev->p1);
-            return 1;
-        }
-        if (ev->p1 == GrKey_Escape || ev->p1 == 27) {
-            close_settings(w);
-            return 1;
-        }
-        if (ev->p1 == GrKey_Return) {
-            if (commit_draft()) {
-                close_settings(w);
-            }
-            return 1;
-        }
+        settings_key(w, ev);
         return 1;
     }
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {

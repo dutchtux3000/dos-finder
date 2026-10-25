@@ -140,6 +140,9 @@ typedef struct {
     int default_right;
     int esc_result;        /* if nonzero, Esc returns this */
     int result;
+    /* Keyboard focus: 1 left, 4 mid-left, 3 mid, 2 right.
+     * 0 means the prompt field owns the keys. */
+    int focus_btn;
     int has_field;
     char field[UI_FIELD_N];
     UiTextField edit;
@@ -165,6 +168,10 @@ typedef struct {
     int list_top;
     int list_sel;
     int vol_index;
+    /* Keyboard focus. One control owns the keys.
+     * 0 directory, 1 list, 2 name (Save), 3 eject, 4 drive,
+     * 5 open/save, 6 cancel. */
+    int focus;
 } UiFilePicker;
 
 typedef struct {

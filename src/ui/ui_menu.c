@@ -877,7 +877,12 @@ ui_menu_handle_key(GrEvent *ev)
             return 1;
         }
     }
-    cmd = menus_shortcut_command((int)k);
+    /* Tab and Ctrl+I are both key code 0x09. Get Info is only Ctrl+I. */
+    if (k == GrKey_Tab && (ev->kbstat & GRKBS_CTRL) == 0) {
+        cmd = CMD_NONE;
+    } else {
+        cmd = menus_shortcut_command((int)k);
+    }
     if (cmd != CMD_NONE) {
         ui_dismiss_popups();
         ui_menu_close();
