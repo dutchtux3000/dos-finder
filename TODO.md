@@ -513,11 +513,12 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       arguments.
 - [ ] **Type-to-select** in folder windows and on the desktop.
 - [ ] **Tab among windows.**
-- [ ] **Switch windows from the menu.** A Window menu lists every open
+- [x] **Switch windows from the menu.** A Window menu lists every open
       window, and choosing a row brings that window to the front.
       Put the menu on both bars (`menus_build_finder` and
-      `menus_build_editor` in `src/app/menus.c`), after the other
-      titles, so it stays available when the desktop is front, when
+      `menus_build_editor` in `src/app/menus.c`). On the Finder bar
+      it sits after View, and Special follows it. On the editor bar
+      it sits after Edit. It stays available when the desktop is front, when
       a folder or dialog is front, and when a document has swapped
       in the editor menus. Each row is one `in_use` window in
       `ui->windows` (at most `UI_MAX_WINDOWS`, 16, which fits
@@ -530,10 +531,16 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       front (`active_win` is -1) no row is checked. Choosing a row
       calls `ui_window_raise` on that window, the same as clicking
       it, and the menu bar follows (`menus_apply_front`). With no
-      windows open the menu is still there and has no rows.
+      windows open the menu is still there and shows one disabled
+      row, Empty.
       Rebuild the rows when a window opens, closes, or its title
       changes, on whichever bar is showing, including while a
       document is front.
+      Maximize is the first row, then a separator. It is enabled when
+      the front window has a zoom box, the same moment the title bar
+      can zoom it. Choosing it fills the screen the way that box does.
+      When that window is already zoomed the row reads Restore and
+      choosing it returns the previous size.
 - [ ] **Run EXE / COM / BAT** from Open / double-click, with a Confirm
       before spawn.
 - [x] **Optional VESA 800×600 and 1024×768** (keep 640×480 as the default).

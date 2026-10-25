@@ -6,7 +6,7 @@ Contract: [DESIGN.md](../DESIGN.md) § Editor. PRs: [BUILD-PLAN.md](../BUILD-PLA
 
 ## In-process
 
-Not a second EXE. When a document window is frontmost the menu bar is **File + Edit** only; folder/desktop frontmost restores File/Edit/View/Special.
+Not a second EXE. When a document window is frontmost the menu bar is **File + Edit**, then **Window**. A folder, a dialog, or the desktop uses File, Edit, View, Window, then Special.
 
 ## Window and wrap
 

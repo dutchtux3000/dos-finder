@@ -48,7 +48,7 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 ### Desktop and windows
 
 - Full-screen desktop (default 50% checkerboard; Settings can change the pattern and background color); 20 px white menu bar with 1 px black rule.
-- Menus: Apple-position original **12×12 DF monogram**, File, Edit, View, Special. View: by Icon / by Name / by Size / by Kind / by Date (list view per folder window; default icon). Editor frontmost: File + Edit only.
+- Menus: Apple-position original **12×12 DF monogram**, File, Edit, View, Window, and Special. View: by Icon / by Name / by Size / by Kind / by Date (list view per folder window; default icon). Editor frontmost: File, Edit, and Window. Window lists the open windows and raises the one you choose.
 - Desktop icons, right column: live volumes labeled from the disk (`C: (MS-DOS)`), `DESKTOP` folder items, Trash at the bottom.
 - Overlapping windows. Active title bar striped; inactive white. Close box, zoom box (folder/document; fills the screen below the menu bar with a 2 px margin, click again restores), grow box, 16 px scrollbars. Title-bar drag and the grow box draw a 1 px XOR outline and apply it on release. Finder Settings can show the window itself while it is dragged or resized.
 - Selected icons: invert 32×32 + invert label (black lozenge, white text). List-view selection inverts the full row.

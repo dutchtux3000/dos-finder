@@ -97,7 +97,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 10. **Trash v1.** The Trash desktop icon **is** a drop target: drop = Confirm then **immediate unlink/rmdir** of the selection (same as File → Delete). It is not a delayed-delete directory. No `C:\TRASH\`. Put Away is not on the File menu. Empty Trash stays disabled. **User decision 2026-08-28.**
 
-11. **Editor is in-process.** Not a second EXE. When a document window is frontmost the menu bar swaps to File + Edit (as in `Text Editor Or Viewer.png`); when a folder/desktop is frontmost it is File/Edit/View/Special. Rationale: launching a second DPMI image from DJGPP is possible (`spawn`) but blows the v1 memory budget and splits the UI toolkit.
+11. **Editor is in-process.** Not a second EXE. When a document window is frontmost the menu bar swaps to File + Edit (as in `Text Editor Or Viewer.png`); when a folder or the desktop is frontmost it is File, Edit, View, Window, and Special. A document in front ends with Window, which lists the open windows. Rationale: launching a second DPMI image from DJGPP is possible (`spawn`) but blows the v1 memory budget and splits the UI toolkit.
 
 12. **Editor wrap.** Default **off** (TeachText/SimpleText): horizontal scrollbar is real. Default document window is **440×280** outer (`content width = 440 − 2×UI_FRAME − UI_SCROLL_W = 422` px → **52** columns of `PC8x14` at 8 px). `assets/WELCOME.TXT` is the tracked project copy, hard-wrapped to **≤52 columns** with CRLF. The build copies it to `dosroot/C/WELCOME.TXT` and `dosroot/C/DESKTOP/WELCOME.TXT`, so wrap-off shows idle h-track (no thumb) like `Text Editor Or Viewer.png`. Do **not** ship the Infinite Macintosh welcome paragraph visible in that PNG (copyright). Both scrollbars are always drawn as chrome (inactive track = white, no thumb). View → Wrap is a follow-up, not v1. Rationale: TeachText semantics; the screenshot’s “wrapped” look is hard line breaks, not a wrap flag. 440 px outer matches that screenshot better than a 70-col / ~578 px window.
 
@@ -1440,6 +1440,10 @@ Editor File menu: New (untitled), Open, Close, Save, Save As, Revert, separator,
 | Eject | omitted |
 | Erase Disk / Initialize | **disabled** (too destructive; Confirm Dialog.png is the visual spec for Confirm in general, not a feature we ship) |
 | Set Startup | omitted |
+
+### Window
+
+On the Finder bar it sits after View and before Special. On the editor bar it sits after Edit. Maximize is the first row, then a separator. It is enabled when the front window has a zoom box. Choosing it calls the same zoom as the title bar and fills the screen below the menu bar. When that window is already zoomed the row reads Restore and choosing it returns the previous size. Each following row is one open window, ordered from the front of the stack down. The label is that window's title, cut at 31 characters. Two windows with the same title are two rows. A check marks the front window. With the desktop front, no row is checked. Choosing a row raises that window, and the menu bar follows. With no windows open the menu shows one disabled row, Empty. The rows rebuild when a window opens, closes, or its title changes, including while a document is front.
 
 Enablement is recomputed on each menu open (`menus_update(UiMenu *m)`): e.g. Duplicate disabled if no selection; Open disabled if nothing selected and no default.
 

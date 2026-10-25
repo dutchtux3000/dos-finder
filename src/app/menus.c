@@ -37,6 +37,198 @@ add_sep(UiMenu *m)
     it->separator = 1;
 }
 
+/* Same cut add_item uses: 31 characters, and the 32nd byte stays 0. */
+static void
+clip_menu_label(char *dst, const char *src)
+{
+    memset(dst, 0, 32);
+    if (src != NULL) {
+        strncpy(dst, src, 31);
+    }
+}
+
+/* Slots with in_use set, highest z first. */
+static void
+window_order(int *order, int *n_out)
+{
+    UiState *ui;
+    int i, n, j, z;
+
+    ui = ui_get();
+    n = 0;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use) {
+            continue;
+        }
+        z = ui->windows[i].z;
+        j = n;
+        while (j > 0 && ui->windows[order[j - 1]].z < z) {
+            order[j] = order[j - 1];
+            j--;
+        }
+        order[j] = i;
+        n++;
+    }
+    *n_out = n;
+}
+
+/* The title-bar zoom box is drawn only on the front window, and only
+ * when that window has one. A zoomed window's box restores instead. */
+static UiWindow *
+front_zoom_window(void)
+{
+    UiState *ui;
+    UiWindow *w;
+    int front;
+
+    ui = ui_get();
+    front = ui_window_front();
+    if (front < 0) {
+        return NULL;
+    }
+    w = &ui->windows[front];
+    if (!w->in_use || !w->has_zoom) {
+        return NULL;
+    }
+    return w;
+}
+
+static const char *
+zoom_item_label(void)
+{
+    UiWindow *w;
+
+    w = front_zoom_window();
+    if (w != NULL && w->zoomed) {
+        return "Restore";
+    }
+    return "Maximize";
+}
+
+static int
+window_menu_index(void)
+{
+    UiState *ui;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < ui->nmenus; i++) {
+        if (strcmp(ui->menus[i].title, "Window") == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int
+window_rows_match(const UiMenu *m, const int *order, int n)
+{
+    UiState *ui;
+    char label[32];
+    int i, row, dis;
+
+    dis = front_zoom_window() != NULL ? 0 : 1;
+    if (m->nitems < 2
+        || m->items[0].command != CMD_MAXIMIZE
+        || m->items[0].separator
+        || m->items[0].disabled != dis
+        || strcmp(m->items[0].label, zoom_item_label()) != 0
+        || !m->items[1].separator) {
+        return 0;
+    }
+    if (n == 0) {
+        return m->nitems == 3
+            && m->items[2].disabled
+            && !m->items[2].separator
+            && strcmp(m->items[2].label, "Empty") == 0;
+    }
+    if (m->nitems != n + 2) {
+        return 0;
+    }
+    ui = ui_get();
+    for (i = 0; i < n; i++) {
+        row = i + 2;
+        if (m->items[row].separator || m->items[row].disabled) {
+            return 0;
+        }
+        if (m->items[row].command != CMD_WINDOW_BASE + order[i]) {
+            return 0;
+        }
+        clip_menu_label(label, ui->windows[order[i]].title);
+        if (strcmp(m->items[row].label, label) != 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Replace the Window rows from the live window list. The title stays.
+ * An open Window menu is invalidated before and after, so a shorter
+ * list still erases the rows that left. */
+static void
+menus_sync_windows(void)
+{
+    UiState *ui;
+    UiMenu *m;
+    int order[UI_MAX_WINDOWS];
+    int idx, n, i, open, hilite_cmd;
+
+    idx = window_menu_index();
+    if (idx < 0) {
+        return;
+    }
+    ui = ui_get();
+    m = &ui->menus[idx];
+    window_order(order, &n);
+    if (window_rows_match(m, order, n)) {
+        return;
+    }
+    open = (ui->menu_open == idx);
+    hilite_cmd = -1;
+    if (open && ui->menu_hilite >= 0 && ui->menu_hilite < m->nitems) {
+        hilite_cmd = m->items[ui->menu_hilite].command;
+    }
+    if (open) {
+        ui_menu_invalidate_open();
+    }
+    m->nitems = 0;
+    add_item(m, zoom_item_label(), 0, 0,
+             front_zoom_window() != NULL ? 0 : 1, CMD_MAXIMIZE);
+    add_sep(m);
+    if (n == 0) {
+        add_item(m, "Empty", 0, 0, 1, CMD_NONE);
+    } else {
+        for (i = 0; i < n; i++) {
+            add_item(m, ui->windows[order[i]].title, 0, 0, 0,
+                     CMD_WINDOW_BASE + order[i]);
+        }
+    }
+    if (open) {
+        ui->menu_hilite = -1;
+        for (i = 0; i < m->nitems; i++) {
+            if (m->items[i].command == hilite_cmd
+                && !m->items[i].disabled && !m->items[i].separator) {
+                ui->menu_hilite = i;
+                break;
+            }
+        }
+        ui_menu_invalidate_open();
+    }
+}
+
+static void
+add_window_menu(void)
+{
+    UiState *ui;
+    UiMenu *m;
+
+    ui = ui_get();
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    strcpy(m->title, "Window");
+    menus_sync_windows();
+}
+
 static void
 menus_build_finder(void)
 {
@@ -90,6 +282,8 @@ menus_build_finder(void)
     add_item(m, "by Kind", 0, 0, 1, CMD_VIEW_KIND);
     add_item(m, "by Date", 0, 0, 1, CMD_VIEW_DATE);
 
+    add_window_menu();
+
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "Special");
@@ -138,6 +332,8 @@ menus_build_editor(void)
     add_item(m, "Select All", GrKey_Control_A, 'A', 0, CMD_SELECT_ALL);
     add_sep(m);
     add_item(m, "Word Wrap", 0, 0, 0, CMD_WORD_WRAP);
+
+    add_window_menu();
 }
 
 void
@@ -158,6 +354,8 @@ menus_apply_front(void)
             /* Enablement and checks change while the menu stays open. */
             ui_menu_invalidate_open();
         }
+        /* Titles and the stack change on either bar, including a document. */
+        menus_sync_windows();
         return;
     }
     mode = want;
@@ -212,6 +410,11 @@ menus_handle_command(int cmd)
 {
     UiState *ui;
     int front;
+
+    if (cmd >= CMD_WINDOW_BASE && cmd < CMD_WINDOW_BASE + UI_MAX_WINDOWS) {
+        ui_window_raise(cmd - CMD_WINDOW_BASE);
+        return;
+    }
     ui = ui_get();
     front = ui->active_win;
 
@@ -301,6 +504,17 @@ menus_handle_command(int cmd)
         break;
     case CMD_WORD_WRAP:
         editor_toggle_wrap();
+        break;
+    case CMD_MAXIMIZE:
+        {
+            UiWindow *zoom;
+            zoom = front_zoom_window();
+            if (zoom != NULL) {
+                ui_window_zoom_toggle(zoom);
+            } else {
+                plat_beep();
+            }
+        }
         break;
     case CMD_CLEAR:
         app_clear_sel();

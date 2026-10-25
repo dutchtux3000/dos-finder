@@ -34,7 +34,10 @@ enum {
     CMD_SAVE_AS,
     CMD_REVERT,
     CMD_NEW_DOC,
-    CMD_WORD_WRAP
+    CMD_WORD_WRAP,
+    CMD_MAXIMIZE,
+    /* A Window row is CMD_WINDOW_BASE plus that window's slot. */
+    CMD_WINDOW_BASE
 };
 
 void menus_init(void);

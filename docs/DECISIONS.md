@@ -24,7 +24,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 10. **Trash v1.** Drop target: Confirm then **immediate** unlink/rmdir. No `C:\TRASH\`. Put Away is not on the File menu. Empty Trash stays disabled. **User decision 2026-08-28.**
 
-11. **Editor is in-process.** Frontmost document window swaps the menu bar to File + Edit.
+11. **Editor is in-process.** Frontmost document window swaps the menu bar to File + Edit, then Window. The Finder bar is File, Edit, View, Window, Special.
 
 12. **Editor wrap off.** Default document window **440×280** outer (52 columns of `PC8x14`). `WELCOME.TXT` ≤52 columns, CRLF, original copy.
 
