@@ -18,6 +18,12 @@
 #include "platform/plat.h"
 #include "platform/plat_clip.h"
 #include "ui/finderui.h"
+#include "install_icon.h"
+
+/* gfx/icons/install.png. Linked only into the installer. */
+static const UiIcon ic_install = {
+    "install", finder_icon_install, finder_icon_install_16
+};
 
 #define INST_W    420
 #define INST_H    300
@@ -55,6 +61,7 @@ typedef struct {
     int list_x, list_y, list_w, list_h, vis;
     int cancel_x, cancel_y, cancel_w;
     int inst_x, inst_y, inst_w;
+    int icon_x, icon_y;
 } Lay;
 
 static int
@@ -87,14 +94,21 @@ btn_w(const char *label)
 static void
 lay_of(const UiWindow *w, Lay *L)
 {
-    int text_h, y, btn_y, right;
+    int text_h, y, btn_y, right, band;
 
     memset(L, 0, sizeof(*L));
     ui_window_content_rect(w, &L->cx, &L->cy, &L->cw, &L->ch);
     text_h = ui_text_height();
     L->field_h = UI_FIELD_H;
     L->field_y = L->cy + INST_PAD + text_h + 6;
-    L->label_x = L->cx + INST_PAD;
+    /* One icon beside the title line and the folder field. */
+    band = (L->field_y + L->field_h) - (L->cy + INST_PAD);
+    L->icon_x = L->cx + INST_PAD;
+    L->icon_y = L->cy + INST_PAD;
+    if (band > ICON_SIZE) {
+        L->icon_y += (band - ICON_SIZE) / 2;
+    }
+    L->label_x = L->icon_x + ICON_SIZE + 8;
     L->label_y = L->field_y + (L->field_h - text_h) / 2;
     L->field_x = L->label_x + ui_text_width("Folder:") + 8;
     right = L->cx + L->cw - INST_PAD;
@@ -264,7 +278,8 @@ draw_install(UiWindow *w)
 
     lay_of(w, &L);
     reveal(L.vis);
-    ui_text(L.cx + INST_PAD, L.cy + INST_PAD,
+    ui_icon_blit(L.icon_x, L.icon_y, &ic_install, 0);
+    ui_text(L.label_x, L.cy + INST_PAD,
             "Copy DOS Finder onto a hard disk.", GrBlack(), GrWhite());
     ui_text(L.label_x, L.label_y, "Folder:", GrBlack(), GrWhite());
     ui_field_draw(L.field_x, L.field_y, L.field_w, L.field_h, g_name, &g_field);

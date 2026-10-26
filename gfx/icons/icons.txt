@@ -9,6 +9,8 @@
 # that file is present. Otherwise it uses a 2x2 reduction of the 32x32
 # image (black on a transparent edge stays black; otherwise the majority
 # opaque color wins). Rebuild after adding or editing a _16 file.
+# install.png is the installer window icon. It is listed in
+# src/install/icon.txt and is not part of this set.
 
 folder.png       folder
 program.png      program

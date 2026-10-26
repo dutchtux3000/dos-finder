@@ -20,6 +20,9 @@ CURSOR_PNGS := \
 	$(ROOT)/gfx/cursors/wait.png \
 	$(ROOT)/gfx/cursors/textcursor.png
 ICONS_H := $(ROOT)/build/gen/icons_data.h
+INSTALL_ICON_H := $(ROOT)/build/gen/install_icon.h
+INSTALL_ICON_PNG := $(ROOT)/gfx/icons/install.png
+INSTALL_ICON_LIST := $(ROOT)/src/install/icon.txt
 ICON_PNGS := \
 	$(ROOT)/gfx/icons/folder.png \
 	$(ROOT)/gfx/icons/program.png \
@@ -225,13 +228,25 @@ $(ICONS_H): $(ICON_PNGS) $(ICON_16_PNGS) $(ROOT)/gfx/icons/icons.txt \
 		--dir $(ROOT)/gfx/icons \
 		--list $(ROOT)/gfx/icons/icons.txt
 
+# install.png is drawn only by the installer. It is not in icons.txt.
+$(INSTALL_ICON_H): $(INSTALL_ICON_PNG) $(INSTALL_ICON_LIST) \
+		$(ROOT)/scripts/png2icon.py $(ROOT)/scripts/fix-icon-ega.py
+	mkdir -p $(dir $@)
+	$(PYTHON) $(ROOT)/scripts/fix-icon-ega.py $(INSTALL_ICON_PNG)
+	$(PYTHON) $(ROOT)/scripts/png2icon.py --out $@ \
+		--dir $(ROOT)/gfx/icons \
+		--list $(INSTALL_ICON_LIST)
+
 fix-icons:
 	$(PYTHON) $(ROOT)/scripts/fix-icon-ega.py \
 		--dir $(ROOT)/gfx/icons \
 		--list $(ROOT)/gfx/icons/icons.txt
+	$(PYTHON) $(ROOT)/scripts/fix-icon-ega.py $(INSTALL_ICON_PNG)
 
 $(ROOT)/build/linux/res/icons.o: $(ICONS_H)
 $(ROOT)/build/dos/res/icons.o: $(ICONS_H)
+$(ROOT)/build/linux/install/install.o: $(INSTALL_ICON_H)
+$(ROOT)/build/dos/install/install.o: $(INSTALL_ICON_H)
 
 $(GLYPHS_H): $(GLYPH_PNGS) $(ROOT)/scripts/png2glyph.py $(ROOT)/scripts/png2icon.py
 	mkdir -p $(dir $@)

@@ -1,0 +1,3 @@
+# Installer window only. Not listed in gfx/icons/icons.txt, so Finder
+# and the UI gallery do not link this picture.
+install.png install
