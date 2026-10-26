@@ -122,7 +122,7 @@ Right column, top to bottom: present volume icons labeled from the disk (`C: (MS
 
 ## List view (no PNG — System 6 homage)
 
-Per-window; default **icon view**. White content; header strip with 1 px rule and vertical column rules; active sort column **underlined** plus a 5×3 triangle (up=asc, down=desc). Rows 16 px. Name: 16×16 icon + label. Size: files as bytes/`nK`, folders `—`. Kind: `Folder` / `Text` / `Application` / `Document`. Date: `MM/DD/YYYY`. Selected row: full-row invert (no separate focus ring). Click header to sort (first click on a new column → asc and enter list view; click again → toggle dir). Folders stay above files. Name, size, kind, and date sort inside each group, and descending does not move files above folders. Shift-click = **range** from anchor. **No marquee in list view.** Double-click opens. Drag ≥ 4 px from a selected row uses the same drop rules as icon view.
+Per-window; default **icon view**. White content; header strip with 1 px rule and vertical column rules; active sort column **underlined** plus a 5×3 triangle (up=asc, down=desc). Rows 16 px. Name: 16×16 icon + label. Size: files as bytes/`nK`, folders `—`. Kind: `Folder` / `Text` / `Application` / `Picture` / `Document`. Date: `MM/DD/YYYY`. Selected row: full-row invert (no separate focus ring). Click header to sort (first click on a new column → asc and enter list view; click again → toggle dir). Folders stay above files. Name, size, kind, and date sort inside each group, and descending does not move files above folders. Shift-click = **range** from anchor. **No marquee in list view.** Double-click opens. Drag ≥ 4 px from a selected row uses the same drop rules as icon view.
 
 ## Keyboard icon walking
 

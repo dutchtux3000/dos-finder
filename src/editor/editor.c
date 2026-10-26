@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <mgrxkeys.h>
 #include "editor/editor.h"
+#include "picture/picture.h"
 #include "platform/plat.h"
 #include "platform/plat_clip.h"
 #include "fs/fs.h"
@@ -224,6 +225,9 @@ editor_open_path(const char *logical)
     EditorDoc *d;
     if (logical == NULL || logical[0] == '\0') {
         return -1;
+    }
+    if (fs_is_image_name(logical)) {
+        return picture_open_path(logical);
     }
     if (fs_is_app_name(logical)) {
         ui_alert("DOS Finder cannot run programs yet.");

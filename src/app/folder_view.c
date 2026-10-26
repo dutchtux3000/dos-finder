@@ -57,6 +57,7 @@ fmt_kind(const FolderEntry *e, char *buf)
     case 0: strcpy(buf, "Folder"); break;
     case 1: strcpy(buf, "Text"); break;
     case 2: strcpy(buf, "Application"); break;
+    case 4: strcpy(buf, "Picture"); break;
     default: strcpy(buf, "Document"); break;
     }
 }

@@ -302,7 +302,8 @@ fs_is_image_name(const char *name)
         || plat_pathcasecmp(dot, ".PCX") == 0
         || plat_pathcasecmp(dot, ".JPG") == 0
         || plat_pathcasecmp(dot, ".JPEG") == 0
-        || plat_pathcasecmp(dot, ".PNG") == 0;
+        || plat_pathcasecmp(dot, ".PNG") == 0
+        || plat_pathcasecmp(dot, ".GIF") == 0;
 }
 
 int
@@ -319,6 +320,9 @@ fs_kind(const FolderEntry *e)
     }
     if (fs_is_text_name(e->label)) {
         return 1;
+    }
+    if (fs_is_image_name(e->label)) {
+        return 4;
     }
     return 3;
 }

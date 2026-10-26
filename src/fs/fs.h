@@ -117,7 +117,7 @@ void fs_format_size(unsigned long bytes, char *buf, int n);
 void fs_format_k(unsigned long kb, char *buf, int n);
 int  fs_is_text_name(const char *name);
 int  fs_is_app_name(const char *name);
-/* .BMP, .PCX, .JPG, .JPEG, and .PNG, any case. */
+/* .BMP, .PCX, .JPG, .JPEG, .PNG, and .GIF, any case. */
 int  fs_is_image_name(const char *name);
 int  fs_kind(const FolderEntry *e);
 

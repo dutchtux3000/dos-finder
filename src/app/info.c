@@ -200,6 +200,8 @@ fmt_kind(int root, int drive, int is_dir, const char *name, char *out, int n)
         s = "Application";
     } else if (fs_is_text_name(name)) {
         s = "Text";
+    } else if (fs_is_image_name(name)) {
+        s = "Picture";
     } else {
         s = "Document";
     }

@@ -62,3 +62,42 @@ if [ -f "$GREV" ]; then
         echo "patch-mgrx: map Ctrl+Shift keys through the Control table"
     fi
 fi
+
+# XLookupString turns Ctrl+2 into NUL and Ctrl+3 into ESC, and the
+# control table has no XK_0..XK_4, so those chords never arrive as
+# digits. Pass XK_0..XK_4 through as '0'..'4'. kbstat still has CTRL.
+if [ -f "$GREV" ]; then
+    if grep -q 'keysym <= XK_4' "$GREV"; then
+        echo "patch-mgrx: Ctrl+digit keys already mapped"
+    elif grep -q 'keysym <= XK_3' "$GREV"; then
+        sed -i 's/keysym <= XK_3/keysym <= XK_4/g' "$GREV"
+        echo "patch-mgrx: map Ctrl+4 with the digit keys"
+    else
+        tmp=$GREV.tmp
+        awk '
+            /if \(\(count == 1\) && \(\(state & Mod1Mask\) == 0\)\) \{/ && !latin {
+                print "    /* Ctrl+0..4: pass the digit. X lookup yields NUL and ESC for 2 and 3. */"
+                print "    if ((state & ControlMask) != 0 && (state & Mod1Mask) == 0 &&"
+                print "        keysym >= XK_0 && keysym <= XK_4) {"
+                print "        *p1 = (long)(0x30 + (keysym - XK_0));"
+                print "        *p2 = 1;"
+                print "        return 1;"
+                print "    }"
+                latin = 1
+            }
+            /if \(\(\(status == XLookupChars\) \|\| \(status == XLookupBoth\)\)/ && !utf {
+                print "    /* Ctrl+0..4: pass the digit. X lookup yields NUL and ESC for 2 and 3. */"
+                print "    if ((state & ControlMask) != 0 && (state & Mod1Mask) == 0 &&"
+                print "        keysym >= XK_0 && keysym <= XK_4) {"
+                print "        *p1 = (long)(0x30 + (keysym - XK_0));"
+                print "        *p2 = 1;"
+                print "        return 1;"
+                print "    }"
+                utf = 1
+            }
+            { print }
+        ' "$GREV" > "$tmp"
+        mv "$tmp" "$GREV"
+        echo "patch-mgrx: map Ctrl+0..4 to digit keys"
+    fi
+fi

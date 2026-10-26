@@ -28,24 +28,50 @@ item_label_x(int x)
 #define MENU_SHORTCUT_R 12
 
 static void
+format_shortcut(const UiMenuItem *it, char *s, int n)
+{
+    if (s == NULL || n < 1) {
+        return;
+    }
+    s[0] = '\0';
+    if (n < 8) {
+        return;
+    }
+    if (it->shortcut_letter) {
+        sprintf(s, "Ctrl+%c", it->shortcut_letter);
+        return;
+    }
+    if (it->shortcut == GrKey_Delete) {
+        strcpy(s, "Del");
+        return;
+    }
+    if (n < 12) {
+        return;
+    }
+    if (it->shortcut == GrKey_Control_Left) {
+        strcpy(s, "Ctrl+Left");
+        return;
+    }
+    if (it->shortcut == GrKey_Control_Right) {
+        strcpy(s, "Ctrl+Right");
+    }
+}
+
+static void
 draw_item_shortcut(const UiMenuItem *it, int x, int w, int iy, int invert)
 {
     int hx;
-    char s[12];
+    char s[16];
     GrColor fg, bg;
 
     fg = invert ? GrWhite() : GrBlack();
     bg = invert ? GrBlack() : GrWhite();
-    if (it->shortcut_letter) {
-        sprintf(s, "Ctrl+%c", it->shortcut_letter);
-        hx = x + w - MENU_SHORTCUT_R - ui_text_width(s);
-        ui_text(hx, iy + 1, s, fg, bg);
+    format_shortcut(it, s, (int)sizeof(s));
+    if (s[0] == '\0') {
         return;
     }
-    if (it->shortcut == GrKey_Delete) {
-        hx = x + w - MENU_SHORTCUT_R - ui_text_width("Del");
-        ui_text(hx, iy + 1, "Del", fg, bg);
-    }
+    hx = x + w - MENU_SHORTCUT_R - ui_text_width(s);
+    ui_text(hx, iy + 1, s, fg, bg);
 }
 
 static int
@@ -97,17 +123,17 @@ static int
 pulldown_width(const UiMenu *m)
 {
     int i, w, need, left, sw;
+    char s[16];
     left = item_label_x(0);
     w = UI_MENU_MIN_W;
     for (i = 0; i < m->nitems; i++) {
         if (m->items[i].separator) {
             continue;
         }
+        format_shortcut(&m->items[i], s, (int)sizeof(s));
         sw = 16;
-        if (m->items[i].shortcut_letter) {
-            sw = 16 + ui_text_width("Ctrl+M") + MENU_SHORTCUT_R;
-        } else if (m->items[i].shortcut == GrKey_Delete) {
-            sw = 16 + ui_text_width("Del") + MENU_SHORTCUT_R;
+        if (s[0] != '\0') {
+            sw = 16 + ui_text_width(s) + MENU_SHORTCUT_R;
         }
         need = left + ui_text_width(m->items[i].label) + sw;
         if (need > w) {

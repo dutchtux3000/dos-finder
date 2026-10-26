@@ -31,7 +31,8 @@ typedef enum {
     UI_WK_DESKTOP = 0,
     UI_WK_FOLDER,
     UI_WK_DOCUMENT,
-    UI_WK_DIALOG
+    UI_WK_DIALOG,
+    UI_WK_PICTURE
 } UiWindowKind;
 
 typedef enum {

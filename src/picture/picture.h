@@ -1,0 +1,40 @@
+#ifndef PICTURE_H
+#define PICTURE_H
+
+/* Open a picture in its own window. Not a text document.
+ * Returns the window index, or -1 after an alert. */
+int  picture_open_path(const char *logical);
+
+/* The screen mode changed and the palette was rebuilt. Icons are
+ * already allocated again. Remap open pictures, or close them when
+ * the screen has fewer than 256 colors. */
+void picture_rebind(void);
+
+/* A renamed path. Same prefix rule as open folders and documents. */
+void picture_retarget(const char *oldp, const char *newp);
+
+/* 1 when the front window is a picture. Desktop focus is 0. */
+int  picture_front_is(void);
+
+/* Scale of the picture in front. Half is 50, full is 100, double is
+ * 200, fill covers the window, and fit shows the whole picture.
+ * Half, full, double, and fit size the window to that picture when
+ * the frame fits. Fill leaves the window zoomed to the screen. */
+#define PIC_ZOOM_HALF   0
+#define PIC_ZOOM_FULL   1
+#define PIC_ZOOM_DOUBLE 2
+#define PIC_ZOOM_FILL   3
+#define PIC_ZOOM_FIT    4
+
+/* 1 when that scale is the one showing. */
+int  picture_zoom_matches(int mode);
+void picture_set_zoom(int mode);
+
+/* File → Open while a picture is front: pick another picture. */
+void picture_open_another(void);
+/* Previous (-1) or next (+1) picture in the same folder, in this window. */
+void picture_step(int dir);
+/* File → Image information for the picture in front. */
+void picture_show_info(void);
+
+#endif

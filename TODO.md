@@ -365,7 +365,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       entry that does not fit in that seek alerts and is not
       opened. A `.ZIP` stored inside another archive stays a
       file. This library opens a real file, not an entry.
-- [ ] **View BMP, PCX, JPEG, PNG, and GIF pictures.** Double-click,
+- [x] **View BMP, PCX, JPEG, PNG, and GIF pictures.** Double-click,
       File → Open, a desktop icon, and a path on the command
       line all end in `editor_open_path`. A picture is not
       text, so it opens in a picture window instead. Match

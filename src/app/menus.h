@@ -36,6 +36,14 @@ enum {
     CMD_NEW_DOC,
     CMD_WORD_WRAP,
     CMD_MAXIMIZE,
+    CMD_PIC_INFO,
+    CMD_PIC_HALF,
+    CMD_PIC_FULL,
+    CMD_PIC_DOUBLE,
+    CMD_PIC_FILL,
+    CMD_PIC_FIT,
+    CMD_PIC_PREV,
+    CMD_PIC_NEXT,
     /* A Window row is CMD_WINDOW_BASE plus that window's slot. */
     CMD_WINDOW_BASE
 };

@@ -5,6 +5,7 @@
 #include "app/app.h"
 #include "platform/plat.h"
 #include "editor/editor.h"
+#include "picture/picture.h"
 
 static void
 add_item(UiMenu *m, const char *label, int shortcut, char letter,
@@ -336,6 +337,46 @@ menus_build_editor(void)
     add_window_menu();
 }
 
+static void
+menus_build_picture(void)
+{
+    UiState *ui;
+    UiMenu *m;
+
+    ui = ui_get();
+    ui->nmenus = 0;
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    m->apple = 1;
+    add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
+    add_item(m, "Settings...", 0, 0, 0, CMD_SETTINGS);
+    add_sep(m);
+    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    strcpy(m->title, "File");
+    add_item(m, "Open", GrKey_Control_O, 'O', 0, CMD_OPEN);
+    add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
+    add_sep(m);
+    add_item(m, "Image information", 0, 0, 0, CMD_PIC_INFO);
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    strcpy(m->title, "Image");
+    add_item(m, "Previous image", GrKey_Control_Left, 0, 0, CMD_PIC_PREV);
+    add_item(m, "Next image", GrKey_Control_Right, 0, 0, CMD_PIC_NEXT);
+    add_sep(m);
+    add_item(m, "Half-size", 0, '0', 0, CMD_PIC_HALF);
+    add_item(m, "Full-Size", 0, '1', 0, CMD_PIC_FULL);
+    add_item(m, "Double size", 0, '2', 0, CMD_PIC_DOUBLE);
+    add_item(m, "Fill screen", 0, '3', 0, CMD_PIC_FILL);
+    add_item(m, "Fit screen", 0, '4', 0, CMD_PIC_FIT);
+
+    add_window_menu();
+}
+
 void
 menus_init(void)
 {
@@ -347,11 +388,21 @@ menus_apply_front(void)
 {
     static int mode = -1;
     int want;
-    want = editor_front_is_doc() ? 1 : 0;
+
+    /* 0 finder, 1 editor, 2 picture. A document in front wins. */
+    if (editor_front_is_doc()) {
+        want = 1;
+    } else if (picture_front_is()) {
+        want = 2;
+    } else {
+        want = 0;
+    }
     if (want == mode) {
         if (want == 0) {
             app_sync_menus();
             /* Enablement and checks change while the menu stays open. */
+            ui_menu_invalidate_open();
+        } else if (want == 2) {
             ui_menu_invalidate_open();
         }
         /* Titles and the stack change on either bar, including a document. */
@@ -360,8 +411,10 @@ menus_apply_front(void)
     }
     mode = want;
     ui_menu_close();
-    if (want) {
+    if (want == 1) {
         menus_build_editor();
+    } else if (want == 2) {
+        menus_build_picture();
     } else {
         menus_build_finder();
         app_sync_menus();
@@ -383,6 +436,46 @@ menus_shortcut_command(int key)
         case GrKey_Control_X: return CMD_CUT;
         case GrKey_Control_C: return CMD_COPY;
         case GrKey_Control_V: return CMD_PASTE;
+        default: return CMD_NONE;
+        }
+    }
+    if (picture_front_is()) {
+        /* DOS Ctrl+2 is the NUL scan of the 2 key. Ctrl+0, 1, and 3
+         * never enter the BIOS buffer. Linux delivers the digits. */
+        if (key == GrKey_Control_At) {
+            return CMD_PIC_DOUBLE;
+        }
+        /* Linux reports Ctrl+Left as GrKey_Control_Left. DOS does too,
+         * and also sets the Ctrl bit on the plain arrow. */
+        if (key == GrKey_Control_Left
+            || (ui_get()->kb_ctrl && key == GrKey_Left)) {
+            return CMD_PIC_PREV;
+        }
+        if (key == GrKey_Control_Right
+            || (ui_get()->kb_ctrl && key == GrKey_Right)) {
+            return CMD_PIC_NEXT;
+        }
+        if (ui_get()->kb_ctrl) {
+            if (key == '0') {
+                return CMD_PIC_HALF;
+            }
+            if (key == '1') {
+                return CMD_PIC_FULL;
+            }
+            if (key == '2') {
+                return CMD_PIC_DOUBLE;
+            }
+            if (key == '3') {
+                return CMD_PIC_FILL;
+            }
+            if (key == '4') {
+                return CMD_PIC_FIT;
+            }
+        }
+        switch (key) {
+        case GrKey_Control_O: return CMD_OPEN;
+        case GrKey_Control_W: return CMD_CLOSE;
+        case GrKey_Control_Q: return CMD_QUIT;
         default: return CMD_NONE;
         }
     }
@@ -468,7 +561,35 @@ menus_handle_command(int cmd)
         app_new_folder();
         break;
     case CMD_OPEN:
-        app_open_selection();
+        if (picture_front_is()) {
+            picture_open_another();
+        } else {
+            app_open_selection();
+        }
+        break;
+    case CMD_PIC_INFO:
+        picture_show_info();
+        break;
+    case CMD_PIC_HALF:
+        picture_set_zoom(PIC_ZOOM_HALF);
+        break;
+    case CMD_PIC_FULL:
+        picture_set_zoom(PIC_ZOOM_FULL);
+        break;
+    case CMD_PIC_DOUBLE:
+        picture_set_zoom(PIC_ZOOM_DOUBLE);
+        break;
+    case CMD_PIC_FILL:
+        picture_set_zoom(PIC_ZOOM_FILL);
+        break;
+    case CMD_PIC_FIT:
+        picture_set_zoom(PIC_ZOOM_FIT);
+        break;
+    case CMD_PIC_PREV:
+        picture_step(-1);
+        break;
+    case CMD_PIC_NEXT:
+        picture_step(1);
         break;
     case CMD_CLOSE:
         if (front >= 0 && front < UI_MAX_WINDOWS && ui->windows[front].in_use) {

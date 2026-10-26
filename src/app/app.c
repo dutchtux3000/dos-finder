@@ -12,6 +12,7 @@
 #include "platform/plat.h"
 #include "platform/plat_clip.h"
 #include "editor/editor.h"
+#include "picture/picture.h"
 
 static int g_quit;
 
@@ -613,6 +614,7 @@ retarget_open_items(const char *oldp, const char *newp)
             }
         }
     }
+    picture_retarget(oldp, newp);
 }
 
 static void
@@ -1233,6 +1235,21 @@ app_view_checked(int cmd)
     if (cmd == CMD_WORD_WRAP) {
         prefs_get(&pref);
         return pref.wrap ? 1 : 0;
+    }
+    if (cmd == CMD_PIC_HALF) {
+        return picture_zoom_matches(PIC_ZOOM_HALF);
+    }
+    if (cmd == CMD_PIC_FULL) {
+        return picture_zoom_matches(PIC_ZOOM_FULL);
+    }
+    if (cmd == CMD_PIC_DOUBLE) {
+        return picture_zoom_matches(PIC_ZOOM_DOUBLE);
+    }
+    if (cmd == CMD_PIC_FILL) {
+        return picture_zoom_matches(PIC_ZOOM_FILL);
+    }
+    if (cmd == CMD_PIC_FIT) {
+        return picture_zoom_matches(PIC_ZOOM_FIT);
     }
     m = front_folder();
     if (cmd == CMD_VIEW_ICON) {
@@ -1968,11 +1985,13 @@ app_set_video(int width, int height, int bpp)
         if (changed) {
             /* Screen size or depth changed, so rebuild the backbuffer. */
             if (!ui_recreate_backbuffer()) {
+                picture_rebind();
                 return -1;
             }
             ui_clamp_windows();
             desktop_rebuild();
         }
+        picture_rebind();
         ui_mark_dirty();
         return FINDER_FALSE;
     }
@@ -1990,6 +2009,7 @@ app_set_video(int width, int height, int bpp)
         finder_init_input();
         finder_restore_gfx();
         prefs_apply();
+        picture_rebind();
         return -1;
     }
     finder_init_input();
@@ -1997,6 +2017,7 @@ app_set_video(int width, int height, int bpp)
     prefs_apply();
     ui_clamp_windows();
     desktop_rebuild();
+    picture_rebind();
     ui_mark_dirty();
     return FINDER_TRUE;
 }

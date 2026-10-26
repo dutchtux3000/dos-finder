@@ -58,6 +58,8 @@ APP_SRCS := \
 	src/editor/editor.c \
 	src/editor/buffer.c \
 	src/editor/fileio.c \
+	src/picture/picture.c \
+	src/picture/picload.c \
 	src/platform/plat_clip.c \
 	src/ui/ui_core.c \
 	src/ui/damage.c \
@@ -181,7 +183,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 
 .PHONY: all bootstrap bootstrap-djgpp hello-linux hello-dos linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
-        test-install test-editor test-damage fix-icons \
+        test-install test-editor test-picture test-damage fix-icons \
         install install-dos \
         clean distclean
 
@@ -259,6 +261,18 @@ $(GLYPHS_H): $(GLYPH_PNGS) $(ROOT)/scripts/png2glyph.py $(ROOT)/scripts/png2icon
 $(ROOT)/build/linux/res/glyphs.o: $(GLYPHS_H)
 $(ROOT)/build/dos/res/glyphs.o: $(GLYPHS_H)
 
+C11FLAGS := $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11 -I$(ROOT)/third_party/stb
+
+$(ROOT)/build/linux/picture/picload.o: src/picture/picload.c \
+		$(ROOT)/third_party/stb/stb_image.h
+	mkdir -p $(dir $@)
+	$(CC) $(C11FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+
+$(ROOT)/build/dos/picture/picload.o: src/picture/picload.c \
+		$(ROOT)/third_party/stb/stb_image.h
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(C11FLAGS) -MMD -MP -c $< -o $@
+
 $(ROOT)/build/linux/%.o: src/%.c
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
@@ -332,6 +346,14 @@ test-editor: bin
 		$(ROOT)/tests/editor_wrap_test.c $(ROOT)/src/editor/buffer.c
 	$(ROOT)/bin/editor_wrap_test
 
+test-picture: bin
+	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
+		-Wstrict-prototypes -Werror=implicit-function-declaration \
+		-fno-common -O2 -I$(ROOT)/src -I$(ROOT)/third_party/stb \
+		-o $(ROOT)/bin/picture_test \
+		$(ROOT)/tests/picture_test.c $(ROOT)/src/picture/picload.c
+	$(ROOT)/bin/picture_test
+
 test-damage: bin
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/damage_test \
 		$(ROOT)/tests/damage_test.c $(ROOT)/src/ui/damage.c
@@ -339,7 +361,7 @@ test-damage: bin
 
 clean:
 	rm -f $(ROOT)/bin/finder-linux $(ROOT)/bin/finder-hello-linux \
-		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/fs_test \
+		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install-linux
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE $(ROOT)/bin/HELLO.EXE
