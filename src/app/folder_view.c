@@ -814,7 +814,7 @@ app_open_folder(const char *logical, int x, int y)
     m = fs_model_acquire(logical);
     if (m == NULL) {
         ui_cursor_end_wait();
-        ui_alert("Too many windows to open.");
+        ui_error("Too many windows to open.");
         return -1;
     }
     fs_basename(logical, title, (int)sizeof(title));

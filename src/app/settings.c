@@ -805,13 +805,13 @@ commit_draft(void)
         prefs_get(&g_draft);
         ui_mark_dirty();
         if (ok < 0) {
-            ui_alert("Not enough memory for that screen mode.");
+            ui_error("Not enough memory for that screen mode.");
         } else {
-            ui_alert("Cannot set that screen mode.");
+            ui_error("Cannot set that screen mode.");
         }
     }
     if (prefs_save() != 0) {
-        ui_alert("Cannot save Finder settings.");
+        ui_error("Cannot save Finder settings.");
     }
     prefs_get(&g_draft);
     ui_mark_dirty();

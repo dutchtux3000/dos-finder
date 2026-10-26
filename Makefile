@@ -32,6 +32,8 @@ ICON_PNGS := \
 	$(ROOT)/gfx/icons/cdrom.png \
 	$(ROOT)/gfx/icons/trash.png \
 	$(ROOT)/gfx/icons/alert.png \
+	$(ROOT)/gfx/icons/info.png \
+	$(ROOT)/gfx/icons/error.png \
 	$(ROOT)/gfx/icons/finder.png
 # Optional 16x16 list-view art, e.g. gfx/icons/folder_16.png.
 ICON_16_PNGS := $(wildcard $(ROOT)/gfx/icons/*_16.png)

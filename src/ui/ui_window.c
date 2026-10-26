@@ -275,7 +275,7 @@ ui_window_create(UiWindowKind kind, const char *title,
     ui = ui_get();
 
     if (kind == UI_WK_FOLDER && ui_count_kind(UI_WK_FOLDER) >= UI_MAX_FOLDER_WINDOWS) {
-        ui_alert("Too many windows to open.");
+        ui_error("Too many windows to open.");
         return -1;
     }
 
@@ -287,7 +287,7 @@ ui_window_create(UiWindowKind kind, const char *title,
         }
     }
     if (slot < 0) {
-        ui_alert("Too many windows to open.");
+        ui_error("Too many windows to open.");
         return -1;
     }
 

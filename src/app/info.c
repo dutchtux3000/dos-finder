@@ -658,12 +658,12 @@ toggle_attr(InfoWin *inf, int which)
     }
     e = plat_host_path(inf->path, host, (int)sizeof(host));
     if (e != 0) {
-        ui_alert(fs_err_text(e == PLAT_ERR_SANDBOX ? FS_ERR_SANDBOX : e));
+        ui_error(fs_err_text(e == PLAT_ERR_SANDBOX ? FS_ERR_SANDBOX : e));
         return;
     }
     e = plat_set_attrs(host, attrs);
     if (e != 0) {
-        ui_alert(fs_err_text(e));
+        ui_error(fs_err_text(e));
         return;
     }
     if (plat_get_attrs(host, &got) == 0) {
@@ -802,7 +802,7 @@ app_info_show(const char *logical)
     int idx, e, x, y;
 
     if (logical == NULL || logical[0] == '\0') {
-        ui_alert("The item could not be found.");
+        ui_error("The item could not be found.");
         return;
     }
     /* Get Info on the drive lists it. A successful list stores size
@@ -821,7 +821,7 @@ app_info_show(const char *logical)
         inf = info_of(&ui->windows[idx]);
         e = fill_info(inf, logical);
         if (e != 0) {
-            ui_alert(fs_err_text(e));
+            ui_error(fs_err_text(e));
             if (inf != NULL) {
                 inf->in_use = 0;
             }
@@ -836,13 +836,13 @@ app_info_show(const char *logical)
 
     inf = alloc_info();
     if (inf == NULL) {
-        ui_alert("Too many windows to open.");
+        ui_error("Too many windows to open.");
         return;
     }
     e = fill_info(inf, logical);
     if (e != 0) {
         inf->in_use = 0;
-        ui_alert(fs_err_text(e));
+        ui_error(fs_err_text(e));
         return;
     }
     place_info(&x, &y);

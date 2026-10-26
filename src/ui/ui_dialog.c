@@ -658,20 +658,32 @@ modal_run(void)
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
 }
 
-void
-ui_alert(const char *msg)
+static void
+ok_dialog(const char *msg, const UiIcon *icon)
 {
     UiState *ui;
     ui = ui_get();
     memset(&ui->dialog, 0, sizeof(ui->dialog));
     layout_dialog(&ui->dialog, UI_DIALOG_H_ALERT);
-    ui->dialog.icon = icon_alert();
+    ui->dialog.icon = icon;
     strncpy(ui->dialog.message, msg ? msg : "", UI_MSG_N - 1);
     strcpy(ui->dialog.btn_right, "OK");
     ui->dialog.default_right = 1;
     ui->dialog.result = 0;
     ui->dialog_open = 1;
     modal_run();
+}
+
+void
+ui_alert(const char *msg)
+{
+    ok_dialog(msg, icon_info());
+}
+
+void
+ui_error(const char *msg)
+{
+    ok_dialog(msg, icon_error());
 }
 
 int

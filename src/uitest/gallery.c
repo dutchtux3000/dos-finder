@@ -32,6 +32,7 @@ enum {
     G_QUIT,
     G_ALERT,
     G_ALERT_LONG,
+    G_ERROR,
     G_CONFIRM,
     G_CONFIRM3,
     G_CONFIRM4,
@@ -143,8 +144,8 @@ static const char *g_guide_lines[] = {
     "Ctrl+Q quits. The info bar and",
     "stderr show the last result.",
     "",
-    "Dialogs: alert, confirm,",
-    "three and four buttons,",
+    "Dialogs: information, error,",
+    "confirm, three and four buttons,",
     "prompt, and Button focus.",
     "Tab, Right, Down: next.",
     "Left, Up, Shift+Tab: back.",
@@ -177,7 +178,7 @@ static const char *g_guide_lines[] = {
     "square.",
     "",
     "Folder cap and Window cap open",
-    "windows until the alert.",
+    "windows until the error.",
     "",
     "Icons on the right: arrows walk,",
     "Return or double-click reports.",
@@ -471,8 +472,8 @@ static void
 draw_widgets(UiWindow *w)
 {
     int cx, cy, cw, ch, x, y;
-    const UiIcon *icons[9];
-    const char *names[9];
+    const UiIcon *icons[11];
+    const char *names[11];
     int i;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
@@ -519,10 +520,14 @@ draw_widgets(UiWindow *w)
     names[6] = "Trash";
     icons[7] = icon_alert();
     names[7] = "Alert";
-    icons[8] = icon_finder();
-    names[8] = "Finder";
+    icons[8] = icon_info();
+    names[8] = "Info";
+    icons[9] = icon_error();
+    names[9] = "Error";
+    icons[10] = icon_finder();
+    names[10] = "Finder";
     y += 18;
-    for (i = 0; i < 9; i++) {
+    for (i = 0; i < 11; i++) {
         ui_icon_blit(x + i * 52, y, icons[i], i == 6);
         ui_text_font(&GrFont_PC8x8, x + i * 52, y + 34, names[i],
                      GrBlack(), GrWhite());
@@ -554,7 +559,7 @@ open_widgets(void)
 {
     open_window(UI_WK_FOLDER, "Widgets",
                 48, UI_MENUBAR_H + 28, 360, 260,
-                draw_widgets, NULL, 520, 340, "buttons, icons, fills");
+                draw_widgets, NULL, 600, 340, "buttons, icons, fills");
 }
 
 static void
@@ -1833,6 +1838,10 @@ run_command(int cmd)
                  "This line follows a newline.");
         note("long alert closed");
         break;
+    case G_ERROR:
+        ui_error("The item could not be found.");
+        note("error closed");
+        break;
     case G_CONFIRM:
         r = ui_confirm("Are you sure you want to quit?", "Cancel", "Quit");
         note_choice("confirm", r, "Cancel", NULL, NULL, "Quit");
@@ -1972,8 +1981,9 @@ build_menus(void)
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "Dialogs");
-    add_item(m, "Alert", 0, 0, 0, G_ALERT);
-    add_item(m, "Long alert", 0, 0, 0, G_ALERT_LONG);
+    add_item(m, "Information", 0, 0, 0, G_ALERT);
+    add_item(m, "Long information", 0, 0, 0, G_ALERT_LONG);
+    add_item(m, "Error", 0, 0, 0, G_ERROR);
     add_item(m, "Confirm", 0, 0, 0, G_CONFIRM);
     add_item(m, "Three buttons", 0, 0, 0, G_CONFIRM3);
     add_item(m, "Four buttons", 0, 0, 0, G_CONFIRM4);

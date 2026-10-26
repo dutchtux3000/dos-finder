@@ -47,17 +47,17 @@ editor_load_into(EditorDoc *d, const char *logical)
 
     e = plat_host_path(logical, host, (int)sizeof(host));
     if (e != 0) {
-        ui_alert(fs_err_text(e == PLAT_ERR_SANDBOX ? FS_ERR_SANDBOX : e));
+        ui_error(fs_err_text(e == PLAT_ERR_SANDBOX ? FS_ERR_SANDBOX : e));
         return 0;
     }
     if (stat(host, &st) != 0) {
-        ui_alert("The item could not be found.");
+        ui_error("The item could not be found.");
         return 0;
     }
     flen = (long)st.st_size;
     cap = max_cap_now();
     if (flen < 0 || (unsigned long)flen > (unsigned long)cap) {
-        ui_alert("This file is too large to open.");
+        ui_error("This file is too large to open.");
         return 0;
     }
 
@@ -140,7 +140,7 @@ done:
     }
     ui_cursor_end_io();
     if (err) {
-        ui_alert(err);
+        ui_error(err);
     }
     return rc;
 }
@@ -160,7 +160,7 @@ editor_write_path(EditorDoc *d, const char *logical)
 
     e = plat_host_path(logical, host, (int)sizeof(host));
     if (e != 0) {
-        ui_alert(fs_err_text(e == PLAT_ERR_SANDBOX ? FS_ERR_SANDBOX : e));
+        ui_error(fs_err_text(e == PLAT_ERR_SANDBOX ? FS_ERR_SANDBOX : e));
         return 0;
     }
 
@@ -199,7 +199,7 @@ done:
     }
     ui_cursor_end_io();
     if (err) {
-        ui_alert(err);
+        ui_error(err);
     }
     return rc;
 }

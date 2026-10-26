@@ -237,7 +237,10 @@ void ui_outline_resume(void);
 /* 1 when the XOR outline intersects the rectangle. */
 int  ui_outline_covers(int x, int y, int w, int h);
 
+/* Information. One OK button. Icon is info.png. */
 void ui_alert(const char *msg);
+/* Failure. One OK button. Icon is error.png. */
+void ui_error(const char *msg);
 int  ui_confirm(const char *msg, const char *cancel, const char *ok);
 int  ui_confirm3(const char *msg, const char *left, const char *mid, const char *right);
 /* Left to right. Results are 1, 4, 3, 2. Esc returns 1, Enter returns 2. */
@@ -405,6 +408,8 @@ const UiIcon *icon_floppy(void);
 const UiIcon *icon_cdrom(void);
 const UiIcon *icon_trash(void);
 const UiIcon *icon_alert(void);
+const UiIcon *icon_info(void);
+const UiIcon *icon_error(void);
 const UiIcon *icon_finder(void);
 
 void patterns_init(void);

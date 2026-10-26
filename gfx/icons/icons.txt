@@ -20,4 +20,6 @@ floppy.png       floppy
 cdrom.png        cdrom
 trash.png        trash
 alert.png        alert
+info.png         info
+error.png        error
 finder.png       finder

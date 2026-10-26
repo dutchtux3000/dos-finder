@@ -419,25 +419,25 @@ report_copy(int letter, const char *folder, int e, const char *missing)
         return;
     }
     if (e == FS_ERR_SELF) {
-        ui_alert("DOS Finder is already in that folder.");
+        ui_error("DOS Finder is already in that folder.");
         return;
     }
     if (e == ENOTDIR) {
         sprintf(msg, "%s on that disk is a file, not a folder.", folder);
-        ui_alert(msg);
+        ui_error(msg);
         return;
     }
     if (e == ENOENT) {
         sprintf(msg, "%s was not found next to the installer.",
                 (missing != NULL && missing[0] != '\0') ? missing : "A file");
-        ui_alert(msg);
+        ui_error(msg);
         return;
     }
     if (e == EINVAL) {
-        ui_alert("Choose a hard disk.");
+        ui_error("Choose a hard disk.");
         return;
     }
-    ui_alert(fs_err_text(e));
+    ui_error(fs_err_text(e));
 }
 
 static void
@@ -812,7 +812,7 @@ pick_mode(int argc, char **argv, int *width, int *height)
 static int
 alert_stop(const char *msg)
 {
-    ui_alert(msg);
+    ui_error(msg);
     shutdown_gfx();
     return 1;
 }

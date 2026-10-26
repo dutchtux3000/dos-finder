@@ -29,6 +29,12 @@ static const UiIcon ic_trash = {
 static const UiIcon ic_alert = {
     "alert", finder_icon_alert, finder_icon_alert_16
 };
+static const UiIcon ic_info = {
+    "info", finder_icon_info, finder_icon_info_16
+};
+static const UiIcon ic_error = {
+    "error", finder_icon_error, finder_icon_error_16
+};
 static const UiIcon ic_finder = {
     "finder", finder_icon_finder, finder_icon_finder_16
 };
@@ -103,4 +109,6 @@ const UiIcon *icon_floppy(void)       { return &ic_floppy; }
 const UiIcon *icon_cdrom(void)        { return &ic_cdrom; }
 const UiIcon *icon_trash(void)        { return &ic_trash; }
 const UiIcon *icon_alert(void)        { return &ic_alert; }
+const UiIcon *icon_info(void)         { return &ic_info; }
+const UiIcon *icon_error(void)        { return &ic_error; }
 const UiIcon *icon_finder(void)       { return &ic_finder; }

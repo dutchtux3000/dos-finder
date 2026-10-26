@@ -417,7 +417,7 @@ app_new_folder(void)
     }
     e = fs_mkdir(dir, name);
     if (e != 0) {
-        ui_alert(fs_err_text(e));
+        ui_error(fs_err_text(e));
         return;
     }
     app_refresh_folders();
@@ -521,7 +521,7 @@ app_duplicate(void)
         on_desk = 1;
     }
     if (e != 0 && e != FS_ERR_CANCEL) {
-        ui_alert(fs_err_text(e));
+        ui_error(fs_err_text(e));
     }
     app_refresh_folders();
     if (e == 0 && on_desk && created[0]) {
@@ -652,7 +652,7 @@ app_rename_sel(void)
     n = collect_sel(srcs, 64);
     if (n <= 0) {
         if (front_folder() == NULL && desk_has_volume_sel()) {
-            ui_alert("Cannot rename a disk.");
+            ui_error("Cannot rename a disk.");
         } else {
             ui_alert("Select an item to rename.");
         }
@@ -666,7 +666,7 @@ app_rename_sel(void)
     src[FS_PATH_N - 1] = '\0';
     if (fs_desktop_path(desk, (int)sizeof(desk)) == 0
         && plat_pathcasecmp(src, desk) == 0) {
-        ui_alert("Cannot rename the Desktop folder.");
+        ui_error("Cannot rename the Desktop folder.");
         return;
     }
     fs_basename(src, base, (int)sizeof(base));
@@ -679,7 +679,7 @@ app_rename_sel(void)
     }
     e = fs_rename(src, newname);
     if (e != 0) {
-        ui_alert(fs_err_text(e));
+        ui_error(fs_err_text(e));
         return;
     }
     if (fs_parent(src, dir, (int)sizeof(dir)) != 0
@@ -782,7 +782,7 @@ app_delete_sel(void)
     n = collect_sel(srcs, 64);
     if (n <= 0) {
         if (front_folder() == NULL && desk_has_volume_sel()) {
-            ui_alert("Cannot delete a disk.");
+            ui_error("Cannot delete a disk.");
         } else {
             ui_alert("Select items to delete.");
         }
@@ -797,7 +797,7 @@ app_delete_sel(void)
     if (e == FS_ERR_CANCEL) {
         ui_alert("Delete was cancelled.");
     } else if (e != 0) {
-        ui_alert(fs_err_text(e));
+        ui_error(fs_err_text(e));
     }
     app_refresh_folders();
 }
@@ -812,7 +812,7 @@ app_copy_to(int move)
     n = collect_sel(srcs, 64);
     if (n <= 0) {
         if (front_folder() == NULL && desk_has_volume_sel()) {
-            ui_alert(move ? "Cannot move a disk." : "Cannot copy a disk.");
+            ui_error(move ? "Cannot move a disk." : "Cannot copy a disk.");
         } else {
             ui_alert(move ? "Select items to move." : "Select items to copy.");
         }
@@ -826,7 +826,7 @@ app_copy_to(int move)
     if (e == FS_ERR_CANCEL) {
         ui_alert(move ? "Move was cancelled." : "Copy was cancelled.");
     } else if (e != 0) {
-        ui_alert(fs_err_text(e));
+        ui_error(fs_err_text(e));
     }
     app_refresh_folders();
 }
@@ -907,7 +907,7 @@ file_clip_store(int cut)
         /* A disk is not a file. Refuse the whole selection so a mixed
          * selection does not quietly drop the disk. */
         if (desk_has_volume_sel()) {
-            ui_alert(cut ? "Cannot cut a disk." : "Cannot copy a disk.");
+            ui_error(cut ? "Cannot cut a disk." : "Cannot copy a disk.");
             return;
         }
         ui = ui_get();
@@ -1064,7 +1064,7 @@ report_transfer(int e, int move)
     if (e == FS_ERR_CANCEL) {
         ui_alert(move ? "Move was cancelled." : "Copy was cancelled.");
     } else if (e != 0) {
-        ui_alert(fs_err_text(e));
+        ui_error(fs_err_text(e));
     }
 }
 
@@ -1126,7 +1126,7 @@ app_get_info(void)
     m = front_folder();
     if (m && (e = fs_model_primary(m))) {
         if (fs_join(path, (int)sizeof(path), m->path, e->label) != 0) {
-            ui_alert("The item could not be found.");
+            ui_error("The item could not be found.");
             return;
         }
         app_info_show(path);
@@ -1836,7 +1836,7 @@ app_drag_drop(int mx, int my, int ctrl)
     if (e == FS_ERR_CANCEL) {
         ui_alert(move ? "Move was cancelled." : "Copy was cancelled.");
     } else if (e != 0) {
-        ui_alert(fs_err_text(e));
+        ui_error(fs_err_text(e));
     }
     app_refresh_folders();
 }

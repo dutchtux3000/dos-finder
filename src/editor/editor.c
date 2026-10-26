@@ -98,7 +98,7 @@ editor_toggle_wrap(void)
     }
     ui_mark_dirty();
     if (prefs_save() != 0) {
-        ui_alert("Cannot save Finder settings.");
+        ui_error("Cannot save Finder settings.");
     }
 }
 
@@ -236,7 +236,7 @@ editor_open_path(const char *logical)
     }
     d = new_doc();
     if (d == NULL) {
-        ui_alert("There is not enough memory.");
+        ui_error("There is not enough memory.");
         return -1;
     }
     if (!editor_load_into(d, logical)) {
@@ -258,7 +258,7 @@ editor_new_untitled(void)
     int idx;
     d = new_doc();
     if (d == NULL) {
-        ui_alert("There is not enough memory.");
+        ui_error("There is not enough memory.");
         return -1;
     }
     if (g_untitled_n == 1) {
@@ -287,7 +287,7 @@ editor_save(EditorDoc *d)
         return editor_save_as(d);
     }
     if (d->readonly) {
-        ui_alert("That item is locked or not writable.");
+        ui_error("That item is locked or not writable.");
         return 0;
     }
     if (!editor_write_path(d, d->path)) {
