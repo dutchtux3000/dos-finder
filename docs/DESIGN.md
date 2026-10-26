@@ -1053,7 +1053,7 @@ No screenshot exists. Homage to System 6/7 list view in 1-bit chrome, using the 
 - **Marquee in list view: skip in v1** (click/shift-click/keyboard only).
 - Double-click: Open (same policy as icon view).
 - Click a column header: if it is not the sort column, sort by that column ascending and switch `view=1`. If it already is the sort column, toggle `sort_dir`. Switching View → by Name/Size/Kind/Date does the same as clicking that header (always enters list view).
-- Default sort when first entering list view: **Name ascending** (case-insensitive via `plat_pathcasecmp`). Size sorts folders first then by bytes. Kind sorts by Kind string then Name. Date sorts by mtime then Name.
+- Default sort when first entering list view: **Name ascending** (case-insensitive via `plat_pathcasecmp`). Folders always precede files, in icon view and in list view, including when the column is descending. Name, size, kind, and date then sort inside each group (size by bytes, kind by Kind, date by mtime). A tie breaks by name. The same order is what the Open/Save list uses.
 - Drag from a selected row onto a drop target still uses Key Decision 21 (list-view drag starts if move ≥ 4 px on a selected row).
 
 **View menu** (folder or desktop frontmost; disabled when a document is frontmost):

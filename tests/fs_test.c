@@ -255,6 +255,97 @@ expect_fmt(const char *want, const char *got, const char *label)
 }
 
 static void
+put_ent(FolderEntry *e, const char *name, unsigned long size,
+        unsigned long mtime, int is_dir)
+{
+    memset(e, 0, sizeof(*e));
+    strncpy(e->label, name, sizeof(e->label) - 1);
+    e->size = size;
+    e->mtime = mtime;
+    if (is_dir) {
+        e->attr = FS_ATTR_DIR;
+    }
+}
+
+static int
+order_is(const FolderModel *m, const char *a, const char *b,
+         const char *c, const char *d)
+{
+    const char *want[4];
+    int i;
+    want[0] = a;
+    want[1] = b;
+    want[2] = c;
+    want[3] = d;
+    if (m->n != 4) {
+        return 0;
+    }
+    for (i = 0; i < 4; i++) {
+        if (strcmp(m->ents[i].label, want[i]) != 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void
+test_sort_folders_first(void)
+{
+    static FolderModel m;
+
+    memset(&m, 0, sizeof(m));
+    m.n = 4;
+    put_ent(&m.ents[0], "B.TXT", 10, 100, 0);
+    put_ent(&m.ents[1], "ZDIR", 50, 300, 1);
+    put_ent(&m.ents[2], "A.EXE", 5, 200, 0);
+    put_ent(&m.ents[3], "MDIR", 1, 50, 1);
+
+    m.sort = 0;
+    m.sort_dir = 0;
+    fs_model_sort(&m);
+    expect(order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
+           "name puts folders before files");
+
+    m.sort_dir = 1;
+    fs_model_sort(&m);
+    expect(order_is(&m, "ZDIR", "MDIR", "B.TXT", "A.EXE"),
+           "name descending keeps folders first");
+
+    m.sort = 1;
+    m.sort_dir = 0;
+    fs_model_sort(&m);
+    expect(order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
+           "size puts folders before files");
+
+    m.sort_dir = 1;
+    fs_model_sort(&m);
+    expect(order_is(&m, "ZDIR", "MDIR", "B.TXT", "A.EXE"),
+           "size descending keeps folders first");
+
+    m.sort = 2;
+    m.sort_dir = 0;
+    fs_model_sort(&m);
+    expect(order_is(&m, "MDIR", "ZDIR", "B.TXT", "A.EXE"),
+           "kind puts folders before files");
+
+    m.sort_dir = 1;
+    fs_model_sort(&m);
+    expect(order_is(&m, "ZDIR", "MDIR", "A.EXE", "B.TXT"),
+           "kind descending keeps folders first");
+
+    m.sort = 3;
+    m.sort_dir = 0;
+    fs_model_sort(&m);
+    expect(order_is(&m, "MDIR", "ZDIR", "B.TXT", "A.EXE"),
+           "date puts folders before files");
+
+    m.sort_dir = 1;
+    fs_model_sort(&m);
+    expect(order_is(&m, "ZDIR", "MDIR", "A.EXE", "B.TXT"),
+           "date descending keeps folders first");
+}
+
+static void
 test_fat_mtime(void)
 {
     expect(fs_fat_mtime(0, 0) == 0, "blank FAT date stays unknown");
@@ -1305,6 +1396,7 @@ main(void)
 
     test_fit_path();
     test_format_size();
+    test_sort_folders_first();
     test_fat_mtime();
     test_overwrite();
     test_attrs();

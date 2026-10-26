@@ -21,15 +21,17 @@ kind_rank(const FolderEntry *e)
 static int
 cmp_ent(const FolderEntry *a, const FolderEntry *b, int sort, int dir)
 {
-    int r, ka, kb;
+    int r, ka, kb, da, db;
+    /* Folders stay above files for every column and both directions. */
+    da = (a->attr & FS_ATTR_DIR) ? 0 : 1;
+    db = (b->attr & FS_ATTR_DIR) ? 0 : 1;
+    if (da != db) {
+        return da - db;
+    }
     r = 0;
     switch (sort) {
     case 1:
-        ka = (a->attr & FS_ATTR_DIR) ? 1 : 0;
-        kb = (b->attr & FS_ATTR_DIR) ? 1 : 0;
-        if (ka != kb) {
-            r = kb - ka; /* folders first */
-        } else if (a->size < b->size) {
+        if (a->size < b->size) {
             r = -1;
         } else if (a->size > b->size) {
             r = 1;
