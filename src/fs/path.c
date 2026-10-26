@@ -288,6 +288,24 @@ fs_is_app_name(const char *name)
 }
 
 int
+fs_is_image_name(const char *name)
+{
+    const char *dot;
+    if (name == NULL) {
+        return 0;
+    }
+    dot = strrchr(name, '.');
+    if (dot == NULL) {
+        return 0;
+    }
+    return plat_pathcasecmp(dot, ".BMP") == 0
+        || plat_pathcasecmp(dot, ".PCX") == 0
+        || plat_pathcasecmp(dot, ".JPG") == 0
+        || plat_pathcasecmp(dot, ".JPEG") == 0
+        || plat_pathcasecmp(dot, ".PNG") == 0;
+}
+
+int
 fs_kind(const FolderEntry *e)
 {
     if (e == NULL) {

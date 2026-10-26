@@ -178,13 +178,7 @@ kind_icon(int root, int drive, int is_dir, const char *name)
         }
         return icon_disk();
     }
-    if (is_dir) {
-        return icon_folder();
-    }
-    if (fs_is_app_name(name)) {
-        return icon_program();
-    }
-    return icon_document();
+    return icon_for_name(is_dir, name);
 }
 
 static void

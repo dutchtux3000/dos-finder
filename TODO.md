@@ -370,8 +370,8 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       line all end in `editor_open_path`. A picture is not
       text, so it opens in a picture window instead. Match
       `.BMP`, `.PCX`, `.JPG`, `.JPEG`, and `.PNG` in any
-      case. Get Info says "Picture". The icon stays the
-      document icon.
+      case. Get Info says "Picture". The icon is already
+      `gfx/icons/image.png`.
 
       MGRX cannot load these. `GrLoadContextFromJpeg` and
       `GrLoadContextFromPng` are the `NOJPG_1` / `NOPNG_1`

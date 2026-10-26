@@ -889,12 +889,14 @@ ui_draw_picker(void)
             /* The row inverts only while the list owns the keys. */
             if (row == p->list_sel && p->focus == PICK_LIST) {
                 ui_fill_black(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
-                ui_icon_blit16(g.lx + 4, iy, (e->attr & FS_ATTR_DIR) ? icon_folder() : icon_document(), 1);
+                ui_icon_blit16(g.lx + 4, iy,
+                    icon_for_name(e->attr & FS_ATTR_DIR, e->label), 1);
                 ui_clip_push(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
                 ui_text_font(&GrFont_PC8x8, g.lx + 24, iy + 4, e->label, GrWhite(), GrBlack());
                 ui_clip_pop();
             } else {
-                ui_icon_blit16(g.lx + 4, iy, (e->attr & FS_ATTR_DIR) ? icon_folder() : icon_document(), 0);
+                ui_icon_blit16(g.lx + 4, iy,
+                    icon_for_name(e->attr & FS_ATTR_DIR, e->label), 0);
                 ui_clip_push(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
                 ui_text_font(&GrFont_PC8x8, g.lx + 24, iy + 4, e->label, GrBlack(), GrWhite());
                 ui_clip_pop();

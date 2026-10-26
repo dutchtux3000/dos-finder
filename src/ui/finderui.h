@@ -403,7 +403,11 @@ GrColor icons_ega(int index);
 const UiIcon *icon_folder(void);
 const UiIcon *icon_program(void);
 const UiIcon *icon_document(void);
+const UiIcon *icon_file(void);
+const UiIcon *icon_image(void);
 const UiIcon *icon_disk(void);
+/* Folder, program, picture, editable text, or a plain file. */
+const UiIcon *icon_for_name(int is_dir, const char *name);
 const UiIcon *icon_floppy(void);
 const UiIcon *icon_cdrom(void);
 const UiIcon *icon_trash(void);

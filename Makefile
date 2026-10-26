@@ -27,6 +27,8 @@ ICON_PNGS := \
 	$(ROOT)/gfx/icons/folder.png \
 	$(ROOT)/gfx/icons/program.png \
 	$(ROOT)/gfx/icons/document.png \
+	$(ROOT)/gfx/icons/file.png \
+	$(ROOT)/gfx/icons/image.png \
 	$(ROOT)/gfx/icons/disk.png \
 	$(ROOT)/gfx/icons/floppy.png \
 	$(ROOT)/gfx/icons/cdrom.png \

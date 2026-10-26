@@ -472,8 +472,8 @@ static void
 draw_widgets(UiWindow *w)
 {
     int cx, cy, cw, ch, x, y;
-    const UiIcon *icons[11];
-    const char *names[11];
+    const UiIcon *icons[13];
+    const char *names[13];
     int i;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
@@ -510,25 +510,29 @@ draw_widgets(UiWindow *w)
     names[1] = "Exe";
     icons[2] = icon_document();
     names[2] = "Doc";
-    icons[3] = icon_disk();
-    names[3] = "Hard";
-    icons[4] = icon_floppy();
-    names[4] = "Floppy";
-    icons[5] = icon_cdrom();
-    names[5] = "CD-ROM";
-    icons[6] = icon_trash();
-    names[6] = "Trash";
-    icons[7] = icon_alert();
-    names[7] = "Alert";
-    icons[8] = icon_info();
-    names[8] = "Info";
-    icons[9] = icon_error();
-    names[9] = "Error";
-    icons[10] = icon_finder();
-    names[10] = "Finder";
+    icons[3] = icon_file();
+    names[3] = "File";
+    icons[4] = icon_image();
+    names[4] = "Image";
+    icons[5] = icon_disk();
+    names[5] = "Hard";
+    icons[6] = icon_floppy();
+    names[6] = "Floppy";
+    icons[7] = icon_cdrom();
+    names[7] = "CD-ROM";
+    icons[8] = icon_trash();
+    names[8] = "Trash";
+    icons[9] = icon_alert();
+    names[9] = "Alert";
+    icons[10] = icon_info();
+    names[10] = "Info";
+    icons[11] = icon_error();
+    names[11] = "Error";
+    icons[12] = icon_finder();
+    names[12] = "Finder";
     y += 18;
-    for (i = 0; i < 11; i++) {
-        ui_icon_blit(x + i * 52, y, icons[i], i == 6);
+    for (i = 0; i < 13; i++) {
+        ui_icon_blit(x + i * 52, y, icons[i], icons[i] == icon_trash());
         ui_text_font(&GrFont_PC8x8, x + i * 52, y + 34, names[i],
                      GrBlack(), GrWhite());
         ui_icon_blit16(x + i * 52 + 8, y + 48, icons[i], 0);
@@ -559,7 +563,7 @@ open_widgets(void)
 {
     open_window(UI_WK_FOLDER, "Widgets",
                 48, UI_MENUBAR_H + 28, 360, 260,
-                draw_widgets, NULL, 600, 340, "buttons, icons, fills");
+                draw_widgets, NULL, 700, 340, "buttons, icons, fills");
 }
 
 static void

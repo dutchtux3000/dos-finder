@@ -1,5 +1,6 @@
 #include <mgrxcolr.h>
 #include "ui/finderui.h"
+#include "fs/fs.h"
 #include "icons_data.h"
 
 typedef char finder_icon_size_ok[
@@ -13,6 +14,12 @@ static const UiIcon ic_program = {
 };
 static const UiIcon ic_doc = {
     "document", finder_icon_document, finder_icon_document_16
+};
+static const UiIcon ic_file = {
+    "file", finder_icon_file, finder_icon_file_16
+};
+static const UiIcon ic_image = {
+    "image", finder_icon_image, finder_icon_image_16
 };
 static const UiIcon ic_disk = {
     "disk", finder_icon_disk, finder_icon_disk_16
@@ -104,7 +111,28 @@ icon_color(unsigned char pix, int invert)
 const UiIcon *icon_folder(void)       { return &ic_folder; }
 const UiIcon *icon_program(void)      { return &ic_program; }
 const UiIcon *icon_document(void)     { return &ic_doc; }
+const UiIcon *icon_file(void)         { return &ic_file; }
+const UiIcon *icon_image(void)        { return &ic_image; }
 const UiIcon *icon_disk(void)         { return &ic_disk; }
+
+const UiIcon *
+icon_for_name(int is_dir, const char *name)
+{
+    if (is_dir) {
+        return icon_folder();
+    }
+    if (fs_is_app_name(name)) {
+        return icon_program();
+    }
+    if (fs_is_image_name(name)) {
+        return icon_image();
+    }
+    if (fs_is_text_name(name)) {
+        return icon_document();
+    }
+    return icon_file();
+}
+
 const UiIcon *icon_floppy(void)       { return &ic_floppy; }
 const UiIcon *icon_cdrom(void)        { return &ic_cdrom; }
 const UiIcon *icon_trash(void)        { return &ic_trash; }

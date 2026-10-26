@@ -68,13 +68,7 @@ vol_icon(const Volume *v)
 static const UiIcon *
 ent_icon(const FolderEntry *e)
 {
-    if (e->attr & FS_ATTR_DIR) {
-        return icon_folder();
-    }
-    if (fs_is_app_name(e->label)) {
-        return icon_program();
-    }
-    return icon_document();
+    return icon_for_name(e->attr & FS_ATTR_DIR, e->label);
 }
 
 static int
