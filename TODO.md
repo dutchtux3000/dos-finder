@@ -365,12 +365,12 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       entry that does not fit in that seek alerts and is not
       opened. A `.ZIP` stored inside another archive stays a
       file. This library opens a real file, not an entry.
-- [ ] **View BMP, PCX, JPEG, and PNG pictures.** Double-click,
+- [ ] **View BMP, PCX, JPEG, PNG, and GIF pictures.** Double-click,
       File → Open, a desktop icon, and a path on the command
       line all end in `editor_open_path`. A picture is not
       text, so it opens in a picture window instead. Match
-      `.BMP`, `.PCX`, `.JPG`, `.JPEG`, and `.PNG` in any
-      case. Get Info says "Picture". The icon is already
+      `.BMP`, `.PCX`, `.JPG`, `.JPEG`, `.PNG`, and `.GIF` in
+      any case. Get Info says "Picture". The icon is already
       `gfx/icons/image.png`.
 
       MGRX cannot load these. `GrLoadContextFromJpeg` and
@@ -380,12 +380,14 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       removed from MGRX. There is no PCX loader. Leave that
       build as it is. Do not link libjpeg, libpng, or zlib.
 
-      JPEG and PNG come from
+      JPEG, PNG, BMP, and GIF come from
       [stb_image](https://github.com/nothings/stb) (MIT or
       public domain; keep the notice and name it in the
-      README). It inflates PNG itself. BMP comes from the
-      same file. PCX is not in stb_image. Decode PCX in
-      Finder: ZSoft, encoding 1 (RLE), 1-bit, 16-color
+      README). It inflates PNG itself. GIF is the first
+      frame. A transparent GIF pixel is alpha, composited
+      onto white the same way as PNG. PCX is not in
+      stb_image. Decode PCX in Finder: ZSoft, encoding 1
+      (RLE), 1-bit, 16-color
       planar, 8-bit with the 256-color palette after the
       `0x0C` marker, and 24-bit (3 planes). Compile the
       decoder as `-std=gnu11`. Finder stays `-std=gnu89`,
@@ -403,18 +405,37 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       on a white content area. Scroll when it is larger
       than the content. Composite alpha onto white.
 
+      Open a picture only when the screen already has 256
+      colors or more (`GrNumColors()` is at least 256:
+      256 colors, 16-bit, or 32-bit). The Settings choice
+      "16 colors" alerts and does not open the window. Do
+      not switch video mode to make a picture viewable.
+
       Map each pixel with `GrAllocColor` onto the mode
-      that is already up. Do not change the palette and
-      do not switch video mode. Icons and chrome use those
-      colors. A 16-color screen posterizes a photo. A
-      256-color or direct-color screen keeps more of it.
-      Show the wait cursor while decoding. If the picture
-      cannot be stored, or the file is not a picture of
-      that type, alert and do not open an empty window.
-      Animated PNG, JPEG 2000, and JPEG XL are out of
-      scope. A JPEG or BMP that stb_image rejects, or a
-      PCX with another encoding, uses that same alert.
-      The viewer does not save or edit the picture.
+      that is already up. Do not call `GrResetColors` or
+      `GrSetRGBcolorMode`, and do not install the file's
+      palette over the screen. In 256-color mode the 16
+      EGA colors stay allocated and keep their RGB. Those
+      are the colors `icons_ega` holds (`EGAR_*` in
+      `mgrxcolr.h`): black, blue, green, cyan, red,
+      magenta, brown, light gray, dark gray, light blue,
+      light green, light cyan, light red, light magenta,
+      yellow, and white. Icons, the desktop pattern, and
+      chrome that use them still paint those colors after
+      the picture is mapped. A picture pixel of one of
+      those RGBs uses that same entry. Other picture
+      colors use the remaining palette entries. When those
+      entries are full, use the closest color already in
+      the palette. 16-bit and 32-bit modes have no
+      palette; `GrAllocColor` is the pixel value. Show the
+      wait cursor while decoding. If the picture cannot
+      be stored, or the file is not a picture of that
+      type, alert and do not open an empty window.
+      Animated PNG, animated GIF past the first frame,
+      JPEG 2000, and JPEG XL are out of scope. A JPEG,
+      BMP, or GIF that stb_image rejects, or a PCX with
+      another encoding, uses that same alert. The viewer
+      does not save or edit the picture.
 - [ ] **FTP folders through libcurl.** Finder is local only
       (`docs/DESIGN.md`: no network, no TLS). Add an FTP
       folder with libcurl. curl still builds for this
