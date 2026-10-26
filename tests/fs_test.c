@@ -255,6 +255,23 @@ expect_fmt(const char *want, const char *got, const char *label)
 }
 
 static void
+test_fat_mtime(void)
+{
+    expect(fs_fat_mtime(0, 0) == 0, "blank FAT date stays unknown");
+    expect(fs_fat_mtime(33, 0) == 315532800ul, "1980-01-01");
+    expect(fs_fat_mtime(33, 1) == 315532802ul, "1980-01-01 00:00:02");
+    expect(fs_fat_mtime(93, 0) == 320630400ul, "1980-02-29");
+    expect(fs_fat_mtime(605, 0) == 0, "1981-02-29 is not a day");
+    expect(fs_fat_mtime(10333, 0) == 951782400ul, "2000-02-29");
+    expect(fs_fat_mtime(61533, 0) == 0, "2100-02-29 is not a day");
+    expect(fs_fat_mtime(159, 0) == 0, "1980-04-31 is not a day");
+    expect(fs_fat_mtime(1, 0) == 0, "month 0 is not a date");
+    expect(fs_fat_mtime(33, 63488u) == 0, "hour 31 is not a time");
+    expect(fs_fat_mtime(22062, 31936u) == 1673710680ul, "2023-01-14 15:38");
+    expect(fs_fat_mtime(10143, 49021u) == 946684798ul, "1999-12-31 23:59:58");
+}
+
+static void
 test_fit_path(void)
 {
     char buf[64];
@@ -1288,6 +1305,7 @@ main(void)
 
     test_fit_path();
     test_format_size();
+    test_fat_mtime();
     test_overwrite();
     test_attrs();
     test_io_notify();

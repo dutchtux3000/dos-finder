@@ -98,6 +98,10 @@ int  fs_volume_of(const char *logical);
 int  fs_desktop_path(char *out, int n);
 int  fs_ensure_desktop(void);
 int  fs_list_dir(const char *logical, FolderEntry *ents, int max, int *n);
+/* Packed DOS date and time as the UTC time the file list prints.
+ * date and time are the FAT words (year since 1980, seconds in steps of 2).
+ * A zero or invalid date is 0, which the list shows as "-". */
+unsigned long fs_fat_mtime(unsigned int date, unsigned int time);
 
 int  fs_join(char *out, int n, const char *dir, const char *name);
 int  fs_parent(const char *path, char *out, int n);

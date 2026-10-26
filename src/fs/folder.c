@@ -3,6 +3,10 @@
 #include <sys/stat.h>
 #include <dirent.h>
 #include <errno.h>
+#ifdef __DJGPP__
+#include <dir.h>
+#include <fcntl.h>
+#endif
 #include "fs/fs.h"
 #include "platform/plat.h"
 
@@ -98,14 +102,149 @@ fs_model_layout_xy(FolderModel *m, int pad, int cell_w, int cell_h, int content_
 }
 
 static int
+year_is_leap(unsigned int year)
+{
+    return (year % 4u) == 0u
+        && ((year % 100u) != 0u || (year % 400u) == 0u);
+}
+
+unsigned long
+fs_fat_mtime(unsigned int date, unsigned int time)
+{
+    static const int mdays[12] = {
+        31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
+    };
+    unsigned int year, month, day, hour, min, sec, y;
+    unsigned long days, clock, dim;
+
+    date &= 0xffffu;
+    time &= 0xffffu;
+    if (date == 0) {
+        return 0;
+    }
+    day = date & 31u;
+    month = (date >> 5) & 15u;
+    year = ((date >> 9) & 127u) + 1980u;
+    sec = (time & 31u) * 2u;
+    min = (time >> 5) & 63u;
+    hour = (time >> 11) & 31u;
+    if (month < 1u || month > 12u || hour > 23u || min > 59u) {
+        return 0;
+    }
+    dim = (unsigned long)mdays[month - 1u];
+    if (month == 2u && year_is_leap(year)) {
+        dim++;
+    }
+    if (day < 1u || (unsigned long)day > dim) {
+        return 0;
+    }
+    days = 0;
+    for (y = 1970u; y < year; y++) {
+        days += 365ul + (unsigned long)year_is_leap(y);
+    }
+    for (y = 1u; y < month; y++) {
+        dim = (unsigned long)mdays[y - 1u];
+        if (y == 2u && year_is_leap(year)) {
+            dim++;
+        }
+        days += dim;
+    }
+    days += (unsigned long)(day - 1u);
+    if (days > (unsigned long)-1 / 86400ul) {
+        return 0;
+    }
+    days *= 86400ul;
+    clock = (unsigned long)hour * 3600ul
+        + (unsigned long)min * 60ul
+        + (unsigned long)sec;
+    if (days > (unsigned long)-1 - clock) {
+        return 0;
+    }
+    return days + clock;
+}
+
+static int
+is_dot_or_dotdot(const char *name)
+{
+    return name[0] == '.' && (name[1] == '\0'
+        || (name[1] == '.' && name[2] == '\0'));
+}
+
+static void
+store_entry_name(FolderEntry *e, const char *name)
+{
+    int nl;
+
+    memset(e, 0, sizeof(*e));
+    nl = (int)strlen(name);
+    if (nl > 31) {
+        nl = 31;
+    }
+    memcpy(e->label, name, (size_t)nl);
+    e->label[nl] = '\0';
+    if (nl > 12) {
+        nl = 12;
+    }
+    memcpy(e->name83, name, (size_t)nl);
+    e->name83[nl] = '\0';
+}
+
+#ifdef __DJGPP__
+/* readdir lowercases an 8.3 name unless the volume preserves case. */
+static void
+fold_dos_name(char *name)
+{
+    char *p;
+
+    if (_preserve_fncase() || !_is_DOS83(name)) {
+        return;
+    }
+    for (p = name; *p != '\0'; p++) {
+        if (*p >= 'A' && *p <= 'Z') {
+            *p = (char)(*p + ('a' - 'A'));
+        }
+    }
+}
+
+/* An LFN search keeps a handle until FindNext reports the end.
+ * Stopping at 512 names has to close that handle. A short-name
+ * search has no handle. */
+static void
+dos_find_close(struct ffblk *ff)
+{
+    if (memcmp(ff->lfn_magic, "LFN32", 5) == 0 && ff->lfn_handle != 0) {
+        _lfn_find_close(ff->lfn_handle);
+        ff->lfn_handle = 0;
+    }
+}
+
+static int
+dos_find_spec(char *spec, int n, const char *host)
+{
+    int len, slash;
+
+    len = (int)strlen(host);
+    slash = (len == 0 || (host[len - 1] != '/' && host[len - 1] != '\\'));
+    if (len + slash + 3 >= n) {
+        return -1;
+    }
+    memcpy(spec, host, (size_t)len);
+    if (slash) {
+        spec[len++] = '/';
+    }
+    spec[len++] = '*';
+    spec[len++] = '.';
+    spec[len++] = '*';
+    spec[len] = '\0';
+    return 0;
+}
+#endif
+
+static int
 fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
 {
     char host[PLAT_PATH_N];
-    DIR *dp;
-    struct dirent *de;
-    struct stat st;
-    char child[FS_PATH_N], hchild[PLAT_PATH_N];
-    int err, n, trunc, nl;
+    int err, n, trunc;
 
     if (out_n) {
         *out_n = 0;
@@ -117,50 +256,91 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
     if (err != 0) {
         return err;
     }
-    dp = opendir(host);
-    if (dp == NULL) {
-        return errno ? errno : ENOENT;
-    }
     n = 0;
     trunc = 0;
-    while ((de = readdir(dp)) != NULL) {
-        if (de->d_name[0] == '.' && (de->d_name[1] == '\0'
-            || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
-            continue;
+#ifdef __DJGPP__
+    {
+        /* One FindFirst/FindNext. stat() starts a new FindFirst for
+         * every name, opens many files, and recounts every subdirectory.
+         * The attribute, size, and stamp are already in this record. */
+        struct ffblk ff;
+        char spec[PLAT_PATH_N + 8];
+        char shown[260];
+        int done;
+        int attr = FA_RDONLY | FA_HIDDEN | FA_SYSTEM | FA_DIREC | FA_ARCH;
+
+        if (dos_find_spec(spec, (int)sizeof(spec), host) != 0) {
+            return ENAMETOOLONG;
         }
-        if (n >= max) {
-            trunc = 1;
-            break;
-        }
-        if (fs_join(child, (int)sizeof(child), logical, de->d_name) != 0) {
-            continue;
-        }
-        memset(&ents[n], 0, sizeof(ents[n]));
-        nl = (int)strlen(de->d_name);
-        if (nl > 31) {
-            nl = 31;
-        }
-        memcpy(ents[n].label, de->d_name, (size_t)nl);
-        ents[n].label[nl] = '\0';
-        if (nl > 12) {
-            nl = 12;
-        }
-        memcpy(ents[n].name83, de->d_name, (size_t)nl);
-        ents[n].name83[nl] = '\0';
-        ents[n].attr = 0;
-        ents[n].size = 0;
-        ents[n].mtime = 0;
-        if (plat_host_path(child, hchild, (int)sizeof(hchild)) == 0
-            && stat(hchild, &st) == 0) {
-            if (S_ISDIR(st.st_mode)) {
-                ents[n].attr |= FS_ATTR_DIR;
+        memset(&ff, 0, sizeof(ff));
+        done = findfirst(spec, &ff, attr);
+        if (done) {
+            if (errno == ENMFILE) {
+                return 0;
             }
-            ents[n].size = (unsigned long)st.st_size;
-            ents[n].mtime = (unsigned long)st.st_mtime;
+            return errno ? errno : ENOENT;
         }
-        n++;
+        for (;;) {
+            if (ff.ff_name[0] != '\0' && !is_dot_or_dotdot(ff.ff_name)
+                && (ff.ff_attrib & FA_LABEL) == 0) {
+                if (n >= max) {
+                    trunc = 1;
+                    dos_find_close(&ff);
+                    break;
+                }
+                strncpy(shown, ff.ff_name, sizeof(shown) - 1);
+                shown[sizeof(shown) - 1] = '\0';
+                fold_dos_name(shown);
+                store_entry_name(&ents[n], shown);
+                if (ff.ff_attrib & FA_DIREC) {
+                    ents[n].attr |= FS_ATTR_DIR;
+                } else {
+                    ents[n].size = ff.ff_fsize;
+                }
+                ents[n].mtime = fs_fat_mtime(ff.ff_fdate, ff.ff_ftime);
+                n++;
+            }
+            if (findnext(&ff) != 0) {
+                break;
+            }
+        }
     }
-    closedir(dp);
+#else
+    {
+        DIR *dp;
+        struct dirent *de;
+        struct stat st;
+        char child[FS_PATH_N], hchild[PLAT_PATH_N];
+
+        dp = opendir(host);
+        if (dp == NULL) {
+            return errno ? errno : ENOENT;
+        }
+        while ((de = readdir(dp)) != NULL) {
+            if (is_dot_or_dotdot(de->d_name)) {
+                continue;
+            }
+            if (n >= max) {
+                trunc = 1;
+                break;
+            }
+            if (fs_join(child, (int)sizeof(child), logical, de->d_name) != 0) {
+                continue;
+            }
+            store_entry_name(&ents[n], de->d_name);
+            if (plat_host_path(child, hchild, (int)sizeof(hchild)) == 0
+                && stat(hchild, &st) == 0) {
+                if (S_ISDIR(st.st_mode)) {
+                    ents[n].attr |= FS_ATTR_DIR;
+                }
+                ents[n].size = (unsigned long)st.st_size;
+                ents[n].mtime = (unsigned long)st.st_mtime;
+            }
+            n++;
+        }
+        closedir(dp);
+    }
+#endif
     if (out_n) {
         *out_n = n;
     }

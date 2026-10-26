@@ -94,6 +94,12 @@ plat_init(void)
      * DJGPP's default hook raises SIGINT and exit() runs first.
      * Ctrl-Break is unchanged and still raises SIGINT. */
     __djgpp_set_ctrl_c(0);
+    /* A cleared bit makes stat() do that work. Finder does not need
+     * inodes, a magic-byte execute check, or a directory's byte size.
+     * Those read the file or rescan the directory. The root time stays
+     * on: Get Info shows it for a drive. */
+    _djstat_flags |= _STAT_INODE | _STAT_EXEC_MAGIC | _STAT_DIRSIZE
+        | _STAT_WRITEBIT;
 #endif
     return 0;
 }
