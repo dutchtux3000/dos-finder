@@ -77,3 +77,8 @@ MIT for DOS Finder source. See [LICENSE](LICENSE). Third-party libraries keep
 their own licenses: MGRX (LGPL) and CWSDPMI (GPL) must be named in the shipped
 About box and README. Screenshots under `docs/references/ui/` are visual
 references only — do not copy Apple ROM fonts, icons, or trademarks.
+
+Icons in `gfx/icons/` come from
+[Retro computer icons set (110 icons)](https://gdainti.itch.io/retro-computer-icons-set-110-icons)
+by gdainti, which includes the DOS Finder icon, and from
+[Canberra95](https://codeberg.org/irasponsible/canberra95) for some of the icons.
