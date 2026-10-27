@@ -226,6 +226,18 @@ editor_open_path(const char *logical)
     if (logical == NULL || logical[0] == '\0') {
         return -1;
     }
+    if (fs_zip_is_file(logical)) {
+        return app_open_folder(logical, 80, 60);
+    }
+    if (fs_zip_is_inside(logical)) {
+        if (fs_is_image_name(logical)) {
+            ui_error("DOS Finder cannot open a picture from inside a zip archive.");
+            return -1;
+        }
+        if (fs_is_dir(logical)) {
+            return app_open_folder(logical, 80, 60);
+        }
+    }
     if (fs_is_image_name(logical)) {
         return picture_open_path(logical);
     }

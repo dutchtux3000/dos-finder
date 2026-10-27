@@ -252,6 +252,7 @@ menus_build_finder(void)
     add_item(m, "New Folder", GrKey_Control_N, 'N', 0, CMD_NEW_FOLDER);
     add_item(m, "New text file", 0, 0, 0, CMD_NEW_DOC);
     add_item(m, "Open", GrKey_Control_O, 'O', 0, CMD_OPEN);
+    add_item(m, "Extract", 0, 0, 1, CMD_EXTRACT);
     add_item(m, "Print", 0, 0, 1, CMD_PRINT);
     add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
     add_sep(m);
@@ -610,6 +611,9 @@ menus_handle_command(int cmd)
         break;
     case CMD_MOVE_TO:
         app_copy_to(1);
+        break;
+    case CMD_EXTRACT:
+        app_extract_zips();
         break;
     case CMD_DELETE:
         app_delete_sel();

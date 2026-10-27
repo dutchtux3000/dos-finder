@@ -10,6 +10,11 @@
 #define FS_ERR_SELF     1002
 #define FS_ERR_TOOMANY  1003
 #define FS_ERR_BADNAME  1004
+#define FS_ERR_NOTZIP   1010
+#define FS_ERR_ZIPAES   1011
+#define FS_ERR_ZIPPASS  1012
+#define FS_ERR_ZIPSEEK  1013
+#define FS_ERR_ZIPMETHOD 1014
 /* Answers from FsHooks.overwrite. Cancel aborts the whole copy/move. */
 #define FS_OW_CANCEL    0
 #define FS_OW_REPLACE   1
@@ -54,6 +59,8 @@ typedef struct {
     int primary;
     int anchor;
     int truncated;
+    /* Last reload error. 0 when the list succeeded or was only truncated. */
+    int load_err;
 } FolderModel;
 
 typedef struct {
@@ -119,6 +126,8 @@ int  fs_is_text_name(const char *name);
 int  fs_is_app_name(const char *name);
 /* .BMP, .PCX, .JPG, .JPEG, .PNG, and .GIF, any case. */
 int  fs_is_image_name(const char *name);
+/* .ZIP, any case. A directory with that name is still a folder. */
+int  fs_is_zip_name(const char *name);
 int  fs_kind(const FolderEntry *e);
 
 FolderModel *fs_model_acquire(const char *logical);
@@ -147,5 +156,34 @@ int  fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHook
 int  fs_copy_as(char *const *srcs, int nsrc, const char *dest_dir,
                 char *const *dest_names, int move, FsHooks *hk);
 int  fs_delete(char *const *srcs, int nsrc, FsHooks *hk);
+
+/* A .ZIP file is a folder. Paths inside it are not host paths.
+ * fs_zip_is_file is the archive itself. fs_zip_is_inside is an entry.
+ * fs_zip_contains is either. A real directory named .ZIP is neither. */
+int  fs_zip_is_file(const char *logical);
+int  fs_zip_is_inside(const char *logical);
+int  fs_zip_contains(const char *logical);
+int  fs_zip_probe(const char *logical, int *encrypted);
+int  fs_zip_password_ok(const char *logical, const char *password);
+void fs_zip_set_password(const char *logical, const char *password);
+int  fs_zip_have_password(const char *logical);
+void fs_zip_retarget(const char *oldp, const char *newp);
+/* 0 when logical is an archive path. The title is NAME.ZIP or NAME.ZIP/path. */
+int  fs_zip_title(const char *logical, char *out, int n);
+int  fs_zip_stat(const char *logical, int *is_dir, unsigned long *size);
+int  fs_zip_read(const char *logical, void **out, unsigned long *len);
+int  fs_zip_write(const char *logical, const void *data, unsigned long len);
+int  fs_zip_writable(const char *logical);
+int  fs_zip_list(const char *logical, FolderEntry *ents, int max, int *out_n);
+int  fs_zip_op_needed(char *const *srcs, int nsrc, const char *dest);
+int  fs_zip_mkdir(const char *dir, const char *name);
+int  fs_zip_rename(const char *src, const char *new_name);
+int  fs_zip_copy(char *const *srcs, int nsrc, const char *dest_dir,
+                 char *const *dest_names, int move, FsHooks *hk);
+/* Create dest_dir/<name> (the archive name without .ZIP) and write every
+ * entry there. The archive file stays. An existing directory is reused.
+ * An existing file of that name is EEXIST and nothing is written. */
+int  fs_zip_extract(const char *archive, const char *dest_dir, FsHooks *hk);
+int  fs_zip_delete(char *const *srcs, int nsrc, FsHooks *hk);
 
 #endif

@@ -307,6 +307,20 @@ fs_is_image_name(const char *name)
 }
 
 int
+fs_is_zip_name(const char *name)
+{
+    const char *dot;
+    if (name == NULL) {
+        return 0;
+    }
+    dot = strrchr(name, '.');
+    if (dot == NULL) {
+        return 0;
+    }
+    return plat_pathcasecmp(dot, ".ZIP") == 0;
+}
+
+int
 fs_kind(const FolderEntry *e)
 {
     if (e == NULL) {

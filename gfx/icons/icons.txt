@@ -17,6 +17,7 @@ program.png      program
 document.png     document
 file.png         file
 image.png        image
+zip.png          zip
 disk.png         disk
 floppy.png       floppy
 cdrom.png        cdrom

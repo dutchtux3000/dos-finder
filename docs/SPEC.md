@@ -61,6 +61,7 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 - Duplicate: `NAME.001`…`999` (files and directories).
 - Rename: File → Rename… (Ctrl+R). **One** selected file or folder. Prompt dialog with an 8.3 name field (Cancel / Rename). Volumes, Trash, and the Desktop folder cannot be renamed. Existing dest name Alerts; does not overwrite.
 - Copy/move: **drag** onto a folder/volume/folder icon, File → Copy To… / Move To…, or Edit → Cut / Copy / Paste. No modifier: move same volume, copy across; Ctrl at drop forces copy. File Paste uses that same progress and Confirm. A copy pasted into the folder that already holds the items duplicates them (`NAME.001`).
+- Extract: File → Extract, directly under Open, creates a folder beside each selected `.ZIP` file, named from that zip without `.ZIP`, and writes every entry into it. The zip file stays. No destination dialog. The row is disabled unless a `.ZIP` file is selected.
 - Delete / drop on Trash: Confirm, then immediate recursive delete.
 - Progress: filename, counts, determinate bar, Cancel that actually aborts (leave completed dest; unlink partial file; do not delete unmoved sources).
 - Overwrite Confirm per name; Esc/Cancel aborts the **whole** op. No “Yes to all”.
@@ -80,7 +81,7 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 
 ## In-scope operations
 
-Open Folder/Drive, New Folder, New text file (empty untitled text document), Duplicate, Rename (one item, prompt), Copy (drag, Copy To…, or Edit → Copy/Paste), Move (drag, Move To…, or Edit → Cut/Paste), Delete (menu or Trash drop), list view, keyboard icon walking, Open/Save dialogs (PR13), view/edit text, About.
+Open Folder/Drive, New Folder, New text file (empty untitled text document), Duplicate, Rename (one item, prompt), Copy (drag, Copy To…, or Edit → Copy/Paste), Move (drag, Move To…, or Edit → Cut/Paste), Extract (new folder beside the selected zip), Delete (menu or Trash drop), list view, keyboard icon walking, Open/Save dialogs (PR13), view/edit text, About.
 
 ## Out-of-scope operations
 

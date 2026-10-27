@@ -23,6 +23,16 @@ fs_err_text(int err)
         return "This folder has too many items (showing 512).";
     case FS_ERR_BADNAME:
         return "That name is not valid.";
+    case FS_ERR_NOTZIP:
+        return "This file is not a zip archive.";
+    case FS_ERR_ZIPAES:
+        return "This zip archive uses encryption DOS Finder cannot open.";
+    case FS_ERR_ZIPPASS:
+        return "The password is not correct.";
+    case FS_ERR_ZIPSEEK:
+        return "This zip archive is too large to open.";
+    case FS_ERR_ZIPMETHOD:
+        return "This file uses compression DOS Finder cannot open.";
     case ENOENT:
         return "The item could not be found.";
     case EACCES:

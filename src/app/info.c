@@ -2,6 +2,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -216,6 +217,22 @@ count_dir(const char *logical, int *out)
     struct dirent *de;
     int n, e;
 
+    if (fs_zip_contains(logical)) {
+        FolderEntry *ents;
+        ents = (FolderEntry *)malloc((size_t)FS_MAX_ENTRIES * sizeof(FolderEntry));
+        if (ents == NULL) {
+            return ENOMEM;
+        }
+        e = fs_list_dir(logical, ents, FS_MAX_ENTRIES, &n);
+        free(ents);
+        if (e != 0 && e != FS_ERR_TOOMANY) {
+            return e;
+        }
+        if (out) {
+            *out = n;
+        }
+        return 0;
+    }
     e = plat_host_path(logical, host, (int)sizeof(host));
     if (e != 0) {
         return e;
@@ -326,6 +343,31 @@ fill_info(InfoWin *inf, const char *logical)
         }
         inf->show_attrs = 0;
         inf->attrs = 0;
+    } else if (fs_zip_is_inside(logical)) {
+        unsigned long zsize;
+        zsize = 0;
+        is_dir = 0;
+        e = fs_zip_stat(logical, &is_dir, &zsize);
+        if (e != 0) {
+            return e;
+        }
+        fs_basename(logical, inf->name, (int)sizeof(inf->name));
+        if (fs_parent(logical, parent, (int)sizeof(parent)) != 0) {
+            copy_text(inf->where, (int)sizeof(inf->where), "-");
+        } else if (path_is_root(parent)) {
+            fmt_vol_name(vol, letter, inf->where, (int)sizeof(inf->where));
+        } else {
+            copy_text(inf->where, (int)sizeof(inf->where), parent);
+        }
+        if (is_dir) {
+            fmt_folder_size(logical, inf->size_line, (int)sizeof(inf->size_line));
+        } else {
+            fs_format_size(zsize, inf->size_line, (int)sizeof(inf->size_line));
+        }
+        inf->show_attrs = 0;
+        inf->attrs = 0;
+        created = 0;
+        fmt_when(0, inf->modified, (int)sizeof(inf->modified));
     } else {
         e = plat_host_path(logical, host, (int)sizeof(host));
         if (e != 0) {

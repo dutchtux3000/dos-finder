@@ -21,6 +21,9 @@ static const UiIcon ic_file = {
 static const UiIcon ic_image = {
     "image", finder_icon_image, finder_icon_image_16
 };
+static const UiIcon ic_zip = {
+    "zip", finder_icon_zip, finder_icon_zip_16
+};
 static const UiIcon ic_disk = {
     "disk", finder_icon_disk, finder_icon_disk_16
 };
@@ -113,6 +116,7 @@ const UiIcon *icon_program(void)      { return &ic_program; }
 const UiIcon *icon_document(void)     { return &ic_doc; }
 const UiIcon *icon_file(void)         { return &ic_file; }
 const UiIcon *icon_image(void)        { return &ic_image; }
+const UiIcon *icon_zip(void)          { return &ic_zip; }
 const UiIcon *icon_disk(void)         { return &ic_disk; }
 
 const UiIcon *
@@ -126,6 +130,9 @@ icon_for_name(int is_dir, const char *name)
     }
     if (fs_is_image_name(name)) {
         return icon_image();
+    }
+    if (fs_is_zip_name(name)) {
+        return icon_zip();
     }
     if (fs_is_text_name(name)) {
         return icon_document();

@@ -29,6 +29,7 @@ ICON_PNGS := \
 	$(ROOT)/gfx/icons/document.png \
 	$(ROOT)/gfx/icons/file.png \
 	$(ROOT)/gfx/icons/image.png \
+	$(ROOT)/gfx/icons/zip.png \
 	$(ROOT)/gfx/icons/disk.png \
 	$(ROOT)/gfx/icons/floppy.png \
 	$(ROOT)/gfx/icons/cdrom.png \
@@ -81,6 +82,7 @@ APP_SRCS := \
 	src/fs/volume.c \
 	src/fs/folder.c \
 	src/fs/ops.c \
+	src/fs/zipfs.c \
 	src/platform/plat_common.c
 
 FS_TEST_SRCS := \
@@ -90,6 +92,7 @@ FS_TEST_SRCS := \
 	src/fs/volume.c \
 	src/fs/folder.c \
 	src/fs/ops.c \
+	src/fs/zipfs.c \
 	src/platform/plat_common.c \
 	src/platform/plat_linux.c
 
@@ -121,6 +124,7 @@ UITEST_SRCS := \
 	src/fs/volume.c \
 	src/fs/folder.c \
 	src/fs/ops.c \
+	src/fs/zipfs.c \
 	src/platform/plat_common.c \
 	src/platform/plat_clip.c
 
@@ -151,6 +155,7 @@ INSTALL_SRCS := \
 	src/fs/volume.c \
 	src/fs/folder.c \
 	src/fs/ops.c \
+	src/fs/zipfs.c \
 	src/platform/plat_common.c \
 	src/platform/plat_clip.c
 
@@ -165,6 +170,7 @@ INSTALL_TEST_SRCS := \
 	src/fs/volume.c \
 	src/fs/folder.c \
 	src/fs/ops.c \
+	src/fs/zipfs.c \
 	src/platform/plat_common.c \
 	src/platform/plat_linux.c
 
@@ -175,6 +181,16 @@ UITEST_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(UITEST_DOS_SRCS)
 INSTALL_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(INSTALL_LINUX_SRCS))
 INSTALL_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(INSTALL_DOS_SRCS))
 
+# kuba--/zip and miniz are C99. Finder stays gnu89 and does not include zip.h.
+ZIP_C11_FLAGS := $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11 \
+	-DZIP_HAVE_SYMLINK=0 -I$(ROOT)/third_party/zip
+# ZIP_HAVE_SYMLINK is 0, so the vendor file skips unistd.h and ftruncate
+# has no declaration. Do not edit the vendored sources for that.
+ZIP_VENDOR_FLAGS := -Wno-unused-function -Wno-unused-parameter -Wno-sign-compare \
+	-include unistd.h
+ZIP_LINUX_OBJS := $(ROOT)/build/linux/zip/zipio.o $(ROOT)/build/linux/zip/zip.o
+ZIP_DOS_OBJS   := $(ROOT)/build/dos/zip/zipio.o $(ROOT)/build/dos/zip/zip.o
+
 # dosroot/C is gitignored. This tracked file is copied next to the
 # program and onto the desktop when the application is built.
 WELCOME_SRC  := $(ROOT)/assets/WELCOME.TXT
@@ -183,7 +199,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 
 .PHONY: all bootstrap bootstrap-djgpp hello-linux hello-dos linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
-        test-install test-editor test-picture test-damage fix-icons \
+        test-install test-editor test-picture test-damage test-zip fix-icons \
         install install-dos \
         clean distclean
 
@@ -273,6 +289,26 @@ $(ROOT)/build/dos/picture/picload.o: src/picture/picload.c \
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(C11FLAGS) -MMD -MP -c $< -o $@
 
+$(ROOT)/build/linux/zip/zipio.o: src/zip/zipio.c src/zip/zipio.h \
+		$(ROOT)/third_party/zip/zip.h
+	mkdir -p $(dir $@)
+	$(CC) $(ZIP_C11_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+
+$(ROOT)/build/linux/zip/zip.o: $(ROOT)/third_party/zip/zip.c \
+		$(ROOT)/third_party/zip/zip.h $(ROOT)/third_party/zip/miniz.h
+	mkdir -p $(dir $@)
+	$(CC) $(ZIP_C11_FLAGS) $(ZIP_VENDOR_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+
+$(ROOT)/build/dos/zip/zipio.o: src/zip/zipio.c src/zip/zipio.h \
+		$(ROOT)/third_party/zip/zip.h
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(ZIP_C11_FLAGS) -MMD -MP -c $< -o $@
+
+$(ROOT)/build/dos/zip/zip.o: $(ROOT)/third_party/zip/zip.c \
+		$(ROOT)/third_party/zip/zip.h $(ROOT)/third_party/zip/miniz.h
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(ZIP_C11_FLAGS) $(ZIP_VENDOR_FLAGS) -MMD -MP -c $< -o $@
+
 $(ROOT)/build/linux/%.o: src/%.c
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
@@ -287,6 +323,8 @@ $(ROOT)/build/dos/%.o: src/%.c
 -include $(UITEST_DOS_OBJS:.o=.d)
 -include $(INSTALL_LINUX_OBJS:.o=.d)
 -include $(INSTALL_DOS_OBJS:.o=.d)
+-include $(ZIP_LINUX_OBJS:.o=.d)
+-include $(ZIP_DOS_OBJS:.o=.d)
 
 $(WELCOME_C): $(WELCOME_SRC)
 	mkdir -p $(dir $@)
@@ -296,32 +334,32 @@ $(WELCOME_DESK): $(WELCOME_SRC)
 	mkdir -p $(dir $@)
 	cp $(WELCOME_SRC) $@
 
-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LINUX_OBJS) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) \
+linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LINUX_OBJS) $(ZIP_LINUX_OBJS) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) $(ZIP_LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(DOS_OBJS) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
-	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) \
+dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(DOS_OBJS) $(ZIP_DOS_OBJS) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
+	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) $(ZIP_DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 
-$(ROOT)/bin/install-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(INSTALL_LINUX_OBJS)
-	$(CC) $(CFLAGS) -D__XWIN__ -o $@ $(INSTALL_LINUX_OBJS) \
+$(ROOT)/bin/install-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(INSTALL_LINUX_OBJS) $(ZIP_LINUX_OBJS)
+	$(CC) $(CFLAGS) -D__XWIN__ -o $@ $(INSTALL_LINUX_OBJS) $(ZIP_LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-$(ROOT)/bin/INSTALL.EXE: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(INSTALL_DOS_OBJS)
-	$(DJGPP_CC) $(CFLAGS) -o $@ $(INSTALL_DOS_OBJS) \
+$(ROOT)/bin/INSTALL.EXE: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(INSTALL_DOS_OBJS) $(ZIP_DOS_OBJS)
+	$(DJGPP_CC) $(CFLAGS) -o $@ $(INSTALL_DOS_OBJS) $(ZIP_DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 
 install: $(ROOT)/bin/install-linux
 
 install-dos: $(ROOT)/bin/INSTALL.EXE
 
-uitest: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UITEST_LINUX_OBJS)
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui-gallery $(UITEST_LINUX_OBJS) \
+uitest: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UITEST_LINUX_OBJS) $(ZIP_LINUX_OBJS)
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui-gallery $(UITEST_LINUX_OBJS) $(ZIP_LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UITEST_DOS_OBJS)
-	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/UITEST.EXE $(UITEST_DOS_OBJS) \
+uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UITEST_DOS_OBJS) $(ZIP_DOS_OBJS)
+	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/UITEST.EXE $(UITEST_DOS_OBJS) $(ZIP_DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 
 run-uitest: uitest
@@ -333,13 +371,27 @@ run-linux: linux
 run-dosbox: dos
 	$(ROOT)/scripts/run-dosbox.sh $(ARGS)
 
-test-fs: bin $(WELCOME_C) $(WELCOME_DESK)
-	$(CC) $(CFLAGS) -o $(ROOT)/bin/fs_test $(FS_TEST_SRCS)
+test-fs: bin $(WELCOME_C) $(WELCOME_DESK) $(ZIP_LINUX_OBJS)
+	$(CC) $(CFLAGS) -o $(ROOT)/bin/fs_test $(FS_TEST_SRCS) $(ZIP_LINUX_OBJS)
 	$(ROOT)/bin/fs_test
 
-test-install: bin
-	$(CC) $(CFLAGS) -o $(ROOT)/bin/install_test $(INSTALL_TEST_SRCS)
+test-install: bin $(ZIP_LINUX_OBJS)
+	$(CC) $(CFLAGS) -o $(ROOT)/bin/install_test $(INSTALL_TEST_SRCS) $(ZIP_LINUX_OBJS)
 	$(ROOT)/bin/install_test
+
+test-zip: bin $(ZIP_LINUX_OBJS)
+	$(CC) $(CFLAGS) -o $(ROOT)/bin/zip_test \
+		$(ROOT)/tests/zip_test.c \
+		$(ROOT)/src/fs/zipfs.c \
+		$(ROOT)/src/fs/error.c \
+		$(ROOT)/src/fs/path.c \
+		$(ROOT)/src/fs/volume.c \
+		$(ROOT)/src/fs/folder.c \
+		$(ROOT)/src/fs/ops.c \
+		$(ROOT)/src/platform/plat_common.c \
+		$(ROOT)/src/platform/plat_linux.c \
+		$(ZIP_LINUX_OBJS) -lm
+	$(ROOT)/bin/zip_test
 
 test-editor: bin
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_wrap_test \
@@ -362,7 +414,8 @@ test-damage: bin
 clean:
 	rm -f $(ROOT)/bin/finder-linux $(ROOT)/bin/finder-hello-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
-		$(ROOT)/bin/install_test $(ROOT)/bin/install-linux
+		$(ROOT)/bin/install_test $(ROOT)/bin/install-linux \
+		$(ROOT)/bin/zip_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE $(ROOT)/bin/HELLO.EXE
 	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos $(ROOT)/build/gen \

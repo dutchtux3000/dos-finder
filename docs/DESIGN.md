@@ -119,7 +119,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 21. **Icon drag-and-drop is a primary copy/move UI.** Press on an icon: if it was unselected, select it (and deselect others unless Shift) **first** (System 6). Move ≥ **4 px** before the press becomes `UI_TRACK_DRAG_ICON` rather than a click/marquee. Drop targets: desktop volume icon, desktop folder icon, folder-window **content**, folder **icon inside** a folder window, Trash, **empty desktop** (`DESKTOP` folder). Ghost: 1px XOR outline of the dragged icon(s). **No modifier:** move if source and dest are the **same volume letter**; copy if different letters. **Ctrl** held at drop: force copy. Drop on Trash: Confirm then delete. Drop on empty desktop: copy/move into `DESKTOP` (same-folder sources cancel; no reposition). See finderui tracking. **Amended with KD 29.**
 
-22. **File menu visual delta.** Screenshot match for menus is **chrome and metrics**, not item-for-item `Menu.png`. v1 File menu keeps Mac order for the rows we ship (New Folder, New text file, Open, Print disabled, Close, Get Info, Duplicate, Rename…) and **appends** Copy To…, Move To…, Delete… at the bottom. Put Away is omitted. Eject is omitted from the Special menu. Get Privileges / Page Setup / Print Catalog are **omitted** (not disabled stubs) so the pulldown is shorter than the PNG. Get Info is a modeless Info window (icon, name, Kind, Size, Where, Created, Modified, and a File attributes group). Version and the comment box are omitted. **New text file** opens an empty untitled text document in the editor. Ctrl+N stays New Folder. **Quit** is required on DOS (classic Finder had none): it lives on the Apple menu under About, with a separator above, and Confirm (Cancel / Quit) before exit.
+22. **File menu visual delta.** Screenshot match for menus is **chrome and metrics**, not item-for-item `Menu.png`. v1 File menu keeps Mac order for the rows we ship (New Folder, New text file, Open, Print disabled, Close, Get Info, Duplicate, Rename…) and **appends** Copy To…, Move To…, Delete… at the bottom. **Extract** sits under Open and is disabled unless a `.ZIP` file is selected. Put Away is omitted. Eject is omitted from the Special menu. Get Privileges / Page Setup / Print Catalog are **omitted** (not disabled stubs) so the pulldown is shorter than the PNG. Get Info is a modeless Info window (icon, name, Kind, Size, Where, Created, Modified, and a File attributes group). Version and the comment box are omitted. **New text file** opens an empty untitled text document in the editor. Ctrl+N stays New Folder. **Quit** is required on DOS (classic Finder had none): it lives on the Apple menu under About, with a separator above, and Confirm (Cancel / Quit) before exit.
 
 23. **Editor text is 8-bit.** Storage, files, and `GrDrawString` use `GR_BYTE_TEXT` as **CP437** on DOS and **CP437** (same byte values) on Linux. `GREV_KEY` bytes `0x20–0x7E` insert as-is. Bytes `0x01–0x1F` except Tab/Enter are ignored. On Linux, if `p2` indicates a multi-byte UTF-8 key (`nbytes > 1`), **drop** the key (do not insert a UTF-8 fragment). High bytes `0x80–0xFF` from a single-byte key event are stored as that byte (box-drawing / CP437). No locale recode in v1. Clipboard uses `GR_BYTE_TEXT` with the same policy.
 
@@ -688,7 +688,7 @@ typedef struct {
 
 Blit plots each opaque pixel. Selection remaps every EGA color to its complement (brown pairs with light blue; the other pairs are exact RGB inverses) and leaves transparent pixels transparent. The label still inverts to a black lozenge.
 
-Original art, not Apple `ICN#`: folder, executable (`program.png`, a program window; `.EXE` / `.COM` / `.BAT`), document (`document.png` for editable text: `.TXT`, `.MD`, `.C`, `.H`), plain file (`file.png` for every other file), picture (`image.png` for `.BMP`, `.PCX`, `.JPG`, `.JPEG`, `.PNG`), hard disk (`disk.png`), floppy (`floppy.png`), CD-ROM drive (`cdrom.png`), trash, alert (`alert.png`, the question mark on Confirm and Prompt), information (`info.png`), error (`error.png`), and the DF program icon (`finder.png`).
+Original art, not Apple `ICN#`: folder, executable (`program.png`, a program window; `.EXE` / `.COM` / `.BAT`), document (`document.png` for editable text: `.TXT`, `.MD`, `.C`, `.H`), plain file (`file.png` for every other file), picture (`image.png` for `.BMP`, `.PCX`, `.JPG`, `.JPEG`, `.PNG`), zip archive (`zip.png` for `.ZIP`), hard disk (`disk.png`), floppy (`floppy.png`), CD-ROM drive (`cdrom.png`), trash, alert (`alert.png`, the question mark on Confirm and Prompt), information (`info.png`), error (`error.png`), and the DF program icon (`finder.png`).
 
 Desktop layout (`Desktop.png` homage, live contents): a **right column**, top to bottom: present volume icons, then `DESKTOP` folder items (folders first, then name), Trash at the **bottom** of the rightmost column (Trash y is `UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`). Overflow wraps to a new column to the left. Labels centered under icons, black text, directory-entry names (8.3).
 
@@ -900,7 +900,7 @@ All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, 
 **Open / Save** (`UiFilePicker`): `UI_PICKER_W` × `UI_PICKER_H` (Save +40 px).
 
 - **Directory control (accepted visual delta vs `Open Dialog.png` path popup):** a  button `UI_PICKER_DIRBTN_W` × `UI_PICKER_DIRBTN_H` showing the folder icon + current directory **name** (not the full path). Click = `chdir ..` (walk to parent). Root of a volume: beep, stay. A later PR may restore the true popup menu of ancestors.
-- Scrolling file list, row `UI_PICKER_LIST_H`. Folders use the folder icon. Editable text uses the document icon, pictures use the image icon, and every other file uses the plain file icon. A click selects the row. A double-click on a folder opens it and leaves the dialog up. A double-click on a file opens it, or in Save fills the name. In choose-folder, the Open button confirms the folder on screen.
+- Scrolling file list, row `UI_PICKER_LIST_H`. Folders use the folder icon. Editable text uses the document icon, pictures use the image icon, a `.ZIP` file uses the zip icon, and every other file uses the plain file icon. A click selects the row. A double-click on a folder opens it and leaves the dialog up. A double-click on a file opens it, or in Save fills the name. In choose-folder, the Open button confirms the folder on screen.
 - Right column buttons, top to bottom: **Eject** (always disabled), **Drive** (cycles volumes), then a gap, **Open** or **Save**, **Cancel**. The ring follows keyboard focus. While the Save name is focused, the ring stays on Save.
 - Save: label “Save this document as:” + `UiTextField` (`UI_FIELD_H`, inverted when focused, 8.3 `maxlen=12`).
 - One control owns the keys. The order is the directory button, the file list, the filename field on Save, Eject, Drive, Open or Save, and Cancel, then it wraps. An empty list is skipped. Tab moves along the chain. On a button, Right and Down also move next, and Left, Up, and Shift+Tab move back. The list keeps Up, Down, Page, Home, and End. The filename field keeps Left, Right, Home, End, and Up and Down. Return runs the focused button. Return in the filename field still saves. Return on a folder in the list opens that folder and leaves the dialog up. In choose-folder, Return on Open confirms the folder on screen. A click only selects; a double-click opens. Return on a selected file in Open still opens it. Save opens on the filename field. Open and choose-folder open on the list when it has rows.
@@ -1022,7 +1022,7 @@ Press on an icon (desktop or folder window):
    - Otherwise `UI_DROP_NONE` (no invert; release = cancel). Desktop **file** icons are not drop targets.
 5. Drop on a target that is **inside the source selection** (folder onto itself) → Alert “Cannot copy a folder into itself.”
 6. **Move vs copy** (Key Decision 21): no modifier → **move** if `src_volume == dest_volume`, else **copy**. Ctrl at drop → force copy. Drop on Trash → delete (Confirm), never copy. Drop on empty desktop → dest is `DESKTOP`; if every source already lives there, cancel.
-7. File → **Copy To…** / **Move To…** are the non-drag commands (Open dialog in choose-folder mode). Edit → **Cut / Copy / Paste** (Ctrl+X / Ctrl+C / Ctrl+V) remember the selected files and folders. Paste writes into the front folder, or into `DESKTOP` when the desktop is front.
+7. File → **Copy To…** / **Move To…** are the non-drag commands (Open dialog in choose-folder mode). File → **Extract** (under Open; disabled unless a `.ZIP` file is selected) creates a folder beside each selected `.ZIP` file, named from that zip without `.ZIP`, and writes every entry into it. It does not ask for a destination. Edit → **Cut / Copy / Paste** (Ctrl+X / Ctrl+C / Ctrl+V) remember the selected files and folders. Paste writes into the front folder, or into `DESKTOP` when the desktop is front.
 
 Info strip format (Files Window.png):
 
@@ -1111,6 +1111,7 @@ All ops go through `src/fs/ops.c`. They never call `system("copy …")`.
 | Rename | `rename` same directory | File → Rename… (Ctrl+R). One item. Prompt, 8.3. No overwrite. |
 | Copy | recursive | **Drag** onto a folder window / volume / folder icon, File → Copy To…, **or** Edit → Copy then Paste. |
 | Move | `rename` if same volume; else copy+delete | Drag, File → Move To…, **or** Edit → Cut then Paste (one Paste). Same-volume default for unmodified drag. |
+| Extract | new folder beside the zip | File → Extract, under Open. Disabled unless a `.ZIP` file is selected. Folder name is the zip name without `.ZIP`. Every entry goes in that folder. The zip file stays. |
 | Delete | recursive unlink/rmdir | Confirm first. Drag to Trash is the same op. A folder window on a removed folder, or on a folder inside it, closes through the close path so the model is released. Other folder windows stay open. Cancel closes only folders already removed. |
 
 **Conflict policy:** before overwriting an existing dest name, Confirm: `An item named "FOO.TXT" already exists. Replace it?` Buttons: Cancel (abort entire op), OK (replace this one). v1 has **no** “Yes to all”. Replacing a folder merges names and confirms per file.
@@ -1120,7 +1121,7 @@ All ops go through `src/fs/ops.c`. They never call `system("copy …")`.
 1. Pre-scan the source list **including directories**: count files, count dirs, sum file bytes, detect cycles (`dest` is inside `src` → Alert “Cannot copy a folder into itself.”). Empty directories are entries with `n_total` credit of 1 and 0 bytes.
 2. Open Progress modal: bar 0%, filename `""`, Cancel enabled. `total` = byte sum if > 0, else `n_total` (so a tree of empty dirs still moves the bar).
 3. Walk dirs first (create dest dir even if empty), then files. File copy: 32 KiB `read`/`write` (`ops.c` POSIX I/O). After each chunk: update `done`, pump **`GrEventRead` until `GREV_NULL` plus `GrEventCheck`** — not `GrEventWait` (no timeout in MGRX 1.5.1). Handle Progress Cancel. Ignore `GREV_WMEND` during the op except as Cancel.
-4. **Cancel:** stop; **leave completed dest items**; `unlink` the **partial current file**; do **not** delete destination items already fully copied; for **move**, do **not** delete source items not yet moved (already-moved sources are already gone). Alert “Copy was cancelled.” (or Move/Delete).
+4. **Cancel:** stop; **leave completed dest items**; `unlink` the **partial current file**; do **not** delete destination items already fully copied; for **move**, do **not** delete source items not yet moved (already-moved sources are already gone). Alert “Copy was cancelled.” (or Move/Delete/Extract).
 5. On disk full (`ENOSPC`): abort, Alert; same partial-file cleanup.
 6. Close Progress.
 
@@ -1176,6 +1177,13 @@ This is one algorithm — not a mix of `COPYOF~1` and `FILE.001`. Save As uses t
 | Name looks binary (NUL in first 512 bytes) | **Do not open.** Alert “This file does not look like text.” |
 | `.EXE`/`.COM`/`.BAT` | v1: do **not** spawn. Alert “DOS Finder cannot run programs yet.” |
 | Trash | v1: no-op or Alert “Trash is empty.” |
+| `.ZIP` file, any case | Folder window. A real directory whose name ends in `.ZIP` stays a folder. The file uses `zip.png`. |
+| Folder inside a zip | Next level of that archive |
+| Text file inside a zip | Editor. Save writes that entry back. |
+| Picture inside a zip | **Do not open.** Error “DOS Finder cannot open a picture from inside a zip archive.” |
+| `.ZIP` stored inside another archive | File. It is not opened as a folder. |
+
+A `.ZIP` file opens as one directory level. The window title is the archive name, then the path inside it (`FOO.ZIP`, or `FOO.ZIP/SUB`). An entry `dir/file.txt` shows a `dir` folder even when the archive has no separate directory entry. An empty archive is an empty folder. A file that is not a zip archive does not open a window. Copy, move, delete, rename, and New Folder change the archive. File → Extract creates a folder next to the zip, named from the file without `.ZIP` (`GAME.ZIP` becomes `GAME`), and writes every entry into that folder. The zip file stays. An existing folder of that name is reused. An existing file of that name is refused and nothing is written. A traditional PKWARE password is asked once with the existing name prompt (`Password:`) and kept for the session. WinZip AES, and an archive or entry that does not fit a signed 32-bit seek, are refused and the file is left unchanged. Stored, deflate, PKZIP shrink (method 1), and PKZIP implode (method 6, used by many DOS-era archives) are read. Any other compression method is refused and the archive is left unchanged.
 
 ### Error mapping (`src/fs/error.c`)
 
@@ -1192,6 +1200,11 @@ This is one algorithm — not a mix of `COPYOF~1` and `FILE.001`. Save As uses t
 | `ENOMEM` | “There is not enough memory.” |
 | `EINVAL` / `ENODEV` | “That disk is not available.” |
 | `FS_ERR_SANDBOX` | “That item is not in the virtual DOS disk.” |
+| `FS_ERR_NOTZIP` | “This file is not a zip archive.” |
+| `FS_ERR_ZIPAES` | “This zip archive uses encryption DOS Finder cannot open.” |
+| `FS_ERR_ZIPPASS` | “The password is not correct.” |
+| `FS_ERR_ZIPSEEK` | “This zip archive is too large to open.” |
+| `FS_ERR_ZIPMETHOD` | “This file uses compression DOS Finder cannot open.” |
 | other | “Could not complete the operation.” + numeric `errno` in the log |
 
 Always one OK button (Alert). Do not dump raw `strerror` as the only copy; it can be used as a second line.
@@ -1364,7 +1377,7 @@ One `malloc(cap)` for the buffer. Recalloc on growth doubling, up to the cap. **
 
 Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 
-**Visual delta (Key Decision 22):** chrome/metrics match `Menu.png`; the item list is Mac-ordered for rows we ship, with DOS extras (Rename… after Duplicate; Copy To… / Move To… / Delete… **appended**), and Get Privileges / Page Setup / Print Catalog **omitted**. Get Info is a modeless Info window. Quit is on the Apple menu, not File.
+**Visual delta (Key Decision 22):** chrome/metrics match `Menu.png`; the item list is Mac-ordered for rows we ship, with DOS extras (Extract under Open, disabled unless a `.ZIP` file is selected; Rename… after Duplicate; Copy To… / Move To… / Delete… **appended**), and Get Privileges / Page Setup / Print Catalog **omitted**. Get Info is a modeless Info window. Quit is on the Apple menu, not File.
 
 ### Apple menu (left glyph)
 
@@ -1381,6 +1394,7 @@ Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 | New Folder | Ctrl+N | implemented |
 | New text file | | opens an empty untitled text document (`editor_new_untitled`) |
 | Open | Ctrl+O | implemented (selection or Open dialog if none) |
+| Extract | | under Open. Disabled unless a `.ZIP` file is selected. Creates a folder beside each selected `.ZIP` (name without `.ZIP`) and writes every entry into it. No folder picker. The zip stays. Extra vs Mac. |
 | Print | | **disabled** |
 | Close | Ctrl+W | close front window |
 | separator | | |
@@ -1742,6 +1756,7 @@ Step 3 is **live `FolderModel`**.
 - **CWSDPMI r7:** GPL-2 with a binary-redistribution exception if `CWSDPMI.EXE` is unmodified (except `CWSPARAM`) and the user is told they can get source. Primary zip: Delorie `csdpmi7b.zip`; source: `csdpmi7s.zip`. Second mirror: ibiblio FreeDOS `cwsdpmi` tree. Author page https://sandmann.dotster.com/cwsdpmi/ is a fallback index (do not pin a zip path there). Bundle the unmodified EXE; mention it in README.
 - **Apple:** Screenshots in `docs/references/ui/` are **visual references only**, not redistributable product art. Do not copy Apple ROM icons (`ICN#`), Chicago/Geneva/Monaco bitmaps, or the Apple logo trademark. Draw original icons (`gfx/icons/`, 16-color VGA). Do not name the product “Macintosh Finder” or “Mac OS”. Homage chrome (striped title bars, checkerboard desktop) is a look-and-feel recreation, not a license to use Apple marks.
 - **Our code:** MIT. Static LGPL MGRX still requires naming MGRX and (on Linux) relink materials; the DOS binary exception still applies. Libraries are not relicensed.
+- **kuba--/zip v0.3.15:** MIT. Vendored as `third_party/zip/zip.h`, `zip.c`, and `LICENSE.txt`. **miniz 3.1.2** (public domain) is the `miniz.h` in that directory. Name both in the README. Do not relicense them.
 
 ---
 

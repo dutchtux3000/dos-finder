@@ -472,8 +472,8 @@ static void
 draw_widgets(UiWindow *w)
 {
     int cx, cy, cw, ch, x, y;
-    const UiIcon *icons[13];
-    const char *names[13];
+    const UiIcon *icons[14];
+    const char *names[14];
     int i;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
@@ -514,24 +514,26 @@ draw_widgets(UiWindow *w)
     names[3] = "File";
     icons[4] = icon_image();
     names[4] = "Image";
-    icons[5] = icon_disk();
-    names[5] = "Hard";
-    icons[6] = icon_floppy();
-    names[6] = "Floppy";
-    icons[7] = icon_cdrom();
-    names[7] = "CD-ROM";
-    icons[8] = icon_trash();
-    names[8] = "Trash";
-    icons[9] = icon_alert();
-    names[9] = "Alert";
-    icons[10] = icon_info();
-    names[10] = "Info";
-    icons[11] = icon_error();
-    names[11] = "Error";
-    icons[12] = icon_finder();
-    names[12] = "Finder";
+    icons[5] = icon_zip();
+    names[5] = "Zip";
+    icons[6] = icon_disk();
+    names[6] = "Hard";
+    icons[7] = icon_floppy();
+    names[7] = "Floppy";
+    icons[8] = icon_cdrom();
+    names[8] = "CD-ROM";
+    icons[9] = icon_trash();
+    names[9] = "Trash";
+    icons[10] = icon_alert();
+    names[10] = "Alert";
+    icons[11] = icon_info();
+    names[11] = "Info";
+    icons[12] = icon_error();
+    names[12] = "Error";
+    icons[13] = icon_finder();
+    names[13] = "Finder";
     y += 18;
-    for (i = 0; i < 13; i++) {
+    for (i = 0; i < 14; i++) {
         ui_icon_blit(x + i * 52, y, icons[i], icons[i] == icon_trash());
         ui_text_font(&GrFont_PC8x8, x + i * 52, y + 34, names[i],
                      GrBlack(), GrWhite());
@@ -563,7 +565,7 @@ open_widgets(void)
 {
     open_window(UI_WK_FOLDER, "Widgets",
                 48, UI_MENUBAR_H + 28, 360, 260,
-                draw_widgets, NULL, 700, 340, "buttons, icons, fills");
+                draw_widgets, NULL, 760, 340, "buttons, icons, fills");
 }
 
 static void

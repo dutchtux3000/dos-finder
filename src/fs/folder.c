@@ -254,6 +254,9 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
     if (logical == NULL || ents == NULL || max < 0) {
         return -1;
     }
+    if (fs_zip_contains(logical)) {
+        return fs_zip_list(logical, ents, max, out_n);
+    }
     err = plat_host_path(logical, host, (int)sizeof(host));
     if (err != 0) {
         return err;
@@ -415,9 +418,11 @@ fs_model_reload(FolderModel *m)
     if (m == NULL) {
         return -1;
     }
+    m->load_err = 0;
     err = fill_dir_ents(m->path, m->ents, FS_MAX_ENTRIES, &n);
     letter = fs_volume_of(m->path);
     if (err != 0 && err != FS_ERR_TOOMANY) {
+        m->load_err = err;
         m->n = 0;
         /* The drive itself did not list: no disc. A missing folder
          * inside a disc that is already open leaves the size alone. */
@@ -547,6 +552,9 @@ fs_exists(const char *logical)
 {
     char host[PLAT_PATH_N];
     struct stat st;
+    if (fs_zip_is_inside(logical)) {
+        return fs_zip_stat(logical, NULL, NULL) == 0;
+    }
     if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
         return 0;
     }
@@ -558,6 +566,15 @@ fs_is_dir(const char *logical)
 {
     char host[PLAT_PATH_N];
     struct stat st;
+    int zip_dir;
+
+    if (fs_zip_is_inside(logical)) {
+        zip_dir = 0;
+        if (fs_zip_stat(logical, &zip_dir, NULL) != 0) {
+            return 0;
+        }
+        return zip_dir;
+    }
     if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
         return 0;
     }

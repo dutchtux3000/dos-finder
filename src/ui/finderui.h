@@ -406,8 +406,9 @@ const UiIcon *icon_program(void);
 const UiIcon *icon_document(void);
 const UiIcon *icon_file(void);
 const UiIcon *icon_image(void);
+const UiIcon *icon_zip(void);
 const UiIcon *icon_disk(void);
-/* Folder, program, picture, editable text, or a plain file. */
+/* Folder, program, picture, zip archive, editable text, or a plain file. */
 const UiIcon *icon_for_name(int is_dir, const char *name);
 const UiIcon *icon_floppy(void);
 const UiIcon *icon_cdrom(void);

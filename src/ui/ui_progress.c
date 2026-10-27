@@ -130,6 +130,9 @@ progress_verb(const UiProgress *p)
     if (strcmp(p->title, "Delete") == 0) {
         return "Deleting";
     }
+    if (strcmp(p->title, "Extract") == 0) {
+        return "Extracting";
+    }
     return "Copying";
 }
 

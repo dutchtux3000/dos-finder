@@ -584,7 +584,7 @@ retarget_open_items(const char *oldp, const char *newp)
         if (w->kind == UI_WK_FOLDER) {
             m = (FolderModel *)w->model;
             rewrite_if_under(m->path, FS_PATH_N, oldp, newp);
-            fs_basename(m->path, m->title, (int)sizeof(m->title));
+            app_folder_title(m->path, m->title, (int)sizeof(m->title));
             n = (int)strlen(m->title);
             if (n > UI_TITLE_N - 1) {
                 n = UI_TITLE_N - 1;
@@ -833,6 +833,58 @@ app_copy_to(int move)
     app_refresh_folders();
 }
 
+void
+app_extract_zips(void)
+{
+    char *srcs[64];
+    char parent[FS_PATH_N];
+    int n, i, nz, e;
+    FsHooks h;
+
+    n = collect_sel(srcs, 64);
+    nz = 0;
+    for (i = 0; i < n; i++) {
+        if (srcs[i] != NULL && fs_zip_is_file(srcs[i])) {
+            nz++;
+        }
+    }
+    if (nz <= 0) {
+        if (front_folder() == NULL && desk_has_volume_sel()) {
+            ui_error("Cannot extract a disk.");
+        } else {
+            ui_alert("Select a zip file.");
+        }
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        if (srcs[i] == NULL || !fs_zip_is_file(srcs[i])) {
+            continue;
+        }
+        if (app_zip_prepare(srcs[i]) != 0) {
+            app_refresh_folders();
+            return;
+        }
+        if (fs_parent(srcs[i], parent, (int)sizeof(parent)) != 0) {
+            ui_error("That name is too long.");
+            app_refresh_folders();
+            return;
+        }
+        h = hooks();
+        e = fs_zip_extract(srcs[i], parent, &h);
+        if (e == FS_ERR_CANCEL) {
+            ui_alert("Extract was cancelled.");
+            app_refresh_folders();
+            return;
+        }
+        if (e != 0) {
+            ui_error(fs_err_text(e));
+            app_refresh_folders();
+            return;
+        }
+    }
+    app_refresh_folders();
+}
+
 static int
 desk_is_front(void)
 {
@@ -883,6 +935,62 @@ front_copyable(int *volumes)
         n++;
     }
     return n;
+}
+
+/* A selected host file whose name ends .ZIP. A folder of that name,
+ * and a .ZIP entry inside an open archive, do not count. */
+static int
+front_has_zip_sel(void)
+{
+    FolderModel *m;
+    UiState *ui;
+    int i, saw;
+
+    ui = ui_get();
+    /* Same selection Extract acts on. */
+    if (ui->tracking == UI_TRACK_DRAG_ICON && ui->drag_from >= 0) {
+        m = folder_at(ui->drag_from);
+    } else if (ui->tracking == UI_TRACK_DRAG_ICON && ui->drag_from == -1) {
+        m = NULL;
+    } else if (desk_has_file_sel()) {
+        m = NULL;
+    } else {
+        m = front_folder();
+    }
+    if (m) {
+        saw = 0;
+        for (i = 0; i < m->n; i++) {
+            if (!m->ents[i].selected) {
+                continue;
+            }
+            if (m->ents[i].attr & FS_ATTR_DIR) {
+                continue;
+            }
+            if (fs_is_zip_name(m->ents[i].label)) {
+                saw = 1;
+                break;
+            }
+        }
+        if (!saw) {
+            return 0;
+        }
+        /* The window is the archive, so those names are entries. */
+        if (fs_zip_contains(m->path)) {
+            return 0;
+        }
+        return 1;
+    }
+    for (i = 0; i < ui->ndesk; i++) {
+        if (!ui->desk[i].selected || ui->desk[i].is_folder
+            || ui->desk[i].volume || ui->desk[i].is_trash
+            || ui->desk[i].path[0] == '\0') {
+            continue;
+        }
+        if (fs_is_zip_name(ui->desk[i].path)) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static void
@@ -1278,15 +1386,22 @@ app_sync_menus(void)
 {
     UiState *ui;
     FolderModel *m;
-    int i, j, files, vols, paste_on;
+    int i, j, files, vols, paste_on, zip_on;
     UiMenu *vm;
     ui = ui_get();
     m = front_folder();
     files = front_copyable(&vols);
     paste_on = (g_file_clip_n > 0 && (m != NULL || desk_is_front()));
+    zip_on = front_has_zip_sel();
     for (i = 0; i < ui->nmenus; i++) {
         vm = &ui->menus[i];
-        if (strcmp(vm->title, "View") == 0) {
+        if (strcmp(vm->title, "File") == 0) {
+            for (j = 0; j < vm->nitems; j++) {
+                if (vm->items[j].command == CMD_EXTRACT) {
+                    vm->items[j].disabled = !zip_on;
+                }
+            }
+        } else if (strcmp(vm->title, "View") == 0) {
             for (j = 0; j < vm->nitems; j++) {
                 if (vm->items[j].command == CMD_VIEW_ICON) {
                     vm->items[j].disabled = 0;

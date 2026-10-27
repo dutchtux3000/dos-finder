@@ -776,12 +776,64 @@ app_refresh_volume_chrome(const char *logical)
     app_info_refresh_volume(letter);
 }
 
+void
+app_folder_title(const char *logical, char *out, int n)
+{
+    if (out == NULL || n < 2) {
+        return;
+    }
+    out[0] = '\0';
+    if (fs_zip_title(logical, out, n) == 0) {
+        return;
+    }
+    fs_basename(logical, out, n);
+    if (out[0] == '\0' || (out[1] == ':' && out[2] == '\0')) {
+        strncpy(out, logical != NULL ? logical : "", (size_t)n - 1);
+        out[n - 1] = '\0';
+    }
+}
+
+/* Ask once per archive. Cancel returns -1 and does not alert.
+ * A wrong password alerts and does not open a window. */
+int
+app_zip_prepare(const char *logical)
+{
+    char pass[16];
+    int enc, st;
+
+    if (!fs_zip_contains(logical)) {
+        return 0;
+    }
+    if (fs_zip_have_password(logical)) {
+        return 0;
+    }
+    enc = 0;
+    st = fs_zip_probe(logical, &enc);
+    if (st != 0) {
+        ui_error(fs_err_text(st));
+        return -1;
+    }
+    if (!enc) {
+        fs_zip_set_password(logical, "");
+        return 0;
+    }
+    if (!ui_prompt("Password:", "OK", "", pass, (int)sizeof(pass))) {
+        return -1;
+    }
+    if (!fs_zip_password_ok(logical, pass)) {
+        ui_error("The password is not correct.");
+        return -1;
+    }
+    fs_zip_set_password(logical, pass);
+    return 0;
+}
+
 int
 app_open_folder(const char *logical, int x, int y)
 {
     UiState *ui;
     FolderModel *m;
-    int i, idx;
+    int i, idx, zerr;
     UiWindow *w;
     char title[64];
 
@@ -805,6 +857,9 @@ app_open_folder(const char *logical, int x, int y)
             }
         }
     }
+    if (app_zip_prepare(logical) != 0) {
+        return -1;
+    }
     ui_cursor_begin_wait();
     m = fs_model_acquire(logical);
     if (m == NULL) {
@@ -812,10 +867,17 @@ app_open_folder(const char *logical, int x, int y)
         ui_error("Too many windows to open.");
         return -1;
     }
-    fs_basename(logical, title, (int)sizeof(title));
-    if (title[0] == '\0' || (title[1] == ':' && title[2] == '\0')) {
-        strcpy(title, logical);
+    if (fs_zip_contains(logical) && m->load_err != 0
+        && m->load_err != FS_ERR_TOOMANY) {
+        zerr = m->load_err;
+        fs_model_release(m);
+        ui_cursor_end_wait();
+        ui_error(fs_err_text(zerr));
+        return -1;
     }
+    app_folder_title(logical, title, (int)sizeof(title));
+    strncpy(m->title, title, sizeof(m->title) - 1);
+    m->title[sizeof(m->title) - 1] = '\0';
     idx = ui_window_create(UI_WK_FOLDER, title, x, y, 400, 280);
     if (idx < 0) {
         fs_model_release(m);
@@ -877,7 +939,7 @@ app_open_entry(FolderModel *m, int idx)
     if (fs_join(path, (int)sizeof(path), m->path, e->label) != 0) {
         return;
     }
-    if (e->attr & FS_ATTR_DIR) {
+    if ((e->attr & FS_ATTR_DIR) || fs_zip_is_file(path)) {
         app_open_folder(path, 70, 50);
         return;
     }

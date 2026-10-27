@@ -78,7 +78,11 @@ their own licenses: MGRX (LGPL) and CWSDPMI (GPL) must be named in the shipped
 About box and README. BMP, JPEG, PNG, and GIF pictures are decoded with
 [stb_image](https://github.com/nothings/stb) v2.30 by Sean Barrett and
 contributors (public domain or MIT). The notice is in
-`third_party/stb/stb_image.h`. PCX is decoded by DOS Finder. Screenshots
+`third_party/stb/stb_image.h`. PCX is decoded by DOS Finder. Zip archives
+are read and written with [kuba--/zip](https://github.com/kuba--/zip)
+v0.3.15 (MIT), which includes miniz 3.1.2 by Rich Geldreich (public domain).
+The notices are in `third_party/zip/LICENSE.txt` and `third_party/zip/miniz.h`.
+Screenshots
 under `docs/references/ui/` are visual references only — do not copy Apple
 ROM fonts, icons, or trademarks.
 

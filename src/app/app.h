@@ -12,6 +12,8 @@ void boot_end(void);
 void app_request_quit(void);
 int  app_should_quit(void);
 int  app_open_folder(const char *logical, int x, int y);
+/* Folder window title. A zip uses the archive name and the path inside it. */
+void app_folder_title(const char *logical, char *out, int n);
 /* Scroll the front list-view folder so the primary row stays visible. */
 void app_list_reveal(void);
 /* Fully visible list rows under the header. At least 1. */
@@ -34,6 +36,11 @@ void app_duplicate(void);
 void app_delete_sel(void);
 void app_rename_sel(void);
 void app_copy_to(int move);
+/* Extract each selected .ZIP into a new folder beside that zip. */
+void app_extract_zips(void);
+/* Ask for a zip password when the archive needs one. 0 continues.
+ * Cancel is -1 with no alert. A bad archive or password alerts. */
+int  app_zip_prepare(const char *logical);
 void app_file_cut(void);
 void app_file_copy(void);
 void app_file_paste(void);

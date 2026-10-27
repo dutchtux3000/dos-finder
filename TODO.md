@@ -304,7 +304,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       characters inside the icon cell. A longer name ellipsizes
       on the second line. Do not grow the icon grid. List view
       clips the name to the name column.
-- [ ] **Open a .ZIP as a folder.** Double-click and File → Open
+- [x] **Open a .ZIP as a folder.** Double-click and File → Open
       on a `.ZIP` file send it to the editor (`app_open_entry`
       treats anything that is not a directory as a document).
       Open it as a folder window, the way Total Commander enters
@@ -316,7 +316,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       name ends in `.ZIP` stays a directory. Match `.zip` in
       any case. An empty archive is an empty folder. A file
       that is not a zip archive alerts and does not open an
-      empty window. The file keeps its file icon. The window
+      empty window. The file uses the zip icon (`gfx/icons/zip.png`). The window
       title is the archive name, then the path inside it.
 
       Use [kuba--/zip](https://github.com/kuba--/zip) (the
@@ -564,6 +564,52 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       choosing it returns the previous size.
 - [ ] **Run EXE / COM / BAT** from Open / double-click, with a Confirm
       before spawn.
+- [ ] **Disk swapping, off by default.** CWSDPMI r7 pages to
+      `c:\cwsdpmi.swp` (up to 128 MB) when a request does not fit in
+      physical memory (`build/cwsdpmi-unpack/bin/cwsdpmi.doc`,
+      `cwsparam.doc`). Finder never chooses that. A large picture
+      (`pic_block_alloc` in `src/picture/picload.c`) can start that
+      paging, and `PIC_MAX_OPEN` is 5 because more than that pages
+      to the swap file (`src/picture/picture.c`). On 86Box the
+      pointer stays the arrow while the disk runs. A full swap
+      disk exits with CWSDPMI's "Swap disk full!" instead of the
+      "There is not enough memory." alert. `plat_mem_remaining`
+      reports physical memory only.
+
+      Improve that paging, and add a Finder Settings checkbox so
+      the user can turn it on. Off is the default. A missing
+      `FINDER.INI`, and a missing key, stay off. Store it as
+      `swap` (0 or 1), the same way `seconds` and `livedrag` are
+      stored. Put the box in the Desktop group, after Show window
+      while dragging. Label it "Use a swap file". Add it to the
+      Tab walk.
+
+      Off: do not page. An allocation that does not fit in
+      physical memory fails with "There is not enough memory."
+      Do not create or grow a swap file. Previous image and Next
+      image still free the old picture and retry once when the
+      new one does not fit (`swap_picture`, err 5). The five-picture
+      cap stays. The bundled `CWSDPMI.EXE` starts with paging
+      disabled (`-s-`, or a paging-file name of `""` via CWSPARAM).
+      CWSPARAM is the allowed edit of that image.
+
+      On: page large picture buffers to a swap file next to
+      `FINDER.EXE` (the install directory), an 8.3 name, not always
+      `C:\`. Cap the size. Show the wait cursor before a request
+      that may page. Free the picture already on screen before
+      loading the next one, so both are not resident. A full disk
+      uses the same not-enough-memory alert and does not drop to
+      the CWSDPMI text error. Linux stores the key and does not page.
+
+      CWSDPMI reads `-s` when it starts, before `main`. OK and
+      Apply save the box. Cancel, the close box, and Esc put the
+      saved choice back. The running session keeps the swap mode
+      it started with. The saved mode is used the next time Finder
+      starts. A plain `FINDER` with the setting off must not page.
+      When the setting is on, that next start has to run CWSDPMI
+      with `-s` and the install-directory file before the stub
+      loads a host of its own (`cwsdpmi` with no parameters stays
+      resident for one DPMI process).
 - [x] **Optional VESA 800×600 and 1024×768** (keep 640×480 as the default).
       Command line `--800x600` / `--1024x768` (or `/800`, `/1024`);
       `FINDER_RES`; Finder Settings. Falls back to 640×480 if the mode fails.

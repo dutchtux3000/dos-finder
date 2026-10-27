@@ -1,0 +1,1230 @@
+#include <ctype.h>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "fs/fs.h"
+#include "platform/plat.h"
+#include "zip/zipio.h"
+
+static int g_fail;
+
+static const char k_long_full[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+static const char k_long_cut[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ01234";
+
+static void
+expect(int cond, const char *msg)
+{
+    if (!cond) {
+        fprintf(stderr, "FAIL: %s\n", msg);
+        g_fail = 1;
+    } else {
+        printf("ok: %s\n", msg);
+    }
+}
+
+static int
+name_eq(const char *a, const char *b)
+{
+    unsigned char ca, cb;
+
+    if (a == NULL || b == NULL) {
+        return 0;
+    }
+    while (*a != '\0' && *b != '\0') {
+        ca = (unsigned char)tolower((unsigned char)*a);
+        cb = (unsigned char)tolower((unsigned char)*b);
+        if (ca != cb) {
+            return 0;
+        }
+        a++;
+        b++;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
+static int
+host_of(const char *logical, char *host, int n)
+{
+    if (plat_host_path(logical, host, n) != 0) {
+        fprintf(stderr, "FAIL: host path %s\n", logical);
+        g_fail = 1;
+        return -1;
+    }
+    return 0;
+}
+
+static void
+make_dir(const char *logical)
+{
+    char host[PLAT_PATH_N];
+
+    if (host_of(logical, host, (int)sizeof(host)) != 0) {
+        return;
+    }
+    if (mkdir(host, 0755) != 0 && errno != EEXIST) {
+        fprintf(stderr, "FAIL: mkdir %s\n", logical);
+        g_fail = 1;
+    }
+}
+
+static void
+write_file(const char *logical, const void *data, unsigned long len)
+{
+    char host[PLAT_PATH_N];
+    FILE *fp;
+
+    if (host_of(logical, host, (int)sizeof(host)) != 0) {
+        return;
+    }
+    fp = fopen(host, "wb");
+    if (fp == NULL) {
+        fprintf(stderr, "FAIL: create %s\n", logical);
+        g_fail = 1;
+        return;
+    }
+    if (len > 0 && fwrite(data, 1, (size_t)len, fp) != (size_t)len) {
+        fprintf(stderr, "FAIL: write %s\n", logical);
+        g_fail = 1;
+    }
+    fclose(fp);
+}
+
+static int
+read_file(const char *logical, char *buf, int n)
+{
+    char host[PLAT_PATH_N];
+    FILE *fp;
+    size_t got;
+
+    buf[0] = '\0';
+    if (host_of(logical, host, (int)sizeof(host)) != 0) {
+        return -1;
+    }
+    fp = fopen(host, "rb");
+    if (fp == NULL) {
+        return -1;
+    }
+    got = fread(buf, 1, (size_t)(n - 1), fp);
+    fclose(fp);
+    buf[got] = '\0';
+    return (int)got;
+}
+
+static int
+slurp(const char *logical, unsigned char **out, long *n)
+{
+    char host[PLAT_PATH_N];
+    FILE *fp;
+    long sz;
+    unsigned char *b;
+
+    *out = NULL;
+    *n = 0;
+    if (host_of(logical, host, (int)sizeof(host)) != 0) {
+        return -1;
+    }
+    fp = fopen(host, "rb");
+    if (fp == NULL) {
+        return -1;
+    }
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        fclose(fp);
+        return -1;
+    }
+    sz = ftell(fp);
+    if (sz < 0 || fseek(fp, 0, SEEK_SET) != 0) {
+        fclose(fp);
+        return -1;
+    }
+    b = (unsigned char *)malloc(sz > 0 ? (size_t)sz : 1);
+    if (b == NULL) {
+        fclose(fp);
+        return -1;
+    }
+    if (sz > 0 && fread(b, 1, (size_t)sz, fp) != (size_t)sz) {
+        free(b);
+        fclose(fp);
+        return -1;
+    }
+    fclose(fp);
+    *out = b;
+    *n = sz;
+    return 0;
+}
+
+static int
+file_same(const char *logical, const unsigned char *before, long n)
+{
+    unsigned char *now;
+    long n2;
+    int ok;
+
+    now = NULL;
+    n2 = 0;
+    if (slurp(logical, &now, &n2) != 0) {
+        return 0;
+    }
+    ok = (n2 == n && (n == 0 || memcmp(before, now, (size_t)n) == 0));
+    free(now);
+    return ok;
+}
+
+static int
+find_label(const char *dir, const char *name, FolderEntry *out)
+{
+    FolderEntry ents[64];
+    int n, i, e;
+
+    n = 0;
+    e = fs_list_dir(dir, ents, 64, &n);
+    if (e != 0 && e != FS_ERR_TOOMANY) {
+        return e;
+    }
+    for (i = 0; i < n; i++) {
+        if (name_eq(ents[i].label, name)) {
+            if (out != NULL) {
+                *out = ents[i];
+            }
+            return 0;
+        }
+    }
+    return ENOENT;
+}
+
+static int
+copy_one(const char *src, const char *dest, int move)
+{
+    char buf[FS_PATH_N];
+    char *srcs[1];
+
+    strncpy(buf, src, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    srcs[0] = buf;
+    return fs_copy(srcs, 1, dest, move, NULL);
+}
+
+static int
+delete_one(const char *src)
+{
+    char buf[FS_PATH_N];
+    char *srcs[1];
+
+    strncpy(buf, src, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    srcs[0] = buf;
+    return fs_delete(srcs, 1, NULL);
+}
+
+static int
+zip_new(const char *logical, const char *password)
+{
+    char host[PLAT_PATH_N];
+
+    if (host_of(logical, host, (int)sizeof(host)) != 0) {
+        return -1;
+    }
+    return zipio_create(host, password);
+}
+
+static int
+zip_add(const char *logical, const char *password, const char *entry,
+        const char *text)
+{
+    char host[PLAT_PATH_N];
+    unsigned long len;
+
+    if (host_of(logical, host, (int)sizeof(host)) != 0) {
+        return -1;
+    }
+    len = text != NULL ? (unsigned long)strlen(text) : 0;
+    return zipio_write(host, password, entry, text != NULL ? text : "", len);
+}
+
+static unsigned long
+crc32_of(const char *data, unsigned long len)
+{
+    static unsigned long table[256];
+    static int ready;
+    unsigned long crc, i, c, k;
+    const unsigned char *p;
+
+    if (!ready) {
+        for (i = 0; i < 256; i++) {
+            c = i;
+            for (k = 0; k < 8; k++) {
+                if (c & 1UL) {
+                    c = 0xEDB88320UL ^ (c >> 1);
+                } else {
+                    c >>= 1;
+                }
+            }
+            table[i] = c;
+        }
+        ready = 1;
+    }
+    crc = 0xFFFFFFFFUL;
+    p = (const unsigned char *)(data != NULL ? data : "");
+    for (i = 0; i < len; i++) {
+        crc = table[(crc ^ p[i]) & 0xffUL] ^ (crc >> 8);
+    }
+    return crc ^ 0xFFFFFFFFUL;
+}
+
+static void
+wr16(unsigned char *p, unsigned v)
+{
+    p[0] = (unsigned char)(v & 0xff);
+    p[1] = (unsigned char)((v >> 8) & 0xff);
+}
+
+static void
+wr32(unsigned char *p, unsigned long v)
+{
+    p[0] = (unsigned char)(v & 0xff);
+    p[1] = (unsigned char)((v >> 8) & 0xff);
+    p[2] = (unsigned char)((v >> 16) & 0xff);
+    p[3] = (unsigned char)((v >> 24) & 0xff);
+}
+
+struct RawEnt {
+    const char *name;
+    const char *data;
+    unsigned long len;
+    unsigned method;
+    unsigned flags;
+    unsigned ver_made;
+    unsigned long ext_attr;
+    unsigned long cd_local;
+    int force_local;
+    const unsigned char *raw;
+    unsigned long raw_len;
+    unsigned long uncomp_len;
+    int use_raw;
+};
+
+static int
+build_zip(const char *logical, const struct RawEnt *ents, int nent)
+{
+    unsigned char buf[8192];
+    unsigned long local_at[16];
+    unsigned long crc, cd_off, len, clen, ulen;
+    const unsigned char *bytes;
+    unsigned char *p;
+    char host[PLAT_PATH_N];
+    FILE *fp;
+    int i, namelen, ver;
+
+    if (nent < 0 || nent > 16) {
+        return -1;
+    }
+    len = 0;
+    for (i = 0; i < nent; i++) {
+        namelen = (int)strlen(ents[i].name);
+        if (ents[i].use_raw) {
+            bytes = ents[i].raw != NULL ? ents[i].raw : (const unsigned char *)"";
+            clen = ents[i].raw_len;
+            ulen = ents[i].uncomp_len;
+        } else {
+            bytes = (const unsigned char *)(ents[i].data != NULL ? ents[i].data : "");
+            clen = ents[i].len;
+            ulen = ents[i].len;
+        }
+        if (len + 30UL + (unsigned long)namelen + clen + 64UL > sizeof(buf)) {
+            return -1;
+        }
+        local_at[i] = len;
+        crc = crc32_of(ents[i].use_raw ? ents[i].data : (const char *)bytes, ulen);
+        p = buf + len;
+        wr32(p, 0x04034b50UL);
+        wr16(p + 4, 20);
+        wr16(p + 6, ents[i].flags);
+        wr16(p + 8, ents[i].method);
+        wr16(p + 10, 0);
+        wr16(p + 12, 0);
+        wr32(p + 14, crc);
+        wr32(p + 18, clen);
+        wr32(p + 22, ulen);
+        wr16(p + 26, (unsigned)namelen);
+        wr16(p + 28, 0);
+        memcpy(p + 30, ents[i].name, (size_t)namelen);
+        if (clen > 0) {
+            memcpy(p + 30 + namelen, bytes, (size_t)clen);
+        }
+        len += 30UL + (unsigned long)namelen + clen;
+    }
+    cd_off = len;
+    for (i = 0; i < nent; i++) {
+        namelen = (int)strlen(ents[i].name);
+        if (ents[i].use_raw) {
+            bytes = ents[i].raw != NULL ? ents[i].raw : (const unsigned char *)"";
+            clen = ents[i].raw_len;
+            ulen = ents[i].uncomp_len;
+        } else {
+            bytes = (const unsigned char *)(ents[i].data != NULL ? ents[i].data : "");
+            clen = ents[i].len;
+            ulen = ents[i].len;
+        }
+        if (len + 46UL + (unsigned long)namelen + 22UL > sizeof(buf)) {
+            return -1;
+        }
+        crc = crc32_of(ents[i].use_raw ? ents[i].data : (const char *)bytes, ulen);
+        ver = ents[i].ver_made != 0 ? (int)ents[i].ver_made : 20;
+        p = buf + len;
+        wr32(p, 0x02014b50UL);
+        wr16(p + 4, (unsigned)ver);
+        wr16(p + 6, 20);
+        wr16(p + 8, ents[i].flags);
+        wr16(p + 10, ents[i].method);
+        wr16(p + 12, 0);
+        wr16(p + 14, 0);
+        wr32(p + 16, crc);
+        wr32(p + 20, clen);
+        wr32(p + 24, ulen);
+        wr16(p + 28, (unsigned)namelen);
+        wr16(p + 30, 0);
+        wr16(p + 32, 0);
+        wr16(p + 34, 0);
+        wr16(p + 36, 0);
+        wr32(p + 38, ents[i].ext_attr);
+        if (ents[i].force_local) {
+            wr32(p + 42, ents[i].cd_local);
+        } else {
+            wr32(p + 42, local_at[i]);
+        }
+        memcpy(p + 46, ents[i].name, (size_t)namelen);
+        len += 46UL + (unsigned long)namelen;
+    }
+    if (len + 22 > sizeof(buf)) {
+        return -1;
+    }
+    p = buf + len;
+    wr32(p, 0x06054b50UL);
+    wr16(p + 4, 0);
+    wr16(p + 6, 0);
+    wr16(p + 8, (unsigned)nent);
+    wr16(p + 10, (unsigned)nent);
+    wr32(p + 12, len - cd_off);
+    wr32(p + 16, cd_off);
+    wr16(p + 20, 0);
+    len += 22;
+    if (host_of(logical, host, (int)sizeof(host)) != 0) {
+        return -1;
+    }
+    fp = fopen(host, "wb");
+    if (fp == NULL) {
+        return -1;
+    }
+    if (fwrite(buf, 1, (size_t)len, fp) != (size_t)len) {
+        fclose(fp);
+        return -1;
+    }
+    fclose(fp);
+    return 0;
+}
+
+static void
+raw_set(struct RawEnt *e, const char *name, const char *data)
+{
+    memset(e, 0, sizeof(*e));
+    e->name = name;
+    e->data = data;
+    e->len = data != NULL ? (unsigned long)strlen(data) : 0;
+}
+
+static int
+read_entry(const char *logical, char *buf, int n, unsigned long *len)
+{
+    void *p;
+    unsigned long got;
+    int e;
+
+    p = NULL;
+    got = 0;
+    e = fs_zip_read(logical, &p, &got);
+    if (e != 0) {
+        return e;
+    }
+    if (got >= (unsigned long)n) {
+        free(p);
+        return -1;
+    }
+    if (p != NULL && got > 0) {
+        memcpy(buf, p, (size_t)got);
+    }
+    buf[got] = '\0';
+    if (len != NULL) {
+        *len = got;
+    }
+    free(p);
+    return 0;
+}
+
+static void
+test_archive(void)
+{
+    FolderEntry ent;
+    char title[64];
+    char text[32];
+    char *srcs[1];
+    char *names[1];
+    char src[FS_PATH_N];
+    char destname[16];
+    unsigned long len;
+    int e, is_dir;
+
+    expect(zip_new("C:/A.ZIP", NULL) == 0, "create A.ZIP");
+    expect(zip_add("C:/A.ZIP", NULL, "dir/file.txt", "hello") == 0,
+           "add dir/file.txt");
+    expect(zip_add("C:/A.ZIP", NULL, "safe.txt", "safe!") == 0, "add safe.txt");
+    expect(zip_add("C:/A.ZIP", NULL, "inner.zip", "nested") == 0,
+           "add nested zip entry");
+
+    expect(fs_zip_is_file("C:/A.ZIP") == 1, "A.ZIP is an archive file");
+    expect(fs_zip_is_inside("C:/A.ZIP") == 0, "archive root is not an entry");
+    expect(fs_zip_contains("C:/A.ZIP") == 1, "archive path is a zip path");
+    expect(fs_is_dir("C:/A.ZIP") == 0, "archive file is not a host directory");
+    expect(fs_zip_title("C:/A.ZIP", title, (int)sizeof(title)) == 0
+           && strcmp(title, "A.ZIP") == 0, "title is the archive name");
+    expect(fs_zip_title("C:/A.ZIP/dir", title, (int)sizeof(title)) == 0
+           && strcmp(title, "A.ZIP/dir") == 0, "title adds the inner path");
+    expect(fs_zip_writable("C:/A.ZIP/safe.txt") == 1, "entry is writable");
+
+    expect(find_label("C:/A.ZIP", "dir", &ent) == 0
+           && (ent.attr & FS_ATTR_DIR) != 0, "implicit dir is a folder");
+    expect(find_label("C:/A.ZIP", "file.txt", NULL) == ENOENT,
+           "inner file is not at the root");
+    expect(find_label("C:/A.ZIP", "safe.txt", &ent) == 0
+           && (ent.attr & FS_ATTR_DIR) == 0 && ent.size == 5,
+           "safe.txt is a 5-byte file");
+    expect(find_label("C:/A.ZIP/dir", "file.txt", &ent) == 0
+           && (ent.attr & FS_ATTR_DIR) == 0 && ent.size == 5,
+           "next level shows file.txt");
+    expect(fs_is_dir("C:/A.ZIP/dir") == 1, "inner folder is a directory");
+    expect(read_entry("C:/A.ZIP/dir/file.txt", text, (int)sizeof(text), &len) == 0
+           && len == 5 && strcmp(text, "hello") == 0, "read file.txt");
+
+    expect(find_label("C:/A.ZIP", "inner.zip", &ent) == 0
+           && (ent.attr & FS_ATTR_DIR) == 0 && ent.size == 6,
+           "nested zip is a file");
+    expect(fs_zip_is_file("C:/A.ZIP/inner.zip") == 0, "nested zip is not an archive");
+    expect(fs_zip_is_inside("C:/A.ZIP/inner.zip") == 1, "nested zip is an entry");
+    expect(fs_is_dir("C:/A.ZIP/inner.zip") == 0, "nested zip is not a folder");
+
+    expect(copy_one("C:/A.ZIP/dir", "C:/A.ZIP/dir", 0) == FS_ERR_SELF,
+           "copy a folder into itself");
+    expect(read_entry("C:/A.ZIP/dir/file.txt", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "hello") == 0, "self-copy leaves the entry");
+
+    make_dir("C:/OUT");
+    expect(copy_one("C:/A.ZIP", "C:/OUT", 0) == 0, "copy the archive file out");
+    expect(fs_zip_is_file("C:/OUT/A.ZIP") == 1, "copied archive is still a zip");
+    expect(copy_one("C:/A.ZIP/safe.txt", "C:/OUT", 0) == 0, "copy a file out");
+    expect(read_file("C:/OUT/safe.txt", text, (int)sizeof(text)) == 5
+           && strcmp(text, "safe!") == 0, "extracted safe.txt");
+    expect(copy_one("C:/A.ZIP/dir", "C:/OUT", 0) == 0, "copy a folder out");
+    expect(read_file("C:/OUT/dir/file.txt", text, (int)sizeof(text)) == 5
+           && strcmp(text, "hello") == 0, "extracted dir/file.txt");
+
+    write_file("C:/HI.TXT", "hi-there", 8);
+    make_dir("C:/TREE");
+    write_file("C:/TREE/B.TXT", "bee", 3);
+    expect(copy_one("C:/HI.TXT", "C:/A.ZIP", 0) == 0, "copy a file in");
+    expect(copy_one("C:/TREE", "C:/A.ZIP", 0) == 0, "copy a folder in");
+    expect(read_entry("C:/A.ZIP/HI.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "hi-there") == 0, "archive has HI.TXT");
+    expect(fs_is_dir("C:/A.ZIP/TREE") == 1, "copied folder is a directory");
+    expect(read_entry("C:/A.ZIP/TREE/B.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "bee") == 0, "archive has TREE/B.TXT");
+
+    expect(delete_one("C:/A.ZIP/safe.txt") == 0, "delete an entry");
+    expect(fs_exists("C:/A.ZIP/safe.txt") == 0, "deleted entry is gone");
+    expect(read_file("C:/OUT/safe.txt", text, (int)sizeof(text)) == 5,
+           "copy out is independent of the archive");
+    expect(find_label("C:/OUT/A.ZIP", "safe.txt", NULL) == 0,
+           "copied archive still has safe.txt");
+
+    expect(fs_rename("C:/A.ZIP/dir/file.txt", "NEWER.TXT") == 0, "rename an entry");
+    expect(fs_exists("C:/A.ZIP/dir/file.txt") == 0, "old entry name is gone");
+    expect(read_entry("C:/A.ZIP/dir/NEWER.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "hello") == 0, "renamed entry keeps its bytes");
+    expect(fs_zip_write("C:/A.ZIP/dir/NEWER.TXT", "a\r\nb", 4) == 0,
+           "write an entry");
+    expect(read_entry("C:/A.ZIP/dir/NEWER.TXT", text, (int)sizeof(text), &len) == 0
+           && len == 4 && memcmp(text, "a\r\nb", 4) == 0, "CRLF bytes round-trip");
+
+    expect(fs_mkdir("C:/A.ZIP", "SUB") == 0, "new folder inside the archive");
+    expect(fs_is_dir("C:/A.ZIP/SUB") == 1, "new folder is a directory");
+    expect(fs_mkdir("C:/A.ZIP", "SUB") == EEXIST, "new folder refuses a duplicate");
+
+    is_dir = 0;
+    expect(fs_zip_stat("C:/A.ZIP/SUB", &is_dir, &len) == 0 && is_dir == 1,
+           "stat of a folder");
+    {
+        void *folder_buf;
+        folder_buf = (void *)1;
+        expect(fs_zip_read("C:/A.ZIP/SUB", &folder_buf, &len) == EISDIR
+               && folder_buf == NULL, "reading a folder is EISDIR");
+    }
+    expect(fs_zip_write("C:/A.ZIP", "x", 1) == EISDIR,
+           "writing the archive root is EISDIR");
+
+    expect(copy_one("C:/A.ZIP/HI.TXT", "C:/OUT", 1) == 0, "move a file out");
+    expect(fs_exists("C:/A.ZIP/HI.TXT") == 0, "moved entry is gone");
+    expect(read_file("C:/OUT/HI.TXT", text, (int)sizeof(text)) == 8
+           && strcmp(text, "hi-there") == 0, "moved file has its bytes");
+
+    strncpy(src, "C:/A.ZIP", sizeof(src) - 1);
+    src[sizeof(src) - 1] = '\0';
+    strncpy(destname, "COPY.ZIP", sizeof(destname) - 1);
+    destname[sizeof(destname) - 1] = '\0';
+    srcs[0] = src;
+    names[0] = destname;
+    e = fs_copy_as(srcs, 1, "C:/", names, 0, NULL);
+    expect(e == 0 && fs_zip_is_file("C:/COPY.ZIP") == 1,
+           "copy the archive under a new name");
+    (void)is_dir;
+}
+
+static void
+test_real_dir_and_rejects(void)
+{
+    FolderModel *m;
+    FolderEntry ent;
+    char text[32];
+    unsigned char *before;
+    long nbefore;
+    int enc, e;
+
+    make_dir("C:/REAL.ZIP");
+    write_file("C:/REAL.ZIP/CHILD.TXT", "x", 1);
+    expect(fs_zip_is_file("C:/REAL.ZIP") == 0, "directory named .ZIP is not an archive");
+    expect(fs_zip_contains("C:/REAL.ZIP") == 0, "directory named .ZIP is a real folder");
+    expect(fs_is_dir("C:/REAL.ZIP") == 1, "REAL.ZIP is a directory");
+    expect(find_label("C:/REAL.ZIP", "CHILD.TXT", &ent) == 0
+           && (ent.attr & FS_ATTR_DIR) == 0, "real directory lists its child");
+    expect(fs_zip_title("C:/REAL.ZIP", text, (int)sizeof(text)) != 0,
+           "a real directory has no zip title");
+
+    write_file("C:/NO.ZIP", "hello", 5);
+    enc = 1;
+    expect(fs_zip_probe("C:/NO.ZIP", &enc) == FS_ERR_NOTZIP && enc == 0,
+           "plain file is not a zip");
+    expect(strstr(fs_err_text(FS_ERR_NOTZIP), "not a zip") != NULL,
+           "not-a-zip alert text");
+    e = fs_list_dir("C:/NO.ZIP", &ent, 1, &enc);
+    expect(e == FS_ERR_NOTZIP, "listing a non-zip does not succeed empty");
+    m = fs_model_acquire("C:/NO.ZIP");
+    expect(m != NULL && m->load_err == FS_ERR_NOTZIP && m->n == 0,
+           "model records that the file is not a zip");
+    fs_model_release(m);
+    expect(read_file("C:/NO.ZIP", text, (int)sizeof(text)) == 5
+           && strcmp(text, "hello") == 0, "rejected file is unchanged");
+
+    before = NULL;
+    nbefore = 0;
+    write_file("C:/EMPTY.ZIP", "PK\x05\x06"
+               "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 22);
+    expect(fs_zip_is_file("C:/EMPTY.ZIP") == 1, "empty archive is a zip file");
+    m = fs_model_acquire("C:/EMPTY.ZIP");
+    expect(m != NULL && m->load_err == 0 && m->n == 0, "empty archive is an empty folder");
+    fs_model_release(m);
+    expect(slurp("C:/EMPTY.ZIP", &before, &nbefore) == 0, "read empty archive");
+    free(before);
+}
+
+static void
+test_unsafe_long_and_trunc(void)
+{
+    struct RawEnt ents[6];
+    ZipioEnt zents[4];
+    FolderEntry ent;
+    char host[PLAT_PATH_N];
+    char dest[PLAT_PATH_N];
+    char path[FS_PATH_N];
+    char entry[80];
+    char text[32];
+    int n, trunc;
+    unsigned long len;
+
+    raw_set(&ents[0], "../x", "no");
+    raw_set(&ents[1], "/abs", "no");
+    raw_set(&ents[2], "C:/x", "no");
+    raw_set(&ents[3], "foo/../../x", "no");
+    raw_set(&ents[4], "dir/file.txt", "hello");
+    raw_set(&ents[5], "safe.txt", "SAFE");
+    expect(build_zip("C:/BAD.ZIP", ents, 6) == 0, "build archive with unsafe names");
+    expect(find_label("C:/BAD.ZIP", "dir", &ent) == 0
+           && (ent.attr & FS_ATTR_DIR) != 0, "safe folder is listed");
+    expect(find_label("C:/BAD.ZIP", "safe.txt", &ent) == 0
+           && ent.size == 4, "safe file is listed");
+    expect(find_label("C:/BAD.ZIP", "foo", NULL) == ENOENT, "dotdot parent is skipped");
+    expect(find_label("C:/BAD.ZIP", "x", NULL) == ENOENT, "dotdot name is skipped");
+    expect(find_label("C:/BAD.ZIP", "abs", NULL) == ENOENT, "absolute name is skipped");
+    {
+        FolderEntry all[8];
+        int count;
+        count = 0;
+        expect(fs_list_dir("C:/BAD.ZIP", all, 8, &count) == 0 && count == 2,
+               "only the two safe names are listed");
+    }
+    expect(read_entry("C:/BAD.ZIP/dir/file.txt", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "hello") == 0, "safe entry can be read");
+    expect(host_of("C:/BAD.ZIP", host, (int)sizeof(host)) == 0, "bad zip host");
+    expect(host_of("C:/OUT/LEAK.TXT", dest, (int)sizeof(dest)) == 0, "leak dest");
+    expect(zipio_extract(host, NULL, "../x", dest) == ZIPIO_BADNAME,
+           "extract rejects ..");
+    expect(zipio_extract(host, NULL, "/abs", dest) == ZIPIO_BADNAME,
+           "extract rejects an absolute name");
+    expect(zipio_extract(host, NULL, "C:/x", dest) == ZIPIO_BADNAME,
+           "extract rejects a drive letter");
+    expect(read_file("C:/OUT/LEAK.TXT", text, (int)sizeof(text)) < 0,
+           "rejected extract writes nothing");
+
+    sprintf(entry, "%s/CHILD.TXT", k_long_full);
+    expect(zip_new("C:/LONG.ZIP", NULL) == 0, "create LONG.ZIP");
+    expect(zip_add("C:/LONG.ZIP", NULL, entry, "kid") == 0, "add a long component");
+    expect((int)strlen(k_long_cut) == 31, "cut label is 31 characters");
+    expect(find_label("C:/LONG.ZIP", k_long_cut, &ent) == 0
+           && (ent.attr & FS_ATTR_DIR) != 0, "long component is a folder label");
+    sprintf(path, "C:/LONG.ZIP/%s", k_long_cut);
+    expect(find_label(path, "CHILD.TXT", &ent) == 0 && ent.size == 3,
+           "31-character path opens the child");
+
+    expect(zip_new("C:/MANY.ZIP", NULL) == 0, "create MANY.ZIP");
+    expect(zip_add("C:/MANY.ZIP", NULL, "A.TXT", "a") == 0, "add A.TXT");
+    expect(zip_add("C:/MANY.ZIP", NULL, "B.TXT", "b") == 0, "add B.TXT");
+    expect(zip_add("C:/MANY.ZIP", NULL, "C.TXT", "c") == 0, "add C.TXT");
+    expect(host_of("C:/MANY.ZIP", host, (int)sizeof(host)) == 0, "many host");
+    n = 0;
+    trunc = 0;
+    expect(zipio_list(host, NULL, "", zents, 2, &n, &trunc) == 0
+           && n == 2 && trunc == 1, "list stops at max and sets truncated");
+    expect(strcmp(zents[0].name, "A.TXT") == 0 && strcmp(zents[1].name, "B.TXT") == 0,
+           "truncated list keeps the first names");
+    {
+        FolderEntry few[2];
+        int got;
+        got = 0;
+        expect(fs_zip_list("C:/MANY.ZIP", few, 2, &got) == FS_ERR_TOOMANY && got == 2,
+               "folder list reports too many names");
+    }
+}
+
+static void
+test_password(void)
+{
+    char host[PLAT_PATH_N];
+    char name[16];
+    char *names[1];
+    void *buf;
+    unsigned long len;
+    FolderEntry ent;
+    int enc, e;
+
+    expect(zip_new("C:/PASS.ZIP", "secret") == 0, "create encrypted archive");
+    expect(zip_add("C:/PASS.ZIP", "secret", "a.txt", "alpha") == 0, "add a.txt");
+    expect(zip_add("C:/PASS.ZIP", "secret", "b.txt", "bravo") == 0, "add b.txt");
+    expect(host_of("C:/PASS.ZIP", host, (int)sizeof(host)) == 0, "pass host");
+    expect(zipio_password_ok(host, "nope") == 0, "wrong password fails");
+    expect(zipio_password_ok(host, "secret") == 1, "right password opens");
+    enc = 0;
+    expect(fs_zip_probe("C:/PASS.ZIP", &enc) == 0 && enc == 1,
+           "probe reports traditional encryption");
+    expect(fs_zip_have_password("C:/PASS.ZIP") == 0, "probe does not cache a password");
+    e = fs_list_dir("C:/PASS.ZIP", &ent, 1, &enc);
+    expect(e == FS_ERR_ZIPPASS, "list without a password is refused");
+    expect(strstr(fs_err_text(FS_ERR_ZIPPASS), "password") != NULL,
+           "password alert text");
+    fs_zip_set_password("C:/PASS.ZIP", "secret");
+    expect(find_label("C:/PASS.ZIP", "a.txt", NULL) == 0
+           && find_label("C:/PASS.ZIP", "b.txt", NULL) == 0,
+           "right password lists both files");
+    strcpy(name, "a.txt");
+    names[0] = name;
+    expect(zipio_delete(host, "secret", names, 1) == 0, "delete one encrypted entry");
+    buf = NULL;
+    len = 0;
+    expect(zipio_read(host, "secret", "b.txt", &buf, &len) == 0
+           && len == 5 && buf != NULL && memcmp(buf, "bravo", 5) == 0,
+           "the other encrypted entry is unchanged");
+    free(buf);
+    expect(fs_rename("C:/PASS.ZIP", "PASS2.ZIP") == 0, "rename the archive file");
+    expect(fs_zip_have_password("C:/PASS2.ZIP") == 1, "password follows the archive");
+    expect(find_label("C:/PASS2.ZIP", "b.txt", NULL) == 0,
+           "renamed archive still lists");
+    expect(fs_exists("C:/PASS.ZIP") == 0, "old archive name is gone");
+}
+
+static void
+test_aes_seek_symlink_case(void)
+{
+    struct RawEnt ent;
+    unsigned char *before;
+    long nbefore;
+    FolderEntry found;
+    char host[PLAT_PATH_N];
+    char dest[PLAT_PATH_N];
+    char text[32];
+    struct stat st;
+    int enc;
+
+    raw_set(&ent, "a.txt", "secret!!");
+    ent.method = 99;
+    expect(build_zip("C:/AES.ZIP", &ent, 1) == 0, "build AES archive");
+    expect(slurp("C:/AES.ZIP", &before, &nbefore) == 0, "snapshot AES archive");
+    enc = 0;
+    expect(fs_zip_probe("C:/AES.ZIP", &enc) == FS_ERR_ZIPAES && enc == 0,
+           "AES is refused");
+    expect(strstr(fs_err_text(FS_ERR_ZIPAES), "encryption") != NULL,
+           "AES alert text");
+    expect(fs_list_dir("C:/AES.ZIP", &found, 1, &enc) == FS_ERR_ZIPAES,
+           "AES does not open as an empty folder");
+    expect(file_same("C:/AES.ZIP", before, nbefore), "AES archive is unchanged");
+    free(before);
+
+    raw_set(&ent, "a.txt", "big");
+    ent.force_local = 1;
+    ent.cd_local = 0x80000000UL;
+    expect(build_zip("C:/BIG.ZIP", &ent, 1) == 0, "build archive with a huge offset");
+    expect(slurp("C:/BIG.ZIP", &before, &nbefore) == 0, "snapshot huge archive");
+    expect(fs_zip_probe("C:/BIG.ZIP", &enc) == FS_ERR_ZIPSEEK,
+           "offset past signed 32-bit is refused");
+    expect(strstr(fs_err_text(FS_ERR_ZIPSEEK), "too large") != NULL,
+           "seek alert text");
+    expect(file_same("C:/BIG.ZIP", before, nbefore), "huge archive is unchanged");
+    free(before);
+
+    raw_set(&ent, "LINK", "target");
+    ent.ver_made = 0x0314;
+    ent.ext_attr = 0xA0000000UL;
+    expect(build_zip("C:/LINK.ZIP", &ent, 1) == 0, "build symlink entry");
+    expect(find_label("C:/LINK.ZIP", "LINK", &found) == 0
+           && (found.attr & FS_ATTR_DIR) == 0 && found.size == 6,
+           "symlink entry is shown as a file");
+    make_dir("C:/OUT");
+    expect(copy_one("C:/LINK.ZIP/LINK", "C:/OUT", 0) == 0, "copy symlink entry out");
+    expect(host_of("C:/OUT/LINK", dest, (int)sizeof(dest)) == 0, "link host");
+    expect(lstat(dest, &st) == 0 && S_ISREG(st.st_mode) && !S_ISLNK(st.st_mode),
+           "extracted symlink is a regular file");
+    expect(read_file("C:/OUT/LINK", text, (int)sizeof(text)) == 6
+           && strcmp(text, "target") == 0, "symlink payload is the file bytes");
+    expect(host_of("C:/LINK.ZIP", host, (int)sizeof(host)) == 0, "link zip host");
+    expect(zipio_extract(host, NULL, "LINK", dest) == 0, "extract symlink again");
+    expect(lstat(dest, &st) == 0 && S_ISREG(st.st_mode),
+           "second extract is still a regular file");
+
+    expect(zip_new("C:/case.ZiP", NULL) == 0, "create mixed-case extension");
+    expect(zip_add("C:/case.ZiP", NULL, "note.txt", "n") == 0, "add note.txt");
+    expect(fs_zip_is_file("C:/case.ZiP") == 1, ".ZiP is an archive");
+    expect(find_label("C:/case.ZiP", "note.txt", NULL) == 0, ".ZiP lists its entry");
+    expect(zip_new("C:/a.zip", NULL) == 0, "create lowercase .zip");
+    expect(zip_add("C:/a.zip", NULL, "note.txt", "n") == 0, "add lowercase entry");
+    expect(fs_zip_is_file("C:/a.zip") == 1, ".zip is an archive");
+}
+
+/* PKZIP implode streams. unzip -t accepts the same bytes. */
+static const unsigned char k_imp_a[] = {
+    3,245,245,245,245,3,245,245,245,245,145,150,101,203,246,45,
+    72,179,114,223,182,5,73,244,233,84,144,70,211,186,37,91,
+    86,174,203,134,10
+};
+static const unsigned char k_imp_b[] = {
+    3,245,245,245,245,3,245,245,245,245,195,138,9,254,29
+};
+static const unsigned char k_imp_c[] = {
+    15,247,247,247,247,247,247,247,247,247,247,247,247,247,247,247,
+    247,3,245,245,245,245,3,245,245,245,245,203,151,45,93,7,
+    240,3,13
+};
+static const unsigned char k_imp_d[] = {
+    3,245,245,245,245,3,245,245,245,245,181,0,63,64,0
+};
+
+/* PKZIP shrink streams. unzip -t accepts the same bytes. */
+static const unsigned char k_shr_hi[] = { 104, 210, 0 };
+static const unsigned char k_shr_z[] = {
+    90, 2, 10, 28, 72, 176, 160, 193, 131, 3, 1
+};
+
+static void
+raw_implode(struct RawEnt *e, const char *name, const char *text,
+            const unsigned char *raw, unsigned long raw_len, unsigned flags)
+{
+    memset(e, 0, sizeof(*e));
+    e->name = name;
+    e->data = text;
+    e->method = 6;
+    e->flags = flags;
+    e->raw = raw;
+    e->raw_len = raw_len;
+    e->uncomp_len = (unsigned long)strlen(text);
+    e->use_raw = 1;
+}
+
+static int
+copy_host(const char *src_host, const char *logical)
+{
+    char host[PLAT_PATH_N];
+    char buf[4096];
+    FILE *in, *out;
+    size_t n;
+
+    if (host_of(logical, host, (int)sizeof(host)) != 0) {
+        return -1;
+    }
+    in = fopen(src_host, "rb");
+    if (in == NULL) {
+        return -1;
+    }
+    out = fopen(host, "wb");
+    if (out == NULL) {
+        fclose(in);
+        return -1;
+    }
+    while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
+        if (fwrite(buf, 1, n, out) != n) {
+            fclose(in);
+            fclose(out);
+            return -1;
+        }
+    }
+    fclose(in);
+    if (fclose(out) != 0) {
+        return -1;
+    }
+    return 0;
+}
+
+static void
+test_implode(const char *repo)
+{
+    struct RawEnt ents[4];
+    char text[128];
+    char text3[84];
+    char text4[72];
+    char path[512];
+    char got[8192];
+    unsigned long len;
+    void *p;
+    int e;
+
+    raw_implode(&ents[0], "A.TXT", "Hello from DOS Finder.\r\n",
+                k_imp_a, (unsigned long)sizeof(k_imp_a), 0);
+    raw_implode(&ents[1], "B.TXT", "abababababab",
+                k_imp_b, (unsigned long)sizeof(k_imp_b), 0);
+    memcpy(text3, "XYZQ", 4);
+    memset(text3 + 4, 'Q', 79);
+    text3[83] = '\0';
+    raw_implode(&ents[2], "C.TXT", text3,
+                k_imp_c, (unsigned long)sizeof(k_imp_c), 6);
+    memset(text4, 'Z', 70);
+    text4[70] = '\0';
+    raw_implode(&ents[3], "D.TXT", text4,
+                k_imp_d, (unsigned long)sizeof(k_imp_d), 0);
+    expect(build_zip("C:/IMP.ZIP", ents, 4) == 0, "build implode archive");
+    expect(read_entry("C:/IMP.ZIP/A.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "Hello from DOS Finder.\r\n") == 0,
+           "implode literals");
+    expect(read_entry("C:/IMP.ZIP/B.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "abababababab") == 0,
+           "implode overlap match");
+    expect(read_entry("C:/IMP.ZIP/C.TXT", text, (int)sizeof(text), &len) == 0
+           && len == 83 && text[0] == 'X' && text[3] == 'Q' && text[82] == 'Q',
+           "implode 8K literal tree");
+    expect(read_entry("C:/IMP.ZIP/D.TXT", text, (int)sizeof(text), &len) == 0
+           && len == 70 && text[0] == 'Z' && text[69] == 'Z',
+           "implode long match");
+    make_dir("C:/IMPOUT");
+    expect(copy_one("C:/IMP.ZIP/A.TXT", "C:/IMPOUT", 0) == 0,
+           "copy implode text out");
+    expect(read_file("C:/IMPOUT/A.TXT", text, (int)sizeof(text)) == 24
+           && strcmp(text, "Hello from DOS Finder.\r\n") == 0,
+           "copied implode text");
+
+    raw_set(&ents[0], "EMPTY.TXT", "");
+    ents[0].method = 0;
+    expect(build_zip("C:/EMPTYF.ZIP", ents, 1) == 0, "build empty entry");
+    p = (void *)1;
+    len = 9;
+    e = fs_zip_read("C:/EMPTYF.ZIP/EMPTY.TXT", &p, &len);
+    expect(e == 0 && len == 0 && p != NULL, "empty zip entry is not out of memory");
+    free(p);
+
+    raw_set(&ents[0], "HI.TXT", "hi");
+    ents[0].method = 1;
+    ents[0].raw = k_shr_hi;
+    ents[0].raw_len = (unsigned long)sizeof(k_shr_hi);
+    ents[0].uncomp_len = 2;
+    ents[0].use_raw = 1;
+    expect(build_zip("C:/SHRINK.ZIP", ents, 1) == 0, "build shrink archive");
+    expect(read_entry("C:/SHRINK.ZIP/HI.TXT", text, (int)sizeof(text), &len) == 0
+           && len == 2 && strcmp(text, "hi") == 0, "shrink literal");
+    memset(text4, 'Z', 40);
+    text4[40] = '\0';
+    raw_set(&ents[0], "Z.TXT", text4);
+    ents[0].method = 1;
+    ents[0].raw = k_shr_z;
+    ents[0].raw_len = (unsigned long)sizeof(k_shr_z);
+    ents[0].uncomp_len = 40;
+    ents[0].use_raw = 1;
+    expect(build_zip("C:/SHRINK.ZIP", ents, 1) == 0, "build repeated shrink");
+    expect(read_entry("C:/SHRINK.ZIP/Z.TXT", text, (int)sizeof(text), &len) == 0
+           && len == 40 && text[0] == 'Z' && text[39] == 'Z',
+           "shrink repeated byte");
+    make_dir("C:/SHROUT");
+    expect(copy_one("C:/SHRINK.ZIP/Z.TXT", "C:/SHROUT", 0) == 0,
+           "copy shrink text out");
+    expect(read_file("C:/SHROUT/Z.TXT", text, (int)sizeof(text)) == 40
+           && text[0] == 'Z' && text[39] == 'Z', "copied shrink text");
+
+    raw_set(&ents[0], "OLD.TXT", "hi");
+    ents[0].method = 2;
+    expect(build_zip("C:/REDUCE.ZIP", ents, 1) == 0, "build reduce entry");
+    p = NULL;
+    e = fs_zip_read("C:/REDUCE.ZIP/OLD.TXT", &p, &len);
+    expect(e == FS_ERR_ZIPMETHOD && p == NULL, "reduce is not out of memory");
+    expect(strstr(fs_err_text(e), "compression") != NULL, "compression error text");
+    free(p);
+
+    snprintf(path, sizeof(path), "%s/dosroot/C/unreal.zip", repo);
+    if (access(path, R_OK) == 0) {
+        expect(copy_host(path, "C:/UNREAL.ZIP") == 0, "copy unreal.zip");
+        e = read_entry("C:/UNREAL.ZIP/README.NOW", got, (int)sizeof(got), &len);
+        expect(e == 0 && len == 4521 && strstr(got, "Unreal requires") != NULL,
+               "README.NOW from unreal.zip");
+    }
+    snprintf(path, sizeof(path), "%s/dosroot/C/wildwest.zip", repo);
+    if (access(path, R_OK) == 0) {
+        expect(copy_host(path, "C:/WILD.ZIP") == 0, "copy wildwest.zip");
+        e = read_entry("C:/WILD.ZIP/HELPME.TXT", got, (int)sizeof(got), &len);
+        expect(e == 0 && len == 7241 && strstr(got, "Copysoft") != NULL,
+               "HELPME.TXT from wildwest.zip");
+        e = read_entry("C:/WILD.ZIP/WEST.GAM", got, (int)sizeof(got), &len);
+        expect(e == 0 && len == 284 && got[0] == '0' && got[46] == 1
+               && got[52] == 2, "WEST.GAM from wildwest.zip");
+        make_dir("C:/WILDOUT");
+        expect(copy_one("C:/WILD.ZIP/WEST.GAM", "C:/WILDOUT", 0) == 0,
+               "copy shrink file out of wildwest.zip");
+        expect(read_file("C:/WILDOUT/WEST.GAM", got, (int)sizeof(got)) == 284
+               && got[0] == '0' && got[52] == 2,
+               "copied WEST.GAM");
+        {
+            FolderEntry items[64];
+            char src[FS_PATH_N];
+            int n, i, bad;
+
+            n = 0;
+            expect(fs_zip_list("C:/WILD.ZIP", items, 64, &n) == 0 && n == 22,
+                   "list wildwest.zip");
+            bad = 0;
+            for (i = 0; i < n; i++) {
+                if ((items[i].attr & FS_ATTR_DIR) != 0) {
+                    continue;
+                }
+                if (fs_join(src, (int)sizeof(src), "C:/WILD.ZIP",
+                            items[i].label) != 0
+                    || copy_one(src, "C:/WILDOUT", 0) != 0) {
+                    bad = 1;
+                }
+            }
+            expect(bad == 0, "copy every file out of wildwest.zip");
+        }
+    }
+}
+
+static void
+test_extract(void)
+{
+    struct RawEnt bad[6];
+    unsigned char *before;
+    char entry[80];
+    char path[FS_PATH_N];
+    char text[32];
+    unsigned long len;
+    long nbefore;
+
+    make_dir("C:/HOLD");
+    expect(zip_new("C:/HOLD/PACK.ZIP", NULL) == 0, "create PACK.ZIP");
+    expect(zip_add("C:/HOLD/PACK.ZIP", NULL, "safe.txt", "safe!") == 0,
+           "pack safe.txt");
+    expect(zip_add("C:/HOLD/PACK.ZIP", NULL, "dir/file.txt", "hello") == 0,
+           "pack dir/file.txt");
+    expect(zip_add("C:/HOLD/PACK.ZIP", NULL, "inner.zip", "nested") == 0,
+           "pack nested zip");
+    expect(zip_add("C:/HOLD/PACK.ZIP", NULL, "A.TXT", "a") == 0, "pack A.TXT");
+    expect(zip_add("C:/HOLD/PACK.ZIP", NULL, "B.TXT", "b") == 0, "pack B.TXT");
+    expect(zip_add("C:/HOLD/PACK.ZIP", NULL, "C.TXT", "c") == 0, "pack C.TXT");
+    expect(fs_zip_extract(NULL, "C:/HOLD", NULL) == EINVAL, "extract needs an archive");
+    expect(fs_zip_extract("C:/HOLD/PACK.ZIP", NULL, NULL) == EINVAL,
+           "extract needs a folder");
+    expect(fs_zip_extract("C:/HOLD/PACK.ZIP", "C:/HOLD", NULL) == 0,
+           "extract into a new folder beside the zip");
+    expect(fs_is_dir("C:/HOLD/PACK") == 1, "folder uses the zip name");
+    expect(read_file("C:/HOLD/safe.txt", text, (int)sizeof(text)) < 0,
+           "files do not land beside the zip");
+    expect(read_file("C:/HOLD/PACK/safe.txt", text, (int)sizeof(text)) == 5
+           && strcmp(text, "safe!") == 0, "root file lands in the new folder");
+    expect(read_file("C:/HOLD/PACK/dir/file.txt", text, (int)sizeof(text)) == 5
+           && strcmp(text, "hello") == 0, "inner folder lands in the new folder");
+    expect(read_file("C:/HOLD/PACK/inner.zip", text, (int)sizeof(text)) == 6
+           && strcmp(text, "nested") == 0, "nested zip is extracted as a file");
+    expect(fs_is_dir("C:/HOLD/PACK/inner.zip") == 0, "nested zip is not a folder");
+    expect(read_file("C:/HOLD/PACK/A.TXT", text, (int)sizeof(text)) == 1
+           && text[0] == 'a', "extract writes A.TXT");
+    expect(read_file("C:/HOLD/PACK/B.TXT", text, (int)sizeof(text)) == 1
+           && text[0] == 'b', "extract writes B.TXT");
+    expect(read_file("C:/HOLD/PACK/C.TXT", text, (int)sizeof(text)) == 1
+           && text[0] == 'c', "extract writes C.TXT");
+    expect(fs_is_dir("C:/HOLD/PACK.ZIP") == 0 && fs_zip_is_file("C:/HOLD/PACK.ZIP") == 1,
+           "the zip file remains a zip");
+    expect(read_entry("C:/HOLD/PACK.ZIP/safe.txt", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "safe!") == 0, "extract leaves the archive entry");
+    expect(fs_zip_extract("C:/HOLD/PACK.ZIP/dir", "C:/HOLD", NULL) == EINVAL,
+           "an entry is not an archive to extract");
+    expect(read_file("C:/HOLD/PACK/dir/file.txt", text, (int)sizeof(text)) == 5
+           && strcmp(text, "hello") == 0, "refusing an entry writes nothing new");
+
+    write_file("C:/HOLD/PACK/safe.txt", "OLD", 3);
+    expect(fs_zip_extract("C:/HOLD/PACK.ZIP", "C:/HOLD", NULL) == 0,
+           "extract again reuses the folder");
+    expect(read_file("C:/HOLD/PACK/safe.txt", text, (int)sizeof(text)) == 5
+           && strcmp(text, "safe!") == 0, "replaced file matches the archive");
+
+    expect(zip_new("C:/HOLD/EMPTY.ZIP", NULL) == 0, "create empty archive");
+    expect(fs_zip_extract("C:/HOLD/EMPTY.ZIP", "C:/HOLD", NULL) == 0,
+           "empty archive still creates a folder");
+    expect(fs_is_dir("C:/HOLD/EMPTY") == 1, "empty extract folder exists");
+    expect(fs_zip_is_file("C:/HOLD/EMPTY.ZIP") == 1, "empty zip file remains");
+
+    write_file("C:/HOLD/NO.ZIP", "hello", 5);
+    expect(fs_zip_extract("C:/HOLD/NO.ZIP", "C:/HOLD", NULL) == FS_ERR_NOTZIP,
+           "a plain file is not extracted");
+    expect(read_file("C:/HOLD/NO.ZIP", text, (int)sizeof(text)) == 5
+           && strcmp(text, "hello") == 0, "plain file is unchanged");
+    expect(fs_is_dir("C:/HOLD/NO") == 0, "a plain file creates no folder");
+
+    make_dir("C:/HOLD/DIR.ZIP");
+    write_file("C:/HOLD/DIR.ZIP/X.TXT", "x", 1);
+    expect(fs_zip_extract("C:/HOLD/DIR.ZIP", "C:/HOLD", NULL) == FS_ERR_NOTZIP,
+           "a directory named .ZIP is not extracted");
+    expect(read_file("C:/HOLD/DIR.ZIP/X.TXT", text, (int)sizeof(text)) == 1,
+           "directory named .ZIP is unchanged");
+
+    expect(zip_new("C:/HOLD/SELF.ZIP", NULL) == 0, "create SELF.ZIP");
+    expect(zip_add("C:/HOLD/SELF.ZIP", NULL, "self.zip", "boom") == 0,
+           "add an entry spelled like the archive");
+    expect(zip_add("C:/HOLD/SELF.ZIP", NULL, "OK.TXT", "ok") == 0, "add OK.TXT");
+    before = NULL;
+    nbefore = 0;
+    expect(slurp("C:/HOLD/SELF.ZIP", &before, &nbefore) == 0, "read SELF.ZIP");
+    expect(fs_zip_extract("C:/HOLD/SELF.ZIP", "C:/HOLD", NULL) == 0,
+           "extract does not replace the zip");
+    expect(read_file("C:/HOLD/SELF/OK.TXT", text, (int)sizeof(text)) == 2
+           && strcmp(text, "ok") == 0, "entry lands in the new folder");
+    expect(read_file("C:/HOLD/SELF/self.zip", text, (int)sizeof(text)) == 4
+           && strcmp(text, "boom") == 0, "same spelling is a file in the folder");
+    expect(fs_is_dir("C:/HOLD/SELF.ZIP") == 0, "the zip file is not the folder");
+    expect(file_same("C:/HOLD/SELF.ZIP", before, nbefore) == 1,
+           "extract leaves the zip bytes");
+    free(before);
+    expect(read_entry("C:/HOLD/SELF.ZIP/OK.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "ok") == 0, "extract leaves the entry");
+
+    make_dir("C:/LDIR");
+    sprintf(entry, "%s/CHILD.TXT", k_long_full);
+    expect(zip_new("C:/LDIR/LONG.ZIP", NULL) == 0, "create long-name archive");
+    expect(zip_add("C:/LDIR/LONG.ZIP", NULL, entry, "kid") == 0, "add long child");
+    expect(fs_zip_extract("C:/LDIR/LONG.ZIP", "C:/LDIR", NULL) == 0,
+           "extract uses the stored name");
+    sprintf(path, "C:/LDIR/LONG/%s/CHILD.TXT", k_long_full);
+    expect(read_file(path, text, (int)sizeof(text)) == 3 && strcmp(text, "kid") == 0,
+           "long folder keeps every character");
+    sprintf(path, "C:/LDIR/LONG/%s", k_long_cut);
+    expect(fs_is_dir(path) == 0, "extract does not stop at 31 characters");
+
+    make_dir("C:/BDIR");
+    raw_set(&bad[0], "../x", "no");
+    raw_set(&bad[1], "/abs", "no");
+    raw_set(&bad[2], "C:/x", "no");
+    raw_set(&bad[3], "foo/../../x", "no");
+    raw_set(&bad[4], "dir/file.txt", "hello");
+    raw_set(&bad[5], "safe.txt", "SAFE");
+    expect(build_zip("C:/BDIR/BAD.ZIP", bad, 6) == 0, "build unsafe archive");
+    expect(fs_zip_extract("C:/BDIR/BAD.ZIP", "C:/BDIR", NULL) == 0,
+           "extract skips unsafe names");
+    expect(fs_is_dir("C:/BDIR/BAD") == 1, "unsafe archive still gets a folder");
+    expect(read_file("C:/BDIR/BAD/safe.txt", text, (int)sizeof(text)) == 4
+           && strcmp(text, "SAFE") == 0, "safe name is extracted");
+    expect(read_file("C:/BDIR/BAD/dir/file.txt", text, (int)sizeof(text)) == 5
+           && strcmp(text, "hello") == 0, "safe folder is extracted");
+    expect(read_file("C:/x", text, (int)sizeof(text)) < 0, "dotdot does not escape");
+    expect(read_file("C:/BDIR/x", text, (int)sizeof(text)) < 0,
+           "unsafe name is not written");
+
+    expect(zip_new("C:/HOLD/ENC.ZIP", "secret") == 0, "create encrypted archive");
+    expect(zip_add("C:/HOLD/ENC.ZIP", "secret", "secret.txt", "alpha") == 0,
+           "add encrypted entry");
+    expect(fs_zip_extract("C:/HOLD/ENC.ZIP", "C:/HOLD", NULL) == FS_ERR_ZIPPASS,
+           "extract asks for the password first");
+    expect(fs_is_dir("C:/HOLD/ENC") == 0, "locked extract creates no folder");
+    expect(read_file("C:/HOLD/secret.txt", text, (int)sizeof(text)) < 0,
+           "locked extract writes nothing");
+    fs_zip_set_password("C:/HOLD/ENC.ZIP", "secret");
+    expect(fs_zip_extract("C:/HOLD/ENC.ZIP", "C:/HOLD", NULL) == 0,
+           "extract uses the saved password");
+    expect(read_file("C:/HOLD/ENC/secret.txt", text, (int)sizeof(text)) == 5
+           && strcmp(text, "alpha") == 0, "encrypted entry is extracted");
+
+    expect(zip_new("C:/HOLD/BLOCK.ZIP", NULL) == 0, "create BLOCK.ZIP");
+    expect(zip_add("C:/HOLD/BLOCK.ZIP", NULL, "a.txt", "a") == 0, "add a.txt");
+    write_file("C:/HOLD/BLOCK", "x", 1);
+    expect(fs_zip_extract("C:/HOLD/BLOCK.ZIP", "C:/HOLD", NULL) == EEXIST,
+           "a file blocks the new folder");
+    expect(read_file("C:/HOLD/BLOCK", text, (int)sizeof(text)) == 1
+           && text[0] == 'x', "blocking file is unchanged");
+    expect(fs_is_dir("C:/HOLD/BLOCK") == 0, "blocking file is not a folder");
+}
+
+int
+main(void)
+{
+    char tmpl[64];
+    char repo[512];
+    char *dir;
+
+    if (getcwd(repo, sizeof(repo)) == NULL) {
+        perror("getcwd");
+        return 1;
+    }
+    strcpy(tmpl, "/tmp/finder-ziptest-XXXXXX");
+    dir = mkdtemp(tmpl);
+    if (dir == NULL) {
+        perror("mkdtemp");
+        return 1;
+    }
+    if (chdir(dir) != 0) {
+        perror("chdir");
+        return 1;
+    }
+    printf("zip sandbox %s\n", dir);
+    expect(plat_init_ex("dosroot") == 0, "plat_init_ex");
+    expect(fs_refresh_volumes() >= 1, "volumes");
+
+    test_archive();
+    test_extract();
+    test_real_dir_and_rejects();
+    test_unsafe_long_and_trunc();
+    test_password();
+    test_aes_seek_symlink_case();
+    test_implode(repo);
+
+    if (g_fail) {
+        fprintf(stderr, "zip tests failed\n");
+        return 1;
+    }
+    printf("zip tests passed\n");
+    return 0;
+}

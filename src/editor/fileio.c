@@ -27,6 +27,151 @@ max_cap_now(void)
     return (unsigned)cap;
 }
 
+static int
+load_zip_entry(EditorDoc *d, const char *logical)
+{
+    void *rawp;
+    char *raw;
+    unsigned long nread;
+    unsigned cap, i, o;
+    int e;
+    const char *err;
+
+    err = NULL;
+    rawp = NULL;
+    {
+        int is_dir;
+        unsigned long sz;
+
+        is_dir = 0;
+        sz = 0;
+        e = fs_zip_stat(logical, &is_dir, &sz);
+        if (e != 0) {
+            ui_error(fs_err_text(e));
+            return 0;
+        }
+        if (is_dir) {
+            ui_error(fs_err_text(EISDIR));
+            return 0;
+        }
+        cap = max_cap_now();
+        if (sz > (unsigned long)cap) {
+            ui_error("This file is too large to open.");
+            return 0;
+        }
+    }
+    e = fs_zip_read(logical, &rawp, &nread);
+    if (e != 0) {
+        ui_error(fs_err_text(e));
+        return 0;
+    }
+    raw = (char *)rawp;
+    if (nread > (unsigned long)cap) {
+        free(raw);
+        ui_error("This file is too large to open.");
+        return 0;
+    }
+    ui_cursor_begin_io(nread);
+    {
+        unsigned long k, sniff;
+        sniff = nread < 512ul ? nread : 512ul;
+        for (k = 0; k < sniff; k++) {
+            if (raw[k] == '\0') {
+                err = "This file does not look like text.";
+                goto done;
+            }
+        }
+    }
+    if (d->buf) {
+        free(d->buf);
+        d->buf = NULL;
+    }
+    d->buf = (char *)malloc((size_t)nread + 1u);
+    if (d->buf == NULL) {
+        err = "There is not enough memory.";
+        goto done;
+    }
+    o = 0;
+    for (i = 0; i < (unsigned)nread; i++) {
+        if (raw[i] == '\r') {
+            if (i + 1 < (unsigned)nread && raw[i + 1] == '\n') {
+                continue;
+            }
+            d->buf[o++] = '\n';
+        } else {
+            d->buf[o++] = raw[i];
+        }
+    }
+    d->buf[o] = '\0';
+    d->len = o;
+    d->cap = (unsigned)nread + 1u;
+    d->max_cap = cap;
+    strncpy(d->path, logical, sizeof(d->path) - 1);
+    d->path[sizeof(d->path) - 1] = '\0';
+    fs_basename(logical, d->title, (int)sizeof(d->title));
+    d->caret = 0;
+    d->sel_a = d->sel_b = 0;
+    d->dirty = 0;
+    {
+        FinderPrefs pref;
+        prefs_get(&pref);
+        d->wrap = pref.wrap ? 1 : 0;
+    }
+    d->caret_end = 0;
+    d->untitled = 0;
+    d->scroll_x = d->scroll_y = 0;
+    d->readonly = fs_zip_writable(logical) ? 0 : 1;
+    editor_rebuild_lines(d);
+done:
+    free(raw);
+    ui_cursor_end_io();
+    if (err) {
+        ui_error(err);
+        return 0;
+    }
+    return 1;
+}
+
+static int
+write_zip_entry(EditorDoc *d, const char *logical)
+{
+    char *raw;
+    unsigned long cap, o;
+    unsigned i;
+    int e;
+
+    cap = (unsigned long)d->len * 2ul + 1ul;
+    raw = (char *)malloc((size_t)cap);
+    if (raw == NULL) {
+        ui_error("There is not enough memory.");
+        return 0;
+    }
+    o = 0;
+    for (i = 0; i < d->len; i++) {
+        if (d->buf[i] == '\n') {
+            raw[o++] = '\r';
+            raw[o++] = '\n';
+        } else {
+            raw[o++] = d->buf[i];
+        }
+    }
+    ui_cursor_begin_io((unsigned long)d->len);
+    e = fs_zip_write(logical, raw, o);
+    free(raw);
+    ui_cursor_end_io();
+    if (e != 0) {
+        ui_error(fs_err_text(e));
+        return 0;
+    }
+    strncpy(d->path, logical, sizeof(d->path) - 1);
+    d->path[sizeof(d->path) - 1] = '\0';
+    fs_basename(logical, d->title, (int)sizeof(d->title));
+    d->dirty = 0;
+    d->untitled = 0;
+    d->readonly = 0;
+    return 1;
+}
+
 int
 editor_load_into(EditorDoc *d, const char *logical)
 {
@@ -44,6 +189,10 @@ editor_load_into(EditorDoc *d, const char *logical)
     rc = 0;
     raw = NULL;
     fp = NULL;
+
+    if (fs_zip_is_inside(logical)) {
+        return load_zip_entry(d, logical);
+    }
 
     e = plat_host_path(logical, host, (int)sizeof(host));
     if (e != 0) {
@@ -157,6 +306,10 @@ editor_write_path(EditorDoc *d, const char *logical)
     err = NULL;
     rc = 0;
     fp = NULL;
+
+    if (fs_zip_is_inside(logical)) {
+        return write_zip_entry(d, logical);
+    }
 
     e = plat_host_path(logical, host, (int)sizeof(host));
     if (e != 0) {
