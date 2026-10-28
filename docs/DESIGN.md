@@ -117,7 +117,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 20. **Application license.** MIT for DOS Finder source. Third-party libraries keep their own licenses (MGRX/GRX LGPL; CWSDPMI GPL; DJGPP libc `COPYING.DJ`). README and About must name MGRX and point at https://www.fgrim.com/mgrx/ (required by `copying.grx` DOS binary exception; we will also ship MGRX source via bootstrap so LGPL relink is possible).
 
-21. **Icon drag-and-drop is a primary copy/move UI.** Press on an icon: if it was unselected, select it (and deselect others unless Shift) **first** (System 6). Move ≥ **4 px** before the press becomes `UI_TRACK_DRAG_ICON` rather than a click/marquee. Drop targets: desktop volume icon, desktop folder icon, folder-window **content**, folder **icon inside** a folder window, Trash, **empty desktop** (`DESKTOP` folder). Ghost: 1px XOR outline of the dragged icon(s). **No modifier:** move if source and dest are the **same volume letter**; copy if different letters. **Ctrl** held at drop: force copy. Dragging an entry out of a zip copies it and leaves the entry in the archive. A drag that stays inside that zip still moves on the same volume. File → Move To… and Edit → Cut then Paste still move an entry out. Drop on Trash: Confirm then delete. Drop on empty desktop: copy/move into `DESKTOP` (same-folder sources cancel; no reposition). See finderui tracking. **Amended with KD 29.**
+21. **Icon drag-and-drop is a primary copy/move UI.** Press on an icon: if it was unselected, select it (and deselect others unless Shift or Ctrl) **first** (System 6). Shift selects a range. Ctrl toggles one icon. Move ≥ **4 px** before the press becomes `UI_TRACK_DRAG_ICON` rather than a click/marquee. Drop targets: desktop volume icon, desktop folder icon, folder-window **content**, folder **icon inside** a folder window, Trash, **empty desktop** (`DESKTOP` folder). Ghost: 1px XOR outline of the dragged icon(s). **No modifier:** move if source and dest are the **same volume letter**; copy if different letters. **Ctrl** held at drop: force copy. Dragging an entry out of a zip copies it and leaves the entry in the archive. A drag that stays inside that zip still moves on the same volume. File → Move To… and Edit → Cut then Paste still move an entry out. Drop on Trash: Confirm then delete. Drop on empty desktop: copy/move into `DESKTOP` (same-folder sources cancel; no reposition). See finderui tracking. **Amended with KD 29.**
 
 22. **File menu visual delta.** Screenshot match for menus is **chrome and metrics**, not item-for-item `Menu.png`. v1 File menu keeps Mac order for the rows we ship (New Folder, New text file, Open, Print disabled, Close, Get Info, Duplicate, Rename…) and **appends** Copy To…, Move To…, Delete… at the bottom. **Extract** sits under Open and is disabled unless a `.ZIP` file is selected. Put Away is omitted. Eject is omitted from the Special menu. Get Privileges / Page Setup / Print Catalog are **omitted** (not disabled stubs) so the pulldown is shorter than the PNG. Get Info is a modeless Info window (icon, name, Kind, Size, Where, Created, Modified, and a File attributes group). Version and the comment box are omitted. **New text file** opens an empty untitled text document in the editor. Ctrl+N stays New Folder. **Quit** is required on DOS (classic Finder had none): it lives on the Apple menu under About, with a separator above, and Confirm (Cancel / Quit) before exit.
 
@@ -1000,16 +1000,17 @@ If `readdir` exceeds 512, list the first 512 and Alert “This folder has too ma
 
 Icon view: place entries on `UI_ICON_GRID_W` × `UI_ICON_GRID_H` cells, left-to-right, top-to-bottom, padded 16px. Selection:
 
-- Click: select one, deselect others.
-- Shift-click: union (Mac System 6 shift-click is additive in icon view).
-- Drag on empty content: marquee (a 1px box in the backbuffer; the previous rect is invalidated). Anything intersecting the rect is selected.
+- Click: select one, deselect others, and set the anchor. A press on an icon that is already selected leaves the group, so it can be dragged. Releasing without moving leaves that group selected.
+- Shift-click: select the range from the anchor through the clicked icon, in grid order (left to right, top to bottom). Icons outside the range are deselected. The anchor stays. With no anchor yet, the click selects that icon and sets the anchor. Ctrl+Shift-click adds the range and leaves icons outside it selected.
+- Ctrl-click: toggle that icon and move the anchor to it. Other icons stay. Turning an icon off waits until release. If the pointer moves far enough to drag, the icon stays selected and Ctrl still copies.
+- Drag on empty content: marquee (a 1px box in the backbuffer; the previous rect is invalidated). A plain marquee replaces the selection with the icons in the rect. Shift or Ctrl keeps the current selection and the marquee adds. The anchor becomes the first icon in the rect when there was none.
 - Double-click: Open (folder → new window or raise existing; document → editor; volume → root). Double-click: second click within the double-click threshold (default 500 ms) **and** movement `< 4 px`. Movement ≥ 4 px from press on an icon starts a **drag**, not a marquee.
 
 ### Icon drag-and-drop
 
 Press on an icon (desktop or folder window):
 
-1. If the icon is **unselected**, select it and deselect others (unless Shift is down, then add). System 6: drag starts from the post-press selection.
+1. If the icon is **unselected**, select it and deselect others, unless Shift or Ctrl is down. Shift selects the range from the anchor. Ctrl adds the icon. A selected icon stays selected on the press, so the drag uses that group. Ctrl turns it off only when the pointer is released without moving. Drag starts from the selection at drag time.
 2. If the pointer moves **< 4 px** before release: treat as click (or part of double-click). Press on **empty** content + move ≥ 4 px: `UI_TRACK_MARQUEE`.
 3. If the pointer moves **≥ 4 px** from an icon: `UI_TRACK_DRAG_ICON`. Draw XOR outline(s) of the dragged icon(s).
 4. While moving, hit-test drop targets **front-to-back**:
@@ -1048,9 +1049,10 @@ No screenshot exists. Homage to System 6/7 list view in 1-bit chrome, using the 
 
 **Interaction:**
 
-- Click a row: select that item, deselect others; sets the keyboard/selection **anchor**.
-- Shift-click a row: **range** from anchor to that row in current sort order (list-view Finder). Not additive-union (that is icon-view Shift-click).
-- **Marquee in list view: skip in v1** (click/shift-click/keyboard only).
+- Click a row: select that item, deselect others, and set the anchor. A press on a row that is already selected leaves the group so it can be dragged. Releasing without moving selects only that row.
+- Shift-click a row: **range** from the anchor to that row in the current sort order. Rows outside the range are deselected. The anchor stays. Ctrl+Shift-click adds that range.
+- Ctrl-click a row: toggle that row. Other rows stay. The anchor moves to it. Turning a row off waits until release, so a Ctrl-drag still copies the group.
+- **Marquee in list view: skip in v1** (click, Shift-click, Ctrl-click, and the keyboard only).
 - Double-click: Open (same policy as icon view).
 - Click a column header: if it is not the sort column, sort by that column ascending and switch `view=1`. If it already is the sort column, toggle `sort_dir`. Switching View → by Name/Size/Kind/Date does the same as clicking that header (always enters list view).
 - Default sort when first entering list view: **Name ascending** (case-insensitive via `plat_pathcasecmp`). Folders always precede files, in icon view and in list view, including when the column is descending. Name, size, kind, and date then sort inside each group (size by bytes, kind by Kind, date by mtime). A tie breaks by name. The same order is what the Open/Save list uses.

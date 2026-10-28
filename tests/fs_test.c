@@ -288,6 +288,77 @@ order_is(const FolderModel *m, const char *a, const char *b,
     return 1;
 }
 
+static int
+sel_mask(const FolderModel *m)
+{
+    int i, mask;
+
+    mask = 0;
+    for (i = 0; i < m->n && i < 16; i++) {
+        if (m->ents[i].selected) {
+            mask |= 1 << i;
+        }
+    }
+    return mask;
+}
+
+static void
+test_click_sel(void)
+{
+    static FolderModel m;
+
+    memset(&m, 0, sizeof(m));
+    m.n = 4;
+    m.primary = -1;
+    m.anchor = -1;
+
+    fs_model_click_sel(NULL, 0, 0, 0);
+    fs_model_click_sel(&m, -1, 0, 0);
+    fs_model_click_sel(&m, 4, 1, 1);
+    expect(sel_mask(&m) == 0 && m.anchor == -1 && m.primary == -1,
+           "click outside the list changes nothing");
+
+    fs_model_click_sel(&m, 1, 0, 0);
+    expect(sel_mask(&m) == 0x2 && m.anchor == 1 && m.primary == 1,
+           "click selects one file");
+
+    fs_model_click_sel(&m, 3, 1, 0);
+    expect(sel_mask(&m) == 0xe && m.anchor == 1 && m.primary == 3,
+           "shift-click selects the range and clears outside it");
+
+    fs_model_click_sel(&m, 1, 0, 1);
+    expect(sel_mask(&m) == 0xc && m.anchor == 1 && m.primary == 3,
+           "ctrl-click turns one file off and leaves the rest");
+
+    fs_model_click_sel(&m, 3, 0, 1);
+    expect(sel_mask(&m) == 0x4 && m.anchor == 3 && m.primary == 2,
+           "ctrl-click turns the primary off and moves to the nearest");
+
+    fs_model_click_sel(&m, 0, 0, 1);
+    expect(sel_mask(&m) == 0x5 && m.anchor == 0 && m.primary == 0,
+           "ctrl-click adds a file");
+
+    fs_model_click_sel(&m, 3, 1, 1);
+    expect(sel_mask(&m) == 0xf && m.anchor == 0 && m.primary == 3,
+           "ctrl-shift-click adds the range");
+
+    fs_model_click_sel(&m, 2, 0, 0);
+    expect(sel_mask(&m) == 0x4 && m.anchor == 2 && m.primary == 2,
+           "click again selects only that file");
+
+    fs_model_clear_sel(&m);
+    expect(sel_mask(&m) == 0 && m.anchor == -1 && m.primary == -1,
+           "clear drops the anchor");
+
+    fs_model_click_sel(&m, 1, 0, 0);
+    fs_model_click_sel(&m, 1, 0, 1);
+    expect(sel_mask(&m) == 0 && m.anchor == 1 && m.primary == -1,
+           "ctrl-click the last file clears the selection");
+    fs_model_click_sel(&m, 3, 1, 0);
+    expect(sel_mask(&m) == 0xe && m.anchor == 1 && m.primary == 3,
+           "shift-click after a toggle ranges from that file");
+}
+
 static void
 test_sort_folders_first(void)
 {
@@ -302,9 +373,13 @@ test_sort_folders_first(void)
 
     m.sort = 0;
     m.sort_dir = 0;
+    m.anchor = 0;
+    m.primary = 0;
     fs_model_sort(&m);
     expect(order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
            "name puts folders before files");
+    expect(m.anchor == 3 && m.primary == 3,
+           "sort keeps the anchor on the same file");
 
     m.sort_dir = 1;
     fs_model_sort(&m);
@@ -1396,6 +1471,7 @@ main(void)
 
     test_fit_path();
     test_format_size();
+    test_click_sel();
     test_sort_folders_first();
     test_fat_mtime();
     test_overwrite();

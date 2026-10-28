@@ -1272,6 +1272,7 @@ app_select_all(void)
         }
         if (m->n) {
             m->primary = 0;
+            m->anchor = 0;
         }
         ui_mark_dirty();
         return;
@@ -1281,6 +1282,7 @@ app_select_all(void)
     for (i = 0; i < ui->ndesk; i++) {
         ui->desk[i].selected = 1;
     }
+    ui->desk_anchor = ui->ndesk > 0 ? 0 : -1;
     ui_mark_dirty();
 }
 
@@ -1304,6 +1306,7 @@ app_clear_sel(void)
     for (i = 0; i < ui->ndesk; i++) {
         ui->desk[i].selected = 0;
     }
+    ui->desk_anchor = -1;
     ui_mark_dirty();
 }
 
@@ -1910,6 +1913,7 @@ app_drag_drop(int mx, int my, int ctrl)
     FsHooks h;
     ui = ui_get();
     app_drag_update(mx, my);
+    app_folder_click_release(ui->drag_moved);
     /* The outline is not window state. Clear it before the next paint. */
     ui->tracking = UI_TRACK_NONE;
     if (g_drag_box) {
@@ -2059,12 +2063,22 @@ app_marquee_end(int mx, int my)
     }
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     fs_model_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
-    for (i = 0; i < m->n; i++) {
-        ix = cx + m->ents[i].x - w->scroll_x;
-        iy = cy + m->ents[i].y - w->scroll_y;
-        if (ix < x1 && ix + UI_ICON > x0 && iy < y1 && iy + UI_ICON > y0) {
-            m->ents[i].selected = 1;
-            m->primary = i;
+    {
+        int first;
+        first = -1;
+        for (i = 0; i < m->n; i++) {
+            ix = cx + m->ents[i].x - w->scroll_x;
+            iy = cy + m->ents[i].y - w->scroll_y;
+            if (ix < x1 && ix + UI_ICON > x0 && iy < y1 && iy + UI_ICON > y0) {
+                m->ents[i].selected = 1;
+                if (first < 0) {
+                    first = i;
+                }
+                m->primary = i;
+            }
+        }
+        if (first >= 0 && (m->anchor < 0 || m->anchor >= m->n)) {
+            m->anchor = first;
         }
     }
     for (i = 0; i < m->n && i < FS_MAX_ENTRIES; i++) {

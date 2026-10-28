@@ -136,6 +136,12 @@ int  fs_model_reload(FolderModel *m);
 void fs_model_sort(FolderModel *m);
 void fs_model_layout_xy(FolderModel *m, int pad, int cell_w, int cell_h, int content_w);
 void fs_model_clear_sel(FolderModel *m);
+/* Click selection for icon and list view. shift selects the range from
+ * the anchor through idx and clears outside it. ctrl toggles idx.
+ * Both together add the range. A plain click selects only idx.
+ * The anchor moves on a plain click and a ctrl toggle. A shift range
+ * keeps it. An idx outside the list does nothing. */
+void fs_model_click_sel(FolderModel *m, int idx, int shift, int ctrl);
 int  fs_model_sel_count(const FolderModel *m);
 FolderEntry *fs_model_primary(FolderModel *m);
 

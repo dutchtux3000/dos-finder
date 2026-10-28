@@ -60,6 +60,8 @@ void app_set_view(int view, int sort);
 void app_sync_menus(void);
 void app_drag_update(int mx, int my);
 void app_drag_drop(int mx, int my, int ctrl);
+/* Finish a folder click that waited for mouse-up. moved drops it. */
+void app_folder_click_release(int moved);
 void app_marquee_update(int mx, int my);
 void app_marquee_end(int mx, int my);
 int  app_desk_hit(int mx, int my);

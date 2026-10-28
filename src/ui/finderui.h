@@ -208,6 +208,8 @@ typedef struct {
     int drag_from; /* -2 none, -1 desktop, >=0 window */
     int drag_moved;
     int kb_ctrl;
+    /* Desktop Shift-click ranges from this icon. -1 is none. */
+    int desk_anchor;
 } UiState;
 
 UiState *ui_get(void);

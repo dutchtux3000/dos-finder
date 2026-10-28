@@ -213,6 +213,13 @@ desktop_rebuild(void)
             }
         }
     }
+    ui->desk_anchor = -1;
+    for (i = 0; i < ui->ndesk; i++) {
+        if (ui->desk[i].selected) {
+            ui->desk_anchor = i;
+            break;
+        }
+    }
     ui_mark_dirty();
 }
 

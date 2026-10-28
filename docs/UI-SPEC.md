@@ -122,7 +122,7 @@ Right column, top to bottom: present volume icons labeled from the disk (`C: (MS
 
 ## List view (no PNG — System 6 homage)
 
-Per-window; default **icon view**. White content; header strip with 1 px rule and vertical column rules; active sort column **underlined** plus a 5×3 triangle (up=asc, down=desc). Rows 16 px. Name: 16×16 icon + label. Size: files as bytes/`nK`, folders `—`. Kind: `Folder` / `Text` / `Application` / `Picture` / `Document`. Date: `MM/DD/YYYY`. Selected row: full-row invert (no separate focus ring). Click header to sort (first click on a new column → asc and enter list view; click again → toggle dir). Folders stay above files. Name, size, kind, and date sort inside each group, and descending does not move files above folders. Shift-click = **range** from anchor. **No marquee in list view.** Double-click opens. Drag ≥ 4 px from a selected row uses the same drop rules as icon view.
+Per-window; default **icon view**. White content; header strip with 1 px rule and vertical column rules; active sort column **underlined** plus a 5×3 triangle (up=asc, down=desc). Rows 16 px. Name: 16×16 icon + label. Size: files as bytes/`nK`, folders `—`. Kind: `Folder` / `Text` / `Application` / `Picture` / `Document`. Date: `MM/DD/YYYY`. Selected row: full-row invert (no separate focus ring). Click header to sort (first click on a new column → asc and enter list view; click again → toggle dir). Folders stay above files. Name, size, kind, and date sort inside each group, and descending does not move files above folders. Shift-click selects the **range** from the anchor and clears rows outside it. Ctrl-click toggles that row. Ctrl+Shift-click adds the range. The anchor stays on a Shift range and moves on a Ctrl toggle. A column sort keeps the anchor on the same file. **No marquee in list view.** Double-click opens. Drag ≥ 4 px from a selected row uses the same drop rules as icon view. A click on a selected row selects only that row when the pointer is released without moving.
 
 ## Keyboard icon walking
 
@@ -130,7 +130,7 @@ Arrows **move the selection** (the inverted icon or list row). Shift+arrows exte
 
 ## Drag-and-drop (Key Decision 21)
 
-1. Press on an **unselected** icon: select it first (deselect others unless Shift).
+1. Press on an **unselected** icon: select it first (deselect others unless Shift or Ctrl). Shift selects the range from the anchor. Ctrl adds the icon. Ctrl on a selected icon turns it off when the pointer is released without a drag.
 2. Move **< 4 px** before release: click (or double-click if within the double-click threshold, default 500 ms).
 3. Empty content + move ≥ 4 px: marquee.
 4. Icon + move ≥ 4 px: `UI_TRACK_DRAG_ICON`, XOR outline ghost.

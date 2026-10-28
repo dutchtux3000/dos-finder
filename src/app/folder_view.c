@@ -593,34 +593,123 @@ inval_sel_delta(FolderModel *m, const unsigned char *was)
     }
 }
 
+/* 0 none. 1 turn this item off on release. 2 select only this row. */
+static int g_click_kind;
+static int g_click_win;
+static int g_click_idx;
+
 static void
-sel_one(FolderModel *m, int idx, int shift, int list)
+sel_apply(FolderModel *m, int idx, int shift, int ctrl)
 {
-    int i, a, b;
     unsigned char was[FS_MAX_ENTRIES];
-    if (idx < 0 || idx >= m->n) {
+    if (m == NULL || idx < 0 || idx >= m->n) {
         return;
     }
     remember_sel(m, was);
-    if (shift && list) {
-        a = m->anchor >= 0 ? m->anchor : idx;
-        b = idx;
-        if (a > b) {
-            int t = a; a = b; b = t;
-        }
-        for (i = 0; i < m->n; i++) {
-            m->ents[i].selected = (i >= a && i <= b);
-        }
-    } else if (shift) {
-        m->ents[idx].selected = 1;
-    } else {
-        fs_model_clear_sel(m);
-        m->ents[idx].selected = 1;
-        m->anchor = idx;
-    }
-    m->primary = idx;
+    fs_model_click_sel(m, idx, shift, ctrl);
     app_deselect_desktop();
     inval_sel_delta(m, was);
+}
+
+static void
+click_arm(int kind, int win, int idx)
+{
+    g_click_kind = kind;
+    g_click_win = win;
+    g_click_idx = idx;
+}
+
+void
+app_folder_click_release(int moved)
+{
+    UiState *ui;
+    UiWindow *w;
+    FolderModel *m;
+    int kind, win, idx;
+
+    kind = g_click_kind;
+    win = g_click_win;
+    idx = g_click_idx;
+    g_click_kind = 0;
+    if (moved || kind == 0) {
+        return;
+    }
+    ui = ui_get();
+    if (win < 0 || win >= UI_MAX_WINDOWS) {
+        return;
+    }
+    w = &ui->windows[win];
+    if (!w->in_use || w->model == NULL) {
+        return;
+    }
+    m = (FolderModel *)w->model;
+    if (idx < 0 || idx >= m->n) {
+        return;
+    }
+    if (kind == 1) {
+        if (m->ents[idx].selected) {
+            sel_apply(m, idx, 0, 1);
+        }
+    } else if (kind == 2) {
+        sel_apply(m, idx, 0, 0);
+    }
+}
+
+/* A drag keeps the group. Ctrl turns one selected item off only when
+ * the pointer did not move. A details-view click on a selected row
+ * selects that row alone on the same release. */
+static void
+arm_item_drag(UiState *ui, UiWindow *w, int mx, int my)
+{
+    ui->drag_from = (int)(w - ui->windows);
+    ui->track_wx = mx;
+    ui->track_wy = my;
+    ui->drag_moved = 0;
+    ui->tracking = UI_TRACK_DRAG_ICON;
+}
+
+static void
+press_item(FolderModel *m, UiWindow *w, int hit, int shift, int ctrl,
+           int list, long time, int mx, int my)
+{
+    UiState *ui;
+    int dbl, win;
+
+    ui = ui_get();
+    win = (int)(w - ui->windows);
+    dbl = (time - ui->last_click_time < (long)ui_dblclick_ms()
+           && ui->last_click_icon == hit
+           && mx - ui->last_click_x < 4 && mx - ui->last_click_x > -4);
+    if (dbl) {
+        click_arm(0, 0, 0);
+        sel_apply(m, hit, 0, 0);
+        app_open_entry(m, hit);
+    } else if (shift) {
+        click_arm(0, 0, 0);
+        sel_apply(m, hit, 1, ctrl);
+        arm_item_drag(ui, w, mx, my);
+    } else if (ctrl && m->ents[hit].selected) {
+        click_arm(1, win, hit);
+        arm_item_drag(ui, w, mx, my);
+    } else if (ctrl) {
+        click_arm(0, 0, 0);
+        sel_apply(m, hit, 0, 1);
+        arm_item_drag(ui, w, mx, my);
+    } else if (!m->ents[hit].selected) {
+        click_arm(0, 0, 0);
+        sel_apply(m, hit, 0, 0);
+        arm_item_drag(ui, w, mx, my);
+    } else if (list) {
+        click_arm(2, win, hit);
+        arm_item_drag(ui, w, mx, my);
+    } else {
+        click_arm(0, 0, 0);
+        arm_item_drag(ui, w, mx, my);
+    }
+    ui->last_click_time = time;
+    ui->last_click_x = mx;
+    ui->last_click_y = my;
+    ui->last_click_icon = hit;
 }
 
 static int
@@ -637,7 +726,7 @@ static int
 folder_event(UiWindow *w, GrEvent *ev)
 {
     FolderModel *m;
-    int cx, cy, cw, ch, hit, mx, my, shift;
+    int cx, cy, cw, ch, hit, mx, my, shift, ctrl;
     int sx, kx, dx;
     UiState *ui;
 
@@ -649,6 +738,7 @@ folder_event(UiWindow *w, GrEvent *ev)
     mx = (int)ev->p2;
     my = (int)ev->p3;
     shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
+    ctrl = (ev->kbstat & GRKBS_CTRL) ? 1 : 0;
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     /* The info strip is chrome. A click there must not clear or marquee. */
     if (mx < cx || my < cy || mx >= cx + cw || my >= cy + ch) {
@@ -679,27 +769,11 @@ folder_event(UiWindow *w, GrEvent *ev)
         }
         hit = hit_list(m, cx, cy, ch, mx, my, w->scroll_y, cw);
         if (hit >= 0) {
-            if (ev->time - ui->last_click_time < (long)ui_dblclick_ms()
-                && ui->last_click_icon == hit
-                && mx - ui->last_click_x < 4 && mx - ui->last_click_x > -4) {
-                sel_one(m, hit, 0, 1);
-                app_open_entry(m, hit);
-            } else {
-                sel_one(m, hit, shift, 1);
-                ui->tracking = UI_TRACK_NONE;
-                ui->drag_from = (int)(w - ui->windows);
-                ui->track_wx = mx;
-                ui->track_wy = my;
-                ui->drag_moved = 0;
-                ui->tracking = UI_TRACK_DRAG_ICON;
-            }
-            ui->last_click_time = ev->time;
-            ui->last_click_x = mx;
-            ui->last_click_y = my;
-            ui->last_click_icon = hit;
+            press_item(m, w, hit, shift, ctrl, 1, ev->time, mx, my);
             return 1;
         }
-        if (!shift) {
+        click_arm(0, 0, 0);
+        if (!shift && !ctrl) {
             unsigned char was[FS_MAX_ENTRIES];
             remember_sel(m, was);
             fs_model_clear_sel(m);
@@ -711,29 +785,12 @@ folder_event(UiWindow *w, GrEvent *ev)
     fs_model_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
     hit = hit_icon(m, cx, cy, mx, my, w->scroll_x, w->scroll_y);
     if (hit >= 0) {
-        if (ev->time - ui->last_click_time < (long)ui_dblclick_ms()
-            && ui->last_click_icon == hit
-            && mx - ui->last_click_x < 4 && mx - ui->last_click_x > -4) {
-            sel_one(m, hit, 0, 0);
-            app_open_entry(m, hit);
-        } else {
-            if (!m->ents[hit].selected) {
-                sel_one(m, hit, shift, 0);
-            }
-            ui->drag_from = (int)(w - ui->windows);
-            ui->track_wx = mx;
-            ui->track_wy = my;
-            ui->drag_moved = 0;
-            ui->tracking = UI_TRACK_DRAG_ICON;
-        }
-        ui->last_click_time = ev->time;
-        ui->last_click_x = mx;
-        ui->last_click_y = my;
-        ui->last_click_icon = hit;
+        press_item(m, w, hit, shift, ctrl, 0, ev->time, mx, my);
         return 1;
     }
-    /* empty: marquee */
-    if (!shift) {
+    /* empty: marquee. Shift or Ctrl keeps the selection and the band adds. */
+    click_arm(0, 0, 0);
+    if (!shift && !ctrl) {
         unsigned char was[FS_MAX_ENTRIES];
         remember_sel(m, was);
         fs_model_clear_sel(m);

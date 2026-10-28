@@ -71,9 +71,22 @@ void
 fs_model_sort(FolderModel *m)
 {
     int i, j;
+    char anchor_name[32], primary_name[32];
     FolderEntry tmp;
     if (m == NULL) {
         return;
+    }
+    /* The anchor and the primary follow their files through the sort,
+     * so a later Shift-click still starts at the file that was clicked. */
+    anchor_name[0] = '\0';
+    primary_name[0] = '\0';
+    if (m->anchor >= 0 && m->anchor < m->n) {
+        strncpy(anchor_name, m->ents[m->anchor].label, sizeof(anchor_name) - 1);
+        anchor_name[sizeof(anchor_name) - 1] = '\0';
+    }
+    if (m->primary >= 0 && m->primary < m->n) {
+        strncpy(primary_name, m->ents[m->primary].label, sizeof(primary_name) - 1);
+        primary_name[sizeof(primary_name) - 1] = '\0';
     }
     for (i = 0; i < m->n; i++) {
         for (j = i + 1; j < m->n; j++) {
@@ -81,6 +94,24 @@ fs_model_sort(FolderModel *m)
                 tmp = m->ents[i];
                 m->ents[i] = m->ents[j];
                 m->ents[j] = tmp;
+            }
+        }
+    }
+    if (anchor_name[0] != '\0') {
+        m->anchor = -1;
+        for (i = 0; i < m->n; i++) {
+            if (plat_pathcasecmp(m->ents[i].label, anchor_name) == 0) {
+                m->anchor = i;
+                break;
+            }
+        }
+    }
+    if (primary_name[0] != '\0') {
+        m->primary = -1;
+        for (i = 0; i < m->n; i++) {
+            if (plat_pathcasecmp(m->ents[i].label, primary_name) == 0) {
+                m->primary = i;
+                break;
             }
         }
     }
@@ -520,6 +551,73 @@ fs_model_clear_sel(FolderModel *m)
         m->ents[i].selected = 0;
     }
     m->primary = -1;
+    m->anchor = -1;
+}
+
+void
+fs_model_click_sel(FolderModel *m, int idx, int shift, int ctrl)
+{
+    int i, a, b, t, best, dist, d;
+
+    if (m == NULL || idx < 0 || idx >= m->n) {
+        return;
+    }
+    if (shift) {
+        a = m->anchor;
+        if (a < 0 || a >= m->n) {
+            a = idx;
+            m->anchor = idx;
+        }
+        b = idx;
+        if (a > b) {
+            t = a;
+            a = b;
+            b = t;
+        }
+        if (!ctrl) {
+            for (i = 0; i < m->n; i++) {
+                m->ents[i].selected = 0;
+            }
+        }
+        for (i = a; i <= b; i++) {
+            m->ents[i].selected = 1;
+        }
+        m->primary = idx;
+        return;
+    }
+    if (ctrl) {
+        if (m->ents[idx].selected) {
+            m->ents[idx].selected = 0;
+            if (m->primary == idx || m->primary < 0 || m->primary >= m->n
+                || !m->ents[m->primary].selected) {
+                best = -1;
+                dist = m->n + 1;
+                for (i = 0; i < m->n; i++) {
+                    if (!m->ents[i].selected) {
+                        continue;
+                    }
+                    d = i - idx;
+                    if (d < 0) {
+                        d = -d;
+                    }
+                    if (d < dist) {
+                        dist = d;
+                        best = i;
+                    }
+                }
+                m->primary = best;
+            }
+        } else {
+            m->ents[idx].selected = 1;
+            m->primary = idx;
+        }
+        m->anchor = idx;
+        return;
+    }
+    fs_model_clear_sel(m);
+    m->ents[idx].selected = 1;
+    m->primary = idx;
+    m->anchor = idx;
 }
 
 int

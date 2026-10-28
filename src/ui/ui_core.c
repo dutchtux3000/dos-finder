@@ -19,6 +19,9 @@ static int g_ol_x, g_ol_y, g_ol_w, g_ol_h;
 static int g_title_live;
 static int g_title_nx, g_title_ny;
 static int g_grow_nw, g_grow_nh;
+/* Ctrl-click on a selected desktop icon turns it off at release. */
+static int g_desk_rel;
+static int g_desk_rel_idx;
 
 static void outline_stroke(void);
 
@@ -274,6 +277,7 @@ ui_init(void)
     g_ui.last_click_icon = -1;
     g_ui.track_win = -1;
     g_ui.drag_from = -2;
+    g_ui.desk_anchor = -1;
     g_ui.mouse_x = GrScreenX() / 2;
     g_ui.mouse_y = GrScreenY() / 2;
     patterns_init();
@@ -509,27 +513,100 @@ focus_desktop(void)
 }
 
 static void
-desk_select(int idx, int extend)
+desk_remember(unsigned char *was)
 {
     int i;
-    unsigned char was[UI_MAX_DESK_ICONS];
 
     for (i = 0; i < g_ui.ndesk && i < UI_MAX_DESK_ICONS; i++) {
         was[i] = (unsigned char)g_ui.desk[i].selected;
     }
-    if (!extend) {
-        for (i = 0; i < g_ui.ndesk; i++) {
-            g_ui.desk[i].selected = 0;
-        }
-    }
-    if (idx >= 0 && idx < g_ui.ndesk) {
-        g_ui.desk[idx].selected = 1;
-        app_deselect_folders();
-    }
+}
+
+static void
+desk_paint_delta(const unsigned char *was)
+{
+    int i;
+
     for (i = 0; i < g_ui.ndesk && i < UI_MAX_DESK_ICONS; i++) {
         if (was[i] != (unsigned char)g_ui.desk[i].selected) {
             ui_invalidate_icon_at(g_ui.desk[i].x, g_ui.desk[i].y);
         }
+    }
+}
+
+static void
+desk_clear_flags(void)
+{
+    int i;
+
+    for (i = 0; i < g_ui.ndesk; i++) {
+        g_ui.desk[i].selected = 0;
+    }
+}
+
+/* Same rules as fs_model_click_sel. idx < 0 clears the desktop. */
+static void
+desk_apply(int idx, int shift, int ctrl)
+{
+    int i, a, b, t;
+    unsigned char was[UI_MAX_DESK_ICONS];
+
+    desk_remember(was);
+    if (idx < 0 || idx >= g_ui.ndesk) {
+        desk_clear_flags();
+        g_ui.desk_anchor = -1;
+        desk_paint_delta(was);
+        return;
+    }
+    if (shift) {
+        a = g_ui.desk_anchor;
+        if (a < 0 || a >= g_ui.ndesk) {
+            a = idx;
+            g_ui.desk_anchor = idx;
+        }
+        b = idx;
+        if (a > b) {
+            t = a;
+            a = b;
+            b = t;
+        }
+        if (!ctrl) {
+            desk_clear_flags();
+        }
+        for (i = a; i <= b; i++) {
+            g_ui.desk[i].selected = 1;
+        }
+        app_deselect_folders();
+    } else if (ctrl) {
+        g_ui.desk[idx].selected = !g_ui.desk[idx].selected;
+        g_ui.desk_anchor = idx;
+        if (g_ui.desk[idx].selected) {
+            app_deselect_folders();
+        }
+    } else {
+        desk_clear_flags();
+        g_ui.desk[idx].selected = 1;
+        g_ui.desk_anchor = idx;
+        app_deselect_folders();
+    }
+    desk_paint_delta(was);
+}
+
+static void
+desk_click_release(int moved)
+{
+    int idx;
+
+    idx = g_desk_rel_idx;
+    if (g_desk_rel == 0) {
+        return;
+    }
+    g_desk_rel = 0;
+    if (moved || idx < 0 || idx >= g_ui.ndesk) {
+        return;
+    }
+    if (g_ui.desk[idx].selected) {
+        desk_apply(idx, 0, 1);
     }
 }
 
@@ -568,12 +645,14 @@ open_popup(void)
 }
 
 static void
-handle_mouse_down(int mx, int my, long t, int shift)
+handle_mouse_down(int mx, int my, long t, int kbstat)
 {
-    int idx, dhit, front;
+    int idx, dhit, front, shift, ctrl;
     UiWindow *w;
     UiWindow *pop;
 
+    shift = (kbstat & GRKBS_SHIFT) ? 1 : 0;
+    ctrl = (kbstat & GRKBS_CTRL) ? 1 : 0;
     if (g_ui.dialog_open) {
         ui_dialog_press(mx, my, t, shift);
         return;
@@ -672,6 +751,7 @@ handle_mouse_down(int mx, int my, long t, int shift)
             ev.p2 = mx;
             ev.p3 = my;
             ev.time = t;
+            ev.kbstat = kbstat;
             w->event_content(w, &ev);
         }
         return;
@@ -682,14 +762,37 @@ handle_mouse_down(int mx, int my, long t, int shift)
         if (t - g_ui.last_click_time < (long)ui_dblclick_ms()
             && g_ui.last_click_icon == dhit
             && mx - g_ui.last_click_x < 6 && mx - g_ui.last_click_x > -6) {
-            desk_select(dhit, 0);
+            g_desk_rel = 0;
+            desk_apply(dhit, 0, 0);
             app_open_desk_icon(dhit);
+        } else if (shift) {
+            g_desk_rel = 0;
+            desk_apply(dhit, 1, ctrl);
+            g_ui.drag_from = -1;
+            g_ui.track_wx = mx;
+            g_ui.track_wy = my;
+            g_ui.drag_moved = 0;
+            g_ui.tracking = UI_TRACK_DRAG_ICON;
+        } else if (ctrl && g_ui.desk[dhit].selected) {
+            app_deselect_folders();
+            g_desk_rel = 1;
+            g_desk_rel_idx = dhit;
+            g_ui.drag_from = -1;
+            g_ui.track_wx = mx;
+            g_ui.track_wy = my;
+            g_ui.drag_moved = 0;
+            g_ui.tracking = UI_TRACK_DRAG_ICON;
+        } else if (ctrl || !g_ui.desk[dhit].selected) {
+            g_desk_rel = 0;
+            desk_apply(dhit, 0, ctrl);
+            g_ui.drag_from = -1;
+            g_ui.track_wx = mx;
+            g_ui.track_wy = my;
+            g_ui.drag_moved = 0;
+            g_ui.tracking = UI_TRACK_DRAG_ICON;
         } else {
-            if (!g_ui.desk[dhit].selected) {
-                desk_select(dhit, shift);
-            } else {
-                app_deselect_folders();
-            }
+            app_deselect_folders();
+            g_desk_rel = 0;
             g_ui.drag_from = -1;
             g_ui.track_wx = mx;
             g_ui.track_wy = my;
@@ -705,8 +808,9 @@ handle_mouse_down(int mx, int my, long t, int shift)
     }
 
     focus_desktop();
-    if (!shift) {
-        desk_select(-1, 0);
+    g_desk_rel = 0;
+    if (!shift && !ctrl) {
+        desk_apply(-1, 0, 0);
     }
 }
 
@@ -791,6 +895,7 @@ handle_mouse_up(int mx, int my)
     }
     if (g_ui.tracking == UI_TRACK_DRAG_ICON) {
         app_drag_drop(mx, my, g_ui.kb_ctrl);
+        desk_click_release(g_ui.drag_moved);
         return;
     }
     if (g_ui.tracking == UI_TRACK_MARQUEE) {
@@ -935,7 +1040,7 @@ handle_mouse_move(int mx, int my)
 void
 ui_dispatch(GrEvent *ev)
 {
-    int mx, my, shift, front;
+    int mx, my, front;
 
     if (ev->type == GREV_WMEND) {
         app_request_quit();
@@ -973,12 +1078,11 @@ ui_dispatch(GrEvent *ev)
     if (ev->type == GREV_MOUSE) {
         mx = (int)ev->p2;
         my = (int)ev->p3;
-        shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
         g_ui.kb_ctrl = (ev->kbstat & GRKBS_CTRL) ? 1 : 0;
         g_ui.mouse_x = mx;
         g_ui.mouse_y = my;
         if (ev->p1 == GRMOUSE_LB_PRESSED) {
-            handle_mouse_down(mx, my, ev->time, shift);
+            handle_mouse_down(mx, my, ev->time, ev->kbstat);
         } else if (ev->p1 == GRMOUSE_LB_RELEASED) {
             handle_mouse_up(mx, my);
         }
