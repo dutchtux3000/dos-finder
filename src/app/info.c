@@ -344,10 +344,11 @@ fill_info(InfoWin *inf, const char *logical)
         inf->show_attrs = 0;
         inf->attrs = 0;
     } else if (fs_zip_is_inside(logical)) {
-        unsigned long zsize;
+        unsigned long zsize, zmtime;
         zsize = 0;
+        zmtime = 0;
         is_dir = 0;
-        e = fs_zip_stat(logical, &is_dir, &zsize);
+        e = fs_zip_stat(logical, &is_dir, &zsize, &zmtime);
         if (e != 0) {
             return e;
         }
@@ -367,7 +368,7 @@ fill_info(InfoWin *inf, const char *logical)
         inf->show_attrs = 0;
         inf->attrs = 0;
         created = 0;
-        fmt_when(0, inf->modified, (int)sizeof(inf->modified));
+        fmt_when(zmtime, inf->modified, (int)sizeof(inf->modified));
     } else {
         e = plat_host_path(logical, host, (int)sizeof(host));
         if (e != 0) {

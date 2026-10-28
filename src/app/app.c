@@ -1960,6 +1960,10 @@ app_drag_drop(int mx, int my, int ctrl)
     if (!ctrl && n > 0) {
         move = (fs_volume_of(srcs[0]) == fs_volume_of(ui->drop_path));
     }
+    /* Dragging an entry out of its zip copies it. Move To and Cut still move. */
+    if (move && fs_zip_drag_leaves(srcs, n, ui->drop_path)) {
+        move = 0;
+    }
     /* Drop outline would paint over the progress window once it opens. */
     ui->tracking = UI_TRACK_NONE;
     ui->drag_from = -2;

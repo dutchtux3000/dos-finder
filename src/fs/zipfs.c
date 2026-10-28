@@ -38,6 +38,8 @@ struct Hit {
     int found;
     int is_dir;
     unsigned long size;
+    unsigned dos_date;
+    unsigned dos_time;
     char full[1024];
 };
 
@@ -367,6 +369,37 @@ fs_zip_contains(const char *logical)
     return fs_zip_split(logical, arch, (int)sizeof(arch), inner, (int)sizeof(inner));
 }
 
+int
+fs_zip_drag_leaves(char *const *srcs, int nsrc, const char *dest)
+{
+    char src_arch[FS_PATH_N], src_inner[FS_PATH_N];
+    char dest_arch[FS_PATH_N], dest_inner[FS_PATH_N];
+    int i, dest_zip;
+
+    if (srcs == NULL || nsrc <= 0 || dest == NULL || dest[0] == '\0') {
+        return 0;
+    }
+    dest_zip = fs_zip_split(dest, dest_arch, (int)sizeof(dest_arch),
+                            dest_inner, (int)sizeof(dest_inner));
+    for (i = 0; i < nsrc; i++) {
+        if (srcs[i] == NULL) {
+            continue;
+        }
+        if (!fs_zip_split(srcs[i], src_arch, (int)sizeof(src_arch),
+                          src_inner, (int)sizeof(src_inner))) {
+            continue;
+        }
+        /* The archive file is a normal file. Only an entry can leave. */
+        if (src_inner[0] == '\0') {
+            continue;
+        }
+        if (!dest_zip || plat_pathcasecmp(src_arch, dest_arch) != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int
 map_io(int st)
 {
@@ -625,7 +658,8 @@ fs_zip_writable(const char *logical)
 }
 
 static int
-hit_cb(void *ctx, const char *name, int is_dir, int is_link, unsigned long size)
+hit_cb(void *ctx, const char *name, int is_dir, int is_link, unsigned long size,
+       unsigned dos_date, unsigned dos_time)
 {
     struct Hit *h;
     const char *rest;
@@ -640,14 +674,23 @@ hit_cb(void *ctx, const char *name, int is_dir, int is_link, unsigned long size)
         if (is_dir) {
             h->is_dir = 1;
             h->size = 0;
+            h->dos_date = dos_date;
+            h->dos_time = dos_time;
         } else if (!h->is_dir) {
             h->size = size;
+            h->dos_date = dos_date;
+            h->dos_time = dos_time;
             strncpy(h->full, name, sizeof(h->full) - 1);
             h->full[sizeof(h->full) - 1] = '\0';
         }
         return 0;
     }
+    /* A child implies this folder. It does not supply the folder's date. */
     h->found = 1;
+    if (!h->is_dir) {
+        h->dos_date = 0;
+        h->dos_time = 0;
+    }
     h->is_dir = 1;
     h->size = 0;
     return 0;
@@ -668,7 +711,8 @@ lookup_hit(struct Arch *a, struct Hit *h)
 }
 
 int
-fs_zip_stat(const char *logical, int *is_dir, unsigned long *size)
+fs_zip_stat(const char *logical, int *is_dir, unsigned long *size,
+            unsigned long *mtime)
 {
     struct Arch a;
     struct Hit hit;
@@ -679,6 +723,9 @@ fs_zip_stat(const char *logical, int *is_dir, unsigned long *size)
     }
     if (size != NULL) {
         *size = 0;
+    }
+    if (mtime != NULL) {
+        *mtime = 0;
     }
     e = open_arch(logical, &a);
     if (e != 0) {
@@ -699,6 +746,9 @@ fs_zip_stat(const char *logical, int *is_dir, unsigned long *size)
     }
     if (size != NULL) {
         *size = hit.size;
+    }
+    if (mtime != NULL) {
+        *mtime = fs_fat_mtime(hit.dos_date, hit.dos_time);
     }
     return 0;
 }
@@ -781,6 +831,7 @@ put_ent(FolderEntry *e, const ZipioEnt *z)
     } else {
         e->size = z->size;
     }
+    e->mtime = fs_fat_mtime(z->dos_date, z->dos_time);
 }
 
 int
@@ -899,12 +950,15 @@ strs_add(struct Strs *s, const char *name, int is_dir, unsigned long sz)
 }
 
 static int
-collect_cb(void *ctx, const char *name, int is_dir, int is_link, unsigned long size)
+collect_cb(void *ctx, const char *name, int is_dir, int is_link, unsigned long size,
+           unsigned dos_date, unsigned dos_time)
 {
     struct Col *c;
     const char *rest;
 
     (void)is_link;
+    (void)dos_date;
+    (void)dos_time;
     c = (struct Col *)ctx;
     if (!match_prefix(name, c->prefix, &rest)) {
         return 0;
@@ -1569,13 +1623,16 @@ struct Tally {
 };
 
 static int
-tally_cb(void *ctx, const char *name, int is_dir, int is_link, unsigned long size)
+tally_cb(void *ctx, const char *name, int is_dir, int is_link, unsigned long size,
+         unsigned dos_date, unsigned dos_time)
 {
     struct Tally *t;
     const char *rest;
     char show[FS_PATH_N];
 
     (void)is_link;
+    (void)dos_date;
+    (void)dos_time;
     t = (struct Tally *)ctx;
     if (zip_pump(t->hk) != 0) {
         t->err = FS_ERR_CANCEL;

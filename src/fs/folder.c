@@ -553,7 +553,7 @@ fs_exists(const char *logical)
     char host[PLAT_PATH_N];
     struct stat st;
     if (fs_zip_is_inside(logical)) {
-        return fs_zip_stat(logical, NULL, NULL) == 0;
+        return fs_zip_stat(logical, NULL, NULL, NULL) == 0;
     }
     if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
         return 0;
@@ -570,7 +570,7 @@ fs_is_dir(const char *logical)
 
     if (fs_zip_is_inside(logical)) {
         zip_dir = 0;
-        if (fs_zip_stat(logical, &zip_dir, NULL) != 0) {
+        if (fs_zip_stat(logical, &zip_dir, NULL, NULL) != 0) {
             return 0;
         }
         return zip_dir;

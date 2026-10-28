@@ -662,13 +662,101 @@ fit_size(unsigned long long sz)
     return (unsigned long)sz;
 }
 
+/* File offset of the central directory (EOCD + 16).
+ * 0xFFFFFFFF is the ZIP64 sentinel. A miss leaves the stamp blank. */
 static int
-visit_one(struct zip_t *z, int index, char *name, int name_n,
-          int *is_dir, int *is_link, unsigned long *size)
+cd_base_of(FILE *fp, unsigned long *base)
+{
+    unsigned char *tail;
+    long size, back, pos, comment;
+    unsigned long off, i;
+    int ok;
+
+    if (fp == NULL || base == NULL) {
+        return 0;
+    }
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        return 0;
+    }
+    size = ftell(fp);
+    if (size < 22 || too_big((unsigned long long)size)) {
+        return 0;
+    }
+    back = size < (long)(22 + 65535) ? size : (long)(22 + 65535);
+    tail = (unsigned char *)malloc((size_t)back);
+    if (tail == NULL) {
+        return 0;
+    }
+    ok = 0;
+    pos = -1;
+    if (fseek(fp, size - back, SEEK_SET) == 0
+        && fread(tail, 1, (size_t)back, fp) == (size_t)back) {
+        for (i = (unsigned long)back - 22; (long)i >= 0; i--) {
+            if (ru32(tail + i) == EOCD_SIG) {
+                comment = (long)ru16(tail + i + 20);
+                if ((long)i + 22 + comment == back) {
+                    pos = (long)i;
+                    break;
+                }
+            }
+            if (i == 0) {
+                break;
+            }
+        }
+    }
+    if (pos >= 0) {
+        off = ru32(tail + pos + 16);
+        if (off != 0xFFFFFFFFUL && !too_big(off)) {
+            *base = off;
+            ok = 1;
+        }
+    }
+    free(tail);
+    return ok;
+}
+
+/* zip_entry_dir_offset is an index into the central directory, not a
+ * file offset. Time is central header +12 and date is +14. A miss stays 0. */
+static void
+entry_stamp(struct zip_t *z, FILE *fp, unsigned long cd_base,
+            unsigned *date, unsigned *time)
+{
+    unsigned char hdr[16];
+    unsigned long long off;
+
+    *date = 0;
+    *time = 0;
+    if (z == NULL || fp == NULL) {
+        return;
+    }
+    off = (unsigned long long)cd_base + zip_entry_dir_offset(z);
+    if (off > (unsigned long long)SEEK_MAX - 16ULL) {
+        return;
+    }
+    if (fseek(fp, (long)off, SEEK_SET) != 0
+        || fread(hdr, 1, 16, fp) != 16
+        || ru32(hdr) != CEN_SIG) {
+        return;
+    }
+    *time = (unsigned)ru16(hdr + 12);
+    *date = (unsigned)ru16(hdr + 14);
+}
+
+static int
+visit_one(struct zip_t *z, int index, FILE *fp, int have_cd,
+          unsigned long cd_base, char *name, int name_n,
+          int *is_dir, int *is_link, unsigned long *size,
+          unsigned *dos_date, unsigned *dos_time)
 {
     const char *raw;
     int d, link;
 
+    if (dos_date != NULL) {
+        *dos_date = 0;
+    }
+    if (dos_time != NULL) {
+        *dos_time = 0;
+    }
     if (zip_entry_openbyindex(z, (size_t)index) != 0) {
         return ZIPIO_IO;
     }
@@ -685,6 +773,9 @@ visit_one(struct zip_t *z, int index, char *name, int name_n,
     *is_dir = d;
     *is_link = link;
     *size = d ? 0 : fit_size(zip_entry_size(z));
+    if (have_cd && dos_date != NULL && dos_time != NULL) {
+        entry_stamp(z, fp, cd_base, dos_date, dos_time);
+    }
     zip_entry_close(z);
     return ZIPIO_OK;
 }
@@ -695,8 +786,10 @@ zipio_each(const char *host, const char *password, ZipioEachFn fn, void *ctx)
     struct ZipRead r;
     ssize_t total, i;
     char name[1024];
-    int st, is_dir, is_link, rc;
-    unsigned long size;
+    FILE *fp;
+    int st, is_dir, is_link, rc, have_cd;
+    unsigned long size, cd_base;
+    unsigned dos_date, dos_time;
 
     if (fn == NULL) {
         return ZIPIO_IO;
@@ -705,27 +798,42 @@ zipio_each(const char *host, const char *password, ZipioEachFn fn, void *ctx)
     if (st != ZIPIO_OK) {
         return st;
     }
+    fp = fopen(host, "rb");
+    cd_base = 0;
+    have_cd = cd_base_of(fp, &cd_base);
     total = zip_entries_total(r.z);
     if (total < 0) {
         st = map_err((int)total);
+        if (fp != NULL) {
+            fclose(fp);
+        }
         zipread_close(&r);
         return st;
     }
     for (i = 0; i < total; i++) {
-        st = visit_one(r.z, (int)i, name, (int)sizeof(name),
-                       &is_dir, &is_link, &size);
+        st = visit_one(r.z, (int)i, fp, have_cd, cd_base, name, (int)sizeof(name),
+                       &is_dir, &is_link, &size, &dos_date, &dos_time);
         if (st == ZIPIO_BADNAME) {
             continue;
         }
         if (st != ZIPIO_OK) {
+            if (fp != NULL) {
+                fclose(fp);
+            }
             zipread_close(&r);
             return st;
         }
-        rc = fn(ctx, name, is_dir, is_link, size);
+        rc = fn(ctx, name, is_dir, is_link, size, dos_date, dos_time);
         if (rc != 0) {
+            if (fp != NULL) {
+                fclose(fp);
+            }
             zipread_close(&r);
             return rc;
         }
+    }
+    if (fp != NULL) {
+        fclose(fp);
     }
     zipread_close(&r);
     return ZIPIO_OK;
@@ -740,8 +848,10 @@ zipio_list(const char *host, const char *password, const char *prefix,
     char name[1024];
     char comp[256];
     const char *rest;
-    int st, is_dir, is_link, at, count, cut;
-    unsigned long size;
+    FILE *fp;
+    int st, is_dir, is_link, at, count, cut, own, have_cd;
+    unsigned long size, cd_base;
+    unsigned dos_date, dos_time;
 
     count = 0;
     cut = 0;
@@ -755,19 +865,28 @@ zipio_list(const char *host, const char *password, const char *prefix,
     if (st != ZIPIO_OK) {
         return st;
     }
+    fp = fopen(host, "rb");
+    cd_base = 0;
+    have_cd = cd_base_of(fp, &cd_base);
     total = zip_entries_total(r.z);
     if (total < 0) {
         st = map_err((int)total);
+        if (fp != NULL) {
+            fclose(fp);
+        }
         zipread_close(&r);
         return st;
     }
     for (i = 0; i < total; i++) {
-        st = visit_one(r.z, (int)i, name, (int)sizeof(name),
-                       &is_dir, &is_link, &size);
+        st = visit_one(r.z, (int)i, fp, have_cd, cd_base, name, (int)sizeof(name),
+                       &is_dir, &is_link, &size, &dos_date, &dos_time);
         if (st == ZIPIO_BADNAME) {
             continue;
         }
         if (st != ZIPIO_OK) {
+            if (fp != NULL) {
+                fclose(fp);
+            }
             zipread_close(&r);
             return st;
         }
@@ -781,6 +900,12 @@ zipio_list(const char *host, const char *password, const char *prefix,
         if (comp[0] == '\0') {
             continue;
         }
+        /* A child such as dir/file.txt makes "dir" a folder with no stamp. */
+        own = strchr(rest, '/') == NULL;
+        if (!own) {
+            dos_date = 0;
+            dos_time = 0;
+        }
         if (strchr(rest, '/') != NULL || is_dir) {
             is_dir = 1;
             size = 0;
@@ -791,7 +916,16 @@ zipio_list(const char *host, const char *password, const char *prefix,
         }
         at = find_ent(ents, count, comp);
         if (at >= 0) {
-            if (is_dir) {
+            if (own && is_dir) {
+                ents[at].is_dir = 1;
+                ents[at].size = 0;
+                ents[at].dos_date = dos_date;
+                ents[at].dos_time = dos_time;
+            } else if (is_dir) {
+                if (!ents[at].is_dir) {
+                    ents[at].dos_date = 0;
+                    ents[at].dos_time = 0;
+                }
                 ents[at].is_dir = 1;
                 ents[at].size = 0;
             }
@@ -804,7 +938,12 @@ zipio_list(const char *host, const char *password, const char *prefix,
         put_comp(ents[count].name, (int)sizeof(ents[count].name), comp);
         ents[count].is_dir = is_dir ? 1 : 0;
         ents[count].size = is_dir ? 0 : size;
+        ents[count].dos_date = dos_date;
+        ents[count].dos_time = dos_time;
         count++;
+    }
+    if (fp != NULL) {
+        fclose(fp);
     }
     zipread_close(&r);
     if (n != NULL) {

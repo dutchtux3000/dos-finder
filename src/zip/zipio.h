@@ -28,6 +28,9 @@ typedef struct ZipioEnt {
     char name[32];
     unsigned long size;
     int is_dir;
+    /* DOS stamp of this entry. 0 when the row is only an implied folder. */
+    unsigned dos_time;
+    unsigned dos_date;
 } ZipioEnt;
 
 /* One directory level. prefix is "" or "dir/sub" with no trailing slash.
@@ -37,7 +40,8 @@ int zipio_list(const char *host, const char *password, const char *prefix,
                ZipioEnt *ents, int max, int *n, int *truncated);
 
 typedef int (*ZipioEachFn)(void *ctx, const char *name, int is_dir,
-                           int is_link, unsigned long size);
+                           int is_link, unsigned long size,
+                           unsigned dos_date, unsigned dos_time);
 
 /* Every safe entry. Absolute names, drive letters, and ".." are skipped. */
 int zipio_each(const char *host, const char *password,

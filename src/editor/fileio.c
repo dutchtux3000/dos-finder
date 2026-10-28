@@ -45,7 +45,7 @@ load_zip_entry(EditorDoc *d, const char *logical)
 
         is_dir = 0;
         sz = 0;
-        e = fs_zip_stat(logical, &is_dir, &sz);
+        e = fs_zip_stat(logical, &is_dir, &sz, NULL);
         if (e != 0) {
             ui_error(fs_err_text(e));
             return 0;

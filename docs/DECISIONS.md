@@ -44,7 +44,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 20. **Application license.** MIT for DOS Finder source. Name MGRX (and CWSDPMI). Third-party libraries keep their own licenses.
 
-21. **Icon drag-and-drop is primary copy/move.** 4 px threshold; unselected-first; move same volume / copy across; Ctrl=copy; Trash=delete after Confirm. Empty desktop drops into `DESKTOP` (KD 29).
+21. **Icon drag-and-drop is primary copy/move.** 4 px threshold; unselected-first; move same volume / copy across; Ctrl=copy; Trash=delete after Confirm. Empty desktop drops into `DESKTOP` (KD 29). Dragging an entry out of a zip copies it. A drag inside that zip still moves. Move To… and Cut then Paste move an entry out.
 
 22. **File menu visual delta.** Chrome/metrics match `Menu.png`, not item-for-item. DOS extras: New text file after New Folder (empty untitled text document; no shortcut); Extract under Open, disabled unless a `.ZIP` file is selected; Rename… after Duplicate; Copy To… / Move To… / Delete… appended. Get Privileges / Page Setup / Print Catalog omitted. **Quit** is on the Apple menu under About (separator above), not File; Confirm before exit.
 

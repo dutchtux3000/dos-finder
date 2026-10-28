@@ -135,7 +135,7 @@ Arrows **move the selection** (the inverted icon or list row). Shift+arrows exte
 3. Empty content + move ≥ 4 px: marquee.
 4. Icon + move ≥ 4 px: `UI_TRACK_DRAG_ICON`, XOR outline ghost.
 5. Drop targets (front to back): Trash, desktop volume, desktop folder, folder icon inside a window, folder-window content, empty desktop (`DESKTOP` folder). Else cancel.
-6. No modifier: **move** same volume letter, **copy** across. Ctrl: force copy. Trash: Confirm then delete.
+6. No modifier: **move** same volume letter, **copy** across. Ctrl: force copy. Dragging an entry out of a zip copies it and leaves the entry in the archive. A drag inside that zip still moves. File → Move To… and Edit → Cut then Paste move an entry out. Trash: Confirm then delete.
 
 ## Dialogs
 

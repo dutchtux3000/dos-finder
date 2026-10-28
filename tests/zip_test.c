@@ -299,6 +299,8 @@ struct RawEnt {
     unsigned long ext_attr;
     unsigned long cd_local;
     int force_local;
+    unsigned dos_time;
+    unsigned dos_date;
     const unsigned char *raw;
     unsigned long raw_len;
     unsigned long uncomp_len;
@@ -342,8 +344,8 @@ build_zip(const char *logical, const struct RawEnt *ents, int nent)
         wr16(p + 4, 20);
         wr16(p + 6, ents[i].flags);
         wr16(p + 8, ents[i].method);
-        wr16(p + 10, 0);
-        wr16(p + 12, 0);
+        wr16(p + 10, ents[i].dos_time);
+        wr16(p + 12, ents[i].dos_date);
         wr32(p + 14, crc);
         wr32(p + 18, clen);
         wr32(p + 22, ulen);
@@ -378,8 +380,8 @@ build_zip(const char *logical, const struct RawEnt *ents, int nent)
         wr16(p + 6, 20);
         wr16(p + 8, ents[i].flags);
         wr16(p + 10, ents[i].method);
-        wr16(p + 12, 0);
-        wr16(p + 14, 0);
+        wr16(p + 12, ents[i].dos_time);
+        wr16(p + 14, ents[i].dos_date);
         wr32(p + 16, crc);
         wr32(p + 20, clen);
         wr32(p + 24, ulen);
@@ -560,7 +562,7 @@ test_archive(void)
     expect(fs_mkdir("C:/A.ZIP", "SUB") == EEXIST, "new folder refuses a duplicate");
 
     is_dir = 0;
-    expect(fs_zip_stat("C:/A.ZIP/SUB", &is_dir, &len) == 0 && is_dir == 1,
+    expect(fs_zip_stat("C:/A.ZIP/SUB", &is_dir, &len, NULL) == 0 && is_dir == 1,
            "stat of a folder");
     {
         void *folder_buf;
@@ -1035,6 +1037,108 @@ test_implode(const char *repo)
     }
 }
 
+/* 1992-08-05 18:48:40, 1993-12-28, and 1994-01-02 00:00:00. */
+#define DOS_NOTE_TIME 0x9614u
+#define DOS_NOTE_DATE 0x1905u
+#define DOS_DIR_DATE  0x1b9cu
+#define DOS_KID_DATE  0x1c22u
+
+static void
+test_zip_dates(void)
+{
+    struct RawEnt ents[4];
+    FolderEntry ent;
+    unsigned long expect_note, expect_dir, expect_kid, got;
+    int is_dir;
+
+    raw_set(&ents[0], "NOTE.TXT", "hi");
+    ents[0].dos_time = DOS_NOTE_TIME;
+    ents[0].dos_date = DOS_NOTE_DATE;
+    raw_set(&ents[1], "dir/", "");
+    ents[1].dos_date = DOS_DIR_DATE;
+    raw_set(&ents[2], "dir/file.txt", "kid");
+    ents[2].dos_date = DOS_KID_DATE;
+    raw_set(&ents[3], "OTHER/x.txt", "x");
+    ents[3].dos_date = DOS_KID_DATE;
+    expect(build_zip("C:/WHEN.ZIP", ents, 4) == 0, "build dated archive");
+    /* Local header of NOTE.TXT is at offset 0. Zero its time so a reader
+     * that trusts the local stamp cannot match the central date. */
+    {
+        char host[PLAT_PATH_N];
+        FILE *fp;
+        unsigned char z[2];
+
+        z[0] = 0;
+        z[1] = 0;
+        fp = NULL;
+        if (host_of("C:/WHEN.ZIP", host, (int)sizeof(host)) == 0) {
+            fp = fopen(host, "r+b");
+        }
+        expect(fp != NULL && fseek(fp, 10, SEEK_SET) == 0
+               && fwrite(z, 1, 2, fp) == 2,
+               "local header time differs from the central stamp");
+        if (fp != NULL) {
+            fclose(fp);
+        }
+    }
+
+    expect_note = fs_fat_mtime(DOS_NOTE_DATE, DOS_NOTE_TIME);
+    expect_dir = fs_fat_mtime(DOS_DIR_DATE, 0);
+    expect_kid = fs_fat_mtime(DOS_KID_DATE, 0);
+    expect(expect_note != 0 && expect_dir != 0 && expect_kid != 0,
+           "sample DOS dates convert");
+
+    expect(find_label("C:/WHEN.ZIP", "NOTE.TXT", &ent) == 0
+           && ent.mtime == expect_note, "file keeps its DOS date");
+    expect(find_label("C:/WHEN.ZIP", "dir", &ent) == 0
+           && (ent.attr & FS_ATTR_DIR) != 0 && ent.mtime == expect_dir,
+           "directory entry keeps its DOS date");
+    expect(find_label("C:/WHEN.ZIP", "OTHER", &ent) == 0
+           && (ent.attr & FS_ATTR_DIR) != 0 && ent.mtime == 0,
+           "implied folder has no date");
+    expect(find_label("C:/WHEN.ZIP/dir", "file.txt", &ent) == 0
+           && ent.mtime == expect_kid, "nested file keeps its DOS date");
+
+    got = 1;
+    is_dir = 1;
+    expect(fs_zip_stat("C:/WHEN.ZIP/NOTE.TXT", &is_dir, NULL, &got) == 0
+           && is_dir == 0 && got == expect_note, "info uses the file date");
+    got = 1;
+    expect(fs_zip_stat("C:/WHEN.ZIP/dir", &is_dir, NULL, &got) == 0
+           && is_dir == 1 && got == expect_dir, "info uses the folder date");
+    got = 1;
+    expect(fs_zip_stat("C:/WHEN.ZIP/OTHER", &is_dir, NULL, &got) == 0
+           && is_dir == 1 && got == 0, "info leaves an implied folder undated");
+}
+
+static void
+test_drag_leaves(void)
+{
+    char path[FS_PATH_N];
+    char *srcs[1];
+
+    strcpy(path, "C:/A.ZIP/dir/NEWER.TXT");
+    srcs[0] = path;
+    expect(fs_zip_drag_leaves(srcs, 1, "C:/OUT") == 1,
+           "drag out of a zip leaves the archive");
+    expect(fs_zip_drag_leaves(srcs, 1, "C:/A.ZIP") == 0,
+           "drag onto the archive root stays inside");
+    expect(fs_zip_drag_leaves(srcs, 1, "C:/A.ZIP/SUB") == 0,
+           "drag to a folder in the archive stays inside");
+    strcpy(path, "C:/A.ZIP");
+    expect(fs_zip_drag_leaves(srcs, 1, "C:/OUT") == 0,
+           "dragging the zip file is not an entry");
+    strcpy(path, "C:/HI.TXT");
+    expect(fs_zip_drag_leaves(srcs, 1, "C:/A.ZIP") == 0,
+           "dragging a host file in does not leave a zip");
+    expect(zip_new("C:/B.ZIP", NULL) == 0, "create B.ZIP");
+    strcpy(path, "C:/A.ZIP/SUB");
+    expect(fs_zip_drag_leaves(srcs, 1, "C:/B.ZIP") == 1,
+           "drag into another zip leaves the first");
+    expect(fs_zip_drag_leaves(NULL, 0, "C:/OUT") == 0,
+           "empty drag does not leave");
+}
+
 static void
 test_extract(void)
 {
@@ -1214,6 +1318,8 @@ main(void)
     expect(fs_refresh_volumes() >= 1, "volumes");
 
     test_archive();
+    test_zip_dates();
+    test_drag_leaves();
     test_extract();
     test_real_dir_and_rejects();
     test_unsafe_long_and_trunc();

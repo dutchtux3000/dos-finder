@@ -163,6 +163,10 @@ int  fs_delete(char *const *srcs, int nsrc, FsHooks *hk);
 int  fs_zip_is_file(const char *logical);
 int  fs_zip_is_inside(const char *logical);
 int  fs_zip_contains(const char *logical);
+/* 1 when a drag of these sources onto dest would take a zip entry out of
+ * its archive. A drag inside that archive, and a drag of the archive file
+ * itself, return 0. */
+int  fs_zip_drag_leaves(char *const *srcs, int nsrc, const char *dest);
 int  fs_zip_probe(const char *logical, int *encrypted);
 int  fs_zip_password_ok(const char *logical, const char *password);
 void fs_zip_set_password(const char *logical, const char *password);
@@ -170,7 +174,10 @@ int  fs_zip_have_password(const char *logical);
 void fs_zip_retarget(const char *oldp, const char *newp);
 /* 0 when logical is an archive path. The title is NAME.ZIP or NAME.ZIP/path. */
 int  fs_zip_title(const char *logical, char *out, int n);
-int  fs_zip_stat(const char *logical, int *is_dir, unsigned long *size);
+/* mtime is the entry's DOS modification time, or 0 when it has none.
+ * An implied folder (no directory entry) is 0. Created is not stored. */
+int  fs_zip_stat(const char *logical, int *is_dir, unsigned long *size,
+                 unsigned long *mtime);
 int  fs_zip_read(const char *logical, void **out, unsigned long *len);
 int  fs_zip_write(const char *logical, const void *data, unsigned long len);
 int  fs_zip_writable(const char *logical);
