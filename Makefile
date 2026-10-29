@@ -6,7 +6,11 @@ MGRX := $(ROOT)/third_party/mgrx-1.5.1
 MGRX_X11_LIB := $(MGRX)/lib/unix/libmgrxX.a
 MGRX_DJ_LIB  := $(MGRX)/lib/dj2/libmgrx.a
 DJGPP_CC     := $(ROOT)/tools/djgpp/bin/i586-pc-msdosdjgpp-gcc
+DJGPP_AS     := $(ROOT)/tools/djgpp/bin/i586-pc-msdosdjgpp-as
+DJGPP_OBJCOPY := $(ROOT)/tools/djgpp/bin/i586-pc-msdosdjgpp-objcopy
+DJGPP_OBJDUMP := $(ROOT)/tools/djgpp/bin/i586-pc-msdosdjgpp-objdump
 CWSDPMI      := $(ROOT)/bin/CWSDPMI.EXE
+KBDHOOK_H    := $(ROOT)/build/gen/kbdhook_bytes.h
 
 CC       ?= gcc
 CFLAGS   := -std=gnu89 -Wall -Wextra -Wshadow -Wmissing-prototypes \
@@ -96,7 +100,7 @@ FS_TEST_SRCS := \
 	src/platform/plat_linux.c
 
 LINUX_SRCS := $(APP_SRCS) src/platform/plat_linux.c
-DOS_SRCS   := $(APP_SRCS) src/platform/plat_dos.c
+DOS_SRCS   := $(APP_SRCS) src/platform/plat_dos.c src/platform/kbd_dos.c
 
 UITEST_SRCS := \
 	src/uitest/gallery.c \
@@ -128,7 +132,7 @@ UITEST_SRCS := \
 	src/platform/plat_clip.c
 
 UITEST_LINUX_SRCS := $(UITEST_SRCS) src/platform/plat_linux.c
-UITEST_DOS_SRCS   := $(UITEST_SRCS) src/platform/plat_dos.c
+UITEST_DOS_SRCS   := $(UITEST_SRCS) src/platform/plat_dos.c src/platform/kbd_dos.c
 
 # FINDER_INSTALL drops zip, the Open/Save picker, folder models, and
 # icons the installer window does not draw. Those objects live in
@@ -160,7 +164,7 @@ INSTALL_SRCS := \
 	src/platform/plat_clip.c
 
 INSTALL_LINUX_SRCS := $(INSTALL_SRCS) src/platform/plat_linux.c
-INSTALL_DOS_SRCS   := $(INSTALL_SRCS) src/platform/plat_dos.c
+INSTALL_DOS_SRCS   := $(INSTALL_SRCS) src/platform/plat_dos.c src/platform/kbd_dos.c
 
 INSTALL_TEST_SRCS := \
 	tests/install_test.c \
@@ -199,7 +203,8 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
-        test-install test-editor test-picture test-damage test-zip fix-icons \
+        test-install test-editor test-picture test-damage test-zip test-kbd \
+        fix-icons \
         install install-dos \
         clean distclean
 
@@ -313,6 +318,16 @@ $(ROOT)/build/linux/%.o: src/%.c
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
 
+$(KBDHOOK_H): $(ROOT)/src/platform/kbdhook.S $(ROOT)/scripts/kbdhook_bytes.py
+	mkdir -p $(dir $@)
+	$(PYTHON) $(ROOT)/scripts/kbdhook_bytes.py \
+		--assembler $(DJGPP_AS) --objcopy $(DJGPP_OBJCOPY) \
+		--objdump $(DJGPP_OBJDUMP) \
+		--src $(ROOT)/src/platform/kbdhook.S --out $@
+
+$(ROOT)/build/dos/platform/kbd_dos.o: $(KBDHOOK_H)
+$(ROOT)/build/dos-install/platform/kbd_dos.o: $(KBDHOOK_H)
+
 $(ROOT)/build/dos/%.o: src/%.c
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -405,6 +420,11 @@ test-editor: bin
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_wrap_test \
 		$(ROOT)/tests/editor_wrap_test.c $(ROOT)/src/editor/buffer.c
 	$(ROOT)/bin/editor_wrap_test
+
+test-kbd: $(KBDHOOK_H) bin
+	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/KBDTEST.EXE \
+		$(ROOT)/tests/kbd_dos.c $(ROOT)/src/platform/kbd_dos.c
+	$(ROOT)/scripts/run-kbd-test.sh
 
 test-picture: bin
 	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \

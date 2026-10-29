@@ -1,0 +1,245 @@
+/* DOS-only check for the INT 15h keyboard intercept.
+ * A real BIOS calls AH=4Fh with the scan code before it drops
+ * Ctrl+0, Ctrl+1, Ctrl+3, and Ctrl+4. This drives that call. */
+#include <stdio.h>
+#include <string.h>
+#include <dpmi.h>
+#include <go32.h>
+#include <pc.h>
+#include <sys/farptr.h>
+#include "platform/kbd_dos.h"
+
+static int g_fails;
+static FILE *g_out;
+static unsigned char g_flags;
+
+static void
+note(const char *msg)
+{
+    fputs(msg, g_out);
+    fputc('\n', g_out);
+    fflush(g_out);
+}
+
+static void
+set_flags(unsigned char flags)
+{
+    _farpokeb(_dos_ds, 0x417, flags);
+}
+
+static int
+buf_count(void)
+{
+    unsigned short head, tail, start, end, n;
+
+    head = _farpeekw(_dos_ds, 0x41a);
+    tail = _farpeekw(_dos_ds, 0x41c);
+    start = _farpeekw(_dos_ds, 0x480);
+    end = _farpeekw(_dos_ds, 0x482);
+    if (end <= start || (unsigned)(end - start) > 64) {
+        return -1;
+    }
+    if (tail >= head) {
+        n = (unsigned short)(tail - head);
+    } else {
+        n = (unsigned short)((end - head) + (tail - start));
+    }
+    return (int)(n / 2);
+}
+
+static int
+buf_capacity(void)
+{
+    unsigned short start, end;
+
+    start = _farpeekw(_dos_ds, 0x480);
+    end = _farpeekw(_dos_ds, 0x482);
+    if (end <= start) {
+        return -1;
+    }
+    return (int)((end - start) / 2) - 1;
+}
+
+static void
+drain(void)
+{
+    int guard;
+
+    guard = 64;
+    while (kbhit() && guard-- > 0) {
+        (void)getkey();
+    }
+}
+
+static int
+call_15(unsigned char ah, unsigned char al, unsigned short *ax, int *cf)
+{
+    __dpmi_regs r;
+
+    memset(&r, 0, sizeof r);
+    r.h.ah = ah;
+    r.h.al = al;
+    if (__dpmi_int(0x15, &r) != 0) {
+        return -1;
+    }
+    *ax = r.x.ax;
+    *cf = (r.x.flags & 1) ? 1 : 0;
+    return 0;
+}
+
+static void
+expect_key(unsigned char scan, int want)
+{
+    unsigned short ax;
+    int cf, key;
+    char line[80];
+
+    set_flags(0x04);
+    drain();
+    if (call_15(0x4f, scan, &ax, &cf) != 0) {
+        sprintf(line, "FAIL int15 scan %02X", scan);
+        note(line);
+        g_fails++;
+        return;
+    }
+    if (cf != 0) {
+        sprintf(line, "FAIL carry still set for scan %02X", scan);
+        note(line);
+        g_fails++;
+    }
+    if (!kbhit()) {
+        sprintf(line, "FAIL no key for scan %02X", scan);
+        note(line);
+        g_fails++;
+        return;
+    }
+    key = getkey();
+    if (key != want) {
+        sprintf(line, "FAIL scan %02X key %04X want %04X",
+                scan, (unsigned)key, (unsigned)want);
+        note(line);
+        g_fails++;
+        return;
+    }
+    sprintf(line, "ok scan %02X key %04X", scan, (unsigned)key);
+    note(line);
+}
+
+static void
+expect_none(unsigned char flags, unsigned char scan, const char *why)
+{
+    unsigned short ax;
+    int cf, before, after;
+    char line[96];
+
+    set_flags(flags);
+    drain();
+    before = buf_count();
+    if (call_15(0x4f, scan, &ax, &cf) != 0) {
+        sprintf(line, "FAIL int15 %s", why);
+        note(line);
+        g_fails++;
+        return;
+    }
+    after = buf_count();
+    if (after != before || kbhit()) {
+        sprintf(line, "FAIL %s inserted a key (%d -> %d)", why, before, after);
+        note(line);
+        g_fails++;
+        drain();
+        return;
+    }
+    sprintf(line, "ok %s", why);
+    note(line);
+}
+
+static void
+expect_full(void)
+{
+    unsigned short ax;
+    int cf, i, count, cap;
+    char line[80];
+
+    set_flags(0x04);
+    drain();
+    cap = buf_capacity();
+    if (cap < 8 || cap > 32) {
+        sprintf(line, "FAIL buffer capacity %d", cap);
+        note(line);
+        g_fails++;
+        return;
+    }
+    for (i = 0; i < cap + 8; i++) {
+        if (call_15(0x4f, 0x0b, &ax, &cf) != 0) {
+            note("FAIL int15 while filling");
+            g_fails++;
+            drain();
+            return;
+        }
+    }
+    count = buf_count();
+    if (count != cap) {
+        sprintf(line, "FAIL full buffer held %d, capacity %d", count, cap);
+        note(line);
+        g_fails++;
+    } else {
+        sprintf(line, "ok full buffer held %d", count);
+        note(line);
+    }
+    drain();
+    if (kbhit() || buf_count() != 0) {
+        note("FAIL buffer did not drain");
+        g_fails++;
+        drain();
+    }
+}
+
+int
+main(void)
+{
+    unsigned short before, after;
+    int cf;
+
+    g_out = fopen("KBD.OUT", "w");
+    if (g_out == NULL) {
+        return 1;
+    }
+    note("started");
+    g_flags = _farpeekb(_dos_ds, 0x417);
+    g_fails = 0;
+    drain();
+    if (call_15(0x88, 0, &before, &cf) != 0) {
+        note("FAIL int15 AH=88 before hook");
+        g_fails++;
+    }
+    plat_kbd_hook_install();
+    if (call_15(0x88, 0, &after, &cf) != 0 || before != after) {
+        note("FAIL int15 AH=88 changed");
+        g_fails++;
+    } else {
+        note("ok int15 AH=88 chained");
+    }
+
+    expect_key(0x0b, 0x010b);
+    expect_key(0x02, 0x0102);
+    expect_key(0x04, 0x0104);
+    expect_key(0x05, 0x0105);
+    expect_none(0x04, 0x03, "ctrl+2 left for the BIOS");
+    expect_none(0x00, 0x02, "1 without ctrl");
+    expect_none(0x05, 0x02, "ctrl+shift+1");
+    expect_none(0x0c, 0x02, "ctrl+alt+1");
+    expect_none(0x04, 0x82, "break of the 1 key");
+    expect_none(0x04, 0x1e, "ctrl+A scan");
+    expect_full();
+
+    set_flags(g_flags);
+    drain();
+    plat_kbd_hook_remove();
+    if (g_fails == 0) {
+        note("RESULT OK");
+    } else {
+        note("RESULT FAIL");
+    }
+    fclose(g_out);
+    return g_fails == 0 ? 0 : 1;
+}

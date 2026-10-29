@@ -442,10 +442,25 @@ menus_shortcut_command(int key)
         }
     }
     if (picture_front_is()) {
-        /* DOS Ctrl+2 is the NUL scan of the 2 key. Ctrl+0, 1, and 3
-         * never enter the BIOS buffer. Linux delivers the digits. */
+        /* Linux delivers the digit with Ctrl still in kbstat.
+         * DOS Ctrl+2 is ASCII 0, scan 3 (GrKey_Control_At). The INT
+         * 15h hook stores Ctrl+0, 1, 3, and 4 the same way, and
+         * getkey() reports those as 0x100 + scan. kbstat is read
+         * later, so the scan itself is the chord. */
         if (key == GrKey_Control_At) {
             return CMD_PIC_DOUBLE;
+        }
+        if (key == 0x010b) {
+            return CMD_PIC_HALF;
+        }
+        if (key == 0x0102) {
+            return CMD_PIC_FULL;
+        }
+        if (key == 0x0104) {
+            return CMD_PIC_FILL;
+        }
+        if (key == 0x0105) {
+            return CMD_PIC_FIT;
         }
         /* Linux reports Ctrl+Left as GrKey_Control_Left. DOS does too,
          * and also sets the Ctrl bit on the plain arrow. */

@@ -18,6 +18,7 @@
 #include <time.h>
 #endif
 #include "platform/plat.h"
+#include "platform/kbd_dos.h"
 
 static char g_install[PLAT_PATH_N] = "C:/";
 
@@ -100,6 +101,9 @@ plat_init(void)
      * on: Get Info shows it for a drive. */
     _djstat_flags |= _STAT_INODE | _STAT_EXEC_MAGIC | _STAT_DIRSIZE
         | _STAT_WRITEBIT;
+    /* Ctrl+0, 1, 3, and 4 never reach the BIOS keyboard buffer.
+     * The hook stores them the way Ctrl+2 already arrives. */
+    plat_kbd_hook_install();
 #endif
     return 0;
 }
@@ -107,6 +111,9 @@ plat_init(void)
 void
 plat_shutdown(void)
 {
+#ifdef __DJGPP__
+    plat_kbd_hook_remove();
+#endif
 }
 
 void
