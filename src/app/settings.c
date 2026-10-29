@@ -560,10 +560,23 @@ draw_test(const SetLay *L)
                  result, GrBlack(), GrWhite());
 }
 
+/* The row that matches the draft. Custom sizes have no row. */
+static int
+pop_selected(void)
+{
+    if (g_pop == POP_RES) {
+        return res_index(g_draft.width, g_draft.height);
+    }
+    if (g_pop == POP_BPP) {
+        return bpp_index(g_draft.bpp);
+    }
+    return -1;
+}
+
 static void
 draw_pop(const UiWindow *w)
 {
-    int x, y, pw, ph, i, iy, n;
+    int x, y, pw, ph, i, iy, n, gh, lx, sel;
     GrColor fg, bg;
 
     n = pop_count();
@@ -574,6 +587,10 @@ draw_pop(const UiWindow *w)
     ui_drop_shadow(x, y, pw, ph);
     ui_fill_white(x, y, x + pw - 1, y + ph - 1);
     GrBox(x, y, x + pw - 1, y + ph - 1, GrBlack());
+    /* Same check column as a menu, so the mark does not shift the label. */
+    sel = pop_selected();
+    gh = ui_check_glyph_h();
+    lx = x + 2 + ui_check_glyph_w() + 2;
     for (i = 0; i < n; i++) {
         iy = y + 1 + i * SET_POP_ROW;
         if (i == g_pop_hilite) {
@@ -584,7 +601,11 @@ draw_pop(const UiWindow *w)
             fg = GrBlack();
             bg = GrWhite();
         }
-        ui_text(x + 8, iy + 1, pop_label(i), fg, bg);
+        ui_text(lx, iy + 1, pop_label(i), fg, bg);
+        if (i == sel) {
+            ui_draw_check_glyph(x + 2, iy + (SET_POP_ROW - gh) / 2,
+                                i == g_pop_hilite);
+        }
     }
 }
 
@@ -603,14 +624,14 @@ draw_settings(UiWindow *w)
     ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.res_y + 6,
                  "Resolution", GrBlack(), GrWhite());
     if (g_pop != POP_RES) {
-        ui_draw_button(L.res_x, L.res_y, SET_POP_W, UI_BTN_H,
-                       res_caption(), 0, g_focus == HIT_RES);
+        ui_draw_popup(L.res_x, L.res_y, SET_POP_W, UI_BTN_H,
+                      res_caption(), 0, g_focus == HIT_RES);
     }
     ui_text_font(&GrFont_PC8x8, L.bpp_x - 8 - font8_w("Colors"), L.bpp_y + 6,
                  "Colors", GrBlack(), GrWhite());
     if (g_pop != POP_BPP) {
-        ui_draw_button(L.bpp_x, L.bpp_y, SET_POP_W, UI_BTN_H,
-                       bpp_caption(), 0, g_focus == HIT_BPP);
+        ui_draw_popup(L.bpp_x, L.bpp_y, SET_POP_W, UI_BTN_H,
+                      bpp_caption(), 0, g_focus == HIT_BPP);
     }
 
     ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.speed_y + 4,

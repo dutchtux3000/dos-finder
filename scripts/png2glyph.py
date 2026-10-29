@@ -7,8 +7,10 @@ decode PNG. Edit a PNG and rebuild.
 
 Each file stem becomes FINDER_<STEM>_W, FINDER_<STEM>_H, and
 finder_<stem>[]. df.png is the menu-bar monogram. check.png is the
-menu check. Drawn at y=4 in the 20 px bar, or inside a 16 px menu row,
-so a glyph taller than 15 px does not fit.
+menu check. down.png is the arrow on a pulldown button. The monogram
+is drawn at y=4 in the 20 px bar and the check inside a 16 px row, so
+a glyph taller than 15 px does not fit. The button arrow uses that
+same limit.
 """
 from __future__ import print_function
 

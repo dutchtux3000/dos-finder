@@ -342,6 +342,8 @@ int  ui_progress_cancelled(void);
 void ui_progress_end(void);
 int  ui_pick_folder(char *out, int n);
 void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default);
+/* Same face as a button. The down glyph sits on the right. */
+void ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int is_default);
 int  ui_in_rect(int x, int y, int rx, int ry, int rw, int rh);
 /* Nested clip. push intersects the clip already in force. */
 void ui_clip_reset(void);
@@ -351,6 +353,9 @@ void ui_draw_disabled_text(int x, int y, const char *s);
 void ui_draw_check_glyph(int x, int y, int invert);
 int  ui_check_glyph_w(void);
 int  ui_check_glyph_h(void);
+int  ui_down_glyph_w(void);
+int  ui_down_glyph_h(void);
+void ui_draw_down_glyph(int x, int y, int invert);
 int  ui_df_glyph_w(void);
 int  ui_df_glyph_h(void);
 void ui_draw_df_glyph(int x, int y, int invert);

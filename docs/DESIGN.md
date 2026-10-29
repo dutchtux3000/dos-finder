@@ -343,7 +343,7 @@ dos-finder/
 │   └── res/
 │       ├── icons.c                   # 32×32 icons from gfx/icons PNGs
 │       ├── patterns.c                # desktop dither, title stripes, scroll track
-│       └── glyphs.c                  # menu-bar left glyph, menu check
+│       └── glyphs.c                  # menu-bar glyph, check, pulldown arrow
 ├── third_party/
 │   └── README                        # “bootstrap fills mgrx-1.5.1/; do not commit the tarball”
 ├── tools/
@@ -635,7 +635,7 @@ A Chicago-like proportional bitmap converted to MGRX `.fnt` (`GrLoadFont`, `GrDu
 
 Menu shortcut: the text `Ctrl+` and the letter (`Ctrl+N`, `Ctrl+O`, `Ctrl+I`, `Ctrl+D`, …). There is no command-key picture. 12 px of clear space sits to the right of that letter. `Del` uses the same right inset. The menu check is a square `gfx/glyphs/check.png` that fits in the 16 px row, drawn 2 px inside the left edge. Every item label starts 2 px after that square, so a check does not move the text. A highlighted row draws the shortcut text in white and inverts each opaque check pixel.
 
-Menu glyphs (`df.png`, `check.png`): same 16 VGA colors and transparency as the icons, baked by `scripts/png2glyph.py` into `build/gen/glyphs_data.h`. The monogram is 12×12. The check is 10×10. The monogram is drawn at y=4 in the 20 px menu bar, so keep every glyph’s height at 15 or less. An open menu title, and a highlighted row, inverts each opaque pixel to its EGA complement. Rebuild to change one.
+Menu glyphs (`df.png`, `check.png`, `down.png`): same 16 VGA colors and transparency as the icons, baked by `scripts/png2glyph.py` into `build/gen/glyphs_data.h`. The monogram is 12×12. The check is 10×10. The down arrow is 9×5. The monogram is drawn at y=4 in the 20 px menu bar, so keep every glyph’s height at 15 or less. An open menu title, and a highlighted row, inverts each opaque pixel to its EGA complement. `down.png` sits on the right of a pulldown button (Settings Resolution and Colors, and the Open/Save folder control). A pressed button inverts it the same way. An open Settings list marks the current choice with the menu check, 2 px inside the left edge, and inverts it on a highlighted row. Every label starts after that square. The Open/Save folder list keeps its folder and volume icons and does not draw the check. Rebuild to change one.
 
 ### Bitmap icon format
 
@@ -866,7 +866,7 @@ All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, 
 
 **Open / Save** (`UiFilePicker`): `UI_PICKER_W` × `UI_PICKER_H` (Save +40 px).
 
-- **Directory control (accepted visual delta vs `Open Dialog.png` path popup):** a  button `UI_PICKER_DIRBTN_W` × `UI_PICKER_DIRBTN_H` showing the folder icon + current directory **name** (not the full path). Click = `chdir ..` (walk to parent). Root of a volume: beep, stay. A later PR may restore the true popup menu of ancestors.
+- **Directory control (accepted visual delta vs `Open Dialog.png` path popup):** a  button `UI_PICKER_DIRBTN_W` × `UI_PICKER_DIRBTN_H` showing the folder icon + current directory **name** (not the full path). A down arrow (`gfx/glyphs/down.png`) sits on the right. Click = `chdir ..` (walk to parent). Root of a volume: beep, stay. A later PR may restore the true popup menu of ancestors.
 - Scrolling file list, row `UI_PICKER_LIST_H`. Folders use the folder icon. Editable text uses the document icon, pictures use the image icon, a `.ZIP` file uses the zip icon, and every other file uses the plain file icon. A click selects the row. A double-click on a folder opens it and leaves the dialog up. A double-click on a file opens it, or in Save fills the name. In choose-folder, the Open button confirms the folder on screen.
 - Right column buttons, top to bottom: **Eject** (always disabled), **Drive** (cycles volumes), then a gap, **Open** or **Save**, **Cancel**. The ring follows keyboard focus. While the Save name is focused, the ring stays on Save.
 - Save: label “Save this document as:” + `UiTextField` (`UI_FIELD_H`, inverted when focused, 8.3 `maxlen=12`).

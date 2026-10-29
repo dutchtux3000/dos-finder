@@ -277,11 +277,19 @@ ui_draw_label(int cx, int y, const char *s, int selected)
     }
 }
 
-void
-ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default)
+/* text_w is the label's span from x. A shorter span keeps the right
+ * side free for the pulldown arrow and clips a label that would cover it. */
+static void
+draw_button_face(int x, int y, int w, int h, const char *label,
+                 int pressed, int is_default, int text_w)
 {
-    int r;
+    int r, cx;
+    GrColor fg, bg;
+
     r = UI_ROUND_R;
+    if (text_w > w || text_w < 1) {
+        text_w = w;
+    }
     if (is_default) {
         GrBox(x - UI_DEFAULT_RING, y - UI_DEFAULT_RING,
               x + w - 1 + UI_DEFAULT_RING, y + h - 1 + UI_DEFAULT_RING, GrBlack());
@@ -297,12 +305,41 @@ ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int i
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
     if (pressed) {
         GrFilledBox(x + 1, y + 1, x + w - 2, y + h - 2, GrBlack());
-        ui_text_center(x + w / 2, y + (h - ui_text_height()) / 2, label,
-                       GrWhite(), GrBlack());
+        fg = GrWhite();
+        bg = GrBlack();
     } else {
-        ui_text_center(x + w / 2, y + (h - ui_text_height()) / 2, label,
-                       GrBlack(), GrWhite());
+        fg = GrBlack();
+        bg = GrWhite();
     }
+    cx = x + text_w / 2;
+    if (text_w < w) {
+        ui_clip_push(x + 2, y + 1, x + text_w - 1, y + h - 2);
+    }
+    ui_text_center(cx, y + (h - ui_text_height()) / 2, label, fg, bg);
+    if (text_w < w) {
+        ui_clip_pop();
+    }
+}
+
+void
+ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default)
+{
+    draw_button_face(x, y, w, h, label, pressed, is_default, w);
+}
+
+void
+ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int is_default)
+{
+    int gw, gh, ax, ay, text_w;
+
+    gw = ui_down_glyph_w();
+    gh = ui_down_glyph_h();
+    /* 4 px between the glyph and the right border, and before the label. */
+    ax = x + w - gw - 5;
+    ay = y + (h - gh) / 2;
+    text_w = ax - x - 4;
+    draw_button_face(x, y, w, h, label, pressed, is_default, text_w);
+    ui_draw_down_glyph(ax, ay, pressed);
 }
 
 static void

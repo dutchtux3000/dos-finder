@@ -484,6 +484,8 @@ draw_widgets(UiWindow *w)
     ui_draw_button(x + 74, y, 64, UI_BTN_H, "Down", 1, 0);
     ui_draw_button(x + 148, y, 84, UI_BTN_H, "Default", 0, 1);
     ui_draw_button(x + 242, y, 64, UI_BTN_H, "Both", 1, 1);
+    ui_draw_popup(x + 316, y, 120, UI_BTN_H, "Folder", 0, 0);
+    ui_draw_popup(x + 446, y, 120, UI_BTN_H, "Folder", 1, 0);
 
     y += 40;
     ui_text(x, y, "Disabled", GrBlack(), GrWhite());
@@ -496,6 +498,8 @@ draw_widgets(UiWindow *w)
     ui_text(x + 108, y, "Ctrl+Q", GrBlack(), GrWhite());
     ui_draw_check_glyph(x + 188, y, 0);
     ui_draw_check_glyph(x + 208, y, 1);
+    ui_draw_down_glyph(x + 228, y + (ui_df_glyph_h() - ui_down_glyph_h()) / 2, 0);
+    ui_draw_down_glyph(x + 248, y + (ui_df_glyph_h() - ui_down_glyph_h()) / 2, 1);
 
     y += 28;
     ui_text(x, y, "Labels", GrBlack(), GrWhite());
@@ -820,7 +824,7 @@ ctl_pop_row(const CtlLay *L, int mx, int my)
 static void
 ctl_draw_pop(const CtlLay *L)
 {
-    int x, y, pw, ph, i, iy;
+    int x, y, pw, ph, i, iy, gh, lx;
     GrColor fg, bg;
 
     if (!g_ctl_pop) {
@@ -830,6 +834,8 @@ ctl_draw_pop(const CtlLay *L)
     ui_drop_shadow(x, y, pw, ph);
     ui_fill_white(x, y, x + pw - 1, y + ph - 1);
     GrBox(x, y, x + pw - 1, y + ph - 1, GrBlack());
+    gh = ui_check_glyph_h();
+    lx = x + 2 + ui_check_glyph_w() + 2;
     for (i = 0; i < CTL_POP_N; i++) {
         iy = y + 1 + i * CTL_POP_ROW;
         if (i == g_ctl_hilite) {
@@ -840,7 +846,11 @@ ctl_draw_pop(const CtlLay *L)
             fg = GrBlack();
             bg = GrWhite();
         }
-        ui_text(x + 8, iy + 1, g_ctl_items[i], fg, bg);
+        ui_text(lx, iy + 1, g_ctl_items[i], fg, bg);
+        if (i == g_ctl_choice) {
+            ui_draw_check_glyph(x + 2, iy + (CTL_POP_ROW - gh) / 2,
+                                i == g_ctl_hilite);
+        }
     }
 }
 
@@ -883,8 +893,8 @@ draw_controls(UiWindow *w)
             GrBlack(), GrWhite());
 
     if (!g_ctl_pop) {
-        ui_draw_button(L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H,
-                       g_ctl_items[g_ctl_choice], 0, 0);
+        ui_draw_popup(L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H,
+                      g_ctl_items[g_ctl_choice], 0, 0);
     }
     ui_field_draw(L.field_x, L.field_y, L.field_w, L.field_h,
                   g_ctl_text, &g_ctl_field);

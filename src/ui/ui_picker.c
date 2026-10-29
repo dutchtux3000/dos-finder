@@ -865,8 +865,8 @@ ui_draw_picker(void)
 
     if (!g_pop_open) {
         dir_caption(p->dir, name, (int)sizeof(name));
-        ui_draw_button(g.x + 16, g.y + 12, UI_PICKER_DIRBTN_W, UI_PICKER_DIRBTN_H, name, 0,
-                       p->focus == PICK_DIR);
+        ui_draw_popup(g.x + 16, g.y + 12, UI_PICKER_DIRBTN_W, UI_PICKER_DIRBTN_H, name, 0,
+                      p->focus == PICK_DIR);
     }
 
     ui_fill_white(g.lx, g.ly, g.lx + g.lw - 1, g.ly + g.lh - 1);

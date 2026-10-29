@@ -2,9 +2,10 @@
 #include "glyphs_data.h"
 
 /*
- * Menu glyphs. Art is the PNGs in gfx/glyphs, baked into glyphs_data.h.
+ * Glyphs. Art is the PNGs in gfx/glyphs, baked into glyphs_data.h.
  * df.png is the menu-bar monogram. check.png is the menu check.
- * An open title or a highlighted row
+ * down.png is the arrow on the right of a pulldown button.
+ * An open title, a highlighted row, or a pressed button
  * inverts each opaque pixel to its EGA complement, same as an icon.
  */
 
@@ -58,4 +59,22 @@ void
 ui_draw_check_glyph(int x, int y, int invert)
 {
     draw_glyph(x, y, finder_check, FINDER_CHECK_W, FINDER_CHECK_H, invert);
+}
+
+int
+ui_down_glyph_w(void)
+{
+    return FINDER_DOWN_W;
+}
+
+int
+ui_down_glyph_h(void)
+{
+    return FINDER_DOWN_H;
+}
+
+void
+ui_draw_down_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_down, FINDER_DOWN_W, FINDER_DOWN_H, invert);
 }
