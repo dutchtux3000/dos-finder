@@ -1,6 +1,7 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +10,10 @@
 #include "fs/fs.h"
 #include "platform/plat.h"
 #include "zip/zipio.h"
+
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
 
 /* Logical paths stay DOS paths. The first real file whose name ends in
  * .ZIP is the archive. The rest is the entry, with '/'. A directory that
@@ -2368,4 +2373,429 @@ fs_zip_rename(const char *src, const char *new_name)
         return remove_zip_path(src);
     }
     return 0;
+}
+
+/* Stem of the item, then .ZIP. NOTES.TXT and a folder NOTES are NOTES.ZIP. */
+static int
+compress_name(const char *src, char *name, int n)
+{
+    char base[64];
+    char *dot;
+    int stem;
+
+    if (name == NULL || n < 6) {
+        return FS_ERR_BADNAME;
+    }
+    fs_basename(src, base, (int)sizeof(base));
+    if (base[0] == '\0') {
+        return FS_ERR_BADNAME;
+    }
+    dot = strrchr(base, '.');
+    if (dot != NULL && dot != base && dot[1] != '\0') {
+        *dot = '\0';
+    }
+    stem = (int)strlen(base);
+    if (stem + 5 > n) {
+        return FS_ERR_BADNAME;
+    }
+    memcpy(name, base, (size_t)stem);
+    memcpy(name + stem, ".ZIP", 5);
+    if (!fs_valid_83(name)) {
+        return FS_ERR_BADNAME;
+    }
+    return 0;
+}
+
+int
+fs_zip_compress_dest(const char *src, char *out, int n)
+{
+    char parent[FS_PATH_N];
+    char name[16];
+    int e;
+
+    if (src == NULL || src[0] == '\0' || out == NULL || n < 2) {
+        return EINVAL;
+    }
+    e = compress_name(src, name, (int)sizeof(name));
+    if (e != 0) {
+        return e;
+    }
+    if (fs_parent(src, parent, (int)sizeof(parent)) != 0) {
+        return ENAMETOOLONG;
+    }
+    if (parent[0] == '\0') {
+        return EINVAL;
+    }
+    if (fs_join(out, n, parent, name) != 0) {
+        return ENAMETOOLONG;
+    }
+    return 0;
+}
+
+/* Copy the bytes. A failed write removes a partial dest. */
+static int
+copy_host_bytes(const char *src_logical, const char *dest_logical)
+{
+    char hs[PLAT_PATH_N], hd[PLAT_PATH_N];
+    char buf[4096];
+    int in, out, nread, nwrite, off, e;
+
+    e = plat_host_path(src_logical, hs, (int)sizeof(hs));
+    if (e != 0) {
+        return e == PLAT_ERR_SANDBOX ? FS_ERR_SANDBOX : e;
+    }
+    e = plat_host_path(dest_logical, hd, (int)sizeof(hd));
+    if (e != 0) {
+        return e == PLAT_ERR_SANDBOX ? FS_ERR_SANDBOX : e;
+    }
+    in = open(hs, O_RDONLY | O_BINARY);
+    if (in < 0) {
+        return errno ? errno : EACCES;
+    }
+    out = open(hd, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0644);
+    if (out < 0) {
+        e = errno ? errno : EACCES;
+        close(in);
+        return e;
+    }
+    e = 0;
+    for (;;) {
+        nread = (int)read(in, buf, sizeof(buf));
+        if (nread < 0) {
+            e = errno ? errno : EIO;
+            break;
+        }
+        if (nread == 0) {
+            break;
+        }
+        off = 0;
+        while (off < nread) {
+            nwrite = (int)write(out, buf + off, (size_t)(nread - off));
+            if (nwrite <= 0) {
+                e = errno ? errno : ENOSPC;
+                break;
+            }
+            off += nwrite;
+        }
+        if (e != 0) {
+            break;
+        }
+    }
+    close(in);
+    close(out);
+    if (e != 0) {
+        unlink(hd);
+    }
+    return e;
+}
+
+/* Unused name on C:, ending .ZIP so the copy path can open it. */
+static int
+make_temp_zip(const char *avoid, char *logical, int n, char *host, int hn)
+{
+    char zname[16];
+    int i;
+
+    for (i = 0; i < 1000; i++) {
+        sprintf(zname, "~Z%05d.ZIP", i);
+        if (fs_join(logical, n, "C:/", zname) != 0) {
+            return ENAMETOOLONG;
+        }
+        if (avoid != NULL && plat_pathcasecmp(logical, avoid) == 0) {
+            continue;
+        }
+        if (fs_exists(logical)) {
+            continue;
+        }
+        if (plat_host_path(logical, host, hn) != 0) {
+            return FS_ERR_SANDBOX;
+        }
+        return 0;
+    }
+    return EEXIST;
+}
+
+/* Copy the session password onto another archive path. The string is
+ * saved first: the table holds 8 paths, and a new path reuses slot 0. */
+static int
+remember_pass(const char *from, const char *to, char *saved, int n)
+{
+    int slot;
+
+    if (saved == NULL || n < 2) {
+        return 0;
+    }
+    saved[0] = '\0';
+    slot = pass_find(from, 0);
+    if (slot < 0) {
+        return 0;
+    }
+    strncpy(saved, g_pass[slot].pass, (size_t)(n - 1));
+    saved[n - 1] = '\0';
+    fs_zip_set_password(to, saved);
+    return 1;
+}
+
+static void
+restore_pass(const char *arch, const char *saved)
+{
+    if (saved == NULL || saved[0] == '\0') {
+        return;
+    }
+    if (!fs_zip_have_password(arch)) {
+        fs_zip_set_password(arch, saved);
+    }
+}
+
+static void
+pass_forget(const char *arch)
+{
+    int slot;
+
+    slot = pass_find(arch, 0);
+    if (slot >= 0) {
+        g_pass[slot].used = 0;
+        g_pass[slot].pass[0] = '\0';
+    }
+}
+
+/* Put a finished temp archive at dest. The previous file is restored
+ * when the copy stops short. */
+static int
+install_zip(const char *temp_logical, const char *dest_logical)
+{
+    char backup_l[FS_PATH_N], backup_h[PLAT_PATH_N];
+    int had, e;
+
+    if (fs_is_dir(dest_logical)) {
+        return EISDIR;
+    }
+    had = fs_exists(dest_logical);
+    backup_l[0] = '\0';
+    backup_h[0] = '\0';
+    if (had) {
+        e = make_temp_zip(temp_logical, backup_l, (int)sizeof(backup_l),
+                          backup_h, (int)sizeof(backup_h));
+        if (e != 0) {
+            return e;
+        }
+        e = copy_host_bytes(dest_logical, backup_l);
+        if (e != 0) {
+            unlink(backup_h);
+            return e;
+        }
+    }
+    e = copy_host_bytes(temp_logical, dest_logical);
+    if (e != 0) {
+        if (had) {
+            copy_host_bytes(backup_l, dest_logical);
+            unlink(backup_h);
+        }
+        return e;
+    }
+    if (had) {
+        unlink(backup_h);
+    }
+    return 0;
+}
+
+static int
+compress_fill(char **use, int nuse, const char *dest, FsHooks *hk)
+{
+    struct CopyCtl ctl;
+    unsigned long bytes, nfiles, ndirs;
+    char base[64];
+    int i, e, opened;
+
+    bytes = 0;
+    nfiles = 0;
+    ndirs = 0;
+    opened = 0;
+    if (hk != NULL && hk->discover != NULL) {
+        hk->discover(hk->ctx, "Compress", NULL, 0, 0);
+        opened = 1;
+    }
+    for (i = 0; i < nuse; i++) {
+        e = count_src(use[i], &bytes, &nfiles, &ndirs, hk, "Compress");
+        if (e != 0) {
+            if (opened && hk != NULL && hk->end != NULL) {
+                hk->end(hk->ctx);
+            }
+            return e;
+        }
+    }
+    memset(&ctl, 0, sizeof(ctl));
+    ctl.hk = hk;
+    ctl.total = bytes > 0 ? bytes : nfiles + ndirs;
+    ctl.nt = nfiles + ndirs;
+    ctl.many = 1;
+    /* Merge already chose this zip. Same names are replaced. */
+    ctl.policy = FS_OW_YES_ALL;
+    ctl.move = 0;
+    if (hk != NULL && hk->begin != NULL) {
+        hk->begin(hk->ctx, "Compress", ctl.total);
+    }
+    e = 0;
+    for (i = 0; i < nuse; i++) {
+        e = dest_base_of(NULL, 0, use[i], base, (int)sizeof(base));
+        if (e != 0) {
+            break;
+        }
+        if (fs_zip_is_inside(use[i])) {
+            e = copy_zip_item(use[i], dest, base, &ctl);
+        } else {
+            e = copy_host_item(use[i], dest, base, 0, 1, &ctl);
+        }
+        if (e != 0) {
+            break;
+        }
+    }
+    if (hk != NULL && hk->end != NULL) {
+        hk->end(hk->ctx);
+    }
+    return e;
+}
+
+static int
+compress_host(char **use, int nuse, const char *dest, int replace, FsHooks *hk)
+{
+    char tmp_l[FS_PATH_N], tmp_h[PLAT_PATH_N];
+    char saved_pass[ZIP_PASS_LEN];
+    int e, st, copied_pass;
+
+    e = make_temp_zip(dest, tmp_l, (int)sizeof(tmp_l), tmp_h, (int)sizeof(tmp_h));
+    if (e != 0) {
+        return e;
+    }
+    copied_pass = 0;
+    saved_pass[0] = '\0';
+    if (!replace && fs_exists(dest)) {
+        e = copy_host_bytes(dest, tmp_l);
+        if (e == 0) {
+            copied_pass = remember_pass(dest, tmp_l, saved_pass,
+                                        (int)sizeof(saved_pass));
+        }
+    } else {
+        st = zipio_create(tmp_h, NULL);
+        e = map_io(st);
+    }
+    if (e != 0) {
+        unlink(tmp_h);
+        return e;
+    }
+    e = compress_fill(use, nuse, tmp_l, hk);
+    if (copied_pass) {
+        pass_forget(tmp_l);
+        restore_pass(dest, saved_pass);
+    }
+    if (e != 0) {
+        unlink(tmp_h);
+        return e;
+    }
+    e = install_zip(tmp_l, dest);
+    unlink(tmp_h);
+    if (e == 0 && replace) {
+        fs_zip_set_password(dest, "");
+    }
+    return e;
+}
+
+static int
+compress_nested(char **use, int nuse, const char *dest, int replace, FsHooks *hk)
+{
+    struct Arch dst;
+    char tmp_l[FS_PATH_N], tmp_h[PLAT_PATH_N];
+    int e, st, existed;
+
+    e = open_arch(dest, &dst);
+    if (e != 0) {
+        return e;
+    }
+    existed = fs_exists(dest);
+    if (existed && fs_is_dir(dest)) {
+        return EISDIR;
+    }
+    e = make_temp_zip(NULL, tmp_l, (int)sizeof(tmp_l), tmp_h, (int)sizeof(tmp_h));
+    if (e != 0) {
+        return e;
+    }
+    if (existed && !replace) {
+        st = zipio_extract(dst.host, dst.pass, dst.inner, tmp_h);
+        if (st != ZIPIO_OK) {
+            unlink(tmp_h);
+            return map_io(st);
+        }
+        st = zipio_probe(tmp_h, NULL);
+        if (st != ZIPIO_OK) {
+            unlink(tmp_h);
+            return map_io(st);
+        }
+    } else {
+        st = zipio_create(tmp_h, NULL);
+        if (st != ZIPIO_OK) {
+            unlink(tmp_h);
+            return map_io(st);
+        }
+    }
+    e = compress_fill(use, nuse, tmp_l, hk);
+    if (e != 0) {
+        unlink(tmp_h);
+        return e;
+    }
+    st = zipio_write_file(dst.host, dst.pass, dst.inner, tmp_h);
+    unlink(tmp_h);
+    return map_io(st);
+}
+
+int
+fs_zip_compress(char *const *srcs, int nsrc, int replace, FsHooks *hk)
+{
+    char dest[FS_PATH_N];
+    char base[64];
+    char *use[64];
+    struct Arch gate;
+    int nuse, i, e;
+
+    if (srcs == NULL || nsrc <= 0 || nsrc > 64) {
+        return EINVAL;
+    }
+    e = fs_zip_compress_dest(srcs[0], dest, (int)sizeof(dest));
+    if (e != 0) {
+        return e;
+    }
+    nuse = 0;
+    for (i = 0; i < nsrc; i++) {
+        if (srcs[i] == NULL || srcs[i][0] == '\0') {
+            continue;
+        }
+        if (plat_pathcasecmp(srcs[i], dest) == 0) {
+            continue;
+        }
+        use[nuse++] = srcs[i];
+    }
+    if (nuse == 0) {
+        return FS_ERR_SELF;
+    }
+    for (i = 0; i < nuse; i++) {
+        e = dest_base_of(NULL, 0, use[i], base, (int)sizeof(base));
+        if (e != 0) {
+            return e;
+        }
+        if (copy_is_self(use[i], dest, base)) {
+            return FS_ERR_SELF;
+        }
+    }
+    if (fs_is_dir(dest)) {
+        return EISDIR;
+    }
+    if (!fs_zip_is_inside(dest) && fs_exists(dest) && !replace) {
+        e = open_arch(dest, &gate);
+        if (e != 0) {
+            return e;
+        }
+    }
+    if (fs_zip_is_inside(dest)) {
+        return compress_nested(use, nuse, dest, replace, hk);
+    }
+    return compress_host(use, nuse, dest, replace, hk);
 }

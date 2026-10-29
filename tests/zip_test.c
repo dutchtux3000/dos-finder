@@ -1292,6 +1292,243 @@ test_extract(void)
     expect(fs_is_dir("C:/HOLD/BLOCK") == 0, "blocking file is not a folder");
 }
 
+static char g_comp_title[32];
+static int g_comp_pumps;
+
+static int
+comp_cancel_pump(void *ctx)
+{
+    (void)ctx;
+    g_comp_pumps++;
+    return 1;
+}
+
+static void
+comp_see_title(void *ctx, const char *title, const char *path,
+               unsigned long nfiles, unsigned long ndirs)
+{
+    (void)ctx;
+    (void)path;
+    (void)nfiles;
+    (void)ndirs;
+    g_comp_title[0] = '\0';
+    if (title != NULL) {
+        strncpy(g_comp_title, title, sizeof(g_comp_title) - 1);
+        g_comp_title[sizeof(g_comp_title) - 1] = '\0';
+    }
+}
+
+static int
+comp_one(const char *path, int replace)
+{
+    char buf[FS_PATH_N];
+    char *srcs[1];
+
+    strncpy(buf, path, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    srcs[0] = buf;
+    return fs_zip_compress(srcs, 1, replace, NULL);
+}
+
+static int
+comp_two(const char *a, const char *b, int replace)
+{
+    char ba[FS_PATH_N], bb[FS_PATH_N];
+    char *srcs[2];
+
+    strncpy(ba, a, sizeof(ba) - 1);
+    ba[sizeof(ba) - 1] = '\0';
+    strncpy(bb, b, sizeof(bb) - 1);
+    bb[sizeof(bb) - 1] = '\0';
+    srcs[0] = ba;
+    srcs[1] = bb;
+    return fs_zip_compress(srcs, 2, replace, NULL);
+}
+
+static void
+test_compress(void)
+{
+    FolderEntry ent;
+    FsHooks hk;
+    char dest[FS_PATH_N];
+    char text[32];
+    void *raw;
+    unsigned long len, got;
+    char *none;
+
+    make_dir("C:/CMP");
+    write_file("C:/CMP/NOTE.TXT", "one", 3);
+    expect(fs_zip_compress(NULL, 0, 0, NULL) == EINVAL, "compress needs items");
+    none = NULL;
+    expect(fs_zip_compress(&none, 1, 0, NULL) == EINVAL, "compress skips an empty list");
+    expect(fs_zip_compress_dest(NULL, dest, (int)sizeof(dest)) == EINVAL,
+           "compress dest needs an item");
+    expect(fs_zip_compress_dest("C:/CMP/NOTE.TXT", dest, (int)sizeof(dest)) == 0
+           && strcmp(dest, "C:/CMP/NOTE.ZIP") == 0,
+           "a file names the zip from its stem");
+    expect(fs_zip_compress_dest("C:/CMP/DOCS", dest, (int)sizeof(dest)) == 0
+           && strcmp(dest, "C:/CMP/DOCS.ZIP") == 0,
+           "a folder names the zip from the folder");
+    expect(comp_one("C:/CMP/NOTE.TXT", 0) == 0, "compress a file");
+    expect(fs_zip_is_file("C:/CMP/NOTE.ZIP") == 1, "the new file is a zip");
+    expect(read_entry("C:/CMP/NOTE.ZIP/NOTE.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "one") == 0, "the file is stored under its name");
+    expect(read_file("C:/CMP/NOTE.TXT", text, (int)sizeof(text)) == 3
+           && strcmp(text, "one") == 0, "compress leaves the source file");
+
+    expect(zip_add("C:/CMP/NOTE.ZIP", NULL, "KEEP.TXT", "keep") == 0, "seed KEEP.TXT");
+    write_file("C:/CMP/NOTE.TXT", "two", 3);
+    write_file("C:/CMP/EXTRA.TXT", "ex", 2);
+    expect(comp_two("C:/CMP/NOTE.TXT", "C:/CMP/EXTRA.TXT", 0) == 0,
+           "merge into the existing zip");
+    expect(read_entry("C:/CMP/NOTE.ZIP/NOTE.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "two") == 0, "merge replaces the same name");
+    expect(read_entry("C:/CMP/NOTE.ZIP/EXTRA.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "ex") == 0, "merge adds the other file");
+    expect(read_entry("C:/CMP/NOTE.ZIP/KEEP.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "keep") == 0, "merge keeps an entry that was not selected");
+    expect(read_file("C:/CMP/EXTRA.TXT", text, (int)sizeof(text)) == 2,
+           "merge leaves the second source");
+
+    expect(comp_one("C:/CMP/NOTE.TXT", 1) == 0, "replace the existing zip");
+    expect(read_entry("C:/CMP/NOTE.ZIP/NOTE.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "two") == 0, "replace writes the selected file");
+    expect(read_entry("C:/CMP/NOTE.ZIP/KEEP.TXT", text, (int)sizeof(text), &len) != 0,
+           "replace drops entries that were not selected");
+    expect(read_entry("C:/CMP/NOTE.ZIP/EXTRA.TXT", text, (int)sizeof(text), &len) != 0,
+           "replace drops the file that was not selected this time");
+
+    write_file("C:/CMP/B.TXT", "b", 1);
+    write_file("C:/CMP/A.TXT", "a", 1);
+    expect(comp_two("C:/CMP/B.TXT", "C:/CMP/A.TXT", 0) == 0,
+           "the first item names the zip");
+    expect(fs_exists("C:/CMP/A.ZIP") == 0, "the second name is not a second zip");
+    expect(read_entry("C:/CMP/B.ZIP/B.TXT", text, (int)sizeof(text), &len) == 0
+           && text[0] == 'b', "first file is in the zip");
+    expect(read_entry("C:/CMP/B.ZIP/A.TXT", text, (int)sizeof(text), &len) == 0
+           && text[0] == 'a', "second file is in the same zip");
+
+    make_dir("C:/CMP/DOCS");
+    write_file("C:/CMP/DOCS/A.TXT", "aa", 2);
+    expect(comp_one("C:/CMP/DOCS", 0) == 0, "compress a folder");
+    expect(find_label("C:/CMP/DOCS.ZIP", "DOCS", &ent) == 0
+           && (ent.attr & FS_ATTR_DIR) != 0, "the folder name is the top entry");
+    expect(read_entry("C:/CMP/DOCS.ZIP/DOCS/A.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "aa") == 0, "folder contents are stored under that name");
+    expect(read_file("C:/CMP/DOCS/A.TXT", text, (int)sizeof(text)) == 2,
+           "the folder stays on disk");
+
+    make_dir("C:/CMP/EMPTY");
+    expect(comp_one("C:/CMP/EMPTY", 0) == 0, "compress an empty folder");
+    expect(find_label("C:/CMP/EMPTY.ZIP", "EMPTY", &ent) == 0
+           && (ent.attr & FS_ATTR_DIR) != 0, "an empty folder is a directory entry");
+
+    write_file("C:/CMP/PLAIN.TXT", "p", 1);
+    write_file("C:/CMP/PLAIN.ZIP", "hello", 5);
+    expect(comp_one("C:/CMP/PLAIN.TXT", 0) == FS_ERR_NOTZIP,
+           "merge refuses a file that is not a zip");
+    expect(read_file("C:/CMP/PLAIN.ZIP", text, (int)sizeof(text)) == 5
+           && strcmp(text, "hello") == 0, "a plain file is unchanged");
+    expect(comp_one("C:/CMP/PLAIN.TXT", 1) == 0, "replace a plain file with a zip");
+    expect(read_entry("C:/CMP/PLAIN.ZIP/PLAIN.TXT", text, (int)sizeof(text), &len) == 0
+           && text[0] == 'p', "the replaced file holds the selection");
+
+    expect(comp_one("C:/CMP/PLAIN.ZIP", 0) == FS_ERR_SELF,
+           "compressing only the zip itself writes nothing");
+    expect(read_entry("C:/CMP/PLAIN.ZIP/PLAIN.TXT", text, (int)sizeof(text), &len) == 0
+           && text[0] == 'p', "the zip bytes stay when the only source is itself");
+
+    make_dir("C:/CMP/DIRN.ZIP");
+    write_file("C:/CMP/DIRN.ZIP/X.TXT", "x", 1);
+    write_file("C:/CMP/DIRN.TXT", "d", 1);
+    expect(comp_one("C:/CMP/DIRN.TXT", 1) == EISDIR,
+           "a directory named .ZIP is not replaced");
+    expect(read_file("C:/CMP/DIRN.ZIP/X.TXT", text, (int)sizeof(text)) == 1
+           && text[0] == 'x', "the directory stays");
+
+    write_file("C:/CMP/TOOLONGNAME.TXT", "z", 1);
+    expect(comp_one("C:/CMP/TOOLONGNAME.TXT", 0) == FS_ERR_BADNAME,
+           "a stem longer than 8 characters is refused");
+    expect(fs_exists("C:/CMP/TOOLONGNAME.ZIP") == 0, "a bad name writes no zip");
+
+    write_file("C:/CMP/STOP.TXT", "s", 1);
+    memset(&hk, 0, sizeof(hk));
+    hk.pump = comp_cancel_pump;
+    hk.discover = comp_see_title;
+    g_comp_pumps = 0;
+    g_comp_title[0] = '\0';
+    {
+        char buf[FS_PATH_N];
+        char *srcs[1];
+        strncpy(buf, "C:/CMP/STOP.TXT", sizeof(buf) - 1);
+        buf[sizeof(buf) - 1] = '\0';
+        srcs[0] = buf;
+        expect(fs_zip_compress(srcs, 1, 0, &hk) == FS_ERR_CANCEL,
+               "cancel during the scan writes nothing");
+    }
+    expect(strcmp(g_comp_title, "Compress") == 0, "progress title is Compress");
+    expect(g_comp_pumps > 0, "cancel saw the scan");
+    expect(fs_exists("C:/CMP/STOP.ZIP") == 0, "a cancelled compress leaves no zip");
+    expect(read_file("C:/CMP/STOP.TXT", text, (int)sizeof(text)) == 1,
+           "cancel leaves the source");
+
+    expect(zip_new("C:/CMP/OUTER.ZIP", NULL) == 0, "create OUTER.ZIP");
+    expect(zip_add("C:/CMP/OUTER.ZIP", NULL, "A.TXT", "alpha") == 0, "pack A.TXT");
+    expect(comp_one("C:/CMP/OUTER.ZIP/A.TXT", 0) == 0, "compress an entry into that zip");
+    expect(find_label("C:/CMP/OUTER.ZIP", "A.ZIP", &ent) == 0
+           && (ent.attr & FS_ATTR_DIR) == 0, "the new zip is an entry");
+    expect(read_entry("C:/CMP/OUTER.ZIP/A.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "alpha") == 0, "the source entry stays");
+    raw = NULL;
+    got = 0;
+    expect(fs_zip_read("C:/CMP/OUTER.ZIP/A.ZIP", &raw, &got) == 0 && got > 0,
+           "read the nested zip bytes");
+    write_file("C:/CMP/GOT.ZIP", raw, got);
+    free(raw);
+    expect(read_entry("C:/CMP/GOT.ZIP/A.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "alpha") == 0, "the nested zip holds A.TXT");
+
+    expect(zip_add("C:/CMP/OUTER.ZIP", NULL, "B.TXT", "beta") == 0, "pack B.TXT");
+    expect(comp_two("C:/CMP/OUTER.ZIP/A.TXT", "C:/CMP/OUTER.ZIP/B.TXT", 0) == 0,
+           "merge into the nested zip");
+    raw = NULL;
+    got = 0;
+    expect(fs_zip_read("C:/CMP/OUTER.ZIP/A.ZIP", &raw, &got) == 0, "read merged nested zip");
+    write_file("C:/CMP/GOT.ZIP", raw, got);
+    free(raw);
+    expect(read_entry("C:/CMP/GOT.ZIP/A.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "alpha") == 0, "nested merge keeps A.TXT");
+    expect(read_entry("C:/CMP/GOT.ZIP/B.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "beta") == 0, "nested merge adds B.TXT");
+
+    expect(comp_one("C:/CMP/OUTER.ZIP/A.TXT", 1) == 0, "replace the nested zip");
+    raw = NULL;
+    got = 0;
+    expect(fs_zip_read("C:/CMP/OUTER.ZIP/A.ZIP", &raw, &got) == 0, "read replaced nested zip");
+    write_file("C:/CMP/GOT.ZIP", raw, got);
+    free(raw);
+    expect(read_entry("C:/CMP/GOT.ZIP/A.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "alpha") == 0, "replaced nested zip holds the selection");
+    expect(read_entry("C:/CMP/GOT.ZIP/B.TXT", text, (int)sizeof(text), &len) != 0,
+           "replaced nested zip drops the old entry");
+
+    expect(zip_new("C:/CMP/SEC.ZIP", "secret") == 0, "create encrypted SEC.ZIP");
+    expect(zip_add("C:/CMP/SEC.ZIP", "secret", "OLD.TXT", "old") == 0, "add OLD.TXT");
+    write_file("C:/CMP/SEC.TXT", "sec", 3);
+    expect(comp_one("C:/CMP/SEC.TXT", 0) == FS_ERR_ZIPPASS,
+           "merge asks for the password first");
+    fs_zip_set_password("C:/CMP/SEC.ZIP", "secret");
+    expect(read_entry("C:/CMP/SEC.ZIP/OLD.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "old") == 0, "a refused merge leaves the old entry");
+    expect(read_entry("C:/CMP/SEC.ZIP/SEC.TXT", text, (int)sizeof(text), &len) != 0,
+           "a refused merge adds nothing");
+    expect(comp_one("C:/CMP/SEC.TXT", 0) == 0, "merge uses the saved password");
+    expect(read_entry("C:/CMP/SEC.ZIP/SEC.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "sec") == 0, "encrypted merge stores the file");
+    expect(read_entry("C:/CMP/SEC.ZIP/OLD.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "old") == 0, "encrypted merge keeps the old entry");
+}
+
 int
 main(void)
 {
@@ -1321,6 +1558,7 @@ main(void)
     test_zip_dates();
     test_drag_leaves();
     test_extract();
+    test_compress();
     test_real_dir_and_rejects();
     test_unsafe_long_and_trunc();
     test_password();

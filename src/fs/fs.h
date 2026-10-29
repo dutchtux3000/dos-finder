@@ -197,6 +197,16 @@ int  fs_zip_copy(char *const *srcs, int nsrc, const char *dest_dir,
  * entry there. The archive file stays. An existing directory is reused.
  * An existing file of that name is EEXIST and nothing is written. */
 int  fs_zip_extract(const char *archive, const char *dest_dir, FsHooks *hk);
+/* Zip path for src: the same folder, 8.3 stem plus .ZIP.
+ * NOTES.TXT and a folder NOTES both name NOTES.ZIP. */
+int  fs_zip_compress_dest(const char *src, char *out, int n);
+/* Write one zip beside srcs[0]. A file is stored under its name. A folder
+ * is stored under its name, with its contents inside. The sources stay.
+ * replace 0 adds into an existing zip (same names are replaced). replace 1
+ * writes a new archive over the old file. A directory of that name is
+ * EISDIR and is left alone. The archive itself is not stored inside it.
+ * Nothing is written when every source is that archive (FS_ERR_SELF). */
+int  fs_zip_compress(char *const *srcs, int nsrc, int replace, FsHooks *hk);
 int  fs_zip_delete(char *const *srcs, int nsrc, FsHooks *hk);
 
 #endif

@@ -885,6 +885,84 @@ app_extract_zips(void)
     app_refresh_folders();
 }
 
+void
+app_compress_sel(void)
+{
+    char *srcs[64];
+    char dest[FS_PATH_N];
+    char base[64];
+    char msg[200];
+    int n, i, keep, e, replace, choice;
+    FsHooks h;
+
+    n = collect_sel(srcs, 64);
+    if (n <= 0) {
+        if (front_folder() == NULL && desk_has_volume_sel()) {
+            ui_error("Cannot compress a disk.");
+        } else {
+            ui_alert("Select items to compress.");
+        }
+        return;
+    }
+    if (front_folder() == NULL && desk_has_volume_sel()) {
+        ui_error("Cannot compress a disk.");
+        return;
+    }
+    e = fs_zip_compress_dest(srcs[0], dest, (int)sizeof(dest));
+    if (e != 0) {
+        ui_error(fs_err_text(e));
+        return;
+    }
+    keep = 0;
+    for (i = 0; i < n; i++) {
+        if (srcs[i] != NULL && plat_pathcasecmp(srcs[i], dest) != 0) {
+            keep++;
+        }
+    }
+    if (keep == 0) {
+        ui_error("Cannot compress an item into itself.");
+        return;
+    }
+    replace = 0;
+    if (fs_exists(dest) && !fs_is_dir(dest)) {
+        fs_basename(dest, base, (int)sizeof(base));
+        sprintf(msg,
+                "A zip file named \"%s\" already exists. "
+                "Merge the selected items into it, or replace the zip file?",
+                base);
+        choice = ui_confirm3(msg, "Merge", "Cancel", "Replace");
+        if (choice == 1) {
+            replace = 0;
+        } else if (choice == 2) {
+            replace = 1;
+        } else {
+            ui_alert("Compress was cancelled.");
+            return;
+        }
+    }
+    if (!replace && fs_exists(dest) && !fs_is_dir(dest)) {
+        if (app_zip_prepare(dest) != 0) {
+            app_refresh_folders();
+            return;
+        }
+    } else if (fs_zip_is_inside(dest)) {
+        if (app_zip_prepare(dest) != 0) {
+            app_refresh_folders();
+            return;
+        }
+    }
+    h = hooks();
+    e = fs_zip_compress(srcs, n, replace, &h);
+    if (e == FS_ERR_CANCEL) {
+        ui_alert("Compress was cancelled.");
+    } else if (e == FS_ERR_SELF) {
+        ui_error("Cannot compress an item into itself.");
+    } else if (e != 0) {
+        ui_error(fs_err_text(e));
+    }
+    app_refresh_folders();
+}
+
 static int
 desk_is_front(void)
 {
@@ -1389,19 +1467,22 @@ app_sync_menus(void)
 {
     UiState *ui;
     FolderModel *m;
-    int i, j, files, vols, paste_on, zip_on;
+    int i, j, files, vols, paste_on, zip_on, compress_on;
     UiMenu *vm;
     ui = ui_get();
     m = front_folder();
     files = front_copyable(&vols);
     paste_on = (g_file_clip_n > 0 && (m != NULL || desk_is_front()));
     zip_on = front_has_zip_sel();
+    compress_on = files > 0;
     for (i = 0; i < ui->nmenus; i++) {
         vm = &ui->menus[i];
         if (strcmp(vm->title, "File") == 0) {
             for (j = 0; j < vm->nitems; j++) {
                 if (vm->items[j].command == CMD_EXTRACT) {
                     vm->items[j].disabled = !zip_on;
+                } else if (vm->items[j].command == CMD_COMPRESS) {
+                    vm->items[j].disabled = !compress_on;
                 }
             }
         } else if (strcmp(vm->title, "View") == 0) {

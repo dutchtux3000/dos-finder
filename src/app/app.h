@@ -38,6 +38,8 @@ void app_rename_sel(void);
 void app_copy_to(int move);
 /* Extract each selected .ZIP into a new folder beside that zip. */
 void app_extract_zips(void);
+/* Compress the selection into one zip beside those items. */
+void app_compress_sel(void);
 /* Ask for a zip password when the archive needs one. 0 continues.
  * Cancel is -1 with no alert. A bad archive or password alerts. */
 int  app_zip_prepare(const char *logical);
