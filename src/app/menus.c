@@ -391,6 +391,9 @@ menus_apply_front(void)
     static int mode = -1;
     int want;
 
+    /* Before the frame paints, so the focused picture's colors are
+     * the ones on screen. A folder or document in front leaves them. */
+    picture_sync_palette();
     /* 0 finder, 1 editor, 2 picture. A document in front wins. */
     if (editor_front_is_doc()) {
         want = 1;

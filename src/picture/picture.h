@@ -10,6 +10,11 @@ int  picture_open_path(const char *logical);
  * the screen has fewer than 256 colors. */
 void picture_rebind(void);
 
+/* 256-color mode: write the focused picture's colors into the palette
+ * slots past the 16 UI colors. A different picture replaces them.
+ * The 16 UI colors are left alone. 16-bit and 32-bit do nothing. */
+void picture_sync_palette(void);
+
 /* A renamed path. Same prefix rule as open folders and documents. */
 void picture_retarget(const char *oldp, const char *newp);
 

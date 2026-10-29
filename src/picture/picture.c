@@ -10,10 +10,14 @@
 #include "fs/fs.h"
 #include "platform/plat.h"
 
-/* Do not call GrResetColors or GrSetRGBcolorMode, and do not install
- * a file palette. In 256-color mode the 16 EGA colors stay put. */
+/* Do not call GrResetColors or GrSetRGBcolorMode. In 256-color mode
+ * the 16 EGA colors stay put. The focused picture owns the other
+ * palette slots. Switching pictures replaces those slots. They are
+ * not mixed together. */
 
 #define PIC_OWN_CACHE 256
+/* Palette entries left after the 16 UI colors. */
+#define PIC_PAL_MAX 240
 /* Open pictures at once. More than this pages to the swap file. */
 #define PIC_MAX_OPEN 5
 
@@ -36,14 +40,29 @@ typedef struct {
 } PicCache;
 
 typedef struct {
+    unsigned char r, g, b;
+} PicRgb;
+
+typedef struct {
     char path[UI_PATH_N];
     int w, h;
     int palette;
     /* PIC_ZOOM_HALF, FULL, DOUBLE, FILL, or FIT. New pictures start at full. */
     int zoom;
+    /* Non-EGA colors for this picture alone. Slot i is g_cells[i]. */
+    int ncolors;
+    unsigned serial;
+    PicRgb pal[PIC_PAL_MAX];
     GrColor *px;
     PicCache cache;
 } Picture;
+
+/* Writable cells past the 16 EGA colors. One bank for every picture.
+ * The focused picture's pal[] is written here. */
+static GrColor g_cells[PIC_PAL_MAX];
+static int g_ncells;
+static unsigned g_pic_serial;
+static unsigned g_shown_serial;
 
 static int
 ega_index(int r, int g, int b)
@@ -65,19 +84,12 @@ pic_mix(unsigned long rgb)
 }
 
 static void
-cache_release(PicCache *c, int release_colors)
+cache_release(PicCache *c)
 {
-    int i;
     if (c == NULL || c->slot == NULL) {
         return;
     }
-    if (release_colors) {
-        for (i = 0; i < c->cap; i++) {
-            if (c->slot[i].key != 0) {
-                GrFreeColor(c->slot[i].color);
-            }
-        }
-    }
+    /* Palette cells are shared. Do not GrFreeColor them. */
     free(c->slot);
     c->slot = NULL;
     c->cap = 0;
@@ -181,7 +193,8 @@ picture_free(Picture *p, int release_colors)
     if (p == NULL) {
         return;
     }
-    cache_release(&p->cache, release_colors && p->palette);
+    (void)release_colors;
+    cache_release(&p->cache);
     pic_block_free(p->px);
     p->px = NULL;
     free(p);
@@ -236,12 +249,105 @@ alert_err(int err)
     }
 }
 
+/* Take the free 256-color slots after icons_init has the 16 EGA colors.
+ * Those EGA cells are read-only, so this never changes them. */
+static int
+reserve_cells(void)
+{
+    GrColor c;
+
+    if (GrColorInfo->RGBmode || GrNumColors() != 256) {
+        return 0;
+    }
+    if (g_ncells > 0) {
+        return 1;
+    }
+    while (g_ncells < PIC_PAL_MAX) {
+        c = GrAllocCell();
+        if (c == GrNOCOLOR) {
+            break;
+        }
+        g_cells[g_ncells] = c;
+        g_ncells++;
+    }
+    return g_ncells > 0;
+}
+
+static GrColor
+nearest_loaded(Picture *p, int r, int g, int b)
+{
+    int i, best_e, err, dr, dg, db;
+    GrColor best;
+
+    best = icons_ega(0);
+    best_e = 255 * 255 * 3 + 1;
+    for (i = 0; i < 16; i++) {
+        dr = r - (int)ega_rgb[i][0];
+        dg = g - (int)ega_rgb[i][1];
+        db = b - (int)ega_rgb[i][2];
+        err = dr * dr + dg * dg + db * db;
+        if (err < best_e) {
+            best_e = err;
+            best = icons_ega(i);
+        }
+    }
+    for (i = 0; i < p->ncolors; i++) {
+        dr = r - (int)p->pal[i].r;
+        dg = g - (int)p->pal[i].g;
+        db = b - (int)p->pal[i].b;
+        err = dr * dr + dg * dg + db * db;
+        if (err < best_e) {
+            best_e = err;
+            best = g_cells[i];
+        }
+    }
+    return best;
+}
+
+/* One picture's colors only. Exact EGA matches use the UI cells.
+ * Further colors fill this picture's own list. Past that, the pixel
+ * uses the nearest color already chosen for this picture. */
+static int
+map_one(Picture *p, int r, int g, int b, GrColor *out)
+{
+    int ei;
+    unsigned long rgb;
+    GrColor c;
+
+    ei = ega_index(r, g, b);
+    if (ei >= 0) {
+        *out = icons_ega(ei);
+        return 1;
+    }
+    rgb = ((unsigned long)r << 16) | ((unsigned long)g << 8)
+        | (unsigned long)b;
+    if (cache_find(&p->cache, rgb, out)) {
+        return 1;
+    }
+    if (p->ncolors < g_ncells && p->ncolors < PIC_PAL_MAX) {
+        c = g_cells[p->ncolors];
+        if (!cache_put(&p->cache, rgb, c)) {
+            return 0;
+        }
+        p->pal[p->ncolors].r = (unsigned char)r;
+        p->pal[p->ncolors].g = (unsigned char)g;
+        p->pal[p->ncolors].b = (unsigned char)b;
+        p->ncolors++;
+        *out = c;
+        return 1;
+    }
+    c = nearest_loaded(p, r, g, b);
+    /* Remember the match when there is room. A full cache still draws. */
+    cache_put(&p->cache, rgb, c);
+    *out = c;
+    return 1;
+}
+
 static int
 map_pixels(Picture *p, unsigned char *rgba)
 {
     long i, n;
-    int r, g, b, ei;
-    unsigned long rgb;
+    int r, g, b;
     GrColor c;
 
     n = (long)p->w * (long)p->h;
@@ -253,28 +359,15 @@ map_pixels(Picture *p, unsigned char *rgba)
     if (p->px == NULL) {
         return 2;
     }
+    if (p->palette && !reserve_cells()) {
+        return 5;
+    }
     for (i = 0; i < n; i++) {
         r = rgba[i * 4];
         g = rgba[i * 4 + 1];
         b = rgba[i * 4 + 2];
         if (p->palette) {
-            ei = ega_index(r, g, b);
-            if (ei >= 0) {
-                p->px[i] = icons_ega(ei);
-                continue;
-            }
-            rgb = ((unsigned long)r << 16) | ((unsigned long)g << 8)
-                | (unsigned long)b;
-            if (cache_find(&p->cache, rgb, &c)) {
-                p->px[i] = c;
-                continue;
-            }
-            c = GrAllocColor(r, g, b);
-            if (c == GrNOCOLOR) {
-                return 5;
-            }
-            if (!cache_put(&p->cache, rgb, c)) {
-                GrFreeColor(c);
+            if (!map_one(p, r, g, b, &c)) {
                 return 2;
             }
             p->px[i] = c;
@@ -362,6 +455,11 @@ load_picture(const char *logical, Picture **out)
         picture_free(p, 1);
         return map;
     }
+    g_pic_serial++;
+    if (g_pic_serial == 0) {
+        g_pic_serial = 1;
+    }
+    p->serial = g_pic_serial;
     *out = p;
     return 0;
 }
@@ -938,6 +1036,20 @@ close_at(int idx, int release_colors)
     ui_window_destroy(idx);
 }
 
+static void
+invalidate_pictures(void)
+{
+    UiState *ui;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_PICTURE) {
+            ui_invalidate_window(&ui->windows[i]);
+        }
+    }
+}
+
 void
 picture_rebind(void)
 {
@@ -947,6 +1059,9 @@ picture_rebind(void)
     int i, any, err, told, zoom;
     char path[UI_PATH_N];
 
+    /* The mode reset already dropped the writable picture cells. */
+    g_ncells = 0;
+    g_shown_serial = 0;
     ui = ui_get();
     any = 0;
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
@@ -1094,6 +1209,34 @@ int
 picture_front_is(void)
 {
     return front_picture(NULL) != NULL;
+}
+
+void
+picture_sync_palette(void)
+{
+    Picture *p;
+    int i;
+
+    if (GrColorInfo == NULL || GrColorInfo->RGBmode || GrNumColors() != 256) {
+        return;
+    }
+    p = front_picture(NULL);
+    if (p == NULL || !p->palette || p->serial == 0 || g_ncells <= 0) {
+        return;
+    }
+    if (p->serial == g_shown_serial) {
+        return;
+    }
+    for (i = 0; i < g_ncells; i++) {
+        if (i < p->ncolors) {
+            GrSetColor(g_cells[i], (int)p->pal[i].r, (int)p->pal[i].g,
+                       (int)p->pal[i].b);
+        } else {
+            GrSetColor(g_cells[i], 0, 0, 0);
+        }
+    }
+    g_shown_serial = p->serial;
+    invalidate_pictures();
 }
 
 int

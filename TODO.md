@@ -416,24 +416,25 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       "16 colors" alerts and does not open the window. Do
       not switch video mode to make a picture viewable.
 
-      Map each pixel with `GrAllocColor` onto the mode
-      that is already up. Do not call `GrResetColors` or
-      `GrSetRGBcolorMode`, and do not install the file's
-      palette over the screen. In 256-color mode the 16
-      EGA colors stay allocated and keep their RGB. Those
-      are the colors `icons_ega` holds (`EGAR_*` in
-      `mgrxcolr.h`): black, blue, green, cyan, red,
-      magenta, brown, light gray, dark gray, light blue,
-      light green, light cyan, light red, light magenta,
-      yellow, and white. Icons, the desktop pattern, and
-      chrome that use them still paint those colors after
-      the picture is mapped. A picture pixel of one of
-      those RGBs uses that same entry. Other picture
-      colors use the remaining palette entries. When those
-      entries are full, use the closest color already in
-      the palette. 16-bit and 32-bit modes have no
-      palette; `GrAllocColor` is the pixel value. Show the
-      wait cursor while decoding. If the picture cannot
+      Do not call `GrResetColors` or `GrSetRGBcolorMode`.
+      In 256-color mode the 16 EGA colors stay allocated
+      and keep their RGB. Those are the colors `icons_ega`
+      holds (`EGAR_*` in `mgrxcolr.h`): black, blue, green,
+      cyan, red, magenta, brown, light gray, dark gray,
+      light blue, light green, light cyan, light red, light
+      magenta, yellow, and white. Icons, the desktop
+      pattern, and chrome that use them still paint those
+      colors. A picture pixel of one of those RGBs uses
+      that same entry. The other palette slots belong to
+      the picture window that is in focus. That picture's
+      own colors are written there with `GrSetColor`.
+      Opening another picture does not mix the two
+      palettes. Focusing the other picture replaces those
+      slots. Colors past the free slots use the nearest
+      color already chosen for that same picture. 16-bit
+      and 32-bit modes have no palette; `GrAllocColor` is
+      the pixel value. Show the wait cursor while decoding.
+      If the picture cannot
       be stored, or the file is not a picture of that
       type, alert and do not open an empty window.
       Animated PNG, animated GIF past the first frame,
