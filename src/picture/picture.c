@@ -214,6 +214,9 @@ fmt_of_name(const char *name)
     if (plat_pathcasecmp(dot, ".GIF") == 0) {
         return PIC_FMT_GIF;
     }
+    if (plat_pathcasecmp(dot, ".TGA") == 0) {
+        return PIC_FMT_TGA;
+    }
     return 0;
 }
 

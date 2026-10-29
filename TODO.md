@@ -365,11 +365,11 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       entry that does not fit in that seek alerts and is not
       opened. A `.ZIP` stored inside another archive stays a
       file. This library opens a real file, not an entry.
-- [x] **View BMP, PCX, JPEG, PNG, and GIF pictures.** Double-click,
+- [x] **View BMP, PCX, JPEG, PNG, GIF, and TGA pictures.** Double-click,
       File → Open, a desktop icon, and a path on the command
       line all end in `editor_open_path`. A picture is not
       text, so it opens in a picture window instead. Match
-      `.BMP`, `.PCX`, `.JPG`, `.JPEG`, `.PNG`, and `.GIF` in
+      `.BMP`, `.PCX`, `.JPG`, `.JPEG`, `.PNG`, `.GIF`, and `.TGA` in
       any case. Get Info says "Picture". The icon is already
       `gfx/icons/image.png`.
 
@@ -380,12 +380,17 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       removed from MGRX. There is no PCX loader. Leave that
       build as it is. Do not link libjpeg, libpng, or zlib.
 
-      JPEG, PNG, BMP, and GIF come from
+      JPEG, PNG, BMP, GIF, and TGA come from
       [stb_image](https://github.com/nothings/stb) (MIT or
       public domain; keep the notice and name it in the
       README). It inflates PNG itself. GIF is the first
       frame. A transparent GIF pixel is alpha, composited
-      onto white the same way as PNG. PCX is not in
+      onto white the same way as PNG. TGA is uncompressed
+      or RLE, true-color, gray, or color-mapped. A 32-bit
+      TGA whose descriptor names attribute bits uses that
+      alpha byte, composited onto white the same way. A
+      32-bit file with no attribute bits stays opaque.
+      PCX is not in
       stb_image. Decode PCX in Finder: ZSoft, encoding 1
       (RLE), 1-bit, 16-color
       planar, 8-bit with the 256-color palette after the
@@ -433,7 +438,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       type, alert and do not open an empty window.
       Animated PNG, animated GIF past the first frame,
       JPEG 2000, and JPEG XL are out of scope. A JPEG,
-      BMP, or GIF that stb_image rejects, or a PCX with
+      BMP, GIF, or TGA that stb_image rejects, or a PCX with
       another encoding, uses that same alert. The viewer
       does not save or edit the picture.
 - [ ] **FTP folders through libcurl.** Finder is local only

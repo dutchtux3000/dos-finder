@@ -75,7 +75,7 @@ Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.
 
 MIT for DOS Finder source. See [LICENSE](LICENSE). Third-party libraries keep
 their own licenses: MGRX (LGPL) and CWSDPMI (GPL) must be named in the shipped
-About box and README. BMP, JPEG, PNG, and GIF pictures are decoded with
+About box and README. BMP, JPEG, PNG, GIF, and TGA pictures are decoded with
 [stb_image](https://github.com/nothings/stb) v2.30 by Sean Barrett and
 contributors (public domain or MIT). The notice is in
 `third_party/stb/stb_image.h`. PCX is decoded by DOS Finder. Zip archives

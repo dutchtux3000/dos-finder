@@ -303,7 +303,8 @@ fs_is_image_name(const char *name)
         || plat_pathcasecmp(dot, ".JPG") == 0
         || plat_pathcasecmp(dot, ".JPEG") == 0
         || plat_pathcasecmp(dot, ".PNG") == 0
-        || plat_pathcasecmp(dot, ".GIF") == 0;
+        || plat_pathcasecmp(dot, ".GIF") == 0
+        || plat_pathcasecmp(dot, ".TGA") == 0;
 }
 
 int

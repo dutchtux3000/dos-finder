@@ -1,5 +1,5 @@
 /* gnu11. Finder sources stay gnu89 and do not include stb_image.h.
- * JPEG, PNG, BMP, and GIF (first frame) come from stb_image.
+ * JPEG, PNG, BMP, GIF (first frame), and TGA come from stb_image.
  * PCX is decoded here. The decoder never calls fopen. */
 #include <stdlib.h>
 #include <string.h>
@@ -29,7 +29,6 @@
 #define STBI_NO_PIC
 #define STBI_NO_PNM
 #define STBI_NO_PSD
-#define STBI_NO_TGA
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 #if defined(__GNUC__)
@@ -318,6 +317,66 @@ u16le(const unsigned char *p)
     return (int)p[0] | ((int)p[1] << 8);
 }
 
+/* TGA has no signature. Accept the same header stb_image will load:
+ * color-mapped, true-color, or gray, plain or RLE. */
+static int
+magic_tga(const unsigned char *data, long n)
+{
+    int cmap, type, bpp, cmsz;
+
+    if (n < 18) {
+        return 0;
+    }
+    cmap = data[1];
+    type = data[2];
+    if (cmap > 1) {
+        return 0;
+    }
+    if (cmap == 1) {
+        if (type != 1 && type != 9) {
+            return 0;
+        }
+        cmsz = data[7];
+        if (cmsz != 8 && cmsz != 15 && cmsz != 16
+            && cmsz != 24 && cmsz != 32) {
+            return 0;
+        }
+    } else if (type != 2 && type != 3 && type != 10 && type != 11) {
+        return 0;
+    }
+    if (u16le(data + 12) < 1 || u16le(data + 14) < 1) {
+        return 0;
+    }
+    bpp = data[16];
+    if (cmap == 1 && bpp != 8 && bpp != 16) {
+        return 0;
+    }
+    if (bpp != 8 && bpp != 15 && bpp != 16 && bpp != 24 && bpp != 32) {
+        return 0;
+    }
+    return 1;
+}
+
+/* stb_image uses the fourth byte of a 32-bit pixel as alpha even when
+ * the descriptor says there are no attribute bits. Those files are opaque. */
+static void
+tga_honor_alpha_bits(const unsigned char *data, long n,
+                     unsigned char *rgba, int w, int h)
+{
+    long i, count;
+
+    if (n < 18 || data[16] != 32 || (data[17] & 0x0F) != 0) {
+        return;
+    }
+    if (rgba == NULL || w <= 0 || h <= 0) {
+        return;
+    }
+    count = (long)w * (long)h;
+    for (i = 0; i < count; i++) {
+        rgba[i * 4 + 3] = 255;
+    }
+}
+
 typedef struct {
     const unsigned char *p;
     long n;
@@ -481,6 +540,8 @@ int
 pic_decode(const unsigned char *data, long n, int fmt,
            int *w, int *h, unsigned char **rgba)
 {
+    int rc;
+
     if (data == NULL || w == NULL || h == NULL || rgba == NULL) {
         return -1;
     }
@@ -509,8 +570,16 @@ pic_decode(const unsigned char *data, long n, int fmt,
         if (!magic_gif(data, n)) {
             return -1;
         }
+    } else if (fmt == PIC_FMT_TGA) {
+        if (!magic_tga(data, n)) {
+            return -1;
+        }
     } else {
         return -1;
     }
-    return decode_stb(data, n, w, h, rgba);
+    rc = decode_stb(data, n, w, h, rgba);
+    if (rc == 0 && fmt == PIC_FMT_TGA) {
+        tga_honor_alpha_bits(data, n, *rgba, *w, *h);
+    }
+    return rc;
 }

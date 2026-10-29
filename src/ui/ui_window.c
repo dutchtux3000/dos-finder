@@ -271,7 +271,7 @@ ui_window_create(UiWindowKind kind, const char *title,
                  int x, int y, int w, int h)
 {
     UiState *ui;
-    int i, slot;
+    int i, slot, prev;
     ui = ui_get();
 
     if (kind == UI_WK_FOLDER && ui_count_kind(UI_WK_FOLDER) >= UI_MAX_FOLDER_WINDOWS) {
@@ -310,7 +310,13 @@ ui_window_create(UiWindowKind kind, const char *title,
     ui->windows[slot].has_info = (kind == UI_WK_FOLDER);
     ui->zseq++;
     ui->windows[slot].z = ui->zseq;
+    prev = ui->active_win;
     ui->active_win = slot;
+    /* The old front loses its stripes. The new window covers the overlap. */
+    if (prev >= 0 && prev < UI_MAX_WINDOWS && prev != slot
+        && ui->windows[prev].in_use) {
+        ui_invalidate_window(&ui->windows[prev]);
+    }
     ui_invalidate_window(&ui->windows[slot]);
     return slot;
 }

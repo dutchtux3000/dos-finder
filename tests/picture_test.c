@@ -176,6 +176,185 @@ test_pcx(void)
 }
 
 static void
+tga_put16(unsigned char *h, int off, int v)
+{
+    h[off] = (unsigned char)(v & 255);
+    h[off + 1] = (unsigned char)((v >> 8) & 255);
+}
+
+static void
+tga_hdr(unsigned char *h, int cmap, int type, int w, int hgt,
+        int bpp, int desc)
+{
+    memset(h, 0, 18);
+    h[1] = (unsigned char)cmap;
+    h[2] = (unsigned char)type;
+    tga_put16(h, 12, w);
+    tga_put16(h, 14, hgt);
+    h[16] = (unsigned char)bpp;
+    h[17] = (unsigned char)desc;
+}
+
+static void
+test_tga(void)
+{
+    unsigned char file[64];
+    unsigned char *rgba;
+    int w, h, rc;
+
+    /* 24-bit bottom-up. File order is BGR: blue, then green. */
+    memset(file, 0, sizeof(file));
+    tga_hdr(file, 0, 2, 2, 1, 24, 0);
+    file[18] = 255;
+    file[19] = 0;
+    file[20] = 0;
+    file[21] = 0;
+    file[22] = 255;
+    file[23] = 0;
+    rgba = NULL;
+    rc = pic_decode(file, 24, PIC_FMT_TGA, &w, &h, &rgba);
+    expect(rc == 0 && w == 2 && h == 1 && rgba != NULL, "tga 24-bit opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 0 && rgba[1] == 0 && rgba[2] == 255 && rgba[3] == 255,
+               "tga blue");
+        expect(rgba[4] == 0 && rgba[5] == 255 && rgba[6] == 0 && rgba[7] == 255,
+               "tga green");
+        pic_rgba_free(rgba);
+    }
+
+    tga_hdr(file, 0, 2, 1, 1, 32, 8);
+    file[18] = 0;
+    file[19] = 0;
+    file[20] = 255;
+    file[21] = 128;
+    rgba = NULL;
+    rc = pic_decode(file, 22, PIC_FMT_TGA, &w, &h, &rgba);
+    expect(rc == 0 && w == 1 && h == 1 && rgba != NULL, "tga 32-bit opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 255 && rgba[1] == 0 && rgba[2] == 0 && rgba[3] == 128,
+               "tga straight alpha");
+        pic_over_white(rgba, w, h);
+        expect(rgba[0] == 255 && rgba[1] == 127 && rgba[2] == 127
+               && rgba[3] == 255, "tga composited on white");
+        pic_rgba_free(rgba);
+    }
+
+    /* 32-bit with no attribute bits. The extra byte is not alpha. */
+    tga_hdr(file, 0, 2, 1, 1, 32, 0);
+    file[18] = 0;
+    file[19] = 0;
+    file[20] = 255;
+    file[21] = 0;
+    rgba = NULL;
+    rc = pic_decode(file, 22, PIC_FMT_TGA, &w, &h, &rgba);
+    expect(rc == 0 && rgba != NULL, "tga 32-bit without alpha opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 255 && rgba[1] == 0 && rgba[2] == 0 && rgba[3] == 255,
+               "tga 32-bit without alpha stays opaque");
+        pic_rgba_free(rgba);
+    }
+
+    /* RLE packet: repeat the next pixel twice. */
+    tga_hdr(file, 0, 10, 2, 1, 24, 0);
+    file[18] = 0x81;
+    file[19] = 0;
+    file[20] = 0;
+    file[21] = 255;
+    rgba = NULL;
+    rc = pic_decode(file, 22, PIC_FMT_TGA, &w, &h, &rgba);
+    expect(rc == 0 && w == 2 && h == 1 && rgba != NULL, "tga rle opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 255 && rgba[1] == 0 && rgba[2] == 0, "tga rle first");
+        expect(rgba[4] == 255 && rgba[5] == 0 && rgba[6] == 0, "tga rle second");
+        pic_rgba_free(rgba);
+    }
+
+    /* File row 0 is the bottom pixel when the origin bit is clear. */
+    tga_hdr(file, 0, 2, 1, 2, 24, 0);
+    file[18] = 255;
+    file[19] = 0;
+    file[20] = 0;
+    file[21] = 0;
+    file[22] = 0;
+    file[23] = 255;
+    rgba = NULL;
+    rc = pic_decode(file, 24, PIC_FMT_TGA, &w, &h, &rgba);
+    expect(rc == 0 && w == 1 && h == 2 && rgba != NULL, "tga bottom origin");
+    if (rgba != NULL) {
+        expect(rgba[0] == 255 && rgba[1] == 0 && rgba[2] == 0, "tga top is red");
+        expect(rgba[4] == 0 && rgba[5] == 0 && rgba[6] == 255, "tga bottom is blue");
+        pic_rgba_free(rgba);
+    }
+    file[17] = 0x20;
+    rgba = NULL;
+    rc = pic_decode(file, 24, PIC_FMT_TGA, &w, &h, &rgba);
+    expect(rc == 0 && rgba != NULL, "tga top origin");
+    if (rgba != NULL) {
+        expect(rgba[0] == 0 && rgba[1] == 0 && rgba[2] == 255,
+               "tga top-origin first row");
+        expect(rgba[4] == 255 && rgba[5] == 0 && rgba[6] == 0,
+               "tga top-origin second row");
+        pic_rgba_free(rgba);
+    }
+
+    memset(file, 0, sizeof(file));
+    tga_hdr(file, 1, 1, 1, 1, 8, 0);
+    tga_put16(file, 5, 2);
+    file[7] = 24;
+    file[18] = 0;
+    file[19] = 0;
+    file[20] = 0;
+    file[21] = 0;
+    file[22] = 0;
+    file[23] = 255;
+    file[24] = 1;
+    rgba = NULL;
+    rc = pic_decode(file, 25, PIC_FMT_TGA, &w, &h, &rgba);
+    expect(rc == 0 && w == 1 && h == 1 && rgba != NULL, "tga indexed opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 255 && rgba[1] == 0 && rgba[2] == 0, "tga indexed red");
+        pic_rgba_free(rgba);
+    }
+
+    tga_hdr(file, 0, 2, 1, 1, 16, 0);
+    file[18] = 0x00;
+    file[19] = 0x7C;
+    rgba = NULL;
+    rc = pic_decode(file, 20, PIC_FMT_TGA, &w, &h, &rgba);
+    expect(rc == 0 && rgba != NULL, "tga 16-bit opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 255 && rgba[1] == 0 && rgba[2] == 0 && rgba[3] == 255,
+               "tga 16-bit red");
+        pic_rgba_free(rgba);
+    }
+
+    tga_hdr(file, 0, 3, 1, 1, 8, 0);
+    file[18] = 128;
+    rgba = NULL;
+    rc = pic_decode(file, 19, PIC_FMT_TGA, &w, &h, &rgba);
+    expect(rc == 0 && rgba != NULL, "tga gray opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 128 && rgba[1] == 128 && rgba[2] == 128
+               && rgba[3] == 255, "tga gray");
+        pic_rgba_free(rgba);
+    }
+
+    file[2] = 0;
+    rgba = NULL;
+    rc = pic_decode(file, 19, PIC_FMT_TGA, &w, &h, &rgba);
+    expect(rc == -1 && rgba == NULL, "tga bad type");
+
+    tga_hdr(file, 0, 2, 0, 1, 24, 0);
+    rgba = NULL;
+    rc = pic_decode(file, 18, PIC_FMT_TGA, &w, &h, &rgba);
+    expect(rc == -1 && rgba == NULL, "tga zero width");
+
+    rgba = NULL;
+    rc = pic_decode(file, 17, PIC_FMT_TGA, &w, &h, &rgba);
+    expect(rc == -1 && rgba == NULL, "tga short header");
+}
+
+static void
 test_stb(void)
 {
     static const unsigned char png[] = {
@@ -316,6 +495,7 @@ main(void)
 {
     test_over_white();
     test_pcx();
+    test_tga();
     test_stb();
     if (g_fail) {
         fprintf(stderr, "%d failed\n", g_fail);

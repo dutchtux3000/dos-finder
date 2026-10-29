@@ -9,10 +9,12 @@
 #define PIC_FMT_JPG  3
 #define PIC_FMT_PNG  4
 #define PIC_FMT_GIF  5
+#define PIC_FMT_TGA  6
 
 /* 0 on success. -1 when the bytes are not that format. -2 when the
  * picture cannot be stored. *rgba is w*h*4 bytes, straight alpha,
- * from pic_block_alloc. Free it with pic_rgba_free. GIF is the first frame. */
+ * from pic_block_alloc. Free it with pic_rgba_free. GIF is the first
+ * frame. TGA is true-color, gray, or color-mapped, plain or RLE. */
 int  pic_decode(const unsigned char *data, long n, int fmt,
                 int *w, int *h, unsigned char **rgba);
 void pic_rgba_free(unsigned char *rgba);
