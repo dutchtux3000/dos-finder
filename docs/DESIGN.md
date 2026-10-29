@@ -242,7 +242,7 @@ Hit-testing is front-to-back:
 2. Modal dialog stack, top-most only. Clicks outside a modal beep (no-op); classic Mac modal.
 3. Window list in z-order (front first): close box, zoom box, grow box, title bar, scrollbars, content.
 4. Desktop icon layer.
-5. Desktop background (marquee start, or no-op).
+5. Desktop background (marquee start, or no-op). The drag draws the same 1px box as a folder icon view and selects each desktop icon whose bitmap or caption the box touches. A plain drag replaces the selection. Shift or Ctrl keeps the current selection and the box adds. The anchor becomes the first icon in the box when there was none.
 
 A click on a back window brings it to front (`wm_raise`) and does **not** also activate the control that was clicked (classic Mac click-to-activate). The next click operates.
 

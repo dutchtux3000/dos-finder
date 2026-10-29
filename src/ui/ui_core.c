@@ -812,6 +812,17 @@ handle_mouse_down(int mx, int my, long t, int kbstat)
     if (!shift && !ctrl) {
         desk_apply(-1, 0, 0);
     }
+    /* Same rubber band as a folder icon view. track_win -1 is the desktop. */
+    if (g_ui.ndesk <= 0) {
+        return;
+    }
+    g_ui.tracking = UI_TRACK_MARQUEE;
+    g_ui.track_win = -1;
+    g_ui.track_orig_x = mx;
+    g_ui.track_orig_y = my;
+    g_ui.mouse_x = mx;
+    g_ui.mouse_y = my;
+    g_ui.drag_from = -1;
 }
 
 static void
@@ -963,6 +974,13 @@ handle_mouse_move(int mx, int my)
             return;
         }
     }
+    /* Desktop marquee uses track_win -1, so this runs before that check. */
+    if (g_ui.tracking == UI_TRACK_MARQUEE) {
+        g_ui.mouse_x = mx;
+        g_ui.mouse_y = my;
+        app_marquee_update(mx, my);
+        return;
+    }
     if (g_ui.track_win < 0 || g_ui.track_win >= UI_MAX_WINDOWS) {
         return;
     }
@@ -982,10 +1000,6 @@ handle_mouse_move(int mx, int my)
     }
     if (g_ui.tracking == UI_TRACK_CARET) {
         editor_mouse_drag(mx, my);
-        return;
-    }
-    if (g_ui.tracking == UI_TRACK_MARQUEE) {
-        app_marquee_update(mx, my);
         return;
     }
     if (g_ui.tracking == UI_TRACK_TITLE) {

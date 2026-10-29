@@ -2106,6 +2106,56 @@ app_marquee_update(int mx, int my)
     g_marq_h = h;
 }
 
+/* Icons the desktop box touches. The rectangle matches a click:
+ * the bitmap and the caption under it. */
+static void
+desk_marquee_select(UiState *ui, int mx, int my)
+{
+    int i, x0, y0, x1, y1, t, ix, iy, first;
+    unsigned char was[UI_MAX_DESK_ICONS];
+
+    x0 = ui->track_orig_x;
+    y0 = ui->track_orig_y;
+    x1 = mx;
+    y1 = my;
+    if (x0 > x1) {
+        t = x0;
+        x0 = x1;
+        x1 = t;
+    }
+    if (y0 > y1) {
+        t = y0;
+        y0 = y1;
+        y1 = t;
+    }
+    for (i = 0; i < ui->ndesk && i < UI_MAX_DESK_ICONS; i++) {
+        was[i] = (unsigned char)ui->desk[i].selected;
+    }
+    first = -1;
+    for (i = 0; i < ui->ndesk; i++) {
+        ix = ui->desk[i].x;
+        iy = ui->desk[i].y;
+        if (ix < x1 && ix + UI_ICON > x0
+            && iy < y1 && iy + UI_ICON + UI_ICON_LABEL_H > y0) {
+            ui->desk[i].selected = 1;
+            if (first < 0) {
+                first = i;
+            }
+        }
+    }
+    if (first >= 0) {
+        app_deselect_folders();
+        if (ui->desk_anchor < 0 || ui->desk_anchor >= ui->ndesk) {
+            ui->desk_anchor = first;
+        }
+    }
+    for (i = 0; i < ui->ndesk && i < UI_MAX_DESK_ICONS; i++) {
+        if (was[i] != (unsigned char)ui->desk[i].selected) {
+            ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y);
+        }
+    }
+}
+
 void
 app_marquee_end(int mx, int my)
 {
@@ -2120,7 +2170,11 @@ app_marquee_end(int mx, int my)
         ui_invalidate(g_marq_x, g_marq_y, g_marq_w, g_marq_h);
         g_marq_on = 0;
     }
-    if (ui->track_win < 0 || ui->track_win >= UI_MAX_WINDOWS) {
+    if (ui->track_win < 0) {
+        desk_marquee_select(ui, mx, my);
+        return;
+    }
+    if (ui->track_win >= UI_MAX_WINDOWS) {
         return;
     }
     w = &ui->windows[ui->track_win];

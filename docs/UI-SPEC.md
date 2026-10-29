@@ -120,6 +120,8 @@ Right column, top to bottom: present volume icons labeled from the disk (`C: (MS
 
 **Selection invert:** each opaque pixel is remapped to its EGA complement, and the label becomes a black lozenge with white text (`Confirm Dialog.png` Saved HD).
 
+Drag on empty desktop draws the same 1px marquee as a folder icon view. Icons whose bitmap or caption the box touches become selected. A plain drag replaces the selection. Shift or Ctrl keeps the current selection and the box adds. The anchor becomes the first icon in the box when there was none.
+
 ## List view (no PNG — System 6 homage)
 
 Per-window; default **icon view**. White content; header strip with 1 px rule and vertical column rules; active sort column **underlined** plus a 5×3 triangle (up=asc, down=desc). Rows 16 px. Name: 16×16 icon + label. Size: files as bytes/`nK`, folders `—`. Kind: `Folder` / `Text` / `Application` / `Picture` / `Document`. Date: `MM/DD/YYYY`. Selected row: full-row invert (no separate focus ring). Click header to sort (first click on a new column → asc and enter list view; click again → toggle dir). Folders stay above files. Name, size, kind, and date sort inside each group, and descending does not move files above folders. Shift-click selects the **range** from the anchor and clears rows outside it. Ctrl-click toggles that row. Ctrl+Shift-click adds the range. The anchor stays on a Shift range and moves on a Ctrl toggle. A column sort keeps the anchor on the same file. **No marquee in list view.** Double-click opens. Drag ≥ 4 px from a selected row uses the same drop rules as icon view. A click on a selected row selects only that row when the pointer is released without moving.
