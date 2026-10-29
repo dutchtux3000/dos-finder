@@ -631,9 +631,11 @@ fs_mkdir(const char *dir, const char *name)
     if (!fs_valid_83(name)) {
         return FS_ERR_BADNAME;
     }
+#ifndef FINDER_INSTALL
     if (fs_zip_contains(dir)) {
         return fs_zip_mkdir(dir, name);
     }
+#endif
     e = dir_has_name(dir, name, &taken);
     if (e != 0) {
         return e;
@@ -813,9 +815,11 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
     if (srcs == NULL || nsrc <= 0 || dest_dir == NULL) {
         return EINVAL;
     }
+#ifndef FINDER_INSTALL
     if (fs_zip_op_needed(srcs, nsrc, dest_dir)) {
         return fs_zip_copy(srcs, nsrc, dest_dir, dest_names, move, hk);
     }
+#endif
     /* Refuse a destination that is the source before progress opens.
      * Copying a file onto itself would unlink it. */
     if (dest_names != NULL) {
@@ -884,7 +888,9 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
                     if (rename(hs, hd) != 0) {
                         e = errno ? errno : EACCES;
                     } else {
+#ifndef FINDER_INSTALL
                         fs_zip_retarget(srcs[i], dest);
+#endif
                         nd++;
                     }
                 }
@@ -897,7 +903,9 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
                         e = errno ? errno : EACCES;
                     }
                 } else {
+#ifndef FINDER_INSTALL
                     fs_zip_retarget(srcs[i], dest);
+#endif
                     nd += 1;
                     upd(hk, srcs[i], dest, done, total, nd, nt);
                 }
@@ -949,9 +957,11 @@ fs_rename(const char *src, const char *new_name)
     if (src[1] == ':' && (src[2] == '/' || src[2] == '\\') && src[3] == '\0') {
         return EINVAL;
     }
+#ifndef FINDER_INSTALL
     if (fs_zip_is_inside(src)) {
         return fs_zip_rename(src, new_name);
     }
+#endif
     if (fs_parent(src, parent, (int)sizeof(parent)) != 0) {
         return FS_ERR_BADNAME;
     }
@@ -977,7 +987,9 @@ fs_rename(const char *src, const char *new_name)
     if (rename(hs, hd) != 0) {
         return errno ? errno : EACCES;
     }
+#ifndef FINDER_INSTALL
     fs_zip_retarget(src, dest);
+#endif
     return 0;
 }
 
@@ -990,9 +1002,11 @@ fs_delete(char *const *srcs, int nsrc, FsHooks *hk)
     if (srcs == NULL || nsrc <= 0) {
         return EINVAL;
     }
+#ifndef FINDER_INSTALL
     if (fs_zip_op_needed(srcs, nsrc, NULL)) {
         return fs_zip_delete(srcs, nsrc, hk);
     }
+#endif
     e = prescan(srcs, nsrc, NULL, 0, hk, "Delete", &bytes, &nfiles, &ndirs);
     if (e != 0) {
         return e;

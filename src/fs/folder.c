@@ -10,6 +10,7 @@
 #include "fs/fs.h"
 #include "platform/plat.h"
 
+#ifndef FINDER_INSTALL
 static FolderModel g_models[8];
 
 static int
@@ -133,6 +134,7 @@ fs_model_layout_xy(FolderModel *m, int pad, int cell_w, int cell_h, int content_
         m->ents[i].y = pad + (i / cols) * cell_h;
     }
 }
+#endif /* !FINDER_INSTALL */
 
 static int
 year_is_leap(unsigned int year)
@@ -285,9 +287,11 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
     if (logical == NULL || ents == NULL || max < 0) {
         return -1;
     }
+#ifndef FINDER_INSTALL
     if (fs_zip_contains(logical)) {
         return fs_zip_list(logical, ents, max, out_n);
     }
+#endif
     err = plat_host_path(logical, host, (int)sizeof(host));
     if (err != 0) {
         return err;
@@ -425,6 +429,7 @@ fs_volume_mount(int letter)
     return 0;
 }
 
+#ifndef FINDER_INSTALL
 static int
 path_is_root(const char *path)
 {
@@ -644,15 +649,18 @@ fs_model_primary(FolderModel *m)
     }
     return &m->ents[m->primary];
 }
+#endif /* !FINDER_INSTALL */
 
 int
 fs_exists(const char *logical)
 {
     char host[PLAT_PATH_N];
     struct stat st;
+#ifndef FINDER_INSTALL
     if (fs_zip_is_inside(logical)) {
         return fs_zip_stat(logical, NULL, NULL, NULL) == 0;
     }
+#endif
     if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
         return 0;
     }
@@ -664,6 +672,7 @@ fs_is_dir(const char *logical)
 {
     char host[PLAT_PATH_N];
     struct stat st;
+#ifndef FINDER_INSTALL
     int zip_dir;
 
     if (fs_zip_is_inside(logical)) {
@@ -673,6 +682,7 @@ fs_is_dir(const char *logical)
         }
         return zip_dir;
     }
+#endif
     if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
         return 0;
     }

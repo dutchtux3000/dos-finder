@@ -22,7 +22,7 @@ typedef unsigned int   u32;
 #define FINDER_RES_XGA_W    1024
 #define FINDER_RES_XGA_H    768
 
-/* Shared video helper (hello and later the real app).
+/* Shared video helper.
  * Default request is 640x480. Optional 800x600 and 1024x768 (VESA). */
 int  finder_parse_geometry(const char *s, int *width, int *height);
 int  finder_set_mode(int width, int height);

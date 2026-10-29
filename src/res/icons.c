@@ -1,11 +1,23 @@
 #include <mgrxcolr.h>
 #include "ui/finderui.h"
+#ifndef FINDER_INSTALL
 #include "fs/fs.h"
+#endif
+/* The generated header defines every Finder icon as a static array.
+ * The installer names four of them. The rest are unused in that build. */
+#ifdef FINDER_INSTALL
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-const-variable"
+#endif
 #include "icons_data.h"
+#ifdef FINDER_INSTALL
+#pragma GCC diagnostic pop
+#endif
 
 typedef char finder_icon_size_ok[
     (FINDER_ICON_W == ICON_SIZE && FINDER_ICON_SMALL == ICON_SMALL) ? 1 : -1];
 
+#ifndef FINDER_INSTALL
 static const UiIcon ic_folder = {
     "folder", finder_icon_folder, finder_icon_folder_16
 };
@@ -24,9 +36,11 @@ static const UiIcon ic_image = {
 static const UiIcon ic_zip = {
     "zip", finder_icon_zip, finder_icon_zip_16
 };
+#endif
 static const UiIcon ic_disk = {
     "disk", finder_icon_disk, finder_icon_disk_16
 };
+#ifndef FINDER_INSTALL
 static const UiIcon ic_floppy = {
     "floppy", finder_icon_floppy, finder_icon_floppy_16
 };
@@ -36,6 +50,7 @@ static const UiIcon ic_cdrom = {
 static const UiIcon ic_trash = {
     "trash", finder_icon_trash, finder_icon_trash_16
 };
+#endif
 static const UiIcon ic_alert = {
     "alert", finder_icon_alert, finder_icon_alert_16
 };
@@ -45,9 +60,11 @@ static const UiIcon ic_info = {
 static const UiIcon ic_error = {
     "error", finder_icon_error, finder_icon_error_16
 };
+#ifndef FINDER_INSTALL
 static const UiIcon ic_finder = {
     "finder", finder_icon_finder, finder_icon_finder_16
 };
+#endif
 
 static const long ega_rgb[16] = {
     EGAR_BLACK, EGAR_BLUE, EGAR_GREEN, EGAR_CYAN,
@@ -111,14 +128,17 @@ icon_color(unsigned char pix, int invert)
     return g_ega[idx];
 }
 
+#ifndef FINDER_INSTALL
 const UiIcon *icon_folder(void)       { return &ic_folder; }
 const UiIcon *icon_program(void)      { return &ic_program; }
 const UiIcon *icon_document(void)     { return &ic_doc; }
 const UiIcon *icon_file(void)         { return &ic_file; }
 const UiIcon *icon_image(void)        { return &ic_image; }
 const UiIcon *icon_zip(void)          { return &ic_zip; }
+#endif
 const UiIcon *icon_disk(void)         { return &ic_disk; }
 
+#ifndef FINDER_INSTALL
 const UiIcon *
 icon_for_name(int is_dir, const char *name)
 {
@@ -143,7 +163,10 @@ icon_for_name(int is_dir, const char *name)
 const UiIcon *icon_floppy(void)       { return &ic_floppy; }
 const UiIcon *icon_cdrom(void)        { return &ic_cdrom; }
 const UiIcon *icon_trash(void)        { return &ic_trash; }
+#endif
 const UiIcon *icon_alert(void)        { return &ic_alert; }
 const UiIcon *icon_info(void)         { return &ic_info; }
 const UiIcon *icon_error(void)        { return &ic_error; }
+#ifndef FINDER_INSTALL
 const UiIcon *icon_finder(void)       { return &ic_finder; }
+#endif

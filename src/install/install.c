@@ -790,25 +790,6 @@ print_run_hint(void)
     fflush(stdout);
 }
 
-static void
-pick_mode(int argc, char **argv, int *width, int *height)
-{
-    const char *env;
-    int i;
-
-    *width = FINDER_RES_VGA_W;
-    *height = FINDER_RES_VGA_H;
-    env = getenv("FINDER_RES");
-    if (env != NULL && env[0] != '\0') {
-        finder_parse_geometry(env, width, height);
-    }
-    for (i = 1; i < argc; i++) {
-        if (argv[i] != NULL) {
-            finder_parse_geometry(argv[i], width, height);
-        }
-    }
-}
-
 static int
 alert_stop(const char *msg)
 {
@@ -952,16 +933,16 @@ main(int argc, char **argv)
     char names[INSTALL_MAX_FILES][INSTALL_NAME_N];
     char missing[INSTALL_NAME_N];
     char msg[UI_MSG_N];
-    int width, height, n;
+    int n;
 
+    (void)argc;
     plat_set_exe(argv != NULL ? argv[0] : NULL);
     if (fs_init() != 0) {
         fprintf(stderr, "install: fs_init failed\n");
         return 1;
     }
-    pick_mode(argc, argv, &width, &height);
     atexit(print_run_hint);
-    if (!finder_set_mode(width, height)) {
+    if (!finder_set_mode(FINDER_RES_VGA_W, FINDER_RES_VGA_H)) {
         plat_shutdown();
         return 1;
     }

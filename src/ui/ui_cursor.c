@@ -266,6 +266,7 @@ ui_cursor_update(int mx, int my)
         ui_cursor_set(UI_CUR_WAIT);
         return;
     }
+#ifndef FINDER_INSTALL
     if (ui->picker_open) {
         if (ui_picker_ibeam(mx, my)) {
             ui_cursor_set(UI_CUR_IBEAM);
@@ -274,6 +275,7 @@ ui_cursor_update(int mx, int my)
         }
         return;
     }
+#endif
     if (ui->tracking == UI_TRACK_CARET) {
         ui_cursor_set(UI_CUR_IBEAM);
         return;

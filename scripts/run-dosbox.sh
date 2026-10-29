@@ -17,7 +17,7 @@ DROOT=$ROOT/dosroot/D
 CONF=$ROOT/build/dosbox-run/finder.conf
 
 if [ ! -f "$EXE" ]; then
-    echo "run-dosbox: missing $EXE (make hello-dos)" >&2
+    echo "run-dosbox: missing $EXE (make dos)" >&2
     exit 1
 fi
 if [ ! -f "$INST" ]; then

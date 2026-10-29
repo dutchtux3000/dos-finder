@@ -42,7 +42,6 @@ ICON_PNGS := \
 ICON_16_PNGS := $(wildcard $(ROOT)/gfx/icons/*_16.png)
 GLYPHS_H := $(ROOT)/build/gen/glyphs_data.h
 GLYPH_PNGS := $(wildcard $(ROOT)/gfx/glyphs/*.png)
-HELLO_SRCS := $(ROOT)/src/app/main.c $(ROOT)/src/app/video.c
 
 APP_SRCS := \
 	src/app/main.c \
@@ -131,6 +130,9 @@ UITEST_SRCS := \
 UITEST_LINUX_SRCS := $(UITEST_SRCS) src/platform/plat_linux.c
 UITEST_DOS_SRCS   := $(UITEST_SRCS) src/platform/plat_dos.c
 
+# FINDER_INSTALL drops zip, the Open/Save picker, folder models, and
+# icons the installer window does not draw. Those objects live in
+# build/linux-install and build/dos-install so Finder keeps the full set.
 INSTALL_SRCS := \
 	src/install/install.c \
 	src/install/files.c \
@@ -145,7 +147,6 @@ INSTALL_SRCS := \
 	src/ui/ui_scroll.c \
 	src/ui/ui_icon.c \
 	src/ui/ui_progress.c \
-	src/ui/ui_picker.c \
 	src/ui/ui_cursor.c \
 	src/res/patterns.c \
 	src/res/glyphs.c \
@@ -155,7 +156,6 @@ INSTALL_SRCS := \
 	src/fs/volume.c \
 	src/fs/folder.c \
 	src/fs/ops.c \
-	src/fs/zipfs.c \
 	src/platform/plat_common.c \
 	src/platform/plat_clip.c
 
@@ -178,8 +178,8 @@ LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(LINUX_SRCS))
 DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(DOS_SRCS))
 UITEST_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(UITEST_LINUX_SRCS))
 UITEST_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(UITEST_DOS_SRCS))
-INSTALL_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(INSTALL_LINUX_SRCS))
-INSTALL_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(INSTALL_DOS_SRCS))
+INSTALL_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux-install/%.o,$(INSTALL_LINUX_SRCS))
+INSTALL_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos-install/%.o,$(INSTALL_DOS_SRCS))
 
 # kuba--/zip and miniz are C99. Finder stays gnu89 and does not include zip.h.
 ZIP_C11_FLAGS := $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11 \
@@ -197,7 +197,7 @@ WELCOME_SRC  := $(ROOT)/assets/WELCOME.TXT
 WELCOME_C    := $(ROOT)/dosroot/C/WELCOME.TXT
 WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 
-.PHONY: all bootstrap bootstrap-djgpp hello-linux hello-dos linux dos \
+.PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-picture test-damage test-zip fix-icons \
         install install-dos \
@@ -222,14 +222,6 @@ $(MGRX_DJ_LIB) $(CWSDPMI):
 bin:
 	mkdir -p $(ROOT)/bin
 
-hello-linux: $(MGRX_X11_LIB) bin
-	$(CC) $(CFLAGS) -D__XWIN__ -DFINDER_HELLO -o $(ROOT)/bin/finder-hello-linux \
-		$(HELLO_SRCS) -L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
-
-hello-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin
-	$(DJGPP_CC) $(CFLAGS) -DFINDER_HELLO -o $(ROOT)/bin/HELLO.EXE \
-		$(HELLO_SRCS) -L$(MGRX)/lib/dj2 -lmgrx -lm
-
 $(CURSORS_H): $(CURSOR_PNGS) $(ROOT)/gfx/cursors/hotspots.txt \
 		$(ROOT)/scripts/png2cursor.py
 	mkdir -p $(dir $@)
@@ -239,6 +231,8 @@ $(CURSORS_H): $(CURSOR_PNGS) $(ROOT)/gfx/cursors/hotspots.txt \
 
 $(ROOT)/build/linux/ui/ui_cursor.o: $(CURSORS_H)
 $(ROOT)/build/dos/ui/ui_cursor.o: $(CURSORS_H)
+$(ROOT)/build/linux-install/ui/ui_cursor.o: $(CURSORS_H)
+$(ROOT)/build/dos-install/ui/ui_cursor.o: $(CURSORS_H)
 
 $(ICONS_H): $(ICON_PNGS) $(ICON_16_PNGS) $(ROOT)/gfx/icons/icons.txt \
 		$(ROOT)/scripts/png2icon.py $(ROOT)/scripts/fix-icon-ega.py
@@ -267,8 +261,12 @@ fix-icons:
 
 $(ROOT)/build/linux/res/icons.o: $(ICONS_H)
 $(ROOT)/build/dos/res/icons.o: $(ICONS_H)
+$(ROOT)/build/linux-install/res/icons.o: $(ICONS_H)
+$(ROOT)/build/dos-install/res/icons.o: $(ICONS_H)
 $(ROOT)/build/linux/install/install.o: $(INSTALL_ICON_H)
 $(ROOT)/build/dos/install/install.o: $(INSTALL_ICON_H)
+$(ROOT)/build/linux-install/install/install.o: $(INSTALL_ICON_H)
+$(ROOT)/build/dos-install/install/install.o: $(INSTALL_ICON_H)
 
 $(GLYPHS_H): $(GLYPH_PNGS) $(ROOT)/scripts/png2glyph.py $(ROOT)/scripts/png2icon.py
 	mkdir -p $(dir $@)
@@ -276,6 +274,8 @@ $(GLYPHS_H): $(GLYPH_PNGS) $(ROOT)/scripts/png2glyph.py $(ROOT)/scripts/png2icon
 
 $(ROOT)/build/linux/res/glyphs.o: $(GLYPHS_H)
 $(ROOT)/build/dos/res/glyphs.o: $(GLYPHS_H)
+$(ROOT)/build/linux-install/res/glyphs.o: $(GLYPHS_H)
+$(ROOT)/build/dos-install/res/glyphs.o: $(GLYPHS_H)
 
 C11FLAGS := $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11 -I$(ROOT)/third_party/stb
 
@@ -317,6 +317,14 @@ $(ROOT)/build/dos/%.o: src/%.c
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
+$(ROOT)/build/linux-install/%.o: src/%.c
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -D__XWIN__ -DFINDER_INSTALL -MMD -MP -c $< -o $@
+
+$(ROOT)/build/dos-install/%.o: src/%.c
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(CFLAGS) -DFINDER_INSTALL -MMD -MP -c $< -o $@
+
 -include $(LINUX_OBJS:.o=.d)
 -include $(DOS_OBJS:.o=.d)
 -include $(UITEST_LINUX_OBJS:.o=.d)
@@ -342,12 +350,12 @@ dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(DOS_OBJ
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) $(ZIP_DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 
-$(ROOT)/bin/install-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(INSTALL_LINUX_OBJS) $(ZIP_LINUX_OBJS)
-	$(CC) $(CFLAGS) -D__XWIN__ -o $@ $(INSTALL_LINUX_OBJS) $(ZIP_LINUX_OBJS) \
+$(ROOT)/bin/install-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(INSTALL_LINUX_OBJS)
+	$(CC) $(CFLAGS) -D__XWIN__ -o $@ $(INSTALL_LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-$(ROOT)/bin/INSTALL.EXE: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(INSTALL_DOS_OBJS) $(ZIP_DOS_OBJS)
-	$(DJGPP_CC) $(CFLAGS) -o $@ $(INSTALL_DOS_OBJS) $(ZIP_DOS_OBJS) \
+$(ROOT)/bin/INSTALL.EXE: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(INSTALL_DOS_OBJS)
+	$(DJGPP_CC) $(CFLAGS) -o $@ $(INSTALL_DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 
 install: $(ROOT)/bin/install-linux
@@ -412,14 +420,15 @@ test-damage: bin
 	$(ROOT)/bin/damage_test
 
 clean:
-	rm -f $(ROOT)/bin/finder-linux $(ROOT)/bin/finder-hello-linux \
+	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install-linux \
 		$(ROOT)/bin/zip_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE
-	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE $(ROOT)/bin/HELLO.EXE
-	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos $(ROOT)/build/gen \
-		$(ROOT)/build/dosbox-run
+	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE
+	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos \
+		$(ROOT)/build/linux-install $(ROOT)/build/dos-install \
+		$(ROOT)/build/gen $(ROOT)/build/dosbox-run
 
 distclean: clean
 	rm -rf $(ROOT)/third_party/mgrx-1.5.1 $(ROOT)/tools/djgpp

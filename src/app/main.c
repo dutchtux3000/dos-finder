@@ -1,17 +1,13 @@
 /*
  * DOS Finder — entry point.
  *
- * FINDER_HELLO (Step 1): checkerboard + "DOS Finder".
  * Default video is 640x480; optional VESA 800x600 and 1024x768.
- * make linux / make dos never define FINDER_HELLO; they run finderui.
  */
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 #include <mgrx.h>
-#include <mgrxkeys.h>
 
 #include "app/types.h"
 #include "app/app.h"
@@ -145,100 +141,6 @@ pick_startup_mode(int argc, char **argv, int *width, int *height,
     }
 }
 
-#ifdef FINDER_HELLO
-
-static void
-draw_checkerboard(void)
-{
-    static unsigned char checker_bits[2] = { 0xAAu, 0x55u };
-    GrBitmap checker;
-    GrPattern checker_pat;
-
-    checker.bmp_ptype    = GR_PTYPE_BITMAP;
-    checker.bmp_height   = 2;
-    checker.bmp_data     = (char *)checker_bits;
-    checker.bmp_fgcolor  = GrWhite();
-    checker.bmp_bgcolor  = GrBlack();
-    checker.bmp_memflags = 0;
-    checker_pat.gp_bitmap = checker;
-    GrPatternFilledBox(0, 0, GrMaxX(), GrMaxY(), &checker_pat);
-}
-
-static void
-draw_title_chip(void)
-{
-    GrTextOption grt;
-    char msg[] = "DOS Finder";
-    int tw, th, cx, cy, pad, x1, y1, x2, y2;
-
-    grt.txo_font    = GrGetDefaultFont();
-    grt.txo_fgcolor = GrBlack();
-    grt.txo_bgcolor = GrWhite();
-    grt.txo_chrtype = GR_BYTE_TEXT;
-    grt.txo_direct  = GR_TEXT_RIGHT;
-    grt.txo_xalign  = GR_ALIGN_CENTER;
-    grt.txo_yalign  = GR_ALIGN_CENTER;
-
-    GrStringSize(msg, (int)strlen(msg), &grt, &tw, &th);
-    cx  = GrSizeX() / 2;
-    cy  = GrSizeY() / 2;
-    pad = 12;
-    x1  = cx - tw / 2 - pad;
-    y1  = cy - th / 2 - pad;
-    x2  = cx + tw / 2 + pad;
-    y2  = cy + th / 2 + pad;
-    if (x1 < 0) {
-        x1 = 0;
-    }
-    if (y1 < 0) {
-        y1 = 0;
-    }
-    if (x2 > GrMaxX()) {
-        x2 = GrMaxX();
-    }
-    if (y2 > GrMaxY()) {
-        y2 = GrMaxY();
-    }
-
-    GrFilledBox(x1, y1, x2, y2, GrWhite());
-    GrBox(x1, y1, x2, y2, GrBlack());
-    GrDrawString(msg, (int)strlen(msg), cx, cy, &grt);
-}
-
-int
-main(int argc, char **argv)
-{
-    GrEvent ev;
-    int width, height, show_about;
-    const char *open_path;
-
-    if (help_requested(argc, argv)) {
-        print_help();
-        return 0;
-    }
-    pick_startup_mode(argc, argv, &width, &height, &open_path, &show_about, NULL);
-    (void)open_path;
-    (void)show_about;
-    if (!finder_set_mode(width, height)) {
-        return 1;
-    }
-
-    GrEventInit();
-    GrMouseDisplayCursor();
-
-    draw_checkerboard();
-    draw_title_chip();
-
-    GrEventWaitKeyOrClick(&ev);
-
-    GrMouseEraseCursor();
-    GrEventUnInit();
-    GrSetMode(GR_default_text);
-    return 0;
-}
-
-#else /* !FINDER_HELLO */
-
 int
 main(int argc, char **argv)
 {
@@ -344,5 +246,3 @@ main(int argc, char **argv)
     plat_shutdown();
     return 0;
 }
-
-#endif /* FINDER_HELLO */

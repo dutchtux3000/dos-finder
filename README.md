@@ -42,7 +42,6 @@ make run-dosbox ARGS='--800x600'
                         # uses dosbox on PATH, else Flatpak
                         # DOSBox Staging or DOSBox-X
 
-make hello-linux / hello-dos   # Step 1 checkerboard only
 make test-fs                   # sandbox + copy/mkdir/delete tests
 make uitest                    # bin/ui-gallery — call each UI piece
 make run-uitest

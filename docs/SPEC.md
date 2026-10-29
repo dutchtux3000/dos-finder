@@ -22,7 +22,7 @@ The user wants a graphical file manager that **runs in 32-bit DPMI DOS** and **l
 
 ## Goals
 
-1. **Step 1 — Bootstrap.** Pin-fetch MGRX and DJGPP; hello 640×480 checkerboard + “DOS Finder” on Linux X11 and DOSBox.
+1. **Step 1 — Bootstrap.** Pin-fetch MGRX and DJGPP so Finder builds on Linux X11 and under DOSBox.
 2. **Step 2 — UI library.** Custom `finderui` (not GrGUI): menu bar, pulldowns, overlapping System 6 windows, desktop icons, scrollbars, grow/close, Alert/Confirm.
 3. **Step 3 — File management.** Open folder/drive, New Folder, copy/move/delete one or many (recursive), determinate progress with working Cancel, overwrite Confirm, errno Alerts.
 4. **Step 4 — Viewer/editor.** In-process text viewer/editor; Open/Save dialogs; About with real DPMI/host memory stats.
@@ -94,7 +94,7 @@ Full checklists: [DESIGN.md](DESIGN.md) § Rollout Plan and [specs/](specs/).
 
 | Step | Done when |
 | --- | --- |
-| 1 | `make bootstrap` + `hello-linux`; `make bootstrap-djgpp hello-dos`; DOSBox mounts `dosroot/C` as `C:`; checkerboard + “DOS Finder”. |
+| 1 | `make bootstrap` builds `libmgrxX.a`; `make bootstrap-djgpp` builds `libmgrx.a` and `CWSDPMI.EXE`; DOSBox mounts `dosroot/C` as `C:`. |
 | 2 | Chrome: menus (DF glyph), Alert/Confirm, desktop icons, dummy overlapping folder windows. View menu shows by Icon (checked) and list-sort items (may wait until PR9). **Not** a live filesystem. |
 | 3 | Live `FolderModel`; list view; keyboard icon walking; New Folder; multi-select; drag copy/move; Delete; Progress+Cancel; sandbox tests. |
 | 4 | Welcome! editor; mouse selection; Save As; binary Alert; About without Apple marks. |

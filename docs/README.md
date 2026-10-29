@@ -30,7 +30,7 @@ If a later doc disagrees with [DESIGN.md](DESIGN.md), **DESIGN.md wins**.
 | [BUILD-PLAN.md](BUILD-PLAN.md) | Sequential work items (PR1–PR13). |
 | [TOOLCHAIN.md](TOOLCHAIN.md) | Pins, makedefs flags, Makefile target names. |
 | [UI-SPEC.md](UI-SPEC.md) | Chrome/metrics extracted from the PNGs. |
-| [specs/01-bootstrap.md](specs/01-bootstrap.md) | Step 1 hello MGRX. |
+| [specs/01-bootstrap.md](specs/01-bootstrap.md) | Step 1 bootstrap MGRX and DJGPP. |
 | [specs/02-ui-library.md](specs/02-ui-library.md) | Step 2 `finderui` (chrome + dummy window). |
 | [specs/03-file-management.md](specs/03-file-management.md) | Step 3 live file manager. |
 | [specs/04-file-viewer-editor.md](specs/04-file-viewer-editor.md) | Step 4 viewer/editor and About. |

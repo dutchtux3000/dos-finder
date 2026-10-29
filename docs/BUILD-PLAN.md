@@ -21,24 +21,23 @@ sudo apt-get install build-essential make gcc libx11-dev pkg-config \
 | --- | --- |
 | `make bootstrap` | MGRX X11 only (`libmgrxX.a`) |
 | `make bootstrap-djgpp` | DJGPP tarball + CWSDPMI + `libmgrx.a` |
-| `make hello-linux` / `hello-dos` | Step 1 (`-DFINDER_HELLO`) |
-| `make linux` / `dos` | Full app (never defines `FINDER_HELLO`) |
+| `make linux` / `dos` | Full app |
 | `make test-fs` | Host fs tests; **no** MGRX, **no** `plat_clip.c` |
 | `make run-linux` / `run-dosbox` | Run demos; DOSBox mounts `dosroot/C` as `C:` |
 
 ## Step 1 — Bootstrap (PR1–PR2)
 
-### PR1 — Bootstrap pinned MGRX 1.5.1 and Linux X11 hello
+### PR1 — Bootstrap pinned MGRX 1.5.1
 
-- **Files:** `Makefile`, `.gitignore`, `scripts/{pins.txt,fetch.sh,fetch-mgrx.sh,patch-mgrx.sh,build-mgrx-x11.sh,bootstrap.sh}`, `patches/mgrx-1.5.1-makedefs.env`, `third_party/README`, `src/app/main.c` (`-DFINDER_HELLO`), `src/app/types.h`, `LICENSE`, `README.md`
+- **Files:** `Makefile`, `.gitignore`, `scripts/{pins.txt,fetch.sh,fetch-mgrx.sh,patch-mgrx.sh,build-mgrx-x11.sh,bootstrap.sh}`, `patches/mgrx-1.5.1-makedefs.env`, `third_party/README`, `src/app/main.c`, `src/app/types.h`, `LICENSE`, `README.md`
 - **Depends on:** none
-- **Done when:** `pins.txt` has the SHA-256s from [TOOLCHAIN.md](TOOLCHAIN.md); `make bootstrap` builds `libmgrxX.a`; `make hello-linux` is 640×480 checkerboard + “DOS Finder”; GrGUI/JPEG/PNG/zlib off; bpp fallback if 4 bpp unavailable. See [specs/01-bootstrap.md](specs/01-bootstrap.md).
+- **Done when:** `pins.txt` has the SHA-256s from [TOOLCHAIN.md](TOOLCHAIN.md); `make bootstrap` builds `libmgrxX.a`; GrGUI/JPEG/PNG/zlib off; bpp fallback if 4 bpp unavailable. See [specs/01-bootstrap.md](specs/01-bootstrap.md).
 
-### PR2 — Pin DJGPP gcc 12.2 cross and CWSDPMI; DOS hello
+### PR2 — Pin DJGPP gcc 12.2 cross and CWSDPMI
 
-- **Files:** `scripts/{fetch-djgpp.sh,fetch-cwsdpmi.sh,build-mgrx-djgpp.sh,run-dosbox.sh}`, `dosbox/finder.conf`, Makefile `bootstrap-djgpp` / `hello-dos` / `run-dosbox`
+- **Files:** `scripts/{fetch-djgpp.sh,fetch-cwsdpmi.sh,build-mgrx-djgpp.sh,run-dosbox.sh}`, `dosbox/finder.conf`, Makefile `bootstrap-djgpp` / `run-dosbox`
 - **Depends on:** PR1
-- **Done when:** overlay **parses** `makefile.dj2` + `stdobjs.mak` (full `DJ_O`, omit GrGUI/UTILP/`depend.dj2`); `-dumpversion` is 12.2.0; `make bootstrap-djgpp hello-dos` produces `FINDER.EXE` + `CWSDPMI.EXE`; DOSBox mounts `dosroot/C` as `C:` and shows the same hello.
+- **Done when:** overlay **parses** `makefile.dj2` + `stdobjs.mak` (full `DJ_O`, omit GrGUI/UTILP/`depend.dj2`); `-dumpversion` is 12.2.0; `make bootstrap-djgpp` produces `CWSDPMI.EXE`; `make dos` produces `FINDER.EXE`; DOSBox mounts `dosroot/C` as `C:`.
 
 ## Step 2 — UI library (PR3–PR7)
 
@@ -46,7 +45,7 @@ Step 2 is **chrome**, not a live filesystem. Acceptance: [specs/02-ui-library.md
 
 ### PR3 — finderui core: backbuffer, event pump, Mac patterns
 
-- **Files:** `src/ui/{finderui.h,ui_metrics.h,ui_core.c,ui_draw.c}`, `src/res/patterns.c`, `src/app/app.c`, `src/platform/{plat.h,plat_common.c,plat_linux.c,plat_dos.c}` stubs (no clip yet), `main.c` real loop without `FINDER_HELLO`
+- **Files:** `src/ui/{finderui.h,ui_metrics.h,ui_core.c,ui_draw.c}`, `src/res/patterns.c`, `src/app/app.c`, `src/platform/{plat.h,plat_common.c,plat_linux.c,plat_dos.c}` stubs (no clip yet), `main.c` Finder event loop
 - **Depends on:** PR1, PR2
 - **Done when:** full-frame backbuffer; `GrEventWait` when idle; desktop dither; `PC8x14`; paint only black/white; `make linux` and `make dos` exist.
 

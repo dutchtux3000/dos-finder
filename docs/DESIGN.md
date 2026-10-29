@@ -22,7 +22,7 @@ This document is the implementation contract. A later coding pass should be able
 
 DOS Finder is a greenfield 32-bit DPMI DOS graphical file manager whose chrome, desktop, menus, windows, and dialogs match classic Macintosh System 6/7 Finder as captured in `docs/references/ui/`. The shipping target is a DJGPP-built `FINDER.EXE` that runs on real DOS / FreeDOS with CWSDPMI (and under DOSBox for development). Linux is a **development host only**: the same application C sources compile against MGRX's X11 backend (`libmgrxX.a`) so iteration does not require a DOS reboot.
 
-The product is built in four user-facing steps: (1) bootstrap a pinned, in-tree toolchain and show a 640×480 MGRX hello on Linux and DOS; (2) a custom `finderui` widget toolkit on MGRX primitives that reproduces the reference chrome; (3) a real file manager (volumes, folder windows, copy/move/delete with progress); (4) an in-process text viewer/editor with Open/Save dialogs. GrGUI is **not** used. JPEG/PNG/zlib are disabled. Apple trademarks, ROM fonts, and copyrighted icon bitmaps are not shipped.
+The product is built in four user-facing steps: (1) bootstrap a pinned, in-tree toolchain for Linux and DOS; (2) a custom `finderui` widget toolkit on MGRX primitives that reproduces the reference chrome; (3) a real file manager (volumes, folder windows, copy/move/delete with progress); (4) an in-process text viewer/editor with Open/Save dialogs. GrGUI is **not** used. JPEG/PNG/zlib are disabled. Apple trademarks, ROM fonts, and copyrighted icon bitmaps are not shipped.
 
 ---
 
@@ -49,7 +49,7 @@ Pain points the design exists to prevent:
 
 ### Goals
 
-1. **Step 1.** Bootstrap scripts download and verify pinned MGRX 1.5.1 and a prebuilt Linux→DJGPP cross compiler. `make linux` produces a 640×480 X11 window that loads MGRX and draws a checkerboard plus “DOS Finder”. `make dos` produces `FINDER.EXE` that does the same under DOSBox/FreeDOS.
+1. **Step 1.** Bootstrap scripts download and verify pinned MGRX 1.5.1 and a prebuilt Linux→DJGPP cross compiler so `make linux` and `make dos` can build Finder.
 2. **Step 2.** Custom `finderui`: menu bar, pulldown menus, overlapping windows with System 6 chrome, desktop icons, scrollbars, grow/close boxes, modal dialogs. Pixel metrics taken from the reference screenshots.
 3. **Step 3.** File manager operations: open folder/drive, new folder, copy/move/delete one or many files/folders, determinate progress with working Cancel, overwrite confirms, errno-mapped alerts.
 4. **Step 4.** In-process text viewer/editor matching the Welcome! document window. Open/Save (SFGetFile / SFPutFile homage). About box with real DPMI memory stats, not Apple copyright.
@@ -278,7 +278,7 @@ Every planned file, with a one-line responsibility. **Do not create these in the
 
 ```
 dos-finder/
-├── Makefile                          # linux, dos, hello-*, bootstrap, run-*, clean
+├── Makefile                          # linux, dos, bootstrap, run-*, clean
 ├── .gitignore                        # tools/, third_party/mgrx-1.5.1/, bin/, dosroot/{C,D,...} data, *.o
 ├── LICENSE                           # MIT (app source); third-party notices
 ├── README.md                         # build, run, MGRX attribution, CWSDPMI attribution
@@ -369,17 +369,13 @@ dos-finder/
 | --- | --- |
 | `make bootstrap` | Fetch+verify+build **MGRX X11 only** (`libmgrxX.a`). No DJGPP. |
 | `make bootstrap-djgpp` | Fetch DJGPP tarball + CWSDPMI, smoke `-dumpversion`, build `libmgrx.a` via the Unix overlay |
-| `make linux` | Full `bin/finder-linux` from all `src/` (not hello) + `libmgrxX.a` `-D__XWIN__ -lmgrxX -lX11 -lm` |
-| `make dos` | Full `bin/FINDER.EXE` + copy `CWSDPMI.EXE` beside it (not hello) |
-| `make hello-linux` | Step 1: `src/app/main.c` with `-DFINDER_HELLO` only |
-| `make hello-dos` | Step 1 DOS hello (`-DFINDER_HELLO`) |
+| `make linux` | Full `bin/finder-linux` from all `src/` + `libmgrxX.a` `-D__XWIN__ -lmgrxX -lX11 -lm` |
+| `make dos` | Full `bin/FINDER.EXE` + copy `CWSDPMI.EXE` beside it |
 | `make run-linux` | `./bin/finder-linux` |
 | `make run-dosbox` | `scripts/run-dosbox.sh` (stages EXE into a run dir; mounts `dosroot/C` as `C:`) |
 | `make test-fs` | `tests/fs_test.c` + `src/fs/*.c` + `plat_linux.c` + `plat_common.c` — **no** MGRX, **no** `plat_clip.c` |
 | `make clean` | objects and `bin/finder-linux`, `bin/FINDER.EXE` |
 | `make distclean` | `clean` + remove `third_party/mgrx-1.5.1/` and `tools/djgpp/` (does not delete `pins.txt`) |
-
-`FINDER_HELLO` is the only switch in `main.c` between the Step 1 checkerboard program and the real event loop. `make linux` / `make dos` never define it.
 
 `CFLAGS` for the application (both hosts):
 
@@ -530,38 +526,9 @@ FINDER.EXE
 
 If `dosroot/D` does not exist, omit the `D:` mount and hide the Saved HD desktop icon. `machine=svga_s3` still offers VGA 16-color 640×480; MGRX `stdvga` will take it. Mouse is enabled by default in DOSBox. DOSBox provides DPMI internally; `CWSDPMI.EXE` is still copied so the same tree boots on FreeDOS.
 
-### Hello MGRX (Step 1 program)
+### Startup
 
-Step 1 `main` (later `src/app/main.c` with `#ifdef FINDER_HELLO`) must:
-
-1. Video: `finder_set_mode()` (shared helper, used by hello and the real app):
-   - DOS only, if a previous attempt failed: `GrSetDriver("stdvga")`.
-   - Try `GrSetMode(GR_width_height_bpp_graphics, w, h, 4)` (default `w,h` = 640,480; optional 800×600 / 1024×768); if it fails or `GrNumColors() < 2`, retry bpp **8**, then **32**. If a non-default size still fails, fall back to 640×480.
-   - If all fail → print to stderr / DOS stdout and return 1.
-   - Log `GrScreenX()`, `GrScreenY()`, `GrNumColors()`, `GrCurrentVideoDriver()->name`.
-2. `GrEventInit()`; `GrMouseDisplayCursor()`.
-3. Fill the screen with a 50% checkerboard using an 8-wide `GrBitmap` pattern (not a per-pixel `GrPlot` nest — that is too slow on DOS):
-
-```c
-static unsigned char checker_bits[2] = { 0xAA, 0x55 };
-static GrBitmap checker;
-static GrPattern checker_pat;
-
-checker.bmp_ptype   = GR_PTYPE_BITMAP;
-checker.bmp_height  = 2;
-checker.bmp_data    = (char *)checker_bits;
-checker.bmp_fgcolor = GrWhite();
-checker.bmp_bgcolor = GrBlack();
-checker.bmp_memflags = 0;
-checker_pat.gp_bitmap = checker;
-GrPatternFilledBox(0, 0, GrMaxX(), GrMaxY(), &checker_pat);
-```
-
-4. Draw a white filled box (title chip) and `"DOS Finder"` with `GrDrawString` using `GrGetDefaultFont()` (`GrFont_PC8x14` initially), `txo_fgcolor = GrBlack()`, `txo_bgcolor = GrWhite()`, `txo_chrtype = GR_BYTE_TEXT`, centered via `GR_ALIGN_CENTER`.
-5. `GrEventWaitKeyOrClick(&ev)`.
-6. Tear down: `GrMouseEraseCursor()`; `GrEventUnInit()`; `GrSetMode(GR_default_text)`.
-
-This is the Step 1 acceptance image on both Linux and DOS. If MGRX substitutes a different geometry, still draw (clip to `GrMaxX/Y`); do not abort. Paint only `GrBlack()` / `GrWhite()` in this program.
+Finder starts in `src/app/main.c`. The Step 1 checkerboard program and `FINDER_HELLO` are gone. `finder_set_mode()` in `src/app/video.c` selects the graphics mode (default 640×480; optional 800×600 and 1024×768), then the event loop runs finderui.
 
 ---
 
@@ -1608,7 +1575,7 @@ Latency targets (soft):
 
 No CI YAML is added in the design pass. Plan:
 
-1. **Linux X11 smoke (Step 1–4).** `make bootstrap linux run-linux`. Manual: hello checkerboard; later, menus, windows, sandbox copy under `dosroot/`.
+1. **Linux X11 smoke (Step 1–4).** `make bootstrap linux run-linux`. Manual: menus, windows, sandbox copy under `dosroot/`.
 2. **DOSBox VGA smoke.** `make dos run-dosbox`. Confirm 640×480 16-color, mouse, no “no DPMI” error. On a FreeDOS VM, confirm `CWSDPMI.EXE` beside `FINDER.EXE`.
 3. **File-op tests on a fixture tree.** `tests/fixtures/tree/` with known files (including a small text file, an empty folder, a nested folder, a read-only file, a 100 KiB binary with a NUL). Host-side: `make test-fs` builds `tests/fs_test.c` **without** MGRX, linking `src/fs/*.c` + `plat_linux.c` + `plat_common.c` (no `plat_clip.c`). Asserts copy/move/delete, empty-dir copy, cancel-does-not-unlink-completed-dest (if simulated), and sandbox reject of `../..`. `plat_init` realpath of the test sandbox is part of the assertions.
 4. **Editor tests.** Load `WELCOME.TXT` (CRLF), dirty, save, compare bytes (CRLF preserved). Reject a file containing a NUL in the first 512.
@@ -1715,9 +1682,9 @@ The four user steps **are** the rollout. No feature flags; each step is a git ta
 
 - [ ] `scripts/pins.txt` has URL, size, MD5, **and SHA-256** for MGRX, DJGPP, and CWSDPMI (values in this design).
 - [ ] `make bootstrap` on a clean tree, no system DJGPP, fetches and builds `libmgrxX.a`.
-- [ ] `make hello-linux` opens a 640×480 X11 window, checkerboard, “DOS Finder”, waits for key/click (bpp fallback if 4 bpp unavailable).
-- [ ] `make bootstrap-djgpp hello-dos` produces `FINDER.EXE` + `CWSDPMI.EXE`; `i586-pc-msdosdjgpp-gcc -dumpversion` is 12.2.0.
-- [ ] DOSBox `run-dosbox.sh` mounts `dosroot/C` as `C:` and runs the hello.
+- [ ] `make bootstrap-djgpp` produces `libmgrx.a` and `CWSDPMI.EXE`; `i586-pc-msdosdjgpp-gcc -dumpversion` is 12.2.0.
+- [ ] `make dos` produces `FINDER.EXE`.
+- [ ] DOSBox `run-dosbox.sh` mounts `dosroot/C` as `C:` and runs `FINDER.EXE`.
 - [ ] `INCLUDE_GRGUI=n`, no jpeg/png/zlib link errors.
 
 ### Step 2 acceptance
@@ -1816,26 +1783,26 @@ The only remaining placeholder:
 
 ## PR Plan
 
-Incremental, independently reviewable PRs mapped onto Steps 1–4. No PR dumps the entire toolkit. Each PR must keep `make hello-linux` green from PR1, `make hello-dos` from PR2, `make linux` from PR3, and `make dos` from PR3 onward.
+Incremental, independently reviewable PRs mapped onto Steps 1–4. No PR dumps the entire toolkit. Each PR must keep `make linux` and `make dos` green.
 
-### PR1 — Bootstrap Linux MGRX hello
+### PR1 — Bootstrap Linux MGRX
 
-- **Title:** Bootstrap pinned MGRX 1.5.1 and Linux X11 hello
-- **Files/components:** `Makefile`, `.gitignore`, `scripts/{pins.txt,fetch.sh,fetch-mgrx.sh,patch-mgrx.sh,build-mgrx-x11.sh,bootstrap.sh}`, `patches/mgrx-1.5.1-makedefs.env`, `third_party/README`, `src/app/main.c` (`-DFINDER_HELLO`), `src/app/types.h`, `LICENSE`, `README.md`
+- **Title:** Bootstrap pinned MGRX 1.5.1
+- **Files/components:** `Makefile`, `.gitignore`, `scripts/{pins.txt,fetch.sh,fetch-mgrx.sh,patch-mgrx.sh,build-mgrx-x11.sh,bootstrap.sh}`, `patches/mgrx-1.5.1-makedefs.env`, `third_party/README`, `src/app/main.c`, `src/app/types.h`, `LICENSE`, `README.md`
 - **Depends on:** none
-- **Description:** `pins.txt` **must** contain the SHA-256s in this design. Fetch/verify `mgrx151.tar.gz`, apply `INCLUDE_GRGUI=n` and JPEG/PNG/zlib off, `make -f makefile.x11`, link checkerboard hello with bpp fallback and `-lm`. Step 1 Linux checklist.
+- **Description:** `pins.txt` **must** contain the SHA-256s in this design. Fetch/verify `mgrx151.tar.gz`, apply `INCLUDE_GRGUI=n` and JPEG/PNG/zlib off, and `make -f makefile.x11`. Step 1 Linux checklist.
 
-### PR2 — DJGPP cross + DOSBox FINDER.EXE hello
+### PR2 — DJGPP cross + DOSBox FINDER.EXE
 
-- **Title:** Pin DJGPP gcc 12.2 cross and CWSDPMI; DOS hello
-- **Files/components:** `scripts/{fetch-djgpp.sh,fetch-cwsdpmi.sh,build-mgrx-djgpp.sh,run-dosbox.sh}`, `dosbox/finder.conf`, `Makefile` `bootstrap-djgpp` / `hello-dos` / `run-dosbox`
+- **Title:** Pin DJGPP gcc 12.2 cross and CWSDPMI
+- **Files/components:** `scripts/{fetch-djgpp.sh,fetch-cwsdpmi.sh,build-mgrx-djgpp.sh,run-dosbox.sh}`, `dosbox/finder.conf`, `Makefile` `bootstrap-djgpp` / `run-dosbox`
 - **Depends on:** PR1
 - **Description:** Overlay **parses** `makefile.dj2` + `stdobjs.mak` (full `DJ_O`, omit GrGUI/UTILP/depend.dj2). Smoke `-dumpversion`. `run-dosbox.sh` mounts `dosroot/C` as `C:`. Step 1 DOS checklist.
 
 ### PR3 — finderui core (backbuffer, event loop, patterns, fonts)
 
 - **Title:** finderui core: backbuffer, event pump, Mac patterns
-- **Files/components:** `src/ui/{finderui.h,ui_metrics.h,ui_core.c,ui_draw.c}`, `src/res/patterns.c`, `src/app/app.c`, `src/platform/{plat.h,plat_common.c,plat_linux.c,plat_dos.c}` stubs (no clip yet), `main.c` real loop without `FINDER_HELLO`
+- **Files/components:** `src/ui/{finderui.h,ui_metrics.h,ui_core.c,ui_draw.c}`, `src/res/patterns.c`, `src/app/app.c`, `src/platform/{plat.h,plat_common.c,plat_linux.c,plat_dos.c}` stubs (no clip yet), `main.c` Finder event loop
 - **Depends on:** PR1, PR2
 - **Description:** `GrCreateContext` backbuffer, `GrEventWait` when idle, desktop dither, `GrFont_PC8x14`, `GREV_WMEND` / `GREV_EXPOSE`. Paint only `GrBlack()`/`GrWhite()`. `make linux` / `make dos` exist.
 

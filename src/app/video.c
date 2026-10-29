@@ -1,6 +1,5 @@
 /*
- * Video mode and input setup shared by Finder, the hello screen, and the
- * UI gallery.
+ * Video mode and input setup shared by Finder and the UI gallery.
  */
 
 #include <stdio.h>
@@ -261,14 +260,9 @@ void
 finder_restore_gfx(void)
 {
     GrSetDefaultFont(&GrFont_PC8x14);
-#ifndef FINDER_HELLO
     /* EGAR_* values are allocated in the current mode. */
     icons_init();
     ui_cursors_rebuild();
-#else
-    GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite());
-    GrMouseDisplayCursor();
-#endif
 #ifdef __XWIN__
     {
         char wt[] = "DOS Finder";

@@ -123,9 +123,7 @@ Omit `D:` if `dosroot/D` is absent. `machine=svga_s3`, `cycles=max`.
 | --- | --- |
 | `make bootstrap` | Fetch+build **MGRX X11 only** |
 | `make bootstrap-djgpp` | DJGPP tarball + CWSDPMI + `libmgrx.a`; `-dumpversion` smoke |
-| `make hello-linux` | Step 1, `-DFINDER_HELLO` |
-| `make hello-dos` | Step 1 DOS hello |
-| `make linux` | Full `bin/finder-linux` (never `FINDER_HELLO`); `-D__XWIN__ -lmgrxX -lX11 -lm` |
+| `make linux` | Full `bin/finder-linux`; `-D__XWIN__ -lmgrxX -lX11 -lm` |
 | `make dos` | Full `FINDER.EXE` + copy `CWSDPMI.EXE` |
 | `make test-fs` | `tests/fs_test.c` + `src/fs/*.c` + `plat_linux.c` + `plat_common.c` — **no** MGRX, **no** `plat_clip.c` |
 | `make run-linux` | `./bin/finder-linux` |

@@ -387,9 +387,11 @@ paint_region(int x, int y, int w, int h)
             ui_draw_dialog();
         }
     }
+#ifndef FINDER_INSTALL
     if (g_ui.picker_open && ui_picker_hits(x, y, w, h)) {
         ui_draw_picker();
     }
+#endif
     if (g_ui.tracking == UI_TRACK_MARQUEE) {
         norm_box(g_ui.track_orig_x, g_ui.track_orig_y,
                  g_ui.mouse_x, g_ui.mouse_y, &mx, &my, &mw, &mh);
