@@ -72,6 +72,9 @@
 #define UI_PROGRESS_Y        42
 #define UI_ABOUT_W           460
 #define UI_ABOUT_H           220
+/* License text window. Lines wider than the content scroll sideways. */
+#define UI_LICENSE_W         560
+#define UI_LICENSE_H         320
 /* Icon, five field rows, then the File attributes group. */
 #define UI_INFO_W            400
 #define UI_INFO_H            276

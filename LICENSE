@@ -38,3 +38,20 @@ CWSDPMI (Charles W. Sandmann) is used as the DPMI host for the
 DJGPP-built FINDER.EXE on real DOS / FreeDOS. CWSDPMI is GPL;
 see its own license in the csdpmi7s.zip source distribution.
 Source: https://www.delorie.com/pub/djgpp/current/v2misc/ (csdpmi7s.zip)
+
+kuba--/zip 0.3.15 reads and writes .ZIP archives. It is MIT.
+The notice is third_party/zip/LICENSE.txt.
+https://github.com/kuba--/zip
+
+miniz 3.1.2 by Rich Geldreich is the deflate code in that zip
+library. It is public domain (Unlicense). The notice is in
+third_party/zip/miniz.h.
+
+stb_image 2.30 by Sean Barrett and contributors decodes BMP,
+JPEG, PNG, GIF, and TGA pictures. It is public domain or MIT.
+The notice is third_party/stb/stb_image.h.
+https://github.com/nothings/stb
+PCX pictures are decoded by DOS Finder.
+
+On Linux the program also links libX11 (MIT, X Consortium) and
+the C math library libm (GNU LGPL, part of glibc).

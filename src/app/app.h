@@ -69,6 +69,7 @@ void app_marquee_end(int mx, int my);
 int  app_desk_hit(int mx, int my);
 int  app_view_checked(int cmd);
 void app_about(void);
+void app_licenses(void);
 void app_settings(void);
 /* 1 on success. 0 if the mode failed, -1 if the backbuffer failed.
  * On failure the previous mode is restored. */

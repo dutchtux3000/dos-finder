@@ -74,6 +74,7 @@ Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SP
 - Mouse: click-to-caret, drag-to-select. Keys, Cut/Copy/Paste via MGRX clipboard. 8-bit CP437.
 - Save always writes CRLF. Binary → Alert, do not open. Dirty close: Confirm Save / Don’t Save / Cancel. Quit (Apple menu, Ctrl+Q, window close): Confirm, then dirty-document Confirm if needed.
 - About DOS Finder: version, credits **TBD**, Used / Free / Total memory on the file-size scale (`1.12 MB`, `46.97 GB`). No Apple marks. DF monogram in the menu bar.
+- License and Attribution: a button in the About window. It opens a read-only text window. The text is `LICENSE`, compiled into the executable.
 
 ### Keyboard
 

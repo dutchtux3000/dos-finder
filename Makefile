@@ -45,6 +45,7 @@ ICON_PNGS := \
 # Optional 16x16 list-view art, e.g. gfx/icons/folder_16.png.
 ICON_16_PNGS := $(wildcard $(ROOT)/gfx/icons/*_16.png)
 GLYPHS_H := $(ROOT)/build/gen/glyphs_data.h
+LICENSE_H := $(ROOT)/build/gen/license_text.h
 GLYPH_PNGS := $(wildcard $(ROOT)/gfx/glyphs/*.png)
 
 APP_SRCS := \
@@ -282,6 +283,14 @@ $(ROOT)/build/dos/res/glyphs.o: $(GLYPHS_H)
 $(ROOT)/build/linux-install/res/glyphs.o: $(GLYPHS_H)
 $(ROOT)/build/dos-install/res/glyphs.o: $(GLYPHS_H)
 
+$(LICENSE_H): $(ROOT)/LICENSE $(ROOT)/scripts/txt2c.py
+	mkdir -p $(dir $@)
+	$(PYTHON) $(ROOT)/scripts/txt2c.py --src $(ROOT)/LICENSE --out $@ \
+		--name g_license_text
+
+$(ROOT)/build/linux/app/about.o: $(LICENSE_H)
+$(ROOT)/build/dos/app/about.o: $(LICENSE_H)
+
 C11FLAGS := $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11 -I$(ROOT)/third_party/stb
 
 $(ROOT)/build/linux/picture/picload.o: src/picture/picload.c \
@@ -357,11 +366,11 @@ $(WELCOME_DESK): $(WELCOME_SRC)
 	mkdir -p $(dir $@)
 	cp $(WELCOME_SRC) $@
 
-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LINUX_OBJS) $(ZIP_LINUX_OBJS) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
+linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(ZIP_LINUX_OBJS) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) $(ZIP_LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(DOS_OBJS) $(ZIP_DOS_OBJS) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
+dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(ZIP_DOS_OBJS) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) $(ZIP_DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 
@@ -377,11 +386,11 @@ install: $(ROOT)/bin/install-linux
 
 install-dos: $(ROOT)/bin/INSTALL.EXE
 
-uitest: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UITEST_LINUX_OBJS) $(ZIP_LINUX_OBJS)
+uitest: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(UITEST_LINUX_OBJS) $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui-gallery $(UITEST_LINUX_OBJS) $(ZIP_LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UITEST_DOS_OBJS) $(ZIP_DOS_OBJS)
+uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(UITEST_DOS_OBJS) $(ZIP_DOS_OBJS)
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/UITEST.EXE $(UITEST_DOS_OBJS) $(ZIP_DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 

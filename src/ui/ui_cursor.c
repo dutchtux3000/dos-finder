@@ -287,7 +287,7 @@ ui_cursor_update(int mx, int my)
     idx = ui_window_at(mx, my);
     if (idx >= 0) {
         w = &ui->windows[idx];
-        if (w->in_use && w->kind == UI_WK_DOCUMENT) {
+        if (w->in_use && (w->kind == UI_WK_DOCUMENT || w->kind == UI_WK_TEXT)) {
             ui_window_content_rect(w, &cx, &cy, &cw, &ch);
             if (ui_in_rect(mx, my, cx, cy, cw, ch)) {
                 ui_cursor_set(UI_CUR_IBEAM);

@@ -115,7 +115,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 19. **Copy buffer 32 KiB; editor cap `min(512 KiB, remaining/4)`.** Folder **windows** hard-capped at **8** (`UI_MAX_FOLDER_WINDOWS`). Opening a 9th folder or a 17th window of any kind: **Alert “Too many windows to open.” and refuse** — do not close an LRU window. `FolderModel` is a path-keyed cache of at most 8, covering **currently open** folder windows only (closing a folder frees its cache slot). Total `UiWindow` pool remains 16 (8 folders + documents + dialogs). No per-widget malloc storms.
 
-20. **Application license.** MIT for DOS Finder source. Third-party libraries keep their own licenses (MGRX/GRX LGPL; CWSDPMI GPL; DJGPP libc `COPYING.DJ`). README and About must name MGRX and point at https://www.fgrim.com/mgrx/ (required by `copying.grx` DOS binary exception; we will also ship MGRX source via bootstrap so LGPL relink is possible).
+20. **Application license.** MIT for DOS Finder source. Third-party libraries keep their own licenses (MGRX/GRX LGPL; CWSDPMI GPL; DJGPP libc `COPYING.DJ`; kuba--/zip MIT; miniz public domain; stb_image public domain or MIT). README and About must name MGRX and point at https://www.fgrim.com/mgrx/ (required by `copying.grx` DOS binary exception; we will also ship MGRX source via bootstrap so LGPL relink is possible). The About window’s **License and Attribution** button opens a read-only text window whose body is the `LICENSE` file, compiled into the executable.
 
 21. **Icon drag-and-drop is a primary copy/move UI.** Press on an icon: if it was unselected, select it (and deselect others unless Shift or Ctrl) **first** (System 6). Shift selects a range. Ctrl toggles one icon. Move ≥ **4 px** before the press becomes `UI_TRACK_DRAG_ICON` rather than a click/marquee. Drop targets: desktop volume icon, desktop folder icon, folder-window **content**, folder **icon inside** a folder window, Trash, **empty desktop** (`DESKTOP` folder). Ghost: 1px XOR outline of the dragged icon(s). **No modifier:** move if source and dest are the **same volume letter**; copy if different letters. **Ctrl** held at drop: force copy. Dragging an entry out of a zip copies it and leaves the entry in the archive. A drag that stays inside that zip still moves on the same volume. File → Move To… and Edit → Cut then Paste still move an entry out. Drop on Trash: Confirm then delete. Drop on empty desktop: copy/move into `DESKTOP` (same-folder sources cancel; no reposition). See finderui tracking. **Amended with KD 29.**
 
@@ -590,6 +590,8 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_PROGRESS_BAR_X` | 16 | bar left inset |
 | `UI_ABOUT_W` | 460 | About window, single column |
 | `UI_ABOUT_H` | 220 | |
+| `UI_LICENSE_W` | 560 | License text window |
+| `UI_LICENSE_H` | 320 | |
 | `UI_PICKER_W` | 420 | Open/Save dialog width |
 | `UI_PICKER_H` | 280 | Open; Save is +40 for the name field |
 | `UI_PICKER_LIST_H` | 16 | file-list row height |
@@ -862,7 +864,7 @@ All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, 
 3. **Prompt** (Rename…): `UI_DIALOG_H_PROMPT`. Confirm chrome plus an 8.3 field under the message. The field starts focused and owns the keys, including the arrows. Tab focuses the field and does not walk the buttons. While the field is focused, Return accepts a valid 8.3 name on the default (right) button. Clicking a button focuses that button; the arrows then move between the buttons, and Tab returns to the field. Esc = Cancel. Empty/invalid beeps and stays open. One selected file or folder only.
 4. **Progress** (no screenshot; System 6 copy dialog): `UI_PROGRESS_W` × `UI_PROGRESS_H`, title “Copy” / “Move” / “Delete”. Filename (truncated) under the title; line `n of m items`; determinate bar (`UI_PROGRESS_BAR_H`) fill `done/total` in black on white, 1px black frame; **Cancel** bottom-center. Pump: `GrEventRead` + `GrEventCheck` only — **`GrEventWait` has no timeout in MGRX 1.5.1**.
 
-**About** is a modeless `UI_WK_DIALOG` window: `UI_ABOUT_W` × `UI_ABOUT_H`, close box, no scrollbars, no grow box, no zoom box. Opening About while it is already open raises the existing window. The 32×32 DOS Finder icon (`icon_finder`) sits at the top left of the content. “DOS Finder version ” plus `FINDER_VERSION` is normal PC8x14 (the window-title face, not bold), vertically centered to its right. One column under that, PC8x8 like the file-window headers, same left edge as the version: “DOS Finder contributors”; a blank line; “Graphics: MGRX (mgrx.fgrim.com)”; the live video line (`GrScreenX()` × `GrScreenY()`, bpp from `GrCurrentVideoMode()`, color count when ≤256, no comma: `800 x 600 8-bit (256 colors)`); a blank line; “Used memory”, “Free memory”, and “Total memory”. Figures use `fs_format_k` with a space before the unit (`1.12 MB`, `46.97 GB`). Used is total minus free from `plat_mem_info`. No memory bars and no “32-bit DPMI” line. Title “About DOS Finder”.
+**About** is a modeless `UI_WK_DIALOG` window: `UI_ABOUT_W` × `UI_ABOUT_H`, close box, no scrollbars, no grow box, no zoom box. Opening About while it is already open raises the existing window. The 32×32 DOS Finder icon (`icon_finder`) sits at the top left of the content. “DOS Finder version ” plus `FINDER_VERSION` is normal PC8x14 (the window-title face, not bold), vertically centered to its right. One column under that, PC8x8 like the file-window headers, same left edge as the version: “DOS Finder contributors”; a blank line; “Graphics: MGRX (mgrx.fgrim.com)”; the live video line (`GrScreenX()` × `GrScreenY()`, bpp from `GrCurrentVideoMode()`, color count when ≤256, no comma: `800 x 600 8-bit (256 colors)`); a blank line; “Used memory”, “Free memory”, and “Total memory”. Figures use `fs_format_k` with a space before the unit (`1.12 MB`, `46.97 GB`). Used is total minus free from `plat_mem_info`. No memory bars and no “32-bit DPMI” line. Title “About DOS Finder”. Under the memory lines, aligned with that column, a button labeled License and Attribution opens the license text window. The face draws down while the pointer is held on it. Release inside opens the window, or raises it when it is already open.
 
 **Open / Save** (`UiFilePicker`): `UI_PICKER_W` × `UI_PICKER_H` (Save +40 px).
 
@@ -1353,7 +1355,8 @@ Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 
 | Item | v1 | Command |
 | --- | --- | --- |
-| About DOS Finder… | implemented | `CMD_ABOUT` |
+| About DOS Finder… | implemented | `CMD_ABOUT`. The window’s License and Attribution button opens the read-only text window. Body is `LICENSE`, compiled in. |
+| Settings… | implemented | `CMD_SETTINGS` |
 | separator | | |
 | Quit | Ctrl+Q | implemented (not on classic Finder; **required on DOS**). Confirm before exit. |
 

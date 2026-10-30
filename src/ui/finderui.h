@@ -32,7 +32,9 @@ typedef enum {
     UI_WK_FOLDER,
     UI_WK_DOCUMENT,
     UI_WK_DIALOG,
-    UI_WK_PICTURE
+    UI_WK_PICTURE,
+    /* Read-only scrolling text. Not an editor document. */
+    UI_WK_TEXT
 } UiWindowKind;
 
 typedef enum {

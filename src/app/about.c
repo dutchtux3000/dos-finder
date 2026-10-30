@@ -1,9 +1,22 @@
 #include <stdio.h>
 #include <string.h>
+#include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "platform/plat.h"
 #include "app/types.h"
 #include "app/app.h"
+#include "license_text.h"
+
+/* PC8x14, the same face as the editor text area. */
+#define LIC_CHW  8
+#define LIC_CHH  14
+#define LIC_PAD  4
+#define LIC_TITLE "License and Attribution"
+#define ABOUT_BTN "License and Attribution"
+
+/* Pressed face while the pointer stays down on the About button. */
+static int g_about_down;
+static int g_about_over;
 
 static int
 find_about(void)
@@ -77,6 +90,39 @@ draw_thin(int x, int y, const char *s)
     ui_text_font(&GrFont_PC8x8, x, y, s, GrBlack(), GrWhite());
 }
 
+static int
+about_win_index(const UiWindow *w)
+{
+    return (int)(w - ui_get()->windows);
+}
+
+/* Total memory is the last PC8x8 line. Its baseline is cy+132.
+ * The button sits one row under that glyph, on the same column. */
+static void
+about_btn_geom(const UiWindow *w, int *x, int *y, int *bw)
+{
+    int cx, cy, cw, ch;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cw;
+    (void)ch;
+    *x = cx + 16 + UI_ICON + 12;
+    *y = cy + 152;
+    *bw = ui_text_width(ABOUT_BTN) + 16;
+    if (*bw < UI_BTN_W) {
+        *bw = UI_BTN_W;
+    }
+}
+
+static int
+about_hit_btn(const UiWindow *w, int mx, int my)
+{
+    int x, y, bw;
+
+    about_btn_geom(w, &x, &y, &bw);
+    return ui_in_rect(mx, my, x, y, bw, UI_BTN_H);
+}
+
 static void
 draw_about(UiWindow *w)
 {
@@ -85,7 +131,6 @@ draw_about(UiWindow *w)
     int cx, cy, cw, ch, tx, iy, y;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    (void)cw;
     (void)ch;
     plat_mem_info(&tot, &unused);
     if (unused > tot) {
@@ -120,14 +165,253 @@ draw_about(UiWindow *w)
     fmt_mem(tot, mem, (int)sizeof(mem));
     sprintf(line, "Total memory: %s", mem);
     draw_thin(tx, y, line);
+
+    about_btn_geom(w, &tx, &y, &cw);
+    ui_draw_button(tx, y, cw, UI_BTN_H, ABOUT_BTN,
+                   g_about_down && g_about_over, 0);
 }
 
 static int
 about_event(UiWindow *w, GrEvent *ev)
 {
-    (void)w;
-    /* Front About window consumes keys so Return/arrows do not hit the desktop. */
-    return ev->type == GREV_KEY;
+    UiState *ui;
+    int over;
+
+    /* Keys stay here so Return and the arrows do not walk the desktop. */
+    if (ev->type == GREV_KEY) {
+        return 1;
+    }
+    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
+        if (about_hit_btn(w, (int)ev->p2, (int)ev->p3)) {
+            g_about_down = 1;
+            g_about_over = 1;
+            ui = ui_get();
+            ui->tracking = UI_TRACK_BTN;
+            ui->track_win = about_win_index(w);
+            ui_mark_dirty();
+        }
+        return 1;
+    }
+    if (ev->type == GREV_MMOVE) {
+        if (g_about_down) {
+            over = about_hit_btn(w, (int)ev->p2, (int)ev->p3);
+            if (over != g_about_over) {
+                g_about_over = over;
+                ui_mark_dirty();
+            }
+        }
+        return 1;
+    }
+    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+        over = g_about_down && about_hit_btn(w, (int)ev->p2, (int)ev->p3);
+        g_about_down = 0;
+        g_about_over = 0;
+        ui_mark_dirty();
+        if (over) {
+            app_licenses();
+        }
+        return 1;
+    }
+    return 0;
+}
+
+static int
+find_license(void)
+{
+    UiState *ui;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use
+            && ui->windows[i].kind == UI_WK_TEXT
+            && strcmp(ui->windows[i].title, LIC_TITLE) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* Line count and the widest line. The string is the compiled LICENSE file. */
+static void
+lic_layout(UiWindow *w)
+{
+    const char *s;
+    int cols, rows, c;
+    int cx, cy, cw, ch, maxs;
+
+    cols = 1;
+    rows = 0;
+    c = 0;
+    for (s = g_license_text; *s != '\0'; s++) {
+        if (*s == '\n') {
+            if (c > cols) {
+                cols = c;
+            }
+            rows++;
+            c = 0;
+        } else if (*s != '\r') {
+            c++;
+        }
+    }
+    if (c > 0 || rows == 0) {
+        if (c > cols) {
+            cols = c;
+        }
+        rows++;
+    }
+    if (rows < 1) {
+        rows = 1;
+    }
+    w->content_w = cols * LIC_CHW + LIC_PAD * 2;
+    w->content_h = rows * LIC_CHH + LIC_PAD * 2;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cx;
+    (void)cy;
+    maxs = w->content_h - ch;
+    if (maxs < 0) {
+        maxs = 0;
+    }
+    w->scroll_y = plat_clamp_int(w->scroll_y, 0, maxs);
+    maxs = w->content_w - cw;
+    if (maxs < 0) {
+        maxs = 0;
+    }
+    w->scroll_x = plat_clamp_int(w->scroll_x, 0, maxs);
+}
+
+static void
+draw_license(UiWindow *w)
+{
+    char line[256];
+    const char *s;
+    int cx, cy, cw, ch, x, y, n;
+
+    lic_layout(w);
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    y = cy + LIC_PAD - w->scroll_y;
+    s = g_license_text;
+    while (*s != '\0' && y < cy + ch) {
+        x = cx + LIC_PAD - w->scroll_x;
+        while (*s != '\0' && *s != '\n') {
+            n = 0;
+            while (*s != '\0' && *s != '\n' && n < (int)sizeof(line) - 1) {
+                if (*s != '\r') {
+                    line[n++] = *s;
+                }
+                s++;
+            }
+            line[n] = '\0';
+            if (n > 0 && y + LIC_CHH > cy && y < cy + ch) {
+                ui_text_font(&GrFont_PC8x14, x, y, line,
+                             GrBlack(), GrWhite());
+            }
+            x += n * LIC_CHW;
+        }
+        if (*s == '\n') {
+            s++;
+        }
+        y += LIC_CHH;
+    }
+}
+
+static int
+lic_plain(int k)
+{
+    switch (k) {
+    case GrKey_Shift_Left: return GrKey_Left;
+    case GrKey_Shift_Right: return GrKey_Right;
+    case GrKey_Shift_Up: return GrKey_Up;
+    case GrKey_Shift_Down: return GrKey_Down;
+    case GrKey_Shift_Home: return GrKey_Home;
+    case GrKey_Shift_End: return GrKey_End;
+    case GrKey_Shift_PageUp: return GrKey_PageUp;
+    case GrKey_Shift_PageDown: return GrKey_PageDown;
+    default: return k;
+    }
+}
+
+static int
+license_event(UiWindow *w, GrEvent *ev)
+{
+    int k, cx, cy, cw, ch, page, step;
+
+    if (ev->type != GREV_KEY) {
+        return 0;
+    }
+    lic_layout(w);
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cx;
+    (void)cy;
+    k = lic_plain((int)ev->p1);
+    page = ch - LIC_CHH;
+    if (page < LIC_CHH) {
+        page = LIC_CHH;
+    }
+    step = 0;
+    if (k == GrKey_Up) {
+        w->scroll_y -= LIC_CHH;
+        step = 1;
+    } else if (k == GrKey_Down) {
+        w->scroll_y += LIC_CHH;
+        step = 1;
+    } else if (k == GrKey_Left) {
+        w->scroll_x -= LIC_CHW;
+        step = 1;
+    } else if (k == GrKey_Right) {
+        w->scroll_x += LIC_CHW;
+        step = 1;
+    } else if (k == GrKey_PageUp) {
+        w->scroll_y -= page;
+        step = 1;
+    } else if (k == GrKey_PageDown) {
+        w->scroll_y += page;
+        step = 1;
+    } else if (k == GrKey_Home) {
+        w->scroll_y = 0;
+        w->scroll_x = 0;
+        step = 1;
+    } else if (k == GrKey_End) {
+        w->scroll_y = w->content_h;
+        step = 1;
+    }
+    if (step) {
+        lic_layout(w);
+        ui_invalidate_window(w);
+    }
+    return 1;
+}
+
+void
+app_licenses(void)
+{
+    UiState *ui;
+    UiWindow *w;
+    int idx, x, y;
+
+    idx = find_license();
+    if (idx >= 0) {
+        ui_window_raise(idx);
+        return;
+    }
+
+    x = (UI_SCREEN_W - UI_LICENSE_W) / 2;
+    y = (UI_SCREEN_H - UI_LICENSE_H) / 2;
+    if (y < UI_MENUBAR_H) {
+        y = UI_MENUBAR_H;
+    }
+    idx = ui_window_create(UI_WK_TEXT, LIC_TITLE,
+                           x, y, UI_LICENSE_W, UI_LICENSE_H);
+    if (idx < 0) {
+        return;
+    }
+    ui = ui_get();
+    w = &ui->windows[idx];
+    w->draw_content = draw_license;
+    w->event_content = license_event;
+    lic_layout(w);
+    ui_mark_dirty();
 }
 
 void
@@ -137,6 +421,8 @@ app_about(void)
     UiWindow *w;
     int idx, x, y;
 
+    g_about_down = 0;
+    g_about_over = 0;
     idx = find_about();
     if (idx >= 0) {
         ui_window_raise(idx);

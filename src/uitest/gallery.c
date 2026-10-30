@@ -187,6 +187,7 @@ static const char *g_guide_lines[] = {
     "",
     "DF menu: About, boot screen,",
     "and a held wait cursor.",
+    "About has a license button.",
     "",
     "Menu check toggles the mark."
 };

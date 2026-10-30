@@ -42,12 +42,16 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       when a small rect is enough. Overlapping windows, drop shadows,
       and pulldowns must still clip correctly.
 
-- [ ] **Speed up screen rendering with per-window buffers.** Give every
-      window its own buffer, used to render that window, and a flag
-      that says whether the window needs to be redrawn. Extend the same
-      idea to the menu and to other elements that hover over the
-      screen. When a draw is needed, render only the dirty buffers,
-      then copy only the changed parts of the backbuffer to the screen.
+- [ ] **Buffer the front window, the background, and the open menu.**
+      Dirty-rect updates already paint and blit only what changed.
+      On top of that, keep three pictures and redraw one only when it
+      changes. The front window has its own buffer. A second buffer
+      holds everything behind that window. A third holds the menu
+      that is open. When a window in the background changes, build
+      that window in a buffer and copy only its rectangle into the
+      background. When the front window changes, update only the
+      parts of its buffer that changed. The open menu works the same
+      way.
 
 ## Features (from the v1 follow-up list)
 
