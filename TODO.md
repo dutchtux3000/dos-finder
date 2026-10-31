@@ -359,7 +359,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       host, so it cannot escape the sandbox. Reject an entry
       name that is absolute, has a drive letter, or contains
       `..` before joining it to a destination. More than
-      `FS_MAX_ENTRIES` (512) names in one level uses the
+      `FS_MAX_ENTRIES` (2048) names in one level uses the
       existing too-many alert.
 
       Traditional PKWARE encryption prompts once with

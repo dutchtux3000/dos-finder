@@ -81,7 +81,7 @@ Live `FolderModel`, list view, keyboard walking. Acceptance: [specs/03-file-mana
 
 - **Files:** `src/fs/{fs.h,volume.c,folder.c,path.c}`, live `plat_*`, `dosroot/C/{WELCOME.TXT,SYSTOOLS/}`, `tests/fs_test.c` listing/sandbox tests
 - **Depends on:** PR6, PR7
-- **Done when:** opening a disk/folder lists a real directory; info strip; 512-entry cap; 8-folder cap; `plat_init` realpath sandbox.
+- **Done when:** opening a disk/folder lists a real directory; info strip; 2048-entry cap; 8-folder cap; `plat_init` realpath sandbox.
 
 ### PR9 — Folder list view
 

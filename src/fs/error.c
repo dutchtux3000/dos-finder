@@ -20,7 +20,9 @@ fs_err_text(int err)
     case FS_ERR_SELF:
         return "Cannot copy a folder into itself.";
     case FS_ERR_TOOMANY:
-        return "This folder has too many items (showing 512).";
+        sprintf(buf, "This folder has too many items (showing %d).",
+                FS_MAX_ENTRIES);
+        return buf;
     case FS_ERR_BADNAME:
         return "That name is not valid.";
     case FS_ERR_NOTZIP:

@@ -2,7 +2,7 @@
 #define FINDER_FS_H
 
 #define FS_MAX_VOLS     26
-#define FS_MAX_ENTRIES  512
+#define FS_MAX_ENTRIES  2048
 #define FS_PATH_N       260
 #define FS_OK           0
 #define FS_ERR_SANDBOX  1000

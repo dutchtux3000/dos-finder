@@ -943,7 +943,7 @@ Desktop icons for volumes open a folder window on that volume’s root.
 ### Folder window as a view of `FolderModel`
 
 ```c
-#define FS_MAX_ENTRIES 512
+#define FS_MAX_ENTRIES 2048
 typedef struct {
     char name83[13];
     char label[32];          /* LFN or 8.3 */
@@ -965,7 +965,7 @@ typedef struct {
 } FolderModel;
 ```
 
-If `readdir` exceeds 512, list the first 512 and Alert “This folder has too many items (showing 512).”
+If `readdir` exceeds 2048, list the first 2048 and Alert “This folder has too many items (showing 2048).”
 
 Icon view: place entries on `UI_ICON_GRID_W` × `UI_ICON_GRID_H` cells, left-to-right, top-to-bottom, padded 16px. Selection:
 
@@ -1551,7 +1551,7 @@ Target machine: **4–8 MB** DPMI (386-era PC with 4 MB, or DOSBox default). VGA
 | VGA framebuffer | ~80 KiB | 640×480×4bpp; MGRX may pad |
 | Backbuffer `GrContext` (DOS 16-color) | ~150 KiB | `GrContextSize(640,480)` at 16 colors; **one** of these. Linux 32 bpp ≈ 1.2 MiB — **not** this budget. |
 | finderui pools | < 32 KiB | 16 windows × ~200 B + menus + 32 desktop icons |
-| FolderModel cache | 8 × 512 × ~80 B ≈ 320 KiB | hard cap 8 folder windows, path-keyed cache |
+| FolderModel cache | 8 × 2048 × ~80 B ≈ 1280 KiB | hard cap 8 folder windows, path-keyed cache |
 | Copy buffer | **32 KiB** static | not malloc per copy |
 | Editor buffer | **≤ 512 KiB** | or `remaining/4` if smaller |
 | MGRX lib + .text/.data | ~300–800 KiB | static `libmgrx.a` without JPEG/PNG/GrGUI |
@@ -1842,7 +1842,7 @@ Incremental, independently reviewable PRs mapped onto Steps 1–4. No PR dumps t
 - **Title:** FolderModel and icon-view folder windows
 - **Files/components:** `src/fs/{fs.h,volume.c,folder.c,path.c}`, live `plat_*` listing, `dosroot/C/{WELCOME.TXT,SYSTOOLS/}`, `tests/fs_test.c` listing/sandbox tests
 - **Depends on:** PR6, PR7
-- **Description:** Linux sandbox `realpath` at init + DOS `getmntent`. Opening a disk/folder icon lists a real directory. Info strip, icon grid, 512-entry cap, 8-folder-window cap. Dummy Step 2 window becomes live here (Step 3 start). View mode field defaults to icon.
+- **Description:** Linux sandbox `realpath` at init + DOS `getmntent`. Opening a disk/folder icon lists a real directory. Info strip, icon grid, 2048-entry cap, 8-folder-window cap. Dummy Step 2 window becomes live here (Step 3 start). View mode field defaults to icon.
 
 ### PR9 — Folder list view
 

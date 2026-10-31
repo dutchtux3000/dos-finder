@@ -952,7 +952,7 @@ app_open_folder(const char *logical, int x, int y)
     ui_frame();
     ui_cursor_end_wait();
     if (m->truncated) {
-        ui_alert("This folder has too many items (showing 512).");
+        ui_alert(fs_err_text(FS_ERR_TOOMANY));
     }
     return idx;
 }

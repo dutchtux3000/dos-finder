@@ -242,7 +242,7 @@ fold_dos_name(char *name)
 }
 
 /* An LFN search keeps a handle until FindNext reports the end.
- * Stopping at 512 names has to close that handle. A short-name
+ * Stopping at FS_MAX_ENTRIES names has to close that handle. A short-name
  * search has no handle. */
 static void
 dos_find_close(struct ffblk *ff)
