@@ -27,7 +27,8 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       - `Open Dialog.png` / `Save dialog.png` — list + Eject/Drive/Open
         (or Save)/Cancel column, name field on Save
       - `About Dialog.png` — historical reference; shipping About is a
-        single column (icon, version, credits, MGRX, mode, memory)
+        single column (icon, version, credits, MGRX, mode, memory,
+        DOS version, CPU)
       - `Text Editor Or Viewer.png` — 440×280 document chrome, File+Edit
         while the editor is frontmost, both scrollbars always drawn
 
@@ -877,22 +878,22 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       size. A read-only file that is not a folder or a drive
       has no lock.
 
-- [ ] **DOS version on About.** Add a line on the About window
+- [x] **DOS version on About.** Add a line on the About window
       (`draw_about` in `src/app/about.c`). On DOS it is
       `_get_dos_version` from `<dos.h>`. Call it with a nonzero
-      argument so the true version is shown. The low byte is the
-      major version and the high byte is the minor, printed as
-      `6.22`. On Linux the line says there is no DOS. The
+      argument so the true version is shown. The high byte is the
+      major version and the low byte is the minor, printed as
+      `6.22` (`5.00`, `7.10`). On Linux the line says there is no DOS.
+      The line sits above the CPU line, and both sit above the memory lines. The
       license button stays one row under the last line, and
       `UI_ABOUT_H` grows to fit.
 
-- [ ] **CPU on About.** Add a line on the About window for the
+- [x] **CPU on About.** Add a line on the About window for the
       processor running the program. On DOS call
       `__dpmi_get_version` (`<dpmi.h>`, Int 31h AX=0400h).
       `__dpmi_version_ret.cpu` is 2 for an 80286, 3 for an
-      80386, 4 for an 80486, and 5 for a Pentium. Show those
-      names. A higher value is still a processor type; show
-      the number. On Linux use the model name from
+      80386, 4 for an 80486, and 5 or higher for a Pentium or
+      higher. Show those names. On Linux use the model name from
       `/proc/cpuinfo`, cut to the About column. If that read
       fails, leave the line out. The license button stays one
       row under the last line.

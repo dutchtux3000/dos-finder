@@ -1,5 +1,52 @@
+#include <stdio.h>
 #include <stddef.h>
+#include <string.h>
 #include "platform/plat.h"
+
+void
+plat_format_dos_version(unsigned v, char *out, int n)
+{
+    unsigned major, minor;
+
+    if (out == NULL || n < 8) {
+        return;
+    }
+    major = (v >> 8) & 0xffu;
+    minor = v & 0xffu;
+    sprintf(out, "%u.%02u", major, minor);
+}
+
+int
+plat_cpu_label(unsigned cpu, char *out, int n)
+{
+    const char *name;
+
+    if (out == NULL || n < 2) {
+        return 0;
+    }
+    name = NULL;
+    if (cpu == 2) {
+        name = "80286";
+    } else if (cpu == 3) {
+        name = "80386";
+    } else if (cpu == 4) {
+        name = "80486";
+    } else if (cpu >= 5) {
+        name = "Pentium or higher";
+    }
+    if (name != NULL) {
+        if ((int)strlen(name) + 1 > n) {
+            return 0;
+        }
+        strcpy(out, name);
+        return 1;
+    }
+    if (n < 4) {
+        return 0;
+    }
+    sprintf(out, "%u", cpu);
+    return 1;
+}
 
 int
 plat_readonly(const char *host)

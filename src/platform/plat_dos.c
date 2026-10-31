@@ -128,6 +128,51 @@ plat_is_dos(void)
     return 1;
 }
 
+int
+plat_dos_version(char *out, int n)
+{
+#ifdef __DJGPP__
+    unsigned short v;
+
+    if (out == NULL || n < 8) {
+        return 0;
+    }
+    /* A nonzero argument asks for the true version, not SETVER.
+     * The high byte is the major version. DOSBox 5.00 is 0x0500
+     * and FreeDOS 7.10 is 0x070A. */
+    v = _get_dos_version(1);
+    plat_format_dos_version(v, out, n);
+    return 1;
+#else
+    if (out != NULL && n > 0) {
+        out[0] = '\0';
+    }
+    return 0;
+#endif
+}
+
+int
+plat_cpu_name(char *out, int n)
+{
+#ifdef __DJGPP__
+    __dpmi_version_ret vr;
+
+    if (out == NULL || n < 2) {
+        return 0;
+    }
+    out[0] = '\0';
+    if (__dpmi_get_version(&vr) != 0) {
+        return 0;
+    }
+    return plat_cpu_label(vr.cpu, out, n);
+#else
+    if (out != NULL && n > 0) {
+        out[0] = '\0';
+    }
+    return 0;
+#endif
+}
+
 unsigned long
 plat_mem_remaining(void)
 {

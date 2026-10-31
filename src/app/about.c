@@ -18,6 +18,40 @@
 static int g_about_down;
 static int g_about_over;
 
+/* Filled once. The CPU line is omitted when the name cannot be read. */
+static char g_dos_line[40];
+static char g_cpu_line[192];
+static int g_has_cpu;
+static int g_lines_ready;
+
+static void
+about_prepare(void)
+{
+    char ver[16];
+    char cpu[160];
+    int n;
+
+    if (g_lines_ready) {
+        return;
+    }
+    g_dos_line[0] = '\0';
+    g_cpu_line[0] = '\0';
+    g_has_cpu = 0;
+    if (plat_dos_version(ver, (int)sizeof(ver))) {
+        sprintf(g_dos_line, "DOS version: %s", ver);
+    } else {
+        strcpy(g_dos_line, "There is no DOS");
+    }
+    if (plat_cpu_name(cpu, (int)sizeof(cpu)) && cpu[0] != '\0') {
+        n = (int)strlen(cpu);
+        if (n + 6 <= (int)sizeof(g_cpu_line)) {
+            sprintf(g_cpu_line, "CPU: %s", cpu);
+            g_has_cpu = 1;
+        }
+    }
+    g_lines_ready = 1;
+}
+
 static int
 find_about(void)
 {
@@ -90,24 +124,86 @@ draw_thin(int x, int y, const char *s)
     ui_text_font(&GrFont_PC8x8, x, y, s, GrBlack(), GrWhite());
 }
 
+/* PC8x8. A line wider than the column keeps its start and ends with "...". */
+static void
+draw_thin_fit(int x, int y, const char *s, int max_w)
+{
+    char buf[192];
+    int n;
+
+    if (s == NULL || s[0] == '\0' || max_w < 8) {
+        return;
+    }
+    n = 0;
+    while (s[n] != '\0' && n < (int)sizeof(buf) - 1) {
+        buf[n] = s[n];
+        n++;
+    }
+    buf[n] = '\0';
+    while (n > 1
+           && GrFontStringWidth(&GrFont_PC8x8, buf, n, GR_BYTE_TEXT) > max_w) {
+        n--;
+        buf[n] = '\0';
+        if (n > 3) {
+            buf[n - 3] = '.';
+            buf[n - 2] = '.';
+            buf[n - 1] = '.';
+        }
+    }
+    draw_thin(x, y, buf);
+}
+
 static int
 about_win_index(const UiWindow *w)
 {
     return (int)(w - ui_get()->windows);
 }
 
-/* Total memory is the last PC8x8 line. Its baseline is cy+132.
- * The button sits one row under that glyph, on the same column. */
+/* DOS version, the CPU on the next row, a blank line, then Used memory.
+ * The license button is 20 px under Total memory. */
+static void
+about_place(const UiWindow *w, int *col_x, int *col_w,
+            int *cpu_y, int *dos_y, int *mem_y, int *btn_y)
+{
+    int cx, cy, cw, ch, y;
+
+    about_prepare();
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)ch;
+    *col_x = cx + 16 + UI_ICON + 12;
+    *col_w = cw - (*col_x - cx) - 16;
+    if (*col_w < 8) {
+        *col_w = 8;
+    }
+    /* contributors, graphics, video, then a blank line. */
+    y = cy + 8 + UI_ICON + 8;
+    y += 24;
+    y += 12;
+    y += 24;
+    *dos_y = y;
+    if (g_has_cpu) {
+        y += 12;
+        *cpu_y = y;
+    } else {
+        *cpu_y = -1;
+    }
+    y += 24;
+    *mem_y = y;
+    y += 12;
+    y += 12;
+    *btn_y = y + 20;
+}
+
 static void
 about_btn_geom(const UiWindow *w, int *x, int *y, int *bw)
 {
-    int cx, cy, cw, ch;
+    int col_w, cpu_y, dos_y, mem_y;
 
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    (void)cw;
-    (void)ch;
-    *x = cx + 16 + UI_ICON + 12;
-    *y = cy + 152;
+    about_place(w, x, &col_w, &cpu_y, &dos_y, &mem_y, y);
+    (void)col_w;
+    (void)cpu_y;
+    (void)dos_y;
+    (void)mem_y;
     *bw = ui_text_width(ABOUT_BTN) + 16;
     if (*bw < UI_BTN_W) {
         *bw = UI_BTN_W;
@@ -128,9 +224,10 @@ draw_about(UiWindow *w)
 {
     char line[96], mem[32], ver[48];
     unsigned long tot, unused, used;
-    int cx, cy, cw, ch, tx, iy, y;
+    int cx, cy, cw, ch, tx, iy, y, col_w, cpu_y, dos_y, btn_y, bw;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cw;
     (void)ch;
     plat_mem_info(&tot, &unused);
     if (unused > tot) {
@@ -153,7 +250,12 @@ draw_about(UiWindow *w)
     fmt_video(line, (int)sizeof(line));
     draw_thin(tx, y, line);
 
-    y += 24;
+    about_place(w, &tx, &col_w, &cpu_y, &dos_y, &y, &btn_y);
+    if (cpu_y >= 0) {
+        draw_thin_fit(tx, cpu_y, g_cpu_line, col_w);
+    }
+    draw_thin_fit(tx, dos_y, g_dos_line, col_w);
+
     fmt_mem(used, mem, (int)sizeof(mem));
     sprintf(line, "Used memory: %s", mem);
     draw_thin(tx, y, line);
@@ -166,8 +268,11 @@ draw_about(UiWindow *w)
     sprintf(line, "Total memory: %s", mem);
     draw_thin(tx, y, line);
 
-    about_btn_geom(w, &tx, &y, &cw);
-    ui_draw_button(tx, y, cw, UI_BTN_H, ABOUT_BTN,
+    bw = ui_text_width(ABOUT_BTN) + 16;
+    if (bw < UI_BTN_W) {
+        bw = UI_BTN_W;
+    }
+    ui_draw_button(tx, btn_y, bw, UI_BTN_H, ABOUT_BTN,
                    g_about_down && g_about_over, 0);
 }
 
@@ -419,23 +524,30 @@ app_about(void)
 {
     UiState *ui;
     UiWindow *w;
-    int idx, x, y;
+    int idx, x, y, h;
 
     g_about_down = 0;
     g_about_over = 0;
+    about_prepare();
     idx = find_about();
     if (idx >= 0) {
         ui_window_raise(idx);
         return;
     }
 
+    /* UI_ABOUT_H fits the CPU line. Leave that line out and the
+     * window shrinks by one row. */
+    h = UI_ABOUT_H;
+    if (!g_has_cpu) {
+        h -= 12;
+    }
     x = (UI_SCREEN_W - UI_ABOUT_W) / 2;
-    y = (UI_SCREEN_H - UI_ABOUT_H) / 2;
+    y = (UI_SCREEN_H - h) / 2;
     if (y < UI_MENUBAR_H) {
         y = UI_MENUBAR_H;
     }
     idx = ui_window_create(UI_WK_DIALOG, "About DOS Finder",
-                           x, y, UI_ABOUT_W, UI_ABOUT_H);
+                           x, y, UI_ABOUT_W, h);
     if (idx < 0) {
         return;
     }
@@ -444,7 +556,7 @@ app_about(void)
     w->has_grow = 0;
     w->has_zoom = 0;
     w->min_w = UI_ABOUT_W;
-    w->min_h = UI_ABOUT_H;
+    w->min_h = h;
     w->draw_content = draw_about;
     w->event_content = about_event;
     ui_mark_dirty();

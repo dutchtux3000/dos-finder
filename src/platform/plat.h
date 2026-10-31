@@ -16,6 +16,20 @@ int  plat_install_dir(char *logical, int n);
 void plat_shutdown(void);
 void plat_beep(void);
 int  plat_is_dos(void);
+/* 1 and writes the true DOS version, major.minor ("6.22").
+ * The high byte is the major version. 0 when this is not DOS. */
+int  plat_dos_version(char *out, int n);
+/* Writes major.minor from a _get_dos_version word.
+ * High byte major, low byte minor: 0x0500 is "5.00", 0x070A is "7.10". */
+void plat_format_dos_version(unsigned v, char *out, int n);
+/* 1 and writes the processor name. 0 when it cannot be read.
+ * DOS: 80286, 80386, 80486, or "Pentium or higher".
+ * Linux: the model name from /proc/cpuinfo. The caller cuts it. */
+int  plat_cpu_name(char *out, int n);
+/* 1 and writes the DOS name for a DPMI cpu type.
+ * 2, 3, and 4 are 80286, 80386, and 80486. 5 and above is
+ * "Pentium or higher". Any other type is the decimal number. */
+int  plat_cpu_label(unsigned cpu, char *out, int n);
 void plat_mem_info(unsigned long *total_k, unsigned long *unused_k);
 unsigned long plat_mem_remaining(void);
 int  plat_pathcasecmp(const char *a, const char *b);
