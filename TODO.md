@@ -777,3 +777,212 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       Return or Space runs the focused control. A slider uses
       Left and Right. A swatch row uses Left and Right. An open
       pulldown keeps the keys.
+
+- [ ] **One byte bar for Copy and Extract.** The bar in
+      `ui_draw_progress` (`src/ui/ui_progress.c`) is `done / total`.
+      A plain copy (`copy_file` in `src/fs/ops.c`) adds every
+      `write`, so that bar follows bytes written to the destination.
+      Extract and a zip copy (`copy_one_file` in `src/fs/zipfs.c`)
+      call `zipio_extract` or `zipio_write_file` as one blocking
+      call, then add the whole uncompressed size. A large entry
+      sits still, then the bar jumps. `ui_progress_begin` sets
+      `done` back to 0 whenever the window is already open, so a
+      second begin in the same operation empties the bar.
+      Compress fills a temp zip, `hk->end` closes the window, and
+      `install_zip` then copies that zip onto the destination with
+      `copy_host_bytes`, which does not move a bar. The bytes that
+      land on disk are not the bytes the bar showed.
+      One Copy, Move, Extract, or Compress keeps one bar. `done`
+      only increases. The total is the number of bytes that will
+      be written to the destination, and the fill is how many of
+      those bytes have been written. That includes the final copy
+      in `install_zip` and each entry `zipio_extract` writes.
+      Do not call `ui_progress_begin` again in the middle, and do
+      not close the window before that destination write finishes.
+      When a step cannot report how many destination bytes it has
+      written, the bar shows that item only: bytes of this item
+      written, out of this item's size. The headline still says
+      which item of how many. The next item starts its own fill.
+      Use that per-item fill only when the running total of
+      destination bytes is not available.
+
+- [ ] **Ask where to Extract or Compress on a read-only disk.**
+      Extract writes beside the zip. `app_extract_zips`
+      (`src/app/app.c`) takes `fs_parent` and passes it to
+      `fs_zip_extract`. Compress writes beside the first selected
+      item (`fs_zip_compress_dest` in `src/fs/zipfs.c`). A CD-ROM
+      (`PLAT_DRIVE_CDROM`) or another read-only folder or volume
+      (`plat_readonly`, or the DOS read-only attribute on that
+      folder) cannot take that file. Before any write, ask for a
+      folder with the existing folder picker (`ui_pick_folder`).
+      The extract folder still uses the archive name without
+      `.ZIP`, and the zip still uses the first item's 8.3 stem.
+      Only the parent changes. Cancel writes nothing. A hard disk
+      that is writable keeps the current location and does not
+      ask. A chosen folder that is also read-only asks again and
+      does not start the write.
+
+- [ ] **About shows physical memory and memory used by the program.**
+      `draw_about` (`src/app/about.c`) prints Used, Free, and
+      Total from `plat_mem_info`. On DOS, Free is
+      `_go32_dpmi_remaining_physical_memory` and Used is the sum
+      of `__djgpp_memory_handle_size` (`plat_app_bytes` in
+      `src/platform/plat_dos.c`). That sum includes the stub, the
+      stack, and sbrk blocks `free()` does not return. Total adds
+      those blocks to the physical bytes still free, so the three
+      lines are not "physical memory available" and "memory this
+      program is using". On Linux the same function sets total to
+      `plat_mem_remaining()/1024` and unused to half of that.
+      Replace those three lines with two. Physical memory
+      available is a call to `_go32_dpmi_remaining_physical_memory`
+      made as early as `plat_init` can, before the heap grows,
+      and kept for the whole run. Memory used by DOS Finder is
+      how far this program's heap has grown since that same
+      point: record `sbrk(0)` there and subtract it from a later
+      `sbrk(0)`. A later
+      `_go32_dpmi_remaining_physical_memory` can also be subtracted
+      from the early value when that result is smaller; other
+      programs can take physical pages, so the sbrk difference is
+      the figure for this program. When the early snapshot is
+      missing, `_go32_dpmi_get_free_memory_information`
+      (`available_physical_pages` and `total_physical_pages`,
+      4096 bytes a page) fills the physical line. A field of -1
+      is absent. Do not depend on `__dpmi_get_memory_information`
+      (DPMI 1.0, AX=050Bh). `_go32_dpmi_remaining_virtual_memory`
+      is virtual memory, not this line. The symbol is
+      `_go32_dpmi_remaining_physical_memory`. On Linux read the
+      host's physical total and this process's size, and drop
+      the half-of-remaining stand-in. The license button stays
+      one row under the last line (`about_btn_geom` is fixed at
+      cy+152 today). `UI_ABOUT_H` grows with the new lines.
+
+- [ ] **Lock glyph on a read-only folder or drive.** Draw a lock
+      beside a folder icon or a drive icon that cannot be
+      written. The art is `gfx/glyphs/lock.png`, baked by
+      `scripts/png2glyph.py` into `build/gen/glyphs_data.h` the
+      same way as `df.png`, `check.png`, and `down.png`.
+      Replacing the PNG and rebuilding changes it. A selected
+      icon inverts the lock the way those glyphs invert.
+      A CD-ROM drive (`PLAT_DRIVE_CDROM`) is read-only. A folder
+      is read-only when its DOS attribute has `PLAT_ATTR_RDONLY`
+      (0x01), or when it sits on a CD-ROM. Folder listings
+      (`src/fs/folder.c`) keep `FS_ATTR_DIR` (0x10) and drop the
+      other attribute bits from `ff.ff_attrib`. Keep the
+      read-only bit on `FolderEntry.attr`. On Linux the stat
+      already done for that entry sets the same bit when the
+      directory is not writable. Draw it on the desktop
+      (`src/app/desktop.c`) and in a folder window, icon view
+      and list view (`src/app/folder_view.c`). It sits at the
+      lower right of the icon, so the icon grid stays the same
+      size. A read-only file that is not a folder or a drive
+      has no lock.
+
+- [ ] **DOS version on About.** Add a line on the About window
+      (`draw_about` in `src/app/about.c`). On DOS it is
+      `_get_dos_version` from `<dos.h>`. Call it with a nonzero
+      argument so the true version is shown. The low byte is the
+      major version and the high byte is the minor, printed as
+      `6.22`. On Linux the line says there is no DOS. The
+      license button stays one row under the last line, and
+      `UI_ABOUT_H` grows to fit.
+
+- [ ] **CPU on About.** Add a line on the About window for the
+      processor running the program. On DOS call
+      `__dpmi_get_version` (`<dpmi.h>`, Int 31h AX=0400h).
+      `__dpmi_version_ret.cpu` is 2 for an 80286, 3 for an
+      80386, 4 for an 80486, and 5 for a Pentium. Show those
+      names. A higher value is still a processor type; show
+      the number. On Linux use the model name from
+      `/proc/cpuinfo`, cut to the About column. If that read
+      fails, leave the line out. The license button stays one
+      row under the last line.
+
+- [ ] **Open a picture from inside a zip.** `editor_open_path`
+      (`src/editor/editor.c`) alerts "DOS Finder cannot open a
+      picture from inside a zip archive." and returns when
+      `fs_zip_is_inside` and `fs_is_image_name`. Extract that
+      one entry to a temp file and open the temp with
+      `picture_open_path`. The picture loader picks the format
+      from the extension, so the temp name keeps the picture's
+      8.3 extension (`.JPG`, `.BMP`, and the rest). `make_temp`
+      in `src/fs/zipfs.c` uses `C:/~Z#####.TMP`, which is not a
+      picture name. Use the session password already kept for
+      that archive. A 16-color screen still alerts "Pictures
+      need 256 colors or more." and does not extract. Closing
+      the picture window deletes the temp. The viewer does not
+      write the entry back. Opening the same zip entry again
+      raises that window. A failed extract alerts with the zip
+      error, leaves no picture window, and leaves no temp file.
+      A picture that is not inside a zip is unchanged.
+      `PIC_MAX_OPEN` still applies.
+
+- [ ] **Image group on Get Info.** File → Image information
+      (`picture_show_info` in `src/picture/picture.c`) is an OK
+      alert: name, Kind Picture, size, pixel size, and the
+      folder. Get Info (`draw_info` in `src/app/info.c`) shows
+      Kind, Size, Where, Created, Modified, then a File
+      attributes group. It has no image fields. Under that
+      group, a picture gets an Image group with the same frame
+      (the title sits on the top edge). The first row is the
+      source pixel size, width × height. The Info window is
+      400×276 (`UI_INFO_W`, `UI_INFO_H`). The attributes group
+      starts at `INFO_GROUP_Y` (176) and is `INFO_GROUP_H` (62)
+      tall. The Image group sits under it, and the window grows
+      by that much. A file that is not a picture stays 276 px
+      and has no Image group. A volume still hides File
+      attributes and has no Image group. File → Image
+      information opens this Info window for the picture's
+      path. An Info window already open on that path is raised.
+      The picture window stays open. Dimensions for a picture
+      that is not already open come from the file header (BMP,
+      PCX, GIF, PNG, TGA, JPEG), not from a decoded buffer. A
+      header that cannot be read shows "—" and Get Info still
+      opens.
+
+- [ ] **Color depth on the Image group.** When the file header
+      says how deep the picture is, the Image group has a
+      second row. PCX has `bpp` and planes, TGA has `bpp`, BMP
+      has `biBitCount`, PNG has bit depth and color type, GIF
+      is a palette of at most 8 bits, and JPEG is 8 bits per
+      channel, gray or color. Show that as "8-bit", "24-bit",
+      "32-bit", or "8-bit, palette". The decoded buffer is
+      32-bit RGBA in memory; the row is the file's depth.
+      A header that does not say is "—". Get Info still opens.
+
+- [ ] **Remember open windows.** On quit, save the open windows.
+      On the next launch, after the desktop is ready and before
+      the boot screen goes away, open them again. Finder
+      Settings, in the Desktop group, has a checkbox **Remember
+      open windows**. It starts unchecked, so a quit writes
+      nothing until the user turns it on. OK and Apply save the
+      choice. Cancel, the close box, and Esc put the saved
+      choice back. Tab reaches it after Show window while
+      dragging. The choice and the window list go in `FINDER.WIN`
+      beside the program, the same directory as `FINDER.INI`
+      (`plat_install_dir`). `FINDER.INI` gains no key for this.
+      The file is 8.3. Quit with the box checked rewrites the
+      list from the windows still open. Quit with it unchecked
+      does not restore those windows on the next launch.
+      Save folder, document, and picture windows: path, position,
+      and size. A folder also saves view and sort. A picture
+      also saves its scale. About, Info, Settings, the license
+      window, and the progress dialog are not saved. The front
+      window comes back in front. A path that is gone is skipped.
+      A picture is skipped when the screen has fewer than 256
+      colors. A picture inside a zip opens by the temp-file rule
+      above. A saved position that falls off the screen after a
+      mode change is moved back on.
+
+- [ ] **A sixth picture can replace the oldest one.** At most 5
+      picture windows may be open (`PIC_MAX_OPEN` in
+      `src/picture/picture.c`). A sixth open alerts "Only 5
+      pictures can be open." and does not load the file.
+      Opening a picture that is already open still raises that
+      window. When a new picture would pass the limit, ask with
+      Confirm. The question names the picture that was opened
+      first among the ones still open, and it offers to close
+      that window and open the file the user chose. Cancel
+      closes nothing and opens nothing. OK uses the picture
+      close path, so the buffer is freed, then opens the chosen
+      file. Previous and Next still replace the picture in the
+      same window and do not ask.
