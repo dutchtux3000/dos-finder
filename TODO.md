@@ -898,7 +898,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       fails, leave the line out. The license button stays one
       row under the last line.
 
-- [ ] **Open a picture from inside a zip.** `editor_open_path`
+- [x] **Open a picture from inside a zip.** `editor_open_path`
       (`src/editor/editor.c`) alerts "DOS Finder cannot open a
       picture from inside a zip archive." and returns when
       `fs_zip_is_inside` and `fs_is_image_name`. Extract that

@@ -1529,6 +1529,260 @@ test_compress(void)
            && strcmp(text, "old") == 0, "encrypted merge keeps the old entry");
 }
 
+static int
+has_ext(const char *path, const char *ext)
+{
+    size_t np, ne;
+
+    if (path == NULL || ext == NULL) {
+        return 0;
+    }
+    np = strlen(path);
+    ne = strlen(ext);
+    if (np < ne) {
+        return 0;
+    }
+    return name_eq(path + (np - ne), ext);
+}
+
+static void
+remove_logical(const char *logical)
+{
+    char host[PLAT_PATH_N];
+
+    if (logical == NULL || logical[0] == '\0') {
+        return;
+    }
+    if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
+        return;
+    }
+    unlink(host);
+}
+
+static void
+remove_dir(const char *logical)
+{
+    char host[PLAT_PATH_N];
+
+    if (logical == NULL || logical[0] == '\0') {
+        return;
+    }
+    if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
+        return;
+    }
+    rmdir(host);
+}
+
+/* path is dir/~Z#####.ext */
+static int
+spilled_in(const char *path, const char *dir)
+{
+    char prefix[FS_PATH_N];
+    size_t n;
+
+    if (path == NULL || dir == NULL) {
+        return 0;
+    }
+    if (fs_join(prefix, (int)sizeof(prefix), dir, "~Z") != 0) {
+        return 0;
+    }
+    n = strlen(prefix);
+    if (strncmp(path, prefix, n) != 0) {
+        return 0;
+    }
+    return path[n] >= '0' && path[n] <= '9';
+}
+
+static void
+clear_temp_env(void)
+{
+    unsetenv("TEMP");
+    unsetenv("TMP");
+}
+
+static int
+touch_rel(const char *path)
+{
+    FILE *fp;
+
+    fp = fopen(path, "wb");
+    if (fp == NULL) {
+        return -1;
+    }
+    fclose(fp);
+    return 0;
+}
+
+static void
+test_picture_temp(void)
+{
+    unsigned char *before;
+    char temp[FS_PATH_N];
+    char temp2[FS_PATH_N];
+    char text[32];
+    long nbefore;
+
+    before = NULL;
+    nbefore = 0;
+    temp[0] = '\0';
+    temp2[0] = '\0';
+    clear_temp_env();
+    expect(zip_new("C:/PICS.ZIP", NULL) == 0, "create PICS.ZIP");
+    expect(zip_add("C:/PICS.ZIP", NULL, "SHOT.BMP", "bmp-bytes") == 0,
+           "add SHOT.BMP");
+    expect(zip_add("C:/PICS.ZIP", NULL, "dir/ICON.PCX", "pcx-bytes") == 0,
+           "add ICON.PCX");
+    expect(zip_add("C:/PICS.ZIP", NULL, "PHOTO.JPEG", "jpeg-bytes") == 0,
+           "add PHOTO.JPEG");
+    expect(slurp("C:/PICS.ZIP", &before, &nbefore) == 0, "read PICS.ZIP");
+
+    temp[0] = 'x';
+    expect(fs_zip_extract_temp("C:/PICS.ZIP/NO.BMP", temp, (int)sizeof(temp))
+           == ENOENT, "missing picture is not extracted");
+    expect(temp[0] == '\0', "missing picture leaves no temp path");
+    expect(fs_exists("C:/~Z00000.BMP") == 0, "missing picture leaves no temp file");
+    expect(fs_is_dir("C:/TEMP") == 0, "a missing picture does not create TEMP");
+
+    temp[0] = 'x';
+    expect(fs_zip_extract_temp("C:/PICS.ZIP/dir", temp, (int)sizeof(temp))
+           == EISDIR, "a folder is not spilled");
+    expect(temp[0] == '\0', "a folder leaves no temp path");
+    expect(fs_is_dir("C:/TEMP") == 0, "a folder does not create TEMP");
+
+    make_dir("D:/");
+    make_dir("D:/TEMP");
+    expect(fs_is_dir("D:/TEMP") == 1, "D:/TEMP exists");
+    expect(fs_zip_extract_temp("C:/PICS.ZIP/SHOT.BMP", temp, (int)sizeof(temp))
+           == 0, "extract SHOT.BMP");
+    expect(has_ext(temp, ".BMP") == 1 && spilled_in(temp, "D:/TEMP"),
+           "existing hard-disk TEMP is used");
+    expect(fs_is_dir("C:/TEMP") == 0, "install TEMP is not created when one exists");
+    expect(read_file(temp, text, (int)sizeof(text)) == 9
+           && strcmp(text, "bmp-bytes") == 0, "temp matches the entry");
+    expect(fs_zip_extract_temp("C:/PICS.ZIP/SHOT.BMP", temp2, (int)sizeof(temp2))
+           == 0, "second extract gets another temp");
+    expect(strcmp(temp, temp2) != 0 && has_ext(temp2, ".BMP") == 1
+           && spilled_in(temp2, "D:/TEMP"),
+           "temps do not share a name");
+    remove_logical(temp);
+    remove_logical(temp2);
+    remove_dir("D:/TEMP");
+
+    make_dir("A:/");
+    make_dir("A:/TEMP");
+    expect(plat_drive_kind('A') == PLAT_DRIVE_FLOPPY, "A is a floppy");
+    temp[0] = '\0';
+    expect(fs_zip_extract_temp("C:/PICS.ZIP/PHOTO.JPEG", temp, (int)sizeof(temp))
+           == 0, "extract PHOTO.JPEG");
+    expect(has_ext(temp, ".JPG") == 1 && has_ext(temp, ".JPEG") == 0
+           && spilled_in(temp, "C:/TEMP"),
+           "hard-disk install gets a TEMP folder");
+    expect(spilled_in(temp, "A:/TEMP") == 0, "floppy TEMP is not used");
+    expect(read_file(temp, text, (int)sizeof(text)) == 10
+           && strcmp(text, "jpeg-bytes") == 0, "jpeg temp matches");
+    remove_logical(temp);
+
+    make_dir("D:/TEMP");
+    temp[0] = '\0';
+    expect(fs_zip_extract_temp("C:/PICS.ZIP/dir/ICON.PCX", temp, (int)sizeof(temp))
+           == 0, "extract nested ICON.PCX");
+    expect(has_ext(temp, ".PCX") == 1 && spilled_in(temp, "C:/TEMP"),
+           "C:/TEMP wins over another hard disk");
+    expect(read_file(temp, text, (int)sizeof(text)) == 9
+           && strcmp(text, "pcx-bytes") == 0, "pcx temp matches");
+    remove_logical(temp);
+    remove_dir("D:/TEMP");
+
+    make_dir("D:/HOLD");
+    expect(setenv("TEMP", "D:\\HOLD", 1) == 0, "set TEMP");
+    temp[0] = '\0';
+    expect(fs_zip_extract_temp("C:/PICS.ZIP/SHOT.BMP", temp, (int)sizeof(temp))
+           == 0, "extract into TEMP");
+    expect(spilled_in(temp, "D:/HOLD") && has_ext(temp, ".BMP"),
+           "TEMP env names the folder");
+    remove_logical(temp);
+    clear_temp_env();
+
+    expect(setenv("TEMP", "/tmp", 1) == 0, "set Unix TEMP");
+    expect(setenv("TMP", "D:/HOLD", 1) == 0, "set TMP");
+    temp[0] = '\0';
+    expect(fs_zip_extract_temp("C:/PICS.ZIP/PHOTO.JPEG", temp, (int)sizeof(temp))
+           == 0, "extract into TMP");
+    expect(spilled_in(temp, "D:/HOLD") && has_ext(temp, ".JPG"),
+           "a Unix TEMP is ignored and TMP is used");
+    remove_logical(temp);
+    clear_temp_env();
+    remove_dir("D:/HOLD");
+
+    expect(setenv("TEMP", "A:/TEMP", 1) == 0, "set floppy TEMP");
+    temp[0] = '\0';
+    expect(fs_zip_extract_temp("C:/PICS.ZIP/dir/ICON.PCX", temp, (int)sizeof(temp))
+           == 0, "extract past a floppy TEMP");
+    expect(spilled_in(temp, "C:/TEMP") && spilled_in(temp, "A:/TEMP") == 0,
+           "TEMP on a floppy is ignored");
+    remove_logical(temp);
+    clear_temp_env();
+
+    remove_dir("C:/TEMP");
+    write_file("C:/TEMP", "x", 1);
+    expect(fs_is_dir("C:/TEMP") == 0 && fs_exists("C:/TEMP") == 1,
+           "TEMP is a file");
+    temp[0] = '\0';
+    expect(fs_zip_extract_temp("C:/PICS.ZIP/SHOT.BMP", temp, (int)sizeof(temp))
+           == 0, "extract when TEMP cannot be created");
+    expect(spilled_in(temp, "C:/") && has_ext(temp, ".BMP")
+           && spilled_in(temp, "C:/TEMP") == 0,
+           "a blocked TEMP falls back to C:/");
+    expect(fs_exists("C:/TEMP") == 1 && fs_is_dir("C:/TEMP") == 0,
+           "the TEMP file is left in place");
+    remove_logical(temp);
+    remove_logical("C:/TEMP");
+
+    expect(touch_rel("dosroot/C.CD") == 0, "mark C as CD-ROM");
+    expect(plat_drive_kind('C') == PLAT_DRIVE_CDROM, "C is a CD-ROM");
+    temp[0] = '\0';
+    expect(fs_zip_extract_temp("C:/PICS.ZIP/PHOTO.JPEG", temp, (int)sizeof(temp))
+           == 0, "extract when install is not a hard disk");
+    expect(spilled_in(temp, "C:/") && has_ext(temp, ".JPG")
+           && fs_is_dir("C:/TEMP") == 0,
+           "CD-ROM install puts the file in C:/");
+    remove_logical(temp);
+    unlink("dosroot/C.CD");
+    expect(plat_drive_kind('C') == PLAT_DRIVE_HARD, "C is a hard disk again");
+
+    expect(file_same("C:/PICS.ZIP", before, nbefore) == 1,
+           "picture extract leaves the zip bytes");
+    free(before);
+    before = NULL;
+
+    expect(zip_new("C:/SECPIC.ZIP", "secret") == 0, "create encrypted pictures");
+    expect(zip_add("C:/SECPIC.ZIP", "secret", "LOCK.GIF", "gif-bytes") == 0,
+           "add LOCK.GIF");
+    expect(slurp("C:/SECPIC.ZIP", &before, &nbefore) == 0, "read locked zip");
+    temp[0] = 'x';
+    expect(fs_zip_extract_temp("C:/SECPIC.ZIP/LOCK.GIF", temp, (int)sizeof(temp))
+           == FS_ERR_ZIPPASS, "locked picture needs the session password");
+    expect(temp[0] == '\0', "locked picture leaves no temp path");
+    expect(fs_exists("C:/~Z00000.GIF") == 0, "locked picture leaves no C: file");
+    expect(fs_exists("C:/TEMP/~Z00000.GIF") == 0,
+           "locked picture leaves no TEMP file");
+    expect(fs_is_dir("C:/TEMP") == 0, "a locked picture does not create TEMP");
+    expect(file_same("C:/SECPIC.ZIP", before, nbefore) == 1,
+           "a refused picture extract leaves the zip");
+    fs_zip_set_password("C:/SECPIC.ZIP", "secret");
+    expect(fs_zip_extract_temp("C:/SECPIC.ZIP/LOCK.GIF", temp, (int)sizeof(temp))
+           == 0, "session password extracts the picture");
+    expect(has_ext(temp, ".GIF") == 1 && spilled_in(temp, "C:/TEMP"),
+           "locked temp keeps .GIF in TEMP");
+    expect(read_file(temp, text, (int)sizeof(text)) == 9
+           && strcmp(text, "gif-bytes") == 0, "locked temp matches");
+    expect(file_same("C:/SECPIC.ZIP", before, nbefore) == 1,
+           "password extract leaves the zip");
+    free(before);
+    remove_logical(temp);
+    clear_temp_env();
+}
+
 int
 main(void)
 {
@@ -1564,6 +1818,7 @@ main(void)
     test_password();
     test_aes_seek_symlink_case();
     test_implode(repo);
+    test_picture_temp();
 
     if (g_fail) {
         fprintf(stderr, "zip tests failed\n");

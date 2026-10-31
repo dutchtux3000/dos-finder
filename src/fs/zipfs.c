@@ -1156,15 +1156,239 @@ ensure_dest_dir(const char *logical)
     return map_io(st);
 }
 
+/* Last component's extension, including the dot. .JPEG becomes .JPG:
+ * a four-character extension is not an 8.3 name, and the picture loader
+ * treats .JPG as the same format. No usable extension leaves ext empty. */
+static void
+ext_of(const char *name, char *ext, int n)
+{
+    const char *base, *slash, *dot;
+
+    if (ext == NULL || n < 2) {
+        return;
+    }
+    ext[0] = '\0';
+    if (name == NULL || name[0] == '\0') {
+        return;
+    }
+    base = name;
+    slash = strrchr(name, '/');
+    if (slash != NULL && slash[1] != '\0') {
+        base = slash + 1;
+    }
+    dot = strrchr(base, '.');
+    if (dot == NULL || dot == base || dot[1] == '\0') {
+        return;
+    }
+    if (plat_pathcasecmp(dot, ".JPEG") == 0) {
+        if (n < 5) {
+            return;
+        }
+        memcpy(ext, ".JPG", 5);
+        return;
+    }
+    if ((int)strlen(dot) > 4) {
+        return;
+    }
+    strncpy(ext, dot, (size_t)n - 1);
+    ext[n - 1] = '\0';
+}
+
+/* TEMP or TMP from the environment, when it is a DOS directory path.
+ * A Unix path has no drive letter and is ignored. The drive letter is
+ * uppercased and '\' becomes '/'. */
 static int
-make_temp(char *logical, int n, char *host, int hn)
+env_dos_dir(const char *key, char *out, int n)
+{
+    const char *env;
+    int i, len;
+
+    if (out == NULL || n < 4 || key == NULL) {
+        return 0;
+    }
+    out[0] = '\0';
+    env = getenv(key);
+    if (env == NULL || env[0] == '\0') {
+        return 0;
+    }
+    if (!isalpha((unsigned char)env[0]) || env[1] != ':') {
+        return 0;
+    }
+    if (env[2] != '/' && env[2] != '\\') {
+        return 0;
+    }
+    len = (int)strlen(env);
+    if (len >= n) {
+        return 0;
+    }
+    for (i = 0; i < len; i++) {
+        out[i] = (env[i] == '\\') ? '/' : env[i];
+    }
+    out[len] = '\0';
+    out[0] = (char)toupper((unsigned char)out[0]);
+    while (len > 3 && out[len - 1] == '/') {
+        len--;
+        out[len] = '\0';
+    }
+    return 1;
+}
+
+/* A real hard-disk directory, not a folder inside a zip.
+ * Floppy and CD-ROM are rejected before any stat. */
+static int
+usable_temp_dir(const char *dir)
+{
+    if (dir == NULL || dir[1] != ':') {
+        return 0;
+    }
+    if (plat_drive_kind((unsigned char)dir[0]) != PLAT_DRIVE_HARD) {
+        return 0;
+    }
+    if (!fs_is_dir(dir)) {
+        return 0;
+    }
+    if (fs_zip_is_inside(dir)) {
+        return 0;
+    }
+    return 1;
+}
+
+static int
+found_env_temp(char *dir, int n)
+{
+    char got[FS_PATH_N];
+
+    if (env_dos_dir("TEMP", got, (int)sizeof(got)) && usable_temp_dir(got)) {
+        if ((int)strlen(got) < n) {
+            memcpy(dir, got, strlen(got) + 1);
+            return 1;
+        }
+    }
+    if (env_dos_dir("TMP", got, (int)sizeof(got)) && usable_temp_dir(got)) {
+        if ((int)strlen(got) < n) {
+            memcpy(dir, got, strlen(got) + 1);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* letter:/TEMP when that drive is a hard disk and the folder is there. */
+static int
+drive_temp(char *dir, int n, int letter)
+{
+    char root[4];
+
+    letter = toupper((unsigned char)letter);
+    if (letter < 'A' || letter > 'Z') {
+        return 0;
+    }
+    if (plat_drive_kind(letter) != PLAT_DRIVE_HARD) {
+        return 0;
+    }
+    root[0] = (char)letter;
+    root[1] = ':';
+    root[2] = '/';
+    root[3] = '\0';
+    if (fs_join(dir, n, root, "TEMP") != 0) {
+        return 0;
+    }
+    return usable_temp_dir(dir);
+}
+
+static int
+found_drive_temp(char *dir, int n)
+{
+    char letters[26];
+    int i, count;
+
+    if (drive_temp(dir, n, 'C')) {
+        return 1;
+    }
+    count = plat_list_drives(letters, (int)sizeof(letters));
+    for (i = 0; i < count; i++) {
+        if (toupper((unsigned char)letters[i]) == 'C') {
+            continue;
+        }
+        if (drive_temp(dir, n, letters[i])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Create TEMP under the install directory. Only a hard disk. */
+static int
+made_install_temp(char *dir, int n)
+{
+    char install[FS_PATH_N];
+    int e;
+
+    if (plat_install_dir(install, (int)sizeof(install)) != 0) {
+        return 0;
+    }
+    if (install[1] != ':') {
+        return 0;
+    }
+    if (plat_drive_kind((unsigned char)install[0]) != PLAT_DRIVE_HARD) {
+        return 0;
+    }
+    if (fs_zip_is_inside(install)) {
+        return 0;
+    }
+    if (fs_join(dir, n, install, "TEMP") != 0) {
+        return 0;
+    }
+    if (usable_temp_dir(dir)) {
+        return 1;
+    }
+    e = fs_mkdir(install, "TEMP");
+    if (e != 0) {
+        return 0;
+    }
+    return usable_temp_dir(dir);
+}
+
+/* Picture spill directory. Scratch zips from copy and compress stay on C:/.
+ * Find a temp folder, else create TEMP in the install directory when that
+ * drive is a hard disk, else C:/. */
+static void
+picture_temp_dir(char *dir, int n)
+{
+    if (dir == NULL || n < 4) {
+        return;
+    }
+    if (found_env_temp(dir, n)) {
+        return;
+    }
+    if (found_drive_temp(dir, n)) {
+        return;
+    }
+    if (made_install_temp(dir, n)) {
+        return;
+    }
+    dir[0] = 'C';
+    dir[1] = ':';
+    dir[2] = '/';
+    dir[3] = '\0';
+}
+
+static int
+make_temp_in(const char *dir, char *logical, int n, char *host, int hn,
+             const char *ext)
 {
     int i;
     char name[16];
 
+    if (dir == NULL || dir[0] == '\0') {
+        dir = "C:/";
+    }
+    if (ext == NULL || ext[0] != '.' || (int)strlen(ext) > 4) {
+        ext = ".TMP";
+    }
     for (i = 0; i < 1000; i++) {
-        sprintf(name, "~Z%05d.TMP", i);
-        if (fs_join(logical, n, "C:/", name) != 0) {
+        sprintf(name, "~Z%05d%s", i, ext);
+        if (fs_join(logical, n, dir, name) != 0) {
             return -1;
         }
         if (fs_exists(logical)) {
@@ -1176,6 +1400,72 @@ make_temp(char *logical, int n, char *host, int hn)
         return 0;
     }
     return EEXIST;
+}
+
+static int
+make_temp(char *logical, int n, char *host, int hn)
+{
+    return make_temp_in("C:/", logical, n, host, hn, ".TMP");
+}
+
+int
+fs_zip_extract_temp(const char *logical, char *out, int n)
+{
+    struct Arch a;
+    struct Hit hit;
+    char tmp_l[FS_PATH_N], tmp_h[PLAT_PATH_N];
+    char place[FS_PATH_N];
+    char ext[8];
+    int e, st;
+
+    if (out != NULL && n > 0) {
+        out[0] = '\0';
+    }
+    if (logical == NULL || logical[0] == '\0' || out == NULL || n < 2) {
+        return EINVAL;
+    }
+    e = open_arch(logical, &a);
+    if (e != 0) {
+        return e;
+    }
+    if (a.inner[0] == '\0') {
+        return EISDIR;
+    }
+    e = lookup_hit(&a, &hit);
+    if (e != 0) {
+        return e;
+    }
+    if (!hit.found) {
+        return ENOENT;
+    }
+    if (hit.is_dir) {
+        return EISDIR;
+    }
+    if (hit.full[0] == '\0') {
+        strncpy(hit.full, a.inner, sizeof(hit.full) - 1);
+        hit.full[sizeof(hit.full) - 1] = '\0';
+    }
+    ext_of(hit.full, ext, (int)sizeof(ext));
+    if (ext[0] == '\0') {
+        ext_of(logical, ext, (int)sizeof(ext));
+    }
+    picture_temp_dir(place, (int)sizeof(place));
+    e = make_temp_in(place, tmp_l, (int)sizeof(tmp_l), tmp_h,
+                     (int)sizeof(tmp_h), ext);
+    if (e != 0) {
+        return e < 0 ? FS_ERR_BADNAME : e;
+    }
+    st = zipio_extract(a.host, a.pass, hit.full, tmp_h);
+    if (st != ZIPIO_OK) {
+        unlink(tmp_h);
+        return map_io(st);
+    }
+    if ((int)strlen(tmp_l) >= n) {
+        unlink(tmp_h);
+        return ENAMETOOLONG;
+    }
+    memcpy(out, tmp_l, (size_t)strlen(tmp_l) + 1);
+    return 0;
 }
 
 static int

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <mgrxkeys.h>
 #include "picture/picture.h"
 #include "picture/picload.h"
@@ -45,6 +46,9 @@ typedef struct {
 
 typedef struct {
     char path[UI_PATH_N];
+    /* Zip entry spilled to a temp file. Empty when path is the file
+     * itself. Close deletes it. The viewer does not write the entry back. */
+    char temp[UI_PATH_N];
     int w, h;
     int palette;
     /* PIC_ZOOM_HALF, FULL, DOUBLE, FILL, or FIT. New pictures start at full. */
@@ -188,16 +192,82 @@ cache_put(PicCache *c, unsigned long rgb, GrColor color)
 }
 
 static void
+discard_spill(const char *logical)
+{
+    char host[PLAT_PATH_N];
+
+    if (logical == NULL || logical[0] == '\0') {
+        return;
+    }
+    if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
+        return;
+    }
+    unlink(host);
+}
+
+static void
 picture_free(Picture *p, int release_colors)
 {
     if (p == NULL) {
         return;
     }
     (void)release_colors;
+    if (p->temp[0] != '\0') {
+        discard_spill(p->temp);
+        p->temp[0] = '\0';
+    }
     cache_release(&p->cache);
     pic_block_free(p->px);
     p->px = NULL;
     free(p);
+}
+
+static void
+copy_path(char *dst, int n, const char *src)
+{
+    int len;
+
+    if (dst == NULL || n < 2) {
+        return;
+    }
+    dst[0] = '\0';
+    if (src == NULL || src[0] == '\0') {
+        return;
+    }
+    len = (int)strlen(src);
+    if (len >= n) {
+        len = n - 1;
+    }
+    memcpy(dst, src, (size_t)len);
+    dst[len] = '\0';
+}
+
+/* logical is the path the user opened. temp is the spill, or empty. */
+static void
+bind_source(Picture *p, const char *logical, const char *temp)
+{
+    if (p == NULL) {
+        return;
+    }
+    if (logical != NULL && logical[0] != '\0') {
+        copy_path(p->path, (int)sizeof(p->path), logical);
+    }
+    p->temp[0] = '\0';
+    if (temp != NULL && temp[0] != '\0') {
+        copy_path(p->temp, (int)sizeof(p->temp), temp);
+    }
+}
+
+static const char *
+picture_file(const Picture *p)
+{
+    if (p == NULL) {
+        return "";
+    }
+    if (p->temp[0] != '\0') {
+        return p->temp;
+    }
+    return p->path;
 }
 
 static int
@@ -980,6 +1050,40 @@ attach_picture(Picture *p)
     return idx;
 }
 
+/* Color, an already-open entry, and PIC_MAX_OPEN are checked first,
+ * so those cases do not extract. */
+static int
+open_zip_picture(const char *logical)
+{
+    Picture *p;
+    char temp[FS_PATH_N];
+    int e, err, idx;
+
+    temp[0] = '\0';
+    ui_cursor_begin_wait();
+    e = fs_zip_extract_temp(logical, temp, (int)sizeof(temp));
+    if (e != 0) {
+        ui_cursor_end_wait();
+        ui_error(fs_err_text(e));
+        return -1;
+    }
+    p = NULL;
+    err = load_picture(temp, &p);
+    ui_cursor_end_wait();
+    if (err != 0 || p == NULL) {
+        discard_spill(temp);
+        alert_err(err != 0 ? err : 2);
+        return -1;
+    }
+    bind_source(p, logical, temp);
+    idx = attach_picture(p);
+    if (idx < 0) {
+        picture_free(p, 1);
+        return -1;
+    }
+    return idx;
+}
+
 int
 picture_open_path(const char *logical)
 {
@@ -1003,6 +1107,9 @@ picture_open_path(const char *logical)
         sprintf(msg, "Only %d pictures can be open.", PIC_MAX_OPEN);
         ui_error(msg);
         return -1;
+    }
+    if (fs_zip_is_inside(logical)) {
+        return open_zip_picture(logical);
     }
     ui_cursor_begin_wait();
     err = load_picture(logical, &p);
@@ -1058,6 +1165,8 @@ picture_rebind(void)
     Picture *p, *fresh;
     int i, any, err, told, zoom;
     char path[UI_PATH_N];
+    char spill[UI_PATH_N];
+    const char *load_from;
 
     /* The mode reset already dropped the writable picture cells. */
     g_ncells = 0;
@@ -1098,18 +1207,29 @@ picture_rebind(void)
         zoom = p->zoom;
         strncpy(path, p->path, sizeof(path) - 1);
         path[sizeof(path) - 1] = '\0';
+        strncpy(spill, p->temp, sizeof(spill) - 1);
+        spill[sizeof(spill) - 1] = '\0';
+        /* Keep the spill file. picture_free deletes p->temp. */
+        p->temp[0] = '\0';
         /* The mode reset already dropped these palette slots. */
         picture_free(p, 0);
         w->model = NULL;
         fresh = NULL;
-        err = load_picture(path, &fresh);
+        load_from = spill[0] != '\0' ? spill : path;
+        err = load_picture(load_from, &fresh);
         if (err != 0 || fresh == NULL) {
+            if (spill[0] != '\0') {
+                discard_spill(spill);
+            }
             w->close_query = NULL;
             ui_window_destroy(i);
             if (!told) {
                 told = err != 0 ? err : 2;
             }
             continue;
+        }
+        if (spill[0] != '\0') {
+            bind_source(fresh, path, spill);
         }
         fresh->zoom = zoom;
         w->model = fresh;
@@ -1334,34 +1454,76 @@ place_loaded(UiWindow *w, Picture *fresh, int zoom)
     ui_invalidate_window(w);
 }
 
-/* 0 when the new picture is showing. On failure the old picture stays
- * when it can be put back. */
+/* 0 when the new picture is showing. 1-5 are picture errors.
+ * A negative value is a zip errno. The old picture stays on that failure. */
 static int
 swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
 {
     Picture *fresh;
-    int err, back;
+    Picture *old;
+    char temp[FS_PATH_N];
+    char oldtemp[FS_PATH_N];
+    const char *load_from;
+    int err, back, spilled, ziperr, kept;
 
     fresh = NULL;
-    err = load_picture(logical, &fresh);
-    if (err == 5 && w->model != NULL) {
-        picture_free((Picture *)w->model, 1);
+    temp[0] = '\0';
+    oldtemp[0] = '\0';
+    spilled = 0;
+    kept = 0;
+    load_from = logical;
+    old = (Picture *)w->model;
+    if (old != NULL && old->temp[0] != '\0') {
+        strncpy(oldtemp, old->temp, sizeof(oldtemp) - 1);
+        oldtemp[sizeof(oldtemp) - 1] = '\0';
+    }
+    if (fs_zip_is_inside(logical)) {
+        ziperr = fs_zip_extract_temp(logical, temp, (int)sizeof(temp));
+        if (ziperr != 0) {
+            return -ziperr;
+        }
+        spilled = 1;
+        load_from = temp;
+    }
+    err = load_picture(load_from, &fresh);
+    if (err == 5 && old != NULL) {
+        /* Free the palette. Keep the old spill until the new picture loads. */
+        old->temp[0] = '\0';
+        picture_free(old, 1);
         w->model = NULL;
+        kept = 1;
         fresh = NULL;
-        err = load_picture(logical, &fresh);
+        err = load_picture(load_from, &fresh);
         if (err != 0 || fresh == NULL) {
+            if (spilled) {
+                discard_spill(temp);
+            }
             fresh = NULL;
-            back = load_picture(oldpath, &fresh);
+            back = load_picture(oldtemp[0] != '\0' ? oldtemp : oldpath, &fresh);
             if (back == 0 && fresh != NULL) {
+                if (oldtemp[0] != '\0') {
+                    bind_source(fresh, oldpath, oldtemp);
+                }
                 place_loaded(w, fresh, zoom);
+            } else if (oldtemp[0] != '\0') {
+                discard_spill(oldtemp);
             }
             return err != 0 ? err : 2;
         }
     } else if (err != 0 || fresh == NULL) {
+        if (spilled) {
+            discard_spill(temp);
+        }
         return err != 0 ? err : 2;
     } else if (w->model != NULL) {
         picture_free((Picture *)w->model, 1);
         w->model = NULL;
+    }
+    if (spilled) {
+        bind_source(fresh, logical, temp);
+    }
+    if (kept && oldtemp[0] != '\0') {
+        discard_spill(oldtemp);
     }
     place_loaded(w, fresh, zoom);
     return 0;
@@ -1455,7 +1617,9 @@ picture_step(int dir)
     oldpath[sizeof(oldpath) - 1] = '\0';
     err = swap_picture(w, next, zoom, oldpath);
     ui_cursor_end_wait();
-    if (err != 0) {
+    if (err < 0) {
+        ui_error(fs_err_text(-err));
+    } else if (err != 0) {
         alert_err(err);
     }
 }
@@ -1485,6 +1649,7 @@ picture_show_info(void)
     char where[FS_PATH_N];
     char fitted[48];
     char host[PLAT_PATH_N];
+    const char *file;
     struct stat st;
 
     p = front_picture(NULL);
@@ -1494,7 +1659,8 @@ picture_show_info(void)
     }
     fs_basename(p->path, name, (int)sizeof(name));
     strcpy(sizeb, "-");
-    if (plat_host_path(p->path, host, (int)sizeof(host)) == 0
+    file = picture_file(p);
+    if (plat_host_path(file, host, (int)sizeof(host)) == 0
         && stat(host, &st) == 0 && st.st_size >= 0) {
         fs_format_size((unsigned long)st.st_size, sizeb, (int)sizeof(sizeb));
     }

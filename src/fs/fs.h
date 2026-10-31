@@ -197,6 +197,13 @@ int  fs_zip_copy(char *const *srcs, int nsrc, const char *dest_dir,
  * entry there. The archive file stays. An existing directory is reused.
  * An existing file of that name is EEXIST and nothing is written. */
 int  fs_zip_extract(const char *archive, const char *dest_dir, FsHooks *hk);
+/* Copy one entry out to ~Z#####.ext and leave the archive unchanged.
+ * The directory is an existing temp folder (TEMP, then TMP, then
+ * \TEMP on a hard disk, C: first). If none exists, TEMP is created
+ * in the install directory when that drive is a hard disk. Otherwise
+ * the file is placed in C:/. .JPEG is written as .JPG. *out is the
+ * logical path. A failure leaves no temp file and leaves *out empty. */
+int  fs_zip_extract_temp(const char *logical, char *out, int n);
 /* Zip path for src: the same folder, 8.3 stem plus .ZIP.
  * NOTES.TXT and a folder NOTES both name NOTES.ZIP. */
 int  fs_zip_compress_dest(const char *src, char *out, int n);
