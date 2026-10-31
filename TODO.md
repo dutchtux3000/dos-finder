@@ -986,3 +986,20 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       close path, so the buffer is freed, then opens the chosen
       file. Previous and Next still replace the picture in the
       same window and do not ask.
+
+- [ ] **Icon to list stays A–Z.** A new folder is icon view, sort
+      by name, ascending (`sort` 0, `sort_dir` 0 on `FolderModel`).
+      View → by Name, by Size, by Kind, and by Date call
+      `app_set_view` (`src/app/app.c`). When the column is already
+      the current sort, that function flips `sort_dir`. Name is
+      already the sort, so by Name from icon view turns A–Z into
+      Z–A. Leaving icon view for by Name, by Size, by Kind, or
+      by Date sets that column and keeps ascending (`sort_dir` 0),
+      then sorts. A–Z means name order for by Name, and the low
+      end of the column for size, kind, and date (small size, then
+      the same kind order `cmp_ent` already uses, then older
+      dates). Folders stay above files. Choosing the same column
+      again while the window is already a list, or clicking that
+      list header (`folder_event` in `src/app/folder_view.c`),
+      still reverses the direction. View → by Icon still only
+      changes the view.
