@@ -2,6 +2,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "picture/picload.h"
+#include "picture/picfmt.h"
+
+#ifndef PCD_EXAMPLE
+#define PCD_EXAMPLE "docs/references/formats/example.pcd"
+#endif
 
 static int g_fail;
 
@@ -490,6 +495,247 @@ test_stb(void)
     expect(rc == -1, "png is not jpeg");
 }
 
+static void
+test_names(void)
+{
+    expect(pic_fmt_from_name("C:/PHOTO.PCD") == PIC_FMT_PCD, "pcd path");
+    expect(pic_fmt_from_name("shot.pcd") == PIC_FMT_PCD, "pcd lower");
+    expect(pic_fmt_from_name("a.PCX") == PIC_FMT_PCX, "pcx name");
+    expect(pic_fmt_from_name("a.jpeg") == PIC_FMT_JPG, "jpeg name");
+    expect(pic_fmt_from_name("a.tga") == PIC_FMT_TGA, "tga name");
+    expect(pic_fmt_from_name("a.txt") == 0, "text is not a picture");
+    expect(pic_fmt_from_name("nopcd") == 0, "name without a dot");
+}
+
+static unsigned char *
+pcd_file(long *n)
+{
+    unsigned char *f;
+    long need;
+
+    need = 0x30000L + 589824L;
+    f = (unsigned char *)malloc((size_t)need);
+    if (f == NULL) {
+        return NULL;
+    }
+    memset(f, 0, (size_t)need);
+    memcpy(f + 2048, "PCD_IPI", 7);
+    *n = need;
+    return f;
+}
+
+static void
+expect_rgb(const unsigned char *px, int r, int g, int b, const char *msg)
+{
+    expect(px[0] == r && px[1] == g && px[2] == b && px[3] == 255, msg);
+}
+
+/* rotbyte is written to offset 0x0E02. off00, off20, and off01 are
+ * the byte offsets of stored (0,0), (2,0), and (0,1). */
+static void
+expect_pcd_rot(unsigned char *file, long n, int rotbyte,
+               int ew, int eh, long off00, long off20, long off01,
+               const char *tag)
+{
+    unsigned char *rgba;
+    char msg[64];
+    int w, h, rc;
+
+    file[0x0E02] = (unsigned char)rotbyte;
+    rgba = NULL;
+    rc = pic_decode(file, n, PIC_FMT_PCD, &w, &h, &rgba);
+    sprintf(msg, "%s size", tag);
+    expect(rc == 0 && w == ew && h == eh && rgba != NULL, msg);
+    if (rgba == NULL) {
+        return;
+    }
+    sprintf(msg, "%s stored (0,0)", tag);
+    expect_rgb(rgba + off00, 30, 98, 119, msg);
+    sprintf(msg, "%s stored (2,0)", tag);
+    expect_rgb(rgba + off20, 80, 80, 80, msg);
+    sprintf(msg, "%s stored (0,1)", tag);
+    expect_rgb(rgba + off01, 30, 98, 119, msg);
+    if ((rotbyte & 3) != 0) {
+        sprintf(msg, "%s moved off the origin", tag);
+        expect(!(rgba[0] == 30 && rgba[1] == 98 && rgba[2] == 119), msg);
+    }
+    pic_rgba_free(rgba);
+}
+
+static int
+rgb_is(const unsigned char *px, const unsigned char rgb[3])
+{
+    return px[0] == rgb[0] && px[1] == rgb[1] && px[2] == rgb[2]
+        && px[3] == 255;
+}
+
+static void
+test_pcd(void)
+{
+    unsigned char *file, *rgba, *base, tiny[32];
+    unsigned char tl[3], tr[3], bl[3], br[3];
+    long n, got;
+    int w, h, rc;
+    FILE *fp;
+
+    memset(tiny, 0, sizeof(tiny));
+    memcpy(tiny, "PCD_IPI", 7);
+    rgba = NULL;
+    rc = pic_decode(tiny, (long)sizeof(tiny), PIC_FMT_PCD, &w, &h, &rgba);
+    expect(rc == -1 && rgba == NULL, "pcd magic at the wrong offset");
+
+    file = (unsigned char *)malloc(3000);
+    expect(file != NULL, "pcd short alloc");
+    if (file != NULL) {
+        memset(file, 0, 3000);
+        memcpy(file + 2048, "PCD_IPI", 7);
+        rgba = NULL;
+        rc = pic_decode(file, 3000, PIC_FMT_PCD, &w, &h, &rgba);
+        expect(rc == -1 && rgba == NULL, "pcd truncated before the base");
+        free(file);
+    }
+
+    file = pcd_file(&n);
+    expect(file != NULL, "pcd buffer");
+    if (file != NULL) {
+        /* Row pair 0. x=0 is Y 80, C1 180, C2 100. x=2 is neutral chroma. */
+        base = file + 0x30000;
+        base[0] = 80;
+        base[2] = 80;
+        base[768] = 80;
+        base[1536] = 180;
+        base[1537] = 156;
+        base[1920] = 100;
+        base[1921] = 137;
+        rgba = NULL;
+        rc = pic_decode(file, n, PIC_FMT_PCD, &w, &h, &rgba);
+        expect(rc == 0 && w == 768 && h == 512 && rgba != NULL,
+               "pcd base opens");
+        if (rgba != NULL) {
+            expect_rgb(rgba, 30, 98, 119, "pcd ycc at (0,0)");
+            expect_rgb(rgba + 8, 80, 80, 80, "pcd neutral chroma at x=2");
+            expect_rgb(rgba + 768 * 4, 30, 98, 119, "pcd second row shares chroma");
+            pic_rgba_free(rgba);
+        }
+        /* 90 degrees counter-clockwise, 512 wide.
+         * (0,0)->(0,767), (2,0)->(0,765), (0,1)->(1,767). */
+        expect_pcd_rot(file, n, 1, 512, 768,
+                       (767L * 512 + 0) * 4,
+                       (765L * 512 + 0) * 4,
+                       (767L * 512 + 1) * 4,
+                       "pcd rot 1");
+        /* 180 degrees, 768 wide.
+         * (0,0)->(767,511), (2,0)->(765,511), (0,1)->(767,510). */
+        expect_pcd_rot(file, n, 2, 768, 512,
+                       (511L * 768 + 767) * 4,
+                       (511L * 768 + 765) * 4,
+                       (510L * 768 + 767) * 4,
+                       "pcd rot 2");
+        /* 90 degrees clockwise, 512 wide.
+         * (0,0)->(511,0), (2,0)->(511,2), (0,1)->(510,0). */
+        expect_pcd_rot(file, n, 3, 512, 768,
+                       (0L * 512 + 511) * 4,
+                       (2L * 512 + 511) * 4,
+                       (0L * 512 + 510) * 4,
+                       "pcd rot 3");
+        /* 0x60 is the compression class. It must not change the turn. */
+        expect_pcd_rot(file, n, 0x61, 512, 768,
+                       (767L * 512 + 0) * 4,
+                       (765L * 512 + 0) * 4,
+                       (767L * 512 + 1) * 4,
+                       "pcd rot masked");
+        file[2048] = 'X';
+        rgba = NULL;
+        rc = pic_decode(file, n, PIC_FMT_PCD, &w, &h, &rgba);
+        expect(rc == -1 && rgba == NULL, "pcd bad magic");
+        free(file);
+    }
+
+    fp = fopen(PCD_EXAMPLE, "rb");
+    expect(fp != NULL, "example.pcd opens");
+    if (fp == NULL) {
+        return;
+    }
+    expect(fseek(fp, 0, SEEK_END) == 0, "example.pcd seek");
+    n = ftell(fp);
+    expect(n >= 0x30000L + 589824L, "example.pcd holds the base block");
+    rewind(fp);
+    file = (unsigned char *)malloc((size_t)n);
+    expect(file != NULL, "example.pcd buffer");
+    if (file == NULL) {
+        fclose(fp);
+        return;
+    }
+    got = (long)fread(file, 1, (size_t)n, fp);
+    fclose(fp);
+    expect(got == n, "example.pcd read");
+    if (got == n) {
+        expect((file[0x0E02] & 3) == 0, "example.pcd is stored upright");
+    }
+    rgba = NULL;
+    rc = pic_decode(file, n, PIC_FMT_PCD, &w, &h, &rgba);
+    expect(rc == 0 && w == 768 && h == 512 && rgba != NULL, "example.pcd decodes");
+    if (rgba != NULL) {
+        expect_rgb(rgba, 141, 103, 114, "example.pcd (0,0)");
+        expect_rgb(rgba + (100 * 768 + 100) * 4, 109, 77, 97,
+                   "example.pcd (100,100)");
+        expect_rgb(rgba + (511 * 768 + 767) * 4, 94, 97, 46,
+                   "example.pcd (767,511)");
+        memcpy(tl, rgba, 3);
+        memcpy(tr, rgba + 767 * 4, 3);
+        memcpy(bl, rgba + (511L * 768) * 4, 3);
+        memcpy(br, rgba + (511L * 768 + 767) * 4, 3);
+        pic_rgba_free(rgba);
+        rgba = NULL;
+
+        /* 90 CCW: top left was the stored top right. */
+        file[0x0E02] = 1;
+        rc = pic_decode(file, n, PIC_FMT_PCD, &w, &h, &rgba);
+        expect(rc == 0 && w == 512 && h == 768 && rgba != NULL,
+               "example.pcd rot 1 size");
+        if (rgba != NULL) {
+            expect(rgb_is(rgba, tr), "example rot 1 top left");
+            expect(rgb_is(rgba + 511 * 4, br), "example rot 1 top right");
+            expect(rgb_is(rgba + (767L * 512) * 4, tl),
+                   "example rot 1 bottom left");
+            expect(rgb_is(rgba + (767L * 512 + 511) * 4, bl),
+                   "example rot 1 bottom right");
+            pic_rgba_free(rgba);
+            rgba = NULL;
+        }
+        /* 180: top left was the stored bottom right. */
+        file[0x0E02] = 2;
+        rc = pic_decode(file, n, PIC_FMT_PCD, &w, &h, &rgba);
+        expect(rc == 0 && w == 768 && h == 512 && rgba != NULL,
+               "example.pcd rot 2 size");
+        if (rgba != NULL) {
+            expect(rgb_is(rgba, br), "example rot 2 top left");
+            expect(rgb_is(rgba + 767 * 4, bl), "example rot 2 top right");
+            expect(rgb_is(rgba + (511L * 768) * 4, tr),
+                   "example rot 2 bottom left");
+            expect(rgb_is(rgba + (511L * 768 + 767) * 4, tl),
+                   "example rot 2 bottom right");
+            pic_rgba_free(rgba);
+            rgba = NULL;
+        }
+        /* 90 CW: top left was the stored bottom left. */
+        file[0x0E02] = 3;
+        rc = pic_decode(file, n, PIC_FMT_PCD, &w, &h, &rgba);
+        expect(rc == 0 && w == 512 && h == 768 && rgba != NULL,
+               "example.pcd rot 3 size");
+        if (rgba != NULL) {
+            expect(rgb_is(rgba, bl), "example rot 3 top left");
+            expect(rgb_is(rgba + 511 * 4, tl), "example rot 3 top right");
+            expect(rgb_is(rgba + (767L * 512) * 4, br),
+                   "example rot 3 bottom left");
+            expect(rgb_is(rgba + (767L * 512 + 511) * 4, tr),
+                   "example rot 3 bottom right");
+            pic_rgba_free(rgba);
+        }
+    }
+    free(file);
+}
+
 int
 main(void)
 {
@@ -497,6 +743,8 @@ main(void)
     test_pcx();
     test_tga();
     test_stb();
+    test_names();
+    test_pcd();
     if (g_fail) {
         fprintf(stderr, "%d failed\n", g_fail);
         return 1;

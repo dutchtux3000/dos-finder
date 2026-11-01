@@ -370,11 +370,11 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       entry that does not fit in that seek alerts and is not
       opened. A `.ZIP` stored inside another archive stays a
       file. This library opens a real file, not an entry.
-- [x] **View BMP, PCX, JPEG, PNG, GIF, and TGA pictures.** Double-click,
+- [x] **View BMP, PCX, JPEG, PNG, GIF, TGA, and Photo CD pictures.** Double-click,
       File → Open, a desktop icon, and a path on the command
       line all end in `editor_open_path`. A picture is not
       text, so it opens in a picture window instead. Match
-      `.BMP`, `.PCX`, `.JPG`, `.JPEG`, `.PNG`, `.GIF`, and `.TGA` in
+      `.BMP`, `.PCX`, `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.TGA`, and `.PCD` in
       any case. Get Info says "Picture". The icon is already
       `gfx/icons/image.png`.
 
@@ -405,6 +405,15 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       Read the bytes through `plat_host_path` in binary
       mode and pass that buffer to `stbi_load_from_memory`.
       Do not let the decoder call `fopen` on a logical path.
+      Kodak Photo CD (`.PCD`) is base resolution only.
+      `PCD_IPI` sits at offset 2048. The 768×512 PhotoYCC
+      block starts at offset 0x030000, stored as row pairs
+      (two Y rows, then C1, then C2). Byte 0x0E02, masked
+      with 3, turns the picture upright: 0 as stored, 1
+      90 degrees counter-clockwise (512×768), 2 by 180
+      degrees, 3 90 degrees clockwise (512×768). 4Base and
+      16Base are not decoded. It is a native codec, the
+      same way as PCX.
 
       The window is not `UI_WK_DOCUMENT`. A document in
       front swaps the menu bar to the editor (`menus_apply_front`).

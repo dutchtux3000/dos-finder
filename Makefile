@@ -48,6 +48,12 @@ GLYPHS_H := $(ROOT)/build/gen/glyphs_data.h
 LICENSE_H := $(ROOT)/build/gen/license_text.h
 GLYPH_PNGS := $(wildcard $(ROOT)/gfx/glyphs/*.png)
 
+# Native picture codecs. picload.c dispatches to these. Formats that
+# stb_image decodes stay in picload.c. A new native codec is one file here.
+PIC_CODEC_SRCS := \
+	src/picture/pic_pcx.c \
+	src/picture/pic_pcd.c
+
 APP_SRCS := \
 	src/app/main.c \
 	src/app/video.c \
@@ -65,6 +71,7 @@ APP_SRCS := \
 	src/editor/fileio.c \
 	src/picture/picture.c \
 	src/picture/picload.c \
+	$(PIC_CODEC_SRCS) \
 	src/platform/plat_clip.c \
 	src/ui/ui_core.c \
 	src/ui/damage.c \
@@ -440,8 +447,10 @@ test-picture: bin
 	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
 		-Wstrict-prototypes -Werror=implicit-function-declaration \
 		-fno-common -O2 -I$(ROOT)/src -I$(ROOT)/third_party/stb \
+		-DPCD_EXAMPLE=\"$(ROOT)/docs/references/formats/example.pcd\" \
 		-o $(ROOT)/bin/picture_test \
-		$(ROOT)/tests/picture_test.c $(ROOT)/src/picture/picload.c
+		$(ROOT)/tests/picture_test.c $(ROOT)/src/picture/picload.c \
+		$(addprefix $(ROOT)/,$(PIC_CODEC_SRCS))
 	$(ROOT)/bin/picture_test
 
 test-damage: bin

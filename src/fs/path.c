@@ -1,6 +1,7 @@
 #include <ctype.h>
 #include <string.h>
 #include "fs/fs.h"
+#include "picture/picfmt.h"
 #include "platform/plat.h"
 
 int
@@ -290,21 +291,7 @@ fs_is_app_name(const char *name)
 int
 fs_is_image_name(const char *name)
 {
-    const char *dot;
-    if (name == NULL) {
-        return 0;
-    }
-    dot = strrchr(name, '.');
-    if (dot == NULL) {
-        return 0;
-    }
-    return plat_pathcasecmp(dot, ".BMP") == 0
-        || plat_pathcasecmp(dot, ".PCX") == 0
-        || plat_pathcasecmp(dot, ".JPG") == 0
-        || plat_pathcasecmp(dot, ".JPEG") == 0
-        || plat_pathcasecmp(dot, ".PNG") == 0
-        || plat_pathcasecmp(dot, ".GIF") == 0
-        || plat_pathcasecmp(dot, ".TGA") == 0;
+    return pic_fmt_from_name(name) != 0;
 }
 
 int

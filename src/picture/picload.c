@@ -1,9 +1,11 @@
 /* gnu11. Finder sources stay gnu89 and do not include stb_image.h.
  * JPEG, PNG, BMP, GIF (first frame), and TGA come from stb_image.
- * PCX is decoded here. The decoder never calls fopen. */
+ * PCX and Photo CD are native codecs. The decoder never calls fopen.
+ * A new format is a row in g_codec, plus picext.h. */
 #include <stdlib.h>
 #include <string.h>
 #include "picture/picload.h"
+#include "picture/piccodec.h"
 #ifdef __DJGPP__
 #include <dpmi.h>
 #include <sys/nearptr.h>
@@ -35,7 +37,6 @@
 #pragma GCC diagnostic pop
 #endif
 
-#define PIC_MAX_EDGE 16000
 /* A block this size or larger is not left on the malloc heap. */
 #define PIC_DPMI_MIN (32ul * 1024ul)
 #define PIC_BLK_MAGIC 0x70696342ul
@@ -377,169 +378,50 @@ tga_honor_alpha_bits(const unsigned char *data, long n,
     }
 }
 
+typedef int (*PicMagic)(const unsigned char *data, long n);
+typedef int (*PicNative)(const unsigned char *data, long n,
+                         int *w, int *h, unsigned char **rgba);
+typedef void (*PicAdjust)(const unsigned char *data, long n,
+                          unsigned char *rgba, int w, int h);
+
+/* magic is the stb gate. native replaces stb. adjust runs after a
+ * successful stb decode. A format stb_image does not know is a native
+ * row and a file under src/picture/. */
 typedef struct {
-    const unsigned char *p;
-    long n;
-    long i;
-    int run;
-    unsigned char val;
-} PcxRle;
+    int fmt;
+    PicMagic magic;
+    PicNative native;
+    PicAdjust adjust;
+} PicCodec;
 
-static int
-rle_byte(PcxRle *r, unsigned char *out)
+static const PicCodec g_codec[] = {
+    { PIC_FMT_BMP, magic_bmp, NULL, NULL },
+    { PIC_FMT_JPG, magic_jpg, NULL, NULL },
+    { PIC_FMT_PNG, magic_png, NULL, NULL },
+    { PIC_FMT_GIF, magic_gif, NULL, NULL },
+    { PIC_FMT_TGA, magic_tga, NULL, tga_honor_alpha_bits },
+    { PIC_FMT_PCX, NULL, pic_decode_pcx, NULL },
+    { PIC_FMT_PCD, NULL, pic_decode_pcd, NULL }
+};
+
+static const PicCodec *
+codec_of(int fmt)
 {
-    unsigned char b;
-    int count;
+    int i;
 
-    if (r->run > 0) {
-        r->run--;
-        *out = r->val;
-        return 1;
-    }
-    if (r->i >= r->n) {
-        return 0;
-    }
-    b = r->p[r->i++];
-    if ((b & 0xC0) == 0xC0) {
-        count = b & 0x3F;
-        if (count <= 0 || r->i >= r->n) {
-            return 0;
-        }
-        r->val = r->p[r->i++];
-        r->run = count - 1;
-        *out = r->val;
-        return 1;
-    }
-    *out = b;
-    return 1;
-}
-
-static int
-decode_pcx(const unsigned char *data, long n, int *w, int *h,
-           unsigned char **rgba)
-{
-    int xmin, ymin, xmax, ymax, bpp, planes, bpl, width, height, kind;
-    int y, x, p, need, byte, bit, idx;
-    long limit, rowbytes;
-    unsigned char *pixels, *row, sample;
-    const unsigned char *pal, *pal256;
-    PcxRle rle;
-
-    if (n < 128 || data[0] != 0x0A || data[2] != 1) {
-        return -1;
-    }
-    bpp = data[3];
-    xmin = u16le(data + 4);
-    ymin = u16le(data + 6);
-    xmax = u16le(data + 8);
-    ymax = u16le(data + 10);
-    planes = data[65];
-    bpl = u16le(data + 66);
-    if (xmax < xmin || ymax < ymin || bpl <= 0) {
-        return -1;
-    }
-    width = xmax - xmin + 1;
-    height = ymax - ymin + 1;
-    if (!edge_ok(width, height)) {
-        return -2;
-    }
-    if (bpp == 1 && planes == 1) {
-        kind = 1;
-        need = (width + 7) / 8;
-    } else if (bpp == 1 && planes == 4) {
-        kind = 4;
-        need = (width + 7) / 8;
-    } else if (bpp == 8 && planes == 1) {
-        kind = 8;
-        need = width;
-    } else if (bpp == 8 && planes == 3) {
-        kind = 24;
-        need = width;
-    } else {
-        return -1;
-    }
-    if (bpl < need || bpl > PIC_MAX_EDGE) {
-        return -1;
-    }
-    limit = n;
-    pal256 = NULL;
-    if (kind == 8) {
-        if (n < 128 + 769 || data[n - 769] != 0x0C) {
-            return -1;
-        }
-        pal256 = data + (n - 768);
-        limit = n - 769;
-    }
-    if (limit < 128) {
-        return -1;
-    }
-    rowbytes = (long)bpl * (long)planes;
-    row = (unsigned char *)malloc((size_t)rowbytes);
-    pixels = (unsigned char *)malloc((size_t)width * (size_t)height * 4u);
-    if (row == NULL || pixels == NULL) {
-        free(row);
-        free(pixels);
-        return -2;
-    }
-    pal = data + 16;
-    rle.p = data + 128;
-    rle.n = limit - 128;
-    rle.i = 0;
-    rle.run = 0;
-    rle.val = 0;
-    for (y = 0; y < height; y++) {
-        for (p = 0; p < planes; p++) {
-            for (x = 0; x < bpl; x++) {
-                if (!rle_byte(&rle, &sample)) {
-                    free(row);
-                    free(pixels);
-                    return -1;
-                }
-                row[p * bpl + x] = sample;
-            }
-        }
-        for (x = 0; x < width; x++) {
-            unsigned char *dst = pixels + ((long)y * width + x) * 4;
-            if (kind == 1 || kind == 4) {
-                byte = x >> 3;
-                bit = 7 - (x & 7);
-                idx = 0;
-                if (kind == 1) {
-                    idx = (row[byte] >> bit) & 1;
-                } else {
-                    for (p = 0; p < 4; p++) {
-                        if ((row[p * bpl + byte] >> bit) & 1) {
-                            idx |= 1 << p;
-                        }
-                    }
-                }
-                dst[0] = pal[idx * 3];
-                dst[1] = pal[idx * 3 + 1];
-                dst[2] = pal[idx * 3 + 2];
-            } else if (kind == 8) {
-                idx = row[x];
-                dst[0] = pal256[idx * 3];
-                dst[1] = pal256[idx * 3 + 1];
-                dst[2] = pal256[idx * 3 + 2];
-            } else {
-                dst[0] = row[x];
-                dst[1] = row[bpl + x];
-                dst[2] = row[2 * bpl + x];
-            }
-            dst[3] = 255;
+    for (i = 0; i < (int)(sizeof(g_codec) / sizeof(g_codec[0])); i++) {
+        if (g_codec[i].fmt == fmt) {
+            return &g_codec[i];
         }
     }
-    free(row);
-    *w = width;
-    *h = height;
-    *rgba = pixels;
-    return 0;
+    return NULL;
 }
 
 int
 pic_decode(const unsigned char *data, long n, int fmt,
            int *w, int *h, unsigned char **rgba)
 {
+    const PicCodec *c;
     int rc;
 
     if (data == NULL || w == NULL || h == NULL || rgba == NULL) {
@@ -551,35 +433,19 @@ pic_decode(const unsigned char *data, long n, int fmt,
     if (n < 0) {
         return -1;
     }
-    if (fmt == PIC_FMT_PCX) {
-        return decode_pcx(data, n, w, h, rgba);
+    c = codec_of(fmt);
+    if (c == NULL) {
+        return -1;
     }
-    if (fmt == PIC_FMT_BMP) {
-        if (!magic_bmp(data, n)) {
-            return -1;
-        }
-    } else if (fmt == PIC_FMT_JPG) {
-        if (!magic_jpg(data, n)) {
-            return -1;
-        }
-    } else if (fmt == PIC_FMT_PNG) {
-        if (!magic_png(data, n)) {
-            return -1;
-        }
-    } else if (fmt == PIC_FMT_GIF) {
-        if (!magic_gif(data, n)) {
-            return -1;
-        }
-    } else if (fmt == PIC_FMT_TGA) {
-        if (!magic_tga(data, n)) {
-            return -1;
-        }
-    } else {
+    if (c->native != NULL) {
+        return c->native(data, n, w, h, rgba);
+    }
+    if (c->magic == NULL || !c->magic(data, n)) {
         return -1;
     }
     rc = decode_stb(data, n, w, h, rgba);
-    if (rc == 0 && fmt == PIC_FMT_TGA) {
-        tga_honor_alpha_bits(data, n, *rgba, *w, *h);
+    if (rc == 0 && c->adjust != NULL) {
+        c->adjust(data, n, *rgba, *w, *h);
     }
     return rc;
 }

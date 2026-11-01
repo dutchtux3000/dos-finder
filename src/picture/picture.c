@@ -7,6 +7,7 @@
 #include <mgrxkeys.h>
 #include "picture/picture.h"
 #include "picture/picload.h"
+#include "picture/picfmt.h"
 #include "ui/finderui.h"
 #include "fs/fs.h"
 #include "platform/plat.h"
@@ -270,39 +271,6 @@ picture_file(const Picture *p)
     return p->path;
 }
 
-static int
-fmt_of_name(const char *name)
-{
-    const char *dot;
-    if (name == NULL) {
-        return 0;
-    }
-    dot = strrchr(name, '.');
-    if (dot == NULL) {
-        return 0;
-    }
-    if (plat_pathcasecmp(dot, ".BMP") == 0) {
-        return PIC_FMT_BMP;
-    }
-    if (plat_pathcasecmp(dot, ".PCX") == 0) {
-        return PIC_FMT_PCX;
-    }
-    if (plat_pathcasecmp(dot, ".JPG") == 0
-        || plat_pathcasecmp(dot, ".JPEG") == 0) {
-        return PIC_FMT_JPG;
-    }
-    if (plat_pathcasecmp(dot, ".PNG") == 0) {
-        return PIC_FMT_PNG;
-    }
-    if (plat_pathcasecmp(dot, ".GIF") == 0) {
-        return PIC_FMT_GIF;
-    }
-    if (plat_pathcasecmp(dot, ".TGA") == 0) {
-        return PIC_FMT_TGA;
-    }
-    return 0;
-}
-
 static void
 alert_err(int err)
 {
@@ -482,7 +450,7 @@ load_picture(const char *logical, Picture **out)
     if (st.st_size > 32L * 1024L * 1024L) {
         return 2;
     }
-    fmt = fmt_of_name(logical);
+    fmt = pic_fmt_from_name(logical);
     if (fmt == 0) {
         return 3;
     }
