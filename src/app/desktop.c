@@ -6,7 +6,7 @@
 
 static void
 add_icon(int x, int y, const UiIcon *ic, const char *label,
-         int vol, int folder, int trash, const char *path)
+         int vol, int folder, int trash, const char *path, int readonly)
 {
     UiState *ui;
     UiDeskIcon *d;
@@ -26,6 +26,7 @@ add_icon(int x, int y, const UiIcon *ic, const char *label,
     if (path) {
         strncpy(d->path, path, UI_PATH_N - 1);
     }
+    d->readonly = readonly;
 }
 
 static void
@@ -107,6 +108,7 @@ desktop_rebuild(void)
     static char sel_paths[UI_MAX_DESK_ICONS][UI_PATH_N];
     static FolderEntry files[UI_MAX_DESK_ICONS];
     int nsel, trash_sel, i, nf, slots, vkeep, fkeep;
+    int desk_locked, ro;
     int x_right, y_start, trash_y, cell, col_w, col, x, y, limit_y;
     char desk[FS_PATH_N], path[FS_PATH_N], label[32];
     int nvol;
@@ -132,9 +134,12 @@ desktop_rebuild(void)
 
     nvol = fs_volume_count();
     nf = 0;
+    desk[0] = '\0';
+    desk_locked = 0;
     if (fs_desktop_path(desk, (int)sizeof(desk)) == 0) {
         fs_list_dir(desk, files, UI_MAX_DESK_ICONS, &nf);
         sort_desk_ents(files, nf);
+        desk_locked = app_path_is_locked(desk);
     }
 
     slots = UI_MAX_DESK_ICONS - 1;
@@ -176,7 +181,7 @@ desktop_rebuild(void)
         path[1] = ':';
         path[2] = '/';
         path[3] = '\0';
-        add_icon(x, y, vol_icon(v), label, v->letter, 1, 0, path);
+        add_icon(x, y, vol_icon(v), label, v->letter, 1, 0, path, 0);
         y += cell;
     }
     for (i = 0; i < fkeep; i++) {
@@ -192,12 +197,16 @@ desktop_rebuild(void)
         if (fs_join(path, (int)sizeof(path), desk, files[i].label) != 0) {
             continue;
         }
+        ro = 0;
+        if (!desk_locked && (files[i].attr & FS_ATTR_RDONLY) != 0) {
+            ro = 1;
+        }
         add_icon(x, y, ent_icon(&files[i]), files[i].label, 0,
-                 (files[i].attr & FS_ATTR_DIR) ? 1 : 0, 0, path);
+                 (files[i].attr & FS_ATTR_DIR) ? 1 : 0, 0, path, ro);
         y += cell;
     }
 
-    add_icon(x_right, trash_y, icon_trash(), "Trash", 0, 0, 1, NULL);
+    add_icon(x_right, trash_y, icon_trash(), "Trash", 0, 0, 1, NULL, 0);
 
     for (i = 0; i < ui->ndesk; i++) {
         if (ui->desk[i].is_trash) {

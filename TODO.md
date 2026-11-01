@@ -857,26 +857,30 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       one row under the last line (`about_btn_geom` is fixed at
       cy+152 today). `UI_ABOUT_H` grows with the new lines.
 
-- [ ] **Lock glyph on a read-only folder or drive.** Draw a lock
-      beside a folder icon or a drive icon that cannot be
-      written. The art is `gfx/glyphs/lock.png`, baked by
-      `scripts/png2glyph.py` into `build/gen/glyphs_data.h` the
-      same way as `df.png`, `check.png`, and `down.png`.
-      Replacing the PNG and rebuilding changes it. A selected
-      icon inverts the lock the way those glyphs invert.
+- [x] **Lock glyph on a read-only folder or drive.** Draw
+      `gfx/glyphs/lock.png` only in a folder window, in the info
+      strip, at the left pad, before the left-hand “N items” text. Do
+      not draw it on desktop icons, folder icons, list rows, or
+      files. The art is baked by `scripts/png2glyph.py` into
+      `build/gen/glyphs_data.h` the same way as `df.png`,
+      `check.png`, and `down.png`. Replacing the PNG and
+      rebuilding changes it. The strip does not invert the lock.
       A CD-ROM drive (`PLAT_DRIVE_CDROM`) is read-only. A folder
-      is read-only when its DOS attribute has `PLAT_ATTR_RDONLY`
+      is read-only when that folder itself has `PLAT_ATTR_RDONLY`
       (0x01), or when it sits on a CD-ROM. Folder listings
-      (`src/fs/folder.c`) keep `FS_ATTR_DIR` (0x10) and drop the
-      other attribute bits from `ff.ff_attrib`. Keep the
+      (`src/fs/folder.c`) keep `FS_ATTR_DIR` (0x10) and the
       read-only bit on `FolderEntry.attr`. On Linux the stat
       already done for that entry sets the same bit when the
-      directory is not writable. Draw it on the desktop
-      (`src/app/desktop.c`) and in a folder window, icon view
-      and list view (`src/app/folder_view.c`). It sits at the
-      lower right of the icon, so the icon grid stays the same
-      size. A read-only file that is not a folder or a drive
-      has no lock.
+      file or directory is not writable. The window lock uses
+      the open path, not a child entry. A read-only file does
+      not draw `lock.png`.
+      `gfx/glyphs/readonly.png` is a separate glyph. It sits at
+      the lower right of a read-only file or folder icon, on
+      the desktop and in icon view and list view, only when the
+      folder that contains that item can be written. A selected
+      icon inverts it. Drive icons do not draw it. Replacing
+      that PNG and rebuilding changes
+      it. The icon grid stays the same size.
 
 - [x] **DOS version on About.** Add a line on the About window
       (`draw_about` in `src/app/about.c`). On DOS it is

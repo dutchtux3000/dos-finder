@@ -35,6 +35,102 @@ fmt_info(FolderModel *m, char *buf, int n)
     sprintf(buf, "%d items\t%s in disk\t%s available", m->n, tot, fr);
 }
 
+/* 1 when this folder window cannot be written. A CD-ROM is read-only
+ * even when the host directory still has a write bit. */
+static int
+host_is_readonly(const char *logical)
+{
+    char host[PLAT_PATH_N];
+
+    if (logical == NULL || logical[0] == '\0') {
+        return 0;
+    }
+    if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
+        return 0;
+    }
+    return plat_readonly(host) == 1;
+}
+
+int
+app_path_is_locked(const char *logical)
+{
+    const Volume *vol;
+    char arch[FS_PATH_N];
+    const char *p;
+    int letter, n;
+
+    if (logical == NULL || logical[0] == '\0') {
+        return 0;
+    }
+    letter = fs_volume_of(logical);
+    vol = fs_volume_letter(letter);
+    if (vol != NULL && vol->drive == PLAT_DRIVE_CDROM) {
+        return 1;
+    }
+    if (vol == NULL && plat_drive_kind(letter) == PLAT_DRIVE_CDROM) {
+        return 1;
+    }
+    if (host_is_readonly(logical)) {
+        return 1;
+    }
+    /* A folder inside a zip is read-only when the archive file is. */
+    if (!fs_zip_is_inside(logical)) {
+        return 0;
+    }
+    p = logical;
+    n = 0;
+    while (p[n] != '\0') {
+        if ((p[n] == '.')
+            && (p[n + 1] == 'Z' || p[n + 1] == 'z')
+            && (p[n + 2] == 'I' || p[n + 2] == 'i')
+            && (p[n + 3] == 'P' || p[n + 3] == 'p')
+            && (p[n + 4] == '/' || p[n + 4] == '\\' || p[n + 4] == '\0')) {
+            n += 4;
+            break;
+        }
+        n++;
+    }
+    if (n < 5 || n >= (int)sizeof(arch)) {
+        return 0;
+    }
+    memcpy(arch, logical, (size_t)n);
+    arch[n] = '\0';
+    return host_is_readonly(arch);
+}
+
+static int
+window_is_locked(const FolderModel *m)
+{
+    if (m == NULL) {
+        return 0;
+    }
+    return app_path_is_locked(m->path);
+}
+
+/* The item is read-only, and the folder that holds it can be written.
+ * A locked window already shows lock.png beside the item count. */
+static int
+entry_shows_readonly(const FolderModel *m, const FolderEntry *e)
+{
+    if (m == NULL || e == NULL) {
+        return 0;
+    }
+    if ((e->attr & FS_ATTR_RDONLY) == 0) {
+        return 0;
+    }
+    if (window_is_locked(m)) {
+        return 0;
+    }
+    return 1;
+}
+
+static void
+apply_info(UiWindow *w, FolderModel *m)
+{
+    fmt_info(m, w->info_text, (int)sizeof(w->info_text));
+    w->info_lock = window_is_locked(m);
+}
+
 static void
 fmt_size(const FolderEntry *e, char *buf, int n)
 {
@@ -186,6 +282,9 @@ draw_list_rows(UiWindow *w, FolderModel *m, int cx, int cy, int cw, int ch,
             ui_fill_black(cx, yy, cx + cw - 1, yy + UI_LIST_ROW_H - 1);
         }
         ui_icon_blit16(cx + 2, yy, ent_icon(e), invert);
+        if (entry_shows_readonly(m, e)) {
+            ui_draw_readonly_badge(cx + 2, yy, UI_LIST_ICON, invert);
+        }
         ui_text_font(&GrFont_PC6x8, cx + 22, yy + 4, e->label, fg, bg);
         fmt_size(e, buf, (int)sizeof(buf));
         ui_text_font(&GrFont_PC6x8, sx + 4, yy + 4, buf, fg, bg);
@@ -234,6 +333,9 @@ draw_folder(UiWindow *w)
                 continue;
             }
             ui_icon_blit(ix, iy, ent_icon(e), e->selected);
+            if (entry_shows_readonly(m, e)) {
+                ui_draw_readonly_badge(ix, iy, UI_ICON, e->selected);
+            }
             ui_draw_label(ix + UI_ICON / 2, iy + UI_ICON + UI_ICON_LABEL_GAP,
                           e->label, e->selected);
         }
@@ -545,7 +647,7 @@ app_inval_folder_entry(FolderModel *m, int idx)
 {
     UiState *ui;
     UiWindow *w;
-    int i, cx, cy, cw, ch, ix, iy, yy;
+    int i, cx, cy, cw, ch, ix, iy, yy, badge_h;
 
     if (m == NULL || idx < 0 || idx >= m->n) {
         return;
@@ -570,6 +672,12 @@ app_inval_folder_entry(FolderModel *m, int idx)
         return;
     }
     yy = cy + UI_LIST_HEADER_H + idx * UI_LIST_ROW_H - w->scroll_y;
+    badge_h = ui_readonly_glyph_h();
+    if (badge_h > UI_LIST_ROW_H) {
+        yy -= badge_h - UI_LIST_ROW_H;
+        ui_invalidate(cx, yy, cw, badge_h);
+        return;
+    }
     ui_invalidate(cx, yy, cw, UI_LIST_ROW_H);
 }
 
@@ -826,11 +934,81 @@ app_refresh_volume_chrome(const char *logical)
         if (fs_volume_of(m->path) != letter) {
             continue;
         }
-        fmt_info(m, ui->windows[i].info_text,
-                 (int)sizeof(ui->windows[i].info_text));
+        apply_info(&ui->windows[i], m);
     }
     desktop_rebuild();
     app_info_refresh_volume(letter);
+}
+
+/* Get Info toggled Read only on this path. Update that open folder
+ * window. A child file or folder does not lock its parent. */
+void
+app_folder_sync_lock(const char *logical)
+{
+    UiState *ui;
+    FolderModel *m;
+    int i;
+
+    if (logical == NULL || logical[0] == '\0') {
+        return;
+    }
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use || ui->windows[i].kind != UI_WK_FOLDER
+            || ui->windows[i].model == NULL) {
+            continue;
+        }
+        m = (FolderModel *)ui->windows[i].model;
+        if (plat_pathcasecmp(m->path, logical) != 0) {
+            continue;
+        }
+        ui->windows[i].info_lock = window_is_locked(m);
+        ui_invalidate_window(&ui->windows[i]);
+    }
+}
+
+/* Get Info changed Read only on this path. The parent listing keeps
+ * the bit. Desktop icons are rebuilt from the listing. */
+void
+app_folder_note_readonly(const char *logical, int on)
+{
+    UiState *ui;
+    FolderModel *m;
+    char parent[FS_PATH_N];
+    char base[32];
+    int i, j;
+
+    if (logical == NULL || logical[0] == '\0') {
+        return;
+    }
+    parent[0] = '\0';
+    base[0] = '\0';
+    if (fs_parent(logical, parent, (int)sizeof(parent)) == 0) {
+        fs_basename(logical, base, (int)sizeof(base));
+    }
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use || ui->windows[i].kind != UI_WK_FOLDER
+            || ui->windows[i].model == NULL || parent[0] == '\0') {
+            continue;
+        }
+        m = (FolderModel *)ui->windows[i].model;
+        if (plat_pathcasecmp(m->path, parent) != 0) {
+            continue;
+        }
+        for (j = 0; j < m->n; j++) {
+            if (plat_pathcasecmp(m->ents[j].label, base) != 0) {
+                continue;
+            }
+            if (on) {
+                m->ents[j].attr |= FS_ATTR_RDONLY;
+            } else {
+                m->ents[j].attr &= ~(unsigned)FS_ATTR_RDONLY;
+            }
+            app_inval_folder_entry(m, j);
+        }
+    }
+    desktop_rebuild();
 }
 
 void
@@ -946,7 +1124,7 @@ app_open_folder(const char *logical, int x, int y)
     w->draw_content = draw_folder;
     w->event_content = folder_event;
     w->close_query = folder_close;
-    fmt_info(m, w->info_text, (int)sizeof(w->info_text));
+    apply_info(w, m);
     app_refresh_volume_chrome(logical);
     ui_mark_dirty();
     ui_frame();
@@ -971,7 +1149,7 @@ app_refresh_folders(void)
             && ui->windows[i].model) {
             m = (FolderModel *)ui->windows[i].model;
             fs_model_reload(m);
-            fmt_info(m, ui->windows[i].info_text, (int)sizeof(ui->windows[i].info_text));
+            apply_info(&ui->windows[i], m);
         }
     }
     desktop_rebuild();

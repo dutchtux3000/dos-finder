@@ -712,6 +712,9 @@ toggle_attr(InfoWin *inf, int which)
     }
     if (bit == PLAT_ATTR_RDONLY) {
         sync_editor_lock(inf->path, (inf->attrs & PLAT_ATTR_RDONLY) ? 1 : 0);
+        app_folder_sync_lock(inf->path);
+        app_folder_note_readonly(inf->path,
+                                 (inf->attrs & PLAT_ATTR_RDONLY) ? 1 : 0);
     }
     ui_mark_dirty();
 }

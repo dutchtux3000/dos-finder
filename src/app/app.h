@@ -52,6 +52,12 @@ void app_info_show(const char *logical);
 void app_info_refresh_volume(int letter);
 /* Folder strips, the desktop caption, and open Info windows on this path's volume. */
 void app_refresh_volume_chrome(const char *logical);
+/* The open folder window for this path updates the lock beside its item count. */
+void app_folder_sync_lock(const char *logical);
+/* 1 when this folder or drive cannot be written. */
+int  app_path_is_locked(const char *logical);
+/* A child entry and the desktop icons follow this Read only change. */
+void app_folder_note_readonly(const char *logical, int on);
 void app_select_all(void);
 void app_clear_sel(void);
 void app_deselect_folders(void);

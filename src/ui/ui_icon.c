@@ -30,6 +30,9 @@ draw_desk_icon(const UiDeskIcon *ic)
         inv = 1;
     }
     ui_icon_blit(ic->x, ic->y, ic->icon, inv);
+    if (ic->readonly) {
+        ui_draw_readonly_badge(ic->x, ic->y, UI_ICON, inv);
+    }
     lx = ic->x + UI_ICON / 2;
     ui_draw_label(lx, ic->y + UI_ICON + UI_ICON_LABEL_GAP, ic->label, inv);
 }

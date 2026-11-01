@@ -520,9 +520,11 @@ draw_info_text(int x, int y, int x1, int y1, int x2, int y2, const char *s)
 }
 
 /*
- * Counts sit in the white band. "items" stays at the left pad. "in disk"
- * is centered on the window. "available" is inset the same pad from the
- * right edge. Two 1 px rules with a 1 px gap close the band.
+ * Counts sit in the white band. "items" is the left phrase. A lock, when
+ * the folder cannot be written, sits at the left pad and the phrase
+ * follows it. "in disk" is centered on the window. "available" is inset
+ * the same pad from the right edge. Two 1 px rules with a 1 px gap close
+ * the band.
  */
 static void
 draw_info_strip(UiWindow *w, int tx1, int tx2, int info_y)
@@ -532,7 +534,7 @@ draw_info_strip(UiWindow *w, int tx1, int tx2, int info_y)
     char right[80];
     int band, ty, lw, mw, rw, lx, mx, rx;
     int rule_a, rule_b;
-    int pad, gap, c1, c2, rclip;
+    int pad, gap, c1, c2, rclip, lock_span;
 
     pad = 8;
     gap = 4;
@@ -565,9 +567,24 @@ draw_info_strip(UiWindow *w, int tx1, int tx2, int info_y)
     if (right[0] != '\0' && rx - gap > lx) {
         rclip = rx - gap;
     }
-    draw_info_text(lx, ty, tx1 + 1, info_y, rclip, info_y + band - 1, left);
+    /* The lock sits at the left pad, before the item count. */
+    lock_span = 0;
+    if (w->info_lock && left[0] != '\0') {
+        lock_span = ui_lock_glyph_w() + gap;
+    }
+    if (lock_span > 0) {
+        int gy;
+
+        gy = ty + (8 - ui_lock_glyph_h()) / 2;
+        if (gy < info_y) {
+            gy = info_y;
+        }
+        ui_draw_lock_glyph(lx, gy, 0);
+    }
+    draw_info_text(lx + lock_span, ty, tx1 + 1, info_y, rclip,
+                   info_y + band - 1, left);
     draw_info_text(rx, ty, rx, info_y, tx2 - 1, info_y + band - 1, right);
-    c1 = lx + lw + gap;
+    c1 = lx + lock_span + lw + gap;
     c2 = (right[0] != '\0') ? (rx - gap) : (tx2 - pad);
     if (left[0] == '\0') {
         c1 = tx1 + 1;

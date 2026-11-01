@@ -7,10 +7,11 @@ decode PNG. Edit a PNG and rebuild.
 
 Each file stem becomes FINDER_<STEM>_W, FINDER_<STEM>_H, and
 finder_<stem>[]. df.png is the menu-bar monogram. check.png is the
-menu check. down.png is the arrow on a pulldown button. The monogram
+menu check. down.png is the arrow on a pulldown button. lock.png is
+the info-strip lock. readonly.png is the icon badge. The monogram
 is drawn at y=4 in the 20 px bar and the check inside a 16 px row, so
-a glyph taller than 15 px does not fit. The button arrow uses that
-same limit.
+a menu glyph taller than 15 px does not fit. The button arrow uses
+that same limit. readonly.png is an icon badge and may be up to 32x32.
 """
 from __future__ import print_function
 
@@ -70,9 +71,14 @@ def load(path):
         data = f.read()
     w, h, pixels = png2icon.decode_png(data, name)
     # Menu bar draws at y=4 and the rule is y=19. Menu rows are 16 px.
-    if w < 1 or h < 1 or w > 64 or h > 15:
+    # readonly.png sits on an icon, so it may be larger than that row.
+    if stem == "readonly":
+        max_w, max_h = 32, 32
+    else:
+        max_w, max_h = 64, 15
+    if w < 1 or h < 1 or w > max_w or h > max_h:
         raise ValueError(
-            "%s: %dx%d does not fit a menu glyph (max 64x15)" % (name, w, h)
+            "%s: %dx%d does not fit (max %dx%d)" % (name, w, h, max_w, max_h)
         )
     png2icon.require_opaque(name, pixels)
     return stem, w, h, pixels

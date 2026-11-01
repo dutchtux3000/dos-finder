@@ -501,6 +501,10 @@ draw_widgets(UiWindow *w)
     ui_draw_check_glyph(x + 208, y, 1);
     ui_draw_down_glyph(x + 228, y + (ui_df_glyph_h() - ui_down_glyph_h()) / 2, 0);
     ui_draw_down_glyph(x + 248, y + (ui_df_glyph_h() - ui_down_glyph_h()) / 2, 1);
+    ui_draw_lock_glyph(x + 268, y, 0);
+    ui_draw_lock_glyph(x + 286, y, 1);
+    ui_draw_readonly_glyph(x + 304, y, 0);
+    ui_draw_readonly_glyph(x + 322, y, 1);
 
     y += 28;
     ui_text(x, y, "Labels", GrBlack(), GrWhite());

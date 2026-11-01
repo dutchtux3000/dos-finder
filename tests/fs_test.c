@@ -220,6 +220,19 @@ ow_hooks(void)
     return h;
 }
 
+static const FolderEntry *
+find_listed(const FolderEntry *ents, int n, const char *name)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if (strcmp(ents[i].label, name) == 0) {
+            return &ents[i];
+        }
+    }
+    return NULL;
+}
+
 static void
 make_dir(const char *logical)
 {
@@ -886,6 +899,35 @@ test_attrs(void)
            && (attrs & PLAT_ATTR_RDONLY) == 0,
            "directory attributes round trip");
     plat_set_attrs(host, 0);
+
+    make_dir("C:/LOCKS");
+    make_dir("C:/LOCKS/RODIR");
+    make_dir("C:/LOCKS/RWDIR");
+    write_file("C:/LOCKS/RO.TXT", "x");
+    expect(plat_host_path("C:/LOCKS/RODIR", host, (int)sizeof(host)) == 0
+           && plat_set_readonly(host, 1) == 0, "lock the folder");
+    expect(plat_host_path("C:/LOCKS/RO.TXT", host, (int)sizeof(host)) == 0
+           && plat_set_readonly(host, 1) == 0, "lock the file");
+    {
+        FolderEntry ents[8];
+        const FolderEntry *ro, *rw, *file;
+        int nlist;
+
+        expect(fs_list_dir("C:/LOCKS", ents, 8, &nlist) == 0 && nlist == 3,
+               "list locked names");
+        ro = find_listed(ents, nlist, "RODIR");
+        rw = find_listed(ents, nlist, "RWDIR");
+        file = find_listed(ents, nlist, "RO.TXT");
+        expect(ro != NULL && (ro->attr & FS_ATTR_DIR) != 0
+               && (ro->attr & FS_ATTR_RDONLY) != 0,
+               "read-only folder keeps the bit");
+        expect(rw != NULL && (rw->attr & FS_ATTR_DIR) != 0
+               && (rw->attr & FS_ATTR_RDONLY) == 0,
+               "writable folder has no read-only bit");
+        expect(file != NULL && (file->attr & FS_ATTR_DIR) == 0
+               && (file->attr & FS_ATTR_RDONLY) != 0,
+               "read-only file keeps the bit");
+    }
 }
 
 static long
@@ -1115,10 +1157,15 @@ main(void)
            "C is a hard disk");
     {
         char dpath[PLAT_PATH_N];
+        char sub[PLAT_PATH_N];
         char lab[16];
         FILE *fp;
         const Volume *vd;
         FolderModel *md;
+        FolderEntry dents[8];
+        const FolderEntry *ent;
+        const FolderEntry *file;
+        int nlist;
         if (plat_host_path("D:/", dpath, (int)sizeof(dpath)) == 0) {
             mkdir(dpath, 0755);
         }
@@ -1133,9 +1180,23 @@ main(void)
             fputs("DISC\n", fp);
             fclose(fp);
         }
+        if (plat_host_path("D:/SUB", sub, (int)sizeof(sub)) == 0) {
+            mkdir(sub, 0755);
+        }
+        write_file("D:/NOTE.TXT", "disc");
         expect(fs_refresh_volumes() >= 1, "volumes after D.CD");
         vd = fs_volume_letter('D');
         expect(vd != NULL && vd->drive == PLAT_DRIVE_CDROM, "D.CD is a CD-ROM");
+        expect(fs_list_dir("D:/", dents, 8, &nlist) == 0, "list the CD-ROM");
+        file = find_listed(dents, nlist, "NOTE.TXT");
+        ent = find_listed(dents, nlist, "SUB");
+        expect(file != NULL && (file->attr & FS_ATTR_DIR) == 0
+               && (file->attr & FS_ATTR_RDONLY) == 0,
+               "a file on a CD-ROM has no lock bit");
+        expect(ent != NULL && (ent->attr & FS_ATTR_DIR) != 0
+               && (ent->attr & FS_ATTR_RDONLY) != 0
+               && access(sub, W_OK) == 0,
+               "a folder on a CD-ROM is read-only");
         expect(vd != NULL && vd->media == 0 && vd->label[0] == '\0'
                && vd->total_k == 0,
                "CD-ROM scan leaves size and label empty");

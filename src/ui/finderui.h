@@ -75,6 +75,8 @@ struct UiWindow {
     UiWindowKind kind;
     char title[UI_TITLE_N];
     char info_text[80];
+    /* 1 draws the lock to the left of the item count. A read-only folder or drive. */
+    int info_lock;
     int x, y, w, h;
     int min_w, min_h;
     int has_close;
@@ -121,6 +123,8 @@ typedef struct {
     char path[UI_PATH_N];
     int is_folder;
     int is_trash;
+    /* 1 draws readonly.png at the lower right. The parent can be written. */
+    int readonly;
 } UiDeskIcon;
 
 typedef struct {
@@ -358,6 +362,14 @@ int  ui_check_glyph_h(void);
 int  ui_down_glyph_w(void);
 int  ui_down_glyph_h(void);
 void ui_draw_down_glyph(int x, int y, int invert);
+int  ui_lock_glyph_w(void);
+int  ui_lock_glyph_h(void);
+void ui_draw_lock_glyph(int x, int y, int invert);
+int  ui_readonly_glyph_w(void);
+int  ui_readonly_glyph_h(void);
+void ui_draw_readonly_glyph(int x, int y, int invert);
+/* Lower right of an icon. icon is the bitmap size, 32 or 16. */
+void ui_draw_readonly_badge(int x, int y, int icon, int invert);
 int  ui_df_glyph_w(void);
 int  ui_df_glyph_h(void);
 void ui_draw_df_glyph(int x, int y, int invert);

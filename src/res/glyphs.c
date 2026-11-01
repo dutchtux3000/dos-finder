@@ -5,8 +5,12 @@
  * Glyphs. Art is the PNGs in gfx/glyphs, baked into glyphs_data.h.
  * df.png is the menu-bar monogram. check.png is the menu check.
  * down.png is the arrow on the right of a pulldown button.
- * An open title, a highlighted row, or a pressed button
- * inverts each opaque pixel to its EGA complement, same as an icon.
+ * lock.png sits to the left of the item count of a read-only folder.
+ * The info strip does not invert it.
+ * readonly.png is a separate lock, at the lower right of a read-only
+ * file or folder icon. A selected icon inverts that badge.
+ * An open title, a highlighted row, a pressed button, or a
+ * selected icon inverts each opaque pixel to its EGA complement.
  */
 
 static void
@@ -77,4 +81,56 @@ void
 ui_draw_down_glyph(int x, int y, int invert)
 {
     draw_glyph(x, y, finder_down, FINDER_DOWN_W, FINDER_DOWN_H, invert);
+}
+
+int
+ui_lock_glyph_w(void)
+{
+    return FINDER_LOCK_W;
+}
+
+int
+ui_lock_glyph_h(void)
+{
+    return FINDER_LOCK_H;
+}
+
+void
+ui_draw_lock_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_lock, FINDER_LOCK_W, FINDER_LOCK_H, invert);
+}
+
+int
+ui_readonly_glyph_w(void)
+{
+    return FINDER_READONLY_W;
+}
+
+int
+ui_readonly_glyph_h(void)
+{
+    return FINDER_READONLY_H;
+}
+
+void
+ui_draw_readonly_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_readonly, FINDER_READONLY_W, FINDER_READONLY_H,
+               invert);
+}
+
+/* Lower right of the icon. A badge taller than a 16 px list icon
+ * extends above that icon. The row height stays 16. */
+void
+ui_draw_readonly_badge(int x, int y, int icon, int invert)
+{
+    int gw, gh;
+
+    gw = FINDER_READONLY_W;
+    gh = FINDER_READONLY_H;
+    if (gw < 1 || gh < 1) {
+        return;
+    }
+    draw_glyph(x + icon - gw, y + icon - gh, finder_readonly, gw, gh, invert);
 }

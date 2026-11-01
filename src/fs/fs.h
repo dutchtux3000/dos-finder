@@ -21,6 +21,11 @@
 #define FS_OW_YES_ALL   2
 #define FS_OW_NO_ALL    3
 #define FS_ATTR_DIR     0x10
+/* DOS read-only attribute. Same value as PLAT_ATTR_RDONLY.
+ * Listings keep it on a file or a directory. The folder-window
+ * lock is the open folder. The icon badge uses this bit on a
+ * child when that open folder can still be written. */
+#define FS_ATTR_RDONLY  0x01
 
 typedef struct {
     int present;

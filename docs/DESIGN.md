@@ -637,7 +637,7 @@ A Chicago-like proportional bitmap converted to MGRX `.fnt` (`GrLoadFont`, `GrDu
 
 Menu shortcut: the text `Ctrl+` and the letter (`Ctrl+N`, `Ctrl+O`, `Ctrl+I`, `Ctrl+D`, …). There is no command-key picture. 12 px of clear space sits to the right of that letter. `Del` uses the same right inset. The menu check is a square `gfx/glyphs/check.png` that fits in the 16 px row, drawn 2 px inside the left edge. Every item label starts 2 px after that square, so a check does not move the text. A highlighted row draws the shortcut text in white and inverts each opaque check pixel.
 
-Menu glyphs (`df.png`, `check.png`, `down.png`): same 16 VGA colors and transparency as the icons, baked by `scripts/png2glyph.py` into `build/gen/glyphs_data.h`. The monogram is 12×12. The check is 10×10. The down arrow is 9×5. The monogram is drawn at y=4 in the 20 px menu bar, so keep every glyph’s height at 15 or less. An open menu title, and a highlighted row, inverts each opaque pixel to its EGA complement. `down.png` sits on the right of a pulldown button (Settings Resolution and Colors, and the Open/Save folder control). A pressed button inverts it the same way. An open Settings list marks the current choice with the menu check, 2 px inside the left edge, and inverts it on a highlighted row. Every label starts after that square. The Open/Save folder list keeps its folder and volume icons and does not draw the check. Rebuild to change one.
+Menu glyphs (`df.png`, `check.png`, `down.png`, `lock.png`): same 16 VGA colors and transparency as the icons, baked by `scripts/png2glyph.py` into `build/gen/glyphs_data.h`. The monogram is 12×12. The check is 10×10. The down arrow is 9×5. The lock is 8×8. The monogram is drawn at y=4 in the 20 px menu bar, so keep a menu glyph’s height at 15 or less. `readonly.png` is an icon badge and may be up to 32×32. An open menu title, and a highlighted row, inverts each opaque pixel to its EGA complement. `down.png` sits on the right of a pulldown button (Settings Resolution and Colors, and the Open/Save folder control). A pressed button inverts it the same way. An open Settings list marks the current choice with the menu check, 2 px inside the left edge, and inverts it on a highlighted row. Every label starts after that square. The Open/Save folder list keeps its folder and volume icons and does not draw the check. `lock.png` sits in the folder info strip, at the left pad before the item count, only when that open folder or drive cannot be written. It is not drawn on desktop icons, folder icons, list rows, or files. A CD-ROM drive is read-only. A folder is read-only when that folder’s DOS attribute has the read-only bit, or when it sits on a CD-ROM. The strip does not invert the lock. A read-only file does not draw that glyph. `readonly.png` is a separate lock, drawn at the lower right of a read-only file or folder icon when the folder that contains it can still be written. A selected icon inverts it. The icon grid and the list row stay the same size. Rebuild to change either PNG.
 
 ### Bitmap icon format
 
@@ -938,7 +938,7 @@ typedef struct {
   4. Fail with `FS_ERR_SANDBOX` otherwise — Alert “That item is not in the virtual DOS disk.”
 - Never follow symlinks that escape (`lstat` before `stat`; `copy` of a symlink copies the **target bytes** if the target is still in sandbox; otherwise skip with Alert).
 
-Desktop icons for volumes open a folder window on that volume’s root.
+Desktop icons for volumes open a folder window on that volume’s root. A CD-ROM, and a folder that cannot be written, show `gfx/glyphs/lock.png` in that window’s info strip, before the item count. A read-only file or folder on the desktop draws `gfx/glyphs/readonly.png` at the lower right of its icon when the Desktop folder can be written. Drive icons do not draw that badge. A selected icon inverts it.
 
 ### Folder window as a view of `FolderModel`
 
@@ -948,7 +948,7 @@ typedef struct {
     char name83[13];
     char label[32];          /* LFN or 8.3 */
     unsigned long size;
-    unsigned attr;           /* directory bit */
+    unsigned attr;           /* directory bit, and the read-only bit */
     int selected;
     int x, y;                /* icon position in content coords */
 } FolderEntry;
@@ -1000,7 +1000,7 @@ Info strip format (Files Window.png):
 6 items        720.00K in disk        65.00K available
 ```
 
-Left / center / right, each anchored on its own (`items` at the left pad, `in disk` on the window center, `available` at the same pad from the right edge). Font is `GrFont_PC6x8`. Under the text, two 1 px rules with a 1 px white gap span the window; the lower rule is the vertical scrollbar’s top edge. Update on refresh. “items” counts entries in the model, not selection. A floppy or CD-ROM that has not been opened leaves the center and the right blank. After that drive’s listing succeeds, those phrases show the stored size.
+Left / center / right, each anchored on its own (`items` at the left pad, `in disk` on the window center, `available` at the same pad from the right edge). Font is `GrFont_PC6x8`. Under the text, two 1 px rules with a 1 px white gap span the window; the lower rule is the vertical scrollbar’s top edge. Update on refresh. “items” counts entries in the model, not selection. A floppy or CD-ROM that has not been opened leaves the center and the right blank. After that drive’s listing succeeds, those phrases show the stored size. When that open folder or drive cannot be written, `gfx/glyphs/lock.png` sits at the left pad, then a 4 px gap, then the item count. The center phrase starts after that count. The strip does not invert the lock. While that window is locked, the icons inside it do not draw `readonly.png`. In a window that can be written, a read-only file or folder draws `readonly.png` at the lower right of its icon, in icon view and in list view. A selected icon inverts that badge.
 
 One window per folder path. Opening an already-open folder raises it. Opening an already-open floppy or CD-ROM folder also reads that disc again. View mode is **per window** (not global); default `view=0` (icon).
 
@@ -1011,7 +1011,7 @@ No screenshot exists. Homage to System 6/7 list view in 1-bit chrome, using the 
 **Layout (content rect, below the info strip):**
 
 - Header row `UI_LIST_HEADER_H`: white, 1 px black rule under it. Four columns, left to right: **Name**, **Size**, **Kind**, **Date**. 1 px black vertical rules between columns. Header text black, `PC8x14`. The active sort column is **underlined**; a 5×3 black triangle (point up = asc, down = desc) sits 4 px after the header label.
-- Rows `UI_LIST_ROW_H`. Name: 16×16 icon (`folder_16.png` when present, otherwise the 2×2 reduction) + 4 px gap + label. Size: right-aligned bytes for files (`123K` if ≥ 1024, else `123`); folders show `—`. Kind: `Folder`, `Text` (`.TXT` / known text), `Application` (`.EXE`/`.COM`/`.BAT`), else `Document`. Date: `mtime` as `MM/DD/YYYY`; unknown `—`.
+- Rows `UI_LIST_ROW_H`. Name: 16×16 icon (`folder_16.png` when present, otherwise the 2×2 reduction) + 4 px gap + label. Size: right-aligned bytes for files (`123K` if ≥ 1024, else `123`); folders show `—`. Kind: `Folder`, `Text` (`.TXT` / known text), `Application` (`.EXE`/`.COM`/`.BAT`), else `Document`. Date: `mtime` as `MM/DD/YYYY`; unknown `—`. A read-only file or folder draws `readonly.png` at the lower right of the 16×16 icon when this window can be written. A selected row inverts it.
 - Selected row: invert the **full row** (black fill, white text and icon) — same invert language as selected desktop icons, not a separate focus ring.
 - Vertical scrollbar as in icon view. Horizontal scrollbar idle unless Name column is clipped (v1: Name column takes leftover width after Size+Kind+Date; if the window is narrower than `UI_LIST_COL_NAME + SIZE + KIND + DATE`, clip Name with `...` and keep h-bar chrome idle if possible).
 - Empty area below the last row: white (not desktop dither).

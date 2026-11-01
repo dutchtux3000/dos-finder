@@ -2,6 +2,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#include <unistd.h>
 #include <errno.h>
 #ifdef __DJGPP__
 #include <dir.h>
@@ -275,6 +276,40 @@ dos_find_spec(char *spec, int n, const char *host)
 }
 #endif
 
+#ifndef __DJGPP__
+/* The listing already called stat. Owner, then group, then other.
+ * The same bits apply to a file and a directory. */
+static int
+mode_readonly(const struct stat *st)
+{
+    if (st->st_uid == geteuid()) {
+        return (st->st_mode & S_IWUSR) == 0;
+    }
+    if (st->st_gid == getegid()) {
+        return (st->st_mode & S_IWGRP) == 0;
+    }
+    return (st->st_mode & S_IWOTH) == 0;
+}
+#endif
+
+/* Every folder on a CD-ROM is read-only. The host directory can still
+ * have a write bit, as the Linux D.CD marker does. */
+static void
+mark_cdrom_folders(const char *logical, FolderEntry *ents, int n)
+{
+    int i, letter;
+
+    letter = fs_volume_of(logical);
+    if (letter == 0 || plat_drive_kind(letter) != PLAT_DRIVE_CDROM) {
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        if (ents[i].attr & FS_ATTR_DIR) {
+            ents[i].attr |= FS_ATTR_RDONLY;
+        }
+    }
+}
+
 static int
 fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
 {
@@ -289,7 +324,11 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
     }
 #ifndef FINDER_INSTALL
     if (fs_zip_contains(logical)) {
-        return fs_zip_list(logical, ents, max, out_n);
+        err = fs_zip_list(logical, ents, max, out_n);
+        if ((err == 0 || err == FS_ERR_TOOMANY) && out_n != NULL) {
+            mark_cdrom_folders(logical, ents, *out_n);
+        }
+        return err;
     }
 #endif
     err = plat_host_path(logical, host, (int)sizeof(host));
@@ -337,6 +376,10 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
                 } else {
                     ents[n].size = ff.ff_fsize;
                 }
+                /* Keep the read-only bit on a file or a folder. */
+                if (ff.ff_attrib & FA_RDONLY) {
+                    ents[n].attr |= FS_ATTR_RDONLY;
+                }
                 ents[n].mtime = fs_fat_mtime(ff.ff_fdate, ff.ff_ftime);
                 n++;
             }
@@ -373,6 +416,9 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
                 if (S_ISDIR(st.st_mode)) {
                     ents[n].attr |= FS_ATTR_DIR;
                 }
+                if (mode_readonly(&st)) {
+                    ents[n].attr |= FS_ATTR_RDONLY;
+                }
                 ents[n].size = (unsigned long)st.st_size;
                 ents[n].mtime = (unsigned long)st.st_mtime;
             }
@@ -381,6 +427,7 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
         closedir(dp);
     }
 #endif
+    mark_cdrom_folders(logical, ents, n);
     if (out_n) {
         *out_n = n;
     }
