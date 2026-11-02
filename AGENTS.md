@@ -1,0 +1,99 @@
+# DOS Finder
+
+32-bit DPMI file manager. Ship `bin/FINDER.EXE` (DJGPP + CWSDPMI). Iterate with `bin/finder-linux` (MGRX X11). `make` is `make linux`.
+
+`README.md` and `docs/README.md` still call the editor unfinished. `src/editor/` is in the build, and `TODO.md` is the post-v1 backlog. When docs and code disagree, follow the code. Among the docs, `docs/DESIGN.md` is the contract. Pixels are `docs/UI-SPEC.md` and `docs/references/ui/`.
+
+## Commands
+
+Host packages are listed in `README.md`. The pinned DJGPP `ar` and `ranlib` need `libfl.so.2` (`libfl2`; Fedora package `libfl2`). Icon and cursor scripts need `python3` and the stdlib `zlib` module.
+
+Checksums are `scripts/pins.txt`. A mismatch stops the fetch. `make linux` runs `make bootstrap` when `libmgrxX.a` is missing. `make dos` runs `make bootstrap-djgpp` when `libmgrx.a` or `bin/CWSDPMI.EXE` is missing.
+
+- `make bootstrap` — MGRX 1.5.1 X11 static library
+- `make bootstrap-djgpp` — also DJGPP gcc 12.2.0, CWSDPMI r7, and `libmgrx.a`. `tools/djgpp/bin/i586-pc-msdosdjgpp-gcc -dumpversion` must print `12.2.0`
+
+Day to day:
+
+- `make linux` — `bin/finder-linux` and `bin/install-linux`. Copies `assets/WELCOME.TXT` to `dosroot/C/WELCOME.TXT` and `dosroot/C/DESKTOP/WELCOME.TXT`
+- `make run-linux ARGS='--800x600'` — also `--1024x768`. Default mode is 640×480
+- `make dos` — `bin/FINDER.EXE` and `bin/INSTALL.EXE`. Leaves the Linux binaries as they are
+- `make run-dosbox` — copies both EXEs and `CWSDPMI.EXE` into `dosroot/C` and mounts that directory as `C:\`. Set `DOSBOX` to pick the engine
+- `make install` / `make install-dos` — installer only
+- `make uitest` / `make run-uitest` — `bin/ui-gallery`. `make uitest-dos` — `bin/UITEST.EXE`
+
+There is no separate lint, format, or typecheck. The compile is the check: `-std=gnu89 -Wall -Wextra -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Werror=implicit-function-declaration`.
+
+Each `make test-*` compiles one program and runs every case. There is no name filter.
+
+- `make test-fs` — filesystem. No MGRX and no `plat_clip.c`. Sandbox is a new `/tmp/finder-fstest-*`
+- `make test-zip` — list, copy, password, compression method
+- `make test-install` — hard-disk copy rules, no graphics
+- `make test-editor` — wrap, caret, word motion (`src/editor/buffer.c` only)
+- `make test-picture` — codecs, compiled `-std=gnu11`, fixture `docs/references/formats/example.pcd`
+- `make test-damage` — dirty rectangles
+- `make test-plat` — DOS version and CPU label formatting
+- `make test-kbd` — INT 15h hook. Needs the DJGPP tools and Flatpak `io.github.dosbox-staging`. The guest directory is `build/kbd-test` (Flatpak cannot see `/tmp`)
+
+`make test-fs` expects `C:/WELCOME.TXT` inside that temp sandbox. `plat_init_ex` only writes `C.VOL`. These three checks fail: `WELCOME.TXT exists`, `seeded WELCOME.TXT`, `list desktop seed`. The copy under the repo `dosroot/C` is a different tree.
+
+Drive Finder or the UI gallery only when the user asks. Use `make test-*` to check a code change.
+
+`make clean` removes the binaries above and `build/linux`, `build/dos`, `build/linux-install`, `build/dos-install`, and `build/gen`. `make distclean` also removes the fetched MGRX and DJGPP trees. Neither deletes `dosroot/`.
+
+## Where code lives
+
+- `src/app/main.c` is the Finder loop. `src/install/install.c` is `INSTALL.EXE`. `src/uitest/gallery.c` is the UI gallery
+- `src/ui/` is chrome. `src/fs/` is logical DOS paths and mutations. OS calls go through `src/platform/plat_linux.c` and `plat_dos.c`. `src/editor/`, `src/picture/`, and `src/zip/zipio.c` are the editor, the viewer, and the zip boundary
+- Finder and the gallery share objects in `build/linux` and `build/dos`. The installer is a second compile into `build/linux-install` and `build/dos-install` with `-DFINDER_INSTALL`
+- The gallery does not compile `app.c`, `menus.c`, `desktop.c`, `info.c`, `prefs.c`, `settings.c`, `editor/`, or `picture/`. It stubs the `app_*`, `menus_*`, `desktop_rebuild`, and `editor_*` symbols that `ui_core` calls. A new call from `src/ui/` into those areas needs a gallery stub, or `make uitest` fails at link
+- Sources listed in both `APP_SRCS` and `INSTALL_SRCS` (`ops.c`, `folder.c`, `ui_core.c`, `ui_cursor.c`, `icons.c`, and the rest of `INSTALL_SRCS`) must compile with `FINDER_INSTALL` set. That flag drops zip, the Open/Save picker, folder models, and every icon except disk, alert, info, and error. `INSTALL.EXE` always opens 640×480 and ignores `FINDER_RES` and the geometry flags
+
+## C dialect
+
+Application sources are `-std=gnu89`. No `//` comments, mixed declarations, `for (int ...)`, `stdbool.h`, or VLAs. Booleans are `FINDER_TRUE` / `FINDER_FALSE` in `src/app/types.h`. DJGPP `<dos.h>` already defines `TRUE` / `FALSE`.
+
+Two units are C11 on purpose. `src/picture/picload.c` includes `third_party/stb/stb_image.h`. `src/zip/zipio.c` and `third_party/zip/` build with `-std=gnu11 -DZIP_HAVE_SYMLINK=0`. gnu89 files leave those headers alone. The zip recipe passes `-include unistd.h` because symlink support is off and the vendored file would otherwise call `ftruncate` undeclared. Leave `third_party/zip/` unchanged for that.
+
+A native picture codec is a `PIC_IMAGE_EXTS` row in `src/picture/picext.h`, a `g_codec` row in `picload.c`, and a file named in `PIC_CODEC_SRCS`.
+
+## Generated files and fetched trees
+
+Gitignored: `build/`, `bin/`, `tools/djgpp/`, `tools/cwsdpmi/`, `third_party/mgrx-1.5.1/`, `dosroot/C/`, `dosroot/D/`.
+
+| Edit | Rebuild writes |
+| --- | --- |
+| `gfx/icons/*.png`, `gfx/icons/icons.txt` | `build/gen/icons_data.h` |
+| `gfx/icons/install.png`, `src/install/icon.txt` | `build/gen/install_icon.h` |
+| `gfx/cursors/*.png`, `hotspots.txt` | `build/gen/cursors_data.h` |
+| `gfx/glyphs/*.png` | `build/gen/glyphs_data.h` |
+| `LICENSE` | `build/gen/license_text.h` (`g_license_text`) |
+| `src/platform/kbdhook.S` | `build/gen/kbdhook_bytes.h` (DJGPP `as` / `objcopy`) |
+
+`install.png` is absent from `icons.txt`. Opaque icon pixels must be exact MGRX EGA colors. Alpha below 128 is transparent. `make linux` and `make dos` run `scripts/fix-icon-ega.py` before `scripts/png2icon.py`. `#808080` snaps to `#AAAAAA`. Menu glyphs stay at most 15 px tall. Delete `build/gen/icons_data.h` to force the icon arrays to regenerate.
+
+MGRX exists only in the fetched tree. `scripts/patch-mgrx.sh` applies `patches/mgrx-1.5.1-makedefs.env` and patches `grev_x11.c` so Linux reports Ctrl+Shift+arrow and Ctrl+0 through Ctrl+4. Leave MGRX `CCOPT` at `-std=gnu11`. JPEG, PNG, zlib, and GrGUI stay off. `scripts/build-mgrx-djgpp.sh` parses upstream `makefile.dj2`. DOS objects go in `src/dj2obj/`. A host `.o` inside `libmgrx.a` will not link into `FINDER.EXE`. `GrSetDriver("stdvga")` is a DOS fallback.
+
+## Paths and copies
+
+Linux file ops use logical paths such as `C:/DESKTOP/NOTE.TXT`. `plat_host_path` maps them under `dosroot/<letter>/`. Open that host path. `dosroot/C` is DOS `C:\`. `scripts/run-dosbox.sh` mounts that directory as `C:` and mounts `dosroot/D` as `D:` when the directory exists.
+
+`A:` and `B:` are floppies. An empty `dosroot/<letter>.CD` next to `<letter>.VOL` marks a CD-ROM on Linux. `plat_disk_space` and `plat_volume_label` return empty for floppy and CD-ROM and do not touch the disc. `plat_media_space` and `plat_media_label` read the disc. On DOS an empty drive can hang or raise Abort/Retry.
+
+New names go through `fs_valid_83`. Name fields hold 12 characters (`UI_FIELD_N` is 13). Path buffers are 260. A `.ZIP` file is a folder through `src/fs/zipfs.c`. Copying the archive file itself is an ordinary file copy.
+
+On DOS, `FindNext` is one global search. `dir_names_load` in `src/fs/ops.c` reads every name and closes the directory before creating or deleting children. An open search makes a large copy return success with later names missing. `copy_file` opens both sides with `O_BINARY` so a Ctrl-Z byte is kept.
+
+`fs_ensure_desktop` copies a sibling `WELCOME.TXT` only when it creates `DESKTOP`. The tracked text is `assets/WELCOME.TXT` (CRLF, at most 52 columns).
+
+## Product constraints
+
+Homage is chrome and metrics. Leave Apple ROM fonts, `ICN#` icons, and trademarks in `docs/references/ui/` as references. Icon credits stay in the README License section. Application source is MIT (`LICENSE`). MGRX, DJGPP libc, CWSDPMI, `third_party/zip`, and `third_party/stb` keep their own licenses. The About window shows `LICENSE` from `g_license_text`, so a license edit needs a rebuild.
+
+`TODO.md` is the backlog. Implement the item the user names.
+
+Pulldowns stay open after the click (`src/ui/ui_menu.c`). `UI_TRACK_MENU` is only for the press. Leaving it set after release busy-polls. Desktop focus is `active_win == -1`. Keep that when a window is still top of the z-order.
+
+On DOS, Ctrl+0, Ctrl+1, Ctrl+3, and Ctrl+4 arrive through the INT 15h hook in `src/platform/kbdhook.S`. DOSBox Staging does not call INT 15h AH=4Fh, so those chords insert nothing there. `make test-kbd` injects the scans with `__dpmi_int`.
+
+On bare DOS the stub loads `CWSDPMI.EXE` from beside `FINDER.EXE`. DOSBox supplies its own DPMI and skips that file. CWSDPMI r7 pages to `C:\CWSDPMI.SWP` unless it is started as `cwsdpmi -p -sD:\CWSDPMI.SWP` with `-s` last. `plat_mem_remaining` ignores the swap file. DJGPP `free` usually keeps the pages. Picture buffers of 32 KB and up use `pic_block_alloc` so close can return them with `__dpmi_free_memory`.
