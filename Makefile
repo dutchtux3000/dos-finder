@@ -22,7 +22,8 @@ CURSORS_H := $(ROOT)/build/gen/cursors_data.h
 CURSOR_PNGS := \
 	$(ROOT)/gfx/cursors/normal.png \
 	$(ROOT)/gfx/cursors/wait.png \
-	$(ROOT)/gfx/cursors/textcursor.png
+	$(ROOT)/gfx/cursors/textcursor.png \
+	$(ROOT)/gfx/cursors/progress.png
 ICONS_H := $(ROOT)/build/gen/icons_data.h
 INSTALL_ICON_H := $(ROOT)/build/gen/install_icon.h
 INSTALL_ICON_PNG := $(ROOT)/gfx/icons/install.png

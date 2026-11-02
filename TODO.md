@@ -672,6 +672,87 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       The group name sits on the top edge of the frame. One box for
       Screen, one for Mouse, and one for Desktop. Show seconds goes
       in the Desktop box.
+- [ ] **Settings lists only graphics modes the machine has.** The
+      Screen group always offers 640×480, 800×600, and 1024×768, and
+      always offers 16 colors, 256 colors, 16-bit, and 32-bit, as two
+      independent lists (`k_res_w`, `k_res_h`, `k_res_name`, `k_bpp`,
+      and `k_bpp_name` in `src/app/settings.c`). A pair the card does
+      not have is still a choice. `GrSetMode` then returns a similar
+      mode instead of the one that was asked for (MGRX manual,
+      [Setting the video mode](https://www.fgrim.com/mgrx/mgrxpm.htm#svm)).
+      `try_bpp_chain` in `src/app/video.c` already sees this: asking
+      for 800×600 at 4 bpp often comes back as stdvga 640×480×4.
+      The pulldowns must list only modes the current driver reports,
+      so the user cannot pick a size or a depth the screen will not
+      keep.
+
+      After the video driver is current, collect the modes the way
+      that page shows. `GrFirstVideoMode` and `GrNextVideoMode` skip
+      entries with `present == 0` and walk drivers the current driver
+      inherits, so stdvga modes are included when VESA is current:
+
+      ```
+      for (fm = GR_firstGraphicsFrameMode;
+           fm <= GR_lastGraphicsFrameMode; fm++) {
+          mp = GrFirstVideoMode(fm);
+          while (mp != NULL) {
+              /* mp->present, mp->width, mp->height, mp->bpp */
+              mp = GrNextVideoMode(mp);
+          }
+      }
+      ```
+
+      Keep a mode when `present` is set, both sides are at least
+      640×480, and `bpp` is 4, 8, 15, 16, 24, or 32. `bpp` is the
+      bits-per-pixel value the driver stored. The struct comment
+      says "log2 of # of colors"; the VESA driver writes
+      `BitsPerPixel` and stores a 32-bit mode as 24. Map 4 to
+      "16 colors", 8 to "256 colors", 15 and 16 to "16-bit", and
+      24 and 32 to "32-bit". A banked mode and an LFB mode with the
+      same width, height, and depth are one row. Text modes stay
+      out because the walk starts at `GR_firstGraphicsFrameMode`.
+      Sizes below 640×480 stay out because the chrome does not fit.
+      A larger size the card reports (for example 1280×1024) is a
+      row. The desktop already sizes from `GrScreenX` and
+      `GrScreenY`.
+
+      Resolution lists each distinct size, smallest first, with the
+      same kind of caption (`640 x 480`). Colors lists only the
+      depths present at the size that is chosen. Changing the size
+      keeps the depth when that size has it, and otherwise selects
+      the first depth that size has. The opening click still does
+      not choose. A size that is on screen but missing from the
+      table still reads Custom and is not a row.
+
+      On DOS the walk has to see the VESA table. `select_driver` in
+      `src/app/video.c` calls `GrSetDriver("VESA")` only when the
+      requested size is not 640×480, so a 640×480 boot can leave
+      stdvga current and hide every larger mode. Install VESA
+      before the walk when that driver detects, without a
+      `GrSetMode` probe and without changing the mode already on
+      screen. When VESA does not detect, the list is the stdvga
+      modes that are present (640×480, 16 colors).
+
+      Linux X11 sets `GR_DRIVERF_USER_RESOLUTION`, so a size does
+      not have to be in the fixed table. Keep 640×480, 800×600, and
+      1024×768 there. Keep a depth only when the driver marks that
+      depth present. Do not add other sizes on Linux.
+
+      `FINDER.INI` still stores `width`, `height`, and `bpp`.
+      `prefs_sanitize` (`src/app/prefs.c`) currently accepts only
+      the three sizes and only bpp 4, 8, 16, and 32. A detected
+      size must survive that check. Store the label's bpp (4, 8,
+      16, or 32): a 15-bit mode saves as 16, a 24-bit mode saves
+      as 32. Applying 16 accepts a present 15-bit or 16-bit mode.
+      Applying 32 accepts a present 24-bit or 32-bit mode. A saved
+      size or depth that is not in the list uses the existing
+      fallback (640×480, then a depth that is present).
+      `--640x480`, `--800x600`, `--1024x768`, and `FINDER_RES`
+      stay session overrides and still fall back when that mode is
+      absent. They do not add a row the driver did not report.
+      OK and Apply call `finder_try_mode_bpp` only for a listed
+      pair. A failed set still restores the previous mode. The
+      installer stays at 640×480 and does not show this list.
 
 ### Editor
 

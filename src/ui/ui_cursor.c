@@ -5,8 +5,8 @@
 #include <dpmi.h>
 #endif
 
-#define UI_CUR_N  3
-/* delay(0) returns before the wait sprite is scanned out. One frame
+#define UI_CUR_N  4
+/* delay(0) returns before the busy sprite is scanned out. One frame
  * lets it reach the glass before a blocking read or write. */
 #define CURSOR_PRESENT_MS 20
 
@@ -14,7 +14,7 @@ static GrCursor *g_cur[UI_CUR_N];
 static int g_ready;
 static int g_kind = -1;
 static int g_wait;
-/* 1 while begin_io is holding the wait cursor. */
+/* 1 while begin_io is holding a busy cursor. */
 static int g_io;
 #ifdef __DJGPP__
 static int g_mouse_hidden;
@@ -24,6 +24,7 @@ static void dos_mouse_hide(void);
 static void dos_mouse_show(void);
 static void cursor_present(void);
 static void cursor_draw(UiCursorKind k);
+static UiCursorKind busy_cursor(void);
 
 static void
 fallback_arrow(void)
@@ -68,9 +69,18 @@ ui_cursors_init(void)
         FINDER_CUR_IBEAM_HOTX,
         FINDER_CUR_IBEAM_HOTY,
         cols);
+    g_cur[UI_CUR_PROGRESS] = GrBuildCursor(
+        finder_cur_progress,
+        FINDER_CUR_PROGRESS_W,
+        FINDER_CUR_PROGRESS_W,
+        FINDER_CUR_PROGRESS_H,
+        FINDER_CUR_PROGRESS_HOTX,
+        FINDER_CUR_PROGRESS_HOTY,
+        cols);
     if (g_cur[UI_CUR_NORMAL] == NULL
         || g_cur[UI_CUR_WAIT] == NULL
-        || g_cur[UI_CUR_IBEAM] == NULL) {
+        || g_cur[UI_CUR_IBEAM] == NULL
+        || g_cur[UI_CUR_PROGRESS] == NULL) {
         ui_cursors_shutdown();
         return 0;
     }
@@ -159,6 +169,18 @@ cursor_present(void)
 #endif
 }
 
+/* Copy, move, delete, extract, and compress keep the arrow with a
+ * small hourglass so Cancel stays obvious. Other busy work uses the
+ * hourglass alone. */
+static UiCursorKind
+busy_cursor(void)
+{
+    if (ui_get()->progress_open) {
+        return UI_CUR_PROGRESS;
+    }
+    return UI_CUR_WAIT;
+}
+
 static void
 cursor_draw(UiCursorKind k)
 {
@@ -192,9 +214,9 @@ ui_cursor_begin_wait(void)
     if (first) {
         dos_mouse_hide();
     }
-    /* Draw even when the kind is already wait. A full-screen blit
-     * can have restored the arrow pixels without changing g_kind. */
-    cursor_draw(UI_CUR_WAIT);
+    /* Draw even when the kind is already this cursor. A full-screen
+     * blit can have restored the arrow pixels without changing g_kind. */
+    cursor_draw(busy_cursor());
     if (first) {
         cursor_present();
     }
@@ -262,8 +284,8 @@ ui_cursor_update(int mx, int my)
         }
         return;
     }
-    if (g_wait > 0 || ui->progress_open) {
-        ui_cursor_set(UI_CUR_WAIT);
+    if (ui->progress_open || g_wait > 0) {
+        ui_cursor_set(busy_cursor());
         return;
     }
 #ifndef FINDER_INSTALL

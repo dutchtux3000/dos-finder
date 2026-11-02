@@ -18,6 +18,7 @@ IDENT = {
     "normal": "NORMAL",
     "wait": "WAIT",
     "textcursor": "IBEAM",
+    "progress": "PROGRESS",
 }
 
 

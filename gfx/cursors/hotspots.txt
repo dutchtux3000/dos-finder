@@ -3,3 +3,4 @@
 normal.png       1  1
 wait.png         8 12
 textcursor.png   4  9
+progress.png       1  1

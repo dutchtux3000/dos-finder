@@ -55,7 +55,8 @@ typedef enum {
 typedef enum {
     UI_CUR_NORMAL = 0,
     UI_CUR_WAIT,
-    UI_CUR_IBEAM
+    UI_CUR_IBEAM,
+    UI_CUR_PROGRESS
 } UiCursorKind;
 
 typedef enum {
@@ -382,11 +383,13 @@ void ui_cursor_set(UiCursorKind k);
 void ui_cursor_update(int mx, int my);
 void ui_cursor_begin_wait(void);
 void ui_cursor_end_wait(void);
-/* A read or write of at least this many bytes shows the wait cursor.
- * A shorter transfer keeps the arrow or the I-beam. */
+/* A read or write of at least this many bytes shows a busy cursor.
+ * A shorter transfer keeps the arrow or the I-beam. During progress
+ * the busy cursor is the arrow-and-hourglass; otherwise the hourglass. */
 #define UI_IO_WAIT_BYTES 8192ul
-/* Paint the wait cursor before returning when nbytes is long enough.
- * A short count does nothing. end_io restores the arrow or I-beam. */
+/* Paint that cursor before returning when nbytes is long enough.
+ * A short count does nothing. end_io restores progress, the arrow,
+ * or the I-beam. */
 void ui_cursor_begin_io(unsigned long nbytes);
 void ui_cursor_end_io(void);
 
