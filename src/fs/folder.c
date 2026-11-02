@@ -120,6 +120,25 @@ fs_model_sort(FolderModel *m)
 }
 
 void
+fs_model_choose_column(FolderModel *m, int sort, int from_list)
+{
+    if (m == NULL) {
+        return;
+    }
+    /* A new folder is already name, ascending. Treating "same column"
+     * as a toggle would turn A-Z into Z-A the first time icon view
+     * becomes a list. */
+    if (from_list && m->sort == sort) {
+        m->sort_dir = !m->sort_dir;
+    } else {
+        m->sort = sort;
+        m->sort_dir = 0;
+    }
+    m->view = 1;
+    fs_model_sort(m);
+}
+
+void
 fs_model_layout_xy(FolderModel *m, int pad, int cell_w, int cell_h, int content_w)
 {
     int cols, i;

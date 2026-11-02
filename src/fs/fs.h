@@ -139,6 +139,12 @@ FolderModel *fs_model_acquire(const char *logical);
 void fs_model_release(FolderModel *m);
 int  fs_model_reload(FolderModel *m);
 void fs_model_sort(FolderModel *m);
+/* View -> by Name, Size, Kind, or Date. from_list is 1 when the window
+ * is already a list. The same column then reverses sort_dir. Leaving
+ * icon view, or a different column, sets that column ascending and
+ * sorts. view becomes 1. Ascending is name order, then the low end of
+ * size, kind, and date. NULL does nothing. */
+void fs_model_choose_column(FolderModel *m, int sort, int from_list);
 void fs_model_layout_xy(FolderModel *m, int pad, int cell_w, int cell_h, int content_w);
 void fs_model_clear_sel(FolderModel *m);
 /* Click selection for icon and list view. shift selects the range from

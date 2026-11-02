@@ -864,14 +864,7 @@ folder_event(UiWindow *w, GrEvent *ev)
             } else if (mx >= sx) {
                 col = 1;
             }
-            if (m->sort == col) {
-                m->sort_dir = !m->sort_dir;
-            } else {
-                m->sort = col;
-                m->sort_dir = 0;
-            }
-            m->view = 1;
-            fs_model_sort(m);
+            fs_model_choose_column(m, col, 1);
             ui_invalidate_window(w);
             return 1;
         }

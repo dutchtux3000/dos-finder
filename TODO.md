@@ -1531,7 +1531,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       file. Previous and Next still replace the picture in the
       same window and do not ask.
 
-- [ ] **Icon to list stays A–Z.** A new folder is icon view, sort
+- [x] **Icon to list stays A–Z.** A new folder is icon view, sort
       by name, ascending (`sort` 0, `sort_dir` 0 on `FolderModel`).
       View → by Name, by Size, by Kind, and by Date call
       `app_set_view` (`src/app/app.c`). When the column is already

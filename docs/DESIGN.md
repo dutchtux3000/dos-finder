@@ -1024,7 +1024,7 @@ No screenshot exists. Homage to System 6/7 list view in 1-bit chrome, using the 
 - Ctrl-click a row: toggle that row. Other rows stay. The anchor moves to it. Turning a row off waits until release, so a Ctrl-drag still copies the group.
 - **Marquee in list view: skip in v1** (click, Shift-click, Ctrl-click, and the keyboard only).
 - Double-click: Open (same policy as icon view).
-- Click a column header: if it is not the sort column, sort by that column ascending and switch `view=1`. If it already is the sort column, toggle `sort_dir`. Switching View → by Name/Size/Kind/Date does the same as clicking that header (always enters list view).
+- Click a column header: if it is not the sort column, sort by that column ascending. If it already is the sort column, toggle `sort_dir`. View → by Name, by Size, by Kind, or by Date enters list view. From icon view that choice sets the column and sorts ascending (name A–Z, smaller size, the kind order above, older dates). Choosing the same column again while the window is already a list toggles the direction, the same as clicking that header. View → by Icon only changes the view.
 - Default sort when first entering list view: **Name ascending** (case-insensitive via `plat_pathcasecmp`). Folders always precede files, in icon view and in list view, including when the column is descending. Name, size, kind, and date then sort inside each group (size by bytes, kind by Kind, date by mtime). A tie breaks by name. The same order is what the Open/Save list uses.
 - Drag from a selected row onto a drop target still uses Key Decision 21 (list-view drag starts if move ≥ 4 px on a selected row).
 

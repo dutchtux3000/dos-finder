@@ -1400,14 +1400,7 @@ app_set_view(int view, int sort)
     if (view == 0) {
         m->view = 0;
     } else {
-        m->view = 1;
-        if (m->sort == sort) {
-            m->sort_dir = !m->sort_dir;
-        } else {
-            m->sort = sort;
-            m->sort_dir = 0;
-        }
-        fs_model_sort(m);
+        fs_model_choose_column(m, sort, m->view == 1);
     }
     app_sync_menus();
     ui_mark_dirty();

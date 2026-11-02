@@ -434,6 +434,65 @@ test_sort_folders_first(void)
 }
 
 static void
+test_choose_column(void)
+{
+    static FolderModel m;
+
+    fs_model_choose_column(NULL, 0, 0);
+
+    memset(&m, 0, sizeof(m));
+    m.n = 4;
+    put_ent(&m.ents[0], "B.TXT", 10, 100, 0);
+    put_ent(&m.ents[1], "ZDIR", 50, 300, 1);
+    put_ent(&m.ents[2], "A.EXE", 5, 200, 0);
+    put_ent(&m.ents[3], "MDIR", 1, 50, 1);
+
+    m.view = 0;
+    m.sort = 0;
+    m.sort_dir = 0;
+    fs_model_choose_column(&m, 0, 0);
+    expect(m.view == 1 && m.sort == 0 && m.sort_dir == 0
+           && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
+           "icon to by Name stays A-Z");
+
+    fs_model_choose_column(&m, 0, 1);
+    expect(m.view == 1 && m.sort == 0 && m.sort_dir == 1
+           && order_is(&m, "ZDIR", "MDIR", "B.TXT", "A.EXE"),
+           "by Name again in the list reverses");
+
+    m.view = 0;
+    m.sort = 1;
+    m.sort_dir = 1;
+    fs_model_choose_column(&m, 1, 0);
+    expect(m.view == 1 && m.sort == 1 && m.sort_dir == 0
+           && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
+           "icon to by Size starts at the small end");
+
+    m.view = 0;
+    m.sort = 2;
+    m.sort_dir = 1;
+    fs_model_choose_column(&m, 2, 0);
+    expect(m.view == 1 && m.sort == 2 && m.sort_dir == 0
+           && order_is(&m, "MDIR", "ZDIR", "B.TXT", "A.EXE"),
+           "icon to by Kind starts at the low end");
+
+    m.view = 0;
+    m.sort = 3;
+    m.sort_dir = 1;
+    fs_model_choose_column(&m, 3, 0);
+    expect(m.view == 1 && m.sort == 3 && m.sort_dir == 0
+           && order_is(&m, "MDIR", "ZDIR", "B.TXT", "A.EXE"),
+           "icon to by Date starts at older dates");
+
+    m.view = 1;
+    m.sort_dir = 1;
+    fs_model_choose_column(&m, 0, 1);
+    expect(m.view == 1 && m.sort == 0 && m.sort_dir == 0
+           && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
+           "a different column in the list starts ascending");
+}
+
+static void
 test_fat_mtime(void)
 {
     expect(fs_fat_mtime(0, 0) == 0, "blank FAT date stays unknown");
@@ -1534,6 +1593,7 @@ main(void)
     test_format_size();
     test_click_sel();
     test_sort_folders_first();
+    test_choose_column();
     test_fat_mtime();
     test_overwrite();
     test_attrs();
