@@ -456,6 +456,210 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       BMP, GIF, or TGA that stb_image rejects, or a PCX with
       another encoding, uses that same alert. The viewer
       does not save or edit the picture.
+- [ ] **Open a TIFF picture with libtiff.** Double-click,
+      File → Open, a desktop icon, a command-line path, and
+      a picture inside a zip already end in the picture
+      window. Add `.TIF` and `.TIFF`, any case, to that
+      path. Get Info and list view say Picture. The icon
+      stays `gfx/icons/image.png`. stb_image does not decode
+      TIFF. Use [libtiff](https://libtiff.gitlab.io/libtiff/)
+      4.7.2, the stable release named on that page
+      (source [gitlab.com/libtiff/libtiff](https://gitlab.com/libtiff/libtiff),
+      tarball [download.osgeo.org/libtiff](https://download.osgeo.org/libtiff/)).
+      Vendor it under `third_party/libtiff`. The license is
+      the libtiff license (Sam Leffler and Silicon Graphics).
+      Keep the notice, do not relicense it, and name libtiff
+      in the README.
+
+      Build a static library for the host gcc and for the
+      DJGPP gcc this tree already uses. Do not build the
+      tools (`tiffinfo`, `tiffcp`, and the rest). Finder
+      stays `-std=gnu89` and does not include `tiffio.h`.
+      The boundary is `src/picture/pic_tiff.c`, compiled
+      `-std=gnu11` and listed in `PIC_CODEC_SRCS`.
+      `picext.h` gains `PIC_FMT_TIF` and both extensions.
+      `g_codec` in `picload.c` gains one row that calls
+      `pic_decode_tiff`.
+
+      Read the file through `plat_host_path` in binary mode,
+      the same way PCX does. Pass that buffer to libtiff
+      with `TIFFClientOpen` (read, seek, size, and close on
+      the buffer). Do not call `TIFFOpen` or `fopen` on a
+      logical path. Decode the first image with
+      `TIFFReadRGBAImageOriented` and `ORIENTATION_TOPLEFT`,
+      so a file stored bottom-up is drawn upright. Each
+      pixel comes back as 8-bit RGBA with red in the low
+      byte (`TIFFGetR` and the rest). Copy it into the RGBA
+      buffer from `pic_block_alloc`. Alpha is composited
+      onto white by `pic_over_white`. Strips and tiles both
+      count, because that call reads either layout. A later
+      page in a multi-page file is not shown. BigTIFF is in
+      scope when the file is under the existing 32 MB cap.
+
+      Codecs libtiff implements by itself are in scope:
+      uncompressed, PackBits, LZW, and CCITT. Deflate
+      (compression 8) goes through the miniz already
+      vendored for zip (`third_party/zip/miniz.h`), using
+      its zlib-compatible names. Do not vendor a second
+      zlib for this, and do not turn zlib on in the MGRX
+      build. MGRX stays `HAVE_LIBJPEG=n`, `HAVE_LIBPNG=n`,
+      and `NEED_ZLIB=n`. If miniz cannot satisfy those
+      deflate calls, vendor zlib under `third_party/zlib`,
+      keep its notice, and name it in the README. JPEG in
+      TIFF, old JPEG, WebP, Zstd, LZMA, and JPEG 2000 stay
+      out, so libjpeg is still not linked. A TIFF that uses
+      one of those, or that libtiff rejects, uses the
+      existing not-a-picture alert and does not open an
+      empty window.
+
+      The rest of the viewer stays as it is. A 16-color
+      screen alerts "Pictures need 256 colors or more." and
+      does not change the video mode. The wait cursor shows
+      while decoding. The window does not save or edit.
+      Inside a zip, `.TIFF` is written as `.TIF` on the
+      temp file, the same way `.JPEG` is written as `.JPG`
+      (`src/fs/zipfs.c`), so the 8.3 name still selects
+      this format. The Image group follow-ups read width
+      and height from `ImageWidth` and `ImageLength`, and
+      the depth row from `BitsPerSample` and
+      `SamplesPerPixel`. A palette photometric is
+      "8-bit, palette". `make test-picture` covers an
+      uncompressed gray file, a palette file, a PackBits
+      or LZW RGB file, a Deflate file, a bottom-up
+      orientation, a second page that is ignored, and a
+      bad header. `make dos` links the same codec.
+- [ ] **Play WAV, MP3, and MIDI files.** Double-click, File → Open,
+      a desktop icon, a command-line path, and a sound
+      inside a zip currently fall through `editor_open_path`
+      (`src/editor/editor.c`). A `.WAV`, `.MP3`, `.MID`, or
+      `.MIDI` is not text, so it must not open in the
+      editor. Match those extensions in any case, before
+      the text load. Get Info and list view say "Sound".
+      Add an
+      original 32×32 16-color icon `gfx/icons/sound.png`
+      (and `sound_16.png` for the list when that file is
+      present), built by `scripts/png2icon.py` like the
+      other icons. No Apple speaker artwork.
+
+      WAV is a native parser, the same kind of codec as
+      PCX. Accept a RIFF `WAVE` with a PCM `fmt` (format
+      1) and a `data` chunk. Skip other chunks. 8-bit
+      unsigned and 16-bit little-endian signed, mono or
+      stereo. Sample rates from 8000 to 45454 Hz, which
+      is the Sound Blaster 16 range. ADPCM, float, and
+      any other WAV compression use the existing failure
+      alert and do not open an empty window.
+
+      MP3 is not parsed by hand. Vendor
+      [minimp3](https://github.com/lieff/minimp3) (CC0;
+      keep the notice and name it in the README) under
+      `third_party/minimp3`. Finder stays `-std=gnu89`
+      and does not include `minimp3.h`. The boundary is
+      `src/sound/mp3dec.c`, compiled `-std=gnu11`. Decode
+      with `mp3dec_decode_frame`, one frame at a time.
+      MPEG-1 and MPEG-2 Layer III. ID3 tags are skipped
+      by that decoder. A file that is not an MP3 uses
+      the same alert.
+
+      MIDI is a native parser, the same kind of codec as
+      WAV. Accept a Standard MIDI File, format 0 or
+      format 1, with a ticks-per-quarter-note division.
+      Format 2, and a file that uses SMPTE division,
+      alerts and does not open an empty window. Honor
+      the tempo meta event. The default is 120 beats per
+      minute. Channel 10 is the drum channel. Program
+      change selects a General MIDI instrument. Note on,
+      note off, pitch bend, and the volume and pan
+      controllers are played. System exclusive is
+      skipped. A file that is not a MIDI file uses the
+      same alert.
+
+      MIDI is FM synthesis on the OPL3, not a sample
+      and not an external MPU-401 synth. Map the 128
+      programs and the drum channel through one vendored
+      patch bank under `third_party/`. The bank's
+      license stays with the file. Name it in the
+      README. Do not relicense it. Do not take a bank
+      from a GPL-only program or from a game WAD. On
+      DOS, write the OPL3 registers on the Sound
+      Blaster 16 (AdLib port `0x388`). On Linux, run
+      [Nuked OPL3](https://github.com/nukeykt/Nuked-OPL3)
+      (LGPL-2.1, C; keep the notice and name it next to
+      MGRX) and mix its samples into the same ALSA
+      buffer as WAV and MP3. Finder stays `-std=gnu89`
+      and does not include the emulator header. The
+      boundary is `src/sound/opl3.c`, compiled
+      `-std=gnu11`. A missing card on DOS, or an OPL3
+      that does not answer, uses the same "There is no
+      sound card." alert.
+
+      Do not decode the whole song into memory. A
+      44.1 kHz 16-bit stereo buffer is about 176 KB per
+      second, and a long file will not fit on the
+      Pentium 2. Keep two small PCM buffers and fill the
+      idle one when the card finishes the other. WAV
+      reads the next slice from the file. MP3 decodes
+      the next frames into that slice. The file is read
+      through `plat_host_path` in binary mode. The
+      decoder does not call `fopen` on a logical path.
+
+      Playback is a platform layer, `plat_audio` in
+      `src/platform/plat.h`. The window does not know
+      the device. On DOS, play on a Sound Blaster 16.
+      Read the `BLASTER` environment variable for the
+      port, IRQ, 8-bit DMA, and 16-bit DMA. Reset the
+      DSP and program the output rate (DSP command
+      `0x41`). The IRQ handler only sets a flag; the
+      event loop refills the buffer, the same way the
+      clock already wakes that loop. A missing
+      `BLASTER` setting, or a DSP that does not answer,
+      alerts "There is no sound card." and does not
+      play. `plat_beep` stays the short beep. The PC
+      speaker is not the player. On Linux, play through
+      ALSA (`libasound`) to the default device.
+      `snd_pcm_writei` is one period and does not block
+      the UI. While a sound is playing, the idle wait
+      wakes often enough to refill before the buffer
+      runs out. `make linux` links `-lasound`. The DOS
+      link does not. The installer does not link the
+      player.
+
+      The window is modeless, not a document, and it
+      fits on 640×480. The title is the file name.
+      Close box, Play, and Stop. Play starts at the
+      beginning. Play while that sound is already
+      playing restarts it. Stop stops and returns to
+      the start. Closing the window stops playback.
+      The Finder menu bar stays. Only one sound window
+      can be open. A second file does not open a second
+      window and does not alert. Double-click, File →
+      Open, a desktop icon, or a command-line path
+      loads that file into the open window, sets the
+      title to the new name, stops whatever was
+      playing, and plays the new file from the start.
+      The same file plays again from the start.
+      Switching from a sample to MIDI silences the DSP.
+      Switching from MIDI to a sample releases every
+      OPL3 note. Show the wait cursor while the first
+      frames are decoded. A 16-color screen can still
+      play. The window does not record, and it does
+      not edit the file.
+
+      Inside a zip, extract one entry to a temp the
+      way a picture does (`fs_zip_extract_temp`).
+      `.WAV`, `.MP3`, and `.MID` are already 8.3, so
+      the extension stays. `.MIDI` is written as
+      `.MID`, the same way `.JPEG` is written as
+      `.JPG`. Replacing the file deletes the previous
+      temp. Close deletes the temp and does not write
+      the entry back. OGG, WMA, a playlist, and a
+      volume slider are out of scope. `make test-audio`
+      decodes a PCM WAV, rejects a non-PCM WAV, decodes
+      a few MP3 frames, rejects a text file renamed
+      `.MP3`, plays a format 0 MIDI file far enough to
+      produce OPL register writes, and rejects format 2.
+      It does not need a sound card. `make dos` links
+      the same player.
 - [ ] **FTP folders through libcurl.** Finder is local only
       (`docs/DESIGN.md`: no network, no TLS). Add an FTP
       folder with libcurl. curl still builds for this
@@ -600,7 +804,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       the user can turn it on. Off is the default. A missing
       `FINDER.INI`, and a missing key, stay off. Store it as
       `swap` (0 or 1), the same way `seconds` and `livedrag` are
-      stored. Put the box in the Desktop group, after Show window
+      stored. Put the box on the General page, after Show window
       while dragging. Label it "Use a swap file". Add it to the
       Tab walk.
 
@@ -652,6 +856,73 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       - Desktop background color and pattern (replace the hardcoded
         50% dither in `patterns.c`). Preview in the window; apply to
         the desktop on OK/Apply.
+- [ ] **Calculator on the DF menu.** Add **Calculator** after
+      Settings… and before the separator on the Finder,
+      editor, and picture DF menus (`menus_build_finder`,
+      `menus_build_editor`, and `menus_build_picture` in
+      `src/app/menus.c`). The gallery DF menu stays About
+      and Boot screen. The installer does not gain this
+      item. `CMD_CALC` calls `app_calc()` in
+      `src/app/calc.c`.
+
+      One modeless window, `UI_WK_DIALOG`, titled
+      "Calculator", built like Finder Settings: a close
+      box, no grow box, and no zoom box. Choosing
+      Calculator again raises that window. It is listed
+      in the Window menu with the other windows. The
+      Remember open windows item does not save it.
+
+      Draw it with the widgets the rest of the program
+      already uses. The readout is `ui_field_draw`
+      (`src/ui/ui_field.c`). The caret sits at the end
+      of that text, so the blink setting applies. Do
+      not pass keys through `ui_field_key`: that widget
+      only accepts an 8.3 name. Every calculator key is
+      `ui_draw_button` at `UI_BTN_W` by `UI_BTN_H`.
+      Equals is the default button, so Return runs it.
+      The pressed face is the same flag the dialog
+      buttons use. No new glyphs and no new button
+      drawing.
+
+      Four columns, then Clear:
+
+      ```
+      [             readout ]
+      [ C ] [ / ] [ * ] [ - ]
+      [ 7 ] [ 8 ] [ 9 ] [ / ]
+      [ 4 ] [ 5 ] [ 6 ] [ + ]
+      [ 1 ] [ 2 ] [ 3 ] [   ]
+      [ 0       ] [ . ] [ = ]      
+      ```
+
+      Size the window to that grid plus the field and
+      the frame. It fits on 640×480.
+
+      The arithmetic is immediate. `2 + 3 * 4` is
+      `(2 + 3) * 4`. Digits append to the current
+      entry. One decimal point per entry. The readout
+      holds at most 12 characters, and a further digit
+      is ignored. An operator stores the entry and the
+      operator. A second operator replaces the pending
+      one. Equals, and an operator after a complete
+      entry, both combine the pending operation with
+      the entry. The operations are `+`, `-`, `*`, and
+      `/` only. Divide by zero beeps and shows
+      `Error`. A result that does not fit in 12
+      characters shows `Error`. The next digit starts
+      a new entry. C clears the entry, the pending
+      operator, and `Error`. Backspace deletes the
+      last character of the current entry and does
+      not undo an operator.
+
+      When this window is front, the same keys work:
+      digits, `.`, `+`, `-`, `*`, `/`, `=` and Return,
+      Backspace, and C or Esc for clear. Other keys
+      stay with the menus, so Ctrl+Q still quits and
+      Ctrl+W still closes. The field does not take
+      letters, and Paste does not insert into it.
+      Percent, square root, memory, and parentheses
+      are out of scope.
 
 ### Settings window
 
@@ -753,6 +1024,180 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       OK and Apply call `finder_try_mode_bpp` only for a listed
       pair. A failed set still restores the previous mode. The
       installer stays at 640×480 and does not show this list.
+- [ ] **Split Finder Settings into four pages.** The window
+      (`src/app/settings.c`, 512×392) stacks three framed
+      groups: Screen, Mouse, and Desktop. Replace that
+      stack with the layout below. The title bar is the
+      normal one. The title text is Settings. The close
+      box stays the normal close box. The menu item
+      stays Settings…. Widen the window by the icon
+      column so the right side keeps the room the
+      controls already need. The result still fits on
+      640×480 and still opens centered.
+
+      ```
+      +--------------------------------------------------------------+
+      | [ ]                      Settings                            |
+      +--------------------------------------------------------------+
+      | +------------+ Components                                    |
+      | |  icons     |                                               |
+      | |            |                                               |
+      | |            |                                               |
+      | |            |                                               |
+      | |            |                                               |
+      | |            |                                               |
+      | |            |                                               |
+      | |            |                                               |
+      | |            |                                               |
+      | |            |                                               |
+      | |            |                                               |
+      | +------------+                                               |
+      | ------------------------------------------------------------ |
+      |                               [  OK  ] [ Cancel ] [ Apply ]  |
+      +--------------------------------------------------------------+
+      ```
+
+      The left control is a framed box of four icons:
+      General, Screen, Mouse, and Keyboard, top to
+      bottom. Each row is an original 32×32 16-color
+      icon and its name, built by `scripts/png2icon.py`
+      like the other icons. No Apple control-panel
+      artwork. The chosen row is inverted. The window
+      opens with General chosen. Clicking a row shows
+      that page in the right side and closes an open
+      pulldown. Up and Down move the chosen row when
+      the icon box has the ring.
+
+      The right side is headed Components. Under that
+      heading are the controls for the chosen icon.
+      That side is not a second framed group. One page
+      shows at a time.
+
+      A full-width separator sits under the icon box
+      and the components, the same line the window
+      already draws above the buttons. OK, Cancel, and
+      Apply stay on the right, in that order, on every
+      page. OK stays the default. Tab walks the icon
+      box, then the controls on the current page, then
+      OK, Cancel, and Apply. The ring still starts on
+      OK.
+
+      General is the current Desktop group. Color
+      swatches, pattern swatches, the preview square,
+      Show seconds, and Show window while dragging move
+      here and keep their behavior. Show seconds and
+      Show window while dragging still apply
+      immediately, and Cancel, the close box, and Esc
+      still put the saved choice back. The swap-file
+      checkbox and Remember open windows, when those
+      items are built, go on this page after Show
+      window while dragging.
+
+      Screen keeps the Resolution and Colors pulldowns.
+      The item above, which lists only modes the machine
+      has, is this page.
+
+      Mouse keeps the Speed slider, the Double-click
+      slider, and the Test square. The square stays
+      mouse only. The draft threshold still decides
+      the test. Slow and Fast stay as they are.
+
+      Keyboard is new. Three sliders, drawn like the
+      mouse sliders:
+
+      - **Delay until repeat.** Long on the left, Short
+        on the right. Steps are 1000, 750, 500, and
+        250 ms. The default is 500.
+      - **Key repeat rate.** Slow on the left, Fast on
+        the right. Steps are 2, 6, 10, 15, 20, and 30
+        per second. The default is 10.
+      - **Blink rate.** Slow on the left, Fast on the
+        right. The leftmost step is Off. The other
+        steps are 800, 500, 300, and 200 ms. The
+        default is 500. The caret is drawn for that
+        long, then hidden for the same time. Off
+        leaves the caret drawn.
+
+      Store them in `FINDER.INI` as `keydelay` (ms),
+      `keyrate` (per second), and `blink` (ms, 0 for
+      Off). A missing key uses the default.
+      `prefs_sanitize` clamps each one to its steps.
+      A one-line test field sits under the sliders and
+      is in the Tab chain. Holding a key there uses the
+      draft delay and rate. Its caret blinks at the
+      draft rate. The rest of Finder keeps the saved
+      values until OK or Apply. Cancel, the close box,
+      and Esc drop the draft.
+
+      OK and Apply save the three keys and put them to
+      work. On DOS, set the BIOS typematic with
+      INT 16h, AH=03h, AL=05h. The delay steps are the
+      BIOS delays (BH 3, 2, 1, and 0). Map the rate to
+      the nearest BIOS rate, about 2 through 30 per
+      second. Do this at startup from `FINDER.INI` as
+      well, after `prefs_load`. Quitting leaves that
+      rate in place. On Linux, MGRX reports a press
+      (`GREV_KEY`) and no release, and it does not
+      export the Display, so Finder does not change
+      the X server. The first press of a key is used
+      at once. Further presses of that key are dropped
+      until `keydelay` has passed, and then kept only
+      as often as `keyrate` allows. A different key, or
+      a quiet gap longer than the delay, starts over.
+      The rate cannot be faster than the repeats the
+      system already delivers.
+
+      Blink applies to the editor caret (`GrVLine` in
+      `src/editor/editor.c`) and the text-field caret
+      (`src/ui/ui_field.c`). The idle wait that already
+      wakes for the clock and the scroll arrows also
+      wakes for the next blink. A selection draws no
+      caret, so it does not blink. The scrollbar arrow
+      timings (`UI_SCROLL_ARROW_DELAY` 250 and
+      `UI_SCROLL_ARROW_REPEAT` 50) stay as they are.
+      Menu blink, from the next item, sits under Blink
+      rate on this page.
+- [ ] **Blink a chosen menu item before it closes.**
+      Releasing the mouse on a menu row, or pressing
+      Return on the highlighted row, runs `menu_invoke`
+      in `src/ui/ui_menu.c`. That function closes the
+      menu and then runs the command. Before the close,
+      blink the chosen row. The count is Off, 1, 2, or
+      3. The default is 3.
+
+      The row is already drawn inverted (`ui_draw_pulldown`
+      fills it black when `menu_hilite` matches). One
+      blink draws that row normal, paints the pulldown,
+      waits 100 ms, draws it inverted again, paints, and
+      waits 100 ms. Repeat that for the count. The menu
+      stays open through the blinks, including the
+      inverted title. Then `ui_menu_close` runs and the
+      command runs, as it does now. Paint each phase
+      with the pulldown path in `paint_region`
+      (`src/ui/ui_core.c`). Marking the item dirty is
+      not enough: the handler has not returned, so the
+      idle loop will not flush it. Off skips the blink
+      and closes at once.
+
+      A disabled row still beeps and closes, with no
+      blink. A separator, Esc, a click on the menu
+      title, and a release outside the pulldown close
+      with no blink. A shortcut that never opens the
+      menu (`menus_shortcut_command`) still runs at
+      once and does not blink. Mouse release and
+      Return both go through `menu_invoke`, so both
+      blink. The caret blink rate does not time this.
+
+      The control is on the Keyboard page, under Blink
+      rate. It is a slider like the others: Off on the
+      left, then 1, 2, and 3. Store it in `FINDER.INI`
+      as `menublink` (0, 1, 2, or 3). A missing key is
+      3. `prefs_sanitize` clamps it to those four.
+      OK and Apply save it. Cancel, the close box, and
+      Esc drop the draft. The next chosen menu item
+      uses the saved count. If the pages are not split
+      yet, put the slider under the mouse sliders. The
+      page split moves it onto Keyboard.
 
 ### Editor
 
@@ -1030,7 +1475,8 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       path. An Info window already open on that path is raised.
       The picture window stays open. Dimensions for a picture
       that is not already open come from the file header (BMP,
-      PCX, GIF, PNG, TGA, JPEG), not from a decoded buffer. A
+      PCX, GIF, PNG, TGA, JPEG, TIFF `ImageWidth` and
+      `ImageLength`), not from a decoded buffer. A
       header that cannot be read shows "—" and Get Info still
       opens.
 
@@ -1038,8 +1484,10 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       says how deep the picture is, the Image group has a
       second row. PCX has `bpp` and planes, TGA has `bpp`, BMP
       has `biBitCount`, PNG has bit depth and color type, GIF
-      is a palette of at most 8 bits, and JPEG is 8 bits per
-      channel, gray or color. Show that as "8-bit", "24-bit",
+      is a palette of at most 8 bits, JPEG is 8 bits per
+      channel, gray or color, and TIFF uses `BitsPerSample`
+      and `SamplesPerPixel` (a palette photometric is
+      "8-bit, palette"). Show that as "8-bit", "24-bit",
       "32-bit", or "8-bit, palette". The decoded buffer is
       32-bit RGBA in memory; the row is the file's depth.
       A header that does not say is "—". Get Info still opens.
@@ -1047,7 +1495,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
 - [ ] **Remember open windows.** On quit, save the open windows.
       On the next launch, after the desktop is ready and before
       the boot screen goes away, open them again. Finder
-      Settings, in the Desktop group, has a checkbox **Remember
+      Settings, on the General page, has a checkbox **Remember
       open windows**. It starts unchecked, so a quit writes
       nothing until the user turns it on. OK and Apply save the
       choice. Cancel, the close box, and Esc put the saved
@@ -1060,8 +1508,9 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       does not restore those windows on the next launch.
       Save folder, document, and picture windows: path, position,
       and size. A folder also saves view and sort. A picture
-      also saves its scale. About, Info, Settings, the license
-      window, and the progress dialog are not saved. The front
+      also saves its scale. About, Info, Settings, Calculator,
+      the license window, and the progress dialog are not saved.
+      The front
       window comes back in front. A path that is gone is skipped.
       A picture is skipped when the screen has fewer than 256
       colors. A picture inside a zip opens by the temp-file rule
