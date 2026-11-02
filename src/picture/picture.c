@@ -57,6 +57,9 @@ typedef struct {
     /* Non-EGA colors for this picture alone. Slot i is g_cells[i]. */
     int ncolors;
     unsigned serial;
+    /* Set when the window is created. Previous, Next, and a mode
+     * change keep it, so the oldest window stays the oldest. */
+    unsigned opened;
     PicRgb pal[PIC_PAL_MAX];
     GrColor *px;
     PicCache cache;
@@ -68,6 +71,17 @@ static GrColor g_cells[PIC_PAL_MAX];
 static int g_ncells;
 static unsigned g_pic_serial;
 static unsigned g_shown_serial;
+static unsigned g_open_seq;
+
+static unsigned
+take_opened(void)
+{
+    g_open_seq++;
+    if (g_open_seq == 0) {
+        g_open_seq = 1;
+    }
+    return g_open_seq;
+}
 
 static int
 ega_index(int r, int g, int b)
@@ -1007,6 +1021,7 @@ attach_picture(Picture *p)
     }
     ui = ui_get();
     w = &ui->windows[idx];
+    p->opened = take_opened();
     w->model = p;
     w->draw_content = picture_draw;
     w->event_content = picture_event;
@@ -1018,7 +1033,7 @@ attach_picture(Picture *p)
     return idx;
 }
 
-/* Color, an already-open entry, and PIC_MAX_OPEN are checked first,
+/* Color, an already-open entry, and a full set are checked first,
  * so those cases do not extract. */
 static int
 open_zip_picture(const char *logical)
@@ -1052,11 +1067,113 @@ open_zip_picture(const char *logical)
     return idx;
 }
 
+/* Smallest opened stamp. A window with no picture is used only when
+ * every picture window is empty. */
+static int
+oldest_picture(void)
+{
+    UiState *ui;
+    Picture *p;
+    int i, best, bare;
+    unsigned born;
+
+    ui = ui_get();
+    best = -1;
+    bare = -1;
+    born = 0;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use || ui->windows[i].kind != UI_WK_PICTURE) {
+            continue;
+        }
+        p = (Picture *)ui->windows[i].model;
+        if (p == NULL) {
+            if (bare < 0) {
+                bare = i;
+            }
+            continue;
+        }
+        if (best < 0 || p->opened < born) {
+            best = i;
+            born = p->opened;
+        }
+    }
+    if (best >= 0) {
+        return best;
+    }
+    return bare;
+}
+
+/* File → Close: close_query frees the buffer, then the window goes. */
+static int
+close_open_picture(int idx)
+{
+    UiState *ui;
+    UiWindow *w;
+
+    ui = ui_get();
+    if (idx < 0 || idx >= UI_MAX_WINDOWS) {
+        return 0;
+    }
+    w = &ui->windows[idx];
+    if (!w->in_use || w->kind != UI_WK_PICTURE) {
+        return 0;
+    }
+    if (w->close_query != NULL && !w->close_query(w)) {
+        return 0;
+    }
+    ui_window_destroy(idx);
+    return 1;
+}
+
+/* 1 when a picture slot is free. Cancel leaves every window open.
+ * Two UI_TITLE_N names plus the sentence fit in UI_MSG_N. */
+static int
+offer_replace_oldest(const char *logical)
+{
+    UiState *ui;
+    Picture *p;
+    char msg[UI_MSG_N];
+    char oldname[UI_TITLE_N];
+    char newname[UI_TITLE_N];
+    int idx;
+
+    idx = oldest_picture();
+    if (idx < 0) {
+        return 0;
+    }
+    ui = ui_get();
+    p = (Picture *)ui->windows[idx].model;
+    oldname[0] = '\0';
+    if (p != NULL) {
+        fs_basename(p->path, oldname, (int)sizeof(oldname));
+    }
+    if (oldname[0] == '\0') {
+        strncpy(oldname, ui->windows[idx].title, sizeof(oldname) - 1);
+        oldname[sizeof(oldname) - 1] = '\0';
+    }
+    if (oldname[0] == '\0') {
+        strcpy(oldname, "this picture");
+    }
+    newname[0] = '\0';
+    fs_basename(logical, newname, (int)sizeof(newname));
+    if (newname[0] == '\0') {
+        strcpy(newname, "this picture");
+    }
+    sprintf(msg, "Close %s, opened first, and open %s?", oldname, newname);
+    if (ui_confirm(msg, "Cancel", "OK") != 2) {
+        return 0;
+    }
+    if (!close_open_picture(idx)) {
+        return 0;
+    }
+    ui_frame();
+    return ui_count_kind(UI_WK_PICTURE) < PIC_MAX_OPEN;
+}
+
 int
 picture_open_path(const char *logical)
 {
     Picture *p;
-    char msg[64];
     int idx, err;
 
     if (logical == NULL || logical[0] == '\0') {
@@ -1072,9 +1189,9 @@ picture_open_path(const char *logical)
         return idx;
     }
     if (ui_count_kind(UI_WK_PICTURE) >= PIC_MAX_OPEN) {
-        sprintf(msg, "Only %d pictures can be open.", PIC_MAX_OPEN);
-        ui_error(msg);
-        return -1;
+        if (!offer_replace_oldest(logical)) {
+            return -1;
+        }
     }
     if (fs_zip_is_inside(logical)) {
         return open_zip_picture(logical);
@@ -1132,6 +1249,7 @@ picture_rebind(void)
     UiWindow *w;
     Picture *p, *fresh;
     int i, any, err, told, zoom;
+    unsigned born;
     char path[UI_PATH_N];
     char spill[UI_PATH_N];
     const char *load_from;
@@ -1173,6 +1291,7 @@ picture_rebind(void)
         }
         p = (Picture *)w->model;
         zoom = p->zoom;
+        born = p->opened;
         strncpy(path, p->path, sizeof(path) - 1);
         path[sizeof(path) - 1] = '\0';
         strncpy(spill, p->temp, sizeof(spill) - 1);
@@ -1200,6 +1319,7 @@ picture_rebind(void)
             bind_source(fresh, path, spill);
         }
         fresh->zoom = zoom;
+        fresh->opened = born;
         w->model = fresh;
         set_title(w, fresh->path);
         layout_picture_window(w);
@@ -1403,9 +1523,12 @@ is_picture_file(const FolderEntry *e)
  * stays on the current frame and the other scales size the frame to
  * the new picture. */
 static void
-place_loaded(UiWindow *w, Picture *fresh, int zoom)
+place_loaded(UiWindow *w, Picture *fresh, int zoom, unsigned opened)
 {
     fresh->zoom = zoom;
+    if (opened != 0) {
+        fresh->opened = opened;
+    }
     w->model = fresh;
     set_title(w, fresh->path);
     if (zoom != PIC_ZOOM_FILL && !w->zoomed) {
@@ -1433,14 +1556,19 @@ swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
     char oldtemp[FS_PATH_N];
     const char *load_from;
     int err, back, spilled, ziperr, kept;
+    unsigned born;
 
     fresh = NULL;
     temp[0] = '\0';
     oldtemp[0] = '\0';
     spilled = 0;
     kept = 0;
+    born = 0;
     load_from = logical;
     old = (Picture *)w->model;
+    if (old != NULL) {
+        born = old->opened;
+    }
     if (old != NULL && old->temp[0] != '\0') {
         strncpy(oldtemp, old->temp, sizeof(oldtemp) - 1);
         oldtemp[sizeof(oldtemp) - 1] = '\0';
@@ -1472,7 +1600,7 @@ swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
                 if (oldtemp[0] != '\0') {
                     bind_source(fresh, oldpath, oldtemp);
                 }
-                place_loaded(w, fresh, zoom);
+                place_loaded(w, fresh, zoom, born);
             } else if (oldtemp[0] != '\0') {
                 discard_spill(oldtemp);
             }
@@ -1493,7 +1621,7 @@ swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
     if (kept && oldtemp[0] != '\0') {
         discard_spill(oldtemp);
     }
-    place_loaded(w, fresh, zoom);
+    place_loaded(w, fresh, zoom, born);
     return 0;
 }
 

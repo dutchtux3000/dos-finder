@@ -833,20 +833,56 @@ app_copy_to(int move)
     app_refresh_folders();
 }
 
+/* A CD-ROM, or a folder with the read-only attribute, cannot take the
+ * new file. Ask until the chosen folder can be written. Cancel returns
+ * 0 and the caller writes nothing. */
+static int
+ask_writable_parent(char *parent, int n)
+{
+    char picked[FS_PATH_N];
+
+    if (parent == NULL || n < 4 || parent[0] == '\0') {
+        return 0;
+    }
+    while (app_path_is_locked(parent)) {
+        if (!ui_pick_folder(picked, (int)sizeof(picked)) || picked[0] == '\0') {
+            return 0;
+        }
+        if ((int)strlen(picked) >= n) {
+            ui_error("That name is too long.");
+            return 0;
+        }
+        strncpy(parent, picked, (size_t)n - 1);
+        parent[n - 1] = '\0';
+    }
+    return 1;
+}
+
 void
 app_extract_zips(void)
 {
     char *srcs[64];
     char parent[FS_PATH_N];
-    int n, i, nz, e;
+    int n, i, nz, e, got;
     FsHooks h;
 
     n = collect_sel(srcs, 64);
     nz = 0;
+    got = 0;
+    parent[0] = '\0';
     for (i = 0; i < n; i++) {
-        if (srcs[i] != NULL && fs_zip_is_file(srcs[i])) {
-            nz++;
+        if (srcs[i] == NULL || !fs_zip_is_file(srcs[i])) {
+            continue;
         }
+        nz++;
+        if (got) {
+            continue;
+        }
+        if (fs_parent(srcs[i], parent, (int)sizeof(parent)) != 0) {
+            ui_error("That name is too long.");
+            return;
+        }
+        got = 1;
     }
     if (nz <= 0) {
         if (front_folder() == NULL && desk_has_volume_sel()) {
@@ -856,16 +892,14 @@ app_extract_zips(void)
         }
         return;
     }
+    if (!ask_writable_parent(parent, (int)sizeof(parent))) {
+        return;
+    }
     for (i = 0; i < n; i++) {
         if (srcs[i] == NULL || !fs_zip_is_file(srcs[i])) {
             continue;
         }
         if (app_zip_prepare(srcs[i]) != 0) {
-            app_refresh_folders();
-            return;
-        }
-        if (fs_parent(srcs[i], parent, (int)sizeof(parent)) != 0) {
-            ui_error("That name is too long.");
             app_refresh_folders();
             return;
         }
@@ -890,6 +924,7 @@ app_compress_sel(void)
 {
     char *srcs[64];
     char dest[FS_PATH_N];
+    char parent[FS_PATH_N];
     char base[64];
     char msg[200];
     int n, i, keep, e, replace, choice;
@@ -911,6 +946,19 @@ app_compress_sel(void)
     e = fs_zip_compress_dest(srcs[0], dest, (int)sizeof(dest));
     if (e != 0) {
         ui_error(fs_err_text(e));
+        return;
+    }
+    if (fs_parent(srcs[0], parent, (int)sizeof(parent)) != 0) {
+        ui_error("That name is too long.");
+        return;
+    }
+    if (!ask_writable_parent(parent, (int)sizeof(parent))) {
+        return;
+    }
+    /* The stem stays. Only the folder from the picker replaces the parent. */
+    if (fs_basename(dest, base, (int)sizeof(base)) != 0
+        || fs_join(dest, (int)sizeof(dest), parent, base) != 0) {
+        ui_error("That name is too long.");
         return;
     }
     keep = 0;
@@ -952,7 +1000,7 @@ app_compress_sel(void)
         }
     }
     h = hooks();
-    e = fs_zip_compress(srcs, n, replace, &h);
+    e = fs_zip_compress_at(srcs, n, dest, replace, &h);
     if (e == FS_ERR_CANCEL) {
         ui_alert("Compress was cancelled.");
     } else if (e == FS_ERR_SELF) {

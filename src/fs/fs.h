@@ -218,12 +218,16 @@ int  fs_zip_extract_temp(const char *logical, char *out, int n);
 /* Zip path for src: the same folder, 8.3 stem plus .ZIP.
  * NOTES.TXT and a folder NOTES both name NOTES.ZIP. */
 int  fs_zip_compress_dest(const char *src, char *out, int n);
-/* Write one zip beside srcs[0]. A file is stored under its name. A folder
- * is stored under its name, with its contents inside. The sources stay.
- * replace 0 adds into an existing zip (same names are replaced). replace 1
- * writes a new archive over the old file. A directory of that name is
- * EISDIR and is left alone. The archive itself is not stored inside it.
- * Nothing is written when every source is that archive (FS_ERR_SELF). */
+/* Write one zip at dest_path. The name is the caller's. A file is stored
+ * under its name. A folder is stored under its name, with its contents
+ * inside. The sources stay. replace 0 adds into an existing zip (same
+ * names are replaced). replace 1 writes a new archive over the old file.
+ * A directory of that name is EISDIR and is left alone. The archive itself
+ * is not stored inside it. Nothing is written when every source is that
+ * archive (FS_ERR_SELF). */
+int  fs_zip_compress_at(char *const *srcs, int nsrc, const char *dest_path,
+                        int replace, FsHooks *hk);
+/* Write one zip beside srcs[0]. Same rules as fs_zip_compress_at. */
 int  fs_zip_compress(char *const *srcs, int nsrc, int replace, FsHooks *hk);
 int  fs_zip_delete(char *const *srcs, int nsrc, FsHooks *hk);
 

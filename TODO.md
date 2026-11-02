@@ -1342,7 +1342,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       Use that per-item fill only when the running total of
       destination bytes is not available.
 
-- [ ] **Ask where to Extract or Compress on a read-only disk.**
+- [x] **Ask where to Extract or Compress on a read-only disk.**
       Extract writes beside the zip. `app_extract_zips`
       (`src/app/app.c`) takes `fs_parent` and passes it to
       `fs_zip_extract`. Compress writes beside the first selected
@@ -1518,19 +1518,18 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       above. A saved position that falls off the screen after a
       mode change is moved back on.
 
-- [ ] **A sixth picture can replace the oldest one.** At most 5
+- [x] **A sixth picture can replace the oldest one.** At most 5
       picture windows may be open (`PIC_MAX_OPEN` in
-      `src/picture/picture.c`). A sixth open alerts "Only 5
-      pictures can be open." and does not load the file.
-      Opening a picture that is already open still raises that
-      window. When a new picture would pass the limit, ask with
-      Confirm. The question names the picture that was opened
-      first among the ones still open, and it offers to close
-      that window and open the file the user chose. Cancel
-      closes nothing and opens nothing. OK uses the picture
-      close path, so the buffer is freed, then opens the chosen
-      file. Previous and Next still replace the picture in the
-      same window and do not ask.
+      `src/picture/picture.c`). Opening a picture that is already
+      open still raises that window. When a new picture would pass
+      the limit, Confirm names the picture in the window that was
+      opened first among the ones still open. The question is
+      "Close NAME, opened first, and open NEW?" Cancel and Esc
+      close nothing and open nothing. OK uses the picture close
+      path (`picture_close`, then `ui_window_destroy`), so the
+      buffer is freed, then opens the chosen file. Previous and
+      Next still replace the picture in the same window, keep that
+      window's place in the open order, and do not ask.
 
 - [x] **Icon to list stays A–Z.** A new folder is icon view, sort
       by name, ascending (`sort` 0, `sort_dir` 0 on `FolderModel`).

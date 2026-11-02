@@ -3038,21 +3038,24 @@ compress_nested(char **use, int nuse, const char *dest, int replace, FsHooks *hk
 }
 
 int
-fs_zip_compress(char *const *srcs, int nsrc, int replace, FsHooks *hk)
+fs_zip_compress_at(char *const *srcs, int nsrc, const char *dest_path,
+                   int replace, FsHooks *hk)
 {
     char dest[FS_PATH_N];
     char base[64];
     char *use[64];
     struct Arch gate;
-    int nuse, i, e;
+    int nuse, i, e, len;
 
-    if (srcs == NULL || nsrc <= 0 || nsrc > 64) {
+    if (srcs == NULL || nsrc <= 0 || nsrc > 64
+        || dest_path == NULL || dest_path[0] == '\0') {
         return EINVAL;
     }
-    e = fs_zip_compress_dest(srcs[0], dest, (int)sizeof(dest));
-    if (e != 0) {
-        return e;
+    len = (int)strlen(dest_path);
+    if (len + 1 > (int)sizeof(dest)) {
+        return ENAMETOOLONG;
     }
+    memcpy(dest, dest_path, (size_t)len + 1);
     nuse = 0;
     for (i = 0; i < nsrc; i++) {
         if (srcs[i] == NULL || srcs[i][0] == '\0') {
@@ -3088,4 +3091,20 @@ fs_zip_compress(char *const *srcs, int nsrc, int replace, FsHooks *hk)
         return compress_nested(use, nuse, dest, replace, hk);
     }
     return compress_host(use, nuse, dest, replace, hk);
+}
+
+int
+fs_zip_compress(char *const *srcs, int nsrc, int replace, FsHooks *hk)
+{
+    char dest[FS_PATH_N];
+    int e;
+
+    if (srcs == NULL || nsrc <= 0 || nsrc > 64) {
+        return EINVAL;
+    }
+    e = fs_zip_compress_dest(srcs[0], dest, (int)sizeof(dest));
+    if (e != 0) {
+        return e;
+    }
+    return fs_zip_compress_at(srcs, nsrc, dest, replace, hk);
 }

@@ -1290,6 +1290,16 @@ test_extract(void)
     expect(read_file("C:/HOLD/BLOCK", text, (int)sizeof(text)) == 1
            && text[0] == 'x', "blocking file is unchanged");
     expect(fs_is_dir("C:/HOLD/BLOCK") == 0, "blocking file is not a folder");
+
+    make_dir("C:/AWAY");
+    expect(zip_new("C:/HOLD/DISC.ZIP", NULL) == 0, "create DISC.ZIP");
+    expect(zip_add("C:/HOLD/DISC.ZIP", NULL, "ONE.TXT", "one") == 0, "pack ONE.TXT");
+    expect(fs_zip_extract("C:/HOLD/DISC.ZIP", "C:/AWAY", NULL) == 0,
+           "extract into a chosen folder");
+    expect(fs_is_dir("C:/AWAY/DISC") == 1, "chosen folder keeps the archive name");
+    expect(read_file("C:/AWAY/DISC/ONE.TXT", text, (int)sizeof(text)) == 3
+           && strcmp(text, "one") == 0, "the entry lands in the chosen folder");
+    expect(fs_exists("C:/HOLD/DISC") == 0, "nothing is written beside the archive");
 }
 
 static char g_comp_title[32];
@@ -1527,6 +1537,28 @@ test_compress(void)
            && strcmp(text, "sec") == 0, "encrypted merge stores the file");
     expect(read_entry("C:/CMP/SEC.ZIP/OLD.TXT", text, (int)sizeof(text), &len) == 0
            && strcmp(text, "old") == 0, "encrypted merge keeps the old entry");
+
+    make_dir("C:/CMPOUT");
+    write_file("C:/CMP/SIDE.TXT", "side", 4);
+    {
+        char buf[FS_PATH_N];
+        char *srcs[1];
+        strncpy(buf, "C:/CMP/SIDE.TXT", sizeof(buf) - 1);
+        buf[sizeof(buf) - 1] = '\0';
+        srcs[0] = buf;
+        expect(fs_zip_compress_at(NULL, 1, "C:/CMPOUT/SIDE.ZIP", 0, NULL) == EINVAL,
+               "compress at needs items");
+        expect(fs_zip_compress_at(srcs, 1, NULL, 0, NULL) == EINVAL,
+               "compress at needs a path");
+        expect(fs_zip_compress_at(srcs, 1, "C:/CMPOUT/SIDE.ZIP", 0, NULL) == 0,
+               "compress into a chosen folder");
+    }
+    expect(fs_exists("C:/CMP/SIDE.ZIP") == 0,
+           "a chosen folder does not write beside the source");
+    expect(read_entry("C:/CMPOUT/SIDE.ZIP/SIDE.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "side") == 0, "the stem is stored in the chosen zip");
+    expect(read_file("C:/CMP/SIDE.TXT", text, (int)sizeof(text)) == 4
+           && strcmp(text, "side") == 0, "compress into another folder leaves the source");
 }
 
 static int

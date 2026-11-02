@@ -36,9 +36,13 @@ void app_duplicate(void);
 void app_delete_sel(void);
 void app_rename_sel(void);
 void app_copy_to(int move);
-/* Extract each selected .ZIP into a new folder beside that zip. */
+/* Extract each selected .ZIP. A writable folder gets a new folder beside
+ * that zip. A CD-ROM or other read-only folder asks where to put it.
+ * The new folder still uses the archive name without .ZIP. */
 void app_extract_zips(void);
-/* Compress the selection into one zip beside those items. */
+/* Compress the selection into one zip. A writable folder writes it beside
+ * the first item. A CD-ROM or other read-only folder asks where to put it.
+ * The name is still that item's 8.3 stem plus .ZIP. */
 void app_compress_sel(void);
 /* Ask for a zip password when the archive needs one. 0 continues.
  * Cancel is -1 with no alert. A bad archive or password alerts. */
