@@ -124,7 +124,7 @@ typedef struct {
     char path[UI_PATH_N];
     int is_folder;
     int is_trash;
-    /* 1 draws readonly.png at the lower right. The parent can be written. */
+    /* 1 draws icon_lock.png at the lower right. The parent can be written. */
     int readonly;
 } UiDeskIcon;
 
@@ -363,14 +363,21 @@ int  ui_check_glyph_h(void);
 int  ui_down_glyph_w(void);
 int  ui_down_glyph_h(void);
 void ui_draw_down_glyph(int x, int y, int invert);
-int  ui_lock_glyph_w(void);
-int  ui_lock_glyph_h(void);
-void ui_draw_lock_glyph(int x, int y, int invert);
-int  ui_readonly_glyph_w(void);
-int  ui_readonly_glyph_h(void);
-void ui_draw_readonly_glyph(int x, int y, int invert);
-/* Lower right of an icon. icon is the bitmap size, 32 or 16. */
-void ui_draw_readonly_badge(int x, int y, int icon, int invert);
+int  ui_folder_lock_w(void);
+int  ui_folder_lock_h(void);
+void ui_draw_folder_lock(int x, int y, int invert);
+int  ui_icon_lock_w(void);
+int  ui_icon_lock_h(void);
+void ui_draw_icon_lock(int x, int y, int invert);
+int  ui_icon_lock_16_w(void);
+int  ui_icon_lock_16_h(void);
+void ui_draw_icon_lock_16(int x, int y, int invert);
+/* Lower right of an icon. icon is the bitmap size, 32 or 16.
+ * A 16 px icon uses icon_lock_16.png. */
+void ui_draw_icon_lock_badge(int x, int y, int icon, int invert);
+void ui_draw_folder_lock_badge(int x, int y, int icon, int invert);
+/* Taller of the two list-view badges. Both fit in a 16 px row. */
+int  ui_list_lock_badge_h(void);
 int  ui_df_glyph_w(void);
 int  ui_df_glyph_h(void);
 void ui_draw_df_glyph(int x, int y, int invert);

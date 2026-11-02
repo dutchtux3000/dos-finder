@@ -108,7 +108,7 @@ window_is_locked(const FolderModel *m)
 }
 
 /* The item is read-only, and the folder that holds it can be written.
- * A locked window already shows lock.png beside the item count. */
+ * A locked window already shows folder_lock.png beside the item count. */
 static int
 entry_shows_readonly(const FolderModel *m, const FolderEntry *e)
 {
@@ -283,7 +283,11 @@ draw_list_rows(UiWindow *w, FolderModel *m, int cx, int cy, int cw, int ch,
         }
         ui_icon_blit16(cx + 2, yy, ent_icon(e), invert);
         if (entry_shows_readonly(m, e)) {
-            ui_draw_readonly_badge(cx + 2, yy, UI_LIST_ICON, invert);
+            if (e->attr & FS_ATTR_DIR) {
+                ui_draw_folder_lock_badge(cx + 2, yy, UI_LIST_ICON, invert);
+            } else {
+                ui_draw_icon_lock_badge(cx + 2, yy, UI_LIST_ICON, invert);
+            }
         }
         ui_text_font(&GrFont_PC6x8, cx + 22, yy + 4, e->label, fg, bg);
         fmt_size(e, buf, (int)sizeof(buf));
@@ -334,7 +338,7 @@ draw_folder(UiWindow *w)
             }
             ui_icon_blit(ix, iy, ent_icon(e), e->selected);
             if (entry_shows_readonly(m, e)) {
-                ui_draw_readonly_badge(ix, iy, UI_ICON, e->selected);
+                ui_draw_icon_lock_badge(ix, iy, UI_ICON, e->selected);
             }
             ui_draw_label(ix + UI_ICON / 2, iy + UI_ICON + UI_ICON_LABEL_GAP,
                           e->label, e->selected);
@@ -672,7 +676,7 @@ app_inval_folder_entry(FolderModel *m, int idx)
         return;
     }
     yy = cy + UI_LIST_HEADER_H + idx * UI_LIST_ROW_H - w->scroll_y;
-    badge_h = ui_readonly_glyph_h();
+    badge_h = ui_list_lock_badge_h();
     if (badge_h > UI_LIST_ROW_H) {
         yy -= badge_h - UI_LIST_ROW_H;
         ui_invalidate(cx, yy, cw, badge_h);

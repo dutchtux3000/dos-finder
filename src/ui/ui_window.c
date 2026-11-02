@@ -570,16 +570,16 @@ draw_info_strip(UiWindow *w, int tx1, int tx2, int info_y)
     /* The lock sits at the left pad, before the item count. */
     lock_span = 0;
     if (w->info_lock && left[0] != '\0') {
-        lock_span = ui_lock_glyph_w() + gap;
+        lock_span = ui_folder_lock_w() + gap;
     }
     if (lock_span > 0) {
         int gy;
 
-        gy = ty + (8 - ui_lock_glyph_h()) / 2;
+        gy = ty + (8 - ui_folder_lock_h()) / 2;
         if (gy < info_y) {
             gy = info_y;
         }
-        ui_draw_lock_glyph(lx, gy, 0);
+        ui_draw_folder_lock(lx, gy, 0);
     }
     draw_info_text(lx + lock_span, ty, tx1 + 1, info_y, rclip,
                    info_y + band - 1, left);

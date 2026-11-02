@@ -7,11 +7,13 @@ decode PNG. Edit a PNG and rebuild.
 
 Each file stem becomes FINDER_<STEM>_W, FINDER_<STEM>_H, and
 finder_<stem>[]. df.png is the menu-bar monogram. check.png is the
-menu check. down.png is the arrow on a pulldown button. lock.png is
-the info-strip lock. readonly.png is the icon badge. The monogram
-is drawn at y=4 in the 20 px bar and the check inside a 16 px row, so
-a menu glyph taller than 15 px does not fit. The button arrow uses
-that same limit. readonly.png is an icon badge and may be up to 32x32.
+menu check. down.png is the arrow on a pulldown button.
+folder_lock.png is the padlock on a locked folder. icon_lock.png is
+the badge on a 32 px icon. icon_lock_16.png is that badge at list
+size. The monogram is drawn at y=4 in the 20 px bar and the check
+inside a 16 px row, so a menu glyph taller than 15 px does not fit.
+The button arrow uses that same limit. icon_lock.png may be up to
+32x32. icon_lock_16.png stays inside a 16 px row.
 """
 from __future__ import print_function
 
@@ -71,8 +73,9 @@ def load(path):
         data = f.read()
     w, h, pixels = png2icon.decode_png(data, name)
     # Menu bar draws at y=4 and the rule is y=19. Menu rows are 16 px.
-    # readonly.png sits on an icon, so it may be larger than that row.
-    if stem == "readonly":
+    # icon_lock.png sits on a 32 px icon, so it may be taller than a row.
+    # icon_lock_16.png is the list-view size and stays in the 16 px row.
+    if stem == "icon_lock":
         max_w, max_h = 32, 32
     else:
         max_w, max_h = 64, 15

@@ -5,10 +5,11 @@
  * Glyphs. Art is the PNGs in gfx/glyphs, baked into glyphs_data.h.
  * df.png is the menu-bar monogram. check.png is the menu check.
  * down.png is the arrow on the right of a pulldown button.
- * lock.png sits to the left of the item count of a read-only folder.
- * The info strip does not invert it.
- * readonly.png is a separate lock, at the lower right of a read-only
- * file or folder icon. A selected icon inverts that badge.
+ * folder_lock.png is the padlock for a locked folder. The info strip
+ * draws it beside the item count and does not invert it. List view
+ * draws it on a read-only folder, and a selected row does invert it.
+ * icon_lock.png is the badge on a 32 px icon. icon_lock_16.png is the
+ * same badge for a file in a 16 px list row. A selected icon inverts it.
  * An open title, a highlighted row, a pressed button, or a
  * selected icon inverts each opaque pixel to its EGA complement.
  */
@@ -84,53 +85,101 @@ ui_draw_down_glyph(int x, int y, int invert)
 }
 
 int
-ui_lock_glyph_w(void)
+ui_folder_lock_w(void)
 {
-    return FINDER_LOCK_W;
+    return FINDER_FOLDER_LOCK_W;
 }
 
 int
-ui_lock_glyph_h(void)
+ui_folder_lock_h(void)
 {
-    return FINDER_LOCK_H;
+    return FINDER_FOLDER_LOCK_H;
 }
 
 void
-ui_draw_lock_glyph(int x, int y, int invert)
+ui_draw_folder_lock(int x, int y, int invert)
 {
-    draw_glyph(x, y, finder_lock, FINDER_LOCK_W, FINDER_LOCK_H, invert);
+    draw_glyph(x, y, finder_folder_lock, FINDER_FOLDER_LOCK_W,
+               FINDER_FOLDER_LOCK_H, invert);
 }
 
 int
-ui_readonly_glyph_w(void)
+ui_icon_lock_w(void)
 {
-    return FINDER_READONLY_W;
+    return FINDER_ICON_LOCK_W;
 }
 
 int
-ui_readonly_glyph_h(void)
+ui_icon_lock_h(void)
 {
-    return FINDER_READONLY_H;
+    return FINDER_ICON_LOCK_H;
 }
 
 void
-ui_draw_readonly_glyph(int x, int y, int invert)
+ui_draw_icon_lock(int x, int y, int invert)
 {
-    draw_glyph(x, y, finder_readonly, FINDER_READONLY_W, FINDER_READONLY_H,
+    draw_glyph(x, y, finder_icon_lock, FINDER_ICON_LOCK_W, FINDER_ICON_LOCK_H,
                invert);
 }
 
-/* Lower right of the icon. A badge taller than a 16 px list icon
- * extends above that icon. The row height stays 16. */
-void
-ui_draw_readonly_badge(int x, int y, int icon, int invert)
+int
+ui_icon_lock_16_w(void)
 {
-    int gw, gh;
+    return FINDER_ICON_LOCK_16_W;
+}
 
-    gw = FINDER_READONLY_W;
-    gh = FINDER_READONLY_H;
-    if (gw < 1 || gh < 1) {
+int
+ui_icon_lock_16_h(void)
+{
+    return FINDER_ICON_LOCK_16_H;
+}
+
+void
+ui_draw_icon_lock_16(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_icon_lock_16, FINDER_ICON_LOCK_16_W,
+               FINDER_ICON_LOCK_16_H, invert);
+}
+
+/* Lower right. A glyph larger than the icon is not drawn, so a list
+ * row stays 16 px. */
+static void
+draw_badge(int x, int y, int icon, const unsigned char *px, int w, int h,
+           int invert)
+{
+    if (w < 1 || h < 1 || w > icon || h > icon) {
         return;
     }
-    draw_glyph(x + icon - gw, y + icon - gh, finder_readonly, gw, gh, invert);
+    draw_glyph(x + icon - w, y + icon - h, px, w, h, invert);
+}
+
+void
+ui_draw_folder_lock_badge(int x, int y, int icon, int invert)
+{
+    draw_badge(x, y, icon, finder_folder_lock, FINDER_FOLDER_LOCK_W,
+               FINDER_FOLDER_LOCK_H, invert);
+}
+
+void
+ui_draw_icon_lock_badge(int x, int y, int icon, int invert)
+{
+    if (icon <= UI_LIST_ICON) {
+        draw_badge(x, y, icon, finder_icon_lock_16, FINDER_ICON_LOCK_16_W,
+                   FINDER_ICON_LOCK_16_H, invert);
+        return;
+    }
+    draw_badge(x, y, icon, finder_icon_lock, FINDER_ICON_LOCK_W,
+               FINDER_ICON_LOCK_H, invert);
+}
+
+int
+ui_list_lock_badge_h(void)
+{
+    int h;
+
+    h = FINDER_ICON_LOCK_16_H;
+    if (FINDER_FOLDER_LOCK_H > h) {
+        h = FINDER_FOLDER_LOCK_H;
+    }
+    return h;
 }

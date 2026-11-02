@@ -472,7 +472,7 @@ open_doc(void)
 static void
 draw_widgets(UiWindow *w)
 {
-    int cx, cy, cw, ch, x, y;
+    int cx, cy, cw, ch, x, y, gx;
     const UiIcon *icons[14];
     const char *names[14];
     int i;
@@ -501,10 +501,18 @@ draw_widgets(UiWindow *w)
     ui_draw_check_glyph(x + 208, y, 1);
     ui_draw_down_glyph(x + 228, y + (ui_df_glyph_h() - ui_down_glyph_h()) / 2, 0);
     ui_draw_down_glyph(x + 248, y + (ui_df_glyph_h() - ui_down_glyph_h()) / 2, 1);
-    ui_draw_lock_glyph(x + 268, y, 0);
-    ui_draw_lock_glyph(x + 286, y, 1);
-    ui_draw_readonly_glyph(x + 304, y, 0);
-    ui_draw_readonly_glyph(x + 322, y, 1);
+    gx = x + 268;
+    ui_draw_folder_lock(gx, y, 0);
+    gx += ui_folder_lock_w() + 8;
+    ui_draw_folder_lock(gx, y, 1);
+    gx += ui_folder_lock_w() + 8;
+    ui_draw_icon_lock_16(gx, y, 0);
+    gx += ui_icon_lock_16_w() + 8;
+    ui_draw_icon_lock_16(gx, y, 1);
+    gx += ui_icon_lock_16_w() + 8;
+    ui_draw_icon_lock(gx, y, 0);
+    gx += ui_icon_lock_w() + 8;
+    ui_draw_icon_lock(gx, y, 1);
 
     y += 28;
     ui_text(x, y, "Labels", GrBlack(), GrWhite());
