@@ -8,6 +8,8 @@ Authoritative look: [docs/references/ui/](docs/references/ui/). Metrics:
 Homage is chrome and metrics. Do **not** copy Apple ROM fonts, `ICN#` icons,
 or trademarks. Keep the DF monogram (not a fruit) and original icons.
 
+Open items are listed first. Done items are under the Done heading, in the same categories.
+
 ## Visual fidelity
 
 - [ ] **Match the UI to the screenshot references.** Walk every PNG in
@@ -34,15 +36,6 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
 
 ## Rendering
 
-- [x] **Dirty-rect updates instead of a full-frame blit.** v1 redraws
-      the whole 640×480 backbuffer and `GrBitBlt`s it to the screen on
-      every dirty frame (`ui_frame`). Only invalidate and blit the
-      regions that actually changed (moved window, caret, menu, dialog,
-      icon invert). Keep the off-screen context if it still helps with
-      flicker, but do not composite the entire desktop + all windows
-      when a small rect is enough. Overlapping windows, drop shadows,
-      and pulldowns must still clip correctly.
-
 - [ ] **Buffer the front window, the background, and the open menu.**
       Dirty-rect updates already paint and blit only what changed.
       On top of that, keep three pictures and redraw one only when it
@@ -56,198 +49,16 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
 
 ## Features (from the v1 follow-up list)
 
-- [x] **Boot screen with status.** Show a startup screen after graphics
-      mode is up, with a short status line for each step (set video
-      mode, sandbox/volumes, load icons and cursors, scan Desktop
-      folder, build the desktop). Stay on that screen until the Finder
-      is ready to draw the desktop, then dismiss it. Keep it 1-bit
-      homage chrome (no Apple marks).
-
-- [x] **Live desktop: drives plus a Desktop folder.** Show every present
-      volume as a disk icon (not only hardcoded `C:` / `D:`). Let the
-      user put files and folders on the desktop; those items come from a
-      `DESKTOP` directory in the Finder installation folder (the
-      directory that contains `FINDER.EXE`, e.g. `C:\DESKTOP` next to
-      the binary). Dropping onto empty desktop copies or moves into that
-      folder; removing a desktop icon deletes or moves the file there.
-      Refresh the icon list when the folder or volume set changes. Keep
-      Trash as chrome (until real Trash is implemented).
-
-- [x] **Compile-time 16-color icons.** Mouse cursors stay as they are
-      (`gfx/cursors/`, baked by `scripts/png2cursor.py`). Icons are
-      32×32 16-color PNGs in `gfx/icons/` (exact VGA/EGA colors,
-      transparent background). `scripts/png2icon.py` writes
-      `build/gen/icons_data.h` and the program links that in. Nothing
-      is loaded from disk at runtime. Replace a PNG and rebuild.
-      List view uses `name_16.png` when that 16×16 file is present,
-      otherwise a 2×2 reduction. Original art, not Apple `ICN#`.
-      The DF monogram and command glyph stay in `glyphs.c`.
-
 - [ ] **Chicago-like original `.fnt`.** Load an original proportional
       bitmap (MGRX `.fnt` via `GrLoadFont`). Do not dump Chicago from a
       ROM or a copyrighted font file. v1 stays on `PC8x14`.
+
 - [ ] **Real Trash directory.** Put Away / Empty Trash; Trash is a folder
       on disk, not immediate delete-after-Confirm.
-- [x] **I-beam cursor** in the editor (`GrMouseSetCursor`). Baked from
-      `gfx/cursors/` at compile time with arrow and wait shapes.
+
 - [ ] **Ancestor path popup** on the Open/Save directory control (replace
       the v1 parent-walk button accepted as a delta vs `Open Dialog.png`).
-- [x] **XOR-outline window drag.** A title-bar drag draws a 1 px XOR
-      outline and moves the window when the button is released. The
-      window stays where it was during the drag. The grow box uses
-      the same outline and changes the size on release. Finder
-      Settings, in the Desktop group: **Show window while dragging**
-      restores the old behavior and moves or resizes the window every
-      frame. That box starts unchecked. `FINDER.INI` `livedrag` is 1
-      for the live window and 0 for the outline. The checkbox takes
-      effect immediately, the same way Show seconds does. Cancel, the
-      close box, and Esc put the saved choice back. OK and Apply save it.
-- [x] **Yes to all / No to all** on overwrite Confirm during multi-item
-      copy/move. Cancel still aborts the whole op. OK still replaces
-      this name and asks again. **Yes to all** replaces this name and
-      every later conflict without asking. **No to all** skips this name
-      and every later conflict (leave the existing destination) and
-      continues the rest of the copy/move. A single file stays
-      Cancel / OK. A directory counts as multi-item, because names
-      inside it can conflict one by one.
-- [x] **Show Copy/Move progress immediately on drop.** `fs_copy` walks
-      the whole tree (`scan_one`) to count files, folders, and bytes
-      before `ui_progress_begin`, so dropping a large folder looks frozen
-      until the scan finishes. Open the Copy/Move window right after
-      drop, with a discovering status (files and folders found so far)
-      while the tree is scanned, then switch to the existing determinate
-      progress for the actual copy/move. Cancel should work during
-      discovery too. Same pattern for Copy To… / Move To… (and Delete,
-      which also scans before the dialog).
-- [x] **Truncate long paths in the Copy window.** Copy, Move, and Delete
-      draw the current path on the progress window (`p->filename` in
-      `ui_draw_progress`, `src/ui/ui_progress.c`) with `ui_text` and no
-      width check. A long location runs past the 360 px window and
-      paints over the frame. Fit the path to the text inset (`p->w - 24`)
-      and truncate it from the middle, keeping the start of the location
-      and the file name, with an ellipsis between them. A path that
-      already fits stays unchanged.
-- [x] **Copy, Move, Delete, and Discovering dialogs.** Replace the
-      progress window in `ui_draw_progress` (`src/ui/ui_progress.c`).
-      Today it draws one title or path, then "N of M items" or
-      "Discovering: N files, M folders", then a bar, then Cancel
-      centered underneath. Use the four layouts below. The headline
-      is the verb plus "N of the M files". Copy and Move show From
-      and To, with the colons lined up. Delete and Discovering show
-      one "File :" line. Cancel sits on the bar's row, at the right,
-      and the bar stops before it. The Discovering bar stays empty.
-      Copy, Move, and Delete fill the bar as they do now. A long
-      path on any of these lines still truncates from the middle.
-      Copy and Move must pass both paths; `ui_progress_update` stores
-      only the destination today. Discovering must pass the path
-      being scanned; the hook currently passes only the title and
-      the file and folder counts.
 
-      Copying files:
-
-      ```
-      +----------------------------------------------------+
-      | Copying 5 of the 10 files                          |
-      | From: C:\Testfile.txt                              |
-      | To : D:\testfile.txt                               |
-      | [===========================        ]  [ Cancel ]  |
-      +----------------------------------------------------+
-      ```
-
-      Moving files:
-
-      ```
-      +----------------------------------------------------+
-      | Moving 5 of the 10 files                           |
-      | From: C:\Testfile.txt                              |
-      | To : D:\testfile.txt                               |
-      | [===========================        ]  [ Cancel ]  |
-      +----------------------------------------------------+
-      ```
-
-      Deleting files:
-
-      ```
-      +----------------------------------------------------+
-      | Deleting 5 of the 10 files                         |
-      | File : D:\testfile.txt                             |
-      | [===========================        ]  [ Cancel ]  |
-      +----------------------------------------------------+
-      ```
-
-      Discovering files:
-
-      ```
-      +----------------------------------------------------+
-      | Discovering 5 of the 10 files                      |
-      | File : D:\testfile.txt                             |
-      | [                                   ]  [ Cancel ]  |
-      +----------------------------------------------------+
-      ```
-
-- [x] **Floppy and CD-ROM size and label.** Opening a floppy or CD-ROM
-      leaves "in disk" and "available" wrong. On DOS, `plat_disk_space`
-      and `plat_volume_label` skip `A:`, `B:`, and CD-ROM so a missing
-      disc does not hang or raise Abort/Retry (`src/platform/plat_dos.c`).
-      The folder info strip (`fmt_info`) copies those zeros, and Get
-      Info on the drive (`fmt_volume_size` in `src/app/info.c`) does
-      the same. Keep the boot and desktop scan from touching the media.
-      When a double-click opens the drive, or Get Info is opened on
-      the drive, and the listing succeeds, read total and free space
-      and, when the disc has one, the volume label. Store them on the
-      `Volume` so the folder strip, the desktop caption (`A: (LABEL)`),
-      and the drive Info window all show them. A 512-byte cluster
-      counts as half a kilobyte, so a floppy does not show 0 in disk
-      and 0 available. A later open refreshes the numbers. No media
-      still leaves the icon unlabeled and the sizes empty.
-- [x] **Close a folder window when its folder is deleted.** File → Delete
-      and a drop on Trash remove the folder, then `app_refresh_folders`
-      reloads every open folder (`fs_model_reload`). If that path is
-      gone the window stays on the desktop, empty. Close it, and close
-      any folder window whose path is inside the deleted folder.
-      Destroy goes through the existing close path so the model is
-      released. Other folder windows stay open. A cancelled delete
-      closes only the folders that were actually removed.
-- [x] **Wait cursor on a long file read or write.** On 86Box a file
-      read or write is in progress (the emulator shows disk activity)
-      while the pointer stays the arrow. The wait cursor is only
-      requested at a few call sites: `ui_cursor_begin_wait` around
-      folder open, the picker reload, and editor load/save, plus
-      `progress_open` during copy/move/delete. Other transfers never
-      ask for it. On DOS `GrSleep(0)` inside `ui_cursor_begin_wait` is
-      `delay(0)`, so the software cursor is not painted before a
-      blocking `read`, `fread`, or `write`, and the arrow stays up for
-      the whole transfer. Detect a long file read or write and show
-      the wait cursor for it. Paint that cursor before the blocking
-      call so it is visible while the disk is busy, not only after the
-      call returns. A short read or write keeps the current cursor.
-      Restore the arrow or I-beam when the transfer ends. The byte
-      loops to cover include `copy_file` in `src/fs/ops.c` and editor
-      load/save in `src/editor/fileio.c`.
-- [x] **Install DOS Finder on a hard disk.** A separate application,
-      `INSTALL.EXE`, not a command inside Finder. It links `finderui`
-      and uses that chrome (dialog, buttons, hard-disk list, copy
-      progress, Confirm), the same way `UITEST.EXE` is its own
-      program. It is not a text-mode installer. It asks which hard
-      disk to use. Floppies and CD-ROM drives are not destinations.
-      It copies the Finder files that sit next to itself: `FINDER.EXE`
-      and `CWSDPMI.EXE` (required on FreeDOS), plus `WELCOME.TXT`
-      when that file is there so the first `DESKTOP` seed still works.
-      Leave `FINDER.INI` and `DESKTOP` behind; the installed copy
-      creates those for itself. Default folder name is `FINDER`. If
-      that folder already contains `FINDER.EXE`, Confirm before
-      replacing it. Cancel leaves the disk unchanged. Show the copy
-      progress while the files are written.
-- [x] **Ask for the folder name before creating it.** File → New Folder
-      (Ctrl+N) calls `app_new_folder`, which calls `fs_mkdir_newfolder`
-      and creates `NEWFOLDR`, then `NEWFOLD1`, `NEWFOL%02d`, with no
-      prompt. Ask for the name first, with `ui_prompt`, the same name
-      field as Rename. Create the folder only after the user gives a
-      valid 8.3 name (`fs_valid_83`). Cancel creates nothing. An empty
-      name creates nothing. If that name already exists, alert and do
-      not invent a numbered name. The new folder is still selected
-      afterward. Duplicate keeps using `fs_mkdir_newfolder` for its
-      temporary directory and does not ask.
 - [ ] **Long filenames when DOS LFN is enabled.** Plain DOS stores
       8.3 names only. A long name is possible when the DOS
       long-filename API is present: a Windows 9x DOS session, or a
@@ -309,153 +120,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       characters inside the icon cell. A longer name ellipsizes
       on the second line. Do not grow the icon grid. List view
       clips the name to the name column.
-- [x] **Open a .ZIP as a folder.** Double-click and File → Open
-      on a `.ZIP` file send it to the editor (`app_open_entry`
-      treats anything that is not a directory as a document).
-      Open it as a folder window, the way Total Commander enters
-      an archive. The window lists one directory level of the
-      archive. A directory inside it opens the next level.
-      Entry names use `/`. Show only the next component. A
-      folder still appears when the archive has `dir/file.txt`
-      and no separate directory entry. A real directory whose
-      name ends in `.ZIP` stays a directory. Match `.zip` in
-      any case. An empty archive is an empty folder. A file
-      that is not a zip archive alerts and does not open an
-      empty window. The file uses the zip icon (`gfx/icons/zip.png`). The window
-      title is the archive name, then the path inside it.
 
-      Use [kuba--/zip](https://github.com/kuba--/zip) (the
-      miniz wrapper, MIT). Vendor `zip.h`, `zip.c`, and
-      `miniz.h` under `third_party/zip/` and keep that
-      `LICENSE.txt` plus the miniz notice in the header. Name
-      the library in the README third-party paragraph. Do not
-      relicense it. Those sources are C99 (`//` comments,
-      mixed declarations, `static inline`). Finder stays
-      `-std=gnu89`. Compile the library with `-std=gnu11`,
-      the same split as MGRX, and define `ZIP_HAVE_SYMLINK`
-      as 0. Do not include `zip.h` from a gnu89 file. A small
-      wrapper is the boundary.
-
-      List with `zip_entries_total` and
-      `zip_entry_openbyindex` (`zip_entry_name`,
-      `zip_entry_isdir`, `zip_entry_size`). Do not extract
-      the archive just to draw the window. Open the file
-      through `plat_host_path` and `zip_cstream_open` on that
-      `FILE`. The library already uses `"rb"` / `"wb"` /
-      `"r+b"`. Do not call `zip_extract`: it creates
-      directories with `lstat` and `/`, and it does not know
-      DOS drive letters or the Linux sandbox. Extract one
-      entry at a time onto a path Finder has already checked.
-
-      Copy and move out of the archive extract the selected
-      files, and the contents of the selected folders, with
-      the existing progress dialog. Copy and move in add
-      entries (`zip_entry_write` / `zip_entry_fwrite`).
-      Delete removes entries (`zip_entries_delete`). Rename
-      and New Folder change the archive through that same
-      write and delete. Saving a text file that was opened
-      from the archive writes that entry back. A symlink
-      entry is shown as a file and is never created on the
-      host, so it cannot escape the sandbox. Reject an entry
-      name that is absolute, has a drive letter, or contains
-      `..` before joining it to a destination. More than
-      `FS_MAX_ENTRIES` (2048) names in one level uses the
-      existing too-many alert.
-
-      Traditional PKWARE encryption prompts once with
-      `ui_prompt` and opens through
-      `zip_open_with_password`. WinZip AES is not supported
-      by this library; alert and leave the archive unchanged.
-      DJGPP `fseek` / `ftell` are 32-bit. An archive or an
-      entry that does not fit in that seek alerts and is not
-      opened. A `.ZIP` stored inside another archive stays a
-      file. This library opens a real file, not an entry.
-- [x] **View BMP, PCX, JPEG, PNG, GIF, TGA, and Photo CD pictures.** Double-click,
-      File → Open, a desktop icon, and a path on the command
-      line all end in `editor_open_path`. A picture is not
-      text, so it opens in a picture window instead. Match
-      `.BMP`, `.PCX`, `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.TGA`, and `.PCD` in
-      any case. Get Info says "Picture". The icon is already
-      `gfx/icons/image.png`.
-
-      MGRX cannot load these. `GrLoadContextFromJpeg` and
-      `GrLoadContextFromPng` are the `NOJPG_1` / `NOPNG_1`
-      stubs (`HAVE_LIBJPEG=n`, `HAVE_LIBPNG=n`,
-      `NEED_ZLIB=n`, Key Decision 13). The BMP addon was
-      removed from MGRX. There is no PCX loader. Leave that
-      build as it is. Do not link libjpeg, libpng, or zlib.
-
-      JPEG, PNG, BMP, GIF, and TGA come from
-      [stb_image](https://github.com/nothings/stb) (MIT or
-      public domain; keep the notice and name it in the
-      README). It inflates PNG itself. GIF is the first
-      frame. A transparent GIF pixel is alpha, composited
-      onto white the same way as PNG. TGA is uncompressed
-      or RLE, true-color, gray, or color-mapped. A 32-bit
-      TGA whose descriptor names attribute bits uses that
-      alpha byte, composited onto white the same way. A
-      32-bit file with no attribute bits stays opaque.
-      PCX is not in
-      stb_image. Decode PCX in Finder: ZSoft, encoding 1
-      (RLE), 1-bit, 16-color
-      planar, 8-bit with the 256-color palette after the
-      `0x0C` marker, and 24-bit (3 planes). Compile the
-      decoder as `-std=gnu11`. Finder stays `-std=gnu89`,
-      and the gnu89 sources do not include `stb_image.h`.
-      Read the bytes through `plat_host_path` in binary
-      mode and pass that buffer to `stbi_load_from_memory`.
-      Do not let the decoder call `fopen` on a logical path.
-      Kodak Photo CD (`.PCD`) is base resolution only.
-      `PCD_IPI` sits at offset 2048. The 768×512 PhotoYCC
-      block starts at offset 0x030000, stored as row pairs
-      (two Y rows, then C1, then C2). Byte 0x0E02, masked
-      with 3, turns the picture upright: 0 as stored, 1
-      90 degrees counter-clockwise (512×768), 2 by 180
-      degrees, 3 90 degrees clockwise (512×768). 4Base and
-      16Base are not decoded. It is a native codec, the
-      same way as PCX.
-
-      The window is not `UI_WK_DOCUMENT`. A document in
-      front swaps the menu bar to the editor (`menus_apply_front`).
-      The Finder menus stay. Close closes the picture.
-      Text Cut, Copy, and Paste do not apply. Use the
-      document chrome: title is the file name, close box,
-      zoom box, and both scrollbars. Draw the picture 1:1
-      on a white content area. Scroll when it is larger
-      than the content. Composite alpha onto white.
-
-      Open a picture only when the screen already has 256
-      colors or more (`GrNumColors()` is at least 256:
-      256 colors, 16-bit, or 32-bit). The Settings choice
-      "16 colors" alerts and does not open the window. Do
-      not switch video mode to make a picture viewable.
-
-      Do not call `GrResetColors` or `GrSetRGBcolorMode`.
-      In 256-color mode the 16 EGA colors stay allocated
-      and keep their RGB. Those are the colors `icons_ega`
-      holds (`EGAR_*` in `mgrxcolr.h`): black, blue, green,
-      cyan, red, magenta, brown, light gray, dark gray,
-      light blue, light green, light cyan, light red, light
-      magenta, yellow, and white. Icons, the desktop
-      pattern, and chrome that use them still paint those
-      colors. A picture pixel of one of those RGBs uses
-      that same entry. The other palette slots belong to
-      the picture window that is in focus. That picture's
-      own colors are written there with `GrSetColor`.
-      Opening another picture does not mix the two
-      palettes. Focusing the other picture replaces those
-      slots. Colors past the free slots use the nearest
-      color already chosen for that same picture. 16-bit
-      and 32-bit modes have no palette; `GrAllocColor` is
-      the pixel value. Show the wait cursor while decoding.
-      If the picture cannot
-      be stored, or the file is not a picture of that
-      type, alert and do not open an empty window.
-      Animated PNG, animated GIF past the first frame,
-      JPEG 2000, and JPEG XL are out of scope. A JPEG,
-      BMP, GIF, or TGA that stb_image rejects, or a PCX with
-      another encoding, uses that same alert. The viewer
-      does not save or edit the picture.
 - [ ] **Open a TIFF picture with libtiff.** Double-click,
       File → Open, a desktop icon, a command-line path, and
       a picture inside a zip already end in the picture
@@ -528,6 +193,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       or LZW RGB file, a Deflate file, a bottom-up
       orientation, a second page that is ignored, and a
       bad header. `make dos` links the same codec.
+
 - [ ] **Play WAV, MP3, and MIDI files.** Double-click, File → Open,
       a desktop icon, a command-line path, and a sound
       inside a zip currently fall through `editor_open_path`
@@ -660,6 +326,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       produce OPL register writes, and rejects format 2.
       It does not need a sound card. `make dos` links
       the same player.
+
 - [ ] **FTP folders through libcurl.** Finder is local only
       (`docs/DESIGN.md`: no network, no TLS). Add an FTP
       folder with libcurl. curl still builds for this
@@ -712,82 +379,14 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       disk file, so it is cut at 31 characters until the
       long-filename item widens that field. The joined
       local path must still fit `FS_PATH_N`.
-- [x] **Full year in the list-view date column.** List view dates are
-      `MM/DD/YY`. `fmt_date` in `src/app/folder_view.c` prints
-      `y % 100`, so 14 March 2026 shows as `03/14/26`. Show the full
-      year: `03/14/2026` (`MM/DD/YYYY`). An unknown date stays `-`.
-      The column is `UI_LIST_COL_DATE` (72). Widen it if the four
-      digits do not fit in the row. The header label stays "Date".
-- [x] **Ctrl+C must not quit on DOS.** Pressing Ctrl+C in `FINDER.EXE`
-      closes the program. DJGPP turns that key into `SIGINT`, and the
-      default handler exits before Finder sees it. Stop that abort
-      (`plat_init` in `src/platform/plat_dos.c`) so the program stays
-      up. The key should still arrive as `GrKey_Control_C`: editor
-      Copy, and file Copy in a folder window (see the next item).
-      Quit stays Ctrl+Q, with the Confirm. Linux is unchanged.
-- [x] **Cut, Copy, and Paste files.** A folder window and the desktop
-      have Cut, Copy, and Paste disabled. `menus_build_finder` marks
-      those Edit items disabled, `menus_shortcut_command` maps
-      Ctrl+X, Ctrl+C, and Ctrl+V only while a document is front, and
-      the handlers beep otherwise. Enable them for a folder window
-      and for desktop files, with the same keys as the editor:
-      Ctrl+X Cut, Ctrl+C Copy, Ctrl+V Paste. Copy remembers the
-      selected files and folders. Cut remembers them and Paste moves
-      them (one Paste, then the cut is spent). Paste writes into the
-      front folder, or into the Desktop folder when the desktop is
-      front. Use the existing copy/move progress, overwrite Confirm,
-      and Cancel. A disk cannot be cut or copied. Nothing selected,
-      or Paste with nothing copied, beeps. Pasting a folder into
-      itself, or into a folder inside the selection, is refused.
-      Keep this off the text clipboard (`plat_clip`): a file copy
-      does not replace editor text, and pasted text does not become
-      a file.
-- [x] **`finder --help` prints the options and exits.** `pick_startup_mode`
-      in `src/app/main.c` reads the arguments and then `main` always
-      enters graphics mode. `--help` (and `-h`, `/help`, `/?` on DOS)
-      prints the options to stdout and exits 0 before `plat_init` and
-      before any video mode. The desktop does not start. List what
-      the program already accepts:
-      - `--640x480`, `--800x600`, `--1024x768` (also `--640`, `--800`,
-        `--1024`, and the DOS forms `/640`, `/800`, `/1024`). One
-        session only. Falls back to 640×480 if the mode fails.
-      - `--about` opens the About window.
-      - A path opens that file or folder.
-      - `FINDER_RES` is the same size override from the environment.
-      `FINDER.EXE --help` does the same. The UI gallery keeps its own
-      arguments.
+
 - [ ] **Type-to-select** in folder windows and on the desktop.
+
 - [ ] **Tab among windows.**
-- [x] **Switch windows from the menu.** A Window menu lists every open
-      window, and choosing a row brings that window to the front.
-      Put the menu on both bars (`menus_build_finder` and
-      `menus_build_editor` in `src/app/menus.c`). On the Finder bar
-      it sits after View, and Special follows it. On the editor bar
-      it sits after Edit. It stays available when the desktop is front, when
-      a folder or dialog is front, and when a document has swapped
-      in the editor menus. Each row is one `in_use` window in
-      `ui->windows` (at most `UI_MAX_WINDOWS`, 16, which fits
-      `UI_MAX_ITEMS`). Show that window's title. Order the rows
-      from the front of the stack down (`z` high to low). Two
-      windows with the same title are two rows: the row is that
-      window. A title longer than the menu label
-      (`UiMenuItem.label`, 31 characters) is cut to fit. A check
-      marks the front window (`ui_window_front`). With the desktop
-      front (`active_win` is -1) no row is checked. Choosing a row
-      calls `ui_window_raise` on that window, the same as clicking
-      it, and the menu bar follows (`menus_apply_front`). With no
-      windows open the menu is still there and shows one disabled
-      row, Empty.
-      Rebuild the rows when a window opens, closes, or its title
-      changes, on whichever bar is showing, including while a
-      document is front.
-      Maximize is the first row, then a separator. It is enabled when
-      the front window has a zoom box, the same moment the title bar
-      can zoom it. Choosing it fills the screen the way that box does.
-      When that window is already zoomed the row reads Restore and
-      choosing it returns the previous size.
+
 - [ ] **Run EXE / COM / BAT** from Open / double-click, with a Confirm
       before spawn.
+
 - [ ] **Disk swapping, off by default.** CWSDPMI r7 pages to
       `c:\cwsdpmi.swp` (up to 128 MB) when a request does not fit in
       physical memory (`build/cwsdpmi-unpack/bin/cwsdpmi.doc`,
@@ -834,28 +433,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       with `-s` and the install-directory file before the stub
       loads a host of its own (`cwsdpmi` with no parameters stays
       resident for one DPMI process).
-- [x] **Optional VESA 800×600 and 1024×768** (keep 640×480 as the default).
-      Command line `--800x600` / `--1024x768` (or `/800`, `/1024`);
-      `FINDER_RES`; Finder Settings. Falls back to 640×480 if the mode fails.
-- [x] **Finder settings window.** A modeless window to change Finder
-      preferences, opened from the DF menu (Settings…, with About).
-      Persist in an INI file next to `FINDER.EXE` (same installation
-      folder as `DESKTOP/`; 8.3 name `FINDER.INI`). Load on boot before
-      the first desktop paint so the saved mode and desktop look apply
-      immediately. When this window exists, drop the Special menu
-      resolution items (`640 x 480` / `800 x 600` / `1024 x 768`).
-      Command line / `FINDER_RES` remain as session overrides. Cover
-      at least:
-      - Screen resolution and color depth (the live VESA sizes plus
-        bpp; keep 640×480 as the default if the INI is missing or the
-        mode fails).
-      - Mouse speed.
-      - Mouse double-click speed, with an on-window test (click the
-        sample twice to see whether the current threshold counts as a
-        double-click). v1 is a fixed 500 ms.
-      - Desktop background color and pattern (replace the hardcoded
-        50% dither in `patterns.c`). Preview in the window; apply to
-        the desktop on OK/Apply.
+
 - [ ] **Calculator on the DF menu.** Add **Calculator** after
       Settings… and before the separator on the Finder,
       editor, and picture DF menus (`menus_build_finder`,
@@ -924,25 +502,68 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       Percent, square root, memory, and parentheses
       are out of scope.
 
+- [ ] **Install wizard, with the license before the copy.**
+      `INSTALL.EXE` opens on the location window
+      (`draw_install` in `src/install/install.c`): the
+      install icon, "Copy DOS Finder onto a hard disk.",
+      the Folder field, the hard-disk list, Cancel, and
+      Install. Make that one dialog with four pages. No
+      new icons or pictures. Use the text, buttons,
+      field, and list the installer already draws. The
+      title stays "Install DOS Finder". The window stays
+      centered and fits on 640×480. It may grow so the
+      license page can show several lines, and every
+      page uses that same frame.
+
+      Before the first page, still require `FINDER.EXE`
+      next to the installer and at least one hard disk.
+      Those failures still alert and quit. Floppies and
+      CD-ROM drives stay off the list. The copy still
+      writes `FINDER.EXE`, `CWSDPMI.EXE`, and
+      `WELCOME.TXT` when that file is there. It still
+      leaves `FINDER.INI` and `DESKTOP` behind.
+
+      Welcome is the first page, and it is text only.
+      It says that this copies DOS Finder onto a hard
+      disk. Cancel quits and writes nothing. Next opens
+      the license page. Next is the default button, so
+      Return runs it.
+
+      License is the second page. It shows the `LICENSE`
+      text, `g_license_text` from
+      `build/gen/license_text.h` (`scripts/txt2c.py`).
+      The installer does not link `about.c`. Depend on
+      that header the way `about.o` does. The text
+      scrolls in the page. Icon credits stay in the
+      README. Nothing is copied here. Back returns to
+      Welcome. Next opens the location page and is the
+      default button. Cancel, Esc, and the close box
+      quit and write nothing.
+
+      The location page is the current screen: the
+      icon, the sentence, the Folder field (default
+      `FINDER`), and the hard-disk list. Back returns
+      to the license and does not copy. Cancel, Esc,
+      and the close box quit and write nothing.
+      Install stays the default. Return in the folder
+      field still starts the install. The Replace
+      confirm, the progress window, the 8.3 check, and
+      the same errors stay. A failed or cancelled copy
+      stays on this page.
+
+      Finished is the last page. After a successful
+      copy, show it instead of the success alert in
+      `report_copy`. It names the drive and the folder,
+      and the start command (`D:\FINDER\FINDER` for
+      drive D and folder FINDER). Done is the only
+      button and the default. Done, Esc, and the close
+      box quit. There is no Back. The `atexit` hint
+      still prints that command after text mode
+      returns. A failed or cancelled copy does not
+      show this page and does not print the hint.
+
 ### Settings window
 
-- [x] **Resolution and color-depth pulldowns.** Replace the Screen
-      radio rows in Finder Settings with pulldowns like the folder
-      control in the Open and Save dialogs. One pulldown lists the
-      screen resolutions. One lists the color depths. Keep the same
-      choices and the same fallback when a mode fails.
-- [x] **Square double-click test.** Make the Test control a square and
-      place it next to the Speed and Double-click sliders. Clicking
-      it twice still reports whether the draft threshold counts as a
-      double-click.
-- [x] **Desktop preview square.** The background preview is a simple
-      square of the chosen color and pattern. A small white bar across
-      the top of the square stands in for the menu bar.
-- [x] **Group the settings in boxes.** Put each settings section in a
-      framed group, the same way the Info window boxes File attributes.
-      The group name sits on the top edge of the frame. One box for
-      Screen, one for Mouse, and one for Desktop. Show seconds goes
-      in the Desktop box.
 - [ ] **Settings lists only graphics modes the machine has.** The
       Screen group always offers 640×480, 800×600, and 1024×768, and
       always offers 16 colors, 256 colors, 16-bit, and 32-bit, as two
@@ -1024,6 +645,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       OK and Apply call `finder_try_mode_bpp` only for a listed
       pair. A failed set still restores the previous mode. The
       installer stays at 640×480 and does not show this list.
+
 - [ ] **Split Finder Settings into four pages.** The window
       (`src/app/settings.c`, 512×392) stacks three framed
       groups: Screen, Mouse, and Desktop. Replace that
@@ -1157,6 +779,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       `UI_SCROLL_ARROW_REPEAT` 50) stay as they are.
       Menu blink, from the next item, sits under Blink
       rate on this page.
+
 - [ ] **Blink a chosen menu item before it closes.**
       Releasing the mouse on a menu row, or pressing
       Return on the highlighted row, runs `menu_invoke`
@@ -1199,11 +822,620 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       yet, put the slider under the mouse sliders. The
       page split moves it onto Keyboard.
 
+### UI chrome
+
+- [ ] **One byte bar for Copy and Extract.** The bar in
+      `ui_draw_progress` (`src/ui/ui_progress.c`) is `done / total`.
+      A plain copy (`copy_file` in `src/fs/ops.c`) adds every
+      `write`, so that bar follows bytes written to the destination.
+      Extract and a zip copy (`copy_one_file` in `src/fs/zipfs.c`)
+      call `zipio_extract` or `zipio_write_file` as one blocking
+      call, then add the whole uncompressed size. A large entry
+      sits still, then the bar jumps. `ui_progress_begin` sets
+      `done` back to 0 whenever the window is already open, so a
+      second begin in the same operation empties the bar.
+      Compress fills a temp zip, `hk->end` closes the window, and
+      `install_zip` then copies that zip onto the destination with
+      `copy_host_bytes`, which does not move a bar. The bytes that
+      land on disk are not the bytes the bar showed.
+      One Copy, Move, Extract, or Compress keeps one bar. `done`
+      only increases. The total is the number of bytes that will
+      be written to the destination, and the fill is how many of
+      those bytes have been written. That includes the final copy
+      in `install_zip` and each entry `zipio_extract` writes.
+      Do not call `ui_progress_begin` again in the middle, and do
+      not close the window before that destination write finishes.
+      When a step cannot report how many destination bytes it has
+      written, the bar shows that item only: bytes of this item
+      written, out of this item's size. The headline still says
+      which item of how many. The next item starts its own fill.
+      Use that per-item fill only when the running total of
+      destination bytes is not available.
+
+- [ ] **About shows physical memory and memory used by the program.**
+      `draw_about` (`src/app/about.c`) prints Used, Free, and
+      Total from `plat_mem_info`. On DOS, Free is
+      `_go32_dpmi_remaining_physical_memory` and Used is the sum
+      of `__djgpp_memory_handle_size` (`plat_app_bytes` in
+      `src/platform/plat_dos.c`). That sum includes the stub, the
+      stack, and sbrk blocks `free()` does not return. Total adds
+      those blocks to the physical bytes still free, so the three
+      lines are not "physical memory available" and "memory this
+      program is using". On Linux the same function sets total to
+      `plat_mem_remaining()/1024` and unused to half of that.
+      Replace those three lines with two. Physical memory
+      available is a call to `_go32_dpmi_remaining_physical_memory`
+      made as early as `plat_init` can, before the heap grows,
+      and kept for the whole run. Memory used by DOS Finder is
+      how far this program's heap has grown since that same
+      point: record `sbrk(0)` there and subtract it from a later
+      `sbrk(0)`. A later
+      `_go32_dpmi_remaining_physical_memory` can also be subtracted
+      from the early value when that result is smaller; other
+      programs can take physical pages, so the sbrk difference is
+      the figure for this program. When the early snapshot is
+      missing, `_go32_dpmi_get_free_memory_information`
+      (`available_physical_pages` and `total_physical_pages`,
+      4096 bytes a page) fills the physical line. A field of -1
+      is absent. Do not depend on `__dpmi_get_memory_information`
+      (DPMI 1.0, AX=050Bh). `_go32_dpmi_remaining_virtual_memory`
+      is virtual memory, not this line. The symbol is
+      `_go32_dpmi_remaining_physical_memory`. On Linux read the
+      host's physical total and this process's size, and drop
+      the half-of-remaining stand-in. The license button stays
+      one row under the last line (`about_btn_geom` is fixed at
+      cy+152 today). `UI_ABOUT_H` grows with the new lines.
+
+- [ ] **Image group on Get Info.** File → Image information
+      (`picture_show_info` in `src/picture/picture.c`) is an OK
+      alert: name, Kind Picture, size, pixel size, and the
+      folder. Get Info (`draw_info` in `src/app/info.c`) shows
+      Kind, Size, Where, Created, Modified, then a File
+      attributes group. It has no image fields. Under that
+      group, a picture gets an Image group with the same frame
+      (the title sits on the top edge). The first row is the
+      source pixel size, width × height. The Info window is
+      400×276 (`UI_INFO_W`, `UI_INFO_H`). The attributes group
+      starts at `INFO_GROUP_Y` (176) and is `INFO_GROUP_H` (62)
+      tall. The Image group sits under it, and the window grows
+      by that much. A file that is not a picture stays 276 px
+      and has no Image group. A volume still hides File
+      attributes and has no Image group. File → Image
+      information opens this Info window for the picture's
+      path. An Info window already open on that path is raised.
+      The picture window stays open. Dimensions for a picture
+      that is not already open come from the file header (BMP,
+      PCX, GIF, PNG, TGA, JPEG, TIFF `ImageWidth` and
+      `ImageLength`), not from a decoded buffer. A
+      header that cannot be read shows "—" and Get Info still
+      opens.
+
+- [ ] **Color depth on the Image group.** When the file header
+      says how deep the picture is, the Image group has a
+      second row. PCX has `bpp` and planes, TGA has `bpp`, BMP
+      has `biBitCount`, PNG has bit depth and color type, GIF
+      is a palette of at most 8 bits, JPEG is 8 bits per
+      channel, gray or color, and TIFF uses `BitsPerSample`
+      and `SamplesPerPixel` (a palette photometric is
+      "8-bit, palette"). Show that as "8-bit", "24-bit",
+      "32-bit", or "8-bit, palette". The decoded buffer is
+      32-bit RGBA in memory; the row is the file's depth.
+      A header that does not say is "—". Get Info still opens.
+
+- [ ] **Remember open windows.** On quit, save the open windows.
+      On the next launch, after the desktop is ready and before
+      the boot screen goes away, open them again. Finder
+      Settings, on the General page, has a checkbox **Remember
+      open windows**. It starts unchecked, so a quit writes
+      nothing until the user turns it on. OK and Apply save the
+      choice. Cancel, the close box, and Esc put the saved
+      choice back. Tab reaches it after Show window while
+      dragging. The choice and the window list go in `FINDER.WIN`
+      beside the program, the same directory as `FINDER.INI`
+      (`plat_install_dir`). `FINDER.INI` gains no key for this.
+      The file is 8.3. Quit with the box checked rewrites the
+      list from the windows still open. Quit with it unchecked
+      does not restore those windows on the next launch.
+      Save folder, document, and picture windows: path, position,
+      and size. A folder also saves view and sort. A picture
+      also saves its scale. About, Info, Settings, Calculator,
+      the license window, and the progress dialog are not saved.
+      The front
+      window comes back in front. A path that is gone is skipped.
+      A picture is skipped when the screen has fewer than 256
+      colors. A picture inside a zip opens by the temp-file rule
+      above. A saved position that falls off the screen after a
+      mode change is moved back on.
+
+# Done
+
+## Rendering
+
+- [x] **Dirty-rect updates instead of a full-frame blit.** v1 redraws
+      the whole 640×480 backbuffer and `GrBitBlt`s it to the screen on
+      every dirty frame (`ui_frame`). Only invalidate and blit the
+      regions that actually changed (moved window, caret, menu, dialog,
+      icon invert). Keep the off-screen context if it still helps with
+      flicker, but do not composite the entire desktop + all windows
+      when a small rect is enough. Overlapping windows, drop shadows,
+      and pulldowns must still clip correctly.
+
+## Features (from the v1 follow-up list)
+
+- [x] **Boot screen with status.** Show a startup screen after graphics
+      mode is up, with a short status line for each step (set video
+      mode, sandbox/volumes, load icons and cursors, scan Desktop
+      folder, build the desktop). Stay on that screen until the Finder
+      is ready to draw the desktop, then dismiss it. Keep it 1-bit
+      homage chrome (no Apple marks).
+
+- [x] **Live desktop: drives plus a Desktop folder.** Show every present
+      volume as a disk icon (not only hardcoded `C:` / `D:`). Let the
+      user put files and folders on the desktop; those items come from a
+      `DESKTOP` directory in the Finder installation folder (the
+      directory that contains `FINDER.EXE`, e.g. `C:\DESKTOP` next to
+      the binary). Dropping onto empty desktop copies or moves into that
+      folder; removing a desktop icon deletes or moves the file there.
+      Refresh the icon list when the folder or volume set changes. Keep
+      Trash as chrome (until real Trash is implemented).
+
+- [x] **Compile-time 16-color icons.** Mouse cursors stay as they are
+      (`gfx/cursors/`, baked by `scripts/png2cursor.py`). Icons are
+      32×32 16-color PNGs in `gfx/icons/` (exact VGA/EGA colors,
+      transparent background). `scripts/png2icon.py` writes
+      `build/gen/icons_data.h` and the program links that in. Nothing
+      is loaded from disk at runtime. Replace a PNG and rebuild.
+      List view uses `name_16.png` when that 16×16 file is present,
+      otherwise a 2×2 reduction. Original art, not Apple `ICN#`.
+      The DF monogram and command glyph stay in `glyphs.c`.
+
+- [x] **I-beam cursor** in the editor (`GrMouseSetCursor`). Baked from
+      `gfx/cursors/` at compile time with arrow and wait shapes.
+
+- [x] **XOR-outline window drag.** A title-bar drag draws a 1 px XOR
+      outline and moves the window when the button is released. The
+      window stays where it was during the drag. The grow box uses
+      the same outline and changes the size on release. Finder
+      Settings, in the Desktop group: **Show window while dragging**
+      restores the old behavior and moves or resizes the window every
+      frame. That box starts unchecked. `FINDER.INI` `livedrag` is 1
+      for the live window and 0 for the outline. The checkbox takes
+      effect immediately, the same way Show seconds does. Cancel, the
+      close box, and Esc put the saved choice back. OK and Apply save it.
+
+- [x] **Yes to all / No to all** on overwrite Confirm during multi-item
+      copy/move. Cancel still aborts the whole op. OK still replaces
+      this name and asks again. **Yes to all** replaces this name and
+      every later conflict without asking. **No to all** skips this name
+      and every later conflict (leave the existing destination) and
+      continues the rest of the copy/move. A single file stays
+      Cancel / OK. A directory counts as multi-item, because names
+      inside it can conflict one by one.
+
+- [x] **Show Copy/Move progress immediately on drop.** `fs_copy` walks
+      the whole tree (`scan_one`) to count files, folders, and bytes
+      before `ui_progress_begin`, so dropping a large folder looks frozen
+      until the scan finishes. Open the Copy/Move window right after
+      drop, with a discovering status (files and folders found so far)
+      while the tree is scanned, then switch to the existing determinate
+      progress for the actual copy/move. Cancel should work during
+      discovery too. Same pattern for Copy To… / Move To… (and Delete,
+      which also scans before the dialog).
+
+- [x] **Truncate long paths in the Copy window.** Copy, Move, and Delete
+      draw the current path on the progress window (`p->filename` in
+      `ui_draw_progress`, `src/ui/ui_progress.c`) with `ui_text` and no
+      width check. A long location runs past the 360 px window and
+      paints over the frame. Fit the path to the text inset (`p->w - 24`)
+      and truncate it from the middle, keeping the start of the location
+      and the file name, with an ellipsis between them. A path that
+      already fits stays unchanged.
+
+- [x] **Copy, Move, Delete, and Discovering dialogs.** Replace the
+      progress window in `ui_draw_progress` (`src/ui/ui_progress.c`).
+      Today it draws one title or path, then "N of M items" or
+      "Discovering: N files, M folders", then a bar, then Cancel
+      centered underneath. Use the four layouts below. The headline
+      is the verb plus "N of the M files". Copy and Move show From
+      and To, with the colons lined up. Delete and Discovering show
+      one "File :" line. Cancel sits on the bar's row, at the right,
+      and the bar stops before it. The Discovering bar stays empty.
+      Copy, Move, and Delete fill the bar as they do now. A long
+      path on any of these lines still truncates from the middle.
+      Copy and Move must pass both paths; `ui_progress_update` stores
+      only the destination today. Discovering must pass the path
+      being scanned; the hook currently passes only the title and
+      the file and folder counts.
+
+      Copying files:
+
+      ```
+      +----------------------------------------------------+
+      | Copying 5 of the 10 files                          |
+      | From: C:\Testfile.txt                              |
+      | To : D:\testfile.txt                               |
+      | [===========================        ]  [ Cancel ]  |
+      +----------------------------------------------------+
+      ```
+
+      Moving files:
+
+      ```
+      +----------------------------------------------------+
+      | Moving 5 of the 10 files                           |
+      | From: C:\Testfile.txt                              |
+      | To : D:\testfile.txt                               |
+      | [===========================        ]  [ Cancel ]  |
+      +----------------------------------------------------+
+      ```
+
+      Deleting files:
+
+      ```
+      +----------------------------------------------------+
+      | Deleting 5 of the 10 files                         |
+      | File : D:\testfile.txt                             |
+      | [===========================        ]  [ Cancel ]  |
+      +----------------------------------------------------+
+      ```
+
+      Discovering files:
+
+      ```
+      +----------------------------------------------------+
+      | Discovering 5 of the 10 files                      |
+      | File : D:\testfile.txt                             |
+      | [                                   ]  [ Cancel ]  |
+      +----------------------------------------------------+
+      ```
+
+- [x] **Floppy and CD-ROM size and label.** Opening a floppy or CD-ROM
+      leaves "in disk" and "available" wrong. On DOS, `plat_disk_space`
+      and `plat_volume_label` skip `A:`, `B:`, and CD-ROM so a missing
+      disc does not hang or raise Abort/Retry (`src/platform/plat_dos.c`).
+      The folder info strip (`fmt_info`) copies those zeros, and Get
+      Info on the drive (`fmt_volume_size` in `src/app/info.c`) does
+      the same. Keep the boot and desktop scan from touching the media.
+      When a double-click opens the drive, or Get Info is opened on
+      the drive, and the listing succeeds, read total and free space
+      and, when the disc has one, the volume label. Store them on the
+      `Volume` so the folder strip, the desktop caption (`A: (LABEL)`),
+      and the drive Info window all show them. A 512-byte cluster
+      counts as half a kilobyte, so a floppy does not show 0 in disk
+      and 0 available. A later open refreshes the numbers. No media
+      still leaves the icon unlabeled and the sizes empty.
+
+- [x] **Close a folder window when its folder is deleted.** File → Delete
+      and a drop on Trash remove the folder, then `app_refresh_folders`
+      reloads every open folder (`fs_model_reload`). If that path is
+      gone the window stays on the desktop, empty. Close it, and close
+      any folder window whose path is inside the deleted folder.
+      Destroy goes through the existing close path so the model is
+      released. Other folder windows stay open. A cancelled delete
+      closes only the folders that were actually removed.
+
+- [x] **Wait cursor on a long file read or write.** On 86Box a file
+      read or write is in progress (the emulator shows disk activity)
+      while the pointer stays the arrow. The wait cursor is only
+      requested at a few call sites: `ui_cursor_begin_wait` around
+      folder open, the picker reload, and editor load/save, plus
+      `progress_open` during copy/move/delete. Other transfers never
+      ask for it. On DOS `GrSleep(0)` inside `ui_cursor_begin_wait` is
+      `delay(0)`, so the software cursor is not painted before a
+      blocking `read`, `fread`, or `write`, and the arrow stays up for
+      the whole transfer. Detect a long file read or write and show
+      the wait cursor for it. Paint that cursor before the blocking
+      call so it is visible while the disk is busy, not only after the
+      call returns. A short read or write keeps the current cursor.
+      Restore the arrow or I-beam when the transfer ends. The byte
+      loops to cover include `copy_file` in `src/fs/ops.c` and editor
+      load/save in `src/editor/fileio.c`.
+
+- [x] **Install DOS Finder on a hard disk.** A separate application,
+      `INSTALL.EXE`, not a command inside Finder. It links `finderui`
+      and uses that chrome (dialog, buttons, hard-disk list, copy
+      progress, Confirm), the same way `UITEST.EXE` is its own
+      program. It is not a text-mode installer. It asks which hard
+      disk to use. Floppies and CD-ROM drives are not destinations.
+      It copies the Finder files that sit next to itself: `FINDER.EXE`
+      and `CWSDPMI.EXE` (required on FreeDOS), plus `WELCOME.TXT`
+      when that file is there so the first `DESKTOP` seed still works.
+      Leave `FINDER.INI` and `DESKTOP` behind; the installed copy
+      creates those for itself. Default folder name is `FINDER`. If
+      that folder already contains `FINDER.EXE`, Confirm before
+      replacing it. Cancel leaves the disk unchanged. Show the copy
+      progress while the files are written.
+
+- [x] **Ask for the folder name before creating it.** File → New Folder
+      (Ctrl+N) calls `app_new_folder`, which calls `fs_mkdir_newfolder`
+      and creates `NEWFOLDR`, then `NEWFOLD1`, `NEWFOL%02d`, with no
+      prompt. Ask for the name first, with `ui_prompt`, the same name
+      field as Rename. Create the folder only after the user gives a
+      valid 8.3 name (`fs_valid_83`). Cancel creates nothing. An empty
+      name creates nothing. If that name already exists, alert and do
+      not invent a numbered name. The new folder is still selected
+      afterward. Duplicate keeps using `fs_mkdir_newfolder` for its
+      temporary directory and does not ask.
+
+- [x] **Open a .ZIP as a folder.** Double-click and File → Open
+      on a `.ZIP` file send it to the editor (`app_open_entry`
+      treats anything that is not a directory as a document).
+      Open it as a folder window, the way Total Commander enters
+      an archive. The window lists one directory level of the
+      archive. A directory inside it opens the next level.
+      Entry names use `/`. Show only the next component. A
+      folder still appears when the archive has `dir/file.txt`
+      and no separate directory entry. A real directory whose
+      name ends in `.ZIP` stays a directory. Match `.zip` in
+      any case. An empty archive is an empty folder. A file
+      that is not a zip archive alerts and does not open an
+      empty window. The file uses the zip icon (`gfx/icons/zip.png`). The window
+      title is the archive name, then the path inside it.
+
+      Use [kuba--/zip](https://github.com/kuba--/zip) (the
+      miniz wrapper, MIT). Vendor `zip.h`, `zip.c`, and
+      `miniz.h` under `third_party/zip/` and keep that
+      `LICENSE.txt` plus the miniz notice in the header. Name
+      the library in the README third-party paragraph. Do not
+      relicense it. Those sources are C99 (`//` comments,
+      mixed declarations, `static inline`). Finder stays
+      `-std=gnu89`. Compile the library with `-std=gnu11`,
+      the same split as MGRX, and define `ZIP_HAVE_SYMLINK`
+      as 0. Do not include `zip.h` from a gnu89 file. A small
+      wrapper is the boundary.
+
+      List with `zip_entries_total` and
+      `zip_entry_openbyindex` (`zip_entry_name`,
+      `zip_entry_isdir`, `zip_entry_size`). Do not extract
+      the archive just to draw the window. Open the file
+      through `plat_host_path` and `zip_cstream_open` on that
+      `FILE`. The library already uses `"rb"` / `"wb"` /
+      `"r+b"`. Do not call `zip_extract`: it creates
+      directories with `lstat` and `/`, and it does not know
+      DOS drive letters or the Linux sandbox. Extract one
+      entry at a time onto a path Finder has already checked.
+
+      Copy and move out of the archive extract the selected
+      files, and the contents of the selected folders, with
+      the existing progress dialog. Copy and move in add
+      entries (`zip_entry_write` / `zip_entry_fwrite`).
+      Delete removes entries (`zip_entries_delete`). Rename
+      and New Folder change the archive through that same
+      write and delete. Saving a text file that was opened
+      from the archive writes that entry back. A symlink
+      entry is shown as a file and is never created on the
+      host, so it cannot escape the sandbox. Reject an entry
+      name that is absolute, has a drive letter, or contains
+      `..` before joining it to a destination. More than
+      `FS_MAX_ENTRIES` (2048) names in one level uses the
+      existing too-many alert.
+
+      Traditional PKWARE encryption prompts once with
+      `ui_prompt` and opens through
+      `zip_open_with_password`. WinZip AES is not supported
+      by this library; alert and leave the archive unchanged.
+      DJGPP `fseek` / `ftell` are 32-bit. An archive or an
+      entry that does not fit in that seek alerts and is not
+      opened. A `.ZIP` stored inside another archive stays a
+      file. This library opens a real file, not an entry.
+
+- [x] **View BMP, PCX, JPEG, PNG, GIF, TGA, and Photo CD pictures.** Double-click,
+      File → Open, a desktop icon, and a path on the command
+      line all end in `editor_open_path`. A picture is not
+      text, so it opens in a picture window instead. Match
+      `.BMP`, `.PCX`, `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.TGA`, and `.PCD` in
+      any case. Get Info says "Picture". The icon is already
+      `gfx/icons/image.png`.
+
+      MGRX cannot load these. `GrLoadContextFromJpeg` and
+      `GrLoadContextFromPng` are the `NOJPG_1` / `NOPNG_1`
+      stubs (`HAVE_LIBJPEG=n`, `HAVE_LIBPNG=n`,
+      `NEED_ZLIB=n`, Key Decision 13). The BMP addon was
+      removed from MGRX. There is no PCX loader. Leave that
+      build as it is. Do not link libjpeg, libpng, or zlib.
+
+      JPEG, PNG, BMP, GIF, and TGA come from
+      [stb_image](https://github.com/nothings/stb) (MIT or
+      public domain; keep the notice and name it in the
+      README). It inflates PNG itself. GIF is the first
+      frame. A transparent GIF pixel is alpha, composited
+      onto white the same way as PNG. TGA is uncompressed
+      or RLE, true-color, gray, or color-mapped. A 32-bit
+      TGA whose descriptor names attribute bits uses that
+      alpha byte, composited onto white the same way. A
+      32-bit file with no attribute bits stays opaque.
+      PCX is not in
+      stb_image. Decode PCX in Finder: ZSoft, encoding 1
+      (RLE), 1-bit, 16-color
+      planar, 8-bit with the 256-color palette after the
+      `0x0C` marker, and 24-bit (3 planes). Compile the
+      decoder as `-std=gnu11`. Finder stays `-std=gnu89`,
+      and the gnu89 sources do not include `stb_image.h`.
+      Read the bytes through `plat_host_path` in binary
+      mode and pass that buffer to `stbi_load_from_memory`.
+      Do not let the decoder call `fopen` on a logical path.
+      Kodak Photo CD (`.PCD`) is base resolution only.
+      `PCD_IPI` sits at offset 2048. The 768×512 PhotoYCC
+      block starts at offset 0x030000, stored as row pairs
+      (two Y rows, then C1, then C2). Byte 0x0E02, masked
+      with 3, turns the picture upright: 0 as stored, 1
+      90 degrees counter-clockwise (512×768), 2 by 180
+      degrees, 3 90 degrees clockwise (512×768). 4Base and
+      16Base are not decoded. It is a native codec, the
+      same way as PCX.
+
+      The window is not `UI_WK_DOCUMENT`. A document in
+      front swaps the menu bar to the editor (`menus_apply_front`).
+      The Finder menus stay. Close closes the picture.
+      Text Cut, Copy, and Paste do not apply. Use the
+      document chrome: title is the file name, close box,
+      zoom box, and both scrollbars. Draw the picture 1:1
+      on a white content area. Scroll when it is larger
+      than the content. Composite alpha onto white.
+
+      Open a picture only when the screen already has 256
+      colors or more (`GrNumColors()` is at least 256:
+      256 colors, 16-bit, or 32-bit). The Settings choice
+      "16 colors" alerts and does not open the window. Do
+      not switch video mode to make a picture viewable.
+
+      Do not call `GrResetColors` or `GrSetRGBcolorMode`.
+      In 256-color mode the 16 EGA colors stay allocated
+      and keep their RGB. Those are the colors `icons_ega`
+      holds (`EGAR_*` in `mgrxcolr.h`): black, blue, green,
+      cyan, red, magenta, brown, light gray, dark gray,
+      light blue, light green, light cyan, light red, light
+      magenta, yellow, and white. Icons, the desktop
+      pattern, and chrome that use them still paint those
+      colors. A picture pixel of one of those RGBs uses
+      that same entry. The other palette slots belong to
+      the picture window that is in focus. That picture's
+      own colors are written there with `GrSetColor`.
+      Opening another picture does not mix the two
+      palettes. Focusing the other picture replaces those
+      slots. Colors past the free slots use the nearest
+      color already chosen for that same picture. 16-bit
+      and 32-bit modes have no palette; `GrAllocColor` is
+      the pixel value. Show the wait cursor while decoding.
+      If the picture cannot
+      be stored, or the file is not a picture of that
+      type, alert and do not open an empty window.
+      Animated PNG, animated GIF past the first frame,
+      JPEG 2000, and JPEG XL are out of scope. A JPEG,
+      BMP, GIF, or TGA that stb_image rejects, or a PCX with
+      another encoding, uses that same alert. The viewer
+      does not save or edit the picture.
+
+- [x] **Full year in the list-view date column.** List view dates are
+      `MM/DD/YY`. `fmt_date` in `src/app/folder_view.c` prints
+      `y % 100`, so 14 March 2026 shows as `03/14/26`. Show the full
+      year: `03/14/2026` (`MM/DD/YYYY`). An unknown date stays `-`.
+      The column is `UI_LIST_COL_DATE` (72). Widen it if the four
+      digits do not fit in the row. The header label stays "Date".
+
+- [x] **Ctrl+C must not quit on DOS.** Pressing Ctrl+C in `FINDER.EXE`
+      closes the program. DJGPP turns that key into `SIGINT`, and the
+      default handler exits before Finder sees it. Stop that abort
+      (`plat_init` in `src/platform/plat_dos.c`) so the program stays
+      up. The key should still arrive as `GrKey_Control_C`: editor
+      Copy, and file Copy in a folder window (see the next item).
+      Quit stays Ctrl+Q, with the Confirm. Linux is unchanged.
+
+- [x] **Cut, Copy, and Paste files.** A folder window and the desktop
+      have Cut, Copy, and Paste disabled. `menus_build_finder` marks
+      those Edit items disabled, `menus_shortcut_command` maps
+      Ctrl+X, Ctrl+C, and Ctrl+V only while a document is front, and
+      the handlers beep otherwise. Enable them for a folder window
+      and for desktop files, with the same keys as the editor:
+      Ctrl+X Cut, Ctrl+C Copy, Ctrl+V Paste. Copy remembers the
+      selected files and folders. Cut remembers them and Paste moves
+      them (one Paste, then the cut is spent). Paste writes into the
+      front folder, or into the Desktop folder when the desktop is
+      front. Use the existing copy/move progress, overwrite Confirm,
+      and Cancel. A disk cannot be cut or copied. Nothing selected,
+      or Paste with nothing copied, beeps. Pasting a folder into
+      itself, or into a folder inside the selection, is refused.
+      Keep this off the text clipboard (`plat_clip`): a file copy
+      does not replace editor text, and pasted text does not become
+      a file.
+
+- [x] **`finder --help` prints the options and exits.** `pick_startup_mode`
+      in `src/app/main.c` reads the arguments and then `main` always
+      enters graphics mode. `--help` (and `-h`, `/help`, `/?` on DOS)
+      prints the options to stdout and exits 0 before `plat_init` and
+      before any video mode. The desktop does not start. List what
+      the program already accepts:
+      - `--640x480`, `--800x600`, `--1024x768` (also `--640`, `--800`,
+        `--1024`, and the DOS forms `/640`, `/800`, `/1024`). One
+        session only. Falls back to 640×480 if the mode fails.
+      - `--about` opens the About window.
+      - A path opens that file or folder.
+      - `FINDER_RES` is the same size override from the environment.
+      `FINDER.EXE --help` does the same. The UI gallery keeps its own
+      arguments.
+
+- [x] **Switch windows from the menu.** A Window menu lists every open
+      window, and choosing a row brings that window to the front.
+      Put the menu on both bars (`menus_build_finder` and
+      `menus_build_editor` in `src/app/menus.c`). On the Finder bar
+      it sits after View, and Special follows it. On the editor bar
+      it sits after Edit. It stays available when the desktop is front, when
+      a folder or dialog is front, and when a document has swapped
+      in the editor menus. Each row is one `in_use` window in
+      `ui->windows` (at most `UI_MAX_WINDOWS`, 16, which fits
+      `UI_MAX_ITEMS`). Show that window's title. Order the rows
+      from the front of the stack down (`z` high to low). Two
+      windows with the same title are two rows: the row is that
+      window. A title longer than the menu label
+      (`UiMenuItem.label`, 31 characters) is cut to fit. A check
+      marks the front window (`ui_window_front`). With the desktop
+      front (`active_win` is -1) no row is checked. Choosing a row
+      calls `ui_window_raise` on that window, the same as clicking
+      it, and the menu bar follows (`menus_apply_front`). With no
+      windows open the menu is still there and shows one disabled
+      row, Empty.
+      Rebuild the rows when a window opens, closes, or its title
+      changes, on whichever bar is showing, including while a
+      document is front.
+      Maximize is the first row, then a separator. It is enabled when
+      the front window has a zoom box, the same moment the title bar
+      can zoom it. Choosing it fills the screen the way that box does.
+      When that window is already zoomed the row reads Restore and
+      choosing it returns the previous size.
+
+- [x] **Optional VESA 800×600 and 1024×768** (keep 640×480 as the default).
+      Command line `--800x600` / `--1024x768` (or `/800`, `/1024`);
+      `FINDER_RES`; Finder Settings. Falls back to 640×480 if the mode fails.
+
+- [x] **Finder settings window.** A modeless window to change Finder
+      preferences, opened from the DF menu (Settings…, with About).
+      Persist in an INI file next to `FINDER.EXE` (same installation
+      folder as `DESKTOP/`; 8.3 name `FINDER.INI`). Load on boot before
+      the first desktop paint so the saved mode and desktop look apply
+      immediately. When this window exists, drop the Special menu
+      resolution items (`640 x 480` / `800 x 600` / `1024 x 768`).
+      Command line / `FINDER_RES` remain as session overrides. Cover
+      at least:
+      - Screen resolution and color depth (the live VESA sizes plus
+        bpp; keep 640×480 as the default if the INI is missing or the
+        mode fails).
+      - Mouse speed.
+      - Mouse double-click speed, with an on-window test (click the
+        sample twice to see whether the current threshold counts as a
+        double-click). v1 is a fixed 500 ms.
+      - Desktop background color and pattern (replace the hardcoded
+        50% dither in `patterns.c`). Preview in the window; apply to
+        the desktop on OK/Apply.
+
+### Settings window
+
+- [x] **Resolution and color-depth pulldowns.** Replace the Screen
+      radio rows in Finder Settings with pulldowns like the folder
+      control in the Open and Save dialogs. One pulldown lists the
+      screen resolutions. One lists the color depths. Keep the same
+      choices and the same fallback when a mode fails.
+
+- [x] **Square double-click test.** Make the Test control a square and
+      place it next to the Speed and Double-click sliders. Clicking
+      it twice still reports whether the draft threshold counts as a
+      double-click.
+
+- [x] **Desktop preview square.** The background preview is a simple
+      square of the chosen color and pattern. A small white bar across
+      the top of the square stands in for the menu bar.
+
+- [x] **Group the settings in boxes.** Put each settings section in a
+      framed group, the same way the Info window boxes File attributes.
+      The group name sits on the top edge of the frame. One box for
+      Screen, one for Mouse, and one for Desktop. Show seconds goes
+      in the Desktop box.
+
 ### Editor
 
 - [x] **Word wrap.** Add a word-wrap command on the Edit menu (editor
       menu bar). The choice is saved in `FINDER.INI` and restored on
       boot.
+
 - [x] **Move by word.** Ctrl+Left and Ctrl+Right move the caret to the
       previous or next word. Ctrl+Shift+Left and Ctrl+Shift+Right
       extend the selection by that word.
@@ -1220,13 +1452,18 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
 - [x] **Scrollbar arrows keep scrolling.** While a scrollbar arrow is
       pressed, keep scrolling in that direction until the file or list
       reaches that end.
+
 - [x] **Scrollbar button turns black.** While the scrollbar button is
       pressed, fill it black.
+
 - [x] **Command glyph inverts with the row.** A selected menu item that
       shows the Ctrl icon inverts that icon with the rest of the row.
+
 - [x] **Remove Put Away.** Drop the Put Away item from the File menu.
+
 - [x] **Eject CD-ROM from Special.** Make Eject work for CD-ROM drives
       and move it from the File menu to the Special menu.
+
 - [x] **Close and zoom boxes show pressed.** While the pointer is
       down inside the close box or the zoom box, replace that 11×11
       box with the glyph below (`#` black, `.` white). The zoom box
@@ -1251,6 +1488,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       the center column and a horizontal stroke runs across the middle
       row. Both stop for a 3×3 white gap in the center. Each corner of
       the interior has a two-pixel diagonal tick.
+
 - [x] **Keyboard navigation in an open menu.** Alt opens the first
       menu, and Left and Right move between menus
       (`ui_menu_handle_key` in `src/ui/ui_menu.c`). Up, Down, Home,
@@ -1268,6 +1506,7 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       still closes. Ctrl+letter still runs and closes. Left and
       Right still switch menus and clear the highlight. Opening
       with Alt still starts with no row highlighted.
+
 - [x] **The focused widget owns the keyboard.** One control has
       focus, and only that control takes the keys. A key must not
       also change another control in the same window. In the
@@ -1314,34 +1553,6 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       Left and Right. A swatch row uses Left and Right. An open
       pulldown keeps the keys.
 
-- [ ] **One byte bar for Copy and Extract.** The bar in
-      `ui_draw_progress` (`src/ui/ui_progress.c`) is `done / total`.
-      A plain copy (`copy_file` in `src/fs/ops.c`) adds every
-      `write`, so that bar follows bytes written to the destination.
-      Extract and a zip copy (`copy_one_file` in `src/fs/zipfs.c`)
-      call `zipio_extract` or `zipio_write_file` as one blocking
-      call, then add the whole uncompressed size. A large entry
-      sits still, then the bar jumps. `ui_progress_begin` sets
-      `done` back to 0 whenever the window is already open, so a
-      second begin in the same operation empties the bar.
-      Compress fills a temp zip, `hk->end` closes the window, and
-      `install_zip` then copies that zip onto the destination with
-      `copy_host_bytes`, which does not move a bar. The bytes that
-      land on disk are not the bytes the bar showed.
-      One Copy, Move, Extract, or Compress keeps one bar. `done`
-      only increases. The total is the number of bytes that will
-      be written to the destination, and the fill is how many of
-      those bytes have been written. That includes the final copy
-      in `install_zip` and each entry `zipio_extract` writes.
-      Do not call `ui_progress_begin` again in the middle, and do
-      not close the window before that destination write finishes.
-      When a step cannot report how many destination bytes it has
-      written, the bar shows that item only: bytes of this item
-      written, out of this item's size. The headline still says
-      which item of how many. The next item starts its own fill.
-      Use that per-item fill only when the running total of
-      destination bytes is not available.
-
 - [x] **Ask where to Extract or Compress on a read-only disk.**
       Extract writes beside the zip. `app_extract_zips`
       (`src/app/app.c`) takes `fs_parent` and passes it to
@@ -1357,40 +1568,6 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       that is writable keeps the current location and does not
       ask. A chosen folder that is also read-only asks again and
       does not start the write.
-
-- [ ] **About shows physical memory and memory used by the program.**
-      `draw_about` (`src/app/about.c`) prints Used, Free, and
-      Total from `plat_mem_info`. On DOS, Free is
-      `_go32_dpmi_remaining_physical_memory` and Used is the sum
-      of `__djgpp_memory_handle_size` (`plat_app_bytes` in
-      `src/platform/plat_dos.c`). That sum includes the stub, the
-      stack, and sbrk blocks `free()` does not return. Total adds
-      those blocks to the physical bytes still free, so the three
-      lines are not "physical memory available" and "memory this
-      program is using". On Linux the same function sets total to
-      `plat_mem_remaining()/1024` and unused to half of that.
-      Replace those three lines with two. Physical memory
-      available is a call to `_go32_dpmi_remaining_physical_memory`
-      made as early as `plat_init` can, before the heap grows,
-      and kept for the whole run. Memory used by DOS Finder is
-      how far this program's heap has grown since that same
-      point: record `sbrk(0)` there and subtract it from a later
-      `sbrk(0)`. A later
-      `_go32_dpmi_remaining_physical_memory` can also be subtracted
-      from the early value when that result is smaller; other
-      programs can take physical pages, so the sbrk difference is
-      the figure for this program. When the early snapshot is
-      missing, `_go32_dpmi_get_free_memory_information`
-      (`available_physical_pages` and `total_physical_pages`,
-      4096 bytes a page) fills the physical line. A field of -1
-      is absent. Do not depend on `__dpmi_get_memory_information`
-      (DPMI 1.0, AX=050Bh). `_go32_dpmi_remaining_virtual_memory`
-      is virtual memory, not this line. The symbol is
-      `_go32_dpmi_remaining_physical_memory`. On Linux read the
-      host's physical total and this process's size, and drop
-      the half-of-remaining stand-in. The license button stays
-      one row under the last line (`about_btn_geom` is fixed at
-      cy+152 today). `UI_ABOUT_H` grows with the new lines.
 
 - [x] **Lock glyph on a read-only folder or drive.** Draw
       `gfx/glyphs/folder_lock.png` in a folder window, in the info
@@ -1456,67 +1633,6 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       error, leaves no picture window, and leaves no temp file.
       A picture that is not inside a zip is unchanged.
       `PIC_MAX_OPEN` still applies.
-
-- [ ] **Image group on Get Info.** File → Image information
-      (`picture_show_info` in `src/picture/picture.c`) is an OK
-      alert: name, Kind Picture, size, pixel size, and the
-      folder. Get Info (`draw_info` in `src/app/info.c`) shows
-      Kind, Size, Where, Created, Modified, then a File
-      attributes group. It has no image fields. Under that
-      group, a picture gets an Image group with the same frame
-      (the title sits on the top edge). The first row is the
-      source pixel size, width × height. The Info window is
-      400×276 (`UI_INFO_W`, `UI_INFO_H`). The attributes group
-      starts at `INFO_GROUP_Y` (176) and is `INFO_GROUP_H` (62)
-      tall. The Image group sits under it, and the window grows
-      by that much. A file that is not a picture stays 276 px
-      and has no Image group. A volume still hides File
-      attributes and has no Image group. File → Image
-      information opens this Info window for the picture's
-      path. An Info window already open on that path is raised.
-      The picture window stays open. Dimensions for a picture
-      that is not already open come from the file header (BMP,
-      PCX, GIF, PNG, TGA, JPEG, TIFF `ImageWidth` and
-      `ImageLength`), not from a decoded buffer. A
-      header that cannot be read shows "—" and Get Info still
-      opens.
-
-- [ ] **Color depth on the Image group.** When the file header
-      says how deep the picture is, the Image group has a
-      second row. PCX has `bpp` and planes, TGA has `bpp`, BMP
-      has `biBitCount`, PNG has bit depth and color type, GIF
-      is a palette of at most 8 bits, JPEG is 8 bits per
-      channel, gray or color, and TIFF uses `BitsPerSample`
-      and `SamplesPerPixel` (a palette photometric is
-      "8-bit, palette"). Show that as "8-bit", "24-bit",
-      "32-bit", or "8-bit, palette". The decoded buffer is
-      32-bit RGBA in memory; the row is the file's depth.
-      A header that does not say is "—". Get Info still opens.
-
-- [ ] **Remember open windows.** On quit, save the open windows.
-      On the next launch, after the desktop is ready and before
-      the boot screen goes away, open them again. Finder
-      Settings, on the General page, has a checkbox **Remember
-      open windows**. It starts unchecked, so a quit writes
-      nothing until the user turns it on. OK and Apply save the
-      choice. Cancel, the close box, and Esc put the saved
-      choice back. Tab reaches it after Show window while
-      dragging. The choice and the window list go in `FINDER.WIN`
-      beside the program, the same directory as `FINDER.INI`
-      (`plat_install_dir`). `FINDER.INI` gains no key for this.
-      The file is 8.3. Quit with the box checked rewrites the
-      list from the windows still open. Quit with it unchecked
-      does not restore those windows on the next launch.
-      Save folder, document, and picture windows: path, position,
-      and size. A folder also saves view and sort. A picture
-      also saves its scale. About, Info, Settings, Calculator,
-      the license window, and the progress dialog are not saved.
-      The front
-      window comes back in front. A path that is gone is skipped.
-      A picture is skipped when the screen has fewer than 256
-      colors. A picture inside a zip opens by the temp-file rule
-      above. A saved position that falls off the screen after a
-      mode change is moved back on.
 
 - [x] **A sixth picture can replace the oldest one.** At most 5
       picture windows may be open (`PIC_MAX_OPEN` in
