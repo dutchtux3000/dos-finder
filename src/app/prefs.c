@@ -26,16 +26,16 @@ bpp_ok(int bpp)
 static int
 size_ok(int w, int h)
 {
-    if (w == FINDER_RES_VGA_W && h == FINDER_RES_VGA_H) {
-        return 1;
+    /* A detected size (for example 1280x1024) must survive. Chrome
+     * does not fit below 640x480. The mode set still falls back when
+     * the driver does not have this size. */
+    if (w < FINDER_RES_VGA_W || h < FINDER_RES_VGA_H) {
+        return 0;
     }
-    if (w == FINDER_RES_SVGA_W && h == FINDER_RES_SVGA_H) {
-        return 1;
+    if (w > 8192 || h > 8192) {
+        return 0;
     }
-    if (w == FINDER_RES_XGA_W && h == FINDER_RES_XGA_H) {
-        return 1;
-    }
-    return 0;
+    return 1;
 }
 
 void
@@ -65,6 +65,12 @@ prefs_sanitize(FinderPrefs *p)
     if (!size_ok(p->width, p->height)) {
         p->width = FINDER_RES_VGA_W;
         p->height = FINDER_RES_VGA_H;
+    }
+    /* Store the label. A 15-bit mode is 16. A 24-bit mode is 32. */
+    if (p->bpp == 15) {
+        p->bpp = 16;
+    } else if (p->bpp == 24) {
+        p->bpp = 32;
     }
     if (!bpp_ok(p->bpp)) {
         p->bpp = 4;

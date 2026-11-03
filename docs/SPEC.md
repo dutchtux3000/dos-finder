@@ -14,7 +14,7 @@ The user wants a graphical file manager that **runs in 32-bit DPMI DOS** and **l
 | Target | 32-bit DPMI DOS (`FINDER.EXE` + `CWSDPMI.EXE`) |
 | Host | Linux x86_64, Debian/Ubuntu-class, glibc; X11 demo `bin/finder-linux` |
 | Graphics | MGRX 1.5.1 static; `INCLUDE_GRGUI=n`; JPEG/PNG/zlib off |
-| Video | Request 640×480×4 bpp (default); optional VESA 800×600 / 1024×768 and 4/8/16/32 bpp via Finder Settings (`FINDER.INI`); fallback 8 then 32 bpp, then 640×480; chrome is black/white; the desktop pattern may use one EGA color |
+| Video | Request 640×480×4 bpp (default). Finder Settings lists modes the driver reports (at least 640×480; 16 colors, 256 colors, 16-bit, 32-bit) in `FINDER.INI`. On DOS, VESA is installed before the mode, including 640×480. Linux lists 640×480, 800×600, and 1024×768 when that depth is present. Command-line sizes and `FINDER_RES` are session overrides. A missing mode falls back to 640×480. Chrome is black/white; the desktop pattern may use one EGA color |
 | Dual target | Shared application C; platform bits in `src/platform/` |
 | Filenames | Display LFN if present; **creates are 8.3** |
 | Linux FS | Sandbox at `dosroot/`; `dosroot/C` **is** DOS `C:\` |

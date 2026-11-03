@@ -2267,11 +2267,15 @@ app_marquee_end(int mx, int my)
 int
 app_set_video(int width, int height, int bpp)
 {
-    int oldw, oldh, oldbpp, changed;
+    int oldw, oldh, oldbpp, changed, now;
 
     oldw = GrScreenX();
     oldh = GrScreenY();
-    oldbpp = finder_screen_bpp();
+    /* 15-bit is the 16-bit label. 24-bit is the 32-bit label. */
+    oldbpp = finder_bpp_label(finder_screen_bpp());
+    if (oldbpp == 0) {
+        oldbpp = finder_screen_bpp();
+    }
     if (oldw == width && oldh == height && oldbpp == bpp) {
         return FINDER_TRUE;
     }
@@ -2289,8 +2293,11 @@ app_set_video(int width, int height, int bpp)
         finder_init_input();
         finder_restore_gfx();
         prefs_apply();
-        changed = (GrScreenX() != oldw || GrScreenY() != oldh
-                   || finder_screen_bpp() != oldbpp);
+        now = finder_bpp_label(finder_screen_bpp());
+        if (now == 0) {
+            now = finder_screen_bpp();
+        }
+        changed = (GrScreenX() != oldw || GrScreenY() != oldh || now != oldbpp);
         if (changed) {
             /* Screen size or depth changed, so rebuild the backbuffer. */
             if (!ui_recreate_backbuffer()) {

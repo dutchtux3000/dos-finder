@@ -85,7 +85,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 4. **Custom `finderui`, no GrGUI.** Set `INCLUDE_GRGUI=n`. Product chrome is drawn with MGRX primitives (`GrBox`, `GrFilledBox`, `GrPatternFilledBox`, `GrBitBlt`, `GrDrawString`, …). Rationale: GrGUI is EGA-color motif-like and does not match the 1-bit System 6 chrome in the screenshots.
 
-5. **Video mode: request 640×480×4 bpp; paint only `GrBlack()` / `GrWhite()`.** DOS shipping default is VGA 12h via `GrSetMode(GR_width_height_bpp_graphics, 640, 480, 4)` (4 bpp = 16 colors). Optional VESA **800×600** and **1024×768** (`--800x600` / `--1024x768`, `/800` / `/1024`, `FINDER_RES`, Finder Settings). After a failed autodetect **on DOS only**, `GrSetDriver("stdvga")` then retry (never call this on Linux; X11 driver name is `xwin`). Higher sizes try `GrSetDriver("VESA")` on DOS if autodetect misses. **Fallback chain (both hosts):** if `GrSetMode` fails or `GrNumColors() < 2`, retry bpp **8**, then **32** at the requested size; if a non-default size still fails, fall back to 640×480. Log `GrScreenX()`, `GrScreenY()`, `GrNumColors()`, `GrCurrentVideoDriver()->name`. Chrome layout uses `GrScreenX()` / `GrScreenY()`. v1 chrome paints **only** `GrBlack()`, `GrWhite()`, and 2-color `GrBitmap` patterns (title stripes, scroll track, disabled-text stipple). The desktop pattern is the exception: one EGA background color (default white) and black ink, or white ink when the background is black. No EGA index 7 “gray”, no `GrAllocEgaColors` for the rest of the chrome. Linux backbuffer at 32 bpp is ~1.2 MiB (640×480) and is **not** the DOS memory budget (~150 KiB at 16-color; ~384 KiB at 1024×768×4 bpp). Rationale: 640×480×2 is VESA-dependent; modern X11 TrueColor often cannot give 4 bpp PseudoColor; MGRX substitutes “the more similar mode.”
+5. **Video mode: request 640×480×4 bpp; paint only `GrBlack()` / `GrWhite()`.** DOS shipping default is VGA 12h via `GrSetMode(GR_width_height_bpp_graphics, 640, 480, 4)` (4 bpp = 16 colors). Optional VESA **800×600** and **1024×768** (`--800x600` / `--1024x768`, `/800` / `/1024`, `FINDER_RES`). After a failed autodetect **on DOS only**, `GrSetDriver("stdvga")` then retry (never call this on Linux; X11 driver name is `xwin`). On DOS, `GrSetDriver("VESA")` runs before the mode, including 640×480, and is skipped when VESA is already current. Finder Settings lists only modes the current driver reports (`present`, at least 640×480, bpp 4, 8, 15, 16, 24, or 32, shown as 16 colors, 256 colors, 16-bit, and 32-bit). Colors lists only the depths at the chosen size. A Linux user-resolution driver keeps 640×480, 800×600, and 1024×768, and only a depth marked present. A saved size or depth that is not in that list falls back to 640×480. The flags and `FINDER_RES` stay session overrides, fall back when that mode is absent, and do not add a row. **Fallback chain (both hosts):** if `GrSetMode` fails or `GrNumColors() < 2`, retry bpp **8**, then **32** at the requested size; if a non-default size still fails, fall back to 640×480. Log `GrScreenX()`, `GrScreenY()`, `GrNumColors()`, `GrCurrentVideoDriver()->name`. Chrome layout uses `GrScreenX()` / `GrScreenY()`. v1 chrome paints **only** `GrBlack()`, `GrWhite()`, and 2-color `GrBitmap` patterns (title stripes, scroll track, disabled-text stipple). The desktop pattern is the exception: one EGA background color (default white) and black ink, or white ink when the background is black. No EGA index 7 “gray”, no `GrAllocEgaColors` for the rest of the chrome. Linux backbuffer at 32 bpp is ~1.2 MiB (640×480) and is **not** the DOS memory budget (~150 KiB at 16-color; ~384 KiB at 1024×768×4 bpp). Rationale: 640×480×2 is VESA-dependent; modern X11 TrueColor often cannot give 4 bpp PseudoColor; MGRX substitutes “the more similar mode.”
 
 6. **Double-buffered dirty-rect redraw.** One off-screen `GrContext` the size of the screen. `ui_frame` paints each damaged rectangle into that backbuffer, clipped to the rectangle, then `GrBitBlt`s only that rectangle to `GrScreenContext()`. `ui_mark_dirty` and an X11 expose still invalidate the whole screen as one rectangle. Overlapping damage is unioned; a region of at least three quarters of the screen, or a list that overflows, becomes one full update. Rationale: the backbuffer still hides flicker, and a caret, menu, or moved window does not composite the whole desktop. The invalidated rect includes the 2px drop shadow and an open pulldown. Per-window buffers are a separate, still-open optimization.
 
@@ -204,7 +204,7 @@ Layers, top to bottom:
 The process is single-threaded. The main loop lives in `src/app/main.c`:
 
 1. `plat_init()`
-2. `finder_set_mode()` (request 640×480×4; fallback 8 then 32 bpp; DOS-only `GrSetDriver("stdvga")` after a failed autodetect)
+2. Graphics mode. A saved `FINDER.INI` size uses `finder_try_mode_bpp()` and falls back to 640×480 when that pair is not in the driver’s list. `--640x480`, `--800x600`, `--1024x768`, and `FINDER_RES` use `finder_set_mode()` for that session (request 640×480×4 by default; fallback 8 then 32 bpp; on DOS, `GrSetDriver("VESA")` before the mode, then `GrSetDriver("stdvga")` after a failed 640×480 autodetect)
 3. `GrEventInit()`; `GrEventGenMmove(GR_GEN_MMOVE_ALWAYS)`; optional `GrEventGenWMEnd(GR_GEN_YES)` on X11
 4. `GrMouseDisplayCursor()`; `GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite())` until a custom Mac arrow is drawn
 5. Allocate backbuffer `GrCreateContext(GrScreenX(), GrScreenY(), NULL, NULL)`
@@ -528,7 +528,7 @@ If `dosroot/D` does not exist, omit the `D:` mount and hide the Saved HD desktop
 
 ### Startup
 
-Finder starts in `src/app/main.c`. The Step 1 checkerboard program and `FINDER_HELLO` are gone. `finder_set_mode()` in `src/app/video.c` selects the graphics mode (default 640×480; optional 800×600 and 1024×768), then the event loop runs finderui.
+Finder starts in `src/app/main.c`. The Step 1 checkerboard program and `FINDER_HELLO` are gone. `src/app/video.c` selects the graphics mode. Finder Settings lists the modes the driver reports. `--640x480`, `--800x600`, `--1024x768`, and `FINDER_RES` are session overrides. The default request is 640×480. Then the event loop runs finderui.
 
 ---
 
@@ -1506,7 +1506,7 @@ Critical MGRX entry points we actually call:
 
 | API | Use |
 | --- | --- |
-| `finder_set_mode(w,h)` → `GrSetMode(GR_width_height_bpp_graphics, w, h, {4,8,32})` | video + fallback; default 640×480, optional 800×600 / 1024×768 |
+| `finder_set_mode(w,h)` → `GrSetMode(GR_width_height_bpp_graphics, w, h, {4,8,32})` | CLI / `FINDER_RES` fallback chain; default 640×480. Settings and a saved mode use `finder_try_mode_bpp` on a reported pair only |
 | `GrSetDriver("stdvga")` | **DOS only**, after a failed autodetect |
 | `GrCurrentVideoDriver()->name` | log actual driver (`xwin` / `stdvga` / `VESA`) |
 | `GrCreateContext` / `GrDestroyContext` / `GrSetContext` / `GrBitBlt` | backbuffer |

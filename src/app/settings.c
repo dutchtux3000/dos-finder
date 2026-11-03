@@ -6,6 +6,7 @@
 
 #include "app/app.h"
 #include "app/prefs.h"
+#include "platform/plat.h"
 #include "ui/finderui.h"
 
 /* Three framed groups, titles on the top edge like File attributes.
@@ -61,21 +62,9 @@ enum {
     POP_BPP = 2
 };
 
-static const int k_res_w[3] = {
-    FINDER_RES_VGA_W, FINDER_RES_SVGA_W, FINDER_RES_XGA_W
-};
-static const int k_res_h[3] = {
-    FINDER_RES_VGA_H, FINDER_RES_SVGA_H, FINDER_RES_XGA_H
-};
-static const char *k_res_name[3] = {
-    "640 x 480", "800 x 600", "1024 x 768"
-};
-static const int k_bpp[4] = { 4, 8, 16, 32 };
-static const char *k_bpp_name[4] = {
-    "16 colors", "256 colors", "16-bit", "32-bit"
-};
-
 static FinderPrefs g_draft;
+/* One label at a time. ui_text draws it before the next call. */
+static char g_size_label[20];
 static int g_hit;
 static int g_over;
 static int g_sample;
@@ -114,6 +103,7 @@ typedef struct {
 static void close_settings(UiWindow *w);
 static int commit_draft(void);
 static void pop_close(UiWindow *w);
+static void apply_size(int row);
 
 static int
 win_index(const UiWindow *w)
@@ -121,13 +111,40 @@ win_index(const UiWindow *w)
     return (int)(w - ui_get()->windows);
 }
 
+static const char *
+depth_name(int bpp)
+{
+    if (bpp == 4) {
+        return "16 colors";
+    }
+    if (bpp == 8) {
+        return "256 colors";
+    }
+    if (bpp == 16) {
+        return "16-bit";
+    }
+    if (bpp == 32) {
+        return "32-bit";
+    }
+    return "Custom";
+}
+
+static const char *
+size_text(int w, int h)
+{
+    sprintf(g_size_label, "%d x %d", w, h);
+    return g_size_label;
+}
+
 static int
 res_index(int width, int height)
 {
-    int i;
+    int i, n, w, h;
 
-    for (i = 0; i < 3; i++) {
-        if (k_res_w[i] == width && k_res_h[i] == height) {
+    n = finder_mode_count();
+    for (i = 0; i < n; i++) {
+        finder_mode_size(i, &w, &h);
+        if (w == width && h == height) {
             return i;
         }
     }
@@ -135,12 +152,14 @@ res_index(int width, int height)
 }
 
 static int
-bpp_index(int bpp)
+bpp_row(void)
 {
-    int i;
+    int i, n, bpp;
 
-    for (i = 0; i < 4; i++) {
-        if (k_bpp[i] == bpp) {
+    n = finder_mode_depth_count(g_draft.width, g_draft.height);
+    for (i = 0; i < n; i++) {
+        bpp = finder_mode_depth_at(g_draft.width, g_draft.height, i);
+        if (bpp == g_draft.bpp) {
             return i;
         }
     }
@@ -150,25 +169,19 @@ bpp_index(int bpp)
 static const char *
 res_caption(void)
 {
-    int i;
-
-    i = res_index(g_draft.width, g_draft.height);
-    if (i < 0) {
+    if (res_index(g_draft.width, g_draft.height) < 0) {
         return "Custom";
     }
-    return k_res_name[i];
+    return size_text(g_draft.width, g_draft.height);
 }
 
 static const char *
 bpp_caption(void)
 {
-    int i;
-
-    i = bpp_index(g_draft.bpp);
-    if (i < 0) {
+    if (!finder_mode_has(g_draft.width, g_draft.height, g_draft.bpp)) {
         return "Custom";
     }
-    return k_bpp_name[i];
+    return depth_name(g_draft.bpp);
 }
 
 static int
@@ -329,10 +342,10 @@ static int
 pop_count(void)
 {
     if (g_pop == POP_RES) {
-        return 3;
+        return finder_mode_count();
     }
     if (g_pop == POP_BPP) {
-        return 4;
+        return finder_mode_depth_count(g_draft.width, g_draft.height);
     }
     return 0;
 }
@@ -340,10 +353,14 @@ pop_count(void)
 static const char *
 pop_label(int i)
 {
+    int w, h, bpp;
+
     if (g_pop == POP_RES) {
-        return k_res_name[i];
+        finder_mode_size(i, &w, &h);
+        return size_text(w, h);
     }
-    return k_bpp_name[i];
+    bpp = finder_mode_depth_at(g_draft.width, g_draft.height, i);
+    return depth_name(bpp);
 }
 
 static void
@@ -363,6 +380,14 @@ pop_rect(const UiWindow *w, int *x, int *y, int *pw, int *ph)
     *ph = pop_count() * SET_POP_ROW + 2;
     if (*ph < 2) {
         *ph = 2;
+    }
+    /* Keep a long list inside the window. The button stays covered
+     * when the list still fits under it. */
+    if (*y + *ph > L.cy + L.ch) {
+        *y = L.cy + L.ch - *ph;
+    }
+    if (*y < L.cy) {
+        *y = L.cy;
     }
 }
 
@@ -568,7 +593,7 @@ pop_selected(void)
         return res_index(g_draft.width, g_draft.height);
     }
     if (g_pop == POP_BPP) {
-        return bpp_index(g_draft.bpp);
+        return bpp_row();
     }
     return -1;
 }
@@ -748,8 +773,8 @@ load_draft_from_live(void)
     prefs_get(&g_draft);
     g_draft.width = GrScreenX();
     g_draft.height = GrScreenY();
-    bpp = finder_screen_bpp();
-    if (bpp_index(bpp) >= 0) {
+    bpp = finder_bpp_label(finder_screen_bpp());
+    if (bpp != 0) {
         g_draft.bpp = bpp;
     }
     g_sample = 0;
@@ -799,14 +824,24 @@ commit_draft(void)
     cur.seconds = next.seconds;
     cur.livedrag = next.livedrag;
 
+    bpp = finder_bpp_label(finder_screen_bpp());
+    if (bpp == 0) {
+        bpp = finder_screen_bpp();
+    }
     want = (GrScreenX() != next.width || GrScreenY() != next.height
-            || finder_screen_bpp() != next.bpp);
+            || bpp != next.bpp);
     ok = 1;
     if (want) {
-        /* Keep the new mouse and desktop if the mode switch fails. */
+        /* Keep the new mouse and desktop if the mode switch fails.
+         * An unlisted pair is not sent to GrSetMode. */
         prefs_set(&cur);
         prefs_apply();
-        ok = app_set_video(next.width, next.height, next.bpp);
+        finder_modes_scan();
+        if (!finder_mode_has(next.width, next.height, next.bpp)) {
+            ok = 0;
+        } else {
+            ok = app_set_video(next.width, next.height, next.bpp);
+        }
     }
     if (ok == 1) {
         cur.width = next.width;
@@ -815,8 +850,8 @@ commit_draft(void)
     } else {
         cur.width = GrScreenX();
         cur.height = GrScreenY();
-        bpp = finder_screen_bpp();
-        if (bpp_index(bpp) >= 0) {
+        bpp = finder_bpp_label(finder_screen_bpp());
+        if (bpp != 0) {
             cur.bpp = bpp;
         }
     }
@@ -863,12 +898,35 @@ pop_choose(UiWindow *w, int row)
         return;
     }
     if (g_pop == POP_RES) {
-        g_draft.width = k_res_w[row];
-        g_draft.height = k_res_h[row];
+        apply_size(row);
     } else if (g_pop == POP_BPP) {
-        g_draft.bpp = k_bpp[row];
+        g_draft.bpp = finder_mode_depth_at(g_draft.width, g_draft.height, row);
     }
     pop_close(w);
+}
+
+static void
+apply_size(int row)
+{
+    int w, h, keep, n, i, bpp;
+
+    finder_mode_size(row, &w, &h);
+    if (w <= 0 || h <= 0) {
+        return;
+    }
+    keep = g_draft.bpp;
+    g_draft.width = w;
+    g_draft.height = h;
+    n = finder_mode_depth_count(w, h);
+    for (i = 0; i < n; i++) {
+        bpp = finder_mode_depth_at(w, h, i);
+        if (bpp == keep) {
+            return;
+        }
+    }
+    if (n > 0) {
+        g_draft.bpp = finder_mode_depth_at(w, h, 0);
+    }
 }
 
 static void
@@ -877,6 +935,11 @@ open_pop(UiWindow *w, int which)
     UiState *ui;
 
     g_pop = which;
+    if (pop_count() < 1) {
+        g_pop = POP_NONE;
+        plat_beep();
+        return;
+    }
     g_pop_hilite = -1;
     g_pop_arm = 1;
     g_pop_skip = 1;
@@ -1383,6 +1446,7 @@ app_settings(void)
     if (idx < 0) {
         return;
     }
+    finder_modes_scan();
     load_draft_from_live();
     w = &ui_get()->windows[idx];
     w->has_grow = 0;

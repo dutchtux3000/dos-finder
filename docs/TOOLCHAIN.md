@@ -90,10 +90,10 @@ Always bundle `CWSDPMI.EXE` next to `FINDER.EXE` (required on FreeDOS; optional 
 Shared helper `finder_set_mode(width, height)`:
 
 - Default request `GrSetMode(GR_width_height_bpp_graphics, 640, 480, 4)`.
-- Optional VESA **800×600** and **1024×768** (`--800x600` / `--1024x768`, `/800` / `/1024`, `FINDER_RES`, Finder Settings).
+- Optional session sizes **800×600** and **1024×768** (`--800x600` / `--1024x768`, `/800` / `/1024`, `FINDER_RES`). Finder Settings lists modes the driver reports (at least 640×480; 16 colors, 256 colors, 16-bit, 32-bit). Linux keeps 640×480, 800×600, and 1024×768. A saved pair that is not listed falls back to 640×480.
 - If fail, `GrNumColors() < 2`, **or the actual `GrScreenX/Y` is not the requested size**, retry bpp. 640×480 tries **4**, then **8**, **32**, **16**. Higher sizes try **8** first (VESA 800×600×4 is often missing; MGRX would otherwise pick inherited VGA 640×480×4).
 - If a non-default size still fails, fall back to 640×480.
-- DOS: higher sizes call `GrSetDriver("VESA")` first. After a failed 640×480 autodetect: `GrSetDriver("stdvga")` then retry. Never `stdvga` on Linux (`xwin`).
+- DOS: `GrSetDriver("VESA")` runs before the mode, including 640×480, unless VESA is already current. After a failed 640×480 set: `GrSetDriver("stdvga")` then retry. Never `stdvga` on Linux (`xwin`).
 - After a live mode change: `GrEventUnInit` / `GrEventInit` and `GrMouseSetLimits` so the DOS mouse is not stuck on the previous size.
 - Log `GrScreenX/Y`, `GrNumColors()`, `GrCurrentVideoDriver()->name`.
 - Paint window chrome with `GrBlack()` / `GrWhite()` / 2-color `GrBitmap` patterns. The desktop pattern uses one EGA background color (default white) and black ink, or white ink when the background is black.

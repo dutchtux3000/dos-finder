@@ -106,11 +106,294 @@ finder_screen_bpp(void)
     return screen_bpp();
 }
 
+int
+finder_bpp_label(int raw_bpp)
+{
+    if (raw_bpp == 4 || raw_bpp == 8) {
+        return raw_bpp;
+    }
+    if (raw_bpp == 15 || raw_bpp == 16) {
+        return 16;
+    }
+    if (raw_bpp == 24 || raw_bpp == 32) {
+        return 32;
+    }
+    return 0;
+}
+
+/* One row per size. Banked and linear modes of the same depth share it.
+ * depths bits: 1 = 4, 2 = 8, 4 = 16 (15 or 16), 8 = 32 (24 or 32). */
+#define FINDER_MODE_MAX 48
+#define MODE_D4  1
+#define MODE_D8  2
+#define MODE_D16 4
+#define MODE_D32 8
+
+typedef struct FinderModeSlot {
+    short w;
+    short h;
+    unsigned char depths;
+} FinderModeSlot;
+
+static FinderModeSlot g_modes[FINDER_MODE_MAX];
+static int g_mode_n;
+
+static int
+driver_user_res(void)
+{
+    const GrVideoDriver *drv;
+
+    drv = GrCurrentVideoDriver();
+    if (drv == NULL) {
+        return 0;
+    }
+    return (drv->drvflags & GR_DRIVERF_USER_RESOLUTION) != 0;
+}
+
+static int
+user_size_ok(int w, int h)
+{
+    if (w == FINDER_RES_VGA_W && h == FINDER_RES_VGA_H) {
+        return 1;
+    }
+    if (w == FINDER_RES_SVGA_W && h == FINDER_RES_SVGA_H) {
+        return 1;
+    }
+    if (w == FINDER_RES_XGA_W && h == FINDER_RES_XGA_H) {
+        return 1;
+    }
+    return 0;
+}
+
+static unsigned char
+depth_bit(int label)
+{
+    if (label == 4) {
+        return MODE_D4;
+    }
+    if (label == 8) {
+        return MODE_D8;
+    }
+    if (label == 16) {
+        return MODE_D16;
+    }
+    if (label == 32) {
+        return MODE_D32;
+    }
+    return 0;
+}
+
+static void
+mode_add(int w, int h, int label)
+{
+    int i;
+    unsigned char bit;
+
+    bit = depth_bit(label);
+    if (bit == 0) {
+        return;
+    }
+    for (i = 0; i < g_mode_n; i++) {
+        if (g_modes[i].w == (short)w && g_modes[i].h == (short)h) {
+            g_modes[i].depths = (unsigned char)(g_modes[i].depths | bit);
+            return;
+        }
+    }
+    if (g_mode_n >= FINDER_MODE_MAX) {
+        return;
+    }
+    g_modes[g_mode_n].w = (short)w;
+    g_modes[g_mode_n].h = (short)h;
+    g_modes[g_mode_n].depths = bit;
+    g_mode_n++;
+}
+
+static void
+mode_sort(void)
+{
+    int i, j;
+    FinderModeSlot tmp;
+
+    for (i = 1; i < g_mode_n; i++) {
+        tmp = g_modes[i];
+        j = i;
+        while (j > 0
+               && (g_modes[j - 1].h > tmp.h
+                   || (g_modes[j - 1].h == tmp.h && g_modes[j - 1].w > tmp.w))) {
+            g_modes[j] = g_modes[j - 1];
+            j--;
+        }
+        g_modes[j] = tmp;
+    }
+}
+
+static int
+mode_slot(int width, int height)
+{
+    int i;
+
+    for (i = 0; i < g_mode_n; i++) {
+        if (g_modes[i].w == (short)width && g_modes[i].h == (short)height) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int
+depth_nth(unsigned char depths, int index)
+{
+    static const int order[4] = { 4, 8, 16, 32 };
+    static const unsigned char bits[4] = {
+        MODE_D4, MODE_D8, MODE_D16, MODE_D32
+    };
+    int i, n;
+
+    n = 0;
+    for (i = 0; i < 4; i++) {
+        if (depths & bits[i]) {
+            if (n == index) {
+                return order[i];
+            }
+            n++;
+        }
+    }
+    return 0;
+}
+
+static int
+depth_n(unsigned char depths)
+{
+    int n;
+
+    n = 0;
+    if (depths & MODE_D4) {
+        n++;
+    }
+    if (depths & MODE_D8) {
+        n++;
+    }
+    if (depths & MODE_D16) {
+        n++;
+    }
+    if (depths & MODE_D32) {
+        n++;
+    }
+    return n;
+}
+
+int
+finder_modes_scan(void)
+{
+    int fm, user, w, h, label;
+    const GrVideoMode *mp;
+
+    g_mode_n = 0;
+    user = driver_user_res();
+    /* GrFirstVideoMode skips present == 0 and walks inherited drivers,
+     * so stdvga modes are included when VESA is current. */
+    for (fm = (int)GR_firstGraphicsFrameMode;
+         fm <= (int)GR_lastGraphicsFrameMode; fm++) {
+        mp = GrFirstVideoMode((GrFrameMode)fm);
+        while (mp != NULL) {
+            w = (int)mp->width;
+            h = (int)mp->height;
+            label = finder_bpp_label((int)(unsigned char)mp->bpp);
+            if (mp->present && label != 0
+                && w >= FINDER_RES_VGA_W && h >= FINDER_RES_VGA_H
+                && (!user || user_size_ok(w, h))) {
+                mode_add(w, h, label);
+            }
+            mp = GrNextVideoMode(mp);
+        }
+    }
+    mode_sort();
+    return g_mode_n;
+}
+
+int
+finder_mode_count(void)
+{
+    return g_mode_n;
+}
+
+void
+finder_mode_size(int index, int *width, int *height)
+{
+    if (width == NULL || height == NULL) {
+        return;
+    }
+    if (index < 0 || index >= g_mode_n) {
+        *width = 0;
+        *height = 0;
+        return;
+    }
+    *width = (int)g_modes[index].w;
+    *height = (int)g_modes[index].h;
+}
+
+int
+finder_mode_depth_count(int width, int height)
+{
+    int i;
+
+    i = mode_slot(width, height);
+    if (i < 0) {
+        return 0;
+    }
+    return depth_n(g_modes[i].depths);
+}
+
+int
+finder_mode_depth_at(int width, int height, int index)
+{
+    int i;
+
+    i = mode_slot(width, height);
+    if (i < 0) {
+        return 0;
+    }
+    return depth_nth(g_modes[i].depths, index);
+}
+
+int
+finder_mode_has(int width, int height, int bpp)
+{
+    int i, n;
+
+    n = finder_mode_depth_count(width, height);
+    for (i = 0; i < n; i++) {
+        if (finder_mode_depth_at(width, height, i) == bpp) {
+            return FINDER_TRUE;
+        }
+    }
+    return FINDER_FALSE;
+}
+
+#ifdef __DJGPP__
+static int
+driver_is(const char *name)
+{
+    const GrVideoDriver *drv;
+
+    drv = GrCurrentVideoDriver();
+    if (drv == NULL || drv->name == NULL) {
+        return 0;
+    }
+    return arg_eq(drv->name, name);
+}
+#endif
+
 static void
 select_driver(int width, int height)
 {
 #ifdef __DJGPP__
-    if (width != FINDER_RES_VGA_W || height != FINDER_RES_VGA_H) {
+    (void)width;
+    (void)height;
+    /* Install VESA before the mode, including 640x480. A stdvga boot
+     * hides every larger mode. Skip when VESA is already current:
+     * GrSetDriver resets the screen. This does not probe modes. */
+    if (!driver_is("VESA")) {
         if (!GrSetDriver("VESA")) {
             fprintf(stderr, "DOS Finder: GrSetDriver(\"VESA\") failed\n");
         }
@@ -121,12 +404,53 @@ select_driver(int width, int height)
 #endif
 }
 
+static void
+ensure_driver(int width, int height)
+{
+    select_driver(width, height);
+#ifndef __DJGPP__
+    /* X11 fills the present flags in init. The window is mapped
+     * later, in setmode, so this does not show a mode. */
+    if (GrCurrentVideoDriver() == NULL) {
+        if (!GrSetDriver(NULL)) {
+            fprintf(stderr, "DOS Finder: GrSetDriver(NULL) failed\n");
+        }
+    }
+#endif
+}
+
+static int
+try_raw_bpp(int w, int h, int raw, int label)
+{
+    int got;
+
+    if (!GrSetMode(GR_width_height_bpp_graphics, w, h, raw)) {
+        return FINDER_FALSE;
+    }
+    if (!mode_matches(w, h)) {
+        return FINDER_FALSE;
+    }
+    got = finder_bpp_label(screen_bpp());
+    if (got != label) {
+        return FINDER_FALSE;
+    }
+    return FINDER_TRUE;
+}
+
 static int
 try_one_bpp(int w, int h, int bpp)
 {
-    if (GrSetMode(GR_width_height_bpp_graphics, w, h, bpp)
-        && mode_matches(w, h)
-        && screen_bpp() == bpp) {
+    if (bpp != 4 && bpp != 8 && bpp != 16 && bpp != 32) {
+        return FINDER_FALSE;
+    }
+    if (try_raw_bpp(w, h, bpp, bpp)) {
+        return FINDER_TRUE;
+    }
+    /* The driver may store 16-bit as 15 and 32-bit as 24. */
+    if (bpp == 16 && try_raw_bpp(w, h, 15, 16)) {
+        return FINDER_TRUE;
+    }
+    if (bpp == 32 && try_raw_bpp(w, h, 24, 32)) {
         return FINDER_TRUE;
     }
     return FINDER_FALSE;
@@ -197,7 +521,14 @@ finder_try_mode_bpp(int width, int height, int bpp)
         return finder_try_mode(width, height);
     }
 
-    select_driver(width, height);
+    /* A saved size or depth the driver did not report falls back.
+     * The scan needs a current driver. CLI sizes stay on the chain
+     * in finder_try_mode and are not checked here. */
+    ensure_driver(width, height);
+    finder_modes_scan();
+    if (!finder_mode_has(width, height, bpp)) {
+        return FINDER_FALSE;
+    }
     if (try_one_bpp(width, height, bpp)) {
         log_mode();
         return FINDER_TRUE;
@@ -210,6 +541,7 @@ finder_try_mode_bpp(int width, int height, int bpp)
         }
         if (try_one_bpp(width, height, bpp)) {
             log_mode();
+            finder_modes_scan();
             return FINDER_TRUE;
         }
     }

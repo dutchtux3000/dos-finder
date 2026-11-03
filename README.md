@@ -51,12 +51,15 @@ make uitest-dos                # bin/UITEST.EXE, the same gallery for DOS
 
 `INSTALL.EXE` is its own program. It asks which hard disk to use, then copies `FINDER.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT` when that file sits beside the installer into a folder on that hard disk. The folder name starts as `FINDER`. The user can change it; the name has to be 8.3, and an empty or invalid name does not copy. `FINDER.INI` and `DESKTOP` stay behind so the installed copy creates its own. If that folder already contains `FINDER.EXE`, Install asks before replacing it. Cancel leaves the disk unchanged. The copy progress dialog is shown while the files are written. After a successful install, graphics shut down and the text screen shows the command that starts that copy, such as `D:\FINDER\FINDER`. On Linux, `install-linux` reads those files from sandbox `C:` (`dosroot/C`). `make run-dosbox` still starts Finder; run `INSTALL` at the DOS prompt to copy onto another hard disk.
 
-Default video is 640×480×4. Optional sizes are **800×600** and **1024×768**,
-at 4, 8, 16, or 32 bits per pixel. **DF → Settings…** saves the choice in
-`FINDER.INI` next to the program (`C:\FINDER.INI`; on Linux,
-`dosroot/C/FINDER.INI`). `--800x600` / `--1024x768` (DOS also accepts `/800` /
-`/1024`) and `FINDER_RES` override the saved size for that session. If a saved
-or requested mode fails at startup, Finder uses 640×480.
+Default video is 640×480. **DF → Settings…** lists the graphics modes the
+machine has and saves the choice in `FINDER.INI` next to the program
+(`C:\FINDER.INI`; on Linux, `dosroot/C/FINDER.INI`). Resolution is each
+reported size of at least 640×480. Colors is the depths that size has
+(16 colors, 256 colors, 16-bit, or 32-bit). On Linux the sizes stay
+640×480, 800×600, and 1024×768. `--800x600` / `--1024x768` (DOS also
+accepts `/800` / `/1024`) and `FINDER_RES` override the saved size for
+that session and do not add a row. If a saved or requested mode fails
+at startup, Finder uses 640×480.
 
 Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.
 
