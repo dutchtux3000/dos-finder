@@ -107,7 +107,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 15. **DJGPP cross fetch (pinned).** Bootstrap downloads the **prebuilt** `andrewwutw/build-djgpp` v3.4 Linux64 GCC 12.2.0 tarball into gitignored `tools/` (see pins table). Tarball top-level is `djgpp/`; `tar -xjf … -C tools/` yields compiler `tools/djgpp/bin/i586-pc-msdosdjgpp-gcc`. Host assumption: **Linux x86_64, Debian/Ubuntu-class, glibc**. After unpack, smoke `tools/djgpp/bin/i586-pc-msdosdjgpp-gcc -dumpversion` (expect `12.2.0`). Building gcc from source is an optional fallback (`scripts/build-djgpp-from-source.sh`), not the default.
 
-16. **No Apple trademarks in the shipped About box.** Title: “About DOS Finder”. Credits: original project authors (**TBD** until named). Memory lines: real DJGPP/DPMI numbers (Used, Free, Total). No “Macintosh”, no “Finder 6.1”, no “© Apple Computer, Inc.”, no Apple logo as a trademarked mark. The menu-bar left glyph is an original **12×12 “DF” monogram** (not a fruit). **User decision 2026-08-28.** Rationale: homage UI, original assets.
+16. **No Apple trademarks in the shipped About box.** Title: “About DOS Finder”. Credits: original project authors (**TBD** until named). Memory lines: physical memory available, and memory used by the program. No “Macintosh”, no “Finder 6.1”, no “© Apple Computer, Inc.”, no Apple logo as a trademarked mark. The menu-bar left glyph is an original **12×12 “DF” monogram** (not a fruit). **User decision 2026-08-28.** Rationale: homage UI, original assets.
 
 17. **Static link only.** `INCLUDE_SHARED_SUPPORT=n`. DOS and Linux binaries statically link `libmgrx.a` / `libmgrxX.a`. Linux still dynamically links `libX11` (unavoidable for the X11 driver).
 
@@ -589,7 +589,7 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_PROGRESS_BAR_H` | 12 | determinate bar thickness |
 | `UI_PROGRESS_BAR_X` | 16 | bar left inset |
 | `UI_ABOUT_W` | 460 | About window, single column |
-| `UI_ABOUT_H` | 256 | 244 when the CPU line is omitted |
+| `UI_ABOUT_H` | 244 | 232 when the CPU line is omitted |
 | `UI_LICENSE_W` | 560 | License text window |
 | `UI_LICENSE_H` | 320 | |
 | `UI_PICKER_W` | 420 | Open/Save dialog width |
@@ -864,7 +864,7 @@ All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, 
 3. **Prompt** (Rename…): `UI_DIALOG_H_PROMPT`. Confirm chrome plus an 8.3 field under the message. The field starts focused and owns the keys, including the arrows. Tab focuses the field and does not walk the buttons. While the field is focused, Return accepts a valid 8.3 name on the default (right) button. Clicking a button focuses that button; the arrows then move between the buttons, and Tab returns to the field. Esc = Cancel. Empty/invalid beeps and stays open. One selected file or folder only.
 4. **Progress** (no screenshot; System 6 copy dialog): `UI_PROGRESS_W` × `UI_PROGRESS_H`, title “Copy” / “Move” / “Delete”. Filename (truncated) under the title; line `n of m items`; determinate bar (`UI_PROGRESS_BAR_H`) fill `done/total` in black on white, 1px black frame; **Cancel** bottom-center. Pump: `GrEventRead` + `GrEventCheck` only — **`GrEventWait` has no timeout in MGRX 1.5.1**.
 
-**About** is a modeless `UI_WK_DIALOG` window: `UI_ABOUT_W` × `UI_ABOUT_H`, close box, no scrollbars, no grow box, no zoom box. Opening About while it is already open raises the existing window. The 32×32 DOS Finder icon (`icon_finder`) sits at the top left of the content. “DOS Finder version ” plus `FINDER_VERSION` is normal PC8x14 (the window-title face, not bold), vertically centered to its right. One column under that, PC8x8 like the file-window headers, same left edge as the version: “DOS Finder contributors”; a blank line; “Graphics: MGRX (mgrx.fgrim.com)”; the live video line (`GrScreenX()` × `GrScreenY()`, bpp from `GrCurrentVideoMode()`, color count when ≤256, no comma: `800 x 600 8-bit (256 colors)`); a blank line; `plat_dos_version` as `DOS version: 6.22`; `CPU:` plus `plat_cpu_name`; a blank line; “Used memory”, “Free memory”, and “Total memory”. Figures use `fs_format_k` with a space before the unit (`1.12 MB`, `46.97 GB`). Used is total minus free from `plat_mem_info`. The DOS version is `_get_dos_version(1)`: the high byte is the major version and the low byte is the minor (`5.00`, `7.10`). Linux prints `There is no DOS`. On DOS the CPU is `__dpmi_get_version`: 80286, 80386, 80486, or Pentium or higher. On Linux it is the `model name` from `/proc/cpuinfo`, cut with `...` to the column (16 px before the content’s right edge). A failed read omits the CPU line and the window is 12 px shorter. No memory bars and no “32-bit DPMI” line. Title “About DOS Finder”. The License and Attribution button stays one row under the last line, aligned with that column. The face draws down while the pointer is held on it. Release inside opens the window, or raises it when it is already open.
+**About** is a modeless `UI_WK_DIALOG` window: `UI_ABOUT_W` × `UI_ABOUT_H`, close box, no scrollbars, no grow box, no zoom box. Opening About while it is already open raises the existing window. The 32×32 DOS Finder icon (`icon_finder`) sits at the top left of the content. “DOS Finder version ” plus `FINDER_VERSION` is normal PC8x14 (the window-title face, not bold), vertically centered to its right. One column under that, PC8x8 like the file-window headers, same left edge as the version: “DOS Finder contributors”; a blank line; “Graphics: MGRX (mgrx.fgrim.com)”; the live video line (`GrScreenX()` × `GrScreenY()`, bpp from `GrCurrentVideoMode()`, color count when ≤256, no comma: `800 x 600 8-bit (256 colors)`); a blank line; `plat_dos_version` as `DOS version: 6.22`; `CPU:` plus `plat_cpu_name`; a blank line; “Physical memory available” and “Memory used by DOS Finder”. Figures use `fs_format_k` with a space before the unit (`1.12 MB`, `46.97 GB`). On DOS the physical line is `_go32_dpmi_remaining_physical_memory` taken at the start of `plat_init` and kept for the run, and the program line is how far `sbrk(0)` has moved since then. On Linux the physical line is the host total and the program line is this process’s resident size. The DOS version is `_get_dos_version(1)`: the high byte is the major version and the low byte is the minor (`5.00`, `7.10`). Linux prints `There is no DOS`. On DOS the CPU is `__dpmi_get_version`: 80286, 80386, 80486, or Pentium or higher. On Linux it is the `model name` from `/proc/cpuinfo`, cut with `...` to the column (16 px before the content’s right edge). A failed read omits the CPU line and the window is 12 px shorter. No memory bars and no “32-bit DPMI” line. Title “About DOS Finder”. The License and Attribution button stays one row under the last line, aligned with that column. The face draws down while the pointer is held on it. Release inside opens the window, or raises it when it is already open.
 
 **Open / Save** (`UiFilePicker`): `UI_PICKER_W` × `UI_PICKER_H` (Save +40 px).
 
@@ -1452,7 +1452,7 @@ Enablement is recomputed on each menu open (`menus_update(UiMenu *m)`): e.g. Dup
 | delete readonly | may fail `EACCES`; `_chmod` / `_dos_setfileattr` to clear `FA_RDONLY` after Confirm | `chmod` | Confirm “The file is locked. Delete anyway?” |
 | move across drives | `EXDEV` | `EXDEV` if different volume letters | copy+delete |
 | cwd | per-drive cwd on DOS | one cwd | do not rely on cwd; always absolute paths |
-| Memory stats | `_go32_dpmi_remaining_physical_memory()`, `_go32_dpmi_remaining_virtual_memory()`, `__dpmi_get_free_memory_information` | `sysconf(_SC_PHYS_PAGES)` + `mallinfo` / `sbrk(0)` | `plat_mem_info()` |
+| Memory stats | startup `_go32_dpmi_remaining_physical_memory()` plus `sbrk(0)` growth; `_go32_dpmi_get_free_memory_information` if that snapshot is missing | host physical total and this process’s resident size | `plat_mem_info()` |
 | Mouse missing | `GrMouseDetect()==0` | always present under X11 | keyboard menus still work; Alert once “No mouse. Use Alt for menus.” |
 
 `plat.h` is frozen as follows. **No `DIR *` in this header.** Folder listing is either POSIX `opendir` inside `folder.c`/`ops.c` or a callback iterator implemented in plat:
@@ -1472,7 +1472,7 @@ int  plat_pathcasecmp(const char *a, const char *b);
 int  plat_path_in_sandbox(const char *path, char *canon, int canon_max);
 const char *plat_sandbox_root(void);
 
-void plat_mem_info(unsigned long *total, unsigned long *unused_largest);
+void plat_mem_info(unsigned long *phys_k, unsigned long *used_k);
 unsigned long plat_mem_remaining(void);
 int  plat_has_lfn(void);
 int  plat_is_dos(void);
@@ -1565,7 +1565,7 @@ Rules:
 - `FolderEntry` and `UiWindow` live in static arrays. Opening a 9th folder window is **refused** with Alert “Too many windows to open.” (same copy as a 17th window). Closing a folder frees its `FolderModel` cache slot.
 - Editor: one heap buffer, one line-index buffer.
 - If `GrCreateContext` fails, Alert and run **unbuffered** (draw to screen, accept flicker) rather than abort — but still try to quit gracefully if even that fails.
-- About box numbers come from `plat_mem_info` and are shown as Used, Free, and Total on the file-size scale with a space (`1.12 MB`, `46.97 GB`). Used is total minus free. CWSDPMI does not page in until touch, so the DOS figures stay approximate (DJGPP FAQ 15.2). Linux uses `sysinfo` totalram and freeram. Above those lines, About shows the true DOS version and then the CPU (`plat_dos_version`, `plat_cpu_name`), with a blank line before the memory lines.
+- About box numbers come from `plat_mem_info` and are shown as physical memory available and memory used by DOS Finder, on the file-size scale with a space (`1.12 MB`, `46.97 GB`). On DOS the physical line is the startup `_go32_dpmi_remaining_physical_memory` reading, kept for the run (DJGPP FAQ 15.2). The program line is `sbrk(0)` growth since that reading. Linux uses the host physical total and this process’s resident size. Above those lines, About shows the true DOS version and then the CPU (`plat_dos_version`, `plat_cpu_name`), with a blank line before the memory lines.
 
 Latency targets (soft):
 
@@ -1745,7 +1745,7 @@ Step 3 is **live `FolderModel`**.
 | R4 | Medium | No mouse on real DOS | `GrMouseDetect`; Alt menus; Alert once |
 | R5 | Medium | “Load error: no DPMI” on FreeDOS | Bundle `CWSDPMI.EXE`; document it |
 | R6 | Medium | `_dos_getdiskfree` on empty A: throws “insert disk” | Do not probe A:/B: at startup; use `getmntent` |
-| R7 | Medium | DPMI memory numbers lie (CWSDPMI pages on touch; `free` does not return to DPMI) | About shows Used, Free, and Total from `plat_mem_info`; figures stay approximate (DJGPP FAQ 15.2) |
+| R7 | Medium | DPMI memory numbers lie (CWSDPMI pages on touch; `free` does not return to DPMI) | About shows startup physical memory and `sbrk` growth from `plat_mem_info` (DJGPP FAQ 15.2) |
 | R8 | Medium | Chicago font copyright | Built-in PC8x14; original homage font only if newly drawn |
 | R9 | Low | MGRX LGPL compliance forgotten at ship | README template in this design; About string `Graphics: MGRX (mgrx.fgrim.com)` |
 | R10 | Low | Apple look-and-feel complaint | Homage, original assets, no marks in About; not a Mac emulator |

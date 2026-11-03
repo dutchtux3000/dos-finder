@@ -1,5 +1,8 @@
 #include <stdio.h>
 #include <string.h>
+#ifdef __linux__
+#include <sys/sysinfo.h>
+#endif
 #include "platform/plat.h"
 
 static int g_fail;
@@ -109,12 +112,41 @@ test_cpu_name(void)
     expect(strchr(got, '\n') == NULL, "cpu name has no newline");
 }
 
+static void
+test_mem(void)
+{
+    unsigned long phys, used, again;
+#ifdef __linux__
+    struct sysinfo si;
+    unsigned long unit, want;
+#endif
+
+    plat_mem_info(NULL, NULL);
+    expect(plat_init() == 0, "plat_init");
+    plat_mem_info(&phys, &used);
+    expect(phys > 1024ul, "physical memory");
+    expect(used > 0, "memory used by this process");
+    expect(used < phys, "used is smaller than physical");
+    expect(used < 512ul * 1024ul, "used is this process");
+#ifdef __linux__
+    if (sysinfo(&si) == 0) {
+        unit = si.mem_unit ? (unsigned long)si.mem_unit : 1ul;
+        want = (unsigned long)((si.totalram * unit) / 1024ul);
+        expect(phys == want, "physical is the host total");
+    }
+#endif
+    plat_mem_info(&again, &used);
+    expect(again == phys, "physical stays put");
+    expect(used > 0, "used after a second read");
+}
+
 int
 main(void)
 {
     test_dos_version();
     test_cpu_label();
     test_cpu_name();
+    test_mem();
     if (g_fail) {
         return 1;
     }

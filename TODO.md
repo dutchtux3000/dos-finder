@@ -769,40 +769,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Use that per-item fill only when the running total of
       destination bytes is not available.
 
-- [ ] **About shows physical memory and memory used by the program.**
-      `draw_about` (`src/app/about.c`) prints Used, Free, and
-      Total from `plat_mem_info`. On DOS, Free is
-      `_go32_dpmi_remaining_physical_memory` and Used is the sum
-      of `__djgpp_memory_handle_size` (`plat_app_bytes` in
-      `src/platform/plat_dos.c`). That sum includes the stub, the
-      stack, and sbrk blocks `free()` does not return. Total adds
-      those blocks to the physical bytes still free, so the three
-      lines are not "physical memory available" and "memory this
-      program is using". On Linux the same function sets total to
-      `plat_mem_remaining()/1024` and unused to half of that.
-      Replace those three lines with two. Physical memory
-      available is a call to `_go32_dpmi_remaining_physical_memory`
-      made as early as `plat_init` can, before the heap grows,
-      and kept for the whole run. Memory used by DOS Finder is
-      how far this program's heap has grown since that same
-      point: record `sbrk(0)` there and subtract it from a later
-      `sbrk(0)`. A later
-      `_go32_dpmi_remaining_physical_memory` can also be subtracted
-      from the early value when that result is smaller; other
-      programs can take physical pages, so the sbrk difference is
-      the figure for this program. When the early snapshot is
-      missing, `_go32_dpmi_get_free_memory_information`
-      (`available_physical_pages` and `total_physical_pages`,
-      4096 bytes a page) fills the physical line. A field of -1
-      is absent. Do not depend on `__dpmi_get_memory_information`
-      (DPMI 1.0, AX=050Bh). `_go32_dpmi_remaining_virtual_memory`
-      is virtual memory, not this line. The symbol is
-      `_go32_dpmi_remaining_physical_memory`. On Linux read the
-      host's physical total and this process's size, and drop
-      the half-of-remaining stand-in. The license button stays
-      one row under the last line (`about_btn_geom` is fixed at
-      cy+152 today). `UI_ABOUT_H` grows with the new lines.
-
 - [ ] **Image group on Get Info.** File → Image information
       (`picture_show_info` in `src/picture/picture.c`) is an OK
       alert: name, Kind Picture, size, pixel size, and the
@@ -1613,6 +1579,40 @@ Open items are listed first. Done items are under the Done heading, in the same 
       `/proc/cpuinfo`, cut to the About column. If that read
       fails, leave the line out. The license button stays one
       row under the last line.
+
+- [x] **About shows physical memory and memory used by the program.**
+      `draw_about` (`src/app/about.c`) prints Used, Free, and
+      Total from `plat_mem_info`. On DOS, Free is
+      `_go32_dpmi_remaining_physical_memory` and Used is the sum
+      of `__djgpp_memory_handle_size` (`plat_app_bytes` in
+      `src/platform/plat_dos.c`). That sum includes the stub, the
+      stack, and sbrk blocks `free()` does not return. Total adds
+      those blocks to the physical bytes still free, so the three
+      lines are not "physical memory available" and "memory this
+      program is using". On Linux the same function sets total to
+      `plat_mem_remaining()/1024` and unused to half of that.
+      Replace those three lines with two. Physical memory
+      available is a call to `_go32_dpmi_remaining_physical_memory`
+      made as early as `plat_init` can, before the heap grows,
+      and kept for the whole run. Memory used by DOS Finder is
+      how far this program's heap has grown since that same
+      point: record `sbrk(0)` there and subtract it from a later
+      `sbrk(0)`. A later
+      `_go32_dpmi_remaining_physical_memory` can also be subtracted
+      from the early value when that result is smaller; other
+      programs can take physical pages, so the sbrk difference is
+      the figure for this program. When the early snapshot is
+      missing, `_go32_dpmi_get_free_memory_information`
+      (`available_physical_pages` and `total_physical_pages`,
+      4096 bytes a page) fills the physical line. A field of -1
+      is absent. Do not depend on `__dpmi_get_memory_information`
+      (DPMI 1.0, AX=050Bh). `_go32_dpmi_remaining_virtual_memory`
+      is virtual memory, not this line. The symbol is
+      `_go32_dpmi_remaining_physical_memory`. On Linux read the
+      host's physical total and this process's size, and drop
+      the half-of-remaining stand-in. The license button stays
+      one row under the last line. `UI_ABOUT_H` fits the two lines
+      (244, or 232 when the CPU line is omitted).
 
 - [x] **Open a picture from inside a zip.** `editor_open_path`
       (`src/editor/editor.c`) alerts "DOS Finder cannot open a

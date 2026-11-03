@@ -30,7 +30,11 @@ int  plat_cpu_name(char *out, int n);
  * 2, 3, and 4 are 80286, 80386, and 80486. 5 and above is
  * "Pentium or higher". Any other type is the decimal number. */
 int  plat_cpu_label(unsigned cpu, char *out, int n);
-void plat_mem_info(unsigned long *total_k, unsigned long *unused_k);
+/* Kilobytes. phys_k is physical memory available. On DOS that reading
+ * is taken at the start of plat_init and kept for the run. On Linux
+ * it is the host's physical total. used_k is memory this program is
+ * using: heap growth since that snapshot on DOS, resident size on Linux. */
+void plat_mem_info(unsigned long *phys_k, unsigned long *used_k);
 unsigned long plat_mem_remaining(void);
 int  plat_pathcasecmp(const char *a, const char *b);
 int  plat_mkdir(const char *host);

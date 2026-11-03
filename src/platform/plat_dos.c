@@ -22,10 +22,51 @@
 
 static char g_install[PLAT_PATH_N] = "C:/";
 
+/* Physical memory at the first plat_init, and the heap break then.
+ * A later remaining-physical reading is not this program: other
+ * programs can take pages. The program line is the sbrk difference. */
+static int g_mem_snap;
+static int g_have_phys;
+static int g_have_brk;
+static unsigned long g_phys_bytes;
+static char *g_brk0;
+
+static void
+plat_mem_snap(void)
+{
+#ifdef __DJGPP__
+    _go32_dpmi_meminfo info;
+#endif
+
+    if (g_mem_snap) {
+        return;
+    }
+    g_brk0 = (char *)sbrk(0);
+    if (g_brk0 == (char *)-1) {
+        g_brk0 = 0;
+        g_have_brk = 0;
+    } else {
+        g_have_brk = 1;
+    }
+#ifdef __DJGPP__
+    g_phys_bytes = (unsigned long)_go32_dpmi_remaining_physical_memory();
+    g_have_phys = 1;
+    /* An absent available_physical_pages field is -1. The helper
+     * multiplies that, so the reading is not physical memory. */
+    if (_go32_dpmi_get_free_memory_information(&info) == 0
+        && info.available_physical_pages == (unsigned long)-1) {
+        g_have_phys = 0;
+        g_phys_bytes = 0;
+    }
+#endif
+    g_mem_snap = 1;
+}
+
 int
 plat_init_ex(const char *dosroot)
 {
     (void)dosroot;
+    plat_mem_snap();
     return 0;
 }
 
@@ -90,6 +131,8 @@ plat_install_dir(char *logical, int n)
 int
 plat_init(void)
 {
+    /* Before the heap grows. The physical reading stays for the run. */
+    plat_mem_snap();
 #ifdef __DJGPP__
     /* Ctrl+C stays in the BIOS buffer as ASCII 3 (GrKey_Control_C).
      * DJGPP's default hook raises SIGINT and exit() runs first.
@@ -183,41 +226,56 @@ plat_mem_remaining(void)
 #endif
 }
 
-/* Bytes in every DPMI block this program holds. Slot 0 is the stub block
- * (image, stack, and the first heap). Later slots are sbrk blocks. An
- * address of 0 ends the list after slot 0. free() keeps a block, so this
- * stays up after a buffer is released. */
+/* Bytes. The startup snapshot when plat_init ran. Otherwise the
+ * free-memory info: available physical pages, then total physical
+ * pages. A field of -1 is absent. 4096 bytes a page. */
 static unsigned long
-plat_app_bytes(void)
+dos_phys_bytes(void)
 {
 #ifdef __DJGPP__
-    unsigned long n;
-    int i;
+    _go32_dpmi_meminfo info;
 
-    n = 0;
-    for (i = 0; i < 256; i++) {
-        if (__djgpp_memory_handle_list[i].address == 0 && i != 0) {
-            break;
-        }
-        n += __djgpp_memory_handle_size[i];
+    if (g_have_phys) {
+        return g_phys_bytes;
     }
-    return n;
-#else
-    return 256ul * 1024ul;
+    if (_go32_dpmi_get_free_memory_information(&info) != 0) {
+        return 0;
+    }
+    if (info.available_physical_pages != (unsigned long)-1) {
+        return info.available_physical_pages * 4096ul;
+    }
+    if (info.total_physical_pages != (unsigned long)-1) {
+        return info.total_physical_pages * 4096ul;
+    }
 #endif
+    return 0;
+}
+
+/* Bytes the heap has grown since the snapshot. Not a later
+ * remaining-physical delta: other programs can take those pages. */
+static unsigned long
+dos_used_bytes(void)
+{
+    char *now;
+
+    if (!g_have_brk || g_brk0 == 0) {
+        return 0;
+    }
+    now = (char *)sbrk(0);
+    if (now == (char *)-1 || now < g_brk0) {
+        return 0;
+    }
+    return (unsigned long)(now - g_brk0);
 }
 
 void
-plat_mem_info(unsigned long *total_k, unsigned long *unused_k)
+plat_mem_info(unsigned long *phys_k, unsigned long *used_k)
 {
-    unsigned long rem, used_k;
-    rem = plat_mem_remaining();
-    used_k = plat_app_bytes() / 1024ul;
-    if (unused_k) {
-        *unused_k = rem / 1024ul;
+    if (phys_k) {
+        *phys_k = dos_phys_bytes() / 1024ul;
     }
-    if (total_k) {
-        *total_k = rem / 1024ul + used_k;
+    if (used_k) {
+        *used_k = dos_used_bytes() / 1024ul;
     }
 }
 

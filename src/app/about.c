@@ -159,8 +159,8 @@ about_win_index(const UiWindow *w)
     return (int)(w - ui_get()->windows);
 }
 
-/* DOS version, the CPU on the next row, a blank line, then Used memory.
- * The license button is 20 px under Total memory. */
+/* DOS version, the CPU on the next row, a blank line, then physical
+ * memory. The license button is 20 px under the program-memory line. */
 static void
 about_place(const UiWindow *w, int *col_x, int *col_w,
             int *cpu_y, int *dos_y, int *mem_y, int *btn_y)
@@ -189,7 +189,6 @@ about_place(const UiWindow *w, int *col_x, int *col_w,
     }
     y += 24;
     *mem_y = y;
-    y += 12;
     y += 12;
     *btn_y = y + 20;
 }
@@ -223,17 +222,13 @@ static void
 draw_about(UiWindow *w)
 {
     char line[96], mem[32], ver[48];
-    unsigned long tot, unused, used;
+    unsigned long phys_k, used_k;
     int cx, cy, cw, ch, tx, iy, y, col_w, cpu_y, dos_y, btn_y, bw;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     (void)cw;
     (void)ch;
-    plat_mem_info(&tot, &unused);
-    if (unused > tot) {
-        unused = tot;
-    }
-    used = tot - unused;
+    plat_mem_info(&phys_k, &used_k);
 
     iy = cy + 8;
     ui_icon_blit(cx + 16, iy, icon_finder(), 0);
@@ -256,16 +251,12 @@ draw_about(UiWindow *w)
     }
     draw_thin_fit(tx, dos_y, g_dos_line, col_w);
 
-    fmt_mem(used, mem, (int)sizeof(mem));
-    sprintf(line, "Used memory: %s", mem);
+    fmt_mem(phys_k, mem, (int)sizeof(mem));
+    sprintf(line, "Physical memory available: %s", mem);
     draw_thin(tx, y, line);
     y += 12;
-    fmt_mem(unused, mem, (int)sizeof(mem));
-    sprintf(line, "Free memory: %s", mem);
-    draw_thin(tx, y, line);
-    y += 12;
-    fmt_mem(tot, mem, (int)sizeof(mem));
-    sprintf(line, "Total memory: %s", mem);
+    fmt_mem(used_k, mem, (int)sizeof(mem));
+    sprintf(line, "Memory used by DOS Finder: %s", mem);
     draw_thin(tx, y, line);
 
     bw = ui_text_width(ABOUT_BTN) + 16;

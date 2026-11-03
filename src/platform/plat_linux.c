@@ -20,6 +20,27 @@
 static char g_sandbox[PLAT_PATH_N];
 static int g_sandbox_len;
 
+/* Heap break at the first plat_init. Used only when /proc has no size. */
+static int g_mem_snap;
+static int g_have_brk;
+static char *g_brk0;
+
+static void
+plat_mem_snap(void)
+{
+    if (g_mem_snap) {
+        return;
+    }
+    g_brk0 = (char *)sbrk(0);
+    if (g_brk0 == (char *)-1) {
+        g_brk0 = 0;
+        g_have_brk = 0;
+    } else {
+        g_have_brk = 1;
+    }
+    g_mem_snap = 1;
+}
+
 static int
 join2(char *out, int n, const char *a, const char *b)
 {
@@ -61,6 +82,7 @@ plat_init_ex(const char *dosroot)
     const char *src;
     int n;
 
+    plat_mem_snap();
     memset(g_sandbox, 0, sizeof(g_sandbox));
     if (dosroot == NULL || dosroot[0] == '\0') {
         dosroot = "dosroot";
@@ -215,28 +237,89 @@ plat_mem_remaining(void)
     return 8ul * 1024ul * 1024ul;
 }
 
-void
-plat_mem_info(unsigned long *total_k, unsigned long *unused_k)
+static unsigned long
+host_phys_bytes(void)
 {
 #ifdef __linux__
     struct sysinfo si;
+    long pages, psz;
+    unsigned long unit;
+
     if (sysinfo(&si) == 0) {
-        unsigned long unit;
         unit = si.mem_unit ? (unsigned long)si.mem_unit : 1ul;
-        if (total_k) {
-            *total_k = (unsigned long)((si.totalram * unit) / 1024ul);
-        }
-        if (unused_k) {
-            *unused_k = (unsigned long)((si.freeram * unit) / 1024ul);
-        }
-        return;
+        return (unsigned long)si.totalram * unit;
+    }
+    pages = sysconf(_SC_PHYS_PAGES);
+    psz = sysconf(_SC_PAGESIZE);
+    if (pages > 0 && psz > 0) {
+        return (unsigned long)pages * (unsigned long)psz;
     }
 #endif
-    if (total_k) {
-        *total_k = plat_mem_remaining() / 1024ul;
+    return 0;
+}
+
+/* Resident size of this process, from VmRSS. 0 when /proc cannot be read. */
+static unsigned long
+proc_rss_bytes(void)
+{
+    FILE *fp;
+    char line[96];
+    const char *p;
+    unsigned long kb;
+
+    fp = fopen("/proc/self/status", "r");
+    if (fp == NULL) {
+        return 0;
     }
-    if (unused_k) {
-        *unused_k = plat_mem_remaining() / 2048ul;
+    kb = 0;
+    while (fgets(line, (int)sizeof(line), fp) != NULL) {
+        if (strncmp(line, "VmRSS:", 6) != 0) {
+            continue;
+        }
+        p = line + 6;
+        while (*p == ' ' || *p == '\t') {
+            p++;
+        }
+        kb = 0;
+        while (*p >= '0' && *p <= '9') {
+            kb = kb * 10ul + (unsigned long)(*p - '0');
+            p++;
+        }
+        break;
+    }
+    fclose(fp);
+    return kb * 1024ul;
+}
+
+static unsigned long
+heap_growth_bytes(void)
+{
+    char *now;
+
+    if (!g_have_brk || g_brk0 == 0) {
+        return 0;
+    }
+    now = (char *)sbrk(0);
+    if (now == (char *)-1 || now < g_brk0) {
+        return 0;
+    }
+    return (unsigned long)(now - g_brk0);
+}
+
+void
+plat_mem_info(unsigned long *phys_k, unsigned long *used_k)
+{
+    unsigned long used;
+
+    if (phys_k) {
+        *phys_k = host_phys_bytes() / 1024ul;
+    }
+    used = proc_rss_bytes();
+    if (used == 0) {
+        used = heap_growth_bytes();
+    }
+    if (used_k) {
+        *used_k = used / 1024ul;
     }
 }
 
