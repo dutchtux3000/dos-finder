@@ -121,79 +121,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       on the second line. Do not grow the icon grid. List view
       clips the name to the name column.
 
-- [ ] **Open a TIFF picture with libtiff.** Double-click,
-      File → Open, a desktop icon, a command-line path, and
-      a picture inside a zip already end in the picture
-      window. Add `.TIF` and `.TIFF`, any case, to that
-      path. Get Info and list view say Picture. The icon
-      stays `gfx/icons/image.png`. stb_image does not decode
-      TIFF. Use [libtiff](https://libtiff.gitlab.io/libtiff/)
-      4.7.2, the stable release named on that page
-      (source [gitlab.com/libtiff/libtiff](https://gitlab.com/libtiff/libtiff),
-      tarball [download.osgeo.org/libtiff](https://download.osgeo.org/libtiff/)).
-      Vendor it under `third_party/libtiff`. The license is
-      the libtiff license (Sam Leffler and Silicon Graphics).
-      Keep the notice, do not relicense it, and name libtiff
-      in the README.
-
-      Build a static library for the host gcc and for the
-      DJGPP gcc this tree already uses. Do not build the
-      tools (`tiffinfo`, `tiffcp`, and the rest). Finder
-      stays `-std=gnu89` and does not include `tiffio.h`.
-      The boundary is `src/picture/pic_tiff.c`, compiled
-      `-std=gnu11` and listed in `PIC_CODEC_SRCS`.
-      `picext.h` gains `PIC_FMT_TIF` and both extensions.
-      `g_codec` in `picload.c` gains one row that calls
-      `pic_decode_tiff`.
-
-      Read the file through `plat_host_path` in binary mode,
-      the same way PCX does. Pass that buffer to libtiff
-      with `TIFFClientOpen` (read, seek, size, and close on
-      the buffer). Do not call `TIFFOpen` or `fopen` on a
-      logical path. Decode the first image with
-      `TIFFReadRGBAImageOriented` and `ORIENTATION_TOPLEFT`,
-      so a file stored bottom-up is drawn upright. Each
-      pixel comes back as 8-bit RGBA with red in the low
-      byte (`TIFFGetR` and the rest). Copy it into the RGBA
-      buffer from `pic_block_alloc`. Alpha is composited
-      onto white by `pic_over_white`. Strips and tiles both
-      count, because that call reads either layout. A later
-      page in a multi-page file is not shown. BigTIFF is in
-      scope when the file is under the existing 32 MB cap.
-
-      Codecs libtiff implements by itself are in scope:
-      uncompressed, PackBits, LZW, and CCITT. Deflate
-      (compression 8) goes through the miniz already
-      vendored for zip (`third_party/zip/miniz.h`), using
-      its zlib-compatible names. Do not vendor a second
-      zlib for this, and do not turn zlib on in the MGRX
-      build. MGRX stays `HAVE_LIBJPEG=n`, `HAVE_LIBPNG=n`,
-      and `NEED_ZLIB=n`. If miniz cannot satisfy those
-      deflate calls, vendor zlib under `third_party/zlib`,
-      keep its notice, and name it in the README. JPEG in
-      TIFF, old JPEG, WebP, Zstd, LZMA, and JPEG 2000 stay
-      out, so libjpeg is still not linked. A TIFF that uses
-      one of those, or that libtiff rejects, uses the
-      existing not-a-picture alert and does not open an
-      empty window.
-
-      The rest of the viewer stays as it is. A 16-color
-      screen alerts "Pictures need 256 colors or more." and
-      does not change the video mode. The wait cursor shows
-      while decoding. The window does not save or edit.
-      Inside a zip, `.TIFF` is written as `.TIF` on the
-      temp file, the same way `.JPEG` is written as `.JPG`
-      (`src/fs/zipfs.c`), so the 8.3 name still selects
-      this format. The Image group follow-ups read width
-      and height from `ImageWidth` and `ImageLength`, and
-      the depth row from `BitsPerSample` and
-      `SamplesPerPixel`. A palette photometric is
-      "8-bit, palette". `make test-picture` covers an
-      uncompressed gray file, a palette file, a PackBits
-      or LZW RGB file, a Deflate file, a bottom-up
-      orientation, a second page that is ignored, and a
-      bad header. `make dos` links the same codec.
-
 - [ ] **Play WAV, MP3, and MIDI files.** Double-click, File → Open,
       a desktop icon, a command-line path, and a sound
       inside a zip currently fall through `editor_open_path`
@@ -1662,3 +1589,76 @@ Open items are listed first. Done items are under the Done heading, in the same 
       list header (`folder_event` in `src/app/folder_view.c`),
       still reverses the direction. View → by Icon still only
       changes the view.
+
+- [x] **Open a TIFF picture with libtiff.** Double-click,
+      File → Open, a desktop icon, a command-line path, and
+      a picture inside a zip already end in the picture
+      window. Add `.TIF` and `.TIFF`, any case, to that
+      path. Get Info and list view say Picture. The icon
+      stays `gfx/icons/image.png`. stb_image does not decode
+      TIFF. Use [libtiff](https://libtiff.gitlab.io/libtiff/)
+      4.7.2, the stable release named on that page
+      (source [gitlab.com/libtiff/libtiff](https://gitlab.com/libtiff/libtiff),
+      tarball [download.osgeo.org/libtiff](https://download.osgeo.org/libtiff/)).
+      Vendor it under `third_party/libtiff`. The license is
+      the libtiff license (Sam Leffler and Silicon Graphics).
+      Keep the notice, do not relicense it, and name libtiff
+      in the README.
+
+      Build a static library for the host gcc and for the
+      DJGPP gcc this tree already uses. Do not build the
+      tools (`tiffinfo`, `tiffcp`, and the rest). Finder
+      stays `-std=gnu89` and does not include `tiffio.h`.
+      The boundary is `src/picture/pic_tiff.c`, compiled
+      `-std=gnu11` and listed in `PIC_CODEC_SRCS`.
+      `picext.h` gains `PIC_FMT_TIF` and both extensions.
+      `g_codec` in `picload.c` gains one row that calls
+      `pic_decode_tiff`.
+
+      Read the file through `plat_host_path` in binary mode,
+      the same way PCX does. Pass that buffer to libtiff
+      with `TIFFClientOpen` (read, seek, size, and close on
+      the buffer). Do not call `TIFFOpen` or `fopen` on a
+      logical path. Decode the first image with
+      `TIFFReadRGBAImageOriented` and `ORIENTATION_TOPLEFT`,
+      so a file stored bottom-up is drawn upright. Each
+      pixel comes back as 8-bit RGBA with red in the low
+      byte (`TIFFGetR` and the rest). Copy it into the RGBA
+      buffer from `pic_block_alloc`. Alpha is composited
+      onto white by `pic_over_white`. Strips and tiles both
+      count, because that call reads either layout. A later
+      page in a multi-page file is not shown. BigTIFF is in
+      scope when the file is under the existing 32 MB cap.
+
+      Codecs libtiff implements by itself are in scope:
+      uncompressed, PackBits, LZW, and CCITT. Deflate
+      (compression 8) goes through the miniz already
+      vendored for zip (`third_party/zip/miniz.h`), using
+      its zlib-compatible names. Do not vendor a second
+      zlib for this, and do not turn zlib on in the MGRX
+      build. MGRX stays `HAVE_LIBJPEG=n`, `HAVE_LIBPNG=n`,
+      and `NEED_ZLIB=n`. If miniz cannot satisfy those
+      deflate calls, vendor zlib under `third_party/zlib`,
+      keep its notice, and name it in the README. JPEG in
+      TIFF, old JPEG, WebP, Zstd, LZMA, and JPEG 2000 stay
+      out, so libjpeg is still not linked. A TIFF that uses
+      one of those, or that libtiff rejects, uses the
+      existing not-a-picture alert and does not open an
+      empty window.
+
+      The rest of the viewer stays as it is. A 16-color
+      screen alerts "Pictures need 256 colors or more." and
+      does not change the video mode. The wait cursor shows
+      while decoding. The window does not save or edit.
+      Inside a zip, `.TIFF` is written as `.TIF` on the
+      temp file, the same way `.JPEG` is written as `.JPG`
+      (`src/fs/zipfs.c`), so the 8.3 name still selects
+      this format. The Image group follow-ups read width
+      and height from `ImageWidth` and `ImageLength`, and
+      the depth row from `BitsPerSample` and
+      `SamplesPerPixel`. A palette photometric is
+      "8-bit, palette". `make test-picture` covers an
+      uncompressed gray file, a palette file, a PackBits
+      or LZW RGB file, a Deflate file, a bottom-up
+      orientation, a second page that is ignored, and a
+      bad header. `make dos` links the same codec.

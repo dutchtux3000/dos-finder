@@ -106,9 +106,11 @@ pic_decode_pcd(const unsigned char *data, long n, int *w, int *h,
 
     if (n < PCD_MAGIC_OFF + 7
         || memcmp(data + PCD_MAGIC_OFF, "PCD_IPI", 7) != 0) {
+        pic_fail_set("It does not start with a Photo CD header.");
         return -1;
     }
     if (n < PCD_BASE_OFF + PCD_BASE_N) {
+        pic_fail_set("The Photo CD image is incomplete.");
         return -1;
     }
     px = (unsigned char *)pic_block_alloc((unsigned long)PCD_W

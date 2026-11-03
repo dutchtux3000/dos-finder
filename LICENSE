@@ -53,5 +53,10 @@ The notice is third_party/stb/stb_image.h.
 https://github.com/nothings/stb
 PCX pictures are decoded by DOS Finder.
 
+libtiff 4.7.2 by Sam Leffler and Silicon Graphics decodes TIFF
+pictures (.TIF and .TIFF). The notice, including the LZW
+Berkeley notice, is third_party/libtiff/LICENSE.md.
+https://libtiff.gitlab.io/libtiff/
+
 On Linux the program also links libX11 (MIT, X Consortium) and
 the C math library libm (GNU LGPL, part of glibc).

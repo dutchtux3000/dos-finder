@@ -1,6 +1,7 @@
-/* gnu11. Finder sources stay gnu89 and do not include stb_image.h.
- * JPEG, PNG, BMP, GIF (first frame), and TGA come from stb_image.
- * PCX and Photo CD are native codecs. The decoder never calls fopen.
+/* gnu11. Finder sources stay gnu89 and do not include stb_image.h
+ * or tiffio.h. JPEG, PNG, BMP, GIF (first frame), TGA, and Softimage
+ * PIC come from stb_image. PCX and Photo CD are native codecs. TIFF
+ * is libtiff, behind pic_decode_tiff. The decoder never calls fopen.
  * A new format is a row in g_codec, plus picext.h. */
 #include <stdlib.h>
 #include <string.h>
@@ -22,13 +23,13 @@
 #pragma GCC diagnostic ignored "-Wold-style-definition"
 #endif
 #define STBI_NO_STDIO
+#define STBI_FAILURE_USERMSG
 #define STBI_MALLOC(sz) pic_block_alloc((unsigned long)(sz))
 #define STBI_REALLOC(p, newsz) pic_block_realloc((p), (unsigned long)(newsz))
 #define STBI_FREE(p) pic_block_free(p)
 #define STBI_NO_THREAD_LOCALS
 #define STBI_NO_HDR
 #define STBI_NO_LINEAR
-#define STBI_NO_PIC
 #define STBI_NO_PNM
 #define STBI_NO_PSD
 #define STB_IMAGE_IMPLEMENTATION
@@ -243,8 +244,108 @@ edge_ok(int w, int h)
     return 1;
 }
 
+static char g_fail[96];
+
+void
+pic_fail_clear(void)
+{
+    g_fail[0] = '\0';
+}
+
+void
+pic_fail_set(const char *text)
+{
+    int i, n;
+
+    if (text == NULL) {
+        g_fail[0] = '\0';
+        return;
+    }
+    n = 0;
+    for (i = 0; text[i] != '\0' && n < (int)sizeof(g_fail) - 1; i++) {
+        if (text[i] == '\n' || text[i] == '\r') {
+            break;
+        }
+        g_fail[n++] = text[i];
+    }
+    while (n > 0 && g_fail[n - 1] == ' ') {
+        n--;
+    }
+    g_fail[n] = '\0';
+}
+
+const char *
+pic_fail_text(void)
+{
+    return g_fail;
+}
+
+static const char *
+header_why(int fmt)
+{
+    if (fmt == PIC_FMT_BMP) {
+        return "It does not start with a BMP header.";
+    }
+    if (fmt == PIC_FMT_JPG) {
+        return "It does not start with a JPEG header.";
+    }
+    if (fmt == PIC_FMT_PNG) {
+        return "It does not start with a PNG header.";
+    }
+    if (fmt == PIC_FMT_GIF) {
+        return "It does not start with a GIF header.";
+    }
+    if (fmt == PIC_FMT_TGA) {
+        return "It is not a TGA picture.";
+    }
+    if (fmt == PIC_FMT_PIC) {
+        return "It does not start with a PIC header.";
+    }
+    return "It does not start with a picture header.";
+}
+
+static const char *
+damage_why(int fmt)
+{
+    if (fmt == PIC_FMT_JPG) {
+        return "The JPEG data is damaged.";
+    }
+    if (fmt == PIC_FMT_PNG) {
+        return "The PNG data is damaged.";
+    }
+    if (fmt == PIC_FMT_BMP) {
+        return "The BMP data is damaged.";
+    }
+    if (fmt == PIC_FMT_GIF) {
+        return "The GIF data is damaged.";
+    }
+    if (fmt == PIC_FMT_TGA) {
+        return "The TGA data is damaged.";
+    }
+    if (fmt == PIC_FMT_PIC) {
+        return "The PIC data is damaged.";
+    }
+    return "The picture data is damaged.";
+}
+
+static const char *
+stb_sentence(const char *why, int fmt)
+{
+    if (why == NULL || why[0] == '\0') {
+        return "The picture data could not be read.";
+    }
+    if (strstr(why, "too large") != NULL || strstr(why, "Very large") != NULL) {
+        return "The picture is too large.";
+    }
+    if (strstr(why, "not supported") != NULL
+        || strstr(why, "unsupported") != NULL) {
+        return "This picture uses a feature that is not supported.";
+    }
+    return damage_why(fmt);
+}
+
 static int
-fail_stb(unsigned char *px)
+fail_stb(unsigned char *px, int fmt)
 {
     const char *why;
 
@@ -252,28 +353,33 @@ fail_stb(unsigned char *px)
         stbi_image_free(px);
     }
     why = stbi_failure_reason();
-    if (why != NULL && strstr(why, "memory") != NULL) {
+    if (why != NULL
+        && (strstr(why, "memory") != NULL || strstr(why, "outofmem") != NULL)) {
+        pic_fail_clear();
         return -2;
     }
+    pic_fail_set(stb_sentence(why, fmt));
     return -1;
 }
 
 static int
-decode_stb(const unsigned char *data, long n, int *w, int *h,
+decode_stb(const unsigned char *data, long n, int fmt, int *w, int *h,
            unsigned char **rgba)
 {
     int tw, th;
     unsigned char *px;
 
     if (n <= 0 || n > 0x7fffffffL) {
+        pic_fail_set("The picture data could not be read.");
         return -1;
     }
     px = stbi_load_from_memory(data, (int)n, &tw, &th, NULL, 4);
     if (px == NULL) {
-        return fail_stb(NULL);
+        return fail_stb(NULL, fmt);
     }
     if (!edge_ok(tw, th)) {
         stbi_image_free(px);
+        pic_fail_set("The picture is too large.");
         return -2;
     }
     *w = tw;
@@ -378,6 +484,20 @@ tga_honor_alpha_bits(const unsigned char *data, long n,
     }
 }
 
+/* Softimage PIC. stb_image accepts this 92-byte prefix:
+ * 0x53 0x80 0xF6 0x34, then "PICT" at offset 88.
+ * Channels are 8-bit. Uncompressed, pure RLE, and mixed RLE
+ * are decoded. A wider channel is rejected by stb_image. */
+static int
+magic_pic(const unsigned char *data, long n)
+{
+    return n >= 92
+        && data[0] == 0x53 && data[1] == 0x80
+        && data[2] == 0xF6 && data[3] == 0x34
+        && data[88] == 'P' && data[89] == 'I'
+        && data[90] == 'C' && data[91] == 'T';
+}
+
 typedef int (*PicMagic)(const unsigned char *data, long n);
 typedef int (*PicNative)(const unsigned char *data, long n,
                          int *w, int *h, unsigned char **rgba);
@@ -400,8 +520,10 @@ static const PicCodec g_codec[] = {
     { PIC_FMT_PNG, magic_png, NULL, NULL },
     { PIC_FMT_GIF, magic_gif, NULL, NULL },
     { PIC_FMT_TGA, magic_tga, NULL, tga_honor_alpha_bits },
+    { PIC_FMT_PIC, magic_pic, NULL, NULL },
     { PIC_FMT_PCX, NULL, pic_decode_pcx, NULL },
-    { PIC_FMT_PCD, NULL, pic_decode_pcd, NULL }
+    { PIC_FMT_PCD, NULL, pic_decode_pcd, NULL },
+    { PIC_FMT_TIF, NULL, pic_decode_tiff, NULL }
 };
 
 static const PicCodec *
@@ -424,28 +546,42 @@ pic_decode(const unsigned char *data, long n, int fmt,
     const PicCodec *c;
     int rc;
 
+    pic_fail_clear();
     if (data == NULL || w == NULL || h == NULL || rgba == NULL) {
+        pic_fail_set("The picture data could not be read.");
         return -1;
     }
     *rgba = NULL;
     *w = 0;
     *h = 0;
     if (n < 0) {
+        pic_fail_set("The picture data could not be read.");
         return -1;
     }
     c = codec_of(fmt);
     if (c == NULL) {
+        pic_fail_set("The name is not a picture.");
         return -1;
     }
     if (c->native != NULL) {
-        return c->native(data, n, w, h, rgba);
+        rc = c->native(data, n, w, h, rgba);
+        if (rc == 0) {
+            pic_fail_clear();
+        } else if (rc == -1 && g_fail[0] == '\0') {
+            pic_fail_set("The picture data could not be read.");
+        }
+        return rc;
     }
     if (c->magic == NULL || !c->magic(data, n)) {
+        pic_fail_set(header_why(fmt));
         return -1;
     }
-    rc = decode_stb(data, n, w, h, rgba);
+    rc = decode_stb(data, n, fmt, w, h, rgba);
     if (rc == 0 && c->adjust != NULL) {
         c->adjust(data, n, *rgba, *w, *h);
+    }
+    if (rc == 0) {
+        pic_fail_clear();
     }
     return rc;
 }

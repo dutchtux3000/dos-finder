@@ -53,7 +53,60 @@ GLYPH_PNGS := $(wildcard $(ROOT)/gfx/glyphs/*.png)
 # stb_image decodes stay in picload.c. A new native codec is one file here.
 PIC_CODEC_SRCS := \
 	src/picture/pic_pcx.c \
-	src/picture/pic_pcd.c
+	src/picture/pic_pcd.c \
+	src/picture/pic_tiff.c
+
+# libtiff 4.7.2, static, no tools. JPEG, old JPEG, WebP, Zstd, LZMA,
+# JBIG, LERC, PixarLog, and LogLuv are not compiled. Deflate is miniz
+# (third_party/libtiff/compat/zlib.h), not a second zlib.
+TIFF_DIR := $(ROOT)/third_party/libtiff/libtiff
+TIFF_COMPAT := $(ROOT)/third_party/libtiff/compat
+TIFF_SRCS := \
+	tif_aux.c \
+	tif_close.c \
+	tif_codec.c \
+	tif_color.c \
+	tif_compress.c \
+	tif_dir.c \
+	tif_dirinfo.c \
+	tif_dirread.c \
+	tif_dirwrite.c \
+	tif_dumpmode.c \
+	tif_error.c \
+	tif_extension.c \
+	tif_fax3.c \
+	tif_fax3sm.c \
+	tif_flush.c \
+	tif_getimage.c \
+	tif_hash_set.c \
+	tif_lzw.c \
+	tif_open.c \
+	tif_packbits.c \
+	tif_predict.c \
+	tif_print.c \
+	tif_read.c \
+	tif_strip.c \
+	tif_swab.c \
+	tif_tile.c \
+	tif_unix.c \
+	tif_version.c \
+	tif_warning.c \
+	tif_write.c \
+	tif_zip.c
+TIFF_LINUX_OBJS := $(patsubst %.c,$(ROOT)/build/linux/libtiff/%.o,$(TIFF_SRCS))
+TIFF_DOS_OBJS := $(patsubst %.c,$(ROOT)/build/dos/libtiff/%.o,$(TIFF_SRCS))
+TIFF_LINUX_A := $(ROOT)/build/linux/libtiff.a
+TIFF_DOS_A := $(ROOT)/build/dos/libtiff.a
+DJGPP_AR := $(ROOT)/tools/djgpp/bin/i586-pc-msdosdjgpp-ar
+DJGPP_RANLIB := $(ROOT)/tools/djgpp/bin/i586-pc-msdosdjgpp-ranlib
+TIFF_CFLAGS := $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11 \
+	-I$(TIFF_COMPAT) -I$(TIFF_DIR) -I$(ROOT)/third_party/zip \
+	-Wno-deprecated-declarations -Wno-unused-function \
+	-Wno-unused-parameter -Wno-sign-compare \
+	-Wno-unused-but-set-variable -Wno-cast-qual \
+	-Wno-discarded-qualifiers -Wno-cast-function-type \
+	-Wno-type-limits -Wno-missing-field-initializers \
+	-Wno-format
 
 APP_SRCS := \
 	src/app/main.c \
@@ -312,6 +365,39 @@ $(ROOT)/build/dos/picture/picload.o: src/picture/picload.c \
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(C11FLAGS) -MMD -MP -c $< -o $@
 
+# pic_tiff.c includes tiffio.h. The generic gnu89 rule must not see it.
+$(ROOT)/build/linux/picture/pic_tiff.o: src/picture/pic_tiff.c \
+		$(TIFF_DIR)/tiffio.h $(TIFF_COMPAT)/tiffconf.h
+	mkdir -p $(dir $@)
+	$(CC) $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11 -D__XWIN__ \
+		-I$(TIFF_COMPAT) -I$(TIFF_DIR) -MMD -MP -c $< -o $@
+
+$(ROOT)/build/dos/picture/pic_tiff.o: src/picture/pic_tiff.c \
+		$(TIFF_DIR)/tiffio.h $(TIFF_COMPAT)/tiffconf.h
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11 \
+		-I$(TIFF_COMPAT) -I$(TIFF_DIR) -MMD -MP -c $< -o $@
+
+$(TIFF_LINUX_OBJS): $(TIFF_COMPAT)/tif_config.h $(TIFF_COMPAT)/tiffconf.h \
+		$(TIFF_COMPAT)/zlib.h
+$(TIFF_DOS_OBJS): $(TIFF_COMPAT)/tif_config.h $(TIFF_COMPAT)/tiffconf.h \
+		$(TIFF_COMPAT)/zlib.h
+
+$(ROOT)/build/linux/libtiff/%.o: $(TIFF_DIR)/%.c
+	mkdir -p $(dir $@)
+	$(CC) $(TIFF_CFLAGS) -c $< -o $@
+
+$(ROOT)/build/dos/libtiff/%.o: $(TIFF_DIR)/%.c
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(TIFF_CFLAGS) -c $< -o $@
+
+$(TIFF_LINUX_A): $(TIFF_LINUX_OBJS)
+	$(AR) rcs $@ $(TIFF_LINUX_OBJS)
+
+$(TIFF_DOS_A): $(TIFF_DOS_OBJS)
+	$(DJGPP_AR) rcs $@ $(TIFF_DOS_OBJS)
+	$(DJGPP_RANLIB) $@
+
 $(ROOT)/build/linux/zip/zipio.o: src/zip/zipio.c src/zip/zipio.h \
 		$(ROOT)/third_party/zip/zip.h
 	mkdir -p $(dir $@)
@@ -375,13 +461,13 @@ $(WELCOME_DESK): $(WELCOME_SRC)
 	mkdir -p $(dir $@)
 	cp $(WELCOME_SRC) $@
 
-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(ZIP_LINUX_OBJS) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
+linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(ZIP_LINUX_OBJS) $(TIFF_LINUX_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) $(ZIP_LINUX_OBJS) \
-		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+		$(TIFF_LINUX_A) -L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(ZIP_DOS_OBJS) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
+dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(ZIP_DOS_OBJS) $(TIFF_DOS_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) $(ZIP_DOS_OBJS) \
-		-L$(MGRX)/lib/dj2 -lmgrx -lm
+		$(TIFF_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
 
 $(ROOT)/bin/install-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(INSTALL_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $@ $(INSTALL_LINUX_OBJS) \
@@ -444,14 +530,16 @@ test-kbd: $(KBDHOOK_H) bin
 		$(ROOT)/tests/kbd_dos.c $(ROOT)/src/platform/kbd_dos.c
 	$(ROOT)/scripts/run-kbd-test.sh
 
-test-picture: bin
+test-picture: bin $(TIFF_LINUX_A)
 	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
 		-Wstrict-prototypes -Werror=implicit-function-declaration \
 		-fno-common -O2 -I$(ROOT)/src -I$(ROOT)/third_party/stb \
+		-I$(TIFF_COMPAT) -I$(TIFF_DIR) \
 		-DPCD_EXAMPLE=\"$(ROOT)/docs/references/formats/example.pcd\" \
 		-o $(ROOT)/bin/picture_test \
 		$(ROOT)/tests/picture_test.c $(ROOT)/src/picture/picload.c \
-		$(addprefix $(ROOT)/,$(PIC_CODEC_SRCS))
+		$(addprefix $(ROOT)/,$(PIC_CODEC_SRCS)) \
+		$(TIFF_LINUX_A) -lm
 	$(ROOT)/bin/picture_test
 
 test-damage: bin

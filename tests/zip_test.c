@@ -1666,6 +1666,8 @@ test_picture_temp(void)
            "add ICON.PCX");
     expect(zip_add("C:/PICS.ZIP", NULL, "PHOTO.JPEG", "jpeg-bytes") == 0,
            "add PHOTO.JPEG");
+    expect(zip_add("C:/PICS.ZIP", NULL, "SCAN.TIFF", "tiff-bytes") == 0,
+           "add SCAN.TIFF");
     expect(slurp("C:/PICS.ZIP", &before, &nbefore) == 0, "read PICS.ZIP");
 
     temp[0] = 'x';
@@ -1712,6 +1714,15 @@ test_picture_temp(void)
     expect(spilled_in(temp, "A:/TEMP") == 0, "floppy TEMP is not used");
     expect(read_file(temp, text, (int)sizeof(text)) == 10
            && strcmp(text, "jpeg-bytes") == 0, "jpeg temp matches");
+    remove_logical(temp);
+    temp[0] = '\0';
+    expect(fs_zip_extract_temp("C:/PICS.ZIP/SCAN.TIFF", temp, (int)sizeof(temp))
+           == 0, "extract SCAN.TIFF");
+    expect(has_ext(temp, ".TIF") == 1 && has_ext(temp, ".TIFF") == 0
+           && spilled_in(temp, "C:/TEMP"),
+           "tiff temp is .TIF");
+    expect(read_file(temp, text, (int)sizeof(text)) == 10
+           && strcmp(text, "tiff-bytes") == 0, "tiff temp matches");
     remove_logical(temp);
 
     make_dir("D:/TEMP");

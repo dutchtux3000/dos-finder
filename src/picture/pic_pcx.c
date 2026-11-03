@@ -19,6 +19,13 @@ u16le(const unsigned char *p)
 }
 
 static int
+pcx_fail(const char *why)
+{
+    pic_fail_set(why);
+    return -1;
+}
+
+static int
 edge_ok(int w, int h)
 {
     if (w <= 0 || h <= 0 || w > PIC_MAX_EDGE || h > PIC_MAX_EDGE) {
@@ -68,7 +75,7 @@ pic_decode_pcx(const unsigned char *data, long n, int *w, int *h,
     PcxRle rle;
 
     if (n < 128 || data[0] != 0x0A || data[2] != 1) {
-        return -1;
+        return pcx_fail("It does not start with a PCX header.");
     }
     bpp = data[3];
     xmin = u16le(data + 4);
@@ -78,7 +85,7 @@ pic_decode_pcx(const unsigned char *data, long n, int *w, int *h,
     planes = data[65];
     bpl = u16le(data + 66);
     if (xmax < xmin || ymax < ymin || bpl <= 0) {
-        return -1;
+        return pcx_fail("The PCX header is damaged.");
     }
     width = xmax - xmin + 1;
     height = ymax - ymin + 1;
@@ -98,22 +105,22 @@ pic_decode_pcx(const unsigned char *data, long n, int *w, int *h,
         kind = 24;
         need = width;
     } else {
-        return -1;
+        return pcx_fail("This PCX encoding is not supported.");
     }
     if (bpl < need || bpl > PIC_MAX_EDGE) {
-        return -1;
+        return pcx_fail("The PCX header is damaged.");
     }
     limit = n;
     pal256 = NULL;
     if (kind == 8) {
         if (n < 128 + 769 || data[n - 769] != 0x0C) {
-            return -1;
+            return pcx_fail("The PCX palette is missing.");
         }
         pal256 = data + (n - 768);
         limit = n - 769;
     }
     if (limit < 128) {
-        return -1;
+        return pcx_fail("The PCX data is damaged.");
     }
     rowbytes = (long)bpl * (long)planes;
     row = (unsigned char *)malloc((size_t)rowbytes);
@@ -136,7 +143,7 @@ pic_decode_pcx(const unsigned char *data, long n, int *w, int *h,
                 if (!rle_byte(&rle, &sample)) {
                     free(row);
                     pic_block_free(pixels);
-                    return -1;
+                    return pcx_fail("The PCX data is damaged.");
                 }
                 row[p * bpl + x] = sample;
             }

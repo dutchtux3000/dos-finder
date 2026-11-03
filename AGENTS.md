@@ -53,7 +53,7 @@ Drive Finder or the UI gallery only when the user asks. Use `make test-*` to che
 
 Application sources are `-std=gnu89`. No `//` comments, mixed declarations, `for (int ...)`, `stdbool.h`, or VLAs. Booleans are `FINDER_TRUE` / `FINDER_FALSE` in `src/app/types.h`. DJGPP `<dos.h>` already defines `TRUE` / `FALSE`.
 
-Two units are C11 on purpose. `src/picture/picload.c` includes `third_party/stb/stb_image.h`. `src/zip/zipio.c` and `third_party/zip/` build with `-std=gnu11 -DZIP_HAVE_SYMLINK=0`. gnu89 files leave those headers alone. The zip recipe passes `-include unistd.h` because symlink support is off and the vendored file would otherwise call `ftruncate` undeclared. Leave `third_party/zip/` unchanged for that.
+These units are C11 on purpose. `src/picture/picload.c` includes `third_party/stb/stb_image.h`. `src/picture/pic_tiff.c` includes `tiffio.h`. The vendored libtiff objects in `third_party/libtiff/libtiff` build `-std=gnu11` into `build/*/libtiff.a`. `src/zip/zipio.c` and `third_party/zip/` build with `-std=gnu11 -DZIP_HAVE_SYMLINK=0`. gnu89 files leave those headers alone. The zip recipe passes `-include unistd.h` because symlink support is off and the vendored file would otherwise call `ftruncate` undeclared. Leave `third_party/zip/` unchanged for that.
 
 A native picture codec is a `PIC_IMAGE_EXTS` row in `src/picture/picext.h`, a `g_codec` row in `picload.c`, and a file named in `PIC_CODEC_SRCS`.
 
@@ -88,7 +88,7 @@ On DOS, `FindNext` is one global search. `dir_names_load` in `src/fs/ops.c` read
 
 ## Product constraints
 
-Homage is chrome and metrics. Leave Apple ROM fonts, `ICN#` icons, and trademarks in `docs/references/ui/` as references. Icon credits stay in the README License section. Application source is MIT (`LICENSE`). MGRX, DJGPP libc, CWSDPMI, `third_party/zip`, and `third_party/stb` keep their own licenses. The About window shows `LICENSE` from `g_license_text`, so a license edit needs a rebuild.
+Homage is chrome and metrics. Leave Apple ROM fonts, `ICN#` icons, and trademarks in `docs/references/ui/` as references. Icon credits stay in the README License section. Application source is MIT (`LICENSE`). MGRX, DJGPP libc, CWSDPMI, `third_party/zip`, `third_party/stb`, and `third_party/libtiff` keep their own licenses. The About window shows `LICENSE` from `g_license_text`, so a license edit needs a rebuild.
 
 `TODO.md` is the backlog. Implement the item the user names.
 

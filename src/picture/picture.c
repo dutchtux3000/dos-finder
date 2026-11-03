@@ -285,19 +285,55 @@ picture_file(const Picture *p)
     return p->path;
 }
 
+/* Headline, then one sentence on the next line. */
+static void
+alert_line(const char *head, const char *why)
+{
+    char msg[UI_MSG_N];
+    int i, n;
+
+    n = 0;
+    if (head != NULL) {
+        for (i = 0; head[i] != '\0' && n < UI_MSG_N - 2; i++) {
+            msg[n++] = head[i];
+        }
+    }
+    if (why != NULL && why[0] != '\0' && n < UI_MSG_N - 1) {
+        msg[n++] = '\n';
+        for (i = 0; why[i] != '\0' && n < UI_MSG_N - 1; i++) {
+            msg[n++] = why[i];
+        }
+    }
+    msg[n] = '\0';
+    ui_error(msg);
+}
+
 static void
 alert_err(int err)
 {
+    const char *why;
+
+    why = pic_fail_text();
+    if (why == NULL) {
+        why = "";
+    }
     if (err == 1) {
         ui_error("The item could not be found.");
     } else if (err == 2) {
-        ui_error("There is not enough memory.");
+        if (why[0] != '\0') {
+            alert_line("There is not enough memory.", why);
+        } else {
+            ui_error("There is not enough memory.");
+        }
     } else if (err == 5) {
         ui_error("This picture has too many colors for a 256-color screen.");
     } else if (err == 4) {
         ui_error(fs_err_text(FS_ERR_SANDBOX));
     } else {
-        ui_error("This file is not a picture of that type.");
+        if (why[0] == '\0') {
+            why = "The picture data could not be read.";
+        }
+        alert_line("This file is not a picture of that type.", why);
     }
 }
 
@@ -445,6 +481,7 @@ load_picture(const char *logical, Picture **out)
     size_t got;
 
     *out = NULL;
+    pic_fail_clear();
     e = plat_host_path(logical, host, (int)sizeof(host));
     if (e != 0) {
         return (e == PLAT_ERR_SANDBOX) ? 4 : 1;
@@ -453,24 +490,32 @@ load_picture(const char *logical, Picture **out)
         return 1;
     }
     if ((st.st_mode & S_IFMT) != S_IFREG) {
+        pic_fail_set("It is not a file.");
         return 3;
     }
     if (st.st_size <= 0) {
+        pic_fail_set("The file is empty.");
         return 3;
     }
     /* Do not refuse from physical memory left. A closed picture has
      * already returned its pages, and malloc keeps a block that free
      * does not give back. Allocation failure is the out-of-memory case. */
     if (st.st_size > 32L * 1024L * 1024L) {
+        pic_fail_set("The file is larger than 32 MB.");
         return 2;
     }
     fmt = pic_fmt_from_name(logical);
     if (fmt == 0) {
+        pic_fail_set("The name is not a picture.");
         return 3;
     }
     fp = fopen(host, "rb");
     if (fp == NULL) {
-        return (errno == ENOENT) ? 1 : 3;
+        if (errno == ENOENT) {
+            return 1;
+        }
+        pic_fail_set("The file could not be opened.");
+        return 3;
     }
     raw = (unsigned char *)pic_block_alloc((unsigned long)st.st_size);
     if (raw == NULL) {
@@ -481,6 +526,7 @@ load_picture(const char *logical, Picture **out)
     fclose(fp);
     if (got != (size_t)st.st_size) {
         pic_block_free(raw);
+        pic_fail_set("The file could not be read.");
         return 3;
     }
     rgba = NULL;
@@ -1252,6 +1298,7 @@ picture_rebind(void)
     unsigned born;
     char path[UI_PATH_N];
     char spill[UI_PATH_N];
+    char told_why[96];
     const char *load_from;
 
     /* The mode reset already dropped the writable picture cells. */
@@ -1283,6 +1330,7 @@ picture_rebind(void)
     }
     told = 0;
     err = 0;
+    told_why[0] = '\0';
     ui_cursor_begin_wait();
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         w = &ui->windows[i];
@@ -1312,6 +1360,8 @@ picture_rebind(void)
             ui_window_destroy(i);
             if (!told) {
                 told = err != 0 ? err : 2;
+                strncpy(told_why, pic_fail_text(), sizeof(told_why) - 1);
+                told_why[sizeof(told_why) - 1] = '\0';
             }
             continue;
         }
@@ -1327,6 +1377,7 @@ picture_rebind(void)
     }
     ui_cursor_end_wait();
     if (told && ui->back != NULL) {
+        pic_fail_set(told_why);
         alert_err(told);
     }
     ui_mark_dirty();

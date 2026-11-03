@@ -11,10 +11,17 @@
  * picture cannot be stored. *rgba is w*h*4 bytes, straight alpha,
  * from pic_block_alloc. Free it with pic_rgba_free. GIF is the first
  * frame. TGA is true-color, gray, or color-mapped, plain or RLE.
+ * PIC is Softimage PIC: 8-bit channels, uncompressed or RLE.
  * PCD is Kodak Photo CD base. Stored pixels are 768x512.
- * The orientation byte may turn that to 512x768, or 180 degrees. */
+ * The orientation byte may turn that to 512x768, or 180 degrees.
+ * TIF and TIFF are the first image, drawn upright.
+ * After -1, pic_fail_text is one sentence saying why. After 0 or
+ * -2 it is empty, unless -2 also stored a sentence. */
 int  pic_decode(const unsigned char *data, long n, int fmt,
                 int *w, int *h, unsigned char **rgba);
+void pic_fail_clear(void);
+void pic_fail_set(const char *text);
+const char *pic_fail_text(void);
 void pic_rgba_free(unsigned char *rgba);
 
 /* Picture bytes. On DOS a large block is its own DPMI allocation, so

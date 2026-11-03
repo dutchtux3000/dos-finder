@@ -14,6 +14,9 @@
 #define PIC_FMT_GIF  5
 #define PIC_FMT_TGA  6
 #define PIC_FMT_PCD  7
+#define PIC_FMT_TIF  8
+/* Softimage PIC. The PIC_FMT_ prefix is the picture-format id. */
+#define PIC_FMT_PIC  9
 
 #define PIC_IMAGE_EXTS(X) \
     X(".BMP",  PIC_FMT_BMP) \
@@ -23,6 +26,9 @@
     X(".PNG",  PIC_FMT_PNG) \
     X(".GIF",  PIC_FMT_GIF) \
     X(".TGA",  PIC_FMT_TGA) \
-    X(".PCD",  PIC_FMT_PCD)
+    X(".PCD",  PIC_FMT_PCD) \
+    X(".TIF",  PIC_FMT_TIF) \
+    X(".TIFF", PIC_FMT_TIF) \
+    X(".PIC",  PIC_FMT_PIC)
 
 #endif
