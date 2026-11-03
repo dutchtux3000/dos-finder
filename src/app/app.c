@@ -1533,6 +1533,8 @@ app_sync_menus(void)
                 } else if (vm->items[j].command >= CMD_VIEW_NAME
                            && vm->items[j].command <= CMD_VIEW_DATE) {
                     vm->items[j].disabled = (m == NULL);
+                } else if (vm->items[j].command == CMD_REFRESH) {
+                    vm->items[j].disabled = (m == NULL && !desk_is_front());
                 }
             }
         } else if (strcmp(vm->title, "Edit") == 0) {

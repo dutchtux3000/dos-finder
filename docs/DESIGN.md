@@ -1037,8 +1037,9 @@ No screenshot exists. Homage to System 6/7 list view in 1-bit chrome, using the 
 | by Size | list view, sort Size |
 | by Kind | list view, sort Kind |
 | by Date | list view, sort Date |
+| Refresh | F5, and also Ctrl+R. Reloads the front folder window (any path, including a zip or a drive). When the desktop is front, reloads the desktop. Disabled when Info, Settings, or the license window is front. |
 
-The checked item is the frontmost folder window’s mode/sort. Desktop frontmost: by Icon checked; list items disabled.
+The checked item is the frontmost folder window’s mode/sort. Desktop frontmost: by Icon checked; list items disabled. Refresh stays enabled on the desktop.
 
 ### Keyboard icon walking
 
@@ -1063,6 +1064,8 @@ Clicking the desktop (not an icon) focuses the desktop (`active_win = -1`) witho
 | Enter or Ctrl+O | Open the **primary** selected item (last clicked or last arrowed). If several folders are selected, open each until the window cap; extra → Alert “Too many windows to open.” Multiple documents: open the primary only in v1. |
 | Esc | **Clear selection.** Does not close the window. |
 | Delete | Same as File → Delete if selection nonempty (Confirm). |
+| F2 | File → Rename… One selected file or folder. |
+| F5 or Ctrl+R | Reload the front folder window. When the desktop is front, reload the desktop. Info, Settings, and the license window beep. |
 | Ctrl+X | Cut the selected files and folders. The next Paste moves them, then the cut is spent. |
 | Ctrl+C | Copy the selected files and folders. Paste can repeat. |
 | Ctrl+V | Paste into this folder, or into the Desktop folder when the desktop is front. |
@@ -1080,7 +1083,8 @@ All ops go through `src/fs/ops.c`. They never call `system("copy …")`.
 | New Folder | `mkdir` via `plat_mkdir` | Prompt for an 8.3 name, prefilled with `NEWFOLDR` and selected. Cancel or an empty name creates nothing. An existing name Alerts and does not pick a numbered substitute. Select the new icon. |
 | Open | see Open policy | PR11: selected folder/volume only. SFGetFile is PR13. |
 | Duplicate | same-dir copy | Algorithm below. |
-| Rename | `rename` same directory | File → Rename… (Ctrl+R). One item. Prompt, 8.3. No overwrite. |
+| Rename | `rename` same directory | File → Rename… (F2). One item. Prompt, 8.3. No overwrite. |
+| Refresh | reload that window | View → Refresh (F5 or Ctrl+R). The front folder window, whichever path it shows, or the desktop when the desktop is front. Names that are still there stay selected. |
 | Copy | recursive | **Drag** onto a folder window / volume / folder icon, File → Copy To…, **or** Edit → Copy then Paste. |
 | Move | `rename` if same volume; else copy+delete | Drag inside one volume, File → Move To…, **or** Edit → Cut then Paste (one Paste). Dragging an entry out of a zip copies it. Move To… and Cut then Paste still move it out. A drag inside the same zip still moves. |
 | Extract | new folder named from the zip | File → Extract, under Open. Disabled unless a `.ZIP` file is selected. Folder name is the zip name without `.ZIP`. Every entry goes in that folder. The zip file stays. A writable disk writes beside the zip. A CD-ROM or other read-only folder asks for a folder first. Cancel writes nothing. A read-only choice asks again. |
@@ -1272,7 +1276,7 @@ live in the Desktop folder next to the program.
 - **Get Info** (Ctrl+I) shows the size, the
   dates, and the DOS attributes.
 - **Duplicate** (Ctrl+D) copies the selection.
-- **Rename** (Ctrl+R) asks for a new 8.3 name.
+- **Rename** (F2) asks for a new 8.3 name.
 - The Delete key deletes after you confirm.
 
 ## Edit
@@ -1290,6 +1294,8 @@ Ctrl+V.
 - **by Icon** shows icons.
 - **by Name**, **by Size**, **by Kind**, or
   **by Date** shows a sorted list.
+- **Refresh** (F5 or Ctrl+R) reloads the
+  front folder window or the desktop.
 
 ## Saving
 
@@ -1376,7 +1382,7 @@ Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 | Get Privileges | | **omitted** (not a Mac privilege model) |
 | Get Info | Ctrl+I | modeless Info window: icon, name, Kind, Size, Where, Created, Modified, and File attributes (Read only, Hidden, System, Archive) |
 | Duplicate | Ctrl+D | implemented |
-| Rename… | Ctrl+R | implemented (prompt; one item; 8.3). Extra vs Mac |
+| Rename… | F2 | implemented (prompt; one item; 8.3). Extra vs Mac |
 | separator | | |
 | Page Setup… | | **omitted** |
 | Print Catalog… | | **omitted** |
@@ -1419,6 +1425,7 @@ Editor File menu: New (untitled), Open, Close, Save, Save As, Revert, separator,
 | by Size | | list view, sort Size |
 | by Kind | | list view, sort Kind |
 | by Date | | list view, sort Date |
+| Refresh | F5, also Ctrl+R | reloads the front folder window, or the desktop when that is front |
 
 ### Special
 

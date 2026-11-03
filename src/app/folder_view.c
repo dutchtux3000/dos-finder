@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
@@ -1157,6 +1158,187 @@ app_refresh_folders(void)
         }
     }
     ui_mark_dirty();
+}
+
+static void
+copy_label(char *dst, const char *src)
+{
+    strncpy(dst, src, 31);
+    dst[31] = '\0';
+}
+
+static int
+count_sel(const FolderModel *m)
+{
+    int i, n;
+
+    n = 0;
+    for (i = 0; i < m->n; i++) {
+        if (m->ents[i].selected) {
+            n++;
+        }
+    }
+    return n;
+}
+
+/* Names that are still in the folder stay selected. A name that
+ * disappeared is dropped. The primary follows its old name. */
+static void
+restore_sel(FolderModel *m, const char *names, int nnames,
+            const char *primary, const char *anchor)
+{
+    int i, s;
+    const char *nm;
+
+    for (i = 0; i < m->n; i++) {
+        m->ents[i].selected = 0;
+    }
+    for (s = 0; s < nnames; s++) {
+        nm = names + s * 32;
+        for (i = 0; i < m->n; i++) {
+            if (plat_pathcasecmp(m->ents[i].label, nm) == 0) {
+                m->ents[i].selected = 1;
+                break;
+            }
+        }
+    }
+    m->primary = -1;
+    m->anchor = -1;
+    if (primary != NULL && primary[0] != '\0') {
+        for (i = 0; i < m->n; i++) {
+            if (plat_pathcasecmp(m->ents[i].label, primary) == 0) {
+                m->primary = i;
+                m->ents[i].selected = 1;
+                break;
+            }
+        }
+    }
+    if (anchor != NULL && anchor[0] != '\0') {
+        for (i = 0; i < m->n; i++) {
+            if (plat_pathcasecmp(m->ents[i].label, anchor) == 0) {
+                m->anchor = i;
+                break;
+            }
+        }
+    }
+    if (m->primary < 0) {
+        for (i = 0; i < m->n; i++) {
+            if (m->ents[i].selected) {
+                m->primary = i;
+                break;
+            }
+        }
+    }
+    if (m->anchor < 0) {
+        m->anchor = m->primary;
+    }
+}
+
+static void
+clamp_folder_scroll(UiWindow *w, FolderModel *m)
+{
+    int cx, cy, cw, ch;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    if (m->view == 0) {
+        int cols;
+
+        fs_model_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
+        cols = (cw - 16) / UI_ICON_GRID_W;
+        if (cols < 1) {
+            cols = 1;
+        }
+        w->content_w = 16 + UI_ICON_GRID_W * cols;
+        w->content_h = 16 + ((m->n + cols - 1) / cols) * UI_ICON_GRID_H + 16;
+    } else {
+        w->content_w = cw;
+        w->content_h = UI_LIST_HEADER_H + m->n * UI_LIST_ROW_H + 8;
+    }
+    clamp_scroll(w, cw, ch);
+}
+
+void
+app_refresh_front(void)
+{
+    UiState *ui;
+    UiWindow *w;
+    FolderModel *m;
+    char *names;
+    char primary[32];
+    char anchor[32];
+    char desk[FS_PATH_N];
+    int nsel, i, err, kept;
+
+    ui = ui_get();
+    if (ui->active_win < 0) {
+        ui_cursor_begin_wait();
+        fs_refresh_volumes();
+        desktop_rebuild();
+        ui_frame();
+        ui_cursor_end_wait();
+        return;
+    }
+    w = NULL;
+    if (ui->active_win < UI_MAX_WINDOWS) {
+        w = &ui->windows[ui->active_win];
+    }
+    if (w == NULL || !w->in_use || w->kind != UI_WK_FOLDER
+        || w->model == NULL) {
+        plat_beep();
+        return;
+    }
+    m = (FolderModel *)w->model;
+    nsel = count_sel(m);
+    names = NULL;
+    if (nsel > 0) {
+        names = (char *)malloc((size_t)nsel * 32);
+    }
+    kept = 0;
+    primary[0] = '\0';
+    anchor[0] = '\0';
+    if (m->primary >= 0 && m->primary < m->n) {
+        copy_label(primary, m->ents[m->primary].label);
+    }
+    if (m->anchor >= 0 && m->anchor < m->n) {
+        copy_label(anchor, m->ents[m->anchor].label);
+    }
+    if (names != NULL) {
+        for (i = 0; i < m->n && kept < nsel; i++) {
+            if (!m->ents[i].selected) {
+                continue;
+            }
+            copy_label(names + kept * 32, m->ents[i].label);
+            kept++;
+        }
+    }
+    ui_cursor_begin_wait();
+    fs_refresh_volumes();
+    err = fs_model_reload(m);
+    restore_sel(m, names, kept, primary, anchor);
+    if (names != NULL) {
+        free(names);
+    }
+    apply_info(w, m);
+    if (m->view == 1) {
+        app_list_reveal();
+    } else {
+        app_icon_reveal();
+    }
+    clamp_folder_scroll(w, m);
+    if (fs_volume_is_removable(fs_volume_of(m->path))) {
+        app_refresh_volume_chrome(m->path);
+    } else if (fs_desktop_path(desk, (int)sizeof(desk)) == 0
+               && plat_pathcasecmp(m->path, desk) == 0) {
+        desktop_rebuild();
+    }
+    ui_invalidate_window(w);
+    ui_frame();
+    ui_cursor_end_wait();
+    if (err != 0 && err != FS_ERR_TOOMANY) {
+        ui_error(fs_err_text(err));
+    } else if (m->truncated) {
+        ui_alert(fs_err_text(FS_ERR_TOOMANY));
+    }
 }
 
 void

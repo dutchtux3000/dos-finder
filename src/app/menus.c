@@ -259,7 +259,7 @@ menus_build_finder(void)
     add_sep(m);
     add_item(m, "Get Info", GrKey_Control_I, 'I', 0, CMD_GET_INFO);
     add_item(m, "Duplicate", GrKey_Control_D, 'D', 0, CMD_DUPLICATE);
-    add_item(m, "Rename...", GrKey_Control_R, 'R', 0, CMD_RENAME);
+    add_item(m, "Rename...", GrKey_F2, 0, 0, CMD_RENAME);
     add_sep(m);
     add_item(m, "Copy To...", 0, 0, 0, CMD_COPY_TO);
     add_item(m, "Move To...", 0, 0, 0, CMD_MOVE_TO);
@@ -284,6 +284,8 @@ menus_build_finder(void)
     add_item(m, "by Size", 0, 0, 1, CMD_VIEW_SIZE);
     add_item(m, "by Kind", 0, 0, 1, CMD_VIEW_KIND);
     add_item(m, "by Date", 0, 0, 1, CMD_VIEW_DATE);
+    add_sep(m);
+    add_item(m, "Refresh", GrKey_F5, 0, 0, CMD_REFRESH);
 
     add_window_menu();
 
@@ -505,7 +507,9 @@ menus_shortcut_command(int key)
     case GrKey_Control_W: return CMD_CLOSE;
     case GrKey_Control_I: return CMD_GET_INFO;
     case GrKey_Control_D: return CMD_DUPLICATE;
-    case GrKey_Control_R: return CMD_RENAME;
+    case GrKey_F2: return CMD_RENAME;
+    case GrKey_F5:
+    case GrKey_Control_R: return CMD_REFRESH;
     case GrKey_Control_Q: return CMD_QUIT;
     case GrKey_Control_A: return CMD_SELECT_ALL;
     case GrKey_Control_X: return CMD_CUT;
@@ -642,6 +646,9 @@ menus_handle_command(int cmd)
         break;
     case CMD_RENAME:
         app_rename_sel();
+        break;
+    case CMD_REFRESH:
+        app_refresh_front();
         break;
     case CMD_QUIT:
         app_request_quit();

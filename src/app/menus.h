@@ -46,6 +46,7 @@ enum {
     CMD_PIC_NEXT,
     CMD_EXTRACT,
     CMD_COMPRESS,
+    CMD_REFRESH,
     /* A Window row is CMD_WINDOW_BASE plus that window's slot. */
     CMD_WINDOW_BASE
 };

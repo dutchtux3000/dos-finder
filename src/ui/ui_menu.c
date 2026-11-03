@@ -45,6 +45,15 @@ format_shortcut(const UiMenuItem *it, char *s, int n)
         strcpy(s, "Del");
         return;
     }
+    /* F1 through F10 are one run of codes. F11 and F12 are not. */
+    if (it->shortcut >= GrKey_F1 && it->shortcut <= GrKey_F10) {
+        sprintf(s, "F%d", (it->shortcut - GrKey_F1) + 1);
+        return;
+    }
+    if (it->shortcut == GrKey_F11 || it->shortcut == GrKey_F12) {
+        sprintf(s, "F%d", it->shortcut == GrKey_F11 ? 11 : 12);
+        return;
+    }
     if (n < 12) {
         return;
     }

@@ -66,7 +66,7 @@ live in the Desktop folder next to the program.
 - **Get Info** (Ctrl+I) shows the size, the
   dates, and the DOS attributes.
 - **Duplicate** (Ctrl+D) copies the selection.
-- **Rename** (Ctrl+R) asks for a new 8.3 name.
+- **Rename** (F2) asks for a new 8.3 name.
 - The Delete key deletes after you confirm.
 
 ## Edit
@@ -84,6 +84,8 @@ Ctrl+V.
 - **by Icon** shows icons.
 - **by Name**, **by Size**, **by Kind**, or
   **by Date** shows a sorted list.
+- **Refresh** (F5 or Ctrl+R) reloads the
+  front folder window or the desktop.
 
 ## Saving
 

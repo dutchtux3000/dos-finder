@@ -28,6 +28,8 @@ int  app_icon_page_items(void);
 void app_icon_scroll_items(int old_idx, int new_idx);
 void app_open_entry(FolderModel *m, int idx);
 void app_refresh_folders(void);
+/* Reload the front folder window, or the desktop when that is front. */
+void app_refresh_front(void);
 void app_open_desk_icon(int idx);
 void app_handle_key(GrEvent *ev);
 void app_new_folder(void);
