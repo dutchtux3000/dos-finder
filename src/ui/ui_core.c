@@ -10,6 +10,9 @@
 static UiState g_ui;
 static int g_dblclick_ms = 500;
 static int g_live_drag;
+/* On until prefs load, so a program that never reads FINDER.INI keeps
+ * the content moving with the thumb. */
+static int g_live_scroll = 1;
 static UiDamageList g_dmg;
 /* XOR outline on the screen. The backbuffer stays the real picture. */
 static int g_ol_want;
@@ -53,6 +56,18 @@ int
 ui_live_drag(void)
 {
     return g_live_drag;
+}
+
+void
+ui_set_live_scroll(int on)
+{
+    g_live_scroll = on ? 1 : 0;
+}
+
+int
+ui_live_scroll(void)
+{
+    return g_live_scroll;
 }
 
 /* Invert one rectangle of the window frame. A second call restores it. */
@@ -903,7 +918,7 @@ handle_mouse_up(int mx, int my)
         return;
     }
     if (g_ui.tracking == UI_TRACK_SCROLL_V || g_ui.tracking == UI_TRACK_SCROLL_H) {
-        g_ui.tracking = UI_TRACK_NONE;
+        ui_scroll_release();
         return;
     }
     if (g_ui.tracking == UI_TRACK_DRAG_ICON) {

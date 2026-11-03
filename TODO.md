@@ -492,9 +492,9 @@ Open items are listed first. Done items are under the Done heading, in the same 
 ### Settings window
 
 - [ ] **Split Finder Settings into four pages.** The window
-      (`src/app/settings.c`, 512×392) stacks three framed
-      groups: Screen, Mouse, and Desktop. Replace that
-      stack with the layout below. The title bar is the
+      (`src/app/settings.c`, 512×432) stacks four framed
+      groups: Screen, Mouse, Desktop, and Performance.
+      Replace that stack with the layout below. The title bar is the
       normal one. The title text is Settings. The close
       box stays the normal close box. The menu item
       stays Settings…. Widen the window by the icon
@@ -549,16 +549,18 @@ Open items are listed first. Done items are under the Done heading, in the same 
       OK, Cancel, and Apply. The ring still starts on
       OK.
 
-      General is the current Desktop group. Color
-      swatches, pattern swatches, the preview square,
-      Show seconds, and Show window while dragging move
-      here and keep their behavior. Show seconds and
-      Show window while dragging still apply
+      General is the current Desktop group. The
+      Performance group moves onto this page instead of
+      keeping a page of its own. Color swatches, pattern
+      swatches, the preview square, and Show seconds
+      move here. Under those sit Show window while
+      dragging and Show contents while scrolling. Show
+      seconds and both checkboxes still apply
       immediately, and Cancel, the close box, and Esc
       still put the saved choice back. The swap-file
       checkbox and Remember open windows, when those
-      items are built, go on this page after Show
-      window while dragging.
+      items are built, go on General after Show window
+      while dragging.
 
       Screen keeps the Resolution and Colors pulldowns,
       listing only the modes the machine has.
@@ -806,7 +808,7 @@ Open items are listed first. Done items are under the Done heading, in the same 
       outline and moves the window when the button is released. The
       window stays where it was during the drag. The grow box uses
       the same outline and changes the size on release. Finder
-      Settings, in the Desktop group: **Show window while dragging**
+      Settings, in the Performance group: **Show window while dragging**
       restores the old behavior and moves or resizes the window every
       frame. That box starts unchecked. `FINDER.INI` `livedrag` is 1
       for the live window and 0 for the outline. The checkbox takes
@@ -1437,7 +1439,8 @@ Open items are listed first. Done items are under the Done heading, in the same 
       in that field.
       Finder Settings walks Resolution, Colors, Speed,
       Double-click, the color row, the pattern row, Show
-      seconds, Show window while dragging, OK, Cancel, and Apply.
+      seconds, Show window while dragging, Show contents
+      while scrolling, OK, Cancel, and Apply.
       The Test square is mouse only. Tab and Ctrl+I are both
       key code 0x09, so Get Info runs only when Ctrl is held.
       Tab and Shift+Tab move the ring. The window opens on OK.

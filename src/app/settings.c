@@ -9,11 +9,11 @@
 #include "platform/plat.h"
 #include "ui/finderui.h"
 
-/* Three framed groups, titles on the top edge like File attributes.
+/* Four framed groups, titles on the top edge like File attributes.
  * Screen: resolution and color pulldowns (the Open/Save folder button).
  * Mouse: sliders, with a square double-click test beside them.
- * Desktop: swatches, a square preview with a menu-bar strip, Show seconds,
- * and Show window while dragging.
+ * Desktop: swatches, a square preview with a menu-bar strip, Show seconds.
+ * Performance: Show window while dragging, and Show contents while scrolling.
  * Tab walks those controls. The Test square is mouse only.
  * The ring starts on OK.
  */
@@ -23,6 +23,7 @@
 #define SET_SCREEN_H 48
 #define SET_MOUSE_H  88
 #define SET_DESK_H   128
+#define SET_PERF_H   64
 #define SET_LBL      104
 #define SET_POP_W    144
 #define SET_POP_ROW  16
@@ -38,7 +39,8 @@
 #define SET_BOX      12
 #define SET_SLIDER_N 8
 #define SET_SWATCH   68
-#define SET_DRAG_LBL "Show window while dragging"
+#define SET_DRAG_LBL   "Show window while dragging"
+#define SET_SCROLL_LBL "Show contents while scrolling"
 
 enum {
     HIT_NONE = 0,
@@ -51,6 +53,7 @@ enum {
     HIT_PAT,
     HIT_SECONDS,
     HIT_DRAG,
+    HIT_SCROLL,
     HIT_CANCEL,
     HIT_APPLY,
     HIT_OK
@@ -82,7 +85,7 @@ static int g_focus = HIT_OK;
 /* On-screen order. The buttons run OK, Cancel, Apply from the left. */
 static const int k_chain[] = {
     HIT_RES, HIT_BPP, HIT_SPEED, HIT_DBL,
-    HIT_COLOR, HIT_PAT, HIT_SECONDS, HIT_DRAG,
+    HIT_COLOR, HIT_PAT, HIT_SECONDS, HIT_DRAG, HIT_SCROLL,
     HIT_OK, HIT_CANCEL, HIT_APPLY
 };
 #define CHAIN_N ((int)(sizeof(k_chain) / sizeof(k_chain[0])))
@@ -90,7 +93,7 @@ static const int k_chain[] = {
 typedef struct {
     int cx, cy, cw, ch;
     int gx, gw;
-    int screen_y, mouse_y, desk_y;
+    int screen_y, mouse_y, desk_y, perf_y;
     int res_x, res_y, bpp_x, bpp_y;
     int slow_x, speed_x, speed_y, dbl_y;
     int fast_x, ms_x, test_x, test_y;
@@ -98,6 +101,7 @@ typedef struct {
     int prev_x, prev_y;
     int sec_x, sec_y;
     int drag_x, drag_y;
+    int live_x, live_y;
 } SetLay;
 
 static void close_settings(UiWindow *w);
@@ -308,8 +312,11 @@ set_lay(const UiWindow *w, SetLay *L)
     if (L->sec_y < L->prev_y + SET_PREV + 6) {
         L->sec_y = L->prev_y + SET_PREV + 6;
     }
-    L->drag_x = L->sec_x + SET_BOX + 8 + ui_text_width("Show seconds") + 24;
-    L->drag_y = L->sec_y;
+    L->perf_y = L->desk_y + SET_DESK_H + SET_GAP;
+    L->drag_x = L->gx + SET_IN;
+    L->drag_y = L->perf_y + 16;
+    L->live_x = L->drag_x;
+    L->live_y = L->drag_y + 22;
 }
 
 static void
@@ -455,6 +462,10 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
     lw = ui_text_width(SET_DRAG_LBL);
     if (ui_in_rect(mx, my, L.drag_x, L.drag_y, SET_BOX + 8 + lw, 16)) {
         return HIT_DRAG;
+    }
+    lw = ui_text_width(SET_SCROLL_LBL);
+    if (ui_in_rect(mx, my, L.live_x, L.live_y, SET_BOX + 8 + lw, 16)) {
+        return HIT_SCROLL;
     }
     bw = UI_BTN_W;
     bh = UI_BTN_H;
@@ -645,6 +656,7 @@ draw_settings(UiWindow *w)
     draw_group(L.gx, L.screen_y, L.gw, SET_SCREEN_H, "Screen");
     draw_group(L.gx, L.mouse_y, L.gw, SET_MOUSE_H, "Mouse");
     draw_group(L.gx, L.desk_y, L.gw, SET_DESK_H, "Desktop");
+    draw_group(L.gx, L.perf_y, L.gw, SET_PERF_H, "Performance");
 
     ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.res_y + 6,
                  "Resolution", GrBlack(), GrWhite());
@@ -718,6 +730,11 @@ draw_settings(UiWindow *w)
         draw_focus_ring(L.drag_x, L.drag_y + 1, SET_BOX, SET_BOX);
     }
     ui_text(L.drag_x + SET_BOX + 8, L.drag_y, SET_DRAG_LBL, GrBlack(), GrWhite());
+    draw_check(L.live_x, L.live_y + 1, g_draft.livescroll);
+    if (g_focus == HIT_SCROLL) {
+        draw_focus_ring(L.live_x, L.live_y + 1, SET_BOX, SET_BOX);
+    }
+    ui_text(L.live_x + SET_BOX + 8, L.live_y, SET_SCROLL_LBL, GrBlack(), GrWhite());
 
     btn_rect(w, 0, &bx, &by);
     GrLine(L.cx, by - 8, L.cx + L.cw - 1, by - 8, GrBlack());
@@ -763,6 +780,21 @@ drag_from_saved(void)
 
     prefs_get(&live);
     ui_set_live_drag(live.livedrag);
+}
+
+static void
+scroll_from_draft(void)
+{
+    ui_set_live_scroll(g_draft.livescroll);
+}
+
+static void
+scroll_from_saved(void)
+{
+    FinderPrefs live;
+
+    prefs_get(&live);
+    ui_set_live_scroll(live.livescroll);
 }
 
 static void
@@ -823,6 +855,7 @@ commit_draft(void)
     cur.pattern = next.pattern;
     cur.seconds = next.seconds;
     cur.livedrag = next.livedrag;
+    cur.livescroll = next.livescroll;
 
     bpp = finder_bpp_label(finder_screen_bpp());
     if (bpp == 0) {
@@ -1063,6 +1096,9 @@ on_press(UiWindow *w, int mx, int my, long t)
     } else if (hit == HIT_DRAG) {
         g_draft.livedrag = g_draft.livedrag ? 0 : 1;
         drag_from_draft();
+    } else if (hit == HIT_SCROLL) {
+        g_draft.livescroll = g_draft.livescroll ? 0 : 1;
+        scroll_from_draft();
     } else if (hit == HIT_SPEED || hit == HIT_DBL) {
         set_lay(w, &L);
         v = slider_value(mx, L.speed_x);
@@ -1281,6 +1317,12 @@ focus_activate(UiWindow *w)
         g_draft.livedrag = g_draft.livedrag ? 0 : 1;
         drag_from_draft();
         ui_mark_dirty();
+        return;
+    }
+    if (g_focus == HIT_SCROLL) {
+        g_draft.livescroll = g_draft.livescroll ? 0 : 1;
+        scroll_from_draft();
+        ui_mark_dirty();
     }
 }
 
@@ -1394,6 +1436,7 @@ settings_close(UiWindow *w)
     pop_close(w);
     clock_from_saved();
     drag_from_saved();
+    scroll_from_saved();
     return 1;
 }
 
@@ -1405,6 +1448,7 @@ close_settings(UiWindow *w)
     pop_close(w);
     clock_from_saved();
     drag_from_saved();
+    scroll_from_saved();
     ui_window_destroy(win_index(w));
 }
 

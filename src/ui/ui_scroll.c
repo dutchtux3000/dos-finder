@@ -7,6 +7,11 @@ static int g_arrow_dir;
 static int g_arrow_win;
 static int g_arrow_live;
 static long g_arrow_next;
+/* Thumb drag that has not moved the content yet. */
+static int g_hold;
+static int g_hold_win;
+static int g_hold_vert;
+static int g_hold_pos;
 
 static int
 arrow_on(const UiWindow *w)
@@ -134,6 +139,21 @@ ui_vscroll_rect(const UiWindow *w, int *x, int *y, int *h)
     }
 }
 
+static int
+bar_scroll(const UiWindow *w, int vert, int real)
+{
+    UiState *ui;
+
+    if (!g_hold || g_hold_vert != vert || w == NULL) {
+        return real;
+    }
+    ui = ui_get();
+    if ((int)(w - ui->windows) != g_hold_win) {
+        return real;
+    }
+    return g_hold_pos;
+}
+
 void
 ui_draw_scrollbars(UiWindow *w)
 {
@@ -152,7 +172,8 @@ ui_draw_scrollbars(UiWindow *w)
         if (arrow_on(w) && (g_arrow_dir == 1 || g_arrow_dir == 2)) {
             pressed = g_arrow_dir;
         }
-        ui_draw_vscroll(vx, vy, vh, w->scroll_y, ch, w->content_h, pressed);
+        ui_draw_vscroll(vx, vy, vh, bar_scroll(w, 1, w->scroll_y),
+                        ch, w->content_h, pressed);
     }
 
     hx = cx;
@@ -183,7 +204,8 @@ ui_draw_scrollbars(UiWindow *w)
         thumb = ui_thumb_len(track, cw, w->content_w);
         if (thumb > 0) {
             ui_fill_scroll(hx + UI_ARROW, hy + 1, hx + hw - UI_ARROW - 1, hy + hh - 2);
-            pos = ui_thumb_pos(track, thumb, w->scroll_x, cw, w->content_w);
+            pos = ui_thumb_pos(track, thumb, bar_scroll(w, 0, w->scroll_x),
+                               cw, w->content_w);
             draw_thumb(hx + UI_ARROW + pos, hy + 1,
                        hx + UI_ARROW + pos + thumb - 1, hy + hh - 2);
         }
@@ -308,6 +330,65 @@ ui_scroll_repeat_tick(void)
     }
 }
 
+static void
+begin_hold(UiWindow *w, int vert)
+{
+    UiState *ui;
+
+    if (ui_live_scroll()) {
+        return;
+    }
+    /* Dialogs have no content thumb. Every other window does. */
+    if (w->kind != UI_WK_FOLDER && w->kind != UI_WK_PICTURE
+        && w->kind != UI_WK_DOCUMENT && w->kind != UI_WK_TEXT) {
+        return;
+    }
+    ui = ui_get();
+    g_hold = 1;
+    g_hold_win = (int)(w - ui->windows);
+    g_hold_vert = vert;
+    if (vert) {
+        g_hold_pos = w->scroll_y;
+    } else {
+        g_hold_pos = w->scroll_x;
+    }
+}
+
+static int
+thumb_scroll(int mouse, int origin, int grab, int track, int thumb,
+             int visible, int content, int *out)
+{
+    int range, maxs, pos;
+
+    range = track - thumb;
+    maxs = content - visible;
+    if (range <= 0 || maxs <= 0 || thumb <= 0) {
+        return 0;
+    }
+    pos = mouse - origin - grab;
+    pos = plat_clamp_int(pos, 0, range);
+    *out = plat_clamp_int((int)(((long)pos * (long)maxs) / (long)range),
+                          0, maxs);
+    return 1;
+}
+
+static void
+inval_thumb_bar(UiWindow *w, int vert)
+{
+    int x, y, h, cx, cy, cw, ch;
+
+    if (vert) {
+        ui_vscroll_rect(w, &x, &y, &h);
+        ui_invalidate(x, y, UI_SCROLL_W, h);
+        return;
+    }
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cy;
+    (void)ch;
+    y = w->y + w->h - UI_FRAME - UI_SCROLL_W;
+    ui_invalidate(cx, y, cw, UI_SCROLL_W);
+}
+
 void
 ui_scroll_press(UiWindow *w, int mx, int my)
 {
@@ -319,6 +400,7 @@ ui_scroll_press(UiWindow *w, int mx, int my)
     int page;
 
     ui = ui_get();
+    g_hold = 0;
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     ui_vscroll_rect(w, &vx, &vy, &vh);
     (void)cy;
@@ -346,6 +428,7 @@ ui_scroll_press(UiWindow *w, int mx, int my)
             ui->tracking = UI_TRACK_SCROLL_V;
             ui->track_win = (int)(w - ui->windows);
             ui->track_wy = my - (vy + UI_ARROW + pos);
+            begin_hold(w, 1);
         }
     } else if (ui_in_rect(mx, my, hx, hy, UI_ARROW, UI_SCROLL_W)) {
         arm_arrow(w, 3);
@@ -363,10 +446,13 @@ ui_scroll_press(UiWindow *w, int mx, int my)
             ui->tracking = UI_TRACK_SCROLL_H;
             ui->track_win = (int)(w - ui->windows);
             ui->track_wx = mx - (hx + UI_ARROW + pos);
+            begin_hold(w, 0);
         }
     }
     clamp_scroll(w);
-    ui_invalidate_window(w);
+    if (!g_hold) {
+        ui_invalidate_window(w);
+    }
 }
 
 void
@@ -376,7 +462,7 @@ ui_scroll_move(int mx, int my)
     UiWindow *w;
     int cx, cy, cw, ch;
     int vx, vy, vh;
-    int track, thumb, range, maxs, pos;
+    int track, thumb, pos;
 
     ui = ui_get();
     if (ui->track_win < 0 || ui->track_win >= UI_MAX_WINDOWS) {
@@ -390,23 +476,33 @@ ui_scroll_move(int mx, int my)
         (void)vx;
         track = vh - 2 * UI_ARROW;
         thumb = ui_thumb_len(track, ch, w->content_h);
-        range = track - thumb;
-        maxs = w->content_h - ch;
-        if (range > 0 && maxs > 0 && thumb > 0) {
-            pos = my - (vy + UI_ARROW) - ui->track_wy;
-            pos = plat_clamp_int(pos, 0, range);
-            w->scroll_y = (int)(((long)pos * (long)maxs) / (long)range);
+        if (!thumb_scroll(my, vy + UI_ARROW, ui->track_wy, track, thumb,
+                          ch, w->content_h, &pos)) {
+            return;
         }
+        if (g_hold) {
+            if (pos != g_hold_pos) {
+                g_hold_pos = pos;
+                inval_thumb_bar(w, 1);
+            }
+            return;
+        }
+        w->scroll_y = pos;
     } else if (ui->tracking == UI_TRACK_SCROLL_H) {
         track = cw - 2 * UI_ARROW;
         thumb = ui_thumb_len(track, cw, w->content_w);
-        range = track - thumb;
-        maxs = w->content_w - cw;
-        if (range > 0 && maxs > 0 && thumb > 0) {
-            pos = mx - (cx + UI_ARROW) - ui->track_wx;
-            pos = plat_clamp_int(pos, 0, range);
-            w->scroll_x = (int)(((long)pos * (long)maxs) / (long)range);
+        if (!thumb_scroll(mx, cx + UI_ARROW, ui->track_wx, track, thumb,
+                          cw, w->content_w, &pos)) {
+            return;
         }
+        if (g_hold) {
+            if (pos != g_hold_pos) {
+                g_hold_pos = pos;
+                inval_thumb_bar(w, 0);
+            }
+            return;
+        }
+        w->scroll_x = pos;
     }
     clamp_scroll(w);
     ui_invalidate_window(w);
@@ -416,9 +512,25 @@ void
 ui_scroll_release(void)
 {
     UiState *ui;
+    UiWindow *w;
+    int changed;
+
     ui = ui_get();
-    if (ui->track_win >= 0 && ui->track_win < UI_MAX_WINDOWS) {
-        ui_invalidate_window(&ui->windows[ui->track_win]);
+    if (g_hold && g_hold_win >= 0 && g_hold_win < UI_MAX_WINDOWS) {
+        w = &ui->windows[g_hold_win];
+        changed = 0;
+        if (w->in_use && g_hold_vert && w->scroll_y != g_hold_pos) {
+            w->scroll_y = g_hold_pos;
+            changed = 1;
+        } else if (w->in_use && !g_hold_vert && w->scroll_x != g_hold_pos) {
+            w->scroll_x = g_hold_pos;
+            changed = 1;
+        }
+        if (changed) {
+            clamp_scroll(w);
+            ui_invalidate_window(w);
+        }
     }
+    g_hold = 0;
     ui->tracking = UI_TRACK_NONE;
 }

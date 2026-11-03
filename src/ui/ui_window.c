@@ -746,12 +746,16 @@ ui_draw_window_chrome(UiWindow *w, int active)
     }
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    ui_fill_white(cx, cy, cx + cw - 1, cy + ch - 1);
-    ui_clip_push(cx, cy, cx + cw - 1, cy + ch - 1);
-    if (w->draw_content) {
-        w->draw_content(w);
+    /* A scrollbar-only update must not walk the content. */
+    if (cw > 0 && ch > 0
+        && ui_clip_hits(cx, cy, cx + cw - 1, cy + ch - 1)) {
+        ui_fill_white(cx, cy, cx + cw - 1, cy + ch - 1);
+        ui_clip_push(cx, cy, cx + cw - 1, cy + ch - 1);
+        if (w->draw_content) {
+            w->draw_content(w);
+        }
+        ui_clip_pop();
     }
-    ui_clip_pop();
 
     if (ui_window_has_scroll(w)) {
         ui_draw_scrollbars(w);

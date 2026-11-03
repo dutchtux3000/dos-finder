@@ -89,6 +89,28 @@ ui_clip_pop(void)
                g_clip_x2[g_clip_n - 1], g_clip_y2[g_clip_n - 1]);
 }
 
+int
+ui_clip_hits(int x1, int y1, int x2, int y2)
+{
+    int p, cx1, cy1, cx2, cy2;
+
+    if (g_clip_n <= 0) {
+        return 1;
+    }
+    p = g_clip_n - 1;
+    cx1 = g_clip_x1[p];
+    cy1 = g_clip_y1[p];
+    cx2 = g_clip_x2[p];
+    cy2 = g_clip_y2[p];
+    if (cx1 > cx2 || cy1 > cy2 || x1 > x2 || y1 > y2) {
+        return 0;
+    }
+    if (x2 < cx1 || x1 > cx2 || y2 < cy1 || y1 > cy2) {
+        return 0;
+    }
+    return 1;
+}
+
 void
 ui_fill_white(int x1, int y1, int x2, int y2)
 {

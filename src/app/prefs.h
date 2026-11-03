@@ -14,7 +14,11 @@
  * seconds is 1 when the menu-bar clock shows seconds.
  * wrap is 1 when document windows soft-wrap to the window width.
  * livedrag is 1 when a title-bar drag or grow-box resize changes the
- * window every frame. 0 draws an XOR outline and applies it on release. */
+ * window every frame. 0 draws an XOR outline and applies it on release.
+ * livescroll is 1 when a scrollbar thumb moves the content with the
+ * pointer. 0 moves the thumb and updates the content on release.
+ * Folders, pictures, documents, the license window, and the Open/Save
+ * list follow it. The default is 1. */
 typedef struct FinderPrefs {
     int width;
     int height;
@@ -26,6 +30,7 @@ typedef struct FinderPrefs {
     int seconds;
     int wrap;
     int livedrag;
+    int livescroll;
 } FinderPrefs;
 
 void prefs_defaults(FinderPrefs *p);

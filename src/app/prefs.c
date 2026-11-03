@@ -54,6 +54,7 @@ prefs_defaults(FinderPrefs *p)
     p->seconds = 0;
     p->wrap = 0;
     p->livedrag = 0;
+    p->livescroll = 1;
 }
 
 void
@@ -106,6 +107,7 @@ prefs_sanitize(FinderPrefs *p)
     p->seconds = p->seconds ? 1 : 0;
     p->wrap = p->wrap ? 1 : 0;
     p->livedrag = p->livedrag ? 1 : 0;
+    p->livescroll = p->livescroll ? 1 : 0;
 }
 
 void
@@ -234,6 +236,8 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
         p->wrap = n;
     } else if (key_eq(key, "livedrag")) {
         p->livedrag = n;
+    } else if (key_eq(key, "livescroll")) {
+        p->livescroll = n;
     }
 }
 
@@ -338,6 +342,7 @@ prefs_save(void)
     fprintf(fp, "seconds=%d\n", p.seconds);
     fprintf(fp, "wrap=%d\n", p.wrap);
     fprintf(fp, "livedrag=%d\n", p.livedrag);
+    fprintf(fp, "livescroll=%d\n", p.livescroll);
     if (fclose(fp) != 0) {
         return -1;
     }
@@ -360,4 +365,5 @@ prefs_apply(void)
     patterns_set_desktop(g_prefs.color, g_prefs.pattern);
     ui_clock_set_seconds(g_prefs.seconds);
     ui_set_live_drag(g_prefs.livedrag);
+    ui_set_live_scroll(g_prefs.livescroll);
 }

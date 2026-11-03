@@ -31,6 +31,9 @@ static long g_list_click_time;
 static int g_list_click_x;
 static int g_list_click_y;
 static int g_scroll_grab;
+/* 1 while a thumb drag keeps the file rows where they are. */
+static int g_scroll_hold;
+static int g_scroll_hold_top;
 /* 1 up, 2 down. live repeats until that end of the list. */
 static int g_plist_arrow;
 static int g_plist_live;
@@ -343,6 +346,49 @@ picker_wait(GrEvent *ev)
     ui_wait_event(ev, wake);
 }
 
+static int
+list_bar_top(const UiFilePicker *p)
+{
+    if (g_scroll_hold) {
+        return g_scroll_hold_top;
+    }
+    return p->list_top;
+}
+
+static void
+inval_list_bar(const PickGeom *g)
+{
+    int x, y, h;
+
+    list_scroll_rect(g, &x, &y, &h);
+    ui_invalidate(x, y, UI_SCROLL_W, h);
+}
+
+/* A deferred thumb writes the rows once. No movement does not repaint. */
+static void
+scroll_commit(void)
+{
+    UiFilePicker *p;
+    PickGeom g;
+    int vis, top;
+
+    g_scroll_drag = 0;
+    if (!g_scroll_hold) {
+        return;
+    }
+    p = &ui_get()->picker;
+    top = g_scroll_hold_top;
+    g_scroll_hold = 0;
+    pick_geom(p, &g);
+    vis = list_vis(&g);
+    if (p->list_top == top) {
+        return;
+    }
+    p->list_top = top;
+    clamp_top(p, vis);
+    ui_mark_dirty();
+}
+
 /* 1 when the point is on the list scrollbar. A thumb press starts a drag. */
 static int
 scroll_press(const PickGeom *g, int mx, int my)
@@ -358,7 +404,7 @@ scroll_press(const PickGeom *g, int mx, int my)
     vis = list_vis(g);
     n = list_count();
     clamp_top(p, vis);
-    g_scroll_drag = 0;
+    scroll_commit();
     if (ui_in_rect(mx, my, x, y, UI_SCROLL_W, UI_ARROW)) {
         arm_list_arrow(1, vis);
         return 1;
@@ -384,6 +430,10 @@ scroll_press(const PickGeom *g, int mx, int my)
     } else if (thumb > 0) {
         g_scroll_drag = 1;
         g_scroll_grab = my - (y + UI_ARROW + pos);
+        if (!ui_live_scroll()) {
+            g_scroll_hold = 1;
+            g_scroll_hold_top = p->list_top;
+        }
     }
     return 1;
 }
@@ -409,7 +459,15 @@ scroll_drag(const PickGeom *g, int my)
     if (range > 0 && maxs > 0 && thumb > 0) {
         pos = my - (y + UI_ARROW) - g_scroll_grab;
         pos = plat_clamp_int(pos, 0, range);
-        p->list_top = (int)(((long)pos * (long)maxs) / (long)range);
+        pos = (int)(((long)pos * (long)maxs) / (long)range);
+        if (g_scroll_hold) {
+            if (pos != g_scroll_hold_top) {
+                g_scroll_hold_top = pos;
+                inval_list_bar(g);
+            }
+            return;
+        }
+        p->list_top = pos;
         clamp_top(p, vis);
         ui_mark_dirty();
     }
@@ -847,7 +905,7 @@ ui_draw_picker(void)
     UiState *ui;
     UiFilePicker *p;
     PickGeom g;
-    int i, row, vis, iy, row_r;
+    int i, row, vis, iy, row_r, bar_top;
     char name[40];
     const FolderEntry *e;
 
@@ -875,7 +933,9 @@ ui_draw_picker(void)
     vis = list_vis(&g);
     clamp_top(p, vis);
     row_r = g.lx + g.lw - UI_SCROLL_W - 1;
-    if (g_pick_model) {
+    /* A scrollbar-only update must not walk the file rows. */
+    if (g_pick_model
+        && ui_clip_hits(g.lx + 1, g.ly + 1, row_r, g.ly + g.lh - 2)) {
         for (i = 0; i < vis; i++) {
             row = p->list_top + i;
             if (row >= g_pick_model->n) {
@@ -903,8 +963,9 @@ ui_draw_picker(void)
             }
         }
     }
+    bar_top = list_bar_top(p);
     ui_draw_vscroll(g.lx + g.lw - UI_SCROLL_W, g.ly, g.lh,
-                    p->list_top, vis, g_pick_model ? g_pick_model->n : 0,
+                    bar_top, vis, g_pick_model ? g_pick_model->n : 0,
                     g_plist_arrow);
 
     ui_draw_button(g.x + g.w - 16 - UI_PICKER_BTN_W, g.y + 40, UI_PICKER_BTN_W, UI_BTN_H,
@@ -1127,7 +1188,7 @@ picker_press(int mx, int my, long time, int shift)
     ui = ui_get();
     pick_geom(&ui->picker, &g);
     g_field_drag = 0;
-    g_scroll_drag = 0;
+    scroll_commit();
     if (g_pop_open) {
         row = pop_row_at(&g, mx, my);
         if (row >= 0) {
@@ -1215,7 +1276,7 @@ picker_pointer(GrEvent *ev)
         picker_press(mx, my, ev->time, (ev->kbstat & GRKBS_SHIFT) ? 1 : 0);
     } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
         g_field_drag = 0;
-        g_scroll_drag = 0;
+        scroll_commit();
         list_arrow_up();
         if (g_pop_open && g_pop_arm) {
             PickGeom g;
@@ -1601,6 +1662,7 @@ close_pick(void)
     ui = ui_get();
     g_field_drag = 0;
     g_scroll_drag = 0;
+    g_scroll_hold = 0;
     g_plist_arrow = 0;
     g_plist_live = 0;
     pop_reset();

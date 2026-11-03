@@ -239,6 +239,11 @@ int  ui_dblclick_ms(void);
 /* 1: a title drag moves the window every frame. 0: XOR outline. */
 void ui_set_live_drag(int on);
 int  ui_live_drag(void);
+/* 1: a scrollbar thumb moves the content on every step.
+ * 0: the thumb moves, and the content catches up when the button is released.
+ * Folders, pictures, documents, the license window, and the Open/Save list. */
+void ui_set_live_scroll(int on);
+int  ui_live_scroll(void);
 /* Screen-only XOR rectangle. A screen blit must suspend it first. */
 void ui_outline_set(int x, int y, int w, int h);
 void ui_outline_clear(void);
@@ -356,6 +361,8 @@ int  ui_in_rect(int x, int y, int rx, int ry, int rw, int rh);
 void ui_clip_reset(void);
 void ui_clip_push(int x1, int y1, int x2, int y2);
 void ui_clip_pop(void);
+/* 1 when the rectangle meets the clip now in force. No clip means yes. */
+int  ui_clip_hits(int x1, int y1, int x2, int y2);
 void ui_draw_disabled_text(int x, int y, const char *s);
 void ui_draw_check_glyph(int x, int y, int invert);
 int  ui_check_glyph_w(void);

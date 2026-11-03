@@ -844,7 +844,7 @@ Grow box occupies the 16×16 at `(x+w-UI_FRAME-16, y+h-UI_FRAME-16)` **on top of
 - Clip children: all content drawing is done with `GrSetClipBox` on the content rect after `GrSetContext(back)`.
 - Desktop is not a `UiWindow`; it is a layer behind all windows.
 - Max 16 windows in the pool; **max 8 folder windows** (Key Decision 19). A 9th folder or a 17th window: Alert “Too many windows to open.” and **refuse** (do not close LRU).
-- **Scrollbar thumb:** `thumb_len = max(UI_SCROLL_THUMB_MIN, track_len * visible / content)` with integer math; white fill, 1 px black border. If `content <= visible`, draw a **white track only** (no thumb, no dither), arrows still present. Active track is 50% dither (`Scrollbar-display.png`). Page-click (track above/below thumb) moves by `visible - 16`. An arrow click moves by 16 px. Holding the arrow repeats that step (250 ms, then every 50 ms) until that end of the file or list, or until the button is released. The held arrow button is filled black and its triangle is white. The same hold applies to the Open/Save list, one row at a time.
+- **Scrollbar thumb:** `thumb_len = max(UI_SCROLL_THUMB_MIN, track_len * visible / content)` with integer math; white fill, 1 px black border. If `content <= visible`, draw a **white track only** (no thumb, no dither), arrows still present. Active track is 50% dither (`Scrollbar-display.png`). Page-click (track above/below thumb) moves by `visible - 16`. An arrow click moves by 16 px. Holding the arrow repeats that step (250 ms, then every 50 ms) until that end of the file or list, or until the button is released. The held arrow button is filled black and its triangle is white. The same hold applies to the Open/Save list, one row at a time. Dragging a scrollbar thumb moves the content on every step when `FINDER.INI` `livescroll` is 1 (the default, **Show contents while scrolling**). That covers a folder, a picture, a document, the license window, and the Open/Save file list. When it is 0, the thumb moves and the content changes once on release. Arrow clicks and page clicks still scroll on each step. The checkbox sits in the Performance group with **Show window while dragging**. It applies immediately. Cancel, the close box, and Esc restore the saved value.
 - **Beep:** `plat_beep()` — DOS: `write(1, "\a", 1)` or DJGPP `sound`/`delay` 80 ms @ 880 Hz then `nosound`; Linux: `XBell` if we have the Display (MGRX does not export it) otherwise `write(2, "\a", 1)`. Used for modal outside-click and disabled menu item.
 
 ### Menu bar + pulldown
@@ -1306,7 +1306,8 @@ Ctrl+V.
 ## Settings
 
 **DF, Settings** changes the screen size, the
-mouse, and the desktop pattern. Tab and Shift+Tab
+mouse, the desktop pattern, and the Performance
+group (window drag and live scrolling). Tab and Shift+Tab
 move the ring through the controls. The Test
 square is mouse only. The window
 opens on OK, so Return still saves until the ring
