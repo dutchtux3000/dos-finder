@@ -2,6 +2,7 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
+#include "ui/progress_fill.h"
 #include "fs/fs.h"
 
 #define PROG_PAD_X     12
@@ -238,10 +239,7 @@ ui_draw_progress(void)
     fill = 0;
     if (!p->discovering) {
         tot = p->total ? p->total : 1;
-        fill = (int)((p->done * (unsigned long)barw) / tot);
-        if (fill > barw) {
-            fill = barw;
-        }
+        fill = progress_bar_fill(p->done, tot, barw);
     }
     GrBox(barx, bary, barx + barw - 1, bary + UI_PROGRESS_BAR_H - 1, GrBlack());
     if (fill > 0) {
@@ -259,6 +257,12 @@ ui_progress_begin(const char *title, unsigned long total)
 
     ui = ui_get();
     was_open = ui->progress_open;
+    /* A second begin in the same operation used to zero done. Discover
+     * still switches to the determinate bar. Callers must not begin again
+     * in the middle of a copy, move, extract, or compress. */
+    if (was_open && !ui->progress.discovering) {
+        return;
+    }
     had = 0;
     ox = oy = ow = oh = 0;
     if (was_open && ui->progress.w > 0) {

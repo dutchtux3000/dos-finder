@@ -745,34 +745,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ### UI chrome
 
-- [ ] **One byte bar for Copy and Extract.** The bar in
-      `ui_draw_progress` (`src/ui/ui_progress.c`) is `done / total`.
-      A plain copy (`copy_file` in `src/fs/ops.c`) adds every
-      `write`, so that bar follows bytes written to the destination.
-      Extract and a zip copy (`copy_one_file` in `src/fs/zipfs.c`)
-      call `zipio_extract` or `zipio_write_file` as one blocking
-      call, then add the whole uncompressed size. A large entry
-      sits still, then the bar jumps. `ui_progress_begin` sets
-      `done` back to 0 whenever the window is already open, so a
-      second begin in the same operation empties the bar.
-      Compress fills a temp zip, `hk->end` closes the window, and
-      `install_zip` then copies that zip onto the destination with
-      `copy_host_bytes`, which does not move a bar. The bytes that
-      land on disk are not the bytes the bar showed.
-      One Copy, Move, Extract, or Compress keeps one bar. `done`
-      only increases. The total is the number of bytes that will
-      be written to the destination, and the fill is how many of
-      those bytes have been written. That includes the final copy
-      in `install_zip` and each entry `zipio_extract` writes.
-      Do not call `ui_progress_begin` again in the middle, and do
-      not close the window before that destination write finishes.
-      When a step cannot report how many destination bytes it has
-      written, the bar shows that item only: bytes of this item
-      written, out of this item's size. The headline still says
-      which item of how many. The next item starts its own fill.
-      Use that per-item fill only when the running total of
-      destination bytes is not available.
-
 - [ ] **Image group on Get Info.** File → Image information
       (`picture_show_info` in `src/picture/picture.c`) is an OK
       alert: name, Kind Picture, size, pixel size, and the
@@ -1578,6 +1550,34 @@ Open items are listed first. Done items are under the Done heading, in the same 
       reads and writes that DOS attribute on the item.
 
 ### UI chrome
+
+- [x] **One byte bar for Copy and Extract.** The bar in
+      `ui_draw_progress` (`src/ui/ui_progress.c`) is `done / total`.
+      A plain copy (`copy_file` in `src/fs/ops.c`) adds every
+      `write`, so that bar follows bytes written to the destination.
+      Extract and a zip copy (`copy_one_file` in `src/fs/zipfs.c`)
+      call `zipio_extract` or `zipio_write_file` as one blocking
+      call, then add the whole uncompressed size. A large entry
+      sits still, then the bar jumps. `ui_progress_begin` sets
+      `done` back to 0 whenever the window is already open, so a
+      second begin in the same operation empties the bar.
+      Compress fills a temp zip, `hk->end` closes the window, and
+      `install_zip` then copies that zip onto the destination with
+      `copy_host_bytes`, which does not move a bar. The bytes that
+      land on disk are not the bytes the bar showed.
+      One Copy, Move, Extract, or Compress keeps one bar. `done`
+      only increases. The total is the number of bytes that will
+      be written to the destination, and the fill is how many of
+      those bytes have been written. That includes the final copy
+      in `install_zip` and each entry `zipio_extract` writes.
+      Do not call `ui_progress_begin` again in the middle, and do
+      not close the window before that destination write finishes.
+      When a step cannot report how many destination bytes it has
+      written, the bar shows that item only: bytes of this item
+      written, out of this item's size. The headline still says
+      which item of how many. The next item starts its own fill.
+      Use that per-item fill only when the running total of
+      destination bytes is not available.
 
 - [x] **Scrollbar arrows keep scrolling.** While a scrollbar arrow is
       pressed, keep scrolling in that direction until the file or list

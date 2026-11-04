@@ -15,6 +15,12 @@
 #define ZIPIO_NOSPACE   8
 #define ZIPIO_NOTFOUND  9
 #define ZIPIO_METHOD    10
+#define ZIPIO_CANCEL    11
+
+/* After n bytes land. Non-zero stops an extract and the partial file
+ * is removed. A zip entry write finishes that entry, then the call
+ * returns ZIPIO_CANCEL. */
+typedef int (*ZipioTickFn)(void *ctx, unsigned long n);
 
 /* Read the archive. *encrypted is 1 when a traditional PKWARE flag is set.
  * AES, strong encryption, and an offset past signed 32-bit are refused.
@@ -48,9 +54,13 @@ int zipio_each(const char *host, const char *password,
                ZipioEachFn fn, void *ctx);
 
 /* Extract one file onto a host path the caller already checked.
- * A symlink entry is written as a regular file. */
+ * A symlink entry is written as a regular file.
+ * tick may be NULL. It is called as destination bytes are written. */
 int zipio_extract(const char *host, const char *password,
                   const char *entry, const char *dest_host);
+int zipio_extract_tick(const char *host, const char *password,
+                       const char *entry, const char *dest_host,
+                       ZipioTickFn tick, void *ctx);
 
 /* Stored, deflate, PKZIP shrink (method 1), and PKZIP implode (method 6).
  * Other methods are ZIPIO_METHOD. *out is one malloc block. */
@@ -63,6 +73,13 @@ int zipio_write(const char *host, const char *password, const char *entry,
 
 int zipio_write_file(const char *host, const char *password, const char *entry,
                      const char *src_host);
+
+/* tick may be NULL. It is called as source bytes are accepted. The
+ * entry is finished either way. A non-zero tick then returns
+ * ZIPIO_CANCEL after the entry is closed. */
+int zipio_write_file_tick(const char *host, const char *password,
+                          const char *entry, const char *src_host,
+                          ZipioTickFn tick, void *ctx);
 
 int zipio_delete(const char *host, const char *password,
                  char *const *names, int count);

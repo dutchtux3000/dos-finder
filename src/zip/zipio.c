@@ -1638,16 +1638,109 @@ load_open_entry(struct zip_t *z, const char *host, void **out,
     return ZIPIO_OK;
 }
 
+#define WRITE_CHUNK 32768UL
+
+struct Sink {
+    FILE *fp;
+    ZipioTickFn tick;
+    void *ctx;
+    int stop; /* 1 cancel, 2 short write */
+};
+
+static int
+sink_write(struct Sink *s, const void *data, unsigned long n)
+{
+    const unsigned char *p;
+    unsigned long left, chunk;
+    size_t w;
+
+    p = (const unsigned char *)data;
+    left = n;
+    while (left > 0) {
+        chunk = left;
+        if (chunk > WRITE_CHUNK) {
+            chunk = WRITE_CHUNK;
+        }
+        w = fwrite(p, 1, (size_t)chunk, s->fp);
+        if (w != (size_t)chunk) {
+            s->stop = 2;
+            return -1;
+        }
+        p += chunk;
+        left -= chunk;
+        if (s->tick != NULL && s->tick(s->ctx, chunk) != 0) {
+            s->stop = 1;
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static size_t
+sink_extract(void *arg, uint64_t offset, const void *data, size_t size)
+{
+    struct Sink *s;
+
+    (void)offset;
+    s = (struct Sink *)arg;
+    if (size == 0) {
+        return 0;
+    }
+    if (data == NULL || sink_write(s, data, (unsigned long)size) != 0) {
+        return 0;
+    }
+    return size;
+}
+
+static void
+sink_drop(struct Sink *s, const char *dest_host)
+{
+    if (s->fp != NULL) {
+        fclose(s->fp);
+        s->fp = NULL;
+    }
+    if (dest_host != NULL) {
+        unlink(dest_host);
+    }
+}
+
+static int
+sink_finish(struct Sink *s, const char *dest_host, int rc)
+{
+    if (s->stop == 1) {
+        sink_drop(s, dest_host);
+        return ZIPIO_CANCEL;
+    }
+    if (s->stop == 2) {
+        sink_drop(s, dest_host);
+        return ZIPIO_NOSPACE;
+    }
+    if (rc != 0) {
+        sink_drop(s, dest_host);
+        return map_err(rc);
+    }
+    if (s->fp != NULL && fclose(s->fp) != 0) {
+        s->fp = NULL;
+        unlink(dest_host);
+        return ZIPIO_IO;
+    }
+    s->fp = NULL;
+    /* A symlink entry is stored bytes, written here as a regular file. */
+    chmod(dest_host, 0644);
+    return ZIPIO_OK;
+}
+
 int
-zipio_extract(const char *host, const char *password, const char *entry,
-              const char *dest_host)
+zipio_extract_tick(const char *host, const char *password, const char *entry,
+                   const char *dest_host, ZipioTickFn tick, void *ctx)
 {
     struct ZipRead r;
+    struct EntryLoc loc;
+    struct Sink sink;
     char clean[1024];
     void *buf;
     unsigned long n;
-    FILE *fp;
-    int st;
+    int st, rc;
 
     if (!clean_name(clean, (int)sizeof(clean), entry)) {
         return ZIPIO_BADNAME;
@@ -1661,35 +1754,65 @@ zipio_extract(const char *host, const char *password, const char *entry,
         zipread_close(&r);
         return st;
     }
-    buf = NULL;
-    n = 0;
-    st = load_open_entry(r.z, host, &buf, &n);
-    zip_entry_close(r.z);
-    zipread_close(&r);
+    if (zip_entry_isdir(r.z) == 1) {
+        zip_entry_close(r.z);
+        zipread_close(&r);
+        return ZIPIO_BADNAME;
+    }
+    st = entry_loc(r.z, host, &loc);
     if (st != ZIPIO_OK) {
-        free(buf);
+        zip_entry_close(r.z);
+        zipread_close(&r);
         return st;
     }
-    fp = fopen(dest_host, "wb");
-    if (fp == NULL) {
+    memset(&sink, 0, sizeof(sink));
+    sink.tick = tick;
+    sink.ctx = ctx;
+    /* Shrink and implode decode in one buffer, then the write is chunked.
+     * Stored and deflate, including a traditional password, stream. */
+    if (loc.method == 1 || loc.method == 6) {
+        buf = NULL;
+        n = 0;
+        st = load_open_entry(r.z, host, &buf, &n);
+        zip_entry_close(r.z);
+        zipread_close(&r);
+        if (st != ZIPIO_OK) {
+            free(buf);
+            return st;
+        }
+        sink.fp = fopen(dest_host, "wb");
+        if (sink.fp == NULL) {
+            free(buf);
+            return ZIPIO_IO;
+        }
+        if (n > 0) {
+            sink_write(&sink, buf, n);
+        }
         free(buf);
+        return sink_finish(&sink, dest_host, 0);
+    }
+    if (loc.method != 0 && loc.method != 8) {
+        zip_entry_close(r.z);
+        zipread_close(&r);
+        return ZIPIO_METHOD;
+    }
+    sink.fp = fopen(dest_host, "wb");
+    if (sink.fp == NULL) {
+        zip_entry_close(r.z);
+        zipread_close(&r);
         return ZIPIO_IO;
     }
-    if (n > 0 && fwrite(buf, 1, (size_t)n, fp) != (size_t)n) {
-        fclose(fp);
-        unlink(dest_host);
-        free(buf);
-        return ZIPIO_NOSPACE;
-    }
-    if (fclose(fp) != 0) {
-        unlink(dest_host);
-        free(buf);
-        return ZIPIO_IO;
-    }
-    free(buf);
-    /* A symlink entry is stored bytes, written here as a regular file. */
-    chmod(dest_host, 0644);
-    return ZIPIO_OK;
+    rc = zip_entry_extract(r.z, sink_extract, &sink);
+    zip_entry_close(r.z);
+    zipread_close(&r);
+    return sink_finish(&sink, dest_host, rc);
+}
+
+int
+zipio_extract(const char *host, const char *password, const char *entry,
+              const char *dest_host)
+{
+    return zipio_extract_tick(host, password, entry, dest_host, NULL, NULL);
 }
 
 int
@@ -1834,11 +1957,36 @@ delete_one(const char *host, const char *password, const char *clean)
     return ZIPIO_OK;
 }
 
+struct WritePack {
+    ZipioTickFn tick;
+    void *ctx;
+    int cancel;
+};
+
+/* The library finishes the entry. A cancel is remembered and reported
+ * after the entry is closed. */
+static int
+write_cb(void *opaque, size_t n)
+{
+    struct WritePack *p;
+
+    p = (struct WritePack *)opaque;
+    if (n == 0 || p == NULL || p->tick == NULL) {
+        return 0;
+    }
+    if (p->tick(p->ctx, (unsigned long)n) != 0) {
+        p->cancel = 1;
+    }
+    return 0;
+}
+
 static int
 write_new(const char *host, const char *password, const char *clean,
-          const void *data, unsigned long len, const char *src_host)
+          const void *data, unsigned long len, const char *src_host,
+          ZipioTickFn tick, void *ctx)
 {
     struct zip_t *z;
+    struct WritePack pack;
     int st, rc;
 
     st = open_modify(&z, host, password, 'a');
@@ -1850,7 +1998,12 @@ write_new(const char *host, const char *password, const char *clean,
         zip_close(z);
         return map_err(rc);
     }
-    if (src_host != NULL) {
+    pack.tick = tick;
+    pack.ctx = ctx;
+    pack.cancel = 0;
+    if (src_host != NULL && tick != NULL) {
+        rc = zip_entry_fwrite_cb(z, src_host, write_cb, &pack);
+    } else if (src_host != NULL) {
         rc = zip_entry_fwrite(z, src_host);
     } else if (len == 0) {
         rc = zip_entry_write(z, "", 0);
@@ -1866,12 +2019,16 @@ write_new(const char *host, const char *password, const char *clean,
     if (rc != 0) {
         return map_err(rc);
     }
+    if (src_host != NULL && tick != NULL && pack.cancel) {
+        return ZIPIO_CANCEL;
+    }
     return ZIPIO_OK;
 }
 
 static int
 replace_entry(const char *host, const char *password, const char *entry,
-              const void *data, unsigned long len, const char *src_host)
+              const void *data, unsigned long len, const char *src_host,
+              ZipioTickFn tick, void *ctx)
 {
     char clean[1024];
     int st;
@@ -1895,21 +2052,28 @@ replace_entry(const char *host, const char *password, const char *entry,
     } else if (st != ZIPIO_NOTFOUND) {
         return st;
     }
-    return write_new(host, password, clean, data, len, src_host);
+    return write_new(host, password, clean, data, len, src_host, tick, ctx);
 }
 
 int
 zipio_write(const char *host, const char *password, const char *entry,
             const void *data, unsigned long len)
 {
-    return replace_entry(host, password, entry, data, len, NULL);
+    return replace_entry(host, password, entry, data, len, NULL, NULL, NULL);
 }
 
 int
 zipio_write_file(const char *host, const char *password, const char *entry,
                  const char *src_host)
 {
-    return replace_entry(host, password, entry, NULL, 0, src_host);
+    return replace_entry(host, password, entry, NULL, 0, src_host, NULL, NULL);
+}
+
+int
+zipio_write_file_tick(const char *host, const char *password, const char *entry,
+                      const char *src_host, ZipioTickFn tick, void *ctx)
+{
+    return replace_entry(host, password, entry, NULL, 0, src_host, tick, ctx);
 }
 
 int

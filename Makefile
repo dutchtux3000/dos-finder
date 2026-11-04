@@ -266,7 +266,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-picture test-damage test-zip test-kbd \
-        test-plat \
+        test-plat test-progress \
         fix-icons \
         install install-dos \
         clean distclean
@@ -547,6 +547,11 @@ test-damage: bin
 		$(ROOT)/tests/damage_test.c $(ROOT)/src/ui/damage.c
 	$(ROOT)/bin/damage_test
 
+test-progress: bin
+	$(CC) $(CFLAGS) -o $(ROOT)/bin/progress_fill_test \
+		$(ROOT)/tests/progress_fill_test.c
+	$(ROOT)/bin/progress_fill_test
+
 test-plat: bin
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/plat_info_test \
 		$(ROOT)/tests/plat_info_test.c \
@@ -558,7 +563,8 @@ clean:
 	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install-linux \
-		$(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test
+		$(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test \
+		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE
 	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos \

@@ -411,6 +411,12 @@ extern ZIP_EXPORT int zip_entry_write(struct zip_t *zip, const void *buf,
  */
 extern ZIP_EXPORT int zip_entry_fwrite(struct zip_t *zip, const char *filename);
 
+/* Same bytes as zip_entry_fwrite. on_write is told how many source bytes
+ * were just accepted. Its return value is ignored so the entry is finished. */
+extern ZIP_EXPORT int zip_entry_fwrite_cb(struct zip_t *zip, const char *filename,
+                                          int (*on_write)(void *opaque, size_t n),
+                                          void *opaque);
+
 #endif /* ZIP_ENABLE_DEFLATE */
 
 #if ZIP_ENABLE_INFLATE

@@ -76,7 +76,11 @@ typedef struct {
     void (*discover)(void *ctx, const char *title, const char *path,
                      unsigned long nfiles, unsigned long ndirs);
     void (*begin)(void *ctx, const char *title, unsigned long total);
-    /* src is the source. dest is NULL while deleting. */
+    /* src is the source. dest is NULL while deleting.
+     * done and total are bytes written to the destination, out of how
+     * many will be written. When that running total is not known, they
+     * are this item only: bytes of this item written, out of its size.
+     * n_done and n_total stay the item counts either way. */
     void (*update)(void *ctx, const char *src, const char *dest,
                    unsigned long done, unsigned long total,
                    unsigned long n_done, unsigned long n_total);

@@ -39,6 +39,13 @@ static int g_io_p0;
 static unsigned long g_io_n;
 static int g_io_empty;
 static int g_io_full;
+static int g_byte_updates;
+static int g_byte_mid;
+static int g_byte_back;
+static unsigned long g_byte_hi;
+static unsigned long g_byte_last_done;
+static unsigned long g_byte_last_total;
+static unsigned long g_byte_expect;
 
 static void
 hook_reset(int cancel_at, int cancel_after_begin)
@@ -62,6 +69,13 @@ hook_reset(int cancel_at, int cancel_after_begin)
     g_upd_dest[0] = '\0';
     g_upd_both = 0;
     g_upd_src_only = 0;
+    g_byte_updates = 0;
+    g_byte_mid = 0;
+    g_byte_back = 0;
+    g_byte_hi = 0;
+    g_byte_last_done = 0;
+    g_byte_last_total = 0;
+    g_byte_expect = 0;
 }
 
 static int
@@ -132,10 +146,20 @@ hook_update(void *ctx, const char *src, const char *dest, unsigned long done,
             unsigned long total, unsigned long n_done, unsigned long n_total)
 {
     (void)ctx;
-    (void)done;
-    (void)total;
     (void)n_done;
     (void)n_total;
+    if (g_byte_updates > 0 && total == g_byte_last_total && done < g_byte_last_done) {
+        g_byte_back = 1;
+    }
+    if (g_byte_expect > 0 && done > 0 && done < g_byte_expect) {
+        g_byte_mid = 1;
+    }
+    if (done > g_byte_hi) {
+        g_byte_hi = done;
+    }
+    g_byte_last_done = done;
+    g_byte_last_total = total;
+    g_byte_updates++;
     remember_path(g_upd_src, src);
     if (dest != NULL) {
         remember_path(g_upd_dest, dest);
@@ -1586,6 +1610,42 @@ main(void)
                 }
             }
             expect(e == 0 && same, "copy keeps Ctrl-Z and CRLF bytes");
+        }
+        {
+            char host[PLAT_PATH_N];
+            unsigned char *raw;
+            FILE *fp;
+            unsigned long i;
+            int wrote;
+
+            raw = (unsigned char *)malloc(70000);
+            expect(raw != NULL, "allocate the long copy");
+            wrote = 0;
+            if (raw != NULL) {
+                for (i = 0; i < 70000UL; i++) {
+                    raw[i] = (unsigned char)(i * 3);
+                }
+                expect(plat_host_path("C:/BIG.BIN", host, (int)sizeof(host)) == 0,
+                       "host path for the long copy");
+                fp = fopen(host, "wb");
+                if (fp != NULL) {
+                    wrote = fwrite(raw, 1, 70000, fp) == 70000;
+                    fclose(fp);
+                }
+                free(raw);
+            }
+            expect(wrote, "write the long copy");
+            hook_reset(0, 0);
+            g_byte_expect = 70000;
+            h = test_hooks();
+            srcs[0] = "C:/BIG.BIN";
+            e = fs_copy(srcs, 1, "C:/NEWFOLDR", 0, &h);
+            expect(e == 0 && g_begin_calls == 1 && g_end_calls == 1
+                   && g_begin_total == 70000, "long copy opens one bar");
+            expect(g_byte_hi == 70000 && g_byte_mid && !g_byte_back,
+                   "long copy bar follows destination bytes");
+            expect(fs_exists("C:/NEWFOLDR/BIG.BIN") && fs_exists("C:/BIG.BIN"),
+                   "long copy keeps both files");
         }
     }
 

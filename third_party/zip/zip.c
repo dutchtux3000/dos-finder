@@ -2458,7 +2458,9 @@ int zip_entry_write(struct zip_t *zip, const void *buf, size_t bufsize) {
 }
 
 #ifndef MINIZ_NO_STDIO
-int zip_entry_fwrite(struct zip_t *zip, const char *filename) {
+int zip_entry_fwrite_cb(struct zip_t *zip, const char *filename,
+                        int (*on_write)(void *opaque, size_t n),
+                        void *opaque) {
   int err = 0;
   size_t n = 0;
   MZ_FILE *stream = NULL;
@@ -2517,10 +2519,17 @@ int zip_entry_fwrite(struct zip_t *zip, const char *filename) {
       err = ZIP_EWRTENT;
       break;
     }
+    if (on_write != NULL) {
+      (void)on_write(opaque, n);
+    }
   }
   fclose(stream);
 
   return err;
+}
+
+int zip_entry_fwrite(struct zip_t *zip, const char *filename) {
+  return zip_entry_fwrite_cb(zip, filename, NULL, NULL);
 }
 #endif /* MINIZ_NO_STDIO */
 

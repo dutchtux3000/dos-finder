@@ -1826,6 +1826,358 @@ test_picture_temp(void)
     clear_temp_env();
 }
 
+#define BAR_CAP 512
+
+static unsigned long g_bar_done[BAR_CAP];
+static unsigned long g_bar_total[BAR_CAP];
+static int g_bar_n;
+static int g_bar_drop;
+static int g_bar_begins;
+static int g_bar_ends;
+static int g_bar_end_at;
+static unsigned long g_bar_begin_total;
+static int g_bar_arm;
+
+static void
+bar_reset(void)
+{
+    g_bar_n = 0;
+    g_bar_drop = 0;
+    g_bar_begins = 0;
+    g_bar_ends = 0;
+    g_bar_end_at = -1;
+    g_bar_begin_total = 0;
+    g_bar_arm = 0;
+}
+
+static int
+bar_pump(void *ctx)
+{
+    (void)ctx;
+    if (g_bar_arm && g_bar_n > 0) {
+        return 1;
+    }
+    return 0;
+}
+
+static void
+bar_begin(void *ctx, const char *title, unsigned long total)
+{
+    (void)ctx;
+    (void)title;
+    g_bar_begins++;
+    g_bar_begin_total = total;
+}
+
+static void
+bar_end(void *ctx)
+{
+    (void)ctx;
+    if (g_bar_ends == 0) {
+        g_bar_end_at = g_bar_n;
+    }
+    g_bar_ends++;
+}
+
+static void
+bar_update(void *ctx, const char *src, const char *dest, unsigned long done,
+           unsigned long total, unsigned long n_done, unsigned long n_total)
+{
+    (void)ctx;
+    (void)src;
+    (void)dest;
+    (void)n_done;
+    (void)n_total;
+    if (g_bar_n < BAR_CAP) {
+        g_bar_done[g_bar_n] = done;
+        g_bar_total[g_bar_n] = total;
+        g_bar_n++;
+    } else {
+        g_bar_drop++;
+    }
+}
+
+static FsHooks
+bar_hooks(void)
+{
+    FsHooks h;
+
+    memset(&h, 0, sizeof(h));
+    h.pump = bar_pump;
+    h.begin = bar_begin;
+    h.update = bar_update;
+    h.end = bar_end;
+    return h;
+}
+
+static int
+saw_mid(unsigned long tot)
+{
+    int i;
+
+    for (i = 0; i < g_bar_n; i++) {
+        if (g_bar_total[i] == tot && g_bar_done[i] > 0 && g_bar_done[i] < tot) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int
+saw_full(unsigned long tot)
+{
+    int i;
+
+    for (i = 0; i < g_bar_n; i++) {
+        if (g_bar_total[i] == tot && g_bar_done[i] == tot) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* One contiguous run of tot never moves backward. */
+static int
+climbs(unsigned long tot)
+{
+    int i, in;
+    unsigned long prev;
+
+    in = 0;
+    prev = 0;
+    for (i = 0; i < g_bar_n; i++) {
+        if (g_bar_total[i] != tot) {
+            in = 0;
+            continue;
+        }
+        if (in && g_bar_done[i] < prev) {
+            return 0;
+        }
+        prev = g_bar_done[i];
+        in = 1;
+    }
+    return 1;
+}
+
+static int
+full_before_end(unsigned long tot)
+{
+    int i;
+
+    if (g_bar_end_at < 0) {
+        return 0;
+    }
+    for (i = 0; i < g_bar_end_at && i < g_bar_n; i++) {
+        if (g_bar_total[i] == tot && g_bar_done[i] == tot) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* After an item fills, a later sample of the same size starts lower. */
+static int
+saw_restart(unsigned long tot)
+{
+    int i, full;
+
+    full = 0;
+    for (i = 0; i < g_bar_n; i++) {
+        if (g_bar_total[i] == tot && g_bar_done[i] == tot) {
+            full = 1;
+        } else if (full && g_bar_total[i] == tot && g_bar_done[i] < tot) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void
+fill_lcg(unsigned char *p, unsigned long n)
+{
+    unsigned long i;
+    unsigned int s;
+
+    s = 1u;
+    for (i = 0; i < n; i++) {
+        s = s * 1103515245u + 12345u;
+        p[i] = (unsigned char)(s >> 16);
+    }
+}
+
+static int
+entry_match(const char *logical, const unsigned char *want, unsigned long n)
+{
+    void *got;
+    unsigned long glen;
+    int ok;
+
+    got = NULL;
+    glen = 0;
+    if (fs_zip_read(logical, &got, &glen) != 0) {
+        return 0;
+    }
+    ok = (glen == n && (n == 0 || memcmp(got, want, (size_t)n) == 0));
+    free(got);
+    return ok;
+}
+
+static int
+host_match(const char *logical, const unsigned char *want, unsigned long n)
+{
+    unsigned char *got;
+    long glen;
+    int ok;
+
+    got = NULL;
+    glen = 0;
+    if (slurp(logical, &got, &glen) != 0) {
+        return 0;
+    }
+    ok = (glen == (long)n && (n == 0 || memcmp(got, want, (size_t)n) == 0));
+    free(got);
+    return ok;
+}
+
+static int
+compress_at(const char *src, const char *dest, FsHooks *hk)
+{
+    char buf[FS_PATH_N];
+    char *srcs[1];
+
+    strncpy(buf, src, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    srcs[0] = buf;
+    if (dest == NULL) {
+        return fs_zip_compress(srcs, 1, 0, hk);
+    }
+    return fs_zip_compress_at(srcs, 1, dest, 0, hk);
+}
+
+static void
+test_byte_bar(void)
+{
+    FsHooks hk;
+    unsigned char *buf;
+    unsigned char *zipbytes;
+    char ba[FS_PATH_N], bb[FS_PATH_N];
+    char *two[2];
+    long zlen, nest_n;
+    void *nest;
+    unsigned long nest_len;
+    int e;
+
+    make_dir("C:/BAR");
+    buf = (unsigned char *)malloc(200000);
+    expect(buf != NULL, "allocate the byte-bar sample");
+    if (buf == NULL) {
+        return;
+    }
+    fill_lcg(buf, 80000);
+    write_file("C:/BAR/BIG.BIN", buf, 80000);
+    expect(compress_at("C:/BAR/BIG.BIN", "C:/BAR/PACK.ZIP", NULL) == 0,
+           "pack the extract sample");
+    bar_reset();
+    hk = bar_hooks();
+    e = fs_zip_extract("C:/BAR/PACK.ZIP", "C:/BAR", &hk);
+    expect(e == 0 && g_bar_begins == 1 && g_bar_ends == 1
+           && g_bar_begin_total == 80000 && g_bar_drop == 0,
+           "extract keeps one bar for 80000 bytes");
+    expect(saw_mid(80000) && climbs(80000) && saw_full(80000),
+           "extract bar climbs through destination bytes");
+    expect(host_match("C:/BAR/PACK/BIG.BIN", buf, 80000),
+           "extracted bytes match");
+
+    expect(compress_at("C:/BAR/BIG.BIN", "C:/BAR/STOP.ZIP", NULL) == 0,
+           "pack the cancel sample");
+    bar_reset();
+    g_bar_arm = 1;
+    hk = bar_hooks();
+    e = fs_zip_extract("C:/BAR/STOP.ZIP", "C:/BAR", &hk);
+    expect(e == FS_ERR_CANCEL && g_bar_begins == 1 && g_bar_ends == 1,
+           "extract cancel stops the one bar");
+    expect(fs_exists("C:/BAR/STOP/BIG.BIN") == 0,
+           "extract cancel leaves no partial file");
+
+    fill_lcg(buf, 200000);
+    write_file("C:/BAR/WIDE.BIN", buf, 200000);
+    bar_reset();
+    hk = bar_hooks();
+    e = compress_at("C:/BAR/WIDE.BIN", NULL, &hk);
+    zipbytes = NULL;
+    zlen = 0;
+    if (slurp("C:/BAR/WIDE.ZIP", &zipbytes, &zlen) != 0) {
+        zlen = -1;
+    }
+    free(zipbytes);
+    expect(e == 0 && g_bar_begins == 1 && g_bar_ends == 1
+           && g_bar_begin_total == 200000 && g_bar_drop == 0,
+           "compress keeps one bar through the destination copy");
+    expect(saw_mid(200000) && climbs(200000),
+           "compress fill is per item while the zip size is unknown");
+    expect(zlen > 4096 && zlen != 200000, "destination zip is its own length");
+    expect(zlen > 0 && saw_mid((unsigned long)zlen) && climbs((unsigned long)zlen)
+           && saw_full((unsigned long)zlen) && full_before_end((unsigned long)zlen),
+           "compress bar then follows bytes landing on the destination");
+    expect(entry_match("C:/BAR/WIDE.ZIP/WIDE.BIN", buf, 200000),
+           "compressed bytes match");
+
+    fill_lcg(buf, 70000);
+    write_file("C:/BAR/A.BIN", buf, 70000);
+    fill_lcg(buf + 1, 70000);
+    buf[0] = 1;
+    write_file("C:/BAR/B.BIN", buf, 70000);
+    expect(zip_new("C:/BAR/INTO.ZIP", NULL) == 0, "create the copy target");
+    strncpy(ba, "C:/BAR/A.BIN", sizeof(ba) - 1);
+    ba[sizeof(ba) - 1] = '\0';
+    strncpy(bb, "C:/BAR/B.BIN", sizeof(bb) - 1);
+    bb[sizeof(bb) - 1] = '\0';
+    two[0] = ba;
+    two[1] = bb;
+    bar_reset();
+    hk = bar_hooks();
+    e = fs_copy(two, 2, "C:/BAR/INTO.ZIP", 0, &hk);
+    expect(e == 0 && g_bar_begins == 1 && g_bar_ends == 1 && g_bar_drop == 0,
+           "zip copy keeps one bar");
+    expect(g_bar_begin_total == 140000 && saw_mid(70000) && saw_full(70000)
+           && saw_restart(70000),
+           "zip copy fills each item on its own");
+    expect(entry_match("C:/BAR/INTO.ZIP/A.BIN", buf, 70000) == 0,
+           "first zip-copy entry is the other file");
+    /* A.BIN was the first LCG block. Rebuild it and check both entries. */
+    fill_lcg(buf, 70000);
+    expect(entry_match("C:/BAR/INTO.ZIP/A.BIN", buf, 70000),
+           "first file landed in the zip");
+    fill_lcg(buf + 1, 70000);
+    buf[0] = 1;
+    expect(entry_match("C:/BAR/INTO.ZIP/B.BIN", buf, 70000),
+           "second file landed in the zip");
+
+    expect(zip_new("C:/BAR/NEST.ZIP", NULL) == 0, "create the nested archive");
+    fill_lcg(buf, 70000);
+    write_file("C:/BAR/IN.BIN", buf, 70000);
+    bar_reset();
+    hk = bar_hooks();
+    e = compress_at("C:/BAR/IN.BIN", "C:/BAR/NEST.ZIP/IN.ZIP", &hk);
+    nest = NULL;
+    nest_len = 0;
+    nest_n = 0;
+    if (fs_zip_read("C:/BAR/NEST.ZIP/IN.ZIP", &nest, &nest_len) == 0) {
+        nest_n = (long)nest_len;
+    }
+    free(nest);
+    expect(e == 0 && g_bar_begins == 1 && g_bar_ends == 1 && g_bar_drop == 0,
+           "nested compress keeps one bar through the entry write");
+    expect(saw_mid(70000) && climbs(70000),
+           "nested fill is per item");
+    expect(nest_n > 4096 && nest_n != 70000
+           && saw_mid((unsigned long)nest_n) && climbs((unsigned long)nest_n)
+           && saw_full((unsigned long)nest_n)
+           && full_before_end((unsigned long)nest_n),
+           "nested bar stays open while the temp zip is written");
+    free(buf);
+}
+
 int
 main(void)
 {
@@ -1862,6 +2214,7 @@ main(void)
     test_aes_seek_symlink_case();
     test_implode(repo);
     test_picture_temp();
+    test_byte_bar();
 
     if (g_fail) {
         fprintf(stderr, "zip tests failed\n");
