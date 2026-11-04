@@ -30,6 +30,7 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 - `make test-zip` — list, copy, password, compression method
 - `make test-install` — hard-disk copy rules, no graphics
 - `make test-editor` — wrap, caret, word motion (`src/editor/buffer.c` only)
+- `make test-settings` — settings geometry/focus, keyboard timing, INI round trips, and test field
 - `make test-picture` — codecs, compiled `-std=gnu11`, fixture `docs/references/formats/example.pcd`
 - `make test-damage` — dirty rectangles
 - `make test-plat` — DOS version and CPU label formatting

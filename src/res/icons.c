@@ -61,6 +61,12 @@ static const UiIcon ic_error = {
     "error", finder_icon_error, finder_icon_error_16
 };
 #ifndef FINDER_INSTALL
+static const UiIcon ic_settings[4] = {
+    { "general", finder_icon_settings_general, finder_icon_settings_general_16 },
+    { "screen", finder_icon_settings_screen, finder_icon_settings_screen_16 },
+    { "mouse", finder_icon_settings_mouse, finder_icon_settings_mouse_16 },
+    { "keyboard", finder_icon_settings_keyboard, finder_icon_settings_keyboard_16 }
+};
 static const UiIcon ic_finder = {
     "finder", finder_icon_finder, finder_icon_finder_16
 };
@@ -169,4 +175,5 @@ const UiIcon *icon_info(void)         { return &ic_info; }
 const UiIcon *icon_error(void)        { return &ic_error; }
 #ifndef FINDER_INSTALL
 const UiIcon *icon_finder(void)       { return &ic_finder; }
+const UiIcon *icon_settings(int page) { return &ic_settings[page]; }
 #endif

@@ -650,8 +650,8 @@ modal_run(void)
         ui_wait_event(&ev, ui_clock_wake_ms());
         if (ev.type != GREV_NULL) {
             ui_dispatch(&ev);
-            ui_frame();
         }
+        ui_frame();
         ui_clock_refresh();
     }
     g_field_drag = 0;

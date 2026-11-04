@@ -3,6 +3,11 @@
 
 #include "app/types.h"
 
+#define PREFS_KEY_DELAY_N       5
+#define PREFS_KEY_RATE_N        7
+#define PREFS_KEY_DELAY_DEFAULT 250
+#define PREFS_KEY_RATE_DEFAULT  20
+
 #define PREFS_SPEED_N   9
 #define PREFS_DBL_MIN   100
 #define PREFS_DBL_MAX   900
@@ -18,7 +23,11 @@
  * livescroll is 1 when a scrollbar thumb moves the content with the
  * pointer. 0 moves the thumb and updates the content on release.
  * Folders, pictures, documents, the license window, and the Open/Save
- * list follow it. The default is 1. */
+ * list follow it. The default is 1.
+ * keydelay is 1000/750/500/250 ms or 0 (Off, default 250), keyrate is
+ * 2/6/10/15/20/30 per second or 0 (Off, default 20). Off removes
+ * Finder throttling; the host/BIOS still limits input. blink is 0 (Off) or
+ * 800/500/300/200 ms per visible/hidden phase (default 500). */
 typedef struct FinderPrefs {
     int width;
     int height;
@@ -31,7 +40,15 @@ typedef struct FinderPrefs {
     int wrap;
     int livedrag;
     int livescroll;
+    int keydelay;
+    int keyrate;
+    int blink;
 } FinderPrefs;
+
+extern const int prefs_key_delays[PREFS_KEY_DELAY_N];
+extern const int prefs_key_rates[PREFS_KEY_RATE_N];
+extern const int prefs_blink_rates[5];
+int prefs_step_index(int value, const int *steps, int n);
 
 void prefs_defaults(FinderPrefs *p);
 void prefs_sanitize(FinderPrefs *p);

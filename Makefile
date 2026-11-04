@@ -42,7 +42,11 @@ ICON_PNGS := \
 	$(ROOT)/gfx/icons/alert.png \
 	$(ROOT)/gfx/icons/info.png \
 	$(ROOT)/gfx/icons/error.png \
-	$(ROOT)/gfx/icons/finder.png
+	$(ROOT)/gfx/icons/finder.png \
+	$(ROOT)/gfx/icons/settings_general.png \
+	$(ROOT)/gfx/icons/settings_screen.png \
+	$(ROOT)/gfx/icons/settings_mouse.png \
+	$(ROOT)/gfx/icons/settings_keyboard.png
 # Optional 16x16 list-view art, e.g. gfx/icons/folder_16.png.
 ICON_16_PNGS := $(wildcard $(ROOT)/gfx/icons/*_16.png)
 GLYPHS_H := $(ROOT)/build/gen/glyphs_data.h
@@ -131,6 +135,7 @@ APP_SRCS := \
 	src/ui/damage.c \
 	src/ui/ui_draw.c \
 	src/ui/ui_field.c \
+	src/ui/ui_keyboard.c \
 	src/ui/ui_dialog.c \
 	src/ui/ui_menu.c \
 	src/ui/ui_window.c \
@@ -173,6 +178,7 @@ UITEST_SRCS := \
 	src/ui/damage.c \
 	src/ui/ui_draw.c \
 	src/ui/ui_field.c \
+	src/ui/ui_keyboard.c \
 	src/ui/ui_dialog.c \
 	src/ui/ui_menu.c \
 	src/ui/ui_window.c \
@@ -207,6 +213,7 @@ INSTALL_SRCS := \
 	src/ui/damage.c \
 	src/ui/ui_draw.c \
 	src/ui/ui_field.c \
+	src/ui/ui_keyboard.c \
 	src/ui/ui_dialog.c \
 	src/ui/ui_menu.c \
 	src/ui/ui_window.c \
@@ -265,7 +272,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
-        test-install test-editor test-picture test-damage test-zip test-kbd \
+        test-install test-editor test-picture test-damage test-zip test-kbd test-settings \
         test-plat test-progress \
         fix-icons \
         install install-dos \
@@ -525,6 +532,14 @@ test-editor: bin
 		$(ROOT)/tests/editor_wrap_test.c $(ROOT)/src/editor/buffer.c
 	$(ROOT)/bin/editor_wrap_test
 
+test-settings: bin
+	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o $(ROOT)/bin/settings_test \
+		$(ROOT)/tests/settings_test.c $(ROOT)/src/app/prefs.c \
+		$(ROOT)/src/ui/ui_keyboard.c $(ROOT)/src/ui/ui_field.c \
+		$(ROOT)/src/ui/ui_window.c
+	$(ROOT)/bin/settings_test
+
 test-kbd: $(KBDHOOK_H) bin
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/KBDTEST.EXE \
 		$(ROOT)/tests/kbd_dos.c $(ROOT)/src/platform/kbd_dos.c
@@ -563,7 +578,7 @@ clean:
 	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install-linux \
-		$(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test \
+		$(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE

@@ -3,6 +3,24 @@
 #include "ui/damage.h"
 #include "platform/plat.h"
 
+/* Open menus and modal dialogs retain their normal keyboard priority. */
+int
+ui_window_capture_key(GrEvent *ev)
+{
+    UiState *ui;
+    UiWindow *w;
+    int front;
+
+    ui = ui_get();
+    front = ui->active_win;
+    if (ev->type != GREV_KEY || ui->dialog_open || ui->menu_open >= 0
+        || front < 0 || front >= UI_MAX_WINDOWS) {
+        return 0;
+    }
+    w = &ui->windows[front];
+    return w->in_use && w->capture_key && w->capture_key(w, ev);
+}
+
 int
 ui_window_has_scroll(const UiWindow *w)
 {

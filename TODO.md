@@ -566,141 +566,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ### Settings window
 
-- [ ] **Split Finder Settings into four pages.** The window
-      (`src/app/settings.c`, 512×432) stacks four framed
-      groups: Screen, Mouse, Desktop, and Performance.
-      Replace that stack with the layout below. The title bar is the
-      normal one. The title text is Settings. The close
-      box stays the normal close box. The menu item
-      stays Settings…. Widen the window by the icon
-      column so the right side keeps the room the
-      controls already need. The result still fits on
-      640×480 and still opens centered.
-
-      ```
-      +--------------------------------------------------------------+
-      | [ ]                      Settings                            |
-      +--------------------------------------------------------------+
-      | +------------+ Components                                    |
-      | |  icons     |                                               |
-      | |            |                                               |
-      | |            |                                               |
-      | |            |                                               |
-      | |            |                                               |
-      | |            |                                               |
-      | |            |                                               |
-      | |            |                                               |
-      | |            |                                               |
-      | |            |                                               |
-      | |            |                                               |
-      | +------------+                                               |
-      | ------------------------------------------------------------ |
-      |                               [  OK  ] [ Cancel ] [ Apply ]  |
-      +--------------------------------------------------------------+
-      ```
-
-      The left control is a framed box of four icons:
-      General, Screen, Mouse, and Keyboard, top to
-      bottom. Each row is an original 32×32 16-color
-      icon and its name, built by `scripts/png2icon.py`
-      like the other icons. No Apple control-panel
-      artwork. The chosen row is inverted. The window
-      opens with General chosen. Clicking a row shows
-      that page in the right side and closes an open
-      pulldown. Up and Down move the chosen row when
-      the icon box has the ring.
-
-      The right side is headed Components. Under that
-      heading are the controls for the chosen icon.
-      That side is not a second framed group. One page
-      shows at a time.
-
-      A full-width separator sits under the icon box
-      and the components, the same line the window
-      already draws above the buttons. OK, Cancel, and
-      Apply stay on the right, in that order, on every
-      page. OK stays the default. Tab walks the icon
-      box, then the controls on the current page, then
-      OK, Cancel, and Apply. The ring still starts on
-      OK.
-
-      General is the current Desktop group. The
-      Performance group moves onto this page instead of
-      keeping a page of its own. Color swatches, pattern
-      swatches, the preview square, and Show seconds
-      move here. Under those sit Show window while
-      dragging and Show contents while scrolling. Show
-      seconds and both checkboxes still apply
-      immediately, and Cancel, the close box, and Esc
-      still put the saved choice back. The swap-file
-      checkbox and Remember open windows, when those
-      items are built, go on General after Show window
-      while dragging.
-
-      Screen keeps the Resolution and Colors pulldowns,
-      listing only the modes the machine has.
-
-      Mouse keeps the Speed slider, the Double-click
-      slider, and the Test square. The square stays
-      mouse only. The draft threshold still decides
-      the test. Slow and Fast stay as they are.
-
-      Keyboard is new. Three sliders, drawn like the
-      mouse sliders:
-
-      - **Delay until repeat.** Long on the left, Short
-        on the right. Steps are 1000, 750, 500, and
-        250 ms. The default is 500.
-      - **Key repeat rate.** Slow on the left, Fast on
-        the right. Steps are 2, 6, 10, 15, 20, and 30
-        per second. The default is 10.
-      - **Blink rate.** Slow on the left, Fast on the
-        right. The leftmost step is Off. The other
-        steps are 800, 500, 300, and 200 ms. The
-        default is 500. The caret is drawn for that
-        long, then hidden for the same time. Off
-        leaves the caret drawn.
-
-      Store them in `FINDER.INI` as `keydelay` (ms),
-      `keyrate` (per second), and `blink` (ms, 0 for
-      Off). A missing key uses the default.
-      `prefs_sanitize` clamps each one to its steps.
-      A one-line test field sits under the sliders and
-      is in the Tab chain. Holding a key there uses the
-      draft delay and rate. Its caret blinks at the
-      draft rate. The rest of Finder keeps the saved
-      values until OK or Apply. Cancel, the close box,
-      and Esc drop the draft.
-
-      OK and Apply save the three keys and put them to
-      work. On DOS, set the BIOS typematic with
-      INT 16h, AH=03h, AL=05h. The delay steps are the
-      BIOS delays (BH 3, 2, 1, and 0). Map the rate to
-      the nearest BIOS rate, about 2 through 30 per
-      second. Do this at startup from `FINDER.INI` as
-      well, after `prefs_load`. Quitting leaves that
-      rate in place. On Linux, MGRX reports a press
-      (`GREV_KEY`) and no release, and it does not
-      export the Display, so Finder does not change
-      the X server. The first press of a key is used
-      at once. Further presses of that key are dropped
-      until `keydelay` has passed, and then kept only
-      as often as `keyrate` allows. A different key, or
-      a quiet gap longer than the delay, starts over.
-      The rate cannot be faster than the repeats the
-      system already delivers.
-
-      Blink applies to the editor caret (`GrVLine` in
-      `src/editor/editor.c`) and the text-field caret
-      (`src/ui/ui_field.c`). The idle wait that already
-      wakes for the clock and the scroll arrows also
-      wakes for the next blink. A selection draws no
-      caret, so it does not blink. The scrollbar arrow
-      timings (`UI_SCROLL_ARROW_DELAY` 250 and
-      `UI_SCROLL_ARROW_REPEAT` 50) stay as they are.
-      Menu blink, from the next item, sits under Blink
-      rate on this page.
-
 - [ ] **Blink a chosen menu item before it closes.**
       Releasing the mouse on a menu row, or pressing
       Return on the highlighted row, runs `menu_invoke`
@@ -1531,6 +1396,122 @@ Open items are listed first. Done items are under the Done heading, in the same 
       OK and Apply call `finder_try_mode_bpp` only for a listed
       pair. A failed set still restores the previous mode. The
       installer stays at 640×480 and does not show this list.
+
+- [x] **Split Finder Settings into four pages.** The centered
+      Settings window is 448×380. The normal title bar,
+      close box, and Settings… menu item stay in place.
+      A narrow framed page list fills the height above
+      the footer and selects General, Screen, Mouse,
+      and Keyboard. Four evenly spaced cells use the
+      file window's 32×32 icons with centered PC6x8
+      names underneath and an inverted selected cell.
+      General opens first. Clicking a row closes an
+      open pulldown; Up and Down change pages when the
+      list has the ring.
+
+      The right side uses titled groups and stacked
+      controls. General has Desktop and Performance;
+      Screen stacks Resolution and Colors in a Screen
+      group; Mouse has Mouse and Double-click test,
+      with the test below the sliders; Keyboard has
+      Key repeat, Blink rate, and Test. Color and
+      pattern swatches use two rows beside the preview.
+
+      A full-width separator sits under the icon box
+      and the components, the same line the window
+      already draws above the buttons. OK, Cancel, and
+      Apply stay on the right, in that order, on every
+      page. Defaults sits on the left and loads factory
+      settings for the visible page only. General live
+      previews apply immediately; the other values stay
+      draft until OK or Apply. Cancel restores saved
+      values. OK stays the default. Tab walks the icon
+      box, then the controls on the current page, then
+      Defaults, OK, Cancel, and Apply. The ring still starts on
+      OK.
+
+      General is the current Desktop group. The
+      Performance group moves onto this page instead of
+      keeping a page of its own. Color swatches, pattern
+      swatches, the preview square, and Show seconds
+      move here. Under those sit Show window while
+      dragging and Show contents while scrolling. Show
+      seconds and both checkboxes still apply
+      immediately, and Cancel, the close box, and Esc
+      still put the saved choice back. The swap-file
+      checkbox and Remember open windows, when those
+      items are built, go on General after Show window
+      while dragging.
+
+      Screen keeps the Resolution and Colors pulldowns,
+      listing only the modes the machine has.
+
+      Mouse keeps the Speed slider, the Double-click
+      slider, and the Test square. The square stays
+      mouse only. The draft threshold still decides
+      the test. Slow and Fast stay as they are.
+
+      Keyboard is new. Three sliders, drawn like the
+      mouse sliders:
+
+      - **Delay until repeat.** Long on the left, Short
+        on the right. Steps are 1000, 750, 500,
+        250 ms, and Off. The default is 250.
+      - **Key repeat rate.** Slow on the left, Fast on
+        the right. Steps are 2, 6, 10, 15, 20,
+        30 per second, and Off. The default is 20.
+      - **Blink rate.** Slow on the left, Fast on the
+        right. The leftmost step is Off. The other
+        steps are 800, 500, 300, and 200 ms. The
+        default is 500. The caret is drawn for that
+        long, then hidden for the same time. Off
+        leaves the caret drawn.
+
+      Store them in `FINDER.INI` as `keydelay` (ms),
+      `keyrate` (per second), and `blink` (ms). Zero
+      means Off for each slider. Delay and rate Off
+      independently remove Finder's throttling; the
+      fastest available input depends on the host.
+      DOS maps Off to the BIOS minimum delay of 250 ms
+      and maximum rate of 30 per second. A missing key
+      uses the default.
+      `prefs_sanitize` clamps each one to its steps.
+      A one-line test field sits under the sliders and
+      is in the Tab chain. Holding a key there uses the
+      draft delay and rate. Its caret blinks at the
+      draft rate. The rest of Finder keeps the saved
+      values until OK or Apply. Cancel, the close box,
+      and Esc drop the draft.
+
+      OK and Apply save the three keys and put them to
+      work. On DOS, set the BIOS typematic with
+      INT 16h, AH=03h, AL=05h. The delay steps use BIOS
+      delays BH 3, 2, 1, and 0. Map the rate to
+      the nearest BIOS rate, about 2 through 30 per
+      second. Do this at startup from `FINDER.INI` as
+      well, after `prefs_load`. Quitting leaves that
+      rate in place. On Linux, MGRX reports a press
+      (`GREV_KEY`) and no release, and it does not
+      export the Display, so Finder does not change
+      the X server. The first press of a key is used
+      at once. Further presses of that key are dropped
+      until `keydelay` has passed, and then kept only
+      as often as `keyrate` allows. A different key, or
+      a quiet gap longer than the delay (250 ms when
+      delay is Off), starts over.
+      The rate cannot be faster than the repeats the
+      system already delivers.
+
+      Blink applies to the editor caret (`GrVLine` in
+      `src/editor/editor.c`) and the text-field caret
+      (`src/ui/ui_field.c`). The idle wait that already
+      wakes for the clock and the scroll arrows also
+      wakes for the next blink. A selection draws no
+      caret, so it does not blink. The scrollbar arrow
+      timings (`UI_SCROLL_ARROW_DELAY` 250 and
+      `UI_SCROLL_ARROW_REPEAT` 50) stay as they are.
+      Menu blink is a separate follow-up for the
+      Keyboard page.
 
 ### Editor
 

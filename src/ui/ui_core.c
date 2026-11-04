@@ -323,6 +323,7 @@ ui_recreate_backbuffer(void)
 void
 ui_shutdown(void)
 {
+    ui_keyboard_preview(NULL, NULL, 0, 0, 0);
     ui_outline_clear();
     ui_cursors_shutdown();
     if (g_ui.back) {
@@ -470,6 +471,7 @@ ui_frame(void)
     GrSetContext(g_ui.back);
     ui_clip_reset();
     if (all) {
+        ui_keyboard_begin_frame();
         paint_region(0, 0, GrScreenX(), GrScreenY());
         blit_region(&saved, 0, 0, GrScreenX(), GrScreenY());
     } else {
@@ -1084,9 +1086,16 @@ ui_dispatch(GrEvent *ev)
         return;
     }
     if (ev->type == GREV_KEY) {
+        if (!ui_keyboard_accept(ev)) {
+            return;
+        }
+        ui_keyboard_activity();
         g_ui.kb_ctrl = (ev->kbstat & GRKBS_CTRL) ? 1 : 0;
         if (g_ui.dialog_open) {
             ui_dialog_handle_key(ev);
+            return;
+        }
+        if (ui_window_capture_key(ev)) {
             return;
         }
         if (ui_menu_handle_key(ev)) {
@@ -1113,6 +1122,7 @@ ui_dispatch(GrEvent *ev)
         g_ui.mouse_x = mx;
         g_ui.mouse_y = my;
         if (ev->p1 == GRMOUSE_LB_PRESSED) {
+            ui_keyboard_activity();
             handle_mouse_down(mx, my, ev->time, ev->kbstat);
         } else if (ev->p1 == GRMOUSE_LB_RELEASED) {
             handle_mouse_up(mx, my);

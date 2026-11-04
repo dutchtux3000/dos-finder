@@ -15,6 +15,33 @@ static const int k_speed_div[PREFS_SPEED_N] = {
     6, 4, 3, 2, 1, 1, 1, 1, 1
 };
 
+const int prefs_key_delays[PREFS_KEY_DELAY_N] = { 1000, 750, 500, 250, 0 };
+const int prefs_key_rates[PREFS_KEY_RATE_N] = { 2, 6, 10, 15, 20, 30, 0 };
+const int prefs_blink_rates[5] = { 0, 800, 500, 300, 200 };
+
+/* Nearest supported step, including out-of-range INI values. */
+int
+prefs_step_index(int value, const int *steps, int n)
+{
+    int i, best;
+    unsigned long delta, distance;
+
+    best = 0;
+    distance = ~0UL;
+    for (i = 0; i < n; i++) {
+        if (value >= steps[i]) {
+            delta = (unsigned long)value - (unsigned long)steps[i];
+        } else {
+            delta = (unsigned long)steps[i] - (unsigned long)value;
+        }
+        if (delta < distance) {
+            distance = delta;
+            best = i;
+        }
+    }
+    return best;
+}
+
 static FinderPrefs g_prefs;
 
 static int
@@ -55,6 +82,9 @@ prefs_defaults(FinderPrefs *p)
     p->wrap = 0;
     p->livedrag = 0;
     p->livescroll = 1;
+    p->keydelay = PREFS_KEY_DELAY_DEFAULT;
+    p->keyrate = PREFS_KEY_RATE_DEFAULT;
+    p->blink = 500;
 }
 
 void
@@ -104,6 +134,9 @@ prefs_sanitize(FinderPrefs *p)
     if (p->pattern < 0 || p->pattern >= UI_DESK_PATTERNS) {
         p->pattern = 0;
     }
+    p->keydelay = prefs_key_delays[prefs_step_index(p->keydelay, prefs_key_delays, PREFS_KEY_DELAY_N)];
+    p->keyrate = prefs_key_rates[prefs_step_index(p->keyrate, prefs_key_rates, PREFS_KEY_RATE_N)];
+    p->blink = prefs_blink_rates[prefs_step_index(p->blink, prefs_blink_rates, 5)];
     p->seconds = p->seconds ? 1 : 0;
     p->wrap = p->wrap ? 1 : 0;
     p->livedrag = p->livedrag ? 1 : 0;
@@ -216,7 +249,13 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
     if (!parse_int(val, &n)) {
         return;
     }
-    if (key_eq(key, "width")) {
+    if (key_eq(key, "keydelay")) {
+        p->keydelay = n;
+    } else if (key_eq(key, "keyrate")) {
+        p->keyrate = n;
+    } else if (key_eq(key, "blink")) {
+        p->blink = n;
+    } else if (key_eq(key, "width")) {
         p->width = n;
     } else if (key_eq(key, "height")) {
         p->height = n;
@@ -335,6 +374,9 @@ prefs_save(void)
     fprintf(fp, "width=%d\n", p.width);
     fprintf(fp, "height=%d\n", p.height);
     fprintf(fp, "bpp=%d\n", p.bpp);
+    fprintf(fp, "keydelay=%d\n", p.keydelay);
+    fprintf(fp, "keyrate=%d\n", p.keyrate);
+    fprintf(fp, "blink=%d\n", p.blink);
     fprintf(fp, "mouse=%d\n", p.mouse);
     fprintf(fp, "dblclick=%d\n", p.dblclick_ms);
     fprintf(fp, "color=%d\n", p.color);
@@ -354,6 +396,7 @@ prefs_apply(void)
 {
     int i;
 
+    ui_keyboard_set(g_prefs.keydelay, g_prefs.keyrate, g_prefs.blink);
     i = g_prefs.mouse;
     if (i < 0 || i >= PREFS_SPEED_N) {
         i = 4;

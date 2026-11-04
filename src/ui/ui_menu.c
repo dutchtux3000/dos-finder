@@ -313,7 +313,7 @@ ui_clock_wake_ms(void)
 
     now = GrMsecTime();
     if (plat_local_now(&year, &mon, &day, &hour, &min, &sec, &hund) != 0) {
-        return now + 1000;
+        return ui_keyboard_wake_ms(now + 1000);
     }
     (void)year;
     (void)mon;
@@ -345,7 +345,7 @@ ui_clock_wake_ms(void)
     if (remain > 60000) {
         remain = 60000;
     }
-    return now + remain;
+    return ui_keyboard_wake_ms(now + remain);
 }
 
 void
@@ -356,6 +356,7 @@ ui_clock_refresh(void)
     char buf[24];
     int old_left, x1, y1, x2, y2, mb, cover;
 
+    ui_keyboard_tick();
     ui = ui_get();
     if (ui == NULL || ui->back == NULL) {
         return;
@@ -419,9 +420,11 @@ ui_wait_event(GrEvent *ev, long until_ms)
     for (;;) {
         GrEventRead(ev);
         if (ev->type != GREV_NULL) {
+            ui_keyboard_tick();
             return;
         }
         if ((long)(GrMsecTime() - until_ms) >= 0) {
+            ui_keyboard_tick();
             return;
         }
     }

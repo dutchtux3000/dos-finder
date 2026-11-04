@@ -81,8 +81,8 @@
 #define UI_INFO_W            400
 #define UI_INFO_H            276
 /* Screen, Mouse, Desktop, and Performance, then the button row. */
-#define UI_SETTINGS_W        512
-#define UI_SETTINGS_H        432
+#define UI_SETTINGS_W        448
+#define UI_SETTINGS_H        380
 #define UI_DESK_PATTERNS     10
 #define UI_PICKER_W          420
 #define UI_PICKER_H          280

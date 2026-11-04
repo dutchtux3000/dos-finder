@@ -92,6 +92,10 @@ struct UiWindow {
     void *model;
     void (*draw_content)(UiWindow *w);
     int  (*event_content)(UiWindow *w, GrEvent *ev);
+    /* Focused text controls may consume keys before global shortcuts. */
+    int  (*capture_key)(UiWindow *w, GrEvent *ev);
+    /* Modeless windows can expose text-field cursor regions. */
+    int  (*ibeam_at)(UiWindow *w, int x, int y);
     int  (*close_query)(UiWindow *w);
     /* Sticky popup. While set, idle mouse moves reach event_content
      * and a click outside the window calls pop_dismiss. */
@@ -134,7 +138,7 @@ typedef struct {
     int caret;
     int sel_a, sel_b;
     int focused;
-    int maxlen;
+    int maxlen; /* <=12: DOS name; >12: plain text, at most 63 bytes */
 } UiTextField;
 
 typedef struct {
@@ -270,6 +274,7 @@ int  ui_window_create(UiWindowKind kind, const char *title,
 void ui_window_destroy(int idx);
 void ui_window_raise(int idx);
 int  ui_window_front(void);
+int  ui_window_capture_key(GrEvent *ev);
 int  ui_count_kind(UiWindowKind kind);
 int  ui_window_has_scroll(const UiWindow *w);
 void ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch);
@@ -332,7 +337,18 @@ int  ui_picker_ibeam(int x, int y);
 /* 1 when the prompt field should show the I-beam. */
 int  ui_dialog_ibeam(int x, int y);
 
-/* One-line 8.3 field. text is UI_FIELD_N bytes. Same box as Save. */
+/* Saved keyboard timing; a preview belongs only to its focused test field. */
+void ui_keyboard_set(int delay, int rate, int blink);
+void ui_keyboard_preview(UiWindow *owner, UiTextField *field,
+                         int delay, int rate, int blink);
+int ui_keyboard_accept(const GrEvent *ev);
+void ui_keyboard_activity(void);
+long ui_keyboard_wake_ms(long until);
+void ui_keyboard_tick(void);
+void ui_keyboard_begin_frame(void);
+int ui_caret_visible(const UiTextField *field);
+
+/* Name fields use UI_FIELD_N bytes; plain test fields may set maxlen >12. */
 void ui_field_set(char *text, UiTextField *f, const char *name, int select_all);
 long ui_field_map_nav(long k, int *extend);
 int  ui_field_key(char *text, UiTextField *f, long k, int extend);
@@ -455,6 +471,7 @@ const UiIcon *icon_alert(void);
 const UiIcon *icon_info(void);
 const UiIcon *icon_error(void);
 const UiIcon *icon_finder(void);
+const UiIcon *icon_settings(int page);
 
 void patterns_init(void);
 void patterns_set_desktop(int color, int pattern);

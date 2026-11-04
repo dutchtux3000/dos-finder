@@ -123,11 +123,11 @@ ui_field_set(char *text, UiTextField *f, const char *name, int select_all)
     f->maxlen = 12;
 }
 
-/* Replace the selection with ins. Rejects a result that is not a partial 8.3 name. */
+/* Replace the selection. Name fields also require a partial 8.3 name. */
 static int
 field_apply(char *text, UiTextField *f, const char *ins)
 {
-    char tmp[UI_FIELD_N];
+    char tmp[64];
     int a, b, n, L, insl;
 
     field_clamp(text, f);
@@ -136,7 +136,7 @@ field_apply(char *text, UiTextField *f, const char *ins)
     b = field_hi(f);
     insl = (ins != NULL) ? (int)strlen(ins) : 0;
     n = a + insl + (L - b);
-    if (n >= UI_FIELD_N) {
+    if (n >= (int)sizeof(tmp) || n > f->maxlen) {
         return 0;
     }
     memcpy(tmp, text, (size_t)a);
@@ -145,7 +145,7 @@ field_apply(char *text, UiTextField *f, const char *ins)
     }
     memcpy(tmp + a + insl, text + b, (size_t)(L - b));
     tmp[n] = '\0';
-    if (!partial_83(tmp)) {
+    if (f->maxlen <= 12 && !partial_83(tmp)) {
         return 0;
     }
     memcpy(text, tmp, (size_t)n + 1);
@@ -466,7 +466,7 @@ ui_field_draw(int x, int y, int w, int h, const char *text, const UiTextField *f
         ui_text_font(&GrFont_PC8x14, tx, ty, chs, fg, bg);
         tx += FIELD_CHW;
     }
-    if (focused && lo == hi) {
+    if (focused && lo == hi && ui_caret_visible(f)) {
         tx = ui_field_text_x(x) + caret * FIELD_CHW;
         GrVLine(tx, ty, ty + FIELD_CHH - 2, GrBlack());
     }

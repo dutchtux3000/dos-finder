@@ -1714,7 +1714,10 @@ ui_pick_folder(char *out, int n)
         if (ev.type == GREV_NULL) {
             list_arrow_tick();
         } else if (ev.type == GREV_KEY) {
-            picker_on_key(&ev);
+            if (ui_keyboard_accept(&ev)) {
+                ui_keyboard_activity();
+                picker_on_key(&ev);
+            }
         } else if (ev.type == GREV_MOUSE || ev.type == GREV_MMOVE) {
             picker_pointer(&ev);
         } else if (ev.type == GREV_WMEND) {
@@ -1767,7 +1770,10 @@ pick_run(char *out, int n, int mode, const char *defname)
         if (ev.type == GREV_NULL) {
             list_arrow_tick();
         } else if (ev.type == GREV_KEY) {
-            picker_on_key(&ev);
+            if (ui_keyboard_accept(&ev)) {
+                ui_keyboard_activity();
+                picker_on_key(&ev);
+            }
         } else if (ev.type == GREV_MOUSE || ev.type == GREV_MMOVE) {
             picker_pointer(&ev);
         } else if (ev.type == GREV_WMEND) {
