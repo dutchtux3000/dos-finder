@@ -22,20 +22,48 @@
 
 static char g_install[PLAT_PATH_N] = "C:/";
 
-/* Physical memory at the first plat_init, and the heap break then.
- * A later remaining-physical reading is not this program: other
- * programs can take pages. The program line is the sbrk difference. */
+/* Installed RAM at the first plat_init, and the heap break then.
+ * On DOS the size comes from the BIOS. The program line is the
+ * sbrk difference. A later remaining-physical reading is not that
+ * line: other programs can take pages. */
 static int g_mem_snap;
 static int g_have_phys;
 static int g_have_brk;
 static unsigned long g_phys_bytes;
 static char *g_brk0;
 
+#ifdef __DJGPP__
+/* Kilobytes of installed RAM. INT 15h AX=E801h, then AH=88h.
+ * 0 when both calls fail or the DPMI simulate fails. */
+static unsigned long
+bios_installed_kb(void)
+{
+    __dpmi_regs regs;
+    unsigned long kb;
+
+    memset(&regs, 0, sizeof(regs));
+    regs.x.ax = 0xE801;
+    if (__dpmi_int(0x15, &regs) == 0 && (regs.x.flags & 1) == 0) {
+        kb = plat_e801_ram_kb(regs.x.ax, regs.x.bx, regs.x.cx, regs.x.dx);
+        if (kb != 0) {
+            return kb;
+        }
+    }
+    memset(&regs, 0, sizeof(regs));
+    regs.h.ah = 0x88;
+    if (__dpmi_int(0x15, &regs) == 0 && (regs.x.flags & 1) == 0) {
+        return plat_ah88_ram_kb(regs.x.ax);
+    }
+    return 0;
+}
+#endif
+
 static void
 plat_mem_snap(void)
 {
 #ifdef __DJGPP__
     _go32_dpmi_meminfo info;
+    unsigned long kb;
 #endif
 
     if (g_mem_snap) {
@@ -49,14 +77,25 @@ plat_mem_snap(void)
         g_have_brk = 1;
     }
 #ifdef __DJGPP__
-    g_phys_bytes = (unsigned long)_go32_dpmi_remaining_physical_memory();
-    g_have_phys = 1;
-    /* An absent available_physical_pages field is -1. The helper
-     * multiplies that, so the reading is not physical memory. */
-    if (_go32_dpmi_get_free_memory_information(&info) == 0
-        && info.available_physical_pages == (unsigned long)-1) {
-        g_have_phys = 0;
-        g_phys_bytes = 0;
+    kb = bios_installed_kb();
+    if (kb != 0) {
+        /* kb * 1024 does not fit once the machine is 4GB. */
+        if (kb > (unsigned long)-1 / 1024ul) {
+            g_phys_bytes = (unsigned long)-1;
+        } else {
+            g_phys_bytes = kb * 1024ul;
+        }
+        g_have_phys = 1;
+    } else {
+        g_phys_bytes = (unsigned long)_go32_dpmi_remaining_physical_memory();
+        g_have_phys = 1;
+        /* An absent available_physical_pages field is -1. The helper
+         * multiplies that, so the reading is not physical memory. */
+        if (_go32_dpmi_get_free_memory_information(&info) == 0
+            && info.available_physical_pages == (unsigned long)-1) {
+            g_have_phys = 0;
+            g_phys_bytes = 0;
+        }
     }
 #endif
     g_mem_snap = 1;
@@ -226,9 +265,10 @@ plat_mem_remaining(void)
 #endif
 }
 
-/* Bytes. The startup snapshot when plat_init ran. Otherwise the
- * free-memory info: available physical pages, then total physical
- * pages. A field of -1 is absent. 4096 bytes a page. */
+/* Bytes. The startup snapshot when plat_init ran: installed RAM
+ * from the BIOS, or the DPMI reading when that call failed.
+ * Otherwise the free-memory info: available physical pages, then
+ * total physical pages. A field of -1 is absent. 4096 bytes a page. */
 static unsigned long
 dos_phys_bytes(void)
 {

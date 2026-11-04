@@ -30,10 +30,23 @@ int  plat_cpu_name(char *out, int n);
  * 2, 3, and 4 are 80286, 80386, and 80486. 5 and above is
  * "Pentium or higher". Any other type is the decimal number. */
 int  plat_cpu_label(unsigned cpu, char *out, int n);
-/* Kilobytes. phys_k is physical memory available. On DOS that reading
- * is taken at the start of plat_init and kept for the run. On Linux
- * it is the host's physical total. used_k is memory this program is
- * using: heap growth since that snapshot on DOS, resident size on Linux. */
+/* Kilobytes of installed RAM from BIOS INT 15h AX=E801h.
+ * ax (or cx when ax and bx are both 0) is KB between 1MB and 16MB.
+ * bx (or dx) is the number of 64KB blocks above 16MB.
+ * The first MB is included. 0 when that pair is not a size past
+ * the first MB, or when the below-16MB value is above 15MB. */
+unsigned long plat_e801_ram_kb(unsigned ax, unsigned bx,
+                               unsigned cx, unsigned dx);
+/* Kilobytes of installed RAM from BIOS INT 15h AH=88h.
+ * ax is KB of extended memory above 1MB. The first MB is included.
+ * 0 when ax is 0. */
+unsigned long plat_ah88_ram_kb(unsigned ax);
+/* Kilobytes. phys_k is installed physical memory. On DOS that reading
+ * is BIOS INT 15h AX=E801h, then AH=88h, taken at the start of plat_init
+ * and kept for the run. The DPMI remaining-physical reading is used only
+ * when both calls fail. On Linux it is the host's physical total.
+ * used_k is memory this program is using: heap growth since that
+ * snapshot on DOS, resident size on Linux. */
 void plat_mem_info(unsigned long *phys_k, unsigned long *used_k);
 unsigned long plat_mem_remaining(void);
 int  plat_pathcasecmp(const char *a, const char *b);

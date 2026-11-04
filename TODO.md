@@ -489,6 +489,81 @@ Open items are listed first. Done items are under the Done heading, in the same 
       returns. A failed or cancelled copy does not
       show this page and does not print the hint.
 
+- [ ] **Boot with a log.** Finder and the installer stay
+      quiet unless they are started with `--log`. On DOS,
+      `/log` is the same switch. The match ignores case,
+      the same way `--help` does. The choice is this run
+      only. `FINDER.INI` gains no key. A start without the
+      switch writes no log file.
+
+      `--help` still prints the options and exits before
+      the file is opened. `print_help` in `src/app/main.c`
+      lists `--log`. The installer has no help text. It
+      reads the switch and still opens 640×480 only.
+
+      The file sits beside the program
+      (`plat_install_dir`). Finder writes `FINDER.LOG`.
+      The installer writes `INSTALL.LOG`. Each start
+      replaces that file, so the text is this run. Open
+      it after `plat_set_exe` and before `plat_init`, so
+      a failure to start is in the file. When the file
+      cannot be opened, start anyway. On Linux, print one
+      line to stderr. Do not show an alert.
+
+      The calls live in `plat.h` and
+      `src/platform/plat_common.c`. Finder, the installer,
+      the gallery, and the tests already link that file.
+      With the switch off, a log call returns without
+      opening a file. `FINDER_INSTALL` keeps the calls.
+      On Linux, each line is also written to stderr. On
+      DOS the screen is graphics once the mode is set, so
+      the file is the log.
+
+      Elapsed time comes from a new `plat_msec` in that
+      same file. Linux uses `gettimeofday`. DOS uses
+      `uclock`. The menu bar keeps `GrMsecTime`, which
+      starts with the video mode. A line begins with the
+      milliseconds since the file was opened, then the
+      text. A timed step also records how many
+      milliseconds it took.
+
+      Leave mouse moves, key repeats, and paints out of
+      the file. Log the work that waits on the disk or
+      the mode.
+
+      Finder (`src/app/main.c` and the calls it already
+      makes) records `plat_init`, loading prefs, the
+      video mode (size, depth, and a fallback to
+      640×480) and how long the mode took, `ui_init`,
+      icons and cursors, the desktop scan, and menus.
+      The boot-screen lines stay as they are. A folder
+      listing (`fs_model_reload`) records the path, how
+      many names came back, and the time. Copy, move,
+      and delete (`fs_copy`, `fs_copy_as`, and
+      `fs_delete` in `src/fs/ops.c`) record the path,
+      the bytes written when that count is known, the
+      time, and the error text when it fails. Opening a
+      document, a picture, or a zip records the path and
+      the time. A Settings mode change records the size
+      asked for and whether the previous mode came back.
+      Quit writes one line. Lines already sent to stderr
+      (`plat_init failed`, a saved mode that failed) are
+      written to the log as well.
+
+      The installer (`src/install/install.c`) uses the
+      same calls. It records `fs_init`, the 640×480 mode,
+      `ui_init`, whether `FINDER.EXE`, `CWSDPMI.EXE`, and
+      `WELCOME.TXT` were found, the hard disks, and the
+      result of Install, Cancel, or a failed copy. The
+      copy itself is `fs_copy_as` inside `install_copy`,
+      so those file times cover it. `INSTALL.LOG` is not
+      a file `install_sources` copies onto the hard disk.
+
+      `tests/plat_info_test.c` (`make test-plat`) checks
+      that logging stays off until it is turned on, that
+      one timed line is written, and that a second open
+      replaces the file.
+
 ### Settings window
 
 - [ ] **Split Finder Settings into four pages.** The window
@@ -734,6 +809,58 @@ Open items are listed first. Done items are under the Done heading, in the same 
       32-bit RGBA in memory; the row is the file's depth.
       A header that does not say is "—". Get Info still opens.
 
+- [ ] **Ask before a picture load runs past 30 seconds.**
+      Opening a picture already waits inside `load_picture`
+      (`src/picture/picture.c`): read the file, `pic_decode`,
+      `pic_over_white`, then `map_pixels`. The desktop is up
+      by then, so `GrMsecTime` is running. Remember that time
+      when the wait cursor goes on (`ui_cursor_begin_wait`
+      in `picture_open_path`, `open_zip_picture`, and
+      Previous/Next). The same open covers a double-click,
+      File → Open, a desktop icon, a command-line path, and
+      a picture inside a zip.
+
+      Show the dialog only while the load can still read
+      that clock. A check after the picture is finished does
+      not ask. `stbi_load_from_memory` (BMP, JPEG, PNG, GIF,
+      TGA, PIC) and `TIFFReadRGBAImageOriented` (an ordinary
+      TIFF) return only when the bitmap exists, so a clock
+      around `pic_decode` sees the time too late. Call one
+      tick from the loop that call already runs. JPEG can
+      tick from `stbi__jpeg_decode_block` in
+      `third_party/stb/stb_image.h`. The other stb formats
+      tick from their scanline loop in that header. TIFF
+      ticks from the scanline or tile loop inside
+      `TIFFReadRGBAImageOriented`. The tick reads
+      `GrMsecTime` and leaves the pixels alone. There is no
+      second thread and no timer interrupt. `ui_confirm`
+      runs on this thread, and the load is already inside
+      the event handler.
+
+      The same tick runs in the loops this tree owns: the
+      file read in `load_picture` (read a chunk, then tick,
+      so a slow disk can ask), each row of `pic_decode_pcx`
+      and `pic_decode_pcd`, each row or tile of
+      `decode_fp32`, the RGBA copy after the TIFF raster,
+      `pic_over_white`, and `map_pixels`. A step with no
+      tick never asks on its own.
+
+      The first tick at 30 seconds or more
+      (`(long)(GrMsecTime() - start) >= 30000`) asks once
+      with `ui_confirm`. The message names the file
+      (`fs_basename`): "NAME is taking a long time to open."
+      The buttons are Cancel and Continue. Continue is the
+      right button and the default. The normal cursor is
+      up for the dialog, and the wait cursor returns if
+      the load goes on. Continue finishes this open and
+      does not ask again. Cancel frees the partial buffers,
+      deletes a zip temp, opens no window, and shows no
+      alert. A load under 30 seconds is unchanged.
+
+      `make test-picture` checks the comparison without
+      waiting: 29999 does not ask, 30000 does, and a
+      cancelled load leaves no picture.
+
 - [ ] **Remember open windows.** On quit, save the open windows.
       On the next launch, after the desktop is ready and before
       the boot screen goes away, open them again. Finder
@@ -758,6 +885,115 @@ Open items are listed first. Done items are under the Done heading, in the same 
       colors. A picture inside a zip opens by the temp-file rule
       above. A saved position that falls off the screen after a
       mode change is moved back on.
+
+## Build
+
+- [ ] **Compile the application as gnu11.** The switch is
+      `CFLAGS` in the `Makefile`, from `-std=gnu89` to
+      `-std=gnu11`. Host gcc and DJGPP gcc 12.2.0 both
+      accept that flag, and MGRX is already built with
+      it. The installer (`-DFINDER_INSTALL`) and the
+      `make test-*` recipes that pass `$(CFLAGS)` follow
+      the same variable. Leave the sources as they are.
+      Do not add `//` comments, mixed declarations,
+      `for (int ...)`, `stdbool.h`, or VLAs as part of
+      the switch. Booleans stay `FINDER_TRUE` /
+      `FINDER_FALSE` in `src/app/types.h`. DJGPP
+      `<dos.h>` still defines `TRUE` / `FALSE`.
+
+      A few recipes strip `-std=gnu89` out of `CFLAGS`
+      and then pass `-std=gnu11`. Those filters name the
+      old flag: `ZIP_C11_FLAGS`, `TIFF_CFLAGS`,
+      `C11FLAGS`, and both `pic_tiff.o` rules. Point each
+      `filter-out` at `-std=gnu11` when `CFLAGS` changes.
+      gcc keeps the last `-std`. Those recipes already
+      put `-std=gnu11` last. `make test-picture` passes
+      `-std=gnu11` itself and does not use `CFLAGS`.
+
+      The same dialect already covers the units that
+      include a C11 header. `src/picture/picload.c`
+      includes `third_party/stb/stb_image.h`.
+      `src/picture/pic_tiff.c` includes `tiffio.h`. The
+      vendored libtiff objects build into
+      `build/*/libtiff.a`. `src/zip/zipio.c` and
+      `third_party/zip/` build with
+      `-std=gnu11 -DZIP_HAVE_SYMLINK=0`, and the zip
+      recipe still passes `-include unistd.h`. Leave
+      `third_party/zip/` unchanged. An application file
+      still does not include `stb_image.h`, `tiffio.h`,
+      or `zip.h`. Those recipes keep their include paths.
+      MGRX stays on its own `-std=gnu11` (`CCOPT` in
+      `scripts/build-mgrx-djgpp.sh` and
+      `patches/mgrx-1.5.1-makedefs.env`).
+
+      The flag is the whole change until a file refuses
+      it. `__STDC_VERSION__` becomes `201112L`, and the
+      DJGPP headers and the MGRX headers are parsed that
+      way. C11 removes `gets`. The application reads with
+      `fgets`. It also rejects an implicit function
+      declaration. The build already passes
+      `-Werror=implicit-function-declaration`. `inline`
+      follows C99, which gnu11 keeps. The application
+      sources do not use it. Build `make linux` and
+      `make dos` (DJGPP gcc 12.2.0), then `make test-fs`,
+      `make test-zip`, `make test-install`,
+      `make test-editor`, `make test-picture`,
+      `make test-damage`, `make test-plat`, and
+      `make uitest`. `make test-kbd` needs the DJGPP
+      tools and Flatpak DOSBox Staging. Fix a real error
+      in the file that owns it. One file that cannot be
+      gnu11 keeps the newest `-std` that file accepts.
+      The rest of the application stays gnu11.
+
+      Name the new dialect in `AGENTS.md`,
+      `docs/DESIGN.md`, `docs/DECISIONS.md`,
+      `docs/TOOLCHAIN.md`, and `docs/SPEC.md`. The
+      comments at the top of `picload.c` and `pic_tiff.c`
+      say the application stays gnu89. The application
+      joins those files on gnu11. Open items that say the
+      Finder sources stay gnu89 mean this application
+      dialect. Their separate boundary files stay gnu11.
+
+## Release
+
+- [ ] **Zip the files a DOS machine needs.** `make release`
+      builds `FINDER.EXE` and `INSTALL.EXE` (`make dos`) and
+      writes one zip. The name is `finder-` plus
+      `FINDER_VERSION` from `src/app/types.h`
+      (`finder-1.0.0.zip` today). It lands in `build/`, which
+      is gitignored. The zip root holds these 8.3 names and
+      nothing else:
+
+      - `FINDER.EXE`
+      - `INSTALL.EXE`
+      - `CWSDPMI.EXE` (the copy `make bootstrap-djgpp` puts
+        in `bin/`)
+      - `WELCOME.TXT` (`assets/WELCOME.TXT`)
+
+      Those four sit side by side, the same way
+      `make run-dosbox` stages `C:\`. Bare DOS loads
+      `CWSDPMI.EXE` from beside `FINDER.EXE`. `INSTALL.EXE`
+      copies `FINDER.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT`
+      from that directory onto a hard disk. Leave out
+      `finder-linux`, `install-linux`, `UITEST.EXE`, the
+      source tree, MGRX, DJGPP, `dosroot/`, `FINDER.INI`,
+      and `DESKTOP`. The last two are created on the machine
+      that runs Finder. A missing binary stops the zip.
+      `make clean` removes the zip with `build/`.
+
+- [ ] **GitHub Action that publishes that zip.** A workflow
+      under `.github/workflows/` runs when a version tag is
+      pushed (`v` plus `FINDER_VERSION`, such as `v1.0.0`)
+      and on a manual run. It does not run on every push.
+      The runner is Ubuntu with the host packages in
+      `README.md` (`build-essential`, `libx11-dev`, `wget`,
+      `unzip`, and `libfl2` for the pinned DJGPP `ar`). The
+      job runs `make bootstrap-djgpp` and `make release`,
+      then opens a GitHub Release for that tag and uploads
+      the zip as the only asset. The release names the
+      version. The action does not assemble a second file
+      list. A tag that does not match `FINDER_VERSION`
+      fails before it publishes.
 
 # Done
 

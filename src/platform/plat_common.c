@@ -77,6 +77,42 @@ plat_set_readonly(const char *host, int on)
 }
 
 unsigned long
+plat_e801_ram_kb(unsigned ax, unsigned bx, unsigned cx, unsigned dx)
+{
+    unsigned long below, blocks, total;
+
+    below = (unsigned long)(ax & 0xffffu);
+    blocks = (unsigned long)(bx & 0xffffu);
+    /* Some BIOSes leave AX and BX at 0 and return the size in CX/DX. */
+    if (below == 0 && blocks == 0) {
+        below = (unsigned long)(cx & 0xffffu);
+        blocks = (unsigned long)(dx & 0xffffu);
+    }
+    /* AX above 15MB is not this call. A reading of only the first
+     * megabyte is not installed extended memory. */
+    if (below > 0x3C00ul) {
+        return 0;
+    }
+    total = 1024ul + below + blocks * 64ul;
+    if (total <= 1024ul) {
+        return 0;
+    }
+    return total;
+}
+
+unsigned long
+plat_ah88_ram_kb(unsigned ax)
+{
+    unsigned long ext;
+
+    ext = (unsigned long)(ax & 0xffffu);
+    if (ext == 0) {
+        return 0;
+    }
+    return 1024ul + ext;
+}
+
+unsigned long
 plat_k_from_clusters(unsigned long bytes_per_cluster, unsigned long clusters)
 {
     unsigned long whole, extra;

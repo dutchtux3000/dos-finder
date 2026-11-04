@@ -113,6 +113,24 @@ test_cpu_name(void)
 }
 
 static void
+test_bios_ram(void)
+{
+    /* 16MB: 15360 KB between 1MB and 16MB, nothing above. */
+    expect(plat_e801_ram_kb(15360, 0, 15360, 0) == 16384ul, "16MB e801");
+    /* 32MB: the same 15360 KB, plus 256 blocks of 64KB. */
+    expect(plat_e801_ram_kb(15360, 256, 15360, 256) == 32768ul, "32MB e801");
+    expect(plat_e801_ram_kb(15360, 0, 0, 99) == 16384ul, "e801 prefers ax/bx");
+    expect(plat_e801_ram_kb(0, 0, 15360, 0) == 16384ul, "16MB in cx/dx");
+    expect(plat_e801_ram_kb(0, 0, 15360, 256) == 32768ul, "32MB in cx/dx");
+    expect(plat_e801_ram_kb(0, 0, 0, 0) == 0, "e801 empty is not 1MB");
+    expect(plat_e801_ram_kb(0x3C01u, 0, 15360, 0) == 0, "e801 ax past 15MB");
+    expect(plat_e801_ram_kb(0, 0, 0x3C01u, 1) == 0, "e801 cx past 15MB");
+    expect(plat_ah88_ram_kb(15360) == 16384ul, "16MB ah88");
+    expect(plat_ah88_ram_kb(31744) == 32768ul, "32MB ah88");
+    expect(plat_ah88_ram_kb(0) == 0, "ah88 zero");
+}
+
+static void
 test_mem(void)
 {
     unsigned long phys, used, again;
@@ -146,6 +164,7 @@ main(void)
     test_dos_version();
     test_cpu_label();
     test_cpu_name();
+    test_bios_ram();
     test_mem();
     if (g_fail) {
         return 1;
