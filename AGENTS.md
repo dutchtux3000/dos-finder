@@ -94,6 +94,6 @@ Homage is chrome and metrics. Leave Apple ROM fonts, `ICN#` icons, and trademark
 
 Pulldowns stay open after the click (`src/ui/ui_menu.c`). `UI_TRACK_MENU` is only for the press. Leaving it set after release busy-polls. Desktop focus is `active_win == -1`. Keep that when a window is still top of the z-order.
 
-On DOS, Ctrl+0, Ctrl+1, Ctrl+3, and Ctrl+4 arrive through the INT 15h hook in `src/platform/kbdhook.S`. DOSBox Staging does not call INT 15h AH=4Fh, so those chords insert nothing there. `make test-kbd` injects the scans with `__dpmi_int`.
+On DOS, Ctrl+0, Ctrl+1, Ctrl+3, and Ctrl+4 arrive through the INT 15h hook in `src/platform/kbdhook.S`. The same hook stores Ctrl+[ and Ctrl+] as scans 0xD0 and 0xD1 (`getkey` 0x01D0 and 0x01D1) so they are not Escape or Alt+]. DOSBox Staging does not call INT 15h AH=4Fh, so those chords insert nothing there; Ctrl+[ and Ctrl+] still arrive as ASCII 27 and 29. `make test-kbd` injects the scans with `__dpmi_int`.
 
 On bare DOS the stub loads `CWSDPMI.EXE` from beside `FINDER.EXE`. DOSBox supplies its own DPMI and skips that file. CWSDPMI r7 pages to `C:\CWSDPMI.SWP` unless it is started as `cwsdpmi -p -sD:\CWSDPMI.SWP` with `-s` last. `plat_mem_remaining` ignores the swap file. DJGPP `free` usually keeps the pages. Picture buffers of 32 KB and up use `pic_block_alloc` so close can return them with `__dpmi_free_memory`.

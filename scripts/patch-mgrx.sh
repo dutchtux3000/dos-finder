@@ -66,6 +66,9 @@ fi
 # XLookupString turns Ctrl+2 into NUL and Ctrl+3 into ESC, and the
 # control table has no XK_0..XK_4, so those chords never arrive as
 # digits. Pass XK_0..XK_4 through as '0'..'4'. kbstat still has CTRL.
+# Ctrl+[ is also ESC from lookup, and Ctrl+] is 0x1D. Pass the
+# brackets from the keysym so a lookup that returns nothing still
+# delivers them. kbstat still has CTRL, which separates Ctrl+[ from Escape.
 if [ -f "$GREV" ]; then
     if grep -q 'keysym <= XK_4' "$GREV"; then
         echo "patch-mgrx: Ctrl+digit keys already mapped"
@@ -99,5 +102,37 @@ if [ -f "$GREV" ]; then
         ' "$GREV" > "$tmp"
         mv "$tmp" "$GREV"
         echo "patch-mgrx: map Ctrl+0..4 to digit keys"
+    fi
+fi
+
+if [ -f "$GREV" ]; then
+    if grep -q 'keysym == XK_bracketleft' "$GREV"; then
+        echo "patch-mgrx: Ctrl+bracket keys already mapped"
+    else
+        tmp=$GREV.tmp
+        awk '
+            { print }
+            /keysym <= XK_4\) \{/ { digit = 1; next }
+            digit && /return 1;/ {
+                getline
+                print
+                print "    /* Ctrl+[ and Ctrl+]: lookup yields ESC and 0x1D, or nothing. */"
+                print "    if ((state & ControlMask) != 0 && (state & Mod1Mask) == 0 &&"
+                print "        keysym == XK_bracketleft) {"
+                print "        *p1 = 0x1b;"
+                print "        *p2 = 1;"
+                print "        return 1;"
+                print "    }"
+                print "    if ((state & ControlMask) != 0 && (state & Mod1Mask) == 0 &&"
+                print "        keysym == XK_bracketright) {"
+                print "        *p1 = 0x1d;"
+                print "        *p2 = 1;"
+                print "        return 1;"
+                print "    }"
+                digit = 0
+            }
+        ' "$GREV" > "$tmp"
+        mv "$tmp" "$GREV"
+        echo "patch-mgrx: map Ctrl+[ and Ctrl+] from the keysym"
     fi
 fi

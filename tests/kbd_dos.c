@@ -1,6 +1,7 @@
 /* DOS-only check for the INT 15h keyboard intercept.
  * A real BIOS calls AH=4Fh with the scan code before it drops
- * Ctrl+0, Ctrl+1, Ctrl+3, and Ctrl+4. This drives that call. */
+ * Ctrl+0, Ctrl+1, Ctrl+3, Ctrl+4, Ctrl+[, and Ctrl+]. This drives
+ * that call. */
 #include <stdio.h>
 #include <string.h>
 #include <dpmi.h>
@@ -224,7 +225,12 @@ main(void)
     expect_key(0x02, 0x0102);
     expect_key(0x04, 0x0104);
     expect_key(0x05, 0x0105);
+    expect_key(0x1a, 0x01d0);
+    expect_key(0x1b, 0x01d1);
     expect_none(0x04, 0x03, "ctrl+2 left for the BIOS");
+    expect_none(0x00, 0x1a, "[ without ctrl");
+    expect_none(0x05, 0x1a, "ctrl+shift+[");
+    expect_none(0x04, 0x9a, "break of the [ key");
     expect_none(0x00, 0x02, "1 without ctrl");
     expect_none(0x05, 0x02, "ctrl+shift+1");
     expect_none(0x0c, 0x02, "ctrl+alt+1");

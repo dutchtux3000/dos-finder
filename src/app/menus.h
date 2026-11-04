@@ -44,6 +44,8 @@ enum {
     CMD_PIC_FIT,
     CMD_PIC_PREV,
     CMD_PIC_NEXT,
+    CMD_PIC_ROT_CCW,
+    CMD_PIC_ROT_CW,
     CMD_EXTRACT,
     CMD_COMPRESS,
     CMD_REFRESH,

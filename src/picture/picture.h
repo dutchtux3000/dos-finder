@@ -37,8 +37,13 @@ void picture_set_zoom(int mode);
 
 /* File → Open while a picture is front: pick another picture. */
 void picture_open_another(void);
-/* Previous (-1) or next (+1) picture in the same folder, in this window. */
+/* Previous (-1) or next (+1) picture in the same folder, in this window.
+ * The neighbor opens upright. A turn on the picture that was showing
+ * does not carry over. */
 void picture_step(int dir);
+/* Quarter turn of the picture in front. Clockwise is 1. The file is
+ * not written. Previous and Next do not keep the turn. */
+void picture_rotate(int clockwise);
 /* File → Image information for the picture in front. */
 void picture_show_info(void);
 

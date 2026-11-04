@@ -882,6 +882,17 @@ ui_menu_handle_key(GrEvent *ev)
     ui = ui_get();
     k = ev->p1;
     if (k == GrKey_Escape || k == 27) {
+        /* Ctrl+[ is this same code. A shortcut may claim it. Plain
+         * Escape still dismisses an open menu. */
+        if ((ev->kbstat & GRKBS_CTRL) != 0) {
+            cmd = menus_shortcut_command((int)k);
+            if (cmd != CMD_NONE) {
+                ui_dismiss_popups();
+                ui_menu_close();
+                menus_handle_command(cmd);
+                return 1;
+            }
+        }
         if (ui->menu_open >= 0) {
             ui_menu_close();
             return 1;
@@ -929,6 +940,15 @@ ui_menu_handle_key(GrEvent *ev)
             ui_menu_open(0);
             return 1;
         }
+    }
+    /* The DOS hook stores Ctrl+[ as 0x01D0 so it is not Escape.
+     * When no picture claims it, it still dismisses like Escape. */
+    if (k == 0x01d0) {
+        if (ui->menu_open >= 0) {
+            ui_menu_close();
+            return 1;
+        }
+        ev->p1 = GrKey_Escape;
     }
     return 0;
 }

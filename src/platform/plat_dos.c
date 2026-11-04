@@ -184,7 +184,9 @@ plat_init(void)
     _djstat_flags |= _STAT_INODE | _STAT_EXEC_MAGIC | _STAT_DIRSIZE
         | _STAT_WRITEBIT;
     /* Ctrl+0, 1, 3, and 4 never reach the BIOS keyboard buffer.
-     * The hook stores them the way Ctrl+2 already arrives. */
+     * The hook stores them the way Ctrl+2 already arrives.
+     * Ctrl+[ and Ctrl+] are stored as scans 0xD0 and 0xD1 so they
+     * are not Escape and Alt+]. */
     plat_kbd_hook_install();
 #endif
     return 0;

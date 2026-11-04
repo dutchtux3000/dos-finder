@@ -377,6 +377,11 @@ menus_build_picture(void)
     add_item(m, "Double size", 0, '2', 0, CMD_PIC_DOUBLE);
     add_item(m, "Fill screen", 0, '3', 0, CMD_PIC_FILL);
     add_item(m, "Fit screen", 0, '4', 0, CMD_PIC_FIT);
+    add_sep(m);
+    add_item(m, "Rotate counterclockwise", GrKey_Control_LBracket, '[', 0,
+             CMD_PIC_ROT_CCW);
+    add_item(m, "Rotate clockwise", GrKey_Control_RBracket, ']', 0,
+             CMD_PIC_ROT_CW);
 
     add_window_menu();
 }
@@ -476,6 +481,18 @@ menus_shortcut_command(int key)
         if (key == GrKey_Control_Right
             || (ui_get()->kb_ctrl && key == GrKey_Right)) {
             return CMD_PIC_NEXT;
+        }
+        /* Ctrl+[ is ASCII 27, the same code as Escape. Linux reports
+         * that with CTRL in kbstat. A real BIOS hook stores scan 0xD0
+         * as 0x01D0 so the chord does not depend on the shift flags.
+         * DOSBox leaves the BIOS Escape, so the CTRL bit is the other
+         * path. Ctrl+] is ASCII 29, or 0x01D1 from that hook. */
+        if (key == 0x01d0
+            || (ui_get()->kb_ctrl && key == GrKey_Control_LBracket)) {
+            return CMD_PIC_ROT_CCW;
+        }
+        if (key == 0x01d1 || key == GrKey_Control_RBracket) {
+            return CMD_PIC_ROT_CW;
         }
         if (ui_get()->kb_ctrl) {
             if (key == '0') {
@@ -614,6 +631,12 @@ menus_handle_command(int cmd)
         break;
     case CMD_PIC_NEXT:
         picture_step(1);
+        break;
+    case CMD_PIC_ROT_CCW:
+        picture_rotate(0);
+        break;
+    case CMD_PIC_ROT_CW:
+        picture_rotate(1);
         break;
     case CMD_CLOSE:
         if (front >= 0 && front < UI_MAX_WINDOWS && ui->windows[front].in_use) {

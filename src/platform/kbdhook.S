@@ -3,6 +3,11 @@
  * chord it keeps: scan 3, ASCII 0. This stub stores the other four
  * the same way and tells the BIOS to ignore the original scan.
  *
+ * Ctrl+[ is scan 0x1A and BIOS would store it as Escape (ASCII 27).
+ * Ctrl+] is scan 0x1B and BIOS would store ASCII 29. Those scans with
+ * ASCII 0 are Alt+[ and Alt+], so the stub stores 0xD0 and 0xD1
+ * instead. getkey reports them as 0x01D0 and 0x01D1.
+ *
  * The first four bytes are the previous INT 15h vector (offset,
  * segment). The interrupt enters at kbd_hook_entry. CS is this
  * block, so "jmp far cs:[0]" chains without a relocated address.
@@ -46,6 +51,10 @@ kbd_hook_entry:
     je stuff
     cmp al, 0x0B
     je stuff
+    cmp al, 0x1A
+    je prep_left
+    cmp al, 0x1B
+    je prep_right
 
 pop_chain:
     pop ax
@@ -58,6 +67,13 @@ chain:
     /* jmp far cs:[0]. 16-bit FF /5 with r/m disp16, CS prefix.
      * Gas's far-jump syntax assembles this as a 32-bit form. */
     .byte 0x2E, 0xFF, 0x2E, 0x00, 0x00
+
+prep_left:
+    mov al, 0xD0
+    jmp stuff
+prep_right:
+    mov al, 0xD1
+    jmp stuff
 
 stuff:
     cli

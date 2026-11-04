@@ -54,6 +54,10 @@ typedef struct {
     int palette;
     /* PIC_ZOOM_HALF, FULL, DOUBLE, FILL, or FIT. New pictures start at full. */
     int zoom;
+    /* 0 as stored, 1 is 90 degrees clockwise, 2 is 180, 3 is 270
+     * clockwise. A new picture, including Previous and Next, starts at 0.
+     * The file is not rewritten. */
+    int rot;
     /* Non-EGA colors for this picture alone. Slot i is g_cells[i]. */
     int ncolors;
     unsigned serial;
@@ -659,6 +663,38 @@ fit_size(int sw, int sh, int vw, int vh, int *dw, int *dh)
     }
 }
 
+/* Width and height after rot. Odd quarters swap the stored sides. */
+static void
+shown_size(const Picture *p, int *vw, int *vh)
+{
+    if ((p->rot & 1) != 0) {
+        *vw = p->h;
+        *vh = p->w;
+    } else {
+        *vw = p->w;
+        *vh = p->h;
+    }
+}
+
+/* View pixel (vx, vy) back to the stored pixel. rot 1 is 90 clockwise. */
+static void
+src_of(const Picture *p, int vx, int vy, int *sx, int *sy)
+{
+    if (p->rot == 1) {
+        *sx = vy;
+        *sy = p->h - 1 - vx;
+    } else if (p->rot == 2) {
+        *sx = p->w - 1 - vx;
+        *sy = p->h - 1 - vy;
+    } else if (p->rot == 3) {
+        *sx = p->w - 1 - vy;
+        *sy = vx;
+    } else {
+        *sx = vx;
+        *sy = vy;
+    }
+}
+
 /* Largest picture area inside a zoomed window. Pictures have no info strip. */
 static void
 max_picture_content(int *cw, int *ch)
@@ -684,24 +720,25 @@ layout_picture_window(UiWindow *w)
 {
     Picture *p;
     int max_w, max_h, max_cw, max_ch;
-    int dw, dh, ow, oh;
+    int dw, dh, ow, oh, sw, sh;
     int ox, oy, prev_w, prev_h;
 
     p = (Picture *)w->model;
     if (p == NULL || p->zoom == PIC_ZOOM_FILL) {
         return;
     }
+    shown_size(p, &sw, &sh);
     max_w = UI_SCREEN_W - 2 * UI_ZOOM_MARGIN;
     max_h = UI_SCREEN_H - UI_MENUBAR_H - 2 * UI_ZOOM_MARGIN;
     max_picture_content(&max_cw, &max_ch);
     if (p->zoom == PIC_ZOOM_FIT) {
-        fit_size(p->w, p->h, max_cw, max_ch, &dw, &dh);
+        fit_size(sw, sh, max_cw, max_ch, &dw, &dh);
     } else if (p->zoom == PIC_ZOOM_HALF) {
-        dw = p->w / 2;
-        dh = p->h / 2;
+        dw = sw / 2;
+        dh = sh / 2;
     } else if (p->zoom == PIC_ZOOM_DOUBLE) {
-        dw = p->w;
-        dh = p->h;
+        dw = sw;
+        dh = sh;
         if (dw <= max_cw / 2) {
             dw *= 2;
         } else {
@@ -713,8 +750,8 @@ layout_picture_window(UiWindow *w)
             dh = max_ch;
         }
     } else {
-        dw = p->w;
-        dh = p->h;
+        dw = sw;
+        dh = sh;
     }
     if (dw < 1) {
         dw = 1;
@@ -787,28 +824,29 @@ static void
 apply_zoom(UiWindow *w)
 {
     Picture *p;
-    int cx, cy, cw, ch, dw, dh;
+    int cx, cy, cw, ch, dw, dh, sw, sh;
 
     p = (Picture *)w->model;
     if (p == NULL) {
         return;
     }
-    dw = p->w;
-    dh = p->h;
+    shown_size(p, &sw, &sh);
+    dw = sw;
+    dh = sh;
     if (p->zoom == PIC_ZOOM_HALF) {
-        dw = p->w / 2;
-        dh = p->h / 2;
+        dw = sw / 2;
+        dh = sh / 2;
     } else if (p->zoom == PIC_ZOOM_DOUBLE) {
-        dw = p->w * 2;
-        dh = p->h * 2;
+        dw = sw * 2;
+        dh = sh * 2;
     } else if (p->zoom == PIC_ZOOM_FILL || p->zoom == PIC_ZOOM_FIT) {
         ui_window_content_rect(w, &cx, &cy, &cw, &ch);
         (void)cx;
         (void)cy;
         if (p->zoom == PIC_ZOOM_FIT) {
-            fit_size(p->w, p->h, cw, ch, &dw, &dh);
+            fit_size(sw, sh, cw, ch, &dw, &dh);
         } else {
-            cover_size(p->w, p->h, cw, ch, &dw, &dh);
+            cover_size(sw, sh, cw, ch, &dw, &dh);
         }
     }
     if (dw < 1) {
@@ -868,13 +906,14 @@ picture_draw(UiWindow *w)
     Picture *p;
     GrColor *row;
     int cx, cy, cw, ch;
-    int dw, dh;
+    int dw, dh, vw, vh, vx, vy;
     int x0, y0, x1, y1, y, x, sx, sy, dx, dy, ox, oy;
 
     p = (Picture *)w->model;
     if (p == NULL || p->px == NULL || p->w <= 0 || p->h <= 0) {
         return;
     }
+    shown_size(p, &vw, &vh);
     sync_picture_size(w);
     dw = w->content_w;
     dh = w->content_h;
@@ -912,7 +951,7 @@ picture_draw(UiWindow *w)
             oy = (ch - dh) / 2;
         }
     }
-    if (dw == p->w && dh == p->h) {
+    if (p->rot == 0 && dw == p->w && dh == p->h) {
         for (y = y0; y < y1; y++) {
             dx = cx + ox + (x0 - w->scroll_x);
             dy = cy + oy + (y - w->scroll_y);
@@ -926,20 +965,33 @@ picture_draw(UiWindow *w)
         return;
     }
     for (y = y0; y < y1; y++) {
-        sy = (int)(((long)y * p->h) / dh);
-        if (sy < 0) {
-            sy = 0;
+        vy = (int)(((long)y * vh) / dh);
+        if (vy < 0) {
+            vy = 0;
         }
-        if (sy >= p->h) {
-            sy = p->h - 1;
+        if (vy >= vh) {
+            vy = vh - 1;
         }
         for (x = x0; x < x1; x++) {
-            sx = (int)(((long)x * p->w) / dw);
+            vx = (int)(((long)x * vw) / dw);
+            if (vx < 0) {
+                vx = 0;
+            }
+            if (vx >= vw) {
+                vx = vw - 1;
+            }
+            src_of(p, vx, vy, &sx, &sy);
             if (sx < 0) {
                 sx = 0;
             }
+            if (sy < 0) {
+                sy = 0;
+            }
             if (sx >= p->w) {
                 sx = p->w - 1;
+            }
+            if (sy >= p->h) {
+                sy = p->h - 1;
             }
             row[x - x0] = p->px[(long)sy * p->w + sx];
         }
@@ -1294,7 +1346,7 @@ picture_rebind(void)
     UiState *ui;
     UiWindow *w;
     Picture *p, *fresh;
-    int i, any, err, told, zoom;
+    int i, any, err, told, zoom, rot;
     unsigned born;
     char path[UI_PATH_N];
     char spill[UI_PATH_N];
@@ -1339,6 +1391,7 @@ picture_rebind(void)
         }
         p = (Picture *)w->model;
         zoom = p->zoom;
+        rot = p->rot;
         born = p->opened;
         strncpy(path, p->path, sizeof(path) - 1);
         path[sizeof(path) - 1] = '\0';
@@ -1369,6 +1422,7 @@ picture_rebind(void)
             bind_source(fresh, path, spill);
         }
         fresh->zoom = zoom;
+        fresh->rot = rot;
         fresh->opened = born;
         w->model = fresh;
         set_title(w, fresh->path);
@@ -1561,6 +1615,39 @@ picture_set_zoom(int mode)
     ui_invalidate_window(w);
 }
 
+void
+picture_rotate(int clockwise)
+{
+    UiWindow *w;
+    Picture *p;
+    int zoom;
+
+    w = NULL;
+    p = front_picture(&w);
+    if (p == NULL || w == NULL || p->px == NULL || p->w < 1 || p->h < 1) {
+        plat_beep();
+        return;
+    }
+    if (clockwise) {
+        p->rot = (p->rot + 1) & 3;
+    } else {
+        p->rot = (p->rot + 3) & 3;
+    }
+    zoom = p->zoom;
+    if (zoom != PIC_ZOOM_FILL && !w->zoomed) {
+        layout_picture_window(w);
+    }
+    apply_zoom(w);
+    if (zoom == PIC_ZOOM_FILL) {
+        center_scroll(w);
+    } else {
+        w->scroll_x = 0;
+        w->scroll_y = 0;
+    }
+    clamp_pic_scroll(w);
+    ui_invalidate_window(w);
+}
+
 static int
 is_picture_file(const FolderEntry *e)
 {
@@ -1606,7 +1693,7 @@ swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
     char temp[FS_PATH_N];
     char oldtemp[FS_PATH_N];
     const char *load_from;
-    int err, back, spilled, ziperr, kept;
+    int err, back, spilled, ziperr, kept, kept_rot;
     unsigned born;
 
     fresh = NULL;
@@ -1615,10 +1702,12 @@ swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
     spilled = 0;
     kept = 0;
     born = 0;
+    kept_rot = 0;
     load_from = logical;
     old = (Picture *)w->model;
     if (old != NULL) {
         born = old->opened;
+        kept_rot = old->rot;
     }
     if (old != NULL && old->temp[0] != '\0') {
         strncpy(oldtemp, old->temp, sizeof(oldtemp) - 1);
@@ -1651,6 +1740,7 @@ swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
                 if (oldtemp[0] != '\0') {
                     bind_source(fresh, oldpath, oldtemp);
                 }
+                fresh->rot = kept_rot;
                 place_loaded(w, fresh, zoom, born);
             } else if (oldtemp[0] != '\0') {
                 discard_spill(oldtemp);
