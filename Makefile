@@ -340,10 +340,10 @@ $(ROOT)/build/linux/res/icons.o: $(ICONS_H)
 $(ROOT)/build/dos/res/icons.o: $(ICONS_H)
 $(ROOT)/build/linux-install/res/icons.o: $(ICONS_H)
 $(ROOT)/build/dos-install/res/icons.o: $(ICONS_H)
-$(ROOT)/build/linux/install/install.o: $(INSTALL_ICON_H)
-$(ROOT)/build/dos/install/install.o: $(INSTALL_ICON_H)
-$(ROOT)/build/linux-install/install/install.o: $(INSTALL_ICON_H)
-$(ROOT)/build/dos-install/install/install.o: $(INSTALL_ICON_H)
+$(ROOT)/build/linux/install/install.o: $(INSTALL_ICON_H) $(LICENSE_H)
+$(ROOT)/build/dos/install/install.o: $(INSTALL_ICON_H) $(LICENSE_H)
+$(ROOT)/build/linux-install/install/install.o: $(INSTALL_ICON_H) $(LICENSE_H)
+$(ROOT)/build/dos-install/install/install.o: $(INSTALL_ICON_H) $(LICENSE_H)
 
 $(GLYPHS_H): $(GLYPH_PNGS) $(ROOT)/scripts/png2glyph.py $(ROOT)/scripts/png2icon.py
 	mkdir -p $(dir $@)
@@ -511,9 +511,14 @@ test-fs: bin $(WELCOME_C) $(WELCOME_DESK) $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/fs_test $(FS_TEST_SRCS) $(ZIP_LINUX_OBJS)
 	$(ROOT)/bin/fs_test
 
-test-install: bin $(ZIP_LINUX_OBJS)
+test-install: bin $(ZIP_LINUX_OBJS) $(MGRX_X11_LIB) $(INSTALL_ICON_H) $(LICENSE_H) $(INSTALL_LINUX_OBJS)
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/install_test $(INSTALL_TEST_SRCS) $(ZIP_LINUX_OBJS)
 	$(ROOT)/bin/install_test
+	$(CC) $(CFLAGS) -D__XWIN__ -DFINDER_INSTALL -o $(ROOT)/bin/install_wizard_test \
+		$(ROOT)/tests/install_wizard_test.c \
+		$(filter-out $(ROOT)/build/linux-install/install/install.o,$(INSTALL_LINUX_OBJS)) \
+		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+	$(ROOT)/bin/install_wizard_test
 
 test-zip: bin $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/zip_test \
@@ -598,7 +603,7 @@ test-plat: bin
 clean:
 	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
-		$(ROOT)/bin/install_test $(ROOT)/bin/install-linux \
+		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
 		$(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE

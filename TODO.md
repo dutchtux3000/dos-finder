@@ -361,65 +361,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       loads a host of its own (`cwsdpmi` with no parameters stays
       resident for one DPMI process).
 
-- [ ] **Install wizard, with the license before the copy.**
-      `INSTALL.EXE` opens on the location window
-      (`draw_install` in `src/install/install.c`): the
-      install icon, "Copy DOS Finder onto a hard disk.",
-      the Folder field, the hard-disk list, Cancel, and
-      Install. Make that one dialog with four pages. No
-      new icons or pictures. Use the text, buttons,
-      field, and list the installer already draws. The
-      title stays "Install DOS Finder". The window stays
-      centered and fits on 640×480. It may grow so the
-      license page can show several lines, and every
-      page uses that same frame.
-
-      Before the first page, still require `FINDER.EXE`
-      next to the installer and at least one hard disk.
-      Those failures still alert and quit. Floppies and
-      CD-ROM drives stay off the list. The copy still
-      writes `FINDER.EXE`, `CWSDPMI.EXE`, and
-      `WELCOME.TXT` when that file is there. It still
-      leaves `FINDER.INI` and `DESKTOP` behind.
-
-      Welcome is the first page, and it is text only.
-      It says that this copies DOS Finder onto a hard
-      disk. Cancel quits and writes nothing. Next opens
-      the license page. Next is the default button, so
-      Return runs it.
-
-      License is the second page. It shows the `LICENSE`
-      text, `g_license_text` from
-      `build/gen/license_text.h` (`scripts/txt2c.py`).
-      The installer does not link `about.c`. Depend on
-      that header the way `about.o` does. The text
-      scrolls in the page. Icon credits stay in the
-      README. Nothing is copied here. Back returns to
-      Welcome. Next opens the location page and is the
-      default button. Cancel, Esc, and the close box
-      quit and write nothing.
-
-      The location page is the current screen: the
-      icon, the sentence, the Folder field (default
-      `FINDER`), and the hard-disk list. Back returns
-      to the license and does not copy. Cancel, Esc,
-      and the close box quit and write nothing.
-      Install stays the default. Return in the folder
-      field still starts the install. The Replace
-      confirm, the progress window, the 8.3 check, and
-      the same errors stay. A failed or cancelled copy
-      stays on this page.
-
-      Finished is the last page. After a successful
-      copy, show it instead of the success alert in
-      `report_copy`. It names the drive and the folder,
-      and the start command (`D:\FINDER\FINDER` for
-      drive D and folder FINDER). Done is the only
-      button and the default. Done, Esc, and the close
-      box quit. There is no Back. The `atexit` hint
-      still prints that command after text mode
-      returns. A failed or cancelled copy does not
-      show this page and does not print the hint.
 
 ### UI chrome
 
@@ -623,6 +564,72 @@ Open items are listed first. Done items are under the Done heading, in the same 
       and pulldowns must still clip correctly.
 
 ## Features (from the v1 follow-up list)
+
+- [x] **Install wizard, with the license before the copy.**
+      `INSTALL.EXE` opens on the location window
+      (`draw_install` in `src/install/install.c`): the
+      install icon, "Copy DOS Finder onto a hard disk.",
+      the Folder field, the hard-disk list, Cancel, and
+      Install. Make that one dialog with three pages. No
+      new icons or pictures. Use the text, buttons,
+      field, and list the installer already draws. The
+      title stays "Install DOS Finder". The window stays
+      centered and fits on 640×480. It may grow so the
+      license page can show several lines. License and
+      Location share a frame; Finished uses a shorter one.
+
+      Before the first page, still require `FINDER.EXE`
+      next to the installer and at least one hard disk.
+      Those failures still alert and quit. Floppies and
+      CD-ROM drives stay off the list. The copy still
+      writes `FINDER.EXE`, `CWSDPMI.EXE`, and
+      `WELCOME.TXT` when that file is there. It still
+      leaves `FINDER.INI` and `DESKTOP` behind.
+
+      License is the first page. It shows the `LICENSE`
+      text, `g_license_text` from
+      `build/gen/license_text.h` (`scripts/txt2c.py`).
+      The installer does not link `about.c`. Depend on
+      that header the way `about.o` does. The text
+      scrolls in the page. Icon credits stay in the
+      README. Nothing is copied here. There is no Back.
+      Next opens the location page and is the
+      default button. Cancel, Esc, and the close box
+      quit and write nothing.
+
+      The location page is the current screen: the
+      icon, the sentence, the Folder field (default
+      `FINDER`), and the hard-disk list. Back returns
+      to the license and does not copy. Cancel, Esc,
+      and the close box quit and write nothing.
+      Install stays the default. Return in the folder
+      field still starts the install. The Replace
+      confirm, the progress window, the 8.3 check, and
+      the same errors stay. A failed or cancelled copy
+      stays on this page.
+
+      Finished is the last page, in a centered 420×180
+      window with the installer icon left of the text.
+      After a successful
+      copy, show it instead of the success alert in
+      `report_copy`. It names the drive and the folder,
+      and the start command (`D:\FINDER\FINDER` for
+      drive D and folder FINDER). Done is the only
+      button and the default. Done, Esc, and the close
+      box quit. There is no Back. The `atexit` hint
+      still prints that command after text mode
+      returns. A failed or cancelled copy does not
+      show this page and does not print the hint.
+
+      Fixed the Location folder field to show the text cursor
+      on hover and while dragging a selection.
+      Cancel now asks for confirmation with No and Yes;
+      No keeps the page, destination, and license position.
+      Removed the Welcome page so License opens directly.
+      Completed with wrapped license text, keyboard scrolling,
+      mouse scrollbar paging and thumb dragging. Headless
+      wizard checks run in `make test-install` alongside the
+      copy-rule tests; Linux and DJGPP installer builds pass.
 
 - [x] **Calculator on the DF menu.** Put **Calculator** below
       About and a separator, followed by Settings… on the Finder,

@@ -1604,6 +1604,34 @@ Latency targets (soft):
 
 ---
 
+## Install wizard
+
+`INSTALL.EXE` uses a centered dialog titled "Install DOS Finder" within its
+fixed 640×480 mode. License and Location are 420×360; Finished shrinks to
+420×180, stays centered, and shows the installer icon left of the text.
+Before opening License, it checks the required source files beside the installer and requires at least one hard disk;
+floppies and CD-ROM drives are excluded.
+
+The three pages are License (the generated
+`g_license_text` and Next), Location (the existing icon, Folder field,
+hard-disk list, Back and Install), and Finished (destination, start command,
+and Done). Cancel is available before Finished and asks "Cancel installation
+and quit?" with No and Yes buttons; No keeps the current page
+and choices, and Yes quits. Return invokes Next,
+Install, or Done on the corresponding page, including from the folder field.
+Esc and the close box exit on every page. License text wraps within a framed
+viewport; arrows, Page Up/Down, Home/End, Space, and the mouse scrollbar
+scroll it without moving the navigation buttons. Returning to a page keeps
+the license position and destination choice. The Location folder field exposes
+an I-beam cursor region and keeps it while dragging a text selection.
+
+Only Install starts the copy, retaining the 8.3 check, Replace confirmation,
+progress window, and existing errors. A failed or cancelled copy stays on
+Location. Success opens Finished and enables the text-mode `atexit` command
+hint. The copy set remains `FINDER.EXE`, `CWSDPMI.EXE`, and optional
+`WELCOME.TXT`; `FINDER.INI` and `DESKTOP` are not copied. `make test-install`
+checks both filesystem rules and wizard events without starting graphics.
+
 ## Testing strategy
 
 No CI YAML is added in the design pass. Plan:

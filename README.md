@@ -37,7 +37,7 @@ make run-dosbox         # mounts dosroot/C as C:\
                         # copies INSTALL.EXE next to FINDER.EXE
 make install            # bin/install-linux
 make install-dos        # bin/INSTALL.EXE
-make test-install       # hard-disk install rules, no graphics
+make test-install       # install rules and wizard events, no graphics
 make run-dosbox ARGS='--800x600'
                         # uses dosbox on PATH, else Flatpak
                         # DOSBox Staging or DOSBox-X
@@ -49,7 +49,7 @@ make run-uitest ARGS='--800x600'
 make uitest-dos                # bin/UITEST.EXE, the same gallery for DOS
 ```
 
-`INSTALL.EXE` is its own program. It asks which hard disk to use, then copies `FINDER.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT` when that file sits beside the installer into a folder on that hard disk. The folder name starts as `FINDER`. The user can change it; the name has to be 8.3, and an empty or invalid name does not copy. `FINDER.INI` and `DESKTOP` stay behind so the installed copy creates its own. If that folder already contains `FINDER.EXE`, Install asks before replacing it. Cancel leaves the disk unchanged. The copy progress dialog is shown while the files are written. After a successful install, graphics shut down and the text screen shows the command that starts that copy, such as `D:\FINDER\FINDER`. On Linux, `install-linux` reads those files from sandbox `C:` (`dosroot/C`). `make run-dosbox` still starts Finder; run `INSTALL` at the DOS prompt to copy onto another hard disk.
+`INSTALL.EXE` is its own program. It opens a three-page wizard: a scrolling License, Location, and Finished. License uses Next; Back returns from Location to License without copying. Location asks which hard disk to use, then Install copies `FINDER.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT` when that file sits beside the installer into a folder on that hard disk. The folder name starts as `FINDER`. The user can change it; the name has to be 8.3, and an empty or invalid name does not copy. `FINDER.INI` and `DESKTOP` stay behind so the installed copy creates its own. If that folder already contains `FINDER.EXE`, Install asks before replacing it. Cancel asks for confirmation before quitting the wizard. No returns to the current page and keeps the destination choice; Yes quits. The copy progress dialog is shown while the files are written. After a successful install, Finished shows the destination and the command that starts that copy. Done exits to the text screen, which also shows the command, such as `D:\FINDER\FINDER`. On Linux, `install-linux` reads those files from sandbox `C:` (`dosroot/C`). `make run-dosbox` still starts Finder; run `INSTALL` at the DOS prompt to copy onto another hard disk.
 
 Default video is 640×480. **DF → Settings…** lists the graphics modes the
 machine has and saves the choice in `FINDER.INI` next to the program

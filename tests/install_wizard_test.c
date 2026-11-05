@@ -1,0 +1,336 @@
+#include <assert.h>
+#include <unistd.h>
+
+/* Exercise the real page events without starting graphics or copying files. */
+#define main installer_program_main
+#define install_copy wizard_copy
+#define install_has_finder wizard_has_finder
+#define ui_alert wizard_alert
+#define ui_error wizard_error
+#define ui_confirm wizard_confirm
+#define plat_beep wizard_beep
+int installer_program_main(int argc, char **argv);
+#include "ui/finderui.h"
+
+/* The installer always uses VGA; no video mode is opened in this test. */
+#undef UI_SCREEN_W
+#undef UI_SCREEN_H
+#define UI_SCREEN_W 640
+#define UI_SCREEN_H 480
+
+#include "../src/install/install.c"
+#undef main
+
+static int copies, copy_result, alerts, errors, confirms, replace, existing;
+static int copied_letter;
+static char copied_folder[UI_FIELD_N];
+
+int
+wizard_copy(const char *src, int letter, const char *folder,
+            FsHooks *hk, char *missing, int missing_n)
+{
+    (void)src;
+    (void)hk;
+    (void)missing;
+    (void)missing_n;
+    copies++;
+    copied_letter = letter;
+    strcpy(copied_folder, folder);
+    return copy_result;
+}
+
+int wizard_has_finder(int letter, const char *folder)
+{
+    (void)letter;
+    (void)folder;
+    return existing;
+}
+void wizard_alert(const char *msg) { (void)msg; alerts++; }
+void wizard_error(const char *msg) { (void)msg; errors++; }
+void wizard_beep(void) { }
+int wizard_confirm(const char *msg, const char *a, const char *b)
+{
+    if (strcmp(b, "Yes") == 0) {
+        assert(strcmp(msg, "Cancel installation and quit?") == 0);
+        assert(strcmp(a, "No") == 0);
+    }
+    confirms++;
+    return replace ? 2 : 1;
+}
+
+static UiWindow *
+reset(void)
+{
+    UiState *ui;
+    UiWindow *w;
+
+    ui = ui_get();
+    memset(ui, 0, sizeof(*ui));
+    ui_mark_dirty();
+    ui->active_win = -1;
+    w = &ui->windows[0];
+    w->kind = UI_WK_DIALOG;
+    w->x = (640 - INST_W) / 2;
+    w->y = (480 - INST_H) / 2;
+    w->w = INST_W;
+    w->h = INST_H;
+    g_quit = g_busy = g_installed = g_license_top = 0;
+    g_inst_name[0] = '\0';
+    g_n = 2;
+    g_sel = g_top = 0;
+    strcpy(g_letters, "CD");
+    memset(&g_field, 0, sizeof(g_field));
+    ui_field_set(g_name, &g_field, INSTALL_FOLDER, 1);
+    copies = copy_result = alerts = errors = confirms = existing = replace = 0;
+    set_page(w, PAGE_LICENSE);
+    return w;
+}
+
+static void
+key(UiWindow *w, long k)
+{
+    GrEvent ev;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p1 = k;
+    ev.p2 = GRKEY_KEYCODE;
+    assert(install_event(w, &ev));
+}
+
+static void
+click(UiWindow *w, int x, int y)
+{
+    on_press(w, x, y, 1000);
+    /* ui_core clears tracking before delivering the release. */
+    ui_get()->tracking = UI_TRACK_NONE;
+    on_release(w, x, y);
+}
+
+static void
+hint_is(const char *expected)
+{
+    FILE *fp;
+    int saved;
+    char buf[256];
+    size_t n;
+
+    fflush(stdout);
+    saved = dup(STDOUT_FILENO);
+    fp = tmpfile();
+    assert(saved >= 0 && fp != NULL);
+    assert(dup2(fileno(fp), STDOUT_FILENO) >= 0);
+    print_run_hint();
+    fflush(stdout);
+    rewind(fp);
+    n = fread(buf, 1, sizeof(buf) - 1, fp);
+    buf[n] = '\0';
+    assert(dup2(saved, STDOUT_FILENO) >= 0);
+    close(saved);
+    fclose(fp);
+    if (expected == NULL) {
+        assert(n == 0);
+    } else {
+        assert(strstr(buf, expected) != NULL);
+    }
+}
+
+static void
+test_pages(void)
+{
+    UiWindow *w;
+    Lay L, first;
+    int page, before;
+
+    w = reset();
+    lay_of(w, &first);
+    assert(w->x >= 0 && w->y >= UI_MENUBAR_H);
+    assert(w->x + w->w <= 640 && w->y + w->h <= 480);
+    do_install(w);
+    assert(copies == 0);
+    assert(g_page == PAGE_LICENSE && copies == 0);
+    lay_of(w, &L);
+    assert(L.lic_vis >= 10 && license_rows(&L) > L.lic_vis);
+    assert(L.lic_cols > 0 && L.lic_cols < 128);
+    key(w, GrKey_PageDown);
+    assert(g_license_top == L.lic_vis);
+    key(w, GrKey_End);
+    assert(g_license_top == license_rows(&L) - L.lic_vis);
+    key(w, GrKey_Down);
+    assert(g_license_top == license_rows(&L) - L.lic_vis);
+    key(w, GrKey_Home);
+    key(w, GrKey_Up);
+    assert(g_license_top == 0);
+    click(w, L.lic_x + L.lic_w - 2, L.lic_y + L.lic_h - 2);
+    assert(g_license_top == 1);
+    /* Drag the thumb to the bottom of its track. */
+    on_press(w, L.lic_x + L.lic_w - 2, L.lic_y + UI_ARROW + 2, 2000);
+    assert(g_hit == HIT_SCROLL && g_scroll_drag);
+    on_move(w, L.lic_x + L.lic_w - 2, L.lic_y + L.lic_h - UI_ARROW);
+    on_release(w, L.lic_x + L.lic_w - 2, L.lic_y + L.lic_h - UI_ARROW);
+    assert(g_license_top == license_rows(&L) - L.lic_vis);
+    click(w, L.back_x + 2, L.inst_y + 2);
+    assert(g_page == PAGE_LICENSE && copies == 0);
+    assert(hit_test(w, L.back_x + 2, L.inst_y + 2) == HIT_NONE);
+    key(w, '\r');
+    assert(g_page == PAGE_LOCATION && copies == 0);
+    strcpy(g_name, "MYFIND");
+    g_sel = 1;
+    lay_of(w, &L);
+    click(w, L.back_x + 2, L.inst_y + 2);
+    assert(g_page == PAGE_LICENSE && copies == 0);
+    do_install(w);
+    assert(copies == 0);
+    key(w, '\r');
+    assert(strcmp(g_name, "MYFIND") == 0 && g_sel == 1);
+    strcpy(g_name, "BAD NAME");
+    focus_field();
+    key(w, '\r');
+    assert(copies == 0 && g_page == PAGE_LOCATION);
+    strcpy(g_name, "MYFIND");
+    copy_result = FS_ERR_CANCEL;
+    key(w, '\r');
+    assert(copies == 1 && g_page == PAGE_LOCATION && !g_installed);
+    hint_is(NULL);
+    copy_result = EACCES;
+    key(w, '\r');
+    assert(copies == 2 && errors == 1 && g_page == PAGE_LOCATION);
+    hint_is(NULL);
+    existing = 1;
+    copy_result = 0;
+    key(w, '\r');
+    assert(confirms == 1 && copies == 2 && g_page == PAGE_LOCATION);
+    replace = 1;
+    before = alerts;
+    key(w, '\r');
+    assert(copies == 3 && confirms == 2 && g_page == PAGE_FINISHED);
+    assert(g_installed && !g_quit && alerts == before);
+    assert(copied_letter == 'D' && strcmp(copied_folder, "MYFIND") == 0);
+    assert(g_inst_letter == 'D' && strcmp(g_inst_name, "MYFIND") == 0);
+    hint_is("D:\\MYFIND\\FINDER");
+    lay_of(w, &L);
+    assert(hit_test(w, L.cancel_x + 2, L.cancel_y + 2) == HIT_NONE);
+    assert(hit_test(w, L.back_x + 2, L.inst_y + 2) == HIT_NONE);
+    key(w, '\r');
+    assert(g_quit && copies == 3);
+    for (page = PAGE_LICENSE; page <= PAGE_FINISHED; page++) {
+        w = reset();
+        set_page(w, page);
+        lay_of(w, &L);
+        assert(L.cx == first.cx && L.cw == first.cw);
+        if (page == PAGE_FINISHED) {
+            assert(w->h == INST_FINISHED_H && w->h <= INST_H / 2);
+            assert(w->y == (480 - w->h) / 2);
+            assert(L.label_x >= L.icon_x + ICON_SIZE + 8);
+            assert(L.icon_y + ICON_SIZE < L.inst_y - 8);
+            assert(L.cy + INST_PAD + 66 + ui_text_height() < L.inst_y - 8);
+            assert(L.label_x + ui_text_width("DOS Finder is installed on D:")
+                   < L.cx + L.cw - INST_PAD);
+        } else {
+            assert(L.cy == first.cy && L.ch == first.ch);
+        }
+        assert(L.cancel_x + L.cancel_w < L.back_x);
+        assert(L.back_x + L.back_w < L.inst_x);
+        key(w, GrKey_Escape);
+        assert(g_quit && copies == 0);
+        hint_is(NULL);
+        w = reset();
+        set_page(w, page);
+        assert(install_close(w) && g_quit && copies == 0);
+        hint_is(NULL);
+        w = reset();
+        set_page(w, page);
+        lay_of(w, &L);
+        if (page != PAGE_FINISHED) {
+            strcpy(g_name, "MYFIND");
+            g_sel = 1;
+            g_license_top = 2;
+            click(w, L.cancel_x + 2, L.cancel_y + 2);
+            assert(confirms == 1 && !g_quit && copies == 0);
+            assert(g_page == page && strcmp(g_name, "MYFIND") == 0);
+            assert(g_sel == 1 && g_license_top == 2);
+            assert(g_hit == HIT_NONE && ui_get()->tracking == UI_TRACK_NONE);
+            hint_is(NULL);
+            replace = 1;
+            click(w, L.cancel_x + 2, L.cancel_y + 2);
+            assert(confirms == 2);
+        } else {
+            click(w, L.inst_x + 2, L.inst_y + 2);
+        }
+        assert(g_quit && copies == 0);
+        hint_is(NULL);
+    }
+}
+
+static void
+test_field_cursor(void)
+{
+    UiWindow *w;
+    Lay L;
+    int page;
+
+    w = reset();
+    lay_of(w, &L);
+    for (page = PAGE_LICENSE; page <= PAGE_FINISHED; page++) {
+        set_page(w, page);
+        lay_of(w, &L);
+        assert(install_ibeam(w, L.field_x + 4, L.field_y + 4)
+               == (page == PAGE_LOCATION));
+    }
+    w = reset();
+    set_page(w, PAGE_LOCATION);
+    lay_of(w, &L);
+    g_field.focused = 0;
+    assert(install_ibeam(w, L.field_x, L.field_y));
+    assert(install_ibeam(w, L.field_x + L.field_w - 1,
+                        L.field_y + L.field_h - 1));
+    assert(!install_ibeam(w, L.field_x - 1, L.field_y));
+    assert(!install_ibeam(w, L.field_x + L.field_w, L.field_y));
+    assert(!install_ibeam(w, L.field_x, L.field_y - 1));
+    assert(!install_ibeam(w, L.field_x, L.field_y + L.field_h));
+    assert(!install_ibeam(w, L.label_x, L.label_y));
+    assert(!install_ibeam(w, L.list_x + 4, L.list_y + 4));
+    assert(!install_ibeam(w, L.inst_x + 4, L.inst_y + 4));
+    on_press(w, L.field_x + 4, L.field_y + 4, 1000);
+    assert(install_ibeam(w, L.field_x - 8, L.field_y + 4));
+    ui_get()->tracking = UI_TRACK_NONE;
+    on_release(w, L.field_x - 8, L.field_y + 4);
+    assert(!install_ibeam(w, L.field_x - 8, L.field_y + 4));
+}
+
+static void
+test_license(void)
+{
+    const char *s, *next;
+    char line[128];
+    Lay L;
+    UiWindow *w;
+    int rows;
+
+    w = reset();
+    lay_of(w, &L);
+    rows = 0;
+    for (s = g_license_text; *s; s = next) {
+        next = license_line(s, L.lic_cols, line);
+        assert(next > s && (int)strlen(line) <= L.lic_cols);
+        assert(strncmp(s, line, strlen(line)) == 0);
+        if (next - s > (int)strlen(line)) {
+            assert(next - s == (int)strlen(line) + 1);
+            assert(next[-1] == ' ' || next[-1] == '\n');
+        }
+        rows++;
+    }
+    assert(rows == license_rows(&L));
+    s = license_line("abcdefghij", 4, line);
+    assert(strcmp(line, "abcd") == 0 && strcmp(s, "efghij") == 0);
+}
+
+int
+main(void)
+{
+    test_pages();
+    test_license();
+    test_field_cursor();
+    puts("install wizard tests passed");
+    return 0;
+}
