@@ -91,6 +91,10 @@ typedef struct {
      * phase 0 is when that transfer returns. NULL skips it.
      * Phase 1 paints before it returns. */
     void (*blocking)(void *ctx, int phase, unsigned long nbytes);
+    /* Called once before ZIP extraction/copy writes when names need shortening or
+     * conversion for the destination. 1 continues; 0 cancels without writes.
+     * NULL refuses conversions. */
+    int (*rename_names)(void *ctx);
     void *ctx;
 } FsHooks;
 
@@ -218,7 +222,9 @@ int  fs_zip_copy(char *const *srcs, int nsrc, const char *dest_dir,
                  char *const *dest_names, int move, FsHooks *hk);
 /* Create dest_dir/<name> (the archive name without .ZIP) and write every
  * entry there. The archive file stays. An existing directory is reused.
- * An existing file of that name is EEXIST and nothing is written. */
+ * An existing file of that name is EEXIST and nothing is written.
+ * Unstorable names require hk->rename_names approval before any write;
+ * source entry names stay intact and mapped destination names are unique. */
 int  fs_zip_extract(const char *archive, const char *dest_dir, FsHooks *hk);
 /* Copy one entry out to ~Z#####.ext and leave the archive unchanged.
  * The directory is an existing temp folder (TEMP, then TMP, then

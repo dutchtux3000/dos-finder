@@ -9,6 +9,22 @@
 #include "platform/plat.h"
 #include "zip/zipio.h"
 
+static int fake_limits, fake_lfn = 1, fake_component = 255, fake_path = 260;
+int __real_plat_name_limits(const char *dir, int *component, int *path);
+int __wrap_plat_name_limits(const char *dir, int *component, int *path);
+
+int
+__wrap_plat_name_limits(const char *dir, int *component, int *path)
+{
+    if (fake_limits) {
+        (void)dir;
+        *component = fake_lfn ? fake_component : 12;
+        *path = fake_path;
+        return fake_lfn;
+    }
+    return __real_plat_name_limits(dir, component, path);
+}
+
 static int g_fail;
 
 static const char k_long_full[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -1152,6 +1168,304 @@ test_drag_leaves(void)
            "empty drag does not leave");
 }
 
+struct RenameQuestion {
+    int calls, answer, open;
+    const char *root;
+};
+
+static void
+rename_discover(void *ctx, const char *title, const char *path,
+                unsigned long files, unsigned long dirs)
+{
+    struct RenameQuestion *q;
+    (void)title; (void)path; (void)files; (void)dirs;
+    q = (struct RenameQuestion *)ctx;
+    q->open = 1;
+}
+
+static void
+rename_end(void *ctx)
+{
+    ((struct RenameQuestion *)ctx)->open = 0;
+}
+
+static int
+rename_question(void *ctx)
+{
+    struct RenameQuestion *q;
+    q = (struct RenameQuestion *)ctx;
+    q->calls++;
+    expect(!q->open, "rename confirmation is outside the progress dialog");
+    if (q->root != NULL) {
+        expect(!fs_exists(q->root), "rename confirmation precedes destination creation");
+    }
+    return q->answer;
+}
+
+static void
+test_extract_renaming(void)
+{
+    struct RawEnt raw[6];
+    struct RenameQuestion q;
+    FsHooks hk;
+    FolderEntry entries[8];
+    char text[32], rawname[512], path[FS_PATH_N], nested[FS_PATH_N];
+    int n, e;
+
+    make_dir("C:/RENAMES");
+    raw_set(&raw[0], "this is a long filename.txt", "one");
+    raw_set(&raw[1], "this is a long filenames.txt", "two");
+    raw_set(&raw[2], "THIS_IS_.TXT", "reserved");
+    raw_set(&raw[3], "Long folder name/First long filename.txt", "nested");
+    raw_set(&raw[4], "LONG_FOL/KEEP.TXT", "keep");
+    expect(build_zip("C:/RENAMES/NAMES.ZIP", raw, 5) == 0, "build long-name extraction archive");
+    memset(&q, 0, sizeof(q));
+    q.root = "C:/RENAMES/NAMES";
+    memset(&hk, 0, sizeof(hk));
+    hk.ctx = &q;
+    hk.discover = rename_discover;
+    hk.end = rename_end;
+    hk.rename_names = rename_question;
+    fake_limits = 1;
+    fake_lfn = 0;
+    expect(fs_zip_extract("C:/RENAMES/NAMES.ZIP", "C:/RENAMES", NULL) == FS_ERR_BADNAME
+           && !fs_exists(q.root), "no implicit permission to rename extraction entries");
+    e = fs_zip_extract("C:/RENAMES/NAMES.ZIP", "C:/RENAMES", &hk);
+    expect(e == FS_ERR_CANCEL && q.calls == 1 && !fs_exists(q.root),
+           "Cancel on 8.3 rename warning writes nothing");
+    q.answer = 1;
+    q.calls = 0;
+    e = fs_zip_extract("C:/RENAMES/NAMES.ZIP", "C:/RENAMES", &hk);
+    expect(e == 0 && q.calls == 1 && !q.open, "Continue confirms once and extracts with 8.3 names");
+    expect(read_file("C:/RENAMES/NAMES/THIS_I~1.TXT", text, sizeof(text)) == 3
+           && strcmp(text, "one") == 0, "shortened entry avoids a later unchanged filename");
+    expect(read_file("C:/RENAMES/NAMES/THIS_I~2.TXT", text, sizeof(text)) == 3
+           && strcmp(text, "two") == 0, "shortened entries do not overwrite one another");
+    expect(read_file("C:/RENAMES/NAMES/THIS_IS_.TXT", text, sizeof(text)) == 8
+           && strcmp(text, "reserved") == 0, "unchanged entry retains its own contents");
+    expect(read_file("C:/RENAMES/NAMES/LONG_F~1/FIRST_LO.TXT", text, sizeof(text)) == 6
+           && strcmp(text, "nested") == 0, "renamed folder preserves its child mapping");
+    expect(read_file("C:/RENAMES/NAMES/LONG_FOL/KEEP.TXT", text, sizeof(text)) == 4,
+           "unchanged folder remains separate from shortened folder");
+
+    write_file("C:/RENAMES/NAMES/THIS_I~1.TXT", "prior", 5);
+    q.root = NULL;
+    q.calls = 0; q.answer = 0;
+    expect(fs_zip_extract("C:/RENAMES/NAMES.ZIP", "C:/RENAMES", &hk) == FS_ERR_CANCEL
+           && q.calls == 1
+           && read_file("C:/RENAMES/NAMES/THIS_I~1.TXT", text, sizeof(text)) == 5
+           && strcmp(text, "prior") == 0,
+           "Cancel preserves an existing extraction tree");
+    q.calls = 0; q.answer = 1;
+    expect(fs_zip_extract("C:/RENAMES/NAMES.ZIP", "C:/RENAMES", &hk) == 0 && q.calls == 1,
+           "repeat extraction chooses unused replacement names");
+    expect(read_file("C:/RENAMES/NAMES/THIS_I~1.TXT", text, sizeof(text)) == 5
+           && strcmp(text, "prior") == 0
+           && read_file("C:/RENAMES/NAMES/THIS_I~3.TXT", text, sizeof(text)) == 3
+           && strcmp(text, "one") == 0,
+           "renamed entries never overwrite existing replacement names");
+
+    fake_lfn = 1;
+    fake_component = 20;
+    raw_set(&raw[0], "abcdefghijklmnopqrstUVWX.txt", "first");
+    raw_set(&raw[1], "abcdefghijklmnopqrstZZZZ.txt", "second");
+    raw_set(&raw[2], "abcdefghijklmnop.txt", "original");
+    raw_set(&raw[3], "bad?name.txt", "invalid");
+    expect(build_zip("C:/RENAMES/LIMIT.ZIP", raw, 4) == 0, "build component-limit archive");
+    q.root = "C:/RENAMES/LIMIT";
+    q.calls = 0;
+    expect(fs_zip_extract("C:/RENAMES/LIMIT.ZIP", "C:/RENAMES", &hk) == 0 && q.calls == 1,
+           "LFN volume component limit prompts and shortens names");
+    expect(read_file("C:/RENAMES/LIMIT/abcdefghijkl (1).txt", text, sizeof(text)) == 5
+           && strcmp(text, "first") == 0, "LFN shortening retains extension and uses a unique suffix");
+    expect(read_file("C:/RENAMES/LIMIT/abcdefghijkl (2).txt", text, sizeof(text)) == 6,
+           "LFN shortening reserves all planned names");
+    expect(read_file("C:/RENAMES/LIMIT/abcdefghijklmnop.txt", text, sizeof(text)) == 8,
+           "valid component is unchanged");
+    expect(read_file("C:/RENAMES/LIMIT/bad_name.txt", text, sizeof(text)) == 7,
+           "unsupported component characters are converted after approval");
+
+    raw_set(&raw[0], "A component longer than allowed/child.txt", "child");
+    expect(build_zip("C:/RENAMES/A long archive filename.ZIP", raw, 1) == 0,
+           "build archive whose extraction folder needs shortening");
+    q.root = NULL;
+    q.calls = 0;
+    expect(fs_zip_extract("C:/RENAMES/A long archive filename.ZIP", "C:/RENAMES", &hk) == 0
+           && q.calls == 1, "extraction root and nested folder are planned together");
+    expect(read_file("C:/RENAMES/A long archive filen/A component longer t/child.txt", text, sizeof(text)) == 5,
+           "renamed extraction root keeps nested entries");
+
+    fake_component = 255;
+    memset(rawname, 'x', 300);
+    strcpy(rawname + 300, ".txt");
+    raw_set(&raw[0], rawname, "wide");
+    expect(build_zip("C:/RENAMES/WIDE.ZIP", raw, 1) == 0, "build entry longer than a DOS component");
+    q.root = "C:/RENAMES/WIDE";
+    q.calls = 0;
+    expect(fs_zip_extract("C:/RENAMES/WIDE.ZIP", "C:/RENAMES", &hk) == 0 && q.calls == 1,
+           "entry beyond the virtual source-path limit extracts using its full archive name");
+    n = 0;
+    expect(fs_list_dir(q.root, entries, 8, &n) == 0 && n == 1, "one shortened wide entry extracted");
+    fs_join(path, sizeof(path), q.root, entries[0].label);
+    expect(strlen(path) < FS_PATH_N && strlen(entries[0].label) == 63
+           && strstr(entries[0].label, ".txt") != NULL
+           && read_file(path, text, sizeof(text)) == 4 && strcmp(text, "wide") == 0,
+           "wide entry gets a compact name with its extension and original data");
+
+    fake_path = 60;
+    memset(rawname, 'd', 90);
+    rawname[90] = '/';
+    memset(rawname + 91, 'f', 90);
+    strcpy(rawname + 181, ".txt");
+    raw_set(&raw[0], rawname, "deep");
+    expect(build_zip("C:/RENAMES/DEEP.ZIP", raw, 1) == 0, "build nested path-limit archive");
+    q.root = "C:/RENAMES/DEEP";
+    q.calls = 0;
+    expect(fs_zip_extract("C:/RENAMES/DEEP.ZIP", "C:/RENAMES", &hk) == 0 && q.calls == 1,
+           "directory shortening reserves room for descendants");
+    n = 0;
+    expect(fs_list_dir(q.root, entries, 8, &n) == 0 && n == 1
+           && (entries[0].attr & FS_ATTR_DIR), "mapped long directory exists");
+    fs_join(nested, sizeof(nested), q.root, entries[0].label);
+    n = 0;
+    expect(fs_list_dir(nested, entries, 8, &n) == 0 && n == 1, "mapped descendant exists");
+    fs_join(path, sizeof(path), nested, entries[0].label);
+    expect(strlen(path) < 60 && strstr(entries[0].label, ".txt") != NULL
+           && read_file(path, text, sizeof(text)) == 4 && strcmp(text, "deep") == 0,
+           "mapped nested path fits the limit and retains the extension");
+
+    fake_path = 260;
+    fake_limits = 0;
+    expect(zip_new("C:/RENAMES/VALID.ZIP", NULL) == 0
+           && zip_add("C:/RENAMES/VALID.ZIP", NULL, "A valid long name.txt", "ok") == 0,
+           "build valid LFN archive");
+    q.answer = 0; q.calls = 0; q.root = "C:/RENAMES/VALID";
+    expect(fs_zip_extract("C:/RENAMES/VALID.ZIP", "C:/RENAMES", &hk) == 0 && q.calls == 0,
+           "names that fit extract unchanged without a warning");
+    expect(read_file("C:/RENAMES/VALID/A valid long name.txt", text, sizeof(text)) == 2,
+           "valid LFN is retained exactly");
+}
+
+static void
+test_drop_renaming(void)
+{
+    struct RawEnt raw[7];
+    struct RenameQuestion q;
+    FsHooks hk;
+    char *srcs[4];
+    char text[32];
+    unsigned char *before;
+    long nbefore;
+    unsigned long size;
+    FolderEntry rows[8];
+    int e, n;
+
+    raw_set(&raw[0], "Long filename.txt", "one");
+    raw_set(&raw[1], "Long filenames.txt", "two");
+    raw_set(&raw[2], "LONG_FIL.TXT", "reserved");
+    raw_set(&raw[3], "Long folder/Long child name.txt", "nested");
+    raw_set(&raw[4], "Unselected long name.txt", "leave");
+    raw_set(&raw[5], "DROP.ZIP", "must not replace source");
+    raw_set(&raw[6], "DIR/Long child name.txt", "firstdir");
+    expect(build_zip("C:/DROP.ZIP", raw, 7) == 0, "build ZIP drag selection");
+    before = NULL;
+    nbefore = 0;
+    expect(slurp("C:/DROP.ZIP", &before, &nbefore) == 0, "snapshot drag source archive");
+    make_dir("C:/DROPOUT");
+    memset(&q, 0, sizeof(q));
+    memset(&hk, 0, sizeof(hk));
+    hk.ctx = &q;
+    hk.rename_names = rename_question;
+    hk.discover = rename_discover;
+    hk.end = rename_end;
+    q.root = "C:/DROPOUT/LONG_FIL.TXT";
+    srcs[0] = "C:/DROP.ZIP/LONG_FIL.TXT";
+    srcs[1] = "C:/DROP.ZIP/Long filename.txt";
+    srcs[2] = "C:/DROP.ZIP/Long filenames.txt";
+    srcs[3] = "C:/DROP.ZIP/Long folder";
+    fake_limits = 1;
+    fake_lfn = 0;
+    e = fs_copy(srcs, 4, "C:/DROPOUT", 0, &hk);
+    n = -1;
+    expect(e == FS_ERR_CANCEL && q.calls == 1
+           && fs_list_dir("C:/DROPOUT", rows, 8, &n) == 0 && n == 0,
+           "drop Cancel writes nothing, including valid items before a long name");
+    expect(file_same("C:/DROP.ZIP", before, nbefore), "cancelled drop leaves source archive intact");
+    q.answer = 1; q.calls = 0;
+    e = fs_copy(srcs, 4, "C:/DROPOUT", 0, &hk);
+    expect(e == 0 && q.calls == 1 && !q.open, "drop Continue asks once for the whole ZIP selection");
+    expect(read_file("C:/DROPOUT/LONG_FIL.TXT", text, sizeof(text)) == 8
+           && strcmp(text, "reserved") == 0, "drop retains an unchanged selected name");
+    expect(read_file("C:/DROPOUT/LONG_F~1.TXT", text, sizeof(text)) == 3
+           && strcmp(text, "one") == 0, "drop avoids a selected unchanged name");
+    expect(read_file("C:/DROPOUT/LONG_F~2.TXT", text, sizeof(text)) == 3
+           && strcmp(text, "two") == 0, "drop resolves shortening collisions across selections");
+    expect(read_file("C:/DROPOUT/LONG_FOL/LONG_CHI.TXT", text, sizeof(text)) == 6
+           && strcmp(text, "nested") == 0, "drop maps a selected folder and its descendants together");
+    expect(!fs_exists("C:/DROPOUT/UNSELECT.TXT") && !fs_exists("C:/DROPOUT/DROP"),
+           "drop copies only the selection without an archive wrapper folder");
+    expect(file_same("C:/DROP.ZIP", before, nbefore), "approved ZIP drop copies and leaves the archive unchanged");
+
+    raw_set(&raw[0], "Long filename.txt", "other");
+    raw_set(&raw[1], "DIR/LONG_CHI.TXT", "seconddir");
+    expect(build_zip("C:/OTHERDROP.ZIP", raw, 2) == 0, "build second drop source archive");
+    make_dir("C:/MULTIDRP");
+    srcs[0] = "C:/DROP.ZIP/Long filename.txt";
+    srcs[1] = "C:/OTHERDROP.ZIP/Long filename.txt";
+    q.root = "C:/MULTIDRP/LONG_FIL.TXT"; q.calls = 0;
+    expect(fs_copy(srcs, 2, "C:/MULTIDRP", 0, &hk) == 0 && q.calls == 1,
+           "drop plans names from multiple archives in one namespace");
+    expect(read_file("C:/MULTIDRP/LONG_FIL.TXT", text, sizeof(text)) == 3
+           && strcmp(text, "one") == 0
+           && read_file("C:/MULTIDRP/LONG_F~1.TXT", text, sizeof(text)) == 5
+           && strcmp(text, "other") == 0, "same entry name in separate archives retains both payloads");
+
+    make_dir("C:/MERGEDRP");
+    srcs[0] = "C:/DROP.ZIP/DIR";
+    srcs[1] = "C:/OTHERDROP.ZIP/DIR";
+    q.root = "C:/MERGEDRP/DIR"; q.calls = 0;
+    expect(fs_copy(srcs, 2, "C:/MERGEDRP", 0, &hk) == 0 && q.calls == 1,
+           "drop plans descendants of merged destination folders together");
+    expect(read_file("C:/MERGEDRP/DIR/LONG_C~1.TXT", text, sizeof(text)) == 8
+           && strcmp(text, "firstdir") == 0
+           && read_file("C:/MERGEDRP/DIR/LONG_CHI.TXT", text, sizeof(text)) == 9
+           && strcmp(text, "seconddir") == 0,
+           "shortened child reserves unchanged names in other selected trees");
+
+    fake_lfn = 1; fake_component = 20;
+    raw_set(&raw[0], "abcdefghijklmnopqrstUVWX.txt", "first");
+    raw_set(&raw[1], "abcdefghijklmnopqrstZZZZ.txt", "second");
+    expect(build_zip("C:/DLFN.ZIP", raw, 2) == 0, "build LFN-limited drag archive");
+    make_dir("C:/DROPLFN");
+    srcs[0] = "C:/DLFN.ZIP/abcdefghijklmnopqrstUVWX.txt";
+    srcs[1] = "C:/DLFN.ZIP/abcdefghijklmnopqrstZZZZ.txt";
+    q.root = "C:/DROPLFN/abcdefghijklmnop.txt"; q.calls = 0; q.answer = 0;
+    expect(fs_copy(srcs, 2, "C:/DROPLFN", 0, &hk) == FS_ERR_CANCEL && q.calls == 1,
+           "drop warns when names exceed an LFN volume limit");
+    q.calls = 0; q.answer = 1;
+    expect(fs_copy(srcs, 2, "C:/DROPLFN", 0, &hk) == 0 && q.calls == 1,
+           "LFN drop Continue uses the extraction naming rules");
+    expect(read_file("C:/DROPLFN/abcdefghijklmnop.txt", text, sizeof(text)) == 5
+           && read_file("C:/DROPLFN/abcdefghijkl (1).txt", text, sizeof(text)) == 6,
+           "LFN drop retains extensions and generates unique numbered names");
+
+    fake_limits = 0; fake_lfn = 1; fake_component = 255;
+    make_dir("C:/VALIDROP");
+    srcs[0] = "C:/DROP.ZIP/Long filename.txt";
+    q.root = NULL; q.answer = 0; q.calls = 0;
+    expect(fs_copy(srcs, 1, "C:/VALIDROP", 0, &hk) == 0 && q.calls == 0,
+           "drop does not warn or rename when the original LFN fits");
+    expect(read_file("C:/VALIDROP/Long filename.txt", text, sizeof(text)) == 3,
+           "normal ZIP drop preserves the original long name");
+    srcs[0] = "C:/DROP.ZIP/DROP.ZIP";
+    q.answer = 1; q.calls = 0;
+    expect(fs_copy(srcs, 1, "C:/", 0, &hk) == FS_ERR_SELF
+           && file_same("C:/DROP.ZIP", before, nbefore), "drop never overwrites its source archive");
+    expect(fs_zip_stat("C:/DROP.ZIP/Long filename.txt", NULL, &size, NULL) == 0 && size == 3,
+           "source entry remains readable after drop");
+    free(before);
+}
+
 static void
 test_extract(void)
 {
@@ -2201,6 +2515,7 @@ test_operation_log(void)
         "copy batch: ", "move batch: ", "delete batch: ",
         "zip compress: error 0 (ok) (",
         "zip compress files ", "zip extract files ",
+        "zip drop name preflight:",
         "zip compress file ", "zip extract file ",
         "plat_list_drives called", "plat_drive_kind C: called",
         "plat_disk_space C: called", "plat_volume_label C: called"
@@ -2266,6 +2581,8 @@ main(void)
     test_zip_dates();
     test_drag_leaves();
     test_extract();
+    test_extract_renaming();
+    test_drop_renaming();
     test_compress();
     test_real_dir_and_rejects();
     test_unsafe_long_and_trunc();

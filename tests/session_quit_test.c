@@ -3,11 +3,18 @@
 #include "../src/app/app.c"
 
 static UiState test_ui;
-static int quit_answer, answers[4], nanswers, queried, saves, snapshots, errors, fail_snapshot;
+static int quit_answer, answers[4], nanswers, queried, saves, snapshots, fail_snapshot;
+static int failure_answer, failure_prompts;
 UiState *ui_get(void) { return &test_ui; }
 int ui_confirm(const char *msg, const char *a, const char *b)
 {
-    (void)msg; (void)a; (void)b;
+    assert(strcmp(a, "Cancel") == 0 && strcmp(b, "Quit") == 0);
+    if (strstr(msg, "Cannot save open windows")) {
+        assert(snapshots > 0 && !app_should_quit());
+        assert(test_ui.windows[0].in_use && test_ui.windows[1].in_use);
+        failure_prompts++;
+        return failure_answer;
+    }
     return quit_answer;
 }
 int ui_confirm3(const char *msg, const char *a, const char *b, const char *c)
@@ -16,7 +23,7 @@ int ui_confirm3(const char *msg, const char *a, const char *b, const char *c)
     assert(queried < nanswers);
     return answers[queried++];
 }
-void ui_error(const char *message) { assert(strstr(message, "save open windows")); errors++; }
+void ui_error(const char *message) { (void)message; assert(0); }
 int editor_write_path(EditorDoc *d, const char *path)
 {
     saves++;
@@ -75,12 +82,25 @@ main(void)
     assert(!app_should_quit() && queried == 2 && snapshots == 0);
     assert(test_ui.windows[0].in_use && test_ui.windows[0].model);
     queried = 0; answers[0] = 2; answers[1] = 1; fail_snapshot = 1;
+    failure_answer = 1;
     app_request_quit();
-    assert(!app_should_quit() && saves == 1 && snapshots == 1 && errors == 1);
+    assert(!app_should_quit() && saves == 1 && snapshots == 1 && failure_prompts == 1);
     assert(test_ui.windows[0].in_use && test_ui.windows[1].in_use);
-    queried = 0; nanswers = 1; answers[0] = 1; fail_snapshot = 0;
+    queried = 0; nanswers = 1; answers[0] = 1; failure_answer = 2;
     app_request_quit();
     assert(app_should_quit() && saves == 1 && snapshots == 2 && queried == 1);
+    assert(failure_prompts == 2);
+    assert(!test_ui.windows[0].in_use && !test_ui.windows[1].in_use);
+    g_quit = 0;
+    for (i = 0; i < 2; i++) {
+        d = (EditorDoc *)calloc(1, sizeof(*d)); assert(d);
+        strcpy(d->path, "C:/SAVED.TXT");
+        test_ui.windows[i].in_use = 1;
+        test_ui.windows[i].model = d;
+    }
+    fail_snapshot = 0;
+    app_request_quit();
+    assert(app_should_quit() && snapshots == 3 && failure_prompts == 2);
     assert(!test_ui.windows[0].in_use && !test_ui.windows[1].in_use);
     puts("session_quit_test ok");
     return 0;

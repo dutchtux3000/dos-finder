@@ -87,7 +87,7 @@ Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.
 
 ## Long filenames
 
-Finder uses long names when the destination DOS volume supports DJGPP's LFN API (for example, Windows 9x DOS or DOSLFN on MS-DOS/FreeDOS). Without that support, New Folder, Rename, and Save keep 8.3 rules. The Linux sandbox supports long names. Name fields scroll within their existing dialogs; file operations retain complete names up to the volume and 259-character path limits. DOS names use the active code page. Duplicate preserves the stem and extension (`Read me (1).txt`) with LFN, and uses `NAME.001` otherwise. Program filenames and the installer folder field remain 8.3.
+Finder uses long names when the destination DOS volume supports DJGPP's LFN API (for example, Windows 9x DOS or DOSLFN on MS-DOS/FreeDOS). Without that support, New Folder, Rename, and Save keep 8.3 rules. The Linux sandbox supports long names. Name fields scroll within their existing dialogs; file operations retain complete names up to the volume and 259-character path limits. DOS names use the active code page. Duplicate preserves the stem and extension (`Read me (1).txt`) with LFN, and uses `NAME.001` otherwise. Program filenames and the installer folder field remain 8.3. ZIP Extract checks names before writing. When names cannot fit the destination, it asks whether to rename them and continue; Cancel writes nothing. Renamed entries get unique names while preserving their folder relationships. Dragging ZIP entries out uses the same confirmation for the entire selection, and keeps the original archive unchanged.
 
 ## License
 

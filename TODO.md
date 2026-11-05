@@ -299,6 +299,80 @@ Open items are listed first. Done items are under the Done heading, in the same 
       loads a host of its own (`cwsdpmi` with no parameters stays
       resident for one DPMI process).
 
+- [ ] **Search for files from the DF menu.** Put **Search...**
+      under Settings… and above the separator before Quit, on
+      the Finder, editor, picture, and calculator DF menus
+      (`menus_build_finder`, `menus_build_editor`,
+      `menus_build_picture`, and `menus_build_calc` in
+      `src/app/menus.c`). The gallery DF menu stays About and
+      Boot screen. The installer does not gain this item. No
+      shortcut. `CMD_SEARCH` calls `app_search()`.
+
+      One modeless window, titled "Search", with a close box
+      and no grow or zoom box. It fits on 640×480. Choosing
+      Search again raises that window. The Window menu lists
+      it. Remember open windows does not save it. The Finder
+      menu bar stays while it is in front, so File → Open
+      still applies to the selection.
+
+      The window searches with three fields:
+
+      - Find filename. A case-insensitive substring of the
+        file or folder name. An empty field matches every
+        name.
+      - Location. The folder to search, including the folders
+        inside it. The user can change it to another logical
+        path. When a files window is open, the default is
+        the last one: the front window when it is
+        `UI_WK_FOLDER`, otherwise the topmost open files
+        window. That default is the window's folder. When
+        no files window is open, the default is the drive
+        Finder is installed on. `plat_install_dir` is the
+        install directory (`C:/` on Linux; on DOS the
+        directory of `FINDER.EXE`). Use that path's drive
+        root, so an install in `D:/FINDER` starts at `D:/`.
+      - Search in text. A case-insensitive substring of the
+        file's bytes. An empty field does not open files.
+        A folder matches by name only.
+
+      A hit has to match every field that is filled in.
+      Filename and text together both have to match. When
+      both are empty, beep and do not search. Stay inside
+      the chosen location. A `.ZIP` file matches by name
+      like any other file. Search its entries only when
+      the location is already that zip folder. Read a
+      floppy or a CD-ROM only when the location is on that
+      disc, and log that drive query before the read.
+
+      The walk blocks. Show the wait cursor and the
+      existing Discovering progress, and let Cancel stop
+      it. Keep the hits found before Cancel. Stop at
+      `FS_MAX_ENTRIES` and mark the list truncated, the
+      same way a folder listing does. Log the location,
+      the hit count, the elapsed time, and any error with
+      `plat_log`. Leave the search text and the file
+      contents out of the log.
+
+      Show the hits in details view: the folder list
+      (`FolderModel.view` 1, Name, Size, Kind, and Date in
+      `src/app/folder_view.c`) plus a Location column.
+      Name is the file name. Location is the folder that
+      holds it, the full logical path of the parent,
+      ellipsized with `fs_fit_path`. Each row stores that
+      path. Two files with the same name stay distinct
+      because Location shows where each one is.
+      Double-click and File → Open open that path the
+      same way a folder window does
+      (`app_open_document` / `editor_open_path` for a file,
+      `app_open_folder` for a folder). The search window
+      stays open.
+
+      `make test-fs` checks the name match, the text match,
+      a hit that needs both, the location limit, Cancel
+      keeping earlier hits, and the default location (open
+      files window, otherwise the install drive) without
+      graphics.
+
 
 ### UI chrome
 
@@ -589,7 +663,29 @@ Open items are listed first. Done items are under the Done heading, in the same 
       entries, and locked-folder handling. Reproduced the failure using
       Long filename test.ZIP, then extracted every entry in DOSBox-X and
       verified CRCs. The native regression test passes with LFN enabled.
-      A real DOSLFN TSR on bare DOS remains a manual platform check.
+      Added preflight naming for ZIP Extract: if component/path limits or
+      8.3-only media require renaming, ask Cancel / Continue before any
+      destination changes. Continue retains full source entry names and
+      maps unique destination components, preserving directory ancestry,
+      extensions where possible, and valid names already in the archive.
+      Replacement names avoid both planned and existing names; ordinary
+      overwrite prompts remain for unchanged names. Compact converted LFN
+      names and a DOS quoting margin avoid DOSBox-X buffer-limit crashes.
+      Added host tests for all name limits, unsupported characters, root
+      folder conversion, collisions, raw source names beyond 260 bytes,
+      Cancel without writes, and no warning for valid names. Extended the
+      native DOSBox-X tests to verify both choices with LFN on and off;
+      both modes pass. Dragging files/folders out of ZIPs now shares this
+      preflight and asks once for the whole drop. Cancel copies no items;
+      Continue copies only the selection directly into the drop target,
+      retaining the archive. Name reservations cover merged selected trees
+      and separate archives, and source archives cannot be overwritten.
+      Added host and native LFN-on/off drop tests for both answers, valid
+      names, folder descendants beyond the UI path limit, collisions,
+      selection boundaries, and unchanged source archives.
+      The rename-warning confirmation button is labeled Extract for both
+      File → Extract and drag-and-drop.
+      A real DOSLFN TSR on bare DOS remains a manual check.
 
 - [x] **Install wizard, with the license before the copy.**
       `INSTALL.EXE` opens on the location window
@@ -1565,6 +1661,9 @@ Open items are listed first. Done items are under the Done heading, in the same 
       archive paths, maximized frames, and screen clamping. Quit confirms
       every document before capturing the list or freeing a document;
       Save As paths are included and Cancel leaves the windows open.
+      If saving the window list fails, offer Cancel and Quit: Cancel leaves
+      Finder open; Quit continues shutdown without saving window positions.
+      The quit tests cover both choices and successful session saves.
       Unnamed documents have no path to restore and are omitted.
       Temporary writes and a rollback copy preserve the saved list on
       failure. Session operations and per-path restoration are logged

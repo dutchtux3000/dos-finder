@@ -522,7 +522,7 @@ test-install: bin $(ZIP_LINUX_OBJS) $(MGRX_X11_LIB) $(INSTALL_ICON_H) $(LICENSE_
 	$(ROOT)/bin/install_wizard_test
 
 test-zip: bin $(ZIP_LINUX_OBJS)
-	$(CC) $(CFLAGS) -o $(ROOT)/bin/zip_test \
+	$(CC) $(CFLAGS) -Wl,--wrap=plat_name_limits -o $(ROOT)/bin/zip_test \
 		$(ROOT)/tests/zip_test.c \
 		$(ROOT)/src/fs/zipfs.c \
 		$(ROOT)/src/fs/error.c \

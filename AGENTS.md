@@ -28,7 +28,7 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 
 - `make test-fs` — filesystem. No MGRX and no `plat_clip.c`. Sandbox is a new `/tmp/finder-fstest-*`
 - `make test-zip` — list, copy, password, compression method
-- `make test-zip-lfn` — native DJGPP writable folders and LFN ZIP extraction in headless Flatpak `com.dosbox_x.DOSBox-X`; isolated guest under `build/zip-lfn-test-*`
+- `make test-zip-lfn` — native DJGPP writable folders, ZIP extraction/drop rename Continue/Cancel, and LFN on/off transfers in headless Flatpak `com.dosbox_x.DOSBox-X`; isolated guest under `build/zip-lfn-test-*`
 - `make test-install` — hard-disk copy rules, no graphics
 - `make test-editor` — wrap, caret, word motion (`src/editor/buffer.c` only)
 - `make test-settings` — settings geometry/focus, keyboard timing, INI round trips, and test field

@@ -2,6 +2,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -81,6 +82,9 @@ static int fs_zip_split(const char *logical, char *archive, int an,
 static int open_arch(const char *logical, struct Arch *a);
 static int map_io(int st);
 static int lookup_hit(struct Arch *a, struct Hit *h);
+static int copy_zip_names(char *const *srcs, int nsrc, const char *dest_dir,
+                           char *const *dest_names, int move, FsHooks *hk,
+                           int *handled);
 
 static int
 ncasecmp(const char *a, const char *b, size_t n)
@@ -2283,10 +2287,14 @@ fs_zip_copy_impl(char *const *srcs, int nsrc, const char *dest_dir,
     unsigned long bytes, nfiles, ndirs;
     char base[FS_PATH_N];
     const char *title;
-    int i, e, opened;
+    int i, e, opened, handled;
 
     if (srcs == NULL || nsrc <= 0 || dest_dir == NULL) {
         return EINVAL;
+    }
+    e = copy_zip_names(srcs, nsrc, dest_dir, dest_names, move, hk, &handled);
+    if (handled) {
+        return e;
     }
     for (i = 0; i < nsrc; i++) {
         e = dest_base_of(dest_names, i, srcs[i], base, (int)sizeof(base));
@@ -2481,10 +2489,679 @@ extract_dir_make(const char *parent, const char *folder)
     return e;
 }
 
+/* Plan destination names before touching the disk. Source names stay intact:
+ * a ZIP entry can exceed the 260-byte logical-path limit used by the UI. */
+struct ExtractNode {
+    char *source;
+    char dest[FS_PATH_N];
+    int parent;
+    int group;
+    int depth;
+    int dir;
+    int reserve;
+    unsigned long size;
+};
+
+struct ExtractPlan {
+    struct ExtractNode *nodes;
+    struct Arch *groups;
+    int direct, group, top;
+    int n, cap, changed, long_source, err;
+    int lfn, component, path_limit;
+    char root_name[FS_NAME_N];
+    const char *parent;
+    const char *archive;
+    FsHooks *hk;
+};
+
+static void
+extract_plan_free(struct ExtractPlan *p)
+{
+    int i;
+
+    for (i = 0; i < p->n; i++) {
+        free(p->nodes[i].source);
+    }
+    free(p->nodes);
+    free(p->groups);
+    p->nodes = NULL;
+    p->groups = NULL;
+    p->n = p->cap = 0;
+}
+
+static int
+extract_node_add(struct ExtractPlan *p, const char *source, int parent, int dir,
+                 unsigned long size)
+{
+    struct ExtractNode *nodes, *node;
+    char *copy;
+    int i, cap;
+
+    for (i = 0; i < p->n; i++) {
+        if (p->nodes[i].group == p->group
+            && plat_pathcasecmp(p->nodes[i].source, source) == 0) {
+            if (dir) {
+                p->nodes[i].dir = 1;
+                p->nodes[i].size = 0;
+            }
+            return i;
+        }
+    }
+    if (p->n == p->cap) {
+        if (p->cap > INT_MAX / 2) {
+            return -1;
+        }
+        cap = p->cap == 0 ? 16 : p->cap * 2;
+        if ((size_t)cap > (size_t)-1 / sizeof(*nodes)) {
+            return -1;
+        }
+        nodes = (struct ExtractNode *)realloc(p->nodes, (size_t)cap * sizeof(*nodes));
+        if (nodes == NULL) {
+            return -1;
+        }
+        p->nodes = nodes;
+        p->cap = cap;
+    }
+    copy = (char *)malloc(strlen(source) + 1);
+    if (copy == NULL) {
+        return -1;
+    }
+    strcpy(copy, source);
+    node = &p->nodes[p->n];
+    memset(node, 0, sizeof(*node));
+    node->source = copy;
+    node->parent = parent;
+    node->group = p->group;
+    node->depth = parent >= 0 ? p->nodes[parent].depth + 1 : 0;
+    node->dir = dir;
+    node->size = dir ? 0 : size;
+    return p->n++;
+}
+
+static int
+extract_plan_cb(void *ctx, const char *name, int dir, int link, unsigned long size,
+                unsigned dos_date, unsigned dos_time)
+{
+    struct ExtractPlan *p;
+    char prefix[1024];
+    const char *slash;
+    int parent, index, len;
+
+    (void)link;
+    (void)dos_date;
+    (void)dos_time;
+    p = (struct ExtractPlan *)ctx;
+    p->err = zip_pump(p->hk);
+    if (p->err != 0) {
+        return p->err;
+    }
+    parent = 0;
+    slash = name;
+    for (;;) {
+        slash = strchr(slash, '/');
+        len = slash != NULL ? (int)(slash - name) : (int)strlen(name);
+        if (len >= (int)sizeof(prefix)) {
+            p->err = ENAMETOOLONG;
+            return p->err;
+        }
+        memcpy(prefix, name, (size_t)len);
+        prefix[len] = '\0';
+        index = extract_node_add(p, prefix, parent, slash != NULL || dir, size);
+        if (index < 0) {
+            p->err = ENOMEM;
+            return p->err;
+        }
+        parent = index;
+        if (slash == NULL) {
+            break;
+        }
+        slash++;
+    }
+    if (strlen(p->archive) + 1 + strlen(name) >= FS_PATH_N) {
+        p->long_source = 1;
+    }
+    return 0;
+}
+
+static const char *
+extract_node_name(const struct ExtractPlan *p, int index)
+{
+    const char *name;
+
+    if (index == 0) {
+        return p->root_name;
+    }
+    name = strrchr(p->nodes[index].source, '/');
+    return name != NULL ? name + 1 : p->nodes[index].source;
+}
+
+static int
+extract_name_limit(const struct ExtractPlan *p, int index, const char *parent)
+{
+    int limit, remaining, len;
+
+    len = (int)strlen(parent);
+    remaining = p->path_limit - 1 - len - (len > 0 && parent[len - 1] != '/')
+        - p->nodes[index].reserve;
+    limit = p->component < FS_NAME_N - 1 ? p->component : FS_NAME_N - 1;
+    return remaining < limit ? remaining : limit;
+}
+
+static int
+extract_name_fits(const struct ExtractPlan *p, const char *name, int limit)
+{
+    return (int)strlen(name) <= limit && fs_valid_component(name)
+        && (p->lfn || fs_valid_83(name));
+}
+
+/* Preserve the extension where possible. 8.3 disks use STEM~1.EXT on a
+ * collision; LFN disks use Stem (1).ext. Illegal characters become '_'. */
+static int
+extract_short_name(const struct ExtractPlan *p, const char *name, int dir,
+                   int limit, int number, char *out)
+{
+    char stem[1024], ext[1024], suffix[16];
+    const char *dot;
+    int i, sl, el, room, c;
+
+    dot = dir ? NULL : strrchr(name, '.');
+    sl = dot != NULL && dot != name ? (int)(dot - name) : (int)strlen(name);
+    el = dot != NULL && dot != name ? (int)strlen(dot + 1) : 0;
+    if (sl >= (int)sizeof(stem) || el >= (int)sizeof(ext)) {
+        return ENAMETOOLONG;
+    }
+    for (i = 0; i < sl; i++) {
+        c = (unsigned char)name[i];
+        if (c < 32 || c == 127 || strchr("\\/:*?\"<>|", c) != NULL
+            || (!p->lfn && (c <= ' ' || c > 126 || strchr(".+,;=[]", c) != NULL))) {
+            c = '_';
+        }
+        stem[i] = p->lfn ? (char)c : (char)toupper(c);
+    }
+    while (sl > 0 && (stem[sl - 1] == '.' || stem[sl - 1] == ' ')) {
+        sl--;
+    }
+    if (sl == 0) {
+        stem[sl++] = '_';
+    }
+    for (i = 0; i < el; i++) {
+        c = (unsigned char)dot[1 + i];
+        if (c < 32 || c == 127 || strchr("\\/:*?\"<>|", c) != NULL
+            || (!p->lfn && (c <= ' ' || c > 126 || strchr(".+,;=[]", c) != NULL))) {
+            c = '_';
+        }
+        ext[i] = p->lfn ? (char)c : (char)toupper(c);
+    }
+    while (el > 0 && (ext[el - 1] == '.' || ext[el - 1] == ' ')) {
+        el--;
+    }
+    suffix[0] = '\0';
+    if (number > 0) {
+        sprintf(suffix, p->lfn ? " (%d)" : "~%d", number);
+    }
+    /* Replacement names stay compact instead of consuming the whole path
+     * budget. This also avoids DOSBox-X directory-cache overflows with
+     * near-255-byte components in a mounted host directory. Valid names
+     * are kept verbatim and never pass through this conversion. */
+    room = limit < 63 ? limit : 63;
+    if (!p->lfn && room > 12) {
+        room = 12;
+    }
+    if (!p->lfn && el > 3) {
+        el = 3;
+    }
+    /* Leave at least one stem byte before a collision suffix. */
+    if (el > room - (int)strlen(suffix) - 2) {
+        el = room - (int)strlen(suffix) - 2;
+    }
+    if (el < 0) {
+        el = 0;
+    }
+    room -= (int)strlen(suffix) + (el > 0 ? el + 1 : 0);
+    if (!p->lfn && room > 8 - (int)strlen(suffix)) {
+        room = 8 - (int)strlen(suffix);
+    }
+    if (room < 1) {
+        return ENAMETOOLONG;
+    }
+    if (sl > room) {
+        sl = room;
+    }
+    while (sl > 1 && (stem[sl - 1] == '.' || stem[sl - 1] == ' ')) {
+        sl--;
+    }
+    memcpy(out, stem, (size_t)sl);
+    strcpy(out + sl, suffix);
+    sl += (int)strlen(suffix);
+    if (el > 0) {
+        out[sl++] = '.';
+        memcpy(out + sl, ext, (size_t)el);
+        sl += el;
+    }
+    out[sl] = '\0';
+    return extract_name_fits(p, out, limit) ? 0 : FS_ERR_BADNAME;
+}
+
+static int
+extract_name_used(struct ExtractPlan *p, int index, const char *parent,
+                  const char *name, int *used)
+{
+    const char *other;
+    int j, limit;
+
+    *used = 0;
+    for (j = 0; j < p->n; j++) {
+        if (j == index || p->nodes[j].parent < 0
+            || plat_pathcasecmp(p->nodes[p->nodes[j].parent].dest, parent) != 0) {
+            continue;
+        }
+        if (p->nodes[j].dest[0] != '\0') {
+            other = strrchr(p->nodes[j].dest, '/');
+            other = other != NULL ? other + 1 : p->nodes[j].dest;
+        } else {
+            other = extract_node_name(p, j);
+            limit = extract_name_limit(p, j, parent);
+            if (!extract_name_fits(p, other, limit)) {
+                continue;
+            }
+        }
+        if (plat_pathcasecmp(name, other) == 0) {
+            *used = 1;
+            return 0;
+        }
+    }
+    if (fs_is_dir(parent)) {
+        return fs_name_taken(parent, name, used);
+    }
+    return 0;
+}
+
+static void
+extract_reserve_paths(struct ExtractPlan *p, int extensions)
+{
+    const char *name, *dot;
+    int i, parent, need, ext;
+
+    for (i = 0; i < p->n; i++) {
+        p->nodes[i].reserve = 0;
+    }
+    for (i = p->n - 1; i > 0; i--) {
+        need = 1;
+        if (extensions && !p->nodes[i].dir) {
+            name = extract_node_name(p, i);
+            dot = strrchr(name, '.');
+            if (dot != NULL && dot != name && dot[1] != '\0') {
+                ext = (int)strlen(dot + 1);
+                if (ext > (p->lfn ? 16 : 3)) {
+                    ext = p->lfn ? 16 : 3;
+                }
+                need += ext + 1;
+            }
+        }
+        parent = p->nodes[i].parent;
+        need += 1 + p->nodes[i].reserve;
+        if (p->nodes[parent].reserve < need) {
+            p->nodes[parent].reserve = need;
+        }
+    }
+}
+
+static void
+extract_plan_init(struct ExtractPlan *p, const char *parent, FsHooks *hk)
+{
+    memset(p, 0, sizeof(*p));
+    p->parent = parent;
+    p->hk = hk;
+    p->lfn = plat_name_limits(parent, &p->component, &p->path_limit);
+    if (p->path_limit > FS_PATH_N) {
+        p->path_limit = FS_PATH_N;
+    }
+    /* DOSBox-X reports 260 via the LFN volume API, but its path parser
+     * copies input into a 255-byte buffer. DJGPP may add two quotes, so
+     * generated DOS extraction paths leave room for those and the NUL. */
+    if (plat_is_dos() && p->path_limit > 253) {
+        p->path_limit = 253;
+    }
+}
+
+static int
+extract_plan_map(struct ExtractPlan *p)
+{
+    struct ExtractNode *node;
+    const char *dir, *name;
+    char candidate[FS_NAME_N];
+    int i, e, limit, number, used, depth, max_depth;
+
+    /* Prefer room for normal extensions at the leaves. If the selected
+     * destination is too deep even for that, fall back to minimum names. */
+    extract_reserve_paths(p, 1);
+    for (i = p->direct ? 1 : 0; i < p->n; i++) {
+        if ((!p->direct && i == 0) || (p->direct && p->nodes[i].parent == 0)) {
+            if (extract_name_limit(p, i, p->parent) < 1) {
+                extract_reserve_paths(p, 0);
+                break;
+            }
+        }
+    }
+    max_depth = 0;
+    for (i = 0; i < p->n; i++) {
+        if (p->nodes[i].depth > max_depth) {
+            max_depth = p->nodes[i].depth;
+        }
+    }
+    /* Map each parent level before its children. Separate selected trees
+     * can merge into the same destination folder, so sibling reservations
+     * must compare mapped parent paths rather than source node indices. */
+    for (depth = p->direct ? 1 : 0; depth <= max_depth; depth++) {
+        for (i = p->direct ? 1 : 0; i < p->n; i++) {
+            if (p->nodes[i].depth != depth) {
+                continue;
+            }
+            e = zip_pump(p->hk);
+            if (e != 0) {
+                return e;
+            }
+            node = &p->nodes[i];
+            dir = i == 0 ? p->parent : p->nodes[node->parent].dest;
+            name = extract_node_name(p, i);
+            limit = extract_name_limit(p, i, dir);
+            if (extract_name_fits(p, name, limit)) {
+                strcpy(candidate, name);
+            } else {
+                for (number = 0; number <= 999; number++) {
+                    e = extract_short_name(p, name, node->dir, limit, number, candidate);
+                    if (e != 0) {
+                        return e;
+                    }
+                    e = extract_name_used(p, i, dir, candidate, &used);
+                    if (e != 0) {
+                        return e;
+                    }
+                    if (!used) {
+                        break;
+                    }
+                }
+                if (number > 999) {
+                    return EEXIST;
+                }
+                p->changed++;
+            }
+            if (fs_join(node->dest, sizeof(node->dest), dir, candidate) != 0
+                || !fs_valid_name(dir, candidate)) {
+                return ENAMETOOLONG;
+            }
+        }
+    }
+    return 0;
+}
+
+static int
+extract_plan_build(struct Arch *a, const char *parent, FsHooks *hk,
+                   struct ExtractPlan *p)
+{
+    char *dot;
+    int e;
+
+    extract_plan_init(p, parent, hk);
+    p->archive = a->logical;
+    fs_basename(a->logical, p->root_name, sizeof(p->root_name));
+    dot = strrchr(p->root_name, '.');
+    if (dot == NULL || plat_pathcasecmp(dot, ".ZIP") != 0) {
+        return FS_ERR_BADNAME;
+    }
+    *dot = '\0';
+    if (extract_node_add(p, "", -1, 1, 0) < 0) {
+        return ENOMEM;
+    }
+    e = zipio_each(a->host, a->pass, extract_plan_cb, p);
+    if (e != ZIPIO_OK) {
+        return p->err != 0 ? p->err : map_io(e);
+    }
+    return extract_plan_map(p);
+}
+
+static int
+extract_plan_run(struct Arch *a, struct ExtractPlan *p, FsHooks *hk)
+{
+    struct CopyCtl ctl;
+    struct ExtractNode *node;
+    struct Arch *from;
+    const char *title;
+    unsigned long bytes, files, dirs, started;
+    int i, e, opened;
+
+    title = p->direct ? "Copy" : "Extract";
+    bytes = files = dirs = 0;
+    opened = hk != NULL && hk->discover != NULL;
+    if (opened) {
+        hk->discover(hk->ctx, title, NULL, 0, 0);
+    }
+    for (i = 1; i < p->n; i++) {
+        e = zip_pump(hk);
+        if (e != 0) {
+            if (opened && hk->end != NULL) {
+                hk->end(hk->ctx);
+            }
+            return e;
+        }
+        node = &p->nodes[i];
+        if (node->dir) {
+            dirs++;
+        } else {
+            files++;
+            bytes += node->size;
+        }
+        zip_note(hk, title, node->source, files, dirs);
+    }
+    e = p->direct ? 0 : extract_dir_make(p->parent, p->nodes[0].dest);
+    if (e != 0) {
+        if (opened && hk->end != NULL) {
+            hk->end(hk->ctx);
+        }
+        return e;
+    }
+    memset(&ctl, 0, sizeof(ctl));
+    ctl.hk = hk;
+    ctl.total = bytes > 0 ? bytes : files + dirs;
+    ctl.nt = files + dirs;
+    ctl.many = p->n > 2 || (p->n > 1 && p->nodes[1].dir);
+    if (hk != NULL && hk->begin != NULL) {
+        hk->begin(hk->ctx, title, ctl.total);
+    }
+    started = plat_msec();
+    for (i = 1; i < p->n; i++) {
+        e = zip_pump(hk);
+        if (e != 0) {
+            break;
+        }
+        node = &p->nodes[i];
+        from = p->direct ? &p->groups[node->group] : a;
+        plat_log("zip %s name %s/%s -> %s", p->direct ? "copy" : "extract",
+                 from->logical, node->source, node->dest);
+        if (node->dir) {
+            e = ensure_dest_dir(node->dest);
+            if (e == 0) {
+                ctl.nd++;
+                zip_upd(hk, node->source, node->dest, ctl.done, ctl.total, ctl.nd, ctl.nt);
+            }
+        } else {
+            e = copy_one_file(from, node->source, NULL, node->dest, node->size, &ctl,
+                              node->source);
+            if (e == ZIP_SKIP) {
+                e = 0;
+            }
+        }
+        if (e != 0) {
+            break;
+        }
+    }
+    plat_log_step(started, "zip %s files %s: error %d (%s)",
+                  p->direct ? "copy" : "extract", p->direct ? p->parent : a->logical, e, e != 0 ? fs_err_text(e) : "ok");
+    if (hk != NULL && hk->end != NULL) {
+        hk->end(hk->ctx);
+    }
+    return e;
+}
+
+/* Only the selected subtree is copied. The shared naming plan still keeps
+ * full ZIP entry names, including descendants too long for a UI path. */
+static int
+copy_plan_cb(void *ctx, const char *name, int dir, int link, unsigned long size,
+             unsigned dos_date, unsigned dos_time)
+{
+    struct ExtractPlan *p;
+    const char *rest, *slash;
+    char prefix[1024];
+    int parent, index, len;
+
+    (void)link;
+    (void)dos_date;
+    (void)dos_time;
+    p = (struct ExtractPlan *)ctx;
+    p->err = zip_pump(p->hk);
+    if (p->err != 0) {
+        return p->err;
+    }
+    if (!match_prefix(name, p->groups[p->group].inner, &rest) || rest[0] == '\0') {
+        return 0;
+    }
+    parent = p->top;
+    slash = rest;
+    for (;;) {
+        slash = strchr(slash, '/');
+        len = slash != NULL ? (int)(slash - name) : (int)strlen(name);
+        if (len >= (int)sizeof(prefix)) {
+            p->err = ENAMETOOLONG;
+            return p->err;
+        }
+        memcpy(prefix, name, (size_t)len);
+        prefix[len] = '\0';
+        index = extract_node_add(p, prefix, parent, slash != NULL || dir, size);
+        if (index < 0) {
+            p->err = ENOMEM;
+            return p->err;
+        }
+        parent = index;
+        if (slash == NULL) {
+            break;
+        }
+        slash++;
+    }
+    if (strlen(p->groups[p->group].logical) + 1 + strlen(name) >= FS_PATH_N) {
+        p->long_source = 1;
+    }
+    return 0;
+}
+
+/* A handled result is final. Otherwise the existing copy path runs, keeping
+ * ordinary copies and intra-archive operations unchanged. */
+static int
+copy_zip_names(char *const *srcs, int nsrc, const char *dest_dir,
+               char *const *dest_names, int move, FsHooks *hk, int *handled)
+{
+    struct ExtractPlan plan;
+    struct Hit hit;
+    struct Arch *a;
+    unsigned long started;
+    int i, j, e, opened;
+
+    *handled = 0;
+    if (move || dest_names != NULL || hk == NULL || hk->rename_names == NULL
+        || fs_zip_contains(dest_dir)) {
+        return 0;
+    }
+    for (i = 0; i < nsrc; i++) {
+        if (!fs_zip_is_inside(srcs[i])) {
+            return 0;
+        }
+    }
+    *handled = 1;
+    started = plat_msec();
+    plat_log("zip drop name preflight: %d sources -> %s", nsrc, dest_dir);
+    extract_plan_init(&plan, dest_dir, hk);
+    plan.direct = 1;
+    e = 0;
+    opened = hk->discover != NULL;
+    if (opened) {
+        hk->discover(hk->ctx, "Copy", NULL, 0, 0);
+    }
+    if ((size_t)nsrc > (size_t)-1 / sizeof(*plan.groups)) {
+        e = ENOMEM;
+    } else {
+        plan.groups = (struct Arch *)calloc((size_t)nsrc, sizeof(*plan.groups));
+        if (plan.groups == NULL || extract_node_add(&plan, "", -1, 1, 0) < 0) {
+            e = ENOMEM;
+        } else if (strlen(dest_dir) >= sizeof(plan.nodes[0].dest)) {
+            e = ENAMETOOLONG;
+        } else {
+            strcpy(plan.nodes[0].dest, dest_dir);
+        }
+    }
+    for (i = 0; e == 0 && i < nsrc; i++) {
+        a = &plan.groups[i];
+        e = open_arch(srcs[i], a);
+        if (e != 0) {
+            break;
+        }
+        e = lookup_hit(a, &hit);
+        if (e != 0 || !hit.found) {
+            if (e == 0) {
+                e = ENOENT;
+            }
+            break;
+        }
+        plan.group = i;
+        plan.top = extract_node_add(&plan, hit.full[0] != '\0' ? hit.full : a->inner,
+                                    0, hit.is_dir, hit.size);
+        if (plan.top < 0) {
+            e = ENOMEM;
+            break;
+        }
+        if (hit.is_dir) {
+            e = zipio_each(a->host, a->pass, copy_plan_cb, &plan);
+            if (e != ZIPIO_OK) {
+                e = plan.err != 0 ? plan.err : map_io(e);
+            }
+        }
+    }
+    if (e == 0) {
+        e = extract_plan_map(&plan);
+    }
+    /* A drop must never replace one of the archives currently being read. */
+    for (i = 1; e == 0 && i < plan.n; i++) {
+        for (j = 0; j < nsrc; j++) {
+            if (plat_pathcasecmp(plan.nodes[i].dest, plan.groups[j].logical) == 0) {
+                e = FS_ERR_SELF;
+                break;
+            }
+        }
+    }
+    if (opened && hk->end != NULL) {
+        hk->end(hk->ctx);
+    }
+    plat_log_step(started, "zip drop name preflight: %d names to rename, error %d (%s)",
+                  plan.changed, e, e != 0 ? fs_err_text(e) : "ok");
+    if (e == 0 && plan.changed > 0) {
+        if (!hk->rename_names(hk->ctx)) {
+            e = FS_ERR_CANCEL;
+        }
+        plat_log("zip drop rename confirmation: %s", e == 0 ? "continue" : "cancel");
+    }
+    if (e == 0 && (plan.changed > 0 || plan.long_source)) {
+        e = extract_plan_run(NULL, &plan, hk);
+    } else if (e == 0) {
+        *handled = 0;
+    }
+    extract_plan_free(&plan);
+    return e;
+}
+
+
 static int
 fs_zip_extract_impl(const char *archive, const char *dest_dir, FsHooks *hk)
 {
     struct Arch a;
+    struct ExtractPlan plan;
     struct Strs tops;
     struct CopyCtl ctl;
     char folder[FS_PATH_N];
@@ -2504,6 +3181,35 @@ fs_zip_extract_impl(const char *archive, const char *dest_dir, FsHooks *hk)
     if (a.inner[0] != '\0') {
         return EINVAL;
     }
+    opened = hk != NULL && hk->discover != NULL;
+    if (opened) {
+        hk->discover(hk->ctx, "Extract", NULL, 0, 0);
+    }
+    started = plat_msec();
+    plat_log("zip extract name preflight %s -> %s", archive, dest_dir);
+    e = extract_plan_build(&a, dest_dir, hk, &plan);
+    plat_log_step(started, "zip extract name preflight %s: %d names to rename, error %d (%s)",
+                  archive, plan.changed, e, e != 0 ? fs_err_text(e) : "ok");
+    if (opened && hk->end != NULL) {
+        hk->end(hk->ctx);
+    }
+    if (e == 0 && plan.changed > 0) {
+        if (hk == NULL || hk->rename_names == NULL) {
+            e = FS_ERR_BADNAME;
+        } else if (!hk->rename_names(hk->ctx)) {
+            e = FS_ERR_CANCEL;
+        }
+        plat_log("zip extract rename confirmation %s: %s", archive,
+                 e == 0 ? "continue" : "not accepted");
+    }
+    if (e != 0 || plan.changed > 0 || plan.long_source) {
+        if (e == 0) {
+            e = extract_plan_run(&a, &plan, hk);
+        }
+        extract_plan_free(&plan);
+        return e;
+    }
+    extract_plan_free(&plan);
     e = extract_dir_path(archive, dest_dir, folder, (int)sizeof(folder));
     if (e != 0) {
         return e;

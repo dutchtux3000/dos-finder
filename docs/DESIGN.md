@@ -856,6 +856,9 @@ session file. Disabling persists immediately so the old list is not restored.
 Enabled quit rewrites the list after all document save confirmations and before
 disposing any document, including paths assigned by Save As. Cancelling any
 confirmation leaves the windows open and the saved list untouched.
+If saving the window list fails, show "Cannot save open windows. Quit anyway?"
+with Cancel and Quit buttons. Cancel leaves Finder open; Quit continues shutdown
+without saving the window list, after the document save confirmations above.
 
 `src/app/session.c` records folder, named document, and picture paths, frames,
 stacking order and focus. Folders retain view, sort column and direction;
@@ -1182,6 +1185,16 @@ sequenceDiagram
 4. Copy recursively for a directory. A failure is reported rather than silently dropping a child whose path does not fit.
 
 Save As uses the same destination-specific name validation and scrolling field. The default remains `UNTITLED.TXT`.
+
+### ZIP extraction names
+
+Before File → Extract writes anything, enumerate the complete archive and plan destination names for the extraction folder, implied folders, and files. Validate against the destination's LFN/8.3 policy, component limit, and joined-path limit. Keep valid names unchanged. If any component cannot be stored, ask: “Some filenames are too long or cannot be used on this disk. They will be renamed during extraction. Do you want to continue?” Buttons: Cancel / Extract. Cancel leaves the destination unchanged. Close the discovery panel before asking; do not show this question for names that already fit.
+
+Extract uses the planned names and reads each entry by its full original archive name, even when the archive entry would exceed the UI's logical-path limit. Convert illegal component characters to underscores and retain extensions where space permits. Renamed LFN components stay compact (at most 63 bytes); collisions use ` (1)`, ` (2)`, etc. An 8.3 destination uses a shortened stem and extension, with `~1`, `~2`, etc. for collisions. Reserve unchanged names before assigning replacements, avoid existing items when choosing replacements, and keep every descendant under its mapped parent. The normal overwrite confirmation still applies to unchanged names. Plan all conversions before creating folders or files. If the directory depth cannot fit even minimum names, report an error without writing.
+
+Dragging selected ZIP entries to a real folder or the desktop uses the same preflight and Extract/Cancel confirmation for the whole selection. Plan only selected files and their descendants, copy them directly into the drop target, and retain the archive and its entries. Cancel writes none of the selection, including valid files that precede an unrepresentable name. Reserve names across all selected trees in the destination namespace, including when selected folders merge there; never replace a source archive. Valid names retain the ordinary copy/overwrite behavior without a conversion warning. Intra-archive drops keep their existing behavior.
+
+Generated DOS extraction paths use at most 252 characters, leaving room for DJGPP quoting in DOSBox-X's 255-byte path parser despite its advertised 260-byte LFN limit. Compact converted components also avoid DOSBox-X's host-directory cache buffer limits. The internal path buffers remain 260 bytes. `FsHooks.rename_names` supplies the confirmation; without that hook, conversion is refused. Log preflight duration, confirmation result, mappings, and the existing per-entry extraction results. Headless tests cover approval/cancellation, unsupported characters, component/path limits, collisions, full source entry names, and LFN on/off in native DOSBox-X.
 
 ### Open policy
 

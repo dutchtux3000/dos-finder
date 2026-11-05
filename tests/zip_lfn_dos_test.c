@@ -42,22 +42,178 @@ pattern_matches(const char *path, unsigned long size)
     return ok;
 }
 
+static int rename_answer, rename_calls;
+static const char *rename_root;
+
+static int
+confirm_names(void *ctx)
+{
+    (void)ctx;
+    rename_calls++;
+    check(!fs_exists(rename_root), "rename question precedes all extraction writes");
+    return rename_answer;
+}
+
+static void
+test_short_extraction(void)
+{
+    FsHooks hk;
+    int e;
+
+    memset(&hk, 0, sizeof(hk));
+    hk.rename_names = confirm_names;
+    check(fs_mkdir("C:/", "SFNOUT") == 0, "create 8.3 extraction destination");
+    rename_root = "C:/SFNOUT/SFN";
+    rename_answer = rename_calls = 0;
+    e = fs_zip_extract("C:/SFN.ZIP", "C:/SFNOUT", &hk);
+    check(e == FS_ERR_CANCEL && rename_calls == 1 && !fs_exists(rename_root),
+          "8.3 Cancel leaves no extraction folder");
+    rename_answer = 1;
+    rename_calls = 0;
+    e = fs_zip_extract("C:/SFN.ZIP", "C:/SFNOUT", &hk);
+    fprintf(report, "8.3 extraction result %d (%s)\n", e, fs_err_text(e));
+    check(e == 0 && rename_calls == 1, "8.3 Continue confirms once");
+    check(pattern_matches("C:/SFNOUT/SFN/LONG_F~1.TXT", 20), "first 8.3 renamed file retains data");
+    check(pattern_matches("C:/SFNOUT/SFN/LONG_F~2.TXT", 257), "8.3 name collision gets a unique name");
+    check(pattern_matches("C:/SFNOUT/SFN/LONG_FIL.TXT", 31), "valid reserved 8.3 name remains unchanged");
+    check(pattern_matches("C:/SFNOUT/SFN/LONG_FOL/LONG_CHI.TXT", 64), "8.3 renamed folder preserves children");
+}
+
+static void
+test_long_extraction(void)
+{
+    FsHooks hk;
+    FolderEntry entries[4];
+    char path[FS_PATH_N];
+    int e, n, i, small, large;
+
+    memset(&hk, 0, sizeof(hk));
+    hk.rename_names = confirm_names;
+    rename_root = "C:/WIDE";
+    rename_answer = rename_calls = 0;
+    e = fs_zip_extract("C:/WIDE.ZIP", "C:/", &hk);
+    check(e == FS_ERR_CANCEL && rename_calls == 1 && !fs_exists(rename_root),
+          "LFN Cancel leaves no extraction folder");
+    rename_answer = 1;
+    rename_calls = 0;
+    e = fs_zip_extract("C:/WIDE.ZIP", "C:/", &hk);
+    fprintf(report, "wide extraction result %d (%s)\n", e, fs_err_text(e));
+    check(e == 0 && rename_calls == 1, "LFN overlong names require one confirmation");
+    n = 0;
+    check(fs_list_dir(rename_root, entries, 4, &n) == 0 && n == 2,
+          "both wide entries extract under distinct names");
+    small = large = 0;
+    for (i = 0; i < n; i++) {
+        fs_join(path, sizeof(path), rename_root, entries[i].label);
+        check(strlen(path) < FS_PATH_N && fs_valid_component(entries[i].label), "renamed LFN fits DOS path");
+        if (pattern_matches(path, 20)) {
+            small++;
+        }
+        if (pattern_matches(path, 257)) {
+            large++;
+        }
+    }
+    check(small == 1 && large == 1, "shortening collisions preserve both original payloads");
+}
+
+static void
+test_short_drop(void)
+{
+    FsHooks hk;
+    char *sources[4];
+    unsigned long size;
+    int e;
+
+    memset(&hk, 0, sizeof(hk));
+    hk.rename_names = confirm_names;
+    check(fs_mkdir("C:/", "DROP") == 0, "create 8.3 drop destination");
+    sources[0] = "C:/SFN.ZIP/LONG_FIL.TXT";
+    sources[1] = "C:/SFN.ZIP/Long filename.txt";
+    sources[2] = "C:/SFN.ZIP/Long filenames.txt";
+    sources[3] = "C:/SFN.ZIP/Long folder";
+    rename_root = "C:/DROP/LONG_FIL.TXT";
+    rename_calls = rename_answer = 0;
+    e = fs_copy(sources, 4, "C:/DROP", 0, &hk);
+    check(e == FS_ERR_CANCEL && rename_calls == 1 && !fs_exists(rename_root),
+          "8.3 drop Cancel writes none of the selection");
+    rename_answer = 1; rename_calls = 0;
+    e = fs_copy(sources, 4, "C:/DROP", 0, &hk);
+    fprintf(report, "8.3 drop result %d (%s)\n", e, fs_err_text(e));
+    check(e == 0 && rename_calls == 1, "8.3 drop Continue confirms the batch once");
+    check(pattern_matches("C:/DROP/LONG_FIL.TXT", 31), "drop keeps a valid selected 8.3 name");
+    check(pattern_matches("C:/DROP/LONG_F~1.TXT", 20), "drop preserves first shortened file");
+    check(pattern_matches("C:/DROP/LONG_F~2.TXT", 257), "drop resolves selected file name collisions");
+    check(pattern_matches("C:/DROP/LONG_FOL/LONG_CHI.TXT", 64), "drop maps selected folder descendants");
+    check(fs_zip_stat(sources[1], NULL, &size, NULL) == 0 && size == 20,
+          "dragging ZIP entries out retains the original archive entries");
+}
+
+static void
+test_long_drop(void)
+{
+    FsHooks hk;
+    FolderEntry rows[4];
+    char *sources[1];
+    char path[FS_PATH_N];
+    int e, n, i, small, large;
+
+    memset(&hk, 0, sizeof(hk));
+    hk.rename_names = confirm_names;
+    check(fs_mkdir("C:/", "DROPLFN") == 0, "create LFN drop destination");
+    sources[0] = "C:/DRAG.ZIP/A selected folder";
+    rename_root = "C:/DROPLFN/A selected folder";
+    rename_calls = rename_answer = 0;
+    e = fs_copy(sources, 1, "C:/DROPLFN", 0, &hk);
+    check(e == FS_ERR_CANCEL && rename_calls == 1 && !fs_exists(rename_root),
+          "LFN folder drop Cancel creates no destination folder");
+    rename_answer = 1; rename_calls = 0;
+    e = fs_copy(sources, 1, "C:/DROPLFN", 0, &hk);
+    fprintf(report, "LFN folder drop result %d (%s)\n", e, fs_err_text(e));
+    check(e == 0 && rename_calls == 1, "LFN folder drop confirms long descendants once");
+    n = 0;
+    check(fs_list_dir(rename_root, rows, 4, &n) == 0 && n == 2,
+          "folder drop keeps only the selected subtree");
+    small = large = 0;
+    for (i = 0; i < n; i++) {
+        fs_join(path, sizeof(path), rename_root, rows[i].label);
+        if (pattern_matches(path, 20)) {
+            small++;
+        }
+        if (pattern_matches(path, 257)) {
+            large++;
+        }
+    }
+    check(small == 1 && large == 1, "LFN folder drop preserves both colliding payloads");
+    check(!fs_exists("C:/DROPLFN/Unselected.txt"), "drop leaves unselected archive files alone");
+}
+
 int
 main(int argc, char **argv)
 {
-    int component, path, e;
+    int component, path, e, short_mode;
     FILE *fp;
     const char *folder = "C:/Long archive filename";
 
-    (void)argc;
-    report = fopen("C:/LFNTEST.OUT", "w");
+    short_mode = argc > 1 && strcmp(argv[1], "--short") == 0;
+    report = fopen(short_mode ? "C:/SFNTEST.OUT" : "C:/LFNTEST.OUT", "w");
     if (report == NULL) {
         return 2;
     }
     plat_set_exe(argv[0]);
     check(plat_init() == 0, "platform init");
-    plat_log_open("LFNTEST.LOG");
+    plat_log_open(short_mode ? "SFNTEST.LOG" : "LFNTEST.LOG");
+    if (short_mode) {
+        check(!plat_name_limits("C:/", &component, &path), "8.3-only destination detected");
+        test_short_extraction();
+        test_short_drop();
+        plat_log_close();
+        fprintf(report, "RESULT %s\n", failed ? "FAIL" : "OK");
+        fclose(report);
+        return failed;
+    }
     check(plat_name_limits("C:/", &component, &path), "LFN detected");
+    test_long_extraction();
+    test_long_drop();
     check(fs_mkdir("C:/", "New writable folder") == 0, "create long folder");
     check(plat_readonly("C:/New writable folder") == 0, "new folder is writable");
     fp = fopen("C:/New writable folder/Long filename.TXT", "wb");

@@ -210,8 +210,10 @@ app_request_quit(void)
         }
     }
     if (session_save_windows() != 0) {
-        ui_error("Cannot save open windows.");
-        return;
+        if (ui_confirm("Cannot save open windows. Quit anyway?",
+                       "Cancel", "Quit") != 2) {
+            return;
+        }
     }
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_DOCUMENT) {
@@ -850,6 +852,15 @@ ask_writable_parent(char *parent, int n)
     return 1;
 }
 
+static int
+confirm_extract_names(void *ctx)
+{
+    (void)ctx;
+    return ui_confirm("Some filenames are too long or cannot be used on this disk. "
+                      "They will be renamed during extraction. "
+                      "Do you want to continue?", "Cancel", "Extract") == 2;
+}
+
 void
 app_extract_zips(void)
 {
@@ -896,6 +907,7 @@ app_extract_zips(void)
             return;
         }
         h = hooks();
+        h.rename_names = confirm_extract_names;
         e = fs_zip_extract(srcs[i], parent, &h);
         if (e == FS_ERR_CANCEL) {
             ui_alert("Extract was cancelled.");
@@ -2073,6 +2085,7 @@ app_drag_drop(int mx, int my, int ctrl)
     ui->tracking = UI_TRACK_NONE;
     ui->drag_from = -2;
     h = hooks();
+    h.rename_names = confirm_extract_names;
     e = fs_copy(srcs, n, ui->drop_path, move, &h);
     if (e == FS_ERR_CANCEL) {
         ui_alert(move ? "Move was cancelled." : "Copy was cancelled.");
