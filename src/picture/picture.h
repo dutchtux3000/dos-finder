@@ -1,6 +1,11 @@
 #ifndef PICTURE_H
 #define PICTURE_H
 
+#include "picture/picmeta.h"
+
+/* Source metadata, using the open picture when available. */
+void picture_get_info(const char *logical, PicInfo *info);
+
 /* Open a picture in its own window. Not a text document.
  * Returns the window index, or -1 after an alert. */
 int  picture_open_path(const char *logical);

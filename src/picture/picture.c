@@ -10,6 +10,7 @@
 #include "picture/picfmt.h"
 #include "ui/finderui.h"
 #include "fs/fs.h"
+#include "app/app.h"
 #include "platform/plat.h"
 
 /* Do not call GrResetColors or GrSetRGBcolorMode. In 256-color mode
@@ -51,6 +52,7 @@ typedef struct {
      * itself. Close deletes it. The viewer does not write the entry back. */
     char temp[UI_PATH_N];
     int w, h;
+    PicInfo info;
     int palette;
     /* PIC_ZOOM_HALF, FULL, DOUBLE, FILL, or FIT. New pictures start at full. */
     int zoom;
@@ -277,18 +279,6 @@ bind_source(Picture *p, const char *logical, const char *temp)
     }
 }
 
-static const char *
-picture_file(const Picture *p)
-{
-    if (p == NULL) {
-        return "";
-    }
-    if (p->temp[0] != '\0') {
-        return p->temp;
-    }
-    return p->path;
-}
-
 /* Headline, then one sentence on the next line. */
 static void
 alert_line(const char *head, const char *why)
@@ -483,6 +473,7 @@ load_picture(const char *logical, Picture **out)
     Picture *p;
     int e, fmt, dw, dh, dec, map;
     size_t got;
+    PicInfo info;
 
     *out = NULL;
     pic_fail_clear();
@@ -527,6 +518,7 @@ load_picture(const char *logical, Picture **out)
         return 2;
     }
     got = fread(raw, 1, (size_t)st.st_size, fp);
+    pic_read_info(fp, fmt, &info);
     fclose(fp);
     if (got != (size_t)st.st_size) {
         pic_block_free(raw);
@@ -548,6 +540,11 @@ load_picture(const char *logical, Picture **out)
     }
     strncpy(p->path, logical, sizeof(p->path) - 1);
     p->path[sizeof(p->path) - 1] = '\0';
+    p->info = info;
+    if (p->info.width == 0) {
+        p->info.width = (unsigned long)dw;
+        p->info.height = (unsigned long)dh;
+    }
     p->w = dw;
     p->h = dh;
     p->zoom = PIC_ZOOM_FULL;
@@ -1890,44 +1887,66 @@ picture_open_another(void)
 }
 
 void
+picture_get_info(const char *logical, PicInfo *info)
+{
+    UiState *ui;
+    Picture *p;
+    FILE *fp;
+    char host[PLAT_PATH_N], temp[FS_PATH_N];
+    const char *file;
+    unsigned long started;
+    int i, e;
+
+    memset(info, 0, sizeof(*info));
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use || ui->windows[i].kind != UI_WK_PICTURE) {
+            continue;
+        }
+        p = (Picture *)ui->windows[i].model;
+        if (p != NULL && plat_pathcasecmp(p->path, logical) == 0) {
+            *info = p->info;
+            return;
+        }
+    }
+    started = plat_msec();
+    plat_log("image info begin path=%s", logical);
+    temp[0] = '\0';
+    file = logical;
+    e = 0;
+    if (fs_zip_is_inside(logical)) {
+        e = fs_zip_extract_temp(logical, temp, (int)sizeof(temp));
+        file = temp;
+    }
+    if (e == 0) {
+        e = plat_host_path(file, host, (int)sizeof(host));
+    }
+    if (e == 0) {
+        fp = fopen(host, "rb");
+        if (fp == NULL) {
+            e = errno ? errno : EIO;
+        } else {
+            pic_read_info(fp, pic_fmt_from_name(logical), info);
+            if (ferror(fp)) e = errno ? errno : EIO;
+            fclose(fp);
+        }
+    }
+    if (temp[0] != '\0') discard_spill(temp);
+    plat_log_step(started,
+                  "image info end path=%s result=%s width=%lu height=%lu depth=%d error=%d (%s)",
+                  logical, e ? "failed" : info->width ? "ok" : "unknown",
+                  info->width, info->height, info->depth, e, e ? fs_err_text(e) : "ok");
+}
+
+void
 picture_show_info(void)
 {
     Picture *p;
-    char msg[UI_MSG_N];
-    char name[UI_TITLE_N];
-    char sizeb[32];
-    char where[FS_PATH_N];
-    char fitted[48];
-    char host[PLAT_PATH_N];
-    const char *file;
-    struct stat st;
 
     p = front_picture(NULL);
     if (p == NULL) {
         plat_beep();
         return;
     }
-    fs_basename(p->path, name, (int)sizeof(name));
-    strcpy(sizeb, "-");
-    file = picture_file(p);
-    if (plat_host_path(file, host, (int)sizeof(host)) == 0
-        && stat(host, &st) == 0 && st.st_size >= 0) {
-        fs_format_size((unsigned long)st.st_size, sizeb, (int)sizeof(sizeb));
-    }
-    where[0] = '\0';
-    if (fs_parent(p->path, where, (int)sizeof(where)) != 0 || where[0] == '\0') {
-        strncpy(where, p->path, sizeof(where) - 1);
-        where[sizeof(where) - 1] = '\0';
-    }
-    fs_fit_path(fitted, (int)sizeof(fitted), where, 32);
-    if ((int)strlen(name) + (int)strlen(sizeb) + (int)strlen(fitted) + 64
-        >= UI_MSG_N) {
-        sprintf(msg, "Kind: Picture\nSize: %s\nDimensions: %d x %d",
-                sizeb, p->w, p->h);
-    } else {
-        sprintf(msg,
-                "%s\nKind: Picture\nSize: %s\nDimensions: %d x %d\nWhere: %s",
-                name, sizeb, p->w, p->h, fitted);
-    }
-    ui_alert(msg);
+    app_info_show(p->path);
 }

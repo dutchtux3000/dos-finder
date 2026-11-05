@@ -423,42 +423,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ### UI chrome
 
-- [ ] **Image group on Get Info.** File → Image information
-      (`picture_show_info` in `src/picture/picture.c`) is an OK
-      alert: name, Kind Picture, size, pixel size, and the
-      folder. Get Info (`draw_info` in `src/app/info.c`) shows
-      Kind, Size, Where, Created, Modified, then a File
-      attributes group. It has no image fields. Under that
-      group, a picture gets an Image group with the same frame
-      (the title sits on the top edge). The first row is the
-      source pixel size, width × height. The Info window is
-      400×276 (`UI_INFO_W`, `UI_INFO_H`). The attributes group
-      starts at `INFO_GROUP_Y` (176) and is `INFO_GROUP_H` (62)
-      tall. The Image group sits under it, and the window grows
-      by that much. A file that is not a picture stays 276 px
-      and has no Image group. A volume still hides File
-      attributes and has no Image group. File → Image
-      information opens this Info window for the picture's
-      path. An Info window already open on that path is raised.
-      The picture window stays open. Dimensions for a picture
-      that is not already open come from the file header (BMP,
-      PCX, GIF, PNG, TGA, JPEG, TIFF `ImageWidth` and
-      `ImageLength`), not from a decoded buffer. A
-      header that cannot be read shows "—" and Get Info still
-      opens.
-
-- [ ] **Color depth on the Image group.** When the file header
-      says how deep the picture is, the Image group has a
-      second row. PCX has `bpp` and planes, TGA has `bpp`, BMP
-      has `biBitCount`, PNG has bit depth and color type, GIF
-      is a palette of at most 8 bits, JPEG is 8 bits per
-      channel, gray or color, and TIFF uses `BitsPerSample`
-      and `SamplesPerPixel` (a palette photometric is
-      "8-bit, palette"). Show that as "8-bit", "24-bit",
-      "32-bit", or "8-bit, palette". The decoded buffer is
-      32-bit RGBA in memory; the row is the file's depth.
-      A header that does not say is "—". Get Info still opens.
-
 - [ ] **Ask before a picture load runs past 30 seconds.**
       Opening a picture already waits inside `load_picture`
       (`src/picture/picture.c`): read the file, `pic_decode`,
@@ -1535,6 +1499,18 @@ Open items are listed first. Done items are under the Done heading, in the same 
       reads and writes that DOS attribute on the item.
 
 ### UI chrome
+
+- [x] **Image group on Get Info.** Picture files add a framed
+      Image group below File attributes; other files and volumes
+      keep the original height. Pixel size comes from the source
+      header without decoding; unreadable headers show a normal dash (`-`).
+      File → Image information (Ctrl+I) opens or raises the same modeless
+      Info window and leaves the picture open.
+
+- [x] **Color depth on the Image group.** The second row shows
+      source depth and palette status from BMP, PCX, GIF, PNG,
+      TGA, JPEG, and TIFF headers, with a normal dash (`-`) when unknown.
+      It does not report the decoded RGBA buffer's depth.
 
 - [x] **One byte bar for Copy and Extract.** The bar in
       `ui_draw_progress` (`src/ui/ui_progress.c`) is `done / total`.

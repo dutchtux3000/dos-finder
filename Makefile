@@ -130,6 +130,7 @@ APP_SRCS := \
 	src/editor/fileio.c \
 	src/picture/picture.c \
 	src/picture/picload.c \
+	src/picture/picmeta.c \
 	$(PIC_CODEC_SRCS) \
 	src/platform/plat_clip.c \
 	src/ui/ui_core.c \
@@ -273,7 +274,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
-        test-install test-editor test-picture test-damage test-zip test-kbd test-settings \
+        test-install test-editor test-picture test-picture-info test-damage test-zip test-kbd test-settings \
         test-plat test-progress test-menu test-calc \
         fix-icons \
         install install-dos \
@@ -566,9 +567,16 @@ test-picture: bin $(TIFF_LINUX_A)
 		-DPCD_EXAMPLE=\"$(ROOT)/docs/references/formats/example.pcd\" \
 		-o $(ROOT)/bin/picture_test \
 		$(ROOT)/tests/picture_test.c $(ROOT)/src/picture/picload.c \
+		$(ROOT)/src/picture/picmeta.c \
 		$(addprefix $(ROOT)/,$(PIC_CODEC_SRCS)) \
 		$(TIFF_LINUX_A) -lm
 	$(ROOT)/bin/picture_test
+
+test-picture-info: bin
+	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o $(ROOT)/bin/picture_info_test \
+		$(ROOT)/tests/picture_info_test.c $(ROOT)/src/picture/picmeta.c
+	$(ROOT)/bin/picture_info_test
 
 test-damage: bin
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/damage_test \
@@ -591,7 +599,7 @@ clean:
 	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install-linux \
-		$(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test \
+		$(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE

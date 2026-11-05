@@ -3,6 +3,7 @@
 #include <string.h>
 #include "picture/picload.h"
 #include "picture/picfmt.h"
+#include "picture/picmeta.h"
 
 #ifndef PCD_EXAMPLE
 #define PCD_EXAMPLE "docs/references/formats/example.pcd"
@@ -17,6 +18,96 @@ expect(int cond, const char *msg)
         fprintf(stderr, "FAIL %s\n", msg);
         g_fail++;
     }
+}
+
+static void
+expect_metadata(const unsigned char *data, long n, int fmt,
+                unsigned long width, unsigned long height, int depth,
+                int palette, const char *msg)
+{
+    FILE *fp;
+    PicInfo info;
+
+    fp = tmpfile();
+    expect(fp != NULL, "metadata temp stream");
+    if (fp == NULL) return;
+    expect(fwrite(data, 1, (size_t)n, fp) == (size_t)n, "metadata fixture write");
+    pic_read_info(fp, fmt, &info);
+    expect(info.width == width && info.height == height
+           && info.depth == depth && info.palette == palette, msg);
+    fclose(fp);
+}
+
+static void
+test_metadata(void)
+{
+    unsigned char h[256];
+    int i;
+
+    memset(h, 0, sizeof(h));
+    for (i = PIC_FMT_BMP; i <= PIC_FMT_PIC; i++) {
+        expect_metadata(h, 0, i, 0, 0, 0, 0, "empty metadata is unknown");
+        expect_metadata(h, sizeof(h), i, 0, 0, 0, 0, "invalid metadata is unknown");
+    }
+    h[0] = 'B'; h[1] = 'M'; h[14] = 40;
+    h[18] = 123; h[22] = 45; h[28] = 24;
+    expect_metadata(h, 54, PIC_FMT_BMP, 123, 45, 24, 0, "BMP source RGB depth");
+    h[22] = 0xd3; h[23] = h[24] = h[25] = 0xff;
+    h[28] = 8;
+    expect_metadata(h, 54, PIC_FMT_BMP, 123, 45, 8, 1, "top-down palette BMP");
+    expect_metadata(h, 25, PIC_FMT_BMP, 0, 0, 0, 0, "truncated BMP");
+    h[14] = 12; h[20] = 1; h[22] = 1; h[23] = 0; h[24] = 4; h[25] = 0;
+    expect_metadata(h, 26, PIC_FMT_BMP, 123, 1, 4, 1, "OS/2 core BMP");
+
+    memset(h, 0, sizeof(h));
+    h[0] = 10; h[2] = 1; h[3] = 8; h[8] = 9; h[10] = 19; h[65] = 3;
+    expect_metadata(h, 128, PIC_FMT_PCX, 10, 20, 24, 0, "PCX planes form depth");
+    h[65] = 1;
+    expect_metadata(h, 128, PIC_FMT_PCX, 10, 20, 8, 1, "palette PCX");
+    h[68] = 2;
+    expect_metadata(h, 128, PIC_FMT_PCX, 10, 20, 8, 0, "gray PCX");
+    expect_metadata(h, 127, PIC_FMT_PCX, 0, 0, 0, 0, "truncated PCX");
+
+    memset(h, 0, sizeof(h));
+    memcpy(h, "\211PNG\r\n\032\n", 8);
+    h[11] = 13; memcpy(h + 12, "IHDR", 4);
+    h[19] = 7; h[23] = 9; h[24] = 8; h[25] = 6;
+    expect_metadata(h, 33, PIC_FMT_PNG, 7, 9, 32, 0, "RGBA PNG source depth");
+    h[25] = 2;
+    expect_metadata(h, 33, PIC_FMT_PNG, 7, 9, 24, 0, "RGB PNG");
+    h[25] = 3;
+    expect_metadata(h, 33, PIC_FMT_PNG, 7, 9, 8, 1, "palette PNG");
+    h[25] = 0; h[24] = 16;
+    expect_metadata(h, 33, PIC_FMT_PNG, 7, 9, 16, 0, "16-bit gray PNG");
+    h[24] = 0;
+    expect_metadata(h, 33, PIC_FMT_PNG, 7, 9, 0, 0, "unknown PNG depth keeps size");
+    expect_metadata(h, 24, PIC_FMT_PNG, 0, 0, 0, 0, "truncated PNG");
+
+    memset(h, 0, sizeof(h));
+    memcpy(h, "GIF89a", 6); h[6] = 3; h[8] = 4;
+    expect_metadata(h, 13, PIC_FMT_GIF, 3, 4, 8, 1, "GIF palette depth");
+    expect_metadata(h, 10, PIC_FMT_GIF, 0, 0, 0, 0, "truncated GIF");
+
+    memset(h, 0, sizeof(h));
+    h[2] = 2; h[12] = 3; h[14] = 4; h[16] = 24;
+    expect_metadata(h, 18, PIC_FMT_TGA, 3, 4, 24, 0, "true-color TGA");
+    h[2] = 10; h[16] = 32;
+    expect_metadata(h, 18, PIC_FMT_TGA, 3, 4, 32, 0, "RLE RGBA TGA");
+    h[2] = 1; h[1] = 1; h[16] = 8;
+    expect_metadata(h, 18, PIC_FMT_TGA, 3, 4, 8, 1, "palette TGA");
+    expect_metadata(h, 17, PIC_FMT_TGA, 0, 0, 0, 0, "truncated TGA");
+
+    memset(h, 0, sizeof(h));
+    h[0] = 0xff; h[1] = 0xd8;
+    h[2] = 0xff; h[3] = 0xe1; h[5] = 20; /* Skip EXIF. */
+    h[24] = 0xff; h[25] = 0xc2; h[27] = 17;
+    h[28] = 8; h[30] = 5; h[32] = 6; h[33] = 3;
+    expect_metadata(h, 43, PIC_FMT_JPG, 6, 5, 24, 0, "progressive JPEG with EXIF");
+    h[27] = 11; h[33] = 1;
+    expect_metadata(h, 37, PIC_FMT_JPG, 6, 5, 8, 0, "gray JPEG");
+    expect_metadata(h, 31, PIC_FMT_JPG, 0, 0, 0, 0, "truncated JPEG SOF");
+    h[5] = 1;
+    expect_metadata(h, 43, PIC_FMT_JPG, 0, 0, 0, 0, "invalid JPEG segment length");
 }
 
 static void
@@ -1247,6 +1338,75 @@ put_f32(unsigned char *p, float v)
 }
 
 static void
+reverse_bytes(unsigned char *p, int n)
+{
+    int i;
+    unsigned char tmp;
+
+    for (i = 0; i < n / 2; i++) {
+        tmp = p[i]; p[i] = p[n - i - 1]; p[n - i - 1] = tmp;
+    }
+}
+
+static void
+test_tiff_metadata(void)
+{
+    TBuf file;
+    TTag tags[8];
+    unsigned char pix[8] = { 0 };
+    unsigned char bps[6] = { 8, 0, 8, 0, 8, 0 };
+    int next, ntags, i, at;
+
+    ntags = 0;
+    tlong(&tags[ntags++], 256, 1234);
+    tshort(&tags[ntags++], 257, 567);
+    tshort(&tags[ntags++], 258, 8);
+    tshort(&tags[ntags++], 277, 3);
+    tshort(&tags[ntags++], 262, 2);
+    tiff_header(&file, 0);
+    expect(twrite_page(&file, 0, tags, ntags, pix, 8, &next), "TIFF metadata fits");
+    expect_metadata(file.b, file.n, PIC_FMT_TIF, 1234, 567, 24, 0, "TIFF RGB depth");
+    /* Convert this inline-value directory to big endian. */
+    file.b[0] = file.b[1] = 'M';
+    reverse_bytes(file.b + 2, 2);
+    reverse_bytes(file.b + 4, 4);
+    reverse_bytes(file.b + 8, 2);
+    for (i = 0; i < ntags; i++) {
+        at = 10 + 12 * i;
+        reverse_bytes(file.b + at + 8, file.b[at + 2] == 3 ? 2 : 4);
+        reverse_bytes(file.b + at, 2);
+        reverse_bytes(file.b + at + 2, 2);
+        reverse_bytes(file.b + at + 4, 4);
+    }
+    expect_metadata(file.b, file.n, PIC_FMT_TIF, 1234, 567, 24, 0, "big endian TIFF");
+    expect_metadata(file.b, 12, PIC_FMT_TIF, 0, 0, 0, 0, "truncated TIFF IFD");
+
+    /* twrite_page sorts tags: bits is index 2 and photometric index 3. */
+    tshort(&tags[3], 262, 3);
+    tiff_header(&file, 0);
+    expect(twrite_page(&file, 0, tags, ntags, pix, 8, &next), "palette TIFF fits");
+    expect_metadata(file.b, file.n, PIC_FMT_TIF, 1234, 567, 8, 1, "TIFF palette label");
+    tshort(&tags[3], 262, 2);
+    tbytes(&tags[2], 258, 3, 3, bps, sizeof(bps));
+    tiff_header(&file, 0);
+    expect(twrite_page(&file, 0, tags, ntags, pix, 8, &next), "TIFF samples fit");
+    expect_metadata(file.b, file.n, PIC_FMT_TIF, 1234, 567, 24, 0,
+                    "indirect TIFF BitsPerSample array");
+    tiff_header(&file, 1);
+    expect(twrite_page(&file, 1, tags, ntags, pix, 8, &next), "BigTIFF samples fit");
+    /* The classic fixture writer spills six-byte arrays; BigTIFF
+     * stores this array inline in its eight-byte value field. */
+    memcpy(file.b + 24 + 2 * 20 + 12, bps, sizeof(bps));
+    expect_metadata(file.b, file.n, PIC_FMT_TIF, 1234, 567, 24, 0,
+                    "BigTIFF inline sample array");
+    bps[2] = 16;
+    tiff_header(&file, 0);
+    expect(twrite_page(&file, 0, tags, ntags, pix, 8, &next), "mixed TIFF samples fit");
+    expect_metadata(file.b, file.n, PIC_FMT_TIF, 1234, 567, 0, 0,
+                    "unequal TIFF samples leave depth unknown");
+}
+
+static void
 test_tiff(void)
 {
     TBuf file;
@@ -1803,6 +1963,7 @@ test_tiff(void)
 int
 main(void)
 {
+    test_metadata();
     test_over_white();
     test_pcx();
     test_tga();
@@ -1810,6 +1971,7 @@ main(void)
     test_pic();
     test_names();
     test_pcd();
+    test_tiff_metadata();
     test_tiff();
     if (g_fail) {
         fprintf(stderr, "%d failed\n", g_fail);

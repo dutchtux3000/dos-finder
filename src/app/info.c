@@ -11,6 +11,7 @@
 #include "platform/plat.h"
 #include "app/app.h"
 #include "editor/editor.h"
+#include "picture/picture.h"
 
 #define INFO_TAG     0x494E464F
 #define INFO_MAX     8
@@ -23,6 +24,8 @@
 #define INFO_ROW_H   20
 #define INFO_GROUP_Y 176
 #define INFO_GROUP_H 62
+#define INFO_IMAGE_GAP 16
+#define INFO_IMAGE_EXTRA (INFO_GROUP_H + INFO_IMAGE_GAP)
 
 static const int k_attr_bit[INFO_ATTR_N] = {
     PLAT_ATTR_RDONLY, PLAT_ATTR_HIDDEN, PLAT_ATTR_SYSTEM, PLAT_ATTR_ARCH
@@ -36,6 +39,8 @@ typedef struct {
     int tag;
     int in_use;
     int show_attrs;
+    int show_image;
+    PicInfo image;
     int attrs;
     int pressed;
     int over;
@@ -406,6 +411,10 @@ fill_info(InfoWin *inf, const char *logical)
                  (int)sizeof(inf->modified));
     }
 
+    inf->show_image = !root && !is_dir && fs_is_image_name(inf->name);
+    if (inf->show_image) {
+        picture_get_info(logical, &inf->image);
+    }
     fmt_kind(root, drive, is_dir, inf->name, inf->kind, (int)sizeof(inf->kind));
     inf->icon = kind_icon(root, drive, is_dir, inf->name);
     if (root) {
@@ -581,6 +590,44 @@ draw_check(int x, int y, int on, int down)
 }
 
 static void
+draw_image_value(int x, int y, const char *text)
+{
+    ui_text(x, y, text[0] != '\0' ? text : "-", GrBlack(), GrWhite());
+}
+
+static void
+draw_image(const UiWindow *w, const InfoWin *inf)
+{
+    int gx, gy, gw, gh, tx, tw, x, y;
+    char value[64];
+
+    if (!inf->show_image) return;
+    group_rect(w, &gx, &gy, &gw, &gh);
+    gy += INFO_IMAGE_EXTRA;
+    GrBox(gx, gy, gx + gw - 1, gy + gh - 1, GrBlack());
+    tx = gx + 10;
+    tw = ui_text_width("Image");
+    ui_fill_white(tx - 4, gy, tx + tw + 3, gy);
+    ui_text(tx, gy - 7, "Image", GrBlack(), GrWhite());
+    x = gx + 14;
+    y = gy + 16;
+    draw_bold(x, y, "Pixel size:");
+    value[0] = '\0';
+    if (inf->image.width && inf->image.height) {
+        sprintf(value, "%lu x %lu", inf->image.width, inf->image.height);
+    }
+    draw_image_value(x + 112, y, value);
+    y += INFO_ROW_H;
+    draw_bold(x, y, "Color depth:");
+    value[0] = '\0';
+    if (inf->image.depth) {
+        sprintf(value, "%d-bit%s", inf->image.depth,
+                inf->image.palette ? ", palette" : "");
+    }
+    draw_image_value(x + 112, y, value);
+}
+
+static void
 draw_info(UiWindow *w)
 {
     InfoWin *inf;
@@ -636,6 +683,7 @@ draw_info(UiWindow *w)
         y += INFO_ROW_H;
     }
     draw_attrs(w, inf);
+    draw_image(w, inf);
 }
 
 static void
@@ -807,14 +855,14 @@ info_close(UiWindow *w)
 }
 
 static void
-place_info(int *x, int *y)
+place_info(int *x, int *y, int height)
 {
     int step;
 
     step = g_cascade % 5;
     g_cascade++;
     *x = (UI_SCREEN_W - UI_INFO_W) / 2 + step * 20;
-    *y = (UI_SCREEN_H - UI_INFO_H) / 2 + step * 16;
+    *y = (UI_SCREEN_H - height) / 2 + step * 16;
     if (*y < UI_MENUBAR_H) {
         *y = UI_MENUBAR_H;
     }
@@ -824,8 +872,8 @@ place_info(int *x, int *y)
     if (*x + UI_INFO_W > UI_SCREEN_W) {
         *x = UI_SCREEN_W - UI_INFO_W;
     }
-    if (*y + UI_INFO_H > UI_SCREEN_H) {
-        *y = UI_SCREEN_H - UI_INFO_H;
+    if (*y + height > UI_SCREEN_H) {
+        *y = UI_SCREEN_H - height;
     }
     if (*x < 0) {
         *x = 0;
@@ -841,7 +889,7 @@ app_info_show(const char *logical)
     UiState *ui;
     UiWindow *w;
     InfoWin *inf;
-    int idx, e, x, y;
+    int idx, e, x, y, height;
 
     if (logical == NULL || logical[0] == '\0') {
         ui_error("The item could not be found.");
@@ -887,8 +935,9 @@ app_info_show(const char *logical)
         ui_error(fs_err_text(e));
         return;
     }
-    place_info(&x, &y);
-    idx = ui_window_create(UI_WK_DIALOG, "Info", x, y, UI_INFO_W, UI_INFO_H);
+    height = UI_INFO_H + (inf->show_image ? INFO_IMAGE_EXTRA : 0);
+    place_info(&x, &y, height);
+    idx = ui_window_create(UI_WK_DIALOG, "Info", x, y, UI_INFO_W, height);
     if (idx < 0) {
         inf->in_use = 0;
         return;

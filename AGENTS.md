@@ -32,6 +32,7 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 - `make test-editor` — wrap, caret, word motion (`src/editor/buffer.c` only)
 - `make test-settings` — settings geometry/focus, keyboard timing, INI round trips, and test field
 - `make test-picture` — codecs, compiled `-std=gnu11`, fixture `docs/references/formats/example.pcd`
+- `make test-picture-info` — source metadata cache, archive spill cleanup, Info command, and diagnostics without graphics
 - `make test-damage` — dirty rectangles
 - `make test-plat` — DOS version and CPU label formatting
 - `make test-kbd` — INT 15h hook. Needs the DJGPP tools and Flatpak `io.github.dosbox-staging`. The guest directory is `build/kbd-test` (Flatpak cannot see `/tmp`)
@@ -111,7 +112,7 @@ Check meaningful new logging behavior with the appropriate headless tests.
 
 Homage is chrome and metrics. Leave Apple ROM fonts, `ICN#` icons, and trademarks in `docs/references/ui/` as references. Icon credits stay in the README License section. Application source is MIT (`LICENSE`). MGRX, DJGPP libc, CWSDPMI, `third_party/zip`, `third_party/stb`, and `third_party/libtiff` keep their own licenses. The About window shows `LICENSE` from `g_license_text`, so a license edit needs a rebuild.
 
-`TODO.md` is the backlog. Implement the item the user names.
+`TODO.md` is the backlog. Implement the item the user names. When an item is complete and its checks pass, mark it `[x]` and move the entire entry from the open backlog to `# Done`, under the matching category (create that category there if needed). Include completed follow-ups in the entry. Do not leave checked items above `# Done` or duplicate them in both sections. Before reporting completion, verify that every item completed in this task appears once under Done and no completed item remains in the open backlog.
 
 Pulldowns stay open after the click (`src/ui/ui_menu.c`). `UI_TRACK_MENU` is only for the press. Leaving it set after release busy-polls. Desktop focus is `active_win == -1`. Keep that when a window is still top of the z-order.
 

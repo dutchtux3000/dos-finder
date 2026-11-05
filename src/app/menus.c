@@ -370,7 +370,7 @@ menus_build_picture(void)
     add_item(m, "Open", GrKey_Control_O, 'O', 0, CMD_OPEN);
     add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
     add_sep(m);
-    add_item(m, "Image information", 0, 0, 0, CMD_PIC_INFO);
+    add_item(m, "Image information", GrKey_Control_I, 'I', 0, CMD_PIC_INFO);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
@@ -569,6 +569,7 @@ menus_shortcut_command(int key)
         switch (key) {
         case GrKey_Control_O: return CMD_OPEN;
         case GrKey_Control_W: return CMD_CLOSE;
+        case GrKey_Control_I: return CMD_PIC_INFO;
         case GrKey_Control_Q: return CMD_QUIT;
         default: return CMD_NONE;
         }
