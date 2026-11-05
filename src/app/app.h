@@ -83,6 +83,7 @@ int  app_view_checked(int cmd);
 void app_about(void);
 void app_licenses(void);
 void app_settings(void);
+void app_settings_tick(void);
 void app_calc(void);
 int app_calc_front_is(void);
 int app_calc_command(int cmd);

@@ -451,7 +451,8 @@ ui_frame(void)
     UiDamage local[UI_DAMAGE_MAX];
     int n, i, all;
 
-    if (g_ui.back == NULL || !g_ui.dirty) {
+    if ((g_ui.hold_frames && !g_ui.dialog_open && !g_ui.progress_open && !g_ui.picker_open)
+        || g_ui.back == NULL || !g_ui.dirty) {
         return;
     }
     menus_apply_front();

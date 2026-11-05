@@ -1,0 +1,87 @@
+#include <assert.h>
+#include <stdlib.h>
+#include "../src/app/app.c"
+
+static UiState test_ui;
+static int quit_answer, answers[4], nanswers, queried, saves, snapshots, errors, fail_snapshot;
+UiState *ui_get(void) { return &test_ui; }
+int ui_confirm(const char *msg, const char *a, const char *b)
+{
+    (void)msg; (void)a; (void)b;
+    return quit_answer;
+}
+int ui_confirm3(const char *msg, const char *a, const char *b, const char *c)
+{
+    (void)msg; (void)a; (void)b; (void)c;
+    assert(queried < nanswers);
+    return answers[queried++];
+}
+void ui_error(const char *message) { assert(strstr(message, "save open windows")); errors++; }
+int editor_write_path(EditorDoc *d, const char *path)
+{
+    saves++;
+    strcpy(d->path, path);
+    d->dirty = d->untitled = 0;
+    return 1;
+}
+int ui_pick_save(char *out, int n, const char *name)
+{
+    (void)name;
+    snprintf(out, (size_t)n, "C:/SAVED.TXT");
+    return 1;
+}
+int fs_exists(const char *path) { (void)path; return 0; }
+int fs_basename(const char *path, char *out, int n)
+{
+    (void)path; snprintf(out, (size_t)n, "SAVED.TXT"); return 0;
+}
+void app_refresh_folders(void) { }
+void ui_mark_dirty(void) { }
+void ui_window_destroy(int idx)
+{
+    assert(test_ui.windows[idx].model == NULL);
+    test_ui.windows[idx].in_use = 0;
+}
+int session_save_windows(void)
+{
+    EditorDoc *d;
+    assert(test_ui.windows[0].in_use && test_ui.windows[1].in_use);
+    d = (EditorDoc *)test_ui.windows[0].model;
+    assert(d != NULL && strcmp(d->path, "C:/SAVED.TXT") == 0);
+    assert(test_ui.windows[1].model != NULL);
+    snapshots++;
+    return fail_snapshot ? -1 : 0;
+}
+int
+main(void)
+{
+    int i;
+    EditorDoc *d;
+    for (i = 0; i < 2; i++) {
+        d = (EditorDoc *)calloc(1, sizeof(*d)); assert(d);
+        d->dirty = 1; d->untitled = i == 0;
+        strcpy(d->title, "note");
+        test_ui.windows[i].in_use = 1;
+        test_ui.windows[i].kind = UI_WK_DOCUMENT;
+        test_ui.windows[i].model = d;
+        test_ui.windows[i].close_query = editor_close_query;
+    }
+    quit_answer = 1;
+    app_request_quit();
+    assert(!app_should_quit() && queried == 0 && snapshots == 0);
+    quit_answer = 2;
+    answers[0] = 1; answers[1] = 3; nanswers = 2;
+    app_request_quit();
+    assert(!app_should_quit() && queried == 2 && snapshots == 0);
+    assert(test_ui.windows[0].in_use && test_ui.windows[0].model);
+    queried = 0; answers[0] = 2; answers[1] = 1; fail_snapshot = 1;
+    app_request_quit();
+    assert(!app_should_quit() && saves == 1 && snapshots == 1 && errors == 1);
+    assert(test_ui.windows[0].in_use && test_ui.windows[1].in_use);
+    queried = 0; nanswers = 1; answers[0] = 1; fail_snapshot = 0;
+    app_request_quit();
+    assert(app_should_quit() && saves == 1 && snapshots == 2 && queried == 1);
+    assert(!test_ui.windows[0].in_use && !test_ui.windows[1].in_use);
+    puts("session_quit_test ok");
+    return 0;
+}

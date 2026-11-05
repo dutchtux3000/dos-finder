@@ -81,6 +81,7 @@ main(void)
     unsigned char mono[2];
     GrColor color[15];
     int x, y, rot, sx, sy, vw, vh;
+    int saved_scale;
 
     memset(&p, 0, sizeof(p));
     mono[0] = 0x55; mono[1] = 0x54;
@@ -143,6 +144,10 @@ main(void)
     test_ui.windows[0].in_use = 1;
     test_ui.windows[0].kind = UI_WK_PICTURE;
     test_ui.windows[0].model = &p;
+    strcpy(p.temp, "C:/TEMP.PNG");
+    assert(picture_window_state(&test_ui.windows[0], host, sizeof(host), &saved_scale));
+    assert(strcmp(host, "C:/PICS.ZIP/PHOTO.PNG") == 0 && saved_scale == PIC_ZOOM_FILL);
+    assert(!picture_window_state(&test_ui.windows[0], host, 4, &saved_scale));
     test_ui.active_win = 0;
     host_queries = 0;
     picture_get_info("c:/pics.zip/photo.png", &info);

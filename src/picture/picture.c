@@ -81,6 +81,20 @@ static unsigned g_pic_serial;
 static unsigned g_shown_serial;
 static unsigned g_open_seq;
 
+int
+picture_window_state(const UiWindow *w, char *path, int n, int *scale)
+{
+    const Picture *p;
+
+    if (w == NULL || !w->in_use || w->kind != UI_WK_PICTURE || w->model == NULL
+        || path == NULL || n < 1 || scale == NULL) return 0;
+    p = (const Picture *)w->model;
+    if ((int)strlen(p->path) >= n) return 0;
+    strcpy(path, p->path);
+    *scale = p->zoom;
+    return 1;
+}
+
 static unsigned
 take_opened(void)
 {

@@ -133,7 +133,7 @@ free_doc(EditorDoc *d)
 }
 
 int
-editor_close_query(UiWindow *w)
+editor_confirm_close(UiWindow *w)
 {
     EditorDoc *d;
     int r;
@@ -154,8 +154,22 @@ editor_close_query(UiWindow *w)
             }
         }
     }
-    free_doc(d);
+    return 1;
+}
+
+void
+editor_dispose(UiWindow *w)
+{
+    if (w == NULL || w->kind != UI_WK_DOCUMENT) return;
+    free_doc(doc_from_win(w));
     w->model = NULL;
+}
+
+int
+editor_close_query(UiWindow *w)
+{
+    if (!editor_confirm_close(w)) return 0;
+    editor_dispose(w);
     return 1;
 }
 

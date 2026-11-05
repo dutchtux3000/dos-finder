@@ -2,6 +2,9 @@
 #define PICTURE_H
 
 #include "picture/picmeta.h"
+struct UiWindow;
+/* Original logical path (including archive entries) and current scale. */
+int picture_window_state(const struct UiWindow *w, char *path, int n, int *scale);
 
 /* Source metadata, using the open picture when available. */
 void picture_get_info(const char *logical, PicInfo *info);

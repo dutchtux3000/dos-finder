@@ -14,6 +14,32 @@ static int full_invalidations, damage_x, damage_y, damage_w, damage_h;
 static int preview_seconds, preview_drag, preview_scroll;
 static char test_root[] = "/tmp/finder-settings-XXXXXX";
 GrFont GrFont_PC8x8;
+static struct _GR_driverInfo test_driver;
+static struct _GR_videoMode test_mode;
+const struct _GR_driverInfo *const GrDriverInfo = &test_driver;
+static int settings_errors;
+
+int finder_screen_bpp(void) { return 32; }
+int finder_bpp_label(int bpp) { return bpp; }
+int finder_modes_scan(void) { return 1; }
+int finder_mode_count(void) { return 1; }
+void finder_mode_size(int row, int *w, int *h)
+{
+    assert(row == 0);
+    *w = 640; *h = 480;
+}
+int ui_dblclick_ms(void) { return 500; }
+int app_set_video(int width, int height, int bpp)
+{
+    (void)width; (void)height; (void)bpp; assert(0); return 0;
+}
+void ui_error(const char *text) { (void)text; settings_errors++; }
+void GrMouseSetSpeed(int a, int b) { (void)a; (void)b; }
+void ui_menu_set_blink(int count) { (void)count; }
+void ui_set_dblclick_ms(int ms) { (void)ms; }
+void patterns_set_desktop(int color, int pattern) { (void)color; (void)pattern; }
+void ui_invalidate_window(const UiWindow *w) { (void)w; }
+void ui_cursor_update(int x, int y) { (void)x; (void)y; }
 
 UiState *ui_get(void) { return &test_ui; }
 long GrMsecTime(void) { return test_now; }
@@ -43,8 +69,10 @@ int plat_install_dir(char *out, int n)
 }
 int plat_host_path(const char *path, char *out, int n)
 {
-    (void)path;
-    snprintf(out, (size_t)n, "%s/FINDER.INI", test_root);
+    const char *base;
+    base = strrchr(path, '/');
+    snprintf(out, (size_t)n, "%s/%s", test_root,
+             path[0] == '\0' ? "FINDER.INI" : (base != NULL ? base + 1 : path));
     return 0;
 }
 void plat_beep(void) { }
@@ -54,6 +82,7 @@ int plat_clip_put(const char *text, int n) { (void)text; (void)n; return 0; }
 void ui_clock_set_seconds(int on) { preview_seconds = on; }
 void ui_set_live_drag(int on) { preview_drag = on; }
 void ui_set_live_scroll(int on) { preview_scroll = on; }
+int ui_live_scroll(void) { return preview_scroll; }
 int finder_mode_has(int w, int h, int bpp)
 {
     return w == 640 && h == 480 && bpp == 32;
@@ -150,7 +179,143 @@ test_preferences(void)
         assert(p.menublink == count);
     }
     assert(unlink(path) == 0);
-    assert(rmdir(test_root) == 0);
+}
+
+static void
+test_remember(void)
+{
+    UiWindow *w;
+    FinderPrefs p;
+    SetLay L;
+    char host[PLAT_PATH_N], contents[1024];
+    FILE *fp;
+    size_t n;
+    GrEvent ev;
+
+    test_driver.curmode = &test_mode;
+    test_mode.width = 640; test_mode.height = 480;
+    prefs_defaults(&p); p.bpp = 32; prefs_set(&p);
+    session_load();
+    assert(!session_enabled());
+    memset(&test_ui, 0, sizeof(test_ui));
+    test_ui.active_win = 0;
+    w = &test_ui.windows[0];
+    w->in_use = 1; w->kind = UI_WK_DIALOG;
+    w->w = UI_SETTINGS_W; w->h = UI_SETTINGS_H;
+    load_draft_from_live();
+    assert(!g_remember);
+    g_focus = HIT_SECONDS; focus_move(1); assert(g_focus == HIT_REMEMBER);
+    focus_activate(w); assert(g_remember && !session_enabled());
+    assert(settings_close(w)); assert(!g_remember && !session_enabled());
+    load_draft_from_live();
+    g_focus = HIT_REMEMBER; focus_activate(w);
+    g_focus = HIT_APPLY; focus_activate(w);
+    assert(g_remember && session_enabled() && settings_errors == 0);
+    session_load(); assert(session_enabled());
+    g_focus = HIT_REMEMBER; reveal_focus(w);
+    set_lay(w, &L);
+    on_press(w, L.drag_x + 3, L.remember_y + 4, 100, 0);
+    on_release(w, L.drag_x + 3, L.remember_y + 4);
+    assert(!g_remember && session_enabled());
+    g_focus = HIT_CANCEL; focus_activate(w);
+    assert(g_remember && session_enabled() && !w->in_use);
+    w->in_use = 1; load_draft_from_live();
+    g_remember = 0;
+    memset(&ev, 0, sizeof(ev)); ev.type = GREV_KEY; ev.p1 = GrKey_Escape;
+    settings_event(w, &ev);
+    assert(g_remember && session_enabled() && !w->in_use);
+    w->in_use = 1; load_draft_from_live();
+    g_focus = HIT_REMEMBER; focus_activate(w);
+    g_focus = HIT_OK; focus_activate(w);
+    assert(!session_enabled() && !w->in_use);
+    session_load(); assert(!session_enabled());
+    plat_host_path("C:/FINDER.INI", host, sizeof(host));
+    fp = fopen(host, "r"); assert(fp);
+    n = fread(contents, 1, sizeof(contents) - 1, fp); contents[n] = '\0'; fclose(fp);
+    assert(strstr(contents, "remember") == NULL);
+    assert(unlink(host) == 0);
+    plat_host_path("C:/FINDER.WIN", host, sizeof(host));
+    assert(unlink(host) == 0);
+}
+
+static void
+test_scrolling(void)
+{
+    UiWindow *w;
+    SetLay L, after;
+    GrEvent ev;
+    int idx, value, maxs, thumb, bar_y;
+
+    memset(&test_ui, 0, sizeof(test_ui));
+    test_ui.active_win = 0;
+    w = &test_ui.windows[0];
+    w->kind = UI_WK_DIALOG; w->in_use = 1;
+    w->w = UI_SETTINGS_W; w->h = UI_SETTINGS_H;
+    load_draft_from_live();
+    set_lay(w, &L);
+    maxs = page_height() - L.vh;
+    assert(maxs > 0 && L.menu_y > L.separator_y);
+    /* Hidden components never receive clicks through the fixed footer. */
+    scroll_to(w, 8); set_lay(w, &after);
+    assert(after.menu_y > L.separator_y && after.menu_y < L.footer_y);
+    assert(hit_test(w, after.key_x + 3, after.menu_y + 1, &idx) == HIT_NONE);
+    scroll_to(w, 0);
+    test_now = 1000;
+    on_press(w, L.bar_x + 4, L.vy + L.vh - 4, 1000, 0);
+    assert(g_hit == HIT_BAR && g_scroll[g_page] == 16);
+    test_now = 1249; app_settings_tick(); assert(g_scroll[g_page] == 16);
+    test_now = 1250; app_settings_tick(); assert(g_scroll[g_page] == 32);
+    on_move(w, L.gx, L.vy);
+    test_now = 1300; app_settings_tick(); assert(g_scroll[g_page] == 32);
+    on_move(w, L.bar_x + 4, L.vy + L.vh - 4);
+    app_settings_tick(); assert(g_scroll[g_page] == 48);
+    on_release(w, L.bar_x + 4, L.vy + L.vh - 4);
+    assert(g_hit == HIT_NONE);
+    /* Live and deferred thumb drags follow Show contents while scrolling. */
+    scroll_to(w, 0);
+    thumb = ui_thumb_len(L.vh - 2 * UI_ARROW, L.vh, page_height());
+    bar_y = L.vy + UI_ARROW + thumb / 2;
+    preview_scroll = 1;
+    on_press(w, L.bar_x + 4, bar_y, 2000, 0);
+    assert(g_scroll_part == 3);
+    on_move(w, L.bar_x + 4, L.vy + L.vh + 200);
+    assert(g_scroll[g_page] == maxs);
+    on_release(w, L.bar_x + 4, L.vy + L.vh + 200);
+    scroll_to(w, 0); preview_scroll = 0;
+    on_press(w, L.bar_x + 4, bar_y, 2000, 0);
+    on_move(w, L.bar_x + 4, L.vy + L.vh + 200);
+    assert(g_scroll[g_page] == 0 && g_scroll_pending == maxs);
+    on_release(w, L.bar_x + 4, L.vy + L.vh + 200);
+    assert(g_scroll[g_page] == maxs);
+    set_lay(w, &after);
+    assert(after.footer_y == L.footer_y && after.icon_y == L.icon_y);
+    assert(after.separator_y == L.separator_y && after.remember_y < L.separator_y);
+    /* Page keys scroll without undoing the movement to reveal old focus. */
+    memset(&ev, 0, sizeof(ev)); ev.type = GREV_KEY; ev.p1 = GrKey_PageUp;
+    settings_event(w, &ev); assert(g_scroll[g_page] == 0);
+    ev.p1 = GrKey_PageDown; settings_event(w, &ev); assert(g_scroll[g_page] == maxs);
+    scroll_to(w, 0); g_focus = HIT_SCROLL;
+    ev.p1 = GrKey_Tab; settings_event(w, &ev);
+    assert(g_focus == HIT_MENUBLINK && g_scroll[g_page] > 0);
+    set_lay(w, &after);
+    assert(after.menu_y >= L.vy && after.menu_y + 20 < L.vy + L.vh);
+    ev.p1 = GrKey_Tab; settings_event(w, &ev); assert(g_focus == HIT_DEFAULTS);
+    scroll_to(w, 0);
+    ev.type = GREV_MOUSE; ev.p1 = GRMOUSE_B5_PRESSED;
+    ev.p2 = L.gx + 4; ev.p3 = L.vy + 4;
+    settings_event(w, &ev); assert(g_scroll[g_page] == 48);
+    value = g_scroll[g_page]; ev.p2 = L.icon_x;
+    settings_event(w, &ev); assert(g_scroll[g_page] == value);
+    /* Each page retains its own offset, and the keyboard field yields page keys. */
+    g_page = PAGE_KEYBOARD; g_focus = HIT_KEYTEST;
+    ev.type = GREV_KEY; ev.p1 = GrKey_PageDown;
+    assert(!settings_capture_key(w, &ev));
+    settings_event(w, &ev);
+    g_page = PAGE_GENERAL; assert(g_scroll[g_page] == value);
+    memset(g_scroll, 0, sizeof(g_scroll));
+    g_hit = HIT_NONE; test_ui.tracking = UI_TRACK_NONE;
+    ui_keyboard_preview(NULL, NULL, 0, 0, 0);
+    test_now = 0;
 }
 
 static void
@@ -271,6 +436,7 @@ test_pages(void)
     SetLay L;
     int page, idx, x, y, i, sx, sy, dx, dy;
 
+    memset(g_scroll, 0, sizeof(g_scroll));
     memset(&w, 0, sizeof(w));
     w.kind = UI_WK_DIALOG;
     w.w = UI_SETTINGS_W;
@@ -318,9 +484,18 @@ test_pages(void)
     assert(L.separator_y == L.footer_y - 8);
     assert(L.icon_y - L.cy == L.separator_y - (L.icon_y + L.icon_h));
     assert(L.live_y + 16 < L.menu_y - 10);
-    assert(L.menu_y + 20 + UI_DEFAULT_RING < L.separator_y);
+    assert(L.sec_y + 16 < L.remember_y && L.remember_y + 16 < L.drag_y);
+    assert(L.drag_y + 16 < L.live_y);
+    assert(L.menu_y > L.separator_y);
     assert(L.ms_x + 24 < L.gx + L.gw);
     g_page = PAGE_GENERAL;
+    g_focus = HIT_REMEMBER; reveal_focus(&w); set_lay(&w, &L);
+    assert(L.remember_y + 20 < L.vy + L.vh);
+    assert(hit_test(&w, L.drag_x + 5, L.remember_y + 5, &idx) == HIT_REMEMBER);
+    g_focus = HIT_DRAG;
+    focus_move(-1);
+    assert(g_focus == HIT_REMEMBER);
+    g_focus = HIT_MENUBLINK; reveal_focus(&w); set_lay(&w, &L);
     assert(hit_test(&w, L.key_x + 5, L.menu_y + 5, &idx) == HIT_MENUBLINK);
     g_focus = HIT_SCROLL;
     focus_move(1);
@@ -335,6 +510,7 @@ test_pages(void)
     assert(g_draft.menublink == 0);
     key_slider(HIT_MENUBLINK, 5);
     assert(g_draft.menublink == 3);
+    scroll_to(&w, 0); set_lay(&w, &L);
     assert(L.field_y + 24 < y - 8);
     for (page = 0; page < 4; page++) {
         g_page = page;
@@ -563,12 +739,15 @@ int
 main(void)
 {
     test_preferences();
+    test_remember();
+    test_scrolling();
     test_repeat_and_blink();
     test_pages();
     test_plain_field();
     test_page_defaults();
     test_keyboard_field_shortcuts();
     test_keyboard_field_cursor();
-    puts("Settings: preferences, timing, page geometry, focus, text field, page defaults, shortcut routing, and field cursor passed");
+    assert(rmdir(test_root) == 0);
+    puts("Settings: preferences, timing, page geometry, focus, text field, page defaults, shortcut routing, scrolling, and field cursor passed");
     return 0;
 }

@@ -34,6 +34,9 @@ int  editor_save(EditorDoc *d);
 int  editor_save_as(EditorDoc *d);
 int  editor_revert(EditorDoc *d);
 int  editor_close_query(UiWindow *w);
+/* Quit confirms all documents before saving the session and disposing any. */
+int  editor_confirm_close(UiWindow *w);
+void editor_dispose(UiWindow *w);
 void editor_draw(UiWindow *w);
 int  editor_event(UiWindow *w, GrEvent *ev);
 void editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev);

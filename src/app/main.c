@@ -12,6 +12,7 @@
 #include "app/types.h"
 #include "app/app.h"
 #include "app/prefs.h"
+#include "app/session.h"
 #include "app/menus.h"
 #include "ui/finderui.h"
 #include "platform/plat.h"
@@ -174,6 +175,7 @@ main(int argc, char **argv)
     }
     started = plat_msec();
     prefs_load();
+    session_load();
     plat_log_step(started, "loading prefs");
     pick_startup_mode(argc, argv, &width, &height, &open_path, &show_about,
                       &video_override);
@@ -228,6 +230,10 @@ main(int argc, char **argv)
     app_sync_menus();
     plat_log_step(started, "menus");
     boot_step("Building desktop...", 5, 5);
+    if (session_enabled()) {
+        boot_step("Restoring windows...", 5, 5);
+        session_restore();
+    }
     boot_end();
     if (show_about) {
         app_about();
@@ -258,6 +264,7 @@ main(int argc, char **argv)
         }
         ui_scroll_repeat_tick();
         app_calc_tick();
+        app_settings_tick();
         if (ui->dirty || ui_is_tracking()) {
             ui_frame();
         }

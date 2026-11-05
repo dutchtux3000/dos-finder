@@ -123,6 +123,7 @@ APP_SRCS := \
 	src/app/info.c \
 	src/app/prefs.c \
 	src/app/settings.c \
+	src/app/session.c \
 	src/app/calc.c \
 	src/app/boot.c \
 	src/editor/editor.c \
@@ -275,7 +276,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-picture test-picture-info test-damage test-zip test-kbd test-settings \
-        test-plat test-progress test-menu test-calc \
+        test-plat test-progress test-menu test-calc test-session \
         fix-icons \
         install install-dos \
         clean distclean
@@ -539,13 +540,24 @@ test-editor: bin
 		$(ROOT)/tests/editor_wrap_test.c $(ROOT)/src/editor/buffer.c
 	$(ROOT)/bin/editor_wrap_test
 
+test-session: bin
+	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o $(ROOT)/bin/session_test \
+		$(ROOT)/tests/session_test.c $(ROOT)/src/fs/path.c $(ROOT)/src/ui/ui_window.c
+	$(ROOT)/bin/session_test
+	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o $(ROOT)/bin/session_quit_test \
+		$(ROOT)/tests/session_quit_test.c $(ROOT)/src/editor/editor.c
+	$(ROOT)/bin/session_quit_test
+
 test-settings: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/settings_test \
 		$(ROOT)/tests/settings_test.c $(ROOT)/src/app/prefs.c \
+		$(ROOT)/src/app/session.c $(ROOT)/src/fs/path.c \
 		$(ROOT)/src/platform/plat_common.c \
 		$(ROOT)/src/ui/ui_keyboard.c $(ROOT)/src/ui/ui_field.c \
-		$(ROOT)/src/ui/ui_window.c
+		$(ROOT)/src/ui/ui_window.c $(ROOT)/src/ui/ui_scroll.c
 	$(ROOT)/bin/settings_test
 
 test-calc: bin
@@ -606,6 +618,7 @@ clean:
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
 		$(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test
+	rm -f $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE
 	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos \

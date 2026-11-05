@@ -416,30 +416,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       waiting: 29999 does not ask, 30000 does, and a
       cancelled load leaves no picture.
 
-- [ ] **Remember open windows.** On quit, save the open windows.
-      On the next launch, after the desktop is ready and before
-      the boot screen goes away, open them again. Finder
-      Settings, on the General page, has a checkbox **Remember
-      open windows**. It starts unchecked, so a quit writes
-      nothing until the user turns it on. OK and Apply save the
-      choice. Cancel, the close box, and Esc put the saved
-      choice back. Tab reaches it after Show window while
-      dragging. The choice and the window list go in `FINDER.WIN`
-      beside the program, the same directory as `FINDER.INI`
-      (`plat_install_dir`). `FINDER.INI` gains no key for this.
-      The file is 8.3. Quit with the box checked rewrites the
-      list from the windows still open. Quit with it unchecked
-      does not restore those windows on the next launch.
-      Save folder, document, and picture windows: path, position,
-      and size. A folder also saves view and sort. A picture
-      also saves its scale. About, Info, Settings, Calculator,
-      the license window, and the progress dialog are not saved.
-      The front
-      window comes back in front. A path that is gone is skipped.
-      A picture is skipped when the screen has fewer than 256
-      colors. A picture inside a zip opens by the temp-file rule
-      above. A saved position that falls off the screen after a
-      mode change is moved back on.
 
 ## Build
 
@@ -1506,6 +1482,54 @@ Open items are listed first. Done items are under the Done heading, in the same 
       reads and writes that DOS attribute on the item.
 
 ### UI chrome
+
+- [x] **Remember open windows.** On quit, save the open windows.
+      On the next launch, after the desktop is ready and before
+      the boot screen goes away, open them again. Finder
+      Settings, on the General page, has a checkbox **Remember
+      open windows**. It starts unchecked, so a quit writes
+      nothing until the user turns it on. OK and Apply save the
+      choice. Cancel, the close box, and Esc put the saved
+      choice back. It sits under Show seconds in the Desktop group
+      and follows it in the Tab order.
+      The choice and the window list go in `FINDER.WIN`
+      beside the program, the same directory as `FINDER.INI`
+      (`plat_install_dir`). `FINDER.INI` gains no key for this.
+      The file is 8.3. Quit with the box checked rewrites the
+      list from the windows still open. Quit with it unchecked
+      does not restore those windows on the next launch.
+      Save folder, document, and picture windows: path, position,
+      and size. A folder also saves view and sort. A picture
+      also saves its scale. About, Info, Settings, Calculator,
+      the license window, and the progress dialog are not saved.
+      The front
+      window comes back in front. A path that is gone is skipped.
+      A picture is skipped when the screen has fewer than 256
+      colors. A picture inside a zip opens by the temp-file rule
+      above. A saved position that falls off the screen after a
+      mode change is moved back on.
+
+      Implemented in `src/app/session.c`: versioned `FINDER.WIN`,
+      Settings draft/commit/cancel behavior, saved stacking order and
+      desktop focus, folder sort direction, picture scale and original
+      archive paths, maximized frames, and screen clamping. Quit confirms
+      every document before capturing the list or freeing a document;
+      Save As paths are included and Cancel leaves the windows open.
+      Unnamed documents have no path to restore and are omitted.
+      Temporary writes and a rollback copy preserve the saved list on
+      failure. Session operations and per-path restoration are logged
+      through `--log`. Checked with `make test-session`,
+      `make test-settings`, `make test-picture-info`, `make test-editor`,
+      `make linux`, `make dos`, `make uitest`, and `make uitest-dos`.
+      Layout follow-up: put the control groups in a clipped scrolling pane
+      with a fixed selector and footer. Tighten the control and group spacing,
+      and put Remember open windows directly below Show seconds in Desktop
+      in both visual and Tab order. Support wheel,
+      Page Up/Down, held arrows, track paging, live/deferred thumb dragging,
+      per-page offsets and focus reveal. Headless Settings tests cover
+      scrolling, focus, clipping hit tests, fixed chrome and arrow repeat.
+      Hide the scrollbar and disable its hit target when the page fits.
+
 
 - [x] **Image group on Get Info.** Picture files add a framed
       Image group below File attributes; other files and volumes

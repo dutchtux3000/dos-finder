@@ -208,6 +208,8 @@ typedef struct {
     GrContext *back;
     int dirty;
     int active_win;
+    /* Startup restoration builds windows behind the boot screen. */
+    int hold_frames;
     int zseq;
     int last_click_x, last_click_y;
     long last_click_time;

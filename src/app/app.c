@@ -6,6 +6,7 @@
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "app/app.h"
+#include "app/session.h"
 #include "app/prefs.h"
 #include "app/menus.h"
 #include "fs/fs.h"
@@ -203,10 +204,18 @@ app_request_quit(void)
     }
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_DOCUMENT) {
-            if (ui->windows[i].close_query
-                && !ui->windows[i].close_query(&ui->windows[i])) {
+            if (!editor_confirm_close(&ui->windows[i])) {
                 return;
             }
+        }
+    }
+    if (session_save_windows() != 0) {
+        ui_error("Cannot save open windows.");
+        return;
+    }
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_DOCUMENT) {
+            editor_dispose(&ui->windows[i]);
             ui_window_destroy(i);
         }
     }

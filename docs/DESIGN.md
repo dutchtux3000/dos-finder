@@ -208,9 +208,9 @@ The process is single-threaded. The main loop lives in `src/app/main.c`:
 3. `GrEventInit()`; `GrEventGenMmove(GR_GEN_MMOVE_ALWAYS)`; optional `GrEventGenWMEnd(GR_GEN_YES)` on X11
 4. `GrMouseDisplayCursor()`; `GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite())` until a custom Mac arrow is drawn
 5. Allocate backbuffer `GrCreateContext(GrScreenX(), GrScreenY(), NULL, NULL)`
-6. `ui_init()`; `desktop_init()`; `menus_init()`
+6. `ui_init()`; `desktop_init()`; `menus_init()`; restore enabled `FINDER.WIN` windows before `boot_end()`
 7. Loop: `GrEventRead` / `GrEventWait` → `ui_dispatch` → if dirty, `ui_frame()` (paint damaged rects into the backbuffer, `GrBitBlt` those rects) → `ui_clock_refresh()`
-8. On quit: destroy context, `GrMouseEraseCursor()`, `GrEventUnInit()`, `GrSetMode(GR_default_text)`
+8. On confirmed quit: confirm document saves, save enabled `FINDER.WIN` windows, dispose documents, destroy context, `GrMouseEraseCursor()`, `GrEventUnInit()`, `GrSetMode(GR_default_text)`
 
 `GrEventRead` returns immediately with `GREV_NULL` when idle. The loop should `GrEventWait` when nothing is dirty and no tracking (drag/marquee/progress) is active, to avoid a 100% CPU spin. During drag/progress it polls.
 
@@ -835,6 +835,42 @@ ch = h - 2*UI_FRAME - UI_TITLEBAR_H - (has_info ? UI_INFOSTRIP_H : 0) - UI_SCROL
 Grow box occupies the 16×16 at `(x+w-UI_FRAME-16, y+h-UI_FRAME-16)` **on top of** both scrollbar ends, as in Files Window.png.
 
 ### Window manager
+
+Settings keeps its page selector and footer fixed around a clipped, vertically
+scrollable control pane. General uses separate Desktop, Performance, Menu
+blinking groups with compact gaps between their borders and labels.
+Remember open windows sits directly below Show seconds in Desktop. The vertical scrollbar uses the
+ordinary arrow and thumb drawing, visible only when the page overflows its
+viewport, with click/hold arrows, track paging and thumb
+dragging. Thumb dragging follows Show contents while scrolling. Page Up/Down and
+the wheel scroll the controls; Tab reveals the focused control. Each page keeps
+its own scroll offset while Settings is open. Controls outside the viewport do
+not receive clicks through the footer. Settings still fits in 448 by 380 pixels.
+
+**Remember open windows** is an unchecked checkbox in the Desktop group
+on General, directly below Show seconds in both visual and Tab order. OK and Apply
+save the choice; Cancel, the close box, and Esc discard the draft. The choice
+and the last confirmed quit's list live in `FINDER.WIN` beside the executable
+(`plat_install_dir`), with no new `FINDER.INI` key. Default-off quits write no
+session file. Disabling persists immediately so the old list is not restored.
+Enabled quit rewrites the list after all document save confirmations and before
+disposing any document, including paths assigned by Save As. Cancelling any
+confirmation leaves the windows open and the saved list untouched.
+
+`src/app/session.c` records folder, named document, and picture paths, frames,
+stacking order and focus. Folders retain view, sort column and direction;
+pictures retain scale and their original archive path. Maximized windows also
+retain their normal frames. Other windows and unnamed documents are excluded.
+Startup restores after the desktop and menus are ready, holding ordinary frames
+behind the boot screen. Missing paths are skipped; pictures are skipped below
+256 colors. Archive pictures use the ordinary extraction and cleanup path.
+Frames are clamped to the current screen. Desktop focus remains `active_win == -1`.
+The versioned text file is written through `FINDER.WNT` with a `FINDER.WNB`
+rollback copy for DOS rename semantics. Malformed records are skipped and
+unknown file versions default to disabled. Session reads, writes, restoration
+and per-path results use the opt-in log. `make test-session` checks persistence,
+restoration, errors, and quit ordering; `make test-settings` covers the draft,
+commit, cancel, hit targets, scrolling and Tab order.
 
 - Overlapping, not tiling. z-order list. Front window has the striped title; others white.
 - Drag: left-press in title bar (not on close box or zoom box) starts `UI_TRACK_TITLE`. Default: a 1 px XOR outline (XOR with white, on the screen, not the backbuffer) follows the pointer, and the window moves once on release. The outline is the window frame. It cannot go above the menu bar. **Show window while dragging** (`FINDER.INI` `livedrag`, default 0) moves the window live instead: each step that changes position invalidates the old rectangle and the new one, both including `UI_SHADOW`. If the window is maximized (`zoomed`), the press restores `rest_w`/`rest_h` first and places the restored window under the cursor, then the drag moves that unmaximized rect.
