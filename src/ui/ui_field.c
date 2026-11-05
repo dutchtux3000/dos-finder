@@ -3,6 +3,7 @@
 #include "ui/finderui.h"
 #include "platform/plat.h"
 #include "platform/plat_clip.h"
+#include "fs/fs.h"
 
 /* Same cell as the editor and the save dialog (PC8x14). */
 #define FIELD_CHW 8
@@ -107,8 +108,8 @@ ui_field_set(char *text, UiTextField *f, const char *name, int select_all)
     if (name == NULL) {
         name = "";
     }
-    strncpy(text, name, UI_FIELD_N - 1);
-    text[UI_FIELD_N - 1] = '\0';
+    strncpy(text, name, 12);
+    text[12] = '\0';
     n = (int)strlen(text);
     if (select_all && n > 0) {
         f->sel_a = 0;
@@ -121,13 +122,45 @@ ui_field_set(char *text, UiTextField *f, const char *name, int select_all)
     }
     f->focused = 1;
     f->maxlen = 12;
+    f->name_mode = 0;
+    f->scroll = 0;
+    f->columns = 0;
+}
+
+/* Name callers provide UI_FIELD_N bytes. Legacy/plain callers may use less. */
+void
+ui_field_name_set(char *text, UiTextField *f, const char *name,
+                    int select_all, const char *dir)
+{
+    int c, p, lfn, limit;
+    char saved[UI_FIELD_N];
+
+    lfn = plat_name_limits(dir, &c, &p);
+    limit = fs_name_max(dir);
+    if (limit < 0) {
+        limit = 0;
+    }
+    if (limit >= UI_FIELD_N) {
+        limit = UI_FIELD_N - 1;
+    }
+    strncpy(saved, name != NULL ? name : "", sizeof(saved) - 1);
+    saved[sizeof(saved) - 1] = '\0';
+    name = saved;
+    ui_field_set(text, f, "", 0);
+    /* Preserve the full default even if a different target cannot store it. */
+    strcpy(text, saved);
+    f->caret = (int)strlen(text);
+    f->sel_a = select_all ? 0 : f->caret;
+    f->sel_b = f->caret;
+    f->maxlen = limit;
+    f->name_mode = lfn ? 1 : 2;
 }
 
 /* Replace the selection. Name fields also require a partial 8.3 name. */
 static int
 field_apply(char *text, UiTextField *f, const char *ins)
 {
-    char tmp[64];
+    char tmp[UI_FIELD_N];
     int a, b, n, L, insl;
 
     field_clamp(text, f);
@@ -145,7 +178,11 @@ field_apply(char *text, UiTextField *f, const char *ins)
     }
     memcpy(tmp + a + insl, text + b, (size_t)(L - b));
     tmp[n] = '\0';
-    if (f->maxlen <= 12 && !partial_83(tmp)) {
+    if ((f->name_mode == 2 || (f->name_mode == 0 && f->maxlen <= 12))
+        && !partial_83(tmp)) {
+        return 0;
+    }
+    if (f->name_mode == 1 && strpbrk(tmp, "\\/:*?\"<>|") != NULL) {
         return 0;
     }
     memcpy(text, tmp, (size_t)n + 1);
@@ -269,7 +306,7 @@ field_cut(char *text, UiTextField *f)
 static void
 field_paste(char *text, UiTextField *f)
 {
-    char raw[64];
+    char raw[UI_FIELD_N];
     char clean[UI_FIELD_N];
     int n, i, o;
 
@@ -406,7 +443,7 @@ ui_field_key(char *text, UiTextField *f, long k, int extend)
         field_paste(text, f);
         return 1;
     }
-    if (k >= 0x20 && k <= 0x7E) {
+    if (k >= 0x20 && (k <= 0x7E || (f->name_mode == 1 && k <= 0xFF && k != 0x7F))) {
         ch[0] = (char)k;
         ch[1] = '\0';
         if (!field_apply(text, f, ch)) {
@@ -417,10 +454,29 @@ ui_field_key(char *text, UiTextField *f, long k, int extend)
     return 0;
 }
 
-void
-ui_field_draw(int x, int y, int w, int h, const char *text, const UiTextField *f)
+int
+ui_field_scroll(UiTextField *f, int width)
 {
-    int i, n, tx, ty, lo, hi, selected, caret, focused;
+    int columns;
+
+    columns = (width - 5) / FIELD_CHW;
+    if (columns < 1) {
+        columns = 1;
+    }
+    f->columns = columns;
+    if (f->caret < f->scroll) {
+        f->scroll = f->caret;
+    }
+    if (f->caret > f->scroll + columns) {
+        f->scroll = f->caret - columns;
+    }
+    return f->scroll;
+}
+
+void
+ui_field_draw(int x, int y, int w, int h, const char *text, UiTextField *f)
+{
+    int i, n, tx, ty, lo, hi, selected, caret, focused, start, columns;
     char chs[2];
     GrColor fg, bg;
 
@@ -452,10 +508,12 @@ ui_field_draw(int x, int y, int w, int h, const char *text, const UiTextField *f
     if (caret > n) {
         caret = n;
     }
+    start = f != NULL ? ui_field_scroll(f, w) : 0;
+    columns = f != NULL ? f->columns : (w - 5) / FIELD_CHW;
     tx = ui_field_text_x(x);
     ty = ui_field_text_y(y, h);
     chs[1] = '\0';
-    for (i = 0; i < n; i++) {
+    for (i = start; i < n && i < start + columns; i++) {
         selected = (focused && hi > lo && i >= lo && i < hi);
         fg = selected ? GrWhite() : GrBlack();
         bg = selected ? GrBlack() : GrWhite();
@@ -467,7 +525,7 @@ ui_field_draw(int x, int y, int w, int h, const char *text, const UiTextField *f
         tx += FIELD_CHW;
     }
     if (focused && lo == hi) {
-        tx = ui_field_text_x(x) + caret * FIELD_CHW;
+        tx = ui_field_text_x(x) + (caret - start) * FIELD_CHW;
         if (ui_caret_visible(f, tx, ty, FIELD_CHH - 1)) {
             GrVLine(tx, ty, ty + FIELD_CHH - 2, GrBlack());
         }
@@ -506,7 +564,7 @@ ui_field_press(char *text, UiTextField *f, int mx, int my, int text_x,
     f->focused = 1;
     ui = ui_get();
     n = (int)strlen(text);
-    idx = field_col(mx, text_x, n);
+    idx = field_col(mx, text_x - f->scroll * FIELD_CHW, n);
     if (time - ui->last_click_time < (long)ui_dblclick_ms()
         && mx - ui->last_click_x < 4 && mx - ui->last_click_x > -4
         && my - ui->last_click_y < 4 && my - ui->last_click_y > -4) {
@@ -534,7 +592,7 @@ ui_field_drag(char *text, UiTextField *f, int mx, int text_x)
     if (text == NULL || f == NULL) {
         return;
     }
-    idx = field_col(mx, text_x, (int)strlen(text));
+    idx = field_col(mx, text_x - f->scroll * FIELD_CHW, (int)strlen(text));
     f->caret = idx;
     f->sel_b = idx;
     field_inval();

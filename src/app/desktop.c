@@ -19,7 +19,7 @@ add_icon(int x, int y, const UiIcon *ic, const char *label,
     d->x = x;
     d->y = y;
     d->icon = ic;
-    strncpy(d->label, label, 31);
+    strncpy(d->label, label, sizeof(d->label) - 1);
     d->volume = vol;
     d->is_folder = folder;
     d->is_trash = trash;

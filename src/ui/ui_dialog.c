@@ -57,7 +57,9 @@ field_ready(const UiDialog *d)
     if (d->field[0] == '\0') {
         return 0;
     }
-    return fs_valid_83(d->field);
+    return (int)strlen(d->field) <= d->edit.maxlen
+        && (d->edit.name_mode == 1 ? fs_valid_component(d->field)
+                                  : fs_valid_83(d->field));
 }
 
 static void
@@ -389,7 +391,8 @@ ui_draw_dialog(void)
     ui_drop_shadow(ox, oy, ow, oh);
     ui_fill_black(ox, oy, ox + ow - 1, oy + oh - 1);
     ui_fill_white(ox + 1, oy + 1, ox + ow - 2, oy + oh - 2);
-    GrBox(ox + 2, oy + 2, ox + ow - 3, oy + oh - 3, GrBlack());
+    /* 1 px outer line, 2 px white gap, 2 px inner line. */
+    ui_fill_black(ox + 3, oy + 3, ox + ow - 4, oy + oh - 4);
     ui_fill_white(d->x, d->y, d->x + d->w - 1, d->y + d->h - 1);
 
     if (d->icon) {
@@ -745,8 +748,9 @@ ui_confirm4(const char *msg, const char *b0, const char *b1,
     return ui->dialog.result;
 }
 
-int
-ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n)
+static int
+prompt_name(const char *msg, const char *ok, const char *def, char *out, int n,
+            const char *dir)
 {
     UiState *ui;
     ui = ui_get();
@@ -759,7 +763,11 @@ ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n)
     ui->dialog.default_right = 1;
     ui->dialog.has_field = 1;
     /* Whole name selected, same box as the save dialog. */
-    ui_field_set(ui->dialog.field, &ui->dialog.edit, def, 1);
+    if (dir != NULL) {
+        ui_field_name_set(ui->dialog.field, &ui->dialog.edit, def, 1, dir);
+    } else {
+        ui_field_set(ui->dialog.field, &ui->dialog.edit, def, 1);
+    }
     ui->dialog.result = 0;
     ui->dialog_open = 1;
     modal_run();
@@ -769,4 +777,17 @@ ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n)
         return 1;
     }
     return 0;
+}
+
+int
+ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n)
+{
+    return prompt_name(msg, ok, def, out, n, NULL);
+}
+
+int
+ui_prompt_name(const char *msg, const char *ok, const char *def,
+                 char *out, int n, const char *dir)
+{
+    return prompt_name(msg, ok, def, out, n, dir);
 }

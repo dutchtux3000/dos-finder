@@ -204,8 +204,9 @@ ui_draw_progress(void)
                   oy + p->h + 2 * UI_DIALOG_FRAME - 1);
     ui_fill_white(ox + 1, oy + 1, ox + p->w + 2 * UI_DIALOG_FRAME - 2,
                   oy + p->h + 2 * UI_DIALOG_FRAME - 2);
-    GrBox(ox + 2, oy + 2, ox + p->w + 2 * UI_DIALOG_FRAME - 3,
-          oy + p->h + 2 * UI_DIALOG_FRAME - 3, GrBlack());
+    /* Same 1/2/2 px frame as Alert and Confirm. */
+    ui_fill_black(ox + 3, oy + 3, ox + p->w + 2 * UI_DIALOG_FRAME - 4,
+                  oy + p->h + 2 * UI_DIALOG_FRAME - 4);
     ui_fill_white(p->x, p->y, p->x + p->w - 1, p->y + p->h - 1);
 
     text_x = p->x + PROG_PAD_X;

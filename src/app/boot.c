@@ -113,7 +113,8 @@ boot_draw_chrome(const BootGeom *g)
     ui_drop_shadow(ox, oy, ow, oh);
     ui_fill_black(ox, oy, ox + ow - 1, oy + oh - 1);
     ui_fill_white(ox + 1, oy + 1, ox + ow - 2, oy + oh - 2);
-    GrBox(ox + 2, oy + 2, ox + ow - 3, oy + oh - 3, GrBlack());
+    /* Same 1 px outer line, 2 px gap, and 2 px inner line as alerts. */
+    ui_fill_black(ox + 3, oy + 3, ox + ow - 4, oy + oh - 4);
     ui_fill_white(g->x, g->y, g->x + g->w - 1, g->y + g->h - 1);
 
     ui_icon_blit(g->x + BOOT_ICON_X, g->y + BOOT_ICON_Y, icon_finder(), 0);

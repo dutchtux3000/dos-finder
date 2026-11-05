@@ -81,11 +81,11 @@ hook_blocking(void *ctx, int phase, unsigned long nbytes)
 static int
 hook_overwrite(void *ctx, const char *name, int many)
 {
-    char msg[200], base[64];
+    char msg[200], base[FS_PATH_N];
     int r;
     (void)ctx;
     fs_basename(name, base, (int)sizeof(base));
-    sprintf(msg, "An item named \"%s\" already exists. Replace it?", base);
+    snprintf(msg, sizeof(msg), "An item named \"%s\" already exists. Replace it?", base);
     if (!many) {
         return ui_confirm(msg, "Cancel", "OK") == 2 ? FS_OW_REPLACE : FS_OW_CANCEL;
     }
@@ -418,8 +418,8 @@ app_new_folder(void)
         ui_alert("Open a folder to create a new folder.");
         return;
     }
-    if (!ui_prompt("Name for the new folder:", "Create", "NEWFOLDR", name,
-                   (int)sizeof(name))) {
+    if (!ui_prompt_name("Name for the new folder:", "Create", "NEWFOLDR", name,
+                   (int)sizeof(name), dir)) {
         return;
     }
     if (name[0] == '\0') {
@@ -450,39 +450,21 @@ static int
 duplicate_in_dir(const char *dir, const char *src, const char *src_name,
                  char *out_path, int out_n)
 {
-    char destname[16], tmpdir[FS_PATH_N], tmpname[16];
-    char copied[FS_PATH_N], finalp[FS_PATH_N];
-    char hosts[PLAT_PATH_N], hostd[PLAT_PATH_N];
-    char *srcs[1];
-    char *del[1];
+    char destname[FS_NAME_N];
+    char *srcs[1], *names[1];
     FsHooks h;
     int e;
 
-    e = fs_duplicate_name(dir, src_name, destname, (int)sizeof(destname));
+    e = fs_duplicate_name(dir, src_name, destname, sizeof(destname));
     if (e != 0) {
         return e;
     }
-    e = fs_mkdir_newfolder(dir, tmpname, (int)sizeof(tmpname));
-    if (e != 0) {
-        return e;
-    }
-    fs_join(tmpdir, (int)sizeof(tmpdir), dir, tmpname);
     srcs[0] = (char *)src;
+    names[0] = destname;
     h = hooks();
-    e = fs_copy(srcs, 1, tmpdir, 0, &h);
-    if (e == 0) {
-        fs_join(copied, (int)sizeof(copied), tmpdir, src_name);
-        fs_join(finalp, (int)sizeof(finalp), dir, destname);
-        if (plat_host_path(copied, hosts, (int)sizeof(hosts)) == 0
-            && plat_host_path(finalp, hostd, (int)sizeof(hostd)) == 0) {
-            rename(hosts, hostd);
-        }
-        del[0] = tmpdir;
-        fs_delete(del, 1, NULL);
-        if (out_path && out_n > 0) {
-            strncpy(out_path, finalp, (size_t)out_n - 1);
-            out_path[out_n - 1] = '\0';
-        }
+    e = fs_copy_as(srcs, 1, dir, names, 0, &h);
+    if (e == 0 && fs_join(out_path, out_n, dir, destname) != 0) {
+        return ENAMETOOLONG;
     }
     return e;
 }
@@ -491,7 +473,7 @@ void
 app_duplicate(void)
 {
     FolderModel *m;
-    char src[FS_PATH_N], dir[FS_PATH_N], base[64], created[FS_PATH_N];
+    char src[FS_PATH_N], dir[FS_PATH_N], base[FS_PATH_N], created[FS_PATH_N];
     int e, i, on_desk;
     FolderEntry *pe;
     UiState *ui;
@@ -629,7 +611,7 @@ retarget_open_items(const char *oldp, const char *newp)
 static void
 select_renamed(FolderModel *m, int on_desk, const char *dest)
 {
-    char base[64];
+    char base[FS_PATH_N];
     int i;
 
     if (on_desk) {
@@ -657,7 +639,7 @@ app_rename_sel(void)
     FolderModel *m;
     char *srcs[64];
     char src[FS_PATH_N], dest[FS_PATH_N], dir[FS_PATH_N];
-    char base[64], newname[UI_FIELD_N], desk[FS_PATH_N];
+    char base[FS_PATH_N], newname[UI_FIELD_N], desk[FS_PATH_N];
     int n, e, on_desk;
 
     n = collect_sel(srcs, 64);
@@ -680,9 +662,10 @@ app_rename_sel(void)
         ui_error("Cannot rename the Desktop folder.");
         return;
     }
+    fs_parent(src, desk, (int)sizeof(desk));
     fs_basename(src, base, (int)sizeof(base));
-    if (!ui_prompt("Rename this item:", "Rename", base, newname,
-                   (int)sizeof(newname))) {
+    if (!ui_prompt_name("Rename this item:", "Rename", base, newname,
+                   (int)sizeof(newname), desk)) {
         return;
     }
     if (strcmp(base, newname) == 0) {
@@ -934,7 +917,7 @@ app_compress_sel(void)
     char *srcs[64];
     char dest[FS_PATH_N];
     char parent[FS_PATH_N];
-    char base[64];
+    char base[FS_PATH_N];
     char msg[200];
     int n, i, keep, e, replace, choice;
     FsHooks h;
@@ -983,7 +966,7 @@ app_compress_sel(void)
     replace = 0;
     if (fs_exists(dest) && !fs_is_dir(dest)) {
         fs_basename(dest, base, (int)sizeof(base));
-        sprintf(msg,
+        snprintf(msg, sizeof(msg),
                 "A zip file named \"%s\" already exists. "
                 "Merge the selected items into it, or replace the zip file?",
                 base);
@@ -1223,35 +1206,19 @@ paste_dest(char *out, int n)
     return -1;
 }
 
-/* Next free NAME.001 in dir, skipping names already reserved in taken. */
+/* Next free duplicate name, skipping names already reserved in taken. */
 static int
-pick_dup_name(const char *dir, const char *name, char taken[][16], int ntaken,
+pick_dup_name(const char *dir, const char *name, char taken[][FS_NAME_N], int ntaken,
               char *out, int n)
 {
-    char stem[9], cand[16], path[FS_PATH_N];
-    const char *dot;
-    int i, k, sl, used;
+    char cand[FS_NAME_N];
+    int i, k, sl, used, e;
 
-    if (out == NULL || n < 2 || dir == NULL || name == NULL) {
-        return -1;
-    }
-    memset(stem, 0, sizeof(stem));
-    dot = strrchr(name, '.');
-    if (dot && dot != name) {
-        sl = (int)(dot - name);
-        if (sl > 8) {
-            sl = 8;
-        }
-        memcpy(stem, name, (size_t)sl);
-    } else {
-        sl = (int)strlen(name);
-        if (sl > 8) {
-            sl = 8;
-        }
-        memcpy(stem, name, (size_t)sl);
-    }
     for (i = 1; i <= 999; i++) {
-        sprintf(cand, "%s.%03d", stem, i);
+        e = fs_duplicate_candidate(dir, name, i, cand, sizeof(cand));
+        if (e != 0) {
+            return e;
+        }
         used = 0;
         for (k = 0; k < ntaken; k++) {
             if (plat_pathcasecmp(taken[k], cand) == 0) {
@@ -1262,10 +1229,11 @@ pick_dup_name(const char *dir, const char *name, char taken[][16], int ntaken,
         if (used) {
             continue;
         }
-        if (fs_join(path, (int)sizeof(path), dir, cand) != 0) {
-            return -1;
+        e = fs_name_taken(dir, cand, &used);
+        if (e != 0) {
+            return e;
         }
-        if (!fs_exists(path)) {
+        if (!used) {
             sl = (int)strlen(cand);
             if (sl >= n) {
                 return -1;
@@ -1282,9 +1250,9 @@ pick_dup_name(const char *dir, const char *name, char taken[][16], int ntaken,
 static int
 copy_with_new_names(char **srcs, int n, const char *dir)
 {
-    static char names[FILE_CLIP_MAX][16];
+    static char names[FILE_CLIP_MAX][FS_NAME_N];
     char *namep[FILE_CLIP_MAX];
-    char base[64];
+    char base[FS_PATH_N];
     FsHooks h;
     int i, e;
 
@@ -1293,7 +1261,7 @@ copy_with_new_names(char **srcs, int n, const char *dir)
     }
     for (i = 0; i < n; i++) {
         fs_basename(srcs[i], base, (int)sizeof(base));
-        e = pick_dup_name(dir, base, names, i, names[i], 16);
+        e = pick_dup_name(dir, base, names, i, names[i], FS_NAME_N);
         if (e != 0) {
             return e;
         }
@@ -1345,7 +1313,7 @@ app_file_paste(void)
         h = hooks();
         e = fs_copy(go, ngo, dest, cut, &h);
     }
-    /* Items already in this folder: a copy becomes NAME.001. A cut is
+    /* Items already in this folder: a copy gets a numbered name. A cut is
      * already here, so the paste spends it without moving them. */
     if (e == 0 && !cut && nstay > 0) {
         e = copy_with_new_names(stay, nstay, dest);

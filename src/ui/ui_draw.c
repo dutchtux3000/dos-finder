@@ -263,6 +263,9 @@ ui_draw_label(int cx, int y, const char *s, int selected)
             if (n > cut) {
                 strncpy(l2, s + cut, 15);
                 l2[15] = '\0';
+                if (n - cut > 15) {
+                    memcpy(l2 + 12, "...", 3);
+                }
                 lines = 2;
             }
         }
@@ -299,39 +302,58 @@ ui_draw_label(int cx, int y, const char *s, int selected)
     }
 }
 
+/* Fill the whole silhouette so the outline and the pressed face share
+ * the same pixel-rounded corners. */
+static void
+fill_button_round(int x, int y, int w, int h, int r, GrColor color)
+{
+    if (r > (w - 1) / 2) {
+        r = (w - 1) / 2;
+    }
+    if (r > (h - 1) / 2) {
+        r = (h - 1) / 2;
+    }
+    if (r <= 0) {
+        GrFilledBox(x, y, x + w - 1, y + h - 1, color);
+        return;
+    }
+    GrFilledBox(x + r, y, x + w - 1 - r, y + h - 1, color);
+    GrFilledBox(x, y + r, x + w - 1, y + h - 1 - r, color);
+    GrFilledCircle(x + r, y + r, r, color);
+    GrFilledCircle(x + w - 1 - r, y + r, r, color);
+    GrFilledCircle(x + r, y + h - 1 - r, r, color);
+    GrFilledCircle(x + w - 1 - r, y + h - 1 - r, r, color);
+}
+
 /* text_w is the label's span from x. A shorter span keeps the right
  * side free for the pulldown arrow and clips a label that would cover it. */
 static void
 draw_button_face(int x, int y, int w, int h, const char *label,
-                 int pressed, int is_default, int text_w)
+                 int pressed, int is_default, int text_w, int r)
 {
-    int r, cx;
+    int cx;
     GrColor fg, bg;
 
-    r = UI_ROUND_R;
     if (text_w > w || text_w < 1) {
         text_w = w;
     }
     if (is_default) {
-        GrBox(x - UI_DEFAULT_RING, y - UI_DEFAULT_RING,
-              x + w - 1 + UI_DEFAULT_RING, y + h - 1 + UI_DEFAULT_RING, GrBlack());
-        GrBox(x - UI_DEFAULT_RING + 1, y - UI_DEFAULT_RING + 1,
-              x + w - 1 + UI_DEFAULT_RING - 1, y + h - 1 + UI_DEFAULT_RING - 1, GrBlack());
+        /* A 3 px ring and 1 px white gap; pulldowns stay square. */
+        fill_button_round(x - UI_DEFAULT_RING, y - UI_DEFAULT_RING,
+                          w + 2 * UI_DEFAULT_RING, h + 2 * UI_DEFAULT_RING,
+                          r > 0 ? r + UI_DEFAULT_RING - 1 : 0, GrBlack());
+        fill_button_round(x - 1, y - 1, w + 2, h + 2, r, GrWhite());
     }
-    GrFilledBox(x + r, y, x + w - 1 - r, y + h - 1, GrWhite());
-    GrFilledBox(x, y + r, x + w - 1, y + h - 1 - r, GrWhite());
-    GrFilledCircle(x + r, y + r, r, GrWhite());
-    GrFilledCircle(x + w - 1 - r, y + r, r, GrWhite());
-    GrFilledCircle(x + r, y + h - 1 - r, r, GrWhite());
-    GrFilledCircle(x + w - 1 - r, y + h - 1 - r, r, GrWhite());
-    GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
     if (pressed) {
-        GrFilledBox(x + 1, y + 1, x + w - 2, y + h - 2, GrBlack());
         fg = GrWhite();
         bg = GrBlack();
     } else {
         fg = GrBlack();
         bg = GrWhite();
+    }
+    fill_button_round(x, y, w, h, r, GrBlack());
+    if (!pressed) {
+        fill_button_round(x + 1, y + 1, w - 2, h - 2, r - 1, bg);
     }
     cx = x + text_w / 2;
     if (text_w < w) {
@@ -346,7 +368,7 @@ draw_button_face(int x, int y, int w, int h, const char *label,
 void
 ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default)
 {
-    draw_button_face(x, y, w, h, label, pressed, is_default, w);
+    draw_button_face(x, y, w, h, label, pressed, is_default, w, UI_ROUND_R);
 }
 
 void
@@ -360,7 +382,7 @@ ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int is
     ax = x + w - gw - 5;
     ay = y + (h - gh) / 2;
     text_w = ax - x - 4;
-    draw_button_face(x, y, w, h, label, pressed, is_default, text_w);
+    draw_button_face(x, y, w, h, label, pressed, is_default, text_w, 0);
     ui_draw_down_glyph(ax, ay, pressed);
 }
 

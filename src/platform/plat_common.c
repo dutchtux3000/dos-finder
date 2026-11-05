@@ -329,3 +329,63 @@ plat_log_step(unsigned long started, const char *fmt, ...)
     va_end(ap);
     errno = saved_errno;
 }
+
+/* Normalize without imposing 8.3 policy: libc selects the volume's LFN API.
+ * Creation policy is checked separately by fs_valid_name. Keep this pure
+ * so host-side tests exercise the exact translation used before DOS I/O. */
+int
+plat_dos_path(const char *logical, char *host, int n)
+{
+    char path[260];
+    const char *p, *start;
+    int len, component, slash;
+
+    if (logical == NULL || host == NULL || n < 4
+        || !((logical[0] >= 'A' && logical[0] <= 'Z')
+             || (logical[0] >= 'a' && logical[0] <= 'z'))
+        || logical[1] != ':') {
+        return PLAT_ERR_SANDBOX;
+    }
+    path[0] = logical[0] >= 'a' && logical[0] <= 'z'
+        ? (char)(logical[0] - 'a' + 'A') : logical[0];
+    path[1] = ':';
+    path[2] = '/';
+    len = 3;
+    p = logical + 2;
+    while (*p != '\0') {
+        if (*p == '/' || *p == '\\') {
+            p++;
+            continue;
+        }
+        start = p;
+        while (*p != '\0' && *p != '/' && *p != '\\') {
+            p++;
+        }
+        component = (int)(p - start);
+        if (component == 1 && start[0] == '.') {
+            continue;
+        }
+        if (component == 2 && start[0] == '.' && start[1] == '.') {
+            while (len > 3 && path[len - 1] != '/') {
+                len--;
+            }
+            if (len > 3) {
+                len--;
+            }
+            continue;
+        }
+        slash = len > 3;
+        if (component > 255 || len + slash + component >= (int)sizeof(path)
+            || len + slash + component >= n) {
+            return ENAMETOOLONG;
+        }
+        if (slash) {
+            path[len++] = '/';
+        }
+        memcpy(path + len, start, (size_t)component);
+        len += component;
+    }
+    path[len] = '\0';
+    memcpy(host, path, (size_t)len + 1);
+    return 0;
+}

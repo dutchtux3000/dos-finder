@@ -688,12 +688,25 @@ test_unsafe_long_and_trunc(void)
     sprintf(entry, "%s/CHILD.TXT", k_long_full);
     expect(zip_new("C:/LONG.ZIP", NULL) == 0, "create LONG.ZIP");
     expect(zip_add("C:/LONG.ZIP", NULL, entry, "kid") == 0, "add a long component");
+    sprintf(entry, "%s other/OTHER.TXT", k_long_full);
+    expect(zip_add("C:/LONG.ZIP", NULL, entry, "two") == 0, "add same-prefix long component");
+    {
+        FolderEntry longrows[4];
+        int rows;
+        rows = 0;
+        expect(fs_list_dir("C:/LONG.ZIP", longrows, 4, &rows) == 0 && rows == 2,
+               "zip names differing after 31 bytes stay distinct");
+        expect(find_label("C:/LONG.ZIP", k_long_cut, NULL) == ENOENT,
+               "cut zip component never aliases a full name");
+        sprintf(path, "C:/LONG.ZIP/%s", k_long_cut);
+        expect(!fs_is_dir(path), "zip path lookup rejects a truncated component alias");
+    }
     expect((int)strlen(k_long_cut) == 31, "cut label is 31 characters");
-    expect(find_label("C:/LONG.ZIP", k_long_cut, &ent) == 0
+    expect(find_label("C:/LONG.ZIP", k_long_full, &ent) == 0
            && (ent.attr & FS_ATTR_DIR) != 0, "long component is a folder label");
-    sprintf(path, "C:/LONG.ZIP/%s", k_long_cut);
+    sprintf(path, "C:/LONG.ZIP/%s", k_long_full);
     expect(find_label(path, "CHILD.TXT", &ent) == 0 && ent.size == 3,
-           "31-character path opens the child");
+           "full long path opens the child");
 
     expect(zip_new("C:/MANY.ZIP", NULL) == 0, "create MANY.ZIP");
     expect(zip_add("C:/MANY.ZIP", NULL, "A.TXT", "a") == 0, "add A.TXT");
@@ -1457,9 +1470,9 @@ test_compress(void)
            && text[0] == 'x', "the directory stays");
 
     write_file("C:/CMP/TOOLONGNAME.TXT", "z", 1);
-    expect(comp_one("C:/CMP/TOOLONGNAME.TXT", 0) == FS_ERR_BADNAME,
-           "a stem longer than 8 characters is refused");
-    expect(fs_exists("C:/CMP/TOOLONGNAME.ZIP") == 0, "a bad name writes no zip");
+    expect(comp_one("C:/CMP/TOOLONGNAME.TXT", 0) == 0,
+           "LFN compression preserves a stem longer than 8 characters");
+    expect(fs_exists("C:/CMP/TOOLONGNAME.ZIP"), "long stem writes the named zip");
 
     write_file("C:/CMP/STOP.TXT", "s", 1);
     memset(&hk, 0, sizeof(hk));

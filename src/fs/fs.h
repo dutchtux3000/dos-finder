@@ -4,6 +4,7 @@
 #define FS_MAX_VOLS     26
 #define FS_MAX_ENTRIES  2048
 #define FS_PATH_N       260
+#define FS_NAME_N       256
 #define FS_OK           0
 #define FS_ERR_SANDBOX  1000
 #define FS_ERR_CANCEL   1001
@@ -41,8 +42,7 @@ typedef struct {
 } Volume;
 
 typedef struct {
-    char name83[13];
-    char label[32];
+    char label[FS_NAME_N];
     unsigned long size;
     unsigned long mtime;
     unsigned attr;
@@ -54,7 +54,7 @@ typedef struct {
     int in_use;
     int refs;
     char path[FS_PATH_N];
-    char title[64];
+    char title[FS_PATH_N];
     int n;
     FolderEntry ents[FS_MAX_ENTRIES];
     unsigned long disk_total_k, disk_free_k;
@@ -169,6 +169,13 @@ int  fs_mkdir(const char *dir, const char *name);
 int  fs_mkdir_newfolder(const char *dir, char *created, int n);
 int  fs_duplicate_name(const char *dir, const char *name, char *out, int n);
 int  fs_valid_83(const char *name);
+int  fs_valid_component(const char *name);
+int  fs_name_max(const char *dir);
+/* Case-insensitive lookup, including on the Linux sandbox. */
+int  fs_name_taken(const char *dir, const char *name, int *taken);
+int  fs_valid_name(const char *dir, const char *name);
+int  fs_duplicate_candidate(const char *dir, const char *name, int index,
+                            char *out, int n);
 int  fs_rename(const char *src, const char *new_name);
 int  fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk);
 /* Like fs_copy. dest_names[i], when set, is the name created in dest_dir.

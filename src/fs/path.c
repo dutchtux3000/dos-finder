@@ -328,3 +328,59 @@ fs_kind(const FolderEntry *e)
     }
     return 3;
 }
+
+/* DOS LFN syntax also keeps Linux-created names usable on DOS. */
+int
+fs_valid_component(const char *name)
+{
+    int i;
+    unsigned char c;
+
+    if (name == NULL || name[0] == '\0') {
+        return 0;
+    }
+    for (i = 0; name[i] != '\0'; i++) {
+        c = (unsigned char)name[i];
+        if (i >= FS_NAME_N - 1 || c < 32 || c == 127
+            || strchr("\\/:*?\"<>|", c) != NULL) {
+            return 0;
+        }
+    }
+    return name[i - 1] != ' ' && name[i - 1] != '.';
+}
+
+int
+fs_name_max(const char *dir)
+{
+    int component, path, left, lfn;
+
+    if (dir == NULL) {
+        return 0;
+    }
+    lfn = plat_name_limits(dir, &component, &path);
+    left = path - 1 - (int)strlen(dir);
+    if (dir[0] != '\0' && dir[strlen(dir) - 1] != '/'
+        && dir[strlen(dir) - 1] != '\\') {
+        left--;
+    }
+    if (!lfn && component > 12) {
+        component = 12;
+    }
+    return component < left ? component : left;
+}
+
+int
+fs_valid_name(const char *dir, const char *name)
+{
+    int component, path, lfn;
+    char joined[FS_PATH_N];
+
+    if (dir == NULL || !fs_valid_component(name)) {
+        return 0;
+    }
+    lfn = plat_name_limits(dir, &component, &path);
+    return (lfn || fs_valid_83(name))
+        && (int)strlen(name) <= component
+        && fs_join(joined, sizeof(joined), dir, name) == 0
+        && (int)strlen(joined) < path;
+}

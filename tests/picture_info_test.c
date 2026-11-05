@@ -116,6 +116,13 @@ main(void)
 
     assert(mkdtemp(test_root) != NULL);
     test_ui.active_win = -1;
+    write_header("C:/Long image filename.PNG", sizeof(header));
+    picture_get_info("C:/Long image filename.PNG", &info);
+    assert(info.width == 7 && info.height == 9 && info.depth == 32);
+    assert(strstr(last_log, "Long image filename.PNG") != NULL);
+    plat_host_path("C:/Long image filename.PNG", host, sizeof(host));
+    assert(strstr(host, "/Long image filename.PNG") != NULL);
+    assert(unlink(host) == 0);
     write_header("C:/PHOTO.PNG", sizeof(header));
     picture_get_info("C:/PHOTO.PNG", &info);
     assert(info.width == 7 && info.height == 9 && info.depth == 32);

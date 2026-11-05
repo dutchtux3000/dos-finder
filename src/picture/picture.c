@@ -1338,7 +1338,7 @@ close_open_picture(int idx)
 }
 
 /* 1 when a picture slot is free. Cancel leaves every window open.
- * Two UI_TITLE_N names plus the sentence fit in UI_MSG_N. */
+ * Fit long names separately so the confirmation stays inside UI_MSG_N. */
 static int
 offer_replace_oldest(const char *logical)
 {
@@ -1371,7 +1371,10 @@ offer_replace_oldest(const char *logical)
     if (newname[0] == '\0') {
         strcpy(newname, "this picture");
     }
-    sprintf(msg, "Close %s, opened first, and open %s?", oldname, newname);
+    fs_fit_path(oldname, sizeof(oldname), oldname, 100);
+    fs_fit_path(newname, sizeof(newname), newname, 100);
+    snprintf(msg, sizeof(msg), "Close %.100s, opened first, and open %.100s?",
+             oldname, newname);
     if (ui_confirm(msg, "Cancel", "OK") != 2) {
         return 0;
     }
@@ -1903,7 +1906,7 @@ picture_step(int dir)
     FolderModel *m;
     char parent[FS_PATH_N];
     char base[UI_TITLE_N];
-    char name[32];
+    char name[FS_NAME_N];
     char next[FS_PATH_N];
     char oldpath[UI_PATH_N];
     int i, seen, cur, count, dest, zoom, err;

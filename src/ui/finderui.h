@@ -11,10 +11,14 @@
 #define UI_MAX_ITEMS            24
 #define UI_MAX_DESK_ICONS       32
 #define UI_MAX_MODALS           4
-#define UI_TITLE_N              64
+#define UI_TITLE_N              260
 #define UI_PATH_N               260
 #define UI_MSG_N                240
+#ifdef FINDER_INSTALL
 #define UI_FIELD_N              13
+#else
+#define UI_FIELD_N              256
+#endif
 
 #define ICON_SIZE     32
 #define ICON_SMALL    16
@@ -122,7 +126,7 @@ typedef struct {
 typedef struct {
     int x, y;
     const UiIcon *icon;
-    char label[32];
+    char label[UI_FIELD_N];
     int selected;
     int volume;
     char path[UI_PATH_N];
@@ -138,7 +142,10 @@ typedef struct {
     int caret;
     int sel_a, sel_b;
     int focused;
-    int maxlen; /* <=12: DOS name; >12: plain text, at most 63 bytes */
+    int maxlen; /* Capacity excluding NUL; <=12 retains 8.3 typing. */
+    int name_mode; /* 1 LFN, 2 short name, 0 legacy/plain field. */
+    int scroll; /* First visible character. */
+    int columns;
 } UiTextField;
 
 typedef struct {
@@ -268,6 +275,8 @@ int  ui_confirm3(const char *msg, const char *left, const char *mid, const char 
 int  ui_confirm4(const char *msg, const char *b0, const char *b1,
                  const char *b2, const char *b3);
 int  ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n);
+int  ui_prompt_name(const char *msg, const char *ok, const char *def,
+                     char *out, int n, const char *dir);
 int  ui_pick_file(char *out, int n);
 int  ui_pick_save(char *out, int n, const char *defname);
 
@@ -351,12 +360,16 @@ void ui_keyboard_tick(void);
 void ui_keyboard_begin_region(int x, int y, int w, int h);
 int ui_caret_visible(const UiTextField *field, int x, int y, int h);
 
-/* Name fields use UI_FIELD_N bytes; plain test fields may set maxlen >12. */
+/* Legacy setter requires 13 bytes. Name setter requires UI_FIELD_N bytes.
+ * Plain fields may set maxlen to their own buffer capacity minus one. */
 void ui_field_set(char *text, UiTextField *f, const char *name, int select_all);
+void ui_field_name_set(char *text, UiTextField *f, const char *name,
+                        int select_all, const char *dir);
 long ui_field_map_nav(long k, int *extend);
 int  ui_field_key(char *text, UiTextField *f, long k, int extend);
 void ui_field_draw(int x, int y, int w, int h, const char *text,
-                   const UiTextField *f);
+                   UiTextField *f);
+int  ui_field_scroll(UiTextField *f, int width);
 int  ui_field_text_x(int box_x);
 int  ui_field_text_y(int box_y, int box_h);
 void ui_field_press(char *text, UiTextField *f, int mx, int my, int text_x,
@@ -373,7 +386,7 @@ int  ui_progress_cancelled(void);
 void ui_progress_end(void);
 int  ui_pick_folder(char *out, int n);
 void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default);
-/* Same face as a button. The down glyph sits on the right. */
+/* Square pulldown face and focus ring. The down glyph sits on the right. */
 void ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int is_default);
 int  ui_in_rect(int x, int y, int rx, int ry, int rw, int rh);
 /* Nested clip. push intersects the clip already in force. */

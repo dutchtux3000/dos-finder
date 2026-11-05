@@ -43,6 +43,7 @@ make run-dosbox ARGS='--800x600'
                         # DOSBox Staging or DOSBox-X
 
 make test-fs                   # sandbox + copy/mkdir/delete tests
+make test-zip-lfn              # native DOS LFN extraction; Flatpak DOSBox-X, no Finder UI
 make uitest                    # bin/ui-gallery — call each UI piece
 make run-uitest
 make run-uitest ARGS='--800x600'
@@ -83,6 +84,10 @@ Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.
 - [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md) — PR1–PR15
 - [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md) — pins and overlay rule
 - [docs/references/ui/](docs/references/ui/) — visual spec (homage; not Apple art)
+
+## Long filenames
+
+Finder uses long names when the destination DOS volume supports DJGPP's LFN API (for example, Windows 9x DOS or DOSLFN on MS-DOS/FreeDOS). Without that support, New Folder, Rename, and Save keep 8.3 rules. The Linux sandbox supports long names. Name fields scroll within their existing dialogs; file operations retain complete names up to the volume and 259-character path limits. DOS names use the active code page. Duplicate preserves the stem and extension (`Read me (1).txt`) with LFN, and uses `NAME.001` otherwise. Program filenames and the installer folder field remain 8.3.
 
 ## License
 

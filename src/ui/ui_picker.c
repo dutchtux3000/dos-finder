@@ -197,7 +197,7 @@ pick_set_focus(UiFilePicker *p, int slot)
         p->name_field.caret = n;
         p->name_field.sel_a = n;
         p->name_field.sel_b = n;
-        p->name_field.maxlen = 12;
+        /* Name policy is refreshed when the directory changes. */
     } else {
         p->name_field.focused = 0;
     }
@@ -482,6 +482,10 @@ reload_pick(void)
     if (g_pick_model) {
         fs_model_release(g_pick_model);
         g_pick_model = NULL;
+    }
+    if (ui->picker.save_mode == 1) {
+        ui_field_name_set(ui->picker.filename, &ui->picker.name_field,
+                          ui->picker.filename, 0, ui->picker.dir);
     }
     g_pick_model = fs_model_acquire(ui->picker.dir);
     if (g_pick_model != NULL
@@ -919,7 +923,9 @@ ui_draw_picker(void)
     ui_drop_shadow(g.x, g.y, g.w, g.h);
     ui_fill_white(g.x, g.y, g.x + g.w - 1, g.y + g.h - 1);
     GrBox(g.x, g.y, g.x + g.w - 1, g.y + g.h - 1, GrBlack());
-    GrBox(g.x + 2, g.y + 2, g.x + g.w - 3, g.y + g.h - 3, GrBlack());
+    /* Same 1 px outer line, 2 px gap, and 2 px inner line as alerts. */
+    GrBox(g.x + 3, g.y + 3, g.x + g.w - 4, g.y + g.h - 4, GrBlack());
+    GrBox(g.x + 4, g.y + 4, g.x + g.w - 5, g.y + g.h - 5, GrBlack());
 
     if (!g_pop_open) {
         dir_caption(p->dir, name, (int)sizeof(name));
@@ -1046,8 +1052,8 @@ accept_save(void)
     UiState *ui;
 
     ui = ui_get();
-    if (ui->picker.filename[0] == '\0' || !fs_valid_83(ui->picker.filename)) {
-        plat_beep();
+    if (!fs_valid_name(ui->picker.dir, ui->picker.filename)) {
+        ui_error(fs_err_text(FS_ERR_BADNAME));
         return;
     }
     if (fs_join(g_pick_out, (int)sizeof(g_pick_out), ui->picker.dir,
@@ -1088,7 +1094,7 @@ enter_sel(void)
         return;
     }
     if (ui->picker.save_mode == 1) {
-        ui_field_set(ui->picker.filename, &ui->picker.name_field, e->label, 1);
+        ui_field_name_set(ui->picker.filename, &ui->picker.name_field, e->label, 1, ui->picker.dir);
         ui->picker.focus = PICK_NAME;
         ui_mark_dirty();
         return;
@@ -1442,7 +1448,7 @@ save_name_from_list(UiFilePicker *p)
     p->name_field.sel_a = n;
     p->name_field.sel_b = n;
     p->name_field.focused = 0;
-    p->name_field.maxlen = 12;
+    /* Name policy is refreshed when the directory changes. */
 }
 
 static int
@@ -1476,7 +1482,7 @@ field_from_list(UiFilePicker *p, long k, int extend)
     n = (int)strlen(p->filename);
     p->focus = PICK_NAME;
     p->name_field.focused = 1;
-    p->name_field.maxlen = 12;
+    /* Name policy is refreshed when the directory changes. */
     if (k == GrKey_Left || k == GrKey_Right) {
         p->name_field.caret = n;
         p->name_field.sel_a = n;
@@ -1747,9 +1753,9 @@ pick_run(char *out, int n, int mode, const char *defname)
     if (mode == 1) {
         /* Caret at the end, black text on the white field, as in Save dialog.png. */
         if (defname && defname[0]) {
-            ui_field_set(ui->picker.filename, &ui->picker.name_field, defname, 0);
+            ui_field_name_set(ui->picker.filename, &ui->picker.name_field, defname, 0, ui->picker.dir);
         } else {
-            ui_field_set(ui->picker.filename, &ui->picker.name_field, "UNTITLED.TXT", 0);
+            ui_field_name_set(ui->picker.filename, &ui->picker.name_field, "UNTITLED.TXT", 0, ui->picker.dir);
         }
     }
     ui->picker_open = 1;

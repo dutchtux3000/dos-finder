@@ -275,7 +275,8 @@ scan_one(const char *src, unsigned long *bytes, unsigned long *nfiles,
                 return FS_ERR_CANCEL;
             }
             if (fs_join(child, (int)sizeof(child), src, kids.names[i]) != 0) {
-                continue;
+                dir_names_free(&kids);
+                return ENAMETOOLONG;
             }
             e = scan_one(child, bytes, nfiles, ndirs, depth + 1, hk, title);
             if (e != 0) {
@@ -457,6 +458,7 @@ copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
           int many, int *policy)
 {
     char host[PLAT_PATH_N], childs[FS_PATH_N], childd[FS_PATH_N];
+    char parent[FS_PATH_N], base[FS_NAME_N];
     struct dir_names kids;
     struct stat st;
     int i, e;
@@ -466,6 +468,11 @@ copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
     }
     if (pump(hk)) {
         return FS_ERR_CANCEL;
+    }
+    if (fs_parent(dest, parent, sizeof(parent)) != 0
+        || fs_basename(dest, base, sizeof(base)) != 0
+        || !fs_valid_name(parent, base)) {
+        return FS_ERR_BADNAME;
     }
     e = host_of(src, host, (int)sizeof(host));
     if (e != 0) {
@@ -511,7 +518,8 @@ copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
     for (i = 0; i < kids.n; i++) {
         if (fs_join(childs, (int)sizeof(childs), src, kids.names[i]) != 0
             || fs_join(childd, (int)sizeof(childd), dest, kids.names[i]) != 0) {
-            continue;
+            dir_names_free(&kids);
+            return ENAMETOOLONG;
         }
         e = copy_tree(childs, childd, move, hk, done, total, nd, nt, depth + 1,
                       many, policy);
@@ -557,7 +565,8 @@ del_tree(const char *src, FsHooks *hk, unsigned long *nd, unsigned long nt, int 
         }
         for (i = 0; i < kids.n; i++) {
             if (fs_join(child, (int)sizeof(child), src, kids.names[i]) != 0) {
-                continue;
+                dir_names_free(&kids);
+                return ENAMETOOLONG;
             }
             e = del_tree(child, hk, nd, nt, depth + 1);
             if (e != 0) {
@@ -582,8 +591,8 @@ del_tree(const char *src, FsHooks *hk, unsigned long *nd, unsigned long nt, int 
 /* *taken is 1 when dir already has name, ignoring case.
  * The directory is closed before return. DOS FindNext is one global
  * search, so the caller must not mkdir while it is open. */
-static int
-dir_has_name(const char *dir, const char *name, int *taken)
+int
+fs_name_taken(const char *dir, const char *name, int *taken)
 {
     char host[PLAT_PATH_N];
     DIR *dp;
@@ -591,6 +600,16 @@ dir_has_name(const char *dir, const char *name, int *taken)
     int e;
 
     *taken = 0;
+#ifndef FINDER_INSTALL
+    if (fs_zip_contains(dir)) {
+        char child[FS_PATH_N];
+        if (fs_join(child, sizeof(child), dir, name) != 0) {
+            return ENAMETOOLONG;
+        }
+        *taken = fs_exists(child);
+        return 0;
+    }
+#endif
     e = host_of(dir, host, (int)sizeof(host));
     if (e != 0) {
         return e;
@@ -621,8 +640,8 @@ dir_has_name(const char *dir, const char *name, int *taken)
     return e;
 }
 
-int
-fs_mkdir(const char *dir, const char *name)
+static int
+mkdir_impl(const char *dir, const char *name)
 {
     char path[FS_PATH_N], host[PLAT_PATH_N];
     int e, taken;
@@ -634,7 +653,7 @@ fs_mkdir(const char *dir, const char *name)
         || strchr(name, ':') != NULL) {
         return FS_ERR_BADNAME;
     }
-    if (!fs_valid_83(name)) {
+    if (!fs_valid_name(dir, name)) {
         return FS_ERR_BADNAME;
     }
 #ifndef FINDER_INSTALL
@@ -642,7 +661,7 @@ fs_mkdir(const char *dir, const char *name)
         return fs_zip_mkdir(dir, name);
     }
 #endif
-    e = dir_has_name(dir, name, &taken);
+    e = fs_name_taken(dir, name, &taken);
     if (e != 0) {
         return e;
     }
@@ -739,43 +758,66 @@ fs_ensure_desktop(void)
 }
 
 int
+fs_duplicate_candidate(const char *dir, const char *name, int index, char *out, int n)
+{
+    char cand[FS_NAME_N], suffix[16];
+    const char *dot;
+    int sl, component, path, lfn, length;
+
+    if (dir == NULL || name == NULL || out == NULL || index < 1 || index > 999) {
+        return FS_ERR_BADNAME;
+    }
+    lfn = plat_name_limits(dir, &component, &path);
+    dot = strrchr(name, '.');
+    sl = dot != NULL && dot != name ? (int)(dot - name) : (int)strlen(name);
+    if (lfn) {
+        sprintf(suffix, " (%d)", index);
+        length = fs_name_max(dir) - (int)strlen(suffix)
+            - (dot != NULL && dot != name ? (int)strlen(dot) : 0);
+        if (length < 1) {
+            return ENAMETOOLONG;
+        }
+        if (sl > length) {
+            sl = length;
+        }
+    } else {
+        sprintf(suffix, ".%03d", index);
+        if (sl > 8) {
+            sl = 8;
+        }
+    }
+    memcpy(cand, name, (size_t)sl);
+    strcpy(cand + sl, suffix);
+    if (lfn && dot != NULL && dot != name) {
+        strcat(cand, dot);
+    }
+    if (!fs_valid_name(dir, cand) || (int)strlen(cand) >= n) {
+        return ENAMETOOLONG;
+    }
+    strcpy(out, cand);
+    return 0;
+}
+
+int
 fs_duplicate_name(const char *dir, const char *name, char *out, int n)
 {
-    char stem[9], ext[4], cand[16], path[FS_PATH_N];
-    const char *dot;
-    int i, sl, el;
+    char cand[FS_NAME_N];
+    int i, e, taken;
 
-    memset(stem, 0, sizeof(stem));
-    memset(ext, 0, sizeof(ext));
-    dot = strrchr(name, '.');
-    if (dot && dot != name) {
-        sl = (int)(dot - name);
-        if (sl > 8) {
-            sl = 8;
-        }
-        memcpy(stem, name, (size_t)sl);
-        el = (int)strlen(dot + 1);
-        if (el > 3) {
-            el = 3;
-        }
-        memcpy(ext, dot + 1, (size_t)el);
-    } else {
-        sl = (int)strlen(name);
-        if (sl > 8) {
-            sl = 8;
-        }
-        memcpy(stem, name, (size_t)sl);
-    }
     for (i = 1; i <= 999; i++) {
-        sprintf(cand, "%s.%03d", stem, i);
-        if (fs_join(path, (int)sizeof(path), dir, cand) != 0) {
-            return -1;
+        e = fs_duplicate_candidate(dir, name, i, cand, sizeof(cand));
+        if (e != 0) {
+            return e;
         }
-        if (!fs_exists(path)) {
-            if (out && n > 0) {
-                strncpy(out, cand, (size_t)n - 1);
-                out[n - 1] = '\0';
+        e = fs_name_taken(dir, cand, &taken);
+        if (e != 0) {
+            return e;
+        }
+        if (!taken) {
+            if (out == NULL || (int)strlen(cand) >= n) {
+                return ENAMETOOLONG;
             }
+            strcpy(out, cand);
             return 0;
         }
     }
@@ -798,8 +840,8 @@ dest_base(char *const *dest_names, int i, const char *src, char *base, int n)
         }
     }
     if (name != NULL) {
-        if (n < 2) {
-            return -1;
+        if ((int)strlen(name) >= n) {
+            return ENAMETOOLONG;
         }
         strncpy(base, name, (size_t)n - 1);
         base[n - 1] = '\0';
@@ -814,7 +856,7 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
            char *const *dest_names, int move, FsHooks *hk)
 {
     unsigned long bytes, nfiles, ndirs, total, done, nd, nt;
-    char dest[FS_PATH_N], base[64];
+    char dest[FS_PATH_N], base[FS_PATH_N];
     int i, e, samevol, many, policy;
     const char *title;
 
@@ -868,6 +910,10 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
         }
         if (dest_names != NULL && plat_pathcasecmp(srcs[i], dest) == 0) {
             e = FS_ERR_SELF;
+            break;
+        }
+        if (!fs_valid_name(dest_dir, base)) {
+            e = FS_ERR_BADNAME;
             break;
         }
         samevol = (fs_volume_of(srcs[i]) == fs_volume_of(dest_dir));
@@ -958,10 +1004,10 @@ fs_copy_as(char *const *srcs, int nsrc, const char *dest_dir,
     return result;
 }
 
-int
-fs_rename(const char *src, const char *new_name)
+static int
+rename_impl(const char *src, const char *new_name)
 {
-    char parent[FS_PATH_N], dest[FS_PATH_N], base[64];
+    char parent[FS_PATH_N], dest[FS_PATH_N], base[FS_PATH_N];
     char hs[PLAT_PATH_N], hd[PLAT_PATH_N];
     int e, same;
 
@@ -972,18 +1018,22 @@ fs_rename(const char *src, const char *new_name)
         || strchr(new_name, ':') != NULL) {
         return FS_ERR_BADNAME;
     }
-    if (!fs_valid_83(new_name)) {
-        return FS_ERR_BADNAME;
-    }
     if (src[1] == ':' && (src[2] == '/' || src[2] == '\\') && src[3] == '\0') {
         return EINVAL;
     }
 #ifndef FINDER_INSTALL
     if (fs_zip_is_inside(src)) {
+        if (fs_parent(src, parent, sizeof(parent)) != 0
+            || !fs_valid_name(parent, new_name)) {
+            return FS_ERR_BADNAME;
+        }
         return fs_zip_rename(src, new_name);
     }
 #endif
     if (fs_parent(src, parent, (int)sizeof(parent)) != 0) {
+        return FS_ERR_BADNAME;
+    }
+    if (!fs_valid_name(parent, new_name)) {
         return FS_ERR_BADNAME;
     }
     if (fs_join(dest, (int)sizeof(dest), parent, new_name) != 0) {
@@ -1064,4 +1114,30 @@ fs_delete(char *const *srcs, int nsrc, FsHooks *hk)
     plat_log_step(started, "delete batch: %d sources, error %d (%s)",
                   nsrc, result, result != 0 ? fs_err_text(result) : "ok");
     return result;
+}
+
+int
+fs_mkdir(const char *dir, const char *name)
+{
+    unsigned long started;
+    int e;
+
+    started = plat_msec();
+    plat_log("New folder: %s / %s", dir ? dir : "(null)", name ? name : "(null)");
+    e = mkdir_impl(dir, name);
+    plat_log_step(started, "New folder: error %d (%s)", e, e ? fs_err_text(e) : "ok");
+    return e;
+}
+
+int
+fs_rename(const char *src, const char *name)
+{
+    unsigned long started;
+    int e;
+
+    started = plat_msec();
+    plat_log("Rename: %s -> %s", src ? src : "(null)", name ? name : "(null)");
+    e = rename_impl(src, name);
+    plat_log_step(started, "Rename: error %d (%s)", e, e ? fs_err_text(e) : "ok");
+    return e;
 }

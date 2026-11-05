@@ -234,11 +234,62 @@ test_log(void)
     rmdir(tmp);
 }
 
+static void
+test_dos_paths(void)
+{
+    char out[300], input[300], shortout[13];
+    int i;
+
+    expect(plat_dos_path("C:/Long filename.TXT", out, sizeof(out)) == 0
+           && strcmp(out, "C:/Long filename.TXT") == 0,
+           "DOS save path preserves Long filename.TXT");
+    expect(plat_dos_path("c:\\Long folder name\\Long image filename.PNG", out, sizeof(out)) == 0
+           && strcmp(out, "C:/Long folder name/Long image filename.PNG") == 0,
+           "DOS picture and Info paths preserve all components");
+    expect(plat_dos_path("c:/Long folder/./discard/../Long image.PNG", out, sizeof(out)) == 0
+           && strcmp(out, "C:/Long folder/Long image.PNG") == 0,
+           "DOS dot and parent normalization retains long names");
+    expect(plat_dos_path("C:/../../SHORT.TXT", out, sizeof(out)) == 0
+           && strcmp(out, "C:/SHORT.TXT") == 0, "DOS parent stays at drive root");
+    expect(plat_dos_path("C:/SHORT.TXT", out, sizeof(out)) == 0
+           && strcmp(out, "C:/SHORT.TXT") == 0, "DOS 8.3 path unchanged");
+    strcpy(input, "C:/");
+    for (i = 0; i < 40; i++) {
+        strcat(input, "a/");
+    }
+    strcat(input, "Long filename.TXT");
+    expect(plat_dos_path(input, out, sizeof(out)) == 0
+           && strcmp(input, out) == 0, "DOS paths retain more than sixteen components");
+    strcpy(input, "C:/");
+    memset(input + 3, 'x', 255);
+    input[258] = '\0';
+    expect(plat_dos_path(input, out, sizeof(out)) == 0
+           && strcmp(input, out) == 0, "DOS maximum component is not shortened");
+    input[258] = 'x'; input[259] = '\0';
+    expect(plat_dos_path(input, out, sizeof(out)) == ENAMETOOLONG,
+           "DOS overlong component is rejected");
+    strcpy(input, "C:/a/");
+    memset(input + 5, 'x', 254);
+    input[259] = '\0';
+    expect(plat_dos_path(input, out, sizeof(out)) == 0
+           && strcmp(input, out) == 0, "DOS 259-character joined path fits");
+    input[259] = 'x'; input[260] = '\0';
+    expect(plat_dos_path(input, out, sizeof(out)) == ENAMETOOLONG,
+           "DOS 260-character path rejected even with large caller buffer");
+    strcpy(shortout, "unchanged");
+    expect(plat_dos_path("C:/Long filename.TXT", shortout, sizeof(shortout)) == ENAMETOOLONG
+           && strcmp(shortout, "unchanged") == 0, "DOS small output buffer fails without truncated path");
+    expect(plat_dos_path(NULL, out, sizeof(out)) == PLAT_ERR_SANDBOX
+           && plat_dos_path("/no-drive", out, sizeof(out)) == PLAT_ERR_SANDBOX,
+           "DOS malformed path rejected");
+}
+
 int
 main(void)
 {
     test_log();
     test_dos_version();
+    test_dos_paths();
     test_cpu_label();
     test_cpu_name();
     test_bios_ram();

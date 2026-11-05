@@ -31,7 +31,7 @@ int zipio_probe(const char *host, int *encrypted);
 int zipio_password_ok(const char *host, const char *password);
 
 typedef struct ZipioEnt {
-    char name[32];
+    char name[256];
     unsigned long size;
     int is_dir;
     /* DOS stamp of this entry. 0 when the row is only an implied folder. */

@@ -28,16 +28,17 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 
 - `make test-fs` — filesystem. No MGRX and no `plat_clip.c`. Sandbox is a new `/tmp/finder-fstest-*`
 - `make test-zip` — list, copy, password, compression method
+- `make test-zip-lfn` — native DJGPP writable folders and LFN ZIP extraction in headless Flatpak `com.dosbox_x.DOSBox-X`; isolated guest under `build/zip-lfn-test-*`
 - `make test-install` — hard-disk copy rules, no graphics
 - `make test-editor` — wrap, caret, word motion (`src/editor/buffer.c` only)
 - `make test-settings` — settings geometry/focus, keyboard timing, INI round trips, and test field
 - `make test-picture` — codecs, compiled `-std=gnu11`, fixture `docs/references/formats/example.pcd`
 - `make test-picture-info` — source metadata cache, archive spill cleanup, Info command, and diagnostics without graphics
 - `make test-damage` — dirty rectangles
-- `make test-plat` — DOS version and CPU label formatting
+- `make test-plat` — DOS path normalization and limits, DOS version, and CPU label formatting
 - `make test-kbd` — INT 15h hook. Needs the DJGPP tools and Flatpak `io.github.dosbox-staging`. The guest directory is `build/kbd-test` (Flatpak cannot see `/tmp`)
 
-`make test-fs` expects `C:/WELCOME.TXT` inside that temp sandbox. `plat_init_ex` only writes `C.VOL`. These three checks fail: `WELCOME.TXT exists`, `seeded WELCOME.TXT`, `list desktop seed`. The copy under the repo `dosroot/C` is a different tree.
+`make test-fs` seeds `C:/WELCOME.TXT` explicitly in its fresh temporary sandbox; the build fixture under the repo `dosroot/C` is a different tree. Its linker wrapper also tests destination-specific 8.3 fallback and volume name limits.
 
 Drive Finder or the UI gallery only when the user asks. Use `make test-*` to check a code change.
 
@@ -82,7 +83,7 @@ Linux file ops use logical paths such as `C:/DESKTOP/NOTE.TXT`. `plat_host_path`
 
 `A:` and `B:` are floppies. An empty `dosroot/<letter>.CD` next to `<letter>.VOL` marks a CD-ROM on Linux. `plat_disk_space` and `plat_volume_label` return empty for floppy and CD-ROM and do not touch the disc. `plat_media_space` and `plat_media_label` read the disc. On DOS an empty drive can hang or raise Abort/Retry.
 
-New names go through `fs_valid_83`. Name fields hold 12 characters (`UI_FIELD_N` is 13). Path buffers are 260. A `.ZIP` file is a folder through `src/fs/zipfs.c`. Copying the archive file itself is an ordinary file copy.
+New names go through `fs_valid_name(dir, name)`: DOS probes `_use_lfn(path)` per volume; Linux enables LFN. Without LFN, require `fs_valid_83`. Finder name fields hold 255 bytes and scroll; installer fields remain 12 characters. Logical/DOS path buffers are 260 bytes; Linux host buffers include the sandbox prefix and hold 4096. A `.ZIP` file is a folder through `src/fs/zipfs.c`. Copying the archive file itself is an ordinary file copy.
 
 On DOS, `FindNext` is one global search. `dir_names_load` in `src/fs/ops.c` reads every name and closes the directory before creating or deleting children. An open search makes a large copy return success with later names missing. `copy_file` opens both sides with `O_BINARY` so a Ctrl-Z byte is kept.
 

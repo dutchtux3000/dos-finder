@@ -1708,7 +1708,7 @@ focus_event(UiWindow *w, GrEvent *ev)
                     plat_beep();
                     foc_set("name rejected");
                 } else {
-                    sprintf(buf, "name -> %s", g_name_text);
+                    snprintf(buf, sizeof(buf), "name -> %.12s", g_name_text);
                     foc_set(buf);
                 }
                 return 1;

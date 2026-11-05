@@ -46,7 +46,7 @@ typedef struct {
     int over;
     const UiIcon *icon;
     char path[FS_PATH_N];
-    char name[64];
+    char name[FS_NAME_N];
     char kind[24];
     char size_line[96];
     char where[FS_PATH_N];

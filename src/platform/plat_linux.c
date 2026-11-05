@@ -344,7 +344,7 @@ plat_host_path(const char *logical, char *host, int n)
     char letter;
     const char *p;
     char accum[PLAT_PATH_N];
-    char comp[64];
+    char comp[256];
     int ci, alen;
     struct stat st;
 
@@ -375,9 +375,10 @@ plat_host_path(const char *logical, char *host, int n)
     while (*p) {
         ci = 0;
         while (*p && *p != '/' && *p != '\\') {
-            if (ci < (int)sizeof(comp) - 1) {
-                comp[ci++] = *p;
+            if (ci >= (int)sizeof(comp) - 1) {
+                return ENAMETOOLONG;
             }
+            comp[ci++] = *p;
             p++;
         }
         if (*p == '/' || *p == '\\') {
@@ -843,4 +844,13 @@ plat_local_now(int *year, int *mon, int *day,
         }
     }
     return 0;
+}
+
+int
+plat_name_limits(const char *logical, int *component, int *path)
+{
+    (void)logical;
+    *component = 255;
+    *path = 260;
+    return 1;
 }

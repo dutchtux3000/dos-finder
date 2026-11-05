@@ -275,7 +275,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
-        test-install test-editor test-picture test-picture-info test-damage test-zip test-kbd test-settings \
+        test-install test-editor test-picture test-picture-info test-damage test-zip test-zip-lfn test-kbd test-settings \
         test-plat test-progress test-menu test-calc test-session \
         fix-icons \
         install install-dos \
@@ -509,7 +509,7 @@ run-dosbox: dos
 	$(ROOT)/scripts/run-dosbox.sh $(ARGS)
 
 test-fs: bin $(WELCOME_C) $(WELCOME_DESK) $(ZIP_LINUX_OBJS)
-	$(CC) $(CFLAGS) -o $(ROOT)/bin/fs_test $(FS_TEST_SRCS) $(ZIP_LINUX_OBJS)
+	$(CC) $(CFLAGS) -Wl,--wrap=plat_name_limits,--wrap=plat_host_path -o $(ROOT)/bin/fs_test $(FS_TEST_SRCS) $(ZIP_LINUX_OBJS)
 	$(ROOT)/bin/fs_test
 
 test-install: bin $(ZIP_LINUX_OBJS) $(MGRX_X11_LIB) $(INSTALL_ICON_H) $(LICENSE_H) $(INSTALL_LINUX_OBJS)
@@ -589,6 +589,15 @@ test-picture: bin $(TIFF_LINUX_A)
 		$(TIFF_LINUX_A) -lm
 	$(ROOT)/bin/picture_test
 
+ZIP_LFN_DOS_OBJS := $(addprefix $(ROOT)/build/dos/, \
+    fs/error.o fs/path.o fs/volume.o fs/folder.o fs/ops.o fs/zipfs.o \
+    platform/plat_common.o platform/plat_dos.o platform/kbd_dos.o) $(ZIP_DOS_OBJS)
+
+test-zip-lfn: bin $(ZIP_LFN_DOS_OBJS)
+	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/ziplfn.exe \
+		$(ROOT)/tests/zip_lfn_dos_test.c $(ZIP_LFN_DOS_OBJS) -lm
+	$(ROOT)/scripts/run-zip-lfn-test.sh
+
 test-picture-info: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/picture_info_test \
@@ -616,7 +625,7 @@ clean:
 	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
-		$(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test \
+		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test
 	rm -f $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE

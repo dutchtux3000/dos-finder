@@ -91,7 +91,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 7. **Keyboard mapping.** **Ctrl = Command** (⌘). **Alt** alone opens the menu bar (first menu, no row highlighted; Left/Right move between menus and clear the highlight; Up/Down highlight an item that can run; Home/End jump to those ends; Enter invokes; Esc dismisses). Shift is shift-click / menu-bar equivalents. Rationale: PC keyboards have no Command key; Ctrl is the DOS/Windows muscle-memory analog. Alt-for-menus is the PC standard and does not collide with Ctrl-letter commands.
 
-8. **Filenames.** Display whatever the directory entry name is (8.3 on plain FAT; LFN when DJGPP `_USE_LFN` is true). **Creates always emit 8.3 only** — New Folder asks for the name and creates that folder; Save default `UNTITLED.TXT`; Duplicate is `NAME.001` (see New Folder / Duplicate algorithm). There is **no** “Empty Folder” LFN mkdir. Linux sandbox still creates those 8.3 names so a later DOS boot sees them. Rationale: a create must be a legal 8.3 name; v1 must run on plain FAT12/FAT16.
+8. **Filenames.** Probe the destination path with DJGPP `_use_lfn(path)`, not the global `_USE_LFN` macro. With LFN support (Windows 9x DOS or DOSLFN), list and operate on the complete component, and accept long names in New Folder, Rename, and Save. The Linux sandbox uses this same policy. Without it, creates and renames must pass `fs_valid_83`. `FINDER.EXE`, `CWSDPMI.EXE`, `FINDER.INI`, `DESKTOP`, `WELCOME.TXT`, and the installer folder field stay 8.3. Volume labels remain 11 characters. LFN names reject empty names, `.`/`..`, control characters, `\ / : * ? " < > |`, and a final space or dot. Respect the volume component/path limits and the internal 259-character path limit. DOS names use the active code page. Long name fields scroll within the existing dialog. Icon captions keep two short lines with an ellipsis on overflow; list names clip to their column. Duplicate keeps the full stem and extension (`Read me (1).txt`) when LFN is enabled, shortening the stem only to fit the limits, and keeps `NAME.001` otherwise.
 
 9. **Linux file-ops sandbox.** All Linux-build filesystem operations are rooted at `dosroot/` (repo-relative, gitignored contents except a committed fixture). Volume `C:` → `dosroot/C/`, `D:` → `dosroot/D/`. **Linux `dosroot/C` is DOS `C:\`** (same fixture tree under DOSBox). `plat_init` `realpath`s the sandbox root **once** into a stored `sandbox_root` (absolute); every later path is `realpath`’d and must remain a prefix of that stored root (`next char` `/` or `'\0'`). Relative `./dosroot` after a `chdir` must not be re-joined. There is **no** access to `$HOME` or `/` in v1. Rationale: a file manager that can copy/delete is a loaded gun on a Unix host.
 
@@ -566,10 +566,10 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_DESK_RIGHT` | 24 | right inset so icon labels (e.g. `C: (MS-DOS)`) are not clipped |
 | `UI_DESK_GAP` | 8 | vertical gap between desktop icon cells |
 | `UI_SHADOW` | 2 | pulldown and dialog drop shadow: black copy offset +2x+2y, drawn first |
-| `UI_DIALOG_FRAME` | 3 | modal: black, white, black (double-line look) |
+| `UI_DIALOG_FRAME` | 5 | modal: 1 px black outer line, 2 px white gap, 2 px black inner line |
 | `UI_BTN_H` | 20 | |
 | `UI_BTN_W` | 62 | Cancel/OK typical |
-| `UI_DEFAULT_RING` | 3 | extra black outline around default button (rounded rect) |
+| `UI_DEFAULT_RING` | 4 | 3 px rounded default-button ring + 1 px white gap |
 | `UI_MENU_ITEM_H` | 16 | |
 | `UI_MENU_SEP_H` | 6 | |
 | `UI_MENU_MIN_W` | 160 | File menu in the screenshot is ~160–180 |
@@ -659,7 +659,7 @@ Blit plots each opaque pixel. Selection remaps every EGA color to its complement
 
 Original art, not Apple `ICN#`: folder, executable (`program.png`, a program window; `.EXE` / `.COM` / `.BAT`), document (`document.png` for editable text: `.TXT`, `.MD`, `.C`, `.H`), plain file (`file.png` for every other file), picture (`image.png` for `.BMP`, `.PCX`, `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.TGA`, `.PCD`, `.TIF`, `.TIFF`, `.PIC`), zip archive (`zip.png` for `.ZIP`), hard disk (`disk.png`), floppy (`floppy.png`), CD-ROM drive (`cdrom.png`), trash, alert (`alert.png`, the question mark on Confirm and Prompt), information (`info.png`), error (`error.png`), and the DF program icon (`finder.png`).
 
-Desktop layout (`Desktop.png` homage, live contents): a **right column**, top to bottom: present volume icons, then `DESKTOP` folder items (folders first, then name), Trash at the **bottom** of the rightmost column (Trash y is `UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`). Overflow wraps to a new column to the left. Labels centered under icons, black text, directory-entry names (8.3).
+Desktop layout (`Desktop.png` homage, live contents): a **right column**, top to bottom: present volume icons, then `DESKTOP` folder items (folders first, then name), Trash at the **bottom** of the rightmost column (Trash y is `UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`). Overflow wraps to a new column to the left. Labels centered under icons, black text, complete directory-entry names (8.3 or LFN).
 
 On DOS, each present letter is a volume icon captioned from the FAT volume label (`C: (MS-DOS)`). The picture follows the drive: `A:` and `B:` are floppies, MSCDEX letters are CD-ROM drives, everything else is a hard disk. On Linux, every `dosroot/A`…`Z` directory that exists; `A:` and `B:` are floppies, and a `dosroot/D.CD` file (next to `D.VOL`) marks that letter as a CD-ROM. Labels come from `dosroot/C.VOL` (seeded `MS-DOS`). First-run seed: `C:/DESKTOP/WELCOME.TXT` copied from the install dir. System Tools is `C:\SYSTOOLS` (open from the volume window, not a pinned desktop icon).
 
@@ -674,10 +674,10 @@ On DOS, each present letter is a volume icon captioned from the FAT volume label
 #define UI_MAX_ITEMS            24
 #define UI_MAX_DESK_ICONS       32   /* desktop layer only; folder icons live on FolderModel */
 #define UI_MAX_MODALS           4
-#define UI_TITLE_N              64
+#define UI_TITLE_N              260
 #define UI_PATH_N               260
 #define UI_MSG_N                240
-#define UI_FIELD_N              13   /* 8.3 + NUL */
+#define UI_FIELD_N              256  /* Finder component + NUL; installer uses 13 */
 
 typedef enum {
     UI_WK_DESKTOP = 0,
@@ -753,7 +753,7 @@ typedef struct {
 typedef struct {
     int x, y;                /* icon top-left */
     const UiIcon *icon;
-    char label[32];
+    char label[256];
     int selected;
     int volume;              /* 0=none, 'C' etc */
     char path[UI_PATH_N];
@@ -781,7 +781,7 @@ typedef struct {
 
 typedef struct {
     int x, y, w, h;
-    char text[64];           /* 8.3 field uses 13 */
+    char text[64];           /* legacy/plain field storage */
     int caret;
     int sel_a, sel_b;
     int focused;
@@ -897,7 +897,7 @@ All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, 
 
 1. **Alert** (`Alert Dialog.png`): `UI_DIALOG_W` × `UI_DIALOG_H_ALERT`. Left `UI_DIALOG_ICON` at (`UI_DIALOG_ICON_X`, 24). Message at (`UI_DIALOG_TEXT_X`, `UI_DIALOG_TEXT_Y`), wrap at inner width − text_x − 16. One default **OK** (`UI_BTN_W` × `UI_BTN_H`) bottom-right, rounded + default ring. Enter/Return = OK. `UiDialog.btn_left` empty, `btn_right="OK"`. Information (`ui_alert`) draws `info.png`. A failure (`ui_error`) draws `error.png`. Confirm and Prompt keep `alert.png`.
 2. **Confirm** (`Confirm Dialog.png`): same frame, `UI_DIALOG_H_CONFIRM`. Two buttons: **Cancel left**, default action **right** (Delete / Replace / Initialize-lookalike). The ring starts on the right button. Tab, Right, and Down move it to the next button; Left, Up, and Shift+Tab move to the previous; the row wraps. Return uses the button that has the ring. Esc = left/Cancel. Three-button and four-button confirms use the same keys, left to right. Per-file overwrite Confirm: Esc/Cancel **aborts the entire op** (not only that file) — avoids a click storm without “Yes to all”.
-3. **Prompt** (Rename…): `UI_DIALOG_H_PROMPT`. Confirm chrome plus an 8.3 field under the message. The field starts focused and owns the keys, including the arrows. Tab focuses the field and does not walk the buttons. While the field is focused, Return accepts a valid 8.3 name on the default (right) button. Clicking a button focuses that button; the arrows then move between the buttons, and Tab returns to the field. Esc = Cancel. Empty/invalid beeps and stays open. One selected file or folder only.
+3. **Prompt** (Rename…): `UI_DIALOG_H_PROMPT`. Confirm chrome plus a scrolling name field under the message; use the destination volume’s LFN or 8.3 policy. The field starts focused and owns the keys, including the arrows. Tab focuses the field and does not walk the buttons. While the field is focused, Return accepts a valid destination name on the default (right) button. Clicking a button focuses that button; the arrows then move between the buttons, and Tab returns to the field. Esc = Cancel. Empty/invalid beeps and stays open. One selected file or folder only.
 4. **Progress** (no screenshot; System 6 copy dialog): `UI_PROGRESS_W` × `UI_PROGRESS_H`, title “Copy” / “Move” / “Delete”. Filename (truncated) under the title; line `n of m items`; determinate bar (`UI_PROGRESS_BAR_H`) fill `done/total` in black on white, 1px black frame; **Cancel** bottom-center. Pump: `GrEventRead` + `GrEventCheck` only — **`GrEventWait` has no timeout in MGRX 1.5.1**.
 
 **Calculator** (`src/app/calc.c`) is a single modeless `UI_WK_DIALOG`, opened by `CMD_CALC` / `app_calc()` from each application DF menu below About and a separator, followed by Settings. Reopening raises it. It uses the ordinary Window menu registration, close box, field with blinking end caret, and buttons drawn with `ui_draw_button`; no grow or zoom box. It is not a folder or document and is not saved among remembered windows. The gallery and installer do not include it. Input is captured before menu dispatch only for calculator keys without Ctrl or Alt; other menu shortcuts still run. Mouse buttons use `UI_TRACK_BTN`, show the pressed face while the pointer remains over the original key, and execute on release inside. Regular keys are 24×24 px. Zero spans the columns under 1 and 2; Equals spans the bottom two rows beside 3 and the decimal point. Keyboard input flashes the matching button for 100 ms, using the main loop’s timed idle wait to release it. The four operations evaluate immediately from left to right, with a replaceable pending operator. The 12-character readout uses fixed decimal notation rounded to the available places (up to ten decimal places); the accumulator keeps double precision. Division by zero and results whose integer part cannot fit beep and show Error. A new digit or decimal entry clears Error. C or Esc clears the entire state; Backspace edits the current entry without undoing an operator. Equals and Return combine a pending operation when an entry is present. There is no repeated-equals operation. The calculator has its own menu mode: File → Close, and Edit → Cut (disabled), Copy, Paste, Clear, Select All. The DF and Window menus stay. Edit commands route to `app_calc_command` before document or file operations. Copy copies the readout; Paste replaces the entry with a signed decimal number up to 12 characters, trimming surrounding whitespace and rejecting invalid text without changing the calculation. Paste preserves a pending operation. Select All highlights the readout and lets the next digit, decimal point, or Backspace replace it. Clear resets the calculation. Ctrl+W, Ctrl+Q, Ctrl+C, Ctrl+V, and Ctrl+A keep their menu shortcuts; unrelated Finder shortcuts are unavailable in calculator mode. `make test-calc` checks arithmetic, limits, errors, keyboard routing, mouse tracking, window reuse, menu placement and switching, clipboard commands, selection replacement, and keypad geometry without graphics.
@@ -909,7 +909,7 @@ All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, 
 - **Directory control (accepted visual delta vs `Open Dialog.png` path popup):** a  button `UI_PICKER_DIRBTN_W` × `UI_PICKER_DIRBTN_H` showing the folder icon + current directory **name** (not the full path). A down arrow (`gfx/glyphs/down.png`) sits on the right. Click = `chdir ..` (walk to parent). Root of a volume: beep, stay. A later PR may restore the true popup menu of ancestors.
 - Scrolling file list, row `UI_PICKER_LIST_H`. Folders use the folder icon. Editable text uses the document icon, pictures use the image icon, a `.ZIP` file uses the zip icon, and every other file uses the plain file icon. A click selects the row. A double-click on a folder opens it and leaves the dialog up. A double-click on a file opens it, or in Save fills the name. In choose-folder, the Open button confirms the folder on screen.
 - Right column buttons, top to bottom: **Eject** (always disabled), **Drive** (cycles volumes), then a gap, **Open** or **Save**, **Cancel**. The ring follows keyboard focus. While the Save name is focused, the ring stays on Save.
-- Save: label “Save this document as:” + `UiTextField` (`UI_FIELD_H`, inverted when focused, 8.3 `maxlen=12`).
+- Save: label “Save this document as:” + `UiTextField` (`UI_FIELD_H`, scrolling within the existing box, per-volume length and LFN/8.3 policy).
 - One control owns the keys. The order is the directory button, the file list, the filename field on Save, Eject, Drive, Open or Save, and Cancel, then it wraps. An empty list is skipped. Tab moves along the chain. On a button, Right and Down also move next, and Left, Up, and Shift+Tab move back. The list keeps Up, Down, Page, Home, and End. The filename field keeps Left, Right, Home, End, and Up and Down. Return runs the focused button. Return in the filename field still saves. Return on a folder in the list opens that folder and leaves the dialog up. In choose-folder, Return on Open confirms the folder on screen. A click only selects; a double-click opens. Return on a selected file in Open still opens it. Save opens on the filename field. Open and choose-folder open on the list when it has rows.
 
 ### Icon selection invert
@@ -964,9 +964,11 @@ typedef struct {
 - Size: `total = clusters * sectors_per_cluster * bytes_per_sector`. Watch `unsigned short` overflow on FAT16; use `unsigned long` intermediates. Large FAT32 volumes may saturate; clamp and show `****K` if overflow.
 - Current drive: `_dos_getdrive` / `_dos_setdrive`.
 - Listing: `opendir`/`readdir`/`closedir` (DJGPP POSIX) plus `stat`. Skip `.` and `..` in icon views (except the dialog “parent” is the popup). Optionally skip `volume label` entries (`FA_LABEL`).
-- `_USE_LFN` (DJGPP global) gates long-name display. `findfirst`/`findnext` fill `ff_name` (8.3) and LFN fields when `lfn_magic` is `"LFN32"`.
+- `_use_lfn(path)` gates LFN support for that volume. `findfirst`/`findnext` fill the full component in `ff_name`; LFN metadata is valid when `lfn_magic` is `"LFN32"`.
 
 **Linux (`plat_linux.c`):**
+
+- Logical paths stay at 260 bytes. Host-path buffers are 4096 bytes so the sandbox prefix does not shorten a valid logical path; host components are never truncated.
 
 - Volumes = subdirectories of `dosroot/` named `A`…`Z` that exist. Ships `dosroot/C` and optionally `D`; `A`/`B`/`E`… appear if those directories exist. Volume name: `dosroot/C.VOL` (seeded `MS-DOS`).
 - `total_k`/`free_k`: `statvfs` on that directory.
@@ -984,8 +986,7 @@ Desktop icons for volumes open a folder window on that volume’s root. A CD-ROM
 ```c
 #define FS_MAX_ENTRIES 2048
 typedef struct {
-    char name83[13];
-    char label[32];          /* LFN or 8.3 */
+    char label[256];         /* complete component, LFN or 8.3 */
     unsigned long size;
     unsigned attr;           /* directory bit, and the read-only bit */
     int selected;
@@ -1031,7 +1032,7 @@ Press on an icon (desktop or folder window):
    - Otherwise `UI_DROP_NONE` (no invert; release = cancel). Desktop **file** icons are not drop targets.
 5. Drop on a target that is **inside the source selection** (folder onto itself) → Alert “Cannot copy a folder into itself.”
 6. **Move vs copy** (Key Decision 21): no modifier → **move** if `src_volume == dest_volume`, else **copy**. Ctrl at drop → force copy. Dragging an entry out of a zip copies it and leaves the entry in the archive, including a drop into a different zip. A drag that stays inside that zip still moves on the same volume. File → Move To… and Edit → Cut then Paste still move an entry out. Drop on Trash → delete (Confirm), never copy. Drop on empty desktop → dest is `DESKTOP`; if every source already lives there, cancel.
-7. File → **Copy To…** / **Move To…** are the non-drag commands (Open dialog in choose-folder mode). File → **Extract** (under Open; disabled unless a `.ZIP` file is selected) creates a folder named from that zip without `.ZIP` and writes every entry into it. On a writable disk the folder is beside the zip. On a CD-ROM, or when that folder cannot be written, Extract asks for a folder first. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again. File → **Compress** (under Extract; enabled when a file or folder is selected) writes one zip named from the first selected item's 8.3 stem plus `.ZIP`. On a writable disk the zip is beside that item. On a CD-ROM, or when that folder cannot be written, Compress asks for a folder the same way. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again. The sources stay. If that zip already exists, Confirm asks Merge, Cancel, or Replace. Edit → **Cut / Copy / Paste** (Ctrl+X / Ctrl+C / Ctrl+V) remember the selected files and folders. Paste writes into the front folder, or into `DESKTOP` when the desktop is front.
+7. File → **Copy To…** / **Move To…** are the non-drag commands (Open dialog in choose-folder mode). File → **Extract** (under Open; disabled unless a `.ZIP` file is selected) creates a folder named from that zip without `.ZIP` and writes every entry into it. On a writable disk the folder is beside the zip. On a CD-ROM, or when that folder cannot be written, Extract asks for a folder first. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again. File → **Compress** (under Extract; enabled when a file or folder is selected) writes one zip named from the first selected item's full stem plus `.ZIP` (8.3 when LFN is unavailable). On a writable disk the zip is beside that item. On a CD-ROM, or when that folder cannot be written, Compress asks for a folder the same way. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again. The sources stay. If that zip already exists, Confirm asks Merge, Cancel, or Replace. Edit → **Cut / Copy / Paste** (Ctrl+X / Ctrl+C / Ctrl+V) remember the selected files and folders. Paste writes into the front folder, or into `DESKTOP` when the desktop is front.
 
 Info strip format (Files Window.png):
 
@@ -1118,15 +1119,15 @@ All ops go through `src/fs/ops.c`. They never call `system("copy …")`.
 
 | Op | Implementation | Notes |
 | --- | --- | --- |
-| New Folder | `mkdir` via `plat_mkdir` | Prompt for an 8.3 name, prefilled with `NEWFOLDR` and selected. Cancel or an empty name creates nothing. An existing name Alerts and does not pick a numbered substitute. Select the new icon. |
+| New Folder | `mkdir` via `plat_mkdir` | Prompt for a name valid on the destination volume, prefilled with `NEWFOLDR` and selected. Cancel or an empty name creates nothing. An existing name Alerts and does not pick a numbered substitute. Select the new icon. |
 | Open | see Open policy | PR11: selected folder/volume only. SFGetFile is PR13. |
 | Duplicate | same-dir copy | Algorithm below. |
-| Rename | `rename` same directory | File → Rename… (F2). One item. Prompt, 8.3. No overwrite. |
+| Rename | `rename` same directory | File → Rename… (F2). One item. Scrolling prompt, per-volume LFN/8.3 policy. No overwrite. |
 | Refresh | reload that window | View → Refresh (F5 or Ctrl+R). The front folder window, whichever path it shows, or the desktop when the desktop is front. Names that are still there stay selected. |
 | Copy | recursive | **Drag** onto a folder window / volume / folder icon, File → Copy To…, **or** Edit → Copy then Paste. |
 | Move | `rename` if same volume; else copy+delete | Drag inside one volume, File → Move To…, **or** Edit → Cut then Paste (one Paste). Dragging an entry out of a zip copies it. Move To… and Cut then Paste still move it out. A drag inside the same zip still moves. |
 | Extract | new folder named from the zip | File → Extract, under Open. Disabled unless a `.ZIP` file is selected. Folder name is the zip name without `.ZIP`. Every entry goes in that folder. The zip file stays. A writable disk writes beside the zip. A CD-ROM or other read-only folder asks for a folder first. Cancel writes nothing. A read-only choice asks again. |
-| Compress | one zip named from the first item | File → Compress, under Extract. Enabled when a file or folder is selected. The name is that item's 8.3 stem plus `.ZIP`. A file is stored under its name. A folder is stored under its name with its contents. The sources stay. An existing zip asks Merge, Cancel, or Replace. A writable disk writes beside the first item. A CD-ROM or other read-only folder asks for a folder first. Cancel writes nothing. A read-only choice asks again. |
+| Compress | one zip named from the first item | File → Compress, under Extract. Enabled when a file or folder is selected. The name is that item's full stem plus `.ZIP` (8.3 when LFN is unavailable). A file is stored under its name. A folder is stored under its name with its contents. The sources stay. An existing zip asks Merge, Cancel, or Replace. A writable disk writes beside the first item. A CD-ROM or other read-only folder asks for a folder first. Cancel writes nothing. A read-only choice asks again. |
 | Delete | recursive unlink/rmdir | Confirm first. Drag to Trash is the same op. A folder window on a removed folder, or on a folder inside it, closes through the close path so the model is released. Other folder windows stay open. Cancel closes only folders already removed. |
 
 **Conflict policy:** before overwriting an existing dest name, Confirm: `An item named "FOO.TXT" already exists. Replace it?` Buttons: Cancel (abort entire op), OK (replace this one). v1 has **no** “Yes to all”. Replacing a folder merges names and confirms per file.
@@ -1169,18 +1170,18 @@ sequenceDiagram
     end
 ```
 
-### New Folder and Duplicate naming (8.3 only)
+### New Folder and Duplicate naming
 
-**New Folder.** File → New Folder (Ctrl+N) asks with the same prompt field as Rename before `mkdir`. The field starts as `NEWFOLDR`, selected. The folder is created only after a valid 8.3 name (`fs_valid_83`). Cancel creates nothing. An empty name creates nothing. If that name already exists, Alert “An item with that name already exists.” and do not invent `NEWFOLD1`. Display label = the name as `readdir` returns it. Select the new icon. Duplicate still uses `fs_mkdir_newfolder` (`NEWFOLDR`, `NEWFOLD1`…`NEWFOL99`) for its temporary directory and does not ask.
+**New Folder.** File → New Folder (Ctrl+N) asks with the same scrolling name field as Rename before `mkdir`. The field starts as `NEWFOLDR`, selected. Validate with `fs_valid_name` for the destination volume. Cancel or an empty name creates nothing; an existing name alerts instead of inventing a name. Display the complete directory entry name and select the new icon. The internal `fs_mkdir_newfolder` helper retains `NEWFOLDR`, `NEWFOLD1`…`NEWFOL99`.
 
-**Duplicate** of `NAME.EXT` (files **and** directories), in the same parent:
+**Duplicate**, in the same parent, copies directly under the first free numbered name, comparing names without case:
 
-1. Split 8.3 into stem (≤8) and ext (≤3). Directories with no ext: stem = whole name, ext empty.
-2. Candidate `stem` + `.` + `001` (if ext was present, **replace** the extension: `README.TXT` → `README.001`). If the stem is 8 chars, keep it (`NEWFOLDR.TXT` → `NEWFOLDR.001`).
-3. If that exists, `002` … `999`. If all exist, Alert.
-4. Copy (recursive if directory) under that name.
+1. With LFN enabled, retain the full stem and extension: `Read me.txt` → `Read me (1).txt`. Shorten the stem only when necessary to fit the component and joined-path limits; preserve the extension.
+2. Without LFN, use an at-most-eight-character stem and replace the extension: `README.TXT` → `README.001`.
+3. Try copy numbers 1 through 999 (` (1)` through ` (999)` with LFN; `.001` through `.999` otherwise), skipping existing names and names reserved by the same paste operation. Alert on exhaustion or an invalid destination.
+4. Copy recursively for a directory. A failure is reported rather than silently dropping a child whose path does not fit.
 
-This is one algorithm — not a mix of `COPYOF~1` and `FILE.001`. Save As uses the user’s 8.3 field, sanitized (`A–Z0–9_!#$%&'()-@^`~`, uppercased on DOS).
+Save As uses the same destination-specific name validation and scrolling field. The default remains `UNTITLED.TXT`.
 
 ### Open policy
 
@@ -1198,7 +1199,7 @@ This is one algorithm — not a mix of `COPYOF~1` and `FILE.001`. Save As uses t
 | Picture inside a zip | Picture window. That entry is copied to a temp file whose name keeps the picture's 8.3 extension (`.JPEG` is `.JPG` and `.TIFF` is `.TIF`). The file goes in an existing temp directory (`TEMP` or `TMP`, then `\TEMP` on a hard disk, C: first). If none exists, `TEMP` is created in the install directory when that drive is a hard disk. Otherwise the file is placed in the root of C:. Close deletes the temp. The archive is not changed. Fewer than 256 colors does not extract. Opening that entry again raises the window. |
 | `.ZIP` stored inside another archive | File. It is not opened as a folder. |
 
-A `.ZIP` file opens as one directory level. The window title is the archive name, then the path inside it (`FOO.ZIP`, or `FOO.ZIP/SUB`). An entry `dir/file.txt` shows a `dir` folder even when the archive has no separate directory entry. An empty archive is an empty folder. A picture inside a zip opens in the picture window from a temp file (`~Z#####` plus the picture's 8.3 extension). That file is placed in an existing temp directory (the `TEMP` or `TMP` setting, then `\TEMP` on a hard disk, C: first). If none exists, `TEMP` is created in the install directory when that drive is a hard disk. Otherwise the file is placed in the root of C:. Closing that window deletes the temp and does not write the entry back. A screen with fewer than 256 colors alerts and does not extract. A file that is not a zip archive does not open a window. Copy, move, delete, rename, and New Folder change the archive. Each entry's DOS modification time is shown in the Date column and as Modified in Get Info. Created stays blank. A folder that appears only because a file is inside it has no date. Dragging an entry out copies it and leaves it in the archive. A drag inside the same archive still moves. File → Move To… and Edit → Cut then Paste move an entry out. File → Extract creates a folder named from the file without `.ZIP` (`GAME.ZIP` becomes `GAME`) and writes every entry into that folder. On a writable disk that folder is next to the zip. On a CD-ROM, or when that folder cannot be written, Extract asks for a folder with the choose-folder picker before it writes. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again and does not start the write. The zip file stays. An existing folder of that name is reused. An existing file of that name is refused and nothing is written. File → Compress, under Extract, writes one zip named from the first selected file or folder. The name is that item's 8.3 stem plus `.ZIP` (`NOTE.TXT` and a folder `NOTE` both become `NOTE.ZIP`). On a writable disk that zip is beside the first item. On a CD-ROM, or when that folder cannot be written, Compress asks for a folder the same way. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again and does not start the write. A file is stored under its name. A folder is stored under its name with its contents. The sources stay. If that zip file already exists, Confirm asks Merge, Cancel, or Replace. Merge adds the selection and replaces entries of the same name. Replace writes a new zip that holds only the selection. A directory of that name is left alone. A stem that is not a legal 8.3 name writes nothing. A new zip is not encrypted. Merge into an encrypted zip uses the session password and keeps that encryption. A traditional PKWARE password is asked once with the existing name prompt (`Password:`) and kept for the session. WinZip AES, and an archive or entry that does not fit a signed 32-bit seek, are refused and the file is left unchanged. Stored, deflate, PKZIP shrink (method 1), and PKZIP implode (method 6, used by many DOS-era archives) are read. Any other compression method is refused and the archive is left unchanged.
+A `.ZIP` file opens as one directory level. The window title is the archive name, then the path inside it (`FOO.ZIP`, or `FOO.ZIP/SUB`). An entry `dir/file.txt` shows a `dir` folder even when the archive has no separate directory entry. An empty archive is an empty folder. A picture inside a zip opens in the picture window from a temp file (`~Z#####` plus the picture's 8.3 extension). That file is placed in an existing temp directory (the `TEMP` or `TMP` setting, then `\TEMP` on a hard disk, C: first). If none exists, `TEMP` is created in the install directory when that drive is a hard disk. Otherwise the file is placed in the root of C:. Closing that window deletes the temp and does not write the entry back. A screen with fewer than 256 colors alerts and does not extract. A file that is not a zip archive does not open a window. Copy, move, delete, rename, and New Folder change the archive. Each entry's DOS modification time is shown in the Date column and as Modified in Get Info. Created stays blank. A folder that appears only because a file is inside it has no date. Dragging an entry out copies it and leaves it in the archive. A drag inside the same archive still moves. File → Move To… and Edit → Cut then Paste move an entry out. File → Extract creates a folder named from the file without `.ZIP` (`GAME.ZIP` becomes `GAME`) and writes every entry into that folder. On a writable disk that folder is next to the zip. On a CD-ROM, or when that folder cannot be written, Extract asks for a folder with the choose-folder picker before it writes. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again and does not start the write. The zip file stays. An existing folder of that name is reused. An existing file of that name is refused and nothing is written. File → Compress, under Extract, writes one zip named from the first selected file or folder. The name is that item's full stem plus `.ZIP` (8.3 when LFN is unavailable) (`NOTE.TXT` and a folder `NOTE` both become `NOTE.ZIP`). On a writable disk that zip is beside the first item. On a CD-ROM, or when that folder cannot be written, Compress asks for a folder the same way. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again and does not start the write. A file is stored under its name. A folder is stored under its name with its contents. The sources stay. If that zip file already exists, Confirm asks Merge, Cancel, or Replace. Merge adds the selection and replaces entries of the same name. Replace writes a new zip that holds only the selection. A directory of that name is left alone. A name the destination cannot store writes nothing. A new zip is not encrypted. Merge into an encrypted zip uses the session password and keeps that encryption. A traditional PKWARE password is asked once with the existing name prompt (`Password:`) and kept for the session. WinZip AES, and an archive or entry that does not fit a signed 32-bit seek, are refused and the file is left unchanged. Stored, deflate, PKZIP shrink (method 1), and PKZIP implode (method 6, used by many DOS-era archives) are read. Any other compression method is refused and the archive is left unchanged.
 
 ### Error mapping (`src/fs/error.c`)
 
@@ -1314,7 +1315,7 @@ live in the Desktop folder next to the program.
 - **Get Info** (Ctrl+I) shows the size, the
   dates, and the DOS attributes.
 - **Duplicate** (Ctrl+D) copies the selection.
-- **Rename** (F2) asks for a new 8.3 name.
+- **Rename** (F2) asks for a new name valid on the destination volume.
 - The Delete key deletes after you confirm.
 
 ## Edit
@@ -1360,6 +1361,10 @@ the pulldown and its inverted title remain open. Then the menu
 closes and the command runs. Disabled rows beep and close;
 separators and dismissed menus do not blink. Shortcuts run at once.
 The compact General groups fit above the footer at 448×380.
+Mouse and Keyboard use 44 px slider row spacing. Their first slider
+starts 40 px below the pane origin. The Mouse test square starts at
+156 px; the Keyboard blink slider starts at 156 px and its test field
+at 230 px. The page heights are 224 px and 260 px respectively.
 Keyboard sets repeat delay, repeat rate, and caret
 blink, with a draft-only test field. Tab and Shift+Tab
 walk the icon box, the current page, then Defaults,
@@ -1433,14 +1438,14 @@ Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 | New text file | | opens an empty untitled text document (`editor_new_untitled`) |
 | Open | Ctrl+O | implemented (selection or Open dialog if none) |
 | Extract | | under Open. Disabled unless a `.ZIP` file is selected. Creates a folder named from each selected `.ZIP` (name without `.ZIP`) and writes every entry into it. A writable disk writes beside the zip. A CD-ROM or other read-only folder asks for a folder first. Cancel writes nothing. A read-only choice asks again. The zip stays. Extra vs Mac. |
-| Compress | | under Extract. Enabled when a file or folder is selected. Writes one zip named from the first selected item's 8.3 stem plus `.ZIP`. A writable disk writes beside that item. A CD-ROM or other read-only folder asks for a folder first. Cancel writes nothing. A read-only choice asks again. Sources stay. An existing zip asks Merge, Cancel, or Replace. Extra vs Mac. |
+| Compress | | under Extract. Enabled when a file or folder is selected. Writes one zip named from the first selected item's full stem plus `.ZIP` (8.3 when LFN is unavailable). A writable disk writes beside that item. A CD-ROM or other read-only folder asks for a folder first. Cancel writes nothing. A read-only choice asks again. Sources stay. An existing zip asks Merge, Cancel, or Replace. Extra vs Mac. |
 | Print | | **disabled** |
 | Close | Ctrl+W | close front window |
 | separator | | |
 | Get Privileges | | **omitted** (not a Mac privilege model) |
 | Get Info | Ctrl+I | modeless Info window: icon, name, Kind, Size, Where, Created, Modified, and File attributes (Read only, Hidden, System, Archive) |
 | Duplicate | Ctrl+D | implemented |
-| Rename… | F2 | implemented (prompt; one item; 8.3). Extra vs Mac |
+| Rename… | F2 | implemented (scrolling prompt; one item; LFN when available). Extra vs Mac |
 | separator | | |
 | Page Setup… | | **omitted** |
 | Print Catalog… | | **omitted** |
@@ -1463,7 +1468,7 @@ Classic Finder had no Quit (it was the OS). A DOS application must quit. Put **Q
 | Clear | | Delete alias, enabled if selection |
 | Select All | Ctrl+A | implemented |
 
-The file list is not `plat_clip`. Copying files does not replace editor text, and pasting text does not create a file. A disk cannot be cut or copied: if one is selected, Cut and Copy alert and leave the list unchanged. Nothing selected, or Paste with an empty list, beeps. Paste into the folder that already holds those items duplicates them (`NAME.001`, the Duplicate rule) instead of overwriting the source. A cut pasted into that same folder leaves the items there and spends the cut. Pasting a folder into itself, or into a folder inside it, alerts “Cannot copy a folder into itself.” Enabled when the command can run: Cut and Copy when a file, folder, or disk is selected in the front folder or on the desktop; Paste when the list is non-empty and a folder or the desktop is front.
+The file list is not `plat_clip`. Copying files does not replace editor text, and pasting text does not create a file. A disk cannot be cut or copied: if one is selected, Cut and Copy alert and leave the list unchanged. Nothing selected, or Paste with an empty list, beeps. Paste into the folder that already holds those items duplicates them (`Name (1).ext` with LFN, `NAME.001` otherwise; the Duplicate rule) instead of overwriting the source. A cut pasted into that same folder leaves the items there and spends the cut. Pasting a folder into itself, or into a folder inside it, alerts “Cannot copy a folder into itself.” Enabled when the command can run: Cut and Copy when a file, folder, or disk is selected in the front folder or on the desktop; Paste when the list is non-empty and a folder or the desktop is front.
 
 ### Edit (editor frontmost) — `Text Editor Or Viewer.png` has only File + Edit
 
@@ -1509,10 +1514,10 @@ Enablement is recomputed on each menu open (`menus_update(UiMenu *m)`): e.g. Dup
 | --- | --- | --- | --- |
 | Path separator | `\` (DJGPP also accepts `/`) | `/` | Internal paths use `/`; `plat_native_path` converts for display and for libc calls |
 | Roots | `C:\`, drive letters | `dosroot/C/` | `Volume.root` is native; UI shows `C:` |
-| Case | FAT is case-insensitive, case-preserving if LFN | case-sensitive | Compare with `plat_pathcasecmp`; Linux sandbox created with upper-case 8.3 names |
-| 8.3 | real | simulated at create | `fs_make_83(name, out)` |
-| LFN | `_USE_LFN` | always “LFN” inside sandbox | Display `label`, create 8.3 |
-| mkdir | `mkdir(path, 0)` on DJGPP (mode ignored) | `mkdir(path, 0755)` | `plat_mkdir` |
+| Case | FAT is case-insensitive, case-preserving if LFN | case-sensitive | Compare with `plat_pathcasecmp`; Linux sandbox preserves complete names |
+| 8.3 | used when LFN is unavailable | installer and fixed program filenames | `fs_valid_83(name)` |
+| LFN | `_use_lfn(path)` per volume | always enabled inside sandbox | Complete `label[256]`, `fs_valid_name(dir, name)` for writes |
+| mkdir | `mkdir(path, 0755)`; mode zero can set the DOS read-only attribute | `mkdir(path, 0755)` | `plat_mkdir`; new extraction folders must be writable |
 | stat size dirs | often 0 | 4096 etc. | do not show size on folders |
 | delete readonly | may fail `EACCES`; `_chmod` / `_dos_setfileattr` to clear `FA_RDONLY` after Confirm | `chmod` | Confirm “The file is locked. Delete anyway?” |
 | move across drives | `EXDEV` | `EXDEV` if different volume letters | copy+delete |
@@ -1747,7 +1752,7 @@ Threats:
 | --- | --- | --- | --- |
 | S1 | **High** (Linux host) | Linux build deletes or overwrites host files (`rm -rf /`, copy over `~/.ssh`) | All ops rooted at `./dosroot/`; `realpath` prefix check; reject `..` and symlinks that escape; no `$HOME` mapping in v1 |
 | S2 | **High** (DOS) | Recursive delete of the wrong volume | Confirm dialog names the item; no “Erase Disk” in v1; selection required |
-| S3 | Medium | Path traversal in copy dest (`..\..\WINDOWS`) | Join + canonicalize before every op; 8.3 sanitizer strips `/`, `\`, `:`, glob chars |
+| S3 | Medium | Path traversal in copy dest (`..\..\WINDOWS`) | Join + canonicalize before every op; component validation rejects separators, colon, glob and control characters |
 | S4 | Medium | Overwrite of existing files | Confirm per name |
 | S5 | Low | Running `.EXE` from the Finder | v1 refuses to spawn |
 | S6 | Low | Progress Cancel ignored → user thinks they aborted a delete | Cancel is checked every chunk; delete is depth-first but still checks between entries |
@@ -1835,7 +1840,7 @@ Step 3 is **live `FolderModel`**.
 | --- | --- | --- | --- |
 | R1 | **High** | MGRX `makefile.dj2` is DOS-native; naive `make -f makefile.dj2` on Linux fails | Unix overlay **parses** `makefile.dj2` + `stdobjs.mak`; skip UTILP/depend.dj2 |
 | R2 | **High** | VESA-only modes; X11 4 bpp unavailable | Fallback 4→8→32 bpp; `GrSetDriver("stdvga")` **DOS only** |
-| R3 | Medium | FAT 8.3 truncates “Utilities Folder” → `UTILIT~1` ugly labels | Display LFN when `_USE_LFN`; fixture names are 8.3 (`SYSTOOLS`, `WELCOME.TXT`) |
+| R3 | Medium | FAT 8.3 truncates “Utilities Folder” → `UTILIT~1` ugly labels | Store and display LFN when `_use_lfn(path)`; fixture names are 8.3 (`SYSTOOLS`, `WELCOME.TXT`) |
 | R4 | Medium | No mouse on real DOS | `GrMouseDetect`; Alt menus; Alert once |
 | R5 | Medium | “Load error: no DPMI” on FreeDOS | Bundle `CWSDPMI.EXE`; document it |
 | R6 | Medium | `_dos_getdiskfree` on empty A: throws “insert disk” | Do not probe A:/B: at startup; use `getmntent` |
@@ -1870,7 +1875,7 @@ The only remaining placeholder:
 - GrGUI guide (not used): https://www.fgrim.com/mgrx/grguipm.htm
 - MGRX GitHub: https://github.com/malfer/mgrx — `makedefs.grx`, `copying.grx`, `makefile.x11`, `makefile.dj2`
 - DJGPP: https://www.delorie.com/djgpp/
-- DJGPP libc: `_dos_getdrive`, `_dos_setdrive`, `_dos_getdiskfree`, `findfirst`, `opendir`, `_USE_LFN`, `_go32_dpmi_remaining_physical_memory` — https://www.delorie.com/djgpp/doc/libc/
+- DJGPP libc: `_dos_getdrive`, `_dos_setdrive`, `_dos_getdiskfree`, `findfirst`, `opendir`, `_use_lfn`, `_get_volume_info`, `_go32_dpmi_remaining_physical_memory` — https://www.delorie.com/djgpp/doc/libc/
 - DJGPP FAQ 15.2 (memory accounting): https://www.delorie.com/djgpp/v2faq/faq15_2.html
 - Linux→DJGPP prebuilt: https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-linux64-gcc1220.tar.bz2 (size 80596981, MD5 `1f6e2178fc1e04713bacca256aa36439`, SHA-256 `8464f17017d6ab1b2bb2df4ed82357b5bf692e6e2b7fee37e315638f3d505f00`; unpacks `djgpp/bin/i586-pc-msdosdjgpp-gcc`)
 - Optional from-source: https://github.com/andrewwutw/build-djgpp , https://github.com/jwt27/build-gcc

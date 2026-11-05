@@ -75,6 +75,14 @@ int plat_host_path(const char *path, char *out, int n)
              path[0] == '\0' ? "FINDER.INI" : (base != NULL ? base + 1 : path));
     return 0;
 }
+static int field_lfn = 1;
+int plat_name_limits(const char *dir, int *component, int *path)
+{
+    (void)dir;
+    *component = field_lfn ? 255 : 12;
+    *path = 260;
+    return field_lfn;
+}
 void plat_beep(void) { }
 int plat_clip_get(char *out, int n) { (void)out; (void)n; return 0; }
 int plat_clip_put(const char *text, int n) { (void)text; (void)n; return 0; }
@@ -735,6 +743,50 @@ test_plain_field(void)
     assert(strlen(text) == 21);
 }
 
+static void
+test_lfn_field(void)
+{
+    UiTextField f;
+    char text[UI_FIELD_N], longname[UI_FIELD_N];
+    int i;
+
+    memset(&f, 0, sizeof(f));
+    memset(longname, 'x', 255);
+    longname[255] = '\0';
+    ui_field_name_set(text, &f, longname, 0, "C:/");
+    assert(strlen(text) == 255 && f.caret == 255 && f.maxlen == 255);
+    assert(ui_field_scroll(&f, 165) == 235);
+    ui_field_key(text, &f, GrKey_Home, 0);
+    assert(ui_field_scroll(&f, 165) == 0);
+    ui_field_key(text, &f, GrKey_End, 0);
+    assert(ui_field_scroll(&f, 165) == 235);
+    ui_field_press(text, &f, 10, 10, 10, 1000, 0);
+    assert(f.caret == 235);
+    ui_field_drag(text, &f, 90, 10);
+    assert(f.caret == 245 && f.sel_a == 235 && f.sel_b == 245);
+    ui_field_name_set(text, &f, "A long filename.txt", 1, "C:/");
+    assert(strcmp(text, "A long filename.txt") == 0 && f.sel_b == 19);
+    ui_field_key(text, &f, 'b', 0);
+    ui_field_key(text, &f, ' ', 0);
+    ui_field_key(text, &f, 'c', 0);
+    assert(strcmp(text, "b c") == 0);
+    ui_field_key(text, &f, '?', 0);
+    assert(strcmp(text, "b c") == 0);
+    ui_field_name_set(text, &f, text, 0, "C:/");
+    assert(strcmp(text, "b c") == 0); /* Directory switch can reconfigure in place. */
+    ui_field_name_set(text, &f, "", 0, "C:/");
+    for (i = 0; i < 256; i++) {
+        ui_field_key(text, &f, 'x', 0);
+    }
+    assert(strlen(text) == 255);
+    field_lfn = 0;
+    ui_field_name_set(text, &f, "SHORT.TXT", 0, "C:/");
+    assert(f.maxlen == 12 && f.name_mode == 2);
+    ui_field_key(text, &f, ' ', 0);
+    assert(strcmp(text, "SHORT.TXT") == 0);
+    field_lfn = 1;
+}
+
 int
 main(void)
 {
@@ -744,6 +796,7 @@ main(void)
     test_repeat_and_blink();
     test_pages();
     test_plain_field();
+    test_lfn_field();
     test_page_defaults();
     test_keyboard_field_shortcuts();
     test_keyboard_field_cursor();

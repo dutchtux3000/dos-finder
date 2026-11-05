@@ -8,6 +8,47 @@
 #include "fs/fs.h"
 #include "platform/plat.h"
 
+static int g_short_names;
+static int g_component_limit = 255, g_path_limit = 260;
+int __real_plat_name_limits(const char *dir, int *component, int *path);
+int __wrap_plat_name_limits(const char *dir, int *component, int *path);
+
+int
+__wrap_plat_name_limits(const char *dir, int *component, int *path)
+{
+    if (g_short_names && dir != NULL && dir[0] == 'C') {
+        *component = 12;
+        *path = 260;
+        return 0;
+    }
+    __real_plat_name_limits(dir, component, path);
+    *component = g_component_limit;
+    *path = g_path_limit;
+    return 1;
+}
+
+/* Route the LFN operation regressions through the real DOS translator
+ * before resolving them inside the Linux sandbox. */
+static int g_dos_paths;
+int __real_plat_host_path(const char *path, char *out, int n);
+int __wrap_plat_host_path(const char *path, char *out, int n);
+
+int
+__wrap_plat_host_path(const char *path, char *out, int n)
+{
+    char dospath[FS_PATH_N];
+    int e;
+
+    if (g_dos_paths) {
+        e = plat_dos_path(path, dospath, sizeof(dospath));
+        if (e != 0) {
+            return e;
+        }
+        return __real_plat_host_path(dospath, out, n);
+    }
+    return __real_plat_host_path(path, out, n);
+}
+
 static int g_fail;
 
 static int g_disc_calls;
@@ -1142,6 +1183,8 @@ main(void)
     }
 
     expect(plat_init_ex("dosroot") == 0, "plat_init_ex");
+    /* Production make seeds this file; the fresh test sandbox must do so too. */
+    write_file("C:/WELCOME.TXT", "Welcome\r\n");
     expect(fs_refresh_volumes() >= 1, "volumes");
     expect(fs_volume_letter('C') != NULL, "volume C");
     {
@@ -1334,6 +1377,151 @@ main(void)
                "list desktop after copy");
     }
 
+    {
+        char name[FS_NAME_N], other[FS_NAME_N], path[FS_PATH_N];
+        char target[FS_PATH_N], copy[FS_PATH_N], dupname[FS_NAME_N];
+        FolderEntry entries[4];
+        FolderModel *long_model;
+        char *one[1];
+        int count;
+        const char *bad[] = {"", ".", "..", "a.", "a ", "a/b", "a\\b",
+                             "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", "a\tb"};
+        int j;
+
+        g_dos_paths = 1;
+        write_file("C:/Long filename.TXT", "exact saved name");
+        expect(file_is("C:/Long filename.TXT", "exact saved name")
+               && !fs_exists("C:/Long filenam"), "DOS save writes the full filename, never its twelve-byte prefix");
+        expect(fs_mkdir("C:/", "Long filename tests") == 0, "create LFN folder with spaces");
+        memset(name, 'a', 100);
+        strcpy(name + 100, " first.txt");
+        strcpy(other, name);
+        strcpy(other + 100, " second.txt");
+        fs_join(path, sizeof(path), "C:/Long filename tests", name);
+        fs_join(target, sizeof(target), "C:/Long filename tests", other);
+        write_file(path, "full long contents");
+        write_file(target, "other");
+        count = 0;
+        expect(fs_list_dir("C:/Long filename tests", entries, 4, &count) == 0 && count == 2,
+               "list names distinct beyond 31 and 63 bytes");
+        expect((strcmp(entries[0].label, name) == 0 && strcmp(entries[1].label, other) == 0)
+               || (strcmp(entries[1].label, name) == 0 && strcmp(entries[0].label, other) == 0),
+               "listing preserves both complete names");
+        long_model = fs_model_acquire("C:/Long filename tests");
+        if (long_model != NULL) {
+            long_model->primary = 1;
+            long_model->anchor = 1;
+            strcpy(dupname, long_model->ents[1].label);
+            long_model->sort_dir = 1;
+            fs_model_sort(long_model);
+            expect(strcmp(long_model->ents[long_model->primary].label, dupname) == 0
+                   && long_model->anchor == long_model->primary, "sort keeps LFN focus and anchor");
+            fs_model_release(long_model);
+        }
+        expect(fs_rename(path, other) == EEXIST, "LFN rename detects existing full name");
+        expect(fs_duplicate_name("C:/Long filename tests", name, dupname, sizeof(dupname)) == 0
+               && strstr(dupname, " first (1).txt") != NULL, "LFN duplicate preserves stem and extension");
+        fs_join(copy, sizeof(copy), "C:/Long filename tests", dupname);
+        write_file(copy, "occupied");
+        expect(fs_duplicate_name("C:/Long filename tests", name, dupname, sizeof(dupname)) == 0
+               && strstr(dupname, " first (2).txt") != NULL, "LFN duplicate skips collisions");
+        expect(fs_mkdir("C:/", "Long copy destination") == 0, "LFN copy destination");
+        one[0] = path;
+        expect(fs_copy(one, 1, "C:/Long copy destination", 0, NULL) == 0, "copy full long name");
+        fs_join(copy, sizeof(copy), "C:/Long copy destination", name);
+        expect(fs_exists(copy), "copied long name exists");
+        expect(fs_rename(copy, other) == 0, "rename full long name");
+        fs_join(copy, sizeof(copy), "C:/Long copy destination", other);
+        one[0] = copy;
+        expect(fs_delete(one, 1, NULL) == 0 && !fs_exists(copy), "delete full long name");
+        expect(fs_copy(one, 1, "C:/", 0, NULL) != 0, "missing long source reports error");
+        one[0] = target;
+        expect(fs_copy(one, 1, "C:/Long copy destination", 1, NULL) == 0 && !fs_exists(target),
+               "move full long name");
+        for (j = 0; j < (int)(sizeof(bad) / sizeof(bad[0])); j++) {
+            expect(!fs_valid_name("C:/", bad[j]) && fs_mkdir("C:/", bad[j]) == FS_ERR_BADNAME,
+                   "reject illegal LFN component");
+        }
+        memset(name, 'b', 255);
+        name[255] = '\0';
+        expect(fs_valid_name("C:/", name), "255-byte component fits at drive root");
+        expect(fs_mkdir("C:/", name) == 0, "create maximum-length LFN on host");
+        fs_join(path, sizeof(path), "C:/", name);
+        long_model = fs_model_acquire(path);
+        expect(long_model != NULL && strcmp(long_model->title, name) == 0,
+               "folder title preserves maximum component");
+        fs_model_release(long_model);
+        expect(!fs_valid_name("C:/LONG", name), "reject joined path overflow");
+        expect(fs_duplicate_name("C:/", name, dupname, sizeof(dupname)) == 0
+               && strlen(dupname) == 255, "duplicate shortens stem only to fit limit");
+        expect(fs_duplicate_candidate("C:/", name, 10, dupname, sizeof(dupname)) == 0
+               && strlen(dupname) == 255 && strcmp(dupname + 250, " (10)") == 0,
+               "LFN duplicate accounts for two-digit suffix at component limit");
+        expect(fs_duplicate_candidate("C:/", name, 999, dupname, sizeof(dupname)) == 0
+               && strlen(dupname) == 255 && strcmp(dupname + 249, " (999)") == 0,
+               "LFN duplicate accounts for three-digit suffix at component limit");
+        expect(fs_duplicate_candidate("C:/", "Long filename.TXT", 1, dupname, sizeof(dupname)) == 0
+               && strcmp(dupname, "Long filename (1).TXT") == 0,
+               "LFN duplicate adds parenthesized number before extension");
+        expect(fs_duplicate_candidate("C:/", "Long folder name", 2, dupname, sizeof(dupname)) == 0
+               && strcmp(dupname, "Long folder name (2)") == 0,
+               "LFN duplicate without extension adds parenthesized number");
+        expect(fs_duplicate_candidate("C:/", "Long filename.TXT", 10, dupname, 10) == ENAMETOOLONG,
+               "LFN duplicate refuses a small output buffer");
+        expect(fs_valid_name("C:/", "caf\303\251.txt"), "Linux LFN validation accepts UTF-8 bytes");
+        expect(fs_mkdir("C:/", "X") == 0, "create path-limit parent");
+        memset(name, 'p', 254);
+        name[254] = '\0';
+        expect(fs_valid_name("C:/X", name) && fs_mkdir("C:/X", name) == 0,
+               "259-character joined path fits exactly");
+        name[254] = 'p';
+        name[255] = '\0';
+        expect(!fs_valid_name("C:/X", name) && fs_mkdir("C:/X", name) == FS_ERR_BADNAME,
+               "260-character joined path is rejected without truncation");
+        g_component_limit = 20;
+        expect(!fs_valid_name("C:/", name), "respect volume component limit");
+        g_component_limit = 255;
+        g_path_limit = 30;
+        expect(!fs_valid_name("C:/Long filename tests", "another long name"), "respect volume path limit");
+        g_path_limit = 260;
+        g_short_names = 1;
+        expect(!fs_valid_name("C:/", "Long name.txt") && fs_valid_name("C:/", "SHORT.TXT"),
+               "no-LFN volume retains 8.3 validation");
+        expect(fs_valid_name("D:/", "Long name.txt"), "LFN capability is per destination");
+        expect(fs_mkdir("C:/", "Long name") == FS_ERR_BADNAME, "no-LFN mkdir rejects long name");
+        expect(fs_rename("C:/NEWFOLDR", "Long name") == FS_ERR_BADNAME,
+               "no-LFN rename rejects long name before touching disk");
+        expect(fs_duplicate_name("C:/", "SHORT.TXT", dupname, sizeof(dupname)) == 0
+               && strcmp(dupname, "SHORT.001") == 0, "no-LFN duplicate keeps NAME.001");
+        g_short_names = 0;
+        {
+            char loghost[PLAT_PATH_N], logged[4096];
+            FILE *fp;
+            size_t nr;
+
+            plat_log_open("LFN.LOG");
+            expect(fs_mkdir("C:/", "Logged long folder") == 0, "logged LFN mkdir");
+            expect(fs_rename("C:/Logged long folder", "Renamed logged folder") == 0, "logged LFN rename");
+            expect(fs_rename("C:/Renamed logged folder", "bad?") == FS_ERR_BADNAME,
+                   "logging preserves failed rename");
+            plat_log_close();
+            plat_host_path("C:/LFN.LOG", loghost, sizeof(loghost));
+            fp = fopen(loghost, "rb");
+            nr = fp != NULL ? fread(logged, 1, sizeof(logged) - 1, fp) : 0;
+            logged[nr] = '\0';
+            if (fp != NULL) {
+                fclose(fp);
+            }
+            expect(strstr(logged, "New folder: C:/ / Logged long folder") != NULL
+                   && strstr(logged, "Rename: C:/Logged long folder -> Renamed logged folder") != NULL
+                   && strstr(logged, "error 1004") != NULL
+                   && strstr(logged, "error 0 (ok) (") != NULL,
+                   "LFN logs contain paths, results, numeric error and elapsed time");
+        }
+    }
+
+    g_dos_paths = 0;
+
     e = fs_mkdir_newfolder("C:/", created, (int)sizeof(created));
     expect(e == 0, "mkdir NEWFOLDR");
     expect(strcmp(created, "NEWFOLDR") == 0, "name NEWFOLDR");
@@ -1351,8 +1539,8 @@ main(void)
     expect(e == EEXIST && fs_is_dir("C:/NAMED"), "mkdir does not replace");
     e = fs_mkdir("C:/", "");
     expect(e == FS_ERR_BADNAME, "mkdir rejects empty name");
-    e = fs_mkdir("C:/", "BAD NAME");
-    expect(e == FS_ERR_BADNAME && !fs_exists("C:/BAD NAME"),
+    e = fs_mkdir("C:/", "BAD*NAME");
+    expect(e == FS_ERR_BADNAME && !fs_exists("C:/BAD*NAME"),
            "mkdir rejects invalid name");
     write_file("C:/TAKEN.TXT", "x");
     e = fs_mkdir("C:/", "TAKEN.TXT");
@@ -1362,7 +1550,7 @@ main(void)
 
     write_file("C:/A.TXT", "hello");
     e = fs_duplicate_name("C:/", "A.TXT", dup, (int)sizeof(dup));
-    expect(e == 0 && strcmp(dup, "A.001") == 0, "duplicate name A.001");
+    expect(e == 0 && strcmp(dup, "A (1).TXT") == 0, "LFN duplicate name A (1).TXT");
     {
         char *nm[1];
 
@@ -1377,7 +1565,7 @@ main(void)
                "copy-as onto the same path is refused");
         nm[0] = dup;
         e = fs_copy_as(srcs, 1, "C:/", nm, 0, NULL);
-        expect(e == 0 && fs_exists("C:/A.001") && fs_exists("C:/A.TXT"),
+        expect(e == 0 && fs_exists("C:/A (1).TXT") && fs_exists("C:/A.TXT"),
                "copy-as keeps the source and writes the new name");
         srcs[0] = "C:/NEWFOLD1";
         nm[0] = "NF.001";
@@ -1422,7 +1610,7 @@ main(void)
            "rename file A.TXT to B.TXT");
     e = fs_rename("C:/B.TXT", "NEWFOLDR");
     expect(e == EEXIST, "rename onto existing name fails");
-    e = fs_rename("C:/B.TXT", "not valid");
+    e = fs_rename("C:/B.TXT", "not?valid");
     expect(e == FS_ERR_BADNAME, "rename rejects invalid name");
     e = fs_rename("C:/NEWFOLD1", "RENAMED");
     expect(e == 0 && fs_is_dir("C:/RENAMED") && !fs_is_dir("C:/NEWFOLD1"),

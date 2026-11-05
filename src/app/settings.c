@@ -277,7 +277,7 @@ font8_w(const char *s)
 static int
 page_height(void)
 {
-    static const int heights[] = { 360, 120, 292, 300 };
+    static const int heights[] = { 360, 120, 224, 260 };
     return heights[g_page];
 }
 
@@ -303,8 +303,8 @@ set_lay(const UiWindow *w, SetLay *L)
     L->mouse_y = L->screen_y;
     L->desk_y = L->screen_y;
     L->key_x = L->gx + 60;
-    L->key_y = L->py + 48;
-    L->field_y = L->py + 270;
+    L->key_y = L->py + 40;
+    L->field_y = L->py + 230;
 
     /* Each setting occupies its own row. */
     L->res_y = L->py + 36;
@@ -314,12 +314,12 @@ set_lay(const UiWindow *w, SetLay *L)
 
     L->slow_x = L->gx + SET_IN;
     L->speed_x = L->gx + 60;
-    L->speed_y = L->py + 48;
-    L->dbl_y = L->py + 104;
+    L->speed_y = L->py + 40;
+    L->dbl_y = L->py + 84;
     L->fast_x = L->speed_x + SET_TRACK_W + 8;
     L->ms_x = L->gx + 244;
     L->test_x = L->gx + SET_IN;
-    L->test_y = L->py + 196;
+    L->test_y = L->py + 156;
 
     L->prev_x = L->gx + SET_IN;
     L->color_x = L->prev_x + SET_PREV + 12;
@@ -348,7 +348,7 @@ page_row_y(const SetLay *L, int row)
 static int
 key_slider_y(const SetLay *L, int row)
 {
-    return row == 2 ? L->py + 188 : L->key_y + row * 56;
+    return row == 2 ? L->py + 156 : L->key_y + row * 44;
 }
 
 static void
@@ -983,8 +983,8 @@ draw_settings(UiWindow *w)
 
     }
     if (g_page == PAGE_MOUSE) {
-        draw_group(L.gx, L.mouse_y, L.gw, 132, "Mouse");
-        draw_group(L.gx, L.py + 176, L.gw, 108, "Double-click test");
+        draw_group(L.gx, L.mouse_y, L.gw, 108, "Mouse");
+        draw_group(L.gx, L.py + 140, L.gw, 76, "Double-click test");
         ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.speed_y - 16,
                      "Speed", GrBlack(), GrWhite());
         ui_text_font(&GrFont_PC8x8, L.slow_x, L.speed_y + 4,
@@ -1083,9 +1083,9 @@ draw_settings(UiWindow *w)
         const int *steps;
         int n, *value, index, ky, hit;
 
-        draw_group(L.gx, L.py + 16, L.gw, 132, "Key repeat");
-        draw_group(L.gx, L.py + 164, L.gw, 72, "Blink rate");
-        draw_group(L.gx, L.py + 252, L.gw, 48, "Test");
+        draw_group(L.gx, L.py + 16, L.gw, 108, "Key repeat");
+        draw_group(L.gx, L.py + 140, L.gw, 56, "Blink rate");
+        draw_group(L.gx, L.py + 212, L.gw, 48, "Test");
         for (i = 0; i < 3; i++) {
             hit = HIT_DELAY + i;
             steps = key_steps(hit, &n, &value);

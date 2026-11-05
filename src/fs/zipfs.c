@@ -101,22 +101,14 @@ ncasecmp(const char *a, const char *b, size_t n)
     return 0;
 }
 
-/* Exact, or the 31-character label was cut and the other name starts with it. */
+/* Full components must match: a cut display label is never a path alias. */
 static int
 comp_eq(const char *a, const char *b)
 {
-    size_t na, nb, n;
+    size_t n;
 
-    na = strlen(a);
-    nb = strlen(b);
-    if (na == nb) {
-        return ncasecmp(a, b, na) == 0;
-    }
-    n = na < nb ? na : nb;
-    if (n == 31 && ncasecmp(a, b, 31) == 0) {
-        return 1;
-    }
-    return 0;
+    n = strlen(a);
+    return n == strlen(b) && ncasecmp(a, b, n) == 0;
 }
 
 static int
@@ -634,7 +626,7 @@ open_arch(const char *logical, struct Arch *a)
 int
 fs_zip_title(const char *logical, char *out, int n)
 {
-    char arch[FS_PATH_N], inner[FS_PATH_N], base[64];
+    char arch[FS_PATH_N], inner[FS_PATH_N], base[FS_PATH_N];
     int i, o, nb, ni;
 
     if (out == NULL || n < 2) {
@@ -842,10 +834,8 @@ static void
 put_ent(FolderEntry *e, const ZipioEnt *z)
 {
     memset(e, 0, sizeof(*e));
-    strncpy(e->label, z->name, 31);
-    e->label[31] = '\0';
-    strncpy(e->name83, z->name, 12);
-    e->name83[12] = '\0';
+    strncpy(e->label, z->name, sizeof(e->label) - 1);
+    e->label[sizeof(e->label) - 1] = '\0';
     if (z->is_dir) {
         e->attr = (unsigned)(e->attr | FS_ATTR_DIR);
     } else {
@@ -1125,6 +1115,9 @@ mkdir_chain(const char *logical)
     while (p[0] != '\0') {
         if (!take_comp(p, comp, (int)sizeof(comp), &rest)) {
             break;
+        }
+        if (!fs_valid_name(build, comp)) {
+            return FS_ERR_BADNAME;
         }
         if (append_comp(build, (int)sizeof(build), comp, (int)strlen(comp)) != 0) {
             return ENAMETOOLONG;
@@ -1706,9 +1699,15 @@ copy_one_file(struct Arch *from, const char *zip_entry, const char *host_src,
     struct ProgTick tick;
     char host_dst[PLAT_PATH_N], tmp_l[FS_PATH_N], tmp_h[PLAT_PATH_N];
     char src_host[PLAT_PATH_N];
+    char parent[FS_PATH_N], base[FS_NAME_N];
     unsigned long span;
     int e, st, replace, have_tmp, per_item;
 
+    if (fs_parent(dest_logical, parent, sizeof(parent)) != 0
+        || fs_basename(dest_logical, base, sizeof(base)) != 0
+        || !fs_valid_name(parent, base)) {
+        return FS_ERR_BADNAME;
+    }
     have_tmp = 0;
     st = ZIPIO_OK;
     per_item = 1;
@@ -2203,6 +2202,9 @@ dest_base_of(char *const *dest_names, int i, const char *src, char *base, int n)
             || strchr(name, ':') != NULL) {
             return FS_ERR_BADNAME;
         }
+        if ((int)strlen(name) >= n) {
+            return ENAMETOOLONG;
+        }
         strncpy(base, name, (size_t)n - 1);
         base[n - 1] = '\0';
         return 0;
@@ -2279,7 +2281,7 @@ fs_zip_copy_impl(char *const *srcs, int nsrc, const char *dest_dir,
 {
     struct CopyCtl ctl;
     unsigned long bytes, nfiles, ndirs;
-    char base[64];
+    char base[FS_PATH_N];
     const char *title;
     int i, e, opened;
 
@@ -2435,7 +2437,7 @@ archive_roots(struct Arch *a, struct Strs *tops)
 static int
 extract_dir_path(const char *archive, const char *parent, char *out, int n)
 {
-    char base[64];
+    char base[FS_PATH_N];
     char *dot;
 
     fs_basename(archive, base, (int)sizeof(base));
@@ -2444,7 +2446,7 @@ extract_dir_path(const char *archive, const char *parent, char *out, int n)
         return FS_ERR_BADNAME;
     }
     *dot = '\0';
-    if (!fs_valid_83(base)) {
+    if (!fs_valid_name(parent, base)) {
         return FS_ERR_BADNAME;
     }
     if (fs_join(out, n, parent, base) != 0) {
@@ -2457,11 +2459,16 @@ extract_dir_path(const char *archive, const char *parent, char *out, int n)
 static int
 extract_dir_make(const char *parent, const char *folder)
 {
-    char stem[16];
+    char stem[FS_NAME_N], host[PLAT_PATH_N];
     int e;
 
     if (fs_is_dir(folder)) {
-        return 0;
+        e = plat_host_path(folder, host, sizeof(host));
+        if (e != 0) {
+            return e;
+        }
+        e = plat_readonly(host);
+        return e > 0 ? EACCES : (e < 0 ? (errno ? errno : EACCES) : 0);
     }
     if (fs_exists(folder)) {
         return EEXIST;
@@ -2803,7 +2810,7 @@ fs_zip_rename(const char *src, const char *new_name)
 {
     struct Arch a, dst;
     struct Hit hit;
-    char parent[FS_PATH_N], dest[FS_PATH_N], base[64];
+    char parent[FS_PATH_N], dest[FS_PATH_N], base[FS_PATH_N];
     char tmp_l[FS_PATH_N], tmp_h[PLAT_PATH_N];
     int e, st, same;
 
@@ -2863,7 +2870,7 @@ fs_zip_rename(const char *src, const char *new_name)
 static int
 compress_name(const char *src, char *name, int n)
 {
-    char base[64];
+    char base[FS_PATH_N], parent[FS_PATH_N];
     char *dot;
     int stem;
 
@@ -2884,7 +2891,8 @@ compress_name(const char *src, char *name, int n)
     }
     memcpy(name, base, (size_t)stem);
     memcpy(name + stem, ".ZIP", 5);
-    if (!fs_valid_83(name)) {
+    if (fs_parent(src, parent, sizeof(parent)) != 0
+        || !fs_valid_name(parent, name)) {
         return FS_ERR_BADNAME;
     }
     return 0;
@@ -2894,7 +2902,7 @@ int
 fs_zip_compress_dest(const char *src, char *out, int n)
 {
     char parent[FS_PATH_N];
-    char name[16];
+    char name[FS_NAME_N];
     int e;
 
     if (src == NULL || src[0] == '\0' || out == NULL || n < 2) {
@@ -3132,7 +3140,7 @@ compress_fill(char **use, int nuse, const char *dest, FsHooks *hk,
               struct CopyCtl *ctl)
 {
     unsigned long bytes, nfiles, ndirs, started;
-    char base[64];
+    char base[FS_PATH_N];
     int i, e, opened;
 
     bytes = 0;
@@ -3298,7 +3306,7 @@ fs_zip_compress_at_impl(char *const *srcs, int nsrc, const char *dest_path,
                    int replace, FsHooks *hk)
 {
     char dest[FS_PATH_N];
-    char base[64];
+    char base[FS_PATH_N];
     char *use[64];
     struct Arch gate;
     int nuse, i, e, len;

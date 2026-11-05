@@ -1,7 +1,12 @@
 #ifndef FINDER_PLAT_H
 #define FINDER_PLAT_H
 
+#ifdef __DJGPP__
 #define PLAT_PATH_N 260
+#else
+/* Host paths include the sandbox prefix as well as a 259-byte DOS path. */
+#define PLAT_PATH_N 4096
+#endif
 #define PLAT_ERR_SANDBOX 1000
 
 int  plat_clamp_int(int v, int lo, int hi);
@@ -59,7 +64,13 @@ unsigned long plat_ah88_ram_kb(unsigned ax);
 void plat_mem_info(unsigned long *phys_k, unsigned long *used_k);
 unsigned long plat_mem_remaining(void);
 int  plat_pathcasecmp(const char *a, const char *b);
+/* Per-path filename policy. Limits include NUL for paths only. */
+int  plat_name_limits(const char *logical, int *component, int *path);
 int  plat_mkdir(const char *host);
+/* Pure DOS path normalization, also exercised by host-side tests.
+ * Retains complete components, resolves dot/parent components, and
+ * rejects output beyond the DOS 259-character path limit. */
+int  plat_dos_path(const char *logical, char *host, int n);
 int  plat_host_path(const char *logical, char *host, int n);
 const char *plat_sandbox(void);
 #define PLAT_DRIVE_HARD    0

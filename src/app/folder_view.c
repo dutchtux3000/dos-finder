@@ -290,7 +290,9 @@ draw_list_rows(UiWindow *w, FolderModel *m, int cx, int cy, int cw, int ch,
                 ui_draw_icon_lock_badge(cx + 2, yy, UI_LIST_ICON, invert);
             }
         }
+        ui_clip_push(cx + 22, yy, sx - 1, yy + UI_LIST_ROW_H - 1);
         ui_text_font(&GrFont_PC6x8, cx + 22, yy + 4, e->label, fg, bg);
+        ui_clip_pop();
         fmt_size(e, buf, (int)sizeof(buf));
         ui_text_font(&GrFont_PC6x8, sx + 4, yy + 4, buf, fg, bg);
         fmt_kind(e, kind);
@@ -973,7 +975,7 @@ app_folder_note_readonly(const char *logical, int on)
     UiState *ui;
     FolderModel *m;
     char parent[FS_PATH_N];
-    char base[32];
+    char base[FS_NAME_N];
     int i, j;
 
     if (logical == NULL || logical[0] == '\0') {
@@ -1068,7 +1070,7 @@ app_open_folder(const char *logical, int x, int y)
     FolderModel *m;
     int i, idx, zerr;
     UiWindow *w;
-    char title[64];
+    char title[FS_PATH_N];
 
     ui = ui_get();
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
@@ -1163,8 +1165,8 @@ app_refresh_folders(void)
 static void
 copy_label(char *dst, const char *src)
 {
-    strncpy(dst, src, 31);
-    dst[31] = '\0';
+    strncpy(dst, src, FS_NAME_N - 1);
+    dst[FS_NAME_N - 1] = '\0';
 }
 
 static int
@@ -1194,7 +1196,7 @@ restore_sel(FolderModel *m, const char *names, int nnames,
         m->ents[i].selected = 0;
     }
     for (s = 0; s < nnames; s++) {
-        nm = names + s * 32;
+        nm = names + s * FS_NAME_N;
         for (i = 0; i < m->n; i++) {
             if (plat_pathcasecmp(m->ents[i].label, nm) == 0) {
                 m->ents[i].selected = 1;
@@ -1264,8 +1266,8 @@ app_refresh_front(void)
     UiWindow *w;
     FolderModel *m;
     char *names;
-    char primary[32];
-    char anchor[32];
+    char primary[FS_NAME_N];
+    char anchor[FS_NAME_N];
     char desk[FS_PATH_N];
     int nsel, i, err, kept;
 
@@ -1291,7 +1293,7 @@ app_refresh_front(void)
     nsel = count_sel(m);
     names = NULL;
     if (nsel > 0) {
-        names = (char *)malloc((size_t)nsel * 32);
+        names = (char *)malloc((size_t)nsel * FS_NAME_N);
     }
     kept = 0;
     primary[0] = '\0';
@@ -1307,7 +1309,7 @@ app_refresh_front(void)
             if (!m->ents[i].selected) {
                 continue;
             }
-            copy_label(names + kept * 32, m->ents[i].label);
+            copy_label(names + kept * FS_NAME_N, m->ents[i].label);
             kept++;
         }
     }

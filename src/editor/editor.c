@@ -143,7 +143,7 @@ editor_confirm_close(UiWindow *w)
         return 1;
     }
     if (d->dirty) {
-        sprintf(msg, "Save changes to \"%s\" before closing?", d->title);
+        snprintf(msg, sizeof(msg), "Save changes to \"%s\" before closing?", d->title);
         r = ui_confirm3(msg, "Don't Save", "Cancel", "Save");
         if (r == 3 || r == 0) {
             return 0; /* cancel */
@@ -355,13 +355,13 @@ editor_save(EditorDoc *d)
 int
 editor_save_as(EditorDoc *d)
 {
-    char path[FS_PATH_N], def[16];
+    char path[FS_PATH_N], def[FS_NAME_N];
     if (d == NULL) {
         return 0;
     }
     if (d->title[0]) {
-        strncpy(def, d->title, 12);
-        def[12] = '\0';
+        strncpy(def, d->title, sizeof(def) - 1);
+        def[sizeof(def) - 1] = '\0';
     } else {
         strcpy(def, "UNTITLED.TXT");
     }
@@ -374,7 +374,7 @@ editor_save_as(EditorDoc *d)
     if (fs_exists(path)) {
         char msg[160], base[64];
         fs_basename(path, base, (int)sizeof(base));
-        sprintf(msg, "An item named \"%s\" already exists. Replace it?", base);
+        snprintf(msg, sizeof(msg), "An item named \"%s\" already exists. Replace it?", base);
         if (ui_confirm(msg, "Cancel", "OK") != 2) {
             return 0;
         }

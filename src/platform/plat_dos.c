@@ -1,5 +1,6 @@
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -324,7 +325,9 @@ plat_mem_info(unsigned long *phys_k, unsigned long *used_k)
 int
 plat_mkdir(const char *host)
 {
-    if (mkdir(host, 0) == 0) {
+    /* DJGPP applies mode through the DOS read-only attribute. Mode zero
+     * makes a new LFN extraction folder unwritable in DOSBox-X. */
+    if (mkdir(host, 0755) == 0) {
         return 0;
     }
     return errno ? errno : -1;
@@ -339,71 +342,7 @@ plat_sandbox(void)
 int
 plat_host_path(const char *logical, char *host, int n)
 {
-    char letter;
-    const char *p;
-    char parts[16][14];
-    int np, ci, i, len;
-    char comp[14];
-
-    if (logical == NULL || host == NULL || n < 4) {
-        return PLAT_ERR_SANDBOX;
-    }
-    if (!((logical[0] >= 'A' && logical[0] <= 'Z')
-          || (logical[0] >= 'a' && logical[0] <= 'z'))
-        || logical[1] != ':') {
-        return PLAT_ERR_SANDBOX;
-    }
-    letter = (char)toupper((unsigned char)logical[0]);
-    p = logical + 2;
-    if (*p == '/' || *p == '\\') {
-        p++;
-    }
-    np = 0;
-    while (*p) {
-        ci = 0;
-        while (*p && *p != '/' && *p != '\\') {
-            if (ci < 12) {
-                comp[ci++] = *p;
-            }
-            p++;
-        }
-        if (*p == '/' || *p == '\\') {
-            p++;
-        }
-        comp[ci] = '\0';
-        if (comp[0] == '\0' || (comp[0] == '.' && comp[1] == '\0')) {
-            continue;
-        }
-        if (comp[0] == '.' && comp[1] == '.' && comp[2] == '\0') {
-            if (np > 0) {
-                np--;
-            }
-            continue;
-        }
-        if (np < 16) {
-            strncpy(parts[np], comp, 13);
-            parts[np][13] = '\0';
-            np++;
-        }
-    }
-    host[0] = letter;
-    host[1] = ':';
-    host[2] = '/';
-    host[3] = '\0';
-    len = 3;
-    for (i = 0; i < np; i++) {
-        ci = (int)strlen(parts[i]);
-        if (len + ci + 1 >= n) {
-            return ENAMETOOLONG;
-        }
-        if (len > 3) {
-            host[len++] = '/';
-        }
-        memcpy(host + len, parts[i], (size_t)ci);
-        len += ci;
-        host[len] = '\0';
-    }
-    return 0;
+    return plat_dos_path(logical, host, n);
 }
 
 static int
@@ -961,4 +900,43 @@ plat_local_now(int *year, int *mon, int *day,
     (void)hund;
     return -1;
 #endif
+}
+
+int
+plat_name_limits(const char *logical, int *component, int *path)
+{
+    char host[PLAT_PATH_N];
+    int lfn, saved, c, p, error;
+    unsigned flags;
+    unsigned long started;
+    char filesystem[32];
+
+    saved = errno;
+    *component = 12;
+    *path = PLAT_PATH_N;
+    if (plat_host_path(logical, host, sizeof(host)) != 0) {
+        errno = saved;
+        return 0;
+    }
+    started = plat_msec();
+    plat_log("Filename limits query: %s", logical);
+    lfn = _use_lfn(host) != 0;
+    error = 0;
+    if (lfn) {
+        c = 255;
+        p = PLAT_PATH_N;
+        flags = _get_volume_info(host, &c, &p, filesystem);
+        if (flags & _FILESYS_UNKNOWN) {
+            error = errno;
+            lfn = 0;
+            c = 12;
+            p = PLAT_PATH_N;
+        }
+        *component = c > 0 && c < 255 ? c : 255;
+        *path = p > 0 && p < PLAT_PATH_N ? p : PLAT_PATH_N;
+    }
+    plat_log_step(started, "Filename limits: %s, LFN %d, component %d, path %d, error %d (%s)",
+                  logical, lfn, *component, *path, error, error ? strerror(error) : "ok");
+    errno = saved;
+    return lfn;
 }

@@ -24,8 +24,8 @@ Open items are listed first. Done items are under the Done heading, in the same 
         arrows, grow box overlapping both bars
       - `Menu.png` — pulldown border, 2 px shadow, inverted title, dotted
         disabled items, Command-key column
-      - `Alert Dialog.png` / `Confirm Dialog.png` — double-line frame,
-        left icon, rounded buttons, default-button ring
+      - `Alert Dialog.png` / `Confirm Dialog.png` — left icon
+        (double-line frame, rounded buttons and default-button ring are done)
       - `Open Dialog.png` / `Save dialog.png` — list + Eject/Drive/Open
         (or Save)/Cancel column, name field on Save
       - `About Dialog.png` — historical reference; shipping About is a
@@ -58,68 +58,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 - [ ] **Ancestor path popup** on the Open/Save directory control (replace
       the v1 parent-walk button accepted as a delta vs `Open Dialog.png`).
-
-- [ ] **Long filenames when DOS LFN is enabled.** Plain DOS stores
-      8.3 names only. A long name is possible when the DOS
-      long-filename API is present: a Windows 9x DOS session, or a
-      TSR such as DOSLFN on MS-DOS or FreeDOS. The DJGPP libc in
-      this tree already calls that API. `_use_lfn(path)` in
-      `<fcntl.h>` is 1 for a path on such a volume and 0 otherwise
-      (plain MS-DOS, FreeDOS with no TSR, classic DOSBox, or
-      `LFN=n` in the environment). Check the path, not the
-      `_USE_LFN` macro, so a CD-ROM without long names stays 8.3
-      while a hard disk with the driver does not.
-      `_get_volume_info` reports that volume's max component length
-      (255 on VFAT) and max path length (260). `readdir` then
-      returns the long name in `d_name` (256 bytes). `mkdir`,
-      `rename`, and `open` accept it. `FS_PATH_N`, `PLAT_PATH_N`,
-      and `UI_PATH_N` are already 260, which matches DJGPP
-      `MAXPATH`. Do not add a private INT 21h AH=71h layer.
-
-      When the probe is 0, keep today's rules: show the 8.3 name,
-      and reject a create or rename that fails `fs_valid_83`.
-      `FINDER.EXE`, `CWSDPMI.EXE`, `FINDER.INI`, `DESKTOP`, and
-      `WELCOME.TXT` stay 8.3 names so a disk with no LFN driver
-      still has them. Volume labels stay the 11-character FAT
-      label (`Volume.label`).
-
-      When the probe is 1, list, open, copy, move, delete, and
-      rename use the long name. `FolderEntry.label` is 32 bytes,
-      and `fill_dir_ents` cuts `d_name` at 31, so the rest of the
-      name is dropped and later joins use the cut text. Store the
-      whole component. `FolderModel.title` is 64, and `fs_rename`
-      compares `base[64]`. Widen those so two names that differ
-      only past the cut stay distinct. `name83` is not read after
-      it is filled. Leave the on-disk 8.3 alias to the filesystem.
-
-      New Folder, Rename, and Save accept a long name in that
-      case. The prompt and the Save field are `UI_FIELD_N` (13)
-      with `maxlen` 12 (`ui_field_set`, `fs_mkdir`, `fs_rename`).
-      Let the field hold one component and scroll it inside the
-      existing dialog. Do not widen the dialog to fit 255
-      characters. Reject an empty name, `.` and `..`, control
-      characters, and `\ / : * ? " < > |`. Reject a trailing space
-      or dot. The joined path must still fit in 259 characters
-      plus NUL. A name the volume cannot store alerts and creates
-      nothing. Letters outside the active DOS code page are out
-      of scope: DJGPP converts the UCS-2 directory entry through
-      that code page.
-
-      The Linux sandbox has no `_use_lfn`. Treat it as enabled.
-      The host directory already stores long names. Use the same
-      checks, without the code-page limit.
-
-      Duplicate (`fs_duplicate_name`) still builds `STEM.001` in
-      a 16-byte name from an 8-character stem. When LFN is on,
-      build the numbered copy from the full stem and extension,
-      unique in that folder, and still inside the path limit.
-      When LFN is off, keep `NAME.001`. `fs_mkdir_newfolder`
-      stays `NEWFOLDR` / `NEWFOLD1` / `NEWFOL%02d`.
-
-      Icon labels (`ui_draw_label`) keep two lines of 15
-      characters inside the icon cell. A longer name ellipsizes
-      on the second line. Do not grow the icon grid. List view
-      clips the name to the name column.
 
 - [ ] **Play WAV, MP3, and MIDI files.** Double-click, File → Open,
       a desktop icon, a command-line path, and a sound
@@ -528,6 +466,29 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 # Done
 
+## Visual fidelity
+
+- [x] **Alert dialog border thickness.** Match `Alert Dialog.png`:
+      1 px black outer line, 2 px white gap, and 2 px black inner line.
+      Keep the shared Confirm, Prompt, Progress, and bootup frames
+      consistent, including the installer's bootup dialog. Open, Save,
+      and choose-folder dialogs use the same border and gap.
+
+- [x] **Rounded push buttons and default-button ring.** Match the
+      normal outline in `Confirm Dialog.png` and the rounded 3 px
+      default ring with a 1 px white gap in `Alert Dialog.png`.
+      Pressed buttons keep the same rounded silhouette. Shared button
+      rendering covers Finder, the gallery, and the installer.
+
+- [x] **Square pulldown controls.** File directory and screen selectors
+      have square corners in their idle, pressed, and focused states.
+      Push buttons retain their rounded outlines and default rings.
+
+- [x] **Tighter Mouse and Keyboard settings.** Reduce slider row spacing
+      to 44 px, shorten group boxes, and bring the double-click test and
+      keyboard test field closer to their sliders. Keep labels, focus
+      borders, and hit targets clear and update page scroll extents.
+
 ## Rendering
 
 - [x] **Dirty-rect updates instead of a full-frame blit.** v1 redraws
@@ -540,6 +501,95 @@ Open items are listed first. Done items are under the Done heading, in the same 
       and pulldowns must still clip correctly.
 
 ## Features (from the v1 follow-up list)
+
+- [x] **Long filenames when DOS LFN is enabled.** Plain DOS stores
+      8.3 names only. A long name is possible when the DOS
+      long-filename API is present: a Windows 9x DOS session, or a
+      TSR such as DOSLFN on MS-DOS or FreeDOS. The DJGPP libc in
+      this tree already calls that API. `_use_lfn(path)` in
+      `<fcntl.h>` is 1 for a path on such a volume and 0 otherwise
+      (plain MS-DOS, FreeDOS with no TSR, classic DOSBox, or
+      `LFN=n` in the environment). Check the path, not the
+      `_USE_LFN` macro, so a CD-ROM without long names stays 8.3
+      while a hard disk with the driver does not.
+      `_get_volume_info` reports that volume's max component length
+      (255 on VFAT) and max path length (260). `readdir` then
+      returns the long name in `d_name` (256 bytes). `mkdir`,
+      `rename`, and `open` accept it. `FS_PATH_N`, `PLAT_PATH_N`,
+      and `UI_PATH_N` are already 260, which matches DJGPP
+      `MAXPATH`. Do not add a private INT 21h AH=71h layer.
+
+      When the probe is 0, keep today's rules: show the 8.3 name,
+      and reject a create or rename that fails `fs_valid_83`.
+      `FINDER.EXE`, `CWSDPMI.EXE`, `FINDER.INI`, `DESKTOP`, and
+      `WELCOME.TXT` stay 8.3 names so a disk with no LFN driver
+      still has them. Volume labels stay the 11-character FAT
+      label (`Volume.label`).
+
+      When the probe is 1, list, open, copy, move, delete, and
+      rename use the long name. `FolderEntry.label` is 32 bytes,
+      and `fill_dir_ents` cuts `d_name` at 31, so the rest of the
+      name is dropped and later joins use the cut text. Store the
+      whole component. `FolderModel.title` is 64, and `fs_rename`
+      compares `base[64]`. Widen those so two names that differ
+      only past the cut stay distinct. `name83` is not read after
+      it is filled. Leave the on-disk 8.3 alias to the filesystem.
+
+      New Folder, Rename, and Save accept a long name in that
+      case. The prompt and the Save field are `UI_FIELD_N` (13)
+      with `maxlen` 12 (`ui_field_set`, `fs_mkdir`, `fs_rename`).
+      Let the field hold one component and scroll it inside the
+      existing dialog. Do not widen the dialog to fit 255
+      characters. Reject an empty name, `.` and `..`, control
+      characters, and `\ / : * ? " < > |`. Reject a trailing space
+      or dot. The joined path must still fit in 259 characters
+      plus NUL. A name the volume cannot store alerts and creates
+      nothing. Letters outside the active DOS code page are out
+      of scope: DJGPP converts the UCS-2 directory entry through
+      that code page.
+
+      The Linux sandbox has no `_use_lfn`. Treat it as enabled.
+      The host directory already stores long names. Use the same
+      checks, without the code-page limit.
+
+      Duplicate (`fs_duplicate_name`) still builds `STEM.001` in
+      a 16-byte name from an 8-character stem. When LFN is on,
+      build the numbered copy as `Name (1).ext`, `Name (2).ext`,
+      retaining the full stem and extension, unique in that folder,
+      and still inside the path limit. Duplicate and same-folder
+      copy/paste share this rule only when LFN is detected.
+      When LFN is off, keep `NAME.001`. `fs_mkdir_newfolder`
+      stays `NEWFOLDR` / `NEWFOLD1` / `NEWFOL%02d`.
+
+      Icon labels (`ui_draw_label`) keep two lines of 15
+      characters inside the icon cell. A longer name ellipsizes
+      on the second line. Do not grow the icon grid. List view
+      clips the name to the name column.
+
+      Completed follow-ups: preserve full archive components and folder
+      selection names; copy Duplicate directly to its numbered destination;
+      allow the Linux host-path prefix without reducing the logical path
+      limit; log timed New Folder/Rename results. Added LFN, per-volume
+      8.3 fallback, boundary, collision, field scrolling, and logging tests;
+      seed the filesystem test’s own WELCOME.TXT fixture.
+      Corrected the DOS host-path mapper’s remaining 12-byte component
+      truncation, which broke image open/Get Info and shortened Save names.
+      DOS path translation is now shared with headless path and filesystem
+      tests, including Long filename.TXT, long image names, deep paths, and
+      exact length limits. Picture navigation retains the full name, and
+      archive lookups no longer accept a truncated component as an alias.
+      Checks: Linux/DOS Finder and installers, UI gallery, test-fs, test-zip,
+      test-settings, test-install, test-picture-info, test-plat, and test-editor pass.
+      Fixed ZIP extraction error 15 in DOSBox-X: create directories with
+      writable mode 0755 instead of mode zero, which sets Read only.
+      Existing locked extraction folders now return the permissions error;
+      their attributes are preserved. Added detailed entry/source/destination
+      failure logging and `make test-zip-lfn`, a headless native DJGPP test
+      of writable folders, long filenames, nested/empty directories, large
+      entries, and locked-folder handling. Reproduced the failure using
+      Long filename test.ZIP, then extracted every entry in DOSBox-X and
+      verified CRCs. The native regression test passes with LFN enabled.
+      A real DOSLFN TSR on bare DOS remains a manual platform check.
 
 - [x] **Install wizard, with the license before the copy.**
       `INSTALL.EXE` opens on the location window

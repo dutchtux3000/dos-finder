@@ -1,4 +1,5 @@
 #include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -567,18 +568,7 @@ clean_name(char *dst, int n, const char *src)
 static int
 comp_eq(const char *a, const char *b)
 {
-    size_t na, nb, n;
-
-    na = strlen(a);
-    nb = strlen(b);
-    if (na == nb) {
-        return strcasecmp(a, b) == 0;
-    }
-    n = na < nb ? na : nb;
-    if (n == 31 && strncasecmp(a, b, 31) == 0) {
-        return 1;
-    }
-    return 0;
+    return strcasecmp(a, b) == 0;
 }
 
 static const char *
@@ -1721,6 +1711,8 @@ sink_finish(struct Sink *s, const char *dest_host, int rc)
         return map_err(rc);
     }
     if (s->fp != NULL && fclose(s->fp) != 0) {
+        plat_log("zip extract destination close %s: error %d (%s)",
+                 dest_host, errno, strerror(errno));
         s->fp = NULL;
         unlink(dest_host);
         return ZIPIO_IO;
@@ -1748,10 +1740,13 @@ zipio_extract_tick_impl(const char *host, const char *password, const char *entr
     }
     st = zipread_open(&r, host, password);
     if (st != ZIPIO_OK) {
+        plat_log("zip extract source open %s: zip status %d error %d (%s)",
+                 host, st, errno, strerror(errno));
         return st;
     }
     st = open_named(&r, clean);
     if (st != ZIPIO_OK) {
+        plat_log("zip extract entry open %s/%s: zip status %d", host, entry, st);
         zipread_close(&r);
         return st;
     }
@@ -1762,6 +1757,8 @@ zipio_extract_tick_impl(const char *host, const char *password, const char *entr
     }
     st = entry_loc(r.z, host, &loc);
     if (st != ZIPIO_OK) {
+        plat_log("zip extract entry location %s/%s: zip status %d error %d (%s)",
+                 host, entry, st, errno, strerror(errno));
         zip_entry_close(r.z);
         zipread_close(&r);
         return st;
@@ -1783,6 +1780,8 @@ zipio_extract_tick_impl(const char *host, const char *password, const char *entr
         }
         sink.fp = fopen(dest_host, "wb");
         if (sink.fp == NULL) {
+            plat_log("zip extract destination open %s: error %d (%s)",
+                     dest_host, errno, strerror(errno));
             free(buf);
             return ZIPIO_IO;
         }
@@ -1799,11 +1798,17 @@ zipio_extract_tick_impl(const char *host, const char *password, const char *entr
     }
     sink.fp = fopen(dest_host, "wb");
     if (sink.fp == NULL) {
+        plat_log("zip extract destination open %s: error %d (%s)",
+                 dest_host, errno, strerror(errno));
         zip_entry_close(r.z);
         zipread_close(&r);
         return ZIPIO_IO;
     }
     rc = zip_entry_extract(r.z, sink_extract, &sink);
+    if (rc != 0) {
+        plat_log("zip extract decode %s/%s: library result %d (%s), sink stop %d",
+                 host, entry, rc, zip_strerror(rc), sink.stop);
+    }
     zip_entry_close(r.z);
     zipread_close(&r);
     return sink_finish(&sink, dest_host, rc);

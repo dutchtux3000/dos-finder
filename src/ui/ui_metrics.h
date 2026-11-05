@@ -42,10 +42,10 @@
 #define UI_DESK_RIGHT        24
 #define UI_DESK_GAP          8
 #define UI_SHADOW            2
-#define UI_DIALOG_FRAME      3
+#define UI_DIALOG_FRAME      5
 #define UI_BTN_H             20
 #define UI_BTN_W             62
-#define UI_DEFAULT_RING      3
+#define UI_DEFAULT_RING      4
 #define UI_MENU_ITEM_H       16
 #define UI_MENU_SEP_H        6
 #define UI_MENU_MIN_W        160

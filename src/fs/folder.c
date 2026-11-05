@@ -73,7 +73,7 @@ void
 fs_model_sort(FolderModel *m)
 {
     int i, j;
-    char anchor_name[32], primary_name[32];
+    char anchor_name[FS_NAME_N], primary_name[FS_NAME_N];
     FolderEntry tmp;
     if (m == NULL) {
         return;
@@ -232,16 +232,12 @@ store_entry_name(FolderEntry *e, const char *name)
 
     memset(e, 0, sizeof(*e));
     nl = (int)strlen(name);
-    if (nl > 31) {
-        nl = 31;
+    if (nl >= FS_NAME_N) {
+        nl = FS_NAME_N - 1;
     }
     memcpy(e->label, name, (size_t)nl);
     e->label[nl] = '\0';
-    if (nl > 12) {
-        nl = 12;
-    }
-    memcpy(e->name83, name, (size_t)nl);
-    e->name83[nl] = '\0';
+
 }
 
 #ifdef __DJGPP__
