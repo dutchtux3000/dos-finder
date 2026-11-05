@@ -83,6 +83,7 @@ static void
 test_preferences(void)
 {
     FinderPrefs p;
+    int count;
     FILE *fp;
     char path[PLAT_PATH_N];
 
@@ -90,6 +91,7 @@ test_preferences(void)
     prefs_load();
     prefs_get(&p);
     assert(p.keydelay == 250 && p.keyrate == 20 && p.blink == 500);
+    assert(p.menublink == 3);
     plat_host_path("", path, sizeof(path));
     fp = fopen(path, "w");
     assert(fp != NULL);
@@ -98,6 +100,14 @@ test_preferences(void)
     prefs_load();
     prefs_get(&p);
     assert(p.mouse == 6 && p.keydelay == 250 && p.keyrate == 20 && p.blink == 500);
+    assert(p.menublink == 3); /* Missing INI key. */
+    p.menublink = -1;
+    prefs_sanitize(&p);
+    assert(p.menublink == 0);
+    p.menublink = 99;
+    prefs_sanitize(&p);
+    assert(p.menublink == 3);
+    p.menublink = 2;
     p.keydelay = 690;
     p.keyrate = 18;
     p.blink = 275;
@@ -116,6 +126,7 @@ test_preferences(void)
     prefs_load();
     prefs_get(&p);
     assert(p.keydelay == 1000 && p.keyrate == 6 && p.blink == 800);
+    assert(p.menublink == 2);
     p.keydelay = 125;
     p.keyrate = 60;
     prefs_set(&p);
@@ -130,6 +141,14 @@ test_preferences(void)
     prefs_load();
     prefs_get(&p);
     assert(p.keydelay == 0 && p.keyrate == 0);
+    for (count = 0; count <= 3; count++) {
+        p.menublink = count;
+        prefs_set(&p);
+        assert(prefs_save() == 0);
+        prefs_load();
+        prefs_get(&p);
+        assert(p.menublink == count);
+    }
     assert(unlink(path) == 0);
     assert(rmdir(test_root) == 0);
 }
@@ -261,7 +280,7 @@ test_pages(void)
     set_lay(&w, &L);
     assert(w.x >= 0 && w.y >= UI_MENUBAR_H);
     assert(w.x + w.w <= 640 && w.y + w.h <= 480);
-    assert(w.w < 512 && w.h < 432);
+    assert(w.w == 448 && w.h == 380);
     assert(ICON_SIZE == 32);
     assert(page_row_y(&L, 4) == L.icon_y + L.icon_h - 1);
     for (i = 0; i < 4; i++) {
@@ -298,7 +317,24 @@ test_pages(void)
     assert(y + UI_BTN_H + UI_DEFAULT_RING == L.cy + L.ch - SET_IN);
     assert(L.separator_y == L.footer_y - 8);
     assert(L.icon_y - L.cy == L.separator_y - (L.icon_y + L.icon_h));
-    assert(L.live_y + 16 < y - 8);
+    assert(L.live_y + 16 < L.menu_y - 10);
+    assert(L.menu_y + 20 + UI_DEFAULT_RING < L.separator_y);
+    assert(L.ms_x + 24 < L.gx + L.gw);
+    g_page = PAGE_GENERAL;
+    assert(hit_test(&w, L.key_x + 5, L.menu_y + 5, &idx) == HIT_MENUBLINK);
+    g_focus = HIT_SCROLL;
+    focus_move(1);
+    assert(g_focus == HIT_MENUBLINK);
+    key_slider_mouse(&L, HIT_MENUBLINK, L.key_x + 5);
+    assert(g_draft.menublink == 0);
+    key_slider_mouse(&L, HIT_MENUBLINK, L.key_x + SET_TRACK_W - 6);
+    assert(g_draft.menublink == 3);
+    key_slider(HIT_MENUBLINK, 2);
+    assert(g_draft.menublink == 2);
+    key_slider(HIT_MENUBLINK, -1);
+    assert(g_draft.menublink == 0);
+    key_slider(HIT_MENUBLINK, 5);
+    assert(g_draft.menublink == 3);
     assert(L.field_y + 24 < y - 8);
     for (page = 0; page < 4; page++) {
         g_page = page;
@@ -373,6 +409,7 @@ test_page_defaults(void)
     before.keydelay = 1000;
     before.keyrate = 30;
     before.blink = 0;
+    before.menublink = 1;
     prefs_set(&before);
     for (page = 0; page < 4; page++) {
         g_page = page;
@@ -385,6 +422,7 @@ test_page_defaults(void)
             expected.seconds = defaults.seconds;
             expected.livedrag = defaults.livedrag;
             expected.livescroll = defaults.livescroll;
+            expected.menublink = defaults.menublink;
         } else if (page == PAGE_SCREEN) {
             expected.width = defaults.width;
             expected.height = defaults.height;

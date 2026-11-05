@@ -85,6 +85,7 @@ prefs_defaults(FinderPrefs *p)
     p->keydelay = PREFS_KEY_DELAY_DEFAULT;
     p->keyrate = PREFS_KEY_RATE_DEFAULT;
     p->blink = 500;
+    p->menublink = 3;
 }
 
 void
@@ -137,6 +138,12 @@ prefs_sanitize(FinderPrefs *p)
     p->keydelay = prefs_key_delays[prefs_step_index(p->keydelay, prefs_key_delays, PREFS_KEY_DELAY_N)];
     p->keyrate = prefs_key_rates[prefs_step_index(p->keyrate, prefs_key_rates, PREFS_KEY_RATE_N)];
     p->blink = prefs_blink_rates[prefs_step_index(p->blink, prefs_blink_rates, 5)];
+    if (p->menublink < 0) {
+        p->menublink = 0;
+    }
+    if (p->menublink > 3) {
+        p->menublink = 3;
+    }
     p->seconds = p->seconds ? 1 : 0;
     p->wrap = p->wrap ? 1 : 0;
     p->livedrag = p->livedrag ? 1 : 0;
@@ -253,6 +260,8 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
         p->keydelay = n;
     } else if (key_eq(key, "keyrate")) {
         p->keyrate = n;
+    } else if (key_eq(key, "menublink")) {
+        p->menublink = n;
     } else if (key_eq(key, "blink")) {
         p->blink = n;
     } else if (key_eq(key, "width")) {
@@ -377,6 +386,7 @@ prefs_save(void)
     fprintf(fp, "keydelay=%d\n", p.keydelay);
     fprintf(fp, "keyrate=%d\n", p.keyrate);
     fprintf(fp, "blink=%d\n", p.blink);
+    fprintf(fp, "menublink=%d\n", p.menublink);
     fprintf(fp, "mouse=%d\n", p.mouse);
     fprintf(fp, "dblclick=%d\n", p.dblclick_ms);
     fprintf(fp, "color=%d\n", p.color);
@@ -397,6 +407,7 @@ prefs_apply(void)
     int i;
 
     ui_keyboard_set(g_prefs.keydelay, g_prefs.keyrate, g_prefs.blink);
+    ui_menu_set_blink(g_prefs.menublink);
     i = g_prefs.mouse;
     if (i < 0 || i >= PREFS_SPEED_N) {
         i = 4;

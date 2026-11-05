@@ -430,6 +430,7 @@ void ui_menu_release(int mx, int my);
 int  ui_menu_hit_title(int mx, int my);
 void ui_menu_open(int idx);
 void ui_menu_close(void);
+void ui_menu_set_blink(int count);
 int  ui_menu_handle_key(GrEvent *ev);
 void ui_menu_pulldown_rect(int idx, int *x, int *y, int *w, int *h);
 

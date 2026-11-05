@@ -1310,7 +1310,18 @@ window. Its full-height list of 32×32 icons selects
 General, Screen, Mouse, and Keyboard; General opens
 first. The right side uses titled groups, with
 controls stacked vertically. General combines desktop,
-clock, window drag, and live scrolling controls.
+clock, window drag, live scrolling, and menu blinking controls.
+Menu blinking has Off, 1, 2, and 3 steps (default 3), stored
+as `menublink` in `FINDER.INI` and clamped to 0..3. It stays
+draft until OK or Apply; Cancel, Esc, and the close box drop it.
+Mouse release or Return on an enabled menu row paints the row
+normal for 60 ms, then inverted for 60 ms, for each blink
+(360 ms of waiting at the maximum count of 3).
+Each phase flushes the damaged row through `ui_frame` while
+the pulldown and its inverted title remain open. Then the menu
+closes and the command runs. Disabled rows beep and close;
+separators and dismissed menus do not blink. Shortcuts run at once.
+The compact General groups fit above the footer at 448×380.
 Keyboard sets repeat delay, repeat rate, and caret
 blink, with a draft-only test field. Tab and Shift+Tab
 walk the icon box, the current page, then Defaults,

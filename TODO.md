@@ -566,7 +566,7 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ### Settings window
 
-- [ ] **Blink a chosen menu item before it closes.**
+- [x] **Blink a chosen menu item before it closes.**
       Releasing the mouse on a menu row, or pressing
       Return on the highlighted row, runs `menu_invoke`
       in `src/ui/ui_menu.c`. That function closes the
@@ -577,8 +577,9 @@ Open items are listed first. Done items are under the Done heading, in the same 
       The row is already drawn inverted (`ui_draw_pulldown`
       fills it black when `menu_hilite` matches). One
       blink draws that row normal, paints the pulldown,
-      waits 100 ms, draws it inverted again, paints, and
-      waits 100 ms. Repeat that for the count. The menu
+      waits 60 ms, draws it inverted again, paints, and
+      waits 60 ms. Three blinks wait 360 ms in total.
+      Repeat that for the count. The menu
       stays open through the blinks, including the
       inverted title. Then `ui_menu_close` runs and the
       command runs, as it does now. Paint each phase
@@ -597,16 +598,15 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Return both go through `menu_invoke`, so both
       blink. The caret blink rate does not time this.
 
-      The control is on the Keyboard page, under Blink
-      rate. It is a slider like the others: Off on the
+      The control is on the General page, in the Menu
+      blinking group. It is a slider: Off on the
       left, then 1, 2, and 3. Store it in `FINDER.INI`
       as `menublink` (0, 1, 2, or 3). A missing key is
       3. `prefs_sanitize` clamps it to those four.
       OK and Apply save it. Cancel, the close box, and
       Esc drop the draft. The next chosen menu item
-      uses the saved count. If the pages are not split
-      yet, put the slider under the mouse sliders. The
-      page split moves it onto Keyboard.
+      uses the saved count. The window remains 448×380;
+      compact group spacing fits the slider above the footer.
 
 ### UI chrome
 
@@ -1510,8 +1510,8 @@ Open items are listed first. Done items are under the Done heading, in the same 
       caret, so it does not blink. The scrollbar arrow
       timings (`UI_SCROLL_ARROW_DELAY` 250 and
       `UI_SCROLL_ARROW_REPEAT` 50) stay as they are.
-      Menu blink is a separate follow-up for the
-      Keyboard page.
+      Menu blink is a separate control on the General
+      page.
 
 ### Editor
 

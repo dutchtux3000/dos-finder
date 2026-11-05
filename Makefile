@@ -273,7 +273,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-picture test-damage test-zip test-kbd test-settings \
-        test-plat test-progress \
+        test-plat test-progress test-menu \
         fix-icons \
         install install-dos \
         clean distclean
@@ -539,6 +539,12 @@ test-settings: bin
 		$(ROOT)/src/ui/ui_keyboard.c $(ROOT)/src/ui/ui_field.c \
 		$(ROOT)/src/ui/ui_window.c
 	$(ROOT)/bin/settings_test
+
+test-menu: bin
+	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o $(ROOT)/bin/menu_blink_test \
+		$(ROOT)/tests/menu_blink_test.c $(ROOT)/src/ui/ui_menu.c
+	$(ROOT)/bin/menu_blink_test
 
 test-kbd: $(KBDHOOK_H) bin
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/KBDTEST.EXE \

@@ -11,6 +11,7 @@
  * back. The slot is only as wide as the text on screen. g_clock_left is
  * the previous slot's left edge so a shorter string still erases the
  * digits it replaced, without a full frame. -1 means nothing painted yet. */
+static int g_menu_blinks = 3;
 static int g_clock_seconds;
 static int g_clock_date;
 static int g_clock_left = -1;
@@ -494,6 +495,9 @@ item_at(int mx, int my)
     iy = y + 2;
     for (i = 0; i < m->nitems; i++) {
         if (m->items[i].separator) {
+            if (my >= iy && my < iy + UI_MENU_SEP_H) {
+                return i;
+            }
             iy += UI_MENU_SEP_H;
             continue;
         }
@@ -787,14 +791,20 @@ menu_move_hilite(long k)
     menu_set_hilite(next);
 }
 
-/* Close, then run the command. A disabled row beeps and closes,
+void
+ui_menu_set_blink(int count)
+{
+    g_menu_blinks = count < 0 ? 0 : (count > 3 ? 3 : count);
+}
+
+/* Blink, close, then run the command. A disabled row beeps and closes,
  * the same as releasing the mouse on that row. */
 static void
 menu_invoke(int hit)
 {
     UiState *ui;
     UiMenu *m;
-    int cmd;
+    int cmd, i;
 
     ui = ui_get();
     if (ui->menu_open < 0 || ui->menu_open >= ui->nmenus || hit < 0) {
@@ -804,12 +814,26 @@ menu_invoke(int hit)
     if (hit >= m->nitems) {
         return;
     }
-    if (m->items[hit].disabled || m->items[hit].separator) {
+    if (m->items[hit].separator) {
+        ui_menu_close();
+        return;
+    }
+    if (m->items[hit].disabled) {
         plat_beep();
         ui_menu_close();
         return;
     }
     cmd = m->items[hit].command;
+    for (i = 0; i < g_menu_blinks; i++) {
+        ui->menu_hilite = -1;
+        inval_item(hit);
+        ui_frame();
+        GrSleep(60);
+        ui->menu_hilite = hit;
+        inval_item(hit);
+        ui_frame();
+        GrSleep(60);
+    }
     ui_menu_close();
     menus_handle_command(cmd);
 }

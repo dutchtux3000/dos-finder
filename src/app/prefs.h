@@ -43,6 +43,7 @@ typedef struct FinderPrefs {
     int keydelay;
     int keyrate;
     int blink;
+    int menublink; /* Chosen menu row blinks: 0..3, default 3. */
 } FinderPrefs;
 
 extern const int prefs_key_delays[PREFS_KEY_DELAY_N];

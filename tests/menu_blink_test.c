@@ -1,0 +1,118 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <mgrxkeys.h>
+#include "ui/finderui.h"
+#include "app/menus.h"
+#include "platform/plat.h"
+
+static UiState state;
+static int frames, waits, commands, beeps, shortcut;
+static int expected_frames;
+
+UiState *ui_get(void) { return &state; }
+int ui_text_width(const char *s) { return (int)strlen(s) * 8; }
+int ui_df_glyph_w(void) { return 8; }
+int ui_check_glyph_w(void) { return 8; }
+void ui_dismiss_popups(void) { }
+int ui_in_rect(int x, int y, int rx, int ry, int w, int h)
+{
+    return x >= rx && x < rx + w && y >= ry && y < ry + h;
+}
+void ui_invalidate(int x, int y, int w, int h)
+{
+    (void)x; (void)y;
+    assert(w > 0 && h > 0);
+    assert(h < 480);
+}
+void ui_frame(void)
+{
+    assert(state.menu_open == 0);
+    assert(state.menu_hilite == (frames % 2 == 0 ? -1 : 0));
+    assert(commands == 0 && waits == frames);
+    frames++;
+}
+void GrSleep(int msec)
+{
+    assert(msec == 60 && frames == waits + 1);
+    assert(state.menu_open == 0 && commands == 0);
+    assert((waits + 1) * msec <= 400);
+    waits++;
+}
+void plat_beep(void) { beeps++; }
+int menus_shortcut_command(int key) { (void)key; return shortcut; }
+void menus_handle_command(int cmd)
+{
+    assert(cmd == CMD_ABOUT);
+    assert(state.menu_open == -1);
+    assert(frames == expected_frames && waits == frames);
+    commands++;
+}
+
+static void
+reset_menu(int count)
+{
+    memset(&state, 0, sizeof(state));
+    state.nmenus = 1;
+    state.menu_open = 0;
+    state.menu_hilite = 0;
+    strcpy(state.menus[0].title, "File");
+    state.menus[0].nitems = 1;
+    strcpy(state.menus[0].items[0].label, "About");
+    state.menus[0].items[0].command = CMD_ABOUT;
+    frames = waits = commands = beeps = 0;
+    shortcut = CMD_NONE;
+    expected_frames = count * 2;
+    ui_menu_set_blink(count);
+}
+
+int
+main(void)
+{
+    GrEvent ev;
+    int count, mouse, x, y, w, h;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_Return;
+    for (count = 0; count <= 3; count++) {
+        for (mouse = 0; mouse <= 1; mouse++) {
+            reset_menu(count);
+            if (mouse) {
+                ui_menu_pulldown_rect(0, &x, &y, &w, &h);
+                ui_menu_release(x + 5, y + 4);
+            } else {
+                assert(ui_menu_handle_key(&ev));
+            }
+            assert(commands == 1 && beeps == 0);
+            assert(frames == count * 2 && waits == frames);
+        }
+    }
+    reset_menu(3);
+    state.menus[0].items[0].disabled = 1;
+    assert(ui_menu_handle_key(&ev));
+    assert(beeps == 1 && commands == 0 && frames == 0);
+    assert(state.menu_open == -1);
+    reset_menu(3);
+    state.menus[0].nitems = 2;
+    state.menus[0].items[1].separator = 1;
+    ui_menu_pulldown_rect(0, &x, &y, &w, &h);
+    ui_menu_release(x + 5, y + 2 + UI_MENU_ITEM_H + 1);
+    assert(state.menu_open == -1 && frames == 0 && commands == 0 && beeps == 0);
+    reset_menu(3);
+    ev.p1 = GrKey_Escape;
+    assert(ui_menu_handle_key(&ev));
+    assert(state.menu_open == -1 && frames == 0 && commands == 0);
+    reset_menu(3);
+    ui_menu_release(600, 400);
+    assert(state.menu_open == -1 && frames == 0 && commands == 0);
+    reset_menu(3);
+    state.menu_open = -1;
+    expected_frames = 0;
+    shortcut = CMD_ABOUT;
+    ev.p1 = 'a';
+    assert(ui_menu_handle_key(&ev));
+    assert(commands == 1 && frames == 0 && waits == 0);
+    puts("Menu blink: mouse, Return, counts, timing, disabled, separator, Esc, outside, shortcut passed");
+    return 0;
+}
