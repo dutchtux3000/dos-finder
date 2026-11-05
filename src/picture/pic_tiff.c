@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "picture/piccodec.h"
+#include "platform/plat.h"
 #include "tiffio.h"
 
 typedef struct {
@@ -462,18 +463,93 @@ decode_fp32(TIFF *tif, uint32_t iw, uint32_t ih, unsigned char **rgba)
     return 0;
 }
 
-int
-pic_decode_tiff(const unsigned char *data, long n, int *w, int *h,
-                unsigned char **rgba)
+/* LibTIFF returns scanlines MSB first regardless of the file's fill order.
+ * Keep black/white data packed all the way to the viewer. Most scans have
+ * byte-aligned widths and can be decoded straight into the final buffer. */
+static int
+decode_mono(TIFF *tif, uint32_t iw, uint32_t ih, uint16_t photo,
+            uint16_t orient, unsigned char **mono)
+{
+    unsigned char *out, *row, *dst;
+    unsigned long bytes, stride, i, bit, started;
+    uint32_t x, y, dx, dy;
+    int direct, flip_x, flip_y, white, rc;
+
+    bytes = ((unsigned long)iw * (unsigned long)ih + 7ul) / 8ul;
+    stride = ((unsigned long)iw + 7ul) / 8ul;
+    flip_x = orient == ORIENTATION_TOPRIGHT || orient == ORIENTATION_BOTRIGHT;
+    flip_y = orient == ORIENTATION_BOTLEFT || orient == ORIENTATION_BOTRIGHT;
+    direct = !flip_x && (iw & 7u) == 0;
+    started = plat_msec();
+    plat_log("tiff mono allocate begin bytes=%lu row_bytes=%lu", bytes,
+             direct ? 0ul : stride);
+    out = (unsigned char *)pic_block_alloc(bytes);
+    row = direct ? NULL : (unsigned char *)pic_block_alloc(stride);
+    if (out == NULL || (!direct && row == NULL)) {
+        pic_block_free(out);
+        pic_block_free(row);
+        plat_log_step(started, "tiff mono allocate result=failed");
+        pic_fail_clear();
+        return -2;
+    }
+    plat_log_step(started, "tiff mono allocate result=ok");
+    if (!direct) {
+        memset(out, 0, (size_t)bytes);
+    }
+    started = plat_msec();
+    plat_log("tiff mono decode begin direct=%d", direct);
+    rc = 0;
+    for (y = 0; y < ih; y++) {
+        dy = flip_y ? ih - 1u - y : y;
+        dst = direct ? out + (unsigned long)dy * stride : row;
+        if (TIFFReadScanline(tif, dst, y, 0) != 1) {
+            rc = tiff_why("The TIFF data is damaged.");
+            break;
+        }
+        if (!direct) {
+            for (x = 0; x < iw; x++) {
+                white = (row[x >> 3] >> (7u - (x & 7u))) & 1u;
+                if (photo == PHOTOMETRIC_MINISWHITE) {
+                    white = !white;
+                }
+                if (white) {
+                    dx = flip_x ? iw - 1u - x : x;
+                    bit = (unsigned long)dy * (unsigned long)iw + dx;
+                    out[bit >> 3] |= (unsigned char)(0x80u >> (bit & 7ul));
+                }
+            }
+        }
+    }
+    if (rc == 0 && direct && photo == PHOTOMETRIC_MINISWHITE) {
+        for (i = 0; i < bytes; i++) {
+            out[i] ^= 255u;
+        }
+    }
+    pic_block_free(row);
+    plat_log_step(started, "tiff mono decode result=%d bytes=%lu", rc, bytes);
+    if (rc != 0) {
+        pic_block_free(out);
+        return rc;
+    }
+    *mono = out;
+    return 0;
+}
+
+static int
+decode_tiff(const unsigned char *data, long n, int *w, int *h,
+                unsigned char **rgba, unsigned char **mono)
 {
     TiffMem mem;
     TIFF *tif;
     uint32_t iw, ih, npx, i, px;
-    unsigned long bytes;
+    unsigned long bytes, started;
     uint32_t *raster;
     unsigned char *out, a;
     const char *why;
     int rc;
+    uint16_t compression, bps, spp, photo, orient, sample_format, nextra;
+    const uint16_t *extra;
+    uint32_t rows;
 
     if (data == NULL || w == NULL || h == NULL || rgba == NULL) {
         pic_fail_set("The picture data could not be read.");
@@ -490,10 +566,13 @@ pic_decode_tiff(const unsigned char *data, long n, int *w, int *h,
     mem.p = data;
     mem.n = (toff_t)n;
     mem.off = 0;
+    started = plat_msec();
+    plat_log("tiff header begin bytes=%ld", n);
     tif = TIFFClientOpen("picture", "r", (thandle_t)&mem,
                           mem_read, mem_write, mem_seek, mem_close, mem_size,
                           mem_map, mem_unmap);
     if (tif == NULL) {
+        plat_log_step(started, "tiff header result=failed");
         return tiff_why("It is not a TIFF file.");
     }
     iw = 0;
@@ -515,8 +594,42 @@ pic_decode_tiff(const unsigned char *data, long n, int *w, int *h,
         pic_fail_set("The picture is too large.");
         return -2;
     }
+    TIFFGetFieldDefaulted(tif, TIFFTAG_COMPRESSION, &compression);
+    TIFFGetFieldDefaulted(tif, TIFFTAG_BITSPERSAMPLE, &bps);
+    TIFFGetFieldDefaulted(tif, TIFFTAG_SAMPLESPERPIXEL, &spp);
+    TIFFGetFieldDefaulted(tif, TIFFTAG_ROWSPERSTRIP, &rows);
+    plat_log_step(started,
+                  "tiff header result=ok width=%lu height=%lu compression=%u bits=%u samples=%u tiled=%d rows_per_strip=%lu",
+                  (unsigned long)iw, (unsigned long)ih,
+                  (unsigned)compression, (unsigned)bps, (unsigned)spp,
+                  TIFFIsTiled(tif), (unsigned long)rows);
+    if (mono != NULL) {
+        photo = PHOTOMETRIC_RGB;
+        TIFFGetFieldDefaulted(tif, TIFFTAG_PHOTOMETRIC, &photo);
+        TIFFGetFieldDefaulted(tif, TIFFTAG_ORIENTATION, &orient);
+        TIFFGetFieldDefaulted(tif, TIFFTAG_SAMPLEFORMAT, &sample_format);
+        nextra = 0;
+        TIFFGetField(tif, TIFFTAG_EXTRASAMPLES, &nextra, &extra);
+        if (bps == 1 && spp == 1 && nextra == 0
+            && sample_format == SAMPLEFORMAT_UINT && !TIFFIsTiled(tif)
+            && (photo == PHOTOMETRIC_MINISWHITE || photo == PHOTOMETRIC_MINISBLACK)
+            && orient >= ORIENTATION_TOPLEFT && orient <= ORIENTATION_BOTLEFT) {
+            rc = decode_mono(tif, iw, ih, photo, orient, mono);
+            started = plat_msec();
+            TIFFClose(tif);
+            plat_log_step(started, "tiff close result=ok");
+            if (rc == 0) {
+                *w = (int)iw;
+                *h = (int)ih;
+            }
+            return rc;
+        }
+    }
     if (is_fp32(tif)) {
+        started = plat_msec();
+        plat_log("tiff float decode begin");
         rc = decode_fp32(tif, iw, ih, rgba);
+        plat_log_step(started, "tiff float decode result=%d", rc);
         TIFFClose(tif);
         if (rc == 0) {
             *w = (int)iw;
@@ -531,26 +644,35 @@ pic_decode_tiff(const unsigned char *data, long n, int *w, int *h,
         return -1;
     }
     bytes = (unsigned long)iw * (unsigned long)ih * 4ul;
+    started = plat_msec();
+    plat_log("tiff raster allocate begin bytes=%lu", bytes);
     raster = (uint32_t *)pic_block_alloc(bytes);
+    plat_log_step(started, "tiff raster allocate result=%s bytes=%lu",
+                  raster != NULL ? "ok" : "failed", bytes);
     if (raster == NULL) {
         TIFFClose(tif);
         pic_fail_clear();
         return -2;
     }
-    if (!TIFFReadRGBAImageOriented(tif, iw, ih, raster,
-                                   ORIENTATION_TOPLEFT, 1)) {
+    started = plat_msec();
+    plat_log("tiff rgba decode begin");
+    rc = TIFFReadRGBAImageOriented(tif, iw, ih, raster,
+                                   ORIENTATION_TOPLEFT, 1);
+    plat_log_step(started, "tiff rgba decode result=%s", rc ? "ok" : "failed");
+    if (!rc) {
         pic_block_free(raster);
         TIFFClose(tif);
         return tiff_why("The TIFF data is damaged.");
     }
+    started = plat_msec();
     TIFFClose(tif);
-    out = (unsigned char *)pic_block_alloc(bytes);
-    if (out == NULL) {
-        pic_block_free(raster);
-        pic_fail_clear();
-        return -2;
-    }
+    plat_log_step(started, "tiff close result=ok");
+    /* Read each packed word before replacing its bytes. This works on
+     * either byte order and avoids a second full-size RGBA allocation. */
+    out = (unsigned char *)raster;
     npx = iw * ih;
+    started = plat_msec();
+    plat_log("tiff normalize begin pixels=%lu", (unsigned long)npx);
     for (i = 0; i < npx; i++) {
         px = raster[i];
         a = (unsigned char)TIFFGetA(px);
@@ -559,9 +681,38 @@ pic_decode_tiff(const unsigned char *data, long n, int *w, int *h,
         out[i * 4 + 2] = straight(TIFFGetB(px), a);
         out[i * 4 + 3] = a;
     }
-    pic_block_free(raster);
+    plat_log_step(started, "tiff normalize result=ok");
     *w = (int)iw;
     *h = (int)ih;
     *rgba = out;
     return 0;
+}
+
+static int
+decode_and_log(const unsigned char *data, long n, int *w, int *h,
+                unsigned char **rgba, unsigned char **mono)
+{
+    unsigned long started;
+    int rc;
+
+    started = plat_msec();
+    rc = decode_tiff(data, n, w, h, rgba, mono);
+    plat_log_step(started, "tiff decode result=%d error=%s", rc,
+                  pic_fail_text()[0] != '\0' ? pic_fail_text()
+                    : (rc == -2 ? "not enough memory" : "none"));
+    return rc;
+}
+
+int
+pic_decode_tiff(const unsigned char *data, long n, int *w, int *h,
+                unsigned char **rgba)
+{
+    return decode_and_log(data, n, w, h, rgba, NULL);
+}
+
+int
+pic_decode_tiff_view(const unsigned char *data, long n, int *w, int *h,
+                     unsigned char **rgba, unsigned char **mono)
+{
+    return decode_and_log(data, n, w, h, rgba, mono);
 }

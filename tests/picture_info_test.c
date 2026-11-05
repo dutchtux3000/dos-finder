@@ -78,6 +78,40 @@ main(void)
     PicInfo info;
     Picture p;
     char host[PLAT_PATH_N];
+    unsigned char mono[2];
+    GrColor color[15];
+    int x, y, rot, sx, sy, vw, vh;
+
+    memset(&p, 0, sizeof(p));
+    mono[0] = 0x55; mono[1] = 0x54;
+    p.w = 3; p.h = 5; p.mono = mono;
+    p.mono_colors[0] = 23; p.mono_colors[1] = 42;
+    strcpy(p.path, "C:/MONO.TIF");
+    log_pixel_map(&p, 0, plat_msec());
+    assert(strstr(last_log, "C:/MONO.TIF") && strstr(last_log, "result=0 (ok)")
+           && strstr(last_log, "storage=mono bytes=2"));
+    log_pixel_map(&p, 2, plat_msec());
+    assert(strstr(last_log, "result=2 (not enough memory)")
+           && strstr(last_log, "storage=none bytes=0"));
+    for (rot = 0; rot < 4; rot++) {
+        p.rot = rot;
+        shown_size(&p, &vw, &vh);
+        for (y = 0; y < vh; y++) {
+            for (x = 0; x < vw; x++) {
+                src_of(&p, x, y, &sx, &sy);
+                assert(picture_pixel(&p, sx, sy)
+                       == (((sy * 3 + sx) & 1) ? 42u : 23u));
+            }
+        }
+    }
+    p.mono = NULL; p.px = color;
+    color[14] = 123;
+    assert(picture_pixel(&p, 2, 4) == 123);
+    log_pixel_map(&p, 0, plat_msec());
+    assert(strstr(last_log, "storage=color bytes=60"));
+    log_picture_stage("C:/MONO.TIF", "read", plat_msec(), 3, EIO, 123);
+    assert(strstr(last_log, "picture read C:/MONO.TIF: result=3 bytes=123 error=5")
+           && strstr(last_log, strerror(EIO)));
 
     assert(mkdtemp(test_root) != NULL);
     test_ui.active_win = -1;

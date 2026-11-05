@@ -1797,6 +1797,32 @@ Open items are listed first. Done items are under the Done heading, in the same 
       still reverses the direction. View → by Icon still only
       changes the view.
 
+- [x] **Reduce TIFF and monochrome picture memory.** Convert the libtiff
+      raster to straight RGBA in place, without a second full-size buffer.
+      Store opaque black-and-white pictures at one bit per pixel after
+      compositing, using the same source lookup for zoom and rotation.
+      Keep the EGA black and white cells in palette modes. Log mapping
+      time, result, storage format, and pixel bytes through `--log`.
+      `G4.TIF` (2464 by 3248) retains 1,000,384 pixel bytes instead of
+      32,012,288. Stripped one-bit grayscale TIFFs with ordinary or
+      mirrored orientations now decode straight to packed pixels,
+      bypassing full-size RGBA, normalization, compositing, and packing.
+      Other TIFF layouts keep the RGBA path.
+      Checked with `make test-picture`, `make test-picture-info`, Linux
+      and DOS builds, and a headless decode/pack comparison of every
+      pixel in the local `G4.TIF`.
+      Follow-up: add stage timings for file reads, metadata, decode,
+      compositing, buffer releases, and window attachment. TIFF logs its
+      dimensions/compression/strip layout, raster allocation, libtiff
+      decode, close, and RGBA normalization separately, with a total and
+      failure reason. Picture-open logs name the returned window slot
+      separately from success. Headless tests cover TIFF success/failure
+      diagnostics and read-error reporting; Linux and DOS builds pass.
+      Direct-decode tests cover Group 4, both photometrics and fill
+      orders, odd widths, flips, multiple strips, BigTIFF, damaged data,
+      and RGBA fallbacks. Every pixel of the local `G4.TIF` matches the
+      original RGBA decoder; the packed path allocates no RGBA raster.
+
 - [x] **Open a TIFF picture with libtiff.** Double-click,
       File → Open, a desktop icon, a command-line path, and
       a picture inside a zip already end in the picture

@@ -68,6 +68,8 @@ typedef struct {
     unsigned opened;
     PicRgb pal[PIC_PAL_MAX];
     GrColor *px;
+    unsigned char *mono;
+    GrColor mono_colors[2];
     PicCache cache;
 } Picture;
 
@@ -239,6 +241,7 @@ picture_free(Picture *p, int release_colors)
     }
     cache_release(&p->cache);
     pic_block_free(p->px);
+    pic_block_free(p->mono);
     p->px = NULL;
     free(p);
 }
@@ -429,13 +432,22 @@ static int
 map_pixels(Picture *p, unsigned char *rgba)
 {
     long i, n;
-    int r, g, b;
+    int r, g, b, mono;
     GrColor c;
 
     n = (long)p->w * (long)p->h;
     p->palette = GrColorInfo->RGBmode ? 0 : 1;
     if (n <= 0 || (unsigned long)n > (unsigned long)-1 / sizeof(GrColor)) {
         return 2;
+    }
+    mono = p->mono != NULL ? 1 : pic_pack_mono(rgba, p->w, p->h, &p->mono);
+    if (mono < 0) {
+        return 2;
+    }
+    if (mono) {
+        p->mono_colors[0] = p->palette ? icons_ega(0) : GrAllocColor(0, 0, 0);
+        p->mono_colors[1] = p->palette ? icons_ega(15) : GrAllocColor(255, 255, 255);
+        return 0;
     }
     p->px = (GrColor *)pic_block_alloc((unsigned long)n * sizeof(GrColor));
     if (p->px == NULL) {
@@ -460,6 +472,31 @@ map_pixels(Picture *p, unsigned char *rgba)
     return 0;
 }
 
+static void
+log_pixel_map(const Picture *p, int result, unsigned long started)
+{
+    unsigned long bytes;
+
+    bytes = (unsigned long)p->w * (unsigned long)p->h;
+    bytes = p->mono != NULL ? (bytes + 7ul) / 8ul : bytes * sizeof(GrColor);
+    plat_log_step(started,
+                  "picture map %s: result=%d (%s) storage=%s bytes=%lu",
+                  p->path, result, result == 0 ? "ok"
+                    : (result == 2 ? "not enough memory" : "palette unavailable"),
+                  result != 0 ? "none" : (p->mono != NULL ? "mono" : "color"),
+                  result != 0 ? 0ul : bytes);
+}
+
+static void
+log_picture_stage(const char *path, const char *stage, unsigned long started,
+                  int result, int error, unsigned long bytes)
+{
+    plat_log_step(started,
+                  "picture %s %s: result=%d bytes=%lu error=%d (%s)",
+                  stage, path, result, bytes, error,
+                  error != 0 ? strerror(error) : "none");
+}
+
 /* Read and map. 0 ok. 1 missing, 2 memory, 3 not a picture, 4 sandbox,
  * 5 too many colors for the 256-color palette.
  * On failure *out is NULL. On success the caller owns *out. */
@@ -469,14 +506,17 @@ load_picture(const char *logical, Picture **out)
     char host[PLAT_PATH_N];
     struct stat st;
     FILE *fp;
-    unsigned char *raw, *rgba;
+    unsigned char *raw, *rgba, *mono;
     Picture *p;
-    int e, fmt, dw, dh, dec, map;
+    int e, fmt, dw, dh, dec, map, read_error, close_result, close_error;
     size_t got;
     PicInfo info;
+    unsigned long started;
 
     *out = NULL;
     pic_fail_clear();
+    started = plat_msec();
+    plat_log("picture load begin path=%s", logical);
     e = plat_host_path(logical, host, (int)sizeof(host));
     if (e != 0) {
         return (e == PLAT_ERR_SANDBOX) ? 4 : 1;
@@ -504,9 +544,16 @@ load_picture(const char *logical, Picture **out)
         pic_fail_set("The name is not a picture.");
         return 3;
     }
+    log_picture_stage(logical, "prepare", started, 0, 0,
+                      (unsigned long)st.st_size);
+    started = plat_msec();
+    plat_log("picture read begin path=%s bytes=%lu", logical,
+             (unsigned long)st.st_size);
     fp = fopen(host, "rb");
     if (fp == NULL) {
-        if (errno == ENOENT) {
+        read_error = errno;
+        log_picture_stage(logical, "read", started, 3, read_error, 0);
+        if (read_error == ENOENT) {
             return 1;
         }
         pic_fail_set("The file could not be opened.");
@@ -515,29 +562,59 @@ load_picture(const char *logical, Picture **out)
     raw = (unsigned char *)pic_block_alloc((unsigned long)st.st_size);
     if (raw == NULL) {
         fclose(fp);
+        log_picture_stage(logical, "read", started, 2, 0, 0);
         return 2;
     }
+    errno = 0;
     got = fread(raw, 1, (size_t)st.st_size, fp);
+    read_error = ferror(fp) ? errno : 0;
+    log_picture_stage(logical, "read", started,
+                      got == (size_t)st.st_size ? 0 : 3, read_error,
+                      (unsigned long)got);
+    started = plat_msec();
     pic_read_info(fp, fmt, &info);
-    fclose(fp);
+    log_picture_stage(logical, "metadata", started, 0, 0, 0);
+    started = plat_msec();
+    close_result = fclose(fp);
+    close_error = close_result != 0 ? errno : 0;
+    log_picture_stage(logical, "read close", started, close_result, close_error, 0);
     if (got != (size_t)st.st_size) {
         pic_block_free(raw);
         pic_fail_set("The file could not be read.");
         return 3;
     }
     rgba = NULL;
-    dec = pic_decode(raw, (long)got, fmt, &dw, &dh, &rgba);
+    mono = NULL;
+    started = plat_msec();
+    plat_log("picture decode begin path=%s format=%d", logical, fmt);
+    dec = pic_decode_view(raw, (long)got, fmt, &dw, &dh, &rgba, &mono);
+    plat_log_step(started,
+                  "picture decode %s: result=%d width=%d height=%d storage=%s error=%s",
+                  logical, dec, dw, dh, mono != NULL ? "mono" : "rgba",
+                  pic_fail_text()[0] != '\0'
+                    ? pic_fail_text() : (dec == -2 ? "not enough memory" : "none"));
+    started = plat_msec();
     pic_block_free(raw);
-    if (dec != 0 || rgba == NULL) {
+    log_picture_stage(logical, "source release", started, 0, 0,
+                      (unsigned long)got);
+    if (dec != 0 || (rgba == NULL && mono == NULL)) {
         pic_rgba_free(rgba);
+        pic_block_free(mono);
         return (dec == -2) ? 2 : 3;
     }
-    pic_over_white(rgba, dw, dh);
+    if (rgba != NULL) {
+        started = plat_msec();
+        pic_over_white(rgba, dw, dh);
+        log_picture_stage(logical, "composite", started, 0, 0,
+                          (unsigned long)dw * (unsigned long)dh * 4ul);
+    }
     p = (Picture *)calloc(1, sizeof(*p));
     if (p == NULL) {
         pic_rgba_free(rgba);
+        pic_block_free(mono);
         return 2;
     }
+    p->mono = mono;
     strncpy(p->path, logical, sizeof(p->path) - 1);
     p->path[sizeof(p->path) - 1] = '\0';
     p->info = info;
@@ -548,8 +625,15 @@ load_picture(const char *logical, Picture **out)
     p->w = dw;
     p->h = dh;
     p->zoom = PIC_ZOOM_FULL;
+    started = plat_msec();
     map = map_pixels(p, rgba);
-    pic_rgba_free(rgba);
+    log_pixel_map(p, map, started);
+    if (rgba != NULL) {
+        started = plat_msec();
+        pic_rgba_free(rgba);
+        log_picture_stage(logical, "rgba release", started, 0, 0,
+                          (unsigned long)dw * (unsigned long)dh * 4ul);
+    }
     if (map != 0) {
         picture_free(p, 1);
         return map;
@@ -897,6 +981,19 @@ picture_close(UiWindow *w)
     return 1;
 }
 
+/* Read through the storage format so zoom and rotation share one path. */
+static GrColor
+picture_pixel(const Picture *p, int x, int y)
+{
+    unsigned long i;
+
+    i = (unsigned long)y * (unsigned long)p->w + (unsigned long)x;
+    if (p->mono != NULL) {
+        return p->mono_colors[(p->mono[i >> 3] >> (7ul - (i & 7ul))) & 1u];
+    }
+    return p->px[i];
+}
+
 static void
 picture_draw(UiWindow *w)
 {
@@ -907,7 +1004,8 @@ picture_draw(UiWindow *w)
     int x0, y0, x1, y1, y, x, sx, sy, dx, dy, ox, oy;
 
     p = (Picture *)w->model;
-    if (p == NULL || p->px == NULL || p->w <= 0 || p->h <= 0) {
+    if (p == NULL || (p->px == NULL && p->mono == NULL)
+        || p->w <= 0 || p->h <= 0) {
         return;
     }
     shown_size(p, &vw, &vh);
@@ -948,7 +1046,7 @@ picture_draw(UiWindow *w)
             oy = (ch - dh) / 2;
         }
     }
-    if (p->rot == 0 && dw == p->w && dh == p->h) {
+    if (p->mono == NULL && p->rot == 0 && dw == p->w && dh == p->h) {
         for (y = y0; y < y1; y++) {
             dx = cx + ox + (x0 - w->scroll_x);
             dy = cy + oy + (y - w->scroll_y);
@@ -990,7 +1088,7 @@ picture_draw(UiWindow *w)
             if (sy >= p->h) {
                 sy = p->h - 1;
             }
-            row[x - x0] = p->px[(long)sy * p->w + sx];
+            row[x - x0] = picture_pixel(p, sx, sy);
         }
         dx = cx + ox + (x0 - w->scroll_x);
         dy = cy + oy + (y - w->scroll_y);
@@ -1106,12 +1204,16 @@ attach_picture(Picture *p)
     UiState *ui;
     UiWindow *w;
     int n, idx, x, y;
+    unsigned long started;
 
+    started = plat_msec();
+    plat_log("picture attach begin path=%s", p->path);
     n = ui_count_kind(UI_WK_PICTURE);
     x = 80 + (n % 8) * 16;
     y = 60 + (n % 8) * 16;
     idx = ui_window_create(UI_WK_PICTURE, "", x, y, 440, 280);
     if (idx < 0) {
+        log_picture_stage(p->path, "attach", started, -1, 0, 0);
         return -1;
     }
     ui = ui_get();
@@ -1125,6 +1227,7 @@ attach_picture(Picture *p)
     layout_picture_window(w);
     sync_picture_size(w);
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
+    plat_log_step(started, "picture attach %s: result=ok window=%d", p->path, idx);
     return idx;
 }
 
@@ -1314,8 +1417,9 @@ picture_open_path(const char *logical)
 
     started = plat_msec();
     result = picture_open_path_impl(logical);
-    plat_log_step(started, "picture open %s: result %d",
-                  logical != NULL ? logical : "(null)", result);
+    plat_log_step(started, "picture open %s: result=%s window=%d",
+                  logical != NULL ? logical : "(null)",
+                  result >= 0 ? "ok" : "failed/cancelled", result);
     return result;
 }
 
@@ -1634,7 +1738,8 @@ picture_rotate(int clockwise)
 
     w = NULL;
     p = front_picture(&w);
-    if (p == NULL || w == NULL || p->px == NULL || p->w < 1 || p->h < 1) {
+    if (p == NULL || w == NULL || (p->px == NULL && p->mono == NULL)
+        || p->w < 1 || p->h < 1) {
         plat_beep();
         return;
     }

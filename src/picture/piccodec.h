@@ -13,5 +13,8 @@ int pic_decode_pcd(const unsigned char *data, long n,
                     int *w, int *h, unsigned char **rgba);
 int pic_decode_tiff(const unsigned char *data, long n,
                      int *w, int *h, unsigned char **rgba);
+int pic_decode_tiff_view(const unsigned char *data, long n,
+                          int *w, int *h, unsigned char **rgba,
+                          unsigned char **mono);
 
 #endif

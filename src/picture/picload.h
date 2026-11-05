@@ -19,6 +19,10 @@
  * -2 it is empty, unless -2 also stored a sentence. */
 int  pic_decode(const unsigned char *data, long n, int fmt,
                 int *w, int *h, unsigned char **rgba);
+/* Viewer decode: either RGBA as above, or packed monochrome as described
+ * by pic_pack_mono. Exactly one output is non-NULL on success. */
+int  pic_decode_view(const unsigned char *data, long n, int fmt,
+                     int *w, int *h, unsigned char **rgba, unsigned char **mono);
 void pic_fail_clear(void);
 void pic_fail_set(const char *text);
 const char *pic_fail_text(void);
@@ -32,5 +36,11 @@ void pic_block_free(void *p);
 
 /* Straight alpha onto white. Opaque pixels stay. */
 void pic_over_white(unsigned char *rgba, int w, int h);
+
+/* Pack opaque black/white RGBA pixels, row-major with no row padding.
+ * Bit 7 is the first pixel; 1 is white. 1 packed, 0 not monochrome,
+ * -1 allocation/size failure. Free *bits with pic_block_free. */
+int pic_pack_mono(const unsigned char *rgba, int w, int h,
+                  unsigned char **bits);
 
 #endif

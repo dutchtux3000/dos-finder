@@ -201,6 +201,44 @@ pic_rgba_free(unsigned char *rgba)
     pic_block_free(rgba);
 }
 
+int
+pic_pack_mono(const unsigned char *rgba, int w, int h, unsigned char **bits)
+{
+    unsigned long n, i, bytes;
+    unsigned char *out;
+    const unsigned char *p;
+
+    *bits = NULL;
+    if (w <= 0 || h <= 0
+        || (unsigned long)w > (unsigned long)-1 / (unsigned long)h) {
+        return -1;
+    }
+    n = (unsigned long)w * (unsigned long)h;
+    if (n > (unsigned long)-1 / 4ul) {
+        return -1;
+    }
+    for (i = 0; i < n; i++) {
+        p = rgba + i * 4ul;
+        if ((p[0] != 0 && p[0] != 255) || p[1] != p[0]
+            || p[2] != p[0] || p[3] != 255) {
+            return 0;
+        }
+    }
+    bytes = (n + 7ul) / 8ul;
+    out = (unsigned char *)pic_block_alloc(bytes);
+    if (out == NULL) {
+        return -1;
+    }
+    memset(out, 0, (size_t)bytes);
+    for (i = 0; i < n; i++) {
+        if (rgba[i * 4ul] != 0) {
+            out[i >> 3] |= (unsigned char)(0x80u >> (i & 7ul));
+        }
+    }
+    *bits = out;
+    return 1;
+}
+
 void
 pic_over_white(unsigned char *rgba, int w, int h)
 {
@@ -537,6 +575,22 @@ codec_of(int fmt)
         }
     }
     return NULL;
+}
+
+int
+pic_decode_view(const unsigned char *data, long n, int fmt,
+                int *w, int *h, unsigned char **rgba, unsigned char **mono)
+{
+    if (mono == NULL) {
+        pic_fail_set("The picture data could not be read.");
+        return -1;
+    }
+    *mono = NULL;
+    if (fmt == PIC_FMT_TIF) {
+        pic_fail_clear();
+        return pic_decode_tiff_view(data, n, w, h, rgba, mono);
+    }
+    return pic_decode(data, n, fmt, w, h, rgba);
 }
 
 int

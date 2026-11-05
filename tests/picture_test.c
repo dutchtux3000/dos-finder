@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
+#include "platform/plat.h"
 #include "picture/picload.h"
 #include "picture/picfmt.h"
 #include "picture/picmeta.h"
@@ -10,6 +12,53 @@
 #endif
 
 static int g_fail;
+static unsigned long log_clock;
+static int capture_log;
+static char captured_log[4096];
+
+unsigned long
+plat_msec(void)
+{
+    return ++log_clock;
+}
+
+static void
+capture_line(const char *fmt, va_list args)
+{
+    size_t n;
+
+    if (!capture_log) {
+        return;
+    }
+    n = strlen(captured_log);
+    if (n < sizeof(captured_log) - 2) {
+        captured_log[n++] = '\n';
+        vsnprintf(captured_log + n, sizeof(captured_log) - n, fmt, args);
+    }
+}
+
+void
+plat_log(const char *fmt, ...)
+{
+    va_list args;
+
+    va_start(args, fmt);
+    capture_line(fmt, args);
+    va_end(args);
+}
+
+void
+plat_log_step(unsigned long started, const char *fmt, ...)
+{
+    va_list args;
+
+    if (started == 0 || started > plat_msec()) {
+        g_fail++;
+    }
+    va_start(args, fmt);
+    capture_line(fmt, args);
+    va_end(args);
+}
 
 static void
 expect(int cond, const char *msg)
@@ -1407,6 +1456,179 @@ test_tiff_metadata(void)
 }
 
 static void
+expect_tiff_view(const TBuf *file, int packed)
+{
+    unsigned char *rgba, *view, *mono;
+    int w, h, vw, vh, rc;
+    unsigned long i, n;
+
+    rgba = view = mono = NULL;
+    rc = pic_decode(file->b, file->n, PIC_FMT_TIF, &w, &h, &rgba);
+    expect(rc == 0 && rgba != NULL, "reference TIFF decodes");
+    if (rc != 0 || rgba == NULL) return;
+    rc = pic_decode_view(file->b, file->n, PIC_FMT_TIF, &vw, &vh, &view, &mono);
+    expect(rc == 0 && vw == w && vh == h, "viewer TIFF dimensions match");
+    expect(packed ? (mono != NULL && view == NULL) : (mono == NULL && view != NULL),
+           "viewer TIFF uses expected storage");
+    if (rc == 0 && vw == w && vh == h) {
+        n = (unsigned long)w * (unsigned long)h;
+        if (mono != NULL) {
+            for (i = 0; i < n; i++) {
+                int c = (mono[i >> 3] & (0x80u >> (i & 7ul))) ? 255 : 0;
+                if (!px_ok(rgba + i * 4ul, c, c, c, 255)) break;
+            }
+            expect(i == n, "packed TIFF pixels match RGBA reference");
+            if ((n & 7ul) != 0) {
+                expect((mono[n >> 3] & (0xffu >> (n & 7ul))) == 0,
+                       "packed TIFF final padding is clear");
+            }
+        } else if (view != NULL) {
+            expect(memcmp(view, rgba, (size_t)n * 4) == 0,
+                   "viewer TIFF fallback preserves RGBA including alpha");
+        }
+    }
+    pic_rgba_free(rgba);
+    pic_rgba_free(view);
+    pic_block_free(mono);
+}
+
+static void
+test_tiff_mono(void)
+{
+    TBuf file;
+    TTag tags[16];
+    unsigned char pix[32], *rgba, *mono;
+    int width, orient, photo, fill, big, ntags, next, x, y, i, w, h, rc, pix_at;
+    unsigned char v;
+    static const unsigned char offsets[12] = { 0 };
+    static const unsigned char counts[12] = { 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0 };
+    static const unsigned char g4[] = {
+        0x26, 0xa8, 0xba, 0x23, 0xa2, 0xe8, 0x8e, 0x81, 0x04,
+        0xac, 0x26, 0x82, 0x09, 0xa0, 0x82, 0x6a, 0x90, 0x41,
+        0x34, 0x10, 0x4d, 0x04, 0x13, 0x80, 0x08, 0x00, 0x80
+    };
+
+    /* Odd and aligned widths, both photometrics and bit orders, all
+     * orientations (5..8 use RGBA), classic TIFF and BigTIFF. */
+    for (big = 0; big < 2; big++) {
+        for (width = 3; width <= 16; width += (width == 3 ? 5 : 8)) {
+            for (photo = 0; photo < 2; photo++) {
+                for (fill = 1; fill <= 2; fill++) {
+                    for (orient = 1; orient <= 8; orient++) {
+                        memset(pix, 0, sizeof(pix));
+                        for (y = 0; y < 3; y++) {
+                            for (x = 0; x < width; x++) {
+                                if (((x * 7 + y * 3) % 5) < 2) {
+                                    pix[y * ((width + 7) / 8) + x / 8]
+                                        |= fill == 1 ? (0x80u >> (x & 7)) : (1u << (x & 7));
+                                }
+                            }
+                        }
+                        ntags = 0;
+                        tshort(&tags[ntags++], 256, width);
+                        tshort(&tags[ntags++], 257, 3);
+                        tshort(&tags[ntags++], 258, 1);
+                        tshort(&tags[ntags++], 259, 1);
+                        tshort(&tags[ntags++], 262, photo);
+                        tshort(&tags[ntags++], 266, fill);
+                        tlong(&tags[ntags++], 273, 0);
+                        tshort(&tags[ntags++], 274, orient);
+                        tshort(&tags[ntags++], 277, 1);
+                        tlong(&tags[ntags++], 278, 3);
+                        tlong(&tags[ntags++], 279, ((width + 7) / 8) * 3);
+                        tiff_header(&file, big);
+                        expect(twrite_page(&file, big, tags, ntags, pix,
+                                          ((width + 7) / 8) * 3, &next), "mono fixture fits");
+                        expect_tiff_view(&file, orient <= 4);
+                    }
+                }
+            }
+        }
+    }
+    /* Group 4, 16x3, the same asymmetric pattern used above. */
+    for (fill = 1; fill <= 2; fill++) {
+        memcpy(pix, g4, sizeof(g4));
+        if (fill == 2) {
+            for (i = 0; i < (int)sizeof(g4); i++) {
+                v = pix[i];
+                pix[i] = 0;
+                for (x = 0; x < 8; x++) {
+                    pix[i] = (unsigned char)((pix[i] << 1) | (v & 1));
+                    v >>= 1;
+                }
+            }
+        }
+        ntags = 0;
+        tshort(&tags[ntags++], 256, 16);
+        tshort(&tags[ntags++], 257, 3);
+        tshort(&tags[ntags++], 258, 1);
+        tshort(&tags[ntags++], 259, 4);
+        tshort(&tags[ntags++], 262, 1);
+        tshort(&tags[ntags++], 266, fill);
+        tlong(&tags[ntags++], 273, 0);
+        tshort(&tags[ntags++], 277, 1);
+        tlong(&tags[ntags++], 278, 3);
+        tlong(&tags[ntags++], 279, sizeof(g4));
+        tiff_header(&file, 0);
+        expect(twrite_page(&file, 0, tags, ntags, pix, sizeof(g4), &next), "G4 fixture fits");
+        expect_tiff_view(&file, 1);
+        rgba = mono = NULL;
+        capture_log = 1;
+        captured_log[0] = '\0';
+        rc = pic_decode_view(file.b, file.n, PIC_FMT_TIF, &w, &h, &rgba, &mono);
+        expect(strstr(captured_log, "tiff mono decode begin direct=1") != NULL
+               && strstr(captured_log, "tiff mono decode result=0 bytes=6") != NULL
+               && strstr(captured_log, "tiff raster allocate") == NULL
+               && strstr(captured_log, "tiff normalize") == NULL,
+               "packed TIFF logs direct decoding without an RGBA raster");
+        capture_log = 0;
+        expect(rc == 0 && mono != NULL && rgba == NULL, "G4 opens packed");
+        if (mono != NULL) {
+            for (y = 0; y < 3; y++) {
+                for (x = 0; x < 16; x++) {
+                    expect(!!(mono[y * 2 + x / 8] & (0x80u >> (x & 7)))
+                           == (((x * 7 + y * 3) % 5) < 2), "G4 known pixel");
+                }
+            }
+        }
+        pic_rgba_free(rgba);
+        pic_block_free(mono);
+    }
+    /* A strip with no pixels must fail without publishing buffers. */
+    tiff_header(&file, 0);
+    expect(twrite_page(&file, 0, tags, ntags, pix, 0, &next), "damaged G4 fixture fits");
+    rgba = mono = NULL;
+    rc = pic_decode_view(file.b, file.n, PIC_FMT_TIF, &w, &h, &rgba, &mono);
+    expect(rc < 0 && rgba == NULL && mono == NULL && w == 0 && h == 0,
+           "damaged packed TIFF releases buffers");
+
+    /* Three separate strips exercise sequential scanline transitions. */
+    ntags = 0;
+    tshort(&tags[ntags++], 256, 16);
+    tshort(&tags[ntags++], 257, 3);
+    tshort(&tags[ntags++], 258, 1);
+    tshort(&tags[ntags++], 259, 1);
+    tshort(&tags[ntags++], 262, 0);
+    tbytes(&tags[ntags++], 273, 4, 3, offsets, sizeof(offsets));
+    tshort(&tags[ntags++], 277, 1);
+    tlong(&tags[ntags++], 278, 1);
+    tbytes(&tags[ntags++], 279, 4, 3, counts, sizeof(counts));
+    pix[0] = 0x31; pix[1] = 0xA2; pix[2] = 0xE1;
+    pix[3] = 0x42; pix[4] = 0x77; pix[5] = 0x03;
+    tiff_header(&file, 0);
+    expect(twrite_page(&file, 0, tags, ntags, pix, 6, &next), "multi-strip fixture fits");
+    pix_at = file.n - 6;
+    for (i = 0; i < ntags; i++) {
+        if (tags[i].tag == 273) {
+            tpatch32(&file, 10 + i * 12 + 8, (unsigned long)file.n);
+            for (y = 0; y < 3; y++) tput32(&file, (unsigned long)pix_at + y * 2);
+            break;
+        }
+    }
+    expect_tiff_view(&file, 1);
+}
+
+static void
 test_tiff(void)
 {
     TBuf file;
@@ -1427,9 +1649,15 @@ test_tiff(void)
     rc = pic_decode((const unsigned char *)"II", 2, PIC_FMT_TIF, &w, &h, &rgba);
     expect_fail(rc, rgba, "It is not a TIFF file.", "short tiff is rejected");
     rgba = NULL;
+    capture_log = 1;
+    captured_log[0] = '\0';
     rc = pic_decode((const unsigned char *)"NOTATIFF", 8, PIC_FMT_TIF,
                     &w, &h, &rgba);
     expect_fail(rc, rgba, "It is not a TIFF file.", "bad tiff header is rejected");
+    expect(strstr(captured_log, "tiff header result=failed") != NULL
+           && strstr(captured_log, "tiff decode result=-1 error=It is not a TIFF file.") != NULL,
+           "failed TIFF logs its stage and reason");
+    capture_log = 0;
 
     /* Uncompressed gray, 2x1. */
     memset(pix, 0, sizeof(pix));
@@ -1447,8 +1675,18 @@ test_tiff(void)
     tlong(&tags[ntags++], 279, 2);
     tiff_header(&file, 0);
     expect(twrite_page(&file, 0, tags, ntags, pix, 2, &next), "gray fits");
+    expect_tiff_view(&file, 0);
     rgba = NULL;
+    capture_log = 1;
+    captured_log[0] = '\0';
     rc = pic_decode(file.b, file.n, PIC_FMT_TIF, &w, &h, &rgba);
+    expect(strstr(captured_log, "width=2 height=1 compression=1 bits=8 samples=1") != NULL
+           && strstr(captured_log, "tiff raster allocate result=ok bytes=8") != NULL
+           && strstr(captured_log, "tiff rgba decode result=ok") != NULL
+           && strstr(captured_log, "tiff normalize result=ok") != NULL
+           && strstr(captured_log, "tiff decode result=0 error=none") != NULL,
+           "TIFF logs size, allocation, decode and normalization stages");
+    capture_log = 0;
     expect(rc == 0 && w == 2 && h == 1 && rgba != NULL, "gray tiff opens");
     expect(pic_fail_text()[0] == '\0', "opened tiff has no failure line");
     if (rgba != NULL) {
@@ -1629,6 +1867,7 @@ test_tiff(void)
     tlong(&tags[ntags++], 325, 256);
     tiff_header(&file, 0);
     expect(twrite_page(&file, 0, tags, ntags, pix, 256, &next), "tile fits");
+    expect_tiff_view(&file, 0);
     rgba = NULL;
     rc = pic_decode(file.b, file.n, PIC_FMT_TIF, &w, &h, &rgba);
     expect(rc == 0 && w == 16 && h == 16 && rgba != NULL, "tiled tiff opens");
@@ -1659,6 +1898,7 @@ test_tiff(void)
     tshort(&tags[ntags++], 338, 2);
     tiff_header(&file, 0);
     expect(twrite_page(&file, 0, tags, ntags, pix, 4, &next), "alpha fits");
+    expect_tiff_view(&file, 0);
     rgba = NULL;
     rc = pic_decode(file.b, file.n, PIC_FMT_TIF, &w, &h, &rgba);
     expect(rc == 0 && w == 1 && h == 1 && rgba != NULL, "alpha tiff opens");
@@ -1731,6 +1971,7 @@ test_tiff(void)
     put_f32(pix, 1.f);
     tiff_header(&file, 0);
     expect(twrite_page(&file, 0, tags, ntags, pix, 4, &next), "float fits");
+    expect_tiff_view(&file, 0);
     rgba = NULL;
     rc = pic_decode(file.b, file.n, PIC_FMT_TIF, &w, &h, &rgba);
     expect(rc == 0 && w == 1 && h == 1 && rgba != NULL, "float gray opens");
@@ -1960,6 +2201,42 @@ test_tiff(void)
                 "32-bit integer tiff is rejected");
 }
 
+static void
+test_mono(void)
+{
+    unsigned char rgba[3 * 5 * 4], *bits;
+    int i, rc;
+
+    /* Odd-width rows cross byte boundaries; the last byte is partial. */
+    for (i = 0; i < 15; i++) {
+        memset(rgba + i * 4, (i & 1) ? 255 : 0, 3);
+        rgba[i * 4 + 3] = 255;
+    }
+    rc = pic_pack_mono(rgba, 3, 5, &bits);
+    expect(rc == 1 && bits != NULL, "opaque monochrome packs");
+    if (bits != NULL) {
+        expect(bits[0] == 0x55 && bits[1] == 0x54,
+               "monochrome row boundaries and final padding");
+    }
+    pic_block_free(bits);
+    rgba[0] = 1;
+    expect(pic_pack_mono(rgba, 3, 5, &bits) == 0 && bits == NULL,
+           "color image does not pack");
+    rgba[0] = 0;
+    rgba[3] = 0;
+    expect(pic_pack_mono(rgba, 3, 5, &bits) == 0 && bits == NULL,
+           "transparent image does not pack before compositing");
+    pic_over_white(rgba, 3, 5);
+    expect(pic_pack_mono(rgba, 3, 5, &bits) == 1,
+           "transparent black packs as white after compositing");
+    if (bits != NULL) {
+        expect(bits[0] == 0xD5, "composited white bit");
+    }
+    pic_block_free(bits);
+    expect(pic_pack_mono(rgba, 0, 5, &bits) == -1 && bits == NULL,
+           "invalid monochrome dimensions");
+}
+
 int
 main(void)
 {
@@ -1973,6 +2250,8 @@ main(void)
     test_pcd();
     test_tiff_metadata();
     test_tiff();
+    test_tiff_mono();
+    test_mono();
     if (g_fail) {
         fprintf(stderr, "%d failed\n", g_fail);
         return 1;
