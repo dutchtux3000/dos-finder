@@ -1147,6 +1147,8 @@ commit_draft(void)
         prefs_apply();
         finder_modes_scan();
         if (!finder_mode_has(next.width, next.height, next.bpp)) {
+            plat_log("Settings mode %dx%d %d-bit unavailable; previous mode retained",
+                     next.width, next.height, next.bpp);
             ok = 0;
         } else {
             ok = app_set_video(next.width, next.height, next.bpp);

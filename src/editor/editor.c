@@ -218,8 +218,8 @@ attach_window(EditorDoc *d, int x, int y)
     return idx;
 }
 
-int
-editor_open_path(const char *logical)
+static int
+editor_open_path_impl(const char *logical)
 {
     int idx;
     EditorDoc *d;
@@ -266,6 +266,19 @@ editor_open_path(const char *logical)
         return -1;
     }
     return idx;
+}
+
+int
+editor_open_path(const char *logical)
+{
+    unsigned long started;
+    int result;
+
+    started = plat_msec();
+    result = editor_open_path_impl(logical);
+    plat_log_step(started, "document open %s: result %d",
+                  logical != NULL ? logical : "(null)", result);
+    return result;
 }
 
 int

@@ -8,6 +8,7 @@
 #include <mgrx.h>
 
 #include "app/types.h"
+#include "platform/plat.h"
 #include "ui/finderui.h"
 
 static int
@@ -77,8 +78,8 @@ log_mode(void)
 
     drv = GrCurrentVideoDriver();
     name = (drv != NULL && drv->name != NULL) ? drv->name : "(unknown)";
-    fprintf(stderr, "DOS Finder: %dx%d, %lu colors, driver %s\n",
-            GrScreenX(), GrScreenY(),
+    plat_log("DOS Finder: %dx%d %d-bit, %lu colors, driver %s",
+            GrScreenX(), GrScreenY(), finder_screen_bpp(),
             (unsigned long)GrNumColors(), name);
 }
 
@@ -395,7 +396,7 @@ select_driver(int width, int height)
      * GrSetDriver resets the screen. This does not probe modes. */
     if (!driver_is("VESA")) {
         if (!GrSetDriver("VESA")) {
-            fprintf(stderr, "DOS Finder: GrSetDriver(\"VESA\") failed\n");
+            plat_log("DOS Finder: GrSetDriver(\"VESA\") failed");
         }
     }
 #else
@@ -413,7 +414,7 @@ ensure_driver(int width, int height)
      * later, in setmode, so this does not show a mode. */
     if (GrCurrentVideoDriver() == NULL) {
         if (!GrSetDriver(NULL)) {
-            fprintf(stderr, "DOS Finder: GrSetDriver(NULL) failed\n");
+            plat_log("DOS Finder: GrSetDriver(NULL) failed");
         }
     }
 #endif
@@ -480,8 +481,8 @@ try_bpp_chain(int w, int h)
     return FINDER_FALSE;
 }
 
-int
-finder_try_mode(int width, int height)
+static int
+finder_try_mode_impl(int width, int height)
 {
     if (width <= 0 || height <= 0) {
         width = FINDER_RES_VGA_W;
@@ -498,7 +499,7 @@ finder_try_mode(int width, int height)
 #ifdef __DJGPP__
     if (width == FINDER_RES_VGA_W && height == FINDER_RES_VGA_H) {
         if (!GrSetDriver("stdvga")) {
-            fprintf(stderr, "DOS Finder: GrSetDriver(\"stdvga\") failed\n");
+            plat_log("DOS Finder: GrSetDriver(\"stdvga\") failed");
         }
         if (try_bpp_chain(width, height)) {
             log_mode();
@@ -511,7 +512,20 @@ finder_try_mode(int width, int height)
 }
 
 int
-finder_try_mode_bpp(int width, int height, int bpp)
+finder_try_mode(int width, int height)
+{
+    unsigned long started;
+    int result;
+
+    started = plat_msec();
+    result = finder_try_mode_impl(width, height);
+    plat_log_step(started, "video mode requested %dx%d: %s",
+                  width, height, result ? "ok" : "failed");
+    return result;
+}
+
+static int
+finder_try_mode_bpp_impl(int width, int height, int bpp)
 {
     if (width <= 0 || height <= 0) {
         width = FINDER_RES_VGA_W;
@@ -537,7 +551,7 @@ finder_try_mode_bpp(int width, int height, int bpp)
 #ifdef __DJGPP__
     if (width == FINDER_RES_VGA_W && height == FINDER_RES_VGA_H) {
         if (!GrSetDriver("stdvga")) {
-            fprintf(stderr, "DOS Finder: GrSetDriver(\"stdvga\") failed\n");
+            plat_log("DOS Finder: GrSetDriver(\"stdvga\") failed");
         }
         if (try_one_bpp(width, height, bpp)) {
             log_mode();
@@ -548,6 +562,19 @@ finder_try_mode_bpp(int width, int height, int bpp)
 #endif
 
     return FINDER_FALSE;
+}
+
+int
+finder_try_mode_bpp(int width, int height, int bpp)
+{
+    unsigned long started;
+    int result;
+
+    started = plat_msec();
+    result = finder_try_mode_bpp_impl(width, height, bpp);
+    plat_log_step(started, "video mode requested %dx%d %d-bit: %s",
+                  width, height, bpp, result ? "ok" : "failed");
+    return result;
 }
 
 int
@@ -563,14 +590,14 @@ finder_set_mode(int width, int height)
     }
 
     if (width != FINDER_RES_VGA_W || height != FINDER_RES_VGA_H) {
-        fprintf(stderr, "DOS Finder: cannot set %dx%d, trying %dx%d\n",
+        plat_log("DOS Finder: cannot set %dx%d, trying %dx%d",
                 width, height, FINDER_RES_VGA_W, FINDER_RES_VGA_H);
         if (finder_try_mode(FINDER_RES_VGA_W, FINDER_RES_VGA_H)) {
             return FINDER_TRUE;
         }
     }
 
-    fprintf(stderr, "DOS Finder: cannot set %dx%d graphics mode\n",
+    plat_log("DOS Finder: cannot set %dx%d graphics mode",
             FINDER_RES_VGA_W, FINDER_RES_VGA_H);
     return FINDER_FALSE;
 }
@@ -591,10 +618,14 @@ finder_init_input(void)
 void
 finder_restore_gfx(void)
 {
+    unsigned long started;
+
+    started = plat_msec();
     GrSetDefaultFont(&GrFont_PC8x14);
     /* EGAR_* values are allocated in the current mode. */
     icons_init();
     ui_cursors_rebuild();
+    plat_log_step(started, "icons and cursors");
 #ifdef __XWIN__
     {
         char wt[] = "DOS Finder";

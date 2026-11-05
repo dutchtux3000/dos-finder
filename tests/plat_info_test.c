@@ -1,5 +1,9 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <errno.h>
 #ifdef __linux__
 #include <sys/sysinfo.h>
 #endif
@@ -158,9 +162,82 @@ test_mem(void)
     expect(used > 0, "used after a second read");
 }
 
+static void
+test_log(void)
+{
+    char cwd[PLAT_PATH_N], tmp[] = "/tmp/finder-logtest-XXXXXX";
+    char line[256], tail;
+    char *args[3];
+    FILE *fp;
+    unsigned long started, elapsed, duration;
+
+    args[0] = "finder";
+    args[1] = "--LoG";
+    args[2] = NULL;
+    expect(plat_log_requested(2, args), "log switch ignores case");
+    expect(!plat_log_requested(1, args), "log switch is opt in");
+    expect(!plat_log_switch("--logger"), "log switch matches whole argument");
+    expect(!plat_log_switch("/log"), "slash log is DOS only");
+    if (getcwd(cwd, sizeof(cwd)) == NULL || mkdtemp(tmp) == NULL) {
+        expect(0, "log test sandbox");
+        return;
+    }
+    if (chdir(tmp) != 0) {
+        expect(0, "log test chdir");
+        rmdir(tmp);
+        return;
+    }
+    mkdir("dosroot", 0755);
+    mkdir("dosroot/C", 0755);
+    plat_set_exe("finder");
+    plat_log("disabled");
+    plat_log_step(plat_msec(), "disabled timed");
+    expect(access("dosroot/C/FINDER.LOG", F_OK) != 0,
+           "logging off creates no file");
+    /* Before plat_init: this must retain even a platform startup failure. */
+    plat_log_open("FINDER.LOG");
+    started = plat_msec();
+    usleep(20000);
+    errno = EACCES;
+    plat_log_step(started, "timed %s", "boot");
+    expect(errno == EACCES, "logging preserves operation errno");
+    fp = fopen("dosroot/C/FINDER.LOG", "r");
+    expect(fp != NULL, "log opens before plat_init and flushes each line");
+    if (fp != NULL) {
+        line[0] = '\0';
+        expect(fgets(line, sizeof(line), fp) != NULL, "timed log line");
+        elapsed = 0;
+        duration = 0;
+        expect(sscanf(line, "%lu ms: timed boot (%lu ms)%c",
+                      &elapsed, &duration, &tail) == 3, "timestamp and duration");
+        expect(elapsed >= 20 && duration >= 20, "milliseconds advance");
+        expect(fgetc(fp) == EOF, "one call writes one line");
+        fclose(fp);
+    }
+    plat_log_open("FINDER.LOG");
+    plat_log("replacement");
+    plat_log_close();
+    plat_log("disabled again");
+    fp = fopen("dosroot/C/FINDER.LOG", "r");
+    expect(fp != NULL, "replacement log exists");
+    if (fp != NULL) {
+        line[0] = '\0';
+        expect(fgets(line, sizeof(line), fp) != NULL, "replacement line");
+        expect(strstr(line, "replacement") != NULL, "second open replaces text");
+        expect(fgetc(fp) == EOF, "old and disabled lines absent");
+        fclose(fp);
+    }
+    unlink("dosroot/C/FINDER.LOG");
+    rmdir("dosroot/C");
+    rmdir("dosroot");
+    expect(chdir(cwd) == 0, "restore log test cwd");
+    rmdir(tmp);
+}
+
 int
 main(void)
 {
+    test_log();
     test_dos_version();
     test_cpu_label();
     test_cpu_name();

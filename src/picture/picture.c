@@ -1268,8 +1268,8 @@ offer_replace_oldest(const char *logical)
     return ui_count_kind(UI_WK_PICTURE) < PIC_MAX_OPEN;
 }
 
-int
-picture_open_path(const char *logical)
+static int
+picture_open_path_impl(const char *logical)
 {
     Picture *p;
     int idx, err;
@@ -1307,6 +1307,19 @@ picture_open_path(const char *logical)
         return -1;
     }
     return idx;
+}
+
+int
+picture_open_path(const char *logical)
+{
+    unsigned long started;
+    int result;
+
+    started = plat_msec();
+    result = picture_open_path_impl(logical);
+    plat_log_step(started, "picture open %s: result %d",
+                  logical != NULL ? logical : "(null)", result);
+    return result;
 }
 
 static void

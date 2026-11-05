@@ -87,6 +87,8 @@ print_help(void)
         "      Screen size for this session. Also --640, --800, --1024,\n"
         "      and the DOS forms /640, /800, /1024. Falls back to 640x480\n"
         "      if the mode fails.\n"
+        "  --log\n"
+        "      Write FINDER.LOG for this run. On DOS, /log does the same.\n"
         "  --about\n"
         "      Open the About window.\n"
         "  path\n"
@@ -125,6 +127,9 @@ pick_startup_mode(int argc, char **argv, int *width, int *height,
         if (argv[i] == NULL || argv[i][0] == '\0') {
             continue;
         }
+        if (plat_log_switch(argv[i])) {
+            continue;
+        }
         if (arg_eq(argv[i], "--about")) {
             *show_about = 1;
             continue;
@@ -147,7 +152,8 @@ main(int argc, char **argv)
     GrEvent ev;
     UiState *ui;
     FinderPrefs saved;
-    int width, height, show_about, video_override;
+    int width, height, show_about, video_override, result;
+    unsigned long started;
     const char *open_path;
 
     if (help_requested(argc, argv)) {
@@ -155,11 +161,20 @@ main(int argc, char **argv)
         return 0;
     }
     plat_set_exe(argv[0]);
-    if (plat_init() != 0) {
-        fprintf(stderr, "DOS Finder: plat_init failed\n");
+    if (plat_log_requested(argc, argv)) {
+        plat_log_open("FINDER.LOG");
+        atexit(plat_log_close);
+    }
+    started = plat_msec();
+    result = plat_init();
+    plat_log_step(started, "plat_init: %d", result);
+    if (result != 0) {
+        plat_log("DOS Finder: plat_init failed");
         return 1;
     }
+    started = plat_msec();
     prefs_load();
+    plat_log_step(started, "loading prefs");
     pick_startup_mode(argc, argv, &width, &height, &open_path, &show_about,
                       &video_override);
     if (video_override) {
@@ -171,8 +186,8 @@ main(int argc, char **argv)
         if (!finder_try_mode_bpp(saved.width, saved.height, saved.bpp)) {
             if (saved.width != FINDER_RES_VGA_W
                 || saved.height != FINDER_RES_VGA_H) {
-                fprintf(stderr,
-                        "DOS Finder: saved %dx%d %d-bit failed, trying %dx%d\n",
+                plat_log(
+                        "DOS Finder: saved %dx%d %d-bit failed, trying %dx%d",
                         saved.width, saved.height, saved.bpp,
                         FINDER_RES_VGA_W, FINDER_RES_VGA_H);
             }
@@ -191,19 +206,27 @@ main(int argc, char **argv)
     boot_step("Setting video mode...", 1, 5);
     boot_step("Starting sandbox...", 2, 5);
 
-    if (!ui_init()) {
-        fprintf(stderr, "DOS Finder: ui_init failed (backbuffer)\n");
+    started = plat_msec();
+    result = ui_init();
+    plat_log_step(started, "ui_init: %s", result ? "ok" : "failed (backbuffer)");
+    if (!result) {
         boot_end();
         GrEventUnInit();
         GrSetMode(GR_default_text);
         return 1;
     }
     boot_step("Loading icons and cursors...", 3, 5);
+    started = plat_msec();
     app_init();
+    plat_log_step(started, "app_init");
     boot_step("Scanning Desktop folder...", 4, 5);
+    started = plat_msec();
     desktop_init();
+    plat_log_step(started, "desktop scan");
+    started = plat_msec();
     menus_init();
     app_sync_menus();
+    plat_log_step(started, "menus");
     boot_step("Building desktop...", 5, 5);
     boot_end();
     if (show_about) {
@@ -239,6 +262,7 @@ main(int argc, char **argv)
         ui_clock_refresh();
     }
 
+    plat_log("Quit");
     ui_shutdown();
     GrMouseEraseCursor();
     GrEventUnInit();

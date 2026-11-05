@@ -526,6 +526,7 @@ omit_ejected(char *letters, int *n)
 int
 plat_drive_kind(int letter)
 {
+    plat_log("plat_drive_kind %c: called", letter);
     letter = toupper((unsigned char)letter);
     if (letter == 'A' || letter == 'B') {
         return PLAT_DRIVE_FLOPPY;
@@ -587,6 +588,7 @@ plat_eject(int letter)
 {
     int i;
 
+    plat_log("plat_eject %c: called", letter);
     if (plat_drive_kind(letter) != PLAT_DRIVE_CDROM) {
         return -1;
     }
@@ -614,6 +616,7 @@ plat_list_drives(char *letters, int max)
     unsigned eq;
     int nflop;
 
+    plat_log("plat_list_drives called");
     /* INT 11h equipment word: floppy count without touching media.
      * getmntent skips empty A:/B: because it reads the BPB. */
     eq = (unsigned)biosequip();
@@ -648,6 +651,7 @@ plat_list_drives(char *letters, int max)
         letters[n++] = 'C';
     }
 #else
+    plat_log("plat_list_drives called");
     if (max > 0) {
         letters[n++] = 'C';
     }
@@ -711,6 +715,7 @@ read_disk_space(int letter, unsigned long *total_k, unsigned long *free_k)
 int
 plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k)
 {
+    plat_log("plat_disk_space %c: called", letter);
     letter = toupper((unsigned char)letter);
     /* Floppy and CD-ROM: show the icon, do not touch media. */
     if (letter_removable(letter)) {
@@ -723,6 +728,7 @@ plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k)
 int
 plat_media_space(int letter, unsigned long *total_k, unsigned long *free_k)
 {
+    plat_log("plat_media_space %c: called", letter);
     letter = toupper((unsigned char)letter);
     return read_disk_space(letter, total_k, free_k);
 }
@@ -776,6 +782,7 @@ read_volume_label(int letter, char *out, int n)
 int
 plat_volume_label(int letter, char *out, int n)
 {
+    plat_log("plat_volume_label %c: called", letter);
     if (out != NULL && n > 0) {
         out[0] = '\0';
     }
@@ -793,6 +800,7 @@ plat_volume_label(int letter, char *out, int n)
 int
 plat_media_label(int letter, char *out, int n)
 {
+    plat_log("plat_media_label %c: called", letter);
     if (out != NULL && n > 0) {
         out[0] = '\0';
     }

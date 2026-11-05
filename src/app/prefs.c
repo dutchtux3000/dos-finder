@@ -358,7 +358,7 @@ prefs_load(void)
     fclose(fp);
     prefs_sanitize(&p);
     g_prefs = p;
-    fprintf(stderr, "DOS Finder: loaded %s (%dx%d, %d-bit)\n",
+    plat_log("DOS Finder: loaded %s (%dx%d, %d-bit)",
             host, p.width, p.height, p.bpp);
 }
 

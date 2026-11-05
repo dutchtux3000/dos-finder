@@ -155,6 +155,7 @@ install_hard_disks(char *letters, int max)
     for (i = 0; i < n && c < max; i++) {
         v = fs_volume_at(i);
         if (v != NULL && v->present && v->drive == PLAT_DRIVE_HARD) {
+            plat_log("installer hard disk %c:", v->letter);
             letters[c++] = v->letter;
         }
     }

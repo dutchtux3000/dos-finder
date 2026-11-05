@@ -489,125 +489,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       returns. A failed or cancelled copy does not
       show this page and does not print the hint.
 
-- [ ] **Boot with a log.** Finder and the installer stay
-      quiet unless they are started with `--log`. On DOS,
-      `/log` is the same switch. The match ignores case,
-      the same way `--help` does. The choice is this run
-      only. `FINDER.INI` gains no key. A start without the
-      switch writes no log file.
-
-      `--help` still prints the options and exits before
-      the file is opened. `print_help` in `src/app/main.c`
-      lists `--log`. The installer has no help text. It
-      reads the switch and still opens 640×480 only.
-
-      The file sits beside the program
-      (`plat_install_dir`). Finder writes `FINDER.LOG`.
-      The installer writes `INSTALL.LOG`. Each start
-      replaces that file, so the text is this run. Open
-      it after `plat_set_exe` and before `plat_init`, so
-      a failure to start is in the file. When the file
-      cannot be opened, start anyway. On Linux, print one
-      line to stderr. Do not show an alert.
-
-      The calls live in `plat.h` and
-      `src/platform/plat_common.c`. Finder, the installer,
-      the gallery, and the tests already link that file.
-      With the switch off, a log call returns without
-      opening a file. `FINDER_INSTALL` keeps the calls.
-      On Linux, each line is also written to stderr. On
-      DOS the screen is graphics once the mode is set, so
-      the file is the log.
-
-      Elapsed time comes from a new `plat_msec` in that
-      same file. Linux uses `gettimeofday`. DOS uses
-      `uclock`. The menu bar keeps `GrMsecTime`, which
-      starts with the video mode. A line begins with the
-      milliseconds since the file was opened, then the
-      text. A timed step also records how many
-      milliseconds it took.
-
-      Leave mouse moves, key repeats, and paints out of
-      the file. Log the work that waits on the disk or
-      the mode.
-
-      Finder (`src/app/main.c` and the calls it already
-      makes) records `plat_init`, loading prefs, the
-      video mode (size, depth, and a fallback to
-      640×480) and how long the mode took, `ui_init`,
-      icons and cursors, the desktop scan, and menus.
-      The boot-screen lines stay as they are. A folder
-      listing (`fs_model_reload`) records the path, how
-      many names came back, and the time. Copy, move,
-      and delete (`fs_copy`, `fs_copy_as`, and
-      `fs_delete` in `src/fs/ops.c`) record the path,
-      the bytes written when that count is known, the
-      time, and the error text when it fails. Opening a
-      document, a picture, or a zip records the path and
-      the time. A Settings mode change records the size
-      asked for and whether the previous mode came back.
-      Quit writes one line. Lines already sent to stderr
-      (`plat_init failed`, a saved mode that failed) are
-      written to the log as well.
-
-      The installer (`src/install/install.c`) uses the
-      same calls. It records `fs_init`, the 640×480 mode,
-      `ui_init`, whether `FINDER.EXE`, `CWSDPMI.EXE`, and
-      `WELCOME.TXT` were found, the hard disks, and the
-      result of Install, Cancel, or a failed copy. The
-      copy itself is `fs_copy_as` inside `install_copy`,
-      so those file times cover it. `INSTALL.LOG` is not
-      a file `install_sources` copies onto the hard disk.
-
-      `tests/plat_info_test.c` (`make test-plat`) checks
-      that logging stays off until it is turned on, that
-      one timed line is written, and that a second open
-      replaces the file.
-
-### Settings window
-
-- [x] **Blink a chosen menu item before it closes.**
-      Releasing the mouse on a menu row, or pressing
-      Return on the highlighted row, runs `menu_invoke`
-      in `src/ui/ui_menu.c`. That function closes the
-      menu and then runs the command. Before the close,
-      blink the chosen row. The count is Off, 1, 2, or
-      3. The default is 3.
-
-      The row is already drawn inverted (`ui_draw_pulldown`
-      fills it black when `menu_hilite` matches). One
-      blink draws that row normal, paints the pulldown,
-      waits 60 ms, draws it inverted again, paints, and
-      waits 60 ms. Three blinks wait 360 ms in total.
-      Repeat that for the count. The menu
-      stays open through the blinks, including the
-      inverted title. Then `ui_menu_close` runs and the
-      command runs, as it does now. Paint each phase
-      with the pulldown path in `paint_region`
-      (`src/ui/ui_core.c`). Marking the item dirty is
-      not enough: the handler has not returned, so the
-      idle loop will not flush it. Off skips the blink
-      and closes at once.
-
-      A disabled row still beeps and closes, with no
-      blink. A separator, Esc, a click on the menu
-      title, and a release outside the pulldown close
-      with no blink. A shortcut that never opens the
-      menu (`menus_shortcut_command`) still runs at
-      once and does not blink. Mouse release and
-      Return both go through `menu_invoke`, so both
-      blink. The caret blink rate does not time this.
-
-      The control is on the General page, in the Menu
-      blinking group. It is a slider: Off on the
-      left, then 1, 2, and 3. Store it in `FINDER.INI`
-      as `menublink` (0, 1, 2, or 3). A missing key is
-      3. `prefs_sanitize` clamps it to those four.
-      OK and Apply save it. Cancel, the close box, and
-      Esc drop the draft. The next chosen menu item
-      uses the saved count. The window remains 448×380;
-      compact group spacing fits the slider above the footer.
-
 ### UI chrome
 
 - [ ] **Image group on Get Info.** File → Image information
@@ -1292,6 +1173,81 @@ Open items are listed first. Done items are under the Done heading, in the same 
         50% dither in `patterns.c`). Preview in the window; apply to
         the desktop on OK/Apply.
 
+- [x] **Boot with a log.** Finder and the installer stay
+      quiet unless they are started with `--log`. On DOS,
+      `/log` is the same switch. The match ignores case,
+      the same way `--help` does. The choice is this run
+      only. `FINDER.INI` gains no key. A start without the
+      switch writes no log file.
+
+      `--help` still prints the options and exits before
+      the file is opened. `print_help` in `src/app/main.c`
+      lists `--log`. The installer has no help text. It
+      reads the switch and still opens 640×480 only.
+
+      The file sits beside the program
+      (`plat_install_dir`). Finder writes `FINDER.LOG`.
+      The installer writes `INSTALL.LOG`. Each start
+      replaces that file, so the text is this run. Open
+      it after `plat_set_exe` and before `plat_init`, so
+      a failure to start is in the file. When the file
+      cannot be opened, start anyway. On Linux, print one
+      line to stderr. Do not show an alert.
+
+      The calls live in `plat.h` and
+      `src/platform/plat_common.c`. Finder, the installer,
+      the gallery, and the tests already link that file.
+      With the switch off, a log call returns without
+      opening a file. `FINDER_INSTALL` keeps the calls.
+      On Linux, each line is also written to stderr. On
+      DOS the screen is graphics once the mode is set, so
+      the file is the log.
+
+      Elapsed time comes from a new `plat_msec` in that
+      same file. Linux uses `gettimeofday`. DOS uses
+      `uclock`. The menu bar keeps `GrMsecTime`, which
+      starts with the video mode. A line begins with the
+      milliseconds since the file was opened, then the
+      text. A timed step also records how many
+      milliseconds it took.
+
+      Leave mouse moves, key repeats, and paints out of
+      the file. Log the work that waits on the disk or
+      the mode.
+
+      Finder (`src/app/main.c` and the calls it already
+      makes) records `plat_init`, loading prefs, the
+      video mode (size, depth, and a fallback to
+      640×480) and how long the mode took, `ui_init`,
+      icons and cursors, the desktop scan, and menus.
+      The boot-screen lines stay as they are. A folder
+      listing (`fs_model_reload`) records the path, how
+      many names came back, and the time. Copy, move,
+      and delete (`fs_copy`, `fs_copy_as`, and
+      `fs_delete` in `src/fs/ops.c`) record the path,
+      the bytes written when that count is known, the
+      time, and the error text when it fails. Opening a
+      document, a picture, or a zip records the path and
+      the time. A Settings mode change records the size
+      asked for and whether the previous mode came back.
+      Quit writes one line. Lines already sent to stderr
+      (`plat_init failed`, a saved mode that failed) are
+      written to the log as well.
+
+      The installer (`src/install/install.c`) uses the
+      same calls. It records `fs_init`, the 640×480 mode,
+      `ui_init`, whether `FINDER.EXE`, `CWSDPMI.EXE`, and
+      `WELCOME.TXT` were found, the hard disks, and the
+      result of Install, Cancel, or a failed copy. The
+      copy itself is `fs_copy_as` inside `install_copy`,
+      so those file times cover it. `INSTALL.LOG` is not
+      a file `install_sources` copies onto the hard disk.
+
+      `tests/plat_info_test.c` (`make test-plat`) checks
+      that logging stays off until it is turned on, that
+      one timed line is written, and that a second open
+      replaces the file.
+
 ### Settings window
 
 - [x] **Resolution and color-depth pulldowns.** Replace the Screen
@@ -1512,6 +1468,48 @@ Open items are listed first. Done items are under the Done heading, in the same 
       `UI_SCROLL_ARROW_REPEAT` 50) stay as they are.
       Menu blink is a separate control on the General
       page.
+
+- [x] **Blink a chosen menu item before it closes.**
+      Releasing the mouse on a menu row, or pressing
+      Return on the highlighted row, runs `menu_invoke`
+      in `src/ui/ui_menu.c`. That function closes the
+      menu and then runs the command. Before the close,
+      blink the chosen row. The count is Off, 1, 2, or
+      3. The default is 3.
+
+      The row is already drawn inverted (`ui_draw_pulldown`
+      fills it black when `menu_hilite` matches). One
+      blink draws that row normal, paints the pulldown,
+      waits 60 ms, draws it inverted again, paints, and
+      waits 60 ms. Three blinks wait 360 ms in total.
+      Repeat that for the count. The menu
+      stays open through the blinks, including the
+      inverted title. Then `ui_menu_close` runs and the
+      command runs, as it does now. Paint each phase
+      with the pulldown path in `paint_region`
+      (`src/ui/ui_core.c`). Marking the item dirty is
+      not enough: the handler has not returned, so the
+      idle loop will not flush it. Off skips the blink
+      and closes at once.
+
+      A disabled row still beeps and closes, with no
+      blink. A separator, Esc, a click on the menu
+      title, and a release outside the pulldown close
+      with no blink. A shortcut that never opens the
+      menu (`menus_shortcut_command`) still runs at
+      once and does not blink. Mouse release and
+      Return both go through `menu_invoke`, so both
+      blink. The caret blink rate does not time this.
+
+      The control is on the General page, in the Menu
+      blinking group. It is a slider: Off on the
+      left, then 1, 2, and 3. Store it in `FINDER.INI`
+      as `menublink` (0, 1, 2, or 3). A missing key is
+      3. `prefs_sanitize` clamps it to those four.
+      OK and Apply save it. Cancel, the close box, and
+      Esc drop the draft. The next chosen menu item
+      uses the saved count. The window remains 448×380;
+      compact group spacing fits the slider above the footer.
 
 ### Editor
 

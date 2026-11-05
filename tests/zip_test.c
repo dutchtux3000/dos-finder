@@ -2178,6 +2178,51 @@ test_byte_bar(void)
     free(buf);
 }
 
+static void
+test_operation_log(void)
+{
+    static const char *markers[] = {
+        "zip extract: error 0 (ok) (",
+        "zip extract temporary: error 0 (ok) (",
+        "zip copy: ", "zip move: ", "zip delete: ",
+        "copy batch: ", "move batch: ", "delete batch: ",
+        "zip compress: error 0 (ok) (",
+        "zip compress files ", "zip extract files ",
+        "zip compress file ", "zip extract file ",
+        "plat_list_drives called", "plat_drive_kind C: called",
+        "plat_disk_space C: called", "plat_volume_label C: called"
+    };
+    enum { LOG_MARKER_N = sizeof(markers) / sizeof(markers[0]) };
+    int seen[LOG_MARKER_N];
+    int i;
+    FILE *fp;
+    char line[2048], host[PLAT_PATH_N];
+
+    memset(seen, 0, sizeof(seen));
+    plat_log_close();
+    expect(plat_host_path("C:/FINDER.LOG", host, (int)sizeof(host)) == 0,
+           "operation log path");
+    fp = fopen(host, "r");
+    expect(fp != NULL, "operation log exists");
+    if (fp == NULL) {
+        return;
+    }
+    while (fgets(line, (int)sizeof(line), fp) != NULL) {
+        for (i = 0; i < LOG_MARKER_N; i++) {
+            if (strstr(line, markers[i]) != NULL) {
+                if (strncmp(markers[i], "plat_", 5) == 0
+                    || strstr(line, " ms)") != NULL) {
+                    seen[i] = 1;
+                }
+            }
+        }
+    }
+    fclose(fp);
+    for (i = 0; i < LOG_MARKER_N; i++) {
+        expect(seen[i], markers[i]);
+    }
+}
+
 int
 main(void)
 {
@@ -2201,6 +2246,7 @@ main(void)
     }
     printf("zip sandbox %s\n", dir);
     expect(plat_init_ex("dosroot") == 0, "plat_init_ex");
+    plat_log_open("FINDER.LOG");
     expect(fs_refresh_volumes() >= 1, "volumes");
 
     test_archive();
@@ -2215,6 +2261,7 @@ main(void)
     test_implode(repo);
     test_picture_temp();
     test_byte_bar();
+    test_operation_log();
 
     if (g_fail) {
         fprintf(stderr, "zip tests failed\n");

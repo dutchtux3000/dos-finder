@@ -348,7 +348,7 @@ plat_host_path(const char *logical, char *host, int n)
     int ci, alen;
     struct stat st;
 
-    if (logical == NULL || host == NULL || n < 4 || g_sandbox_len < 1) {
+    if (logical == NULL || host == NULL || n < 4) {
         return PLAT_ERR_SANDBOX;
     }
     if (!((logical[0] >= 'A' && logical[0] <= 'Z')
@@ -361,7 +361,10 @@ plat_host_path(const char *logical, char *host, int n)
         char let[2];
         let[0] = letter;
         let[1] = '\0';
-        if (join2(accum, (int)sizeof(accum), g_sandbox, let) != 0) {
+        /* Logging resolves the install directory before plat_init.
+         * Use the default root then, without creating any directories. */
+        if (join2(accum, (int)sizeof(accum),
+                  g_sandbox_len > 0 ? g_sandbox : "dosroot", let) != 0) {
             return -1;
         }
     }
@@ -459,6 +462,7 @@ drive_ejected(int letter)
 int
 plat_drive_kind(int letter)
 {
+    plat_log("plat_drive_kind %c: called", letter);
     letter = toupper((unsigned char)letter);
     if (letter == 'A' || letter == 'B') {
         return PLAT_DRIVE_FLOPPY;
@@ -475,6 +479,7 @@ plat_eject(int letter)
 {
     int i;
 
+    plat_log("plat_eject %c: called", letter);
     if (plat_drive_kind(letter) != PLAT_DRIVE_CDROM) {
         return -1;
     }
@@ -492,6 +497,7 @@ plat_list_drives(char *letters, int max)
     char path[PLAT_PATH_N], let[2];
     struct stat st;
     int n, L;
+    plat_log("plat_list_drives called");
     n = 0;
     let[1] = '\0';
     for (L = 'A'; L <= 'Z' && n < max; L++) {
@@ -515,6 +521,7 @@ plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k)
     char path[PLAT_PATH_N], let[2];
     struct statvfs vf;
     unsigned long b, tot, fr;
+    plat_log("plat_disk_space %c: called", letter);
     let[0] = (char)letter;
     let[1] = '\0';
     if (join2(path, (int)sizeof(path), g_sandbox, let) != 0) {
@@ -549,6 +556,7 @@ plat_volume_label(int letter, char *out, int n)
     FILE *fp;
     int i, len;
 
+    plat_log("plat_volume_label %c: called", letter);
     if (out != NULL && n > 0) {
         out[0] = '\0';
     }
@@ -598,12 +606,14 @@ plat_volume_label(int letter, char *out, int n)
 int
 plat_media_space(int letter, unsigned long *total_k, unsigned long *free_k)
 {
+    plat_log("plat_media_space %c: called", letter);
     return plat_disk_space(letter, total_k, free_k);
 }
 
 int
 plat_media_label(int letter, char *out, int n)
 {
+    plat_log("plat_media_label %c: called", letter);
     return plat_volume_label(letter, out, n);
 }
 

@@ -9,6 +9,15 @@ int  plat_clamp_int(int v, int lo, int hi);
  * A 512-byte cluster stays a half kilobyte per cluster, not zero. */
 unsigned long plat_k_from_clusters(unsigned long bytes_per_cluster,
                                    unsigned long clusters);
+/* Wall-clock milliseconds, independent of the graphics mode. */
+unsigned long plat_msec(void);
+int  plat_log_switch(const char *arg);
+int  plat_log_requested(int argc, char **argv);
+/* Replace the named file in plat_install_dir. Failure never stops boot. */
+void plat_log_open(const char *name);
+void plat_log_close(void);
+void plat_log(const char *fmt, ...);
+void plat_log_step(unsigned long started, const char *fmt, ...);
 int  plat_init(void);
 int  plat_init_ex(const char *dosroot);
 void plat_set_exe(const char *argv0);

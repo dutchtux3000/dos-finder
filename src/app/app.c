@@ -2266,8 +2266,8 @@ app_marquee_end(int mx, int my)
     }
 }
 
-int
-app_set_video(int width, int height, int bpp)
+static int
+app_set_video_impl(int width, int height, int bpp)
 {
     int oldw, oldh, oldbpp, changed, now;
 
@@ -2338,4 +2338,24 @@ app_set_video(int width, int height, int bpp)
     picture_rebind();
     ui_mark_dirty();
     return FINDER_TRUE;
+}
+
+int
+app_set_video(int width, int height, int bpp)
+{
+    unsigned long started;
+    int result, oldw, oldh, oldbpp;
+
+    oldw = GrScreenX();
+    oldh = GrScreenY();
+    oldbpp = finder_screen_bpp();
+    started = plat_msec();
+    result = app_set_video_impl(width, height, bpp);
+    plat_log_step(started,
+                  "Settings mode %dx%d %d-bit: result %d, previous mode restored: %s",
+                  width, height, bpp, result,
+                  result == 1 ? "not needed" :
+                  (GrScreenX() == oldw && GrScreenY() == oldh
+                   && finder_screen_bpp() == oldbpp ? "yes" : "no"));
+    return result;
 }

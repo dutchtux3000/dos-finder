@@ -346,8 +346,11 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
     char hs[PLAT_PATH_N], hd[PLAT_PATH_N];
     int in, out, e;
     int nread, nwrite, off, painted;
-    unsigned long nbytes;
+    unsigned long nbytes, written, started;
     struct stat st;
+
+    started = plat_msec();
+    written = 0;
 
     e = host_of(src, hs, (int)sizeof(hs));
     if (e != 0) {
@@ -428,6 +431,7 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
                 unlink(hd);
                 goto io_out;
             }
+            written += (unsigned long)nwrite;
             off += nwrite;
             *done += (unsigned long)nwrite;
             upd(hk, src, dest, *done, total, *nd, nt);
@@ -438,6 +442,8 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
     (*nd)++;
     upd(hk, src, dest, *done, total, *nd, nt);
 io_out:
+    plat_log_step(started, "copy file %s -> %s: %lu bytes written, error %d (%s)",
+                  src, dest, written, e, e != 0 ? fs_err_text(e) : "ok");
     if (painted) {
         note_io(hk, 0, nbytes);
     }
@@ -927,14 +933,29 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
 int
 fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk)
 {
-    return copy_paths(srcs, nsrc, dest_dir, NULL, move, hk);
+    return fs_copy_as(srcs, nsrc, dest_dir, NULL, move, hk);
 }
 
 int
 fs_copy_as(char *const *srcs, int nsrc, const char *dest_dir,
            char *const *dest_names, int move, FsHooks *hk)
 {
-    return copy_paths(srcs, nsrc, dest_dir, dest_names, move, hk);
+    unsigned long started;
+    int result, i;
+    const char *op;
+
+    op = move ? "move" : "copy";
+    for (i = 0; srcs != NULL && i < nsrc; i++) {
+        plat_log("%s source %s -> %s%s%s", op, srcs[i],
+                 dest_dir != NULL ? dest_dir : "(null)",
+                 dest_names != NULL && dest_names[i] != NULL ? "/" : "",
+                 dest_names != NULL && dest_names[i] != NULL ? dest_names[i] : "");
+    }
+    started = plat_msec();
+    result = copy_paths(srcs, nsrc, dest_dir, dest_names, move, hk);
+    plat_log_step(started, "%s batch: %d sources, error %d (%s)",
+                  op, nsrc, result, result != 0 ? fs_err_text(result) : "ok");
+    return result;
 }
 
 int
@@ -993,8 +1014,8 @@ fs_rename(const char *src, const char *new_name)
     return 0;
 }
 
-int
-fs_delete(char *const *srcs, int nsrc, FsHooks *hk)
+static int
+fs_delete_impl(char *const *srcs, int nsrc, FsHooks *hk)
 {
     unsigned long bytes, nfiles, ndirs, nd, nt;
     int i, e;
@@ -1027,4 +1048,20 @@ fs_delete(char *const *srcs, int nsrc, FsHooks *hk)
         hk->end(hk->ctx);
     }
     return e;
+}
+
+int
+fs_delete(char *const *srcs, int nsrc, FsHooks *hk)
+{
+    unsigned long started;
+    int result, i;
+
+    for (i = 0; srcs != NULL && i < nsrc; i++) {
+        plat_log("delete source %s", srcs[i]);
+    }
+    started = plat_msec();
+    result = fs_delete_impl(srcs, nsrc, hk);
+    plat_log_step(started, "delete batch: %d sources, error %d (%s)",
+                  nsrc, result, result != 0 ? fs_err_text(result) : "ok");
+    return result;
 }

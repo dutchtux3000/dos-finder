@@ -87,6 +87,26 @@ On DOS, `FindNext` is one global search. `dir_names_load` in `src/fs/ops.c` read
 
 `fs_ensure_desktop` copies a sibling `WELCOME.TXT` only when it creates `DESKTOP`. The tracked text is `assets/WELCOME.TXT` (CRLF, at most 52 columns).
 
+## Logging
+
+Add useful diagnostics when adding or changing blocking work: disk and archive
+operations, startup, video mode changes, and drive queries. Use `plat_log` and
+`plat_log_step` from `platform/plat.h`; keep logging opt-in through `--log`
+(DOS also `/log`). Do not open separate files or print routine diagnostics
+directly to stderr. Keep the installer build working.
+
+Record the operation and relevant paths, its result, and numeric error plus
+error text where available. Use `plat_msec` to time work, including failures
+and cancellation. For compress/extract, distinguish the overall operation
+from file processing; time individual archive entry reads/writes, including
+temporary extraction during compression. Record drive-query entry before a
+potential media wait. Do not add extra media probes just to populate a log.
+
+Keep logs concise: no mouse moves, key repeats, paints, or per-buffer progress.
+Never log file contents or passwords. Preserve operation errors and cleanup;
+logging must not change behavior when disabled or when the log cannot open.
+Check meaningful new logging behavior with the appropriate headless tests.
+
 ## Product constraints
 
 Homage is chrome and metrics. Leave Apple ROM fonts, `ICN#` icons, and trademarks in `docs/references/ui/` as references. Icon credits stay in the README License section. Application source is MIT (`LICENSE`). MGRX, DJGPP libc, CWSDPMI, `third_party/zip`, `third_party/stb`, and `third_party/libtiff` keep their own licenses. The About window shows `LICENSE` from `g_license_text`, so a license edit needs a rebuild.

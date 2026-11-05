@@ -478,6 +478,8 @@ do_install(void)
     h = copy_hooks();
     missing[0] = '\0';
     e = install_copy(NULL, letter, g_name, &h, missing, (int)sizeof(missing));
+    plat_log("Install %c:/%s: error %d (%s)",
+             letter, g_name, e, e != 0 ? fs_err_text(e) : "ok");
     report_copy(letter, g_name, e, missing);
     g_busy = 0;
     ui_mark_dirty();
@@ -793,6 +795,8 @@ print_run_hint(void)
 static int
 alert_stop(const char *msg)
 {
+    plat_log("installer stopped: %s", msg);
+    plat_log("Quit");
     ui_error(msg);
     shutdown_gfx();
     return 1;
@@ -933,12 +937,18 @@ main(int argc, char **argv)
     char names[INSTALL_MAX_FILES][INSTALL_NAME_N];
     char missing[INSTALL_NAME_N];
     char msg[UI_MSG_N];
-    int n;
-
-    (void)argc;
+    int n, result;
+    unsigned long started;
     plat_set_exe(argv != NULL ? argv[0] : NULL);
-    if (fs_init() != 0) {
-        fprintf(stderr, "install: fs_init failed\n");
+    if (plat_log_requested(argc, argv)) {
+        plat_log_open("INSTALL.LOG");
+        atexit(plat_log_close);
+    }
+    started = plat_msec();
+    result = fs_init();
+    plat_log_step(started, "fs_init: %d", result);
+    if (result != 0) {
+        plat_log("install: fs_init failed");
         return 1;
     }
     atexit(print_run_hint);
@@ -954,13 +964,31 @@ main(int argc, char **argv)
         GrSetWindowTitle(wt);
     }
 #endif
-    if (!ui_init()) {
-        fprintf(stderr, "install: ui_init failed (backbuffer)\n");
+    started = plat_msec();
+    result = ui_init();
+    plat_log_step(started, "ui_init: %s", result ? "ok" : "failed (backbuffer)");
+    if (!result) {
         shutdown_gfx();
         return 1;
     }
     plat_clip_init();
 
+    {
+        char dir[FS_PATH_N], path[FS_PATH_N];
+        static const char *files[3] = {
+            "FINDER.EXE", "CWSDPMI.EXE", "WELCOME.TXT"
+        };
+        int i;
+
+        if (plat_install_dir(dir, (int)sizeof(dir)) == 0) {
+            for (i = 0; i < 3; i++) {
+                if (fs_join(path, (int)sizeof(path), dir, files[i]) == 0) {
+                    plat_log("installer source %s: %s", path,
+                             fs_exists(path) ? "found" : "missing");
+                }
+            }
+        }
+    }
     n = 0;
     missing[0] = '\0';
     if (install_sources(NULL, paths, names, &n, missing, (int)sizeof(missing))
@@ -969,7 +997,9 @@ main(int argc, char **argv)
                 missing[0] != '\0' ? missing : "FINDER.EXE");
         return alert_stop(msg);
     }
-    if (install_hard_disks(g_letters, FS_MAX_VOLS) <= 0) {
+    result = install_hard_disks(g_letters, FS_MAX_VOLS);
+    plat_log("installer: %d hard disks", result);
+    if (result <= 0) {
         return alert_stop("There is no hard disk to install on.");
     }
     if (open_install() < 0) {
@@ -1002,6 +1032,10 @@ main(int argc, char **argv)
         ui_clock_refresh();
     }
 
+    if (!g_installed) {
+        plat_log("Cancel");
+    }
+    plat_log("Quit");
     shutdown_gfx();
     return 0;
 }

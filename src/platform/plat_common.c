@@ -1,4 +1,11 @@
 #include <stdio.h>
+#include <stdarg.h>
+#include <errno.h>
+#ifdef __DJGPP__
+#include <time.h>
+#else
+#include <sys/time.h>
+#endif
 #include <stddef.h>
 #include <string.h>
 #include "platform/plat.h"
@@ -171,4 +178,154 @@ plat_pathcasecmp(const char *a, const char *b)
         }
     }
     return 0;
+}
+
+/* Nothing opens implicitly: all callers are harmless without --log. */
+static FILE *g_log;
+static unsigned long g_log_start;
+
+unsigned long
+plat_msec(void)
+{
+#ifdef __DJGPP__
+    uclock_t ticks;
+
+    ticks = uclock();
+    return (unsigned long)(ticks / UCLOCKS_PER_SEC) * 1000ul
+        + (unsigned long)((ticks % UCLOCKS_PER_SEC) * 1000
+                          / UCLOCKS_PER_SEC);
+#else
+    struct timeval tv;
+
+    if (gettimeofday(&tv, NULL) != 0) {
+        return 0;
+    }
+    return (unsigned long)tv.tv_sec * 1000ul
+        + (unsigned long)tv.tv_usec / 1000ul;
+#endif
+}
+
+int
+plat_log_switch(const char *arg)
+{
+    if (arg == NULL) {
+        return 0;
+    }
+    if (plat_pathcasecmp(arg, "--log") == 0) {
+        return 1;
+    }
+#ifdef __DJGPP__
+    if (plat_pathcasecmp(arg, "/log") == 0) {
+        return 1;
+    }
+#endif
+    return 0;
+}
+
+int
+plat_log_requested(int argc, char **argv)
+{
+    int i;
+
+    for (i = 1; argv != NULL && i < argc; i++) {
+        if (plat_log_switch(argv[i])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void
+plat_log_close(void)
+{
+    if (g_log != NULL) {
+        fclose(g_log);
+        g_log = NULL;
+    }
+}
+
+void
+plat_log_open(const char *name)
+{
+    char dir[PLAT_PATH_N], logical[PLAT_PATH_N], host[PLAT_PATH_N];
+    int saved_errno, len;
+
+    saved_errno = errno;
+    plat_log_close();
+    if (name != NULL && plat_install_dir(dir, (int)sizeof(dir)) == 0) {
+        len = (int)strlen(dir);
+        if (len + (int)strlen(name) + 2 <= (int)sizeof(logical)) {
+            memcpy(logical, dir, (size_t)len);
+            if (len > 0 && dir[len - 1] != '/') {
+                logical[len++] = '/';
+            }
+            strcpy(logical + len, name);
+            if (plat_host_path(logical, host, (int)sizeof(host)) == 0) {
+                g_log = fopen(host, "w");
+            }
+        }
+    }
+    g_log_start = plat_msec();
+#ifndef __DJGPP__
+    if (g_log == NULL) {
+        fprintf(stderr, "DOS Finder: cannot open %s log\n",
+                name != NULL ? name : "(unnamed)");
+    }
+#endif
+    errno = saved_errno;
+}
+
+static void
+log_line(unsigned long started, int timed, const char *fmt, va_list ap)
+{
+    char line[2048];
+    unsigned long now;
+
+    now = plat_msec();
+    vsnprintf(line, sizeof(line), fmt, ap);
+    fprintf(g_log, "%lu ms: %s", now - g_log_start, line);
+    if (timed) {
+        fprintf(g_log, " (%lu ms)", now - started);
+    }
+    fputc('\n', g_log);
+    fflush(g_log);
+#ifndef __DJGPP__
+    fprintf(stderr, "%lu ms: %s", now - g_log_start, line);
+    if (timed) {
+        fprintf(stderr, " (%lu ms)", now - started);
+    }
+    fputc('\n', stderr);
+#endif
+}
+
+void
+plat_log(const char *fmt, ...)
+{
+    va_list ap;
+    int saved_errno;
+
+    if (g_log == NULL) {
+        return;
+    }
+    saved_errno = errno;
+    va_start(ap, fmt);
+    log_line(0, 0, fmt, ap);
+    va_end(ap);
+    errno = saved_errno;
+}
+
+void
+plat_log_step(unsigned long started, const char *fmt, ...)
+{
+    va_list ap;
+    int saved_errno;
+
+    if (g_log == NULL) {
+        return;
+    }
+    saved_errno = errno;
+    va_start(ap, fmt);
+    log_line(started, 1, fmt, ap);
+    va_end(ap);
+    errno = saved_errno;
 }

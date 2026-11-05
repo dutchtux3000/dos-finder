@@ -511,8 +511,8 @@ path_is_root(const char *path)
     return 0;
 }
 
-int
-fs_model_reload(FolderModel *m)
+static int
+fs_model_reload_impl(FolderModel *m)
 {
     int err, n, letter;
     const Volume *vol;
@@ -556,6 +556,20 @@ fs_model_reload(FolderModel *m)
         m->anchor = m->primary;
     }
     return err;
+}
+
+int
+fs_model_reload(FolderModel *m)
+{
+    unsigned long started;
+    int result;
+
+    started = plat_msec();
+    result = fs_model_reload_impl(m);
+    plat_log_step(started, "folder %s: %d names, error %d (%s)",
+                  m != NULL ? m->path : "(null)", m != NULL ? m->n : 0,
+                  result, result != 0 ? fs_err_text(result) : "ok");
+    return result;
 }
 
 FolderModel *

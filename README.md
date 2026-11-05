@@ -61,6 +61,17 @@ accepts `/800` / `/1024`) and `FINDER_RES` override the saved size for
 that session and do not add a row. If a saved or requested mode fails
 at startup, Finder uses 640×480.
 
+Start Finder or the installer with `--log` (DOS also accepts `/log`) to
+write `FINDER.LOG` or `INSTALL.LOG` beside the program for this run.
+The switch ignores case. Each logged start replaces the previous file;
+a start without the switch writes no log. Linux uses the simulated install
+directory, `dosroot/C`, and also sends log lines to stderr. The log includes
+startup and file operation timings, including zip extraction, copy, move,
+and delete. Compression and extraction include both overall and file-processing
+times, with individual archive entry timings (including temporary extractions
+during compression). Drive enumeration, kind, space, label, media, and eject calls
+are recorded before the query. `--help` exits without opening a log.
+
 Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.
 
 `i586-pc-msdosdjgpp-gcc -dumpversion` after bootstrap-djgpp must be `12.2.0`.

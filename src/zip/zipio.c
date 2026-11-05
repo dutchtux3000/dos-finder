@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include "zip.h"
 #include "zip/zipio.h"
+#include "platform/plat.h"
 
 /* Signed 32-bit seek. DJGPP fseek/ftell use a 32-bit long. */
 #define SEEK_MAX 2147483647UL
@@ -1730,8 +1731,8 @@ sink_finish(struct Sink *s, const char *dest_host, int rc)
     return ZIPIO_OK;
 }
 
-int
-zipio_extract_tick(const char *host, const char *password, const char *entry,
+static int
+zipio_extract_tick_impl(const char *host, const char *password, const char *entry,
                    const char *dest_host, ZipioTickFn tick, void *ctx)
 {
     struct ZipRead r;
@@ -1806,6 +1807,22 @@ zipio_extract_tick(const char *host, const char *password, const char *entry,
     zip_entry_close(r.z);
     zipread_close(&r);
     return sink_finish(&sink, dest_host, rc);
+}
+
+int
+zipio_extract_tick(const char *host, const char *password, const char *entry,
+                   const char *dest_host, ZipioTickFn tick, void *ctx)
+{
+    unsigned long started;
+    int result;
+
+    started = plat_msec();
+    result = zipio_extract_tick_impl(host, password, entry, dest_host, tick, ctx);
+    plat_log_step(started, "zip extract file %s/%s -> %s: zip status %d",
+                  host != NULL ? host : "(null)",
+                  entry != NULL ? entry : "(null)",
+                  dest_host != NULL ? dest_host : "(null)", result);
+    return result;
 }
 
 int
@@ -2066,14 +2083,30 @@ int
 zipio_write_file(const char *host, const char *password, const char *entry,
                  const char *src_host)
 {
-    return replace_entry(host, password, entry, NULL, 0, src_host, NULL, NULL);
+    return zipio_write_file_tick(host, password, entry, src_host, NULL, NULL);
+}
+
+static int
+zipio_write_file_tick_impl(const char *host, const char *password, const char *entry,
+                      const char *src_host, ZipioTickFn tick, void *ctx)
+{
+    return replace_entry(host, password, entry, NULL, 0, src_host, tick, ctx);
 }
 
 int
 zipio_write_file_tick(const char *host, const char *password, const char *entry,
                       const char *src_host, ZipioTickFn tick, void *ctx)
 {
-    return replace_entry(host, password, entry, NULL, 0, src_host, tick, ctx);
+    unsigned long started;
+    int result;
+
+    started = plat_msec();
+    result = zipio_write_file_tick_impl(host, password, entry, src_host, tick, ctx);
+    plat_log_step(started, "zip compress file %s -> %s/%s: zip status %d",
+                  src_host != NULL ? src_host : "(null)",
+                  host != NULL ? host : "(null)",
+                  entry != NULL ? entry : "(null)", result);
+    return result;
 }
 
 int

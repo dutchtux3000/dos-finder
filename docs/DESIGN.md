@@ -1697,11 +1697,11 @@ Clipboard on Linux X11 may copy editor text to the **host** clipboard (MGRX beha
 
 No syslog on DOS.
 
-- Compile flag `FINDER_TRACE` (Makefile `make TRACE=1`) enables `finder.log` in the cwd (DOS: `C:\FINDER.LOG` next to the EXE or in cwd). Write with buffered `fwrite`, flush on Alert and on shutdown. Do not log file **contents**.
-- Log lines: `frame time`, `GrSetMode` actual geometry/`GrNumColors`/driver name, `errno` with op name, sandbox rejects, copy progress start/stop.
-- On fatal MGRX failure (`GrSetMode` 0): message on `stderr` (Linux) or `printf` before graphics (DOS), return 1.
-- On panic after graphics init: `ui_alert` “DOS Finder has encountered a problem.” then orderly shutdown. No `abort()` if we can avoid it (skips restore to text mode).
-- No metrics daemon. Optional: print FPS in the menu bar only if `FINDER_TRACE`.
+- Finder and the installer log only with `--log` (case insensitive; DOS also accepts `/log`). Help exits before opening the file. This is a session option, with no INI key.
+- `plat_log_open` replaces `FINDER.LOG` or `INSTALL.LOG` in `plat_install_dir` before platform initialization. Linux maps that logical directory into its DOS sandbox, including before `plat_init`. An open failure prints one line on Linux and boot continues without an alert.
+- Shared calls in `plat_common.c` prefix each line with elapsed milliseconds from `plat_msec` (`gettimeofday` on Linux, `uclock` on DOS). Timed calls include duration. Each line is flushed to preserve startup diagnostics; Linux also mirrors it to stderr. Logging preserves `errno` and does nothing when disabled.
+- Record startup stages, requested/actual video modes and fallbacks, folder listings, copy/move/delete results (with written bytes where known and numeric errors plus text), document/picture/zip opens, Settings mode changes and restoration, installer sources/disks/results, and Quit. Do not log file contents, mouse moves, key repeats, or paints.
+- No metrics daemon.
 
 ---
 
