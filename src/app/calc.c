@@ -29,14 +29,14 @@ static int g_key_down = -1;
 static long g_key_until;
 static int g_key_win = -1;
 
-/* Keep the backlog's grid, including the two division keys. */
+/* Plus and Equals each span two rows in the rightmost column. */
 static const struct {
     const char *label;
     int col, row, cols, rows;
 } g_keys[] = {
     {"C", 0, 0, 1, 1}, {"/", 1, 0, 1, 1}, {"*", 2, 0, 1, 1}, {"-", 3, 0, 1, 1},
-    {"7", 0, 1, 1, 1}, {"8", 1, 1, 1, 1}, {"9", 2, 1, 1, 1}, {"/", 3, 1, 1, 1},
-    {"4", 0, 2, 1, 1}, {"5", 1, 2, 1, 1}, {"6", 2, 2, 1, 1}, {"+", 3, 2, 1, 1},
+    {"7", 0, 1, 1, 1}, {"8", 1, 1, 1, 1}, {"9", 2, 1, 1, 1}, {"+", 3, 1, 1, 2},
+    {"4", 0, 2, 1, 1}, {"5", 1, 2, 1, 1}, {"6", 2, 2, 1, 1},
     {"1", 0, 3, 1, 1}, {"2", 1, 3, 1, 1}, {"3", 2, 3, 1, 1},
     {"0", 0, 4, 2, 1}, {".", 2, 4, 1, 1}, {"=", 3, 3, 1, 2}
 };

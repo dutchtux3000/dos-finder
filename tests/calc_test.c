@@ -78,7 +78,7 @@ int ui_in_rect(int x, int y, int rx, int ry, int rw, int rh)
     return x >= rx && y >= ry && x < rx + rw && y < ry + rh;
 }
 void ui_field_draw(int x, int y, int w, int h, const char *text,
-                   const UiTextField *f)
+                   UiTextField *f)
 {
     (void)x; (void)y; (void)w; (void)h;
     assert(f->caret == (int)strlen(text));
@@ -90,7 +90,8 @@ void ui_draw_button(int x, int y, int w, int h, const char *label,
 {
     (void)x; (void)y;
     assert(w == (label[0] == '0' ? 2 * CALC_BTN_W + CALC_GAP : CALC_BTN_W));
-    assert(h == (label[0] == '=' ? 2 * CALC_BTN_H + CALC_GAP : CALC_BTN_H));
+    assert(h == (label[0] == '=' || label[0] == '+'
+                 ? 2 * CALC_BTN_H + CALC_GAP : CALC_BTN_H));
     if (pressed) {
         pressed_key = label[0];
     }

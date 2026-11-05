@@ -777,6 +777,8 @@ Open items are listed first. Done items are under the Done heading, in the same 
       only accepts an 8.3 name. Every calculator key is
       `ui_draw_button`, with regular keys 24×24 px. Zero spans
       the columns under 1 and 2; Equals spans the bottom two rows.
+      Removed the duplicate division key above Plus and extended
+      Plus upward to span the rows beside 7–9 and 4–6.
       Keyboard input flashes the matching pressed face for 100 ms.
       Equals is the default button, so Return runs it.
       The pressed face is the same flag the dialog
@@ -788,8 +790,8 @@ Open items are listed first. Done items are under the Done heading, in the same 
       ```
       [             readout ]
       [ C ] [ / ] [ * ] [ - ]
-      [ 7 ] [ 8 ] [ 9 ] [ / ]
-      [ 4 ] [ 5 ] [ 6 ] [ + ]
+      [ 7 ] [ 8 ] [ 9 ] [ + ]
+      [ 4 ] [ 5 ] [ 6 ] [   ]
       [ 1 ] [ 2 ] [ 3 ] [ = ]
       [ 0       ] [ . ] [   ]
       ```
