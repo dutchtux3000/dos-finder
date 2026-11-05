@@ -1,0 +1,362 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "ui/finderui.h"
+
+#undef GrScreenX
+#undef GrScreenY
+#define GrScreenX() 640
+#define GrScreenY() 480
+#include "../src/app/calc.c"
+#include "../src/app/menus.c"
+
+static UiState test_ui;
+static int beeps, raised, drawn_buttons, pressed_key, invalidations;
+static long test_now;
+static char clipboard[256];
+static int test_editor_front, test_picture_front;
+int editor_front_is_doc(void) { return test_editor_front; }
+int picture_front_is(void) { return test_picture_front; }
+void picture_sync_palette(void) { }
+void ui_menu_close(void) { test_ui.menu_open = -1; }
+void app_sync_menus(void) { }
+void ui_invalidate(int x, int y, int w, int h)
+{
+    (void)x; (void)y; (void)w; (void)h;
+}
+int plat_clip_put(const char *text, int n)
+{
+    memcpy(clipboard, text, (size_t)n);
+    clipboard[n] = '\0';
+    return n;
+}
+int plat_clip_get(char *out, int maxlen)
+{
+    int n;
+    n = (int)strlen(clipboard);
+    if (n > maxlen) { n = maxlen; }
+    memcpy(out, clipboard, (size_t)n);
+    return n;
+}
+long GrMsecTime(void) { return test_now; }
+
+UiState *ui_get(void) { return &test_ui; }
+int ui_window_front(void) { return test_ui.active_win; }
+void ui_menu_invalidate_open(void) { }
+void plat_beep(void) { beeps++; }
+void ui_invalidate_window(const UiWindow *w) { (void)w; invalidations++; }
+void ui_window_raise(int i) { raised++; test_ui.active_win = i; }
+int ui_window_create(UiWindowKind kind, const char *title,
+                     int x, int y, int width, int height)
+{
+    UiWindow *w;
+    int i;
+
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!test_ui.windows[i].in_use) {
+            w = &test_ui.windows[i];
+            memset(w, 0, sizeof(*w));
+            w->in_use = 1;
+            w->kind = kind;
+            strcpy(w->title, title);
+            w->x = x; w->y = y; w->w = width; w->h = height;
+            test_ui.active_win = i;
+            return i;
+        }
+    }
+    return -1;
+}
+void ui_window_content_rect(const UiWindow *w, int *x, int *y, int *cw, int *ch)
+{
+    *x = w->x + UI_FRAME;
+    *y = w->y + UI_FRAME + UI_TITLEBAR_H;
+    *cw = w->w - 2 * UI_FRAME;
+    *ch = w->h - 2 * UI_FRAME - UI_TITLEBAR_H;
+}
+int ui_in_rect(int x, int y, int rx, int ry, int rw, int rh)
+{
+    return x >= rx && y >= ry && x < rx + rw && y < ry + rh;
+}
+void ui_field_draw(int x, int y, int w, int h, const char *text,
+                   const UiTextField *f)
+{
+    (void)x; (void)y; (void)w; (void)h;
+    assert(f->caret == (int)strlen(text));
+    assert(f->sel_a == (g_selected ? 0 : f->caret));
+    assert(f->sel_b == f->caret);
+}
+void ui_draw_button(int x, int y, int w, int h, const char *label,
+                    int pressed, int is_default)
+{
+    (void)x; (void)y;
+    assert(w == (label[0] == '0' ? 2 * CALC_BTN_W + CALC_GAP : CALC_BTN_W));
+    assert(h == (label[0] == '=' ? 2 * CALC_BTN_H + CALC_GAP : CALC_BTN_H));
+    if (pressed) {
+        pressed_key = label[0];
+    }
+    assert(is_default == (label[0] == '='));
+    drawn_buttons++;
+}
+
+static void
+check_menus(void)
+{
+    UiMenu *m;
+    int i, found;
+
+    m = &test_ui.menus[0];
+    assert(m->items[0].command == CMD_ABOUT);
+    assert(m->items[1].separator);
+    assert(m->items[2].command == CMD_CALC);
+    assert(strcmp(m->items[2].label, "Calculator") == 0);
+    assert(m->items[3].command == CMD_SETTINGS);
+    assert(m->items[4].separator);
+    found = 0;
+    for (i = 0; i < test_ui.nmenus; i++) {
+        m = &test_ui.menus[i];
+        if (strcmp(m->title, "Window") == 0) {
+            assert(m->items[2].command == CMD_WINDOW_BASE);
+            assert(strcmp(m->items[2].label, "Calculator") == 0);
+            found = 1;
+        }
+    }
+    assert(found);
+}
+
+static void
+sequence(const char *keys, const char *expect)
+{
+    while (*keys) {
+        calc_input((unsigned char)*keys++);
+    }
+    assert(strcmp(g_readout, expect) == 0);
+}
+
+static int
+key(UiWindow *w, int code, int mods)
+{
+    GrEvent ev;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p1 = code;
+    ev.kbstat = mods;
+    return calc_capture_key(w, &ev);
+}
+
+static void
+mouse(UiWindow *w, int type, int button, int x, int y)
+{
+    GrEvent ev;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = type;
+    ev.p1 = button;
+    ev.p2 = x;
+    ev.p3 = y;
+    calc_event(w, &ev);
+}
+
+int
+main(void)
+{
+    UiWindow *w;
+    int i, x, y, cx, cy, cw, ch, width, height, before;
+
+    calc_clear();
+    sequence("2+3*4=", "20");
+    sequence("C8-3=", "5");
+    sequence("C8/4=", "2");
+    sequence("C2+*3=", "6");
+    sequence("C2+3+4=", "9");
+    sequence("C2-3=", "-1");
+    sequence("C1/3=", "0.3333333333");
+    sequence("C.5+.25=", "0.75");
+    sequence("C1..2", "1.2");
+    sequence("C0003", "3");
+    sequence("C1234567890123", "123456789012");
+    sequence("\b\b", "1234567890");
+    sequence("C8+\b2=", "10");
+    sequence("C12\b\b\b", "0");
+    sequence("C1/0=", "Error");
+    assert(beeps == 1);
+    sequence("+", "Error");
+    sequence("4", "4");
+    sequence("C999999999999+1=", "Error");
+    assert(beeps == 2);
+    sequence("C1/0=C", "0");
+    assert(!g_op && !g_error);
+    sequence("9=2", "2");
+    sequence("C0.1+0.2=", "0.3");
+    sequence("C1-2*999999999999=", "Error");
+
+    app_calc();
+    w = &test_ui.windows[0];
+    assert(w->in_use && w->kind == UI_WK_DIALOG);
+    assert(!w->has_grow && !w->has_zoom);
+    assert(w->x >= 0 && w->y >= UI_MENUBAR_H);
+    assert(w->x + w->w <= 640 && w->y + w->h <= 480);
+    test_ui.menu_open = -1;
+    menus_build_finder();
+    check_menus();
+    menus_build_editor();
+    check_menus();
+    menus_build_picture();
+    check_menus();
+    menus_apply_front();
+    check_menus();
+    assert(test_ui.nmenus == 4);
+    assert(strcmp(test_ui.menus[1].title, "File") == 0);
+    assert(test_ui.menus[1].nitems == 1);
+    assert(test_ui.menus[1].items[0].command == CMD_CLOSE);
+    assert(strcmp(test_ui.menus[2].title, "Edit") == 0);
+    assert(test_ui.menus[2].nitems == 5);
+    assert(test_ui.menus[2].items[0].command == CMD_CUT);
+    assert(test_ui.menus[2].items[0].disabled);
+    assert(test_ui.menus[2].items[1].command == CMD_COPY);
+    assert(test_ui.menus[2].items[2].command == CMD_PASTE);
+    assert(test_ui.menus[2].items[3].command == CMD_CLEAR);
+    assert(test_ui.menus[2].items[4].command == CMD_SELECT_ALL);
+    menus_apply_front();
+    assert(test_ui.menus[2].items[0].disabled);
+    assert(menus_shortcut_command(GrKey_Control_W) == CMD_CLOSE);
+    assert(menus_shortcut_command(GrKey_Control_Q) == CMD_QUIT);
+    assert(menus_shortcut_command(GrKey_Control_C) == CMD_COPY);
+    assert(menus_shortcut_command(GrKey_Control_V) == CMD_PASTE);
+    assert(menus_shortcut_command(GrKey_Control_A) == CMD_SELECT_ALL);
+    assert(menus_shortcut_command(GrKey_Control_X) == CMD_NONE);
+    assert(menus_shortcut_command(GrKey_Control_N) == CMD_NONE);
+    test_ui.active_win = -1;
+    menus_apply_front();
+    assert(strcmp(test_ui.menus[3].title, "View") == 0);
+    test_ui.active_win = 0;
+    menus_apply_front();
+    assert(test_ui.menus[2].nitems == 5);
+    sequence("C12.5", "12.5");
+    assert(app_calc_command(CMD_COPY));
+    assert(strcmp(clipboard, "12.5") == 0);
+    assert(app_calc_command(CMD_CUT));
+    assert(strcmp(g_readout, "12.5") == 0);
+    assert(app_calc_command(CMD_SELECT_ALL));
+    draw_calc(w);
+    assert(g_field.sel_a == 0 && g_field.sel_b == 4);
+    sequence("3", "3");
+    assert(!g_selected);
+    assert(app_calc_command(CMD_SELECT_ALL));
+    sequence("\b", "0");
+    sequence("C2+", "2");
+    strcpy(clipboard, " -3.5\r\n");
+    assert(app_calc_command(CMD_PASTE));
+    sequence("=", "-1.5");
+    before = beeps;
+    strcpy(clipboard, "1+2");
+    app_calc_command(CMD_PASTE);
+    assert(beeps == before + 1 && strcmp(g_readout, "-1.5") == 0);
+    strcpy(clipboard, "1234567890123");
+    app_calc_command(CMD_PASTE);
+    assert(beeps == before + 2 && strcmp(g_readout, "-1.5") == 0);
+    strcpy(clipboard, "1.2.3");
+    app_calc_command(CMD_PASTE);
+    assert(beeps == before + 3);
+    strcpy(clipboard, "");
+    app_calc_command(CMD_PASTE);
+    assert(beeps == before + 4);
+    sequence("C1/0=", "Error");
+    strcpy(clipboard, "42");
+    app_calc_command(CMD_PASTE);
+    assert(!g_error && strcmp(g_readout, "42") == 0);
+    assert(app_calc_command(CMD_SELECT_ALL));
+    assert(app_calc_command(CMD_CLEAR));
+    assert(!g_selected && !g_op && !g_error);
+    assert(strcmp(g_readout, "0") == 0);
+    assert(!app_calc_command(CMD_CLOSE));
+    test_ui.active_win = -1;
+    assert(!app_calc_command(CMD_PASTE));
+    test_ui.active_win = 0;
+    drawn_buttons = 0;
+    sequence("6*7=", "42");
+    app_calc();
+    assert(raised == 1 && !test_ui.windows[1].in_use);
+    assert(strcmp(g_readout, "42") == 0);
+    assert(!key(w, GrKey_Control_Q, GRKBS_CTRL));
+    assert(!key(w, GrKey_Control_W, GRKBS_CTRL));
+    assert(!key(w, GrKey_Control_V, GRKBS_CTRL));
+    assert(!key(w, '1', GRKBS_CTRL));
+    assert(!key(w, 'x', 0));
+    assert(key(w, GrKey_Escape, 0));
+    assert(key(w, '7', 0));
+    assert(key(w, '+', 0));
+    assert(key(w, '5', 0));
+    assert(key(w, GrKey_Return, 0));
+    assert(strcmp(g_readout, "12") == 0);
+    assert(key(w, 'c', 0));
+    assert(key(w, '8', 0));
+    assert(key(w, GrKey_BackSpace, 0));
+    assert(strcmp(g_readout, "0") == 0);
+    draw_calc(w);
+    assert(g_field.focused && drawn_buttons == CALC_NKEYS);
+    test_ui.active_win = -1;
+    draw_calc(w);
+    assert(!g_field.focused);
+    test_ui.active_win = 0;
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    for (i = 0; i < CALC_NKEYS; i++) {
+        calc_key_rect(w, i, &x, &y, &width, &height);
+        assert(x >= cx && x + width <= cx + cw);
+        assert(y >= cy && y + height <= cy + ch);
+        assert(calc_hit(w, x + 1, y + 1) == i);
+        assert(calc_hit(w, x + width - 1, y + height - 1) == i);
+    }
+    calc_key_rect(w, 4, &x, &y, &width, &height); /* 7 */
+    mouse(w, GREV_MOUSE, GRMOUSE_LB_PRESSED, x + 1, y + 1);
+    assert(test_ui.tracking == UI_TRACK_BTN && g_down == 4 && g_over);
+    mouse(w, GREV_MMOVE, 0, 0, 0);
+    assert(!g_over);
+    mouse(w, GREV_MOUSE, GRMOUSE_LB_RELEASED, 0, 0);
+    assert(strcmp(g_readout, "0") == 0 && g_down == -1);
+    mouse(w, GREV_MOUSE, GRMOUSE_LB_PRESSED, x + 1, y + 1);
+    mouse(w, GREV_MMOVE, 0, 0, 0);
+    mouse(w, GREV_MMOVE, 0, x + 1, y + 1);
+    assert(g_over);
+    mouse(w, GREV_MOUSE, GRMOUSE_LB_RELEASED, x + 1, y + 1);
+    assert(strcmp(g_readout, "7") == 0 && g_down == -1);
+    test_now = 1000;
+    assert(key(w, GrKey_Return, 0));
+    assert(app_calc_wake_ms(2000) == 1100);
+    assert(app_calc_wake_ms(1050) == 1050);
+    pressed_key = 0;
+    draw_calc(w);
+    assert(pressed_key == '=');
+    before = invalidations;
+    test_now = 1099;
+    app_calc_tick();
+    assert(invalidations == before && g_key_down >= 0);
+    test_now = 1100;
+    app_calc_tick();
+    assert(invalidations == before + 1 && g_key_down == -1);
+    assert(app_calc_wake_ms(2000) == 2000);
+    pressed_key = 0;
+    draw_calc(w);
+    assert(pressed_key == 0);
+    assert(key(w, '0', 0));
+    test_now = 1150;
+    assert(key(w, '3', 0));
+    pressed_key = 0;
+    draw_calc(w);
+    assert(pressed_key == '3' && app_calc_wake_ms(2000) == 1250);
+    assert(key(w, GrKey_Escape, 0));
+    pressed_key = 0;
+    draw_calc(w);
+    assert(pressed_key == 'C');
+    mouse(w, GREV_MOUSE, GRMOUSE_LB_PRESSED, x + 1, y + 1);
+    assert(g_key_down == -1);
+    mouse(w, GREV_MOUSE, GRMOUSE_LB_RELEASED, 0, 0);
+    assert(key(w, '1', 0));
+    assert(w->close_query(w));
+    assert(app_calc_wake_ms(2000) == 2000);
+    w->in_use = 0;
+    app_calc();
+    assert(strcmp(g_readout, "0") == 0);
+    puts("Calculator tests passed");
+    return 0;
+}

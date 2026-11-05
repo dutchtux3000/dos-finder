@@ -250,12 +250,14 @@ main(int argc, char **argv)
             if (rep >= 0 && (long)(rep - wake) < 0) {
                 wake = rep;
             }
+            wake = app_calc_wake_ms(wake);
             ui_wait_event(&ev, wake);
         }
         if (ev.type != GREV_NULL) {
             ui_dispatch(&ev);
         }
         ui_scroll_repeat_tick();
+        app_calc_tick();
         if (ui->dirty || ui_is_tracking()) {
             ui_frame();
         }

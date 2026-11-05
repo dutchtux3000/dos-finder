@@ -242,6 +242,8 @@ menus_build_finder(void)
     memset(m, 0, sizeof(*m));
     m->apple = 1;
     add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
+    add_sep(m);
+    add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
     add_item(m, "Settings...", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
@@ -309,6 +311,8 @@ menus_build_editor(void)
     memset(m, 0, sizeof(*m));
     m->apple = 1;
     add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
+    add_sep(m);
+    add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
     add_item(m, "Settings...", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
@@ -354,6 +358,8 @@ menus_build_picture(void)
     memset(m, 0, sizeof(*m));
     m->apple = 1;
     add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
+    add_sep(m);
+    add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
     add_item(m, "Settings...", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
@@ -386,6 +392,41 @@ menus_build_picture(void)
     add_window_menu();
 }
 
+static void
+menus_build_calc(void)
+{
+    UiState *ui;
+    UiMenu *m;
+
+    ui = ui_get();
+    ui->nmenus = 0;
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    m->apple = 1;
+    add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
+    add_sep(m);
+    add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
+    add_item(m, "Settings...", 0, 0, 0, CMD_SETTINGS);
+    add_sep(m);
+    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    strcpy(m->title, "File");
+    add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    strcpy(m->title, "Edit");
+    add_item(m, "Cut", GrKey_Control_X, 'X', 1, CMD_CUT);
+    add_item(m, "Copy", GrKey_Control_C, 'C', 0, CMD_COPY);
+    add_item(m, "Paste", GrKey_Control_V, 'V', 0, CMD_PASTE);
+    add_item(m, "Clear", 0, 0, 0, CMD_CLEAR);
+    add_item(m, "Select All", GrKey_Control_A, 'A', 0, CMD_SELECT_ALL);
+
+    add_window_menu();
+}
+
 void
 menus_init(void)
 {
@@ -401,8 +442,10 @@ menus_apply_front(void)
     /* Before the frame paints, so the focused picture's colors are
      * the ones on screen. A folder or document in front leaves them. */
     picture_sync_palette();
-    /* 0 finder, 1 editor, 2 picture. A document in front wins. */
-    if (editor_front_is_doc()) {
+    /* 0 finder, 1 editor, 2 picture, 3 calculator. */
+    if (app_calc_front_is()) {
+        want = 3;
+    } else if (editor_front_is_doc()) {
         want = 1;
     } else if (picture_front_is()) {
         want = 2;
@@ -423,7 +466,9 @@ menus_apply_front(void)
     }
     mode = want;
     ui_menu_close();
-    if (want == 1) {
+    if (want == 3) {
+        menus_build_calc();
+    } else if (want == 1) {
         menus_build_editor();
     } else if (want == 2) {
         menus_build_picture();
@@ -437,6 +482,16 @@ menus_apply_front(void)
 int
 menus_shortcut_command(int key)
 {
+    if (app_calc_front_is()) {
+        switch (key) {
+        case GrKey_Control_W: return CMD_CLOSE;
+        case GrKey_Control_Q: return CMD_QUIT;
+        case GrKey_Control_C: return CMD_COPY;
+        case GrKey_Control_V: return CMD_PASTE;
+        case GrKey_Control_A: return CMD_SELECT_ALL;
+        default: return CMD_NONE;
+        }
+    }
     if (editor_front_is_doc()) {
         switch (key) {
         case GrKey_Control_N: return CMD_NEW_DOC;
@@ -551,10 +606,16 @@ menus_handle_command(int cmd)
     }
     ui = ui_get();
     front = ui->active_win;
+    if (app_calc_front_is() && app_calc_command(cmd)) {
+        return;
+    }
 
     switch (cmd) {
     case CMD_ABOUT:
         app_about();
+        break;
+    case CMD_CALC:
+        app_calc();
         break;
     case CMD_SETTINGS:
         app_settings();

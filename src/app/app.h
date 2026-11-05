@@ -83,6 +83,11 @@ int  app_view_checked(int cmd);
 void app_about(void);
 void app_licenses(void);
 void app_settings(void);
+void app_calc(void);
+int app_calc_front_is(void);
+int app_calc_command(int cmd);
+long app_calc_wake_ms(long until);
+void app_calc_tick(void);
 /* 1 on success. 0 if the mode failed, -1 if the backbuffer failed.
  * On failure the previous mode is restored. */
 int  app_set_video(int width, int height, int bpp);

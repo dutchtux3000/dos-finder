@@ -5,6 +5,7 @@ enum {
     CMD_NONE = 0,
     CMD_ABOUT,
     CMD_SETTINGS,
+    CMD_CALC,
     CMD_NEW_FOLDER,
     CMD_OPEN,
     CMD_PRINT,

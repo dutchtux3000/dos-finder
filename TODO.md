@@ -361,74 +361,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       loads a host of its own (`cwsdpmi` with no parameters stays
       resident for one DPMI process).
 
-- [ ] **Calculator on the DF menu.** Add **Calculator** after
-      Settings… and before the separator on the Finder,
-      editor, and picture DF menus (`menus_build_finder`,
-      `menus_build_editor`, and `menus_build_picture` in
-      `src/app/menus.c`). The gallery DF menu stays About
-      and Boot screen. The installer does not gain this
-      item. `CMD_CALC` calls `app_calc()` in
-      `src/app/calc.c`.
-
-      One modeless window, `UI_WK_DIALOG`, titled
-      "Calculator", built like Finder Settings: a close
-      box, no grow box, and no zoom box. Choosing
-      Calculator again raises that window. It is listed
-      in the Window menu with the other windows. The
-      Remember open windows item does not save it.
-
-      Draw it with the widgets the rest of the program
-      already uses. The readout is `ui_field_draw`
-      (`src/ui/ui_field.c`). The caret sits at the end
-      of that text, so the blink setting applies. Do
-      not pass keys through `ui_field_key`: that widget
-      only accepts an 8.3 name. Every calculator key is
-      `ui_draw_button` at `UI_BTN_W` by `UI_BTN_H`.
-      Equals is the default button, so Return runs it.
-      The pressed face is the same flag the dialog
-      buttons use. No new glyphs and no new button
-      drawing.
-
-      Four columns, then Clear:
-
-      ```
-      [             readout ]
-      [ C ] [ / ] [ * ] [ - ]
-      [ 7 ] [ 8 ] [ 9 ] [ / ]
-      [ 4 ] [ 5 ] [ 6 ] [ + ]
-      [ 1 ] [ 2 ] [ 3 ] [   ]
-      [ 0       ] [ . ] [ = ]      
-      ```
-
-      Size the window to that grid plus the field and
-      the frame. It fits on 640×480.
-
-      The arithmetic is immediate. `2 + 3 * 4` is
-      `(2 + 3) * 4`. Digits append to the current
-      entry. One decimal point per entry. The readout
-      holds at most 12 characters, and a further digit
-      is ignored. An operator stores the entry and the
-      operator. A second operator replaces the pending
-      one. Equals, and an operator after a complete
-      entry, both combine the pending operation with
-      the entry. The operations are `+`, `-`, `*`, and
-      `/` only. Divide by zero beeps and shows
-      `Error`. A result that does not fit in 12
-      characters shows `Error`. The next digit starts
-      a new entry. C clears the entry, the pending
-      operator, and `Error`. Backspace deletes the
-      last character of the current entry and does
-      not undo an operator.
-
-      When this window is front, the same keys work:
-      digits, `.`, `+`, `-`, `*`, `/`, `=` and Return,
-      Backspace, and C or Esc for clear. Other keys
-      stay with the menus, so Ctrl+Q still quits and
-      Ctrl+W still closes. The field does not take
-      letters, and Paste does not insert into it.
-      Percent, square root, memory, and parentheses
-      are out of scope.
-
 - [ ] **Install wizard, with the license before the copy.**
       `INSTALL.EXE` opens on the location window
       (`draw_install` in `src/install/install.c`): the
@@ -727,6 +659,80 @@ Open items are listed first. Done items are under the Done heading, in the same 
       and pulldowns must still clip correctly.
 
 ## Features (from the v1 follow-up list)
+
+- [x] **Calculator on the DF menu.** Put **Calculator** below
+      About and a separator, followed by Settings… on the Finder,
+      editor, and picture DF menus (`menus_build_finder`,
+      `menus_build_editor`, and `menus_build_picture` in
+      `src/app/menus.c`). The gallery DF menu stays About
+      and Boot screen. The installer does not gain this
+      item. `CMD_CALC` calls `app_calc()` in
+      `src/app/calc.c`.
+
+      One modeless window, `UI_WK_DIALOG`, titled
+      "Calculator", built like Finder Settings: a close
+      box, no grow box, and no zoom box. Choosing
+      Calculator again raises that window. It is listed
+      in the Window menu with the other windows. The
+      Remember open windows item does not save it.
+
+      Draw it with the widgets the rest of the program
+      already uses. The readout is `ui_field_draw`
+      (`src/ui/ui_field.c`). The caret sits at the end
+      of that text, so the blink setting applies. Do
+      not pass keys through `ui_field_key`: that widget
+      only accepts an 8.3 name. Every calculator key is
+      `ui_draw_button`, with regular keys 24×24 px. Zero spans
+      the columns under 1 and 2; Equals spans the bottom two rows.
+      Keyboard input flashes the matching pressed face for 100 ms.
+      Equals is the default button, so Return runs it.
+      The pressed face is the same flag the dialog
+      buttons use. No new glyphs and no new button
+      drawing.
+
+      Four columns, then Clear:
+
+      ```
+      [             readout ]
+      [ C ] [ / ] [ * ] [ - ]
+      [ 7 ] [ 8 ] [ 9 ] [ / ]
+      [ 4 ] [ 5 ] [ 6 ] [ + ]
+      [ 1 ] [ 2 ] [ 3 ] [ = ]
+      [ 0       ] [ . ] [   ]
+      ```
+
+      Size the window to that grid plus the field and
+      the frame. It fits on 640×480.
+
+      The arithmetic is immediate. `2 + 3 * 4` is
+      `(2 + 3) * 4`. Digits append to the current
+      entry. One decimal point per entry. The readout
+      holds at most 12 characters, and a further digit
+      is ignored. An operator stores the entry and the
+      operator. A second operator replaces the pending
+      one. Equals, and an operator after a complete
+      entry, both combine the pending operation with
+      the entry. The operations are `+`, `-`, `*`, and
+      `/` only. Divide by zero beeps and shows
+      `Error`. A result that does not fit in 12
+      characters shows `Error`. The next digit starts
+      a new entry. C clears the entry, the pending
+      operator, and `Error`. Backspace deletes the
+      last character of the current entry and does
+      not undo an operator.
+
+      When this window is front, the same keys work:
+      digits, `.`, `+`, `-`, `*`, `/`, `=` and Return,
+      Backspace, and C or Esc for clear. Other keys
+      stay with the menus, so Ctrl+Q still quits and
+      Ctrl+W still closes. The field does not take
+      letters. The calculator has File → Close and Edit → Cut
+      (disabled), Copy, Paste, Clear, Select All. Copy copies the
+      readout; Paste accepts a signed decimal entry up to 12
+      characters; Select All highlights it for replacement.
+      Percent, square root, memory, and parentheses
+      are out of scope.
+
 
 - [x] **Boot screen with status.** Show a startup screen after graphics
       mode is up, with a short status line for each step (set video
