@@ -345,8 +345,9 @@ int ui_keyboard_accept(const GrEvent *ev);
 void ui_keyboard_activity(void);
 long ui_keyboard_wake_ms(long until);
 void ui_keyboard_tick(void);
-void ui_keyboard_begin_frame(void);
-int ui_caret_visible(const UiTextField *field);
+/* Register the full caret bounds even when painting only part of it. */
+void ui_keyboard_begin_region(int x, int y, int w, int h);
+int ui_caret_visible(const UiTextField *field, int x, int y, int h);
 
 /* Name fields use UI_FIELD_N bytes; plain test fields may set maxlen >12. */
 void ui_field_set(char *text, UiTextField *f, const char *name, int select_all);

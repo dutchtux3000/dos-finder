@@ -466,9 +466,11 @@ ui_field_draw(int x, int y, int w, int h, const char *text, const UiTextField *f
         ui_text_font(&GrFont_PC8x14, tx, ty, chs, fg, bg);
         tx += FIELD_CHW;
     }
-    if (focused && lo == hi && ui_caret_visible(f)) {
+    if (focused && lo == hi) {
         tx = ui_field_text_x(x) + caret * FIELD_CHW;
-        GrVLine(tx, ty, ty + FIELD_CHH - 2, GrBlack());
+        if (ui_caret_visible(f, tx, ty, FIELD_CHH - 1)) {
+            GrVLine(tx, ty, ty + FIELD_CHH - 2, GrBlack());
+        }
     }
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
 }

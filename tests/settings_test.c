@@ -10,13 +10,22 @@
 static UiState test_ui;
 static long test_now;
 static int invalidations;
+static int full_invalidations, damage_x, damage_y, damage_w, damage_h;
 static int preview_seconds, preview_drag, preview_scroll;
 static char test_root[] = "/tmp/finder-settings-XXXXXX";
 GrFont GrFont_PC8x8;
 
 UiState *ui_get(void) { return &test_ui; }
 long GrMsecTime(void) { return test_now; }
-void ui_mark_dirty(void) { invalidations++; }
+void ui_mark_dirty(void) { invalidations++; full_invalidations++; }
+void ui_invalidate(int x, int y, int w, int h)
+{
+    invalidations++;
+    damage_x = x;
+    damage_y = y;
+    damage_w = w;
+    damage_h = h;
+}
 int ui_text_width(const char *s) { return (int)strlen(s) * 8; }
 int GrFontStringWidth(const GrFont *font, const void *text, int len, int type)
 {
@@ -159,19 +168,36 @@ test_repeat_and_blink(void)
     assert(!press('y', 3250)); /* Other windows retain saved timing. */
     test_ui.active_win = 0;
     ui_keyboard_activity();
-    assert(ui_caret_visible(&field));
+    ui_keyboard_begin_region(0, 0, 640, 480);
+    assert(ui_caret_visible(&field, 100, 120, 13));
     assert(ui_keyboard_wake_ms(60000) == 200);
     test_now = 200;
+    invalidations = full_invalidations = 0;
+    /* Drawing another part of the same window must not consume the blink. */
+    ui_keyboard_begin_region(200, 120, 20, 20);
+    assert(!ui_caret_visible(&field, 100, 120, 13));
+    ui_keyboard_tick();
+    assert(invalidations == 1 && full_invalidations == 0);
+    assert(damage_x == 100 && damage_y == 120);
+    assert(damage_w == 1 && damage_h == 13);
+    /* A clip through the caret retains its full height for the next blink. */
+    ui_keyboard_begin_region(100, 125, 1, 2);
+    invalidations = 0;
+    assert(!ui_caret_visible(&field, 100, 120, 13));
+    assert(invalidations == 1 && full_invalidations == 0);
+    assert(damage_x == 100 && damage_y == 120);
+    assert(damage_w == 1 && damage_h == 13);
+    test_now = 400;
     invalidations = 0;
     ui_keyboard_tick();
-    assert(invalidations == 1);
-    assert(!ui_caret_visible(&field));
-    test_now = 400;
-    assert(ui_caret_visible(&field));
+    assert(invalidations == 1 && full_invalidations == 0);
+    assert(damage_x == 100 && damage_y == 120);
+    assert(damage_w == 1 && damage_h == 13);
+    assert(ui_caret_visible(&field, 100, 120, 13));
     test_now = 500;
-    assert(!ui_caret_visible(NULL)); /* Editor uses saved blink. */
+    assert(!ui_caret_visible(NULL, 100, 120, 13)); /* Editor uses saved blink. */
     ui_keyboard_preview(owner, &field, 250, 30, 0);
-    assert(ui_caret_visible(&field));
+    assert(ui_caret_visible(&field, 100, 120, 13));
     assert(ui_keyboard_wake_ms(60000) == 60000);
     ui_keyboard_preview(NULL, NULL, 0, 0, 0);
     ui_keyboard_set(250, 20, 500);
@@ -200,7 +226,21 @@ test_repeat_and_blink(void)
     assert(press('z', 8001));
     assert(press('z', 8002));
     assert(press('x', 8003));
-    ui_keyboard_begin_frame(); /* No caret (for example a selection). */
+    /* Editor carets use the same narrow damage and saved blink period. */
+    ui_keyboard_begin_region(0, 0, 640, 480);
+    assert(ui_caret_visible(NULL, 250, 200, 7));
+    invalidations = 0;
+    test_now += 500;
+    ui_keyboard_tick();
+    assert(invalidations == 1 && full_invalidations == 0);
+    assert(damage_x == 250 && damage_y == 200);
+    assert(damage_w == 1 && damage_h == 7);
+    /* Repaint the caret with a selection: no further blink wakes or damage. */
+    ui_keyboard_begin_region(250, 200, 1, 7);
+    invalidations = 0;
+    test_now += 500;
+    ui_keyboard_tick();
+    assert(invalidations == 0);
     ui_keyboard_preview(NULL, NULL, 0, 0, 0);
     assert(ui_keyboard_wake_ms(60000) == 60000);
 }

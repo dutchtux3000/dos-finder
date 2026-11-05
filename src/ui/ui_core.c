@@ -370,6 +370,7 @@ paint_region(int x, int y, int w, int h)
     x2 = x + w - 1;
     y2 = y + h - 1;
     ui_clip_push(x, y, x2, y2);
+    ui_keyboard_begin_region(x, y, w, h);
 
     if (y2 >= UI_MENUBAR_H) {
         ui_draw_desktop_in(x, y, w, h);
@@ -471,7 +472,6 @@ ui_frame(void)
     GrSetContext(g_ui.back);
     ui_clip_reset();
     if (all) {
-        ui_keyboard_begin_frame();
         paint_region(0, 0, GrScreenX(), GrScreenY());
         blit_region(&saved, 0, 0, GrScreenX(), GrScreenY());
     } else {

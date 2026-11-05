@@ -880,7 +880,7 @@ Selected desktop and folder icons: **remap each opaque pixel to its EGA compleme
 
 ### Redraw strategy
 
-`ui_frame` returns when the backbuffer is missing or `dirty` is clear. Otherwise `menus_apply_front` may add rectangles, the damage list is snapshotted, and the list is cleared before paint. Each rectangle is clipped, and only the desktop, windows, menu, dialogs, and overlays that intersect it are drawn. Then `GrMouseBlock` and `GrBitBlt` cover that rectangle. A full-screen invalidate is one paint and one blit. Callers use `ui_invalidate` for a precise region; `ui_mark_dirty` covers the screen. The clock slot is painted and blitted by `ui_clock_refresh` after the frame and does not set `dirty`.
+`ui_frame` returns when the backbuffer is missing or `dirty` is clear. Otherwise `menus_apply_front` may add rectangles, the damage list is snapshotted, and the list is cleared before paint. Each rectangle is clipped, and only the desktop, windows, menu, dialogs, and overlays that intersect it are drawn. Then `GrMouseBlock` and `GrBitBlt` cover that rectangle. A full-screen invalidate is one paint and one blit. Callers use `ui_invalidate` for a precise region; `ui_mark_dirty` covers the screen. The clock slot is painted and blitted by `ui_clock_refresh` after the frame and does not set `dirty`. Text fields and the editor register the caret bounds while painting. A blink invalidates only that 1-pixel-wide rectangle; unrelated partial paints preserve the registration, and repainting the caret without drawing it clears the blink wakeup.
 
 The main loop calls `ui_frame` when dirty or while tracking, then always `ui_clock_refresh`. Do not redraw on every `GREV_NULL`. Tracking with a clear dirty flag returns immediately from `ui_frame`.
 

@@ -16,6 +16,15 @@ static int g_test_delay, g_test_rate, g_test_blink;
 static long g_key = -1, g_start, g_last, g_emit, g_epoch;
 static int g_mod, g_context = -1;
 static int g_seen, g_visible = 1;
+static int g_caret_x, g_caret_y, g_caret_h;
+static int g_paint_x, g_paint_y, g_paint_w, g_paint_h;
+
+static int
+caret_in_region(int x, int y, int h)
+{
+    return h > 0 && x >= g_paint_x && x < g_paint_x + g_paint_w
+        && y < g_paint_y + g_paint_h && y + h > g_paint_y;
+}
 #ifdef __DJGPP__
 static int g_bios_test;
 
@@ -162,20 +171,42 @@ blink_period(void)
 }
 
 int
-ui_caret_visible(const UiTextField *field)
+ui_caret_visible(const UiTextField *field, int x, int y, int h)
 {
-    int period;
+    int period, visible;
 
     period = (field == g_field && preview_active()) ? g_test_blink : g_blink;
-    g_seen = 1;
-    g_visible = period == 0 || ((GrMsecTime() - g_epoch) / period) % 2 == 0;
-    return g_visible;
+    visible = period == 0 || ((GrMsecTime() - g_epoch) / period) % 2 == 0;
+    /* An unrelated partial paint must not consume a pending blink or
+     * replace the registered caret with one outside the paint region. */
+    if (caret_in_region(x, y, h)) {
+        /* A blink boundary during a clipped paint must also update the
+         * rest of the caret, which may still have the previous phase. */
+        if (visible != g_visible
+            && (y < g_paint_y || y + h > g_paint_y + g_paint_h)) {
+            ui_invalidate(x, y, 1, h);
+        }
+        g_seen = 1;
+        g_caret_x = x;
+        g_caret_y = y;
+        g_caret_h = h;
+        g_visible = visible;
+    }
+    return visible;
 }
 
 void
-ui_keyboard_begin_frame(void)
+ui_keyboard_begin_region(int x, int y, int w, int h)
 {
-    g_seen = 0;
+    g_paint_x = x;
+    g_paint_y = y;
+    g_paint_w = w;
+    g_paint_h = h;
+    /* Repainting the old caret removes it unless a draw registers it
+     * again. Preserve it across damage elsewhere on the screen. */
+    if (g_seen && caret_in_region(g_caret_x, g_caret_y, g_caret_h)) {
+        g_seen = 0;
+    }
 }
 
 long
@@ -206,6 +237,6 @@ ui_keyboard_tick(void)
     period = blink_period();
     visible = period == 0 || ((GrMsecTime() - g_epoch) / period) % 2 == 0;
     if (visible != g_visible) {
-        ui_mark_dirty();
+        ui_invalidate(g_caret_x, g_caret_y, 1, g_caret_h);
     }
 }
