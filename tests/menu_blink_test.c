@@ -40,8 +40,8 @@ void GrSleep(int msec)
     waits++;
 }
 void plat_beep(void) { beeps++; }
-int menus_shortcut_command(int key) { (void)key; return shortcut; }
-void menus_handle_command(int cmd)
+static int shortcut_command(int key) { (void)key; return shortcut; }
+static void handle_command(int cmd)
 {
     assert(cmd == CMD_ABOUT);
     assert(state.menu_open == -1);
@@ -53,6 +53,8 @@ static void
 reset_menu(int count)
 {
     memset(&state, 0, sizeof(state));
+    state.handlers.shortcut_command = shortcut_command;
+    state.handlers.command = handle_command;
     state.nmenus = 1;
     state.menu_open = 0;
     state.menu_hilite = 0;

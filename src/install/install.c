@@ -9,10 +9,7 @@
 #include <mgrx.h>
 #include <mgrxkeys.h>
 
-#include "app/app.h"
-#include "app/menus.h"
 #include "app/types.h"
-#include "editor/editor.h"
 #include "fs/fs.h"
 #include "install/install.h"
 #include "platform/plat.h"
@@ -1045,130 +1042,38 @@ alert_stop(const char *msg)
     return 1;
 }
 
-void
-menus_apply_front(void)
-{
-}
+enum { INSTALL_CMD_QUIT = 1 };
 
-int
-menus_shortcut_command(int key)
-{
-    if (key == GrKey_Control_Q) {
-        return CMD_QUIT;
-    }
-    return CMD_NONE;
-}
-
-void
-menus_handle_command(int cmd)
-{
-    if (cmd == CMD_QUIT) {
-        g_quit = 1;
-    }
-}
-
-int
-app_view_checked(int cmd)
-{
-    (void)cmd;
-    return 0;
-}
-
-void
-app_request_quit(void)
+static void
+install_request_quit(void)
 {
     g_quit = 1;
 }
 
-void
-app_deselect_folders(void)
+static int
+install_shortcut(int key)
 {
+    return key == GrKey_Control_Q ? INSTALL_CMD_QUIT : 0;
 }
 
-void
-app_deselect_desktop(void)
+static void
+install_command(int command)
 {
+    if (command == INSTALL_CMD_QUIT) {
+        install_request_quit();
+    }
 }
 
-void
-desktop_rebuild(void)
+static void
+install_ui_handlers(void)
 {
-}
+    UiHandlers handlers;
 
-void
-app_info_refresh_volume(int letter)
-{
-    (void)letter;
-}
-
-void
-app_open_desk_icon(int idx)
-{
-    (void)idx;
-}
-
-void
-app_drag_update(int mx, int my)
-{
-    (void)mx;
-    (void)my;
-}
-
-void
-app_drag_drop(int mx, int my, int ctrl)
-{
-    (void)mx;
-    (void)my;
-    (void)ctrl;
-    ui_get()->tracking = UI_TRACK_NONE;
-}
-
-void
-app_marquee_update(int mx, int my)
-{
-    (void)mx;
-    (void)my;
-}
-
-void
-app_marquee_end(int mx, int my)
-{
-    (void)mx;
-    (void)my;
-    ui_get()->tracking = UI_TRACK_NONE;
-}
-
-void
-app_handle_key(GrEvent *ev)
-{
-    (void)ev;
-}
-
-EditorDoc *
-editor_front(void)
-{
-    return NULL;
-}
-
-int
-editor_front_is_doc(void)
-{
-    return 0;
-}
-
-void
-editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
-{
-    (void)d;
-    (void)w;
-    (void)ev;
-}
-
-void
-editor_mouse_drag(int mx, int my)
-{
-    (void)mx;
-    (void)my;
+    memset(&handlers, 0, sizeof(handlers));
+    handlers.request_quit = install_request_quit;
+    handlers.shortcut_command = install_shortcut;
+    handlers.command = install_command;
+    ui_set_handlers(&handlers);
 }
 
 int
@@ -1214,6 +1119,7 @@ main(int argc, char **argv)
         shutdown_gfx();
         return 1;
     }
+    install_ui_handlers();
     plat_clip_init();
 
     {

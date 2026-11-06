@@ -120,6 +120,7 @@ APP_SRCS := \
 	src/app/menus.c \
 	src/app/desktop.c \
 	src/app/folder_view.c \
+	src/app/folder_state.c \
 	src/app/about.c \
 	src/app/info.c \
 	src/app/prefs.c \
@@ -277,7 +278,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-picture test-picture-info test-damage test-zip test-zip-lfn test-kbd test-settings \
-        test-plat test-progress test-menu test-calc test-session \
+        test-plat test-progress test-menu test-ui-handlers test-folder-state test-calc test-session \
         fix-icons \
         install install-dos \
         clean distclean
@@ -536,6 +537,12 @@ test-zip: bin $(ZIP_LINUX_OBJS)
 		$(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/zip_test
 
+test-folder-state: bin $(ZIP_LINUX_OBJS)
+	$(CC) $(CFLAGS) -o $(ROOT)/bin/folder_state_test \
+		$(ROOT)/tests/folder_state_test.c $(ROOT)/src/app/folder_state.c \
+		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
+	$(ROOT)/bin/folder_state_test
+
 test-editor: bin
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_wrap_test \
 		$(ROOT)/tests/editor_wrap_test.c $(ROOT)/src/editor/buffer.c
@@ -572,6 +579,17 @@ test-menu: bin
 		-Wl,--gc-sections -o $(ROOT)/bin/menu_blink_test \
 		$(ROOT)/tests/menu_blink_test.c $(ROOT)/src/ui/ui_menu.c
 	$(ROOT)/bin/menu_blink_test
+
+# Link the toolkit without Finder, editor, or gallery application stubs.
+UI_HANDLERS_TEST_OBJS := $(filter-out $(ROOT)/build/linux/app/% $(ROOT)/build/linux/uitest/% $(ROOT)/build/linux/ui/ui_core.o,$(UITEST_LINUX_OBJS))
+test-ui-handlers: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS)
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui_handlers_test \
+		$(ROOT)/tests/ui_handlers_test.c $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS) \
+		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+	$(ROOT)/bin/ui_handlers_test
+	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o $(ROOT)/bin/picker_seed_test $(ROOT)/tests/picker_seed_test.c
+	$(ROOT)/bin/picker_seed_test
 
 test-kbd: $(KBDHOOK_H) bin
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/KBDTEST.EXE \
@@ -628,7 +646,7 @@ clean:
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
 		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test \
-		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test
+		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test
 	rm -f $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE

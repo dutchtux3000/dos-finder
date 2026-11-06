@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <dirent.h>
@@ -15,144 +16,16 @@
 static FolderModel g_models[8];
 
 static int
-kind_rank(const FolderEntry *e)
+name_cmp(const void *a, const void *b)
 {
-    return fs_kind(e);
-}
+    const FolderEntry *ea, *eb;
+    int da, db;
 
-static int
-cmp_ent(const FolderEntry *a, const FolderEntry *b, int sort, int dir)
-{
-    int r, ka, kb, da, db;
-    /* Folders stay above files for every column and both directions. */
-    da = (a->attr & FS_ATTR_DIR) ? 0 : 1;
-    db = (b->attr & FS_ATTR_DIR) ? 0 : 1;
-    if (da != db) {
-        return da - db;
-    }
-    r = 0;
-    switch (sort) {
-    case 1:
-        if (a->size < b->size) {
-            r = -1;
-        } else if (a->size > b->size) {
-            r = 1;
-        } else {
-            r = plat_pathcasecmp(a->label, b->label);
-        }
-        break;
-    case 2:
-        ka = kind_rank(a);
-        kb = kind_rank(b);
-        if (ka != kb) {
-            r = ka - kb;
-        } else {
-            r = plat_pathcasecmp(a->label, b->label);
-        }
-        break;
-    case 3:
-        if (a->mtime < b->mtime) {
-            r = -1;
-        } else if (a->mtime > b->mtime) {
-            r = 1;
-        } else {
-            r = plat_pathcasecmp(a->label, b->label);
-        }
-        break;
-    default:
-        r = plat_pathcasecmp(a->label, b->label);
-        break;
-    }
-    if (dir) {
-        r = -r;
-    }
-    return r;
-}
-
-void
-fs_model_sort(FolderModel *m)
-{
-    int i, j;
-    char anchor_name[FS_NAME_N], primary_name[FS_NAME_N];
-    FolderEntry tmp;
-    if (m == NULL) {
-        return;
-    }
-    /* The anchor and the primary follow their files through the sort,
-     * so a later Shift-click still starts at the file that was clicked. */
-    anchor_name[0] = '\0';
-    primary_name[0] = '\0';
-    if (m->anchor >= 0 && m->anchor < m->n) {
-        strncpy(anchor_name, m->ents[m->anchor].label, sizeof(anchor_name) - 1);
-        anchor_name[sizeof(anchor_name) - 1] = '\0';
-    }
-    if (m->primary >= 0 && m->primary < m->n) {
-        strncpy(primary_name, m->ents[m->primary].label, sizeof(primary_name) - 1);
-        primary_name[sizeof(primary_name) - 1] = '\0';
-    }
-    for (i = 0; i < m->n; i++) {
-        for (j = i + 1; j < m->n; j++) {
-            if (cmp_ent(&m->ents[j], &m->ents[i], m->sort, m->sort_dir) < 0) {
-                tmp = m->ents[i];
-                m->ents[i] = m->ents[j];
-                m->ents[j] = tmp;
-            }
-        }
-    }
-    if (anchor_name[0] != '\0') {
-        m->anchor = -1;
-        for (i = 0; i < m->n; i++) {
-            if (plat_pathcasecmp(m->ents[i].label, anchor_name) == 0) {
-                m->anchor = i;
-                break;
-            }
-        }
-    }
-    if (primary_name[0] != '\0') {
-        m->primary = -1;
-        for (i = 0; i < m->n; i++) {
-            if (plat_pathcasecmp(m->ents[i].label, primary_name) == 0) {
-                m->primary = i;
-                break;
-            }
-        }
-    }
-}
-
-void
-fs_model_choose_column(FolderModel *m, int sort, int from_list)
-{
-    if (m == NULL) {
-        return;
-    }
-    /* A new folder is already name, ascending. Treating "same column"
-     * as a toggle would turn A-Z into Z-A the first time icon view
-     * becomes a list. */
-    if (from_list && m->sort == sort) {
-        m->sort_dir = !m->sort_dir;
-    } else {
-        m->sort = sort;
-        m->sort_dir = 0;
-    }
-    m->view = 1;
-    fs_model_sort(m);
-}
-
-void
-fs_model_layout_xy(FolderModel *m, int pad, int cell_w, int cell_h, int content_w)
-{
-    int cols, i;
-    if (m == NULL) {
-        return;
-    }
-    cols = (content_w - pad) / cell_w;
-    if (cols < 1) {
-        cols = 1;
-    }
-    for (i = 0; i < m->n; i++) {
-        m->ents[i].x = pad + (i % cols) * cell_w;
-        m->ents[i].y = pad + (i / cols) * cell_h;
-    }
+    ea = (const FolderEntry *)a;
+    eb = (const FolderEntry *)b;
+    da = (ea->attr & FS_ATTR_DIR) ? 0 : 1;
+    db = (eb->attr & FS_ATTR_DIR) ? 0 : 1;
+    return da != db ? da - db : plat_pathcasecmp(ea->label, eb->label);
 }
 #endif /* !FINDER_INSTALL */
 
@@ -544,13 +417,7 @@ fs_model_reload_impl(FolderModel *m)
     } else {
         plat_disk_space(letter, &m->disk_total_k, &m->disk_free_k);
     }
-    fs_model_sort(m);
-    if (m->primary >= m->n) {
-        m->primary = m->n ? 0 : -1;
-    }
-    if (m->anchor >= m->n) {
-        m->anchor = m->primary;
-    }
+    qsort(m->ents, (size_t)m->n, sizeof(m->ents[0]), name_cmp);
     return err;
 }
 
@@ -594,13 +461,7 @@ fs_model_acquire(const char *logical)
     memset(m, 0, sizeof(*m));
     m->in_use = 1;
     m->refs = 1;
-    m->primary = -1;
-    m->anchor = -1;
     strncpy(m->path, logical, FS_PATH_N - 1);
-    fs_basename(logical, m->title, (int)sizeof(m->title));
-    if (m->title[0] == '\0' || (m->title[1] == ':' && m->title[2] == '\0')) {
-        strncpy(m->title, logical, sizeof(m->title) - 1);
-    }
     if (fs_model_reload(m) != 0 && fs_model_reload(m) != FS_ERR_TOOMANY) {
         /* still return model so UI can show empty/error */
     }
@@ -621,110 +482,6 @@ fs_model_release(FolderModel *m)
     }
 }
 
-void
-fs_model_clear_sel(FolderModel *m)
-{
-    int i;
-    if (m == NULL) {
-        return;
-    }
-    for (i = 0; i < m->n; i++) {
-        m->ents[i].selected = 0;
-    }
-    m->primary = -1;
-    m->anchor = -1;
-}
-
-void
-fs_model_click_sel(FolderModel *m, int idx, int shift, int ctrl)
-{
-    int i, a, b, t, best, dist, d;
-
-    if (m == NULL || idx < 0 || idx >= m->n) {
-        return;
-    }
-    if (shift) {
-        a = m->anchor;
-        if (a < 0 || a >= m->n) {
-            a = idx;
-            m->anchor = idx;
-        }
-        b = idx;
-        if (a > b) {
-            t = a;
-            a = b;
-            b = t;
-        }
-        if (!ctrl) {
-            for (i = 0; i < m->n; i++) {
-                m->ents[i].selected = 0;
-            }
-        }
-        for (i = a; i <= b; i++) {
-            m->ents[i].selected = 1;
-        }
-        m->primary = idx;
-        return;
-    }
-    if (ctrl) {
-        if (m->ents[idx].selected) {
-            m->ents[idx].selected = 0;
-            if (m->primary == idx || m->primary < 0 || m->primary >= m->n
-                || !m->ents[m->primary].selected) {
-                best = -1;
-                dist = m->n + 1;
-                for (i = 0; i < m->n; i++) {
-                    if (!m->ents[i].selected) {
-                        continue;
-                    }
-                    d = i - idx;
-                    if (d < 0) {
-                        d = -d;
-                    }
-                    if (d < dist) {
-                        dist = d;
-                        best = i;
-                    }
-                }
-                m->primary = best;
-            }
-        } else {
-            m->ents[idx].selected = 1;
-            m->primary = idx;
-        }
-        m->anchor = idx;
-        return;
-    }
-    fs_model_clear_sel(m);
-    m->ents[idx].selected = 1;
-    m->primary = idx;
-    m->anchor = idx;
-}
-
-int
-fs_model_sel_count(const FolderModel *m)
-{
-    int i, n;
-    if (m == NULL) {
-        return 0;
-    }
-    n = 0;
-    for (i = 0; i < m->n; i++) {
-        if (m->ents[i].selected) {
-            n++;
-        }
-    }
-    return n;
-}
-
-FolderEntry *
-fs_model_primary(FolderModel *m)
-{
-    if (m == NULL || m->primary < 0 || m->primary >= m->n) {
-        return NULL;
-    }
-    return &m->ents[m->primary];
-}
 #endif /* !FINDER_INSTALL */
 
 int

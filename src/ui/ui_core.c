@@ -3,9 +3,6 @@
 #include "ui/finderui.h"
 #include "ui/damage.h"
 #include "platform/plat.h"
-#include "app/app.h"
-#include "app/menus.h"
-#include "editor/editor.h"
 
 static UiState g_ui;
 static int g_dblclick_ms = 500;
@@ -282,6 +279,16 @@ ui_is_tracking(void)
     return g_ui.tracking != UI_TRACK_NONE;
 }
 
+void
+ui_set_handlers(const UiHandlers *handlers)
+{
+    if (handlers != NULL) {
+        g_ui.handlers = *handlers;
+    } else {
+        memset(&g_ui.handlers, 0, sizeof(g_ui.handlers));
+    }
+}
+
 int
 ui_init(void)
 {
@@ -323,6 +330,7 @@ ui_recreate_backbuffer(void)
 void
 ui_shutdown(void)
 {
+    ui_set_handlers(NULL);
     ui_keyboard_preview(NULL, NULL, 0, 0, 0);
     ui_outline_clear();
     ui_cursors_shutdown();
@@ -455,7 +463,9 @@ ui_frame(void)
         || g_ui.back == NULL || !g_ui.dirty) {
         return;
     }
-    menus_apply_front();
+    if (g_ui.handlers.prepare_frame) {
+        g_ui.handlers.prepare_frame();
+    }
     all = g_dmg.all;
     n = g_dmg.n;
     if (!all && n == 0) {
@@ -564,7 +574,7 @@ desk_clear_flags(void)
     }
 }
 
-/* Same rules as fs_model_click_sel. idx < 0 clears the desktop. */
+/* Shift ranges and Ctrl toggles, like folder selections. idx < 0 clears the desktop. */
 static void
 desk_apply(int idx, int shift, int ctrl)
 {
@@ -596,18 +606,24 @@ desk_apply(int idx, int shift, int ctrl)
         for (i = a; i <= b; i++) {
             g_ui.desk[i].selected = 1;
         }
-        app_deselect_folders();
+        if (g_ui.handlers.desktop_selected) {
+            g_ui.handlers.desktop_selected();
+        }
     } else if (ctrl) {
         g_ui.desk[idx].selected = !g_ui.desk[idx].selected;
         g_ui.desk_anchor = idx;
         if (g_ui.desk[idx].selected) {
-            app_deselect_folders();
+            if (g_ui.handlers.desktop_selected) {
+                g_ui.handlers.desktop_selected();
+            }
         }
     } else {
         desk_clear_flags();
         g_ui.desk[idx].selected = 1;
         g_ui.desk_anchor = idx;
-        app_deselect_folders();
+        if (g_ui.handlers.desktop_selected) {
+            g_ui.handlers.desktop_selected();
+        }
     }
     desk_paint_delta(was);
 }
@@ -705,8 +721,8 @@ handle_mouse_down(int mx, int my, long t, int kbstat)
         w = &g_ui.windows[idx];
         front = ui_window_front();
         ui_window_raise(idx);
-        if (w->kind == UI_WK_FOLDER) {
-            app_deselect_desktop();
+        if (g_ui.handlers.window_pressed) {
+            g_ui.handlers.window_pressed(w);
         }
         /* Title and close start a chrome gesture. Drop the list first. */
         if (pop != NULL && w == pop
@@ -784,7 +800,9 @@ handle_mouse_down(int mx, int my, long t, int kbstat)
             && mx - g_ui.last_click_x < 6 && mx - g_ui.last_click_x > -6) {
             g_desk_rel = 0;
             desk_apply(dhit, 0, 0);
-            app_open_desk_icon(dhit);
+            if (g_ui.handlers.desktop_open) {
+                g_ui.handlers.desktop_open(dhit);
+            }
         } else if (shift) {
             g_desk_rel = 0;
             desk_apply(dhit, 1, ctrl);
@@ -794,7 +812,9 @@ handle_mouse_down(int mx, int my, long t, int kbstat)
             g_ui.drag_moved = 0;
             g_ui.tracking = UI_TRACK_DRAG_ICON;
         } else if (ctrl && g_ui.desk[dhit].selected) {
-            app_deselect_folders();
+            if (g_ui.handlers.desktop_selected) {
+                g_ui.handlers.desktop_selected();
+            }
             g_desk_rel = 1;
             g_desk_rel_idx = dhit;
             g_ui.drag_from = -1;
@@ -811,7 +831,9 @@ handle_mouse_down(int mx, int my, long t, int kbstat)
             g_ui.drag_moved = 0;
             g_ui.tracking = UI_TRACK_DRAG_ICON;
         } else {
-            app_deselect_folders();
+            if (g_ui.handlers.desktop_selected) {
+                g_ui.handlers.desktop_selected();
+            }
             g_desk_rel = 0;
             g_ui.drag_from = -1;
             g_ui.track_wx = mx;
@@ -925,12 +947,21 @@ handle_mouse_up(int mx, int my)
         return;
     }
     if (g_ui.tracking == UI_TRACK_DRAG_ICON) {
-        app_drag_drop(mx, my, g_ui.kb_ctrl);
+        if (g_ui.handlers.drag_drop) {
+            g_ui.handlers.drag_drop(mx, my, g_ui.kb_ctrl);
+        } else {
+            g_ui.tracking = UI_TRACK_NONE;
+            g_ui.drag_from = -2;
+        }
         desk_click_release(g_ui.drag_moved);
         return;
     }
     if (g_ui.tracking == UI_TRACK_MARQUEE) {
-        app_marquee_end(mx, my);
+        if (g_ui.handlers.marquee_end) {
+            g_ui.handlers.marquee_end(mx, my);
+        } else {
+            g_ui.tracking = UI_TRACK_NONE;
+        }
         return;
     }
     if (g_ui.tracking == UI_TRACK_CARET) {
@@ -969,7 +1000,9 @@ handle_mouse_move(int mx, int my)
     if (g_ui.tracking == UI_TRACK_DRAG_ICON) {
         g_ui.mouse_x = mx;
         g_ui.mouse_y = my;
-        app_drag_update(mx, my);
+        if (g_ui.handlers.drag_update) {
+            g_ui.handlers.drag_update(mx, my);
+        }
         return;
     }
     if (!g_ui.dialog_open && g_ui.tracking == UI_TRACK_BTN) {
@@ -998,7 +1031,9 @@ handle_mouse_move(int mx, int my)
     if (g_ui.tracking == UI_TRACK_MARQUEE) {
         g_ui.mouse_x = mx;
         g_ui.mouse_y = my;
-        app_marquee_update(mx, my);
+        if (g_ui.handlers.marquee_update) {
+            g_ui.handlers.marquee_update(mx, my);
+        }
         return;
     }
     if (g_ui.track_win < 0 || g_ui.track_win >= UI_MAX_WINDOWS) {
@@ -1019,7 +1054,7 @@ handle_mouse_move(int mx, int my)
         return;
     }
     if (g_ui.tracking == UI_TRACK_CARET) {
-        editor_mouse_drag(mx, my);
+        forward_content(w, GREV_MMOVE, 0, mx, my);
         return;
     }
     if (g_ui.tracking == UI_TRACK_TITLE) {
@@ -1077,7 +1112,9 @@ ui_dispatch(GrEvent *ev)
     int mx, my, front;
 
     if (ev->type == GREV_WMEND) {
-        app_request_quit();
+        if (g_ui.handlers.request_quit) {
+            g_ui.handlers.request_quit();
+        }
         return;
     }
     if (ev->type == GREV_EXPOSE) {
@@ -1102,10 +1139,6 @@ ui_dispatch(GrEvent *ev)
         if (ui_menu_handle_key(ev)) {
             return;
         }
-        if (editor_front_is_doc()) {
-            editor_key(editor_front(), &g_ui.windows[ui_window_front()], ev);
-            return;
-        }
         front = g_ui.active_win;
         if (front >= 0 && front < UI_MAX_WINDOWS
             && g_ui.windows[front].in_use
@@ -1113,7 +1146,9 @@ ui_dispatch(GrEvent *ev)
             && g_ui.windows[front].event_content(&g_ui.windows[front], ev)) {
             return;
         }
-        app_handle_key(ev);
+        if (g_ui.handlers.key) {
+            g_ui.handlers.key(ev);
+        }
         return;
     }
     if (ev->type == GREV_MOUSE) {

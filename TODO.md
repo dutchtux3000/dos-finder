@@ -542,6 +542,30 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 # Done
 
+## Architecture
+
+- [x] **Separate filesystem listings from folder view state.**
+      `FolderEntry` and `FolderModel` hold filesystem data only.
+      Graphics-free `src/app/folder_state.c` owns per-view selection,
+      primary/anchor, icon positions, sort order, view mode, and title.
+      Sorted item references leave shared listing records in canonical
+      name order without duplicating filenames. Updated folder commands,
+      refresh, drag/drop, and session persistence. Picker seeding uses
+      `UiWindow.location`, without casting a window model. Migrated
+      selection/sort cases to `make test-folder-state`; added independent
+      view, layout, full-length name, reload/lifetime, and picker location
+      regression checks.
+
+
+- [x] **Isolate UI application actions behind registered handlers.**
+      Finder, installer, and gallery register optional `UiHandlers` after
+      `ui_init`. Core events, menu commands/checks, and picker media updates
+      no longer call Finder/editor functions directly. Editor keys and
+      selection drags use the window content callback. Removed empty
+      application/editor stubs from installer and gallery. Added headless
+      handler routing and toolkit-link checks with `make test-ui-handlers`.
+
+
 ## Visual fidelity
 
 - [x] **Alert dialog border thickness.** Match `Alert Dialog.png`:

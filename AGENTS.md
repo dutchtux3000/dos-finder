@@ -30,6 +30,8 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 - `make test-zip` — list, copy, password, compression method
 - `make test-zip-lfn` — native DJGPP writable folders, ZIP extraction/drop rename Continue/Cancel, and LFN on/off transfers in headless Flatpak `com.dosbox_x.DOSBox-X`; isolated guest under `build/zip-lfn-test-*`
 - `make test-install` — hard-disk copy rules, no graphics
+- `make test-folder-state` — graphics-free folder selection, sort/layout isolation, long names, reloads, and lifetime
+- `make test-ui-handlers` — headless toolkit link and event routing, without Finder/editor stubs
 - `make test-editor` — wrap, caret, word motion (`src/editor/buffer.c` only)
 - `make test-settings` — settings geometry/focus, keyboard timing, INI round trips, and test field
 - `make test-picture` — codecs, compiled `-std=gnu11`, fixture `docs/references/formats/example.pcd`
@@ -48,8 +50,9 @@ Drive Finder or the UI gallery only when the user asks. Use `make test-*` to che
 
 - `src/app/main.c` is the Finder loop. `src/install/install.c` is `INSTALL.EXE`. `src/uitest/gallery.c` is the UI gallery
 - `src/ui/` is chrome. `src/fs/` is logical DOS paths and mutations. OS calls go through `src/platform/plat_linux.c` and `plat_dos.c`. `src/editor/`, `src/picture/`, and `src/zip/zipio.c` are the editor, the viewer, and the zip boundary
+- Folder windows store `FolderView *` from `src/app/folder_state.h` in `UiWindow.model`. Filesystem `FolderModel`/`FolderEntry` contain listing data only. Keep selection, sorting, icon layout, and view mode in the application state; picker seeding uses `UiWindow.location`.
 - Finder and the gallery share objects in `build/linux` and `build/dos`. The installer is a second compile into `build/linux-install` and `build/dos-install` with `-DFINDER_INSTALL`
-- The gallery does not compile `app.c`, `menus.c`, `desktop.c`, `info.c`, `prefs.c`, `settings.c`, `editor/`, or `picture/`. It stubs the `app_*`, `menus_*`, `desktop_rebuild`, and `editor_*` symbols that `ui_core` calls. A new call from `src/ui/` into those areas needs a gallery stub, or `make uitest` fails at link
+- The gallery does not compile `app.c`, `menus.c`, `desktop.c`, `info.c`, `prefs.c`, `settings.c`, `editor/`, or `picture/`. Finder, the gallery, and the installer register optional `UiHandlers` after `ui_init`. Keep application policy behind those callbacks and document input in `UiWindow.event_content`; do not add direct calls from `src/ui/` into Finder or editor code.
 - Sources listed in both `APP_SRCS` and `INSTALL_SRCS` (`ops.c`, `folder.c`, `ui_core.c`, `ui_cursor.c`, `icons.c`, and the rest of `INSTALL_SRCS`) must compile with `FINDER_INSTALL` set. That flag drops zip, the Open/Save picker, folder models, and every icon except disk, alert, info, and error. `INSTALL.EXE` always opens 640×480 and ignores `FINDER_RES` and the geometry flags
 
 ## C dialect

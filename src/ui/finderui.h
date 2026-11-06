@@ -94,6 +94,8 @@ struct UiWindow {
     int scroll_x, scroll_y;
     int content_w, content_h;
     void *model;
+    /* Optional logical location for seeding file/folder pickers. */
+    const char *(*location)(UiWindow *w);
     void (*draw_content)(UiWindow *w);
     int  (*event_content)(UiWindow *w, GrEvent *ev);
     /* Focused text controls may consume keys before global shortcuts. */
@@ -193,7 +195,33 @@ typedef struct {
     int focus;
 } UiFilePicker;
 
+/* Application policy is optional. Register after ui_init; NULL clears it.
+ * The table is copied. Missing callbacks do nothing; shortcut returns 0
+ * for no command. Window content receives keys after menu shortcuts. */
 typedef struct {
+    /* Runs before the pending damage is collected for painting. */
+    void (*prepare_frame)(void);
+    int (*shortcut_command)(int key);
+    void (*command)(int command);
+    int (*command_checked)(int command);
+    void (*request_quit)(void);
+    /* After raising a pressed window, before dispatching its gesture. */
+    void (*window_pressed)(UiWindow *w);
+    /* A desktop selection may need to clear application selections. */
+    void (*desktop_selected)(void);
+    void (*desktop_open)(int index);
+    void (*drag_update)(int mx, int my);
+    void (*drag_drop)(int mx, int my, int ctrl);
+    void (*marquee_update)(int mx, int my);
+    void (*marquee_end)(int mx, int my);
+    /* Only keys unclaimed by dialogs, captures, menus, or content. */
+    void (*key)(GrEvent *ev);
+    /* Picker successfully listed removable media; volume is its drive letter. */
+    void (*media_changed)(int volume);
+} UiHandlers;
+
+typedef struct {
+    UiHandlers handlers;
     UiWindow windows[UI_MAX_WINDOWS];
     UiMenu menus[UI_MAX_MENUS];
     int nmenus;
@@ -234,6 +262,7 @@ typedef struct {
 
 UiState *ui_get(void);
 int  ui_init(void);
+void ui_set_handlers(const UiHandlers *handlers);
 void ui_shutdown(void);
 int  ui_recreate_backbuffer(void);
 void ui_clamp_windows(void);

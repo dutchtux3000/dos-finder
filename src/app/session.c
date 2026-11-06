@@ -210,13 +210,13 @@ session_save_enabled(int enabled)
 static int
 capture_window(const UiWindow *w, SavedWindow *s)
 {
-    const FolderModel *m;
+    const FolderView *m;
     const EditorDoc *d;
 
     memset(s, 0, sizeof(*s));
     if (!w->in_use || w->model == NULL) return 0;
     if (w->kind == UI_WK_FOLDER) {
-        m = (const FolderModel *)w->model;
+        m = (const FolderView *)w->model;
         s->kind = 'F';
         strcpy(s->path, m->path);
         s->view = m->view; s->sort = m->sort; s->dir = m->sort_dir;
@@ -274,7 +274,7 @@ session_restore(void)
 {
     UiState *ui;
     UiWindow *w;
-    FolderModel *m;
+    FolderView *m;
     const SavedWindow *s;
     int i, idx, front, held, count;
     unsigned long started, one;
@@ -321,9 +321,9 @@ session_restore(void)
         }
         w = &ui->windows[idx];
         if (s->kind == 'F' && w->model != NULL) {
-            m = (FolderModel *)w->model;
+            m = (FolderView *)w->model;
             m->view = s->view; m->sort = s->sort; m->sort_dir = s->dir;
-            fs_model_sort(m);
+            folder_state_sort(m);
         } else if (s->kind == 'P') picture_set_zoom(s->scale);
         w->x = s->x; w->y = s->y; w->w = s->w; w->h = s->h;
         w->zoomed = s->zoomed;

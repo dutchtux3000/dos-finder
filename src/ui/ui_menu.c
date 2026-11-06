@@ -2,8 +2,6 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
-#include "app/menus.h"
-#include "app/app.h"
 #include "platform/plat.h"
 
 /* Time is the default ("HH:MM", or "HH:MM:SS" when seconds are on).
@@ -466,7 +464,8 @@ ui_draw_pulldown(void)
             ui_text(item_label_x(x), iy + 1, m->items[i].label, GrBlack(), GrWhite());
             draw_item_shortcut(&m->items[i], x, w, iy, 0);
         }
-        if (app_view_checked(m->items[i].command)) {
+        if (ui->handlers.command_checked
+            && ui->handlers.command_checked(m->items[i].command)) {
             int gh, invert;
             gh = ui_check_glyph_h();
             invert = (ui->menu_hilite == i && !m->items[i].disabled);
@@ -835,7 +834,9 @@ menu_invoke(int hit)
         GrSleep(60);
     }
     ui_menu_close();
-    menus_handle_command(cmd);
+    if (ui->handlers.command) {
+        ui->handlers.command(cmd);
+    }
 }
 
 /* Linux reports Shift+arrow and Alt+arrow as GrKey_Shift_* and
@@ -912,11 +913,14 @@ ui_menu_handle_key(GrEvent *ev)
         /* Ctrl+[ is this same code. A shortcut may claim it. Plain
          * Escape still dismisses an open menu. */
         if ((ev->kbstat & GRKBS_CTRL) != 0) {
-            cmd = menus_shortcut_command((int)k);
-            if (cmd != CMD_NONE) {
+            cmd = (ui->handlers.shortcut_command
+                ? ui->handlers.shortcut_command((int)k) : 0);
+            if (cmd != 0) {
                 ui_dismiss_popups();
                 ui_menu_close();
-                menus_handle_command(cmd);
+                if (ui->handlers.command) {
+                    ui->handlers.command(cmd);
+                }
                 return 1;
             }
         }
@@ -952,14 +956,17 @@ ui_menu_handle_key(GrEvent *ev)
     }
     /* Tab and Ctrl+I are both key code 0x09. Get Info is only Ctrl+I. */
     if (k == GrKey_Tab && (ev->kbstat & GRKBS_CTRL) == 0) {
-        cmd = CMD_NONE;
+        cmd = 0;
     } else {
-        cmd = menus_shortcut_command((int)k);
+        cmd = (ui->handlers.shortcut_command
+                ? ui->handlers.shortcut_command((int)k) : 0);
     }
-    if (cmd != CMD_NONE) {
+    if (cmd != 0) {
         ui_dismiss_popups();
         ui_menu_close();
-        menus_handle_command(cmd);
+        if (ui->handlers.command) {
+            ui->handlers.command(cmd);
+        }
         return 1;
     }
     if ((ev->kbstat & GRKBS_ALT) && !(ev->kbstat & GRKBS_CTRL)) {

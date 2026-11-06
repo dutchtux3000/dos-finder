@@ -696,7 +696,18 @@ editor_event(UiWindow *w, GrEvent *ev)
     EdSnap snap;
     d = doc_from_win(w);
     ui = ui_get();
-    if (d == NULL || ev->type != GREV_MOUSE || ev->p1 != GRMOUSE_LB_PRESSED) {
+    if (d == NULL) {
+        return 0;
+    }
+    if (ev->type == GREV_KEY) {
+        editor_key(d, w, ev);
+        return 1;
+    }
+    if (ev->type == GREV_MMOVE && ui->tracking == UI_TRACK_CARET) {
+        editor_mouse_drag((int)ev->p2, (int)ev->p3);
+        return 1;
+    }
+    if (ev->type != GREV_MOUSE || ev->p1 != GRMOUSE_LB_PRESSED) {
         return 0;
     }
     ed_snap(d, w, &snap);

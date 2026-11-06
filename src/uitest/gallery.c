@@ -15,12 +15,10 @@
 
 #include "app/types.h"
 #include "app/app.h"
-#include "app/menus.h"
 #include "ui/finderui.h"
 #include "fs/fs.h"
 #include "platform/plat.h"
 #include "platform/plat_clip.h"
-#include "editor/editor.h"
 
 #define GUIDE_TITLE  "UI Gallery"
 
@@ -2052,19 +2050,8 @@ build_menus(void)
     add_item(m, "Menu check", 0, 0, 0, G_CHECK);
 }
 
-void
-menus_init(void)
-{
-    build_menus();
-}
-
-void
-menus_apply_front(void)
-{
-}
-
-int
-menus_shortcut_command(int key)
+static int
+gallery_shortcut_command(int key)
 {
     if (key == GrKey_Control_Q) {
         return G_QUIT;
@@ -2075,31 +2062,26 @@ menus_shortcut_command(int key)
     return G_NONE;
 }
 
-void
-menus_handle_command(int cmd)
+static void
+gallery_handle_command(int cmd)
 {
     run_command(cmd);
 }
 
-int
-app_view_checked(int cmd)
+static int
+gallery_view_checked(int cmd)
 {
     return cmd == G_CHECK && g_check;
 }
 
-void
-app_request_quit(void)
+static void
+gallery_request_quit(void)
 {
     g_quit = 1;
 }
 
-void
-app_deselect_folders(void)
-{
-}
-
-void
-app_deselect_desktop(void)
+static void
+gallery_deselect_desktop(void)
 {
     UiState *ui;
     int i;
@@ -2109,17 +2091,6 @@ app_deselect_desktop(void)
         ui->desk[i].selected = 0;
     }
     ui_mark_dirty();
-}
-
-void
-desktop_rebuild(void)
-{
-}
-
-void
-app_info_refresh_volume(int letter)
-{
-    (void)letter;
 }
 
 static int
@@ -2138,8 +2109,8 @@ desk_at(int mx, int my)
     return -1;
 }
 
-void
-app_open_desk_icon(int idx)
+static void
+gallery_open_desk_icon(int idx)
 {
     UiState *ui;
     char buf[64];
@@ -2152,8 +2123,8 @@ app_open_desk_icon(int idx)
     note(buf);
 }
 
-void
-app_drag_update(int mx, int my)
+static void
+gallery_drag_update(int mx, int my)
 {
     UiState *ui;
     UiWindow *w;
@@ -2205,15 +2176,15 @@ app_drag_update(int mx, int my)
     ui_mark_dirty();
 }
 
-void
-app_drag_drop(int mx, int my, int ctrl)
+static void
+gallery_drag_drop(int mx, int my, int ctrl)
 {
     UiState *ui;
     char buf[UI_PATH_N + 24];
 
     (void)ctrl;
     ui = ui_get();
-    app_drag_update(mx, my);
+    gallery_drag_update(mx, my);
     if (ui->drag_moved && ui->drop_kind != UI_DROP_NONE) {
         if (ui->drop_path[0] != '\0') {
             sprintf(buf, "drop on %s", ui->drop_path);
@@ -2233,16 +2204,16 @@ app_drag_drop(int mx, int my, int ctrl)
     ui_mark_dirty();
 }
 
-void
-app_marquee_update(int mx, int my)
+static void
+gallery_marquee_update(int mx, int my)
 {
     (void)mx;
     (void)my;
     ui_mark_dirty();
 }
 
-void
-app_marquee_end(int mx, int my)
+static void
+gallery_marquee_end(int mx, int my)
 {
     UiState *ui;
     char buf[64];
@@ -2254,8 +2225,8 @@ app_marquee_end(int mx, int my)
     note(buf);
 }
 
-void
-app_handle_key(GrEvent *ev)
+static void
+gallery_handle_key(GrEvent *ev)
 {
     UiState *ui;
     int k, shift, idx, i, next;
@@ -2264,7 +2235,7 @@ app_handle_key(GrEvent *ev)
     k = (int)ev->p1;
     shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
     if (k == GrKey_Escape || k == 27) {
-        app_deselect_desktop();
+        gallery_deselect_desktop();
         return;
     }
     idx = -1;
@@ -2275,7 +2246,7 @@ app_handle_key(GrEvent *ev)
     }
     if (k == GrKey_Return) {
         if (idx >= 0) {
-            app_open_desk_icon(idx);
+            gallery_open_desk_icon(idx);
         }
         return;
     }
@@ -2294,37 +2265,38 @@ app_handle_key(GrEvent *ev)
         return;
     }
     if (!shift) {
-        app_deselect_desktop();
+        gallery_deselect_desktop();
     }
     ui->desk[next].selected = 1;
     ui_mark_dirty();
 }
 
-EditorDoc *
-editor_front(void)
+static void
+gallery_window_pressed(UiWindow *w)
 {
-    return NULL;
+    if (w->kind == UI_WK_FOLDER) {
+        gallery_deselect_desktop();
+    }
 }
 
-int
-editor_front_is_doc(void)
+static void
+gallery_ui_handlers(void)
 {
-    return 0;
-}
+    UiHandlers handlers;
 
-void
-editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
-{
-    (void)d;
-    (void)w;
-    (void)ev;
-}
-
-void
-editor_mouse_drag(int mx, int my)
-{
-    (void)mx;
-    (void)my;
+    memset(&handlers, 0, sizeof(handlers));
+    handlers.shortcut_command = gallery_shortcut_command;
+    handlers.command = gallery_handle_command;
+    handlers.command_checked = gallery_view_checked;
+    handlers.request_quit = gallery_request_quit;
+    handlers.window_pressed = gallery_window_pressed;
+    handlers.desktop_open = gallery_open_desk_icon;
+    handlers.drag_update = gallery_drag_update;
+    handlers.drag_drop = gallery_drag_drop;
+    handlers.marquee_update = gallery_marquee_update;
+    handlers.marquee_end = gallery_marquee_end;
+    handlers.key = gallery_handle_key;
+    ui_set_handlers(&handlers);
 }
 
 static void
@@ -2433,7 +2405,8 @@ main(int argc, char **argv)
 
     fprintf(stderr,
             "ui-gallery: Alt opens menus. Up and Down move, Return runs. F1 guide. Ctrl+Q quits.\n");
-    menus_init();
+    gallery_ui_handlers();
+    build_menus();
     place_icons();
     strcpy(g_status, "Ready");
     open_guide();

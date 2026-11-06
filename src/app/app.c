@@ -119,7 +119,7 @@ hooks(void)
 
 static int desk_has_file_sel(void);
 
-static FolderModel *
+static FolderView *
 folder_at(int idx)
 {
     UiState *ui;
@@ -130,10 +130,10 @@ folder_at(int idx)
     if (!ui->windows[idx].in_use || ui->windows[idx].kind != UI_WK_FOLDER) {
         return NULL;
     }
-    return (FolderModel *)ui->windows[idx].model;
+    return (FolderView *)ui->windows[idx].model;
 }
 
-static FolderModel *
+static FolderView *
 front_folder(void)
 {
     UiState *ui;
@@ -146,18 +146,18 @@ void
 app_deselect_folders(void)
 {
     UiState *ui;
-    FolderModel *m;
+    FolderView *m;
     int i, e;
     unsigned char was[FS_MAX_ENTRIES];
     ui = ui_get();
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_FOLDER
             && ui->windows[i].model) {
-            m = (FolderModel *)ui->windows[i].model;
+            m = (FolderView *)ui->windows[i].model;
             for (e = 0; e < m->n && e < FS_MAX_ENTRIES; e++) {
                 was[e] = (unsigned char)m->ents[e].selected;
             }
-            fs_model_clear_sel(m);
+            folder_state_clear_sel(m);
             for (e = 0; e < m->n && e < FS_MAX_ENTRIES; e++) {
                 if (was[e]) {
                     app_inval_folder_entry(m, e);
@@ -182,9 +182,42 @@ app_deselect_desktop(void)
     }
 }
 
+static void
+window_pressed(UiWindow *w)
+{
+    if (w->kind == UI_WK_FOLDER) {
+        app_deselect_desktop();
+    }
+}
+
+static void
+media_changed(int volume)
+{
+    desktop_rebuild();
+    app_info_refresh_volume(volume);
+}
+
 void
 app_init(void)
 {
+    UiHandlers handlers;
+
+    memset(&handlers, 0, sizeof(handlers));
+    handlers.prepare_frame = menus_apply_front;
+    handlers.shortcut_command = menus_shortcut_command;
+    handlers.command = menus_handle_command;
+    handlers.command_checked = app_view_checked;
+    handlers.request_quit = app_request_quit;
+    handlers.window_pressed = window_pressed;
+    handlers.desktop_selected = app_deselect_folders;
+    handlers.desktop_open = app_open_desk_icon;
+    handlers.drag_update = app_drag_update;
+    handlers.drag_drop = app_drag_drop;
+    handlers.marquee_update = app_marquee_update;
+    handlers.marquee_end = app_marquee_end;
+    handlers.key = app_handle_key;
+    handlers.media_changed = media_changed;
+    ui_set_handlers(&handlers);
     g_quit = 0;
     fs_init();
     plat_clip_init();
@@ -279,7 +312,7 @@ app_open_desk_icon(int idx)
 static int
 collect_sel(char **buf, int max)
 {
-    FolderModel *m;
+    FolderView *m;
     UiState *ui;
     int n, i;
     static char paths[64][FS_PATH_N];
@@ -298,7 +331,7 @@ collect_sel(char **buf, int max)
     if (m) {
         for (i = 0; i < m->n && n < max && n < 64; i++) {
             if (m->ents[i].selected) {
-                fs_join(paths[n], FS_PATH_N, m->path, m->ents[i].label);
+                fs_join(paths[n], FS_PATH_N, m->path, m->ents[i].file->label);
                 buf[n] = paths[n];
                 n++;
             }
@@ -371,13 +404,13 @@ desk_select_path(const char *path)
 void
 app_open_selection(void)
 {
-    FolderModel *m;
-    FolderEntry *e;
+    FolderView *m;
+    FolderItem *e;
     UiState *ui;
     int i, opened;
     m = front_folder();
     if (m) {
-        e = fs_model_primary(m);
+        e = folder_state_primary(m);
         if (e == NULL) {
             ui_alert("Select a folder to open.");
             return;
@@ -408,7 +441,7 @@ app_open_selection(void)
 void
 app_new_folder(void)
 {
-    FolderModel *m;
+    FolderView *m;
     char name[UI_FIELD_N], path[FS_PATH_N], dir[FS_PATH_N];
     int e, i;
 
@@ -435,8 +468,8 @@ app_new_folder(void)
     app_refresh_folders();
     if (m) {
         for (i = 0; i < m->n; i++) {
-            if (plat_pathcasecmp(m->ents[i].label, name) == 0) {
-                fs_model_clear_sel(m);
+            if (plat_pathcasecmp(m->ents[i].file->label, name) == 0) {
+                folder_state_clear_sel(m);
                 m->ents[i].selected = 1;
                 m->primary = i;
                 m->anchor = i;
@@ -474,23 +507,23 @@ duplicate_in_dir(const char *dir, const char *src, const char *src_name,
 void
 app_duplicate(void)
 {
-    FolderModel *m;
+    FolderView *m;
     char src[FS_PATH_N], dir[FS_PATH_N], base[FS_PATH_N], created[FS_PATH_N];
     int e, i, on_desk;
-    FolderEntry *pe;
+    FolderItem *pe;
     UiState *ui;
 
     created[0] = '\0';
     on_desk = 0;
     m = front_folder();
     if (m) {
-        pe = fs_model_primary(m);
+        pe = folder_state_primary(m);
         if (pe == NULL) {
             ui_alert("Select an item to duplicate.");
             return;
         }
-        fs_join(src, (int)sizeof(src), m->path, pe->label);
-        e = duplicate_in_dir(m->path, src, pe->label, created, (int)sizeof(created));
+        fs_join(src, (int)sizeof(src), m->path, pe->file->label);
+        e = duplicate_in_dir(m->path, src, pe->file->label, created, (int)sizeof(created));
     } else {
         ui = ui_get();
         src[0] = '\0';
@@ -564,7 +597,7 @@ retarget_open_items(const char *oldp, const char *newp)
 {
     UiState *ui;
     UiWindow *w;
-    FolderModel *m;
+    FolderView *m;
     EditorDoc *d;
     int i, n;
 
@@ -575,7 +608,7 @@ retarget_open_items(const char *oldp, const char *newp)
             continue;
         }
         if (w->kind == UI_WK_FOLDER) {
-            m = (FolderModel *)w->model;
+            m = (FolderView *)w->model;
             rewrite_if_under(m->path, FS_PATH_N, oldp, newp);
             app_folder_title(m->path, m->title, (int)sizeof(m->title));
             n = (int)strlen(m->title);
@@ -611,7 +644,7 @@ retarget_open_items(const char *oldp, const char *newp)
 }
 
 static void
-select_renamed(FolderModel *m, int on_desk, const char *dest)
+select_renamed(FolderView *m, int on_desk, const char *dest)
 {
     char base[FS_PATH_N];
     int i;
@@ -624,9 +657,9 @@ select_renamed(FolderModel *m, int on_desk, const char *dest)
         return;
     }
     fs_basename(dest, base, (int)sizeof(base));
-    fs_model_clear_sel(m);
+    folder_state_clear_sel(m);
     for (i = 0; i < m->n; i++) {
-        if (plat_pathcasecmp(m->ents[i].label, base) == 0) {
+        if (plat_pathcasecmp(m->ents[i].file->label, base) == 0) {
             m->ents[i].selected = 1;
             m->primary = i;
             m->anchor = i;
@@ -638,7 +671,7 @@ select_renamed(FolderModel *m, int on_desk, const char *dest)
 void
 app_rename_sel(void)
 {
-    FolderModel *m;
+    FolderView *m;
     char *srcs[64];
     char src[FS_PATH_N], dest[FS_PATH_N], dir[FS_PATH_N];
     char base[FS_PATH_N], newname[UI_FIELD_N], desk[FS_PATH_N];
@@ -743,7 +776,7 @@ close_deleted_folders(char *const *srcs, int nsrc)
 {
     UiState *ui;
     UiWindow *w;
-    FolderModel *m;
+    FolderView *m;
     int i, s, under;
 
     if (srcs == NULL || nsrc <= 0) {
@@ -755,7 +788,7 @@ close_deleted_folders(char *const *srcs, int nsrc)
         if (!w->in_use || w->kind != UI_WK_FOLDER || w->model == NULL) {
             continue;
         }
-        m = (FolderModel *)w->model;
+        m = (FolderView *)w->model;
         under = 0;
         for (s = 0; s < nsrc; s++) {
             if (srcs[s] != NULL && path_under(srcs[s], m->path)) {
@@ -1028,7 +1061,7 @@ desk_is_front(void)
 static int
 front_copyable(int *volumes)
 {
-    FolderModel *m;
+    FolderView *m;
     UiState *ui;
     int i, n;
 
@@ -1072,7 +1105,7 @@ front_copyable(int *volumes)
 static int
 front_has_zip_sel(void)
 {
-    FolderModel *m;
+    FolderView *m;
     UiState *ui;
     int i, saw;
 
@@ -1093,10 +1126,10 @@ front_has_zip_sel(void)
             if (!m->ents[i].selected) {
                 continue;
             }
-            if (m->ents[i].attr & FS_ATTR_DIR) {
+            if (m->ents[i].file->attr & FS_ATTR_DIR) {
                 continue;
             }
-            if (fs_is_zip_name(m->ents[i].label)) {
+            if (fs_is_zip_name(m->ents[i].file->label)) {
                 saw = 1;
                 break;
             }
@@ -1126,7 +1159,7 @@ front_has_zip_sel(void)
 static void
 file_clip_store(int cut)
 {
-    FolderModel *m;
+    FolderView *m;
     UiState *ui;
     int i, n;
 
@@ -1138,7 +1171,7 @@ file_clip_store(int cut)
                 continue;
             }
             if (fs_join(g_file_clip[n], FS_PATH_N, m->path,
-                        m->ents[i].label) != 0) {
+                        m->ents[i].file->label) != 0) {
                 continue;
             }
             n++;
@@ -1198,7 +1231,7 @@ path_in_dir(const char *path, const char *dir)
 static int
 paste_dest(char *out, int n)
 {
-    FolderModel *m;
+    FolderView *m;
     int np;
     if (out == NULL || n < 2) {
         return -1;
@@ -1341,16 +1374,16 @@ app_file_paste(void)
 void
 app_get_info(void)
 {
-    FolderModel *m;
-    FolderEntry *e;
+    FolderView *m;
+    FolderItem *e;
     UiState *ui;
     UiDeskIcon *d;
     char path[FS_PATH_N];
     int i;
 
     m = front_folder();
-    if (m && (e = fs_model_primary(m))) {
-        if (fs_join(path, (int)sizeof(path), m->path, e->label) != 0) {
+    if (m && (e = folder_state_primary(m))) {
+        if (fs_join(path, (int)sizeof(path), m->path, e->file->label) != 0) {
             ui_error("The item could not be found.");
             return;
         }
@@ -1372,7 +1405,7 @@ app_get_info(void)
 void
 app_select_all(void)
 {
-    FolderModel *m;
+    FolderView *m;
     UiState *ui;
     int i;
     if (editor_front()) {
@@ -1404,7 +1437,7 @@ app_select_all(void)
 void
 app_clear_sel(void)
 {
-    FolderModel *m;
+    FolderView *m;
     UiState *ui;
     int i;
     if (editor_front()) {
@@ -1413,7 +1446,7 @@ app_clear_sel(void)
     }
     m = front_folder();
     if (m) {
-        fs_model_clear_sel(m);
+        folder_state_clear_sel(m);
         ui_mark_dirty();
         return;
     }
@@ -1428,7 +1461,7 @@ app_clear_sel(void)
 void
 app_set_view(int view, int sort)
 {
-    FolderModel *m;
+    FolderView *m;
     m = front_folder();
     if (m == NULL) {
         plat_beep();
@@ -1437,7 +1470,7 @@ app_set_view(int view, int sort)
     if (view == 0) {
         m->view = 0;
     } else {
-        fs_model_choose_column(m, sort, m->view == 1);
+        folder_state_choose_column(m, sort, m->view == 1);
     }
     app_sync_menus();
     ui_mark_dirty();
@@ -1446,7 +1479,7 @@ app_set_view(int view, int sort)
 int
 app_view_checked(int cmd)
 {
-    FolderModel *m;
+    FolderView *m;
     FinderPrefs pref;
     if (cmd >= CMD_WINDOW_BASE && cmd < CMD_WINDOW_BASE + UI_MAX_WINDOWS) {
         return ui_window_front() == (cmd - CMD_WINDOW_BASE);
@@ -1496,7 +1529,7 @@ void
 app_sync_menus(void)
 {
     UiState *ui;
-    FolderModel *m;
+    FolderView *m;
     int i, j, files, vols, paste_on, zip_on, compress_on;
     UiMenu *vm;
     ui = ui_get();
@@ -1563,7 +1596,7 @@ map_nav_key(int k, int *shift)
 }
 
 static void
-folder_key_damage(FolderModel *m, const unsigned char *was, int sx, int sy)
+folder_key_damage(FolderView *m, const unsigned char *was, int sx, int sy)
 {
     UiState *ui;
     UiWindow *w;
@@ -1600,7 +1633,7 @@ folder_nav_key(int k)
 }
 
 static void
-folder_select(FolderModel *m, int idx, int shift, int list_range)
+folder_select(FolderView *m, int idx, int shift, int list_range)
 {
     int i, a, b, t;
 
@@ -1623,7 +1656,7 @@ folder_select(FolderModel *m, int idx, int shift, int list_range)
         m->ents[idx].selected = 1;
         m->primary = idx;
     } else {
-        fs_model_clear_sel(m);
+        folder_state_clear_sel(m);
         m->ents[idx].selected = 1;
         m->primary = idx;
         m->anchor = idx;
@@ -1632,7 +1665,7 @@ folder_select(FolderModel *m, int idx, int shift, int list_range)
 }
 
 static void
-reveal_folder(FolderModel *m)
+reveal_folder(FolderView *m)
 {
     if (m->view == 1) {
         app_list_reveal();
@@ -1642,7 +1675,7 @@ reveal_folder(FolderModel *m)
 }
 
 static int
-neighbor_icon(FolderModel *m, int idx, int dx, int dy)
+neighbor_icon(FolderView *m, int idx, int dx, int dy)
 {
     int i, best, bd, d, ax, ay, bx, by;
     if (idx < 0 || idx >= m->n) {
@@ -1682,7 +1715,7 @@ neighbor_icon(FolderModel *m, int idx, int dx, int dy)
 void
 app_handle_key(GrEvent *ev)
 {
-    FolderModel *m;
+    FolderView *m;
     UiState *ui;
     int k, shift, idx, i, page, prev;
     k = (int)ev->p1;
@@ -1714,7 +1747,7 @@ app_handle_key(GrEvent *ev)
         idx = m->primary;
         if (idx < 0 && m->n > 0 && folder_nav_key(k)) {
             idx = (k == GrKey_End) ? m->n - 1 : 0;
-            fs_model_clear_sel(m);
+            folder_state_clear_sel(m);
             app_deselect_desktop();
             m->ents[idx].selected = 1;
             m->primary = idx;
@@ -1931,7 +1964,7 @@ app_drag_update(int mx, int my)
     UiState *ui;
     int dhit, widx, prev_drop;
     UiWindow *w;
-    FolderModel *m;
+    FolderView *m;
     int cx, cy, cw, ch, hit;
     ui = ui_get();
     prev_drop = ui->drop_index;
@@ -1971,10 +2004,10 @@ app_drag_update(int mx, int my)
     widx = ui_window_at(mx, my);
     if (widx >= 0 && ui->windows[widx].kind == UI_WK_FOLDER) {
         w = &ui->windows[widx];
-        m = (FolderModel *)w->model;
+        m = (FolderView *)w->model;
         ui_window_content_rect(w, &cx, &cy, &cw, &ch);
         if (m && m->view == 0) {
-            fs_model_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
+            folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
             hit = -1;
             {
                 int i, ix, iy;
@@ -1982,7 +2015,7 @@ app_drag_update(int mx, int my)
                     ix = cx + m->ents[i].x - w->scroll_x;
                     iy = cy + m->ents[i].y - w->scroll_y;
                     if (ui_in_rect(mx, my, ix, iy, UI_ICON, UI_ICON)
-                        && (m->ents[i].attr & FS_ATTR_DIR)) {
+                        && (m->ents[i].file->attr & FS_ATTR_DIR)) {
                         hit = i;
                         break;
                     }
@@ -1990,7 +2023,7 @@ app_drag_update(int mx, int my)
             }
             if (hit >= 0) {
                 char p[FS_PATH_N];
-                fs_join(p, (int)sizeof(p), m->path, m->ents[hit].label);
+                fs_join(p, (int)sizeof(p), m->path, m->ents[hit].file->label);
                 ui->drop_kind = UI_DROP_FOLDER_ICON;
                 strncpy(ui->drop_path, p, UI_PATH_N - 1);
             } else if (ui_in_rect(mx, my, cx, cy, cw, ch)) {
@@ -2194,7 +2227,7 @@ app_marquee_end(int mx, int my)
 {
     UiState *ui;
     UiWindow *w;
-    FolderModel *m;
+    FolderView *m;
     int cx, cy, cw, ch, i, x0, y0, x1, y1, ix, iy;
     unsigned char was[FS_MAX_ENTRIES];
     ui = ui_get();
@@ -2211,7 +2244,7 @@ app_marquee_end(int mx, int my)
         return;
     }
     w = &ui->windows[ui->track_win];
-    m = (FolderModel *)w->model;
+    m = (FolderView *)w->model;
     if (m == NULL) {
         return;
     }
@@ -2230,7 +2263,7 @@ app_marquee_end(int mx, int my)
         int t = y0; y0 = y1; y1 = t;
     }
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    fs_model_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
+    folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
     {
         int first;
         first = -1;

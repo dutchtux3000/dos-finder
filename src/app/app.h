@@ -2,6 +2,7 @@
 #define FINDER_APP_H
 
 #include "fs/fs.h"
+#include "app/folder_state.h"
 
 void desktop_init(void);
 void desktop_rebuild(void);
@@ -26,7 +27,7 @@ void app_icon_reveal(void);
 int  app_icon_page_items(void);
 /* Shift icon scroll by the grid rows between the two indexes. */
 void app_icon_scroll_items(int old_idx, int new_idx);
-void app_open_entry(FolderModel *m, int idx);
+void app_open_entry(FolderView *m, int idx);
 void app_refresh_folders(void);
 /* Reload the front folder window, or the desktop when that is front. */
 void app_refresh_front(void);
@@ -69,7 +70,7 @@ void app_clear_sel(void);
 void app_deselect_folders(void);
 void app_deselect_desktop(void);
 /* Repaint one folder icon or list row. */
-void app_inval_folder_entry(FolderModel *m, int idx);
+void app_inval_folder_entry(FolderView *m, int idx);
 void app_set_view(int view, int sort);
 void app_sync_menus(void);
 void app_drag_update(int mx, int my);

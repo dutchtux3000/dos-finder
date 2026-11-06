@@ -333,231 +333,6 @@ expect_fmt(const char *want, const char *got, const char *label)
 }
 
 static void
-put_ent(FolderEntry *e, const char *name, unsigned long size,
-        unsigned long mtime, int is_dir)
-{
-    memset(e, 0, sizeof(*e));
-    strncpy(e->label, name, sizeof(e->label) - 1);
-    e->size = size;
-    e->mtime = mtime;
-    if (is_dir) {
-        e->attr = FS_ATTR_DIR;
-    }
-}
-
-static int
-order_is(const FolderModel *m, const char *a, const char *b,
-         const char *c, const char *d)
-{
-    const char *want[4];
-    int i;
-    want[0] = a;
-    want[1] = b;
-    want[2] = c;
-    want[3] = d;
-    if (m->n != 4) {
-        return 0;
-    }
-    for (i = 0; i < 4; i++) {
-        if (strcmp(m->ents[i].label, want[i]) != 0) {
-            return 0;
-        }
-    }
-    return 1;
-}
-
-static int
-sel_mask(const FolderModel *m)
-{
-    int i, mask;
-
-    mask = 0;
-    for (i = 0; i < m->n && i < 16; i++) {
-        if (m->ents[i].selected) {
-            mask |= 1 << i;
-        }
-    }
-    return mask;
-}
-
-static void
-test_click_sel(void)
-{
-    static FolderModel m;
-
-    memset(&m, 0, sizeof(m));
-    m.n = 4;
-    m.primary = -1;
-    m.anchor = -1;
-
-    fs_model_click_sel(NULL, 0, 0, 0);
-    fs_model_click_sel(&m, -1, 0, 0);
-    fs_model_click_sel(&m, 4, 1, 1);
-    expect(sel_mask(&m) == 0 && m.anchor == -1 && m.primary == -1,
-           "click outside the list changes nothing");
-
-    fs_model_click_sel(&m, 1, 0, 0);
-    expect(sel_mask(&m) == 0x2 && m.anchor == 1 && m.primary == 1,
-           "click selects one file");
-
-    fs_model_click_sel(&m, 3, 1, 0);
-    expect(sel_mask(&m) == 0xe && m.anchor == 1 && m.primary == 3,
-           "shift-click selects the range and clears outside it");
-
-    fs_model_click_sel(&m, 1, 0, 1);
-    expect(sel_mask(&m) == 0xc && m.anchor == 1 && m.primary == 3,
-           "ctrl-click turns one file off and leaves the rest");
-
-    fs_model_click_sel(&m, 3, 0, 1);
-    expect(sel_mask(&m) == 0x4 && m.anchor == 3 && m.primary == 2,
-           "ctrl-click turns the primary off and moves to the nearest");
-
-    fs_model_click_sel(&m, 0, 0, 1);
-    expect(sel_mask(&m) == 0x5 && m.anchor == 0 && m.primary == 0,
-           "ctrl-click adds a file");
-
-    fs_model_click_sel(&m, 3, 1, 1);
-    expect(sel_mask(&m) == 0xf && m.anchor == 0 && m.primary == 3,
-           "ctrl-shift-click adds the range");
-
-    fs_model_click_sel(&m, 2, 0, 0);
-    expect(sel_mask(&m) == 0x4 && m.anchor == 2 && m.primary == 2,
-           "click again selects only that file");
-
-    fs_model_clear_sel(&m);
-    expect(sel_mask(&m) == 0 && m.anchor == -1 && m.primary == -1,
-           "clear drops the anchor");
-
-    fs_model_click_sel(&m, 1, 0, 0);
-    fs_model_click_sel(&m, 1, 0, 1);
-    expect(sel_mask(&m) == 0 && m.anchor == 1 && m.primary == -1,
-           "ctrl-click the last file clears the selection");
-    fs_model_click_sel(&m, 3, 1, 0);
-    expect(sel_mask(&m) == 0xe && m.anchor == 1 && m.primary == 3,
-           "shift-click after a toggle ranges from that file");
-}
-
-static void
-test_sort_folders_first(void)
-{
-    static FolderModel m;
-
-    memset(&m, 0, sizeof(m));
-    m.n = 4;
-    put_ent(&m.ents[0], "B.TXT", 10, 100, 0);
-    put_ent(&m.ents[1], "ZDIR", 50, 300, 1);
-    put_ent(&m.ents[2], "A.EXE", 5, 200, 0);
-    put_ent(&m.ents[3], "MDIR", 1, 50, 1);
-
-    m.sort = 0;
-    m.sort_dir = 0;
-    m.anchor = 0;
-    m.primary = 0;
-    fs_model_sort(&m);
-    expect(order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
-           "name puts folders before files");
-    expect(m.anchor == 3 && m.primary == 3,
-           "sort keeps the anchor on the same file");
-
-    m.sort_dir = 1;
-    fs_model_sort(&m);
-    expect(order_is(&m, "ZDIR", "MDIR", "B.TXT", "A.EXE"),
-           "name descending keeps folders first");
-
-    m.sort = 1;
-    m.sort_dir = 0;
-    fs_model_sort(&m);
-    expect(order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
-           "size puts folders before files");
-
-    m.sort_dir = 1;
-    fs_model_sort(&m);
-    expect(order_is(&m, "ZDIR", "MDIR", "B.TXT", "A.EXE"),
-           "size descending keeps folders first");
-
-    m.sort = 2;
-    m.sort_dir = 0;
-    fs_model_sort(&m);
-    expect(order_is(&m, "MDIR", "ZDIR", "B.TXT", "A.EXE"),
-           "kind puts folders before files");
-
-    m.sort_dir = 1;
-    fs_model_sort(&m);
-    expect(order_is(&m, "ZDIR", "MDIR", "A.EXE", "B.TXT"),
-           "kind descending keeps folders first");
-
-    m.sort = 3;
-    m.sort_dir = 0;
-    fs_model_sort(&m);
-    expect(order_is(&m, "MDIR", "ZDIR", "B.TXT", "A.EXE"),
-           "date puts folders before files");
-
-    m.sort_dir = 1;
-    fs_model_sort(&m);
-    expect(order_is(&m, "ZDIR", "MDIR", "A.EXE", "B.TXT"),
-           "date descending keeps folders first");
-}
-
-static void
-test_choose_column(void)
-{
-    static FolderModel m;
-
-    fs_model_choose_column(NULL, 0, 0);
-
-    memset(&m, 0, sizeof(m));
-    m.n = 4;
-    put_ent(&m.ents[0], "B.TXT", 10, 100, 0);
-    put_ent(&m.ents[1], "ZDIR", 50, 300, 1);
-    put_ent(&m.ents[2], "A.EXE", 5, 200, 0);
-    put_ent(&m.ents[3], "MDIR", 1, 50, 1);
-
-    m.view = 0;
-    m.sort = 0;
-    m.sort_dir = 0;
-    fs_model_choose_column(&m, 0, 0);
-    expect(m.view == 1 && m.sort == 0 && m.sort_dir == 0
-           && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
-           "icon to by Name stays A-Z");
-
-    fs_model_choose_column(&m, 0, 1);
-    expect(m.view == 1 && m.sort == 0 && m.sort_dir == 1
-           && order_is(&m, "ZDIR", "MDIR", "B.TXT", "A.EXE"),
-           "by Name again in the list reverses");
-
-    m.view = 0;
-    m.sort = 1;
-    m.sort_dir = 1;
-    fs_model_choose_column(&m, 1, 0);
-    expect(m.view == 1 && m.sort == 1 && m.sort_dir == 0
-           && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
-           "icon to by Size starts at the small end");
-
-    m.view = 0;
-    m.sort = 2;
-    m.sort_dir = 1;
-    fs_model_choose_column(&m, 2, 0);
-    expect(m.view == 1 && m.sort == 2 && m.sort_dir == 0
-           && order_is(&m, "MDIR", "ZDIR", "B.TXT", "A.EXE"),
-           "icon to by Kind starts at the low end");
-
-    m.view = 0;
-    m.sort = 3;
-    m.sort_dir = 1;
-    fs_model_choose_column(&m, 3, 0);
-    expect(m.view == 1 && m.sort == 3 && m.sort_dir == 0
-           && order_is(&m, "MDIR", "ZDIR", "B.TXT", "A.EXE"),
-           "icon to by Date starts at older dates");
-
-    m.view = 1;
-    m.sort_dir = 1;
-    fs_model_choose_column(&m, 0, 1);
-    expect(m.view == 1 && m.sort == 0 && m.sort_dir == 0
-           && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
-           "a different column in the list starts ascending");
-}
-
-static void
 test_fat_mtime(void)
 {
     expect(fs_fat_mtime(0, 0) == 0, "blank FAT date stays unknown");
@@ -1407,17 +1182,6 @@ main(void)
         expect((strcmp(entries[0].label, name) == 0 && strcmp(entries[1].label, other) == 0)
                || (strcmp(entries[1].label, name) == 0 && strcmp(entries[0].label, other) == 0),
                "listing preserves both complete names");
-        long_model = fs_model_acquire("C:/Long filename tests");
-        if (long_model != NULL) {
-            long_model->primary = 1;
-            long_model->anchor = 1;
-            strcpy(dupname, long_model->ents[1].label);
-            long_model->sort_dir = 1;
-            fs_model_sort(long_model);
-            expect(strcmp(long_model->ents[long_model->primary].label, dupname) == 0
-                   && long_model->anchor == long_model->primary, "sort keeps LFN focus and anchor");
-            fs_model_release(long_model);
-        }
         expect(fs_rename(path, other) == EEXIST, "LFN rename detects existing full name");
         expect(fs_duplicate_name("C:/Long filename tests", name, dupname, sizeof(dupname)) == 0
                && strstr(dupname, " first (1).txt") != NULL, "LFN duplicate preserves stem and extension");
@@ -1448,8 +1212,8 @@ main(void)
         expect(fs_mkdir("C:/", name) == 0, "create maximum-length LFN on host");
         fs_join(path, sizeof(path), "C:/", name);
         long_model = fs_model_acquire(path);
-        expect(long_model != NULL && strcmp(long_model->title, name) == 0,
-               "folder title preserves maximum component");
+        expect(long_model != NULL && strcmp(long_model->path, path) == 0,
+               "folder model preserves maximum component in its path");
         fs_model_release(long_model);
         expect(!fs_valid_name("C:/LONG", name), "reject joined path overflow");
         expect(fs_duplicate_name("C:/", name, dupname, sizeof(dupname)) == 0
@@ -1839,9 +1603,6 @@ main(void)
 
     test_fit_path();
     test_format_size();
-    test_click_sel();
-    test_sort_folders_first();
-    test_choose_column();
     test_fat_mtime();
     test_overwrite();
     test_attrs();

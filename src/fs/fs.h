@@ -46,23 +46,15 @@ typedef struct {
     unsigned long size;
     unsigned long mtime;
     unsigned attr;
-    int selected;
-    int x, y;
 } FolderEntry;
 
 typedef struct {
     int in_use;
     int refs;
     char path[FS_PATH_N];
-    char title[FS_PATH_N];
     int n;
     FolderEntry ents[FS_MAX_ENTRIES];
     unsigned long disk_total_k, disk_free_k;
-    int view;      /* 0 icon, 1 list */
-    int sort;      /* 0 name, 1 size, 2 kind, 3 date */
-    int sort_dir;  /* 0 asc, 1 desc */
-    int primary;
-    int anchor;
     int truncated;
     /* Last reload error. 0 when the list succeeded or was only truncated. */
     int load_err;
@@ -144,26 +136,11 @@ int  fs_is_image_name(const char *name);
 int  fs_is_zip_name(const char *name);
 int  fs_kind(const FolderEntry *e);
 
+/* Shared listing data: directories first, then names ascending.
+ * Application views must keep their own order and selection. */
 FolderModel *fs_model_acquire(const char *logical);
 void fs_model_release(FolderModel *m);
 int  fs_model_reload(FolderModel *m);
-void fs_model_sort(FolderModel *m);
-/* View -> by Name, Size, Kind, or Date. from_list is 1 when the window
- * is already a list. The same column then reverses sort_dir. Leaving
- * icon view, or a different column, sets that column ascending and
- * sorts. view becomes 1. Ascending is name order, then the low end of
- * size, kind, and date. NULL does nothing. */
-void fs_model_choose_column(FolderModel *m, int sort, int from_list);
-void fs_model_layout_xy(FolderModel *m, int pad, int cell_w, int cell_h, int content_w);
-void fs_model_clear_sel(FolderModel *m);
-/* Click selection for icon and list view. shift selects the range from
- * the anchor through idx and clears outside it. ctrl toggles idx.
- * Both together add the range. A plain click selects only idx.
- * The anchor moves on a plain click and a ctrl toggle. A shift range
- * keeps it. An idx outside the list does nothing. */
-void fs_model_click_sel(FolderModel *m, int idx, int shift, int ctrl);
-int  fs_model_sel_count(const FolderModel *m);
-FolderEntry *fs_model_primary(FolderModel *m);
 
 int  fs_exists(const char *logical);
 int  fs_is_dir(const char *logical);

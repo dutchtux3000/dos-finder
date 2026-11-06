@@ -10,7 +10,8 @@ static struct _GR_driverInfo driver;
 static struct _GR_videoMode mode;
 const struct _GR_driverInfo *const GrDriverInfo = &driver;
 static char test_root[] = "/tmp/finder-session-XXXXXX";
-static FolderModel folder;
+static FolderView folder;
+static FolderModel listing;
 static EditorDoc document;
 static struct { char path[UI_PATH_N]; int scale; } picture;
 static int depth = 8, open_count, missing, failed_open;
@@ -60,7 +61,7 @@ int fs_exists(const char *path)
 int fs_is_dir(const char *path) { return strcmp(path, "C:/FOLDER") == 0; }
 int fs_zip_is_file(const char *path) { (void)path; return 0; }
 int fs_zip_is_inside(const char *path) { return strstr(path, ".ZIP/") != NULL; }
-void fs_model_sort(FolderModel *m)
+void folder_state_sort(FolderView *m)
 {
     assert(m->view == 1 && m->sort == 2 && m->sort_dir == 1);
 }
@@ -108,6 +109,8 @@ seed_windows(void)
 {
     UiWindow *w;
     clear_ui();
+    folder.data = &listing;
+    folder.path = listing.path;
     strcpy(folder.path, "C:/FOLDER");
     folder.view = 1; folder.sort = 2; folder.sort_dir = 1;
     strcpy(document.path, "C:/NOTE.TXT");

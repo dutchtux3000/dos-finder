@@ -1,0 +1,44 @@
+#ifndef FINDER_FOLDER_STATE_H
+#define FINDER_FOLDER_STATE_H
+
+#include "fs/fs.h"
+
+/* One view's order and presentation. File records stay in the filesystem
+ * listing; sorting swaps these references, never the shared records. */
+typedef struct {
+    FolderEntry *file;
+    int selected;
+    int x, y;
+} FolderItem;
+
+typedef struct {
+    FolderModel *data;
+    char *path; /* Alias of data->path, including after a folder rename. */
+    char title[FS_PATH_N];
+    int n;
+    FolderItem ents[FS_MAX_ENTRIES];
+    int view; /* 0 icon, 1 list */
+    int sort; /* 0 name, 1 size, 2 kind, 3 date */
+    int sort_dir;
+    int primary, anchor;
+} FolderView;
+
+/* Bind caller-owned state to a listing; does not acquire a reference.
+ * File references remain valid until that listing is reloaded/released.
+ * Finder opens at most one window for a given listing path. */
+void folder_state_init(FolderView *v, FolderModel *data);
+FolderView *folder_state_acquire(const char *logical);
+void folder_state_release(FolderView *v);
+/* Reload clears selection; callers retaining it must snapshot names first. */
+int folder_state_reload(FolderView *v);
+void folder_state_sort(FolderView *v);
+/* Repeated list column reverses direction; entering list starts ascending. */
+void folder_state_choose_column(FolderView *v, int sort, int from_list);
+void folder_state_layout_xy(FolderView *v, int pad, int cell_w, int cell_h, int content_w);
+void folder_state_clear_sel(FolderView *v);
+/* Shift ranges from anchor; Ctrl toggles; both add a range. */
+void folder_state_click_sel(FolderView *v, int idx, int shift, int ctrl);
+int folder_state_sel_count(const FolderView *v);
+FolderItem *folder_state_primary(FolderView *v);
+
+#endif

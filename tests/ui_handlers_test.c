@@ -1,0 +1,158 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <mgrxkeys.h>
+
+/* Exercise routing without a graphics mode. Include the core so mouse
+ * gestures can be tested without invoking the hardware cursor update. */
+#include "../src/ui/ui_core.c"
+
+static int keys, content_keys, captures, commands, quits, moves, releases;
+static int consume_content, consume_capture;
+
+static void key(GrEvent *ev)
+{
+    assert(ev->type == GREV_KEY);
+    keys++;
+}
+
+static int content(UiWindow *w, GrEvent *ev)
+{
+    assert(w == &ui_get()->windows[0]);
+    if (ev->type == GREV_KEY) {
+        content_keys++;
+        return consume_content;
+    }
+    assert(ev->type == GREV_MMOVE && ev->p2 == 30 && ev->p3 == 40);
+    moves++;
+    return 1;
+}
+
+static int capture(UiWindow *w, GrEvent *ev)
+{
+    assert(w == &ui_get()->windows[0] && ev->type == GREV_KEY);
+    captures++;
+    return consume_capture;
+}
+
+static int shortcut(int code)
+{
+    return code == GrKey_Control_Q ? 77 : 0;
+}
+
+static void command(int code)
+{
+    assert(code == 77 && ui_get()->menu_open == -1);
+    commands++;
+}
+
+static void quit(void) { quits++; }
+static void drag(int x, int y) { assert(x == 30 && y == 40); moves++; }
+static void drop(int x, int y, int ctrl)
+{
+    assert(x == 30 && y == 40 && ctrl == 1);
+    releases++;
+    ui_get()->tracking = UI_TRACK_NONE;
+}
+static void marquee_end(int x, int y)
+{
+    assert(x == 30 && y == 40);
+    releases++;
+    ui_get()->tracking = UI_TRACK_NONE;
+}
+
+int
+main(void)
+{
+    UiHandlers handlers;
+    UiState *ui;
+    GrEvent ev;
+
+    ui = ui_get();
+    memset(ui, 0, sizeof(*ui));
+    ui->active_win = -1;
+    ui->menu_open = -1;
+    ui->track_win = -1;
+    memset(&handlers, 0, sizeof(handlers));
+    handlers.key = key;
+    handlers.request_quit = quit;
+    handlers.shortcut_command = shortcut;
+    handlers.command = command;
+    handlers.drag_update = drag;
+    handlers.drag_drop = drop;
+    handlers.marquee_update = drag;
+    handlers.marquee_end = marquee_end;
+    ui_set_handlers(&handlers);
+    memset(&handlers, 0, sizeof(handlers)); /* Registration owns its copy. */
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_WMEND;
+    ui_dispatch(&ev);
+    assert(quits == 1);
+    ev.type = GREV_KEY;
+    ev.p1 = 'a';
+    ev.time = 1000;
+    ui_dispatch(&ev);
+    assert(keys == 1 && content_keys == 0);
+
+    ui->windows[0].in_use = 1;
+    ui->windows[0].event_content = content;
+    ui->windows[0].capture_key = capture;
+    ui->active_win = 0;
+    consume_content = 1;
+    ev.p1 = 'b';
+    ui_dispatch(&ev);
+    assert(captures == 1 && content_keys == 1 && keys == 1);
+    consume_content = 0;
+    ev.p1 = 'c';
+    ui_dispatch(&ev);
+    assert(content_keys == 2 && keys == 2);
+    consume_capture = 1;
+    ev.p1 = 'd';
+    ui_dispatch(&ev);
+    assert(captures == 3 && content_keys == 2 && keys == 2);
+    consume_capture = 0;
+    ev.p1 = GrKey_Control_Q;
+    ev.kbstat = GRKBS_CTRL;
+    ui_dispatch(&ev);
+    assert(commands == 1 && content_keys == 2 && keys == 2);
+
+    /* Desktop focus must bypass a window still present in the z-order. */
+    ui->active_win = -1;
+    ev.p1 = 'e';
+    ev.kbstat = 0;
+    ui_dispatch(&ev);
+    assert(keys == 3 && content_keys == 2);
+
+    ui->track_win = 0;
+    ui->tracking = UI_TRACK_CARET;
+    handle_mouse_move(30, 40);
+    assert(moves == 1);
+    handle_mouse_up(30, 40);
+    assert(ui->tracking == UI_TRACK_NONE);
+    ui->tracking = UI_TRACK_DRAG_ICON;
+    ui->kb_ctrl = 1;
+    handle_mouse_move(30, 40);
+    handle_mouse_up(30, 40);
+    assert(moves == 2 && releases == 1);
+    ui->tracking = UI_TRACK_MARQUEE;
+    handle_mouse_move(30, 40);
+    handle_mouse_up(30, 40);
+    assert(moves == 3 && releases == 2);
+
+    ui_set_handlers(NULL);
+    ev.type = GREV_WMEND;
+    ui_dispatch(&ev);
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_Control_Q;
+    ui_dispatch(&ev);
+    assert(quits == 1 && commands == 1 && keys == 3);
+    ui->tracking = UI_TRACK_DRAG_ICON;
+    handle_mouse_up(30, 40);
+    assert(ui->tracking == UI_TRACK_NONE && ui->drag_from == -2);
+    ui->tracking = UI_TRACK_MARQUEE;
+    handle_mouse_up(30, 40);
+    assert(ui->tracking == UI_TRACK_NONE);
+    puts("UI handler routing tests passed");
+    return 0;
+}

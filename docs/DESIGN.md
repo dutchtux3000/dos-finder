@@ -534,6 +534,18 @@ Finder starts in `src/app/main.c`. The Step 1 checkerboard program and `FINDER_H
 
 ## finderui toolkit (Step 2)
 
+Application actions cross the toolkit boundary through `UiHandlers`, copied by
+`ui_set_handlers` after `ui_init`. Finder, the installer, and the UI gallery
+register their own handlers; missing callbacks are safe no-ops. Menu command
+IDs are opaque to the toolkit, with zero reserved for no shortcut. The toolkit
+calls `prepare_frame` before collecting damage, then paints the current menus.
+Keyboard priority is modal dialog, window capture, menu shortcuts/navigation,
+front-window `event_content`, then the application's fallback key handler.
+Document typing and selection drags use `event_content`; the UI core does not
+call the editor directly. The picker reports removable-media changes through
+`media_changed`. `ui_init` and `ui_shutdown` clear registered handlers.
+
+
 `finderui` is a small immediate/retained hybrid: widgets are retained structs in fixed pools; painting is immediate into the backbuffer every frame.
 
 ### Pixel metrics (`src/ui/ui_metrics.h`)
@@ -672,7 +684,7 @@ On DOS, each present letter is a volume icon captioned from the FAT volume label
 #define UI_MAX_FOLDER_WINDOWS   8    /* hard cap; FolderModel cache size */
 #define UI_MAX_MENUS            8
 #define UI_MAX_ITEMS            24
-#define UI_MAX_DESK_ICONS       32   /* desktop layer only; folder icons live on FolderModel */
+#define UI_MAX_DESK_ICONS       32   /* desktop layer only; folder icons live on FolderView */
 #define UI_MAX_MODALS           4
 #define UI_TITLE_N              260
 #define UI_PATH_N               260
@@ -728,7 +740,7 @@ struct UiWindow {
     int modal;
     int scroll_x, scroll_y;
     int content_w, content_h;
-    void *model;             /* FolderModel* or EditorDoc* */
+    void *model;             /* FolderView* or EditorDoc* */
     void (*draw_content)(UiWindow *w);
     int  (*event_content)(UiWindow *w, GrEvent *ev);
     int  (*close_query)(UiWindow *w); /* 0 = veto */
@@ -984,29 +996,32 @@ typedef struct {
 
 Desktop icons for volumes open a folder window on that volume’s root. A CD-ROM, and a folder that cannot be written, show `gfx/glyphs/folder_lock.png` in that window’s info strip, before the item count. A read-only file or folder on the desktop draws `gfx/glyphs/icon_lock.png` at the lower right of its icon when the Desktop folder can be written. Drive icons do not draw that badge. A selected icon inverts it.
 
-### Folder window as a view of `FolderModel`
+### Folder data and window state
 
-```c
-#define FS_MAX_ENTRIES 2048
-typedef struct {
-    char label[256];         /* complete component, LFN or 8.3 */
-    unsigned long size;
-    unsigned attr;           /* directory bit, and the read-only bit */
-    int selected;
-    int x, y;                /* icon position in content coords */
-} FolderEntry;
+`src/fs/fs.h` owns `FolderEntry` (complete name, size, modification time,
+attributes) and the path-keyed `FolderModel` cache (listing, volume sizes,
+truncation and load errors, reference count). Listings have a canonical order:
+directories first, then names ascending. No selection, pixel coordinates,
+window title, or view/sort settings live in filesystem records.
 
-typedef struct {
-    char path[260];
-    char title[UI_TITLE_N];
-    int n;
-    FolderEntry ents[FS_MAX_ENTRIES];
-    unsigned long disk_total_k, disk_free_k;
-    int view;                /* 0=icon, 1=list */
-    int sort;                /* 0=name, 1=size, 2=kind, 3=date */
-    int sort_dir;            /* 0=asc, 1=desc */
-} FolderModel;
-```
+`src/app/folder_state.h` owns graphics-independent `FolderView` and
+`FolderItem`. A window's `model` is a `FolderView *`. It holds a reference to
+its filesystem model, its title, view mode, sort column/direction, primary
+selection and anchor, and one array of item references with selection flags
+and icon coordinates. Sorting swaps these item references and preserves the
+selected file and anchor; it never reorders the shared listing. Filenames and
+metadata are not copied into each view. The picker and picture navigation use
+filesystem records directly, independent of a folder window's sort choice.
+
+A folder window acquires its state on open and releases both state and the
+listing reference on close. Only one window opens for a given folder path.
+Reload rebuilds the view references, keeps the view/sort settings, and clears
+selection. Refresh explicitly snapshots and restores selected names and the
+primary/anchor around that reload. `UiWindow.location` supplies the logical
+path when seeding a picker; the toolkit never casts a folder window's model.
+`make test-folder-state` checks selection, sort/anchor behavior, independent
+views sharing a listing, layout, full-length names, reloads, and reference
+lifetimes without graphics.
 
 If `readdir` exceeds 2048, list the first 2048 and Alert “This folder has too many items (showing 2048).”
 
@@ -1635,7 +1650,8 @@ Target machine: **4–8 MB** DPMI (386-era PC with 4 MB, or DOSBox default). VGA
 | VGA framebuffer | ~80 KiB | 640×480×4bpp; MGRX may pad |
 | Backbuffer `GrContext` (DOS 16-color) | ~150 KiB | `GrContextSize(640,480)` at 16 colors; **one** of these. Linux 32 bpp ≈ 1.2 MiB — **not** this budget. |
 | finderui pools | < 32 KiB | 16 windows × ~200 B + menus + 32 desktop icons |
-| FolderModel cache | 8 × 2048 × ~80 B ≈ 1280 KiB | hard cap 8 folder windows, path-keyed cache |
+| FolderModel cache | 8 × 2048 × 268 B ≈ 4.2 MiB | DOS records include complete 255-byte filenames; path-keyed cache |
+| FolderView state | ~32 KiB per open folder | item references, selection, icon positions; at most 8 views |
 | Copy buffer | **32 KiB** static | not malloc per copy |
 | Editor buffer | **≤ 512 KiB** | or `remaining/4` if smaller |
 | MGRX lib + .text/.data | ~300–800 KiB | static `libmgrx.a` without JPEG/PNG/GrGUI |
@@ -1645,7 +1661,7 @@ Target machine: **4–8 MB** DPMI (386-era PC with 4 MB, or DOSBox default). VGA
 Rules:
 
 - No malloc in the per-frame paint path.
-- `FolderEntry` and `UiWindow` live in static arrays. Opening a 9th folder window is **refused** with Alert “Too many windows to open.” (same copy as a 17th window). Closing a folder frees its `FolderModel` cache slot.
+- `FolderEntry` and `UiWindow` live in static arrays. Opening a 9th folder window is **refused** with Alert “Too many windows to open.” (same copy as a 17th window). Closing a folder releases its `FolderView` and its reference to the `FolderModel` cache slot.
 - Editor: one heap buffer, one line-index buffer.
 - If `GrCreateContext` fails, Alert and run **unbuffered** (draw to screen, accept flicker) rather than abort — but still try to quit gracefully if even that fails.
 - About box numbers come from `plat_mem_info` and are shown as physical memory available and memory used by DOS Finder, on the file-size scale with a space (`1.12 MB`, `46.97 GB`). On DOS the physical line is the installed RAM from BIOS INT 15h AX=E801h, with AH=88h when that call fails, kept for the run. The DPMI remaining-physical reading is used only when both calls fail. The program line is `sbrk(0)` growth since that reading (DJGPP FAQ 15.2). Linux uses the host physical total and this process’s resident size. Above those lines, About shows the true DOS version and then the CPU (`plat_dos_version`, `plat_cpu_name`), with a blank line before the memory lines.
@@ -1960,7 +1976,7 @@ Incremental, independently reviewable PRs mapped onto Steps 1–4. No PR dumps t
 ### PR9 — Folder list view
 
 - **Title:** List view (Name / Size / Kind / Date)
-- **Files/components:** folder list drawing + header hit-test, View menu enablement, `FolderModel.view/sort/sort_dir`, 16×16 list icons
+- **Files/components:** folder list drawing + header hit-test, View menu enablement, `FolderView.view/sort/sort_dir`, 16×16 list icons
 - **Depends on:** PR8, PR5
 - **Description:** Per-window list view as specified in § List view. Click headers to sort; View → by Name/Size/Kind/Date. Default remains icon view. No list-view marquee. Step 3 list-view acceptance.
 
