@@ -79,6 +79,8 @@ prefs_defaults(FinderPrefs *p)
     p->color = 15;
     p->pattern = 0;
     p->seconds = 0;
+    p->saver = 0;
+    p->savermin = 15;
     p->wrap = 0;
     p->livedrag = 0;
     p->livescroll = 1;
@@ -144,6 +146,8 @@ prefs_sanitize(FinderPrefs *p)
     if (p->menublink > 3) {
         p->menublink = 3;
     }
+    p->saver = p->saver ? 1 : 0;
+    p->savermin = plat_clamp_int(p->savermin, 1, 60);
     p->seconds = p->seconds ? 1 : 0;
     p->wrap = p->wrap ? 1 : 0;
     p->livedrag = p->livedrag ? 1 : 0;
@@ -278,6 +282,10 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
         p->color = n;
     } else if (key_eq(key, "pattern")) {
         p->pattern = n;
+    } else if (key_eq(key, "saver")) {
+        p->saver = n;
+    } else if (key_eq(key, "savermin")) {
+        p->savermin = n;
     } else if (key_eq(key, "seconds")) {
         p->seconds = n;
     } else if (key_eq(key, "wrap")) {
@@ -391,6 +399,8 @@ prefs_save(void)
     fprintf(fp, "dblclick=%d\n", p.dblclick_ms);
     fprintf(fp, "color=%d\n", p.color);
     fprintf(fp, "pattern=%d\n", p.pattern);
+    fprintf(fp, "saver=%d\n", p.saver);
+    fprintf(fp, "savermin=%d\n", p.savermin);
     fprintf(fp, "seconds=%d\n", p.seconds);
     fprintf(fp, "wrap=%d\n", p.wrap);
     fprintf(fp, "livedrag=%d\n", p.livedrag);

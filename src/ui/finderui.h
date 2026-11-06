@@ -428,6 +428,8 @@ void ui_cursors_shutdown(void);
 void ui_cursor_set(UiCursorKind k);
 void ui_cursor_update(int mx, int my);
 void ui_cursor_begin_wait(void);
+/* Hide both the MGRX sprite and the DOS driver pointer while blanked. */
+void ui_cursor_blank(int blank);
 void ui_cursor_end_wait(void);
 /* A read or write of at least this many bytes shows a busy cursor.
  * A shorter transfer keeps the arrow or the I-beam. During progress

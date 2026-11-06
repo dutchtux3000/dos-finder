@@ -6,6 +6,7 @@
 /* Exercise page geometry and focus order without starting graphics. */
 #include "../src/app/settings.c"
 #include "platform/plat_clip.h"
+#include "app/saver.h"
 
 static UiState test_ui;
 static long test_now;
@@ -129,6 +130,7 @@ test_preferences(void)
     prefs_get(&p);
     assert(p.keydelay == 250 && p.keyrate == 20 && p.blink == 500);
     assert(p.menublink == 3);
+    assert(p.saver == 0 && p.savermin == 15);
     plat_host_path("", path, sizeof(path));
     fp = fopen(path, "w");
     assert(fp != NULL);
@@ -138,6 +140,30 @@ test_preferences(void)
     prefs_get(&p);
     assert(p.mouse == 6 && p.keydelay == 250 && p.keyrate == 20 && p.blink == 500);
     assert(p.menublink == 3); /* Missing INI key. */
+    assert(p.saver == 0 && p.savermin == 15);
+    fp = fopen(path, "w"); assert(fp != NULL);
+    fputs("saver=1\n", fp); assert(fclose(fp) == 0);
+    prefs_load(); prefs_get(&p);
+    assert(p.saver == 1 && p.savermin == 15);
+    fp = fopen(path, "w"); assert(fp != NULL);
+    fputs("savermin=8\n", fp); assert(fclose(fp) == 0);
+    prefs_load(); prefs_get(&p);
+    assert(p.saver == 0 && p.savermin == 8);
+    fp = fopen(path, "w"); assert(fp != NULL);
+    fputs("saver=1\nsavermin=-9\n", fp); assert(fclose(fp) == 0);
+    prefs_load(); prefs_get(&p);
+    assert(p.saver == 1 && p.savermin == 1);
+    fp = fopen(path, "w"); assert(fp != NULL);
+    fputs("saver=0\nsavermin=90\n", fp); assert(fclose(fp) == 0);
+    prefs_load(); prefs_get(&p);
+    assert(p.saver == 0 && p.savermin == 60);
+    p.saver = 7;
+    p.savermin = -1;
+    prefs_sanitize(&p);
+    assert(p.saver == 1 && p.savermin == 1);
+    p.savermin = 99;
+    prefs_sanitize(&p);
+    assert(p.savermin == 60);
     p.menublink = -1;
     prefs_sanitize(&p);
     assert(p.menublink == 0);
@@ -164,6 +190,7 @@ test_preferences(void)
     prefs_get(&p);
     assert(p.keydelay == 1000 && p.keyrate == 6 && p.blink == 800);
     assert(p.menublink == 2);
+    assert(p.saver == 1 && p.savermin == 60);
     p.keydelay = 125;
     p.keyrate = 60;
     prefs_set(&p);
@@ -594,6 +621,8 @@ test_page_defaults(void)
     before.keyrate = 30;
     before.blink = 0;
     before.menublink = 1;
+    before.saver = 1;
+    before.savermin = 2;
     prefs_set(&before);
     for (page = 0; page < 4; page++) {
         g_page = page;
@@ -611,6 +640,8 @@ test_page_defaults(void)
             expected.width = defaults.width;
             expected.height = defaults.height;
             expected.bpp = 32; /* This test driver supports only 32-bit VGA. */
+            expected.saver = 0;
+            expected.savermin = 15;
         } else if (page == PAGE_MOUSE) {
             expected.mouse = defaults.mouse;
             expected.dblclick_ms = defaults.dblclick_ms;
@@ -787,6 +818,116 @@ test_lfn_field(void)
     field_lfn = 1;
 }
 
+static void
+test_saver(void)
+{
+    FinderSaver s;
+    FinderPrefs p;
+    unsigned long start;
+    int i;
+
+    prefs_defaults(&p);
+    saver_init(&s, 0);
+    assert(saver_remaining(&s, &p, 900000UL) == -1);
+    assert(saver_step(&s, &p, 900000UL, 0, 0) == 0 && !s.active);
+    p.saver = 1;
+    saver_init(&s, 0);
+    assert(saver_step(&s, &p, 899000UL, 0, 0) == 0 && !s.active);
+    assert(saver_remaining(&s, &p, 899000UL) == 1000);
+    assert(saver_step(&s, &p, 900000UL, 0, 0) == 1 && s.active);
+    assert(saver_remaining(&s, &p, 900001UL) == -1);
+    assert(saver_step(&s, &p, 901000UL, 0, 0) == 0 && s.active);
+    assert(saver_step(&s, &p, 901001UL, 1, 0) == -1 && !s.active);
+    assert(s.activity == 901001UL);
+    /* Input and held interactions restart the full timeout. */
+    for (i = 0; i < 2; i++) {
+        saver_init(&s, 0);
+        assert(saver_step(&s, &p, 900000UL, i == 0, i == 1) == 0);
+        assert(saver_step(&s, &p, 1799999UL, 0, 0) == 0);
+        assert(saver_step(&s, &p, 1800000UL, 0, 0) == 1);
+    }
+    p.saver = 0;
+    assert(saver_step(&s, &p, 1800001UL, 0, 0) == -1);
+    /* The unsigned elapsed comparison survives clock rollover. */
+    p.saver = 1;
+    start = ULONG_MAX - 450000UL;
+    saver_init(&s, start);
+    assert(saver_step(&s, &p, start + 899999UL, 0, 0) == 0);
+    assert(saver_step(&s, &p, start + 900000UL, 0, 0) == 1);
+}
+
+static void
+test_saver_settings(void)
+{
+    FinderPrefs p;
+    UiWindow *w;
+    SetLay L;
+    GrEvent ev;
+    char host[PLAT_PATH_N];
+    int idx;
+
+    test_driver.curmode = &test_mode;
+    test_mode.width = 640; test_mode.height = 480;
+    memset(&test_ui, 0, sizeof(test_ui));
+    w = &test_ui.windows[0];
+    w->in_use = 1; w->kind = UI_WK_DIALOG;
+    w->w = UI_SETTINGS_W; w->h = UI_SETTINGS_H;
+    prefs_defaults(&p); p.bpp = 32; prefs_set(&p);
+    load_draft_from_live(); g_page = PAGE_SCREEN;
+    set_lay(w, &L);
+    assert(L.saver_y > L.screen_y + 96 && L.saver_y + 22 < L.vy + L.vh);
+    g_focus = HIT_BPP; focus_move(1); assert(g_focus == HIT_SAVER);
+    focus_activate(w);
+    prefs_get(&p); assert(!p.saver && g_draft.saver);
+    focus_move(1); assert(g_focus == HIT_SAVERMIN);
+    memset(&ev, 0, sizeof(ev)); ev.type = GREV_KEY;
+    ev.p1 = '6'; settings_key(w, &ev);
+    ev.p1 = '0'; settings_key(w, &ev); assert(g_draft.savermin == 60);
+    ev.p1 = GrKey_Up; settings_key(w, &ev);
+    assert(g_draft.savermin == 60 && g_focus == HIT_SAVERMIN);
+    ev.p1 = GrKey_Down; settings_key(w, &ev);
+    assert(g_draft.savermin == 59 && g_focus == HIT_SAVERMIN);
+    ev.p1 = '1'; settings_key(w, &ev);
+    ev.p1 = '5'; settings_key(w, &ev);
+    assert(strcmp(g_minutes_text, "15") == 0 && g_draft.savermin == 15);
+    ev.p1 = GrKey_BackSpace; settings_key(w, &ev);
+    assert(strcmp(g_minutes_text, "1") == 0 && g_draft.savermin == 1);
+    ev.p1 = GrKey_Down; settings_key(w, &ev);
+    assert(g_draft.savermin == 1 && g_focus == HIT_SAVERMIN);
+    ev.p1 = 'x'; settings_key(w, &ev);
+    assert(strcmp(g_minutes_text, "1") == 0);
+    ev.p1 = GrKey_Control_A; settings_key(w, &ev);
+    ev.p1 = '3'; settings_key(w, &ev);
+    ev.p1 = '0'; settings_key(w, &ev);
+    assert(g_draft.savermin == 30 && strcmp(g_minutes_text, "30") == 0);
+    ev.p1 = GrKey_Home; settings_key(w, &ev);
+    ev.p1 = GrKey_Delete; settings_key(w, &ev);
+    assert(strcmp(g_minutes_text, "0") == 0 && g_draft.savermin == 1);
+    ev.p1 = GrKey_Return; settings_key(w, &ev);
+    assert(strcmp(g_minutes_text, "1") == 0);
+    assert(hit_test(w, L.minutes_x + 54, L.saver_y, &idx) == HIT_SAVERMIN);
+    on_press(w, L.minutes_x + 54, L.saver_y, 0, 0);
+    on_release(w, L.minutes_x + 54, L.saver_y);
+    assert(g_draft.savermin == 2);
+    g_focus = HIT_APPLY; focus_activate(w);
+    prefs_get(&p); assert(p.saver && p.savermin == 2);
+    g_draft.saver = 0; g_draft.savermin = 60;
+    assert(settings_close(w));
+    load_draft_from_live(); assert(g_draft.saver && g_draft.savermin == 2);
+    g_page = PAGE_SCREEN; g_focus = HIT_SAVER; focus_activate(w);
+    ev.p1 = GrKey_Escape; settings_event(w, &ev);
+    prefs_get(&p); assert(p.saver && p.savermin == 2 && !w->in_use);
+    w->in_use = 1; load_draft_from_live();
+    g_draft.saver = 0; g_focus = HIT_CANCEL; focus_activate(w);
+    prefs_get(&p); assert(p.saver && !w->in_use);
+    w->in_use = 1; load_draft_from_live();
+    g_draft.saver = 0; g_draft.savermin = 10;
+    g_focus = HIT_OK; focus_activate(w);
+    prefs_load(); prefs_get(&p); assert(!p.saver && p.savermin == 10);
+    assert(!w->in_use && !settings_errors);
+    plat_host_path("C:/FINDER.INI", host, sizeof(host)); assert(unlink(host) == 0);
+}
+
 int
 main(void)
 {
@@ -800,7 +941,9 @@ main(void)
     test_page_defaults();
     test_keyboard_field_shortcuts();
     test_keyboard_field_cursor();
+    test_saver();
+    test_saver_settings();
     assert(rmdir(test_root) == 0);
-    puts("Settings: preferences, timing, page geometry, focus, text field, page defaults, shortcut routing, scrolling, and field cursor passed");
+    puts("Settings: preferences, timing, page geometry, focus, text field, page defaults, shortcut routing, scrolling, field cursor, and screensaver passed");
     return 0;
 }

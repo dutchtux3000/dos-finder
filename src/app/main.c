@@ -12,6 +12,7 @@
 #include "app/types.h"
 #include "app/app.h"
 #include "app/prefs.h"
+#include "app/saver.h"
 #include "app/session.h"
 #include "app/menus.h"
 #include "ui/finderui.h"
@@ -147,12 +148,44 @@ pick_startup_mode(int argc, char **argv, int *width, int *height,
     }
 }
 
+/* Draw directly on the current screen, leaving the desktop buffer intact. */
+static void
+blank_screen(void)
+{
+    GrContext saved;
+    int x1, y1, x2, y2;
+
+    GrSaveContext(&saved);
+    GrSetContext(GrScreenContext());
+    GrGetClipBox(&x1, &y1, &x2, &y2);
+    GrResetClipBox();
+    GrFilledBox(0, 0, GrMaxX(), GrMaxY(), GrBlack());
+    GrSetClipBox(x1, y1, x2, y2);
+    GrSetContext(&saved);
+    GrSleep(0);
+}
+
+static int
+saver_busy(const UiState *ui)
+{
+    int i;
+
+    if (ui_is_tracking() || ui->menu_open >= 0) return 1;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].pop_open) return 1;
+    }
+    return 0;
+}
+
 int
 main(int argc, char **argv)
 {
     GrEvent ev;
     UiState *ui;
     FinderPrefs saved;
+    FinderSaver saver;
+    long remaining;
+    int input, transition;
     int width, height, show_about, video_override, result;
     unsigned long started;
     const char *open_path;
@@ -243,11 +276,12 @@ main(int argc, char **argv)
     ui_frame();
 
     ui = ui_get();
+    saver_init(&saver, (unsigned long)GrMsecTime());
     for (;;) {
         if (app_should_quit()) {
             break;
         }
-        if (ui->dirty || ui_is_tracking()) {
+        if (saver.active || ui->dirty || ui_is_tracking()) {
             GrEventRead(&ev);
         } else {
             long wake, rep;
@@ -257,7 +291,40 @@ main(int argc, char **argv)
                 wake = rep;
             }
             wake = app_calc_wake_ms(wake);
+            prefs_get(&saved);
+            remaining = saver_remaining(&saver, &saved,
+                                         (unsigned long)GrMsecTime());
+            if (remaining >= 0 && (long)(wake - GrMsecTime()) > remaining) {
+                wake = GrMsecTime() + remaining;
+            }
             ui_wait_event(&ev, wake);
+        }
+        prefs_get(&saved);
+        input = ev.type == GREV_KEY || ev.type == GREV_MOUSE
+                || ev.type == GREV_MMOVE;
+        transition = saver_step(&saver, &saved, (unsigned long)GrMsecTime(),
+                                input || ev.type == GREV_WMEND,
+                                saver_busy(ui));
+        if (transition > 0) {
+            ui_cursor_blank(1);
+            blank_screen();
+        }
+        if (saver.active) {
+            if (ev.type == GREV_EXPOSE) blank_screen();
+            GrSleep(10);
+            continue;
+        }
+        if (transition < 0) {
+            if (ev.type == GREV_MOUSE || ev.type == GREV_MMOVE) {
+                ui->mouse_x = (int)ev.p2;
+                ui->mouse_y = (int)ev.p3;
+            }
+            ui_keyboard_activity();
+            ui_mark_dirty();
+            ui_frame();
+            ui_cursor_blank(0);
+            ui_cursor_update(ui->mouse_x, ui->mouse_y);
+            if (input) continue;
         }
         if (ev.type != GREV_NULL) {
             ui_dispatch(&ev);

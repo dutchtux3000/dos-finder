@@ -169,6 +169,19 @@ cursor_present(void)
 #endif
 }
 
+void
+ui_cursor_blank(int blank)
+{
+    if (blank) {
+        dos_mouse_hide();
+        GrMouseEraseCursor();
+    } else {
+        dos_mouse_show();
+        cursor_draw(UI_CUR_NORMAL);
+    }
+    cursor_present();
+}
+
 /* Copy, move, delete, extract, and compress keep the arrow with a
  * small hourglass so Cancel stays obvious. Other busy work uses the
  * hourglass alone. */

@@ -62,6 +62,13 @@ accepts `/800` / `/1024`) and `FINDER_RES` override the saved size for
 that session and do not add a row. If a saved or requested mode fails
 at startup, Finder uses 640×480.
 
+The Screen page also has a **Screensaver** checkbox, off by default, and
+a timeout of 1–60 minutes (default 15). Click or Tab into the number field to type minutes; Up/Down or the
+minus/plus buttons adjust the value. OK or Apply saves `saver` and `savermin` in
+`FINDER.INI`. When enabled, idle time blanks the screen and hides the
+pointer. A key, mouse button, or mouse move restores the desktop and is
+consumed. Drags and open menus keep the screen awake.
+
 Start Finder or the installer with `--log` (DOS also accepts `/log`) to
 write `FINDER.LOG` or `INSTALL.LOG` beside the program for this run.
 The switch ignores case. Each logged start replaces the previous file;

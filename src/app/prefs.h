@@ -37,6 +37,8 @@ typedef struct FinderPrefs {
     int color;
     int pattern;
     int seconds;
+    int saver;    /* Off by default; black screen after savermin idle minutes. */
+    int savermin; /* 1..60, default 15. */
     int wrap;
     int livedrag;
     int livescroll;

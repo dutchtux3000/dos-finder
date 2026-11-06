@@ -114,6 +114,7 @@ TIFF_CFLAGS := $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11 \
 
 APP_SRCS := \
 	src/app/main.c \
+	src/app/saver.c \
 	src/app/video.c \
 	src/app/app.c \
 	src/app/menus.c \
@@ -554,6 +555,7 @@ test-settings: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/settings_test \
 		$(ROOT)/tests/settings_test.c $(ROOT)/src/app/prefs.c \
+		$(ROOT)/src/app/saver.c \
 		$(ROOT)/src/app/session.c $(ROOT)/src/fs/path.c \
 		$(ROOT)/src/platform/plat_common.c \
 		$(ROOT)/src/ui/ui_keyboard.c $(ROOT)/src/ui/ui_field.c \
