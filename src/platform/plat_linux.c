@@ -605,6 +605,42 @@ plat_volume_label(int letter, char *out, int n)
 }
 
 int
+plat_set_volume_label(int letter, const char *label)
+{
+    char path[PLAT_PATH_N], temp[PLAT_PATH_N], name[16], root[4];
+    struct stat st;
+    FILE *fp;
+    int err, fd;
+
+    if (label == NULL || label[0] == '\0' || strlen(label) > 11) return EINVAL;
+    letter = toupper((unsigned char)letter);
+    if (letter < 'A' || letter > 'Z') return ENODEV;
+    if (plat_drive_kind(letter) == PLAT_DRIVE_CDROM) return EROFS;
+    snprintf(root, sizeof(root), "%c:/", letter);
+    if (plat_host_path(root, path, sizeof(path)) != 0) return ENODEV;
+    if (stat(path, &st) != 0) return errno;
+    if (!S_ISDIR(st.st_mode)) return ENODEV;
+    snprintf(name, sizeof(name), "%c.VOL", letter);
+    if (join2(path, sizeof(path), g_sandbox, name) != 0) return ENAMETOOLONG;
+    snprintf(name, sizeof(name), "%c.VOL.XXXXXX", letter);
+    if (join2(temp, sizeof(temp), g_sandbox, name) != 0) return ENAMETOOLONG;
+    fd = mkstemp(temp);
+    if (fd < 0) return errno;
+    fp = fdopen(fd, "wb");
+    if (fp == NULL) {
+        err = errno;
+        close(fd);
+        unlink(temp);
+        return err;
+    }
+    err = fprintf(fp, "%s\n", label) < 0 ? errno : 0;
+    if (fclose(fp) != 0 && err == 0) err = errno;
+    if (err == 0 && rename(temp, path) != 0) err = errno;
+    if (err != 0) unlink(temp);
+    return err;
+}
+
+int
 plat_media_space(int letter, unsigned long *total_k, unsigned long *free_k)
 {
     plat_log("plat_media_space %c: called", letter);

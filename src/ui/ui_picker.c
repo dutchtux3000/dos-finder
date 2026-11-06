@@ -14,10 +14,9 @@
 #define PICK_DIR     0
 #define PICK_LIST    1
 #define PICK_NAME    2
-#define PICK_EJECT   3
-#define PICK_DRIVE   4
-#define PICK_ACTION  5
-#define PICK_CANCEL  6
+#define PICK_DRIVE   3
+#define PICK_ACTION  4
+#define PICK_CANCEL  5
 
 static FolderModel *g_pick_model;
 static int g_pick_result; /* 0 running, 1 ok, -1 cancel */
@@ -161,7 +160,7 @@ clamp_top(UiFilePicker *p, int vis)
     }
 }
 
-/* Directory, list, Save name, Eject, Drive, Open/Save, Cancel.
+/* Directory, list, Save name, Drive, Open/Save/Select, Cancel.
  * An empty list is not a stop. */
 static int
 pick_chain(const UiFilePicker *p, int *slots)
@@ -176,7 +175,6 @@ pick_chain(const UiFilePicker *p, int *slots)
     if (p->save_mode == 1) {
         slots[n++] = PICK_NAME;
     }
-    slots[n++] = PICK_EJECT;
     slots[n++] = PICK_DRIVE;
     slots[n++] = PICK_ACTION;
     slots[n++] = PICK_CANCEL;
@@ -909,9 +907,10 @@ ui_draw_picker(void)
     UiState *ui;
     UiFilePicker *p;
     PickGeom g;
-    int i, row, vis, iy, row_r, bar_top;
+    int i, row, vis, iy, row_r, bar_top, drive_x, drive_w;
     char name[40];
     const FolderEntry *e;
+    const Volume *volume;
 
     ui = ui_get();
     if (!ui->picker_open) {
@@ -974,13 +973,28 @@ ui_draw_picker(void)
                     bar_top, vis, g_pick_model ? g_pick_model->n : 0,
                     g_plist_arrow);
 
+    /* Cached metadata only: painting must not probe removable media. */
+    volume = fs_volume_letter(fs_volume_of(p->dir));
+    if (volume != NULL) {
+        vol_caption(volume, name, (int)sizeof(name));
+    } else {
+        name[0] = p->dir[0];
+        name[1] = ':';
+        name[2] = '\0';
+    }
+    drive_w = 16 + 4 + GrFontStringWidth(&GrFont_PC8x8, name,
+                                        (int)strlen(name), GR_BYTE_TEXT);
+    /* Keep even an 11-character volume label inside the header. */
+    drive_x = g.x + g.w - 16 - drive_w;
+    ui_icon_blit16(drive_x, g.y + 14, vol_icon(volume), 0);
+    ui_text_font(&GrFont_PC8x8, drive_x + 20, g.y + 18, name,
+                 GrBlack(), GrWhite());
     ui_draw_button(g.x + g.w - 16 - UI_PICKER_BTN_W, g.y + 40, UI_PICKER_BTN_W, UI_BTN_H,
-                   "Eject", 0, p->focus == PICK_EJECT);
-    ui_draw_button(g.x + g.w - 16 - UI_PICKER_BTN_W, g.y + 40 + UI_BTN_H + 8, UI_PICKER_BTN_W, UI_BTN_H,
                    "Drive", 0, p->focus == PICK_DRIVE);
     /* While the Save name is focused, Return still saves, so the ring stays. */
     ui_draw_button(g.x + g.w - 16 - UI_PICKER_BTN_W, g.y + g.h - 16 - 2 * UI_BTN_H - 8, UI_PICKER_BTN_W, UI_BTN_H,
-                   (p->save_mode == 1) ? "Save" : "Open", 0,
+                   (p->save_mode == 1) ? "Save"
+                   : (p->save_mode == 2) ? "Select" : "Open", 0,
                    p->focus == PICK_ACTION
                    || (p->save_mode == 1 && p->focus == PICK_NAME));
     ui_draw_button(g.x + g.w - 16 - UI_PICKER_BTN_W, g.y + g.h - 16 - UI_BTN_H, UI_PICKER_BTN_W, UI_BTN_H,
@@ -1018,11 +1032,8 @@ hit_btn_col(int mx, int my, int which)
 
     pick_geom(&ui_get()->picker, &g);
     bx = g.x + g.w - 16 - UI_PICKER_BTN_W;
-    if (which == 0) { /* eject */
-        return ui_in_rect(mx, my, bx, g.y + 40, UI_PICKER_BTN_W, UI_BTN_H);
-    }
     if (which == 1) { /* drive */
-        return ui_in_rect(mx, my, bx, g.y + 40 + UI_BTN_H + 8, UI_PICKER_BTN_W, UI_BTN_H);
+        return ui_in_rect(mx, my, bx, g.y + 40, UI_PICKER_BTN_W, UI_BTN_H);
     }
     if (which == 2) { /* open / save */
         return ui_in_rect(mx, my, bx, g.y + g.h - 16 - 2 * UI_BTN_H - 8, UI_PICKER_BTN_W, UI_BTN_H);
@@ -1206,11 +1217,6 @@ picker_press(int mx, int my, long time, int shift)
         }
         /* Outside the menu, including Save and the file list. Consume it. */
         pop_close();
-        return;
-    }
-    if (hit_btn_col(mx, my, 0)) {
-        pick_set_focus(&ui->picker, PICK_EJECT);
-        plat_beep(); /* Eject disabled */
         return;
     }
     if (hit_btn_col(mx, my, 1)) {
@@ -1552,10 +1558,6 @@ pick_activate(UiFilePicker *p)
 {
     if (p->focus == PICK_DIR) {
         open_dir_menu();
-        return;
-    }
-    if (p->focus == PICK_EJECT) {
-        plat_beep();
         return;
     }
     if (p->focus == PICK_DRIVE) {

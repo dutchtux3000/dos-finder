@@ -18,7 +18,7 @@
  * and unrelated viewer notifications are replaced; no graphics mode opens. */
 static UiState state;
 static int cancel_io, confirm_answer = 2, refreshes, destroyed, retargets;
-static int errors, alerts;
+static int errors, alerts, prompt_cancel;
 static char prompt_name[FS_NAME_N];
 static char last_message[UI_MSG_N];
 
@@ -50,6 +50,15 @@ int ui_prompt_name(const char *s, const char *ok, const char *def,
     snprintf(out, (size_t)n, "%s", prompt_name);
     return 1;
 }
+int ui_prompt_volume(const char *def, char *out, int n)
+{
+    (void)def;
+    assert(n >= 12);
+    if (prompt_cancel) return 0;
+    snprintf(out, (size_t)n, "%s", prompt_name);
+    return 1;
+}
+void app_info_refresh_volume(int letter) { assert(letter >= 'A' && letter <= 'Z'); }
 void ui_progress_discover(const char *title, const char *path, unsigned long files, unsigned long dirs)
 { (void)title; (void)path; (void)files; (void)dirs; }
 void ui_progress_begin(const char *title, unsigned long total) { (void)title; (void)total; }
@@ -60,6 +69,8 @@ void ui_progress_end(void) { }
 int ui_progress_cancelled(void) { return cancel_io; }
 void ui_cursor_begin_io(unsigned long n) { (void)n; }
 void ui_cursor_end_io(void) { }
+void ui_cursor_begin_wait(void) { }
+void ui_cursor_end_wait(void) { }
 void app_folder_click_release(int moved) { (void)moved; }
 void ui_window_destroy(int i)
 {
@@ -284,6 +295,84 @@ test_archives(FolderView *src)
     assert(app_operation_rename_names(NULL));
 }
 
+static void
+test_volume_rename(void)
+{
+    char label[12], saved[12], path[PLAT_PATH_N], line[256];
+    FILE *log;
+    int saw_result, saw_failure, saw_time;
+    const Volume *v;
+    int before;
+
+    plat_log_open("rename.log");
+    state.active_win = -1;
+    memset(state.desk, 0, sizeof(state.desk));
+    state.ndesk = 2;
+    state.desk[0].volume = 'C';
+    state.desk[0].selected = 1;
+    strcpy(state.desk[0].path, "C:/");
+    strcpy(state.desk[1].path, "C:/OTHER");
+    v = fs_volume_letter('C');
+    strcpy(saved, v->label);
+    strcpy(prompt_name, "my disk 123");
+    prompt_cancel = 1;
+    app_rename_sel();
+    assert(strcmp(v->label, saved) == 0);
+    prompt_cancel = 0;
+    app_rename_sel();
+    assert(strcmp(v->label, "MY DISK 123") == 0);
+    assert(plat_volume_label('C', label, sizeof(label)) == 0);
+    assert(strcmp(label, "MY DISK 123") == 0);
+    assert(strcmp(state.desk[0].path, "C:/") == 0 && state.desk[0].selected);
+    before = alerts;
+    state.desk[1].selected = 1;
+    app_rename_sel();
+    assert(alerts == before + 1);
+    alerts = before;
+    state.desk[1].selected = 0;
+    strcpy(prompt_name, "bad/name");
+    before = errors;
+    app_rename_sel();
+    assert(errors == before + 1 && strcmp(v->label, "MY DISK 123") == 0);
+    errors = before;
+    assert(!fs_valid_volume_label("") && !fs_valid_volume_label("123456789012"));
+    assert(!fs_valid_volume_label(" BAD") && !fs_valid_volume_label("BAD "));
+    assert(!fs_valid_volume_label("BAD.NAME") && fs_valid_volume_label("GOOD LABEL"));
+    assert(fs_volume_rename('Z', "ABSENT") != 0);
+    snprintf(path, sizeof(path), "%s/A", plat_sandbox());
+    assert(mkdir(path, 0700) == 0);
+    snprintf(path, sizeof(path), "%s/D", plat_sandbox());
+    assert(mkdir(path, 0700) == 0);
+    snprintf(path, sizeof(path), "%s/D.CD", plat_sandbox());
+    { FILE *fp = fopen(path, "wb"); assert(fp != NULL && fclose(fp) == 0); }
+    fs_refresh_volumes();
+    assert(fs_volume_rename('D', "READONLY") != 0);
+    assert(fs_volume_rename('A', "floppy one") == 0);
+    assert(plat_media_label('A', label, sizeof(label)) == 0);
+    assert(strcmp(label, "FLOPPY ONE") == 0);
+    fs_refresh_volumes();
+    assert(strcmp(fs_volume_letter('A')->label, "FLOPPY ONE") == 0);
+    snprintf(path, sizeof(path), "%s/A.VOL", plat_sandbox()); assert(unlink(path) == 0);
+    snprintf(path, sizeof(path), "%s/A", plat_sandbox()); assert(rmdir(path) == 0);
+    assert(fs_volume_rename('A', "FAILURE") != 0);
+    assert(strcmp(fs_volume_letter('A')->label, "FLOPPY ONE") == 0);
+    plat_log_close();
+    assert(plat_host_path("C:/rename.log", path, sizeof(path)) == 0);
+    log = fopen(path, "rb"); assert(log != NULL);
+    saw_result = saw_failure = saw_time = 0;
+    while (fgets(line, sizeof(line), log) != NULL) {
+        if (strstr(line, "volume rename C: error 0 (ok)")) saw_result = 1;
+        if (strstr(line, "volume rename A: error 2")) saw_failure = 1;
+        if (strstr(line, "volume rename") && strstr(line, " ms)")) saw_time = 1;
+    }
+    assert(fclose(log) == 0 && saw_result && saw_failure && saw_time);
+    assert(unlink(path) == 0);
+    snprintf(path, sizeof(path), "%s/D.CD", plat_sandbox()); assert(unlink(path) == 0);
+    snprintf(path, sizeof(path), "%s/D", plat_sandbox()); assert(rmdir(path) == 0);
+    state.desk[0].selected = 0;
+    state.active_win = 0;
+}
+
 int
 main(void)
 {
@@ -304,6 +393,7 @@ main(void)
     test_rename_delete(src);
     test_drag(src);
     test_archives(src);
+    test_volume_rename();
     assert(errors == 0 && alerts == 1 && refreshes >= 6);
     close_folder(&state.windows[0]); close_folder(&state.windows[1]);
     remove[0] = "C:/SRC"; remove[1] = "C:/DEST";

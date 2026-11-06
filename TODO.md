@@ -26,7 +26,7 @@ Open items are listed first. Done items are under the Done heading, in the same 
         disabled items, Command-key column
       - `Alert Dialog.png` / `Confirm Dialog.png` — left icon
         (double-line frame, rounded buttons and default-button ring are done)
-      - `Open Dialog.png` / `Save dialog.png` — list + Eject/Drive/Open
+      - `Open Dialog.png` / `Save dialog.png` — list + Drive/Open
         (or Save)/Cancel column, name field on Save
       - `About Dialog.png` — historical reference; shipping About is a
         single column (icon, version, credits, MGRX, mode, memory,
@@ -645,6 +645,28 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ## Features (from the v1 follow-up list)
 
+- [x] **Rename floppy and hard-disk labels.** Select one disk icon and
+      use File → Rename or F2. The prompt selects the current label,
+      allows internal spaces, and enforces 1–11 FAT label characters;
+      labels are stored uppercase. CD-ROM labels stay read-only.
+      DOS creates an absent label or renames an existing label in place;
+      Linux atomically replaces the sandbox `.VOL` sidecar. Refresh
+      desktop captions, folder windows, and drive Info after success.
+      Preserve drive paths and the old label on failure. Include opt-in
+      operation timing and errors. Checked Linux/application/field tests,
+      native headless DOS creation/rename and write-failure tests, and
+      Linux/DOS Finder and installer builds.
+      Follow-up: reproduce FreeDOS FCB rename failure (DOS error 0)
+      when launched from a subdirectory. Run label writes from the
+      target drive root and restore that drive's directory on success
+      or failure without changing the default drive. Close the FCB
+      after real DOS label creation. Check the root at the interrupt
+      boundary, and verify against a booted FreeDOS 1.4 kernel as well
+      as DOSBox-X, including open-directory and failure cases.
+      Show the wait cursor while reading the current floppy label and
+      while writing a label and refreshing the affected views. Restore
+      the normal cursor before the prompt or an error dialog.
+
 - [x] **Simple screensaver, off by default.** After the
       desktop is up, a stretch with no key, mouse button,
       or mouse move fills the screen black and hides the
@@ -1089,6 +1111,13 @@ Open items are listed first. Done items are under the Done heading, in the same 
       counts as half a kilobyte, so a floppy does not show 0 in disk
       and 0 available. A later open refreshes the numbers. No media
       still leaves the icon unlabeled and the sizes empty.
+      Follow-up: query size before the label so DOS refreshes media state
+      on the first open. A failed size query no longer discards a readable
+      label. If DOS FindFirst cannot supply a CD label, read the primary
+      ISO 9660 or High Sierra descriptor through MSCDEX, keeping the
+      existing 11-character label limit. Startup and desktop scans still
+      avoid media. `make test-volume-dos` covers the query order, partial
+      failures, descriptor fallback, bounded reads, and opt-in logging.
 
 - [x] **Close a folder window when its folder is deleted.** File → Delete
       and a drop on Trash remove the folder, then `app_refresh_folders`
@@ -1749,6 +1778,32 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ### UI chrome
 
+- [x] **Simplify picker drive controls.** Removed the inactive Eject
+      button from Open, Save, and Select dialogs and their keyboard
+      focus order. Drive occupies its former position with the current
+      drive icon and a single-line PC8x8 caption above it, formatted
+      as C: (MS-DOS), or just C: when no volume label is available.
+      Uses cached volume metadata and follows the current directory
+      without extra drive queries. Checks: test-ui-handlers and Linux/DOS
+      Finder, installer, and gallery builds.
+
+- [x] **Label folder picking Select.** The choose-folder action button
+      says Select; file Open and Save retain their labels. Updated the
+      gallery guide and picker documentation. Checks: test-ui-handlers
+      and Linux/DOS gallery builds.
+
+- [x] **Complete the UI gallery.** Controls has one example of each
+      application control, including working buttons, stepper, selection
+      list, and a slider-driven progress bar, in a scrolling window.
+      Placed the progress bar directly below the slider in the same
+      group so both remain visible while changing the value.
+      Widgets contains all 18 icons in both sizes, glyphs, labels, and
+      fills. Added a cursor selector with a scoped preview and a font
+      viewer for all seven built-in fonts, marking the three used fonts
+      and showing samples, metrics, and byte glyph maps. Added headless
+      gallery interaction checks. Checks: Linux/DOS gallery builds,
+      test-gallery, test-ui-handlers, test-settings, and test-progress.
+
 - [x] **Remember open windows.** On quit, save the open windows.
       On the next launch, after the desktop is ready and before
       the boot screen goes away, open them again. Finder
@@ -1927,11 +1982,11 @@ Open items are listed first. Done items are under the Done heading, in the same 
       field, then that group’s Cancel and OK, then it wraps.
       In the name field, Tab and Down leave it. Left and Right
       edit. Open, Save, and choose-folder walk the directory
-      button, the file list, the Save name, Eject, Drive, Open
+      button, the file list, the Save name, Drive, Open
       or Save, and Cancel. Return runs the focused button.
       A click selects a row. A double-click or Return on a folder
       opens that folder and leaves the dialog up. In choose-folder,
-      the Open button confirms the folder on screen.
+      the Select button confirms the folder on screen.
       Return in the Save name still saves, and Up and Down stay
       in that field.
       Finder Settings walks Resolution, Colors, Speed,

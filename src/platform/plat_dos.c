@@ -10,6 +10,7 @@
 #include <dir.h>
 #include <dos.h>
 #include <io.h>
+#include <libc/dosio.h>
 #include <mntent.h>
 #include <go32.h>
 #include <dpmi.h>
@@ -672,6 +673,73 @@ plat_media_space(int letter, unsigned long *total_k, unsigned long *free_k)
     return read_disk_space(letter, total_k, free_k);
 }
 
+#ifdef __DJGPP__
+/* Some CD redirectors do not expose a label through FindFirst. Read the
+ * primary ISO 9660 / High Sierra descriptor through MSCDEX in that case.
+ * Call only after a successful listing, never during drive enumeration. */
+static int
+read_cdrom_label(int letter, char *out, int n)
+{
+    __dpmi_regs r;
+    unsigned char vd[80];
+    unsigned long started;
+    const char *reason;
+    int index, offset, len, err;
+
+    started = plat_msec();
+    plat_log("CD-ROM %c: reading volume descriptor", letter);
+    err = -1;
+    reason = "invalid or missing descriptor";
+    for (index = 0; index < 32; index++) {
+        memset(vd, 0, sizeof(vd));
+        dosmemput(vd, sizeof(vd), __tb);
+        memset(&r, 0, sizeof(r));
+        r.x.ax = 0x1505;
+        r.x.cx = (unsigned short)(letter - 'A');
+        r.x.dx = (unsigned short)index;
+        r.x.es = (unsigned short)(__tb >> 4);
+        r.x.bx = (unsigned short)(__tb & 15);
+        if (__dpmi_int(0x2f, &r) != 0) {
+            err = -2;
+            reason = "DPMI interrupt failed";
+            break;
+        }
+        if (r.x.flags & 1) {
+            err = r.h.al;
+            reason = err == 21 ? "drive not ready"
+                     : err == 15 ? "invalid drive" : "DOS error";
+            break;
+        }
+        dosmemget(__tb, sizeof(vd), vd);
+        if (memcmp(vd + 1, "CD001", 5) == 0 && vd[6] == 1) {
+            offset = 40;
+            if (vd[0] == 255) break;
+            if (vd[0] != 1) continue;
+        } else if (memcmp(vd + 9, "CDROM", 5) == 0 && vd[14] == 1) {
+            offset = 48;
+            if (vd[8] == 255) break;
+            if (vd[8] != 1) continue;
+        } else {
+            break;
+        }
+        len = 32;
+        while (len > 0 && (vd[offset + len - 1] == ' '
+                          || vd[offset + len - 1] == 0)) len--;
+        if (len == 0) break;
+        if (len > 11) len = 11;
+        if (len >= n) len = n - 1;
+        memcpy(out, vd + offset, (size_t)len);
+        out[len] = '\0';
+        err = 0;
+        reason = "ok";
+        break;
+    }
+    plat_log_step(started, "CD-ROM %c: volume descriptor error %d (%s)",
+                  letter, err, reason);
+    return err == 0 ? 0 : -1;
+}
+#endif
+
 static int
 read_volume_label(int letter, char *out, int n)
 {
@@ -718,6 +786,159 @@ read_volume_label(int letter, char *out, int n)
 #endif
 }
 
+#ifdef __DJGPP__
+static int
+write_volume_label(int letter, const char *label)
+{
+    unsigned char fcb[44];
+    char old[12];
+    __dpmi_regs r;
+    int exists, len, query_error, action;
+
+    /* Query only after the user explicitly requests this media operation.
+     * Rename the label entry in place: never delete it before a write. */
+    errno = 0;
+    exists = read_volume_label(letter, old, sizeof(old)) == 0;
+    query_error = errno;
+    plat_log("volume rename %c: label query found %d, errno %d (%s)",
+             letter, exists, query_error,
+             query_error ? strerror(query_error) : "ok");
+    if (!exists && query_error != ENOENT && query_error != ENMFILE)
+        return query_error ? query_error : EIO;
+    memset(fcb, 0, sizeof(fcb));
+    fcb[0] = 0xff;
+    fcb[6] = 0x08;
+    fcb[7] = (unsigned char)(letter - 'A' + 1);
+    memset(fcb + 8, ' ', 11);
+    len = (int)strlen(label);
+    if (exists) {
+        memset(fcb + 8, '?', 11);
+        memset(fcb + 24, ' ', 11);
+        memcpy(fcb + 24, label, (size_t)len);
+    } else {
+        memcpy(fcb + 8, label, (size_t)len);
+    }
+    action = exists ? 0x17 : 0x16;
+    plat_log("volume rename %c: FCB %s begin", letter,
+             exists ? "rename" : "create");
+    dosmemput(fcb, sizeof(fcb), __tb);
+    memset(&r, 0, sizeof(r));
+    r.h.ah = (unsigned char)action;
+    r.x.ds = (unsigned short)(__tb >> 4);
+    r.x.dx = (unsigned short)(__tb & 15);
+    if (__dpmi_int(0x21, &r) != 0) {
+        plat_log("volume rename %c: FCB %02x DPMI interrupt failed", letter, action);
+        return EIO;
+    }
+    /* Get Extended Error must precede logging or other DOS calls. */
+    if (r.h.al != 0) {
+        /* FCB reports only FF. Ask DOS for the extended error immediately. */
+        memset(&r, 0, sizeof(r));
+        r.x.ax = 0x5900;
+        if (__dpmi_int(0x21, &r) != 0) return EIO;
+        plat_log("volume rename %c: FCB %02x failed, DOS error %u class %u action %u locus %u",
+                 letter, action, (unsigned)r.x.ax, (unsigned)r.h.bh,
+                 (unsigned)r.h.bl, (unsigned)r.h.ch);
+        switch (r.x.ax) {
+        case 5: return EACCES;
+        case 15: return ENODEV;
+        case 19: return EROFS;
+        case 21: return EBUSY;
+        case 39: case 112: return ENOSPC;
+        default: return EIO;
+        }
+    }
+    if (!exists) {
+        dosmemget(__tb, sizeof(fcb), fcb);
+        /* Create leaves an open FCB on a real DOS kernel. Close the
+         * updated real-mode FCB before reusing the transfer buffer. */
+        /* DOSBox-X's volume-only create does not open or initialize an
+         * FCB. Its unchanged zero record size distinguishes that case. */
+        if (fcb[21] == 0 && fcb[22] == 0) return 0;
+        memset(&r, 0, sizeof(r));
+        r.h.ah = 0x10;
+        r.x.ds = (unsigned short)(__tb >> 4);
+        r.x.dx = (unsigned short)(__tb & 15);
+        if (__dpmi_int(0x21, &r) != 0 || r.h.al != 0) {
+            plat_log("volume rename %c: FCB close failed", letter);
+            return EIO;
+        }
+    }
+    return 0;
+}
+
+/* AH=3Bh changes only the named drive's directory, not the default drive.
+ * FCB rename builds a drive-relative destination even for a volume label. */
+static int
+volume_change_dir(const char *path)
+{
+    __dpmi_regs r;
+
+    dosmemput(path, strlen(path) + 1, __tb);
+    memset(&r, 0, sizeof(r));
+    r.h.ah = 0x3b;
+    r.x.ds = (unsigned short)(__tb >> 4);
+    r.x.dx = (unsigned short)(__tb & 15);
+    if (__dpmi_int(0x21, &r) != 0) return EIO;
+    if (r.x.flags & 1) {
+        plat_log("volume rename: directory %s DOS error %u", path, (unsigned)r.x.ax);
+        return __doserr_to_errno(r.x.ax);
+    }
+    return 0;
+}
+#endif
+
+int
+plat_set_volume_label(int letter, const char *label)
+{
+#ifdef __DJGPP__
+    __dpmi_regs r;
+    char saved[PLAT_PATH_N], root[4];
+    int err, restore_err;
+
+    if (label == NULL || label[0] == '\0' || strlen(label) > 11) return EINVAL;
+    letter = toupper((unsigned char)letter);
+    if (letter < 'A' || letter > 'Z') return ENODEV;
+    if (drive_is_cdrom(letter)) return EROFS;
+    /* Save this drive's directory, including when another drive is current.
+     * AH=47h returns a short DOS path, suitable for restoring with AH=3Bh. */
+    memset(saved, 0, sizeof(saved));
+    saved[0] = (char)letter;
+    saved[1] = ':';
+    saved[2] = '\\';
+    dosmemput(saved + 3, sizeof(saved) - 3, __tb);
+    memset(&r, 0, sizeof(r));
+    r.h.ah = 0x47;
+    r.h.dl = (unsigned char)(letter - 'A' + 1);
+    r.x.ds = (unsigned short)(__tb >> 4);
+    r.x.si = (unsigned short)(__tb & 15);
+    if (__dpmi_int(0x21, &r) != 0) return EIO;
+    if (r.x.flags & 1) {
+        plat_log("volume rename %c: current directory DOS error %u", letter, (unsigned)r.x.ax);
+        return __doserr_to_errno(r.x.ax);
+    }
+    dosmemget(__tb, sizeof(saved) - 3, saved + 3);
+    saved[sizeof(saved) - 1] = '\0';
+    memcpy(root, saved, 3);
+    root[3] = '\0';
+    plat_log("volume rename %c: using root, saved directory %s", letter, saved);
+    err = volume_change_dir(root);
+    if (err != 0) return err;
+    err = write_volume_label(letter, label);
+    restore_err = volume_change_dir(saved);
+    if (restore_err != 0) {
+        plat_log("volume rename %c: restore directory error %d (%s)",
+                 letter, restore_err, strerror(restore_err));
+        if (err == 0) err = restore_err;
+    }
+    return err;
+#else
+    (void)letter;
+    (void)label;
+    return ENOSYS;
+#endif
+}
+
 int
 plat_volume_label(int letter, char *out, int n)
 {
@@ -750,7 +971,15 @@ plat_media_label(int letter, char *out, int n)
     if (letter < 'A' || letter > 'Z') {
         return -1;
     }
-    return read_volume_label(letter, out, n);
+    if (read_volume_label(letter, out, n) == 0) {
+        return 0;
+    }
+#ifdef __DJGPP__
+    if (drive_is_cdrom(letter)) {
+        return read_cdrom_label(letter, out, n);
+    }
+#endif
+    return -1;
 }
 
 #ifdef __DJGPP__

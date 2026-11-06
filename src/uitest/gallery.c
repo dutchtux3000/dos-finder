@@ -48,6 +48,8 @@ enum {
     G_DOC,
     G_WIDGETS,
     G_CONTROLS,
+    G_CURSORS,
+    G_FONTS,
     G_STACK,
     G_FOLDER_CAP,
     G_WIN_CAP,
@@ -60,10 +62,8 @@ static int g_check;
 static char g_status[96];
 static char g_doc[240];
 
-/* Controls window. Same pieces as Finder Settings and the Info
- * attribute group: framed title, checkbox, slider, sticky list,
- * 8.3 field, swatches, preview, pressed scroll arrows, test square. */
-#define CTL_WIN_W      600
+/* One working example of each application control, in a scrolling window. */
+#define CTL_WIN_W      620
 #define CTL_WIN_H      420
 #define CTL_BOX        12
 #define CTL_TRACK_W    120
@@ -89,13 +89,20 @@ enum {
     CTL_FIELD,
     CTL_COLOR,
     CTL_PAT,
-    CTL_TEST
+    CTL_TEST,
+    CTL_BUTTON,
+    CTL_DEFAULT,
+    CTL_MINUS,
+    CTL_PLUS,
+    CTL_LIST
 };
 
 static const char *g_ctl_items[CTL_POP_N] = {
     "Folder", "Document", "Picture", "Archive"
 };
 
+static int g_ctl_number;
+static int g_ctl_row;
 static int g_ctl_on;
 static int g_ctl_value;
 static int g_ctl_choice;
@@ -116,7 +123,7 @@ static UiTextField g_ctl_field;
 
 typedef struct {
     int check_x, check_y, check_w, check_h;
-    int box_x[3], box_y;
+    int box_x, box_y;
     int slide_x, slide_y, slide_w, slide_h;
     int track_x, track_y;
     int list_x, list_y, list_w, list_h;
@@ -128,9 +135,12 @@ typedef struct {
     int pat_x, pat_y;
     int prev_x, prev_y;
     int arrow_x, arrow_y, arrow_w, arrow_h;
-    int bar_x[3], bar_y, bar_h;
+    int bar_x, bar_y, bar_h;
     int test_gx, test_gy, test_gw, test_gh;
     int test_x, test_y;
+    int buttons_x, buttons_y;
+    int step_x, step_y;
+    int rows_x, rows_y;
 } CtlLay;
 
 static const char *g_guide_lines[] = {
@@ -156,7 +166,7 @@ static const char *g_guide_lines[] = {
     "Open, Save, and Pick folder.",
     "Tab walks list and buttons.",
     "Double-click opens a folder.",
-    "Open confirms that folder.",
+    "Select confirms that folder.",
     "Enter on the ring runs it.",
     "Save arrows stay in the name.",
     "",
@@ -170,10 +180,14 @@ static const char *g_guide_lines[] = {
     "Document shows the I-beam. Type",
     "there. Backspace deletes.",
     "",
-    "Controls: checkbox, slider, list,",
-    "text field, swatches, preview,",
-    "scroll arrows, and a double-click",
-    "square.",
+    "Controls: one of each. Scroll",
+    "for buttons, stepper, selection",
+    "list, and a progress bar.",
+    "Widgets: icons, glyphs and fills.",
+    "Cursors: select a pointer, then",
+    "move over the preview area.",
+    "Fonts: used and candidate fonts",
+    "with all 256 character slots.",
     "",
     "Folder cap and Window cap open",
     "windows until the error.",
@@ -471,26 +485,14 @@ static void
 draw_widgets(UiWindow *w)
 {
     int cx, cy, cw, ch, x, y, gx;
-    const UiIcon *icons[14];
-    const char *names[14];
+    const UiIcon *icons[18];
+    const char *names[18];
     int i;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     x = cx + 12 - w->scroll_x;
     y = cy + 12 - w->scroll_y;
 
-    ui_draw_button(x, y, 64, UI_BTN_H, "Plain", 0, 0);
-    ui_draw_button(x + 74, y, 64, UI_BTN_H, "Down", 1, 0);
-    ui_draw_button(x + 148, y, 84, UI_BTN_H, "Default", 0, 1);
-    ui_draw_button(x + 242, y, 64, UI_BTN_H, "Both", 1, 1);
-    ui_draw_popup(x + 316, y, 120, UI_BTN_H, "Folder", 0, 0);
-    ui_draw_popup(x + 446, y, 120, UI_BTN_H, "Folder", 1, 0);
-
-    y += 40;
-    ui_text(x, y, "Disabled", GrBlack(), GrWhite());
-    ui_draw_disabled_text(x + 80, y, "dotted label");
-
-    y += 24;
     ui_text(x, y, "Glyphs", GrBlack(), GrWhite());
     ui_draw_df_glyph(x + 64, y, 0);
     ui_draw_df_glyph(x + 84, y, 1);
@@ -548,14 +550,22 @@ draw_widgets(UiWindow *w)
     icons[13] = icon_finder();
     names[13] = "Finder";
     y += 18;
-    for (i = 0; i < 14; i++) {
-        ui_icon_blit(x + i * 52, y, icons[i], icons[i] == icon_trash());
-        ui_text_font(&GrFont_PC8x8, x + i * 52, y + 34, names[i],
-                     GrBlack(), GrWhite());
-        ui_icon_blit16(x + i * 52 + 8, y + 48, icons[i], 0);
+    for (i = 0; i < 4; i++) {
+        icons[14 + i] = icon_settings(i);
+    }
+    names[14] = "General";
+    names[15] = "Screen";
+    names[16] = "Mouse";
+    names[17] = "Keys";
+    for (i = 0; i < 18; i++) {
+        ui_icon_blit(x + (i % 6) * 72, y + (i / 6) * 78, icons[i], 0);
+        ui_text_font(&GrFont_PC8x8, x + (i % 6) * 72,
+                     y + (i / 6) * 78 + 34, names[i], GrBlack(), GrWhite());
+        ui_icon_blit16(x + (i % 6) * 72 + 8,
+                       y + (i / 6) * 78 + 48, icons[i], 0);
     }
 
-    y += 78;
+    y += 3 * 78;
     ui_text(x, y, "Fills", GrBlack(), GrWhite());
     y += 18;
     ui_fill_stripes(x, y, x + 56, y + 22);
@@ -579,8 +589,8 @@ static void
 open_widgets(void)
 {
     open_window(UI_WK_FOLDER, "Widgets",
-                48, UI_MENUBAR_H + 28, 360, 260,
-                draw_widgets, NULL, 760, 340, "buttons, icons, fills");
+                48, UI_MENUBAR_H + 28, 520, 340,
+                draw_widgets, NULL, 580, 430, "icons, glyphs, labels, fills");
 }
 
 static void
@@ -591,15 +601,15 @@ ctl_lay(const UiWindow *w, CtlLay *L)
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     (void)cw;
     (void)ch;
+    cx -= w->scroll_x;
+    cy -= w->scroll_y;
 
     L->check_x = cx + 12;
     L->check_y = cy + 14;
     L->check_w = 280;
     L->check_h = 80;
     L->box_y = L->check_y + 36;
-    L->box_x[0] = L->check_x + 16;
-    L->box_x[1] = L->check_x + 104;
-    L->box_x[2] = L->check_x + 192;
+    L->box_x = L->check_x + 16;
 
     L->slide_x = cx + 304;
     L->slide_y = cy + 14;
@@ -641,9 +651,7 @@ ctl_lay(const UiWindow *w, CtlLay *L)
     L->arrow_h = 80;
     L->bar_h = CTL_SCROLL_H;
     L->bar_y = L->arrow_y + 8;
-    L->bar_x[0] = L->arrow_x + 16;
-    L->bar_x[1] = L->arrow_x + 88;
-    L->bar_x[2] = L->arrow_x + 160;
+    L->bar_x = L->arrow_x + 16;
 
     L->test_gx = cx + 274;
     L->test_gy = cy + 318;
@@ -651,6 +659,12 @@ ctl_lay(const UiWindow *w, CtlLay *L)
     L->test_gh = 80;
     L->test_x = L->test_gx + 16;
     L->test_y = L->test_gy + 14;
+    L->buttons_x = cx + 28;
+    L->buttons_y = cy + 438;
+    L->step_x = cx + 324;
+    L->step_y = cy + 438;
+    L->rows_x = cx + 28;
+    L->rows_y = cy + 518;
 }
 
 static int
@@ -869,30 +883,22 @@ static void
 draw_controls(UiWindow *w)
 {
     CtlLay L;
-    const char *names[3];
     char num[8];
     int i, tw;
 
     ctl_lay(w, &L);
-    ctl_draw_group(L.check_x, L.check_y, L.check_w, L.check_h, "Checks");
-    ctl_draw_group(L.slide_x, L.slide_y, L.slide_w, L.slide_h, "Slider");
-    ctl_draw_group(L.list_x, L.list_y, L.list_w, L.list_h, "List");
+    ctl_draw_group(L.check_x, L.check_y, L.check_w, L.check_h, "Checkbox");
+    ctl_draw_group(L.slide_x, L.slide_y, L.slide_w, L.slide_h, "Slider and progress");
+    ctl_draw_group(L.list_x, L.list_y, L.list_w, L.list_h, "Pulldown");
     ctl_draw_group(L.field_gx, L.field_gy, L.field_gw, L.field_gh, "Field");
     ctl_draw_group(L.desk_x, L.desk_y, L.desk_w, L.desk_h, "Desktop");
-    ctl_draw_group(L.arrow_x, L.arrow_y, L.arrow_w, L.arrow_h, "Arrows");
+    ctl_draw_group(L.arrow_x, L.arrow_y, L.arrow_w, L.arrow_h, "Scrollbar");
     ctl_draw_group(L.test_gx, L.test_gy, L.test_gw, L.test_gh, "Double-click");
 
-    names[0] = "Off";
-    names[1] = "On";
-    names[2] = "Down";
-    ctl_draw_check(L.box_x[0], L.box_y, 0, 0);
-    ctl_draw_check(L.box_x[1], L.box_y, g_ctl_on,
+    ctl_draw_check(L.box_x, L.box_y, g_ctl_on,
                    g_ctl_hit == CTL_CHECK && g_ctl_over);
-    ctl_draw_check(L.box_x[2], L.box_y, 1, 1);
-    for (i = 0; i < 3; i++) {
-        ui_text(L.box_x[i] + CTL_BOX + 6, L.box_y - 1, names[i],
-                GrBlack(), GrWhite());
-    }
+    ui_text(L.box_x + CTL_BOX + 6, L.box_y - 1, "Checkbox",
+            GrBlack(), GrWhite());
 
     ui_text_font(&GrFont_PC8x8, L.track_x - 16, L.track_y + 6,
                  "0", GrBlack(), GrWhite());
@@ -902,6 +908,17 @@ draw_controls(UiWindow *w)
     sprintf(num, "%d", g_ctl_value);
     ui_text(L.track_x + CTL_TRACK_W + 28, L.track_y + 2, num,
             GrBlack(), GrWhite());
+
+    GrBox(L.track_x, L.track_y + 26,
+          L.track_x + CTL_TRACK_W - 1, L.track_y + 39, GrBlack());
+    if (g_ctl_value > 0) {
+        ui_fill_black(L.track_x + 2, L.track_y + 28,
+                      L.track_x + 1
+                      + g_ctl_value * (CTL_TRACK_W - 4) / CTL_SLIDER_N,
+                      L.track_y + 37);
+    }
+    ui_text_font(&GrFont_PC8x8, L.track_x + CTL_TRACK_W + 12,
+                 L.track_y + 29, "Progress", GrBlack(), GrWhite());
 
     if (!g_ctl_pop) {
         ui_draw_popup(L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H,
@@ -927,15 +944,33 @@ draw_controls(UiWindow *w)
                  "Preview", GrBlack(), GrWhite());
     ctl_draw_preview(L.prev_x, L.prev_y);
 
-    ui_draw_vscroll(L.bar_x[0], L.bar_y, L.bar_h, 12, 40, 120, 0);
-    ui_draw_vscroll(L.bar_x[1], L.bar_y, L.bar_h, 12, 40, 120, 1);
-    ui_draw_vscroll(L.bar_x[2], L.bar_y, L.bar_h, 12, 40, 120, 2);
-    ui_text_font(&GrFont_PC8x8, L.bar_x[0] - 2, L.bar_y + L.bar_h + 2,
-                 "Idle", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, L.bar_x[1] + 2, L.bar_y + L.bar_h + 2,
-                 "Up", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, L.bar_x[2] - 4, L.bar_y + L.bar_h + 2,
-                 "Down", GrBlack(), GrWhite());
+    ui_draw_vscroll(L.bar_x, L.bar_y, L.bar_h, 12, 40, 120, 0);
+    ui_text(L.bar_x + 28, L.bar_y + 12, "Scrollbar",
+            GrBlack(), GrWhite());
+    ctl_draw_group(L.check_x, L.buttons_y - 20, 280, 72, "Buttons");
+    ui_draw_button(L.buttons_x, L.buttons_y, 96, UI_BTN_H, "Button",
+                   g_ctl_hit == CTL_BUTTON && g_ctl_over, 0);
+    ui_draw_button(L.buttons_x + 124, L.buttons_y, 96, UI_BTN_H, "Default",
+                   g_ctl_hit == CTL_DEFAULT && g_ctl_over, 1);
+    ctl_draw_group(L.field_gx, L.step_y - 20, 284, 72, "Number stepper");
+    ui_draw_button(L.step_x, L.step_y, 24, UI_BTN_H, "-",
+                   g_ctl_hit == CTL_MINUS && g_ctl_over, 0);
+    sprintf(num, "%d", g_ctl_number);
+    ui_text(L.step_x + 40, L.step_y + 3, num, GrBlack(), GrWhite());
+    ui_draw_button(L.step_x + 80, L.step_y, 24, UI_BTN_H, "+",
+                   g_ctl_hit == CTL_PLUS && g_ctl_over, 0);
+    ctl_draw_group(L.check_x, L.rows_y - 20, 280, 110, "Selection list");
+    GrBox(L.rows_x - 1, L.rows_y - 1, L.rows_x + 239, L.rows_y + 64,
+          GrBlack());
+    for (i = 0; i < CTL_POP_N; i++) {
+        if (i == g_ctl_row) {
+            ui_fill_black(L.rows_x, L.rows_y + i * 16,
+                          L.rows_x + 238, L.rows_y + i * 16 + 15);
+        }
+        ui_text(L.rows_x + 4, L.rows_y + i * 16 + 1, g_ctl_items[i],
+                i == g_ctl_row ? GrWhite() : GrBlack(),
+                i == g_ctl_row ? GrBlack() : GrWhite());
+    }
     ctl_draw_test(&L);
     ctl_draw_pop(&L);
 }
@@ -1011,8 +1046,8 @@ ctl_hit(const CtlLay *L, int mx, int my, int *idx)
     int i, x, lw;
 
     *idx = 0;
-    lw = ui_text_width("On");
-    if (ui_in_rect(mx, my, L->box_x[1] - 2, L->box_y - 2,
+    lw = ui_text_width("Checkbox");
+    if (ui_in_rect(mx, my, L->box_x - 2, L->box_y - 2,
                    CTL_BOX + 8 + lw, 18)) {
         return CTL_CHECK;
     }
@@ -1041,6 +1076,22 @@ ctl_hit(const CtlLay *L, int mx, int my, int *idx)
     }
     if (ui_in_rect(mx, my, L->test_x, L->test_y, CTL_SQUARE, CTL_SQUARE)) {
         return CTL_TEST;
+    }
+    if (ui_in_rect(mx, my, L->buttons_x, L->buttons_y, 96, UI_BTN_H)) {
+        return CTL_BUTTON;
+    }
+    if (ui_in_rect(mx, my, L->buttons_x + 124, L->buttons_y, 96, UI_BTN_H)) {
+        return CTL_DEFAULT;
+    }
+    if (ui_in_rect(mx, my, L->step_x, L->step_y, 24, UI_BTN_H)) {
+        return CTL_MINUS;
+    }
+    if (ui_in_rect(mx, my, L->step_x + 80, L->step_y, 24, UI_BTN_H)) {
+        return CTL_PLUS;
+    }
+    if (ui_in_rect(mx, my, L->rows_x, L->rows_y, 239, 64)) {
+        *idx = (my - L->rows_y) / 16;
+        return CTL_LIST;
     }
     return CTL_NONE;
 }
@@ -1163,7 +1214,9 @@ ctl_press(UiWindow *w, int mx, int my, long t)
     g_ctl_hit = hit;
     g_ctl_over = 1;
     ctl_track(w);
-    if (hit == CTL_COLOR) {
+    if (hit == CTL_LIST) {
+        g_ctl_row = idx;
+    } else if (hit == CTL_COLOR) {
         g_ctl_color = idx;
     } else if (hit == CTL_PAT) {
         g_ctl_pat = idx;
@@ -1203,8 +1256,10 @@ ctl_move(UiWindow *w, int mx, int my)
         ui_mark_dirty();
         return;
     }
-    if (g_ctl_hit == CTL_CHECK) {
-        g_ctl_over = ctl_hit(&L, mx, my, &row) == CTL_CHECK;
+    if (g_ctl_hit == CTL_CHECK || g_ctl_hit == CTL_BUTTON
+        || g_ctl_hit == CTL_DEFAULT || g_ctl_hit == CTL_MINUS
+        || g_ctl_hit == CTL_PLUS) {
+        g_ctl_over = ctl_hit(&L, mx, my, &row) == g_ctl_hit;
         ui_mark_dirty();
         return;
     }
@@ -1246,7 +1301,15 @@ ctl_release(UiWindow *w, int mx, int my)
     hit = g_ctl_hit;
     g_ctl_hit = CTL_NONE;
     g_ctl_over = 0;
-    if (hit == CTL_CHECK && ctl_hit(&L, mx, my, &row) == CTL_CHECK) {
+    if (hit >= CTL_BUTTON && hit <= CTL_PLUS
+        && ctl_hit(&L, mx, my, &row) == hit) {
+        if (hit == CTL_MINUS && g_ctl_number > 0) {
+            g_ctl_number--;
+        } else if (hit == CTL_PLUS && g_ctl_number < 99) {
+            g_ctl_number++;
+        }
+        note(hit == CTL_DEFAULT ? "default button" : "button");
+    } else if (hit == CTL_CHECK && ctl_hit(&L, mx, my, &row) == CTL_CHECK) {
         g_ctl_on = !g_ctl_on;
         note(g_ctl_on ? "check on" : "check off");
     } else if (hit == CTL_SLIDER) {
@@ -1306,6 +1369,24 @@ controls_event(UiWindow *w, GrEvent *ev)
     return 0;
 }
 
+static int
+controls_capture(UiWindow *w, GrEvent *ev)
+{
+    if (ev->kbstat & (GRKBS_CTRL | GRKBS_ALT)) {
+        return 0;
+    }
+    return controls_event(w, ev);
+}
+
+static int
+controls_ibeam(UiWindow *w, int x, int y)
+{
+    CtlLay L;
+
+    ctl_lay(w, &L);
+    return ui_in_rect(x, y, L.field_x, L.field_y, L.field_w, L.field_h);
+}
+
 static void
 open_controls(void)
 {
@@ -1322,6 +1403,8 @@ open_controls(void)
     if (y < UI_MENUBAR_H) {
         y = UI_MENUBAR_H;
     }
+    g_ctl_number = 5;
+    g_ctl_row = 0;
     g_ctl_on = 0;
     g_ctl_value = 3;
     g_ctl_choice = 0;
@@ -1337,17 +1420,210 @@ open_controls(void)
     g_ctl_skip = 0;
     memset(&g_ctl_field, 0, sizeof(g_ctl_field));
     ui_field_set(g_ctl_text, &g_ctl_field, "NOTE.TXT", 1);
-    idx = open_window(UI_WK_DIALOG, "Controls",
+    idx = open_window(UI_WK_FOLDER, "Controls",
                       x, y, CTL_WIN_W, CTL_WIN_H,
-                      draw_controls, controls_event, 0, 0, NULL);
+                      draw_controls, controls_event, 600, 620,
+                      "One of each control; scroll for more");
     if (idx < 0) {
         return;
     }
     w = &ui_get()->windows[idx];
-    w->min_w = CTL_WIN_W;
-    w->min_h = CTL_WIN_H;
+    w->min_w = 300;
+    w->min_h = 180;
+    w->capture_key = controls_capture;
+    w->ibeam_at = controls_ibeam;
     w->pop_dismiss = ctl_pop_dismiss;
     note("controls");
+}
+
+/* Cursor selection is local to this preview window. Normal chrome and
+ * modal dialogs keep the toolkit's automatic pointer policy. */
+static int g_cursor_choice;
+static int g_cursor_preview;
+static const char *g_cursor_names[] = {
+    "Arrow", "Wait", "I-beam", "Progress"
+};
+static const UiCursorKind g_cursor_kinds[] = {
+    UI_CUR_NORMAL, UI_CUR_WAIT, UI_CUR_IBEAM, UI_CUR_PROGRESS
+};
+
+static void
+draw_cursors(UiWindow *w)
+{
+    int cx, cy, cw, ch, i, x, y;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    x = cx + 12 - w->scroll_x;
+    y = cy + 12 - w->scroll_y;
+    for (i = 0; i < 4; i++) {
+        ui_draw_button(x + i * 108, y, 96, UI_BTN_H,
+                       g_cursor_names[i], 0, i == g_cursor_choice);
+    }
+    GrBox(x, y + 44, x + 419, y + 183, GrBlack());
+    ui_text(x + 12, y + 60, "Move here to try the selected cursor.",
+            GrBlack(), GrWhite());
+    ui_text(x + 12, y + 84, g_cursor_names[g_cursor_choice],
+            GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC8x8, x, y + 200,
+                 "Left/Right also select a cursor.", GrBlack(), GrWhite());
+}
+
+static int
+cursors_event(UiWindow *w, GrEvent *ev)
+{
+    int cx, cy, cw, ch, i;
+
+    if (ev->type == GREV_KEY
+        && (ev->p1 == GrKey_Left || ev->p1 == GrKey_Right)) {
+        g_cursor_choice = (g_cursor_choice + (ev->p1 == GrKey_Left ? 3 : 1)) % 4;
+        ui_mark_dirty();
+        return 1;
+    }
+    if (ev->type != GREV_MOUSE || ev->p1 != GRMOUSE_LB_PRESSED) {
+        return 0;
+    }
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    for (i = 0; i < 4; i++) {
+        if (ui_in_rect((int)ev->p2, (int)ev->p3,
+                       cx + 12 + i * 108 - w->scroll_x,
+                       cy + 12 - w->scroll_y, 96, UI_BTN_H)) {
+            g_cursor_choice = i;
+            ui_mark_dirty();
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void
+open_cursors(void)
+{
+    open_window(UI_WK_FOLDER, "Cursors", 60, UI_MENUBAR_H + 30, 470, 300,
+                draw_cursors, cursors_event, 450, 230,
+                "Select a cursor for the preview area");
+}
+
+static void
+gallery_cursor_update(void)
+{
+    UiState *ui;
+    UiWindow *w;
+    int idx, cx, cy, cw, ch, mx, my;
+
+    ui = ui_get();
+    mx = ui->mouse_x;
+    my = ui->mouse_y;
+    if (ui->dialog_open || ui->picker_open || ui->progress_open
+        || ui->menu_open >= 0 || ui->tracking != UI_TRACK_NONE) {
+        goto automatic;
+    }
+    idx = ui_window_at(mx, my);
+    if (idx < 0 || idx != ui->active_win) {
+        goto automatic;
+    }
+    w = &ui->windows[idx];
+    if (strcmp(w->title, "Cursors") != 0) {
+        goto automatic;
+    }
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    if (ui_in_rect(mx, my, cx, cy, cw, ch)
+        && ui_in_rect(mx, my, cx + 12 - w->scroll_x,
+                       cy + 56 - w->scroll_y, 420, 140)) {
+        ui_cursor_set(g_cursor_kinds[g_cursor_choice]);
+        g_cursor_preview = 1;
+        return;
+    }
+automatic:
+    if (g_cursor_preview) {
+        g_cursor_preview = 0;
+        ui_cursor_update(mx, my);
+    }
+}
+
+/* All built-in MGRX fonts are available on Linux and DOS without font
+ * files. Each section includes the complete byte-oriented glyph map. */
+static GrFont *g_fonts[] = {
+    &GrFont_PC6x8, &GrFont_PC8x8, &GrFont_PC8x14, &GrFont_PC8x16,
+    &GrFont_PX8x18, &GrFont_PX11x22, &GrFont_PX14x28
+};
+static const char *g_font_names[] = {
+    "PC6x8 - icon captions and compact lists",
+    "PC8x8 - small labels and status text",
+    "PC8x14 - UI and editor text",
+    "PC8x16 - candidate", "PX8x18 - candidate",
+    "PX11x22 - candidate", "PX14x28 - candidate"
+};
+#define G_FONT_N ((int)(sizeof(g_fonts) / sizeof(g_fonts[0])))
+
+static int
+font_section_height(GrFont *font)
+{
+    return 70 + 18 * ((int)font->h.height + 4);
+}
+
+static void
+draw_fonts(UiWindow *w)
+{
+    int cx, cy, cw, ch, x, y, i, row, col, fh, fw;
+    char label[80], code[4];
+    unsigned char glyph;
+    GrFont *font;
+    GrTextOption opt;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    x = cx + 12 - w->scroll_x;
+    y = cy + 12 - w->scroll_y;
+    memset(&opt, 0, sizeof(opt));
+    opt.txo_fgcolor = GrBlack();
+    opt.txo_bgcolor = GrWhite();
+    opt.txo_chrtype = GR_BYTE_TEXT;
+    opt.txo_direct = GR_TEXT_RIGHT;
+    opt.txo_xalign = GR_ALIGN_LEFT;
+    opt.txo_yalign = GR_ALIGN_TOP;
+    for (i = 0; i < G_FONT_N; i++) {
+        font = g_fonts[i];
+        fh = (int)font->h.height + 4;
+        fw = (int)font->h.width + 6;
+        if (y + font_section_height(font) >= cy && y < cy + ch) {
+            ui_text(x, y, g_font_names[i], GrBlack(), GrWhite());
+            sprintf(label, "%u x %u pixels; %u glyphs; hexadecimal rows",
+                    font->h.width, font->h.height, font->h.numchars);
+            ui_text_font(&GrFont_PC8x8, x, y + 20, label, GrBlack(), GrWhite());
+            ui_text_font(font, x, y + 36, "The quick brown fox jumps over the lazy dog.",
+                         GrBlack(), GrWhite());
+            ui_text_font(font, x, y + 36 + fh,
+                         "0123456789 !?.,:; +-*/= ()[]{}", GrBlack(), GrWhite());
+            opt.txo_font = font;
+            for (row = 0; row < 16; row++) {
+                sprintf(code, "%02X", row * 16);
+                ui_text_font(&GrFont_PC8x8, x, y + 66 + (row + 2) * fh,
+                             code, GrBlack(), GrWhite());
+                for (col = 0; col < 16; col++) {
+                    glyph = (unsigned char)(row * 16 + col);
+                    if (GrFontCharPresent(font, glyph)) {
+                        GrDrawString(&glyph, 1, x + 32 + col * fw,
+                                     y + 66 + (row + 2) * fh, &opt);
+                    }
+                }
+            }
+        }
+        y += font_section_height(font);
+        GrHLine(x, x + 599, y - 8, GrBlack());
+    }
+}
+
+static void
+open_fonts(void)
+{
+    int i, height;
+
+    height = 24;
+    for (i = 0; i < G_FONT_N; i++) {
+        height += font_section_height(g_fonts[i]);
+    }
+    open_window(UI_WK_FOLDER, "Fonts", 24, UI_MENUBAR_H + 12, 600, 410,
+                draw_fonts, NULL, 660, height,
+                "3 used fonts + 4 candidates; scroll for samples and glyphs");
 }
 
 static int
@@ -1931,6 +2207,12 @@ run_command(int cmd)
     case G_CONTROLS:
         open_controls();
         break;
+    case G_CURSORS:
+        open_cursors();
+        break;
+    case G_FONTS:
+        open_fonts();
+        break;
     case G_STACK:
         open_folder("Folder B", 90, UI_MENUBAR_H + 78, "24 items");
         open_folder("Folder A", 40, UI_MENUBAR_H + 48, "24 items");
@@ -2041,6 +2323,8 @@ build_menus(void)
     add_item(m, "Document", 0, 0, 0, G_DOC);
     add_item(m, "Widgets", 0, 0, 0, G_WIDGETS);
     add_item(m, "Controls", 0, 0, 0, G_CONTROLS);
+    add_item(m, "Cursors", 0, 0, 0, G_CURSORS);
+    add_item(m, "Fonts", 0, 0, 0, G_FONTS);
     add_item(m, "Two folders", 0, 0, 0, G_STACK);
     add_sep(m);
     add_item(m, "Folder cap", 0, 0, 0, G_FOLDER_CAP);
@@ -2113,7 +2397,7 @@ static void
 gallery_open_desk_icon(int idx)
 {
     UiState *ui;
-    char buf[64];
+    char buf[UI_FIELD_N + 8];
 
     ui = ui_get();
     if (idx < 0 || idx >= ui->ndesk) {
@@ -2433,6 +2717,7 @@ main(int argc, char **argv)
             ui_frame();
         }
         ui_clock_refresh();
+        gallery_cursor_update();
     }
 
     ui_shutdown();

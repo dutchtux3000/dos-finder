@@ -1,3 +1,5 @@
+#include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include "fs/fs.h"
@@ -138,22 +140,79 @@ fs_volume_read_media(int letter)
     Volume *v;
     char label[12];
     unsigned long total_k, free_k;
+    unsigned long started;
+    int space_err, label_err;
 
     v = volume_mut(letter);
     if (v == NULL || !removable_drive(v->drive)) {
         return;
     }
+    started = plat_msec();
+    plat_log("media %c: reading size and label", v->letter);
+    /* Let DOS refresh its media state before looking up the label. */
+    total_k = free_k = 0;
+    space_err = plat_media_space(v->letter, &total_k, &free_k);
     memset(label, 0, sizeof(label));
-    if (plat_media_label(v->letter, label, (int)sizeof(label)) != 0) {
+    label_err = plat_media_label(v->letter, label, (int)sizeof(label));
+    if (label_err != 0) {
         label[0] = '\0';
     }
-    if (plat_media_space(v->letter, &total_k, &free_k) != 0) {
+    plat_log_step(started, "media %c: size error %d (%s), label error %d (%s)",
+                  v->letter, space_err, space_err == 0 ? "ok" : "unavailable",
+                  label_err, label_err == 0 ? "ok" : "unavailable");
+    if (space_err != 0 && label_err != 0) {
         fs_volume_clear_media(v->letter);
         return;
+    }
+    if (space_err != 0) {
+        total_k = free_k = 0;
     }
     memcpy(v->label, label, sizeof(v->label));
     v->label[sizeof(v->label) - 1] = '\0';
     v->total_k = total_k;
     v->free_k = free_k;
     v->media = 1;
+}
+
+int
+fs_valid_volume_label(const char *label)
+{
+    int i, len;
+
+    if (label == NULL) return 0;
+    len = (int)strlen(label);
+    if (len < 1 || len > 11 || label[0] == ' ' || label[len - 1] == ' ')
+        return 0;
+    for (i = 0; i < len; i++) {
+        if ((unsigned char)label[i] < 32 || (unsigned char)label[i] == 127
+            || strchr("*?/\\|.,;:+=<>[]\"", label[i]) != NULL)
+            return 0;
+    }
+    return 1;
+}
+
+int
+fs_volume_rename(int letter, const char *label)
+{
+    Volume *v;
+    char name[12];
+    unsigned long started;
+    int i, err;
+
+    v = volume_mut(letter);
+    if (v == NULL) return ENODEV;
+    if (v->drive == PLAT_DRIVE_CDROM) return EROFS;
+    if (!fs_valid_volume_label(label)) return FS_ERR_BADNAME;
+    for (i = 0; label[i]; i++) name[i] = (char)toupper((unsigned char)label[i]);
+    name[i] = '\0';
+    started = plat_msec();
+    plat_log("volume rename %c: to %s", v->letter, name);
+    err = plat_set_volume_label(v->letter, name);
+    plat_log_step(started, "volume rename %c: error %d (%s)",
+                  v->letter, err, err == 0 ? "ok" : fs_err_text(err));
+    if (err == 0) {
+        strcpy(v->label, name);
+        v->media = 1;
+    }
+    return err;
 }

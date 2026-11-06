@@ -20,6 +20,7 @@ int
 main(void)
 {
     UiFilePicker picker;
+    int slots[8], mode, n;
 
     memset(&state, 0, sizeof(state));
     memset(&picker, 0, sizeof(picker));
@@ -42,6 +43,18 @@ main(void)
     state.active_win = -1;
     seed_dir(&picker);
     assert(strcmp(picker.dir, "C:/") == 0);
-    puts("Picker location: opaque folder state, archive paths, missing location, and desktop focus passed");
+    for (mode = 0; mode <= 2; mode++) {
+        picker.save_mode = mode;
+        n = pick_chain(&picker, slots);
+        assert(n == (mode == 1 ? 5 : 4));
+        assert(slots[0] == PICK_DIR);
+        if (mode == 1) {
+            assert(slots[1] == PICK_NAME);
+        }
+        assert(slots[n - 3] == PICK_DRIVE);
+        assert(slots[n - 2] == PICK_ACTION);
+        assert(slots[n - 1] == PICK_CANCEL);
+    }
+    puts("Picker location: opaque folder state, archive paths, missing location, desktop focus, and picker focus order passed");
     return 0;
 }

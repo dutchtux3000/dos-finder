@@ -765,6 +765,17 @@ test_plain_field(void)
     ui_field_set(text, &f, "", 0);
     assert(ui_field_key(text, &f, ' ', 0));
     assert(text[0] == '\0'); /* Name fields still reject a space. */
+    f.name_mode = 3;
+    f.maxlen = 11;
+    for (i = 0; i < 11; i++) ui_field_key(text, &f, i == 5 ? ' ' : 'A', 0);
+    assert(strcmp(text, "AAAAA AAAAA") == 0);
+    ui_field_key(text, &f, 'B', 0);
+    assert(strlen(text) == 11);
+    ui_field_set(text, &f, "", 0);
+    f.name_mode = 3; f.maxlen = 11;
+    ui_field_key(text, &f, '.', 0);
+    assert(!text[0]);
+    ui_field_set(text, &f, "", 0);
     f.maxlen = 50;
     for (i = 0; i < 20; i++) {
         assert(ui_field_key(text, &f, 'a', 0));

@@ -57,6 +57,7 @@ field_ready(const UiDialog *d)
     if (d->field[0] == '\0') {
         return 0;
     }
+    if (d->edit.name_mode == 3) return fs_valid_volume_label(d->field);
     return (int)strlen(d->field) <= d->edit.maxlen
         && (d->edit.name_mode == 1 ? fs_valid_component(d->field)
                                   : fs_valid_83(d->field));
@@ -750,7 +751,7 @@ ui_confirm4(const char *msg, const char *b0, const char *b1,
 
 static int
 prompt_name(const char *msg, const char *ok, const char *def, char *out, int n,
-            const char *dir)
+            const char *dir, int volume)
 {
     UiState *ui;
     ui = ui_get();
@@ -768,6 +769,10 @@ prompt_name(const char *msg, const char *ok, const char *def, char *out, int n,
     } else {
         ui_field_set(ui->dialog.field, &ui->dialog.edit, def, 1);
     }
+    if (volume) {
+        ui->dialog.edit.maxlen = 11;
+        ui->dialog.edit.name_mode = 3;
+    }
     ui->dialog.result = 0;
     ui->dialog_open = 1;
     modal_run();
@@ -782,12 +787,19 @@ prompt_name(const char *msg, const char *ok, const char *def, char *out, int n,
 int
 ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n)
 {
-    return prompt_name(msg, ok, def, out, n, NULL);
+    return prompt_name(msg, ok, def, out, n, NULL, 0);
 }
 
 int
 ui_prompt_name(const char *msg, const char *ok, const char *def,
                  char *out, int n, const char *dir)
 {
-    return prompt_name(msg, ok, def, out, n, dir);
+    return prompt_name(msg, ok, def, out, n, dir, 0);
+}
+
+int
+ui_prompt_volume(const char *def, char *out, int n)
+{
+    return prompt_name("Rename this disk (1-11 characters):", "Rename", def,
+                       out, n, NULL, 1);
 }

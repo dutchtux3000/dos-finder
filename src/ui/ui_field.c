@@ -185,6 +185,9 @@ field_apply(char *text, UiTextField *f, const char *ins)
     if (f->name_mode == 1 && strpbrk(tmp, "\\/:*?\"<>|") != NULL) {
         return 0;
     }
+    if (f->name_mode == 3 && strpbrk(tmp, "*?/\\|.,;:+=<>[]\"") != NULL) {
+        return 0;
+    }
     memcpy(text, tmp, (size_t)n + 1);
     f->caret = a + insl;
     f->sel_a = f->caret;

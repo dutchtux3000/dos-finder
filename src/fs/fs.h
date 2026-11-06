@@ -35,8 +35,8 @@ typedef struct {
     char label[12];
     unsigned long total_k;
     unsigned long free_k;
-    /* 1 after label and sizes were read. Floppy and CD-ROM stay 0 until
-     * a listing of that disc succeeds. */
+    /* 1 after size or label was read. Floppy and CD-ROM stay 0 until
+     * a listing of that disc succeeds. Unavailable sizes remain zero. */
     int media;
     char root[FS_PATH_N];
 } Volume;
@@ -98,6 +98,9 @@ int  fs_volume_count(void);
 const Volume *fs_volume_at(int i);
 const Volume *fs_volume_letter(int letter);
 int  fs_volume_is_removable(int letter);
+/* FAT labels: 1-11 characters, internal spaces allowed, stored uppercase. */
+int  fs_valid_volume_label(const char *label);
+int  fs_volume_rename(int letter, const char *label);
 /* Floppy and CD-ROM only. Reads size and label onto that Volume.
  * No-op for a hard disk or an unknown letter. */
 void fs_volume_read_media(int letter);

@@ -41,6 +41,7 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 - `make test-damage` — dirty rectangles
 - `make test-platform` — allocation/input backends and UI hardware-repeat/preview policy; no graphics
 - `make test-platform-dos` — native DJGPP block/page-release checks and mocked BIOS/mouse interrupt requests in headless Flatpak `com.dosbox_x.DOSBox-X`; isolated guest under `build/platform-test-*`
+- `make test-volume-dos` — native DJGPP removable-label query order, size failures, MSCDEX descriptor fallback, and opt-in diagnostics with mocked DOS calls in the same headless DOSBox-X sandbox
 - `make test-plat` — DOS path normalization and limits, DOS version, and CPU label formatting
 - `make test-kbd` — INT 15h hook. Needs the DJGPP tools and Flatpak `io.github.dosbox-staging`. The guest directory is `build/kbd-test` (Flatpak cannot see `/tmp`)
 

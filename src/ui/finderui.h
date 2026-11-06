@@ -145,7 +145,7 @@ typedef struct {
     int sel_a, sel_b;
     int focused;
     int maxlen; /* Capacity excluding NUL; <=12 retains 8.3 typing. */
-    int name_mode; /* 1 LFN, 2 short name, 0 legacy/plain field. */
+    int name_mode; /* 1 LFN, 2 short name, 3 volume label, 0 legacy/plain. */
     int scroll; /* First visible character. */
     int columns;
 } UiTextField;
@@ -304,6 +304,7 @@ int  ui_confirm3(const char *msg, const char *left, const char *mid, const char 
 int  ui_confirm4(const char *msg, const char *b0, const char *b1,
                  const char *b2, const char *b3);
 int  ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n);
+int  ui_prompt_volume(const char *def, char *out, int n);
 int  ui_prompt_name(const char *msg, const char *ok, const char *def,
                      char *out, int n, const char *dir);
 int  ui_pick_file(char *out, int n);

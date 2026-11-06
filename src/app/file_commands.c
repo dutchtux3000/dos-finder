@@ -301,6 +301,63 @@ select_renamed(FolderView *m, int on_desk, const char *dest)
     }
 }
 
+/* Disk icons share Rename, but the label is separate from their root path. */
+static int
+rename_volume_selection(void)
+{
+    UiState *ui;
+    const Volume *v;
+    char name[UI_FIELD_N];
+    unsigned long started;
+    int i, count, letter, err;
+
+    if (!app_selection_desktop_front() || !app_selection_has_volumes()) return 0;
+    ui = ui_get();
+    count = letter = 0;
+    for (i = 0; i < ui->ndesk; i++) {
+        if (ui->desk[i].selected) {
+            count++;
+            if (ui->desk[i].volume) letter = ui->desk[i].volume;
+        }
+    }
+    if (count != 1) {
+        ui_alert("Select only one item to rename.");
+        return 1;
+    }
+    v = fs_volume_letter(letter);
+    if (v == NULL) return 1;
+    if (v->drive == PLAT_DRIVE_CDROM) {
+        ui_error("Cannot rename a CD-ROM disk.");
+        return 1;
+    }
+    if (fs_volume_is_removable(letter)) {
+        ui_cursor_begin_wait();
+        started = plat_msec();
+        plat_log("volume rename %c: loading current media", letter);
+        err = fs_volume_mount(letter);
+        plat_log_step(started, "volume rename %c: media error %d (%s)",
+                      letter, err, err == 0 ? "ok" : fs_err_text(err));
+        ui_cursor_end_wait();
+        if (err != 0) {
+            ui_error(fs_err_text(err));
+            return 1;
+        }
+    }
+    if (!ui_prompt_volume(v->label, name, sizeof(name))) return 1;
+    if (strcmp(v->label, name) == 0) return 1;
+    ui_cursor_begin_wait();
+    err = fs_volume_rename(letter, name);
+    if (err == 0) {
+        app_refresh_folders();
+        app_info_refresh_volume(letter);
+    }
+    ui_cursor_end_wait();
+    if (err != 0) {
+        ui_error(fs_err_text(err));
+    }
+    return 1;
+}
+
 void
 app_rename_sel(void)
 {
@@ -310,13 +367,10 @@ app_rename_sel(void)
     char base[FS_PATH_N], newname[UI_FIELD_N], desk[FS_PATH_N];
     int n, e, on_desk;
 
+    if (rename_volume_selection()) return;
     n = app_selection_collect(srcs, 64);
     if (n <= 0) {
-        if (app_selection_front_folder() == NULL && app_selection_has_volumes()) {
-            ui_error("Cannot rename a disk.");
-        } else {
-            ui_alert("Select an item to rename.");
-        }
+        ui_alert("Select an item to rename.");
         return;
     }
     if (n > 1) {

@@ -87,6 +87,8 @@ int  plat_eject(int letter);
  * Hard disks are read. Linux reads every letter. */
 int  plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k);
 int  plat_volume_label(int letter, char *out, int n);
+/* Set a validated uppercase FAT label. Returns 0 or an errno value. */
+int  plat_set_volume_label(int letter, const char *label);
 /* Always read the disc. On DOS this can hang or raise Abort/Retry when
  * the drive is empty. Call only after a listing of that drive succeeded. */
 int  plat_media_space(int letter, unsigned long *total_k, unsigned long *free_k);

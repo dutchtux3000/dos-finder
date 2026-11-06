@@ -44,11 +44,22 @@ make run-dosbox ARGS='--800x600'
 
 make test-fs                   # sandbox + copy/mkdir/delete tests
 make test-zip-lfn              # native DOS LFN extraction; Flatpak DOSBox-X, no Finder UI
+make test-volume-dos           # native DOS CD labels + MSCDEX fallback, headless DOSBox-X
 make uitest                    # bin/ui-gallery — call each UI piece
 make run-uitest
 make run-uitest ARGS='--800x600'
 make uitest-dos                # bin/UITEST.EXE, the same gallery for DOS
+make test-gallery              # gallery geometry and interactions, no graphics
 ```
+
+The gallery's **Windows** menu opens **Controls** (one example per control,
+including buttons, pulldown, text field, slider, swatches, selection list,
+stepper, scrollbars, and progress bar), **Widgets** (all icons in both sizes,
+glyphs, labels, and fills), **Cursors** (select a pointer for the preview area),
+and **Fonts** (the three fonts Finder uses plus four built-in alternatives).
+Scroll the font viewer for samples, dimensions, and hexadecimal glyph maps;
+empty character slots are not provided by that font. No font files are needed
+on either Linux or DOS.
 
 `INSTALL.EXE` is its own program. It opens a three-page wizard: a scrolling License, Location, and Finished. License uses Next; Back returns from Location to License without copying. Location asks which hard disk to use, then Install copies `FINDER.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT` when that file sits beside the installer into a folder on that hard disk. The folder name starts as `FINDER`. The user can change it; the name has to be 8.3, and an empty or invalid name does not copy. `FINDER.INI` and `DESKTOP` stay behind so the installed copy creates its own. If that folder already contains `FINDER.EXE`, Install asks before replacing it. Cancel asks for confirmation before quitting the wizard. No returns to the current page and keeps the destination choice; Yes quits. The copy progress dialog is shown while the files are written. After a successful install, Finished shows the destination and the command that starts that copy. Done exits to the text screen, which also shows the command, such as `D:\FINDER\FINDER`. On Linux, `install-linux` reads those files from sandbox `C:` (`dosroot/C`). `make run-dosbox` still starts Finder; run `INSTALL` at the DOS prompt to copy onto another hard disk.
 
@@ -93,6 +104,8 @@ Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.
 - [docs/references/ui/](docs/references/ui/) — visual spec (homage; not Apple art)
 
 ## Long filenames
+
+Select a floppy or hard-disk icon and press F2 (File → Rename) to change its volume label. Labels allow 1–11 characters with internal spaces and are stored uppercase. CD-ROM labels are read-only. The drive letter and file paths stay the same.
 
 Finder uses long names when the destination DOS volume supports DJGPP's LFN API (for example, Windows 9x DOS or DOSLFN on MS-DOS/FreeDOS). Without that support, New Folder, Rename, and Save keep 8.3 rules. The Linux sandbox supports long names. Name fields scroll within their existing dialogs; file operations retain complete names up to the volume and 259-character path limits. DOS names use the active code page. Duplicate preserves the stem and extension (`Read me (1).txt`) with LFN, and uses `NAME.001` otherwise. Program filenames and the installer folder field remain 8.3. ZIP Extract checks names before writing. When names cannot fit the destination, it asks whether to rename them and continue; Cancel writes nothing. Renamed entries get unique names while preserving their folder relationships. Dragging ZIP entries out uses the same confirmation for the entire selection, and keeps the original archive unchanged.
 

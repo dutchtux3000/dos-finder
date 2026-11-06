@@ -290,7 +290,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-editor-view test-picture test-picture-info test-damage test-zip test-zip-lfn test-kbd test-settings \
-        test-plat test-platform test-platform-dos test-progress test-menu test-ui-handlers test-folder-state test-app test-calc test-session \
+        test-plat test-platform test-platform-dos test-volume-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-app test-calc test-session \
         fix-icons \
         install install-dos \
         clean distclean
@@ -513,6 +513,15 @@ uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/UITEST.EXE $(UITEST_DOS_OBJS) $(ZIP_DOS_OBJS) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 
+# Gallery interaction checks; no graphics mode or event loop.
+test-gallery: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(UITEST_LINUX_OBJS) $(ZIP_LINUX_OBJS)
+	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections,--wrap=ui_cursor_set,--wrap=ui_cursor_update -o $(ROOT)/bin/gallery_test \
+		$(ROOT)/tests/gallery_test.c \
+		$(filter-out $(ROOT)/build/linux/uitest/gallery.o,$(UITEST_LINUX_OBJS)) $(ZIP_LINUX_OBJS) \
+		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+	$(ROOT)/bin/gallery_test
+
 run-uitest: uitest
 	$(ROOT)/bin/ui-gallery $(ARGS)
 
@@ -681,6 +690,15 @@ test-platform-dos: bin
 		$(ROOT)/build/platform-test-objects/input.o
 	$(ROOT)/scripts/run-platform-test.sh
 
+test-volume-dos: bin
+	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections,--wrap=plat_list_drives,--wrap=plat_drive_kind \
+		-Wl,--wrap=_is_cdrom_drive,--wrap=_dos_getdiskfree,--wrap=findfirst,--wrap=__dpmi_int \
+		-o $(ROOT)/bin/VOLTEST.EXE $(ROOT)/tests/volume_dos_test.c \
+		$(ROOT)/src/fs/volume.c $(ROOT)/src/fs/error.c \
+		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
+	$(ROOT)/scripts/run-platform-test.sh VOLTEST.EXE VOLUME.OUT
+
 test-plat: bin
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/plat_info_test \
 		$(ROOT)/tests/plat_info_test.c \
@@ -689,13 +707,14 @@ test-plat: bin
 	$(ROOT)/bin/plat_info_test
 
 clean:
+	rm -f $(ROOT)/bin/VOLTEST.EXE
 	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
 		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test
 	rm -f $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test
-	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE
+	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE $(ROOT)/bin/gallery_test
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE
 	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos \
 		$(ROOT)/build/linux-install $(ROOT)/build/dos-install \
