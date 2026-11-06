@@ -373,6 +373,47 @@ Open items are listed first. Done items are under the Done heading, in the same 
       files window, otherwise the install drive) without
       graphics.
 
+- [ ] **Simple screensaver, off by default.** After the
+      desktop is up, a stretch with no key, mouse button,
+      or mouse move fills the screen black and hides the
+      pointer. The next key, button, or mouse move brings
+      the desktop back with `ui_frame` and is not delivered
+      to the window under the pointer. The video mode stays
+      as it is. The Finder menu bar, the clock, and window
+      paints stay off the screen while it is black. Linux
+      and DOS both do this. The installer and the gallery
+      do not.
+
+      The timeout is a whole number of minutes from 1 to
+      60. The default is 15. Off means the screen stays
+      up, including at 15 minutes. On means the black
+      screen starts when the idle time reaches that many
+      minutes. `GrMsecTime` in the main loop
+      (`src/app/main.c`) is the clock. A drag or an open
+      menu counts as activity.
+
+      Put the controls on the Screen page in Finder
+      Settings (`src/app/settings.c`), in a Screensaver
+      group under the Screen group. A checkbox labeled
+      "Screensaver" starts unchecked. Next to it, the
+      minutes control shows the number and accepts 1
+      through 60. Add both to the Tab walk. OK and Apply
+      save them and use them in this session. Cancel, the
+      close box, and Esc put the saved choice back.
+
+      Store them in `FINDER.INI` as `saver` (0 or 1) and
+      `savermin` (1..60), the same way `seconds` and
+      `livedrag` are stored (`src/app/prefs.c`). A missing
+      `FINDER.INI`, and a missing `saver` key, stay off.
+      A missing `savermin` is 15. `prefs_sanitize` clamps
+      a value below 1 up to 1 and a value above 60 down
+      to 60.
+
+      `make test-settings` checks the defaults, a missing
+      key, the clamp at 1 and 60, and the idle comparison
+      without waiting: 14 minutes and 59 seconds stays
+      up, and 15 minutes goes black.
+
 
 ### UI chrome
 
