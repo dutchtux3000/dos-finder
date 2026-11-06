@@ -1,28 +1,15 @@
 #include <string.h>
 #include "ui/finderui.h"
 #include "cursors_data.h"
-#ifdef __DJGPP__
-#include <dpmi.h>
-#endif
+#include "platform/plat_input.h"
 
 #define UI_CUR_N  4
-/* delay(0) returns before the busy sprite is scanned out. One frame
- * lets it reach the glass before a blocking read or write. */
-#define CURSOR_PRESENT_MS 20
-
 static GrCursor *g_cur[UI_CUR_N];
 static int g_ready;
 static int g_kind = -1;
 static int g_wait;
 /* 1 while begin_io is holding a busy cursor. */
 static int g_io;
-#ifdef __DJGPP__
-static int g_mouse_hidden;
-#endif
-
-static void dos_mouse_hide(void);
-static void dos_mouse_show(void);
-static void cursor_present(void);
 static void cursor_draw(UiCursorKind k);
 static UiCursorKind busy_cursor(void);
 
@@ -101,7 +88,7 @@ ui_cursors_shutdown(void)
             g_cur[i] = NULL;
         }
     }
-    dos_mouse_show();
+    plat_mouse_driver_show();
     g_ready = 0;
     g_kind = -1;
     g_wait = 0;
@@ -119,67 +106,17 @@ ui_cursors_rebuild(void)
     ui_cursor_set(UI_CUR_NORMAL);
 }
 
-static void
-dos_mouse_hide(void)
-{
-#ifdef __DJGPP__
-    __dpmi_regs r;
-
-    /* The DOS mouse driver redraws its arrow from the mouse interrupt.
-     * Hide it for the wait so that sprite cannot cover ours during a
-     * blocking read. GrMouseDetect does not reset the driver once
-     * GrEventInit has run. */
-    if (g_mouse_hidden || !GrMouseDetect()) {
-        return;
-    }
-    memset(&r, 0, sizeof(r));
-    r.x.ax = 2;
-    __dpmi_int(0x33, &r);
-    g_mouse_hidden = 1;
-#endif
-}
-
-static void
-dos_mouse_show(void)
-{
-#ifdef __DJGPP__
-    __dpmi_regs r;
-
-    if (!g_mouse_hidden || !GrMouseDetect()) {
-        return;
-    }
-    memset(&r, 0, sizeof(r));
-    r.x.ax = 1;
-    __dpmi_int(0x33, &r);
-    g_mouse_hidden = 0;
-#endif
-}
-
-static void
-cursor_present(void)
-{
-#ifdef __DJGPP__
-    /* GrSleep(0) is delay(0): the while loop never runs, so the
-     * sprite stays in video memory and the previous arrow is what
-     * the display still shows when read() blocks. */
-    GrSleep(CURSOR_PRESENT_MS);
-#else
-    /* X11 GrSleep calls XFlush, including for 0. */
-    GrSleep(0);
-#endif
-}
-
 void
 ui_cursor_blank(int blank)
 {
     if (blank) {
-        dos_mouse_hide();
+        plat_mouse_driver_hide();
         GrMouseEraseCursor();
     } else {
-        dos_mouse_show();
+        plat_mouse_driver_show();
         cursor_draw(UI_CUR_NORMAL);
     }
-    cursor_present();
+    plat_cursor_present();
 }
 
 /* Copy, move, delete, extract, and compress keep the arrow with a
@@ -225,13 +162,13 @@ ui_cursor_begin_wait(void)
     first = (g_wait == 0);
     g_wait++;
     if (first) {
-        dos_mouse_hide();
+        plat_mouse_driver_hide();
     }
     /* Draw even when the kind is already this cursor. A full-screen
      * blit can have restored the arrow pixels without changing g_kind. */
     cursor_draw(busy_cursor());
     if (first) {
-        cursor_present();
+        plat_cursor_present();
     }
 }
 
@@ -248,17 +185,10 @@ ui_cursor_end_wait(void)
     }
     ui = ui_get();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
-#ifdef __DJGPP__
-    /* Showing the driver cursor paints its arrow. Put ours back. */
-    {
-        int kind;
-        kind = g_kind;
-        dos_mouse_show();
-        if (kind >= 0) {
-            cursor_draw((UiCursorKind)kind);
-        }
+    /* Showing a driver cursor can paint its arrow. Put ours back. */
+    if (plat_mouse_driver_show() && g_kind >= 0) {
+        cursor_draw((UiCursorKind)g_kind);
     }
-#endif
 }
 
 void

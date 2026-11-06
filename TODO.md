@@ -544,6 +544,21 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ## Architecture
 
+- [x] **Move DOS memory and low-level input behind platform interfaces.**
+      `plat_memory.c`/`plat_memory.h` own DPMI near-pointer setup,
+      allocation handles, heap fallback, block resizing, and page release;
+      picture allocation APIs remain thin compatibility wrappers.
+      `plat_input.c`/`plat_input.h` own BIOS repeat configuration,
+      hardware-repeat capability, mouse-driver cursor ownership, and
+      presentation timing. UI retains focus, draft filtering, and sprite
+      policy. Removed DOS conditionals and DPMI includes from UI and
+      picture code; kept Finder, installer, and gallery builds working.
+      Added `make test-platform` and `make test-platform-dos` for byte
+      preservation, thresholds/overflow, input policy, mocked native
+      interrupt requests, and real guest DPMI page release. The native
+      2 MiB allocation returned all 512 consumed pages on free.
+
+
 - [x] **Split application orchestration by responsibility.**
       Reduced `src/app/app.c` to startup, quit/session coordination, and
       video-mode transitions. Extracted selection/navigation, ordinary

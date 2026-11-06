@@ -141,8 +141,10 @@ APP_SRCS := \
 	src/editor/fileio.c \
 	src/picture/picture.c \
 	src/picture/picload.c \
+	src/platform/plat_memory.c \
 	src/picture/picmeta.c \
 	$(PIC_CODEC_SRCS) \
+	src/platform/plat_input.c \
 	src/platform/plat_clip.c \
 	src/ui/ui_core.c \
 	src/ui/damage.c \
@@ -210,6 +212,7 @@ UITEST_SRCS := \
 	src/fs/ops.c \
 	src/fs/zipfs.c \
 	src/platform/plat_common.c \
+	src/platform/plat_input.c \
 	src/platform/plat_clip.c
 
 UITEST_LINUX_SRCS := $(UITEST_SRCS) src/platform/plat_linux.c
@@ -243,6 +246,7 @@ INSTALL_SRCS := \
 	src/fs/folder.c \
 	src/fs/ops.c \
 	src/platform/plat_common.c \
+	src/platform/plat_input.c \
 	src/platform/plat_clip.c
 
 INSTALL_LINUX_SRCS := $(INSTALL_SRCS) src/platform/plat_linux.c
@@ -286,7 +290,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-editor-view test-picture test-picture-info test-damage test-zip test-zip-lfn test-kbd test-settings \
-        test-plat test-progress test-menu test-ui-handlers test-folder-state test-app test-calc test-session \
+        test-plat test-platform test-platform-dos test-progress test-menu test-ui-handlers test-folder-state test-app test-calc test-session \
         fix-icons \
         install install-dos \
         clean distclean
@@ -587,7 +591,7 @@ test-settings: bin
 		$(ROOT)/tests/settings_test.c $(ROOT)/src/app/prefs.c \
 		$(ROOT)/src/app/saver.c \
 		$(ROOT)/src/app/session.c $(ROOT)/src/fs/path.c \
-		$(ROOT)/src/platform/plat_common.c \
+		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_input.c \
 		$(ROOT)/src/ui/ui_keyboard.c $(ROOT)/src/ui/ui_field.c \
 		$(ROOT)/src/ui/ui_window.c $(ROOT)/src/ui/ui_scroll.c
 	$(ROOT)/bin/settings_test
@@ -627,6 +631,7 @@ test-picture: bin $(TIFF_LINUX_A)
 		-DPCD_EXAMPLE=\"$(ROOT)/docs/references/formats/example.pcd\" \
 		-o $(ROOT)/bin/picture_test \
 		$(ROOT)/tests/picture_test.c $(ROOT)/src/picture/picload.c \
+		$(ROOT)/src/platform/plat_memory.c \
 		$(ROOT)/src/picture/picmeta.c \
 		$(addprefix $(ROOT)/,$(PIC_CODEC_SRCS)) \
 		$(TIFF_LINUX_A) -lm
@@ -657,6 +662,25 @@ test-progress: bin
 		$(ROOT)/tests/progress_fill_test.c
 	$(ROOT)/bin/progress_fill_test
 
+test-platform: bin
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/platform_backend_test \
+		$(ROOT)/tests/platform_backend_test.c $(ROOT)/src/platform/plat_memory.c \
+		$(ROOT)/src/platform/plat_input.c
+	$(ROOT)/bin/platform_backend_test
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/keyboard_backend_test \
+		$(ROOT)/tests/keyboard_backend_test.c $(ROOT)/src/ui/ui_keyboard.c
+	$(ROOT)/bin/keyboard_backend_test
+
+# Intercept only BIOS/mouse calls; allocator uses real guest DPMI services.
+test-platform-dos: bin
+	mkdir -p $(ROOT)/build/platform-test-objects
+	$(DJGPP_CC) $(CFLAGS) -D__dpmi_int=backend_test_interrupt -c \
+		$(ROOT)/src/platform/plat_input.c -o $(ROOT)/build/platform-test-objects/input.o
+	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/PLATTEST.EXE \
+		$(ROOT)/tests/platform_backend_test.c $(ROOT)/src/platform/plat_memory.c \
+		$(ROOT)/build/platform-test-objects/input.o
+	$(ROOT)/scripts/run-platform-test.sh
+
 test-plat: bin
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/plat_info_test \
 		$(ROOT)/tests/plat_info_test.c \
@@ -669,13 +693,13 @@ clean:
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
 		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test \
-		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test
+		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test
 	rm -f $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE
 	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos \
 		$(ROOT)/build/linux-install $(ROOT)/build/dos-install \
-		$(ROOT)/build/gen $(ROOT)/build/dosbox-run
+		$(ROOT)/build/gen $(ROOT)/build/dosbox-run $(ROOT)/build/platform-test-objects
 
 distclean: clean
 	rm -rf $(ROOT)/third_party/mgrx-1.5.1 $(ROOT)/tools/djgpp

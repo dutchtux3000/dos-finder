@@ -230,6 +230,36 @@ precedence and desktop focus, clipboard/menu availability, same-folder
 numbered copies, cancellation and cut retry, rename retargeting, deleted
 folder closure, drag copy/move, archive commands, and operation policies.
 
+### Memory and input platform interfaces
+
+`src/platform/plat_memory.h` exposes owned byte blocks independently of MGRX,
+picture codecs, and the general platform implementation. `plat_memory.c`
+encapsulates DPMI near-pointer setup, data-segment checks, allocation handles,
+and page release. Blocks of at least 32 KiB prefer independent DPMI storage;
+small blocks and failed direct allocations fall back to malloc. Other hosts
+use malloc. Reallocation preserves existing bytes and leaves the original
+block valid on failed growth; a zero-size reallocation frees it. Picture
+`pic_block_*` functions retain their API as wrappers over `plat_block_*`.
+
+`src/platform/plat_input.h` supplies keyboard-repeat configuration and a
+hardware-repeat capability query, driver cursor hide/show, and cursor
+presentation. `plat_input.c` owns INT 16h repeat encoding and INT 33h driver
+cursor calls on DOS. The UI keeps draft timing and focus policy: normal DOS
+input uses hardware repeat, while the focused Settings test field requests a
+fast hardware stream and filters it using the draft values. Host input uses
+the UI filter throughout. Leaving the test field restores saved timing.
+Driver cursor show reports whether a driver cursor was restored so the UI
+can repaint its custom sprite. Presentation waits 20 ms on DOS and flushes
+with `GrSleep(0)` on X11. No DOS conditionals or DPMI headers remain in
+`src/ui/` or `src/picture/`.
+
+`make test-platform` checks allocation contracts, host input behavior, and
+UI repeat policy for hardware and software backends without graphics.
+`make test-platform-dos` runs a native DJGPP program in an isolated headless
+DOSBox-X guest: BIOS/mouse requests use a mocked interrupt transport, while
+DPMI allocations and free-page measurements use the real guest services.
+The existing `test-plat` remains the path/version/CPU formatting suite.
+
 The process is single-threaded. The main loop lives in `src/app/main.c`:
 
 1. `plat_init()`

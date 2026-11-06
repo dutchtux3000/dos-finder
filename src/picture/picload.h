@@ -28,8 +28,8 @@ void pic_fail_set(const char *text);
 const char *pic_fail_text(void);
 void pic_rgba_free(unsigned char *rgba);
 
-/* Picture bytes. On DOS a large block is its own DPMI allocation, so
- * pic_block_free returns the pages. Smaller blocks use malloc. */
+/* Picture-facing wrappers over platform/plat_memory.h. On DOS large
+ * blocks prefer independent DPMI storage so free returns their pages. */
 void *pic_block_alloc(unsigned long n);
 void *pic_block_realloc(void *p, unsigned long n);
 void pic_block_free(void *p);

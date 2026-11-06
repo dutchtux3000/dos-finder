@@ -39,6 +39,8 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 - `make test-picture` — codecs, compiled `-std=gnu11`, fixture `docs/references/formats/example.pcd`
 - `make test-picture-info` — source metadata cache, archive spill cleanup, Info command, and diagnostics without graphics
 - `make test-damage` — dirty rectangles
+- `make test-platform` — allocation/input backends and UI hardware-repeat/preview policy; no graphics
+- `make test-platform-dos` — native DJGPP block/page-release checks and mocked BIOS/mouse interrupt requests in headless Flatpak `com.dosbox_x.DOSBox-X`; isolated guest under `build/platform-test-*`
 - `make test-plat` — DOS path normalization and limits, DOS version, and CPU label formatting
 - `make test-kbd` — INT 15h hook. Needs the DJGPP tools and Flatpak `io.github.dosbox-staging`. The guest directory is `build/kbd-test` (Flatpak cannot see `/tmp`)
 
@@ -52,6 +54,7 @@ Drive Finder or the UI gallery only when the user asks. Use `make test-*` to che
 
 - `src/app/main.c` is the Finder loop. `src/install/install.c` is `INSTALL.EXE`. `src/uitest/gallery.c` is the UI gallery
 - `src/ui/` is chrome. `src/fs/` is logical DOS paths and mutations. OS calls go through `src/platform/plat_linux.c` and `plat_dos.c`. `src/editor/`, `src/picture/`, and `src/zip/zipio.c` are the editor, the viewer, and the zip boundary
+- `src/platform/plat_memory.c` owns releasable byte blocks behind `plat_memory.h`; picture `pic_block_*` calls are compatibility wrappers. `plat_input.c`/`plat_input.h` own BIOS repeat, hardware driver cursor hide/show, and cursor presentation timing. Keep DOS includes and conditionals out of UI/codec code.
 - `src/app/app.c` coordinates initialization, quit/session saves, and video-mode changes. Selection/navigation is `selection.c`, ordinary file commands are `file_commands.c`, ZIP commands are `archive_commands.c`, file clipboard state is `file_clipboard.c`, menu enablement is `menu_state.c`, and drag/marquee state is `dragdrop.c`. `operation_ui.c` supplies shared filesystem progress/confirmation hooks. Internal interfaces are `selection.h`, `file_clipboard.h`, and `operation_ui.h`; keep module state private.
 - `src/editor/buffer.h` exposes `EditorBuffer` and character-based operations without UI/platform dependencies. `EditorDoc.text` embeds that buffer; document identity and pixel scroll state stay in `editor.h`. Pixel hit testing, content sizing, and caret scrolling live in `src/editor/view.c`/`view.h`.
 - Folder windows store `FolderView *` from `src/app/folder_state.h` in `UiWindow.model`. Filesystem `FolderModel`/`FolderEntry` contain listing data only. Keep selection, sorting, icon layout, and view mode in the application state; picker seeding uses `UiWindow.location`.
@@ -126,4 +129,4 @@ Pulldowns stay open after the click (`src/ui/ui_menu.c`). `UI_TRACK_MENU` is onl
 
 On DOS, Ctrl+0, Ctrl+1, Ctrl+3, and Ctrl+4 arrive through the INT 15h hook in `src/platform/kbdhook.S`. The same hook stores Ctrl+[ and Ctrl+] as scans 0xD0 and 0xD1 (`getkey` 0x01D0 and 0x01D1) so they are not Escape or Alt+]. DOSBox Staging does not call INT 15h AH=4Fh, so those chords insert nothing there; Ctrl+[ and Ctrl+] still arrive as ASCII 27 and 29. `make test-kbd` injects the scans with `__dpmi_int`.
 
-On bare DOS the stub loads `CWSDPMI.EXE` from beside `FINDER.EXE`. DOSBox supplies its own DPMI and skips that file. CWSDPMI r7 pages to `C:\CWSDPMI.SWP` unless it is started as `cwsdpmi -p -sD:\CWSDPMI.SWP` with `-s` last. `plat_mem_remaining` ignores the swap file. DJGPP `free` usually keeps the pages. Picture buffers of 32 KB and up use `pic_block_alloc` so close can return them with `__dpmi_free_memory`.
+On bare DOS the stub loads `CWSDPMI.EXE` from beside `FINDER.EXE`. DOSBox supplies its own DPMI and skips that file. CWSDPMI r7 pages to `C:\CWSDPMI.SWP` unless it is started as `cwsdpmi -p -sD:\CWSDPMI.SWP` with `-s` last. `plat_mem_remaining` ignores the swap file. DJGPP `free` usually keeps the pages. Picture buffers use `pic_block_alloc` wrappers over `plat_block_alloc`; blocks of 32 KB and up prefer separate DPMI allocations so close can return them with `__dpmi_free_memory`, with malloc fallback on allocation failure.

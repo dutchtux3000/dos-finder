@@ -1,10 +1,9 @@
 #include <string.h>
 #include "ui/finderui.h"
 #include "app/prefs.h"
-#ifdef __DJGPP__
-#include <dpmi.h>
-#endif
+#include "platform/plat_input.h"
 
+static int g_repeat_preview;
 static int g_delay = PREFS_KEY_DELAY_DEFAULT;
 static int g_rate = PREFS_KEY_RATE_DEFAULT;
 static int g_blink = 500;
@@ -25,47 +24,6 @@ caret_in_region(int x, int y, int h)
     return h > 0 && x >= g_paint_x && x < g_paint_x + g_paint_w
         && y < g_paint_y + g_paint_h && y + h > g_paint_y;
 }
-#ifdef __DJGPP__
-static int g_bios_test;
-
-static void
-bios_repeat(int delay, int rate)
-{
-    __dpmi_regs r;
-    int i, best;
-    long diff, nearest;
-
-    /* Off requests the fastest rate the BIOS can supply. */
-    if (rate == 0) {
-        rate = 30;
-    }
-    /* BIOS rate = 240 / ((8 + low three bits) * 2^high two bits). */
-    best = 0;
-    nearest = 0x7fffffffL;
-    for (i = 0; i < 32; i++) {
-        diff = 240000L / ((8 + (i & 7)) << (i >> 3)) - rate * 1000L;
-        if (diff < 0) {
-            diff = -diff;
-        }
-        if (diff < nearest) {
-            nearest = diff;
-            best = i;
-        }
-    }
-    memset(&r, 0, sizeof(r));
-    r.x.ax = 0x0305;
-    /* Keep the delay inside the BIOS range before encoding BH. */
-    if (delay < 250) {
-        delay = 250;
-    }
-    if (delay > 1000) {
-        delay = 1000;
-    }
-    r.h.bh = (delay / 250) - 1;
-    r.h.bl = best;
-    __dpmi_int(0x16, &r);
-}
-#endif
 
 static int
 preview_active(void)
@@ -90,13 +48,11 @@ sync_context(void)
         g_context = test;
         g_key = -1;
     }
-#ifdef __DJGPP__
-    if (test != g_bios_test) {
+    if (test != g_repeat_preview) {
         /* The draft field filters the fastest BIOS stream in software. */
-        bios_repeat(test ? 250 : g_delay, test ? 30 : g_rate);
-        g_bios_test = test;
+        plat_keyboard_repeat(test ? 250 : g_delay, test ? 30 : g_rate);
+        g_repeat_preview = test;
     }
-#endif
 }
 
 void
@@ -114,10 +70,8 @@ ui_keyboard_set(int delay, int rate, int blink)
     g_blink = blink;
     g_key = -1;
     ui_keyboard_activity();
-#ifdef __DJGPP__
-    bios_repeat(g_delay, g_rate);
-    g_bios_test = 0;
-#endif
+    plat_keyboard_repeat(g_delay, g_rate);
+    g_repeat_preview = 0;
 }
 
 void
@@ -139,11 +93,9 @@ ui_keyboard_accept(const GrEvent *ev)
     long now;
 
     sync_context();
-#ifdef __DJGPP__
-    if (!g_context) {
+    if (!g_context && plat_keyboard_repeat_is_hardware()) {
         return 1;
     }
-#endif
     delay = g_context ? g_test_delay : g_delay;
     rate = g_context ? g_test_rate : g_rate;
     now = ev->time;
