@@ -1,0 +1,318 @@
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "ui/finderui.h"
+#include "app/app.h"
+#include "app/selection.h"
+#include "app/file_clipboard.h"
+#include "app/menus.h"
+#include "app/operation_ui.h"
+#include "editor/editor.h"
+#include "picture/picture.h"
+#include "platform/plat.h"
+
+/* Link the actual application modules and filesystem. Only UI interaction
+ * and unrelated viewer notifications are replaced; no graphics mode opens. */
+static UiState state;
+static int cancel_io, confirm_answer = 2, refreshes, destroyed, retargets;
+static int errors, alerts;
+static char prompt_name[FS_NAME_N];
+static char last_message[UI_MSG_N];
+
+UiState *ui_get(void) { return &state; }
+void ui_mark_dirty(void) { }
+void ui_invalidate(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
+void ui_invalidate_icon_at(int x, int y) { (void)x; (void)y; }
+void app_inval_folder_entry(FolderView *v, int i) { assert(i >= 0 && i < v->n); }
+void ui_error(const char *s) { errors++; snprintf(last_message, sizeof(last_message), "%s", s); }
+void ui_alert(const char *s) { alerts++; snprintf(last_message, sizeof(last_message), "%s", s); }
+int ui_confirm(const char *s, const char *a, const char *b)
+{ (void)s; (void)a; (void)b; return confirm_answer; }
+int ui_confirm3(const char *s, const char *a, const char *b, const char *c)
+{ (void)s; (void)a; (void)b; (void)c; return 1; }
+int ui_pick_folder(char *out, int n) { (void)out; (void)n; assert(0); return 0; }
+int app_path_is_locked(const char *path) { (void)path; return 0; }
+int app_zip_prepare(const char *path)
+{
+    int encrypted;
+    assert(fs_zip_probe(path, &encrypted) == 0 && !encrypted);
+    return 0;
+}
+int ui_confirm4(const char *s, const char *a, const char *b, const char *c, const char *d)
+{ (void)s; (void)a; (void)b; (void)c; (void)d; return confirm_answer; }
+int ui_prompt_name(const char *s, const char *ok, const char *def,
+                   char *out, int n, const char *dir)
+{
+    (void)s; (void)ok; (void)def; (void)dir;
+    snprintf(out, (size_t)n, "%s", prompt_name);
+    return 1;
+}
+void ui_progress_discover(const char *title, const char *path, unsigned long files, unsigned long dirs)
+{ (void)title; (void)path; (void)files; (void)dirs; }
+void ui_progress_begin(const char *title, unsigned long total) { (void)title; (void)total; }
+void ui_progress_update(const char *src, const char *dest, unsigned long done,
+                        unsigned long total, unsigned long n_done, unsigned long n_total)
+{ (void)src; (void)dest; (void)done; (void)total; (void)n_done; (void)n_total; }
+void ui_progress_end(void) { }
+int ui_progress_cancelled(void) { return cancel_io; }
+void ui_cursor_begin_io(unsigned long n) { (void)n; }
+void ui_cursor_end_io(void) { }
+void app_folder_click_release(int moved) { (void)moved; }
+void ui_window_destroy(int i)
+{
+    assert(state.windows[i].model == NULL);
+    state.windows[i].in_use = 0;
+    destroyed++;
+}
+void app_folder_title(const char *path, char *out, int n) { fs_basename(path, out, n); }
+void picture_retarget(const char *oldp, const char *newp)
+{ assert(oldp[0] && newp[0]); retargets++; }
+int ui_in_rect(int x, int y, int rx, int ry, int w, int h)
+{ return x >= rx && y >= ry && x < rx + w && y < ry + h; }
+void ui_window_content_rect(const UiWindow *w, int *x, int *y, int *width, int *height)
+{ *x = w->x; *y = w->y; *width = w->w; *height = w->h; }
+int ui_window_at(int x, int y)
+{
+    int i;
+    for (i = UI_MAX_WINDOWS - 1; i >= 0; i--) {
+        if (state.windows[i].in_use && ui_in_rect(x, y, state.windows[i].x,
+            state.windows[i].y, state.windows[i].w, state.windows[i].h)) return i;
+    }
+    return -1;
+}
+void
+app_refresh_folders(void)
+{
+    int i;
+    refreshes++;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (state.windows[i].in_use && state.windows[i].kind == UI_WK_FOLDER
+            && state.windows[i].model) folder_state_reload((FolderView *)state.windows[i].model);
+    }
+}
+
+static int
+close_folder(UiWindow *w)
+{
+    folder_state_release((FolderView *)w->model);
+    w->model = NULL;
+    return 1;
+}
+
+static FolderView *
+open_folder(int slot, const char *path, int x)
+{
+    UiWindow *w;
+    FolderView *v;
+
+    v = folder_state_acquire(path);
+    assert(v != NULL && v->data->load_err == 0);
+    w = &state.windows[slot];
+    memset(w, 0, sizeof(*w));
+    w->in_use = 1; w->kind = UI_WK_FOLDER; w->model = v;
+    w->x = x; w->y = 100; w->w = 200; w->h = 200;
+    w->close_query = close_folder;
+    return v;
+}
+
+static void
+select_file(FolderView *v, const char *name)
+{
+    int i;
+    folder_state_clear_sel(v);
+    for (i = 0; i < v->n; i++) {
+        if (strcmp(v->ents[i].file->label, name) == 0) {
+            folder_state_click_sel(v, i, 0, 0);
+            return;
+        }
+    }
+    assert(0);
+}
+
+static void
+write_file(const char *logical)
+{
+    char host[PLAT_PATH_N];
+    FILE *fp;
+    assert(plat_host_path(logical, host, sizeof(host)) == 0);
+    fp = fopen(host, "wb"); assert(fp != NULL);
+    assert(fputs("test\r\n", fp) >= 0);
+    assert(fclose(fp) == 0);
+}
+
+static void
+test_selection(FolderView *src)
+{
+    char *paths[4];
+    int volumes;
+
+    state.active_win = 0;
+    select_file(src, "A.TXT");
+    state.ndesk = 3;
+    strcpy(state.desk[0].path, "C:/DESKTOP/OTHER.TXT");
+    state.desk[0].selected = 1;
+    state.desk[1].volume = 1; state.desk[1].selected = 1;
+    state.desk[2].is_trash = 1; state.desk[2].selected = 1;
+    assert(app_selection_collect(paths, 4) == 1 && strstr(paths[0], "OTHER.TXT"));
+    state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
+    assert(app_selection_collect(paths, 4) == 1 && strcmp(paths[0], "C:/SRC/A.TXT") == 0);
+    state.drag_from = -1;
+    assert(app_selection_collect(paths, 4) == 1 && strstr(paths[0], "OTHER.TXT"));
+    state.tracking = UI_TRACK_NONE;
+    state.active_win = -1;
+    assert(app_selection_front_folder() == NULL && app_selection_desktop_front());
+    assert(app_selection_copyable(&volumes) == 1 && volumes == 1);
+    assert(app_selection_collect(paths, 0) == 0);
+    app_deselect_desktop();
+    assert(app_selection_collect(paths, 4) == 0);
+    state.active_win = 0;
+    assert(app_selection_front_folder() == src);
+}
+
+static void
+test_clipboard(FolderView *src)
+{
+    char duplicate[FS_NAME_N], path[FS_PATH_N];
+
+    state.active_win = 0;
+    select_file(src, "A.TXT");
+    assert(!app_file_can_paste());
+    app_file_copy();
+    assert(app_file_can_paste());
+    state.nmenus = 1;
+    strcpy(state.menus[0].title, "Edit");
+    state.menus[0].nitems = 1;
+    state.menus[0].items[0].command = CMD_PASTE;
+    app_sync_menus();
+    assert(!state.menus[0].items[0].disabled);
+    state.active_win = 2; state.windows[2].in_use = 1; state.windows[2].kind = UI_WK_DOCUMENT;
+    app_sync_menus();
+    assert(!app_file_can_paste() && state.menus[0].items[0].disabled);
+    state.windows[2].in_use = 0; state.active_win = 0;
+    assert(fs_duplicate_candidate("C:/SRC", "A.TXT", 1, duplicate, sizeof(duplicate)) == 0);
+    assert(fs_join(path, sizeof(path), "C:/SRC", duplicate) == 0);
+    app_file_paste();
+    assert(fs_exists(path) && fs_exists("C:/SRC/A.TXT"));
+    state.active_win = 1;
+    app_file_paste();
+    assert(fs_exists("C:/DEST/A.TXT"));
+    state.active_win = 0;
+    select_file(src, "B.TXT");
+    app_file_cut();
+    state.active_win = 1; cancel_io = 1;
+    app_file_paste();
+    assert(app_file_can_paste() && fs_exists("C:/SRC/B.TXT") && !fs_exists("C:/DEST/B.TXT"));
+    assert(strstr(last_message, "cancelled") != NULL);
+    cancel_io = 0;
+    app_file_paste();
+    assert(!app_file_can_paste() && !fs_exists("C:/SRC/B.TXT") && fs_exists("C:/DEST/B.TXT"));
+}
+
+static void
+test_rename_delete(FolderView *src)
+{
+    EditorDoc document;
+    FolderView *child;
+    int before;
+
+    memset(&document, 0, sizeof(document));
+    strcpy(document.path, "C:/SRC/A.TXT"); document.text.dirty = 1;
+    state.windows[2].in_use = 1; state.windows[2].kind = UI_WK_DOCUMENT;
+    state.windows[2].model = &document;
+    state.active_win = 0; select_file(src, "A.TXT");
+    strcpy(prompt_name, "Renamed.TXT");
+    app_rename_sel();
+    assert(!fs_exists("C:/SRC/A.TXT") && fs_exists("C:/SRC/Renamed.TXT"));
+    assert(strcmp(document.path, "C:/SRC/Renamed.TXT") == 0 && retargets == 1);
+    assert(strcmp(state.windows[2].title, "*Renamed.TXT") == 0);
+    state.windows[2].in_use = 0; state.windows[2].model = NULL;
+    child = open_folder(3, "C:/SRC/CHILD", 700);
+    assert(child != NULL);
+    select_file(src, "CHILD");
+    before = destroyed; confirm_answer = 1;
+    app_delete_sel();
+    assert(fs_is_dir("C:/SRC/CHILD") && destroyed == before);
+    confirm_answer = 2;
+    app_delete_sel();
+    assert(!fs_is_dir("C:/SRC/CHILD") && destroyed == before + 1 && !state.windows[3].in_use);
+}
+
+static void
+test_drag(FolderView *src)
+{
+    state.active_win = 0;
+    select_file(src, "Renamed.TXT");
+    state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
+    state.track_wx = 10; state.track_wy = 10; state.drag_moved = 0;
+    app_drag_drop(450, 150, 1);
+    assert(fs_exists("C:/SRC/Renamed.TXT") && fs_exists("C:/DEST/Renamed.TXT"));
+    assert(state.tracking == UI_TRACK_NONE && state.drag_from == -2);
+    select_file(src, "Renamed.TXT");
+    state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
+    state.drag_moved = 0;
+    app_drag_drop(450, 150, 0);
+    assert(!fs_exists("C:/SRC/Renamed.TXT") && fs_exists("C:/DEST/Renamed.TXT"));
+}
+
+static void
+test_archives(FolderView *src)
+{
+    FsHooks hooks;
+
+    write_file("C:/SRC/ZIPME.TXT");
+    app_refresh_folders();
+    state.active_win = 0;
+    select_file(src, "ZIPME.TXT");
+    app_compress_sel();
+    assert(fs_exists("C:/SRC/ZIPME.ZIP") && fs_exists("C:/SRC/ZIPME.TXT"));
+    select_file(src, "ZIPME.ZIP");
+    assert(app_selection_has_zip());
+    app_extract_zips();
+    assert(fs_exists("C:/SRC/ZIPME/ZIPME.TXT"));
+    hooks = app_operation_hooks();
+    confirm_answer = 3;
+    assert(hooks.overwrite(hooks.ctx, "C:/EXISTING.TXT", 1) == FS_OW_YES_ALL);
+    confirm_answer = 4;
+    assert(hooks.overwrite(hooks.ctx, "C:/EXISTING.TXT", 1) == FS_OW_NO_ALL);
+    confirm_answer = 1;
+    assert(hooks.overwrite(hooks.ctx, "C:/EXISTING.TXT", 0) == FS_OW_CANCEL);
+    assert(!app_operation_rename_names(NULL));
+    confirm_answer = 2;
+    assert(app_operation_rename_names(NULL));
+}
+
+int
+main(void)
+{
+    char root[] = "/tmp/finder-app-test-XXXXXX";
+    FolderView *src;
+    char *remove[2];
+    char host[PLAT_PATH_N];
+
+    assert(mkdtemp(root) != NULL && plat_init_ex(root) == 0);
+    assert(fs_refresh_volumes() > 0);
+    assert(fs_mkdir("C:/", "SRC") == 0 && fs_mkdir("C:/", "DEST") == 0);
+    assert(fs_mkdir("C:/SRC", "CHILD") == 0);
+    write_file("C:/SRC/A.TXT"); write_file("C:/SRC/B.TXT");
+    src = open_folder(0, "C:/SRC", 100);
+    open_folder(1, "C:/DEST", 400);
+    test_selection(src);
+    test_clipboard(src);
+    test_rename_delete(src);
+    test_drag(src);
+    test_archives(src);
+    assert(errors == 0 && alerts == 1 && refreshes >= 6);
+    close_folder(&state.windows[0]); close_folder(&state.windows[1]);
+    remove[0] = "C:/SRC"; remove[1] = "C:/DEST";
+    assert(fs_delete(remove, 2, NULL) == 0);
+    assert(plat_host_path("C:/SYSTOOLS", host, sizeof(host)) == 0 && rmdir(host) == 0);
+    assert(plat_host_path("C:/", host, sizeof(host)) == 0 && rmdir(host) == 0);
+    snprintf(host, sizeof(host), "%s/C.VOL", root); assert(unlink(host) == 0);
+    assert(rmdir(root) == 0);
+    plat_shutdown();
+    puts("Application modules: selection routing, clipboard/menu state, duplicate paste, cancelled cut retry, rename, delete, drag copy/move, archives, and operation policies passed");
+    return 0;
+}

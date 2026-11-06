@@ -544,6 +544,20 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ## Architecture
 
+- [x] **Split application orchestration by responsibility.**
+      Reduced `src/app/app.c` to startup, quit/session coordination, and
+      video-mode transitions. Extracted selection/navigation, ordinary
+      file commands, archive commands, file clipboard, menu policy,
+      drag/drop and marquee tracking, and the filesystem-to-UI adapter
+      into focused modules. Kept clipboard and gesture globals private;
+      shared only selection queries, paste availability, and fresh
+      operation hook tables through narrow internal headers. Preserved
+      public command entry points, logging, cancellation, and cleanup.
+      Added `make test-app` with real sandboxed file transfers, duplicate
+      paste, cancelled cut retry, rename retargeting, deleted-folder
+      closure, drag copy/move, archives, and operation policy checks.
+
+
 - [x] **Give the editor buffer an independent interface.**
       `src/editor/buffer.h` exposes `EditorBuffer` and `editor_buffer_*`
       operations for text mutation, wrapping in character columns, line

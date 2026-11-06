@@ -1,0 +1,100 @@
+#include <stdio.h>
+#include <string.h>
+#include "ui/finderui.h"
+#include "app/operation_ui.h"
+
+static int
+hook_pump(void *ctx)
+{
+    (void)ctx;
+    return ui_progress_cancelled();
+}
+
+static void
+hook_discover(void *ctx, const char *title, const char *path,
+              unsigned long nfiles, unsigned long ndirs)
+{
+    (void)ctx;
+    ui_progress_discover(title, path, nfiles, ndirs);
+}
+
+static void
+hook_begin(void *ctx, const char *title, unsigned long total)
+{
+    (void)ctx;
+    ui_progress_begin(title, total);
+}
+
+static void
+hook_update(void *ctx, const char *src, const char *dest, unsigned long done,
+            unsigned long total, unsigned long n_done, unsigned long n_total)
+{
+    (void)ctx;
+    ui_progress_update(src, dest, done, total, n_done, n_total);
+}
+
+static void
+hook_end(void *ctx)
+{
+    (void)ctx;
+    ui_progress_end();
+}
+
+static void
+hook_blocking(void *ctx, int phase, unsigned long nbytes)
+{
+    (void)ctx;
+    if (phase) {
+        ui_cursor_begin_io(nbytes);
+    } else {
+        ui_cursor_end_io();
+    }
+}
+
+static int
+hook_overwrite(void *ctx, const char *name, int many)
+{
+    char msg[200], base[FS_PATH_N];
+    int r;
+    (void)ctx;
+    fs_basename(name, base, (int)sizeof(base));
+    snprintf(msg, sizeof(msg), "An item named \"%s\" already exists. Replace it?", base);
+    if (!many) {
+        return ui_confirm(msg, "Cancel", "OK") == 2 ? FS_OW_REPLACE : FS_OW_CANCEL;
+    }
+    r = ui_confirm4(msg, "Cancel", "No to all", "Yes to all", "OK");
+    if (r == 2) {
+        return FS_OW_REPLACE;
+    }
+    if (r == 3) {
+        return FS_OW_YES_ALL;
+    }
+    if (r == 4) {
+        return FS_OW_NO_ALL;
+    }
+    return FS_OW_CANCEL;
+}
+
+FsHooks
+app_operation_hooks(void)
+{
+    FsHooks h;
+    memset(&h, 0, sizeof(h));
+    h.pump = hook_pump;
+    h.discover = hook_discover;
+    h.begin = hook_begin;
+    h.update = hook_update;
+    h.end = hook_end;
+    h.overwrite = hook_overwrite;
+    h.blocking = hook_blocking;
+    return h;
+}
+
+int
+app_operation_rename_names(void *ctx)
+{
+    (void)ctx;
+    return ui_confirm("Some filenames are too long or cannot be used on this disk. "
+                      "They will be renamed during extraction. "
+                      "Do you want to continue?", "Cancel", "Extract") == 2;
+}

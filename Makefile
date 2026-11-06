@@ -117,6 +117,13 @@ APP_SRCS := \
 	src/app/saver.c \
 	src/app/video.c \
 	src/app/app.c \
+	src/app/operation_ui.c \
+	src/app/selection.c \
+	src/app/file_commands.c \
+	src/app/archive_commands.c \
+	src/app/file_clipboard.c \
+	src/app/menu_state.c \
+	src/app/dragdrop.c \
 	src/app/menus.c \
 	src/app/desktop.c \
 	src/app/folder_view.c \
@@ -279,7 +286,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-editor-view test-picture test-picture-info test-damage test-zip test-zip-lfn test-kbd test-settings \
-        test-plat test-progress test-menu test-ui-handlers test-folder-state test-calc test-session \
+        test-plat test-progress test-menu test-ui-handlers test-folder-state test-app test-calc test-session \
         fix-icons \
         install install-dos \
         clean distclean
@@ -538,6 +545,16 @@ test-zip: bin $(ZIP_LINUX_OBJS)
 		$(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/zip_test
 
+test-app: bin $(ZIP_LINUX_OBJS)
+	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o $(ROOT)/bin/app_commands_test \
+		$(ROOT)/tests/app_commands_test.c $(ROOT)/src/app/selection.c \
+		$(ROOT)/src/app/file_commands.c $(ROOT)/src/app/archive_commands.c $(ROOT)/src/app/file_clipboard.c \
+		$(ROOT)/src/app/dragdrop.c $(ROOT)/src/app/menu_state.c \
+		$(ROOT)/src/app/operation_ui.c $(ROOT)/src/app/folder_state.c \
+		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
+	$(ROOT)/bin/app_commands_test
+
 test-folder-state: bin $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/folder_state_test \
 		$(ROOT)/tests/folder_state_test.c $(ROOT)/src/app/folder_state.c \
@@ -652,7 +669,7 @@ clean:
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
 		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test \
-		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test
+		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test
 	rm -f $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE

@@ -201,6 +201,35 @@ Layers, top to bottom:
 | Platform | `src/platform/` | DJGPP libc / POSIX, DPMI, X11 extras |
 | MGRX | `third_party/mgrx-1.5.1` | VGA / X11 |
 
+### Application module boundaries
+
+`app.c` coordinates startup handler registration, quit/session save ordering,
+and video-mode transitions. Other application responsibilities are separate:
+
+| Module | Owns |
+| --- | --- |
+| `selection.c` | Active-folder/desktop selection queries, selection changes, keyboard navigation |
+| `file_commands.c` | Open, New Folder, Duplicate, Rename, Delete, Copy/Move To, and Get Info dispatch |
+| `archive_commands.c` | Compress/Extract command orchestration and writable destination prompts |
+| `file_clipboard.c` | Private file Cut/Copy/Paste paths and cut/copy state |
+| `menu_state.c` | View choices, checked menu items, and command availability |
+| `dragdrop.c` | Drop targeting, copy/move policy, and private drag/marquee rectangles |
+| `operation_ui.c` | Filesystem progress/cancellation, I/O cursors, overwrite and extraction-name confirmations |
+
+Existing public command entry points remain in `app.h`. The internal
+`selection.h` exposes selection queries and path collection; collected paths
+remain valid until the next collect call. `file_clipboard.h` exposes only
+paste availability to menu policy, keeping clipboard storage private.
+`operation_ui.h` supplies a fresh `FsHooks` table per operation. Modules do
+not share clipboard or gesture globals. Filesystem operations retain their
+existing logging, cancellation, and cleanup behavior.
+
+`make test-app` links these modules separately and exercises them against a
+fresh temporary filesystem sandbox without graphics. It covers selection
+precedence and desktop focus, clipboard/menu availability, same-folder
+numbered copies, cancellation and cut retry, rename retargeting, deleted
+folder closure, drag copy/move, archive commands, and operation policies.
+
 The process is single-threaded. The main loop lives in `src/app/main.c`:
 
 1. `plat_init()`
@@ -304,8 +333,15 @@ dos-finder/
 │   ├── app/
 │   │   ├── types.h                   # FINDER_TRUE/FINDER_FALSE, u8/u16/u32, FINDER_VERSION
 │   │   ├── main.c                    # entry, mode set, event loop, shutdown
-│   │   ├── app.h / app.c             # AppState: front window, mouse tracking, quit flag
-│   │   ├── menus.c                   # command table + enablement
+│   │   ├── app.h / app.c             # public commands, startup, quit, video transitions
+│   │   ├── selection.c / selection.h # selection queries and keyboard navigation
+│   │   ├── file_commands.c           # ordinary file commands and path retargeting
+│   │   ├── archive_commands.c        # Compress / Extract command orchestration
+│   │   ├── file_clipboard.c / .h     # private file Cut / Copy / Paste state
+│   │   ├── menu_state.c              # menu checkmarks and availability
+│   │   ├── dragdrop.c                # drop targeting and drag/marquee state
+│   │   ├── operation_ui.c / .h       # shared filesystem-to-UI hook adapter
+│   │   ├── menus.c                   # command table, shortcuts, dispatch
 │   │   ├── desktop.c                 # desktop icon layout, icon hit-test, open-on-double-click
 │   │   └── about.c                   # About DOS Finder dialog
 │   ├── ui/
