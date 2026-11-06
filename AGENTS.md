@@ -32,7 +32,8 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 - `make test-install` — hard-disk copy rules, no graphics
 - `make test-folder-state` — graphics-free folder selection, sort/layout isolation, long names, reloads, and lifetime
 - `make test-ui-handlers` — headless toolkit link and event routing, without Finder/editor stubs
-- `make test-editor` — wrap, caret, word motion (`src/editor/buffer.c` only)
+- `make test-editor` — buffer mutation, wrap, caret, word motion, and limits; no MGRX headers or library
+- `make test-editor-view` — headless pixel hit testing, wrap resize, content size, caret reveal, and scroll clamping
 - `make test-settings` — settings geometry/focus, keyboard timing, INI round trips, and test field
 - `make test-picture` — codecs, compiled `-std=gnu11`, fixture `docs/references/formats/example.pcd`
 - `make test-picture-info` — source metadata cache, archive spill cleanup, Info command, and diagnostics without graphics
@@ -50,6 +51,7 @@ Drive Finder or the UI gallery only when the user asks. Use `make test-*` to che
 
 - `src/app/main.c` is the Finder loop. `src/install/install.c` is `INSTALL.EXE`. `src/uitest/gallery.c` is the UI gallery
 - `src/ui/` is chrome. `src/fs/` is logical DOS paths and mutations. OS calls go through `src/platform/plat_linux.c` and `plat_dos.c`. `src/editor/`, `src/picture/`, and `src/zip/zipio.c` are the editor, the viewer, and the zip boundary
+- `src/editor/buffer.h` exposes `EditorBuffer` and character-based operations without UI/platform dependencies. `EditorDoc.text` embeds that buffer; document identity and pixel scroll state stay in `editor.h`. Pixel hit testing, content sizing, and caret scrolling live in `src/editor/view.c`/`view.h`.
 - Folder windows store `FolderView *` from `src/app/folder_state.h` in `UiWindow.model`. Filesystem `FolderModel`/`FolderEntry` contain listing data only. Keep selection, sorting, icon layout, and view mode in the application state; picker seeding uses `UiWindow.location`.
 - Finder and the gallery share objects in `build/linux` and `build/dos`. The installer is a second compile into `build/linux-install` and `build/dos-install` with `-DFINDER_INSTALL`
 - The gallery does not compile `app.c`, `menus.c`, `desktop.c`, `info.c`, `prefs.c`, `settings.c`, `editor/`, or `picture/`. Finder, the gallery, and the installer register optional `UiHandlers` after `ui_init`. Keep application policy behind those callbacks and document input in `UiWindow.event_content`; do not add direct calls from `src/ui/` into Finder or editor code.

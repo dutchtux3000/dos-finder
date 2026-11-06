@@ -130,6 +130,7 @@ APP_SRCS := \
 	src/app/boot.c \
 	src/editor/editor.c \
 	src/editor/buffer.c \
+	src/editor/view.c \
 	src/editor/fileio.c \
 	src/picture/picture.c \
 	src/picture/picload.c \
@@ -277,7 +278,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
-        test-install test-editor test-picture test-picture-info test-damage test-zip test-zip-lfn test-kbd test-settings \
+        test-install test-editor test-editor-view test-picture test-picture-info test-damage test-zip test-zip-lfn test-kbd test-settings \
         test-plat test-progress test-menu test-ui-handlers test-folder-state test-calc test-session \
         fix-icons \
         install install-dos \
@@ -544,9 +545,14 @@ test-folder-state: bin $(ZIP_LINUX_OBJS)
 	$(ROOT)/bin/folder_state_test
 
 test-editor: bin
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_wrap_test \
+	$(CC) $(filter-out -I$(MGRX)/include,$(CFLAGS)) -o $(ROOT)/bin/editor_wrap_test \
 		$(ROOT)/tests/editor_wrap_test.c $(ROOT)/src/editor/buffer.c
 	$(ROOT)/bin/editor_wrap_test
+
+test-editor-view: bin
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_view_test \
+		$(ROOT)/tests/editor_view_test.c $(ROOT)/src/editor/view.c $(ROOT)/src/editor/buffer.c
+	$(ROOT)/bin/editor_view_test
 
 test-session: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
@@ -643,7 +649,7 @@ test-plat: bin
 
 clean:
 	rm -f $(ROOT)/bin/finder-linux \
-		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
+		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
 		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test

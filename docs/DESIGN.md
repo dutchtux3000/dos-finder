@@ -331,7 +331,8 @@ dos-finder/
 │   ├── editor/
 │   │   ├── editor.h
 │   │   ├── editor.c                  # document window, caret, selection, wrap-off layout
-│   │   ├── buffer.c                  # gap buffer or line-index buffer, dirty flag
+│   │   ├── buffer.c / buffer.h       # independent text, caret, and line indexes
+│   │   ├── view.c / view.h           # pixel geometry, content size, scrolling
 │   │   └── fileio.c                  # load/save, CRLF, binary sniff, size cap
 │   ├── platform/
 │   │   ├── plat.h                    # volumes, attrs, mkdir, pathcasecmp, sandbox, mem, beep
@@ -1259,22 +1260,35 @@ Always one OK button (Alert). Do not dump raw `strerror` as the only copy; it ca
 
 In-process. One `EditorDoc` per document window. Default window **440×280** outer. Content width is `440 − 2×UI_FRAME − UI_SCROLL_W = 422` px = **52** columns of `PC8x14`. `WELCOME.TXT` is hard-wrapped to ≤52 columns so the h-scrollbar stays idle (white track, no thumb).
 
+`src/editor/buffer.h` defines the independent `EditorBuffer`: owned text and
+visual-row index arrays, byte length/capacity and limits, caret/selection,
+dirty/read-only flags, and wrapping specified in character columns. Its
+`editor_buffer_*` operations mutate text, rebuild row indexes, move by word,
+and map character rows/columns to byte offsets. The buffer has no dependency
+on MGRX, UI windows, platform code, filenames, or pixel dimensions.
+
+`EditorDoc` embeds that state while retaining document identity and view state:
+
 ```c
-#define ED_MAX_BYTES  (512u * 1024u)
 typedef struct {
     char path[260];
     char title[UI_TITLE_N];
-    char *buf;               /* malloc, NUL-terminated for convenience */
-    unsigned len;
-    unsigned cap;
-    unsigned caret;          /* byte index */
-    unsigned sel_a, sel_b;   /* equal = no selection */
-    int dirty;
-    int readonly;
-    int wrap;                /* v1 always 0 */
+    EditorBuffer text;
     int scroll_x, scroll_y;  /* pixels */
+    int untitled;
 } EditorDoc;
 ```
+
+`src/editor/view.c` converts mouse pixels to buffer character coordinates,
+computes content dimensions and wrap columns from the window size, clamps
+scroll offsets, and scrolls to reveal the caret. `view.h` owns the shared
+8-by-14 character metrics. Drawing, input commands, document lifetime, and
+clipboard integration remain in `editor.c`; file I/O stays in `fileio.c`.
+
+`make test-editor` compiles and runs the buffer alone without MGRX headers or
+libraries. `make test-editor-view` separately checks pixel hit testing,
+wrapped-row affinity, resize-driven wrapping, content sizing, caret reveal,
+and scroll clamping with a headless content-rectangle fixture.
 
 ### Load / save
 

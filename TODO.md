@@ -544,6 +544,20 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ## Architecture
 
+- [x] **Give the editor buffer an independent interface.**
+      `src/editor/buffer.h` exposes `EditorBuffer` and `editor_buffer_*`
+      operations for text mutation, wrapping in character columns, line
+      indexing, caret/selection, and word motion without MGRX, UI, or
+      platform dependencies. `EditorDoc.text` embeds the buffer while
+      paths, titles, and pixel scroll state stay with the document/view.
+      Moved mouse pixel conversion, content sizing, and caret scrolling
+      into `src/editor/view.c`/`view.h`; removed duplicated private
+      declarations. Updated editor I/O, dirty/read-only consumers, and
+      session tests. `make test-editor` now builds without MGRX headers;
+      `make test-editor-view` covers hit testing, wrap resizing, content
+      dimensions, caret reveal, and scroll clamping headlessly.
+
+
 - [x] **Separate filesystem listings from folder view state.**
       `FolderEntry` and `FolderModel` hold filesystem data only.
       Graphics-free `src/app/folder_state.c` owns per-view selection,

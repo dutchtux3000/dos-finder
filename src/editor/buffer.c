@@ -1,29 +1,15 @@
 #include <stdlib.h>
 #include <string.h>
-#include "editor/editor.h"
-
-#define ED_CHW 8
-#define ED_CHH 14
-
-void editor_rebuild_lines(EditorDoc *d);
-int  editor_grow(EditorDoc *d, unsigned need);
-void editor_delete_range(EditorDoc *d, unsigned a, unsigned b);
-int  editor_insert(EditorDoc *d, const char *s, unsigned n);
-unsigned editor_index_from_xy(EditorDoc *d, UiWindow *w, int mx, int my);
-void editor_caret_xy(EditorDoc *d, int *col, int *row);
-void editor_scroll_to_caret(EditorDoc *d, UiWindow *w);
-void editor_update_content_size(EditorDoc *d, UiWindow *w);
-unsigned editor_sel_lo(const EditorDoc *d);
-unsigned editor_sel_hi(const EditorDoc *d);
+#include "editor/buffer.h"
 
 unsigned
-editor_sel_lo(const EditorDoc *d)
+editor_buffer_sel_lo(const EditorBuffer *d)
 {
     return d->sel_a < d->sel_b ? d->sel_a : d->sel_b;
 }
 
 unsigned
-editor_sel_hi(const EditorDoc *d)
+editor_buffer_sel_hi(const EditorBuffer *d)
 {
     return d->sel_a < d->sel_b ? d->sel_b : d->sel_a;
 }
@@ -36,7 +22,7 @@ is_word_byte(unsigned char c)
 }
 
 unsigned
-editor_word_next(const EditorDoc *d, unsigned at)
+editor_buffer_word_next(const EditorBuffer *d, unsigned at)
 {
     if (d == NULL || d->buf == NULL) {
         return 0;
@@ -56,7 +42,7 @@ editor_word_next(const EditorDoc *d, unsigned at)
 }
 
 unsigned
-editor_word_prev(const EditorDoc *d, unsigned at)
+editor_buffer_word_prev(const EditorBuffer *d, unsigned at)
 {
     if (d == NULL || d->buf == NULL || at == 0) {
         return 0;
@@ -75,14 +61,14 @@ editor_word_prev(const EditorDoc *d, unsigned at)
 }
 
 static int
-row_nl(const EditorDoc *d, unsigned start, unsigned end)
+row_nl(const EditorBuffer *d, unsigned start, unsigned end)
 {
     return end > start && end <= d->len && d->buf[end - 1] == '\n';
 }
 
 /* Highest index that can be written, inclusive. */
 static int
-ensure_lines(EditorDoc *d, int last_index)
+ensure_lines(EditorBuffer *d, int last_index)
 {
     unsigned *p;
     int cap;
@@ -113,7 +99,7 @@ ensure_lines(EditorDoc *d, int last_index)
  * A newline is included. A soft break prefers the last space or tab
  * that fits; a word longer than the width is cut. */
 static unsigned
-visual_end(const EditorDoc *d, unsigned start)
+visual_end(const EditorBuffer *d, unsigned start)
 {
     unsigned i, limit, brk, cols;
 
@@ -159,7 +145,7 @@ visual_end(const EditorDoc *d, unsigned start)
 }
 
 void
-editor_rebuild_lines(EditorDoc *d)
+editor_buffer_rebuild_lines(EditorBuffer *d)
 {
     unsigned i, next;
     int phys;
@@ -209,7 +195,7 @@ editor_rebuild_lines(EditorDoc *d)
 }
 
 int
-editor_grow(EditorDoc *d, unsigned need)
+editor_buffer_grow(EditorBuffer *d, unsigned need)
 {
     unsigned ncap;
     char *nb;
@@ -243,7 +229,7 @@ editor_grow(EditorDoc *d, unsigned need)
 }
 
 void
-editor_delete_range(EditorDoc *d, unsigned a, unsigned b)
+editor_buffer_delete_range(EditorBuffer *d, unsigned a, unsigned b)
 {
     unsigned n;
     if (b > d->len) {
@@ -260,20 +246,20 @@ editor_delete_range(EditorDoc *d, unsigned a, unsigned b)
     d->sel_a = d->sel_b = a;
     d->caret_end = 0;
     d->dirty = 1;
-    editor_rebuild_lines(d);
+    editor_buffer_rebuild_lines(d);
 }
 
 int
-editor_insert(EditorDoc *d, const char *s, unsigned n)
+editor_buffer_insert(EditorBuffer *d, const char *s, unsigned n)
 {
     unsigned a, b, i, nl;
     if (d->readonly || s == NULL || n == 0) {
         return 0;
     }
-    a = editor_sel_lo(d);
-    b = editor_sel_hi(d);
+    a = editor_buffer_sel_lo(d);
+    b = editor_buffer_sel_hi(d);
     if (b > a) {
-        editor_delete_range(d, a, b);
+        editor_buffer_delete_range(d, a, b);
     }
     nl = 0;
     for (i = 0; i < n; i++) {
@@ -284,7 +270,7 @@ editor_insert(EditorDoc *d, const char *s, unsigned n)
     if (d->nphys + (int)nl > ED_MAX_LINES) {
         return 0;
     }
-    if (!editor_grow(d, d->len + n + 1u)) {
+    if (!editor_buffer_grow(d, d->len + n + 1u)) {
         return 0;
     }
     memmove(d->buf + d->caret + n, d->buf + d->caret, (size_t)(d->len - d->caret));
@@ -295,12 +281,12 @@ editor_insert(EditorDoc *d, const char *s, unsigned n)
     d->sel_a = d->sel_b = d->caret;
     d->caret_end = 0;
     d->dirty = 1;
-    editor_rebuild_lines(d);
+    editor_buffer_rebuild_lines(d);
     return 1;
 }
 
 void
-editor_caret_xy(EditorDoc *d, int *col, int *row)
+editor_buffer_caret_position(const EditorBuffer *d, int *col, int *row)
 {
     int r;
     unsigned start, end;
@@ -353,13 +339,9 @@ editor_caret_xy(EditorDoc *d, int *col, int *row)
 }
 
 unsigned
-editor_index_from_xy(EditorDoc *d, UiWindow *w, int mx, int my)
+editor_buffer_index_at(EditorBuffer *d, int col, int row)
 {
-    int cx, cy, cw, ch, col, row;
     unsigned start, end, linelen;
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    col = (mx - cx + d->scroll_x) / ED_CHW;
-    row = (my - cy + d->scroll_y) / ED_CHH;
     if (col < 0) {
         col = 0;
     }
@@ -389,111 +371,4 @@ editor_index_from_xy(EditorDoc *d, UiWindow *w, int mx, int my)
         d->caret_end = 1;
     }
     return start + (unsigned)col;
-}
-
-void
-editor_update_content_size(EditorDoc *d, UiWindow *w)
-{
-    int r, maxc, linelen, cols, cx, cy, cw, ch, maxs;
-    unsigned start, end;
-
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    cols = 0;
-    if (d->wrap) {
-        cols = (cw - 1) / ED_CHW;
-        if (cols < 1) {
-            cols = 1;
-        }
-    }
-    if (cols != d->wrap_cols) {
-        d->wrap_cols = cols;
-        editor_rebuild_lines(d);
-    }
-    if (d->wrap) {
-        w->content_w = d->wrap_cols * ED_CHW;
-        if (w->content_w < 8) {
-            w->content_w = 8;
-        }
-        d->scroll_x = 0;
-        w->scroll_x = 0;
-    } else {
-        maxc = 1;
-        for (r = 0; r < d->nlines; r++) {
-            start = d->lines[r];
-            end = (r + 1 < d->nlines) ? d->lines[r + 1] : d->len;
-            linelen = (int)(end - start);
-            if (row_nl(d, start, end)) {
-                linelen--;
-            }
-            if (linelen > maxc) {
-                maxc = linelen;
-            }
-        }
-        w->content_w = maxc * ED_CHW + 8;
-    }
-    if (w->content_w < 8) {
-        w->content_w = 8;
-    }
-    w->content_h = d->nlines * ED_CHH + 8;
-    if (w->content_h < ED_CHH) {
-        w->content_h = ED_CHH;
-    }
-    maxs = w->content_h - ch;
-    if (maxs < 0) {
-        maxs = 0;
-    }
-    if (w->scroll_y > maxs) {
-        w->scroll_y = maxs;
-    }
-    if (w->scroll_y < 0) {
-        w->scroll_y = 0;
-    }
-    d->scroll_y = w->scroll_y;
-    if (!d->wrap) {
-        maxs = w->content_w - cw;
-        if (maxs < 0) {
-            maxs = 0;
-        }
-        if (w->scroll_x > maxs) {
-            w->scroll_x = maxs;
-        }
-        if (w->scroll_x < 0) {
-            w->scroll_x = 0;
-        }
-        d->scroll_x = w->scroll_x;
-    }
-}
-
-void
-editor_scroll_to_caret(EditorDoc *d, UiWindow *w)
-{
-    int col, row, cx, cy, cw, ch, x, y;
-    editor_caret_xy(d, &col, &row);
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    x = col * ED_CHW;
-    y = row * ED_CHH;
-    if (d->wrap) {
-        d->scroll_x = 0;
-    } else {
-        if (x < d->scroll_x) {
-            d->scroll_x = x;
-        }
-        if (x + ED_CHW > d->scroll_x + cw) {
-            d->scroll_x = x + ED_CHW - cw;
-        }
-        if (d->scroll_x < 0) {
-            d->scroll_x = 0;
-        }
-    }
-    if (y < d->scroll_y) {
-        d->scroll_y = y;
-    }
-    if (y + ED_CHH > d->scroll_y + ch) {
-        d->scroll_y = y + ED_CHH - ch;
-    }
-    if (d->scroll_y < 0) {
-        d->scroll_y = 0;
-    }
-    w->scroll_x = d->scroll_x;
-    w->scroll_y = d->scroll_y;
 }

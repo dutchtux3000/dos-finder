@@ -2,12 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "editor/editor.h"
-
-void editor_rebuild_lines(EditorDoc *d);
-int editor_insert(EditorDoc *d, const char *s, unsigned n);
-void editor_caret_xy(EditorDoc *d, int *col, int *row);
-unsigned editor_index_from_xy(EditorDoc *d, UiWindow *w, int mx, int my);
+#include "editor/buffer.h"
 
 static int g_fail;
 
@@ -20,23 +15,13 @@ expect_int(const char *name, int got, int want)
     }
 }
 
-void
-ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch)
-{
-    (void)w;
-    *cx = 0;
-    *cy = 0;
-    *cw = 80;
-    *ch = 100;
-}
-
-static EditorDoc *
+static EditorBuffer *
 make_doc(const char *s, int wrap, int cols)
 {
-    EditorDoc *d;
+    EditorBuffer *d;
     unsigned n;
 
-    d = (EditorDoc *)calloc(1, sizeof(*d));
+    d = (EditorBuffer *)calloc(1, sizeof(*d));
     if (d == NULL) {
         fprintf(stderr, "out of memory\n");
         exit(1);
@@ -53,12 +38,12 @@ make_doc(const char *s, int wrap, int cols)
     d->max_cap = 100000u;
     d->wrap = wrap;
     d->wrap_cols = cols;
-    editor_rebuild_lines(d);
+    editor_buffer_rebuild_lines(d);
     return d;
 }
 
 static void
-free_doc(EditorDoc *d)
+free_doc(EditorBuffer *d)
 {
     free(d->buf);
     free(d->lines);
@@ -66,7 +51,7 @@ free_doc(EditorDoc *d)
 }
 
 static void
-expect_rows(const char *name, EditorDoc *d, const unsigned *rows, int n)
+expect_rows(const char *name, EditorBuffer *d, const unsigned *rows, int n)
 {
     int i;
     char label[64];
@@ -81,7 +66,7 @@ expect_rows(const char *name, EditorDoc *d, const unsigned *rows, int n)
 static void
 test_rows(void)
 {
-    EditorDoc *d;
+    EditorBuffer *d;
     unsigned rows[4];
     int col, row;
 
@@ -97,11 +82,11 @@ test_rows(void)
     expect_rows("trailing nl", d, rows, 2);
     expect_int("trailing nphys", d->nphys, 2);
     d->caret = 5;
-    editor_caret_xy(d, &col, &row);
+    editor_buffer_caret_position(d, &col, &row);
     expect_int("nl col", col, 5);
     expect_int("nl row", row, 0);
     d->caret = 6;
-    editor_caret_xy(d, &col, &row);
+    editor_buffer_caret_position(d, &col, &row);
     expect_int("after nl col", col, 0);
     expect_int("after nl row", row, 1);
     free_doc(d);
@@ -125,16 +110,16 @@ test_rows(void)
     expect_int("wrap nphys", d->nphys, 1);
     d->caret = 6;
     d->caret_end = 0;
-    editor_caret_xy(d, &col, &row);
+    editor_buffer_caret_position(d, &col, &row);
     expect_int("boundary next col", col, 0);
     expect_int("boundary next row", row, 1);
     d->caret_end = 1;
-    editor_caret_xy(d, &col, &row);
+    editor_buffer_caret_position(d, &col, &row);
     expect_int("boundary end col", col, 6);
     expect_int("boundary end row", row, 0);
     d->caret = 11;
     d->caret_end = 0;
-    editor_caret_xy(d, &col, &row);
+    editor_buffer_caret_position(d, &col, &row);
     expect_int("eof col", col, 5);
     expect_int("eof row", row, 1);
     free_doc(d);
@@ -168,45 +153,43 @@ test_rows(void)
 static void
 test_words(void)
 {
-    EditorDoc *d;
+    EditorBuffer *d;
 
     d = make_doc("hello world", 0, 0);
-    expect_int("next start", (int)editor_word_next(d, 0), 6);
-    expect_int("next mid", (int)editor_word_next(d, 2), 6);
-    expect_int("next second", (int)editor_word_next(d, 6), 11);
-    expect_int("next eof", (int)editor_word_next(d, 11), 11);
-    expect_int("prev eof", (int)editor_word_prev(d, 11), 6);
-    expect_int("prev second", (int)editor_word_prev(d, 6), 0);
-    expect_int("prev mid", (int)editor_word_prev(d, 3), 0);
-    expect_int("prev zero", (int)editor_word_prev(d, 0), 0);
+    expect_int("next start", (int)editor_buffer_word_next(d, 0), 6);
+    expect_int("next mid", (int)editor_buffer_word_next(d, 2), 6);
+    expect_int("next second", (int)editor_buffer_word_next(d, 6), 11);
+    expect_int("next eof", (int)editor_buffer_word_next(d, 11), 11);
+    expect_int("prev eof", (int)editor_buffer_word_prev(d, 11), 6);
+    expect_int("prev second", (int)editor_buffer_word_prev(d, 6), 0);
+    expect_int("prev mid", (int)editor_buffer_word_prev(d, 3), 0);
+    expect_int("prev zero", (int)editor_buffer_word_prev(d, 0), 0);
     free_doc(d);
 
     d = make_doc("hello,world", 0, 0);
-    expect_int("next punct", (int)editor_word_next(d, 0), 6);
-    expect_int("prev punct", (int)editor_word_prev(d, 6), 0);
+    expect_int("next punct", (int)editor_buffer_word_next(d, 0), 6);
+    expect_int("prev punct", (int)editor_buffer_word_prev(d, 6), 0);
     free_doc(d);
 
     d = make_doc("  hello", 0, 0);
-    expect_int("next lead space", (int)editor_word_next(d, 0), 2);
-    expect_int("prev from word", (int)editor_word_prev(d, 4), 2);
-    expect_int("prev from end", (int)editor_word_prev(d, 7), 2);
+    expect_int("next lead space", (int)editor_buffer_word_next(d, 0), 2);
+    expect_int("prev from word", (int)editor_buffer_word_prev(d, 4), 2);
+    expect_int("prev from end", (int)editor_buffer_word_prev(d, 7), 2);
     free_doc(d);
 }
 
 static void
-test_insert_and_click(void)
+test_insert_and_index(void)
 {
-    EditorDoc *d;
-    UiWindow w;
+    EditorBuffer *d;
     int col, row;
     unsigned idx;
 
-    memset(&w, 0, sizeof(w));
     d = make_doc("hello world", 1, 5);
     d->caret = 0;
     d->sel_a = 0;
     d->sel_b = 0;
-    expect_int("insert nl", editor_insert(d, "\n", 1), 1);
+    expect_int("insert nl", editor_buffer_insert(d, "\n", 1), 1);
     expect_int("insert nphys", d->nphys, 2);
     expect_int("insert caret", (int)d->caret, 1);
     expect_int("insert row1", (int)d->lines[1], 1);
@@ -217,23 +200,54 @@ test_insert_and_click(void)
     d->caret = 0;
     d->sel_a = 0;
     d->sel_b = 0;
-    expect_int("line cap", editor_insert(d, "\n", 1), 0);
+    expect_int("line cap", editor_buffer_insert(d, "\n", 1), 0);
     expect_int("line cap len", (int)d->len, 5);
     free_doc(d);
 
     d = make_doc("hello world", 1, 6);
-    d->scroll_x = 0;
-    d->scroll_y = 0;
-    idx = editor_index_from_xy(d, &w, 6 * 8, 0);
+    idx = editor_buffer_index_at(d, 6, 0);
     expect_int("click end idx", (int)idx, 6);
     expect_int("click end affinity", d->caret_end, 1);
-    idx = editor_index_from_xy(d, &w, 0, 14);
+    idx = editor_buffer_index_at(d, 0, 1);
     expect_int("click next idx", (int)idx, 6);
     expect_int("click next affinity", d->caret_end, 0);
     d->caret = idx;
-    editor_caret_xy(d, &col, &row);
+    editor_buffer_caret_position(d, &col, &row);
     expect_int("click next col", col, 0);
     expect_int("click next row", row, 1);
+    free_doc(d);
+}
+
+static void
+test_mutations(void)
+{
+    EditorBuffer *d;
+
+    d = make_doc("ab\ncd", 0, 0);
+    d->sel_a = 4;
+    d->sel_b = 1;
+    expect_int("replace selection", editor_buffer_insert(d, "XY", 2), 1);
+    expect_int("replace bytes", strcmp(d->buf, "aXYd"), 0);
+    expect_int("replace caret", (int)d->caret, 3);
+    expect_int("replace selection collapsed", (int)d->sel_a, (int)d->sel_b);
+    expect_int("replace physical lines", d->nphys, 1);
+    expect_int("replace dirty", d->dirty, 1);
+    d->readonly = 1;
+    expect_int("read-only insert", editor_buffer_insert(d, "!", 1), 0);
+    expect_int("read-only unchanged", strcmp(d->buf, "aXYd"), 0);
+    d->readonly = 0;
+    editor_buffer_delete_range(d, 1, 999);
+    expect_int("delete clamps end", strcmp(d->buf, "a"), 0);
+    expect_int("delete caret", (int)d->caret, 1);
+    expect_int("delete rows", d->nlines, 1);
+    free_doc(d);
+    d = make_doc("a", 0, 0);
+    d->caret = d->sel_a = d->sel_b = 1;
+    d->max_cap = d->cap;
+    expect_int("capacity limit", editor_buffer_insert(d, "0123456789", 10), 0);
+    expect_int("capacity unchanged", strcmp(d->buf, "a"), 0);
+    expect_int("negative coordinates", (int)editor_buffer_index_at(d, -1, -1), 0);
+    expect_int("past last row", (int)editor_buffer_index_at(d, 99, 99), 1);
     free_doc(d);
 }
 
@@ -242,7 +256,8 @@ main(void)
 {
     test_rows();
     test_words();
-    test_insert_and_click();
+    test_insert_and_index();
+    test_mutations();
     if (g_fail) {
         fprintf(stderr, "%d failure%s\n", g_fail, g_fail == 1 ? "" : "s");
         return 1;

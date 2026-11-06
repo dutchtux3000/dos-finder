@@ -700,7 +700,7 @@ sync_editor_lock(const char *path, int locked)
         }
         d = (EditorDoc *)ui->windows[i].model;
         if (d != NULL && plat_pathcasecmp(d->path, path) == 0) {
-            d->readonly = locked ? 1 : 0;
+            d->text.readonly = locked ? 1 : 0;
         }
     }
 }

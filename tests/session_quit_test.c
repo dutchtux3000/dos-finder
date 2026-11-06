@@ -28,7 +28,7 @@ int editor_write_path(EditorDoc *d, const char *path)
 {
     saves++;
     strcpy(d->path, path);
-    d->dirty = d->untitled = 0;
+    d->text.dirty = d->untitled = 0;
     return 1;
 }
 int ui_pick_save(char *out, int n, const char *name)
@@ -66,7 +66,7 @@ main(void)
     EditorDoc *d;
     for (i = 0; i < 2; i++) {
         d = (EditorDoc *)calloc(1, sizeof(*d)); assert(d);
-        d->dirty = 1; d->untitled = i == 0;
+        d->text.dirty = 1; d->untitled = i == 0;
         strcpy(d->title, "note");
         test_ui.windows[i].in_use = 1;
         test_ui.windows[i].kind = UI_WK_DOCUMENT;

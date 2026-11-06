@@ -9,9 +9,6 @@
 #include "fs/fs.h"
 #include "app/prefs.h"
 
-void editor_rebuild_lines(EditorDoc *d);
-int  editor_grow(EditorDoc *d, unsigned need);
-
 static unsigned
 max_cap_now(void)
 {
@@ -82,12 +79,12 @@ load_zip_entry(EditorDoc *d, const char *logical)
             }
         }
     }
-    if (d->buf) {
-        free(d->buf);
-        d->buf = NULL;
+    if (d->text.buf) {
+        free(d->text.buf);
+        d->text.buf = NULL;
     }
-    d->buf = (char *)malloc((size_t)nread + 1u);
-    if (d->buf == NULL) {
+    d->text.buf = (char *)malloc((size_t)nread + 1u);
+    if (d->text.buf == NULL) {
         err = "There is not enough memory.";
         goto done;
     }
@@ -97,31 +94,31 @@ load_zip_entry(EditorDoc *d, const char *logical)
             if (i + 1 < (unsigned)nread && raw[i + 1] == '\n') {
                 continue;
             }
-            d->buf[o++] = '\n';
+            d->text.buf[o++] = '\n';
         } else {
-            d->buf[o++] = raw[i];
+            d->text.buf[o++] = raw[i];
         }
     }
-    d->buf[o] = '\0';
-    d->len = o;
-    d->cap = (unsigned)nread + 1u;
-    d->max_cap = cap;
+    d->text.buf[o] = '\0';
+    d->text.len = o;
+    d->text.cap = (unsigned)nread + 1u;
+    d->text.max_cap = cap;
     strncpy(d->path, logical, sizeof(d->path) - 1);
     d->path[sizeof(d->path) - 1] = '\0';
     fs_basename(logical, d->title, (int)sizeof(d->title));
-    d->caret = 0;
-    d->sel_a = d->sel_b = 0;
-    d->dirty = 0;
+    d->text.caret = 0;
+    d->text.sel_a = d->text.sel_b = 0;
+    d->text.dirty = 0;
     {
         FinderPrefs pref;
         prefs_get(&pref);
-        d->wrap = pref.wrap ? 1 : 0;
+        d->text.wrap = pref.wrap ? 1 : 0;
     }
-    d->caret_end = 0;
+    d->text.caret_end = 0;
     d->untitled = 0;
     d->scroll_x = d->scroll_y = 0;
-    d->readonly = fs_zip_writable(logical) ? 0 : 1;
-    editor_rebuild_lines(d);
+    d->text.readonly = fs_zip_writable(logical) ? 0 : 1;
+    editor_buffer_rebuild_lines(&d->text);
 done:
     free(raw);
     ui_cursor_end_io();
@@ -140,22 +137,22 @@ write_zip_entry(EditorDoc *d, const char *logical)
     unsigned i;
     int e;
 
-    cap = (unsigned long)d->len * 2ul + 1ul;
+    cap = (unsigned long)d->text.len * 2ul + 1ul;
     raw = (char *)malloc((size_t)cap);
     if (raw == NULL) {
         ui_error("There is not enough memory.");
         return 0;
     }
     o = 0;
-    for (i = 0; i < d->len; i++) {
-        if (d->buf[i] == '\n') {
+    for (i = 0; i < d->text.len; i++) {
+        if (d->text.buf[i] == '\n') {
             raw[o++] = '\r';
             raw[o++] = '\n';
         } else {
-            raw[o++] = d->buf[i];
+            raw[o++] = d->text.buf[i];
         }
     }
-    ui_cursor_begin_io((unsigned long)d->len);
+    ui_cursor_begin_io((unsigned long)d->text.len);
     e = fs_zip_write(logical, raw, o);
     free(raw);
     ui_cursor_end_io();
@@ -166,9 +163,9 @@ write_zip_entry(EditorDoc *d, const char *logical)
     strncpy(d->path, logical, sizeof(d->path) - 1);
     d->path[sizeof(d->path) - 1] = '\0';
     fs_basename(logical, d->title, (int)sizeof(d->title));
-    d->dirty = 0;
+    d->text.dirty = 0;
     d->untitled = 0;
-    d->readonly = 0;
+    d->text.readonly = 0;
     return 1;
 }
 
@@ -236,12 +233,12 @@ editor_load_into(EditorDoc *d, const char *logical)
             }
         }
     }
-    if (d->buf) {
-        free(d->buf);
-        d->buf = NULL;
+    if (d->text.buf) {
+        free(d->text.buf);
+        d->text.buf = NULL;
     }
-    d->buf = (char *)malloc((size_t)nread + 1u);
-    if (d->buf == NULL) {
+    d->text.buf = (char *)malloc((size_t)nread + 1u);
+    if (d->text.buf == NULL) {
         err = "There is not enough memory.";
         goto done;
     }
@@ -251,34 +248,34 @@ editor_load_into(EditorDoc *d, const char *logical)
             if (i + 1 < (unsigned)nread && raw[i + 1] == '\n') {
                 continue;
             }
-            d->buf[o++] = '\n';
+            d->text.buf[o++] = '\n';
         } else {
-            d->buf[o++] = raw[i];
+            d->text.buf[o++] = raw[i];
         }
     }
-    d->buf[o] = '\0';
-    d->len = o;
-    d->cap = (unsigned)nread + 1u;
-    d->max_cap = cap;
+    d->text.buf[o] = '\0';
+    d->text.len = o;
+    d->text.cap = (unsigned)nread + 1u;
+    d->text.max_cap = cap;
     free(raw);
     raw = NULL;
     strncpy(d->path, logical, sizeof(d->path) - 1);
     d->path[sizeof(d->path) - 1] = '\0';
     fs_basename(logical, d->title, (int)sizeof(d->title));
-    d->caret = 0;
-    d->sel_a = d->sel_b = 0;
-    d->dirty = 0;
+    d->text.caret = 0;
+    d->text.sel_a = d->text.sel_b = 0;
+    d->text.dirty = 0;
     {
         FinderPrefs pref;
         prefs_get(&pref);
-        d->wrap = pref.wrap ? 1 : 0;
+        d->text.wrap = pref.wrap ? 1 : 0;
     }
-    d->caret_end = 0;
+    d->text.caret_end = 0;
     d->untitled = 0;
     d->scroll_x = d->scroll_y = 0;
     writable = (access(host, W_OK) == 0);
-    d->readonly = writable ? 0 : 1;
-    editor_rebuild_lines(d);
+    d->text.readonly = writable ? 0 : 1;
+    editor_buffer_rebuild_lines(&d->text);
     rc = 1;
 done:
     if (fp != NULL) {
@@ -317,20 +314,20 @@ editor_write_path(EditorDoc *d, const char *logical)
         return 0;
     }
 
-    ui_cursor_begin_io((unsigned long)d->len);
+    ui_cursor_begin_io((unsigned long)d->text.len);
     fp = fopen(host, "wb");
     if (fp == NULL) {
         err = "That item is locked or not writable.";
         goto done;
     }
-    for (i = 0; i < d->len; i++) {
-        if (d->buf[i] == '\n') {
+    for (i = 0; i < d->text.len; i++) {
+        if (d->text.buf[i] == '\n') {
             if (fputc('\r', fp) == EOF || fputc('\n', fp) == EOF) {
                 err = "The disk is full.";
                 goto done;
             }
         } else {
-            if (fputc((unsigned char)d->buf[i], fp) == EOF) {
+            if (fputc((unsigned char)d->text.buf[i], fp) == EOF) {
                 err = "The disk is full.";
                 goto done;
             }
@@ -342,9 +339,9 @@ editor_write_path(EditorDoc *d, const char *logical)
     strncpy(d->path, logical, sizeof(d->path) - 1);
     d->path[sizeof(d->path) - 1] = '\0';
     fs_basename(logical, d->title, (int)sizeof(d->title));
-    d->dirty = 0;
+    d->text.dirty = 0;
     d->untitled = 0;
-    d->readonly = 0;
+    d->text.readonly = 0;
     rc = 1;
 done:
     if (fp != NULL) {

@@ -623,7 +623,7 @@ retarget_open_items(const char *oldp, const char *newp)
             if (d->path[0]) {
                 fs_basename(d->path, d->title, (int)sizeof(d->title));
                 n = (int)strlen(d->title);
-                if (d->dirty) {
+                if (d->text.dirty) {
                     if (n > UI_TITLE_N - 2) {
                         n = UI_TITLE_N - 2;
                     }
