@@ -27,7 +27,10 @@
  * keydelay is 1000/750/500/250 ms or 0 (Off, default 250), keyrate is
  * 2/6/10/15/20/30 per second or 0 (Off, default 20). Off removes
  * Finder throttling; the host/BIOS still limits input. blink is 0 (Off) or
- * 800/500/300/200 ms per visible/hidden phase (default 500). */
+ * 800/500/300/200 ms per visible/hidden phase (default 500).
+ * soundbg is 1 when a sound keeps playing after its window is no
+ * longer front. 0 (the default) pauses until that window is front
+ * again. A modal alert does not count as leaving the window. */
 typedef struct FinderPrefs {
     int width;
     int height;
@@ -46,6 +49,7 @@ typedef struct FinderPrefs {
     int keyrate;
     int blink;
     int menublink; /* Chosen menu row blinks: 0..3, default 3. */
+    int soundbg;  /* 1 keeps sound playing when its window is not front. */
 } FinderPrefs;
 
 extern const int prefs_key_delays[PREFS_KEY_DELAY_N];

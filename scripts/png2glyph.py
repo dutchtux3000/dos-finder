@@ -10,9 +10,12 @@ finder_<stem>[]. df.png is the menu-bar monogram. check.png is the
 menu check. down.png is the arrow on a pulldown button.
 folder_lock.png is the padlock on a locked folder. icon_lock.png is
 the badge on a 32 px icon. icon_lock_16.png is that badge at list
-size. The monogram is drawn at y=4 in the 20 px bar and the check
-inside a 16 px row, so a menu glyph taller than 15 px does not fit.
-The button arrow uses that same limit. icon_lock.png may be up to
+size. play.png, pause.png, and stop.png are the sound-window
+buttons. The Play/Pause button draws pause.png while audio is
+playing and play.png while it is paused or stopped. stop.png is
+the square. The monogram is drawn at y=4 in the 20 px bar and the
+check inside a 16 px row, so a menu glyph taller than 15 px does
+not fit. The button arrow uses that same limit. icon_lock.png may be up to
 32x32. icon_lock_16.png stays inside a 16 px row.
 """
 from __future__ import print_function

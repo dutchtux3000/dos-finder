@@ -218,6 +218,10 @@ typedef struct {
     void (*key)(GrEvent *ev);
     /* Picker successfully listed removable media; volume is its drive letter. */
     void (*media_changed)(int volume);
+    /* Dialogs, the folder picker, and progress run outside the main loop.
+     * NULL does nothing. idle_wake may return an earlier GrMsecTime. */
+    void (*idle_tick)(void);
+    long (*idle_wake)(long until);
 } UiHandlers;
 
 typedef struct {
@@ -348,6 +352,10 @@ long ui_clock_wake_ms(void);
 void ui_clock_refresh(void);
 /* Wait for an input event, or return GREV_NULL at until_ms. */
 void ui_wait_event(GrEvent *ev, long until_ms);
+/* One idle callback, for loops that do not return to the main loop. */
+void ui_idle_tick(void);
+/* Pass until through the idle wake callback. */
+long ui_idle_wake(long until);
 void ui_draw_dialog(void);
 void ui_draw_window_chrome(UiWindow *w, int active);
 void ui_draw_scrollbars(UiWindow *w);
@@ -450,6 +458,17 @@ int  ui_list_lock_badge_h(void);
 int  ui_df_glyph_w(void);
 int  ui_df_glyph_h(void);
 void ui_draw_df_glyph(int x, int y, int invert);
+/* Sound-window marks. gfx/glyphs/play.png, pause.png, and stop.png.
+ * invert is set while the button is pressed. */
+int  ui_play_glyph_w(void);
+int  ui_play_glyph_h(void);
+void ui_draw_play_glyph(int x, int y, int invert);
+int  ui_pause_glyph_w(void);
+int  ui_pause_glyph_h(void);
+void ui_draw_pause_glyph(int x, int y, int invert);
+int  ui_stop_glyph_w(void);
+int  ui_stop_glyph_h(void);
+void ui_draw_stop_glyph(int x, int y, int invert);
 void ui_draw_label(int cx, int y, const char *s, int selected);
 
 int  ui_cursors_init(void);
@@ -509,9 +528,12 @@ const UiIcon *icon_program(void);
 const UiIcon *icon_document(void);
 const UiIcon *icon_file(void);
 const UiIcon *icon_image(void);
+const UiIcon *icon_sound(void);
+const UiIcon *icon_midi(void);
 const UiIcon *icon_zip(void);
 const UiIcon *icon_disk(void);
-/* Folder, program, picture, zip archive, editable text, or a plain file. */
+/* Folder, program, picture, MIDI, other sound, zip archive, editable text,
+ * or a plain file. A directory keeps the folder icon. */
 const UiIcon *icon_for_name(int is_dir, const char *name);
 const UiIcon *icon_floppy(void);
 const UiIcon *icon_cdrom(void);

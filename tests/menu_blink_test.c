@@ -9,6 +9,7 @@
 static UiState state;
 static int frames, waits, commands, beeps, shortcut;
 static int expected_frames;
+static int phase_ms, phase_ticks, idle_ticks;
 
 UiState *ui_get(void) { return &state; }
 int ui_text_width(const char *s) { return (int)strlen(s) * 8; }
@@ -29,15 +30,31 @@ void ui_frame(void)
 {
     assert(state.menu_open == 0);
     assert(state.menu_hilite == (frames % 2 == 0 ? -1 : 0));
-    assert(commands == 0 && waits == frames);
+    assert(commands == 0);
+    if (frames > 0) {
+        assert(phase_ms == 60 && phase_ticks >= 6);
+    } else {
+        assert(phase_ms == 0 && phase_ticks == 0);
+    }
+    phase_ms = 0;
+    phase_ticks = 0;
     frames++;
+}
+void ui_idle_tick(void)
+{
+    assert(state.menu_open == 0 && commands == 0);
+    idle_ticks++;
+    phase_ticks++;
 }
 void GrSleep(int msec)
 {
-    assert(msec == 60 && frames == waits + 1);
+    assert(msec > 0 && msec <= 10);
     assert(state.menu_open == 0 && commands == 0);
-    assert((waits + 1) * msec <= 400);
+    assert(phase_ticks > 0);
+    phase_ms += msec;
     waits++;
+    assert(phase_ms <= 60);
+    assert(waits * 10 <= 360);
 }
 void plat_beep(void) { beeps++; }
 static int shortcut_command(int key) { (void)key; return shortcut; }
@@ -45,7 +62,12 @@ static void handle_command(int cmd)
 {
     assert(cmd == CMD_ABOUT);
     assert(state.menu_open == -1);
-    assert(frames == expected_frames && waits == frames);
+    assert(frames == expected_frames);
+    if (expected_frames > 0) {
+        assert(phase_ms == 60 && phase_ticks >= 6);
+    } else {
+        assert(phase_ms == 0 && waits == 0 && idle_ticks == 0);
+    }
     commands++;
 }
 
@@ -63,6 +85,7 @@ reset_menu(int count)
     strcpy(state.menus[0].items[0].label, "About");
     state.menus[0].items[0].command = CMD_ABOUT;
     frames = waits = commands = beeps = 0;
+    phase_ms = phase_ticks = idle_ticks = 0;
     shortcut = CMD_NONE;
     expected_frames = count * 2;
     ui_menu_set_blink(count);
@@ -87,13 +110,19 @@ main(void)
                 assert(ui_menu_handle_key(&ev));
             }
             assert(commands == 1 && beeps == 0);
-            assert(frames == count * 2 && waits == frames);
+            assert(frames == count * 2);
+            if (count == 0) {
+                assert(waits == 0 && idle_ticks == 0);
+            } else {
+                assert(waits == frames * 6);
+                assert(idle_ticks == frames * 7);
+            }
         }
     }
     reset_menu(3);
     state.menus[0].items[0].disabled = 1;
     assert(ui_menu_handle_key(&ev));
-    assert(beeps == 1 && commands == 0 && frames == 0);
+    assert(beeps == 1 && commands == 0 && frames == 0 && idle_ticks == 0);
     assert(state.menu_open == -1);
     reset_menu(3);
     state.menus[0].nitems = 2;

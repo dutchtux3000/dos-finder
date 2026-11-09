@@ -16,7 +16,7 @@ CC       ?= gcc
 CFLAGS   := -std=gnu89 -Wall -Wextra -Wshadow -Wmissing-prototypes \
             -Wstrict-prototypes -Werror=implicit-function-declaration \
             -fno-common -O2 -I$(MGRX)/include -I$(ROOT)/src \
-            -I$(ROOT)/build/gen
+            -I$(ROOT)/build/gen -I$(ROOT)/third_party/gm
 PYTHON   ?= python3
 CURSORS_H := $(ROOT)/build/gen/cursors_data.h
 CURSOR_PNGS := \
@@ -34,6 +34,8 @@ ICON_PNGS := \
 	$(ROOT)/gfx/icons/document.png \
 	$(ROOT)/gfx/icons/file.png \
 	$(ROOT)/gfx/icons/image.png \
+	$(ROOT)/gfx/icons/sound.png \
+	$(ROOT)/gfx/icons/midi.png \
 	$(ROOT)/gfx/icons/zip.png \
 	$(ROOT)/gfx/icons/disk.png \
 	$(ROOT)/gfx/icons/floppy.png \
@@ -141,6 +143,10 @@ APP_SRCS := \
 	src/editor/fileio.c \
 	src/picture/picture.c \
 	src/picture/picload.c \
+	src/sound/sound.c \
+	src/sound/wav.c \
+	src/sound/midi.c \
+	src/sound/mp3dec.c \
 	src/platform/plat_memory.c \
 	src/picture/picmeta.c \
 	$(PIC_CODEC_SRCS) \
@@ -181,8 +187,10 @@ FS_TEST_SRCS := \
 	src/platform/plat_common.c \
 	src/platform/plat_linux.c
 
-LINUX_SRCS := $(APP_SRCS) src/platform/plat_linux.c
-DOS_SRCS   := $(APP_SRCS) src/platform/plat_dos.c src/platform/kbd_dos.c
+LINUX_SRCS := $(APP_SRCS) src/platform/plat_linux.c \
+	src/platform/plat_audio_linux.c src/sound/opl3.c
+DOS_SRCS   := $(APP_SRCS) src/platform/plat_dos.c src/platform/kbd_dos.c \
+	src/platform/plat_audio_dos.c
 
 UITEST_SRCS := \
 	src/uitest/gallery.c \
@@ -281,6 +289,20 @@ ZIP_VENDOR_FLAGS := -Wno-unused-function -Wno-unused-parameter -Wno-sign-compare
 ZIP_LINUX_OBJS := $(ROOT)/build/linux/zip/zipio.o $(ROOT)/build/linux/zip/zip.o
 ZIP_DOS_OBJS   := $(ROOT)/build/dos/zip/zipio.o $(ROOT)/build/dos/zip/zip.o
 
+# minimp3 and Nuked OPL3 are C11. Finder stays gnu89 and does not
+# include minimp3.h or opl3.h. The GM bank is original C89.
+SOUND_C11 := $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11
+MP3_FLAGS := $(SOUND_C11) -I$(ROOT)/third_party/minimp3 \
+	-Wno-unused-function -Wno-unused-parameter -Wno-sign-compare \
+	-Wno-unused-but-set-variable
+OPL_FLAGS := $(SOUND_C11) -I$(ROOT)/third_party/nuked-opl3 \
+	-Wno-unused-function -Wno-unused-parameter -Wno-sign-compare \
+	-Wno-unused-but-set-variable -Wno-unused-variable \
+	-Wno-cast-qual
+GM_LINUX_OBJ := $(ROOT)/build/linux/sound/gm_bank.o
+GM_DOS_OBJ := $(ROOT)/build/dos/sound/gm_bank.o
+NUKED_OBJ := $(ROOT)/build/linux/sound/nuked_opl3.o
+
 # dosroot/C is gitignored. This tracked file is copied next to the
 # program and onto the desktop when the application is built.
 WELCOME_SRC  := $(ROOT)/assets/WELCOME.TXT
@@ -290,7 +312,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-editor-view test-picture test-picture-info test-damage test-zip test-zip-lfn test-kbd test-settings \
-        test-plat test-platform test-platform-dos test-volume-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-app test-calc test-session \
+        test-plat test-platform test-platform-dos test-volume-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-app test-calc test-session test-audio \
         fix-icons \
         install install-dos \
         clean distclean
@@ -442,6 +464,34 @@ $(ROOT)/build/dos/zip/zip.o: $(ROOT)/third_party/zip/zip.c \
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(ZIP_C11_FLAGS) $(ZIP_VENDOR_FLAGS) -MMD -MP -c $< -o $@
 
+$(ROOT)/build/linux/sound/mp3dec.o: src/sound/mp3dec.c \
+		$(ROOT)/third_party/minimp3/minimp3.h
+	mkdir -p $(dir $@)
+	$(CC) $(MP3_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+
+$(ROOT)/build/dos/sound/mp3dec.o: src/sound/mp3dec.c \
+		$(ROOT)/third_party/minimp3/minimp3.h
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(MP3_FLAGS) -MMD -MP -c $< -o $@
+
+$(ROOT)/build/linux/sound/opl3.o: src/sound/opl3.c $(ROOT)/src/sound/oplwrap.h \
+		$(ROOT)/third_party/nuked-opl3/opl3.h
+	mkdir -p $(dir $@)
+	$(CC) $(OPL_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+
+$(NUKED_OBJ): $(ROOT)/third_party/nuked-opl3/opl3.c \
+		$(ROOT)/third_party/nuked-opl3/opl3.h
+	mkdir -p $(dir $@)
+	$(CC) $(OPL_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+
+$(GM_LINUX_OBJ): $(ROOT)/third_party/gm/gm_bank.c $(ROOT)/third_party/gm/gm_bank.h
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+
+$(GM_DOS_OBJ): $(ROOT)/third_party/gm/gm_bank.c $(ROOT)/third_party/gm/gm_bank.h
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
 $(ROOT)/build/linux/%.o: src/%.c
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
@@ -476,6 +526,9 @@ $(ROOT)/build/dos-install/%.o: src/%.c
 -include $(INSTALL_DOS_OBJS:.o=.d)
 -include $(ZIP_LINUX_OBJS:.o=.d)
 -include $(ZIP_DOS_OBJS:.o=.d)
+-include $(GM_LINUX_OBJ:.o=.d)
+-include $(GM_DOS_OBJ:.o=.d)
+-include $(NUKED_OBJ:.o=.d)
 
 $(WELCOME_C): $(WELCOME_SRC)
 	mkdir -p $(dir $@)
@@ -485,13 +538,14 @@ $(WELCOME_DESK): $(WELCOME_SRC)
 	mkdir -p $(dir $@)
 	cp $(WELCOME_SRC) $@
 
-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(ZIP_LINUX_OBJS) $(TIFF_LINUX_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
+linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(TIFF_LINUX_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) $(ZIP_LINUX_OBJS) \
-		$(TIFF_LINUX_A) -L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(TIFF_LINUX_A) \
+		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lasound -lm
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(ZIP_DOS_OBJS) $(TIFF_DOS_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
+dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(ZIP_DOS_OBJS) $(GM_DOS_OBJ) $(TIFF_DOS_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) $(ZIP_DOS_OBJS) \
-		$(TIFF_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
+		$(GM_DOS_OBJ) $(TIFF_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
 
 $(ROOT)/bin/install-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(INSTALL_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $@ $(INSTALL_LINUX_OBJS) \
@@ -632,6 +686,18 @@ test-kbd: $(KBDHOOK_H) bin
 		$(ROOT)/tests/kbd_dos.c $(ROOT)/src/platform/kbd_dos.c
 	$(ROOT)/scripts/run-kbd-test.sh
 
+test-audio: bin
+	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
+		-Wstrict-prototypes -Werror=implicit-function-declaration \
+		-fno-common -O2 -I$(ROOT)/src -I$(ROOT)/third_party/minimp3 \
+		-I$(ROOT)/third_party/gm \
+		-DTONE_MP3=\"$(ROOT)/tests/audio/tone.mp3\" \
+		-o $(ROOT)/bin/audio_test \
+		$(ROOT)/tests/audio_test.c $(ROOT)/src/sound/wav.c \
+		$(ROOT)/src/sound/midi.c $(ROOT)/src/sound/mp3dec.c \
+		$(ROOT)/third_party/gm/gm_bank.c -lm
+	$(ROOT)/bin/audio_test
+
 test-picture: bin $(TIFF_LINUX_A)
 	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
 		-Wstrict-prototypes -Werror=implicit-function-declaration \
@@ -709,7 +775,7 @@ test-plat: bin
 clean:
 	rm -f $(ROOT)/bin/VOLTEST.EXE
 	rm -f $(ROOT)/bin/finder-linux \
-		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/picture_test $(ROOT)/bin/fs_test \
+		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/picture_test $(ROOT)/bin/audio_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
 		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test

@@ -155,6 +155,7 @@ fmt_kind(const FolderItem *e, char *buf)
     case 1: strcpy(buf, "Text"); break;
     case 2: strcpy(buf, "Application"); break;
     case 4: strcpy(buf, "Picture"); break;
+    case 5: strcpy(buf, "Sound"); break;
     default: strcpy(buf, "Document"); break;
     }
 }

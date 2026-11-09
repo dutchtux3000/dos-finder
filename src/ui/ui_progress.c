@@ -373,6 +373,7 @@ ui_progress_cancelled(void)
     GrEvent ev;
     int redraw;
 
+    ui_idle_tick();
     ui = ui_get();
     redraw = 0;
     while (GrEventCheck()) {

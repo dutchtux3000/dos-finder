@@ -513,6 +513,18 @@ draw_widgets(UiWindow *w)
     ui_draw_icon_lock(gx, y, 0);
     gx += ui_icon_lock_w() + 8;
     ui_draw_icon_lock(gx, y, 1);
+    gx += ui_icon_lock_w() + 16;
+    ui_draw_play_glyph(gx, y + (ui_df_glyph_h() - ui_play_glyph_h()) / 2, 0);
+    gx += ui_play_glyph_w() + 8;
+    ui_draw_play_glyph(gx, y + (ui_df_glyph_h() - ui_play_glyph_h()) / 2, 1);
+    gx += ui_play_glyph_w() + 8;
+    ui_draw_pause_glyph(gx, y + (ui_df_glyph_h() - ui_pause_glyph_h()) / 2, 0);
+    gx += ui_pause_glyph_w() + 8;
+    ui_draw_pause_glyph(gx, y + (ui_df_glyph_h() - ui_pause_glyph_h()) / 2, 1);
+    gx += ui_pause_glyph_w() + 8;
+    ui_draw_stop_glyph(gx, y + (ui_df_glyph_h() - ui_stop_glyph_h()) / 2, 0);
+    gx += ui_stop_glyph_w() + 8;
+    ui_draw_stop_glyph(gx, y + (ui_df_glyph_h() - ui_stop_glyph_h()) / 2, 1);
 
     y += 28;
     ui_text(x, y, "Labels", GrBlack(), GrWhite());

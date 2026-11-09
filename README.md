@@ -115,7 +115,14 @@ MIT for DOS Finder source. See [LICENSE](LICENSE). The About window
 has a License and Attribution button that shows that file from inside
 the program.
 Third-party libraries keep their own licenses: MGRX (LGPL) and CWSDPMI (GPL)
-must be named in the shipped About box and README. BMP, JPEG, PNG, GIF, TGA, and Softimage PIC (`.PIC`) pictures are decoded with
+must be named in the shipped About box and README. Linux MIDI is synthesized
+with [Nuked OPL3](https://github.com/nukeykt/Nuked-OPL3) v1.8 by Nuke.YKT
+(LGPL-2.1), named here next to MGRX. The notice is
+`third_party/nuked-opl3/LICENSE`.
+MPEG Layer III is decoded with [minimp3](https://github.com/lieff/minimp3)
+by Lieff (CC0). The notice is `third_party/minimp3/LICENSE`. MIDI instruments
+come from an original General MIDI two-operator bank in `third_party/gm`
+(CC0). The notice is `third_party/gm/LICENSE`. BMP, JPEG, PNG, GIF, TGA, and Softimage PIC (`.PIC`) pictures are decoded with
 [stb_image](https://github.com/nothings/stb) v2.30 by Sean Barrett and
 contributors (public domain or MIT). The notice is in
 `third_party/stb/stb_image.h`. PCX and Kodak Photo CD base (`.PCD`, 768×512, turned upright from the orientation byte) are decoded by DOS Finder. TIFF (`.TIF` and `.TIFF`) is the first image, drawn upright, decoded with [libtiff](https://libtiff.gitlab.io/libtiff/) 4.7.2 by Sam Leffler and Silicon Graphics. The notice is `third_party/libtiff/LICENSE.md`. Zip archives

@@ -4,7 +4,8 @@
 #include "fs/fs.h"
 
 /* Filesystem-to-UI adapter shared by commands, clipboard, and drops.
- * Each operation receives its own hook table; no operation state is global. */
+ * Each operation receives its own hook table. Copy, Move, and Delete
+ * share one pause flag so a repeated discover does not pause twice. */
 FsHooks app_operation_hooks(void);
 int app_operation_rename_names(void *ctx);
 

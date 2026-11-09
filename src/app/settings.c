@@ -34,6 +34,7 @@
 #define SET_DRAG_LBL   "Show window while dragging"
 #define SET_SCROLL_LBL "Show contents while scrolling"
 #define SET_REMEMBER_LBL "Remember open windows"
+#define SET_SOUND_LBL "Continue playing out of focus"
 
 enum {
     HIT_NONE = 0,
@@ -56,6 +57,7 @@ enum {
     HIT_REMEMBER,
     HIT_SCROLL,
     HIT_MENUBLINK,
+    HIT_SOUND,
     HIT_BAR,
     HIT_DEFAULTS,
     HIT_CANCEL,
@@ -101,8 +103,8 @@ static int g_pop_skip;
 static int g_focus = HIT_OK;
 /* On-screen order: page controls, then Defaults, OK, Cancel, Apply. */
 static const int k_general[] = {
-    HIT_PAGES, HIT_COLOR, HIT_PAT, HIT_SECONDS, HIT_REMEMBER, HIT_DRAG, HIT_SCROLL, HIT_MENUBLINK,
-    HIT_DEFAULTS, HIT_OK, HIT_CANCEL, HIT_APPLY
+    HIT_PAGES, HIT_COLOR, HIT_PAT, HIT_SECONDS, HIT_REMEMBER, HIT_DRAG, HIT_SCROLL, HIT_SOUND,
+    HIT_MENUBLINK, HIT_DEFAULTS, HIT_OK, HIT_CANCEL, HIT_APPLY
 };
 static const int k_screen[] = {
     HIT_PAGES, HIT_RES, HIT_BPP, HIT_SAVER, HIT_SAVERMIN,
@@ -135,6 +137,7 @@ typedef struct {
     int remember_y;
     int live_x, live_y;
     int menu_y;
+    int sound_y;
 } SetLay;
 
 static void close_settings(UiWindow *w);
@@ -296,7 +299,7 @@ font8_w(const char *s)
 static int
 page_height(void)
 {
-    static const int heights[] = { 360, 200, 224, 260 };
+    static const int heights[] = { 384, 200, 224, 260 };
     return heights[g_page];
 }
 
@@ -356,7 +359,8 @@ set_lay(const UiWindow *w, SetLay *L)
     L->live_x = L->drag_x;
     L->remember_y = L->sec_y + 24;
     L->live_y = L->drag_y + 24;
-    L->menu_y = L->py + 328;
+    L->sound_y = L->live_y + 24;
+    L->menu_y = L->py + 352;
 }
 
 /* Divide the full-height selector into four equal icon cells. */
@@ -402,6 +406,7 @@ reveal_focus(UiWindow *w)
     case HIT_SCROLL: y = L.live_y; break;
     case HIT_REMEMBER: y = L.remember_y; break;
     case HIT_MENUBLINK: y = L.menu_y; break;
+    case HIT_SOUND: y = L.sound_y; break;
     case HIT_RES: y = L.res_y; break;
     case HIT_BPP: y = L.bpp_y; break;
     case HIT_SAVER:
@@ -699,6 +704,10 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
             }
             if (ui_in_rect(mx, my, L.live_x, L.live_y, SET_BOX + 8 + lw, 16)) {
                 return HIT_SCROLL;
+            }
+            lw = ui_text_width(SET_SOUND_LBL);
+            if (ui_in_rect(mx, my, L.drag_x, L.sound_y, SET_BOX + 8 + lw, 16)) {
+                return HIT_SOUND;
             }
         }
     }
@@ -1065,8 +1074,8 @@ draw_settings(UiWindow *w)
     }
     if (g_page == PAGE_GENERAL) {
         draw_group(L.gx, L.desk_y, L.gw, 192, "Desktop");
-        draw_group(L.gx, L.perf_y, L.gw, 72, "Performance");
-        draw_group(L.gx, L.py + 312, L.gw, 48, "Menu blinking");
+        draw_group(L.gx, L.perf_y, L.gw, 96, "Performance");
+        draw_group(L.gx, L.py + 336, L.gw, 48, "Menu blinking");
         ui_text_font(&GrFont_PC8x8, L.slow_x, L.menu_y + 4,
                      "Off", GrBlack(), GrWhite());
         draw_slider_steps(L.key_x, L.menu_y, g_draft.menublink, 3);
@@ -1126,6 +1135,11 @@ draw_settings(UiWindow *w)
             draw_focus_ring(L.live_x, L.live_y + 1, SET_BOX, SET_BOX);
         }
         ui_text(L.live_x + SET_BOX + 8, L.live_y, SET_SCROLL_LBL, GrBlack(), GrWhite());
+        draw_check(L.drag_x, L.sound_y + 1, g_draft.soundbg);
+        if (g_focus == HIT_SOUND) {
+            draw_focus_ring(L.drag_x, L.sound_y + 1, SET_BOX, SET_BOX);
+        }
+        ui_text(L.drag_x + SET_BOX + 8, L.sound_y, SET_SOUND_LBL, GrBlack(), GrWhite());
 
     }
     if (g_page == PAGE_KEYBOARD) {
@@ -1257,6 +1271,7 @@ defaults_for_page(void)
         g_draft.livedrag = defaults.livedrag;
         g_draft.livescroll = defaults.livescroll;
         g_draft.menublink = defaults.menublink;
+        g_draft.soundbg = defaults.soundbg;
         g_remember = 0;
         clock_from_draft();
         drag_from_draft();
@@ -1359,6 +1374,7 @@ commit_draft(void)
     cur.keyrate = next.keyrate;
     cur.blink = next.blink;
     cur.menublink = next.menublink;
+    cur.soundbg = next.soundbg;
 
     bpp = finder_bpp_label(finder_screen_bpp());
     if (bpp == 0) {
@@ -1646,6 +1662,8 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
     } else if (hit == HIT_SCROLL) {
         g_draft.livescroll = g_draft.livescroll ? 0 : 1;
         scroll_from_draft();
+    } else if (hit == HIT_SOUND) {
+        g_draft.soundbg = g_draft.soundbg ? 0 : 1;
     } else if (hit == HIT_SPEED || hit == HIT_DBL) {
         set_lay(w, &L);
         v = slider_value(mx, L.speed_x);
@@ -1918,6 +1936,10 @@ focus_activate(UiWindow *w)
     }
     if (g_focus == HIT_REMEMBER) {
         g_remember = !g_remember;
+        ui_mark_dirty();
+    }
+    if (g_focus == HIT_SOUND) {
+        g_draft.soundbg = g_draft.soundbg ? 0 : 1;
         ui_mark_dirty();
     }
 }

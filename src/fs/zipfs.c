@@ -1168,10 +1168,11 @@ ensure_dest_dir(const char *logical)
     return map_io(st);
 }
 
-/* Last component's extension, including the dot. .JPEG becomes .JPG
- * and .TIFF becomes .TIF: a four-character extension is not an 8.3
- * name, and the picture loader treats the short form as the same
- * format. No usable extension leaves ext empty. */
+/* Last component's extension, including the dot. .JPEG becomes .JPG,
+ * .TIFF becomes .TIF, and .MIDI becomes .MID: a four-character
+ * extension is not an 8.3 name. The picture loader and the player
+ * treat the short form as the same format. No usable extension
+ * leaves ext empty. */
 static void
 ext_of(const char *name, char *ext, int n)
 {
@@ -1205,6 +1206,13 @@ ext_of(const char *name, char *ext, int n)
             return;
         }
         memcpy(ext, ".TIF", 5);
+        return;
+    }
+    if (plat_pathcasecmp(dot, ".MIDI") == 0) {
+        if (n < 5) {
+            return;
+        }
+        memcpy(ext, ".MID", 5);
         return;
     }
     if ((int)strlen(dot) > 4) {

@@ -2,6 +2,34 @@
 #include <string.h>
 #include "ui/finderui.h"
 #include "app/operation_ui.h"
+#include "sound/sound.h"
+
+/* Set on the first Copy, Move, or Delete discover or begin.
+ * Cleared by the matching end, including a cancelled scan. */
+static int g_op_held;
+
+static int
+op_pauses(const char *title)
+{
+    if (title == NULL) {
+        return 0;
+    }
+    if (strcmp(title, "Copy") == 0 || strcmp(title, "Move") == 0
+        || strcmp(title, "Delete") == 0) {
+        return 1;
+    }
+    return 0;
+}
+
+static void
+op_hold(const char *title)
+{
+    if (g_op_held || !op_pauses(title)) {
+        return;
+    }
+    sound_pause();
+    g_op_held = 1;
+}
 
 static int
 hook_pump(void *ctx)
@@ -15,6 +43,7 @@ hook_discover(void *ctx, const char *title, const char *path,
               unsigned long nfiles, unsigned long ndirs)
 {
     (void)ctx;
+    op_hold(title);
     ui_progress_discover(title, path, nfiles, ndirs);
 }
 
@@ -22,6 +51,7 @@ static void
 hook_begin(void *ctx, const char *title, unsigned long total)
 {
     (void)ctx;
+    op_hold(title);
     ui_progress_begin(title, total);
 }
 
@@ -38,6 +68,10 @@ hook_end(void *ctx)
 {
     (void)ctx;
     ui_progress_end();
+    if (g_op_held) {
+        g_op_held = 0;
+        sound_resume();
+    }
 }
 
 static void

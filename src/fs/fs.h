@@ -135,6 +135,10 @@ int  fs_is_app_name(const char *name);
 /* .BMP, .PCX, .JPG, .JPEG, .PNG, .GIF, .TGA, .PCD, .TIF, .TIFF,
  * and .PIC, any case. */
 int  fs_is_image_name(const char *name);
+/* .MID and .MIDI, any case. A directory stays a folder. */
+int  fs_is_midi_name(const char *name);
+/* .WAV, .MP3, .MID, and .MIDI, any case. A directory stays a folder. */
+int  fs_is_sound_name(const char *name);
 /* .ZIP, any case. A directory with that name is still a folder. */
 int  fs_is_zip_name(const char *name);
 int  fs_kind(const FolderEntry *e);
@@ -210,9 +214,9 @@ int  fs_zip_extract(const char *archive, const char *dest_dir, FsHooks *hk);
  * The directory is an existing temp folder (TEMP, then TMP, then
  * \TEMP on a hard disk, C: first). If none exists, TEMP is created
  * in the install directory when that drive is a hard disk. Otherwise
- * the file is placed in C:/. .JPEG is written as .JPG and .TIFF
- * as .TIF. *out is the
- * logical path. A failure leaves no temp file and leaves *out empty. */
+ * the file is placed in C:/. .JPEG is written as .JPG, .TIFF as
+ * .TIF, and .MIDI as .MID. *out is the logical path. A failure
+ * leaves no temp file and leaves *out empty. */
 int  fs_zip_extract_temp(const char *logical, char *out, int n);
 /* Zip path for src: the same folder, 8.3 stem plus .ZIP.
  * NOTES.TXT and a folder NOTES both name NOTES.ZIP. */

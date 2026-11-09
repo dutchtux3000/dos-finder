@@ -121,4 +121,34 @@ int  plat_creation_time(const char *host, unsigned long *out);
 int  plat_local_now(int *year, int *mon, int *day,
                     int *hour, int *min, int *sec, int *hund);
 
+/* PCM playback. The window does not know the device.
+ * DOS is a Sound Blaster 16. Linux is ALSA.
+ * open: 0, or PLAT_AUDIO_NOCARD, or PLAT_AUDIO_NOMEM.
+ * *got_frames is the period the device will take.
+ * write: 0 consumed, 1 try again, -1 failed. */
+#define PLAT_AUDIO_OK      0
+#define PLAT_AUDIO_NOCARD  1
+#define PLAT_AUDIO_NOMEM   2
+
+int  plat_audio_open(int rate, int channels, int bits, int frames,
+                     int *got_frames);
+void plat_audio_close(void);
+int  plat_audio_ready(void);
+int  plat_audio_write(const void *pcm, int bytes);
+void plat_audio_silence(void);
+/* Freeze the open device without rewinding. Resume continues it.
+ * A pause while the device is closed, and a second pause, do nothing.
+ * close clears a pause. */
+void plat_audio_pause(void);
+void plat_audio_resume(void);
+
+/* OPL3 FM. DOS writes the AdLib ports. Linux renders PCM. */
+int  plat_opl_present(void);
+void plat_opl_write(unsigned reg, unsigned char val);
+void plat_opl_reset(void);
+/* 1 and fills interleaved stereo s16 when this build mixes OPL. */
+int  plat_opl_render(short *dst, int frames);
+void plat_opl_notes_off(void);
+int  plat_opl_renders_pcm(void);
+
 #endif

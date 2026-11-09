@@ -5,6 +5,7 @@
 #include "editor/editor.h"
 #include "editor/view.h"
 #include "picture/picture.h"
+#include "sound/sound.h"
 #include "platform/plat.h"
 #include "platform/plat_clip.h"
 #include "fs/fs.h"
@@ -229,10 +230,13 @@ editor_open_path_impl(const char *logical)
         return app_open_folder(logical, 80, 60);
     }
     if (fs_zip_is_inside(logical)) {
-        /* A folder named like a picture stays a folder. A picture file
-         * is extracted by picture_open_path. */
+        /* A folder named like a picture or a sound stays a folder.
+         * A picture or sound file is extracted by its opener. */
         if (fs_is_image_name(logical) && !fs_is_dir(logical)) {
             return picture_open_path(logical);
+        }
+        if (fs_is_sound_name(logical) && !fs_is_dir(logical)) {
+            return sound_open_path(logical);
         }
         if (fs_is_dir(logical)) {
             return app_open_folder(logical, 80, 60);
@@ -240,6 +244,12 @@ editor_open_path_impl(const char *logical)
     }
     if (fs_is_image_name(logical)) {
         return picture_open_path(logical);
+    }
+    if (fs_is_sound_name(logical)) {
+        if (fs_is_dir(logical)) {
+            return app_open_folder(logical, 80, 60);
+        }
+        return sound_open_path(logical);
     }
     if (fs_is_app_name(logical)) {
         ui_alert("DOS Finder cannot run programs yet.");

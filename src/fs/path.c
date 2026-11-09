@@ -295,6 +295,37 @@ fs_is_image_name(const char *name)
 }
 
 int
+fs_is_midi_name(const char *name)
+{
+    const char *dot;
+    if (name == NULL) {
+        return 0;
+    }
+    dot = strrchr(name, '.');
+    if (dot == NULL) {
+        return 0;
+    }
+    return plat_pathcasecmp(dot, ".MID") == 0
+        || plat_pathcasecmp(dot, ".MIDI") == 0;
+}
+
+int
+fs_is_sound_name(const char *name)
+{
+    const char *dot;
+    if (name == NULL) {
+        return 0;
+    }
+    dot = strrchr(name, '.');
+    if (dot == NULL) {
+        return 0;
+    }
+    return plat_pathcasecmp(dot, ".WAV") == 0
+        || plat_pathcasecmp(dot, ".MP3") == 0
+        || fs_is_midi_name(name);
+}
+
+int
 fs_is_zip_name(const char *name)
 {
     const char *dot;
@@ -325,6 +356,9 @@ fs_kind(const FolderEntry *e)
     }
     if (fs_is_image_name(e->label)) {
         return 4;
+    }
+    if (fs_is_sound_name(e->label)) {
+        return 5;
     }
     return 3;
 }

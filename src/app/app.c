@@ -9,6 +9,7 @@
 #include "platform/plat_clip.h"
 #include "editor/editor.h"
 #include "picture/picture.h"
+#include "sound/sound.h"
 
 static int g_quit;
 
@@ -47,6 +48,8 @@ app_init(void)
     handlers.marquee_end = app_marquee_end;
     handlers.key = app_handle_key;
     handlers.media_changed = media_changed;
+    handlers.idle_tick = sound_tick;
+    handlers.idle_wake = sound_wake_ms;
     ui_set_handlers(&handlers);
     g_quit = 0;
     fs_init();

@@ -17,6 +17,8 @@ program.png      program
 document.png     document
 file.png         file
 image.png        image
+sound.png        sound
+midi.png         midi
 zip.png          zip
 disk.png         disk
 floppy.png       floppy

@@ -88,6 +88,7 @@ prefs_defaults(FinderPrefs *p)
     p->keyrate = PREFS_KEY_RATE_DEFAULT;
     p->blink = 500;
     p->menublink = 3;
+    p->soundbg = 0;
 }
 
 void
@@ -152,6 +153,7 @@ prefs_sanitize(FinderPrefs *p)
     p->wrap = p->wrap ? 1 : 0;
     p->livedrag = p->livedrag ? 1 : 0;
     p->livescroll = p->livescroll ? 1 : 0;
+    p->soundbg = p->soundbg ? 1 : 0;
 }
 
 void
@@ -294,6 +296,8 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
         p->livedrag = n;
     } else if (key_eq(key, "livescroll")) {
         p->livescroll = n;
+    } else if (key_eq(key, "soundbg")) {
+        p->soundbg = n;
     }
 }
 
@@ -405,6 +409,7 @@ prefs_save(void)
     fprintf(fp, "wrap=%d\n", p.wrap);
     fprintf(fp, "livedrag=%d\n", p.livedrag);
     fprintf(fp, "livescroll=%d\n", p.livescroll);
+    fprintf(fp, "soundbg=%d\n", p.soundbg);
     if (fclose(fp) != 0) {
         return -1;
     }

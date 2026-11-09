@@ -289,6 +289,23 @@ ui_set_handlers(const UiHandlers *handlers)
     }
 }
 
+void
+ui_idle_tick(void)
+{
+    if (g_ui.handlers.idle_tick != NULL) {
+        g_ui.handlers.idle_tick();
+    }
+}
+
+long
+ui_idle_wake(long until)
+{
+    if (g_ui.handlers.idle_wake != NULL) {
+        return g_ui.handlers.idle_wake(until);
+    }
+    return until;
+}
+
 int
 ui_init(void)
 {

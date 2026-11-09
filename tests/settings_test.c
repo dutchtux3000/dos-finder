@@ -140,6 +140,7 @@ test_preferences(void)
     prefs_get(&p);
     assert(p.mouse == 6 && p.keydelay == 250 && p.keyrate == 20 && p.blink == 500);
     assert(p.menublink == 3); /* Missing INI key. */
+    assert(p.soundbg == 0);
     assert(p.saver == 0 && p.savermin == 15);
     fp = fopen(path, "w"); assert(fp != NULL);
     fputs("saver=1\n", fp); assert(fclose(fp) == 0);
@@ -171,6 +172,13 @@ test_preferences(void)
     prefs_sanitize(&p);
     assert(p.menublink == 3);
     p.menublink = 2;
+    p.soundbg = 4;
+    prefs_sanitize(&p);
+    assert(p.soundbg == 1);
+    p.soundbg = 0;
+    prefs_sanitize(&p);
+    assert(p.soundbg == 0);
+    p.soundbg = 1;
     p.keydelay = 690;
     p.keyrate = 18;
     p.blink = 275;
@@ -190,6 +198,7 @@ test_preferences(void)
     prefs_get(&p);
     assert(p.keydelay == 1000 && p.keyrate == 6 && p.blink == 800);
     assert(p.menublink == 2);
+    assert(p.soundbg == 1);
     assert(p.saver == 1 && p.savermin == 60);
     p.keydelay = 125;
     p.keyrate = 60;
@@ -291,7 +300,7 @@ test_scrolling(void)
     maxs = page_height() - L.vh;
     assert(maxs > 0 && L.menu_y > L.separator_y);
     /* Hidden components never receive clicks through the fixed footer. */
-    scroll_to(w, 8); set_lay(w, &after);
+    scroll_to(w, 32); set_lay(w, &after);
     assert(after.menu_y > L.separator_y && after.menu_y < L.footer_y);
     assert(hit_test(w, after.key_x + 3, after.menu_y + 1, &idx) == HIT_NONE);
     scroll_to(w, 0);
@@ -331,7 +340,11 @@ test_scrolling(void)
     ev.p1 = GrKey_PageDown; settings_event(w, &ev); assert(g_scroll[g_page] == maxs);
     scroll_to(w, 0); g_focus = HIT_SCROLL;
     ev.p1 = GrKey_Tab; settings_event(w, &ev);
-    assert(g_focus == HIT_MENUBLINK && g_scroll[g_page] > 0);
+    assert(g_focus == HIT_SOUND && g_scroll[g_page] > 0);
+    set_lay(w, &after);
+    assert(after.sound_y >= L.vy && after.sound_y + 20 < L.vy + L.vh);
+    assert(hit_test(w, after.drag_x + 5, after.sound_y + 5, &idx) == HIT_SOUND);
+    ev.p1 = GrKey_Tab; settings_event(w, &ev); assert(g_focus == HIT_MENUBLINK);
     set_lay(w, &after);
     assert(after.menu_y >= L.vy && after.menu_y + 20 < L.vy + L.vh);
     ev.p1 = GrKey_Tab; settings_event(w, &ev); assert(g_focus == HIT_DEFAULTS);
@@ -469,6 +482,7 @@ test_pages(void)
 {
     UiWindow w;
     SetLay L;
+    FinderPrefs p;
     int page, idx, x, y, i, sx, sy, dx, dy;
 
     memset(g_scroll, 0, sizeof(g_scroll));
@@ -522,6 +536,10 @@ test_pages(void)
     assert(L.sec_y + 16 < L.remember_y && L.remember_y + 16 < L.drag_y);
     assert(L.drag_y + 16 < L.live_y);
     assert(L.menu_y > L.separator_y);
+    assert(L.sound_y == L.live_y + 24);
+    assert(L.sound_y + 20 < L.perf_y + 96);
+    assert(L.sound_y + 16 < L.menu_y);
+    assert(L.drag_x + SET_BOX + 8 + ui_text_width(SET_SOUND_LBL) < L.gx + L.gw);
     assert(L.ms_x + 24 < L.gx + L.gw);
     g_page = PAGE_GENERAL;
     g_focus = HIT_REMEMBER; reveal_focus(&w); set_lay(&w, &L);
@@ -534,7 +552,7 @@ test_pages(void)
     assert(hit_test(&w, L.key_x + 5, L.menu_y + 5, &idx) == HIT_MENUBLINK);
     g_focus = HIT_SCROLL;
     focus_move(1);
-    assert(g_focus == HIT_MENUBLINK);
+    assert(g_focus == HIT_SOUND);
     key_slider_mouse(&L, HIT_MENUBLINK, L.key_x + 5);
     assert(g_draft.menublink == 0);
     key_slider_mouse(&L, HIT_MENUBLINK, L.key_x + SET_TRACK_W - 6);
@@ -545,6 +563,17 @@ test_pages(void)
     assert(g_draft.menublink == 0);
     key_slider(HIT_MENUBLINK, 5);
     assert(g_draft.menublink == 3);
+    g_focus = HIT_SOUND;
+    focus_move(1);
+    assert(g_focus == HIT_MENUBLINK);
+    g_focus = HIT_SOUND;
+    prefs_defaults(&p);
+    prefs_set(&p);
+    g_draft.soundbg = 0;
+    focus_activate(&w);
+    assert(g_draft.soundbg == 1);
+    prefs_get(&p);
+    assert(p.soundbg == 0);
     scroll_to(&w, 0); set_lay(&w, &L);
     assert(L.field_y + 24 < y - 8);
     for (page = 0; page < 4; page++) {
@@ -621,6 +650,7 @@ test_page_defaults(void)
     before.keyrate = 30;
     before.blink = 0;
     before.menublink = 1;
+    before.soundbg = 1;
     before.saver = 1;
     before.savermin = 2;
     prefs_set(&before);
@@ -636,6 +666,7 @@ test_page_defaults(void)
             expected.livedrag = defaults.livedrag;
             expected.livescroll = defaults.livescroll;
             expected.menublink = defaults.menublink;
+            expected.soundbg = defaults.soundbg;
         } else if (page == PAGE_SCREEN) {
             expected.width = defaults.width;
             expected.height = defaults.height;

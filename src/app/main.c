@@ -18,6 +18,7 @@
 #include "ui/finderui.h"
 #include "platform/plat.h"
 #include "editor/editor.h"
+#include "sound/sound.h"
 
 static int
 arg_eq(const char *a, const char *b)
@@ -282,7 +283,14 @@ main(int argc, char **argv)
             break;
         }
         if (saver.active || ui->dirty || ui_is_tracking()) {
-            GrEventRead(&ev);
+            long horizon, soon;
+            horizon = GrMsecTime() + 60000L;
+            soon = sound_wake_ms(horizon);
+            if (soon != horizon) {
+                ui_wait_event(&ev, soon);
+            } else {
+                GrEventRead(&ev);
+            }
         } else {
             long wake, rep;
             wake = ui_clock_wake_ms();
@@ -291,6 +299,7 @@ main(int argc, char **argv)
                 wake = rep;
             }
             wake = app_calc_wake_ms(wake);
+            wake = sound_wake_ms(wake);
             prefs_get(&saved);
             remaining = saver_remaining(&saver, &saved,
                                          (unsigned long)GrMsecTime());
@@ -310,8 +319,11 @@ main(int argc, char **argv)
             blank_screen();
         }
         if (saver.active) {
+            sound_tick();
             if (ev.type == GREV_EXPOSE) blank_screen();
-            GrSleep(10);
+            if (sound_wake_ms(0x7fffffffL) == 0x7fffffffL) {
+                GrSleep(10);
+            }
             continue;
         }
         if (transition < 0) {
@@ -332,6 +344,7 @@ main(int argc, char **argv)
         ui_scroll_repeat_tick();
         app_calc_tick();
         app_settings_tick();
+        sound_tick();
         if (ui->dirty || ui_is_tracking()) {
             ui_frame();
         }
@@ -339,6 +352,7 @@ main(int argc, char **argv)
     }
 
     plat_log("Quit");
+    sound_shutdown();
     ui_shutdown();
     GrMouseEraseCursor();
     GrEventUnInit();

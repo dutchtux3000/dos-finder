@@ -651,7 +651,8 @@ modal_run(void)
     ui_frame();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (ui->dialog_open) {
-        ui_wait_event(&ev, ui_clock_wake_ms());
+        ui_idle_tick();
+        ui_wait_event(&ev, ui_idle_wake(ui_clock_wake_ms()));
         if (ev.type != GREV_NULL) {
             ui_dispatch(&ev);
         }

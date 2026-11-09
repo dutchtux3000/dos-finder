@@ -10,6 +10,7 @@
  * draws it on a read-only folder, and a selected row does invert it.
  * icon_lock.png is the badge on a 32 px icon. icon_lock_16.png is the
  * same badge for a file in a 16 px list row. A selected icon inverts it.
+ * play.png, pause.png, and stop.png are the sound-window buttons.
  * An open title, a highlighted row, a pressed button, or a
  * selected icon inverts each opaque pixel to its EGA complement.
  */
@@ -46,6 +47,60 @@ void
 ui_draw_df_glyph(int x, int y, int invert)
 {
     draw_glyph(x, y, finder_df, FINDER_DF_W, FINDER_DF_H, invert);
+}
+
+int
+ui_play_glyph_w(void)
+{
+    return FINDER_PLAY_W;
+}
+
+int
+ui_play_glyph_h(void)
+{
+    return FINDER_PLAY_H;
+}
+
+void
+ui_draw_play_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_play, FINDER_PLAY_W, FINDER_PLAY_H, invert);
+}
+
+int
+ui_pause_glyph_w(void)
+{
+    return FINDER_PAUSE_W;
+}
+
+int
+ui_pause_glyph_h(void)
+{
+    return FINDER_PAUSE_H;
+}
+
+void
+ui_draw_pause_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_pause, FINDER_PAUSE_W, FINDER_PAUSE_H, invert);
+}
+
+int
+ui_stop_glyph_w(void)
+{
+    return FINDER_STOP_W;
+}
+
+int
+ui_stop_glyph_h(void)
+{
+    return FINDER_STOP_H;
+}
+
+void
+ui_draw_stop_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_stop, FINDER_STOP_W, FINDER_STOP_H, invert);
 }
 
 int

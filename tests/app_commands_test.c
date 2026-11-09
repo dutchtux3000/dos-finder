@@ -10,6 +10,7 @@
 #include "app/file_clipboard.h"
 #include "app/menus.h"
 #include "app/operation_ui.h"
+#include "sound/sound.h"
 #include "editor/editor.h"
 #include "picture/picture.h"
 #include "platform/plat.h"
@@ -71,6 +72,9 @@ void ui_cursor_begin_io(unsigned long n) { (void)n; }
 void ui_cursor_end_io(void) { }
 void ui_cursor_begin_wait(void) { }
 void ui_cursor_end_wait(void) { }
+static int sound_pauses, sound_resumes;
+void sound_pause(void) { sound_pauses++; }
+void sound_resume(void) { sound_resumes++; }
 void app_folder_click_release(int moved) { (void)moved; }
 void ui_window_destroy(int i)
 {
@@ -296,6 +300,73 @@ test_archives(FolderView *src)
 }
 
 static void
+test_sound_hold(void)
+{
+    FsHooks h;
+    char *src[1];
+    char *name[1];
+    char *del[1];
+    int saved;
+
+    confirm_answer = 2;
+    write_file("C:/SRC/HOLD.TXT");
+    src[0] = "C:/SRC/HOLD.TXT";
+    name[0] = "HOLD.TXT";
+    h = app_operation_hooks();
+    sound_pauses = 0;
+    sound_resumes = 0;
+    assert(fs_copy_as(src, 1, "C:/SRC", name, 0, &h) == FS_ERR_SELF);
+    assert(sound_pauses == 0 && sound_resumes == 0);
+
+    saved = cancel_io;
+    cancel_io = 1;
+    sound_pauses = 0;
+    sound_resumes = 0;
+    h = app_operation_hooks();
+    assert(fs_copy(src, 1, "C:/DEST", 0, &h) == FS_ERR_CANCEL);
+    assert(sound_pauses == 1 && sound_resumes == 1);
+    assert(!fs_exists("C:/DEST/HOLD.TXT"));
+    cancel_io = saved;
+
+    sound_pauses = 0;
+    sound_resumes = 0;
+    h = app_operation_hooks();
+    assert(fs_copy(src, 1, "C:/DEST", 0, &h) == 0);
+    assert(sound_pauses == 1 && sound_resumes == 1);
+    assert(fs_exists("C:/DEST/HOLD.TXT"));
+
+    sound_pauses = 0;
+    sound_resumes = 0;
+    h = app_operation_hooks();
+    assert(fs_copy(src, 1, "C:/DEST", 1, &h) == 0);
+    assert(sound_pauses == 1 && sound_resumes == 1);
+    assert(!fs_exists("C:/SRC/HOLD.TXT") && fs_exists("C:/DEST/HOLD.TXT"));
+
+    sound_pauses = 0;
+    sound_resumes = 0;
+    h = app_operation_hooks();
+    del[0] = "C:/DEST/HOLD.TXT";
+    assert(fs_delete(del, 1, &h) == 0);
+    assert(sound_pauses == 1 && sound_resumes == 1);
+
+    write_file("C:/SRC/HOLD.TXT");
+    sound_pauses = 0;
+    sound_resumes = 0;
+    h = app_operation_hooks();
+    src[0] = "C:/SRC/HOLD.TXT";
+    assert(fs_zip_compress_at(src, 1, "C:/SRC/HOLD.ZIP", 1, &h) == 0);
+    assert(sound_pauses == 0 && sound_resumes == 0);
+    assert(fs_exists("C:/SRC/HOLD.ZIP") && fs_exists("C:/SRC/HOLD.TXT"));
+
+    sound_pauses = 0;
+    sound_resumes = 0;
+    h = app_operation_hooks();
+    assert(fs_zip_extract("C:/SRC/HOLD.ZIP", "C:/SRC", &h) == 0);
+    assert(sound_pauses == 0 && sound_resumes == 0);
+    assert(fs_exists("C:/SRC/HOLD/HOLD.TXT"));
+}
+
+static void
 test_volume_rename(void)
 {
     char label[12], saved[12], path[PLAT_PATH_N], line[256];
@@ -393,6 +464,7 @@ main(void)
     test_rename_delete(src);
     test_drag(src);
     test_archives(src);
+    test_sound_hold();
     test_volume_rename();
     assert(errors == 0 && alerts == 1 && refreshes >= 6);
     close_folder(&state.windows[0]); close_folder(&state.windows[1]);
@@ -403,6 +475,6 @@ main(void)
     snprintf(host, sizeof(host), "%s/C.VOL", root); assert(unlink(host) == 0);
     assert(rmdir(root) == 0);
     plat_shutdown();
-    puts("Application modules: selection routing, clipboard/menu state, duplicate paste, cancelled cut retry, rename, delete, drag copy/move, archives, and operation policies passed");
+    puts("Application modules: selection routing, clipboard/menu state, duplicate paste, cancelled cut retry, rename, delete, drag copy/move, archives, sound pause, and operation policies passed");
     return 0;
 }

@@ -340,7 +340,8 @@ picker_wait(GrEvent *ev)
     if (rep >= 0 && (long)(rep - wake) < 0) {
         wake = rep;
     }
-    ui_wait_event(ev, wake);
+    ui_idle_tick();
+    ui_wait_event(ev, ui_idle_wake(wake));
 }
 
 static int

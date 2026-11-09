@@ -33,6 +33,12 @@ static const UiIcon ic_file = {
 static const UiIcon ic_image = {
     "image", finder_icon_image, finder_icon_image_16
 };
+static const UiIcon ic_sound = {
+    "sound", finder_icon_sound, finder_icon_sound_16
+};
+static const UiIcon ic_midi = {
+    "midi", finder_icon_midi, finder_icon_midi_16
+};
 static const UiIcon ic_zip = {
     "zip", finder_icon_zip, finder_icon_zip_16
 };
@@ -140,6 +146,8 @@ const UiIcon *icon_program(void)      { return &ic_program; }
 const UiIcon *icon_document(void)     { return &ic_doc; }
 const UiIcon *icon_file(void)         { return &ic_file; }
 const UiIcon *icon_image(void)        { return &ic_image; }
+const UiIcon *icon_sound(void)        { return &ic_sound; }
+const UiIcon *icon_midi(void)         { return &ic_midi; }
 const UiIcon *icon_zip(void)          { return &ic_zip; }
 #endif
 const UiIcon *icon_disk(void)         { return &ic_disk; }
@@ -156,6 +164,12 @@ icon_for_name(int is_dir, const char *name)
     }
     if (fs_is_image_name(name)) {
         return icon_image();
+    }
+    if (fs_is_midi_name(name)) {
+        return icon_midi();
+    }
+    if (fs_is_sound_name(name)) {
+        return icon_sound();
     }
     if (fs_is_zip_name(name)) {
         return icon_zip();

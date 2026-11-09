@@ -59,139 +59,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
 - [ ] **Ancestor path popup** on the Open/Save directory control (replace
       the v1 parent-walk button accepted as a delta vs `Open Dialog.png`).
 
-- [ ] **Play WAV, MP3, and MIDI files.** Double-click, File → Open,
-      a desktop icon, a command-line path, and a sound
-      inside a zip currently fall through `editor_open_path`
-      (`src/editor/editor.c`). A `.WAV`, `.MP3`, `.MID`, or
-      `.MIDI` is not text, so it must not open in the
-      editor. Match those extensions in any case, before
-      the text load. Get Info and list view say "Sound".
-      Add an
-      original 32×32 16-color icon `gfx/icons/sound.png`
-      (and `sound_16.png` for the list when that file is
-      present), built by `scripts/png2icon.py` like the
-      other icons. No Apple speaker artwork.
-
-      WAV is a native parser, the same kind of codec as
-      PCX. Accept a RIFF `WAVE` with a PCM `fmt` (format
-      1) and a `data` chunk. Skip other chunks. 8-bit
-      unsigned and 16-bit little-endian signed, mono or
-      stereo. Sample rates from 8000 to 45454 Hz, which
-      is the Sound Blaster 16 range. ADPCM, float, and
-      any other WAV compression use the existing failure
-      alert and do not open an empty window.
-
-      MP3 is not parsed by hand. Vendor
-      [minimp3](https://github.com/lieff/minimp3) (CC0;
-      keep the notice and name it in the README) under
-      `third_party/minimp3`. Finder stays `-std=gnu89`
-      and does not include `minimp3.h`. The boundary is
-      `src/sound/mp3dec.c`, compiled `-std=gnu11`. Decode
-      with `mp3dec_decode_frame`, one frame at a time.
-      MPEG-1 and MPEG-2 Layer III. ID3 tags are skipped
-      by that decoder. A file that is not an MP3 uses
-      the same alert.
-
-      MIDI is a native parser, the same kind of codec as
-      WAV. Accept a Standard MIDI File, format 0 or
-      format 1, with a ticks-per-quarter-note division.
-      Format 2, and a file that uses SMPTE division,
-      alerts and does not open an empty window. Honor
-      the tempo meta event. The default is 120 beats per
-      minute. Channel 10 is the drum channel. Program
-      change selects a General MIDI instrument. Note on,
-      note off, pitch bend, and the volume and pan
-      controllers are played. System exclusive is
-      skipped. A file that is not a MIDI file uses the
-      same alert.
-
-      MIDI is FM synthesis on the OPL3, not a sample
-      and not an external MPU-401 synth. Map the 128
-      programs and the drum channel through one vendored
-      patch bank under `third_party/`. The bank's
-      license stays with the file. Name it in the
-      README. Do not relicense it. Do not take a bank
-      from a GPL-only program or from a game WAD. On
-      DOS, write the OPL3 registers on the Sound
-      Blaster 16 (AdLib port `0x388`). On Linux, run
-      [Nuked OPL3](https://github.com/nukeykt/Nuked-OPL3)
-      (LGPL-2.1, C; keep the notice and name it next to
-      MGRX) and mix its samples into the same ALSA
-      buffer as WAV and MP3. Finder stays `-std=gnu89`
-      and does not include the emulator header. The
-      boundary is `src/sound/opl3.c`, compiled
-      `-std=gnu11`. A missing card on DOS, or an OPL3
-      that does not answer, uses the same "There is no
-      sound card." alert.
-
-      Do not decode the whole song into memory. A
-      44.1 kHz 16-bit stereo buffer is about 176 KB per
-      second, and a long file will not fit on the
-      Pentium 2. Keep two small PCM buffers and fill the
-      idle one when the card finishes the other. WAV
-      reads the next slice from the file. MP3 decodes
-      the next frames into that slice. The file is read
-      through `plat_host_path` in binary mode. The
-      decoder does not call `fopen` on a logical path.
-
-      Playback is a platform layer, `plat_audio` in
-      `src/platform/plat.h`. The window does not know
-      the device. On DOS, play on a Sound Blaster 16.
-      Read the `BLASTER` environment variable for the
-      port, IRQ, 8-bit DMA, and 16-bit DMA. Reset the
-      DSP and program the output rate (DSP command
-      `0x41`). The IRQ handler only sets a flag; the
-      event loop refills the buffer, the same way the
-      clock already wakes that loop. A missing
-      `BLASTER` setting, or a DSP that does not answer,
-      alerts "There is no sound card." and does not
-      play. `plat_beep` stays the short beep. The PC
-      speaker is not the player. On Linux, play through
-      ALSA (`libasound`) to the default device.
-      `snd_pcm_writei` is one period and does not block
-      the UI. While a sound is playing, the idle wait
-      wakes often enough to refill before the buffer
-      runs out. `make linux` links `-lasound`. The DOS
-      link does not. The installer does not link the
-      player.
-
-      The window is modeless, not a document, and it
-      fits on 640×480. The title is the file name.
-      Close box, Play, and Stop. Play starts at the
-      beginning. Play while that sound is already
-      playing restarts it. Stop stops and returns to
-      the start. Closing the window stops playback.
-      The Finder menu bar stays. Only one sound window
-      can be open. A second file does not open a second
-      window and does not alert. Double-click, File →
-      Open, a desktop icon, or a command-line path
-      loads that file into the open window, sets the
-      title to the new name, stops whatever was
-      playing, and plays the new file from the start.
-      The same file plays again from the start.
-      Switching from a sample to MIDI silences the DSP.
-      Switching from MIDI to a sample releases every
-      OPL3 note. Show the wait cursor while the first
-      frames are decoded. A 16-color screen can still
-      play. The window does not record, and it does
-      not edit the file.
-
-      Inside a zip, extract one entry to a temp the
-      way a picture does (`fs_zip_extract_temp`).
-      `.WAV`, `.MP3`, and `.MID` are already 8.3, so
-      the extension stays. `.MIDI` is written as
-      `.MID`, the same way `.JPEG` is written as
-      `.JPG`. Replacing the file deletes the previous
-      temp. Close deletes the temp and does not write
-      the entry back. OGG, WMA, a playlist, and a
-      volume slider are out of scope. `make test-audio`
-      decodes a PCM WAV, rejects a non-PCM WAV, decodes
-      a few MP3 frames, rejects a text file renamed
-      `.MP3`, plays a format 0 MIDI file far enough to
-      produce OPL register writes, and rejects format 2.
-      It does not need a sound card. `make dos` links
-      the same player.
-
 - [ ] **FTP folders through libcurl.** Finder is local only
       (`docs/DESIGN.md`: no network, no TLS). Add an FTP
       folder with libcurl. curl still builds for this
@@ -644,6 +511,157 @@ Open items are listed first. Done items are under the Done heading, in the same 
       and pulldowns must still clip correctly.
 
 ## Features (from the v1 follow-up list)
+
+- [x] **Play WAV, MP3, and MIDI files.** Double-click, File → Open,
+      a desktop icon, a command-line path, and a sound
+      inside a zip currently fall through `editor_open_path`
+      (`src/editor/editor.c`). A `.WAV`, `.MP3`, `.MID`, or
+      `.MIDI` is not text, so it must not open in the
+      editor. Match those extensions in any case, before
+      the text load. Get Info and list view say "Sound".
+      `.WAV` and `.MP3` use the original 32×32 16-color
+      icon `gfx/icons/sound.png` (and `sound_16.png` for
+      the list). `.MID` and `.MIDI` use
+      `gfx/icons/midi.png` and `midi_16.png`. Both are
+      built by `scripts/png2icon.py` like the other
+      icons. No Apple speaker artwork.
+
+      WAV is a native parser, the same kind of codec as
+      PCX. Accept a RIFF `WAVE` with a PCM `fmt` (format
+      1) and a `data` chunk. Skip other chunks. 8-bit
+      unsigned and 16-bit little-endian signed, mono or
+      stereo. Sample rates from 8000 to 45454 Hz, which
+      is the Sound Blaster 16 range. ADPCM, float, and
+      any other WAV compression use the existing failure
+      alert and do not open an empty window.
+
+      MP3 is not parsed by hand. Vendor
+      [minimp3](https://github.com/lieff/minimp3) (CC0;
+      keep the notice and name it in the README) under
+      `third_party/minimp3`. Finder stays `-std=gnu89`
+      and does not include `minimp3.h`. The boundary is
+      `src/sound/mp3dec.c`, compiled `-std=gnu11`. Decode
+      with `mp3dec_decode_frame`, one frame at a time.
+      MPEG-1 and MPEG-2 Layer III. ID3 tags are skipped
+      by that decoder. A file that is not an MP3 uses
+      the same alert.
+
+      MIDI is a native parser, the same kind of codec as
+      WAV. Accept a Standard MIDI File, format 0 or
+      format 1, with a ticks-per-quarter-note division.
+      Format 2, and a file that uses SMPTE division,
+      alerts and does not open an empty window. Honor
+      the tempo meta event. The default is 120 beats per
+      minute. Channel 10 is the drum channel. Program
+      change selects a General MIDI instrument. Note on,
+      note off, pitch bend, and the volume and pan
+      controllers are played. System exclusive is
+      skipped. A file that is not a MIDI file uses the
+      same alert.
+
+      MIDI is FM synthesis on the OPL3, not a sample
+      and not an external MPU-401 synth. Map the 128
+      programs and the drum channel through one vendored
+      patch bank under `third_party/`. The bank's
+      license stays with the file. Name it in the
+      README. Do not relicense it. Do not take a bank
+      from a GPL-only program or from a game WAD. On
+      DOS, write the OPL3 registers on the Sound
+      Blaster 16 (AdLib port `0x388`). On Linux, run
+      [Nuked OPL3](https://github.com/nukeykt/Nuked-OPL3)
+      (LGPL-2.1, C; keep the notice and name it next to
+      MGRX) and mix its samples into the same ALSA
+      buffer as WAV and MP3. Finder stays `-std=gnu89`
+      and does not include the emulator header. The
+      boundary is `src/sound/opl3.c`, compiled
+      `-std=gnu11`. A missing card on DOS, or an OPL3
+      that does not answer, uses the same "There is no
+      sound card." alert.
+
+      Do not decode the whole song into memory. A
+      44.1 kHz 16-bit stereo buffer is about 176 KB per
+      second, and a long file will not fit on the
+      Pentium 2. Keep two small PCM buffers and fill the
+      idle one when the card finishes the other. WAV
+      reads the next slice from the file. MP3 decodes
+      the next frames into that slice. The file is read
+      through `plat_host_path` in binary mode. The
+      decoder does not call `fopen` on a logical path.
+
+      Playback is a platform layer, `plat_audio` in
+      `src/platform/plat.h`. The window does not know
+      the device. On DOS, play on a Sound Blaster 16.
+      Read the `BLASTER` environment variable for the
+      port, IRQ, 8-bit DMA, and 16-bit DMA. Reset the
+      DSP and program the output rate (DSP command
+      `0x41`). The IRQ handler only sets a flag; the
+      event loop refills the buffer, the same way the
+      clock already wakes that loop. A missing
+      `BLASTER` setting, or a DSP that does not answer,
+      alerts "There is no sound card." and does not
+      play. `plat_beep` stays the short beep. The PC
+      speaker is not the player. On Linux, play through
+      ALSA (`libasound`) to the default device.
+      `snd_pcm_writei` is one period and does not block
+      the UI. While a sound is playing, the idle wait
+      wakes often enough to refill before the buffer
+      runs out. `make linux` links `-lasound`. The DOS
+      link does not. The installer does not link the
+      player.
+
+      The window is modeless, not a document, and it
+      fits on 640×480. The title is the file name.
+      Close box, a position slider, Play/Pause, Stop,
+      a status word, and the elapsed time over the
+      length. Play starts at the beginning. Play/Pause
+      pauses and resumes without rewinding. Stop stops
+      and returns to the start. The slider seeks.
+      Closing the window stops playback.
+      The Finder menu bar stays. Only one sound window
+      can be open. A second file does not open a second
+      window and does not alert. Double-click, File →
+      Open, a desktop icon, or a command-line path
+      loads that file into the open window, sets the
+      title to the new name, stops whatever was
+      playing, and plays the new file from the start.
+      The same file plays again from the start.
+      Switching from a sample to MIDI silences the DSP.
+      Switching from MIDI to a sample releases every
+      OPL3 note. Show the wait cursor while the first
+      frames are decoded. A 16-color screen can still
+      play. The window does not record, and it does
+      not edit the file.
+
+      Inside a zip, extract one entry to a temp the
+      way a picture does (`fs_zip_extract_temp`).
+      `.WAV`, `.MP3`, and `.MID` are already 8.3, so
+      the extension stays. `.MIDI` is written as
+      `.MID`, the same way `.JPEG` is written as
+      `.JPG`. Replacing the file deletes the previous
+      temp. Close deletes the temp and does not write
+      the entry back. OGG, WMA, a playlist, and a
+      volume slider are out of scope. `make test-audio`
+      decodes a PCM WAV, rejects a non-PCM WAV, decodes
+      a few MP3 frames, rejects a text file renamed
+      `.MP3`, plays a format 0 MIDI file far enough to
+      produce OPL register writes, and rejects format 2.
+      It does not need a sound card. `make dos` links
+      the same player.
+
+      Follow-up: `make test-audio`, `make test-session`, `make linux`,
+      and `make dos` pass. `bin/finder-linux` links Nuked OPL3 and
+      `-lasound`. `FINDER.EXE` links the same player and the GM bank.
+      The installer and the gallery do not. The not-a-sound alert
+      adds a second line that says why. An alert keeps playback
+      going. Copy, Move, and Delete pause it and resume afterward.
+      The window is a position slider, Play/Pause
+      (`gfx/glyphs/play.png` while stopped or paused, `pause.png`
+      while playing), Stop (`stop.png`), the status, and the elapsed
+      time over the length. Settings → General → Performance has
+      **Continue playing out of focus**, off by default
+      (`FINDER.INI` `soundbg`). Off pauses while the sound window
+      is not front and resumes when it is front again. On keeps
+      playing. An alert does not change the front window.
 
 - [x] **Rename floppy and hard-disk labels.** Select one disk icon and
       use File → Rename or F2. The prompt selects the current label,

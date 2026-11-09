@@ -796,6 +796,26 @@ ui_menu_set_blink(int count)
     g_menu_blinks = count < 0 ? 0 : (count > 3 ? 3 : count);
 }
 
+/* One blink phase stays 60 ms. A single sleep that long empties the
+ * sound buffer, so refill between short slices. */
+#define BLINK_PHASE_MS 60
+#define BLINK_SLICE_MS 10
+
+static void
+blink_wait(void)
+{
+    int left, slice;
+
+    left = BLINK_PHASE_MS;
+    while (left > 0) {
+        ui_idle_tick();
+        slice = left > BLINK_SLICE_MS ? BLINK_SLICE_MS : left;
+        GrSleep(slice);
+        left -= slice;
+    }
+    ui_idle_tick();
+}
+
 /* Blink, close, then run the command. A disabled row beeps and closes,
  * the same as releasing the mouse on that row. */
 static void
@@ -827,11 +847,11 @@ menu_invoke(int hit)
         ui->menu_hilite = -1;
         inval_item(hit);
         ui_frame();
-        GrSleep(60);
+        blink_wait();
         ui->menu_hilite = hit;
         inval_item(hit);
         ui_frame();
-        GrSleep(60);
+        blink_wait();
     }
     ui_menu_close();
     if (ui->handlers.command) {
