@@ -240,9 +240,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       files window, otherwise the install drive) without
       graphics.
 
-
-
-
 ### UI chrome
 
 - [ ] **Ask before a picture load runs past 30 seconds.**
@@ -512,6 +509,193 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ## Features (from the v1 follow-up list)
 
+- [x] **Play an audio CD in the sound window.** An
+      audio-only CD lists its tracks in the folder
+      window. A hybrid disc lists its files and does
+      not list the tracks. Opening a listed track plays
+      it from the disc. The CD player plays the audio
+      tracks of either disc. The control surface is
+      the sound window (`src/sound/sound.c`), with
+      Previous, Next, a drive list, and a track list
+      added. Put
+      **CD-Player** directly under **Calculator** on the
+      Finder, editor, picture, and calculator DF menus
+      (`menus_build_finder`, `menus_build_editor`,
+      `menus_build_picture`, and `menus_build_calc` in
+      `src/app/menus.c`). The gallery DF menu stays
+      About and Boot screen. The installer does not gain
+      this item. No shortcut. `CMD_CD` calls
+      `app_cd_player()`.
+
+      One window, the existing modeless `UI_WK_DIALOG`.
+      A file and a CD track share it. Opening a WAV,
+      MP3, or MIDI stops the disc. Opening a track stops
+      the file. Choosing CD-Player again raises the
+      window. The Window menu lists it. Remember open
+      windows does not save it. Close stops the disc.
+
+      The window keeps the position slider, Play/Pause
+      (`gfx/glyphs/play.png` and `pause.png`), Stop
+      (`stop.png`), the status in PC6x8, and elapsed/total
+      time in PC8x8 as `MM:SS/MM:SS` for the current track. Prev and
+      Next are icon buttons (`gfx/glyphs/prev.png` and
+      `next.png`), the same kind of button as Play and
+      Stop, with no caption, in the order Prev,
+      Play/Pause, Stop, Next. The CD-ROM list and the
+      track list share one row of `ui_draw_popup`
+      controls, the same control as Settings Resolution.
+      The closed window is 320 px wide. The CD-ROM list
+      is a quarter of that row and lists
+      every CD-ROM letter, so a machine with more than
+      one drive can select the disc. A letter that
+      already has a volume label shows `D: (LABEL)`.
+      The track list is wider and lists that disc's
+      audio tracks. Those four controls are drawn only
+      while the window is the CD player or a track is
+      loaded. A WAV, MP3, or MIDI file hides them and
+      the window is shorter. Choosing a drive
+      stops the disc that was playing, reads the new
+      one, and opens on track 1, stopped. Choosing a
+      track loads it and plays from the start.
+      Previous is disabled on the first track, and Next
+      on the last. The mark is dotted, and a click does
+      nothing. When a playing track finishes, the
+      next track starts from the beginning when the disc
+      has one. The last track returns to its start and
+      shows Stopped. It does not beep and it does not
+      wrap. One CD-ROM still shows that
+      letter. No CD-ROM leaves the drive list empty.
+      That control is dotted, and a click does nothing.
+      No audio tracks do the same for the track list.
+      Play/Pause and Stop are dotted in that case, and
+      a click does nothing. The window still fits on 640×480.
+
+      Opened from the menu, the selected drive starts
+      as the CD-ROM of the front folder when that
+      folder is on a CD-ROM. Otherwise it is the first
+      CD-ROM letter that already has a track list, and
+      otherwise the first CD-ROM letter. The drive
+      pulldown can change that choice. Reading the
+      selected disc is allowed here: the user asked
+      for the player. Log the query before it runs.
+      When that disc has audio tracks, the window
+      opens on track 1, stopped, titled "Track 01".
+      When it does not, the title stays "CD-Player",
+      the status says there is no audio CD, and Play
+      beeps. A hybrid disc is included: its files stay
+      out of this window, and its audio tracks are
+      what the track pulldown plays.
+
+      The folder list shows audio tracks only for an
+      audio-only disc, and only at that volume's root.
+      An audio-only disc has at least one audio track
+      and no data track. Its window lists those tracks
+      and does not list a directory. A hybrid disc
+      (Mixed Mode or CD Extra) has a data track. Its
+      folder windows list the files only and never
+      list tracks, at the root or in a folder inside
+      it. A data file still opens as it does now. A
+      data-only disc has no audio tracks and shows no
+      track rows. On DOS a failed directory read of an
+      audio-only disc still shows the tracks and does
+      not alert. When the table of contents also fails,
+      keep the existing error. Skip a data track and
+      do not list the lead-out.
+
+      An audio track uses `gfx/icons/track.png`
+      (`track_16.png` in the list) and `fs_kind`
+      5 (Sound) without a fake extension. The label is
+      `Track 01` through `Track 99`. The size is the
+      track length at 44.1 kHz, 16-bit stereo. The date
+      stays blank. A track is not a file. Copy, Move,
+      Delete, Rename, Duplicate, Compress, and a drag
+      that would write it beep and write nothing.
+      Double-click and File → Open play that track.
+      They do not open the editor and they do not copy
+      the audio off the disc.
+
+      Do not read the table of contents at boot or
+      during the desktop scan. Read it when that
+      volume's root is listed, or when CD-Player opens.
+      Log that call once, with the drive, the track
+      count, and any error. Do not log each position
+      poll. While a track is playing, do not start a
+      directory read on that drive. A refresh uses the
+      list already stored. A new window of an audio-only
+      root still lists the tracks from the table of
+      contents.
+
+      On DOS, play through MSCDEX or SHSUCDX with the
+      same INT 2Fh AX=1510h request `plat_eject` already
+      uses (`src/platform/plat_dos.c`). IOCTL input 10
+      is the disc (first track, last track, lead-out).
+      IOCTL input 11 is one track (start address and
+      the control byte). The control byte keeps CONTROL
+      in the high 4 bits. A data track is high bits
+      `01xx` (`(control & 0xC0) == 0x40`). Two-channel
+      and four-channel audio are tracks. Addresses are
+      Red Book time, 75 frames per second. The length
+      of a track is the next start minus this start.
+      The lead-out is the end of the last track.
+      Command 132 plays a range and returns at once.
+      Command 133 stops. One stop while audio is
+      playing pauses at the current position. Command
+      136 resumes that pause. The Stop button and Close
+      stop twice, so the drive is not left paused, and
+      the slider returns to the start of the track.
+      Play/Pause uses one stop, then resume. The slider
+      seeks on release and plays from there to the end
+      of the track. The idle tick reads IOCTL input 12
+      (Q channel) for the position. Finder does not
+      read audio sectors and does not send the disc
+      through `plat_audio`. The drive plays. A missing
+      driver, an empty drive, or a drive that cannot
+      play alerts and does not hang. The same
+      not-ready rule as the other CD-ROM queries
+      applies.
+
+      On Linux there is no MSCDEX. A `dosroot/<letter>.CD`
+      file still marks the drive. Tracks come from
+      `dosroot/<letter>.CDA` beside it. Each line is a
+      track number and a start `mm:ss:ff`. A line
+      `lead mm:ss:ff` is the lead-out. A line
+      `NN data mm:ss:ff` marks a data track. An empty
+      `<letter>/` directory plus audio lines and no
+      `data` line is an audio CD, and the folder lists
+      those tracks. A `data` line, or files in the
+      directory, is a hybrid: the folder lists the
+      files and does not list tracks. The player still
+      reads that letter's audio lines when the drive
+      pulldown selects it. No `.CDA`
+      file is a data-only CD. Every `<letter>.CD`
+      drive is a row in the drive pulldown. Play,
+      pause, Previous, Next, the drive pulldown, and
+      the track pulldown update the window and do not
+      open a sound device.
+
+      An alert, and Copy, Move, and Delete, treat this
+      window as the sound window. Continue playing out
+      of focus does not: a playing disc keeps going
+      when the window is not front. Pause is
+      one stop. Resume is command 136. The installer
+      and the gallery do not link the player.
+      `FINDER_INSTALL` does not append tracks.
+
+      `make test-fs` checks a data-only list, an
+      audio-only list that is tracks and no files, a
+      hybrid list that is files and no tracks, and a
+      hybrid folder that has no tracks. The drive
+      choice is checked with two CD-ROM letters: the
+      pulldown lists both, and choosing the second
+      loads that disc's tracks. A headless DOS check,
+      in the same style as `make test-volume-dos`,
+      feeds audio disc info, track info, play, stop,
+      and resume without a disc. It does not need a
+      sound card.
+
+      Ripping a track to a file, CD-Text titles, a
+      volume slider, and playlists are out of scope.
+
 - [x] **Play WAV, MP3, and MIDI files.** Double-click, File → Open,
       a desktop icon, a command-line path, and a sound
       inside a zip currently fall through `editor_open_path`
@@ -613,7 +797,8 @@ Open items are listed first. Done items are under the Done heading, in the same 
       fits on 640×480. The title is the file name.
       Close box, a position slider, Play/Pause, Stop,
       a status word, and the elapsed time over the
-      length. Play starts at the beginning. Play/Pause
+      length. The status is PC6x8 and the time is PC8x8.
+      Play starts at the beginning. Play/Pause
       pauses and resumes without rewinding. Stop stops
       and returns to the start. The slider seeks.
       Closing the window stops playback.

@@ -199,6 +199,20 @@ mark_cdrom_folders(const char *logical, FolderEntry *ents, int n)
 }
 
 static int
+finish_dir(const char *logical, FolderEntry *ents, int max, int *out_n, int err)
+{
+#ifndef FINDER_INSTALL
+    return fs_cd_finish(logical, ents, max, out_n, err);
+#else
+    (void)logical;
+    (void)ents;
+    (void)max;
+    (void)out_n;
+    return err;
+#endif
+}
+
+static int
 fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
 {
     char host[PLAT_PATH_N];
@@ -211,6 +225,11 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
         return -1;
     }
 #ifndef FINDER_INSTALL
+    /* A playing or paused disc must not start a directory read.
+     * An audio-only root still lists its tracks. */
+    if (plat_cd_busy(fs_volume_of(logical))) {
+        return finish_dir(logical, ents, max, out_n, 0);
+    }
     if (fs_zip_contains(logical)) {
         err = fs_zip_list(logical, ents, max, out_n);
         if ((err == 0 || err == FS_ERR_TOOMANY) && out_n != NULL) {
@@ -221,7 +240,7 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
 #endif
     err = plat_host_path(logical, host, (int)sizeof(host));
     if (err != 0) {
-        return err;
+        return finish_dir(logical, ents, max, out_n, err);
     }
     n = 0;
     trunc = 0;
@@ -237,15 +256,15 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
         int attr = FA_RDONLY | FA_HIDDEN | FA_SYSTEM | FA_DIREC | FA_ARCH;
 
         if (dos_find_spec(spec, (int)sizeof(spec), host) != 0) {
-            return ENAMETOOLONG;
+            return finish_dir(logical, ents, max, out_n, ENAMETOOLONG);
         }
         memset(&ff, 0, sizeof(ff));
         done = findfirst(spec, &ff, attr);
         if (done) {
             if (errno == ENMFILE) {
-                return 0;
+                return finish_dir(logical, ents, max, out_n, 0);
             }
-            return errno ? errno : ENOENT;
+            return finish_dir(logical, ents, max, out_n, errno ? errno : ENOENT);
         }
         for (;;) {
             if (ff.ff_name[0] != '\0' && !is_dot_or_dotdot(ff.ff_name)
@@ -285,7 +304,7 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
 
         dp = opendir(host);
         if (dp == NULL) {
-            return errno ? errno : ENOENT;
+            return finish_dir(logical, ents, max, out_n, errno ? errno : ENOENT);
         }
         while ((de = readdir(dp)) != NULL) {
             if (is_dot_or_dotdot(de->d_name)) {
@@ -319,7 +338,7 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
     if (out_n) {
         *out_n = n;
     }
-    return trunc ? FS_ERR_TOOMANY : 0;
+    return finish_dir(logical, ents, max, out_n, trunc ? FS_ERR_TOOMANY : 0);
 }
 
 int
@@ -390,8 +409,13 @@ fs_model_reload_impl(FolderModel *m)
         return -1;
     }
     m->load_err = 0;
-    err = fill_dir_ents(m->path, m->ents, FS_MAX_ENTRIES, &n);
     letter = fs_volume_of(m->path);
+    /* A refresh keeps the rows it already has. A new window
+     * still receives the audio tracks. */
+    if (plat_cd_busy(letter) && m->n > 0) {
+        return 0;
+    }
+    err = fill_dir_ents(m->path, m->ents, FS_MAX_ENTRIES, &n);
     if (err != 0 && err != FS_ERR_TOOMANY) {
         m->load_err = err;
         m->n = 0;
@@ -406,8 +430,9 @@ fs_model_reload_impl(FolderModel *m)
     }
     m->n = n;
     m->truncated = (err == FS_ERR_TOOMANY);
-    /* Listing succeeded, so the disc is in. Read size and label now. */
-    if (fs_volume_is_removable(letter)) {
+    /* Listing succeeded, so the disc is in. Read size and label now.
+     * Playback already has the drive, so skip that probe. */
+    if (!plat_cd_busy(letter) && fs_volume_is_removable(letter)) {
         fs_volume_read_media(letter);
     }
     vol = fs_volume_letter(letter);

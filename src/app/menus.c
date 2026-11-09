@@ -244,6 +244,7 @@ menus_build_finder(void)
     add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
     add_sep(m);
     add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
+    add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
     add_item(m, "Settings...", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
@@ -313,6 +314,7 @@ menus_build_editor(void)
     add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
     add_sep(m);
     add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
+    add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
     add_item(m, "Settings...", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
@@ -360,6 +362,7 @@ menus_build_picture(void)
     add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
     add_sep(m);
     add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
+    add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
     add_item(m, "Settings...", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
@@ -406,6 +409,7 @@ menus_build_calc(void)
     add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
     add_sep(m);
     add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
+    add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
     add_item(m, "Settings...", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
@@ -617,6 +621,9 @@ menus_handle_command(int cmd)
         break;
     case CMD_CALC:
         app_calc();
+        break;
+    case CMD_CD:
+        app_cd_player();
         break;
     case CMD_SETTINGS:
         app_settings();

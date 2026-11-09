@@ -936,6 +936,237 @@ test_io_notify(void)
            "long copy reports its size before writing");
 }
 
+static void
+write_side(const char *name, const char *text)
+{
+    char path[64];
+    FILE *fp;
+
+    sprintf(path, "dosroot/%s", name);
+    fp = fopen(path, "wb");
+    if (fp == NULL) {
+        g_fail = 1;
+        fprintf(stderr, "FAIL: write %s\n", path);
+        return;
+    }
+    if (text != NULL) {
+        fputs(text, fp);
+    }
+    fclose(fp);
+}
+
+static int
+cd_has(const char *letters, int n, int letter)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if (letters[i] == letter) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void
+test_cd_audio(void)
+{
+    FolderEntry ents[8];
+    FsCdTrack audio[4];
+    FolderModel *model;
+    const FolderEntry *ent;
+    char letters[8];
+    char label[32];
+    char line[256];
+    char loghost[PLAT_PATH_N];
+    FILE *log;
+    unsigned long bytes, frame;
+    int n, na, nd, e, saw_e, saw_c, saw_pos;
+    int playing, paused;
+
+    make_dir("E:/");
+    make_dir("F:/");
+    make_dir("G:/");
+    make_dir("G:/SUB");
+    make_dir("H:/");
+    write_side("E.CD", "");
+    write_side("E.VOL", "AUDIO\n");
+    write_side("E.CDA",
+               "# comment\n"
+               "\n"
+               "01 02:00:00\n"
+               "01 01:00:00\n"
+               "02 05:00:00\n"
+               "03 00:00:80\n"
+               "lead 08:00:00\n");
+    write_side("F.CD", "");
+    write_side("F.CDA", "01 00:00:00\nlead 00:03:00\n");
+    write_side("G.CD", "");
+    write_side("G.CDA",
+               "01 00:02:00\n"
+               "02 data 00:05:00\n"
+               "lead 00:08:00\n");
+    write_file("G:/NOTE.TXT", "disc");
+    write_file("G:/Track 01", "not a track");
+    write_file("G:/SUB/INSIDE.TXT", "in");
+    write_side("H.CD", "");
+    write_file("H:/README.TXT", "data");
+    write_side("Z.CD", "");
+    write_side("Z.CDA", "01 00:02:00\n02 00:05:00\nlead 00:08:00\n");
+    write_side("Y.CD", "");
+    write_side("Y.CDA",
+               "01 00:02:00\n"
+               "02 data 00:05:00\n"
+               "lead 00:08:00\n");
+    expect(fs_refresh_volumes() >= 1, "volumes after audio CDs");
+    expect(!fs_cd_cached_audio('E'), "audio cache starts empty");
+    fs_cd_drive_label('E', label, (int)sizeof(label));
+    expect(strcmp(label, "E:") == 0, "known label stays hidden until media is read");
+
+    plat_log_open("FS-CD.LOG");
+    n = 0;
+    e = fs_list_dir("C:/", ents, 8, &n);
+    expect(e == 0 || e == FS_ERR_TOOMANY, "hard disk list");
+    bytes = 13500ul * 2352ul;
+    n = 0;
+    expect(fs_list_dir("E:/", ents, 8, &n) == 0 && n == 2, "audio CD lists two tracks");
+    ent = find_listed(ents, n, "Track 01");
+    expect(ent != NULL && ent->mtime == 0
+           && (ent->attr & FS_ATTR_TRACK) != 0
+           && (ent->attr & FS_ATTR_RDONLY) != 0
+           && ent->size == bytes && fs_kind(ent) == 5,
+           "Track 01 is a sound row with Red Book size");
+    ent = find_listed(ents, n, "Track 02");
+    expect(ent != NULL && ent->size == bytes
+           && strcmp(ents[0].label, "Track 01") == 0
+           && strcmp(ents[1].label, "Track 02") == 0,
+           "Track 02 follows Track 01");
+    expect(find_listed(ents, n, "Track 03") == NULL, "bad frame and duplicate are ignored");
+    na = 0;
+    expect(fs_cd_audio('E', audio, 4, &na) == 0 && na == 2
+           && audio[0].number == 1 && audio[0].start_frame == 9000ul
+           && audio[0].frames == 13500ul && audio[0].bytes == bytes
+           && audio[1].number == 2 && audio[1].start_frame == 22500ul
+           && audio[1].frames == 13500ul,
+           "track length is the next start minus this start");
+    expect(fs_cd_cached_audio('E'), "listing an audio CD remembers it");
+    fs_volume_read_media('E');
+    fs_cd_drive_label('E', label, (int)sizeof(label));
+    expect(strcmp(label, "E: (AUDIO)") == 0, "drive label uses the stored volume name");
+
+    n = 0;
+    expect(fs_list_dir("F:/", ents, 8, &n) == 0 && n == 1
+           && strcmp(ents[0].label, "Track 01") == 0,
+           "second audio CD lists its track");
+    n = 0;
+    expect(fs_list_dir("G:/", ents, 8, &n) == 0, "hybrid list");
+    expect(find_listed(ents, n, "NOTE.TXT") != NULL
+           && find_listed(ents, n, "Track 02") == NULL,
+           "hybrid lists files and no generated tracks");
+    ent = find_listed(ents, n, "Track 01");
+    expect(ent != NULL && (ent->attr & FS_ATTR_TRACK) == 0 && fs_kind(ent) != 5,
+           "a file named Track 01 on a hybrid is not a track");
+    expect(fs_cd_cached_audio('G'), "hybrid audio is remembered for the player");
+    n = 0;
+    expect(fs_list_dir("G:/SUB", ents, 8, &n) == 0
+           && find_listed(ents, n, "INSIDE.TXT") != NULL
+           && find_listed(ents, n, "Track 01") == NULL,
+           "a folder on the hybrid does not list tracks");
+    n = 0;
+    na = 0;
+    expect(fs_list_dir("H:/", ents, 8, &n) == 0 && n == 1
+           && strcmp(ents[0].label, "README.TXT") == 0,
+           "data CD lists its file");
+    expect(fs_cd_tracks('H', ents, 8, &na) == 0 && na == 0,
+           "data CD has no audio tracks");
+    expect(!fs_cd_cached_audio('H'), "data CD is not an audio drive");
+
+    n = 0;
+    expect(fs_list_dir("Z:/", ents, 8, &n) == 0 && n == 2
+           && find_listed(ents, n, "Track 01") != NULL,
+           "failed directory of an audio CD still lists tracks");
+    n = 99;
+    e = fs_list_dir("Y:/", ents, 8, &n);
+    expect(e != 0 && n == 0, "hybrid with no directory keeps the directory error");
+
+    nd = fs_cd_drives(letters, 8);
+    expect(nd == 4 && cd_has(letters, nd, 'E') && cd_has(letters, nd, 'F')
+           && cd_has(letters, nd, 'G') && cd_has(letters, nd, 'H')
+           && !cd_has(letters, nd, 'C') && !cd_has(letters, nd, 'Z')
+           && !cd_has(letters, nd, 'Y'),
+           "drive list is the CD-ROM letters that have directories");
+    na = 0;
+    expect(fs_cd_tracks(letters[1], ents, 8, &na) == 0 && na == 1
+           && letters[1] == 'F' && strcmp(ents[0].label, "Track 01") == 0,
+           "the second CD-ROM loads that disc's tracks");
+
+    frame = 0;
+    playing = 0;
+    paused = 0;
+    expect(plat_cd_play('C', 0, 10) == ENODEV, "a hard disk is not a CD player");
+    expect(plat_cd_play('E', 0, 100000ul) == 0 && plat_cd_busy('E'),
+           "play marks the drive busy");
+    expect(plat_cd_stop('E') == 0 && plat_cd_busy('E'),
+           "one stop pauses and stays busy");
+    expect(plat_cd_resume('E') == 0, "resume continues");
+    usleep(100000);
+    expect(plat_cd_position('E', &frame, &playing, &paused) == 0
+           && frame > 0 && playing && !paused,
+           "Linux playback advances the Red Book clock");
+    expect(plat_cd_stop('E') == 0 && plat_cd_stop('E') == 0 && !plat_cd_busy('E'),
+           "a second stop leaves the drive idle");
+    plat_log_close();
+    saw_e = 0;
+    saw_c = 0;
+    saw_pos = 0;
+    plat_host_path("C:/FS-CD.LOG", loghost, (int)sizeof(loghost));
+    log = fopen(loghost, "rb");
+    expect(log != NULL, "CD log opens");
+    if (log != NULL) {
+        while (fgets(line, (int)sizeof(line), log) != NULL) {
+            if (strstr(line, "cd toc E:") != NULL) {
+                saw_e = 1;
+            }
+            if (strstr(line, "cd toc C:") != NULL) {
+                saw_c = 1;
+            }
+            if (strstr(line, "position") != NULL) {
+                saw_pos = 1;
+            }
+        }
+        fclose(log);
+    }
+    expect(saw_e && !saw_c && !saw_pos,
+           "TOC is logged once per read and position is not");
+
+    model = fs_model_acquire("E:/");
+    expect(model != NULL && find_listed(model->ents, model->n, "Track 01") != NULL,
+           "folder model lists Track 01");
+    expect(plat_cd_play('E', 0, 200000ul) == 0, "play while the folder is open");
+    n = 0;
+    expect(fs_list_dir("E:/", ents, 8, &n) == 0
+           && find_listed(ents, n, "Track 01") != NULL,
+           "a new list during playback shows the audio tracks");
+    unlink("dosroot/E.CDA");
+    expect(model != NULL && fs_model_reload(model) == 0
+           && find_listed(model->ents, model->n, "Track 01") != NULL,
+           "reload during playback keeps the stored tracks");
+    n = 7;
+    expect(fs_list_dir("E:/", ents, 8, &n) == 0 && n == 0,
+           "a new list during playback stays empty when the contents are gone");
+    expect(plat_cd_stop('E') == 0 && plat_cd_stop('E') == 0, "stop after the busy list");
+    expect(model != NULL && fs_model_reload(model) == 0
+           && find_listed(model->ents, model->n, "Track 01") == NULL,
+           "reload after stop reads the disc again");
+    fs_model_release(model);
+    expect(plat_cd_play('F', 0, 100000ul) == 0, "play the second audio CD");
+    model = fs_model_acquire("F:/");
+    expect(model != NULL && find_listed(model->ents, model->n, "Track 01") != NULL,
+           "opening a playing audio CD lists its tracks");
+    fs_model_release(model);
+    expect(plat_cd_stop('F') == 0 && plat_cd_stop('F') == 0, "stop the second audio CD");
+}
+
 int
 main(void)
 {
@@ -1607,6 +1838,7 @@ main(void)
     test_overwrite();
     test_attrs();
     test_io_notify();
+    test_cd_audio();
 
     if (g_fail) {
         fprintf(stderr, "fs_test failed (dir %s)\n", dir);

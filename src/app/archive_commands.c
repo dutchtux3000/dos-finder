@@ -104,6 +104,10 @@ app_compress_sel(void)
     int n, i, keep, e, replace, choice;
     FsHooks h;
 
+    if (app_selection_has_track()) {
+        plat_beep();
+        return;
+    }
     n = app_selection_collect(srcs, 64);
     if (n <= 0) {
         if (app_selection_front_folder() == NULL && app_selection_has_volumes()) {

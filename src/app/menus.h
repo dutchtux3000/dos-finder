@@ -6,6 +6,7 @@ enum {
     CMD_ABOUT,
     CMD_SETTINGS,
     CMD_CALC,
+    CMD_CD,
     CMD_NEW_FOLDER,
     CMD_OPEN,
     CMD_PRINT,

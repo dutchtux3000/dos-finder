@@ -469,6 +469,14 @@ void ui_draw_pause_glyph(int x, int y, int invert);
 int  ui_stop_glyph_w(void);
 int  ui_stop_glyph_h(void);
 void ui_draw_stop_glyph(int x, int y, int invert);
+/* Previous and next track. gfx/glyphs/prev.png and next.png.
+ * The sound window draws these only while a disc is loaded. */
+int  ui_prev_glyph_w(void);
+int  ui_prev_glyph_h(void);
+void ui_draw_prev_glyph(int x, int y, int invert);
+int  ui_next_glyph_w(void);
+int  ui_next_glyph_h(void);
+void ui_draw_next_glyph(int x, int y, int invert);
 void ui_draw_label(int cx, int y, const char *s, int selected);
 
 int  ui_cursors_init(void);
@@ -537,6 +545,8 @@ const UiIcon *icon_disk(void);
 const UiIcon *icon_for_name(int is_dir, const char *name);
 const UiIcon *icon_floppy(void);
 const UiIcon *icon_cdrom(void);
+/* Audio CD track. Not a file, so it is not chosen by name. */
+const UiIcon *icon_track(void);
 const UiIcon *icon_trash(void);
 const UiIcon *icon_alert(void);
 const UiIcon *icon_info(void);

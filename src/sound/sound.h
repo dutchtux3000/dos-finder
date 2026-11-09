@@ -5,6 +5,11 @@
  * A second file replaces that window and plays from the start.
  * Returns the window index, or -1. */
 int  sound_open_path(const char *logical);
+/* DF → CD-Player. Already showing a disc only raises the window. */
+void sound_show_player(void);
+/* Play one audio track from the start. letter is the CD-ROM.
+ * number is the track number on that disc. Returns the window, or -1. */
+int  sound_open_track(int letter, int number);
 void sound_tick(void);
 /* While a sound is playing, wake the idle wait about every 10 ms.
  * A pause does not shorten the wait. */

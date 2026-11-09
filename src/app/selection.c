@@ -31,6 +31,37 @@ app_selection_front_folder(void)
     return folder_at(ui->active_win);
 }
 
+int
+app_selection_has_track(void)
+{
+    UiState *ui;
+    FolderView *m;
+    int i;
+
+    ui = ui_get();
+    m = NULL;
+    /* Desktop drags are files. A folder drag still names its window
+     * after the outline tracking flag is cleared. */
+    if (ui->drag_from == -1) {
+        return 0;
+    }
+    if (ui->drag_from >= 0) {
+        m = folder_at(ui->drag_from);
+    } else {
+        m = app_selection_front_folder();
+    }
+    if (m == NULL) {
+        return 0;
+    }
+    for (i = 0; i < m->n; i++) {
+        if (m->ents[i].selected && m->ents[i].file != NULL
+            && (m->ents[i].file->attr & FS_ATTR_TRACK)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void
 app_deselect_folders(void)
 {

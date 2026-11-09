@@ -158,6 +158,12 @@ app_drag_drop(int mx, int my, int ctrl)
         ui->drag_from = -2;
         return;
     }
+    if (app_selection_has_track()) {
+        plat_beep();
+        ui->tracking = UI_TRACK_NONE;
+        ui->drag_from = -2;
+        return;
+    }
     if (ui->drop_kind == UI_DROP_DESKTOP) {
         char parent[FS_PATH_N];
         int i, all_here;

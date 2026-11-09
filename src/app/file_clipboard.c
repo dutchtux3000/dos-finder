@@ -21,6 +21,10 @@ file_clip_store(int cut)
     int i, n;
 
     n = 0;
+    if (app_selection_has_track()) {
+        plat_beep();
+        return;
+    }
     m = app_selection_front_folder();
     if (m) {
         for (i = 0; i < m->n && n < FILE_CLIP_MAX; i++) {

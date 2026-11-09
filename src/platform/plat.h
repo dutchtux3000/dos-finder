@@ -83,6 +83,41 @@ int  plat_drive_kind(int letter);
  * was hidden for this process (Linux). The letter stays off the drive
  * list until the program starts again. -1 otherwise. */
 int  plat_eject(int letter);
+
+/* Audio CD. Finder does not read audio sectors. DOS asks MSCDEX or
+ * SHSUCDX to play. Linux reads dosroot/<letter>.CDA and only updates
+ * playback state. Addresses are Red Book frames at 75 per second,
+ * counted from 00:00:00. A data track has control high bits 01xx. */
+#define PLAT_CD_MAX 99
+
+typedef struct PlatCdTrack {
+    int number;
+    int data;
+    unsigned long start_frame;
+} PlatCdTrack;
+
+typedef struct PlatCdToc {
+    int err;
+    int n;
+    unsigned long lead_frame;
+    int has_data;
+    int audio_n;
+    PlatCdTrack track[PLAT_CD_MAX];
+} PlatCdToc;
+
+/* 0, or an errno. Logs once around the read. Does not log each track.
+ * A letter that is not a CD-ROM is ENODEV and does not touch media.
+ * No .CDA on Linux is a data-only disc: 0 tracks and err 0. */
+int  plat_cd_toc(int letter, PlatCdToc *out);
+/* Play nframes starting at start_frame. Returns at once. */
+int  plat_cd_play(int letter, unsigned long start_frame, unsigned long nframes);
+/* One stop. While audio is playing this pauses. A second stop clears it. */
+int  plat_cd_stop(int letter);
+int  plat_cd_resume(int letter);
+/* No log. On a failed poll the last frame and the play/pause flags stay. */
+int  plat_cd_position(int letter, unsigned long *frame, int *playing, int *paused);
+/* 1 from the first play until the second stop, including a pause. */
+int  plat_cd_busy(int letter);
 /* On DOS, A:, B:, and CD-ROM return empty without touching the disc.
  * Hard disks are read. Linux reads every letter. */
 int  plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k);

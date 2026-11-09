@@ -15,6 +15,9 @@ int app_selection_collect(char **paths, int max);
 /* Front selection count for file Cut/Copy/Compress menu availability. */
 int app_selection_copyable(int *volumes);
 int app_selection_has_zip(void);
+/* 1 when the front folder selection, or the folder being dragged,
+ * includes an audio-CD track. A mixed selection still counts. */
+int app_selection_has_track(void);
 void app_selection_select_desktop_path(const char *path);
 
 #endif

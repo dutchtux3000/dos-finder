@@ -40,6 +40,7 @@ ICON_PNGS := \
 	$(ROOT)/gfx/icons/disk.png \
 	$(ROOT)/gfx/icons/floppy.png \
 	$(ROOT)/gfx/icons/cdrom.png \
+	$(ROOT)/gfx/icons/track.png \
 	$(ROOT)/gfx/icons/trash.png \
 	$(ROOT)/gfx/icons/alert.png \
 	$(ROOT)/gfx/icons/info.png \
@@ -172,6 +173,7 @@ APP_SRCS := \
 	src/fs/path.c \
 	src/fs/volume.c \
 	src/fs/folder.c \
+	src/fs/cdaudio.c \
 	src/fs/ops.c \
 	src/fs/zipfs.c \
 	src/platform/plat_common.c
@@ -182,6 +184,7 @@ FS_TEST_SRCS := \
 	src/fs/path.c \
 	src/fs/volume.c \
 	src/fs/folder.c \
+	src/fs/cdaudio.c \
 	src/fs/ops.c \
 	src/fs/zipfs.c \
 	src/platform/plat_common.c \
@@ -217,6 +220,7 @@ UITEST_SRCS := \
 	src/fs/path.c \
 	src/fs/volume.c \
 	src/fs/folder.c \
+	src/fs/cdaudio.c \
 	src/fs/ops.c \
 	src/fs/zipfs.c \
 	src/platform/plat_common.c \
@@ -267,6 +271,7 @@ INSTALL_TEST_SRCS := \
 	src/fs/path.c \
 	src/fs/volume.c \
 	src/fs/folder.c \
+	src/fs/cdaudio.c \
 	src/fs/ops.c \
 	src/fs/zipfs.c \
 	src/platform/plat_common.c \
@@ -312,7 +317,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-editor-view test-picture test-picture-info test-damage test-zip test-zip-lfn test-kbd test-settings \
-        test-plat test-platform test-platform-dos test-volume-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-app test-calc test-session test-audio \
+        test-plat test-platform test-platform-dos test-volume-dos test-cd-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-app test-calc test-session test-audio \
         fix-icons \
         install install-dos \
         clean distclean
@@ -606,6 +611,7 @@ test-zip: bin $(ZIP_LINUX_OBJS)
 		$(ROOT)/src/fs/path.c \
 		$(ROOT)/src/fs/volume.c \
 		$(ROOT)/src/fs/folder.c \
+		$(ROOT)/src/fs/cdaudio.c \
 		$(ROOT)/src/fs/ops.c \
 		$(ROOT)/src/platform/plat_common.c \
 		$(ROOT)/src/platform/plat_linux.c \
@@ -765,6 +771,13 @@ test-volume-dos: bin
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
 	$(ROOT)/scripts/run-platform-test.sh VOLTEST.EXE VOLUME.OUT
 
+test-cd-dos: bin
+	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections,--wrap=_is_cdrom_drive,--wrap=__dpmi_int \
+		-o $(ROOT)/bin/CDTEST.EXE $(ROOT)/tests/cd_dos_test.c \
+		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
+	$(ROOT)/scripts/run-platform-test.sh CDTEST.EXE CD.OUT
+
 test-plat: bin
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/plat_info_test \
 		$(ROOT)/tests/plat_info_test.c \
@@ -773,7 +786,7 @@ test-plat: bin
 	$(ROOT)/bin/plat_info_test
 
 clean:
-	rm -f $(ROOT)/bin/VOLTEST.EXE
+	rm -f $(ROOT)/bin/VOLTEST.EXE $(ROOT)/bin/CDTEST.EXE
 	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/picture_test $(ROOT)/bin/audio_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \

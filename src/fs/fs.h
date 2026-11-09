@@ -27,6 +27,8 @@
  * lock is the open folder. The icon badge uses this bit on a
  * child when that open folder can still be written. */
 #define FS_ATTR_RDONLY  0x01
+/* Above the DOS attribute byte. An audio-CD track is not a file. */
+#define FS_ATTR_TRACK   0x100
 
 typedef struct {
     int present;
@@ -142,6 +144,28 @@ int  fs_is_sound_name(const char *name);
 /* .ZIP, any case. A directory with that name is still a folder. */
 int  fs_is_zip_name(const char *name);
 int  fs_kind(const FolderEntry *e);
+
+/* Audio CD. The folder list uses tracks only for an audio-only root.
+ * The player uses fs_cd_tracks for every disc, including a hybrid. */
+typedef struct FsCdTrack {
+    int number;
+    unsigned long start_frame;
+    unsigned long frames;
+    unsigned long bytes;
+} FsCdTrack;
+
+int  fs_cd_drives(char *letters, int max);
+/* 1 after a table of contents for this letter had audio tracks. */
+int  fs_cd_cached_audio(int letter);
+/* D: or D: (LABEL) when that label is already stored. Does not read media. */
+void fs_cd_drive_label(int letter, char *out, int n);
+int  fs_cd_tracks(int letter, FolderEntry *ents, int max, int *n);
+int  fs_cd_audio(int letter, FsCdTrack *out, int max, int *n);
+/* After a directory read of logical. err is that read's result.
+ * An audio-only root with no names, or a failed read, becomes tracks
+ * and returns 0. Anything else returns err unchanged. */
+int  fs_cd_finish(const char *logical, FolderEntry *ents, int max,
+                  int *n, int err);
 
 /* Shared listing data: directories first, then names ascending.
  * Application views must keep their own order and selection. */

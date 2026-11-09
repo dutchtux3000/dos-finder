@@ -485,8 +485,8 @@ static void
 draw_widgets(UiWindow *w)
 {
     int cx, cy, cw, ch, x, y, gx;
-    const UiIcon *icons[18];
-    const char *names[18];
+    const UiIcon *icons[19];
+    const char *names[19];
     int i;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
@@ -514,6 +514,10 @@ draw_widgets(UiWindow *w)
     gx += ui_icon_lock_w() + 8;
     ui_draw_icon_lock(gx, y, 1);
     gx += ui_icon_lock_w() + 16;
+    ui_draw_prev_glyph(gx, y + (ui_df_glyph_h() - ui_prev_glyph_h()) / 2, 0);
+    gx += ui_prev_glyph_w() + 8;
+    ui_draw_prev_glyph(gx, y + (ui_df_glyph_h() - ui_prev_glyph_h()) / 2, 1);
+    gx += ui_prev_glyph_w() + 8;
     ui_draw_play_glyph(gx, y + (ui_df_glyph_h() - ui_play_glyph_h()) / 2, 0);
     gx += ui_play_glyph_w() + 8;
     ui_draw_play_glyph(gx, y + (ui_df_glyph_h() - ui_play_glyph_h()) / 2, 1);
@@ -525,6 +529,10 @@ draw_widgets(UiWindow *w)
     ui_draw_stop_glyph(gx, y + (ui_df_glyph_h() - ui_stop_glyph_h()) / 2, 0);
     gx += ui_stop_glyph_w() + 8;
     ui_draw_stop_glyph(gx, y + (ui_df_glyph_h() - ui_stop_glyph_h()) / 2, 1);
+    gx += ui_stop_glyph_w() + 8;
+    ui_draw_next_glyph(gx, y + (ui_df_glyph_h() - ui_next_glyph_h()) / 2, 0);
+    gx += ui_next_glyph_w() + 8;
+    ui_draw_next_glyph(gx, y + (ui_df_glyph_h() - ui_next_glyph_h()) / 2, 1);
 
     y += 28;
     ui_text(x, y, "Labels", GrBlack(), GrWhite());
@@ -551,25 +559,27 @@ draw_widgets(UiWindow *w)
     names[7] = "Floppy";
     icons[8] = icon_cdrom();
     names[8] = "CD-ROM";
-    icons[9] = icon_trash();
-    names[9] = "Trash";
-    icons[10] = icon_alert();
-    names[10] = "Alert";
-    icons[11] = icon_info();
-    names[11] = "Info";
-    icons[12] = icon_error();
-    names[12] = "Error";
-    icons[13] = icon_finder();
-    names[13] = "Finder";
+    icons[9] = icon_track();
+    names[9] = "Track";
+    icons[10] = icon_trash();
+    names[10] = "Trash";
+    icons[11] = icon_alert();
+    names[11] = "Alert";
+    icons[12] = icon_info();
+    names[12] = "Info";
+    icons[13] = icon_error();
+    names[13] = "Error";
+    icons[14] = icon_finder();
+    names[14] = "Finder";
     y += 18;
     for (i = 0; i < 4; i++) {
-        icons[14 + i] = icon_settings(i);
+        icons[15 + i] = icon_settings(i);
     }
-    names[14] = "General";
-    names[15] = "Screen";
-    names[16] = "Mouse";
-    names[17] = "Keys";
-    for (i = 0; i < 18; i++) {
+    names[15] = "General";
+    names[16] = "Screen";
+    names[17] = "Mouse";
+    names[18] = "Keys";
+    for (i = 0; i < 19; i++) {
         ui_icon_blit(x + (i % 6) * 72, y + (i / 6) * 78, icons[i], 0);
         ui_text_font(&GrFont_PC8x8, x + (i % 6) * 72,
                      y + (i / 6) * 78 + 34, names[i], GrBlack(), GrWhite());
@@ -577,7 +587,7 @@ draw_widgets(UiWindow *w)
                        y + (i / 6) * 78 + 48, icons[i], 0);
     }
 
-    y += 3 * 78;
+    y += 4 * 78;
     ui_text(x, y, "Fills", GrBlack(), GrWhite());
     y += 18;
     ui_fill_stripes(x, y, x + 56, y + 22);
@@ -602,7 +612,7 @@ open_widgets(void)
 {
     open_window(UI_WK_FOLDER, "Widgets",
                 48, UI_MENUBAR_H + 28, 520, 340,
-                draw_widgets, NULL, 580, 430, "icons, glyphs, labels, fills");
+                draw_widgets, NULL, 580, 510, "icons, glyphs, labels, fills");
 }
 
 static void

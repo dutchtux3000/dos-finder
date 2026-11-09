@@ -7,6 +7,7 @@
 #include "app/app.h"
 #include "editor/editor.h"
 #include "platform/plat.h"
+#include "sound/sound.h"
 
 static void
 fmt_info(FolderView *m, char *buf, int n)
@@ -207,6 +208,9 @@ fmt_date(const FolderItem *e, char *buf)
 static const UiIcon *
 ent_icon(const FolderItem *e)
 {
+    if (e->file->attr & FS_ATTR_TRACK) {
+        return icon_track();
+    }
     return icon_for_name(e->file->attr & FS_ATTR_DIR, e->file->label);
 }
 
@@ -1378,6 +1382,17 @@ app_open_entry(FolderView *m, int idx)
     }
     if (fs_is_app_name(e->file->label)) {
         ui_alert("DOS Finder cannot run programs yet.");
+        return;
+    }
+    if (e->file->attr & FS_ATTR_TRACK) {
+        int number;
+
+        number = 0;
+        if (sscanf(e->file->label, "Track %d", &number) == 1 && number > 0) {
+            sound_open_track(fs_volume_of(m->path), number);
+        } else {
+            plat_beep();
+        }
         return;
     }
     editor_open_path(path);

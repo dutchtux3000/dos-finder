@@ -11,6 +11,8 @@
  * icon_lock.png is the badge on a 32 px icon. icon_lock_16.png is the
  * same badge for a file in a 16 px list row. A selected icon inverts it.
  * play.png, pause.png, and stop.png are the sound-window buttons.
+ * prev.png and next.png are the previous and next track marks.
+ * Those two are drawn only while a disc is loaded.
  * An open title, a highlighted row, a pressed button, or a
  * selected icon inverts each opaque pixel to its EGA complement.
  */
@@ -101,6 +103,42 @@ void
 ui_draw_stop_glyph(int x, int y, int invert)
 {
     draw_glyph(x, y, finder_stop, FINDER_STOP_W, FINDER_STOP_H, invert);
+}
+
+int
+ui_prev_glyph_w(void)
+{
+    return FINDER_PREV_W;
+}
+
+int
+ui_prev_glyph_h(void)
+{
+    return FINDER_PREV_H;
+}
+
+void
+ui_draw_prev_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_prev, FINDER_PREV_W, FINDER_PREV_H, invert);
+}
+
+int
+ui_next_glyph_w(void)
+{
+    return FINDER_NEXT_W;
+}
+
+int
+ui_next_glyph_h(void)
+{
+    return FINDER_NEXT_H;
+}
+
+void
+ui_draw_next_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_next, FINDER_NEXT_W, FINDER_NEXT_H, invert);
 }
 
 int

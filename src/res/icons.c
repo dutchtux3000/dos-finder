@@ -53,6 +53,9 @@ static const UiIcon ic_floppy = {
 static const UiIcon ic_cdrom = {
     "cdrom", finder_icon_cdrom, finder_icon_cdrom_16
 };
+static const UiIcon ic_track = {
+    "track", finder_icon_track, finder_icon_track_16
+};
 static const UiIcon ic_trash = {
     "trash", finder_icon_trash, finder_icon_trash_16
 };
@@ -182,6 +185,7 @@ icon_for_name(int is_dir, const char *name)
 
 const UiIcon *icon_floppy(void)       { return &ic_floppy; }
 const UiIcon *icon_cdrom(void)        { return &ic_cdrom; }
+const UiIcon *icon_track(void)        { return &ic_track; }
 const UiIcon *icon_trash(void)        { return &ic_trash; }
 #endif
 const UiIcon *icon_alert(void)        { return &ic_alert; }

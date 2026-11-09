@@ -23,6 +23,7 @@ zip.png          zip
 disk.png         disk
 floppy.png       floppy
 cdrom.png        cdrom
+track.png        track
 trash.png        trash
 alert.png        alert
 info.png         info

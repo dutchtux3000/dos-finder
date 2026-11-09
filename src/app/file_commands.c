@@ -148,6 +148,10 @@ app_duplicate(void)
 
     created[0] = '\0';
     on_desk = 0;
+    if (app_selection_has_track()) {
+        plat_beep();
+        return;
+    }
     m = app_selection_front_folder();
     if (m) {
         pe = folder_state_primary(m);
@@ -367,6 +371,10 @@ app_rename_sel(void)
     char base[FS_PATH_N], newname[UI_FIELD_N], desk[FS_PATH_N];
     int n, e, on_desk;
 
+    if (app_selection_has_track()) {
+        plat_beep();
+        return;
+    }
     if (rename_volume_selection()) return;
     n = app_selection_collect(srcs, 64);
     if (n <= 0) {
@@ -495,6 +503,10 @@ app_delete_sel(void)
     char *srcs[64];
     int n, e;
     FsHooks h;
+    if (app_selection_has_track()) {
+        plat_beep();
+        return;
+    }
     n = app_selection_collect(srcs, 64);
     if (n <= 0) {
         if (app_selection_front_folder() == NULL && app_selection_has_volumes()) {
@@ -525,6 +537,10 @@ app_copy_to(int move)
     char *srcs[64];
     int n, e;
     FsHooks h;
+    if (app_selection_has_track()) {
+        plat_beep();
+        return;
+    }
     n = app_selection_collect(srcs, 64);
     if (n <= 0) {
         if (app_selection_front_folder() == NULL && app_selection_has_volumes()) {
@@ -557,6 +573,10 @@ app_get_info(void)
     char path[FS_PATH_N];
     int i;
 
+    if (app_selection_has_track()) {
+        plat_beep();
+        return;
+    }
     m = app_selection_front_folder();
     if (m && (e = folder_state_primary(m))) {
         if (fs_join(path, (int)sizeof(path), m->path, e->file->label) != 0) {

@@ -1169,3 +1169,412 @@ plat_name_limits(const char *logical, int *component, int *path)
     errno = saved;
     return lfn;
 }
+
+/* MSCDEX/SHSUCDX audio. The drive plays. Finder does not read sectors.
+ * Request header matches mscdex_eject. IOCTL data sits at __tb and the
+ * request at __tb+32 so a Q-channel buffer cannot overlap the header.
+ * Disc and track addresses are fr, sec, min. Q-channel absolute time is
+ * min, sec, frame at bytes 8, 9, and 10. Play is command 132, Red Book
+ * mode 1: dword at 0x0E is fr|(sec<<8)|(min<<16), dword at 0x12 is the
+ * frame count. Stop is 133. Resume is 136. Status bit 15 is an error.
+ * Bit 9 is busy and is not an error. */
+static int g_cd_letter;
+static int g_cd_play;
+static int g_cd_pause;
+static unsigned long g_cd_frame;
+
+static int
+cd_norm(int letter)
+{
+    if (letter >= 'a' && letter <= 'z') {
+        letter = letter - 'a' + 'A';
+    }
+    if (letter < 'A' || letter > 'Z') {
+        return 0;
+    }
+    return letter;
+}
+
+static unsigned long
+cd_msf_frame(int fr, int sec, int minute)
+{
+    if (fr < 0) {
+        fr = 0;
+    }
+    if (sec < 0) {
+        sec = 0;
+    }
+    if (minute < 0) {
+        minute = 0;
+    }
+    return (unsigned long)minute * 60ul * 75ul
+        + (unsigned long)sec * 75ul
+        + (unsigned long)fr;
+}
+
+#ifdef __DJGPP__
+static int
+mscdex_submit(int letter, unsigned char *req, int req_n, int *status_out)
+{
+    __dpmi_regs r;
+    unsigned long addr;
+    unsigned short status;
+    int drive;
+
+    if (!drive_is_cdrom(letter)) {
+        return ENODEV;
+    }
+    drive = cd_norm(letter) - 'A';
+    addr = __tb + 32;
+    dosmemput(req, req_n, addr);
+    memset(&r, 0, sizeof(r));
+    r.x.ax = 0x1510;
+    r.x.cx = (unsigned short)drive;
+    r.x.es = (unsigned short)((addr >> 4) & 0xFFFFu);
+    r.x.bx = (unsigned short)(addr & 0x0Fu);
+    if (__dpmi_int(0x2f, &r) != 0) {
+        return EIO;
+    }
+    status = 0;
+    dosmemget(addr + 3, 2, &status);
+    if (status_out != NULL) {
+        *status_out = (int)status;
+    }
+    if (status == 0 || (status & 0x8000u) != 0) {
+        return EIO;
+    }
+    return 0;
+}
+
+static int
+mscdex_ioctl_in(int letter, unsigned char *buf, int n, int *status_out)
+{
+    unsigned char req[26];
+    unsigned off, seg;
+
+    if (n < 1 || n > 32) {
+        return EINVAL;
+    }
+    dosmemput(buf, n, __tb);
+    memset(req, 0, sizeof(req));
+    req[0] = 26;
+    req[2] = 3;
+    off = (unsigned)(__tb & 0x0Fu);
+    seg = (unsigned)(__tb >> 4);
+    req[14] = (unsigned char)(off & 0xFFu);
+    req[15] = (unsigned char)((off >> 8) & 0xFFu);
+    req[16] = (unsigned char)(seg & 0xFFu);
+    req[17] = (unsigned char)((seg >> 8) & 0xFFu);
+    req[18] = (unsigned char)(n & 0xFFu);
+    req[19] = (unsigned char)((n >> 8) & 0xFFu);
+    if (mscdex_submit(letter, req, 26, status_out) != 0) {
+        return EIO;
+    }
+    dosmemget(__tb, n, buf);
+    return 0;
+}
+
+static int
+mscdex_audio_cmd(int letter, int command, unsigned long start, unsigned long count,
+                 int with_range)
+{
+    unsigned char req[26];
+    int fr, sec, minute;
+    unsigned long msf;
+    unsigned long left;
+
+    memset(req, 0, sizeof(req));
+    req[0] = 26;
+    req[2] = (unsigned char)command;
+    if (with_range) {
+        left = start;
+        fr = (int)(left % 75ul);
+        left /= 75ul;
+        sec = (int)(left % 60ul);
+        minute = (int)(left / 60ul);
+        msf = (unsigned long)fr
+            | ((unsigned long)sec << 8)
+            | ((unsigned long)minute << 16);
+        req[13] = 1;
+        req[14] = (unsigned char)(msf & 0xFFu);
+        req[15] = (unsigned char)((msf >> 8) & 0xFFu);
+        req[16] = (unsigned char)((msf >> 16) & 0xFFu);
+        req[17] = (unsigned char)((msf >> 24) & 0xFFu);
+        req[18] = (unsigned char)(count & 0xFFu);
+        req[19] = (unsigned char)((count >> 8) & 0xFFu);
+        req[20] = (unsigned char)((count >> 16) & 0xFFu);
+        req[21] = (unsigned char)((count >> 24) & 0xFFu);
+    }
+    return mscdex_submit(letter, req, 26, NULL);
+}
+#endif
+
+static int
+cd_device(int letter)
+{
+#ifdef __DJGPP__
+    return drive_is_cdrom(letter);
+#else
+    (void)letter;
+    return 0;
+#endif
+}
+
+int
+plat_cd_toc(int letter, PlatCdToc *out)
+{
+    unsigned long started;
+    int err, first, last, number, status;
+    unsigned char buf[8];
+
+    started = plat_msec();
+    plat_log("cd toc %c: called", letter);
+    if (out != NULL) {
+        memset(out, 0, sizeof(*out));
+    }
+    letter = cd_norm(letter);
+    err = 0;
+    status = 0;
+    first = 0;
+    last = -1;
+    number = 0;
+    if (letter == 0 || !cd_device(letter)) {
+        err = ENODEV;
+    } else if (out == NULL) {
+        err = EINVAL;
+    }
+#ifdef __DJGPP__
+    if (err == 0) {
+        memset(buf, 0, sizeof(buf));
+        buf[0] = 10;
+        err = mscdex_ioctl_in(letter, buf, 7, &status);
+        if (err == 0) {
+            first = buf[1];
+            last = buf[2];
+            out->lead_frame = cd_msf_frame(buf[3], buf[4], buf[5]);
+            if (first < 1 || last < first || last > PLAT_CD_MAX) {
+                err = EIO;
+            }
+        }
+        for (number = first; err == 0 && number <= last; number++) {
+            memset(buf, 0, sizeof(buf));
+            buf[0] = 11;
+            buf[1] = (unsigned char)number;
+            err = mscdex_ioctl_in(letter, buf, 7, &status);
+            if (err != 0) {
+                break;
+            }
+            if (out->n >= PLAT_CD_MAX) {
+                break;
+            }
+            out->track[out->n].number = number;
+            out->track[out->n].start_frame = cd_msf_frame(buf[2], buf[3], buf[4]);
+            out->track[out->n].data = ((buf[6] & 0xC0) == 0x40) ? 1 : 0;
+            if (out->track[out->n].data) {
+                out->has_data = 1;
+            } else {
+                out->audio_n++;
+            }
+            out->n++;
+        }
+        if (err != 0) {
+            out->n = 0;
+            out->audio_n = 0;
+            out->has_data = 0;
+        }
+    }
+#else
+    if (err == 0) {
+        err = ENODEV;
+    }
+    (void)status;
+    (void)buf;
+    (void)first;
+    (void)last;
+    (void)number;
+#endif
+    if (out != NULL) {
+        out->err = err;
+    }
+    plat_log_step(started, "cd toc %c: %d tracks, error %d (%s)",
+                  letter != 0 ? letter : '?',
+                  (out != NULL && err == 0) ? out->audio_n : 0,
+                  err, err != 0 ? strerror(err) : "ok");
+    return err;
+}
+
+int
+plat_cd_play(int letter, unsigned long start_frame, unsigned long nframes)
+{
+    unsigned long started;
+    int err;
+
+    started = plat_msec();
+    plat_log("cd play %c: frame %lu count %lu", letter, start_frame, nframes);
+    letter = cd_norm(letter);
+    err = 0;
+    if (letter == 0 || !cd_device(letter)) {
+        err = ENODEV;
+    } else if (nframes == 0) {
+        err = EINVAL;
+    }
+#ifdef __DJGPP__
+    if (err == 0) {
+        err = mscdex_audio_cmd(letter, 132, start_frame, nframes, 1);
+    }
+#else
+    if (err == 0) {
+        err = ENODEV;
+    }
+#endif
+    if (err == 0) {
+        g_cd_letter = letter;
+        g_cd_frame = start_frame;
+        g_cd_play = 1;
+        g_cd_pause = 0;
+    }
+    plat_log_step(started, "cd play %c: error %d (%s)",
+                  letter != 0 ? letter : '?',
+                  err, err != 0 ? strerror(err) : "ok");
+    return err;
+}
+
+int
+plat_cd_stop(int letter)
+{
+    unsigned long started;
+    int err;
+
+    started = plat_msec();
+    plat_log("cd stop %c:", letter);
+    letter = cd_norm(letter);
+    err = 0;
+    if (letter == 0 || !cd_device(letter)) {
+        err = ENODEV;
+    }
+#ifdef __DJGPP__
+    if (err == 0) {
+        err = mscdex_audio_cmd(letter, 133, 0, 0, 0);
+    }
+#else
+    if (err == 0) {
+        err = ENODEV;
+    }
+#endif
+    if (err == 0) {
+        if (g_cd_letter == letter && g_cd_play && !g_cd_pause) {
+            g_cd_play = 0;
+            g_cd_pause = 1;
+        } else if (g_cd_letter == letter) {
+            g_cd_play = 0;
+            g_cd_pause = 0;
+            g_cd_frame = 0;
+        }
+    }
+    plat_log_step(started, "cd stop %c: error %d (%s)",
+                  letter != 0 ? letter : '?',
+                  err, err != 0 ? strerror(err) : "ok");
+    return err;
+}
+
+int
+plat_cd_resume(int letter)
+{
+    unsigned long started;
+    int err;
+
+    started = plat_msec();
+    plat_log("cd resume %c:", letter);
+    letter = cd_norm(letter);
+    err = 0;
+    if (letter == 0 || !cd_device(letter)) {
+        err = ENODEV;
+    } else if (!g_cd_pause || g_cd_letter != letter) {
+        err = EINVAL;
+    }
+#ifdef __DJGPP__
+    if (err == 0) {
+        err = mscdex_audio_cmd(letter, 136, 0, 0, 0);
+    }
+#else
+    if (err == 0) {
+        err = ENODEV;
+    }
+#endif
+    if (err == 0) {
+        g_cd_pause = 0;
+        g_cd_play = 1;
+    }
+    plat_log_step(started, "cd resume %c: error %d (%s)",
+                  letter != 0 ? letter : '?',
+                  err, err != 0 ? strerror(err) : "ok");
+    return err;
+}
+
+int
+plat_cd_position(int letter, unsigned long *frame, int *playing, int *paused)
+{
+    unsigned char buf[11];
+    unsigned long got;
+    int status, rc;
+
+    letter = cd_norm(letter);
+    if (frame != NULL) {
+        *frame = 0;
+    }
+    if (playing != NULL) {
+        *playing = 0;
+    }
+    if (paused != NULL) {
+        *paused = 0;
+    }
+    if (letter == 0 || letter != g_cd_letter) {
+        return 0;
+    }
+    if (!g_cd_play && !g_cd_pause) {
+        if (frame != NULL) {
+            *frame = g_cd_frame;
+        }
+        return 0;
+    }
+    status = 0;
+    rc = 0;
+#ifdef __DJGPP__
+    memset(buf, 0, sizeof(buf));
+    buf[0] = 12;
+    rc = mscdex_ioctl_in(letter, buf, 11, &status);
+    if (rc == 0) {
+        got = cd_msf_frame(buf[10], buf[9], buf[8]);
+        g_cd_frame = got;
+        if (g_cd_play && (status & 0x0200) == 0) {
+            g_cd_play = 0;
+            g_cd_pause = 0;
+        }
+    }
+#else
+    (void)buf;
+    (void)got;
+    (void)status;
+    (void)rc;
+#endif
+    if (frame != NULL) {
+        *frame = g_cd_frame;
+    }
+    if (playing != NULL) {
+        *playing = g_cd_play;
+    }
+    if (paused != NULL) {
+        *paused = g_cd_pause;
+    }
+    return 0;
+}
+
+int
+plat_cd_busy(int letter)
+{
+    letter = cd_norm(letter);
+    if (letter == 0 || letter != g_cd_letter) {
+        return 0;
+    }
+    return g_cd_play || g_cd_pause;
+}

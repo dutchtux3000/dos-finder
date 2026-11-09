@@ -348,6 +348,9 @@ fs_kind(const FolderEntry *e)
     if (e->attr & FS_ATTR_DIR) {
         return 0;
     }
+    if (e->attr & FS_ATTR_TRACK) {
+        return 5;
+    }
     if (fs_is_app_name(e->label)) {
         return 2;
     }

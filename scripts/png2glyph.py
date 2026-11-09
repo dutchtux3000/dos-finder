@@ -13,7 +13,8 @@ the badge on a 32 px icon. icon_lock_16.png is that badge at list
 size. play.png, pause.png, and stop.png are the sound-window
 buttons. The Play/Pause button draws pause.png while audio is
 playing and play.png while it is paused or stopped. stop.png is
-the square. The monogram is drawn at y=4 in the 20 px bar and the
+the square. prev.png and next.png are the previous and next
+track marks, drawn only while a disc is loaded. The monogram is drawn at y=4 in the 20 px bar and the
 check inside a 16 px row, so a menu glyph taller than 15 px does
 not fit. The button arrow uses that same limit. icon_lock.png may be up to
 32x32. icon_lock_16.png stays inside a 16 px row.

@@ -86,6 +86,7 @@ void app_licenses(void);
 void app_settings(void);
 void app_settings_tick(void);
 void app_calc(void);
+void app_cd_player(void);
 int app_calc_front_is(void);
 int app_calc_command(int cmd);
 long app_calc_wake_ms(long until);

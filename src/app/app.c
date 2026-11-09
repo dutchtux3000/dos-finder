@@ -57,6 +57,12 @@ app_init(void)
 }
 
 void
+app_cd_player(void)
+{
+    sound_show_player();
+}
+
+void
 app_request_quit(void)
 {
     UiState *ui;
