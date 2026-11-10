@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "picture/piccodec.h"
+#include "picture/picprog.h"
 
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
@@ -102,6 +103,16 @@ jpeg_row_hook(void *user, int y, int width, int height, const stbi_uc *px)
     return 1;
 }
 
+static int
+jpeg_load_note(unsigned long done, unsigned long total)
+{
+    if (pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture",
+                            done, total)) {
+        return 0;
+    }
+    return 1;
+}
+
 int
 pic_decode_jpeg(const unsigned char *data, long n, int *w, int *h,
                 unsigned char **rgba)
@@ -130,7 +141,19 @@ pic_decode_jpeg(const unsigned char *data, long n, int *w, int *h,
         pic_fail_set("The picture data could not be read.");
         return -1;
     }
+    stbi__load_stop = 0;
+    stbi__load_progress = jpeg_load_note;
+    pic_load_set_cancelable(1);
     px = stbi_load_from_memory(data, (int)n, &tw, &th, NULL, 4);
+    pic_load_set_cancelable(0);
+    stbi__load_progress = NULL;
+    if (pic_load_cancelled()) {
+        if (px != NULL) {
+            stbi_image_free(px);
+        }
+        pic_fail_clear();
+        return -1;
+    }
     if (px == NULL) {
         return jpeg_fail(NULL);
     }
@@ -197,11 +220,23 @@ pic_jpeg_decode(const unsigned char *data, long n,
     stbi__start_mem(js->s, data, (int)n);
     js->j->s = js->s;
     stbi__setup_jpeg(js->j);
+    stbi__load_stop = 0;
+    stbi__load_progress = jpeg_load_note;
+    pic_load_set_cancelable(1);
     if (!stbi__decode_jpeg_image(js->j)) {
+        pic_load_set_cancelable(0);
+        stbi__load_progress = NULL;
+        if (pic_load_cancelled()) {
+            pic_fail_clear();
+            pic_jpeg_close(js);
+            return -1;
+        }
         i = jpeg_fail(NULL);
         pic_jpeg_close(js);
         return i;
     }
+    pic_load_set_cancelable(0);
+    stbi__load_progress = NULL;
     if (js->s->img_x == 0 || js->s->img_y == 0
         || js->s->img_x > (unsigned)PIC_MAX_EDGE
         || js->s->img_y > (unsigned)PIC_MAX_EDGE) {
@@ -245,6 +280,9 @@ pic_jpeg_emit(void *session, PicJpegRow row, void *user)
     hook.row = row;
     hook.user = user;
     hook.stopped = 0;
+    /* Screen rows report Mapping colors from jpeg_pack_row. Leave the
+     * decode hook clear so write_rows does not move that phase backward. */
+    stbi__load_progress = NULL;
     stbi__jpeg_row_hook = jpeg_row_hook;
     stbi__jpeg_row_user = &hook;
     result = stbi__jpeg_write_rows(js->j, NULL, NULL, &comp, 4);

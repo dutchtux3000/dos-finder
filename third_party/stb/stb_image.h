@@ -819,6 +819,23 @@ typedef struct
    stbi_uc *img_buffer_original, *img_buffer_original_end;
 } stbi__context;
 
+/* DOS Finder picture-load progress. Each STB_IMAGE_IMPLEMENTATION
+ * has its own pointer. NULL means the decode does not report. */
+static int (*stbi__load_progress)(unsigned long done, unsigned long total);
+static int stbi__load_stop;
+
+static int stbi__note_rows(unsigned long done, unsigned long total)
+{
+   if (stbi__load_stop)
+      return 0;
+   if (stbi__load_progress != NULL && total != 0) {
+      if (!stbi__load_progress(done, total)) {
+         stbi__load_stop = 1;
+         return 0;
+      }
+   }
+   return 1;
+}
 
 static void stbi__refill_buffer(stbi__context *s);
 
@@ -2946,6 +2963,31 @@ static void stbi__jpeg_reset(stbi__jpeg *j)
    // since we don't even allow 1<<30 pixels
 }
 
+static int stbi__note_jpeg_input(stbi__jpeg *z)
+{
+   unsigned long pos, len;
+   stbi__context *s;
+   if (stbi__load_stop)
+      return 0;
+   if (stbi__load_progress == NULL || z == NULL)
+      return 1;
+   s = z->s;
+   if (s == NULL || s->img_buffer_original == NULL
+       || s->img_buffer < s->img_buffer_original)
+      return 1;
+   pos = (unsigned long) (s->img_buffer - s->img_buffer_original);
+   len = (unsigned long) (s->img_buffer_original_end - s->img_buffer_original);
+   if (len == 0)
+      return 1;
+   if (pos > len)
+      pos = len;
+   if (!stbi__load_progress(pos, len)) {
+      stbi__load_stop = 1;
+      return 0;
+   }
+   return 1;
+}
+
 static int stbi__parse_entropy_coded_data(stbi__jpeg *z)
 {
    stbi__jpeg_reset(z);
@@ -2961,6 +3003,8 @@ static int stbi__parse_entropy_coded_data(stbi__jpeg *z)
          int w = (z->img_comp[n].x+7) >> 3;
          int h = (z->img_comp[n].y+7) >> 3;
          for (j=0; j < h; ++j) {
+            if (((j & 7) == 0 || j + 1 == h) && !stbi__note_jpeg_input(z))
+               return 0;
             for (i=0; i < w; ++i) {
                int ha = z->img_comp[n].ha;
                if (!stbi__jpeg_decode_block(z, data, z->huff_dc+z->img_comp[n].hd, z->huff_ac+ha, z->fast_ac[ha], n, z->dequant[z->img_comp[n].tq])) return 0;
@@ -2980,6 +3024,8 @@ static int stbi__parse_entropy_coded_data(stbi__jpeg *z)
          int i,j,k,x,y;
          STBI_SIMD_ALIGN(short, data[64]);
          for (j=0; j < z->img_mcu_y; ++j) {
+            if (((j & 7) == 0 || j + 1 == z->img_mcu_y) && !stbi__note_jpeg_input(z))
+               return 0;
             for (i=0; i < z->img_mcu_x; ++i) {
                // scan an interleaved mcu... process scan_n components in order
                for (k=0; k < z->scan_n; ++k) {
@@ -3018,6 +3064,8 @@ static int stbi__parse_entropy_coded_data(stbi__jpeg *z)
          int w = (z->img_comp[n].x+7) >> 3;
          int h = (z->img_comp[n].y+7) >> 3;
          for (j=0; j < h; ++j) {
+            if (((j & 7) == 0 || j + 1 == h) && !stbi__note_jpeg_input(z))
+               return 0;
             for (i=0; i < w; ++i) {
                short *data = z->img_comp[n].coeff + 64 * (i + j * z->img_comp[n].coeff_w);
                if (z->spec_start == 0) {
@@ -3040,6 +3088,8 @@ static int stbi__parse_entropy_coded_data(stbi__jpeg *z)
       } else { // interleaved
          int i,j,k,x,y;
          for (j=0; j < z->img_mcu_y; ++j) {
+            if (((j & 7) == 0 || j + 1 == z->img_mcu_y) && !stbi__note_jpeg_input(z))
+               return 0;
             for (i=0; i < z->img_mcu_x; ++i) {
                // scan an interleaved mcu... process scan_n components in order
                for (k=0; k < z->scan_n; ++k) {
@@ -3086,7 +3136,7 @@ static void stbi__jpeg_free_coeff(stbi__jpeg *z, int n)
    }
 }
 
-static void stbi__jpeg_finish(stbi__jpeg *z)
+static int stbi__jpeg_finish(stbi__jpeg *z)
 {
    if (z->progressive) {
       // dequantize and idct the data. Drop each coefficient plane
@@ -3097,6 +3147,8 @@ static void stbi__jpeg_finish(stbi__jpeg *z)
          int w = (z->img_comp[n].x+7) >> 3;
          int h = (z->img_comp[n].y+7) >> 3;
          for (j=0; j < h; ++j) {
+            if (((j & 7) == 0 || j + 1 == h) && !stbi__note_jpeg_input(z))
+               return 0;
             for (i=0; i < w; ++i) {
                short *data = z->img_comp[n].coeff + 64 * (i + j * z->img_comp[n].coeff_w);
                stbi__jpeg_dequantize(data, z->dequant[z->img_comp[n].tq]);
@@ -3106,6 +3158,7 @@ static void stbi__jpeg_finish(stbi__jpeg *z)
          stbi__jpeg_free_coeff(z, n);
       }
    }
+   return 1;
 }
 
 static int stbi__process_marker(stbi__jpeg *z, int m)
@@ -3453,8 +3506,9 @@ static int stbi__decode_jpeg_image(stbi__jpeg *j)
          m = stbi__get_marker(j);
       }
    }
-   if (j->progressive)
-      stbi__jpeg_finish(j);
+   if (j->progressive) {
+      if (!stbi__jpeg_finish(j)) return 0;
+   }
    return 1;
 }
 
@@ -4052,6 +4106,14 @@ static stbi_uc *stbi__jpeg_write_rows(stbi__jpeg *z, int *out_x, int *out_y,
                return stbi__errpuc("outofmem", "Out of memory");
             }
          }
+         if (stbi__load_progress != NULL
+             && ((j & 7u) == 0 || j + 1u == z->s->img_y)
+             && !stbi__note_rows((unsigned long) (j + 1), (unsigned long) z->s->img_y)) {
+            STBI_FREE(output);
+            STBI_FREE(rowscratch);
+            stbi__cleanup_jpeg(z);
+            return NULL;
+         }
       }
       stbi__cleanup_jpeg(z);
       if (out_x) *out_x = z->s->img_x;
@@ -4354,11 +4416,45 @@ static const int stbi__zdist_base[32] = { 1,2,3,4,5,7,9,13,17,25,33,49,65,97,129
 static const int stbi__zdist_extra[32] =
 { 0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13};
 
+static stbi_uc *stbi__zorigin;
+static stbi_uc *stbi__zend;
+static unsigned int stbi__zcount;
+
+static int stbi__note_zpos(stbi__zbuf *a)
+{
+   unsigned long pos, len, cap;
+   if (stbi__load_stop)
+      return 0;
+   if (stbi__load_progress == NULL || stbi__zorigin == NULL || stbi__zend == NULL)
+      return 1;
+   if (a->zbuffer < stbi__zorigin)
+      return 1;
+   pos = (unsigned long) (a->zbuffer - stbi__zorigin);
+   len = (unsigned long) (stbi__zend - stbi__zorigin);
+   if (len == 0)
+      return 1;
+   /* Leave the last fifth of this phase for the PNG filter rows. */
+   cap = len + (len / 4);
+   if (pos > cap)
+      pos = cap;
+   if (!stbi__load_progress(pos, cap)) {
+      stbi__load_stop = 1;
+      return 0;
+   }
+   return 1;
+}
+
 static int stbi__parse_huffman_block(stbi__zbuf *a)
 {
    char *zout = a->zout;
    for(;;) {
       int z = stbi__zhuffman_decode(a, &a->z_length);
+      if (stbi__load_progress != NULL && (++stbi__zcount & 8191u) == 0) {
+         if (!stbi__note_zpos(a)) {
+            a->zout = zout;
+            return 0;
+         }
+      }
       if (z < 256) {
          if (z < 0) return stbi__err("bad huffman code","Corrupt PNG"); // error in huffman codes
          if (zout >= a->zout_end) {
@@ -4480,6 +4576,7 @@ static int stbi__parse_uncompressed_block(stbi__zbuf *a)
    memcpy(a->zout, a->zbuffer, len);
    a->zbuffer += len;
    a->zout += len;
+   if (!stbi__note_zpos(a)) return 0;
    return 1;
 }
 
@@ -4552,11 +4649,15 @@ static int stbi__parse_zlib(stbi__zbuf *a, int parse_header)
          if (!stbi__parse_huffman_block(a)) return 0;
       }
    } while (!final);
+   if (!stbi__note_zpos(a)) return 0;
    return 1;
 }
 
 static int stbi__do_zlib(stbi__zbuf *a, char *obuf, int olen, int exp, int parse_header)
 {
+   stbi__zorigin = a->zbuffer;
+   stbi__zend = a->zbuffer_end;
+   stbi__zcount = 0;
    a->zout_start = obuf;
    a->zout       = obuf;
    a->zout_end   = obuf + olen;
@@ -4783,6 +4884,12 @@ static int stbi__create_png_image_raw(stbi__png *a, stbi_uc *raw, stbi__uint32 r
    }
 
    for (j=0; j < y; ++j) {
+      if ((j & 7) == 0 || j + 1 == y) {
+         if (!stbi__note_rows((unsigned long) (j + 1), (unsigned long) y)) {
+            all_ok = 0;
+            break;
+         }
+      }
       // cur/prior filter buffers alternate
       stbi_uc *cur = filter_buf + (j & 1)*img_width_bytes;
       stbi_uc *prior = filter_buf + (~j & 1)*img_width_bytes;
@@ -5663,6 +5770,11 @@ static void *stbi__bmp_load(stbi__context *s, int *x, int *y, int *comp, int req
       if (info.bpp == 1) {
          for (j=0; j < (int) s->img_y; ++j) {
             int bit_offset = 7, v = stbi__get8(s);
+            if (((j & 7) == 0 || j + 1 == (int) s->img_y)
+                && !stbi__note_rows((unsigned long) (j + 1), (unsigned long) s->img_y)) {
+               STBI_FREE(out);
+               return NULL;
+            }
             for (i=0; i < (int) s->img_x; ++i) {
                int color = (v>>bit_offset)&0x1;
                out[z++] = pal[color][0];
@@ -5679,6 +5791,11 @@ static void *stbi__bmp_load(stbi__context *s, int *x, int *y, int *comp, int req
          }
       } else {
          for (j=0; j < (int) s->img_y; ++j) {
+            if (((j & 7) == 0 || j + 1 == (int) s->img_y)
+                && !stbi__note_rows((unsigned long) (j + 1), (unsigned long) s->img_y)) {
+               STBI_FREE(out);
+               return NULL;
+            }
             for (i=0; i < (int) s->img_x; i += 2) {
                int v=stbi__get8(s),v2=0;
                if (info.bpp == 4) {
@@ -5724,6 +5841,11 @@ static void *stbi__bmp_load(stbi__context *s, int *x, int *y, int *comp, int req
          if (rcount > 8 || gcount > 8 || bcount > 8 || acount > 8) { STBI_FREE(out); return stbi__errpuc("bad masks", "Corrupt BMP"); }
       }
       for (j=0; j < (int) s->img_y; ++j) {
+         if (((j & 7) == 0 || j + 1 == (int) s->img_y)
+             && !stbi__note_rows((unsigned long) (j + 1), (unsigned long) s->img_y)) {
+            STBI_FREE(out);
+            return NULL;
+         }
          if (easy) {
             for (i=0; i < (int) s->img_x; ++i) {
                unsigned char a;
@@ -5981,6 +6103,11 @@ static void *stbi__tga_load(stbi__context *s, int *x, int *y, int *comp, int req
    if ( !tga_indexed && !tga_is_RLE && !tga_rgb16 ) {
       for (i=0; i < tga_height; ++i) {
          int row = tga_inverted ? tga_height -i - 1 : i;
+         if (((i & 7) == 0 || i + 1 == tga_height)
+             && !stbi__note_rows((unsigned long) (i + 1), (unsigned long) tga_height)) {
+            STBI_FREE(tga_data);
+            return NULL;
+         }
          stbi_uc *tga_row = tga_data + row*tga_width*tga_comp;
          stbi__getn(s, tga_row, tga_width * tga_comp);
       }
@@ -6017,6 +6144,13 @@ static void *stbi__tga_load(stbi__context *s, int *x, int *y, int *comp, int req
       //   load the data
       for (i=0; i < tga_width * tga_height; ++i)
       {
+         if ((i & 4095) == 0
+             && !stbi__note_rows((unsigned long) i,
+                            (unsigned long) tga_width * (unsigned long) tga_height)) {
+            STBI_FREE(tga_data);
+            STBI_FREE(tga_palette);
+            return NULL;
+         }
          //   if I'm in RLE mode, do I need to get a RLE stbi__pngchunk?
          if ( tga_is_RLE )
          {
@@ -6465,6 +6599,9 @@ static stbi_uc *stbi__pic_load_core(stbi__context *s,int width,int height,int *c
 
    for(y=0; y<height; ++y) {
       int packet_idx;
+      if (((y & 7) == 0 || y + 1 == height)
+          && !stbi__note_rows((unsigned long) (y + 1), (unsigned long) height))
+         return 0;
 
       for(packet_idx=0; packet_idx < num_packets; ++packet_idx) {
          stbi__pic_packet *packet = &packets[packet_idx];
@@ -6699,16 +6836,21 @@ static int stbi__gif_info_raw(stbi__context *s, int *x, int *y, int *comp)
    return 1;
 }
 
+static unsigned long stbi__gif_rows;
+
 static void stbi__out_gif_code(stbi__gif *g, stbi__uint16 code)
 {
    stbi_uc *p, *c;
    int idx;
+
+   if (stbi__load_stop) return;
 
    // recurse to decode the prefixes, since the linked-list is backwards,
    // and working backwards through an interleaved image would be nasty
    if (g->codes[code].prefix >= 0)
       stbi__out_gif_code(g, g->codes[code].prefix);
 
+   if (stbi__load_stop) return;
    if (g->cur_y >= g->max_y) return;
 
    idx = g->cur_x + g->cur_y;
@@ -6727,6 +6869,16 @@ static void stbi__out_gif_code(stbi__gif *g, stbi__uint16 code)
    if (g->cur_x >= g->max_x) {
       g->cur_x = g->start_x;
       g->cur_y += g->step;
+      if (g->h > 0) {
+         stbi__gif_rows++;
+         if ((stbi__gif_rows & 7ul) == 0
+             || stbi__gif_rows >= (unsigned long) g->h) {
+            if (!stbi__note_rows(stbi__gif_rows > (unsigned long) g->h
+                                    ? (unsigned long) g->h : stbi__gif_rows,
+                                 (unsigned long) g->h))
+               return;
+         }
+      }
 
       while (g->cur_y >= g->max_y && g->parse > 0) {
          g->step = (1 << g->parse) * g->line_size;
@@ -6744,6 +6896,7 @@ static stbi_uc *stbi__process_gif_raster(stbi__context *s, stbi__gif *g)
    stbi__int32 codesize, codemask, avail, oldcode, bits, valid_bits, clear;
    stbi__gif_lzw *p;
 
+   stbi__gif_rows = 0;
    lzw_cs = stbi__get8(s);
    if (lzw_cs > 12) return NULL;
    clear = 1 << lzw_cs;
@@ -6767,8 +6920,11 @@ static stbi_uc *stbi__process_gif_raster(stbi__context *s, stbi__gif *g)
       if (valid_bits < codesize) {
          if (len == 0) {
             len = stbi__get8(s); // start new block
-            if (len == 0)
+            if (len == 0) {
+               if (!stbi__note_rows((unsigned long) g->h, (unsigned long) g->h))
+                  return NULL;
                return g->out;
+            }
          }
          --len;
          bits |= (stbi__int32) stbi__get8(s) << valid_bits;
@@ -6788,6 +6944,8 @@ static stbi_uc *stbi__process_gif_raster(stbi__context *s, stbi__gif *g)
             stbi__skip(s, len);
             while ((len = stbi__get8(s)) > 0)
                stbi__skip(s,len);
+            if (!stbi__note_rows((unsigned long) g->h, (unsigned long) g->h))
+               return NULL;
             return g->out;
          } else if (code <= avail) {
             if (first) {
@@ -6807,6 +6965,7 @@ static stbi_uc *stbi__process_gif_raster(stbi__context *s, stbi__gif *g)
                return stbi__errpuc("illegal code in raster", "Corrupt GIF");
 
             stbi__out_gif_code(g, (stbi__uint16) code);
+            if (stbi__load_stop) return NULL;
 
             if ((avail & codemask) == 0 && avail <= 0x0FFF) {
                codesize++;

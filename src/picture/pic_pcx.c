@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "picture/piccodec.h"
+#include "picture/picprog.h"
 
 typedef struct {
     const unsigned char *p;
@@ -137,10 +138,22 @@ pic_decode_pcx(const unsigned char *data, long n, int *w, int *h,
     rle.i = 0;
     rle.run = 0;
     rle.val = 0;
+    pic_load_set_cancelable(1);
     for (y = 0; y < height; y++) {
+        if ((y & 7) == 0 || y + 1 == height) {
+            if (pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture",
+                                    (unsigned long)(y + 1),
+                                    (unsigned long)height)) {
+                pic_load_set_cancelable(0);
+                free(row);
+                pic_block_free(pixels);
+                return -1;
+            }
+        }
         for (p = 0; p < planes; p++) {
             for (x = 0; x < bpl; x++) {
                 if (!rle_byte(&rle, &sample)) {
+                    pic_load_set_cancelable(0);
                     free(row);
                     pic_block_free(pixels);
                     return pcx_fail("The PCX data is damaged.");
@@ -179,6 +192,7 @@ pic_decode_pcx(const unsigned char *data, long n, int *w, int *h,
             dst[3] = 255;
         }
     }
+    pic_load_set_cancelable(0);
     free(row);
     *w = width;
     *h = height;

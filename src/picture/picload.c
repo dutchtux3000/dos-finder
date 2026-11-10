@@ -7,6 +7,7 @@
 #include <string.h>
 #include "picture/picload.h"
 #include "picture/piccodec.h"
+#include "picture/picprog.h"
 #include "platform/plat_memory.h"
 
 #if defined(__GNUC__)
@@ -76,24 +77,49 @@ pic_pack_mono(const unsigned char *rgba, int w, int h, unsigned char **bits)
     if (n > (unsigned long)-1 / 4ul) {
         return -1;
     }
+    pic_load_set_cancelable(1);
     for (i = 0; i < n; i++) {
+        if ((i & 4095ul) == 0) {
+            if (pic_load_codec_note(PIC_PHASE_MAP, "Mapping colors",
+                                    i, n * 2ul)) {
+                pic_load_set_cancelable(0);
+                return -1;
+            }
+        }
         p = rgba + i * 4ul;
         if ((p[0] != 0 && p[0] != 255) || p[1] != p[0]
             || p[2] != p[0] || p[3] != 255) {
+            pic_load_set_cancelable(0);
             return 0;
         }
     }
+    pic_load_set_cancelable(0);
     bytes = (n + 7ul) / 8ul;
     out = (unsigned char *)pic_block_alloc(bytes);
     if (out == NULL) {
         return -1;
     }
     memset(out, 0, (size_t)bytes);
+    pic_load_set_cancelable(1);
     for (i = 0; i < n; i++) {
+        if ((i & 16383ul) == 0) {
+            if (pic_load_codec_note(PIC_PHASE_MAP, "Mapping colors",
+                                    n + i, n * 2ul)) {
+                pic_load_set_cancelable(0);
+                pic_block_free(out);
+                return -1;
+            }
+        }
         if (rgba[i * 4ul] != 0) {
             out[i >> 3] |= (unsigned char)(0x80u >> (i & 7ul));
         }
     }
+    if (pic_load_codec_note(PIC_PHASE_MAP, "Mapping colors", n * 2ul, n * 2ul)) {
+        pic_load_set_cancelable(0);
+        pic_block_free(out);
+        return -1;
+    }
+    pic_load_set_cancelable(0);
     *bits = out;
     return 1;
 }
@@ -109,7 +135,15 @@ pic_over_white(unsigned char *rgba, int w, int h)
         return;
     }
     n = (long)w * (long)h;
+    pic_load_set_cancelable(1);
     for (i = 0; i < n; i++) {
+        if ((i & 4095L) == 0) {
+            if (pic_load_codec_note(PIC_PHASE_PREPARE, "Preparing the picture",
+                                    (unsigned long)i, (unsigned long)n)) {
+                pic_load_set_cancelable(0);
+                return;
+            }
+        }
         p = rgba + i * 4;
         a = p[3];
         if (a >= 255u) {
@@ -130,6 +164,12 @@ pic_over_white(unsigned char *rgba, int w, int h)
         p[2] = (unsigned char)((b * a + 255u * (255u - a) + 127u) / 255u);
         p[3] = 255;
     }
+    if (pic_load_codec_note(PIC_PHASE_PREPARE, "Preparing the picture",
+                            (unsigned long)n, (unsigned long)n)) {
+        pic_load_set_cancelable(0);
+        return;
+    }
+    pic_load_set_cancelable(0);
 }
 
 static int
@@ -254,6 +294,16 @@ fail_stb(unsigned char *px, int fmt)
 }
 
 static int
+stb_load_note(unsigned long done, unsigned long total)
+{
+    if (pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture",
+                            done, total)) {
+        return 0;
+    }
+    return 1;
+}
+
+static int
 decode_stb(const unsigned char *data, long n, int fmt, int *w, int *h,
            unsigned char **rgba)
 {
@@ -264,7 +314,19 @@ decode_stb(const unsigned char *data, long n, int fmt, int *w, int *h,
         pic_fail_set("The picture data could not be read.");
         return -1;
     }
+    stbi__load_stop = 0;
+    stbi__load_progress = stb_load_note;
+    pic_load_set_cancelable(1);
     px = stbi_load_from_memory(data, (int)n, &tw, &th, NULL, 4);
+    pic_load_set_cancelable(0);
+    stbi__load_progress = NULL;
+    if (pic_load_cancelled()) {
+        if (px != NULL) {
+            stbi_image_free(px);
+        }
+        pic_fail_clear();
+        return -1;
+    }
     if (px == NULL) {
         return fail_stb(NULL, fmt);
     }

@@ -119,9 +119,10 @@ ui_cursor_blank(int blank)
     plat_cursor_present();
 }
 
-/* Copy, move, delete, extract, and compress keep the arrow with a
- * small hourglass so Cancel stays obvious. Other busy work uses the
- * hourglass alone. */
+/* Copy, move, delete, extract, compress, and a picture load whose
+ * progress window is open keep the arrow with a small hourglass.
+ * Other busy work, including a picture load before that window
+ * opens, uses the hourglass alone. */
 static UiCursorKind
 busy_cursor(void)
 {

@@ -14,6 +14,7 @@
  * No fopen and no floating point. */
 #include <string.h>
 #include "picture/piccodec.h"
+#include "picture/picprog.h"
 
 #define PCD_W 768
 #define PCD_H 512
@@ -120,7 +121,17 @@ pic_decode_pcd(const unsigned char *data, long n, int *w, int *h,
     }
     rot = data[PCD_ROT_OFF] & 3;
     p = data + PCD_BASE_OFF;
+    pic_load_set_cancelable(1);
     for (y = 0; y < PCD_H; y += 2) {
+        if ((y & 14) == 0 || y + 2 >= PCD_H) {
+            if (pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture",
+                                    (unsigned long)(y + 2),
+                                    (unsigned long)PCD_H)) {
+                pic_load_set_cancelable(0);
+                pic_block_free(px);
+                return -1;
+            }
+        }
         y0 = p;
         p += PCD_W;
         y1 = p;
@@ -132,6 +143,7 @@ pic_decode_pcd(const unsigned char *data, long n, int *w, int *h,
         pcd_row(px, rot, y, y0, c1, c2);
         pcd_row(px, rot, y + 1, y1, c1, c2);
     }
+    pic_load_set_cancelable(0);
     if (rot == 1 || rot == 3) {
         *w = PCD_H;
         *h = PCD_W;

@@ -32,6 +32,9 @@
 #include <math.h>
 #include <stdio.h>
 
+/* DOS Finder picture-load progress. Defined in pic_tiff.c. */
+extern int finder_tiff_rows(unsigned long done, unsigned long total);
+
 static int gtTileContig(TIFFRGBAImage *, uint32_t *, uint32_t, uint32_t);
 static int gtTileSeparate(TIFFRGBAImage *, uint32_t *, uint32_t, uint32_t);
 static int gtStripContig(TIFFRGBAImage *, uint32_t *, uint32_t, uint32_t);
@@ -819,6 +822,11 @@ static int gtTileContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
     leftmost_toskew = (int32_t)skew_i64;
     for (row = 0; ret != 0 && row < h; row += nrow)
     {
+        if (!finder_tiff_rows((unsigned long)row, (unsigned long)h))
+        {
+            ret = 0;
+            break;
+        }
         rowstoread = th - ((uint32_t)row + (uint32_t)img->row_offset) % th;
         nrow = (row + rowstoread > h ? h - row : rowstoread);
         fromskew = leftmost_fromskew;
@@ -1010,6 +1018,11 @@ static int gtTileSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
     leftmost_toskew = (int32_t)skew_i64;
     for (row = 0; ret != 0 && row < h; row += nrow)
     {
+        if (!finder_tiff_rows((unsigned long)row, (unsigned long)h))
+        {
+            ret = 0;
+            break;
+        }
         rowstoread = th - ((uint32_t)row + (uint32_t)img->row_offset) % th;
         nrow = (row + rowstoread > h ? h - row : rowstoread);
         fromskew = leftmost_fromskew;
@@ -1223,6 +1236,11 @@ static int gtStripContig(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
     for (row = 0; row < h; row += nrow)
     {
         uint32_t temp;
+        if (!finder_tiff_rows((unsigned long)row, (unsigned long)h))
+        {
+            ret = 0;
+            break;
+        }
         rowstoread = rowsperstrip -
                      (uint32_t)((int32_t)row + img->row_offset) % rowsperstrip;
         nrow = (row + rowstoread > h ? h - row : rowstoread);
@@ -1386,6 +1404,11 @@ static int gtStripSeparate(TIFFRGBAImage *img, uint32_t *raster, uint32_t w,
     for (row = 0; row < h; row += nrow)
     {
         uint32_t temp;
+        if (!finder_tiff_rows((unsigned long)row, (unsigned long)h))
+        {
+            ret = 0;
+            break;
+        }
         rowstoread =
             rowsperstrip -
             ((uint32_t)((int32_t)row + img->row_offset) % rowsperstrip);

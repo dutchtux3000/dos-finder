@@ -7,8 +7,21 @@
 #include <stdio.h>
 #include <string.h>
 #include "picture/piccodec.h"
+#include "picture/picprog.h"
 #include "platform/plat.h"
 #include "tiffio.h"
+
+int finder_tiff_rows(unsigned long done, unsigned long total);
+
+int
+finder_tiff_rows(unsigned long done, unsigned long total)
+{
+    if (pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture",
+                            done, total)) {
+        return 0;
+    }
+    return 1;
+}
 
 typedef struct {
     const unsigned char *p;
@@ -423,9 +436,20 @@ decode_fp32(TIFF *tif, uint32_t iw, uint32_t ih, unsigned char **rgba)
         pic_fail_clear();
         return -2;
     }
+    pic_load_set_cancelable(1);
     if (!tiled) {
         for (y = 0; y < ih; y++) {
+            if ((y & 7) == 0 || y + 1 == ih) {
+                if (!finder_tiff_rows((unsigned long)(y + 1),
+                                      (unsigned long)ih)) {
+                    pic_load_set_cancelable(0);
+                    pic_block_free(out);
+                    pic_block_free(buf);
+                    return -1;
+                }
+            }
             if (TIFFReadScanline(tif, buf, y, 0) != 1) {
+                pic_load_set_cancelable(0);
                 pic_block_free(out);
                 pic_block_free(buf);
                 return tiff_why("The TIFF data is damaged.");
@@ -438,10 +462,17 @@ decode_fp32(TIFF *tif, uint32_t iw, uint32_t ih, unsigned char **rgba)
         }
     } else {
         for (row = 0; row < ih; row += th) {
+            if (!finder_tiff_rows((unsigned long)row, (unsigned long)ih)) {
+                pic_load_set_cancelable(0);
+                pic_block_free(out);
+                pic_block_free(buf);
+                return -1;
+            }
             for (col = 0; col < iw; col += tw) {
                 got = TIFFReadEncodedTile(
                     tif, TIFFComputeTile(tif, col, row, 0, 0), buf, span);
                 if (got < 0) {
+                    pic_load_set_cancelable(0);
                     pic_block_free(out);
                     pic_block_free(buf);
                     return tiff_why("The TIFF data is damaged.");
@@ -458,6 +489,7 @@ decode_fp32(TIFF *tif, uint32_t iw, uint32_t ih, unsigned char **rgba)
             }
         }
     }
+    pic_load_set_cancelable(0);
     pic_block_free(buf);
     *rgba = out;
     return 0;
@@ -499,7 +531,14 @@ decode_mono(TIFF *tif, uint32_t iw, uint32_t ih, uint16_t photo,
     started = plat_msec();
     plat_log("tiff mono decode begin direct=%d", direct);
     rc = 0;
+    pic_load_set_cancelable(1);
     for (y = 0; y < ih; y++) {
+        if ((y & 7u) == 0 || y + 1u == ih) {
+            if (!finder_tiff_rows((unsigned long)(y + 1u), (unsigned long)ih)) {
+                rc = -1;
+                break;
+            }
+        }
         dy = flip_y ? ih - 1u - y : y;
         dst = direct ? out + (unsigned long)dy * stride : row;
         if (TIFFReadScanline(tif, dst, y, 0) != 1) {
@@ -522,9 +561,19 @@ decode_mono(TIFF *tif, uint32_t iw, uint32_t ih, uint16_t photo,
     }
     if (rc == 0 && direct && photo == PHOTOMETRIC_MINISWHITE) {
         for (i = 0; i < bytes; i++) {
+            if ((i & 16383ul) == 0) {
+                if (!finder_tiff_rows(i, bytes)) {
+                    rc = -1;
+                    break;
+                }
+            }
             out[i] ^= 255u;
         }
+        if (rc == 0 && !finder_tiff_rows(bytes, bytes)) {
+            rc = -1;
+        }
     }
+    pic_load_set_cancelable(0);
     pic_block_free(row);
     plat_log_step(started, "tiff mono decode result=%d bytes=%lu", rc, bytes);
     if (rc != 0) {
@@ -656,12 +705,18 @@ decode_tiff(const unsigned char *data, long n, int *w, int *h,
     }
     started = plat_msec();
     plat_log("tiff rgba decode begin");
+    pic_load_set_cancelable(1);
     rc = TIFFReadRGBAImageOriented(tif, iw, ih, raster,
                                    ORIENTATION_TOPLEFT, 1);
+    pic_load_set_cancelable(0);
     plat_log_step(started, "tiff rgba decode result=%s", rc ? "ok" : "failed");
     if (!rc) {
         pic_block_free(raster);
         TIFFClose(tif);
+        if (pic_load_cancelled()) {
+            pic_fail_clear();
+            return -1;
+        }
         return tiff_why("The TIFF data is damaged.");
     }
     started = plat_msec();
@@ -673,7 +728,15 @@ decode_tiff(const unsigned char *data, long n, int *w, int *h,
     npx = iw * ih;
     started = plat_msec();
     plat_log("tiff normalize begin pixels=%lu", (unsigned long)npx);
+    pic_load_set_cancelable(1);
     for (i = 0; i < npx; i++) {
+        if ((i & 4095u) == 0) {
+            if (!finder_tiff_rows((unsigned long)i, (unsigned long)npx)) {
+                pic_load_set_cancelable(0);
+                pic_block_free(raster);
+                return -1;
+            }
+        }
         px = raster[i];
         a = (unsigned char)TIFFGetA(px);
         out[i * 4] = straight(TIFFGetR(px), a);
@@ -681,6 +744,12 @@ decode_tiff(const unsigned char *data, long n, int *w, int *h,
         out[i * 4 + 2] = straight(TIFFGetB(px), a);
         out[i * 4 + 3] = a;
     }
+    if (!finder_tiff_rows((unsigned long)npx, (unsigned long)npx)) {
+        pic_load_set_cancelable(0);
+        pic_block_free(raster);
+        return -1;
+    }
+    pic_load_set_cancelable(0);
     plat_log_step(started, "tiff normalize result=ok");
     *w = (int)iw;
     *h = (int)ih;

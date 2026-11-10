@@ -183,6 +183,12 @@ typedef struct {
     int cancelled;
     int x, y, w, h;
     int discovering;
+    /* Picture open. Headline is "Opening NAME". Detail is the step.
+     * Cancel is enabled only while that step can stop. */
+    int loading;
+    int cancel_off;
+    char headline[96];
+    char detail[64];
     char title[16];           /* "Copy", "Move", or "Delete" */
     unsigned long nfiles, ndirs;
 } UiProgress;
@@ -427,6 +433,14 @@ void ui_progress_discover(const char *title, const char *path,
 void ui_progress_update(const char *src, const char *dest, unsigned long done,
                         unsigned long total, unsigned long n_done,
                         unsigned long n_total);
+/* Picture open. 1 when this dialog is showing. 0 when another
+ * progress dialog already owns the screen. cancelable enables Cancel. */
+int  ui_progress_load(const char *headline, const char *detail,
+                      unsigned long done, unsigned long total,
+                      int cancelable);
+/* Pump input for a picture dialog that is already up. Redraws when
+ * Cancel becomes enabled or disabled. 1 when this dialog is showing. */
+int  ui_progress_load_input(int cancelable);
 int  ui_progress_cancelled(void);
 void ui_progress_end(void);
 int  ui_pick_folder(char *out, int n);

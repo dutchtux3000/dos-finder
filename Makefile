@@ -148,6 +148,7 @@ APP_SRCS := \
 	src/editor/view.c \
 	src/editor/fileio.c \
 	src/picture/picture.c \
+	src/picture/picprog.c \
 	src/picture/picload.c \
 	src/sound/sound.c \
 	src/sound/formats.c \
@@ -729,11 +730,18 @@ test-audio: bin
 test-picture: bin $(TIFF_LINUX_A)
 	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
 		-Wstrict-prototypes -Werror=implicit-function-declaration \
+		-fno-common -O2 -I$(ROOT)/src \
+		-o $(ROOT)/bin/picture_prog_test \
+		$(ROOT)/tests/picture_prog_test.c $(ROOT)/src/picture/picprog.c
+	$(ROOT)/bin/picture_prog_test
+	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
+		-Wstrict-prototypes -Werror=implicit-function-declaration \
 		-fno-common -O2 -I$(ROOT)/src -I$(ROOT)/third_party/stb \
 		-I$(TIFF_COMPAT) -I$(TIFF_DIR) \
 		-DPCD_EXAMPLE=\"$(ROOT)/docs/references/formats/example.pcd\" \
 		-o $(ROOT)/bin/picture_test \
 		$(ROOT)/tests/picture_test.c $(ROOT)/src/picture/picload.c \
+		$(ROOT)/src/picture/picprog.c \
 		$(ROOT)/src/platform/plat_memory.c \
 		$(ROOT)/src/picture/picmeta.c \
 		$(addprefix $(ROOT)/,$(PIC_CODEC_SRCS)) \

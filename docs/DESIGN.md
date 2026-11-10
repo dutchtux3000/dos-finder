@@ -1015,9 +1015,9 @@ PNGs in `gfx/cursors/` are converted at compile time (`scripts/png2cursor.py`) t
 | File | Kind | Hot point |
 | --- | --- | --- |
 | `normal.png` | default arrow | 1, 1 |
-| `wait.png` | Hourglass for a long read or write, a folder listing, or a picture load | 8, 12 |
+| `wait.png` | Hourglass for a long read or write, a folder listing, or a picture load until its progress window opens | 8, 12 |
 | `textcursor.png` | I-beam over document content | 4, 9 |
-| `progress.png` | Copy, move, delete, extract, and compress. Arrow plus a small hourglass, so Cancel stays clickable | 1, 1 |
+| `progress.png` | Copy, move, delete, extract, compress, and a picture load once its progress window is open. Arrow plus a small hourglass. Picture-load Cancel is enabled only while that load can stop | 1, 1 |
 
 Watchdog: MGRX clipping primitives hide the cursor when drawing; each blit `GrMouseBlock`s the rectangle it copies so the software cursor is not left as droppings.
 
@@ -1516,7 +1516,7 @@ swatch. An open pulldown keeps the keys.
 - Font `GrFont_PC8x14` (monospace). Column = `x / char_w`. Line height = `GrFontCharHeight`. No tabs-as-tabs in v1: Tab inserts/displays as 4 spaces.
 - **Hit-testing:** chrome (close, title, scroll, grow) is handled by the window manager **before** content. A click in the document **content rect** goes to the editor, never starts a window drag.
 - **Mouse:** click in content places the caret at the nearest character cell (`col = (x + scroll_x) / char_w`, `line` similarly; clamp to line length). Drag (`UI_TRACK_CARET`) extends `sel_a`/`sel_b`. Shift-click extends from the existing caret. Double-click selects the word (bytes `A–Za–z0–9_` run).
-- **I-beam:** over the document **content rect** (and while `UI_TRACK_CARET`). Arrow on chrome, menus, desktop, and dialogs. Progress cursor (`gfx/cursors/progress.png`) while Progress is open, including copy, move, delete, extract, and compress. Overwrite Confirm uses the arrow. The hourglass is for other blocking work.
+- **I-beam:** over the document **content rect** (and while `UI_TRACK_CARET`). Arrow on chrome, menus, desktop, and dialogs. Progress cursor (`gfx/cursors/progress.png`) while Progress is open, including copy, move, delete, extract, compress, and a picture load once that window is open. Overwrite Confirm uses the arrow. The hourglass is for other blocking work, and for a picture load until the progress window opens.
 - Keys: arrows, Home/End, PageUp/Down, Backspace, Delete, Enter inserts LF (displayed as line break; stored LF, written CRLF). Shift+arrows extend selection.
 - **Encoding:** Key Decision 23 (8-bit CP437 / `GR_BYTE_TEXT`; drop UTF-8 multi-byte keys on Linux).
 - Ctrl+X/C/V/A map to Cut/Copy/Paste/Select All.
