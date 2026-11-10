@@ -10,4 +10,7 @@ void *plat_block_alloc(unsigned long n);
 void *plat_block_realloc(void *p, unsigned long n);
 void plat_block_free(void *p);
 
+/* Bytes in independent DPMI blocks; excludes malloc-backed blocks. */
+unsigned long long plat_block_direct_bytes(void);
+
 #endif

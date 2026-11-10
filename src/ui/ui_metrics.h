@@ -71,9 +71,9 @@
 #define UI_BOOT_BAR_X        24
 #define UI_PROGRESS_Y        42
 #define UI_ABOUT_W           460
-/* DOS version, the CPU row, a blank line, then two memory lines.
+/* DOS version, the CPU row, a blank line, then three memory lines.
  * Without a CPU line the window is 12 px shorter. */
-#define UI_ABOUT_H           244
+#define UI_ABOUT_H           256
 /* License text window. Lines wider than the content scroll sideways. */
 #define UI_LICENSE_W         560
 #define UI_LICENSE_H         320

@@ -249,6 +249,7 @@ UITEST_DOS_SRCS   := $(UITEST_SRCS) src/platform/plat_dos.c src/platform/kbd_dos
 # icons the installer window does not draw. Those objects live in
 # build/linux-install and build/dos-install so Finder keeps the full set.
 INSTALL_SRCS := \
+	src/platform/plat_memory.c \
 	src/install/install.c \
 	src/install/files.c \
 	src/app/video.c \
@@ -795,6 +796,13 @@ test-platform-dos: bin
 		$(ROOT)/tests/platform_backend_test.c $(ROOT)/src/platform/plat_memory.c \
 		$(ROOT)/build/platform-test-objects/input.o
 	$(ROOT)/scripts/run-platform-test.sh
+	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections,--wrap=__dpmi_get_memory_information,--wrap=__dpmi_get_capabilities \
+		-Wl,--wrap=__dpmi_get_free_memory_information,--wrap=__dpmi_allocate_memory \
+		-o $(ROOT)/bin/MEMTEST.EXE $(ROOT)/tests/memory_dos_test.c \
+		$(ROOT)/src/platform/plat_memory.c $(ROOT)/src/platform/plat_dos.c \
+		$(ROOT)/src/platform/plat_common.c
+	$(ROOT)/scripts/run-platform-test.sh MEMTEST.EXE MEMORY.OUT
 
 test-volume-dos: bin
 	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
@@ -804,6 +812,12 @@ test-volume-dos: bin
 		$(ROOT)/src/fs/volume.c $(ROOT)/src/fs/error.c \
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
 	$(ROOT)/scripts/run-platform-test.sh VOLTEST.EXE VOLUME.OUT
+	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections,--wrap=biosequip,--wrap=_is_cdrom_drive \
+		-Wl,--wrap=getmntent,--wrap=__dpmi_int \
+		-o $(ROOT)/bin/DRIVTEST.EXE $(ROOT)/tests/drive_dos_test.c \
+		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
+	$(ROOT)/scripts/run-platform-test.sh DRIVTEST.EXE DRIVE.OUT
 
 test-cd-dos: bin
 	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
@@ -820,7 +834,7 @@ test-plat: bin
 	$(ROOT)/bin/plat_info_test
 
 clean:
-	rm -f $(ROOT)/bin/VOLTEST.EXE $(ROOT)/bin/CDTEST.EXE
+	rm -f $(ROOT)/bin/MEMTEST.EXE $(ROOT)/bin/VOLTEST.EXE $(ROOT)/bin/DRIVTEST.EXE $(ROOT)/bin/CDTEST.EXE
 	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/picture_test $(ROOT)/bin/audio_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \

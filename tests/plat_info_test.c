@@ -138,6 +138,7 @@ static void
 test_mem(void)
 {
     unsigned long phys, used, again;
+    PlatMemStats stats;
 #ifdef __linux__
     struct sysinfo si;
     unsigned long unit, want;
@@ -160,6 +161,15 @@ test_mem(void)
     plat_mem_info(&again, &used);
     expect(again == phys, "physical stays put");
     expect(used > 0, "used after a second read");
+    plat_mem_stats(NULL);
+    plat_mem_stats(&stats);
+    expect(stats.physical_k == phys, "extended physical matches accessor");
+    expect(stats.used_k > 0, "extended process total");
+#ifdef __linux__
+    expect(stats.have_virtual_allocated, "host commitment is available");
+    expect(stats.have_virtual_available, "host commitment budget is available");
+#endif
+
 }
 
 static void

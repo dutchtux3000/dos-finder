@@ -6,18 +6,26 @@ Follow [UI-SPEC.md](../UI-SPEC.md) for the button, the text window, and the scro
 
 ## About
 
-`ui_window_create(UI_WK_DIALOG, "About DOS Finder", …)`. Outer size is `UI_ABOUT_W` × `UI_ABOUT_H` (460×244). When the CPU line cannot be read the window is 232 px tall, 12 px shorter. Centered. Close box. No grow box, no zoom box, no scrollbars. `min_w` is 460.
+`ui_window_create(UI_WK_DIALOG, "About DOS Finder", …)`. Outer size is `UI_ABOUT_W` × `UI_ABOUT_H` (460×256). When the CPU line cannot be read the window is 244 px tall, 12 px shorter. Centered. Close box. No grow box, no zoom box, no scrollbars. `min_w` is 460.
 
 Content, from the content origin:
 
 - 32×32 program icon at `(16, 8)`.
 - “DOS Finder version ” plus `FINDER_VERSION`, in `PC8x14` (`ui_text`), 12 px to the right of the icon and vertically centered on it.
-- Under the icon, on that same column, `PC8x8` lines (`draw_thin`): “DOS Finder contributors”; a blank line (the next line is 24 px down); “Graphics: MGRX (mgrx.fgrim.com)”; the live mode, such as `800 x 600 8-bit (256 colors)`, with no comma; a blank line; “DOS version: 6.22” on DOS or “There is no DOS” on Linux; “CPU:” and the processor when the name was read; a blank line; “Physical memory available:” and “Memory used by DOS Finder:”.
-- **License and Attribution**, a `ui_draw_button` on that column, 20 px under the program-memory line. The width is the label plus 16, and at least `UI_BTN_W`. It is not the default. Press draws the face down. Release inside opens the license window.
+- Under the icon, on that same column, `PC8x8` lines (`draw_thin`): “DOS Finder contributors”; a blank line (the next line is 24 px down); “Graphics: MGRX (mgrx.fgrim.com)”; the live mode, such as `800 x 600 8-bit (256 colors)`, with no comma; a blank line; “DOS version: 6.22” on DOS or “There is no DOS” on Linux; “CPU:” and the processor when the name was read; a blank line; “Physical RAM:”, “Finder memory:”, and “Virtual available:”. The memory labels share a left edge; values are right-aligned in one column, with at least 16 px between labels and values.
+- **License and Attribution**, a `ui_draw_button` on that column, 20 px under the last memory line. The width is the label plus 16, and at least `UI_BTN_W`. It is not the default. Press draws the face down. Release inside opens the license window.
 
 The DOS version is `_get_dos_version(1)`: the high byte is the major version and the low byte is the minor, printed with two minor digits (`5.00`, `7.10`). DOS processor names are 80286, 80386, 80486, and Pentium or higher. Linux uses `model name` from `/proc/cpuinfo`, cut with `...` when it is wider than the column (16 px before the content’s right edge). A failed read omits the line.
 
-Memory figures come from `plat_mem_info` and use the file-size scale with a space before the unit (`256.00 K`, `1.12 MB`). On DOS the physical line is the startup snapshot: installed RAM from BIOS INT 15h AX=E801h, then AH=88h when that call fails, then the DPMI remaining-physical reading when both fail. The program line is how far `sbrk(0)` has moved since that snapshot. On Linux the physical line is the host total and the program line is this process’s resident size, or the same `sbrk` delta when the resident size cannot be read.
+Memory figures come from `plat_mem_stats` and use the file-size scale with a space before the unit (`256.00 K`, `1.12 MB`). The physical line keeps the startup snapshot: installed RAM from BIOS INT 15h AX=E801h, then AH=88h, then DPMI remaining physical when both fail. Despite the historical label, this is installed RAM, not live free RAM.
+
+On DOS, Finder's total includes the initial executable/stack allocation, all DJGPP program/heap blocks (`__djgpp_memory_handle_size`), and page-rounded independent `plat_block_alloc` DPMI blocks. Malloc fallbacks are already in the heap total and are not counted again. Shrinking a block retains its original allocation; freeing a direct block removes it. Heap storage retained by DJGPP remains counted. This is allocated memory backed by RAM or swap, not physical residency or bytes swapped out.
+
+The remaining virtual-memory row is the DPMI-host available allocation budget from AX=050Bh, not a client or virtual-machine total. It includes RAM and swap; it is not free swap space alone. Allocated virtual memory is no longer displayed. When either total is missing, query AX=0500h. For the bundled CWSDPMI r7, identify the host through AX=0401h (`CWSDPMI`, release 7.0). Its source defines remaining virtual pages as physical capacity plus paging capacity minus reserved virtual pages. Thus allocated pages = `total_number_of_physical_pages + size_of_paging_file_partition_in_pages - maximum_unlocked_page_allocation_in_pages`, and available pages = `maximum_unlocked_page_allocation_in_pages`. Multiply by the queried page size, using wide arithmetic before converting to KiB. Zero paging capacity is valid when swapping is disabled. Reject missing fields and inconsistent totals. This calculation is specific to verified CWSDPMI r7; it is not assumed for arbitrary DPMI hosts. Source: [original r7 source archive](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/util/system/cwsdpmi/csdpmi7s.zip), `exphdlr.c` case 0500h and `paging.c` `cant_ask_for`.
+
+Other hosts can supply allocated linear ranges through AX=0500h by subtracting free linear pages from total linear pages, multiplied by the queried page size. Missing, invalid, and failed readings display `Unavailable`. Neither the largest free block nor free address space is substituted for the total RAM/swap-backed allocation budget. A supported zero displays as zero.
+
+Linux shows host physical total and process `VmSize` (heap growth only if `/proc` cannot be read). Host virtual figures use `/proc/meminfo` `Committed_AS` and `max(0, CommitLimit - Committed_AS)`: these are commitment/budget estimates, affected by Linux overcommit policy. The allocated virtual/commitment figure remains available internally for platform diagnostics but is not displayed. All displayed figures refresh when About is drawn.
 
 There is no memory bar and no “32-bit DPMI” line.
 

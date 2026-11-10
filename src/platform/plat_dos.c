@@ -11,7 +11,6 @@
 #include <dos.h>
 #include <io.h>
 #include <libc/dosio.h>
-#include <mntent.h>
 #include <go32.h>
 #include <dpmi.h>
 #include <crt0.h>
@@ -20,19 +19,15 @@
 #include <time.h>
 #endif
 #include "platform/plat.h"
+#include "platform/plat_memory.h"
 #include "platform/kbd_dos.h"
 
 static char g_install[PLAT_PATH_N] = "C:/";
 
-/* Installed RAM at the first plat_init, and the heap break then.
- * On DOS the size comes from the BIOS. The program line is the
- * sbrk difference. A later remaining-physical reading is not that
- * line: other programs can take pages. */
+/* Installed RAM is sampled at startup, before allocations and paging. */
 static int g_mem_snap;
 static int g_have_phys;
-static int g_have_brk;
 static unsigned long g_phys_bytes;
-static char *g_brk0;
 
 #ifdef __DJGPP__
 /* Kilobytes of installed RAM. INT 15h AX=E801h, then AH=88h.
@@ -70,13 +65,6 @@ plat_mem_snap(void)
 
     if (g_mem_snap) {
         return;
-    }
-    g_brk0 = (char *)sbrk(0);
-    if (g_brk0 == (char *)-1) {
-        g_brk0 = 0;
-        g_have_brk = 0;
-    } else {
-        g_have_brk = 1;
     }
 #ifdef __DJGPP__
     kb = bios_installed_kb();
@@ -295,21 +283,116 @@ dos_phys_bytes(void)
     return 0;
 }
 
-/* Bytes the heap has grown since the snapshot. Not a later
- * remaining-physical delta: other programs can take those pages. */
+/* Includes the executable/stack and every sbrk block, plus independent
+ * releasable blocks. Accumulate before converting so 4 GiB does not wrap. */
 static unsigned long
-dos_used_bytes(void)
+dos_used_kb(void)
 {
-    char *now;
+    unsigned long long bytes;
+#ifdef __DJGPP__
+    int i;
+#endif
 
-    if (!g_have_brk || g_brk0 == 0) {
-        return 0;
+    bytes = plat_block_direct_bytes();
+#ifdef __DJGPP__
+    for (i = 0; i < 256; i++) {
+        if (i != 0 && __djgpp_memory_handle_list[i].address == 0) {
+            break;
+        }
+        bytes += __djgpp_memory_handle_size[i];
     }
-    now = (char *)sbrk(0);
-    if (now == (char *)-1 || now < g_brk0) {
-        return 0;
+#endif
+    return (unsigned long)(bytes / 1024ull);
+}
+
+void
+plat_mem_stats(PlatMemStats *stats)
+{
+#ifdef __DJGPP__
+    __dpmi_memory_info info;
+    __dpmi_free_mem_info old;
+    unsigned long page_size;
+    unsigned long long total_pages, available_pages;
+    char vendor[128];
+    int capabilities;
+#endif
+
+    if (stats == NULL) {
+        return;
     }
-    return (unsigned long)(now - g_brk0);
+    memset(stats, 0, sizeof(*stats));
+    stats->physical_k = dos_phys_bytes() / 1024ul;
+    stats->used_k = dos_used_kb();
+#ifdef __DJGPP__
+    memset(&info, 0xff, sizeof(info));
+    if (__dpmi_get_memory_information(&info) == 0) {
+        if (info.total_allocated_bytes_of_virtual_memory_host != ~0ul) {
+            stats->virtual_allocated_k =
+                info.total_allocated_bytes_of_virtual_memory_host / 1024ul;
+            stats->have_virtual_allocated = 1;
+        }
+        if (info.total_available_bytes_of_virtual_memory_host != ~0ul) {
+            stats->virtual_available_k =
+                info.total_available_bytes_of_virtual_memory_host / 1024ul;
+            stats->have_virtual_available = 1;
+        }
+        if (stats->have_virtual_allocated && stats->have_virtual_available) {
+            return;
+        }
+    }
+    /* 0500h can describe allocated linear ranges when both fields exist.
+     * Its free linear space is not a RAM/swap-backed allocation budget,
+     * and its largest free block is not the total available memory. */
+    memset(&old, 0xff, sizeof(old));
+    page_size = 0;
+    if (__dpmi_get_free_memory_information(&old) != 0
+        || __dpmi_get_page_size(&page_size) != 0 || page_size == 0) {
+        return;
+    }
+    memset(vendor, 0, sizeof(vendor));
+    capabilities = 0;
+    /* CWSDPMI r7's 0500h handler explicitly reports:
+     * maximum unlocked pages = physical + paging capacity - reserved.
+     * Derive reserved and remaining capacity only for this known host.
+     * Source: csdpmi7s, exphdlr.c case 0500h and paging.c cant_ask_for.
+     * These are backing-store totals, not free linear address space. */
+    if (__dpmi_get_capabilities(&capabilities, vendor) == 0
+        && (unsigned char)vendor[0] == 7 && vendor[1] == 0
+        && memcmp(vendor + 2, "CWSDPMI", 8) == 0
+        && old.total_number_of_physical_pages != ~0ul
+        && old.size_of_paging_file_partition_in_pages != ~0ul
+        && old.maximum_unlocked_page_allocation_in_pages != ~0ul) {
+        total_pages = (unsigned long long)old.total_number_of_physical_pages
+            + old.size_of_paging_file_partition_in_pages;
+        available_pages = old.maximum_unlocked_page_allocation_in_pages;
+        if (available_pages <= total_pages
+            && total_pages * page_size / 1024ull <= (unsigned long)-1) {
+            if (!stats->have_virtual_allocated) {
+                stats->virtual_allocated_k = (unsigned long)
+                    ((total_pages - available_pages) * page_size / 1024ull);
+                stats->have_virtual_allocated = 1;
+            }
+            if (!stats->have_virtual_available) {
+                stats->virtual_available_k = (unsigned long)
+                    (available_pages * page_size / 1024ull);
+                stats->have_virtual_available = 1;
+            }
+        }
+    }
+    if (!stats->have_virtual_allocated
+        && old.linear_address_space_size_in_pages != ~0ul
+        && old.free_linear_address_space_in_pages != ~0ul
+        && old.free_linear_address_space_in_pages
+            <= old.linear_address_space_size_in_pages) {
+        total_pages = old.linear_address_space_size_in_pages
+            - old.free_linear_address_space_in_pages;
+        if (total_pages * page_size / 1024ull <= (unsigned long)-1) {
+            stats->virtual_allocated_k = (unsigned long)
+                (total_pages * page_size / 1024ull);
+            stats->have_virtual_allocated = 1;
+        }
+    }
+#endif
 }
 
 void
@@ -319,7 +402,7 @@ plat_mem_info(unsigned long *phys_k, unsigned long *used_k)
         *phys_k = dos_phys_bytes() / 1024ul;
     }
     if (used_k) {
-        *used_k = dos_used_bytes() / 1024ul;
+        *used_k = dos_used_kb();
     }
 }
 
@@ -550,15 +633,15 @@ plat_list_drives(char *letters, int max)
 {
     int n = 0;
 #ifdef __DJGPP__
-    FILE *fp;
-    struct mntent *mnt;
+    __dpmi_regs r;
     char L;
     unsigned eq;
-    int nflop;
+    int nflop, result;
+    unsigned long started;
 
+    started = plat_msec();
     plat_log("plat_list_drives called");
-    /* INT 11h equipment word: floppy count without touching media.
-     * getmntent skips empty A:/B: because it reads the BPB. */
+    /* INT 11h equipment word: floppy count without touching media. */
     eq = (unsigned)biosequip();
     if (eq & 1u) {
         nflop = (int)(((eq >> 6) & 3u) + 1u);
@@ -572,17 +655,19 @@ plat_list_drives(char *letters, int max)
         add_drive(letters, &n, max, 'B');
     }
 
-    fp = setmntent("", "r");
-    if (fp) {
-        while ((mnt = getmntent(fp)) != NULL && n < max) {
-            if (mnt->mnt_dir && mnt->mnt_dir[0] && mnt->mnt_dir[1] == ':') {
-                L = (char)toupper((unsigned char)mnt->mnt_dir[0]);
-                if (L >= 'A' && L <= 'Z') {
-                    add_drive(letters, &n, max, L);
-                }
-            }
+    /* DOS IOCTL checks the logical drive table, including SUBST and
+     * network drives, without reading a boot sector. getmntent reads
+     * floppy media through INT 13h and can fault under CWSDPMI/JemmEx. */
+    for (L = 'C'; L <= 'Z' && n < max; L++) {
+        memset(&r, 0, sizeof(r));
+        r.x.ax = 0x4409;
+        r.h.bl = (unsigned char)(L - 'A' + 1);
+        result = __dpmi_int(0x21, &r);
+        if (result == 0 && (r.x.flags & 1) == 0) {
+            add_drive(letters, &n, max, L);
+        } else if (result != 0) {
+            plat_log("drive %c: IOCTL transport error %d", L, __dpmi_error);
         }
-        endmntent(fp);
     }
     add_cdrom_drives(letters, &n, max);
     sort_letters(letters, n);
@@ -590,6 +675,7 @@ plat_list_drives(char *letters, int max)
     if (n == 0 && n < max) {
         letters[n++] = 'C';
     }
+    plat_log_step(started, "plat_list_drives: %d drives", n);
 #else
     plat_log("plat_list_drives called");
     if (max > 0) {

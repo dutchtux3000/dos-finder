@@ -124,6 +124,40 @@ draw_thin(int x, int y, const char *s)
     ui_text_font(&GrFont_PC8x8, x, y, s, GrBlack(), GrWhite());
 }
 
+static void
+draw_memory(int x, int y, const PlatMemStats *stats)
+{
+    static const char *labels[] = {
+        "Physical RAM:", "Finder memory:", "Virtual available:"
+    };
+    char values[3][32];
+    int i, width, label_w, value_w, right;
+
+    fmt_mem(stats->physical_k, values[0], (int)sizeof(values[0]));
+    fmt_mem(stats->used_k, values[1], (int)sizeof(values[1]));
+    if (stats->have_virtual_available) {
+        fmt_mem(stats->virtual_available_k, values[2], (int)sizeof(values[2]));
+    } else {
+        strcpy(values[2], "Unavailable");
+    }
+    label_w = value_w = 0;
+    for (i = 0; i < 3; i++) {
+        width = GrFontStringWidth(&GrFont_PC8x8, labels[i],
+                                  (int)strlen(labels[i]), GR_BYTE_TEXT);
+        if (width > label_w) label_w = width;
+        width = GrFontStringWidth(&GrFont_PC8x8, values[i],
+                                  (int)strlen(values[i]), GR_BYTE_TEXT);
+        if (width > value_w) value_w = width;
+    }
+    right = x + label_w + 16 + value_w;
+    for (i = 0; i < 3; i++) {
+        draw_thin(x, y + i * 12, labels[i]);
+        width = GrFontStringWidth(&GrFont_PC8x8, values[i],
+                                  (int)strlen(values[i]), GR_BYTE_TEXT);
+        draw_thin(right - width, y + i * 12, values[i]);
+    }
+}
+
 /* PC8x8. A line wider than the column keeps its start and ends with "...". */
 static void
 draw_thin_fit(int x, int y, const char *s, int max_w)
@@ -160,7 +194,7 @@ about_win_index(const UiWindow *w)
 }
 
 /* DOS version, the CPU on the next row, a blank line, then physical
- * memory. The license button is 20 px under the program-memory line. */
+ * memory. The license button is 20 px under the last memory line. */
 static void
 about_place(const UiWindow *w, int *col_x, int *col_w,
             int *cpu_y, int *dos_y, int *mem_y, int *btn_y)
@@ -189,7 +223,7 @@ about_place(const UiWindow *w, int *col_x, int *col_w,
     }
     y += 24;
     *mem_y = y;
-    y += 12;
+    y += 24;
     *btn_y = y + 20;
 }
 
@@ -221,14 +255,14 @@ about_hit_btn(const UiWindow *w, int mx, int my)
 static void
 draw_about(UiWindow *w)
 {
-    char line[96], mem[32], ver[48];
-    unsigned long phys_k, used_k;
+    char line[96], ver[48];
+    PlatMemStats stats;
     int cx, cy, cw, ch, tx, iy, y, col_w, cpu_y, dos_y, btn_y, bw;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     (void)cw;
     (void)ch;
-    plat_mem_info(&phys_k, &used_k);
+    plat_mem_stats(&stats);
 
     iy = cy + 8;
     ui_icon_blit(cx + 16, iy, icon_finder(), 0);
@@ -251,13 +285,7 @@ draw_about(UiWindow *w)
     }
     draw_thin_fit(tx, dos_y, g_dos_line, col_w);
 
-    fmt_mem(phys_k, mem, (int)sizeof(mem));
-    sprintf(line, "Physical memory available: %s", mem);
-    draw_thin(tx, y, line);
-    y += 12;
-    fmt_mem(used_k, mem, (int)sizeof(mem));
-    sprintf(line, "Memory used by DOS Finder: %s", mem);
-    draw_thin(tx, y, line);
+    draw_memory(tx, y, &stats);
 
     bw = ui_text_width(ABOUT_BTN) + 16;
     if (bw < UI_BTN_W) {

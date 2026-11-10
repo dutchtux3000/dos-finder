@@ -258,9 +258,9 @@ host_phys_bytes(void)
     return 0;
 }
 
-/* Resident size of this process, from VmRSS. 0 when /proc cannot be read. */
+/* Total virtual size of this process. 0 when /proc cannot be read. */
 static unsigned long
-proc_rss_bytes(void)
+proc_size_bytes(void)
 {
     FILE *fp;
     char line[96];
@@ -273,10 +273,10 @@ proc_rss_bytes(void)
     }
     kb = 0;
     while (fgets(line, (int)sizeof(line), fp) != NULL) {
-        if (strncmp(line, "VmRSS:", 6) != 0) {
+        if (strncmp(line, "VmSize:", 7) != 0) {
             continue;
         }
-        p = line + 6;
+        p = line + 7;
         while (*p == ' ' || *p == '\t') {
             p++;
         }
@@ -314,12 +314,49 @@ plat_mem_info(unsigned long *phys_k, unsigned long *used_k)
     if (phys_k) {
         *phys_k = host_phys_bytes() / 1024ul;
     }
-    used = proc_rss_bytes();
+    used = proc_size_bytes();
     if (used == 0) {
         used = heap_growth_bytes();
     }
     if (used_k) {
         *used_k = used / 1024ul;
+    }
+}
+
+void
+plat_mem_stats(PlatMemStats *stats)
+{
+    FILE *fp;
+    char line[128];
+    unsigned long committed, limit;
+    int have_committed, have_limit;
+
+    if (stats == NULL) {
+        return;
+    }
+    memset(stats, 0, sizeof(*stats));
+    plat_mem_info(&stats->physical_k, &stats->used_k);
+    fp = fopen("/proc/meminfo", "r");
+    if (fp == NULL) {
+        return;
+    }
+    committed = limit = 0;
+    have_committed = have_limit = 0;
+    while (fgets(line, sizeof(line), fp) != NULL) {
+        if (sscanf(line, "Committed_AS: %lu kB", &committed) == 1) {
+            have_committed = 1;
+        } else if (sscanf(line, "CommitLimit: %lu kB", &limit) == 1) {
+            have_limit = 1;
+        }
+    }
+    fclose(fp);
+    if (have_committed) {
+        stats->virtual_allocated_k = committed;
+        stats->have_virtual_allocated = 1;
+    }
+    if (have_committed && have_limit) {
+        stats->virtual_available_k = limit > committed ? limit - committed : 0;
+        stats->have_virtual_available = 1;
     }
 }
 

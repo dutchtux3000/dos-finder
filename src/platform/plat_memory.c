@@ -15,8 +15,16 @@ typedef struct {
     unsigned long magic;
     unsigned long handle;
     unsigned long size;
-    unsigned long pad;
+    unsigned long direct_bytes;
 } PlatBlock;
+
+static unsigned long long g_direct_bytes;
+
+unsigned long long
+plat_block_direct_bytes(void)
+{
+    return g_direct_bytes;
+}
 
 #ifdef __DJGPP__
 /* The DOS data segment stops at the malloc heap. A DPMI block past
@@ -76,7 +84,7 @@ void *
 plat_block_alloc(unsigned long n)
 {
     PlatBlock *b;
-    unsigned long bytes, handle;
+    unsigned long bytes, handle, page_size;
     int dpmi;
 
     if (n == 0 || n > (unsigned long)-1 - sizeof(PlatBlock)) {
@@ -102,8 +110,25 @@ plat_block_alloc(unsigned long n)
     b->magic = PLAT_BLOCK_MAGIC;
     b->handle = handle;
     b->size = n;
-    /* pad is 1 for a DPMI block, including a handle of 0. */
-    b->pad = dpmi ? 1ul : 0ul;
+    /* Page-rounded allocation size, even for a DPMI handle of 0. */
+    b->direct_bytes = 0;
+    if (dpmi) {
+        page_size = 4096ul;
+#ifdef __DJGPP__
+        if (__dpmi_get_page_size(&page_size) != 0 || page_size == 0) {
+            page_size = 4096ul;
+        }
+#endif
+        /* Reject sizes whose page rounding cannot fit in the header. */
+        if (bytes > (unsigned long)-1 - (page_size - 1)) {
+#ifdef __DJGPP__
+            __dpmi_free_memory(handle);
+#endif
+            return NULL;
+        }
+        b->direct_bytes = ((bytes + page_size - 1) / page_size) * page_size;
+        g_direct_bytes += b->direct_bytes;
+    }
     return b + 1;
 }
 
@@ -111,7 +136,7 @@ void
 plat_block_free(void *p)
 {
     PlatBlock *b;
-    unsigned long handle;
+    unsigned long handle, bytes;
 
     if (p == NULL) {
         return;
@@ -121,11 +146,15 @@ plat_block_free(void *p)
         return;
     }
     handle = b->handle;
+    bytes = b->direct_bytes;
     b->magic = 0;
-    if (b->pad != 0) {
+    if (b->direct_bytes != 0) {
 #ifdef __DJGPP__
-        __dpmi_free_memory(handle);
+        if (__dpmi_free_memory(handle) == 0) {
+            g_direct_bytes -= bytes;
+        }
 #else
+        (void)bytes;
         (void)handle;
 #endif
         return;

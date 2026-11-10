@@ -55,12 +55,21 @@ unsigned long plat_e801_ram_kb(unsigned ax, unsigned bx,
  * ax is KB of extended memory above 1MB. The first MB is included.
  * 0 when ax is 0. */
 unsigned long plat_ah88_ram_kb(unsigned ax);
-/* Kilobytes. phys_k is installed physical memory. On DOS that reading
- * is BIOS INT 15h AX=E801h, then AH=88h, taken at the start of plat_init
- * and kept for the run. The DPMI remaining-physical reading is used only
- * when both calls fail. On Linux it is the host's physical total.
- * used_k is memory this program is using: heap growth since that
- * snapshot on DOS, resident size on Linux. */
+/* All figures are KiB. Physical is installed RAM (startup BIOS reading
+ * on DOS, host total on Linux). Used is the program's total allocation,
+ * including retained heap storage, not its resident RAM or swap usage.
+ * Virtual figures are host-wide; validity flags distinguish missing data
+ * from a genuine zero. Linux uses the host commitment budget. */
+typedef struct {
+    unsigned long physical_k;
+    unsigned long used_k;
+    unsigned long virtual_allocated_k;
+    unsigned long virtual_available_k;
+    int have_virtual_allocated;
+    int have_virtual_available;
+} PlatMemStats;
+void plat_mem_stats(PlatMemStats *stats);
+/* Compatibility accessor for installed physical and total program memory. */
 void plat_mem_info(unsigned long *phys_k, unsigned long *used_k);
 unsigned long plat_mem_remaining(void);
 int  plat_pathcasecmp(const char *a, const char *b);
