@@ -698,6 +698,12 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Ripping a track to a file, CD-Text titles, a
       volume slider, and playlists are out of scope.
 
+      Follow-up: the CD player and the sound player are separate
+      windows (`src/cd/cdplay.c` and `src/sound/`). Opening one does
+      not stop the other. Both can play at the same time. Copy, Move,
+      and Delete still pause a file. A disc pauses only while a Copy
+      reads that disc. Move and Delete leave the disc playing.
+
 - [x] **Play WAV, MP3, and MIDI files.** Double-click, File → Open,
       a desktop icon, a command-line path, and a sound
       inside a zip currently fall through `editor_open_path`

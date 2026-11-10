@@ -87,6 +87,11 @@ void app_settings(void);
 void app_settings_tick(void);
 void app_calc(void);
 void app_cd_player(void);
+/* Both players. A dialog and the main loop use these so a file
+ * and a disc keep running together. */
+void app_players_tick(void);
+long app_players_wake(long until);
+void app_players_shutdown(void);
 int app_calc_front_is(void);
 int app_calc_command(int cmd);
 long app_calc_wake_ms(long until);

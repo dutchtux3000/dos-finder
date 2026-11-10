@@ -11,6 +11,7 @@
 #include "app/menus.h"
 #include "app/operation_ui.h"
 #include "sound/sound.h"
+#include "cd/cdplay.h"
 #include "editor/editor.h"
 #include "picture/picture.h"
 #include "platform/plat.h"
@@ -72,11 +73,12 @@ void ui_cursor_begin_io(unsigned long n) { (void)n; }
 void ui_cursor_end_io(void) { }
 void ui_cursor_begin_wait(void) { }
 void ui_cursor_end_wait(void) { }
-static int sound_pauses, sound_resumes, sound_cd, sound_loaded;
+static int sound_pauses, sound_resumes, cd_pauses, cd_resumes, cd_drive;
 void sound_pause(void) { sound_pauses++; }
 void sound_resume(void) { sound_resumes++; }
-int sound_cd_drive(void) { return sound_cd; }
-int sound_cd_loaded(void) { return sound_loaded; }
+void cdplay_pause(void) { cd_pauses++; }
+void cdplay_resume(void) { cd_resumes++; }
+int cdplay_drive(void) { return cd_drive; }
 void app_folder_click_release(int moved) { (void)moved; }
 void ui_window_destroy(int i)
 {
@@ -302,6 +304,15 @@ test_archives(FolderView *src)
 }
 
 static void
+reset_holds(void)
+{
+    sound_pauses = 0;
+    sound_resumes = 0;
+    cd_pauses = 0;
+    cd_resumes = 0;
+}
+
+static void
 test_sound_hold(void)
 {
     FsHooks h;
@@ -315,78 +326,78 @@ test_sound_hold(void)
     src[0] = "C:/SRC/HOLD.TXT";
     name[0] = "HOLD.TXT";
     h = app_operation_hooks();
-    sound_pauses = 0;
-    sound_resumes = 0;
+    reset_holds();
     assert(fs_copy_as(src, 1, "C:/SRC", name, 0, &h) == FS_ERR_SELF);
     assert(sound_pauses == 0 && sound_resumes == 0);
+    assert(cd_pauses == 0 && cd_resumes == 0);
 
     saved = cancel_io;
     cancel_io = 1;
-    sound_pauses = 0;
-    sound_resumes = 0;
+    reset_holds();
     h = app_operation_hooks();
     assert(fs_copy(src, 1, "C:/DEST", 0, &h) == FS_ERR_CANCEL);
     assert(sound_pauses == 1 && sound_resumes == 1);
+    assert(cd_pauses == 0 && cd_resumes == 0);
     assert(!fs_exists("C:/DEST/HOLD.TXT"));
     cancel_io = saved;
 
-    sound_pauses = 0;
-    sound_resumes = 0;
+    reset_holds();
     h = app_operation_hooks();
     assert(fs_copy(src, 1, "C:/DEST", 0, &h) == 0);
     assert(sound_pauses == 1 && sound_resumes == 1);
+    assert(cd_pauses == 0 && cd_resumes == 0);
     assert(fs_exists("C:/DEST/HOLD.TXT"));
 
-    sound_pauses = 0;
-    sound_resumes = 0;
+    reset_holds();
     h = app_operation_hooks();
     assert(fs_copy(src, 1, "C:/DEST", 1, &h) == 0);
     assert(sound_pauses == 1 && sound_resumes == 1);
+    assert(cd_pauses == 0 && cd_resumes == 0);
     assert(!fs_exists("C:/SRC/HOLD.TXT") && fs_exists("C:/DEST/HOLD.TXT"));
 
-    sound_pauses = 0;
-    sound_resumes = 0;
+    reset_holds();
     h = app_operation_hooks();
     del[0] = "C:/DEST/HOLD.TXT";
     assert(fs_delete(del, 1, &h) == 0);
     assert(sound_pauses == 1 && sound_resumes == 1);
+    assert(cd_pauses == 0 && cd_resumes == 0);
 
     write_file("C:/SRC/HOLD.TXT");
-    sound_pauses = 0;
-    sound_resumes = 0;
+    reset_holds();
     h = app_operation_hooks();
     src[0] = "C:/SRC/HOLD.TXT";
     assert(fs_zip_compress_at(src, 1, "C:/SRC/HOLD.ZIP", 1, &h) == 0);
     assert(sound_pauses == 0 && sound_resumes == 0);
+    assert(cd_pauses == 0 && cd_resumes == 0);
     assert(fs_exists("C:/SRC/HOLD.ZIP") && fs_exists("C:/SRC/HOLD.TXT"));
 
-    sound_pauses = 0;
-    sound_resumes = 0;
+    reset_holds();
     h = app_operation_hooks();
     assert(fs_zip_extract("C:/SRC/HOLD.ZIP", "C:/SRC", &h) == 0);
     assert(sound_pauses == 0 && sound_resumes == 0);
+    assert(cd_pauses == 0 && cd_resumes == 0);
     assert(fs_exists("C:/SRC/HOLD/HOLD.TXT"));
 
-    sound_cd = 'E';
-    sound_loaded = 'E';
-    sound_pauses = 0;
-    sound_resumes = 0;
+    /* A playing disc stays up through a copy that does not read it.
+     * The file player still pauses. */
+    cd_drive = 'E';
+    reset_holds();
     h = app_operation_hooks();
     h.discover(h.ctx, "Copy", NULL, 0, 0);
     h.discover(h.ctx, "Copy", "C:/SRC/HOLD.TXT", 1, 0);
     h.begin(h.ctx, "Copy", 1);
     h.end(h.ctx);
-    assert(sound_pauses == 0 && sound_resumes == 0);
+    assert(sound_pauses == 1 && sound_resumes == 1);
+    assert(cd_pauses == 0 && cd_resumes == 0);
 
-    sound_pauses = 0;
-    sound_resumes = 0;
+    reset_holds();
     h = app_operation_hooks();
     h.discover(h.ctx, "Copy", "E:/SONG.TXT", 1, 0);
     h.end(h.ctx);
     assert(sound_pauses == 1 && sound_resumes == 1);
+    assert(cd_pauses == 1 && cd_resumes == 1);
 
-    sound_pauses = 0;
-    sound_resumes = 0;
+    reset_holds();
     h = app_operation_hooks();
     h.discover(h.ctx, "Copy", NULL, 0, 0);
     h.discover(h.ctx, "Copy", "C:/SRC/HOLD.TXT", 1, 0);
@@ -394,32 +405,33 @@ test_sound_hold(void)
     h.begin(h.ctx, "Copy", 2);
     h.end(h.ctx);
     assert(sound_pauses == 1 && sound_resumes == 1);
+    assert(cd_pauses == 1 && cd_resumes == 1);
 
-    sound_cd = 0;
-    sound_pauses = 0;
-    sound_resumes = 0;
+    /* A paused disc reports no playing drive and is left paused. */
+    cd_drive = 0;
+    reset_holds();
     h = app_operation_hooks();
     h.discover(h.ctx, "Copy", "E:/SONG.TXT", 1, 0);
     h.begin(h.ctx, "Copy", 1);
     h.end(h.ctx);
-    assert(sound_pauses == 0 && sound_resumes == 0);
+    assert(sound_pauses == 1 && sound_resumes == 1);
+    assert(cd_pauses == 0 && cd_resumes == 0);
 
-    sound_cd = 'E';
-    sound_pauses = 0;
-    sound_resumes = 0;
+    cd_drive = 'E';
+    reset_holds();
     h = app_operation_hooks();
-    h.discover(h.ctx, "Move", "C:/SRC/HOLD.TXT", 1, 0);
+    h.discover(h.ctx, "Move", "E:/SONG.TXT", 1, 0);
     h.end(h.ctx);
     assert(sound_pauses == 1 && sound_resumes == 1);
+    assert(cd_pauses == 0 && cd_resumes == 0);
 
-    sound_pauses = 0;
-    sound_resumes = 0;
+    reset_holds();
     h = app_operation_hooks();
-    h.discover(h.ctx, "Delete", "C:/SRC/HOLD.TXT", 1, 0);
+    h.discover(h.ctx, "Delete", "E:/SONG.TXT", 1, 0);
     h.end(h.ctx);
     assert(sound_pauses == 1 && sound_resumes == 1);
-    sound_cd = 0;
-    sound_loaded = 0;
+    assert(cd_pauses == 0 && cd_resumes == 0);
+    cd_drive = 0;
 }
 
 static void

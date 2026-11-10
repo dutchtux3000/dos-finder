@@ -145,9 +145,14 @@ APP_SRCS := \
 	src/picture/picture.c \
 	src/picture/picload.c \
 	src/sound/sound.c \
+	src/sound/formats.c \
+	src/sound/fmt_wav.c \
+	src/sound/fmt_mp3.c \
+	src/sound/fmt_midi.c \
 	src/sound/wav.c \
 	src/sound/midi.c \
 	src/sound/mp3dec.c \
+	src/cd/cdplay.c \
 	src/platform/plat_memory.c \
 	src/picture/picmeta.c \
 	$(PIC_CODEC_SRCS) \

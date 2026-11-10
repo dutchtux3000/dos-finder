@@ -7,7 +7,7 @@
 #include "app/app.h"
 #include "editor/editor.h"
 #include "platform/plat.h"
-#include "sound/sound.h"
+#include "cd/cdplay.h"
 
 static void
 fmt_info(FolderView *m, char *buf, int n)
@@ -1389,7 +1389,7 @@ app_open_entry(FolderView *m, int idx)
 
         number = 0;
         if (sscanf(e->file->label, "Track %d", &number) == 1 && number > 0) {
-            sound_open_track(fs_volume_of(m->path), number);
+            cdplay_open_track(fs_volume_of(m->path), number);
         } else {
             plat_beep();
         }

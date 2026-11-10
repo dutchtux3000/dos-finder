@@ -2,11 +2,15 @@
 #include <string.h>
 #include "ui/finderui.h"
 #include "app/operation_ui.h"
+#include "cd/cdplay.h"
 #include "sound/sound.h"
 
 /* Set on the first Copy, Move, or Delete discover or begin.
- * Cleared by the matching end, including a cancelled scan. */
-static int g_op_held;
+ * Cleared by the matching end, including a cancelled scan.
+ * The disc is separate: it is held only for a Copy that reads
+ * the playing CD. */
+static int g_sound_held;
+static int g_cd_held;
 
 static int
 op_pauses(const char *title)
@@ -21,13 +25,17 @@ op_pauses(const char *title)
     return 0;
 }
 
-/* 1 when this path is on the disc that is playing. */
+/* 1 when this Copy reads the disc that is playing. A paused
+ * disc, and a path that is not on that disc, stay 0. */
 static int
-copy_from_playing_cd(const char *path)
+copy_from_playing_cd(const char *title, const char *path)
 {
     int letter;
 
-    letter = sound_cd_drive();
+    if (title == NULL || strcmp(title, "Copy") != 0) {
+        return 0;
+    }
+    letter = cdplay_drive();
     if (letter == 0 || path == NULL || path[0] == '\0') {
         return 0;
     }
@@ -37,26 +45,14 @@ copy_from_playing_cd(const char *path)
 static void
 op_hold(const char *title, const char *path)
 {
-    int playing;
-
-    if (g_op_held || !op_pauses(title)) {
-        return;
+    if (!g_sound_held && op_pauses(title)) {
+        sound_pause();
+        g_sound_held = 1;
     }
-    /* A copy leaves a disc alone unless it reads the disc that
-     * is playing. The opening discover has no path, so wait for
-     * a real source. A paused or stopped disc stays as it is. */
-    if (title != NULL && strcmp(title, "Copy") == 0) {
-        playing = sound_cd_drive();
-        if (playing == 0) {
-            if (sound_cd_loaded() != 0) {
-                return;
-            }
-        } else if (!copy_from_playing_cd(path)) {
-            return;
-        }
+    if (!g_cd_held && copy_from_playing_cd(title, path)) {
+        cdplay_pause();
+        g_cd_held = 1;
     }
-    sound_pause();
-    g_op_held = 1;
 }
 
 static int
@@ -96,9 +92,13 @@ hook_end(void *ctx)
 {
     (void)ctx;
     ui_progress_end();
-    if (g_op_held) {
-        g_op_held = 0;
+    if (g_sound_held) {
+        g_sound_held = 0;
         sound_resume();
+    }
+    if (g_cd_held) {
+        g_cd_held = 0;
+        cdplay_resume();
     }
 }
 

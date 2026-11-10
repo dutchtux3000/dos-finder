@@ -10,6 +10,8 @@
 #include "editor/editor.h"
 #include "picture/picture.h"
 #include "sound/sound.h"
+#include "cd/cdplay.h"
+#include "app/selection.h"
 
 static int g_quit;
 
@@ -26,6 +28,43 @@ media_changed(int volume)
 {
     desktop_rebuild();
     app_info_refresh_volume(volume);
+}
+
+void
+app_players_tick(void)
+{
+    sound_tick();
+    cdplay_tick();
+}
+
+long
+app_players_wake(long until)
+{
+    until = sound_wake_ms(until);
+    return cdplay_wake_ms(until);
+}
+
+void
+app_players_shutdown(void)
+{
+    sound_shutdown();
+    cdplay_shutdown();
+}
+
+static int
+front_cd(void)
+{
+    FolderView *m;
+    int letter;
+
+    m = app_selection_front_folder();
+    if (m != NULL && m->path != NULL) {
+        letter = fs_volume_of(m->path);
+        if (letter != 0 && plat_drive_kind(letter) == PLAT_DRIVE_CDROM) {
+            return letter;
+        }
+    }
+    return 0;
 }
 
 void
@@ -48,8 +87,8 @@ app_init(void)
     handlers.marquee_end = app_marquee_end;
     handlers.key = app_handle_key;
     handlers.media_changed = media_changed;
-    handlers.idle_tick = sound_tick;
-    handlers.idle_wake = sound_wake_ms;
+    handlers.idle_tick = app_players_tick;
+    handlers.idle_wake = app_players_wake;
     ui_set_handlers(&handlers);
     g_quit = 0;
     fs_init();
@@ -59,7 +98,7 @@ app_init(void)
 void
 app_cd_player(void)
 {
-    sound_show_player();
+    cdplay_show(front_cd());
 }
 
 void

@@ -1,0 +1,1503 @@
+/* One modeless CD player. The drive plays the disc. This window
+ * keeps the position, the drive list, and the track list. It does
+ * not open the PCM device and it does not stop a WAV, MP3, or MIDI.
+ * The closed window is 320 px wide: a CD-ROM list a quarter of the
+ * row wide beside the track list, then the position slider, then
+ * Prev, Play/Pause, Stop, and Next. The status is PC6x8. The time
+ * is PC8x8. */
+#include <stdio.h>
+#include <string.h>
+#include <mgrxkeys.h>
+#include "cd/cdplay.h"
+#include "fs/fs.h"
+#include "platform/plat.h"
+#include "ui/finderui.h"
+
+#define CD_PAD 8
+#define CD_GAP 8
+#define CD_THUMB 11
+#define CD_ROW 20
+#define CD_GLYPH_PAD 6
+#define CD_W 320
+#define CD_H (UI_FRAME * 2 + UI_TITLEBAR_H + CD_PAD \
+    + UI_BTN_H + CD_GAP \
+    + CD_ROW + CD_PAD + UI_BTN_H + CD_PAD)
+#define CD_POP_ROW 16
+#define POP_NONE  0
+#define POP_DRIVE 1
+#define POP_TRACK 2
+
+typedef struct CdLay {
+    int drive_x;
+    int drive_y;
+    int drive_w;
+    int tpop_x;
+    int tpop_y;
+    int tpop_w;
+    int track_x;
+    int track_y;
+    int track_w;
+    int prev_x;
+    int prev_w;
+    int play_x;
+    int play_y;
+    int play_w;
+    int stop_x;
+    int stop_y;
+    int stop_w;
+    int next_x;
+    int next_w;
+    int text_y;
+    int label_x;
+} CdLay;
+
+static int g_win = -1;
+static int g_playing;
+static int g_paused;
+static int g_played;
+static int g_down;
+static int g_over;
+static int g_dragging;
+static unsigned long g_drag_ms;
+static unsigned long g_paint_bucket;
+static int g_letter;
+static int g_n;
+static int g_i;
+static unsigned long g_off;
+static int g_ndrives;
+static char g_letters[26];
+static char g_drive_label[26][32];
+static char g_track_label[PLAT_CD_MAX][12];
+static FsCdTrack g_tracks[PLAT_CD_MAX];
+static int g_pop;
+static int g_pop_hilite;
+static int g_pop_scroll;
+static int g_pop_skip;
+static char g_logical[FS_PATH_N];
+static char g_title[UI_TITLE_N];
+
+static void draw_cd(UiWindow *w);
+static int cd_event(UiWindow *w, GrEvent *ev);
+static int cd_close(UiWindow *w);
+static void cd_pop_dismiss(UiWindow *w);
+static void cd_layout(const UiWindow *w, CdLay *lay);
+static int cd_play_from(unsigned long off);
+static void cd_enter(int letter);
+static void cd_apply_title(void);
+
+static void
+copy_text(char *dst, int n, const char *src)
+{
+    int i;
+
+    if (dst == NULL || n < 1) {
+        return;
+    }
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    for (i = 0; i < n - 1 && src[i] != '\0'; i++) {
+        dst[i] = src[i];
+    }
+    dst[i] = '\0';
+}
+
+static int
+window_live(void)
+{
+    UiWindow *w;
+
+    if (g_win < 0 || g_win >= UI_MAX_WINDOWS) {
+        return 0;
+    }
+    w = &ui_get()->windows[g_win];
+    return w->in_use && w->draw_content == draw_cd;
+}
+
+static void
+invalidate_cd(void)
+{
+    if (window_live()) {
+        ui_invalidate_window(&ui_get()->windows[g_win]);
+    }
+}
+
+static void
+stop_hardware(void)
+{
+    if (g_letter != 0) {
+        plat_cd_stop(g_letter);
+        plat_cd_stop(g_letter);
+    }
+    g_playing = 0;
+    g_paused = 0;
+}
+
+static void
+release_disc(void)
+{
+    cd_pop_dismiss(NULL);
+    stop_hardware();
+    g_letter = 0;
+    g_n = 0;
+    g_i = 0;
+    g_off = 0;
+    g_logical[0] = '\0';
+    g_dragging = 0;
+    g_paint_bucket = 0;
+}
+
+static int
+wider_glyph(int a, int b)
+{
+    if (b > a) {
+        return b;
+    }
+    return a;
+}
+
+static void
+cd_layout(const UiWindow *w, CdLay *lay)
+{
+    int cx, cy, cw, ch, mark, inner, span;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)ch;
+    inner = cw - CD_PAD * 2;
+    if (inner < CD_THUMB + 1) {
+        inner = CD_THUMB + 1;
+    }
+    lay->drive_x = cx + CD_PAD;
+    lay->drive_y = cy + CD_PAD;
+    span = inner - CD_GAP;
+    if (span < 80) {
+        span = 80;
+    }
+    lay->drive_w = span / 4;
+    if (lay->drive_w < 48) {
+        lay->drive_w = 48;
+    }
+    lay->tpop_w = span - lay->drive_w;
+    if (lay->tpop_w < 40) {
+        lay->tpop_w = 40;
+    }
+    lay->tpop_x = lay->drive_x + lay->drive_w + CD_GAP;
+    lay->tpop_y = lay->drive_y;
+    lay->track_x = cx + CD_PAD;
+    lay->track_w = inner;
+    lay->track_y = lay->drive_y + UI_BTN_H + CD_GAP;
+    lay->play_y = lay->track_y + CD_ROW + CD_PAD;
+    mark = wider_glyph(ui_play_glyph_w(), ui_pause_glyph_w());
+    lay->play_w = mark + CD_GLYPH_PAD * 2;
+    lay->stop_w = ui_stop_glyph_w() + CD_GLYPH_PAD * 2;
+    lay->stop_y = lay->play_y;
+    lay->prev_w = ui_prev_glyph_w() + CD_GLYPH_PAD * 2;
+    lay->next_w = ui_next_glyph_w() + CD_GLYPH_PAD * 2;
+    lay->prev_x = cx + CD_PAD;
+    lay->play_x = lay->prev_x + lay->prev_w + CD_GAP;
+    lay->stop_x = lay->play_x + lay->play_w + CD_GAP;
+    lay->next_x = lay->stop_x + lay->stop_w + CD_GAP;
+    lay->label_x = lay->next_x + lay->next_w + CD_GAP * 2 - 4;
+    lay->text_y = lay->play_y + (UI_BTN_H - 8) / 2;
+}
+
+static int
+transport_ready(void)
+{
+    return g_letter != 0 && g_n > 0 && g_i >= 0 && g_i < g_n;
+}
+
+static int
+can_step(int dir)
+{
+    int next;
+
+    if (g_n < 1 || g_i < 0 || g_i >= g_n) {
+        return 0;
+    }
+    next = g_i + dir;
+    return next >= 0 && next < g_n;
+}
+
+static int
+hit_control(const UiWindow *w, int mx, int my)
+{
+    CdLay lay;
+
+    cd_layout(w, &lay);
+    if (can_step(-1)
+        && ui_in_rect(mx, my, lay.prev_x, lay.play_y, lay.prev_w, UI_BTN_H)) {
+        return 4;
+    }
+    if (transport_ready()
+        && ui_in_rect(mx, my, lay.play_x, lay.play_y, lay.play_w, UI_BTN_H)) {
+        return 1;
+    }
+    if (transport_ready()
+        && ui_in_rect(mx, my, lay.stop_x, lay.stop_y, lay.stop_w, UI_BTN_H)) {
+        return 2;
+    }
+    if (can_step(1)
+        && ui_in_rect(mx, my, lay.next_x, lay.play_y, lay.next_w, UI_BTN_H)) {
+        return 5;
+    }
+    if (ui_in_rect(mx, my, lay.drive_x, lay.drive_y, lay.drive_w, UI_BTN_H)) {
+        return 6;
+    }
+    if (ui_in_rect(mx, my, lay.tpop_x, lay.tpop_y, lay.tpop_w, UI_BTN_H)) {
+        return 7;
+    }
+    if (ui_in_rect(mx, my, lay.track_x, lay.track_y, lay.track_w, CD_ROW)) {
+        return 3;
+    }
+    return 0;
+}
+
+static unsigned long
+media_total_ms(void)
+{
+    if (g_n > 0 && g_i >= 0 && g_i < g_n) {
+        return g_tracks[g_i].frames * 1000ul / 75ul;
+    }
+    return 0;
+}
+
+static unsigned long
+media_pos_ms(void)
+{
+    unsigned long ms, total;
+
+    ms = g_off * 1000ul / 75ul;
+    total = media_total_ms();
+    if (total > 0 && ms > total) {
+        ms = total;
+    }
+    return ms;
+}
+
+static unsigned long
+media_ms(void)
+{
+    if (g_dragging) {
+        return g_drag_ms;
+    }
+    return media_pos_ms();
+}
+
+static unsigned long
+drag_ms(const UiWindow *w, int mx)
+{
+    CdLay lay;
+    int span, v;
+    unsigned long total;
+
+    cd_layout(w, &lay);
+    total = media_total_ms();
+    span = lay.track_w - CD_THUMB;
+    if (span < 1 || total == 0) {
+        return 0;
+    }
+    v = mx - lay.track_x - CD_THUMB / 2;
+    if (v < 0) {
+        v = 0;
+    }
+    if (v > span) {
+        v = span;
+    }
+    return (unsigned long)((unsigned long long)v * (unsigned long long)total
+                            / (unsigned long long)span);
+}
+
+static const char *
+status_label(void)
+{
+    if (g_n < 1) {
+        return "No audio CD";
+    }
+    if (g_paused) {
+        return "Paused";
+    }
+    if (g_playing) {
+        return "Playing";
+    }
+    if (g_played) {
+        return "Stopped";
+    }
+    return "Sound";
+}
+
+static void
+fmt_one(char *dst, unsigned long ms)
+{
+    unsigned long m, sec;
+
+    sec = ms / 1000ul;
+    m = sec / 60ul;
+    sec = sec % 60ul;
+    if (m > 999ul) {
+        m = 999ul;
+    }
+    sprintf(dst, "%02lu:%02lu", m, sec);
+}
+
+static void
+fmt_clock(char *dst, int n, unsigned long left, unsigned long right)
+{
+    char a[16], b[16];
+    int i, j;
+
+    if (dst == NULL || n < 1) {
+        return;
+    }
+    fmt_one(a, left);
+    fmt_one(b, right);
+    i = 0;
+    for (j = 0; a[j] != '\0' && i < n - 1; j++) {
+        dst[i++] = a[j];
+    }
+    if (i < n - 1) {
+        dst[i++] = '/';
+    }
+    for (j = 0; b[j] != '\0' && i < n - 1; j++) {
+        dst[i++] = b[j];
+    }
+    dst[i] = '\0';
+}
+
+static int
+status_text_w(const char *s)
+{
+    if (s == NULL) {
+        return 0;
+    }
+    return GrFontStringWidth(&GrFont_PC8x8, s, (int)strlen(s), GR_BYTE_TEXT);
+}
+
+static void
+dither_box(int x, int y, int w, int h)
+{
+    int i, j;
+
+    for (j = 0; j < h; j++) {
+        for (i = 0; i < w; i++) {
+            if (((i + j) & 1) == 0) {
+                GrPlot(x + i, y + j, GrWhite());
+            }
+        }
+    }
+}
+
+static void
+draw_cd_popup(int x, int y, int w, int h, const char *label,
+              int pressed, int disabled)
+{
+    if (disabled) {
+        pressed = 0;
+    }
+    ui_draw_popup(x, y, w, h, label, pressed, 0);
+    if (disabled) {
+        dither_box(x + 1, y + 1, w - 2, h - 2);
+    }
+}
+
+/* mark: 0 play, 1 pause, 2 stop, 3 prev, 4 next. */
+static void
+draw_glyph_button(int x, int y, int w, int h, int gw, int gh,
+                  int pressed, int mark, int disabled)
+{
+    int gx, gy;
+
+    if (disabled) {
+        pressed = 0;
+    }
+    ui_draw_button(x, y, w, h, "", pressed, 0);
+    gx = x + (w - gw) / 2;
+    gy = y + (h - gh) / 2;
+    if (mark == 1) {
+        ui_draw_pause_glyph(gx, gy, pressed);
+    } else if (mark == 2) {
+        ui_draw_stop_glyph(gx, gy, pressed);
+    } else if (mark == 3) {
+        ui_draw_prev_glyph(gx, gy, pressed);
+    } else if (mark == 4) {
+        ui_draw_next_glyph(gx, gy, pressed);
+    } else {
+        ui_draw_play_glyph(gx, gy, pressed);
+    }
+    if (disabled) {
+        dither_box(gx, gy, gw, gh);
+    }
+}
+
+static void
+draw_pos_slider(int x, int y, int w, unsigned long ms, unsigned long total)
+{
+    int span, tx;
+
+    GrLine(x, y + 10, x + w - 1, y + 10, GrBlack());
+    span = w - CD_THUMB;
+    if (span < 1) {
+        span = 1;
+    }
+    tx = x;
+    if (total > 0) {
+        tx = x + (int)((unsigned long long)ms * (unsigned long long)span
+                       / (unsigned long long)total);
+    }
+    ui_fill_white(tx, y + 2, tx + CD_THUMB - 1, y + 17);
+    GrBox(tx, y + 2, tx + CD_THUMB - 1, y + 17, GrBlack());
+}
+
+static void
+remember_drives(void)
+{
+    int i;
+
+    g_ndrives = fs_cd_drives(g_letters, 26);
+    for (i = 0; i < g_ndrives; i++) {
+        fs_cd_drive_label(g_letters[i], g_drive_label[i], 32);
+    }
+}
+
+static void
+remember_tracks(void)
+{
+    int i;
+
+    for (i = 0; i < g_n && i < PLAT_CD_MAX; i++) {
+        sprintf(g_track_label[i], "Track %02d", g_tracks[i].number);
+    }
+}
+
+static void
+set_names(void)
+{
+    if (g_n > 0 && g_i >= 0 && g_i < g_n && g_letter != 0) {
+        sprintf(g_title, "Track %02d", g_tracks[g_i].number);
+        sprintf(g_logical, "%c:/Track %02d", g_letter, g_tracks[g_i].number);
+    } else if (g_letter != 0) {
+        copy_text(g_title, UI_TITLE_N, "CD-Player");
+        sprintf(g_logical, "%c:/CD-Player", g_letter);
+    } else {
+        copy_text(g_title, UI_TITLE_N, "CD-Player");
+        copy_text(g_logical, FS_PATH_N, "CD-Player");
+    }
+}
+
+static void
+cd_apply_title(void)
+{
+    UiWindow *w;
+
+    set_names();
+    if (!window_live()) {
+        return;
+    }
+    w = &ui_get()->windows[g_win];
+    copy_text(w->title, UI_TITLE_N, g_title);
+}
+
+static const char *
+drive_caption(void)
+{
+    static char buf[32];
+
+    if (g_letter == 0) {
+        return "CD-ROM";
+    }
+    fs_cd_drive_label(g_letter, buf, (int)sizeof(buf));
+    if (buf[0] == '\0') {
+        return "CD-ROM";
+    }
+    return buf;
+}
+
+static const char *
+track_caption(void)
+{
+    static char buf[16];
+
+    if (g_n < 1 || g_i < 0 || g_i >= g_n) {
+        return "Track";
+    }
+    sprintf(buf, "Track %02d", g_tracks[g_i].number);
+    return buf;
+}
+
+static void
+cd_enter(int letter)
+{
+    int n, rc;
+
+    cd_pop_dismiss(NULL);
+    stop_hardware();
+    g_letter = letter;
+    g_n = 0;
+    g_i = 0;
+    g_off = 0;
+    g_playing = 0;
+    g_paused = 0;
+    g_played = 0;
+    n = 0;
+    if (letter != 0) {
+        rc = fs_cd_audio(letter, g_tracks, PLAT_CD_MAX, &n);
+        if (rc != 0) {
+            n = 0;
+        }
+    }
+    g_n = n;
+    if (n > 0) {
+        g_played = 1;
+    }
+    remember_tracks();
+    set_names();
+}
+
+static int
+cd_play_from(unsigned long off)
+{
+    unsigned long total, nframes, start;
+    int rc;
+
+    if (!transport_ready()) {
+        plat_beep();
+        return -1;
+    }
+    total = g_tracks[g_i].frames;
+    if (off > total) {
+        off = total;
+    }
+    nframes = total - off;
+    if (nframes == 0) {
+        if (g_playing || g_paused) {
+            plat_cd_stop(g_letter);
+            plat_cd_stop(g_letter);
+            g_playing = 0;
+            g_paused = 0;
+            g_played = 1;
+        }
+        g_off = off;
+        return 0;
+    }
+    plat_cd_stop(g_letter);
+    plat_cd_stop(g_letter);
+    start = g_tracks[g_i].start_frame + off;
+    rc = plat_cd_play(g_letter, start, nframes);
+    g_off = off;
+    if (rc != 0) {
+        plat_log("cd play %s: result %d", g_logical, rc);
+        return rc;
+    }
+    g_playing = 1;
+    g_paused = 0;
+    g_played = 1;
+    g_paint_bucket = (off * 1000ul / 75ul) / 200ul;
+    plat_log("cd play %s: result %d", g_logical, 0);
+    return 0;
+}
+
+static int
+initial_drive(int prefer)
+{
+    int i;
+
+    if (prefer != 0) {
+        return prefer;
+    }
+    for (i = 0; i < g_ndrives; i++) {
+        if (fs_cd_cached_audio(g_letters[i])) {
+            return g_letters[i];
+        }
+    }
+    if (g_ndrives > 0) {
+        return g_letters[0];
+    }
+    return 0;
+}
+
+static int
+ensure_window(void)
+{
+    UiWindow *w;
+    int x, y;
+
+    if (window_live()) {
+        w = &ui_get()->windows[g_win];
+        copy_text(w->title, UI_TITLE_N, g_title);
+        w->pop_dismiss = cd_pop_dismiss;
+        ui_window_raise(g_win);
+        ui_invalidate_window(w);
+        return g_win;
+    }
+    x = (UI_SCREEN_W - CD_W) / 2 + 16;
+    y = (UI_SCREEN_H - CD_H) / 2 + 16;
+    if (x < 0) {
+        x = 0;
+    }
+    if (y < 0) {
+        y = 0;
+    }
+    if (x + CD_W > UI_SCREEN_W) {
+        x = UI_SCREEN_W - CD_W;
+    }
+    if (y + CD_H > UI_SCREEN_H) {
+        y = UI_SCREEN_H - CD_H;
+    }
+    if (x < 0) {
+        x = 0;
+    }
+    if (y < 0) {
+        y = 0;
+    }
+    g_win = ui_window_create(UI_WK_DIALOG, g_title, x, y, CD_W, CD_H);
+    if (g_win < 0) {
+        return -1;
+    }
+    w = &ui_get()->windows[g_win];
+    w->has_grow = 0;
+    w->has_zoom = 0;
+    w->min_w = CD_W;
+    w->min_h = CD_H;
+    w->draw_content = draw_cd;
+    w->event_content = cd_event;
+    w->close_query = cd_close;
+    w->pop_dismiss = cd_pop_dismiss;
+    ui_invalidate_window(w);
+    return g_win;
+}
+
+static int
+pop_count(void)
+{
+    if (g_pop == POP_DRIVE) {
+        return g_ndrives;
+    }
+    if (g_pop == POP_TRACK) {
+        return g_n;
+    }
+    return 0;
+}
+
+static int
+pop_rows_fit(const UiWindow *w, int *btn_y)
+{
+    CdLay lay;
+    int room, rows, n;
+
+    cd_layout(w, &lay);
+    if (g_pop == POP_TRACK) {
+        *btn_y = lay.tpop_y;
+    } else {
+        *btn_y = lay.drive_y;
+    }
+    n = pop_count();
+    room = UI_SCREEN_H - UI_FRAME - *btn_y - 2;
+    rows = room / CD_POP_ROW;
+    if (rows < 1) {
+        rows = 1;
+    }
+    if (n > 0 && rows > n) {
+        rows = n;
+    }
+    return rows;
+}
+
+static void
+pop_rect(const UiWindow *w, int *x, int *y, int *pw, int *ph)
+{
+    CdLay lay;
+    int rows, by;
+
+    cd_layout(w, &lay);
+    rows = pop_rows_fit(w, &by);
+    if (g_pop == POP_TRACK) {
+        *x = lay.tpop_x;
+        *pw = lay.tpop_w;
+    } else {
+        *x = lay.drive_x;
+        *pw = lay.drive_w;
+    }
+    *y = by;
+    *ph = rows * CD_POP_ROW + 2;
+}
+
+static void
+pop_grow(UiWindow *w)
+{
+    int by, rows, need, limit;
+
+    rows = pop_rows_fit(w, &by);
+    need = (by + rows * CD_POP_ROW + 2) - w->y + UI_FRAME;
+    if (need < CD_H) {
+        need = CD_H;
+    }
+    limit = UI_SCREEN_H - w->y;
+    if (limit < CD_H) {
+        limit = CD_H;
+    }
+    if (need > limit) {
+        need = limit;
+    }
+    w->h = need;
+    w->pop_open = 1;
+    w->pop_dismiss = cd_pop_dismiss;
+    ui_invalidate_window(w);
+}
+
+static void
+cd_pop_dismiss(UiWindow *w)
+{
+    int old_h;
+
+    if (w == NULL && window_live()) {
+        w = &ui_get()->windows[g_win];
+    }
+    g_pop = POP_NONE;
+    g_pop_hilite = -1;
+    g_pop_scroll = 0;
+    g_pop_skip = 0;
+    if (w == NULL) {
+        return;
+    }
+    w->pop_open = 0;
+    old_h = w->h;
+    if (old_h != CD_H) {
+        ui_invalidate(w->x, w->y, w->w + UI_SHADOW, old_h + UI_SHADOW);
+        w->h = CD_H;
+    }
+    ui_invalidate_window(w);
+}
+
+static void
+pop_reveal(const UiWindow *w, int index)
+{
+    int by, vis;
+
+    if (index < 0) {
+        return;
+    }
+    vis = pop_rows_fit(w, &by);
+    if (index < g_pop_scroll) {
+        g_pop_scroll = index;
+    }
+    if (index >= g_pop_scroll + vis) {
+        g_pop_scroll = index - vis + 1;
+    }
+    if (g_pop_scroll < 0) {
+        g_pop_scroll = 0;
+    }
+}
+
+static int
+pop_selected(void)
+{
+    int i;
+
+    if (g_pop == POP_DRIVE) {
+        for (i = 0; i < g_ndrives; i++) {
+            if (g_letters[i] == g_letter) {
+                return i;
+            }
+        }
+        return -1;
+    }
+    return g_i;
+}
+
+static const char *
+pop_text(int i)
+{
+    if (g_pop == POP_DRIVE) {
+        if (i < 0 || i >= g_ndrives) {
+            return "";
+        }
+        return g_drive_label[i];
+    }
+    if (i < 0 || i >= g_n) {
+        return "";
+    }
+    return g_track_label[i];
+}
+
+static int
+pop_row_at(const UiWindow *w, int mx, int my)
+{
+    int x, y, pw, ph, local, n, by, vis;
+
+    n = pop_count();
+    if (n < 1) {
+        return -1;
+    }
+    pop_rect(w, &x, &y, &pw, &ph);
+    if (!ui_in_rect(mx, my, x, y, pw, ph)) {
+        return -1;
+    }
+    local = (my - (y + 1)) / CD_POP_ROW;
+    vis = pop_rows_fit(w, &by);
+    if (local < 0 || local >= vis) {
+        return -1;
+    }
+    local += g_pop_scroll;
+    if (local < 0 || local >= n) {
+        return -1;
+    }
+    return local;
+}
+
+static void
+pop_edge(UiWindow *w, int row)
+{
+    int by, vis, n;
+
+    n = pop_count();
+    vis = pop_rows_fit(w, &by);
+    if (row >= 0 && row == g_pop_scroll && g_pop_scroll > 0) {
+        g_pop_scroll--;
+    } else if (row >= 0 && vis > 0 && row == g_pop_scroll + vis - 1
+               && g_pop_scroll + vis < n) {
+        g_pop_scroll++;
+    }
+}
+
+static void
+pop_choose(UiWindow *w, int row)
+{
+    int letter, rc;
+
+    if (g_pop == POP_DRIVE) {
+        if (row < 0 || row >= g_ndrives) {
+            cd_pop_dismiss(w);
+            return;
+        }
+        letter = g_letters[row];
+        cd_pop_dismiss(w);
+        cd_enter(letter);
+        cd_apply_title();
+        invalidate_cd();
+        return;
+    }
+    if (row < 0 || row >= g_n) {
+        cd_pop_dismiss(w);
+        return;
+    }
+    g_i = row;
+    g_off = 0;
+    cd_pop_dismiss(w);
+    cd_apply_title();
+    rc = cd_play_from(0);
+    if (rc > 0) {
+        ui_error("This CD cannot be played.");
+    }
+    invalidate_cd();
+}
+
+static void
+open_pop(UiWindow *w, int which)
+{
+    UiState *ui;
+    int n, cur;
+
+    if (which == POP_DRIVE) {
+        remember_drives();
+        n = g_ndrives;
+    } else {
+        remember_tracks();
+        n = g_n;
+    }
+    if (n < 1) {
+        return;
+    }
+    g_pop = which;
+    g_pop_scroll = 0;
+    g_pop_skip = 1;
+    g_down = 0;
+    g_over = 0;
+    cur = pop_selected();
+    g_pop_hilite = cur;
+    w->pop_dismiss = cd_pop_dismiss;
+    pop_grow(w);
+    pop_reveal(w, g_pop_hilite);
+    ui = ui_get();
+    ui->tracking = UI_TRACK_BTN;
+    ui->track_win = g_win;
+    ui_invalidate_window(w);
+}
+
+static void
+pop_key(UiWindow *w, long k)
+{
+    int n, next;
+
+    g_pop_skip = 0;
+    n = pop_count();
+    if (k == GrKey_Escape || k == 27) {
+        cd_pop_dismiss(w);
+        return;
+    }
+    if (k == GrKey_Up || k == GrKey_Down || k == GrKey_Home || k == GrKey_End) {
+        if (n < 1) {
+            return;
+        }
+        if (k == GrKey_Home) {
+            next = 0;
+        } else if (k == GrKey_End) {
+            next = n - 1;
+        } else if (k == GrKey_Up) {
+            next = (g_pop_hilite < 0) ? n - 1 : g_pop_hilite - 1;
+        } else {
+            next = (g_pop_hilite < 0) ? 0 : g_pop_hilite + 1;
+        }
+        if (next < 0) {
+            next = 0;
+        }
+        if (next >= n) {
+            next = n - 1;
+        }
+        g_pop_hilite = next;
+        pop_reveal(w, next);
+        ui_invalidate_window(w);
+        return;
+    }
+    if ((k == GrKey_Return || k == '\n' || k == '\r') && g_pop_hilite >= 0) {
+        pop_choose(w, g_pop_hilite);
+    }
+}
+
+static int
+pop_on_button(const UiWindow *w, int mx, int my)
+{
+    int hit;
+
+    hit = hit_control(w, mx, my);
+    if (g_pop == POP_DRIVE) {
+        return hit == 6;
+    }
+    if (g_pop == POP_TRACK) {
+        return hit == 7;
+    }
+    return 0;
+}
+
+static int
+pop_event(UiWindow *w, GrEvent *ev)
+{
+    UiState *ui;
+    int row, mx, my;
+
+    mx = (int)ev->p2;
+    my = (int)ev->p3;
+    if (ev->type == GREV_KEY) {
+        pop_key(w, (long)ev->p1);
+        return 1;
+    }
+    if (ev->type == GREV_MMOVE) {
+        row = pop_row_at(w, mx, my);
+        pop_edge(w, row);
+        row = pop_row_at(w, mx, my);
+        if (row != g_pop_hilite) {
+            g_pop_hilite = row;
+        }
+        ui_invalidate_window(w);
+        return 1;
+    }
+    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
+        row = pop_row_at(w, mx, my);
+        g_pop_skip = 0;
+        if (row >= 0) {
+            g_pop_hilite = row;
+        }
+        ui = ui_get();
+        ui->tracking = UI_TRACK_BTN;
+        ui->track_win = g_win;
+        ui_invalidate_window(w);
+        return 1;
+    }
+    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+        row = pop_row_at(w, mx, my);
+        if (g_pop_skip) {
+            g_pop_skip = 0;
+            if (row < 0 && !pop_on_button(w, mx, my)) {
+                cd_pop_dismiss(w);
+            }
+            return 1;
+        }
+        if (row >= 0) {
+            pop_choose(w, row);
+        } else {
+            cd_pop_dismiss(w);
+        }
+        return 1;
+    }
+    return 1;
+}
+
+static void
+draw_pop_list(const UiWindow *w)
+{
+    int x, y, pw, ph, i, iy, n, vis, by, gh, lx, sel, shown;
+    GrColor fg, bg;
+
+    n = pop_count();
+    if (n < 1) {
+        return;
+    }
+    pop_rect(w, &x, &y, &pw, &ph);
+    vis = pop_rows_fit(w, &by);
+    ui_drop_shadow(x, y, pw, ph);
+    ui_fill_white(x, y, x + pw - 1, y + ph - 1);
+    GrBox(x, y, x + pw - 1, y + ph - 1, GrBlack());
+    sel = pop_selected();
+    gh = ui_check_glyph_h();
+    lx = x + 2 + ui_check_glyph_w() + 2;
+    shown = 0;
+    for (i = g_pop_scroll; i < n && shown < vis; i++, shown++) {
+        iy = y + 1 + shown * CD_POP_ROW;
+        if (i == g_pop_hilite) {
+            ui_fill_black(x + 1, iy, x + pw - 2, iy + CD_POP_ROW - 1);
+            fg = GrWhite();
+            bg = GrBlack();
+        } else {
+            fg = GrBlack();
+            bg = GrWhite();
+        }
+        ui_text(lx, iy + 1, pop_text(i), fg, bg);
+        if (i == sel) {
+            ui_draw_check_glyph(x + 2, iy + (CD_POP_ROW - gh) / 2,
+                                i == g_pop_hilite);
+        }
+    }
+}
+
+static void
+draw_cd(UiWindow *w)
+{
+    CdLay lay;
+    char clock[24];
+    const char *label;
+    int cx, cy, cw, ch, tw, gw, gh, mark, clock_x;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cy;
+    (void)ch;
+    cd_layout(w, &lay);
+    if (g_pop != POP_DRIVE) {
+        draw_cd_popup(lay.drive_x, lay.drive_y, lay.drive_w, UI_BTN_H,
+                      drive_caption(), g_down == 6 && g_over, g_ndrives < 1);
+    }
+    if (g_pop != POP_TRACK) {
+        draw_cd_popup(lay.tpop_x, lay.tpop_y, lay.tpop_w, UI_BTN_H,
+                      track_caption(), g_down == 7 && g_over, g_n < 1);
+    }
+    draw_pos_slider(lay.track_x, lay.track_y, lay.track_w,
+                    media_ms(), media_total_ms());
+    if (g_playing && !g_paused) {
+        gw = ui_pause_glyph_w();
+        gh = ui_pause_glyph_h();
+        mark = 1;
+    } else {
+        gw = ui_play_glyph_w();
+        gh = ui_play_glyph_h();
+        mark = 0;
+    }
+    draw_glyph_button(lay.prev_x, lay.play_y, lay.prev_w, UI_BTN_H,
+                      ui_prev_glyph_w(), ui_prev_glyph_h(),
+                      g_down == 4 && g_over, 3, !can_step(-1));
+    draw_glyph_button(lay.play_x, lay.play_y, lay.play_w, UI_BTN_H,
+                      gw, gh, g_down == 1 && g_over, mark, !transport_ready());
+    draw_glyph_button(lay.stop_x, lay.stop_y, lay.stop_w, UI_BTN_H,
+                      ui_stop_glyph_w(), ui_stop_glyph_h(),
+                      g_down == 2 && g_over, 2, !transport_ready());
+    draw_glyph_button(lay.next_x, lay.play_y, lay.next_w, UI_BTN_H,
+                      ui_next_glyph_w(), ui_next_glyph_h(),
+                      g_down == 5 && g_over, 4, !can_step(1));
+    label = status_label();
+    fmt_clock(clock, (int)sizeof(clock), media_ms(), media_total_ms());
+    tw = status_text_w(clock);
+    clock_x = cx + cw - CD_PAD - tw;
+    if (clock_x > lay.label_x + CD_GAP) {
+        ui_clip_push(lay.label_x, lay.text_y, clock_x - CD_GAP - 1,
+                     lay.text_y + 7);
+        ui_text_font(&GrFont_PC6x8, lay.label_x, lay.text_y, label,
+                     GrBlack(), GrWhite());
+        ui_clip_pop();
+    }
+    ui_text_font(&GrFont_PC8x8, clock_x, lay.text_y, clock,
+                 GrBlack(), GrWhite());
+    if (g_pop != POP_NONE) {
+        draw_pop_list(w);
+    }
+}
+
+static void
+press_play(void)
+{
+    int rc;
+
+    if (!transport_ready()) {
+        return;
+    }
+    if (g_playing && g_paused) {
+        rc = plat_cd_resume(g_letter);
+        if (rc != 0) {
+            ui_error("This CD cannot be played.");
+            plat_log("cd resume %s: result %d", g_logical, rc);
+        } else {
+            g_paused = 0;
+            plat_log("cd resume %s", g_logical);
+        }
+    } else if (g_playing) {
+        rc = plat_cd_stop(g_letter);
+        if (rc != 0) {
+            ui_error("This CD cannot be played.");
+            plat_log("cd pause %s: result %d", g_logical, rc);
+        } else {
+            g_paused = 1;
+            plat_log("cd pause %s", g_logical);
+        }
+    } else {
+        rc = cd_play_from(g_off);
+        if (rc > 0) {
+            ui_error("This CD cannot be played.");
+        }
+    }
+    invalidate_cd();
+}
+
+static void
+press_stop(void)
+{
+    int rc, rc2;
+
+    if (!transport_ready()) {
+        return;
+    }
+    rc = 0;
+    rc2 = 0;
+    if (g_letter != 0) {
+        rc = plat_cd_stop(g_letter);
+        rc2 = plat_cd_stop(g_letter);
+    }
+    g_playing = 0;
+    g_paused = 0;
+    g_off = 0;
+    g_played = 1;
+    plat_log("cd stop %s", g_logical);
+    if (rc != 0 || rc2 != 0) {
+        ui_error("This CD cannot be played.");
+    }
+    invalidate_cd();
+}
+
+static void
+cd_step(int dir)
+{
+    int rc;
+
+    if (!can_step(dir)) {
+        return;
+    }
+    g_i += dir;
+    g_off = 0;
+    cd_apply_title();
+    rc = cd_play_from(0);
+    if (rc > 0) {
+        ui_error("This CD cannot be played.");
+    }
+    invalidate_cd();
+}
+
+static int
+cd_event(UiWindow *w, GrEvent *ev)
+{
+    UiState *ui;
+    int hit, mx, my;
+
+    if (ev->type == GREV_KEY) {
+        if (g_pop != POP_NONE) {
+            pop_key(w, (long)ev->p1);
+            return 1;
+        }
+        return 0;
+    }
+    if (ev->type != GREV_MOUSE && ev->type != GREV_MMOVE) {
+        return 0;
+    }
+    if (g_pop != POP_NONE) {
+        return pop_event(w, ev);
+    }
+    mx = (int)ev->p2;
+    my = (int)ev->p3;
+    hit = hit_control(w, mx, my);
+    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
+        if (hit == 6) {
+            open_pop(w, POP_DRIVE);
+            return 1;
+        }
+        if (hit == 7) {
+            open_pop(w, POP_TRACK);
+            return 1;
+        }
+        g_down = hit;
+        g_over = (hit == 1 || hit == 2 || hit == 4 || hit == 5);
+        g_dragging = 0;
+        if (hit == 3) {
+            g_dragging = 1;
+            g_drag_ms = drag_ms(w, mx);
+            g_over = 0;
+        }
+        if (hit != 0) {
+            ui = ui_get();
+            ui->tracking = UI_TRACK_BTN;
+            ui->track_win = (int)(w - ui->windows);
+        }
+        ui_invalidate_window(w);
+        return 1;
+    }
+    if (ev->type == GREV_MMOVE && g_down != 0) {
+        if (g_down == 3) {
+            g_drag_ms = drag_ms(w, mx);
+        } else {
+            g_over = hit == g_down;
+        }
+        ui_invalidate_window(w);
+        return 1;
+    }
+    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+        if (g_down == 3) {
+            g_drag_ms = drag_ms(w, mx);
+            g_dragging = 0;
+            if (transport_ready()) {
+                cd_play_from(g_drag_ms * 75ul / 1000ul);
+            }
+        } else if (g_down != 0 && hit == g_down) {
+            if (g_down == 1) {
+                press_play();
+            } else if (g_down == 2) {
+                press_stop();
+            } else if (g_down == 4) {
+                cd_step(-1);
+            } else if (g_down == 5) {
+                cd_step(1);
+            }
+        }
+        g_down = 0;
+        g_over = 0;
+        g_dragging = 0;
+        ui_invalidate_window(w);
+        return 1;
+    }
+    return 1;
+}
+
+static int
+cd_close(UiWindow *w)
+{
+    (void)w;
+    if (g_logical[0] != '\0') {
+        plat_log("cd close %s", g_logical);
+    }
+    release_disc();
+    g_win = -1;
+    g_down = 0;
+    g_over = 0;
+    g_played = 0;
+    return 1;
+}
+
+static void
+poll_disc(void)
+{
+    unsigned long frame, ms, bucket;
+    int playing, paused, rc;
+
+    if (g_letter == 0) {
+        return;
+    }
+    if ((!g_playing && !g_paused) || g_dragging) {
+        return;
+    }
+    frame = 0;
+    playing = 0;
+    paused = 0;
+    plat_cd_position(g_letter, &frame, &playing, &paused);
+    if (g_playing && !g_paused && !playing && !paused) {
+        if (g_n > 0 && g_i >= 0 && g_i + 1 < g_n) {
+            g_playing = 0;
+            g_paused = 0;
+            g_played = 1;
+            g_i++;
+            g_off = 0;
+            cd_apply_title();
+            rc = cd_play_from(0);
+            if (rc > 0) {
+                ui_error("This CD cannot be played.");
+            }
+            invalidate_cd();
+            return;
+        }
+        g_off = 0;
+        g_playing = 0;
+        g_paused = 0;
+        g_played = 1;
+        plat_log("cd stop %s", g_logical);
+        invalidate_cd();
+        return;
+    }
+    if (g_n > 0 && g_i >= 0 && g_i < g_n
+        && frame >= g_tracks[g_i].start_frame) {
+        g_off = frame - g_tracks[g_i].start_frame;
+        if (g_off > g_tracks[g_i].frames) {
+            g_off = g_tracks[g_i].frames;
+        }
+    }
+    ms = g_off * 1000ul / 75ul;
+    bucket = ms / 200ul;
+    if (bucket != g_paint_bucket) {
+        g_paint_bucket = bucket;
+        invalidate_cd();
+    }
+}
+
+void
+cdplay_show(int prefer)
+{
+    int idx;
+
+    if (window_live()) {
+        ensure_window();
+        return;
+    }
+    remember_drives();
+    cd_enter(initial_drive(prefer));
+    idx = ensure_window();
+    if (idx < 0) {
+        release_disc();
+        plat_log("cd open %s: result %d", g_logical, -1);
+        return;
+    }
+    plat_log("cd open %s: result %d", g_logical, idx);
+    invalidate_cd();
+}
+
+int
+cdplay_open_track(int letter, int number)
+{
+    int i, idx, rc;
+
+    remember_drives();
+    cd_enter(letter);
+    for (i = 0; i < g_n; i++) {
+        if (g_tracks[i].number == number) {
+            g_i = i;
+            break;
+        }
+    }
+    cd_apply_title();
+    idx = ensure_window();
+    if (idx < 0) {
+        release_disc();
+        plat_log("cd open %s: result %d", g_logical, -1);
+        return -1;
+    }
+    if (i >= g_n || g_n < 1) {
+        plat_beep();
+        plat_log("cd open %s: result %d", g_logical, idx);
+        invalidate_cd();
+        return idx;
+    }
+    g_off = 0;
+    rc = cd_play_from(0);
+    if (rc > 0) {
+        ui_error("This CD cannot be played.");
+    }
+    plat_log("cd open %s: result %d", g_logical, idx);
+    invalidate_cd();
+    return idx;
+}
+
+void
+cdplay_tick(void)
+{
+    poll_disc();
+}
+
+int
+cdplay_drive(void)
+{
+    if (g_letter == 0 || !g_playing || g_paused) {
+        return 0;
+    }
+    return g_letter;
+}
+
+void
+cdplay_pause(void)
+{
+    int rc;
+
+    if (!g_playing || g_paused) {
+        return;
+    }
+    rc = 0;
+    if (g_letter != 0) {
+        rc = plat_cd_stop(g_letter);
+    }
+    if (rc != 0) {
+        plat_log("cd pause %s: result %d", g_logical, rc);
+        return;
+    }
+    g_paused = 1;
+    plat_log("cd pause %s", g_logical);
+    invalidate_cd();
+}
+
+void
+cdplay_resume(void)
+{
+    int rc;
+
+    if (!g_paused) {
+        return;
+    }
+    rc = 0;
+    if (g_letter != 0) {
+        rc = plat_cd_resume(g_letter);
+    }
+    if (rc != 0) {
+        plat_log("cd resume %s: result %d", g_logical, rc);
+        return;
+    }
+    g_paused = 0;
+    plat_log("cd resume %s", g_logical);
+    invalidate_cd();
+}
+
+long
+cdplay_wake_ms(long until)
+{
+    long soon;
+
+    if (!g_playing || g_paused) {
+        return until;
+    }
+    soon = GrMsecTime() + 10;
+    if ((long)(soon - until) < 0) {
+        return soon;
+    }
+    return until;
+}
+
+void
+cdplay_shutdown(void)
+{
+    if (g_letter == 0 && g_win < 0 && !g_playing) {
+        return;
+    }
+    plat_log("cd shutdown");
+    release_disc();
+    g_win = -1;
+    g_down = 0;
+    g_over = 0;
+    g_played = 0;
+}
