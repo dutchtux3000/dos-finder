@@ -673,8 +673,10 @@ Open items are listed first. Done items are under the Done heading, in the same 
       the track pulldown update the window and do not
       open a sound device.
 
-      An alert, and Copy, Move, and Delete, treat this
-      window as the sound window. Continue playing out
+      An alert treats this window as the sound window.
+      A copy keeps a playing disc going unless the
+      files are read from that disc. A paused disc
+      stays paused. Move and Delete still pause it. Continue playing out
       of focus does not: a playing disc keeps going
       when the window is not front. Pause is
       one stop. Resume is command 136. The installer

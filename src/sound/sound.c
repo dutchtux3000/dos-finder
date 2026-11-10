@@ -2263,7 +2263,9 @@ sound_is_front(void)
  * is front. The pause ends when this window is front again.
  * A disc keeps playing either way. A modal alert leaves the
  * front window alone, so a file keeps playing through it.
- * Copy, Move, and Delete still pause the disc. */
+ * A copy leaves a playing disc running unless the files are read
+ * from that disc. A paused disc stays paused. Move and Delete
+ * still pause the disc. */
 static void
 apply_focus_hold(void)
 {
@@ -2320,6 +2322,24 @@ sound_tick(void)
         g_paint_bucket = bucket;
         invalidate_sound();
     }
+}
+
+int
+sound_cd_drive(void)
+{
+    if (g_kind != KIND_CD || g_cd_letter == 0 || !g_playing || g_paused) {
+        return 0;
+    }
+    return g_cd_letter;
+}
+
+int
+sound_cd_loaded(void)
+{
+    if (g_kind != KIND_CD || g_cd_letter == 0) {
+        return 0;
+    }
+    return g_cd_letter;
 }
 
 void

@@ -21,11 +21,39 @@ op_pauses(const char *title)
     return 0;
 }
 
-static void
-op_hold(const char *title)
+/* 1 when this path is on the disc that is playing. */
+static int
+copy_from_playing_cd(const char *path)
 {
+    int letter;
+
+    letter = sound_cd_drive();
+    if (letter == 0 || path == NULL || path[0] == '\0') {
+        return 0;
+    }
+    return fs_volume_of(path) == letter;
+}
+
+static void
+op_hold(const char *title, const char *path)
+{
+    int playing;
+
     if (g_op_held || !op_pauses(title)) {
         return;
+    }
+    /* A copy leaves a disc alone unless it reads the disc that
+     * is playing. The opening discover has no path, so wait for
+     * a real source. A paused or stopped disc stays as it is. */
+    if (title != NULL && strcmp(title, "Copy") == 0) {
+        playing = sound_cd_drive();
+        if (playing == 0) {
+            if (sound_cd_loaded() != 0) {
+                return;
+            }
+        } else if (!copy_from_playing_cd(path)) {
+            return;
+        }
     }
     sound_pause();
     g_op_held = 1;
@@ -43,7 +71,7 @@ hook_discover(void *ctx, const char *title, const char *path,
               unsigned long nfiles, unsigned long ndirs)
 {
     (void)ctx;
-    op_hold(title);
+    op_hold(title, path);
     ui_progress_discover(title, path, nfiles, ndirs);
 }
 
@@ -51,7 +79,7 @@ static void
 hook_begin(void *ctx, const char *title, unsigned long total)
 {
     (void)ctx;
-    op_hold(title);
+    op_hold(title, NULL);
     ui_progress_begin(title, total);
 }
 

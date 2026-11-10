@@ -5,7 +5,9 @@
 
 /* Filesystem-to-UI adapter shared by commands, clipboard, and drops.
  * Each operation receives its own hook table. Copy, Move, and Delete
- * share one pause flag so a repeated discover does not pause twice. */
+ * share one pause flag so a repeated discover does not pause twice.
+ * A playing disc stays running through a copy that does not read it.
+ * A paused disc stays paused. */
 FsHooks app_operation_hooks(void);
 int app_operation_rename_names(void *ctx);
 

@@ -72,9 +72,11 @@ void ui_cursor_begin_io(unsigned long n) { (void)n; }
 void ui_cursor_end_io(void) { }
 void ui_cursor_begin_wait(void) { }
 void ui_cursor_end_wait(void) { }
-static int sound_pauses, sound_resumes;
+static int sound_pauses, sound_resumes, sound_cd, sound_loaded;
 void sound_pause(void) { sound_pauses++; }
 void sound_resume(void) { sound_resumes++; }
+int sound_cd_drive(void) { return sound_cd; }
+int sound_cd_loaded(void) { return sound_loaded; }
 void app_folder_click_release(int moved) { (void)moved; }
 void ui_window_destroy(int i)
 {
@@ -364,6 +366,60 @@ test_sound_hold(void)
     assert(fs_zip_extract("C:/SRC/HOLD.ZIP", "C:/SRC", &h) == 0);
     assert(sound_pauses == 0 && sound_resumes == 0);
     assert(fs_exists("C:/SRC/HOLD/HOLD.TXT"));
+
+    sound_cd = 'E';
+    sound_loaded = 'E';
+    sound_pauses = 0;
+    sound_resumes = 0;
+    h = app_operation_hooks();
+    h.discover(h.ctx, "Copy", NULL, 0, 0);
+    h.discover(h.ctx, "Copy", "C:/SRC/HOLD.TXT", 1, 0);
+    h.begin(h.ctx, "Copy", 1);
+    h.end(h.ctx);
+    assert(sound_pauses == 0 && sound_resumes == 0);
+
+    sound_pauses = 0;
+    sound_resumes = 0;
+    h = app_operation_hooks();
+    h.discover(h.ctx, "Copy", "E:/SONG.TXT", 1, 0);
+    h.end(h.ctx);
+    assert(sound_pauses == 1 && sound_resumes == 1);
+
+    sound_pauses = 0;
+    sound_resumes = 0;
+    h = app_operation_hooks();
+    h.discover(h.ctx, "Copy", NULL, 0, 0);
+    h.discover(h.ctx, "Copy", "C:/SRC/HOLD.TXT", 1, 0);
+    h.discover(h.ctx, "Copy", "E:/SONG.TXT", 2, 0);
+    h.begin(h.ctx, "Copy", 2);
+    h.end(h.ctx);
+    assert(sound_pauses == 1 && sound_resumes == 1);
+
+    sound_cd = 0;
+    sound_pauses = 0;
+    sound_resumes = 0;
+    h = app_operation_hooks();
+    h.discover(h.ctx, "Copy", "E:/SONG.TXT", 1, 0);
+    h.begin(h.ctx, "Copy", 1);
+    h.end(h.ctx);
+    assert(sound_pauses == 0 && sound_resumes == 0);
+
+    sound_cd = 'E';
+    sound_pauses = 0;
+    sound_resumes = 0;
+    h = app_operation_hooks();
+    h.discover(h.ctx, "Move", "C:/SRC/HOLD.TXT", 1, 0);
+    h.end(h.ctx);
+    assert(sound_pauses == 1 && sound_resumes == 1);
+
+    sound_pauses = 0;
+    sound_resumes = 0;
+    h = app_operation_hooks();
+    h.discover(h.ctx, "Delete", "C:/SRC/HOLD.TXT", 1, 0);
+    h.end(h.ctx);
+    assert(sound_pauses == 1 && sound_resumes == 1);
+    sound_cd = 0;
+    sound_loaded = 0;
 }
 
 static void
