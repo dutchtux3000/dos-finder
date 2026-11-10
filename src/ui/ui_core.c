@@ -1220,6 +1220,10 @@ ui_dispatch(GrEvent *ev)
         g_ui.kb_ctrl = (ev->kbstat & GRKBS_CTRL) ? 1 : 0;
         g_ui.mouse_x = mx;
         g_ui.mouse_y = my;
+        if (ui_wheel_dispatch(ev)) {
+            ui_cursor_update(mx, my);
+            return;
+        }
         if (ev->p1 == GRMOUSE_LB_PRESSED) {
             ui_keyboard_activity();
             handle_mouse_down(mx, my, ev->time, ev->kbstat);

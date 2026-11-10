@@ -81,6 +81,7 @@ static char g_title[UI_TITLE_N];
 static void draw_cd(UiWindow *w);
 static void draw_pop_list(UiWindow *w);
 static int cd_event(UiWindow *w, GrEvent *ev);
+static int cd_wheel(UiWindow *w, int mx, int my, int dx, int dy);
 static int cd_close(UiWindow *w);
 static void cd_pop_dismiss(UiWindow *w);
 static void cd_layout(const UiWindow *w, CdLay *lay);
@@ -630,6 +631,7 @@ ensure_window(void)
         copy_text(w->title, UI_TITLE_N, g_title);
         w->draw_popup = draw_pop_list;
         w->pop_dismiss = cd_pop_dismiss;
+        w->on_wheel = cd_wheel;
         ui_window_raise(g_win);
         ui_invalidate_window(w);
         return g_win;
@@ -665,6 +667,7 @@ ensure_window(void)
     w->min_h = CD_H;
     w->draw_content = draw_cd;
     w->event_content = cd_event;
+    w->on_wheel = cd_wheel;
     w->close_query = cd_close;
     w->draw_popup = draw_pop_list;
     w->pop_dismiss = cd_pop_dismiss;
@@ -778,6 +781,31 @@ inval_list(const UiWindow *w)
         return;
     }
     ui_invalidate_window(w);
+}
+
+static int
+cd_wheel(UiWindow *w, int mx, int my, int dx, int dy)
+{
+    int x, y, pw, ph, rows, n, top;
+
+    (void)dx;
+    if (g_pop == POP_NONE || dy == 0) {
+        return 1;
+    }
+    pop_place(w, &x, &y, &pw, &ph, &rows);
+    if (!ui_in_rect(mx, my, x, y, pw, ph)) {
+        return 1;
+    }
+    n = pop_count();
+    if (n <= rows) {
+        return 1;
+    }
+    top = ui_wheel_rows(g_pop_scroll, n, rows, dy, 1);
+    if (top != g_pop_scroll) {
+        g_pop_scroll = top;
+        inval_list(w);
+    }
+    return 1;
 }
 
 /* The window stays CD_H. The list rectangle may extend past it. */

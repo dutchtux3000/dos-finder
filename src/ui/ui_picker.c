@@ -269,6 +269,29 @@ scroll_by(UiFilePicker *p, int delta, int vis)
     ui_mark_dirty();
 }
 
+void
+ui_picker_wheel(int mx, int my, int dy)
+{
+    UiFilePicker *p;
+    PickGeom g;
+    int vis, top;
+
+    if (dy == 0) {
+        return;
+    }
+    p = &ui_get()->picker;
+    pick_geom(p, &g);
+    if (!ui_in_rect(mx, my, g.lx, g.ly, g.lw, g.lh)) {
+        return;
+    }
+    vis = list_vis(&g);
+    top = ui_wheel_rows(p->list_top, list_count(), vis, dy, 1);
+    if (top != p->list_top) {
+        p->list_top = top;
+        ui_mark_dirty();
+    }
+}
+
 static void
 arm_list_arrow(int dir, int vis)
 {
@@ -1758,7 +1781,9 @@ ui_pick_folder(char *out, int n)
                 picker_on_key(&ev);
             }
         } else if (ev.type == GREV_MOUSE || ev.type == GREV_MMOVE) {
-            picker_pointer(&ev);
+            if (!ui_wheel_dispatch(&ev)) {
+                picker_pointer(&ev);
+            }
         } else if (ev.type == GREV_WMEND) {
             g_pick_result = -1;
         }
@@ -1825,7 +1850,9 @@ pick_run(char *out, int n, int mode, const char *defname)
                 picker_on_key(&ev);
             }
         } else if (ev.type == GREV_MOUSE || ev.type == GREV_MMOVE) {
-            picker_pointer(&ev);
+            if (!ui_wheel_dispatch(&ev)) {
+                picker_pointer(&ev);
+            }
         } else if (ev.type == GREV_WMEND) {
             g_pick_result = -1;
         }

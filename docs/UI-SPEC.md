@@ -212,6 +212,8 @@ Page click steps by `visible - 16`. Arrow click steps 16 px, or one picker row. 
 
 **Show contents while scrolling** (`FINDER.INI` `livescroll`, default on) moves a folder, a picture, a document, the license text, or the Open/Save list with the thumb. Off, the thumb moves and the content jumps on release. Arrow clicks and page clicks still move on that click.
 
+**Scroll with the mouse wheel** (`FINDER.INI` `wheel`, default on) is the Mouse-page checkbox under Double-click. One notch scrolls the view under the pointer and does not raise that window. A list moves three rows, icon view moves one icon row, and a document, a picture, the license window, or the Settings pane moves 48 px. The content moves on the notch. Off, a notch does nothing.
+
 The grow box covers the corner where the two bars meet. A list drawn inside a dialog stops its down arrow `UI_GROWBOX - UI_FRAME` short of the bottom when that window has a grow box.
 
 ## Windows

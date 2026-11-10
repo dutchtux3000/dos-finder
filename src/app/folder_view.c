@@ -9,6 +9,9 @@
 #include "platform/plat.h"
 #include "cd/cdplay.h"
 
+static void clamp_folder_scroll(UiWindow *w, FolderView *m);
+static int folder_wheel(UiWindow *w, int mx, int my, int dx, int dy);
+
 static void
 fmt_info(FolderView *m, char *buf, int n)
 {
@@ -1138,6 +1141,7 @@ app_open_folder(const char *logical, int x, int y)
     w->location = folder_location;
     w->draw_content = draw_folder;
     w->event_content = folder_event;
+    w->on_wheel = folder_wheel;
     w->close_query = folder_close;
     apply_info(w, m);
     app_refresh_volume_chrome(logical);
@@ -1278,6 +1282,43 @@ clamp_folder_scroll(UiWindow *w, FolderView *m)
         w->content_h = UI_LIST_HEADER_H + m->n * UI_LIST_ROW_H + 8;
     }
     clamp_scroll(w, cw, ch);
+}
+
+static int
+folder_wheel(UiWindow *w, int mx, int my, int dx, int dy)
+{
+    FolderView *m;
+    int cx, cy, cw, ch;
+    int stepx, stepy, oldx, oldy;
+
+    (void)mx;
+    (void)my;
+    m = (FolderView *)w->model;
+    if (m == NULL) {
+        return 1;
+    }
+    clamp_folder_scroll(w, m);
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    if (m->view == 0) {
+        stepy = UI_ICON_GRID_H;
+        stepx = UI_ICON_GRID_W;
+    } else {
+        stepy = 3 * UI_LIST_ROW_H;
+        stepx = 3 * UI_LIST_ROW_H;
+    }
+    oldx = w->scroll_x;
+    oldy = w->scroll_y;
+    if (dy != 0 && w->content_h > ch) {
+        w->scroll_y += dy * stepy;
+    }
+    if (dx != 0 && w->content_w > cw) {
+        w->scroll_x += dx * stepx;
+    }
+    clamp_scroll(w, cw, ch);
+    if (w->scroll_x != oldx || w->scroll_y != oldy) {
+        ui_invalidate_window(w);
+    }
+    return 1;
 }
 
 void

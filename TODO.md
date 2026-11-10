@@ -258,90 +258,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Finder file is non-empty and starts with `#`, and
       that each window above maps to one file.
 
-- [ ] **Scroll with the mouse wheel.** A notch moves the
-      list or the scrolling view under the pointer. The
-      choice is a checkbox, so it can be turned off.
-
-      The box is on the Mouse page, in the Mouse group,
-      under the Double-click slider. Label it "Scroll
-      with the mouse wheel". It is in the Tab walk. The
-      group grows to fit it. The page already scrolls,
-      so the test square moves down with it. Store it
-      in `FINDER.INI` as `wheel` (0 or 1). A missing
-      file, and a missing key, stay on. The box applies
-      immediately, the same way Show contents while
-      scrolling does. Cancel, the close box, and Esc put
-      the saved choice back. OK and Apply save it.
-      `prefs_sanitize` clamps it to 0 or 1.
-
-      Linux already reports a notch. X11 button 4 is
-      `GRMOUSE_B4_PRESSED` (up) and button 5 is
-      `GRMOUSE_B5_PRESSED` (down) in `grev_x11.c`.
-      Settings uses those today and moves its pane 48 px
-      (`settings_event` in `src/app/settings.c`). That
-      private handler goes away. One shared handler
-      scrolls, so the pane does not move twice. The
-      release codes do nothing. One notch is one press.
-
-      DOS does not report a notch. `grev_dj2.c`
-      `_ReadMouseData` calls INT 33h AX=3 and keeps BX
-      as the buttons, then `_GrReadInputs` looks only
-      at the left, middle, and right bits. CuteMouse's
-      WheelAPI puts a signed count in BH on that same
-      call and then clears it. Probe INT 33h AX=0011h
-      once. AX coming back as 574Dh (`WM`) means BH is
-      the wheel. A negative count is up and a positive
-      count is down, one event per notch. Any other AX
-      means the driver has no wheel, and BH is ignored.
-      Patch `grev_dj2.c` from `scripts/patch-mgrx.sh`,
-      the same way `grev_x11.c` is patched. A sideways
-      notch, `GRMOUSE_B6_PRESSED` or
-      `GRMOUSE_B7_PRESSED`, scrolls sideways by the
-      same step where that window has a horizontal bar.
-      A driver that never sends those codes stays
-      vertical only.
-
-      Off drops every wheel event. Settings, the lists,
-      and the other views stay where they are. On
-      scrolls the view under the pointer. It does not
-      raise that window. A menu that is open eats the
-      notch, and so does a drag or a marquee. A dialog,
-      the Open, Save, or choose-folder picker, and
-      progress handle the notch in their own loops.
-      The main loop alone is not enough. A notch that
-      wakes the screensaver is that wake and is not
-      delivered to the window under the pointer.
-
-      One vertical notch moves:
-
-      - a folder list, the Search results, and the
-        Open, Save, and choose-folder lists by three
-        rows
-      - a folder in icon view by one icon row
-      - a document, a picture, the license window, and
-        any other text window by 48 px
-      - the Settings pane by the 48 px it moves now
-      - the CD drive list and the track list, when
-        those rows scroll, by three rows
-      - the installer license page by three lines
-
-      The installer has no checkbox. Its license page
-      always honors a notch. The hard-disk list does
-      not scroll. The gallery has no checkbox and uses
-      the default, on. The desktop, a menu, an alert,
-      a confirm, a prompt, progress, Calculator, About,
-      Info, and the sound window do not scroll. A notch
-      there does nothing and does not beep. A view that
-      is already at that end stays there. Show contents
-      while scrolling does not defer a notch. The
-      content moves, and the thumb follows.
-
-      `make test-settings` covers the default, a missing
-      key, the clamp, and Cancel. A headless check
-      moves a list three rows when the option is on and
-      leaves it when the option is off, and treats a
-      wheel count of -1 as up and 1 as down.
-
 - [ ] **Sound volume mixer.** One window sets the
       loudness of the master output, PCM, MIDI, and
       the CD player. The sound window and the CD
@@ -2638,6 +2554,90 @@ Open items are listed first. Done items are under the Done heading, in the same 
       or LZW RGB file, a Deflate file, a bottom-up
       orientation, a second page that is ignored, and a
       bad header. `make dos` links the same codec.
+
+- [x] **Scroll with the mouse wheel.** A notch moves the
+      list or the scrolling view under the pointer. The
+      choice is a checkbox, so it can be turned off.
+
+      The box is on the Mouse page, in the Mouse group,
+      under the Double-click slider. Label it "Scroll
+      with the mouse wheel". It is in the Tab walk. The
+      group grows to fit it. The page already scrolls,
+      so the test square moves down with it. Store it
+      in `FINDER.INI` as `wheel` (0 or 1). A missing
+      file, and a missing key, stay on. The box applies
+      immediately, the same way Show contents while
+      scrolling does. Cancel, the close box, and Esc put
+      the saved choice back. OK and Apply save it.
+      `prefs_sanitize` clamps it to 0 or 1.
+
+      Linux already reports a notch. X11 button 4 is
+      `GRMOUSE_B4_PRESSED` (up) and button 5 is
+      `GRMOUSE_B5_PRESSED` (down) in `grev_x11.c`.
+      Settings uses those today and moves its pane 48 px
+      (`settings_event` in `src/app/settings.c`). That
+      private handler goes away. One shared handler
+      scrolls, so the pane does not move twice. The
+      release codes do nothing. One notch is one press.
+
+      DOS does not report a notch. `grev_dj2.c`
+      `_ReadMouseData` calls INT 33h AX=3 and keeps BX
+      as the buttons, then `_GrReadInputs` looks only
+      at the left, middle, and right bits. CuteMouse's
+      WheelAPI puts a signed count in BH on that same
+      call and then clears it. Probe INT 33h AX=0011h
+      once. AX coming back as 574Dh (`WM`) means BH is
+      the wheel. A negative count is up and a positive
+      count is down, one event per notch. Any other AX
+      means the driver has no wheel, and BH is ignored.
+      Patch `grev_dj2.c` from `scripts/patch-mgrx.sh`,
+      the same way `grev_x11.c` is patched. A sideways
+      notch, `GRMOUSE_B6_PRESSED` or
+      `GRMOUSE_B7_PRESSED`, scrolls sideways by the
+      same step where that window has a horizontal bar.
+      A driver that never sends those codes stays
+      vertical only.
+
+      Off drops every wheel event. Settings, the lists,
+      and the other views stay where they are. On
+      scrolls the view under the pointer. It does not
+      raise that window. A menu that is open eats the
+      notch, and so does a drag or a marquee. A dialog,
+      the Open, Save, or choose-folder picker, and
+      progress handle the notch in their own loops.
+      The main loop alone is not enough. A notch that
+      wakes the screensaver is that wake and is not
+      delivered to the window under the pointer.
+
+      One vertical notch moves:
+
+      - a folder list, the Search results, and the
+        Open, Save, and choose-folder lists by three
+        rows
+      - a folder in icon view by one icon row
+      - a document, a picture, the license window, and
+        any other text window by 48 px
+      - the Settings pane by the 48 px it moves now
+      - the CD drive list and the track list, when
+        those rows scroll, by three rows
+      - the installer license page by three lines
+
+      The installer has no checkbox. Its license page
+      always honors a notch. The hard-disk list does
+      not scroll. The gallery has no checkbox and uses
+      the default, on. The desktop, a menu, an alert,
+      a confirm, a prompt, progress, Calculator, About,
+      Info, and the sound window do not scroll. A notch
+      there does nothing and does not beep. A view that
+      is already at that end stays there. Show contents
+      while scrolling does not defer a notch. The
+      content moves, and the thumb follows.
+
+      `make test-settings` covers the default, a missing
+      key, the clamp, and Cancel. A headless check
+      moves a list three rows when the option is on and
+      leaves it when the option is off, and treats a
+      wheel count of -1 as up and 1 as down.
 
 ## Build
 

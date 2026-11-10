@@ -113,6 +113,10 @@ struct UiWindow {
      * content clip has been popped. */
     int pop_x, pop_y, pop_w, pop_h;
     void (*draw_popup)(UiWindow *w);
+    /* Notch over this window. dx/dy are -1, 0, or +1.
+     * Positive dy is down. Positive dx is right.
+     * Return 1 when the window took the notch, including a no-op. */
+    int (*on_wheel)(UiWindow *w, int mx, int my, int dx, int dy);
 };
 
 typedef struct {
@@ -302,6 +306,20 @@ int  ui_live_drag(void);
  * Folders, pictures, documents, the license window, and the Open/Save list. */
 void ui_set_live_scroll(int on);
 int  ui_live_scroll(void);
+/* 1: a notch scrolls the view under the pointer. 0 drops the event.
+ * The default is 1, before FINDER.INI is read. */
+void ui_set_wheel(int on);
+int  ui_wheel_on(void);
+/* Wheel count from a driver: negative is up, positive is down. */
+int  ui_wheel_dir(int count);
+/* Move a row list by three rows. enabled 0 leaves top where it is. */
+int  ui_wheel_rows(int top, int n, int vis, int dir, int enabled);
+/* 1 when ev is a wheel press or release and has been taken. */
+int  ui_wheel_dispatch(GrEvent *ev);
+#ifndef FINDER_INSTALL
+/* Scroll the open picker list. dy is -1 or +1. */
+void ui_picker_wheel(int mx, int my, int dy);
+#endif
 /* Screen-only XOR rectangle. A screen blit must suspend it first. */
 void ui_outline_set(int x, int y, int w, int h);
 void ui_outline_clear(void);

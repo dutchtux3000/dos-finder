@@ -89,7 +89,8 @@ if [ "$#" -gt 0 ]; then
     FINDER_CMD="FINDER.EXE $*"
 fi
 
-# Vanilla-compatible conf. Staging still accepts cycles=max.
+# Shared conf. Staging still accepts cycles=max and reads the mouse model.
+# Other engines ignore builtin_dos_mouse_driver_model.
 cat > "$CONF" <<EOF
 [sdl]
 fullscreen=false
@@ -102,6 +103,10 @@ ems=true
 umb=true
 [dosbox]
 machine=svga_s3
+[mouse]
+# DOSBox Staging built-in driver. wheel reports CuteMouse WheelAPI
+# notches. Other engines ignore this key.
+builtin_dos_mouse_driver_model=wheel
 [midi]
 mpu401=none
 [autoexec]

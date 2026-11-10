@@ -89,6 +89,7 @@ prefs_defaults(FinderPrefs *p)
     p->blink = 500;
     p->menublink = 3;
     p->soundbg = 0;
+    p->wheel = 1;
 }
 
 void
@@ -154,6 +155,7 @@ prefs_sanitize(FinderPrefs *p)
     p->livedrag = p->livedrag ? 1 : 0;
     p->livescroll = p->livescroll ? 1 : 0;
     p->soundbg = p->soundbg ? 1 : 0;
+    p->wheel = p->wheel ? 1 : 0;
 }
 
 void
@@ -298,6 +300,8 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
         p->livescroll = n;
     } else if (key_eq(key, "soundbg")) {
         p->soundbg = n;
+    } else if (key_eq(key, "wheel")) {
+        p->wheel = n;
     }
 }
 
@@ -410,6 +414,7 @@ prefs_save(void)
     fprintf(fp, "livedrag=%d\n", p.livedrag);
     fprintf(fp, "livescroll=%d\n", p.livescroll);
     fprintf(fp, "soundbg=%d\n", p.soundbg);
+    fprintf(fp, "wheel=%d\n", p.wheel);
     if (fclose(fp) != 0) {
         return -1;
     }
@@ -435,4 +440,5 @@ prefs_apply(void)
     ui_clock_set_seconds(g_prefs.seconds);
     ui_set_live_drag(g_prefs.livedrag);
     ui_set_live_scroll(g_prefs.livescroll);
+    ui_set_wheel(g_prefs.wheel);
 }

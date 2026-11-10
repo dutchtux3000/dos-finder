@@ -442,14 +442,14 @@ progress_pump(int allow_cancel)
     redraw = 0;
     while (GrEventCheck()) {
         GrEventRead(&ev);
-        if (allow_cancel) {
+        if (!ui_wheel_dispatch(&ev) && allow_cancel) {
             progress_event(ui, &ev);
         }
         redraw = 1;
     }
     GrEventRead(&ev);
     if (ev.type != GREV_NULL) {
-        if (allow_cancel) {
+        if (!ui_wheel_dispatch(&ev) && allow_cancel) {
             progress_event(ui, &ev);
         }
         redraw = 1;

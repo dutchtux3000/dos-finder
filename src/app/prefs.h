@@ -31,7 +31,9 @@
  * soundbg is 1 when a file keeps playing after its window is no
  * longer front. 0 (the default) pauses a file until that window
  * is front again. A playing disc ignores this and keeps playing.
- * A modal alert does not count as leaving the window. */
+ * A modal alert does not count as leaving the window.
+ * wheel is 1 (the default) when a notch scrolls the view under
+ * the pointer. 0 drops every wheel event. */
 typedef struct FinderPrefs {
     int width;
     int height;
@@ -51,6 +53,7 @@ typedef struct FinderPrefs {
     int blink;
     int menublink; /* Chosen menu row blinks: 0..3, default 3. */
     int soundbg;  /* 1 keeps a file playing when its window is not front. */
+    int wheel;    /* 1 scrolls the view under the pointer. Default 1. */
 } FinderPrefs;
 
 extern const int prefs_key_delays[PREFS_KEY_DELAY_N];

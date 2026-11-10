@@ -136,3 +136,108 @@ if [ -f "$GREV" ]; then
         echo "patch-mgrx: map Ctrl+[ and Ctrl+] from the keysym"
     fi
 fi
+
+# CuteMouse WheelAPI: INT 33h AX=0011h returns AX=574Dh when BH on AX=3
+# is a signed notch count. One press per notch. No horizontal source.
+DJ2=$ROOT/third_party/mgrx-1.5.1/src/input/grev_dj2.c
+if [ ! -f "$DJ2" ]; then
+    echo "patch-mgrx: missing $DJ2" >&2
+    exit 1
+fi
+if grep -q 'finder-wheel-api' "$DJ2"; then
+    echo "patch-mgrx: DOS wheel already reported"
+else
+    python3 - "$DJ2" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+old_vars = "static int mou_buttons;\nstatic int kbsysencoding = -1;\n"
+new_vars = old_vars + (
+    "\n/* finder-wheel-api: CuteMouse puts a signed notch count in BH. */\n"
+    "static int wheel_probed = 0;\n"
+    "static int wheel_api = 0;\n"
+    "static int wheel_notches = 0;\n"
+)
+old_read = """static void _ReadMouseData(int *mb, int *mx, int *my)
+{
+    Int86Regs r;
+
+    sttzero(&r);
+    IREG_AX(r) = 11;                /* read mickey counters */
+    int33(&r);
+    *mx = (short)IREG_CX(r);
+    *my = (short)IREG_DX(r);
+    IREG_AX(r) = 3;                 /* read button state */
+    int33(&r);
+    *mb = IREG_BX(r);
+}
+"""
+new_read = """static void _ReadMouseData(int *mb, int *mx, int *my)
+{
+    Int86Regs r;
+    int bh;
+
+    sttzero(&r);
+    IREG_AX(r) = 11;                /* read mickey counters */
+    int33(&r);
+    *mx = (short)IREG_CX(r);
+    *my = (short)IREG_DX(r);
+    /* finder-wheel-api: probe once, before the first button read. */
+    if (!wheel_probed) {
+        wheel_probed = 1;
+        sttzero(&r);
+        IREG_AX(r) = 0x0011;
+        int33(&r);
+        wheel_api = (IREG_AX(r) == 0x574D);
+    }
+    sttzero(&r);
+    IREG_AX(r) = 3;                 /* read button state */
+    int33(&r);
+    if (wheel_api) {
+        /* BH is signed. DJGPP char is unsigned, so the test is explicit. */
+        bh = (IREG_BX(r) >> 8) & 0xFF;
+        if (bh & 0x80) bh -= 256;
+        wheel_notches = bh;
+        *mb = IREG_BX(r) & 0xFF;    /* buttons are BL; BH is not a button */
+    } else {
+        wheel_notches = 0;
+        *mb = IREG_BX(r);
+    }
+}
+"""
+old_kb = "    if (kbhit()) {\n"
+new_kb = """    if (wheel_notches != 0) {
+        int steps, i, code;
+
+        steps = wheel_notches;
+        wheel_notches = 0;
+        if (steps > 15) steps = 15;
+        if (steps < -15) steps = -15;
+        code = GRMOUSE_B5_PRESSED;
+        if (steps < 0) {
+            code = GRMOUSE_B4_PRESSED;
+            steps = -steps;
+        }
+        evaux.type = GREV_MOUSE;
+        evaux.kbstat = _GetKbstat();
+        evaux.p1 = code;
+        evaux.p2 = MOUINFO->xpos;
+        evaux.p3 = MOUINFO->ypos;
+        for (i = 0; i < steps; i++) {
+            GrEventEnqueue(&evaux);
+            nev++;
+        }
+    }
+
+    if (kbhit()) {
+"""
+if old_vars not in text or old_read not in text or old_kb not in text:
+    sys.stderr.write("patch-mgrx: grev_dj2.c did not match the wheel patch\\n")
+    sys.exit(1)
+text = text.replace(old_vars, new_vars, 1)
+text = text.replace(old_read, new_read, 1)
+text = text.replace(old_kb, new_kb, 1)
+open(path, "w").write(text)
+PY
+    echo "patch-mgrx: report CuteMouse wheel notches"
+fi

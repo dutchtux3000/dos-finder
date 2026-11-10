@@ -37,6 +37,11 @@ int app_set_video(int width, int height, int bpp)
 void ui_error(const char *text) { (void)text; settings_errors++; }
 void GrMouseSetSpeed(int a, int b) { (void)a; (void)b; }
 void ui_menu_set_blink(int count) { (void)count; }
+void ui_choice_blink(void (*paint)(int inverted, void *ctx), void *ctx)
+{
+    (void)paint;
+    (void)ctx;
+}
 void ui_set_dblclick_ms(int ms) { (void)ms; }
 void patterns_set_desktop(int color, int pattern) { (void)color; (void)pattern; }
 void ui_invalidate_window(const UiWindow *w) { (void)w; }
@@ -131,6 +136,7 @@ test_preferences(void)
     assert(p.keydelay == 250 && p.keyrate == 20 && p.blink == 500);
     assert(p.menublink == 3);
     assert(p.saver == 0 && p.savermin == 15);
+    assert(p.wheel == 1);
     plat_host_path("", path, sizeof(path));
     fp = fopen(path, "w");
     assert(fp != NULL);
@@ -141,6 +147,7 @@ test_preferences(void)
     assert(p.mouse == 6 && p.keydelay == 250 && p.keyrate == 20 && p.blink == 500);
     assert(p.menublink == 3); /* Missing INI key. */
     assert(p.soundbg == 0);
+    assert(p.wheel == 1); /* Missing wheel key stays on. */
     assert(p.saver == 0 && p.savermin == 15);
     fp = fopen(path, "w"); assert(fp != NULL);
     fputs("saver=1\n", fp); assert(fclose(fp) == 0);
@@ -178,6 +185,15 @@ test_preferences(void)
     p.soundbg = 0;
     prefs_sanitize(&p);
     assert(p.soundbg == 0);
+    p.wheel = 5;
+    prefs_sanitize(&p);
+    assert(p.wheel == 1);
+    p.wheel = 0;
+    prefs_sanitize(&p);
+    assert(p.wheel == 0);
+    p.wheel = -1;
+    prefs_sanitize(&p);
+    assert(p.wheel == 1);
     p.soundbg = 1;
     p.keydelay = 690;
     p.keyrate = 18;
@@ -222,6 +238,27 @@ test_preferences(void)
         prefs_get(&p);
         assert(p.menublink == count);
     }
+    fp = fopen(path, "w");
+    assert(fp != NULL);
+    fputs("wheel=0\n", fp);
+    assert(fclose(fp) == 0);
+    prefs_load();
+    prefs_get(&p);
+    assert(p.wheel == 0);
+    fp = fopen(path, "w");
+    assert(fp != NULL);
+    fputs("wheel=5\n", fp);
+    assert(fclose(fp) == 0);
+    prefs_load();
+    prefs_get(&p);
+    assert(p.wheel == 1);
+    fp = fopen(path, "w");
+    assert(fp != NULL);
+    fputs("wheel=-4\n", fp);
+    assert(fclose(fp) == 0);
+    prefs_load();
+    prefs_get(&p);
+    assert(p.wheel == 1);
     assert(unlink(path) == 0);
 }
 
@@ -349,11 +386,17 @@ test_scrolling(void)
     assert(after.menu_y >= L.vy && after.menu_y + 20 < L.vy + L.vh);
     ev.p1 = GrKey_Tab; settings_event(w, &ev); assert(g_focus == HIT_DEFAULTS);
     scroll_to(w, 0);
+    assert(settings_wheel(w, L.gx + 4, L.vy + 4, 0, 1) == 1);
+    assert(g_scroll[g_page] == 48);
+    value = g_scroll[g_page];
+    assert(settings_wheel(w, L.icon_x, L.vy + 4, 0, 1) == 1);
+    assert(g_scroll[g_page] == value);
+    /* The window event no longer scrolls, so one notch is one step. */
+    memset(&ev, 0, sizeof(ev));
     ev.type = GREV_MOUSE; ev.p1 = GRMOUSE_B5_PRESSED;
     ev.p2 = L.gx + 4; ev.p3 = L.vy + 4;
-    settings_event(w, &ev); assert(g_scroll[g_page] == 48);
-    value = g_scroll[g_page]; ev.p2 = L.icon_x;
-    settings_event(w, &ev); assert(g_scroll[g_page] == value);
+    settings_event(w, &ev);
+    assert(g_scroll[g_page] == value);
     /* Each page retains its own offset, and the keyboard field yields page keys. */
     g_page = PAGE_KEYBOARD; g_focus = HIT_KEYTEST;
     ev.type = GREV_KEY; ev.p1 = GrKey_PageDown;
@@ -651,6 +694,7 @@ test_page_defaults(void)
     before.blink = 0;
     before.menublink = 1;
     before.soundbg = 1;
+    before.wheel = 0;
     before.saver = 1;
     before.savermin = 2;
     prefs_set(&before);
@@ -659,6 +703,7 @@ test_page_defaults(void)
         g_draft = before;
         expected = before;
         preview_seconds = preview_drag = preview_scroll = -1;
+        ui_set_wheel(0);
         if (page == PAGE_GENERAL) {
             expected.color = defaults.color;
             expected.pattern = defaults.pattern;
@@ -676,6 +721,7 @@ test_page_defaults(void)
         } else if (page == PAGE_MOUSE) {
             expected.mouse = defaults.mouse;
             expected.dblclick_ms = defaults.dblclick_ms;
+            expected.wheel = defaults.wheel;
             g_sample = 2;
             g_sample_t = 1234;
         } else {
@@ -696,6 +742,9 @@ test_page_defaults(void)
         }
         if (page == PAGE_MOUSE) {
             assert(g_sample == 0 && g_sample_t == 0);
+            assert(ui_wheel_on() == 1);
+        } else {
+            assert(ui_wheel_on() == 0);
         }
     }
 }
@@ -970,6 +1019,91 @@ test_saver_settings(void)
     plat_host_path("C:/FINDER.INI", host, sizeof(host)); assert(unlink(host) == 0);
 }
 
+static void
+test_wheel(void)
+{
+    FinderPrefs p;
+    UiWindow *w;
+    SetLay L;
+    GrEvent ev;
+    char host[PLAT_PATH_N];
+    int idx;
+
+    assert(ui_wheel_dir(-1) == -1);
+    assert(ui_wheel_dir(1) == 1);
+    assert(ui_wheel_dir(4) == 1);
+    assert(ui_wheel_dir(0) == 0);
+    assert(ui_wheel_rows(0, 20, 5, ui_wheel_dir(-1), 1) == 0);
+    assert(ui_wheel_rows(0, 20, 5, ui_wheel_dir(1), 1) == 3);
+    assert(ui_wheel_rows(4, 20, 5, 1, 1) == 7);
+    assert(ui_wheel_rows(14, 20, 5, 1, 1) == 15);
+    assert(ui_wheel_rows(4, 20, 5, 1, 0) == 4);
+    assert(ui_wheel_rows(2, 20, 5, -1, 1) == 0);
+
+    prefs_defaults(&p);
+    p.bpp = 32;
+    prefs_set(&p);
+    ui_set_wheel(1);
+    memset(&test_ui, 0, sizeof(test_ui));
+    test_ui.active_win = 0;
+    test_ui.menu_open = -1;
+    w = &test_ui.windows[0];
+    w->in_use = 1;
+    w->kind = UI_WK_DIALOG;
+    w->w = UI_SETTINGS_W;
+    w->h = UI_SETTINGS_H;
+    load_draft_from_live();
+    g_page = PAGE_MOUSE;
+    set_lay(w, &L);
+    assert(L.gx + SET_IN + SET_BOX + 8 + ui_text_width(SET_WHEEL_LBL) < L.gx + L.gw);
+    assert(L.wheel_y > L.dbl_y + 20);
+    assert(L.test_y > L.wheel_y + 16);
+    assert(hit_test(w, L.gx + SET_IN + 2, L.wheel_y + 2, &idx) == HIT_WHEEL);
+    g_focus = HIT_DBL;
+    focus_move(1);
+    assert(g_focus == HIT_WHEEL);
+    focus_activate(w);
+    assert(g_draft.wheel == 0 && ui_wheel_on() == 0);
+    prefs_get(&p);
+    assert(p.wheel == 1);
+    assert(settings_close(w));
+    assert(ui_wheel_on() == 1);
+    load_draft_from_live();
+    g_page = PAGE_MOUSE;
+    g_focus = HIT_WHEEL;
+    focus_activate(w);
+    assert(ui_wheel_on() == 0);
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_Escape;
+    settings_event(w, &ev);
+    assert(ui_wheel_on() == 1 && !w->in_use);
+    w->in_use = 1;
+    load_draft_from_live();
+    g_page = PAGE_MOUSE;
+    g_draft.wheel = 0;
+    wheel_from_draft();
+    assert(ui_wheel_on() == 0);
+    g_focus = HIT_CANCEL;
+    focus_activate(w);
+    assert(ui_wheel_on() == 1 && !w->in_use);
+    w->in_use = 1;
+    load_draft_from_live();
+    g_page = PAGE_MOUSE;
+    g_draft.wheel = 0;
+    g_focus = HIT_OK;
+    focus_activate(w);
+    prefs_load();
+    prefs_get(&p);
+    assert(p.wheel == 0 && ui_wheel_on() == 0 && !w->in_use);
+    p.wheel = 1;
+    prefs_set(&p);
+    ui_set_wheel(1);
+    assert(prefs_save() == 0);
+    plat_host_path("C:/FINDER.INI", host, sizeof(host));
+    assert(unlink(host) == 0);
+}
+
 int
 main(void)
 {
@@ -985,7 +1119,8 @@ main(void)
     test_keyboard_field_cursor();
     test_saver();
     test_saver_settings();
+    test_wheel();
     assert(rmdir(test_root) == 0);
-    puts("Settings: preferences, timing, page geometry, focus, text field, page defaults, shortcut routing, scrolling, field cursor, and screensaver passed");
+    puts("Settings: preferences, timing, page geometry, focus, text field, page defaults, shortcut routing, scrolling, field cursor, screensaver, and mouse wheel passed");
     return 0;
 }

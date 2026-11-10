@@ -946,6 +946,22 @@ install_event(UiWindow *w, GrEvent *ev)
 }
 
 static int
+install_wheel(UiWindow *w, int mx, int my, int dx, int dy)
+{
+    Lay L;
+
+    (void)mx;
+    (void)my;
+    (void)dx;
+    if (g_page != PAGE_LICENSE || dy == 0) {
+        return 1;
+    }
+    lay_of(w, &L);
+    license_scroll(&L, g_license_top + 3 * dy);
+    return 1;
+}
+
+static int
 install_close(UiWindow *w)
 {
     (void)w;
@@ -983,6 +999,7 @@ open_install(void)
     w->min_h = INST_H;
     w->draw_content = draw_install;
     w->event_content = install_event;
+    w->on_wheel = install_wheel;
     w->ibeam_at = install_ibeam;
     w->close_query = install_close;
     ui_mark_dirty();

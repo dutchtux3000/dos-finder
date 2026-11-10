@@ -173,6 +173,7 @@ APP_SRCS := \
 	src/ui/ui_menu.c \
 	src/ui/ui_window.c \
 	src/ui/ui_scroll.c \
+	src/ui/ui_wheel.c \
 	src/ui/ui_icon.c \
 	src/ui/ui_progress.c \
 	src/ui/ui_picker.c \
@@ -222,6 +223,7 @@ UITEST_SRCS := \
 	src/ui/ui_menu.c \
 	src/ui/ui_window.c \
 	src/ui/ui_scroll.c \
+	src/ui/ui_wheel.c \
 	src/ui/ui_icon.c \
 	src/ui/ui_progress.c \
 	src/ui/ui_picker.c \
@@ -259,6 +261,7 @@ INSTALL_SRCS := \
 	src/ui/ui_menu.c \
 	src/ui/ui_window.c \
 	src/ui/ui_scroll.c \
+	src/ui/ui_wheel.c \
 	src/ui/ui_icon.c \
 	src/ui/ui_progress.c \
 	src/ui/ui_cursor.c \
@@ -685,7 +688,8 @@ test-settings: bin
 		$(ROOT)/src/app/session.c $(ROOT)/src/fs/path.c \
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_input.c \
 		$(ROOT)/src/ui/ui_keyboard.c $(ROOT)/src/ui/ui_field.c \
-		$(ROOT)/src/ui/ui_window.c $(ROOT)/src/ui/ui_scroll.c
+		$(ROOT)/src/ui/ui_window.c $(ROOT)/src/ui/ui_scroll.c \
+		$(ROOT)/src/ui/ui_wheel.c
 	$(ROOT)/bin/settings_test
 
 test-calc: bin

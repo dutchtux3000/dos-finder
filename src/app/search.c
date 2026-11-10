@@ -1478,6 +1478,25 @@ app_search_get_info(void)
     app_info_show(g_hits[g_sel].path);
 }
 
+static int
+search_wheel(UiWindow *w, int mx, int my, int dx, int dy)
+{
+    struct SearchGeom g;
+    int vis, top;
+
+    (void)dx;
+    search_geom(w, &g);
+    if (dy != 0 && ui_in_rect(mx, my, g.list_x, g.list_y, g.list_w, g.list_h)) {
+        vis = list_vis(&g);
+        top = ui_wheel_rows(g_top, g_nhits, vis, dy, 1);
+        if (top != g_top) {
+            g_top = top;
+            ui_invalidate_window(w);
+        }
+    }
+    return 1;
+}
+
 void
 app_search(void)
 {
@@ -1521,6 +1540,7 @@ app_search(void)
     w->draw_content = draw_search;
     w->capture_key = search_capture_key;
     w->event_content = search_event;
+    w->on_wheel = search_wheel;
     w->ibeam_at = search_ibeam;
     w->close_query = search_close;
     ui_invalidate_window(w);

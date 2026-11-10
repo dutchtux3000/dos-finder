@@ -43,9 +43,9 @@ Screensaver group at 128, height 64. An unchecked **Screensaver** checkbox and a
 
 ### Mouse
 
-Mouse group at 16, height 108. Speed and Double-click are sliders. Speed is the `GrMouseSetSpeed` step, index 4 at 1:1. Double-click is 100–900 ms in 100 ms steps. The left end is Slow (900). The right end is Fast (100). The default is 500.
+Mouse group at 16, height 128. Speed and Double-click are sliders. Speed is the `GrMouseSetSpeed` step, index 4 at 1:1. Double-click is 100–900 ms in 100 ms steps. The left end is Slow (900). The right end is Fast (100). The default is 500. Under the Double-click slider is **Scroll with the mouse wheel**. It is in the Tab chain. The label fits the group.
 
-Double-click test is its own group at 140, height 76. The target is a 44×44 square (`SET_TEST`). Two clicks report whether the draft threshold counts, within 4 px. The square is mouse only. It is not in the Tab chain, and a click does not move the ring.
+Double-click test is its own group at 160, height 76. The target is a 44×44 square (`SET_TEST`). Two clicks report whether the draft threshold counts, within 4 px. The square is mouse only. It is not in the Tab chain, and a click does not move the ring. The page scroll moves the square with the rest of the page.
 
 ### Keyboard
 
@@ -69,14 +69,14 @@ One chain per page. It wraps. On a button, popup, or checkbox, Right and Down mo
 | --- | --- |
 | General | icon column, Color, Pattern, Show seconds, Remember open windows, Show window while dragging, Show contents while scrolling, Continue playing out of focus, Menu blinking, Defaults, OK, Cancel, Apply |
 | Screen | icon column, Resolution, Colors, Screensaver, minutes, Defaults, OK, Cancel, Apply |
-| Mouse | icon column, Speed, Double-click, Defaults, OK, Cancel, Apply |
+| Mouse | icon column, Speed, Double-click, Scroll with the mouse wheel, Defaults, OK, Cancel, Apply |
 | Keyboard | icon column, Delay, Rate, Blink, test field, Defaults, OK, Cancel, Apply |
 
 With the icon column focused, Up and Down change the page and close an open popup.
 
 ## Commit
 
-**Defaults** loads factory values for the visible page only. General live settings preview immediately. The other pages stay in the draft until OK or Apply. Cancel still restores the saved values.
+**Defaults** loads factory values for the visible page only. General live settings preview immediately. Scroll with the mouse wheel does too, and Mouse Defaults turns it back on immediately. Screen size, keyboard timing, and the screensaver stay in the draft until OK or Apply. Cancel still restores the saved values.
 
 OK and Apply write `FINDER.INI` and apply. Cancel, the close box, and Esc discard the draft. A failed mode still saves mouse and desktop and leaves the window open.
 
@@ -85,6 +85,7 @@ OK and Apply write `FINDER.INI` and apply. Cancel, the close box, and Esc discar
 | Resolution, Colors | `width`, `height`, `bpp` | 15 is stored as 16. 24 is stored as 32 |
 | Speed | `mouse` | 0–8 |
 | Double-click | `dblclick` | milliseconds |
+| Scroll with the mouse wheel | `wheel` | 0 or 1, default 1. Applied immediately |
 | Color, pattern | `color`, `pattern` | 0–15 and 0–9. Out of range pattern becomes 0 |
 | Show seconds | `seconds` | 0 or 1 |
 | Show window while dragging | `livedrag` | 0 or 1, default 0 |
