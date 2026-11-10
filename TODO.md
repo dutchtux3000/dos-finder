@@ -68,7 +68,7 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Vendor a curl that still documents that DOS build.
       The curl license stays with the sources. Name curl,
       and Watt-32 on DOS, in the README. Finder stays
-      `-std=gnu89`. Build libcurl with its own DOS flags.
+      `-std=gnu11`. Build libcurl with its own DOS flags.
 
       SMB is not this item. curl 8.23.0 removed `smb://`
       and `smbs://`. The older code spoke SMB1 only, needed
@@ -294,74 +294,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       waiting: 29999 does not ask, 30000 does, and a
       cancelled load leaves no picture.
 
-
-## Build
-
-- [ ] **Compile the application as gnu11.** The switch is
-      `CFLAGS` in the `Makefile`, from `-std=gnu89` to
-      `-std=gnu11`. Host gcc and DJGPP gcc 12.2.0 both
-      accept that flag, and MGRX is already built with
-      it. The installer (`-DFINDER_INSTALL`) and the
-      `make test-*` recipes that pass `$(CFLAGS)` follow
-      the same variable. Leave the sources as they are.
-      Do not add `//` comments, mixed declarations,
-      `for (int ...)`, `stdbool.h`, or VLAs as part of
-      the switch. Booleans stay `FINDER_TRUE` /
-      `FINDER_FALSE` in `src/app/types.h`. DJGPP
-      `<dos.h>` still defines `TRUE` / `FALSE`.
-
-      A few recipes strip `-std=gnu89` out of `CFLAGS`
-      and then pass `-std=gnu11`. Those filters name the
-      old flag: `ZIP_C11_FLAGS`, `TIFF_CFLAGS`,
-      `C11FLAGS`, and both `pic_tiff.o` rules. Point each
-      `filter-out` at `-std=gnu11` when `CFLAGS` changes.
-      gcc keeps the last `-std`. Those recipes already
-      put `-std=gnu11` last. `make test-picture` passes
-      `-std=gnu11` itself and does not use `CFLAGS`.
-
-      The same dialect already covers the units that
-      include a C11 header. `src/picture/picload.c`
-      includes `third_party/stb/stb_image.h`.
-      `src/picture/pic_tiff.c` includes `tiffio.h`. The
-      vendored libtiff objects build into
-      `build/*/libtiff.a`. `src/zip/zipio.c` and
-      `third_party/zip/` build with
-      `-std=gnu11 -DZIP_HAVE_SYMLINK=0`, and the zip
-      recipe still passes `-include unistd.h`. Leave
-      `third_party/zip/` unchanged. An application file
-      still does not include `stb_image.h`, `tiffio.h`,
-      or `zip.h`. Those recipes keep their include paths.
-      MGRX stays on its own `-std=gnu11` (`CCOPT` in
-      `scripts/build-mgrx-djgpp.sh` and
-      `patches/mgrx-1.5.1-makedefs.env`).
-
-      The flag is the whole change until a file refuses
-      it. `__STDC_VERSION__` becomes `201112L`, and the
-      DJGPP headers and the MGRX headers are parsed that
-      way. C11 removes `gets`. The application reads with
-      `fgets`. It also rejects an implicit function
-      declaration. The build already passes
-      `-Werror=implicit-function-declaration`. `inline`
-      follows C99, which gnu11 keeps. The application
-      sources do not use it. Build `make linux` and
-      `make dos` (DJGPP gcc 12.2.0), then `make test-fs`,
-      `make test-zip`, `make test-install`,
-      `make test-editor`, `make test-picture`,
-      `make test-damage`, `make test-plat`, and
-      `make uitest`. `make test-kbd` needs the DJGPP
-      tools and Flatpak DOSBox Staging. Fix a real error
-      in the file that owns it. One file that cannot be
-      gnu11 keeps the newest `-std` that file accepts.
-      The rest of the application stays gnu11.
-
-      Name the new dialect in `AGENTS.md`,
-      `docs/DESIGN.md`, `docs/DECISIONS.md`,
-      `docs/TOOLCHAIN.md`, and `docs/SPEC.md`. The
-      comments at the top of `picload.c` and `pic_tiff.c`
-      say the application stays gnu89. The application
-      joins those files on gnu11. Open items that say the
-      Finder sources stay gnu89 mean this application
-      dialect. Their separate boundary files stay gnu11.
 
 ## Release
 
@@ -2454,3 +2386,82 @@ Open items are listed first. Done items are under the Done heading, in the same 
       or LZW RGB file, a Deflate file, a bottom-up
       orientation, a second page that is ignored, and a
       bad header. `make dos` links the same codec.
+
+## Build
+
+- [x] **Compile the application as gnu11.** The switch is
+      `CFLAGS` in the `Makefile`, from `-std=gnu89` to
+      `-std=gnu11`. Host gcc and DJGPP gcc 12.2.0 both
+      accept that flag, and MGRX is already built with
+      it. The installer (`-DFINDER_INSTALL`) and the
+      `make test-*` recipes that pass `$(CFLAGS)` follow
+      the same variable. Leave the sources as they are.
+      Do not add `//` comments, mixed declarations,
+      `for (int ...)`, `stdbool.h`, or VLAs as part of
+      the switch. Booleans stay `FINDER_TRUE` /
+      `FINDER_FALSE` in `src/app/types.h`. DJGPP
+      `<dos.h>` still defines `TRUE` / `FALSE`.
+
+      A few recipes strip `-std=gnu89` out of `CFLAGS`
+      and then pass `-std=gnu11`. Those filters name the
+      old flag: `ZIP_C11_FLAGS`, `TIFF_CFLAGS`,
+      `C11FLAGS`, and both `pic_tiff.o` rules. Point each
+      `filter-out` at `-std=gnu11` when `CFLAGS` changes.
+      gcc keeps the last `-std`. Those recipes already
+      put `-std=gnu11` last. `make test-picture` passes
+      `-std=gnu11` itself and does not use `CFLAGS`.
+
+      The same dialect already covers the units that
+      include a C11 header. `src/picture/picload.c`
+      includes `third_party/stb/stb_image.h`.
+      `src/picture/pic_tiff.c` includes `tiffio.h`. The
+      vendored libtiff objects build into
+      `build/*/libtiff.a`. `src/zip/zipio.c` and
+      `third_party/zip/` build with
+      `-std=gnu11 -DZIP_HAVE_SYMLINK=0`, and the zip
+      recipe still passes `-include unistd.h`. Leave
+      `third_party/zip/` unchanged. An application file
+      still does not include `stb_image.h`, `tiffio.h`,
+      or `zip.h`. Those recipes keep their include paths.
+      MGRX stays on its own `-std=gnu11` (`CCOPT` in
+      `scripts/build-mgrx-djgpp.sh` and
+      `patches/mgrx-1.5.1-makedefs.env`).
+
+      The flag is the whole change until a file refuses
+      it. `__STDC_VERSION__` becomes `201112L`, and the
+      DJGPP headers and the MGRX headers are parsed that
+      way. C11 removes `gets`. The application reads with
+      `fgets`. It also rejects an implicit function
+      declaration. The build already passes
+      `-Werror=implicit-function-declaration`. `inline`
+      follows C99, which gnu11 keeps. The application
+      sources do not use it. Build `make linux` and
+      `make dos` (DJGPP gcc 12.2.0), then `make test-fs`,
+      `make test-zip`, `make test-install`,
+      `make test-editor`, `make test-picture`,
+      `make test-damage`, `make test-plat`, and
+      `make uitest`. `make test-kbd` needs the DJGPP
+      tools and Flatpak DOSBox Staging. Fix a real error
+      in the file that owns it. One file that cannot be
+      gnu11 keeps the newest `-std` that file accepts.
+      The rest of the application stays gnu11.
+
+      Name the new dialect in `AGENTS.md`,
+      `docs/DESIGN.md`, `docs/DECISIONS.md`,
+      `docs/TOOLCHAIN.md`, and `docs/SPEC.md`. The
+      comments at the top of `picload.c` and `pic_tiff.c`
+      say the application stays gnu89. The application
+      joins those files on gnu11. Open items that say the
+      Finder sources stay gnu89 mean this application
+      dialect. Their separate boundary files stay gnu11.
+
+      `SOUND_C11` uses the same `filter-out` and now
+      names `-std=gnu11`. `README.md` names GNU C11.
+      The open FTP item says Finder stays `-std=gnu11`.
+      Every application file accepted gnu11, so none
+      kept an older `-std`. `make linux`, `make dos`
+      (DJGPP gcc 12.2.0), `make test-fs`, `make test-zip`,
+      `make test-install`, `make test-editor`,
+      `make test-picture`, `make test-damage`,
+      `make test-plat`, `make uitest`, and `make test-kbd`
+      passed.

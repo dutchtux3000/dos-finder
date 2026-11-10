@@ -22,7 +22,7 @@ Day to day:
 - `make install` / `make install-dos` — installer only
 - `make uitest` / `make run-uitest` — `bin/ui-gallery`. `make uitest-dos` — `bin/UITEST.EXE`
 
-There is no separate lint, format, or typecheck. The compile is the check: `-std=gnu89 -Wall -Wextra -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Werror=implicit-function-declaration`.
+There is no separate lint, format, or typecheck. The compile is the check: `-std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Werror=implicit-function-declaration`.
 
 Each `make test-*` compiles one program and runs every case. There is no name filter.
 
@@ -67,9 +67,9 @@ Drive Finder or the UI gallery only when the user asks. Use `make test-*` to che
 
 ## C dialect
 
-Application sources are `-std=gnu89`. No `//` comments, mixed declarations, `for (int ...)`, `stdbool.h`, or VLAs. Booleans are `FINDER_TRUE` / `FINDER_FALSE` in `src/app/types.h`. DJGPP `<dos.h>` already defines `TRUE` / `FALSE`.
+Application sources are `-std=gnu11`. No `//` comments, mixed declarations, `for (int ...)`, `stdbool.h`, or VLAs. Booleans are `FINDER_TRUE` / `FINDER_FALSE` in `src/app/types.h`. DJGPP `<dos.h>` already defines `TRUE` / `FALSE`.
 
-These units are C11 on purpose. `src/picture/picload.c` includes `third_party/stb/stb_image.h`. `src/picture/pic_tiff.c` includes `tiffio.h`. The vendored libtiff objects in `third_party/libtiff/libtiff` build `-std=gnu11` into `build/*/libtiff.a`. `src/zip/zipio.c` and `third_party/zip/` build with `-std=gnu11 -DZIP_HAVE_SYMLINK=0`. `src/sound/mp3dec.c` includes `third_party/minimp3/minimp3.h` (CC0). `src/sound/opl3.c` includes Nuked OPL3 (`third_party/nuked-opl3`, LGPL-2.1) and is Linux-only. gnu89 files leave those headers alone. The zip recipe passes `-include unistd.h` because symlink support is off and the vendored file would otherwise call `ftruncate` undeclared. Leave `third_party/zip/` unchanged for that.
+These units include a C11 header and keep their own include paths. `src/picture/picload.c` includes `third_party/stb/stb_image.h`. `src/picture/pic_tiff.c` includes `tiffio.h`. The vendored libtiff objects in `third_party/libtiff/libtiff` build `-std=gnu11` into `build/*/libtiff.a`. `src/zip/zipio.c` and `third_party/zip/` build with `-std=gnu11 -DZIP_HAVE_SYMLINK=0`. `src/sound/mp3dec.c` includes `third_party/minimp3/minimp3.h` (CC0). `src/sound/opl3.c` includes Nuked OPL3 (`third_party/nuked-opl3`, LGPL-2.1) and is Linux-only. Other application files leave those headers alone. The zip recipe passes `-include unistd.h` because symlink support is off and the vendored file would otherwise call `ftruncate` undeclared. Leave `third_party/zip/` unchanged for that.
 
 A native picture codec is a `PIC_IMAGE_EXTS` row in `src/picture/picext.h`, a `g_codec` row in `picload.c`, and a file named in `PIC_CODEC_SRCS`.
 

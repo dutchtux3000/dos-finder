@@ -53,7 +53,7 @@ BUILD_X86_64=y
 BUILD_ARM=n
 ```
 
-Leave MGRX `CCOPT` (`-std=gnu11`). Application CFLAGS stay `-std=gnu89`.
+Leave MGRX `CCOPT` (`-std=gnu11`). Application CFLAGS are `-std=gnu11`.
 
 Linux X11:
 
@@ -61,7 +61,7 @@ Linux X11:
 cd third_party/mgrx-1.5.1/src
 make -f makefile.x11
 # lib/unix/libmgrxX.a
-gcc -std=gnu89 -D__XWIN__ -o bin/finder-linux $(objs) \
+gcc -std=gnu11 -D__XWIN__ -o bin/finder-linux $(objs) \
     -Lthird_party/mgrx-1.5.1/lib/unix -lmgrxX -lX11 -lm
 ```
 
@@ -79,7 +79,7 @@ Upstream `src/makefile.dj2` is **native DOS** (`command.com`, `del`, `copy`). MG
 5. Comment: generated from MGRX **1.5.1**; a tarball bump requires regeneration.
 
 ```
-i586-pc-msdosdjgpp-gcc -std=gnu89 -o bin/FINDER.EXE $(objs) \
+i586-pc-msdosdjgpp-gcc -std=gnu11 -o bin/FINDER.EXE $(objs) \
     -Lthird_party/mgrx-1.5.1/lib/dj2 -lmgrx -lm
 ```
 
@@ -130,4 +130,4 @@ Omit `D:` if `dosroot/D` is absent. `machine=svga_s3`, `cycles=max`.
 | `make run-dosbox` | Stage EXE; mount `dosroot/C` as `C:` |
 | `make clean` / `distclean` | Objects/binaries; distclean also drops fetched trees, not `pins.txt` |
 
-Application `CFLAGS`: `-std=gnu89 -Wall -Wextra -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Werror=implicit-function-declaration -fno-common -O2 -Ithird_party/mgrx-1.5.1/include -Isrc`.
+Application `CFLAGS`: `-std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Werror=implicit-function-declaration -fno-common -O2 -Ithird_party/mgrx-1.5.1/include -Isrc`.

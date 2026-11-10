@@ -6,7 +6,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 1. **Product name.** User-facing **DOS Finder**. Repo `dos-finder`. DOS binary `FINDER.EXE`. Linux demo `bin/finder-linux`. **User decision 2026-08-28:** keep this name. About credits names remain **TBD**.
 
-2. **C dialect.** Application: **`-std=gnu89`**. No `//` comments, mixed declarations, C99 `for (int i…)`, `stdbool.h`, or VLAs. Booleans: **`FINDER_TRUE` / `FINDER_FALSE`**. MGRX is built with **its** `-std=gnu11`.
+2. **C dialect.** Application: **`-std=gnu11`**. No `//` comments, mixed declarations, C99 `for (int i…)`, `stdbool.h`, or VLAs. Booleans: **`FINDER_TRUE` / `FINDER_FALSE`**. MGRX is built with **its** `-std=gnu11`.
 
 3. **Dual target.** Linux X11 host demo + DJGPP DOS 32-bit DPMI, one application tree. `#ifdef __DJGPP__` / `__XWIN__` only in `src/platform/` and Makefile `CFLAGS`.
 

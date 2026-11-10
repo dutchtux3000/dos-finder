@@ -8,7 +8,7 @@
 | Author | TBD |
 | Date | 2026-08-28 |
 | Status | Approved (2026-08-28) |
-| Language | GNU C89 (`-std=gnu89`) |
+| Language | GNU C11 (`-std=gnu11`) |
 | Compiler | Host: Linux gcc. Target: DJGPP (`i586-pc-msdosdjgpp-gcc`) |
 | Graphics | MGRX 1.5.1 (static; no GrGUI, no libjpeg, no libpng, no zlib) |
 | Visual spec | `docs/references/ui/*.png` (System 6/7 Finder homage, 1-bit chrome) |
@@ -68,7 +68,7 @@ Pain points the design exists to prevent:
 - Apple ROM fonts, Apple trademarked names in the About box, copied Apple icon bitmaps.
 - Network, TCP, packet drivers.
 - VESA high-color / high-res as the default DOS mode.
-- C99/C++ as the application dialect.
+- C++ as the application dialect. Sources compile as `-std=gnu11` and still avoid `//` comments, mixed declarations, `for (int ...)`, `stdbool.h`, and VLAs.
 - Building gcc from source as the default bootstrap (offered only as an optional documented fallback).
 
 ---
@@ -79,7 +79,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 1. **Product name.** User-facing: **DOS Finder**. Internal repo: `dos-finder`. DOS binary: `FINDER.EXE`. Linux demo: `bin/finder-linux`. Rationale: matches the working name; 8.3-safe EXE.
 
-2. **C dialect.** Application sources compile with **`-std=gnu89`**. No `//` comments, no mixed declarations and code, no C99 `for (int i…)`, no `stdbool.h`, no VLAs. Boolean macros in `src/app/types.h` are **`FINDER_TRUE` / `FINDER_FALSE`** (not `TRUE`/`FALSE`) so they do not collide with DJGPP `<dos.h>` / Windows-style headers. GNU extensions actually required by DJGPP (`__DJGPP__`, `__attribute__` only if a platform file needs it) are allowed. MGRX itself is built with **its** `makedefs.grx` flags (`-std=gnu11`); that is the library’s dialect, not ours. Rationale: C89 is the intersection DJGPP libc documentation assumes and that both host gcc and `i586-pc-msdosdjgpp-gcc` accept without surprises.
+2. **C dialect.** Application sources compile with **`-std=gnu11`**. No `//` comments, no mixed declarations and code, no C99 `for (int i…)`, no `stdbool.h`, no VLAs. Boolean macros in `src/app/types.h` are **`FINDER_TRUE` / `FINDER_FALSE`** (not `TRUE`/`FALSE`) so they do not collide with DJGPP `<dos.h>` / Windows-style headers. GNU extensions actually required by DJGPP (`__DJGPP__`, `__attribute__` only if a platform file needs it) are allowed. MGRX itself is built with **its** `makedefs.grx` flags (`-std=gnu11`). Units that include `stb_image.h`, `tiffio.h`, `zip.h`, `minimp3.h`, or `opl3.h` keep their own include paths. Other application files do not include those headers. Rationale: host gcc and DJGPP gcc 12.2.0 both accept `-std=gnu11`, and MGRX is already built with it. The source style stays the style the tree already uses.
 
 3. **Dual target.** Linux X11 host demo + DJGPP DOS 32-bit DPMI product, one application source tree. Platform `#ifdef __DJGPP__` / `#ifdef __XWIN__` only inside `src/platform/` and the top-level Makefile’s `CFLAGS`. Rationale: MGRX already does this (`makefile.x11` → `libmgrxX.a`, `makefile.dj2` → `libmgrx.a`).
 
@@ -144,7 +144,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 ```mermaid
 flowchart TB
     subgraph Host["Linux development host"]
-      GCC[host gcc -std=gnu89 -D__XWIN__]
+      GCC[host gcc -std=gnu11 -D__XWIN__]
       MX[libmgrxX.a + libX11]
       BL[bin/finder-linux]
       GCC --> BL
@@ -152,7 +152,7 @@ flowchart TB
     end
 
     subgraph Cross["Linux → DOS cross"]
-      DJ[i586-pc-msdosdjgpp-gcc -std=gnu89]
+      DJ[i586-pc-msdosdjgpp-gcc -std=gnu11]
       MD[libmgrx.a]
       EX[bin/FINDER.EXE]
       CWS[CWSDPMI.EXE bundled]
@@ -447,12 +447,12 @@ dos-finder/
 `CFLAGS` for the application (both hosts):
 
 ```
--std=gnu89 -Wall -Wextra -Wshadow -Wmissing-prototypes -Wstrict-prototypes
+-std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes -Wstrict-prototypes
 -Werror=implicit-function-declaration -fno-common -O2
 -Ithird_party/mgrx-1.5.1/include -Isrc
 ```
 
-Linux add: `-D__XWIN__`. DOS add: nothing (`__DJGPP__` is predefined). Link Linux with `-lmgrxX -lX11 -lm`. Link DOS with `-lmgrx -lm`. Do **not** compile application code with MGRX’s `-std=gnu11`.
+Linux add: `-D__XWIN__`. DOS add: nothing (`__DJGPP__` is predefined). Link Linux with `-lmgrxX -lX11 -lm`. Link DOS with `-lmgrx -lm`. Application code uses `-std=gnu11`. MGRX keeps its own `CCOPT`.
 
 ---
 
@@ -526,7 +526,7 @@ make -f makefile.x11
 Headers: `third_party/mgrx-1.5.1/include/mgrx.h`, `mgrxkeys.h`, `mgrxcolr.h`. Application compile line (from MGRX manual, x86_64 X11):
 
 ```
-gcc -std=gnu89 -D__XWIN__ -o bin/finder-linux $(objs) \
+gcc -std=gnu11 -D__XWIN__ -o bin/finder-linux $(objs) \
     -Lthird_party/mgrx-1.5.1/lib/unix -lmgrxX -lX11 -lm
 ```
 
@@ -548,7 +548,7 @@ MGRX 1.5.1 `makedefs.grx` has **no** `CROSS_PLATFORM` / `HAVE_UNIX_TOOLS` knobs 
 Application DOS link:
 
 ```
-i586-pc-msdosdjgpp-gcc -std=gnu89 -o bin/FINDER.EXE $(objs) \
+i586-pc-msdosdjgpp-gcc -std=gnu11 -o bin/FINDER.EXE $(objs) \
     -Lthird_party/mgrx-1.5.1/lib/dj2 -lmgrx -lm
 ```
 

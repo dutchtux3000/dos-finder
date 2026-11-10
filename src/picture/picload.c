@@ -1,5 +1,5 @@
-/* gnu11. Finder sources stay gnu89 and do not include stb_image.h
- * or tiffio.h. JPEG, PNG, BMP, GIF (first frame), TGA, and Softimage
+/* gnu11, the same dialect as the application. Other files do not
+ * include stb_image.h or tiffio.h. JPEG, PNG, BMP, GIF (first frame), TGA, and Softimage
  * PIC come from stb_image. PCX and Photo CD are native codecs. TIFF
  * is libtiff, behind pic_decode_tiff. The decoder never calls fopen.
  * A new format is a row in g_codec, plus picext.h. */

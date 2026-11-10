@@ -10,7 +10,7 @@ The user wants a graphical file manager that **runs in 32-bit DPMI DOS** and **l
 
 | Item | Constraint |
 | --- | --- |
-| Language | GNU C89 (`-std=gnu89`); no C++ |
+| Language | GNU C11 (`-std=gnu11`); no C++ |
 | Target | 32-bit DPMI DOS (`FINDER.EXE` + `CWSDPMI.EXE`) |
 | Host | Linux x86_64, Debian/Ubuntu-class, glibc; X11 demo `bin/finder-linux` |
 | Graphics | MGRX 1.5.1 static; `INCLUDE_GRGUI=n`; JPEG/PNG/zlib off |

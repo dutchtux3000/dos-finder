@@ -1,5 +1,5 @@
-/* TIFF via libtiff 4.7.2. gnu11. Finder stays gnu89 and does not
- * include tiffio.h. The caller already read the file through
+/* TIFF via libtiff 4.7.2. gnu11, the same dialect as the application.
+ * Other files do not include tiffio.h. The caller already read the file through
  * plat_host_path. TIFFClientOpen walks that buffer. The first image
  * is drawn upright. A later page is left unread. 32-bit IEEE float
  * samples are scaled from the 0..1 range into 8-bit color. */

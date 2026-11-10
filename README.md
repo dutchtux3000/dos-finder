@@ -4,7 +4,7 @@ A 32-bit DPMI DOS graphical file manager that looks like classic Macintosh
 System 6/7 Finder. Shipping binary: `FINDER.EXE` (DJGPP + CWSDPMI). Linux X11
 is a development host, not the product.
 
-Language: GNU C89. Graphics: [MGRX 1.5.1](https://www.fgrim.com/mgrx/) (no
+Language: GNU C11 (`-std=gnu11`). Graphics: [MGRX 1.5.1](https://www.fgrim.com/mgrx/) (no
 GrGUI, no JPEG/PNG/zlib). Dual target: Linux X11 for iteration, DJGPP for DOS.
 
 ## Status

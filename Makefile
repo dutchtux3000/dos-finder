@@ -1,5 +1,5 @@
 # DOS Finder — dual-target (Linux X11 + DJGPP DOS).
-# Application CFLAGS stay -std=gnu89. MGRX is built with its own -std=gnu11.
+# Application CFLAGS are -std=gnu11. MGRX is built with its own -std=gnu11.
 
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 MGRX := $(ROOT)/third_party/mgrx-1.5.1
@@ -13,7 +13,7 @@ CWSDPMI      := $(ROOT)/bin/CWSDPMI.EXE
 KBDHOOK_H    := $(ROOT)/build/gen/kbdhook_bytes.h
 
 CC       ?= gcc
-CFLAGS   := -std=gnu89 -Wall -Wextra -Wshadow -Wmissing-prototypes \
+CFLAGS   := -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
             -Wstrict-prototypes -Werror=implicit-function-declaration \
             -fno-common -O2 -I$(MGRX)/include -I$(ROOT)/src \
             -I$(ROOT)/build/gen -I$(ROOT)/third_party/gm
@@ -106,7 +106,7 @@ TIFF_LINUX_A := $(ROOT)/build/linux/libtiff.a
 TIFF_DOS_A := $(ROOT)/build/dos/libtiff.a
 DJGPP_AR := $(ROOT)/tools/djgpp/bin/i586-pc-msdosdjgpp-ar
 DJGPP_RANLIB := $(ROOT)/tools/djgpp/bin/i586-pc-msdosdjgpp-ranlib
-TIFF_CFLAGS := $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11 \
+TIFF_CFLAGS := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 \
 	-I$(TIFF_COMPAT) -I$(TIFF_DIR) -I$(ROOT)/third_party/zip \
 	-Wno-deprecated-declarations -Wno-unused-function \
 	-Wno-unused-parameter -Wno-sign-compare \
@@ -289,8 +289,8 @@ UITEST_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(UITEST_DOS_SRCS)
 INSTALL_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux-install/%.o,$(INSTALL_LINUX_SRCS))
 INSTALL_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos-install/%.o,$(INSTALL_DOS_SRCS))
 
-# kuba--/zip and miniz are C99. Finder stays gnu89 and does not include zip.h.
-ZIP_C11_FLAGS := $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11 \
+# kuba--/zip and miniz are C99. The application is gnu11 and does not include zip.h.
+ZIP_C11_FLAGS := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 \
 	-DZIP_HAVE_SYMLINK=0 -I$(ROOT)/third_party/zip
 # ZIP_HAVE_SYMLINK is 0, so the vendor file skips unistd.h and ftruncate
 # has no declaration. Do not edit the vendored sources for that.
@@ -299,9 +299,9 @@ ZIP_VENDOR_FLAGS := -Wno-unused-function -Wno-unused-parameter -Wno-sign-compare
 ZIP_LINUX_OBJS := $(ROOT)/build/linux/zip/zipio.o $(ROOT)/build/linux/zip/zip.o
 ZIP_DOS_OBJS   := $(ROOT)/build/dos/zip/zipio.o $(ROOT)/build/dos/zip/zip.o
 
-# minimp3 and Nuked OPL3 are C11. Finder stays gnu89 and does not
+# minimp3 and Nuked OPL3 are C11. The application is gnu11 and does not
 # include minimp3.h or opl3.h. The GM bank is original C89.
-SOUND_C11 := $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11
+SOUND_C11 := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11
 MP3_FLAGS := $(SOUND_C11) -I$(ROOT)/third_party/minimp3 \
 	-Wno-unused-function -Wno-unused-parameter -Wno-sign-compare \
 	-Wno-unused-but-set-variable
@@ -409,7 +409,7 @@ $(LICENSE_H): $(ROOT)/LICENSE $(ROOT)/scripts/txt2c.py
 $(ROOT)/build/linux/app/about.o: $(LICENSE_H)
 $(ROOT)/build/dos/app/about.o: $(LICENSE_H)
 
-C11FLAGS := $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11 -I$(ROOT)/third_party/stb
+C11FLAGS := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 -I$(ROOT)/third_party/stb
 
 $(ROOT)/build/linux/picture/picload.o: src/picture/picload.c \
 		$(ROOT)/third_party/stb/stb_image.h
@@ -421,17 +421,17 @@ $(ROOT)/build/dos/picture/picload.o: src/picture/picload.c \
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(C11FLAGS) -MMD -MP -c $< -o $@
 
-# pic_tiff.c includes tiffio.h. The generic gnu89 rule must not see it.
+# pic_tiff.c includes tiffio.h. The generic rule has no libtiff include path.
 $(ROOT)/build/linux/picture/pic_tiff.o: src/picture/pic_tiff.c \
 		$(TIFF_DIR)/tiffio.h $(TIFF_COMPAT)/tiffconf.h
 	mkdir -p $(dir $@)
-	$(CC) $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11 -D__XWIN__ \
+	$(CC) $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 -D__XWIN__ \
 		-I$(TIFF_COMPAT) -I$(TIFF_DIR) -MMD -MP -c $< -o $@
 
 $(ROOT)/build/dos/picture/pic_tiff.o: src/picture/pic_tiff.c \
 		$(TIFF_DIR)/tiffio.h $(TIFF_COMPAT)/tiffconf.h
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(filter-out -std=gnu89,$(CFLAGS)) -std=gnu11 \
+	$(DJGPP_CC) $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 \
 		-I$(TIFF_COMPAT) -I$(TIFF_DIR) -MMD -MP -c $< -o $@
 
 $(TIFF_LINUX_OBJS): $(TIFF_COMPAT)/tif_config.h $(TIFF_COMPAT)/tiffconf.h \
