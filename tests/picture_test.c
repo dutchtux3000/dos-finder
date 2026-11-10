@@ -513,6 +513,76 @@ test_tga(void)
     expect_fail(rc, rgba, "It is not a TGA picture.", "tga short header");
 }
 
+typedef struct {
+    unsigned char *px;
+    int w;
+    int h;
+    int bad;
+} RowGrab;
+
+static int
+grab_jpeg_row(void *user, int y, int width, int height,
+              const unsigned char *rgba)
+{
+    RowGrab *g;
+    unsigned long n;
+
+    g = (RowGrab *)user;
+    if (g == NULL || rgba == NULL || width < 1 || height < 1
+        || y < 0 || y >= height) {
+        return 0;
+    }
+    if (y == 0) {
+        g->w = width;
+        g->h = height;
+        n = (unsigned long)width * (unsigned long)height;
+        if (n > (unsigned long)-1 / 4ul) {
+            g->bad = 1;
+            return 0;
+        }
+        g->px = (unsigned char *)pic_block_alloc(n * 4ul);
+        if (g->px == NULL) {
+            g->bad = 1;
+            return 0;
+        }
+    }
+    if (g->px == NULL || width != g->w || height != g->h) {
+        g->bad = 1;
+        return 0;
+    }
+    memcpy(g->px + (unsigned long)y * (unsigned long)width * 4ul,
+           rgba, (size_t)width * 4u);
+    return 1;
+}
+
+static void
+expect_jpeg_rows(const unsigned char *data, long n, const unsigned char *rgba,
+                 int w, int h, const char *msg)
+{
+    RowGrab grab;
+    void *session;
+    unsigned long planes, count;
+    int rw, rh, rc;
+
+    memset(&grab, 0, sizeof(grab));
+    session = NULL;
+    planes = 0;
+    rw = 0;
+    rh = 0;
+    rc = pic_jpeg_decode(data, n, &rw, &rh, &planes, &session);
+    expect(rc == 0 && session != NULL && rw == w && rh == h && planes > 0, msg);
+    if (rc == 0) {
+        rc = pic_jpeg_emit(session, grab_jpeg_row, &grab);
+        expect(rc == 0 && grab.bad == 0 && grab.px != NULL, msg);
+        if (rc == 0 && grab.px != NULL && rgba != NULL) {
+            count = (unsigned long)w * (unsigned long)h * 4ul;
+            expect(memcmp(rgba, grab.px, (size_t)count) == 0, msg);
+        }
+    }
+    pic_jpeg_close(session);
+    pic_block_free(grab.px);
+}
+
 static void
 test_stb(void)
 {
@@ -648,7 +718,20 @@ test_stb(void)
     expect(rc == 0 && w == 1 && h == 1 && rgba != NULL, "jpeg opens");
     if (rgba != NULL) {
         expect(rgba[0] >= 250 && rgba[1] == 0 && rgba[2] == 0, "jpeg red");
+        expect_jpeg_rows(jpg, (long)sizeof(jpg), rgba, w, h,
+                         "jpeg rows match the full raster");
         pic_rgba_free(rgba);
+    }
+    {
+        void *session;
+        int rw, rh;
+        unsigned long planes;
+
+        session = NULL;
+        planes = 0;
+        rc = pic_jpeg_decode(png, (long)sizeof(png), &rw, &rh, &planes, &session);
+        expect(rc != 0 && session == NULL, "png is not a jpeg session");
+        pic_jpeg_close(session);
     }
     rgba = NULL;
     rc = pic_decode(png, (long)sizeof(png), PIC_FMT_JPG, &w, &h, &rgba);
@@ -2237,6 +2320,58 @@ test_mono(void)
            "invalid monochrome dimensions");
 }
 
+/* Optional local calendar photo. Confirms a progressive file takes the
+ * same pixels through the plane path as through the full raster. */
+static void
+test_jpeg_calendar(void)
+{
+    static const char path[] =
+        "dosroot/C/images/Calendar Kaho Shibuya 2027/02-feb-2.jpg";
+    FILE *fp;
+    unsigned char *data, *rgba;
+    long n, got;
+    int w, h, rc;
+
+    fp = fopen(path, "rb");
+    if (fp == NULL) {
+        return;
+    }
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        fclose(fp);
+        expect(0, "calendar jpeg size");
+        return;
+    }
+    n = ftell(fp);
+    if (n <= 0 || n > 32L * 1024L * 1024L || fseek(fp, 0, SEEK_SET) != 0) {
+        fclose(fp);
+        expect(0, "calendar jpeg size");
+        return;
+    }
+    data = (unsigned char *)malloc((size_t)n);
+    expect(data != NULL, "calendar jpeg buffer");
+    if (data == NULL) {
+        fclose(fp);
+        return;
+    }
+    got = (long)fread(data, 1, (size_t)n, fp);
+    fclose(fp);
+    expect(got == n, "calendar jpeg read");
+    if (got != n) {
+        free(data);
+        return;
+    }
+    rgba = NULL;
+    rc = pic_decode(data, n, PIC_FMT_JPG, &w, &h, &rgba);
+    expect(rc == 0 && rgba != NULL && w == 2730 && h == 4096,
+           "calendar jpeg full raster");
+    if (rc == 0 && rgba != NULL) {
+        expect_jpeg_rows(data, n, rgba, w, h,
+                         "calendar jpeg rows match the full raster");
+    }
+    pic_rgba_free(rgba);
+    free(data);
+}
+
 int
 main(void)
 {
@@ -2252,6 +2387,7 @@ main(void)
     test_tiff();
     test_tiff_mono();
     test_mono();
+    test_jpeg_calendar();
     if (g_fail) {
         fprintf(stderr, "%d failed\n", g_fail);
         return 1;

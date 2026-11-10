@@ -3077,10 +3077,21 @@ static void stbi__jpeg_dequantize(short *data, stbi__uint16 *dequant)
       data[i] *= dequant[i];
 }
 
+static void stbi__jpeg_free_coeff(stbi__jpeg *z, int n)
+{
+   if (z->img_comp[n].raw_coeff) {
+      STBI_FREE(z->img_comp[n].raw_coeff);
+      z->img_comp[n].raw_coeff = NULL;
+      z->img_comp[n].coeff = NULL;
+   }
+}
+
 static void stbi__jpeg_finish(stbi__jpeg *z)
 {
    if (z->progressive) {
-      // dequantize and idct the data
+      // dequantize and idct the data. Drop each coefficient plane
+      // before the next one runs so the RGBA buffer is not allocated
+      // on top of the full coefficient image.
       int i,j,n;
       for (n=0; n < z->s->img_n; ++n) {
          int w = (z->img_comp[n].x+7) >> 3;
@@ -3092,6 +3103,7 @@ static void stbi__jpeg_finish(stbi__jpeg *z)
                z->idct_block_kernel(z->img_comp[n].data+z->img_comp[n].w2*j*8+i*8, z->img_comp[n].w2, data);
             }
          }
+         stbi__jpeg_free_coeff(z, n);
       }
    }
 }
@@ -3862,16 +3874,23 @@ static stbi_uc stbi__blinn_8x8(stbi_uc x, stbi_uc y)
    return (stbi_uc) ((t + (t >>8)) >> 8);
 }
 
-static stbi_uc *load_jpeg_image(stbi__jpeg *z, int *out_x, int *out_y, int *comp, int req_comp)
+/* Optional one-row output. When set, load keeps the YCbCr planes and
+ * delivers each resampled row here instead of allocating w*h*n bytes.
+ * The hook returns 0 to abort. Cleared by the normal full-image load. */
+typedef int stbi__jpeg_row_fn(void *user, int y, int width, int height,
+                              const stbi_uc *px);
+static stbi__jpeg_row_fn *stbi__jpeg_row_hook;
+static void *stbi__jpeg_row_user;
+static stbi_uc stbi__jpeg_row_sentinel_byte;
+#define stbi__jpeg_row_sentinel (&stbi__jpeg_row_sentinel_byte)
+
+static stbi_uc *stbi__jpeg_write_rows(stbi__jpeg *z, int *out_x, int *out_y,
+                                      int *comp, int req_comp)
 {
    int n, decode_n, is_rgb;
-   z->s->img_n = 0; // make stbi__cleanup_jpeg safe
 
    // validate req_comp
    if (req_comp < 0 || req_comp > 4) return stbi__errpuc("bad req_comp", "Internal error");
-
-   // load a jpeg image from whichever source, but leave in YCbCr format
-   if (!stbi__decode_jpeg_image(z)) { stbi__cleanup_jpeg(z); return NULL; }
 
    // determine actual number of components to generate
    n = req_comp ? req_comp : z->s->img_n >= 3 ? 3 : 1;
@@ -3892,6 +3911,7 @@ static stbi_uc *load_jpeg_image(stbi__jpeg *z, int *out_x, int *out_y, int *comp
       int k;
       unsigned int i,j;
       stbi_uc *output;
+      stbi_uc *rowscratch;
       stbi_uc *coutput[4] = { NULL, NULL, NULL, NULL };
 
       stbi__resample res_comp[4];
@@ -3918,13 +3938,21 @@ static stbi_uc *load_jpeg_image(stbi__jpeg *z, int *out_x, int *out_y, int *comp
          else                               r->resample = stbi__resample_row_generic;
       }
 
-      // can't error after this so, this is safe
-      output = (stbi_uc *) stbi__malloc_mad3(n, z->s->img_x, z->s->img_y, 1);
-      if (!output) { stbi__cleanup_jpeg(z); return stbi__errpuc("outofmem", "Out of memory"); }
+      output = NULL;
+      rowscratch = NULL;
+      if (stbi__jpeg_row_hook != NULL) {
+         rowscratch = (stbi_uc *) stbi__malloc_mad2(n, z->s->img_x, 1);
+         if (!rowscratch) { stbi__cleanup_jpeg(z); return stbi__errpuc("outofmem", "Out of memory"); }
+      } else {
+         output = (stbi_uc *) stbi__malloc_mad3(n, z->s->img_x, z->s->img_y, 1);
+         if (!output) { stbi__cleanup_jpeg(z); return stbi__errpuc("outofmem", "Out of memory"); }
+      }
 
       // now go ahead and resample
       for (j=0; j < z->s->img_y; ++j) {
-         stbi_uc *out = output + n * z->s->img_x * j;
+         stbi_uc *out = rowscratch != NULL
+            ? rowscratch
+            : output + n * z->s->img_x * j;
          for (k=0; k < decode_n; ++k) {
             stbi__resample *r = &res_comp[k];
             int y_bot = r->ystep >= (r->vs >> 1);
@@ -4016,13 +4044,33 @@ static stbi_uc *load_jpeg_image(stbi__jpeg *z, int *out_x, int *out_y, int *comp
                   for (i=0; i < z->s->img_x; ++i) { *out++ = y[i]; *out++ = 255; }
             }
          }
+         if (rowscratch != NULL) {
+            if (!stbi__jpeg_row_hook(stbi__jpeg_row_user, (int) j,
+                                     z->s->img_x, z->s->img_y, rowscratch)) {
+               STBI_FREE(rowscratch);
+               stbi__cleanup_jpeg(z);
+               return stbi__errpuc("outofmem", "Out of memory");
+            }
+         }
       }
       stbi__cleanup_jpeg(z);
-      *out_x = z->s->img_x;
-      *out_y = z->s->img_y;
+      if (out_x) *out_x = z->s->img_x;
+      if (out_y) *out_y = z->s->img_y;
       if (comp) *comp = z->s->img_n >= 3 ? 3 : 1; // report original components, not output
+      if (rowscratch != NULL) {
+         STBI_FREE(rowscratch);
+         return stbi__jpeg_row_sentinel;
+      }
       return output;
    }
+}
+
+static void *load_jpeg_image(stbi__jpeg *z, int *out_x, int *out_y, int *comp, int req_comp)
+{
+   stbi__jpeg_row_hook = NULL;
+   z->s->img_n = 0; // make stbi__cleanup_jpeg safe
+   if (!stbi__decode_jpeg_image(z)) { stbi__cleanup_jpeg(z); return NULL; }
+   return stbi__jpeg_write_rows(z, out_x, out_y, comp, req_comp);
 }
 
 static void *stbi__jpeg_load(stbi__context *s, int *x, int *y, int *comp, int req_comp, stbi__result_info *ri)

@@ -57,9 +57,12 @@ GLYPHS_H := $(ROOT)/build/gen/glyphs_data.h
 LICENSE_H := $(ROOT)/build/gen/license_text.h
 GLYPH_PNGS := $(wildcard $(ROOT)/gfx/glyphs/*.png)
 
-# Native picture codecs. picload.c dispatches to these. Formats that
-# stb_image decodes stay in picload.c. A new native codec is one file here.
+# Codecs in their own files. picload.c dispatches to these.
+# PNG, BMP, GIF, TGA, and Softimage PIC stay in picload.c.
+# JPEG is stb_image in pic_jpeg.c so the full raster and the viewer
+# row path share one decoder.
 PIC_CODEC_SRCS := \
+	src/picture/pic_jpeg.c \
 	src/picture/pic_pcx.c \
 	src/picture/pic_pcd.c \
 	src/picture/pic_tiff.c
@@ -421,6 +424,16 @@ $(ROOT)/build/linux/picture/picload.o: src/picture/picload.c \
 	$(CC) $(C11FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
 
 $(ROOT)/build/dos/picture/picload.o: src/picture/picload.c \
+		$(ROOT)/third_party/stb/stb_image.h
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(C11FLAGS) -MMD -MP -c $< -o $@
+
+$(ROOT)/build/linux/picture/pic_jpeg.o: src/picture/pic_jpeg.c \
+		$(ROOT)/third_party/stb/stb_image.h
+	mkdir -p $(dir $@)
+	$(CC) $(C11FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+
+$(ROOT)/build/dos/picture/pic_jpeg.o: src/picture/pic_jpeg.c \
 		$(ROOT)/third_party/stb/stb_image.h
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(C11FLAGS) -MMD -MP -c $< -o $@

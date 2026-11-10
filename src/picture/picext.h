@@ -4,9 +4,9 @@
 /* Picture types, one list. To add a format:
  * 1. Add PIC_FMT_* and a PIC_IMAGE_EXTS row here.
  * 2. Add a row to g_codec in picload.c.
- * 3. If stb_image does not decode it, add src/picture/pic_<name>.c
- *    and list that file in PIC_CODEC_SRCS in the Makefile.
- * JPEG uses two extensions and one id. */
+ * 3. If the decoder is not the stb_image copy in picload.c, add
+ *    src/picture/pic_<name>.c and list it in PIC_CODEC_SRCS.
+ * JPEG uses two extensions and one id. Its decoder is pic_jpeg.c. */
 #define PIC_FMT_BMP  1
 #define PIC_FMT_PCX  2
 #define PIC_FMT_JPG  3

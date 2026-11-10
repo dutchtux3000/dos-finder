@@ -1,7 +1,7 @@
-/* gnu11, the same dialect as the application. Other files do not
- * include stb_image.h or tiffio.h. JPEG, PNG, BMP, GIF (first frame), TGA, and Softimage
- * PIC come from stb_image. PCX and Photo CD are native codecs. TIFF
- * is libtiff, behind pic_decode_tiff. The decoder never calls fopen.
+/* gnu11, the same dialect as the application. This file includes
+ * stb_image.h for PNG, BMP, GIF (first frame), TGA, and Softimage PIC.
+ * JPEG is stb_image in pic_jpeg.c. PCX and Photo CD are native codecs.
+ * TIFF is libtiff, behind pic_decode_tiff. The decoder never calls fopen.
  * A new format is a row in g_codec, plus picext.h. */
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +24,7 @@
 #define STBI_REALLOC(p, newsz) pic_block_realloc((p), (unsigned long)(newsz))
 #define STBI_FREE(p) pic_block_free(p)
 #define STBI_NO_THREAD_LOCALS
+#define STBI_NO_JPEG
 #define STBI_NO_HDR
 #define STBI_NO_LINEAR
 #define STBI_NO_PNM
@@ -182,9 +183,6 @@ header_why(int fmt)
     if (fmt == PIC_FMT_BMP) {
         return "It does not start with a BMP header.";
     }
-    if (fmt == PIC_FMT_JPG) {
-        return "It does not start with a JPEG header.";
-    }
     if (fmt == PIC_FMT_PNG) {
         return "It does not start with a PNG header.";
     }
@@ -203,9 +201,6 @@ header_why(int fmt)
 static const char *
 damage_why(int fmt)
 {
-    if (fmt == PIC_FMT_JPG) {
-        return "The JPEG data is damaged.";
-    }
     if (fmt == PIC_FMT_PNG) {
         return "The PNG data is damaged.";
     }
@@ -288,12 +283,6 @@ static int
 magic_bmp(const unsigned char *data, long n)
 {
     return n >= 2 && data[0] == 'B' && data[1] == 'M';
-}
-
-static int
-magic_jpg(const unsigned char *data, long n)
-{
-    return n >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF;
 }
 
 static int
@@ -400,9 +389,9 @@ typedef int (*PicNative)(const unsigned char *data, long n,
 typedef void (*PicAdjust)(const unsigned char *data, long n,
                           unsigned char *rgba, int w, int h);
 
-/* magic is the stb gate. native replaces stb. adjust runs after a
- * successful stb decode. A format stb_image does not know is a native
- * row and a file under src/picture/. */
+/* magic is the stb gate in this file. native replaces that.
+ * adjust runs after a successful stb decode. JPEG, PCX, Photo CD,
+ * and TIFF are native rows. */
 typedef struct {
     int fmt;
     PicMagic magic;
@@ -412,7 +401,7 @@ typedef struct {
 
 static const PicCodec g_codec[] = {
     { PIC_FMT_BMP, magic_bmp, NULL, NULL },
-    { PIC_FMT_JPG, magic_jpg, NULL, NULL },
+    { PIC_FMT_JPG, NULL, pic_decode_jpeg, NULL },
     { PIC_FMT_PNG, magic_png, NULL, NULL },
     { PIC_FMT_GIF, magic_gif, NULL, NULL },
     { PIC_FMT_TGA, magic_tga, NULL, tga_honor_alpha_bits },

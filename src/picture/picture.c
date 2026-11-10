@@ -68,6 +68,9 @@ typedef struct {
     unsigned opened;
     PicRgb pal[PIC_PAL_MAX];
     GrColor *px;
+    /* 15- and 16-bit screens. One packed GrColor in the low 16 bits.
+     * Zoom and rotation expand it through picture_pixel. */
+    unsigned short *pix16;
     unsigned char *mono;
     GrColor mono_colors[2];
     PicCache cache;
@@ -255,8 +258,11 @@ picture_free(Picture *p, int release_colors)
     }
     cache_release(&p->cache);
     pic_block_free(p->px);
+    pic_block_free(p->pix16);
     pic_block_free(p->mono);
     p->px = NULL;
+    p->pix16 = NULL;
+    p->mono = NULL;
     free(p);
 }
 
@@ -486,19 +492,54 @@ map_pixels(Picture *p, unsigned char *rgba)
     return 0;
 }
 
+static int
+picture_has_pixels(const Picture *p)
+{
+    return p->px != NULL || p->mono != NULL || p->pix16 != NULL;
+}
+
+static const char *
+pixel_storage(const Picture *p)
+{
+    if (p->mono != NULL) {
+        return "mono";
+    }
+    if (p->pix16 != NULL) {
+        return "rgb16";
+    }
+    if (p->px != NULL) {
+        return "color";
+    }
+    return "none";
+}
+
+static unsigned long
+pixel_bytes(const Picture *p)
+{
+    unsigned long n;
+
+    n = (unsigned long)p->w * (unsigned long)p->h;
+    if (p->mono != NULL) {
+        return (n + 7ul) / 8ul;
+    }
+    if (p->pix16 != NULL) {
+        return n * 2ul;
+    }
+    if (p->px != NULL) {
+        return n * (unsigned long)sizeof(GrColor);
+    }
+    return 0;
+}
+
 static void
 log_pixel_map(const Picture *p, int result, unsigned long started)
 {
-    unsigned long bytes;
-
-    bytes = (unsigned long)p->w * (unsigned long)p->h;
-    bytes = p->mono != NULL ? (bytes + 7ul) / 8ul : bytes * sizeof(GrColor);
     plat_log_step(started,
                   "picture map %s: result=%d (%s) storage=%s bytes=%lu",
                   p->path, result, result == 0 ? "ok"
                     : (result == 2 ? "not enough memory" : "palette unavailable"),
-                  result != 0 ? "none" : (p->mono != NULL ? "mono" : "color"),
-                  result != 0 ? 0ul : bytes);
+                  result != 0 ? "none" : pixel_storage(p),
+                  result != 0 ? 0ul : pixel_bytes(p));
 }
 
 static void
@@ -509,6 +550,179 @@ log_picture_stage(const char *path, const char *stage, unsigned long started,
                   "picture %s %s: result=%d bytes=%lu error=%d (%s)",
                   stage, path, result, bytes, error,
                   error != 0 ? strerror(error) : "none");
+}
+
+#define JPEG_PALETTE 0
+#define JPEG_RGB16   1
+#define JPEG_RGB32   2
+
+/* Palette, packed 16-bit, or full GrColor. -1 when graphics are down. */
+static int
+jpeg_screen_mode(void)
+{
+    if (GrColorInfo == NULL) {
+        return -1;
+    }
+    if (!GrColorInfo->RGBmode) {
+        return JPEG_PALETTE;
+    }
+    if (GrNumColors() > 0 && GrNumColors() <= (GrColor)65536u) {
+        return JPEG_RGB16;
+    }
+    return JPEG_RGB32;
+}
+
+typedef struct {
+    Picture *p;
+    int mode;
+    int err;
+} JpegPack;
+
+/* One opaque JPEG row. The planes stay allocated until the last row. */
+static int
+jpeg_pack_row(void *user, int y, int width, int height,
+              const unsigned char *rgba)
+{
+    JpegPack *jp;
+    Picture *p;
+    unsigned long n, at;
+    int x, r, g, b;
+    GrColor c;
+
+    jp = (JpegPack *)user;
+    if (jp == NULL || jp->p == NULL || rgba == NULL
+        || width < 1 || height < 1 || y < 0 || y >= height) {
+        if (jp != NULL) {
+            jp->err = 3;
+        }
+        return 0;
+    }
+    p = jp->p;
+    if (y == 0) {
+        if (width != p->w || height != p->h) {
+            jp->err = 3;
+            return 0;
+        }
+        n = (unsigned long)width * (unsigned long)height;
+        if (jp->mode == JPEG_RGB16) {
+            if (n > (unsigned long)-1 / 2ul) {
+                jp->err = 2;
+                return 0;
+            }
+            p->pix16 = (unsigned short *)pic_block_alloc(n * 2ul);
+            if (p->pix16 == NULL) {
+                jp->err = 2;
+                return 0;
+            }
+        } else {
+            if (n > (unsigned long)-1 / (unsigned long)sizeof(GrColor)) {
+                jp->err = 2;
+                return 0;
+            }
+            p->px = (GrColor *)pic_block_alloc(n * (unsigned long)sizeof(GrColor));
+            if (p->px == NULL) {
+                jp->err = 2;
+                return 0;
+            }
+            if (jp->mode == JPEG_PALETTE && !reserve_cells()) {
+                jp->err = 5;
+                return 0;
+            }
+        }
+    }
+    at = (unsigned long)y * (unsigned long)width;
+    for (x = 0; x < width; x++) {
+        r = rgba[(unsigned long)x * 4ul];
+        g = rgba[(unsigned long)x * 4ul + 1ul];
+        b = rgba[(unsigned long)x * 4ul + 2ul];
+        if (jp->mode == JPEG_RGB16) {
+            p->pix16[at + (unsigned long)x] =
+                (unsigned short)GrAllocColorID(r, g, b);
+        } else if (jp->mode == JPEG_PALETTE) {
+            if (!map_one(p, r, g, b, &c)) {
+                jp->err = 2;
+                return 0;
+            }
+            p->px[at + (unsigned long)x] = c;
+        } else {
+            p->px[at + (unsigned long)x] = GrAllocColorID(r, g, b);
+        }
+    }
+    return 1;
+}
+
+/* JPEG keeps YCbCr planes only long enough to pack the screen buffer.
+ * There is no RGBA raster and no white composite. */
+static int
+load_jpeg_screen(const char *logical, unsigned char *raw, size_t got,
+                 const PicInfo *info, int mode, Picture **out)
+{
+    void *session;
+    Picture *p;
+    JpegPack pack;
+    unsigned long started, planes;
+    int dw, dh, dec;
+
+    session = NULL;
+    planes = 0;
+    dw = 0;
+    dh = 0;
+    *out = NULL;
+    started = plat_msec();
+    dec = pic_jpeg_decode(raw, (long)got, &dw, &dh, &planes, &session);
+    plat_log_step(started,
+                  "picture decode %s: result=%d width=%d height=%d storage=%s bytes=%lu error=%s",
+                  logical, dec, dw, dh, dec == 0 ? "planes" : "none",
+                  dec == 0 ? planes : 0ul,
+                  pic_fail_text()[0] != '\0'
+                    ? pic_fail_text() : (dec == -2 ? "not enough memory" : "none"));
+    started = plat_msec();
+    pic_block_free(raw);
+    log_picture_stage(logical, "source release", started, 0, 0,
+                      (unsigned long)got);
+    started = plat_msec();
+    log_picture_stage(logical, "composite", started, 0, 0, 0);
+    if (dec != 0) {
+        pic_jpeg_close(session);
+        return (dec == -2) ? 2 : 3;
+    }
+    p = (Picture *)calloc(1, sizeof(*p));
+    if (p == NULL) {
+        pic_jpeg_close(session);
+        return 2;
+    }
+    strncpy(p->path, logical, sizeof(p->path) - 1);
+    p->path[sizeof(p->path) - 1] = '\0';
+    p->info = *info;
+    if (p->info.width == 0) {
+        p->info.width = (unsigned long)dw;
+        p->info.height = (unsigned long)dh;
+    }
+    p->w = dw;
+    p->h = dh;
+    p->zoom = PIC_ZOOM_FULL;
+    p->palette = (mode == JPEG_PALETTE) ? 1 : 0;
+    pack.p = p;
+    pack.mode = mode;
+    pack.err = 0;
+    started = plat_msec();
+    dec = pic_jpeg_emit(session, jpeg_pack_row, &pack);
+    pic_jpeg_close(session);
+    if (dec != 0 && pack.err == 0) {
+        pack.err = 2;
+    }
+    log_pixel_map(p, dec == 0 ? 0 : pack.err, started);
+    if (dec != 0) {
+        picture_free(p, 1);
+        return pack.err;
+    }
+    g_pic_serial++;
+    if (g_pic_serial == 0) {
+        g_pic_serial = 1;
+    }
+    p->serial = g_pic_serial;
+    *out = p;
+    return 0;
 }
 
 /* Read and map. 0 ok. 1 missing, 2 memory, 3 not a picture, 4 sandbox,
@@ -522,7 +736,7 @@ load_picture(const char *logical, Picture **out)
     FILE *fp;
     unsigned char *raw, *rgba, *mono;
     Picture *p;
-    int e, fmt, dw, dh, dec, map, read_error, close_result, close_error;
+    int e, fmt, dw, dh, dec, map, read_error, close_result, close_error, jmode;
     size_t got;
     PicInfo info;
     unsigned long started;
@@ -596,6 +810,10 @@ load_picture(const char *logical, Picture **out)
         pic_block_free(raw);
         pic_fail_set("The file could not be read.");
         return 3;
+    }
+    jmode = jpeg_screen_mode();
+    if (fmt == PIC_FMT_JPG && jmode >= 0) {
+        return load_jpeg_screen(logical, raw, got, &info, jmode, out);
     }
     rgba = NULL;
     mono = NULL;
@@ -1005,6 +1223,9 @@ picture_pixel(const Picture *p, int x, int y)
     if (p->mono != NULL) {
         return p->mono_colors[(p->mono[i >> 3] >> (7ul - (i & 7ul))) & 1u];
     }
+    if (p->pix16 != NULL) {
+        return (GrColor)p->pix16[i];
+    }
     return p->px[i];
 }
 
@@ -1013,13 +1234,13 @@ picture_draw(UiWindow *w)
 {
     Picture *p;
     GrColor *row;
+    unsigned short *src16;
     int cx, cy, cw, ch;
     int dw, dh, vw, vh, vx, vy;
     int x0, y0, x1, y1, y, x, sx, sy, dx, dy, ox, oy;
 
     p = (Picture *)w->model;
-    if (p == NULL || (p->px == NULL && p->mono == NULL)
-        || p->w <= 0 || p->h <= 0) {
+    if (p == NULL || !picture_has_pixels(p) || p->w <= 0 || p->h <= 0) {
         return;
     }
     shown_size(p, &vw, &vh);
@@ -1060,12 +1281,29 @@ picture_draw(UiWindow *w)
             oy = (ch - dh) / 2;
         }
     }
-    if (p->mono == NULL && p->rot == 0 && dw == p->w && dh == p->h) {
+    if (p->pix16 == NULL && p->mono == NULL && p->rot == 0
+        && dw == p->w && dh == p->h) {
         for (y = y0; y < y1; y++) {
             dx = cx + ox + (x0 - w->scroll_x);
             dy = cy + oy + (y - w->scroll_y);
             GrPutScanline(dx, dx + (x1 - x0) - 1, dy,
                           p->px + (long)y * p->w + x0, GrWRITE);
+        }
+        return;
+    }
+    if (p->pix16 != NULL && p->rot == 0 && dw == p->w && dh == p->h) {
+        row = row_buf(x1 - x0);
+        if (row == NULL) {
+            return;
+        }
+        for (y = y0; y < y1; y++) {
+            src16 = p->pix16 + (long)y * p->w + x0;
+            for (x = x0; x < x1; x++) {
+                row[x - x0] = src16[x - x0];
+            }
+            dx = cx + ox + (x0 - w->scroll_x);
+            dy = cy + oy + (y - w->scroll_y);
+            GrPutScanline(dx, dx + (x1 - x0) - 1, dy, row, GrWRITE);
         }
         return;
     }
@@ -1755,7 +1993,7 @@ picture_rotate(int clockwise)
 
     w = NULL;
     p = front_picture(&w);
-    if (p == NULL || w == NULL || (p->px == NULL && p->mono == NULL)
+    if (p == NULL || w == NULL || !picture_has_pixels(p)
         || p->w < 1 || p->h < 1) {
         plat_beep();
         return;

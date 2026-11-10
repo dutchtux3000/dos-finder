@@ -2,8 +2,8 @@
 #define PICLOAD_H
 
 /* Formats pic_decode accepts. Names are matched in picfmt.h.
- * This header stays C89. picload.c is the only file that includes
- * stb_image.h, and it is compiled as gnu11. Native codecs are
+ * This header stays C89. picload.c and pic_jpeg.c include
+ * stb_image.h and are compiled as gnu11. Native codecs are
  * separate files. */
 #include "picture/picext.h"
 
@@ -42,5 +42,18 @@ void pic_over_white(unsigned char *rgba, int w, int h);
  * -1 allocation/size failure. Free *bits with pic_block_free. */
 int pic_pack_mono(const unsigned char *rgba, int w, int h,
                   unsigned char **bits);
+
+/* JPEG without a full RGBA raster. pic_jpeg_decode leaves YCbCr planes
+ * in *session and releases the progressive coefficient image. *planes
+ * is that YCbCr byte count and may be NULL. pic_jpeg_emit calls row
+ * once per scanline with width*4 opaque RGBA, then releases the planes.
+ * Close the session after emit, and also when emit is not called.
+ * Same 0, -1, and -2 results as pic_decode. */
+typedef int (*PicJpegRow)(void *user, int y, int width, int height,
+                          const unsigned char *rgba);
+int pic_jpeg_decode(const unsigned char *data, long n,
+                    int *w, int *h, unsigned long *planes, void **session);
+int pic_jpeg_emit(void *session, PicJpegRow row, void *user);
+void pic_jpeg_close(void *session);
 
 #endif
