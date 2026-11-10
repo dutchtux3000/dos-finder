@@ -14,10 +14,10 @@ DOS Finder is a 32-bit DPMI DOS graphical file manager whose chrome matches clas
 6. [DESIGN.md](DESIGN.md) — full technical design (implementation contract).
 7. [BUILD-PLAN.md](BUILD-PLAN.md) — 15 PRs mapped onto Steps 1–4.
 8. [TOOLCHAIN.md](TOOLCHAIN.md) — pins, bootstrap, DOSBox mounts.
-9. [UI-SPEC.md](UI-SPEC.md) — pixel metrics, chrome, menus, drag-and-drop.
+9. [UI-SPEC.md](UI-SPEC.md) — shared pixels, widgets, and window chrome. Application windows are [ui/](ui/).
 10. Step specs: [specs/01-bootstrap.md](specs/01-bootstrap.md) → [02-ui-library.md](specs/02-ui-library.md) → [03-file-management.md](specs/03-file-management.md) → [04-file-viewer-editor.md](specs/04-file-viewer-editor.md). Post-v1: [specs/05-live-desktop.md](specs/05-live-desktop.md).
 
-If a later doc disagrees with [DESIGN.md](DESIGN.md), **DESIGN.md wins**.
+If a later doc disagrees with [DESIGN.md](DESIGN.md) about product behavior, **DESIGN.md wins**. For a pixel or a widget, `src/ui/ui_metrics.h` and [UI-SPEC.md](UI-SPEC.md) win over a duplicated table in DESIGN.md. An application window’s layout is the matching file in [ui/](ui/).
 
 ## File map
 
@@ -29,7 +29,12 @@ If a later doc disagrees with [DESIGN.md](DESIGN.md), **DESIGN.md wins**.
 | [DECISIONS.md](DECISIONS.md) | Locked architectural choices + remaining taste questions. |
 | [BUILD-PLAN.md](BUILD-PLAN.md) | Sequential work items (PR1–PR13). |
 | [TOOLCHAIN.md](TOOLCHAIN.md) | Pins, makedefs flags, Makefile target names. |
-| [UI-SPEC.md](UI-SPEC.md) | Chrome/metrics extracted from the PNGs. |
+| [UI-SPEC.md](UI-SPEC.md) | Shared chrome, metrics, and widgets. An agent reads this before drawing. |
+| [ui/settings.md](ui/settings.md) | Settings window. |
+| [ui/calculator.md](ui/calculator.md) | Calculator window. |
+| [ui/search.md](ui/search.md) | Search window. |
+| [ui/about.md](ui/about.md) | About and License windows. |
+| [ui/info.md](ui/info.md) | Info window. |
 | [specs/01-bootstrap.md](specs/01-bootstrap.md) | Step 1 bootstrap MGRX and DJGPP. |
 | [specs/02-ui-library.md](specs/02-ui-library.md) | Step 2 `finderui` (chrome + dummy window). |
 | [specs/03-file-management.md](specs/03-file-management.md) | Step 3 live file manager. |

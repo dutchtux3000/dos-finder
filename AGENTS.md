@@ -2,7 +2,7 @@
 
 32-bit DPMI file manager. Ship `bin/FINDER.EXE` (DJGPP + CWSDPMI). Iterate with `bin/finder-linux` (MGRX X11). `make` is `make linux`.
 
-`README.md` and `docs/README.md` still call the editor unfinished. `src/editor/` is in the build, and `TODO.md` is the post-v1 backlog. When docs and code disagree, follow the code. Among the docs, `docs/DESIGN.md` is the contract. Pixels are `docs/UI-SPEC.md` and `docs/references/ui/`.
+`README.md` and `docs/README.md` still call the editor unfinished. `src/editor/` is in the build, and `TODO.md` is the post-v1 backlog. When docs and code disagree, follow the code. Among the docs, `docs/DESIGN.md` is the contract. Shared pixels and widgets are `docs/UI-SPEC.md` and `docs/references/ui/`. Application windows are `docs/ui/`.
 
 ## Commands
 

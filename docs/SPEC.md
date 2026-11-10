@@ -41,7 +41,7 @@ The user wants a graphical file manager that **runs in 32-bit DPMI DOS** and **l
 
 ## Visual spec
 
-Authoritative pictures: [references/ui/](references/ui/). Chrome/metrics: [UI-SPEC.md](UI-SPEC.md). File menu **chrome** matches `Menu.png`; **items** follow Key Decision 22 (DOS extras at the bottom; some Mac rows omitted).
+Authoritative pictures: [references/ui/](references/ui/). Shared chrome and widgets: [UI-SPEC.md](UI-SPEC.md). Application windows: [ui/](ui/). File menu **chrome** matches `Menu.png`; **items** follow Key Decision 22 (DOS extras at the bottom; some Mac rows omitted).
 
 ## User-facing behavior
 

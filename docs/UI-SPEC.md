@@ -1,170 +1,280 @@
-# UI specification — DOS Finder
+# UI specification — finderui
 
-Authoritative pictures: [references/ui/](references/ui/). Pixel tokens, patterns, and widget behavior come from [DESIGN.md](DESIGN.md) § finderui. If a PNG and this file disagree by ≤2 px, prefer the table below. Dialogs are **centered** on 640×480 (not necessarily the PNG’s absolute x/y).
+This is the contract for drawing DOS Finder. Read it before adding a window, a control, or a menu row. Pixel tokens live in `src/ui/ui_metrics.h`. Drawing lives in `src/ui/`. Product behavior (what a command does to a file) lives in [DESIGN.md](DESIGN.md). A finished application window lives in [ui/](ui/).
 
-Toolkit: custom **`finderui`** on MGRX primitives. **Do not use GrGUI.** Paint only `GrBlack()`, `GrWhite()`, and 2-color `GrBitmap` patterns. Font v1: `GrFont_PC8x14` (`PC8x8` allowed in tight strips). Default video is 640×480; optional VESA 800×600 / 1024×768. Dialogs stay centered on the live `GrScreenX()` × `GrScreenY()`.
+When a number in this file and `ui_metrics.h` disagree, the header wins. When a PNG in [references/ui/](references/ui/) and this file disagree by 2 px or less, this file wins. Dialogs are centered on the live screen. They do not keep the PNG’s absolute x and y.
 
-## Visual spec files
+## How to build a screen
 
-| PNG | Chrome to match |
-| --- | --- |
-| `Desktop.png` | Dithered desktop, menu bar, right-column icons, Trash at bottom |
-| `Files Window.png` | Folder chrome, info strip, icon grid, scrollbars, grow box, zoom box |
-| `Multiple Files Window.png` | Overlap; active striped title vs inactive white title |
-| `Menu.png` | Pulldown border, 2 px shadow, inverted title, dotted disabled Print |
-| `About Dialog.png` | Historical reference only. Shipping About is a single column (icon, bold version, credits, MGRX, mode, physical memory and memory used by the program). No Apple marks. |
-| `Alert Dialog.png` | Double-line frame, left icon, default OK ring |
-| `Confirm Dialog.png` | Cancel left, default right; selected-icon invert |
-| `Open Dialog.png` | SFGetFile layout (v1 dir control is a parent-walk **button**, accepted delta) |
-| `Save dialog.png` | Same navigator + “Save this document as:” field |
-| `Text Editor Or Viewer.png` | Document window; File+Edit while editor is frontmost |
-| `file and folder info.png` | Info window chrome and field rows. Omit Version and the comment box |
-| `Scrollbar-display.png` | Idle scrollbar = white track; active = 50% dither + white thumb with black border |
+1. Pick a window kind from the table below. Call `ui_window_create`. A dialog starts without a grow box or a zoom box. Set `has_grow` and `has_zoom` only when the window must resize.
+2. Paint inside `ui_window_content_rect`. Use the primitives in this file. Do not draw a second frame, a second title bar, or a control the toolkit does not already have.
+3. One control owns the keys. `capture_key` runs before menu shortcuts. Tab walks that window’s chain and wraps. The window opens with the ring on its default button when it has one.
+4. A second open of the same window raises the existing one. Remember-open-windows stores folders, documents, and pictures. It skips `UI_WK_DIALOG`.
+5. Register policy through `UiHandlers` after `ui_init`. `src/ui/` does not call Finder, the editor, or a viewer.
+6. Copy an existing layout in [ui/](ui/) when the new screen is the same kind of tool. Change metrics in `ui_metrics.h` when the token is shared. A private pad stays in that one file and is named.
 
-**File menu visual delta (Key Decision 22):** screenshot match is **chrome and metrics**, not item-for-item `Menu.png`. v1 keeps Mac order for rows we ship (New Folder, New text file, Open, Print disabled, Close, Get Info, Duplicate, Rename…) and **appends** Copy To…, Move To…, Delete…. Extract sits under Open. It is disabled unless a `.ZIP` file is selected in the front folder or on the desktop. When it runs, it creates a folder named from that zip without `.ZIP` and writes every entry into it. Before writing, if destination filename or path limits require renaming, Confirm explains that the names will be changed and asks whether to continue (Cancel / Extract). Cancel writes nothing. Extract uses unique shortened names, retains extensions where possible, and preserves the folder hierarchy. Dragging selected entries out of a ZIP uses the same warning once for the whole selection before any files are copied; Cancel writes none of the dropped items. Names that fit remain unchanged and do not prompt. On a writable disk the folder is beside the zip. On a CD-ROM, or when that folder cannot be written, Extract asks for a folder with the choose-folder picker before it writes. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again. The zip file stays. Compress sits under Extract. It is enabled when a file or folder is selected. It writes one zip named from the first selected item's full stem plus `.ZIP` (8.3 when LFN is unavailable). On a writable disk the zip is beside that item. On a CD-ROM, or when that folder cannot be written, Compress asks for a folder the same way. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again. A file is stored under its name. A folder is stored under its name with its contents. The sources stay. If that zip already exists, Confirm asks Merge, Cancel, or Replace. Eject is omitted from the Special menu. Get Privileges / Page Setup / Print Catalog are **omitted**. Get Info opens a modeless Info window. Rename is a DOS extra (prompt with a scrolling name field; one item; 8.3 without LFN). **New Folder** uses that same prompt before `mkdir`, prefilled with `NEWFOLDR` (Cancel or an empty name creates nothing; an existing name Alerts). **New text file** opens the text editor on an empty untitled document (no shortcut; Ctrl+N stays New Folder). **Quit** is on the Apple menu under About (separator above); Confirm before exit.
+Toolkit: custom finderui on MGRX. Do not use GrGUI. Paint with `GrBlack()`, `GrWhite()`, `icons_ega` for a swatch, and an 8 px `GrBitmap` pattern. Opaque icon pixels are the 16 EGA colors. Alpha below 128 is transparent. Default video is 640×480. Optional modes are 800×600 and 1024×768. `INSTALL.EXE` always opens 640×480.
 
-**Edit menu (folder or desktop):** Cut (Ctrl+X), Copy (Ctrl+C), and Paste (Ctrl+V) apply to the selected files and folders. Copy remembers them. Cut remembers them, and the next Paste moves them, then the cut is spent. Paste goes into the front folder, or into the Desktop folder when the desktop is front. Paste into the folder that already holds those items duplicates them (`NAME.001`). A disk cannot be cut or copied. Nothing selected, or Paste with an empty file list, beeps. Pasting a folder into itself, or into a folder inside it, is refused. This list is separate from the editor text clipboard.
+## Do not invent
 
-**View menu (v1, user decision 2026-08-28):** by Icon (default, checked in icon view), by Name, by Size, by Kind, by Date. The last four switch the **frontmost folder window** to list view and set that column. From icon view the column starts ascending. Choosing the same column again in list view reverses it. by Icon only changes the view. Desktop frontmost: by Icon checked; list items disabled. Refresh sits under those rows. F5 and Ctrl+R reload the front folder window (any path) or, when the desktop is front, the desktop. Names that are still there stay selected. The row is disabled when Info, Settings, or the license window is front. No screenshot for list view — homage spec in this file.
+- A new ink, font, corner radius, button height, or scrollbar width.
+- A push button that is square, or a pulldown that is rounded. `ui_draw_button` uses `UI_ROUND_R`. `ui_draw_popup` uses square corners, including the pressed face and the default ring.
+- A checkbox, group, or slider drawn a different size. The recipes below are the sizes Settings and Info already share.
+- A modal that is not Alert, Confirm, Prompt, or Progress. A tool window is modeless.
+- Apple marks, ROM fonts, or `ICN#` art. The menu glyph is `gfx/glyphs/df.png`.
+- Direct calls from `src/ui/` into `src/app/`, `src/editor/`, or `src/picture/`.
 
-**Menu glyph:** original **12×12 “DF” monogram** in `gfx/glyphs/df.png`, not a fruit. A shortcut is the text `Ctrl+` and the letter, as in `Ctrl+A`, with 12 px of clear space to the right of that letter. A function-key shortcut is the key name, as in `F2` or `F5`, right-aligned the same way. The menu check (`check.png`) is a square that fits in the left of a 16 px row. Every item label starts after that square, so a check does not shift the text. A pulldown button draws `gfx/glyphs/down.png` on the right. Edit a PNG and rebuild.
+`FINDER_INSTALL` still compiles the shared toolkit. That build keeps disk, alert, info, and error icons only.
 
-Pulldown controls (the file directory and screen selectors) have square
-corners, including their pressed faces and focus rings. Push buttons
-have rounded corners.
+## Application windows
 
-## Pixel metrics (`ui_metrics.h`)
+| Window | File | Kind | Outer size |
+| --- | --- | --- | --- |
+| Settings | [ui/settings.md](ui/settings.md) | `UI_WK_DIALOG` | `UI_SETTINGS_W` × `UI_SETTINGS_H` (448×380) |
+| Calculator | [ui/calculator.md](ui/calculator.md) | `UI_WK_DIALOG` | 146×229, from the keypad constants |
+| Search | [ui/search.md](ui/search.md) | `UI_WK_DIALOG` | 600×420, minimum 360×220, grow and zoom |
+| About, License | [ui/about.md](ui/about.md) | dialog, then `UI_WK_TEXT` | 460×244 (232 without the CPU line); license 560×320 |
+| Info | [ui/info.md](ui/info.md) | `UI_WK_DIALOG` | 400×276, or 400×354 with the Image group |
 
-Logical pixels at 640×480.
+These windows are also modeless dialogs and follow the same primitives. They do not have a layout file yet. Match the source, then the notes in `AGENTS.md`.
 
-| Token | Px | Notes |
+| Window | Source | Chrome |
 | --- | --- | --- |
-| `UI_SCREEN_W` / `UI_SCREEN_H` | `GrScreenX()` / `GrScreenY()` | actual mode (default request 640×480) |
-| `UI_MENUBAR_H` | 20 | white; 1 px black rule inside the 20 |
-| `UI_MENU_PAD_X` | 8 | |
-| `UI_TITLEBAR_H` | 19 | |
-| `UI_CLOSEBOX` | 11 | 8 px from inner left, 3 px from title top |
-| `UI_CLOSEBOX_INSET` | 8 | 1 px gap, 6 px stripe, 1 px gap |
-| `UI_ZOOMBOX` | 11 | same size as close box; 8 px from inner right, 3 px from title top |
-| `UI_ZOOMBOX_INSET` | 8 | |
-| `UI_ZOOMBOX_INNER_W` / `_H` | 7 / 7 | inner rect shares the outer top-left; bottom sits on a pinstripe |
-| `UI_ZOOM_MARGIN` | 2 | inset around a maximized window (below the menu bar) |
-| `UI_INFOSTRIP_H` | 20 | counts in `PC6x8`, then a double rule (black, 1 px white, black) |
-| `UI_SCROLL_W` | 16 | |
-| `UI_GROWBOX` | 16 | overlaps both bars, bottom-right |
-| `UI_ARROW` | 16 | scrollbar arrow button |
-| `UI_FRAME` | 1 | black outer frame |
-| `UI_WINDOW_MIN_W` / `_H` | 128 / 80 | |
-| `UI_ICON` | 32 | 32×32 1-bit + mask |
-| `UI_ICON_LABEL_H` | 24 | |
-| `UI_ICON_GRID_W` / `_H` | 80 / 64 | folder icon cells |
-| `UI_DESK_RIGHT` / `UI_DESK_GAP` | 24 / 8 | inset so two-line labels stay on-screen |
-| `UI_SHADOW` | 2 | drop shadow offset |
-| `UI_DIALOG_FRAME` | 5 | 1 px black outer line, 2 px white gap, 2 px black inner line |
-| `UI_BTN_H` / `UI_BTN_W` | 20 / 62 | |
-| `UI_DEFAULT_RING` | 4 | 3 px rounded default-button ring + 1 px white gap |
-| `UI_MENU_ITEM_H` / `UI_MENU_SEP_H` | 16 / 6 | |
+| Text editor | `src/editor/editor.c` | `UI_WK_DOCUMENT`, 440×280, close, zoom, both scrollbars |
+| Picture | `src/picture/picture.c` | `UI_WK_PICTURE`, same chrome as a document |
+| Sound | `src/sound/sound.c` | `UI_WK_DIALOG`, 320 px wide, close, no grow or zoom |
+| CD player | `src/cd/cdplay.c` | its own dialog, close, no grow or zoom |
+| Installer | `src/install/install.c` | one dialog, 640×480 only |
+
+The UI gallery (`src/uitest/gallery.c`) draws a sample Controls window. That sheet is not a shared widget API. A new product control uses the primitives here.
+
+## Reference pictures
+
+| PNG | What to match |
+| --- | --- |
+| `Desktop.png` | Dithered desktop, menu bar, right-column icons, Trash at the bottom |
+| `Files Window.png` | Folder chrome, info strip, icon grid, scrollbars, grow box, zoom box |
+| `Multiple Files Window.png` | Overlap. Active title is pinstriped. Inactive title is white |
+| `Menu.png` | Pulldown border, 2 px shadow, inverted title, dotted disabled row |
+| `Alert Dialog.png` | Double-line frame, icon on the left, default OK ring |
+| `Confirm Dialog.png` | Cancel on the left, default on the right, selected-icon invert |
+| `Open Dialog.png` | File list. The directory control is a parent-walk button |
+| `Save dialog.png` | Same navigator, plus the name field |
+| `Scrollbar-display.png` | Idle track is white. Active track is 50% dither. Thumb is white with a black border |
+| `Text Editor Or Viewer.png` | Document window |
+| `file and folder info.png` | Info rows. Version and the comment box are omitted |
+| `About Dialog.png` | Historical only. Shipping About is [ui/about.md](ui/about.md) |
+| `Folder structure.png` | Ancestor rows of the directory button |
+
+Menu item lists are not copied from `Menu.png`. The bars are built in `src/app/menus.c`. Enablement is `src/app/menu_state.c`. What each command does is [DESIGN.md](DESIGN.md).
+
+## Tokens
+
+Logical pixels. `UI_SCREEN_W` and `UI_SCREEN_H` are `GrScreenX()` and `GrScreenY()`.
+
+| Token | Px | Use |
+| --- | --- | --- |
+| `UI_MENUBAR_H` | 20 | White bar. The 1 px rule is inside the 20 |
+| `UI_MENU_PAD_X` | 8 | Gap before the first title |
+| `UI_MENU_HILITE_PAD` | 4 | Title pill hangs this far past the glyphs. The pulldown shares that left edge |
+| `UI_MENU_TITLE_GAP` | 12 | Gap between titles |
+| `UI_MENU_ITEM_H` / `UI_MENU_SEP_H` | 16 / 6 | Row and separator |
 | `UI_MENU_MIN_W` | 160 | |
-| `UI_DIALOG_W` | 420 | Alert/Confirm |
-| `UI_DIALOG_H_ALERT` / `_CONFIRM` | 140 / 140 | |
-| `UI_DIALOG_H_PROMPT` | 160 | Rename (name field) |
+| `UI_TITLEBAR_H` | 19 | |
+| `UI_CLOSEBOX` / `UI_ZOOMBOX` | 11 | 8 px from the inner frame, 3 px from the title top |
+| `UI_CLOSEBOX_INSET` / `UI_ZOOMBOX_INSET` | 8 | 1 px gap, 6 px stripe, 1 px gap |
+| `UI_ZOOMBOX_INNER_W` / `_H` | 7 / 7 | Inner square shares the outer top-left. Its bottom sits on a pinstripe |
+| `UI_ZOOM_MARGIN` | 2 | Inset of a zoomed window, below the menu bar |
+| `UI_FRAME` | 1 | Outer black frame |
+| `UI_INFOSTRIP_H` | 20 | Counts, then black / white / black |
+| `UI_SCROLL_W` / `UI_ARROW` / `UI_GROWBOX` | 16 | |
+| `UI_SCROLL_ARROW_DELAY` / `_REPEAT` | 250 / 50 | First repeat, then the repeat, in ms |
+| `UI_SCROLL_THUMB_MIN` | 16 | |
+| `UI_WINDOW_MIN_W` / `_H` | 128 / 80 | Default minimum from `ui_window_create` |
+| `UI_SHADOW` | 2 | Drop shadow |
+| `UI_ICON` | 32 | |
+| `UI_ICON_LABEL_GAP` | 4 | Under the bitmap |
+| `UI_ICON_LABEL_PAD_X` / `_Y` | 4 / 2 | Inside the caption plate |
+| `UI_ICON_LABEL_H` | 24 | |
+| `UI_ICON_GRID_W` / `_H` | 80 / 64 | Folder icon cell |
+| `UI_DESK_RIGHT` / `UI_DESK_GAP` | 24 / 8 | Desktop column inset and gap |
+| `UI_DIALOG_FRAME` | 5 | 1 px black, 2 px white, 2 px black |
+| `UI_DIALOG_W` | 420 | Alert and Confirm |
+| `UI_DIALOG_H_ALERT` / `_CONFIRM` / `_PROMPT` | 140 / 140 / 160 | |
 | `UI_DIALOG_ICON` | 32 | |
 | `UI_DIALOG_ICON_X` / `TEXT_X` / `TEXT_Y` | 20 / 64 / 24 | |
 | `UI_DIALOG_BTN_Y_OFF` / `BTN_GAP` | 28 / 16 | |
-| `UI_ROUND_R` | 4 | button corner radius |
-| `UI_PROGRESS_W` / `_H` / `BAR_H` / `BAR_X` | 360 / 120 / 12 / 16 | |
-| `UI_BOOT_W` / `_H` / `BAR_X` | 360 / 108 / 24 | startup splash panel |
-| `UI_ABOUT_W` / `_H` | 460 / 244 | single-column About; 232 when the CPU line is omitted |
-| `UI_LICENSE_W` / `_H` | 560 / 320 | license text window |
-| `UI_PICKER_W` / `_H` | 420 / 280 | Save is +40 for the name field |
+| `UI_BTN_H` / `UI_BTN_W` | 20 / 62 | |
+| `UI_DEFAULT_RING` | 4 | 3 px ring plus 1 px white gap |
+| `UI_ROUND_R` | 4 | Push-button corner radius |
+| `UI_FIELD_H` | 16 | One-line field in a dialog |
+| `UI_PROGRESS_W` / `_H` / `BAR_H` / `BAR_X` | 360 / 100 / 12 / 16 | `UI_PROGRESS_H` is the token. Copy and Move grow by one line |
+| `UI_BOOT_W` / `_H` / `BAR_X` | 360 / 108 / 24 | |
+| `UI_PICKER_W` / `_H` | 420 / 280 | Save is taller by the name field |
 | `UI_PICKER_LIST_H` | 16 | |
-| `UI_PICKER_DIRBTN_W` / `_H` | 160 / 20 | parent-walk button |
-| `UI_PICKER_BTN_W` | 80 | Drive / Open / Save / Select / Cancel |
-| `UI_FIELD_H` | 16 | |
-| `UI_SCROLL_THUMB_MIN` | 16 | |
-| `UI_LIST_ROW_H` / `UI_LIST_HEADER_H` | 16 / 16 | list view |
-| `UI_LIST_ICON` | 16 | Name-column icon |
-| `UI_LIST_COL_NAME` / `_SIZE` / `_KIND` / `_DATE` | 200 / 72 / 88 / 72 | Date `MM/DD/YYYY` |
-| `UI_LIST_ROW_H` / `UI_LIST_HEADER_H` | 16 / 16 | list view |
-| `UI_LIST_ICON` | 16 | Name-column icon |
-| `UI_LIST_COL_NAME` / `_SIZE` / `_KIND` / `_DATE` | 200 / 72 / 88 / 72 | Date `MM/DD/YYYY` |
+| `UI_PICKER_DIRBTN_W` / `_H` | 160 / 20 | |
+| `UI_PICKER_BTN_W` | 80 | |
+| `UI_LIST_ROW_H` / `UI_LIST_HEADER_H` | 16 / 16 | |
+| `UI_LIST_ICON` | 16 | |
+| `UI_LIST_COL_NAME` / `_SIZE` / `_KIND` / `_DATE` | 200 / 72 / 88 / 72 | Date is `MM/DD/YYYY` |
+| `UI_DESK_PATTERNS` | 10 | |
 
-Document window default: **440×280** outer (content 422 px = 52 columns of PC8x14).
+Document and picture windows open at 440×280. A folder window opens at 400×280. At most 16 windows, and at most 8 of those are folders. The next one alerts “Too many windows to open.” and is refused. Info has its own pool of 8, with the same alert.
 
-## Patterns (`GrBitmap`, always 8 px wide)
+## Ink, type, and pattern
 
-| Name | Bits | Use |
+Paint black and white for chrome. A desktop color is one of the 16 EGA indexes through `icons_ega`. Ink on that desktop is black, or white when the background is black.
+
+| Face | Where |
+| --- | --- |
+| `GrFont_PC8x14` | `ui_text`. Menus, titles, buttons, dialogs, fields |
+| `GrFont_PC8x8` | Tight captions: list headers, picker drive line, About’s lower lines, a slider’s end labels |
+| `GrFont_PC6x8` | Icon captions, list rows, the folder info strip. Cell is 6 px wide and 8 px tall |
+
+| Pattern | Bits | Where |
 | --- | --- | --- |
-| Desktop | 8×8; default `AA`, `55` | desktop, aligned to screen (0,0). Settings chooses one of ten patterns (the last two are diagonal lines in each direction) and one EGA background (default white). Ink is black, or white when the background is black. |
-| Title stripes | six 1 px lines | **active** title only. 3 px white under the top frame, then a black line every other row. Lines stop for the title and for a 1 px gap around the close and zoom boxes. A 6 px piece of each line sits between the frame and each box. Window-aligned, not a screen fill. |
-| Scroll track | `AA`, `55` 50% dither | active (scrollable) page region; idle track is white |
-| Disabled text | stamp black, AND 50% white | dotted Print in `Menu.png` |
+| Desktop | 8×8, default `AA` / `55`, ten choices | Screen-aligned. Settings picks the pattern and the EGA background |
+| Title stripes | Six 1 px lines | Active title only. Not an 8 px bitmap fill. See Windows |
+| Scroll track | `AA` / `55` | Active track. An idle track is white |
+| Disabled text | `ui_draw_disabled_text` | Black glyphs, then white on every other pixel |
 
-## Menu bar + pulldowns
+Selection of a 16-color icon remaps each opaque pixel to its EGA complement. Transparent pixels stay transparent. The caption becomes a black plate with white text.
 
-- Always 640×20 at (0,0). Left glyph, then File, Edit, View, Window, and Special. A document in front uses File, Edit, and Window. Window lists every open window, front of the stack first. Maximize is the first row, then a separator. It is enabled when the front window has a zoom box, the same moment the title bar can zoom it. Choosing it fills the screen the way that box does. When that window is already zoomed the row reads Restore, and choosing it returns the window to its previous size. Choosing a window row brings that window forward. The front window is checked. With the desktop front, no row is checked. No windows open shows one disabled row, Empty.
-- Clock on the right. Default is the local 24-hour time (`HH:MM`). A click switches to the date (`DD-MM-YYYY`); another click switches back to the time. That choice is not saved. **Show seconds** in Finder Settings appends `:SS` while the time is showing.
-- Open: invert title (black pill, white text); white panel directly under that pill (left edges aligned), 1 px border, 2 px black shadow drawn first.
-- Disabled: dotted/gray. Highlight: invert row. Ctrl+letter works while open and then closes the menu. Alt opens the Apple menu (index 0) with no row highlighted. Left and Right switch menus and clear the highlight. Up and Down move the inverted row, skipping separators and disabled items. With nothing highlighted, Down selects the first item that can run and Up selects the last. Home and End jump to those ends and stop there. Return runs the highlighted item (close, then the command), the same as releasing the mouse on that row. Return with nothing highlighted does nothing. Esc closes. A disabled item from the mouse beeps and does not run.
-- Shortcut: the text `Ctrl+` and the letter (`Ctrl+N`, `Ctrl+O`, `Ctrl+I`, …), drawn in the row color. 12 px of clear space sits to the right of that letter. Delete is the text `Del` with the same right inset. Checkmark: square `gfx/glyphs/check.png`, 2 px inside the left edge of every row. Labels start 2 px after that square on every item, checked or not. The check is a 16-color image baked like the menu-bar icon. A highlighted row inverts each opaque pixel to its EGA complement.
+## Primitives
+
+Shared draws are in `src/ui/ui_draw.c`, `ui_field.c`, and `ui_scroll.c`. Checkbox, group, and slider are the same pixels in Settings and Info. They are not a separate widget type. Copy the recipe. Do not add a third size.
+
+### Push button
+
+`ui_draw_button(x, y, w, h, label, pressed, is_default)`.
+
+- Face is `UI_BTN_H` (20) and usually `UI_BTN_W` (62). A label wider than that grows the width and stays on one line.
+- Corners use `UI_ROUND_R`.
+- Idle is a white face and a black label. Pressed is a black face and a white label. The pointer paints pressed only while it is inside the button.
+- `is_default` draws a 3 px black ring and a 1 px white gap (`UI_DEFAULT_RING`). Leave that ring inside the window.
+- The label is `PC8x14`, centered.
+
+### Popup button
+
+`ui_draw_popup` is the same face with square corners and `gfx/glyphs/down.png` on the right. Four pixels sit between the glyph and the right border, and between the label and the glyph. A pressed face inverts the glyph.
+
+The list covers the button. The click that opens it does not choose a row. A drag onto a later row, or a later click, does. Esc or a click outside closes the list and consumes that click. Up, Down, Home, End, and Return move in the list. Any other key is consumed while it is open.
+
+An open Settings list marks the current row with `gfx/glyphs/check.png`, 2 px inside the left edge. Every label starts after that square. A highlighted row inverts the check. The Open/Save ancestor list keeps folder and volume icons and does not draw the check.
+
+`UiWindow.pop_open` and `pop_dismiss` host the list. `ui_dismiss_popups` closes it. The menu bar, the clock, and a shortcut dismiss it first. Idle mouse moves still reach `event_content` so the loop can wait.
+
+### Text field
+
+`ui_field_draw`, `ui_field_key`, `ui_field_press`, `ui_field_drag` in `src/ui/ui_field.c`.
+
+- White fill, 1 px black border, `PC8x14` cells (8×14).
+- The caret is a 1 px vertical line when the field is focused and the selection is empty. Blink follows Settings → Keyboard → Blink rate. Off leaves the caret visible.
+- The selection inverts only while `focused` is set.
+- Home and End stay in the field. `ui_field_key` returns 0 for Up and Down so the caller can decide.
+- Click, drag, and double-click a word. Ctrl+A, Ctrl+C, Ctrl+X, and Ctrl+V use the text clipboard (`plat_clip`), which is separate from the file clipboard.
+- `UI_FIELD_N` is 256 in Finder and 13 in the installer. A name field scrolls horizontally. It does not widen the window.
+- The I-beam is `ibeam_at` over the field.
+
+### Checkbox
+
+12×12. White fill, 1 px black border. Checked draws both diagonals from `(x+2, y+2)` to `(x+9, y+9)`. The label is `PC8x14`, 8 px to the right of the box in Settings and 6 px in Info. The hit target includes the label.
+
+Info fills the box black and draws the mark in white while the pointer is down inside it. Settings does not.
+
+The focus ring is two nested black boxes, outset by `UI_DEFAULT_RING`. It is square. It is not the rounded button ring.
+
+### Group
+
+One black `GrBox`. The title is `PC8x14`, drawn 7 px above the top edge, with a white gap so the border does not strike the letters. Settings wipes from `x+6` and draws the title at `x+10`. Info uses the same title seat. Do not put a second frame around the page.
+
+### Slider
+
+Track is one horizontal black line, 120 px (`SET_TRACK_W`) in Settings, at `y+10`. The thumb is a white 11×16 box with a black border. `tx = x + value * (track - 11) / last`. End labels are `PC8x8`. Left and Right change the step. Home and End go to the ends. The value text sits to the right of the fast label.
+
+### Icon and caption
+
+`ui_icon_blit` is 32×32. `ui_icon_blit16` is 16×16. `ui_draw_label` centers a `PC6x8` caption under the bitmap at `UI_ICON + UI_ICON_LABEL_GAP`. A name wider than `UI_ICON_GRID_W` wraps on the first space, or hard-cuts at 15 cells and ends with `...`. The plate always has 4 px horizontal and 2 px vertical padding, selected or not, so the desktop dither does not touch the letters.
+
+### List
+
+White body. Header is 16 px, `PC8x8`, with a 1 px rule under it and vertical rules between columns. The active sort column is underlined and has a 5×3 triangle (up is ascending, down is descending). Rows are 16 px, `PC6x8`, with a 16×16 icon in the name column. Paint the header after the rows, and clip the rows to the body, so a scrolled row cannot cover the titles.
+
+A selected row inverts the full row. There is no second focus ring on the row. Clicking a header sorts. The first click on a column sets ascending. The same column toggles direction. Folders stay above files in either direction.
+
+### Scrollbar
+
+`ui_draw_vscroll`. Width 16. Arrow buttons are 16 px. The thumb is `max(UI_SCROLL_THUMB_MIN, track * visible / content)`, white with a 1 px black border. When the content fits, the track is white and there is no thumb. When it does not, the track is the 50% dither.
+
+Page click steps by `visible - 16`. Arrow click steps 16 px, or one picker row. Holding an arrow repeats until that end or the button is released: 250 ms, then every 50 ms. The held arrow is black and its triangle is white. The thumb stays white.
+
+**Show contents while scrolling** (`FINDER.INI` `livescroll`, default on) moves a folder, a picture, a document, the license text, or the Open/Save list with the thumb. Off, the thumb moves and the content jumps on release. Arrow clicks and page clicks still move on that click.
+
+The grow box covers the corner where the two bars meet. A list drawn inside a dialog stops its down arrow `UI_GROWBOX - UI_FRAME` short of the bottom when that window has a grow box.
 
 ## Windows
 
-- Overlapping, not tiling. Front: six pinstripes, close box, zoom box, and a white lozenge around the centered title (truncate with `...` if needed). Back: white title, no stripes, no close box, no zoom box. A click there brings the window forward.
-- Close: press-inside/release-inside. While the pointer is down inside the close box, that 11×11 control is the pressed glyph (a vertical and a horizontal stroke with a 3×3 white center, and a two-pixel diagonal tick in each corner). Dragging outside restores the idle box.
-- Title drag: a 1 px XOR outline of the window frame follows the pointer. The window stays put until the button is released, then it moves once. The outline cannot cross above the menu bar.
-- Grow: the same XOR outline shows the new size. The window changes size once on release. The size is clamped to the window minimum and to the screen. **Show window while dragging** moves and resizes the real window on every step instead. That box starts unchecked.
-- Zoom box (`Files Window.png`, right of the title bar): idle is an 11×11 outer square with a 7×7 inner square sharing the top-left corner. The inner bottom edge is the fourth title pinstripe. Folder and document windows have it; dialogs do not. Press-inside/release-inside toggles: first click sizes the window to fill the screen below the menu bar with a `UI_ZOOM_MARGIN` (2 px) inset on all sides (`x=2`, `y=UI_MENUBAR_H+2`, `w=UI_SCREEN_W-4`, `h=UI_SCREEN_H-UI_MENUBAR_H-4`) and remembers the previous rect; second click restores that rect so the window can be dragged again. Dragging the title bar of a maximized window also restores the previous size and then moves that unmaximized window with the mouse. While the pointer is down inside the zoom box, the inner square is replaced by the same pressed glyph as the close box. Dragging outside restores the idle box.
-- Grow box on top of both scrollbar ends (`Files Window.png`).
-- Thumb: `max(UI_SCROLL_THUMB_MIN, track_len * visible / content)`; white fill with 1 px black border. If content ≤ visible, white track only (no thumb). Active track is 50% dither (`Scrollbar-display.png`). Page-click: `visible - 16`. Arrow: 16 px. Holding an arrow repeats that step until that end of the file or list, or until the button is released (250 ms, then every 50 ms). The held arrow button is filled black and its triangle is white. The Open/Save list uses the same hold, one row at a time. Dragging a scrollbar thumb moves the content with the pointer when **Show contents while scrolling** is checked. That covers a folder, a picture, a document, the license window, and the Open/Save file list. Unchecked, the thumb moves and the content changes once on release.
-- Cap: 16 windows, **8 folders**. 9th folder or 17th window: Alert **“Too many windows to open.”** and refuse.
-- Folder info strip (`Files Window.png`): `N items`, `X in disk`, and `Y available` in `PC6x8`, left, center, and right. When that open folder or drive cannot be written, `gfx/glyphs/folder_lock.png` sits at the left pad, before `N items`. The strip does not invert it. Icons inside that window do not draw a second lock. In a window that can be written, a read-only file or folder draws `gfx/glyphs/icon_lock.png` at the lower right of its icon in icon view. In list view a folder draws `folder_lock.png` and a file draws `icon_lock_16.png`. A selected icon inverts that badge.
+Overlapping. The front window draws six 1 px black pinstripes, the close box, the zoom box, and a white lozenge around the centered title. A long title ends with `...`. A back window has a white title and hides both boxes. A click on a back window brings it forward. A click on the hidden close or zoom rect starts a title drag. It does not close or zoom.
 
-## Desktop icons
+The six lines start 3 px under the top frame, one white pixel apart. They stop for the title and for a 1 px gap around each box. A 6 px piece of each line sits between the frame and each box. The lines are window-aligned. They are not the screen-aligned `FF`/`00` bitmap. The bottom line sits one pixel lower than `Multiple Files Window.png`.
 
-Right column, top to bottom: present volume icons labeled from the disk (`C: (MS-DOS)` when the volume name is MS-DOS; `C:` if unlabeled), then files and folders from the install-dir `DESKTOP` folder, Trash at `y = UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`. Overflow wraps left. Hard disks, floppies (`A:`/`B:`), and CD-ROM drives each have their own 32×32 icon. Original 16-color art (`gfx/icons/`, VGA palette, transparent outside the art). Not Apple ICN#. A read-only file or folder draws `gfx/glyphs/icon_lock.png` at the lower right when the Desktop folder can be written. Drive icons do not draw that badge. A selected icon inverts it.
+Close and zoom are press-inside, release-inside. While the pointer is down inside either box, that 11×11 control is the pressed glyph: a full black border, a center column broken by a 3×3 white gap, and a two-pixel diagonal tick in each interior corner. Dragging outside restores the idle box. Idle close is an empty square. Idle zoom is the 7×7 inner square.
 
-**Selection invert:** each opaque pixel is remapped to its EGA complement, and the label becomes a black lozenge with white text (`Confirm Dialog.png` Saved HD).
+Title drag draws a 1 px XOR outline (`GrXorModeColor(GrWhite())`) and moves the window on release. The outline cannot cross above the menu bar. **Show window while dragging** (`livedrag`, default off) moves and resizes the real window on every step. Grow always resizes the real window. The size is clamped to the window minimum and to the screen. Zoom fills the screen below the menu bar with `UI_ZOOM_MARGIN` on every side and remembers the previous rect. A second click, or a title drag of a zoomed window, restores that rect and then moves it. Window → Maximize and Window → Restore call the same toggle. The row is enabled when the front window has a zoom box.
 
-Drag on empty desktop draws the same 1px marquee as a folder icon view. Icons whose bitmap or caption the box touches become selected. A plain drag replaces the selection. Shift or Ctrl keeps the current selection and the box adds. The anchor becomes the first icon in the box when there was none.
+Folder info strip (`UI_INFOSTRIP_H`): `N items`, `X in disk`, and `Y available` in `PC6x8`, left, center, and right, with an 8 px pad. A read-only folder or drive draws `gfx/glyphs/folder_lock.png` at the left pad, before the count, with 4 px after the glyph. The strip does not invert that glyph. Icons inside that window do not draw a second lock. A read-only file or folder in a window that can be written draws `gfx/glyphs/icon_lock.png` at the lower right of the 32×32 icon. In a list, a folder draws `folder_lock.png` and a file draws `gfx/glyphs/icon_lock_16.png`. A selected icon inverts the badge. A floppy or CD-ROM that has not been listed leaves the center and the right of the strip blank.
 
-## List view (no PNG — System 6 homage)
+Clicks on the title, the boxes, the scrollbars, the grow box, and the info strip are chrome. They do not start a marquee.
 
-Per-window; default **icon view**. White content; header strip with 1 px rule and vertical column rules; active sort column **underlined** plus a 5×3 triangle (up=asc, down=desc). Rows 16 px. Name: 16×16 icon + label. A read-only file or folder draws `gfx/glyphs/icon_lock.png` at the lower right in icon view when the open folder can be written. In list view a folder draws `folder_lock.png` and a file draws `icon_lock_16.png`. A selected icon or row inverts it. Size: files as bytes/`nK`, folders `—`. Kind: `Folder` / `Text` / `Application` / `Picture` / `Document`. Date: `MM/DD/YYYY`. Selected row: full-row invert (no separate focus ring). Click header to sort (first click on a new column → asc and enter list view; click again → toggle dir). Folders stay above files. Name, size, kind, and date sort inside each group, and descending does not move files above folders. Shift-click selects the **range** from the anchor and clears rows outside it. Ctrl-click toggles that row. Ctrl+Shift-click adds the range. The anchor stays on a Shift range and moves on a Ctrl toggle. A column sort keeps the anchor on the same file. **No marquee in list view.** Double-click opens. Drag ≥ 4 px from a selected row uses the same drop rules as icon view. A click on a selected row selects only that row when the pointer is released without moving.
+## Menu bar
 
-## Keyboard icon walking
+The bar is the full screen width and 20 px, at (0, 0). The DF glyph is first. Finder then draws File, Edit, View, Window, and Special. A document draws File, Edit, and Window. A picture draws File, Image, and Window. Calculator draws File, Edit, and Window. The DF menu on those four bars is About DOS Finder, a separator, Search (Alt+F7), Calculator, CD-Player, Settings, a separator, and Quit. The gallery DF menu is About, Boot screen, and Quit. The installer has no DF menu.
 
-Arrows **move the selection** (the inverted icon or list row). Shift+arrows extend (icon view: union in that direction; list view: range). Enter / Ctrl+O opens the primary selected item. Esc **clears selection**. Type-to-select **skipped**. Tab among windows **skipped**. Walk desktop when no folder/document is frontmost; else walk the frontmost folder (grid or list order). Document frontmost → editor keys only. Tab and Ctrl+I share key code 0x09. Get Info runs only when Ctrl is held, so Tab is not a shortcut. First arrow with nothing selected picks the first item in walk order.
+The clock is on the right, only as wide as its text. The default is local 24-hour `HH:MM`. A click switches to `DD-MM-YYYY`. Another click switches back. That choice is not saved. **Show seconds** appends `:SS` while the time is showing. A click while a pulldown is open dismisses the menu and does not toggle. A time change blits that rectangle alone and does not mark the screen dirty.
 
-## Drag-and-drop (Key Decision 21)
+A pulldown opens on click and stays open after release. The same title toggles it. The panel is white, 1 px border, 2 px shadow drawn first. Its left edge lines up with the inverted title pill (`UI_MENU_HILITE_PAD`), not with the word. `UI_TRACK_MENU` is set only while the button is down. Leaving it set after release busy-polls.
 
-1. Press on an **unselected** icon: select it first (deselect others unless Shift or Ctrl). Shift selects the range from the anchor. Ctrl adds the icon. Ctrl on a selected icon turns it off when the pointer is released without a drag.
-2. Move **< 4 px** before release: click (or double-click if within the double-click threshold, default 500 ms).
-3. Empty content + move ≥ 4 px: marquee.
-4. Icon + move ≥ 4 px: `UI_TRACK_DRAG_ICON`, XOR outline ghost.
-5. Drop targets (front to back): Trash, desktop volume, desktop folder, folder icon inside a window, folder-window content, empty desktop (`DESKTOP` folder). Else cancel.
-6. No modifier: **move** same volume letter, **copy** across. Ctrl: force copy. Dragging an entry out of a zip copies it and leaves the entry in the archive. A drag inside that zip still moves. File → Move To… and Edit → Cut then Paste move an entry out. Trash: Confirm then delete.
+Disabled rows are dotted. The highlighted row inverts. A disabled row beeps and does not run. Ctrl+letter runs and closes the menu. Alt opens the DF menu with no row highlighted. Left and Right switch menus and clear the highlight. Up and Down move the highlight, skipping separators and disabled rows. With nothing highlighted, Down selects the first row that can run and Up selects the last. Home and End jump to those ends. Return runs the highlighted row. Return with nothing highlighted does nothing. Esc closes.
 
-## Dialogs
+A shortcut is the text `Ctrl+` and the letter, with 12 px of clear space to the right of the letter. A function key is the key name (`F2`, `F5`). Delete is `Del`, with the same inset. The check is `gfx/glyphs/check.png`, 2 px inside the left edge. Every label starts 2 px after that square, checked or not. A highlighted row inverts each opaque check pixel. Menu labels are at most 31 characters. The gallery sample shortcut is `Ctrl+Q`.
 
-All modal: `UI_DIALOG_FRAME` + shadow, centered. Outside click: beep, no dismiss (Progress Cancel excepted).
+Window lists every open window, front of the stack first. Maximize is the first row, then a separator. When the front window is zoomed the row reads Restore. The front window is checked. The desktop checks nothing. No windows shows one disabled row, Empty. Choosing a row raises that window.
 
-- **Alert** (`Alert Dialog.png`): icon left, message, one default OK, Enter = OK. Information uses `info.png`. An error uses `error.png`. Confirm and Prompt keep the question-mark `alert.png`.
-- **Confirm** (`Confirm Dialog.png`): Cancel left, default right; Esc = Cancel (aborts entire file op). The ring starts on the right button. Tab, Right, and Down move it to the next button. Left, Up, and Shift+Tab move it to the previous button. The row wraps. Return uses the button that has the ring. Three-button and four-button confirms use the same keys, in left-to-right order.
-- **Disk Rename:** Select one floppy or hard-disk desktop icon and use File → Rename or F2. Use the standard Prompt chrome with “Rename this disk (1-11 characters):”, Cancel / Rename, and the current label selected. Limit input to 11 characters, allow internal spaces, and store uppercase. Reject DOS label punctuation and leading/trailing spaces; empty or invalid input stays open. CD-ROM labels are read-only.
-- **Prompt:** Confirm chrome plus a name field, accepting LFN when available on the destination and 8.3 otherwise. The field holds a full component and scrolls horizontally without changing the dialog width. The field starts focused and owns the keys, including the arrows. Tab focuses the field and does not walk the buttons. While the field is focused, Return accepts a valid name on the default button. Clicking a button focuses that button; the arrows then move between the buttons, and Tab returns to the field. Esc = Cancel. An empty or invalid name beeps and stays open.
-- **Progress:** Copy, Move, Delete, and Discovering. The headline is the verb plus “N of the M files” (files and folders counted together). Copy and Move show From and To, with the colons in one column. Delete and Discovering show one “File :” line. Cancel sits on the bar’s row at the right, and the bar stops before it. Discovering leaves the bar empty. While the tree is scanned the headline’s two numbers are the items found so far. Search is the exception: its headline is “Found in N of the M files.” N is the hits found so far and M is the files and folders examined so far. A path that does not fit the text inset (window width minus 24) is cut from the middle, keeping the start of the location and the file name. Pump `GrEventRead` + `GrEventCheck` (no `GrEventWait` timeout).
-- **About:** modeless window (`UI_WK_DIALOG`, 460×244); title “About DOS Finder”; close box; no scrollbars/grow/zoom. The 32×32 DOS Finder icon sits at the top left of the content. To its right, “DOS Finder version 1.0.0” (`FINDER_VERSION`) in normal PC8x14, the same face as the window title, vertically centered on the icon. One column under that, in PC8x8 like the file-window column headers, aligned with the version: “DOS Finder contributors”; a blank line; “Graphics: MGRX (mgrx.fgrim.com)”; the live mode (`800 x 600 8-bit (256 colors)`, no comma); a blank line; “DOS version: 6.22” on DOS or “There is no DOS” on Linux; “CPU:” and the processor; a blank line; “Physical memory available” and “Memory used by DOS Finder”. Memory uses the file-size scale with a space before the unit (`256.00 K`, `1.12 MB`, `46.97 GB`, `1.00 TB`). On DOS the physical line is the installed RAM from BIOS INT 15h AX=E801h (AH=88h when that call fails), taken at startup and kept for the run. The DPMI remaining-physical reading is used only when both calls fail. The program line is how far `sbrk(0)` has moved since then. On Linux the physical line is the host total and the program line is this process’s resident size. The DOS version is the true version (`_get_dos_version(1)`): the high byte is the major version and the low byte is the minor, printed with two minor digits (`5.00`, `7.10`). DOS processor names are 80286, 80386, 80486, and Pentium or higher. Linux uses the `model name` from `/proc/cpuinfo`, cut with “...” when it is wider than the column (16 px before the content’s right edge). A failed read leaves the CPU line out and the window is 232 px tall. The License and Attribution button stays one row under the last line, on the same column. Pressing it draws the face down. Releasing inside the button opens the window. No memory bars, no “32-bit DPMI” line, no Apple copy.
-- **License and Attribution:** opened by the button in the About window. Modeless window (`UI_WK_TEXT`, 560×320); title “License and Attribution”; close box, grow box, zoom box, and both scrollbars. The content is a read-only text area in PC8x14. Up, Down, Left, Right, Page Up, Page Down, Home, and End scroll it. A second click raises the existing window. The text is the `LICENSE` file, turned into `build/gen/license_text.h` at build time and linked into the executable. It is the DOS Finder MIT license plus short notices for the libraries the program uses.
-- **Info** (`file and folder info.png`): modeless window (`UI_WK_DIALOG`, 400×276); title “Info”; close box; no scrollbars, grow, or zoom. Get Info opens it for the primary selected file, folder, or volume. The same path raises the existing window. Content is the item icon and name, then Kind, Size, Where, Created, and Modified. Under Modified, a framed group named File attributes has checkboxes for Read only, Hidden, System, and Archive. Each box reads and writes that DOS attribute. The group is hidden for a volume. Picture files add a matching Image group below File attributes with Pixel size and Color depth rows; their Info window grows to 400×354. Dimensions and depth come from source headers without decoding pixels, and unknown values show a normal dash (`-`). Palette images include “palette” after the bit depth. File → Image information (Ctrl+I) opens or raises this same Info window and leaves the picture open. Checking Read only on an open document makes that editor read-only; clearing it makes the editor writable again. Version and the comment box are omitted. A file size uses the list-view form (`123`, `4.00K`, `2.00MB`, `1.00GB`). Bytes stay whole. KB and up show two digits after the decimal. The scale continues through GB and TB. A folder size is an item count. A volume size matches the folder info strip (`4.00MB in disk, 512.00K available`). A floppy or CD-ROM that has not been opened leaves Size blank and the name unlabeled (`A:`). After that drive’s listing succeeds, Size uses the stored totals and the name is `A: (LABEL)` when the disc has a label. Where is the parent folder. An item in a volume root uses the volume caption (`C:` or `C: (label)`). A volume’s Where is its root (`C:/`). Dates are `Sat, Jan 14, 2023, 3:38 PM` when known, otherwise `-`. Created is the filesystem birth time when the disk has one.
-- **Calculator:** one centered modeless `UI_WK_DIALOG`, titled “Calculator”, opened from the DF menu below About and a separator on the Finder, editor, and picture menu bars. Close box, no grow or zoom box. Reopening raises it; Window lists it. The readout uses `ui_field_draw` with the caret at the end and the saved blink rate. A four-column keypad uses 24×24 px buttons drawn with `ui_draw_button`, with Equals as default. Rows are `C / * -`, `7 8 9 /`, `4 5 6 +`, then `1 2 3` and `0 .`. Zero spans the two columns under 1 and 2. Equals spans the bottom two rows beside 3 and the decimal point. Keyboard input shows the matching button pressed for 100 ms; Return flashes Equals and Esc flashes C. Arithmetic runs immediately from left to right. The readout holds 12 characters; decimal results round to the available places, without exponent notation. Overflow and division by zero beep and show Error. Digits or a decimal point start a new entry after a result or error. C and Esc clear everything; Backspace edits only the current entry. Digits, decimal point, operators, Equals, and Return work from the keyboard. While Calculator is frontmost, File contains Close (Ctrl+W). Edit contains disabled Cut, Copy (Ctrl+C), Paste (Ctrl+V), Clear, and Select All (Ctrl+A). Copy copies the displayed value. Paste replaces the entry with one signed decimal number of up to 12 characters, trims surrounding whitespace, and rejects other text with a beep. A pending operation is preserved. Clear resets the calculation. Select All highlights the readout; typing a digit or decimal point replaces it, and Backspace clears the selected entry. The DF and Window menus remain available. This window is not remembered at startup.
-- **Search:** one centered modeless `UI_WK_DIALOG`, 600×420, titled “Search”. **Search** sits above Calculator on the Finder, editor, picture, and calculator DF menus. The shortcut is Alt+F7. The gallery DF menu stays About and Boot screen. Close box, grow box, and zoom box. It can shrink to 360×220. Choosing Search again raises it; Window lists it. Remember open windows does not save it, and the Finder menu bar stays while it is front. Three fields use PC8x14 labels “Find filename:”, “Location:”, and “Search in text:”. A 32×32 icon from `gfx/icons/search.png` sits to the left of those labels, aligned with the top of the first field. Replacing that PNG and rebuilding changes it. A square button with the folder icon, 8 px from the Location field and lined up on the right with the fields above and below, sits on the Location row and opens the folder picker, seeded with Location when that path is a folder or a zip folder. Locate and Search sit at the right, 10 px under the text field, Locate then Search. Locate is dithered until a result is selected; choosing it opens the folder that holds that hit and selects the hit’s name. File → Locate does the same and is enabled only while Search is front and a row is selected. The details list meets the left, right, and bottom of the content and starts 16 px below the buttons. Two 1 px lines with 1 px between them run across the top of that list, the same rule as a file window’s header. It shows Name, Size, Kind, Date, and Location. Click a header to sort. A new column sorts ascending and the same column toggles direction. Folders stay above files. The active column is underlined. Location sorts by the parent path. The default is Name ascending. Find filename is a case-insensitive substring of the file or folder name. A `*` or `?` matches the whole name as a wildcard, so `*.txt` lists every name ending in `.txt`. Empty matches every name. Location is the folder to search, including the folders inside it. The default is the front files window when that window is a folder, otherwise the topmost open files window, otherwise the drive root of the install directory (`C:/` on Linux; on DOS the drive of `FINDER.EXE`). Search in text is a case-insensitive substring of the file’s bytes; empty does not open files. A folder matches by name only. A hit has to match every filled field. Both filename and text empty beeps and does not search. A `.ZIP` file matches by name like any other file, and by its own bytes when text is set. Entries inside it are searched only when Location is already that zip. The walk shows the wait cursor. The progress headline is “Found in N of the M files.” N is the hits found so far and M is the files and folders examined so far. Cancel keeps the hits already found. At 2048 hits the list uses the same truncation alert as a folder listing. Name is the file name. Location is the parent’s full logical path, ellipsized. Double-click and File → Open open the selected hit the same way a folder window does, and Search stays open.
-- **Settings:** modeless window (`UI_WK_DIALOG`, 448×380), centered and fitting 640×480; title “Settings”; DF menu **Settings** under **About DOS Finder**. A second command raises the existing window. A narrow framed list at left fills the height above the footer and selects General, Screen, Mouse, and Keyboard. Four evenly spaced cells use the file window’s 32×32 icons with centered PC6x8 names underneath, and full-cell inverted selection. General opens first. Clicking a row closes an open pulldown and changes pages. With the icon box focused, Up and Down change the page. The right side uses titled frames: Desktop, Performance, and Menu blinking on General, Screen, Mouse and Double-click test on Mouse, and Key repeat, Blink rate, and Test on Keyboard. A full-width separator precedes the shared footer, with Defaults on the left and OK, Cancel, Apply on the right. Defaults loads factory values for the visible page only; it previews the General live settings immediately, and keeps the other values in the draft until OK or Apply. Cancel still restores the saved values. Screen defaults choose 640×480 and 16 colors when available, otherwise a supported depth. Screen stacks the Resolution and Colors pulldowns. Resolution lists each size the current driver reports, at least 640×480, smallest first (`640 x 480`). Colors lists only the depths that size has: 16 colors, 256 colors, 16-bit, or 32-bit. Linux keeps 640×480, 800×600, and 1024×768. A size on screen that is not in the list reads Custom. The closed button shows that choice with a down arrow on the right. The open list marks that choice with the menu check, and every label starts after the check. A highlighted row inverts the check. The Open and Save folder list keeps its icons and does not draw the check. Each opens like the folder button in Open and Save: the list covers the button, the opening release does not choose, a drag onto a later row or a later click does, and Esc or a click outside closes the list. Up, Down, Home, End, and Return move through the open list. A failed mode still falls back and leaves the window open. Mouse has Speed and Double-click sliders (100–900 ms in 100 ms steps). A square Test control sits in its own group below those sliders. Clicking it twice reports whether the draft threshold counts as a double-click. The keyboard skips that square. General has two-row color and pattern swatch grids, a square preview of that background with a small white bar across the top for the menu bar, and the **Show seconds** checkbox. Below those, Performance has **Show window while dragging**, **Show contents while scrolling**, and **Continue playing out of focus**. Show seconds shows or hides `:SS` on the time immediately. While the date is showing, the next click back to the time uses the new setting. Show window while dragging moves or resizes the real window on every step; unchecked (the default) draws the XOR outline for both. Show contents while scrolling moves a folder, a picture, a document, the license text, or the Open/Save file list with the scrollbar thumb; checked is the default. Unchecked, the thumb moves and the content jumps when the button is released. Arrow clicks and page clicks still scroll on that click. Both window behavior boxes take effect immediately, so the settings window itself can be dragged to try the window box. **Continue playing out of focus** stays in the draft until OK or Apply. OK and Apply save `FINDER.INI` and apply; Cancel, the close box, and Esc discard the draft and put the saved clock, drag, and scroll choice back. Esc closes a pulldown first. One control owns the keys. Tab and Shift+Tab walk the icon box, the current page’s controls, then Defaults, OK, Cancel, and Apply. General walks Color, Pattern, Show seconds, Remember open windows, Show window while dragging, Show contents while scrolling, Continue playing out of focus, and Menu blinking; Screen walks Resolution and Colors; Mouse walks Speed and Double-click; Keyboard walks Delay until repeat, Key repeat rate, Blink rate, and its test field. The chain wraps. The window opens with the ring on OK, so Return still saves and closes until the ring moves. Return or Space runs the focused control. On a button, pulldown, or checkbox, Right and Down move next and Left and Up move back. On a slider, Left and Right change the value and Home and End go to the ends. On a color or pattern row, Left and Right change the swatch. Up and Down move to the previous or next control. A click focuses that control. A click on the Test square does not. While a pulldown is open it keeps every key. Keyboard has three mouse-style sliders: Delay until repeat (Long to Short: 1000, 750, 500, 250 ms, Off; default 250), Key repeat rate (Slow to Fast: 2, 6, 10, 15, 20, 30 per second, Off; default 20), and Blink rate (Slow to Fast: Off, 800, 500, 300, 200 ms; default 500). The plain-text test field uses draft repeat and blink timing; other controls keep saved timing until OK or Apply. The `keydelay`, `keyrate`, and `blink` INI keys store those values, with 0 for Off on any of the three sliders. Delay Off and rate Off independently remove Finder’s delay and repeat throttling. The fastest available input still depends on the host; DOS requests the BIOS minimum delay (250 ms) and maximum rate (30/sec) for Off. Missing keys use defaults and unsupported values snap to the nearest step. Editor and text-field carets alternate visible and hidden for the selected blink interval; Off keeps the caret visible, and selections have no caret. Idle waits wake for the next blink. On DOS, startup and Apply set BIOS typematic through INT 16h AX=0305h; quitting retains the saved rate. While the test field owns focus it filters the fastest BIOS repeat stream and restores saved typematic on leaving. Linux filters repeated key events using the saved delay and rate without changing the X server; a different key or a quiet gap longer than the delay (250 ms when delay is Off) starts a new press.
-- **Screensaver:** Screen has a Screensaver group at 128 px (64 px high), below the Screen group. At 152 px, an unchecked **Screensaver** checkbox sits next to an editable minutes field with minus/plus buttons and an initial value of 15. The field accepts digits, selection, caret navigation, Backspace, and Delete. Up/Down adjust the value without leaving the field, clamped to 1–60; Tab leaves it. Empty or out-of-range input is normalized on leaving the field or committing. Both controls follow Colors in the Tab walk. OK and Apply commit `saver` and `savermin` to `FINDER.INI`; Cancel, the close box, and Esc retain the saved values. Defaults resets both. When enabled, Finder fills the current screen black and hides the pointer at the idle timeout, without changing video mode. Keys, mouse buttons, and moves reset idle time; drags and open menus keep it awake. While blank, no menu bar, clock, or window paints reach the screen. The first input restores a full desktop frame and is consumed. The installer and gallery have no screensaver.
-- **Scrollable Settings:** keep the 448×380 frame, page selector, separator, and Defaults/OK/Cancel/Apply footer fixed. The right control pane has a clipped viewport and an ordinary vertical scrollbar, separated from the groups by 8 px. Show the scrollbar only when the page content exceeds the viewport height; otherwise hide it and ignore clicks in its gutter. General content is 384 px high: Desktop at 16 px (192 px high), Performance at 224 px (96 px high, three rows 24 px apart), and Menu blinking at 336 px (48 px high), relative to the content origin. Performance holds **Continue playing out of focus** under the scrolling checkbox, unchecked by default. OK and Apply store it as `FINDER.INI` `soundbg` (0 or 1). While it is off, a file pauses when the sound window is not the front window and resumes, without rewinding, when that window is front again. While it is on, a file keeps playing. A disc keeps playing either way. A modal alert does not change the front window, so an alert still keeps the sound playing. Copy, Move, and Delete pause a file for the operation. The disc pauses only while a Copy reads that disc. A paused disc stays paused. Move and Delete leave the disc playing. The CD player is its own window and can play while a file plays. **Remember open windows** sits at 180 px inside Desktop, directly below Show seconds with 24 px between the checkbox rows, and follows it in the Tab order. Labels and group borders have clear gaps. Wheel, Page Up/Down, scrollbar arrows with repeat, track paging, and thumb dragging scroll the controls. Thumb dragging follows Show contents while scrolling. Tab automatically reveals its target; clipped controls cannot receive clicks through the fixed chrome. Each page keeps its offset until Settings closes. OK and Apply save the remember choice in `FINDER.WIN`; Cancel, the close box, and Esc restore the saved choice.
-- **Open/Save:** directory **pulldown** (folder name, down arrow on the right). Above **Drive**, a drive icon accompanies a single-line PC8x8 caption such as **C: (MS-DOS)**, using the cached volume label when available and just **C:** otherwise. Drive cycles volumes. Save: scrolling name field with the destination volume’s LFN or 8.3 rules. One control owns the keys. Tab walks the directory button, the list, the Save name, Drive, the Open/Save/Select action, and Cancel. On a button, Right and Down move next and Left, Up, and Shift+Tab move back. The ring follows that focus. While the Save name is focused, the ring stays on Save and Return still saves. Up and Down stay in that name. A click selects a row. A double-click or Return on a folder opens it and leaves the dialog up. In choose-folder, the Select button confirms the folder on screen. Return on a selected file in Open still opens it. Return on the focused button runs that button.
-- **Boot:** after graphics mode is up, full-screen desktop dither with a centered dialog-chrome panel (double frame + 2 px shadow). 32×32 DF program icon at the top-left of the panel, “DOS Finder” to its right, PC8x8 status line, determinate bar. Steps: set video mode, sandbox/volumes, load icons and cursors, scan Desktop folder, build the desktop, then restore remembered windows when enabled. First frame and expose paint the whole splash; later steps dirty only the status line and bar. Dismissed before the first desktop `ui_frame`. No Apple marks.
+Desktop focus is `active_win == -1`. Keep that when a window is still at the top of the z-order. The menu bar returns to the Finder bar. That window’s title goes inactive.
+
+A chosen menu row blinks before it runs. The count is Off, 1, 2, or 3 (`FINDER.INI` `menublink`, default 3). One blink is 60 ms normal and 60 ms inverted. Shortcuts, disabled rows, separators, Esc, and a click outside do not blink.
+
+## Standard modals
+
+All of these use `UI_DIALOG_FRAME` and the 2 px shadow, centered. A click outside beeps and does not dismiss, except Progress Cancel.
+
+Text wraps on spaces and on newlines. Measure only the current span. The wrap width is the inner width minus `UI_DIALOG_TEXT_X` minus 16. Stop above the button row, and above a prompt field.
+
+- **Alert** (`ui_alert`, `ui_error`). One default OK. Enter is OK. Information uses `info.png`. An error uses `error.png`. Confirm and Prompt keep `alert.png`.
+- **Confirm** (`ui_confirm`, `ui_confirm3`, `ui_confirm4`). Cancel is the left result. The ring starts on the default, on the right. Tab, Right, and Down move to the next button. Left, Up, and Shift+Tab move to the previous. The row wraps. Return uses the button that has the ring. Esc cancels. A single OK does not move.
+- **Prompt** (`ui_prompt` and the name and volume helpers). Confirm chrome plus a field. The field starts focused and owns every key, including the arrows. Tab focuses the field and does not walk the buttons. Return accepts a valid name on the default button. Clicking a button focuses that button. Esc cancels. An empty or invalid name beeps and stays open. The field holds one path component and scrolls.
+- **Progress** (`src/ui/ui_progress.c`). Copy, Move, Delete, and Discovering. The headline is the verb plus “N of the M files”. Copy and Move show From and To, with the colons in one column, and the window is one line taller. Delete and Discovering show one “File :” line. Cancel sits on the bar’s row at the right. Discovering leaves the bar empty. Search uses the same window with the headline “Found in N of the M files.” A path wider than the text inset (width minus 24) is cut from the middle. Pump events. Do not call `GrEventWait` with a timeout.
+
+### Open, Save, and choose folder
+
+`src/ui/ui_picker.c`. Directory popup, drive line, file list, and Drive / Open, Save, or Select / Cancel. Save adds “Save this document as:” and a scrolling name field. One control owns the keys. Tab walks the directory button, the list, the Save name, Eject (drawn disabled), Drive, the action, and Cancel. On a button, Right and Down move next and Left, Up, and Shift+Tab move back. While the Save name is focused, the ring stays on Save and Return still saves. Up and Down stay in that name. A click selects a row. A double-click or Return on a folder opens it and leaves the dialog up. In choose-folder, Select confirms the folder on screen. The list uses the scrollbar rules above. With **Show contents while scrolling** off, the thumb moves and the rows jump on release.
+
+### Boot
+
+After the mode is set, the desktop pattern fills the screen and a centered dialog-chrome panel (360×108, double frame, 2 px shadow) shows the 32×32 program icon, “DOS Finder”, a `PC8x8` status line, and a determinate bar. Later steps dirty only the status line and the bar. The panel is gone before the first desktop frame.
+
+## Desktop and folder interaction
+
+Desktop icons stand in a right column. Volumes first, then the `DESKTOP` folder, then Trash at `UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`. Overflow wraps left. Hard disks, floppies, and CD-ROM drives each have their own 32×32 icon. Drive icons do not draw the lock badge.
+
+Arrows move the selection. Shift extends. Enter or Ctrl+O opens the primary item. Esc clears the selection. The first arrow with nothing selected picks the first item. Walk the desktop when no folder or document is front. Otherwise walk the front folder. A document uses the editor keys only. Tab is not a window switch. Tab and Ctrl+I share key code 0x09, so Get Info runs only when Ctrl is held.
+
+Icon view can marquee. List view cannot. Shift-click selects the range from the anchor. Ctrl-click toggles. Ctrl+Shift-click adds the range. A drag of 4 px or more from a selected icon is `UI_TRACK_DRAG_ICON` and draws a black outline. Under 4 px is a click. No modifier moves on the same volume and copies across. Ctrl forces a copy. Drop targets, front to back, are Trash, a desktop volume, a desktop folder, a folder icon, folder-window content, and the empty desktop. Anything else cancels.
+
+List and icon Page Up, Page Down, Home, and End move the selection and reveal it. The rules are in `src/app/folder_view.c` and `src/app/app.c`.
 
 ## Redraw
 
-Full-frame from a backbuffer (`GrSaveContext` stack struct; `GrMouseBlock` around `GrBitBlt`). Dirty flag; wait when idle; poll while tracking/progress. The menu-bar clock is the exception: when only its text changes, that rectangle is redrawn in the backbuffer and blitted by itself. A shorter string also clears the digits it replaced.
+`ui_frame` paints damaged rectangles into the backbuffer and blits those rectangles with `GrMouseBlock`. `ui_mark_dirty` invalidates the screen. `ui_invalidate` names a rectangle. A move includes `UI_SHADOW`. The clock blit runs after the frame and does not set `dirty`. A caret blink invalidates only the caret. Do not full-repaint for a clock tick or a caret blink.
+
+Wait when idle. Poll while tracking, while a menu is open, and while Progress is up. Cursors are software `GrCursor`s: arrow, I-beam, hourglass (`UI_CUR_WAIT`), and the progress arrow (`UI_CUR_PROGRESS`). Switch with erase, `GrMouseSetCursor`, then display.

@@ -1,0 +1,98 @@
+# Settings
+
+Modeless window in `src/app/settings.c`. Opened from the DF menu on the Finder, editor, picture, and calculator bars. A second **Settings** raises the existing window. The gallery and the installer do not link this file.
+
+Follow [UI-SPEC.md](../UI-SPEC.md) for the button, popup, field, checkbox, group, slider, and scrollbar. This file is only the layout and the draft.
+
+## Frame
+
+`ui_window_create(UI_WK_DIALOG, "Settings", …)` at `UI_SETTINGS_W` × `UI_SETTINGS_H` (448×380), centered. If the top would sit above the menu bar, clamp it to `UI_MENUBAR_H`. `has_grow` and `has_zoom` stay 0. `min_w` and `min_h` are the same size. Close box only.
+
+The content is three fixed pieces and one scrolling pane.
+
+- A framed icon column on the left, `SET_COLUMN` (96) wide, from `SET_MARGIN` (8) under the title to the separator. Four equal cells: General, Screen, Mouse, Keyboard. Each cell is a 32×32 `icon_settings` image and a centered `PC6x8` name. The chosen cell inverts. The column is the first stop in every Tab chain.
+- A right pane. Groups start at `SET_MARGIN + SET_COLUMN`. The pane width leaves `UI_SCROLL_W` and 8 px for the scrollbar. The scrollbar is drawn only when that page is taller than the viewport. Clicks in an empty gutter do nothing.
+- A 1 px separator across the content, 8 px above the buttons.
+- Footer. **Defaults** (`SET_DEFAULT_W`, 80) is on the left at `SET_IN` (12). **OK**, **Cancel**, and **Apply** (`UI_BTN_W`) sit on the right, 12 px apart. OK is the default. The button row is `SET_IN + UI_DEFAULT_RING` above the content bottom, so the OK ring stays inside the frame.
+
+The window opens on General with the ring on OK. Return or Space runs the focused control until the ring moves.
+
+## Pages
+
+Content heights, from the content origin, are General 384, Screen 200, Mouse 224, and Keyboard 260. Each page keeps its scroll until the window closes. Tab reveals the focused control. A control clipped by the footer cannot be clicked. Wheel, Page Up, Page Down, arrows, track paging, and the thumb scroll the pane. The thumb follows **Show contents while scrolling**.
+
+Group titles and the checkbox, popup, and slider recipes are the shared ones. Pads inside a group are `SET_IN` (12).
+
+### General
+
+| Group | Top | Height | Rows |
+| --- | --- | --- | --- |
+| Desktop | 16 | 192 | Color, Pattern, preview, Show seconds, Remember open windows |
+| Performance | 224 | 96 | Show window while dragging, Show contents while scrolling, Continue playing out of focus. Rows are 24 px apart |
+| Menu blinking | 336 | 48 | Off … 3, default 3 |
+
+Color swatches are 16×16 (`SET_SW`) in two rows of eight, gap 3. Pattern swatches are 28×16 (`SET_PW` × `SET_PH`) in two rows of five, gap 4. The preview is a 64×64 square of the draft color and pattern with a 7 px white menu-bar strip and a black line under it. Swatch focus is one black box, 3 px outside the swatch.
+
+Show seconds and the three Performance boxes take effect while the draft is open, so the clock and this window can be tried immediately. **Continue playing out of focus** stays in the draft until OK or Apply. Cancel, Esc, and the close box put the saved clock, drag, and scroll values back.
+
+### Screen
+
+Screen group at 16, height 96. Resolution and Colors are stacked popups (`SET_POP_W` 144), labels in `PC8x8`. The lists come from `finder_modes_scan`: modes at least 640×480, smallest first, labeled `640 x 480`. Colors lists only the depths that size has: 16 colors, 256 colors, 16-bit, or 32-bit. Linux keeps 640×480, 800×600, and 1024×768. A size on screen that is missing reads Custom and is not a row. An empty list beeps and does not open. A failed mode restores the previous mode and leaves the window open.
+
+Screensaver group at 128, height 64. An unchecked **Screensaver** checkbox and a minutes field with minus and plus buttons. The field starts at 15, accepts digits, a caret, and Backspace and Delete, and clamps to 1–60. Up and Down change the value without leaving the field. Empty or out-of-range text is normalized on leaving the field or on commit. Both controls are in the Tab chain, after Colors.
+
+### Mouse
+
+Mouse group at 16, height 108. Speed and Double-click are sliders. Speed is the `GrMouseSetSpeed` step, index 4 at 1:1. Double-click is 100–900 ms in 100 ms steps. The left end is Slow (900). The right end is Fast (100). The default is 500.
+
+Double-click test is its own group at 140, height 76. The target is a 44×44 square (`SET_TEST`). Two clicks report whether the draft threshold counts, within 4 px. The square is mouse only. It is not in the Tab chain, and a click does not move the ring.
+
+### Keyboard
+
+Key repeat at 16, height 108: Delay until repeat, then Key repeat rate. Blink rate is its own group at 140, height 56. Test is a group at 212, height 48, and a plain field.
+
+| Slider | Steps | Default | Off |
+| --- | --- | --- | --- |
+| Delay until repeat | 1000, 750, 500, 250 ms | 250 | 0, labeled Off. Left is Long |
+| Key repeat rate | 2, 6, 10, 15, 20, 30 per second | 20 | 0. Left is Slow |
+| Blink rate | 800, 500, 300, 200 ms | 500 | 0, first step. Left is Slow |
+
+The test field uses the draft delay, rate, and blink. Other controls keep the saved timing until OK or Apply. On DOS, Apply sets the BIOS typematic. The test field filters the BIOS repeat stream and restores the saved rate when it loses focus. Linux filters repeated keys and does not change the X server.
+
+Menu blinking is the General slider. It is not this blink rate.
+
+## Keys
+
+One chain per page. It wraps. On a button, popup, or checkbox, Right and Down move next and Left and Up move back. On a slider, Left and Right change the value. On a color or pattern row, Left and Right change the swatch and Up and Down leave the row. A click focuses that control, except the double-click square. An open popup keeps every key. Esc closes the popup first, then discards the draft.
+
+| Page | Order |
+| --- | --- |
+| General | icon column, Color, Pattern, Show seconds, Remember open windows, Show window while dragging, Show contents while scrolling, Continue playing out of focus, Menu blinking, Defaults, OK, Cancel, Apply |
+| Screen | icon column, Resolution, Colors, Screensaver, minutes, Defaults, OK, Cancel, Apply |
+| Mouse | icon column, Speed, Double-click, Defaults, OK, Cancel, Apply |
+| Keyboard | icon column, Delay, Rate, Blink, test field, Defaults, OK, Cancel, Apply |
+
+With the icon column focused, Up and Down change the page and close an open popup.
+
+## Commit
+
+**Defaults** loads factory values for the visible page only. General live settings preview immediately. The other pages stay in the draft until OK or Apply. Cancel still restores the saved values.
+
+OK and Apply write `FINDER.INI` and apply. Cancel, the close box, and Esc discard the draft. A failed mode still saves mouse and desktop and leaves the window open.
+
+| Control | Key | Notes |
+| --- | --- | --- |
+| Resolution, Colors | `width`, `height`, `bpp` | 15 is stored as 16. 24 is stored as 32 |
+| Speed | `mouse` | 0–8 |
+| Double-click | `dblclick` | milliseconds |
+| Color, pattern | `color`, `pattern` | 0–15 and 0–9. Out of range pattern becomes 0 |
+| Show seconds | `seconds` | 0 or 1 |
+| Show window while dragging | `livedrag` | 0 or 1, default 0 |
+| Show contents while scrolling | `livescroll` | 0 or 1, default 1 |
+| Continue playing out of focus | `soundbg` | 0 or 1, default 0. Applied on OK or Apply |
+| Menu blinking | `menublink` | 0–3, default 3 |
+| Delay, rate, blink | `keydelay`, `keyrate`, `blink` | 0 is Off |
+| Screensaver | `saver`, `savermin` | off by default. Minutes 1–60, default 15 |
+| Remember open windows | `FINDER.WIN` | not `FINDER.INI`. Default off |
+
+Word wrap is `wrap` and is toggled from the editor Edit menu. Settings does not draw that checkbox.
