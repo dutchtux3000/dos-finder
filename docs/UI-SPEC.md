@@ -142,7 +142,7 @@ Selection of a 16-color icon remaps each opaque pixel to its EGA complement. Tra
 
 ## Primitives
 
-Shared draws are in `src/ui/ui_draw.c`, `ui_field.c`, and `ui_scroll.c`. Checkbox, group, and slider are the same pixels in Settings and Info. They are not a separate widget type. Copy the recipe. Do not add a third size.
+Shared draws are in `src/ui/ui_draw.c`, `ui_field.c`, and `ui_scroll.c`. Checkbox, group, and slider are the same pixels in Settings and Info. They are not a separate widget type. Use `ui_draw_group` for titled groups and copy the other recipes. Do not add a third size.
 
 ### Push button
 
@@ -188,7 +188,7 @@ The focus ring is two nested black boxes, outset by `UI_DEFAULT_RING`. It is squ
 
 ### Group
 
-One black `GrBox`. The title is `PC8x14`, drawn 7 px above the top edge, with a white gap so the border does not strike the letters. Settings wipes from `x+6` and draws the title at `x+10`. Info uses the same title seat. Do not put a second frame around the page.
+`ui_draw_group` draws a 1 px dotted frame, alternating one black pixel and one white pixel. The dots stay aligned to the group when the window moves. The title is `PC8x14`, drawn 7 px above the top edge, with a white gap so the border does not strike the letters. Settings wipes from `x+6` and draws the title at `x+10`. Info uses the same title seat. Do not put a second frame around the page.
 
 ### Slider
 

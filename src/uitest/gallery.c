@@ -699,18 +699,6 @@ ctl_font8(const char *s)
 }
 
 static void
-ctl_draw_group(int x, int y, int w, int h, const char *title)
-{
-    int tw, tx;
-
-    GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
-    tw = ui_text_width(title);
-    tx = x + 10;
-    ui_fill_white(tx - 4, y, tx + tw + 3, y);
-    ui_text(tx, y - 7, title, GrBlack(), GrWhite());
-}
-
-static void
 ctl_draw_check(int x, int y, int on, int down)
 {
     GrColor ink;
@@ -909,13 +897,13 @@ draw_controls(UiWindow *w)
     int i, tw;
 
     ctl_lay(w, &L);
-    ctl_draw_group(L.check_x, L.check_y, L.check_w, L.check_h, "Checkbox");
-    ctl_draw_group(L.slide_x, L.slide_y, L.slide_w, L.slide_h, "Slider and progress");
-    ctl_draw_group(L.list_x, L.list_y, L.list_w, L.list_h, "Pulldown");
-    ctl_draw_group(L.field_gx, L.field_gy, L.field_gw, L.field_gh, "Field");
-    ctl_draw_group(L.desk_x, L.desk_y, L.desk_w, L.desk_h, "Desktop");
-    ctl_draw_group(L.arrow_x, L.arrow_y, L.arrow_w, L.arrow_h, "Scrollbar");
-    ctl_draw_group(L.test_gx, L.test_gy, L.test_gw, L.test_gh, "Double-click");
+    ui_draw_group(L.check_x, L.check_y, L.check_w, L.check_h, "Checkbox");
+    ui_draw_group(L.slide_x, L.slide_y, L.slide_w, L.slide_h, "Slider and progress");
+    ui_draw_group(L.list_x, L.list_y, L.list_w, L.list_h, "Pulldown");
+    ui_draw_group(L.field_gx, L.field_gy, L.field_gw, L.field_gh, "Field");
+    ui_draw_group(L.desk_x, L.desk_y, L.desk_w, L.desk_h, "Desktop");
+    ui_draw_group(L.arrow_x, L.arrow_y, L.arrow_w, L.arrow_h, "Scrollbar");
+    ui_draw_group(L.test_gx, L.test_gy, L.test_gw, L.test_gh, "Double-click");
 
     ctl_draw_check(L.box_x, L.box_y, g_ctl_on,
                    g_ctl_hit == CTL_CHECK && g_ctl_over);
@@ -969,19 +957,19 @@ draw_controls(UiWindow *w)
     ui_draw_vscroll(L.bar_x, L.bar_y, L.bar_h, 12, 40, 120, 0);
     ui_text(L.bar_x + 28, L.bar_y + 12, "Scrollbar",
             GrBlack(), GrWhite());
-    ctl_draw_group(L.check_x, L.buttons_y - 20, 280, 72, "Buttons");
+    ui_draw_group(L.check_x, L.buttons_y - 20, 280, 72, "Buttons");
     ui_draw_button(L.buttons_x, L.buttons_y, 96, UI_BTN_H, "Button",
                    g_ctl_hit == CTL_BUTTON && g_ctl_over, 0);
     ui_draw_button(L.buttons_x + 124, L.buttons_y, 96, UI_BTN_H, "Default",
                    g_ctl_hit == CTL_DEFAULT && g_ctl_over, 1);
-    ctl_draw_group(L.field_gx, L.step_y - 20, 284, 72, "Number stepper");
+    ui_draw_group(L.field_gx, L.step_y - 20, 284, 72, "Number stepper");
     ui_draw_button(L.step_x, L.step_y, 24, UI_BTN_H, "-",
                    g_ctl_hit == CTL_MINUS && g_ctl_over, 0);
     sprintf(num, "%d", g_ctl_number);
     ui_text(L.step_x + 40, L.step_y + 3, num, GrBlack(), GrWhite());
     ui_draw_button(L.step_x + 80, L.step_y, 24, UI_BTN_H, "+",
                    g_ctl_hit == CTL_PLUS && g_ctl_over, 0);
-    ctl_draw_group(L.check_x, L.rows_y - 20, 280, 110, "Selection list");
+    ui_draw_group(L.check_x, L.rows_y - 20, 280, 110, "Selection list");
     GrBox(L.rows_x - 1, L.rows_y - 1, L.rows_x + 239, L.rows_y + 64,
           GrBlack());
     for (i = 0; i < CTL_POP_N; i++) {

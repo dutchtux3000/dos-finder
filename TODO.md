@@ -470,6 +470,10 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ## Visual fidelity
 
+- [x] **Dotted group borders.** Use a shared 1 px dotted frame for
+      File attributes, Image, Settings groups, and the UI gallery,
+      preserving the title gap and existing group dimensions.
+
 - [x] **Alert dialog border thickness.** Match `Alert Dialog.png`:
       1 px black outer line, 2 px white gap, and 2 px black inner line.
       Keep the shared Confirm, Prompt, Progress, and bootup frames

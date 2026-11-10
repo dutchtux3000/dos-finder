@@ -464,6 +464,7 @@ void ui_progress_end(void);
 int  ui_pick_folder(char *out, int n);
 /* start, when a folder, is the picker's first directory. NULL uses the usual seed. */
 int  ui_pick_folder_at(const char *start, char *out, int n);
+void ui_draw_group(int x, int y, int w, int h, const char *title);
 void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default);
 /* Square pulldown face and focus ring. The down glyph sits on the right. */
 void ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int is_default);

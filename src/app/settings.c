@@ -826,18 +826,6 @@ key_slider_mouse(const SetLay *L, int hit, int mx)
     key_slider(hit, index);
 }
 
-/* Same titled frame used by the former Screen/Mouse/Desktop groups. */
-static void
-draw_group(int x, int y, int width, int height, const char *title)
-{
-    int tw;
-
-    GrBox(x, y, x + width - 1, y + height - 1, GrBlack());
-    tw = ui_text_width(title);
-    ui_fill_white(x + 6, y, x + 13 + tw, y);
-    ui_text(x + 10, y - 7, title, GrBlack(), GrWhite());
-}
-
 static void
 draw_focus_ring(int x, int y, int w, int h)
 {
@@ -1020,7 +1008,7 @@ draw_settings(UiWindow *w)
     }
     ui_clip_push(L.gx - 2, L.vy, L.gx + L.gw + 1, L.vy + L.vh - 1);
     if (g_page == PAGE_SCREEN) {
-        draw_group(L.gx, L.screen_y, L.gw, 96, "Screen");
+        ui_draw_group(L.gx, L.screen_y, L.gw, 96, "Screen");
         ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.res_y + 6,
                      "Resolution", GrBlack(), GrWhite());
         if (g_pop != POP_RES) {
@@ -1034,7 +1022,7 @@ draw_settings(UiWindow *w)
                           bpp_caption(), 0, g_focus == HIT_BPP);
         }
 
-        draw_group(L.gx, L.py + 128, L.gw, 64, "Screensaver");
+        ui_draw_group(L.gx, L.py + 128, L.gw, 64, "Screensaver");
         draw_check(L.gx + SET_IN, L.saver_y + 1, g_draft.saver);
         ui_text(L.gx + SET_IN + SET_BOX + 8, L.saver_y,
                 "Screensaver", GrBlack(), GrWhite());
@@ -1054,8 +1042,8 @@ draw_settings(UiWindow *w)
         }
     }
     if (g_page == PAGE_MOUSE) {
-        draw_group(L.gx, L.mouse_y, L.gw, 128, "Mouse");
-        draw_group(L.gx, L.py + 160, L.gw, 76, "Double-click test");
+        ui_draw_group(L.gx, L.mouse_y, L.gw, 128, "Mouse");
+        ui_draw_group(L.gx, L.py + 160, L.gw, 76, "Double-click test");
         ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.speed_y - 16,
                      "Speed", GrBlack(), GrWhite());
         ui_text_font(&GrFont_PC8x8, L.slow_x, L.speed_y + 4,
@@ -1089,9 +1077,9 @@ draw_settings(UiWindow *w)
 
     }
     if (g_page == PAGE_GENERAL) {
-        draw_group(L.gx, L.desk_y, L.gw, 192, "Desktop");
-        draw_group(L.gx, L.perf_y, L.gw, 96, "Performance");
-        draw_group(L.gx, L.py + 336, L.gw, 48, "Menu blinking");
+        ui_draw_group(L.gx, L.desk_y, L.gw, 192, "Desktop");
+        ui_draw_group(L.gx, L.perf_y, L.gw, 96, "Performance");
+        ui_draw_group(L.gx, L.py + 336, L.gw, 48, "Menu blinking");
         ui_text_font(&GrFont_PC8x8, L.slow_x, L.menu_y + 4,
                      "Off", GrBlack(), GrWhite());
         draw_slider_steps(L.key_x, L.menu_y, g_draft.menublink, 3);
@@ -1165,9 +1153,9 @@ draw_settings(UiWindow *w)
         const int *steps;
         int n, *value, index, ky, hit;
 
-        draw_group(L.gx, L.py + 16, L.gw, 108, "Key repeat");
-        draw_group(L.gx, L.py + 140, L.gw, 56, "Blink rate");
-        draw_group(L.gx, L.py + 212, L.gw, 48, "Test");
+        ui_draw_group(L.gx, L.py + 16, L.gw, 108, "Key repeat");
+        ui_draw_group(L.gx, L.py + 140, L.gw, 56, "Blink rate");
+        ui_draw_group(L.gx, L.py + 212, L.gw, 48, "Test");
         for (i = 0; i < 3; i++) {
             hit = HIT_DELAY + i;
             steps = key_steps(hit, &n, &value);

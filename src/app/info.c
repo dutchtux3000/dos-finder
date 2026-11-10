@@ -600,17 +600,13 @@ draw_image_value(int x, int y, const char *text)
 static void
 draw_image(const UiWindow *w, const InfoWin *inf)
 {
-    int gx, gy, gw, gh, tx, tw, x, y;
+    int gx, gy, gw, gh, x, y;
     char value[64];
 
     if (!inf->show_image) return;
     group_rect(w, &gx, &gy, &gw, &gh);
     gy += INFO_IMAGE_EXTRA;
-    GrBox(gx, gy, gx + gw - 1, gy + gh - 1, GrBlack());
-    tx = gx + 10;
-    tw = ui_text_width("Image");
-    ui_fill_white(tx - 4, gy, tx + tw + 3, gy);
-    ui_text(tx, gy - 7, "Image", GrBlack(), GrWhite());
+    ui_draw_group(gx, gy, gw, gh, "Image");
     x = gx + 14;
     y = gy + 16;
     draw_bold(x, y, "Pixel size:");
@@ -710,17 +706,13 @@ sync_editor_lock(const char *path, int locked)
 static void
 draw_attrs(const UiWindow *w, InfoWin *inf)
 {
-    int gx, gy, gw, gh, tw, tx, i, x, y;
+    int gx, gy, gw, gh, i, x, y;
 
     if (inf == NULL || !inf->show_attrs) {
         return;
     }
     group_rect(w, &gx, &gy, &gw, &gh);
-    GrBox(gx, gy, gx + gw - 1, gy + gh - 1, GrBlack());
-    tw = ui_text_width("File attributes");
-    tx = gx + 10;
-    ui_fill_white(tx - 4, gy, tx + tw + 3, gy);
-    ui_text(tx, gy - 7, "File attributes", GrBlack(), GrWhite());
+    ui_draw_group(gx, gy, gw, gh, "File attributes");
     for (i = 0; i < INFO_ATTR_N; i++) {
         attr_box_at(w, i, &x, &y);
         draw_check(x, y, (inf->attrs & k_attr_bit[i]) != 0,

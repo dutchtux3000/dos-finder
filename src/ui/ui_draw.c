@@ -8,6 +8,31 @@ ui_in_rect(int x, int y, int rx, int ry, int rw, int rh)
     return x >= rx && y >= ry && x < rx + rw && y < ry + rh;
 }
 
+/* Keep the dots anchored to the group when its window moves. */
+void
+ui_draw_group(int x, int y, int w, int h, const char *title)
+{
+    int i, tw;
+    GrColor black, white;
+
+    if (w <= 0 || h <= 0) {
+        return;
+    }
+    black = GrBlack();
+    white = GrWhite();
+    for (i = 0; i < w; i++) {
+        GrPlot(x + i, y, (i & 1) ? white : black);
+        GrPlot(x + i, y + h - 1, ((i + h - 1) & 1) ? white : black);
+    }
+    for (i = 1; i < h - 1; i++) {
+        GrPlot(x, y + i, (i & 1) ? white : black);
+        GrPlot(x + w - 1, y + i, ((i + w - 1) & 1) ? white : black);
+    }
+    tw = ui_text_width(title);
+    ui_fill_white(x + 6, y, x + 13 + tw, y);
+    ui_text(x + 10, y - 7, title, black, white);
+}
+
 /* Damage clips nest. GrResetClipBox would open the whole backbuffer and
  * paint outside the rectangle we are about to blit, so every push
  * intersects the clip already in force. */
