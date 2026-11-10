@@ -9,6 +9,7 @@
 
 static int keys, content_keys, captures, commands, quits, moves, releases;
 static int consume_content, consume_capture;
+static int presses, press_x, press_y, dismisses;
 
 static void key(GrEvent *ev)
 {
@@ -23,9 +24,24 @@ static int content(UiWindow *w, GrEvent *ev)
         content_keys++;
         return consume_content;
     }
+    if (ev->type == GREV_MOUSE) {
+        presses++;
+        press_x = (int)ev->p2;
+        press_y = (int)ev->p3;
+        return 1;
+    }
     assert(ev->type == GREV_MMOVE && ev->p2 == 30 && ev->p3 == 40);
     moves++;
     return 1;
+}
+
+static void
+pop_gone(UiWindow *w)
+{
+    dismisses++;
+    w->pop_open = 0;
+    w->pop_w = 0;
+    w->pop_h = 0;
 }
 
 static int capture(UiWindow *w, GrEvent *ev)
@@ -139,6 +155,45 @@ main(void)
     handle_mouse_move(30, 40);
     handle_mouse_up(30, 40);
     assert(moves == 3 && releases == 2);
+
+    /* A list that hangs below its window still receives the click.
+     * A lower window under that list does not. */
+    ui->active_win = 0;
+    ui->menu_open = -1;
+    ui->tracking = UI_TRACK_NONE;
+    ui->windows[0].x = 100;
+    ui->windows[0].y = 100;
+    ui->windows[0].w = 320;
+    ui->windows[0].h = 137;
+    ui->windows[0].z = 2;
+    ui->windows[0].pop_open = 1;
+    ui->windows[0].pop_dismiss = pop_gone;
+    ui->windows[0].pop_x = 200;
+    ui->windows[0].pop_y = 120;
+    ui->windows[0].pop_w = 160;
+    ui->windows[0].pop_h = 260;
+    ui->windows[1].in_use = 1;
+    ui->windows[1].x = 180;
+    ui->windows[1].y = 250;
+    ui->windows[1].w = 200;
+    ui->windows[1].h = 120;
+    ui->windows[1].z = 1;
+    handle_mouse_down(220, 300, 5000, 0);
+    assert(presses == 1 && press_x == 220 && press_y == 300);
+    assert(dismisses == 0 && ui->windows[0].pop_open == 1);
+    handle_mouse_down(220, 150, 5001, 0);
+    assert(presses == 2 && press_x == 220 && press_y == 150);
+    assert(dismisses == 0 && ui->windows[0].pop_open == 1);
+    handle_mouse_down(10, 400, 5002, 0);
+    assert(presses == 2 && dismisses == 1 && ui->windows[0].pop_open == 0);
+
+    /* A list with no hanging rectangle still closes on an outside click. */
+    ui->windows[0].pop_open = 1;
+    ui->windows[0].pop_w = 0;
+    ui->windows[0].pop_h = 0;
+    ui->windows[0].pop_dismiss = pop_gone;
+    handle_mouse_down(10, 400, 5003, 0);
+    assert(presses == 2 && dismisses == 2 && ui->windows[0].pop_open == 0);
 
     ui_set_handlers(NULL);
     ev.type = GREV_WMEND;

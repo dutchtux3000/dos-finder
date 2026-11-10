@@ -697,10 +697,38 @@ open_popup(void)
     return NULL;
 }
 
+/* 1 when the point is in a list that hangs past the frame. */
+static int
+popup_hit(const UiWindow *w, int mx, int my)
+{
+    if (w == NULL || w->pop_w < 1 || w->pop_h < 1) {
+        return 0;
+    }
+    return ui_in_rect(mx, my, w->pop_x, w->pop_y, w->pop_w, w->pop_h);
+}
+
+static void
+deliver_press(UiWindow *w, int mx, int my, long t, int kbstat)
+{
+    GrEvent ev;
+
+    if (w == NULL || w->event_content == NULL) {
+        return;
+    }
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_MOUSE;
+    ev.p1 = GRMOUSE_LB_PRESSED;
+    ev.p2 = mx;
+    ev.p3 = my;
+    ev.time = t;
+    ev.kbstat = kbstat;
+    w->event_content(w, &ev);
+}
+
 static void
 handle_mouse_down(int mx, int my, long t, int kbstat)
 {
-    int idx, dhit, front, shift, ctrl;
+    int idx, dhit, front, shift, ctrl, cover, pidx;
     UiWindow *w;
     UiWindow *pop;
 
@@ -717,10 +745,28 @@ handle_mouse_down(int mx, int my, long t, int kbstat)
         }
     }
 
-    /* A settings list consumes a click outside its window, the same
-     * way the folder menu consumes a click outside itself. */
+    /* A click on a list that hangs past the frame belongs to that
+     * window, even when a lower window occupies the same pixels.
+     * A window in front of the list still takes the click. */
     pop = open_popup();
-    if (pop != NULL && !ui_in_rect(mx, my, pop->x, pop->y, pop->w, pop->h)) {
+    if (pop != NULL && popup_hit(pop, mx, my)) {
+        cover = ui_window_at(mx, my);
+        if (cover < 0 || &g_ui.windows[cover] == pop
+            || g_ui.windows[cover].z < pop->z) {
+            pidx = (int)(pop - g_ui.windows);
+            ui_window_raise(pidx);
+            if (g_ui.handlers.window_pressed) {
+                g_ui.handlers.window_pressed(pop);
+            }
+            deliver_press(pop, mx, my, t, kbstat);
+            return;
+        }
+    }
+    /* A settings list consumes a click outside its window, the same
+     * way the folder menu consumes a click outside itself. A hanging
+     * list is not outside. */
+    if (pop != NULL && !popup_hit(pop, mx, my)
+        && !ui_in_rect(mx, my, pop->x, pop->y, pop->w, pop->h)) {
         ui_dismiss_popups();
         return;
     }

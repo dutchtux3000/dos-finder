@@ -1902,8 +1902,8 @@ Open items are listed first. Done items are under the Done heading, in the same 
       The row is already drawn inverted (`ui_draw_pulldown`
       fills it black when `menu_hilite` matches). One
       blink draws that row normal, paints the pulldown,
-      waits 60 ms, draws it inverted again, paints, and
-      waits 60 ms. Three blinks wait 360 ms in total.
+      waits 50 ms, draws it inverted again, paints, and
+      waits 50 ms. Three blinks wait 300 ms in total.
       Repeat that for the count. The menu
       stays open through the blinks, including the
       inverted title. Then `ui_menu_close` runs and the

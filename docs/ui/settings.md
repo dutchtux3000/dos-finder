@@ -59,7 +59,7 @@ Key repeat at 16, height 108: Delay until repeat, then Key repeat rate. Blink ra
 
 The test field uses the draft delay, rate, and blink. Other controls keep the saved timing until OK or Apply. On DOS, Apply sets the BIOS typematic. The test field filters the BIOS repeat stream and restores the saved rate when it loses focus. Linux filters repeated keys and does not change the X server.
 
-Menu blinking is the General slider. It is not this blink rate.
+Menu blinking is the General slider. It is not this blink rate. The same count blinks a chosen row in every popup list.
 
 ## Keys
 

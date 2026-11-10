@@ -1475,13 +1475,19 @@ Menu blinking has Off, 1, 2, and 3 steps (default 3), stored
 as `menublink` in `FINDER.INI` and clamped to 0..3. It stays
 draft until OK or Apply; Cancel, Esc, and the close box drop it.
 Mouse release or Return on an enabled menu row paints the row
-normal for 60 ms, then inverted for 60 ms, for each blink
-(360 ms of waiting at the maximum count of 3). Each 60 ms wait
+normal for 50 ms, then inverted for 50 ms, for each blink
+(300 ms of waiting at the maximum count of 3). Each 50 ms wait
 is sliced so playback can refill its buffer.
 Each phase flushes the damaged row through `ui_frame` while
 the pulldown and its inverted title remain open. Then the menu
 closes and the command runs. Disabled rows beep and close;
 separators and dismissed menus do not blink. Shortcuts run at once.
+The same count and timing blink a chosen row in every other
+pulldown before that list closes and the choice is applied:
+Settings resolution and colors, the Open/Save folder list, the
+CD drive and track lists, and the gallery sample list.
+`ui_choice_blink` in `src/ui/ui_menu.c` is that loop. Esc and a
+click outside do not blink.
 General content is 384 px high and scrolls inside the 448×380 frame.
 Performance is 96 px high. Its third row is the background-sound checkbox.
 Mouse and Keyboard use 44 px slider row spacing. Their first slider

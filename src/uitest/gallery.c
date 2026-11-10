@@ -1016,6 +1016,26 @@ ctl_pop_dismiss(UiWindow *w)
     ctl_pop_close(w);
 }
 
+static int g_ctl_blink_row;
+static UiWindow *g_ctl_blink_win;
+
+static void
+ctl_blink_paint(int inverted, void *ctx)
+{
+    CtlLay L;
+    int x, y, pw, ph;
+
+    (void)ctx;
+    g_ctl_hilite = inverted ? g_ctl_blink_row : -1;
+    if (g_ctl_blink_win == NULL) {
+        ui_mark_dirty();
+        return;
+    }
+    ctl_lay(g_ctl_blink_win, &L);
+    ctl_pop_rect(&L, &x, &y, &pw, &ph);
+    ui_invalidate(x, y, pw + UI_SHADOW, ph + UI_SHADOW);
+}
+
 static void
 ctl_choose(UiWindow *w, int row)
 {
@@ -1025,6 +1045,10 @@ ctl_choose(UiWindow *w, int row)
         ctl_pop_close(w);
         return;
     }
+    g_ctl_blink_row = row;
+    g_ctl_blink_win = w;
+    g_ctl_hilite = row;
+    ui_choice_blink(ctl_blink_paint, NULL);
     g_ctl_choice = row;
     ctl_pop_close(w);
     sprintf(buf, "list %s", g_ctl_items[row]);

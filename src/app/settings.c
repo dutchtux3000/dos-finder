@@ -1448,6 +1448,24 @@ pop_close(UiWindow *w)
     ui_mark_dirty();
 }
 
+static int g_blink_row;
+static UiWindow *g_blink_win;
+
+static void
+pop_blink_paint(int inverted, void *ctx)
+{
+    int x, y, pw, ph;
+
+    (void)ctx;
+    g_pop_hilite = inverted ? g_blink_row : -1;
+    if (g_blink_win == NULL) {
+        ui_mark_dirty();
+        return;
+    }
+    pop_rect(g_blink_win, &x, &y, &pw, &ph);
+    ui_invalidate(x, y, pw + UI_SHADOW, ph + UI_SHADOW);
+}
+
 static void
 pop_choose(UiWindow *w, int row)
 {
@@ -1458,6 +1476,10 @@ pop_choose(UiWindow *w, int row)
         pop_close(w);
         return;
     }
+    g_blink_row = row;
+    g_blink_win = w;
+    g_pop_hilite = row;
+    ui_choice_blink(pop_blink_paint, NULL);
     if (g_pop == POP_RES) {
         apply_size(row);
     } else if (g_pop == POP_BPP) {

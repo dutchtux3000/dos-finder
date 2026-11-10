@@ -419,6 +419,11 @@ ui_window_destroy(int idx)
     oy = ui->windows[idx].y;
     ow = ui->windows[idx].w;
     oh = ui->windows[idx].h;
+    if (ui->windows[idx].pop_w > 0 && ui->windows[idx].pop_h > 0) {
+        ui_invalidate(ui->windows[idx].pop_x, ui->windows[idx].pop_y,
+                      ui->windows[idx].pop_w + UI_SHADOW,
+                      ui->windows[idx].pop_h + UI_SHADOW);
+    }
     ui->windows[idx].in_use = 0;
     if (ui->active_win == idx) {
         ui_window_front();
@@ -782,13 +787,43 @@ ui_draw_window_chrome(UiWindow *w, int active)
     }
 }
 
+static int
+popup_live(const UiWindow *w)
+{
+    return w->pop_open && w->draw_popup != NULL
+        && w->pop_w > 0 && w->pop_h > 0;
+}
+
+static int
+popup_overlap(const UiWindow *w, int x, int y, int rw, int rh)
+{
+    if (!popup_live(w)) {
+        return 0;
+    }
+    return ui_damage_overlap(w->pop_x, w->pop_y,
+                             w->pop_w + UI_SHADOW, w->pop_h + UI_SHADOW,
+                             x, y, rw, rh);
+}
+
+static void
+draw_window_popup(UiWindow *w)
+{
+    /* Not the content clip. The list can hang past the frame and
+     * still be drawn. A later window paints over it. */
+    ui_clip_push(w->pop_x, w->pop_y,
+                 w->pop_x + w->pop_w + UI_SHADOW - 1,
+                 w->pop_y + w->pop_h + UI_SHADOW - 1);
+    w->draw_popup(w);
+    ui_clip_pop();
+}
+
 void
 ui_draw_windows_in(int x, int y, int w, int h)
 {
     UiState *ui;
     UiWindow *win;
     int order[UI_MAX_WINDOWS];
-    int n, i, j, tmp, front;
+    int n, i, j, tmp, front, hang;
 
     ui = ui_get();
     n = 0;
@@ -814,12 +849,17 @@ ui_draw_windows_in(int x, int y, int w, int h)
     }
     for (i = 0; i < n; i++) {
         win = &ui->windows[order[i]];
-        if (!ui_damage_overlap(win->x, win->y,
-                               win->w + UI_SHADOW, win->h + UI_SHADOW,
-                               x, y, w, h)) {
+        hang = popup_overlap(win, x, y, w, h);
+        if (!hang
+            && !ui_damage_overlap(win->x, win->y,
+                                  win->w + UI_SHADOW, win->h + UI_SHADOW,
+                                  x, y, w, h)) {
             continue;
         }
         ui_draw_window_chrome(win, order[i] == front);
+        if (popup_overlap(win, x, y, w, h)) {
+            draw_window_popup(win);
+        }
     }
 }
 

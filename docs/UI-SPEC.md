@@ -158,11 +158,13 @@ Shared draws are in `src/ui/ui_draw.c`, `ui_field.c`, and `ui_scroll.c`. Checkbo
 
 `ui_draw_popup` is the same face with square corners and `gfx/glyphs/down.png` on the right. Four pixels sit between the glyph and the right border, and between the label and the glyph. A pressed face inverts the glyph.
 
-The list covers the button. The click that opens it does not choose a row. A drag onto a later row, or a later click, does. Esc or a click outside closes the list and consumes that click. Up, Down, Home, End, and Return move in the list. Any other key is consumed while it is open.
+The list covers the button. The click that opens it does not choose a row. A drag onto a later row, or a later click, does. Esc or a click outside closes the list and consumes that click. Up, Down, Home, End, and Return move in the list. Any other key is consumed while it is open. A chosen row blinks with the menu blink count before the list closes and the choice is applied. Off does not blink. Esc and a click outside do not blink.
 
 An open Settings list marks the current row with `gfx/glyphs/check.png`, 2 px inside the left edge. Every label starts after that square. A highlighted row inverts the check. The Open/Save ancestor list keeps folder and volume icons and does not draw the check.
 
 `UiWindow.pop_open` and `pop_dismiss` host the list. `ui_dismiss_popups` closes it. The menu bar, the clock, and a shortcut dismiss it first. Idle mouse moves still reach `event_content` so the loop can wait.
+
+The CD player drive list and track list set `pop_x`, `pop_y`, `pop_w`, `pop_h`, and `draw_popup`. That list is drawn after the window content, clipped to the list plus its 2 px shadow, so it can hang past the frame. The window stays at its closed height. The list opens downward from the button. When the screen ends first, it shifts up and can hang above the window, still under the menu bar. Rows scroll only when the list is taller than that space. A click on the list reaches `event_content` when the point is outside the frame. A click outside the window and outside the list still closes it. Settings and the Open/Save folder list leave `pop_w` at 0 and stay inside their windows.
 
 ### Text field
 
@@ -242,7 +244,7 @@ Window lists every open window, front of the stack first. Maximize is the first 
 
 Desktop focus is `active_win == -1`. Keep that when a window is still at the top of the z-order. The menu bar returns to the Finder bar. That window’s title goes inactive.
 
-A chosen menu row blinks before it runs. The count is Off, 1, 2, or 3 (`FINDER.INI` `menublink`, default 3). One blink is 60 ms normal and 60 ms inverted. Shortcuts, disabled rows, separators, Esc, and a click outside do not blink.
+A chosen menu row blinks before it runs. The same count blinks a chosen row in every popup list. The count is Off, 1, 2, or 3 (`FINDER.INI` `menublink`, default 3). One blink is 50 ms normal and 50 ms inverted. Shortcuts, disabled rows, separators, Esc, and a click outside do not blink.
 
 ## Standard modals
 

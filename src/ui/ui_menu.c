@@ -801,9 +801,9 @@ ui_menu_set_blink(int count)
     g_menu_blinks = count < 0 ? 0 : (count > 3 ? 3 : count);
 }
 
-/* One blink phase stays 60 ms. A single sleep that long empties the
+/* One blink phase stays 50 ms. A single sleep that long empties the
  * sound buffer, so refill between short slices. */
-#define BLINK_PHASE_MS 60
+#define BLINK_PHASE_MS 50
 #define BLINK_SLICE_MS 10
 
 static void
@@ -821,6 +821,37 @@ blink_wait(void)
     ui_idle_tick();
 }
 
+static int g_blink_item;
+
+static void
+menu_blink_paint(int inverted, void *ctx)
+{
+    UiState *ui;
+
+    (void)ctx;
+    ui = ui_get();
+    ui->menu_hilite = inverted ? g_blink_item : -1;
+    inval_item(g_blink_item);
+}
+
+void
+ui_choice_blink(void (*paint)(int inverted, void *ctx), void *ctx)
+{
+    int i;
+
+    if (paint == NULL || g_menu_blinks < 1) {
+        return;
+    }
+    for (i = 0; i < g_menu_blinks; i++) {
+        paint(0, ctx);
+        ui_frame();
+        blink_wait();
+        paint(1, ctx);
+        ui_frame();
+        blink_wait();
+    }
+}
+
 /* Blink, close, then run the command. A disabled row beeps and closes,
  * the same as releasing the mouse on that row. */
 static void
@@ -828,7 +859,7 @@ menu_invoke(int hit)
 {
     UiState *ui;
     UiMenu *m;
-    int cmd, i;
+    int cmd;
 
     ui = ui_get();
     if (ui->menu_open < 0 || ui->menu_open >= ui->nmenus || hit < 0) {
@@ -848,16 +879,8 @@ menu_invoke(int hit)
         return;
     }
     cmd = m->items[hit].command;
-    for (i = 0; i < g_menu_blinks; i++) {
-        ui->menu_hilite = -1;
-        inval_item(hit);
-        ui_frame();
-        blink_wait();
-        ui->menu_hilite = hit;
-        inval_item(hit);
-        ui_frame();
-        blink_wait();
-    }
+    g_blink_item = hit;
+    ui_choice_blink(menu_blink_paint, NULL);
     ui_menu_close();
     if (ui->handlers.command) {
         ui->handlers.command(cmd);

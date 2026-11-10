@@ -10,6 +10,7 @@ static UiState state;
 static int frames, waits, commands, beeps, shortcut;
 static int expected_frames;
 static int phase_ms, phase_ticks, idle_ticks;
+static int blink_probe, probe_inverted;
 
 UiState *ui_get(void) { return &state; }
 int ui_text_width(const char *s) { return (int)strlen(s) * 8; }
@@ -26,13 +27,24 @@ void ui_invalidate(int x, int y, int w, int h)
     assert(w > 0 && h > 0);
     assert(h < 480);
 }
+static void
+probe_paint(int inverted, void *ctx)
+{
+    (void)ctx;
+    probe_inverted = inverted;
+}
+
 void ui_frame(void)
 {
-    assert(state.menu_open == 0);
-    assert(state.menu_hilite == (frames % 2 == 0 ? -1 : 0));
     assert(commands == 0);
+    if (blink_probe) {
+        assert(probe_inverted == (frames % 2 == 0 ? 0 : 1));
+    } else {
+        assert(state.menu_open == 0);
+        assert(state.menu_hilite == (frames % 2 == 0 ? -1 : 0));
+    }
     if (frames > 0) {
-        assert(phase_ms == 60 && phase_ticks >= 6);
+        assert(phase_ms == 50 && phase_ticks >= 5);
     } else {
         assert(phase_ms == 0 && phase_ticks == 0);
     }
@@ -53,8 +65,8 @@ void GrSleep(int msec)
     assert(phase_ticks > 0);
     phase_ms += msec;
     waits++;
-    assert(phase_ms <= 60);
-    assert(waits * 10 <= 360);
+    assert(phase_ms <= 50);
+    assert(waits * 10 <= 300);
 }
 void plat_beep(void) { beeps++; }
 static int shortcut_command(int key) { (void)key; return shortcut; }
@@ -64,7 +76,7 @@ static void handle_command(int cmd)
     assert(state.menu_open == -1);
     assert(frames == expected_frames);
     if (expected_frames > 0) {
-        assert(phase_ms == 60 && phase_ticks >= 6);
+        assert(phase_ms == 50 && phase_ticks >= 5);
     } else {
         assert(phase_ms == 0 && waits == 0 && idle_ticks == 0);
     }
@@ -114,8 +126,8 @@ main(void)
             if (count == 0) {
                 assert(waits == 0 && idle_ticks == 0);
             } else {
-                assert(waits == frames * 6);
-                assert(idle_ticks == frames * 7);
+                assert(waits == frames * 5);
+                assert(idle_ticks == frames * 6);
             }
         }
     }
@@ -144,6 +156,23 @@ main(void)
     ev.p1 = 'a';
     assert(ui_menu_handle_key(&ev));
     assert(commands == 1 && frames == 0 && waits == 0);
+    for (count = 0; count <= 3; count++) {
+        memset(&state, 0, sizeof(state));
+        frames = waits = commands = beeps = 0;
+        phase_ms = phase_ticks = idle_ticks = 0;
+        probe_inverted = -1;
+        blink_probe = 1;
+        ui_menu_set_blink(count);
+        ui_choice_blink(probe_paint, NULL);
+        assert(frames == count * 2);
+        if (count == 0) {
+            assert(waits == 0 && idle_ticks == 0);
+        } else {
+            assert(waits == frames * 5);
+            assert(idle_ticks == frames * 6);
+        }
+    }
+    blink_probe = 0;
     puts("Menu blink: mouse, Return, counts, timing, disabled, separator, Esc, outside, shortcut passed");
     return 0;
 }

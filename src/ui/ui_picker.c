@@ -786,6 +786,21 @@ pop_row_at(const PickGeom *g, int mx, int my)
     return row;
 }
 
+static int g_blink_row;
+
+static void
+pop_blink_paint(int inverted, void *ctx)
+{
+    PickGeom g;
+    int x, y, w, h;
+
+    (void)ctx;
+    g_pop_hilite = inverted ? g_blink_row : -1;
+    pick_geom(&ui_get()->picker, &g);
+    pop_metrics(&g, &x, &y, &w, &h);
+    ui_invalidate(x, y, w + UI_SHADOW, h + UI_SHADOW);
+}
+
 static void
 pop_choose(int row)
 {
@@ -796,12 +811,16 @@ pop_choose(int row)
         pop_close();
         return;
     }
+    g_blink_row = row;
+    g_pop_hilite = row;
+    ui_choice_blink(pop_blink_paint, NULL);
     if (plat_pathcasecmp(g_pop[row].path, ui->picker.dir) == 0) {
         pop_close();
         return;
     }
     copy_path(ui->picker.dir, g_pop[row].path);
     pop_close();
+    ui_frame();
     reload_pick();
     focus_browsing(&ui->picker);
 }

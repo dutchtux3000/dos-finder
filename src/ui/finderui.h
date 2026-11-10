@@ -103,10 +103,16 @@ struct UiWindow {
     /* Modeless windows can expose text-field cursor regions. */
     int  (*ibeam_at)(UiWindow *w, int x, int y);
     int  (*close_query)(UiWindow *w);
-    /* Sticky popup. While set, idle mouse moves reach event_content
-     * and a click outside the window calls pop_dismiss. */
+    /* Sticky popup. While set, idle mouse moves reach event_content.
+     * A click outside the window calls pop_dismiss, unless it lands
+     * in the list rectangle below. */
     int pop_open;
     void (*pop_dismiss)(UiWindow *w);
+    /* List that may hang past the frame. pop_w == 0 keeps the list
+     * inside the window. draw_popup paints that rectangle after the
+     * content clip has been popped. */
+    int pop_x, pop_y, pop_w, pop_h;
+    void (*draw_popup)(UiWindow *w);
 };
 
 typedef struct {
@@ -508,6 +514,11 @@ int  ui_menu_hit_title(int mx, int my);
 void ui_menu_open(int idx);
 void ui_menu_close(void);
 void ui_menu_set_blink(int count);
+/* Blink a chosen pulldown row with the menu blink count. paint(0)
+ * draws that row normal and paint(1) draws it inverted. paint
+ * invalidates the row. A count of 0 returns without painting. The
+ * list stays open; the caller closes it and applies the choice. */
+void ui_choice_blink(void (*paint)(int inverted, void *ctx), void *ctx);
 int  ui_menu_handle_key(GrEvent *ev);
 void ui_menu_pulldown_rect(int idx, int *x, int *y, int *w, int *h);
 

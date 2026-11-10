@@ -1,10 +1,12 @@
 /* One modeless CD player. The drive plays the disc. This window
  * keeps the position, the drive list, and the track list. It does
  * not open the PCM device and it does not stop a WAV, MP3, or MIDI.
- * The closed window is 320 px wide: a CD-ROM list a quarter of the
- * row wide beside the track list, then the position slider, then
- * Prev, Play/Pause, Stop, and Next. The status is PC6x8. The time
- * is PC8x8. */
+ * The window stays 320 px wide and CD_H tall. A CD-ROM list a quarter
+ * of the row wide sits beside the track list, then the position
+ * slider, then Prev, Play/Pause, Stop, and Next. An open list hangs
+ * past the frame, including above the window, and is drawn in its
+ * own clip. The status is PC6x8.
+ * The time is PC8x8. */
 #include <stdio.h>
 #include <string.h>
 #include <mgrxkeys.h>
@@ -77,6 +79,7 @@ static char g_logical[FS_PATH_N];
 static char g_title[UI_TITLE_N];
 
 static void draw_cd(UiWindow *w);
+static void draw_pop_list(UiWindow *w);
 static int cd_event(UiWindow *w, GrEvent *ev);
 static int cd_close(UiWindow *w);
 static void cd_pop_dismiss(UiWindow *w);
@@ -625,6 +628,7 @@ ensure_window(void)
     if (window_live()) {
         w = &ui_get()->windows[g_win];
         copy_text(w->title, UI_TITLE_N, g_title);
+        w->draw_popup = draw_pop_list;
         w->pop_dismiss = cd_pop_dismiss;
         ui_window_raise(g_win);
         ui_invalidate_window(w);
@@ -662,6 +666,7 @@ ensure_window(void)
     w->draw_content = draw_cd;
     w->event_content = cd_event;
     w->close_query = cd_close;
+    w->draw_popup = draw_pop_list;
     w->pop_dismiss = cd_pop_dismiss;
     ui_invalidate_window(w);
     return g_win;
@@ -679,69 +684,111 @@ pop_count(void)
     return 0;
 }
 
-static int
-pop_rows_fit(const UiWindow *w, int *btn_y)
+/* Opens downward from the button. When the screen ends first, the
+ * list shifts up and can hang above the window. It stays under the
+ * menu bar. Rows scroll only when the list is taller than that
+ * screen space. */
+static void
+pop_place(const UiWindow *w, int *x, int *y, int *pw, int *ph, int *rows)
 {
     CdLay lay;
-    int room, rows, n;
+    int by, n, need, vis, top, limit;
 
     cd_layout(w, &lay);
     if (g_pop == POP_TRACK) {
-        *btn_y = lay.tpop_y;
+        *x = lay.tpop_x;
+        *pw = lay.tpop_w;
+        by = lay.tpop_y;
     } else {
-        *btn_y = lay.drive_y;
+        *x = lay.drive_x;
+        *pw = lay.drive_w;
+        by = lay.drive_y;
     }
     n = pop_count();
-    room = UI_SCREEN_H - UI_FRAME - *btn_y - 2;
-    rows = room / CD_POP_ROW;
-    if (rows < 1) {
-        rows = 1;
+    if (n < 1) {
+        n = 1;
     }
-    if (n > 0 && rows > n) {
-        rows = n;
+    top = UI_MENUBAR_H;
+    limit = UI_SCREEN_H - top;
+    if (by < top) {
+        by = top;
     }
+    need = n * CD_POP_ROW + 2;
+    vis = n;
+    if (need > limit) {
+        vis = (limit - 2) / CD_POP_ROW;
+        if (vis < 1) {
+            vis = 1;
+        }
+        if (vis > n) {
+            vis = n;
+        }
+        need = vis * CD_POP_ROW + 2;
+    }
+    if (by + need <= UI_SCREEN_H) {
+        *y = by;
+    } else {
+        *y = UI_SCREEN_H - need;
+        if (*y < top) {
+            *y = top;
+        }
+    }
+    *ph = need;
+    *rows = vis;
+}
+
+static int
+pop_rows_fit(const UiWindow *w)
+{
+    int x, y, pw, ph, rows;
+
+    pop_place(w, &x, &y, &pw, &ph, &rows);
     return rows;
 }
 
 static void
 pop_rect(const UiWindow *w, int *x, int *y, int *pw, int *ph)
 {
-    CdLay lay;
-    int rows, by;
+    int rows;
 
-    cd_layout(w, &lay);
-    rows = pop_rows_fit(w, &by);
-    if (g_pop == POP_TRACK) {
-        *x = lay.tpop_x;
-        *pw = lay.tpop_w;
-    } else {
-        *x = lay.drive_x;
-        *pw = lay.drive_w;
-    }
-    *y = by;
-    *ph = rows * CD_POP_ROW + 2;
+    pop_place(w, x, y, pw, ph, &rows);
 }
 
 static void
-pop_grow(UiWindow *w)
+sync_pop_rect(UiWindow *w)
 {
-    int by, rows, need, limit;
+    int x, y, pw, ph;
 
-    rows = pop_rows_fit(w, &by);
-    need = (by + rows * CD_POP_ROW + 2) - w->y + UI_FRAME;
-    if (need < CD_H) {
-        need = CD_H;
+    if (w == NULL || g_pop == POP_NONE) {
+        return;
     }
-    limit = UI_SCREEN_H - w->y;
-    if (limit < CD_H) {
-        limit = CD_H;
+    pop_rect(w, &x, &y, &pw, &ph);
+    w->pop_x = x;
+    w->pop_y = y;
+    w->pop_w = pw;
+    w->pop_h = ph;
+}
+
+static void
+inval_list(const UiWindow *w)
+{
+    if (w != NULL && w->pop_w > 0 && w->pop_h > 0) {
+        ui_invalidate(w->pop_x, w->pop_y,
+                      w->pop_w + UI_SHADOW, w->pop_h + UI_SHADOW);
+        return;
     }
-    if (need > limit) {
-        need = limit;
-    }
-    w->h = need;
+    ui_invalidate_window(w);
+}
+
+/* The window stays CD_H. The list rectangle may extend past it. */
+static void
+pop_arm(UiWindow *w)
+{
     w->pop_open = 1;
+    w->draw_popup = draw_pop_list;
     w->pop_dismiss = cd_pop_dismiss;
+    sync_pop_rect(w);
+    inval_list(w);
     ui_invalidate_window(w);
 }
 
@@ -760,24 +807,28 @@ cd_pop_dismiss(UiWindow *w)
     if (w == NULL) {
         return;
     }
-    w->pop_open = 0;
-    old_h = w->h;
-    if (old_h != CD_H) {
-        ui_invalidate(w->x, w->y, w->w + UI_SHADOW, old_h + UI_SHADOW);
-        w->h = CD_H;
+    old_h = w->pop_h;
+    if (w->pop_w > 0 && old_h > 0) {
+        ui_invalidate(w->pop_x, w->pop_y,
+                      w->pop_w + UI_SHADOW, old_h + UI_SHADOW);
     }
+    w->pop_open = 0;
+    w->pop_x = 0;
+    w->pop_y = 0;
+    w->pop_w = 0;
+    w->pop_h = 0;
     ui_invalidate_window(w);
 }
 
 static void
 pop_reveal(const UiWindow *w, int index)
 {
-    int by, vis;
+    int vis;
 
     if (index < 0) {
         return;
     }
-    vis = pop_rows_fit(w, &by);
+    vis = pop_rows_fit(w);
     if (index < g_pop_scroll) {
         g_pop_scroll = index;
     }
@@ -823,7 +874,7 @@ pop_text(int i)
 static int
 pop_row_at(const UiWindow *w, int mx, int my)
 {
-    int x, y, pw, ph, local, n, by, vis;
+    int x, y, pw, ph, local, n, vis;
 
     n = pop_count();
     if (n < 1) {
@@ -834,7 +885,7 @@ pop_row_at(const UiWindow *w, int mx, int my)
         return -1;
     }
     local = (my - (y + 1)) / CD_POP_ROW;
-    vis = pop_rows_fit(w, &by);
+    vis = pop_rows_fit(w);
     if (local < 0 || local >= vis) {
         return -1;
     }
@@ -848,16 +899,27 @@ pop_row_at(const UiWindow *w, int mx, int my)
 static void
 pop_edge(UiWindow *w, int row)
 {
-    int by, vis, n;
+    int vis, n;
 
     n = pop_count();
-    vis = pop_rows_fit(w, &by);
+    vis = pop_rows_fit(w);
     if (row >= 0 && row == g_pop_scroll && g_pop_scroll > 0) {
         g_pop_scroll--;
     } else if (row >= 0 && vis > 0 && row == g_pop_scroll + vis - 1
                && g_pop_scroll + vis < n) {
         g_pop_scroll++;
     }
+}
+
+static int g_blink_row;
+static UiWindow *g_blink_win;
+
+static void
+pop_blink_paint(int inverted, void *ctx)
+{
+    (void)ctx;
+    g_pop_hilite = inverted ? g_blink_row : -1;
+    inval_list(g_blink_win);
 }
 
 static void
@@ -870,8 +932,13 @@ pop_choose(UiWindow *w, int row)
             cd_pop_dismiss(w);
             return;
         }
+        g_blink_row = row;
+        g_blink_win = w;
+        g_pop_hilite = row;
+        ui_choice_blink(pop_blink_paint, NULL);
         letter = g_letters[row];
         cd_pop_dismiss(w);
+        ui_frame();
         cd_enter(letter);
         cd_apply_title();
         invalidate_cd();
@@ -881,9 +948,14 @@ pop_choose(UiWindow *w, int row)
         cd_pop_dismiss(w);
         return;
     }
+    g_blink_row = row;
+    g_blink_win = w;
+    g_pop_hilite = row;
+    ui_choice_blink(pop_blink_paint, NULL);
     g_i = row;
     g_off = 0;
     cd_pop_dismiss(w);
+    ui_frame();
     cd_apply_title();
     rc = cd_play_from(0);
     if (rc > 0) {
@@ -916,12 +988,12 @@ open_pop(UiWindow *w, int which)
     cur = pop_selected();
     g_pop_hilite = cur;
     w->pop_dismiss = cd_pop_dismiss;
-    pop_grow(w);
+    pop_arm(w);
     pop_reveal(w, g_pop_hilite);
+    inval_list(w);
     ui = ui_get();
     ui->tracking = UI_TRACK_BTN;
     ui->track_win = g_win;
-    ui_invalidate_window(w);
 }
 
 static void
@@ -956,7 +1028,7 @@ pop_key(UiWindow *w, long k)
         }
         g_pop_hilite = next;
         pop_reveal(w, next);
-        ui_invalidate_window(w);
+        inval_list(w);
         return;
     }
     if ((k == GrKey_Return || k == '\n' || k == '\r') && g_pop_hilite >= 0) {
@@ -998,7 +1070,7 @@ pop_event(UiWindow *w, GrEvent *ev)
         if (row != g_pop_hilite) {
             g_pop_hilite = row;
         }
-        ui_invalidate_window(w);
+        inval_list(w);
         return 1;
     }
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
@@ -1010,7 +1082,7 @@ pop_event(UiWindow *w, GrEvent *ev)
         ui = ui_get();
         ui->tracking = UI_TRACK_BTN;
         ui->track_win = g_win;
-        ui_invalidate_window(w);
+        inval_list(w);
         return 1;
     }
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
@@ -1033,9 +1105,9 @@ pop_event(UiWindow *w, GrEvent *ev)
 }
 
 static void
-draw_pop_list(const UiWindow *w)
+draw_pop_list(UiWindow *w)
 {
-    int x, y, pw, ph, i, iy, n, vis, by, gh, lx, sel, shown;
+    int x, y, pw, ph, i, iy, n, vis, gh, lx, sel, shown;
     GrColor fg, bg;
 
     n = pop_count();
@@ -1043,7 +1115,7 @@ draw_pop_list(const UiWindow *w)
         return;
     }
     pop_rect(w, &x, &y, &pw, &ph);
-    vis = pop_rows_fit(w, &by);
+    vis = pop_rows_fit(w);
     ui_drop_shadow(x, y, pw, ph);
     ui_fill_white(x, y, x + pw - 1, y + ph - 1);
     GrBox(x, y, x + pw - 1, y + ph - 1, GrBlack());
@@ -1124,9 +1196,8 @@ draw_cd(UiWindow *w)
     }
     ui_text_font(&GrFont_PC8x8, clock_x, lay.text_y, clock,
                  GrBlack(), GrWhite());
-    if (g_pop != POP_NONE) {
-        draw_pop_list(w);
-    }
+    /* Refresh the hanging rectangle before its clip is pushed. */
+    sync_pop_rect(w);
 }
 
 static void
