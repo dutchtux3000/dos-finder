@@ -166,60 +166,271 @@ Open items are listed first. Done items are under the Done heading, in the same 
       loads a host of its own (`cwsdpmi` with no parameters stays
       resident for one DPMI process).
 
-### UI chrome
+- [ ] **Markdown help for every window.** One short text
+      topic for each window a person can open. The words
+      are Markdown. The window draws that formatting. It
+      does not leave the marks on screen the way the editor
+      leaves them in `WELCOME.TXT`.
 
-- [ ] **Ask before a picture load runs past 30 seconds.**
-      Opening a picture already waits inside `load_picture`
-      (`src/picture/picture.c`): read the file, `pic_decode`,
-      `pic_over_white`, then `map_pixels`. The desktop is up
-      by then, so `GrMsecTime` is running. Remember that time
-      when the wait cursor goes on (`ui_cursor_begin_wait`
-      in `picture_open_path`, `open_zip_picture`, and
-      Previous/Next). The same open covers a double-click,
-      File → Open, a desktop icon, a command-line path, and
-      a picture inside a zip.
+      The files live in `assets/help/`. ASCII. `make linux`
+      and `make dos` compile them the way `scripts/txt2c.py`
+      compiles `LICENSE`, so the text is inside
+      `FINDER.EXE`. A DOS machine does not need loose help
+      files. The release zip does not gain a file. The
+      gallery is not a user window and keeps its own F1
+      guide.
 
-      Show the dialog only while the load can still read
-      that clock. A check after the picture is finished does
-      not ask. `stbi_load_from_memory` (BMP, JPEG, PNG, GIF,
-      TGA, PIC) and `TIFFReadRGBAImageOriented` (an ordinary
-      TIFF) return only when the bitmap exists, so a clock
-      around `pic_decode` sees the time too late. Call one
-      tick from the loop that call already runs. JPEG can
-      tick from `stbi__jpeg_decode_block` in
-      `third_party/stb/stb_image.h`. The other stb formats
-      tick from their scanline loop in that header. TIFF
-      ticks from the scanline or tile loop inside
-      `TIFFReadRGBAImageOriented`. The tick reads
-      `GrMsecTime` and leaves the pixels alone. There is no
-      second thread and no timer interrupt. `ui_confirm`
-      runs on this thread, and the load is already inside
-      the event handler.
+      The marks that draw are a title (`#`), a section
+      (`##`), a blank line between paragraphs, a bullet
+      (`-`), and bold (`**`). Bold is the same PC8x14 face
+      drawn again 1 px to the right. There is no bold font.
+      Lines wrap on spaces to the content width. A mark
+      the drawer does not know stays as characters. No
+      pictures, links, or tables.
 
-      The same tick runs in the loops this tree owns: the
-      file read in `load_picture` (read a chunk, then tick,
-      so a slow disk can ask), each row of `pic_decode_pcx`
-      and `pic_decode_pcd`, each row or tile of
-      `decode_fp32`, the RGBA copy after the TIFF raster,
-      `pic_over_white`, and `map_pixels`. A step with no
-      tick never asks on its own.
+      The window is the license kind (`UI_WK_TEXT`): title
+      "Help", close, grow, and zoom, both scrollbars,
+      PC8x14, 560×320, centered. Up, Down, Page Up, Page
+      Down, Home, and End scroll. It is not an editor and
+      it is not saved with open windows. Choosing Help
+      again raises it.
 
-      The first tick at 30 seconds or more
-      (`(long)(GrMsecTime() - start) >= 30000`) asks once
-      with `ui_confirm`. The message names the file
-      (`fs_basename`): "NAME is taking a long time to open."
-      The buttons are Cancel and Continue. Continue is the
-      right button and the default. The normal cursor is
-      up for the dialog, and the wait cursor returns if
-      the load goes on. Continue finishes this open and
-      does not ask again. Cancel frees the partial buffers,
-      deletes a zip temp, opens no window, and shows no
-      alert. A load under 30 seconds is unchanged.
+      DF menu, on the Finder, editor, picture, and
+      calculator bars: **Help**, shortcut F1, under
+      Settings and above the line before Quit. `CMD_HELP`
+      sits just before `CMD_WINDOW_BASE`. The installer
+      has no DF menu. F1 there opens the install topic.
 
-      `make test-picture` checks the comparison without
-      waiting: 29999 does not ask, 30000 does, and a
-      cancelled load leaves no picture.
+      F1 and the menu show the topic for the front window.
+      The desktop (`active_win` -1) is the desktop topic
+      even when another window is still on top of the
+      stack. A topic list at the top of Help, the same
+      sticky pulldown as Settings, lists every Finder
+      topic. The open one is checked. Picking one loads
+      that text and scrolls to the top.
 
+      While a dialog, the Open, Save, or choose-folder
+      picker, or progress is up, F1 opens this same window
+      on that topic and leaves the modal up. Esc closes
+      Help first. Other keys stay with the modal until
+      Help is front.
+
+      Topics, one file each:
+
+      - `desktop.md` — the desktop
+      - `folder.md` — a folder window, with a short
+        section for a zip and one for an audio CD
+      - `editor.md` — a text file
+      - `picture.md` — a picture
+      - `sound.md` — the sound window. Match the player,
+        not the file-name title
+      - `cd.md` — the CD player
+      - `search.md` — Search
+      - `calc.md` — Calculator
+      - `settings.md` — Settings
+      - `about.md` — About DOS Finder
+      - `license.md` — License and Attribution
+      - `info.md` — Info
+      - `open.md` — Open
+      - `save.md` — Save
+      - `pickdir.md` — choose a folder
+      - `progress.md` — Copy, Move, Delete, Extract,
+        Compress, and a picture load
+      - `dialog.md` — an alert, an error, a confirm, and
+        a prompt. One topic for that chrome
+      - `help.md` — the Help window. F1 while Help is
+        front shows this topic
+
+      The boot screen is not a topic. Each topic says what
+      the window is, what you do there, and how you close
+      it.
+
+      `INSTALL.EXE` links the same drawer and only
+      `install.md`. That file has a section for the
+      License, Location, and Finished pages. F1 scrolls
+      to the section for the page on screen. Finder's
+      list does not include it. The installer build still
+      compiles with `FINDER_INSTALL`.
+
+      `make test-help` checks the drawer without MGRX: a
+      title, a section, a bullet, bold, wrap, and an
+      unknown mark left as text. It also checks that every
+      Finder file is non-empty and starts with `#`, and
+      that each window above maps to one file.
+
+- [ ] **Scroll with the mouse wheel.** A notch moves the
+      list or the scrolling view under the pointer. The
+      choice is a checkbox, so it can be turned off.
+
+      The box is on the Mouse page, in the Mouse group,
+      under the Double-click slider. Label it "Scroll
+      with the mouse wheel". It is in the Tab walk. The
+      group grows to fit it. The page already scrolls,
+      so the test square moves down with it. Store it
+      in `FINDER.INI` as `wheel` (0 or 1). A missing
+      file, and a missing key, stay on. The box applies
+      immediately, the same way Show contents while
+      scrolling does. Cancel, the close box, and Esc put
+      the saved choice back. OK and Apply save it.
+      `prefs_sanitize` clamps it to 0 or 1.
+
+      Linux already reports a notch. X11 button 4 is
+      `GRMOUSE_B4_PRESSED` (up) and button 5 is
+      `GRMOUSE_B5_PRESSED` (down) in `grev_x11.c`.
+      Settings uses those today and moves its pane 48 px
+      (`settings_event` in `src/app/settings.c`). That
+      private handler goes away. One shared handler
+      scrolls, so the pane does not move twice. The
+      release codes do nothing. One notch is one press.
+
+      DOS does not report a notch. `grev_dj2.c`
+      `_ReadMouseData` calls INT 33h AX=3 and keeps BX
+      as the buttons, then `_GrReadInputs` looks only
+      at the left, middle, and right bits. CuteMouse's
+      WheelAPI puts a signed count in BH on that same
+      call and then clears it. Probe INT 33h AX=0011h
+      once. AX coming back as 574Dh (`WM`) means BH is
+      the wheel. A negative count is up and a positive
+      count is down, one event per notch. Any other AX
+      means the driver has no wheel, and BH is ignored.
+      Patch `grev_dj2.c` from `scripts/patch-mgrx.sh`,
+      the same way `grev_x11.c` is patched. A sideways
+      notch, `GRMOUSE_B6_PRESSED` or
+      `GRMOUSE_B7_PRESSED`, scrolls sideways by the
+      same step where that window has a horizontal bar.
+      A driver that never sends those codes stays
+      vertical only.
+
+      Off drops every wheel event. Settings, the lists,
+      and the other views stay where they are. On
+      scrolls the view under the pointer. It does not
+      raise that window. A menu that is open eats the
+      notch, and so does a drag or a marquee. A dialog,
+      the Open, Save, or choose-folder picker, and
+      progress handle the notch in their own loops.
+      The main loop alone is not enough. A notch that
+      wakes the screensaver is that wake and is not
+      delivered to the window under the pointer.
+
+      One vertical notch moves:
+
+      - a folder list, the Search results, and the
+        Open, Save, and choose-folder lists by three
+        rows
+      - a folder in icon view by one icon row
+      - a document, a picture, the license window, and
+        any other text window by 48 px
+      - the Settings pane by the 48 px it moves now
+      - the CD drive list and the track list, when
+        those rows scroll, by three rows
+      - the installer license page by three lines
+
+      The installer has no checkbox. Its license page
+      always honors a notch. The hard-disk list does
+      not scroll. The gallery has no checkbox and uses
+      the default, on. The desktop, a menu, an alert,
+      a confirm, a prompt, progress, Calculator, About,
+      Info, and the sound window do not scroll. A notch
+      there does nothing and does not beep. A view that
+      is already at that end stays there. Show contents
+      while scrolling does not defer a notch. The
+      content moves, and the thumb follows.
+
+      `make test-settings` covers the default, a missing
+      key, the clamp, and Cancel. A headless check
+      moves a list three rows when the option is on and
+      leaves it when the option is off, and treats a
+      wheel count of -1 as up and 1 as down.
+
+- [ ] **Sound volume mixer.** One window sets the
+      loudness of the master output, PCM, MIDI, and
+      the CD player. The sound window and the CD
+      window do not grow a slider. Those items stay
+      as they are.
+
+      DF menu, on the Finder, editor, picture, and
+      calculator bars: **Mixer**, under CD-Player, no
+      shortcut. The gallery and the installer do not
+      get the row. `CMD_MIXER` sits just before
+      `CMD_WINDOW_BASE`. Choosing it opens one
+      modeless `UI_WK_DIALOG` titled "Mixer", 320 px
+      wide, close box, no grow and no zoom, centered.
+      Choosing it again raises that window. Remember
+      open windows does not save it. Esc and the close
+      box close it and leave the levels where they
+      are. The installer and the gallery do not link
+      the window.
+
+      Four sliders, top to bottom: Master, PCM, MIDI,
+      and CD. The label is PC8x8 at the left. The
+      thumb is the sound window's position thumb,
+      snapped to 32 steps, 0 through 31. Quiet is the
+      left end. Full is the right end. Full is as loud
+      as playback is today. Zero is silent on that
+      path. Up and Down move between the sliders.
+      Left and Right change the one with the ring.
+      Home is 0 and End is 31. The level is written
+      as the thumb moves. There is no OK button.
+
+      Store them in `FINDER.INI` as `volmaster`,
+      `volpcm`, `volmidi`, and `volcd`. A missing
+      file, and a missing key, stay at 31.
+      `prefs_sanitize` clamps each one to 0..31. The
+      thumb writes the card or the samples at once.
+      Releasing the thumb saves the four keys. A
+      failed save uses the existing "Cannot save
+      Finder settings." alert once, not on every
+      step. Startup writes the saved levels after
+      `plat_init`, before the first play, even when
+      the window is closed.
+
+      On DOS the card is the Sound Blaster 16 mixer.
+      The port is `A` from `BLASTER`, the same base
+      `plat_audio_open` uses. The mixer index is
+      base+4 and the data port is base+5. Write the
+      level in bits 7..3 (`level << 3`) to both
+      channels. Master is 0x30 and 0x31. PCM (voice)
+      is 0x32 and 0x33. MIDI is 0x34 and 0x35. CD is
+      0x36 and 0x37. Level 31 is `0xF8` and level 0
+      is `0x00`. Do not write register 0x00. That
+      resets the mixer. IRQ and DMA are not required
+      for this write. A missing `BLASTER`, or no `A`
+      field, skips the write and does not alert at
+      boot. The sliders still move. The CD slider is
+      the card's CD input, which is where the drive's
+      audio cable arrives. Do not also set the MSCDEX
+      channel volume. That would quiet the disc
+      twice. PCM does not scale the samples in
+      software on DOS. MIDI does not scale the OPL3
+      registers. The card does both.
+
+      On Linux there is no mixer chip. Scale the
+      samples Finder writes. PCM multiplies WAV and
+      MP3 frames. MIDI multiplies the OPL3 frames
+      before they are written. Master multiplies both
+      of those. Level 31 leaves a sample as it is.
+      Level 0 writes silence. The CD slider is stored
+      and drawn, and it does not open a sound device,
+      the same way the CD window plays nothing on
+      Linux. Do not open the ALSA mixer, and do not
+      change another program's volume.
+
+      A playing file and a playing disc keep going
+      while a slider moves. Master on DOS changes the
+      card output, so PCM, MIDI, and CD all follow
+      it. Master on Linux changes PCM and MIDI only.
+      The PCM slider does not change MIDI. The MIDI
+      slider does not change a WAV or an MP3.
+
+      Log the four levels once at startup, and log a
+      slider when its thumb is released: the name,
+      the level, and a failed port write. Do not log
+      each step of a drag, and do not log samples.
+      `make test-audio` checks the scale and the
+      register byte without a card: 31 copies a
+      sample, 0 writes silence, and the register byte
+      for 31 is `0xF8`. `make test-settings` checks
+      the default, a missing key, and the clamp.
 
 ## Release
 
