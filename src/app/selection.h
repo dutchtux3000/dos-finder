@@ -8,6 +8,8 @@
 FolderView *app_selection_front_folder(void);
 int app_selection_desktop_front(void);
 int app_selection_has_volumes(void);
+/* Single selected desktop CD-ROM letter, or 0. Uses cached drive kind. */
+int app_selection_cdrom(void);
 /* Paths refer to internal storage valid until the next collect call.
  * Preserve drag source precedence; exclude desktop disks and Trash.
  * At most 64 paths are returned, further limited by max. */

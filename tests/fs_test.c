@@ -1090,15 +1090,15 @@ test_cd_audio(void)
     expect(e != 0 && n == 0, "hybrid with no directory keeps the directory error");
 
     nd = fs_cd_drives(letters, 8);
-    expect(nd == 4 && cd_has(letters, nd, 'E') && cd_has(letters, nd, 'F')
+    expect(nd == 5 && cd_has(letters, nd, 'D') && cd_has(letters, nd, 'E') && cd_has(letters, nd, 'F')
            && cd_has(letters, nd, 'G') && cd_has(letters, nd, 'H')
            && !cd_has(letters, nd, 'C') && !cd_has(letters, nd, 'Z')
            && !cd_has(letters, nd, 'Y'),
            "drive list is the CD-ROM letters that have directories");
     na = 0;
-    expect(fs_cd_tracks(letters[1], ents, 8, &na) == 0 && na == 1
-           && letters[1] == 'F' && strcmp(ents[0].label, "Track 01") == 0,
-           "the second CD-ROM loads that disc's tracks");
+    expect(fs_cd_tracks(letters[2], ents, 8, &na) == 0 && na == 1
+           && letters[2] == 'F' && strcmp(ents[0].label, "Track 01") == 0,
+           "the second audio CD-ROM loads that disc's tracks");
 
     frame = 0;
     playing = 0;
@@ -1695,7 +1695,8 @@ main(void)
         expect(plat_eject('C') != 0, "hard disk does not eject");
         expect(plat_eject('D') == 0, "eject CD");
         expect(fs_refresh_volumes() >= 1, "volumes after eject");
-        expect(fs_volume_letter('D') == NULL, "ejected CD is hidden");
+        expect(fs_volume_letter('D') != NULL, "tray open keeps CD drive listed");
+        expect(plat_eject('D') == 0, "tray open can be requested again");
         expect(fs_volume_letter('C') != NULL, "C remains after eject");
     }
 

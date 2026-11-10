@@ -88,9 +88,8 @@ const char *plat_sandbox(void);
 
 int  plat_list_drives(char *letters, int max);
 int  plat_drive_kind(int letter);
-/* 0 when letter is a CD-ROM and the tray was opened (DOS) or the volume
- * was hidden for this process (Linux). The letter stays off the drive
- * list until the program starts again. -1 otherwise. */
+/* Open the CD-ROM tray (simulated on Linux), keeping the drive listed.
+ * 0 on success, -1 with errno on failure. Never closes the tray. */
 int  plat_eject(int letter);
 
 /* Audio CD. Finder does not read audio sectors. DOS asks MSCDEX or

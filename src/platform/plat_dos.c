@@ -507,45 +507,6 @@ sort_letters(char *letters, int n)
     }
 }
 
-/* Bit 0 is A. Set after a successful eject so the letter leaves the list. */
-static unsigned long g_ejected;
-
-static int
-eject_index(int letter)
-{
-    letter = toupper((unsigned char)letter);
-    if (letter < 'A' || letter > 'Z') {
-        return -1;
-    }
-    return letter - 'A';
-}
-
-static int
-drive_ejected(int letter)
-{
-    int i;
-
-    i = eject_index(letter);
-    if (i < 0) {
-        return 0;
-    }
-    return (g_ejected & (1ul << i)) != 0;
-}
-
-static void
-omit_ejected(char *letters, int *n)
-{
-    int r, w;
-
-    w = 0;
-    for (r = 0; r < *n; r++) {
-        if (!drive_ejected(letters[r])) {
-            letters[w++] = letters[r];
-        }
-    }
-    *n = w;
-}
-
 int
 plat_drive_kind(int letter)
 {
@@ -574,9 +535,6 @@ mscdex_eject(int letter)
     unsigned seg, off;
     int drive;
 
-    if (!drive_is_cdrom(letter)) {
-        return -1;
-    }
     drive = toupper((unsigned char)letter) - 'A';
     cmd = 0;
     dosmemput(&cmd, 1, __tb);
@@ -596,10 +554,16 @@ mscdex_eject(int letter)
     r.x.cx = (unsigned short)drive;
     r.x.es = (unsigned short)(((__tb + 16) >> 4) & 0xFFFFu);
     r.x.bx = (unsigned short)((__tb + 16) & 0x0Fu);
-    __dpmi_int(0x2f, &r);
+    if (__dpmi_int(0x2f, &r) != 0) {
+        plat_log("plat_eject %c: MSCDEX transport error %d", letter, __dpmi_error);
+        errno = EIO;
+        return -1;
+    }
     status = 0;
     dosmemget(__tb + 16 + 3, 2, &status);
-    if (status == 0 || (status & 0x8000u) != 0) {
+    if ((status & 0x0100u) == 0 || (status & 0x8000u) != 0) {
+        plat_log("plat_eject %c: MSCDEX status 0x%04x", letter, (unsigned)status);
+        errno = EIO;
         return -1;
     }
     return 0;
@@ -609,23 +573,21 @@ mscdex_eject(int letter)
 int
 plat_eject(int letter)
 {
-    int i;
+    unsigned long started;
+    int err;
 
+    started = plat_msec();
     plat_log("plat_eject %c: called", letter);
-    if (plat_drive_kind(letter) != PLAT_DRIVE_CDROM) {
-        return -1;
-    }
+    err = plat_drive_kind(letter) == PLAT_DRIVE_CDROM ? 0 : ENODEV;
 #ifdef __DJGPP__
-    if (mscdex_eject(letter) != 0) {
-        return -1;
+    if (err == 0 && mscdex_eject(letter) != 0) {
+        err = errno;
     }
 #endif
-    i = eject_index(letter);
-    if (i < 0) {
-        return -1;
-    }
-    g_ejected |= 1ul << i;
-    return 0;
+    plat_log_step(started, "plat_eject %c: error %d (%s)",
+                  letter, err, err == 0 ? "ok" : strerror(err));
+    if (err != 0) errno = err;
+    return err == 0 ? 0 : -1;
 }
 
 int
@@ -671,7 +633,6 @@ plat_list_drives(char *letters, int max)
     }
     add_cdrom_drives(letters, &n, max);
     sort_letters(letters, n);
-    omit_ejected(letters, &n);
     if (n == 0 && n < max) {
         letters[n++] = 'C';
     }

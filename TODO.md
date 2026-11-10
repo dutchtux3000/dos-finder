@@ -2233,7 +2233,14 @@ Open items are listed first. Done items are under the Done heading, in the same 
 - [x] **Remove Put Away.** Drop the Put Away item from the File menu.
 
 - [x] **Eject CD-ROM from Special.** Make Eject work for CD-ROM drives
-      and move it from the File menu to the Special menu.
+      and move it from the File menu to the Special menu. Enable it only
+      for one selected CD-ROM on the front desktop. Open only the tray;
+      keep the drive listed, its icon selected, and open windows in place.
+      Check menu selection policy, repeated eject, MSCDEX tray-open requests,
+      device/transport failures, and opt-in result/timing logs headlessly.
+      Block eject with an error while the CD player is playing on that
+      drive, without sending a tray command; playback on another drive
+      does not block it. Cover both cases in the application tests.
 
 - [x] **Close and zoom boxes show pressed.** While the pointer is
       down inside the close box or the zoom box, replace that 11×11

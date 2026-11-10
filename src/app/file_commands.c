@@ -8,6 +8,27 @@
 #include "platform/plat.h"
 #include "editor/editor.h"
 #include "picture/picture.h"
+#include "cd/cdplay.h"
+
+void
+app_eject_sel(void)
+{
+    int letter, err;
+
+    letter = app_selection_cdrom();
+    if (!letter) return;
+    if (cdplay_drive() == letter) {
+        plat_log("eject %c: blocked while CD player is playing", letter);
+        ui_error("Stop CD playback before ejecting this drive.");
+        return;
+    }
+    ui_cursor_begin_wait();
+    err = plat_eject(letter);
+    ui_cursor_end_wait();
+    if (err != 0) {
+        ui_error("Cannot open the CD-ROM tray.");
+    }
+}
 
 void
 app_open_desk_icon(int idx)

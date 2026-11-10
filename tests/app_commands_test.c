@@ -20,7 +20,16 @@
  * and unrelated viewer notifications are replaced; no graphics mode opens. */
 static UiState state;
 static int cancel_io, confirm_answer = 2, refreshes, destroyed, retargets;
-static int errors, alerts, prompt_cancel;
+static int errors, alerts, prompt_cancel, eject_calls;
+
+int __wrap_plat_eject(int letter);
+int __real_plat_eject(int letter);
+int
+__wrap_plat_eject(int letter)
+{
+    eject_calls++;
+    return __real_plat_eject(letter);
+}
 static char prompt_name[FS_NAME_N];
 static char last_message[UI_MSG_N];
 
@@ -439,6 +448,65 @@ test_sound_hold(void)
 }
 
 static void
+test_eject(void)
+{
+    int before, old_errors, old_ejects;
+
+    state.nmenus = 1;
+    strcpy(state.menus[0].title, "Special");
+    state.menus[0].nitems = 1;
+    state.menus[0].items[0].command = CMD_EJECT;
+    app_sync_menus();
+    assert(state.menus[0].items[0].disabled);
+    state.desk[0].selected = 0;
+    app_sync_menus();
+    assert(state.menus[0].items[0].disabled);
+    state.desk[0].selected = 1;
+    state.desk[0].volume = 0;
+    app_sync_menus();
+    assert(state.menus[0].items[0].disabled);
+    state.desk[0].volume = 'A';
+    app_sync_menus();
+    assert(state.menus[0].items[0].disabled);
+    state.desk[0].volume = 'D';
+    app_sync_menus();
+    assert(!state.menus[0].items[0].disabled);
+    state.active_win = 0;
+    app_sync_menus();
+    assert(state.menus[0].items[0].disabled);
+    assert(app_selection_cdrom() == 0);
+    app_eject_sel();
+    state.active_win = -1;
+    state.desk[1].selected = 1;
+    app_sync_menus();
+    assert(state.menus[0].items[0].disabled);
+    state.desk[1].selected = 0;
+    old_errors = errors;
+    old_ejects = eject_calls;
+    cd_drive = 'D';
+    app_sync_menus();
+    assert(!state.menus[0].items[0].disabled);
+    app_eject_sel();
+    assert(errors == old_errors + 1 && eject_calls == old_ejects);
+    assert(strcmp(last_message, "Stop CD playback before ejecting this drive.") == 0);
+    assert(cd_drive == 'D' && state.desk[0].selected);
+    errors = old_errors;
+    cd_drive = 'E';
+    app_eject_sel();
+    assert(errors == old_errors && eject_calls == old_ejects + 1);
+    cd_drive = 0;
+    before = refreshes;
+    app_eject_sel();
+    app_eject_sel();
+    assert(errors == old_errors && eject_calls == old_ejects + 3);
+    assert(refreshes == before && state.desk[0].selected);
+    assert(state.desk[0].volume == 'D' && fs_volume_letter('D') != NULL);
+    fs_refresh_volumes();
+    assert(fs_volume_letter('D') != NULL);
+    state.desk[0].volume = 'C';
+}
+
+static void
 test_volume_rename(void)
 {
     char label[12], saved[12], path[PLAT_PATH_N], line[256];
@@ -489,6 +557,7 @@ test_volume_rename(void)
     snprintf(path, sizeof(path), "%s/D.CD", plat_sandbox());
     { FILE *fp = fopen(path, "wb"); assert(fp != NULL && fclose(fp) == 0); }
     fs_refresh_volumes();
+    test_eject();
     assert(fs_volume_rename('D', "READONLY") != 0);
     assert(fs_volume_rename('A', "floppy one") == 0);
     assert(plat_media_label('A', label, sizeof(label)) == 0);
@@ -547,6 +616,6 @@ main(void)
     snprintf(host, sizeof(host), "%s/C.VOL", root); assert(unlink(host) == 0);
     assert(rmdir(root) == 0);
     plat_shutdown();
-    puts("Application modules: selection routing, clipboard/menu state, duplicate paste, cancelled cut retry, rename, delete, drag copy/move, archives, sound pause, and operation policies passed");
+    puts("Application modules: selection routing, clipboard/menu state, duplicate paste, cancelled cut retry, rename, delete, tray eject, drag copy/move, archives, sound pause, and operation policies passed");
     return 0;
 }

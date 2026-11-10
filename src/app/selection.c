@@ -172,6 +172,27 @@ app_selection_has_volumes(void)
     return 0;
 }
 
+int
+app_selection_cdrom(void)
+{
+    UiState *ui;
+    const Volume *v;
+    int i, count, letter;
+
+    if (!app_selection_desktop_front()) return 0;
+    ui = ui_get();
+    count = letter = 0;
+    for (i = 0; i < ui->ndesk; i++) {
+        if (ui->desk[i].selected) {
+            count++;
+            letter = ui->desk[i].volume;
+        }
+    }
+    if (count != 1 || !letter) return 0;
+    v = fs_volume_letter(letter);
+    return v != NULL && v->drive == PLAT_DRIVE_CDROM ? letter : 0;
+}
+
 static int
 desk_has_file_sel(void)
 {

@@ -38,6 +38,7 @@ void app_open_selection(void);
 void app_duplicate(void);
 void app_delete_sel(void);
 void app_rename_sel(void);
+void app_eject_sel(void);
 void app_copy_to(int move);
 /* Extract each selected .ZIP. A writable folder gets a new folder beside
  * that zip. A CD-ROM or other read-only folder asks where to put it.

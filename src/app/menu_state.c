@@ -80,7 +80,7 @@ app_sync_menus(void)
 {
     UiState *ui;
     FolderView *m;
-    int i, j, files, vols, paste_on, zip_on, compress_on;
+    int i, j, files, vols, paste_on, zip_on, compress_on, eject_on;
     UiMenu *vm;
     ui = ui_get();
     m = app_selection_front_folder();
@@ -88,6 +88,7 @@ app_sync_menus(void)
     paste_on = app_file_can_paste();
     zip_on = app_selection_has_zip();
     compress_on = files > 0;
+    eject_on = app_selection_cdrom() != 0;
     for (i = 0; i < ui->nmenus; i++) {
         vm = &ui->menus[i];
         if (strcmp(vm->title, "File") == 0) {
@@ -98,6 +99,12 @@ app_sync_menus(void)
                     vm->items[j].disabled = !compress_on;
                 } else if (vm->items[j].command == CMD_LOCATE) {
                     vm->items[j].disabled = !app_search_can_locate();
+                }
+            }
+        } else if (strcmp(vm->title, "Special") == 0) {
+            for (j = 0; j < vm->nitems; j++) {
+                if (vm->items[j].command == CMD_EJECT) {
+                    vm->items[j].disabled = !eject_on;
                 }
             }
         } else if (strcmp(vm->title, "View") == 0) {

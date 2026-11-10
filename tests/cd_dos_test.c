@@ -10,7 +10,7 @@
 static FILE *out;
 static int failures;
 static int ints, stops, resumes, device_busy, force_idle, fail, bad_req;
-static int play_mode;
+static int play_mode, ejects;
 static unsigned long play_start, play_len, q_frame;
 
 int __wrap__is_cdrom_drive(int drive);
@@ -49,7 +49,7 @@ __wrap___dpmi_int(int vector, __dpmi_regs *r)
     }
     ints++;
     addr = ((unsigned long)r->x.es << 4) + r->x.bx;
-    if (r->x.cx != 3 || addr != __tb + 32) {
+    if (r->x.cx != 3 || (addr != __tb + 32 && addr != __tb + 16)) {
         bad_req++;
     }
     if (fail == 2) {
@@ -64,7 +64,17 @@ __wrap___dpmi_int(int vector, __dpmi_regs *r)
         put_status(addr, 0x8000);
         return 0;
     }
-    if (cmd == 3) {
+    if (cmd == 12) {
+        off = (unsigned)req[14] | ((unsigned)req[15] << 8);
+        seg = (unsigned)req[16] | ((unsigned)req[17] << 8);
+        bufaddr = ((unsigned long)seg << 4) + off;
+        dosmemget(bufaddr, 1, buf);
+        if (addr != __tb + 16 || req[0] != 26 || bufaddr != __tb
+            || buf[0] != 0 || req[18] != 1 || req[19] != 0) {
+            bad_req++;
+        }
+        ejects++;
+    } else if (cmd == 3) {
         off = (unsigned)req[14] | ((unsigned)req[15] << 8);
         seg = (unsigned)req[16] | ((unsigned)req[17] << 8);
         bufaddr = ((unsigned long)seg << 4) + off;
@@ -142,10 +152,10 @@ int
 main(void)
 {
     PlatCdToc toc;
-    char line[256];
+    char line[256], eject_error[64];
     FILE *log;
     unsigned long frame;
-    int playing, paused, before, saw_toc, saw_pos;
+    int playing, paused, before, saw_toc, saw_pos, saw_eject, saw_eject_error;
 
     out = fopen("C:/CD.OUT", "w");
     if (out == NULL) {
@@ -194,10 +204,23 @@ main(void)
            "device error status does not start playback");
     fail = 2;
     expect(plat_cd_stop('D') != 0, "interrupt failure is an error");
+    before = ints;
+    expect(plat_eject('C') != 0 && ints == before,
+           "hard disk eject does not call MSCDEX");
+    expect(plat_eject('D') == 0 && ejects == 1,
+           "eject sends only the tray-open output command");
+    expect(plat_eject('D') == 0 && ejects == 2,
+           "eject can open the same drive again");
+    fail = 1;
+    expect(plat_eject('D') != 0, "eject reports device error");
+    fail = 2;
+    expect(plat_eject('D') != 0, "eject reports interrupt failure");
     expect(bad_req == 0, "requests use drive D and the transfer buffer");
     plat_log_close();
     saw_toc = 0;
     saw_pos = 0;
+    saw_eject = saw_eject_error = 0;
+    sprintf(eject_error, "plat_eject D: error %d (", EIO);
     log = fopen("C:/CD.LOG", "r");
     expect(log != NULL, "opt-in CD log opens");
     if (log != NULL) {
@@ -205,12 +228,17 @@ main(void)
             if (strstr(line, "cd toc D: called") != NULL) {
                 saw_toc = 1;
             }
+            if (strstr(line, "plat_eject D: error 0 (ok)") != NULL
+                && strstr(line, "ms") != NULL) saw_eject = 1;
+            if (strstr(line, eject_error) != NULL)
+                saw_eject_error = 1;
             if (strstr(line, "position") != NULL) {
                 saw_pos = 1;
             }
         }
         fclose(log);
     }
+    expect(saw_eject && saw_eject_error, "eject results and timing are logged");
     expect(saw_toc && !saw_pos, "TOC is logged and position is not");
     fprintf(out, "RESULT %s\n", failures ? "FAIL" : "OK");
     fclose(out);

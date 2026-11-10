@@ -32,6 +32,7 @@ enum {
     CMD_CLEAN_UP,
     CMD_EMPTY_TRASH,
     CMD_ERASE_DISK,
+    CMD_EJECT,
     CMD_SAVE,
     CMD_SAVE_AS,
     CMD_REVERT,

@@ -299,6 +299,7 @@ menus_build_finder(void)
     strcpy(m->title, "Special");
     add_item(m, "Clean Up", 0, 0, 1, CMD_CLEAN_UP);
     add_item(m, "Empty Trash", 0, 0, 1, CMD_EMPTY_TRASH);
+    add_item(m, "Eject", 0, 0, 1, CMD_EJECT);
     add_item(m, "Erase Disk", 0, 0, 1, CMD_ERASE_DISK);
 }
 
@@ -752,6 +753,9 @@ menus_handle_command(int cmd)
         break;
     case CMD_RENAME:
         app_rename_sel();
+        break;
+    case CMD_EJECT:
+        app_eject_sel();
         break;
     case CMD_REFRESH:
         app_refresh_front();

@@ -647,7 +647,7 @@ test-zip: bin $(ZIP_LINUX_OBJS)
 
 test-app: bin $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/app_commands_test \
+		-Wl,--gc-sections,--wrap=plat_eject -o $(ROOT)/bin/app_commands_test \
 		$(ROOT)/tests/app_commands_test.c $(ROOT)/src/app/selection.c \
 		$(ROOT)/src/app/file_commands.c $(ROOT)/src/app/archive_commands.c $(ROOT)/src/app/file_clipboard.c \
 		$(ROOT)/src/app/dragdrop.c $(ROOT)/src/app/menu_state.c \
