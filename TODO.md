@@ -385,7 +385,7 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Search again raises that window. The Window menu lists
       it. Remember open windows does not save it. The Finder
       menu bar stays while it is in front, so File → Open
-      still applies to the selection.
+      and File → Get Info still apply to the selection.
 
       A 32×32 icon, gfx/icons/search.png, sits to the left
       of the labels, aligned with the top of the first field.
@@ -429,7 +429,15 @@ Open items are listed first. Done items are under the Done heading, in the same 
       headline “Found in N of the M files.” N is the hits
       found so far and M is the files and folders examined
       so far. Let Cancel stop it. Keep the hits found
-      before Cancel. Stop at
+      before Cancel. Put each hit into the results list
+      as soon as it is found, in the current sort order,
+      and scroll that row into view. Clear the previous
+      results when the search starts. When the walk
+      finishes, select the first row and scroll to the
+      top. A playing sound file pauses for the walk and
+      resumes when it ends, including Cancel. A file that
+      was already paused stays paused. A disc keeps
+      playing. Stop at
       `FS_MAX_ENTRIES` and mark the list truncated, the
       same way a folder listing does. Log the location,
       the hit count, the elapsed time, and any error with
@@ -456,7 +464,9 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Double-click and File → Open open that path the
       same way a folder window does
       (`app_open_document` / `editor_open_path` for a file,
-      `app_open_folder` for a folder). The search window
+      `app_open_folder` for a folder). File → Get Info
+      opens the Info window for that hit. Nothing
+      selected alerts. An audio-CD track beeps. The search window
       stays open. Locate and Search sit at the right,
       10 px under the text field, Locate then Search. Locate, and File → Locate under
       Open, opens the folder that

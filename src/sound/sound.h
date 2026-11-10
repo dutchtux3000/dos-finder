@@ -15,6 +15,8 @@ long sound_wake_ms(long until);
  * Resume does nothing unless playback is paused. */
 void sound_pause(void);
 void sound_resume(void);
+/* 1 when a file is playing and not paused. */
+int  sound_is_playing(void);
 void sound_shutdown(void);
 
 #endif

@@ -96,6 +96,9 @@ void app_search_open_selection(void);
 int  app_search_can_locate(void);
 /* Open the folder that holds the selected hit and select that name. */
 void app_search_locate(void);
+/* Info for the selected search hit. Alerts when nothing is selected.
+ * An audio-CD track beeps. */
+void app_search_get_info(void);
 /* Both players. A dialog and the main loop use these so a file
  * and a disc keep running together. */
 void app_players_tick(void);

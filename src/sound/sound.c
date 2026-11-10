@@ -1092,6 +1092,12 @@ sound_tick(void)
     }
 }
 
+int
+sound_is_playing(void)
+{
+    return g_playing && !g_paused;
+}
+
 void
 sound_pause(void)
 {

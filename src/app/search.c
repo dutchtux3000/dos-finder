@@ -7,6 +7,7 @@
 #include "app/app.h"
 #include "cd/cdplay.h"
 #include "platform/plat.h"
+#include "sound/sound.h"
 
 #define SRCH_W 600
 #define SRCH_H 420
@@ -68,6 +69,10 @@ static char g_text[3][UI_FIELD_N];
 static UiTextField g_field[3];
 static FsSearchHit *g_hits;
 static int g_nhits;
+/* The Search window while a walk is publishing hits into the list. */
+static UiWindow *g_live;
+/* 1 when this walk paused a file that was playing. */
+static int g_sound_held;
 static int g_sel = -1;
 static int g_top;
 static int g_sort;
@@ -543,14 +548,41 @@ search_pump(void *ctx)
     return ui_progress_cancelled();
 }
 
+static void publish_found(unsigned long nfiles);
+
 static void
 search_discover(void *ctx, const char *title, const char *path,
                 unsigned long nfiles, unsigned long ndirs)
 {
     /* nfiles is the hit count and ndirs is the entries examined.
-     * ui_draw_progress turns that pair into the Search headline. */
+     * ui_draw_progress turns that pair into the Search headline.
+     * The hit is already stored, so the list can show it before the
+     * progress window paints. */
     (void)ctx;
+    publish_found(nfiles);
     ui_progress_discover(title != NULL ? title : "Search", path, nfiles, ndirs);
+}
+
+/* A playing file pauses for the walk. A file that is already paused
+ * stays paused, and the disc is left alone. */
+static void
+hold_sound(void)
+{
+    if (g_sound_held || !sound_is_playing()) {
+        return;
+    }
+    sound_pause();
+    g_sound_held = 1;
+}
+
+static void
+release_sound(void)
+{
+    if (!g_sound_held) {
+        return;
+    }
+    g_sound_held = 0;
+    sound_resume();
 }
 
 static void
@@ -558,6 +590,7 @@ search_end(void *ctx)
 {
     (void)ctx;
     ui_progress_end();
+    release_sound();
 }
 
 static int
@@ -678,6 +711,46 @@ sort_hits(void)
     }
 }
 
+/* The walk appends each hit, then calls discover. Show that hit in the
+ * current sort order and scroll it into view. The progress frame paints
+ * the window after this returns. */
+static void
+publish_found(unsigned long nfiles)
+{
+    struct SearchGeom geom;
+    char path[FS_PATH_N];
+    int n, i, vis;
+
+    if (g_hits == NULL) {
+        return;
+    }
+    if (nfiles > (unsigned long)FS_MAX_ENTRIES) {
+        n = FS_MAX_ENTRIES;
+    } else {
+        n = (int)nfiles;
+    }
+    if (n <= g_nhits) {
+        return;
+    }
+    copy_cap(path, (int)sizeof(path), g_hits[n - 1].path);
+    g_nhits = n;
+    g_sel = -1;
+    sort_hits();
+    for (i = 0; i < g_nhits; i++) {
+        if (strcmp(g_hits[i].path, path) == 0) {
+            g_sel = i;
+            break;
+        }
+    }
+    if (g_live == NULL) {
+        return;
+    }
+    search_geom(g_live, &geom);
+    vis = list_vis(&geom);
+    reveal_sel(vis);
+    ui_invalidate_window(g_live);
+}
+
 static void
 choose_column(int col)
 {
@@ -720,6 +793,11 @@ install_hits(FsSearchHit *hits, int n)
     }
     if (n > FS_MAX_ENTRIES) {
         n = FS_MAX_ENTRIES;
+    }
+    /* The walk already published into this buffer. Drop the alias
+     * before realloc so a moved block is not freed twice. */
+    if (hits == g_hits) {
+        g_hits = NULL;
     }
     if (n <= 0) {
         free(hits);
@@ -768,16 +846,29 @@ run_search(UiWindow *w)
         ui_error(fs_err_text(ENOMEM));
         return;
     }
+    free(g_hits);
+    g_hits = hits;
+    g_nhits = 0;
+    g_sel = -1;
+    g_top = 0;
+    g_click_row = -1;
+    app_sync_menus();
     memset(&hk, 0, sizeof(hk));
     hk.pump = search_pump;
     hk.discover = search_discover;
     hk.end = search_end;
     n = 0;
     trunc = 0;
+    g_live = w;
+    ui_invalidate_window(w);
     ui_cursor_begin_wait();
+    ui_frame();
+    hold_sound();
     err = fs_search(g_text[FOCUS_NAME], location, g_text[FOCUS_TEXT],
                    hits, FS_MAX_ENTRIES, &n, &trunc, &hk);
+    release_sound();
     ui_cursor_end_wait();
+    g_live = NULL;
     install_hits(hits, n);
     ui_invalidate_window(w);
     if (err == FS_ERR_CANCEL) {
@@ -1371,6 +1462,20 @@ void
 app_search_locate(void)
 {
     locate_hit(g_sel);
+}
+
+void
+app_search_get_info(void)
+{
+    if (!selection_ok()) {
+        ui_alert("Select an item.");
+        return;
+    }
+    if (g_hits[g_sel].attr & FS_ATTR_TRACK) {
+        plat_beep();
+        return;
+    }
+    app_info_show(g_hits[g_sel].path);
 }
 
 void

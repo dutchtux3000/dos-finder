@@ -578,6 +578,10 @@ app_get_info(void)
     char path[FS_PATH_N];
     int i;
 
+    if (app_search_front_is()) {
+        app_search_get_info();
+        return;
+    }
     if (app_selection_has_track()) {
         plat_beep();
         return;

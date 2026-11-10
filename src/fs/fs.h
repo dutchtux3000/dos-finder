@@ -219,7 +219,9 @@ typedef struct FsSearchHit {
  * *n is the number of hits kept. *truncated is 1 when a directory
  * listing or the hit list stopped at its cap. Cancel returns
  * FS_ERR_CANCEL and keeps the hits found before Cancel.
- * hk may be NULL. discover, when set, is titled "Search". */
+ * hk may be NULL. discover, when set, is titled "Search".
+ * When discover runs, the hits found so far are already stored
+ * at the front of hits. The hit count is the nfiles argument. */
 int  fs_search(const char *name_pat, const char *location, const char *text_pat,
                FsSearchHit *hits, int max, int *n, int *truncated, FsHooks *hk);
 /* Front folder when that path is non-empty, otherwise the top folder,

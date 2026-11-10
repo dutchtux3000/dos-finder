@@ -1,6 +1,6 @@
 # Search
 
-Modeless window in `src/app/search.c`. The walk is `fs_search` in `src/fs/search.c`. DF menu, above Calculator, on the Finder, editor, picture, and calculator bars. The shortcut is Alt+F7. The gallery DF menu does not have the row. A second **Search** raises the existing window. Remember-open-windows skips it. The Finder menu bar stays while it is front, so File → Open and File → Locate apply to the selected hit.
+Modeless window in `src/app/search.c`. The walk is `fs_search` in `src/fs/search.c`. DF menu, above Calculator, on the Finder, editor, picture, and calculator bars. The shortcut is Alt+F7. The gallery DF menu does not have the row. A second **Search** raises the existing window. Remember-open-windows skips it. The Finder menu bar stays while it is front, so File → Open, File → Get Info, and File → Locate apply to the selected hit.
 
 Follow [UI-SPEC.md](../UI-SPEC.md) for the field, the push button, the list header, and the scrollbar.
 
@@ -31,7 +31,7 @@ On a button, Right and Down move next and Left and Up move back. The fields keep
 
 Click a header to sort. A new column is ascending. The same column toggles. Folders stay above files. The active column is underlined. Location sorts by the parent path. The default is Name ascending. Name is the file name. Location is the parent’s full logical path, ellipsized with `fs_fit_path`.
 
-Double-click and File → Open use the same open path as a folder window. Search stays open. Locate, and File → Locate, open the parent and select the hit’s name. The menu row is enabled only while this window is front and a row is selected.
+Double-click and File → Open use the same open path as a folder window. Search stays open. File → Get Info (Ctrl+I) opens the Info window for the selected hit. Nothing selected alerts. An audio-CD track beeps. Locate, and File → Locate, open the parent and select the hit’s name. The menu row is enabled only while this window is front and a row is selected.
 
 ## What a search matches
 
@@ -43,4 +43,6 @@ Search in text is a case-insensitive substring of the file’s bytes, including 
 
 A `.ZIP` matches by name like any other file, and by its own bytes when text is set. Entries inside it are searched only when Location is already that zip.
 
-The walk shows the wait cursor. Progress uses the shared progress window. The headline is “Found in N of the M files.” N is the hits so far. M is the files and folders examined so far. Cancel keeps the hits already found. At 2048 hits the list uses the same truncation alert as a folder listing.
+A playing sound file pauses when the walk starts and resumes when it ends, including Cancel. A file that was already paused stays paused. A disc keeps playing.
+
+The walk shows the wait cursor. Progress uses the shared progress window. The headline is “Found in N of the M files.” N is the hits so far. M is the files and folders examined so far. Cancel keeps the hits already found. Each hit is added to the results list as soon as it is found, in the current sort order, and the list scrolls to that row. Previous results are cleared when the search starts. When the walk finishes, the first row is selected and the list is scrolled to the top. At 2048 hits the list uses the same truncation alert as a folder listing.
