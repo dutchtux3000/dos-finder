@@ -166,80 +166,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       loads a host of its own (`cwsdpmi` with no parameters stays
       resident for one DPMI process).
 
-- [ ] **Search for files from the DF menu.** Put **Search...**
-      under Settings… and above the separator before Quit, on
-      the Finder, editor, picture, and calculator DF menus
-      (`menus_build_finder`, `menus_build_editor`,
-      `menus_build_picture`, and `menus_build_calc` in
-      `src/app/menus.c`). The gallery DF menu stays About and
-      Boot screen. The installer does not gain this item. No
-      shortcut. `CMD_SEARCH` calls `app_search()`.
-
-      One modeless window, titled "Search", with a close box
-      and no grow or zoom box. It fits on 640×480. Choosing
-      Search again raises that window. The Window menu lists
-      it. Remember open windows does not save it. The Finder
-      menu bar stays while it is in front, so File → Open
-      still applies to the selection.
-
-      The window searches with three fields:
-
-      - Find filename. A case-insensitive substring of the
-        file or folder name. An empty field matches every
-        name.
-      - Location. The folder to search, including the folders
-        inside it. The user can change it to another logical
-        path. When a files window is open, the default is
-        the last one: the front window when it is
-        `UI_WK_FOLDER`, otherwise the topmost open files
-        window. That default is the window's folder. When
-        no files window is open, the default is the drive
-        Finder is installed on. `plat_install_dir` is the
-        install directory (`C:/` on Linux; on DOS the
-        directory of `FINDER.EXE`). Use that path's drive
-        root, so an install in `D:/FINDER` starts at `D:/`.
-      - Search in text. A case-insensitive substring of the
-        file's bytes. An empty field does not open files.
-        A folder matches by name only.
-
-      A hit has to match every field that is filled in.
-      Filename and text together both have to match. When
-      both are empty, beep and do not search. Stay inside
-      the chosen location. A `.ZIP` file matches by name
-      like any other file. Search its entries only when
-      the location is already that zip folder. Read a
-      floppy or a CD-ROM only when the location is on that
-      disc, and log that drive query before the read.
-
-      The walk blocks. Show the wait cursor and the
-      existing Discovering progress, and let Cancel stop
-      it. Keep the hits found before Cancel. Stop at
-      `FS_MAX_ENTRIES` and mark the list truncated, the
-      same way a folder listing does. Log the location,
-      the hit count, the elapsed time, and any error with
-      `plat_log`. Leave the search text and the file
-      contents out of the log.
-
-      Show the hits in details view: the folder list
-      (`FolderModel.view` 1, Name, Size, Kind, and Date in
-      `src/app/folder_view.c`) plus a Location column.
-      Name is the file name. Location is the folder that
-      holds it, the full logical path of the parent,
-      ellipsized with `fs_fit_path`. Each row stores that
-      path. Two files with the same name stay distinct
-      because Location shows where each one is.
-      Double-click and File → Open open that path the
-      same way a folder window does
-      (`app_open_document` / `editor_open_path` for a file,
-      `app_open_folder` for a folder). The search window
-      stays open.
-
-      `make test-fs` checks the name match, the text match,
-      a hit that needs both, the location limit, Cancel
-      keeping earlier hits, and the default location (open
-      files window, otherwise the install drive) without
-      graphics.
-
 ### UI chrome
 
 - [ ] **Ask before a picture load runs past 30 seconds.**
@@ -440,6 +366,111 @@ Open items are listed first. Done items are under the Done heading, in the same 
       and pulldowns must still clip correctly.
 
 ## Features (from the v1 follow-up list)
+
+- [x] **Search for files from the DF menu.** Put **Search**
+      above Calculator, on
+      the Finder, editor, picture, and calculator DF menus
+      (`menus_build_finder`, `menus_build_editor`,
+      `menus_build_picture`, and `menus_build_calc` in
+      `src/app/menus.c`). The gallery DF menu stays About and
+      Boot screen. The installer does not gain this item.
+      Alt+F7 opens it. The same menus label About and
+      Settings without an ellipsis. `CMD_SEARCH` calls
+      `app_search()`.
+
+      One modeless window, titled "Search", with a close
+      box, a grow box, and a zoom box. It opens at 600×420,
+      which fits on 640×480, and can shrink to 360×220.
+      Choosing
+      Search again raises that window. The Window menu lists
+      it. Remember open windows does not save it. The Finder
+      menu bar stays while it is in front, so File → Open
+      still applies to the selection.
+
+      A 32×32 icon, gfx/icons/search.png, sits to the left
+      of the labels, aligned with the top of the first field.
+      Replacing that PNG and rebuilding changes it.
+
+      The window searches with three fields:
+
+      - Find filename. A case-insensitive substring of the
+        file or folder name. `*` and `?` match the whole
+        name, so `*.txt` lists every name ending in `.txt`.
+        An empty field matches every name.
+      - Location. The folder to search, including the folders
+        inside it. The user can change it to another logical
+        path. A square button with the folder icon on that row, 8 px
+        from the field and lined up on the right with the fields
+        above and below, opens the folder
+        picker, seeded with Location when that path is a
+        folder or a zip folder. When a files window is open, the default is
+        the last one: the front window when it is
+        `UI_WK_FOLDER`, otherwise the topmost open files
+        window. That default is the window's folder. When
+        no files window is open, the default is the drive
+        Finder is installed on. `plat_install_dir` is the
+        install directory (`C:/` on Linux; on DOS the
+        directory of `FINDER.EXE`). Use that path's drive
+        root, so an install in `D:/FINDER` starts at `D:/`.
+      - Search in text. A case-insensitive substring of the
+        file's bytes. An empty field does not open files.
+        A folder matches by name only.
+
+      A hit has to match every field that is filled in.
+      Filename and text together both have to match. When
+      both are empty, beep and do not search. Stay inside
+      the chosen location. A `.ZIP` file matches by name
+      like any other file. Search its entries only when
+      the location is already that zip folder. Read a
+      floppy or a CD-ROM only when the location is on that
+      disc, and log that drive query before the read.
+
+      The walk blocks. Show the wait cursor and a progress
+      headline “Found in N of the M files.” N is the hits
+      found so far and M is the files and folders examined
+      so far. Let Cancel stop it. Keep the hits found
+      before Cancel. Stop at
+      `FS_MAX_ENTRIES` and mark the list truncated, the
+      same way a folder listing does. Log the location,
+      the hit count, the elapsed time, and any error with
+      `plat_log`. Leave the search text and the file
+      contents out of the log.
+
+      Show the hits in details view, flush to the left,
+      right, and bottom of the content, 16 px below the
+      buttons. Two 1 px lines with 1 px between them run
+      across the top of the
+      list: the folder list
+      (`FolderModel.view` 1, Name, Size, Kind, and Date in
+      `src/app/folder_view.c`) plus a Location column.
+      Click a header to sort. A new column sorts ascending
+      and the same column toggles direction. Folders stay
+      above files. The active column is underlined.
+      Location sorts by the parent path. The default is
+      Name ascending.
+      Name is the file name. Location is the folder that
+      holds it, the full logical path of the parent,
+      ellipsized with `fs_fit_path`. Each row stores that
+      path. Two files with the same name stay distinct
+      because Location shows where each one is.
+      Double-click and File → Open open that path the
+      same way a folder window does
+      (`app_open_document` / `editor_open_path` for a file,
+      `app_open_folder` for a folder). The search window
+      stays open. Locate and Search sit at the right,
+      10 px under the text field, Locate then Search. Locate, and File → Locate under
+      Open, opens the folder that
+      holds the selected hit and selects that name. A
+      folder hit opens its parent and selects the folder.
+      Nothing selected leaves the button dithered and the
+      menu row disabled. Search stays open behind the
+      folder.
+
+      `make test-fs` checks the name match, the text match,
+      a hit that needs both, the location limit, Cancel
+      keeping earlier hits, and the default location (open
+      files window, otherwise the install drive) without
+      graphics.
 
 - [x] **Play an audio CD in the sound window.** An
       audio-only CD lists its tracks in the folder

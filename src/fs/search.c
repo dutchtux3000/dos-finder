@@ -1,0 +1,652 @@
+#include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include "fs/fs.h"
+#include "platform/plat.h"
+
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
+
+#define SEARCH_DEPTH_MAX 40
+#define SEARCH_CHUNK     4096
+#define SEARCH_CARRY_MAX 256
+
+#define READ_NONE   0
+#define READ_MATCH  1
+#define READ_ERR    (-1)
+#define READ_CANCEL (-2)
+
+struct SearchNode {
+    char *path;
+    int depth;
+};
+
+struct SearchWalk {
+    const char *name_pat;
+    const char *text_pat;
+    FsSearchHit *hits;
+    int max;
+    int hits_n;
+    int truncated;
+    int stop;
+    unsigned long nfiles;
+    unsigned long ndirs;
+    int opened;
+    FsHooks *hk;
+    struct SearchNode *stack;
+    int sp;
+    int scap;
+};
+
+static int
+norm_loc(const char *in, char *out, int n)
+{
+    char tmp[FS_PATH_N];
+    int i, len;
+
+    if (in == NULL || in[0] == '\0' || out == NULL || n < 4) {
+        return -1;
+    }
+    tmp[0] = '\0';
+    tmp[1] = '\0';
+    len = 0;
+    for (i = 0; in[i] != '\0'; i++) {
+        if (len >= FS_PATH_N - 1) {
+            return -1;
+        }
+        tmp[len++] = (in[i] == '\\') ? '/' : in[i];
+    }
+    tmp[len] = '\0';
+    if (len >= 2 && tmp[1] == ':' && len == 2) {
+        tmp[2] = '/';
+        tmp[3] = '\0';
+        len = 3;
+    }
+    while (len > 3 && tmp[len - 1] == '/') {
+        tmp[--len] = '\0';
+    }
+    if (tmp[1] == ':' && tmp[0] >= 'a' && tmp[0] <= 'z') {
+        tmp[0] = (char)(tmp[0] - 'a' + 'A');
+    }
+    if (len >= n) {
+        return -1;
+    }
+    memcpy(out, tmp, (size_t)len + 1);
+    return 0;
+}
+
+static int
+fold_byte(unsigned char c)
+{
+    if (c >= 'A' && c <= 'Z') {
+        return (int)(c - 'A' + 'a');
+    }
+    return (int)c;
+}
+
+static int
+bytes_match(const unsigned char *hay, size_t hlen,
+            const unsigned char *nd, size_t nlen)
+{
+    size_t i, j;
+
+    if (nlen == 0) {
+        return 1;
+    }
+    if (hay == NULL || hlen < nlen) {
+        return 0;
+    }
+    for (i = 0; i + nlen <= hlen; i++) {
+        for (j = 0; j < nlen; j++) {
+            if (fold_byte(hay[i + j]) != fold_byte(nd[j])) {
+                break;
+            }
+        }
+        if (j == nlen) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int
+name_has(const char *hay, const char *needle)
+{
+    size_t hlen, nlen, i, j;
+
+    if (needle == NULL || needle[0] == '\0') {
+        return 1;
+    }
+    if (hay == NULL) {
+        return 0;
+    }
+    hlen = strlen(hay);
+    nlen = strlen(needle);
+    for (i = 0; i + nlen <= hlen; i++) {
+        for (j = 0; j < nlen; j++) {
+            if (fold_byte((unsigned char)hay[i + j])
+                != fold_byte((unsigned char)needle[j])) {
+                break;
+            }
+        }
+        if (j == nlen) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int
+name_wild(const char *pat)
+{
+    const char *p;
+
+    if (pat == NULL) {
+        return 0;
+    }
+    for (p = pat; *p != '\0'; p++) {
+        if (*p == '*' || *p == '?') {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* * is any run of characters. ? is one character. The whole name must match. */
+static int
+glob_match(const char *name, const char *pat)
+{
+    const char *star;
+    const char *back;
+
+    star = NULL;
+    back = name;
+    if (name == NULL || pat == NULL) {
+        return 0;
+    }
+    while (*name != '\0') {
+        if (*pat == '*') {
+            star = pat++;
+            back = name;
+            continue;
+        }
+        if (*pat == '?'
+            || (*pat != '\0'
+                && fold_byte((unsigned char)*name)
+                   == fold_byte((unsigned char)*pat))) {
+            name++;
+            pat++;
+            continue;
+        }
+        if (star != NULL) {
+            pat = star + 1;
+            name = ++back;
+            continue;
+        }
+        return 0;
+    }
+    while (*pat == '*') {
+        pat++;
+    }
+    return *pat == '\0';
+}
+
+static int
+name_match(const char *name, const char *pat)
+{
+    if (pat == NULL || pat[0] == '\0') {
+        return 1;
+    }
+    if (name_wild(pat)) {
+        return glob_match(name, pat);
+    }
+    return name_has(name, pat);
+}
+
+static int
+pump_cancel(FsHooks *hk)
+{
+    if (hk != NULL && hk->pump != NULL && hk->pump(hk->ctx) != 0) {
+        return 1;
+    }
+    return 0;
+}
+
+static void
+tell(struct SearchWalk *w, const char *path)
+{
+    /* The shared discover hook has two counts. Search stores the hits
+     * found so far in the file count and the entries examined so far in
+     * the folder count. The progress window reads that pair when the
+     * title is Search. Copy and delete still pass real file and folder
+     * counts under their own titles. */
+    if (w->hk != NULL && w->hk->discover != NULL) {
+        w->hk->discover(w->hk->ctx, "Search", path,
+                        (unsigned long)w->hits_n, w->nfiles + w->ndirs);
+        w->opened = 1;
+    }
+}
+
+static void
+log_search(unsigned long started, const char *loc, int hits, int err)
+{
+    plat_log_step(started, "search %s: %d hits, error %d (%s)",
+                  loc != NULL ? loc : "", hits, err, fs_err_text(err));
+}
+
+static void
+log_read(const char *path, int err)
+{
+    plat_log("search read %s: error %d (%s)",
+             path != NULL ? path : "", err, fs_err_text(err));
+}
+
+static void
+log_list(const char *path, int err)
+{
+    plat_log("search list %s: error %d (%s)",
+             path != NULL ? path : "", err, fs_err_text(err));
+}
+
+static int
+file_has(struct SearchWalk *w, const char *path)
+{
+    const unsigned char *nd;
+    unsigned char stack_win[SEARCH_CARRY_MAX + SEARCH_CHUNK];
+    unsigned char chunk[SEARCH_CHUNK];
+    unsigned char *win;
+    void *data;
+    char host[PLAT_PATH_N];
+    size_t nlen, carry_n, wlen, wcap;
+    unsigned long zlen;
+    ssize_t nread;
+    int fd, st, found, own;
+
+    nd = (const unsigned char *)w->text_pat;
+    nlen = strlen(w->text_pat);
+    if (nlen == 0) {
+        return READ_MATCH;
+    }
+    if (pump_cancel(w->hk)) {
+        return READ_CANCEL;
+    }
+    if (fs_zip_is_inside(path)) {
+        data = NULL;
+        zlen = 0;
+        st = fs_zip_read(path, &data, &zlen);
+        if (st != 0) {
+            log_read(path, st);
+            free(data);
+            return READ_ERR;
+        }
+        found = bytes_match((const unsigned char *)data, (size_t)zlen, nd, nlen);
+        free(data);
+        return found ? READ_MATCH : READ_NONE;
+    }
+    if (plat_host_path(path, host, (int)sizeof(host)) != 0) {
+        log_read(path, FS_ERR_SANDBOX);
+        return READ_ERR;
+    }
+    fd = open(host, O_RDONLY | O_BINARY);
+    if (fd < 0) {
+        log_read(path, errno ? errno : EIO);
+        return READ_ERR;
+    }
+    carry_n = nlen - 1;
+    wcap = carry_n + SEARCH_CHUNK;
+    own = 0;
+    win = stack_win;
+    if (wcap > sizeof(stack_win)) {
+        win = (unsigned char *)malloc(wcap);
+        if (win == NULL) {
+            close(fd);
+            log_read(path, ENOMEM);
+            return READ_ERR;
+        }
+        own = 1;
+    }
+    wlen = 0;
+    found = READ_NONE;
+    while ((nread = read(fd, chunk, sizeof(chunk))) > 0) {
+        if (pump_cancel(w->hk)) {
+            found = READ_CANCEL;
+            break;
+        }
+        if (wlen + (size_t)nread > wcap) {
+            nread = (ssize_t)(wcap - wlen);
+        }
+        memcpy(win + wlen, chunk, (size_t)nread);
+        wlen += (size_t)nread;
+        if (bytes_match(win, wlen, nd, nlen)) {
+            found = READ_MATCH;
+            break;
+        }
+        if (wlen > carry_n) {
+            memmove(win, win + (wlen - carry_n), carry_n);
+            wlen = carry_n;
+        }
+    }
+    if (nread < 0 && found == READ_NONE) {
+        log_read(path, errno ? errno : EIO);
+        found = READ_ERR;
+    }
+    close(fd);
+    if (own) {
+        free(win);
+    }
+    return found;
+}
+
+static void
+copy_bounded(char *dst, int n, const char *src)
+{
+    int i;
+
+    if (n < 1) {
+        return;
+    }
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    for (i = 0; i < n - 1 && src[i] != '\0'; i++) {
+        dst[i] = src[i];
+    }
+    dst[i] = '\0';
+}
+
+static int
+add_hit(struct SearchWalk *w, const FolderEntry *e, const char *path)
+{
+    FsSearchHit *h;
+
+    if (w->hits_n >= w->max) {
+        w->truncated = 1;
+        w->stop = 1;
+        return 1;
+    }
+    h = &w->hits[w->hits_n];
+    memset(h, 0, sizeof(*h));
+    copy_bounded(h->name, FS_NAME_N, e->label);
+    copy_bounded(h->path, FS_PATH_N, path);
+    h->size = e->size;
+    h->mtime = e->mtime;
+    h->attr = e->attr;
+    w->hits_n++;
+    return 0;
+}
+
+static int
+push_node(struct SearchWalk *w, const char *path, int depth)
+{
+    struct SearchNode *grown;
+    char *copy;
+    int ncap;
+
+    if (w->sp >= w->scap) {
+        ncap = (w->scap == 0) ? 32 : w->scap * 2;
+        grown = (struct SearchNode *)realloc(w->stack,
+                                              (size_t)ncap * sizeof(*grown));
+        if (grown == NULL) {
+            return -1;
+        }
+        w->stack = grown;
+        w->scap = ncap;
+    }
+    copy = (char *)malloc(strlen(path) + 1);
+    if (copy == NULL) {
+        return -1;
+    }
+    strcpy(copy, path);
+    w->stack[w->sp].path = copy;
+    w->stack[w->sp].depth = depth;
+    w->sp++;
+    return 0;
+}
+
+static void
+free_stack(struct SearchWalk *w)
+{
+    int i;
+
+    for (i = 0; i < w->sp; i++) {
+        free(w->stack[i].path);
+        w->stack[i].path = NULL;
+    }
+    free(w->stack);
+    w->stack = NULL;
+    w->sp = 0;
+    w->scap = 0;
+}
+
+static int
+dot_name(const char *name)
+{
+    if (name == NULL) {
+        return 1;
+    }
+    if (name[0] == '.' && name[1] == '\0') {
+        return 1;
+    }
+    if (name[0] == '.' && name[1] == '.' && name[2] == '\0') {
+        return 1;
+    }
+    return 0;
+}
+
+static void
+process_listing(struct SearchWalk *w, const char *dir, FolderEntry *ents,
+                int nn, int depth)
+{
+    FolderEntry *e;
+    char child[FS_PATH_N];
+    int i, is_dir, is_track, got;
+    int name_ok;
+
+    for (i = 0; i < nn; i++) {
+        e = &ents[i];
+        if (dot_name(e->label)) {
+            continue;
+        }
+        if (pump_cancel(w->hk)) {
+            w->stop = 2;
+            return;
+        }
+        if (fs_join(child, (int)sizeof(child), dir, e->label) != 0) {
+            log_list(dir, ENAMETOOLONG);
+            continue;
+        }
+        is_dir = (e->attr & FS_ATTR_DIR) != 0;
+        is_track = (e->attr & FS_ATTR_TRACK) != 0;
+        name_ok = name_match(e->label, w->name_pat);
+        if (is_dir || is_track) {
+            if (name_ok && w->text_pat[0] == '\0') {
+                if (add_hit(w, e, child)) {
+                    return;
+                }
+            }
+        } else if (name_ok) {
+            if (w->text_pat[0] == '\0') {
+                if (add_hit(w, e, child)) {
+                    return;
+                }
+            } else {
+                got = file_has(w, child);
+                if (got == READ_CANCEL) {
+                    w->stop = 2;
+                    return;
+                }
+                if (got == READ_MATCH && add_hit(w, e, child)) {
+                    return;
+                }
+            }
+        }
+        if (is_dir && !is_track) {
+            if (depth + 1 >= SEARCH_DEPTH_MAX) {
+                plat_log("search depth %s", child);
+            } else if (push_node(w, child, depth + 1) != 0) {
+                log_list(child, ENOMEM);
+            }
+        }
+        if (is_dir) {
+            w->ndirs++;
+        } else {
+            w->nfiles++;
+        }
+        tell(w, child);
+        if (pump_cancel(w->hk)) {
+            w->stop = 2;
+            return;
+        }
+    }
+}
+
+int
+fs_search(const char *name_pat, const char *location, const char *text_pat,
+          FsSearchHit *hits, int max, int *n, int *truncated, FsHooks *hk)
+{
+    struct SearchWalk w;
+    FolderEntry *ents;
+    char loc[FS_PATH_N];
+    char *dir;
+    unsigned long started;
+    int err, nn, depth, letter, list_err;
+
+    if (n != NULL) {
+        *n = 0;
+    }
+    if (truncated != NULL) {
+        *truncated = 0;
+    }
+    if (hits == NULL || n == NULL || max < 1 || location == NULL) {
+        return EINVAL;
+    }
+    if (name_pat == NULL) {
+        name_pat = "";
+    }
+    if (text_pat == NULL) {
+        text_pat = "";
+    }
+    if (name_pat[0] == '\0' && text_pat[0] == '\0') {
+        return EINVAL;
+    }
+    if (norm_loc(location, loc, (int)sizeof(loc)) != 0) {
+        return EINVAL;
+    }
+    started = plat_msec();
+    ents = (FolderEntry *)malloc((size_t)FS_MAX_ENTRIES * sizeof(*ents));
+    if (ents == NULL) {
+        log_search(started, loc, 0, ENOMEM);
+        return ENOMEM;
+    }
+    letter = fs_volume_of(loc);
+    if (fs_volume_is_removable(letter)) {
+        plat_log("search drive %c: query", letter);
+    }
+    if (!fs_zip_contains(loc) && !fs_is_dir(loc)) {
+        free(ents);
+        log_search(started, loc, 0, ENOENT);
+        return ENOENT;
+    }
+    memset(&w, 0, sizeof(w));
+    w.name_pat = name_pat;
+    w.text_pat = text_pat;
+    w.hits = hits;
+    w.max = max;
+    w.hk = hk;
+    nn = 0;
+    list_err = fs_list_dir(loc, ents, FS_MAX_ENTRIES, &nn);
+    if (list_err != 0 && list_err != FS_ERR_TOOMANY) {
+        free(ents);
+        log_search(started, loc, 0, list_err);
+        return list_err;
+    }
+    if (list_err == FS_ERR_TOOMANY) {
+        w.truncated = 1;
+    }
+    tell(&w, NULL);
+    process_listing(&w, loc, ents, nn, 0);
+    while (w.stop == 0 && w.sp > 0) {
+        w.sp--;
+        dir = w.stack[w.sp].path;
+        depth = w.stack[w.sp].depth;
+        w.stack[w.sp].path = NULL;
+        nn = 0;
+        list_err = fs_list_dir(dir, ents, FS_MAX_ENTRIES, &nn);
+        if (list_err != 0 && list_err != FS_ERR_TOOMANY) {
+            log_list(dir, list_err);
+            free(dir);
+            continue;
+        }
+        if (list_err == FS_ERR_TOOMANY) {
+            w.truncated = 1;
+        }
+        process_listing(&w, dir, ents, nn, depth);
+        free(dir);
+    }
+    if (w.opened && hk != NULL && hk->end != NULL) {
+        hk->end(hk->ctx);
+    }
+    free_stack(&w);
+    free(ents);
+    *n = w.hits_n;
+    if (truncated != NULL) {
+        *truncated = w.truncated;
+    }
+    if (w.stop == 2) {
+        err = FS_ERR_CANCEL;
+    } else if (w.stop == 1 || w.truncated) {
+        err = FS_ERR_TOOMANY;
+    } else {
+        err = 0;
+    }
+    log_search(started, loc, w.hits_n, err);
+    return err;
+}
+
+int
+fs_search_default_location(const char *front_folder, const char *top_folder,
+                           const char *install_dir, char *out, int n)
+{
+    const char *src;
+    char norm[FS_PATH_N];
+    int letter;
+
+    if (out == NULL || n < 4) {
+        return -1;
+    }
+    out[0] = '\0';
+    src = NULL;
+    if (front_folder != NULL && front_folder[0] != '\0') {
+        src = front_folder;
+    } else if (top_folder != NULL && top_folder[0] != '\0') {
+        src = top_folder;
+    }
+    if (src != NULL) {
+        if (norm_loc(src, norm, (int)sizeof(norm)) != 0 || (int)strlen(norm) >= n) {
+            return -1;
+        }
+        memcpy(out, norm, strlen(norm) + 1);
+        return 0;
+    }
+    letter = 'C';
+    if (install_dir != NULL && install_dir[0] != '\0') {
+        letter = (unsigned char)install_dir[0];
+        if (letter >= 'a' && letter <= 'z') {
+            letter = letter - 'a' + 'A';
+        }
+        if (letter < 'A' || letter > 'Z'
+            || (install_dir[1] != ':' && install_dir[1] != '/'
+                && install_dir[1] != '\\')) {
+            letter = 'C';
+        }
+    }
+    out[0] = (char)letter;
+    out[1] = ':';
+    out[2] = '/';
+    out[3] = '\0';
+    return 0;
+}

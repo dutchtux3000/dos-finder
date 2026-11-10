@@ -155,13 +155,28 @@ bar_scroll(const UiWindow *w, int vert, int real)
 }
 
 void
+ui_draw_growbox(const UiWindow *w)
+{
+    int gx, gy;
+
+    if (w == NULL || !w->has_grow) {
+        return;
+    }
+    gx = w->x + w->w - UI_FRAME - UI_GROWBOX;
+    gy = w->y + w->h - UI_FRAME - UI_GROWBOX;
+    ui_fill_white(gx, gy, gx + UI_GROWBOX - 1, gy + UI_GROWBOX - 1);
+    GrBox(gx, gy, gx + UI_GROWBOX - 1, gy + UI_GROWBOX - 1, GrBlack());
+    GrLine(gx + 4, gy + UI_GROWBOX - 3, gx + UI_GROWBOX - 3, gy + 4, GrBlack());
+    GrLine(gx + 8, gy + UI_GROWBOX - 3, gx + UI_GROWBOX - 3, gy + 8, GrBlack());
+}
+
+void
 ui_draw_scrollbars(UiWindow *w)
 {
     int cx, cy, cw, ch;
     int vx, vy, vh;
     int hx, hy, hw, hh;
     int track, thumb, pos;
-    int gx, gy;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     (void)cy;
@@ -211,12 +226,7 @@ ui_draw_scrollbars(UiWindow *w)
         }
     }
 
-    gx = w->x + w->w - UI_FRAME - UI_GROWBOX;
-    gy = w->y + w->h - UI_FRAME - UI_GROWBOX;
-    ui_fill_white(gx, gy, gx + UI_GROWBOX - 1, gy + UI_GROWBOX - 1);
-    GrBox(gx, gy, gx + UI_GROWBOX - 1, gy + UI_GROWBOX - 1, GrBlack());
-    GrLine(gx + 4, gy + UI_GROWBOX - 3, gx + UI_GROWBOX - 3, gy + 4, GrBlack());
-    GrLine(gx + 8, gy + UI_GROWBOX - 3, gx + UI_GROWBOX - 3, gy + 8, GrBlack());
+    ui_draw_growbox(w);
 }
 
 static void

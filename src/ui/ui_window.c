@@ -777,6 +777,8 @@ ui_draw_window_chrome(UiWindow *w, int active)
 
     if (ui_window_has_scroll(w)) {
         ui_draw_scrollbars(w);
+    } else if (w->has_grow) {
+        ui_draw_growbox(w);
     }
 }
 

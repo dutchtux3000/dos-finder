@@ -87,6 +87,15 @@ void app_settings(void);
 void app_settings_tick(void);
 void app_calc(void);
 void app_cd_player(void);
+void app_search(void);
+/* 1 when the Search window is the front window. */
+int  app_search_front_is(void);
+/* Open the selected search hit. Alerts when nothing is selected. */
+void app_search_open_selection(void);
+/* 1 when Search is front and a result row is selected. */
+int  app_search_can_locate(void);
+/* Open the folder that holds the selected hit and select that name. */
+void app_search_locate(void);
 /* Both players. A dialog and the main loop use these so a file
  * and a disc keep running together. */
 void app_players_tick(void);

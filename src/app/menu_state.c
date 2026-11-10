@@ -96,6 +96,8 @@ app_sync_menus(void)
                     vm->items[j].disabled = !zip_on;
                 } else if (vm->items[j].command == CMD_COMPRESS) {
                     vm->items[j].disabled = !compress_on;
+                } else if (vm->items[j].command == CMD_LOCATE) {
+                    vm->items[j].disabled = !app_search_can_locate();
                 }
             }
         } else if (strcmp(vm->title, "View") == 0) {

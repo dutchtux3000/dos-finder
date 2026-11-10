@@ -51,6 +51,8 @@ enum {
     CMD_EXTRACT,
     CMD_COMPRESS,
     CMD_REFRESH,
+    CMD_SEARCH,
+    CMD_LOCATE,
     /* A Window row is CMD_WINDOW_BASE plus that window's slot. */
     CMD_WINDOW_BASE
 };

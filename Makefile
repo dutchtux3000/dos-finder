@@ -46,6 +46,7 @@ ICON_PNGS := \
 	$(ROOT)/gfx/icons/info.png \
 	$(ROOT)/gfx/icons/error.png \
 	$(ROOT)/gfx/icons/finder.png \
+	$(ROOT)/gfx/icons/search.png \
 	$(ROOT)/gfx/icons/settings_general.png \
 	$(ROOT)/gfx/icons/settings_screen.png \
 	$(ROOT)/gfx/icons/settings_mouse.png \
@@ -137,6 +138,7 @@ APP_SRCS := \
 	src/app/settings.c \
 	src/app/session.c \
 	src/app/calc.c \
+	src/app/search.c \
 	src/app/boot.c \
 	src/editor/editor.c \
 	src/editor/buffer.c \
@@ -181,6 +183,7 @@ APP_SRCS := \
 	src/fs/cdaudio.c \
 	src/fs/ops.c \
 	src/fs/zipfs.c \
+	src/fs/search.c \
 	src/platform/plat_common.c
 
 FS_TEST_SRCS := \
@@ -192,6 +195,7 @@ FS_TEST_SRCS := \
 	src/fs/cdaudio.c \
 	src/fs/ops.c \
 	src/fs/zipfs.c \
+	src/fs/search.c \
 	src/platform/plat_common.c \
 	src/platform/plat_linux.c
 

@@ -214,18 +214,22 @@ ui_draw_progress(void)
     y0 = p->y + PROG_PAD_TOP;
     y1 = y0 + PROG_LINE_H;
     y2 = y1 + PROG_LINE_H;
-    verb = progress_verb(p);
-    /* The scan has no separate total. Both numbers are items found so far,
-     * so the headline uses the same sentence as Copy, Move, and Delete.
-     * Copy and delete count files and folders together. */
-    if (p->discovering) {
-        n = p->nfiles + p->ndirs;
-        m = n;
+    /* Copy, move, and delete share one sentence. A scan has no separate
+     * total, so both numbers are the items found so far. Search reports
+     * hits in nfiles and entries examined in ndirs. */
+    if (p->discovering && strcmp(p->title, "Search") == 0) {
+        sprintf(line, "Found in %lu of the %lu files.", p->nfiles, p->ndirs);
     } else {
-        n = p->n_done;
-        m = p->n_total;
+        verb = progress_verb(p);
+        if (p->discovering) {
+            n = p->nfiles + p->ndirs;
+            m = n;
+        } else {
+            n = p->n_done;
+            m = p->n_total;
+        }
+        sprintf(line, "%s %lu of the %lu files", verb, n, m);
     }
-    sprintf(line, "%s %lu of the %lu files", verb, n, m);
     fit_end(line, line_w);
     ui_text(text_x, y0, line, GrBlack(), GrWhite());
     if (p->discovering || strcmp(p->title, "Delete") == 0) {

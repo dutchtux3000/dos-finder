@@ -41,6 +41,11 @@ app_open_selection(void)
     FolderItem *e;
     UiState *ui;
     int i, opened;
+
+    if (app_search_front_is()) {
+        app_search_open_selection();
+        return;
+    }
     m = app_selection_front_folder();
     if (m) {
         e = folder_state_primary(m);

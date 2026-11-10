@@ -36,6 +36,8 @@ static int g_scroll_hold_top;
 static int g_plist_arrow;
 static int g_plist_live;
 static long g_plist_next;
+/* One-shot directory for the next folder pick. Empty uses the front folder. */
+static char g_pick_seed[FS_PATH_N];
 
 /* Ancestor menu under the directory button. Row 0 is the current folder.
  * Parents follow. The volume is last. Same sticky click as the menu bar:
@@ -1692,6 +1694,12 @@ seed_dir(UiFilePicker *p)
 
     ui = ui_get();
     strcpy(p->dir, "C:/");
+    if (g_pick_seed[0] != '\0') {
+        strncpy(p->dir, g_pick_seed, FS_PATH_N - 1);
+        p->dir[FS_PATH_N - 1] = '\0';
+        g_pick_seed[0] = '\0';
+        return;
+    }
     if (ui->active_win >= 0
         && ui->windows[ui->active_win].kind == UI_WK_FOLDER
         && ui->windows[ui->active_win].location) {
@@ -1745,6 +1753,17 @@ ui_pick_folder(char *out, int n)
         return 1;
     }
     return 0;
+}
+
+int
+ui_pick_folder_at(const char *start, char *out, int n)
+{
+    g_pick_seed[0] = '\0';
+    if (start != NULL && start[0] != '\0') {
+        strncpy(g_pick_seed, start, FS_PATH_N - 1);
+        g_pick_seed[FS_PATH_N - 1] = '\0';
+    }
+    return ui_pick_folder(out, n);
 }
 
 static int

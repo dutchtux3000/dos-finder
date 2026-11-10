@@ -359,6 +359,7 @@ long ui_idle_wake(long until);
 void ui_draw_dialog(void);
 void ui_draw_window_chrome(UiWindow *w, int active);
 void ui_draw_scrollbars(UiWindow *w);
+void ui_draw_growbox(const UiWindow *w);
 void ui_vscroll_rect(const UiWindow *w, int *x, int *y, int *h);
 
 void ui_text(int x, int y, const char *s, GrColor fg, GrColor bg);
@@ -423,6 +424,8 @@ void ui_progress_update(const char *src, const char *dest, unsigned long done,
 int  ui_progress_cancelled(void);
 void ui_progress_end(void);
 int  ui_pick_folder(char *out, int n);
+/* start, when a folder, is the picker's first directory. NULL uses the usual seed. */
+int  ui_pick_folder_at(const char *start, char *out, int n);
 void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default);
 /* Square pulldown face and focus ring. The down glyph sits on the right. */
 void ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int is_default);
@@ -552,6 +555,8 @@ const UiIcon *icon_alert(void);
 const UiIcon *icon_info(void);
 const UiIcon *icon_error(void);
 const UiIcon *icon_finder(void);
+/* Search window mark. Art is gfx/icons/search.png. */
+const UiIcon *icon_search(void);
 const UiIcon *icon_settings(int page);
 
 void patterns_init(void);

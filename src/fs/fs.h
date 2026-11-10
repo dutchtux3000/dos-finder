@@ -65,8 +65,10 @@ typedef struct {
 typedef struct {
     int (*pump)(void *ctx);
     /* Live counts while the tree is walked. The first call is (NULL, 0, 0)
-     * before the first stat. path is the item just counted. When set, pump
-     * may cancel the walk; nothing is copied or deleted yet. */
+     * before the first stat. path is the item just counted. Copy, move,
+     * delete, extract, and compress pass file and folder counts. Search
+     * passes the hit count and the entries examined in those two arguments.
+     * When set, pump may cancel the walk; nothing is copied or deleted yet. */
     void (*discover)(void *ctx, const char *title, const char *path,
                      unsigned long nfiles, unsigned long ndirs);
     void (*begin)(void *ctx, const char *title, unsigned long total);
@@ -197,6 +199,33 @@ int  fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHook
 int  fs_copy_as(char *const *srcs, int nsrc, const char *dest_dir,
                 char *const *dest_names, int move, FsHooks *hk);
 int  fs_delete(char *const *srcs, int nsrc, FsHooks *hk);
+
+/* One search hit. path is the full logical path. The parent shown in
+ * the Location column is derived from path. */
+typedef struct FsSearchHit {
+    char name[FS_NAME_N];
+    char path[FS_PATH_N];
+    unsigned long size;
+    unsigned long mtime;
+    unsigned attr;
+} FsSearchHit;
+
+/* Case-insensitive substring of the file or folder name, and of a
+ * file's bytes. An empty name matches every name. An empty text
+ * pattern does not open files. Folders match by name only. Both
+ * empty returns EINVAL and does not walk or log the patterns.
+ * Stays inside location. A .ZIP file matches like any other file;
+ * its entries are walked only when location is already that zip.
+ * *n is the number of hits kept. *truncated is 1 when a directory
+ * listing or the hit list stopped at its cap. Cancel returns
+ * FS_ERR_CANCEL and keeps the hits found before Cancel.
+ * hk may be NULL. discover, when set, is titled "Search". */
+int  fs_search(const char *name_pat, const char *location, const char *text_pat,
+               FsSearchHit *hits, int max, int *n, int *truncated, FsHooks *hk);
+/* Front folder when that path is non-empty, otherwise the top folder,
+ * otherwise the drive root of install_dir (D:/FINDER -> D:/). */
+int  fs_search_default_location(const char *front_folder, const char *top_folder,
+                                const char *install_dir, char *out, int n);
 
 /* A .ZIP file is a folder. Paths inside it are not host paths.
  * fs_zip_is_file is the archive itself. fs_zip_is_inside is an entry.

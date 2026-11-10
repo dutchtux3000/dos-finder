@@ -79,6 +79,9 @@ static const UiIcon ic_settings[4] = {
 static const UiIcon ic_finder = {
     "finder", finder_icon_finder, finder_icon_finder_16
 };
+static const UiIcon ic_search = {
+    "search", finder_icon_search, finder_icon_search_16
+};
 #endif
 
 static const long ega_rgb[16] = {
@@ -193,5 +196,6 @@ const UiIcon *icon_info(void)         { return &ic_info; }
 const UiIcon *icon_error(void)        { return &ic_error; }
 #ifndef FINDER_INSTALL
 const UiIcon *icon_finder(void)       { return &ic_finder; }
+const UiIcon *icon_search(void)       { return &ic_search; }
 const UiIcon *icon_settings(int page) { return &ic_settings[page]; }
 #endif

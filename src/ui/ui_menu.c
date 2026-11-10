@@ -53,6 +53,11 @@ format_shortcut(const UiMenuItem *it, char *s, int n)
         sprintf(s, "F%d", it->shortcut == GrKey_F11 ? 11 : 12);
         return;
     }
+    /* Alt+F1 through Alt+F10 are one run. Alt+F10 fits in 8 bytes. */
+    if (it->shortcut >= GrKey_Alt_F1 && it->shortcut <= GrKey_Alt_F10) {
+        sprintf(s, "Alt+F%d", (int)(it->shortcut - GrKey_Alt_F1) + 1);
+        return;
+    }
     if (n < 12) {
         return;
     }

@@ -43,6 +43,9 @@ int app_zip_prepare(const char *path)
     assert(fs_zip_probe(path, &encrypted) == 0 && !encrypted);
     return 0;
 }
+int app_search_front_is(void) { return 0; }
+void app_search_open_selection(void) { }
+int app_search_can_locate(void) { return 0; }
 int ui_confirm4(const char *s, const char *a, const char *b, const char *c, const char *d)
 { (void)s; (void)a; (void)b; (void)c; (void)d; return confirm_answer; }
 int ui_prompt_name(const char *s, const char *ok, const char *def,

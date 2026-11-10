@@ -2302,7 +2302,7 @@ build_menus(void)
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     m->apple = 1;
-    add_item(m, "About DOS Finder...", 0, 0, 0, G_ABOUT);
+    add_item(m, "About DOS Finder", 0, 0, 0, G_ABOUT);
     add_item(m, "Boot screen", 0, 0, 0, G_BOOT);
     add_sep(m);
     add_item(m, "Hold wait cursor", 0, 0, 0, G_WAIT);

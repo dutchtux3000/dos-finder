@@ -1167,6 +1167,356 @@ test_cd_audio(void)
     expect(plat_cd_stop('F') == 0 && plat_cd_stop('F') == 0, "stop the second audio CD");
 }
 
+static int g_srch_disc;
+static int g_srch_cancel_at;
+static int g_srch_ends;
+static unsigned long g_srch_hits;
+static unsigned long g_srch_seen;
+
+static void
+srch_discover(void *ctx, const char *title, const char *path,
+              unsigned long nfiles, unsigned long ndirs)
+{
+    (void)ctx;
+    (void)title;
+    (void)path;
+    g_srch_disc++;
+    g_srch_hits = nfiles;
+    g_srch_seen = ndirs;
+}
+
+static int
+srch_pump(void *ctx)
+{
+    (void)ctx;
+    if (g_srch_cancel_at > 0 && g_srch_disc >= g_srch_cancel_at) {
+        return 1;
+    }
+    return 0;
+}
+
+static void
+srch_end(void *ctx)
+{
+    (void)ctx;
+    g_srch_ends++;
+}
+
+static FsHooks
+srch_hooks(void)
+{
+    FsHooks h;
+
+    memset(&h, 0, sizeof(h));
+    h.discover = srch_discover;
+    h.pump = srch_pump;
+    h.end = srch_end;
+    return h;
+}
+
+static void
+srch_reset(int cancel_at)
+{
+    g_srch_disc = 0;
+    g_srch_cancel_at = cancel_at;
+    g_srch_ends = 0;
+    g_srch_hits = 0;
+    g_srch_seen = 0;
+}
+
+static int
+hit_has(const FsSearchHit *hits, int n, const char *path)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if (strcmp(hits[i].path, path) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int
+log_has(const char *logical, const char *needle)
+{
+    char host[PLAT_PATH_N];
+    char line[512];
+    FILE *fp;
+    int saw;
+
+    if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
+        return 0;
+    }
+    fp = fopen(host, "rb");
+    if (fp == NULL) {
+        return 0;
+    }
+    saw = 0;
+    while (fgets(line, (int)sizeof(line), fp) != NULL) {
+        if (strstr(line, needle) != NULL) {
+            saw = 1;
+            break;
+        }
+    }
+    fclose(fp);
+    return saw;
+}
+
+static int
+log_empty(const char *logical)
+{
+    char host[PLAT_PATH_N];
+    FILE *fp;
+    int c;
+
+    if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
+        return 0;
+    }
+    fp = fopen(host, "rb");
+    if (fp == NULL) {
+        return 0;
+    }
+    c = fgetc(fp);
+    fclose(fp);
+    return c == EOF;
+}
+
+static void
+test_search(void)
+{
+    FsSearchHit hits[16];
+    FsSearchHit cap[2];
+    FsHooks h;
+    char loc[FS_PATH_N];
+    char host[PLAT_PATH_N];
+    char *zsrc[2];
+    unsigned char raw[8];
+    FILE *fp;
+    int n, trunc, e;
+
+    make_dir("C:/SRCH");
+    make_dir("C:/SRCH/IN");
+    make_dir("C:/SRCH/IN/NEST");
+    make_dir("C:/SRCH/OUT");
+    write_file("C:/SRCH/IN/HIT.TXT", "Alpha Body");
+    write_file("C:/SRCH/IN/NEST/DEEP.TXT", "alpha body");
+    write_file("C:/SRCH/IN/NAMEONLY.TXT", "beta");
+    write_file("C:/SRCH/IN/NOTE.TXT.BAK", "keep");
+    write_file("C:/SRCH/OUT/HIT.TXT", "Alpha Body");
+    write_file("C:/SRCH/MISS.TXT", "other");
+    raw[0] = 'a';
+    raw[1] = 0;
+    raw[2] = 'Z';
+    raw[3] = 'e';
+    raw[4] = 'b';
+    raw[5] = 'r';
+    raw[6] = 'a';
+    raw[7] = 'Q';
+    if (plat_host_path("C:/SRCH/IN/NUL.BIN", host, (int)sizeof(host)) == 0) {
+        fp = fopen(host, "wb");
+        if (fp != NULL) {
+            fwrite(raw, 1, sizeof(raw), fp);
+            fclose(fp);
+        }
+    }
+
+    srch_reset(0);
+    h = srch_hooks();
+    n = 7;
+    trunc = 1;
+    e = fs_search("", "C:/SRCH/IN", "", hits, 16, &n, &trunc, &h);
+    expect(e == EINVAL && n == 0 && trunc == 0 && g_srch_disc == 0
+           && g_srch_ends == 0, "empty search does not walk");
+    plat_log_open("SRCH-EMPTY.LOG");
+    e = fs_search(NULL, "C:/SRCH/IN", NULL, hits, 16, &n, &trunc, NULL);
+    plat_log_close();
+    expect(e == EINVAL && log_empty("C:/SRCH-EMPTY.LOG"),
+           "empty search does not log the patterns");
+
+    srch_reset(0);
+    h = srch_hooks();
+    e = fs_search("hit", "C:/NO/SUCH", "", hits, 16, &n, &trunc, &h);
+    expect(e == ENOENT && n == 0 && g_srch_disc == 0 && g_srch_ends == 0,
+           "missing location does not discover");
+    e = fs_search("hit", "C:/SRCH/IN/HIT.TXT", "", hits, 16, &n, &trunc, NULL);
+    expect(e == ENOENT && n == 0, "a file is not a search location");
+
+    srch_reset(0);
+    h = srch_hooks();
+    n = 0;
+    trunc = 0;
+    e = fs_search("HiT", "C:/SRCH/IN", "", hits, 16, &n, &trunc, &h);
+    expect(e == 0 && trunc == 0 && g_srch_ends == 1
+           && hit_has(hits, n, "C:/SRCH/IN/HIT.TXT")
+           && !hit_has(hits, n, "C:/SRCH/OUT/HIT.TXT")
+           && !hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT")
+           && !hit_has(hits, n, "C:/SRCH/MISS.TXT"),
+           "name match stays inside the location");
+    expect(g_srch_hits == 1 && g_srch_seen == 6,
+           "search discover reports one hit in six entries");
+    expect(hit_has(hits, n, "C:/SRCH/IN/NEST") == 0, "folder name needs the pattern");
+
+    n = 0;
+    e = fs_search("*.txt", "C:/SRCH/IN", "", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 3
+           && hit_has(hits, n, "C:/SRCH/IN/HIT.TXT")
+           && hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT")
+           && hit_has(hits, n, "C:/SRCH/IN/NAMEONLY.TXT")
+           && !hit_has(hits, n, "C:/SRCH/IN/NUL.BIN")
+           && !hit_has(hits, n, "C:/SRCH/IN/NOTE.TXT.BAK")
+           && !hit_has(hits, n, "C:/SRCH/IN/NEST")
+           && !hit_has(hits, n, "C:/SRCH/OUT/HIT.TXT"),
+           "a *.txt pattern lists names ending in .txt");
+    n = 0;
+    e = fs_search("H?T.TXT", "C:/SRCH/IN", "", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 1 && hit_has(hits, n, "C:/SRCH/IN/HIT.TXT"),
+           "a question mark matches one character");
+    n = 0;
+    e = fs_search("*.txt", "C:/SRCH/IN", "alpha", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 2
+           && hit_has(hits, n, "C:/SRCH/IN/HIT.TXT")
+           && hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT")
+           && !hit_has(hits, n, "C:/SRCH/IN/NAMEONLY.TXT"),
+           "a wildcard name still has to match the text");
+
+    n = 0;
+    e = fs_search("nest", "C:/SRCH/IN", "", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCH/IN/NEST")
+           && !hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT"),
+           "a folder matches by name");
+
+    n = 0;
+    e = fs_search("", "C:/SRCH/IN", "AlPhA", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCH/IN/HIT.TXT")
+           && hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT")
+           && !hit_has(hits, n, "C:/SRCH/IN/NAMEONLY.TXT")
+           && !hit_has(hits, n, "C:/SRCH/IN/NEST")
+           && !hit_has(hits, n, "C:/SRCH/OUT/HIT.TXT")
+           && !hit_has(hits, n, "C:/SRCH/MISS.TXT"),
+           "text match skips folders and stays inside the location");
+
+    n = 0;
+    e = fs_search("deep", "C:/SRCH/IN", "alpha", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 1 && hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT"),
+           "a hit has to match the name and the text");
+    n = 0;
+    e = fs_search("nest", "C:/SRCH/IN", "alpha", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 0, "filled text does not accept a folder name");
+    n = 0;
+    e = fs_search("hit", "C:/SRCH/IN", "nope", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 0, "name without the text is not a hit");
+
+    n = 0;
+    e = fs_search("nul", "C:/SRCH/IN", "zebra", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCH/IN/NUL.BIN"),
+           "text match reads past a NUL byte");
+    n = 0;
+    e = fs_search("nul", "C:/SRCH/IN", "aze", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 0, "a NUL byte breaks the text span");
+
+    make_dir("C:/SRCHCAN");
+    write_file("C:/SRCHCAN/A.TXT", "a");
+    write_file("C:/SRCHCAN/B.TXT", "b");
+    write_file("C:/SRCHCAN/C.TXT", "c");
+    write_file("C:/SRCHCAN/D.TXT", "d");
+    write_file("C:/SRCHCAN/E.TXT", "e");
+    srch_reset(3);
+    h = srch_hooks();
+    n = 0;
+    e = fs_search("TXT", "C:/SRCHCAN", "", hits, 16, &n, &trunc, &h);
+    expect(e == FS_ERR_CANCEL && n == 2 && n < 5 && g_srch_ends == 1,
+           "cancel keeps the hits found earlier");
+
+    make_dir("C:/SRCHCAP");
+    write_file("C:/SRCHCAP/A.TXT", "a");
+    write_file("C:/SRCHCAP/B.TXT", "b");
+    write_file("C:/SRCHCAP/C.TXT", "c");
+    n = 0;
+    trunc = 0;
+    e = fs_search("TXT", "C:/SRCHCAP", "", cap, 2, &n, &trunc, NULL);
+    expect(e == FS_ERR_TOOMANY && n == 2 && trunc == 1,
+           "the hit list stops at the caller's cap");
+
+    make_dir("C:/SRCHZIP");
+    make_dir("C:/SRCHZIP/SUB");
+    write_file("C:/SRCHZIP/NOTE.TXT", "hello zip");
+    write_file("C:/SRCHZIP/SUB/IN.TXT", "inner word");
+    zsrc[0] = "C:/SRCHZIP/NOTE.TXT";
+    zsrc[1] = "C:/SRCHZIP/SUB";
+    expect(fs_zip_compress_at(zsrc, 2, "C:/SRCHZIP/PACK.ZIP", 1, NULL) == 0,
+           "search archive");
+    remove_file("C:/SRCHZIP/NOTE.TXT");
+    n = 0;
+    e = fs_search("note", "C:/SRCHZIP", "", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 0, "a zip file is not walked from its parent");
+    n = 0;
+    e = fs_search("pack", "C:/SRCHZIP", "", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHZIP/PACK.ZIP"),
+           "a zip file matches by name");
+    n = 0;
+    e = fs_search("", "C:/SRCHZIP", "NOTE.TXT", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHZIP/PACK.ZIP"),
+           "a zip file matches its own bytes");
+    n = 0;
+    e = fs_search("note", "C:/SRCHZIP/PACK.ZIP", "", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHZIP/PACK.ZIP/NOTE.TXT"),
+           "zip entries are searched when the location is the zip");
+    n = 0;
+    e = fs_search("", "C:/SRCHZIP/PACK.ZIP", "inner", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHZIP/PACK.ZIP/SUB/IN.TXT")
+           && !hit_has(hits, n, "C:/SRCHZIP/PACK.ZIP/SUB"),
+           "a folder inside a zip is not a text hit");
+    n = 0;
+    e = fs_search("sub", "C:/SRCHZIP/PACK.ZIP", "", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHZIP/PACK.ZIP/SUB"),
+           "a folder inside a zip matches by name");
+
+    make_dir("A:/");
+    expect(fs_refresh_volumes() >= 1 && fs_volume_is_removable('A'),
+           "floppy A is mounted again");
+    write_file("A:/FLOPNOTE.TXT", "secretphrase");
+    plat_log_open("SRCH-A.LOG");
+    n = 0;
+    e = fs_search("flopnote", "A:/", "secretphrase", hits, 16, &n, &trunc, NULL);
+    plat_log_close();
+    expect(e == 0 && hit_has(hits, n, "A:/FLOPNOTE.TXT")
+           && log_has("C:/SRCH-A.LOG", "search drive A: query")
+           && log_has("C:/SRCH-A.LOG", "search A:/:")
+           && !log_has("C:/SRCH-A.LOG", "secretphrase")
+           && !log_has("C:/SRCH-A.LOG", "media A:"),
+           "a floppy search is logged before the read");
+
+    plat_log_open("SRCH-C.LOG");
+    n = 0;
+    e = fs_search("hit", "C:/SRCH", "", hits, 16, &n, &trunc, NULL);
+    plat_log_close();
+    expect(e == 0 && log_has("C:/SRCH-C.LOG", "search C:/SRCH:")
+           && !log_has("C:/SRCH-C.LOG", "search drive"),
+           "a hard disk search does not log a removable query");
+
+    expect(fs_search_default_location("C:/DOCS", "C:/OTHER", "C:/",
+                                      loc, (int)sizeof(loc)) == 0
+           && strcmp(loc, "C:/DOCS") == 0,
+           "the front files window is the default location");
+    expect(fs_search_default_location("", "c:/docs/", "D:/FINDER",
+                                      loc, (int)sizeof(loc)) == 0
+           && strcmp(loc, "C:/docs") == 0,
+           "an empty front path uses the top files window");
+    expect(fs_search_default_location(NULL, NULL, "D:/FINDER",
+                                      loc, (int)sizeof(loc)) == 0
+           && strcmp(loc, "D:/") == 0,
+           "no files window uses the install drive");
+    expect(fs_search_default_location(NULL, NULL, "C:/",
+                                      loc, (int)sizeof(loc)) == 0
+           && strcmp(loc, "C:/") == 0,
+           "an install at C:/ stays at C:/");
+    expect(fs_search_default_location(NULL, NULL, "d:\\finder\\bin",
+                                      loc, (int)sizeof(loc)) == 0
+           && strcmp(loc, "D:/") == 0,
+           "a DOS install path uses that drive root");
+}
+
 int
 main(void)
 {
@@ -1839,6 +2189,7 @@ main(void)
     test_attrs();
     test_io_notify();
     test_cd_audio();
+    test_search();
 
     if (g_fail) {
         fprintf(stderr, "fs_test failed (dir %s)\n", dir);

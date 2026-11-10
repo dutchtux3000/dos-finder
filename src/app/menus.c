@@ -241,11 +241,12 @@ menus_build_finder(void)
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     m->apple = 1;
-    add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
+    add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
     add_sep(m);
+    add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
     add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
     add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
-    add_item(m, "Settings...", 0, 0, 0, CMD_SETTINGS);
+    add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
 
@@ -255,6 +256,7 @@ menus_build_finder(void)
     add_item(m, "New Folder", GrKey_Control_N, 'N', 0, CMD_NEW_FOLDER);
     add_item(m, "New text file", 0, 0, 0, CMD_NEW_DOC);
     add_item(m, "Open", GrKey_Control_O, 'O', 0, CMD_OPEN);
+    add_item(m, "Locate", 0, 0, 1, CMD_LOCATE);
     add_item(m, "Extract", 0, 0, 1, CMD_EXTRACT);
     add_item(m, "Compress", 0, 0, 1, CMD_COMPRESS);
     add_item(m, "Print", 0, 0, 1, CMD_PRINT);
@@ -311,11 +313,12 @@ menus_build_editor(void)
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     m->apple = 1;
-    add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
+    add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
     add_sep(m);
+    add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
     add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
     add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
-    add_item(m, "Settings...", 0, 0, 0, CMD_SETTINGS);
+    add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
 
@@ -359,11 +362,12 @@ menus_build_picture(void)
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     m->apple = 1;
-    add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
+    add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
     add_sep(m);
+    add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
     add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
     add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
-    add_item(m, "Settings...", 0, 0, 0, CMD_SETTINGS);
+    add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
 
@@ -406,11 +410,12 @@ menus_build_calc(void)
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     m->apple = 1;
-    add_item(m, "About DOS Finder...", 0, 0, 0, CMD_ABOUT);
+    add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
     add_sep(m);
+    add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
     add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
     add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
-    add_item(m, "Settings...", 0, 0, 0, CMD_SETTINGS);
+    add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
 
@@ -486,6 +491,9 @@ menus_apply_front(void)
 int
 menus_shortcut_command(int key)
 {
+    if (key == GrKey_Alt_F7) {
+        return CMD_SEARCH;
+    }
     if (app_calc_front_is()) {
         switch (key) {
         case GrKey_Control_W: return CMD_CLOSE;
@@ -627,6 +635,12 @@ menus_handle_command(int cmd)
         break;
     case CMD_SETTINGS:
         app_settings();
+        break;
+    case CMD_SEARCH:
+        app_search();
+        break;
+    case CMD_LOCATE:
+        app_search_locate();
         break;
     case CMD_NEW_DOC:
         editor_new_untitled();
