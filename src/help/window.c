@@ -677,6 +677,12 @@ help_route(GrEvent *ev)
     if (!modal || idx < 0) return 0;
     w = &ui->windows[idx];
     if (ev->type == GREV_MOUSE || ev->type == GREV_MMOVE) {
+#ifndef FINDER_INSTALL
+        /* The picker covers background Help, including its hanging list.
+         * Keep a gesture with its owner until the button is released. */
+        if (ui->active_win != idx && ui->tracking == UI_TRACK_NONE
+            && ui_picker_hits((int)ev->p2, (int)ev->p3, 1, 1)) return 0;
+#endif
         hit = ui_in_rect((int)ev->p2, (int)ev->p3, w->x, w->y, w->w, w->h)
             || (w->pop_open && ui_in_rect((int)ev->p2, (int)ev->p3,
                              w->pop_x, w->pop_y, w->pop_w, w->pop_h));

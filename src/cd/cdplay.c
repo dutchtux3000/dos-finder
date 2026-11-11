@@ -697,7 +697,7 @@ static void
 pop_place(const UiWindow *w, int *x, int *y, int *pw, int *ph, int *rows)
 {
     CdLay lay;
-    int by, n, need, vis, top, limit;
+    int by, n, need, vis, top, limit, i, width;
 
     cd_layout(w, &lay);
     if (g_pop == POP_TRACK) {
@@ -708,6 +708,21 @@ pop_place(const UiWindow *w, int *x, int *y, int *pw, int *ph, int *rows)
         *x = lay.drive_x;
         *pw = lay.drive_w;
         by = lay.drive_y;
+        for (i = 0; i < g_ndrives; i++) {
+            width = ui_text_width(g_drive_label[i]) + ui_check_glyph_w() + 8;
+            if (width > *pw) {
+                *pw = width;
+            }
+        }
+        if (*pw > UI_SCREEN_W - UI_SHADOW) {
+            *pw = UI_SCREEN_W - UI_SHADOW;
+        }
+        if (*x + *pw + UI_SHADOW > UI_SCREEN_W) {
+            *x = UI_SCREEN_W - *pw - UI_SHADOW;
+        }
+        if (*x < 0) {
+            *x = 0;
+        }
     }
     n = pop_count();
     if (n < 1) {

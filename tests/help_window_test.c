@@ -378,6 +378,56 @@ no_dialog_help(int dialog, int picker, int progress)
 }
 
 static void
+test_picker_overlap(UiWindow *w)
+{
+    UiState *ui;
+    GrEvent ev;
+    int x, y, idx, z;
+
+    ui = ui_get();
+    idx = (int)(w - ui->windows);
+    /* Use the real picker geometry in each Open/Save/folder mode. */
+    for (y = w->y; y < w->y + w->h; y++) {
+        for (x = w->x; x < w->x + w->w; x++) {
+            if (ui_picker_hits(x, y, 1, 1)) break;
+        }
+        if (x < w->x + w->w) break;
+    }
+    assert(y < w->y + w->h);
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_MOUSE;
+    ev.p1 = GRMOUSE_LB_PRESSED;
+    ev.p2 = 1;
+    ev.p3 = UI_SCREEN_H - 1;
+    assert(help_route(&ev));
+    assert(ui->active_win != idx && ui->tracking == UI_TRACK_NONE);
+    z = w->z;
+    ev.p2 = x;
+    ev.p3 = y;
+    assert(!help_route(&ev));
+    assert(ui->active_win != idx && w->z == z);
+    ev.p1 = GRMOUSE_LB_RELEASED;
+    assert(!help_route(&ev));
+    ev.p1 = GRMOUSE_B5_PRESSED;
+    assert(!help_route(&ev));
+    ev.type = GREV_MMOVE;
+    assert(!help_route(&ev));
+    assert(!key_event(GrKey_Down));
+    /* An uncovered title can still raise Help and complete its gesture. */
+    y = w->y + UI_FRAME + UI_TITLEBAR_H / 2;
+    for (x = w->x + 40; x < w->x + w->w - 40; x++) {
+        if (!ui_picker_hits(x, y, 1, 1)) break;
+    }
+    assert(x < w->x + w->w - 40);
+    assert(!ui_picker_hits(x, y, 1, 1));
+    click_at(x, y, 1);
+    assert(ui->active_win == idx);
+    click_at(x, y, 0);
+    assert(ui->tracking == UI_TRACK_NONE);
+    assert(key_event(GrKey_F1) && g_topic == HELP_HELP);
+}
+
+static void
 modal_topic(int dialog, int picker, int mode, int progress, int topic)
 {
     UiState *ui;
@@ -391,6 +441,7 @@ modal_topic(int dialog, int picker, int mode, int progress, int topic)
     assert(g_topic == topic);
     assert(ui->dialog_open == dialog && ui->picker_open == picker);
     assert(ui->progress_open == progress);
+    test_picker_overlap(&ui->windows[find_help()]);
     test_links(&ui->windows[find_help()]);
     test_navigation(&ui->windows[find_help()]);
     assert(ui->picker_open == picker);

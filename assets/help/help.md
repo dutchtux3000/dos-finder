@@ -46,6 +46,9 @@ only the text beneath it, like a Files window.
 ## Dialogs and closing
 Open, Save, and folder-selection pickers keep their state while Help is
 front. Esc closes the topic list first, then Help, leaving the picker open.
+Click outside Help to return to the picker. While the picker is front,
+clicking its items keeps it front, even where it covers Help. Click an
+uncovered part of Help or press F1 to bring Help forward again.
 Alerts, confirmations, prompts, and progress do not have help topics.
 
 Close Help with Esc, its close box, or **Ctrl+W**. Reopening Help reuses the

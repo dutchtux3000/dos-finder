@@ -6,8 +6,9 @@ this window is separate from the [Sound](sound.md) file player.
 
 ## Choosing a disc and track
 The smaller list chooses the CD-ROM drive, and the wider list chooses a
-track. Click a selector, then choose a row. A long list can extend outside
-the window; clicking outside the list closes it.
+track. Click a selector, then choose a row. The open drive list widens to
+show the full drive labels. A long list can extend outside the window;
+clicking outside the list closes it.
 
 An empty drive or track selector is dotted and does nothing when clicked.
 Play/Pause and Stop are also unavailable when no playable track is selected.

@@ -470,6 +470,11 @@ Open items are listed first. Done items are under the Done heading, in the same 
       tasks, editing/saving, media, tools/settings, and reference topics.
       Explicit row-to-topic mapping preserves link targets, checked rows,
       and keyboard selection; tests cover ordering and uniqueness.
+      Follow-up: background Help respects picker coverage when routing
+      pointer events. Clicking an overlapping Open, Save, or folder-picker
+      item leaves the picker front; uncovered Help can still be raised.
+      Headless checks cover presses, releases, wheel, motion, keyboard
+      routing, and returning to Help in all three picker modes.
       Checked with `make test-help`, `make test-help-ui`,
       `make test-ui-handlers`, `make test-menu`, `make test-calc`,
       `make test-settings`, `make test-app`, `make test-install`,
@@ -739,6 +744,8 @@ Open items are listed first. Done items are under the Done heading, in the same 
       every CD-ROM letter, so a machine with more than
       one drive can select the disc. A letter that
       already has a volume label shows `D: (LABEL)`.
+      Follow-up: the open drive list widens to fit the full labels
+      and checkmark, shifting left when needed to stay on screen.
       The track list is wider and lists that disc's
       audio tracks. Those four controls are drawn only
       while the window is the CD player or a track is
