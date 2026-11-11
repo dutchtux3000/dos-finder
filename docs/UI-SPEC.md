@@ -36,7 +36,7 @@ Toolkit: custom finderui on MGRX. Do not use GrGUI. Paint with `GrBlack()`, `GrW
 | About, License | [ui/about.md](ui/about.md) | dialog, then `UI_WK_TEXT` | 460×256 (244 without the CPU line); license 560×320 |
 | Info | [ui/info.md](ui/info.md) | `UI_WK_DIALOG` | 400×276, or 400×354 with the Image group |
 
-These windows are also modeless dialogs and follow the same primitives. They do not have a layout file yet. Match the source, then the notes in `AGENTS.md`.
+These windows follow the same primitives. Use a linked layout file when available; otherwise match the source, then the notes in `AGENTS.md`.
 
 | Window | Source | Chrome |
 | --- | --- | --- |
@@ -44,6 +44,7 @@ These windows are also modeless dialogs and follow the same primitives. They do 
 | Picture | `src/picture/picture.c` | `UI_WK_PICTURE`, same chrome as a document |
 | Sound | `src/sound/sound.c` | `UI_WK_DIALOG`, 320 px wide, close, no grow or zoom |
 | CD player | `src/cd/cdplay.c` | its own dialog, close, no grow or zoom |
+| Sound mixer | [ui/mixer.md](ui/mixer.md), `src/sound/mixer.c` | `UI_WK_DIALOG`, 240 px wide, close, no grow or zoom |
 | Installer | `src/install/install.c` | one dialog, 640×480 only |
 
 The UI gallery (`src/uitest/gallery.c`) draws a sample Controls window. That sheet is not a shared widget API. A new product control uses the primitives here.

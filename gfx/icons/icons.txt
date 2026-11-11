@@ -34,3 +34,4 @@ settings_general.png settings_general
 settings_screen.png settings_screen
 settings_mouse.png settings_mouse
 settings_keyboard.png settings_keyboard
+settings_datetime.png settings_datetime

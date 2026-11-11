@@ -78,6 +78,8 @@ prefs_defaults(FinderPrefs *p)
     p->dblclick_ms = 500;
     p->color = 15;
     p->pattern = 0;
+    p->hour12 = 0;
+    p->dateformat = 0;
     p->seconds = 0;
     p->saver = 0;
     p->savermin = 15;
@@ -89,6 +91,15 @@ prefs_defaults(FinderPrefs *p)
     p->blink = 500;
     p->menublink = 3;
     p->soundbg = 0;
+    p->mutemaster = 0;
+    p->mutepcm = 0;
+    p->mutemidi = 0;
+    p->mutecd = 0;
+    p->volmaster = 31;
+    p->volpcm = 31;
+    p->volmidi = 31;
+    p->volcd = 31;
+
     p->wheel = 1;
 }
 
@@ -150,11 +161,22 @@ prefs_sanitize(FinderPrefs *p)
     }
     p->saver = p->saver ? 1 : 0;
     p->savermin = plat_clamp_int(p->savermin, 1, 60);
+    p->hour12 = p->hour12 ? 1 : 0;
+    if (p->dateformat < 0 || p->dateformat >= UI_DATE_FORMAT_N) p->dateformat = 0;
     p->seconds = p->seconds ? 1 : 0;
     p->wrap = p->wrap ? 1 : 0;
     p->livedrag = p->livedrag ? 1 : 0;
     p->livescroll = p->livescroll ? 1 : 0;
     p->soundbg = p->soundbg ? 1 : 0;
+    p->mutemaster = p->mutemaster ? 1 : 0;
+    p->mutepcm = p->mutepcm ? 1 : 0;
+    p->mutemidi = p->mutemidi ? 1 : 0;
+    p->mutecd = p->mutecd ? 1 : 0;
+    p->volmaster = plat_clamp_int(p->volmaster, 0, 31);
+    p->volpcm = plat_clamp_int(p->volpcm, 0, 31);
+    p->volmidi = plat_clamp_int(p->volmidi, 0, 31);
+    p->volcd = plat_clamp_int(p->volcd, 0, 31);
+
     p->wheel = p->wheel ? 1 : 0;
 }
 
@@ -290,6 +312,10 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
         p->saver = n;
     } else if (key_eq(key, "savermin")) {
         p->savermin = n;
+    } else if (key_eq(key, "hour12")) {
+        p->hour12 = n;
+    } else if (key_eq(key, "dateformat")) {
+        p->dateformat = n;
     } else if (key_eq(key, "seconds")) {
         p->seconds = n;
     } else if (key_eq(key, "wrap")) {
@@ -298,6 +324,22 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
         p->livedrag = n;
     } else if (key_eq(key, "livescroll")) {
         p->livescroll = n;
+    } else if (key_eq(key, "mutemaster")) {
+        p->mutemaster = n;
+    } else if (key_eq(key, "mutepcm")) {
+        p->mutepcm = n;
+    } else if (key_eq(key, "mutemidi")) {
+        p->mutemidi = n;
+    } else if (key_eq(key, "mutecd")) {
+        p->mutecd = n;
+    } else if (key_eq(key, "volmaster")) {
+        p->volmaster = n;
+    } else if (key_eq(key, "volpcm")) {
+        p->volpcm = n;
+    } else if (key_eq(key, "volmidi")) {
+        p->volmidi = n;
+    } else if (key_eq(key, "volcd")) {
+        p->volcd = n;
     } else if (key_eq(key, "soundbg")) {
         p->soundbg = n;
     } else if (key_eq(key, "wheel")) {
@@ -409,11 +451,22 @@ prefs_save(void)
     fprintf(fp, "pattern=%d\n", p.pattern);
     fprintf(fp, "saver=%d\n", p.saver);
     fprintf(fp, "savermin=%d\n", p.savermin);
+    fprintf(fp, "hour12=%d\n", p.hour12);
+    fprintf(fp, "dateformat=%d\n", p.dateformat);
     fprintf(fp, "seconds=%d\n", p.seconds);
     fprintf(fp, "wrap=%d\n", p.wrap);
     fprintf(fp, "livedrag=%d\n", p.livedrag);
     fprintf(fp, "livescroll=%d\n", p.livescroll);
     fprintf(fp, "soundbg=%d\n", p.soundbg);
+    fprintf(fp, "mutemaster=%d\n", p.mutemaster);
+    fprintf(fp, "mutepcm=%d\n", p.mutepcm);
+    fprintf(fp, "mutemidi=%d\n", p.mutemidi);
+    fprintf(fp, "mutecd=%d\n", p.mutecd);
+    fprintf(fp, "volmaster=%d\n", p.volmaster);
+    fprintf(fp, "volpcm=%d\n", p.volpcm);
+    fprintf(fp, "volmidi=%d\n", p.volmidi);
+    fprintf(fp, "volcd=%d\n", p.volcd);
+
     fprintf(fp, "wheel=%d\n", p.wheel);
     if (fclose(fp) != 0) {
         return -1;
@@ -437,6 +490,7 @@ prefs_apply(void)
     GrMouseSetSpeed(k_speed_mult[i], k_speed_div[i]);
     ui_set_dblclick_ms(g_prefs.dblclick_ms);
     patterns_set_desktop(g_prefs.color, g_prefs.pattern);
+    ui_datetime_set(g_prefs.hour12, g_prefs.dateformat);
     ui_clock_set_seconds(g_prefs.seconds);
     ui_set_live_drag(g_prefs.livedrag);
     ui_set_live_scroll(g_prefs.livescroll);

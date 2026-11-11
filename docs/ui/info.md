@@ -27,3 +27,7 @@ Checking Read only on an open document sets that editor read-only. Clearing it m
 ## Image group
 
 Shown for a picture, under File attributes, with 16 px between the groups. Same group height and the same title seat. Two rows: Pixel size (`640 x 480`) and Color depth (`8-bit, palette` or `24-bit`). Unknown values are a normal dash (`-`). The numbers come from the source header. Opening Info does not decode the pixels. File → Image information opens this window and leaves the picture open.
+
+Created and Modified use the selected date and 12/24-hour time formats
+from Settings, in local time. An open Info window follows live format
+previews and Cancel without querying the file again. Unknown dates show `-`.

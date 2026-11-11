@@ -4,6 +4,8 @@
 #include "sound/wav.h"
 #include "sound/mp3dec.h"
 #include "sound/midi.h"
+#include "sound/volume.h"
+#include "platform/plat_mixer_sb16.h"
 
 #ifndef TONE_MP3
 #define TONE_MP3 "tests/audio/tone.mp3"
@@ -409,9 +411,118 @@ test_midi(void)
     }
 }
 
+static void
+test_volume(void)
+{
+    short pcm[] = { -32768, -12345, 0, 12345, 32767 };
+    short original[5];
+    unsigned char u8[] = { 0, 64, 128, 192, 255 };
+    unsigned char original8[5];
+    int i;
+
+    memcpy(original, pcm, sizeof(pcm));
+    memcpy(original8, u8, sizeof(u8));
+    snd_volume_scale(pcm, sizeof(pcm), 16, 31, 31);
+    snd_volume_scale(u8, sizeof(u8), 8, 31, 31);
+    expect(memcmp(pcm, original, sizeof(pcm)) == 0, "full signed PCM unchanged");
+    expect(memcmp(u8, original8, sizeof(u8)) == 0, "full unsigned PCM unchanged");
+    snd_volume_scale(pcm, sizeof(pcm), 16, 31, 0);
+    snd_volume_scale(u8, sizeof(u8), 8, 0, 31);
+    for (i = 0; i < 5; i++) {
+        expect(pcm[i] == 0, "path zero silences signed PCM");
+        expect(u8[i] == 128, "master zero silences unsigned PCM");
+    }
+    memcpy(pcm, original, sizeof(pcm));
+    snd_volume_scale(pcm, sizeof(pcm), 16, 15, 20);
+    for (i = 0; i < 5; i++) {
+        expect(pcm[i] == (int)original[i] * 300 / 961,
+               "master and path gain compose without overflow");
+    }
+    expect(snd_volume_byte(31) == 0xF8, "SB16 full byte");
+    expect(snd_volume_byte(0) == 0, "SB16 minimum gain byte");
+    expect(snd_volume_byte(16) == 0x80, "SB16 midpoint byte");
+    expect(snd_volume_byte(-1) == 0 && snd_volume_byte(99) == 0xF8,
+           "SB16 clamp");
+}
+
+/* Register-backed ports exercise the same SB16 transactions as DOS. */
+static unsigned char sb_regs[256], sb_index;
+static int sb_writes, sb_bad_read;
+
+static unsigned char
+sb_read(unsigned port)
+{
+    expect(port == 0x225, "SB16 reads mixer data only");
+    return (unsigned char)(sb_regs[sb_index] ^ (sb_bad_read ? 8 : 0));
+}
+
+static void
+sb_write(unsigned port, unsigned char value)
+{
+    expect(port == 0x224 || port == 0x225, "SB16 writes mixer ports only");
+    if (port == 0x224) {
+        sb_index = value;
+        expect((value >= 0x30 && value <= 0x37) || value == 0x3C,
+               "SB16 never resets mixer or touches unrelated registers");
+    } else {
+        sb_regs[sb_index] = value;
+    }
+    sb_writes++;
+}
+
+static void
+test_sb16_mute(void)
+{
+    int path, i, rc;
+    unsigned char original[256];
+
+    memset(sb_regs, 0xA5, sizeof(sb_regs));
+    for (path = 0; path < 3; path++) {
+        memcpy(original, sb_regs, sizeof(original));
+        rc = plat_sb16_mixer_set(0x220, path, 19, 1, sb_read, sb_write);
+        expect(rc == 1, "SB16 non-CD mute verified");
+        expect(sb_regs[0x30 + path * 2] == 0
+               && sb_regs[0x31 + path * 2] == 0, "SB16 mute writes zero to both channels");
+        for (i = 0; i < 256; i++) {
+            if (i == 0x30 + path * 2 || i == 0x31 + path * 2) continue;
+            expect(sb_regs[i] == original[i], "SB16 mute preserves other registers");
+        }
+        rc = plat_sb16_mixer_set(0x220, path, 19, 0, sb_read, sb_write);
+        expect(rc == 1 && sb_regs[0x30 + path * 2] == (19 << 3)
+               && sb_regs[0x31 + path * 2] == (19 << 3), "SB16 unmute restores both gains");
+    }
+    sb_regs[0x3C] = 0xFF;
+    memcpy(original, sb_regs, sizeof(original));
+    rc = plat_sb16_mixer_set(0x220, 3, 23, 1, sb_read, sb_write);
+    expect(rc == 1 && sb_regs[0x3C] == 0xF9, "CD mute disconnects bits 1 and 2 only");
+    expect(sb_regs[0x36] == (23 << 3) && sb_regs[0x37] == (23 << 3),
+           "CD mute retains selected hardware gain");
+    for (i = 0; i < 256; i++) {
+        if (i == 0x36 || i == 0x37 || i == 0x3C) continue;
+        expect(sb_regs[i] == original[i], "CD mute preserves unrelated routing and volume");
+    }
+    rc = plat_sb16_mixer_set(0x220, 3, 12, 1, sb_read, sb_write);
+    expect(rc == 1 && sb_regs[0x3C] == 0xF9 && sb_regs[0x36] == (12 << 3),
+           "CD gain changes stay muted");
+    rc = plat_sb16_mixer_set(0x220, 3, 12, 0, sb_read, sb_write);
+    expect(rc == 1 && sb_regs[0x3C] == 0xFF && sb_regs[0x36] == (12 << 3)
+           && sb_regs[0x37] == (12 << 3), "CD unmute reconnects both channels");
+    sb_bad_read = 1;
+    expect(plat_sb16_mixer_set(0x220, 1, 31, 1, sb_read, sb_write) == -1,
+           "SB16 failed readback reported");
+    sb_bad_read = 0;
+    sb_writes = 0;
+    expect(plat_sb16_mixer_set(0x220, 4, 31, 0, sb_read, sb_write) == -1
+           && sb_writes == 0, "SB16 invalid path does not write ports");
+    expect(plat_sb16_mixer_set(0, 0, 31, 0, sb_read, sb_write) == -1
+           && sb_writes == 0, "SB16 invalid base does not write ports");
+}
+
 int
 main(void)
 {
+    test_sb16_mute();
+    test_volume();
     test_wav();
     test_mp3();
     test_midi();

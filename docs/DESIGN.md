@@ -687,7 +687,7 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_LIST_COL_NAME` | 200 | Name (icon + label); remaining width can grow |
 | `UI_LIST_COL_SIZE` | 72 | Size, right-aligned |
 | `UI_LIST_COL_KIND` | 88 | Kind |
-| `UI_LIST_COL_DATE` | 72 | Date MM/DD/YYYY |
+| `UI_LIST_COL_DATE` | 72 | Date in the selected ten-character format |
 
 **Measure-from-PNG rule:** the tokens above are normative anchors. If a screenshot disagrees by ≤2 px, prefer the table. Dialogs are **centered** on the live desktop (default 640×480; optional 800×600 / 1024×768) — not necessarily matching the PNG’s absolute x/y. Default-button ring is a rounded rect **outside** the button, 3 px padding (`UI_DEFAULT_RING`), 2 px stroke (two concentric 1px black rounded rects).
 
@@ -1302,6 +1302,45 @@ Generated DOS extraction paths use at most 252 characters, leaving room for DJGP
 | Sound inside a zip | Sound window. The entry is copied to a temp the same way as a picture. `.WAV`, `.MP3`, and `.MID` keep their extension. `.MIDI` is written as `.MID`. Close deletes the temp and does not write the entry back. |
 | `.ZIP` stored inside another archive | File. It is not opened as a folder. |
 
+DF → **Sound mixer**, below CD-Player on the Finder, editor, picture, and calculator
+bars, opens or raises one centered modeless dialog. It is 240 px wide, with a
+close box and no grow or zoom. Four vertical sliders set Master, PCM, MIDI, and CD from left to right in
+32 steps (0..31). Their channel labels sit underneath; vertical lines
+separate each adjacent pair of channels. Full is at the top and quiet at the bottom. Linux zero writes silence; SB16 zero is its minimum gain (−62 dB).
+Level 31 keeps full playback volume.
+Levels apply immediately. Releasing a thumb saves `volmaster`, `volpcm`,
+`volmidi`, and `volcd` in `FINDER.INI`; keyboard changes save after each step.
+Missing keys default to 31 and values clamp to 0..31. Left/Right move the ring,
+Up/Down raise/lower a level, and Home/End choose its ends. Escape and close leave
+the levels in place. Remember-open-windows skips Sound mixer. A playing file keeps
+going while Sound mixer is front even with `soundbg=0`; a user pause stays paused.
+Each channel has a Mute checkbox below its label. Muting retains the selected
+level, including slider changes while muted. Toggles apply and save at once.
+`mutemaster`, `mutepcm`, `mutemidi`, and `mutecd` default to 0 and normalize to
+0/1. Tab/Shift+Tab walk sliders and checkboxes. Space toggles the current
+channel; Return toggles a focused checkbox. A click toggles on release inside
+the checkbox or label. Releasing outside cancels. The Sound and CD windows
+keep their existing controls.
+
+DOS writes the SB16 mixer at the `BLASTER` A base, independently of IRQ/DMA:
+Master 0x30/0x31, PCM 0x32/0x33, MIDI 0x34/0x35, CD 0x36/0x37. Both channels
+receive `level << 3`. Muting Master, PCM, or MIDI writes zero instead, without
+changing the stored level. CD mute clears bits 2 and 1 of output switch
+register 0x3C; unmute sets both bits. Read-modify-write preserves all other
+switch bits. CD retains its selected gain while muted. This follows the
+[Creative SB16 mixer documentation](https://read.seas.harvard.edu/~kohler/class/04f-aos/ref/hardware/SoundBlaster.pdf#page=68).
+Register 0x00 is never written. Missing A skips the write.
+CD controls the card's cable input; MSCDEX channel volume is unchanged. Linux
+scales unsigned 8-bit or signed 16-bit PCM before output by Master and its
+PCM or MIDI level. A muted Master or source scales that path to exact silence.
+CD level and mute are stored but have no Linux output. Sound mixer opens no ALSA
+mixer or device. Saved levels apply at startup before playback. Startup logs
+all four levels and mute states once; each released thumb or mute toggle logs
+its path, level, mute state, and any failed
+port write. A failed settings save alerts once until saving succeeds or Sound mixer
+is reopened. The gallery and installer do not link Sound mixer or get its menu row.
+
+
 A `.ZIP` file opens as one directory level. The window title is the archive name, then the path inside it (`FOO.ZIP`, or `FOO.ZIP/SUB`). An entry `dir/file.txt` shows a `dir` folder even when the archive has no separate directory entry. An empty archive is an empty folder. A picture inside a zip opens in the picture window from a temp file (`~Z#####` plus the picture's 8.3 extension). That file is placed in an existing temp directory (the `TEMP` or `TMP` setting, then `\TEMP` on a hard disk, C: first). If none exists, `TEMP` is created in the install directory when that drive is a hard disk. Otherwise the file is placed in the root of C:. Closing that window deletes the temp and does not write the entry back. A screen with fewer than 256 colors alerts and does not extract. A file that is not a zip archive does not open a window. Copy, move, delete, rename, and New Folder change the archive. Each entry's DOS modification time is shown in the Date column and as Modified in Get Info. Created stays blank. A folder that appears only because a file is inside it has no date. Dragging an entry out copies it and leaves it in the archive. A drag inside the same archive still moves. File → Move To… and Edit → Cut then Paste move an entry out. File → Extract creates a folder named from the file without `.ZIP` (`GAME.ZIP` becomes `GAME`) and writes every entry into that folder. On a writable disk that folder is next to the zip. On a CD-ROM, or when that folder cannot be written, Extract asks for a folder with the choose-folder picker before it writes. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again and does not start the write. The zip file stays. An existing folder of that name is reused. An existing file of that name is refused and nothing is written. File → Compress, under Extract, writes one zip named from the first selected file or folder. The name is that item's full stem plus `.ZIP` (8.3 when LFN is unavailable) (`NOTE.TXT` and a folder `NOTE` both become `NOTE.ZIP`). On a writable disk that zip is beside the first item. On a CD-ROM, or when that folder cannot be written, Compress asks for a folder the same way. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again and does not start the write. A file is stored under its name. A folder is stored under its name with its contents. The sources stay. If that zip file already exists, Confirm asks Merge, Cancel, or Replace. Merge adds the selection and replaces entries of the same name. Replace writes a new zip that holds only the selection. A directory of that name is left alone. A name the destination cannot store writes nothing. A new zip is not encrypted. Merge into an encrypted zip uses the session password and keeps that encryption. A traditional PKWARE password is asked once with the existing name prompt (`Password:`) and kept for the session. WinZip AES, and an archive or entry that does not fit a signed 32-bit seek, are refused and the file is left unchanged. Stored, deflate, PKZIP shrink (method 1), and PKZIP implode (method 6, used by many DOS-era archives) are read. Any other compression method is refused and the archive is left unchanged.
 
 ### Error mapping (`src/fs/error.c`)
@@ -1460,12 +1499,26 @@ Ctrl+V.
 
 ## Settings
 
+Time format and Date format on the Date and Time page apply throughout the menu clock,
+folder lists, Search, and Get Info, including windows already open.
+Time is 24-hour by default, with a 12-hour AM/PM option (`hour12`).
+Dates default to DD-MM-YYYY; DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD,
+DD.MM.YYYY, and YYYY/MM/DD are also available (`dateformat` 0–5).
+These choices preview immediately, roll back on Cancel, and save in
+FINDER.INI on OK or Apply. All file timestamps display in local time.
+Time format, Date format, and Show seconds share a separate Date and Time
+group on their own fifth page, below Keyboard in the section list. Show seconds
+affects the menu clock only.
+
 **DF, Settings** opens the centered 448×380 Settings
 window. Its full-height list of 32×32 icons selects
-General, Screen, Mouse, and Keyboard; General opens
-first. The right side uses titled groups, with
+General, Screen, Mouse, Keyboard, and Date and Time; General opens
+first. The section list scrolls independently with the wheel, its scrollbar,
+and Page Up/Down while focused. Up/Down selects and reveals a section.
+The window stays 448×380. Date and Time Defaults resets only that page.
+The right side uses titled groups, with
 controls stacked vertically. General combines desktop,
-clock, window drag, live scrolling, background sound, and
+window drag, live scrolling, background sound, and
 menu blinking. **Continue playing out of focus** is in Performance and is off
 by default (`FINDER.INI` `soundbg` 0). Off pauses a file while
 the sound window is not front and resumes it, without rewinding,
@@ -1473,7 +1526,8 @@ when that window is front again. On keeps a file playing. A disc
 keeps playing either way. A modal alert
 does not change the front window. The choice stays draft until
 OK or Apply.
-Menu blinking has Off, 1, 2, and 3 steps (default 3), stored
+Menu blinking sits directly below Desktop on General. It has Off, 1, 2,
+and 3 steps (default 3), stored
 as `menublink` in `FINDER.INI` and clamped to 0..3. It stays
 draft until OK or Apply; Cancel, Esc, and the close box drop it.
 Mouse release or Return on an enabled menu row paints the row

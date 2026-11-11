@@ -151,6 +151,8 @@ APP_SRCS := \
 	src/picture/picprog.c \
 	src/picture/picload.c \
 	src/sound/sound.c \
+	src/sound/mixer.c \
+	src/sound/volume.c \
 	src/sound/formats.c \
 	src/sound/fmt_wav.c \
 	src/sound/fmt_mp3.c \
@@ -171,6 +173,7 @@ APP_SRCS := \
 	src/ui/ui_keyboard.c \
 	src/ui/ui_dialog.c \
 	src/ui/ui_menu.c \
+	src/ui/datetime.c \
 	src/ui/ui_window.c \
 	src/ui/ui_scroll.c \
 	src/ui/ui_wheel.c \
@@ -207,9 +210,10 @@ FS_TEST_SRCS := \
 LINUX_SRCS := $(APP_SRCS) src/platform/plat_linux.c \
 	src/platform/plat_audio_linux.c src/sound/opl3.c
 DOS_SRCS   := $(APP_SRCS) src/platform/plat_dos.c src/platform/kbd_dos.c \
-	src/platform/plat_audio_dos.c
+	src/platform/plat_audio_dos.c src/platform/plat_mixer_sb16.c
 
 UITEST_SRCS := \
+	src/platform/plat_memory.c \
 	src/uitest/gallery.c \
 	src/app/video.c \
 	src/app/about.c \
@@ -221,6 +225,7 @@ UITEST_SRCS := \
 	src/ui/ui_keyboard.c \
 	src/ui/ui_dialog.c \
 	src/ui/ui_menu.c \
+	src/ui/datetime.c \
 	src/ui/ui_window.c \
 	src/ui/ui_scroll.c \
 	src/ui/ui_wheel.c \
@@ -260,6 +265,7 @@ INSTALL_SRCS := \
 	src/ui/ui_keyboard.c \
 	src/ui/ui_dialog.c \
 	src/ui/ui_menu.c \
+	src/ui/datetime.c \
 	src/ui/ui_window.c \
 	src/ui/ui_scroll.c \
 	src/ui/ui_wheel.c \
@@ -334,7 +340,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 .PHONY: all bootstrap bootstrap-djgpp linux dos \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-editor-view test-picture test-picture-info test-damage test-zip test-zip-lfn test-kbd test-settings \
-        test-plat test-platform test-platform-dos test-volume-dos test-cd-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-app test-calc test-session test-audio \
+        test-plat test-platform test-platform-dos test-volume-dos test-cd-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-app test-calc test-mixer test-session test-audio \
         fix-icons \
         install install-dos \
         clean distclean
@@ -690,8 +696,18 @@ test-settings: bin
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_input.c \
 		$(ROOT)/src/ui/ui_keyboard.c $(ROOT)/src/ui/ui_field.c \
 		$(ROOT)/src/ui/ui_window.c $(ROOT)/src/ui/ui_scroll.c \
-		$(ROOT)/src/ui/ui_wheel.c
+		$(ROOT)/src/ui/ui_wheel.c $(ROOT)/src/ui/datetime.c
 	$(ROOT)/bin/settings_test
+
+test-mixer: bin
+	$(CC) $(CFLAGS) -O0 -D__XWIN__ -o $(ROOT)/bin/mixer_test \
+		$(ROOT)/tests/mixer_test.c $(ROOT)/src/sound/volume.c
+	$(ROOT)/bin/mixer_test
+	$(CC) $(CFLAGS) -D__XWIN__ -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o $(ROOT)/bin/mixer_linux_test \
+		$(ROOT)/tests/mixer_linux_test.c $(ROOT)/src/platform/plat_audio_linux.c \
+		$(ROOT)/src/sound/volume.c
+	$(ROOT)/bin/mixer_linux_test
 
 test-calc: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
@@ -701,7 +717,7 @@ test-calc: bin
 test-menu: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/menu_blink_test \
-		$(ROOT)/tests/menu_blink_test.c $(ROOT)/src/ui/ui_menu.c
+		$(ROOT)/tests/menu_blink_test.c $(ROOT)/src/ui/ui_menu.c $(ROOT)/src/ui/datetime.c
 	$(ROOT)/bin/menu_blink_test
 
 # Link the toolkit without Finder, editor, or gallery application stubs.
@@ -727,7 +743,9 @@ test-audio: bin
 		-I$(ROOT)/third_party/gm \
 		-DTONE_MP3=\"$(ROOT)/tests/audio/tone.mp3\" \
 		-o $(ROOT)/bin/audio_test \
-		$(ROOT)/tests/audio_test.c $(ROOT)/src/sound/wav.c \
+		$(ROOT)/tests/audio_test.c $(ROOT)/src/sound/volume.c \
+		$(ROOT)/src/platform/plat_mixer_sb16.c \
+		$(ROOT)/src/sound/wav.c \
 		$(ROOT)/src/sound/midi.c $(ROOT)/src/sound/mp3dec.c \
 		$(ROOT)/third_party/gm/gm_bank.c -lm
 	$(ROOT)/bin/audio_test
@@ -838,7 +856,7 @@ clean:
 	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/picture_test $(ROOT)/bin/audio_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
-		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test \
+		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test $(ROOT)/bin/mixer_test $(ROOT)/bin/mixer_linux_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test
 	rm -f $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE $(ROOT)/bin/gallery_test

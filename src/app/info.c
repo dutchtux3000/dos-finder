@@ -50,8 +50,7 @@ typedef struct {
     char kind[24];
     char size_line[96];
     char where[FS_PATH_N];
-    char created[48];
-    char modified[48];
+    unsigned long created, modified;
 } InfoWin;
 
 static InfoWin g_info[INFO_MAX];
@@ -104,46 +103,7 @@ copy_text(char *dst, int n, const char *src)
 static void
 fmt_when(unsigned long t, char *buf, int n)
 {
-    static const char *wdays[] = {
-        "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"
-    };
-    static const char *months[] = {
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
-    };
-    time_t tt;
-    struct tm *tm;
-    char tmp[48];
-    int year, mon, mday, hour, min, wday, h12;
-
-    if (buf == NULL || n < 2) {
-        return;
-    }
-    if (t == 0) {
-        copy_text(buf, n, "-");
-        return;
-    }
-    tt = (time_t)t;
-    tm = localtime(&tt);
-    if (tm == NULL || tm->tm_wday < 0 || tm->tm_wday > 6
-        || tm->tm_mon < 0 || tm->tm_mon > 11) {
-        copy_text(buf, n, "-");
-        return;
-    }
-    year = tm->tm_year + 1900;
-    mon = tm->tm_mon;
-    mday = tm->tm_mday;
-    hour = tm->tm_hour;
-    min = tm->tm_min;
-    wday = tm->tm_wday;
-    h12 = hour % 12;
-    if (h12 == 0) {
-        h12 = 12;
-    }
-    sprintf(tmp, "%s, %s %d, %d, %d:%02d %s",
-            wdays[wday], months[mon], mday, year, h12, min,
-            hour < 12 ? "AM" : "PM");
-    copy_text(buf, n, tmp);
+    ui_format_timestamp(t, buf, n, 1);
 }
 
 static void
@@ -317,6 +277,7 @@ fill_info(InfoWin *inf, const char *logical)
     vol = fs_volume_letter(letter);
     drive = vol ? vol->drive : plat_drive_kind(letter);
     created = 0;
+    inf->modified = 0;
     is_dir = 0;
     memset(&st, 0, sizeof(st));
 
@@ -375,7 +336,7 @@ fill_info(InfoWin *inf, const char *logical)
         inf->show_attrs = 0;
         inf->attrs = 0;
         created = 0;
-        fmt_when(zmtime, inf->modified, (int)sizeof(inf->modified));
+        inf->modified = zmtime;
     } else {
         e = plat_host_path(logical, host, (int)sizeof(host));
         if (e != 0) {
@@ -409,8 +370,7 @@ fill_info(InfoWin *inf, const char *logical)
         if (!plat_creation_time(host, &created)) {
             created = 0;
         }
-        fmt_when((unsigned long)st.st_mtime, inf->modified,
-                 (int)sizeof(inf->modified));
+        inf->modified = (unsigned long)st.st_mtime;
     }
 
     inf->show_image = !root && !is_dir && fs_is_image_name(inf->name);
@@ -427,19 +387,15 @@ fill_info(InfoWin *inf, const char *logical)
         if (!skip_stat
             && plat_host_path(logical, host, (int)sizeof(host)) == 0
             && stat(host, &st) == 0) {
-            fmt_when((unsigned long)st.st_mtime, inf->modified,
-                     (int)sizeof(inf->modified));
+            inf->modified = (unsigned long)st.st_mtime;
             if (!plat_creation_time(host, &created)) {
                 created = 0;
             }
         } else {
-            copy_text(inf->modified, (int)sizeof(inf->modified), "-");
+            inf->modified = 0;
         }
     }
-    fmt_when(created, inf->created, (int)sizeof(inf->created));
-    if (!root && inf->modified[0] == '\0') {
-        copy_text(inf->modified, (int)sizeof(inf->modified), "-");
-    }
+    inf->created = created;
     return 0;
 }
 
@@ -630,6 +586,7 @@ draw_info(UiWindow *w)
 {
     InfoWin *inf;
     const char *vals[5];
+    char created[48], modified[48];
     int cx, cy, cw, ch, i, y, lw, name_x, name_w;
     int label_r, value_x, value_w, vw;
 
@@ -649,8 +606,10 @@ draw_info(UiWindow *w)
     vals[0] = inf->kind;
     vals[1] = inf->size_line;
     vals[2] = inf->where;
-    vals[3] = inf->created;
-    vals[4] = inf->modified;
+    fmt_when(inf->created, created, sizeof(created));
+    fmt_when(inf->modified, modified, sizeof(modified));
+    vals[3] = created;
+    vals[4] = modified;
     lw = bold_width("Modified:");
     value_w = 0;
     for (i = 0; i < 5; i++) {

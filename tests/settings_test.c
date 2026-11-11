@@ -2,6 +2,7 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <time.h>
 
 /* Exercise page geometry and focus order without starting graphics. */
 #include "../src/app/settings.c"
@@ -137,6 +138,9 @@ test_preferences(void)
     assert(p.menublink == 3);
     assert(p.saver == 0 && p.savermin == 15);
     assert(p.wheel == 1);
+    assert(p.volmaster == 31 && p.volpcm == 31
+           && p.volmidi == 31 && p.volcd == 31);
+    assert(!p.mutemaster && !p.mutepcm && !p.mutemidi && !p.mutecd);
     plat_host_path("", path, sizeof(path));
     fp = fopen(path, "w");
     assert(fp != NULL);
@@ -147,7 +151,11 @@ test_preferences(void)
     assert(p.mouse == 6 && p.keydelay == 250 && p.keyrate == 20 && p.blink == 500);
     assert(p.menublink == 3); /* Missing INI key. */
     assert(p.soundbg == 0);
+    assert(p.volmaster == 31 && p.volpcm == 31
+           && p.volmidi == 31 && p.volcd == 31);
+    assert(!p.mutemaster && !p.mutepcm && !p.mutemidi && !p.mutecd);
     assert(p.wheel == 1); /* Missing wheel key stays on. */
+    assert(p.hour12 == 0 && p.dateformat == 0);
     assert(p.saver == 0 && p.savermin == 15);
     fp = fopen(path, "w"); assert(fp != NULL);
     fputs("saver=1\n", fp); assert(fclose(fp) == 0);
@@ -178,6 +186,24 @@ test_preferences(void)
     p.menublink = 99;
     prefs_sanitize(&p);
     assert(p.menublink == 3);
+    fp = fopen(path, "w"); assert(fp != NULL);
+    fputs("volmaster=-1\nvolpcm=99\nvolmidi=16\nvolcd=0\nmutemaster=1\nmutepcm=-9\nmutemidi=0\nmutecd=99\n", fp);
+    assert(fclose(fp) == 0);
+    prefs_load(); prefs_get(&p);
+    assert(p.volmaster == 0 && p.volpcm == 31
+           && p.volmidi == 16 && p.volcd == 0);
+    assert(p.mutemaster == 1 && p.mutepcm == 1
+           && p.mutemidi == 0 && p.mutecd == 1);
+    p.mutemaster = -1; p.mutepcm = 0; p.mutemidi = 40; p.mutecd = 0;
+    p.volmaster = INT_MAX; p.volpcm = INT_MIN;
+    p.volmidi = -4; p.volcd = 50;
+    prefs_sanitize(&p);
+    assert(p.volmaster == 31 && p.volpcm == 0
+           && p.volmidi == 0 && p.volcd == 31);
+    assert(p.mutemaster == 1 && p.mutepcm == 0
+           && p.mutemidi == 1 && p.mutecd == 0);
+    p.volmaster = 7; p.volpcm = 18; p.volmidi = 0; p.volcd = 31;
+    p.saver = 1; p.savermin = 60;
     p.menublink = 2;
     p.soundbg = 4;
     prefs_sanitize(&p);
@@ -215,6 +241,10 @@ test_preferences(void)
     assert(p.keydelay == 1000 && p.keyrate == 6 && p.blink == 800);
     assert(p.menublink == 2);
     assert(p.soundbg == 1);
+    assert(p.volmaster == 7 && p.volpcm == 18
+           && p.volmidi == 0 && p.volcd == 31);
+    assert(p.mutemaster == 1 && p.mutepcm == 0
+           && p.mutemidi == 1 && p.mutecd == 0);
     assert(p.saver == 1 && p.savermin == 60);
     p.keydelay = 125;
     p.keyrate = 60;
@@ -285,7 +315,7 @@ test_remember(void)
     w->w = UI_SETTINGS_W; w->h = UI_SETTINGS_H;
     load_draft_from_live();
     assert(!g_remember);
-    g_focus = HIT_SECONDS; focus_move(1); assert(g_focus == HIT_REMEMBER);
+    g_focus = HIT_PAT; focus_move(1); assert(g_focus == HIT_REMEMBER);
     focus_activate(w); assert(g_remember && !session_enabled());
     assert(settings_close(w)); assert(!g_remember && !session_enabled());
     load_draft_from_live();
@@ -335,11 +365,11 @@ test_scrolling(void)
     load_draft_from_live();
     set_lay(w, &L);
     maxs = page_height() - L.vh;
-    assert(maxs > 0 && L.menu_y > L.separator_y);
+    assert(maxs > 0 && L.sound_y > L.separator_y);
     /* Hidden components never receive clicks through the fixed footer. */
-    scroll_to(w, 32); set_lay(w, &after);
-    assert(after.menu_y > L.separator_y && after.menu_y < L.footer_y);
-    assert(hit_test(w, after.key_x + 3, after.menu_y + 1, &idx) == HIT_NONE);
+    scroll_to(w, L.sound_y - L.separator_y - 4); set_lay(w, &after);
+    assert(after.sound_y > L.separator_y && after.sound_y < L.footer_y);
+    assert(hit_test(w, after.drag_x + 3, after.sound_y + 1, &idx) == HIT_NONE);
     scroll_to(w, 0);
     test_now = 1000;
     on_press(w, L.bar_x + 4, L.vy + L.vh - 4, 1000, 0);
@@ -381,16 +411,13 @@ test_scrolling(void)
     set_lay(w, &after);
     assert(after.sound_y >= L.vy && after.sound_y + 20 < L.vy + L.vh);
     assert(hit_test(w, after.drag_x + 5, after.sound_y + 5, &idx) == HIT_SOUND);
-    ev.p1 = GrKey_Tab; settings_event(w, &ev); assert(g_focus == HIT_MENUBLINK);
-    set_lay(w, &after);
-    assert(after.menu_y >= L.vy && after.menu_y + 20 < L.vy + L.vh);
     ev.p1 = GrKey_Tab; settings_event(w, &ev); assert(g_focus == HIT_DEFAULTS);
     scroll_to(w, 0);
     assert(settings_wheel(w, L.gx + 4, L.vy + 4, 0, 1) == 1);
     assert(g_scroll[g_page] == 48);
     value = g_scroll[g_page];
     assert(settings_wheel(w, L.icon_x, L.vy + 4, 0, 1) == 1);
-    assert(g_scroll[g_page] == value);
+    assert(g_scroll[g_page] == value && g_page_scroll > 0);
     /* The window event no longer scrolls, so one notch is one step. */
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_MOUSE; ev.p1 = GRMOUSE_B5_PRESSED;
@@ -540,16 +567,18 @@ test_pages(void)
     assert(w.x + w.w <= 640 && w.y + w.h <= 480);
     assert(w.w == 448 && w.h == 380);
     assert(ICON_SIZE == 32);
-    assert(page_row_y(&L, 4) == L.icon_y + L.icon_h - 1);
-    for (i = 0; i < 4; i++) {
-        assert(page_row_y(&L, i + 1) - page_row_y(&L, i)
-               >= ICON_SIZE + UI_ICON_LABEL_GAP + 8);
+    g_page_scroll = 0;
+    assert(PAGE_COUNT == 5 && PAGE_DATETIME == PAGE_KEYBOARD + 1);
+    assert(PAGE_COUNT * SET_PAGE_ROW > L.icon_h);
+    for (i = 0; i < PAGE_COUNT; i++) {
+        g_page = i;
+        page_reveal(&w); set_lay(&w, &L);
+        assert(page_row_y(&L, i) >= L.icon_y + 1);
+        assert(page_row_y(&L, i + 1) <= L.icon_y + L.icon_h - 1);
         assert(hit_test(&w, L.icon_x + 4, page_row_y(&L, i), &idx) == HIT_PAGES);
         assert(idx == i);
-        assert(hit_test(&w, L.icon_x + 4, page_row_y(&L, i + 1) - 1, &idx)
-               == HIT_PAGES);
-        assert(idx == i);
     }
+    page_scroll_to(&w, 0);
     for (i = 0; i < 16; i++) {
         g_page = PAGE_GENERAL;
         swatch_xy(&L, 0, i, &sx, &sy);
@@ -562,26 +591,30 @@ test_pages(void)
         swatch_xy(&L, 1, i, &sx, &sy);
         assert(sx > L.prev_x + SET_PREV);
         assert(sx + SET_PW < L.gx + L.gw);
-        assert(sy + SET_PH < L.sec_y);
+        assert(sy + SET_PH < L.remember_y);
         assert(hit_test(&w, sx + 2, sy + 2, &idx) == HIT_PAT);
         assert(idx == i);
     }
     assert(L.bpp_y > L.res_y + UI_BTN_H);
     assert(L.test_y > L.dbl_y + 20);
     assert(L.ms_x + 8 * 7 < L.gx + L.gw);
-    assert(L.prev_y + SET_PREV < L.sec_y);
+    assert(L.prev_y + SET_PREV < L.remember_y);
     btn_rect(&w, 0, &x, &y);
     assert(y == L.footer_y);
     assert(y + UI_BTN_H + UI_DEFAULT_RING == L.cy + L.ch - SET_IN);
     assert(L.separator_y == L.footer_y - 8);
     assert(L.icon_y - L.cy == L.separator_y - (L.icon_y + L.icon_h));
-    assert(L.live_y + 16 < L.menu_y - 10);
-    assert(L.sec_y + 16 < L.remember_y && L.remember_y + 16 < L.drag_y);
+    assert(L.desk_y + 176 < L.menu_y - 16);
+    assert(L.menu_y + 32 < L.perf_y);
+    assert(L.remember_y + 16 < L.desk_y + 176);
+    assert(L.time_y > L.datetime_y && L.time_y + UI_BTN_H < L.date_y);
+    assert(L.date_y + UI_BTN_H < L.sec_y);
+    assert(L.sec_y + 16 < L.datetime_y + 112);
     assert(L.drag_y + 16 < L.live_y);
-    assert(L.menu_y > L.separator_y);
+    assert(L.sound_y > L.separator_y);
     assert(L.sound_y == L.live_y + 24);
     assert(L.sound_y + 20 < L.perf_y + 96);
-    assert(L.sound_y + 16 < L.menu_y);
+    assert(L.sound_y + 16 < L.py + page_height());
     assert(L.drag_x + SET_BOX + 8 + ui_text_width(SET_SOUND_LBL) < L.gx + L.gw);
     assert(L.ms_x + 24 < L.gx + L.gw);
     g_page = PAGE_GENERAL;
@@ -589,8 +622,15 @@ test_pages(void)
     assert(L.remember_y + 20 < L.vy + L.vh);
     assert(hit_test(&w, L.drag_x + 5, L.remember_y + 5, &idx) == HIT_REMEMBER);
     g_focus = HIT_DRAG;
-    focus_move(-1);
-    assert(g_focus == HIT_REMEMBER);
+    focus_move(-1); assert(g_focus == HIT_MENUBLINK);
+    focus_move(-1); assert(g_focus == HIT_REMEMBER);
+    g_page = PAGE_DATETIME;
+    g_focus = HIT_PAGES; focus_move(1); assert(g_focus == HIT_TIMEFORMAT);
+    focus_move(1); assert(g_focus == HIT_DATEFORMAT);
+    focus_move(1); assert(g_focus == HIT_SECONDS);
+    reveal_focus(&w); set_lay(&w, &L);
+    assert(hit_test(&w, L.sec_x + 4, L.sec_y + 4, &idx) == HIT_SECONDS);
+    g_page = PAGE_GENERAL;
     g_focus = HIT_MENUBLINK; reveal_focus(&w); set_lay(&w, &L);
     assert(hit_test(&w, L.key_x + 5, L.menu_y + 5, &idx) == HIT_MENUBLINK);
     g_focus = HIT_SCROLL;
@@ -608,7 +648,7 @@ test_pages(void)
     assert(g_draft.menublink == 3);
     g_focus = HIT_SOUND;
     focus_move(1);
-    assert(g_focus == HIT_MENUBLINK);
+    assert(g_focus == HIT_DEFAULTS);
     g_focus = HIT_SOUND;
     prefs_defaults(&p);
     prefs_set(&p);
@@ -619,8 +659,9 @@ test_pages(void)
     assert(p.soundbg == 0);
     scroll_to(&w, 0); set_lay(&w, &L);
     assert(L.field_y + 24 < y - 8);
-    for (page = 0; page < 4; page++) {
+    for (page = 0; page < PAGE_COUNT; page++) {
         g_page = page;
+        page_reveal(&w); set_lay(&w, &L);
         assert(hit_test(&w, L.icon_x + 4,
                         page_row_y(&L, page) + 10, &idx) == HIT_PAGES);
         assert(idx == page);
@@ -641,7 +682,8 @@ test_pages(void)
         focus_move(1);
         assert(g_focus == (page == PAGE_GENERAL ? HIT_COLOR
                           : page == PAGE_SCREEN ? HIT_RES
-                          : page == PAGE_MOUSE ? HIT_SPEED : HIT_DELAY));
+                          : page == PAGE_MOUSE ? HIT_SPEED
+                          : page == PAGE_DATETIME ? HIT_TIMEFORMAT : HIT_DELAY));
         for (i = 0; i < 12 && g_focus != HIT_OK; i++) {
             focus_move(1);
         }
@@ -685,6 +727,8 @@ test_page_defaults(void)
     before.dblclick_ms = 900;
     before.color = 1;
     before.pattern = 2;
+    before.hour12 = 1;
+    before.dateformat = 3;
     before.seconds = 1;
     before.wrap = 1;
     before.livedrag = 1;
@@ -698,7 +742,7 @@ test_page_defaults(void)
     before.saver = 1;
     before.savermin = 2;
     prefs_set(&before);
-    for (page = 0; page < 4; page++) {
+    for (page = 0; page < PAGE_COUNT; page++) {
         g_page = page;
         g_draft = before;
         expected = before;
@@ -707,11 +751,14 @@ test_page_defaults(void)
         if (page == PAGE_GENERAL) {
             expected.color = defaults.color;
             expected.pattern = defaults.pattern;
-            expected.seconds = defaults.seconds;
             expected.livedrag = defaults.livedrag;
             expected.livescroll = defaults.livescroll;
             expected.menublink = defaults.menublink;
             expected.soundbg = defaults.soundbg;
+        } else if (page == PAGE_DATETIME) {
+            expected.hour12 = defaults.hour12;
+            expected.dateformat = defaults.dateformat;
+            expected.seconds = defaults.seconds;
         } else if (page == PAGE_SCREEN) {
             expected.width = defaults.width;
             expected.height = defaults.height;
@@ -734,9 +781,11 @@ test_page_defaults(void)
         prefs_get(&saved);
         assert(memcmp(&saved, &before, sizeof(before)) == 0);
         if (page == PAGE_GENERAL) {
-            assert(preview_seconds == defaults.seconds);
+            assert(preview_seconds == -1);
             assert(preview_drag == defaults.livedrag);
             assert(preview_scroll == defaults.livescroll);
+        } else if (page == PAGE_DATETIME) {
+            assert(preview_seconds == defaults.seconds && preview_drag == -1 && preview_scroll == -1);
         } else {
             assert(preview_seconds == -1 && preview_drag == -1 && preview_scroll == -1);
         }
@@ -764,11 +813,12 @@ test_keyboard_field_cursor(void)
     set_lay(w, &L);
     g_pop = POP_NONE;
     g_hit = HIT_NONE;
-    for (page = 0; page < 4; page++) {
+    for (page = 0; page < PAGE_COUNT; page++) {
         g_page = page;
         assert(settings_ibeam(w, L.gx + SET_IN + 4, L.field_y + 4)
                == (page == PAGE_KEYBOARD));
     }
+    g_page = PAGE_KEYBOARD;
     assert(!settings_ibeam(w, L.gx + SET_IN - 1, L.field_y + 4));
     assert(!settings_ibeam(w, L.gx + L.gw - SET_IN, L.field_y + 4));
     assert(!settings_ibeam(w, L.gx + SET_IN + 4, L.field_y - 1));
@@ -1104,6 +1154,187 @@ test_wheel(void)
     assert(unlink(host) == 0);
 }
 
+static void
+test_datetime(void)
+{
+    static const char *dates[] = {
+        "09-11-2026", "09/11/2026", "11/09/2026",
+        "2026-11-09", "09.11.2026", "2026/11/09"
+    };
+    FinderPrefs p;
+    UiWindow *w;
+    SetLay L;
+    char buf[48], path[PLAT_PATH_N];
+    int i, idx;
+    time_t stamp;
+    struct tm parts;
+
+    prefs_defaults(&p);
+    assert(p.hour12 == 0 && p.dateformat == 0);
+    p.hour12 = -1; p.dateformat = -1;
+    prefs_sanitize(&p);
+    assert(p.hour12 == 1 && p.dateformat == 0);
+    p.dateformat = UI_DATE_FORMAT_N;
+    prefs_sanitize(&p);
+    assert(p.dateformat == 0);
+    for (i = 0; i < UI_DATE_FORMAT_N; i++) {
+        p.hour12 = i % 2; p.dateformat = i;
+        prefs_set(&p);
+        assert(prefs_save() == 0);
+        prefs_load(); prefs_get(&p);
+        assert(p.hour12 == i % 2 && p.dateformat == i);
+        ui_datetime_set(p.hour12, p.dateformat);
+        ui_format_date(buf, sizeof(buf), 2026, 11, 9);
+        assert(strcmp(buf, dates[i]) == 0);
+    }
+    ui_datetime_set(0, 0);
+    ui_format_time(buf, sizeof(buf), 0, 5, 9, 0);
+    assert(strcmp(buf, "00:05") == 0);
+    ui_format_time(buf, sizeof(buf), 23, 5, 9, 1);
+    assert(strcmp(buf, "23:05:09") == 0);
+    ui_datetime_set(1, 0);
+    ui_format_time(buf, sizeof(buf), 0, 5, 9, 0);
+    assert(strcmp(buf, "12:05 AM") == 0);
+    ui_format_time(buf, sizeof(buf), 12, 5, 9, 1);
+    assert(strcmp(buf, "12:05:09 PM") == 0);
+    ui_format_time(buf, sizeof(buf), 23, 5, 9, 0);
+    assert(strcmp(buf, "11:05 PM") == 0);
+    setenv("TZ", "UTC-2", 1); tzset();
+    memset(&parts, 0, sizeof(parts));
+    parts.tm_year = 126; parts.tm_mon = 10; parts.tm_mday = 9;
+    parts.tm_hour = 0; parts.tm_min = 5; parts.tm_isdst = -1;
+    stamp = mktime(&parts);
+    ui_format_timestamp((unsigned long)stamp, buf, sizeof(buf), 1);
+    assert(strcmp(buf, "09-11-2026, 12:05 AM") == 0);
+    ui_format_timestamp((unsigned long)stamp, buf, sizeof(buf), 0);
+    assert(strcmp(buf, dates[0]) == 0);
+    ui_format_timestamp(0, buf, sizeof(buf), 1);
+    assert(strcmp(buf, "-") == 0);
+    ui_format_date(buf, 5, 2026, 11, 9);
+    assert(buf[4] == '\0');
+
+    p.hour12 = 0; p.dateformat = 0;
+    p.width = 640; p.height = 480; p.bpp = 32;
+    prefs_set(&p);
+    memset(&test_ui, 0, sizeof(test_ui));
+    test_ui.active_win = 0;
+    w = &test_ui.windows[0];
+    w->kind = UI_WK_DIALOG; w->in_use = 1;
+    w->w = UI_SETTINGS_W; w->h = UI_SETTINGS_H;
+    load_draft_from_live();
+    g_page = PAGE_DATETIME;
+    g_focus = HIT_TIMEFORMAT; reveal_focus(w); set_lay(w, &L);
+    assert(hit_test(w, L.format_x + 4, L.time_y + 4, &idx) == HIT_TIMEFORMAT);
+    focus_activate(w); assert(g_pop == POP_TIMEFORMAT);
+    pop_choose(w, 1);
+    assert(g_draft.hour12 == 1);
+    g_focus = HIT_DATEFORMAT; reveal_focus(w); set_lay(w, &L);
+    assert(hit_test(w, L.format_x + 4, L.date_y + 4, &idx) == HIT_DATEFORMAT);
+    assert(L.date_y + UI_BTN_H < L.perf_y);
+    assert(L.format_x + SET_POP_W < L.gx + L.gw);
+    focus_activate(w); assert(g_pop == POP_DATEFORMAT);
+    pop_choose(w, 3);
+    ui_format_date(buf, sizeof(buf), 2026, 11, 9);
+    assert(strcmp(buf, dates[3]) == 0);
+    g_focus = HIT_CANCEL; focus_activate(w);
+    ui_format_date(buf, sizeof(buf), 2026, 11, 9);
+    assert(strcmp(buf, dates[0]) == 0);
+    ui_format_time(buf, sizeof(buf), 13, 0, 0, 0);
+    assert(strcmp(buf, "13:00") == 0);
+    w->in_use = 1; load_draft_from_live();
+    g_draft.hour12 = 1; g_draft.dateformat = 4;
+    g_focus = HIT_APPLY; focus_activate(w);
+    prefs_load(); prefs_get(&p);
+    assert(p.hour12 == 1 && p.dateformat == 4);
+    g_page = PAGE_DATETIME; defaults_for_page();
+    assert(g_draft.hour12 == 0 && g_draft.dateformat == 0);
+    close_settings(w);
+    ui_format_date(buf, sizeof(buf), 2026, 11, 9);
+    assert(strcmp(buf, dates[4]) == 0);
+    plat_host_path("C:/FINDER.INI", path, sizeof(path));
+    assert(unlink(path) == 0);
+}
+
+static void
+test_section_scrolling(void)
+{
+    UiWindow *w;
+    SetLay L;
+    GrEvent ev;
+    int maxs, thumb, y, idx;
+
+    memset(&test_ui, 0, sizeof(test_ui));
+    test_ui.active_win = 0;
+    w = &test_ui.windows[0];
+    w->in_use = 1; w->kind = UI_WK_DIALOG;
+    w->w = UI_SETTINGS_W; w->h = UI_SETTINGS_H;
+    load_draft_from_live(); set_lay(w, &L);
+    maxs = PAGE_COUNT * SET_PAGE_ROW - (L.icon_h - 2);
+    assert(maxs > 0 && w->w == 448 && w->h == 380);
+    assert(hit_test(w, L.icon_x + 4, page_row_y(&L, PAGE_DATETIME) + 10, &idx)
+           != HIT_PAGES);
+    assert(settings_wheel(w, L.icon_x + 4, L.icon_y + 4, 0, 1));
+    assert(g_page_scroll == plat_clamp_int(SET_PAGE_ROW, 0, maxs)
+           && g_page == PAGE_GENERAL);
+    assert(g_scroll[PAGE_GENERAL] == 0);
+    page_scroll_to(w, 9999); assert(g_page_scroll == maxs);
+    y = page_row_y(&L, PAGE_DATETIME) + 20;
+    on_press(w, L.icon_x + 4, y, 0, 0);
+    assert(g_page == PAGE_DATETIME && g_focus == HIT_PAGES);
+    assert(w->w == 448 && w->h == 380 && g_scroll[PAGE_DATETIME] == 0);
+    g_draft.hour12 = 1; g_draft.seconds = 1;
+    g_focus = HIT_PAGES;
+    memset(&ev, 0, sizeof(ev)); ev.type = GREV_KEY; ev.p1 = GrKey_Up;
+    settings_event(w, &ev);
+    assert(g_page == PAGE_KEYBOARD);
+    ev.p1 = GrKey_Down; settings_event(w, &ev);
+    assert(g_page == PAGE_DATETIME && g_draft.hour12 == 1 && g_draft.seconds == 1);
+    ev.p1 = GrKey_Down; settings_event(w, &ev);
+    assert(g_page == PAGE_GENERAL && g_page_scroll == 0);
+    ev.p1 = GrKey_Up; settings_event(w, &ev);
+    assert(g_page == PAGE_DATETIME && g_page_scroll == maxs);
+    ev.p1 = GrKey_Tab; settings_event(w, &ev);
+    assert(g_focus == HIT_TIMEFORMAT);
+    g_focus = HIT_PAGES;
+    ev.p1 = GrKey_PageUp; settings_event(w, &ev);
+    assert(g_page_scroll == 0 && g_page == PAGE_DATETIME);
+    ev.p1 = GrKey_PageDown; settings_event(w, &ev);
+    assert(g_page_scroll == maxs && g_scroll[PAGE_DATETIME] == 0);
+
+    /* Both thumb policies operate on the section list, independently of the pane. */
+    page_scroll_to(w, 0);
+    thumb = ui_thumb_len(L.icon_h - 2 * UI_ARROW, L.icon_h,
+                         PAGE_COUNT * SET_PAGE_ROW + 2);
+    y = L.icon_y + UI_ARROW + thumb / 2;
+    preview_scroll = 0;
+    on_press(w, L.icon_x + SET_PAGE_W + 4, y, 100, 0);
+    assert(g_hit == HIT_BAR && g_scroll_part == 3 && g_selector_tracking);
+    on_move(w, L.icon_x + SET_PAGE_W + 4, L.icon_y + L.icon_h + 100);
+    assert(g_page_scroll == 0 && g_scroll_pending == maxs);
+    on_release(w, 0, 0);
+    assert(g_page_scroll == maxs && g_scroll[PAGE_DATETIME] == 0);
+    page_scroll_to(w, 0); preview_scroll = 1;
+    on_press(w, L.icon_x + SET_PAGE_W + 4, y, 200, 0);
+    on_move(w, L.icon_x + SET_PAGE_W + 4, L.icon_y + L.icon_h + 100);
+    assert(g_page_scroll == maxs);
+    on_release(w, 0, 0);
+    page_scroll_to(w, 0); test_now = 1000;
+    on_press(w, L.icon_x + SET_PAGE_W + 4, L.icon_y + L.icon_h - 4, 1000, 0);
+    assert(g_page_scroll == 16 && g_scroll_part == 2);
+    test_now = 1250; app_settings_tick(); assert(g_page_scroll == 32);
+    on_release(w, 0, 0);
+    page_scroll_to(w, 0); test_now = 2000;
+    on_press(w, L.icon_x + SET_PAGE_W + 4,
+             L.icon_y + UI_ARROW + thumb + 2, 2000, 0);
+    assert(g_scroll_part == 4 && g_page_scroll == maxs);
+    on_release(w, 0, 0);
+    assert(g_scroll[PAGE_GENERAL] == 0 && g_scroll[PAGE_DATETIME] == 0);
+    close_settings(w);
+    load_draft_from_live();
+    assert(g_page_scroll == 0 && g_page == PAGE_GENERAL);
+    test_ui.tracking = UI_TRACK_NONE;
+}
+
 int
 main(void)
 {
@@ -1120,7 +1351,9 @@ main(void)
     test_saver();
     test_saver_settings();
     test_wheel();
+    test_datetime();
+    test_section_scrolling();
     assert(rmdir(test_root) == 0);
-    puts("Settings: preferences, timing, page geometry, focus, text field, page defaults, shortcut routing, scrolling, field cursor, screensaver, and mouse wheel passed");
+    puts("Settings: preferences, timing, page geometry, focus, text field, page defaults, shortcut routing, scrolling, field cursor, screensaver, mouse wheel, date/time formats, and section scrolling passed");
     return 0;
 }

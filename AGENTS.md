@@ -45,6 +45,7 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 - `make test-cd-dos` — MSCDEX audio disc info, track info, play, stop, and resume with mocked DOS calls in the same headless DOSBox-X sandbox. No disc and no sound card
 - `make test-plat` — DOS path normalization and limits, DOS version, and CPU label formatting
 - `make test-kbd` — INT 15h hook. Needs the DJGPP tools and Flatpak `io.github.dosbox-staging`. The guest directory is `build/kbd-test` (Flatpak cannot see `/tmp`)
+- `make test-mixer` — headless mixer window, immediate levels and deferred saves, mute/restore, failure alerts, and Linux PCM/MIDI separation; no sound device
 - `make test-audio` — WAV, MP3, and MIDI decode. No sound card, ALSA, Nuked OPL3, or MGRX. Host gcc, `-std=gnu11`
 
 `make test-fs` seeds `C:/WELCOME.TXT` explicitly in its fresh temporary sandbox; the build fixture under the repo `dosroot/C` is a different tree. Its linker wrapper also tests destination-specific 8.3 fallback and volume name limits.

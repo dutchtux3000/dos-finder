@@ -54,6 +54,7 @@ enum {
     CMD_REFRESH,
     CMD_SEARCH,
     CMD_LOCATE,
+    CMD_MIXER,
     /* A Window row is CMD_WINDOW_BASE plus that window's slot. */
     CMD_WINDOW_BASE
 };

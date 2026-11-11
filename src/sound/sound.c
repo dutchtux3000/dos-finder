@@ -14,6 +14,7 @@
 #include "platform/plat.h"
 #include "sound/clip.h"
 #include "sound/sound.h"
+#include "sound/mixer.h"
 #include "ui/finderui.h"
 
 #define SND_PAD 8
@@ -542,6 +543,7 @@ pump(void)
         if (n < g_period) {
             pad_to(n * frame, full);
         }
+        plat_mixer_scale(g_pcm, full, g_clip->bits, g_clip->midi);
         wr = plat_audio_write(g_pcm, full);
         if (wr > 0) {
             return;
@@ -1042,7 +1044,8 @@ sound_is_front(void)
 }
 
 /* soundbg 0 pauses a file while another window or the desktop
- * is front. The pause ends when this window is front again.
+ * is front, except for Mixer so volume can change during playback.
+ * The pause ends when this window or Mixer is front again.
  * A modal alert leaves the front window alone, so a file keeps
  * playing through it. The CD player is not part of this. */
 static void
@@ -1056,7 +1059,7 @@ apply_focus_hold(void)
         return;
     }
     prefs_get(&prefs);
-    hold = !prefs.soundbg && !sound_is_front();
+    hold = !prefs.soundbg && !sound_is_front() && !mixer_is_front();
     if (!hold) {
         if (g_focus_held) {
             g_focus_held = 0;

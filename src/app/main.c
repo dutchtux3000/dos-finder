@@ -18,6 +18,7 @@
 #include "ui/finderui.h"
 #include "platform/plat.h"
 #include "editor/editor.h"
+#include "sound/mixer.h"
 
 static int
 arg_eq(const char *a, const char *b)
@@ -208,6 +209,7 @@ main(int argc, char **argv)
     }
     started = plat_msec();
     prefs_load();
+    mixer_apply_startup();
     session_load();
     plat_log_step(started, "loading prefs");
     pick_startup_mode(argc, argv, &width, &height, &open_path, &show_about,

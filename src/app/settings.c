@@ -17,6 +17,8 @@
 #define SET_IN       12
 #define SET_COLUMN   96
 #define SET_ICON_W   84
+#define SET_PAGE_ROW 72
+#define SET_PAGE_W   (SET_ICON_W - UI_SCROLL_W)
 #define SET_POP_W    144
 #define SET_POP_ROW  16
 #define SET_TRACK_W  120
@@ -54,6 +56,8 @@ enum {
     HIT_SAMPLE,
     HIT_COLOR,
     HIT_PAT,
+    HIT_TIMEFORMAT,
+    HIT_DATEFORMAT,
     HIT_SECONDS,
     HIT_DRAG,
     HIT_REMEMBER,
@@ -70,10 +74,12 @@ enum {
 enum {
     POP_NONE = 0,
     POP_RES = 1,
-    POP_BPP = 2
+    POP_BPP = 2,
+    POP_TIMEFORMAT,
+    POP_DATEFORMAT
 };
 
-enum { PAGE_GENERAL, PAGE_SCREEN, PAGE_MOUSE, PAGE_KEYBOARD };
+enum { PAGE_GENERAL, PAGE_SCREEN, PAGE_MOUSE, PAGE_KEYBOARD, PAGE_DATETIME, PAGE_COUNT };
 static int g_page;
 static char g_keytext[64];
 static UiTextField g_keyfield;
@@ -83,7 +89,9 @@ static int g_remember;
 static char g_minutes_text[13];
 static UiTextField g_minutes_field;
 static int g_minutes_drag;
-static int g_scroll[4];
+static int g_scroll[PAGE_COUNT];
+static int g_page_scroll;
+static int g_selector_tracking;
 static int g_scroll_part, g_scroll_grab;
 static int g_scroll_pending;
 static long g_scroll_next;
@@ -105,8 +113,9 @@ static int g_pop_skip;
 static int g_focus = HIT_OK;
 /* On-screen order: page controls, then Defaults, OK, Cancel, Apply. */
 static const int k_general[] = {
-    HIT_PAGES, HIT_COLOR, HIT_PAT, HIT_SECONDS, HIT_REMEMBER, HIT_DRAG, HIT_SCROLL, HIT_SOUND,
-    HIT_MENUBLINK, HIT_DEFAULTS, HIT_OK, HIT_CANCEL, HIT_APPLY
+    HIT_PAGES, HIT_COLOR, HIT_PAT, HIT_REMEMBER, HIT_MENUBLINK,
+    HIT_DRAG, HIT_SCROLL, HIT_SOUND,
+    HIT_DEFAULTS, HIT_OK, HIT_CANCEL, HIT_APPLY
 };
 static const int k_screen[] = {
     HIT_PAGES, HIT_RES, HIT_BPP, HIT_SAVER, HIT_SAVERMIN,
@@ -121,6 +130,11 @@ static const int k_keyboard[] = {
     HIT_DEFAULTS, HIT_OK, HIT_CANCEL, HIT_APPLY
 };
 
+static const int k_datetime[] = {
+    HIT_PAGES, HIT_TIMEFORMAT, HIT_DATEFORMAT, HIT_SECONDS,
+    HIT_DEFAULTS, HIT_OK, HIT_CANCEL, HIT_APPLY
+};
+
 typedef struct {
     int cx, cy, cw, ch;
     int py, vy, vh, bar_x;
@@ -128,7 +142,7 @@ typedef struct {
     int icon_x, icon_y, icon_h;
     int key_x, key_y, field_y;
     int gx, gw;
-    int screen_y, mouse_y, desk_y, perf_y;
+    int screen_y, mouse_y, desk_y, datetime_y, perf_y;
     int res_x, res_y, bpp_x, bpp_y;
     int saver_y, minutes_x;
     int slow_x, speed_x, speed_y, dbl_y, wheel_y;
@@ -136,6 +150,7 @@ typedef struct {
     int color_x, color_y, pat_x, pat_y;
     int prev_x, prev_y;
     int sec_x, sec_y;
+    int format_x, time_y, date_y;
     int drag_x, drag_y;
     int remember_y;
     int live_x, live_y;
@@ -302,7 +317,7 @@ font8_w(const char *s)
 static int
 page_height(void)
 {
-    static const int heights[] = { 384, 200, 244, 260 };
+    static const int heights[] = { 368, 200, 244, 260, 128 };
     return heights[g_page];
 }
 
@@ -356,22 +371,54 @@ set_lay(const UiWindow *w, SetLay *L)
     L->pat_y = L->py + 112;
     L->prev_y = L->color_y;
     L->sec_x = L->gx + SET_IN;
-    L->sec_y = L->py + 156;
-    L->perf_y = L->py + 224;
+    L->sec_y = L->py + 100;
+    L->format_x = L->gx + 112;
+    L->datetime_y = L->py + 16;
+    L->time_y = L->datetime_y + 20;
+    L->date_y = L->time_y + 32;
+    L->perf_y = L->py + 272;
     L->drag_x = L->gx + SET_IN;
     L->drag_y = L->perf_y + 20;
     L->live_x = L->drag_x;
-    L->remember_y = L->sec_y + 24;
+    L->remember_y = L->py + 156;
     L->live_y = L->drag_y + 24;
     L->sound_y = L->live_y + 24;
-    L->menu_y = L->py + 352;
+    L->menu_y = L->py + 224;
 }
 
-/* Divide the full-height selector into four equal icon cells. */
+/* Fixed-height rows keep icons readable as more sections are added. */
 static int
 page_row_y(const SetLay *L, int row)
 {
-    return L->icon_y + 1 + row * (L->icon_h - 2) / 4;
+    return L->icon_y + 1 + row * SET_PAGE_ROW - g_page_scroll;
+}
+
+static void
+page_scroll_to(UiWindow *w, int value)
+{
+    SetLay L;
+    int next;
+
+    set_lay(w, &L);
+    next = plat_clamp_int(value, 0, PAGE_COUNT * SET_PAGE_ROW - (L.icon_h - 2));
+    if (next != g_page_scroll) {
+        g_page_scroll = next;
+        ui_mark_dirty();
+    }
+}
+
+static void
+page_reveal(UiWindow *w)
+{
+    SetLay L;
+    int y;
+
+    set_lay(w, &L);
+    y = page_row_y(&L, g_page);
+    if (y < L.icon_y + 1) page_scroll_to(w, g_page_scroll + y - L.icon_y - 1);
+    else if (y + SET_PAGE_ROW > L.icon_y + L.icon_h - 1) {
+        page_scroll_to(w, g_page_scroll + y + SET_PAGE_ROW - L.icon_y - L.icon_h + 1);
+    }
 }
 
 static int
@@ -403,8 +450,11 @@ reveal_focus(UiWindow *w)
     set_lay(w, &L);
     h = 20;
     switch (g_focus) {
+    case HIT_PAGES: page_reveal(w); return;
     case HIT_COLOR: y = L.color_y - 16; h = 60; break;
     case HIT_PAT: y = L.pat_y - 16; h = 60; break;
+    case HIT_TIMEFORMAT: y = L.time_y; break;
+    case HIT_DATEFORMAT: y = L.date_y; break;
     case HIT_SECONDS: y = L.sec_y; break;
     case HIT_DRAG: y = L.drag_y; break;
     case HIT_SCROLL: y = L.live_y; break;
@@ -430,29 +480,59 @@ reveal_focus(UiWindow *w)
     scroll_to(w, value);
 }
 
+/* Share scrollbar tracking, repeat, and deferred scrolling between panes. */
+static int
+scroll_geometry(const UiWindow *w, SetLay *L)
+{
+    set_lay(w, L);
+    if (g_selector_tracking) {
+        L->bar_x = L->icon_x + SET_PAGE_W;
+        L->vy = L->icon_y;
+        L->vh = L->icon_h;
+        return PAGE_COUNT * SET_PAGE_ROW + 2;
+    }
+    return page_height();
+}
+
+static int
+scroll_value(void)
+{
+    return g_selector_tracking ? g_page_scroll : g_scroll[g_page];
+}
+
+static void
+scroll_active_to(UiWindow *w, int value)
+{
+    if (g_selector_tracking) page_scroll_to(w, value);
+    else scroll_to(w, value);
+}
+
 static int
 scroll_press(UiWindow *w, int mx, int my)
 {
     SetLay L;
     UiState *ui;
-    int track, thumb, pos;
+    int track, thumb, pos, total;
 
     set_lay(w, &L);
-    if (page_height() <= L.vh) return 0;
+    g_selector_tracking = ui_in_rect(mx, my, L.icon_x + SET_PAGE_W,
+                                     L.icon_y, UI_SCROLL_W, L.icon_h);
+    total = scroll_geometry(w, &L);
+    if (total <= L.vh) return 0;
     if (!ui_in_rect(mx, my, L.bar_x, L.vy, UI_SCROLL_W, L.vh)) return 0;
     track = L.vh - 2 * UI_ARROW;
-    thumb = ui_thumb_len(track, L.vh, page_height());
+    thumb = ui_thumb_len(track, L.vh, total);
     if (thumb <= 0) return 1;
-    pos = L.vy + UI_ARROW + ui_thumb_pos(track, thumb, g_scroll[g_page], L.vh, page_height());
+    pos = L.vy + UI_ARROW + ui_thumb_pos(track, thumb, scroll_value(), L.vh, total);
     g_scroll_part = 4;
-    g_scroll_pending = g_scroll[g_page];
+    g_scroll_pending = scroll_value();
     if (my < L.vy + UI_ARROW) g_scroll_part = 1;
     else if (my >= L.vy + L.vh - UI_ARROW) g_scroll_part = 2;
     else if (my >= pos && my < pos + thumb) {
         g_scroll_part = 3;
         g_scroll_grab = my - pos;
-    } else scroll_to(w, g_scroll[g_page] + (my < pos ? -1 : 1) * (L.vh - 16));
-    if (g_scroll_part <= 2) scroll_to(w, g_scroll[g_page] + (g_scroll_part == 1 ? -16 : 16));
+    } else scroll_active_to(w, scroll_value() + (my < pos ? -1 : 1) * (L.vh - 16));
+    if (g_scroll_part <= 2) scroll_active_to(w, scroll_value() + (g_scroll_part == 1 ? -16 : 16));
     g_scroll_next = GrMsecTime() + UI_SCROLL_ARROW_DELAY;
     g_hit = HIT_BAR;
     g_over = 1;
@@ -467,19 +547,19 @@ static void
 scroll_move(UiWindow *w, int mx, int my)
 {
     SetLay L;
-    int track, thumb, range, pos, over, value;
+    int track, thumb, range, pos, over, value, total;
 
-    set_lay(w, &L);
+    total = scroll_geometry(w, &L);
     if (g_scroll_part == 3) {
         track = L.vh - 2 * UI_ARROW;
-        thumb = ui_thumb_len(track, L.vh, page_height());
+        thumb = ui_thumb_len(track, L.vh, total);
         range = track - thumb;
         pos = plat_clamp_int(my - g_scroll_grab - L.vy - UI_ARROW, 0, range);
         if (range > 0) {
-            value = (int)((long)pos * (page_height() - L.vh) / range);
+            value = (int)((long)pos * (total - L.vh) / range);
             if (g_scroll_pending != value) ui_mark_dirty();
             g_scroll_pending = value;
-            if (ui_live_scroll()) scroll_to(w, value);
+            if (ui_live_scroll()) scroll_active_to(w, value);
         }
     } else {
         over = ui_in_rect(mx, my, L.bar_x,
@@ -501,7 +581,7 @@ app_settings_tick(void)
     if (ui->tracking != UI_TRACK_BTN || ui->track_win < 0 || ui->track_win >= UI_MAX_WINDOWS) return;
     now = GrMsecTime();
     if (now < g_scroll_next) return;
-    scroll_to(&ui->windows[ui->track_win], g_scroll[g_page] + (g_scroll_part == 1 ? -16 : 16));
+    scroll_active_to(&ui->windows[ui->track_win], scroll_value() + (g_scroll_part == 1 ? -16 : 16));
     g_scroll_next = now + UI_SCROLL_ARROW_REPEAT;
 }
 
@@ -538,7 +618,10 @@ hit_pop_btn(const SetLay *L, int mx, int my, int which)
 {
     int x, y;
 
-    if (which == POP_BPP) {
+    if (which == POP_TIMEFORMAT || which == POP_DATEFORMAT) {
+        x = L->format_x;
+        y = which == POP_TIMEFORMAT ? L->time_y : L->date_y;
+    } else if (which == POP_BPP) {
         x = L->bpp_x;
         y = L->bpp_y;
     } else {
@@ -551,6 +634,8 @@ hit_pop_btn(const SetLay *L, int mx, int my, int which)
 static int
 pop_count(void)
 {
+    if (g_pop == POP_TIMEFORMAT) return 2;
+    if (g_pop == POP_DATEFORMAT) return UI_DATE_FORMAT_N;
     if (g_pop == POP_RES) {
         return finder_mode_count();
     }
@@ -565,6 +650,8 @@ pop_label(int i)
 {
     int w, h, bpp;
 
+    if (g_pop == POP_TIMEFORMAT) return i ? "12-hour (AM/PM)" : "24-hour";
+    if (g_pop == POP_DATEFORMAT) return ui_date_format_label(i);
     if (g_pop == POP_RES) {
         finder_mode_size(i, &w, &h);
         return size_text(w, h);
@@ -579,7 +666,10 @@ pop_rect(const UiWindow *w, int *x, int *y, int *pw, int *ph)
     SetLay L;
 
     set_lay(w, &L);
-    if (g_pop == POP_BPP) {
+    if (g_pop == POP_TIMEFORMAT || g_pop == POP_DATEFORMAT) {
+        *x = L.format_x;
+        *y = g_pop == POP_TIMEFORMAT ? L.time_y : L.date_y;
+    } else if (g_pop == POP_BPP) {
         *x = L.bpp_x;
         *y = L.bpp_y;
     } else {
@@ -629,8 +719,8 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
 
     *idx = 0;
     set_lay(w, &L);
-    if (ui_in_rect(mx, my, L.icon_x, L.icon_y, SET_ICON_W, L.icon_h)) {
-        for (i = 0; i < 4; i++) {
+    if (ui_in_rect(mx, my, L.icon_x + 1, L.icon_y + 1, SET_PAGE_W - 1, L.icon_h - 2)) {
+        for (i = 0; i < PAGE_COUNT; i++) {
             if (my >= page_row_y(&L, i) && my < page_row_y(&L, i + 1)) {
                 *idx = i;
                 return HIT_PAGES;
@@ -681,6 +771,14 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
                 return HIT_SAMPLE;
             }
         }
+        if (g_page == PAGE_DATETIME) {
+            lw = ui_text_width("Show seconds");
+            if (ui_in_rect(mx, my, L.sec_x, L.sec_y, SET_BOX + 8 + lw, 16)) {
+                return HIT_SECONDS;
+            }
+            if (hit_pop_btn(&L, mx, my, POP_TIMEFORMAT)) return HIT_TIMEFORMAT;
+            if (hit_pop_btn(&L, mx, my, POP_DATEFORMAT)) return HIT_DATEFORMAT;
+        }
         if (g_page == PAGE_GENERAL) {
             if (ui_in_rect(mx, my, L.key_x, L.menu_y, SET_TRACK_W, 20)) {
                 return HIT_MENUBLINK;
@@ -698,10 +796,6 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
                     *idx = i;
                     return HIT_PAT;
                 }
-            }
-            lw = ui_text_width("Show seconds");
-            if (ui_in_rect(mx, my, L.sec_x, L.sec_y, SET_BOX + 8 + lw, 16)) {
-                return HIT_SECONDS;
             }
             lw = ui_text_width(SET_DRAG_LBL);
             if (ui_in_rect(mx, my, L.drag_x, L.drag_y, SET_BOX + 8 + lw, 16)) {
@@ -929,6 +1023,8 @@ draw_test(const SetLay *L)
 static int
 pop_selected(void)
 {
+    if (g_pop == POP_TIMEFORMAT) return g_draft.hour12;
+    if (g_pop == POP_DATEFORMAT) return g_draft.dateformat;
     if (g_pop == POP_RES) {
         return res_index(g_draft.width, g_draft.height);
     }
@@ -984,8 +1080,10 @@ draw_settings(UiWindow *w)
     set_lay(w, &L);
     GrBox(L.icon_x, L.icon_y, L.icon_x + SET_ICON_W - 1,
           L.icon_y + L.icon_h - 1, GrBlack());
-    for (i = 0; i < 4; i++) {
-        static const char *names[] = { "General", "Screen", "Mouse", "Keyboard" };
+    ui_clip_push(L.icon_x + 1, L.icon_y + 1,
+                 L.icon_x + SET_PAGE_W - 1, L.icon_y + L.icon_h - 2);
+    for (i = 0; i < PAGE_COUNT; i++) {
+        static const char *names[] = { "General", "Screen", "Mouse", "Keyboard", "Date and" };
         int iy, bottom, icon_y, chosen;
         GrColor fg, bg;
 
@@ -995,17 +1093,24 @@ draw_settings(UiWindow *w)
         chosen = i == g_page;
         fg = chosen ? GrWhite() : GrBlack();
         bg = chosen ? GrBlack() : GrWhite();
-        GrFilledBox(L.icon_x + 1, iy, L.icon_x + SET_ICON_W - 2,
+        GrFilledBox(L.icon_x + 1, iy, L.icon_x + SET_PAGE_W - 1,
                     bottom - 1, bg);
-        ui_icon_blit(L.icon_x + (SET_ICON_W - ICON_SIZE) / 2,
+        ui_icon_blit(L.icon_x + (SET_PAGE_W - ICON_SIZE) / 2,
                      icon_y, icon_settings(i), chosen);
         ui_text_font(&GrFont_PC6x8,
-                     L.icon_x + (SET_ICON_W - 6 * (int)strlen(names[i])) / 2,
+                     L.icon_x + (SET_PAGE_W - 6 * (int)strlen(names[i])) / 2,
                      icon_y + ICON_SIZE + UI_ICON_LABEL_GAP, names[i], fg, bg);
+        if (i == PAGE_DATETIME) {
+            ui_text_font(&GrFont_PC6x8, L.icon_x + (SET_PAGE_W - 24) / 2,
+                         icon_y + ICON_SIZE + UI_ICON_LABEL_GAP + 10, "Time", fg, bg);
+        }
     }
-    if (g_focus == HIT_PAGES) {
-        draw_focus_ring(L.icon_x, L.icon_y, SET_ICON_W, L.icon_h);
-    }
+    ui_clip_pop();
+    ui_draw_vscroll(L.icon_x + SET_PAGE_W, L.icon_y, L.icon_h,
+                    g_hit == HIT_BAR && g_selector_tracking && g_scroll_part == 3
+                        ? g_scroll_pending : g_page_scroll,
+                    L.icon_h, PAGE_COUNT * SET_PAGE_ROW + 2,
+                    g_hit == HIT_BAR && g_selector_tracking && g_over ? g_scroll_part : 0);
     ui_clip_push(L.gx - 2, L.vy, L.gx + L.gw + 1, L.vy + L.vh - 1);
     if (g_page == PAGE_SCREEN) {
         ui_draw_group(L.gx, L.screen_y, L.gw, 96, "Screen");
@@ -1077,9 +1182,9 @@ draw_settings(UiWindow *w)
 
     }
     if (g_page == PAGE_GENERAL) {
-        ui_draw_group(L.gx, L.desk_y, L.gw, 192, "Desktop");
+        ui_draw_group(L.gx, L.desk_y, L.gw, 176, "Desktop");
         ui_draw_group(L.gx, L.perf_y, L.gw, 96, "Performance");
-        ui_draw_group(L.gx, L.py + 336, L.gw, 48, "Menu blinking");
+        ui_draw_group(L.gx, L.menu_y - 16, L.gw, 48, "Menu blinking");
         ui_text_font(&GrFont_PC8x8, L.slow_x, L.menu_y + 4,
                      "Off", GrBlack(), GrWhite());
         draw_slider_steps(L.key_x, L.menu_y, g_draft.menublink, 3);
@@ -1119,11 +1224,6 @@ draw_settings(UiWindow *w)
                      "Preview", GrBlack(), GrWhite());
         draw_preview(L.prev_x, L.prev_y);
 
-        draw_check(L.sec_x, L.sec_y + 1, g_draft.seconds);
-        if (g_focus == HIT_SECONDS) {
-            draw_focus_ring(L.sec_x, L.sec_y + 1, SET_BOX, SET_BOX);
-        }
-        ui_text(L.sec_x + SET_BOX + 8, L.sec_y, "Show seconds", GrBlack(), GrWhite());
         draw_check(L.drag_x, L.remember_y + 1, g_remember);
         if (g_focus == HIT_REMEMBER) {
             draw_focus_ring(L.drag_x, L.remember_y + 1, SET_BOX, SET_BOX);
@@ -1145,6 +1245,28 @@ draw_settings(UiWindow *w)
         }
         ui_text(L.drag_x + SET_BOX + 8, L.sound_y, SET_SOUND_LBL, GrBlack(), GrWhite());
 
+    }
+    if (g_page == PAGE_DATETIME) {
+        ui_draw_group(L.gx, L.datetime_y, L.gw, 112, "Date and Time");
+        ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.time_y + 6,
+                     "Time format", GrBlack(), GrWhite());
+        if (g_pop != POP_TIMEFORMAT) {
+            ui_draw_popup(L.format_x, L.time_y, SET_POP_W, UI_BTN_H,
+                          g_draft.hour12 ? "12-hour (AM/PM)" : "24-hour",
+                          0, g_focus == HIT_TIMEFORMAT);
+        }
+        ui_text_font(&GrFont_PC8x8, L.gx + SET_IN, L.date_y + 6,
+                     "Date format", GrBlack(), GrWhite());
+        if (g_pop != POP_DATEFORMAT) {
+            ui_draw_popup(L.format_x, L.date_y, SET_POP_W, UI_BTN_H,
+                          ui_date_format_label(g_draft.dateformat),
+                          0, g_focus == HIT_DATEFORMAT);
+        }
+        draw_check(L.sec_x, L.sec_y + 1, g_draft.seconds);
+        if (g_focus == HIT_SECONDS) {
+            draw_focus_ring(L.sec_x, L.sec_y + 1, SET_BOX, SET_BOX);
+        }
+        ui_text(L.sec_x + SET_BOX + 8, L.sec_y, "Show seconds", GrBlack(), GrWhite());
     }
     if (g_page == PAGE_KEYBOARD) {
         static const char *labels[] = {
@@ -1192,8 +1314,8 @@ draw_settings(UiWindow *w)
     ui_clip_pop();
     if (page_height() > L.vh) {
         ui_draw_vscroll(L.bar_x, L.vy, L.vh,
-                        g_hit == HIT_BAR && g_scroll_part == 3 ? g_scroll_pending : g_scroll[g_page], L.vh,
-                        page_height(), g_hit == HIT_BAR && g_over ? g_scroll_part : 0);
+                        g_hit == HIT_BAR && !g_selector_tracking && g_scroll_part == 3 ? g_scroll_pending : g_scroll[g_page], L.vh,
+                        page_height(), g_hit == HIT_BAR && !g_selector_tracking && g_over ? g_scroll_part : 0);
     }
     btn_rect(w, 0, &bx, &by);
     GrLine(L.cx, L.separator_y, L.cx + L.cw - 1, L.separator_y, GrBlack());
@@ -1218,7 +1340,9 @@ draw_settings(UiWindow *w)
 static void
 clock_from_draft(void)
 {
+    ui_datetime_set(g_draft.hour12, g_draft.dateformat);
     ui_clock_set_seconds(g_draft.seconds);
+    ui_mark_dirty();
 }
 
 static void
@@ -1227,7 +1351,9 @@ clock_from_saved(void)
     FinderPrefs live;
 
     prefs_get(&live);
+    ui_datetime_set(live.hour12, live.dateformat);
     ui_clock_set_seconds(live.seconds);
+    ui_mark_dirty();
 }
 
 static void
@@ -1286,15 +1412,18 @@ defaults_for_page(void)
     if (g_page == PAGE_GENERAL) {
         g_draft.color = defaults.color;
         g_draft.pattern = defaults.pattern;
-        g_draft.seconds = defaults.seconds;
         g_draft.livedrag = defaults.livedrag;
         g_draft.livescroll = defaults.livescroll;
         g_draft.menublink = defaults.menublink;
         g_draft.soundbg = defaults.soundbg;
         g_remember = 0;
-        clock_from_draft();
         drag_from_draft();
         scroll_from_draft();
+    } else if (g_page == PAGE_DATETIME) {
+        g_draft.hour12 = defaults.hour12;
+        g_draft.dateformat = defaults.dateformat;
+        g_draft.seconds = defaults.seconds;
+        clock_from_draft();
     } else if (g_page == PAGE_SCREEN) {
         g_draft.width = defaults.width;
         g_draft.height = defaults.height;
@@ -1337,6 +1466,8 @@ load_draft_from_live(void)
     }
     g_page = PAGE_GENERAL;
     memset(g_scroll, 0, sizeof(g_scroll));
+    g_page_scroll = 0;
+    g_selector_tracking = 0;
     g_scroll_part = 0;
     memset(&g_keyfield, 0, sizeof(g_keyfield));
     g_keytext[0] = '\0';
@@ -1387,6 +1518,8 @@ commit_draft(void)
     cur.wheel = next.wheel;
     cur.color = next.color;
     cur.pattern = next.pattern;
+    cur.hour12 = next.hour12;
+    cur.dateformat = next.dateformat;
     cur.seconds = next.seconds;
     cur.saver = next.saver;
     cur.savermin = next.savermin;
@@ -1502,7 +1635,13 @@ pop_choose(UiWindow *w, int row)
     g_blink_win = w;
     g_pop_hilite = row;
     ui_choice_blink(pop_blink_paint, NULL);
-    if (g_pop == POP_RES) {
+    if (g_pop == POP_TIMEFORMAT) {
+        g_draft.hour12 = row;
+        clock_from_draft();
+    } else if (g_pop == POP_DATEFORMAT) {
+        g_draft.dateformat = row;
+        clock_from_draft();
+    } else if (g_pop == POP_RES) {
         apply_size(row);
     } else if (g_pop == POP_BPP) {
         g_draft.bpp = finder_mode_depth_at(g_draft.width, g_draft.height, row);
@@ -1624,6 +1763,7 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
         if (g_focus == HIT_SAVERMIN) minutes_set(g_draft.savermin, 0);
         pop_close(w);
         g_page = idx;
+        page_reveal(w);
         g_focus = HIT_PAGES;
         g_hit = HIT_NONE;
         keyboard_preview(w);
@@ -1664,6 +1804,10 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
         ui_field_press(g_keytext, &g_keyfield, mx, my,
                        ui_field_text_x(L.gx + SET_IN), t,
                        shift);
+    }
+    if (hit == HIT_TIMEFORMAT || hit == HIT_DATEFORMAT) {
+        open_pop(w, hit == HIT_TIMEFORMAT ? POP_TIMEFORMAT : POP_DATEFORMAT);
+        return;
     }
     if (hit == HIT_RES) {
         open_pop(w, POP_RES);
@@ -1794,7 +1938,7 @@ on_release(UiWindow *w, int mx, int my)
     int idx, hit, which, row, on_btn;
 
     if (g_hit == HIT_BAR) {
-        if (g_scroll_part == 3) scroll_to(w, g_scroll_pending);
+        if (g_scroll_part == 3) scroll_active_to(w, g_scroll_pending);
         g_hit = HIT_NONE;
         g_scroll_part = g_over = 0;
         ui_mark_dirty();
@@ -1859,6 +2003,9 @@ focus_move(int dir)
     } else if (g_page == PAGE_KEYBOARD) {
         chain = k_keyboard;
         n = sizeof(k_keyboard) / sizeof(k_keyboard[0]);
+    } else if (g_page == PAGE_DATETIME) {
+        chain = k_datetime;
+        n = sizeof(k_datetime) / sizeof(k_datetime[0]);
     } else {
         chain = k_general;
         n = sizeof(k_general) / sizeof(k_general[0]);
@@ -1949,6 +2096,10 @@ focus_activate(UiWindow *w)
     }
     if (g_focus == HIT_CANCEL) {
         close_settings(w);
+        return;
+    }
+    if (g_focus == HIT_TIMEFORMAT || g_focus == HIT_DATEFORMAT) {
+        open_pop(w, g_focus == HIT_TIMEFORMAT ? POP_TIMEFORMAT : POP_DATEFORMAT);
         return;
     }
     if (g_focus == HIT_RES) {
@@ -2074,14 +2225,19 @@ settings_key(UiWindow *w, GrEvent *ev)
     if (k == GrKey_PageUp || k == GrKey_PageDown) {
         SetLay L;
         set_lay(w, &L);
-        scroll_to(w, g_scroll[g_page] + (k == GrKey_PageUp ? -1 : 1) * (L.vh - 16));
+        if (g_focus == HIT_PAGES) {
+            page_scroll_to(w, g_page_scroll + (k == GrKey_PageUp ? -1 : 1) * SET_PAGE_ROW * 3);
+        } else {
+            scroll_to(w, g_scroll[g_page] + (k == GrKey_PageUp ? -1 : 1) * (L.vh - 16));
+        }
         return;
     }
     if (settings_capture_key(w, ev)) {
         return;
     }
     if (g_focus == HIT_PAGES && (k == GrKey_Up || k == GrKey_Down)) {
-        g_page = (g_page + (k == GrKey_Up ? 3 : 1)) % 4;
+        g_page = (g_page + (k == GrKey_Up ? PAGE_COUNT - 1 : 1)) % PAGE_COUNT;
+        page_reveal(w);
         ui_mark_dirty();
         return;
     }
@@ -2171,7 +2327,9 @@ settings_wheel(UiWindow *w, int mx, int my, int dx, int dy)
         return 1;
     }
     set_lay(w, &L);
-    if (ui_in_rect(mx, my, L.gx, L.vy, L.gw + 8 + UI_SCROLL_W, L.vh)) {
+    if (ui_in_rect(mx, my, L.icon_x, L.icon_y, SET_ICON_W, L.icon_h)) {
+        page_scroll_to(w, g_page_scroll + dy * SET_PAGE_ROW);
+    } else if (ui_in_rect(mx, my, L.gx, L.vy, L.gw + 8 + UI_SCROLL_W, L.vh)) {
         scroll_to(w, g_scroll[g_page] + dy * 48);
     }
     return 1;

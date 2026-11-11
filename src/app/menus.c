@@ -6,6 +6,7 @@
 #include "platform/plat.h"
 #include "editor/editor.h"
 #include "picture/picture.h"
+#include "sound/mixer.h"
 
 static void
 add_item(UiMenu *m, const char *label, int shortcut, char letter,
@@ -246,6 +247,7 @@ menus_build_finder(void)
     add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
     add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
     add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
+    add_item(m, "Sound mixer", 0, 0, 0, CMD_MIXER);
     add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
@@ -319,6 +321,7 @@ menus_build_editor(void)
     add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
     add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
     add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
+    add_item(m, "Sound mixer", 0, 0, 0, CMD_MIXER);
     add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
@@ -368,6 +371,7 @@ menus_build_picture(void)
     add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
     add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
     add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
+    add_item(m, "Sound mixer", 0, 0, 0, CMD_MIXER);
     add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
@@ -416,6 +420,7 @@ menus_build_calc(void)
     add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
     add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
     add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
+    add_item(m, "Sound mixer", 0, 0, 0, CMD_MIXER);
     add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
     add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
@@ -630,6 +635,9 @@ menus_handle_command(int cmd)
         break;
     case CMD_CALC:
         app_calc();
+        break;
+    case CMD_MIXER:
+        mixer_show();
         break;
     case CMD_CD:
         app_cd_player();

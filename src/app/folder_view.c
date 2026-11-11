@@ -167,45 +167,7 @@ fmt_kind(const FolderItem *e, char *buf)
 static void
 fmt_date(const FolderItem *e, char *buf)
 {
-    unsigned long t = e->file->mtime;
-    /* MM/DD/YYYY from the UTC day of mtime. Unknown (0) stays "-". */
-    if (t == 0) {
-        strcpy(buf, "-");
-        return;
-    }
-    {
-        /* C89: break the UTC day count down without gmtime. */
-        unsigned long days = t / 86400ul;
-        unsigned long y = 1970, m = 1, d;
-        static const int mdays[12] = { 31,28,31,30,31,30,31,31,30,31,30,31 };
-        int leap, i, dim;
-        while (1) {
-            leap = ((y % 4) == 0 && ((y % 100) != 0 || (y % 400) == 0));
-            dim = 365 + leap;
-            if (days >= (unsigned long)dim) {
-                days -= (unsigned long)dim;
-                y++;
-            } else {
-                break;
-            }
-        }
-        for (i = 0; i < 12; i++) {
-            dim = mdays[i];
-            if (i == 1) {
-                leap = ((y % 4) == 0 && ((y % 100) != 0 || (y % 400) == 0));
-                dim += leap;
-            }
-            if (days >= (unsigned long)dim) {
-                days -= (unsigned long)dim;
-            } else {
-                m = (unsigned long)(i + 1);
-                break;
-            }
-        }
-        d = days + 1;
-        /* 10 PC6x8 glyphs (60px) plus the 4px pad fit UI_LIST_COL_DATE. */
-        sprintf(buf, "%02lu/%02lu/%04lu", m, d, y);
-    }
+    ui_format_timestamp(e->file->mtime, buf, 16, 0);
 }
 
 static const UiIcon *

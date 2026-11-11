@@ -42,6 +42,8 @@ typedef struct FinderPrefs {
     int dblclick_ms;
     int color;
     int pattern;
+    int hour12;    /* 0: 24-hour (default), 1: 12-hour with AM/PM. */
+    int dateformat; /* UI_DATE_FORMAT_N choices; default DD-MM-YYYY. */
     int seconds;
     int saver;    /* Off by default; black screen after savermin idle minutes. */
     int savermin; /* 1..60, default 15. */
@@ -53,6 +55,8 @@ typedef struct FinderPrefs {
     int blink;
     int menublink; /* Chosen menu row blinks: 0..3, default 3. */
     int soundbg;  /* 1 keeps a file playing when its window is not front. */
+    int mutemaster, mutepcm, mutemidi, mutecd; /* Default off; levels retained. */
+    int volmaster, volpcm, volmidi, volcd; /* 0..31, default full. */
     int wheel;    /* 1 scrolls the view under the pointer. Default 1. */
 } FinderPrefs;
 

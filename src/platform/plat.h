@@ -173,6 +173,15 @@ int  plat_local_now(int *year, int *mon, int *day,
 #define PLAT_AUDIO_NOCARD  1
 #define PLAT_AUDIO_NOMEM   2
 
+/* Mixer paths are Master, PCM, MIDI, CD, in that order.
+ * muted retains the supplied level: Linux scales to zero; DOS writes
+ * zero except CD, whose output switches are disconnected instead.
+ * set returns 1 written, 0 unavailable/skipped, -1 failed.
+ * scale changes unsigned 8-bit or signed 16-bit samples on Linux;
+ * DOS uses the card and leaves the samples alone. */
+int  plat_mixer_set(int path, int level, int muted);
+void plat_mixer_scale(void *pcm, int bytes, int bits, int midi);
+
 int  plat_audio_open(int rate, int channels, int bits, int frames,
                      int *got_frames);
 void plat_audio_close(void);

@@ -154,6 +154,7 @@ open_midi(FILE *fp, SndClip **out, const char **why)
     c->base.rate = MIDI_RATE;
     c->base.channels = 2;
     c->base.bits = 16;
+    c->base.midi = 1;
     c->base.direct_opl = !plat_opl_renders_pcm();
     *out = &c->base;
     return 0;

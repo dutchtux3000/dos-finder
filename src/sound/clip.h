@@ -34,6 +34,7 @@ struct SndClip {
     /* 1 when read() writes a synth and the player does not
      * open the PCM device. */
     int direct_opl;
+    int midi; /* Synthesized PCM uses the MIDI mixer path. */
 };
 
 typedef struct SndFormat {

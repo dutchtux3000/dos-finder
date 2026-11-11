@@ -19,6 +19,7 @@ int editor_front_is_doc(void) { return test_editor_front; }
 int picture_front_is(void) { return test_picture_front; }
 void picture_sync_palette(void) { }
 void app_cd_player(void) { }
+void mixer_show(void) { }
 void app_search(void) { }
 void app_search_locate(void) { }
 void ui_menu_close(void) { test_ui.menu_open = -1; }
@@ -119,9 +120,12 @@ check_menus(void)
     assert(strcmp(m->items[3].label, "Calculator") == 0);
     assert(m->items[4].command == CMD_CD);
     assert(strcmp(m->items[4].label, "CD-Player") == 0);
-    assert(m->items[5].command == CMD_SETTINGS);
-    assert(strcmp(m->items[5].label, "Settings") == 0);
-    assert(m->items[6].separator);
+    assert(m->items[5].command == CMD_MIXER);
+    assert(strcmp(m->items[5].label, "Sound mixer") == 0);
+    assert(m->items[5].shortcut == 0);
+    assert(m->items[6].command == CMD_SETTINGS);
+    assert(strcmp(m->items[6].label, "Settings") == 0);
+    assert(m->items[7].separator);
     found = 0;
     for (i = 0; i < test_ui.nmenus; i++) {
         m = &test_ui.menus[i];

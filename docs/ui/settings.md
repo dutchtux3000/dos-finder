@@ -8,9 +8,9 @@ Follow [UI-SPEC.md](../UI-SPEC.md) for the button, popup, field, checkbox, group
 
 `ui_window_create(UI_WK_DIALOG, "Settings", …)` at `UI_SETTINGS_W` × `UI_SETTINGS_H` (448×380), centered. If the top would sit above the menu bar, clamp it to `UI_MENUBAR_H`. `has_grow` and `has_zoom` stay 0. `min_w` and `min_h` are the same size. Close box only.
 
-The content is three fixed pieces and one scrolling pane.
+The fixed window contains two independently scrolling panes, a separator, and a footer.
 
-- A framed icon column on the left, `SET_COLUMN` (96) wide, from `SET_MARGIN` (8) under the title to the separator. Four equal cells: General, Screen, Mouse, Keyboard. Each cell is a 32×32 `icon_settings` image and a centered `PC6x8` name. The chosen cell inverts. The column is the first stop in every Tab chain.
+- A framed icon column on the left, `SET_COLUMN` (96) wide, from `SET_MARGIN` (8) under the title to the separator. Five 72 px rows: General, Screen, Mouse, Keyboard, Date and Time. The 84 px frame includes a standard 16 px scrollbar; icons and labels use the remaining width. Each row has a 32×32 settings icon and a centered `PC6x8` name. Date and Time wraps its label over two lines and uses its own calendar-and-clock icon (`gfx/icons/settings_datetime.png`). The chosen row inverts. Rows clip inside the list and cannot be clicked outside it. The column is the first stop in every Tab chain. The section list draws no focus ring; the selected row stays inverted and keyboard navigation still works. Wheel, scrollbar arrows/repeat, track paging, and thumb dragging scroll the list independently of the right pane. Thumb dragging follows **Show contents while scrolling**. Keyboard selection reveals the selected row.
 - A right pane. Groups start at `SET_MARGIN + SET_COLUMN`. The pane width leaves `UI_SCROLL_W` and 8 px for the scrollbar. The scrollbar is drawn only when that page is taller than the viewport. Clicks in an empty gutter do nothing.
 - A 1 px separator across the content, 8 px above the buttons.
 - Footer. **Defaults** (`SET_DEFAULT_W`, 80) is on the left at `SET_IN` (12). **OK**, **Cancel**, and **Apply** (`UI_BTN_W`) sit on the right, 12 px apart. OK is the default. The button row is `SET_IN + UI_DEFAULT_RING` above the content bottom, so the OK ring stays inside the frame.
@@ -19,7 +19,7 @@ The window opens on General with the ring on OK. Return or Space runs the focuse
 
 ## Pages
 
-Content heights, from the content origin, are General 384, Screen 200, Mouse 224, and Keyboard 260. Each page keeps its scroll until the window closes. Tab reveals the focused control. A control clipped by the footer cannot be clicked. Wheel, Page Up, Page Down, arrows, track paging, and the thumb scroll the pane. The thumb follows **Show contents while scrolling**.
+Content heights, from the content origin, are General 368, Screen 200, Mouse 244, Keyboard 260, and Date and Time 128. Each page keeps its scroll until the window closes. Tab reveals the focused control. A control clipped by the footer cannot be clicked. Wheel, Page Up, Page Down, arrows, track paging, and the thumb scroll the pane. The thumb follows **Show contents while scrolling**.
 
 Group titles and the checkbox, popup, and slider recipes are the shared ones. Pads inside a group are `SET_IN` (12).
 
@@ -27,13 +27,14 @@ Group titles and the checkbox, popup, and slider recipes are the shared ones. Pa
 
 | Group | Top | Height | Rows |
 | --- | --- | --- | --- |
-| Desktop | 16 | 192 | Color, Pattern, preview, Show seconds, Remember open windows |
-| Performance | 224 | 96 | Show window while dragging, Show contents while scrolling, Continue playing out of focus. Rows are 24 px apart |
-| Menu blinking | 336 | 48 | Off … 3, default 3 |
+| Desktop | 16 | 176 | Color, Pattern, preview, Remember open windows |
+| Menu blinking | 208 | 48 | Off … 3, default 3 |
+| Performance | 272 | 96 | Show window while dragging, Show contents while scrolling, Continue playing out of focus. Rows are 24 px apart |
 
 Color swatches are 16×16 (`SET_SW`) in two rows of eight, gap 3. Pattern swatches are 28×16 (`SET_PW` × `SET_PH`) in two rows of five, gap 4. The preview is a 64×64 square of the draft color and pattern with a 7 px white menu-bar strip and a black line under it. Swatch focus is one black box, 3 px outside the swatch.
 
-Show seconds and the three Performance boxes take effect while the draft is open, so the clock and this window can be tried immediately. **Continue playing out of focus** stays in the draft until OK or Apply. Cancel, Esc, and the close box put the saved clock, drag, and scroll values back.
+Time format, Date format, Show seconds, and the window drag/scroll boxes take effect while the draft is open, so the clock and this window can be tried immediately. **Continue playing out of focus** stays in the draft until OK or Apply. Cancel, Esc, and the close box put the saved clock, drag, and scroll values back.
+
 
 ### Screen
 
@@ -61,22 +62,28 @@ The test field uses the draft delay, rate, and blink. Other controls keep the sa
 
 Menu blinking is the General slider. It is not this blink rate. The same count blinks a chosen row in every popup list.
 
+### Date and Time
+
+Time format offers **24-hour** (default) and **12-hour (AM/PM)**. Date format offers **DD-MM-YYYY** (default), **DD/MM/YYYY**, **MM/DD/YYYY**, **YYYY-MM-DD**, **DD.MM.YYYY**, and **YYYY/MM/DD**. The popups are at 36 and 68 px in the Date and Time group (top 16, height 112) on its own page below Keyboard. Show seconds sits below them at 100 px. Both preview immediately in the menu clock, folder lists, Search, and open Info windows; Cancel restores the saved formats. File timestamps use local time consistently, and unknown dates show `-`. Show seconds controls only the menu clock.
+
+
 ## Keys
 
 One chain per page. It wraps. On a button, popup, or checkbox, Right and Down move next and Left and Up move back. On a slider, Left and Right change the value. On a color or pattern row, Left and Right change the swatch and Up and Down leave the row. A click focuses that control, except the double-click square. An open popup keeps every key. Esc closes the popup first, then discards the draft.
 
 | Page | Order |
 | --- | --- |
-| General | icon column, Color, Pattern, Show seconds, Remember open windows, Show window while dragging, Show contents while scrolling, Continue playing out of focus, Menu blinking, Defaults, OK, Cancel, Apply |
+| General | icon column, Color, Pattern, Remember open windows, Menu blinking, Show window while dragging, Show contents while scrolling, Continue playing out of focus, Defaults, OK, Cancel, Apply |
 | Screen | icon column, Resolution, Colors, Screensaver, minutes, Defaults, OK, Cancel, Apply |
 | Mouse | icon column, Speed, Double-click, Scroll with the mouse wheel, Defaults, OK, Cancel, Apply |
 | Keyboard | icon column, Delay, Rate, Blink, test field, Defaults, OK, Cancel, Apply |
+| Date and Time | icon column, Time format, Date format, Show seconds, Defaults, OK, Cancel, Apply |
 
-With the icon column focused, Up and Down change the page and close an open popup.
+With the icon column focused, Up and Down cycle through all five pages and reveal the chosen row. Page Up and Page Down scroll the section list without changing the selected page; elsewhere they scroll the right pane. An open popup consumes keys until dismissed.
 
 ## Commit
 
-**Defaults** loads factory values for the visible page only. General live settings preview immediately. Scroll with the mouse wheel does too, and Mouse Defaults turns it back on immediately. Screen size, keyboard timing, and the screensaver stay in the draft until OK or Apply. Cancel still restores the saved values.
+**Defaults** loads factory values for the visible page only. General and Date and Time live settings preview immediately. Date and Time Defaults resets only the two formats and Show seconds; General Defaults leaves them alone. Scroll with the mouse wheel does too, and Mouse Defaults turns it back on immediately. Screen size, keyboard timing, and the screensaver stay in the draft until OK or Apply. Cancel still restores the saved values.
 
 OK and Apply write `FINDER.INI` and apply. Cancel, the close box, and Esc discard the draft. A failed mode still saves mouse and desktop and leaves the window open.
 
@@ -87,6 +94,8 @@ OK and Apply write `FINDER.INI` and apply. Cancel, the close box, and Esc discar
 | Double-click | `dblclick` | milliseconds |
 | Scroll with the mouse wheel | `wheel` | 0 or 1, default 1. Applied immediately |
 | Color, pattern | `color`, `pattern` | 0–15 and 0–9. Out of range pattern becomes 0 |
+| Time format | `hour12` | 0 = 24-hour (default), 1 = 12-hour with AM/PM |
+| Date format | `dateformat` | 0–5 in the order above; missing/invalid values use 0 |
 | Show seconds | `seconds` | 0 or 1 |
 | Show window while dragging | `livedrag` | 0 or 1, default 0 |
 | Show contents while scrolling | `livescroll` | 0 or 1, default 1 |

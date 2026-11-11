@@ -1,6 +1,8 @@
 #ifndef FINDER_UI_H
 #define FINDER_UI_H
 
+#include "ui/datetime.h"
+
 #include <mgrx.h>
 #include "app/types.h"
 #include "ui/ui_metrics.h"

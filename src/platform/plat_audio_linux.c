@@ -6,6 +6,23 @@
 #include <alsa/asoundlib.h>
 #include "platform/plat.h"
 #include "sound/oplwrap.h"
+#include "sound/volume.h"
+
+static int g_volume[4] = { 31, 31, 31, 31 };
+
+int
+plat_mixer_set(int path, int level, int muted)
+{
+    if (path < 0 || path > 3) return -1;
+    g_volume[path] = muted ? 0 : snd_volume_clamp(level);
+    return 1;
+}
+
+void
+plat_mixer_scale(void *pcm, int bytes, int bits, int midi)
+{
+    snd_volume_scale(pcm, bytes, bits, g_volume[0], g_volume[midi ? 2 : 1]);
+}
 
 static snd_pcm_t *g_pcm;
 static int g_open;

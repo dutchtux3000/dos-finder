@@ -4,8 +4,8 @@
 #include "ui/finderui.h"
 #include "platform/plat.h"
 
-/* Time is the default ("HH:MM", or "HH:MM:SS" when seconds are on).
- * A click switches to the date ("DD-MM-YYYY"); the next click switches
+/* Time is the default, using the selected 12/24-hour format.
+ * A click switches to the selected date format; the next click switches
  * back. The slot is only as wide as the text on screen. g_clock_left is
  * the previous slot's left edge so a shorter string still erases the
  * digits it replaced, without a full frame. -1 means nothing painted yet. */
@@ -219,11 +219,9 @@ clock_format(char *buf, int n)
     }
     (void)hund;
     if (g_clock_date) {
-        sprintf(buf, "%02d-%02d-%04d", day, mon, year);
-    } else if (g_clock_seconds) {
-        sprintf(buf, "%02d:%02d:%02d", hour, min, sec);
+        ui_format_date(buf, n, year, mon, day);
     } else {
-        sprintf(buf, "%02d:%02d", hour, min);
+        ui_format_time(buf, n, hour, min, sec, g_clock_seconds);
     }
     return 1;
 }

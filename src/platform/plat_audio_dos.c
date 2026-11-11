@@ -8,6 +8,7 @@
 #include <string.h>
 #include <sys/movedata.h>
 #include "platform/plat.h"
+#include "platform/plat_mixer_sb16.h"
 
 static int g_open;
 static int g_running;
@@ -165,6 +166,27 @@ parse_field(const char *env, char key, int hex, int *out)
         return 0;
     }
     return 0;
+}
+
+int
+plat_mixer_set(int path, int level, int muted)
+{
+    int base;
+
+    if (path < 0 || path > 3) return -1;
+    base = 0;
+    if (!parse_field(getenv("BLASTER"), 'A', 1, &base)
+        || base < 0x200 || base > 0xFFF0) return 0;
+    return plat_sb16_mixer_set((unsigned)base, path, level, muted, io_inb, io_outb);
+}
+
+void
+plat_mixer_scale(void *pcm, int bytes, int bits, int midi)
+{
+    (void)pcm;
+    (void)bytes;
+    (void)bits;
+    (void)midi;
 }
 
 static int

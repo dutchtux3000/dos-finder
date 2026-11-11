@@ -258,95 +258,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Finder file is non-empty and starts with `#`, and
       that each window above maps to one file.
 
-- [ ] **Sound volume mixer.** One window sets the
-      loudness of the master output, PCM, MIDI, and
-      the CD player. The sound window and the CD
-      window do not grow a slider. Those items stay
-      as they are.
-
-      DF menu, on the Finder, editor, picture, and
-      calculator bars: **Mixer**, under CD-Player, no
-      shortcut. The gallery and the installer do not
-      get the row. `CMD_MIXER` sits just before
-      `CMD_WINDOW_BASE`. Choosing it opens one
-      modeless `UI_WK_DIALOG` titled "Mixer", 320 px
-      wide, close box, no grow and no zoom, centered.
-      Choosing it again raises that window. Remember
-      open windows does not save it. Esc and the close
-      box close it and leave the levels where they
-      are. The installer and the gallery do not link
-      the window.
-
-      Four sliders, top to bottom: Master, PCM, MIDI,
-      and CD. The label is PC8x8 at the left. The
-      thumb is the sound window's position thumb,
-      snapped to 32 steps, 0 through 31. Quiet is the
-      left end. Full is the right end. Full is as loud
-      as playback is today. Zero is silent on that
-      path. Up and Down move between the sliders.
-      Left and Right change the one with the ring.
-      Home is 0 and End is 31. The level is written
-      as the thumb moves. There is no OK button.
-
-      Store them in `FINDER.INI` as `volmaster`,
-      `volpcm`, `volmidi`, and `volcd`. A missing
-      file, and a missing key, stay at 31.
-      `prefs_sanitize` clamps each one to 0..31. The
-      thumb writes the card or the samples at once.
-      Releasing the thumb saves the four keys. A
-      failed save uses the existing "Cannot save
-      Finder settings." alert once, not on every
-      step. Startup writes the saved levels after
-      `plat_init`, before the first play, even when
-      the window is closed.
-
-      On DOS the card is the Sound Blaster 16 mixer.
-      The port is `A` from `BLASTER`, the same base
-      `plat_audio_open` uses. The mixer index is
-      base+4 and the data port is base+5. Write the
-      level in bits 7..3 (`level << 3`) to both
-      channels. Master is 0x30 and 0x31. PCM (voice)
-      is 0x32 and 0x33. MIDI is 0x34 and 0x35. CD is
-      0x36 and 0x37. Level 31 is `0xF8` and level 0
-      is `0x00`. Do not write register 0x00. That
-      resets the mixer. IRQ and DMA are not required
-      for this write. A missing `BLASTER`, or no `A`
-      field, skips the write and does not alert at
-      boot. The sliders still move. The CD slider is
-      the card's CD input, which is where the drive's
-      audio cable arrives. Do not also set the MSCDEX
-      channel volume. That would quiet the disc
-      twice. PCM does not scale the samples in
-      software on DOS. MIDI does not scale the OPL3
-      registers. The card does both.
-
-      On Linux there is no mixer chip. Scale the
-      samples Finder writes. PCM multiplies WAV and
-      MP3 frames. MIDI multiplies the OPL3 frames
-      before they are written. Master multiplies both
-      of those. Level 31 leaves a sample as it is.
-      Level 0 writes silence. The CD slider is stored
-      and drawn, and it does not open a sound device,
-      the same way the CD window plays nothing on
-      Linux. Do not open the ALSA mixer, and do not
-      change another program's volume.
-
-      A playing file and a playing disc keep going
-      while a slider moves. Master on DOS changes the
-      card output, so PCM, MIDI, and CD all follow
-      it. Master on Linux changes PCM and MIDI only.
-      The PCM slider does not change MIDI. The MIDI
-      slider does not change a WAV or an MP3.
-
-      Log the four levels once at startup, and log a
-      slider when its thumb is released: the name,
-      the level, and a failed port write. Do not log
-      each step of a drag, and do not log samples.
-      `make test-audio` checks the scale and the
-      register byte without a card: 31 copies a
-      sample, 0 writes silence, and the register byte
-      for 31 is `0xF8`. `make test-settings` checks
-      the default, a missing key, and the clamp.
 
 ## Release
 
@@ -507,6 +418,115 @@ Open items are listed first. Done items are under the Done heading, in the same 
       and pulldowns must still clip correctly.
 
 ## Features (from the v1 follow-up list)
+
+- [x] **Sound volume mixer.** One window sets the
+      loudness of the master output, PCM, MIDI, and
+      the CD player. The sound window and the CD
+      window do not grow a slider. Those items stay
+      as they are.
+
+      DF menu, on the Finder, editor, picture, and
+      calculator bars: **Sound mixer**, under CD-Player, no
+      shortcut. The gallery and the installer do not
+      get the row. `CMD_MIXER` sits just before
+      `CMD_WINDOW_BASE`. Choosing it opens one
+      modeless `UI_WK_DIALOG` titled "Sound mixer", 240 px
+      wide, close box, no grow and no zoom, centered.
+      Choosing it again raises that window. Remember
+      open windows does not save it. Esc and the close
+      box close it and leave the levels where they
+      are. The installer and the gallery do not link
+      the window.
+
+      Four vertical sliders, left to right: Master, PCM,
+      MIDI, and CD. Each channel label is PC8x8 underneath
+      its slider. Vertical lines separate each adjacent
+      pair of channels. The thumb is the sound window's position thumb
+      rotated to 16 by 11 px, snapped to 32 steps, 0 through
+      31. Quiet is the bottom end. Full is the top end.
+      Full is as loud as playback is today. Zero is the
+      minimum hardware gain on DOS and silence on Linux. Left and Right move between channels.
+      Up and Down raise and lower the one with the ring.
+      Home is 0 and End is 31. The level is written as the
+      thumb moves. There is no OK button.
+
+      Store them in `FINDER.INI` as `volmaster`,
+      `volpcm`, `volmidi`, and `volcd`. A missing
+      file, and a missing key, stay at 31.
+      `prefs_sanitize` clamps each one to 0..31. The
+      thumb writes the card or the samples at once.
+      Releasing the thumb saves the four keys. A
+      failed save uses the existing "Cannot save
+      Finder settings." alert once, not on every
+      step. Startup writes the saved levels after
+      `plat_init`, before the first play, even when
+      the window is closed.
+
+      On DOS the card is the Sound Blaster 16 mixer.
+      The port is `A` from `BLASTER`, the same base
+      `plat_audio_open` uses. The mixer index is
+      base+4 and the data port is base+5. Write the
+      level in bits 7..3 (`level << 3`) to both
+      channels. Master is 0x30 and 0x31. PCM (voice)
+      is 0x32 and 0x33. MIDI is 0x34 and 0x35. CD is
+      0x36 and 0x37. Level 31 is `0xF8` and level 0
+      is `0x00`. Do not write register 0x00. That
+      resets the mixer. IRQ and DMA are not required
+      for this write. A missing `BLASTER`, or no `A`
+      field, skips the write and does not alert at
+      boot. The sliders still move. The CD slider is
+      the card's CD input, which is where the drive's
+      audio cable arrives. Do not also set the MSCDEX
+      channel volume. That would quiet the disc
+      twice. PCM does not scale the samples in
+      software on DOS. MIDI does not scale the OPL3
+      registers. The card does both.
+
+      On Linux there is no mixer chip. Scale the
+      samples Finder writes. PCM multiplies WAV and
+      MP3 frames. MIDI multiplies the OPL3 frames
+      before they are written. Master multiplies both
+      of those. Level 31 leaves a sample as it is.
+      Level 0 writes silence. The CD slider is stored
+      and drawn, and it does not open a sound device,
+      the same way the CD window plays nothing on
+      Linux. Do not open the ALSA mixer, and do not
+      change another program's volume.
+
+      A playing file and a playing disc keep going
+      while a slider moves. Master on DOS changes the
+      card output, so PCM, MIDI, and CD all follow
+      it. Master on Linux changes PCM and MIDI only.
+      The PCM slider does not change MIDI. The MIDI
+      slider does not change a WAV or an MP3.
+
+      Log the four levels once at startup, and log a
+      slider when its thumb is released: the name,
+      the level, and a failed port write. Do not log
+      each step of a drag, and do not log samples.
+      `make test-audio` checks the scale and the
+      register byte without a card: 31 copies a
+      sample, 0 writes silence, and the register byte
+      for 31 is `0xF8`. `make test-settings` checks
+      the default, a missing key, and the clamp.
+
+      Implemented with headless `make test-mixer` checks for
+      singleton/close behavior, keyboard and drag updates,
+      save-on-release and failure alerts, and Linux PCM/MIDI
+      separation. Linux/DOS Finder and installer builds pass.
+      The DOS gallery also links the shared platform memory
+      helper required by its existing memory query.
+      Renamed to Sound mixer, with vertical sliders, labels
+      underneath, and dividers between all channels in a
+      compact 240 px wide window. Added per-channel Mute
+      checkboxes that retain slider levels, with mouse and
+      Tab/Space/Return control. Saved `mutemaster`, `mutepcm`,
+      `mutemidi`, and `mutecd` default off. Linux writes silent
+      samples; DOS writes zero for Master/PCM/MIDI and toggles
+      only the CD output bits in 0x3C for CD mute. Headless
+      register tests verify both channels, CD bit preservation,
+      restoring volume, and failed readback. Settings tests cover
+      mute defaults, normalization, and INI round trips.
 
 - [x] **Search for files from the DF menu.** Put **Search**
       above Calculator, on
@@ -1823,6 +1843,57 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ### Settings window
 
+- [x] **Date and Time section and scrolling section list.** Move Time
+      format, Date format, and Show seconds from General into a fifth
+      Settings section, Date and Time, below Keyboard. Keep the window
+      at 448×380. Give the section list its own standard scrollbar,
+      fixed-height clipped icon rows, wheel scrolling, arrow repeat,
+      track paging, and live/deferred thumb dragging. Keyboard Up/Down
+      selects and reveals all five sections; Page Up/Down scrolls the
+      list while it has focus. Preserve independent page scroll offsets,
+      draft values, previews, and save/Cancel behavior. Defaults resets
+      only the selected section; General leaves date/time choices alone.
+      Checked with `make test-settings`, `make linux`, and `make dos`.
+      Headless checks cover the unchanged geometry, section hit targets,
+      keyboard navigation, both thumb policies, scrollbar repeat/paging,
+      independent scrolling, Defaults isolation, and format persistence.
+      Completed follow-ups: add an original EGA calendar-and-clock
+      section icon (`gfx/icons/settings_datetime.png`), replacing the
+      General icon reuse, and remove the section list focus ring.
+      Keep the selected row inverted, keyboard navigation active, and
+      other controls’ focus rings intact. Linux/DOS builds and settings
+      tests pass.
+
+- [x] **Separate Date and Time settings group.** On Settings → General,
+      place Time format and Date format in their own framed **Date and
+      Time** group above Performance, separate from Desktop. Move **Show seconds** from
+      Desktop into that group too. Keep the existing live previews,
+      save/Cancel behavior, and keyboard focus order aligned with the
+      new layout. This is the layout follow-up to the completed date
+      and time format settings. Checked with `make test-settings`,
+      `make linux`, and `make dos`; geometry and Tab checks cover
+      group spacing, control hit targets, and the new focus order.
+
+- [x] **Date and time format settings.** Settings → Date and Time
+      offers 24-hour time (default) or 12-hour time with AM/PM, and
+      DD-MM-YYYY (default), DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD,
+      DD.MM.YYYY, and YYYY/MM/DD dates. Save `hour12` and `dateformat`
+      in FINDER.INI. Preview immediately in the menu clock, folder
+      lists, Search, and open Get Info windows; Cancel, Esc, and the
+      close box restore saved formats. OK and Apply save them, and
+      Date and Time Defaults restores the defaults. File dates use local
+      time consistently; unknown timestamps stay `-`. Info keeps raw
+      timestamps so format changes need no new disk queries. Keep
+      Show seconds for the menu clock. All date choices fit the
+      existing list columns, and both popups support mouse and Tab.
+      Checked with `make test-settings`, `make test-menu`,
+      `make test-ui-handlers`, `make test-app`, `make linux`, and
+      `make dos`. Settings tests cover defaults/missing keys, invalid
+      values, INI round trips, every format, midnight/noon, local dates,
+      popup geometry/focus, Apply, Defaults, and Cancel rollback.
+      Completed layout follow-up: both format controls and Show seconds
+      now share the Date and Time section below Keyboard.
+
 - [x] **Resolution and color-depth pulldowns.** Replace the Screen
       radio rows in Finder Settings with pulldowns like the folder
       control in the Open and Save dialogs. One pulldown lists the
@@ -2083,6 +2154,10 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Esc drop the draft. The next chosen menu item
       uses the saved count. The window remains 448×380;
       compact group spacing fits the slider above the footer.
+      Completed layout follow-up: Menu blinking sits directly below
+      Desktop, followed by Date and Time and Performance. Tab order
+      follows that layout. Checked with `make test-settings`,
+      `make linux`, and `make dos`.
 
 ### Editor
 
