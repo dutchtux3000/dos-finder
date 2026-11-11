@@ -63,6 +63,33 @@ if [ -f "$GREV" ]; then
     fi
 fi
 
+# Preserve modified Tab before X lookup's byte path aliases Ctrl+Tab
+# to Ctrl+I. Both legacy and UTF-8 lookup use the same keysym check.
+if [ -f "$GREV" ]; then
+    python3 - "$GREV" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+marker = '/* finder-window-tab: keep Ctrl+Tab distinct from Ctrl+I. */'
+if marker not in text:
+    guard = '''    /* finder-window-tab: keep Ctrl+Tab distinct from Ctrl+I. */
+    if ((keysym == XK_Tab || keysym == XK_ISO_Left_Tab) &&
+        (state & (ControlMask | Mod1Mask)) != 0) {
+        *p1 = (state & ControlMask) ? GrKey_Control_Tab : GrKey_Alt_Tab;
+        *p2 = 1;
+        return 1;
+    }
+'''
+    anchors = ['    if ((count == 1) && ((state & Mod1Mask) == 0)) {',
+               '    if (((status == XLookupChars) || (status == XLookupBoth))']
+    for anchor in anchors:
+        if text.count(anchor) != 1:
+            sys.exit('patch-mgrx: modified Tab lookup anchor did not match')
+        text = text.replace(anchor, guard + anchor, 1)
+    open(path, 'w').write(text)
+PY
+fi
+
 # XLookupString turns Ctrl+2 into NUL and Ctrl+3 into ESC, and the
 # control table has no XK_0..XK_4, so those chords never arrive as
 # digits. Pass XK_0..XK_4 through as '0'..'4'. kbstat still has CTRL.

@@ -30,7 +30,16 @@ does not undo files it has already processed.
 ## Windows and tools
 Drag a title bar to move a window. Its grow box changes the size, and its
 zoom box maximizes or restores it. The **Window** menu raises an open
-window by its title. Selecting the desktop leaves those windows open.
+window by its title. **Alt+Tab** or **Ctrl+Tab** cycles through open windows;
+add **Shift** to cycle backward. From the desktop, either shortcut focuses
+an open window. Click the desktop background to return to it. Switching
+closes open menus and popup lists. It is unavailable during a modal dialog,
+a file picker, a progress operation, or a mouse drag. On Linux, the desktop
+may reserve Alt+Tab; use Ctrl+Tab in Finder instead.
+
+Plain Tab keeps its usual action in the focused window, such as moving
+between controls or inserting spaces in the editor. Selecting the desktop
+leaves those windows open.
 
 The DF menu opens [Search](search.md), [Calculator](calc.md), the
 [CD player](cd.md), [Sound mixer](mixer.md), and [Settings](settings.md).

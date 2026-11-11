@@ -114,8 +114,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 - [ ] **Type-to-select** in folder windows and on the desktop.
 
-- [ ] **Tab among windows.**
-
 - [ ] **Run EXE / COM / BAT** from Open / double-click, with a Confirm
       before spawn.
 
@@ -340,6 +338,20 @@ Open items are listed first. Done items are under the Done heading, in the same 
       and pulldowns must still clip correctly.
 
 ## Features (from the v1 follow-up list)
+
+- [x] **Tab among windows.** Alt+Tab and Ctrl+Tab cycle through
+      open windows in stable slot order; Shift reverses the cycle.
+      Closed slots are skipped. From the desktop the shortcuts focus
+      an open window; click the desktop background to return there.
+      Switching closes menus and popup lists, and stays disabled
+      during modal dialogs, pickers, progress, and mouse tracking.
+      Plain Tab and Ctrl+I keep their existing behavior. The MGRX
+      X11 patch distinguishes Ctrl+Tab from Ctrl+I in both legacy
+      and UTF-8 input, including Shift. Linux users can use Ctrl+Tab
+      when the host desktop reserves Alt+Tab. Updated Desktop and
+      Folders help and the design contract. Checked with
+      `make test-ui-handlers test-help test-help-ui test-menu`,
+      `make linux`, and `make dos` (including both installers).
 
 - [x] **Markdown help for every window.** One short text
       topic for each application window, plus Open, Save,

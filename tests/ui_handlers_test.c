@@ -131,6 +131,110 @@ static void test_generic_windows(void)
     ui_progress_end();
 }
 
+static void test_window_switching(void)
+{
+    UiState *ui;
+    GrEvent ev;
+    int before;
+
+    ui = ui_get();
+    memset(ui, 0, sizeof(*ui));
+    ui->active_win = ui->menu_open = ui->overlay_win = -1;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_Control_Tab;
+    ev.kbstat = GRKBS_CTRL;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == -1); /* No windows. */
+    ui->windows[0].in_use = 1;
+    ui->windows[0].capture_key = capture;
+    ui->windows[0].event_content = content;
+    consume_capture = consume_content = 1;
+    before = captures;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 0 && captures == before);
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 0); /* One window. */
+    ui->windows[2].in_use = ui->windows[5].in_use = 1;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 2);
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 5);
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 0); /* Stable cycle despite raising. */
+    ev.p1 = GrKey_Alt_Tab;
+    ev.kbstat = GRKBS_ALT | GRKBS_SHIFT;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 5);
+    ev.p1 = GrKey_Control_Tab;
+    ev.kbstat = GRKBS_CTRL | GRKBS_SHIFT;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 2);
+    ui->windows[2].in_use = 0;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 0); /* Closed slots are skipped. */
+    ev.p1 = GrKey_BackTab;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 5);
+    ev.p1 = GrKey_Alt_Tab;
+    ev.kbstat = GRKBS_ALT;
+    ui->active_win = -1;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 0); /* Desktop enters the cycle. */
+    ui->menu_open = 0;
+    ui->windows[0].pop_open = 1;
+    ui->windows[0].pop_dismiss = pop_gone;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 5 && ui->menu_open == -1);
+    assert(!ui->windows[0].pop_open);
+    ui->dialog_open = 1;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 5);
+    ui->dialog_open = 0;
+    ui->modal.open = 1;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 5);
+    ev.time += 1000;
+    ui_dispatch_overlay(&ev);
+    assert(ui->active_win == 5); /* Overlay retains modal ownership. */
+    ui->modal.open = 0;
+    ui->progress_open = 1;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 5);
+    ui->progress_open = 0;
+    ui->tracking = UI_TRACK_DRAG_ICON;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 5);
+    ui->tracking = UI_TRACK_NONE;
+    ui->active_win = 0;
+    ev.p1 = GrKey_Tab;
+    ev.kbstat = 0;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 0 && captures == before + 1);
+    ev.kbstat = GRKBS_CTRL; /* Ctrl+I must not become task switching. */
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 0 && captures == before + 2);
+    consume_capture = consume_content = 0;
+}
+
 int
 main(void)
 {
@@ -262,6 +366,7 @@ main(void)
     ui->tracking = UI_TRACK_MARQUEE;
     handle_mouse_up(30, 40);
     assert(ui->tracking == UI_TRACK_NONE);
+    test_window_switching();
     test_generic_windows();
     puts("UI handler routing and generic window/modal/progress tests passed");
     return 0;

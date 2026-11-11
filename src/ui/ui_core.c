@@ -1179,6 +1179,41 @@ ui_filter_event(GrEvent *ev)
     return g_ui.handlers.event_filter ? g_ui.handlers.event_filter(ev) : 0;
 }
 
+/* Slot order stays stable when raising a window changes its z-order. */
+static int
+switch_window(GrEvent *ev)
+{
+    int i, idx, step;
+    long k;
+
+    k = ev->p1;
+    if (k != GrKey_Control_Tab && k != GrKey_Alt_Tab
+        && !((k == GrKey_BackTab || k == GrKey_Tab)
+             && (ev->kbstat & GRKBS_ALT))
+        && !(k == GrKey_BackTab && (ev->kbstat & GRKBS_CTRL))) {
+        return 0;
+    }
+    if (g_ui.dialog_open || g_ui.modal.open || g_ui.progress_open
+        || g_ui.tracking != UI_TRACK_NONE) {
+        return 1;
+    }
+    step = (ev->kbstat & GRKBS_SHIFT) || k == GrKey_BackTab ? -1 : 1;
+    idx = g_ui.active_win;
+    if (idx < 0 || idx >= UI_MAX_WINDOWS) {
+        idx = step > 0 ? UI_MAX_WINDOWS - 1 : 0;
+    }
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        idx = (idx + step + UI_MAX_WINDOWS) % UI_MAX_WINDOWS;
+        if (g_ui.windows[idx].in_use) {
+            ui_dismiss_popups();
+            ui_menu_close();
+            ui_window_raise(idx);
+            break;
+        }
+    }
+    return 1;
+}
+
 void
 ui_dispatch(GrEvent *ev)
 {
@@ -1203,6 +1238,9 @@ ui_dispatch(GrEvent *ev)
         }
         ui_keyboard_activity();
         g_ui.kb_ctrl = (ev->kbstat & GRKBS_CTRL) ? 1 : 0;
+        if (switch_window(ev)) {
+            return;
+        }
         if (g_ui.dialog_open) {
             ui_dialog_handle_key(ev);
             return;

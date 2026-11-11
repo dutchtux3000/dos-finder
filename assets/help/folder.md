@@ -52,6 +52,9 @@ An audio CD folder lists tracks instead of ordinary files. Open a track
 in the [CD player](cd.md). Tracks cannot be copied, renamed, or deleted
 as if they were files. A data CD shows its ordinary files instead.
 
+Use **Alt+Tab** or **Ctrl+Tab** to switch among open windows; add **Shift**
+to go backward. See [Desktop](desktop.md) for window switching details.
+
 Close a folder with its close box or **Ctrl+W**. This closes the window,
 not the directory or the files it contains. Return to the [desktop](desktop.md)
 by clicking its background.

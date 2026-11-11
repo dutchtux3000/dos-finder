@@ -127,7 +127,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 25. **List view in v1.** Each folder window has its own view mode (icon or list), default **icon** so `Desktop.png` / `Files Window.png` still match. View menu: by Icon (checked in icon mode), by Name, by Size, by Kind, by Date — the last four switch to list view and set the sort column. See § List view. **User decision 2026-08-28.**
 
-26. **Keyboard icon walking in v1.** Arrow keys move the selection among desktop or frontmost-folder icons (classic Mac: arrows move selection unless Shift extends). Enter / Ctrl+O opens. Esc clears selection. Type-to-select **skipped**. Tab-between-windows **skipped**. Editor keeps its own keys when a document is frontmost. See § Keyboard icon walking. **User decision 2026-08-28.**
+26. **Keyboard icon walking in v1.** Arrow keys move the selection among desktop or frontmost-folder icons (classic Mac: arrows move selection unless Shift extends). Enter / Ctrl+O opens. Esc clears selection. Type-to-select **skipped**. Alt+Tab and Ctrl+Tab cycle among open windows (Shift reverses). Editor keeps its own keys when a document is frontmost. See § Keyboard icon walking. **User decision 2026-08-28.**
 
 27. **Product name locked.** **DOS Finder** / `FINDER.EXE` / `bin/finder-linux`. About credits remain **TBD**. **User decision 2026-08-28** (confirms KD1).
 
@@ -1088,7 +1088,7 @@ Clicking the desktop (not an icon) focuses the desktop (`active_win = -1`) witho
 | Ctrl+X | Cut the selected files and folders. The next Paste moves them, then the cut is spent. |
 | Ctrl+C | Copy the selected files and folders. Paste can repeat. |
 | Ctrl+V | Paste into this folder, or into the Desktop folder when the desktop is front. |
-| Tab | **Skipped in v1** (no cycle among windows). |
+| Alt+Tab or Ctrl+Tab | Cycle through open windows in stable window-slot order, wrapping and skipping closed slots. Shift reverses. From desktop focus, forward starts at the first occupied slot and backward at the last. The desktop is not a cycle entry; click its background to focus it. Menus and popup lists close on switching. Modal dialogs, pickers, progress, and mouse tracking prevent switching. Plain Tab keeps its content action. Linux may reserve Alt+Tab for the host desktop; Ctrl+Tab remains available. |
 | Type-to-select | **Skipped in v1** (no prefix match). |
 
 Empty folder / empty desktop: arrows no-op (beep optional, prefer silent). If nothing is selected, the first arrow selects the first item in walk order (desktop: first volume or first `DESKTOP` item; folder: first in grid/sort).
@@ -2194,4 +2194,4 @@ Incremental, independently reviewable PRs mapped onto Steps 1–4. No PR dumps t
 - **Depends on:** PR14
 - **Description:** Typing, clipboard, always-CRLF save. About box with real DPMI/host stats, no Apple marks; credits TBD. Step 4 acceptance. Tag `v1`.
 
-**Suggested follow-ups (not v1):** Chicago-like original `.fnt`; real Trash directory; ancestor path popup; Yes-to-all overwrite; type-to-select; Tab among windows; run EXE with Confirm. Optional VESA 800×600 / 1024×768, live desktop (KD 29), XOR-outline window drag, and I-beam / custom cursors are implemented post-v1.
+**Suggested follow-ups (not v1):** Chicago-like original `.fnt`; real Trash directory; ancestor path popup; Yes-to-all overwrite; type-to-select; run EXE with Confirm. Optional VESA 800×600 / 1024×768, live desktop (KD 29), XOR-outline window drag, and I-beam / custom cursors are implemented post-v1.
