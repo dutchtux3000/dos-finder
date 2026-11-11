@@ -3,7 +3,7 @@
 #include "cursors_data.h"
 #include "platform/plat_input.h"
 
-#define UI_CUR_N  4
+#define UI_CUR_N  5
 static GrCursor *g_cur[UI_CUR_N];
 static int g_ready;
 static int g_kind = -1;
@@ -64,10 +64,19 @@ ui_cursors_init(void)
         FINDER_CUR_PROGRESS_HOTX,
         FINDER_CUR_PROGRESS_HOTY,
         cols);
+    g_cur[UI_CUR_HAND] = GrBuildCursor(
+        finder_cur_hand,
+        FINDER_CUR_HAND_W,
+        FINDER_CUR_HAND_W,
+        FINDER_CUR_HAND_H,
+        FINDER_CUR_HAND_HOTX,
+        FINDER_CUR_HAND_HOTY,
+        cols);
     if (g_cur[UI_CUR_NORMAL] == NULL
         || g_cur[UI_CUR_WAIT] == NULL
         || g_cur[UI_CUR_IBEAM] == NULL
-        || g_cur[UI_CUR_PROGRESS] == NULL) {
+        || g_cur[UI_CUR_PROGRESS] == NULL
+        || g_cur[UI_CUR_HAND] == NULL) {
         ui_cursors_shutdown();
         return 0;
     }
@@ -252,6 +261,7 @@ ui_cursor_at(int mx, int my)
     idx = ui_window_at(mx, my);
     if (idx >= 0) {
         w = &ui->windows[idx];
+        if (w->in_use && w->cursor_at) return w->cursor_at(w, mx, my);
         if (w->in_use && w->ibeam_at) {
             return w->ibeam_at(w, mx, my) ? UI_CUR_IBEAM : UI_CUR_NORMAL;
         }

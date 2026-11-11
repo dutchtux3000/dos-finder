@@ -282,4 +282,5 @@ List and icon Page Up, Page Down, Home, and End move the selection and reveal it
 
 `ui_frame` paints damaged rectangles into the backbuffer and blits those rectangles with `GrMouseBlock`. `ui_mark_dirty` invalidates the screen. `ui_invalidate` names a rectangle. A move includes `UI_SHADOW`. The clock blit runs after the frame and does not set `dirty`. A caret blink invalidates only the caret. Do not full-repaint for a clock tick or a caret blink.
 
-Wait when idle. Poll while tracking, while a menu is open, and while Progress is up. Cursors are software `GrCursor`s: arrow, I-beam, hourglass (`UI_CUR_WAIT`), and the progress arrow (`UI_CUR_PROGRESS`). Switch with erase, `GrMouseSetCursor`, then display.
+Wait when idle. Poll while tracking, while a menu is open, and while Progress is up. Cursors are software `GrCursor`s: arrow, I-beam, hourglass (`UI_CUR_WAIT`), the progress arrow (`UI_CUR_PROGRESS`), and a pointing hand (`UI_CUR_HAND`)
+over Help links. Switch with erase, `GrMouseSetCursor`, then display.

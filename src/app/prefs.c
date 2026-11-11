@@ -43,6 +43,7 @@ prefs_step_index(int value, const int *steps, int n)
 }
 
 static FinderPrefs g_prefs;
+static int g_first_help_seen;
 
 static int
 bpp_ok(int bpp)
@@ -286,7 +287,9 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
     if (!parse_int(val, &n)) {
         return;
     }
-    if (key_eq(key, "keydelay")) {
+    if (key_eq(key, "firsthelp")) {
+        g_first_help_seen = n != 0;
+    } else if (key_eq(key, "keydelay")) {
         p->keydelay = n;
     } else if (key_eq(key, "keyrate")) {
         p->keyrate = n;
@@ -389,6 +392,7 @@ prefs_load(void)
     char *key, *eq, *val;
     FinderPrefs p;
 
+    g_first_help_seen = 0;
     prefs_defaults(&g_prefs);
     prefs_defaults(&p);
     if (ini_host(host, (int)sizeof(host)) != 0) {
@@ -438,6 +442,7 @@ prefs_save(void)
         return -1;
     }
     fprintf(fp, "; DOS Finder settings\n");
+    fprintf(fp, "firsthelp=%d\n", g_first_help_seen);
     fprintf(fp, "width=%d\n", p.width);
     fprintf(fp, "height=%d\n", p.height);
     fprintf(fp, "bpp=%d\n", p.bpp);
@@ -472,6 +477,19 @@ prefs_save(void)
         return -1;
     }
     return 0;
+}
+
+int
+prefs_first_help_seen(void)
+{
+    return g_first_help_seen;
+}
+
+int
+prefs_mark_first_help_seen(void)
+{
+    g_first_help_seen = 1;
+    return prefs_save();
 }
 
 void

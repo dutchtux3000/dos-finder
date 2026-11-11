@@ -23,7 +23,8 @@ CURSOR_PNGS := \
 	$(ROOT)/gfx/cursors/normal.png \
 	$(ROOT)/gfx/cursors/wait.png \
 	$(ROOT)/gfx/cursors/textcursor.png \
-	$(ROOT)/gfx/cursors/progress.png
+	$(ROOT)/gfx/cursors/progress.png \
+	$(ROOT)/gfx/cursors/hand.png
 ICONS_H := $(ROOT)/build/gen/icons_data.h
 INSTALL_ICON_H := $(ROOT)/build/gen/install_icon.h
 INSTALL_ICON_PNG := $(ROOT)/gfx/icons/install.png
@@ -120,6 +121,7 @@ TIFF_CFLAGS := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 \
 	-Wno-format
 
 APP_SRCS := \
+	src/app/first_use.c \
 	src/help/window.c \
 	src/help/markdown.c \
 	src/help/topics.c \
@@ -697,6 +699,7 @@ test-settings: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/settings_test \
 		$(ROOT)/tests/settings_test.c $(ROOT)/src/app/prefs.c \
+		$(ROOT)/src/app/first_use.c \
 		$(ROOT)/src/app/saver.c \
 		$(ROOT)/src/app/session.c $(ROOT)/src/fs/path.c \
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_input.c \
@@ -875,7 +878,7 @@ distclean: clean
 	rm -rf $(ROOT)/third_party/mgrx-1.5.1 $(ROOT)/tools/djgpp
 	rm -f $(ROOT)/bin/CWSDPMI.EXE
 
-HELP_NAMES := desktop folder editor picture sound cd search calc settings about license info open save pickdir help mixer install
+HELP_NAMES := desktop folder editor picture sound cd search calc settings about license info open save pickdir help mixer firstuse install
 HELP_HEADERS := $(addprefix $(ROOT)/build/gen/help_,$(addsuffix .h,$(HELP_NAMES)))
 $(ROOT)/build/gen/help_%.h: $(ROOT)/assets/help/%.md $(ROOT)/scripts/txt2c.py
 	$(PYTHON) $(ROOT)/scripts/txt2c.py --src $< --out $@ --name g_help_$*

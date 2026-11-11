@@ -54,7 +54,8 @@ select_topic(UiWindow *w, int row)
     assert(ui_cursor_at(cx + PAD + 10, cy + 10) == UI_CUR_NORMAL);
     assert(ui_get()->tracking == UI_TRACK_NONE);
     x = w->pop_x + 30;
-    y = w->pop_y + 1 + row * ROW + ROW / 2;
+    assert(help_topic_row(row) >= 0);
+    y = w->pop_y + 1 + help_topic_row(row) * ROW + ROW / 2;
     assert(ui_cursor_at(x, y) == UI_CUR_NORMAL);
     click_at(x, y, 1);
     assert(ui_get()->tracking == UI_TRACK_BTN);
@@ -111,6 +112,75 @@ test_popup_position_and_cursor(UiWindow *w)
     ui->windows[0] = saved;
 }
 
+static void
+test_header_scrollbar(UiWindow *w)
+{
+    UiWindow folder;
+    GrEvent ev;
+    int cx, cy, cw, ch, bx, by, bw, bh, vx, vy, vh;
+    int sx, sy, sw, track, thumb, maxs, old_live;
+
+    help_show(HELP_DESKTOP, -1);
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    ui_window_scroll_rect(w, &bx, &by, &bw, &bh);
+    ui_vscroll_rect(w, &vx, &vy, &vh);
+    assert(w->draw_header == draw_help_header && w->fixed_top == HEADER);
+    assert(bx == cx && bw == cw && by == cy + HEADER && bh == ch - HEADER);
+    assert(vy == by - 1 && vh == bh + 1 && vy + vh == cy + ch);
+    assert(!is_scroll_hit(w, vx + 4, cy + 8));
+    assert(is_scroll_hit(w, vx + 4, vy + 4));
+    selector_rect(w, &sx, &sy, &sw);
+    assert(sx + sw == cx + cw + UI_SCROLL_W - PAD);
+    /* The reclaimed strip above the scrollbar belongs to the selector. */
+    click_at(sx + sw - 6, sy + 5, 1);
+    click_at(sx + sw - 6, sy + 5, 0);
+    assert(w->pop_open && ui_get()->tracking == UI_TRACK_NONE);
+    popup_close(w);
+
+    measure(w);
+    maxs = w->content_h - bh;
+    assert(maxs > 48);
+    click_at(vx + 7, vy + vh - 5, 1);
+    click_at(vx + 7, vy + vh - 5, 0);
+    assert(w->scroll_y == 16);
+    w->scroll_y = 0;
+    track = vh - 2 * UI_ARROW;
+    thumb = ui_thumb_len(track, bh, w->content_h);
+    old_live = ui_live_scroll();
+    ui_set_live_scroll(1);
+    ui_scroll_press(w, vx + 7, vy + UI_ARROW + thumb / 2);
+    assert(ui_get()->tracking == UI_TRACK_SCROLL_V);
+    ui_scroll_move(vx + 7, vy + vh + 1000);
+    ui_scroll_release();
+    assert(w->scroll_y == maxs);
+    w->scroll_y = 0;
+    ui_set_live_scroll(0);
+    ui_scroll_press(w, vx + 7, vy + UI_ARROW + thumb / 2);
+    ui_scroll_move(vx + 7, vy + vh + 1000);
+    assert(w->scroll_y == 0);
+    ui_scroll_release();
+    assert(w->scroll_y == maxs);
+    ui_set_live_scroll(old_live);
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_MOUSE;
+    ev.p1 = GRMOUSE_B5_PRESSED;
+    ev.p2 = bx + 4;
+    ev.p3 = by + 4;
+    assert(ui_wheel_dispatch(&ev) && w->scroll_y == maxs);
+    w->scroll_y = 0;
+    assert(ui_wheel_dispatch(&ev) && w->scroll_y == 48);
+    memset(&folder, 0, sizeof(folder));
+    folder.kind = UI_WK_FOLDER;
+    folder.has_info = 1;
+    folder.w = w->w;
+    folder.h = w->h;
+    ui_window_content_rect(&folder, &cx, &cy, &cw, &ch);
+    ui_vscroll_rect(&folder, &vx, &vy, &vh);
+    assert(vy == cy - 1 && vh == ch + 1);
+    help_show(HELP_DESKTOP, -1);
+}
+
 typedef struct {
     int link, x, y, last_x, last_y;
 } LinkPoint;
@@ -161,6 +231,15 @@ test_links(UiWindow *w)
     x = cx + PAD + point.last_x + 3;
     y = cy + HEADER + PAD + point.last_y - w->scroll_y + 3;
     assert(link_at(w, x, y) == link);
+    assert(ui_cursor_at(x, y) == UI_CUR_HAND);
+    w->pop_open = 1;
+    popup_rect(w);
+    assert(ui_cursor_at(x, y) == UI_CUR_NORMAL);
+    w->pop_open = 0;
+    ui_get()->progress_open = 1;
+    assert(ui_cursor_at(x, y) == UI_CUR_PROGRESS);
+    ui_get()->progress_open = 0;
+    assert(ui_cursor_at(x, y) == UI_CUR_HAND);
     assert(link_at(w, x, cy + 5) == -1);
     assert(link_at(w, cx - 1, y) == -1);
     click_at(x, y, 1);
@@ -194,7 +273,7 @@ test_links(UiWindow *w)
     help_event(w, &ev);
     assert(g_focus_link > link && w->scroll_y > 0);
     assert(g_history_n == 0);
-    choose(w, HELP_SETTINGS);
+    choose(w, help_topic_row(HELP_SETTINGS));
     assert(g_history_n == 1);
     back(w);
     assert(g_topic == HELP_DESKTOP);
@@ -274,7 +353,7 @@ test_navigation(UiWindow *w)
     ui_dispatch(&ev);
     assert(g_topic == HELP_PICTURE && w->scroll_y == 32);
     click_navigation(w, 1);
-    choose(w, HELP_SETTINGS);
+    choose(w, help_topic_row(HELP_SETTINGS));
     assert(!nav_enabled(2) && g_forward_n == 0);
     click_navigation(w, 2);
     assert(g_topic == HELP_SETTINGS);
@@ -348,6 +427,8 @@ main(void)
     w = &ui->windows[idx];
     assert(w->w == 560 && w->h == 320 && w->x == 40 && w->y == 80);
     assert(w->has_close && w->has_grow && w->has_zoom);
+    assert(help_show(HELP_FIRST_USE, -1) == idx && g_topic == HELP_FIRST_USE);
+    assert(w->scroll_y == 0);
     assert(key_event(GrKey_F1) && g_topic == HELP_HELP);
     assert(find_help() == idx);
     ui->active_win = 0;
@@ -363,8 +444,9 @@ main(void)
     }
     w->scroll_y = 100;
     ui_menu_set_blink(0);
-    choose(w, HELP_DESKTOP);
+    choose(w, help_topic_row(HELP_DESKTOP));
     assert(g_topic == HELP_DESKTOP && w->scroll_y == 0 && !w->pop_open);
+    test_header_scrollbar(w);
     test_links(w);
     test_navigation(w);
     test_popup_position_and_cursor(w);

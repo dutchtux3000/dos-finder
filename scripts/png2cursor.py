@@ -19,6 +19,7 @@ IDENT = {
     "wait": "WAIT",
     "textcursor": "IBEAM",
     "progress": "PROGRESS",
+    "hand": "HAND",
 }
 
 

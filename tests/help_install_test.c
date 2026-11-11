@@ -11,6 +11,8 @@ main(void)
     int i, y, prev;
     s = help_topic_text(HELP_INSTALL);
     assert(help_topic_count() == 1);
+    assert(help_topic_at(0) == HELP_INSTALL && help_topic_row(HELP_INSTALL) == 0);
+    assert(help_topic_at(1) == -1 && help_topic_row(HELP_FIRST_USE) == -1);
     assert(s[0] == '#');
     assert(strstr(s, "## License\n") && strstr(s, "## Location\n"));
     assert(strstr(s, "## Finished\n"));

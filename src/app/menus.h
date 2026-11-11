@@ -55,6 +55,7 @@ enum {
     CMD_SEARCH,
     CMD_LOCATE,
     CMD_MIXER,
+    CMD_FIRST_USE,
     CMD_HELP,
     /* A Window row is CMD_WINDOW_BASE plus that window's slot. */
     CMD_WINDOW_BASE

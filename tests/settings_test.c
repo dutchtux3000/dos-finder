@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <limits.h>
+#include <sys/stat.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <time.h>
@@ -8,6 +9,8 @@
 #include "../src/app/settings.c"
 #include "platform/plat_clip.h"
 #include "app/saver.h"
+#include "app/first_use.h"
+#include "help/window.h"
 
 static UiState test_ui;
 static long test_now;
@@ -20,6 +23,16 @@ static struct _GR_driverInfo test_driver;
 static struct _GR_videoMode test_mode;
 const struct _GR_driverInfo *const GrDriverInfo = &test_driver;
 static int settings_errors;
+
+static int first_help_calls, first_help_result, first_help_topic;
+int
+help_show(int topic, int section)
+{
+    assert(section == -1);
+    first_help_calls++;
+    first_help_topic = topic;
+    return first_help_result;
+}
 
 int finder_screen_bpp(void) { return 32; }
 int finder_bpp_label(int bpp) { return bpp; }
@@ -290,6 +303,102 @@ test_preferences(void)
     prefs_get(&p);
     assert(p.wheel == 1);
     assert(unlink(path) == 0);
+}
+
+static void
+test_first_use(void)
+{
+    FinderPrefs before, after, defaults;
+    FILE *fp;
+    char path[PLAT_PATH_N], log_path[PLAT_PATH_N], logs[4096];
+    size_t bytes;
+    int calls, i;
+
+    plat_log_open("FIRSTUSE.LOG");
+    plat_host_path("C:/FIRSTUSE.LOG", log_path, sizeof(log_path));
+    plat_host_path("", path, sizeof(path));
+    prefs_load();
+    assert(!prefs_first_help_seen());
+    first_help_calls = 0;
+    first_help_result = 3;
+    memset(&test_ui, 0, sizeof(test_ui));
+    for (i = 0; i < UI_MAX_WINDOWS; i++) test_ui.windows[i].in_use = 1;
+    first_use_show();
+    assert(first_help_calls == 0 && !prefs_first_help_seen());
+    memset(&test_ui, 0, sizeof(test_ui));
+    first_use_show();
+    assert(first_help_calls == 1 && first_help_topic == HELP_FIRST_USE);
+    assert(prefs_first_help_seen());
+    prefs_load();
+    assert(prefs_first_help_seen());
+    first_use_show();
+    assert(first_help_calls == 1);
+
+    /* Existing settings without the marker get the guide once too.
+     * A failed window open must not mark it as shown or rewrite the INI. */
+    fp = fopen(path, "w"); assert(fp != NULL);
+    fputs("mouse=6\nwidth=800\nheight=600\nbpp=8\n", fp);
+    assert(fclose(fp) == 0);
+    prefs_load();
+    assert(!prefs_first_help_seen());
+    prefs_get(&before);
+    first_help_result = -1;
+    first_use_show();
+    assert(first_help_calls == 2 && !prefs_first_help_seen());
+    prefs_load();
+    assert(!prefs_first_help_seen());
+    prefs_get(&after);
+    assert(memcmp(&before, &after, sizeof(before)) == 0);
+    first_help_result = 4;
+    first_use_show();
+    prefs_load();
+    prefs_get(&after);
+    assert(first_help_calls == 3 && prefs_first_help_seen());
+    assert(memcmp(&before, &after, sizeof(before)) == 0);
+
+    /* Settings defaults, Cancel, and future saves cannot roll back
+     * this startup metadata, because it is not in the settings draft. */
+    prefs_defaults(&defaults);
+    prefs_set(&defaults);
+    assert(prefs_first_help_seen() && prefs_save() == 0);
+    prefs_load();
+    first_use_show();
+    assert(prefs_first_help_seen() && first_help_calls == 3);
+    fp = fopen(path, "w"); assert(fp != NULL);
+    fputs("firsthelp=0\n", fp); assert(fclose(fp) == 0);
+    prefs_load(); assert(!prefs_first_help_seen());
+    fp = fopen(path, "w"); assert(fp != NULL);
+    fputs("FIRSTHELP=1\n", fp); assert(fclose(fp) == 0);
+    prefs_load(); assert(prefs_first_help_seen());
+    fp = fopen(path, "w"); assert(fp != NULL);
+    fputs("firsthelp=invalid\n", fp); assert(fclose(fp) == 0);
+    prefs_load(); assert(!prefs_first_help_seen());
+    assert(unlink(path) == 0);
+
+    /* Saving can fail on read-only/unwritable installations. Do not
+     * reopen within this process; a later load can retry the guide. */
+    assert(mkdir(path, 0700) == 0);
+    prefs_load();
+    calls = first_help_calls;
+    first_use_show();
+    assert(prefs_first_help_seen() && first_help_calls == calls + 1);
+    first_use_show();
+    assert(first_help_calls == calls + 1);
+    assert(rmdir(path) == 0);
+    prefs_load();
+    assert(!prefs_first_help_seen());
+    plat_log_close();
+    fp = fopen(log_path, "r"); assert(fp != NULL);
+    bytes = fread(logs, 1, sizeof(logs) - 1, fp);
+    assert(!ferror(fp) && feof(fp));
+    assert(fclose(fp) == 0);
+    logs[bytes] = '\0';
+    assert(strstr(logs, "first use help: window=-1, no free window slot") != NULL);
+    assert(strstr(logs, "first use help: window=-1, not marked as shown") != NULL);
+    assert(strstr(logs, "window=3 save FINDER.INI=0 error=0") != NULL);
+    assert(strstr(logs, "save FINDER.INI=-1 error=") != NULL);
+    assert(strstr(logs, "save FINDER.INI=-1 error=0") == NULL);
+    assert(unlink(log_path) == 0);
 }
 
 static void
@@ -1339,6 +1448,7 @@ int
 main(void)
 {
     test_preferences();
+    test_first_use();
     test_remember();
     test_scrolling();
     test_repeat_and_blink();

@@ -62,7 +62,8 @@ typedef enum {
     UI_CUR_NORMAL = 0,
     UI_CUR_WAIT,
     UI_CUR_IBEAM,
-    UI_CUR_PROGRESS
+    UI_CUR_PROGRESS,
+    UI_CUR_HAND
 } UiCursorKind;
 
 typedef enum {
@@ -90,6 +91,9 @@ struct UiWindow {
     int has_close;
     int has_grow;
     int has_info;
+    /* Fixed content header, including its black/white/black bottom rule. */
+    int fixed_top;
+    void (*draw_header)(UiWindow *w);
     int has_zoom;
     int zoomed;
     int rest_x, rest_y, rest_w, rest_h;
@@ -105,6 +109,8 @@ struct UiWindow {
     int  (*capture_key)(UiWindow *w, GrEvent *ev);
     /* Overrides the default document/text cursor within this window. */
     int  (*ibeam_at)(UiWindow *w, int x, int y);
+    /* Optional cursor override, after modal/menu/popup policy. */
+    UiCursorKind (*cursor_at)(UiWindow *w, int x, int y);
     int  (*close_query)(UiWindow *w);
     /* Sticky popup. While set, idle mouse moves reach event_content.
      * A click outside the window calls pop_dismiss, unless it lands
@@ -362,6 +368,8 @@ int  ui_window_capture_key(GrEvent *ev);
 int  ui_count_kind(UiWindowKind kind);
 int  ui_window_has_scroll(const UiWindow *w);
 void ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch);
+/* Scrolling body below any fixed content header. */
+void ui_window_scroll_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch);
 int  ui_window_at(int x, int y);
 int  ui_hit_closebox(const UiWindow *w, int x, int y);
 int  ui_hit_zoombox(const UiWindow *w, int x, int y);

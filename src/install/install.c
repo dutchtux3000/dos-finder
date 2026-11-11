@@ -69,6 +69,7 @@ typedef struct {
     int list_x, list_y, list_w, list_h, vis;
     int cancel_x, cancel_y, cancel_w;
     int inst_x, inst_y, inst_w;
+    int footer_y;
     int icon_x, icon_y;
     int back_x, back_w;
     int lic_x, lic_y, lic_w, lic_h, lic_vis, lic_cols;
@@ -127,11 +128,13 @@ lay_of(const UiWindow *w, Lay *L)
         L->field_w = 8;
     }
     y = L->field_y + L->field_h + 8;
-    btn_y = L->cy + L->ch - INST_PAD - UI_DEFAULT_RING - UI_BTN_H;
+    L->footer_y = L->cy + L->ch - INST_PAD - UI_DEFAULT_RING - UI_BTN_H - 8;
+    btn_y = L->footer_y + 1
+          + (L->cy + L->ch - L->footer_y - 1 - UI_BTN_H) / 2;
     L->list_x = L->cx + INST_PAD;
     L->list_y = y;
     L->list_w = L->cw - 2 * INST_PAD;
-    L->list_h = (btn_y - 8) - 8 - L->list_y;
+    L->list_h = L->footer_y - 8 - L->list_y;
     if (L->list_w < 40) {
         L->list_w = 40;
     }
@@ -154,7 +157,7 @@ lay_of(const UiWindow *w, Lay *L)
     L->lic_x = L->cx + INST_PAD;
     L->lic_y = L->cy + INST_PAD + text_h + 8;
     L->lic_w = L->cw - 2 * INST_PAD;
-    L->lic_h = btn_y - 16 - L->lic_y;
+    L->lic_h = L->footer_y - 8 - L->lic_y;
     L->lic_vis = (L->lic_h - 8) / 14;
     L->lic_cols = (L->lic_w - UI_SCROLL_W - 8) / 8;
 }
@@ -487,7 +490,7 @@ draw_install(UiWindow *w)
         sprintf(line, "%c:\\%s\\FINDER", g_inst_letter, g_inst_name);
         ui_text(L.label_x, L.cy + INST_PAD + 66, line, GrBlack(), GrWhite());
     }
-    GrLine(L.cx, L.inst_y - 8, L.cx + L.cw - 1, L.inst_y - 8, GrBlack());
+    GrLine(L.cx, L.footer_y, L.cx + L.cw - 1, L.footer_y, GrBlack());
     if (g_page != PAGE_FINISHED) {
         ui_draw_button(L.cancel_x, L.cancel_y, L.cancel_w, UI_BTN_H, "Cancel",
                        g_hit == HIT_CANCEL && g_over, 0);

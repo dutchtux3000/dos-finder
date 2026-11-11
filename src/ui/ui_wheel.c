@@ -145,7 +145,7 @@ wheel_nudge(UiWindow *w, int dx, int dy, int stepx, int stepy)
 {
     int cx, cy, cw, ch, oldx, oldy, maxs;
 
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
     oldx = w->scroll_x;
     oldy = w->scroll_y;
     if (dy != 0 && w->content_h > ch) {

@@ -223,8 +223,8 @@ test_pages(void)
             assert(w->h == INST_FINISHED_H && w->h <= INST_H / 2);
             assert(w->y == (480 - w->h) / 2);
             assert(L.label_x >= L.icon_x + ICON_SIZE + 8);
-            assert(L.icon_y + ICON_SIZE < L.inst_y - 8);
-            assert(L.cy + INST_PAD + 66 + ui_text_height() < L.inst_y - 8);
+            assert(L.icon_y + ICON_SIZE < L.footer_y);
+            assert(L.cy + INST_PAD + 66 + ui_text_height() < L.footer_y);
             assert(L.label_x + ui_text_width("DOS Finder is installed on D:")
                    < L.cx + L.cw - INST_PAD);
         } else {
@@ -361,7 +361,7 @@ test_help_pages(void)
         }
         assert(idx > 0 && ui->active_win == idx);
         help = &ui->windows[idx];
-        ui_window_content_rect(help, &cx, &cy, &cw, &ch);
+        ui_window_scroll_rect(help, &cx, &cy, &cw, &ch);
         anchor = help_markdown_section(help_topic_text(HELP_INSTALL), cw - 24, page);
         assert(help->scroll_y == anchor && help->content_h >= anchor + ch);
         assert(!help->pop_open);

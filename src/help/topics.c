@@ -21,6 +21,7 @@
 #include "help_pickdir.h"
 #include "help_help.h"
 #include "help_mixer.h"
+#include "help_firstuse.h"
 #endif
 
 static const char *const labels[] = {
@@ -41,6 +42,7 @@ static const char *const labels[] = {
     "Choose a folder",
     "Help",
     "Sound mixer",
+    "First time use",
     "Installation"
 };
 
@@ -52,6 +54,34 @@ help_topic_count(void)
 #else
     return HELP_INSTALL;
 #endif
+}
+
+int
+help_topic_at(int row)
+{
+#ifdef FINDER_INSTALL
+    return row == 0 ? HELP_INSTALL : -1;
+#else
+    static const int order[] = {
+        HELP_FIRST_USE,
+        HELP_DESKTOP, HELP_FOLDER, HELP_OPEN, HELP_PICKDIR, HELP_SEARCH, HELP_INFO,
+        HELP_EDITOR, HELP_SAVE,
+        HELP_PICTURE, HELP_SOUND, HELP_CD, HELP_MIXER,
+        HELP_CALC, HELP_SETTINGS,
+        HELP_HELP, HELP_ABOUT, HELP_LICENSE
+    };
+    return row >= 0 && row < help_topic_count() ? order[row] : -1;
+#endif
+}
+
+int
+help_topic_row(int topic)
+{
+    int row;
+    for (row = 0; row < help_topic_count(); row++) {
+        if (help_topic_at(row) == topic) return row;
+    }
+    return -1;
 }
 
 const char *
@@ -85,6 +115,7 @@ help_topic_text(int topic)
         g_help_pickdir,
         g_help_help,
         g_help_mixer,
+        g_help_firstuse,
     };
     return texts[topic >= 0 && topic < HELP_INSTALL ? topic : HELP_HELP];
 #endif
@@ -100,7 +131,7 @@ help_topic_link(const char *target, int length)
         "desktop.md", "folder.md", "editor.md", "picture.md", "sound.md",
         "cd.md", "search.md", "calc.md", "settings.md", "about.md",
         "license.md", "info.md", "open.md", "save.md", "pickdir.md",
-        "help.md", "mixer.md"
+        "help.md", "mixer.md", "firstuse.md"
     };
     int i;
     for (i = 0; i < HELP_INSTALL; i++) {

@@ -125,12 +125,12 @@ ui_vscroll_rect(const UiWindow *w, int *x, int *y, int *h)
 {
     int cx, cy, cw, ch;
 
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
     (void)cx;
     (void)cw;
     *x = w->x + w->w - UI_FRAME - UI_SCROLL_W;
-    /* Folder windows: the lower info rule is this bar's top edge. */
-    if (w->has_info) {
+    /* The lower rule of an info strip or fixed header is the top edge. */
+    if (w->has_info || w->fixed_top > 0) {
         *y = cy - 1;
         *h = ch + 1;
     } else {
@@ -178,7 +178,7 @@ ui_draw_scrollbars(UiWindow *w)
     int hx, hy, hw, hh;
     int track, thumb, pos;
 
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
     (void)cy;
     ui_vscroll_rect(w, &vx, &vy, &vh);
     {
@@ -234,7 +234,7 @@ clamp_scroll(UiWindow *w)
 {
     int cx, cy, cw, ch;
     int maxs;
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
     maxs = w->content_h - ch;
     if (maxs < 0) {
         maxs = 0;
@@ -392,7 +392,7 @@ inval_thumb_bar(UiWindow *w, int vert)
         ui_invalidate(x, y, UI_SCROLL_W, h);
         return;
     }
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
     (void)cy;
     (void)ch;
     y = w->y + w->h - UI_FRAME - UI_SCROLL_W;
@@ -411,7 +411,7 @@ ui_scroll_press(UiWindow *w, int mx, int my)
 
     ui = ui_get();
     g_hold = 0;
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
     ui_vscroll_rect(w, &vx, &vy, &vh);
     (void)cy;
     hx = cx;
@@ -479,7 +479,7 @@ ui_scroll_move(int mx, int my)
         return;
     }
     w = &ui->windows[ui->track_win];
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
     (void)cy;
     if (ui->tracking == UI_TRACK_SCROLL_V) {
         ui_vscroll_rect(w, &vx, &vy, &vh);

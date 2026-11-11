@@ -12,6 +12,7 @@
 #include "app/types.h"
 #include "app/app.h"
 #include "app/prefs.h"
+#include "app/first_use.h"
 #include "app/saver.h"
 #include "app/session.h"
 #include "app/menus.h"
@@ -275,6 +276,7 @@ main(int argc, char **argv)
     } else if (open_path != NULL) {
         editor_open_path(open_path);
     }
+    first_use_show();
     ui_frame();
 
     ui = ui_get();

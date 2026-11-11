@@ -129,7 +129,10 @@ check_menus(void)
     for (i = 0; i < m->nitems; i++) assert(m->items[i].command != CMD_HELP);
     m = &test_ui.menus[test_ui.nmenus - 1];
     assert(strcmp(m->title, "Help") == 0);
-    assert(m->nitems == 1);
+    assert(m->nitems == 2);
+    assert(m->items[1].command == CMD_FIRST_USE && !m->items[1].disabled);
+    assert(strcmp(m->items[1].label, "First time use") == 0);
+    assert(m->items[1].shortcut == 0);
     assert(strcmp(m->items[0].label, "Help") == 0);
     assert(m->items[0].command == CMD_HELP);
     assert(m->items[0].shortcut == GrKey_F1);

@@ -469,6 +469,32 @@ Open items are listed first. Done items are under the Done heading, in the same 
       back/forward arrows (`help_back.png`, `help_forward.png`), mirrored
       13 by 11 pixel black masks with transparent backgrounds. The glyph
       pipeline validates EGA pixels and embeds both for Finder/installer.
+      Follow-up: added an original pointing-hand cursor for Help links,
+      with its hotspot at the raised fingertip. It uses the existing
+      compiled cursor pipeline and appears in the gallery preview.
+      Link wrapping/scrolling hit tests choose the hand; controls,
+      popups, and ordinary text keep the arrow. Headless checks cover
+      wrapped links, picker overlays, popup suppression, and busy policy.
+      Follow-up: a full-width black/white/black separator closes the
+      Help toolbar. Its lower rule starts the vertical scrollbar, like
+      the Files window. Fixed-header and scrolling-body rectangles keep
+      thumb size, drag range, page steps, wheel limits, and resize clamps
+      aligned. Headless checks cover toolbar hits above the shortened bar,
+      live/deferred thumb dragging, wheel clamping, and folder geometry.
+      Follow-up: added `firstuse.md`, a linked beginner walkthrough,
+      and Help > First time use on all Finder menu bars. Startup opens
+      it once after normal startup windows, then saves `firsthelp=1`
+      in FINDER.INI. The marker is independent of Settings drafts/defaults.
+      Headless checks cover fresh/missing-key INIs, persisted repeats,
+      preservation of existing settings, full window limits, failed opening, write failure,
+      direct menu placement, the compiled guide/link target, and opt-in
+      startup/save success and failure diagnostics. Linux/DOS and gallery
+      builds pass with help, settings, menu, installer, mixer, application,
+      and session checks.
+      Follow-up: ordered the selector by beginner guide, desktop/file
+      tasks, editing/saving, media, tools/settings, and reference topics.
+      Explicit row-to-topic mapping preserves link targets, checked rows,
+      and keyboard selection; tests cover ordering and uniqueness.
       Checked with `make test-help`, `make test-help-ui`,
       `make test-ui-handlers`, `make test-menu`, `make test-calc`,
       `make test-settings`, `make test-app`, `make test-install`,
@@ -2257,9 +2283,20 @@ Open items are listed first. Done items are under the Done heading, in the same 
       list, and a slider-driven progress bar, in a scrolling window.
       Placed the progress bar directly below the slider in the same
       group so both remain visible while changing the value.
-      Widgets contains all 18 icons in both sizes, glyphs, labels, and
-      fills. Added a cursor selector with a scoped preview and a font
-      viewer for all seven built-in fonts, marking the three used fonts
+      Follow-up: added simulated media transport and Help navigation,
+      disabled button/pulldown states, a working folder browse button,
+      a mixer-style vertical slider with Mute, and a guide link with
+      the hand pointer. The pulldown list can hang outside the frame
+      within screen bounds. Headless checks cover transport/history
+      limits, disabled clicks, canceled presses, volume drag clamping,
+      mute, link/field cursors, and hanging-popup dismissal.
+      Renamed Widgets to Icons and Glyphs. It contains all 23 Finder
+      icons in both sizes, including Sound, MIDI, Search, and Date/Time,
+      plus all 13 glyphs (including Help back/forward) in labeled normal
+      and inverted pairs, labels, and fills. Wrapped glyphs into rows and
+      sized the scrollable content to reach every sample. Added a cursor
+      selector with a scoped preview and a font viewer for all seven
+      built-in fonts, marking the three used fonts
       and showing samples, metrics, and byte glyph maps. Added headless
       gallery interaction checks. Checks: Linux/DOS gallery builds,
       test-gallery, test-ui-handlers, test-settings, and test-progress.

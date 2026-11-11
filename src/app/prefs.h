@@ -71,6 +71,9 @@ void prefs_get(FinderPrefs *out);
 void prefs_set(const FinderPrefs *in);
 void prefs_load(void);
 int  prefs_save(void);
+/* Startup metadata is independent of editable settings and page defaults. */
+int prefs_first_help_seen(void);
+int prefs_mark_first_help_seen(void);
 /* Mouse speed, double-click, and desktop pattern. Call after GrEventInit
  * and after icons_init. GrEventInit resets the speed to 1:1. */
 void prefs_apply(void);

@@ -1019,6 +1019,7 @@ PNGs in `gfx/cursors/` are converted at compile time (`scripts/png2cursor.py`) t
 | `normal.png` | default arrow | 1, 1 |
 | `wait.png` | Hourglass for a long read or write, a folder listing, or a picture load until its progress window opens | 8, 12 |
 | `textcursor.png` | I-beam over document content | 4, 9 |
+| `hand.png` | Pointing hand over clickable Help links | 5, 0 |
 | `progress.png` | Copy, move, delete, extract, compress, and a picture load once its progress window is open. Arrow plus a small hourglass. Picture-load Cancel is enabled only while that load can stop | 1, 1 |
 
 Watchdog: MGRX clipping primitives hide the cursor when drawing; each blit `GrMouseBlock`s the rectangle it copies so the software cursor is not left as droppings.
@@ -1602,21 +1603,32 @@ One `malloc(cap)` for the buffer. Recalloc on growth doubling, up to the cap. **
 
 ## Help
 
-The final **Help** menu contains **Help** (F1) on every application menu
-bar and opens context help for the focused window. Desktop focus selects Desktop even when a window
+The final **Help** menu contains **Help** (F1) and **First time use** on
+every Finder application menu bar and opens context help for the focused window. Desktop focus selects Desktop even when a window
 remains highest in the stack. Players identify their topics independently
 of their changing file or track titles. The Sound mixer has its own topic.
 
 Help is one centered 560 by 320 `UI_WK_TEXT` window, titled Help, with close,
 grow, zoom, and both scrollbars. It is read only and excluded from saved
 sessions. Reopening Help reuses the window. A sticky topic pulldown at the
-top lists every Finder topic and checks the current one. A choice resets
+top lists every Finder topic and checks the current one. Its order is:
+First time use; Desktop, Folders, Open, Choose a folder, Search, Info;
+Text editor, Save; Pictures, Sound, CD player, Sound mixer; Calculator,
+Settings; Help, About DOS Finder, License and Attribution. Selector row
+positions are independent of topic identifiers and internal link targets. A choice resets
 both scroll positions. Compact Previous and Next icon buttons sit to the
 left of the selector on the same top row and stay visible while text scrolls.
 They use dedicated 13 by 11 pixel arrows from `gfx/glyphs/help_back.png`
 and `help_forward.png`, with a three-pixel shaft and no audio-track bars. A disabled direction has a dotted
 icon and does nothing. The installer shows these buttons without a topic selector.
-Help's minimum size is 224 by 140 so its controls fit.
+Help's minimum size is 224 by 140 so its controls fit. The controls occupy
+a fixed 30-pixel header spanning the full inner window width, including the
+space above the scrollbar. Two black one-pixel rules separated by one white
+pixel close the header. The lower rule is the vertical scrollbar's top edge,
+matching the Files window. Text, scrollbar thumbs, page steps, wheel limits,
+and resize clamps all use the body below the header. Generic
+`UiWindow.fixed_top` / `draw_header` and `ui_window_scroll_rect` keep this
+geometry in the toolkit without adding Help policy there.
 Return opens the list when no link is focused;
 arrows and Return select.
 Up/Down, Page Up/Down, Home/End, the scrollbars, and the wheel scroll text.
@@ -1628,6 +1640,27 @@ the executables. `src/help/markdown.c` lays out text without graphics:
 internal topic links. Text wraps at spaces. Unsupported marks stay literal.
 All text uses PC8x14;
 bold repeats the same glyph one pixel right with a transparent background.
+
+The First time use entry opens `assets/help/firstuse.md`, which introduces
+desktop icons and selection, opening drives/folders, window controls,
+creating a practice folder, editing and saving a note, copying/moving,
+renaming, Help navigation, and quitting. It links to the detailed topics.
+The topic selector includes it too. The installer retains its install-only
+Help menu and does not link this Finder guide.
+
+After the boot screen, session restoration, and any command-line window,
+Finder opens this guide in front when `FINDER.INI` has no true `firsthelp`
+record. A missing INI, a missing key, or `firsthelp=0` requests the guide;
+existing installations without the key receive it once. Only a successful
+Help-window open marks it shown and immediately saves `firsthelp=1`.
+If restored windows leave no free slot, startup quietly leaves it pending
+rather than adding a window-limit alert.
+This metadata is outside `FinderPrefs`, so Settings defaults, Apply,
+Cancel, and subsequent preference saves preserve it. A failed settings
+write is logged and suppresses another automatic open in the current
+process; a future launch can retry. No extra marker file is installed.
+The ordinary menu entry always remains available. `--help` still exits
+before initialization and does not mark the guide as shown.
 
 Topics provide task instructions, shortcut lists, examples, operation
 consequences, and troubleshooting, with related topics linked where useful.
@@ -1657,8 +1690,14 @@ button and list-row presses use `UI_TRACK_BTN` so releases complete the
 choice, including rows hanging outside the Help window. Tracking returns
 to `UI_TRACK_NONE` after release, allowing the sticky list to wait at idle.
 The list covers its selector like Settings and shifts upward to fit the
-content pane or screen. Help and its list use the arrow cursor, including
-list rows hanging over a document. A click outside Help returns keyboard
+content pane or screen. Help links use a white hand with a black outline
+(`gfx/cursors/hand.png`, 16 by 20 pixels), with the click hotspot at the
+raised fingertip (5, 0). Other Help content, controls, and popup rows use
+the arrow, including list rows hanging over a document. Optional
+`UiWindow.cursor_at` supplies this policy without coupling the toolkit to
+Help; modal, busy, menu, and popup rules retain priority. Link hit testing
+uses the same wrapping and scroll offsets as activation. Page, focus, and
+scroll changes refresh the cursor even when the mouse remains still. A click outside Help returns keyboard
 focus to the picker. Esc dismisses Help before it can cancel the picker.
 Alerts, errors, confirmations,
 prompts, and progress have no help topic, and ignore F1. With no handler
@@ -1772,7 +1811,8 @@ Enablement is recomputed on each menu open (`menus_update(UiMenu *m)`): e.g. Dup
 ### Help
 
 Help is the last menu on the Finder, editor, picture, and calculator bars.
-Its single **Help** item (`CMD_HELP`, F1) opens the front window's topic.
+Its **Help** item (`CMD_HELP`, F1) opens the front window's topic.
+**First time use** (`CMD_FIRST_USE`) opens the beginner guide directly.
 
 ## DOS vs Linux filesystem differences
 

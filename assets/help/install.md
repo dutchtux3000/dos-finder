@@ -4,7 +4,12 @@ Choose **Help > Help** or press **F1** for the current installer page.
 Help stays separate from the installation window; close it with Esc or its
 close box to continue. **File > Exit** or **Ctrl+Q** leaves the installer.
 Help's Previous and Next buttons revisit its reading history, not the
-wizard's pages. A dotted button has no page to visit.
+wizard's pages. A dotted button has no page to visit. The buttons stay
+above the double-line separator; the scrollbar beside the text starts
+at that line.
+
+The installation buttons are centered vertically in the footer below
+each wizard page's separator.
 
 ## License
 Read the license before continuing. The license viewport has its own

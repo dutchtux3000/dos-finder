@@ -46,7 +46,7 @@ enum {
     G_GUIDE,
     G_FOLDER,
     G_DOC,
-    G_WIDGETS,
+    G_ASSETS,
     G_CONTROLS,
     G_CURSORS,
     G_FONTS,
@@ -80,6 +80,8 @@ static char g_doc[240];
 #define CTL_BAR        7
 #define CTL_SQUARE     44
 #define CTL_SCROLL_H   56
+#define CTL_MIX_H      120
+#define CTL_CONTENT_H  1060
 
 enum {
     CTL_NONE = 0,
@@ -94,13 +96,30 @@ enum {
     CTL_DEFAULT,
     CTL_MINUS,
     CTL_PLUS,
-    CTL_LIST
+    CTL_LIST,
+    CTL_MEDIA_ON,
+    CTL_PREVIOUS,
+    CTL_PLAY,
+    CTL_STOP,
+    CTL_NEXT,
+    CTL_BACK,
+    CTL_FORWARD,
+    CTL_BROWSE,
+    CTL_VOLUME,
+    CTL_MUTE,
+    CTL_LINK
 };
 
 static const char *g_ctl_items[CTL_POP_N] = {
     "Folder", "Document", "Picture", "Archive"
 };
 
+static int g_ctl_media_on;
+static int g_ctl_track;
+static int g_ctl_playing;
+static int g_ctl_history;
+static int g_ctl_volume;
+static int g_ctl_mute;
 static int g_ctl_number;
 static int g_ctl_row;
 static int g_ctl_on;
@@ -141,6 +160,11 @@ typedef struct {
     int buttons_x, buttons_y;
     int step_x, step_y;
     int rows_x, rows_y;
+    int media_x, media_y;
+    int nav_x, nav_y;
+    int volume_x, volume_y;
+    int mute_x, mute_y;
+    int link_x, link_y;
 } CtlLay;
 
 static const char *g_guide_lines[] = {
@@ -173,8 +197,8 @@ static const char *g_guide_lines[] = {
     "Progress: Discover, Copy, or both.",
     "Esc or Cancel stops the demo.",
     "",
-    "Folder, document, widgets, and",
-    "controls. Drag a title. Zoom,",
+    "Folder, document, and graphics",
+    "samples. Drag a title. Zoom,",
     "grow, and scroll a window.",
     "Click in a folder for a marquee.",
     "Document shows the I-beam. Type",
@@ -183,7 +207,14 @@ static const char *g_guide_lines[] = {
     "Controls: one of each. Scroll",
     "for buttons, stepper, selection",
     "list, and a progress bar.",
-    "Widgets: icons, glyphs and fills.",
+    "Media buttons simulate 3 tracks.",
+    "Enable media tests dotted marks.",
+    "Back/forward simulate 3 pages.",
+    "Folder opens the folder picker.",
+    "Volume and Mute are local demos.",
+    "The link opens this guide.",
+    "Icons and Glyphs: both icon sizes,",
+    "normal/inverted glyphs and fills.",
     "Cursors: select a pointer, then",
     "move over the preview area.",
     "Fonts: used and candidate fonts",
@@ -481,60 +512,57 @@ open_doc(void)
                 draw_doc, doc_event, 640, 56 + 18 * 16, NULL);
 }
 
+/* Keep glyph samples in labeled cells, within the scrollable width. */
+static const struct {
+    const char *name;
+    void (*draw)(int x, int y, int invert);
+} g_asset_glyphs[] = {
+    { "DF", ui_draw_df_glyph },
+    { "Check", ui_draw_check_glyph },
+    { "Down", ui_draw_down_glyph },
+    { "Folder lock", ui_draw_folder_lock },
+    { "Icon lock 16", ui_draw_icon_lock_16 },
+    { "Icon lock 32", ui_draw_icon_lock },
+    { "Previous", ui_draw_prev_glyph },
+    { "Play", ui_draw_play_glyph },
+    { "Pause", ui_draw_pause_glyph },
+    { "Stop", ui_draw_stop_glyph },
+    { "Next", ui_draw_next_glyph },
+    { "Help back", ui_draw_help_back_glyph },
+    { "Help forward", ui_draw_help_forward_glyph }
+};
+
+#define G_ASSET_GLYPH_N ((int)(sizeof(g_asset_glyphs) / sizeof(g_asset_glyphs[0])))
+#define G_ASSET_GLYPH_ROWS ((G_ASSET_GLYPH_N + 2) / 3)
+#define G_ASSET_ICON_N 23
+#define G_ASSET_ICON_ROWS ((G_ASSET_ICON_N + 5) / 6)
+#define G_ASSET_W 564
+#define G_ASSET_H (184 + G_ASSET_GLYPH_ROWS * 40 + G_ASSET_ICON_ROWS * 78)
+
 static void
-draw_widgets(UiWindow *w)
+draw_assets(UiWindow *w)
 {
-    int cx, cy, cw, ch, x, y, gx;
-    const UiIcon *icons[19];
-    const char *names[19];
+    int cx, cy, cw, ch, x, y, gx, gy;
+    const UiIcon *icons[G_ASSET_ICON_N];
+    const char *names[G_ASSET_ICON_N];
     int i;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     x = cx + 12 - w->scroll_x;
     y = cy + 12 - w->scroll_y;
 
-    ui_text(x, y, "Glyphs", GrBlack(), GrWhite());
-    ui_draw_df_glyph(x + 64, y, 0);
-    ui_draw_df_glyph(x + 84, y, 1);
-    ui_text(x + 108, y, "Ctrl+Q", GrBlack(), GrWhite());
-    ui_draw_check_glyph(x + 188, y, 0);
-    ui_draw_check_glyph(x + 208, y, 1);
-    ui_draw_down_glyph(x + 228, y + (ui_df_glyph_h() - ui_down_glyph_h()) / 2, 0);
-    ui_draw_down_glyph(x + 248, y + (ui_df_glyph_h() - ui_down_glyph_h()) / 2, 1);
-    gx = x + 268;
-    ui_draw_folder_lock(gx, y, 0);
-    gx += ui_folder_lock_w() + 8;
-    ui_draw_folder_lock(gx, y, 1);
-    gx += ui_folder_lock_w() + 8;
-    ui_draw_icon_lock_16(gx, y, 0);
-    gx += ui_icon_lock_16_w() + 8;
-    ui_draw_icon_lock_16(gx, y, 1);
-    gx += ui_icon_lock_16_w() + 8;
-    ui_draw_icon_lock(gx, y, 0);
-    gx += ui_icon_lock_w() + 8;
-    ui_draw_icon_lock(gx, y, 1);
-    gx += ui_icon_lock_w() + 16;
-    ui_draw_prev_glyph(gx, y + (ui_df_glyph_h() - ui_prev_glyph_h()) / 2, 0);
-    gx += ui_prev_glyph_w() + 8;
-    ui_draw_prev_glyph(gx, y + (ui_df_glyph_h() - ui_prev_glyph_h()) / 2, 1);
-    gx += ui_prev_glyph_w() + 8;
-    ui_draw_play_glyph(gx, y + (ui_df_glyph_h() - ui_play_glyph_h()) / 2, 0);
-    gx += ui_play_glyph_w() + 8;
-    ui_draw_play_glyph(gx, y + (ui_df_glyph_h() - ui_play_glyph_h()) / 2, 1);
-    gx += ui_play_glyph_w() + 8;
-    ui_draw_pause_glyph(gx, y + (ui_df_glyph_h() - ui_pause_glyph_h()) / 2, 0);
-    gx += ui_pause_glyph_w() + 8;
-    ui_draw_pause_glyph(gx, y + (ui_df_glyph_h() - ui_pause_glyph_h()) / 2, 1);
-    gx += ui_pause_glyph_w() + 8;
-    ui_draw_stop_glyph(gx, y + (ui_df_glyph_h() - ui_stop_glyph_h()) / 2, 0);
-    gx += ui_stop_glyph_w() + 8;
-    ui_draw_stop_glyph(gx, y + (ui_df_glyph_h() - ui_stop_glyph_h()) / 2, 1);
-    gx += ui_stop_glyph_w() + 8;
-    ui_draw_next_glyph(gx, y + (ui_df_glyph_h() - ui_next_glyph_h()) / 2, 0);
-    gx += ui_next_glyph_w() + 8;
-    ui_draw_next_glyph(gx, y + (ui_df_glyph_h() - ui_next_glyph_h()) / 2, 1);
-
-    y += 28;
+    ui_text(x, y, "Glyphs: normal / inverted", GrBlack(), GrWhite());
+    y += 24;
+    for (i = 0; i < G_ASSET_GLYPH_N; i++) {
+        gx = x + (i % 3) * 180;
+        gy = y + (i / 3) * 40;
+        ui_text_font(&GrFont_PC8x8, gx, gy, g_asset_glyphs[i].name,
+                     GrBlack(), GrWhite());
+        g_asset_glyphs[i].draw(gx, gy + 18, 0);
+        GrFilledBox(gx + 38, gy + 16, gx + 70, gy + 37, GrBlack());
+        g_asset_glyphs[i].draw(gx + 40, gy + 18, 1);
+    }
+    y += G_ASSET_GLYPH_ROWS * 40 + 12;
     ui_text(x, y, "Labels", GrBlack(), GrWhite());
     ui_draw_label(x + 90, y + 18, "Plain", 0);
     ui_draw_label(x + 180, y + 18, "Selected", 1);
@@ -571,23 +599,30 @@ draw_widgets(UiWindow *w)
     names[13] = "Error";
     icons[14] = icon_finder();
     names[14] = "Finder";
+    icons[15] = icon_sound();
+    names[15] = "Sound";
+    icons[16] = icon_midi();
+    names[16] = "MIDI";
+    icons[17] = icon_search();
+    names[17] = "Search";
     y += 18;
-    for (i = 0; i < 4; i++) {
-        icons[15 + i] = icon_settings(i);
+    for (i = 0; i < 5; i++) {
+        icons[18 + i] = icon_settings(i);
     }
-    names[15] = "General";
-    names[16] = "Screen";
-    names[17] = "Mouse";
-    names[18] = "Keys";
-    for (i = 0; i < 19; i++) {
-        ui_icon_blit(x + (i % 6) * 72, y + (i / 6) * 78, icons[i], 0);
-        ui_text_font(&GrFont_PC8x8, x + (i % 6) * 72,
+    names[18] = "General";
+    names[19] = "Screen";
+    names[20] = "Mouse";
+    names[21] = "Keys";
+    names[22] = "Date/Time";
+    for (i = 0; i < G_ASSET_ICON_N; i++) {
+        ui_icon_blit(x + (i % 6) * 88, y + (i / 6) * 78, icons[i], 0);
+        ui_text_font(&GrFont_PC8x8, x + (i % 6) * 88,
                      y + (i / 6) * 78 + 34, names[i], GrBlack(), GrWhite());
-        ui_icon_blit16(x + (i % 6) * 72 + 8,
+        ui_icon_blit16(x + (i % 6) * 88 + 8,
                        y + (i / 6) * 78 + 48, icons[i], 0);
     }
 
-    y += 4 * 78;
+    y += G_ASSET_ICON_ROWS * 78;
     ui_text(x, y, "Fills", GrBlack(), GrWhite());
     y += 18;
     ui_fill_stripes(x, y, x + 56, y + 22);
@@ -608,11 +643,12 @@ draw_widgets(UiWindow *w)
 }
 
 static void
-open_widgets(void)
+open_assets(void)
 {
-    open_window(UI_WK_FOLDER, "Widgets",
+    open_window(UI_WK_FOLDER, "Icons and Glyphs",
                 48, UI_MENUBAR_H + 28, 520, 340,
-                draw_widgets, NULL, 580, 510, "icons, glyphs, labels, fills");
+                draw_assets, NULL, G_ASSET_W, G_ASSET_H,
+                "23 icons in both sizes; glyphs, labels, fills");
 }
 
 static void
@@ -687,6 +723,16 @@ ctl_lay(const UiWindow *w, CtlLay *L)
     L->step_y = cy + 438;
     L->rows_x = cx + 28;
     L->rows_y = cy + 518;
+    L->media_x = cx + 28;
+    L->media_y = cy + 662;
+    L->nav_x = cx + 28;
+    L->nav_y = cy + 762;
+    L->volume_x = cx + 60;
+    L->volume_y = cy + 854;
+    L->mute_x = cx + 44;
+    L->mute_y = cy + 1006;
+    L->link_x = cx + 320;
+    L->link_y = cy + 870;
 }
 
 static int
@@ -835,6 +881,14 @@ ctl_pop_rect(const CtlLay *L, int *x, int *y, int *pw, int *ph)
     *y = L->pop_y;
     *pw = CTL_POP_W;
     *ph = CTL_POP_N * CTL_POP_ROW + 2;
+    if (*y + *ph + UI_SHADOW > UI_SCREEN_H) {
+        *y = UI_SCREEN_H - *ph - UI_SHADOW;
+    }
+    if (*y < UI_MENUBAR_H) *y = UI_MENUBAR_H;
+    if (*x + *pw + UI_SHADOW > UI_SCREEN_W) {
+        *x = UI_SCREEN_W - *pw - UI_SHADOW;
+    }
+    if (*x < 0) *x = 0;
 }
 
 static int
@@ -887,6 +941,116 @@ ctl_draw_pop(const CtlLay *L)
                                 i == g_ctl_hilite);
         }
     }
+}
+
+static void
+ctl_popup_draw(UiWindow *w)
+{
+    CtlLay L;
+
+    ctl_lay(w, &L);
+    ctl_pop_rect(&L, &w->pop_x, &w->pop_y, &w->pop_w, &w->pop_h);
+    ctl_draw_pop(&L);
+}
+
+static int
+ctl_enabled(int hit)
+{
+    if (hit == CTL_PREVIOUS) return g_ctl_media_on && g_ctl_track > 0;
+    if (hit == CTL_NEXT) return g_ctl_media_on && g_ctl_track < 2;
+    if (hit == CTL_PLAY || hit == CTL_STOP) return g_ctl_media_on;
+    if (hit == CTL_BACK) return g_ctl_history > 0;
+    if (hit == CTL_FORWARD) return g_ctl_history < 2;
+    return 1;
+}
+
+static void
+ctl_dither(int x, int y, int width, int height)
+{
+    int px, py;
+
+    for (py = y; py < y + height; py++) {
+        for (px = x; px < x + width; px++) {
+            if ((px + py) & 1) GrPlot(px, py, GrWhite());
+        }
+    }
+}
+
+static void
+ctl_glyph_button(int x, int y, int hit, int glyph, int gw, int gh)
+{
+    int pressed, gx, gy;
+
+    pressed = ctl_enabled(hit) && g_ctl_hit == hit && g_ctl_over;
+    ui_draw_button(x, y, 32, UI_BTN_H, "", pressed, 0);
+    gx = x + (32 - gw) / 2;
+    gy = y + (UI_BTN_H - gh) / 2;
+    g_asset_glyphs[glyph].draw(gx, gy, pressed);
+    if (!ctl_enabled(hit)) ctl_dither(gx, gy, gw, gh);
+}
+
+static void
+ctl_draw_new(const CtlLay *L)
+{
+    int ty, pressed;
+    char text[64];
+
+    ui_draw_group(L->media_x - 16, L->media_y - 24, 576, 90,
+                  "Media buttons (simulation)");
+    ctl_glyph_button(L->media_x, L->media_y, CTL_PREVIOUS, 6,
+                     ui_prev_glyph_w(), ui_prev_glyph_h());
+    ctl_glyph_button(L->media_x + 44, L->media_y, CTL_PLAY,
+                     g_ctl_playing == 1 ? 8 : 7,
+                     g_ctl_playing == 1 ? ui_pause_glyph_w() : ui_play_glyph_w(),
+                     g_ctl_playing == 1 ? ui_pause_glyph_h() : ui_play_glyph_h());
+    ctl_glyph_button(L->media_x + 88, L->media_y, CTL_STOP, 9,
+                     ui_stop_glyph_w(), ui_stop_glyph_h());
+    ctl_glyph_button(L->media_x + 132, L->media_y, CTL_NEXT, 10,
+                     ui_next_glyph_w(), ui_next_glyph_h());
+    sprintf(text, "Track %d/3: %s", g_ctl_track + 1,
+            g_ctl_playing == 1 ? "Playing" : g_ctl_playing == 2 ? "Paused" : "Stopped");
+    ui_text(L->media_x + 184, L->media_y + 3, text, GrBlack(), GrWhite());
+    ctl_draw_check(L->media_x, L->media_y + 36, g_ctl_media_on,
+                   g_ctl_hit == CTL_MEDIA_ON && g_ctl_over);
+    ui_text(L->media_x + 20, L->media_y + 35, "Enable media", GrBlack(), GrWhite());
+
+    ui_draw_group(L->nav_x - 16, L->nav_y - 24, 576, 86,
+                  "Navigation and folder button");
+    ctl_glyph_button(L->nav_x, L->nav_y, CTL_BACK, 11,
+                     ui_help_back_glyph_w(), ui_help_back_glyph_h());
+    ctl_glyph_button(L->nav_x + 44, L->nav_y, CTL_FORWARD, 12,
+                     ui_help_forward_glyph_w(), ui_help_forward_glyph_h());
+    sprintf(text, "Page %d/3", g_ctl_history + 1);
+    ui_text(L->nav_x + 92, L->nav_y + 3, text, GrBlack(), GrWhite());
+    pressed = g_ctl_hit == CTL_BROWSE && g_ctl_over;
+    ui_draw_button(L->nav_x + 300, L->nav_y, UI_BTN_H, UI_BTN_H, "", pressed, 0);
+    ui_icon_blit16(L->nav_x + 302, L->nav_y + 2, icon_folder(), pressed);
+    ui_text(L->nav_x + 328, L->nav_y + 3, "Browse...", GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC8x8, L->nav_x, L->nav_y + 36,
+                 "Dotted marks are disabled; browse opens Select.", GrBlack(), GrWhite());
+
+    ui_draw_group(L->check_x, L->volume_y - 16, 280, 204, "Volume (simulation)");
+    GrLine(L->volume_x + 10, L->volume_y, L->volume_x + 10,
+           L->volume_y + CTL_MIX_H - 1, GrBlack());
+    ty = L->volume_y + (31 - g_ctl_volume) * (CTL_MIX_H - 11) / 31;
+    ui_fill_white(L->volume_x + 2, ty, L->volume_x + 17, ty + 10);
+    GrBox(L->volume_x + 2, ty, L->volume_x + 17, ty + 10, GrBlack());
+    sprintf(text, "%d / 31", g_ctl_volume);
+    ui_text(L->volume_x + 40, L->volume_y + 50, text, GrBlack(), GrWhite());
+    ctl_draw_check(L->mute_x, L->mute_y, g_ctl_mute,
+                   g_ctl_hit == CTL_MUTE && g_ctl_over);
+    ui_text(L->mute_x + 20, L->mute_y - 1, "Mute", GrBlack(), GrWhite());
+
+    ui_draw_group(L->field_gx, L->volume_y - 16, 284, 100, "Link");
+    ui_text(L->link_x, L->link_y, "Open gallery guide", GrBlack(), GrWhite());
+    GrLine(L->link_x, L->link_y + 14,
+           L->link_x + ui_text_width("Open gallery guide") - 1, L->link_y + 14, GrBlack());
+    ui_text_font(&GrFont_PC8x8, L->link_x, L->link_y + 28,
+                 "Point for hand; click to open.", GrBlack(), GrWhite());
+
+    ui_draw_group(L->field_gx, L->volume_y + 104, 284, 84, "Disabled pulldown");
+    ui_draw_popup(L->link_x, L->volume_y + 128, CTL_POP_W, UI_BTN_H, "No items", 0, 0);
+    ctl_dither(L->link_x + 1, L->volume_y + 129, CTL_POP_W - 2, UI_BTN_H - 2);
 }
 
 static void
@@ -982,7 +1146,7 @@ draw_controls(UiWindow *w)
                 i == g_ctl_row ? GrBlack() : GrWhite());
     }
     ctl_draw_test(&L);
-    ctl_draw_pop(&L);
+    ctl_draw_new(&L);
 }
 
 static void
@@ -994,6 +1158,7 @@ ctl_pop_close(UiWindow *w)
     g_ctl_skip = 0;
     if (w != NULL) {
         w->pop_open = 0;
+        w->pop_w = 0;
     }
     ui_mark_dirty();
 }
@@ -1047,6 +1212,7 @@ static void
 ctl_open_pop(UiWindow *w)
 {
     UiState *ui;
+    CtlLay L;
 
     g_ctl_pop = 1;
     g_ctl_hilite = -1;
@@ -1057,6 +1223,8 @@ ctl_open_pop(UiWindow *w)
     if (w != NULL) {
         w->pop_open = 1;
         w->pop_dismiss = ctl_pop_dismiss;
+        ctl_lay(w, &L);
+        ctl_pop_rect(&L, &w->pop_x, &w->pop_y, &w->pop_w, &w->pop_h);
     }
     ui = ui_get();
     ui->tracking = UI_TRACK_BTN;
@@ -1127,6 +1295,19 @@ ctl_hit(const CtlLay *L, int mx, int my, int *idx)
         *idx = (my - L->rows_y) / 16;
         return CTL_LIST;
     }
+    if (ui_in_rect(mx, my, L->media_x, L->media_y + 34, 116, 18)) return CTL_MEDIA_ON;
+    for (i = 0; i < 4; i++) {
+        if (ui_in_rect(mx, my, L->media_x + i * 44, L->media_y, 32, UI_BTN_H)) {
+            return CTL_PREVIOUS + i;
+        }
+    }
+    if (ui_in_rect(mx, my, L->nav_x, L->nav_y, 32, UI_BTN_H)) return CTL_BACK;
+    if (ui_in_rect(mx, my, L->nav_x + 44, L->nav_y, 32, UI_BTN_H)) return CTL_FORWARD;
+    if (ui_in_rect(mx, my, L->nav_x + 300, L->nav_y, UI_BTN_H, UI_BTN_H)) return CTL_BROWSE;
+    if (ui_in_rect(mx, my, L->volume_x, L->volume_y, 20, CTL_MIX_H)) return CTL_VOLUME;
+    if (ui_in_rect(mx, my, L->mute_x, L->mute_y - 2, 70, 18)) return CTL_MUTE;
+    if (ui_in_rect(mx, my, L->link_x, L->link_y,
+                   ui_text_width("Open gallery guide"), 16)) return CTL_LINK;
     return CTL_NONE;
 }
 
@@ -1211,6 +1392,29 @@ ctl_pop_key(UiWindow *w, long k)
 }
 
 static void
+ctl_volume_move(const CtlLay *L, int my)
+{
+    int pos;
+
+    pos = plat_clamp_int(my - L->volume_y - 5, 0, CTL_MIX_H - 11);
+    g_ctl_volume = 31 - (pos * 31 + (CTL_MIX_H - 11) / 2) / (CTL_MIX_H - 11);
+}
+
+static UiCursorKind
+controls_cursor(UiWindow *w, int x, int y)
+{
+    CtlLay L;
+    int idx, cx, cy, cw, ch;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    if (w->pop_open || !ui_in_rect(x, y, cx, cy, cw, ch)) return UI_CUR_NORMAL;
+    ctl_lay(w, &L);
+    if (ctl_hit(&L, x, y, &idx) == CTL_LINK) return UI_CUR_HAND;
+    if (ui_in_rect(x, y, L.field_x, L.field_y, L.field_w, L.field_h)) return UI_CUR_IBEAM;
+    return UI_CUR_NORMAL;
+}
+
+static void
 ctl_press(UiWindow *w, int mx, int my, long t)
 {
     CtlLay L;
@@ -1236,7 +1440,7 @@ ctl_press(UiWindow *w, int mx, int my, long t)
     if (hit != CTL_FIELD) {
         ctl_blur_field();
     }
-    if (hit == CTL_NONE) {
+    if (hit == CTL_NONE || !ctl_enabled(hit)) {
         ui_mark_dirty();
         return;
     }
@@ -1248,7 +1452,9 @@ ctl_press(UiWindow *w, int mx, int my, long t)
     g_ctl_hit = hit;
     g_ctl_over = 1;
     ctl_track(w);
-    if (hit == CTL_LIST) {
+    if (hit == CTL_VOLUME) {
+        ctl_volume_move(&L, my);
+    } else if (hit == CTL_LIST) {
         g_ctl_row = idx;
     } else if (hit == CTL_COLOR) {
         g_ctl_color = idx;
@@ -1285,6 +1491,11 @@ ctl_move(UiWindow *w, int mx, int my)
         }
         return;
     }
+    if (g_ctl_hit == CTL_VOLUME) {
+        ctl_volume_move(&L, my);
+        ui_mark_dirty();
+        return;
+    }
     if (g_ctl_hit == CTL_SLIDER) {
         g_ctl_value = ctl_slider_value(mx, L.track_x);
         ui_mark_dirty();
@@ -1292,7 +1503,7 @@ ctl_move(UiWindow *w, int mx, int my)
     }
     if (g_ctl_hit == CTL_CHECK || g_ctl_hit == CTL_BUTTON
         || g_ctl_hit == CTL_DEFAULT || g_ctl_hit == CTL_MINUS
-        || g_ctl_hit == CTL_PLUS) {
+        || g_ctl_hit == CTL_PLUS || g_ctl_hit >= CTL_MEDIA_ON) {
         g_ctl_over = ctl_hit(&L, mx, my, &row) == g_ctl_hit;
         ui_mark_dirty();
         return;
@@ -1308,6 +1519,7 @@ ctl_release(UiWindow *w, int mx, int my)
     CtlLay L;
     int row, on_btn, hit;
     char buf[32];
+    char folder[260];
 
     ctl_lay(w, &L);
     if (g_ctl_pop && g_ctl_arm) {
@@ -1335,7 +1547,29 @@ ctl_release(UiWindow *w, int mx, int my)
     hit = g_ctl_hit;
     g_ctl_hit = CTL_NONE;
     g_ctl_over = 0;
-    if (hit >= CTL_BUTTON && hit <= CTL_PLUS
+    if (hit >= CTL_MEDIA_ON && ctl_enabled(hit)
+        && ctl_hit(&L, mx, my, &row) == hit) {
+        switch (hit) {
+        case CTL_MEDIA_ON:
+            g_ctl_media_on = !g_ctl_media_on;
+            g_ctl_playing = 0;
+            break;
+        case CTL_PREVIOUS: g_ctl_track--; break;
+        case CTL_NEXT: g_ctl_track++; break;
+        case CTL_PLAY: g_ctl_playing = g_ctl_playing == 1 ? 2 : 1; break;
+        case CTL_STOP: g_ctl_playing = 0; break;
+        case CTL_BACK: g_ctl_history--; break;
+        case CTL_FORWARD: g_ctl_history++; break;
+        case CTL_MUTE: g_ctl_mute = !g_ctl_mute; break;
+        case CTL_LINK: open_guide(); break;
+        case CTL_BROWSE:
+            if (ui_pick_folder_at("C:/", folder, sizeof(folder))) {
+                note_path("folder", 1, folder);
+            }
+            break;
+        default: break;
+        }
+    } else if (hit >= CTL_BUTTON && hit <= CTL_PLUS
         && ctl_hit(&L, mx, my, &row) == hit) {
         if (hit == CTL_MINUS && g_ctl_number > 0) {
             g_ctl_number--;
@@ -1437,6 +1671,12 @@ open_controls(void)
     if (y < UI_MENUBAR_H) {
         y = UI_MENUBAR_H;
     }
+    g_ctl_media_on = 1;
+    g_ctl_track = 0;
+    g_ctl_playing = 0;
+    g_ctl_history = 0;
+    g_ctl_volume = 24;
+    g_ctl_mute = 0;
     g_ctl_number = 5;
     g_ctl_row = 0;
     g_ctl_on = 0;
@@ -1456,7 +1696,7 @@ open_controls(void)
     ui_field_set(g_ctl_text, &g_ctl_field, "NOTE.TXT", 1);
     idx = open_window(UI_WK_FOLDER, "Controls",
                       x, y, CTL_WIN_W, CTL_WIN_H,
-                      draw_controls, controls_event, 600, 620,
+                      draw_controls, controls_event, 600, CTL_CONTENT_H,
                       "One of each control; scroll for more");
     if (idx < 0) {
         return;
@@ -1466,6 +1706,8 @@ open_controls(void)
     w->min_h = 180;
     w->capture_key = controls_capture;
     w->ibeam_at = controls_ibeam;
+    w->cursor_at = controls_cursor;
+    w->draw_popup = ctl_popup_draw;
     w->pop_dismiss = ctl_pop_dismiss;
     note("controls");
 }
@@ -1475,11 +1717,12 @@ open_controls(void)
 static int g_cursor_choice;
 static int g_cursor_preview;
 static const char *g_cursor_names[] = {
-    "Arrow", "Wait", "I-beam", "Progress"
+    "Arrow", "Wait", "I-beam", "Progress", "Hand"
 };
 static const UiCursorKind g_cursor_kinds[] = {
-    UI_CUR_NORMAL, UI_CUR_WAIT, UI_CUR_IBEAM, UI_CUR_PROGRESS
+    UI_CUR_NORMAL, UI_CUR_WAIT, UI_CUR_IBEAM, UI_CUR_PROGRESS, UI_CUR_HAND
 };
+#define G_CURSOR_N ((int)(sizeof(g_cursor_kinds) / sizeof(g_cursor_kinds[0])))
 
 static void
 draw_cursors(UiWindow *w)
@@ -1489,8 +1732,8 @@ draw_cursors(UiWindow *w)
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     x = cx + 12 - w->scroll_x;
     y = cy + 12 - w->scroll_y;
-    for (i = 0; i < 4; i++) {
-        ui_draw_button(x + i * 108, y, 96, UI_BTN_H,
+    for (i = 0; i < G_CURSOR_N; i++) {
+        ui_draw_button(x + i * 80, y, 72, UI_BTN_H,
                        g_cursor_names[i], 0, i == g_cursor_choice);
     }
     GrBox(x, y + 44, x + 419, y + 183, GrBlack());
@@ -1509,7 +1752,7 @@ cursors_event(UiWindow *w, GrEvent *ev)
 
     if (ev->type == GREV_KEY
         && (ev->p1 == GrKey_Left || ev->p1 == GrKey_Right)) {
-        g_cursor_choice = (g_cursor_choice + (ev->p1 == GrKey_Left ? 3 : 1)) % 4;
+        g_cursor_choice = (g_cursor_choice + (ev->p1 == GrKey_Left ? G_CURSOR_N - 1 : 1)) % G_CURSOR_N;
         ui_mark_dirty();
         return 1;
     }
@@ -1517,10 +1760,10 @@ cursors_event(UiWindow *w, GrEvent *ev)
         return 0;
     }
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < G_CURSOR_N; i++) {
         if (ui_in_rect((int)ev->p2, (int)ev->p3,
-                       cx + 12 + i * 108 - w->scroll_x,
-                       cy + 12 - w->scroll_y, 96, UI_BTN_H)) {
+                       cx + 12 + i * 80 - w->scroll_x,
+                       cy + 12 - w->scroll_y, 72, UI_BTN_H)) {
             g_cursor_choice = i;
             ui_mark_dirty();
             return 1;
@@ -2235,8 +2478,8 @@ run_command(int cmd)
     case G_DOC:
         open_doc();
         break;
-    case G_WIDGETS:
-        open_widgets();
+    case G_ASSETS:
+        open_assets();
         break;
     case G_CONTROLS:
         open_controls();
@@ -2355,7 +2598,7 @@ build_menus(void)
     add_item(m, "Guide", GrKey_F1, 0, 0, G_GUIDE);
     add_item(m, "Folder", 0, 0, 0, G_FOLDER);
     add_item(m, "Document", 0, 0, 0, G_DOC);
-    add_item(m, "Widgets", 0, 0, 0, G_WIDGETS);
+    add_item(m, "Icons and Glyphs", 0, 0, 0, G_ASSETS);
     add_item(m, "Controls", 0, 0, 0, G_CONTROLS);
     add_item(m, "Cursors", 0, 0, 0, G_CURSORS);
     add_item(m, "Fonts", 0, 0, 0, G_FONTS);

@@ -45,6 +45,18 @@ ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch)
     }
 }
 
+void
+ui_window_scroll_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch)
+{
+    int top;
+    ui_window_content_rect(w, cx, cy, cw, ch);
+    top = w->fixed_top;
+    if (top < 0) top = 0;
+    if (top >= *ch) top = *ch - 1;
+    *cy += top;
+    *ch -= top;
+}
+
 int
 ui_hit_closebox(const UiWindow *w, int x, int y)
 {
@@ -100,7 +112,7 @@ clamp_window_scroll(UiWindow *w)
 {
     int cx, cy, cw, ch, maxs;
 
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
     maxs = w->content_h - ch;
     if (maxs < 0) {
         maxs = 0;
@@ -710,7 +722,7 @@ ui_draw_window_chrome(UiWindow *w, int active)
     int bx, by, zx, zy, tx1, ty1, tx2, ty2;
     int loz_w, loz_x, tw, loz_pad;
     int cx, cy, cw, ch;
-    int info_y;
+    int info_y, sx, sy, sw, sh, header_h, header_w;
 
     tx1 = w->x;
     ty1 = w->y;
@@ -770,6 +782,22 @@ ui_draw_window_chrome(UiWindow *w, int active)
     }
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    ui_window_scroll_rect(w, &sx, &sy, &sw, &sh);
+    header_h = sy - cy;
+    header_w = cw + (ui_window_has_scroll(w) ? UI_SCROLL_W : 0);
+    if (header_h > 0
+        && ui_clip_hits(cx, cy, cx + header_w - 1, sy - 1)) {
+        ui_fill_white(cx, cy, cx + header_w - 1, sy - 1);
+        ui_clip_push(cx, cy, cx + header_w - 1, sy - 1);
+        if (w->draw_header) w->draw_header(w);
+        ui_clip_pop();
+        if (header_h >= 3) GrLine(tx1, sy - 3, tx2, sy - 3, GrBlack());
+        GrLine(tx1, sy - 1, tx2, sy - 1, GrBlack());
+    }
+    cx = sx;
+    cy = sy;
+    cw = sw;
+    ch = sh;
     /* A scrollbar-only update must not walk the content. */
     if (cw > 0 && ch > 0
         && ui_clip_hits(cx, cy, cx + cw - 1, cy + ch - 1)) {

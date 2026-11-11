@@ -5,13 +5,16 @@ typedef enum {
     HELP_DESKTOP, HELP_FOLDER, HELP_EDITOR, HELP_PICTURE, HELP_SOUND,
     HELP_CD, HELP_SEARCH, HELP_CALC, HELP_SETTINGS, HELP_ABOUT,
     HELP_LICENSE, HELP_INFO, HELP_OPEN, HELP_SAVE, HELP_PICKDIR,
-    HELP_HELP, HELP_MIXER, HELP_INSTALL,
+    HELP_HELP, HELP_MIXER, HELP_FIRST_USE, HELP_INSTALL,
     HELP_COUNT
 } HelpTopic;
 
 const char *help_topic_text(int topic);
 const char *help_topic_label(int topic);
 int help_topic_count(void);
+/* Selector order is independent of topic identity and link targets. */
+int help_topic_at(int row);
+int help_topic_row(int topic);
 int help_topic_link(const char *target, int length);
 
 #endif

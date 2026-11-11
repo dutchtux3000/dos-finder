@@ -38,5 +38,8 @@ Choose **DF > Quit** or press **Ctrl+Q** to leave Finder. Unsaved text
 files require a save or discard decision before they can close.
 
 ## More help
+New to Finder? Choose **Help > First time use** or read the
+[first time use guide](firstuse.md) for a short walkthrough.
+
 Choose **Help > Help** or press **F1** for the focused window.
 [Using Help](help.md) explains topic links and navigation.

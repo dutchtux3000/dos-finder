@@ -14,7 +14,7 @@ static const struct {
     {HELP_CALC, "calc"}, {HELP_SETTINGS, "settings"}, {HELP_ABOUT, "about"},
     {HELP_LICENSE, "license"}, {HELP_INFO, "info"}, {HELP_OPEN, "open"},
     {HELP_SAVE, "save"}, {HELP_PICKDIR, "pickdir"},
-    {HELP_HELP, "help"}, {HELP_MIXER, "mixer"}
+    {HELP_HELP, "help"}, {HELP_MIXER, "mixer"}, {HELP_FIRST_USE, "firstuse"}
 };
 
 static char drawn[4096];
@@ -82,6 +82,27 @@ test_links(void)
     }
 }
 
+static void
+test_topic_order(void)
+{
+    static const int expected[] = {
+        HELP_FIRST_USE, HELP_DESKTOP, HELP_FOLDER, HELP_OPEN, HELP_PICKDIR,
+        HELP_SEARCH, HELP_INFO, HELP_EDITOR, HELP_SAVE, HELP_PICTURE,
+        HELP_SOUND, HELP_CD, HELP_MIXER, HELP_CALC, HELP_SETTINGS,
+        HELP_HELP, HELP_ABOUT, HELP_LICENSE
+    };
+    int row, topic, j;
+    assert(sizeof(expected) / sizeof(expected[0]) == (size_t)help_topic_count());
+    for (row = 0; row < help_topic_count(); row++) {
+        topic = help_topic_at(row);
+        assert(topic == expected[row]);
+        assert(help_topic_row(topic) == row);
+        for (j = 0; j < row; j++) assert(help_topic_at(j) != topic);
+    }
+    assert(help_topic_at(-1) == -1 && help_topic_at(help_topic_count()) == -1);
+    assert(help_topic_row(HELP_INSTALL) == -1);
+}
+
 int
 main(void)
 {
@@ -114,6 +135,7 @@ main(void)
     help_markdown("**one** **two**", 400, collect, NULL);
     assert(strcmp(drawn, "onetwo") == 0);
     test_links();
+    test_topic_order();
     assert(sizeof(files) / sizeof(files[0]) == (size_t)help_topic_count());
     for (i = 0; i < help_topic_count(); i++) {
         assert(files[i].topic == i);

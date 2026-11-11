@@ -243,6 +243,7 @@ add_help_menu(void)
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "Help");
     add_item(m, "Help", GrKey_F1, 0, 0, CMD_HELP);
+    add_item(m, "First time use", 0, 0, 0, CMD_FIRST_USE);
 }
 
 static void
@@ -650,6 +651,9 @@ menus_handle_command(int cmd)
     }
 
     switch (cmd) {
+    case CMD_FIRST_USE:
+        help_show(HELP_FIRST_USE, -1);
+        break;
     case CMD_HELP:
         help_front();
         break;

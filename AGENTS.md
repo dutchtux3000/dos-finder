@@ -37,7 +37,7 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 - `make test-ui-handlers` — headless toolkit link and event routing, without Finder/editor stubs
 - `make test-editor` — buffer mutation, wrap, caret, word motion, and limits; no MGRX headers or library
 - `make test-editor-view` — headless pixel hit testing, wrap resize, content size, caret reveal, and scroll clamping
-- `make test-settings` — settings geometry/focus, keyboard timing, INI round trips, and test field
+- `make test-settings` — settings geometry/focus, keyboard timing, INI round trips, first-use guide persistence/failures, and test field
 - `make test-picture` — codecs, compiled `-std=gnu11`, fixture `docs/references/formats/example.pcd`
 - `make test-picture-info` — source metadata cache, archive spill cleanup, Info command, and diagnostics without graphics
 - `make test-damage` — dirty rectangles
