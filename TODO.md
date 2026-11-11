@@ -170,31 +170,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ## Release
 
-- [ ] **Zip the files a DOS machine needs.** `make release`
-      builds `FINDER.EXE` and `INSTALL.EXE` (`make dos`) and
-      writes one zip. The name is `finder-` plus
-      `FINDER_VERSION` from `src/app/types.h`
-      (`finder-1.0.0.zip` today). It lands in `build/`, which
-      is gitignored. The zip root holds these 8.3 names and
-      nothing else:
-
-      - `FINDER.EXE`
-      - `INSTALL.EXE`
-      - `CWSDPMI.EXE` (the copy `make bootstrap-djgpp` puts
-        in `bin/`)
-      - `WELCOME.TXT` (`assets/WELCOME.TXT`)
-
-      Those four sit side by side, the same way
-      `make run-dosbox` stages `C:\`. Bare DOS loads
-      `CWSDPMI.EXE` from beside `FINDER.EXE`. `INSTALL.EXE`
-      copies `FINDER.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT`
-      from that directory onto a hard disk. Leave out
-      `finder-linux`, `install-linux`, `UITEST.EXE`, the
-      source tree, MGRX, DJGPP, `dosroot/`, `FINDER.INI`,
-      and `DESKTOP`. The last two are created on the machine
-      that runs Finder. A missing binary stops the zip.
-      `make clean` removes the zip with `build/`.
-
 - [ ] **GitHub Action that publishes that zip.** A workflow
       under `.github/workflows/` runs when a version tag is
       pushed (`v` plus `FINDER_VERSION`, such as `v1.0.0`)
@@ -2895,3 +2870,36 @@ Open items are listed first. Done items are under the Done heading, in the same 
       `make test-picture`, `make test-damage`,
       `make test-plat`, `make uitest`, and `make test-kbd`
       passed.
+
+## Release
+
+- [x] **Zip the files a DOS machine needs.** `make release`
+      builds `FINDER.EXE` and `INSTALL.EXE` (`make dos`) and
+      writes one zip. The name is `finder-` plus
+      `FINDER_VERSION` from `src/app/types.h`
+      (`finder-1.0.0.zip` today). It lands in `build/`, which
+      is gitignored. The zip root holds these 8.3 names and
+      nothing else:
+
+      - `FINDER.EXE`
+      - `INSTALL.EXE`
+      - `CWSDPMI.EXE` (the copy `make bootstrap-djgpp` puts
+        in `bin/`)
+      - `WELCOME.TXT` (`assets/WELCOME.TXT`)
+
+      Those four sit side by side, the same way
+      `make run-dosbox` stages `C:\`. Bare DOS loads
+      `CWSDPMI.EXE` from beside `FINDER.EXE`. `INSTALL.EXE`
+      copies `FINDER.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT`
+      from that directory onto a hard disk. Leave out
+      `finder-linux`, `install-linux`, `UITEST.EXE`, the
+      source tree, MGRX, DJGPP, `dosroot/`, `FINDER.INI`,
+      and `DESKTOP`. The last two are created on the machine
+      that runs Finder. A missing binary stops the zip.
+      `make clean` removes the release zips from `build/`.
+
+      Implemented with Python standard-library ZIP support. Packaging checks
+      all four inputs and atomically replaces the archive after writing.
+      `make release` and `make test-help` passed. Verified exact root entries,
+      source bytes and CRCs, version naming, missing inputs, invalid versions,
+      preservation on failure, excluded extras, and clean in an isolated tree.

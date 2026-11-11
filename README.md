@@ -33,6 +33,7 @@ make run-linux ARGS='--1024x768'
 
 make bootstrap-djgpp    # DJGPP gcc 12.2 + CWSDPMI + libmgrx.a
 make dos                # bin/FINDER.EXE and bin/INSTALL.EXE
+make release            # build/finder-<FINDER_VERSION>.zip, builds DOS first
 make run-dosbox         # mounts dosroot/C as C:\
                         # copies INSTALL.EXE next to FINDER.EXE
 make install            # bin/install-linux
@@ -108,6 +109,15 @@ Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.
 Select a floppy or hard-disk icon and press F2 (File → Rename) to change its volume label. Labels allow 1–11 characters with internal spaces and are stored uppercase. CD-ROM labels are read-only. The drive letter and file paths stay the same.
 
 Finder uses long names when the destination DOS volume supports DJGPP's LFN API (for example, Windows 9x DOS or DOSLFN on MS-DOS/FreeDOS). Without that support, New Folder, Rename, and Save keep 8.3 rules. The Linux sandbox supports long names. Name fields scroll within their existing dialogs; file operations retain complete names up to the volume and 259-character path limits. DOS names use the active code page. Duplicate preserves the stem and extension (`Read me (1).txt`) with LFN, and uses `NAME.001` otherwise. Program filenames and the installer folder field remain 8.3. ZIP Extract checks names before writing. When names cannot fit the destination, it asks whether to rename them and continue; Cancel writes nothing. Renamed entries get unique names while preserving their folder relationships. Dragging ZIP entries out uses the same confirmation for the entire selection, and keeps the original archive unchanged.
+
+`make release` uses Python 3 and its standard-library ZIP support. It reads
+`FINDER_VERSION` from `src/app/types.h` and writes
+`build/finder-1.0.0.zip` for version 1.0.0. The archive contains only
+`FINDER.EXE`, `INSTALL.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT` at its root.
+Extract all four into the same directory on the DOS machine, then run
+`INSTALL` to install onto a hard disk, or `FINDER` to run directly.
+Finder creates its own `FINDER.INI` and `DESKTOP` there. Missing runtime
+files stop packaging. `make clean` removes the release ZIPs.
 
 ## License
 

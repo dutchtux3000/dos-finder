@@ -18,6 +18,7 @@ Day to day:
 - `make linux` — `bin/finder-linux` and `bin/install-linux`. Copies `assets/WELCOME.TXT` to `dosroot/C/WELCOME.TXT` and `dosroot/C/DESKTOP/WELCOME.TXT`
 - `make run-linux ARGS='--800x600'` — also `--1024x768`. Default mode is 640×480
 - `make dos` — `bin/FINDER.EXE` and `bin/INSTALL.EXE`. Leaves the Linux binaries as they are
+- `make release` — builds DOS, then packages only `FINDER.EXE`, `INSTALL.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT` into `build/finder-<FINDER_VERSION>.zip` using Python's standard library. `make clean` removes release zips
 - `make run-dosbox` — copies both EXEs and `CWSDPMI.EXE` into `dosroot/C` and mounts that directory as `C:\`. Set `DOSBOX` to pick the engine
 - `make install` / `make install-dos` — installer only
 - `make uitest` / `make run-uitest` — `bin/ui-gallery`. `make uitest-dos` — `bin/UITEST.EXE`

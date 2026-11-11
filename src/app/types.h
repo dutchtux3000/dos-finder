@@ -13,7 +13,7 @@ typedef unsigned char  u8;
 typedef unsigned short u16;
 typedef unsigned int   u32;
 
-#define FINDER_VERSION "1.0.0"
+#define FINDER_VERSION "0.1.0"
 
 #define FINDER_RES_VGA_W    640
 #define FINDER_RES_VGA_H    480

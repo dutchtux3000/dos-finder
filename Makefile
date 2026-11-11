@@ -345,7 +345,7 @@ WELCOME_SRC  := $(ROOT)/assets/WELCOME.TXT
 WELCOME_C    := $(ROOT)/dosroot/C/WELCOME.TXT
 WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 
-.PHONY: all bootstrap bootstrap-djgpp linux dos \
+.PHONY: all bootstrap bootstrap-djgpp linux dos release \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-editor-view test-picture test-picture-info test-damage test-zip test-zip-lfn test-kbd test-settings \
         test-plat test-platform test-platform-dos test-volume-dos test-cd-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-app test-calc test-mixer test-session test-audio \
@@ -592,6 +592,9 @@ linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LI
 dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(ZIP_DOS_OBJS) $(GM_DOS_OBJ) $(TIFF_DOS_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) $(ZIP_DOS_OBJS) \
 		$(GM_DOS_OBJ) $(TIFF_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
+
+release: dos
+	$(PYTHON) $(ROOT)/scripts/release.py --root $(ROOT)
 
 $(ROOT)/bin/install-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(INSTALL_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $@ $(INSTALL_LINUX_OBJS) \
@@ -861,6 +864,7 @@ test-plat: bin
 	$(ROOT)/bin/plat_info_test
 
 clean:
+	rm -f $(ROOT)/build/finder-*.zip
 	rm -f $(ROOT)/bin/MEMTEST.EXE $(ROOT)/bin/VOLTEST.EXE $(ROOT)/bin/DRIVTEST.EXE $(ROOT)/bin/CDTEST.EXE
 	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/picture_test $(ROOT)/bin/audio_test $(ROOT)/bin/fs_test \
