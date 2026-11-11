@@ -13,6 +13,7 @@
  * play.png, pause.png, and stop.png are the sound-window buttons.
  * prev.png and next.png are the previous and next track marks.
  * Those two are drawn only while a disc is loaded.
+ * help_back.png and help_forward.png are Help history arrows.
  * An open title, a highlighted row, a pressed button, or a
  * selected icon inverts each opaque pixel to its EGA complement.
  */
@@ -139,6 +140,42 @@ void
 ui_draw_next_glyph(int x, int y, int invert)
 {
     draw_glyph(x, y, finder_next, FINDER_NEXT_W, FINDER_NEXT_H, invert);
+}
+
+int
+ui_help_back_glyph_w(void)
+{
+    return FINDER_HELP_BACK_W;
+}
+
+int
+ui_help_back_glyph_h(void)
+{
+    return FINDER_HELP_BACK_H;
+}
+
+void
+ui_draw_help_back_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_help_back, FINDER_HELP_BACK_W, FINDER_HELP_BACK_H, invert);
+}
+
+int
+ui_help_forward_glyph_w(void)
+{
+    return FINDER_HELP_FORWARD_W;
+}
+
+int
+ui_help_forward_glyph_h(void)
+{
+    return FINDER_HELP_FORWARD_H;
+}
+
+void
+ui_draw_help_forward_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_help_forward, FINDER_HELP_FORWARD_W, FINDER_HELP_FORWARD_H, invert);
 }
 
 int

@@ -58,8 +58,8 @@ def main():
     handle = open(args.out, "w")
     try:
         handle.write("/* Generated from %s. Do not edit. */\n" % os.path.basename(args.src))
-        handle.write("#ifndef FINDER_LICENSE_TEXT_H\n")
-        handle.write("#define FINDER_LICENSE_TEXT_H\n\n")
+        handle.write("#ifndef FINDER_TEXT_%s_H\n" % args.name.upper())
+        handle.write("#define FINDER_TEXT_%s_H\n\n" % args.name.upper())
         handle.write("static const char %s[] =\n" % args.name)
         for line in lines:
             emit_line(handle, line)

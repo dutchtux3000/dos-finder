@@ -1,3 +1,4 @@
+#include "help/topics.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
@@ -902,6 +903,7 @@ app_info_show(const char *logical)
     w->has_zoom = 0;
     w->min_w = UI_INFO_W;
     w->min_h = UI_INFO_H;
+    w->help_topic = HELP_INFO;
     w->draw_content = draw_info;
     w->event_content = info_event;
     w->close_query = info_close;

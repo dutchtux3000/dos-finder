@@ -1,3 +1,4 @@
+#include "help/topics.h"
 /* One modeless CD player. The drive plays the disc. This window
  * keeps the position, the drive list, and the track list. It does
  * not open the PCM device and it does not stop a WAV, MP3, or MIDI.
@@ -665,6 +666,7 @@ ensure_window(void)
     w->has_zoom = 0;
     w->min_w = CD_W;
     w->min_h = CD_H;
+    w->help_topic = HELP_CD;
     w->draw_content = draw_cd;
     w->event_content = cd_event;
     w->on_wheel = cd_wheel;

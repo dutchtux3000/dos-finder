@@ -310,6 +310,7 @@ int
 ui_init(void)
 {
     memset(&g_ui, 0, sizeof(g_ui));
+    g_ui.overlay_win = -1;
     g_ui.menu_open = -1;
     g_ui.menu_hilite = -1;
     g_ui.active_win = -1;
@@ -434,6 +435,7 @@ paint_region(int x, int y, int w, int h)
         ui_draw_picker();
     }
 #endif
+    ui_draw_overlay();
     if (g_ui.tracking == UI_TRACK_MARQUEE) {
         norm_box(g_ui.track_orig_x, g_ui.track_orig_y,
                  g_ui.mouse_x, g_ui.mouse_y, &mx, &my, &mw, &mh);
@@ -1169,11 +1171,18 @@ handle_mouse_move(int mx, int my)
     }
 }
 
+int
+ui_help_event(GrEvent *ev)
+{
+    return g_ui.handlers.help_event ? g_ui.handlers.help_event(ev) : 0;
+}
+
 void
 ui_dispatch(GrEvent *ev)
 {
     int mx, my, front;
 
+    if (ui_help_event(ev)) return;
     if (ev->type == GREV_WMEND) {
         if (g_ui.handlers.request_quit) {
             g_ui.handlers.request_quit();

@@ -1600,6 +1600,77 @@ One `malloc(cap)` for the buffer. Recalloc on growth doubling, up to the cap. **
 
 ---
 
+## Help
+
+The final **Help** menu contains **Help** (F1) on every application menu
+bar and opens context help for the focused window. Desktop focus selects Desktop even when a window
+remains highest in the stack. Players identify their topics independently
+of their changing file or track titles. The Sound mixer has its own topic.
+
+Help is one centered 560 by 320 `UI_WK_TEXT` window, titled Help, with close,
+grow, zoom, and both scrollbars. It is read only and excluded from saved
+sessions. Reopening Help reuses the window. A sticky topic pulldown at the
+top lists every Finder topic and checks the current one. A choice resets
+both scroll positions. Compact Previous and Next icon buttons sit to the
+left of the selector on the same top row and stay visible while text scrolls.
+They use dedicated 13 by 11 pixel arrows from `gfx/glyphs/help_back.png`
+and `help_forward.png`, with a three-pixel shaft and no audio-track bars. A disabled direction has a dotted
+icon and does nothing. The installer shows these buttons without a topic selector.
+Help's minimum size is 224 by 140 so its controls fit.
+Return opens the list when no link is focused;
+arrows and Return select.
+Up/Down, Page Up/Down, Home/End, the scrollbars, and the wheel scroll text.
+Esc closes the list first, then Help. Unbroken words can scroll horizontally.
+
+ASCII Markdown in `assets/help/` is compiled with `scripts/txt2c.py` into
+the executables. `src/help/markdown.c` lays out text without graphics:
+`#` titles, `##` sections, paragraph spacing, `-` bullets, `**bold**`, and
+internal topic links. Text wraps at spaces. Unsupported marks stay literal.
+All text uses PC8x14;
+bold repeats the same glyph one pixel right with a transparent background.
+
+Topics provide task instructions, shortcut lists, examples, operation
+consequences, and troubleshooting, with related topics linked where useful.
+Author links as `[Text editor](editor.md)`, using the exact basename from
+`assets/help/`. Finder resolves only its embedded topics; the installer
+resolves only `install.md`. Unknown, malformed, and external targets retain
+their literal marks and do not open a file or browser.
+
+Link labels draw underlined in the same font and wrap with the surrounding
+paragraph. Mouse hit testing reruns that layout with the current width and
+pixel scroll offsets, so all visible parts of a wrapped label are clickable.
+A click activates on release over the same link; releasing elsewhere cancels
+it. Tab and Shift+Tab focus links in document order, reveal them, and Return
+follows the focused link. Backspace and Alt+Left restore the previous topic
+and scroll position. Previous uses the same back action; Next and Alt+Right
+restore forward history, including its scroll position. Link navigation and
+topic-list choices share a bounded 32-page history. Following a link or
+choosing a topic after going back discards the old forward route; requesting
+a fresh context topic resets both directions. Closing Help
+requires no document save, and links do not invoke application commands.
+
+Open, Save, and choose-folder pickers offer input to Help through the
+optional `UiHandlers.help_event` callback. The picker remains open. The
+focused `UiState.overlay_win` is painted above picker chrome; Help alone
+temporarily suspends the picker input flag for its mouse gestures. Topic
+button and list-row presses use `UI_TRACK_BTN` so releases complete the
+choice, including rows hanging outside the Help window. Tracking returns
+to `UI_TRACK_NONE` after release, allowing the sticky list to wait at idle.
+The list covers its selector like Settings and shifts upward to fit the
+content pane or screen. Help and its list use the arrow cursor, including
+list rows hanging over a document. A click outside Help returns keyboard
+focus to the picker. Esc dismisses Help before it can cancel the picker.
+Alerts, errors, confirmations,
+prompts, and progress have no help topic, and ignore F1. With no handler
+the toolkit is unchanged, including the gallery's own F1 guide.
+
+The installer links the same renderer and window with only `install.md`.
+Help > Help and F1 select the License, Location, or Finished section for
+its current page. File > Exit precedes Help on the installer menu bar and
+uses the existing exit action (Ctrl+Q). It has no Finder topic list. No loose help files are needed or installed.
+`make test-help` checks layout and embedded assets without MGRX;
+`make test-help-ui` checks window and modal routing without a graphics mode.
+
 ## Menu command table
 
 Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
@@ -1697,6 +1768,11 @@ On the Finder bar it sits after View and before Special. On the editor bar it si
 Enablement is recomputed on each menu open (`menus_update(UiMenu *m)`): e.g. Duplicate disabled if no selection; Open disabled if nothing selected and no default.
 
 ---
+
+### Help
+
+Help is the last menu on the Finder, editor, picture, and calculator bars.
+Its single **Help** item (`CMD_HELP`, F1) opens the front window's topic.
 
 ## DOS vs Linux filesystem differences
 
@@ -1840,7 +1916,8 @@ Latency targets (soft):
 ## Install wizard
 
 `INSTALL.EXE` uses a centered dialog titled "Install DOS Finder" within its
-fixed 640×480 mode. License and Location are 420×360; Finished shrinks to
+fixed 640×480 mode. Its menu bar contains File > Exit (Ctrl+Q), followed
+by Help > Help (F1) for the current installer page. License and Location are 420×360; Finished shrinks to
 420×180, stays centered, and shows the installer icon left of the text.
 Before opening License, it checks the required source files beside the installer and requires at least one hard disk;
 floppies and CD-ROM drives are excluded.
@@ -1852,7 +1929,11 @@ and Done). Cancel is available before Finished and asks "Cancel installation
 and quit?" with No and Yes buttons; No keeps the current page
 and choices, and Yes quits. Return invokes Next,
 Install, or Done on the corresponding page, including from the folder field.
-Esc and the close box exit on every page. License text wraps within a framed
+Esc, the close box, File > Exit, and Ctrl+Q ask the same confirmation until
+installation succeeds, including after a failed or cancelled copy. No or
+dismissing the confirmation keeps the current page and choices. After success,
+all exit actions, including Done, quit without confirmation.
+License text wraps within a framed
 viewport; arrows, Page Up/Down, Home/End, Space, and the mouse scrollbar
 scroll it without moving the navigation buttons. Returning to a page keeps
 the license position and destination choice. The Location folder field exposes

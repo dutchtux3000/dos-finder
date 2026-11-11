@@ -120,6 +120,9 @@ TIFF_CFLAGS := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 \
 	-Wno-format
 
 APP_SRCS := \
+	src/help/window.c \
+	src/help/markdown.c \
+	src/help/topics.c \
 	src/app/main.c \
 	src/app/saver.c \
 	src/app/video.c \
@@ -254,6 +257,9 @@ UITEST_DOS_SRCS   := $(UITEST_SRCS) src/platform/plat_dos.c src/platform/kbd_dos
 # icons the installer window does not draw. Those objects live in
 # build/linux-install and build/dos-install so Finder keeps the full set.
 INSTALL_SRCS := \
+	src/help/window.c \
+	src/help/markdown.c \
+	src/help/topics.c \
 	src/platform/plat_memory.c \
 	src/install/install.c \
 	src/install/files.c \
@@ -868,3 +874,28 @@ clean:
 distclean: clean
 	rm -rf $(ROOT)/third_party/mgrx-1.5.1 $(ROOT)/tools/djgpp
 	rm -f $(ROOT)/bin/CWSDPMI.EXE
+
+HELP_NAMES := desktop folder editor picture sound cd search calc settings about license info open save pickdir help mixer install
+HELP_HEADERS := $(addprefix $(ROOT)/build/gen/help_,$(addsuffix .h,$(HELP_NAMES)))
+$(ROOT)/build/gen/help_%.h: $(ROOT)/assets/help/%.md $(ROOT)/scripts/txt2c.py
+	$(PYTHON) $(ROOT)/scripts/txt2c.py --src $< --out $@ --name g_help_$*
+
+$(ROOT)/build/linux/help/topics.o $(ROOT)/build/dos/help/topics.o: $(HELP_HEADERS)
+$(ROOT)/build/linux-install/help/topics.o $(ROOT)/build/dos-install/help/topics.o: $(ROOT)/build/gen/help_install.h
+
+.PHONY: test-help
+test-help: bin $(HELP_HEADERS)
+	$(CC) $(CFLAGS) -DHELP_ASSET_DIR='"$(ROOT)/assets/help"' \
+		-o $(ROOT)/bin/help_test tests/help_test.c src/help/markdown.c src/help/topics.c
+	$(ROOT)/bin/help_test
+	$(CC) $(CFLAGS) -DFINDER_INSTALL -o $(ROOT)/bin/help_install_test \
+		tests/help_install_test.c src/help/markdown.c src/help/topics.c
+	$(ROOT)/bin/help_install_test
+
+.PHONY: test-help-ui
+test-help-ui: bin $(HELP_HEADERS) $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS)
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/help_window_test \
+		tests/help_window_test.c src/help/markdown.c src/help/topics.c \
+		$(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS) \
+		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+	$(ROOT)/bin/help_window_test

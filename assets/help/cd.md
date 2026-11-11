@@ -1,0 +1,37 @@
+# CD player
+
+The CD player controls audio tracks in a CD-ROM drive. Choose **DF > CD-Player**,
+or open a track in an audio CD [folder](folder.md). The drive plays the disc;
+this window is separate from the [Sound](sound.md) file player.
+
+## Choosing a disc and track
+The smaller list chooses the CD-ROM drive, and the wider list chooses a
+track. Click a selector, then choose a row. A long list can extend outside
+the window; clicking outside the list closes it.
+
+An empty drive or track selector is dotted and does nothing when clicked.
+Play/Pause and Stop are also unavailable when no playable track is selected.
+Use an audio disc, not just a data CD, and check the selected drive.
+
+## Transport controls
+- **Play/Pause** starts the track or pauses and resumes it.
+- **Stop** returns to the beginning of the current track.
+- The position slider seeks within the track.
+- **Previous** and **Next** select and play the adjacent track.
+
+Previous is dotted at the first track and Next at the last. Choosing a
+track starts it from its beginning. When a playing track ends, the next
+track starts if there is one. The last track returns to its beginning and
+shows Stopped; the list does not wrap to the first track.
+
+## While other work is running
+A disc continues playing when its window loses focus, during Search, and
+during ordinary Move or Delete. Copying from the same disc temporarily
+pauses it so the drive can be read. A disc already paused stays paused.
+The file-player background option in [Settings](settings.md) does not
+change these rules.
+
+The [Sound mixer](mixer.md) has Master and CD controls. The actual audio
+connection and drive support still determine whether disc audio is audible.
+Audio tracks are not files: Finder does not copy or rename them as files.
+Close the player with its close box when you are finished.

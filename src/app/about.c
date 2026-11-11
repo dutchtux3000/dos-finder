@@ -1,3 +1,4 @@
+#include "help/topics.h"
 #include <stdio.h>
 #include <string.h>
 #include <mgrxkeys.h>
@@ -532,6 +533,7 @@ app_licenses(void)
     }
     ui = ui_get();
     w = &ui->windows[idx];
+    w->help_topic = HELP_LICENSE;
     w->draw_content = draw_license;
     w->event_content = license_event;
     lic_layout(w);
@@ -576,6 +578,7 @@ app_about(void)
     w->has_zoom = 0;
     w->min_w = UI_ABOUT_W;
     w->min_h = h;
+    w->help_topic = HELP_ABOUT;
     w->draw_content = draw_about;
     w->event_content = about_event;
     ui_mark_dirty();

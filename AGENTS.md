@@ -32,6 +32,8 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 - `make test-install` — hard-disk copy rules, no graphics
 - `make test-app` — selection routing, clipboard/menu policy, rename/delete, drag/drop, archives, and operation hooks against a fresh `/tmp/finder-app-test-*` sandbox; no graphics
 - `make test-folder-state` — graphics-free folder selection, sort/layout isolation, long names, reloads, and lifetime
+- `make test-help` — Markdown layout/links, embedded ASCII topics, link targets, and installer sections; no MGRX
+- `make test-help-ui` — headless Help window, links/history, topic switching, focus, and modal routing
 - `make test-ui-handlers` — headless toolkit link and event routing, without Finder/editor stubs
 - `make test-editor` — buffer mutation, wrap, caret, word motion, and limits; no MGRX headers or library
 - `make test-editor-view` — headless pixel hit testing, wrap resize, content size, caret reveal, and scroll clamping
@@ -124,6 +126,8 @@ logging must not change behavior when disabled or when the log cannot open.
 Check meaningful new logging behavior with the appropriate headless tests.
 
 ## Product constraints
+
+Keep help in sync with code changes. In the same task, update the affected Markdown topics in `assets/help/`, or create and register a topic for a new user-facing feature or window. Document the implemented controls, shortcuts, workflows, and limitations, and maintain links to related topics. Update `install.md` for installer changes. Keep topics ASCII and use the supported Markdown syntax. Run `make test-help` after help changes, and `make test-help-ui` when help navigation or routing changes.
 
 Homage is chrome and metrics. Leave Apple ROM fonts, `ICN#` icons, and trademarks in `docs/references/ui/` as references. Icon credits stay in the README License section. Application source is MIT (`LICENSE`). MGRX, DJGPP libc, CWSDPMI, `third_party/zip`, `third_party/stb`, and `third_party/libtiff` keep their own licenses. The About window shows `LICENSE` from `g_license_text`, so a license edit needs a rebuild.
 

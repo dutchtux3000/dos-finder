@@ -78,6 +78,7 @@ typedef enum {
 typedef struct UiWindow UiWindow;
 struct UiWindow {
     int in_use;
+    int help_topic; /* Optional application topic; -1 uses window kind. */
     int z;
     UiWindowKind kind;
     char title[UI_TITLE_N];
@@ -102,7 +103,7 @@ struct UiWindow {
     int  (*event_content)(UiWindow *w, GrEvent *ev);
     /* Focused text controls may consume keys before global shortcuts. */
     int  (*capture_key)(UiWindow *w, GrEvent *ev);
-    /* Modeless windows can expose text-field cursor regions. */
+    /* Overrides the default document/text cursor within this window. */
     int  (*ibeam_at)(UiWindow *w, int x, int y);
     int  (*close_query)(UiWindow *w);
     /* Sticky popup. While set, idle mouse moves reach event_content.
@@ -219,6 +220,8 @@ typedef struct {
 typedef struct {
     /* Runs before the pending damage is collected for painting. */
     void (*prepare_frame)(void);
+    /* Optional help interception, including events in private modal loops. */
+    int (*help_event)(GrEvent *ev);
     int (*shortcut_command)(int key);
     void (*command)(int command);
     int (*command_checked)(int command);
@@ -244,6 +247,8 @@ typedef struct {
 
 typedef struct {
     UiHandlers handlers;
+    /* Optional window painted above modals while it has focus. -1 is none. */
+    int overlay_win;
     UiWindow windows[UI_MAX_WINDOWS];
     UiMenu menus[UI_MAX_MENUS];
     int nmenus;
@@ -290,6 +295,8 @@ int  ui_recreate_backbuffer(void);
 void ui_clamp_windows(void);
 void ui_frame(void);
 void ui_dispatch(GrEvent *ev);
+int ui_help_event(GrEvent *ev);
+void ui_draw_overlay(void);
 /* Whole framebuffer. Use ui_invalidate for a region that is enough. */
 void ui_mark_dirty(void);
 void ui_invalidate(int x, int y, int w, int h);
@@ -521,6 +528,13 @@ void ui_draw_prev_glyph(int x, int y, int invert);
 int  ui_next_glyph_w(void);
 int  ui_next_glyph_h(void);
 void ui_draw_next_glyph(int x, int y, int invert);
+/* Help history arrows. Separate from the audio CD track marks. */
+int ui_help_back_glyph_w(void);
+int ui_help_back_glyph_h(void);
+void ui_draw_help_back_glyph(int x, int y, int invert);
+int ui_help_forward_glyph_w(void);
+int ui_help_forward_glyph_h(void);
+void ui_draw_help_forward_glyph(int x, int y, int invert);
 void ui_draw_label(int cx, int y, const char *s, int selected);
 
 int  ui_cursors_init(void);
@@ -528,6 +542,8 @@ void ui_cursors_rebuild(void);
 void ui_cursors_shutdown(void);
 void ui_cursor_set(UiCursorKind k);
 void ui_cursor_update(int mx, int my);
+/* Cursor policy without presenting or moving the hardware cursor. */
+UiCursorKind ui_cursor_at(int mx, int my);
 void ui_cursor_begin_wait(void);
 /* Hide both the MGRX sprite and the DOS driver pointer while blanked. */
 void ui_cursor_blank(int blank);

@@ -1,4 +1,5 @@
 #include <string.h>
+#include "help/window.h"
 #include <mgrx.h>
 #include "ui/finderui.h"
 #include "app/app.h"
@@ -74,6 +75,7 @@ app_init(void)
 
     memset(&handlers, 0, sizeof(handlers));
     handlers.prepare_frame = menus_apply_front;
+    handlers.help_event = help_route;
     handlers.shortcut_command = menus_shortcut_command;
     handlers.command = menus_handle_command;
     handlers.command_checked = app_view_checked;

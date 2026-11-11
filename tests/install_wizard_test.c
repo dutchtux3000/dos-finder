@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <unistd.h>
+#include "help/markdown.h"
 
 /* Exercise the real page events without starting graphics or copying files. */
 #define main installer_program_main
@@ -55,7 +56,7 @@ int wizard_confirm(const char *msg, const char *a, const char *b)
         assert(strcmp(a, "No") == 0);
     }
     confirms++;
-    return replace ? 2 : 1;
+    return replace < 0 ? 0 : replace ? 2 : 1;
 }
 
 static UiWindow *
@@ -231,12 +232,18 @@ test_pages(void)
         }
         assert(L.cancel_x + L.cancel_w < L.back_x);
         assert(L.back_x + L.back_w < L.inst_x);
+        g_installed = page == PAGE_FINISHED;
+        replace = 1;
         key(w, GrKey_Escape);
         assert(g_quit && copies == 0);
+        assert(confirms == (page != PAGE_FINISHED));
         hint_is(NULL);
         w = reset();
         set_page(w, page);
+        g_installed = page == PAGE_FINISHED;
+        replace = 1;
         assert(install_close(w) && g_quit && copies == 0);
+        assert(confirms == (page != PAGE_FINISHED));
         hint_is(NULL);
         w = reset();
         set_page(w, page);
@@ -255,6 +262,7 @@ test_pages(void)
             click(w, L.cancel_x + 2, L.cancel_y + 2);
             assert(confirms == 2);
         } else {
+            g_installed = 1;
             click(w, L.inst_x + 2, L.inst_y + 2);
         }
         assert(g_quit && copies == 0);
@@ -325,12 +333,141 @@ test_license(void)
     assert(strcmp(line, "abcd") == 0 && strcmp(s, "efghij") == 0);
 }
 
+static void
+test_help_pages(void)
+{
+    UiState *ui;
+    UiWindow *installer, *help;
+    GrEvent ev;
+    int page, idx, i, cx, cy, cw, ch, anchor;
+
+    installer = reset();
+    ui = ui_get();
+    installer->in_use = 1;
+    ui->active_win = 0;
+    ui->menu_open = ui->overlay_win = -1;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_F1;
+    idx = -1;
+    for (page = PAGE_LICENSE; page <= PAGE_FINISHED; page++) {
+        set_page(installer, page);
+        assert(install_help_event(&ev));
+        assert(g_page == page && !g_quit);
+        if (idx < 0) {
+            for (i = 0; i < UI_MAX_WINDOWS; i++) {
+                if (ui->windows[i].in_use && strcmp(ui->windows[i].title, "Help") == 0) idx = i;
+            }
+        }
+        assert(idx > 0 && ui->active_win == idx);
+        help = &ui->windows[idx];
+        ui_window_content_rect(help, &cx, &cy, &cw, &ch);
+        anchor = help_markdown_section(help_topic_text(HELP_INSTALL), cw - 24, page);
+        assert(help->scroll_y == anchor && help->content_h >= anchor + ch);
+        assert(!help->pop_open);
+        help->scroll_y = 0;
+        install_command(INSTALL_CMD_HELP);
+        assert(help->scroll_y == anchor && ui->active_win == idx);
+        assert(g_page == page && !g_quit);
+    }
+    assert(ui->windows[idx].close_query(&ui->windows[idx]));
+    ui_window_destroy(idx);
+    assert(installer->in_use && !g_quit);
+    ui->dialog_open = 1;
+    assert(install_help_event(&ev));
+    assert(!ui->windows[idx].in_use);
+    ui->dialog_open = 0;
+    ui->progress_open = 1;
+    assert(install_help_event(&ev));
+    assert(!ui->windows[idx].in_use);
+    ui->progress_open = 0;
+}
+
+static void
+test_menus(void)
+{
+    UiState *ui;
+    UiMenu *m;
+
+    reset();
+    ui = ui_get();
+    install_ui_handlers();
+    assert(ui->nmenus == 2);
+    m = &ui->menus[0];
+    assert(strcmp(m->title, "File") == 0 && !m->apple);
+    assert(m->nitems == 1 && strcmp(m->items[0].label, "Exit") == 0);
+    assert(m->items[0].command == INSTALL_CMD_QUIT && !m->items[0].disabled);
+    assert(m->items[0].shortcut == GrKey_Control_Q);
+    m = &ui->menus[1];
+    assert(strcmp(m->title, "Help") == 0 && !m->apple);
+    assert(m->nitems == 1 && strcmp(m->items[0].label, "Help") == 0);
+    assert(m->items[0].command == INSTALL_CMD_HELP && !m->items[0].disabled);
+    assert(m->items[0].shortcut == GrKey_F1);
+    assert(install_shortcut(GrKey_Control_Q) == INSTALL_CMD_QUIT);
+    assert(install_shortcut(GrKey_F1) == INSTALL_CMD_HELP);
+    ui->handlers.command(ui->menus[0].items[0].command);
+    assert(!g_quit && confirms == 1 && copies == 0);
+    replace = 1;
+    ui->handlers.command(ui->menus[0].items[0].command);
+    assert(g_quit && copies == 0);
+}
+
+static void
+test_quit_confirmation(void)
+{
+    UiWindow *w;
+    Lay L;
+    int page, path, answer, accepted;
+
+    for (page = PAGE_LICENSE; page <= PAGE_FINISHED; page++) {
+        for (path = 0; path < 5; path++) {
+            for (answer = -1; answer <= 1; answer++) {
+                w = reset();
+                w->in_use = 1;
+                set_page(w, page);
+                g_installed = page == PAGE_FINISHED;
+                strcpy(g_name, "MYFIND");
+                g_sel = 1;
+                g_license_top = 2;
+                replace = answer;
+                accepted = g_installed || answer == 1;
+                if (path == 0) {
+                    key(w, GrKey_Escape);
+                } else if (path == 1) {
+                    assert(install_close(w) == accepted);
+                } else if (path == 2) {
+                    install_request_quit();
+                } else if (path == 3) {
+                    install_command(install_shortcut(GrKey_Control_Q));
+                } else {
+                    lay_of(w, &L);
+                    if (g_installed) {
+                        click(w, L.inst_x + 2, L.inst_y + 2);
+                    } else {
+                        click(w, L.cancel_x + 2, L.cancel_y + 2);
+                    }
+                }
+                assert(g_quit == accepted && copies == 0);
+                assert(confirms == !g_installed);
+                if (!accepted) {
+                    assert(w->in_use && g_page == page);
+                    assert(strcmp(g_name, "MYFIND") == 0);
+                    assert(g_sel == 1 && g_license_top == 2);
+                }
+            }
+        }
+    }
+}
+
 int
 main(void)
 {
     test_pages();
     test_license();
     test_field_cursor();
+    test_help_pages();
+    test_menus();
+    test_quit_confirmation();
     puts("install wizard tests passed");
     return 0;
 }

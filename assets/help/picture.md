@@ -1,0 +1,38 @@
+# Pictures
+
+The picture window displays an image without editing the source file.
+Open an image from a [folder](folder.md), the [Open picker](open.md), or a
+zip archive. Pictures require a screen with at least 256 colors; change
+screen depth in [Settings](settings.md) if the 16-color warning appears.
+
+## Size and navigation
+Use the **Image** menu to choose a display size:
+- **Ctrl+0** shows half-size.
+- **Ctrl+1** shows full-size.
+- **Ctrl+2** shows double size.
+- **Ctrl+3** fills the screen area.
+- **Ctrl+4** fits the image to the available area.
+
+Scrollbars and the wheel move through an image larger than the view.
+The zoom box changes the window size; the Image commands change how the
+picture is displayed. **Ctrl+[** and **Ctrl+]** rotate counterclockwise
+and clockwise. These rotations do not save a modified image.
+
+**Ctrl+Left** and **Ctrl+Right** choose the previous or next image.
+They replace the image in this same window rather than opening another one.
+**Ctrl+I** opens [image information](info.md), including available source
+size, dimensions, and format details.
+
+## Several pictures and archives
+Opening a picture already on screen raises that window. Up to five picture
+windows can be open. Opening a sixth asks whether to close the one opened
+first; Cancel keeps all existing pictures and opens nothing new.
+
+Inside a zip, Finder extracts the image to a temporary file. Closing the
+picture removes that temporary copy. The original archive is unchanged.
+A password may be needed for a protected entry. A corrupt or unsupported
+image reports an error instead of leaving an empty viewer.
+
+## Closing
+Use the close box or **Ctrl+W**. Viewing, scaling, and rotating require
+no save step. To choose a different file, use **File > Open**.

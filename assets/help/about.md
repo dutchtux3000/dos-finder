@@ -1,0 +1,27 @@
+# About DOS Finder
+
+Choose **DF > About DOS Finder** to identify the Finder version and inspect
+basic system information. Opening About again raises the existing window.
+The processor line describes the CPU when the platform can identify it.
+
+## Reading the memory figures
+**Physical RAM** is the installed memory reported by the system.
+**Finder memory** is Finder's allocation, not just the size of the currently
+open picture. It can include executable, stack, and retained heap storage.
+**Virtual available** is the host's available virtual-memory budget and may
+include swap as well as RAM.
+
+These figures answer different questions and need not add up to the
+installed RAM. Closing a large picture can release its independent pixel
+allocation, while the C allocator may retain smaller blocks for reuse.
+Unavailable data is shown as unavailable rather than guessed.
+
+## Licenses and settings
+The **License and Attribution** button opens the read-only
+[license window](license.md). It does not leave Finder or open a web browser.
+For display, mouse, keyboard, and playback preferences use
+[Settings](settings.md), not About.
+
+Close About with its close box. The **Window** menu can bring it back to
+the front while it remains open. [Help](help.md) explains the other ways
+to move between documentation topics.

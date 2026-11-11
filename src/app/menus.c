@@ -1,4 +1,5 @@
 #include <string.h>
+#include "help/window.h"
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "app/menus.h"
@@ -232,6 +233,19 @@ add_window_menu(void)
 }
 
 static void
+add_help_menu(void)
+{
+    UiState *ui;
+    UiMenu *m;
+
+    ui = ui_get();
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    strcpy(m->title, "Help");
+    add_item(m, "Help", GrKey_F1, 0, 0, CMD_HELP);
+}
+
+static void
 menus_build_finder(void)
 {
     UiState *ui;
@@ -303,6 +317,8 @@ menus_build_finder(void)
     add_item(m, "Empty Trash", 0, 0, 1, CMD_EMPTY_TRASH);
     add_item(m, "Eject", 0, 0, 1, CMD_EJECT);
     add_item(m, "Erase Disk", 0, 0, 1, CMD_ERASE_DISK);
+
+    add_help_menu();
 }
 
 static void
@@ -352,6 +368,7 @@ menus_build_editor(void)
     add_item(m, "Word Wrap", 0, 0, 0, CMD_WORD_WRAP);
 
     add_window_menu();
+    add_help_menu();
 }
 
 static void
@@ -402,6 +419,7 @@ menus_build_picture(void)
              CMD_PIC_ROT_CW);
 
     add_window_menu();
+    add_help_menu();
 }
 
 static void
@@ -440,6 +458,7 @@ menus_build_calc(void)
     add_item(m, "Select All", GrKey_Control_A, 'A', 0, CMD_SELECT_ALL);
 
     add_window_menu();
+    add_help_menu();
 }
 
 void
@@ -497,6 +516,7 @@ menus_apply_front(void)
 int
 menus_shortcut_command(int key)
 {
+    if (key == GrKey_F1) return CMD_HELP;
     if (key == GrKey_Alt_F7) {
         return CMD_SEARCH;
     }
@@ -630,6 +650,9 @@ menus_handle_command(int cmd)
     }
 
     switch (cmd) {
+    case CMD_HELP:
+        help_front();
+        break;
     case CMD_ABOUT:
         app_about();
         break;

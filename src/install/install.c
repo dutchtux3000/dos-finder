@@ -1,3 +1,4 @@
+#include "help/window.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -652,11 +653,23 @@ do_install(UiWindow *w)
     ui_mark_dirty();
 }
 
+static int
+confirm_quit(void)
+{
+    if (!g_installed &&
+        ui_confirm("Cancel installation and quit?", "No", "Yes") != 2) {
+        return 0;
+    }
+    g_quit = 1;
+    return 1;
+}
+
 static void
 quit_install(UiWindow *w)
 {
-    g_quit = 1;
-    ui_window_destroy(win_index(w));
+    if (confirm_quit()) {
+        ui_window_destroy(win_index(w));
+    }
 }
 
 static void
@@ -801,9 +814,7 @@ on_release(UiWindow *w, int mx, int my)
         return;
     }
     if (which == HIT_CANCEL) {
-        if (ui_confirm("Cancel installation and quit?", "No", "Yes") == 2) {
-            quit_install(w);
-        }
+        quit_install(w);
     } else if (which == HIT_BACK) {
         set_page(w, g_page - 1);
     } else if (which == HIT_INSTALL) {
@@ -965,8 +976,7 @@ static int
 install_close(UiWindow *w)
 {
     (void)w;
-    g_quit = 1;
-    return 1;
+    return confirm_quit();
 }
 
 static int
@@ -1059,18 +1069,20 @@ alert_stop(const char *msg)
     return 1;
 }
 
-enum { INSTALL_CMD_QUIT = 1 };
+enum { INSTALL_CMD_QUIT = 1, INSTALL_CMD_HELP };
 
 static void
 install_request_quit(void)
 {
-    g_quit = 1;
+    confirm_quit();
 }
 
 static int
 install_shortcut(int key)
 {
-    return key == GrKey_Control_Q ? INSTALL_CMD_QUIT : 0;
+    if (key == GrKey_Control_Q) return INSTALL_CMD_QUIT;
+    if (key == GrKey_F1) return INSTALL_CMD_HELP;
+    return 0;
 }
 
 static void
@@ -1078,7 +1090,48 @@ install_command(int command)
 {
     if (command == INSTALL_CMD_QUIT) {
         install_request_quit();
+    } else if (command == INSTALL_CMD_HELP) {
+        help_show(HELP_INSTALL, g_page);
     }
+}
+
+static int
+install_help_event(GrEvent *ev)
+{
+    if (ui_get()->dialog_open || ui_get()->progress_open) return help_route(ev);
+    if (ev->type == GREV_KEY && ev->p1 == GrKey_F1) {
+        install_command(INSTALL_CMD_HELP);
+        return 1;
+    }
+    return help_route(ev);
+}
+
+static void
+install_menus(void)
+{
+    UiState *ui;
+    UiMenu *m;
+    UiMenuItem *item;
+
+    ui = ui_get();
+    ui->nmenus = 2;
+    memset(ui->menus, 0, sizeof(ui->menus));
+    m = &ui->menus[0];
+    strcpy(m->title, "File");
+    m->nitems = 1;
+    item = &m->items[0];
+    strcpy(item->label, "Exit");
+    item->command = INSTALL_CMD_QUIT;
+    item->shortcut = GrKey_Control_Q;
+    item->shortcut_letter = 'Q';
+
+    m = &ui->menus[1];
+    strcpy(m->title, "Help");
+    m->nitems = 1;
+    item = &m->items[0];
+    strcpy(item->label, "Help");
+    item->command = INSTALL_CMD_HELP;
+    item->shortcut = GrKey_F1;
 }
 
 static void
@@ -1090,7 +1143,9 @@ install_ui_handlers(void)
     handlers.request_quit = install_request_quit;
     handlers.shortcut_command = install_shortcut;
     handlers.command = install_command;
+    handlers.help_event = install_help_event;
     ui_set_handlers(&handlers);
+    install_menus();
 }
 
 int

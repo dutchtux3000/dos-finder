@@ -1,3 +1,4 @@
+#include "help/topics.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -2438,6 +2439,7 @@ app_settings(void)
     w->has_zoom = 0;
     w->min_w = UI_SETTINGS_W;
     w->min_h = UI_SETTINGS_H;
+    w->help_topic = HELP_SETTINGS;
     w->draw_content = draw_settings;
     w->event_content = settings_event;
     w->on_wheel = settings_wheel;

@@ -1773,7 +1773,9 @@ ui_pick_folder(char *out, int n)
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (g_pick_result == 0) {
         picker_wait(&ev);
-        if (ev.type == GREV_NULL) {
+        if (ui_help_event(&ev)) {
+            /* Help consumed this event; the picker remains open. */
+        } else if (ev.type == GREV_NULL) {
             list_arrow_tick();
         } else if (ev.type == GREV_KEY) {
             if (ui_keyboard_accept(&ev)) {
@@ -1842,7 +1844,9 @@ pick_run(char *out, int n, int mode, const char *defname)
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (g_pick_result == 0) {
         picker_wait(&ev);
-        if (ev.type == GREV_NULL) {
+        if (ui_help_event(&ev)) {
+            /* Help consumed this event; the picker remains open. */
+        } else if (ev.type == GREV_NULL) {
             list_arrow_tick();
         } else if (ev.type == GREV_KEY) {
             if (ui_keyboard_accept(&ev)) {

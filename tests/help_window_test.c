@@ -1,0 +1,393 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <mgrxkeys.h>
+#include "ui/finderui.h"
+
+/* No graphics mode: use the real toolkit and help routing, with a fixed
+ * screen size for help placement and no frame presentation. */
+#undef GrScreenX
+#undef GrScreenY
+#define GrScreenX() 640
+#define GrScreenY() 480
+#include "../src/ui/ui_core.c"
+#include "../src/help/window.c"
+
+static long event_time = 1000;
+
+static int
+key_event(int key)
+{
+    GrEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p1 = key;
+    ev.time = event_time += 1000;
+    return help_route(&ev);
+}
+
+static void
+click_at(int x, int y, int pressed)
+{
+    GrEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_MOUSE;
+    ev.p1 = pressed ? GRMOUSE_LB_PRESSED : GRMOUSE_LB_RELEASED;
+    ev.p2 = x;
+    ev.p3 = y;
+    ev.time = event_time += 1000;
+    ui_dispatch(&ev);
+}
+
+static void
+select_topic(UiWindow *w, int row)
+{
+    int cx, cy, cw, ch, x, y, sx, sy, sw;
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    selector_rect(w, &sx, &sy, &sw);
+    click_at(sx + 10, sy + 5, 1);
+    click_at(sx + 10, sy + 5, 0);
+    assert(w->pop_open && !g_skip_release);
+    assert(w->pop_y <= cy + 4);
+    assert(w->pop_y >= UI_MENUBAR_H);
+    assert(w->pop_y + w->pop_h + UI_SHADOW <= UI_SCREEN_H);
+    assert(ui_cursor_at(cx + PAD + 10, cy + 10) == UI_CUR_NORMAL);
+    assert(ui_get()->tracking == UI_TRACK_NONE);
+    x = w->pop_x + 30;
+    y = w->pop_y + 1 + row * ROW + ROW / 2;
+    assert(ui_cursor_at(x, y) == UI_CUR_NORMAL);
+    click_at(x, y, 1);
+    assert(ui_get()->tracking == UI_TRACK_BTN);
+    click_at(x, y, 0);
+    assert(g_topic == row && !w->pop_open);
+    assert(w->scroll_x == 0 && w->scroll_y == 0);
+    assert(ui_get()->tracking == UI_TRACK_NONE);
+}
+
+static void
+test_popup_position_and_cursor(UiWindow *w)
+{
+    UiState *ui;
+    UiWindow saved;
+    int cx, cy, cw, ch, old_y, old_h, x, y;
+
+    ui = ui_get();
+    old_y = w->y;
+    old_h = w->h;
+    w->h = 400;
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    popup_rect(w);
+    assert(w->pop_y == cy + 4);
+    assert(w->pop_x == cx + PAD + SELECTOR_OFFSET);
+    assert(ui_cursor_at(cx + PAD + 10, cy + 10) == UI_CUR_NORMAL);
+    assert(ui_cursor_at(cx + PAD + 10, cy + HEADER + PAD) == UI_CUR_NORMAL);
+
+    w->h = old_h;
+    w->y = 200;
+    popup_rect(w);
+    assert(w->pop_y == UI_SCREEN_H - w->pop_h - UI_SHADOW);
+    assert(w->pop_y >= UI_MENUBAR_H);
+    w->y = old_y;
+    popup_rect(w);
+    w->pop_open = 1;
+    saved = ui->windows[0];
+    ui->windows[0].kind = UI_WK_DOCUMENT;
+    ui->windows[0].has_info = 0;
+    ui->windows[0].x = w->pop_x;
+    ui->windows[0].y = w->y + w->h;
+    ui->windows[0].w = w->pop_w;
+    ui->windows[0].h = 100;
+    ui->windows[0].ibeam_at = NULL;
+    x = w->pop_x + 30;
+    y = w->pop_y + w->pop_h - 8;
+    assert(y >= w->y + w->h);
+    assert(ui_cursor_at(x, y) == UI_CUR_NORMAL);
+    /* The document and license defaults still use the I-beam. */
+    w->pop_open = 0;
+    ui->windows[0].y = y - UI_FRAME - UI_TITLEBAR_H - 10;
+    assert(ui_cursor_at(x, y) == UI_CUR_IBEAM);
+    ui->windows[0].kind = UI_WK_TEXT;
+    assert(ui_cursor_at(x, y) == UI_CUR_IBEAM);
+    ui->windows[0] = saved;
+}
+
+typedef struct {
+    int link, x, y, last_x, last_y;
+} LinkPoint;
+
+static void
+find_link_point(void *ctx, int x, int y, char c, int bold, int kind, int link)
+{
+    LinkPoint *point;
+    (void)c;
+    (void)bold;
+    (void)kind;
+    point = (LinkPoint *)ctx;
+    if (link == point->link) {
+        if (point->y < 0) {
+            point->x = x;
+            point->y = y;
+        }
+        point->last_x = x;
+        point->last_y = y;
+    }
+}
+
+static void
+test_links(UiWindow *w)
+{
+    GrEvent ev;
+    LinkPoint point;
+    const char *text, *start;
+    int cx, cy, cw, ch, link, x, y, old_y, old_width, old_history;
+
+    help_show(HELP_DESKTOP, -1);
+    /* Narrow wrapping plus scrolling must use the exact drawn link cells. */
+    old_width = w->w;
+    w->w = 240;
+    measure(w);
+    text = help_topic_text(g_topic);
+    start = strstr(text, "[folder windows]");
+    assert(start != NULL);
+    link = (int)(start - text);
+    point.link = link;
+    point.x = point.y = -1;
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    help_markdown_linked(text, cw - 2 * PAD, find_link_point, &point, help_topic_link);
+    assert(point.y >= 0 && point.last_y > point.y);
+    w->scroll_y = point.y;
+    measure(w);
+    old_y = w->scroll_y;
+    x = cx + PAD + point.last_x + 3;
+    y = cy + HEADER + PAD + point.last_y - w->scroll_y + 3;
+    assert(link_at(w, x, y) == link);
+    assert(link_at(w, x, cy + 5) == -1);
+    assert(link_at(w, cx - 1, y) == -1);
+    click_at(x, y, 1);
+    click_at(cx + cw - 1, cy + ch - 1, 0);
+    assert(g_topic == HELP_DESKTOP && ui_get()->tracking == UI_TRACK_NONE);
+    click_at(x, y, 1);
+    click_at(x, y, 0);
+    assert(g_topic == HELP_FOLDER && w->scroll_y == 0);
+    assert(find_help() == (int)(w - ui_get()->windows));
+    assert(g_history_n == 1);
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_BackSpace;
+    help_event(w, &ev);
+    assert(g_topic == HELP_DESKTOP && w->scroll_y == old_y);
+    assert(g_history_n == 0);
+    ev.p1 = '\t';
+    help_event(w, &ev);
+    assert(g_focus_link >= 0);
+    link = g_focus_link;
+    ev.p1 = GrKey_Return;
+    help_event(w, &ev);
+    assert(g_topic == help_markdown_target(text, link, help_topic_link));
+    ev.p1 = GrKey_Alt_Left;
+    ev.kbstat = GRKBS_ALT;
+    ev.time = event_time += 1000;
+    ui_dispatch(&ev);
+    ev.kbstat = 0;
+    assert(g_topic == HELP_DESKTOP && w->scroll_y == old_y);
+    ev.p1 = GrKey_BackTab;
+    help_event(w, &ev);
+    assert(g_focus_link > link && w->scroll_y > 0);
+    assert(g_history_n == 0);
+    choose(w, HELP_SETTINGS);
+    assert(g_history_n == 1);
+    back(w);
+    assert(g_topic == HELP_DESKTOP);
+    old_history = g_history_n;
+    back(w);
+    assert(g_history_n == old_history && g_topic == HELP_DESKTOP);
+    for (x = 0; x < HISTORY_N + 5; x++) navigate(w, x % 2 ? HELP_FOLDER : HELP_EDITOR);
+    assert(g_history_n == HISTORY_N);
+    for (x = 0; x < HISTORY_N + 5; x++) back(w);
+    assert(g_history_n == 0);
+    w->w = old_width;
+    help_show(HELP_DESKTOP, -1);
+}
+
+static void
+click_navigation(UiWindow *w, int which)
+{
+    int x, y, width;
+    nav_rect(w, which, &x, &y, &width);
+    click_at(x + width / 2, y + UI_BTN_H / 2, 1);
+    click_at(x + width / 2, y + UI_BTN_H / 2, 0);
+    assert(ui_get()->tracking == UI_TRACK_NONE && g_nav_press == 0);
+}
+
+static void
+test_navigation(UiWindow *w)
+{
+    GrEvent ev;
+    int x, y, width, sx, sy, sw, x2, y2, width2;
+
+    help_show(HELP_DESKTOP, -1);
+    selector_rect(w, &sx, &sy, &sw);
+    nav_rect(w, 1, &x, &y, &width);
+    nav_rect(w, 2, &x2, &y2, &width2);
+    assert(y == sy && y2 == sy && header_height() == 30);
+    assert(width == NAV_W && width2 == NAV_W);
+    assert(x + width + NAV_GAP == x2);
+    assert(x2 + width2 + SELECTOR_GAP == sx && sw > 0);
+    assert(!nav_enabled(1) && !nav_enabled(2));
+    click_navigation(w, 1);
+    click_navigation(w, 2);
+    assert(g_topic == HELP_DESKTOP && g_history_n == 0 && g_forward_n == 0);
+    w->scroll_y = 96;
+    measure(w);
+    navigate(w, HELP_EDITOR);
+    w->scroll_y = 64;
+    measure(w);
+    navigate(w, HELP_PICTURE);
+    w->scroll_y = 32;
+    measure(w);
+    assert(nav_enabled(1) && !nav_enabled(2));
+    click_navigation(w, 1);
+    assert(g_topic == HELP_EDITOR && w->scroll_y == 64 && g_forward_n == 1);
+    click_navigation(w, 1);
+    assert(g_topic == HELP_DESKTOP && w->scroll_y == 96 && !nav_enabled(1));
+    click_navigation(w, 1);
+    assert(g_topic == HELP_DESKTOP && w->scroll_y == 96);
+    click_navigation(w, 2);
+    assert(g_topic == HELP_EDITOR && w->scroll_y == 64);
+    click_navigation(w, 2);
+    assert(g_topic == HELP_PICTURE && w->scroll_y == 32 && !nav_enabled(2));
+    click_navigation(w, 2);
+    assert(g_topic == HELP_PICTURE && w->scroll_y == 32);
+    nav_rect(w, 1, &x, &y, &width);
+    click_at(x + 5, y + 5, 1);
+    click_at(x + 5, y + UI_BTN_H + 5, 0);
+    assert(g_topic == HELP_PICTURE && g_nav_press == 0);
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.kbstat = GRKBS_ALT;
+    ev.p1 = GrKey_Alt_Left;
+    ev.time = event_time += 1000;
+    ui_dispatch(&ev);
+    assert(g_topic == HELP_EDITOR && w->scroll_y == 64);
+    ev.p1 = GrKey_Alt_Right;
+    ev.time = event_time += 1000;
+    ui_dispatch(&ev);
+    assert(g_topic == HELP_PICTURE && w->scroll_y == 32);
+    click_navigation(w, 1);
+    choose(w, HELP_SETTINGS);
+    assert(!nav_enabled(2) && g_forward_n == 0);
+    click_navigation(w, 2);
+    assert(g_topic == HELP_SETTINGS);
+    help_show(HELP_DESKTOP, -1);
+}
+
+static void
+no_dialog_help(int dialog, int picker, int progress)
+{
+    UiState *ui;
+    ui = ui_get();
+    ui->active_win = 0;
+    ui->dialog_open = dialog;
+    ui->picker_open = picker;
+    ui->progress_open = progress;
+    assert(key_event(GrKey_F1));
+    assert(find_help() == -1 && ui->active_win == 0);
+    assert(!key_event(GrKey_Down));
+    assert(!key_event(GrKey_Escape));
+    assert(ui->dialog_open == dialog && ui->picker_open == picker);
+    assert(ui->progress_open == progress);
+}
+
+static void
+modal_topic(int dialog, int picker, int mode, int progress, int topic)
+{
+    UiState *ui;
+    ui = ui_get();
+    ui->active_win = 0;
+    ui->dialog_open = dialog;
+    ui->picker_open = picker;
+    ui->picker.save_mode = mode;
+    ui->progress_open = progress;
+    assert(key_event(GrKey_F1));
+    assert(g_topic == topic);
+    assert(ui->dialog_open == dialog && ui->picker_open == picker);
+    assert(ui->progress_open == progress);
+    test_links(&ui->windows[find_help()]);
+    test_navigation(&ui->windows[find_help()]);
+    assert(ui->picker_open == picker);
+    select_topic(&ui->windows[find_help()], HELP_EDITOR);
+    assert(key_event(GrKey_Down));
+    assert(ui->dialog_open == dialog && ui->picker_open == picker);
+    assert(ui->progress_open == progress);
+    assert(key_event(GrKey_Escape));
+    assert(find_help() == -1);
+    assert(ui->dialog_open == dialog && ui->picker_open == picker);
+    assert(ui->progress_open == progress);
+}
+
+int
+main(void)
+{
+    UiState *ui;
+    UiHandlers handlers;
+    UiWindow *w;
+    GrEvent ev;
+    int idx, i;
+    ui = ui_get();
+    memset(ui, 0, sizeof(*ui));
+    ui->active_win = ui->menu_open = ui->overlay_win = -1;
+    memset(&handlers, 0, sizeof(handlers));
+    handlers.help_event = help_route;
+    ui_set_handlers(&handlers);
+    ui_window_create(UI_WK_FOLDER, "Files", 100, 100, 300, 200);
+    ui->active_win = -1;
+    assert(key_event(GrKey_F1));
+    assert(g_topic == HELP_DESKTOP);
+    idx = find_help();
+    assert(idx >= 0 && ui->windows[idx].kind == UI_WK_TEXT);
+    w = &ui->windows[idx];
+    assert(w->w == 560 && w->h == 320 && w->x == 40 && w->y == 80);
+    assert(w->has_close && w->has_grow && w->has_zoom);
+    assert(key_event(GrKey_F1) && g_topic == HELP_HELP);
+    assert(find_help() == idx);
+    ui->active_win = 0;
+    assert(key_event(GrKey_F1) && g_topic == HELP_FOLDER);
+    /* Player identity survives any file-name title. Every explicit
+     * application topic is used without consulting the title. */
+    for (i = HELP_EDITOR; i <= HELP_MIXER; i++) {
+        ui->windows[0].help_topic = i;
+        strcpy(ui->windows[0].title, "ANOTHER.MP3");
+        ui->active_win = 0;
+        help_front();
+        assert(g_topic == i && find_help() == idx);
+    }
+    w->scroll_y = 100;
+    ui_menu_set_blink(0);
+    choose(w, HELP_DESKTOP);
+    assert(g_topic == HELP_DESKTOP && w->scroll_y == 0 && !w->pop_open);
+    test_links(w);
+    test_navigation(w);
+    test_popup_position_and_cursor(w);
+    select_topic(w, HELP_EDITOR);
+    select_topic(w, HELP_MIXER);
+    select_topic(w, HELP_DESKTOP);
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_Return;
+    assert(help_event(w, &ev) && w->pop_open);
+    assert(ui->tracking == UI_TRACK_NONE);
+    ev.p1 = GrKey_Escape;
+    assert(help_event(w, &ev) && !w->pop_open);
+    close_help(w);
+    ui_window_destroy(idx);
+    no_dialog_help(1, 0, 0);
+    modal_topic(0, 1, 0, 0, HELP_OPEN);
+    modal_topic(0, 1, 1, 0, HELP_SAVE);
+    modal_topic(0, 1, 2, 0, HELP_PICKDIR);
+    no_dialog_help(0, 0, 1);
+    no_dialog_help(1, 0, 1);
+    no_dialog_help(1, 1, 0);
+    ui->dialog_open = ui->picker_open = ui->progress_open = 0;
+    puts("Help window: topics, reuse, desktop focus, popup, modal input, and Esc passed");
+    return 0;
+}

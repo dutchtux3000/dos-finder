@@ -1,3 +1,4 @@
+#include "help/topics.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1502,6 +1503,7 @@ app_search(void)
     w->has_zoom = 1;
     w->min_w = SRCH_MIN_W;
     w->min_h = SRCH_MIN_H;
+    w->help_topic = HELP_SEARCH;
     w->draw_content = draw_search;
     w->capture_key = search_capture_key;
     w->event_content = search_event;

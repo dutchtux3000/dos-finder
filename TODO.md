@@ -166,97 +166,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       loads a host of its own (`cwsdpmi` with no parameters stays
       resident for one DPMI process).
 
-- [ ] **Markdown help for every window.** One short text
-      topic for each window a person can open. The words
-      are Markdown. The window draws that formatting. It
-      does not leave the marks on screen the way the editor
-      leaves them in `WELCOME.TXT`.
-
-      The files live in `assets/help/`. ASCII. `make linux`
-      and `make dos` compile them the way `scripts/txt2c.py`
-      compiles `LICENSE`, so the text is inside
-      `FINDER.EXE`. A DOS machine does not need loose help
-      files. The release zip does not gain a file. The
-      gallery is not a user window and keeps its own F1
-      guide.
-
-      The marks that draw are a title (`#`), a section
-      (`##`), a blank line between paragraphs, a bullet
-      (`-`), and bold (`**`). Bold is the same PC8x14 face
-      drawn again 1 px to the right. There is no bold font.
-      Lines wrap on spaces to the content width. A mark
-      the drawer does not know stays as characters. No
-      pictures, links, or tables.
-
-      The window is the license kind (`UI_WK_TEXT`): title
-      "Help", close, grow, and zoom, both scrollbars,
-      PC8x14, 560×320, centered. Up, Down, Page Up, Page
-      Down, Home, and End scroll. It is not an editor and
-      it is not saved with open windows. Choosing Help
-      again raises it.
-
-      DF menu, on the Finder, editor, picture, and
-      calculator bars: **Help**, shortcut F1, under
-      Settings and above the line before Quit. `CMD_HELP`
-      sits just before `CMD_WINDOW_BASE`. The installer
-      has no DF menu. F1 there opens the install topic.
-
-      F1 and the menu show the topic for the front window.
-      The desktop (`active_win` -1) is the desktop topic
-      even when another window is still on top of the
-      stack. A topic list at the top of Help, the same
-      sticky pulldown as Settings, lists every Finder
-      topic. The open one is checked. Picking one loads
-      that text and scrolls to the top.
-
-      While a dialog, the Open, Save, or choose-folder
-      picker, or progress is up, F1 opens this same window
-      on that topic and leaves the modal up. Esc closes
-      Help first. Other keys stay with the modal until
-      Help is front.
-
-      Topics, one file each:
-
-      - `desktop.md` — the desktop
-      - `folder.md` — a folder window, with a short
-        section for a zip and one for an audio CD
-      - `editor.md` — a text file
-      - `picture.md` — a picture
-      - `sound.md` — the sound window. Match the player,
-        not the file-name title
-      - `cd.md` — the CD player
-      - `search.md` — Search
-      - `calc.md` — Calculator
-      - `settings.md` — Settings
-      - `about.md` — About DOS Finder
-      - `license.md` — License and Attribution
-      - `info.md` — Info
-      - `open.md` — Open
-      - `save.md` — Save
-      - `pickdir.md` — choose a folder
-      - `progress.md` — Copy, Move, Delete, Extract,
-        Compress, and a picture load
-      - `dialog.md` — an alert, an error, a confirm, and
-        a prompt. One topic for that chrome
-      - `help.md` — the Help window. F1 while Help is
-        front shows this topic
-
-      The boot screen is not a topic. Each topic says what
-      the window is, what you do there, and how you close
-      it.
-
-      `INSTALL.EXE` links the same drawer and only
-      `install.md`. That file has a section for the
-      License, Location, and Finished pages. F1 scrolls
-      to the section for the page on screen. Finder's
-      list does not include it. The installer build still
-      compiles with `FINDER_INSTALL`.
-
-      `make test-help` checks the drawer without MGRX: a
-      title, a section, a bullet, bold, wrap, and an
-      unknown mark left as text. It also checks that every
-      Finder file is non-empty and starts with `#`, and
-      that each window above maps to one file.
 
 
 ## Release
@@ -418,6 +327,152 @@ Open items are listed first. Done items are under the Done heading, in the same 
       and pulldowns must still clip correctly.
 
 ## Features (from the v1 follow-up list)
+
+- [x] **Markdown help for every window.** One short text
+      topic for each application window, plus Open, Save,
+      and choose-folder pickers. Alerts, errors, confirmations,
+      prompts, and progress dialogs do not have help. The words
+      are Markdown. The window draws that formatting. It
+      does not leave the marks on screen the way the editor
+      leaves them in `WELCOME.TXT`.
+
+      The files live in `assets/help/`. ASCII. `make linux`
+      and `make dos` compile them the way `scripts/txt2c.py`
+      compiles `LICENSE`, so the text is inside
+      `FINDER.EXE`. A DOS machine does not need loose help
+      files. The release zip does not gain a file. The
+      gallery is not a user window and keeps its own F1
+      guide.
+
+      The marks that draw are a title (`#`), a section
+      (`##`), a blank line between paragraphs, a bullet
+      (`-`), and bold (`**`). Bold is the same PC8x14 face
+      drawn again 1 px to the right. There is no bold font.
+      Lines wrap on spaces to the content width. A mark
+      the drawer does not know stays as characters. No
+      pictures or tables. Internal links use `[label](topic.md)` and
+      draw underlined; malformed, external, or unknown targets stay literal.
+
+      The window is the license kind (`UI_WK_TEXT`): title
+      "Help", close, grow, and zoom, both scrollbars,
+      PC8x14, 560×320, centered. Up, Down, Page Up, Page
+      Down, Home, and End scroll. It is not an editor and
+      it is not saved with open windows. Choosing Help
+      again raises it.
+
+      The last menu on the Finder, editor, picture, and
+      calculator bars is **Help**, containing **Help**,
+      shortcut F1. `CMD_HELP`
+      sits just before `CMD_WINDOW_BASE`. The installer
+      has File > Exit followed by Help > Help. Help and F1 open the
+      install topic at the current page; Exit keeps the Ctrl+Q action.
+
+      F1 and the menu show the topic for the front window.
+      The desktop (`active_win` -1) is the desktop topic
+      even when another window is still on top of the
+      stack. A topic list at the top of Help, the same
+      sticky pulldown as Settings, lists every Finder
+      topic. The open one is checked. Picking one loads
+      that text and scrolls to the top.
+
+      While the Open, Save, or choose-folder picker is
+      up, F1 opens this same window on that topic and leaves
+      the picker up. Esc closes Help first. Other keys stay
+      with the picker until Help is front. F1 does nothing
+      in other dialogs, including progress.
+
+      Topics, one file each:
+
+      - `desktop.md` — the desktop
+      - `folder.md` — a folder window, with a short
+        section for a zip and one for an audio CD
+      - `editor.md` — a text file
+      - `picture.md` — a picture
+      - `sound.md` — the sound window. Match the player,
+        not the file-name title
+      - `cd.md` — the CD player
+      - `search.md` — Search
+      - `calc.md` — Calculator
+      - `settings.md` — Settings
+      - `about.md` — About DOS Finder
+      - `license.md` — License and Attribution
+      - `info.md` — Info
+      - `open.md` — Open
+      - `save.md` — Save
+      - `pickdir.md` — choose a folder
+      - `help.md` — the Help window. F1 while Help is
+        front shows this topic
+
+      The boot screen is not a topic. Each topic says what
+      the window is, what you do there, and how you close
+      it.
+
+      `INSTALL.EXE` links the same drawer and only
+      `install.md`. That file has a section for the
+      License, Location, and Finished pages. F1 scrolls
+      to the section for the page on screen. Finder's
+      list does not include it. The installer build still
+      compiles with `FINDER_INSTALL`.
+
+      `make test-help` checks the drawer without MGRX: a
+      title, a section, a bullet, bold, wrap, and an
+      unknown mark left as text. It also checks that every
+      Finder file is non-empty and starts with `#`, and
+      that each window above maps to one file.
+
+      Completed follow-ups: Sound mixer has `mixer.md` and its own
+      topic. Unknown marks and unbroken words stay intact; long words
+      can scroll horizontally. The topic list supports mouse and
+      keyboard selection. Installer F1 positions each page section at
+      the top, including short topics. Help keeps picker input and
+      focus separate, and Esc leaves the underlying picker open.
+      Follow-up: removed generic dialog and progress topics; only
+      Open, Save, and folder selection retain dialog help. Registered
+      topic-button and row presses with toolkit button tracking so
+      mouse releases reach Help and selections load their topics.
+      Headless tests cover real press/release routing, including a
+      hanging list row and selection over an open picker.
+      Follow-up: position the topic list over its selector like
+      Settings, constrain its shadow to the screen, and keep the arrow
+      cursor over Help and hanging list rows. Headless checks cover
+      placement, screen edges, picker overlays, and text-window cursors.
+      Follow-up: moved Help from the DF menu into a final Help menu
+      with one Help item on all four application menu bars. Menu
+      checks cover placement, the item, and its F1 shortcut.
+      Follow-up: added File > Exit and Help > Help to the installer,
+      in that order. Installer checks cover both menu commands,
+      shortcuts, and help positioning for every page.
+      Follow-up: expanded all topics with task instructions, shortcuts,
+      examples, limitations, and troubleshooting. Related topics link
+      through embedded Markdown targets. Mouse press/release and
+      Tab/Shift+Tab plus Return follow wrapped links in the same window.
+      Backspace and Alt+Left restore topic and scroll position through
+      a bounded history, including topic-list choices. Checks validate
+      every authored target, literal fallback, wrapped layout, click
+      cancellation, keyboard reveal, history limits, and picker isolation.
+      Linux/DOS and gallery builds pass, along with help, installer,
+      toolkit, menu, and calculator tests. Clang address and undefined-
+      behavior checks pass for the renderer (leak checks disabled under
+      the host debugger).
+      Follow-up: Previous and Next buttons stay at the top of Help,
+      including the installer. Dotted directions are inactive. Back and
+      forward both restore scroll positions; a new topic after going
+      back discards the old forward route. Alt+Right also moves forward.
+      Headless checks cover real button presses/releases, disabled ends,
+      cancelled presses, forward branching, and picker isolation.
+      Follow-up: compact Previous and Next icon buttons now share the
+      selector row on its left, using the existing previous/next glyphs.
+      Disabled icons are dotted. Selector drawing, popup placement,
+      and hit testing share the same rectangle; layout checks verify
+      the single-row alignment and spacing.
+      Follow-up: replaced the audio-track marks with original Help
+      back/forward arrows (`help_back.png`, `help_forward.png`), mirrored
+      13 by 11 pixel black masks with transparent backgrounds. The glyph
+      pipeline validates EGA pixels and embeds both for Finder/installer.
+      Checked with `make test-help`, `make test-help-ui`,
+      `make test-ui-handlers`, `make test-menu`, `make test-calc`,
+      `make test-settings`, `make test-app`, `make test-install`,
+      `make test-session`, `make linux`, `make dos`, and `make uitest`.
 
 - [x] **Sound volume mixer.** One window sets the
       loudness of the master output, PCM, MIDI, and
@@ -1232,6 +1287,11 @@ Open items are listed first. Done items are under the Done heading, in the same 
       on hover and while dragging a selection.
       Cancel now asks for confirmation with No and Yes;
       No keeps the page, destination, and license position.
+      Esc, the close box, File > Exit, and Ctrl+Q now share that
+      confirmation until installation succeeds, including after a failed
+      or cancelled copy. Dismissing it also keeps the installer open;
+      completed installations quit without confirmation. Headless wizard
+      tests cover each exit path and confirmation response.
       Removed the Welcome page so License opens directly.
       Completed with wrapped license text, keyboard scrolling,
       mouse scrollbar paging and thumb dragging. Headless

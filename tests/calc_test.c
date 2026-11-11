@@ -126,6 +126,14 @@ check_menus(void)
     assert(m->items[6].command == CMD_SETTINGS);
     assert(strcmp(m->items[6].label, "Settings") == 0);
     assert(m->items[7].separator);
+    for (i = 0; i < m->nitems; i++) assert(m->items[i].command != CMD_HELP);
+    m = &test_ui.menus[test_ui.nmenus - 1];
+    assert(strcmp(m->title, "Help") == 0);
+    assert(m->nitems == 1);
+    assert(strcmp(m->items[0].label, "Help") == 0);
+    assert(m->items[0].command == CMD_HELP);
+    assert(m->items[0].shortcut == GrKey_F1);
+    assert(!m->items[0].disabled);
     found = 0;
     for (i = 0; i < test_ui.nmenus; i++) {
         m = &test_ui.menus[i];
@@ -220,7 +228,7 @@ main(void)
     check_menus();
     menus_apply_front();
     check_menus();
-    assert(test_ui.nmenus == 4);
+    assert(test_ui.nmenus == 5);
     assert(strcmp(test_ui.menus[1].title, "File") == 0);
     assert(test_ui.menus[1].nitems == 1);
     assert(test_ui.menus[1].items[0].command == CMD_CLOSE);

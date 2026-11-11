@@ -1,0 +1,42 @@
+# Desktop
+
+The desktop is the starting point for drives and frequently used items.
+Double-click a drive to see its folders and files. Click an empty part of
+the desktop to make desktop selection the target of the File and Edit menus.
+
+## Opening and selecting items
+- Click an icon once to select it; double-click to open it.
+- Shift-click extends a selection. Ctrl-click adds or removes an item.
+- Drag across empty space to draw a selection rectangle.
+- Use **Ctrl+A** to select all items in the focused desktop or folder.
+
+Open folders in [folder windows](folder.md). Text opens in the
+[editor](editor.md), images in [Pictures](picture.md), and audio files in
+[Sound](sound.md). Finder does not run programs yet; opening an executable
+shows a message instead of launching it.
+
+## Common file tasks
+Select the item first, then choose a command. **Ctrl+O** opens it,
+**Ctrl+I** shows [Info](info.md), and **F2** renames it.
+**Ctrl+N** asks for the name of a new folder at the current location.
+Use **Copy To** or **Move To** to choose a destination explicitly.
+
+For clipboard transfers, select the source, press **Ctrl+C** to copy or
+**Ctrl+X** to cut, open the destination, then press **Ctrl+V**. Cutting
+prepares a move; it does not immediately remove the source. Review the
+confirmation before deleting or replacing anything. Cancelling an operation
+does not undo files it has already processed.
+
+## Windows and tools
+Drag a title bar to move a window. Its grow box changes the size, and its
+zoom box maximizes or restores it. The **Window** menu raises an open
+window by its title. Selecting the desktop leaves those windows open.
+
+The DF menu opens [Search](search.md), [Calculator](calc.md), the
+[CD player](cd.md), [Sound mixer](mixer.md), and [Settings](settings.md).
+Choose **DF > Quit** or press **Ctrl+Q** to leave Finder. Unsaved text
+files require a save or discard decision before they can close.
+
+## More help
+Choose **Help > Help** or press **F1** for the focused window.
+[Using Help](help.md) explains topic links and navigation.

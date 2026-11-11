@@ -1,0 +1,50 @@
+# Installing DOS Finder
+
+Choose **Help > Help** or press **F1** for the current installer page.
+Help stays separate from the installation window; close it with Esc or its
+close box to continue. **File > Exit** or **Ctrl+Q** leaves the installer.
+Help's Previous and Next buttons revisit its reading history, not the
+wizard's pages. A dotted button has no page to visit.
+
+## License
+Read the license before continuing. The license viewport has its own
+scrollbar. Up and Down move a line; Page Up, Page Down, and Space move
+farther; Home and End move to the beginning and end. The wheel also scrolls
+this page even though the installer has no mouse-settings checkbox.
+
+Choose **Next** to reach Location. Reading the license does not start a
+copy. Cancel asks whether to cancel installation and quit; choosing No
+keeps the page and your choices. Esc and the close box exit the installer.
+
+The installer expects FINDER.EXE and CWSDPMI.EXE next to itself before it
+opens the wizard. WELCOME.TXT is copied when available. Keep these files
+together when preparing installation media.
+
+## Location
+Choose a hard disk from the list and enter the installation folder name.
+Floppy and CD-ROM drives are not offered as installation targets. The
+folder field uses DOS 8.3 naming limits; FINDER is the normal folder name.
+Choose **Back** to reread the license without losing the destination choice.
+
+Choose **Install** to start copying. Review the Replace confirmation when
+the destination already contains Finder. The copy set is FINDER.EXE,
+CWSDPMI.EXE, and optional WELCOME.TXT. The installer does not copy an old
+FINDER.INI or DESKTOP tree over your settings and desktop files.
+
+A progress window reports the copy. If the copy fails or is cancelled,
+the wizard returns to Location so you can correct the destination or retry.
+Already copied files can remain; cancellation is not an uninstall action.
+A read-only or full destination cannot accept a complete installation.
+
+## Finished
+The Finished page identifies the chosen destination and shows how to start
+Finder. Choose **Done** to close the installer. The DOS text screen also
+prints the installed path and a command to run it after successful setup.
+
+For example, after installing to C: in FINDER, run C:\FINDER\FINDER at
+the DOS prompt. Keep CWSDPMI.EXE beside FINDER.EXE for bare-DOS startup.
+Finder creates or uses its own settings and desktop when it starts; the
+installer does not need to remain open.
+
+To stop before a successful installation, use Cancel where available or
+File > Exit. Closing Help only closes this documentation window.

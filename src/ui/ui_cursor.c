@@ -212,58 +212,61 @@ ui_cursor_end_io(void)
     ui_cursor_end_wait();
 }
 
-void
-ui_cursor_update(int mx, int my)
+UiCursorKind
+ui_cursor_at(int mx, int my)
 {
     UiState *ui;
     UiWindow *w;
-    int idx, cx, cy, cw, ch;
+    int idx, i, cx, cy, cw, ch;
 
     ui = ui_get();
     if (ui->dialog_open) {
-        if (ui_dialog_ibeam(mx, my)) {
-            ui_cursor_set(UI_CUR_IBEAM);
-        } else {
-            ui_cursor_set(UI_CUR_NORMAL);
-        }
-        return;
+        return ui_dialog_ibeam(mx, my) ? UI_CUR_IBEAM : UI_CUR_NORMAL;
     }
     if (ui->progress_open || g_wait > 0) {
-        ui_cursor_set(busy_cursor());
-        return;
+        return busy_cursor();
+    }
+    idx = ui_window_at(mx, my);
+    /* Hanging lists cover the window beneath them, including document
+     * text. Respect a later window that covers the list. */
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        w = &ui->windows[i];
+        if (w->in_use && w->pop_open && w->pop_w > 0 && w->pop_h > 0
+            && ui_in_rect(mx, my, w->pop_x, w->pop_y, w->pop_w, w->pop_h)
+            && (idx < 0 || ui->windows[idx].z <= w->z)) {
+            return UI_CUR_NORMAL;
+        }
     }
 #ifndef FINDER_INSTALL
-    if (ui->picker_open) {
-        if (ui_picker_ibeam(mx, my)) {
-            ui_cursor_set(UI_CUR_IBEAM);
-        } else {
-            ui_cursor_set(UI_CUR_NORMAL);
-        }
-        return;
+    if (ui->picker_open
+        && !(idx >= 0 && idx == ui->overlay_win && idx == ui->active_win)) {
+        return ui_picker_ibeam(mx, my) ? UI_CUR_IBEAM : UI_CUR_NORMAL;
     }
 #endif
     if (ui->tracking == UI_TRACK_CARET) {
-        ui_cursor_set(UI_CUR_IBEAM);
-        return;
+        return UI_CUR_IBEAM;
     }
     if (ui->menu_open >= 0 || my < UI_MENUBAR_H) {
-        ui_cursor_set(UI_CUR_NORMAL);
-        return;
+        return UI_CUR_NORMAL;
     }
     idx = ui_window_at(mx, my);
     if (idx >= 0) {
         w = &ui->windows[idx];
-        if (w->in_use && w->ibeam_at && w->ibeam_at(w, mx, my)) {
-            ui_cursor_set(UI_CUR_IBEAM);
-            return;
+        if (w->in_use && w->ibeam_at) {
+            return w->ibeam_at(w, mx, my) ? UI_CUR_IBEAM : UI_CUR_NORMAL;
         }
         if (w->in_use && (w->kind == UI_WK_DOCUMENT || w->kind == UI_WK_TEXT)) {
             ui_window_content_rect(w, &cx, &cy, &cw, &ch);
             if (ui_in_rect(mx, my, cx, cy, cw, ch)) {
-                ui_cursor_set(UI_CUR_IBEAM);
-                return;
+                return UI_CUR_IBEAM;
             }
         }
     }
-    ui_cursor_set(UI_CUR_NORMAL);
+    return UI_CUR_NORMAL;
+}
+
+void
+ui_cursor_update(int mx, int my)
+{
+    ui_cursor_set(ui_cursor_at(mx, my));
 }

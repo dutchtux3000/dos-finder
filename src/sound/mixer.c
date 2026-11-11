@@ -1,3 +1,4 @@
+#include "help/topics.h"
 /* Modeless volume controls. Hardware policy stays in the platform layer. */
 #include <string.h>
 #include <mgrxkeys.h>
@@ -355,6 +356,7 @@ mixer_show(void)
     w->has_zoom = 0;
     w->min_w = MIX_W;
     w->min_h = MIX_H;
+    w->help_topic = HELP_MIXER;
     w->draw_content = draw_mixer;
     w->event_content = mixer_event;
     w->close_query = mixer_close;

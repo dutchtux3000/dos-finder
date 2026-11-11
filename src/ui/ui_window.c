@@ -311,6 +311,7 @@ ui_window_create(UiWindowKind kind, const char *title,
 
     memset(&ui->windows[slot], 0, sizeof(ui->windows[slot]));
     ui->windows[slot].in_use = 1;
+    ui->windows[slot].help_topic = -1;
     ui->windows[slot].kind = kind;
     if (title) {
         strncpy(ui->windows[slot].title, title, UI_TITLE_N - 1);
@@ -867,4 +868,21 @@ void
 ui_draw_windows(void)
 {
     ui_draw_windows_in(0, 0, UI_SCREEN_W, UI_SCREEN_H);
+}
+
+/* Repaint the focused application overlay after modal chrome. */
+void
+ui_draw_overlay(void)
+{
+    UiState *ui;
+    UiWindow *w;
+    int idx;
+    ui = ui_get();
+    idx = ui->overlay_win;
+    if (!ui->picker_open || ui->dialog_open || ui->progress_open) return;
+    if (idx < 0 || idx >= UI_MAX_WINDOWS || idx != ui->active_win) return;
+    w = &ui->windows[idx];
+    if (!w->in_use) return;
+    ui_draw_window_chrome(w, 1);
+    if (popup_live(w)) draw_window_popup(w);
 }

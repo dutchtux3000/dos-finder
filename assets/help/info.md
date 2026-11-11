@@ -1,0 +1,32 @@
+# Info
+
+Select an item on the desktop, in a folder, or in Search, then choose
+**File > Get Info** or press **Ctrl+I**. A picture window uses **Image
+information** for the same source details. Info describes the selection;
+it does not open the file for editing.
+
+## Names, sizes, and locations
+The window identifies the item and shows the available kind, size,
+location, creation time, and modification time. Drives show volume-related
+information. Folder sizes may require reading their contents. Some media
+or archive entries do not provide every timestamp or attribute.
+
+For a picture, the Image group adds available metadata such as dimensions,
+source format, color depth, and compression. These describe the original
+file, even when the [picture viewer](picture.md) is zoomed or rotated.
+A picture inside a zip keeps the archive entry's source identity.
+
+## File attributes
+When the File attributes group is present, its checkboxes change the
+corresponding DOS attributes. Changes take effect immediately; closing Info
+does not cancel them. The read-only attribute also updates the editability
+of that file in an already open [text editor](editor.md).
+
+An attribute change can fail on a read-only volume or when access is denied.
+Finder reports the error and keeps the actual state. Archive entries and
+volumes do not offer the same attribute controls as ordinary files.
+
+## Closing and related tasks
+Close Info with its close box. Use **F2** in the [folder](folder.md) to
+rename an item, rather than trying to edit an Info label. To inspect another
+item, select it in a folder or [Search](search.md) and request Info again.

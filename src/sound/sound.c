@@ -1,3 +1,4 @@
+#include "help/topics.h"
 /* One modeless window for a WAV, MP3, or MIDI file.
  * The format lives behind SndClip. This file owns the window,
  * the PCM device, and the out-of-focus pause. An audio CD is
@@ -595,6 +596,7 @@ ensure_window(void)
     w->has_zoom = 0;
     w->min_w = SND_W;
     w->min_h = SND_H;
+    w->help_topic = HELP_SOUND;
     w->draw_content = draw_sound;
     w->event_content = sound_event;
     w->close_query = sound_close;

@@ -1,3 +1,4 @@
+#include "help/topics.h"
 #include <ctype.h>
 #include <float.h>
 #include <stdio.h>
@@ -468,6 +469,7 @@ app_calc(void)
     w->has_zoom = 0;
     w->min_w = CALC_W;
     w->min_h = CALC_H;
+    w->help_topic = HELP_CALC;
     w->draw_content = draw_calc;
     w->capture_key = calc_capture_key;
     w->event_content = calc_event;

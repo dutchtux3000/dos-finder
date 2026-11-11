@@ -1,0 +1,51 @@
+# Text editor
+
+The editor opens and changes text files. A file's name appears in its
+window title. Choose **File > New text file** from Finder, or **File > New**
+while the editor is front, to start an untitled document.
+
+## Moving and editing
+Click in the text to place the caret and type to insert characters.
+Backspace deletes before the caret; Delete deletes after it. Drag to select
+text, or hold Shift while using navigation keys to extend a selection.
+Typing replaces the selected text.
+
+- Arrow keys move through characters and lines.
+- **Home** and **End** move within a line.
+- **Page Up** and **Page Down** move through the document.
+- **Ctrl+Left** and **Ctrl+Right** move by words.
+- **Ctrl+A** selects the whole document.
+- **Ctrl+C**, **Ctrl+X**, and **Ctrl+V** copy, cut, and paste text.
+
+Use the scrollbars or mouse wheel to read elsewhere without changing the
+file. **Edit > Word Wrap** changes how long lines fit in the window;
+wrapping the display does not insert line breaks into the saved text.
+Undo and Print are unavailable when their menu items are dotted.
+
+## Saving changes
+**Ctrl+S** saves to the current name. An untitled file first opens the
+[Save picker](save.md). **File > Save As** chooses another location or name.
+Confirm replacement only when you intend to overwrite the existing file.
+A failed or cancelled save leaves the document open so you can try another
+destination.
+
+**File > Revert** reloads the saved file after confirmation. It discards
+unsaved changes; use Save As first if you want to keep a separate copy.
+
+## Read-only files and archives
+A locked file can be read but not edited. Inspect its attributes in
+[Info](info.md); changing the read-only attribute takes effect immediately
+for an open editor. A read-only drive still cannot be written.
+
+Text from a zip is handled through the archive boundary. A protected archive
+can ask for a password, and a save may require confirmation before replacing
+an entry. Use Save As to make a separate file outside the archive when needed.
+See [Folders and zip archives](folder.md) for archive operations.
+
+## Closing and opening another file
+The close box or **Ctrl+W** closes this document. When it has unsaved
+changes, choose whether to save them, discard them, or cancel closing.
+Cancelling keeps the document and its changes open.
+
+**Ctrl+O** opens the [Open picker](open.md). Image and sound formats use
+their own [picture](picture.md) and [sound](sound.md) windows.
