@@ -6,6 +6,7 @@ the desktop to make desktop selection the target of the File and Edit menus.
 
 ## Opening and selecting items
 - Click an icon once to select it; double-click to open it.
+  Opening an item brings its window to the front and gives it keyboard focus.
 - Shift-click extends a selection. Ctrl-click adds or removes an item.
 - Drag across empty space to draw a selection rectangle.
 - Use **Ctrl+A** to select all items in the focused desktop or folder.

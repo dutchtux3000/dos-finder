@@ -861,6 +861,7 @@ handle_mouse_down(int mx, int my, long t, int kbstat)
 
     dhit = desk_hit(mx, my);
     if (dhit >= 0) {
+        focus_desktop();
         if (t - g_ui.last_click_time < (long)ui_dblclick_ms()
             && g_ui.last_click_icon == dhit
             && mx - g_ui.last_click_x < 6 && mx - g_ui.last_click_x > -6) {
@@ -911,7 +912,6 @@ handle_mouse_down(int mx, int my, long t, int kbstat)
         g_ui.last_click_x = mx;
         g_ui.last_click_y = my;
         g_ui.last_click_icon = dhit;
-        focus_desktop();
         return;
     }
 

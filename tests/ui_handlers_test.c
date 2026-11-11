@@ -84,6 +84,79 @@ static void modal_wheel(int x, int y, int dy)
     modal_notches++;
 }
 
+static int desktop_open_mode, desktop_opens, desktop_keys;
+
+static int desktop_content(UiWindow *w, GrEvent *ev)
+{
+    assert(w == &ui_get()->windows[ui_get()->active_win]);
+    if (ev->type == GREV_KEY) {
+        desktop_keys++;
+        return 1;
+    }
+    return 0;
+}
+
+static void desktop_open(int index)
+{
+    int idx;
+
+    assert(index == 0 && ui_get()->active_win == -1);
+    desktop_opens++;
+    if (desktop_open_mode == 0) {
+        idx = ui_window_create(12345, "Opened", 200, 100, 300, 200);
+        assert(idx == 1);
+        ui_get()->windows[idx].event_content = desktop_content;
+    } else if (desktop_open_mode == 1) {
+        ui_window_raise(0);
+    }
+}
+
+static void test_desktop_open_focus(void)
+{
+    UiState *ui;
+    UiHandlers handlers;
+    GrEvent ev;
+    int mode, before;
+
+    ui = ui_get();
+    for (mode = 0; mode < 3; mode++) {
+        memset(ui, 0, sizeof(*ui));
+        ui->active_win = ui->menu_open = ui->overlay_win = -1;
+        ui->last_click_icon = -1;
+        assert(ui_window_create(12345, "Existing", 200, 100, 300, 200) == 0);
+        ui->windows[0].event_content = desktop_content;
+        ui->ndesk = 1;
+        ui->desk[0].x = 10;
+        ui->desk[0].y = 100;
+        memset(&handlers, 0, sizeof(handlers));
+        handlers.desktop_open = desktop_open;
+        ui_set_handlers(&handlers);
+        desktop_open_mode = mode;
+        before = desktop_opens;
+
+        handle_mouse_down(15, 105, 10000, 0);
+        handle_mouse_up(15, 105);
+        assert(ui->active_win == -1 && desktop_opens == before);
+        handle_mouse_down(15, 105, 10001, 0);
+        handle_mouse_up(15, 105);
+        assert(desktop_opens == before + 1);
+        assert(ui->active_win == (mode == 0 ? 1 : mode == 1 ? 0 : -1));
+        if (mode < 2) {
+            before = desktop_keys;
+            memset(&ev, 0, sizeof(ev));
+            ev.type = GREV_KEY;
+            ev.p1 = 'a';
+            ev.time = 11000 + mode * 1000;
+            ui_dispatch(&ev);
+            assert(desktop_keys == before + 1);
+        }
+        handle_mouse_down(10, 400, 12000, 0);
+        handle_mouse_up(10, 400);
+        assert(ui->active_win == -1);
+    }
+    ui_set_handlers(NULL);
+}
+
 static void test_generic_windows(void)
 {
     UiState *ui;
@@ -368,6 +441,7 @@ main(void)
     assert(ui->tracking == UI_TRACK_NONE);
     test_window_switching();
     test_generic_windows();
+    test_desktop_open_focus();
     puts("UI handler routing and generic window/modal/progress tests passed");
     return 0;
 }

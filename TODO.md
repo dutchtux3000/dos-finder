@@ -2296,6 +2296,14 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ### UI chrome
 
+- [x] **Focus windows opened from the desktop.** Double-clicking a drive
+      or file keeps focus on the new or raised window instead of returning
+      it to the desktop after opening. Single clicks and failed opens keep
+      desktop focus. Updated Desktop help and added headless checks for
+      opening, raising, keyboard routing, and returning to the desktop.
+      Checked with `make test-ui-handlers test-help` and Linux/DOS builds,
+      including both installers.
+
 - [x] **Simplify picker drive controls.** Removed the inactive Eject
       button from Open, Save, and Select dialogs and their keyboard
       focus order. Drive occupies its former position with the current
