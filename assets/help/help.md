@@ -55,7 +55,7 @@ Alerts, confirmations, prompts, and progress do not have help topics.
 
 Close Help with Esc, its close box, or **Ctrl+W**. Reopening Help reuses the
 window while it remains open. Help is not restored as an open document in
-the next Finder session. The installer has its own installation topic.
+the next Finder session.
 
 ## Where to start
 Choose **Help > First time use** for a guided introduction to drives,
@@ -67,28 +67,3 @@ when Finder has not saved a record of showing it.
 [Folders](folder.md) explains browsing, file transfers, sorting, and zips.
 Use [Search](search.md) to find files, [Text editor](editor.md) to change
 text, or [Settings](settings.md) to adjust Finder.
-
-## UI gallery
-The separate UI gallery has its own F1 guide. Choose
-**Windows > Icons and Glyphs** there to inspect the 32-pixel and 16-pixel
-Finder icons, including Sound, MIDI, Search, and Date/Time. Labeled glyph
-pairs show normal and inverted drawing, including the Help back and
-forward arrows. Scroll to see every sample, followed by labels and fills.
-These samples are previews; **Windows > Controls** has working controls.
-Scroll down in Controls for the media, navigation, volume, and link demos.
-
-- **Previous**, **Play/Pause**, **Stop**, and **Next** simulate three tracks.
-  Clear **Enable media** to see disabled media buttons. Previous and Next
-  are also disabled at the first and last tracks.
-- The Help arrow buttons move through three simulated pages. A dotted
-  arrow cannot be clicked past the beginning or end.
-- The folder icon button opens the real folder-selection picker. Select
-  reports the chosen folder in the gallery's info bar; Cancel leaves it.
-- Drag the vertical volume thumb or click its track to set 0 through 31.
-  **Mute** toggles independently. These are local demos and do not play
-  audio, change system volume, or save settings.
-- **Open gallery guide** is an underlined link. Its hand pointer marks the
-  clickable text; click and release there to open the gallery guide.
-- The dotted **No items** pulldown is disabled. The working pulldown above
-  stays open after a click; choose a row or press Esc to close it. Its list
-  can extend past the window frame and stays below the menu bar.
