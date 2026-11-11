@@ -71,6 +71,13 @@ static void draw_info(UiWindow *w);
 static int info_event(UiWindow *w, GrEvent *ev);
 static int info_close(UiWindow *w);
 
+static void
+set_info_title(UiWindow *w, const InfoWin *inf)
+{
+    snprintf(w->title, sizeof(w->title), "Info: %.*s",
+             (int)sizeof(w->title) - 7, inf->name);
+}
+
 static int
 path_is_root(const char *path)
 {
@@ -863,6 +870,7 @@ app_info_show(const char *logical)
             ui_window_destroy(idx);
             return;
         }
+        set_info_title(&ui->windows[idx], inf);
         ui_window_raise(idx);
         ui_mark_dirty();
         return;
@@ -888,6 +896,7 @@ app_info_show(const char *logical)
     }
     ui = ui_get();
     w = &ui->windows[idx];
+    set_info_title(w, inf);
     w->model = inf;
     w->has_grow = 0;
     w->has_zoom = 0;
@@ -919,6 +928,7 @@ app_info_refresh_volume(int letter)
         if (fill_info(inf, inf->path) != 0) {
             continue;
         }
+        set_info_title(&ui->windows[i], inf);
         ui_mark_dirty();
     }
 }
