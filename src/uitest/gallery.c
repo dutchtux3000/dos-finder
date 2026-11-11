@@ -1,3 +1,7 @@
+#include "app/desktop_model.h"
+#include "res/resources.h"
+#include "fileui/fileui.h"
+#include "app/window.h"
 /*
  * UI gallery. Menu bar calls each finderui piece so chrome can be
  * debugged without walking the whole Finder.
@@ -5,6 +9,7 @@
  *   make run-uitest
  *   make run-uitest ARGS='--800x600'
  */
+
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,6 +24,10 @@
 #include "fs/fs.h"
 #include "platform/plat.h"
 #include "platform/plat_clip.h"
+
+static int g_drop_kind;
+static char g_drop_path[UI_PATH_N];
+
 
 #define GUIDE_TITLE  "UI Gallery"
 
@@ -65,7 +74,7 @@ static char g_doc[240];
 /* One working example of each application control, in a scrolling window. */
 #define CTL_WIN_W      620
 #define CTL_WIN_H      420
-#define CTL_BOX        12
+#define CTL_BOX        UI_CHECKBOX_SIZE
 #define CTL_TRACK_W    120
 #define CTL_SLIDER_N   8
 #define CTL_POP_W      160
@@ -341,7 +350,7 @@ open_window(UiWindowKind kind, const char *title, int x, int y, int w, int h,
         ui_window_raise(idx);
         return idx;
     }
-    idx = ui_window_create(kind, title, x, y, w, h);
+    idx = app_window_create(kind, title, x, y, w, h);
     if (idx < 0) {
         return -1;
     }
@@ -747,38 +756,7 @@ ctl_font8(const char *s)
 static void
 ctl_draw_check(int x, int y, int on, int down)
 {
-    GrColor ink;
-
-    if (down) {
-        ui_fill_black(x, y, x + CTL_BOX - 1, y + CTL_BOX - 1);
-        ink = GrWhite();
-    } else {
-        ui_fill_white(x, y, x + CTL_BOX - 1, y + CTL_BOX - 1);
-        ink = GrBlack();
-    }
-    GrBox(x, y, x + CTL_BOX - 1, y + CTL_BOX - 1, GrBlack());
-    if (on) {
-        GrLine(x + 2, y + 2, x + CTL_BOX - 3, y + CTL_BOX - 3, ink);
-        GrLine(x + CTL_BOX - 3, y + 2, x + 2, y + CTL_BOX - 3, ink);
-    }
-}
-
-static int
-ctl_thumb_x(int track_x, int value)
-{
-    int span;
-
-    if (value < 0) {
-        value = 0;
-    }
-    if (value > CTL_SLIDER_N) {
-        value = CTL_SLIDER_N;
-    }
-    span = CTL_TRACK_W - 11;
-    if (span < 1) {
-        return track_x;
-    }
-    return track_x + (value * span) / CTL_SLIDER_N;
+    ui_draw_checkbox(x, y, CTL_BOX, on, down);
 }
 
 static int
@@ -803,12 +781,7 @@ ctl_slider_value(int mx, int track_x)
 static void
 ctl_draw_slider(int x, int y, int value)
 {
-    int tx;
-
-    GrLine(x, y + 10, x + CTL_TRACK_W - 1, y + 10, GrBlack());
-    tx = ctl_thumb_x(x, value);
-    ui_fill_white(tx, y + 2, tx + 10, y + 17);
-    GrBox(tx, y + 2, tx + 10, y + 17, GrBlack());
+    ui_draw_slider(x, y, CTL_TRACK_W, 0, value, CTL_SLIDER_N);
 }
 
 static void
@@ -894,53 +867,30 @@ ctl_pop_rect(const CtlLay *L, int *x, int *y, int *pw, int *ph)
 static int
 ctl_pop_row(const CtlLay *L, int mx, int my)
 {
-    int x, y, pw, ph, row;
+    int x, y, pw, ph;
 
-    if (!g_ctl_pop) {
-        return -1;
-    }
+    if (!g_ctl_pop) return -1;
     ctl_pop_rect(L, &x, &y, &pw, &ph);
-    if (!ui_in_rect(mx, my, x, y, pw, ph)) {
-        return -1;
-    }
-    row = (my - (y + 1)) / CTL_POP_ROW;
-    if (row < 0 || row >= CTL_POP_N) {
-        return -1;
-    }
-    return row;
+    return ui_choice_row_at(x, y, pw, CTL_POP_ROW, CTL_POP_N,
+                             0, CTL_POP_N, mx, my);
+}
+
+static const char *
+choice_label(void *ctx, int index)
+{
+    (void)ctx;
+    return g_ctl_items[index];
 }
 
 static void
 ctl_draw_pop(const CtlLay *L)
 {
-    int x, y, pw, ph, i, iy, gh, lx;
-    GrColor fg, bg;
+    int x, y, pw, ph;
 
-    if (!g_ctl_pop) {
-        return;
-    }
+    if (!g_ctl_pop) return;
     ctl_pop_rect(L, &x, &y, &pw, &ph);
-    ui_drop_shadow(x, y, pw, ph);
-    ui_fill_white(x, y, x + pw - 1, y + ph - 1);
-    GrBox(x, y, x + pw - 1, y + ph - 1, GrBlack());
-    gh = ui_check_glyph_h();
-    lx = x + 2 + ui_check_glyph_w() + 2;
-    for (i = 0; i < CTL_POP_N; i++) {
-        iy = y + 1 + i * CTL_POP_ROW;
-        if (i == g_ctl_hilite) {
-            ui_fill_black(x + 1, iy, x + pw - 2, iy + CTL_POP_ROW - 1);
-            fg = GrWhite();
-            bg = GrBlack();
-        } else {
-            fg = GrBlack();
-            bg = GrWhite();
-        }
-        ui_text(lx, iy + 1, g_ctl_items[i], fg, bg);
-        if (i == g_ctl_choice) {
-            ui_draw_check_glyph(x + 2, iy + (CTL_POP_ROW - gh) / 2,
-                                i == g_ctl_hilite);
-        }
-    }
+    ui_draw_choice_list(x, y, pw, CTL_POP_ROW, CTL_POP_N, 0, CTL_POP_N,
+                         g_ctl_choice, g_ctl_hilite, choice_label, NULL);
 }
 
 static void
@@ -965,34 +915,19 @@ ctl_enabled(int hit)
 }
 
 static void
-ctl_dither(int x, int y, int width, int height)
-{
-    int px, py;
-
-    for (py = y; py < y + height; py++) {
-        for (px = x; px < x + width; px++) {
-            if ((px + py) & 1) GrPlot(px, py, GrWhite());
-        }
-    }
-}
-
-static void
 ctl_glyph_button(int x, int y, int hit, int glyph, int gw, int gh)
 {
-    int pressed, gx, gy;
+    int pressed;
 
     pressed = ctl_enabled(hit) && g_ctl_hit == hit && g_ctl_over;
-    ui_draw_button(x, y, 32, UI_BTN_H, "", pressed, 0);
-    gx = x + (32 - gw) / 2;
-    gy = y + (UI_BTN_H - gh) / 2;
-    g_asset_glyphs[glyph].draw(gx, gy, pressed);
-    if (!ctl_enabled(hit)) ctl_dither(gx, gy, gw, gh);
+    ui_draw_glyph_button(x, y, 32, UI_BTN_H, g_asset_glyphs[glyph].draw,
+                         gw, gh, pressed, !ctl_enabled(hit));
 }
 
 static void
 ctl_draw_new(const CtlLay *L)
 {
-    int ty, pressed;
+    int pressed;
     char text[64];
 
     ui_draw_group(L->media_x - 16, L->media_y - 24, 576, 90,
@@ -1030,11 +965,7 @@ ctl_draw_new(const CtlLay *L)
                  "Dotted marks are disabled; browse opens Select.", GrBlack(), GrWhite());
 
     ui_draw_group(L->check_x, L->volume_y - 16, 280, 204, "Volume (simulation)");
-    GrLine(L->volume_x + 10, L->volume_y, L->volume_x + 10,
-           L->volume_y + CTL_MIX_H - 1, GrBlack());
-    ty = L->volume_y + (31 - g_ctl_volume) * (CTL_MIX_H - 11) / 31;
-    ui_fill_white(L->volume_x + 2, ty, L->volume_x + 17, ty + 10);
-    GrBox(L->volume_x + 2, ty, L->volume_x + 17, ty + 10, GrBlack());
+    ui_draw_slider(L->volume_x, L->volume_y, CTL_MIX_H, 1, 31 - g_ctl_volume, 31);
     sprintf(text, "%d / 31", g_ctl_volume);
     ui_text(L->volume_x + 40, L->volume_y + 50, text, GrBlack(), GrWhite());
     ctl_draw_check(L->mute_x, L->mute_y, g_ctl_mute,
@@ -1049,8 +980,7 @@ ctl_draw_new(const CtlLay *L)
                  "Point for hand; click to open.", GrBlack(), GrWhite());
 
     ui_draw_group(L->field_gx, L->volume_y + 104, 284, 84, "Disabled pulldown");
-    ui_draw_popup(L->link_x, L->volume_y + 128, CTL_POP_W, UI_BTN_H, "No items", 0, 0);
-    ctl_dither(L->link_x + 1, L->volume_y + 129, CTL_POP_W - 2, UI_BTN_H - 2);
+    ui_draw_popup_disabled(L->link_x, L->volume_y + 128, CTL_POP_W, UI_BTN_H, "No items");
 }
 
 static void
@@ -1563,7 +1493,7 @@ ctl_release(UiWindow *w, int mx, int my)
         case CTL_MUTE: g_ctl_mute = !g_ctl_mute; break;
         case CTL_LINK: open_guide(); break;
         case CTL_BROWSE:
-            if (ui_pick_folder_at("C:/", folder, sizeof(folder))) {
+            if (fileui_pick_folder_at("C:/", folder, sizeof(folder))) {
                 note_path("folder", 1, folder);
             }
             break;
@@ -1693,7 +1623,7 @@ open_controls(void)
     g_ctl_arm = 0;
     g_ctl_skip = 0;
     memset(&g_ctl_field, 0, sizeof(g_ctl_field));
-    ui_field_set(g_ctl_text, &g_ctl_field, "NOTE.TXT", 1);
+    fileui_field_short_set(g_ctl_text, &g_ctl_field, "NOTE.TXT", 1);
     idx = open_window(UI_WK_FOLDER, "Controls",
                       x, y, CTL_WIN_W, CTL_WIN_H,
                       draw_controls, controls_event, 600, CTL_CONTENT_H,
@@ -1790,7 +1720,7 @@ gallery_cursor_update(void)
     ui = ui_get();
     mx = ui->mouse_x;
     my = ui->mouse_y;
-    if (ui->dialog_open || ui->picker_open || ui->progress_open
+    if (ui->dialog_open || ui->modal.open || ui->progress_open
         || ui->menu_open >= 0 || ui->tracking != UI_TRACK_NONE) {
         goto automatic;
     }
@@ -1925,10 +1855,10 @@ demo_discover(int leave_open)
     int i;
     char path[UI_PATH_N];
 
-    ui_progress_discover("Copy", NULL, 0, 0);
+    fileui_progress_discover("Copy", NULL, 0, 0);
     for (i = 1; i <= 8; i++) {
         sprintf(path, "C:/DOCUMENTS/PROJECTS/SOURCE/FOLDER/FILE%02d.TXT", i);
-        ui_progress_discover("Copy", path, (unsigned long)i * 3,
+        fileui_progress_discover("Copy", path, (unsigned long)i * 3,
                              (unsigned long)i);
         if (pump(140)) {
             ui_progress_end();
@@ -1949,11 +1879,11 @@ demo_copy(void)
     int i;
     char from[UI_PATH_N], to[UI_PATH_N];
 
-    ui_progress_begin("Copy", 100);
+    fileui_progress_begin("Copy", 100);
     for (i = 1; i <= 12; i++) {
         sprintf(from, "C:/DOCUMENTS/PROJECTS/SOURCE/FOLDER/FILE%02d.TXT", i);
         sprintf(to, "D:/BACKUP/PROJECTS/SOURCE/FOLDER/FILE%02d.TXT", i);
-        ui_progress_update(from, to, (unsigned long)i * 100 / 12, 100,
+        fileui_progress_update(from, to, (unsigned long)i * 100 / 12, 100,
                            (unsigned long)i, 12);
         if (pump(140)) {
             ui_progress_end();
@@ -2002,7 +1932,7 @@ demo_fill(UiWindowKind kind, const char *prefix, const char *what)
     n = 0;
     for (i = 0; i < UI_MAX_WINDOWS + 2; i++) {
         sprintf(title, "%s %d", prefix, i + 1);
-        idx = ui_window_create(kind, title,
+        idx = app_window_create(kind, title,
                                24 + (i % 8) * 16,
                                UI_MENUBAR_H + 16 + (i % 5) * 14,
                                168, 110);
@@ -2348,7 +2278,7 @@ open_focus(void)
     g_over = 0;
     g_focus_line[0] = '\0';
     memset(&g_name_field, 0, sizeof(g_name_field));
-    ui_field_set(g_name_text, &g_name_field, "NOTE.TXT", 1);
+    fileui_field_short_set(g_name_text, &g_name_field, "NOTE.TXT", 1);
     g_name_field.focused = 0;
     x = (UI_SCREEN_W - FOC_WIN_W) / 2;
     y = (UI_SCREEN_H - FOC_WIN_H) / 2;
@@ -2448,15 +2378,15 @@ run_command(int cmd)
         break;
     case G_OPEN:
         path[0] = '\0';
-        note_path("open", ui_pick_file(path, (int)sizeof(path)), path);
+        note_path("open", fileui_pick_file(path, (int)sizeof(path)), path);
         break;
     case G_SAVE:
         path[0] = '\0';
-        note_path("save", ui_pick_save(path, (int)sizeof(path), "NOTE.TXT"), path);
+        note_path("save", fileui_pick_save(path, (int)sizeof(path), "NOTE.TXT"), path);
         break;
     case G_PICK_DIR:
         path[0] = '\0';
-        note_path("folder", ui_pick_folder(path, (int)sizeof(path)), path);
+        note_path("folder", fileui_pick_folder(path, (int)sizeof(path)), path);
         break;
     case G_DISC:
         demo_discover(0);
@@ -2556,7 +2486,9 @@ build_menus(void)
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
-    m->apple = 1;
+    m->glyph.draw = ui_draw_df_glyph;
+    m->glyph.w = ui_df_glyph_w();
+    m->glyph.h = ui_df_glyph_h();
     add_item(m, "About DOS Finder", 0, 0, 0, G_ABOUT);
     add_item(m, "Boot screen", 0, 0, 0, G_BOOT);
     add_sep(m);
@@ -2698,25 +2630,25 @@ gallery_drag_update(int mx, int my)
         || my - ui->track_wy > 4 || ui->track_wy - my > 4) {
         ui->drag_moved = 1;
     }
-    ui->drop_kind = UI_DROP_NONE;
-    ui->drop_path[0] = '\0';
-    ui->drop_index = -1;
+    g_drop_kind = UI_DROP_NONE;
+    g_drop_path[0] = '\0';
+    ui->drop_desk = -1;
     if (!ui->drag_moved) {
         ui_mark_dirty();
         return;
     }
     dhit = desk_at(mx, my);
     if (dhit >= 0) {
-        if (ui->desk[dhit].is_trash) {
-            ui->drop_kind = UI_DROP_TRASH;
-        } else if (ui->desk[dhit].volume) {
-            ui->drop_kind = UI_DROP_VOLUME;
-        } else if (ui->desk[dhit].is_folder) {
-            ui->drop_kind = UI_DROP_DESK_FOLDER;
+        if (app_desktop_item(dhit)->is_trash) {
+            g_drop_kind = UI_DROP_TRASH;
+        } else if (app_desktop_item(dhit)->volume) {
+            g_drop_kind = UI_DROP_VOLUME;
+        } else if (app_desktop_item(dhit)->is_folder) {
+            g_drop_kind = UI_DROP_DESK_FOLDER;
         }
-        if (ui->drop_kind != UI_DROP_NONE) {
-            ui->drop_index = dhit;
-            strncpy(ui->drop_path, ui->desk[dhit].path, UI_PATH_N - 1);
+        if (g_drop_kind != UI_DROP_NONE) {
+            ui->drop_desk = dhit;
+            strncpy(g_drop_path, app_desktop_item(dhit)->path, UI_PATH_N - 1);
         }
         ui_mark_dirty();
         return;
@@ -2726,13 +2658,13 @@ gallery_drag_update(int mx, int my)
         w = &ui->windows[widx];
         ui_window_content_rect(w, &cx, &cy, &cw, &ch);
         if (ui_in_rect(mx, my, cx, cy, cw, ch)) {
-            ui->drop_kind = UI_DROP_FOLDER_WIN;
-            strncpy(ui->drop_path, w->title, UI_PATH_N - 1);
+            g_drop_kind = UI_DROP_FOLDER_WIN;
+            strncpy(g_drop_path, w->title, UI_PATH_N - 1);
         }
     }
-    if (ui->drop_kind == UI_DROP_NONE && my >= UI_MENUBAR_H
+    if (g_drop_kind == UI_DROP_NONE && my >= UI_MENUBAR_H
         && ui_window_at(mx, my) < 0) {
-        ui->drop_kind = UI_DROP_DESKTOP;
+        g_drop_kind = UI_DROP_DESKTOP;
     }
     ui_mark_dirty();
 }
@@ -2746,12 +2678,12 @@ gallery_drag_drop(int mx, int my, int ctrl)
     (void)ctrl;
     ui = ui_get();
     gallery_drag_update(mx, my);
-    if (ui->drag_moved && ui->drop_kind != UI_DROP_NONE) {
-        if (ui->drop_path[0] != '\0') {
-            sprintf(buf, "drop on %s", ui->drop_path);
-        } else if (ui->drop_kind == UI_DROP_DESKTOP) {
+    if (ui->drag_moved && g_drop_kind != UI_DROP_NONE) {
+        if (g_drop_path[0] != '\0') {
+            sprintf(buf, "drop on %s", g_drop_path);
+        } else if (g_drop_kind == UI_DROP_DESKTOP) {
             sprintf(buf, "drop on desktop");
-        } else if (ui->drop_kind == UI_DROP_TRASH) {
+        } else if (g_drop_kind == UI_DROP_TRASH) {
             sprintf(buf, "drop on Trash");
         } else {
             sprintf(buf, "drop");
@@ -2760,8 +2692,8 @@ gallery_drag_drop(int mx, int my, int ctrl)
     }
     ui->tracking = UI_TRACK_NONE;
     ui->drag_from = -2;
-    ui->drop_kind = UI_DROP_NONE;
-    ui->drop_index = -1;
+    g_drop_kind = UI_DROP_NONE;
+    ui->drop_desk = -1;
     ui_mark_dirty();
 }
 
@@ -2873,15 +2805,16 @@ add_icon(int x, int y, const UiIcon *ic, const char *label,
     }
     d = &ui->desk[ui->ndesk++];
     memset(d, 0, sizeof(*d));
+    memset(app_desktop_data(d), 0, sizeof(AppDesktopItem));
     d->x = x;
     d->y = y;
     d->icon = ic;
     strncpy(d->label, label, sizeof(d->label) - 1);
-    d->volume = volume;
-    d->is_folder = folder;
-    d->is_trash = trash;
+    app_desktop_data(d)->volume = volume;
+    app_desktop_data(d)->is_folder = folder;
+    app_desktop_data(d)->is_trash = trash;
     if (path != NULL) {
-        strncpy(d->path, path, UI_PATH_N - 1);
+        strncpy(app_desktop_data(d)->path, path, UI_PATH_N - 1);
     }
 }
 

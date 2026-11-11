@@ -8,7 +8,8 @@ asks for desktop help even when other windows remain open.
 The selector starts with First time use, then groups desktop and file
 browsing, text editing and saving, pictures and sound, tools and Settings,
 and reference topics. Click it, then click a
-row to load that topic. The check marks the current topic. The list stays
+row to load that topic. The border does not choose a row. The check marks
+the current topic. The list stays
 open after its first click; click outside it or press Esc to dismiss it.
 Choosing a new topic starts at its beginning.
 
@@ -47,7 +48,8 @@ only the text beneath it, like a Files window.
 Open, Save, and folder-selection pickers keep their state while Help is
 front. Esc closes the topic list first, then Help, leaving the picker open.
 Click outside Help to return to the picker. While the picker is front,
-clicking its items keeps it front, even where it covers Help. Click an
+clicking its items keeps it front, even where it covers Help.
+Using Help leaves the picker open and its current choices intact. Click an
 uncovered part of Help or press F1 to bring Help forward again.
 Alerts, confirmations, prompts, and progress do not have help topics.
 

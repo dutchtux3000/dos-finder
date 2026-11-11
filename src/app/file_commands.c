@@ -1,3 +1,6 @@
+#include "app/desktop_model.h"
+#include "fileui/fileui.h"
+#include "app/window.h"
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -40,19 +43,19 @@ app_open_desk_icon(int idx)
         return;
     }
     d = &ui->desk[idx];
-    if (d->is_trash) {
+    if (app_desktop_data(d)->is_trash) {
         ui_alert("The Trash is empty.");
         return;
     }
-    if (d->path[0] && fs_is_dir(d->path)) {
-        app_open_folder(d->path, 48 + (idx % 3) * 24, 36 + (idx % 3) * 20);
+    if (app_desktop_data(d)->path[0] && fs_is_dir(app_desktop_data(d)->path)) {
+        app_open_folder(app_desktop_data(d)->path, 48 + (idx % 3) * 24, 36 + (idx % 3) * 20);
         return;
     }
-    if (fs_is_app_name(d->path)) {
+    if (fs_is_app_name(app_desktop_data(d)->path)) {
         ui_alert("DOS Finder cannot run programs yet.");
         return;
     }
-    editor_open_path(d->path);
+    editor_open_path(app_desktop_data(d)->path);
 }
 
 void
@@ -87,7 +90,7 @@ app_open_selection(void)
     }
     if (!opened) {
         char dest[FS_PATH_N];
-        if (ui_pick_file(dest, (int)sizeof(dest))) {
+        if (fileui_pick_file(dest, (int)sizeof(dest))) {
             if (fs_is_dir(dest)) {
                 app_open_folder(dest, 80, 50);
             } else {
@@ -112,7 +115,7 @@ app_new_folder(void)
         ui_alert("Open a folder to create a new folder.");
         return;
     }
-    if (!ui_prompt_name("Name for the new folder:", "Create", "NEWFOLDR", name,
+    if (!fileui_prompt_name("Name for the new folder:", "Create", "NEWFOLDR", name,
                    (int)sizeof(name), dir)) {
         return;
     }
@@ -191,9 +194,9 @@ app_duplicate(void)
         ui = ui_get();
         src[0] = '\0';
         for (i = 0; i < ui->ndesk; i++) {
-            if (ui->desk[i].selected && ui->desk[i].path[0]
-                && !ui->desk[i].is_trash && !ui->desk[i].volume) {
-                strncpy(src, ui->desk[i].path, FS_PATH_N - 1);
+            if (ui->desk[i].selected && app_desktop_item(i)->path[0]
+                && !app_desktop_item(i)->is_trash && !app_desktop_item(i)->volume) {
+                strncpy(src, app_desktop_item(i)->path, FS_PATH_N - 1);
                 src[FS_PATH_N - 1] = '\0';
                 break;
             }
@@ -347,7 +350,7 @@ rename_volume_selection(void)
     for (i = 0; i < ui->ndesk; i++) {
         if (ui->desk[i].selected) {
             count++;
-            if (ui->desk[i].volume) letter = ui->desk[i].volume;
+            if (app_desktop_item(i)->volume) letter = app_desktop_item(i)->volume;
         }
     }
     if (count != 1) {
@@ -373,7 +376,7 @@ rename_volume_selection(void)
             return 1;
         }
     }
-    if (!ui_prompt_volume(v->label, name, sizeof(name))) return 1;
+    if (!fileui_prompt_volume(v->label, name, sizeof(name))) return 1;
     if (strcmp(v->label, name) == 0) return 1;
     ui_cursor_begin_wait();
     err = fs_volume_rename(letter, name);
@@ -420,7 +423,7 @@ app_rename_sel(void)
     }
     fs_parent(src, desk, (int)sizeof(desk));
     fs_basename(src, base, (int)sizeof(base));
-    if (!ui_prompt_name("Rename this item:", "Rename", base, newname,
+    if (!fileui_prompt_name("Rename this item:", "Rename", base, newname,
                    (int)sizeof(newname), desk)) {
         return;
     }
@@ -576,7 +579,7 @@ app_copy_to(int move)
         }
         return;
     }
-    if (!ui_pick_folder(dest, (int)sizeof(dest))) {
+    if (!fileui_pick_folder(dest, (int)sizeof(dest))) {
         return;
     }
     h = app_operation_hooks();
@@ -619,10 +622,10 @@ app_get_info(void)
     ui = ui_get();
     for (i = 0; i < ui->ndesk; i++) {
         d = &ui->desk[i];
-        if (!d->selected || d->is_trash || d->path[0] == '\0') {
+        if (!d->selected || app_desktop_data(d)->is_trash || app_desktop_data(d)->path[0] == '\0') {
             continue;
         }
-        app_info_show(d->path);
+        app_info_show(app_desktop_data(d)->path);
         return;
     }
     ui_alert("Select an item.");

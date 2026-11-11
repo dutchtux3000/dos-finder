@@ -1,7 +1,7 @@
+#include "res/resources.h"
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
-#include "fs/fs.h"
 #include "platform/plat.h"
 
 static int g_field_drag;
@@ -57,10 +57,8 @@ field_ready(const UiDialog *d)
     if (d->field[0] == '\0') {
         return 0;
     }
-    if (d->edit.name_mode == 3) return fs_valid_volume_label(d->field);
     return (int)strlen(d->field) <= d->edit.maxlen
-        && (d->edit.name_mode == 1 ? fs_valid_component(d->field)
-                                  : fs_valid_83(d->field));
+        && (!d->validate || d->validate(d->validate_ctx, d->field));
 }
 
 static void
@@ -599,7 +597,7 @@ ui_dialog_handle_key(GrEvent *ev)
         return 1;
     }
     if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
-        /* UTF-8 text. The field is 8.3 bytes, not composed characters. */
+        /* This control edits single-byte text, not composed characters. */
         return 1;
     }
     extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
@@ -750,9 +748,10 @@ ui_confirm4(const char *msg, const char *b0, const char *b1,
     return ui->dialog.result;
 }
 
-static int
-prompt_name(const char *msg, const char *ok, const char *def, char *out, int n,
-            const char *dir, int volume)
+int
+ui_prompt_field(const char *msg, const char *ok, const char *def, char *out, int n,
+            const UiTextField *options, int (*validate)(void *, const char *),
+            void *ctx)
 {
     UiState *ui;
     ui = ui_get();
@@ -764,16 +763,16 @@ prompt_name(const char *msg, const char *ok, const char *def, char *out, int n,
     strncpy(ui->dialog.btn_right, ok ? ok : "OK", 15);
     ui->dialog.default_right = 1;
     ui->dialog.has_field = 1;
-    /* Whole name selected, same box as the save dialog. */
-    if (dir != NULL) {
-        ui_field_name_set(ui->dialog.field, &ui->dialog.edit, def, 1, dir);
-    } else {
-        ui_field_set(ui->dialog.field, &ui->dialog.edit, def, 1);
+    ui_field_set(ui->dialog.field, &ui->dialog.edit, def, 1, n);
+    if (options) {
+        if (options->maxlen < ui->dialog.edit.maxlen)
+            ui->dialog.edit.maxlen = options->maxlen;
+        ui->dialog.edit.accept = options->accept;
+        ui->dialog.edit.accept_ctx = options->accept_ctx;
+        ui->dialog.edit.byte_max = options->byte_max;
     }
-    if (volume) {
-        ui->dialog.edit.maxlen = 11;
-        ui->dialog.edit.name_mode = 3;
-    }
+    ui->dialog.validate = validate;
+    ui->dialog.validate_ctx = ctx;
     ui->dialog.result = 0;
     ui->dialog_open = 1;
     modal_run();
@@ -788,19 +787,5 @@ prompt_name(const char *msg, const char *ok, const char *def, char *out, int n,
 int
 ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n)
 {
-    return prompt_name(msg, ok, def, out, n, NULL, 0);
-}
-
-int
-ui_prompt_name(const char *msg, const char *ok, const char *def,
-                 char *out, int n, const char *dir)
-{
-    return prompt_name(msg, ok, def, out, n, dir, 0);
-}
-
-int
-ui_prompt_volume(const char *def, char *out, int n)
-{
-    return prompt_name("Rename this disk (1-11 characters):", "Rename", def,
-                       out, n, NULL, 1);
+    return ui_prompt_field(msg, ok, def, out, n, NULL, NULL, NULL);
 }

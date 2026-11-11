@@ -1,3 +1,4 @@
+#include "app/window.h"
 #include "help/topics.h"
 #include <ctype.h>
 #include <float.h>
@@ -452,7 +453,7 @@ app_calc(void)
             return;
         }
     }
-    i = ui_window_create(UI_WK_DIALOG, "Calculator",
+    i = app_window_create(UI_WK_DIALOG, "Calculator",
                           (UI_SCREEN_W - CALC_W) / 2,
                           (UI_SCREEN_H - CALC_H) / 2, CALC_W, CALC_H);
     if (i < 0) {
@@ -469,7 +470,7 @@ app_calc(void)
     w->has_zoom = 0;
     w->min_w = CALC_W;
     w->min_h = CALC_H;
-    w->help_topic = HELP_CALC;
+    w->context_tag = HELP_CALC;
     w->draw_content = draw_calc;
     w->capture_key = calc_capture_key;
     w->event_content = calc_event;

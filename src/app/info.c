@@ -1,3 +1,6 @@
+#include "fileui/fileui.h"
+#include "res/resources.h"
+#include "app/window.h"
 #include "help/topics.h"
 #include <ctype.h>
 #include <dirent.h>
@@ -17,7 +20,7 @@
 #define INFO_TAG     0x494E464F
 #define INFO_MAX     8
 #define INFO_PAD     16
-#define INFO_BOX     12
+#define INFO_BOX     UI_CHECKBOX_SIZE
 #define INFO_ATTR_N  4
 /* First field baseline. Five rows of 20 end with Modified at 144,
  * so that text finishes at 158. The group frame starts at 176. */
@@ -532,20 +535,7 @@ hit_attr(const UiWindow *w, int mx, int my)
 static void
 draw_check(int x, int y, int on, int down)
 {
-    GrColor ink;
-
-    if (down) {
-        ui_fill_black(x, y, x + INFO_BOX - 1, y + INFO_BOX - 1);
-        ink = GrWhite();
-    } else {
-        ui_fill_white(x, y, x + INFO_BOX - 1, y + INFO_BOX - 1);
-        ink = GrBlack();
-    }
-    GrBox(x, y, x + INFO_BOX - 1, y + INFO_BOX - 1, GrBlack());
-    if (on) {
-        GrLine(x + 2, y + 2, x + INFO_BOX - 3, y + INFO_BOX - 3, ink);
-        GrLine(x + INFO_BOX - 3, y + 2, x + 2, y + INFO_BOX - 3, ink);
-    }
+    ui_draw_checkbox(x, y, INFO_BOX, on, down);
 }
 
 static void
@@ -891,7 +881,7 @@ app_info_show(const char *logical)
     }
     height = UI_INFO_H + (inf->show_image ? INFO_IMAGE_EXTRA : 0);
     place_info(&x, &y, height);
-    idx = ui_window_create(UI_WK_DIALOG, "Info", x, y, UI_INFO_W, height);
+    idx = app_window_create(UI_WK_DIALOG, "Info", x, y, UI_INFO_W, height);
     if (idx < 0) {
         inf->in_use = 0;
         return;
@@ -903,7 +893,7 @@ app_info_show(const char *logical)
     w->has_zoom = 0;
     w->min_w = UI_INFO_W;
     w->min_h = UI_INFO_H;
-    w->help_topic = HELP_INFO;
+    w->context_tag = HELP_INFO;
     w->draw_content = draw_info;
     w->event_content = info_event;
     w->close_query = info_close;

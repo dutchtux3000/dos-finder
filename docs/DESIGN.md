@@ -113,7 +113,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 18. **Full-frame blit, mouse moves always generated.** Call `GrEventGenMmove(GR_GEN_MMOVE_ALWAYS)` after `GrEventInit()` so title-bar drags, marquee selection, and scrollbar thumbs work. On X11 also `GrEventGenWMEnd(GR_GEN_YES)` so the X close button is a clean quit, not an abort.
 
-19. **Copy buffer 32 KiB; editor cap `min(512 KiB, remaining/4)`.** Folder **windows** hard-capped at **8** (`UI_MAX_FOLDER_WINDOWS`). Opening a 9th folder or a 17th window of any kind: **Alert “Too many windows to open.” and refuse** — do not close an LRU window. `FolderModel` is a path-keyed cache of at most 8, covering **currently open** folder windows only (closing a folder frees its cache slot). Total `UiWindow` pool remains 16 (8 folders + documents + dialogs). No per-widget malloc storms.
+19. **Copy buffer 32 KiB; editor cap `min(512 KiB, remaining/4)`.** Folder **windows** hard-capped at **8** (`APP_MAX_FOLDER_WINDOWS`). Opening a 9th folder or a 17th window of any kind: **Alert “Too many windows to open.” and refuse** — do not close an LRU window. `FolderModel` is a path-keyed cache of at most 8, covering **currently open** folder windows only (closing a folder frees its cache slot). Total `UiWindow` pool remains 16 (8 folders + documents + dialogs). No per-widget malloc storms.
 
 20. **Application license.** MIT for DOS Finder source. Third-party libraries keep their own licenses (MGRX/GRX LGPL; CWSDPMI GPL; DJGPP libc `COPYING.DJ`; kuba--/zip MIT; miniz public domain; stb_image public domain or MIT; libtiff 4.7.2, Sam Leffler and Silicon Graphics). README and About must name MGRX and point at https://www.fgrim.com/mgrx/ (required by `copying.grx` DOS binary exception; we will also ship MGRX source via bootstrap so LGPL relink is possible). The About window’s **License and Attribution** button opens a read-only text window whose body is the `LICENSE` file, compiled into the executable.
 
@@ -611,8 +611,8 @@ calls `prepare_frame` before collecting damage, then paints the current menus.
 Keyboard priority is modal dialog, window capture, menu shortcuts/navigation,
 front-window `event_content`, then the application's fallback key handler.
 Document typing and selection drags use `event_content`; the UI core does not
-call the editor directly. The picker reports removable-media changes through
-`media_changed`. `ui_init` and `ui_shutdown` clear registered handlers.
+call the editor directly. The filesystem picker reports removable-media changes through its own
+`fileui_picker_media_handler`, outside the toolkit. `ui_init` and `ui_shutdown` clear registered handlers.
 
 
 `finderui` is a small immediate/retained hybrid: widgets are retained structs in fixed pools; painting is immediate into the backbuffer every frame.
@@ -744,163 +744,51 @@ Desktop layout (`Desktop.png` homage, live contents): a **right column**, top to
 
 On DOS, each present letter is a volume icon captioned from the FAT volume label (`C: (MS-DOS)`). The picture follows the drive: `A:` and `B:` are floppies, MSCDEX letters are CD-ROM drives, everything else is a hard disk. On Linux, every `dosroot/A`…`Z` directory that exists; `A:` and `B:` are floppies, and a `dosroot/D.CD` file (next to `D.VOL`) marks that letter as a CD-ROM. Labels come from `dosroot/C.VOL` (seeded `MS-DOS`). First-run seed: `C:/DESKTOP/WELCOME.TXT` copied from the install dir. System Tools is `C:\SYSTOOLS` (open from the volume window, not a pinned desktop icon).
 
-### C structs (normative)
+### C interfaces (normative)
 
-```c
-/* src/ui/finderui.h — condensed, implementation-ready */
+The definitions in `src/ui/finderui.h` and `src/ui/ui_metrics.h` are the
+widget contract. Application kind constants and the eight-folder limit
+are defined in `src/app/window.h`, and `app_window_create` applies the
+Finder defaults and error reporting. `UiWindowKind` is an opaque integer
+tag to the toolkit; no toolkit branch interprets a folder, editor,
+picture, or dialog tag. The generic pool holds sixteen windows.
 
-#define UI_MAX_WINDOWS          16
-#define UI_MAX_FOLDER_WINDOWS   8    /* hard cap; FolderModel cache size */
-#define UI_MAX_MENUS            8
-#define UI_MAX_ITEMS            24
-#define UI_MAX_DESK_ICONS       32   /* desktop layer only; folder icons live on FolderView */
-#define UI_MAX_MODALS           4
-#define UI_TITLE_N              260
-#define UI_PATH_N               260
-#define UI_MSG_N                240
-#define UI_FIELD_N              256  /* Finder component + NUL; installer uses 13 */
+Desktop item metadata lives in `src/app/desktop_model.c`, separately from
+visual icon state. Drag destination kind, index, and path are private to
+the application controller; only its visual highlight enters `UiState`.
 
-typedef enum {
-    UI_WK_DESKTOP = 0,
-    UI_WK_FOLDER,
-    UI_WK_DOCUMENT,
-    UI_WK_DIALOG
-} UiWindowKind;
+Window capabilities explicitly select scrollbars, grow/zoom controls,
+information strips, wheel steps, and a content cursor. Content, header,
+popup, key capture, and cursor/wheel overrides remain callbacks.
+`UiGlyph` supplies art and dimensions for menu marks, information-strip
+marks, and desktop badges. The application supplies drop highlighting.
 
-typedef enum {
-    UI_TRACK_NONE = 0,
-    UI_TRACK_TITLE,      /* move window */
-    UI_TRACK_GROW,
-    UI_TRACK_SCROLL_V,
-    UI_TRACK_SCROLL_H,
-    UI_TRACK_MENU,
-    UI_TRACK_MARQUEE,
-    UI_TRACK_BTN,
-    UI_TRACK_DRAG_ICON,  /* desktop or folder-window icons */
-    UI_TRACK_CARET,      /* editor mouse-select */
-    UI_TRACK_CLOSEBOX,
-    UI_TRACK_ZOOMBOX
-} UiTracking;
+`UiTextField` owns selection, caret, scrolling, a caller-provided buffer
+capacity, a byte range, and an optional partial-text acceptance callback.
+`ui_prompt_field` additionally takes a final validator and context. A
+short plain field does not imply a DOS filename. Filename, volume-label,
+and per-volume limits live in `src/fileui/fields.c`.
 
-typedef enum {
-    UI_DROP_NONE = 0,
-    UI_DROP_VOLUME,      /* desktop disk icon */
-    UI_DROP_DESK_FOLDER,
-    UI_DROP_FOLDER_WIN,  /* empty/content of a folder window */
-    UI_DROP_FOLDER_ICON, /* folder icon inside a window */
-    UI_DROP_TRASH,
-    UI_DROP_DESKTOP      /* empty desktop → DESKTOP folder */
-} UiDropKind;
+`UiProgress` owns up to three caller-formatted text lines, a range,
+indeterminate and cancellation flags, and an owner identity. The toolkit
+never interprets operation names. `src/fileui/progress.c` formats filesystem
+hooks; picture loading uses `ui_progress_message` and `ui_progress_input`.
+An update retains a previously taken cancellation, and a different owner
+cannot replace an active panel.
 
-typedef struct UiWindow UiWindow;
-struct UiWindow {
-    int in_use;
-    int z;                   /* higher = fronter; wm_raise bumps */
-    UiWindowKind kind;
-    char title[UI_TITLE_N];
-    int x, y, w, h;          /* outer frame, screen coords */
-    int min_w, min_h;
-    int has_close;
-    int has_grow;
-    int has_info;            /* folder info strip */
-    int has_zoom;            /* folder/document; not dialogs */
-    int zoomed;
-    int rest_x, rest_y, rest_w, rest_h; /* pre-zoom rect */
-    int modal;
-    int scroll_x, scroll_y;
-    int content_w, content_h;
-    void *model;             /* FolderView* or EditorDoc* */
-    void (*draw_content)(UiWindow *w);
-    int  (*event_content)(UiWindow *w, GrEvent *ev);
-    int  (*close_query)(UiWindow *w); /* 0 = veto */
-};
+`src/fileui/picker.c` privately owns the picker state and folder model.
+It uses a generic `UiState.modal` surface with draw, hit-test, cursor,
+and wheel callbacks. It seeds from any live window's optional location
+callback, falling back to `C:/`. The application registers removable-media
+notifications with this service. `UiHandlers.event_filter` handles
+application interception; `ui_dispatch_overlay` routes overlay input
+without closing or hiding the modal. Help policy stays in `src/help/`.
 
-typedef struct {
-    char label[32];
-    int shortcut;            /* GrKey_Control_N etc, or 0 */
-    char shortcut_letter;    /* 'N' in "Ctrl+N", 0=none */
-    int disabled;
-    int separator;           /* if set, ignore label */
-    int command;             /* CMD_* from menus.c */
-} UiMenuItem;
+Resource APIs are declared in `src/res/resources.h`; file-type icon
+classification is a filesystem UI service. No toolkit source includes
+application preferences, filesystem headers, or the filesystem UI layer.
+The toolkit-link test omits all filesystem UI and filesystem objects.
 
-typedef struct {
-    char title[16];          /* "File" */
-    int apple;               /* 1 = left glyph instead of text */
-    int nitems;
-    UiMenuItem items[UI_MAX_ITEMS];
-} UiMenu;
-
-typedef struct {
-    int x, y;                /* icon top-left */
-    const UiIcon *icon;
-    char label[256];
-    int selected;
-    int volume;              /* 0=none, 'C' etc */
-    char path[UI_PATH_N];
-    int is_folder;
-    int is_trash;
-} UiDeskIcon;
-
-typedef struct {
-    int x, y, w, h;          /* inner content (inside double frame) */
-    const UiIcon *icon;      /* left 32×32 or NULL */
-    char message[UI_MSG_N];
-    char btn_left[16];       /* empty = no left button */
-    char btn_right[16];      /* default action; Alert uses "OK" here */
-    int default_right;       /* FINDER_TRUE: Enter hits right */
-    int result;              /* 0=none, 1=left, 2=right, -1=cancel/esc */
-} UiDialog;
-
-typedef struct {
-    char filename[UI_PATH_N];
-    unsigned long done, total;   /* bytes, or counts for delete */
-    unsigned long n_done, n_total;
-    int cancelled;
-    int x, y, w, h;
-} UiProgress;
-
-typedef struct {
-    int x, y, w, h;
-    char text[64];           /* legacy/plain field storage */
-    int caret;
-    int sel_a, sel_b;
-    int focused;
-    int maxlen;
-} UiTextField;
-
-typedef struct {
-    int save_mode;           /* 0=Open, 1=Save, 2=choose-folder (Copy To) */
-    char dir[UI_PATH_N];
-    char filename[UI_FIELD_N]; /* Save as */
-    UiTextField name_field;
-    int list_top;            /* scroll index */
-    int list_sel;
-    int vol_index;
-} UiFilePicker;
-
-typedef struct {
-    UiWindow windows[UI_MAX_WINDOWS];
-    UiMenu menus[UI_MAX_MENUS];
-    int nmenus;
-    int menu_open;           /* -1 none, else index */
-    int menu_hilite;         /* item index */
-    UiDeskIcon desk[UI_MAX_DESK_ICONS];
-    int ndesk;
-    UiTracking tracking;
-    int track_wx, track_wy;  /* grab offset / press origin */
-    int track_win;           /* window index */
-    UiDropKind drop_kind;
-    int drop_index;          /* desk icon or window index */
-    char drop_path[UI_PATH_N];
-    UiDialog dialog;         /* at most one Alert/Confirm besides Progress */
-    UiProgress progress;
-    UiFilePicker picker;
-    GrContext *back;
-    int dirty;
-    int active_win;          /* index, or -1 desktop */
-} UiState;
-```
 
 **Title truncation:** if `GrFontStringWidth(title)` exceeds the lozenge (title-bar width minus close box minus zoom box minus 24 px pad), draw as many characters as fit then a `…` (three periods in PC8x14). Inactive and active use the same rule.
 
@@ -1683,9 +1571,9 @@ a fresh context topic resets both directions. Closing Help
 requires no document save, and links do not invoke application commands.
 
 Open, Save, and choose-folder pickers offer input to Help through the
-optional `UiHandlers.help_event` callback. The picker remains open. The
-focused `UiState.overlay_win` is painted above picker chrome; Help alone
-temporarily suspends the picker input flag for its mouse gestures. Topic
+optional `UiHandlers.event_filter` callback. The picker remains open. The
+focused `UiState.overlay_win` is painted above picker chrome; Help calls `ui_dispatch_overlay` for its mouse gestures without changing
+modal ownership or visibility. Topic
 button and list-row presses use `UI_TRACK_BTN` so releases complete the
 choice, including rows hanging outside the Help window. Tracking returns
 to `UI_TRACK_NONE` after release, allowing the sticky list to wait at idle.

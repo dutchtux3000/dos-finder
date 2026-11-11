@@ -1,3 +1,4 @@
+#include "res/resources.h"
 #include <string.h>
 #include "help/window.h"
 #include <mgrxkeys.h>
@@ -256,7 +257,9 @@ menus_build_finder(void)
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
-    m->apple = 1;
+    m->glyph.draw = ui_draw_df_glyph;
+    m->glyph.w = ui_df_glyph_w();
+    m->glyph.h = ui_df_glyph_h();
     add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
     add_sep(m);
     add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
@@ -332,7 +335,9 @@ menus_build_editor(void)
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
-    m->apple = 1;
+    m->glyph.draw = ui_draw_df_glyph;
+    m->glyph.w = ui_df_glyph_w();
+    m->glyph.h = ui_df_glyph_h();
     add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
     add_sep(m);
     add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
@@ -383,7 +388,9 @@ menus_build_picture(void)
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
-    m->apple = 1;
+    m->glyph.draw = ui_draw_df_glyph;
+    m->glyph.w = ui_df_glyph_w();
+    m->glyph.h = ui_df_glyph_h();
     add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
     add_sep(m);
     add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
@@ -433,7 +440,9 @@ menus_build_calc(void)
     ui->nmenus = 0;
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
-    m->apple = 1;
+    m->glyph.draw = ui_draw_df_glyph;
+    m->glyph.w = ui_df_glyph_w();
+    m->glyph.h = ui_df_glyph_h();
     add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
     add_sep(m);
     add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);

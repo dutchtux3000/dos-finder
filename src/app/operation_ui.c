@@ -1,3 +1,4 @@
+#include "fileui/fileui.h"
 #include <stdio.h>
 #include <string.h>
 #include "ui/finderui.h"
@@ -68,7 +69,7 @@ hook_discover(void *ctx, const char *title, const char *path,
 {
     (void)ctx;
     op_hold(title, path);
-    ui_progress_discover(title, path, nfiles, ndirs);
+    fileui_progress_discover(title, path, nfiles, ndirs);
 }
 
 static void
@@ -76,7 +77,7 @@ hook_begin(void *ctx, const char *title, unsigned long total)
 {
     (void)ctx;
     op_hold(title, NULL);
-    ui_progress_begin(title, total);
+    fileui_progress_begin(title, total);
 }
 
 static void
@@ -84,7 +85,7 @@ hook_update(void *ctx, const char *src, const char *dest, unsigned long done,
             unsigned long total, unsigned long n_done, unsigned long n_total)
 {
     (void)ctx;
-    ui_progress_update(src, dest, done, total, n_done, n_total);
+    fileui_progress_update(src, dest, done, total, n_done, n_total);
 }
 
 static void

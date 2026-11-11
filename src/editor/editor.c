@@ -1,3 +1,5 @@
+#include "fileui/fileui.h"
+#include "app/window.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -198,7 +200,7 @@ attach_window(EditorDoc *d, int x, int y)
 {
     int idx;
     UiWindow *w;
-    idx = ui_window_create(UI_WK_DOCUMENT, d->title, x, y, 440, 280);
+    idx = app_window_create(UI_WK_DOCUMENT, d->title, x, y, 440, 280);
     if (idx < 0) {
         return -1;
     }
@@ -363,7 +365,7 @@ editor_save_as(EditorDoc *d)
     if (strchr(def, '.') == NULL && strlen(def) < 9) {
         strcat(def, ".TXT");
     }
-    if (!ui_pick_save(path, (int)sizeof(path), def)) {
+    if (!fileui_pick_save(path, (int)sizeof(path), def)) {
         return 0;
     }
     if (fs_exists(path)) {

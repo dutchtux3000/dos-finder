@@ -1,0 +1,135 @@
+#include <assert.h>
+#include <limits.h>
+#include <stdio.h>
+#include <string.h>
+#include "ui/finderui.h"
+
+#undef GrBlack
+#undef GrWhite
+#define GrBlack() 0
+#define GrWhite() 1
+#include "../src/ui/ui_controls.c"
+
+/* A tiny clipped framebuffer checks shared control pixels without graphics. */
+static unsigned char pixels[160][160];
+static int clips[8][4], depth;
+static int face_pressed, glyph_pressed, labels, checks;
+
+void GrPlot(int x, int y, GrColor color)
+{
+    if (x < 0 || y < 0 || x >= 160 || y >= 160) return;
+    if (depth && (x < clips[depth - 1][0] || y < clips[depth - 1][1]
+        || x > clips[depth - 1][2] || y > clips[depth - 1][3])) return;
+    pixels[y][x] = (unsigned char)color;
+}
+void GrLine(int x, int y, int xx, int yy, GrColor color)
+{
+    int dx, dy, n, i;
+
+    dx = xx - x; dy = yy - y;
+    n = dx < 0 ? -dx : dx;
+    if ((dy < 0 ? -dy : dy) > n) n = dy < 0 ? -dy : dy;
+    for (i = 0; i <= n; i++) GrPlot(x + (n ? i * dx / n : 0),
+                                    y + (n ? i * dy / n : 0), color);
+}
+void GrBox(int x, int y, int xx, int yy, GrColor color)
+{
+    GrLine(x, y, xx, y, color); GrLine(xx, y, xx, yy, color);
+    GrLine(xx, yy, x, yy, color); GrLine(x, yy, x, y, color);
+}
+static void fill(int x, int y, int xx, int yy, GrColor color)
+{
+    int px, py;
+    for (py = y; py <= yy; py++) {
+        for (px = x; px <= xx; px++) GrPlot(px, py, color);
+    }
+}
+void ui_fill_white(int x, int y, int xx, int yy) { fill(x, y, xx, yy, 1); }
+void ui_fill_black(int x, int y, int xx, int yy) { fill(x, y, xx, yy, 0); }
+void ui_clip_push(int x, int y, int xx, int yy)
+{
+    if (depth) {
+        if (x < clips[depth - 1][0]) x = clips[depth - 1][0];
+        if (y < clips[depth - 1][1]) y = clips[depth - 1][1];
+        if (xx > clips[depth - 1][2]) xx = clips[depth - 1][2];
+        if (yy > clips[depth - 1][3]) yy = clips[depth - 1][3];
+    }
+    assert(depth < 8);
+    clips[depth][0] = x; clips[depth][1] = y;
+    clips[depth][2] = xx; clips[depth][3] = yy; depth++;
+}
+void ui_clip_pop(void) { assert(depth > 0); depth--; }
+void ui_draw_button(int x, int y, int w, int h, const char *s, int pressed, int def)
+{
+    (void)s; (void)def; face_pressed = pressed;
+    fill(x, y, x + w - 1, y + h - 1, 0);
+}
+void ui_draw_popup(int x, int y, int w, int h, const char *s, int pressed, int def)
+{ ui_draw_button(x, y, w, h, s, pressed, def); }
+void ui_drop_shadow(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
+int ui_check_glyph_w(void) { return 8; }
+int ui_check_glyph_h(void) { return 8; }
+void ui_draw_check_glyph(int x, int y, int invert)
+{ (void)x; (void)y; (void)invert; checks++; }
+int ui_text_height(void) { return 14; }
+void ui_text(int x, int y, const char *s, GrColor fg, GrColor bg)
+{
+    (void)s; (void)bg; labels++;
+    /* Simulate an excessively long label to exercise the list clip. */
+    GrLine(x, y, 159, y, fg);
+}
+int ui_in_rect(int x, int y, int rx, int ry, int w, int h)
+{ return x >= rx && y >= ry && x < rx + w && y < ry + h; }
+static void mark(int x, int y, int invert)
+{ glyph_pressed = invert; fill(x, y, x + 7, y + 7, 0); }
+static const char *label(void *ctx, int index)
+{ assert(ctx == pixels && index >= 3 && index < 5); return "Long label"; }
+
+int main(void)
+{
+    int x, y;
+
+    memset(pixels, 1, sizeof(pixels));
+    ui_draw_checkbox(10, 10, UI_CHECKBOX_SIZE, 1, 0);
+    assert(pixels[10][10] == 0 && pixels[12][12] == 0 && pixels[11][11] == 1);
+    ui_draw_checkbox(10, 10, UI_CHECKBOX_SIZE, 1, 1);
+    assert(pixels[10][10] == 0 && pixels[12][12] == 1 && pixels[11][11] == 0);
+
+    memset(pixels, 1, sizeof(pixels));
+    ui_draw_slider(10, 30, 100, 0, ULONG_MAX, ULONG_MAX);
+    assert(pixels[32][99] == 0 && pixels[47][109] == 0 && pixels[40][10] == 0);
+    ui_draw_slider(30, 60, 70, 1, 100, 31);
+    assert(pixels[119][32] == 0 && pixels[129][47] == 0);
+    ui_draw_slider(60, 60, 0, 0, 1, 0);
+    assert(pixels[60][60] == 1);
+    ui_draw_slider(60, 60, 5, 0, 1, 0);
+    assert(pixels[62][60] == 0 && pixels[62][64] == 0 && pixels[62][65] == 1);
+
+    ui_draw_glyph_button(10, 10, 24, 20, mark, 8, 8, 1, 1);
+    assert(!face_pressed && !glyph_pressed && !depth);
+    /* The same absolute stipple is used for glyphs and disabled faces. */
+    assert(pixels[16][18] == 0 && pixels[16][19] == 1);
+    ui_draw_popup_disabled(10, 10, 24, 20, "Empty");
+    assert(!face_pressed && pixels[16][18] == 0 && pixels[16][19] == 1);
+    ui_draw_glyph_button(10, 10, 24, 20, mark, 8, 8, 1, 0);
+    assert(face_pressed && glyph_pressed);
+
+    memset(pixels, 1, sizeof(pixels));
+    ui_draw_choice_list(10, 50, 30, 18, 9, 3, 2, 4, 3, label, pixels);
+    assert(labels == 2 && checks == 1 && !depth);
+    assert(pixels[53][40] == 1); /* Long label cannot escape the list. */
+    for (y = 50; y < 88; y++) {
+        for (x = 10; x < 40; x++) {
+            if (x == 10 || x == 39 || y == 50 || y == 87) {
+                assert(ui_choice_row_at(10, 50, 30, 18, 9, 3, 2, x, y) == -1);
+            } else {
+                assert(ui_choice_row_at(10, 50, 30, 18, 9, 3, 2, x, y)
+                       == 3 + (y - 51) / 18);
+            }
+        }
+    }
+    assert(ui_choice_row_at(10, 50, 30, 18, 4, 3, 2, 15, 70) == -1);
+    assert(ui_choice_row_at(10, 50, 30, 0, 9, 3, 2, 15, 70) == -1);
+    puts("Shared controls: pixels, disabled states, range limits, clipping, and popup borders passed");
+    return 0;
+}

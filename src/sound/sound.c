@@ -1,3 +1,5 @@
+#include "res/resources.h"
+#include "app/window.h"
 #include "help/topics.h"
 /* One modeless window for a WAV, MP3, or MIDI file.
  * The format lives behind SndClip. This file owns the window,
@@ -20,7 +22,7 @@
 
 #define SND_PAD 8
 #define SND_GAP 8
-#define SND_THUMB 11
+#define SND_THUMB UI_SLIDER_THUMB
 #define SND_ROW 20
 #define SND_GLYPH_PAD 6
 #define SND_W 320
@@ -587,7 +589,7 @@ ensure_window(void)
     if (y < 0) {
         y = 0;
     }
-    g_win = ui_window_create(UI_WK_DIALOG, g_title, x, y, SND_W, SND_H);
+    g_win = app_window_create(UI_WK_DIALOG, g_title, x, y, SND_W, SND_H);
     if (g_win < 0) {
         return -1;
     }
@@ -596,7 +598,7 @@ ensure_window(void)
     w->has_zoom = 0;
     w->min_w = SND_W;
     w->min_h = SND_H;
-    w->help_topic = HELP_SOUND;
+    w->context_tag = HELP_SOUND;
     w->draw_content = draw_sound;
     w->event_content = sound_event;
     w->close_query = sound_close;
@@ -750,20 +752,7 @@ sound_layout(const UiWindow *w, SndLay *lay)
 static void
 draw_pos_slider(int x, int y, int w, unsigned long ms, unsigned long total)
 {
-    int span, tx;
-
-    GrLine(x, y + 10, x + w - 1, y + 10, GrBlack());
-    span = w - SND_THUMB;
-    if (span < 1) {
-        span = 1;
-    }
-    tx = x;
-    if (total > 0) {
-        tx = x + (int)((unsigned long long)ms * (unsigned long long)span
-                       / (unsigned long long)total);
-    }
-    ui_fill_white(tx, y + 2, tx + SND_THUMB - 1, y + 17);
-    GrBox(tx, y + 2, tx + SND_THUMB - 1, y + 17, GrBlack());
+    ui_draw_slider(x, y, w, 0, ms, total);
 }
 
 static int
@@ -812,18 +801,12 @@ static void
 draw_glyph_button(int x, int y, int w, int h, int gw, int gh,
                   int pressed, int mark)
 {
-    int gx, gy;
+    UiGlyphDraw draw;
 
-    ui_draw_button(x, y, w, h, "", pressed, 0);
-    gx = x + (w - gw) / 2;
-    gy = y + (h - gh) / 2;
-    if (mark == 1) {
-        ui_draw_pause_glyph(gx, gy, pressed);
-    } else if (mark == 2) {
-        ui_draw_stop_glyph(gx, gy, pressed);
-    } else {
-        ui_draw_play_glyph(gx, gy, pressed);
-    }
+    draw = ui_draw_play_glyph;
+    if (mark == 1) draw = ui_draw_pause_glyph;
+    else if (mark == 2) draw = ui_draw_stop_glyph;
+    ui_draw_glyph_button(x, y, w, h, draw, gw, gh, pressed, 0);
 }
 
 static int

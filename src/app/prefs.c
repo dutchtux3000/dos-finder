@@ -1,3 +1,4 @@
+#include "res/resources.h"
 #include <stdio.h>
 #include <string.h>
 

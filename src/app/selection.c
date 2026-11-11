@@ -1,3 +1,5 @@
+#include "app/desktop_model.h"
+#include "app/window.h"
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
@@ -147,9 +149,9 @@ app_selection_collect(char **buf, int max)
         return n;
     }
     for (i = 0; i < ui->ndesk && n < max && n < 64; i++) {
-        if (ui->desk[i].selected && ui->desk[i].path[0]
-            && !ui->desk[i].is_trash && !ui->desk[i].volume) {
-            strncpy(paths[n], ui->desk[i].path, FS_PATH_N - 1);
+        if (ui->desk[i].selected && app_desktop_item(i)->path[0]
+            && !app_desktop_item(i)->is_trash && !app_desktop_item(i)->volume) {
+            strncpy(paths[n], app_desktop_item(i)->path, FS_PATH_N - 1);
             paths[n][FS_PATH_N - 1] = '\0';
             buf[n] = paths[n];
             n++;
@@ -165,7 +167,7 @@ app_selection_has_volumes(void)
     int i;
     ui = ui_get();
     for (i = 0; i < ui->ndesk; i++) {
-        if (ui->desk[i].selected && ui->desk[i].volume) {
+        if (ui->desk[i].selected && app_desktop_item(i)->volume) {
             return 1;
         }
     }
@@ -185,7 +187,7 @@ app_selection_cdrom(void)
     for (i = 0; i < ui->ndesk; i++) {
         if (ui->desk[i].selected) {
             count++;
-            letter = ui->desk[i].volume;
+            letter = app_desktop_item(i)->volume;
         }
     }
     if (count != 1 || !letter) return 0;
@@ -200,8 +202,8 @@ desk_has_file_sel(void)
     int i;
     ui = ui_get();
     for (i = 0; i < ui->ndesk; i++) {
-        if (ui->desk[i].selected && ui->desk[i].path[0]
-            && !ui->desk[i].is_trash && !ui->desk[i].volume) {
+        if (ui->desk[i].selected && app_desktop_item(i)->path[0]
+            && !app_desktop_item(i)->is_trash && !app_desktop_item(i)->volume) {
             return 1;
         }
     }
@@ -221,7 +223,7 @@ app_selection_select_desktop_path(const char *path)
         return;
     }
     for (i = 0; i < ui->ndesk; i++) {
-        if (plat_pathcasecmp(ui->desk[i].path, path) == 0) {
+        if (plat_pathcasecmp(app_desktop_item(i)->path, path) == 0) {
             ui->desk[i].selected = 1;
             break;
         }
@@ -268,13 +270,13 @@ app_selection_copyable(int *volumes)
         if (!ui->desk[i].selected) {
             continue;
         }
-        if (ui->desk[i].volume) {
+        if (app_desktop_item(i)->volume) {
             if (volumes) {
                 *volumes = 1;
             }
             continue;
         }
-        if (ui->desk[i].is_trash || ui->desk[i].path[0] == '\0') {
+        if (app_desktop_item(i)->is_trash || app_desktop_item(i)->path[0] == '\0') {
             continue;
         }
         n++;
@@ -326,12 +328,12 @@ app_selection_has_zip(void)
         return 1;
     }
     for (i = 0; i < ui->ndesk; i++) {
-        if (!ui->desk[i].selected || ui->desk[i].is_folder
-            || ui->desk[i].volume || ui->desk[i].is_trash
-            || ui->desk[i].path[0] == '\0') {
+        if (!ui->desk[i].selected || app_desktop_item(i)->is_folder
+            || app_desktop_item(i)->volume || app_desktop_item(i)->is_trash
+            || app_desktop_item(i)->path[0] == '\0') {
             continue;
         }
-        if (fs_is_zip_name(ui->desk[i].path)) {
+        if (fs_is_zip_name(app_desktop_item(i)->path)) {
             return 1;
         }
     }

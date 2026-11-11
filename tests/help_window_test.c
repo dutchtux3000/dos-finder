@@ -1,3 +1,5 @@
+#include "fileui/fileui.h"
+#include "app/window.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -93,6 +95,7 @@ test_popup_position_and_cursor(UiWindow *w)
     w->pop_open = 1;
     saved = ui->windows[0];
     ui->windows[0].kind = UI_WK_DOCUMENT;
+    ui->windows[0].content_cursor = UI_CUR_IBEAM;
     ui->windows[0].has_info = 0;
     ui->windows[0].x = w->pop_x;
     ui->windows[0].y = w->y + w->h;
@@ -367,13 +370,14 @@ no_dialog_help(int dialog, int picker, int progress)
     ui = ui_get();
     ui->active_win = 0;
     ui->dialog_open = dialog;
-    ui->picker_open = picker;
+    fileui_picker_prepare(0);
+    ui->modal.open = picker;
     ui->progress_open = progress;
     assert(key_event(GrKey_F1));
     assert(find_help() == -1 && ui->active_win == 0);
     assert(!key_event(GrKey_Down));
     assert(!key_event(GrKey_Escape));
-    assert(ui->dialog_open == dialog && ui->picker_open == picker);
+    assert(ui->dialog_open == dialog && ui->modal.open == picker);
     assert(ui->progress_open == progress);
 }
 
@@ -389,7 +393,7 @@ test_picker_overlap(UiWindow *w)
     /* Use the real picker geometry in each Open/Save/folder mode. */
     for (y = w->y; y < w->y + w->h; y++) {
         for (x = w->x; x < w->x + w->w; x++) {
-            if (ui_picker_hits(x, y, 1, 1)) break;
+            if (fileui_picker_hits(x, y, 1, 1)) break;
         }
         if (x < w->x + w->w) break;
     }
@@ -416,10 +420,10 @@ test_picker_overlap(UiWindow *w)
     /* An uncovered title can still raise Help and complete its gesture. */
     y = w->y + UI_FRAME + UI_TITLEBAR_H / 2;
     for (x = w->x + 40; x < w->x + w->w - 40; x++) {
-        if (!ui_picker_hits(x, y, 1, 1)) break;
+        if (!fileui_picker_hits(x, y, 1, 1)) break;
     }
     assert(x < w->x + w->w - 40);
-    assert(!ui_picker_hits(x, y, 1, 1));
+    assert(!fileui_picker_hits(x, y, 1, 1));
     click_at(x, y, 1);
     assert(ui->active_win == idx);
     click_at(x, y, 0);
@@ -434,24 +438,24 @@ modal_topic(int dialog, int picker, int mode, int progress, int topic)
     ui = ui_get();
     ui->active_win = 0;
     ui->dialog_open = dialog;
-    ui->picker_open = picker;
-    ui->picker.save_mode = mode;
+    fileui_picker_prepare(mode);
+    ui->modal.open = picker;
     ui->progress_open = progress;
     assert(key_event(GrKey_F1));
     assert(g_topic == topic);
-    assert(ui->dialog_open == dialog && ui->picker_open == picker);
+    assert(ui->dialog_open == dialog && ui->modal.open == picker);
     assert(ui->progress_open == progress);
     test_picker_overlap(&ui->windows[find_help()]);
     test_links(&ui->windows[find_help()]);
     test_navigation(&ui->windows[find_help()]);
-    assert(ui->picker_open == picker);
+    assert(ui->modal.open == picker);
     select_topic(&ui->windows[find_help()], HELP_EDITOR);
     assert(key_event(GrKey_Down));
-    assert(ui->dialog_open == dialog && ui->picker_open == picker);
+    assert(ui->dialog_open == dialog && ui->modal.open == picker);
     assert(ui->progress_open == progress);
     assert(key_event(GrKey_Escape));
     assert(find_help() == -1);
-    assert(ui->dialog_open == dialog && ui->picker_open == picker);
+    assert(ui->dialog_open == dialog && ui->modal.open == picker);
     assert(ui->progress_open == progress);
 }
 
@@ -467,9 +471,9 @@ main(void)
     memset(ui, 0, sizeof(*ui));
     ui->active_win = ui->menu_open = ui->overlay_win = -1;
     memset(&handlers, 0, sizeof(handlers));
-    handlers.help_event = help_route;
+    handlers.event_filter = help_route;
     ui_set_handlers(&handlers);
-    ui_window_create(UI_WK_FOLDER, "Files", 100, 100, 300, 200);
+    app_window_create(UI_WK_FOLDER, "Files", 100, 100, 300, 200);
     ui->active_win = -1;
     assert(key_event(GrKey_F1));
     assert(g_topic == HELP_DESKTOP);
@@ -487,7 +491,7 @@ main(void)
     /* Player identity survives any file-name title. Every explicit
      * application topic is used without consulting the title. */
     for (i = HELP_EDITOR; i <= HELP_MIXER; i++) {
-        ui->windows[0].help_topic = i;
+        ui->windows[0].context_tag = i;
         strcpy(ui->windows[0].title, "ANOTHER.MP3");
         ui->active_win = 0;
         help_front();
@@ -520,7 +524,7 @@ main(void)
     no_dialog_help(0, 0, 1);
     no_dialog_help(1, 0, 1);
     no_dialog_help(1, 1, 0);
-    ui->dialog_open = ui->picker_open = ui->progress_open = 0;
+    ui->dialog_open = ui->modal.open = ui->progress_open = 0;
     puts("Help window: topics, reuse, desktop focus, popup, modal input, and Esc passed");
     return 0;
 }

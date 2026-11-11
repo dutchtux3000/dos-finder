@@ -1,3 +1,5 @@
+#include "res/resources.h"
+#include "app/window.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -50,7 +52,7 @@ void ui_menu_invalidate_open(void) { }
 void plat_beep(void) { beeps++; }
 void ui_invalidate_window(const UiWindow *w) { (void)w; invalidations++; }
 void ui_window_raise(int i) { raised++; test_ui.active_win = i; }
-int ui_window_create(UiWindowKind kind, const char *title,
+int app_window_create(UiWindowKind kind, const char *title,
                      int x, int y, int width, int height)
 {
     UiWindow *w;
@@ -387,3 +389,7 @@ main(void)
     puts("Calculator tests passed");
     return 0;
 }
+
+void ui_draw_df_glyph(int x, int y, int invert) { (void)x; (void)y; (void)invert; }
+int ui_df_glyph_w(void) { return 12; }
+int ui_df_glyph_h(void) { return 12; }

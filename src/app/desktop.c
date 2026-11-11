@@ -1,3 +1,6 @@
+#include "app/desktop_model.h"
+#include "fileui/fileui.h"
+#include "res/resources.h"
 #include <string.h>
 #include "ui/finderui.h"
 #include "app/app.h"
@@ -16,17 +19,22 @@ add_icon(int x, int y, const UiIcon *ic, const char *label,
     }
     d = &ui->desk[ui->ndesk++];
     memset(d, 0, sizeof(*d));
+    memset(app_desktop_data(d), 0, sizeof(AppDesktopItem));
     d->x = x;
     d->y = y;
     d->icon = ic;
     strncpy(d->label, label, sizeof(d->label) - 1);
-    d->volume = vol;
-    d->is_folder = folder;
-    d->is_trash = trash;
+    app_desktop_data(d)->volume = vol;
+    app_desktop_data(d)->is_folder = folder;
+    app_desktop_data(d)->is_trash = trash;
     if (path) {
-        strncpy(d->path, path, UI_PATH_N - 1);
+        strncpy(app_desktop_data(d)->path, path, UI_PATH_N - 1);
     }
-    d->readonly = readonly;
+    if (readonly) {
+        d->badge.draw = ui_draw_icon_lock;
+        d->badge.w = ui_icon_lock_w();
+        d->badge.h = ui_icon_lock_h();
+    }
 }
 
 static void
@@ -120,10 +128,10 @@ desktop_rebuild(void)
         if (!ui->desk[i].selected) {
             continue;
         }
-        if (ui->desk[i].is_trash) {
+        if (app_desktop_item(i)->is_trash) {
             trash_sel = 1;
-        } else if (ui->desk[i].path[0]) {
-            strncpy(sel_paths[nsel], ui->desk[i].path, UI_PATH_N - 1);
+        } else if (app_desktop_item(i)->path[0]) {
+            strncpy(sel_paths[nsel], app_desktop_item(i)->path, UI_PATH_N - 1);
             sel_paths[nsel][UI_PATH_N - 1] = '\0';
             nsel++;
         }
@@ -209,13 +217,13 @@ desktop_rebuild(void)
     add_icon(x_right, trash_y, icon_trash(), "Trash", 0, 0, 1, NULL, 0);
 
     for (i = 0; i < ui->ndesk; i++) {
-        if (ui->desk[i].is_trash) {
+        if (app_desktop_item(i)->is_trash) {
             ui->desk[i].selected = trash_sel;
         } else {
             int s;
             ui->desk[i].selected = 0;
             for (s = 0; s < nsel; s++) {
-                if (plat_pathcasecmp(ui->desk[i].path, sel_paths[s]) == 0) {
+                if (plat_pathcasecmp(app_desktop_item(i)->path, sel_paths[s]) == 0) {
                     ui->desk[i].selected = 1;
                     break;
                 }

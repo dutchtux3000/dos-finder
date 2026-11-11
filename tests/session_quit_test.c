@@ -1,3 +1,5 @@
+#include "fileui/fileui.h"
+#include "app/window.h"
 #include <assert.h>
 #include <stdlib.h>
 #include "../src/app/app.c"
@@ -31,7 +33,7 @@ int editor_write_path(EditorDoc *d, const char *path)
     d->text.dirty = d->untitled = 0;
     return 1;
 }
-int ui_pick_save(char *out, int n, const char *name)
+int fileui_pick_save(char *out, int n, const char *name)
 {
     (void)name;
     snprintf(out, (size_t)n, "C:/SAVED.TXT");

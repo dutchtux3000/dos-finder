@@ -3,61 +3,10 @@
 #include "ui/finderui.h"
 #include "platform/plat.h"
 #include "platform/plat_clip.h"
-#include "fs/fs.h"
 
-/* Same cell as the editor and the save dialog (PC8x14). */
+/* Standard single-line text cell (PC8x14). */
 #define FIELD_CHW 8
 #define FIELD_CHH 14
-
-static int
-is_83_char(int ch)
-{
-    if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
-        || (ch >= '0' && ch <= '9')) {
-        return 1;
-    }
-    return strchr("!#$%&'()-@^_`{}~", ch) != NULL;
-}
-
-/* Empty and a trailing dot are allowed while typing. */
-static int
-partial_83(const char *s)
-{
-    int stem, ext, dot, i;
-    unsigned char c;
-
-    stem = 0;
-    ext = 0;
-    dot = 0;
-    if (s == NULL) {
-        return 0;
-    }
-    for (i = 0; s[i] != '\0'; i++) {
-        c = (unsigned char)s[i];
-        if (c == '.') {
-            if (dot || stem == 0) {
-                return 0;
-            }
-            dot = 1;
-            continue;
-        }
-        if (!is_83_char((int)c)) {
-            return 0;
-        }
-        if (dot) {
-            ext++;
-            if (ext > 3) {
-                return 0;
-            }
-        } else {
-            stem++;
-            if (stem > 8) {
-                return 0;
-            }
-        }
-    }
-    return 1;
-}
 
 static int
 field_lo(const UiTextField *f)
@@ -98,7 +47,7 @@ field_clamp(char *text, UiTextField *f)
 }
 
 void
-ui_field_set(char *text, UiTextField *f, const char *name, int select_all)
+ui_field_set(char *text, UiTextField *f, const char *name, int select_all, int capacity)
 {
     int n;
 
@@ -108,8 +57,10 @@ ui_field_set(char *text, UiTextField *f, const char *name, int select_all)
     if (name == NULL) {
         name = "";
     }
-    strncpy(text, name, 12);
-    text[12] = '\0';
+    if (capacity < 1) return;
+    if (capacity > UI_FIELD_N) capacity = UI_FIELD_N;
+    memmove(text, name, strlen(name) < (size_t)capacity ? strlen(name) + 1 : (size_t)capacity);
+    text[capacity - 1] = '\0';
     n = (int)strlen(text);
     if (select_all && n > 0) {
         f->sel_a = 0;
@@ -121,42 +72,15 @@ ui_field_set(char *text, UiTextField *f, const char *name, int select_all)
         f->sel_b = n;
     }
     f->focused = 1;
-    f->maxlen = 12;
-    f->name_mode = 0;
+    f->maxlen = capacity - 1;
+    f->accept = NULL;
+    f->accept_ctx = NULL;
+    f->byte_max = 255;
     f->scroll = 0;
     f->columns = 0;
 }
 
-/* Name callers provide UI_FIELD_N bytes. Legacy/plain callers may use less. */
-void
-ui_field_name_set(char *text, UiTextField *f, const char *name,
-                    int select_all, const char *dir)
-{
-    int c, p, lfn, limit;
-    char saved[UI_FIELD_N];
-
-    lfn = plat_name_limits(dir, &c, &p);
-    limit = fs_name_max(dir);
-    if (limit < 0) {
-        limit = 0;
-    }
-    if (limit >= UI_FIELD_N) {
-        limit = UI_FIELD_N - 1;
-    }
-    strncpy(saved, name != NULL ? name : "", sizeof(saved) - 1);
-    saved[sizeof(saved) - 1] = '\0';
-    name = saved;
-    ui_field_set(text, f, "", 0);
-    /* Preserve the full default even if a different target cannot store it. */
-    strcpy(text, saved);
-    f->caret = (int)strlen(text);
-    f->sel_a = select_all ? 0 : f->caret;
-    f->sel_b = f->caret;
-    f->maxlen = limit;
-    f->name_mode = lfn ? 1 : 2;
-}
-
-/* Replace the selection. Name fields also require a partial 8.3 name. */
+/* Replace the selection after the optional caller-supplied filter accepts it. */
 static int
 field_apply(char *text, UiTextField *f, const char *ins)
 {
@@ -178,16 +102,7 @@ field_apply(char *text, UiTextField *f, const char *ins)
     }
     memcpy(tmp + a + insl, text + b, (size_t)(L - b));
     tmp[n] = '\0';
-    if ((f->name_mode == 2 || (f->name_mode == 0 && f->maxlen <= 12))
-        && !partial_83(tmp)) {
-        return 0;
-    }
-    if (f->name_mode == 1 && strpbrk(tmp, "\\/:*?\"<>|") != NULL) {
-        return 0;
-    }
-    if (f->name_mode == 3 && strpbrk(tmp, "*?/\\|.,;:+=<>[]\"") != NULL) {
-        return 0;
-    }
+    if (f->accept && !f->accept(f->accept_ctx, tmp)) return 0;
     memcpy(text, tmp, (size_t)n + 1);
     f->caret = a + insl;
     f->sel_a = f->caret;
@@ -446,7 +361,7 @@ ui_field_key(char *text, UiTextField *f, long k, int extend)
         field_paste(text, f);
         return 1;
     }
-    if (k >= 0x20 && (k <= 0x7E || (f->name_mode == 1 && k <= 0xFF && k != 0x7F))) {
+    if (k >= 0x20 && k <= (f->byte_max > 0 ? f->byte_max : 255) && k != 0x7F) {
         ch[0] = (char)k;
         ch[1] = '\0';
         if (!field_apply(text, f, ch)) {

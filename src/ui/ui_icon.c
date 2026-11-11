@@ -22,16 +22,14 @@ draw_desk_icon(const UiDeskIcon *ic)
 
     ui = ui_get();
     inv = ic->selected;
-    if (ui->tracking == UI_TRACK_DRAG_ICON && ui->drop_index >= 0
-        && ui->drop_index < ui->ndesk && &ui->desk[ui->drop_index] == ic
-        && (ui->drop_kind == UI_DROP_TRASH
-            || ui->drop_kind == UI_DROP_VOLUME
-            || ui->drop_kind == UI_DROP_DESK_FOLDER)) {
+    if (ui->tracking == UI_TRACK_DRAG_ICON && ui->drop_desk >= 0
+        && ui->drop_desk < ui->ndesk && &ui->desk[ui->drop_desk] == ic) {
         inv = 1;
     }
     ui_icon_blit(ic->x, ic->y, ic->icon, inv);
-    if (ic->readonly) {
-        ui_draw_icon_lock_badge(ic->x, ic->y, UI_ICON, inv);
+    if (ic->badge.draw && ic->badge.w <= UI_ICON && ic->badge.h <= UI_ICON) {
+        ic->badge.draw(ic->x + UI_ICON - ic->badge.w,
+                         ic->y + UI_ICON - ic->badge.h, inv);
     }
     lx = ic->x + UI_ICON / 2;
     ui_draw_label(lx, ic->y + UI_ICON + UI_ICON_LABEL_GAP, ic->label, inv);

@@ -43,6 +43,8 @@
 #define UI_DESK_GAP          8
 #define UI_SHADOW            2
 #define UI_DIALOG_FRAME      5
+#define UI_CHECKBOX_SIZE     12
+#define UI_SLIDER_THUMB      11
 #define UI_BTN_H             20
 #define UI_BTN_W             62
 #define UI_DEFAULT_RING      4
@@ -60,8 +62,7 @@
 #define UI_DIALOG_BTN_Y_OFF  28
 #define UI_DIALOG_BTN_GAP    16
 #define UI_ROUND_R           4
-/* Copy and Move are the taller dialog (From and To). Delete and
- * Discovering drop one line. Drawing computes the live height. */
+/* Progress height follows the number of caller-supplied lines. */
 #define UI_PROGRESS_W        360
 #define UI_PROGRESS_H        100
 #define UI_PROGRESS_BAR_H    12

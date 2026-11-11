@@ -1,11 +1,10 @@
 #include <string.h>
 #include "ui/finderui.h"
-#include "app/prefs.h"
 #include "platform/plat_input.h"
 
 static int g_repeat_preview;
-static int g_delay = PREFS_KEY_DELAY_DEFAULT;
-static int g_rate = PREFS_KEY_RATE_DEFAULT;
+static int g_delay = 250;
+static int g_rate = 20;
 static int g_blink = 500;
 static UiWindow *g_owner;
 static UiTextField *g_field;
@@ -35,7 +34,7 @@ preview_active(void)
         && g_owner->in_use && ui->active_win >= 0
         && ui->active_win < UI_MAX_WINDOWS
         && &ui->windows[ui->active_win] == g_owner
-        && !ui->dialog_open && !ui->picker_open && ui->menu_open < 0;
+        && !ui->dialog_open && !ui->modal.open && ui->menu_open < 0;
 }
 
 static void

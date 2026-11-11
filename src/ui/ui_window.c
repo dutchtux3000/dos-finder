@@ -24,7 +24,7 @@ ui_window_capture_key(GrEvent *ev)
 int
 ui_window_has_scroll(const UiWindow *w)
 {
-    return w != NULL && w->kind != UI_WK_DIALOG;
+    return w != NULL && w->has_scroll;
 }
 
 void
@@ -304,11 +304,6 @@ ui_window_create(UiWindowKind kind, const char *title,
     int i, slot, prev;
     ui = ui_get();
 
-    if (kind == UI_WK_FOLDER && ui_count_kind(UI_WK_FOLDER) >= UI_MAX_FOLDER_WINDOWS) {
-        ui_error("Too many windows to open.");
-        return -1;
-    }
-
     slot = -1;
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         if (!ui->windows[i].in_use) {
@@ -317,13 +312,12 @@ ui_window_create(UiWindowKind kind, const char *title,
         }
     }
     if (slot < 0) {
-        ui_error("Too many windows to open.");
         return -1;
     }
 
     memset(&ui->windows[slot], 0, sizeof(ui->windows[slot]));
     ui->windows[slot].in_use = 1;
-    ui->windows[slot].help_topic = -1;
+    ui->windows[slot].context_tag = -1;
     ui->windows[slot].kind = kind;
     if (title) {
         strncpy(ui->windows[slot].title, title, UI_TITLE_N - 1);
@@ -336,9 +330,6 @@ ui_window_create(UiWindowKind kind, const char *title,
     ui->windows[slot].min_w = UI_WINDOW_MIN_W;
     ui->windows[slot].min_h = UI_WINDOW_MIN_H;
     ui->windows[slot].has_close = 1;
-    ui->windows[slot].has_grow = (kind != UI_WK_DIALOG);
-    ui->windows[slot].has_zoom = (kind != UI_WK_DIALOG);
-    ui->windows[slot].has_info = (kind == UI_WK_FOLDER);
     ui->zseq++;
     ui->windows[slot].z = ui->zseq;
     prev = ui->active_win;
@@ -556,10 +547,8 @@ draw_info_text(int x, int y, int x1, int y1, int x2, int y2, const char *s)
 }
 
 /*
- * Counts sit in the white band. "items" is the left phrase. A lock, when
- * the folder cannot be written, sits at the left pad and the phrase
- * follows it. "in disk" is centered on the window. "available" is inset
- * the same pad from the right edge. Two 1 px rules with a 1 px gap close
+ * Three text columns sit in the white band: leading, centered, trailing.
+ * An optional mark precedes the leading text. Two 1 px rules with a 1 px gap close
  * the band.
  */
 static void
@@ -603,19 +592,19 @@ draw_info_strip(UiWindow *w, int tx1, int tx2, int info_y)
     if (right[0] != '\0' && rx - gap > lx) {
         rclip = rx - gap;
     }
-    /* The lock sits at the left pad, before the item count. */
+    /* Optional leading mark. */
     lock_span = 0;
-    if (w->info_lock && left[0] != '\0') {
-        lock_span = ui_folder_lock_w() + gap;
+    if (w->info_mark.draw != NULL && left[0] != '\0') {
+        lock_span = w->info_mark.w + gap;
     }
     if (lock_span > 0) {
         int gy;
 
-        gy = ty + (8 - ui_folder_lock_h()) / 2;
+        gy = ty + (8 - w->info_mark.h) / 2;
         if (gy < info_y) {
             gy = info_y;
         }
-        ui_draw_folder_lock(lx, gy, 0);
+        w->info_mark.draw(lx, gy, 0);
     }
     draw_info_text(lx + lock_span, ty, tx1 + 1, info_y, rclip,
                    info_y + band - 1, left);
@@ -907,7 +896,7 @@ ui_draw_overlay(void)
     int idx;
     ui = ui_get();
     idx = ui->overlay_win;
-    if (!ui->picker_open || ui->dialog_open || ui->progress_open) return;
+    if (!ui->modal.open || ui->dialog_open || ui->progress_open) return;
     if (idx < 0 || idx >= UI_MAX_WINDOWS || idx != ui->active_win) return;
     w = &ui->windows[idx];
     if (!w->in_use) return;

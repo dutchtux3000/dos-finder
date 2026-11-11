@@ -188,6 +188,44 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ## Architecture
 
+- [x] **Separate toolkit mechanisms from application policy.** Window kind
+      constants, Finder defaults, folder limits, and pool error reporting
+      live in `app/window.c`/`window.h`; toolkit scrolling, wheel movement,
+      and cursors use explicit capabilities. Desktop filesystem metadata
+      lives in `app/desktop_model.c`; drag destinations remain private to
+      application controllers. The toolkit receives only visual marks and
+      highlights. Resource APIs are declared separately in `res/resources.h`.
+      Moved LFN/8.3 and volume-label filters/validation, file icon selection,
+      picker state/listings/seeding/media notifications, and file-operation
+      progress formatting into `src/fileui/`. Plain fields use explicit
+      capacity and optional filters. Generic progress panels receive text,
+      range, cancellation availability, and owner identity. Keyboard code
+      no longer includes preferences. Generic modal surfaces and overlay
+      dispatch let Help keep the picker open without changing its ownership.
+      Updated the design, UI specification, affected Help, and AGENTS rules.
+      Linux/DOS Finder, installer, and gallery builds pass. Toolkit tests
+      link without application/filesystem objects and cover arbitrary kind
+      tags, capabilities, overlays, and progress ownership. `test-fileui`
+      covers filesystem progress formatting; `test-session` verifies the
+      application limits. All sixteen relevant headless targets passed:
+      ui-handlers, fileui, help-ui, gallery, settings, mixer, calc, menu,
+      app, session, install, platform, picture-info, ui-controls, help,
+      and progress.
+
+- [x] **Use toolkit controls across application windows.** Moved repeated
+      checkbox, horizontal/vertical slider, glyph-button, disabled-button,
+      disabled-popup, and choice-list drawing into `src/ui/ui_controls.c`.
+      Settings, Info, Sound, CD Player, Mixer, Help, Progress, and the gallery
+      use the shared controls. Choice lists share clipped labels, check
+      columns, and border-safe row hit testing. Application layout and
+      actions remain in callers. Added shared checkbox/thumb metrics,
+      control pixel/range/clipping tests, UI specification and Help notes,
+      and the toolkit reuse rule in `AGENTS.md`, with a one-use exception.
+      Linux/DOS Finder, installer, and gallery builds pass, as do
+      `test-ui-controls`, `test-ui-handlers`, `test-gallery`, `test-settings`,
+      `test-mixer`, `test-picture-info`, `test-progress`, `test-help`, and
+      `test-help-ui`.
+
 - [x] **Avoid BIOS disk reads during DOS drive enumeration.** Replace
       `getmntent`, which reads floppy boot sectors through INT 13h,
       with DOS IOCTL 4409h logical-drive queries. Keep equipment-word

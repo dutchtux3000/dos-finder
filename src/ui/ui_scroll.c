@@ -348,11 +348,7 @@ begin_hold(UiWindow *w, int vert)
     if (ui_live_scroll()) {
         return;
     }
-    /* Dialogs have no content thumb. Every other window does. */
-    if (w->kind != UI_WK_FOLDER && w->kind != UI_WK_PICTURE
-        && w->kind != UI_WK_DOCUMENT && w->kind != UI_WK_TEXT) {
-        return;
-    }
+    if (!ui_window_has_scroll(w)) return;
     ui = ui_get();
     g_hold = 1;
     g_hold_win = (int)(w - ui->windows);

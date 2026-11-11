@@ -1,3 +1,4 @@
+#include "res/resources.h"
 #include "ui/finderui.h"
 #include "glyphs_data.h"
 

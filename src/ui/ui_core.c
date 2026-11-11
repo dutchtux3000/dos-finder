@@ -1,3 +1,4 @@
+#include "res/resources.h"
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
@@ -317,6 +318,7 @@ ui_init(void)
     g_ui.last_click_icon = -1;
     g_ui.track_win = -1;
     g_ui.drag_from = -2;
+    g_ui.drop_desk = -1;
     g_ui.desk_anchor = -1;
     g_ui.mouse_x = GrScreenX() / 2;
     g_ui.mouse_y = GrScreenY() / 2;
@@ -430,11 +432,10 @@ paint_region(int x, int y, int w, int h)
             ui_draw_dialog();
         }
     }
-#ifndef FINDER_INSTALL
-    if (g_ui.picker_open && ui_picker_hits(x, y, w, h)) {
-        ui_draw_picker();
+    if (g_ui.modal.open && g_ui.modal.draw
+        && (!g_ui.modal.hits || g_ui.modal.hits(x, y, w, h))) {
+        g_ui.modal.draw();
     }
-#endif
     ui_draw_overlay();
     if (g_ui.tracking == UI_TRACK_MARQUEE) {
         norm_box(g_ui.track_orig_x, g_ui.track_orig_y,
@@ -478,7 +479,7 @@ ui_frame(void)
     UiDamage local[UI_DAMAGE_MAX];
     int n, i, all;
 
-    if ((g_ui.hold_frames && !g_ui.dialog_open && !g_ui.progress_open && !g_ui.picker_open)
+    if ((g_ui.hold_frames && !g_ui.dialog_open && !g_ui.progress_open && !g_ui.modal.open)
         || g_ui.back == NULL || !g_ui.dirty) {
         return;
     }
@@ -1017,6 +1018,7 @@ handle_mouse_up(int mx, int my)
         } else {
             g_ui.tracking = UI_TRACK_NONE;
             g_ui.drag_from = -2;
+    g_ui.drop_desk = -1;
         }
         desk_click_release(g_ui.drag_moved);
         return;
@@ -1172,9 +1174,9 @@ handle_mouse_move(int mx, int my)
 }
 
 int
-ui_help_event(GrEvent *ev)
+ui_filter_event(GrEvent *ev)
 {
-    return g_ui.handlers.help_event ? g_ui.handlers.help_event(ev) : 0;
+    return g_ui.handlers.event_filter ? g_ui.handlers.event_filter(ev) : 0;
 }
 
 void
@@ -1182,7 +1184,7 @@ ui_dispatch(GrEvent *ev)
 {
     int mx, my, front;
 
-    if (ui_help_event(ev)) return;
+    if (ui_filter_event(ev)) return;
     if (ev->type == GREV_WMEND) {
         if (g_ui.handlers.request_quit) {
             g_ui.handlers.request_quit();
@@ -1251,4 +1253,15 @@ ui_dispatch(GrEvent *ev)
         ui_cursor_update(mx, my);
         return;
     }
+}
+
+void
+ui_dispatch_overlay(GrEvent *ev)
+{
+    int previous;
+
+    previous = g_ui.modal_input_suspended;
+    g_ui.modal_input_suspended = 1;
+    ui_dispatch(ev);
+    g_ui.modal_input_suspended = previous;
 }

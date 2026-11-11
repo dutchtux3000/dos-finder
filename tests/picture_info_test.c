@@ -1,3 +1,4 @@
+#include "app/window.h"
 #include <assert.h>
 #include <stdarg.h>
 #include <strings.h>

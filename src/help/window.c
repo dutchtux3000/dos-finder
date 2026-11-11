@@ -1,3 +1,6 @@
+#include "res/resources.h"
+#include "fileui/fileui.h"
+#include "app/window.h"
 #include <string.h>
 #include <mgrxkeys.h>
 #include "help/window.h"
@@ -149,22 +152,20 @@ popup_rect(UiWindow *w)
     if (w->pop_y < UI_MENUBAR_H) w->pop_y = UI_MENUBAR_H;
 }
 
+static const char *
+choice_label(void *ctx, int index)
+{
+    (void)ctx;
+    return help_topic_label(help_topic_at(index));
+}
+
 static void
 popup_draw(UiWindow *w)
 {
-    int i, y, on;
     popup_rect(w);
-    ui_drop_shadow(w->pop_x, w->pop_y, w->pop_w, w->pop_h);
-    ui_fill_white(w->pop_x, w->pop_y, w->pop_x + w->pop_w - 1, w->pop_y + w->pop_h - 1);
-    ui_rect(w->pop_x, w->pop_y, w->pop_x + w->pop_w - 1, w->pop_y + w->pop_h - 1, GrBlack());
-    for (i = 0; i < help_topic_count(); i++) {
-        y = w->pop_y + 1 + i * ROW;
-        on = i == g_hilite;
-        if (on) ui_fill_black(w->pop_x + 1, y, w->pop_x + w->pop_w - 2, y + ROW - 1);
-        ui_text(w->pop_x + 20, y + 2, help_topic_label(help_topic_at(i)),
-                on ? GrWhite() : GrBlack(), on ? GrBlack() : GrWhite());
-        if (help_topic_at(i) == g_topic) ui_draw_check_glyph(w->pop_x + 4, y + 3, on);
-    }
+    ui_draw_choice_list(w->pop_x, w->pop_y, w->pop_w, ROW,
+                         help_topic_count(), 0, help_topic_count(),
+                         help_topic_row(g_topic), g_hilite, choice_label, NULL);
 }
 
 static void
@@ -275,25 +276,17 @@ nav_at(UiWindow *w, int mx, int my)
 static void
 draw_navigation(UiWindow *w)
 {
-    int i, x, y, width, enabled, pressed, gx, gy, gw, gh, px, py;
+    int i, x, y, width, enabled, pressed, gw, gh;
+    UiGlyphDraw draw;
+
     for (i = 1; i <= 2; i++) {
         nav_rect(w, i, &x, &y, &width);
         enabled = nav_enabled(i);
         pressed = enabled && g_nav_press == i && g_nav_over;
-        ui_draw_button(x, y, width, UI_BTN_H, "", pressed, 0);
         gw = i == 1 ? ui_help_back_glyph_w() : ui_help_forward_glyph_w();
         gh = i == 1 ? ui_help_back_glyph_h() : ui_help_forward_glyph_h();
-        gx = x + (width - gw) / 2;
-        gy = y + (UI_BTN_H - gh) / 2;
-        if (i == 1) ui_draw_help_back_glyph(gx, gy, pressed);
-        else ui_draw_help_forward_glyph(gx, gy, pressed);
-        if (!enabled) {
-            for (py = gy; py < gy + gh; py++) {
-                for (px = gx; px < gx + gw; px++) {
-                    if ((px + py) & 1) GrPlot(px, py, GrWhite());
-                }
-            }
-        }
+        draw = i == 1 ? ui_draw_help_back_glyph : ui_draw_help_forward_glyph;
+        ui_draw_glyph_button(x, y, width, UI_BTN_H, draw, gw, gh, pressed, !enabled);
     }
 }
 
@@ -487,11 +480,9 @@ help_event(UiWindow *w, GrEvent *ev)
     }
     if (w->pop_open) {
         popup_rect(w);
-        row = -1;
-        if (ui_in_rect((int)ev->p2, (int)ev->p3, w->pop_x + 1,
-                        w->pop_y + 1, w->pop_w - 2, w->pop_h - 2)) {
-            row = ((int)ev->p3 - w->pop_y - 1) / ROW;
-        }
+        row = ui_choice_row_at(w->pop_x, w->pop_y, w->pop_w, ROW,
+                                help_topic_count(), 0, help_topic_count(),
+                                (int)ev->p2, (int)ev->p3);
         if (ev->type == GREV_MMOVE) {
             g_hilite = row;
             ui_mark_dirty();
@@ -594,7 +585,7 @@ help_show(int topic, int section)
     idx = find_help();
     if (ui_get()->active_win != idx) g_previous = ui_get()->active_win;
     if (idx < 0) {
-        idx = ui_window_create(UI_WK_TEXT, "Help", (UI_SCREEN_W - 560) / 2,
+        idx = app_window_create(UI_WK_TEXT, "Help", (UI_SCREEN_W - 560) / 2,
                                 (UI_SCREEN_H - 320) / 2, 560, 320);
         if (idx < 0) return -1;
     }
@@ -603,7 +594,7 @@ help_show(int topic, int section)
     w->min_h = 140;
     w->fixed_top = header_height();
     w->draw_header = draw_help_header;
-    w->help_topic = HELP_HELP;
+    w->context_tag = HELP_HELP;
     w->draw_content = draw_help;
     w->event_content = help_event;
     w->capture_key = help_capture;
@@ -639,7 +630,7 @@ help_front(void)
     topic = HELP_DESKTOP;
     if (front >= 0 && front < UI_MAX_WINDOWS && ui_get()->windows[front].in_use) {
         w = &ui_get()->windows[front];
-        topic = w->help_topic;
+        topic = w->context_tag;
         if (topic < 0) {
             if (w->kind == UI_WK_FOLDER) topic = HELP_FOLDER;
             else if (w->kind == UI_WK_DOCUMENT) topic = HELP_EDITOR;
@@ -650,26 +641,30 @@ help_front(void)
     help_show(topic, -1);
 }
 
-/* Pickers offer events here before their private controls. Help uses
- * ordinary window dispatch with the picker flag suspended only for input. */
+/* Pickers offer events here before their private controls. Overlay input
+ * uses normal window dispatch while the modal remains open and drawable. */
 int
 help_route(GrEvent *ev)
 {
     UiState *ui;
     UiWindow *w;
-    int idx, modal, picker, topic, hit;
+    int idx, modal, topic, hit;
     ui = ui_get();
     if (g_inside) return 0;
     if (ui->dialog_open || ui->progress_open) {
         return ev->type == GREV_KEY && ev->p1 == GrKey_F1;
     }
     idx = find_help();
-    modal = ui->picker_open;
+    modal = ui->modal.open;
     if (ev->type == GREV_KEY && ev->p1 == GrKey_F1) {
         if (idx >= 0 && ui->active_win == idx) help_show(HELP_HELP, -1);
         else if (modal) {
-            topic = ui->picker.save_mode == 1 ? HELP_SAVE :
-                    (ui->picker.save_mode == 2 ? HELP_PICKDIR : HELP_OPEN);
+#ifndef FINDER_INSTALL
+            topic = fileui_picker_mode() == 1 ? HELP_SAVE :
+                    (fileui_picker_mode() == 2 ? HELP_PICKDIR : HELP_OPEN);
+#else
+            topic = HELP_INSTALL;
+#endif
             help_show(topic, -1);
         } else help_front();
         return 1;
@@ -681,7 +676,7 @@ help_route(GrEvent *ev)
         /* The picker covers background Help, including its hanging list.
          * Keep a gesture with its owner until the button is released. */
         if (ui->active_win != idx && ui->tracking == UI_TRACK_NONE
-            && ui_picker_hits((int)ev->p2, (int)ev->p3, 1, 1)) return 0;
+            && fileui_picker_hits((int)ev->p2, (int)ev->p3, 1, 1)) return 0;
 #endif
         hit = ui_in_rect((int)ev->p2, (int)ev->p3, w->x, w->y, w->w, w->h)
             || (w->pop_open && ui_in_rect((int)ev->p2, (int)ev->p3,
@@ -706,11 +701,8 @@ help_route(GrEvent *ev)
         }
         return 1;
     }
-    picker = ui->picker_open;
-    ui->picker_open = 0;
     g_inside = 1;
-    ui_dispatch(ev);
+    ui_dispatch_overlay(ev);
     g_inside = 0;
-    ui->picker_open = picker;
     return 1;
 }

@@ -1,3 +1,4 @@
+#include "res/resources.h"
 /*
  * Video mode and input setup shared by Finder and the UI gallery.
  */

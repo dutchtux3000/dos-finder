@@ -1,9 +1,15 @@
+#include "app/desktop_model.h"
+#include "app/window.h"
 #include <string.h>
 #include "ui/finderui.h"
 #include "app/app.h"
 #include "app/selection.h"
 #include "app/operation_ui.h"
 #include "platform/plat.h"
+
+static int g_drop_kind;
+static int g_drop_index = -1;
+static char g_drop_path[UI_PATH_N];
 
 /* Last rubber-band rects. They are not window state, so the next
  * paint has to be told to erase them. */
@@ -45,37 +51,41 @@ app_drag_update(int mx, int my)
     FolderView *m;
     int cx, cy, cw, ch, hit;
     ui = ui_get();
-    prev_drop = ui->drop_index;
+    prev_drop = g_drop_index;
     ui->mouse_x = mx;
     ui->mouse_y = my;
     if (mx - ui->track_wx > 4 || ui->track_wx - mx > 4
         || my - ui->track_wy > 4 || ui->track_wy - my > 4) {
         ui->drag_moved = 1;
     }
-    ui->drop_kind = UI_DROP_NONE;
-    ui->drop_path[0] = '\0';
-    ui->drop_index = -1;
+    g_drop_kind = UI_DROP_NONE;
+    g_drop_path[0] = '\0';
+    g_drop_index = -1;
+    ui->drop_desk = -1;
     if (!ui->drag_moved) {
         return;
     }
     dhit = app_desk_hit(mx, my);
     if (dhit >= 0) {
-        if (ui->desk[dhit].is_trash) {
-            ui->drop_kind = UI_DROP_TRASH;
-            ui->drop_index = dhit;
-        } else if (ui->desk[dhit].volume) {
-            ui->drop_kind = UI_DROP_VOLUME;
-            ui->drop_index = dhit;
-            strncpy(ui->drop_path, ui->desk[dhit].path, UI_PATH_N - 1);
-        } else if (ui->desk[dhit].is_folder) {
-            ui->drop_kind = UI_DROP_DESK_FOLDER;
-            ui->drop_index = dhit;
-            strncpy(ui->drop_path, ui->desk[dhit].path, UI_PATH_N - 1);
+        if (app_desktop_item(dhit)->is_trash) {
+            g_drop_kind = UI_DROP_TRASH;
+            g_drop_index = dhit;
+            ui->drop_desk = dhit;
+        } else if (app_desktop_item(dhit)->volume) {
+            g_drop_kind = UI_DROP_VOLUME;
+            g_drop_index = dhit;
+            ui->drop_desk = dhit;
+            strncpy(g_drop_path, app_desktop_item(dhit)->path, UI_PATH_N - 1);
+        } else if (app_desktop_item(dhit)->is_folder) {
+            g_drop_kind = UI_DROP_DESK_FOLDER;
+            g_drop_index = dhit;
+            ui->drop_desk = dhit;
+            strncpy(g_drop_path, app_desktop_item(dhit)->path, UI_PATH_N - 1);
         }
         drag_box_move(mx - 16, my - 16);
-        if (prev_drop != ui->drop_index) {
+        if (prev_drop != g_drop_index) {
             drag_drop_icon(ui, prev_drop);
-            drag_drop_icon(ui, ui->drop_index);
+            drag_drop_icon(ui, g_drop_index);
         }
         return;
     }
@@ -102,29 +112,29 @@ app_drag_update(int mx, int my)
             if (hit >= 0) {
                 char p[FS_PATH_N];
                 fs_join(p, (int)sizeof(p), m->path, m->ents[hit].file->label);
-                ui->drop_kind = UI_DROP_FOLDER_ICON;
-                strncpy(ui->drop_path, p, UI_PATH_N - 1);
+                g_drop_kind = UI_DROP_FOLDER_ICON;
+                strncpy(g_drop_path, p, UI_PATH_N - 1);
             } else if (ui_in_rect(mx, my, cx, cy, cw, ch)) {
-                ui->drop_kind = UI_DROP_FOLDER_WIN;
-                strncpy(ui->drop_path, m->path, UI_PATH_N - 1);
+                g_drop_kind = UI_DROP_FOLDER_WIN;
+                strncpy(g_drop_path, m->path, UI_PATH_N - 1);
             }
         } else if (m && ui_in_rect(mx, my, cx, cy, cw, ch)) {
-            ui->drop_kind = UI_DROP_FOLDER_WIN;
-            strncpy(ui->drop_path, m->path, UI_PATH_N - 1);
+            g_drop_kind = UI_DROP_FOLDER_WIN;
+            strncpy(g_drop_path, m->path, UI_PATH_N - 1);
         }
     }
-    if (ui->drop_kind == UI_DROP_NONE && my >= UI_MENUBAR_H
+    if (g_drop_kind == UI_DROP_NONE && my >= UI_MENUBAR_H
         && ui_window_at(mx, my) < 0) {
-        ui->drop_kind = UI_DROP_DESKTOP;
-        if (fs_desktop_path(ui->drop_path, UI_PATH_N) != 0) {
-            ui->drop_kind = UI_DROP_NONE;
-            ui->drop_path[0] = '\0';
+        g_drop_kind = UI_DROP_DESKTOP;
+        if (fs_desktop_path(g_drop_path, UI_PATH_N) != 0) {
+            g_drop_kind = UI_DROP_NONE;
+            g_drop_path[0] = '\0';
         }
     }
     drag_box_move(mx - 16, my - 16);
-    if (prev_drop != ui->drop_index) {
+    if (prev_drop != g_drop_index) {
         drag_drop_icon(ui, prev_drop);
-        drag_drop_icon(ui, ui->drop_index);
+        drag_drop_icon(ui, g_drop_index);
     }
 }
 
@@ -144,10 +154,11 @@ app_drag_drop(int mx, int my, int ctrl)
         ui_invalidate(g_drag_box_x, g_drag_box_y, 33, 33);
         g_drag_box = 0;
     }
-    di = ui->drop_index;
-    ui->drop_index = -1;
+    di = g_drop_index;
+    g_drop_index = -1;
+    ui->drop_desk = -1;
     drag_drop_icon(ui, di);
-    if (!ui->drag_moved || ui->drop_kind == UI_DROP_NONE) {
+    if (!ui->drag_moved || g_drop_kind == UI_DROP_NONE) {
         ui->tracking = UI_TRACK_NONE;
         ui->drag_from = -2;
         return;
@@ -164,13 +175,13 @@ app_drag_drop(int mx, int my, int ctrl)
         ui->drag_from = -2;
         return;
     }
-    if (ui->drop_kind == UI_DROP_DESKTOP) {
+    if (g_drop_kind == UI_DROP_DESKTOP) {
         char parent[FS_PATH_N];
         int i, all_here;
         all_here = 1;
         for (i = 0; i < n; i++) {
             if (fs_parent(srcs[i], parent, (int)sizeof(parent)) != 0
-                || plat_pathcasecmp(parent, ui->drop_path) != 0) {
+                || plat_pathcasecmp(parent, g_drop_path) != 0) {
                 all_here = 0;
                 break;
             }
@@ -181,21 +192,21 @@ app_drag_drop(int mx, int my, int ctrl)
             return;
         }
     }
-    if (ui->drop_kind == UI_DROP_TRASH) {
+    if (g_drop_kind == UI_DROP_TRASH) {
         ui->tracking = UI_TRACK_NONE;
         app_delete_sel();
         return;
     }
-    if (ui->drop_path[0] == '\0') {
+    if (g_drop_path[0] == '\0') {
         ui->tracking = UI_TRACK_NONE;
         return;
     }
     move = 0;
     if (!ctrl && n > 0) {
-        move = (fs_volume_of(srcs[0]) == fs_volume_of(ui->drop_path));
+        move = (fs_volume_of(srcs[0]) == fs_volume_of(g_drop_path));
     }
     /* Dragging an entry out of its zip copies it. Move To and Cut still move. */
-    if (move && fs_zip_drag_leaves(srcs, n, ui->drop_path)) {
+    if (move && fs_zip_drag_leaves(srcs, n, g_drop_path)) {
         move = 0;
     }
     /* Drop outline would paint over the progress window once it opens. */
@@ -203,7 +214,7 @@ app_drag_drop(int mx, int my, int ctrl)
     ui->drag_from = -2;
     h = app_operation_hooks();
     h.rename_names = app_operation_rename_names;
-    e = fs_copy(srcs, n, ui->drop_path, move, &h);
+    e = fs_copy(srcs, n, g_drop_path, move, &h);
     if (e == FS_ERR_CANCEL) {
         ui_alert(move ? "Move was cancelled." : "Copy was cancelled.");
     } else if (e != 0) {

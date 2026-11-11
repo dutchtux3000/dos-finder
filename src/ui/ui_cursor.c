@@ -128,10 +128,7 @@ ui_cursor_blank(int blank)
     plat_cursor_present();
 }
 
-/* Copy, move, delete, extract, compress, and a picture load whose
- * progress window is open keep the arrow with a small hourglass.
- * Other busy work, including a picture load before that window
- * opens, uses the hourglass alone. */
+/* A visible progress panel uses the combined arrow/busy cursor. */
 static UiCursorKind
 busy_cursor(void)
 {
@@ -246,12 +243,10 @@ ui_cursor_at(int mx, int my)
             return UI_CUR_NORMAL;
         }
     }
-#ifndef FINDER_INSTALL
-    if (ui->picker_open
+    if (ui->modal.open && !ui->modal_input_suspended
         && !(idx >= 0 && idx == ui->overlay_win && idx == ui->active_win)) {
-        return ui_picker_ibeam(mx, my) ? UI_CUR_IBEAM : UI_CUR_NORMAL;
+        return ui->modal.cursor ? ui->modal.cursor(mx, my) : UI_CUR_NORMAL;
     }
-#endif
     if (ui->tracking == UI_TRACK_CARET) {
         return UI_CUR_IBEAM;
     }
@@ -265,10 +260,10 @@ ui_cursor_at(int mx, int my)
         if (w->in_use && w->ibeam_at) {
             return w->ibeam_at(w, mx, my) ? UI_CUR_IBEAM : UI_CUR_NORMAL;
         }
-        if (w->in_use && (w->kind == UI_WK_DOCUMENT || w->kind == UI_WK_TEXT)) {
+        if (w->in_use && w->content_cursor != UI_CUR_NORMAL) {
             ui_window_content_rect(w, &cx, &cy, &cw, &ch);
             if (ui_in_rect(mx, my, cx, cy, cw, ch)) {
-                return UI_CUR_IBEAM;
+                return w->content_cursor;
             }
         }
     }

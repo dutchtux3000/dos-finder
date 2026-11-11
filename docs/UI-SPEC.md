@@ -6,7 +6,7 @@ When a number in this file and `ui_metrics.h` disagree, the header wins. When a 
 
 ## How to build a screen
 
-1. Pick a window kind from the table below. Call `ui_window_create`. A dialog starts without a grow box or a zoom box. Set `has_grow` and `has_zoom` only when the window must resize.
+1. Pick a window kind from the table below. Call `app_window_create` from `app/window.h` for Finder defaults and limits. The generic `ui_window_create` interprets no kind tags and starts without scrolling, grow, zoom, or information-strip capabilities. Set `has_grow` and `has_zoom` only when the window must resize.
 2. Paint inside `ui_window_content_rect`. Use the primitives in this file. Do not draw a second frame, a second title bar, or a control the toolkit does not already have.
 3. One control owns the keys. `capture_key` runs before menu shortcuts. Tab walks that window’s chain and wraps. The window opens with the ring on its default button when it has one.
 4. A second open of the same window raises the existing one. Remember-open-windows stores folders, documents, and pictures. It skips `UI_WK_DIALOG`.
@@ -47,7 +47,7 @@ These windows follow the same primitives. Use a linked layout file when availabl
 | Sound mixer | [ui/mixer.md](ui/mixer.md), `src/sound/mixer.c` | `UI_WK_DIALOG`, 240 px wide, close, no grow or zoom |
 | Installer | `src/install/install.c` | one dialog, 640×480 only |
 
-The UI gallery (`src/uitest/gallery.c`) draws a sample Controls window. That sheet is not a shared widget API. A new product control uses the primitives here.
+The UI gallery (`src/uitest/gallery.c`) draws a sample Controls window. That sheet is not a shared widget API. A new product control uses the shared toolkit controls here.
 
 ## Reference pictures
 
@@ -143,7 +143,7 @@ Selection of a 16-color icon remaps each opaque pixel to its EGA complement. Tra
 
 ## Primitives
 
-Shared draws are in `src/ui/ui_draw.c`, `ui_field.c`, and `ui_scroll.c`. Checkbox, group, and slider are the same pixels in Settings and Info. They are not a separate widget type. Use `ui_draw_group` for titled groups and copy the other recipes. Do not add a third size.
+Shared draws are in `src/ui/ui_controls.c`, `ui_draw.c`, `ui_field.c`, and `ui_scroll.c`. Use `ui_draw_checkbox`, `ui_draw_slider`, and `ui_draw_group`; application windows and the gallery call the same implementations. Do not copy a control recipe into a window or add a third size.
 
 ### Push button
 
@@ -176,7 +176,7 @@ The CD player drive list and track list set `pop_x`, `pop_y`, `pop_w`, `pop_h`, 
 - The selection inverts only while `focused` is set.
 - Home and End stay in the field. `ui_field_key` returns 0 for Up and Down so the caller can decide.
 - Click, drag, and double-click a word. Ctrl+A, Ctrl+C, Ctrl+X, and Ctrl+V use the text clipboard (`plat_clip`), which is separate from the file clipboard.
-- `UI_FIELD_N` is 256 in Finder and 13 in the installer. A name field scrolls horizontally. It does not widen the window.
+- `UI_FIELD_N` is the generic 256-byte ceiling. Each field supplies its buffer capacity to `ui_field_set`; the installer explicitly uses a 13-byte buffer and short-name policy. A name field scrolls horizontally. It does not widen the window.
 - The I-beam is `ibeam_at` over the field.
 
 ### Checkbox
@@ -262,7 +262,7 @@ Text wraps on spaces and on newlines. Measure only the current span. The wrap wi
 
 ### Open, Save, and choose folder
 
-`src/ui/ui_picker.c`. Directory popup, drive line, file list, and Drive / Open, Save, or Select / Cancel. Save adds “Save this document as:” and a scrolling name field. One control owns the keys. Tab walks the directory button, the list, the Save name, Eject (drawn disabled), Drive, the action, and Cancel. On a button, Right and Down move next and Left, Up, and Shift+Tab move back. While the Save name is focused, the ring stays on Save and Return still saves. Up and Down stay in that name. A click selects a row. A double-click or Return on a folder opens it and leaves the dialog up. In choose-folder, Select confirms the folder on screen. The list uses the scrollbar rules above. With **Show contents while scrolling** off, the thumb moves and the rows jump on release.
+`src/fileui/picker.c`, using generic toolkit controls and a modal surface. Directory popup, drive line, file list, and Drive / Open, Save, or Select / Cancel. Save adds “Save this document as:” and a scrolling name field. One control owns the keys. Tab walks the directory button, the list, the Save name, Eject (drawn disabled), Drive, the action, and Cancel. On a button, Right and Down move next and Left, Up, and Shift+Tab move back. While the Save name is focused, the ring stays on Save and Return still saves. Up and Down stay in that name. A click selects a row. A double-click or Return on a folder opens it and leaves the dialog up. In choose-folder, Select confirms the folder on screen. The list uses the scrollbar rules above. With **Show contents while scrolling** off, the thumb moves and the rows jump on release.
 
 ### Boot
 
@@ -284,3 +284,58 @@ List and icon Page Up, Page Down, Home, and End move the selection and reveal it
 
 Wait when idle. Poll while tracking, while a menu is open, and while Progress is up. Cursors are software `GrCursor`s: arrow, I-beam, hourglass (`UI_CUR_WAIT`), the progress arrow (`UI_CUR_PROGRESS`), and a pointing hand (`UI_CUR_HAND`)
 over Help links. Switch with erase, `GrMouseSetCursor`, then display.
+
+## Shared control implementation
+
+Repeated controls are drawn by `src/ui/ui_controls.c`: X-mark checkboxes,
+horizontal and vertical sliders, glyph buttons, disabled buttons and popup
+faces, and choice lists. Application windows supply values, labels, layout,
+focus, and actions. The gallery uses the same controls as Finder.
+
+Choice lists share the check column, vertically centered labels and marks,
+and clipped labels. Row height is supplied by the caller. The one-pixel
+frame is not selectable. A scrolled list returns absolute item indices.
+Disabled controls use one screen-aligned white stipple and never draw a
+pressed face. A disabled glyph button stipples only the glyph; a disabled
+popup face stipples its interior. Sliders use an 11-pixel thumb, clamp to
+their range, and put zero at the left or top; callers invert values when
+needed (for example, the volume maximum is at the top).
+
+## Application policy boundary
+
+`UiWindow.kind` and `context_tag` are opaque application values. The
+window defaults and eight-folder limit live in `src/app/window.c`. The
+raw toolkit window pool has sixteen slots and returns failure when full;
+the application chooses the error message. `has_scroll`, `has_grow`,
+`has_zoom`, `has_info`, wheel steps, and `content_cursor` explicitly select
+chrome and input behavior. A callback can override wheel or cursor handling.
+
+`src/fileui/` owns filesystem presentation: LFN/8.3 and volume-label field
+filters and final validation, file-type icon selection, file/folder pickers,
+removable-media notification, and file-operation progress text. Picker
+seeding uses any live window's location callback, regardless of kind, and
+falls back to `C:/` in this filesystem layer. The toolkit does not acquire
+folder models or interpret paths and operation names.
+
+Plain fields accept ordinary single-byte text within their explicit
+capacity. Optional `accept`/`accept_ctx` callbacks validate edits, and
+`ui_prompt_field` accepts a separate final validator. Keyboard timing has
+standalone toolkit defaults; Finder applies saved preferences explicitly.
+
+Progress receives an owner identity, preformatted text lines, a numeric
+range, indeterminate state, and cancellation availability. The filesystem
+adapter formats Copy, Move, Delete, Extract, Compress, and Search; picture
+loading supplies its own status messages. Unrelated owners cannot replace
+an active panel. Updating its lines preserves cancellation already taken.
+
+Menus, information strips, and desktop icons accept generic glyphs for
+title marks, leading marks, and badges. Resource declarations live in
+`res/resources.h`; the application chooses the DF and lock art. Desktop paths, volume/folder/Trash metadata, and drag destinations live
+in application models and controllers. They set only the desktop highlight
+index in the toolkit; it does not decide which file-manager targets accept
+a drop.
+
+Application modal surfaces supply draw, hit-test, cursor, and wheel
+callbacks. `UiHandlers.event_filter` offers events to application policy.
+`ui_dispatch_overlay` routes an overlay gesture while the modal remains
+open and drawable. Help uses this path without changing modal ownership.

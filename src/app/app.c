@@ -1,3 +1,5 @@
+#include "fileui/fileui.h"
+#include "app/window.h"
 #include <string.h>
 #include "help/window.h"
 #include <mgrx.h>
@@ -75,7 +77,7 @@ app_init(void)
 
     memset(&handlers, 0, sizeof(handlers));
     handlers.prepare_frame = menus_apply_front;
-    handlers.help_event = help_route;
+    handlers.event_filter = help_route;
     handlers.shortcut_command = menus_shortcut_command;
     handlers.command = menus_handle_command;
     handlers.command_checked = app_view_checked;
@@ -88,7 +90,7 @@ app_init(void)
     handlers.marquee_update = app_marquee_update;
     handlers.marquee_end = app_marquee_end;
     handlers.key = app_handle_key;
-    handlers.media_changed = media_changed;
+    fileui_picker_media_handler(media_changed);
     handlers.idle_tick = app_players_tick;
     handlers.idle_wake = app_players_wake;
     ui_set_handlers(&handlers);

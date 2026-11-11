@@ -1,3 +1,4 @@
+#include "res/resources.h"
 #include <string.h>
 #include <mgrxcolr.h>
 #include "ui/finderui.h"

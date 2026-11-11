@@ -1,3 +1,5 @@
+#include "res/resources.h"
+#include "app/window.h"
 #include "help/topics.h"
 /* One modeless CD player. The drive plays the disc. This window
  * keeps the position, the drive list, and the track list. It does
@@ -18,7 +20,7 @@
 
 #define CD_PAD 8
 #define CD_GAP 8
-#define CD_THUMB 11
+#define CD_THUMB UI_SLIDER_THUMB
 #define CD_ROW 20
 #define CD_GLYPH_PAD 6
 #define CD_W 320
@@ -380,30 +382,11 @@ status_text_w(const char *s)
 }
 
 static void
-dither_box(int x, int y, int w, int h)
-{
-    int i, j;
-
-    for (j = 0; j < h; j++) {
-        for (i = 0; i < w; i++) {
-            if (((i + j) & 1) == 0) {
-                GrPlot(x + i, y + j, GrWhite());
-            }
-        }
-    }
-}
-
-static void
 draw_cd_popup(int x, int y, int w, int h, const char *label,
               int pressed, int disabled)
 {
-    if (disabled) {
-        pressed = 0;
-    }
-    ui_draw_popup(x, y, w, h, label, pressed, 0);
-    if (disabled) {
-        dither_box(x + 1, y + 1, w - 2, h - 2);
-    }
+    if (disabled) ui_draw_popup_disabled(x, y, w, h, label);
+    else ui_draw_popup(x, y, w, h, label, pressed, 0);
 }
 
 /* mark: 0 play, 1 pause, 2 stop, 3 prev, 4 next. */
@@ -411,47 +394,20 @@ static void
 draw_glyph_button(int x, int y, int w, int h, int gw, int gh,
                   int pressed, int mark, int disabled)
 {
-    int gx, gy;
+    UiGlyphDraw draw;
 
-    if (disabled) {
-        pressed = 0;
-    }
-    ui_draw_button(x, y, w, h, "", pressed, 0);
-    gx = x + (w - gw) / 2;
-    gy = y + (h - gh) / 2;
-    if (mark == 1) {
-        ui_draw_pause_glyph(gx, gy, pressed);
-    } else if (mark == 2) {
-        ui_draw_stop_glyph(gx, gy, pressed);
-    } else if (mark == 3) {
-        ui_draw_prev_glyph(gx, gy, pressed);
-    } else if (mark == 4) {
-        ui_draw_next_glyph(gx, gy, pressed);
-    } else {
-        ui_draw_play_glyph(gx, gy, pressed);
-    }
-    if (disabled) {
-        dither_box(gx, gy, gw, gh);
-    }
+    draw = ui_draw_play_glyph;
+    if (mark == 1) draw = ui_draw_pause_glyph;
+    else if (mark == 2) draw = ui_draw_stop_glyph;
+    else if (mark == 3) draw = ui_draw_prev_glyph;
+    else if (mark == 4) draw = ui_draw_next_glyph;
+    ui_draw_glyph_button(x, y, w, h, draw, gw, gh, pressed, disabled);
 }
 
 static void
 draw_pos_slider(int x, int y, int w, unsigned long ms, unsigned long total)
 {
-    int span, tx;
-
-    GrLine(x, y + 10, x + w - 1, y + 10, GrBlack());
-    span = w - CD_THUMB;
-    if (span < 1) {
-        span = 1;
-    }
-    tx = x;
-    if (total > 0) {
-        tx = x + (int)((unsigned long long)ms * (unsigned long long)span
-                       / (unsigned long long)total);
-    }
-    ui_fill_white(tx, y + 2, tx + CD_THUMB - 1, y + 17);
-    GrBox(tx, y + 2, tx + CD_THUMB - 1, y + 17, GrBlack());
+    ui_draw_slider(x, y, w, 0, ms, total);
 }
 
 static void
@@ -657,7 +613,7 @@ ensure_window(void)
     if (y < 0) {
         y = 0;
     }
-    g_win = ui_window_create(UI_WK_DIALOG, g_title, x, y, CD_W, CD_H);
+    g_win = app_window_create(UI_WK_DIALOG, g_title, x, y, CD_W, CD_H);
     if (g_win < 0) {
         return -1;
     }
@@ -666,7 +622,7 @@ ensure_window(void)
     w->has_zoom = 0;
     w->min_w = CD_W;
     w->min_h = CD_H;
-    w->help_topic = HELP_CD;
+    w->context_tag = HELP_CD;
     w->draw_content = draw_cd;
     w->event_content = cd_event;
     w->on_wheel = cd_wheel;
@@ -919,26 +875,11 @@ pop_text(int i)
 static int
 pop_row_at(const UiWindow *w, int mx, int my)
 {
-    int x, y, pw, ph, local, n, vis;
+    int x, y, pw, ph;
 
-    n = pop_count();
-    if (n < 1) {
-        return -1;
-    }
     pop_rect(w, &x, &y, &pw, &ph);
-    if (!ui_in_rect(mx, my, x, y, pw, ph)) {
-        return -1;
-    }
-    local = (my - (y + 1)) / CD_POP_ROW;
-    vis = pop_rows_fit(w);
-    if (local < 0 || local >= vis) {
-        return -1;
-    }
-    local += g_pop_scroll;
-    if (local < 0 || local >= n) {
-        return -1;
-    }
-    return local;
+    return ui_choice_row_at(x, y, pw, CD_POP_ROW, pop_count(),
+                             g_pop_scroll, pop_rows_fit(w), mx, my);
 }
 
 static void
@@ -1149,41 +1090,23 @@ pop_event(UiWindow *w, GrEvent *ev)
     return 1;
 }
 
+static const char *
+choice_label(void *ctx, int index)
+{
+    (void)ctx;
+    return pop_text(index);
+}
+
 static void
 draw_pop_list(UiWindow *w)
 {
-    int x, y, pw, ph, i, iy, n, vis, gh, lx, sel, shown;
-    GrColor fg, bg;
+    int x, y, pw, ph;
 
-    n = pop_count();
-    if (n < 1) {
-        return;
-    }
+    if (pop_count() < 1) return;
     pop_rect(w, &x, &y, &pw, &ph);
-    vis = pop_rows_fit(w);
-    ui_drop_shadow(x, y, pw, ph);
-    ui_fill_white(x, y, x + pw - 1, y + ph - 1);
-    GrBox(x, y, x + pw - 1, y + ph - 1, GrBlack());
-    sel = pop_selected();
-    gh = ui_check_glyph_h();
-    lx = x + 2 + ui_check_glyph_w() + 2;
-    shown = 0;
-    for (i = g_pop_scroll; i < n && shown < vis; i++, shown++) {
-        iy = y + 1 + shown * CD_POP_ROW;
-        if (i == g_pop_hilite) {
-            ui_fill_black(x + 1, iy, x + pw - 2, iy + CD_POP_ROW - 1);
-            fg = GrWhite();
-            bg = GrBlack();
-        } else {
-            fg = GrBlack();
-            bg = GrWhite();
-        }
-        ui_text(lx, iy + 1, pop_text(i), fg, bg);
-        if (i == sel) {
-            ui_draw_check_glyph(x + 2, iy + (CD_POP_ROW - gh) / 2,
-                                i == g_pop_hilite);
-        }
-    }
+    ui_draw_choice_list(x, y, pw, CD_POP_ROW, pop_count(), g_pop_scroll,
+                         pop_rows_fit(w), pop_selected(), g_pop_hilite,
+                         choice_label, NULL);
 }
 
 static void

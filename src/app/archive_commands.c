@@ -1,3 +1,4 @@
+#include "fileui/fileui.h"
 #include <stdio.h>
 #include <string.h>
 #include "ui/finderui.h"
@@ -18,7 +19,7 @@ ask_writable_parent(char *parent, int n)
         return 0;
     }
     while (app_path_is_locked(parent)) {
-        if (!ui_pick_folder(picked, (int)sizeof(picked)) || picked[0] == '\0') {
+        if (!fileui_pick_folder(picked, (int)sizeof(picked)) || picked[0] == '\0') {
             return 0;
         }
         if ((int)strlen(picked) >= n) {

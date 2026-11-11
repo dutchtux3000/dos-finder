@@ -1,3 +1,5 @@
+#include "res/resources.h"
+#include "app/window.h"
 #include "help/topics.h"
 #include <stdio.h>
 #include <string.h>
@@ -32,7 +34,7 @@
 #define SET_PH       16
 #define SET_PG       4
 #define SET_DEFAULT_W 80
-#define SET_BOX      12
+#define SET_BOX      UI_CHECKBOX_SIZE
 #define SET_SLIDER_N 8
 #define SET_DRAG_LBL   "Show window while dragging"
 #define SET_SCROLL_LBL "Show contents while scrolling"
@@ -86,7 +88,7 @@ static char g_keytext[64];
 static UiTextField g_keyfield;
 static FinderPrefs g_draft;
 static int g_remember;
-/* ui_field_set initializes a legacy field buffer of at least 13 bytes. */
+/* Minutes are a plain field with a caller-defined numeric filter. */
 static char g_minutes_text[13];
 static UiTextField g_minutes_field;
 static int g_minutes_drag;
@@ -171,7 +173,7 @@ minutes_set(int value, int select_all)
 
     g_draft.savermin = plat_clamp_int(value, 1, 60);
     sprintf(text, "%d", g_draft.savermin);
-    ui_field_set(g_minutes_text, &g_minutes_field, text, select_all);
+    ui_field_set(g_minutes_text, &g_minutes_field, text, select_all, sizeof(g_minutes_text));
     g_minutes_field.maxlen = 2;
 }
 
@@ -695,21 +697,11 @@ pop_rect(const UiWindow *w, int *x, int *y, int *pw, int *ph)
 static int
 pop_row_at(const UiWindow *w, int mx, int my)
 {
-    int x, y, pw, ph, row, n;
+    int x, y, pw, ph;
 
-    n = pop_count();
-    if (n < 1) {
-        return -1;
-    }
     pop_rect(w, &x, &y, &pw, &ph);
-    if (!ui_in_rect(mx, my, x, y, pw, ph)) {
-        return -1;
-    }
-    row = (my - (y + 1)) / SET_POP_ROW;
-    if (row < 0 || row >= n) {
-        return -1;
-    }
-    return row;
+    return ui_choice_row_at(x, y, pw, SET_POP_ROW, pop_count(),
+                             0, pop_count(), mx, my);
 }
 
 static int
@@ -941,23 +933,13 @@ draw_swatch_focus(int x, int y, int w, int h)
 static void
 draw_check(int x, int y, int on)
 {
-    ui_fill_white(x, y, x + SET_BOX - 1, y + SET_BOX - 1);
-    GrBox(x, y, x + SET_BOX - 1, y + SET_BOX - 1, GrBlack());
-    if (on) {
-        GrLine(x + 2, y + 2, x + SET_BOX - 3, y + SET_BOX - 3, GrBlack());
-        GrLine(x + SET_BOX - 3, y + 2, x + 2, y + SET_BOX - 3, GrBlack());
-    }
+    ui_draw_checkbox(x, y, SET_BOX, on, 0);
 }
 
 static void
 draw_slider_steps(int x, int y, int value, int last)
 {
-    int tx;
-
-    GrLine(x, y + 10, x + SET_TRACK_W - 1, y + 10, GrBlack());
-    tx = x + value * (SET_TRACK_W - 11) / last;
-    ui_fill_white(tx, y + 2, tx + 10, y + 17);
-    GrBox(tx, y + 2, tx + 10, y + 17, GrBlack());
+    ui_draw_slider(x, y, SET_TRACK_W, 0, value, last);
 }
 
 static void
@@ -1035,40 +1017,23 @@ pop_selected(void)
     return -1;
 }
 
+static const char *
+choice_label(void *ctx, int index)
+{
+    (void)ctx;
+    return pop_label(index);
+}
+
 static void
 draw_pop(const UiWindow *w)
 {
-    int x, y, pw, ph, i, iy, n, gh, lx, sel;
-    GrColor fg, bg;
+    int x, y, pw, ph, n;
 
     n = pop_count();
-    if (n < 1) {
-        return;
-    }
+    if (n < 1) return;
     pop_rect(w, &x, &y, &pw, &ph);
-    ui_drop_shadow(x, y, pw, ph);
-    ui_fill_white(x, y, x + pw - 1, y + ph - 1);
-    GrBox(x, y, x + pw - 1, y + ph - 1, GrBlack());
-    /* Same check column as a menu, so the mark does not shift the label. */
-    sel = pop_selected();
-    gh = ui_check_glyph_h();
-    lx = x + 2 + ui_check_glyph_w() + 2;
-    for (i = 0; i < n; i++) {
-        iy = y + 1 + i * SET_POP_ROW;
-        if (i == g_pop_hilite) {
-            ui_fill_black(x + 1, iy, x + pw - 2, iy + SET_POP_ROW - 1);
-            fg = GrWhite();
-            bg = GrBlack();
-        } else {
-            fg = GrBlack();
-            bg = GrWhite();
-        }
-        ui_text(lx, iy + 1, pop_label(i), fg, bg);
-        if (i == sel) {
-            ui_draw_check_glyph(x + 2, iy + (SET_POP_ROW - gh) / 2,
-                                i == g_pop_hilite);
-        }
-    }
+    ui_draw_choice_list(x, y, pw, SET_POP_ROW, n, 0, n,
+                         pop_selected(), g_pop_hilite, choice_label, NULL);
 }
 
 static void
@@ -2427,7 +2392,7 @@ app_settings(void)
     if (y < UI_MENUBAR_H) {
         y = UI_MENUBAR_H;
     }
-    idx = ui_window_create(UI_WK_DIALOG, "Settings",
+    idx = app_window_create(UI_WK_DIALOG, "Settings",
                            x, y, UI_SETTINGS_W, UI_SETTINGS_H);
     if (idx < 0) {
         return;
@@ -2439,7 +2404,7 @@ app_settings(void)
     w->has_zoom = 0;
     w->min_w = UI_SETTINGS_W;
     w->min_h = UI_SETTINGS_H;
-    w->help_topic = HELP_SETTINGS;
+    w->context_tag = HELP_SETTINGS;
     w->draw_content = draw_settings;
     w->event_content = settings_event;
     w->on_wheel = settings_wheel;

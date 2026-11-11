@@ -1,3 +1,4 @@
+#include "res/resources.h"
 #include <string.h>
 #include "ui/finderui.h"
 #include "app/app.h"

@@ -77,6 +77,60 @@ static void marquee_end(int x, int y)
     ui_get()->tracking = UI_TRACK_NONE;
 }
 
+static int modal_notches;
+static void modal_wheel(int x, int y, int dy)
+{
+    assert(ui_get()->modal.open && x == 40 && y == 90 && dy == 1);
+    modal_notches++;
+}
+
+static void test_generic_windows(void)
+{
+    UiState *ui;
+    UiWindow *w;
+    GrEvent ev;
+    int i, owner, other;
+    const char *lines[3];
+
+    ui = ui_get();
+    memset(ui, 0, sizeof(*ui));
+    ui->active_win = ui->menu_open = ui->overlay_win = -1;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        assert(ui_window_create(12345, "Custom", 20, 50, 300, 200) == i);
+        w = &ui->windows[i];
+        assert(!w->has_scroll && !w->has_info && !w->has_zoom && !w->has_grow);
+    }
+    assert(ui_window_create(12345, "Full", 20, 50, 300, 200) == -1);
+    for (i = 1; i < UI_MAX_WINDOWS; i++) ui->windows[i].in_use = 0;
+    ui->active_win = 0;
+    w = &ui->windows[0];
+    w->has_scroll = 1;
+    w->wheel_step_x = 11;
+    w->wheel_step_y = 17;
+    w->content_h = 1000;
+    w->content_cursor = UI_CUR_HAND;
+    assert(ui_window_has_scroll(w) && ui_cursor_at(40, 90) == UI_CUR_HAND);
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_MOUSE; ev.p1 = GRMOUSE_B5_PRESSED; ev.p2 = 40; ev.p3 = 90;
+    assert(ui_wheel_dispatch(&ev) && w->scroll_y == 17);
+    ui->modal.open = 1;
+    ui->modal.wheel = modal_wheel;
+    assert(ui_wheel_dispatch(&ev) && modal_notches == 1 && w->scroll_y == 17);
+    ui_dispatch_overlay(&ev);
+    assert(ui->modal.open && !ui->modal_input_suspended);
+    assert(modal_notches == 1 && w->scroll_y == 34);
+    ui->modal.open = 0;
+    lines[0] = "Arbitrary job"; lines[1] = "Stage"; lines[2] = "Details";
+    assert(ui_progress_show(&owner, lines, 3, 7, 20, 0, 1));
+    ui->progress.cancelled = 1;
+    assert(!ui_progress_show(&other, lines, 2, 0, 1, 0, 1));
+    assert(ui->progress.done == 7 && ui->progress.nlines == 3);
+    assert(ui_progress_show(&owner, lines, 2, 10, 20, 1, 0));
+    assert(ui->progress.cancelled && ui->progress.nlines == 2);
+    assert(ui->progress.indeterminate && ui->progress.cancel_off);
+    ui_progress_end();
+}
+
 int
 main(void)
 {
@@ -208,6 +262,7 @@ main(void)
     ui->tracking = UI_TRACK_MARQUEE;
     handle_mouse_up(30, 40);
     assert(ui->tracking == UI_TRACK_NONE);
-    puts("UI handler routing tests passed");
+    test_generic_windows();
+    puts("UI handler routing and generic window/modal/progress tests passed");
     return 0;
 }

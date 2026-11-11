@@ -1,3 +1,4 @@
+#include "app/desktop_model.h"
 #include <errno.h>
 #include <string.h>
 #include "ui/finderui.h"
@@ -46,11 +47,11 @@ file_clip_store(int cut)
         }
         ui = ui_get();
         for (i = 0; i < ui->ndesk && n < FILE_CLIP_MAX; i++) {
-            if (!ui->desk[i].selected || ui->desk[i].is_trash
-                || ui->desk[i].volume || ui->desk[i].path[0] == '\0') {
+            if (!ui->desk[i].selected || app_desktop_item(i)->is_trash
+                || app_desktop_item(i)->volume || app_desktop_item(i)->path[0] == '\0') {
                 continue;
             }
-            strncpy(g_file_clip[n], ui->desk[i].path, FS_PATH_N - 1);
+            strncpy(g_file_clip[n], app_desktop_item(i)->path, FS_PATH_N - 1);
             g_file_clip[n][FS_PATH_N - 1] = '\0';
             n++;
         }

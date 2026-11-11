@@ -174,17 +174,23 @@ APP_SRCS := \
 	src/ui/ui_core.c \
 	src/ui/damage.c \
 	src/ui/ui_draw.c \
+	src/ui/ui_controls.c \
 	src/ui/ui_field.c \
 	src/ui/ui_keyboard.c \
 	src/ui/ui_dialog.c \
 	src/ui/ui_menu.c \
 	src/ui/datetime.c \
 	src/ui/ui_window.c \
+	src/app/window.c \
+	src/app/desktop_model.c \
+	src/fileui/fields.c \
+	src/fileui/icons.c \
+	src/fileui/progress.c \
 	src/ui/ui_scroll.c \
 	src/ui/ui_wheel.c \
 	src/ui/ui_icon.c \
 	src/ui/ui_progress.c \
-	src/ui/ui_picker.c \
+	src/fileui/picker.c \
 	src/ui/ui_cursor.c \
 	src/res/patterns.c \
 	src/res/glyphs.c \
@@ -226,17 +232,23 @@ UITEST_SRCS := \
 	src/ui/ui_core.c \
 	src/ui/damage.c \
 	src/ui/ui_draw.c \
+	src/ui/ui_controls.c \
 	src/ui/ui_field.c \
 	src/ui/ui_keyboard.c \
 	src/ui/ui_dialog.c \
 	src/ui/ui_menu.c \
 	src/ui/datetime.c \
 	src/ui/ui_window.c \
+	src/app/window.c \
+	src/app/desktop_model.c \
+	src/fileui/fields.c \
+	src/fileui/icons.c \
+	src/fileui/progress.c \
 	src/ui/ui_scroll.c \
 	src/ui/ui_wheel.c \
 	src/ui/ui_icon.c \
 	src/ui/ui_progress.c \
-	src/ui/ui_picker.c \
+	src/fileui/picker.c \
 	src/ui/ui_cursor.c \
 	src/res/patterns.c \
 	src/res/glyphs.c \
@@ -269,12 +281,18 @@ INSTALL_SRCS := \
 	src/ui/ui_core.c \
 	src/ui/damage.c \
 	src/ui/ui_draw.c \
+	src/ui/ui_controls.c \
 	src/ui/ui_field.c \
 	src/ui/ui_keyboard.c \
 	src/ui/ui_dialog.c \
 	src/ui/ui_menu.c \
 	src/ui/datetime.c \
 	src/ui/ui_window.c \
+	src/app/window.c \
+	src/app/desktop_model.c \
+	src/fileui/fields.c \
+	src/fileui/icons.c \
+	src/fileui/progress.c \
 	src/ui/ui_scroll.c \
 	src/ui/ui_wheel.c \
 	src/ui/ui_icon.c \
@@ -665,7 +683,7 @@ test-zip: bin $(ZIP_LINUX_OBJS)
 test-app: bin $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections,--wrap=plat_eject -o $(ROOT)/bin/app_commands_test \
-		$(ROOT)/tests/app_commands_test.c $(ROOT)/src/app/selection.c \
+		$(ROOT)/tests/app_commands_test.c $(ROOT)/src/app/selection.c $(ROOT)/src/app/desktop_model.c \
 		$(ROOT)/src/app/file_commands.c $(ROOT)/src/app/archive_commands.c $(ROOT)/src/app/file_clipboard.c \
 		$(ROOT)/src/app/dragdrop.c $(ROOT)/src/app/menu_state.c \
 		$(ROOT)/src/app/operation_ui.c $(ROOT)/src/app/folder_state.c \
@@ -691,7 +709,7 @@ test-editor-view: bin
 test-session: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/session_test \
-		$(ROOT)/tests/session_test.c $(ROOT)/src/fs/path.c $(ROOT)/src/ui/ui_window.c
+		$(ROOT)/tests/session_test.c $(ROOT)/src/fs/path.c $(ROOT)/src/ui/ui_window.c $(ROOT)/src/app/window.c
 	$(ROOT)/bin/session_test
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/session_quit_test \
@@ -708,11 +726,14 @@ test-settings: bin
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_input.c \
 		$(ROOT)/src/ui/ui_keyboard.c $(ROOT)/src/ui/ui_field.c \
 		$(ROOT)/src/ui/ui_window.c $(ROOT)/src/ui/ui_scroll.c \
-		$(ROOT)/src/ui/ui_wheel.c $(ROOT)/src/ui/datetime.c
+		$(ROOT)/src/ui/ui_wheel.c $(ROOT)/src/ui/datetime.c \
+		$(ROOT)/src/fileui/fields.c \
+		$(ROOT)/src/ui/ui_controls.c
 	$(ROOT)/bin/settings_test
 
 test-mixer: bin
-	$(CC) $(CFLAGS) -O0 -D__XWIN__ -o $(ROOT)/bin/mixer_test \
+	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o $(ROOT)/bin/mixer_test \
 		$(ROOT)/tests/mixer_test.c $(ROOT)/src/sound/volume.c
 	$(ROOT)/bin/mixer_test
 	$(CC) $(CFLAGS) -D__XWIN__ -ffunction-sections -fdata-sections \
@@ -734,9 +755,10 @@ test-menu: bin
 
 # Link the toolkit without Finder, editor, or gallery application stubs.
 UI_HANDLERS_TEST_OBJS := $(filter-out $(ROOT)/build/linux/app/% $(ROOT)/build/linux/uitest/% $(ROOT)/build/linux/ui/ui_core.o,$(UITEST_LINUX_OBJS))
+UI_TOOLKIT_TEST_OBJS := $(filter-out $(ROOT)/build/linux/fileui/% $(ROOT)/build/linux/fs/%,$(UI_HANDLERS_TEST_OBJS))
 test-ui-handlers: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui_handlers_test \
-		$(ROOT)/tests/ui_handlers_test.c $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS) \
+		$(ROOT)/tests/ui_handlers_test.c $(UI_TOOLKIT_TEST_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 	$(ROOT)/bin/ui_handlers_test
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
@@ -870,7 +892,7 @@ clean:
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/picture_test $(ROOT)/bin/audio_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
 		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test $(ROOT)/bin/mixer_test $(ROOT)/bin/mixer_linux_test \
-		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test
+		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/ui_controls_test $(ROOT)/bin/fileui_progress_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test
 	rm -f $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE $(ROOT)/bin/gallery_test
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE
@@ -900,9 +922,21 @@ test-help: bin $(HELP_HEADERS)
 	$(ROOT)/bin/help_install_test
 
 .PHONY: test-help-ui
-test-help-ui: bin $(HELP_HEADERS) $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS)
+test-help-ui: $(ROOT)/build/linux/app/window.o bin $(HELP_HEADERS) $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/help_window_test \
-		tests/help_window_test.c src/help/markdown.c src/help/topics.c \
+		tests/help_window_test.c src/help/markdown.c src/help/topics.c $(ROOT)/build/linux/app/window.o \
 		$(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 	$(ROOT)/bin/help_window_test
+
+.PHONY: test-ui-controls
+test-ui-controls: bin
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui_controls_test tests/ui_controls_test.c
+	$(ROOT)/bin/ui_controls_test
+
+.PHONY: test-fileui
+test-fileui: bin
+	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections \
+		-o $(ROOT)/bin/fileui_progress_test tests/fileui_progress_test.c \
+		src/fileui/progress.c src/fs/path.c
+	$(ROOT)/bin/fileui_progress_test

@@ -12,6 +12,8 @@
 #define plat_beep wizard_beep
 int installer_program_main(int argc, char **argv);
 #include "ui/finderui.h"
+#include "fileui/fileui.h"
+#include "app/window.h"
 
 /* The installer always uses VGA; no video mode is opened in this test. */
 #undef UI_SCREEN_W
@@ -81,7 +83,7 @@ reset(void)
     g_sel = g_top = 0;
     strcpy(g_letters, "CD");
     memset(&g_field, 0, sizeof(g_field));
-    ui_field_set(g_name, &g_field, INSTALL_FOLDER, 1);
+    fileui_field_short_set(g_name, &g_field, INSTALL_FOLDER, 1);
     copies = copy_result = alerts = errors = confirms = existing = replace = 0;
     set_page(w, PAGE_LICENSE);
     return w;
@@ -394,12 +396,12 @@ test_menus(void)
     install_ui_handlers();
     assert(ui->nmenus == 2);
     m = &ui->menus[0];
-    assert(strcmp(m->title, "File") == 0 && !m->apple);
+    assert(strcmp(m->title, "File") == 0 && !m->glyph.draw);
     assert(m->nitems == 1 && strcmp(m->items[0].label, "Exit") == 0);
     assert(m->items[0].command == INSTALL_CMD_QUIT && !m->items[0].disabled);
     assert(m->items[0].shortcut == GrKey_Control_Q);
     m = &ui->menus[1];
-    assert(strcmp(m->title, "Help") == 0 && !m->apple);
+    assert(strcmp(m->title, "Help") == 0 && !m->glyph.draw);
     assert(m->nitems == 1 && strcmp(m->items[0].label, "Help") == 0);
     assert(m->items[0].command == INSTALL_CMD_HELP && !m->items[0].disabled);
     assert(m->items[0].shortcut == GrKey_F1);

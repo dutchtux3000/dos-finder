@@ -16,7 +16,7 @@ first_use_show(void)
     started = plat_msec();
     ui = ui_get();
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (!ui->windows[i].in_use || ui->windows[i].help_topic == HELP_HELP) break;
+        if (!ui->windows[i].in_use || ui->windows[i].context_tag == HELP_HELP) break;
     }
     if (i == UI_MAX_WINDOWS) {
         plat_log_step(started, "first use help: window=-1, no free window slot");

@@ -1,3 +1,4 @@
+#include "app/window.h"
 #include <assert.h>
 #include <stdarg.h>
 #include <sys/stat.h>
@@ -22,7 +23,13 @@ static unsigned long clock_now;
 UiState *ui_get(void) { return &test_ui; }
 void ui_mark_dirty(void) { test_ui.dirty = 1; }
 void ui_invalidate_window(const UiWindow *w) { (void)w; }
-void ui_error(const char *text) { (void)text; assert(0); }
+static int expected_window_errors;
+void ui_error(const char *text)
+{
+    assert(strcmp(text, "Too many windows to open.") == 0);
+    assert(expected_window_errors > 0);
+    expected_window_errors--;
+}
 void app_sync_menus(void) { }
 int finder_screen_bpp(void) { return depth; }
 int plat_pathcasecmp(const char *a, const char *b) { return strcasecmp(a, b); }
@@ -79,7 +86,7 @@ open_window(const char *path, UiWindowKind kind, void *model)
     assert(test_ui.hold_frames);
     snprintf(opened[open_count++], UI_PATH_N, "%s", path);
     if (failed_open && kind == UI_WK_DOCUMENT) return -1;
-    idx = ui_window_create(kind, "test", 10, 40, 300, 200);
+    idx = app_window_create(kind, "test", 10, 40, 300, 200);
     assert(idx >= 0);
     test_ui.windows[idx].model = model;
     return idx;
@@ -237,6 +244,21 @@ main(void)
     /* No paths or window data leak into the ordinary INI. */
     assert(session_host("FINDER.INI", line) == 0 && access(line, F_OK) != 0);
     assert(unlink(host) == 0 && rmdir(test_root) == 0);
+    clear_ui();
+    for (i = 0; i < APP_MAX_FOLDER_WINDOWS; i++) {
+        assert(app_window_create(UI_WK_FOLDER, "Folder", 10, 40, 300, 200) == i);
+        assert(test_ui.windows[i].has_info && test_ui.windows[i].has_scroll);
+    }
+    expected_window_errors = 1;
+    assert(app_window_create(UI_WK_FOLDER, "Ninth folder", 10, 40, 300, 200) == -1);
+    assert(expected_window_errors == 0);
+    for (i = APP_MAX_FOLDER_WINDOWS; i < UI_MAX_WINDOWS; i++) {
+        assert(app_window_create(UI_WK_DOCUMENT, "Document", 10, 40, 300, 200) == i);
+        assert(test_ui.windows[i].content_cursor == UI_CUR_IBEAM);
+    }
+    expected_window_errors = 1;
+    assert(app_window_create(UI_WK_DOCUMENT, "Full", 10, 40, 300, 200) == -1);
+    assert(expected_window_errors == 0);
     puts("session_test ok");
     return 0;
 }

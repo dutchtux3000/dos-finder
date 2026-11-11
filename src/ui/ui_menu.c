@@ -95,8 +95,8 @@ title_x(int idx)
     ui = ui_get();
     x = UI_MENU_PAD_X;
     for (i = 0; i < idx && i < ui->nmenus; i++) {
-        if (ui->menus[i].apple) {
-            x += ui_df_glyph_w() + UI_MENU_TITLE_GAP;
+        if (ui->menus[i].glyph.draw) {
+            x += ui->menus[i].glyph.w + UI_MENU_TITLE_GAP;
         } else {
             x += ui_text_width(ui->menus[i].title) + UI_MENU_TITLE_GAP;
         }
@@ -107,8 +107,8 @@ title_x(int idx)
 static int
 title_w(const UiMenu *m)
 {
-    if (m->apple) {
-        return ui_df_glyph_w();
+    if (m->glyph.draw) {
+        return m->glyph.w;
     }
     return ui_text_width(m->title);
 }
@@ -195,8 +195,8 @@ ui_draw_menubar(void)
             GrFilledBox(x - UI_MENU_HILITE_PAD, 1,
                         x + w + UI_MENU_HILITE_PAD - 1, UI_MENUBAR_H - 2, GrBlack());
         }
-        if (ui->menus[i].apple) {
-            ui_draw_df_glyph(x, 4, invert);
+        if (ui->menus[i].glyph.draw) {
+            ui->menus[i].glyph.draw(x, (UI_MENUBAR_H - ui->menus[i].glyph.h) / 2, invert);
         } else {
             ui_text(x, 3, ui->menus[i].title,
                     invert ? GrWhite() : GrBlack(),
@@ -1022,7 +1022,7 @@ ui_menu_handle_key(GrEvent *ev)
         }
     }
     /* The DOS hook stores Ctrl+[ as 0x01D0 so it is not Escape.
-     * When no picture claims it, it still dismisses like Escape. */
+     * When no content handler claims it, it still dismisses like Escape. */
     if (k == 0x01d0) {
         if (ui->menu_open >= 0) {
             ui_menu_close();

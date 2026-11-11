@@ -199,12 +199,10 @@ ui_wheel_dispatch(GrEvent *ev)
     if (wheel_eaten(ui) || !g_wheel || ui->dialog_open || ui->progress_open) {
         return 1;
     }
-#ifndef FINDER_INSTALL
-    if (ui->picker_open) {
-        ui_picker_wheel((int)ev->p2, (int)ev->p3, dy);
+    if (ui->modal.open && !ui->modal_input_suspended) {
+        if (ui->modal.wheel) ui->modal.wheel((int)ev->p2, (int)ev->p3, dy);
         return 1;
     }
-#endif
     mx = (int)ev->p2;
     my = (int)ev->p3;
     w = wheel_window(ui, mx, my);
@@ -215,15 +213,8 @@ ui_wheel_dispatch(GrEvent *ev)
         w->on_wheel(w, mx, my, dx, dy);
         return 1;
     }
-    if (w->kind == UI_WK_DOCUMENT || w->kind == UI_WK_PICTURE
-        || w->kind == UI_WK_TEXT) {
-        wheel_nudge(w, dx, dy, 48, 48);
-        return 1;
-    }
-    /* Gallery folders have no callback. One notch is one icon row. */
-    if (w->kind == UI_WK_FOLDER) {
-        wheel_nudge(w, dx, dy, UI_ICON_GRID_W, UI_ICON_GRID_H);
-        return 1;
+    if (ui_window_has_scroll(w)) {
+        wheel_nudge(w, dx, dy, w->wheel_step_x, w->wheel_step_y);
     }
     return 1;
 }

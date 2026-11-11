@@ -1,3 +1,4 @@
+#include "app/window.h"
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -11,6 +12,7 @@
 #define GrScreenY() 480
 #define GrBlack() 0
 #define GrWhite() 15
+#include "../src/ui/ui_controls.c"
 #include "../src/sound/mixer.c"
 
 static UiState state;
@@ -48,7 +50,7 @@ void ui_error(const char *s)
 void ui_invalidate_window(const UiWindow *w) { (void)w; }
 void ui_window_raise(int i) { state.active_win = i; }
 void ui_window_destroy(int i) { state.windows[i].in_use = 0; state.active_win = -1; }
-int ui_window_create(UiWindowKind kind, const char *title, int x, int y, int width, int height)
+int app_window_create(UiWindowKind kind, const char *title, int x, int y, int width, int height)
 {
     UiWindow *w;
     int i;
@@ -84,6 +86,7 @@ void GrLine(int a, int b, int c, int d, GrColor color)
 }
 void GrBox(int a, int b, int c, int d, GrColor color)
 { (void)a; (void)b; (void)c; (void)d; (void)color; }
+void ui_fill_black(int a, int b, int c, int d) { (void)a; (void)b; (void)c; (void)d; }
 void ui_fill_white(int a, int b, int c, int d) { (void)a; (void)b; (void)c; (void)d; }
 void ui_text(int x, int y, const char *text, GrColor fg, GrColor bg)
 {

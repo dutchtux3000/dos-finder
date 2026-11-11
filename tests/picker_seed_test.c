@@ -1,7 +1,9 @@
+#include "fileui/fileui.h"
+#include "app/window.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "../src/ui/ui_picker.c"
+#include "../src/fileui/picker.c"
 
 static UiState state;
 static int opaque_model;
@@ -29,11 +31,15 @@ main(void)
     assert(strcmp(picker.dir, "C:/") == 0);
     state.active_win = 0;
     state.windows[0].kind = UI_WK_FOLDER;
+    state.windows[0].in_use = 1;
     state.windows[0].model = &opaque_model;
     seed_dir(&picker);
     assert(strcmp(picker.dir, "C:/") == 0);
     state.windows[0].location = location;
     strcpy(logical, "D:/ARCHIVE.ZIP/Long folder name");
+    seed_dir(&picker);
+    assert(strcmp(picker.dir, logical) == 0);
+    state.windows[0].kind = 12345;
     seed_dir(&picker);
     assert(strcmp(picker.dir, logical) == 0);
     logical[0] = '\0';

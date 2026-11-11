@@ -1,3 +1,6 @@
+#include "res/resources.h"
+#include "fileui/fileui.h"
+#include "app/window.h"
 #include "help/topics.h"
 #include <errno.h>
 #include <stdio.h>
@@ -526,7 +529,7 @@ search_discover(void *ctx, const char *title, const char *path,
      * progress window paints. */
     (void)ctx;
     publish_found(nfiles);
-    ui_progress_discover(title != NULL ? title : "Search", path, nfiles, ndirs);
+    fileui_progress_discover(title != NULL ? title : "Search", path, nfiles, ndirs);
 }
 
 /* A playing file pauses for the walk. A file that is already paused
@@ -933,7 +936,7 @@ pick_location(UiWindow *w)
     if (fs_is_dir(g_text[FOCUS_LOC]) || fs_zip_contains(g_text[FOCUS_LOC])) {
         seed = g_text[FOCUS_LOC];
     }
-    if (!ui_pick_folder_at(seed, picked, (int)sizeof(picked))) {
+    if (!fileui_pick_folder_at(seed, picked, (int)sizeof(picked))) {
         return;
     }
     copy_cap(g_text[FOCUS_LOC], UI_FIELD_N, picked);
@@ -1386,7 +1389,7 @@ init_fields(const char *location)
     memset(g_text, 0, sizeof(g_text));
     memset(g_field, 0, sizeof(g_field));
     for (i = 0; i < 3; i++) {
-        g_field[i].name_mode = 0;
+        g_field[i].byte_max = 255;
         g_field[i].maxlen = UI_FIELD_N - 1;
     }
     copy_cap(g_text[FOCUS_LOC], UI_FIELD_N, location);
@@ -1488,7 +1491,7 @@ app_search(void)
     if (y < UI_MENUBAR_H) {
         y = UI_MENUBAR_H;
     }
-    i = ui_window_create(UI_WK_DIALOG, "Search", x, y, SRCH_W, SRCH_H);
+    i = app_window_create(UI_WK_DIALOG, "Search", x, y, SRCH_W, SRCH_H);
     if (i < 0) {
         return;
     }
@@ -1503,7 +1506,7 @@ app_search(void)
     w->has_zoom = 1;
     w->min_w = SRCH_MIN_W;
     w->min_h = SRCH_MIN_H;
-    w->help_topic = HELP_SEARCH;
+    w->context_tag = HELP_SEARCH;
     w->draw_content = draw_search;
     w->capture_key = search_capture_key;
     w->event_content = search_event;

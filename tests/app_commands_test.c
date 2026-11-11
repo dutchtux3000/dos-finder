@@ -1,3 +1,6 @@
+#include "app/desktop_model.h"
+#include "fileui/fileui.h"
+#include "app/window.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,7 +47,7 @@ int ui_confirm(const char *s, const char *a, const char *b)
 { (void)s; (void)a; (void)b; return confirm_answer; }
 int ui_confirm3(const char *s, const char *a, const char *b, const char *c)
 { (void)s; (void)a; (void)b; (void)c; return 1; }
-int ui_pick_folder(char *out, int n) { (void)out; (void)n; assert(0); return 0; }
+int fileui_pick_folder(char *out, int n) { (void)out; (void)n; assert(0); return 0; }
 int app_path_is_locked(const char *path) { (void)path; return 0; }
 int app_zip_prepare(const char *path)
 {
@@ -58,14 +61,14 @@ int app_search_can_locate(void) { return 0; }
 void app_search_get_info(void) { }
 int ui_confirm4(const char *s, const char *a, const char *b, const char *c, const char *d)
 { (void)s; (void)a; (void)b; (void)c; (void)d; return confirm_answer; }
-int ui_prompt_name(const char *s, const char *ok, const char *def,
+int fileui_prompt_name(const char *s, const char *ok, const char *def,
                    char *out, int n, const char *dir)
 {
     (void)s; (void)ok; (void)def; (void)dir;
     snprintf(out, (size_t)n, "%s", prompt_name);
     return 1;
 }
-int ui_prompt_volume(const char *def, char *out, int n)
+int fileui_prompt_volume(const char *def, char *out, int n)
 {
     (void)def;
     assert(n >= 12);
@@ -74,10 +77,10 @@ int ui_prompt_volume(const char *def, char *out, int n)
     return 1;
 }
 void app_info_refresh_volume(int letter) { assert(letter >= 'A' && letter <= 'Z'); }
-void ui_progress_discover(const char *title, const char *path, unsigned long files, unsigned long dirs)
+void fileui_progress_discover(const char *title, const char *path, unsigned long files, unsigned long dirs)
 { (void)title; (void)path; (void)files; (void)dirs; }
-void ui_progress_begin(const char *title, unsigned long total) { (void)title; (void)total; }
-void ui_progress_update(const char *src, const char *dest, unsigned long done,
+void fileui_progress_begin(const char *title, unsigned long total) { (void)title; (void)total; }
+void fileui_progress_update(const char *src, const char *dest, unsigned long done,
                         unsigned long total, unsigned long n_done, unsigned long n_total)
 { (void)src; (void)dest; (void)done; (void)total; (void)n_done; (void)n_total; }
 void ui_progress_end(void) { }
@@ -184,10 +187,10 @@ test_selection(FolderView *src)
     state.active_win = 0;
     select_file(src, "A.TXT");
     state.ndesk = 3;
-    strcpy(state.desk[0].path, "C:/DESKTOP/OTHER.TXT");
+    strcpy(app_desktop_item(0)->path, "C:/DESKTOP/OTHER.TXT");
     state.desk[0].selected = 1;
-    state.desk[1].volume = 1; state.desk[1].selected = 1;
-    state.desk[2].is_trash = 1; state.desk[2].selected = 1;
+    app_desktop_item(1)->volume = 1; state.desk[1].selected = 1;
+    app_desktop_item(2)->is_trash = 1; state.desk[2].selected = 1;
     assert(app_selection_collect(paths, 4) == 1 && strstr(paths[0], "OTHER.TXT"));
     state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
     assert(app_selection_collect(paths, 4) == 1 && strcmp(paths[0], "C:/SRC/A.TXT") == 0);
@@ -462,13 +465,13 @@ test_eject(void)
     app_sync_menus();
     assert(state.menus[0].items[0].disabled);
     state.desk[0].selected = 1;
-    state.desk[0].volume = 0;
+    app_desktop_item(0)->volume = 0;
     app_sync_menus();
     assert(state.menus[0].items[0].disabled);
-    state.desk[0].volume = 'A';
+    app_desktop_item(0)->volume = 'A';
     app_sync_menus();
     assert(state.menus[0].items[0].disabled);
-    state.desk[0].volume = 'D';
+    app_desktop_item(0)->volume = 'D';
     app_sync_menus();
     assert(!state.menus[0].items[0].disabled);
     state.active_win = 0;
@@ -500,10 +503,10 @@ test_eject(void)
     app_eject_sel();
     assert(errors == old_errors && eject_calls == old_ejects + 3);
     assert(refreshes == before && state.desk[0].selected);
-    assert(state.desk[0].volume == 'D' && fs_volume_letter('D') != NULL);
+    assert(app_desktop_item(0)->volume == 'D' && fs_volume_letter('D') != NULL);
     fs_refresh_volumes();
     assert(fs_volume_letter('D') != NULL);
-    state.desk[0].volume = 'C';
+    app_desktop_item(0)->volume = 'C';
 }
 
 static void
@@ -518,11 +521,12 @@ test_volume_rename(void)
     plat_log_open("rename.log");
     state.active_win = -1;
     memset(state.desk, 0, sizeof(state.desk));
+    app_desktop_clear();
     state.ndesk = 2;
-    state.desk[0].volume = 'C';
+    app_desktop_item(0)->volume = 'C';
     state.desk[0].selected = 1;
-    strcpy(state.desk[0].path, "C:/");
-    strcpy(state.desk[1].path, "C:/OTHER");
+    strcpy(app_desktop_item(0)->path, "C:/");
+    strcpy(app_desktop_item(1)->path, "C:/OTHER");
     v = fs_volume_letter('C');
     strcpy(saved, v->label);
     strcpy(prompt_name, "my disk 123");
@@ -534,7 +538,7 @@ test_volume_rename(void)
     assert(strcmp(v->label, "MY DISK 123") == 0);
     assert(plat_volume_label('C', label, sizeof(label)) == 0);
     assert(strcmp(label, "MY DISK 123") == 0);
-    assert(strcmp(state.desk[0].path, "C:/") == 0 && state.desk[0].selected);
+    assert(strcmp(app_desktop_item(0)->path, "C:/") == 0 && state.desk[0].selected);
     before = alerts;
     state.desk[1].selected = 1;
     app_rename_sel();

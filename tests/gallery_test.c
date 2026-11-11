@@ -1,3 +1,4 @@
+#include "app/window.h"
 #include <assert.h>
 #include "ui/finderui.h"
 

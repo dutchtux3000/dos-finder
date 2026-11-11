@@ -4,11 +4,9 @@
 #include "ui/datetime.h"
 
 #include <mgrx.h>
-#include "app/types.h"
 #include "ui/ui_metrics.h"
 
 #define UI_MAX_WINDOWS          16
-#define UI_MAX_FOLDER_WINDOWS   8
 #define UI_MAX_MENUS            8
 #define UI_MAX_ITEMS            24
 #define UI_MAX_DESK_ICONS       32
@@ -16,11 +14,7 @@
 #define UI_TITLE_N              260
 #define UI_PATH_N               260
 #define UI_MSG_N                240
-#ifdef FINDER_INSTALL
-#define UI_FIELD_N              13
-#else
 #define UI_FIELD_N              256
-#endif
 
 #define ICON_SIZE     32
 #define ICON_SMALL    16
@@ -33,15 +27,8 @@ typedef struct {
     const unsigned char *px16;
 } UiIcon;
 
-typedef enum {
-    UI_WK_DESKTOP = 0,
-    UI_WK_FOLDER,
-    UI_WK_DOCUMENT,
-    UI_WK_DIALOG,
-    UI_WK_PICTURE,
-    /* Read-only scrolling text. Not an editor document. */
-    UI_WK_TEXT
-} UiWindowKind;
+/* Opaque application tag; capabilities determine toolkit behavior. */
+typedef int UiWindowKind;
 
 typedef enum {
     UI_TRACK_NONE = 0,
@@ -66,31 +53,29 @@ typedef enum {
     UI_CUR_HAND
 } UiCursorKind;
 
-typedef enum {
-    UI_DROP_NONE = 0,
-    UI_DROP_VOLUME,
-    UI_DROP_DESK_FOLDER,
-    UI_DROP_FOLDER_WIN,
-    UI_DROP_FOLDER_ICON,
-    UI_DROP_TRASH,
-    UI_DROP_DESKTOP
-} UiDropKind;
+typedef void (*UiGlyphDraw)(int x, int y, int invert);
+typedef struct {
+    int w, h;
+    UiGlyphDraw draw;
+} UiGlyph;
 
 typedef struct UiWindow UiWindow;
 struct UiWindow {
     int in_use;
-    int help_topic; /* Optional application topic; -1 uses window kind. */
+    int context_tag; /* Opaque application metadata; -1 is unset. */
     int z;
     UiWindowKind kind;
     char title[UI_TITLE_N];
     char info_text[80];
-    /* 1 draws the lock to the left of the item count. A read-only folder or drive. */
-    int info_lock;
+    UiGlyph info_mark; /* Optional mark beside the leading information text. */
     int x, y, w, h;
     int min_w, min_h;
     int has_close;
     int has_grow;
     int has_info;
+    int has_scroll;
+    int wheel_step_x, wheel_step_y;
+    UiCursorKind content_cursor;
     /* Fixed content header, including its black/white/black bottom rule. */
     int fixed_top;
     void (*draw_header)(UiWindow *w);
@@ -101,7 +86,7 @@ struct UiWindow {
     int scroll_x, scroll_y;
     int content_w, content_h;
     void *model;
-    /* Optional logical location for seeding file/folder pickers. */
+    /* Optional application location metadata; the toolkit does not interpret it. */
     const char *(*location)(UiWindow *w);
     void (*draw_content)(UiWindow *w);
     int  (*event_content)(UiWindow *w, GrEvent *ev);
@@ -139,7 +124,7 @@ typedef struct {
 
 typedef struct {
     char title[16];
-    int apple;
+    UiGlyph glyph; /* Optional menu title mark instead of text. */
     int nitems;
     UiMenuItem items[UI_MAX_ITEMS];
 } UiMenu;
@@ -149,12 +134,7 @@ typedef struct {
     const UiIcon *icon;
     char label[UI_FIELD_N];
     int selected;
-    int volume;
-    char path[UI_PATH_N];
-    int is_folder;
-    int is_trash;
-    /* 1 draws icon_lock.png at the lower right. The parent can be written. */
-    int readonly;
+    UiGlyph badge; /* Optional mark in the lower right. */
 } UiDeskIcon;
 
 typedef struct {
@@ -163,8 +143,10 @@ typedef struct {
     int caret;
     int sel_a, sel_b;
     int focused;
-    int maxlen; /* Capacity excluding NUL; <=12 retains 8.3 typing. */
-    int name_mode; /* 1 LFN, 2 short name, 3 volume label, 0 legacy/plain. */
+    int maxlen; /* Capacity excluding NUL. */
+    int byte_max; /* Highest printable byte; zero uses 255. */
+    int (*accept)(void *ctx, const char *text); /* Optional partial-text filter. */
+    void *accept_ctx;
     int scroll; /* First visible character. */
     int columns;
 } UiTextField;
@@ -186,39 +168,20 @@ typedef struct {
     int has_field;
     char field[UI_FIELD_N];
     UiTextField edit;
+    int (*validate)(void *ctx, const char *text);
+    void *validate_ctx;
 } UiDialog;
 
 typedef struct {
-    char filename[UI_PATH_N]; /* destination, or the one path while deleting */
-    char from[UI_PATH_N];     /* source; empty while deleting or discovering */
+    const void *owner;
+    char lines[3][UI_PATH_N];
+    int nlines;
     unsigned long done, total;
-    unsigned long n_done, n_total;
     int cancelled;
     int x, y, w, h;
-    int discovering;
-    /* Picture open. Headline is "Opening NAME". Detail is the step.
-     * Cancel is enabled only while that step can stop. */
-    int loading;
+    int indeterminate;
     int cancel_off;
-    char headline[96];
-    char detail[64];
-    char title[16];           /* "Copy", "Move", or "Delete" */
-    unsigned long nfiles, ndirs;
 } UiProgress;
-
-typedef struct {
-    int save_mode;
-    char dir[UI_PATH_N];
-    char filename[UI_FIELD_N];
-    UiTextField name_field;
-    int list_top;
-    int list_sel;
-    int vol_index;
-    /* Keyboard focus. One control owns the keys.
-     * 0 directory, 1 list, 2 name (Save), 3 eject, 4 drive,
-     * 5 open/save, 6 cancel. */
-    int focus;
-} UiFilePicker;
 
 /* Application policy is optional. Register after ui_init; NULL clears it.
  * The table is copied. Missing callbacks do nothing; shortcut returns 0
@@ -226,8 +189,8 @@ typedef struct {
 typedef struct {
     /* Runs before the pending damage is collected for painting. */
     void (*prepare_frame)(void);
-    /* Optional help interception, including events in private modal loops. */
-    int (*help_event)(GrEvent *ev);
+    /* Optional application event interception, including private modal loops. */
+    int (*event_filter)(GrEvent *ev);
     int (*shortcut_command)(int key);
     void (*command)(int command);
     int (*command_checked)(int command);
@@ -243,8 +206,6 @@ typedef struct {
     void (*marquee_end)(int mx, int my);
     /* Only keys unclaimed by dialogs, captures, menus, or content. */
     void (*key)(GrEvent *ev);
-    /* Picker successfully listed removable media; volume is its drive letter. */
-    void (*media_changed)(int volume);
     /* Dialogs, the folder picker, and progress run outside the main loop.
      * NULL does nothing. idle_wake may return an earlier GrMsecTime. */
     void (*idle_tick)(void);
@@ -266,13 +227,10 @@ typedef struct {
     int track_wx, track_wy;
     int track_win;
     int track_orig_x, track_orig_y, track_orig_w, track_orig_h;
-    UiDropKind drop_kind;
-    int drop_index;
-    char drop_path[UI_PATH_N];
+    int drop_desk; /* Highlighted desktop icon index, or -1. */
     UiDialog dialog;
     int dialog_open;
     UiProgress progress;
-    UiFilePicker picker;
     GrContext *back;
     int dirty;
     int active_win;
@@ -284,7 +242,15 @@ typedef struct {
     int last_click_icon;
     int btn_press; /* 0 none, 1 left, 2 right, 3 mid, 4 mid-left */
     int progress_open;
-    int picker_open;
+    /* Optional application-owned modal surface. */
+    struct {
+        int open;
+        void (*draw)(void);
+        int (*hits)(int x, int y, int w, int h);
+        UiCursorKind (*cursor)(int x, int y);
+        void (*wheel)(int x, int y, int dy);
+    } modal;
+    int modal_input_suspended;
     int mouse_x, mouse_y;
     int drag_from; /* -2 none, -1 desktop, >=0 window */
     int drag_moved;
@@ -301,7 +267,9 @@ int  ui_recreate_backbuffer(void);
 void ui_clamp_windows(void);
 void ui_frame(void);
 void ui_dispatch(GrEvent *ev);
-int ui_help_event(GrEvent *ev);
+/* Route an overlay gesture without suspending or repainting its modal surface. */
+void ui_dispatch_overlay(GrEvent *ev);
+int ui_filter_event(GrEvent *ev);
 void ui_draw_overlay(void);
 /* Whole framebuffer. Use ui_invalidate for a region that is enough. */
 void ui_mark_dirty(void);
@@ -318,7 +286,7 @@ void ui_set_live_drag(int on);
 int  ui_live_drag(void);
 /* 1: a scrollbar thumb moves the content on every step.
  * 0: the thumb moves, and the content catches up when the button is released.
- * Folders, pictures, documents, the license window, and the Open/Save list. */
+ * Applies to windows with scrollbars. */
 void ui_set_live_scroll(int on);
 int  ui_live_scroll(void);
 /* 1: a notch scrolls the view under the pointer. 0 drops the event.
@@ -331,10 +299,6 @@ int  ui_wheel_dir(int count);
 int  ui_wheel_rows(int top, int n, int vis, int dir, int enabled);
 /* 1 when ev is a wheel press or release and has been taken. */
 int  ui_wheel_dispatch(GrEvent *ev);
-#ifndef FINDER_INSTALL
-/* Scroll the open picker list. dy is -1 or +1. */
-void ui_picker_wheel(int mx, int my, int dy);
-#endif
 /* Screen-only XOR rectangle. A screen blit must suspend it first. */
 void ui_outline_set(int x, int y, int w, int h);
 void ui_outline_clear(void);
@@ -353,11 +317,9 @@ int  ui_confirm3(const char *msg, const char *left, const char *mid, const char 
 int  ui_confirm4(const char *msg, const char *b0, const char *b1,
                  const char *b2, const char *b3);
 int  ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n);
-int  ui_prompt_volume(const char *def, char *out, int n);
-int  ui_prompt_name(const char *msg, const char *ok, const char *def,
-                     char *out, int n, const char *dir);
-int  ui_pick_file(char *out, int n);
-int  ui_pick_save(char *out, int n, const char *defname);
+int ui_prompt_field(const char *msg, const char *ok, const char *def,
+                     char *out, int n, const UiTextField *options,
+                     int (*validate)(void *, const char *), void *ctx);
 
 int  ui_window_create(UiWindowKind kind, const char *title,
                       int x, int y, int w, int h);
@@ -426,11 +388,6 @@ void ui_rect(int x1, int y1, int x2, int y2, GrColor c);
 void ui_icon_blit(int x, int y, const UiIcon *ic, int invert);
 void ui_icon_blit16(int x, int y, const UiIcon *ic, int invert);
 void ui_draw_progress(void);
-void ui_draw_picker(void);
-/* 1 when the picker, including its ancestor menu and shadow, hits the rect. */
-int  ui_picker_hits(int x, int y, int w, int h);
-/* 1 when the save-dialog filename field should show the I-beam. */
-int  ui_picker_ibeam(int x, int y);
 /* 1 when the prompt field should show the I-beam. */
 int  ui_dialog_ibeam(int x, int y);
 
@@ -446,11 +403,8 @@ void ui_keyboard_tick(void);
 void ui_keyboard_begin_region(int x, int y, int w, int h);
 int ui_caret_visible(const UiTextField *field, int x, int y, int h);
 
-/* Legacy setter requires 13 bytes. Name setter requires UI_FIELD_N bytes.
- * Plain fields may set maxlen to their own buffer capacity minus one. */
-void ui_field_set(char *text, UiTextField *f, const char *name, int select_all);
-void ui_field_name_set(char *text, UiTextField *f, const char *name,
-                        int select_all, const char *dir);
+/* Initialize a plain byte field with an explicit buffer capacity. */
+void ui_field_set(char *text, UiTextField *f, const char *name, int select_all, int capacity);
 long ui_field_map_nav(long k, int *extend);
 int  ui_field_key(char *text, UiTextField *f, long k, int extend);
 void ui_field_draw(int x, int y, int w, int h, const char *text,
@@ -461,26 +415,32 @@ int  ui_field_text_y(int box_y, int box_h);
 void ui_field_press(char *text, UiTextField *f, int mx, int my, int text_x,
                     long time, int shift);
 void ui_field_drag(char *text, UiTextField *f, int mx, int text_x);
-void ui_progress_begin(const char *title, unsigned long total);
-void ui_progress_discover(const char *title, const char *path,
-                          unsigned long nfiles, unsigned long ndirs);
-/* dest is NULL while deleting. Copy and move pass both paths. */
-void ui_progress_update(const char *src, const char *dest, unsigned long done,
-                        unsigned long total, unsigned long n_done,
-                        unsigned long n_total);
-/* Picture open. 1 when this dialog is showing. 0 when another
- * progress dialog already owns the screen. cancelable enables Cancel. */
-int  ui_progress_load(const char *headline, const char *detail,
+/* Owner identity prevents unrelated work from replacing an active panel. */
+int ui_progress_show(const void *owner, const char *const *lines, int nlines,
                       unsigned long done, unsigned long total,
-                      int cancelable);
-/* Pump input for a picture dialog that is already up. Redraws when
- * Cancel becomes enabled or disabled. 1 when this dialog is showing. */
-int  ui_progress_load_input(int cancelable);
+                      int indeterminate, int cancelable);
+int ui_progress_message(const void *owner, const char *headline, const char *detail,
+                         unsigned long done, unsigned long total, int cancelable);
+int ui_progress_input(const void *owner, int cancelable);
 int  ui_progress_cancelled(void);
 void ui_progress_end(void);
-int  ui_pick_folder(char *out, int n);
-/* start, when a folder, is the picker's first directory. NULL uses the usual seed. */
-int  ui_pick_folder_at(const char *start, char *out, int n);
+/* Shared controls. Callers own values, focus, and activation policy. */
+typedef const char *(*UiChoiceLabel)(void *ctx, int index);
+void ui_draw_checkbox(int x, int y, int size, int on, int pressed);
+/* Horizontal: 20 px tall. Vertical: 20 px wide; zero is at the top. */
+void ui_draw_slider(int x, int y, int length, int vertical,
+                    unsigned long value, unsigned long maximum);
+void ui_draw_glyph_button(int x, int y, int w, int h, UiGlyphDraw draw,
+                          int gw, int gh, int pressed, int disabled);
+void ui_draw_button_disabled(int x, int y, int w, int h, const char *label);
+void ui_draw_popup_disabled(int x, int y, int w, int h, const char *label);
+/* One border, a check column, clipped labels, and optional visible rows. */
+void ui_draw_choice_list(int x, int y, int w, int row_h, int count,
+                         int top, int rows, int selected, int hilite,
+                         UiChoiceLabel label, void *ctx);
+/* Borders never select a row. Returns an absolute item index, or -1. */
+int ui_choice_row_at(int x, int y, int w, int row_h, int count,
+                      int top, int rows, int mx, int my);
 void ui_draw_group(int x, int y, int w, int h, const char *title);
 void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default);
 /* Square pulldown face and focus ring. The down glyph sits on the right. */
@@ -499,50 +459,6 @@ int  ui_check_glyph_h(void);
 int  ui_down_glyph_w(void);
 int  ui_down_glyph_h(void);
 void ui_draw_down_glyph(int x, int y, int invert);
-int  ui_folder_lock_w(void);
-int  ui_folder_lock_h(void);
-void ui_draw_folder_lock(int x, int y, int invert);
-int  ui_icon_lock_w(void);
-int  ui_icon_lock_h(void);
-void ui_draw_icon_lock(int x, int y, int invert);
-int  ui_icon_lock_16_w(void);
-int  ui_icon_lock_16_h(void);
-void ui_draw_icon_lock_16(int x, int y, int invert);
-/* Lower right of an icon. icon is the bitmap size, 32 or 16.
- * A 16 px icon uses icon_lock_16.png. */
-void ui_draw_icon_lock_badge(int x, int y, int icon, int invert);
-void ui_draw_folder_lock_badge(int x, int y, int icon, int invert);
-/* Taller of the two list-view badges. Both fit in a 16 px row. */
-int  ui_list_lock_badge_h(void);
-int  ui_df_glyph_w(void);
-int  ui_df_glyph_h(void);
-void ui_draw_df_glyph(int x, int y, int invert);
-/* Sound-window marks. gfx/glyphs/play.png, pause.png, and stop.png.
- * invert is set while the button is pressed. */
-int  ui_play_glyph_w(void);
-int  ui_play_glyph_h(void);
-void ui_draw_play_glyph(int x, int y, int invert);
-int  ui_pause_glyph_w(void);
-int  ui_pause_glyph_h(void);
-void ui_draw_pause_glyph(int x, int y, int invert);
-int  ui_stop_glyph_w(void);
-int  ui_stop_glyph_h(void);
-void ui_draw_stop_glyph(int x, int y, int invert);
-/* Previous and next track. gfx/glyphs/prev.png and next.png.
- * The sound window draws these only while a disc is loaded. */
-int  ui_prev_glyph_w(void);
-int  ui_prev_glyph_h(void);
-void ui_draw_prev_glyph(int x, int y, int invert);
-int  ui_next_glyph_w(void);
-int  ui_next_glyph_h(void);
-void ui_draw_next_glyph(int x, int y, int invert);
-/* Help history arrows. Separate from the audio CD track marks. */
-int ui_help_back_glyph_w(void);
-int ui_help_back_glyph_h(void);
-void ui_draw_help_back_glyph(int x, int y, int invert);
-int ui_help_forward_glyph_w(void);
-int ui_help_forward_glyph_h(void);
-void ui_draw_help_forward_glyph(int x, int y, int invert);
 void ui_draw_label(int cx, int y, const char *s, int selected);
 
 int  ui_cursors_init(void);
@@ -600,38 +516,5 @@ int  ui_thumb_pos(int track, int thumb, int scroll, int visible, int content);
 /* pressed: 0 none, 1 up arrow, 2 down arrow. That button is filled black. */
 void ui_draw_vscroll(int x, int y, int h, int scroll, int visible, int content,
                      int pressed);
-
-void icons_init(void);
-GrColor icon_color(unsigned char pix, int invert);
-GrColor icons_ega(int index);
-const UiIcon *icon_folder(void);
-const UiIcon *icon_program(void);
-const UiIcon *icon_document(void);
-const UiIcon *icon_file(void);
-const UiIcon *icon_image(void);
-const UiIcon *icon_sound(void);
-const UiIcon *icon_midi(void);
-const UiIcon *icon_zip(void);
-const UiIcon *icon_disk(void);
-/* Folder, program, picture, MIDI, other sound, zip archive, editable text,
- * or a plain file. A directory keeps the folder icon. */
-const UiIcon *icon_for_name(int is_dir, const char *name);
-const UiIcon *icon_floppy(void);
-const UiIcon *icon_cdrom(void);
-/* Audio CD track. Not a file, so it is not chosen by name. */
-const UiIcon *icon_track(void);
-const UiIcon *icon_trash(void);
-const UiIcon *icon_alert(void);
-const UiIcon *icon_info(void);
-const UiIcon *icon_error(void);
-const UiIcon *icon_finder(void);
-/* Search window mark. Art is gfx/icons/search.png. */
-const UiIcon *icon_search(void);
-const UiIcon *icon_settings(int page);
-
-void patterns_init(void);
-void patterns_set_desktop(int color, int pattern);
-void patterns_rebind(void);
-void patterns_preview(int x1, int y1, int x2, int y2, int color, int pattern);
 
 #endif

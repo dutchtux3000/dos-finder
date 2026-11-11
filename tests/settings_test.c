@@ -1,3 +1,6 @@
+#include "res/resources.h"
+#include "fileui/fileui.h"
+#include "app/window.h"
 #include <assert.h>
 #include <limits.h>
 #include <sys/stat.h>
@@ -960,7 +963,7 @@ test_keyboard_field_shortcuts(void)
     g_page = PAGE_KEYBOARD;
     g_focus = HIT_KEYTEST;
     g_pop = POP_NONE;
-    ui_field_set(g_keytext, &g_keyfield, "Repeat test", 0);
+    ui_field_set(g_keytext, &g_keyfield, "Repeat test", 0, sizeof(g_keytext));
     g_keyfield.maxlen = 36;
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_KEY;
@@ -1001,20 +1004,21 @@ test_plain_field(void)
     int i;
 
     memset(&f, 0, sizeof(f));
-    ui_field_set(text, &f, "", 0);
+    ui_field_set(text, &f, "", 0, 6);
     assert(ui_field_key(text, &f, ' ', 0));
-    assert(text[0] == '\0'); /* Name fields still reject a space. */
-    f.name_mode = 3;
-    f.maxlen = 11;
+    assert(strcmp(text, " ") == 0); /* Short plain fields accept ordinary text. */
+    assert(ui_field_key(text, &f, '/', 0));
+    assert(strcmp(text, " /") == 0);
+    fileui_field_volume_set(text, &f, "", 0);
     for (i = 0; i < 11; i++) ui_field_key(text, &f, i == 5 ? ' ' : 'A', 0);
     assert(strcmp(text, "AAAAA AAAAA") == 0);
     ui_field_key(text, &f, 'B', 0);
     assert(strlen(text) == 11);
-    ui_field_set(text, &f, "", 0);
-    f.name_mode = 3; f.maxlen = 11;
+    ui_field_set(text, &f, "", 0, sizeof(text));
+    fileui_field_volume_set(text, &f, "", 0);
     ui_field_key(text, &f, '.', 0);
     assert(!text[0]);
-    ui_field_set(text, &f, "", 0);
+    ui_field_set(text, &f, "", 0, sizeof(text));
     f.maxlen = 50;
     for (i = 0; i < 20; i++) {
         assert(ui_field_key(text, &f, 'a', 0));
@@ -1034,7 +1038,7 @@ test_lfn_field(void)
     memset(&f, 0, sizeof(f));
     memset(longname, 'x', 255);
     longname[255] = '\0';
-    ui_field_name_set(text, &f, longname, 0, "C:/");
+    fileui_field_name_set(text, &f, longname, 0, "C:/");
     assert(strlen(text) == 255 && f.caret == 255 && f.maxlen == 255);
     assert(ui_field_scroll(&f, 165) == 235);
     ui_field_key(text, &f, GrKey_Home, 0);
@@ -1045,7 +1049,7 @@ test_lfn_field(void)
     assert(f.caret == 235);
     ui_field_drag(text, &f, 90, 10);
     assert(f.caret == 245 && f.sel_a == 235 && f.sel_b == 245);
-    ui_field_name_set(text, &f, "A long filename.txt", 1, "C:/");
+    fileui_field_name_set(text, &f, "A long filename.txt", 1, "C:/");
     assert(strcmp(text, "A long filename.txt") == 0 && f.sel_b == 19);
     ui_field_key(text, &f, 'b', 0);
     ui_field_key(text, &f, ' ', 0);
@@ -1053,16 +1057,16 @@ test_lfn_field(void)
     assert(strcmp(text, "b c") == 0);
     ui_field_key(text, &f, '?', 0);
     assert(strcmp(text, "b c") == 0);
-    ui_field_name_set(text, &f, text, 0, "C:/");
+    fileui_field_name_set(text, &f, text, 0, "C:/");
     assert(strcmp(text, "b c") == 0); /* Directory switch can reconfigure in place. */
-    ui_field_name_set(text, &f, "", 0, "C:/");
+    fileui_field_name_set(text, &f, "", 0, "C:/");
     for (i = 0; i < 256; i++) {
         ui_field_key(text, &f, 'x', 0);
     }
     assert(strlen(text) == 255);
     field_lfn = 0;
-    ui_field_name_set(text, &f, "SHORT.TXT", 0, "C:/");
-    assert(f.maxlen == 12 && f.name_mode == 2);
+    fileui_field_name_set(text, &f, "SHORT.TXT", 0, "C:/");
+    assert(f.maxlen == 12 && f.accept != NULL);
     ui_field_key(text, &f, ' ', 0);
     assert(strcmp(text, "SHORT.TXT") == 0);
     field_lfn = 1;

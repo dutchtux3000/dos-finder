@@ -1,3 +1,6 @@
+#include "fileui/fileui.h"
+#include "res/resources.h"
+#include "app/window.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -133,7 +136,9 @@ static void
 apply_info(UiWindow *w, FolderView *m)
 {
     fmt_info(m, w->info_text, (int)sizeof(w->info_text));
-    w->info_lock = window_is_locked(m);
+    w->info_mark.draw = window_is_locked(m) ? ui_draw_folder_lock : NULL;
+    w->info_mark.w = ui_folder_lock_w();
+    w->info_mark.h = ui_folder_lock_h();
 }
 
 static void
@@ -932,7 +937,7 @@ app_folder_sync_lock(const char *logical)
         if (plat_pathcasecmp(m->path, logical) != 0) {
             continue;
         }
-        ui->windows[i].info_lock = window_is_locked(m);
+        apply_info(&ui->windows[i], m);
         ui_invalidate_window(&ui->windows[i]);
     }
 }
@@ -1092,7 +1097,7 @@ app_open_folder(const char *logical, int x, int y)
     app_folder_title(logical, title, (int)sizeof(title));
     strncpy(m->title, title, sizeof(m->title) - 1);
     m->title[sizeof(m->title) - 1] = '\0';
-    idx = ui_window_create(UI_WK_FOLDER, title, x, y, 400, 280);
+    idx = app_window_create(UI_WK_FOLDER, title, x, y, 400, 280);
     if (idx < 0) {
         folder_state_release(m);
         ui_cursor_end_wait();

@@ -37,8 +37,10 @@ For details about a selected item, use **Ctrl+I** for [Info](info.md).
 ## Zip archives
 A zip opens like a folder. **Extract** copies selected archives' contents
 to a chosen destination; **Compress** creates an archive from selected
-files or folders. Protected entries may ask for a password. An archive
-file itself can still be copied as an ordinary file.
+files or folders. Protected entries may ask for a password. The password
+field accepts spaces and punctuation; filename rules do not apply. It
+holds up to 15 characters. An archive file itself can still be copied as
+an ordinary file.
 
 A [picture](picture.md) or [sound](sound.md) opened inside a zip is read
 through a temporary extracted copy. The viewers do not write it back.

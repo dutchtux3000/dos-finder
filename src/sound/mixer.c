@@ -1,3 +1,4 @@
+#include "app/window.h"
 #include "help/topics.h"
 /* Modeless volume controls. Hardware policy stays in the platform layer. */
 #include <string.h>
@@ -12,7 +13,7 @@
 #define MIX_TRACK_W 20
 #define MIX_TRACK_H 120
 #define MIX_H (UI_FRAME * 2 + UI_TITLEBAR_H + 68 + MIX_TRACK_H)
-#define MIX_THUMB 11
+#define MIX_THUMB UI_SLIDER_THUMB
 
 static const char *g_names[4] = { "Master", "PCM", "MIDI", "CD" };
 static int g_focus;
@@ -163,7 +164,7 @@ static void
 draw_mixer(UiWindow *w)
 {
     FinderPrefs p;
-    int i, x, y, height, ty, label_w, bx, by;
+    int i, x, y, height, label_w, bx, by;
     int cx, cy, cw, ch;
 
     prefs_get(&p);
@@ -177,21 +178,13 @@ draw_mixer(UiWindow *w)
         label_w = (int)strlen(g_names[i]) * 8;
         ui_text_font(&GrFont_PC8x8, x + MIX_TRACK_W / 2 - label_w / 2,
                      y + height + 12, g_names[i], GrBlack(), GrWhite());
-        GrLine(x + 10, y, x + 10, y + height - 1, GrBlack());
-        ty = y + (31 - level_get(&p, i)) * (height - MIX_THUMB) / 31;
-        ui_fill_white(x + 2, ty, x + 17, ty + MIX_THUMB - 1);
-        GrBox(x + 2, ty, x + 17, ty + MIX_THUMB - 1, GrBlack());
+        ui_draw_slider(x, y, height, 1, 31 - level_get(&p, i), 31);
         if (i == g_focus && !g_focus_mute && mixer_is_front()) {
             GrBox(x - 2, y - 4, x + MIX_TRACK_W + 1, y + height + 3, GrBlack());
             GrBox(x - 1, y - 3, x + MIX_TRACK_W, y + height + 2, GrBlack());
         }
         mute_rect(w, i, &bx, &by);
-        ui_fill_white(bx, by, bx + 11, by + 11);
-        GrBox(bx, by, bx + 11, by + 11, GrBlack());
-        if (mute_get(&p, i)) {
-            GrLine(bx + 2, by + 2, bx + 9, by + 9, GrBlack());
-            GrLine(bx + 9, by + 2, bx + 2, by + 9, GrBlack());
-        }
+        ui_draw_checkbox(bx, by, UI_CHECKBOX_SIZE, mute_get(&p, i), 0);
         ui_text(bx + 18, by - 1, "Mute", GrBlack(), GrWhite());
         if (i == g_focus && g_focus_mute && mixer_is_front()) {
             GrBox(bx - 4, by - 5, bx + 53, by + 16, GrBlack());
@@ -348,7 +341,7 @@ mixer_show(void)
         ui_window_raise(i);
         return;
     }
-    i = ui_window_create(UI_WK_DIALOG, "Sound mixer", (UI_SCREEN_W - MIX_W) / 2,
+    i = app_window_create(UI_WK_DIALOG, "Sound mixer", (UI_SCREEN_W - MIX_W) / 2,
                           (UI_SCREEN_H - MIX_H) / 2, MIX_W, MIX_H);
     if (i < 0) return;
     w = &ui_get()->windows[i];
@@ -356,7 +349,7 @@ mixer_show(void)
     w->has_zoom = 0;
     w->min_w = MIX_W;
     w->min_h = MIX_H;
-    w->help_topic = HELP_MIXER;
+    w->context_tag = HELP_MIXER;
     w->draw_content = draw_mixer;
     w->event_content = mixer_event;
     w->close_query = mixer_close;

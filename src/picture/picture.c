@@ -1,3 +1,6 @@
+#include "res/resources.h"
+#include "fileui/fileui.h"
+#include "app/window.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -791,7 +794,7 @@ picture_load_paint(const PicLoadSnap *snap, int redraw, void *ctx)
         return;
     }
     if (!g_progress_ui || redraw) {
-        on = ui_progress_load(snap->title, snap->stage, snap->done, snap->total,
+        on = ui_progress_message(&g_load_on, snap->title, snap->stage, snap->done, snap->total,
                               snap->cancelable);
         if (!on) {
             return;
@@ -800,7 +803,7 @@ picture_load_paint(const PicLoadSnap *snap, int redraw, void *ctx)
             plat_log("picture progress open title=%s", snap->title);
         }
         g_progress_ui = 1;
-    } else if (!ui_progress_load_input(snap->cancelable)) {
+    } else if (!ui_progress_input(&g_load_on, snap->cancelable)) {
         return;
     }
     if (ui_get()->progress.cancelled && !pic_load_cancelled()) {
@@ -1663,7 +1666,7 @@ attach_picture(Picture *p)
     n = ui_count_kind(UI_WK_PICTURE);
     x = 80 + (n % 8) * 16;
     y = 60 + (n % 8) * 16;
-    idx = ui_window_create(UI_WK_PICTURE, "", x, y, 440, 280);
+    idx = app_window_create(UI_WK_PICTURE, "", x, y, 440, 280);
     if (idx < 0) {
         log_picture_stage(p->path, "attach", started, -1, 0, 0);
         return -1;
@@ -2437,7 +2440,7 @@ picture_open_another(void)
 {
     char dest[FS_PATH_N];
 
-    if (!ui_pick_file(dest, (int)sizeof(dest))) {
+    if (!fileui_pick_file(dest, (int)sizeof(dest))) {
         return;
     }
     if (!fs_is_image_name(dest)) {

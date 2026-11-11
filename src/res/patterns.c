@@ -1,3 +1,4 @@
+#include "res/resources.h"
 #include "ui/finderui.h"
 
 /* Gallery swatch. Window titles draw six lines in ui_window.c instead. */

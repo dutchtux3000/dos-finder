@@ -1,9 +1,28 @@
+#include "res/resources.h"
+#include "fileui/fileui.h"
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "ui/damage.h"
 #include "fs/fs.h"
 #include "platform/plat.h"
+
+typedef struct {
+    int save_mode;
+    char dir[UI_PATH_N];
+    char filename[UI_FIELD_N];
+    UiTextField name_field;
+    int list_top;
+    int list_sel;
+    int vol_index;
+    /* Keyboard focus. One control owns the keys.
+     * 0 directory, 1 list, 2 name (Save), 3 eject, 4 drive,
+     * 5 open/save, 6 cancel. */
+    int focus;
+} UiFilePicker;
+
+static UiFilePicker g_picker;
+static void (*g_media_changed)(int volume);
 
 #define SAVE_LABEL_H 14
 #define SAVE_LABEL_GAP 4
@@ -270,7 +289,7 @@ scroll_by(UiFilePicker *p, int delta, int vis)
 }
 
 void
-ui_picker_wheel(int mx, int my, int dy)
+fileui_picker_wheel(int mx, int my, int dy)
 {
     UiFilePicker *p;
     PickGeom g;
@@ -279,7 +298,7 @@ ui_picker_wheel(int mx, int my, int dy)
     if (dy == 0) {
         return;
     }
-    p = &ui_get()->picker;
+    p = &g_picker;
     pick_geom(p, &g);
     if (!ui_in_rect(mx, my, g.lx, g.ly, g.lw, g.lh)) {
         return;
@@ -298,7 +317,7 @@ arm_list_arrow(int dir, int vis)
     UiFilePicker *p;
     int before;
 
-    p = &ui_get()->picker;
+    p = &g_picker;
     g_plist_arrow = dir;
     before = p->list_top;
     scroll_by(p, dir == 1 ? -1 : 1, vis);
@@ -343,7 +362,7 @@ list_arrow_tick(void)
     if ((long)(GrMsecTime() - (unsigned long)g_plist_next) < 0) {
         return;
     }
-    p = &ui_get()->picker;
+    p = &g_picker;
     pick_geom(p, &g);
     vis = list_vis(&g);
     before = p->list_top;
@@ -399,7 +418,7 @@ scroll_commit(void)
     if (!g_scroll_hold) {
         return;
     }
-    p = &ui_get()->picker;
+    p = &g_picker;
     top = g_scroll_hold_top;
     g_scroll_hold = 0;
     pick_geom(p, &g);
@@ -423,7 +442,7 @@ scroll_press(const PickGeom *g, int mx, int my)
     if (!ui_in_rect(mx, my, x, y, UI_SCROLL_W, h)) {
         return 0;
     }
-    p = &ui_get()->picker;
+    p = &g_picker;
     vis = list_vis(g);
     n = list_count();
     clamp_top(p, vis);
@@ -470,7 +489,7 @@ scroll_drag(const PickGeom *g, int my)
     if (!g_scroll_drag) {
         return;
     }
-    p = &ui_get()->picker;
+    p = &g_picker;
     list_scroll_rect(g, &x, &y, &h);
     (void)x;
     vis = list_vis(g);
@@ -499,26 +518,24 @@ scroll_drag(const PickGeom *g, int my)
 static void
 reload_pick(void)
 {
-    UiState *ui;
-    ui = ui_get();
     ui_cursor_begin_wait();
     if (g_pick_model) {
         fs_model_release(g_pick_model);
         g_pick_model = NULL;
     }
-    if (ui->picker.save_mode == 1) {
-        ui_field_name_set(ui->picker.filename, &ui->picker.name_field,
-                          ui->picker.filename, 0, ui->picker.dir);
+    if (g_picker.save_mode == 1) {
+        fileui_field_name_set(g_picker.filename, &g_picker.name_field,
+                          g_picker.filename, 0, g_picker.dir);
     }
-    g_pick_model = fs_model_acquire(ui->picker.dir);
+    g_pick_model = fs_model_acquire(g_picker.dir);
     if (g_pick_model != NULL
-        && fs_volume_is_removable(fs_volume_of(ui->picker.dir))) {
-        if (ui->handlers.media_changed) {
-            ui->handlers.media_changed(fs_volume_of(ui->picker.dir));
+        && fs_volume_is_removable(fs_volume_of(g_picker.dir))) {
+        if (g_media_changed) {
+            g_media_changed(fs_volume_of(g_picker.dir));
         }
     }
-    ui->picker.list_top = 0;
-    ui->picker.list_sel = 0;
+    g_picker.list_top = 0;
+    g_picker.list_sel = 0;
     g_list_click_row = -1;
     ui_mark_dirty();
     ui_cursor_end_wait();
@@ -711,7 +728,7 @@ build_pop(const char *dir)
     if (dir == NULL || dir[0] == '\0') {
         return;
     }
-    pick_geom(&ui_get()->picker, &g);
+    pick_geom(&g_picker, &g);
     limit = pop_max_rows(&g);
     copy_path(cur, dir);
     guard = 0;
@@ -765,17 +782,17 @@ pop_metrics(const PickGeom *g, int *x, int *y, int *w, int *h)
 }
 
 int
-ui_picker_hits(int x, int y, int w, int h)
+fileui_picker_hits(int x, int y, int w, int h)
 {
     UiState *ui;
     PickGeom g;
     int px, py, pw, ph;
 
     ui = ui_get();
-    if (!ui->picker_open) {
+    if (!ui->modal.open) {
         return 0;
     }
-    pick_geom(&ui->picker, &g);
+    pick_geom(&g_picker, &g);
     if (ui_damage_overlap(g.x, g.y, g.w + UI_SHADOW, g.h + UI_SHADOW,
                           x, y, w, h)) {
         return 1;
@@ -819,7 +836,7 @@ pop_blink_paint(int inverted, void *ctx)
 
     (void)ctx;
     g_pop_hilite = inverted ? g_blink_row : -1;
-    pick_geom(&ui_get()->picker, &g);
+    pick_geom(&g_picker, &g);
     pop_metrics(&g, &x, &y, &w, &h);
     ui_invalidate(x, y, w + UI_SHADOW, h + UI_SHADOW);
 }
@@ -827,9 +844,7 @@ pop_blink_paint(int inverted, void *ctx)
 static void
 pop_choose(int row)
 {
-    UiState *ui;
 
-    ui = ui_get();
     if (row < 0 || row >= g_pop_n) {
         pop_close();
         return;
@@ -837,15 +852,15 @@ pop_choose(int row)
     g_blink_row = row;
     g_pop_hilite = row;
     ui_choice_blink(pop_blink_paint, NULL);
-    if (plat_pathcasecmp(g_pop[row].path, ui->picker.dir) == 0) {
+    if (plat_pathcasecmp(g_pop[row].path, g_picker.dir) == 0) {
         pop_close();
         return;
     }
-    copy_path(ui->picker.dir, g_pop[row].path);
+    copy_path(g_picker.dir, g_pop[row].path);
     pop_close();
     ui_frame();
     reload_pick();
-    focus_browsing(&ui->picker);
+    focus_browsing(&g_picker);
 }
 
 static void
@@ -940,14 +955,13 @@ field_drag(int mx)
     UiFilePicker *p;
     PickGeom g;
 
-    p = &ui_get()->picker;
+    p = &g_picker;
     pick_geom(p, &g);
     ui_field_drag(p->filename, &p->name_field, mx, ui_field_text_x(g.fx));
 }
 
-
 void
-ui_draw_picker(void)
+fileui_draw_picker(void)
 {
     UiState *ui;
     UiFilePicker *p;
@@ -958,10 +972,10 @@ ui_draw_picker(void)
     const Volume *volume;
 
     ui = ui_get();
-    if (!ui->picker_open) {
+    if (!ui->modal.open) {
         return;
     }
-    p = &ui->picker;
+    p = &g_picker;
     pick_geom(p, &g);
 
     ui_drop_shadow(g.x, g.y, g.w, g.h);
@@ -1053,19 +1067,19 @@ ui_draw_picker(void)
 }
 
 int
-ui_picker_ibeam(int x, int y)
+fileui_picker_ibeam(int x, int y)
 {
     UiState *ui;
     PickGeom g;
 
     ui = ui_get();
-    if (!ui->picker_open || ui->picker.save_mode != 1) {
+    if (!ui->modal.open || g_picker.save_mode != 1) {
         return 0;
     }
     if (g_field_drag) {
         return 1;
     }
-    pick_geom(&ui->picker, &g);
+    pick_geom(&g_picker, &g);
     return ui_in_rect(x, y, g.fx, g.fy, g.fw, g.fh);
 }
 
@@ -1075,7 +1089,7 @@ hit_btn_col(int mx, int my, int which)
     PickGeom g;
     int bx;
 
-    pick_geom(&ui_get()->picker, &g);
+    pick_geom(&g_picker, &g);
     bx = g.x + g.w - 16 - UI_PICKER_BTN_W;
     if (which == 1) { /* drive */
         return ui_in_rect(mx, my, bx, g.y + 40, UI_PICKER_BTN_W, UI_BTN_H);
@@ -1095,9 +1109,7 @@ hit_btn_col(int mx, int my, int which)
 static void
 accept_current(void)
 {
-    UiState *ui;
-    ui = ui_get();
-    strncpy(g_pick_out, ui->picker.dir, FS_PATH_N - 1);
+    strncpy(g_pick_out, g_picker.dir, FS_PATH_N - 1);
     g_pick_out[FS_PATH_N - 1] = '\0';
     g_pick_result = 1;
 }
@@ -1105,15 +1117,13 @@ accept_current(void)
 static void
 accept_save(void)
 {
-    UiState *ui;
 
-    ui = ui_get();
-    if (!fs_valid_name(ui->picker.dir, ui->picker.filename)) {
+    if (!fs_valid_name(g_picker.dir, g_picker.filename)) {
         ui_error(fs_err_text(FS_ERR_BADNAME));
         return;
     }
-    if (fs_join(g_pick_out, (int)sizeof(g_pick_out), ui->picker.dir,
-                ui->picker.filename) == 0) {
+    if (fs_join(g_pick_out, (int)sizeof(g_pick_out), g_picker.dir,
+                g_picker.filename) == 0) {
         g_pick_result = 1;
     } else {
         plat_beep();
@@ -1123,39 +1133,37 @@ accept_save(void)
 static void
 enter_sel(void)
 {
-    UiState *ui;
     char next[FS_PATH_N];
     FolderEntry *e;
-    ui = ui_get();
-    if (g_pick_model == NULL || ui->picker.list_sel < 0
-        || ui->picker.list_sel >= g_pick_model->n) {
-        if (ui->picker.save_mode == 2) {
+    if (g_pick_model == NULL || g_picker.list_sel < 0
+        || g_picker.list_sel >= g_pick_model->n) {
+        if (g_picker.save_mode == 2) {
             accept_current();
         } else {
             plat_beep();
         }
         return;
     }
-    e = &g_pick_model->ents[ui->picker.list_sel];
+    e = &g_pick_model->ents[g_picker.list_sel];
     if (e->attr & FS_ATTR_DIR) {
-        if (fs_join(next, (int)sizeof(next), ui->picker.dir, e->label) == 0) {
-            strncpy(ui->picker.dir, next, FS_PATH_N - 1);
+        if (fs_join(next, (int)sizeof(next), g_picker.dir, e->label) == 0) {
+            strncpy(g_picker.dir, next, FS_PATH_N - 1);
             reload_pick();
-            focus_browsing(&ui->picker);
+            focus_browsing(&g_picker);
         }
         return;
     }
-    if (ui->picker.save_mode == 2) {
+    if (g_picker.save_mode == 2) {
         plat_beep();
         return;
     }
-    if (ui->picker.save_mode == 1) {
-        ui_field_name_set(ui->picker.filename, &ui->picker.name_field, e->label, 1, ui->picker.dir);
-        ui->picker.focus = PICK_NAME;
+    if (g_picker.save_mode == 1) {
+        fileui_field_name_set(g_picker.filename, &g_picker.name_field, e->label, 1, g_picker.dir);
+        g_picker.focus = PICK_NAME;
         ui_mark_dirty();
         return;
     }
-    if (fs_join(g_pick_out, (int)sizeof(g_pick_out), ui->picker.dir, e->label) == 0) {
+    if (fs_join(g_pick_out, (int)sizeof(g_pick_out), g_picker.dir, e->label) == 0) {
         g_pick_result = 1;
     }
 }
@@ -1166,7 +1174,7 @@ field_press(int mx, int my, long time, int shift)
     UiFilePicker *p;
     PickGeom g;
 
-    p = &ui_get()->picker;
+    p = &g_picker;
     pick_geom(p, &g);
     ui_field_press(p->filename, &p->name_field, mx, my, ui_field_text_x(g.fx),
                    time, shift);
@@ -1176,16 +1184,14 @@ field_press(int mx, int my, long time, int shift)
 static void
 cycle_drive(void)
 {
-    UiState *ui;
     int n, i, cur, next;
     const Volume *v;
 
-    ui = ui_get();
     n = fs_volume_count();
     if (n <= 0) {
         return;
     }
-    cur = fs_volume_of(ui->picker.dir);
+    cur = fs_volume_of(g_picker.dir);
     next = 0;
     for (i = 0; i < n; i++) {
         v = fs_volume_at(i);
@@ -1196,8 +1202,8 @@ cycle_drive(void)
     }
     v = fs_volume_at(next);
     if (v) {
-        strncpy(ui->picker.dir, v->root, FS_PATH_N - 1);
-        ui->picker.dir[FS_PATH_N - 1] = '\0';
+        strncpy(g_picker.dir, v->root, FS_PATH_N - 1);
+        g_picker.dir[FS_PATH_N - 1] = '\0';
         reload_pick();
     }
 }
@@ -1205,7 +1211,7 @@ cycle_drive(void)
 static void
 open_dir_menu(void)
 {
-    build_pop(ui_get()->picker.dir);
+    build_pop(g_picker.dir);
     if (g_pop_n < 1) {
         plat_beep();
         return;
@@ -1244,11 +1250,9 @@ list_double_click(int row, int mx, int my, long time)
 static void
 picker_press(int mx, int my, long time, int shift)
 {
-    UiState *ui;
     PickGeom g;
     int row, vis;
-    ui = ui_get();
-    pick_geom(&ui->picker, &g);
+    pick_geom(&g_picker, &g);
     g_field_drag = 0;
     scroll_commit();
     if (g_pop_open) {
@@ -1265,17 +1269,17 @@ picker_press(int mx, int my, long time, int shift)
         return;
     }
     if (hit_btn_col(mx, my, 1)) {
-        pick_set_focus(&ui->picker, PICK_DRIVE);
+        pick_set_focus(&g_picker, PICK_DRIVE);
         cycle_drive();
         return;
     }
     if (hit_btn_col(mx, my, 2)) {
-        pick_set_focus(&ui->picker, PICK_ACTION);
-        if (ui->picker.save_mode == 1) {
+        pick_set_focus(&g_picker, PICK_ACTION);
+        if (g_picker.save_mode == 1) {
             accept_save();
             return;
         }
-        if (ui->picker.save_mode == 2) {
+        if (g_picker.save_mode == 2) {
             accept_current();
             return;
         }
@@ -1283,17 +1287,17 @@ picker_press(int mx, int my, long time, int shift)
         return;
     }
     if (hit_btn_col(mx, my, 3)) {
-        pick_set_focus(&ui->picker, PICK_CANCEL);
+        pick_set_focus(&g_picker, PICK_CANCEL);
         g_pick_result = -1;
         return;
     }
     if (hit_btn_col(mx, my, 4)) {
-        pick_set_focus(&ui->picker, PICK_DIR);
+        pick_set_focus(&g_picker, PICK_DIR);
         open_dir_menu();
         return;
     }
-    if (ui->picker.save_mode == 1 && ui_in_rect(mx, my, g.fx, g.fy, g.fw, g.fh)) {
-        ui->picker.focus = PICK_NAME;
+    if (g_picker.save_mode == 1 && ui_in_rect(mx, my, g.fx, g.fy, g.fw, g.fh)) {
+        g_picker.focus = PICK_NAME;
         field_press(mx, my, time, shift);
         return;
     }
@@ -1302,16 +1306,16 @@ picker_press(int mx, int my, long time, int shift)
     }
     if (ui_in_rect(mx, my, g.lx, g.ly, g.lw - UI_SCROLL_W, g.lh) && g_pick_model) {
         vis = list_vis(&g);
-        row = ui->picker.list_top + (my - g.ly) / UI_PICKER_LIST_H;
-        if (row >= 0 && row < g_pick_model->n && row < ui->picker.list_top + vis) {
-            ui->picker.focus = PICK_LIST;
-            ui->picker.name_field.focused = 0;
-            ui->picker.list_sel = row;
+        row = g_picker.list_top + (my - g.ly) / UI_PICKER_LIST_H;
+        if (row >= 0 && row < g_pick_model->n && row < g_picker.list_top + vis) {
+            g_picker.focus = PICK_LIST;
+            g_picker.name_field.focused = 0;
+            g_picker.list_sel = row;
             /* One click selects. A double-click opens the folder or file. */
             if (list_double_click(row, mx, my, time)) {
                 enter_sel();
             } else {
-                save_name_from_list(&ui->picker);
+                save_name_from_list(&g_picker);
                 ui_mark_dirty();
             }
         }
@@ -1338,7 +1342,7 @@ picker_pointer(GrEvent *ev)
         if (g_pop_open && g_pop_arm) {
             PickGeom g;
             int row;
-            pick_geom(&ui->picker, &g);
+            pick_geom(&g_picker, &g);
             row = pop_row_at(&g, mx, my);
             g_pop_arm = 0;
             if (g_pop_skip_top) {
@@ -1357,7 +1361,7 @@ picker_pointer(GrEvent *ev)
     } else if (ev->type == GREV_MMOVE && g_pop_open) {
         PickGeom g;
         int row;
-        pick_geom(&ui->picker, &g);
+        pick_geom(&g_picker, &g);
         row = pop_row_at(&g, mx, my);
         if (g_pop_skip_top && row == 0) {
             row = -1;
@@ -1368,7 +1372,7 @@ picker_pointer(GrEvent *ev)
         }
     } else if (ev->type == GREV_MMOVE && g_scroll_drag) {
         PickGeom g;
-        pick_geom(&ui->picker, &g);
+        pick_geom(&g_picker, &g);
         scroll_drag(&g, my);
     } else if (ev->type == GREV_MMOVE && g_field_drag) {
         field_drag(mx);
@@ -1574,7 +1578,7 @@ sel_kind(void)
     UiFilePicker *p;
     FolderEntry *e;
 
-    p = &ui_get()->picker;
+    p = &g_picker;
     if (g_pick_model == NULL || p->list_sel < 0
         || p->list_sel >= g_pick_model->n) {
         return -1;
@@ -1644,7 +1648,7 @@ picker_on_key(GrEvent *ev)
         g_pick_result = -1;
         return;
     }
-    p = &ui_get()->picker;
+    p = &g_picker;
     if (p->focus == PICK_NAME) {
         if (key_return(k)) {
             accept_save();
@@ -1719,7 +1723,7 @@ close_pick(void)
     g_plist_arrow = 0;
     g_plist_live = 0;
     pop_reset();
-    ui->picker_open = 0;
+    ui->modal.open = 0;
     if (g_pick_model) {
         fs_model_release(g_pick_model);
         g_pick_model = NULL;
@@ -1743,7 +1747,8 @@ seed_dir(UiFilePicker *p)
         return;
     }
     if (ui->active_win >= 0
-        && ui->windows[ui->active_win].kind == UI_WK_FOLDER
+        && ui->active_win < UI_MAX_WINDOWS
+        && ui->windows[ui->active_win].in_use
         && ui->windows[ui->active_win].location) {
         const char *path;
         path = ui->windows[ui->active_win].location(&ui->windows[ui->active_win]);
@@ -1754,26 +1759,27 @@ seed_dir(UiFilePicker *p)
 }
 
 int
-ui_pick_folder(char *out, int n)
+fileui_pick_folder(char *out, int n)
 {
     UiState *ui;
     GrEvent ev;
     ui = ui_get();
-    memset(&ui->picker, 0, sizeof(ui->picker));
-    seed_dir(&ui->picker);
-    ui->picker.save_mode = 2;
-    ui->picker_open = 1;
+    memset(&g_picker, 0, sizeof(g_picker));
+    seed_dir(&g_picker);
+    g_picker.save_mode = 2;
+    fileui_picker_prepare(g_picker.save_mode);
+    ui->modal.open = 1;
     g_pick_result = 0;
     g_pick_out[0] = '\0';
     g_field_drag = 0;
     pop_reset();
     reload_pick();
-    focus_browsing(&ui->picker);
+    focus_browsing(&g_picker);
     ui_frame();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (g_pick_result == 0) {
         picker_wait(&ev);
-        if (ui_help_event(&ev)) {
+        if (ui_filter_event(&ev)) {
             /* Help consumed this event; the picker remains open. */
         } else if (ev.type == GREV_NULL) {
             list_arrow_tick();
@@ -1802,14 +1808,14 @@ ui_pick_folder(char *out, int n)
 }
 
 int
-ui_pick_folder_at(const char *start, char *out, int n)
+fileui_pick_folder_at(const char *start, char *out, int n)
 {
     g_pick_seed[0] = '\0';
     if (start != NULL && start[0] != '\0') {
         strncpy(g_pick_seed, start, FS_PATH_N - 1);
         g_pick_seed[FS_PATH_N - 1] = '\0';
     }
-    return ui_pick_folder(out, n);
+    return fileui_pick_folder(out, n);
 }
 
 static int
@@ -1818,33 +1824,34 @@ pick_run(char *out, int n, int mode, const char *defname)
     UiState *ui;
     GrEvent ev;
     ui = ui_get();
-    memset(&ui->picker, 0, sizeof(ui->picker));
-    seed_dir(&ui->picker);
-    ui->picker.save_mode = mode;
+    memset(&g_picker, 0, sizeof(g_picker));
+    seed_dir(&g_picker);
+    g_picker.save_mode = mode;
     if (mode == 1) {
         /* Caret at the end, black text on the white field, as in Save dialog.png. */
         if (defname && defname[0]) {
-            ui_field_name_set(ui->picker.filename, &ui->picker.name_field, defname, 0, ui->picker.dir);
+            fileui_field_name_set(g_picker.filename, &g_picker.name_field, defname, 0, g_picker.dir);
         } else {
-            ui_field_name_set(ui->picker.filename, &ui->picker.name_field, "UNTITLED.TXT", 0, ui->picker.dir);
+            fileui_field_name_set(g_picker.filename, &g_picker.name_field, "UNTITLED.TXT", 0, g_picker.dir);
         }
     }
-    ui->picker_open = 1;
+    fileui_picker_prepare(g_picker.save_mode);
+    ui->modal.open = 1;
     g_pick_result = 0;
     g_pick_out[0] = '\0';
     g_field_drag = 0;
     pop_reset();
     reload_pick();
     if (mode == 1) {
-        pick_set_focus(&ui->picker, PICK_NAME);
+        pick_set_focus(&g_picker, PICK_NAME);
     } else {
-        focus_browsing(&ui->picker);
+        focus_browsing(&g_picker);
     }
     ui_frame();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (g_pick_result == 0) {
         picker_wait(&ev);
-        if (ui_help_event(&ev)) {
+        if (ui_filter_event(&ev)) {
             /* Help consumed this event; the picker remains open. */
         } else if (ev.type == GREV_NULL) {
             list_arrow_tick();
@@ -1873,13 +1880,44 @@ pick_run(char *out, int n, int mode, const char *defname)
 }
 
 int
-ui_pick_file(char *out, int n)
+fileui_pick_file(char *out, int n)
 {
     return pick_run(out, n, 0, NULL);
 }
 
 int
-ui_pick_save(char *out, int n, const char *defname)
+fileui_pick_save(char *out, int n, const char *defname)
 {
     return pick_run(out, n, 1, defname);
+}
+
+static UiCursorKind
+picker_cursor(int x, int y)
+{
+    return fileui_picker_ibeam(x, y) ? UI_CUR_IBEAM : UI_CUR_NORMAL;
+}
+
+void
+fileui_picker_prepare(int mode)
+{
+    UiState *ui;
+
+    ui = ui_get();
+    g_picker.save_mode = mode;
+    ui->modal.draw = fileui_draw_picker;
+    ui->modal.hits = fileui_picker_hits;
+    ui->modal.cursor = picker_cursor;
+    ui->modal.wheel = fileui_picker_wheel;
+}
+
+void
+fileui_picker_media_handler(void (*handler)(int volume))
+{
+    g_media_changed = handler;
+}
+
+int
+fileui_picker_mode(void)
+{
+    return g_picker.save_mode;
 }

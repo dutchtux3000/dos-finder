@@ -1,3 +1,5 @@
+#include "res/resources.h"
+#include "app/window.h"
 #include "help/topics.h"
 #include <stdio.h>
 #include <string.h>
@@ -526,14 +528,14 @@ app_licenses(void)
     if (y < UI_MENUBAR_H) {
         y = UI_MENUBAR_H;
     }
-    idx = ui_window_create(UI_WK_TEXT, LIC_TITLE,
+    idx = app_window_create(UI_WK_TEXT, LIC_TITLE,
                            x, y, UI_LICENSE_W, UI_LICENSE_H);
     if (idx < 0) {
         return;
     }
     ui = ui_get();
     w = &ui->windows[idx];
-    w->help_topic = HELP_LICENSE;
+    w->context_tag = HELP_LICENSE;
     w->draw_content = draw_license;
     w->event_content = license_event;
     lic_layout(w);
@@ -567,7 +569,7 @@ app_about(void)
     if (y < UI_MENUBAR_H) {
         y = UI_MENUBAR_H;
     }
-    idx = ui_window_create(UI_WK_DIALOG, "About DOS Finder",
+    idx = app_window_create(UI_WK_DIALOG, "About DOS Finder",
                            x, y, UI_ABOUT_W, h);
     if (idx < 0) {
         return;
@@ -578,7 +580,7 @@ app_about(void)
     w->has_zoom = 0;
     w->min_w = UI_ABOUT_W;
     w->min_h = h;
-    w->help_topic = HELP_ABOUT;
+    w->context_tag = HELP_ABOUT;
     w->draw_content = draw_about;
     w->event_content = about_event;
     ui_mark_dirty();

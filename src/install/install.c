@@ -1,3 +1,6 @@
+#include "res/resources.h"
+#include "fileui/fileui.h"
+#include "app/window.h"
 #include "help/window.h"
 #include <errno.h>
 #include <stdio.h>
@@ -56,11 +59,12 @@ static int g_n;
 static char g_letters[FS_MAX_VOLS];
 static long g_last_click;
 static int g_last_row;
-static char g_name[UI_FIELD_N];
+#define INSTALL_FIELD_N 13
+static char g_name[INSTALL_FIELD_N];
 static UiTextField g_field;
 static int g_installed;
 static int g_inst_letter;
-static char g_inst_name[UI_FIELD_N];
+static char g_inst_name[INSTALL_FIELD_N];
 
 typedef struct {
     int cx, cy, cw, ch;
@@ -517,14 +521,14 @@ hook_discover(void *ctx, const char *title, const char *path,
               unsigned long nfiles, unsigned long ndirs)
 {
     (void)ctx;
-    ui_progress_discover(title, path, nfiles, ndirs);
+    fileui_progress_discover(title, path, nfiles, ndirs);
 }
 
 static void
 hook_begin(void *ctx, const char *title, unsigned long total)
 {
     (void)ctx;
-    ui_progress_begin(title, total);
+    fileui_progress_begin(title, total);
 }
 
 static void
@@ -532,7 +536,7 @@ hook_update(void *ctx, const char *src, const char *dest, unsigned long done,
             unsigned long total, unsigned long n_done, unsigned long n_total)
 {
     (void)ctx;
-    ui_progress_update(src, dest, done, total, n_done, n_total);
+    fileui_progress_update(src, dest, done, total, n_done, n_total);
 }
 
 static void
@@ -730,10 +734,10 @@ on_press(UiWindow *w, int mx, int my, long t)
             ui_field_press(g_name, &g_field, mx, my,
                            ui_field_text_x(L.field_x), t, 0);
         } else {
-            char tmp[UI_FIELD_N];
+            char tmp[INSTALL_FIELD_N];
 
             memcpy(tmp, g_name, sizeof(tmp));
-            ui_field_set(g_name, &g_field, tmp, 1);
+            fileui_field_short_set(g_name, &g_field, tmp, 1);
         }
         ui_mark_dirty();
         return;
@@ -996,13 +1000,13 @@ open_install(void)
     g_last_row = -1;
     g_last_click = 0;
     memset(&g_field, 0, sizeof(g_field));
-    ui_field_set(g_name, &g_field, INSTALL_FOLDER, 1);
+    fileui_field_short_set(g_name, &g_field, INSTALL_FOLDER, 1);
     x = (UI_SCREEN_W - INST_W) / 2;
     y = (UI_SCREEN_H - INST_H) / 2;
     if (y < UI_MENUBAR_H) {
         y = UI_MENUBAR_H;
     }
-    idx = ui_window_create(UI_WK_DIALOG, "Install DOS Finder",
+    idx = app_window_create(UI_WK_DIALOG, "Install DOS Finder",
                            x, y, INST_W, INST_H);
     if (idx < 0) {
         return -1;
@@ -1146,7 +1150,7 @@ install_ui_handlers(void)
     handlers.request_quit = install_request_quit;
     handlers.shortcut_command = install_shortcut;
     handlers.command = install_command;
-    handlers.help_event = install_help_event;
+    handlers.event_filter = install_help_event;
     ui_set_handlers(&handlers);
     install_menus();
 }
