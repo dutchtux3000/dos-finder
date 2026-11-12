@@ -332,6 +332,13 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ## Visual fidelity
 
+- [x] **Keep scrollbar tracks gray after resolution changes.** Rebind
+      scrollbar and stripe patterns alongside the desktop pattern when
+      graphics colors are rebuilt. Cached black/white handles no longer
+      refer to old cells that picture palettes can recolor. Added a
+      headless color-handle regression and updated Settings Help.
+      Shared control and Help tests, Linux and DOS builds passed.
+
 - [x] **Dotted group borders.** Use a shared 1 px dotted frame for
       File attributes, Image, Settings groups, and the UI gallery,
       preserving the title gap and existing group dimensions.

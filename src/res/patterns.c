@@ -121,11 +121,7 @@ rebuild_desk(void)
 void
 patterns_init(void)
 {
-    prep_bitmap(&bmp_stripe, pat_stripe, 2);
-    prep_bitmap(&bmp_scroll, pat_scroll, 2);
-    gp_stripe.gp_bitmap = bmp_stripe;
-    gp_scroll.gp_bitmap = bmp_scroll;
-    rebuild_desk();
+    patterns_rebind();
     patterns_ready = 1;
 }
 
@@ -140,6 +136,10 @@ patterns_set_desktop(int color, int pattern)
 void
 patterns_rebind(void)
 {
+    prep_bitmap(&bmp_stripe, pat_stripe, 2);
+    prep_bitmap(&bmp_scroll, pat_scroll, 2);
+    gp_stripe.gp_bitmap = bmp_stripe;
+    gp_scroll.gp_bitmap = bmp_scroll;
     rebuild_desk();
 }
 

@@ -31,6 +31,7 @@ Menu blinking controls the flash when a menu or popup choice is selected.
 ## Screen
 Choose a supported resolution and color depth. [Pictures](picture.md) need
 at least 256 colors. The available modes depend on the graphics driver.
+Scrollbar tracks keep their gray dither when changing modes or opening pictures.
 The Screensaver checkbox and delay control idle screen blanking.
 
 ## Mouse and Keyboard

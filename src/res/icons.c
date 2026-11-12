@@ -108,7 +108,7 @@ icons_init(void)
         g_ega[i] = GrAllocColor2(ega_rgb[i]);
     }
     g_ready = 1;
-    /* Mode changes hand out new color handles. Rebuild the desktop pattern. */
+    /* Mode changes hand out new color handles. Rebuild every pattern. */
     patterns_rebind();
 }
 

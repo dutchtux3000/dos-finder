@@ -6,9 +6,46 @@
 
 #undef GrBlack
 #undef GrWhite
-#define GrBlack() 0
-#define GrWhite() 1
+static GrColor test_black;
+static GrColor test_white = 1;
+#define GrBlack() test_black
+#define GrWhite() test_white
 #include "../src/ui/ui_controls.c"
+#include "../src/res/patterns.c"
+
+static GrBitmap last_pattern;
+
+GrColor icons_ega(int index)
+{ return index == 0 ? test_black : test_white; }
+
+void GrPatternFilledBox(int x, int y, int xx, int yy, GrPattern *p)
+{
+    (void)x; (void)y; (void)xx; (void)yy;
+    last_pattern = p->gp_bitmap;
+}
+
+static void test_pattern_rebind(void)
+{
+    patterns_init();
+    ui_fill_scroll(0, 0, 7, 7);
+    assert(last_pattern.bmp_fgcolor == 0 && last_pattern.bmp_bgcolor == 1);
+    /* A mode change can assign different cells to black and white.
+     * The old cells may subsequently belong to a picture palette. */
+    test_black = 22;
+    test_white = 23;
+    patterns_rebind();
+    ui_fill_scroll(0, 0, 7, 7);
+    assert(last_pattern.bmp_fgcolor == 22 && last_pattern.bmp_bgcolor == 23);
+    assert((unsigned char)last_pattern.bmp_data[0] == 0xAAu);
+    assert((unsigned char)last_pattern.bmp_data[1] == 0x55u);
+    ui_fill_stripes(0, 0, 7, 7);
+    assert(last_pattern.bmp_fgcolor == 22 && last_pattern.bmp_bgcolor == 23);
+    ui_fill_desktop(0, 0, 7, 7);
+    assert(last_pattern.bmp_fgcolor == 22 && last_pattern.bmp_bgcolor == 23);
+    test_black = 0;
+    test_white = 1;
+    patterns_rebind();
+}
 
 /* A tiny clipped framebuffer checks shared control pixels without graphics. */
 static unsigned char pixels[160][160];
@@ -89,6 +126,7 @@ int main(void)
 {
     int x, y;
 
+    test_pattern_rebind();
     memset(pixels, 1, sizeof(pixels));
     ui_draw_checkbox(10, 10, UI_CHECKBOX_SIZE, 1, 0);
     assert(pixels[10][10] == 0 && pixels[12][12] == 0 && pixels[11][11] == 1);
