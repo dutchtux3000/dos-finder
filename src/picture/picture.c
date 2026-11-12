@@ -2222,7 +2222,7 @@ picture_rotate(int clockwise)
 }
 
 static int
-is_picture_file(const FolderEntry *e)
+is_picture_file(const FolderRecord *e)
 {
     if (e == NULL || (e->attr & FS_ATTR_DIR)) {
         return 0;
@@ -2380,11 +2380,11 @@ picture_step(int dir)
     }
     seen = 0;
     cur = -1;
-    for (i = 0; i < m->n; i++) {
-        if (!is_picture_file(&m->ents[i])) {
+    for (i = 0; i < m->listing.n; i++) {
+        if (!is_picture_file(&m->listing.ents[i])) {
             continue;
         }
-        if (cur < 0 && plat_pathcasecmp(m->ents[i].label, base) == 0) {
+        if (cur < 0 && plat_pathcasecmp(m->listing.ents[i].label, base) == 0) {
             cur = seen;
         }
         seen++;
@@ -2404,12 +2404,12 @@ picture_step(int dir)
     }
     seen = 0;
     name[0] = '\0';
-    for (i = 0; i < m->n; i++) {
-        if (!is_picture_file(&m->ents[i])) {
+    for (i = 0; i < m->listing.n; i++) {
+        if (!is_picture_file(&m->listing.ents[i])) {
             continue;
         }
         if (seen == dest) {
-            memcpy(name, m->ents[i].label, sizeof(name) - 1);
+            strncpy(name, m->listing.ents[i].label, sizeof(name) - 1);
             name[sizeof(name) - 1] = '\0';
             break;
         }

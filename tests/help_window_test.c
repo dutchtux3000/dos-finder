@@ -459,6 +459,34 @@ modal_topic(int dialog, int picker, int mode, int progress, int topic)
     assert(ui->progress_open == progress);
 }
 
+static void
+test_popup_damage(UiWindow *w)
+{
+    GrEvent ev;
+    int x, y, i, restored;
+
+    w->pop_open = 1;
+    popup_rect(w);
+    x = w->pop_x + 2;
+    y = w->pop_y + w->pop_h + UI_SHADOW - 1;
+    ui_damage_reset(&g_dmg);
+    ui_get()->dirty = 0;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_MMOVE;
+    ev.p2 = w->pop_x + 5; ev.p3 = w->pop_y + 5;
+    help_event(w, &ev);
+    assert(!g_dmg.all && g_dmg.n > 0);
+    ui_damage_reset(&g_dmg);
+    popup_close(w);
+    assert(!g_dmg.all && g_dmg.n > 0);
+    restored = 0;
+    for (i = 0; i < g_dmg.n; i++) {
+        if (ui_damage_overlap(x, y, 1, 1, g_dmg.r[i].x, g_dmg.r[i].y,
+                              g_dmg.r[i].w, g_dmg.r[i].h)) restored = 1;
+    }
+    assert(restored);
+}
+
 int
 main(void)
 {
@@ -505,6 +533,7 @@ main(void)
     test_links(w);
     test_navigation(w);
     test_popup_position_and_cursor(w);
+    test_popup_damage(w);
     select_topic(w, HELP_EDITOR);
     select_topic(w, HELP_MIXER);
     select_topic(w, HELP_DESKTOP);

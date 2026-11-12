@@ -84,3 +84,11 @@ extend beyond a covered window. Popup callbacks can be transparent, so
 painting beneath popup-only areas is retained. The overlay still shows
 the final dirty rectangle copied to the screen; a flash over a covered
 window does not mean its hidden content was drawn.
+
+Local Settings controls, About and Info button feedback, Help popup
+highlighting, and Open/Save picker navigation request only their own
+window or picker area. Closing a hanging list also restores the area it
+covered. A large window or several merged regions can still reach the
+75 percent threshold and become a full redraw. Screen restoration, video
+mode changes, desktop changes, and shared date/time formatting can also
+require broader repainting.

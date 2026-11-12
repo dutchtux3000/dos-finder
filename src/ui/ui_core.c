@@ -1181,10 +1181,10 @@ handle_mouse_up(int mx, int my)
         idx = g_ui.track_win;
         g_ui.tracking = UI_TRACK_NONE;
         if (idx >= 0 && idx < UI_MAX_WINDOWS && g_ui.windows[idx].in_use) {
+            ui_invalidate_window(&g_ui.windows[idx]);
             forward_content(&g_ui.windows[idx], GREV_MOUSE,
                             GRMOUSE_LB_RELEASED, mx, my);
         }
-        ui_mark_dirty();
         return;
     }
 }

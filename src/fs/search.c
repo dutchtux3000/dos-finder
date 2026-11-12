@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include "fs/fs.h"
 #include "platform/plat.h"
+#include "platform/plat_memory.h"
 
 #ifndef O_BINARY
 #define O_BINARY 0
@@ -28,6 +29,8 @@ struct SearchWalk {
     const char *name_pat;
     const char *text_pat;
     FsSearchHit *hits;
+    FsSearchHit **dynamic_hits;
+    int *capacity;
     int max;
     int hits_n;
     int truncated;
@@ -359,7 +362,7 @@ copy_bounded(char *dst, int n, const char *src)
 }
 
 static int
-add_hit(struct SearchWalk *w, const FolderEntry *e, const char *path)
+add_hit(struct SearchWalk *w, const FolderRecord *e, const char *path)
 {
     FsSearchHit *h;
 
@@ -367,6 +370,24 @@ add_hit(struct SearchWalk *w, const FolderEntry *e, const char *path)
         w->truncated = 1;
         w->stop = 1;
         return 1;
+    }
+    if (w->dynamic_hits != NULL && w->hits_n >= *w->capacity) {
+        FsSearchHit *grown;
+        int cap;
+
+        cap = *w->capacity > 0 ? *w->capacity * 2 : 16;
+        if (cap > w->max) {
+            cap = w->max;
+        }
+        grown = (FsSearchHit *)plat_block_realloc(w->hits,
+                                        (unsigned long)cap * sizeof(*grown));
+        if (grown == NULL) {
+            w->stop = 3;
+            return 1;
+        }
+        w->hits = grown;
+        *w->dynamic_hits = grown;
+        *w->capacity = cap;
     }
     h = &w->hits[w->hits_n];
     memset(h, 0, sizeof(*h));
@@ -438,10 +459,10 @@ dot_name(const char *name)
 }
 
 static void
-process_listing(struct SearchWalk *w, const char *dir, FolderEntry *ents,
+process_listing(struct SearchWalk *w, const char *dir, FolderRecord *ents,
                 int nn, int depth)
 {
-    FolderEntry *e;
+    FolderRecord *e;
     char child[FS_PATH_N];
     int i, is_dir, is_track, got;
     int name_ok;
@@ -504,16 +525,17 @@ process_listing(struct SearchWalk *w, const char *dir, FolderEntry *ents,
     }
 }
 
-int
-fs_search(const char *name_pat, const char *location, const char *text_pat,
-          FsSearchHit *hits, int max, int *n, int *truncated, FsHooks *hk)
+static int
+search_impl(const char *name_pat, const char *location, const char *text_pat,
+          FsSearchHit *hits, int max, int *n, int *truncated, FsHooks *hk,
+          FsSearchHit **dynamic_hits, int *capacity)
 {
     struct SearchWalk w;
-    FolderEntry *ents;
+    FolderListing listing;
     char loc[FS_PATH_N];
     char *dir;
     unsigned long started;
-    int err, nn, depth, letter, list_err;
+    int err, depth, letter, list_err;
 
     if (n != NULL) {
         *n = 0;
@@ -521,7 +543,8 @@ fs_search(const char *name_pat, const char *location, const char *text_pat,
     if (truncated != NULL) {
         *truncated = 0;
     }
-    if (hits == NULL || n == NULL || max < 1 || location == NULL) {
+    if ((hits == NULL && dynamic_hits == NULL) || n == NULL
+        || max < 1 || location == NULL) {
         return EINVAL;
     }
     if (name_pat == NULL) {
@@ -537,17 +560,13 @@ fs_search(const char *name_pat, const char *location, const char *text_pat,
         return EINVAL;
     }
     started = plat_msec();
-    ents = (FolderEntry *)malloc((size_t)FS_MAX_ENTRIES * sizeof(*ents));
-    if (ents == NULL) {
-        log_search(started, loc, 0, ENOMEM);
-        return ENOMEM;
-    }
+    memset(&listing, 0, sizeof(listing));
     letter = fs_volume_of(loc);
     if (fs_volume_is_removable(letter)) {
         plat_log("search drive %c: query", letter);
     }
     if (!fs_zip_contains(loc) && !fs_is_dir(loc)) {
-        free(ents);
+        fs_listing_clear(&listing);
         log_search(started, loc, 0, ENOENT);
         return ENOENT;
     }
@@ -555,12 +574,13 @@ fs_search(const char *name_pat, const char *location, const char *text_pat,
     w.name_pat = name_pat;
     w.text_pat = text_pat;
     w.hits = hits;
+    w.dynamic_hits = dynamic_hits;
+    w.capacity = capacity;
     w.max = max;
     w.hk = hk;
-    nn = 0;
-    list_err = fs_list_dir(loc, ents, FS_MAX_ENTRIES, &nn);
+    list_err = fs_listing_read(&listing, loc);
     if (list_err != 0 && list_err != FS_ERR_TOOMANY) {
-        free(ents);
+        fs_listing_clear(&listing);
         log_search(started, loc, 0, list_err);
         return list_err;
     }
@@ -568,35 +588,40 @@ fs_search(const char *name_pat, const char *location, const char *text_pat,
         w.truncated = 1;
     }
     tell(&w, NULL);
-    process_listing(&w, loc, ents, nn, 0);
+    process_listing(&w, loc, listing.ents, listing.n, 0);
     while (w.stop == 0 && w.sp > 0) {
         w.sp--;
         dir = w.stack[w.sp].path;
         depth = w.stack[w.sp].depth;
         w.stack[w.sp].path = NULL;
-        nn = 0;
-        list_err = fs_list_dir(dir, ents, FS_MAX_ENTRIES, &nn);
+        list_err = fs_listing_read(&listing, dir);
         if (list_err != 0 && list_err != FS_ERR_TOOMANY) {
             log_list(dir, list_err);
             free(dir);
+            if (list_err == ENOMEM) {
+                w.stop = 3;
+                break;
+            }
             continue;
         }
         if (list_err == FS_ERR_TOOMANY) {
             w.truncated = 1;
         }
-        process_listing(&w, dir, ents, nn, depth);
+        process_listing(&w, dir, listing.ents, listing.n, depth);
         free(dir);
     }
     if (w.opened && hk != NULL && hk->end != NULL) {
         hk->end(hk->ctx);
     }
     free_stack(&w);
-    free(ents);
+    fs_listing_clear(&listing);
     *n = w.hits_n;
     if (truncated != NULL) {
         *truncated = w.truncated;
     }
-    if (w.stop == 2) {
+    if (w.stop == 3) {
+        err = ENOMEM;
+    } else if (w.stop == 2) {
         err = FS_ERR_CANCEL;
     } else if (w.stop == 1 || w.truncated) {
         err = FS_ERR_TOOMANY;
@@ -605,6 +630,28 @@ fs_search(const char *name_pat, const char *location, const char *text_pat,
     }
     log_search(started, loc, w.hits_n, err);
     return err;
+}
+
+int
+fs_search(const char *name_pat, const char *location, const char *text_pat,
+          FsSearchHit *hits, int max, int *n, int *truncated, FsHooks *hk)
+{
+    return search_impl(name_pat, location, text_pat, hits, max, n, truncated,
+                       hk, NULL, NULL);
+}
+
+int
+fs_search_dynamic(const char *name_pat, const char *location, const char *text_pat,
+                  FsSearchHit **hits, int *capacity, int max, int *n,
+                  int *truncated, FsHooks *hk)
+{
+    if (hits == NULL || capacity == NULL || max < 1 || max > FS_MAX_ENTRIES
+        || *capacity < 0 || *capacity > FS_MAX_ENTRIES
+        || ((*hits == NULL) != (*capacity == 0))) {
+        return EINVAL;
+    }
+    return search_impl(name_pat, location, text_pat, *hits, max, n, truncated,
+                       hk, hits, capacity);
 }
 
 int

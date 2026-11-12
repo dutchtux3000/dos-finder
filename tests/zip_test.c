@@ -456,6 +456,8 @@ static int
 read_entry(const char *logical, char *buf, int n, unsigned long *len)
 {
     void *p;
+    unsigned char *direct;
+    unsigned long direct_len;
     unsigned long got;
     int e;
 
@@ -464,6 +466,24 @@ read_entry(const char *logical, char *buf, int n, unsigned long *len)
     e = fs_zip_read(logical, &p, &got);
     if (e != 0) {
         return e;
+    }
+    direct = (unsigned char *)malloc((size_t)got + 2u);
+    expect(direct != NULL, "allocate guarded ZIP destination");
+    if (direct != NULL) {
+        memset(direct, 0x5a, (size_t)got + 2u);
+        direct_len = 99;
+        expect(fs_zip_read_into(logical, direct, got, &direct_len) == 0
+               && direct_len == got && (got == 0 || memcmp(direct, p, (size_t)got) == 0)
+               && direct[got] == 0x5a && direct[got + 1ul] == 0x5a,
+               "caller-buffer ZIP read matches allocating read without touching guards");
+        if (got > 0) {
+            memset(direct, 0x5a, (size_t)got + 2u);
+            direct_len = 99;
+            expect(fs_zip_read_into(logical, direct, got - 1ul, &direct_len) == EFBIG
+                   && direct_len == 0 && direct[0] == 0x5a && direct[got] == 0x5a,
+                   "too-small ZIP destination fails without writes");
+        }
+        free(direct);
     }
     if (got >= (unsigned long)n) {
         free(p);
@@ -635,7 +655,7 @@ test_real_dir_and_rejects(void)
     e = fs_list_dir("C:/NO.ZIP", &ent, 1, &enc);
     expect(e == FS_ERR_NOTZIP, "listing a non-zip does not succeed empty");
     m = fs_model_acquire("C:/NO.ZIP");
-    expect(m != NULL && m->load_err == FS_ERR_NOTZIP && m->n == 0,
+    expect(m != NULL && m->load_err == FS_ERR_NOTZIP && m->listing.n == 0,
            "model records that the file is not a zip");
     fs_model_release(m);
     expect(read_file("C:/NO.ZIP", text, (int)sizeof(text)) == 5
@@ -647,7 +667,7 @@ test_real_dir_and_rejects(void)
                "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 22);
     expect(fs_zip_is_file("C:/EMPTY.ZIP") == 1, "empty archive is a zip file");
     m = fs_model_acquire("C:/EMPTY.ZIP");
-    expect(m != NULL && m->load_err == 0 && m->n == 0, "empty archive is an empty folder");
+    expect(m != NULL && m->load_err == 0 && m->listing.n == 0, "empty archive is an empty folder");
     fs_model_release(m);
     expect(slurp("C:/EMPTY.ZIP", &before, &nbefore) == 0, "read empty archive");
     free(before);
@@ -1017,6 +1037,10 @@ test_implode(const char *repo)
     p = NULL;
     e = fs_zip_read("C:/REDUCE.ZIP/OLD.TXT", &p, &len);
     expect(e == FS_ERR_ZIPMETHOD && p == NULL, "reduce is not out of memory");
+    len = 99;
+    expect(fs_zip_read_into("C:/REDUCE.ZIP/OLD.TXT", got, sizeof(got), &len)
+           == FS_ERR_ZIPMETHOD && len == 0,
+           "caller-buffer read preserves unsupported-method errors");
     expect(strstr(fs_err_text(e), "compression") != NULL, "compression error text");
     free(p);
 
@@ -2509,6 +2533,9 @@ static void
 test_operation_log(void)
 {
     static const char *markers[] = {
+        "folder C:/GROW.ZIP: 260 names, ",
+        "folder release C:/GROW.ZIP: 260 names, ",
+        "folder C:/NO.ZIP: 0 names, 0 bytes, error ",
         "zip extract: error 0 (ok) (",
         "zip extract temporary: error 0 (ok) (",
         "zip copy: ", "zip move: ", "zip delete: ",
@@ -2539,6 +2566,7 @@ test_operation_log(void)
         for (i = 0; i < LOG_MARKER_N; i++) {
             if (strstr(line, markers[i]) != NULL) {
                 if (strncmp(markers[i], "plat_", 5) == 0
+                    || strncmp(markers[i], "folder release ", 15) == 0
                     || strstr(line, " ms)") != NULL) {
                     seen[i] = 1;
                 }
@@ -2549,6 +2577,109 @@ test_operation_log(void)
     for (i = 0; i < LOG_MARKER_N; i++) {
         expect(seen[i], markers[i]);
     }
+}
+
+static void
+check_compact_listing(const char *path)
+{
+    FolderEntry rows[64];
+    FolderListing listing;
+    int i, j, n, err;
+
+    memset(&listing, 0, sizeof(listing));
+    err = fs_list_dir(path, rows, 64, &n);
+    expect(err == 0 && fs_listing_read(&listing, path) == 0 && listing.n == n,
+           "compact ZIP listing has the fixed-span row count");
+    for (i = 0; i < n; i++) {
+        for (j = 0; j < listing.n; j++) {
+            if (strcmp(rows[i].label, listing.ents[j].label) == 0) {
+                break;
+            }
+        }
+        expect(j < listing.n, "compact ZIP listing preserves child names");
+        if (j < listing.n) {
+            expect(rows[i].size == listing.ents[j].size
+                   && rows[i].mtime == listing.ents[j].mtime
+                   && rows[i].attr == listing.ents[j].attr,
+                   "compact ZIP listing preserves dates, directory merges, and sizes");
+        }
+    }
+    fs_listing_clear(&listing);
+}
+
+static void
+test_read_into_errors(void)
+{
+    struct RawEnt row;
+    char host[PLAT_PATH_N];
+    unsigned char buffer[4];
+    unsigned long length;
+    FILE *fp;
+
+    raw_set(&row, "BAD.TXT", "abc");
+    expect(build_zip("C:/READBAD.ZIP", &row, 1) == 0, "create ZIP CRC fixture");
+    expect(host_of("C:/READBAD.ZIP", host, (int)sizeof(host)) == 0, "CRC fixture host");
+    fp = fopen(host, "r+b");
+    expect(fp != NULL, "open CRC fixture");
+    if (fp != NULL) {
+        expect(fseek(fp, 37, SEEK_SET) == 0 && fputc('z', fp) != EOF,
+               "corrupt stored ZIP payload without changing CRC");
+        fclose(fp);
+    }
+    memset(buffer, 0x5a, sizeof(buffer));
+    length = 99;
+    expect(fs_zip_read_into("C:/READBAD.ZIP/BAD.TXT", buffer, 3, &length) != 0
+           && length == 0 && buffer[3] == 0x5a,
+           "caller-buffer read rejects CRC failures and preserves bounds");
+    length = 99;
+    expect(fs_zip_read_into("C:/READBAD.ZIP/MISSING.TXT", buffer, 3, &length) == ENOENT
+           && length == 0, "caller-buffer read preserves missing-entry errors");
+}
+
+static void
+test_compact_semantics(void)
+{
+    struct RawEnt raw[6];
+    char longname[310];
+
+    raw_set(&raw[0], "parent/child.txt", "x");
+    raw_set(&raw[1], "PARENT/", NULL);
+    raw[1].dos_date = (44u << 9) | (3u << 5) | 7u;
+    raw_set(&raw[2], "mixed", "file");
+    raw_set(&raw[3], "MIXED/child.txt", "child");
+    memset(longname, 'x', 300);
+    strcpy(longname + 300, ".txt");
+    raw_set(&raw[4], longname, "long");
+    raw_set(&raw[5], "../unsafe.txt", "skip");
+    expect(build_zip("C:/COMPACT.ZIP", raw, 6) == 0, "create compact semantics archive");
+    check_compact_listing("C:/COMPACT.ZIP");
+    check_compact_listing("C:/COMPACT.ZIP/parent");
+}
+
+static void
+test_model_growth(void)
+{
+    FolderModel *m;
+    char name[32];
+    int i;
+
+    expect(zip_new("C:/GROW.ZIP", NULL) == 0, "create growing ZIP listing");
+    for (i = 0; i < 260; i++) {
+        snprintf(name, sizeof(name), "F%04d.TXT", i);
+        expect(zip_add("C:/GROW.ZIP", NULL, name, "x") == 0,
+               "add growing ZIP listing entry");
+    }
+    m = fs_model_acquire("C:/GROW.ZIP");
+    expect(m != NULL && m->load_err == 0 && m->listing.n == 260 && !m->listing.truncated,
+           "ZIP model grows without truncating rows");
+    if (m != NULL && m->listing.n == 260) {
+        expect(strcmp(m->listing.ents[0].label, "F0000.TXT") == 0
+               && strcmp(m->listing.ents[259].label, "F0259.TXT") == 0,
+               "grown ZIP listing keeps first and last rows");
+    }
+    fs_model_release(m);
+    expect(m != NULL && m->listing.ents == NULL && m->listing.capacity == 0,
+           "ZIP listing releases its entry block");
 }
 
 int
@@ -2577,6 +2708,9 @@ main(void)
     plat_log_open("FINDER.LOG");
     expect(fs_refresh_volumes() >= 1, "volumes");
 
+    test_read_into_errors();
+    test_compact_semantics();
+    test_model_growth();
     test_archive();
     test_zip_dates();
     test_drag_leaves();

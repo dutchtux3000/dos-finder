@@ -16,6 +16,7 @@
 #define ZIPIO_NOTFOUND  9
 #define ZIPIO_METHOD    10
 #define ZIPIO_CANCEL    11
+#define ZIPIO_TOOBIG    12
 
 /* After n bytes land. Non-zero stops an extract and the partial file
  * is removed. A zip entry write finishes that entry, then the call
@@ -66,6 +67,12 @@ int zipio_extract_tick(const char *host, const char *password,
  * Other methods are ZIPIO_METHOD. *out is one malloc block. */
 int zipio_read(const char *host, const char *password, const char *entry,
                void **out, unsigned long *len);
+
+/* Read into caller-owned storage. Capacity excludes any caller's terminator.
+ * Too-small storage returns ZIPIO_TOOBIG without writing; *len is zero on
+ * failure. Decoder workspace (including encrypted-entry buffers) is separate. */
+int zipio_read_into(const char *host, const char *password, const char *entry,
+                    void *buffer, unsigned long capacity, unsigned long *len);
 
 /* Replace or add one entry. A directory name ends in '/'. */
 int zipio_write(const char *host, const char *password, const char *entry,

@@ -7,6 +7,33 @@
 #include <errno.h>
 #include "fs/fs.h"
 #include "platform/plat.h"
+#include "platform/plat_memory.h"
+
+static int fail_block_growth;
+static unsigned long fail_arena_bytes;
+void *__real_plat_block_alloc(unsigned long bytes);
+void *__wrap_plat_block_alloc(unsigned long bytes);
+
+void *
+__wrap_plat_block_alloc(unsigned long bytes)
+{
+    if (fail_arena_bytes > 0 && bytes == fail_arena_bytes) {
+        return NULL;
+    }
+    return __real_plat_block_alloc(bytes);
+}
+
+void *__real_plat_block_realloc(void *p, unsigned long n);
+void *__wrap_plat_block_realloc(void *p, unsigned long n);
+
+void *
+__wrap_plat_block_realloc(void *p, unsigned long n)
+{
+    if (fail_block_growth && p != NULL) {
+        return NULL;
+    }
+    return __real_plat_block_realloc(p, n);
+}
 
 static int g_short_names;
 static int g_component_limit = 255, g_path_limit = 260;
@@ -293,6 +320,19 @@ find_listed(const FolderEntry *ents, int n, const char *name)
     for (i = 0; i < n; i++) {
         if (strcmp(ents[i].label, name) == 0) {
             return &ents[i];
+        }
+    }
+    return NULL;
+}
+
+static const FolderRecord *
+find_record(const FolderListing *listing, const char *name)
+{
+    int i;
+
+    for (i = 0; i < listing->n; i++) {
+        if (strcmp(listing->ents[i].label, name) == 0) {
+            return &listing->ents[i];
         }
     }
     return NULL;
@@ -1140,7 +1180,7 @@ test_cd_audio(void)
            "TOC is logged once per read and position is not");
 
     model = fs_model_acquire("E:/");
-    expect(model != NULL && find_listed(model->ents, model->n, "Track 01") != NULL,
+    expect(model != NULL && find_record(&model->listing, "Track 01") != NULL,
            "folder model lists Track 01");
     expect(plat_cd_play('E', 0, 200000ul) == 0, "play while the folder is open");
     n = 0;
@@ -1149,19 +1189,19 @@ test_cd_audio(void)
            "a new list during playback shows the audio tracks");
     unlink("dosroot/E.CDA");
     expect(model != NULL && fs_model_reload(model) == 0
-           && find_listed(model->ents, model->n, "Track 01") != NULL,
+           && find_record(&model->listing, "Track 01") != NULL,
            "reload during playback keeps the stored tracks");
     n = 7;
     expect(fs_list_dir("E:/", ents, 8, &n) == 0 && n == 0,
            "a new list during playback stays empty when the contents are gone");
     expect(plat_cd_stop('E') == 0 && plat_cd_stop('E') == 0, "stop after the busy list");
     expect(model != NULL && fs_model_reload(model) == 0
-           && find_listed(model->ents, model->n, "Track 01") == NULL,
+           && find_record(&model->listing, "Track 01") == NULL,
            "reload after stop reads the disc again");
     fs_model_release(model);
     expect(plat_cd_play('F', 0, 100000ul) == 0, "play the second audio CD");
     model = fs_model_acquire("F:/");
-    expect(model != NULL && find_listed(model->ents, model->n, "Track 01") != NULL,
+    expect(model != NULL && find_record(&model->listing, "Track 01") != NULL,
            "opening a playing audio CD lists its tracks");
     fs_model_release(model);
     expect(plat_cd_stop('F') == 0 && plat_cd_stop('F') == 0, "stop the second audio CD");
@@ -1517,6 +1557,185 @@ test_search(void)
            "a DOS install path uses that drive root");
 }
 
+struct DynamicSearchTest {
+    FsSearchHit **hits;
+    int *capacity;
+    int last, end_calls, fail_at, cancel_at;
+};
+
+static int
+dynamic_compare(const void *a, const void *b)
+{
+    return strcmp(((const FsSearchHit *)b)->path, ((const FsSearchHit *)a)->path);
+}
+
+static void
+dynamic_discover(void *ctx, const char *title, const char *path,
+                 unsigned long hits, unsigned long seen)
+{
+    struct DynamicSearchTest *test;
+    int i;
+
+    (void)title; (void)path; (void)seen;
+    test = (struct DynamicSearchTest *)ctx;
+    expect((int)hits <= *test->capacity, "live hit pointer grows before publication");
+    for (i = 0; i < (int)hits; i++) {
+        expect((*test->hits)[i].name[0] == 'F'
+               && strstr((*test->hits)[i].path, (*test->hits)[i].name) != NULL,
+               "live hits survive growth and sorting");
+    }
+    if (hits > 1) {
+        qsort(*test->hits, (size_t)hits, sizeof(**test->hits), dynamic_compare);
+    }
+    test->last = (int)hits;
+    if (test->fail_at > 0 && test->last >= test->fail_at) {
+        fail_block_growth = 1;
+    }
+}
+
+static int
+dynamic_cancel(void *ctx)
+{
+    struct DynamicSearchTest *test;
+
+    test = (struct DynamicSearchTest *)ctx;
+    return test->cancel_at > 0 && test->last >= test->cancel_at;
+}
+
+static void
+dynamic_end(void *ctx)
+{
+    ((struct DynamicSearchTest *)ctx)->end_calls++;
+}
+
+static void
+test_dynamic_search(void)
+{
+    struct DynamicSearchTest test;
+    FsSearchHit *hits;
+    FsHooks hooks;
+    char path[FS_PATH_N];
+    int i, n, cap, truncated, err;
+
+    make_dir("C:/DYNSEARCH");
+    for (i = 0; i < 70; i++) {
+        snprintf(path, sizeof(path), "C:/DYNSEARCH/F%04d.TXT", i);
+        write_file(path, "x");
+    }
+    hits = NULL;
+    cap = 0;
+    err = fs_search_dynamic("NO_MATCH", "C:/DYNSEARCH", "", &hits, &cap,
+                            FS_MAX_ENTRIES, &n, &truncated, NULL);
+    expect(err == 0 && n == 0 && hits == NULL && cap == 0,
+           "no matches allocate no result array");
+    memset(&test, 0, sizeof(test));
+    test.hits = &hits;
+    test.capacity = &cap;
+    memset(&hooks, 0, sizeof(hooks));
+    hooks.ctx = &test;
+    hooks.discover = dynamic_discover;
+    hooks.pump = dynamic_cancel;
+    hooks.end = dynamic_end;
+    err = fs_search_dynamic("*.TXT", "C:/DYNSEARCH", "", &hits, &cap,
+                            FS_MAX_ENTRIES, &n, &truncated, &hooks);
+    expect(err == 0 && n == 70 && cap >= n && cap < 140 && !truncated
+           && test.end_calls == 1 && test.last == n,
+           "results grow with matches while callbacks sort the live array");
+    plat_block_free(hits);
+    hits = NULL;
+    cap = 0;
+    test.fail_at = 16;
+    test.last = test.end_calls = 0;
+    plat_log_open("DYNAMIC.LOG");
+    err = fs_search_dynamic("*.TXT", "C:/DYNSEARCH", "", &hits, &cap,
+                            FS_MAX_ENTRIES, &n, &truncated, &hooks);
+    fail_block_growth = 0;
+    plat_log_close();
+    expect(err == ENOMEM && n == 16 && cap == 16 && test.end_calls == 1,
+           "failed result growth preserves partial hits and closes progress");
+    expect(log_has("C:/DYNAMIC.LOG", "16 hits, error "),
+           "failed search growth records partial count and numeric error");
+    plat_block_free(hits);
+    hits = NULL;
+    cap = 0;
+    test.fail_at = 0;
+    test.cancel_at = 17;
+    test.last = test.end_calls = 0;
+    err = fs_search_dynamic("*.TXT", "C:/DYNSEARCH", "", &hits, &cap,
+                            FS_MAX_ENTRIES, &n, &truncated, &hooks);
+    expect(err == FS_ERR_CANCEL && n == 17 && cap == 32 && test.end_calls == 1,
+           "Cancel preserves matches across a result-buffer relocation");
+    test.cancel_at = 0;
+    err = fs_search_dynamic("*.TXT", "C:/DYNSEARCH", "", &hits, &cap,
+                            32, &n, &truncated, NULL);
+    expect(err == FS_ERR_TOOMANY && n == 32 && truncated,
+           "dynamic results retain the caller's hit limit");
+    plat_block_free(hits);
+}
+
+static void
+test_model_storage(void)
+{
+    FolderModel *m, *shared, *pool[8];
+    char host[PLAT_PATH_N], logical[FS_PATH_N];
+    int i;
+
+    plat_host_path("C:/MEMPOOL", host, (int)sizeof(host));
+    expect(mkdir(host, 0755) == 0, "create memory listing directory");
+    m = fs_model_acquire("C:/MEMPOOL");
+    expect(m != NULL && m->listing.n == 0 && m->listing.ents == NULL && m->listing.capacity == 0,
+           "empty listing keeps no entry buffer");
+    fs_model_release(m);
+    for (i = 0; i <= FS_MAX_ENTRIES; i++) {
+        snprintf(logical, sizeof(logical), "C:/MEMPOOL/F%04d.TXT", i);
+        write_file(logical, "x");
+    }
+    fail_block_growth = 1;
+    m = fs_model_acquire("C:/MEMPOOL");
+    expect(m != NULL && m->load_err == ENOMEM && m->listing.n == 0
+           && m->listing.ents == NULL && m->listing.capacity == 0,
+           "growth failure clears partial listing and frees storage");
+    fail_block_growth = 0;
+    fail_arena_bytes = 512;
+    expect(fs_model_reload(m) == ENOMEM && m->listing.n == 0
+           && m->listing.names == NULL && m->listing.ents == NULL,
+           "arena relocation failure clears owned records and name storage");
+    fail_arena_bytes = 0;
+    expect(fs_model_reload(m) == FS_ERR_TOOMANY && m->listing.n == FS_MAX_ENTRIES
+           && m->listing.capacity == FS_MAX_ENTRIES && m->listing.truncated,
+           "reload after failed growth retains the 2048 entry limit");
+    expect(m->listing.names_used == (unsigned long)FS_MAX_ENTRIES * 10ul
+           && m->listing.names_capacity < (unsigned long)FS_MAX_ENTRIES * FS_NAME_N,
+           "full short-name listing stores actual name bytes, not 256-byte slots");
+    expect(sizeof(FolderRecord) < sizeof(FolderEntry), "owned records omit filename arrays");
+    shared = fs_model_acquire("C:/MEMPOOL");
+    expect(shared == m && m->refs == 2, "same listing shares its allocation");
+    fs_model_release(shared);
+    expect(m->refs == 1 && m->listing.ents != NULL, "one remaining reference keeps rows");
+    for (i = 1; i <= FS_MAX_ENTRIES; i++) {
+        snprintf(logical, sizeof(logical), "C:/MEMPOOL/F%04d.TXT", i);
+        plat_host_path(logical, host, (int)sizeof(host));
+        expect(unlink(host) == 0, "remove listing fixture");
+    }
+    expect(fs_model_reload(m) == 0 && m->listing.n == 1 && m->listing.capacity < FS_MAX_ENTRIES
+           && !m->listing.truncated && strcmp(m->listing.ents[0].label, "F0000.TXT") == 0,
+           "refresh shrinks oversized storage and keeps remaining entry");
+    fs_model_release(m);
+    expect(m->listing.ents == NULL && m->listing.capacity == 0 && !m->in_use,
+           "last reference releases all entry storage");
+    for (i = 0; i < 8; i++) {
+        snprintf(logical, sizeof(logical), "C:/MEMPOOL/P%d", i);
+        plat_host_path(logical, host, (int)sizeof(host));
+        expect(mkdir(host, 0755) == 0, "create pool fixture");
+        pool[i] = fs_model_acquire(logical);
+        expect(pool[i] != NULL, "eight listing slots remain available");
+    }
+    expect(fs_model_acquire("C:/MEMPOOL") == NULL, "ninth listing is rejected");
+    for (i = 0; i < 8; i++) {
+        fs_model_release(pool[i]);
+    }
+}
+
 int
 main(void)
 {
@@ -1541,6 +1760,7 @@ main(void)
     expect(plat_init_ex("dosroot") == 0, "plat_init_ex");
     /* Production make seeds this file; the fresh test sandbox must do so too. */
     write_file("C:/WELCOME.TXT", "Welcome\r\n");
+    test_model_storage();
     expect(fs_refresh_volumes() >= 1, "volumes");
     expect(fs_volume_letter('C') != NULL, "volume C");
     {
@@ -1941,7 +2161,7 @@ main(void)
     expect(e == 0 && !fs_exists("C:/NEWFOLDR/A.TXT"), "delete file");
 
     m = fs_model_acquire("C:/");
-    expect(m != NULL && m->n >= 2, "list C:/");
+    expect(m != NULL && m->listing.n >= 2, "list C:/");
     fs_model_release(m);
 
     expect(fs_valid_83("A.TXT") && fs_valid_83("NEWFOLDR")
@@ -2191,6 +2411,7 @@ main(void)
     test_io_notify();
     test_cd_audio();
     test_search();
+    test_dynamic_search();
 
     if (g_fail) {
         fprintf(stderr, "fs_test failed (dir %s)\n", dir);

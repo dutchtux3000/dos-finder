@@ -159,7 +159,7 @@ fmt_size(const FolderItem *e, char *buf, int n)
 static void
 fmt_kind(const FolderItem *e, char *buf)
 {
-    switch (fs_kind(e->file)) {
+    switch (fs_name_kind(e->file->label, e->file->attr)) {
     case 0: strcpy(buf, "Folder"); break;
     case 1: strcpy(buf, "Text"); break;
     case 2: strcpy(buf, "Application"); break;
@@ -1115,7 +1115,7 @@ app_open_folder(const char *logical, int x, int y)
     ui_mark_dirty();
     ui_frame();
     ui_cursor_end_wait();
-    if (m->data->truncated) {
+    if (m->data->listing.truncated) {
         ui_alert(fs_err_text(FS_ERR_TOOMANY));
     }
     return idx;
@@ -1367,7 +1367,7 @@ app_refresh_front(void)
     ui_cursor_end_wait();
     if (err != 0 && err != FS_ERR_TOOMANY) {
         ui_error(fs_err_text(err));
-    } else if (m->data->truncated) {
+    } else if (m->data->listing.truncated) {
         ui_alert(fs_err_text(FS_ERR_TOOMANY));
     }
 }

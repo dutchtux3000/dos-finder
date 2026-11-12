@@ -6,6 +6,20 @@
 #include <unistd.h>
 #include "app/folder_state.h"
 #include "platform/plat.h"
+#include <errno.h>
+
+static unsigned long fail_item_bytes;
+void *__real_plat_block_alloc(unsigned long bytes);
+void *__wrap_plat_block_alloc(unsigned long bytes);
+
+void *
+__wrap_plat_block_alloc(unsigned long bytes)
+{
+    if (fail_item_bytes != 0 && bytes == fail_item_bytes) {
+        return NULL;
+    }
+    return __real_plat_block_alloc(bytes);
+}
 
 static void
 expect(int condition, const char *message)
@@ -20,13 +34,27 @@ static void
 put_ent(FolderItem *e, const char *name, unsigned long size,
         unsigned long mtime, int is_dir)
 {
+    free((void *)e->file->label);
     memset(e->file, 0, sizeof(*e->file));
-    strncpy(e->file->label, name, sizeof(e->file->label) - 1);
+    e->file->label = strdup(name);
+    assert(e->file->label != NULL);
     e->file->size = size;
     e->file->mtime = mtime;
     if (is_dir) {
         e->file->attr = FS_ATTR_DIR;
     }
+}
+
+static void
+clear_fixture(FolderView *v)
+{
+    int i;
+
+    for (i = 0; i < v->data->listing.n; i++) {
+        free((void *)v->data->listing.ents[i].label);
+        v->data->listing.ents[i].label = NULL;
+    }
+    folder_state_clear(v);
 }
 
 static int
@@ -69,8 +97,12 @@ test_click_sel(void)
 {
     static FolderView m;
     static FolderModel data;
+    static FolderRecord entries[4];
 
     memset(&data, 0, sizeof(data));
+    data.listing.ents = entries;
+    data.listing.capacity = 4;
+    data.listing.n = 4;
     folder_state_init(&m, &data);
     m.n = 4;
     m.primary = -1;
@@ -121,6 +153,7 @@ test_click_sel(void)
     folder_state_click_sel(&m, 3, 1, 0);
     expect(sel_mask(&m) == 0xe && m.anchor == 1 && m.primary == 3,
            "shift-click after a toggle ranges from that file");
+    clear_fixture(&m);
 }
 
 static void
@@ -128,8 +161,12 @@ test_sort_folders_first(void)
 {
     static FolderView m;
     static FolderModel data;
+    static FolderRecord entries[4];
 
     memset(&data, 0, sizeof(data));
+    data.listing.ents = entries;
+    data.listing.capacity = 4;
+    data.listing.n = 4;
     folder_state_init(&m, &data);
     m.n = 4;
     put_ent(&m.ents[0], "B.TXT", 10, 100, 0);
@@ -184,6 +221,7 @@ test_sort_folders_first(void)
     folder_state_sort(&m);
     expect(order_is(&m, "ZDIR", "MDIR", "A.EXE", "B.TXT"),
            "date descending keeps folders first");
+    clear_fixture(&m);
 }
 
 static void
@@ -191,10 +229,14 @@ test_choose_column(void)
 {
     static FolderView m;
     static FolderModel data;
+    static FolderRecord entries[4];
 
     folder_state_choose_column(NULL, 0, 0);
 
     memset(&data, 0, sizeof(data));
+    data.listing.ents = entries;
+    data.listing.capacity = 4;
+    data.listing.n = 4;
     folder_state_init(&m, &data);
     m.n = 4;
     put_ent(&m.ents[0], "B.TXT", 10, 100, 0);
@@ -245,6 +287,7 @@ test_choose_column(void)
     expect(m.view == 1 && m.sort == 0 && m.sort_dir == 0
            && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
            "a different column in the list starts ascending");
+    clear_fixture(&m);
 }
 
 /* Two views share file records, but never selection, layout, or order. */
@@ -252,19 +295,22 @@ static void
 test_independent_views(void)
 {
     static FolderModel data;
+    static FolderRecord entries[4];
     static FolderView a, b;
-    FolderEntry before[4];
+    FolderRecord before[4];
     int i;
 
     memset(&data, 0, sizeof(data));
-    data.n = 4;
+    data.listing.ents = entries;
+    data.listing.capacity = 4;
+    data.listing.n = 4;
     folder_state_init(&a, &data);
     folder_state_init(&b, &data);
     put_ent(&a.ents[0], "B.TXT", 10, 100, 0);
     put_ent(&a.ents[1], "ZDIR", 50, 300, 1);
     put_ent(&a.ents[2], "A.EXE", 5, 200, 0);
     put_ent(&a.ents[3], "MDIR", 1, 50, 1);
-    memcpy(before, data.ents, sizeof(before));
+    memcpy(before, data.listing.ents, sizeof(before));
     folder_state_click_sel(&a, 0, 0, 0);
     folder_state_click_sel(&b, 2, 0, 0);
     folder_state_layout_xy(&a, 16, 80, 60, 176);
@@ -279,28 +325,34 @@ test_independent_views(void)
     expect(order_is(&b, "B.TXT", "ZDIR", "A.EXE", "MDIR")
            && sel_mask(&b) == 4 && b.primary == 2 && b.anchor == 2,
            "sorting another view preserves order, selection, and anchor");
-    expect(folder_state_primary(&a)->file == &data.ents[0]
+    expect(folder_state_primary(&a)->file == &data.listing.ents[0]
            && folder_state_sel_count(&a) == 1,
            "selection follows its file through sorting");
     for (i = 0; i < 4; i++) {
-        expect(a.ents[i].file >= data.ents && a.ents[i].file < data.ents + data.n,
+        expect(a.ents[i].file >= data.listing.ents && a.ents[i].file < data.listing.ents + data.listing.n,
                "view items refer to shared filesystem records");
     }
-    expect(memcmp(before, data.ents, sizeof(before)) == 0,
+    expect(memcmp(before, data.listing.ents, sizeof(before)) == 0,
            "view actions never mutate filesystem records");
     folder_state_clear_sel(&a);
     expect(sel_mask(&b) == 4, "clearing one view leaves the other selected");
+    folder_state_clear(&b);
+    clear_fixture(&a);
 }
 
 static void
 test_long_focus(void)
 {
     static FolderModel data;
+    static FolderRecord entries[4];
     static FolderView v;
     char name[FS_NAME_N];
 
     memset(&data, 0, sizeof(data));
-    data.n = 2;
+    data.listing.ents = entries;
+    data.listing.capacity = 4;
+    data.listing.n = 4;
+    data.listing.n = 2;
     folder_state_init(&v, &data);
     memset(name, 'a', 250);
     strcpy(name + 250, "1.txt");
@@ -313,6 +365,7 @@ test_long_focus(void)
     expect(v.primary == 0 && v.anchor == 0 && v.ents[0].selected
            && strcmp(v.ents[0].file->label, name) == 0,
            "sort preserves focus for names differing beyond 250 bytes");
+    clear_fixture(&v);
 }
 
 static void
@@ -344,16 +397,20 @@ test_live_listing(void)
     snprintf(host, sizeof(host), "%s/C/SYSTOOLS", root);
     assert(rmdir(host) == 0);
     assert(fs_refresh_volumes() > 0);
+    fail_item_bytes = 2ul * sizeof(FolderItem);
+    assert(folder_state_acquire("C:/") == NULL);
+    fail_item_bytes = 0;
     a = folder_state_acquire("C:/");
     b = folder_state_acquire("C:/");
     assert(a != NULL && b != NULL && a != b && a->data == b->data);
     data = a->data;
-    assert(data->refs == 2 && data->n == 2);
+    assert(data->refs == 2 && data->listing.n == 2);
+    assert(a->capacity == 2 && b->capacity == 2);
     folder_state_click_sel(a, 0, 0, 0);
     folder_state_choose_column(a, 0, 1);
     assert(strcmp(a->ents[0].file->label, "B.TXT") == 0);
     assert(strcmp(b->ents[0].file->label, "A.TXT") == 0);
-    assert(strcmp(data->ents[0].label, "A.TXT") == 0);
+    assert(strcmp(data->listing.ents[0].label, "A.TXT") == 0);
     folder_state_release(b);
     assert(data->refs == 1 && data->in_use);
     write_fixture(root, "C.TXT");
@@ -361,7 +418,14 @@ test_live_listing(void)
     assert(a->sort_dir == 1 && a->view == 1 && a->primary == -1
            && a->anchor == -1 && folder_state_sel_count(a) == 0);
     assert(strcmp(a->ents[0].file->label, "C.TXT") == 0
-           && strcmp(data->ents[0].label, "A.TXT") == 0);
+           && strcmp(data->listing.ents[0].label, "A.TXT") == 0);
+    assert(a->capacity == 3);
+    fail_item_bytes = 3ul * sizeof(FolderItem);
+    assert(folder_state_reload(a) == ENOMEM);
+    assert(a->n == 0 && a->ents == NULL && a->capacity == 0
+           && data->listing.n == 3);
+    fail_item_bytes = 0;
+    assert(folder_state_reload(a) == 0 && a->n == 3 && a->capacity == 3);
     /* A filesystem-only consumer still sees canonical name order. */
     b = folder_state_acquire("C:/");
     assert(b != NULL && b->n == 3 && b->view == 0 && b->sort_dir == 0);

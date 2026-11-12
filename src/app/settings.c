@@ -161,6 +161,22 @@ typedef struct {
     int sound_y;
 } SetLay;
 
+static int find_settings(void);
+
+/* Local controls never damage the desktop or unrelated document windows. */
+static void
+invalidate_settings(UiWindow *w)
+{
+    int idx;
+
+    if (w == NULL) {
+        idx = find_settings();
+        if (idx < 0) return;
+        w = &ui_get()->windows[idx];
+    }
+    ui_invalidate_window(w);
+}
+
 static void close_settings(UiWindow *w);
 static int commit_draft(void);
 static void pop_close(UiWindow *w);
@@ -407,7 +423,7 @@ page_scroll_to(UiWindow *w, int value)
     next = plat_clamp_int(value, 0, PAGE_COUNT * SET_PAGE_ROW - (L.icon_h - 2));
     if (next != g_page_scroll) {
         g_page_scroll = next;
-        ui_mark_dirty();
+        invalidate_settings(w);
     }
 }
 
@@ -442,7 +458,7 @@ scroll_to(UiWindow *w, int value)
     maxs = page_height() - L.vh;
     if (maxs < 0) maxs = 0;
     g_scroll[g_page] = plat_clamp_int(value, 0, maxs);
-    if (old != g_scroll[g_page]) ui_mark_dirty();
+    if (old != g_scroll[g_page]) invalidate_settings(w);
 }
 
 static void
@@ -543,7 +559,7 @@ scroll_press(UiWindow *w, int mx, int my)
     ui = ui_get();
     ui->tracking = UI_TRACK_BTN;
     ui->track_win = win_index(w);
-    ui_mark_dirty();
+    invalidate_settings(w);
     return 1;
 }
 
@@ -561,7 +577,7 @@ scroll_move(UiWindow *w, int mx, int my)
         pos = plat_clamp_int(my - g_scroll_grab - L.vy - UI_ARROW, 0, range);
         if (range > 0) {
             value = (int)((long)pos * (total - L.vh) / range);
-            if (g_scroll_pending != value) ui_mark_dirty();
+            if (g_scroll_pending != value) invalidate_settings(w);
             g_scroll_pending = value;
             if (ui_live_scroll()) scroll_active_to(w, value);
         }
@@ -569,7 +585,7 @@ scroll_move(UiWindow *w, int mx, int my)
         over = ui_in_rect(mx, my, L.bar_x,
                             g_scroll_part == 1 ? L.vy : L.vy + L.vh - UI_ARROW,
                             UI_SCROLL_W, UI_ARROW);
-        if (over != g_over) ui_mark_dirty();
+        if (over != g_over) invalidate_settings(w);
         g_over = over;
     }
 }
@@ -900,7 +916,7 @@ key_slider(int hit, int index)
     }
     *value = steps[index];
     ui_keyboard_activity();
-    ui_mark_dirty();
+    invalidate_settings(NULL);
 }
 
 static void
@@ -1320,7 +1336,9 @@ clock_from_saved(void)
     prefs_get(&live);
     ui_datetime_set(live.hour12, live.dateformat);
     ui_clock_set_seconds(live.seconds);
-    ui_mark_dirty();
+    /* A cancelled date/time preview also changes timestamps in other windows. */
+    if (g_draft.hour12 != live.hour12 || g_draft.dateformat != live.dateformat
+        || g_draft.seconds != live.seconds) ui_mark_dirty();
 }
 
 static void
@@ -1414,7 +1432,7 @@ defaults_for_page(void)
         g_draft.keyrate = defaults.keyrate;
         g_draft.blink = defaults.blink;
     }
-    ui_mark_dirty();
+    invalidate_settings(NULL);
 }
 
 static void
@@ -1475,11 +1493,14 @@ static int
 commit_draft(void)
 {
     FinderPrefs cur, next;
-    int want, ok, bpp;
+    int want, ok, bpp, appearance_changed;
 
     prefs_get(&cur);
     next = g_draft;
     prefs_sanitize(&next);
+    appearance_changed = cur.color != next.color || cur.pattern != next.pattern
+        || cur.hour12 != next.hour12 || cur.dateformat != next.dateformat
+        || cur.seconds != next.seconds;
     cur.mouse = next.mouse;
     cur.dblclick_ms = next.dblclick_ms;
     cur.wheel = next.wheel;
@@ -1553,7 +1574,8 @@ commit_draft(void)
     g_remember = session_enabled();
     prefs_get(&g_draft);
     minutes_set(g_draft.savermin, 0);
-    ui_mark_dirty();
+    if (want || appearance_changed) ui_mark_dirty();
+    else invalidate_settings(NULL);
     return ok == 1;
 }
 
@@ -1567,7 +1589,7 @@ pop_close(UiWindow *w)
     if (w != NULL) {
         w->pop_open = 0;
     }
-    ui_mark_dirty();
+    invalidate_settings(w);
 }
 
 static int g_blink_row;
@@ -1581,7 +1603,7 @@ pop_blink_paint(int inverted, void *ctx)
     (void)ctx;
     g_pop_hilite = inverted ? g_blink_row : -1;
     if (g_blink_win == NULL) {
-        ui_mark_dirty();
+        invalidate_settings(NULL);
         return;
     }
     pop_rect(g_blink_win, &x, &y, &pw, &ph);
@@ -1662,7 +1684,7 @@ open_pop(UiWindow *w, int which)
     ui = ui_get();
     ui->tracking = UI_TRACK_BTN;
     ui->track_win = win_index(w);
-    ui_mark_dirty();
+    invalidate_settings(w);
 }
 
 static int
@@ -1698,7 +1720,7 @@ pop_key(UiWindow *w, long k)
         }
         if (next != g_pop_hilite) {
             g_pop_hilite = next;
-            ui_mark_dirty();
+            invalidate_settings(w);
         }
         return 1;
     }
@@ -1734,7 +1756,7 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
         g_focus = HIT_PAGES;
         g_hit = HIT_NONE;
         keyboard_preview(w);
-        ui_mark_dirty();
+        invalidate_settings(w);
         return;
     }
     if (g_pop != POP_NONE) {
@@ -1747,7 +1769,7 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
             ui = ui_get();
             ui->tracking = UI_TRACK_BTN;
             ui->track_win = win_index(w);
-            ui_mark_dirty();
+            invalidate_settings(w);
             return;
         }
         pop_close(w);
@@ -1837,7 +1859,7 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
     } else if (hit == HIT_SAMPLE) {
         sample_click(mx, my, t);
     }
-    ui_mark_dirty();
+    invalidate_settings(w);
 }
 
 static void
@@ -1856,7 +1878,7 @@ on_move(UiWindow *w, int mx, int my)
         }
         if (row != g_pop_hilite) {
             g_pop_hilite = row;
-            ui_mark_dirty();
+            invalidate_settings(w);
         }
         return;
     }
@@ -1870,13 +1892,13 @@ on_move(UiWindow *w, int mx, int my)
         set_lay(w, &L);
         ui_field_drag(g_minutes_text, &g_minutes_field, mx,
                       ui_field_text_x(L.minutes_x + 20));
-        ui_mark_dirty();
+        invalidate_settings(w);
         return;
     }
     if (g_hit == HIT_KEYTEST) {
         set_lay(w, &L);
         ui_field_drag(g_keytext, &g_keyfield, mx, ui_field_text_x(L.gx + SET_IN));
-        ui_mark_dirty();
+        invalidate_settings(w);
         return;
     }
     if (g_hit == HIT_SPEED || g_hit == HIT_DBL) {
@@ -1887,14 +1909,14 @@ on_move(UiWindow *w, int mx, int my)
         } else {
             g_draft.dblclick_ms = dbl_ms(v);
         }
-        ui_mark_dirty();
+        invalidate_settings(w);
         return;
     }
     if (g_hit == HIT_DEFAULTS || g_hit == HIT_CANCEL
         || g_hit == HIT_APPLY || g_hit == HIT_OK) {
         hit = hit_test(w, mx, my, &idx);
         g_over = (hit == g_hit);
-        ui_mark_dirty();
+        invalidate_settings(w);
     }
 }
 
@@ -1908,7 +1930,7 @@ on_release(UiWindow *w, int mx, int my)
         if (g_scroll_part == 3) scroll_active_to(w, g_scroll_pending);
         g_hit = HIT_NONE;
         g_scroll_part = g_over = 0;
-        ui_mark_dirty();
+        invalidate_settings(w);
         return;
     }
     if (g_pop != POP_NONE && g_pop_arm) {
@@ -1930,7 +1952,7 @@ on_release(UiWindow *w, int mx, int my)
         }
         g_hit = HIT_NONE;
         g_over = 0;
-        ui_mark_dirty();
+        invalidate_settings(w);
         return;
     }
 
@@ -1938,7 +1960,7 @@ on_release(UiWindow *w, int mx, int my)
     g_hit = HIT_NONE;
     g_over = 0;
     hit = hit_test(w, mx, my, &idx);
-    ui_mark_dirty();
+    invalidate_settings(w);
     if (hit != which) {
         return;
     }
@@ -1986,7 +2008,7 @@ focus_move(int dir)
     g_focus = chain[(i + dir + n) % n];
     if (g_focus == HIT_SAVERMIN) minutes_set(g_draft.savermin, 1);
     ui_keyboard_activity();
-    ui_mark_dirty();
+    invalidate_settings(NULL);
 }
 
 static void
@@ -2003,7 +2025,7 @@ set_slider(int hit, int value)
     } else {
         g_draft.dblclick_ms = dbl_ms(value);
     }
-    ui_mark_dirty();
+    invalidate_settings(NULL);
 }
 
 static void
@@ -2030,7 +2052,7 @@ nudge_swatch(int hit, int dir)
     } else {
         g_draft.pattern = v;
     }
-    ui_mark_dirty();
+    invalidate_settings(NULL);
 }
 
 static void
@@ -2041,7 +2063,7 @@ set_swatch_end(int hit, int last)
     } else {
         g_draft.pattern = last ? UI_DESK_PATTERNS - 1 : 0;
     }
-    ui_mark_dirty();
+    invalidate_settings(NULL);
 }
 
 static void
@@ -2079,38 +2101,38 @@ focus_activate(UiWindow *w)
     }
     if (g_focus == HIT_SAVER) {
         g_draft.saver = !g_draft.saver;
-        ui_mark_dirty();
+        invalidate_settings(w);
         return;
     }
     if (g_focus == HIT_SECONDS) {
         g_draft.seconds = g_draft.seconds ? 0 : 1;
         clock_from_draft();
-        ui_mark_dirty();
+        invalidate_settings(w);
         return;
     }
     if (g_focus == HIT_DRAG) {
         g_draft.livedrag = g_draft.livedrag ? 0 : 1;
         drag_from_draft();
-        ui_mark_dirty();
+        invalidate_settings(w);
         return;
     }
     if (g_focus == HIT_SCROLL) {
         g_draft.livescroll = g_draft.livescroll ? 0 : 1;
         scroll_from_draft();
-        ui_mark_dirty();
+        invalidate_settings(w);
     }
     if (g_focus == HIT_WHEEL) {
         g_draft.wheel = g_draft.wheel ? 0 : 1;
         wheel_from_draft();
-        ui_mark_dirty();
+        invalidate_settings(w);
     }
     if (g_focus == HIT_REMEMBER) {
         g_remember = !g_remember;
-        ui_mark_dirty();
+        invalidate_settings(w);
     }
     if (g_focus == HIT_SOUND) {
         g_draft.soundbg = g_draft.soundbg ? 0 : 1;
-        ui_mark_dirty();
+        invalidate_settings(w);
     }
 }
 
@@ -2162,14 +2184,14 @@ settings_capture_key(UiWindow *w, GrEvent *ev)
                 g_draft.savermin = plat_clamp_int(value, 1, 60);
             }
         }
-        ui_mark_dirty();
+        invalidate_settings(w);
         return 1;
     }
     if (g_page != PAGE_KEYBOARD || g_focus != HIT_KEYTEST) return 0;
     extend = (ev->kbstat & GRKBS_SHIFT) != 0;
     k = ui_field_map_nav(k, &extend);
     ui_field_key(g_keytext, &g_keyfield, k, extend);
-    ui_mark_dirty();
+    invalidate_settings(w);
     return 1;
 }
 
@@ -2205,7 +2227,7 @@ settings_key(UiWindow *w, GrEvent *ev)
     if (g_focus == HIT_PAGES && (k == GrKey_Up || k == GrKey_Down)) {
         g_page = (g_page + (k == GrKey_Up ? PAGE_COUNT - 1 : 1)) % PAGE_COUNT;
         page_reveal(w);
-        ui_mark_dirty();
+        invalidate_settings(w);
         return;
     }
     if ((g_focus >= HIT_DELAY && g_focus <= HIT_BLINK) || g_focus == HIT_MENUBLINK) {
@@ -2414,5 +2436,5 @@ app_settings(void)
     w->close_query = settings_close;
     w->pop_open = 0;
     w->pop_dismiss = settings_pop_dismiss;
-    ui_mark_dirty();
+    invalidate_settings(w);
 }

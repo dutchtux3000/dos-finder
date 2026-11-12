@@ -3,11 +3,26 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#undef GrScreenX
+#undef GrScreenY
+#define GrScreenX() 640
+#define GrScreenY() 480
 #include "../src/fileui/picker.c"
 
 static UiState state;
 static int opaque_model;
 static char logical[FS_PATH_N];
+static UiDamage requested[8];
+static int requested_n;
+
+void ui_invalidate(int x, int y, int w, int h)
+{
+    assert(requested_n < 8);
+    requested[requested_n].x = x; requested[requested_n].y = y;
+    requested[requested_n].w = w; requested[requested_n++].h = h;
+}
+int ui_text_width(const char *s) { return (int)strlen(s) * 8; }
+
 
 UiState *ui_get(void) { return &state; }
 
@@ -61,6 +76,16 @@ main(void)
         assert(slots[n - 2] == PICK_ACTION);
         assert(slots[n - 1] == PICK_CANCEL);
     }
+    /* Local updates and closing must restore an ancestor list that hangs
+     * beyond the picker, without invalidating the underlying screen. */
+    g_picker.save_mode = 1;
+    g_pop_open = 1; g_pop_n = POP_MAX;
+    requested_n = 0;
+    pop_close();
+    assert(!g_pop_open && requested_n == 2);
+    assert(requested[0].w == UI_PICKER_W + UI_SHADOW);
+    assert(requested[0].h == UI_PICKER_H + 40 + UI_SHADOW);
+    assert(requested[1].h == POP_MAX * POP_ROW_H + 2 + UI_SHADOW);
     puts("Picker location: opaque folder state, archive paths, missing location, desktop focus, and picker focus order passed");
     return 0;
 }

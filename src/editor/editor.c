@@ -9,6 +9,7 @@
 #include "picture/picture.h"
 #include "sound/sound.h"
 #include "platform/plat.h"
+#include "platform/plat_memory.h"
 #include "platform/plat_clip.h"
 #include "fs/fs.h"
 #include "app/app.h"
@@ -115,8 +116,8 @@ free_doc(EditorDoc *d)
     if (d == NULL) {
         return;
     }
-    free(d->text.buf);
-    free(d->text.lines);
+    editor_buffer_resize(&d->text, d->text.buf, 0);
+    editor_buffer_resize(&d->text, d->text.lines, 0);
     free(d);
 }
 
@@ -177,8 +178,9 @@ new_doc(void)
     if (cap < 4096u) {
         cap = 4096u;
     }
+    d->text.resize = plat_block_realloc;
     d->text.max_cap = cap;
-    d->text.buf = (char *)malloc(4097u);
+    d->text.buf = (char *)editor_buffer_resize(&d->text, NULL, 4097u);
     if (d->text.buf == NULL) {
         free(d);
         return NULL;

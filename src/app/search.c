@@ -11,6 +11,7 @@
 #include "app/app.h"
 #include "cd/cdplay.h"
 #include "platform/plat.h"
+#include "platform/plat_memory.h"
 #include "sound/sound.h"
 
 #define SRCH_W 600
@@ -72,6 +73,7 @@ static const int g_tab_order[FOCUS_N] = {
 static char g_text[3][UI_FIELD_N];
 static UiTextField g_field[3];
 static FsSearchHit *g_hits;
+static int g_hit_capacity;
 static int g_nhits;
 /* The Search window while a walk is publishing hits into the list. */
 static UiWindow *g_live;
@@ -752,40 +754,30 @@ column_at(const struct SearchGeom *g, int mx)
 }
 
 static void
-install_hits(FsSearchHit *hits, int n)
+install_hits(int n)
 {
-    FsSearchHit *shrunk;
-
     g_click_row = -1;
-    if (n < 0) {
-        n = 0;
-    }
-    if (n > FS_MAX_ENTRIES) {
-        n = FS_MAX_ENTRIES;
-    }
-    /* The walk already published into this buffer. Drop the alias
-     * before realloc so a moved block is not freed twice. */
-    if (hits == g_hits) {
-        g_hits = NULL;
-    }
     if (n <= 0) {
-        free(hits);
-        free(g_hits);
+        plat_block_free(g_hits);
         g_hits = NULL;
+        g_hit_capacity = 0;
         g_nhits = 0;
         g_sel = -1;
         g_top = 0;
         app_sync_menus();
         return;
     }
-    if (n < FS_MAX_ENTRIES) {
-        shrunk = (FsSearchHit *)realloc(hits, (size_t)n * sizeof(*hits));
-        if (shrunk != NULL) {
-            hits = shrunk;
+    if (n < g_hit_capacity) {
+        FsSearchHit *compact;
+
+        compact = (FsSearchHit *)plat_block_alloc((unsigned long)n * sizeof(*compact));
+        if (compact != NULL) {
+            memcpy(compact, g_hits, (size_t)n * sizeof(*compact));
+            plat_block_free(g_hits);
+            g_hits = compact;
+            g_hit_capacity = n;
         }
     }
-    free(g_hits);
-    g_hits = hits;
     g_nhits = n;
     g_sel = -1;
     sort_hits();
@@ -797,7 +789,6 @@ install_hits(FsSearchHit *hits, int n)
 static void
 run_search(UiWindow *w)
 {
-    FsSearchHit *hits;
     FsHooks hk;
     char location[FS_PATH_N];
     int n, trunc, err;
@@ -810,13 +801,9 @@ run_search(UiWindow *w)
     if (app_zip_prepare(location) != 0) {
         return;
     }
-    hits = (FsSearchHit *)malloc((size_t)FS_MAX_ENTRIES * sizeof(*hits));
-    if (hits == NULL) {
-        ui_error(fs_err_text(ENOMEM));
-        return;
-    }
-    free(g_hits);
-    g_hits = hits;
+    plat_block_free(g_hits);
+    g_hits = NULL;
+    g_hit_capacity = 0;
     g_nhits = 0;
     g_sel = -1;
     g_top = 0;
@@ -833,12 +820,12 @@ run_search(UiWindow *w)
     ui_cursor_begin_wait();
     ui_frame();
     hold_sound();
-    err = fs_search(g_text[FOCUS_NAME], location, g_text[FOCUS_TEXT],
-                   hits, FS_MAX_ENTRIES, &n, &trunc, &hk);
+    err = fs_search_dynamic(g_text[FOCUS_NAME], location, g_text[FOCUS_TEXT],
+                           &g_hits, &g_hit_capacity, FS_MAX_ENTRIES, &n, &trunc, &hk);
     release_sound();
     ui_cursor_end_wait();
     g_live = NULL;
-    install_hits(hits, n);
+    install_hits(n);
     ui_invalidate_window(w);
     if (err == FS_ERR_CANCEL) {
         return;
@@ -1313,8 +1300,9 @@ static int
 search_close(UiWindow *w)
 {
     (void)w;
-    free(g_hits);
+    plat_block_free(g_hits);
     g_hits = NULL;
+    g_hit_capacity = 0;
     g_nhits = 0;
     g_sel = -1;
     g_top = 0;
@@ -1495,8 +1483,9 @@ app_search(void)
     if (i < 0) {
         return;
     }
-    free(g_hits);
+    plat_block_free(g_hits);
     g_hits = NULL;
+    g_hit_capacity = 0;
     g_nhits = 0;
     g_sel = -1;
     g_top = 0;

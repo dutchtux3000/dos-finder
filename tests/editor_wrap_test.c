@@ -251,9 +251,58 @@ test_mutations(void)
     free_doc(d);
 }
 
+static int resize_calls, fail_resize, live_blocks;
+
+static void *
+custom_resize(void *p, unsigned long n)
+{
+    resize_calls++;
+    if (n == 0) {
+        if (p != NULL) {
+            live_blocks--;
+        }
+        free(p);
+        return NULL;
+    }
+    if (fail_resize) {
+        return NULL;
+    }
+    if (p == NULL) {
+        live_blocks++;
+    }
+    return realloc(p, (size_t)n);
+}
+
+static void
+test_allocator(void)
+{
+    EditorBuffer b;
+    char *original;
+    int calls;
+
+    memset(&b, 0, sizeof(b));
+    b.resize = custom_resize;
+    b.max_cap = ED_MAX_BYTES;
+    expect_int("custom insert", editor_buffer_insert(&b, "test", 4), 1);
+    expect_int("text and rows use allocator", live_blocks, 2);
+    original = b.buf;
+    calls = resize_calls;
+    fail_resize = 1;
+    expect_int("custom failed growth", editor_buffer_grow(&b, 40000), 0);
+    expect_int("failed growth preserves pointer", b.buf == original, 1);
+    expect_int("failed growth preserves text", strcmp(b.buf, "test"), 0);
+    fail_resize = 0;
+    expect_int("custom successful growth", editor_buffer_grow(&b, 40000), 1);
+    expect_int("custom growth dispatch", resize_calls - calls, 2);
+    editor_buffer_resize(&b, b.buf, 0);
+    editor_buffer_resize(&b, b.lines, 0);
+    expect_int("custom releases both blocks", live_blocks, 0);
+}
+
 int
 main(void)
 {
+    test_allocator();
     test_rows();
     test_words();
     test_insert_and_index();

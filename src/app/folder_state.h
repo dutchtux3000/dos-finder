@@ -6,7 +6,7 @@
 /* One view's order and presentation. File records stay in the filesystem
  * listing; sorting swaps these references, never the shared records. */
 typedef struct {
-    FolderEntry *file;
+    FolderRecord *file;
     int selected;
     int x, y;
 } FolderItem;
@@ -16,7 +16,8 @@ typedef struct {
     char *path; /* Alias of data->path, including after a folder rename. */
     char title[FS_PATH_N];
     int n;
-    FolderItem ents[FS_MAX_ENTRIES];
+    FolderItem *ents;
+    int capacity;
     int view; /* 0 icon, 1 list */
     int sort; /* 0 name, 1 size, 2 kind, 3 date */
     int sort_dir;
@@ -24,9 +25,11 @@ typedef struct {
 } FolderView;
 
 /* Bind caller-owned state to a listing; does not acquire a reference.
+ * Returns 0 or ENOMEM. Clear caller-owned state with folder_state_clear.
  * File references remain valid until that listing is reloaded/released.
  * Finder opens at most one window for a given listing path. */
-void folder_state_init(FolderView *v, FolderModel *data);
+int folder_state_init(FolderView *v, FolderModel *data);
+void folder_state_clear(FolderView *v);
 FolderView *folder_state_acquire(const char *logical);
 void folder_state_release(FolderView *v);
 /* Reload clears selection; callers retaining it must snapshot names first. */

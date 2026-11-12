@@ -342,25 +342,28 @@ fs_is_zip_name(const char *name)
 int
 fs_kind(const FolderEntry *e)
 {
-    if (e == NULL) {
-        return 3;
-    }
-    if (e->attr & FS_ATTR_DIR) {
+    return e != NULL ? fs_name_kind(e->label, e->attr) : 3;
+}
+
+int
+fs_name_kind(const char *name, unsigned attr)
+{
+    if (attr & FS_ATTR_DIR) {
         return 0;
     }
-    if (e->attr & FS_ATTR_TRACK) {
+    if (attr & FS_ATTR_TRACK) {
         return 5;
     }
-    if (fs_is_app_name(e->label)) {
+    if (fs_is_app_name(name)) {
         return 2;
     }
-    if (fs_is_text_name(e->label)) {
+    if (fs_is_text_name(name)) {
         return 1;
     }
-    if (fs_is_image_name(e->label)) {
+    if (fs_is_image_name(name)) {
         return 4;
     }
-    if (fs_is_sound_name(e->label)) {
+    if (fs_is_sound_name(name)) {
         return 5;
     }
     return 3;

@@ -3,6 +3,7 @@
 #include <string.h>
 #include "fs/fs.h"
 #include "platform/plat.h"
+#include "platform/plat_memory.h"
 
 static FILE *report;
 static int failed;
@@ -187,6 +188,92 @@ test_long_drop(void)
     check(!fs_exists("C:/DROPLFN/Unselected.txt"), "drop leaves unselected archive files alone");
 }
 
+static void
+test_listing_release(void)
+{
+    static const char *paths[] = { "C:/MEMDIR", "C:/MEMLIST.ZIP", "C:/MEMLONG.ZIP" };
+    unsigned long long before, during;
+    FolderModel *m;
+    FsSearchHit *hits;
+    char first[180], last[180];
+    int i, n, capacity, truncated, err;
+
+    for (i = 0; i < 3; i++) {
+        before = plat_block_direct_bytes();
+        m = fs_model_acquire(paths[i]);
+        check(m != NULL && m->load_err == 0 && m->listing.n == 260,
+              "native folder/ZIP listing grows past initial capacity");
+        during = plat_block_direct_bytes();
+        if (i == 2) {
+            check(during > before, "large name arena uses independent DPMI storage");
+        } else if (m != NULL) {
+            check(m->listing.names_used == 2600ul
+                  && m->listing.names_capacity <= 4096ul,
+                  "short names occupy actual-length arena storage");
+        }
+        if (m != NULL && m->listing.n == 260) {
+            first[0] = last[0] = '\0';
+            if (i == 2) {
+                memset(first, 'x', 160);
+                memset(last, 'x', 160);
+            }
+            strcpy(first + (i == 2 ? 160 : 0), "F0000.TXT");
+            strcpy(last + (i == 2 ? 160 : 0), "F0259.TXT");
+            check(plat_pathcasecmp(m->listing.ents[0].label, first) == 0
+                  && plat_pathcasecmp(m->listing.ents[259].label, last) == 0,
+                  "native grown listing retains first and last names");
+        }
+        fs_model_release(m);
+        check(plat_block_direct_bytes() == before,
+              "closing native listing returns every independent page");
+    }
+    before = plat_block_direct_bytes();
+    hits = NULL;
+    capacity = 0;
+    err = fs_search_dynamic("F*.TXT", "C:/MEMDIR", "", &hits, &capacity,
+                            FS_MAX_ENTRIES, &n, &truncated, NULL);
+    check(err == 0 && n == 260 && capacity >= n && capacity < 1024,
+          "native search grows results with actual hit count");
+    check(plat_block_direct_bytes() > before,
+          "large native search results use independent DPMI storage");
+    plat_block_free(hits);
+    check(plat_block_direct_bytes() == before,
+          "native search results return every independent page");
+}
+
+static void
+test_read_into(void)
+{
+    unsigned char *buffer;
+    unsigned long length;
+    unsigned long long before;
+    int err;
+
+    before = plat_block_direct_bytes();
+    buffer = (unsigned char *)plat_block_alloc(131073ul);
+    check(buffer != NULL, "allocate caller-owned ZIP text buffer");
+    if (buffer == NULL) {
+        return;
+    }
+    buffer[131072ul] = 0x5a;
+    err = fs_zip_read_into("C:/READIN.ZIP/BIG.TXT", buffer, 131072ul, &length);
+    check(err == 0 && length == 131072ul && buffer[0] == 'x'
+          && buffer[131071ul] == 'x' && buffer[131072ul] == 0x5a,
+          "native ZIP read fills caller's DPMI buffer without touching terminator");
+    buffer[0] = 0x5a;
+    length = 99;
+    err = fs_zip_read_into("C:/READIN.ZIP/BIG.TXT", buffer, 131071ul, &length);
+    check(err == EFBIG && length == 0 && buffer[0] == 0x5a
+          && buffer[131072ul] == 0x5a,
+          "undersized native ZIP destination leaves guard bytes intact");
+    err = fs_zip_read_into("C:/READIN.ZIP/EMPTY.TXT", buffer, 0, &length);
+    check(err == 0 && length == 0 && buffer[0] == 0x5a,
+          "empty native ZIP entry needs no payload space");
+    plat_block_free(buffer);
+    check(plat_block_direct_bytes() == before,
+          "caller-owned ZIP buffer returns every independent page");
+}
+
 int
 main(int argc, char **argv)
 {
@@ -202,6 +289,8 @@ main(int argc, char **argv)
     plat_set_exe(argv[0]);
     check(plat_init() == 0, "platform init");
     plat_log_open(short_mode ? "SFNTEST.LOG" : "LFNTEST.LOG");
+    test_listing_release();
+    test_read_into();
     if (short_mode) {
         check(!plat_name_limits("C:/", &component, &path), "8.3-only destination detected");
         test_short_extraction();

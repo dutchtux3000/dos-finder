@@ -4,6 +4,17 @@ The editor opens and changes text files. A file's name appears in its
 window title. Choose **File > New text file** from Finder, or **File > New**
 while the editor is front, to start an untitled document.
 
+## Opening text
+Files may use CRLF, LF, or CR line endings. The editor uses LF internally
+and always writes CRLF when saving. A NUL byte in the first 512 bytes is
+rejected as non-text. The size limit is at most 512 KiB; available memory
+can lower that limit.
+
+Loading uses one editor text buffer instead of keeping two full copies.
+ZIP decoding can need additional workspace, especially for encrypted
+entries. If a reload fails, the current document and its changes remain
+available. See [About](about.md) for the memory figures.
+
 ## Moving and editing
 Click in the text to place the caret and type to insert characters.
 Backspace deletes before the caret; Delete deletes after it. Drag to select

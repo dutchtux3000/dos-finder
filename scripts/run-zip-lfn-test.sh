@@ -18,6 +18,18 @@ import sys
 import zipfile
 from pathlib import Path
 root = Path(sys.argv[1])
+(root / 'MEMDIR').mkdir()
+with zipfile.ZipFile(root / 'MEMLIST.ZIP', 'w', zipfile.ZIP_DEFLATED) as archive:
+    for i in range(260):
+        name = f'F{i:04d}.TXT'
+        (root / 'MEMDIR' / name).write_bytes(b'x')
+        archive.writestr(name, b'x')
+with zipfile.ZipFile(root / 'READIN.ZIP', 'w', zipfile.ZIP_DEFLATED) as archive:
+    archive.writestr('BIG.TXT', b'x' * 131072)
+    archive.writestr('EMPTY.TXT', b'')
+with zipfile.ZipFile(root / 'MEMLONG.ZIP', 'w', zipfile.ZIP_DEFLATED) as archive:
+    for i in range(260):
+        archive.writestr('x' * 160 + f'F{i:04d}.TXT', b'x')
 with zipfile.ZipFile(root / 'Long archive filename.ZIP', 'w', zipfile.ZIP_DEFLATED) as archive:
     for name, size in [('Long text filename.txt', 20),
                        ('Long image filename with many characters.bmp', 70000),

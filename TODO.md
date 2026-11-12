@@ -186,6 +186,37 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ## Architecture
 
+- [x] **Allocate compact folder listings and grow work buffers on demand.**
+      Replaced the eight embedded 2,048-entry listing arrays with growing
+      buffers, retaining both limits. Native directory and ZIP reads grow in
+      one walk. Owned records keep names in a growing arena at their actual
+      length. Folder view rows allocate for the current listing; search
+      results grow as hits arrive, compact after completion, and preserve
+      partial hits on Cancel or allocation failure. Search scratch listings
+      use compact records without consuming folder-cache slots. Refresh
+      reduces oversized listings, and the final reference releases storage.
+      Folder views, search results/scratch listings, ZIP listing scratch,
+      editor text, row indexes, and local file buffers use releasable platform
+      blocks.
+      Editor loads now normalize incoming local and ZIP text in place and
+      adopt that same buffer, with payload capacity excluding its NUL byte.
+      Caller-buffer ZIP reads preserve method, size, and CRC checks; failed
+      loads preserve the previous document. Encrypted ZIP decoding retains
+      its separate vendored workspace. Added editor allocation-peak,
+      line-ending, file-growth, failure, capacity, guarded ZIP-read, CRC,
+      and native caller-buffer page-release regressions.
+      Editor allocation remains caller-supplied so its core has no platform
+      dependency. Added growth/failure/recovery, sharing, limit, allocator,
+      arena relocation, long-name/ZIP metadata, live search publication,
+      log, and native DOS folder/ZIP/search page-release regressions. Updated
+      Help and repaired headless test link dependencies. Linux and DOS builds,
+      filesystem, folder-state, application, ZIP, editor/view, platform,
+      native platform/LFN, installer, session, picture-info, and Help checks
+      passed. AddressSanitizer and UndefinedBehaviorSanitizer checks passed
+      with leak detection disabled under the sandbox. Removed the original
+      approximately 4.19 MiB static listing pool.
+
+
 - [x] **Separate toolkit mechanisms from application policy.** Window kind
       constants, Finder defaults, folder limits, and pool error reporting
       live in `app/window.c`/`window.h`; toolkit scrolling, wheel movement,
@@ -330,6 +361,22 @@ Open items are listed first. Done items are under the Done heading, in the same 
       field. Keep 16 px between groups and update the scroll extent.
 
 ## Rendering
+
+- [x] **Keep local controls from invalidating the screen.** Settings section
+      switches, scrolling, focus, draft controls, popups, and test fields
+      repaint Settings only. Shared tracked-button release and field gestures
+      use their window or a generic modal invalidation callback. Open/Save
+      pickers bound navigation and field updates to the picker and ancestor
+      menu; closing menus records the old hanging bounds before reset. Help
+      popups, About buttons, Info feedback/refresh, and window setup use local
+      damage too. Settings Apply uses local damage when desktop/date/time
+      appearance and mode stay unchanged, and Cancel avoids a full redraw
+      when no clock preview needs restoring. Retain full updates for shared
+      formatting, desktop/mode changes, screen recovery, global refreshes,
+      and full-screen scenes. Regression checks cover section switching with
+      a maximized document behind Settings, button release, fields, modal
+      routing, and hanging-popup cleanup. Settings, UI handlers, Help/UI,
+      controls, installer, app, picture-info, Linux, and DOS checks pass.
 
 - [x] **Skip covered window painting.** Subtract higher window bodies and
       solid offset shadows before painting lower frames/content. Fully

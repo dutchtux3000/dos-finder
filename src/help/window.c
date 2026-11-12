@@ -169,13 +169,23 @@ popup_draw(UiWindow *w)
 }
 
 static void
+invalidate_help(UiWindow *w)
+{
+    ui_invalidate_window(w);
+    if (w->pop_open && w->pop_w > 0 && w->pop_h > 0) {
+        ui_invalidate(w->pop_x, w->pop_y,
+                      w->pop_w + UI_SHADOW, w->pop_h + UI_SHADOW);
+    }
+}
+
+static void
 popup_close(UiWindow *w)
 {
+    invalidate_help(w);
     w->pop_open = 0;
     g_hilite = -1;
     g_armed = 0;
     g_skip_release = 0;
-    ui_mark_dirty();
     ui_cursor_update(ui_get()->mouse_x, ui_get()->mouse_y);
 }
 
@@ -416,7 +426,7 @@ close_help(UiWindow *w)
     } else {
         ui_get()->active_win = -1;
     }
-    ui_mark_dirty();
+    invalidate_help(w);
     return 1;
 }
 
@@ -432,7 +442,7 @@ help_event(UiWindow *w, GrEvent *ev)
             else if (k == GrKey_Up) g_hilite = (g_hilite + help_topic_count() - 1) % help_topic_count();
             else if (k == GrKey_Down) g_hilite = (g_hilite + 1) % help_topic_count();
             else if (k == GrKey_Return) choose(w, g_hilite);
-            ui_mark_dirty();
+            invalidate_help(w);
             return 1;
         }
         if (k == GrKey_Escape || k == GrKey_Control_W) {
@@ -485,7 +495,7 @@ help_event(UiWindow *w, GrEvent *ev)
                                 (int)ev->p2, (int)ev->p3);
         if (ev->type == GREV_MMOVE) {
             g_hilite = row;
-            ui_mark_dirty();
+            invalidate_help(w);
         } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
             if (row < 0) popup_close(w);
             else {
@@ -538,7 +548,7 @@ help_event(UiWindow *w, GrEvent *ev)
         ui_get()->tracking = UI_TRACK_BTN;
         ui_get()->track_win = (int)(w - ui_get()->windows);
         popup_rect(w);
-        ui_mark_dirty();
+        invalidate_help(w);
         return 1;
     }
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
@@ -616,7 +626,7 @@ help_show(int topic, int section)
     measure(w);
     ui_window_raise(idx);
     ui_get()->overlay_win = idx;
-    ui_mark_dirty();
+    invalidate_help(w);
     ui_cursor_update(ui_get()->mouse_x, ui_get()->mouse_y);
     return idx;
 }
@@ -686,7 +696,10 @@ help_route(GrEvent *ev)
             else if (ui->active_win == idx && ui->tracking == UI_TRACK_NONE) {
                 popup_close(w);
                 ui->active_win = g_previous;
-                ui_mark_dirty();
+                if (g_previous >= 0 && g_previous < UI_MAX_WINDOWS) {
+                    ui_invalidate_window(&ui->windows[g_previous]);
+                }
+                invalidate_help(w);
                 return 1;
             }
         }

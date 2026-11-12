@@ -1504,72 +1504,31 @@ read_span(const char *host, unsigned long ofs, unsigned long n,
     return ZIPIO_OK;
 }
 
+/* Legacy codecs need compressed input plus their decoding workspace, but
+ * can write directly into either an owned result or a caller's destination. */
 static int
-explode_entry(const char *host, const struct EntryLoc *e, void **out,
-              unsigned long *len)
+legacy_into(const char *host, const struct EntryLoc *e, void *buffer)
 {
-    unsigned char *comp, *dst;
-    int st;
-
-    comp = NULL;
-    dst = NULL;
-    st = read_span(host, e->data_ofs, e->comp, &comp);
-    if (st != ZIPIO_OK) {
-        return st;
-    }
-    dst = (unsigned char *)malloc((size_t)e->uncomp);
-    if (dst == NULL) {
-        free(comp);
-        return ZIPIO_NOMEM;
-    }
-    if (explode(comp, e->comp, dst, e->uncomp,
-                (e->flags & 2U) != 0, (e->flags & 4U) != 0) != 0
-        || crc32_zip(dst, e->uncomp) != e->crc) {
-        free(comp);
-        free(dst);
-        return ZIPIO_IO;
-    }
-    free(comp);
-    *out = dst;
-    if (len != NULL) {
-        *len = e->uncomp;
-    }
-    return ZIPIO_OK;
-}
-
-static int
-unshrink_entry(const char *host, const struct EntryLoc *e, void **out,
-               unsigned long *len)
-{
-    unsigned char *comp, *dst;
+    unsigned char *comp;
     int st, dec;
 
     comp = NULL;
-    dst = NULL;
     st = read_span(host, e->data_ofs, e->comp, &comp);
     if (st != ZIPIO_OK) {
         return st;
     }
-    dst = (unsigned char *)malloc((size_t)e->uncomp);
-    if (dst == NULL) {
-        free(comp);
-        return ZIPIO_NOMEM;
-    }
-    dec = unshrink(comp, e->comp, dst, e->uncomp);
-    if (dec == -2) {
-        free(comp);
-        free(dst);
-        return ZIPIO_NOMEM;
-    }
-    if (dec != 0 || crc32_zip(dst, e->uncomp) != e->crc) {
-        free(comp);
-        free(dst);
-        return ZIPIO_IO;
+    if (e->method == 1) {
+        dec = unshrink(comp, e->comp, (unsigned char *)buffer, e->uncomp);
+    } else {
+        dec = explode(comp, e->comp, (unsigned char *)buffer, e->uncomp,
+                      (e->flags & 2U) != 0, (e->flags & 4U) != 0);
     }
     free(comp);
-    *out = dst;
-    if (len != NULL) {
-        *len = e->uncomp;
+    if (dec == -2) {
+        return ZIPIO_NOMEM;
+    }
+    if (dec != 0 || crc32_zip((const unsigned char *)buffer, e->uncomp) != e->crc) {
+        return ZIPIO_IO;
     }
     return ZIPIO_OK;
 }
@@ -1607,10 +1566,20 @@ load_open_entry(struct zip_t *z, const char *host, void **out,
         if ((loc.flags & 1U) != 0) {
             return ZIPIO_METHOD;
         }
-        if (loc.method == 1) {
-            return unshrink_entry(host, &loc, out, len);
+        buf = malloc((size_t)loc.uncomp);
+        if (buf == NULL) {
+            return ZIPIO_NOMEM;
         }
-        return explode_entry(host, &loc, out, len);
+        st = legacy_into(host, &loc, buf);
+        if (st != ZIPIO_OK) {
+            free(buf);
+            return st;
+        }
+        *out = buf;
+        if (len != NULL) {
+            *len = loc.uncomp;
+        }
+        return ZIPIO_OK;
     }
     if (loc.method != 0 && loc.method != 8) {
         return ZIPIO_METHOD;
@@ -1875,6 +1844,72 @@ zipio_read(const char *host, const char *password, const char *entry,
         }
     }
     return st;
+}
+
+static int
+read_into_impl(const char *host, const char *password, const char *entry,
+               void *buffer, unsigned long capacity, unsigned long *len)
+{
+    struct ZipRead r;
+    struct EntryLoc loc;
+    char clean[1024];
+    ssize_t got;
+    int st;
+
+    if (len != NULL) {
+        *len = 0;
+    }
+    if (buffer == NULL || !clean_name(clean, (int)sizeof(clean), entry)) {
+        return ZIPIO_BADNAME;
+    }
+    st = zipread_open(&r, host, password);
+    if (st != ZIPIO_OK) {
+        return st;
+    }
+    st = open_named(&r, clean);
+    if (st != ZIPIO_OK) {
+        zipread_close(&r);
+        return st;
+    }
+    st = zip_entry_isdir(r.z) == 1 ? ZIPIO_BADNAME : entry_loc(r.z, host, &loc);
+    if (st == ZIPIO_OK && loc.uncomp > capacity) {
+        st = ZIPIO_TOOBIG;
+    }
+    if (st == ZIPIO_OK && loc.uncomp > 0) {
+        if (loc.method == 1 || loc.method == 6) {
+            st = (loc.flags & 1U) != 0 ? ZIPIO_METHOD : legacy_into(host, &loc, buffer);
+        } else if (loc.method == 0 || loc.method == 8) {
+            got = zip_entry_noallocread(r.z, buffer, (size_t)capacity);
+            if (got < 0) {
+                st = map_err((int)got);
+            } else if ((unsigned long)got != loc.uncomp) {
+                st = ZIPIO_IO;
+            }
+        } else {
+            st = ZIPIO_METHOD;
+        }
+    }
+    if (st == ZIPIO_OK && len != NULL) {
+        *len = loc.uncomp;
+    }
+    zip_entry_close(r.z);
+    zipread_close(&r);
+    return st;
+}
+
+int
+zipio_read_into(const char *host, const char *password, const char *entry,
+                void *buffer, unsigned long capacity, unsigned long *len)
+{
+    unsigned long started;
+    int result;
+
+    started = plat_msec();
+    result = read_into_impl(host, password, entry, buffer, capacity, len);
+    plat_log_step(started, "zip read into %s/%s: %lu bytes, zip status %d",
+                  host != NULL ? host : "(null)", entry != NULL ? entry : "(null)",
+                  result == ZIPIO_OK && len != NULL ? *len : 0ul, result);
+    return result;
 }
 
 static int

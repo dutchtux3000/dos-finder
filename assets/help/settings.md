@@ -48,3 +48,11 @@ that field does not require changing a document.
 Choose the clock and date formats and whether the menu-bar clock shows
 seconds. Clicking the clock switches between its time and date displays.
 Return to [Desktop](desktop.md) or see [Help navigation](help.md).
+
+## Checking redraws
+Switching sections, scrolling their controls, moving focus, and editing the
+test fields repaint Settings without refreshing an unchanged document
+behind it. With [redraw diagnostics](desktop.md), these actions should
+highlight the Settings window. Applying desktop or screen changes and
+previewing date/time formats can repaint more: those changes also affect
+the desktop, menu-bar clock, or timestamps in other windows.

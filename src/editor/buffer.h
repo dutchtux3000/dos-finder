@@ -7,6 +7,9 @@
 /* Text and character-based navigation only. No file paths, windows,
  * font metrics, pixel coordinates, or platform/graphics dependencies. */
 typedef struct {
+    /* Optional caller allocator; set before allocating, never change while
+     * storage is owned. NULL uses libc. resize(p,0) frees and returns NULL. */
+    void *(*resize)(void *p, unsigned long bytes);
     char *buf; /* Owned, NUL-terminated; len counts document bytes. */
     unsigned len, cap, max_cap;
     unsigned caret;
@@ -20,6 +23,7 @@ typedef struct {
     int nphys;
 } EditorBuffer;
 
+void *editor_buffer_resize(EditorBuffer *b, void *p, unsigned long bytes);
 void editor_buffer_rebuild_lines(EditorBuffer *b);
 int editor_buffer_grow(EditorBuffer *b, unsigned need);
 void editor_buffer_delete_range(EditorBuffer *b, unsigned a, unsigned end);

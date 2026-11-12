@@ -207,6 +207,7 @@ APP_SRCS := \
 
 FS_TEST_SRCS := \
 	tests/fs_test.c \
+	src/platform/plat_memory.c \
 	src/fs/error.c \
 	src/fs/path.c \
 	src/fs/volume.c \
@@ -315,6 +316,7 @@ INSTALL_DOS_SRCS   := $(INSTALL_SRCS) src/platform/plat_dos.c src/platform/kbd_d
 
 INSTALL_TEST_SRCS := \
 	tests/install_test.c \
+	src/platform/plat_memory.c \
 	src/install/files.c \
 	src/fs/error.c \
 	src/fs/path.c \
@@ -653,7 +655,7 @@ run-dosbox: dos
 	$(ROOT)/scripts/run-dosbox.sh $(ARGS)
 
 test-fs: bin $(WELCOME_C) $(WELCOME_DESK) $(ZIP_LINUX_OBJS)
-	$(CC) $(CFLAGS) -Wl,--wrap=plat_name_limits,--wrap=plat_host_path -o $(ROOT)/bin/fs_test $(FS_TEST_SRCS) $(ZIP_LINUX_OBJS)
+	$(CC) $(CFLAGS) -Wl,--wrap=plat_name_limits,--wrap=plat_host_path,--wrap=plat_block_realloc,--wrap=plat_block_alloc -o $(ROOT)/bin/fs_test $(FS_TEST_SRCS) $(ZIP_LINUX_OBJS)
 	$(ROOT)/bin/fs_test
 
 test-install: bin $(ZIP_LINUX_OBJS) $(MGRX_X11_LIB) $(INSTALL_ICON_H) $(LICENSE_H) $(INSTALL_LINUX_OBJS)
@@ -668,6 +670,7 @@ test-install: bin $(ZIP_LINUX_OBJS) $(MGRX_X11_LIB) $(INSTALL_ICON_H) $(LICENSE_
 test-zip: bin $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -Wl,--wrap=plat_name_limits -o $(ROOT)/bin/zip_test \
 		$(ROOT)/tests/zip_test.c \
+		$(ROOT)/src/platform/plat_memory.c \
 		$(ROOT)/src/fs/zipfs.c \
 		$(ROOT)/src/fs/error.c \
 		$(ROOT)/src/fs/path.c \
@@ -691,7 +694,7 @@ test-app: bin $(ZIP_LINUX_OBJS)
 	$(ROOT)/bin/app_commands_test
 
 test-folder-state: bin $(ZIP_LINUX_OBJS)
-	$(CC) $(CFLAGS) -o $(ROOT)/bin/folder_state_test \
+	$(CC) $(CFLAGS) -Wl,--wrap=plat_block_alloc -o $(ROOT)/bin/folder_state_test \
 		$(ROOT)/tests/folder_state_test.c $(ROOT)/src/app/folder_state.c \
 		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/folder_state_test
@@ -701,7 +704,7 @@ test-editor: bin
 		$(ROOT)/tests/editor_wrap_test.c $(ROOT)/src/editor/buffer.c
 	$(ROOT)/bin/editor_wrap_test
 
-test-editor-view: bin
+test-editor-view: bin $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_view_test \
 		$(ROOT)/tests/editor_view_test.c $(ROOT)/src/editor/view.c $(ROOT)/src/editor/buffer.c
 	$(ROOT)/bin/editor_view_test
@@ -711,6 +714,10 @@ test-editor-view: bin
 		$(ROOT)/src/editor/buffer.c $(ROOT)/src/ui/damage.c \
 		$(ROOT)/src/ui/ui_window.c $(ROOT)/src/ui/ui_scroll.c
 	$(ROOT)/bin/editor_damage_test
+	$(CC) $(CFLAGS) -D__XWIN__ -Wl,--wrap=fread,--wrap=ferror -o $(ROOT)/bin/editor_fileio_test \
+		$(ROOT)/tests/editor_fileio_test.c $(ROOT)/src/editor/fileio.c $(ROOT)/src/editor/buffer.c \
+		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
+	$(ROOT)/bin/editor_fileio_test
 
 test-session: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
@@ -719,7 +726,7 @@ test-session: bin
 	$(ROOT)/bin/session_test
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/session_quit_test \
-		$(ROOT)/tests/session_quit_test.c $(ROOT)/src/editor/editor.c
+		$(ROOT)/tests/session_quit_test.c $(ROOT)/src/editor/editor.c $(ROOT)/src/editor/buffer.c
 	$(ROOT)/bin/session_quit_test
 
 test-settings: bin
@@ -816,8 +823,8 @@ test-picture: bin $(TIFF_LINUX_A)
 	$(ROOT)/bin/picture_test
 
 ZIP_LFN_DOS_OBJS := $(addprefix $(ROOT)/build/dos/, \
-    fs/error.o fs/path.o fs/volume.o fs/folder.o fs/ops.o fs/zipfs.o \
-    platform/plat_common.o platform/plat_dos.o platform/kbd_dos.o) $(ZIP_DOS_OBJS)
+    fs/error.o fs/path.o fs/volume.o fs/folder.o fs/cdaudio.o fs/ops.o fs/zipfs.o fs/search.o \
+    platform/plat_common.o platform/plat_dos.o platform/plat_memory.o platform/kbd_dos.o) $(ZIP_DOS_OBJS)
 
 test-zip-lfn: bin $(ZIP_LFN_DOS_OBJS)
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/ziplfn.exe \

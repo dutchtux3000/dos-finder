@@ -898,6 +898,23 @@ Selected desktop and folder icons: **remap each opaque pixel to its EGA compleme
 
 The main loop calls `ui_frame` when dirty or while tracking, then always `ui_clock_refresh`. Do not redraw on every `GREV_NULL`. Tracking with a clear dirty flag returns immediately from `ui_frame`.
 
+Local modeless controls invalidate their own window, including Settings
+section changes, scrolling, draft controls, field gestures, About button
+feedback, and Info button feedback. Shared button release invalidates its
+tracked window before dispatch, preserving the old bounds if the callback
+closes it. Shared text-field gestures use the dialog bounds, an optional
+`UiState.modal.invalidate` callback, or the focused window. The picker
+registers that callback and invalidates its frame plus any ancestor popup;
+closing a popup or the picker records the old extents before resetting it.
+Help similarly preserves hanging popup damage when closing its list.
+Settings Apply retains full invalidation for changed desktop/date/time
+appearance or mode changes, but uses local damage for other settings.
+Date/time preview changes still repaint shared timestamp consumers.
+Startup, mode restoration, exposure, screensaver recovery, desktop-wide
+refreshes, and the debug F12 shortcut retain full invalidation. Full-screen
+wizard/gallery scenes and unowned-field fallbacks also retain it. The
+75-percent damage heuristic can still promote genuinely large regions.
+
 Window painting subtracts higher windows' opaque body and offset-shadow
 rectangles from each lower window's damaged region. Fully covered content
 is skipped; partially visible content is drawn through disjoint clips.
@@ -996,9 +1013,14 @@ Desktop icons for volumes open a folder window on that volume’s root. A CD-ROM
 
 ### Folder data and window state
 
-`src/fs/fs.h` owns `FolderEntry` (complete name, size, modification time,
-attributes) and the path-keyed `FolderModel` cache (listing, volume sizes,
-truncation and load errors, reference count). Listings have a canonical order:
+`src/fs/fs.h` owns fixed-span `FolderEntry` records for caller-supplied
+buffers and compact owned `FolderListing` storage. A `FolderRecord` holds
+metadata and a borrowed name pointer into the listing's growing string arena;
+names occupy their actual byte lengths, including terminators. Record and
+name pointers expire on reload or clear. The path-keyed `FolderModel` cache
+holds a listing, volume sizes, load errors, and reference count. Native and
+ZIP listings grow during one read, up to 2,048 rows. Standalone listings used
+by search do not consume one of the eight cache slots. Listings have a canonical order:
 directories first, then names ascending. No selection, pixel coordinates,
 window title, or view/sort settings live in filesystem records.
 
@@ -1006,7 +1028,10 @@ window title, or view/sort settings live in filesystem records.
 `FolderItem`. A window's `model` is a `FolderView *`. It holds a reference to
 its filesystem model, its title, view mode, sort column/direction, primary
 selection and anchor, and one array of item references with selection flags
-and icon coordinates. Sorting swaps these item references and preserves the
+and icon coordinates. This array is allocated for the current row count and
+rebuilt on reload; empty views allocate no item array. A failed allocation
+leaves an empty view without stale record pointers. Sorting swaps these item
+references and preserves the
 selected file and anchor; it never reorders the shared listing. Filenames and
 metadata are not copied into each view. The picker and picture navigation use
 filesystem records directly, independent of a folder window's sort choice.
@@ -1351,6 +1376,21 @@ flowchart LR
 ```
 
 - **Always write CRLF.** On load, accept CR, LF, or CRLF; normalize internally to LF; save always CRLF (Linux sandbox is a fake DOS disk).
+- Local and ZIP text loads read into a single buffer allocated through the
+  document's allocator. After the size check and first-512-byte NUL check,
+  CRLF normalization contracts in place and the document adopts that same
+  allocation. Payload capacity excludes the separately reserved NUL byte.
+  A failed read or allocation preserves the old text, identity, and view
+  state. An I/O error does not install a partially read document.
+- `fs_zip_read_into` / `zipio_read_into` accept caller-owned destinations,
+  reject undersized buffers before writing, and preserve supported methods
+  and CRC checks. Shrink/implode decode directly into the destination;
+  decoder workspace remains separate. The vendored encrypted-entry reader
+  can still allocate an internal full-entry buffer. No vendored ZIP sources
+  are changed.
+- `make test-editor-view` also runs headless file-I/O tests covering buffer
+  adoption, allocation peaks, mixed line endings, empty files, ZIP/password
+  reads, size limits, failed reads/allocations, and editing at loaded capacity.
 
 **`WELCOME.TXT` fixture (original, not the PNG’s Infinite Macintosh paragraph), hard-wrapped ≤52 cols, CRLF:**
 
@@ -1856,8 +1896,9 @@ Target machine: **4–8 MB** DPMI (386-era PC with 4 MB, or DOSBox default). VGA
 | VGA framebuffer | ~80 KiB | 640×480×4bpp; MGRX may pad |
 | Backbuffer `GrContext` (DOS 16-color) | ~150 KiB | `GrContextSize(640,480)` at 16 colors; **one** of these. Linux 32 bpp ≈ 1.2 MiB — **not** this budget. |
 | finderui pools | < 32 KiB | 16 windows × ~200 B + menus + 32 desktop icons |
-| FolderModel cache | 8 × 2048 × 268 B ≈ 4.2 MiB | DOS records include complete 255-byte filenames; path-keyed cache |
-| FolderView state | ~32 KiB per open folder | item references, selection, icon positions; at most 8 views |
+| FolderModel cache | Grows with entries and name bytes; no permanent entry arrays | DOS compact records are 16 B plus actual filename bytes; 260 short-name rows use 12 KiB including spare capacity; at most 8 cached paths |
+| FolderView state | 16 B per listed row on DOS, plus window state | item references, selection, icon positions; empty views allocate no rows; at most 8 views |
+| Search storage | Compact scratch listing plus growing result array | Results grow as hits arrive, up to 2048, and compact after the walk when memory permits; Cancel and allocation failure retain partial hits |
 | Copy buffer | **32 KiB** static | not malloc per copy |
 | Editor buffer | **≤ 512 KiB** | or `remaining/4` if smaller |
 | MGRX lib + .text/.data | ~300–800 KiB | static `libmgrx.a` without JPEG/PNG/GrGUI |
@@ -1867,7 +1908,12 @@ Target machine: **4–8 MB** DPMI (386-era PC with 4 MB, or DOSBox default). VGA
 Rules:
 
 - No malloc in the per-frame paint path.
-- `FolderEntry` and `UiWindow` live in static arrays. Opening a 9th folder window is **refused** with Alert “Too many windows to open.” (same copy as a 17th window). Closing a folder releases its `FolderView` and its reference to the `FolderModel` cache slot.
+- `UiWindow` and the eight `FolderModel` headers remain in static pools.
+  Listing records, filename arenas, view rows, and search results are owned
+  dynamic blocks. Large blocks prefer independently releasable DPMI storage.
+  Opening a 9th folder window is **refused** with Alert “Too many windows to
+  open.” (same copy as a 17th window). Closing a folder releases its view
+  rows and listing reference; the final reference frees the listing storage.
 - Editor: one heap buffer, one line-index buffer.
 - If `GrCreateContext` fails, Alert and run **unbuffered** (draw to screen, accept flicker) rather than abort — but still try to quit gracefully if even that fails.
 - About shows installed physical memory, total Finder allocations, and host available virtual memory (RAM plus swap) from `plat_mem_stats`, on the file-size scale with a space (`1.12 MB`, `46.97 GB`). DOS program accounting includes initial program/stack, retained heap blocks and independent releasable DPMI blocks. Virtual totals use 050Bh, then the verified CWSDPMI r7 0500h backing-budget calculation or generic allocated-range data. Missing totals show `Unavailable`. Linux uses installed RAM, process VmSize, and host commitment/budget. See [About](ui/about.md) for exact rules. The true DOS version and CPU remain above the three memory lines.

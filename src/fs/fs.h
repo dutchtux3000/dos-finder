@@ -50,14 +50,29 @@ typedef struct {
     unsigned attr;
 } FolderEntry;
 
+/* Owned listings keep names once, at their actual length. Borrowed label
+ * pointers and record pointers expire on reload or clear. */
+typedef struct {
+    const char *label;
+    unsigned long size;
+    unsigned long mtime;
+    unsigned attr;
+} FolderRecord;
+
+typedef struct {
+    FolderRecord *ents;
+    int n, capacity;
+    char *names;
+    unsigned long names_used, names_capacity;
+    int truncated;
+} FolderListing;
+
 typedef struct {
     int in_use;
     int refs;
     char path[FS_PATH_N];
-    int n;
-    FolderEntry ents[FS_MAX_ENTRIES];
+    FolderListing listing;
     unsigned long disk_total_k, disk_free_k;
-    int truncated;
     /* Last reload error. 0 when the list succeeded or was only truncated. */
     int load_err;
 } FolderModel;
@@ -146,6 +161,7 @@ int  fs_is_sound_name(const char *name);
 /* .ZIP, any case. A directory with that name is still a folder. */
 int  fs_is_zip_name(const char *name);
 int  fs_kind(const FolderEntry *e);
+int  fs_name_kind(const char *name, unsigned attr);
 
 /* Audio CD. The folder list uses tracks only for an audio-only root.
  * The player uses fs_cd_tracks for every disc, including a hybrid. */
@@ -168,6 +184,11 @@ int  fs_cd_audio(int letter, FsCdTrack *out, int max, int *n);
  * and returns 0. Anything else returns err unchanged. */
 int  fs_cd_finish(const char *logical, FolderEntry *ents, int max,
                   int *n, int err);
+
+/* Initialize a listing to zero before first use. Reading replaces its storage;
+ * errors other than truncation leave it empty. No folder-pool slot is used. */
+int fs_listing_read(FolderListing *listing, const char *logical);
+void fs_listing_clear(FolderListing *listing);
 
 /* Shared listing data: directories first, then names ascending.
  * Application views must keep their own order and selection. */
@@ -224,6 +245,13 @@ typedef struct FsSearchHit {
  * at the front of hits. The hit count is the nfiles argument. */
 int  fs_search(const char *name_pat, const char *location, const char *text_pat,
                FsSearchHit *hits, int max, int *n, int *truncated, FsHooks *hk);
+/* Grow a releasable hit buffer as matches arrive. Start with NULL/0 or a
+ * buffer from this API. The pointer is updated before discover runs. Failure
+ * and Cancel preserve the hits already found. Free with plat_block_free. */
+int fs_search_dynamic(const char *name_pat, const char *location,
+                       const char *text_pat, FsSearchHit **hits, int *capacity,
+                       int max, int *n, int *truncated, FsHooks *hk);
+
 /* Front folder when that path is non-empty, otherwise the top folder,
  * otherwise the drive root of install_dir (D:/FINDER -> D:/). */
 int  fs_search_default_location(const char *front_folder, const char *top_folder,
@@ -251,6 +279,10 @@ int  fs_zip_title(const char *logical, char *out, int n);
 int  fs_zip_stat(const char *logical, int *is_dir, unsigned long *size,
                  unsigned long *mtime);
 int  fs_zip_read(const char *logical, void **out, unsigned long *len);
+/* Caller-owned storage; capacity excludes its terminator. EFBIG means the
+ * entry no longer fits. Failure leaves *len zero; contents may be partial. */
+int  fs_zip_read_into(const char *logical, void *buffer, unsigned long capacity,
+                      unsigned long *len);
 int  fs_zip_write(const char *logical, const void *data, unsigned long len);
 int  fs_zip_writable(const char *logical);
 int  fs_zip_list(const char *logical, FolderEntry *ents, int max, int *out_n);

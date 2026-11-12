@@ -12,8 +12,12 @@ open picture. It can include executable, stack, and retained heap storage.
 include swap as well as RAM.
 
 These figures answer different questions and need not add up to the
-installed RAM. Closing a large picture can release its independent pixel
-allocation, while the C allocator may retain smaller blocks for reuse.
+installed RAM. On DOS, large folder listings, search buffers, editor
+buffers, and picture buffers prefer independent allocations that return memory when released.
+The C allocator may retain smaller blocks or fallback allocations for reuse.
+Folder listings store filenames at their actual length; equally sized
+folders with shorter names need less storage. Folder views and search
+results allocate space for the rows present.
 Unavailable data is shown as unavailable rather than guessed.
 
 ## Licenses and settings

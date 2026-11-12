@@ -10,24 +10,26 @@
 #include <fcntl.h>
 #endif
 #include "fs/fs.h"
+#include "fs/listing.h"
 #include "platform/plat.h"
+#include "platform/plat_memory.h"
 
 #ifndef FINDER_INSTALL
 static FolderModel g_models[8];
+#endif
 
 static int
 name_cmp(const void *a, const void *b)
 {
-    const FolderEntry *ea, *eb;
+    const FolderRecord *ea, *eb;
     int da, db;
 
-    ea = (const FolderEntry *)a;
-    eb = (const FolderEntry *)b;
+    ea = (const FolderRecord *)a;
+    eb = (const FolderRecord *)b;
     da = (ea->attr & FS_ATTR_DIR) ? 0 : 1;
     db = (eb->attr & FS_ATTR_DIR) ? 0 : 1;
     return da != db ? da - db : plat_pathcasecmp(ea->label, eb->label);
 }
-#endif /* !FINDER_INSTALL */
 
 static int
 year_is_leap(unsigned int year)
@@ -198,37 +200,134 @@ mark_cdrom_folders(const char *logical, FolderEntry *ents, int n)
     }
 }
 
+void
+fs_listing_clear(FolderListing *listing)
+{
+    plat_block_free(listing->ents);
+    plat_block_free(listing->names);
+    memset(listing, 0, sizeof(*listing));
+}
+
+int
+fs_listing_append(FolderListing *listing, const FolderEntry *entry)
+{
+    FolderRecord *records, *record;
+    char *names;
+    unsigned long used, cap;
+    int capacity, i, len;
+
+    if (listing->n >= FS_MAX_ENTRIES) {
+        return FS_ERR_TOOMANY;
+    }
+    if (listing->n == listing->capacity) {
+        capacity = listing->capacity > 0 ? listing->capacity * 2 : 16;
+        if (capacity > FS_MAX_ENTRIES) {
+            capacity = FS_MAX_ENTRIES;
+        }
+        records = (FolderRecord *)plat_block_realloc(listing->ents,
+                                    (unsigned long)capacity * sizeof(*records));
+        if (records == NULL) {
+            return ENOMEM;
+        }
+        listing->ents = records;
+        listing->capacity = capacity;
+    }
+    len = (int)strlen(entry->label);
+    if (len >= FS_NAME_N) {
+        len = FS_NAME_N - 1;
+    }
+    used = listing->names_used + (unsigned long)len + 1ul;
+    if (used > listing->names_capacity) {
+        cap = listing->names_capacity > 0 ? listing->names_capacity : 256ul;
+        while (cap < used) {
+            cap *= 2ul;
+        }
+        names = (char *)plat_block_alloc(cap);
+        if (names == NULL) {
+            return ENOMEM;
+        }
+        if (listing->names_used > 0) {
+            memcpy(names, listing->names, (size_t)listing->names_used);
+        }
+        /* Rebase while the old arena is still alive, before releasing it. */
+        for (i = 0; i < listing->n; i++) {
+            listing->ents[i].label = names
+                + (listing->ents[i].label - listing->names);
+        }
+        plat_block_free(listing->names);
+        listing->names = names;
+        listing->names_capacity = cap;
+    }
+    record = &listing->ents[listing->n];
+    record->label = listing->names + listing->names_used;
+    memcpy(listing->names + listing->names_used, entry->label, (size_t)len);
+    listing->names[used - 1ul] = '\0';
+    listing->names_used = used;
+    record->size = entry->size;
+    record->mtime = entry->mtime;
+    record->attr = entry->attr;
+    listing->n++;
+    return 0;
+}
+
 static int
-finish_dir(const char *logical, FolderEntry *ents, int max, int *out_n, int err)
+finish_dir(const char *logical, FolderEntry *ents, int max, int *out_n, int err,
+           FolderListing *listing)
 {
 #ifndef FINDER_INSTALL
-    return fs_cd_finish(logical, ents, max, out_n, err);
+    FolderEntry tracks[PLAT_CD_MAX];
+    int n, i, result;
+
+    if (listing == NULL) {
+        return fs_cd_finish(logical, ents, max, out_n, err);
+    }
+    if (err == 0 && listing->n > 0) {
+        return 0;
+    }
+    n = 0;
+    result = fs_cd_finish(logical, tracks, PLAT_CD_MAX, &n, err);
+    if (result != 0) {
+        return result;
+    }
+    if (n > 0) {
+        fs_listing_clear(listing);
+    }
+    for (i = 0; i < n; i++) {
+        result = fs_listing_append(listing, &tracks[i]);
+        if (result != 0) {
+            return result;
+        }
+    }
+    return 0;
 #else
     (void)logical;
     (void)ents;
     (void)max;
     (void)out_n;
+    (void)listing;
     return err;
 #endif
 }
 
 static int
-fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
+fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n,
+              FolderListing *listing)
 {
     char host[PLAT_PATH_N];
+    FolderEntry row, *entry;
     int err, n, trunc;
 
     if (out_n) {
         *out_n = 0;
     }
-    if (logical == NULL || ents == NULL || max < 0) {
+    if (logical == NULL || (ents == NULL && listing == NULL) || max < 0) {
         return -1;
     }
 #ifndef FINDER_INSTALL
     /* A playing or paused disc must not start a directory read.
      * An audio-only root still lists its tracks. */
     if (plat_cd_busy(fs_volume_of(logical))) {
-        return finish_dir(logical, ents, max, out_n, 0);
+        return finish_dir(logical, ents, max, out_n, 0, listing);
     }
     if (fs_zip_contains(logical)) {
         err = fs_zip_list(logical, ents, max, out_n);
@@ -240,7 +339,7 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
 #endif
     err = plat_host_path(logical, host, (int)sizeof(host));
     if (err != 0) {
-        return finish_dir(logical, ents, max, out_n, err);
+        return finish_dir(logical, ents, max, out_n, err, listing);
     }
     n = 0;
     trunc = 0;
@@ -256,15 +355,15 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
         int attr = FA_RDONLY | FA_HIDDEN | FA_SYSTEM | FA_DIREC | FA_ARCH;
 
         if (dos_find_spec(spec, (int)sizeof(spec), host) != 0) {
-            return finish_dir(logical, ents, max, out_n, ENAMETOOLONG);
+            return finish_dir(logical, ents, max, out_n, ENAMETOOLONG, listing);
         }
         memset(&ff, 0, sizeof(ff));
         done = findfirst(spec, &ff, attr);
         if (done) {
             if (errno == ENMFILE) {
-                return finish_dir(logical, ents, max, out_n, 0);
+                return finish_dir(logical, ents, max, out_n, 0, listing);
             }
-            return finish_dir(logical, ents, max, out_n, errno ? errno : ENOENT);
+            return finish_dir(logical, ents, max, out_n, errno ? errno : ENOENT, listing);
         }
         for (;;) {
             if (ff.ff_name[0] != '\0' && !is_dot_or_dotdot(ff.ff_name)
@@ -274,20 +373,28 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
                     dos_find_close(&ff);
                     break;
                 }
+                entry = listing != NULL ? &row : &ents[n];
                 strncpy(shown, ff.ff_name, sizeof(shown) - 1);
                 shown[sizeof(shown) - 1] = '\0';
                 fold_dos_name(shown);
-                store_entry_name(&ents[n], shown);
+                store_entry_name(entry, shown);
                 if (ff.ff_attrib & FA_DIREC) {
-                    ents[n].attr |= FS_ATTR_DIR;
+                    entry->attr |= FS_ATTR_DIR;
                 } else {
-                    ents[n].size = ff.ff_fsize;
+                    entry->size = ff.ff_fsize;
                 }
                 /* Keep the read-only bit on a file or a folder. */
                 if (ff.ff_attrib & FA_RDONLY) {
-                    ents[n].attr |= FS_ATTR_RDONLY;
+                    entry->attr |= FS_ATTR_RDONLY;
                 }
-                ents[n].mtime = fs_fat_mtime(ff.ff_fdate, ff.ff_ftime);
+                entry->mtime = fs_fat_mtime(ff.ff_fdate, ff.ff_ftime);
+                if (listing != NULL) {
+                    err = fs_listing_append(listing, entry);
+                    if (err != 0) {
+                        dos_find_close(&ff);
+                        return err;
+                    }
+                }
                 n++;
             }
             if (findnext(&ff) != 0) {
@@ -304,7 +411,7 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
 
         dp = opendir(host);
         if (dp == NULL) {
-            return finish_dir(logical, ents, max, out_n, errno ? errno : ENOENT);
+            return finish_dir(logical, ents, max, out_n, errno ? errno : ENOENT, listing);
         }
         while ((de = readdir(dp)) != NULL) {
             if (is_dot_or_dotdot(de->d_name)) {
@@ -317,34 +424,82 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n)
             if (fs_join(child, (int)sizeof(child), logical, de->d_name) != 0) {
                 continue;
             }
-            store_entry_name(&ents[n], de->d_name);
+            entry = listing != NULL ? &row : &ents[n];
+            store_entry_name(entry, de->d_name);
             if (plat_host_path(child, hchild, (int)sizeof(hchild)) == 0
                 && stat(hchild, &st) == 0) {
                 if (S_ISDIR(st.st_mode)) {
-                    ents[n].attr |= FS_ATTR_DIR;
+                    entry->attr |= FS_ATTR_DIR;
                 }
                 if (mode_readonly(&st)) {
-                    ents[n].attr |= FS_ATTR_RDONLY;
+                    entry->attr |= FS_ATTR_RDONLY;
                 }
-                ents[n].size = (unsigned long)st.st_size;
-                ents[n].mtime = (unsigned long)st.st_mtime;
+                entry->size = (unsigned long)st.st_size;
+                entry->mtime = (unsigned long)st.st_mtime;
+            }
+            if (listing != NULL) {
+                err = fs_listing_append(listing, entry);
+                if (err != 0) {
+                    closedir(dp);
+                    return err;
+                }
             }
             n++;
         }
         closedir(dp);
     }
 #endif
-    mark_cdrom_folders(logical, ents, n);
+    if (listing == NULL) {
+        mark_cdrom_folders(logical, ents, n);
+    }
     if (out_n) {
         *out_n = n;
     }
-    return finish_dir(logical, ents, max, out_n, trunc ? FS_ERR_TOOMANY : 0);
+    return finish_dir(logical, ents, max, out_n, trunc ? FS_ERR_TOOMANY : 0, listing);
 }
 
 int
 fs_list_dir(const char *logical, FolderEntry *ents, int max, int *n)
 {
-    return fill_dir_ents(logical, ents, max, n);
+    return fill_dir_ents(logical, ents, max, n, NULL);
+}
+
+int
+fs_listing_read(FolderListing *listing, const char *logical)
+{
+    int err, n;
+
+    if (listing == NULL || logical == NULL) {
+        return EINVAL;
+    }
+    fs_listing_clear(listing);
+#ifndef FINDER_INSTALL
+    if (fs_zip_contains(logical)) {
+        err = fs_zip_read_listing(logical, listing);
+    } else
+#endif
+    {
+        err = fill_dir_ents(logical, NULL, FS_MAX_ENTRIES, &n, listing);
+    }
+    if (err != 0 && err != FS_ERR_TOOMANY) {
+        fs_listing_clear(listing);
+    } else {
+        int i, letter;
+
+        listing->truncated = err == FS_ERR_TOOMANY;
+        letter = fs_volume_of(logical);
+        if (letter != 0 && plat_drive_kind(letter) == PLAT_DRIVE_CDROM) {
+            for (i = 0; i < listing->n; i++) {
+                if (listing->ents[i].attr & FS_ATTR_DIR) {
+                    listing->ents[i].attr |= FS_ATTR_RDONLY;
+                }
+            }
+        }
+        if (listing->n > 1) {
+            qsort(listing->ents, (size_t)listing->n, sizeof(*listing->ents), name_cmp);
+        }
+    }
+    return err;
 }
 
 int
@@ -402,7 +557,7 @@ path_is_root(const char *path)
 static int
 fs_model_reload_impl(FolderModel *m)
 {
-    int err, n, letter;
+    int err, letter;
     const Volume *vol;
 
     if (m == NULL) {
@@ -412,15 +567,13 @@ fs_model_reload_impl(FolderModel *m)
     letter = fs_volume_of(m->path);
     /* A refresh keeps the rows it already has. A new window
      * still receives the audio tracks. */
-    if (plat_cd_busy(letter) && m->n > 0) {
+    if (plat_cd_busy(letter) && m->listing.n > 0) {
         return 0;
     }
-    err = fill_dir_ents(m->path, m->ents, FS_MAX_ENTRIES, &n);
+    err = fs_listing_read(&m->listing, m->path);
     if (err != 0 && err != FS_ERR_TOOMANY) {
         m->load_err = err;
-        m->n = 0;
-        /* The drive itself did not list: no disc. A missing folder
-         * inside a disc that is already open leaves the size alone. */
+        /* A failed root read invalidates removable-media information. */
         if (path_is_root(m->path) && fs_volume_is_removable(letter)) {
             fs_volume_clear_media(letter);
             m->disk_total_k = 0;
@@ -428,8 +581,6 @@ fs_model_reload_impl(FolderModel *m)
         }
         return err;
     }
-    m->n = n;
-    m->truncated = (err == FS_ERR_TOOMANY);
     /* Listing succeeded, so the disc is in. Read size and label now.
      * Playback already has the drive, so skip that probe. */
     if (!plat_cd_busy(letter) && fs_volume_is_removable(letter)) {
@@ -442,7 +593,6 @@ fs_model_reload_impl(FolderModel *m)
     } else {
         plat_disk_space(letter, &m->disk_total_k, &m->disk_free_k);
     }
-    qsort(m->ents, (size_t)m->n, sizeof(m->ents[0]), name_cmp);
     return err;
 }
 
@@ -454,8 +604,10 @@ fs_model_reload(FolderModel *m)
 
     started = plat_msec();
     result = fs_model_reload_impl(m);
-    plat_log_step(started, "folder %s: %d names, error %d (%s)",
-                  m != NULL ? m->path : "(null)", m != NULL ? m->n : 0,
+    plat_log_step(started, "folder %s: %d names, %lu bytes, error %d (%s)",
+                  m != NULL ? m->path : "(null)", m != NULL ? m->listing.n : 0,
+                  m != NULL ? (unsigned long)m->listing.capacity * sizeof(*m->listing.ents)
+                     + m->listing.names_capacity : 0ul,
                   result, result != 0 ? fs_err_text(result) : "ok");
     return result;
 }
@@ -487,9 +639,8 @@ fs_model_acquire(const char *logical)
     m->in_use = 1;
     m->refs = 1;
     strncpy(m->path, logical, FS_PATH_N - 1);
-    if (fs_model_reload(m) != 0 && fs_model_reload(m) != FS_ERR_TOOMANY) {
-        /* still return model so UI can show empty/error */
-    }
+    /* Return the model on failure too so the caller can show the error. */
+    fs_model_reload(m);
     return m;
 }
 
@@ -503,6 +654,10 @@ fs_model_release(FolderModel *m)
         m->refs--;
     }
     if (m->refs <= 0) {
+        plat_log("folder release %s: %d names, %lu bytes", m->path, m->listing.n,
+                 (unsigned long)m->listing.capacity * sizeof(*m->listing.ents)
+                     + m->listing.names_capacity);
+        fs_listing_clear(&m->listing);
         m->in_use = 0;
     }
 }

@@ -309,6 +309,12 @@ static void test_window_switching(void)
 }
 
 static void
+modal_damage(void)
+{
+    ui_invalidate(180, 110, 200, 150);
+}
+
+static void
 test_redraw_debug(void)
 {
     GrContext *back;
@@ -390,6 +396,32 @@ test_redraw_debug(void)
     g_ui.dialog_open = g_ui.dirty = 0;
     ui_damage_reset(&g_dmg);
     ui_redraw_debug_set(0);
+    memset(&g_ui, 0, sizeof(g_ui));
+    g_ui.back = back;
+    g_ui.menu_open = g_ui.overlay_win = -1;
+    g_ui.windows[0].in_use = 1;
+    g_ui.windows[0].x = 180; g_ui.windows[0].y = 110;
+    g_ui.windows[0].w = 200; g_ui.windows[0].h = 150;
+    g_ui.tracking = UI_TRACK_BTN;
+    g_ui.track_win = 0;
+    ui_damage_reset(&g_dmg);
+    handle_mouse_up(190, 120);
+    assert(!g_dmg.all && g_dmg.n == 1);
+    assert(g_dmg.r[0].x == 180 && g_dmg.r[0].y == 110);
+    assert(g_dmg.r[0].w == 200 + UI_SHADOW && g_dmg.r[0].h == 150 + UI_SHADOW);
+    {
+        UiTextField field;
+        char text[16];
+        memset(&field, 0, sizeof(field));
+        strcpy(text, "test");
+        g_ui.modal.open = 1;
+        g_ui.modal.invalidate = modal_damage;
+        ui_damage_reset(&g_dmg);
+        ui_field_press(text, &field, 210, 130, 200, 10000, 0);
+        ui_field_drag(text, &field, 220, 200);
+        assert(!g_dmg.all && g_dmg.n == 1);
+        assert(g_dmg.r[0].x == 180 && g_dmg.r[0].w == 200);
+    }
     GrSetContext(GrScreenContext());
     GrDestroyContext(back);
     g_ui.back = NULL;

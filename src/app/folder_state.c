@@ -1,22 +1,55 @@
 #include <stdlib.h>
+#include <errno.h>
 #include <string.h>
 #include "app/folder_state.h"
 #include "platform/plat.h"
+#include "platform/plat_memory.h"
 
-/* Bind every slot so a caller can populate a fresh listing before setting n. */
-void
+/* Rebind only after storage is available. A failed resize leaves no view
+ * references into a listing that has just been reloaded. */
+static int
+bind_items(FolderView *v)
+{
+    FolderItem *items;
+    int i, n;
+
+    n = v->data->listing.n;
+    items = NULL;
+    if (n > 0) {
+        items = (FolderItem *)plat_block_alloc((unsigned long)n * sizeof(*items));
+        if (items == NULL) {
+            folder_state_clear(v);
+            return ENOMEM;
+        }
+        memset(items, 0, (size_t)n * sizeof(*items));
+        for (i = 0; i < n; i++) {
+            items[i].file = &v->data->listing.ents[i];
+        }
+    }
+    plat_block_free(v->ents);
+    v->ents = items;
+    v->n = v->capacity = n;
+    v->primary = v->anchor = -1;
+    return 0;
+}
+
+int
 folder_state_init(FolderView *v, FolderModel *data)
 {
-    int i;
-
     memset(v, 0, sizeof(*v));
     v->data = data;
     v->path = data->path;
-    v->n = data->n;
     v->primary = v->anchor = -1;
-    for (i = 0; i < FS_MAX_ENTRIES; i++) {
-        v->ents[i].file = &data->ents[i];
-    }
+    return bind_items(v);
+}
+
+void
+folder_state_clear(FolderView *v)
+{
+    plat_block_free(v->ents);
+    v->ents = NULL;
+    v->n = v->capacity = 0;
+    v->primary = v->anchor = -1;
 }
 
 FolderView *
@@ -29,12 +62,16 @@ folder_state_acquire(const char *logical)
     if (data == NULL) {
         return NULL;
     }
-    v = (FolderView *)malloc(sizeof(*v));
+    v = (FolderView *)plat_block_alloc(sizeof(*v));
     if (v == NULL) {
         fs_model_release(data);
         return NULL;
     }
-    folder_state_init(v, data);
+    if (folder_state_init(v, data) != 0) {
+        fs_model_release(data);
+        plat_block_free(v);
+        return NULL;
+    }
     return v;
 }
 
@@ -42,38 +79,37 @@ void
 folder_state_release(FolderView *v)
 {
     if (v != NULL) {
+        folder_state_clear(v);
         fs_model_release(v->data);
-        free(v);
+        plat_block_free(v);
     }
 }
 
 int
 folder_state_reload(FolderView *v)
 {
-    int i, err;
+    int err, bind_err;
 
     if (v == NULL) {
         return -1;
     }
     err = fs_model_reload(v->data);
-    v->n = v->data->n;
-    for (i = 0; i < FS_MAX_ENTRIES; i++) {
-        v->ents[i].file = &v->data->ents[i];
-        v->ents[i].selected = 0;
+    bind_err = bind_items(v);
+    if (bind_err != 0) {
+        return bind_err;
     }
-    v->primary = v->anchor = -1;
     folder_state_sort(v);
     return err;
 }
 
 static int
-kind_rank(const FolderEntry *e)
+kind_rank(const FolderRecord *e)
 {
-    return fs_kind(e);
+    return fs_name_kind(e->label, e->attr);
 }
 
 static int
-cmp_ent(const FolderEntry *a, const FolderEntry *b, int sort, int dir)
+cmp_ent(const FolderRecord *a, const FolderRecord *b, int sort, int dir)
 {
     int r, ka, kb, da, db;
     /* Folders stay above files for every column and both directions. */

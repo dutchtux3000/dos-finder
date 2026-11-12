@@ -315,7 +315,7 @@ about_event(UiWindow *w, GrEvent *ev)
             ui = ui_get();
             ui->tracking = UI_TRACK_BTN;
             ui->track_win = about_win_index(w);
-            ui_mark_dirty();
+            ui_invalidate_window(w);
         }
         return 1;
     }
@@ -324,7 +324,7 @@ about_event(UiWindow *w, GrEvent *ev)
             over = about_hit_btn(w, (int)ev->p2, (int)ev->p3);
             if (over != g_about_over) {
                 g_about_over = over;
-                ui_mark_dirty();
+                ui_invalidate_window(w);
             }
         }
         return 1;
@@ -333,7 +333,7 @@ about_event(UiWindow *w, GrEvent *ev)
         over = g_about_down && about_hit_btn(w, (int)ev->p2, (int)ev->p3);
         g_about_down = 0;
         g_about_over = 0;
-        ui_mark_dirty();
+        ui_invalidate_window(w);
         if (over) {
             app_licenses();
         }
@@ -539,7 +539,7 @@ app_licenses(void)
     w->draw_content = draw_license;
     w->event_content = license_event;
     lic_layout(w);
-    ui_mark_dirty();
+    ui_invalidate_window(w);
 }
 
 void
@@ -583,5 +583,5 @@ app_about(void)
     w->context_tag = HELP_ABOUT;
     w->draw_content = draw_about;
     w->event_content = about_event;
-    ui_mark_dirty();
+    ui_invalidate_window(w);
 }

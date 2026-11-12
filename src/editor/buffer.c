@@ -2,6 +2,19 @@
 #include <string.h>
 #include "editor/buffer.h"
 
+void *
+editor_buffer_resize(EditorBuffer *b, void *p, unsigned long bytes)
+{
+    if (b->resize != NULL) {
+        return b->resize(p, bytes);
+    }
+    if (bytes == 0) {
+        free(p);
+        return NULL;
+    }
+    return realloc(p, (size_t)bytes);
+}
+
 unsigned
 editor_buffer_sel_lo(const EditorBuffer *d)
 {
@@ -86,7 +99,7 @@ ensure_lines(EditorBuffer *d, int last_index)
         }
         cap *= 2;
     }
-    p = (unsigned *)realloc(d->lines, sizeof(unsigned) * (unsigned)(cap + 1));
+    p = (unsigned *)editor_buffer_resize(d, d->lines, sizeof(unsigned) * (unsigned)(cap + 1));
     if (p == NULL) {
         return 0;
     }
@@ -219,7 +232,7 @@ editor_buffer_grow(EditorBuffer *d, unsigned need)
     if (ncap < need) {
         return 0;
     }
-    nb = (char *)realloc(d->buf, ncap + 1u);
+    nb = (char *)editor_buffer_resize(d, d->buf, ncap + 1u);
     if (nb == NULL) {
         return 0;
     }

@@ -114,6 +114,22 @@ pick_geom(const UiFilePicker *p, PickGeom *g)
     }
 }
 
+static void pop_metrics(const PickGeom *g, int *x, int *y, int *w, int *h);
+
+static void
+invalidate_picker(void)
+{
+    PickGeom g;
+    int x, y, w, h;
+
+    pick_geom(&g_picker, &g);
+    ui_invalidate(g.x, g.y, g.w + UI_SHADOW, g.h + UI_SHADOW);
+    if (g_pop_open && g_pop_n > 0) {
+        pop_metrics(&g, &x, &y, &w, &h);
+        ui_invalidate(x, y, w + UI_SHADOW, h + UI_SHADOW);
+    }
+}
+
 static int
 list_vis(const PickGeom *g)
 {
@@ -157,7 +173,7 @@ list_count(void)
     if (g_pick_model == NULL) {
         return 0;
     }
-    return g_pick_model->n;
+    return g_pick_model->listing.n;
 }
 
 static void
@@ -229,7 +245,7 @@ pick_set_focus(UiFilePicker *p, int slot)
             reveal_sel(p, list_vis(&g));
         }
     }
-    ui_mark_dirty();
+    invalidate_picker();
 }
 
 static void
@@ -285,7 +301,7 @@ scroll_by(UiFilePicker *p, int delta, int vis)
 {
     p->list_top += delta;
     clamp_top(p, vis);
-    ui_mark_dirty();
+    invalidate_picker();
 }
 
 void
@@ -307,7 +323,7 @@ fileui_picker_wheel(int mx, int my, int dy)
     top = ui_wheel_rows(p->list_top, list_count(), vis, dy, 1);
     if (top != p->list_top) {
         p->list_top = top;
-        ui_mark_dirty();
+        invalidate_picker();
     }
 }
 
@@ -337,7 +353,7 @@ list_arrow_up(void)
     }
     g_plist_arrow = 0;
     g_plist_live = 0;
-    ui_mark_dirty();
+    invalidate_picker();
 }
 
 static long
@@ -428,7 +444,7 @@ scroll_commit(void)
     }
     p->list_top = top;
     clamp_top(p, vis);
-    ui_mark_dirty();
+    invalidate_picker();
 }
 
 /* 1 when the point is on the list scrollbar. A thumb press starts a drag. */
@@ -511,7 +527,7 @@ scroll_drag(const PickGeom *g, int my)
         }
         p->list_top = pos;
         clamp_top(p, vis);
-        ui_mark_dirty();
+        invalidate_picker();
     }
 }
 
@@ -537,7 +553,7 @@ reload_pick(void)
     g_picker.list_top = 0;
     g_picker.list_sel = 0;
     g_list_click_row = -1;
-    ui_mark_dirty();
+    invalidate_picker();
     ui_cursor_end_wait();
 }
 
@@ -554,8 +570,8 @@ pop_reset(void)
 static void
 pop_close(void)
 {
+    invalidate_picker();
     pop_reset();
-    ui_mark_dirty();
 }
 
 static void
@@ -936,7 +952,7 @@ pop_on_key(long k)
         }
         if (next != g_pop_hilite) {
             g_pop_hilite = next;
-            ui_mark_dirty();
+            invalidate_picker();
         }
         return 1;
     }
@@ -968,7 +984,7 @@ fileui_draw_picker(void)
     PickGeom g;
     int i, row, vis, iy, row_r, bar_top, drive_x, drive_w;
     char name[40];
-    const FolderEntry *e;
+    const FolderRecord *e;
     const Volume *volume;
 
     ui = ui_get();
@@ -1002,10 +1018,10 @@ fileui_draw_picker(void)
         && ui_clip_hits(g.lx + 1, g.ly + 1, row_r, g.ly + g.lh - 2)) {
         for (i = 0; i < vis; i++) {
             row = p->list_top + i;
-            if (row >= g_pick_model->n) {
+            if (row >= g_pick_model->listing.n) {
                 break;
             }
-            e = &g_pick_model->ents[row];
+            e = &g_pick_model->listing.ents[row];
             iy = g.ly + 1 + i * UI_PICKER_LIST_H;
             if (iy + UI_PICKER_LIST_H > g.ly + g.lh) {
                 break;
@@ -1029,7 +1045,7 @@ fileui_draw_picker(void)
     }
     bar_top = list_bar_top(p);
     ui_draw_vscroll(g.lx + g.lw - UI_SCROLL_W, g.ly, g.lh,
-                    bar_top, vis, g_pick_model ? g_pick_model->n : 0,
+                    bar_top, vis, g_pick_model ? g_pick_model->listing.n : 0,
                     g_plist_arrow);
 
     /* Cached metadata only: painting must not probe removable media. */
@@ -1134,9 +1150,9 @@ static void
 enter_sel(void)
 {
     char next[FS_PATH_N];
-    FolderEntry *e;
+    FolderRecord *e;
     if (g_pick_model == NULL || g_picker.list_sel < 0
-        || g_picker.list_sel >= g_pick_model->n) {
+        || g_picker.list_sel >= g_pick_model->listing.n) {
         if (g_picker.save_mode == 2) {
             accept_current();
         } else {
@@ -1144,7 +1160,7 @@ enter_sel(void)
         }
         return;
     }
-    e = &g_pick_model->ents[g_picker.list_sel];
+    e = &g_pick_model->listing.ents[g_picker.list_sel];
     if (e->attr & FS_ATTR_DIR) {
         if (fs_join(next, (int)sizeof(next), g_picker.dir, e->label) == 0) {
             strncpy(g_picker.dir, next, FS_PATH_N - 1);
@@ -1160,7 +1176,7 @@ enter_sel(void)
     if (g_picker.save_mode == 1) {
         fileui_field_name_set(g_picker.filename, &g_picker.name_field, e->label, 1, g_picker.dir);
         g_picker.focus = PICK_NAME;
-        ui_mark_dirty();
+        invalidate_picker();
         return;
     }
     if (fs_join(g_pick_out, (int)sizeof(g_pick_out), g_picker.dir, e->label) == 0) {
@@ -1220,7 +1236,7 @@ open_dir_menu(void)
     g_pop_hilite = -1;
     g_pop_arm = 1;
     g_pop_skip_top = 1;
-    ui_mark_dirty();
+    invalidate_picker();
 }
 
 /* 1 when this click is the second half of a double-click on row. */
@@ -1261,7 +1277,7 @@ picker_press(int mx, int my, long time, int shift)
             g_pop_hilite = row;
             g_pop_arm = 1;
             g_pop_skip_top = 0;
-            ui_mark_dirty();
+            invalidate_picker();
             return;
         }
         /* Outside the menu, including Save and the file list. Consume it. */
@@ -1307,7 +1323,7 @@ picker_press(int mx, int my, long time, int shift)
     if (ui_in_rect(mx, my, g.lx, g.ly, g.lw - UI_SCROLL_W, g.lh) && g_pick_model) {
         vis = list_vis(&g);
         row = g_picker.list_top + (my - g.ly) / UI_PICKER_LIST_H;
-        if (row >= 0 && row < g_pick_model->n && row < g_picker.list_top + vis) {
+        if (row >= 0 && row < g_pick_model->listing.n && row < g_picker.list_top + vis) {
             g_picker.focus = PICK_LIST;
             g_picker.name_field.focused = 0;
             g_picker.list_sel = row;
@@ -1316,7 +1332,7 @@ picker_press(int mx, int my, long time, int shift)
                 enter_sel();
             } else {
                 save_name_from_list(&g_picker);
-                ui_mark_dirty();
+                invalidate_picker();
             }
         }
     }
@@ -1368,7 +1384,7 @@ picker_pointer(GrEvent *ev)
         }
         if (row != g_pop_hilite) {
             g_pop_hilite = row;
-            ui_mark_dirty();
+            invalidate_picker();
         }
     } else if (ev->type == GREV_MMOVE && g_scroll_drag) {
         PickGeom g;
@@ -1401,7 +1417,7 @@ nav_list(UiFilePicker *p, long k)
     if (g_pick_model == NULL) {
         return;
     }
-    n = g_pick_model->n;
+    n = g_pick_model->listing.n;
     if (n <= 0) {
         return;
     }
@@ -1412,21 +1428,21 @@ nav_list(UiFilePicker *p, long k)
         idx = (k == GrKey_End) ? n - 1 : 0;
         p->list_sel = idx;
         reveal_sel(p, vis);
-        ui_mark_dirty();
+        invalidate_picker();
         return;
     }
     prev = idx;
     if (k == GrKey_Home) {
         if (idx == 0) {
             reveal_sel(p, vis);
-            ui_mark_dirty();
+            invalidate_picker();
             return;
         }
         idx = 0;
     } else if (k == GrKey_End) {
         if (idx + 1 >= n) {
             reveal_sel(p, vis);
-            ui_mark_dirty();
+            invalidate_picker();
             return;
         }
         idx = n - 1;
@@ -1438,7 +1454,7 @@ nav_list(UiFilePicker *p, long k)
         if (k == GrKey_PageUp) {
             if (idx == 0) {
                 reveal_sel(p, vis);
-                ui_mark_dirty();
+                invalidate_picker();
                 return;
             }
             idx -= page;
@@ -1447,7 +1463,7 @@ nav_list(UiFilePicker *p, long k)
             }
         } else if (idx + 1 >= n) {
             reveal_sel(p, vis);
-            ui_mark_dirty();
+            invalidate_picker();
             return;
         } else {
             idx += page;
@@ -1461,7 +1477,7 @@ nav_list(UiFilePicker *p, long k)
         idx++;
     } else if (k == GrKey_Up || k == GrKey_Down) {
         reveal_sel(p, vis);
-        ui_mark_dirty();
+        invalidate_picker();
         return;
     } else {
         return;
@@ -1471,7 +1487,7 @@ nav_list(UiFilePicker *p, long k)
         p->list_top += idx - prev;
     }
     reveal_sel(p, vis);
-    ui_mark_dirty();
+    invalidate_picker();
 }
 
 /* Copy a selected file's name into the save field and leave that field
@@ -1479,17 +1495,17 @@ nav_list(UiFilePicker *p, long k)
 static void
 save_name_from_list(UiFilePicker *p)
 {
-    FolderEntry *e;
+    FolderRecord *e;
     int n;
 
     if (p->save_mode != 1 || p->name_field.focused) {
         return;
     }
     if (g_pick_model == NULL || p->list_sel < 0
-        || p->list_sel >= g_pick_model->n) {
+        || p->list_sel >= g_pick_model->listing.n) {
         return;
     }
-    e = &g_pick_model->ents[p->list_sel];
+    e = &g_pick_model->listing.ents[p->list_sel];
     if (e->attr & FS_ATTR_DIR) {
         return;
     }
@@ -1548,7 +1564,7 @@ field_from_list(UiFilePicker *p, long k, int extend)
         p->name_field.caret = n;
     }
     if (ui_field_key(p->filename, &p->name_field, k, extend)) {
-        ui_mark_dirty();
+        invalidate_picker();
     }
 }
 
@@ -1567,7 +1583,7 @@ nav_focused_list(UiFilePicker *p, long k)
     nav_list(p, k);
     if (p->save_mode == 1 && p->list_sel != prev) {
         save_name_from_list(p);
-        ui_mark_dirty();
+        invalidate_picker();
     }
 }
 
@@ -1576,14 +1592,14 @@ static int
 sel_kind(void)
 {
     UiFilePicker *p;
-    FolderEntry *e;
+    FolderRecord *e;
 
     p = &g_picker;
     if (g_pick_model == NULL || p->list_sel < 0
-        || p->list_sel >= g_pick_model->n) {
+        || p->list_sel >= g_pick_model->listing.n) {
         return -1;
     }
-    e = &g_pick_model->ents[p->list_sel];
+    e = &g_pick_model->listing.ents[p->list_sel];
     if (e->attr & FS_ATTR_DIR) {
         return 1;
     }
@@ -1664,7 +1680,7 @@ picker_on_key(GrEvent *ev)
         }
         /* Up, Down, and Page stay in the name. They do not move the list. */
         if (ui_field_key(p->filename, &p->name_field, k, extend)) {
-            ui_mark_dirty();
+            invalidate_picker();
         }
         return;
     }
@@ -1722,13 +1738,13 @@ close_pick(void)
     g_scroll_hold = 0;
     g_plist_arrow = 0;
     g_plist_live = 0;
+    invalidate_picker();
     pop_reset();
     ui->modal.open = 0;
     if (g_pick_model) {
         fs_model_release(g_pick_model);
         g_pick_model = NULL;
     }
-    ui_mark_dirty();
     ui_frame();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
 }
@@ -1905,6 +1921,7 @@ fileui_picker_prepare(int mode)
     ui = ui_get();
     g_picker.save_mode = mode;
     ui->modal.draw = fileui_draw_picker;
+    ui->modal.invalidate = invalidate_picker;
     ui->modal.hits = fileui_picker_hits;
     ui->modal.cursor = picker_cursor;
     ui->modal.wheel = fileui_picker_wheel;

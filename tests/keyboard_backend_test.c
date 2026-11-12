@@ -10,6 +10,12 @@ static long now;
 
 UiState *ui_get(void) { return &state; }
 long GrMsecTime(void) { return now; }
+/* This headless keyboard harness has no drawing clip. */
+int ui_clip_hits(int x1, int y1, int x2, int y2)
+{
+    (void)x1; (void)y1; (void)x2; (void)y2;
+    return 1;
+}
 void ui_invalidate(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
 int plat_keyboard_repeat_is_hardware(void) { return hardware; }
 void plat_keyboard_repeat(int delay, int rate)

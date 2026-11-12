@@ -451,7 +451,7 @@ ui_field_draw(int x, int y, int w, int h, const char *text, UiTextField *f)
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
 }
 
-/* A prompt field is inside the dialog. Save and the installer stay full-screen. */
+/* Route repainting through the field owner, including custom modals. */
 static void
 field_inval(void)
 {
@@ -464,6 +464,16 @@ field_inval(void)
         ui_invalidate(d->x - UI_DIALOG_FRAME, d->y - UI_DIALOG_FRAME,
                       d->w + 2 * UI_DIALOG_FRAME + UI_SHADOW,
                       d->h + 2 * UI_DIALOG_FRAME + UI_SHADOW);
+        return;
+    }
+    if (ui->modal.open) {
+        if (ui->modal.invalidate != NULL) {
+            ui->modal.invalidate();
+            return;
+        }
+    } else if (ui->active_win >= 0 && ui->active_win < UI_MAX_WINDOWS
+               && ui->windows[ui->active_win].in_use) {
+        ui_invalidate_window(&ui->windows[ui->active_win]);
         return;
     }
     ui_mark_dirty();

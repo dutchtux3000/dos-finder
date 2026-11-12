@@ -27,6 +27,7 @@ static UiState test_ui;
 static long test_now;
 static int invalidations;
 static int full_invalidations, damage_x, damage_y, damage_w, damage_h;
+static const UiWindow *damage_owner;
 static int preview_seconds, preview_drag, preview_scroll;
 static char test_root[] = "/tmp/finder-settings-XXXXXX";
 GrFont GrFont_PC8x8;
@@ -69,7 +70,10 @@ void ui_choice_blink(void (*paint)(int inverted, void *ctx), void *ctx)
 }
 void ui_set_dblclick_ms(int ms) { (void)ms; }
 void patterns_set_desktop(int color, int pattern) { (void)color; (void)pattern; }
-void ui_invalidate_window(const UiWindow *w) { (void)w; }
+void ui_invalidate_window(const UiWindow *w)
+{
+    if (w && w->in_use) ui_invalidate(w->x, w->y, w->w + UI_SHADOW, w->h + UI_SHADOW);
+}
 void ui_cursor_update(int x, int y) { (void)x; (void)y; }
 
 UiState *ui_get(void) { return &test_ui; }
@@ -78,6 +82,11 @@ void ui_mark_dirty(void) { invalidations++; full_invalidations++; }
 void ui_invalidate(int x, int y, int w, int h)
 {
     invalidations++;
+    if (damage_owner) {
+        assert(x >= damage_owner->x && y >= damage_owner->y);
+        assert(x + w <= damage_owner->x + damage_owner->w + UI_SHADOW);
+        assert(y + h <= damage_owner->y + damage_owner->h + UI_SHADOW);
+    }
     damage_x = x;
     damage_y = y;
     damage_w = w;
@@ -1465,6 +1474,58 @@ test_section_scrolling(void)
     test_ui.tracking = UI_TRACK_NONE;
 }
 
+static void
+test_local_redraws(void)
+{
+    UiWindow *w;
+    SetLay L;
+    GrEvent ev;
+    int page;
+
+    memset(&test_ui, 0, sizeof(test_ui));
+    test_ui.active_win = 1;
+    /* A maximized document behind Settings must never receive damage. */
+    test_ui.windows[0].in_use = 1;
+    test_ui.windows[0].w = 640; test_ui.windows[0].h = 460;
+    test_ui.windows[0].y = UI_MENUBAR_H;
+    w = &test_ui.windows[1];
+    w->in_use = 1; w->x = 96; w->y = 50;
+    w->w = UI_SETTINGS_W; w->h = UI_SETTINGS_H;
+    strcpy(w->title, "Settings");
+    load_draft_from_live();
+    damage_owner = w;
+    full_invalidations = 0;
+    for (page = 0; page < PAGE_COUNT; page++) {
+        page_reveal(w);
+        page_scroll_to(w, page * SET_PAGE_ROW);
+        set_lay(w, &L);
+        invalidations = 0;
+        on_press(w, L.icon_x + 10, page_row_y(&L, page) + 10, 5000 + page, 0);
+        assert(g_page == page && invalidations > 0 && full_invalidations == 0);
+        on_release(w, L.icon_x + 10, page_row_y(&L, page) + 10);
+        memset(&ev, 0, sizeof(ev));
+        ev.type = GREV_KEY; ev.p1 = GrKey_Down;
+        settings_event(w, &ev);
+        assert(g_page == (page + 1) % PAGE_COUNT && full_invalidations == 0);
+    }
+    g_page = PAGE_SCREEN; g_focus = HIT_SAVERMIN;
+    minutes_set(3, 1);
+    set_lay(w, &L);
+    ui_field_press(g_minutes_text, &g_minutes_field, L.minutes_x + 25,
+                   L.saver_y + 5, ui_field_text_x(L.minutes_x + 20), 10000, 0);
+    ui_field_drag(g_minutes_text, &g_minutes_field, L.minutes_x + 35,
+                  ui_field_text_x(L.minutes_x + 20));
+    assert(full_invalidations == 0);
+    g_focus = HIT_SAVER;
+    focus_activate(w);
+    defaults_for_page();
+    open_pop(w, POP_RES);
+    pop_close(w);
+    assert(full_invalidations == 0);
+    damage_owner = NULL;
+    memset(&test_ui, 0, sizeof(test_ui));
+}
+
 int
 main(void)
 {
@@ -1484,6 +1545,7 @@ main(void)
     test_wheel();
     test_datetime();
     test_section_scrolling();
+    test_local_redraws();
     assert(rmdir(test_root) == 0);
     puts("Settings: preferences, timing, page geometry, focus, text field, page defaults, shortcut routing, scrolling, field cursor, screensaver, mouse wheel, date/time formats, and section scrolling passed");
     return 0;

@@ -36,6 +36,9 @@ light-gray bar indicate that Finder is still discovering files; the current
 path appears below the count in a thinner font. Cancel stops the walk and
 keeps the matches already found. Results appear during the search. Click
 a column header to sort; choose it again to reverse the order.
+The list holds up to 2,048 matches. Result storage grows as matches are
+found and is released when Search closes. If memory runs out, the matches
+already found remain available.
 
 Double-click a result or choose **File > Open** to open it. **Locate**
 opens the containing [folder](folder.md) and selects the matching item.

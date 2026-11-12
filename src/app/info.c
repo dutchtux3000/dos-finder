@@ -13,6 +13,7 @@
 #include "ui/finderui.h"
 #include "fs/fs.h"
 #include "platform/plat.h"
+#include "platform/plat_memory.h"
 #include "app/app.h"
 #include "editor/editor.h"
 #include "picture/picture.h"
@@ -197,12 +198,12 @@ count_dir(const char *logical, int *out)
 
     if (fs_zip_contains(logical)) {
         FolderEntry *ents;
-        ents = (FolderEntry *)malloc((size_t)FS_MAX_ENTRIES * sizeof(FolderEntry));
+        ents = (FolderEntry *)plat_block_alloc((size_t)FS_MAX_ENTRIES * sizeof(FolderEntry));
         if (ents == NULL) {
             return ENOMEM;
         }
         e = fs_list_dir(logical, ents, FS_MAX_ENTRIES, &n);
-        free(ents);
+        plat_block_free(ents);
         if (e != 0 && e != FS_ERR_TOOMANY) {
             return e;
         }
@@ -735,7 +736,7 @@ on_press(UiWindow *w, int mx, int my)
     ui = ui_get();
     ui->tracking = UI_TRACK_BTN;
     ui->track_win = (int)(w - ui->windows);
-    ui_mark_dirty();
+    ui_invalidate_window(w);
 }
 
 static void
@@ -748,7 +749,7 @@ on_move(UiWindow *w, int mx, int my)
         return;
     }
     inf->over = (hit_attr(w, mx, my) == inf->pressed);
-    ui_mark_dirty();
+    ui_invalidate_window(w);
 }
 
 static void
@@ -765,7 +766,7 @@ on_release(UiWindow *w, int mx, int my)
     go = which >= 0 && hit_attr(w, mx, my) == which;
     inf->pressed = -1;
     inf->over = 0;
-    ui_mark_dirty();
+    ui_invalidate_window(w);
     if (go) {
         toggle_attr(inf, which);
     }
@@ -872,7 +873,7 @@ app_info_show(const char *logical)
         }
         set_info_title(&ui->windows[idx], inf);
         ui_window_raise(idx);
-        ui_mark_dirty();
+        ui_invalidate_window(&ui->windows[idx]);
         return;
     }
 
@@ -906,7 +907,7 @@ app_info_show(const char *logical)
     w->draw_content = draw_info;
     w->event_content = info_event;
     w->close_query = info_close;
-    ui_mark_dirty();
+    ui_invalidate_window(w);
 }
 
 void
@@ -929,6 +930,6 @@ app_info_refresh_volume(int letter)
             continue;
         }
         set_info_title(&ui->windows[i], inf);
-        ui_mark_dirty();
+        ui_invalidate_window(&ui->windows[i]);
     }
 }

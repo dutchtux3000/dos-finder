@@ -9,7 +9,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "fs/fs.h"
+#include "fs/listing.h"
 #include "platform/plat.h"
+#include "platform/plat_memory.h"
 #include "zip/zipio.h"
 
 #ifndef O_BINARY
@@ -423,6 +425,8 @@ map_io(int st)
         return EIO;
     case ZIPIO_NOMEM:
         return ENOMEM;
+    case ZIPIO_TOOBIG:
+        return EFBIG;
     case ZIPIO_BADNAME:
         return FS_ERR_BADNAME;
     case ZIPIO_NOSPACE:
@@ -769,17 +773,20 @@ fs_zip_stat(const char *logical, int *is_dir, unsigned long *size,
     return 0;
 }
 
-int
-fs_zip_read(const char *logical, void **out, unsigned long *len)
+static int
+read_zip(const char *logical, void **out, void *buffer, unsigned long capacity,
+         unsigned long *len)
 {
     struct Arch a;
     struct Hit hit;
     int e, st;
 
-    if (out == NULL) {
+    if (out == NULL && buffer == NULL) {
         return EINVAL;
     }
-    *out = NULL;
+    if (out != NULL) {
+        *out = NULL;
+    }
     if (len != NULL) {
         *len = 0;
     }
@@ -800,8 +807,25 @@ fs_zip_read(const char *logical, void **out, unsigned long *len)
     if (hit.full[0] == '\0') {
         strncpy(hit.full, a.inner, sizeof(hit.full) - 1);
     }
-    st = zipio_read(a.host, a.pass, hit.full, out, len);
+    if (out != NULL) {
+        st = zipio_read(a.host, a.pass, hit.full, out, len);
+    } else {
+        st = zipio_read_into(a.host, a.pass, hit.full, buffer, capacity, len);
+    }
     return map_io(st);
+}
+
+int
+fs_zip_read(const char *logical, void **out, unsigned long *len)
+{
+    return read_zip(logical, out, NULL, 0, len);
+}
+
+int
+fs_zip_read_into(const char *logical, void *buffer, unsigned long capacity,
+                 unsigned long *len)
+{
+    return read_zip(logical, NULL, buffer, capacity, len);
 }
 
 int
@@ -864,7 +888,7 @@ fs_zip_list(const char *logical, FolderEntry *ents, int max, int *out_n)
     }
     zents = NULL;
     if (ents != NULL && max > 0) {
-        zents = (ZipioEnt *)malloc((size_t)max * sizeof(ZipioEnt));
+        zents = (ZipioEnt *)plat_block_alloc((unsigned long)max * sizeof(ZipioEnt));
         if (zents == NULL) {
             return ENOMEM;
         }
@@ -873,7 +897,7 @@ fs_zip_list(const char *logical, FolderEntry *ents, int max, int *out_n)
     trunc = 0;
     st = zipio_list(a.host, a.pass, a.inner, zents, max, &n, &trunc);
     if (st != ZIPIO_OK) {
-        free(zents);
+        plat_block_free(zents);
         return map_io(st);
     }
     c = n;
@@ -885,11 +909,100 @@ fs_zip_list(const char *logical, FolderEntry *ents, int max, int *out_n)
             put_ent(&ents[i], &zents[i]);
         }
     }
-    free(zents);
+    plat_block_free(zents);
     if (out_n != NULL) {
         *out_n = c;
     }
     return trunc ? FS_ERR_TOOMANY : 0;
+}
+
+struct CompactList {
+    FolderListing *listing;
+    const char *prefix;
+    int error;
+};
+
+static int
+compact_list_cb(void *ctx, const char *name, int is_dir, int is_link,
+                unsigned long size, unsigned dos_date, unsigned dos_time)
+{
+    struct CompactList *build;
+    FolderListing *listing;
+    FolderRecord *record;
+    FolderEntry row;
+    const char *rest, *tail;
+    int i, own, err;
+
+    (void)is_link;
+    build = (struct CompactList *)ctx;
+    listing = build->listing;
+    if (!match_prefix(name, build->prefix, &rest) || rest[0] == '\0') {
+        return 0;
+    }
+    memset(&row, 0, sizeof(row));
+    if (!take_comp(rest, row.label, (int)sizeof(row.label), &tail)) {
+        return 0;
+    }
+    own = strchr(rest, '/') == NULL;
+    if (!own) {
+        dos_date = dos_time = 0;
+        is_dir = 1;
+    }
+    for (i = 0; i < listing->n; i++) {
+        record = &listing->ents[i];
+        if (!comp_eq(record->label, row.label)) {
+            continue;
+        }
+        /* Match fixed-span ZIP listing: explicit directory stamps win over
+         * implied parents, and a directory wins over a file of the same name. */
+        if (own && is_dir) {
+            record->mtime = fs_fat_mtime(dos_date, dos_time);
+        } else if (is_dir && !(record->attr & FS_ATTR_DIR)) {
+            record->mtime = 0;
+        }
+        if (is_dir) {
+            record->attr |= FS_ATTR_DIR;
+            record->size = 0;
+        }
+        return 0;
+    }
+    if (listing->n >= FS_MAX_ENTRIES) {
+        listing->truncated = 1;
+        return 0;
+    }
+    row.attr = is_dir ? FS_ATTR_DIR : 0;
+    row.size = is_dir ? 0 : size;
+    row.mtime = fs_fat_mtime(dos_date, dos_time);
+    err = fs_listing_append(listing, &row);
+    if (err != 0) {
+        build->error = err;
+        return ZIPIO_NOMEM;
+    }
+    return 0;
+}
+
+int
+fs_zip_read_listing(const char *logical, FolderListing *listing)
+{
+    struct Arch archive;
+    struct CompactList build;
+    int err;
+
+    err = open_arch(logical, &archive);
+    if (err != 0) {
+        return err;
+    }
+    memset(&build, 0, sizeof(build));
+    build.listing = listing;
+    build.prefix = archive.inner;
+    err = zipio_each(archive.host, archive.pass, compact_list_cb, &build);
+    if (build.error != 0) {
+        return build.error;
+    }
+    if (err != ZIPIO_OK) {
+        return map_io(err);
+    }
+    return listing->truncated ? FS_ERR_TOOMANY : 0;
 }
 
 static void

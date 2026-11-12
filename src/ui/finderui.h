@@ -249,6 +249,8 @@ typedef struct {
     struct {
         int open;
         void (*draw)(void);
+        /* Optional bounded repaint for fields and other shared controls. */
+        void (*invalidate)(void);
         int (*hits)(int x, int y, int w, int h);
         UiCursorKind (*cursor)(int x, int y);
         void (*wheel)(int x, int y, int dy);
