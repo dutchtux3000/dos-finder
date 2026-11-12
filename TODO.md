@@ -337,6 +337,9 @@ Open items are listed first. Done items are under the Done heading, in the same 
       graphics colors are rebuilt. Cached black/white handles no longer
       refer to old cells that picture palettes can recolor. Added a
       headless color-handle regression and updated Settings Help.
+      Follow-up: match the supplied scrollbar pattern with staggered
+      black dots on EGA light gray; keep idle tracks white. Updated the
+      shared pixel contract, Help, and pattern/color regression.
       Shared control and Help tests, Linux and DOS builds passed.
 
 - [x] **Dotted group borders.** Use a shared 1 px dotted frame for

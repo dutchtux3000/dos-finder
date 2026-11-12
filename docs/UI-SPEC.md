@@ -207,7 +207,7 @@ A selected row inverts the full row. There is no second focus ring on the row. C
 
 ### Scrollbar
 
-`ui_draw_vscroll`. Width 16. Arrow buttons are 16 px. The thumb is `max(UI_SCROLL_THUMB_MIN, track * visible / content)`, white with a 1 px black border. When the content fits, the track is white and there is no thumb. When it does not, the track is the 50% dither.
+`ui_draw_vscroll`. Width 16. Arrow buttons are 16 px. The thumb is `max(UI_SCROLL_THUMB_MIN, track * visible / content)`, white with a 1 px black border. When the content fits, the track is white and there is no thumb. When it does not, the track has staggered black dots on EGA light gray. Dots repeat every 4 px horizontally, on alternate rows, offset 2 px on each dotted row (bitmap rows `88 00 22 00`).
 
 Page click steps by `visible - 16`. Arrow click steps 16 px, or one picker row. Holding an arrow repeats until that end or the button is released: 250 ms, then every 50 ms. The held arrow is black and its triangle is white. The thumb stays white.
 

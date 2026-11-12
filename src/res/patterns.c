@@ -3,8 +3,8 @@
 
 /* Gallery swatch. Window titles draw six lines in ui_window.c instead. */
 static unsigned char pat_stripe[2]  = { 0xFFu, 0x00u };
-/* Active scrollbar track: 50% dither reads as dark gray. Idle tracks stay white. */
-static unsigned char pat_scroll[2]  = { 0xAAu, 0x55u };
+/* Staggered black dots on light gray. Idle tracks stay white. */
+static unsigned char pat_scroll[4] = { 0x88u, 0x00u, 0x22u, 0x00u };
 
 /* 8x8, one byte per row, 1 = ink, 0 = background. High bit is the left pixel.
  * 0 = 50% (the v1 dither), 1 = solid, 2 = 25%, 3 = 75%,
@@ -137,7 +137,8 @@ void
 patterns_rebind(void)
 {
     prep_bitmap(&bmp_stripe, pat_stripe, 2);
-    prep_bitmap(&bmp_scroll, pat_scroll, 2);
+    prep_bitmap(&bmp_scroll, pat_scroll, 4);
+    bmp_scroll.bmp_bgcolor = icons_ega(7);
     gp_stripe.gp_bitmap = bmp_stripe;
     gp_scroll.gp_bitmap = bmp_scroll;
     rebuild_desk();

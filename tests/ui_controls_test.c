@@ -8,6 +8,7 @@
 #undef GrWhite
 static GrColor test_black;
 static GrColor test_white = 1;
+static GrColor test_gray = 7;
 #define GrBlack() test_black
 #define GrWhite() test_white
 #include "../src/ui/ui_controls.c"
@@ -16,7 +17,7 @@ static GrColor test_white = 1;
 static GrBitmap last_pattern;
 
 GrColor icons_ega(int index)
-{ return index == 0 ? test_black : test_white; }
+{ return index == 7 ? test_gray : (index == 0 ? test_black : test_white); }
 
 void GrPatternFilledBox(int x, int y, int xx, int yy, GrPattern *p)
 {
@@ -28,22 +29,27 @@ static void test_pattern_rebind(void)
 {
     patterns_init();
     ui_fill_scroll(0, 0, 7, 7);
-    assert(last_pattern.bmp_fgcolor == 0 && last_pattern.bmp_bgcolor == 1);
-    /* A mode change can assign different cells to black and white.
+    assert(last_pattern.bmp_fgcolor == 0 && last_pattern.bmp_bgcolor == 7);
+    /* A mode change can assign different cells to the UI colors.
      * The old cells may subsequently belong to a picture palette. */
     test_black = 22;
     test_white = 23;
+    test_gray = 24;
     patterns_rebind();
     ui_fill_scroll(0, 0, 7, 7);
-    assert(last_pattern.bmp_fgcolor == 22 && last_pattern.bmp_bgcolor == 23);
-    assert((unsigned char)last_pattern.bmp_data[0] == 0xAAu);
-    assert((unsigned char)last_pattern.bmp_data[1] == 0x55u);
+    assert(last_pattern.bmp_fgcolor == 22 && last_pattern.bmp_bgcolor == 24);
+    assert(last_pattern.bmp_height == 4);
+    assert((unsigned char)last_pattern.bmp_data[0] == 0x88u);
+    assert((unsigned char)last_pattern.bmp_data[1] == 0x00u);
+    assert((unsigned char)last_pattern.bmp_data[2] == 0x22u);
+    assert((unsigned char)last_pattern.bmp_data[3] == 0x00u);
     ui_fill_stripes(0, 0, 7, 7);
     assert(last_pattern.bmp_fgcolor == 22 && last_pattern.bmp_bgcolor == 23);
     ui_fill_desktop(0, 0, 7, 7);
     assert(last_pattern.bmp_fgcolor == 22 && last_pattern.bmp_bgcolor == 23);
     test_black = 0;
     test_white = 1;
+    test_gray = 7;
     patterns_rebind();
 }
 
