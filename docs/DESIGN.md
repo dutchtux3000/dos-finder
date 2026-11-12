@@ -774,7 +774,9 @@ indeterminate and cancellation flags, and an owner identity. The toolkit
 never interprets operation names. `src/fileui/progress.c` formats filesystem
 hooks; picture loading uses `ui_progress_message` and `ui_progress_input`.
 An update retains a previously taken cancellation, and a different owner
-cannot replace an active panel.
+cannot replace an active panel. Indeterminate panels fill the bar with light
+gray and black diagonal lines moving right at 1 px per 100 ms. All progress detail
+lines use PC8x8; the headline retains PC8x14.
 
 `src/fileui/picker.c` privately owns the picker state and folder model.
 It uses a generic `UiState.modal` surface with draw, hit-test, cursor,
@@ -895,6 +897,40 @@ Selected desktop and folder icons: **remap each opaque pixel to its EGA compleme
 `ui_frame` returns when the backbuffer is missing or `dirty` is clear. Otherwise `menus_apply_front` may add rectangles, the damage list is snapshotted, and the list is cleared before paint. Each rectangle is clipped, and only the desktop, windows, menu, dialogs, and overlays that intersect it are drawn. Then `GrMouseBlock` and `GrBitBlt` cover that rectangle. A full-screen invalidate is one paint and one blit. Callers use `ui_invalidate` for a precise region; `ui_mark_dirty` covers the screen. The clock slot is painted and blitted by `ui_clock_refresh` after the frame and does not set `dirty`. Text fields and the editor register the caret bounds while painting. A blink invalidates only that 1-pixel-wide rectangle; unrelated partial paints preserve the registration, and repainting the caret without drawing it clears the blink wakeup.
 
 The main loop calls `ui_frame` when dirty or while tracking, then always `ui_clock_refresh`. Do not redraw on every `GREV_NULL`. Tracking with a clear dirty flag returns immediately from `ui_frame`.
+
+Window painting subtracts higher windows' opaque body and offset-shadow
+rectangles from each lower window's damaged region. Fully covered content
+is skipped; partially visible content is drawn through disjoint clips.
+Subtraction uses bounded-depth recursion over the fixed window limit,
+without a fragment-list capacity or heap allocation. The two transparent
+corners of a shadow bounding box remain exposed. Hanging popup callbacks
+are clipped independently, so a covered frame can still have a visible
+list. Arbitrary popup callbacks are not assumed opaque and do not mask
+lower windows. Desktop, menu, dialog, progress, and application overlay
+painting retain their normal layer order. Damage collection and screen
+copies are unchanged: debug borders describe copied regions, not hidden
+content callback activity. Content/header/popup callbacks must honor the
+current clip and may run more than once per frame; caret registration
+requires intersection with that visible clip.
+
+Editor mutations invalidate affected text rows rather than the document
+frame. With wrapping, unchanged row counts limit reflow damage to the
+edited hard-line range; changed row counts repaint the visible tail and
+vacated rows. Caret-driven scrolling repaints the viewport. Title dirty
+markers and each scrollbar are invalidated independently when their state
+changes. Layout and scroll limits are updated before damage is collected,
+including Cut, Paste, and Clear; equal-length replacements still repaint.
+
+Optional `--debug-redraw` diagnostics draw only on the screen: merged
+repaint borders flash for 200 ms, with red for full updates and magenta
+for partial ones. A bottom-left panel reports frame/rectangle counts,
+painted screen percentage, paint/copy milliseconds, and full-update reason.
+The overlay restores its border strips and panel from the backbuffer before
+painting or clock copies, then draws again. Expiry participates in the idle
+wake deadline and never invalidates application pixels. Cursor and XOR
+outline ownership remain independent. F12 forces full invalidation while
+diagnostics are enabled, including during dialogs. Mode changes discard
+old diagnostic geometry; clock/cursor/outline updates are not measured.
 
 On X11 `GREV_EXPOSE` with `kbstat==0` (count 0), mark the whole frame dirty. Ignore nonzero counts (MGRX documents this coalescing).
 
@@ -1290,7 +1326,10 @@ clipboard integration remain in `editor.c`; file I/O stays in `fileio.c`.
 `make test-editor` compiles and runs the buffer alone without MGRX headers or
 libraries. `make test-editor-view` separately checks pixel hit testing,
 wrapped-row affinity, resize-driven wrapping, content sizing, caret reveal,
-and scroll clamping with a headless content-rectangle fixture.
+and scroll clamping with a headless content-rectangle fixture. It also
+runs the actual editor key/clipboard commands against the damage collector
+and toolkit geometry, checking maximized row damage, equal-length
+replacement, wrap reflow, vacated rows, and independent scrollbar updates.
 
 ### Load / save
 

@@ -1,5 +1,6 @@
 #include "res/resources.h"
 #include <string.h>
+#include <stdio.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "ui/damage.h"
@@ -12,6 +13,97 @@ static int g_live_drag;
  * the content moving with the thumb. */
 static int g_live_scroll = 1;
 static UiDamageList g_dmg;
+static int g_debug_redraw, g_debug_drawn, g_debug_n, g_debug_full;
+static UiDamage g_debug_rect[UI_DAMAGE_MAX];
+static long g_debug_until;
+static unsigned long g_debug_frame;
+static char g_debug_line[2][96];
+
+/* Restore only the diagnostic pixels, never repaint application layers. */
+static void
+debug_copy(int x, int y, int w, int h)
+{
+    GrBitBlt(GrScreenContext(), x, y, g_ui.back,
+             x, y, x + w - 1, y + h - 1, GrWRITE);
+}
+
+static void
+debug_overlay(int show)
+{
+    GrContext saved;
+    UiDamage *r;
+    GrColor color;
+    int i, mb, x1, y1, x2, y2, py;
+
+    if (!g_debug_redraw || !g_ui.back || (!show && !g_debug_drawn)) return;
+    if (show && g_debug_drawn) return;
+    GrSaveContext(&saved);
+    GrSetContext(GrScreenContext());
+    GrGetClipBox(&x1, &y1, &x2, &y2);
+    GrResetClipBox();
+    ui_outline_suspend();
+    mb = GrMouseBlock(NULL, 0, 0, GrScreenX() - 1, GrScreenY() - 1);
+    color = show ? GrAllocColor(255, 0, g_debug_full ? 0 : 255) : 0;
+    for (i = 0; i < g_debug_n; i++) {
+        r = &g_debug_rect[i];
+        if (show) {
+            GrBox(r->x, r->y, r->x + r->w - 1, r->y + r->h - 1, color);
+        } else {
+            debug_copy(r->x, r->y, r->w, 1);
+            debug_copy(r->x, r->y + r->h - 1, r->w, 1);
+            debug_copy(r->x, r->y, 1, r->h);
+            debug_copy(r->x + r->w - 1, r->y, 1, r->h);
+        }
+    }
+    py = GrScreenY() - 22;
+    if (g_debug_frame) {
+        if (show) {
+            GrSetClipBox(0, py, 419, py + 21);
+            GrFilledBox(0, py, 419, py + 21, GrBlack());
+            ui_text_font(&GrFont_PC6x8, 3, py + 2, g_debug_line[0], GrWhite(), GrBlack());
+            ui_text_font(&GrFont_PC6x8, 3, py + 12, g_debug_line[1], GrWhite(), GrBlack());
+        } else {
+            debug_copy(0, py, 420, 22);
+        }
+    }
+    if (show) GrFreeColor(color);
+    GrResetClipBox();
+    GrMouseUnBlock(mb);
+    ui_outline_resume();
+    GrSetClipBox(x1, y1, x2, y2);
+    GrSetContext(&saved);
+    g_debug_drawn = show;
+}
+
+void ui_redraw_debug_hide(void) { debug_overlay(0); }
+void ui_redraw_debug_show(void) { debug_overlay(1); }
+
+void
+ui_redraw_debug_set(int on)
+{
+    ui_redraw_debug_hide();
+    g_debug_redraw = on ? 1 : 0;
+    g_debug_n = 0;
+    g_debug_frame = 0;
+}
+
+long
+ui_redraw_debug_wake(long until)
+{
+    if (g_debug_redraw && g_debug_n && g_debug_until < until) return g_debug_until;
+    return until;
+}
+
+void
+ui_redraw_debug_tick(void)
+{
+    if (g_debug_redraw && g_debug_n && GrMsecTime() >= g_debug_until) {
+        ui_redraw_debug_hide();
+        g_debug_n = 0;
+        ui_redraw_debug_show();
+    }
+}
+
 /* XOR outline on the screen. The backbuffer stays the real picture. */
 static int g_ol_want;
 static int g_ol_drawn;
@@ -248,6 +340,7 @@ void
 ui_mark_dirty(void)
 {
     g_dmg.all = 1;
+    g_dmg.reason = UI_DAMAGE_EXPLICIT;
     g_dmg.n = 0;
     g_ui.dirty = 1;
 }
@@ -310,6 +403,8 @@ ui_idle_wake(long until)
 int
 ui_init(void)
 {
+    g_debug_redraw = g_debug_drawn = g_debug_n = 0;
+    g_debug_frame = 0;
     memset(&g_ui, 0, sizeof(g_ui));
     g_ui.overlay_win = -1;
     g_ui.menu_open = -1;
@@ -335,6 +430,9 @@ ui_init(void)
 int
 ui_recreate_backbuffer(void)
 {
+    /* The video mode may already have changed; old screen pixels are gone. */
+    g_debug_drawn = g_debug_n = 0;
+    g_debug_frame = 0;
     if (g_ui.back) {
         GrDestroyContext(g_ui.back);
         g_ui.back = NULL;
@@ -350,6 +448,7 @@ ui_recreate_backbuffer(void)
 void
 ui_shutdown(void)
 {
+    ui_redraw_debug_hide();
     ui_set_handlers(NULL);
     ui_keyboard_preview(NULL, NULL, 0, 0, 0);
     ui_outline_clear();
@@ -477,7 +576,8 @@ ui_frame(void)
 {
     GrContext saved;
     UiDamage local[UI_DAMAGE_MAX];
-    int n, i, all;
+    int n, i, all, reason;
+    unsigned long started, paint_ms, blit_ms, area, stamp;
 
     if ((g_ui.hold_frames && !g_ui.dialog_open && !g_ui.progress_open && !g_ui.modal.open)
         || g_ui.back == NULL || !g_ui.dirty) {
@@ -486,10 +586,13 @@ ui_frame(void)
     if (g_ui.handlers.prepare_frame) {
         g_ui.handlers.prepare_frame();
     }
+    ui_redraw_debug_hide();
     all = g_dmg.all;
+    reason = g_dmg.reason;
     n = g_dmg.n;
     if (!all && n == 0) {
         all = 1;
+        reason = UI_DAMAGE_FALLBACK;
     }
     if (!all) {
         for (i = 0; i < n; i++) {
@@ -499,20 +602,56 @@ ui_frame(void)
     ui_damage_reset(&g_dmg);
     g_ui.dirty = 0;
 
+    paint_ms = blit_ms = area = 0;
+    started = g_debug_redraw ? plat_msec() : 0;
     GrSaveContext(&saved);
     GrSetContext(g_ui.back);
     ui_clip_reset();
     if (all) {
         paint_region(0, 0, GrScreenX(), GrScreenY());
+        stamp = g_debug_redraw ? plat_msec() : 0;
+        paint_ms += stamp - started;
         blit_region(&saved, 0, 0, GrScreenX(), GrScreenY());
+        blit_ms += g_debug_redraw ? plat_msec() - stamp : 0;
+        area = (unsigned long)GrScreenX() * GrScreenY();
     } else {
         for (i = 0; i < n; i++) {
+            started = g_debug_redraw ? plat_msec() : 0;
             paint_region(local[i].x, local[i].y, local[i].w, local[i].h);
+            stamp = g_debug_redraw ? plat_msec() : 0;
+            paint_ms += stamp - started;
             blit_region(&saved, local[i].x, local[i].y, local[i].w, local[i].h);
+            blit_ms += g_debug_redraw ? plat_msec() - stamp : 0;
+            area += (unsigned long)local[i].w * local[i].h;
         }
     }
     ui_clip_reset();
     GrSetContext(&saved);
+    if (g_debug_redraw) {
+        static const char *reasons[] = {
+            "partial", "explicit", "screen request", "coverage >=75%",
+            "capacity + coverage", "dirty without regions"
+        };
+        g_debug_n = all ? 1 : n;
+        g_debug_full = all;
+        if (all) {
+            g_debug_rect[0].x = g_debug_rect[0].y = 0;
+            g_debug_rect[0].w = GrScreenX();
+            g_debug_rect[0].h = GrScreenY();
+        } else {
+            memcpy(g_debug_rect, local, (size_t)n * sizeof(local[0]));
+        }
+        g_debug_frame++;
+        g_debug_until = GrMsecTime() + 200;
+        snprintf(g_debug_line[0], sizeof(g_debug_line[0]),
+                 "Frame %lu  rects %d  area %lu%%  %s", g_debug_frame,
+                 g_debug_n, area * 100 / ((unsigned long)GrScreenX() * GrScreenY()),
+                 all ? "FULL" : "partial");
+        snprintf(g_debug_line[1], sizeof(g_debug_line[1]),
+                 "Paint %lums  copy %lums  %s", paint_ms, blit_ms,
+                 reasons[all ? reason : UI_DAMAGE_NONE]);
+        ui_redraw_debug_show();
+    }
 }
 
 static int
@@ -1234,6 +1373,10 @@ ui_dispatch(GrEvent *ev)
     }
     if (ev->type == GREV_KEY) {
         if (!ui_keyboard_accept(ev)) {
+            return;
+        }
+        if (g_debug_redraw && ev->p1 == GrKey_F12) {
+            ui_mark_dirty();
             return;
         }
         ui_keyboard_activity();

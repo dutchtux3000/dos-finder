@@ -27,10 +27,14 @@ test_clip_and_full(void)
     ui_damage_reset(&d);
     ui_damage_add(&d, 0, 0, 100, 80, 100, 80);
     expect(d.all == 1 && d.n == 0, "exact screen is full");
+    expect(d.reason == UI_DAMAGE_SCREEN, "screen request reason");
 
     ui_damage_reset(&d);
     ui_damage_add(&d, 0, 0, 90, 80, 100, 80);
     expect(d.all == 1, "three quarters becomes full");
+    expect(d.reason == UI_DAMAGE_COVERAGE, "coverage reason");
+    ui_damage_reset(&d);
+    expect(d.reason == UI_DAMAGE_NONE, "reset clears reason");
 }
 
 static void
@@ -70,6 +74,12 @@ test_overflow(void)
     expect(d.all == 0, "scattered overflow stays partial");
     expect(d.n == 1, "overflow collapses to one rect");
     expect(d.r[0].w > 4 && d.r[0].h > 4, "collapsed rect covers the set");
+
+    ui_damage_reset(&d);
+    for (i = 0; i <= UI_DAMAGE_MAX; i++) {
+        ui_damage_add(&d, (i % 8) * 50, (i / 8) * 90, 4, 4, 400, 400);
+    }
+    expect(d.all && d.reason == UI_DAMAGE_CAPACITY, "capacity coverage reason");
 }
 
 static void

@@ -93,6 +93,8 @@ print_help(void)
         "      if the mode fails.\n"
         "  --log\n"
         "      Write FINDER.LOG for this run. On DOS, /log does the same.\n"
+        "  --debug-redraw\n"
+        "      Show repaint regions and timings. F12 forces a full redraw.\n"
         "  --about\n"
         "      Open the About window.\n"
         "  path\n"
@@ -129,6 +131,9 @@ pick_startup_mode(int argc, char **argv, int *width, int *height,
 
     for (i = 1; i < argc; i++) {
         if (argv[i] == NULL || argv[i][0] == '\0') {
+            continue;
+        }
+        if (arg_eq(argv[i], "--debug-redraw")) {
             continue;
         }
         if (plat_log_switch(argv[i])) {
@@ -187,7 +192,7 @@ main(int argc, char **argv)
     FinderPrefs saved;
     FinderSaver saver;
     long remaining;
-    int input, transition;
+    int input, transition, i;
     int width, height, show_about, video_override, result;
     unsigned long started;
     const char *open_path;
@@ -252,6 +257,9 @@ main(int argc, char **argv)
         GrEventUnInit();
         GrSetMode(GR_default_text);
         return 1;
+    }
+    for (i = 1; i < argc; i++) {
+        if (arg_eq(argv[i], "--debug-redraw")) ui_redraw_debug_set(1);
     }
     boot_step("Loading icons and cursors...", 3, 5);
     started = plat_msec();

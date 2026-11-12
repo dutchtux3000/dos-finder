@@ -12,14 +12,14 @@ The fixed window contains two independently scrolling panes, a separator, and a 
 
 - A framed icon column on the left, `SET_COLUMN` (96) wide, from `SET_MARGIN` (8) under the title to the separator. Five 72 px rows: General, Screen, Mouse, Keyboard, Date and Time. The 84 px frame includes a standard 16 px scrollbar; icons and labels use the remaining width. Each row has a 32×32 settings icon and a centered `PC6x8` name. Date and Time wraps its label over two lines and uses its own calendar-and-clock icon (`gfx/icons/settings_datetime.png`). The chosen row inverts. Rows clip inside the list and cannot be clicked outside it. The column is the first stop in every Tab chain. The section list draws no focus ring; the selected row stays inverted and keyboard navigation still works. Wheel, scrollbar arrows/repeat, track paging, and thumb dragging scroll the list independently of the right pane. Thumb dragging follows **Show contents while scrolling**. Keyboard selection reveals the selected row.
 - A right pane. Groups start at `SET_MARGIN + SET_COLUMN`. The pane width leaves `UI_SCROLL_W` and 8 px for the scrollbar. The scrollbar is drawn only when that page is taller than the viewport. Clicks in an empty gutter do nothing.
-- A 1 px separator across the content, 8 px above the buttons.
-- Footer. **Defaults** (`SET_DEFAULT_W`, 80) is on the left at `SET_IN` (12). **OK**, **Cancel**, and **Apply** (`UI_BTN_W`) sit on the right, 12 px apart. OK is the default. The button row is `SET_IN + UI_DEFAULT_RING` above the content bottom, so the OK ring stays inside the frame.
+- A 1 px separator across the content, `SET_IN + UI_DEFAULT_RING + UI_BTN_H + 8` above the content bottom.
+- Footer. **Defaults** (`SET_DEFAULT_W`, 80) is on the left at `SET_IN` (12). **OK**, **Cancel**, and **Apply** (`UI_BTN_W`) sit on the right, 12 px apart. OK is the default. The button row is vertically centered between the separator and the content bottom, with room for the OK ring inside the frame.
 
 The window opens on General with the ring on OK. Return or Space runs the focused control until the ring moves.
 
 ## Pages
 
-Content heights, from the content origin, are General 368, Screen 200, Mouse 244, Keyboard 260, and Date and Time 128. Each page keeps its scroll until the window closes. Tab reveals the focused control. A control clipped by the footer cannot be clicked. Wheel, Page Up, Page Down, arrows, track paging, and the thumb scroll the pane. The thumb follows **Show contents while scrolling**.
+Content heights, from the content origin, are General 368, Screen 200, Mouse 244, Keyboard 256, and Date and Time 128. Each page keeps its scroll until the window closes. Tab reveals the focused control. A control clipped by the footer cannot be clicked. Wheel, Page Up, Page Down, arrows, track paging, and the thumb scroll the pane. The thumb follows **Show contents while scrolling**.
 
 Group titles and the checkbox, popup, and slider recipes are the shared ones. Pads inside a group are `SET_IN` (12).
 
@@ -50,7 +50,7 @@ Double-click test is its own group at 160, height 76. The target is a 44×44 squ
 
 ### Keyboard
 
-Key repeat at 16, height 108: Delay until repeat, then Key repeat rate. Blink rate is its own group at 140, height 56. Test is a group at 212, height 48, and a plain field.
+Key repeat at 16, height 108: Delay until repeat, then Key repeat rate, with sliders at 48 and 92. Blink rate is its own group at 140, height 48, with its slider at 156. Test is a group at 204, height 52, with a 24 px plain field at 220. Each group leaves 12 px below its last control and 16 px before the next group.
 
 | Slider | Steps | Default | Off |
 | --- | --- | --- | --- |

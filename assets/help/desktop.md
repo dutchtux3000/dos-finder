@@ -53,3 +53,34 @@ New to Finder? Choose **Help > First time use** or read the
 
 Choose **Help > Help** or press **F1** for the focused window.
 [Using Help](help.md) explains topic links and navigation.
+
+## Redraw diagnostics
+Start Finder with **--debug-redraw** to inspect screen repainting. For
+example, run **FINDER.EXE --debug-redraw** on DOS. On Linux, use
+**make run-linux ARGS='--debug-redraw'** from the source directory.
+
+Magenta borders show the final merged repaint rectangles. Red borders
+mean a full-screen repaint. Borders last 200 milliseconds or until the
+next painted frame. A panel at the bottom left shows the frame count,
+rectangle count, painted screen percentage, paint time, and screen-copy
+time in milliseconds. Small updates can measure 0 ms. The panel also
+shows why a full repaint happened: explicit invalidation, a whole-screen
+request, at least 75 percent coverage, rectangle capacity plus coverage,
+or a dirty flag without rectangles. It shows the most recent frame while
+idle. Overlay drawing and cleanup are excluded from these measurements.
+
+Press **F12** in this mode to force a full redraw. If that clears an
+artifact, a missing invalidation is a likely cause. The shortcut also
+works during dialogs. Restart without the option to disable diagnostics.
+The panel covers the screen below it but does not capture mouse clicks.
+Clock copies, the hardware cursor, and drag outlines bypass normal frame
+painting and are not counted or highlighted. These diagnostics show
+painted regions, not the original invalidation requests.
+
+Covered window content is skipped during frame painting. A partially
+covered window paints only portions exposed around higher window frames
+and their solid shadows. Hanging popup lists remain visible when they
+extend beyond a covered window. Popup callbacks can be transparent, so
+painting beneath popup-only areas is retained. The overlay still shows
+the final dirty rectangle copied to the screen; a flash over a covered
+window does not mean its hidden content was drawn.

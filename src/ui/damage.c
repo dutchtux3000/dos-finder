@@ -9,6 +9,7 @@ ui_damage_reset(UiDamageList *d)
     }
     d->n = 0;
     d->all = 0;
+    d->reason = UI_DAMAGE_NONE;
 }
 
 int
@@ -86,6 +87,7 @@ ui_damage_add(UiDamageList *d, int x, int y, int w, int h, int sw, int sh)
     }
     if (x == 0 && y == 0 && w == sw && h == sh) {
         d->all = 1;
+        d->reason = UI_DAMAGE_SCREEN;
         d->n = 0;
         return;
     }
@@ -109,6 +111,7 @@ ui_damage_add(UiDamageList *d, int x, int y, int w, int h, int sw, int sh)
     }
     if (covers_most(w, h, sw, sh)) {
         d->all = 1;
+        d->reason = UI_DAMAGE_COVERAGE;
         d->n = 0;
         return;
     }
@@ -120,6 +123,7 @@ ui_damage_add(UiDamageList *d, int x, int y, int w, int h, int sw, int sh)
         d->n = 0;
         if (covers_most(w, h, sw, sh)) {
             d->all = 1;
+            d->reason = UI_DAMAGE_CAPACITY;
             return;
         }
     }

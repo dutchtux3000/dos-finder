@@ -7,6 +7,11 @@
 
 #define UI_DAMAGE_MAX 32
 
+enum {
+    UI_DAMAGE_NONE, UI_DAMAGE_EXPLICIT, UI_DAMAGE_SCREEN,
+    UI_DAMAGE_COVERAGE, UI_DAMAGE_CAPACITY, UI_DAMAGE_FALLBACK
+};
+
 typedef struct {
     int x, y, w, h;
 } UiDamage;
@@ -14,6 +19,7 @@ typedef struct {
 typedef struct {
     UiDamage r[UI_DAMAGE_MAX];
     int n;
+    int reason; /* Why the list became a full-screen repaint. */
     int all; /* 1: the whole screen, r[] is empty */
 } UiDamageList;
 

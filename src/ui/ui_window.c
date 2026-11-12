@@ -835,13 +835,89 @@ draw_window_popup(UiWindow *w)
     ui_clip_pop();
 }
 
+/* Subtract opaque rectangles recursively. Only leaf regions use the toolkit
+ * clip stack, so fragmentation cannot overflow that stack or a rect list. */
+static void
+draw_visible(UiWindow *win, int active, int popup, const UiDamage *r,
+             const UiDamage *cover, int n)
+{
+    UiDamage part;
+    int i, x1, y1, x2, y2, right, bottom;
+
+    right = r->x + r->w;
+    bottom = r->y + r->h;
+    for (i = 0; i < n; i++) {
+        if (!ui_damage_overlap(r->x, r->y, r->w, r->h,
+                               cover[i].x, cover[i].y, cover[i].w, cover[i].h)) continue;
+        x1 = r->x > cover[i].x ? r->x : cover[i].x;
+        y1 = r->y > cover[i].y ? r->y : cover[i].y;
+        x2 = right < cover[i].x + cover[i].w ? right : cover[i].x + cover[i].w;
+        y2 = bottom < cover[i].y + cover[i].h ? bottom : cover[i].y + cover[i].h;
+        if (r->y < y1) {
+            part.x = r->x; part.y = r->y; part.w = r->w; part.h = y1 - r->y;
+            draw_visible(win, active, popup, &part, cover + i + 1, n - i - 1);
+        }
+        if (y2 < bottom) {
+            part.x = r->x; part.y = y2; part.w = r->w; part.h = bottom - y2;
+            draw_visible(win, active, popup, &part, cover + i + 1, n - i - 1);
+        }
+        if (r->x < x1) {
+            part.x = r->x; part.y = y1; part.w = x1 - r->x; part.h = y2 - y1;
+            draw_visible(win, active, popup, &part, cover + i + 1, n - i - 1);
+        }
+        if (x2 < right) {
+            part.x = x2; part.y = y1; part.w = right - x2; part.h = y2 - y1;
+            draw_visible(win, active, popup, &part, cover + i + 1, n - i - 1);
+        }
+        return;
+    }
+    /* The two empty corners of our own shadow bounds contain no pixels. */
+    if (!popup
+        && !ui_damage_overlap(r->x, r->y, r->w, r->h, win->x, win->y, win->w, win->h)
+        && !ui_damage_overlap(r->x, r->y, r->w, r->h,
+                              win->x + UI_SHADOW, win->y + UI_SHADOW, win->w, win->h)) return;
+    ui_clip_push(r->x, r->y, right - 1, bottom - 1);
+    if (popup) draw_window_popup(win);
+    else ui_draw_window_chrome(win, active);
+    ui_clip_pop();
+}
+
+/* Intersect the layer extent with both the damage and any enclosing clip. */
+static void
+draw_visible_layer(UiWindow *win, int active, int popup,
+                   int x, int y, int w, int h, const UiDamage *cover, int n)
+{
+    UiDamage r;
+    int x1, y1, x2, y2, right, bottom;
+
+    GrGetClipBox(&x1, &y1, &x2, &y2);
+    right = x + w;
+    bottom = y + h;
+    if (x < x1) x = x1;
+    if (y < y1) y = y1;
+    if (right > x2 + 1) right = x2 + 1;
+    if (bottom > y2 + 1) bottom = y2 + 1;
+    r.x = popup ? win->pop_x : win->x;
+    r.y = popup ? win->pop_y : win->y;
+    r.w = (popup ? win->pop_w : win->w) + UI_SHADOW;
+    r.h = (popup ? win->pop_h : win->h) + UI_SHADOW;
+    if (right > r.x + r.w) right = r.x + r.w;
+    if (bottom > r.y + r.h) bottom = r.y + r.h;
+    if (x < r.x) x = r.x;
+    if (y < r.y) y = r.y;
+    if (x >= right || y >= bottom) return;
+    r.x = x; r.y = y; r.w = right - x; r.h = bottom - y;
+    draw_visible(win, active, popup, &r, cover, n);
+}
+
 void
 ui_draw_windows_in(int x, int y, int w, int h)
 {
     UiState *ui;
-    UiWindow *win;
+    UiWindow *win, *upper;
+    UiDamage cover[2 * UI_MAX_WINDOWS];
     int order[UI_MAX_WINDOWS];
-    int n, i, j, tmp, front, hang;
+    int n, i, j, tmp, front, count;
 
     ui = ui_get();
     n = 0;
@@ -867,16 +943,22 @@ ui_draw_windows_in(int x, int y, int w, int h)
     }
     for (i = 0; i < n; i++) {
         win = &ui->windows[order[i]];
-        hang = popup_overlap(win, x, y, w, h);
-        if (!hang
-            && !ui_damage_overlap(win->x, win->y,
-                                  win->w + UI_SHADOW, win->h + UI_SHADOW,
-                                  x, y, w, h)) {
-            continue;
+        count = 0;
+        for (j = i + 1; j < n; j++) {
+            upper = &ui->windows[order[j]];
+            /* Bodies and offset shadows are opaque. Their bounding box has
+             * two transparent corners, so subtract the two actual boxes. */
+            cover[count].x = upper->x;
+            cover[count].y = upper->y;
+            cover[count].w = upper->w;
+            cover[count++].h = upper->h;
+            cover[count] = cover[count - 1];
+            cover[count].x += UI_SHADOW;
+            cover[count++].y += UI_SHADOW;
         }
-        ui_draw_window_chrome(win, order[i] == front);
+        draw_visible_layer(win, order[i] == front, 0, x, y, w, h, cover, count);
         if (popup_overlap(win, x, y, w, h)) {
-            draw_window_popup(win);
+            draw_visible_layer(win, order[i] == front, 1, x, y, w, h, cover, count);
         }
     }
 }

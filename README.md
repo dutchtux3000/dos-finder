@@ -92,6 +92,14 @@ times, with individual archive entry timings (including temporary extractions
 during compression). Drive enumeration, kind, space, label, media, and eject calls
 are recorded before the query. `--help` exits without opening a log.
 
+Start Finder with `--debug-redraw` to flash merged repaint regions for
+200 ms (magenta for partial updates, red for full updates). A bottom-left
+panel shows frame/rectangle counts, screen coverage, paint/copy times,
+and the full-redraw reason. Press F12 in this mode to force a full repaint.
+For Linux: `make run-linux ARGS='--debug-redraw'`. The overlay never writes
+to the application backbuffer or invalidates the screen. Clock copies,
+hardware cursors, and drag outlines are outside the frame measurements.
+
 Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.
 
 `i586-pc-msdosdjgpp-gcc -dumpversion` after bootstrap-djgpp must be `12.2.0`.

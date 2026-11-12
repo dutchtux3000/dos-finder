@@ -320,7 +320,7 @@ font8_w(const char *s)
 static int
 page_height(void)
 {
-    static const int heights[] = { 368, 200, 244, 260, 128 };
+    static const int heights[] = { 368, 200, 244, 256, 128 };
     return heights[g_page];
 }
 
@@ -330,8 +330,9 @@ set_lay(const UiWindow *w, SetLay *L)
     ui_window_content_rect(w, &L->cx, &L->cy, &L->cw, &L->ch);
     L->icon_x = L->cx + SET_MARGIN;
     L->icon_y = L->cy + SET_MARGIN;
-    L->footer_y = L->cy + L->ch - SET_IN - UI_DEFAULT_RING - UI_BTN_H;
-    L->separator_y = L->footer_y - 8;
+    L->separator_y = L->cy + L->ch - SET_IN - UI_DEFAULT_RING - UI_BTN_H - 8;
+    L->footer_y = L->separator_y + 1
+        + (L->cy + L->ch - L->separator_y - 1 - UI_BTN_H) / 2;
     L->icon_h = L->separator_y - SET_MARGIN - L->icon_y;
     L->gx = L->cx + SET_MARGIN + SET_COLUMN;
     L->gw = L->cw - 2 * SET_MARGIN - SET_COLUMN - UI_SCROLL_W - 8;
@@ -346,8 +347,8 @@ set_lay(const UiWindow *w, SetLay *L)
     L->mouse_y = L->screen_y;
     L->desk_y = L->screen_y;
     L->key_x = L->gx + 60;
-    L->key_y = L->py + 40;
-    L->field_y = L->py + 230;
+    L->key_y = L->py + 48;
+    L->field_y = L->py + 220;
 
     /* Each setting occupies its own row. */
     L->res_y = L->py + 36;
@@ -1242,8 +1243,8 @@ draw_settings(UiWindow *w)
         int n, *value, index, ky, hit;
 
         ui_draw_group(L.gx, L.py + 16, L.gw, 108, "Key repeat");
-        ui_draw_group(L.gx, L.py + 140, L.gw, 56, "Blink rate");
-        ui_draw_group(L.gx, L.py + 212, L.gw, 48, "Test");
+        ui_draw_group(L.gx, L.py + 140, L.gw, 48, "Blink rate");
+        ui_draw_group(L.gx, L.py + 204, L.gw, 52, "Test");
         for (i = 0; i < 3; i++) {
             hit = HIT_DELAY + i;
             steps = key_steps(hit, &n, &value);

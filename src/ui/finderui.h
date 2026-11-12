@@ -88,6 +88,7 @@ struct UiWindow {
     void *model;
     /* Optional application location metadata; the toolkit does not interpret it. */
     const char *(*location)(UiWindow *w);
+    /* Drawing may run in several disjoint visible clips per frame. */
     void (*draw_content)(UiWindow *w);
     int  (*event_content)(UiWindow *w, GrEvent *ev);
     /* Focused text controls may consume keys before global shortcuts. */
@@ -180,6 +181,8 @@ typedef struct {
     int cancelled;
     int x, y, w, h;
     int indeterminate;
+    unsigned long animation_ms;
+    int animation_phase;
     int cancel_off;
 } UiProgress;
 
@@ -273,6 +276,13 @@ int ui_filter_event(GrEvent *ev);
 void ui_draw_overlay(void);
 /* Whole framebuffer. Use ui_invalidate for a region that is enough. */
 void ui_mark_dirty(void);
+/* Screen-only redraw diagnostics. No invalidations or backbuffer writes. */
+void ui_redraw_debug_set(int on);
+void ui_redraw_debug_hide(void);
+void ui_redraw_debug_show(void);
+void ui_redraw_debug_tick(void);
+long ui_redraw_debug_wake(long until);
+
 void ui_invalidate(int x, int y, int w, int h);
 /* Window rectangle plus its drop shadow. */
 void ui_invalidate_window(const UiWindow *w);

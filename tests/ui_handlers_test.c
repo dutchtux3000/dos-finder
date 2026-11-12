@@ -308,6 +308,96 @@ static void test_window_switching(void)
     consume_capture = consume_content = 0;
 }
 
+static void
+test_redraw_debug(void)
+{
+    GrContext *back;
+    GrColor bg, mark, outline;
+    GrEvent ev;
+    int x, y;
+    long deadline;
+
+    /* MGRX's memory driver opens no display and needs no input device. */
+    GrSetDriver("memory gw 640 gh 480 nc 64K");
+    assert(GrSetMode(GR_width_height_bpp_graphics, 640, 480, 16));
+    back = GrCreateFrameContext(GrScreenFrameMode(), 640, 480, NULL, NULL);
+    assert(back != NULL);
+    /* Memory screens use a copied RAM driver; match it for RAM blits. */
+    back->gc_driver = GrScreenContext()->gc_driver;
+    memset(&g_ui, 0, sizeof(g_ui));
+    g_ui.back = back;
+    bg = GrAllocColor(20, 40, 60);
+    mark = GrAllocColor(255, 0, 255);
+    GrClearContextC(back, bg);
+    GrClearScreen(bg);
+    ui_damage_reset(&g_dmg);
+    ui_redraw_debug_set(1);
+    g_debug_frame = 1;
+    strcpy(g_debug_line[0], "Debug test");
+    g_debug_n = 1;
+    g_debug_rect[0].x = 20;
+    g_debug_rect[0].y = 30;
+    g_debug_rect[0].w = 40;
+    g_debug_rect[0].h = 50;
+    deadline = GrMsecTime() + 200;
+    g_debug_until = deadline;
+    assert(ui_redraw_debug_wake(deadline + 100) == deadline);
+    assert(ui_redraw_debug_wake(deadline - 10) == deadline - 10);
+    GrSetContext(back);
+    GrSetClipBox(100, 100, 110, 110);
+    ui_redraw_debug_show();
+    assert(GrPixelC(GrScreenContext(), 20, 30) == mark);
+    assert(GrPixelC(back, 20, 30) == bg);
+    assert(!g_ui.dirty && !g_dmg.all && !g_dmg.n);
+    assert(GrCurrentContext()->gc_xcliplo == 100);
+    ui_redraw_debug_hide();
+    /* Both border and statistics pixels must be restored exactly. */
+    for (y = 0; y < 480; y++) {
+        for (x = 0; x < 640; x++) {
+            assert(GrPixelC(GrScreenContext(), x, y) == bg);
+        }
+    }
+    ui_redraw_debug_show();
+    g_debug_until = GrMsecTime() - 1;
+    ui_redraw_debug_tick();
+    assert(g_debug_n == 0 && GrPixelC(GrScreenContext(), 20, 30) == bg);
+    assert(ui_redraw_debug_wake(deadline + 100) == deadline + 100);
+    ui_redraw_debug_set(0);
+    assert(GrPixelC(GrScreenContext(), 1, 459) == bg);
+    assert(!g_ui.dirty);
+    /* Full redraw border and the independent XOR drag outline coexist. */
+    ui_redraw_debug_set(1);
+    g_debug_full = g_debug_n = 1;
+    g_debug_rect[0].x = g_debug_rect[0].y = 0;
+    g_debug_rect[0].w = 640;
+    g_debug_rect[0].h = 480;
+    ui_outline_set(0, 0, 640, 100);
+    outline = GrPixelC(GrScreenContext(), 0, 0);
+    ui_redraw_debug_show();
+    ui_redraw_debug_hide();
+    assert(g_ol_drawn && GrPixelC(GrScreenContext(), 0, 0) == outline);
+    ui_outline_clear();
+    assert(GrPixelC(GrScreenContext(), 0, 0) == bg);
+
+    /* F12 reaches the debugger even while a dialog owns keyboard input. */
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_F12;
+    ev.time = GrMsecTime();
+    g_ui.dialog_open = 1;
+    ui_dispatch(&ev);
+    assert(g_ui.dirty && g_dmg.all && g_dmg.reason == UI_DAMAGE_EXPLICIT);
+    g_ui.dialog_open = g_ui.dirty = 0;
+    ui_damage_reset(&g_dmg);
+    ui_redraw_debug_set(0);
+    GrSetContext(GrScreenContext());
+    GrDestroyContext(back);
+    g_ui.back = NULL;
+    GrFreeColor(mark);
+    GrFreeColor(bg);
+    GrSetMode(GR_default_text);
+}
+
 int
 main(void)
 {
@@ -442,6 +532,7 @@ main(void)
     test_window_switching();
     test_generic_windows();
     test_desktop_open_focus();
+    test_redraw_debug();
     puts("UI handler routing and generic window/modal/progress tests passed");
     return 0;
 }

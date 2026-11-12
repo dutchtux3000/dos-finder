@@ -315,7 +315,7 @@ ui_clock_wake_ms(void)
 
     now = GrMsecTime();
     if (plat_local_now(&year, &mon, &day, &hour, &min, &sec, &hund) != 0) {
-        return ui_keyboard_wake_ms(now + 1000);
+        return ui_redraw_debug_wake(ui_keyboard_wake_ms(now + 1000));
     }
     (void)year;
     (void)mon;
@@ -347,7 +347,7 @@ ui_clock_wake_ms(void)
     if (remain > 60000) {
         remain = 60000;
     }
-    return ui_keyboard_wake_ms(now + remain);
+    return ui_redraw_debug_wake(ui_keyboard_wake_ms(now + remain));
 }
 
 void
@@ -358,6 +358,7 @@ ui_clock_refresh(void)
     char buf[24];
     int old_left, x1, y1, x2, y2, mb, cover;
 
+    ui_redraw_debug_tick();
     ui_keyboard_tick();
     ui = ui_get();
     if (ui == NULL || ui->back == NULL) {
@@ -369,6 +370,7 @@ ui_clock_refresh(void)
     if (strcmp(buf, g_clock_shown) == 0) {
         return;
     }
+    ui_redraw_debug_hide();
     old_left = g_clock_left;
     GrSaveContext(&saved);
     GrSetContext(ui->back);
@@ -390,6 +392,7 @@ ui_clock_refresh(void)
     if (cover) {
         ui_outline_resume();
     }
+    ui_redraw_debug_show();
 }
 
 void

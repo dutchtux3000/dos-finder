@@ -32,6 +32,11 @@ the directory and the listing needs to be read again.
 Dragging items to another folder also transfers them. Read the operation
 and replacement prompts before accepting. Delete is a destructive file
 operation; closing its progress display does not restore completed changes.
+While Finder discovers files, the progress bar shows moving black lines on
+light gray. File paths below the count use a smaller, thinner font during
+discovery, Copy, Move, and Delete. Once discovery
+finishes, the bar shows how much of the operation is complete. Cancel also
+works during discovery.
 For details about a selected item, use **Ctrl+I** for [Info](info.md).
 
 ## Zip archives

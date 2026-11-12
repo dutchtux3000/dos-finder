@@ -325,8 +325,40 @@ Open items are listed first. Done items are under the Done heading, in the same 
       to 44 px, shorten group boxes, and bring the double-click test and
       keyboard test field closer to their sliders. Keep labels, focus
       borders, and hit targets clear and update page scroll extents.
+      Follow-up: balance Keyboard group padding, give repeat labels room
+      below the title, shorten Blink rate, and leave 12 px below the test
+      field. Keep 16 px between groups and update the scroll extent.
 
 ## Rendering
+
+- [x] **Skip covered window painting.** Subtract higher window bodies and
+      solid offset shadows before painting lower frames/content. Fully
+      covered content callbacks are skipped; partial windows paint through
+      exposed clips. Preserve shadow corner gaps, hanging popup layers,
+      desktop focus, and clipped caret registration. Generic popup callbacks
+      remain conservatively transparent for occlusion. Pixel comparisons
+      against the original painter cover stacked/combined occlusion,
+      partial damage, popup visibility, movement/close, and 16-window stacks
+      in `make test-ui-handlers`. Settings, help/UI, editor-view, Linux, and
+      DOS checks pass. Debug rectangles still describe screen copies.
+
+- [x] **Partial redraws for maximized editor edits.** Typing, deletion,
+      equal-length replacements, Cut, Paste, and Clear invalidate changed
+      rows instead of the whole window. Wrapped edits stop at the affected
+      hard-line range when row counts stay fixed; row-count changes include
+      shifted text and vacated rows. Update layout before collecting damage,
+      repaint title/scrollbars separately, and skip no-op boundary deletion.
+      Caret reveal still repaints the viewport when scrolling is necessary.
+      Includes editor help and headless command/damage regression checks in
+      `make test-editor-view`; editor, damage, help, Linux, and DOS checks pass.
+
+- [x] **Optional redraw diagnostics.** `--debug-redraw` flashes final merged
+      regions for 200 ms, marks full updates in red with their reason, and
+      shows frame/rectangle counts, painted area, and paint/copy timings.
+      F12 forces a full repaint, including in dialogs. Screen-only overlays
+      restore from the backbuffer without adding damage, preserve drag
+      outlines, and expire through idle deadlines. Includes help and headless
+      pixel restoration, expiry, damage-reason, and modal-shortcut checks.
 
 - [x] **Dirty-rect updates instead of a full-frame blit.** v1 redraws
       the whole 640×480 backbuffer and `GrBitBlt`s it to the screen on
@@ -1509,7 +1541,7 @@ Open items are listed first. Done items are under the Done heading, in the same 
       is the verb plus "N of the M files". Copy and Move show From
       and To, with the colons lined up. Delete and Discovering show
       one "File :" line. Cancel sits on the bar's row, at the right,
-      and the bar stops before it. The Discovering bar stays empty.
+      and the bar stops before it. The Discovering bar is indeterminate.
       Copy, Move, and Delete fill the bar as they do now. A long
       path on any of these lines still truncates from the middle.
       Copy and Move must pass both paths; `ui_progress_update` stores
@@ -1549,13 +1581,20 @@ Open items are listed first. Done items are under the Done heading, in the same 
       +----------------------------------------------------+
       ```
 
+      Follow-up: discovery fills the bar with light gray and black diagonal
+      lines moving right by 1 px every 100 ms. Detail lines in discovery
+      and Copy/Move/Delete use the smaller PC8x8 font, keeping the
+      headline unchanged. Headless
+      `test-progress` checks pixels, motion, timing, fonts, and the
+      transition back to determinate progress.
+
       Discovering files:
 
       ```
       +----------------------------------------------------+
       | Discovering 5 of the 10 files                      |
       | File : D:\testfile.txt                             |
-      | [                                   ]  [ Cancel ]  |
+      | [ / / / / / / / / / / / / / / / / / ]  [ Cancel ]  |
       +----------------------------------------------------+
       ```
 

@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <mgrxkeys.h>
+#include <mgrxcolr.h>
 #include "ui/finderui.h"
 #include "ui/progress_fill.h"
 
@@ -9,6 +10,8 @@
 #define PROG_LINE_H    18
 #define PROG_GAP       8
 #define PROG_PAD_BOT   10
+#define PROG_ANIM_MS   100
+#define PROG_STRIPE_W  8
 
 static int
 progress_height(const UiProgress *p)
@@ -112,9 +115,10 @@ ui_draw_progress(void)
     UiState *ui;
     UiProgress *p;
     int ox, oy, barx, bary, barw, fill, btnx, btny, text_x, line_w;
-    int i;
+    int i, px, py;
     char line[UI_PATH_N];
     unsigned long tot;
+    GrColor background;
 
     ui = ui_get();
     if (!ui->progress_open) {
@@ -140,8 +144,14 @@ ui_draw_progress(void)
     for (i = 0; i < p->nlines; i++) {
         strcpy(line, p->lines[i]);
         fit_end(line, line_w);
-        ui_text(text_x, p->y + PROG_PAD_TOP + i * PROG_LINE_H,
-                  line, GrBlack(), GrWhite());
+        if (i > 0) {
+            ui_text_font(&GrFont_PC8x8, text_x,
+                         p->y + PROG_PAD_TOP + i * PROG_LINE_H + 3,
+                         line, GrBlack(), GrWhite());
+        } else {
+            ui_text(text_x, p->y + PROG_PAD_TOP + i * PROG_LINE_H,
+                      line, GrBlack(), GrWhite());
+        }
     }
 
     progress_bar_row(p, &barx, &bary, &barw, &btnx, &btny);
@@ -151,6 +161,19 @@ ui_draw_progress(void)
         fill = progress_bar_fill(p->done, tot, barw);
     }
     GrBox(barx, bary, barx + barw - 1, bary + UI_PROGRESS_BAR_H - 1, GrBlack());
+    if (p->indeterminate) {
+        background = GrAllocColor2(EGAR_LIGHTGRAY);
+        GrFilledBox(barx + 1, bary + 1, barx + barw - 2,
+                    bary + UI_PROGRESS_BAR_H - 2, background);
+        for (py = 1; py < UI_PROGRESS_BAR_H - 1; py++) {
+            for (px = 1; px < barw - 1; px++) {
+                if ((px + py + PROG_STRIPE_W - p->animation_phase)
+                    % PROG_STRIPE_W == 0) {
+                    GrPlot(barx + px, bary + py, GrBlack());
+                }
+            }
+        }
+    }
     if (fill > 0) {
         ui_fill_black(barx, bary, barx + fill - 1, bary + UI_PROGRESS_BAR_H - 1);
     }
@@ -177,6 +200,26 @@ copy_text(char *dst, int n, const char *src)
         dst[i] = src[i];
     }
     dst[i] = '\0';
+}
+
+/* Advance by elapsed time, so discovery speed does not set stripe speed. */
+static int
+progress_animate(unsigned long now)
+{
+    UiProgress *p;
+    unsigned long steps;
+    int barx, bary, barw, btnx, btny;
+
+    p = &ui_get()->progress;
+    if (!ui_get()->progress_open || !p->indeterminate) return 0;
+    steps = (now - p->animation_ms) / PROG_ANIM_MS;
+    if (!steps) return 0;
+    p->animation_ms += steps * PROG_ANIM_MS;
+    p->animation_phase = (p->animation_phase + steps % PROG_STRIPE_W)
+        % PROG_STRIPE_W;
+    progress_bar_row(p, &barx, &bary, &barw, &btnx, &btny);
+    ui_invalidate(barx, bary, barw, UI_PROGRESS_BAR_H);
+    return 1;
 }
 
 /* Read queued input. allow_cancel is 0 while a step cannot
@@ -206,6 +249,7 @@ progress_pump(int allow_cancel)
         }
         redraw = 1;
     }
+    if (progress_animate(GrMsecTime())) redraw = 1;
     if (redraw) {
         ui_frame();
     }
@@ -262,6 +306,10 @@ ui_progress_show(const void *owner, const char *const *lines, int nlines,
     }
     ui->progress.done = done;
     ui->progress.total = total ? total : 1;
+    if (first || (indeterminate && !ui->progress.indeterminate)) {
+        ui->progress.animation_ms = GrMsecTime();
+        ui->progress.animation_phase = 0;
+    }
     ui->progress.indeterminate = indeterminate;
     ui->progress.cancel_off = !cancelable;
     if (first) progress_place(&ui->progress);

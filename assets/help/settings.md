@@ -5,6 +5,9 @@ Choose a page on the left. Pages with more controls than fit can be scrolled;
 use the pane scrollbar or mouse wheel to reach the lower groups.
 
 ## Applying, saving, and cancelling
+The footer keeps Defaults, OK, Cancel, and Apply vertically centered below
+the page separator, visible while the page scrolls.
+
 **Apply** saves the current choices and keeps Settings open. **OK** saves
 and closes it. **Cancel**, Esc, and the close box restore changes since
 the last Apply or save, including settings that previewed immediately.
@@ -36,7 +39,8 @@ The Mouse page adjusts double-click timing and has a test area.
 Finder. A notch affects the scrolling view beneath the pointer; it does
 not raise a background window.
 
-The Keyboard page controls repeat delay, repeat rate, and caret blinking.
+The Keyboard page groups repeat delay and repeat rate together, with
+separate groups for caret blinking and the test field.
 Use its test field to judge the preview before saving. A timing preview in
 that field does not require changing a document.
 

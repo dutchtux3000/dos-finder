@@ -15,6 +15,14 @@
 #include "app/first_use.h"
 #include "help/window.h"
 
+static int clip_hidden;
+
+int ui_clip_hits(int x1, int y1, int x2, int y2)
+{
+    (void)x1; (void)y1; (void)x2; (void)y2;
+    return !clip_hidden;
+}
+
 static UiState test_ui;
 static long test_now;
 static int invalidations;
@@ -585,6 +593,15 @@ test_repeat_and_blink(void)
     ui_keyboard_begin_region(0, 0, 640, 480);
     assert(ui_caret_visible(&field, 100, 120, 13));
     assert(ui_keyboard_wake_ms(60000) == 200);
+    /* A visible fragment elsewhere in the window must not register a
+     * covered caret, even when the overall damage contains that caret. */
+    clip_hidden = 1;
+    ui_keyboard_begin_region(0, 0, 640, 480);
+    assert(ui_caret_visible(&field, 100, 120, 13));
+    assert(ui_keyboard_wake_ms(60000) == 60000);
+    clip_hidden = 0;
+    assert(ui_caret_visible(&field, 100, 120, 13));
+    assert(ui_keyboard_wake_ms(60000) == 200);
     test_now = 200;
     invalidations = full_invalidations = 0;
     /* Drawing another part of the same window must not consume the blink. */
@@ -713,8 +730,8 @@ test_pages(void)
     assert(L.prev_y + SET_PREV < L.remember_y);
     btn_rect(&w, 0, &x, &y);
     assert(y == L.footer_y);
-    assert(y + UI_BTN_H + UI_DEFAULT_RING == L.cy + L.ch - SET_IN);
-    assert(L.separator_y == L.footer_y - 8);
+    assert(abs((y - L.separator_y - 1)
+               - (L.cy + L.ch - y - UI_BTN_H)) <= 1);
     assert(L.icon_y - L.cy == L.separator_y - (L.icon_y + L.icon_h));
     assert(L.desk_y + 176 < L.menu_y - 16);
     assert(L.menu_y + 32 < L.perf_y);

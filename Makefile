@@ -705,6 +705,12 @@ test-editor-view: bin
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_view_test \
 		$(ROOT)/tests/editor_view_test.c $(ROOT)/src/editor/view.c $(ROOT)/src/editor/buffer.c
 	$(ROOT)/bin/editor_view_test
+	$(CC) $(CFLAGS) -D__XWIN__ -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o $(ROOT)/bin/editor_damage_test \
+		$(ROOT)/tests/editor_damage_test.c $(ROOT)/src/editor/view.c \
+		$(ROOT)/src/editor/buffer.c $(ROOT)/src/ui/damage.c \
+		$(ROOT)/src/ui/ui_window.c $(ROOT)/src/ui/ui_scroll.c
+	$(ROOT)/bin/editor_damage_test
 
 test-session: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
@@ -761,6 +767,10 @@ test-ui-handlers: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_H
 		$(ROOT)/tests/ui_handlers_test.c $(UI_TOOLKIT_TEST_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 	$(ROOT)/bin/ui_handlers_test
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui_occlusion_test \
+		$(ROOT)/tests/ui_occlusion_test.c $(UI_TOOLKIT_TEST_OBJS) \
+		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+	$(ROOT)/bin/ui_occlusion_test
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/picker_seed_test $(ROOT)/tests/picker_seed_test.c
 	$(ROOT)/bin/picker_seed_test
@@ -829,6 +839,9 @@ test-progress: bin
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/progress_fill_test \
 		$(ROOT)/tests/progress_fill_test.c
 	$(ROOT)/bin/progress_fill_test
+	$(CC) $(CFLAGS) -D__XWIN__ -ffunction-sections -fdata-sections -Wl,--gc-sections \
+		-o $(ROOT)/bin/ui_progress_test tests/ui_progress_test.c
+	$(ROOT)/bin/ui_progress_test
 
 test-platform: bin
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/platform_backend_test \
@@ -889,10 +902,10 @@ clean:
 	rm -f $(ROOT)/build/finder-*.zip
 	rm -f $(ROOT)/bin/MEMTEST.EXE $(ROOT)/bin/VOLTEST.EXE $(ROOT)/bin/DRIVTEST.EXE $(ROOT)/bin/CDTEST.EXE
 	rm -f $(ROOT)/bin/finder-linux \
-		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/picture_test $(ROOT)/bin/audio_test $(ROOT)/bin/fs_test \
+		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/editor_damage_test $(ROOT)/bin/picture_test $(ROOT)/bin/audio_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
 		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test $(ROOT)/bin/mixer_test $(ROOT)/bin/mixer_linux_test \
-		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/ui_controls_test $(ROOT)/bin/fileui_progress_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test
+		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/ui_progress_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/ui_occlusion_test $(ROOT)/bin/ui_controls_test $(ROOT)/bin/fileui_progress_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test
 	rm -f $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE $(ROOT)/bin/gallery_test
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE

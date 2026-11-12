@@ -130,7 +130,7 @@ ui_caret_visible(const UiTextField *field, int x, int y, int h)
     visible = period == 0 || ((GrMsecTime() - g_epoch) / period) % 2 == 0;
     /* An unrelated partial paint must not consume a pending blink or
      * replace the registered caret with one outside the paint region. */
-    if (caret_in_region(x, y, h)) {
+    if (caret_in_region(x, y, h) && ui_clip_hits(x, y, x, y + h - 1)) {
         /* A blink boundary during a clipped paint must also update the
          * rest of the caret, which may still have the previous phase. */
         if (visible != g_visible
