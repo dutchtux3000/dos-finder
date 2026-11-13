@@ -855,7 +855,7 @@ open_hit(int idx)
         return;
     }
     if (fs_is_app_name(h->name)) {
-        ui_alert("DOS Finder cannot run programs yet.");
+        app_run_program(h->path);
         return;
     }
     if (h->attr & FS_ATTR_TRACK) {

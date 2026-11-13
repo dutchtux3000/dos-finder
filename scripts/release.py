@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package the four DOS runtime files after make dos."""
+"""Package the DOS launcher, UI, installer, extender, and welcome text."""
 
 import argparse
 from pathlib import Path
@@ -16,7 +16,7 @@ def package(root):
     if version is None:
         raise ValueError("cannot read FINDER_VERSION from src/app/types.h")
     sources = [root / "bin" / name for name in
-               ("FINDER.EXE", "INSTALL.EXE", "CWSDPMI.EXE")]
+               ("FINDER.EXE", "FINDUI.EXE", "INSTALL.EXE", "CWSDPMI.EXE")]
     sources.append(root / "assets/WELCOME.TXT")
     for source in sources:
         if not source.is_file():

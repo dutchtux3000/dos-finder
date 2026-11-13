@@ -1,6 +1,9 @@
 #ifndef FINDER_APP_H
 #define FINDER_APP_H
 
+int app_run_program(const char *logical);
+int app_run_pending(void);
+
 #include "fs/fs.h"
 #include "app/folder_state.h"
 

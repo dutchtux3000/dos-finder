@@ -4,6 +4,8 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 EXE=${1:-PLATTEST.EXE}
 RESULT=${2:-BACKEND.OUT}
+ARGS=${3:-}
+COMPANION=${4:-}
 if ! command -v flatpak >/dev/null 2>&1 \
     || ! flatpak info com.dosbox_x.DOSBox-X >/dev/null 2>&1; then
     echo "run-platform-test: Flatpak DOSBox-X is not installed" >&2
@@ -12,6 +14,9 @@ fi
 mkdir -p "$ROOT/build"
 DIR=$(mktemp -d "$ROOT/build/platform-test-XXXXXX")
 cp "$ROOT/bin/$EXE" "$DIR/$EXE"
+if [ -n "$COMPANION" ]; then
+    cp "$COMPANION" "$DIR/"
+fi
 if [ -f "$ROOT/bin/CWSDPMI.EXE" ]; then
     cp "$ROOT/bin/CWSDPMI.EXE" "$DIR/CWSDPMI.EXE"
 fi
@@ -26,7 +31,7 @@ cycles=max
 [autoexec]
 mount C "$DIR"
 C:
-$EXE
+$EXE $ARGS
 exit
 CFG
 timeout 45 flatpak run --filesystem="$DIR" \

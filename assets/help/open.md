@@ -13,7 +13,43 @@ entries. The chosen location uses DOS drive paths such as C:/DOCUMENTS.
 Click a file, then choose **Open**. Double-clicking a file also opens it.
 The file type determines the result: text opens in the [editor](editor.md),
 images in [Pictures](picture.md), and WAV, MP3, or MIDI in [Sound](sound.md).
-An executable is not launched; Finder reports that programs cannot be run.
+EXE, COM, and BAT files ask for confirmation before running on DOS. Choose
+**Run** to start the program or **Cancel** to stay in Finder. A BAT file
+also offers **Edit**, which opens it in the [editor](editor.md).
+
+## Running a program
+Finder asks about unsaved documents before running a program. Canceling
+any save question cancels the launch. Save unnamed documents to restore
+them afterward; **Don't Save** discards unsaved changes.
+
+Text messages show when Finder is loading, starting, or restoring its
+windows before switching to graphics.
+
+Finder unloads its interface and buffers while a small launcher runs the
+program in its own folder, with no command-line arguments. BAT files use
+the DOS command interpreter from COMSPEC. After the program finishes,
+the launcher shows only "Press any key to return to DOS-finder...".
+Press a new key to return to Finder. The same prompt appears after a
+failed launch; completion status and errors stay in the optional log.
+
+Finder restores folders, saved text documents, and pictures where their
+files are still available. It keeps their order, frames, zoomed frames,
+folder views and sorting, picture scale, scroll positions, text caret,
+and desktop or window focus. This works even when remembering windows is
+disabled in [Settings](settings.md). Other windows close, playback stops,
+and clipboard contents, selections, unsaved changes, and picture rotations
+are not restored.
+Files changed or removed by the program may reopen differently or be
+skipped. Programs inside a ZIP must be extracted with their supporting
+files before running.
+
+Always start FINDER.EXE, the launcher. Keep FINDUI.EXE beside it; running
+FINDUI.EXE directly asks you to use FINDER.EXE and exits.
+Startup needs writable temporary space for return state. TEMP and TMP are tried first, then the install directory,
+C:/TEMP, and C:/. The temporary files are removed on normal exit. If Finder
+cannot restart, the launcher reports where its saved windows remain.
+Keep CWSDPMI.EXE beside FINDER.EXE on bare DOS. The Linux preview supports
+BAT editing, but running DOS programs requires the DOS build.
 
 ## Keyboard and removable media
 Tab moves keyboard focus between the picker controls. Arrow keys move the

@@ -129,6 +129,7 @@ APP_SRCS := \
 	src/app/saver.c \
 	src/app/video.c \
 	src/app/app.c \
+	src/app/run.c \
 	src/app/operation_ui.c \
 	src/app/selection.c \
 	src/app/file_commands.c \
@@ -368,7 +369,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 .PHONY: all bootstrap bootstrap-djgpp linux dos release \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-editor-view test-picture test-picture-info test-damage test-zip test-zip-lfn test-kbd test-settings \
-        test-plat test-platform test-platform-dos test-volume-dos test-cd-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-app test-calc test-mixer test-session test-audio \
+        test-plat test-platform test-platform-dos test-volume-dos test-cd-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-app test-calc test-mixer test-session test-audio test-run test-run-dos \
         fix-icons \
         install install-dos \
         clean distclean
@@ -610,8 +611,11 @@ linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LI
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lasound -lm
 
 dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(ZIP_DOS_OBJS) $(GM_DOS_OBJ) $(TIFF_DOS_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
-	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDER.EXE $(DOS_OBJS) $(ZIP_DOS_OBJS) \
+	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDUI.EXE $(DOS_OBJS) $(ZIP_DOS_OBJS) \
 		$(GM_DOS_OBJ) $(TIFF_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
+	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections \
+		-o $(ROOT)/bin/FINDER.EXE $(ROOT)/src/launch/launch.c \
+		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
 
 release: dos
 	$(PYTHON) $(ROOT)/scripts/release.py --root $(ROOT)
@@ -718,6 +722,19 @@ test-editor-view: bin $(ZIP_LINUX_OBJS)
 		$(ROOT)/tests/editor_fileio_test.c $(ROOT)/src/editor/fileio.c $(ROOT)/src/editor/buffer.c \
 		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/editor_fileio_test
+
+test-run: bin
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/run_test $(ROOT)/tests/run_test.c
+	$(ROOT)/bin/run_test
+
+test-run-dos: $(CWSDPMI) bin
+	mkdir -p $(ROOT)/build/dos-launch-test
+	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections,--wrap=getch,--wrap=kbhit -o $(ROOT)/bin/LAUNTEST.EXE \
+		$(ROOT)/src/launch/launch.c $(ROOT)/tests/launch_keys.c \
+		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
+	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/build/dos-launch-test/FINDUI.EXE $(ROOT)/tests/launch_worker.c
+	$(ROOT)/scripts/run-platform-test.sh LAUNTEST.EXE LAUNCH.OUT --log $(ROOT)/build/dos-launch-test/FINDUI.EXE
 
 test-session: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
@@ -913,12 +930,12 @@ clean:
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
 		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test $(ROOT)/bin/mixer_test $(ROOT)/bin/mixer_linux_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/ui_progress_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/ui_occlusion_test $(ROOT)/bin/ui_controls_test $(ROOT)/bin/fileui_progress_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test
-	rm -f $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test
+	rm -f $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test $(ROOT)/bin/run_test $(ROOT)/bin/LAUNTEST.EXE
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE $(ROOT)/bin/gallery_test
-	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/INSTALL.EXE
+	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/FINDUI.EXE $(ROOT)/bin/INSTALL.EXE
 	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos \
 		$(ROOT)/build/linux-install $(ROOT)/build/dos-install \
-		$(ROOT)/build/gen $(ROOT)/build/dosbox-run $(ROOT)/build/platform-test-objects
+		$(ROOT)/build/gen $(ROOT)/build/dosbox-run $(ROOT)/build/platform-test-objects $(ROOT)/build/dos-launch-test
 
 distclean: clean
 	rm -rf $(ROOT)/third_party/mgrx-1.5.1 $(ROOT)/tools/djgpp

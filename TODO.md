@@ -114,9 +114,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 - [ ] **Type-to-select** in folder windows and on the desktop.
 
-- [ ] **Run EXE / COM / BAT** from Open / double-click, with a Confirm
-      before spawn.
-
 - [ ] **Disk swapping, off by default.** CWSDPMI r7 pages to
       `c:\cwsdpmi.swp` (up to 128 MB) when a request does not fit in
       physical memory (`build/cwsdpmi-unpack/bin/cwsdpmi.doc`,
@@ -427,6 +424,39 @@ Open items are listed first. Done items are under the Done heading, in the same 
       and pulldowns must still clip correctly.
 
 ## Features (from the v1 follow-up list)
+
+- [x] **Run EXE / COM / BAT** from Open / double-click, desktop,
+      search, picker, and startup paths, with Confirm before running.
+      BAT adds Edit for the built-in editor. The DOS build ships a
+      small FINDER.EXE supervisor and separate sibling FINDUI.EXE. Before launch, Save /
+      Don't Save / Cancel handles documents and an independent temporary
+      window snapshot commits. The UI exits completely, releasing its
+      graphics, pictures, audio, documents, heap, and archive spills;
+      only the small supervisor remains. It runs the target in its
+      folder without arguments, discards typeahead, and waits for a
+      fresh key after success or failure before reloading Finder.
+      Restore preserves available folder, saved document, and picture
+      windows, their frames/stacking/focus, views/sorts, scale, scroll,
+      caret, and screen mode, even with remember-windows disabled.
+      Utility windows, playback, clipboard, selections, unsaved changes,
+      and picture rotations are excluded. BAT documents restore as text.
+      Archive programs must be extracted first. Linux supports Edit only.
+      Temporary files clean up on normal exit; failed restart retains
+      the snapshot. Added opt-in startup/launch/result/error timing
+      logs, help, and headless policy, snapshot, and native DOS fixtures.
+      Checked with make test-run, test-run-dos, test-session, test-app,
+      test-help, test-platform, test-editor, test-settings, test-install,
+      test-picture-info, make linux, and make dos.
+      Follow-up: show loading, starting, and restoring messages in text
+      mode before graphics. After a program exits or fails to launch,
+      show only "Press any key to return to DOS-finder..."; completion
+      status and errors stay in the opt-in log. Checked with make dos, test-run-dos,
+      and test-help.
+      Follow-up: keep FINDER.EXE and FINDUI.EXE as separate files; remove
+      UI embedding/extraction. Always start FINDER.EXE; direct UI startup
+      prints that instruction and exits. Installer, release, and DOSBox
+      staging include both files. Checked with make linux, make dos,
+      test-install, test-help, test-run-dos, and release packaging.
 
 - [x] **Tab among windows.** Alt+Tab and Ctrl+Tab cycle through
       open windows in stable slot order; Shift reverses the cycle.
@@ -3035,23 +3065,24 @@ Open items are listed first. Done items are under the Done heading, in the same 
 ## Release
 
 - [x] **Zip the files a DOS machine needs.** `make release`
-      builds `FINDER.EXE` and `INSTALL.EXE` (`make dos`) and
+      builds `FINDER.EXE`, `FINDUI.EXE`, and `INSTALL.EXE` (`make dos`) and
       writes one zip. The name is `finder-` plus
       `FINDER_VERSION` from `src/app/types.h`
       (`finder-1.0.0.zip` today). It lands in `build/`, which
       is gitignored. The zip root holds these 8.3 names and
       nothing else:
 
-      - `FINDER.EXE`
+      - `FINDER.EXE` (launcher)
+      - `FINDUI.EXE` (UI)
       - `INSTALL.EXE`
       - `CWSDPMI.EXE` (the copy `make bootstrap-djgpp` puts
         in `bin/`)
       - `WELCOME.TXT` (`assets/WELCOME.TXT`)
 
-      Those four sit side by side, the same way
+      Those five sit side by side, the same way
       `make run-dosbox` stages `C:\`. Bare DOS loads
       `CWSDPMI.EXE` from beside `FINDER.EXE`. `INSTALL.EXE`
-      copies `FINDER.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT`
+      copies `FINDER.EXE`, `FINDUI.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT`
       from that directory onto a hard disk. Leave out
       `finder-linux`, `install-linux`, `UITEST.EXE`, the
       source tree, MGRX, DJGPP, `dosroot/`, `FINDER.INI`,
@@ -3060,7 +3091,7 @@ Open items are listed first. Done items are under the Done heading, in the same 
       `make clean` removes the release zips from `build/`.
 
       Implemented with Python standard-library ZIP support. Packaging checks
-      all four inputs and atomically replaces the archive after writing.
+      all five inputs and atomically replaces the archive after writing.
       `make release` and `make test-help` passed. Verified exact root entries,
       source bytes and CRCs, version naming, missing inputs, invalid versions,
       preservation on failure, excluded extras, and clean in an isolated tree.

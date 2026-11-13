@@ -14,6 +14,8 @@ typedef struct {
 } EditorDoc;
 
 int  editor_open_path(const char *logical);
+/* Explicit BAT Edit and restoration bypass executable dispatch. */
+int  editor_open_text(const char *logical);
 int  editor_new_untitled(void);
 int  editor_save(EditorDoc *d);
 int  editor_save_as(EditorDoc *d);

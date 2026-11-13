@@ -10,5 +10,8 @@ int session_save_enabled(int enabled);
 int session_save_windows(void);
 /* Desktop and menus must be ready. Normal frames stay behind the boot screen. */
 void session_restore(void);
+/* Temporary launch snapshot, independent of the remembered-window choice. */
+int session_save_run(const char *dir);
+void session_load_run(const char *dir);
 
 #endif

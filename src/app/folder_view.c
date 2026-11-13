@@ -1389,7 +1389,7 @@ app_open_entry(FolderView *m, int idx)
         return;
     }
     if (fs_is_app_name(e->file->label)) {
-        ui_alert("DOS Finder cannot run programs yet.");
+        app_run_program(path);
         return;
     }
     if (e->file->attr & FS_ATTR_TRACK) {

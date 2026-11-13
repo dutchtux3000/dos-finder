@@ -244,8 +244,8 @@ plat_log_close(void)
     }
 }
 
-void
-plat_log_open(const char *name)
+static void
+log_open(const char *name, const char *mode)
 {
     char dir[PLAT_PATH_N], logical[PLAT_PATH_N], host[PLAT_PATH_N];
     int saved_errno, len;
@@ -261,7 +261,7 @@ plat_log_open(const char *name)
             }
             strcpy(logical + len, name);
             if (plat_host_path(logical, host, (int)sizeof(host)) == 0) {
-                g_log = fopen(host, "w");
+                g_log = fopen(host, mode);
             }
         }
     }
@@ -273,6 +273,18 @@ plat_log_open(const char *name)
     }
 #endif
     errno = saved_errno;
+}
+
+void
+plat_log_open(const char *name)
+{
+    log_open(name, "w");
+}
+
+void
+plat_log_append(const char *name)
+{
+    log_open(name, "a");
 }
 
 static void

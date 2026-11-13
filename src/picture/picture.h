@@ -12,6 +12,8 @@ void picture_get_info(const char *logical, PicInfo *info);
 /* Open a picture in its own window. Not a text document.
  * Returns the window index, or -1 after an alert. */
 int  picture_open_path(const char *logical);
+/* Release archive spills before unloading the UI for a program launch. */
+void picture_shutdown(void);
 
 /* The screen mode changed and the palette was rebuilt. Icons are
  * already allocated again. Remap open pictures, or close them when

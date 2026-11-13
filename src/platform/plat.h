@@ -20,6 +20,7 @@ int  plat_log_switch(const char *arg);
 int  plat_log_requested(int argc, char **argv);
 /* Replace the named file in plat_install_dir. Failure never stops boot. */
 void plat_log_open(const char *name);
+void plat_log_append(const char *name);
 void plat_log_close(void);
 void plat_log(const char *fmt, ...);
 void plat_log_step(unsigned long started, const char *fmt, ...);

@@ -223,7 +223,7 @@ attach_window(EditorDoc *d, int x, int y)
 }
 
 static int
-editor_open_path_impl(const char *logical)
+editor_open_path_impl(const char *logical, int text_only)
 {
     int idx;
     EditorDoc *d;
@@ -255,9 +255,8 @@ editor_open_path_impl(const char *logical)
         }
         return sound_open_path(logical);
     }
-    if (fs_is_app_name(logical)) {
-        ui_alert("DOS Finder cannot run programs yet.");
-        return -1;
+    if (fs_is_app_name(logical) && !text_only) {
+        return app_run_program(logical);
     }
     idx = find_doc_path(logical);
     if (idx >= 0) {
@@ -288,10 +287,16 @@ editor_open_path(const char *logical)
     int result;
 
     started = plat_msec();
-    result = editor_open_path_impl(logical);
+    result = editor_open_path_impl(logical, 0);
     plat_log_step(started, "document open %s: result %d",
                   logical != NULL ? logical : "(null)", result);
     return result;
+}
+
+int
+editor_open_text(const char *logical)
+{
+    return editor_open_path_impl(logical, 1);
 }
 
 int

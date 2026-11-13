@@ -20,17 +20,25 @@ typedef struct {
     int view, sort, dir, scale;
     int zoomed, rx, ry, rw, rh;
     int active;
+    int scroll_x, scroll_y;
+    unsigned caret;
 } SavedWindow;
 
 static int g_enabled;
 static int g_desktop;
 static int g_count;
 static SavedWindow g_windows[UI_MAX_WINDOWS];
+static const char *g_run_dir;
+static int g_run_restore;
 
 static int
 session_host(const char *name, char *host)
 {
     char dir[PLAT_PATH_N], path[PLAT_PATH_N];
+
+    if (g_run_dir != NULL) {
+        return snprintf(host, PLAT_PATH_N, "%s/%s", g_run_dir, name) >= PLAT_PATH_N ? -1 : 0;
+    }
 
     if (plat_install_dir(dir, sizeof(dir)) != 0
         || fs_join(path, sizeof(path), dir, name) != 0) {
@@ -56,6 +64,26 @@ valid_path(const char *path)
             || (path[0] >= 'a' && path[0] <= 'z'))
         && (path[2] == '/' || path[2] == '\\')
         && strlen(path) < UI_PATH_N && strpbrk(path, "\r\n\t") == NULL;
+}
+
+static int
+parse_position(const char *s, SavedWindow *out)
+{
+    long v[3];
+    char *end;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        errno = 0;
+        v[i] = strtol(s, &end, 10);
+        if (s == end || errno == ERANGE || v[i] < 0
+            || v[i] > (i == 2 ? (long)ED_MAX_BYTES : 10000000L)
+            || (i < 2 ? *end != ' ' : *end != '\0')) return 0;
+        s = end + (i < 2 ? 1 : 0);
+    }
+    out->scroll_x = (int)v[0]; out->scroll_y = (int)v[1];
+    out->caret = (unsigned)v[2];
+    return 1;
 }
 
 static int
@@ -133,6 +161,9 @@ session_load(void)
         else if (strcmp(line, "desktop=0") == 0) g_desktop = 0;
         else if (strncmp(line, "window=", 7) == 0 && g_count < UI_MAX_WINDOWS
                  && parse_window(line + 7, &g_windows[g_count])) g_count++;
+        else if (g_count > 0 && strncmp(line, "position=", 9) == 0) {
+            parse_position(line + 9, &g_windows[g_count - 1]);
+        }
     }
     error = ferror(fp) ? (errno ? errno : EIO) : 0;
     if (fclose(fp) != 0 && error == 0) error = errno ? errno : EIO;
@@ -173,6 +204,9 @@ write_session(int enabled, const SavedWindow *list, int count, int desktop)
         fprintf(fp, "window=%c\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%s\n",
                 s->kind, s->x, s->y, s->w, s->h, s->view, s->sort, s->dir, s->scale,
                 s->zoomed, s->rx, s->ry, s->rw, s->rh, s->active, s->path);
+        if (g_run_dir != NULL) {
+            fprintf(fp, "position=%d %d %u\n", s->scroll_x, s->scroll_y, s->caret);
+        }
     }
     error = ferror(fp) ? (errno ? errno : EIO) : 0;
     if (fclose(fp) != 0 && error == 0) error = errno ? errno : EIO;
@@ -226,6 +260,7 @@ capture_window(const UiWindow *w, SavedWindow *s)
         if (d->untitled || !valid_path(d->path)) return 0;
         s->kind = 'D';
         strcpy(s->path, d->path);
+        s->caret = d->text.caret;
     } else if (w->kind == UI_WK_PICTURE) {
         s->kind = 'P';
         if (!picture_window_state(w, s->path, sizeof(s->path), &s->scale)) return 0;
@@ -234,6 +269,7 @@ capture_window(const UiWindow *w, SavedWindow *s)
     s->x = w->x; s->y = w->y; s->w = w->w; s->h = w->h;
     s->zoomed = w->zoomed;
     s->rx = w->rest_x; s->ry = w->rest_y; s->rw = w->rest_w; s->rh = w->rest_h;
+    s->scroll_x = w->scroll_x; s->scroll_y = w->scroll_y;
     return 1;
 }
 
@@ -244,7 +280,7 @@ session_save_windows(void)
     UiState *ui;
     int order[UI_MAX_WINDOWS], i, j, n, count;
 
-    if (!g_enabled) return 0;
+    if (!g_enabled && g_run_dir == NULL) return 0;
     ui = ui_get();
     n = count = 0;
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
@@ -263,11 +299,31 @@ session_save_windows(void)
             list[count++] = tmp;
         }
     }
-    if (write_session(1, list, count, ui->active_win == -1) != 0) return -1;
+    if (write_session(g_enabled, list, count, ui->active_win == -1) != 0) return -1;
     memcpy(g_windows, list, (size_t)count * sizeof(list[0]));
     g_count = count;
     g_desktop = ui->active_win == -1;
     return 0;
+}
+
+int
+session_save_run(const char *dir)
+{
+    int result;
+
+    g_run_dir = dir;
+    result = session_save_windows();
+    g_run_dir = NULL;
+    return result;
+}
+
+void
+session_load_run(const char *dir)
+{
+    g_run_dir = dir;
+    session_load();
+    g_run_dir = NULL;
+    g_run_restore = 1;
 }
 
 void
@@ -280,7 +336,8 @@ session_restore(void)
     int i, idx, front, held, count;
     unsigned long started, one;
 
-    if (!g_enabled) return;
+    if (!g_enabled && !g_run_restore) return;
+    g_run_restore = 0;
     started = plat_msec();
     plat_log("windows restore begin count=%d", g_count);
     ui = ui_get();
@@ -309,12 +366,14 @@ session_restore(void)
         } else if (s->kind == 'P') idx = picture_open_path(s->path);
         else {
             /* A replaced file must not change the saved window's kind. */
-            if (fs_is_dir(s->path) || fs_is_image_name(s->path) || fs_is_app_name(s->path)
+            if (fs_is_dir(s->path) || fs_is_image_name(s->path)
+                || (fs_is_app_name(s->path)
+                    && plat_pathcasecmp(strrchr(s->path, '.'), ".BAT") != 0)
                 || fs_zip_is_file(s->path) || fs_zip_is_inside(s->path)) {
                 plat_log_step(one, "windows restore %s: skipped (no longer a document)", s->path);
                 continue;
             }
-            idx = editor_open_path(s->path);
+            idx = editor_open_text(s->path);
         }
         if (idx < 0 || idx >= UI_MAX_WINDOWS) {
             plat_log_step(one, "windows restore %s: result=%d (failed or cancelled)", s->path, idx);
@@ -329,6 +388,14 @@ session_restore(void)
         w->x = s->x; w->y = s->y; w->w = s->w; w->h = s->h;
         w->zoomed = s->zoomed;
         w->rest_x = s->rx; w->rest_y = s->ry; w->rest_w = s->rw; w->rest_h = s->rh;
+        w->scroll_x = s->scroll_x; w->scroll_y = s->scroll_y;
+        if (s->kind == 'D' && w->model != NULL) {
+            EditorDoc *d;
+            d = (EditorDoc *)w->model;
+            d->text.caret = s->caret < d->text.len ? s->caret : d->text.len;
+            d->text.sel_a = d->text.sel_b = d->text.caret;
+            d->scroll_x = w->scroll_x; d->scroll_y = w->scroll_y;
+        }
         ui_clamp_windows();
         if (s->active) front = idx;
         count++;

@@ -20,6 +20,7 @@
 #include "platform/plat.h"
 #include "editor/editor.h"
 #include "sound/mixer.h"
+#include "picture/picture.h"
 
 static int
 arg_eq(const char *a, const char *b)
@@ -196,14 +197,26 @@ main(int argc, char **argv)
     int width, height, show_about, video_override, result;
     unsigned long started;
     const char *open_path;
+    const char *launch_dir, *resume, *mode;
+    int run_bpp;
 
+#ifdef __DJGPP__
+    if (getenv("FINDER_LAUNCH_DIR") == NULL || getenv("FINDER_LAUNCH_EXE") == NULL) {
+        puts("Start DOS Finder with FINDER.EXE, not FINDUI.EXE.");
+        return 1;
+    }
+#endif
     if (help_requested(argc, argv)) {
         print_help();
         return 0;
     }
-    plat_set_exe(argv[0]);
+    launch_dir = getenv("FINDER_LAUNCH_DIR");
+    resume = getenv("FINDER_LAUNCH_RESUME");
+    plat_set_exe(getenv("FINDER_LAUNCH_EXE") != NULL
+                 ? getenv("FINDER_LAUNCH_EXE") : argv[0]);
     if (plat_log_requested(argc, argv)) {
-        plat_log_open("FINDER.LOG");
+        if (launch_dir != NULL) plat_log_append("FINDER.LOG");
+        else plat_log_open("FINDER.LOG");
         atexit(plat_log_close);
     }
     started = plat_msec();
@@ -217,10 +230,16 @@ main(int argc, char **argv)
     prefs_load();
     mixer_apply_startup();
     session_load();
+    if (resume != NULL && launch_dir != NULL) session_load_run(launch_dir);
     plat_log_step(started, "loading prefs");
     pick_startup_mode(argc, argv, &width, &height, &open_path, &show_about,
                       &video_override);
-    if (video_override) {
+    mode = getenv("FINDER_LAUNCH_MODE");
+    if (resume != NULL && mode != NULL
+        && sscanf(mode, "%d %d %d", &width, &height, &run_bpp) == 3) {
+        if (!finder_try_mode_bpp(width, height, run_bpp)
+            && !finder_set_mode(FINDER_RES_VGA_W, FINDER_RES_VGA_H)) return 1;
+    } else if (video_override) {
         if (!finder_set_mode(width, height)) {
             return 1;
         }
@@ -274,23 +293,25 @@ main(int argc, char **argv)
     app_sync_menus();
     plat_log_step(started, "menus");
     boot_step("Building desktop...", 5, 5);
-    if (session_enabled()) {
+    if (session_enabled() || resume != NULL) {
         boot_step("Restoring windows...", 5, 5);
         session_restore();
     }
     boot_end();
-    if (show_about) {
+    if (resume != NULL) {
+        /* The original startup path must not run again on return. */
+    } else if (show_about) {
         app_about();
     } else if (open_path != NULL) {
         editor_open_path(open_path);
     }
-    first_use_show();
+    if (resume == NULL) first_use_show();
     ui_frame();
 
     ui = ui_get();
     saver_init(&saver, (unsigned long)GrMsecTime());
     for (;;) {
-        if (app_should_quit()) {
+        if (app_should_quit() || app_run_pending()) {
             break;
         }
         if (saver.active || ui->dirty || ui_is_tracking()) {
@@ -364,10 +385,11 @@ main(int argc, char **argv)
 
     plat_log("Quit");
     app_players_shutdown();
+    if (app_run_pending()) picture_shutdown();
     ui_shutdown();
     GrMouseEraseCursor();
     GrEventUnInit();
     GrSetMode(GR_default_text);
     plat_shutdown();
-    return 0;
+    return app_run_pending() ? 77 : 0;
 }

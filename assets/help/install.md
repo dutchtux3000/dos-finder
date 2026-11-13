@@ -21,7 +21,7 @@ Choose **Next** to reach Location. Reading the license does not start a
 copy. Cancel asks whether to cancel installation and quit; choosing No
 keeps the page and your choices. Esc and the close box exit the installer.
 
-The installer expects FINDER.EXE and CWSDPMI.EXE next to itself before it
+The installer expects FINDER.EXE, FINDUI.EXE, and CWSDPMI.EXE next to itself before it
 opens the wizard. WELCOME.TXT is copied when available. Keep these files
 together when preparing installation media.
 
@@ -33,7 +33,7 @@ Choose **Back** to reread the license without losing the destination choice.
 
 Choose **Install** to start copying. Review the Replace confirmation when
 the destination already contains Finder. The copy set is FINDER.EXE,
-CWSDPMI.EXE, and optional WELCOME.TXT. The installer does not copy an old
+FINDUI.EXE, CWSDPMI.EXE, and optional WELCOME.TXT. The installer does not copy an old
 FINDER.INI or DESKTOP tree over your settings and desktop files.
 
 A progress window reports the copy. If the copy fails or is cancelled,
@@ -48,6 +48,9 @@ prints the installed path and a command to run it after successful setup.
 
 For example, after installing to C: in FINDER, run C:\FINDER\FINDER at
 the DOS prompt. Keep CWSDPMI.EXE beside FINDER.EXE for bare-DOS startup.
+FINDER.EXE is the small program launcher. It starts the separate
+FINDUI.EXE beside it. Always run FINDER.EXE to start Finder. See
+[Open](open.md) for temporary return-state storage and running programs.
 Finder creates or uses its own settings and desktop when it starts; the
 installer does not need to remain open.
 

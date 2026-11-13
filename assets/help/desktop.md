@@ -13,8 +13,9 @@ the desktop to make desktop selection the target of the File and Edit menus.
 
 Open folders in [folder windows](folder.md). Text opens in the
 [editor](editor.md), images in [Pictures](picture.md), and audio files in
-[Sound](sound.md). Finder does not run programs yet; opening an executable
-shows a message instead of launching it.
+[Sound](sound.md). EXE, COM, and BAT files ask before running on DOS;
+BAT files also offer **Edit**. See [Open](open.md) for the save prompts,
+keypress on return, and restored windows.
 
 ## Common file tasks
 Select the item first, then choose a command. **Ctrl+O** opens it,

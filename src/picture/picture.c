@@ -1416,6 +1416,21 @@ picture_close(UiWindow *w)
     return 1;
 }
 
+void
+picture_shutdown(void)
+{
+    UiState *ui;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_PICTURE) {
+            picture_close(&ui->windows[i]);
+            ui_window_destroy(i);
+        }
+    }
+}
+
 /* Read through the storage format so zoom and rotation share one path. */
 static GrColor
 picture_pixel(const Picture *p, int x, int y)

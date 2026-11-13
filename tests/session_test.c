@@ -96,7 +96,7 @@ int app_open_folder(const char *path, int x, int y)
     (void)x; (void)y;
     return open_window(path, UI_WK_FOLDER, &folder);
 }
-int editor_open_path(const char *path) { return open_window(path, UI_WK_DOCUMENT, &document); }
+int editor_open_text(const char *path) { return open_window(path, UI_WK_DOCUMENT, &document); }
 int picture_open_path(const char *path)
 {
     assert(strcmp(path, "C:/PICS.ZIP/G4.TIF") == 0);
@@ -170,6 +170,22 @@ main(void)
     seed_windows();
     assert(session_save_enabled(0) == 0 && session_save_windows() == 0);
     assert(access(host, F_OK) != 0); /* Default-off quit writes nothing. */
+    /* A launch snapshot ignores remember=off, restores BAT as text, and
+     * leaves the regular session file and preference untouched. */
+    snprintf(temp, sizeof(temp), "%s/RUN", test_root);
+    assert(mkdir(temp, 0700) == 0);
+    strcpy(document.path, "C:/START.BAT");
+    document.text.len = 100; document.text.caret = 42;
+    test_ui.windows[1].scroll_y = 80;
+    assert(session_save_run(temp) == 0 && !session_enabled());
+    assert(access(host, F_OK) != 0);
+    clear_ui(); session_load_run(temp); session_restore();
+    assert(!session_enabled() && open_count == 3);
+    assert(!strcmp(opened[2], "C:/START.BAT") && document.text.caret == 42);
+    assert(test_ui.windows[2].scroll_y == 80 && document.scroll_y == 80);
+    snprintf(line, sizeof(line), "%s/RUN/FINDER.WIN", test_root);
+    assert(unlink(line) == 0 && rmdir(temp) == 0);
+    seed_windows();
     assert(session_save_enabled(1) == 0);
     assert(session_save_windows() == 0);
     assert(g_count == 3 && g_windows[0].kind == 'P' && g_windows[2].kind == 'D');

@@ -184,6 +184,10 @@ install_sources(const char *src_dir, char paths[][FS_PATH_N],
     if (e != 0) {
         return e;
     }
+    e = push_file(dir, "FINDUI.EXE", 1, paths, names, n, missing, missing_n);
+    if (e != 0) {
+        return e;
+    }
     e = push_file(dir, "CWSDPMI.EXE", 1, paths, names, n, missing, missing_n);
     if (e != 0) {
         return e;

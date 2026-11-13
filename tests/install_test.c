@@ -163,6 +163,7 @@ main(void)
     char letters[FS_MAX_VOLS];
     char marker[300];
     const char *finder = "FINDER\x1a\r\n";
+    const char *ui = "FINDUI\x1a\r\n";
     const char *cws = "CWSDPMI\x1a";
     const char *welcome = "welcome\r\n";
     const char *self = "SELF\x1a";
@@ -178,7 +179,7 @@ main(void)
         char path[300];
         const char *subs[] = {
             "/C", "/D", "/A", "/E", "/F", "/G", "/H", "/I",
-            "/C/DESKTOP", "/C/NOHELLO", "/C/NOCWS", "/D/FINDER", NULL
+            "/C/DESKTOP", "/C/NOHELLO", "/C/NOCWS", "/C/NOUI", "/D/FINDER", NULL
         };
         for (i = 0; subs[i] != NULL; i++) {
             sprintf(path, "%s%s", g_root, subs[i]);
@@ -198,6 +199,12 @@ main(void)
     expect(plat_init_ex(g_root) == 0, "plat_init_ex");
     expect(write_logical("C:/FINDER.EXE", finder, (int)strlen(finder)) == 0,
            "write C finder");
+    expect(write_logical("C:/FINDUI.EXE", ui, (int)strlen(ui)) == 0, "write C UI");
+    expect(write_logical("C:/NOHELLO/FINDUI.EXE", ui, (int)strlen(ui)) == 0, "write nohello UI");
+    expect(write_logical("C:/NOCWS/FINDUI.EXE", ui, (int)strlen(ui)) == 0, "write nocws UI");
+    expect(write_logical("D:/FINDER/FINDUI.EXE", ui, (int)strlen(ui)) == 0, "write self UI");
+    expect(write_logical("C:/NOUI/FINDER.EXE", finder, (int)strlen(finder)) == 0, "write noui launcher");
+    expect(write_logical("C:/NOUI/CWSDPMI.EXE", cws, (int)strlen(cws)) == 0, "write noui cws");
     expect(write_logical("C:/CWSDPMI.EXE", cws, (int)strlen(cws)) == 0,
            "write C cwsdpmi");
     expect(write_logical("C:/WELCOME.TXT", welcome, (int)strlen(welcome)) == 0,
@@ -240,20 +247,26 @@ main(void)
 
     missing[0] = '\0';
     e = install_sources("C:/", paths, names, &n, missing, (int)sizeof(missing));
-    expect(e == 0 && n == 3, "three sources when welcome is present");
+    expect(e == 0 && n == 4, "four sources when welcome is present");
     expect(strcmp(names[0], "FINDER.EXE") == 0
-           && strcmp(names[1], "CWSDPMI.EXE") == 0
-           && strcmp(names[2], "WELCOME.TXT") == 0,
+           && strcmp(names[1], "FINDUI.EXE") == 0
+           && strcmp(names[2], "CWSDPMI.EXE") == 0
+           && strcmp(names[3], "WELCOME.TXT") == 0,
            "source names are the finder set");
     e = install_sources("C:/NOHELLO", paths, names, &n, missing,
                         (int)sizeof(missing));
-    expect(e == 0 && n == 2 && strcmp(names[1], "CWSDPMI.EXE") == 0,
+    expect(e == 0 && n == 3 && strcmp(names[2], "CWSDPMI.EXE") == 0,
            "welcome is optional");
     missing[0] = '\0';
     e = install_sources("C:/NOCWS", paths, names, &n, missing,
                         (int)sizeof(missing));
     expect(e == ENOENT && strcmp(missing, "CWSDPMI.EXE") == 0,
            "missing cwsdpmi is named");
+
+    e = install_sources("C:/NOUI", paths, names, &n, missing, (int)sizeof(missing));
+    expect(e == ENOENT && strcmp(missing, "FINDUI.EXE") == 0, "missing UI is named");
+    e = install_copy("C:/NOUI", 'G', "FINDER", NULL, missing, (int)sizeof(missing));
+    expect(e == ENOENT && !fs_exists("G:/FINDER"), "missing UI creates nothing");
 
     expect(install_same_place("D:/FINDER", 'D', "FINDER") == 1, "same folder");
     expect(install_same_place("D:/FINDER/", 'd', "FINDER") == 1,
@@ -342,6 +355,7 @@ main(void)
     expect(install_has_finder('D', "FINDER") == 1, "finder exe is on D");
     expect_file("D:/FINDER/FINDER.EXE", finder, (int)strlen(finder),
                 "finder bytes");
+    expect_file("D:/FINDER/FINDUI.EXE", ui, (int)strlen(ui), "UI bytes");
     expect_file("D:/FINDER/CWSDPMI.EXE", cws, (int)strlen(cws), "cws bytes");
     expect_file("D:/FINDER/WELCOME.TXT", welcome, (int)strlen(welcome),
                 "welcome bytes");

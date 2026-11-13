@@ -1203,13 +1203,13 @@ main(int argc, char **argv)
 
     {
         char dir[FS_PATH_N], path[FS_PATH_N];
-        static const char *files[3] = {
-            "FINDER.EXE", "CWSDPMI.EXE", "WELCOME.TXT"
+        static const char *files[INSTALL_MAX_FILES] = {
+            "FINDER.EXE", "FINDUI.EXE", "CWSDPMI.EXE", "WELCOME.TXT"
         };
         int i;
 
         if (plat_install_dir(dir, (int)sizeof(dir)) == 0) {
-            for (i = 0; i < 3; i++) {
+            for (i = 0; i < INSTALL_MAX_FILES; i++) {
                 if (fs_join(path, (int)sizeof(path), dir, files[i]) == 0) {
                     plat_log("installer source %s: %s", path,
                              fs_exists(path) ? "found" : "missing");

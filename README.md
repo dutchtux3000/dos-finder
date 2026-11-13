@@ -1,7 +1,7 @@
 # DOS Finder
 
 A 32-bit DPMI DOS graphical file manager that looks like classic Macintosh
-System 6/7 Finder. Shipping binary: `FINDER.EXE` (DJGPP + CWSDPMI). Linux X11
+System 6/7 Finder. Start with `FINDER.EXE`, the launcher for `FINDUI.EXE` (DJGPP + CWSDPMI). Linux X11
 is a development host, not the product.
 
 Language: GNU C11 (`-std=gnu11`). Graphics: [MGRX 1.5.1](https://www.fgrim.com/mgrx/) (no
@@ -32,7 +32,7 @@ make run-linux ARGS='--800x600'   # optional VESA sizes; default 640x480
 make run-linux ARGS='--1024x768'
 
 make bootstrap-djgpp    # DJGPP gcc 12.2 + CWSDPMI + libmgrx.a
-make dos                # bin/FINDER.EXE and bin/INSTALL.EXE
+make dos                # bin/FINDER.EXE, bin/FINDUI.EXE, and bin/INSTALL.EXE
 make release            # build/finder-<FINDER_VERSION>.zip, builds DOS first
 make run-dosbox         # mounts dosroot/C as C:\
                         # copies INSTALL.EXE next to FINDER.EXE
@@ -62,7 +62,7 @@ Scroll the font viewer for samples, dimensions, and hexadecimal glyph maps;
 empty character slots are not provided by that font. No font files are needed
 on either Linux or DOS.
 
-`INSTALL.EXE` is its own program. It opens a three-page wizard: a scrolling License, Location, and Finished. License uses Next; Back returns from Location to License without copying. Location asks which hard disk to use, then Install copies `FINDER.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT` when that file sits beside the installer into a folder on that hard disk. The folder name starts as `FINDER`. The user can change it; the name has to be 8.3, and an empty or invalid name does not copy. `FINDER.INI` and `DESKTOP` stay behind so the installed copy creates its own. If that folder already contains `FINDER.EXE`, Install asks before replacing it. Cancel asks for confirmation before quitting the wizard. No returns to the current page and keeps the destination choice; Yes quits. The copy progress dialog is shown while the files are written. After a successful install, Finished shows the destination and the command that starts that copy. Done exits to the text screen, which also shows the command, such as `D:\FINDER\FINDER`. On Linux, `install-linux` reads those files from sandbox `C:` (`dosroot/C`). `make run-dosbox` still starts Finder; run `INSTALL` at the DOS prompt to copy onto another hard disk.
+`INSTALL.EXE` is its own program. It opens a three-page wizard: a scrolling License, Location, and Finished. License uses Next; Back returns from Location to License without copying. Location asks which hard disk to use, then Install copies `FINDER.EXE`, `FINDUI.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT` when that file sits beside the installer into a folder on that hard disk. The folder name starts as `FINDER`. The user can change it; the name has to be 8.3, and an empty or invalid name does not copy. `FINDER.INI` and `DESKTOP` stay behind so the installed copy creates its own. If that folder already contains `FINDER.EXE`, Install asks before replacing it. Cancel asks for confirmation before quitting the wizard. No returns to the current page and keeps the destination choice; Yes quits. The copy progress dialog is shown while the files are written. After a successful install, Finished shows the destination and the command that starts that copy. Done exits to the text screen, which also shows the command, such as `D:\FINDER\FINDER`. On Linux, `install-linux` reads those files from sandbox `C:` (`dosroot/C`). `make run-dosbox` still starts Finder; run `INSTALL` at the DOS prompt to copy onto another hard disk.
 
 Default video is 640×480. **DF → Settings…** lists the graphics modes the
 machine has and saves the choice in `FINDER.INI` next to the program
@@ -121,11 +121,20 @@ Finder uses long names when the destination DOS volume supports DJGPP's LFN API 
 `make release` uses Python 3 and its standard-library ZIP support. It reads
 `FINDER_VERSION` from `src/app/types.h` and writes
 `build/finder-1.0.0.zip` for version 1.0.0. The archive contains only
-`FINDER.EXE`, `INSTALL.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT` at its root.
-Extract all four into the same directory on the DOS machine, then run
+`FINDER.EXE`, `FINDUI.EXE`, `INSTALL.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT` at its root.
+Extract all five into the same directory on the DOS machine, then run
 `INSTALL` to install onto a hard disk, or `FINDER` to run directly.
 Finder creates its own `FINDER.INI` and `DESKTOP` there. Missing runtime
 files stop packaging. `make clean` removes the release ZIPs.
+
+On DOS, opening an EXE, COM, or BAT asks before running it. BAT also offers
+Edit. Finder unloads its interface and buffers, runs the program in its own
+folder, and waits for a fresh key before restoring folder, saved document,
+and picture windows. A small launcher remains resident. `FINDER.EXE`
+starts the separate `FINDUI.EXE` beside it; always run `FINDER.EXE`.
+Startup needs writable temporary space for return state (TEMP, TMP,
+install directory, C:/TEMP, or C:/). See [Open help](assets/help/open.md)
+for saved-state limits. Linux supports BAT editing only.
 
 ## License
 

@@ -437,7 +437,7 @@ dos-finder/
 | `make bootstrap` | Fetch+verify+build **MGRX X11 only** (`libmgrxX.a`). No DJGPP. |
 | `make bootstrap-djgpp` | Fetch DJGPP tarball + CWSDPMI, smoke `-dumpversion`, build `libmgrx.a` via the Unix overlay |
 | `make linux` | Full `bin/finder-linux` from all `src/` + `libmgrxX.a` `-D__XWIN__ -lmgrxX -lX11 -lm` |
-| `make dos` | Full `bin/FINDER.EXE` + copy `CWSDPMI.EXE` beside it |
+| `make dos` | `bin/FINDER.EXE` launcher + `bin/FINDUI.EXE` UI + copy `CWSDPMI.EXE` beside it |
 | `make run-linux` | `./bin/finder-linux` |
 | `make run-dosbox` | `scripts/run-dosbox.sh` (stages EXE into a run dir; mounts `dosroot/C` as `C:`) |
 | `make test-fs` | `tests/fs_test.c` + `src/fs/*.c` + `plat_linux.c` + `plat_common.c` — **no** MGRX, **no** `plat_clip.c` |
@@ -548,7 +548,7 @@ MGRX 1.5.1 `makedefs.grx` has **no** `CROSS_PLATFORM` / `HAVE_UNIX_TOOLS` knobs 
 Application DOS link:
 
 ```
-i586-pc-msdosdjgpp-gcc -std=gnu11 -o bin/FINDER.EXE $(objs) \
+i586-pc-msdosdjgpp-gcc -std=gnu11 -o bin/FINDUI.EXE $(objs) \
     -Lthird_party/mgrx-1.5.1/lib/dj2 -lmgrx -lm
 ```
 
@@ -564,7 +564,7 @@ Linux `dosroot/C` **is** DOS `C:\`. Do **not** mount `bin/` as `C:` and do **not
 `scripts/run-dosbox.sh`:
 
 1. Create a gitignored run directory `build/dosbox-run/` (or `/tmp/dos-finder-run/`).
-2. Copy `bin/FINDER.EXE` and `bin/CWSDPMI.EXE` into `dosroot/C/` for the session (or into the run dir **and** `PATH` via a tiny `C:\` that is `dosroot/C` — preferred: copy the two EXEs into `dosroot/C/` if not already there; they are gitignored).
+2. Copy `bin/FINDER.EXE`, `bin/FINDUI.EXE`, and `bin/CWSDPMI.EXE` into `dosroot/C/` for the session (or into the run dir **and** `PATH` via a tiny `C:\` that is `dosroot/C` — preferred: copy the two EXEs into `dosroot/C/` if not already there; they are gitignored).
 3. Write `finder.conf` `autoexec` as below.
 4. Launch DOSBox.
 
@@ -597,7 +597,7 @@ If `dosroot/D` does not exist, omit the `D:` mount and hide the Saved HD desktop
 
 ### Startup
 
-Finder starts in `src/app/main.c`. The Step 1 checkerboard program and `FINDER_HELLO` are gone. `src/app/video.c` selects the graphics mode. Finder Settings lists the modes the driver reports. `--640x480`, `--800x600`, `--1024x768`, and `FINDER_RES` are session overrides. The default request is 640×480. Then the event loop runs finderui.
+Finder's interface starts in `src/app/main.c`; the DOS `FINDER.EXE` supervisor starts the separate sibling `FINDUI.EXE` as a child so the interface can unload before running another program. The Step 1 checkerboard program and `FINDER_HELLO` are gone. `src/app/video.c` selects the graphics mode. Finder Settings lists the modes the driver reports. `--640x480`, `--800x600`, `--1024x768`, and `FINDER_RES` are session overrides. The default request is 640×480. Then the event loop runs finderui.
 
 ---
 
@@ -1242,7 +1242,7 @@ Generated DOS extraction paths use at most 252 characters, leaving room for DJGP
 | Volume / disk icon | Folder window on root |
 | `WELCOME.TXT` / text document | Editor |
 | Name looks binary (NUL in first 512 bytes) | **Do not open.** Alert “This file does not look like text.” |
-| `.EXE`/`.COM`/`.BAT` | v1: do **not** spawn. Alert “DOS Finder cannot run programs yet.” |
+| `.EXE`/`.COM`/`.BAT` | Confirm Cancel / Run; BAT also offers Edit in the text editor. DOS runs the program and restores Finder after a fresh keypress. Linux supports Edit only. |
 | Trash | v1: no-op or Alert “Trash is empty.” |
 | `.ZIP` file, any case | Folder window. A real directory whose name ends in `.ZIP` stays a folder. The file uses `zip.png`. |
 | Folder inside a zip | Next level of that archive |
@@ -1251,6 +1251,45 @@ Generated DOS extraction paths use at most 252 characters, leaving room for DJGP
 | `.WAV` / `.MP3` / `.MID` / `.MIDI` | Sound window. Not the editor. Any case. A directory with that name stays a folder. One modeless window: a later sound replaces it and plays from the start. The title is the file name. The content is a position slider, then a Play/Pause button and a Stop button, the status (Sound, Playing, Paused, or Stopped) in `GrFont_PC6x8` and the elapsed time over the length in `GrFont_PC8x8`. The marks are `gfx/glyphs/play.png`, `pause.png`, and `stop.png`. While the sound is playing the button shows `pause.png`. While it is paused or stopped it shows `play.png`. Stop shows `stop.png`. A pressed button inverts the mark. Edit a PNG and rebuild. Play/Pause pauses and resumes. Stop returns to the start. The slider seeks. Close stops playback. A 16-color screen can still play. A file that cannot be played alerts “This file is not a sound.” and a second line that says why. An alert keeps the sound playing. Copy, Move, and Delete pause a file and resume when the operation ends. Search pauses a playing file for the walk and resumes when the walk ends; a file that was already paused stays paused, and a disc keeps playing. The disc pauses only while a Copy reads that disc. A paused disc stays paused. Move and Delete leave the disc playing. Settings → General → Performance, **Continue playing out of focus**, is off by default (`soundbg`). Off pauses a file while the sound window is not front and resumes when it is front again. On keeps a file playing. A disc keeps playing either way. An alert does not move the front window. An audio-only CD lists its tracks in that volume's root. A hybrid lists its files and does not list tracks. DF → CD-Player, under Calculator, opens its own window and does not stop a file. Opening a file does not stop the disc. The closed window is 320 px wide. While a disc is loaded, a CD-ROM list a quarter of that row wide and a wider track list sit on one row. An empty list is dotted, and a click does nothing. Play/Pause and Stop are dotted in that same case, and a click does nothing. Prev and Next are icon buttons (`gfx/glyphs/prev.png` and `next.png`) beside Play/Pause and Stop. The sound window does not have those four controls and is shorter. The drive plays the disc. Choosing a drive loads track 1, stopped. Choosing a track, Prev, and Next play from the start and do not wrap. Prev is disabled when there is no previous track, and Next when there is no next track. The mark is dotted like a disabled menu item, and a click does nothing. When a playing track finishes, the next track starts from the beginning when the disc has one. The last track returns to its start and shows Stopped. It does not beep and it does not wrap. A track is not a file. Copy, Move, Delete, Rename, Duplicate, Compress, Get Info, and a drag that would write it beep and write nothing. |
 | Sound inside a zip | Sound window. The entry is copied to a temp the same way as a picture. `.WAV`, `.MP3`, and `.MID` keep their extension. `.MIDI` is written as `.MID`. Close deletes the temp and does not write the entry back. |
 | `.ZIP` stored inside another archive | File. It is not opened as a folder. |
+
+**Running DOS programs.** `src/app/run.c` handles executable Open from
+folders, the desktop, search, the picker, and startup paths. Confirm offers
+Cancel / Run, with Edit / Cancel / Run for BAT (the existing three-button
+dialog returns 1 / 3 / 2). Edit bypasses executable dispatch and opens text;
+remembered BAT documents reopen as text too. Run refuses archive entries
+until extracted. Linux supports Edit but does not execute DOS programs.
+
+The DOS build ships a small DJGPP supervisor (`src/launch/launch.c`) as
+`FINDER.EXE` and the separate UI executable as sibling `FINDUI.EXE`.
+Always start `FINDER.EXE`; direct DOS UI startup prints that instruction and
+exits. The supervisor launches the sibling UI as a child, with no embedding
+or extraction. A unique 8.3 directory holds temporary return state, trying
+TEMP, TMP, install directory, C:/TEMP, then C:/. Before Run, document Save / Don't Save /
+Cancel prompts run and a temporary window snapshot commits independently of
+the remember-windows preference. Only after the snapshot and request are
+written does the UI exit with the launch status. Its DPMI allocations and
+heap are released; picture and audio archive spills are cleaned. Only the
+small supervisor and its DPMI context remain resident while the target runs.
+The installer and release include both executable files.
+
+The supervisor runs the exact path with no arguments, in its parent folder,
+using DJGPP spawn (BAT uses COMSPEC). Text-mode loading, starting, and
+restoring messages are flushed before graphics starts. After success or
+failure it shows only "Press any key to return to DOS-finder...", keeping
+completion status and errors in the opt-in log. It discards typeahead,
+waits for a fresh key, restores the original working
+directory, and starts the UI again. The previous screen size and depth,
+folder/document/picture frames, stacking, focus, views, sorts, picture scale,
+scroll positions, and text caret are restored. The startup path and first-use
+guide do not run again. Missing or changed files may be skipped. Utility
+windows, playback, selections, unsaved changes, and picture rotation do not
+survive. Unnamed documents must be saved to restore them. The normal
+FINDER.WIN and remember choice are not changed by Run. Scratch files are
+removed on normal quit; failed restart leaves the snapshot and reports its
+location. Opt-in logging appends across reloads and records temporary storage,
+preparation, child launch, failure, exit status, and timings. `test-run` and
+`test-session` check policy and snapshots; `test-run-dos` checks the separate
+supervisor with graphics-free worker/EXE/COM/BAT fixtures and key stubs.
 
 DF → **Sound mixer**, below CD-Player on the Finder, editor, picture, and calculator
 bars, opens or raises one centered modeless dialog. It is 240 px wide, with a
@@ -1955,7 +1994,7 @@ an I-beam cursor region and keeps it while dragging a text selection.
 Only Install starts the copy, retaining the 8.3 check, Replace confirmation,
 progress window, and existing errors. A failed or cancelled copy stays on
 Location. Success opens Finished and enables the text-mode `atexit` command
-hint. The copy set remains `FINDER.EXE`, `CWSDPMI.EXE`, and optional
+hint. The copy set is `FINDER.EXE`, `FINDUI.EXE`, `CWSDPMI.EXE`, and optional
 `WELCOME.TXT`; `FINDER.INI` and `DESKTOP` are not copied. `make test-install`
 checks both filesystem rules and wizard events without starting graphics.
 
@@ -2040,7 +2079,7 @@ Threats:
 | S2 | **High** (DOS) | Recursive delete of the wrong volume | Confirm dialog names the item; no “Erase Disk” in v1; selection required |
 | S3 | Medium | Path traversal in copy dest (`..\..\WINDOWS`) | Join + canonicalize before every op; component validation rejects separators, colon, glob and control characters |
 | S4 | Medium | Overwrite of existing files | Confirm per name |
-| S5 | Low | Running `.EXE` from the Finder | v1 refuses to spawn |
+| S5 | Low | Running `.EXE` from the Finder | Confirm before launch; unload the UI, wait for a key after exit, restore saved windows |
 | S6 | Low | Progress Cancel ignored → user thinks they aborted a delete | Cancel is checked every chunk; delete is depth-first but still checks between entries |
 | S7 | Info | About box memory numbers leak nothing sensitive | OK |
 

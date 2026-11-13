@@ -55,6 +55,7 @@ int app_zip_prepare(const char *path)
     assert(fs_zip_probe(path, &encrypted) == 0 && !encrypted);
     return 0;
 }
+int app_run_program(const char *path) { (void)path; return -1; }
 int app_search_front_is(void) { return 0; }
 void app_search_open_selection(void) { }
 int app_search_can_locate(void) { return 0; }

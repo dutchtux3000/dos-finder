@@ -52,7 +52,7 @@ app_open_desk_icon(int idx)
         return;
     }
     if (fs_is_app_name(app_desktop_data(d)->path)) {
-        ui_alert("DOS Finder cannot run programs yet.");
+        app_run_program(app_desktop_data(d)->path);
         return;
     }
     editor_open_path(app_desktop_data(d)->path);
