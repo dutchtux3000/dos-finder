@@ -123,9 +123,9 @@ hook_overwrite(void *ctx, const char *name, int many)
     fs_basename(name, base, (int)sizeof(base));
     snprintf(msg, sizeof(msg), "An item named \"%s\" already exists. Replace it?", base);
     if (!many) {
-        return ui_confirm(msg, "Cancel", "OK") == 2 ? FS_OW_REPLACE : FS_OW_CANCEL;
+        return ui_confirm(msg, "No", "Yes") == 2 ? FS_OW_REPLACE : FS_OW_CANCEL;
     }
-    r = ui_confirm4(msg, "Cancel", "No to all", "Yes to all", "OK");
+    r = ui_confirm4(msg, "No", "No to all", "Yes to all", "Yes");
     if (r == 2) {
         return FS_OW_REPLACE;
     }

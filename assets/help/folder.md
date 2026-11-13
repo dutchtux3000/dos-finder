@@ -36,6 +36,10 @@ the directory and the listing needs to be read again.
 Dragging items to another folder also transfers them. Read the operation
 and replacement prompts before accepting. Delete is a destructive file
 operation; closing its progress display does not restore completed changes.
+When Copy or Move asks to replace an existing item, **No** is on the left
+and **Yes** is on the right. Yes replaces it; No or Esc stops the transfer.
+For multiple items, **No to all** skips existing items and **Yes to all**
+replaces existing items without asking again for that transfer.
 While Finder discovers files, the progress bar shows moving black lines on
 light gray. File paths below the count use a smaller, thinner font during
 discovery, Copy, Move, and Delete. Once discovery

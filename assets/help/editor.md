@@ -57,6 +57,8 @@ See [Folders and zip archives](folder.md) for archive operations.
 The close box or **Ctrl+W** closes this document. When it has unsaved
 changes, choose whether to save them, discard them, or cancel closing.
 Cancelling keeps the document and its changes open.
+The confirmation row reads **Cancel**, **Don't Save**, **Save** from left
+to right. Return uses the focused button; Esc cancels closing.
 
 **Ctrl+O** opens the [Open picker](open.md). Image and sound formats use
 their own [picture](picture.md) and [sound](sound.md) windows.

@@ -324,6 +324,7 @@ void ui_alert(const char *msg);
 /* Failure. One OK button. Icon is error.png. */
 void ui_error(const char *msg);
 int  ui_confirm(const char *msg, const char *cancel, const char *ok);
+/* The mid (Cancel) argument is displayed first; results stay 3, 1, 2. */
 int  ui_confirm3(const char *msg, const char *left, const char *mid, const char *right);
 /* Left to right. Results are 1, 4, 3, 2. Esc returns 1, Enter returns 2. */
 int  ui_confirm4(const char *msg, const char *b0, const char *b1,

@@ -24,6 +24,7 @@
 static UiState state;
 static int cancel_io, confirm_answer = 2, refreshes, destroyed, retargets;
 static int errors, alerts, prompt_cancel, eject_calls;
+static int expect_overwrite;
 
 int __wrap_plat_eject(int letter);
 int __real_plat_eject(int letter);
@@ -44,7 +45,13 @@ void app_inval_folder_entry(FolderView *v, int i) { assert(i >= 0 && i < v->n); 
 void ui_error(const char *s) { errors++; snprintf(last_message, sizeof(last_message), "%s", s); }
 void ui_alert(const char *s) { alerts++; snprintf(last_message, sizeof(last_message), "%s", s); }
 int ui_confirm(const char *s, const char *a, const char *b)
-{ (void)s; (void)a; (void)b; return confirm_answer; }
+{
+    (void)s;
+    if (expect_overwrite) {
+        assert(strcmp(a, "No") == 0 && strcmp(b, "Yes") == 0);
+    }
+    return confirm_answer;
+}
 int ui_confirm3(const char *s, const char *a, const char *b, const char *c)
 { (void)s; (void)a; (void)b; (void)c; return 1; }
 int fileui_pick_folder(char *out, int n) { (void)out; (void)n; assert(0); return 0; }
@@ -61,7 +68,14 @@ void app_search_open_selection(void) { }
 int app_search_can_locate(void) { return 0; }
 void app_search_get_info(void) { }
 int ui_confirm4(const char *s, const char *a, const char *b, const char *c, const char *d)
-{ (void)s; (void)a; (void)b; (void)c; (void)d; return confirm_answer; }
+{
+    (void)s;
+    if (expect_overwrite) {
+        assert(strcmp(a, "No") == 0 && strcmp(d, "Yes") == 0);
+        assert(strcmp(b, "No to all") == 0 && strcmp(c, "Yes to all") == 0);
+    }
+    return confirm_answer;
+}
 int fileui_prompt_name(const char *s, const char *ok, const char *def,
                    char *out, int n, const char *dir)
 {
@@ -309,12 +323,19 @@ test_archives(FolderView *src)
     app_extract_zips();
     assert(fs_exists("C:/SRC/ZIPME/ZIPME.TXT"));
     hooks = app_operation_hooks();
+    expect_overwrite = 1;
     confirm_answer = 3;
     assert(hooks.overwrite(hooks.ctx, "C:/EXISTING.TXT", 1) == FS_OW_YES_ALL);
     confirm_answer = 4;
     assert(hooks.overwrite(hooks.ctx, "C:/EXISTING.TXT", 1) == FS_OW_NO_ALL);
     confirm_answer = 1;
     assert(hooks.overwrite(hooks.ctx, "C:/EXISTING.TXT", 0) == FS_OW_CANCEL);
+    assert(hooks.overwrite(hooks.ctx, "C:/EXISTING.TXT", 1) == FS_OW_CANCEL);
+    confirm_answer = 2;
+    assert(hooks.overwrite(hooks.ctx, "C:/EXISTING.TXT", 0) == FS_OW_REPLACE);
+    assert(hooks.overwrite(hooks.ctx, "C:/EXISTING.TXT", 1) == FS_OW_REPLACE);
+    expect_overwrite = 0;
+    confirm_answer = 1;
     assert(!app_operation_rename_names(NULL));
     confirm_answer = 2;
     assert(app_operation_rename_names(NULL));

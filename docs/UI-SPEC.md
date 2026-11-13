@@ -255,6 +255,13 @@ All of these use `UI_DIALOG_FRAME` and the 2 px shadow, centered. A click outsid
 
 Text wraps on spaces and on newlines. Measure only the current span. The wrap width is the inner width minus `UI_DIALOG_TEXT_X` minus 16. Stop above the button row, and above a prompt field.
 
+Confirmation and prompt rows put Cancel first on the left, alternate actions
+in the middle, and the confirmation last on the right. Button labels have
+8 px padding on each side; the existing width is the minimum (90 px for
+three-button confirmations, otherwise `UI_BTN_W`). Widen the dialog when
+needed to fit the row without overlap. Keyboard traversal follows the visual
+order. Open/Save/Select file pickers keep their existing button column.
+
 - **Alert** (`ui_alert`, `ui_error`). One default OK. Enter is OK. Information uses `info.png`. An error uses `error.png`. Confirm and Prompt keep `alert.png`.
 - **Confirm** (`ui_confirm`, `ui_confirm3`, `ui_confirm4`). Cancel is the left result. The ring starts on the default, on the right. Tab, Right, and Down move to the next button. Left, Up, and Shift+Tab move to the previous. The row wraps. Return uses the button that has the ring. Esc cancels. A single OK does not move.
 - **Prompt** (`ui_prompt` and the name and volume helpers). Confirm chrome plus a field. The field starts focused and owns every key, including the arrows. Tab focuses the field and does not walk the buttons. Return accepts a valid name on the default button. Clicking a button focuses that button. Esc cancels. An empty or invalid name beeps and stays open. The field holds one path component and scrolls.

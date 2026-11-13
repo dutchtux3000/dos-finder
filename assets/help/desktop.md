@@ -1,5 +1,10 @@
 # Desktop
 
+Confirmation dialogs put **Cancel** on the left and the confirmation,
+such as **Quit**, on the right. Alternate actions appear between them.
+Buttons widen to fit their labels. Tab and the arrow keys move between
+buttons; Return chooses the focused button and Esc cancels.
+
 The desktop is the starting point for drives and frequently used items.
 Double-click a drive to see its folders and files. Click an empty part of
 the desktop to make desktop selection the target of the File and Edit menus.

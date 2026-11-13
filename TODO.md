@@ -329,6 +329,19 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ## Visual fidelity
 
+- [x] **Consistent confirmation button order and sizing.** Standard
+      confirmation and prompt dialogs put Cancel first and confirmation
+      last, with alternate actions between them. Labels grow buttons
+      beyond their existing minimum widths; wider rows grow the dialog.
+      Keyboard traversal follows the visible order while action results
+      stay unchanged. File pickers, Settings, and progress layouts stay
+      unchanged. Updated Help and the UI contract; headless dialog,
+      toolkit, picker, and Help checks passed.
+      Follow-up: Copy and Move overwrite questions use No and Yes in
+      place of Cancel and OK, preserving No to all and Yes to all and
+      existing action behavior. Updated folder Help; application and
+      Help checks passed.
+
 - [x] **Keep scrollbar tracks gray after resolution changes.** Rebind
       scrollbar and stripe patterns alongside the desktop pattern when
       graphics colors are rebuilt. Cached black/white handles no longer

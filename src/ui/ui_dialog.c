@@ -173,100 +173,79 @@ draw_message(const UiDialog *d)
     }
 }
 
-static int
-label_btn_w(const char *label)
-{
-    int w;
-    w = ui_text_width(label) + 16;
-    if (w < UI_BTN_W) {
-        w = UI_BTN_W;
-    }
-    return w;
-}
-
-static void
-btn_rect(const UiDialog *d, int which, int *x, int *y, int *w, int *h)
-{
-    const char *labs[4];
-    int ids[4], ws[4];
-    int by, i, n, gap, total, avail, cursor;
-
-    by = d->y + d->h - UI_DIALOG_BTN_Y_OFF;
-    *h = UI_BTN_H;
-    *y = by;
-    *w = d->btn_mid[0] ? 90 : UI_BTN_W;
-    *x = d->x + 12;
-    if (!d->btn_midleft[0]) {
-        if (which == 1) {
-            *x = d->x + 12;
-        } else if (which == 3) {
-            *x = d->x + (d->w - *w) / 2;
-        } else {
-            *x = d->x + d->w - 12 - *w;
-        }
-        return;
-    }
-
-    n = 0;
-    if (d->btn_left[0]) {
-        labs[n] = d->btn_left;
-        ids[n] = 1;
-        n++;
-    }
-    labs[n] = d->btn_midleft;
-    ids[n] = 4;
-    n++;
-    if (d->btn_mid[0]) {
-        labs[n] = d->btn_mid;
-        ids[n] = 3;
-        n++;
-    }
-    if (d->btn_right[0]) {
-        labs[n] = d->btn_right;
-        ids[n] = 2;
-        n++;
-    }
-    total = 0;
-    for (i = 0; i < n; i++) {
-        ws[i] = label_btn_w(labs[i]);
-        total += ws[i];
-    }
-    avail = d->w - 24;
-    gap = 8;
-    if (n > 1 && total + gap * (n - 1) < avail) {
-        gap = (avail - total) / (n - 1);
-    }
-    cursor = d->x + 12;
-    for (i = 0; i < n; i++) {
-        if (ids[i] == which) {
-            *x = cursor;
-            *w = ws[i];
-            return;
-        }
-        cursor += ws[i] + gap;
-    }
-}
-
-/* Left to right. ids holds button results: 1, 4, 3, 2. */
+/* Result identities stay stable even when Cancel moves ahead of an alternate. */
 static int
 dialog_button_ids(const UiDialog *d, int *ids)
 {
     int n;
 
     n = 0;
-    if (d->btn_left[0]) {
-        ids[n++] = 1;
-    }
-    if (d->btn_midleft[0]) {
-        ids[n++] = 4;
-    }
-    if (d->btn_mid[0]) {
-        ids[n++] = 3;
-    }
-    if (d->btn_right[0]) {
-        ids[n++] = 2;
-    }
+    if (d->btn_mid[0] && !d->btn_midleft[0]) ids[n++] = 3;
+    if (d->btn_left[0]) ids[n++] = 1;
+    if (d->btn_midleft[0]) ids[n++] = 4;
+    if (d->btn_mid[0] && d->btn_midleft[0]) ids[n++] = 3;
+    if (d->btn_right[0]) ids[n++] = 2;
     return n;
+}
+
+static const char *
+button_label(const UiDialog *d, int id)
+{
+    if (id == 1) return d->btn_left;
+    if (id == 4) return d->btn_midleft;
+    if (id == 3) return d->btn_mid;
+    return d->btn_right;
+}
+
+static int
+button_width(const UiDialog *d, int id)
+{
+    int width, minimum;
+
+    minimum = d->btn_mid[0] && !d->btn_midleft[0] ? 90 : UI_BTN_W;
+    width = ui_text_width(button_label(d, id)) + 16;
+    return width > minimum ? width : minimum;
+}
+
+static void
+fit_buttons(UiDialog *d)
+{
+    int ids[4], i, n, width;
+
+    n = dialog_button_ids(d, ids);
+    width = 24 + (n - 1) * 12;
+    for (i = 0; i < n; i++) width += button_width(d, ids[i]);
+    if (width > d->w) {
+        d->w = width;
+        d->x = (UI_SCREEN_W - d->w) / 2;
+    }
+}
+
+static void
+btn_rect(const UiDialog *d, int which, int *x, int *y, int *w, int *h)
+{
+    int ids[4], widths[4], i, n, total, gap, cursor;
+
+    n = dialog_button_ids(d, ids);
+    total = 0;
+    for (i = 0; i < n; i++) {
+        widths[i] = button_width(d, ids[i]);
+        total += widths[i];
+    }
+    gap = n > 1 ? (d->w - 24 - total) / (n - 1) : 0;
+    cursor = n == 1 ? d->x + d->w - 12 - total : d->x + 12;
+    *y = d->y + d->h - UI_DIALOG_BTN_Y_OFF;
+    *h = UI_BTN_H;
+    *x = cursor;
+    *w = UI_BTN_W;
+    for (i = 0; i < n; i++) {
+        if (ids[i] == which) {
+            *x = cursor;
+            *w = widths[i];
+            return;
+        }
+        cursor += widths[i] + gap;
+    }
 }
 
 /* The prompt field is focus 0. Otherwise the ring sits on the default. */
@@ -644,6 +623,7 @@ modal_run(void)
     GrEvent ev;
     ui = ui_get();
     g_field_drag = 0;
+    fit_buttons(&ui->dialog);
     focus_initial(&ui->dialog);
     dialog_inval();
     ui_frame();
