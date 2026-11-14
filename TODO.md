@@ -53,9 +53,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       bitmap (MGRX `.fnt` via `GrLoadFont`). Do not dump Chicago from a
       ROM or a copyrighted font file. v1 stays on `PC8x14`.
 
-- [ ] **Real Trash directory.** Put Away / Empty Trash; Trash is a folder
-      on disk, not immediate delete-after-Confirm.
-
 - [ ] **Ancestor path popup** on the Open/Save directory control (replace
       the v1 parent-walk button accepted as a delta vs `Open Dialog.png`).
 
@@ -437,6 +434,35 @@ Open items are listed first. Done items are under the Done heading, in the same 
       and pulldowns must still clip correctly.
 
 ## Features (from the v1 follow-up list)
+
+- [x] **Real Trash directory.** Each connected hard disk has a `TRASH`
+      folder at its root (Linux `C:/TRASH`, and `D:/TRASH` when D: is a
+      hard disk). Floppy disks and CD-ROM drives do not, and a zip file
+      does not. A drop asks, then moves each item into the Trash on
+      that same disk. A name already there is kept under the duplicate
+      name (`NOTE (1).TXT` with long names, `NOTE.001` without).
+      `TRASH.MAP` inside that Trash folder records each original path. The
+      Trash window does not list it. A file already named `TRASH.MAP` is
+      kept under another name. A map left at the disk root is moved into
+      the folder. File → Put Away returns for a Trash window only: it sits after
+      Duplicate, its shortcut is Ctrl+Y, and it is disabled elsewhere.
+      A missing origin or a missing original folder leaves the item and
+      explains why. Special → Empty Trash asks, then deletes the
+      contents of every hard-disk Trash and clears those maps. Each
+      folder stays, and the command is disabled while every Trash is
+      empty. The folder is created when the first item is moved there.
+      Startup does not create an empty Trash folder. Double-click opens
+      the Trash on the disk where Finder is installed when that folder
+      exists, and reports that the Trash is empty otherwise. File → Delete asks, then
+      moves a hard-disk file or folder into that disk's Trash. A zip entry, a floppy,
+      and a CD-ROM are still deleted after confirm. Shift+Delete asks, then
+      deletes the selection. A hard-disk file or folder is removed and is
+      not moved to the Trash. Disks are refused. A zip entry dropped on
+      Trash is deleted after confirm and is not kept. The icon stays
+      pinned at the bottom of the desktop column and shows paper in the
+      can while any Trash folder has something in it. The earlier removal
+      of Put Away from the rest of the File menu stays in the history
+      below.
 
 - [x] **Run EXE / COM / BAT** from Open / double-click, desktop,
       search, picker, and startup paths, with Confirm before running.
@@ -1579,7 +1605,7 @@ Open items are listed first. Done items are under the Done heading, in the same 
       the binary). Dropping onto empty desktop copies or moves into that
       folder; removing a desktop icon deletes or moves the file there.
       Refresh the icon list when the folder or volume set changes. Keep
-      Trash as chrome (until real Trash is implemented).
+      The Trash icon stays pinned at the bottom of the column.
 
 - [x] **Compile-time 16-color icons.** Mouse cursors stay as they are
       (`gfx/cursors/`, baked by `scripts/png2cursor.py`). Icons are

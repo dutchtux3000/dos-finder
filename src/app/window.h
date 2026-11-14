@@ -27,4 +27,6 @@ enum {
 /* Finder window defaults and limits, shared by its installer and gallery. */
 int app_window_create(UiWindowKind kind, const char *title,
                        int x, int y, int w, int h);
+/* F1 in a Trash root uses the Trash topic. Other folders stay unset. */
+void app_folder_help_tag(UiWindow *w);
 #endif

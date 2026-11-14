@@ -996,6 +996,11 @@ app_folder_title(const char *logical, char *out, int n)
     if (fs_zip_title(logical, out, n) == 0) {
         return;
     }
+    if (logical != NULL && fs_trash_is(logical)) {
+        strncpy(out, "Trash", (size_t)n - 1);
+        out[n - 1] = '\0';
+        return;
+    }
     fs_basename(logical, out, n);
     if (out[0] == '\0' || (out[1] == ':' && out[2] == '\0')) {
         strncpy(out, logical != NULL ? logical : "", (size_t)n - 1);
@@ -1063,6 +1068,7 @@ app_open_folder(const char *logical, int x, int y)
             m = (FolderView *)ui->windows[i].model;
             if (plat_pathcasecmp(m->path, logical) == 0) {
                 ui_window_raise(i);
+                app_folder_help_tag(&ui->windows[i]);
                 /* A later open of a floppy or CD-ROM reads the disc again. */
                 if (fs_volume_is_removable(fs_volume_of(logical))) {
                     ui_cursor_begin_wait();
@@ -1105,6 +1111,7 @@ app_open_folder(const char *logical, int x, int y)
     }
     w = &ui->windows[idx];
     w->model = m;
+    app_folder_help_tag(w);
     w->location = folder_location;
     w->draw_content = draw_folder;
     w->event_content = folder_event;
@@ -1129,6 +1136,7 @@ app_refresh_folders(void)
     int i;
     FolderView *m;
     ui = ui_get();
+    fs_trash_invalidate();
     fs_refresh_volumes();
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_FOLDER

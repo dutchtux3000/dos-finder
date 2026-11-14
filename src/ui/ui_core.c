@@ -1619,6 +1619,7 @@ ui_dispatch(GrEvent *ev)
         }
         ui_keyboard_activity();
         g_ui.kb_ctrl = (ev->kbstat & GRKBS_CTRL) ? 1 : 0;
+        g_ui.kb_shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
         if (switch_window(ev)) {
             return;
         }
@@ -1648,6 +1649,7 @@ ui_dispatch(GrEvent *ev)
         mx = (int)ev->p2;
         my = (int)ev->p3;
         g_ui.kb_ctrl = (ev->kbstat & GRKBS_CTRL) ? 1 : 0;
+        g_ui.kb_shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
         g_ui.mouse_x = mx;
         g_ui.mouse_y = my;
         if (ui_wheel_dispatch(ev)) {

@@ -22,7 +22,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 9. **Linux sandbox.** All Linux file ops rooted at `dosroot/`. **`dosroot/C` is DOS `C:\`.** `plat_init` `realpath`s the sandbox once.
 
-10. **Trash v1.** Drop target: Confirm then **immediate** unlink/rmdir. No `C:\TRASH\`. Put Away is not on the File menu. Empty Trash stays disabled. **User decision 2026-08-28.**
+10. **Trash.** Each connected hard disk has a TRASH folder at its root. The folder is created when the first item is moved there. Startup does not create an empty Trash folder. The Trash icon opens the folder on the disk where Finder is installed when that folder exists, and reports that the Trash is empty otherwise. The icon shows paper in the can while any Trash folder has something in it. A drop asks, then moves each item into the Trash on its own disk. A floppy, a CD-ROM, and a zip file have no Trash. A file inside a zip is deleted after confirm. `TRASH.MAP` inside that Trash folder records each original path. The Trash window does not list it. A file already named `TRASH.MAP` is kept under another name. A map left at the disk root is moved into the folder. File → Put Away (Ctrl+Y) restores the selection in a Trash window. Special → Empty Trash asks, then deletes the contents of every hard-disk Trash. File → Delete asks, then moves a hard-disk file or folder into that disk's Trash. A zip entry, a floppy, and a CD-ROM are still deleted after confirm. Shift+Delete asks, then deletes the selection. A hard-disk file or folder is removed and is not moved to the Trash. **Post-v1, 2026-11-14.**
 
 11. **Editor is in-process.** Frontmost document window swaps the menu bar to File + Edit, then Window. The Finder bar is File, Edit, View, Window, Special.
 
@@ -44,9 +44,9 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 20. **Application license.** MIT for DOS Finder source. Name MGRX (and CWSDPMI). Third-party libraries keep their own licenses. The About window’s **License and Attribution** button shows `LICENSE`, compiled into the program.
 
-21. **Icon drag-and-drop is primary copy/move.** 4 px threshold; unselected-first; move same volume / copy across; Ctrl=copy; Trash=delete after Confirm. Empty desktop drops into `DESKTOP` (KD 29). Dragging an entry out of a zip copies it. A drag inside that zip still moves. Move To… and Cut then Paste move an entry out.
+21. **Icon drag-and-drop is primary copy/move.** 4 px threshold; unselected-first; move same volume / copy across; Ctrl=copy. Drop on Trash asks, then moves the item into the Trash folder on its own hard disk. Empty desktop drops into `DESKTOP` (KD 29). Dragging an entry out of a zip copies it. A drag inside that zip still moves. Move To… and Cut then Paste move an entry out. A drop on Trash deletes a zip entry after confirm.
 
-22. **File menu visual delta.** Chrome/metrics match `Menu.png`, not item-for-item. DOS extras: New text file after New Folder (empty untitled text document; no shortcut); Extract under Open, disabled unless a `.ZIP` file is selected; Compress under Extract, enabled when a file or folder is selected; Rename… after Duplicate; Copy To… / Move To… / Delete… appended. Get Privileges / Page Setup / Print Catalog omitted. **Quit** is on the Apple menu under About (separator above), not File; Confirm before exit.
+22. **File menu visual delta.** Chrome/metrics match `Menu.png`, not item-for-item. DOS extras: New text file after New Folder (empty untitled text document; no shortcut); Extract under Open, disabled unless a `.ZIP` file is selected; Compress under Extract, enabled when a file or folder is selected; Put Away after Duplicate (Ctrl+Y, only in the Trash window); Rename… after Put Away; Copy To… / Move To… / Delete… appended. Get Privileges / Page Setup / Print Catalog omitted. **Quit** is on the Apple menu under About (separator above), not File; Confirm before exit.
 
 23. **Editor text is 8-bit CP437.**
 
@@ -60,7 +60,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 28. **Font in v1 is `GrFont_PC8x14`.** Chicago-like `.fnt` later, not a Step 2 blocker. **User decision 2026-08-28.**
 
-29. **Live desktop.** Volumes + `DESKTOP` folder next to `FINDER.EXE` (Linux: `C:/DESKTOP`). First-run seed `WELCOME.TXT` only. Volume captions from the disk label (`C: (MS-DOS)`). A:/B: shown if listed, never probed. Trash chrome. Volume icons open-only. **Post-v1, 2026-09-12.**
+29. **Live desktop.** Volumes + `DESKTOP` folder next to `FINDER.EXE` (Linux: `C:/DESKTOP`). First-run seed `WELCOME.TXT` only. Volume captions from the disk label (`C: (MS-DOS)`). A:/B: shown if listed, never probed. The Trash icon stays pinned; each connected hard disk has a real TRASH folder at its root. Volume icons open-only. **Post-v1, 2026-09-12.**
 
 ## Open Questions
 

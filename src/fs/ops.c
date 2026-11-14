@@ -543,6 +543,8 @@ copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
         }
     }
     dir_names_free(&kids);
+    /* A skipped child leaves this directory in place. That is not a
+     * failure of the move. An empty directory is removed. */
     if (move) {
         if (host_of(src, host, (int)sizeof(host)) == 0) {
             rmdir(host);
@@ -669,6 +671,9 @@ mkdir_impl(const char *dir, const char *name)
     }
     if (!fs_valid_name(dir, name)) {
         return FS_ERR_BADNAME;
+    }
+    if (fs_trash_is(dir) && fs_trash_private_name(name)) {
+        return EEXIST;
     }
 #ifndef FINDER_INSTALL
     if (fs_zip_contains(dir)) {
@@ -898,6 +903,17 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
             }
         }
     }
+    if (fs_trash_is(dest_dir)) {
+        for (i = 0; i < nsrc; i++) {
+            e = dest_base(dest_names, i, srcs[i], base, (int)sizeof(base));
+            if (e != 0) {
+                return e;
+            }
+            if (fs_trash_private_name(base)) {
+                return EEXIST;
+            }
+        }
+    }
     title = move ? "Move" : "Copy";
     e = prescan(srcs, nsrc, dest_dir, 1, hk, title, &bytes, &nfiles, &ndirs);
     if (e != 0) {
@@ -933,47 +949,95 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
         samevol = (fs_volume_of(srcs[i]) == fs_volume_of(dest_dir));
         if (move && samevol) {
             char hs[PLAT_PATH_N], hd[PLAT_PATH_N];
-            e = host_of(srcs[i], hs, (int)sizeof(hs));
-            if (e == 0) {
-                e = host_of(dest, hd, (int)sizeof(hd));
+            int graft;
+
+            /* DOS cannot move a directory into another folder with one
+             * rename. The C library then walks that tree with the single
+             * FindNext and can remove the source without leaving it at
+             * the destination. Read every name and copy it first. */
+            graft = 0;
+#ifdef __DJGPP__
+            {
+                char parent[FS_PATH_N];
+
+                if (fs_is_dir(srcs[i])
+                    && (fs_parent(srcs[i], parent, (int)sizeof(parent)) != 0
+                        || plat_pathcasecmp(parent, dest_dir) != 0)) {
+                    graft = 1;
+                }
             }
-            if (e == 0 && fs_exists(dest)) {
-                int replace, de;
-                replace = 1;
-                de = take_ow(hk, dest, many, &policy, &replace);
-                if (de != 0) {
-                    e = de;
-                } else if (!replace) {
-                    e = 0;
-                } else if (fs_is_dir(dest)) {
-                    /* merge via copy_tree then delete src */
-                    e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt, 0,
-                                  many, &policy);
+#endif
+            if (graft) {
+                e = 0;
+                if (fs_exists(dest)) {
+                    int replace, de;
+
+                    replace = 1;
+                    de = take_ow(hk, dest, many, &policy, &replace);
+                    if (de != 0) {
+                        e = de;
+                    } else if (!replace) {
+                        e = 0;
+                    } else if (fs_is_dir(dest)) {
+                        e = copy_tree(srcs[i], dest, 1, hk, &done, total,
+                                      &nd, nt, 0, many, &policy);
+                    } else {
+                        e = host_of(dest, hd, (int)sizeof(hd));
+                        if (e == 0 && unlink(hd) != 0) {
+                            e = errno ? errno : EACCES;
+                        }
+                        if (e == 0) {
+                            e = copy_tree(srcs[i], dest, 1, hk, &done, total,
+                                          &nd, nt, 0, many, &policy);
+                        }
+                    }
                 } else {
-                    unlink(hd);
+                    e = copy_tree(srcs[i], dest, 1, hk, &done, total,
+                                  &nd, nt, 0, many, &policy);
+                }
+            } else {
+                e = host_of(srcs[i], hs, (int)sizeof(hs));
+                if (e == 0) {
+                    e = host_of(dest, hd, (int)sizeof(hd));
+                }
+                if (e == 0 && fs_exists(dest)) {
+                    int replace, de;
+                    replace = 1;
+                    de = take_ow(hk, dest, many, &policy, &replace);
+                    if (de != 0) {
+                        e = de;
+                    } else if (!replace) {
+                        e = 0;
+                    } else if (fs_is_dir(dest)) {
+                        /* merge via copy_tree then delete src */
+                        e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt, 0,
+                                      many, &policy);
+                    } else {
+                        unlink(hd);
+                        if (rename(hs, hd) != 0) {
+                            e = errno ? errno : EACCES;
+                        } else {
+#ifndef FINDER_INSTALL
+                            fs_zip_retarget(srcs[i], dest);
+#endif
+                            nd++;
+                        }
+                    }
+                } else if (e == 0) {
                     if (rename(hs, hd) != 0) {
-                        e = errno ? errno : EACCES;
+                        if (errno == EXDEV) {
+                            e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt, 0,
+                                          many, &policy);
+                        } else {
+                            e = errno ? errno : EACCES;
+                        }
                     } else {
 #ifndef FINDER_INSTALL
                         fs_zip_retarget(srcs[i], dest);
 #endif
-                        nd++;
+                        nd += 1;
+                        upd(hk, srcs[i], dest, done, total, nd, nt);
                     }
-                }
-            } else if (e == 0) {
-                if (rename(hs, hd) != 0) {
-                    if (errno == EXDEV) {
-                        e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt, 0,
-                                      many, &policy);
-                    } else {
-                        e = errno ? errno : EACCES;
-                    }
-                } else {
-#ifndef FINDER_INSTALL
-                    fs_zip_retarget(srcs[i], dest);
-#endif
-                    nd += 1;
-                    upd(hk, srcs[i], dest, done, total, nd, nt);
                 }
             }
         } else {
@@ -982,6 +1046,11 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
         }
         if (e != 0) {
             break;
+        }
+        /* No to a replace leaves the source. Only a source that left
+         * updates the Trash map. */
+        if (move && !fs_exists(srcs[i])) {
+            fs_trash_note_move(srcs[i], dest);
         }
     }
     if (hk && hk->end) {
@@ -1055,6 +1124,9 @@ rename_impl(const char *src, const char *new_name)
     if (!fs_valid_name(parent, new_name)) {
         return FS_ERR_BADNAME;
     }
+    if (fs_trash_is(parent) && fs_trash_private_name(new_name)) {
+        return EEXIST;
+    }
     if (fs_join(dest, (int)sizeof(dest), parent, new_name) != 0) {
         return -1;
     }
@@ -1080,6 +1152,7 @@ rename_impl(const char *src, const char *new_name)
 #ifndef FINDER_INSTALL
     fs_zip_retarget(src, dest);
 #endif
+    fs_trash_note_rename(src, new_name);
     return 0;
 }
 
@@ -1113,6 +1186,7 @@ fs_delete_impl(char *const *srcs, int nsrc, FsHooks *hk)
         if (e != 0) {
             break;
         }
+        fs_trash_note_delete(srcs[i]);
     }
     if (hk && hk->end) {
         hk->end(hk->ctx);

@@ -12,6 +12,7 @@
 #include "editor/editor.h"
 #include "picture/picture.h"
 #include "cd/cdplay.h"
+#include "help/topics.h"
 
 void
 app_eject_sel(void)
@@ -44,7 +45,17 @@ app_open_desk_icon(int idx)
     }
     d = &ui->desk[idx];
     if (app_desktop_data(d)->is_trash) {
-        ui_alert("The Trash is empty.");
+        char trash[FS_PATH_N];
+
+        if (fs_trash_path(trash, (int)sizeof(trash)) != 0) {
+            ui_error("This disk has no Trash.");
+            return;
+        }
+        if (!fs_is_dir(trash)) {
+            ui_alert("The Trash is empty.");
+            return;
+        }
+        app_open_folder(trash, 48 + (idx % 3) * 24, 36 + (idx % 3) * 20);
         return;
     }
     if (app_desktop_data(d)->path[0] && fs_is_dir(app_desktop_data(d)->path)) {
@@ -258,6 +269,22 @@ rewrite_if_under(char *path, int n, const char *oldp, const char *newp)
     strcat(path, rest);
 }
 
+void
+app_folder_help_tag(UiWindow *w)
+{
+    FolderView *m;
+
+    if (w == NULL || w->kind != UI_WK_FOLDER) {
+        return;
+    }
+    m = (FolderView *)w->model;
+    if (m != NULL && fs_trash_is(m->path)) {
+        w->context_tag = HELP_TRASH;
+    } else if (w->context_tag == HELP_TRASH) {
+        w->context_tag = -1;
+    }
+}
+
 static void
 retarget_open_items(const char *oldp, const char *newp)
 {
@@ -283,6 +310,7 @@ retarget_open_items(const char *oldp, const char *newp)
             }
             memcpy(w->title, m->title, (size_t)n);
             w->title[n] = '\0';
+            app_folder_help_tag(w);
         } else if (w->kind == UI_WK_DOCUMENT) {
             d = (EditorDoc *)w->model;
             rewrite_if_under(d->path, (int)sizeof(d->path), oldp, newp);
@@ -526,25 +554,29 @@ close_deleted_folders(char *const *srcs, int nsrc)
     }
 }
 
-void
-app_delete_sel(void)
+static int volume_root_path(const char *path);
+
+/* A hard-disk file or folder can be set aside. A volume root, a zip
+ * entry, a floppy, and a CD-ROM cannot. */
+static int
+hard_disk_item(const char *path)
 {
-    char *srcs[64];
-    int n, e;
+    const Volume *v;
+
+    if (path == NULL || volume_root_path(path) || fs_zip_is_inside(path)) {
+        return 0;
+    }
+    v = fs_volume_letter(fs_volume_of(path));
+    return v != NULL && v->present && v->drive == PLAT_DRIVE_HARD;
+}
+
+/* Ask, then remove these items. This does not move them to the Trash. */
+static void
+delete_permanent(char **srcs, int n)
+{
+    int e;
     FsHooks h;
-    if (app_selection_has_track()) {
-        plat_beep();
-        return;
-    }
-    n = app_selection_collect(srcs, 64);
-    if (n <= 0) {
-        if (app_selection_front_folder() == NULL && app_selection_has_volumes()) {
-            ui_error("Cannot delete a disk.");
-        } else {
-            ui_alert("Select items to delete.");
-        }
-        return;
-    }
+
     if (ui_confirm("Delete the selected items?", "Cancel", "Delete") != 2) {
         return;
     }
@@ -553,6 +585,253 @@ app_delete_sel(void)
     close_deleted_folders(srcs, n);
     if (e == FS_ERR_CANCEL) {
         ui_alert("Delete was cancelled.");
+    } else if (e != 0) {
+        ui_error(fs_err_text(e));
+    }
+    app_refresh_folders();
+}
+
+static int
+collect_delete(char **srcs, int max)
+{
+    int n;
+
+    if (app_selection_has_track()) {
+        plat_beep();
+        return -1;
+    }
+    n = app_selection_collect(srcs, max);
+    if (n <= 0) {
+        if (app_selection_front_folder() == NULL && app_selection_has_volumes()) {
+            ui_error("Cannot delete a disk.");
+        } else {
+            ui_alert("Select items to delete.");
+        }
+        return -1;
+    }
+    return n;
+}
+
+void
+app_delete_now(void)
+{
+    char *srcs[64];
+    int n;
+
+    n = collect_delete(srcs, 64);
+    if (n < 0) {
+        return;
+    }
+    delete_permanent(srcs, n);
+}
+
+void
+app_delete_sel(void)
+{
+    char *srcs[64];
+    int n, i, on_disk;
+
+    n = collect_delete(srcs, 64);
+    if (n < 0) {
+        return;
+    }
+    /* File → Delete and the Delete key set a hard-disk item aside.
+     * A zip entry, a floppy, and a CD-ROM have no Trash, so they are
+     * removed. A mix that includes a hard disk uses the Trash rules.
+     * Shift+Delete calls app_delete_now and skips this. */
+    on_disk = 0;
+    for (i = 0; i < n; i++) {
+        if (hard_disk_item(srcs[i])) {
+            on_disk = 1;
+            break;
+        }
+    }
+    if (on_disk) {
+        app_trash_sel();
+        return;
+    }
+    delete_permanent(srcs, n);
+}
+
+/* Close folder windows under a Trash that this Empty removed. A Trash
+ * window itself stays, because that folder is still there. */
+static void
+close_removed_trash_windows(void)
+{
+    const Volume *v;
+    char trash[FS_PATH_N];
+    UiState *ui;
+    UiWindow *w;
+    FolderView *m;
+    int i, vi;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        w = &ui->windows[i];
+        if (!w->in_use || w->kind != UI_WK_FOLDER || w->model == NULL) {
+            continue;
+        }
+        m = (FolderView *)w->model;
+        if (fs_trash_is(m->path)) {
+            continue;
+        }
+        for (vi = 0; vi < fs_volume_count(); vi++) {
+            v = fs_volume_at(vi);
+            if (v == NULL || v->drive != PLAT_DRIVE_HARD) {
+                continue;
+            }
+            if (fs_trash_for(v->letter, trash, (int)sizeof(trash)) != 0) {
+                continue;
+            }
+            if (path_under(trash, m->path) && !fs_is_dir(m->path)) {
+                close_window(i);
+                break;
+            }
+        }
+    }
+}
+
+static int
+volume_root_path(const char *path)
+{
+    int n;
+
+    if (path == NULL || path[0] == '\0' || path[1] != ':') {
+        return 0;
+    }
+    n = (int)strlen(path);
+    if (n == 2) {
+        return 1;
+    }
+    return n == 3 && (path[2] == '/' || path[2] == '\\');
+}
+
+void
+app_trash_sel(void)
+{
+    char *srcs[64];
+    const Volume *v;
+    int n, e, i, zip_n, disk_n, bad;
+    FsHooks h;
+
+    if (app_selection_has_track()) {
+        plat_beep();
+        return;
+    }
+    n = app_selection_collect(srcs, 64);
+    if (n <= 0) {
+        if (app_selection_front_folder() == NULL && app_selection_has_volumes()) {
+            ui_error("Cannot throw away a disk.");
+        } else {
+            ui_alert("Select items to throw away.");
+        }
+        return;
+    }
+    zip_n = 0;
+    disk_n = 0;
+    bad = 0;
+    for (i = 0; i < n; i++) {
+        if (srcs[i] == NULL || volume_root_path(srcs[i])) {
+            bad++;
+        } else if (fs_zip_is_inside(srcs[i])) {
+            zip_n++;
+        } else {
+            v = fs_volume_letter(fs_volume_of(srcs[i]));
+            if (v == NULL || !v->present || v->drive != PLAT_DRIVE_HARD) {
+                bad++;
+            } else {
+                disk_n++;
+            }
+        }
+    }
+    if (bad > 0 && zip_n == 0 && disk_n == 0) {
+        ui_error(volume_root_path(srcs[0])
+                 ? "Cannot throw away a disk."
+                 : "This disk has no Trash.");
+        return;
+    }
+    if (zip_n > 0 && (disk_n > 0 || bad > 0)) {
+        ui_error("A file in a zip is not moved to the Trash.");
+        return;
+    }
+    if (zip_n > 0) {
+        app_delete_now();
+        return;
+    }
+    if (bad > 0) {
+        ui_error("This disk has no Trash.");
+        return;
+    }
+    if (ui_confirm("Move the selected items to the Trash?", "Cancel", "Trash") != 2) {
+        return;
+    }
+    h = app_operation_hooks();
+    e = fs_trash_move(srcs, n, &h);
+    close_deleted_folders(srcs, n);
+    if (e == FS_ERR_CANCEL) {
+        ui_alert("Trash was cancelled.");
+    } else if (e != 0) {
+        ui_error(fs_err_text(e));
+    }
+    app_refresh_folders();
+}
+
+void
+app_put_away(void)
+{
+    char *srcs[64];
+    FolderView *m;
+    int n, e;
+    FsHooks h;
+
+    m = app_selection_front_folder();
+    if (m == NULL || !fs_trash_is(m->path)) {
+        plat_beep();
+        return;
+    }
+    if (app_selection_has_track()) {
+        plat_beep();
+        return;
+    }
+    n = app_selection_collect(srcs, 64);
+    if (n <= 0) {
+        plat_beep();
+        return;
+    }
+    h = app_operation_hooks();
+    e = fs_trash_put_away(srcs, n, &h);
+    close_deleted_folders(srcs, n);
+    if (e == FS_ERR_CANCEL) {
+        ui_alert("Put Away was cancelled.");
+    } else if (e != 0) {
+        ui_error(fs_err_text(e));
+    }
+    app_refresh_folders();
+}
+
+void
+app_empty_trash(void)
+{
+    int n, e;
+    FsHooks h;
+
+    n = fs_trash_count();
+    if (n < 0) {
+        ui_error("The Trash could not be read.");
+        return;
+    }
+    if (n == 0) {
+        ui_alert("The Trash is empty.");
+        return;
+    }
+    if (ui_confirm("Empty the Trash? This cannot be undone.", "Cancel", "Empty") != 2) {
+        return;
+    }
+    h = app_operation_hooks();
+    e = fs_trash_empty(&h);
+    close_removed_trash_windows();
+    if (e == FS_ERR_CANCEL) {
+        ui_alert("Empty Trash was cancelled.");
     } else if (e != 0) {
         ui_error(fs_err_text(e));
     }

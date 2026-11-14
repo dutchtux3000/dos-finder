@@ -14,7 +14,8 @@ static const struct {
     {HELP_CALC, "calc"}, {HELP_SETTINGS, "settings"}, {HELP_ABOUT, "about"},
     {HELP_LICENSE, "license"}, {HELP_INFO, "info"}, {HELP_OPEN, "open"},
     {HELP_SAVE, "save"}, {HELP_PICKDIR, "pickdir"},
-    {HELP_HELP, "help"}, {HELP_MIXER, "mixer"}, {HELP_FIRST_USE, "firstuse"}
+    {HELP_HELP, "help"}, {HELP_MIXER, "mixer"}, {HELP_FIRST_USE, "firstuse"},
+    {HELP_TRASH, "trash"}
 };
 
 static char drawn[4096];
@@ -86,7 +87,8 @@ static void
 test_topic_order(void)
 {
     static const int expected[] = {
-        HELP_FIRST_USE, HELP_DESKTOP, HELP_FOLDER, HELP_OPEN, HELP_PICKDIR,
+        HELP_FIRST_USE, HELP_DESKTOP, HELP_TRASH, HELP_FOLDER, HELP_OPEN,
+        HELP_PICKDIR,
         HELP_SEARCH, HELP_INFO, HELP_EDITOR, HELP_SAVE, HELP_PICTURE,
         HELP_SOUND, HELP_CD, HELP_MIXER, HELP_CALC, HELP_SETTINGS,
         HELP_HELP, HELP_ABOUT, HELP_LICENSE
@@ -109,7 +111,7 @@ main(void)
     int i, height, j, links;
     size_t bytes;
     FILE *f;
-    char path[512], raw[8192];
+    char path[512], raw[16384];
     const char *text, *bracket, *close;
     text = "# Title\n\n## Section\n- A **bold** word\n\nunknown _mark_ and [link]\n";
     height = help_markdown(text, 160, collect, NULL);

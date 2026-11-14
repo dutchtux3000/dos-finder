@@ -42,7 +42,7 @@ live in the Desktop folder next to the program.
 - Drag a file onto a folder on the same disk to
   move it. Drag it to another disk to copy it.
 - Hold Ctrl as you drop to force a copy.
-- Drop a file on the Trash to delete it.
+- Drop on Trash asks, then sets the file aside.
 - Drop a file on an empty part of the desktop
   to keep it there.
 - Arrow keys move the selection. Shift adds
@@ -67,7 +67,9 @@ live in the Desktop folder next to the program.
   dates, and the DOS attributes.
 - **Duplicate** (Ctrl+D) copies the selection.
 - **Rename** (F2) asks for a new 8.3 name.
-- The Delete key deletes after you confirm.
+- The Delete key asks, then moves a hard-disk file or folder into
+  the Trash. Shift+Delete asks, then deletes that item. A zip
+  entry, a floppy, and a CD-ROM are deleted after you confirm.
 
 ## Edit
 

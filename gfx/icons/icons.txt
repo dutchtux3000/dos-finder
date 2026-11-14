@@ -25,6 +25,7 @@ floppy.png       floppy
 cdrom.png        cdrom
 track.png        track
 trash.png        trash
+trash_full.png   trash_full
 alert.png        alert
 info.png         info
 error.png        error

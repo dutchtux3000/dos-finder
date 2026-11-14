@@ -164,6 +164,35 @@ if [ -f "$GREV" ]; then
     fi
 fi
 
+# Shift+Delete is state ShiftMask. The shift table had no Delete, so
+# X11 dropped the chord. Map it to GrKey_Delete. kbstat still has SHIFT.
+# DOS already reports that key with GRKBS_SHIFT and does not need this.
+KEYS=$ROOT/third_party/mgrx-1.5.1/src/input/x11keys.h
+if [ -f "$KEYS" ]; then
+    python3 - "$KEYS" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+start = text.find("static KeyEntry _KTShift[]")
+end = text.find("static KeyEntry _KTVoid[]")
+if start < 0 or end < 0 or end < start:
+    sys.exit("patch-mgrx: Shift key table was not found")
+if "XK_Delete" in text[start:end]:
+    sys.stderr.write("patch-mgrx: Shift+Delete already mapped\n")
+else:
+    rows = (
+        "  { GrKey_Delete               , XK_Delete },\n"
+        "  { GrKey_Delete               , XK_KP_Delete },\n"
+    )
+    close = text.rfind("};", start, end)
+    if close < 0:
+        sys.exit("patch-mgrx: Shift key table did not close")
+    text = text[:close] + rows + text[close:]
+    open(path, "w").write(text)
+    sys.stderr.write("patch-mgrx: map Shift+Delete through the Shift table\n")
+PY
+fi
+
 # CuteMouse WheelAPI: INT 33h AX=0011h returns AX=574Dh when BH on AX=3
 # is a signed notch count. One press per notch. No horizontal source.
 DJ2=$ROOT/third_party/mgrx-1.5.1/src/input/grev_dj2.c

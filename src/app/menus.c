@@ -284,6 +284,7 @@ menus_build_finder(void)
     add_sep(m);
     add_item(m, "Get Info", GrKey_Control_I, 'I', 0, CMD_GET_INFO);
     add_item(m, "Duplicate", GrKey_Control_D, 'D', 0, CMD_DUPLICATE);
+    add_item(m, "Put Away", GrKey_Control_Y, 'Y', 1, CMD_PUT_AWAY);
     add_item(m, "Rename...", GrKey_F2, 0, 0, CMD_RENAME);
     add_sep(m);
     add_item(m, "Copy To...", 0, 0, 0, CMD_COPY_TO);
@@ -680,6 +681,7 @@ menus_shortcut_command(int key)
     case GrKey_Control_W: return CMD_CLOSE;
     case GrKey_Control_I: return CMD_GET_INFO;
     case GrKey_Control_D: return CMD_DUPLICATE;
+    case GrKey_Control_Y: return CMD_PUT_AWAY;
     case GrKey_F2: return CMD_RENAME;
     case GrKey_F5:
     case GrKey_Control_R: return CMD_REFRESH;
@@ -689,6 +691,12 @@ menus_shortcut_command(int key)
     case GrKey_Control_C: return CMD_COPY;
     case GrKey_Control_V: return CMD_PASTE;
     case GrKey_Delete:
+        /* DOS reports Delete with GRKBS_SHIFT. Linux maps Shift+Delete
+         * to the same key and keeps the shift bit. */
+        if (ui_get()->kb_shift) {
+            return CMD_DELETE_NOW;
+        }
+        return CMD_DELETE;
     case GrKey_Control_Backspace:
         return CMD_DELETE;
     default: return CMD_NONE;
@@ -847,6 +855,15 @@ menus_handle_command(int cmd)
     case CMD_DELETE:
         app_delete_sel();
         break;
+    case CMD_DELETE_NOW:
+        app_delete_now();
+        break;
+    case CMD_PUT_AWAY:
+        app_put_away();
+        break;
+    case CMD_EMPTY_TRASH:
+        app_empty_trash();
+        break;
     case CMD_RENAME:
         app_rename_sel();
         break;
@@ -897,7 +914,6 @@ menus_handle_command(int cmd)
     case CMD_PRINT:
     case CMD_UNDO:
     case CMD_CLEAN_UP:
-    case CMD_EMPTY_TRASH:
     case CMD_ERASE_DISK:
         plat_beep();
         break;

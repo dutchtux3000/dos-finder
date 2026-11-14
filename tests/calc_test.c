@@ -255,9 +255,18 @@ main(void)
     assert(menus_shortcut_command(GrKey_Control_X) == CMD_NONE);
     assert(menus_shortcut_command(GrKey_Control_N) == CMD_NONE);
     assert(menus_shortcut_command(GrKey_Alt_F7) == CMD_SEARCH);
+    test_ui.kb_shift = 1;
+    assert(menus_shortcut_command(GrKey_Delete) == CMD_NONE);
+    test_ui.kb_shift = 0;
     test_ui.active_win = -1;
     menus_apply_front();
     assert(strcmp(test_ui.menus[3].title, "View") == 0);
+    assert(menus_shortcut_command(GrKey_Delete) == CMD_DELETE);
+    assert(menus_shortcut_command(GrKey_Control_Backspace) == CMD_DELETE);
+    test_ui.kb_shift = 1;
+    assert(menus_shortcut_command(GrKey_Delete) == CMD_DELETE_NOW);
+    assert(menus_shortcut_command(GrKey_Control_Backspace) == CMD_DELETE);
+    test_ui.kb_shift = 0;
     test_ui.active_win = 0;
     menus_apply_front();
     assert(test_ui.menus[2].nitems == 5);

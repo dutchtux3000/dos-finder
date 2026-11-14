@@ -279,15 +279,44 @@ test_rename_delete(FolderView *src)
     assert(strcmp(document.path, "C:/SRC/Renamed.TXT") == 0 && retargets == 1);
     assert(strcmp(state.windows[2].title, "*Renamed.TXT") == 0);
     state.windows[2].in_use = 0; state.windows[2].model = NULL;
+    write_file("C:/SRC/CHILD/INSIDE.TXT");
     child = open_folder(3, "C:/SRC/CHILD", 700);
     assert(child != NULL);
     select_file(src, "CHILD");
     before = destroyed; confirm_answer = 1;
     app_delete_sel();
-    assert(fs_is_dir("C:/SRC/CHILD") && destroyed == before);
+    assert(fs_is_dir("C:/SRC/CHILD") && fs_exists("C:/SRC/CHILD/INSIDE.TXT")
+           && !fs_is_dir("C:/TRASH") && destroyed == before);
     confirm_answer = 2;
     app_delete_sel();
-    assert(!fs_is_dir("C:/SRC/CHILD") && destroyed == before + 1 && !state.windows[3].in_use);
+    assert(!fs_is_dir("C:/SRC/CHILD") && fs_exists("C:/TRASH/CHILD/INSIDE.TXT")
+           && destroyed == before + 1 && !state.windows[3].in_use);
+    {
+        char *gone[1];
+        char host[PLAT_PATH_N];
+        gone[0] = "C:/TRASH/CHILD";
+        assert(fs_delete(gone, 1, NULL) == 0);
+        assert(plat_host_path("C:/TRASH/TRASH.MAP", host, sizeof(host)) == 0);
+        unlink(host);
+        assert(plat_host_path("C:/TRASH/TRASH.TMP", host, sizeof(host)) == 0);
+        unlink(host);
+        assert(plat_host_path("C:/TRASH", host, sizeof(host)) == 0 && rmdir(host) == 0);
+    }
+    write_file("C:/SRC/GONE.TXT");
+    app_refresh_folders();
+    select_file(src, "GONE.TXT");
+    confirm_answer = 1;
+    app_delete_now();
+    assert(fs_exists("C:/SRC/GONE.TXT") && !fs_is_dir("C:/TRASH"));
+    confirm_answer = 2;
+    app_delete_now();
+    assert(!fs_exists("C:/SRC/GONE.TXT") && !fs_is_dir("C:/TRASH"));
+    assert(fs_mkdir("C:/SRC", "BOX") == 0);
+    write_file("C:/SRC/BOX/IN.TXT");
+    app_refresh_folders();
+    select_file(src, "BOX");
+    app_delete_now();
+    assert(!fs_is_dir("C:/SRC/BOX") && !fs_is_dir("C:/TRASH"));
 }
 
 static void
@@ -611,6 +640,98 @@ test_volume_rename(void)
     state.active_win = 0;
 }
 
+static void
+test_trash(FolderView *src)
+{
+    FolderView *trash;
+    int before_alerts, before_errors, i;
+
+    for (i = 0; i < state.ndesk; i++) {
+        state.desk[i].selected = 0;
+    }
+    state.tracking = UI_TRACK_NONE;
+    state.drag_from = -2;
+    state.active_win = 0;
+    expect_overwrite = 0;
+    memset(state.menus, 0, sizeof(state.menus));
+    state.nmenus = 2;
+    strcpy(state.menus[0].title, "File");
+    state.menus[0].nitems = 1;
+    state.menus[0].items[0].command = CMD_PUT_AWAY;
+    strcpy(state.menus[1].title, "Special");
+    state.menus[1].nitems = 1;
+    state.menus[1].items[0].command = CMD_EMPTY_TRASH;
+
+    app_refresh_folders();
+    select_file(src, "ZIPME.TXT");
+    app_sync_menus();
+    assert(state.menus[0].items[0].disabled);
+    assert(state.menus[1].items[0].disabled);
+
+    write_file("C:/SRC/TRASHME.TXT");
+    app_refresh_folders();
+    select_file(src, "TRASHME.TXT");
+    before_alerts = alerts;
+    before_errors = errors;
+    confirm_answer = 1;
+    app_trash_sel();
+    assert(fs_exists("C:/SRC/TRASHME.TXT") && !fs_is_dir("C:/TRASH")
+           && !fs_exists("C:/TRASH/TRASHME.TXT"));
+    assert(alerts == before_alerts && errors == before_errors);
+    confirm_answer = 2;
+    app_trash_sel();
+    assert(!fs_exists("C:/SRC/TRASHME.TXT") && fs_exists("C:/TRASH/TRASHME.TXT"));
+    assert(alerts == before_alerts && errors == before_errors);
+    app_sync_menus();
+    assert(state.menus[0].items[0].disabled);
+    assert(!state.menus[1].items[0].disabled);
+
+    trash = open_folder(4, "C:/TRASH", 500);
+    assert(trash != NULL);
+    state.active_win = 4;
+    select_file(trash, "TRASHME.TXT");
+    app_sync_menus();
+    assert(!state.menus[0].items[0].disabled);
+    assert(!state.menus[1].items[0].disabled);
+    before_alerts = alerts;
+    before_errors = errors;
+    app_put_away();
+    assert(fs_exists("C:/SRC/TRASHME.TXT") && !fs_exists("C:/TRASH/TRASHME.TXT"));
+    assert(alerts == before_alerts && errors == before_errors);
+
+    state.active_win = 0;
+    app_refresh_folders();
+    select_file(src, "TRASHME.TXT");
+    app_trash_sel();
+    assert(!fs_exists("C:/SRC/TRASHME.TXT") && fs_exists("C:/TRASH/TRASHME.TXT"));
+    confirm_answer = 2;
+    before_alerts = alerts;
+    before_errors = errors;
+    app_empty_trash();
+    assert(!fs_exists("C:/TRASH/TRASHME.TXT") && fs_is_dir("C:/TRASH"));
+    assert(alerts == before_alerts && errors == before_errors);
+    app_sync_menus();
+    assert(state.menus[1].items[0].disabled);
+    close_folder(&state.windows[4]);
+    state.active_win = 0;
+
+    trash = open_folder(5, "C:/SRC/ZIPME.ZIP", 640);
+    assert(trash != NULL);
+    state.active_win = 5;
+    select_file(trash, "ZIPME.TXT");
+    confirm_answer = 1;
+    app_trash_sel();
+    assert(fs_exists("C:/SRC/ZIPME.ZIP/ZIPME.TXT") && !fs_exists("C:/TRASH/ZIPME.TXT"));
+    confirm_answer = 2;
+    before_alerts = alerts;
+    before_errors = errors;
+    app_trash_sel();
+    assert(!fs_exists("C:/SRC/ZIPME.ZIP/ZIPME.TXT") && !fs_exists("C:/TRASH/ZIPME.TXT"));
+    assert(alerts == before_alerts && errors == before_errors);
+    close_folder(&state.windows[5]);
+    state.active_win = 0;
+}
+
 int
 main(void)
 {
@@ -633,15 +754,21 @@ main(void)
     test_archives(src);
     test_sound_hold();
     test_volume_rename();
+    test_trash(src);
     assert(errors == 0 && alerts == 1 && refreshes >= 6);
     close_folder(&state.windows[0]); close_folder(&state.windows[1]);
     remove[0] = "C:/SRC"; remove[1] = "C:/DEST";
     assert(fs_delete(remove, 2, NULL) == 0);
+    assert(plat_host_path("C:/TRASH/TRASH.MAP", host, sizeof(host)) == 0);
+    unlink(host);
+    assert(plat_host_path("C:/TRASH/TRASH.TMP", host, sizeof(host)) == 0);
+    unlink(host);
+    assert(plat_host_path("C:/TRASH", host, sizeof(host)) == 0 && rmdir(host) == 0);
     assert(plat_host_path("C:/SYSTOOLS", host, sizeof(host)) == 0 && rmdir(host) == 0);
     assert(plat_host_path("C:/", host, sizeof(host)) == 0 && rmdir(host) == 0);
     snprintf(host, sizeof(host), "%s/C.VOL", root); assert(unlink(host) == 0);
     assert(rmdir(root) == 0);
     plat_shutdown();
-    puts("Application modules: selection routing, clipboard/menu state, duplicate paste, cancelled cut retry, rename, delete, tray eject, drag copy/move, archives, sound pause, and operation policies passed");
+    puts("Application modules: selection routing, clipboard/menu state, duplicate paste, cancelled cut retry, rename, delete, tray eject, drag copy/move, archives, sound pause, Trash, and operation policies passed");
     return 0;
 }

@@ -525,6 +525,11 @@ main(void)
         help_front();
         assert(g_topic == i && find_help() == idx);
     }
+    ui->windows[0].context_tag = HELP_TRASH;
+    strcpy(ui->windows[0].title, "Trash");
+    ui->active_win = 0;
+    assert(key_event(GrKey_F1) && g_topic == HELP_TRASH);
+    ui->windows[0].context_tag = -1;
     w->scroll_y = 100;
     ui_menu_set_blink(0);
     choose(w, help_topic_row(HELP_DESKTOP));

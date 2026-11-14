@@ -35,6 +35,12 @@ fs_err_text(int err)
         return "This zip archive is too large to open.";
     case FS_ERR_ZIPMETHOD:
         return "This file uses compression DOS Finder cannot open.";
+    case FS_ERR_ORIGIN:
+        return "Finder does not know where this item came from.";
+    case FS_ERR_HOME:
+        return "The original folder is not there.";
+    case FS_ERR_NOTRASH:
+        return "This disk has no Trash.";
     case ENOENT:
         return "The item could not be found.";
     case EACCES:

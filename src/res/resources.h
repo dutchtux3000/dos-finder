@@ -63,6 +63,8 @@ const UiIcon *icon_cdrom(void);
 /* Audio CD track. Not a file, so it is not chosen by name. */
 const UiIcon *icon_track(void);
 const UiIcon *icon_trash(void);
+/* Same can as icon_trash, with paper in the mouth. */
+const UiIcon *icon_trash_full(void);
 const UiIcon *icon_alert(void);
 const UiIcon *icon_info(void);
 const UiIcon *icon_error(void);

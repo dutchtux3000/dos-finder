@@ -33,7 +33,7 @@ The user wants a graphical file manager that **runs in 32-bit DPMI DOS** and **l
 - GrGUI, JPEG, PNG, zlib.
 - 16-bit real-mode DOS; Windows; Wayland; Linux framebuffer as shipping targets.
 - Print, Page Setup, Print Catalog, Get Privileges, floppy Eject, disk Initialize/erase.
-- Real Trash directory / Put Away / Empty Trash (Trash is a drop target that deletes after Confirm). **User decision 2026-08-28.**
+- A real Trash directory with Put Away / Empty Trash. Landed post-v1, 2026-11-14: each connected hard disk has a TRASH folder at its root.
 - Icon Clean Up. Chrome stays black, white, and dither. Icons are 16-color VGA art. **List view is in v1. Keyboard icon walking is in v1.**
 - Separate editor EXE; spawning `.EXE`/`.COM`/`.BAT`.
 - Apple ROM fonts, Apple marks in About, copied ICN# icons.
@@ -64,7 +64,7 @@ Authoritative pictures: [references/ui/](references/ui/). Shared chrome and widg
 - Copy/move: **drag** onto a folder/volume/folder icon, File → Copy To… / Move To…, or Edit → Cut / Copy / Paste. No modifier: move same volume, copy across; Ctrl at drop forces copy. Dragging an entry out of a zip copies it and leaves the entry in the archive. A drag inside that zip still moves. File → Move To… and Edit → Cut then Paste move an entry out. File Paste uses that same progress and Confirm. A copy pasted into the folder that already holds the items duplicates them (`NAME.001`).
 - Extract: File → Extract, directly under Open, creates a folder named from that zip without `.ZIP` and writes every entry into it. The zip file stays. On a writable disk the folder is beside the zip. On a CD-ROM, or when that folder cannot be written, Extract asks for a folder with the choose-folder picker before it writes. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again. The row is disabled unless a `.ZIP` file is selected.
 - Compress: File → Compress, directly under Extract, writes one zip named from the first selected file or folder. The name is that item's 8.3 stem plus `.ZIP` (`NOTE.TXT` and a folder `NOTE` both become `NOTE.ZIP`). On a writable disk the zip is beside that item. On a CD-ROM, or when that folder cannot be written, Compress asks for a folder the same way. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again. A file is stored under its name. A folder is stored under its name with its contents. The sources stay. If that zip already exists, Confirm asks Merge, Cancel, or Replace. Merge adds the selection into the zip. Replace writes a new zip that holds only the selection. The row is enabled when a file or folder is selected.
-- Delete / drop on Trash: Confirm, then immediate recursive delete.
+- Delete: Confirm, then immediate recursive delete. A drop on Trash asks, then moves a hard-disk item into the Trash folder at the root of that same disk. That folder is created on the move. Startup does not create an empty Trash folder. A file inside a zip is deleted after confirm. File → Put Away (Ctrl+Y) restores items from a Trash window. Special → Empty Trash asks, then deletes the contents of every hard disk's Trash folder.
 - Progress: filename, counts, determinate bar, Cancel that actually aborts (leave completed dest; unlink partial file; do not delete unmoved sources).
 - Overwrite Confirm per name; Esc/Cancel aborts the **whole** op. No “Yes to all”.
 - Linux: paths outside `dosroot/` Alert and fail. No spawn of programs.
@@ -79,16 +79,16 @@ Authoritative pictures: [references/ui/](references/ui/). Shared chrome and widg
 
 ### Keyboard
 
-- Ctrl+N New Folder, Ctrl+O Open, Ctrl+W Close, Ctrl+Q Quit, Ctrl+I Get Info (Info window), Ctrl+D Duplicate, F2 Rename, F5 or Ctrl+R Refresh (front folder window, or the desktop), Ctrl+X/C/V Cut/Copy/Paste (editor text, or files in a folder or on the desktop). Delete deletes the selection (Confirm).
+- Ctrl+N New Folder, Ctrl+O Open, Ctrl+W Close, Ctrl+Q Quit, Ctrl+I Get Info (Info window), Ctrl+D Duplicate, Ctrl+Y Put Away (Trash window only), F2 Rename, F5 or Ctrl+R Refresh (front folder window, or the desktop), Ctrl+X/C/V Cut/Copy/Paste (editor text, or files in a folder or on the desktop). Delete deletes the selection (Confirm).
 - Alt opens menus with no row highlighted. Up and Down move the inverted row, skipping separators and disabled items. Home and End jump to those ends. Return runs the highlighted item. Esc dismisses menus / Cancel on Confirm / **clears icon selection** when a folder or the desktop is focused.
 
 ## In-scope operations
 
-Open Folder/Drive, New Folder, New text file (empty untitled text document), Duplicate, Rename (one item, prompt), Copy (drag, Copy To…, or Edit → Copy/Paste), Move (drag, Move To…, or Edit → Cut/Paste), Extract (new folder named from the selected zip; a read-only disk asks for a folder), Compress (one zip named from the first selected item; a read-only disk asks for a folder), Delete (menu or Trash drop), list view, keyboard icon walking, Open/Save dialogs (PR13), view/edit text, About.
+Open Folder/Drive, New Folder, New text file (empty untitled text document), Duplicate, Rename (one item, prompt), Copy (drag, Copy To…, or Edit → Copy/Paste), Move (drag, Move To…, or Edit → Cut/Paste), Extract (new folder named from the selected zip; a read-only disk asks for a folder), Compress (one zip named from the first selected item; a read-only disk asks for a folder), Delete (confirm, then delete), Trash (confirm, then move into that disk's TRASH folder), Put Away, Empty Trash, list view, keyboard icon walking, Open/Save dialogs (PR13), view/edit text, About.
 
 ## Out-of-scope operations
 
-Print, floppy Eject, CD-ROM Eject, Erase Disk, Empty Trash, Put Away, Get Privileges, Page Setup, Print Catalog, run programs, real Trash folder (`C:\TRASH\`). List view **is** in scope.
+Print, floppy Eject, CD-ROM Eject, Erase Disk, Get Privileges, Page Setup, Print Catalog, run programs. List view **is** in scope.
 
 ## Acceptance (summary)
 

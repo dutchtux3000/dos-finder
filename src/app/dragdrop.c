@@ -194,7 +194,7 @@ app_drag_drop(int mx, int my, int ctrl)
     }
     if (g_drop_kind == UI_DROP_TRASH) {
         ui->tracking = UI_TRACK_NONE;
-        app_delete_sel();
+        app_trash_sel();
         return;
     }
     if (g_drop_path[0] == '\0') {

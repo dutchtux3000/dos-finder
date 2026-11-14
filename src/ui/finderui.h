@@ -260,6 +260,8 @@ typedef struct {
     int drag_from; /* -2 none, -1 desktop, >=0 window */
     int drag_moved;
     int kb_ctrl;
+    /* Shift on the last key or mouse event. A shortcut sees only the key. */
+    int kb_shift;
     /* Desktop Shift-click ranges from this icon. -1 is none. */
     int desk_anchor;
 } UiState;

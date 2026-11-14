@@ -52,8 +52,17 @@ For a move, use **Ctrl+X** instead of Ctrl+C before pasting.
 
 To change a selected item's name, press **F2**. To choose a destination
 explicitly, use **File > Copy To** or **Move To**. Read replacement prompts
-before accepting them. Delete removes files; it is not the same as closing
-a window, and cancelling an operation does not undo completed changes.
+before accepting them. Delete asks, then sets a hard-disk file or
+folder aside in the Trash. Shift+Delete asks, then deletes it.
+It is not the same as closing a window.
+A file inside a zip, and a file on a floppy or CD-ROM, is deleted
+after you confirm. Cancelling an operation does not undo completed
+changes.
+Dragging a file onto the Trash icon asks, then sets it aside on that
+same hard disk. The Trash folder appears on that disk then. Empty Trash
+deletes what is there, and Put Away puts a Trash item back. A file
+inside a zip is deleted instead.
+Press **F1** in the Trash window, or see [Trash](trash.md).
 See [Folders](folder.md) for selection, sorting, and file operations.
 
 ## 6. Get help and finish

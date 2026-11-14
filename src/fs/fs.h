@@ -16,6 +16,9 @@
 #define FS_ERR_ZIPPASS  1012
 #define FS_ERR_ZIPSEEK  1013
 #define FS_ERR_ZIPMETHOD 1014
+#define FS_ERR_ORIGIN   1015
+#define FS_ERR_HOME     1016
+#define FS_ERR_NOTRASH  1017
 /* Answers from FsHooks.overwrite. Cancel aborts the whole copy/move. */
 #define FS_OW_CANCEL    0
 #define FS_OW_REPLACE   1
@@ -131,6 +134,47 @@ void fs_volume_clear_media(int letter);
 int  fs_volume_of(const char *logical);
 int  fs_desktop_path(char *out, int n);
 int  fs_ensure_desktop(void);
+/* Trash root of the hard disk that holds the program. -1 when that
+ * drive is not a connected hard disk. */
+int  fs_trash_path(char *out, int n);
+/* Trash root of one connected hard disk: X:/TRASH. -1 for a floppy,
+ * a CD-ROM, or a drive that is not connected. */
+int  fs_trash_for(int letter, char *out, int n);
+/* 1 when path is the trash root of a connected hard disk. */
+int  fs_trash_is(const char *path);
+/* 1 for TRASH.MAP and TRASH.TMP. Those files record origins. They are
+ * not thrown-away items. */
+int  fs_trash_private_name(const char *name);
+/* Move a leftover X:/TRASH.MAP into X:/TRASH when that folder exists.
+ * A floppy, a CD-ROM, or a missing folder is left alone. */
+void fs_trash_adopt_root(int letter);
+/* Create X:/TRASH on every connected hard disk. A file named TRASH is
+ * ENOTDIR. Floppy and CD-ROM drives are skipped. Finder does not call
+ * this at startup. A move creates the folder on the disk that receives
+ * an item. */
+int  fs_ensure_trash(void);
+/* 0 when every hard-disk Trash is missing or empty, -1 on a read error,
+ * otherwise the number of thrown-away items across those folders.
+ * TRASH.MAP and TRASH.TMP are not counted. Cached. */
+int  fs_trash_count(void);
+void fs_trash_invalidate(void);
+/* Move each item into the Trash folder on its own hard disk. That folder
+ * is created at the drive root when an item is placed there. A name
+ * already there is kept under another name. Items already in that Trash
+ * are skipped and do not create a folder. A floppy, a CD-ROM, or any
+ * other drive is FS_ERR_NOTRASH and nothing is written. Does not ask.
+ * Callers do not pass a zip entry. */
+int  fs_trash_move(char *const *srcs, int nsrc, FsHooks *hk);
+/* Move direct Trash children back to the recorded original folder. */
+int  fs_trash_put_away(char *const *srcs, int nsrc, FsHooks *hk);
+/* Delete thrown-away items in every hard-disk Trash. The folders stay.
+ * TRASH.MAP is removed with them and is not listed as an item. */
+int  fs_trash_empty(FsHooks *hk);
+/* Keep TRASH.MAP aligned with a move, rename, or delete that already
+ * happened. A map failure is logged and does not change that result. */
+void fs_trash_note_move(const char *src, const char *dest);
+void fs_trash_note_rename(const char *src, const char *new_name);
+void fs_trash_note_delete(const char *src);
 int  fs_list_dir(const char *logical, FolderEntry *ents, int max, int *n);
 /* Packed DOS date and time as the UTC time the file list prints.
  * date and time are the FAT words (year since 1980, seconds in steps of 2).

@@ -39,7 +39,10 @@ Primary UI: **icon drag-and-drop** (Key Decision 21) plus File → Copy To… / 
 | --- | --- |
 | Copy | Drag onto folder/volume/folder icon, or Copy To… (choose-folder picker, PR13) |
 | Move | `rename` same volume; else copy+delete. Unmodified drag: move same letter, copy across |
-| Delete / Trash drop | Confirm, then immediate recursive unlink/rmdir |
+| Delete | Asks, then moves a hard-disk file or folder into that disk's Trash. A zip entry, a floppy, and a CD-ROM are deleted after confirm. Shift+Delete asks, then deletes the selection. A hard-disk file or folder is removed and is not moved to the Trash. |
+| Trash drop | Asks, then moves the item into the Trash folder at the root of that same hard disk. The folder is created on that move. Startup does not create an empty Trash folder. A name already there is kept under another name. A floppy or CD-ROM is refused. A file inside a zip is deleted after confirm. |
+| Put Away | File → Put Away (Ctrl+Y), only in a Trash window. Moves the selection back to the recorded folder on that disk. |
+| Empty Trash | Special → Empty Trash. Asks, then deletes the contents of every hard disk's Trash folder. Each folder stays. |
 
 **Prescan** includes directories; create empty dirs; detect copy-into-self.
 

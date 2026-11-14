@@ -1,11 +1,12 @@
 # Help
 
 Choose **Help > Help** or press **F1** for the focused window. A folder,
-editor, viewer, or utility gets its own topic. Clicking the desktop first
+editor, viewer, or utility gets its own topic. The Trash window opens
+[Trash](trash.md). Clicking the desktop first
 asks for desktop help even when other windows remain open.
 
 ## Reading and choosing topics
-The selector starts with First time use, then groups desktop and file
+The selector starts with First time use, then Desktop, Trash, and file
 browsing, text editing and saving, pictures and sound, tools and Settings,
 and reference topics. Click it, then click a
 row to load that topic. The border does not choose a row. The check marks

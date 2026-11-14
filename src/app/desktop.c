@@ -118,7 +118,8 @@ desktop_rebuild(void)
     int nsel, trash_sel, i, nf, slots, vkeep, fkeep;
     int desk_locked, ro;
     int x_right, y_start, trash_y, cell, col_w, col, x, y, limit_y;
-    char desk[FS_PATH_N], path[FS_PATH_N], label[32];
+    char desk[FS_PATH_N], path[FS_PATH_N], trash[FS_PATH_N], label[32];
+    const UiIcon *tic;
     int nvol;
 
     ui = ui_get();
@@ -214,7 +215,14 @@ desktop_rebuild(void)
         y += cell;
     }
 
-    add_icon(x_right, trash_y, icon_trash(), "Trash", 0, 0, 1, NULL, 0);
+    trash[0] = '\0';
+    fs_trash_path(trash, (int)sizeof(trash));
+    tic = icon_trash();
+    if (fs_trash_count() > 0) {
+        tic = icon_trash_full();
+    }
+    add_icon(x_right, trash_y, tic, "Trash", 0, 0, 1,
+             trash[0] != '\0' ? trash : NULL, 0);
 
     for (i = 0; i < ui->ndesk; i++) {
         if (app_desktop_item(i)->is_trash) {

@@ -32,10 +32,27 @@ the directory and the listing needs to be read again.
 - **Ctrl+C**, then **Ctrl+V** in another folder copies the selection.
 - **Ctrl+X**, then **Ctrl+V** in another folder moves it.
 - **Copy To** and **Move To** open [Choose a folder](pickdir.md).
+- Dragging items onto the Trash icon asks, then moves them into the
+  Trash folder on that same hard disk. That folder is created then.
+  The desktop icon shows paper in the can while a Trash folder has
+  something in it.
+  Startup does not create an empty Trash folder. TRASH.MAP in that folder
+  records where items came from and is not listed. A floppy, a CD-ROM, and a file
+  inside a zip do not go there. Dropping a zip entry on the Trash icon
+  asks, then deletes it from the zip.
+  **Special > Empty Trash** deletes what is in every hard disk's Trash
+  after you confirm.
+  **File > Put Away** puts a Trash item back. See [Trash](trash.md)
+  and [Desktop](desktop.md).
+  **File > Delete**, and the Delete key, ask, then move a hard-disk
+  file or folder into that disk's Trash. A zip entry, a floppy, and a
+  CD-ROM are deleted after you confirm.
+  **Shift+Delete** asks, then deletes the selection. A hard-disk file
+  or folder is removed and is not moved to the Trash.
 
 Dragging items to another folder also transfers them. Read the operation
-and replacement prompts before accepting. Delete is a destructive file
-operation; closing its progress display does not restore completed changes.
+and replacement prompts before accepting. Delete of a zip entry, a
+floppy, or a CD-ROM does not restore completed changes.
 When Copy or Move asks to replace an existing item, **No** is on the left
 and **Yes** is on the right. Yes replaces it; No or Esc stops the transfer.
 For multiple items, **No to all** skips existing items and **Yes to all**

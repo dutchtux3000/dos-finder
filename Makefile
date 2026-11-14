@@ -43,6 +43,7 @@ ICON_PNGS := \
 	$(ROOT)/gfx/icons/cdrom.png \
 	$(ROOT)/gfx/icons/track.png \
 	$(ROOT)/gfx/icons/trash.png \
+	$(ROOT)/gfx/icons/trash_full.png \
 	$(ROOT)/gfx/icons/alert.png \
 	$(ROOT)/gfx/icons/info.png \
 	$(ROOT)/gfx/icons/error.png \
@@ -202,6 +203,7 @@ APP_SRCS := \
 	src/fs/folder.c \
 	src/fs/cdaudio.c \
 	src/fs/ops.c \
+	src/fs/trash.c \
 	src/fs/zipfs.c \
 	src/fs/search.c \
 	src/platform/plat_common.c \
@@ -216,6 +218,7 @@ FS_TEST_SRCS := \
 	src/fs/folder.c \
 	src/fs/cdaudio.c \
 	src/fs/ops.c \
+	src/fs/trash.c \
 	src/fs/zipfs.c \
 	src/fs/search.c \
 	src/platform/plat_common.c \
@@ -263,6 +266,7 @@ UITEST_SRCS := \
 	src/fs/folder.c \
 	src/fs/cdaudio.c \
 	src/fs/ops.c \
+	src/fs/trash.c \
 	src/fs/zipfs.c \
 	src/platform/plat_common.c \
 	src/platform/perf.c \
@@ -311,6 +315,7 @@ INSTALL_SRCS := \
 	src/fs/volume.c \
 	src/fs/folder.c \
 	src/fs/ops.c \
+	src/fs/trash.c \
 	src/platform/plat_common.c \
 	src/platform/perf.c \
 	src/platform/plat_input.c \
@@ -329,6 +334,7 @@ INSTALL_TEST_SRCS := \
 	src/fs/folder.c \
 	src/fs/cdaudio.c \
 	src/fs/ops.c \
+	src/fs/trash.c \
 	src/fs/zipfs.c \
 	src/platform/plat_common.c \
 	src/platform/perf.c \
@@ -687,6 +693,7 @@ test-zip: bin $(ZIP_LINUX_OBJS)
 		$(ROOT)/src/fs/folder.c \
 		$(ROOT)/src/fs/cdaudio.c \
 		$(ROOT)/src/fs/ops.c \
+		$(ROOT)/src/fs/trash.c \
 		$(ROOT)/src/platform/plat_common.c \
 		$(ROOT)/src/platform/perf.c \
 		$(ROOT)/src/platform/plat_linux.c \
@@ -951,7 +958,7 @@ distclean: clean
 	rm -rf $(ROOT)/third_party/mgrx-1.5.1 $(ROOT)/tools/djgpp
 	rm -f $(ROOT)/bin/CWSDPMI.EXE
 
-HELP_NAMES := desktop folder editor picture sound cd search calc settings about license info open save pickdir help mixer firstuse install
+HELP_NAMES := desktop folder editor picture sound cd search calc settings about license info open save pickdir help mixer firstuse trash install
 HELP_HEADERS := $(addprefix $(ROOT)/build/gen/help_,$(addsuffix .h,$(HELP_NAMES)))
 $(ROOT)/build/gen/help_%.h: $(ROOT)/assets/help/%.md $(ROOT)/scripts/txt2c.py
 	$(PYTHON) $(ROOT)/scripts/txt2c.py --src $< --out $@ --name g_help_$*

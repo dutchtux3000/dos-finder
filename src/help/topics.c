@@ -22,6 +22,7 @@
 #include "help_help.h"
 #include "help_mixer.h"
 #include "help_firstuse.h"
+#include "help_trash.h"
 #endif
 
 static const char *const labels[] = {
@@ -43,6 +44,7 @@ static const char *const labels[] = {
     "Help",
     "Sound mixer",
     "First time use",
+    "Trash",
     "Installation"
 };
 
@@ -64,7 +66,8 @@ help_topic_at(int row)
 #else
     static const int order[] = {
         HELP_FIRST_USE,
-        HELP_DESKTOP, HELP_FOLDER, HELP_OPEN, HELP_PICKDIR, HELP_SEARCH, HELP_INFO,
+        HELP_DESKTOP, HELP_TRASH, HELP_FOLDER, HELP_OPEN, HELP_PICKDIR,
+        HELP_SEARCH, HELP_INFO,
         HELP_EDITOR, HELP_SAVE,
         HELP_PICTURE, HELP_SOUND, HELP_CD, HELP_MIXER,
         HELP_CALC, HELP_SETTINGS,
@@ -116,6 +119,7 @@ help_topic_text(int topic)
         g_help_help,
         g_help_mixer,
         g_help_firstuse,
+        g_help_trash,
     };
     return texts[topic >= 0 && topic < HELP_INSTALL ? topic : HELP_HELP];
 #endif
@@ -131,7 +135,7 @@ help_topic_link(const char *target, int length)
         "desktop.md", "folder.md", "editor.md", "picture.md", "sound.md",
         "cd.md", "search.md", "calc.md", "settings.md", "about.md",
         "license.md", "info.md", "open.md", "save.md", "pickdir.md",
-        "help.md", "mixer.md", "firstuse.md"
+        "help.md", "mixer.md", "firstuse.md", "trash.md"
     };
     int i;
     for (i = 0; i < HELP_INSTALL; i++) {

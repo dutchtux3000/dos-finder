@@ -1736,6 +1736,394 @@ test_model_storage(void)
     }
 }
 
+static int
+trash_map_has(const char *map, const char *name, const char *origin)
+{
+    char host[PLAT_PATH_N];
+    char line[FS_NAME_N + FS_PATH_N + 8];
+    FILE *fp;
+    char *tab;
+    int nread, found;
+
+    found = 0;
+    if (map == NULL || plat_host_path(map, host, (int)sizeof(host)) != 0) {
+        return 0;
+    }
+    fp = fopen(host, "rb");
+    if (fp == NULL) {
+        return 0;
+    }
+    while (fgets(line, (int)sizeof(line), fp) != NULL) {
+        nread = (int)strlen(line);
+        while (nread > 0 && (line[nread - 1] == '\n' || line[nread - 1] == '\r')) {
+            nread--;
+            line[nread] = '\0';
+        }
+        tab = strchr(line, '\t');
+        if (tab == NULL) {
+            continue;
+        }
+        *tab = '\0';
+        if (plat_pathcasecmp(line, name) == 0
+            && plat_pathcasecmp(tab + 1, origin) == 0) {
+            found = 1;
+            break;
+        }
+    }
+    fclose(fp);
+    return found;
+}
+
+static int
+trash_map_exists(const char *map)
+{
+    char host[PLAT_PATH_N];
+    struct stat st;
+
+    if (map == NULL || plat_host_path(map, host, (int)sizeof(host)) != 0) {
+        return 0;
+    }
+    return stat(host, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+static void
+test_trash(void)
+{
+    char path[FS_PATH_N];
+    char dup[FS_NAME_N];
+    char landed[FS_PATH_N];
+    char host[PLAT_PATH_N];
+    char *one[1];
+    char *two[2];
+    int e, before;
+
+    expect(fs_trash_path(path, (int)sizeof(path)) == 0
+           && strcmp(path, "C:/TRASH") == 0,
+           "trash path is the root of the program's hard disk");
+    expect(!fs_exists("C:/TRASH") && fs_trash_count() == 0,
+           "a Trash folder is not created before a file is thrown away");
+
+    make_dir("C:/BOX");
+    make_dir("C:/OTHER");
+    make_dir("C:/TREE");
+    make_dir("C:/TREE/SUB");
+    make_dir("C:/GONE");
+    make_dir("C:/KEEP");
+    make_dir("C:/HOLD");
+    write_file("C:/BOX/NOTE.TXT", "note");
+    write_file("C:/OTHER/NOTE.TXT", "other");
+    write_file("C:/TREE/SUB/IN.TXT", "in");
+    write_file("C:/GONE/LEFT.TXT", "left");
+    write_file("C:/BOX/COPY.TXT", "copy");
+    write_file("C:/HOLD/STAY.TXT", "stay");
+
+    plat_log_open("TRASH.LOG");
+    one[0] = "C:/BOX/NOTE.TXT";
+    e = fs_trash_move(one, 1, NULL);
+    plat_log_close();
+    expect(e == 0 && !fs_exists("C:/BOX/NOTE.TXT") && fs_is_dir("C:/TRASH")
+           && fs_exists("C:/TRASH/NOTE.TXT"),
+           "throw away creates Trash and moves the file into it");
+    expect(trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
+           "the map records the original path");
+    expect(!trash_map_exists("C:/TRASH.MAP") && !trash_map_exists("C:/TRASH.TMP"),
+           "the map is not written at the disk root");
+    expect(fs_trash_count() == 1, "Trash count is the child that was thrown away");
+    {
+        FolderEntry ents[4];
+        char from[PLAT_PATH_N], to[PLAT_PATH_N];
+        int ln;
+
+        expect(fs_list_dir("C:/TRASH", ents, 4, &ln) == 0 && ln == 1
+               && strcmp(ents[0].label, "NOTE.TXT") == 0,
+               "Trash lists the thrown-away file and not the map");
+        expect(plat_host_path("C:/TRASH/TRASH.MAP", from, (int)sizeof(from)) == 0
+               && plat_host_path("C:/TRASH.MAP", to, (int)sizeof(to)) == 0
+               && rename(from, to) == 0,
+               "park the map at the disk root");
+        fs_trash_invalidate();
+        expect(fs_trash_count() == 1
+               && trash_map_exists("C:/TRASH/TRASH.MAP")
+               && !trash_map_exists("C:/TRASH.MAP")
+               && trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
+               "a map left at the disk root moves into Trash");
+    }
+    expect(log_has("C:/TRASH.LOG", "trash source C:/BOX/NOTE.TXT")
+           && log_has("C:/TRASH.LOG", "trash batch: 1 sources, error 0"),
+           "throw away logs the source and the result");
+    one[0] = "C:/TRASH/NOTE.TXT";
+    e = fs_trash_put_away(one, 1, NULL);
+    expect(e == 0 && fs_exists("C:/BOX/NOTE.TXT") && !fs_exists("C:/TRASH/NOTE.TXT"),
+           "Put Away restores the original file");
+    expect(!trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
+           "Put Away drops the map line");
+    expect(fs_trash_count() == 0, "Put Away leaves Trash empty");
+    write_file("C:/BOX/TRASH.MAP", "mine");
+    one[0] = "C:/BOX/TRASH.MAP";
+    e = fs_trash_move(one, 1, NULL);
+    expect(e == 0 && !fs_exists("C:/BOX/TRASH.MAP")
+           && fs_exists("C:/TRASH/TRASH (1).MAP")
+           && trash_map_has("C:/TRASH/TRASH.MAP", "TRASH (1).MAP", "C:/BOX/TRASH.MAP")
+           && fs_trash_count() == 1,
+           "a file named TRASH.MAP is kept under another name");
+    {
+        char body[8];
+        FILE *fp;
+
+        expect(plat_host_path("C:/TRASH/TRASH (1).MAP", host, (int)sizeof(host)) == 0,
+               "host path of the kept file");
+        fp = fopen(host, "rb");
+        expect(fp != NULL && fread(body, 1, 4, fp) == 4 && memcmp(body, "mine", 4) == 0,
+               "the thrown-away file keeps its bytes");
+        if (fp != NULL) {
+            fclose(fp);
+        }
+    }
+    one[0] = "C:/TRASH/TRASH (1).MAP";
+    e = fs_trash_put_away(one, 1, NULL);
+    expect(e == 0 && fs_exists("C:/BOX/TRASH.MAP")
+           && !fs_exists("C:/TRASH/TRASH (1).MAP") && fs_trash_count() == 0,
+           "Put Away restores a file that used the map name");
+    expect(plat_host_path("C:/BOX/TRASH.MAP", host, (int)sizeof(host)) == 0
+           && unlink(host) == 0,
+           "remove the restored TRASH.MAP");
+
+    two[0] = "C:/BOX/NOTE.TXT";
+    two[1] = "C:/OTHER/NOTE.TXT";
+    e = fs_trash_move(two, 2, NULL);
+    expect(fs_duplicate_candidate("C:/TRASH", "NOTE.TXT", 1, dup, (int)sizeof(dup)) == 0
+           && fs_join(landed, (int)sizeof(landed), "C:/TRASH", dup) == 0,
+           "duplicate name for the second note");
+    expect(e == 0 && !fs_exists("C:/BOX/NOTE.TXT") && !fs_exists("C:/OTHER/NOTE.TXT")
+           && fs_exists("C:/TRASH/NOTE.TXT") && fs_exists(landed),
+           "a shared name is kept under another name");
+    expect(trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT")
+           && trash_map_has("C:/TRASH/TRASH.MAP", dup, "C:/OTHER/NOTE.TXT"),
+           "each thrown-away name keeps its own origin");
+    two[0] = "C:/TRASH/NOTE.TXT";
+    two[1] = landed;
+    e = fs_trash_put_away(two, 2, NULL);
+    expect(e == 0 && fs_exists("C:/BOX/NOTE.TXT") && fs_exists("C:/OTHER/NOTE.TXT")
+           && !fs_exists("C:/TRASH/NOTE.TXT") && !fs_exists(landed),
+           "Put Away restores both original names");
+
+    one[0] = "C:/TREE/SUB";
+    e = fs_trash_move(one, 1, NULL);
+    expect(e == 0 && !fs_exists("C:/TREE/SUB") && fs_exists("C:/TRASH/SUB/IN.TXT"),
+           "a folder moves into Trash with its contents");
+    expect(trash_map_has("C:/TRASH/TRASH.MAP", "SUB", "C:/TREE/SUB"), "the folder origin is the folder path");
+    one[0] = "C:/TRASH/SUB";
+    e = fs_trash_put_away(one, 1, NULL);
+    expect(e == 0 && fs_exists("C:/TREE/SUB/IN.TXT") && !fs_exists("C:/TRASH/SUB"),
+           "Put Away restores the folder");
+
+    one[0] = "C:/GONE/LEFT.TXT";
+    e = fs_trash_move(one, 1, NULL);
+    expect(e == 0 && fs_exists("C:/TRASH/LEFT.TXT") && !fs_exists("C:/GONE/LEFT.TXT"),
+           "LEFT.TXT is in Trash");
+    expect(plat_host_path("C:/GONE", host, (int)sizeof(host)) == 0 && rmdir(host) == 0,
+           "the original folder is removed");
+    one[0] = "C:/TRASH/LEFT.TXT";
+    e = fs_trash_put_away(one, 1, NULL);
+    expect(e == FS_ERR_HOME && fs_exists("C:/TRASH/LEFT.TXT"),
+           "a missing original folder leaves the file in Trash");
+    expect(trash_map_has("C:/TRASH/TRASH.MAP", "LEFT.TXT", "C:/GONE/LEFT.TXT"),
+           "a missing original folder keeps the origin");
+
+    write_file("C:/TRASH/PLAIN.TXT", "plain");
+    one[0] = "C:/TRASH/PLAIN.TXT";
+    e = fs_trash_put_away(one, 1, NULL);
+    expect(e == FS_ERR_ORIGIN && fs_exists("C:/TRASH/PLAIN.TXT"),
+           "a file with no origin stays in Trash");
+    one[0] = "C:/BOX/COPY.TXT";
+    e = fs_copy(one, 1, "C:/TRASH", 0, NULL);
+    expect(e == 0 && fs_exists("C:/BOX/COPY.TXT") && fs_exists("C:/TRASH/COPY.TXT"),
+           "a copy into Trash leaves the source");
+    expect(!trash_map_has("C:/TRASH/TRASH.MAP", "COPY.TXT", "C:/BOX/COPY.TXT"),
+           "a copy into Trash records no origin");
+    one[0] = "C:/TRASH/COPY.TXT";
+    e = fs_trash_put_away(one, 1, NULL);
+    expect(e == FS_ERR_ORIGIN && fs_exists("C:/TRASH/COPY.TXT"),
+           "Put Away refuses a copy that has no origin");
+
+    one[0] = "C:/BOX/NOTE.TXT";
+    e = fs_trash_move(one, 1, NULL);
+    expect(e == 0 && fs_exists("C:/TRASH/NOTE.TXT"), "NOTE.TXT is in Trash again");
+    e = fs_rename("C:/TRASH/NOTE.TXT", "MOVED.TXT");
+    expect(e == 0 && fs_exists("C:/TRASH/MOVED.TXT") && !fs_exists("C:/TRASH/NOTE.TXT"),
+           "rename inside Trash changes the file name");
+    expect(trash_map_has("C:/TRASH/TRASH.MAP", "MOVED.TXT", "C:/BOX/NOTE.TXT")
+           && !trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
+           "rename inside Trash updates the map key");
+    one[0] = "C:/TRASH/MOVED.TXT";
+    e = fs_trash_put_away(one, 1, NULL);
+    expect(e == 0 && fs_exists("C:/BOX/NOTE.TXT") && !fs_exists("C:/TRASH/MOVED.TXT"),
+           "Put Away restores the original name after a rename");
+
+    one[0] = "C:/BOX/NOTE.TXT";
+    e = fs_trash_move(one, 1, NULL);
+    expect(e == 0 && trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
+           "NOTE.TXT returns to Trash");
+    one[0] = "C:/TRASH/NOTE.TXT";
+    e = fs_copy(one, 1, "C:/KEEP", 1, NULL);
+    expect(e == 0 && fs_exists("C:/KEEP/NOTE.TXT") && !fs_exists("C:/TRASH/NOTE.TXT"),
+           "moving a file out of Trash takes it out of the folder");
+    expect(!trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
+           "moving out of Trash drops the map line");
+    one[0] = "C:/OTHER/NOTE.TXT";
+    e = fs_trash_move(one, 1, NULL);
+    expect(e == 0 && fs_exists("C:/TRASH/NOTE.TXT")
+           && trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/OTHER/NOTE.TXT")
+           && !trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
+           "a later file does not inherit the old origin");
+
+    one[0] = "C:/TRASH/NOTE.TXT";
+    e = fs_delete(one, 1, NULL);
+    expect(e == 0 && !fs_exists("C:/TRASH/NOTE.TXT")
+           && !trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/OTHER/NOTE.TXT"),
+           "deleting a Trash file drops its map line");
+
+    one[0] = "C:/HOLD/STAY.TXT";
+    e = fs_trash_move(one, 1, NULL);
+    expect(e == 0 && fs_exists("C:/TRASH/STAY.TXT"), "STAY.TXT is in Trash");
+    before = fs_trash_count();
+    one[0] = "C:/TRASH/STAY.TXT";
+    e = fs_trash_move(one, 1, NULL);
+    expect(e == 0 && fs_trash_count() == before && fs_exists("C:/TRASH/STAY.TXT")
+           && !fs_exists("C:/HOLD/STAY.TXT"),
+           "an item already in Trash stays where it is");
+
+    one[0] = "C:/TRASH";
+    e = fs_trash_move(one, 1, NULL);
+    expect(e == FS_ERR_SELF && fs_is_dir("C:/TRASH") && fs_exists("C:/TRASH/STAY.TXT"),
+           "the Trash folder cannot be thrown away");
+    one[0] = "C:/";
+    e = fs_trash_move(one, 1, NULL);
+    expect(e == EINVAL && fs_is_dir("C:/") && fs_is_dir("C:/TRASH"),
+           "a volume root cannot be thrown away");
+
+    e = fs_trash_empty(NULL);
+    expect(e == 0 && fs_is_dir("C:/TRASH")
+           && !fs_exists("C:/TRASH/PLAIN.TXT") && !fs_exists("C:/TRASH/LEFT.TXT")
+           && !fs_exists("C:/TRASH/STAY.TXT") && !fs_exists("C:/TRASH/COPY.TXT")
+           && fs_trash_count() == 0 && !trash_map_exists("C:/TRASH/TRASH.MAP")
+           && !trash_map_exists("C:/TRASH.MAP"),
+           "Empty Trash removes the children and the map");
+    write_file("C:/TRASH/AGAIN.TXT", "a");
+    expect(fs_rename("C:/TRASH/AGAIN.TXT", "TRASH.MAP") == EEXIST
+           && fs_exists("C:/TRASH/AGAIN.TXT")
+           && !trash_map_exists("C:/TRASH/TRASH.MAP"),
+           "the map name stays reserved in Trash");
+    expect(fs_mkdir("C:/TRASH", "TRASH.TMP") == EEXIST
+           && !fs_exists("C:/TRASH/TRASH.TMP"),
+           "New Folder cannot use the map's temporary name");
+    one[0] = "C:/TRASH/AGAIN.TXT";
+    expect(fs_delete(one, 1, NULL) == 0 && !fs_exists("C:/TRASH/AGAIN.TXT"),
+           "remove the reserved-name probe");
+
+    expect(plat_host_path("C:/TRASH", host, (int)sizeof(host)) == 0 && rmdir(host) == 0,
+           "remove the empty Trash folder");
+    write_file("C:/TRASH", "file");
+    expect(fs_ensure_trash() == ENOTDIR, "a file named TRASH is not a folder");
+    expect(unlink(host) == 0, "remove the file named TRASH");
+    expect(fs_ensure_trash() == 0 && fs_is_dir("C:/TRASH"),
+           "Trash is a folder again");
+
+    {
+        char drive[PLAT_PATH_N];
+        char marker[PLAT_PATH_N];
+        FILE *fp;
+        const Volume *vd;
+        const Volume *va;
+        const Volume *ve;
+
+        /* D: is already a CD-ROM (dosroot/D.CD). I: is a second hard disk. */
+        snprintf(drive, sizeof(drive), "%s/I", plat_sandbox());
+        expect(mkdir(drive, 0755) == 0 || errno == EEXIST, "create hard disk I");
+        snprintf(drive, sizeof(drive), "%s/A", plat_sandbox());
+        expect(mkdir(drive, 0755) == 0 || errno == EEXIST, "create floppy A");
+        snprintf(drive, sizeof(drive), "%s/E", plat_sandbox());
+        expect(mkdir(drive, 0755) == 0 || errno == EEXIST, "create CD-ROM E");
+        snprintf(marker, sizeof(marker), "%s/E.CD", plat_sandbox());
+        fp = fopen(marker, "wb");
+        expect(fp != NULL, "mark E as a CD-ROM");
+        if (fp != NULL) {
+            fclose(fp);
+        }
+        expect(fs_refresh_volumes() >= 3, "refresh drives for Trash");
+        vd = fs_volume_letter('I');
+        va = fs_volume_letter('A');
+        ve = fs_volume_letter('E');
+        expect(vd != NULL && vd->drive == PLAT_DRIVE_HARD, "I is a hard disk");
+        expect(fs_volume_letter('D') != NULL
+               && fs_volume_letter('D')->drive == PLAT_DRIVE_CDROM,
+               "D stays a CD-ROM");
+        expect(va != NULL && va->drive == PLAT_DRIVE_FLOPPY, "A is a floppy");
+        expect(ve != NULL && ve->drive == PLAT_DRIVE_CDROM, "E is a CD-ROM");
+        expect(fs_trash_for('I', path, (int)sizeof(path)) == 0
+               && strcmp(path, "I:/TRASH") == 0,
+               "I Trash is at the root of I");
+        expect(fs_trash_for('A', path, (int)sizeof(path)) != 0
+               && fs_trash_for('D', path, (int)sizeof(path)) != 0
+               && fs_trash_for('E', path, (int)sizeof(path)) != 0,
+               "a floppy and a CD-ROM have no Trash path");
+        expect(!fs_exists("I:/TRASH") && !fs_exists("A:/TRASH")
+               && !fs_exists("D:/TRASH") && !fs_exists("E:/TRASH"),
+               "a hard disk has no Trash folder before a file is thrown away");
+
+        make_dir("I:/BOX");
+        write_file("I:/BOX/NOTE.TXT", "from-i");
+        write_file("A:/FLOPPY.TXT", "from-a");
+        write_file("D:/NOTE.TXT", "disc");
+        one[0] = "I:/BOX/NOTE.TXT";
+        e = fs_trash_move(one, 1, NULL);
+        expect(e == 0 && fs_is_dir("I:/TRASH") && fs_exists("I:/TRASH/NOTE.TXT")
+               && !fs_exists("C:/TRASH/NOTE.TXT") && !fs_exists("I:/BOX/NOTE.TXT")
+               && !fs_exists("A:/TRASH") && !fs_exists("D:/TRASH")
+               && !fs_exists("E:/TRASH"),
+               "a file on I moves into I Trash");
+        expect(trash_map_has("I:/TRASH/TRASH.MAP", "NOTE.TXT", "I:/BOX/NOTE.TXT")
+               && !trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "I:/BOX/NOTE.TXT")
+               && !trash_map_exists("I:/TRASH.MAP") && !trash_map_exists("C:/TRASH.MAP"),
+               "I records the origin on its own map");
+        one[0] = "I:/TRASH/NOTE.TXT";
+        e = fs_trash_put_away(one, 1, NULL);
+        expect(e == 0 && fs_exists("I:/BOX/NOTE.TXT") && !fs_exists("I:/TRASH/NOTE.TXT"),
+               "Put Away restores a file onto its own disk");
+
+        one[0] = "A:/FLOPPY.TXT";
+        e = fs_trash_move(one, 1, NULL);
+        expect(e == FS_ERR_NOTRASH && fs_exists("A:/FLOPPY.TXT") && !fs_exists("A:/TRASH"),
+               "a floppy file is not thrown away");
+        one[0] = "D:/NOTE.TXT";
+        e = fs_trash_move(one, 1, NULL);
+        expect(e == FS_ERR_NOTRASH && fs_exists("D:/NOTE.TXT") && !fs_exists("D:/TRASH"),
+               "a file on a CD-ROM stays on the disc");
+        one[0] = "E:/DISC.TXT";
+        e = fs_trash_move(one, 1, NULL);
+        expect(e == FS_ERR_NOTRASH && !fs_exists("E:/TRASH"),
+               "a CD-ROM has no Trash folder");
+
+        write_file("C:/BOX/SIDE.TXT", "from-c");
+        write_file("I:/BOX/SIDE.TXT", "from-i2");
+        two[0] = "C:/BOX/SIDE.TXT";
+        two[1] = "I:/BOX/SIDE.TXT";
+        e = fs_trash_move(two, 2, NULL);
+        expect(e == 0 && fs_exists("C:/TRASH/SIDE.TXT") && fs_exists("I:/TRASH/SIDE.TXT")
+               && !fs_exists("C:/TRASH/I") && !fs_exists("I:/TRASH/C"),
+               "each file stays on the disk it came from");
+        expect(fs_trash_count() == 2, "Trash count adds every hard disk");
+        e = fs_trash_empty(NULL);
+        expect(e == 0 && fs_is_dir("C:/TRASH") && fs_is_dir("I:/TRASH")
+               && !fs_exists("C:/TRASH/SIDE.TXT") && !fs_exists("I:/TRASH/SIDE.TXT")
+               && fs_trash_count() == 0
+               && !trash_map_exists("C:/TRASH/TRASH.MAP")
+               && !trash_map_exists("I:/TRASH/TRASH.MAP")
+               && !trash_map_exists("C:/TRASH.MAP") && !trash_map_exists("I:/TRASH.MAP"),
+               "Empty Trash clears every hard disk and leaves the folders");
+    }
+}
+
 int
 main(void)
 {
@@ -2412,6 +2800,7 @@ main(void)
     test_cd_audio();
     test_search();
     test_dynamic_search();
+    test_trash();
 
     if (g_fail) {
         fprintf(stderr, "fs_test failed (dir %s)\n", dir);

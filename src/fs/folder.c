@@ -311,13 +311,29 @@ finish_dir(const char *logical, FolderEntry *ents, int max, int *out_n, int err,
 }
 
 static int
+listing_is_root(const char *path)
+{
+    int n;
+
+    if (path == NULL || path[0] == '\0' || path[1] != ':') {
+        return 0;
+    }
+    n = (int)strlen(path);
+    if (n == 2) {
+        return 1;
+    }
+    return n == 3 && (path[2] == '/' || path[2] == '\\');
+}
+
+static int
 fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n,
               FolderListing *listing)
 {
     char host[PLAT_PATH_N];
     FolderEntry row, *entry;
-    int err, n, trunc;
+    int err, n, trunc, hide_book;
 
+    hide_book = 0;
     if (out_n) {
         *out_n = 0;
     }
@@ -341,6 +357,10 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n,
     err = plat_host_path(logical, host, (int)sizeof(host));
     if (err != 0) {
         return finish_dir(logical, ents, max, out_n, err, listing);
+    }
+    hide_book = fs_trash_is(logical);
+    if (listing_is_root(logical)) {
+        fs_trash_adopt_root(logical[0]);
     }
     n = 0;
     trunc = 0;
@@ -369,15 +389,21 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n,
         for (;;) {
             if (ff.ff_name[0] != '\0' && !is_dot_or_dotdot(ff.ff_name)
                 && (ff.ff_attrib & FA_LABEL) == 0) {
+                strncpy(shown, ff.ff_name, sizeof(shown) - 1);
+                shown[sizeof(shown) - 1] = '\0';
+                fold_dos_name(shown);
+                if (hide_book && fs_trash_private_name(shown)) {
+                    if (findnext(&ff) != 0) {
+                        break;
+                    }
+                    continue;
+                }
                 if (n >= max) {
                     trunc = 1;
                     dos_find_close(&ff);
                     break;
                 }
                 entry = listing != NULL ? &row : &ents[n];
-                strncpy(shown, ff.ff_name, sizeof(shown) - 1);
-                shown[sizeof(shown) - 1] = '\0';
-                fold_dos_name(shown);
                 store_entry_name(entry, shown);
                 if (ff.ff_attrib & FA_DIREC) {
                     entry->attr |= FS_ATTR_DIR;
@@ -416,6 +442,9 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n,
         }
         while ((de = readdir(dp)) != NULL) {
             if (is_dot_or_dotdot(de->d_name)) {
+                continue;
+            }
+            if (hide_book && fs_trash_private_name(de->d_name)) {
                 continue;
             }
             if (n >= max) {

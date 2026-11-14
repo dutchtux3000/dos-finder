@@ -8,7 +8,7 @@ Replace hardcoded desktop icons with:
 
 1. An icon for **every present volume** (`A`–`Z` if listed): hard disk, floppy, or CD-ROM.
 2. Files and folders from a `DESKTOP` directory next to `FINDER.EXE`.
-3. Trash as chrome (not a real Trash directory).
+3. The Trash icon stays pinned at the bottom of the column. It shows paper in the can while any Trash folder has something in it, and the empty can when every Trash folder is empty. Each connected hard disk gets a real TRASH folder at its root when an item is first moved there. Startup does not create an empty Trash folder.
 
 ## Volumes
 
@@ -38,7 +38,7 @@ Empty desktop (below the menu bar, not on a window or icon) is `UI_DROP_DESKTOP`
 
 - New Folder → prompt, then that folder in `DESKTOP`.
 - Duplicate / Open / Get Info → selected desktop file or folder (not volumes for Duplicate).
-- Delete / Trash drop → the file in `DESKTOP` after Confirm.
+- Delete asks, then moves a desktop file into that hard disk's Trash. A drop on Trash does the same. Shift+Delete asks, then deletes that file and does not move it to the Trash.
 
 ## Tests
 
@@ -52,4 +52,4 @@ Empty desktop (below the menu bar, not on a window or icon) is `UI_DROP_DESKTOP`
 - [ ] Delete / move of a desktop file updates `DESKTOP` and the icon list.
 - [ ] Selecting a volume icon and Delete does not delete that drive.
 - [ ] New Folder with the desktop focused asks for a name and creates that folder in `DESKTOP`.
-- [ ] Trash remains chrome. `make test-fs` / `make linux` / `make dos` pass.
+- [x] The Trash icon stays pinned. It shows paper in the can while any Trash folder has something in it. Each connected hard disk gets a TRASH folder at its root when an item is moved there, and a drop moves into the folder on that same disk. Startup does not create an empty Trash folder.

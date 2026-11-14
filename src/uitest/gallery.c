@@ -543,7 +543,7 @@ static const struct {
 
 #define G_ASSET_GLYPH_N ((int)(sizeof(g_asset_glyphs) / sizeof(g_asset_glyphs[0])))
 #define G_ASSET_GLYPH_ROWS ((G_ASSET_GLYPH_N + 2) / 3)
-#define G_ASSET_ICON_N 23
+#define G_ASSET_ICON_N 24
 #define G_ASSET_ICON_ROWS ((G_ASSET_ICON_N + 5) / 6)
 #define G_ASSET_W 564
 #define G_ASSET_H (184 + G_ASSET_GLYPH_ROWS * 40 + G_ASSET_ICON_ROWS * 78)
@@ -600,29 +600,31 @@ draw_assets(UiWindow *w)
     names[9] = "Track";
     icons[10] = icon_trash();
     names[10] = "Trash";
-    icons[11] = icon_alert();
-    names[11] = "Alert";
-    icons[12] = icon_info();
-    names[12] = "Info";
-    icons[13] = icon_error();
-    names[13] = "Error";
-    icons[14] = icon_finder();
-    names[14] = "Finder";
-    icons[15] = icon_sound();
-    names[15] = "Sound";
-    icons[16] = icon_midi();
-    names[16] = "MIDI";
-    icons[17] = icon_search();
-    names[17] = "Search";
+    icons[11] = icon_trash_full();
+    names[11] = "Full";
+    icons[12] = icon_alert();
+    names[12] = "Alert";
+    icons[13] = icon_info();
+    names[13] = "Info";
+    icons[14] = icon_error();
+    names[14] = "Error";
+    icons[15] = icon_finder();
+    names[15] = "Finder";
+    icons[16] = icon_sound();
+    names[16] = "Sound";
+    icons[17] = icon_midi();
+    names[17] = "MIDI";
+    icons[18] = icon_search();
+    names[18] = "Search";
     y += 18;
     for (i = 0; i < 5; i++) {
-        icons[18 + i] = icon_settings(i);
+        icons[19 + i] = icon_settings(i);
     }
-    names[18] = "General";
-    names[19] = "Screen";
-    names[20] = "Mouse";
-    names[21] = "Keys";
-    names[22] = "Date/Time";
+    names[19] = "General";
+    names[20] = "Screen";
+    names[21] = "Mouse";
+    names[22] = "Keys";
+    names[23] = "Date/Time";
     for (i = 0; i < G_ASSET_ICON_N; i++) {
         ui_icon_blit(x + (i % 6) * 88, y + (i / 6) * 78, icons[i], 0);
         ui_text_font(&GrFont_PC8x8, x + (i % 6) * 88,

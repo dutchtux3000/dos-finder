@@ -16,6 +16,7 @@ enum {
     CMD_COPY_TO,
     CMD_MOVE_TO,
     CMD_DELETE,
+    CMD_DELETE_NOW,
     CMD_RENAME,
     CMD_QUIT,
     CMD_UNDO,
@@ -57,6 +58,7 @@ enum {
     CMD_MIXER,
     CMD_FIRST_USE,
     CMD_HELP,
+    CMD_PUT_AWAY,
     /* A Window row is CMD_WINDOW_BASE plus that window's slot. */
     CMD_WINDOW_BASE
 };

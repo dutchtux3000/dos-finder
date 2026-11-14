@@ -40,6 +40,11 @@ void app_new_folder(void);
 void app_open_selection(void);
 void app_duplicate(void);
 void app_delete_sel(void);
+/* Confirm, then remove the selection. A hard-disk item is not set aside. */
+void app_delete_now(void);
+void app_trash_sel(void);
+void app_put_away(void);
+void app_empty_trash(void);
 void app_rename_sel(void);
 void app_eject_sel(void);
 void app_copy_to(int move);
