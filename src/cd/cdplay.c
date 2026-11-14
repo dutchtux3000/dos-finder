@@ -28,6 +28,9 @@
     + UI_BTN_H + CD_GAP \
     + CD_ROW + CD_PAD + UI_BTN_H + CD_PAD)
 #define CD_POP_ROW 16
+/* The drive plays the audio. The clock and the next-track check share
+ * this interval. A file player still wakes faster to refill its buffer. */
+#define CD_CLOCK_MS 200
 #define POP_NONE  0
 #define POP_DRIVE 1
 #define POP_TRACK 2
@@ -553,7 +556,7 @@ cd_play_from(unsigned long off)
     g_playing = 1;
     g_paused = 0;
     g_played = 1;
-    g_paint_bucket = (off * 1000ul / 75ul) / 200ul;
+    g_paint_bucket = (off * 1000ul / 75ul) / (unsigned long)CD_CLOCK_MS;
     plat_log("cd play %s: result %d", g_logical, 0);
     return 0;
 }
@@ -1391,7 +1394,7 @@ poll_disc(void)
         }
     }
     ms = g_off * 1000ul / 75ul;
-    bucket = ms / 200ul;
+    bucket = ms / (unsigned long)CD_CLOCK_MS;
     if (bucket != g_paint_bucket) {
         g_paint_bucket = bucket;
         invalidate_cd();
@@ -1520,7 +1523,7 @@ cdplay_wake_ms(long until)
     if (!g_playing || g_paused) {
         return until;
     }
-    soon = GrMsecTime() + 10;
+    soon = GrMsecTime() + CD_CLOCK_MS;
     if ((long)(soon - until) < 0) {
         return soon;
     }

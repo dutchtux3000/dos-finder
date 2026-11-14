@@ -284,9 +284,13 @@ void ui_redraw_debug_hide(void);
 void ui_redraw_debug_show(void);
 void ui_redraw_debug_tick(void);
 long ui_redraw_debug_wake(long until);
+/* F11 with no Ctrl, Alt, or Shift toggles the performance meter.
+ * Returns 1 when that key is consumed, including a held repeat. */
+int ui_perf_key(const GrEvent *ev);
 
 void ui_invalidate(int x, int y, int w, int h);
-/* Window rectangle plus its drop shadow. */
+/* Window rectangle plus its drop shadow. A window whose rectangle and
+ * shadow lie inside higher windows adds nothing. */
 void ui_invalidate_window(const UiWindow *w);
 /* Icon bitmap and the caption under it. */
 void ui_invalidate_icon_at(int ix, int iy);

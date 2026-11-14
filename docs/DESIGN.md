@@ -924,11 +924,16 @@ corners of a shadow bounding box remain exposed. Hanging popup callbacks
 are clipped independently, so a covered frame can still have a visible
 list. Arbitrary popup callbacks are not assumed opaque and do not mask
 lower windows. Desktop, menu, dialog, progress, and application overlay
-painting retain their normal layer order. Damage collection and screen
-copies are unchanged: debug borders describe copied regions, not hidden
+painting retain their normal layer order. A window invalidation whose
+rectangle and shadow lie inside higher windows' bodies and offset shadows
+adds no damage, so a clock tick on a covered player does not resample the
+picture in front. Moving, closing, or raising a window still invalidates
+the area that becomes visible. A partial overlap keeps one rectangle for
+the lower window. Debug borders describe copied regions, not hidden
 content callback activity. Content/header/popup callbacks must honor the
-current clip and may run more than once per frame; caret registration
-requires intersection with that visible clip.
+current clip and may run more than once per frame. Picture drawing walks
+only the rows and columns inside that clip, including Fit, Fill, and other
+scaled views. Caret registration requires intersection with that visible clip.
 
 Editor mutations invalidate affected text rows rather than the document
 frame. With wrapping, unchanged row counts limit reflow damage to the
@@ -948,6 +953,19 @@ wake deadline and never invalidates application pixels. Cursor and XOR
 outline ownership remain independent. F12 forces full invalidation while
 diagnostics are enabled, including during dialogs. Mode changes discard
 old diagnostic geometry; clock/cursor/outline updates are not measured.
+
+Optional `--perf` (DOS `/perf`) uses that same screen-only panel for task
+timings and draws no borders. F11 toggles it, including during dialogs and
+progress, and a held key is accepted once. The switch is not stored. Paint
+and copy use the frame timers above whenever either flag is on, then the
+panel is drawn, so the panel is outside its own paint time. Picture drawing
+is reported as part of paint, with the clip walked against the scaled view.
+Player ticks and input dispatch keep the latest sample. Folder and zip
+listings, Copy, Move, Delete, Extract, Compress, and Search keep their last
+sample and a peak until the meter is turned off. Turning it off drops an
+open span and clears the numbers. Turning it on clears peaks so the next
+samples start fresh. The panel is restored from the backbuffer and is not
+invalidated. These timings are not written to the log.
 
 On X11 `GREV_EXPOSE` with `kbstat==0` (count 0), mark the whole frame dirty. Ignore nonzero counts (MGRX documents this coalescing).
 

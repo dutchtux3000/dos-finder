@@ -184,6 +184,44 @@ main(void)
         compare(pass % 2 ? 100 : 0, pass % 2 ? 80 : 0,
                 pass % 2 ? 180 : 640, pass % 2 ? 120 : 480);
     }
+    /* A window inside a higher body, including its shadow, adds no damage. */
+    reset();
+    ui_damage_reset(&g_dmg);
+    g_ui.dirty = 0;
+    window(0, 100, 80, 80, 60);
+    win = window(1, 40, 40, 300, 200);
+    g_ui.windows[0].z = 1;
+    win->z = 2;
+    ui_invalidate_window(&g_ui.windows[0]);
+    assert(g_dmg.n == 0 && g_dmg.all == 0 && g_ui.dirty == 0);
+    ui_invalidate_window(win);
+    assert(g_ui.dirty == 1 && g_dmg.n == 1);
+
+    /* Two higher windows can cover one lower window together. */
+    reset();
+    ui_damage_reset(&g_dmg);
+    g_ui.dirty = 0;
+    window(0, 20, 40, 200, 80);
+    window(1, 20, 40, 110, 84);
+    window(2, 120, 40, 102, 84);
+    g_ui.windows[0].z = 1;
+    g_ui.windows[1].z = 2;
+    g_ui.windows[2].z = 3;
+    ui_invalidate_window(&g_ui.windows[0]);
+    assert(g_dmg.n == 0 && g_ui.dirty == 0);
+
+    /* A window that sticks out still invalidates its whole rectangle. */
+    reset();
+    ui_damage_reset(&g_dmg);
+    g_ui.dirty = 0;
+    window(0, 300, 80, 80, 60);
+    win = window(1, 40, 40, 300, 200);
+    g_ui.windows[0].z = 1;
+    win->z = 2;
+    ui_invalidate_window(&g_ui.windows[0]);
+    assert(g_ui.dirty == 1 && g_dmg.n == 1);
+    assert(g_dmg.r[0].x == 300 && g_dmg.r[0].w == 80 + UI_SHADOW);
+
     GrSetContext(GrScreenContext());
     GrDestroyContext(reference);
     GrSetMode(GR_default_text);

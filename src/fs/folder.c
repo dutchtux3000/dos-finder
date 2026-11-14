@@ -12,6 +12,7 @@
 #include "fs/fs.h"
 #include "fs/listing.h"
 #include "platform/plat.h"
+#include "platform/perf.h"
 #include "platform/plat_memory.h"
 
 #ifndef FINDER_INSTALL
@@ -609,6 +610,11 @@ fs_model_reload(FolderModel *m)
                   m != NULL ? (unsigned long)m->listing.capacity * sizeof(*m->listing.ents)
                      + m->listing.names_capacity : 0ul,
                   result, result != 0 ? fs_err_text(result) : "ok");
+    if (perf_on() && m != NULL) {
+        perf_task(PERF_TASK_LIST, plat_msec() - started,
+                  (unsigned long)m->listing.n,
+                  fs_zip_contains(m->path) ? "zip" : "folder");
+    }
     return result;
 }
 

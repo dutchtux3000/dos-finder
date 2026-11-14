@@ -90,6 +90,23 @@ test_overlap_helper(void)
     expect(ui_damage_overlap(0, 0, 0, 10, 0, 0, 5, 5) == 0, "empty");
 }
 
+static void
+test_clip_span(void)
+{
+    int a, b;
+
+    expect(ui_clip_span(100, 10, 50, 100, 139, &a, &b) == 1, "span inside clip");
+    expect(a == 10 && b == 50, "inside keeps the indexes");
+
+    expect(ui_clip_span(100, 10, 50, 105, 110, &a, &b) == 1, "clip cuts both ends");
+    expect(a == 15 && b == 21, "cut indexes");
+
+    expect(ui_clip_span(100, 10, 50, 80, 99, &a, &b) == 0, "clip ends on the pixel before");
+    expect(ui_clip_span(100, 10, 50, 140, 150, &a, &b) == 0, "clip starts after the span");
+    expect(ui_clip_span(100, 10, 50, 5, 4, &a, &b) == 0, "empty clip");
+    expect(ui_clip_span(100, 10, 10, 0, 200, &a, &b) == 0, "empty span");
+}
+
 int
 main(void)
 {
@@ -97,6 +114,7 @@ main(void)
     test_merge();
     test_overflow();
     test_overlap_helper();
+    test_clip_span();
     if (g_fail) {
         return 1;
     }

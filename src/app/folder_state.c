@@ -3,6 +3,7 @@
 #include <string.h>
 #include "app/folder_state.h"
 #include "platform/plat.h"
+#include "platform/perf.h"
 #include "platform/plat_memory.h"
 
 /* Rebind only after storage is available. A failed resize leaves no view
@@ -88,17 +89,36 @@ folder_state_release(FolderView *v)
 int
 folder_state_reload(FolderView *v)
 {
-    int err, bind_err;
+    unsigned long started;
+    int err, bind_err, n;
+    const char *kind;
 
     if (v == NULL) {
         return -1;
     }
+    started = 0;
+    if (perf_on()) {
+        started = plat_msec();
+    }
     err = fs_model_reload(v->data);
     bind_err = bind_items(v);
+    if (bind_err == 0) {
+        folder_state_sort(v);
+    }
+    if (perf_on()) {
+        n = 0;
+        kind = "folder";
+        if (v->data != NULL) {
+            n = v->data->listing.n;
+            if (fs_zip_contains(v->data->path)) {
+                kind = "zip";
+            }
+        }
+        perf_task(PERF_TASK_LIST, plat_msec() - started, (unsigned long)n, kind);
+    }
     if (bind_err != 0) {
         return bind_err;
     }
-    folder_state_sort(v);
     return err;
 }
 

@@ -8,6 +8,7 @@
 #include <sys/sysinfo.h>
 #endif
 #include "platform/plat.h"
+#include "platform/perf.h"
 
 static int g_fail;
 
@@ -294,10 +295,109 @@ test_dos_paths(void)
            "DOS malformed path rejected");
 }
 
+static int
+row_has(char rows[][PERF_ROW], int n, const char *text)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if (strstr(rows[i], text) != NULL) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void
+test_perf(void)
+{
+    PerfSnap snap;
+    char rows[8][PERF_ROW];
+    int n;
+
+    perf_set(0);
+    perf_add(PERF_PAINT, 50);
+    perf_begin(PERF_DISPATCH);
+    perf_end(PERF_DISPATCH);
+    perf_task(PERF_TASK_SEARCH, 10, 3, "search");
+    perf_snap(&snap);
+    expect(!snap.on, "meter starts off");
+    expect(snap.frame[PERF_PAINT].last == 0, "off leaves paint at zero");
+    expect(snap.frame[PERF_PAINT].peak == 0, "off leaves the paint peak at zero");
+    expect(snap.task[PERF_TASK_SEARCH].seen == 0, "off leaves search unseen");
+    expect(perf_format(rows, 8) == 0, "off formats no rows");
+
+    perf_set(1);
+    perf_add(PERF_PAINT, 40);
+    perf_add(PERF_PAINT, 2);
+    perf_add(PERF_BLIT, 5);
+    perf_add(PERF_PICTURE, 11);
+    perf_picture_clip(10, 8, 100, 80);
+    perf_picture_clip(2, 2, 100, 80);
+    perf_task(PERF_TASK_FILE, 20, 1000, "copy");
+    perf_task(PERF_TASK_READ, 12, 0, NULL);
+    perf_snap(&snap);
+    expect(snap.on, "meter is on");
+    expect(snap.frame[PERF_PAINT].last == 42, "paint sums a handed-in span");
+    expect(snap.frame[PERF_PAINT].peak == 42, "paint peak follows the sum");
+    expect(snap.frame[PERF_BLIT].last == 5, "copy records the handed-in span");
+    expect(snap.frame[PERF_PICTURE].last == 11, "picture records the handed-in span");
+    expect(snap.clip_w == 10 && snap.clip_h == 8, "largest picture clip is kept");
+    expect(snap.task[PERF_TASK_FILE].last == 20, "copy task time");
+    expect(snap.task[PERF_TASK_FILE].extra == 1000, "copy task bytes");
+    expect(strcmp(snap.task[PERF_TASK_FILE].label, "copy") == 0, "copy verb");
+    expect(snap.task[PERF_TASK_READ].last == 12, "picture read task");
+
+    perf_begin(PERF_PICTURE);
+    perf_begin(PERF_PICTURE);
+    perf_end(PERF_PICTURE);
+    perf_snap(&snap);
+    expect(snap.frame[PERF_PICTURE].last == 11, "inner end does not add");
+    perf_end(PERF_PICTURE);
+
+    perf_frame_reset();
+    perf_snap(&snap);
+    expect(snap.frame[PERF_PAINT].last == 0, "frame reset clears the current total");
+    expect(snap.frame[PERF_PAINT].peak == 42, "frame reset keeps the peak");
+    expect(snap.clip_w == 0, "frame reset clears the clip");
+    expect(snap.task[PERF_TASK_FILE].last == 20, "frame reset keeps the last task");
+
+    perf_add(PERF_PAINT, 7);
+    perf_snap(&snap);
+    expect(snap.frame[PERF_PAINT].peak == 42, "a smaller sample keeps the peak");
+    perf_add(PERF_PAINT, 100);
+    perf_snap(&snap);
+    expect(snap.frame[PERF_PAINT].last == 107, "later samples still sum");
+    expect(snap.frame[PERF_PAINT].peak == 107, "a larger sample raises the peak");
+
+    perf_prepare_paint();
+    perf_add(PERF_PAINT, 15);
+    perf_add(PERF_PICTURE, 11);
+    perf_picture_clip(10, 8, 100, 80);
+    n = perf_format(rows, 8);
+    expect(n >= 2, "the panel has a frame line and a peak line");
+    expect(row_has(rows, n, "Paint 15"), "paint line shows the latest frame");
+    expect(row_has(rows, n, "pic 11"), "picture time is part of the paint line");
+    expect(row_has(rows, n, "10x8"), "clip size is on the paint line");
+    expect(row_has(rows, n, "other 4"), "other paint is paint minus picture");
+    expect(row_has(rows, n, "Copy 20 ms 1000 b"), "last file operation stays");
+    expect(row_has(rows, n, "Pic read 12"), "picture read stays");
+
+    perf_begin(PERF_DISPATCH);
+    perf_set(0);
+    perf_end(PERF_DISPATCH);
+    perf_set(1);
+    perf_snap(&snap);
+    expect(snap.frame[PERF_DISPATCH].last == 0, "turning off drops an open span");
+    expect(snap.task[PERF_TASK_FILE].seen == 0, "turning on clears old tasks");
+    perf_set(0);
+}
+
 int
 main(void)
 {
     test_log();
+    test_perf();
     test_dos_version();
     test_dos_paths();
     test_cpu_label();

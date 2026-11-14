@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include "fs/fs.h"
 #include "platform/plat.h"
+#include "platform/perf.h"
 #include "platform/plat_memory.h"
 
 #ifndef O_BINARY
@@ -234,10 +235,14 @@ tell(struct SearchWalk *w, const char *path)
 }
 
 static void
-log_search(unsigned long started, const char *loc, int hits, int err)
+log_search(unsigned long started, const char *loc, int hits,
+           unsigned long walked, int err)
 {
     plat_log_step(started, "search %s: %d hits, error %d (%s)",
                   loc != NULL ? loc : "", hits, err, fs_err_text(err));
+    if (perf_on()) {
+        perf_task(PERF_TASK_SEARCH, plat_msec() - started, walked, NULL);
+    }
 }
 
 static void
@@ -567,7 +572,7 @@ search_impl(const char *name_pat, const char *location, const char *text_pat,
     }
     if (!fs_zip_contains(loc) && !fs_is_dir(loc)) {
         fs_listing_clear(&listing);
-        log_search(started, loc, 0, ENOENT);
+        log_search(started, loc, 0, 0, ENOENT);
         return ENOENT;
     }
     memset(&w, 0, sizeof(w));
@@ -581,7 +586,7 @@ search_impl(const char *name_pat, const char *location, const char *text_pat,
     list_err = fs_listing_read(&listing, loc);
     if (list_err != 0 && list_err != FS_ERR_TOOMANY) {
         fs_listing_clear(&listing);
-        log_search(started, loc, 0, list_err);
+        log_search(started, loc, 0, 0, list_err);
         return list_err;
     }
     if (list_err == FS_ERR_TOOMANY) {
@@ -628,7 +633,7 @@ search_impl(const char *name_pat, const char *location, const char *text_pat,
     } else {
         err = 0;
     }
-    log_search(started, loc, w.hits_n, err);
+    log_search(started, loc, w.hits_n, w.nfiles + w.ndirs, err);
     return err;
 }
 

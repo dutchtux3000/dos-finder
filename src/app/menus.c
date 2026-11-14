@@ -477,6 +477,57 @@ menus_init(void)
     menus_build_finder();
 }
 
+/* 1 when an enabled flag or a checkmark differs from the last frame.
+ * The first sample only fills the record, so opening the desktop does
+ * not repaint a menu that is not open. */
+static int
+menu_marks_changed(void)
+{
+    static unsigned char was_dis[UI_MAX_MENUS * UI_MAX_ITEMS];
+    static unsigned char was_chk[UI_MAX_MENUS * UI_MAX_ITEMS];
+    static int have, have_n;
+    UiState *ui;
+    int i, j, n, items, slot, changed;
+    unsigned char dis, chk;
+
+    ui = ui_get();
+    changed = 0;
+    slot = 0;
+    n = ui->nmenus;
+    if (n > UI_MAX_MENUS) {
+        n = UI_MAX_MENUS;
+    }
+    for (i = 0; i < n; i++) {
+        items = ui->menus[i].nitems;
+        if (items > UI_MAX_ITEMS) {
+            items = UI_MAX_ITEMS;
+        }
+        for (j = 0; j < items; j++) {
+            dis = ui->menus[i].items[j].disabled ? 1 : 0;
+            chk = 0;
+            if (ui->handlers.command_checked != NULL
+                && ui->handlers.command_checked(ui->menus[i].items[j].command)) {
+                chk = 1;
+            }
+            if (!have || was_dis[slot] != dis || was_chk[slot] != chk) {
+                changed = 1;
+                was_dis[slot] = dis;
+                was_chk[slot] = chk;
+            }
+            slot++;
+        }
+    }
+    if (!have || have_n != slot) {
+        changed = 1;
+    }
+    have_n = slot;
+    if (!have) {
+        have = 1;
+        return 0;
+    }
+    return changed;
+}
+
 void
 menus_apply_front(void)
 {
@@ -499,9 +550,10 @@ menus_apply_front(void)
     if (want == mode) {
         if (want == 0) {
             app_sync_menus();
-            /* Enablement and checks change while the menu stays open. */
-            ui_menu_invalidate_open();
-        } else if (want == 2) {
+        }
+        /* A highlight already invalidates its row. Repaint the open
+         * pulldown only when a check or an enabled flag changed. */
+        if (menu_marks_changed()) {
             ui_menu_invalidate_open();
         }
         /* Titles and the stack change on either bar, including a document. */

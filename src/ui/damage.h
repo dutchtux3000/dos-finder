@@ -29,5 +29,11 @@ void ui_damage_reset(UiDamageList *d);
 void ui_damage_add(UiDamageList *d, int x, int y, int w, int h, int sw, int sh);
 int  ui_damage_overlap(int ax, int ay, int aw, int ah,
                        int bx, int by, int bw, int bh);
+/* Intersect content indexes [start, end) drawn at screen `origin`
+ * with the inclusive clip [clip_lo, clip_hi]. One content step is one
+ * screen pixel. Returns 0 when the intersection is empty. */
+int  ui_clip_span(int origin, int start, int end,
+                  int clip_lo, int clip_hi,
+                  int *out_start, int *out_end);
 
 #endif

@@ -100,6 +100,14 @@ For Linux: `make run-linux ARGS='--debug-redraw'`. The overlay never writes
 to the application backbuffer or invalidates the screen. Clock copies,
 hardware cursors, and drag outlines are outside the frame measurements.
 
+Start Finder with `--perf` (DOS also accepts `/perf`) to show task timings
+in that same bottom-left panel. F11 turns the meter on and off, including
+during a dialog or a file operation. The panel reports paint and screen-copy
+time, picture drawing inside that paint, player ticks, input dispatch, and
+the last folder listing, file operation, and search. Each line is the latest
+sample. Peaks last until the meter is turned off. The switch is not saved.
+The meter draws no borders, and `--debug-redraw` can be on at the same time.
+
 Checksums live in `scripts/pins.txt`. Fetch refuses a mismatch.
 
 `i586-pc-msdosdjgpp-gcc -dumpversion` after bootstrap-djgpp must be `12.2.0`.

@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include "fs/fs.h"
 #include "platform/plat.h"
+#include "platform/perf.h"
 
 #define COPY_CHUNK 32768
 #define MAX_DEPTH 32
@@ -18,6 +19,19 @@
 #define COPY_SKIPPED 1005
 
 static unsigned char g_buf[COPY_CHUNK];
+static unsigned long g_op_bytes;
+
+void
+fs_op_bytes(unsigned long n)
+{
+    g_op_bytes = n;
+}
+
+unsigned long
+fs_op_byte_count(void)
+{
+    return g_op_bytes;
+}
 
 static int
 pump(FsHooks *hk)
@@ -973,6 +987,7 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
     if (hk && hk->end) {
         hk->end(hk->ctx);
     }
+    fs_op_bytes(done);
     return e;
 }
 
@@ -997,10 +1012,14 @@ fs_copy_as(char *const *srcs, int nsrc, const char *dest_dir,
                  dest_names != NULL && dest_names[i] != NULL ? "/" : "",
                  dest_names != NULL && dest_names[i] != NULL ? dest_names[i] : "");
     }
+    fs_op_bytes(0);
     started = plat_msec();
     result = copy_paths(srcs, nsrc, dest_dir, dest_names, move, hk);
     plat_log_step(started, "%s batch: %d sources, error %d (%s)",
                   op, nsrc, result, result != 0 ? fs_err_text(result) : "ok");
+    if (perf_on()) {
+        perf_task(PERF_TASK_FILE, plat_msec() - started, fs_op_byte_count(), op);
+    }
     return result;
 }
 
@@ -1082,6 +1101,7 @@ fs_delete_impl(char *const *srcs, int nsrc, FsHooks *hk)
     if (e != 0) {
         return e;
     }
+    fs_op_bytes(bytes);
     nt = nfiles + ndirs;
     if (hk && hk->begin) {
         hk->begin(hk->ctx, "Delete", nt);
@@ -1109,10 +1129,15 @@ fs_delete(char *const *srcs, int nsrc, FsHooks *hk)
     for (i = 0; srcs != NULL && i < nsrc; i++) {
         plat_log("delete source %s", srcs[i]);
     }
+    fs_op_bytes(0);
     started = plat_msec();
     result = fs_delete_impl(srcs, nsrc, hk);
     plat_log_step(started, "delete batch: %d sources, error %d (%s)",
                   nsrc, result, result != 0 ? fs_err_text(result) : "ok");
+    if (perf_on()) {
+        perf_task(PERF_TASK_FILE, plat_msec() - started, fs_op_byte_count(),
+                  "delete");
+    }
     return result;
 }
 

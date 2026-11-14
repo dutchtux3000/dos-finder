@@ -13,9 +13,11 @@
 #include "picture/picprog.h"
 #include "picture/picfmt.h"
 #include "ui/finderui.h"
+#include "ui/damage.h"
 #include "fs/fs.h"
 #include "app/app.h"
 #include "platform/plat.h"
+#include "platform/perf.h"
 
 /* Do not call GrResetColors or GrSetRGBcolorMode. In 256-color mode
  * the 16 EGA colors stay put. The focused picture owns the other
@@ -564,8 +566,20 @@ pixel_bytes(const Picture *p)
 }
 
 static void
+note_decode(unsigned long started)
+{
+    if (!perf_on()) {
+        return;
+    }
+    perf_task(PERF_TASK_DECODE, plat_msec() - started, 0, NULL);
+}
+
+static void
 log_pixel_map(const Picture *p, int result, unsigned long started)
 {
+    if (perf_on()) {
+        perf_task(PERF_TASK_MAP, plat_msec() - started, 0, NULL);
+    }
     plat_log_step(started,
                   "picture map %s: result=%d (%s) storage=%s bytes=%lu",
                   p->path, result, result == 0 ? "ok"
@@ -580,6 +594,9 @@ static void
 log_picture_stage(const char *path, const char *stage, unsigned long started,
                   int result, int error, unsigned long bytes)
 {
+    if (perf_on() && stage != NULL && strcmp(stage, "read") == 0) {
+        perf_task(PERF_TASK_READ, plat_msec() - started, 0, NULL);
+    }
     plat_log_step(started,
                   "picture %s %s: result=%d bytes=%lu error=%d (%s)",
                   stage, path, result, bytes, error,
@@ -709,6 +726,7 @@ load_jpeg_screen(const char *logical, unsigned char *raw, size_t got,
     *out = NULL;
     started = plat_msec();
     dec = pic_jpeg_decode(raw, (long)got, &dw, &dh, &planes, &session);
+    note_decode(started);
     plat_log_step(started,
                   "picture decode %s: result=%d width=%d height=%d storage=%s bytes=%lu error=%s",
                   logical, pic_load_cancelled() ? 6 : dec, dw, dh,
@@ -989,6 +1007,7 @@ load_picture(const char *logical, Picture **out)
     started = plat_msec();
     plat_log("picture decode begin path=%s format=%d", logical, fmt);
     dec = pic_decode_view(raw, (long)got, fmt, &dw, &dh, &rgba, &mono);
+    note_decode(started);
     plat_log_step(started,
                   "picture decode %s: result=%d width=%d height=%d storage=%s error=%s",
                   logical, pic_load_cancelled() ? 6 : dec, dw, dh,
@@ -1448,7 +1467,7 @@ picture_pixel(const Picture *p, int x, int y)
 }
 
 static void
-picture_draw(UiWindow *w)
+picture_draw_body(UiWindow *w)
 {
     Picture *p;
     GrColor *row;
@@ -1456,6 +1475,7 @@ picture_draw(UiWindow *w)
     int cx, cy, cw, ch;
     int dw, dh, vw, vh, vx, vy;
     int x0, y0, x1, y1, y, x, sx, sy, dx, dy, ox, oy;
+    int sx0, sy0, clip_x1, clip_y1, clip_x2, clip_y2;
 
     p = (Picture *)w->model;
     if (p == NULL || !picture_has_pixels(p) || p->w <= 0 || p->h <= 0) {
@@ -1499,6 +1519,16 @@ picture_draw(UiWindow *w)
             oy = (ch - dh) / 2;
         }
     }
+    /* The damaged rectangle is the clip. Sample only that strip, including
+     * a scaled Fit or Fill view. */
+    sx0 = cx + ox + (x0 - w->scroll_x);
+    sy0 = cy + oy + (y0 - w->scroll_y);
+    GrGetClipBox(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
+    if (!ui_clip_span(sx0, x0, x1, clip_x1, clip_x2, &x0, &x1)
+        || !ui_clip_span(sy0, y0, y1, clip_y1, clip_y2, &y0, &y1)) {
+        return;
+    }
+    perf_picture_clip(x1 - x0, y1 - y0, dw, dh);
     if (p->pix16 == NULL && p->mono == NULL && p->rot == 0
         && dw == p->w && dh == p->h) {
         for (y = y0; y < y1; y++) {
@@ -1564,6 +1594,14 @@ picture_draw(UiWindow *w)
         dy = cy + oy + (y - w->scroll_y);
         GrPutScanline(dx, dx + (x1 - x0) - 1, dy, row, GrWRITE);
     }
+}
+
+static void
+picture_draw(UiWindow *w)
+{
+    perf_begin(PERF_PICTURE);
+    picture_draw_body(w);
+    perf_end(PERF_PICTURE);
 }
 
 static int

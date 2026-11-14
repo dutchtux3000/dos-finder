@@ -9,6 +9,7 @@
 #include "app/prefs.h"
 #include "app/menus.h"
 #include "platform/plat.h"
+#include "platform/perf.h"
 #include "platform/plat_clip.h"
 #include "editor/editor.h"
 #include "picture/picture.h"
@@ -36,8 +37,11 @@ media_changed(int volume)
 void
 app_players_tick(void)
 {
+    perf_clear(PERF_PLAYERS);
+    perf_begin(PERF_PLAYERS);
     sound_tick();
     cdplay_tick();
+    perf_end(PERF_PLAYERS);
 }
 
 long

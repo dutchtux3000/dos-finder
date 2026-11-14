@@ -222,9 +222,24 @@ progress_animate(unsigned long now)
     return 1;
 }
 
+static void
+progress_take(UiState *ui, GrEvent *ev, int allow_cancel)
+{
+    if (ui_filter_event(ev)) {
+        return;
+    }
+    if (ui_perf_key(ev)) {
+        return;
+    }
+    if (!ui_wheel_dispatch(ev) && allow_cancel) {
+        progress_event(ui, ev);
+    }
+}
+
 /* Read queued input. allow_cancel is 0 while a step cannot
  * stop: the events are still taken so they do not fall through, and
- * Cancel, Esc, and WMEND do not set cancelled. */
+ * Cancel, Esc, and WMEND do not set cancelled. F11 still toggles the
+ * performance meter. */
 static void
 progress_pump(int allow_cancel)
 {
@@ -237,16 +252,12 @@ progress_pump(int allow_cancel)
     redraw = 0;
     while (GrEventCheck()) {
         GrEventRead(&ev);
-        if (!ui_filter_event(&ev) && !ui_wheel_dispatch(&ev) && allow_cancel) {
-            progress_event(ui, &ev);
-        }
+        progress_take(ui, &ev, allow_cancel);
         redraw = 1;
     }
     GrEventRead(&ev);
     if (ev.type != GREV_NULL) {
-        if (!ui_filter_event(&ev) && !ui_wheel_dispatch(&ev) && allow_cancel) {
-            progress_event(ui, &ev);
-        }
+        progress_take(ui, &ev, allow_cancel);
         redraw = 1;
     }
     if (progress_animate(GrMsecTime())) redraw = 1;

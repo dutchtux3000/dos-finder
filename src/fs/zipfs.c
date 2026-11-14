@@ -12,6 +12,7 @@
 #include "fs/listing.h"
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
+#include "platform/perf.h"
 #include "zip/zipio.h"
 
 #ifndef O_BINARY
@@ -2471,6 +2472,7 @@ fs_zip_copy_impl(char *const *srcs, int nsrc, const char *dest_dir,
     if (hk != NULL && hk->end != NULL) {
         hk->end(hk->ctx);
     }
+    fs_op_bytes(ctl.done);
     return e;
 }
 
@@ -3421,6 +3423,7 @@ fs_zip_extract_impl(const char *archive, const char *dest_dir, FsHooks *hk)
     if (hk != NULL && hk->end != NULL) {
         hk->end(hk->ctx);
     }
+    fs_op_bytes(ctl.done);
     strs_free(&tops);
     return e;
 }
@@ -3434,10 +3437,15 @@ fs_zip_extract(const char *archive, const char *dest_dir, FsHooks *hk)
     plat_log("zip extract %s -> %s",
              archive != NULL ? archive : "(null)",
              dest_dir != NULL ? dest_dir : "(null)");
+    fs_op_bytes(0);
     started = plat_msec();
     result = fs_zip_extract_impl(archive, dest_dir, hk);
     plat_log_step(started, "zip extract: error %d (%s)",
                   result, result != 0 ? fs_err_text(result) : "ok");
+    if (perf_on()) {
+        perf_task(PERF_TASK_FILE, plat_msec() - started, fs_op_byte_count(),
+                  "extract");
+    }
     return result;
 }
 
@@ -3526,6 +3534,7 @@ fs_zip_delete_impl(char *const *srcs, int nsrc, FsHooks *hk)
     if (hk != NULL && hk->end != NULL) {
         hk->end(hk->ctx);
     }
+    fs_op_bytes(bytes);
     return e;
 }
 
@@ -4057,6 +4066,7 @@ compress_host(char **use, int nuse, const char *dest, int replace, FsHooks *hk)
         restore_pass(dest, saved_pass);
     }
     if (e != 0) {
+        fs_op_bytes(ctl.done);
         unlink(tmp_h);
         return e;
     }
@@ -4066,6 +4076,7 @@ compress_host(char **use, int nuse, const char *dest, int replace, FsHooks *hk)
     if (e == 0 && replace) {
         fs_zip_set_password(dest, "");
     }
+    fs_op_bytes(ctl.done);
     return e;
 }
 
@@ -4111,6 +4122,7 @@ compress_nested(char **use, int nuse, const char *dest, int replace, FsHooks *hk
     }
     e = compress_fill(use, nuse, tmp_l, hk, &ctl);
     if (e != 0) {
+        fs_op_bytes(ctl.done);
         unlink(tmp_h);
         return e;
     }
@@ -4125,6 +4137,7 @@ compress_nested(char **use, int nuse, const char *dest, int replace, FsHooks *hk
     zip_block(hk, 0, span);
     unlink(tmp_h);
     progress_end(hk);
+    fs_op_bytes(ctl.done);
     return map_io(st);
 }
 
@@ -4194,10 +4207,15 @@ fs_zip_compress_at(char *const *srcs, int nsrc, const char *dest_path,
     plat_log("zip compress %d sources -> %s (%s)", nsrc,
              dest_path != NULL ? dest_path : "(null)",
              replace ? "replace" : "merge");
+    fs_op_bytes(0);
     started = plat_msec();
     result = fs_zip_compress_at_impl(srcs, nsrc, dest_path, replace, hk);
     plat_log_step(started, "zip compress: error %d (%s)",
                   result, result != 0 ? fs_err_text(result) : "ok");
+    if (perf_on()) {
+        perf_task(PERF_TASK_FILE, plat_msec() - started, fs_op_byte_count(),
+                  "compress");
+    }
     return result;
 }
 
@@ -4212,12 +4230,18 @@ fs_zip_compress(char *const *srcs, int nsrc, int replace, FsHooks *hk)
     if (srcs == NULL || nsrc <= 0 || nsrc > 64) {
         plat_log_step(started, "zip compress: error %d (%s)",
                       EINVAL, fs_err_text(EINVAL));
+        if (perf_on()) {
+            perf_task(PERF_TASK_FILE, plat_msec() - started, 0, "compress");
+        }
         return EINVAL;
     }
     e = fs_zip_compress_dest(srcs[0], dest, (int)sizeof(dest));
     if (e != 0) {
         plat_log_step(started, "zip compress destination: error %d (%s)",
                       e, fs_err_text(e));
+        if (perf_on()) {
+            perf_task(PERF_TASK_FILE, plat_msec() - started, 0, "compress");
+        }
         return e;
     }
     return fs_zip_compress_at(srcs, nsrc, dest, replace, hk);

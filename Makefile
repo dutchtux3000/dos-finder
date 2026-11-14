@@ -204,7 +204,8 @@ APP_SRCS := \
 	src/fs/ops.c \
 	src/fs/zipfs.c \
 	src/fs/search.c \
-	src/platform/plat_common.c
+	src/platform/plat_common.c \
+	src/platform/perf.c
 
 FS_TEST_SRCS := \
 	tests/fs_test.c \
@@ -218,6 +219,7 @@ FS_TEST_SRCS := \
 	src/fs/zipfs.c \
 	src/fs/search.c \
 	src/platform/plat_common.c \
+	src/platform/perf.c \
 	src/platform/plat_linux.c
 
 LINUX_SRCS := $(APP_SRCS) src/platform/plat_linux.c \
@@ -263,6 +265,7 @@ UITEST_SRCS := \
 	src/fs/ops.c \
 	src/fs/zipfs.c \
 	src/platform/plat_common.c \
+	src/platform/perf.c \
 	src/platform/plat_input.c \
 	src/platform/plat_clip.c
 
@@ -309,6 +312,7 @@ INSTALL_SRCS := \
 	src/fs/folder.c \
 	src/fs/ops.c \
 	src/platform/plat_common.c \
+	src/platform/perf.c \
 	src/platform/plat_input.c \
 	src/platform/plat_clip.c
 
@@ -327,6 +331,7 @@ INSTALL_TEST_SRCS := \
 	src/fs/ops.c \
 	src/fs/zipfs.c \
 	src/platform/plat_common.c \
+	src/platform/perf.c \
 	src/platform/plat_linux.c
 
 LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(LINUX_SRCS))
@@ -683,6 +688,7 @@ test-zip: bin $(ZIP_LINUX_OBJS)
 		$(ROOT)/src/fs/cdaudio.c \
 		$(ROOT)/src/fs/ops.c \
 		$(ROOT)/src/platform/plat_common.c \
+		$(ROOT)/src/platform/perf.c \
 		$(ROOT)/src/platform/plat_linux.c \
 		$(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/zip_test
@@ -844,7 +850,7 @@ test-picture: bin $(TIFF_LINUX_A)
 
 ZIP_LFN_DOS_OBJS := $(addprefix $(ROOT)/build/dos/, \
     fs/error.o fs/path.o fs/volume.o fs/folder.o fs/cdaudio.o fs/ops.o fs/zipfs.o fs/search.o \
-    platform/plat_common.o platform/plat_dos.o platform/plat_memory.o platform/kbd_dos.o) $(ZIP_DOS_OBJS)
+    platform/plat_common.o platform/perf.o platform/plat_dos.o platform/plat_memory.o platform/kbd_dos.o) $(ZIP_DOS_OBJS)
 
 test-zip-lfn: bin $(ZIP_LFN_DOS_OBJS)
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/ziplfn.exe \
@@ -922,6 +928,7 @@ test-plat: bin
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/plat_info_test \
 		$(ROOT)/tests/plat_info_test.c \
 		$(ROOT)/src/platform/plat_common.c \
+		$(ROOT)/src/platform/perf.c \
 		$(ROOT)/src/platform/plat_linux.c
 	$(ROOT)/bin/plat_info_test
 

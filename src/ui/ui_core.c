@@ -5,6 +5,7 @@
 #include "ui/finderui.h"
 #include "ui/damage.h"
 #include "platform/plat.h"
+#include "platform/perf.h"
 
 static UiState g_ui;
 static int g_dblclick_ms = 500;
@@ -18,6 +19,9 @@ static UiDamage g_debug_rect[UI_DAMAGE_MAX];
 static long g_debug_until;
 static unsigned long g_debug_frame;
 static char g_debug_line[2][96];
+static int g_panel_h;
+
+#define PERF_PANEL_W 420
 
 /* Restore only the diagnostic pixels, never repaint application layers. */
 static void
@@ -28,51 +32,147 @@ debug_copy(int x, int y, int w, int h)
 }
 
 static void
+copy_meter_row(char *dst, const char *src)
+{
+    int i;
+
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    for (i = 0; i < PERF_ROW - 1 && src[i] != '\0'; i++) {
+        dst[i] = src[i];
+    }
+    dst[i] = '\0';
+}
+
+static int
+overlay_lines(char lines[][PERF_ROW], int max)
+{
+    int n;
+
+    n = 0;
+    if (g_debug_redraw && g_debug_frame && n < max) {
+        copy_meter_row(lines[n], g_debug_line[0]);
+        if (lines[n][0] != '\0') {
+            n++;
+        }
+    }
+    if (g_debug_redraw && g_debug_frame && n < max) {
+        copy_meter_row(lines[n], g_debug_line[1]);
+        if (lines[n][0] != '\0') {
+            n++;
+        }
+    }
+    if (perf_on() && n < max) {
+        n += perf_format(lines + n, max - n);
+    }
+    return n;
+}
+
+static void
 debug_overlay(int show)
 {
     GrContext saved;
     UiDamage *r;
     GrColor color;
-    int i, mb, x1, y1, x2, y2, py;
+    char lines[8][PERF_ROW];
+    int i, nlines, mb, x1, y1, x2, y2, py, ph, borders, have_color;
 
-    if (!g_debug_redraw || !g_ui.back || (!show && !g_debug_drawn)) return;
-    if (show && g_debug_drawn) return;
+    nlines = 0;
+    ph = 0;
+    borders = 0;
+    have_color = 0;
+    color = 0;
+    if (!g_ui.back || (!show && !g_debug_drawn)) {
+        return;
+    }
+    if (show && g_debug_drawn) {
+        return;
+    }
+    if (show) {
+        nlines = overlay_lines(lines, 8);
+        borders = g_debug_redraw && g_debug_n > 0;
+        if (!borders && nlines == 0) {
+            return;
+        }
+        if (nlines > 0) {
+            ph = 2 + nlines * 10;
+            if (ph > GrScreenY()) {
+                ph = GrScreenY();
+            }
+        }
+    } else {
+        ph = g_panel_h;
+        borders = g_debug_n > 0;
+    }
     GrSaveContext(&saved);
     GrSetContext(GrScreenContext());
     GrGetClipBox(&x1, &y1, &x2, &y2);
     GrResetClipBox();
     ui_outline_suspend();
     mb = GrMouseBlock(NULL, 0, 0, GrScreenX() - 1, GrScreenY() - 1);
-    color = show ? GrAllocColor(255, 0, g_debug_full ? 0 : 255) : 0;
-    for (i = 0; i < g_debug_n; i++) {
-        r = &g_debug_rect[i];
-        if (show) {
-            GrBox(r->x, r->y, r->x + r->w - 1, r->y + r->h - 1, color);
-        } else {
-            debug_copy(r->x, r->y, r->w, 1);
-            debug_copy(r->x, r->y + r->h - 1, r->w, 1);
-            debug_copy(r->x, r->y, 1, r->h);
-            debug_copy(r->x + r->w - 1, r->y, 1, r->h);
+    if (show && borders) {
+        color = GrAllocColor(255, 0, g_debug_full ? 0 : 255);
+        have_color = 1;
+    }
+    if (borders) {
+        for (i = 0; i < g_debug_n; i++) {
+            r = &g_debug_rect[i];
+            if (show) {
+                GrBox(r->x, r->y, r->x + r->w - 1, r->y + r->h - 1, color);
+            } else {
+                debug_copy(r->x, r->y, r->w, 1);
+                debug_copy(r->x, r->y + r->h - 1, r->w, 1);
+                debug_copy(r->x, r->y, 1, r->h);
+                debug_copy(r->x + r->w - 1, r->y, 1, r->h);
+            }
         }
     }
-    py = GrScreenY() - 22;
-    if (g_debug_frame) {
+    if (ph > 0) {
+        py = GrScreenY() - ph;
         if (show) {
-            GrSetClipBox(0, py, 419, py + 21);
-            GrFilledBox(0, py, 419, py + 21, GrBlack());
-            ui_text_font(&GrFont_PC6x8, 3, py + 2, g_debug_line[0], GrWhite(), GrBlack());
-            ui_text_font(&GrFont_PC6x8, 3, py + 12, g_debug_line[1], GrWhite(), GrBlack());
+            GrSetClipBox(0, py, PERF_PANEL_W - 1, py + ph - 1);
+            GrFilledBox(0, py, PERF_PANEL_W - 1, py + ph - 1, GrBlack());
+            for (i = 0; i < nlines; i++) {
+                ui_text_font(&GrFont_PC6x8, 3, py + 2 + i * 10, lines[i],
+                             GrWhite(), GrBlack());
+            }
+            g_panel_h = ph;
         } else {
-            debug_copy(0, py, 420, 22);
+            debug_copy(0, py, PERF_PANEL_W, ph);
+            g_panel_h = 0;
         }
     }
-    if (show) GrFreeColor(color);
+    if (have_color) {
+        GrFreeColor(color);
+    }
     GrResetClipBox();
     GrMouseUnBlock(mb);
     ui_outline_resume();
     GrSetClipBox(x1, y1, x2, y2);
     GrSetContext(&saved);
     g_debug_drawn = show;
+}
+
+int
+ui_perf_key(const GrEvent *ev)
+{
+    if (ev == NULL || ev->type != GREV_KEY || ev->p1 != GrKey_F11) {
+        return 0;
+    }
+    if ((ev->kbstat & (GRKBS_CTRL | GRKBS_ALT | GRKBS_SHIFT)) != 0) {
+        return 0;
+    }
+    if (!ui_keyboard_accept(ev)) {
+        return 1;
+    }
+    ui_redraw_debug_hide();
+    perf_set(perf_on() ? 0 : 1);
+    if (perf_on() || g_debug_redraw) {
+        ui_redraw_debug_show();
+    }
+    return 1;
 }
 
 void ui_redraw_debug_hide(void) { debug_overlay(0); }
@@ -358,10 +458,135 @@ ui_invalidate(int x, int y, int w, int h)
     }
 }
 
+/* Keep a fragment. A zero-area piece is skipped. A full list means the
+ * caller should treat the window as visible and keep one rectangle. */
+static int
+push_frag(UiDamage *frag, int *n, int cap, int x, int y, int w, int h)
+{
+    if (w <= 0 || h <= 0) {
+        return 1;
+    }
+    if (*n >= cap) {
+        return 0;
+    }
+    frag[*n].x = x;
+    frag[*n].y = y;
+    frag[*n].w = w;
+    frag[*n].h = h;
+    (*n)++;
+    return 1;
+}
+
+/* 1 when [x, x+w) by [y, y+h) lies inside the union of the covers.
+ * More than eight leftover pieces counts as visible. */
+static int
+rect_inside_union(int x, int y, int w, int h, const UiDamage *cover, int ncover)
+{
+    UiDamage frag[8], next[8];
+    int nf, nn, i, c, ix, iy, iw, ih, rx, ry, rw, rh;
+
+    if (w <= 0 || h <= 0) {
+        return 1;
+    }
+    if (ncover <= 0) {
+        return 0;
+    }
+    frag[0].x = x;
+    frag[0].y = y;
+    frag[0].w = w;
+    frag[0].h = h;
+    nf = 1;
+    for (c = 0; c < ncover; c++) {
+        nn = 0;
+        for (i = 0; i < nf; i++) {
+            rx = frag[i].x;
+            ry = frag[i].y;
+            rw = frag[i].w;
+            rh = frag[i].h;
+            if (!ui_damage_overlap(rx, ry, rw, rh,
+                                   cover[c].x, cover[c].y,
+                                   cover[c].w, cover[c].h)) {
+                if (!push_frag(next, &nn, 8, rx, ry, rw, rh)) {
+                    return 0;
+                }
+                continue;
+            }
+            ix = rx > cover[c].x ? rx : cover[c].x;
+            iy = ry > cover[c].y ? ry : cover[c].y;
+            iw = (rx + rw < cover[c].x + cover[c].w
+                  ? rx + rw : cover[c].x + cover[c].w) - ix;
+            ih = (ry + rh < cover[c].y + cover[c].h
+                  ? ry + rh : cover[c].y + cover[c].h) - iy;
+            if (!push_frag(next, &nn, 8, rx, ry, rw, iy - ry)) {
+                return 0;
+            }
+            if (!push_frag(next, &nn, 8, rx, iy + ih, rw,
+                           (ry + rh) - (iy + ih))) {
+                return 0;
+            }
+            if (!push_frag(next, &nn, 8, rx, iy, ix - rx, ih)) {
+                return 0;
+            }
+            if (!push_frag(next, &nn, 8, ix + iw, iy,
+                           (rx + rw) - (ix + iw), ih)) {
+                return 0;
+            }
+        }
+        nf = nn;
+        for (i = 0; i < nf; i++) {
+            frag[i] = next[i];
+        }
+        if (nf == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Body and the offset shadow are opaque. The two corners of the
+ * bounding box are not, so a window that only sticks out there is
+ * still invalidated. */
+static int
+window_fully_covered(const UiWindow *w)
+{
+    UiDamage cover[2 * UI_MAX_WINDOWS];
+    UiWindow *upper;
+    int n, i;
+
+    n = 0;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        upper = &g_ui.windows[i];
+        if (!upper->in_use || upper == w || upper->z <= w->z) {
+            continue;
+        }
+        if (upper->w <= 0 || upper->h <= 0) {
+            continue;
+        }
+        if (n + 2 > 2 * UI_MAX_WINDOWS) {
+            break;
+        }
+        cover[n].x = upper->x;
+        cover[n].y = upper->y;
+        cover[n].w = upper->w;
+        cover[n].h = upper->h;
+        n++;
+        cover[n].x = upper->x + UI_SHADOW;
+        cover[n].y = upper->y + UI_SHADOW;
+        cover[n].w = upper->w;
+        cover[n].h = upper->h;
+        n++;
+    }
+    return rect_inside_union(w->x, w->y, w->w + UI_SHADOW, w->h + UI_SHADOW,
+                             cover, n);
+}
+
 void
 ui_invalidate_window(const UiWindow *w)
 {
     if (w == NULL || !w->in_use) {
+        return;
+    }
+    if (window_fully_covered(w)) {
         return;
     }
     ui_invalidate(w->x, w->y, w->w + UI_SHADOW, w->h + UI_SHADOW);
@@ -404,6 +629,7 @@ int
 ui_init(void)
 {
     g_debug_redraw = g_debug_drawn = g_debug_n = 0;
+    g_panel_h = 0;
     g_debug_frame = 0;
     memset(&g_ui, 0, sizeof(g_ui));
     g_ui.overlay_win = -1;
@@ -432,6 +658,7 @@ ui_recreate_backbuffer(void)
 {
     /* The video mode may already have changed; old screen pixels are gone. */
     g_debug_drawn = g_debug_n = 0;
+    g_panel_h = 0;
     g_debug_frame = 0;
     if (g_ui.back) {
         GrDestroyContext(g_ui.back);
@@ -576,7 +803,7 @@ ui_frame(void)
 {
     GrContext saved;
     UiDamage local[UI_DAMAGE_MAX];
-    int n, i, all, reason;
+    int n, i, all, reason, timing;
     unsigned long started, paint_ms, blit_ms, area, stamp;
 
     if ((g_ui.hold_frames && !g_ui.dialog_open && !g_ui.progress_open && !g_ui.modal.open)
@@ -603,30 +830,36 @@ ui_frame(void)
     g_ui.dirty = 0;
 
     paint_ms = blit_ms = area = 0;
-    started = g_debug_redraw ? plat_msec() : 0;
+    timing = g_debug_redraw || perf_on();
+    perf_prepare_paint();
+    started = timing ? plat_msec() : 0;
     GrSaveContext(&saved);
     GrSetContext(g_ui.back);
     ui_clip_reset();
     if (all) {
         paint_region(0, 0, GrScreenX(), GrScreenY());
-        stamp = g_debug_redraw ? plat_msec() : 0;
+        stamp = timing ? plat_msec() : 0;
         paint_ms += stamp - started;
         blit_region(&saved, 0, 0, GrScreenX(), GrScreenY());
-        blit_ms += g_debug_redraw ? plat_msec() - stamp : 0;
+        blit_ms += timing ? plat_msec() - stamp : 0;
         area = (unsigned long)GrScreenX() * GrScreenY();
     } else {
         for (i = 0; i < n; i++) {
-            started = g_debug_redraw ? plat_msec() : 0;
+            started = timing ? plat_msec() : 0;
             paint_region(local[i].x, local[i].y, local[i].w, local[i].h);
-            stamp = g_debug_redraw ? plat_msec() : 0;
+            stamp = timing ? plat_msec() : 0;
             paint_ms += stamp - started;
             blit_region(&saved, local[i].x, local[i].y, local[i].w, local[i].h);
-            blit_ms += g_debug_redraw ? plat_msec() - stamp : 0;
+            blit_ms += timing ? plat_msec() - stamp : 0;
             area += (unsigned long)local[i].w * local[i].h;
         }
     }
     ui_clip_reset();
     GrSetContext(&saved);
+    if (perf_on()) {
+        perf_add(PERF_PAINT, paint_ms);
+        perf_add(PERF_BLIT, blit_ms);
+    }
     if (g_debug_redraw) {
         static const char *reasons[] = {
             "partial", "explicit", "screen request", "coverage >=75%",
@@ -650,6 +883,8 @@ ui_frame(void)
         snprintf(g_debug_line[1], sizeof(g_debug_line[1]),
                  "Paint %lums  copy %lums  %s", paint_ms, blit_ms,
                  reasons[all ? reason : UI_DAMAGE_NONE]);
+    }
+    if (g_debug_redraw || perf_on()) {
         ui_redraw_debug_show();
     }
 }
@@ -1372,6 +1607,9 @@ ui_dispatch(GrEvent *ev)
         return;
     }
     if (ev->type == GREV_KEY) {
+        if (ui_perf_key(ev)) {
+            return;
+        }
         if (!ui_keyboard_accept(ev)) {
             return;
         }

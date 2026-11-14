@@ -54,6 +54,42 @@ covers_most(int w, int h, int sw, int sh)
     return (long)w * (long)h * 4 >= (long)sw * (long)sh * 3;
 }
 
+int
+ui_clip_span(int origin, int start, int end,
+             int clip_lo, int clip_hi,
+             int *out_start, int *out_end)
+{
+    int a, b;
+
+    if (out_start == NULL || out_end == NULL) {
+        return 0;
+    }
+    if (end <= start || clip_lo > clip_hi) {
+        return 0;
+    }
+    a = start;
+    b = end;
+    if (clip_lo > origin) {
+        a += clip_lo - origin;
+    }
+    /* Screen of the last index is origin + (index - start). */
+    if (origin + (b - start) - 1 > clip_hi) {
+        b = start + (clip_hi - origin) + 1;
+    }
+    if (a < start) {
+        a = start;
+    }
+    if (b > end) {
+        b = end;
+    }
+    if (b <= a) {
+        return 0;
+    }
+    *out_start = a;
+    *out_end = b;
+    return 1;
+}
+
 void
 ui_damage_add(UiDamageList *d, int x, int y, int w, int h, int sw, int sh)
 {

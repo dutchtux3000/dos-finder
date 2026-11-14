@@ -220,6 +220,10 @@ int  fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHook
 int  fs_copy_as(char *const *srcs, int nsrc, const char *dest_dir,
                 char *const *dest_names, int move, FsHooks *hk);
 int  fs_delete(char *const *srcs, int nsrc, FsHooks *hk);
+/* Byte count of the file operation in progress. A zip path reports the
+ * bytes it wrote before returning to the host wrapper. */
+void fs_op_bytes(unsigned long n);
+unsigned long fs_op_byte_count(void);
 
 /* One search hit. path is the full logical path. The parent shown in
  * the Location column is derived from path. */

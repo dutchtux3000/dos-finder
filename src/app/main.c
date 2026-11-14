@@ -18,6 +18,7 @@
 #include "app/menus.h"
 #include "ui/finderui.h"
 #include "platform/plat.h"
+#include "platform/perf.h"
 #include "editor/editor.h"
 #include "sound/mixer.h"
 #include "picture/picture.h"
@@ -96,6 +97,9 @@ print_help(void)
         "      Write FINDER.LOG for this run. On DOS, /log does the same.\n"
         "  --debug-redraw\n"
         "      Show repaint regions and timings. F12 forces a full redraw.\n"
+        "  --perf\n"
+        "      Show task timings. F11 turns the meter on and off.\n"
+        "      On DOS, /perf does the same. This mode draws no borders.\n"
         "  --about\n"
         "      Open the About window.\n"
         "  path\n"
@@ -138,6 +142,9 @@ pick_startup_mode(int argc, char **argv, int *width, int *height,
             continue;
         }
         if (plat_log_switch(argv[i])) {
+            continue;
+        }
+        if (perf_switch(argv[i])) {
             continue;
         }
         if (arg_eq(argv[i], "--about")) {
@@ -279,6 +286,7 @@ main(int argc, char **argv)
     }
     for (i = 1; i < argc; i++) {
         if (arg_eq(argv[i], "--debug-redraw")) ui_redraw_debug_set(1);
+        if (perf_switch(argv[i])) perf_set(1);
     }
     boot_step("Loading icons and cursors...", 3, 5);
     started = plat_msec();
@@ -371,7 +379,10 @@ main(int argc, char **argv)
             if (input) continue;
         }
         if (ev.type != GREV_NULL) {
+            perf_clear(PERF_DISPATCH);
+            perf_begin(PERF_DISPATCH);
             ui_dispatch(&ev);
+            perf_end(PERF_DISPATCH);
         }
         ui_scroll_repeat_tick();
         app_calc_tick();
