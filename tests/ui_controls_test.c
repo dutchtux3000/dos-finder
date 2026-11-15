@@ -9,6 +9,7 @@
 static GrColor test_black;
 static GrColor test_white = 1;
 static GrColor test_gray = 7;
+static GrColor test_dark_gray = 8;
 #define GrBlack() test_black
 #define GrWhite() test_white
 #include "../src/ui/ui_controls.c"
@@ -17,7 +18,8 @@ static GrColor test_gray = 7;
 static GrBitmap last_pattern;
 
 GrColor icons_ega(int index)
-{ return index == 7 ? test_gray : (index == 0 ? test_black : test_white); }
+{ return index == 8 ? test_dark_gray :
+         (index == 7 ? test_gray : (index == 0 ? test_black : test_white)); }
 
 void GrPatternFilledBox(int x, int y, int xx, int yy, GrPattern *p)
 {
@@ -29,20 +31,19 @@ static void test_pattern_rebind(void)
 {
     patterns_init();
     ui_fill_scroll(0, 0, 7, 7);
-    assert(last_pattern.bmp_fgcolor == 0 && last_pattern.bmp_bgcolor == 7);
+    assert(last_pattern.bmp_fgcolor == 8 && last_pattern.bmp_bgcolor == 7);
     /* A mode change can assign different cells to the UI colors.
      * The old cells may subsequently belong to a picture palette. */
     test_black = 22;
     test_white = 23;
     test_gray = 24;
+    test_dark_gray = 25;
     patterns_rebind();
     ui_fill_scroll(0, 0, 7, 7);
-    assert(last_pattern.bmp_fgcolor == 22 && last_pattern.bmp_bgcolor == 24);
-    assert(last_pattern.bmp_height == 4);
-    assert((unsigned char)last_pattern.bmp_data[0] == 0x88u);
-    assert((unsigned char)last_pattern.bmp_data[1] == 0x00u);
-    assert((unsigned char)last_pattern.bmp_data[2] == 0x22u);
-    assert((unsigned char)last_pattern.bmp_data[3] == 0x00u);
+    assert(last_pattern.bmp_fgcolor == 25 && last_pattern.bmp_bgcolor == 24);
+    assert(last_pattern.bmp_height == 2);
+    assert((unsigned char)last_pattern.bmp_data[0] == 0x22u);
+    assert((unsigned char)last_pattern.bmp_data[1] == 0x88u);
     ui_fill_stripes(0, 0, 7, 7);
     assert(last_pattern.bmp_fgcolor == 22 && last_pattern.bmp_bgcolor == 23);
     ui_fill_desktop(0, 0, 7, 7);
@@ -50,6 +51,7 @@ static void test_pattern_rebind(void)
     test_black = 0;
     test_white = 1;
     test_gray = 7;
+    test_dark_gray = 8;
     patterns_rebind();
 }
 

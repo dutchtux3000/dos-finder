@@ -345,7 +345,8 @@ Open items are listed first. Done items are under the Done heading, in the same 
       refer to old cells that picture palettes can recolor. Added a
       headless color-handle regression and updated Settings Help.
       Follow-up: match the supplied scrollbar pattern with staggered
-      black dots on EGA light gray; keep idle tracks white. Updated the
+      dark gray dots on EGA light gray, every row with a 2 px stagger
+      (bitmap rows 22 88); keep idle tracks white. Updated the
       shared pixel contract, Help, and pattern/color regression.
       Shared control and Help tests, Linux and DOS builds passed.
 

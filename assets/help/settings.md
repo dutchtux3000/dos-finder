@@ -31,7 +31,7 @@ Menu blinking controls the flash when a menu or popup choice is selected.
 ## Screen
 Choose a supported resolution and color depth. [Pictures](picture.md) need
 at least 256 colors. The available modes depend on the graphics driver.
-Scrollbar tracks use staggered black dots on light gray and keep their colors
+Scrollbar tracks use staggered dark gray dots on light gray and keep their colors
 when changing modes or opening pictures.
 The Screensaver checkbox and delay control idle screen blanking.
 
