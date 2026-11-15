@@ -16,8 +16,8 @@ typedef struct {
     int list_sel;
     int vol_index;
     /* Keyboard focus. One control owns the keys.
-     * 0 directory, 1 list, 2 name (Save), 3 eject, 4 drive,
-     * 5 open/save, 6 cancel. */
+     * 0 directory, 1 list, 2 name (Save), 3 drive, 4 desktop,
+     * 5 open/save/select, 6 cancel. */
     int focus;
 } UiFilePicker;
 
@@ -30,12 +30,15 @@ static void (*g_media_changed)(int volume);
 #define SAVE_BOTTOM 16
 
 /* Keyboard focus. One control owns the keys. */
-#define PICK_DIR     0
-#define PICK_LIST    1
-#define PICK_NAME    2
-#define PICK_DRIVE   3
-#define PICK_ACTION  4
-#define PICK_CANCEL  5
+#define PICK_DIR      0
+#define PICK_LIST     1
+#define PICK_NAME     2
+#define PICK_DRIVE    3
+#define PICK_DESKTOP  4
+#define PICK_ACTION   5
+#define PICK_CANCEL   6
+/* Same gap as Open/Save/Select and Cancel. */
+#define PICK_BTN_GAP  8
 
 static FolderModel *g_pick_model;
 static int g_pick_result; /* 0 running, 1 ok, -1 cancel */
@@ -197,7 +200,7 @@ clamp_top(UiFilePicker *p, int vis)
     }
 }
 
-/* Directory, list, Save name, Drive, Open/Save/Select, Cancel.
+/* Directory, list, Save name, Drive, Desktop, Open/Save/Select, Cancel.
  * An empty list is not a stop. */
 static int
 pick_chain(const UiFilePicker *p, int *slots)
@@ -213,6 +216,7 @@ pick_chain(const UiFilePicker *p, int *slots)
         slots[n++] = PICK_NAME;
     }
     slots[n++] = PICK_DRIVE;
+    slots[n++] = PICK_DESKTOP;
     slots[n++] = PICK_ACTION;
     slots[n++] = PICK_CANCEL;
     return n;
@@ -286,6 +290,24 @@ focus_browsing(UiFilePicker *p)
     } else {
         pick_set_focus(p, PICK_DIR);
     }
+}
+
+static int
+col_btn_x(const PickGeom *g)
+{
+    return g->x + g->w - 16 - UI_PICKER_BTN_W;
+}
+
+static int
+drive_btn_y(const PickGeom *g)
+{
+    return g->y + 40;
+}
+
+static int
+desk_btn_y(const PickGeom *g)
+{
+    return drive_btn_y(g) + UI_BTN_H + PICK_BTN_GAP;
 }
 
 static void
@@ -1064,8 +1086,10 @@ fileui_draw_picker(void)
     ui_icon_blit16(drive_x, g.y + 14, vol_icon(volume), 0);
     ui_text_font(&GrFont_PC8x8, drive_x + 20, g.y + 18, name,
                  GrBlack(), GrWhite());
-    ui_draw_button(g.x + g.w - 16 - UI_PICKER_BTN_W, g.y + 40, UI_PICKER_BTN_W, UI_BTN_H,
+    ui_draw_button(col_btn_x(&g), drive_btn_y(&g), UI_PICKER_BTN_W, UI_BTN_H,
                    "Drive", 0, p->focus == PICK_DRIVE);
+    ui_draw_button(col_btn_x(&g), desk_btn_y(&g), UI_PICKER_BTN_W, UI_BTN_H,
+                   "Desktop", 0, p->focus == PICK_DESKTOP);
     /* While the Save name is focused, Return still saves, so the ring stays. */
     ui_draw_button(g.x + g.w - 16 - UI_PICKER_BTN_W, g.y + g.h - 16 - 2 * UI_BTN_H - 8, UI_PICKER_BTN_W, UI_BTN_H,
                    (p->save_mode == 1) ? "Save"
@@ -1106,9 +1130,12 @@ hit_btn_col(int mx, int my, int which)
     int bx;
 
     pick_geom(&g_picker, &g);
-    bx = g.x + g.w - 16 - UI_PICKER_BTN_W;
+    bx = col_btn_x(&g);
     if (which == 1) { /* drive */
-        return ui_in_rect(mx, my, bx, g.y + 40, UI_PICKER_BTN_W, UI_BTN_H);
+        return ui_in_rect(mx, my, bx, drive_btn_y(&g), UI_PICKER_BTN_W, UI_BTN_H);
+    }
+    if (which == 5) { /* desktop */
+        return ui_in_rect(mx, my, bx, desk_btn_y(&g), UI_PICKER_BTN_W, UI_BTN_H);
     }
     if (which == 2) { /* open / save */
         return ui_in_rect(mx, my, bx, g.y + g.h - 16 - 2 * UI_BTN_H - 8, UI_PICKER_BTN_W, UI_BTN_H);
@@ -1224,6 +1251,22 @@ cycle_drive(void)
     }
 }
 
+/* Open the Desktop folder beside the program. Create it when it is missing. */
+static void
+go_desktop(void)
+{
+    char desk[FS_PATH_N];
+
+    if (fs_ensure_desktop() != 0
+        || fs_desktop_path(desk, (int)sizeof(desk)) != 0) {
+        plat_beep();
+        return;
+    }
+    copy_path(g_picker.dir, desk);
+    reload_pick();
+    focus_browsing(&g_picker);
+}
+
 static void
 open_dir_menu(void)
 {
@@ -1287,6 +1330,11 @@ picker_press(int mx, int my, long time, int shift)
     if (hit_btn_col(mx, my, 1)) {
         pick_set_focus(&g_picker, PICK_DRIVE);
         cycle_drive();
+        return;
+    }
+    if (hit_btn_col(mx, my, 5)) {
+        pick_set_focus(&g_picker, PICK_DESKTOP);
+        go_desktop();
         return;
     }
     if (hit_btn_col(mx, my, 2)) {
@@ -1627,6 +1675,10 @@ pick_activate(UiFilePicker *p)
     }
     if (p->focus == PICK_DRIVE) {
         cycle_drive();
+        return;
+    }
+    if (p->focus == PICK_DESKTOP) {
+        go_desktop();
         return;
     }
     if (p->focus == PICK_ACTION) {

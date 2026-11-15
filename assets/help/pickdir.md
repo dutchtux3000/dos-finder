@@ -6,7 +6,8 @@ place. Check the command that opened it so you know what the chosen
 folder will be used for.
 
 ## Browsing and selecting
-Use **Drive** to choose the destination volume. The directory selector
+Use **Drive** to choose the destination volume. **Desktop**, directly
+under Drive, opens the Desktop folder in this list. The directory selector
 shows the current folder and lets you visit its ancestors. Double-click
 a folder to browse inside it. Scroll or use the list navigation keys to
 find folders outside the visible part of the list.

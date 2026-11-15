@@ -37,6 +37,8 @@ int
 main(void)
 {
     UiFilePicker picker;
+    FolderModel listed;
+    PickGeom geom;
     int slots[8], mode, n;
 
     memset(&state, 0, sizeof(state));
@@ -67,15 +69,34 @@ main(void)
     for (mode = 0; mode <= 2; mode++) {
         picker.save_mode = mode;
         n = pick_chain(&picker, slots);
-        assert(n == (mode == 1 ? 5 : 4));
+        assert(n == (mode == 1 ? 6 : 5));
         assert(slots[0] == PICK_DIR);
         if (mode == 1) {
             assert(slots[1] == PICK_NAME);
         }
-        assert(slots[n - 3] == PICK_DRIVE);
+        assert(slots[n - 4] == PICK_DRIVE);
+        assert(slots[n - 3] == PICK_DESKTOP);
         assert(slots[n - 2] == PICK_ACTION);
         assert(slots[n - 1] == PICK_CANCEL);
+        g_picker.save_mode = mode;
+        pick_geom(&g_picker, &geom);
+        assert(desk_btn_y(&geom) == drive_btn_y(&geom) + UI_BTN_H + PICK_BTN_GAP);
+        assert(desk_btn_y(&geom) + UI_BTN_H
+               < geom.y + geom.h - 16 - 2 * UI_BTN_H - 8);
     }
+    memset(&listed, 0, sizeof(listed));
+    listed.listing.n = 1;
+    g_pick_model = &listed;
+    for (mode = 0; mode <= 2; mode++) {
+        picker.save_mode = mode;
+        n = pick_chain(&picker, slots);
+        assert(n == (mode == 1 ? 7 : 6));
+        assert(slots[0] == PICK_DIR);
+        assert(slots[1] == PICK_LIST);
+        assert(slots[n - 4] == PICK_DRIVE);
+        assert(slots[n - 3] == PICK_DESKTOP);
+    }
+    g_pick_model = NULL;
     /* Local updates and closing must restore an ancestor list that hangs
      * beyond the picker, without invalidating the underlying screen. */
     g_picker.save_mode = 1;

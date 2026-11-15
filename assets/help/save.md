@@ -6,6 +6,7 @@ it will be called. It opens for a new document's first save and for
 
 ## Choosing a destination
 Use **Drive** and the directory selector to browse to the destination.
+**Desktop**, directly under Drive, opens the Desktop folder in this list.
 Double-click folders to enter them. Check the displayed directory before
 accepting: the name field names a file inside that directory.
 

@@ -5,7 +5,8 @@ command needs a file name, including **Ctrl+O** in a document or picture
 window. It keeps the calling window open until you finish the choice.
 
 ## Finding the file
-Use **Drive** to choose a drive. The directory selector above the list
+Use **Drive** to choose a drive. **Desktop**, directly under Drive, opens
+the Desktop folder in this list. The directory selector above the list
 shows the current folder and provides navigation to its ancestors.
 Double-click a folder in the list to enter it. Scroll the list to see more
 entries. The chosen location uses DOS drive paths such as C:/DOCUMENTS.
