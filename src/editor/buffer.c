@@ -241,60 +241,578 @@ editor_buffer_grow(EditorBuffer *d, unsigned need)
     return 1;
 }
 
+typedef struct {
+    unsigned pos;
+    unsigned del_n;
+    unsigned ins_n;
+    int dir;
+    char *text;
+} EdUndo;
+
+enum {
+    HIST_BREAK = 0,
+    HIST_TYPE = 1,
+    HIST_GAP = 2,
+    HIST_BS = 3,
+    HIST_DEL = 4
+};
+
+static EdUndo *
+hist_recs(const EditorBuffer *d)
+{
+    return (EdUndo *)d->undo_recs;
+}
+
+static void
+hist_sync_dirty(EditorBuffer *d)
+{
+    d->dirty = (d->undo_saved != d->undo_pos);
+}
+
+static void
+hist_abandon(EditorBuffer *d)
+{
+    editor_buffer_undo_clear(d);
+    d->undo_saved = -1;
+    d->dirty = 1;
+}
+
+static int
+hist_dir(int kind)
+{
+    if (kind == HIST_BS) {
+        return -1;
+    }
+    if (kind == HIST_DEL) {
+        return 1;
+    }
+    return 0;
+}
+
+static int
+hist_opens(int kind)
+{
+    return kind == HIST_TYPE || kind == HIST_BS || kind == HIST_DEL;
+}
+
+static unsigned
+count_newlines(const char *s, unsigned n)
+{
+    unsigned i, c;
+
+    c = 0;
+    if (s == NULL) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        if (s[i] == '\n') {
+            c++;
+        }
+    }
+    return c;
+}
+
+static int
+insert_kind(const char *s, unsigned n)
+{
+    unsigned i;
+
+    if (n == 1 && s[0] == '\n') {
+        return HIST_BREAK;
+    }
+    if (n > 0 && n <= 4u) {
+        for (i = 0; i < n; i++) {
+            if (s[i] != ' ' && s[i] != '\t') {
+                break;
+            }
+        }
+        if (i == n) {
+            return HIST_GAP;
+        }
+    }
+    if (n == 1) {
+        return HIST_TYPE;
+    }
+    return HIST_BREAK;
+}
+
+static int
+delete_kind(const EditorBuffer *d, unsigned a, unsigned b)
+{
+    if (d->sel_a != d->sel_b) {
+        return HIST_BREAK;
+    }
+    if (b - a == 1u && b == d->caret && a + 1u == d->caret) {
+        return HIST_BS;
+    }
+    if (b - a == 1u && a == d->caret && b == d->caret + 1u) {
+        return HIST_DEL;
+    }
+    return HIST_BREAK;
+}
+
+static void
+drop_oldest(EditorBuffer *d)
+{
+    EdUndo *recs;
+    unsigned bytes;
+
+    if (d->undo_n < 1 || d->undo_recs == NULL) {
+        return;
+    }
+    recs = hist_recs(d);
+    bytes = recs[0].del_n + recs[0].ins_n;
+    if (d->undo_bytes >= bytes) {
+        d->undo_bytes -= bytes;
+    } else {
+        d->undo_bytes = 0;
+    }
+    if (recs[0].text != NULL) {
+        editor_buffer_resize(d, recs[0].text, 0);
+    }
+    if (d->undo_n > 1) {
+        memmove(recs, recs + 1, (size_t)(d->undo_n - 1) * sizeof(EdUndo));
+    }
+    d->undo_n--;
+    if (d->undo_pos > 0) {
+        d->undo_pos--;
+    }
+    if (d->undo_saved > 0) {
+        d->undo_saved--;
+    } else if (d->undo_saved == 0) {
+        d->undo_saved = -1;
+    }
+}
+
+static void
+drop_redo(EditorBuffer *d)
+{
+    EdUndo *recs;
+    int i;
+    unsigned bytes;
+
+    /* The saved step sits in the redo tail this edit discards. */
+    if (d->undo_saved > d->undo_pos) {
+        d->undo_saved = -1;
+    }
+    if (d->undo_pos >= d->undo_n || d->undo_recs == NULL) {
+        d->undo_n = d->undo_pos;
+        return;
+    }
+    recs = hist_recs(d);
+    for (i = d->undo_pos; i < d->undo_n; i++) {
+        bytes = recs[i].del_n + recs[i].ins_n;
+        if (d->undo_bytes >= bytes) {
+            d->undo_bytes -= bytes;
+        } else {
+            d->undo_bytes = 0;
+        }
+        if (recs[i].text != NULL) {
+            editor_buffer_resize(d, recs[i].text, 0);
+        }
+        recs[i].text = NULL;
+    }
+    d->undo_n = d->undo_pos;
+}
+
+static void
+trim_history(EditorBuffer *d)
+{
+    while (d->undo_n > ED_UNDO_MAX
+           || (d->undo_bytes > ED_UNDO_BYTES && d->undo_n > 1)) {
+        drop_oldest(d);
+    }
+}
+
+static int
+can_merge(const EditorBuffer *d, unsigned pos, unsigned del_n, unsigned ins_n,
+          int kind)
+{
+    const EdUndo *r;
+
+    if (!d->undo_open || d->undo_pos <= 0 || d->undo_pos != d->undo_n
+        || d->undo_recs == NULL) {
+        return 0;
+    }
+    r = hist_recs(d) + (d->undo_pos - 1);
+    if (kind == HIST_TYPE || kind == HIST_GAP) {
+        return del_n == 0 && ins_n > 0 && r->dir == 0
+            && pos == r->pos + r->ins_n;
+    }
+    if (kind == HIST_BS) {
+        return ins_n == 0 && del_n > 0 && r->dir == -1 && r->ins_n == 0
+            && pos + del_n == r->pos;
+    }
+    if (kind == HIST_DEL) {
+        return ins_n == 0 && del_n > 0 && r->dir == 1 && r->ins_n == 0
+            && pos == r->pos;
+    }
+    return 0;
+}
+
+/* Takes ownership of owned on success. owned holds deleted bytes,
+ * then inserted bytes. */
+static int
+hist_push(EditorBuffer *d, unsigned pos, char *owned, unsigned del_n,
+          unsigned ins_n, int kind)
+{
+    EdUndo *recs, *r;
+    char *nt;
+    int ncap;
+    unsigned old_n;
+
+    if (can_merge(d, pos, del_n, ins_n, kind)) {
+        r = hist_recs(d) + (d->undo_pos - 1);
+        old_n = r->del_n + r->ins_n;
+        nt = NULL;
+        if (kind == HIST_BS) {
+            nt = (char *)editor_buffer_resize(d, r->text,
+                                              (unsigned long)old_n + del_n);
+            if (nt != NULL) {
+                memmove(nt + del_n, nt, (size_t)old_n);
+                memcpy(nt, owned, (size_t)del_n);
+                r->text = nt;
+                r->del_n += del_n;
+                r->pos = pos;
+                d->undo_bytes += del_n;
+            }
+        } else if (kind == HIST_DEL) {
+            nt = (char *)editor_buffer_resize(d, r->text,
+                                              (unsigned long)old_n + del_n);
+            if (nt != NULL) {
+                memcpy(nt + r->del_n, owned, (size_t)del_n);
+                r->text = nt;
+                r->del_n += del_n;
+                d->undo_bytes += del_n;
+            }
+        } else {
+            nt = (char *)editor_buffer_resize(d, r->text,
+                                              (unsigned long)old_n + ins_n);
+            if (nt != NULL) {
+                memcpy(nt + old_n, owned + del_n, (size_t)ins_n);
+                r->text = nt;
+                r->ins_n += ins_n;
+                d->undo_bytes += ins_n;
+            }
+        }
+        if (nt != NULL) {
+            editor_buffer_resize(d, owned, 0);
+            d->undo_open = hist_opens(kind);
+            trim_history(d);
+            hist_sync_dirty(d);
+            return 1;
+        }
+    }
+    drop_redo(d);
+    if (d->undo_n >= ED_UNDO_MAX) {
+        drop_oldest(d);
+    }
+    if (d->undo_n >= d->undo_cap) {
+        ncap = d->undo_cap > 0 ? d->undo_cap * 2 : 8;
+        if (ncap > ED_UNDO_MAX) {
+            ncap = ED_UNDO_MAX;
+        }
+        if (ncap <= d->undo_n) {
+            return 0;
+        }
+        recs = (EdUndo *)editor_buffer_resize(d, d->undo_recs,
+                                              (unsigned long)ncap * sizeof(EdUndo));
+        if (recs == NULL) {
+            return 0;
+        }
+        d->undo_recs = recs;
+        d->undo_cap = ncap;
+    }
+    recs = hist_recs(d);
+    r = &recs[d->undo_n];
+    r->pos = pos;
+    r->del_n = del_n;
+    r->ins_n = ins_n;
+    r->dir = hist_dir(kind);
+    r->text = owned;
+    d->undo_n++;
+    d->undo_pos = d->undo_n;
+    d->undo_bytes += del_n + ins_n;
+    d->undo_open = hist_opens(kind);
+    trim_history(d);
+    hist_sync_dirty(d);
+    return 1;
+}
+
+static int
+hist_apply(EditorBuffer *d, const EdUndo *r, int undo)
+{
+    unsigned at, remove_n, insert_n, tail, new_len;
+    const char *insert_s;
+
+    at = r->pos;
+    if (undo) {
+        remove_n = r->ins_n;
+        insert_n = r->del_n;
+        insert_s = r->text;
+    } else {
+        remove_n = r->del_n;
+        insert_n = r->ins_n;
+        insert_s = (r->text != NULL) ? r->text + r->del_n : NULL;
+    }
+    if (d->buf == NULL || at > d->len || remove_n > d->len - at) {
+        return 0;
+    }
+    if (insert_n > d->max_cap || d->len - remove_n > d->max_cap - insert_n) {
+        return 0;
+    }
+    new_len = d->len - remove_n + insert_n;
+    /* cap counts payload bytes; the allocation also holds the NUL.
+     * A loaded file can already sit at max_cap, so grow only when the
+     * current payload capacity is short. */
+    if (d->cap < new_len && !editor_buffer_grow(d, new_len)) {
+        return 0;
+    }
+    tail = d->len - (at + remove_n);
+    if (insert_n != remove_n) {
+        memmove(d->buf + at + insert_n, d->buf + at + remove_n, (size_t)tail);
+    }
+    if (insert_n > 0 && insert_s != NULL) {
+        memcpy(d->buf + at, insert_s, (size_t)insert_n);
+    }
+    d->len = new_len;
+    d->buf[d->len] = '\0';
+    d->caret_end = 0;
+    if (insert_n > 0) {
+        d->sel_a = at;
+        d->sel_b = at + insert_n;
+        d->caret = at + insert_n;
+    } else {
+        d->caret = at;
+        d->sel_a = at;
+        d->sel_b = at;
+    }
+    editor_buffer_rebuild_lines(d);
+    return 1;
+}
+
+static void
+mutate_span(EditorBuffer *d, unsigned a, unsigned b, const char *s, unsigned n)
+{
+    unsigned tail;
+
+    if (b > a) {
+        tail = d->len - b;
+        memmove(d->buf + a, d->buf + b, (size_t)tail);
+        d->len -= b - a;
+        d->caret = a;
+    }
+    if (n > 0) {
+        tail = d->len - d->caret;
+        memmove(d->buf + d->caret + n, d->buf + d->caret, (size_t)tail);
+        memcpy(d->buf + d->caret, s, (size_t)n);
+        d->len += n;
+        d->caret += n;
+    }
+    if (d->buf != NULL) {
+        d->buf[d->len] = '\0';
+    }
+    d->sel_a = d->sel_b = d->caret;
+    d->caret_end = 0;
+    editor_buffer_rebuild_lines(d);
+}
+
+static char *
+capture_change(EditorBuffer *d, unsigned a, unsigned del_n, const char *s,
+               unsigned ins_n)
+{
+    char *owned;
+
+    if (del_n + ins_n == 0) {
+        return NULL;
+    }
+    owned = (char *)editor_buffer_resize(d, NULL, (unsigned long)del_n + ins_n);
+    if (owned == NULL) {
+        return NULL;
+    }
+    if (del_n > 0) {
+        memcpy(owned, d->buf + a, (size_t)del_n);
+    }
+    if (ins_n > 0) {
+        memcpy(owned + del_n, s, (size_t)ins_n);
+    }
+    return owned;
+}
+
+static void
+note_change(EditorBuffer *d, unsigned pos, char *owned, unsigned del_n,
+            unsigned ins_n, int kind)
+{
+    if (owned == NULL && del_n + ins_n > 0) {
+        hist_abandon(d);
+        return;
+    }
+    if (!hist_push(d, pos, owned, del_n, ins_n, kind)) {
+        if (owned != NULL) {
+            editor_buffer_resize(d, owned, 0);
+        }
+        hist_abandon(d);
+    }
+}
+
+void
+editor_buffer_undo_clear(EditorBuffer *d)
+{
+    EdUndo *recs;
+    int i;
+
+    if (d == NULL) {
+        return;
+    }
+    recs = hist_recs(d);
+    for (i = 0; i < d->undo_n; i++) {
+        if (recs[i].text != NULL) {
+            editor_buffer_resize(d, recs[i].text, 0);
+        }
+    }
+    if (d->undo_recs != NULL) {
+        editor_buffer_resize(d, d->undo_recs, 0);
+    }
+    d->undo_recs = NULL;
+    d->undo_n = 0;
+    d->undo_pos = 0;
+    d->undo_cap = 0;
+    d->undo_open = 0;
+    d->undo_saved = 0;
+    d->undo_bytes = 0;
+}
+
+void
+editor_buffer_undo_break(EditorBuffer *d)
+{
+    if (d != NULL) {
+        d->undo_open = 0;
+    }
+}
+
+void
+editor_buffer_undo_mark_saved(EditorBuffer *d)
+{
+    if (d == NULL) {
+        return;
+    }
+    d->undo_saved = d->undo_pos;
+    d->dirty = 0;
+}
+
+int
+editor_buffer_can_undo(const EditorBuffer *d)
+{
+    return d != NULL && d->undo_pos > 0;
+}
+
+int
+editor_buffer_can_redo(const EditorBuffer *d)
+{
+    return d != NULL && d->undo_pos < d->undo_n;
+}
+
+int
+editor_buffer_undo(EditorBuffer *d)
+{
+    EdUndo *r;
+
+    if (!editor_buffer_can_undo(d)) {
+        return 0;
+    }
+    r = hist_recs(d) + (d->undo_pos - 1);
+    if (!hist_apply(d, r, 1)) {
+        return 0;
+    }
+    d->undo_pos--;
+    d->undo_open = 0;
+    hist_sync_dirty(d);
+    return 1;
+}
+
+int
+editor_buffer_redo(EditorBuffer *d)
+{
+    EdUndo *r;
+
+    if (!editor_buffer_can_redo(d)) {
+        return 0;
+    }
+    r = hist_recs(d) + d->undo_pos;
+    if (!hist_apply(d, r, 0)) {
+        return 0;
+    }
+    d->undo_pos++;
+    d->undo_open = 0;
+    hist_sync_dirty(d);
+    return 1;
+}
+
 void
 editor_buffer_delete_range(EditorBuffer *d, unsigned a, unsigned b)
 {
-    unsigned n;
+    char *owned;
+    unsigned del_n, pos;
+    int kind;
+
+    if (d == NULL || d->buf == NULL) {
+        return;
+    }
     if (b > d->len) {
         b = d->len;
     }
     if (a >= b) {
         return;
     }
-    n = b - a;
-    memmove(d->buf + a, d->buf + b, (size_t)(d->len - b));
-    d->len -= n;
-    d->buf[d->len] = '\0';
-    d->caret = a;
-    d->sel_a = d->sel_b = a;
-    d->caret_end = 0;
-    d->dirty = 1;
-    editor_buffer_rebuild_lines(d);
+    del_n = b - a;
+    pos = a;
+    kind = delete_kind(d, a, b);
+    owned = capture_change(d, a, del_n, NULL, 0);
+    mutate_span(d, a, b, NULL, 0);
+    note_change(d, pos, owned, del_n, 0, kind);
 }
 
 int
 editor_buffer_insert(EditorBuffer *d, const char *s, unsigned n)
 {
-    unsigned a, b, i, nl;
-    if (d->readonly || s == NULL || n == 0) {
+    unsigned a, b, del_n, pos, del_nl, ins_nl;
+    char *owned;
+    int kind;
+
+    if (d == NULL || d->readonly || s == NULL || n == 0) {
         return 0;
     }
     a = editor_buffer_sel_lo(d);
     b = editor_buffer_sel_hi(d);
-    if (b > a) {
-        editor_buffer_delete_range(d, a, b);
+    if (b > d->len) {
+        b = d->len;
     }
-    nl = 0;
-    for (i = 0; i < n; i++) {
-        if (s[i] == '\n') {
-            nl++;
-        }
+    if (a > d->len) {
+        a = d->len;
     }
-    if (d->nphys + (int)nl > ED_MAX_LINES) {
+    if (a > b) {
+        a = b;
+    }
+    del_n = b - a;
+    del_nl = (del_n > 0 && d->buf != NULL) ? count_newlines(d->buf + a, del_n) : 0;
+    ins_nl = count_newlines(s, n);
+    if (d->nphys - (int)del_nl + (int)ins_nl > ED_MAX_LINES) {
         return 0;
     }
-    if (!editor_buffer_grow(d, d->len + n + 1u)) {
+    if (n > d->max_cap || d->len - del_n > d->max_cap - n) {
         return 0;
     }
-    memmove(d->buf + d->caret + n, d->buf + d->caret, (size_t)(d->len - d->caret));
-    memcpy(d->buf + d->caret, s, (size_t)n);
-    d->len += n;
-    d->buf[d->len] = '\0';
-    d->caret += n;
-    d->sel_a = d->sel_b = d->caret;
-    d->caret_end = 0;
-    d->dirty = 1;
-    editor_buffer_rebuild_lines(d);
+    if (!editor_buffer_grow(d, d->len - del_n + n + 1u)) {
+        return 0;
+    }
+    pos = (del_n > 0) ? a : d->caret;
+    if (pos > d->len) {
+        pos = d->len;
+    }
+    kind = insert_kind(s, n);
+    owned = capture_change(d, a, del_n, s, n);
+    mutate_span(d, a, b, s, n);
+    note_change(d, pos, owned, del_n, n, kind);
     return 1;
 }
 

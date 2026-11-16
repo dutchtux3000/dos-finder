@@ -54,6 +54,7 @@ adopt_text(EditorDoc *d, const char *logical, char *text, unsigned length,
     FinderPrefs pref;
 
     length = normalize_text(text, length);
+    editor_buffer_undo_clear(&d->text);
     editor_buffer_resize(&d->text, d->text.buf, 0);
     d->text.buf = text;
     d->text.len = length;
@@ -118,7 +119,7 @@ write_zip_entry(EditorDoc *d, const char *logical)
     strncpy(d->path, logical, sizeof(d->path) - 1);
     d->path[sizeof(d->path) - 1] = '\0';
     fs_basename(logical, d->title, (int)sizeof(d->title));
-    d->text.dirty = 0;
+    editor_buffer_undo_mark_saved(&d->text);
     d->untitled = 0;
     d->text.readonly = 0;
     return 1;
@@ -285,7 +286,7 @@ editor_write_path(EditorDoc *d, const char *logical)
     strncpy(d->path, logical, sizeof(d->path) - 1);
     d->path[sizeof(d->path) - 1] = '\0';
     fs_basename(logical, d->title, (int)sizeof(d->title));
-    d->text.dirty = 0;
+    editor_buffer_undo_mark_saved(&d->text);
     d->untitled = 0;
     d->text.readonly = 0;
     rc = 1;

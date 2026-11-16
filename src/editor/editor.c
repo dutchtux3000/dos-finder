@@ -116,6 +116,7 @@ free_doc(EditorDoc *d)
     if (d == NULL) {
         return;
     }
+    editor_buffer_undo_clear(&d->text);
     editor_buffer_resize(&d->text, d->text.buf, 0);
     editor_buffer_resize(&d->text, d->text.lines, 0);
     free(d);
@@ -752,6 +753,7 @@ editor_event(UiWindow *w, GrEvent *ev)
         return 1;
     }
     if (ev->type == GREV_MMOVE && ui->tracking == UI_TRACK_CARET) {
+        editor_buffer_undo_break(&d->text);
         editor_mouse_drag((int)ev->p2, (int)ev->p3);
         return 1;
     }
@@ -759,6 +761,7 @@ editor_event(UiWindow *w, GrEvent *ev)
         return 0;
     }
     ed_snap(d, w, &snap);
+    editor_buffer_undo_break(&d->text);
     mx = (int)ev->p2;
     my = (int)ev->p3;
     shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
@@ -809,6 +812,30 @@ editor_mouse_drag(int mx, int my)
 
 /* Linux reports Shift+arrows as GrKey_Shift_*; DOS keeps the plain
  * arrow and sets GRKBS_SHIFT. Both should extend the selection. */
+static int
+key_breaks_undo(long k, int ctrl)
+{
+    if (k == GrKey_Control_Left || k == GrKey_Control_Right) {
+        return 1;
+    }
+    if (ctrl && (k == GrKey_Left || k == GrKey_Right)) {
+        return 1;
+    }
+    switch (k) {
+    case GrKey_Left:
+    case GrKey_Right:
+    case GrKey_Up:
+    case GrKey_Down:
+    case GrKey_Home:
+    case GrKey_End:
+    case GrKey_PageUp:
+    case GrKey_PageDown:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 static long
 nav_key(long k, int *extend)
 {
@@ -925,6 +952,9 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         return;
     }
     k = nav_key(k, &extend);
+    if (key_breaks_undo(k, ctrl)) {
+        editor_buffer_undo_break(&d->text);
+    }
     /* Linux reports Ctrl+Left as GrKey_Control_Left. DOS does too, and
      * sets GRKBS_CTRL. Ctrl+Shift keeps that key and sets GRKBS_SHIFT.
      * A BIOS that sends the plain arrow with GRKBS_CTRL is covered too. */
@@ -1113,6 +1143,7 @@ editor_cut(EditorDoc *d)
         return;
     }
     ed_snap(d, NULL, &snap);
+    editor_buffer_undo_break(&d->text);
     plat_clip_put(d->text.buf + lo, (int)(hi - lo));
     editor_buffer_delete_range(&d->text, lo, hi);
     editor_damage(d, NULL, &snap, 1);
@@ -1144,7 +1175,9 @@ editor_paste(EditorDoc *d)
         return;
     }
     ed_snap(d, NULL, &snap);
+    editor_buffer_undo_break(&d->text);
     editor_buffer_insert(&d->text, tmp, (unsigned)o);
+    editor_buffer_undo_break(&d->text);
     editor_damage(d, NULL, &snap, 1);
 }
 
@@ -1156,6 +1189,7 @@ editor_select_all(EditorDoc *d)
         return;
     }
     ed_snap(d, NULL, &snap);
+    editor_buffer_undo_break(&d->text);
     d->text.sel_a = 0;
     d->text.sel_b = d->text.len;
     d->text.caret = d->text.len;
@@ -1179,6 +1213,71 @@ editor_clear(EditorDoc *d)
         return;
     }
     ed_snap(d, NULL, &snap);
+    editor_buffer_undo_break(&d->text);
     editor_buffer_delete_range(&d->text, lo, hi);
     editor_damage(d, NULL, &snap, 1);
+}
+
+static void
+edit_history(EditorDoc *d, int redo)
+{
+    UiWindow *w;
+    EdSnap snap;
+    int ok;
+
+    if (d == NULL) {
+        plat_beep();
+        return;
+    }
+    if (redo) {
+        ok = editor_buffer_can_redo(&d->text);
+    } else {
+        ok = editor_buffer_can_undo(&d->text);
+    }
+    if (!ok) {
+        plat_beep();
+        return;
+    }
+    w = win_for_doc(d);
+    ed_snap(d, w, &snap);
+    if (redo) {
+        ok = editor_buffer_redo(&d->text);
+    } else {
+        ok = editor_buffer_undo(&d->text);
+    }
+    if (!ok) {
+        plat_beep();
+        return;
+    }
+    editor_damage(d, w, &snap, 1);
+}
+
+void
+editor_undo(EditorDoc *d)
+{
+    edit_history(d, 0);
+}
+
+void
+editor_redo(EditorDoc *d)
+{
+    edit_history(d, 1);
+}
+
+int
+editor_can_undo(void)
+{
+    EditorDoc *d;
+
+    d = editor_front();
+    return d != NULL && editor_buffer_can_undo(&d->text);
+}
+
+int
+editor_can_redo(void)
+{
+    EditorDoc *d;
+
+    d = editor_front();
+    return d != NULL && editor_buffer_can_redo(&d->text);
 }

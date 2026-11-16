@@ -3,6 +3,11 @@
 
 #define ED_MAX_BYTES  (512u * 1024u)
 #define ED_MAX_LINES  16384
+/* A normal editing session: words, deletes, and a few pastes.
+ * The newest change is kept even when it alone is larger than the
+ * byte budget. */
+#define ED_UNDO_MAX    100
+#define ED_UNDO_BYTES  (128u * 1024u)
 
 /* Text and character-based navigation only. No file paths, windows,
  * font metrics, pixel coordinates, or platform/graphics dependencies. */
@@ -21,6 +26,13 @@ typedef struct {
     unsigned *lines; /* Owned visual-row starts plus an end sentinel. */
     int nlines, lines_cap;
     int nphys;
+    /* Undo storage is owned through resize. undo_pos is the current
+     * step. undo_saved matches the file, or is -1 when that step was
+     * dropped. */
+    void *undo_recs;
+    int undo_n, undo_pos, undo_cap;
+    int undo_open, undo_saved;
+    unsigned undo_bytes;
 } EditorBuffer;
 
 void *editor_buffer_resize(EditorBuffer *b, void *p, unsigned long bytes);
@@ -30,6 +42,13 @@ void editor_buffer_delete_range(EditorBuffer *b, unsigned a, unsigned end);
 int editor_buffer_insert(EditorBuffer *b, const char *s, unsigned n);
 unsigned editor_buffer_sel_lo(const EditorBuffer *b);
 unsigned editor_buffer_sel_hi(const EditorBuffer *b);
+int  editor_buffer_can_undo(const EditorBuffer *b);
+int  editor_buffer_can_redo(const EditorBuffer *b);
+int  editor_buffer_undo(EditorBuffer *b);
+int  editor_buffer_redo(EditorBuffer *b);
+void editor_buffer_undo_break(EditorBuffer *b);
+void editor_buffer_undo_mark_saved(EditorBuffer *b);
+void editor_buffer_undo_clear(EditorBuffer *b);
 /* A word is A-Z, a-z, 0-9, or _. */
 unsigned editor_buffer_word_next(const EditorBuffer *b, unsigned at);
 unsigned editor_buffer_word_prev(const EditorBuffer *b, unsigned at);

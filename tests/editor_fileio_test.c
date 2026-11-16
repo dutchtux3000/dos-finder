@@ -152,6 +152,7 @@ init_doc(EditorDoc *doc)
 static void
 clear_doc(EditorDoc *doc)
 {
+    editor_buffer_undo_clear(&doc->text);
     editor_buffer_resize(&doc->text, doc->text.buf, 0);
     editor_buffer_resize(&doc->text, doc->text.lines, 0);
     assert(live_bytes == 0 && cursor_depth == 0 && cursor_begins == cursor_ends);

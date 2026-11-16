@@ -59,6 +59,7 @@ setup(EditorDoc *d, const char *text, int wrap)
 static void
 release(EditorDoc *d)
 {
+    editor_buffer_undo_clear(&d->text);
     free(d->text.buf);
     free(d->text.lines);
 }

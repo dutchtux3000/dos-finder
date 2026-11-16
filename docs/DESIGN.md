@@ -1414,6 +1414,21 @@ runs the actual editor key/clipboard commands against the damage collector
 and toolkit geometry, checking maximized row damage, equal-length
 replacement, wrap reflow, vacated rows, and independent scrollbar updates.
 
+Undo and redo store inverse edits on `EditorBuffer`. Each document keeps
+100 steps or 128 KB of changed text, and always keeps the newest step.
+Letters typed in a row are one step. A space or a tab joins that step and
+closes it. A newline is its own step. Moving the caret, clicking, and
+Select All close the step. Backspace repeats are one step and Delete
+repeats are another. Cut, paste, and Clear are their own steps. Replacing
+a selection and then typing stays one step until a space, a newline, or a
+caret move. A new edit drops redo. Undo is Ctrl+Z. Redo is Ctrl+Y and
+Ctrl+Shift+Z. Both rows are dotted when they cannot run. A read-only
+document can still undo and redo. The document is clean when the current
+step is the one last saved. Undoing past that step dirties it, and redoing
+back to it clears the mark. If that saved step falls off the stack, the
+document stays dirty until the next successful save. Load and Revert clear
+the stack. Finder Edit does not undo file operations.
+
 ### Load / save
 
 ```mermaid
@@ -1786,7 +1801,7 @@ Classic Finder had no Quit (it was the OS). A DOS application must quit. Put **Q
 
 | Item | Shortcut | v1 |
 | --- | --- | --- |
-| Undo | Ctrl+Z | **disabled** (no undo stack) |
+| Undo | Ctrl+Z | **disabled**. File operations are not undone. |
 | separator | | |
 | Cut | Ctrl+X | remembers the selected files and folders. The next Paste moves them, then the list is cleared. A failed or cancelled Paste leaves the cut in place. |
 | Copy | Ctrl+C | remembers the selected files and folders. Paste can repeat. |
@@ -1800,7 +1815,8 @@ The file list is not `plat_clip`. Copying files does not replace editor text, an
 
 | Item | Shortcut | v1 |
 | --- | --- | --- |
-| Undo | Ctrl+Z | **disabled** v1 |
+| Undo | Ctrl+Z | enabled when a change can be reversed |
+| Redo | Ctrl+Y | also Ctrl+Shift+Z. Enabled when a reversed change can be restored |
 | Cut / Copy / Paste / Clear / Select All | Ctrl+X/C/V, Delete, Ctrl+A | implemented |
 
 Editor File menu: New (untitled), Open, Close, Save, Save As, Revert, separator, Print disabled. Quit is on the Apple menu.

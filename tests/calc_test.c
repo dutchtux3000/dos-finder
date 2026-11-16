@@ -12,6 +12,11 @@
 #include "../src/app/calc.c"
 #include "../src/app/menus.c"
 
+int editor_can_undo(void) { return 0; }
+int editor_can_redo(void) { return 0; }
+void editor_undo(EditorDoc *d) { (void)d; }
+void editor_redo(EditorDoc *d) { (void)d; }
+
 static UiState test_ui;
 static int beeps, raised, drawn_buttons, pressed_key, invalidations;
 static long test_now;

@@ -45,6 +45,7 @@ make_doc(const char *s, int wrap, int cols)
 static void
 free_doc(EditorBuffer *d)
 {
+    editor_buffer_undo_clear(d);
     free(d->buf);
     free(d->lines);
     free(d);
@@ -197,11 +198,15 @@ test_insert_and_index(void)
 
     d = make_doc("hello", 0, 0);
     d->nphys = ED_MAX_LINES;
-    d->caret = 0;
-    d->sel_a = 0;
-    d->sel_b = 0;
+    d->caret = 4;
+    d->sel_a = 1;
+    d->sel_b = 4;
     expect_int("line cap", editor_buffer_insert(d, "\n", 1), 0);
     expect_int("line cap len", (int)d->len, 5);
+    expect_int("line cap text", strcmp(d->buf, "hello"), 0);
+    expect_int("line cap selection", (int)d->sel_a, 1);
+    expect_int("line cap selection end", (int)d->sel_b, 4);
+    expect_int("line cap history", editor_buffer_can_undo(d), 0);
     free_doc(d);
 
     d = make_doc("hello world", 1, 6);
@@ -246,6 +251,7 @@ test_mutations(void)
     d->max_cap = d->cap;
     expect_int("capacity limit", editor_buffer_insert(d, "0123456789", 10), 0);
     expect_int("capacity unchanged", strcmp(d->buf, "a"), 0);
+    expect_int("capacity history", editor_buffer_can_undo(d), 0);
     expect_int("negative coordinates", (int)editor_buffer_index_at(d, -1, -1), 0);
     expect_int("past last row", (int)editor_buffer_index_at(d, 99, 99), 1);
     free_doc(d);
@@ -284,7 +290,7 @@ test_allocator(void)
     b.resize = custom_resize;
     b.max_cap = ED_MAX_BYTES;
     expect_int("custom insert", editor_buffer_insert(&b, "test", 4), 1);
-    expect_int("text and rows use allocator", live_blocks, 2);
+    expect_int("text, rows, and undo use allocator", live_blocks, 4);
     original = b.buf;
     calls = resize_calls;
     fail_resize = 1;
@@ -294,9 +300,365 @@ test_allocator(void)
     fail_resize = 0;
     expect_int("custom successful growth", editor_buffer_grow(&b, 40000), 1);
     expect_int("custom growth dispatch", resize_calls - calls, 2);
+    editor_buffer_undo_clear(&b);
     editor_buffer_resize(&b, b.buf, 0);
     editor_buffer_resize(&b, b.lines, 0);
-    expect_int("custom releases both blocks", live_blocks, 0);
+    expect_int("custom releases every block", live_blocks, 0);
+}
+
+static void
+expect_buf(const char *name, const EditorBuffer *d, const char *want)
+{
+    if (d->buf == NULL || strcmp(d->buf, want) != 0) {
+        fprintf(stderr, "FAIL %s: got \"%s\" want \"%s\"\n",
+                name, d->buf != NULL ? d->buf : "(null)", want);
+        g_fail++;
+    }
+}
+
+static void
+place(EditorBuffer *d, unsigned at)
+{
+    d->caret = at;
+    d->sel_a = at;
+    d->sel_b = at;
+}
+
+static void
+type_chars(EditorBuffer *d, const char *s)
+{
+    unsigned i;
+
+    for (i = 0; s[i] != '\0'; i++) {
+        place(d, d->len);
+        if (!editor_buffer_insert(d, s + i, 1)) {
+            fprintf(stderr, "FAIL type \"%s\" at %u\n", s, i);
+            g_fail++;
+            return;
+        }
+    }
+}
+
+static int
+insert_block(EditorBuffer *d, unsigned n, char ch)
+{
+    char *fill;
+    int ok;
+
+    fill = (char *)malloc((size_t)n);
+    if (fill == NULL) {
+        fprintf(stderr, "FAIL undo fill alloc\n");
+        g_fail++;
+        return 0;
+    }
+    memset(fill, ch, (size_t)n);
+    d->max_cap = ED_MAX_BYTES;
+    place(d, d->len);
+    ok = editor_buffer_insert(d, fill, n);
+    free(fill);
+    return ok;
+}
+
+static void
+test_undo(void)
+{
+    EditorBuffer *d;
+    char ch;
+    int i;
+
+    d = make_doc("", 0, 0);
+    type_chars(d, "hello world");
+    expect_buf("typed words", d, "hello world");
+    expect_int("word group count", d->undo_n, 2);
+    expect_int("undo world", editor_buffer_undo(d), 1);
+    expect_buf("after world", d, "hello ");
+    expect_int("undo hello", editor_buffer_undo(d), 1);
+    expect_buf("after hello", d, "");
+    expect_int("undo empty", editor_buffer_can_undo(d), 0);
+    expect_int("redo hello", editor_buffer_redo(d), 1);
+    expect_buf("redone hello", d, "hello ");
+    expect_int("redo world", editor_buffer_redo(d), 1);
+    expect_buf("redone world", d, "hello world");
+    expect_int("undo for branch", editor_buffer_undo(d), 1);
+    expect_int("redo available", editor_buffer_can_redo(d), 1);
+    place(d, d->len);
+    expect_int("branch type", editor_buffer_insert(d, "!", 1), 1);
+    expect_buf("branch text", d, "hello !");
+    expect_int("branch dropped redo", editor_buffer_can_redo(d), 0);
+    free_doc(d);
+
+    d = make_doc("", 0, 0);
+    type_chars(d, "ab");
+    expect_int("newline", editor_buffer_insert(d, "\n", 1), 1);
+    type_chars(d, "c");
+    expect_buf("newline text", d, "ab\nc");
+    expect_int("newline groups", d->undo_n, 3);
+    expect_int("undo c", editor_buffer_undo(d), 1);
+    expect_buf("undo c text", d, "ab\n");
+    expect_int("undo newline", editor_buffer_undo(d), 1);
+    expect_buf("undo newline text", d, "ab");
+    free_doc(d);
+
+    d = make_doc("", 0, 0);
+    type_chars(d, "ab");
+    expect_int("tab", editor_buffer_insert(d, "    ", 4), 1);
+    type_chars(d, "c");
+    expect_int("tab groups", d->undo_n, 2);
+    expect_int("undo after tab", editor_buffer_undo(d), 1);
+    expect_buf("tab stays with word", d, "ab    ");
+    expect_int("undo tab word", editor_buffer_undo(d), 1);
+    expect_buf("tab word gone", d, "");
+    free_doc(d);
+
+    d = make_doc("", 0, 0);
+    type_chars(d, "abcd");
+    editor_buffer_delete_range(d, 3, 4);
+    editor_buffer_delete_range(d, 2, 3);
+    editor_buffer_delete_range(d, 1, 2);
+    expect_buf("backspace run", d, "a");
+    expect_int("backspace group", d->undo_n, 2);
+    expect_int("undo backspace", editor_buffer_undo(d), 1);
+    expect_buf("backspace restored", d, "abcd");
+    free_doc(d);
+
+    d = make_doc("abcdef", 0, 0);
+    place(d, 2);
+    editor_buffer_delete_range(d, 2, 3);
+    editor_buffer_delete_range(d, 2, 3);
+    editor_buffer_delete_range(d, 2, 3);
+    expect_buf("delete run", d, "abf");
+    expect_int("delete group", d->undo_n, 1);
+    expect_int("undo delete", editor_buffer_undo(d), 1);
+    expect_buf("delete restored", d, "abcdef");
+    free_doc(d);
+
+    d = make_doc("abcdef", 0, 0);
+    place(d, 3);
+    editor_buffer_delete_range(d, 2, 3);
+    editor_buffer_delete_range(d, 2, 3);
+    expect_buf("direction text", d, "abef");
+    expect_int("direction groups", d->undo_n, 2);
+    expect_int("undo forward", editor_buffer_undo(d), 1);
+    expect_buf("forward restored", d, "abdef");
+    expect_int("undo back", editor_buffer_undo(d), 1);
+    expect_buf("back restored", d, "abcdef");
+    free_doc(d);
+
+    d = make_doc("", 0, 0);
+    type_chars(d, "ab");
+    editor_buffer_undo_break(d);
+    expect_int("paste char", editor_buffer_insert(d, "X", 1), 1);
+    editor_buffer_undo_break(d);
+    type_chars(d, "c");
+    expect_int("paste groups", d->undo_n, 3);
+    expect_int("undo typed c", editor_buffer_undo(d), 1);
+    expect_buf("after c", d, "abX");
+    expect_int("undo paste", editor_buffer_undo(d), 1);
+    expect_buf("after paste", d, "ab");
+    expect_int("undo typed ab", editor_buffer_undo(d), 1);
+    expect_buf("after ab", d, "");
+    free_doc(d);
+
+    d = make_doc("abcdef", 0, 0);
+    d->sel_a = 1;
+    d->sel_b = 4;
+    d->caret = 4;
+    expect_int("replace", editor_buffer_insert(d, "X", 1), 1);
+    expect_int("replace continues", editor_buffer_insert(d, "y", 1), 1);
+    expect_int("replace space", editor_buffer_insert(d, " ", 1), 1);
+    expect_buf("replace typed", d, "aXy ef");
+    expect_int("replace one step", d->undo_n, 1);
+    expect_int("after closed space", editor_buffer_insert(d, "Z", 1), 1);
+    expect_int("space closed the step", d->undo_n, 2);
+    expect_buf("Z is its own step", d, "aXy Zef");
+    expect_int("undo Z", editor_buffer_undo(d), 1);
+    expect_buf("Z gone", d, "aXy ef");
+    expect_int("undo replace", editor_buffer_undo(d), 1);
+    expect_buf("selection restored", d, "abcdef");
+    expect_int("restored sel", (int)d->sel_a, 1);
+    expect_int("restored sel end", (int)d->sel_b, 4);
+    free_doc(d);
+
+    d = make_doc("", 0, 0);
+    type_chars(d, "hi");
+    expect_int("edit dirties", d->dirty, 1);
+    editor_buffer_undo_mark_saved(d);
+    expect_int("save cleans", d->dirty, 0);
+    expect_int("undo save", editor_buffer_undo(d), 1);
+    expect_buf("undone save", d, "");
+    expect_int("undo dirties", d->dirty, 1);
+    expect_int("redo save", editor_buffer_redo(d), 1);
+    expect_buf("redone save", d, "hi");
+    expect_int("redo cleans", d->dirty, 0);
+    free_doc(d);
+
+    d = make_doc("", 0, 0);
+    type_chars(d, "a");
+    editor_buffer_undo_mark_saved(d);
+    expect_int("undo saved char", editor_buffer_undo(d), 1);
+    expect_int("replace saved", editor_buffer_insert(d, "b", 1), 1);
+    expect_buf("replaced save", d, "b");
+    expect_int("lost save stays dirty", d->dirty, 1);
+    expect_int("discarded save record", d->undo_n, 1);
+    expect_int("undo replacement", editor_buffer_undo(d), 1);
+    expect_buf("replacement gone", d, "");
+    expect_int("still dirty", d->dirty, 1);
+    expect_int("redo replacement", editor_buffer_redo(d), 1);
+    expect_buf("redo stays replacement", d, "b");
+    expect_int("redo stays dirty", d->dirty, 1);
+    free_doc(d);
+
+    d = make_doc("", 0, 0);
+    type_chars(d, "a");
+    editor_buffer_undo_break(d);
+    type_chars(d, "b");
+    editor_buffer_undo_mark_saved(d);
+    editor_buffer_undo_break(d);
+    type_chars(d, "c");
+    expect_int("undo c only", editor_buffer_undo(d), 1);
+    expect_buf("back at save", d, "ab");
+    expect_int("save clean again", d->dirty, 0);
+    expect_int("type over redo", editor_buffer_insert(d, "d", 1), 1);
+    expect_buf("branched after save", d, "abd");
+    expect_int("branch dirty", d->dirty, 1);
+    expect_int("undo branch", editor_buffer_undo(d), 1);
+    expect_buf("branch undone", d, "ab");
+    expect_int("branch back to clean", d->dirty, 0);
+    free_doc(d);
+
+    d = make_doc("", 0, 0);
+    type_chars(d, "hel");
+    editor_buffer_undo_break(d);
+    type_chars(d, "lo");
+    expect_int("split word groups", d->undo_n, 2);
+    expect_int("undo lo", editor_buffer_undo(d), 1);
+    expect_buf("hel left", d, "hel");
+    expect_int("undo hel", editor_buffer_undo(d), 1);
+    expect_buf("word gone", d, "");
+    free_doc(d);
+
+    d = make_doc("abc", 0, 0);
+    d->readonly = 1;
+    expect_int("readonly insert", editor_buffer_insert(d, "!", 1), 0);
+    expect_int("readonly records nothing", editor_buffer_can_undo(d), 0);
+    expect_buf("readonly text", d, "abc");
+    d->readonly = 0;
+    place(d, d->len);
+    expect_int("writable insert", editor_buffer_insert(d, "!", 1), 1);
+    d->readonly = 1;
+    expect_int("readonly can undo", editor_buffer_can_undo(d), 1);
+    expect_int("readonly undo", editor_buffer_undo(d), 1);
+    expect_buf("readonly undone", d, "abc");
+    expect_int("readonly redo", editor_buffer_redo(d), 1);
+    expect_buf("readonly redone", d, "abc!");
+    free_doc(d);
+
+    d = make_doc("z", 0, 0);
+    d->dirty = 1;
+    editor_buffer_undo_clear(d);
+    expect_int("clear keeps dirty", d->dirty, 1);
+    expect_int("clear drops history", editor_buffer_can_undo(d), 0);
+    free_doc(d);
+
+    d = make_doc("abcdef", 0, 0);
+    d->cap = d->len;
+    d->max_cap = d->len;
+    place(d, d->len);
+    editor_buffer_delete_range(d, d->len - 1, d->len);
+    expect_buf("full delete", d, "abcde");
+    expect_int("full undo", editor_buffer_undo(d), 1);
+    expect_buf("full restored", d, "abcdef");
+    free_doc(d);
+
+    d = make_doc("", 0, 0);
+    ch = 'x';
+    for (i = 0; i < ED_UNDO_MAX + 1; i++) {
+        editor_buffer_undo_break(d);
+        place(d, d->len);
+        if (!editor_buffer_insert(d, &ch, 1)) {
+            fprintf(stderr, "FAIL limit insert %d\n", i);
+            g_fail++;
+            break;
+        }
+    }
+    expect_int("limit records", d->undo_n, ED_UNDO_MAX);
+    expect_int("limit len", (int)d->len, ED_UNDO_MAX + 1);
+    expect_int("limit dirty", d->dirty, 1);
+    for (i = 0; i < ED_UNDO_MAX; i++) {
+        if (!editor_buffer_undo(d)) {
+            fprintf(stderr, "FAIL limit undo %d\n", i);
+            g_fail++;
+            break;
+        }
+    }
+    expect_int("limit remainder", (int)d->len, 1);
+    expect_int("limit char", d->buf != NULL ? d->buf[0] : 0, 'x');
+    expect_int("limit exhausted", editor_buffer_can_undo(d), 0);
+    expect_int("limit extra undo", editor_buffer_undo(d), 0);
+    expect_int("dropped baseline stays dirty", d->dirty, 1);
+    free_doc(d);
+
+    d = make_doc("", 0, 0);
+    for (i = 0; i < 50; i++) {
+        editor_buffer_undo_break(d);
+        place(d, d->len);
+        ch = 'a';
+        if (!editor_buffer_insert(d, &ch, 1)) {
+            g_fail++;
+            break;
+        }
+    }
+    editor_buffer_undo_mark_saved(d);
+    for (i = 0; i < 60; i++) {
+        editor_buffer_undo_break(d);
+        place(d, d->len);
+        ch = 'b';
+        if (!editor_buffer_insert(d, &ch, 1)) {
+            g_fail++;
+            break;
+        }
+    }
+    expect_int("shifted records", d->undo_n, ED_UNDO_MAX);
+    expect_int("shifted len", (int)d->len, 110);
+    for (i = 0; i < 60; i++) {
+        if (!editor_buffer_undo(d)) {
+            fprintf(stderr, "FAIL shifted undo %d\n", i);
+            g_fail++;
+            break;
+        }
+    }
+    expect_int("shifted clean", d->dirty, 0);
+    expect_int("shifted saved len", (int)d->len, 50);
+    expect_int("shifted saved char", d->buf != NULL ? d->buf[0] : 0, 'a');
+    expect_int("shifted saved last", d->buf != NULL ? d->buf[49] : 0, 'a');
+    expect_int("past shifted save", editor_buffer_undo(d), 1);
+    expect_int("past shifted dirty", d->dirty, 1);
+    expect_int("past shifted len", (int)d->len, 49);
+    expect_int("redo shifted save", editor_buffer_redo(d), 1);
+    expect_int("redo shifted clean", d->dirty, 0);
+    expect_int("redo shifted len", (int)d->len, 50);
+    free_doc(d);
+
+    d = make_doc("", 0, 0);
+    expect_int("oversize insert",
+               insert_block(d, ED_UNDO_BYTES + 100u, 'Q'), 1);
+    expect_int("oversize kept", d->undo_n, 1);
+    expect_int("oversize len", (int)d->len, (int)(ED_UNDO_BYTES + 100u));
+    expect_int("oversize undo", editor_buffer_undo(d), 1);
+    expect_int("oversize cleared", (int)d->len, 0);
+    free_doc(d);
+
+    d = make_doc("", 0, 0);
+    expect_int("budget first", insert_block(d, 100000u, 'a'), 1);
+    expect_int("budget second", insert_block(d, 40000u, 'b'), 1);
+    expect_int("budget dropped oldest", d->undo_n, 1);
+    expect_int("budget len", (int)d->len, 140000);
+    expect_int("budget undo", editor_buffer_undo(d), 1);
+    expect_int("budget kept first", (int)d->len, 100000);
+    expect_int("budget first char", d->buf != NULL ? d->buf[0] : 0, 'a');
+    expect_int("budget first end", d->buf != NULL ? d->buf[99999] : 0, 'a');
+    expect_int("budget cannot undo first", editor_buffer_can_undo(d), 0);
+    free_doc(d);
 }
 
 int
@@ -307,6 +669,7 @@ main(void)
     test_words();
     test_insert_and_index();
     test_mutations();
+    test_undo();
     if (g_fail) {
         fprintf(stderr, "%d failure%s\n", g_fail, g_fail == 1 ? "" : "s");
         return 1;

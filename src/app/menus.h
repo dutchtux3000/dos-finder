@@ -20,6 +20,7 @@ enum {
     CMD_RENAME,
     CMD_QUIT,
     CMD_UNDO,
+    CMD_REDO,
     CMD_CUT,
     CMD_COPY,
     CMD_PASTE,

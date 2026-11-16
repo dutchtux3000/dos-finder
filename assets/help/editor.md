@@ -31,7 +31,19 @@ Typing replaces the selected text.
 Use the scrollbars or mouse wheel to read elsewhere without changing the
 file. **Edit > Word Wrap** changes how long lines fit in the window;
 wrapping the display does not insert line breaks into the saved text.
-Undo and Print are unavailable when their menu items are dotted.
+
+- **Ctrl+Z** undoes the last change. **Ctrl+Y** redoes it.
+  **Ctrl+Shift+Z** redoes it too.
+- Typed letters stay one step until a space, a new line, or
+  moving the caret. Backspace repeats are one step. Delete
+  repeats are another. A cut, a paste, or a cleared selection
+  is its own step. Replacing a selection and typing on is one
+  step.
+- The editor keeps the last 100 changes, or about 128 KB of
+  them. The newest change is always kept. Undo and Redo are
+  dotted when there is nothing to reverse. Undoing back to the
+  last save clears the unsaved-changes mark. Print stays
+  unavailable.
 
 ## Saving changes
 **Ctrl+S** saves to the current name. An untitled file first opens the

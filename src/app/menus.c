@@ -365,6 +365,7 @@ menus_build_editor(void)
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "Edit");
     add_item(m, "Undo", GrKey_Control_Z, 'Z', 1, CMD_UNDO);
+    add_item(m, "Redo", GrKey_Control_Y, 'Y', 1, CMD_REDO);
     add_sep(m);
     add_item(m, "Cut", GrKey_Control_X, 'X', 0, CMD_CUT);
     add_item(m, "Copy", GrKey_Control_C, 'C', 0, CMD_COPY);
@@ -529,6 +530,31 @@ menu_marks_changed(void)
     return changed;
 }
 
+static void
+sync_editor_undo(void)
+{
+    UiState *ui;
+    UiMenu *vm;
+    int i, j, can_undo, can_redo;
+
+    ui = ui_get();
+    can_undo = editor_can_undo();
+    can_redo = editor_can_redo();
+    for (i = 0; i < ui->nmenus; i++) {
+        vm = &ui->menus[i];
+        if (strcmp(vm->title, "Edit") != 0) {
+            continue;
+        }
+        for (j = 0; j < vm->nitems; j++) {
+            if (vm->items[j].command == CMD_UNDO) {
+                vm->items[j].disabled = !can_undo;
+            } else if (vm->items[j].command == CMD_REDO) {
+                vm->items[j].disabled = !can_redo;
+            }
+        }
+    }
+}
+
 void
 menus_apply_front(void)
 {
@@ -551,6 +577,8 @@ menus_apply_front(void)
     if (want == mode) {
         if (want == 0) {
             app_sync_menus();
+        } else if (want == 1) {
+            sync_editor_undo();
         }
         /* A highlight already invalidates its row. Repaint the open
          * pulldown only when a check or an enabled flag changed. */
@@ -567,6 +595,7 @@ menus_apply_front(void)
         menus_build_calc();
     } else if (want == 1) {
         menus_build_editor();
+        sync_editor_undo();
     } else if (want == 2) {
         menus_build_picture();
     } else {
@@ -604,6 +633,12 @@ menus_shortcut_command(int key)
         case GrKey_Control_X: return CMD_CUT;
         case GrKey_Control_C: return CMD_COPY;
         case GrKey_Control_V: return CMD_PASTE;
+        case GrKey_Control_Z:
+            if (ui_get()->kb_shift) {
+                return CMD_REDO;
+            }
+            return CMD_UNDO;
+        case GrKey_Control_Y: return CMD_REDO;
         default: return CMD_NONE;
         }
     }
@@ -911,8 +946,21 @@ menus_handle_command(int cmd)
     case CMD_VIEW_DATE:
         app_set_view(1, 3);
         break;
-    case CMD_PRINT:
     case CMD_UNDO:
+        if (editor_front_is_doc()) {
+            editor_undo(editor_front());
+        } else {
+            plat_beep();
+        }
+        break;
+    case CMD_REDO:
+        if (editor_front_is_doc()) {
+            editor_redo(editor_front());
+        } else {
+            plat_beep();
+        }
+        break;
+    case CMD_PRINT:
     case CMD_CLEAN_UP:
     case CMD_ERASE_DISK:
         plat_beep();
