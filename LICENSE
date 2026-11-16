@@ -58,5 +58,9 @@ pictures (.TIF and .TIFF). The notice, including the LZW
 Berkeley notice, is third_party/libtiff/LICENSE.md.
 https://libtiff.gitlab.io/libtiff/
 
+libcpuid 0.8.2 by Veselin Georgiev names the processor in
+About. It is BSD. The notice is third_party/libcpuid/COPYING.
+https://github.com/anrieff/libcpuid
+
 On Linux the program also links libX11 (MIT, X Consortium) and
 the C math library libm (GNU LGPL, part of glibc).

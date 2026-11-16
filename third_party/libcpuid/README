@@ -1,0 +1,19 @@
+libcpuid 0.8.2
+https://github.com/anrieff/libcpuid
+
+BSD license, copyright 2008 Veselin Georgiev. The notice is COPYING.
+Do not relicense these files.
+
+Finder compiles the x86 identify sources only: cpuid_main.c,
+recog_amd.c, recog_centaur.c, recog_intel.c, asm-bits.c, and
+libcpuid_util.c, plus the headers they include. cpuid_tool, the
+Python bindings, the MSR driver (rdmsr.c, msrdriver.c), clock
+measurement (rdtsc.c), and the ARM sources (recog_arm.c, rdcpuid.c)
+are not compiled. noarm.c supplies the three ARM entry points those
+sources would define. The build passes -DVERSION=\"0.8.2\" and -D_GNU_SOURCE so the
+Linux CPU-affinity calls in cpuid_main.c are declared.
+
+One local edit: the unsupported-OS get_total_cpus fallback in
+cpuid_main.c returns 1 and does not warn or print. The stock
+fallback writes a line to the DOS console the first time About
+identifies the processor.

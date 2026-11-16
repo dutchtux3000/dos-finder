@@ -74,7 +74,7 @@ Authoritative pictures: [references/ui/](references/ui/). Shared chrome and widg
 - Double-click a text file (no NUL in first 512 bytes, size under cap) → document window 440×280, wrap off, both scrollbars.
 - Mouse: click-to-caret, drag-to-select. Keys, Cut/Copy/Paste via MGRX clipboard. 8-bit CP437.
 - Save always writes CRLF. Binary → Alert, do not open. Dirty close: Confirm Save / Don’t Save / Cancel. Quit (Apple menu, Ctrl+Q, window close): Confirm, then dirty-document Confirm if needed.
-- About DOS Finder: version, credits **TBD**, then the DOS version (`6.22`, `5.00`, `7.10`, or “There is no DOS” on Linux) and the CPU (80286, 80386, 80486, Pentium or higher, or the Linux model name), then physical memory available and memory used by DOS Finder on the file-size scale (`1.12 MB`, `46.97 GB`). A blank line separates that pair from the memory lines. No Apple marks. DF monogram in the menu bar.
+- About DOS Finder: version, credits **TBD**, then the DOS version (`6.22`, `5.00`, `7.10`, or “There is no DOS” on Linux) and the CPU (the libcpuid brand string, or the codename when the brand is empty; 80286, 80386, 80486, or Pentium or higher when the processor has no CPUID instruction; the Linux model name when identification fails), then physical memory available and memory used by DOS Finder on the file-size scale (`1.12 MB`, `46.97 GB`). A blank line separates that pair from the memory lines. No Apple marks. DF monogram in the menu bar.
 - License and Attribution: a button in the About window. It opens a read-only text window. The text is `LICENSE`, compiled into the executable.
 
 ### Keyboard

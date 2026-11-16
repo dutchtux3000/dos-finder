@@ -38,9 +38,17 @@ int  plat_dos_version(char *out, int n);
  * High byte major, low byte minor: 0x0500 is "5.00", 0x070A is "7.10". */
 void plat_format_dos_version(unsigned v, char *out, int n);
 /* 1 and writes the processor name. 0 when it cannot be read.
- * DOS: 80286, 80386, 80486, or "Pentium or higher".
- * Linux: the model name from /proc/cpuinfo. The caller cuts it. */
+ * libcpuid brand string when that string is not empty, otherwise the
+ * codename. A processor without CPUID keeps plat_cpu_label. Linux
+ * falls back to the model name from /proc/cpuinfo. The caller cuts it.
+ * CPUID runs only after the ID bit says the instruction exists. */
 int  plat_cpu_name(char *out, int n);
+/* 1 and writes that same libcpuid name from the current processor.
+ * 0 when identification fails. Does not use the DPMI or /proc fallback. */
+int  plat_cpu_identify(char *out, int n);
+/* 1 and writes the libcpuid name from a raw dump file. 0 on failure.
+ * Brand string when not empty, otherwise the codename. */
+int  plat_cpu_identify_file(const char *path, char *out, int n);
 /* 1 and writes the DOS name for a DPMI cpu type.
  * 2, 3, and 4 are 80286, 80386, and 80486. 5 and above is
  * "Pentium or higher". Any other type is the decimal number. */

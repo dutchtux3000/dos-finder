@@ -10,6 +10,13 @@
 #include "platform/plat.h"
 #include "platform/perf.h"
 
+#ifndef CPU_FIXTURE
+#define CPU_FIXTURE "tests/fixtures/pentium-ii-dixon.cpuid"
+#endif
+#ifndef CPU_BRAND_FIXTURE
+#define CPU_BRAND_FIXTURE "tests/fixtures/pentium-ii-brand.cpuid"
+#endif
+
 static int g_fail;
 
 static void
@@ -102,19 +109,41 @@ test_cpu_label(void)
 static void
 test_cpu_name(void)
 {
-    char got[160], want[160];
-    int have;
+    char got[160], want[160], ident[160];
+    int have, identified;
 
     expect(plat_cpu_name(NULL, 16) == 0, "null cpu");
     expect(plat_cpu_name(got, 1) == 0, "short cpu buffer");
+    expect(plat_cpu_identify(NULL, 16) == 0, "null identify");
+    expect(plat_cpu_identify(got, 1) == 0, "short identify buffer");
+    expect(plat_cpu_identify_file(NULL, got, (int)sizeof(got)) == 0,
+           "null identify path");
+    expect(plat_cpu_identify_file("tests/fixtures/missing.cpuid", got,
+                                  (int)sizeof(got)) == 0,
+           "missing identify file");
+    expect(plat_cpu_identify_file(CPU_FIXTURE, got, (int)sizeof(got)) == 1,
+           "dixon identify");
+    expect(strcmp(got, "Pentium II (Dixon)") == 0, "dixon codename");
+    expect(plat_cpu_identify_file(CPU_BRAND_FIXTURE, got, (int)sizeof(got)) == 1,
+           "brand identify");
+    expect(strcmp(got, "Intel Pentium II") == 0, "brand wins over codename");
+
+    identified = plat_cpu_identify(ident, (int)sizeof(ident));
     have = read_model(want, (int)sizeof(want));
-    if (!have) {
-        expect(plat_cpu_name(got, (int)sizeof(got)) == 0, "no model leaves cpu out");
+    if (identified) {
+        expect(plat_cpu_name(got, (int)sizeof(got)) == 1, "cpu name reads");
+        expect(strcmp(got, ident) == 0, "cpu name matches identify");
+        expect(strchr(got, '\n') == NULL, "cpu name has no newline");
         return;
     }
-    expect(plat_cpu_name(got, (int)sizeof(got)) == 1, "cpu name reads");
+    if (!have) {
+        expect(plat_cpu_name(got, (int)sizeof(got)) == 0,
+               "no model leaves cpu out");
+        return;
+    }
+    expect(plat_cpu_name(got, (int)sizeof(got)) == 1, "cpu name reads model");
     expect(strcmp(got, want) == 0, "cpu name matches model name");
-    expect(strchr(got, '\n') == NULL, "cpu name has no newline");
+    expect(strchr(got, '\n') == NULL, "model name has no newline");
 }
 
 static void

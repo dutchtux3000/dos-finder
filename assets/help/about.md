@@ -2,7 +2,9 @@
 
 Choose **DF > About DOS Finder** to identify the Finder version and inspect
 basic system information. Opening About again raises the existing window.
-The processor line describes the CPU when the platform can identify it.
+The processor line names the CPU when it can be identified. A processor
+without the CPUID instruction keeps the 80286, 80386, 80486, or Pentium
+or higher label.
 
 ## Reading the memory figures
 **Physical RAM** is the installed memory reported by the system.

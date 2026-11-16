@@ -121,6 +121,30 @@ TIFF_CFLAGS := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 \
 	-Wno-type-limits -Wno-missing-field-initializers \
 	-Wno-format
 
+# libcpuid 0.8.2, x86 identify only. The boundary file is the only
+# application source that includes libcpuid.h. The installer does not
+# link this archive.
+CPUID_DIR := $(ROOT)/third_party/libcpuid
+CPUID_SRCS := \
+	cpuid_main.c \
+	recog_amd.c \
+	recog_centaur.c \
+	recog_intel.c \
+	asm-bits.c \
+	libcpuid_util.c \
+	noarm.c
+CPUID_LINUX_OBJS := $(patsubst %.c,$(ROOT)/build/linux/libcpuid/%.o,$(CPUID_SRCS))
+CPUID_DOS_OBJS := $(patsubst %.c,$(ROOT)/build/dos/libcpuid/%.o,$(CPUID_SRCS))
+CPUID_LINUX_A := $(ROOT)/build/linux/libcpuid.a
+CPUID_DOS_A := $(ROOT)/build/dos/libcpuid.a
+CPUID_CFLAGS := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 \
+	-D_GNU_SOURCE -I$(CPUID_DIR) -DVERSION=\"0.8.2\" \
+	-Wno-unused-function -Wno-unused-parameter -Wno-sign-compare \
+	-Wno-unused-but-set-variable -Wno-deprecated-declarations \
+	-Wno-missing-field-initializers -Wno-type-limits \
+	-Wno-cast-qual -Wno-unused-variable -Wno-shift-negative-value \
+	-Wno-format
+
 APP_SRCS := \
 	src/app/first_use.c \
 	src/help/window.c \
@@ -207,7 +231,8 @@ APP_SRCS := \
 	src/fs/zipfs.c \
 	src/fs/search.c \
 	src/platform/plat_common.c \
-	src/platform/perf.c
+	src/platform/perf.c \
+	src/platform/cpuid_name.c
 
 FS_TEST_SRCS := \
 	tests/fs_test.c \
@@ -270,6 +295,7 @@ UITEST_SRCS := \
 	src/fs/zipfs.c \
 	src/platform/plat_common.c \
 	src/platform/perf.c \
+	src/platform/cpuid_name.c \
 	src/platform/plat_input.c \
 	src/platform/plat_clip.c
 
@@ -522,6 +548,32 @@ $(TIFF_DOS_A): $(TIFF_DOS_OBJS)
 	$(DJGPP_AR) rcs $@ $(TIFF_DOS_OBJS)
 	$(DJGPP_RANLIB) $@
 
+$(ROOT)/build/linux/libcpuid/%.o: $(CPUID_DIR)/%.c
+	mkdir -p $(dir $@)
+	$(CC) $(CPUID_CFLAGS) -MMD -MP -c $< -o $@
+
+$(ROOT)/build/dos/libcpuid/%.o: $(CPUID_DIR)/%.c
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(CPUID_CFLAGS) -MMD -MP -c $< -o $@
+
+$(CPUID_LINUX_A): $(CPUID_LINUX_OBJS)
+	$(AR) rcs $@ $(CPUID_LINUX_OBJS)
+
+$(CPUID_DOS_A): $(CPUID_DOS_OBJS)
+	$(DJGPP_AR) rcs $@ $(CPUID_DOS_OBJS)
+	$(DJGPP_RANLIB) $@
+
+# cpuid_name.c is the only application file that includes libcpuid.h.
+$(ROOT)/build/linux/platform/cpuid_name.o: src/platform/cpuid_name.c \
+		$(CPUID_DIR)/libcpuid.h
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -D__XWIN__ -I$(CPUID_DIR) -MMD -MP -c $< -o $@
+
+$(ROOT)/build/dos/platform/cpuid_name.o: src/platform/cpuid_name.c \
+		$(CPUID_DIR)/libcpuid.h
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(CFLAGS) -I$(CPUID_DIR) -MMD -MP -c $< -o $@
+
 $(ROOT)/build/linux/zip/zipio.o: src/zip/zipio.c src/zip/zipio.h \
 		$(ROOT)/third_party/zip/zip.h
 	mkdir -p $(dir $@)
@@ -607,6 +659,8 @@ $(ROOT)/build/dos-install/%.o: src/%.c
 -include $(GM_LINUX_OBJ:.o=.d)
 -include $(GM_DOS_OBJ:.o=.d)
 -include $(NUKED_OBJ:.o=.d)
+-include $(CPUID_LINUX_OBJS:.o=.d)
+-include $(CPUID_DOS_OBJS:.o=.d)
 
 $(WELCOME_C): $(WELCOME_SRC)
 	mkdir -p $(dir $@)
@@ -616,14 +670,14 @@ $(WELCOME_DESK): $(WELCOME_SRC)
 	mkdir -p $(dir $@)
 	cp $(WELCOME_SRC) $@
 
-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(TIFF_LINUX_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
+linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) $(ZIP_LINUX_OBJS) \
-		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(TIFF_LINUX_A) \
+		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lasound -lm
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(ZIP_DOS_OBJS) $(GM_DOS_OBJ) $(TIFF_DOS_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
+dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(ZIP_DOS_OBJS) $(GM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDUI.EXE $(DOS_OBJS) $(ZIP_DOS_OBJS) \
-		$(GM_DOS_OBJ) $(TIFF_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
+		$(GM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
 	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections \
 		-o $(ROOT)/bin/FINDER.EXE $(ROOT)/src/launch/launch.c \
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
@@ -643,21 +697,21 @@ install: $(ROOT)/bin/install-linux
 
 install-dos: $(ROOT)/bin/INSTALL.EXE
 
-uitest: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(UITEST_LINUX_OBJS) $(ZIP_LINUX_OBJS)
+uitest: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(UITEST_LINUX_OBJS) $(ZIP_LINUX_OBJS) $(CPUID_LINUX_A)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui-gallery $(UITEST_LINUX_OBJS) $(ZIP_LINUX_OBJS) \
-		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+		$(CPUID_LINUX_A) -L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(UITEST_DOS_OBJS) $(ZIP_DOS_OBJS)
+uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(UITEST_DOS_OBJS) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/UITEST.EXE $(UITEST_DOS_OBJS) $(ZIP_DOS_OBJS) \
-		-L$(MGRX)/lib/dj2 -lmgrx -lm
+		$(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
 
 # Gallery interaction checks; no graphics mode or event loop.
-test-gallery: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(UITEST_LINUX_OBJS) $(ZIP_LINUX_OBJS)
+test-gallery: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(UITEST_LINUX_OBJS) $(ZIP_LINUX_OBJS) $(CPUID_LINUX_A)
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections,--wrap=ui_cursor_set,--wrap=ui_cursor_update -o $(ROOT)/bin/gallery_test \
 		$(ROOT)/tests/gallery_test.c \
 		$(filter-out $(ROOT)/build/linux/uitest/gallery.o,$(UITEST_LINUX_OBJS)) $(ZIP_LINUX_OBJS) \
-		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+		$(CPUID_LINUX_A) -L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 	$(ROOT)/bin/gallery_test
 
 run-uitest: uitest
@@ -797,7 +851,7 @@ test-menu: bin
 	$(ROOT)/bin/menu_blink_test
 
 # Link the toolkit without Finder, editor, or gallery application stubs.
-UI_HANDLERS_TEST_OBJS := $(filter-out $(ROOT)/build/linux/app/% $(ROOT)/build/linux/uitest/% $(ROOT)/build/linux/ui/ui_core.o,$(UITEST_LINUX_OBJS))
+UI_HANDLERS_TEST_OBJS := $(filter-out $(ROOT)/build/linux/app/% $(ROOT)/build/linux/uitest/% $(ROOT)/build/linux/ui/ui_core.o $(ROOT)/build/linux/platform/cpuid_name.o,$(UITEST_LINUX_OBJS))
 UI_TOOLKIT_TEST_OBJS := $(filter-out $(ROOT)/build/linux/fileui/% $(ROOT)/build/linux/fs/%,$(UI_HANDLERS_TEST_OBJS))
 test-ui-handlers: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui_handlers_test \
@@ -931,12 +985,17 @@ test-cd-dos: bin
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
 	$(ROOT)/scripts/run-platform-test.sh CDTEST.EXE CD.OUT
 
-test-plat: bin
-	$(CC) $(CFLAGS) -o $(ROOT)/bin/plat_info_test \
+test-plat: bin $(CPUID_LINUX_A)
+	$(CC) $(CFLAGS) -I$(CPUID_DIR) \
+		-DCPU_FIXTURE='"$(ROOT)/tests/fixtures/pentium-ii-dixon.cpuid"' \
+		-DCPU_BRAND_FIXTURE='"$(ROOT)/tests/fixtures/pentium-ii-brand.cpuid"' \
+		-o $(ROOT)/bin/plat_info_test \
 		$(ROOT)/tests/plat_info_test.c \
+		$(ROOT)/src/platform/cpuid_name.c \
 		$(ROOT)/src/platform/plat_common.c \
 		$(ROOT)/src/platform/perf.c \
-		$(ROOT)/src/platform/plat_linux.c
+		$(ROOT)/src/platform/plat_linux.c \
+		$(CPUID_LINUX_A)
 	$(ROOT)/bin/plat_info_test
 
 clean:

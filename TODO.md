@@ -181,48 +181,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       loads a host of its own (`cwsdpmi` with no parameters stays
       resident for one DPMI process).
 
-- [ ] **CPU identification with libcpuid.** Replace the coarse
-      About processor line with the name from
-      [libcpuid](https://github.com/anrieff/libcpuid). Today
-      `plat_cpu_name` (`src/platform/plat_dos.c`,
-      `plat_linux.c`) is the DPMI type on DOS (80286, 80386,
-      80486, or "Pentium or higher" via `plat_cpu_label`) and
-      the `model name` from `/proc/cpuinfo` on Linux. About
-      (`draw_about` in `src/app/about.c`) prints `CPU:` plus
-      that text and drops the line when the read fails.
-      `UI_ABOUT_H` is 12 px shorter without it.
-
-      Vendor the library under `third_party/libcpuid`. Pin
-      release v0.8.2 (BSD, Veselin Georgiev, `COPYING`). The
-      license stays with those sources. Name libcpuid in the
-      README License section. Do not relicense it. Finder
-      stays `-std=gnu11` and does not include `libcpuid.h`:
-      that header includes `<stdbool.h>`. One boundary file
-      calls `cpuid_get_raw_data` and `cpu_identify`. Compile
-      only the x86 identify sources. Leave out `cpuid_tool`,
-      the Python bindings, the MSR driver, clock measurement,
-      and the ARM sources.
-
-      The About line uses `brand_str` when it is not empty,
-      otherwise `cpu_codename`. Cut it to the column the way
-      the Linux model name is cut now. Do not add rows for
-      cores, cache, flags, or clock. A processor without the
-      CPUID instruction (80286, 80386, and an 80486 that
-      lacks it) keeps `plat_cpu_label`. Do not execute CPUID
-      unless the ID bit says the instruction exists. If
-      identify fails on Linux, keep the `/proc/cpuinfo`
-      model name. If both fail, omit the line.
-
-      Finder and the gallery link the library because both
-      build `about.c`. The installer does not. `make test-plat`
-      keeps the DPMI label cases and checks a known identify
-      result without graphics. Update `docs/ui/about.md`,
-      `docs/DESIGN.md`, `docs/SPEC.md`, and
-      `docs/specs/04-file-viewer-editor.md` where they name
-      the coarse processor strings. `assets/help/about.md`
-      already says the line describes the CPU when it can
-      be identified.
-
 - [ ] **Play MOD, S3M, and XM tracker modules.** These
       are tracker music files: ProTracker MOD, Scream
       Tracker 3 S3M, and FastTracker 2 XM. Double-click,
@@ -3159,6 +3117,60 @@ Open items are listed first. Done items are under the Done heading, in the same 
       moves a list three rows when the option is on and
       leaves it when the option is off, and treats a
       wheel count of -1 as up and 1 as down.
+
+- [x] **CPU identification with libcpuid.** Replace the coarse
+      About processor line with the name from
+      [libcpuid](https://github.com/anrieff/libcpuid). Today
+      `plat_cpu_name` (`src/platform/plat_dos.c`,
+      `plat_linux.c`) is the DPMI type on DOS (80286, 80386,
+      80486, or "Pentium or higher" via `plat_cpu_label`) and
+      the `model name` from `/proc/cpuinfo` on Linux. About
+      (`draw_about` in `src/app/about.c`) prints `CPU:` plus
+      that text and drops the line when the read fails.
+      `UI_ABOUT_H` is 12 px shorter without it.
+
+      Vendor the library under `third_party/libcpuid`. Pin
+      release v0.8.2 (BSD, Veselin Georgiev, `COPYING`). The
+      license stays with those sources. Name libcpuid in the
+      README License section. Do not relicense it. Finder
+      stays `-std=gnu11` and does not include `libcpuid.h`:
+      that header includes `<stdbool.h>`. One boundary file
+      calls `cpuid_get_raw_data` and `cpu_identify`. Compile
+      only the x86 identify sources. Leave out `cpuid_tool`,
+      the Python bindings, the MSR driver, clock measurement,
+      and the ARM sources.
+
+      The About line uses `brand_str` when it is not empty,
+      otherwise `cpu_codename`. Cut it to the column the way
+      the Linux model name is cut now. Do not add rows for
+      cores, cache, flags, or clock. A processor without the
+      CPUID instruction (80286, 80386, and an 80486 that
+      lacks it) keeps `plat_cpu_label`. Do not execute CPUID
+      unless the ID bit says the instruction exists. If
+      identify fails on Linux, keep the `/proc/cpuinfo`
+      model name. If both fail, omit the line.
+
+      Finder and the gallery link the library because both
+      build `about.c`. The installer does not. `make test-plat`
+      keeps the DPMI label cases and checks a known identify
+      result without graphics. Update `docs/ui/about.md`,
+      `docs/DESIGN.md`, `docs/SPEC.md`, and
+      `docs/specs/04-file-viewer-editor.md` where they name
+      the coarse processor strings. `assets/help/about.md`
+      already says the line describes the CPU when it can
+      be identified.
+
+      The boundary is `src/platform/cpuid_name.c`, and
+      `plat_cpu_name` lives there, so the installer and the
+      `FINDER.EXE` launcher do not link the library. `noarm.c`
+      supplies the three ARM entry points the x86 sources still
+      reference. The unsupported-OS `get_total_cpus` fallback
+      returns 1 and does not print. `make test-plat` expects
+      `Pentium II (Dixon)` from
+      `tests/fixtures/pentium-ii-dixon.cpuid`, and
+      `Intel Pentium II` when the brand string is present.
+      Help also names the 80286, 80386, 80486, and Pentium or
+      higher labels kept when the instruction is absent.
 
 ## Build
 

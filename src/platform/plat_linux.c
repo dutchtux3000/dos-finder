@@ -176,53 +176,6 @@ plat_dos_version(char *out, int n)
     return 0;
 }
 
-int
-plat_cpu_name(char *out, int n)
-{
-    FILE *fp;
-    char line[256];
-    const char *p;
-    int i;
-
-    if (out == NULL || n < 2) {
-        return 0;
-    }
-    out[0] = '\0';
-    fp = fopen("/proc/cpuinfo", "r");
-    if (fp == NULL) {
-        return 0;
-    }
-    while (fgets(line, (int)sizeof(line), fp) != NULL) {
-        if (strncmp(line, "model name", 10) != 0) {
-            continue;
-        }
-        p = line + 10;
-        while (*p == ' ' || *p == '\t') {
-            p++;
-        }
-        if (*p != ':') {
-            continue;
-        }
-        p++;
-        while (*p == ' ' || *p == '\t') {
-            p++;
-        }
-        i = 0;
-        while (p[i] != '\0' && p[i] != '\n' && p[i] != '\r' && i < n - 1) {
-            out[i] = p[i];
-            i++;
-        }
-        while (i > 0 && (out[i - 1] == ' ' || out[i - 1] == '\t')) {
-            i--;
-        }
-        out[i] = '\0';
-        fclose(fp);
-        return i > 0;
-    }
-    fclose(fp);
-    return 0;
-}
-
 unsigned long
 plat_mem_remaining(void)
 {

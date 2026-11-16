@@ -164,6 +164,8 @@ contributors (public domain or MIT). The notice is in
 are read and written with [kuba--/zip](https://github.com/kuba--/zip)
 v0.3.15 (MIT), which includes miniz 3.1.2 by Rich Geldreich (public domain).
 The notices are in `third_party/zip/LICENSE.txt` and `third_party/zip/miniz.h`.
+The processor name in About comes from [libcpuid](https://github.com/anrieff/libcpuid)
+v0.8.2 by Veselin Georgiev (BSD). The notice is `third_party/libcpuid/COPYING`.
 Screenshots
 under `docs/references/ui/` are visual references only — do not copy Apple
 ROM fonts, icons, or trademarks.
