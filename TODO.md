@@ -3267,12 +3267,13 @@ Open items are listed first. Done items are under the Done heading, in the same 
       - `CWSDPMI.EXE` (the copy `make bootstrap-djgpp` puts
         in `bin/`)
       - `WELCOME.TXT` (`assets/WELCOME.TXT`)
+      - `LICENSE` (the repository `LICENSE` file)
 
-      Those five sit side by side, the same way
-      `make run-dosbox` stages `C:\`. Bare DOS loads
+      Those six sit side by side in the zip root. Bare DOS loads
       `CWSDPMI.EXE` from beside `FINDER.EXE`. `INSTALL.EXE`
       copies `FINDER.EXE`, `FINDUI.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT`
-      from that directory onto a hard disk. Leave out
+      from that directory onto a hard disk. It leaves `LICENSE`
+      in the release directory. Leave out
       `finder-linux`, `install-linux`, `UITEST.EXE`, the
       source tree, MGRX, DJGPP, `dosroot/`, `FINDER.INI`,
       and `DESKTOP`. The last two are created on the machine
@@ -3280,7 +3281,7 @@ Open items are listed first. Done items are under the Done heading, in the same 
       `make clean` removes the release zips from `build/`.
 
       Implemented with Python standard-library ZIP support. Packaging checks
-      all five inputs and atomically replaces the archive after writing.
+      all six inputs and atomically replaces the archive after writing.
       `make release` and `make test-help` passed. Verified exact root entries,
       source bytes and CRCs, version naming, missing inputs, invalid versions,
       preservation on failure, excluded extras, and clean in an isolated tree.

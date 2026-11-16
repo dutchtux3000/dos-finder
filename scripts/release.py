@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package the DOS launcher, UI, installer, extender, and welcome text."""
+"""Package the DOS launcher, UI, installer, extender, license, and welcome text."""
 
 import argparse
 from pathlib import Path
@@ -18,6 +18,7 @@ def package(root):
     sources = [root / "bin" / name for name in
                ("FINDER.EXE", "FINDUI.EXE", "INSTALL.EXE", "CWSDPMI.EXE")]
     sources.append(root / "assets/WELCOME.TXT")
+    sources.append(root / "LICENSE")
     for source in sources:
         if not source.is_file():
             raise ValueError("missing release file: %s" % source)

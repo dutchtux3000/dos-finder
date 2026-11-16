@@ -129,8 +129,9 @@ Finder uses long names when the destination DOS volume supports DJGPP's LFN API 
 `make release` uses Python 3 and its standard-library ZIP support. It reads
 `FINDER_VERSION` from `src/app/types.h` and writes
 `build/finder-1.0.0.zip` for version 1.0.0. The archive contains only
-`FINDER.EXE`, `FINDUI.EXE`, `INSTALL.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT` at its root.
-Extract all five into the same directory on the DOS machine, then run
+`FINDER.EXE`, `FINDUI.EXE`, `INSTALL.EXE`, `CWSDPMI.EXE`, `WELCOME.TXT`, and
+`LICENSE` at its root.
+Extract the archive into one directory on the DOS machine, then run
 `INSTALL` to install onto a hard disk, or `FINDER` to run directly.
 Finder creates its own `FINDER.INI` and `DESKTOP` there. Missing runtime
 files stop packaging. `make clean` removes the release ZIPs.
