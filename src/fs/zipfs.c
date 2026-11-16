@@ -4039,20 +4039,27 @@ compress_fill(char **use, int nuse, const char *dest, FsHooks *hk,
 }
 
 static int
-compress_host(char **use, int nuse, const char *dest, int replace, FsHooks *hk)
+compress_host(char **use, int nuse, const char *dest, int replace,
+              const char *password, FsHooks *hk)
 {
     struct CopyCtl ctl;
     char tmp_l[FS_PATH_N], tmp_h[PLAT_PATH_N];
     char saved_pass[ZIP_PASS_LEN];
-    int e, st, copied_pass;
+    const char *pw;
+    int e, st, copied_pass, merged, set_pw;
 
+    /* Merge keeps the archive's password. A new or replaced archive
+     * uses this one. compress_fill opens the temp through that table. */
+    pw = (password != NULL && password[0] != '\0') ? password : NULL;
     e = make_temp_zip(dest, tmp_l, (int)sizeof(tmp_l), tmp_h, (int)sizeof(tmp_h));
     if (e != 0) {
         return e;
     }
     copied_pass = 0;
+    set_pw = 0;
     saved_pass[0] = '\0';
-    if (!replace && fs_exists(dest)) {
+    merged = !replace && fs_exists(dest);
+    if (merged) {
         /* The window is not open yet. This copy must not move a bar. */
         e = copy_host_bytes(dest, tmp_l, NULL, NULL);
         if (e == 0) {
@@ -4060,10 +4067,17 @@ compress_host(char **use, int nuse, const char *dest, int replace, FsHooks *hk)
                                         (int)sizeof(saved_pass));
         }
     } else {
-        st = zipio_create(tmp_h, NULL);
+        st = zipio_create(tmp_h, pw);
         e = map_io(st);
+        if (e == 0 && pw != NULL) {
+            fs_zip_set_password(tmp_l, pw);
+            set_pw = 1;
+        }
     }
     if (e != 0) {
+        if (set_pw) {
+            pass_forget(tmp_l);
+        }
         unlink(tmp_h);
         return e;
     }
@@ -4071,6 +4085,9 @@ compress_host(char **use, int nuse, const char *dest, int replace, FsHooks *hk)
     if (copied_pass) {
         pass_forget(tmp_l);
         restore_pass(dest, saved_pass);
+    }
+    if (set_pw) {
+        pass_forget(tmp_l);
     }
     if (e != 0) {
         fs_op_bytes(ctl.done);
@@ -4080,23 +4097,33 @@ compress_host(char **use, int nuse, const char *dest, int replace, FsHooks *hk)
     e = install_zip(tmp_l, dest, &ctl, use[0]);
     progress_end(hk);
     unlink(tmp_h);
-    if (e == 0 && replace) {
-        fs_zip_set_password(dest, "");
+    /* The password encrypted the temp archive. Do not keep it on dest.
+     * Drop a password already cached for this path, including an empty
+     * one from an earlier open, so the next open asks. Merge leaves
+     * the archive's session password. */
+    if (e == 0 && !merged) {
+        pass_forget(dest);
     }
     fs_op_bytes(ctl.done);
     return e;
 }
 
 static int
-compress_nested(char **use, int nuse, const char *dest, int replace, FsHooks *hk)
+compress_nested(char **use, int nuse, const char *dest, int replace,
+                const char *password, FsHooks *hk)
 {
     struct Arch dst;
     struct CopyCtl ctl;
     struct ProgTick tick;
     char tmp_l[FS_PATH_N], tmp_h[PLAT_PATH_N];
+    const char *pw;
     unsigned long span;
-    int e, st, existed;
+    int e, st, existed, set_pw;
 
+    /* The password stays on the temp archive. Keying it to dest would
+     * replace the outer archive's session password. */
+    pw = (password != NULL && password[0] != '\0') ? password : NULL;
+    set_pw = 0;
     e = open_arch(dest, &dst);
     if (e != 0) {
         return e;
@@ -4121,13 +4148,20 @@ compress_nested(char **use, int nuse, const char *dest, int replace, FsHooks *hk
             return map_io(st);
         }
     } else {
-        st = zipio_create(tmp_h, NULL);
+        st = zipio_create(tmp_h, pw);
         if (st != ZIPIO_OK) {
             unlink(tmp_h);
             return map_io(st);
         }
+        if (pw != NULL) {
+            fs_zip_set_password(tmp_l, pw);
+            set_pw = 1;
+        }
     }
     e = compress_fill(use, nuse, tmp_l, hk, &ctl);
+    if (set_pw) {
+        pass_forget(tmp_l);
+    }
     if (e != 0) {
         fs_op_bytes(ctl.done);
         unlink(tmp_h);
@@ -4150,7 +4184,7 @@ compress_nested(char **use, int nuse, const char *dest, int replace, FsHooks *hk
 
 static int
 fs_zip_compress_at_impl(char *const *srcs, int nsrc, const char *dest_path,
-                   int replace, FsHooks *hk)
+                   int replace, const char *password, FsHooks *hk)
 {
     char dest[FS_PATH_N];
     char base[FS_PATH_N];
@@ -4199,24 +4233,27 @@ fs_zip_compress_at_impl(char *const *srcs, int nsrc, const char *dest_path,
         }
     }
     if (fs_zip_is_inside(dest)) {
-        return compress_nested(use, nuse, dest, replace, hk);
+        return compress_nested(use, nuse, dest, replace, password, hk);
     }
-    return compress_host(use, nuse, dest, replace, hk);
+    return compress_host(use, nuse, dest, replace, password, hk);
 }
 
 int
-fs_zip_compress_at(char *const *srcs, int nsrc, const char *dest_path,
-                   int replace, FsHooks *hk)
+fs_zip_compress_password(char *const *srcs, int nsrc, const char *dest_path,
+                         int replace, const char *password, FsHooks *hk)
 {
     unsigned long started;
     int result;
+    const char *mark;
 
-    plat_log("zip compress %d sources -> %s (%s)", nsrc,
+    mark = (password != NULL && password[0] != '\0') ? ", encrypted" : "";
+    plat_log("zip compress %d sources -> %s (%s%s)", nsrc,
              dest_path != NULL ? dest_path : "(null)",
-             replace ? "replace" : "merge");
+             replace ? "replace" : "merge", mark);
     fs_op_bytes(0);
     started = plat_msec();
-    result = fs_zip_compress_at_impl(srcs, nsrc, dest_path, replace, hk);
+    result = fs_zip_compress_at_impl(srcs, nsrc, dest_path, replace,
+                                    password, hk);
     plat_log_step(started, "zip compress: error %d (%s)",
                   result, result != 0 ? fs_err_text(result) : "ok");
     if (perf_on()) {
@@ -4224,6 +4261,13 @@ fs_zip_compress_at(char *const *srcs, int nsrc, const char *dest_path,
                   "compress");
     }
     return result;
+}
+
+int
+fs_zip_compress_at(char *const *srcs, int nsrc, const char *dest_path,
+                   int replace, FsHooks *hk)
+{
+    return fs_zip_compress_password(srcs, nsrc, dest_path, replace, NULL, hk);
 }
 
 int

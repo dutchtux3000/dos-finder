@@ -30,6 +30,8 @@ void plat_set_exe(const char *argv0);
 int  plat_install_dir(char *logical, int n);
 void plat_shutdown(void);
 void plat_beep(void);
+/* 1 while either Shift key is held. Used to retitle an open menu. */
+int  plat_shift_down(void);
 int  plat_is_dos(void);
 /* 1 and writes the true DOS version, major.minor ("6.22").
  * The high byte is the major version. 0 when this is not DOS. */

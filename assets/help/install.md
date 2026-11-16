@@ -36,7 +36,9 @@ the destination already contains Finder. The copy set is FINDER.EXE,
 FINDUI.EXE, CWSDPMI.EXE, and optional WELCOME.TXT. The installer does not copy an old
 FINDER.INI or DESKTOP tree over your settings and desktop files.
 
-A progress window reports the copy. If the copy fails or is cancelled,
+A progress window reports the copy. It is drawn when the copy starts,
+about twice a second while files are copied, and when the copy finishes.
+If the copy fails or is cancelled,
 the wizard returns to Location so you can correct the destination or retry.
 Already copied files can remain; cancellation is not an uninstall action.
 A read-only or full destination cannot accept a complete installation.

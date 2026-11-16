@@ -62,12 +62,30 @@ light gray. File paths below the count use a smaller, thinner font during
 discovery, Copy, Move, and Delete. Once discovery
 finishes, the bar shows how much of the operation is complete. Cancel also
 works during discovery.
+The count, the paths, and the bar are drawn when the operation starts,
+when discovery gives way to Copy, Move, or Delete, when the operation
+finishes, and about twice a second in between.
 For details about a selected item, use **Ctrl+I** for [Info](info.md).
 
 ## Zip archives
-A zip opens like a folder. **Extract** copies selected archives' contents
-to a chosen destination; **Compress** creates an archive from selected
-files or folders. Protected entries may ask for a password. The password
+A zip opens like a folder. **Extract** writes each selected archive into
+a new folder beside that archive. The folder name is the archive name
+without .ZIP. **Compress** writes one zip beside the first selected item.
+The name is that item's stem plus .ZIP.
+Hold **Shift** and the File menu reads **Extract to** and **Compress to**.
+**Extract to**, and Extract on a read-only disk or folder, ask you to
+[choose a folder](pickdir.md) first. Only the folder changes.
+**Compress to**, and Compress on a read-only disk or folder, open a
+window titled Compress to. **...** beside the name uses the
+[save dialog](save.md) to name the zip. The name ends with .ZIP.
+Password is optional. An empty password writes an ordinary zip. A
+password uses traditional Zip encryption and holds up to 15 characters,
+including spaces and punctuation. **Compress** writes the file. Cancel,
+the close box, or Esc writes nothing. A read-only choice asks again.
+Replacing an existing zip uses that password. Merge keeps the password
+already on that zip. Compress does not remember a new or replaced
+password, so opening that zip asks for it.
+Protected entries may ask for a password. The password
 field accepts spaces and punctuation; filename rules do not apply. It
 holds up to 15 characters. An archive file itself can still be copied as
 an ordinary file.

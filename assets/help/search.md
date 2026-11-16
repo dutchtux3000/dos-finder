@@ -31,9 +31,10 @@ two conditions is required.
   its entries are not automatically searched.
 
 ## Results and cancellation
-Start the search and watch the progress count. Moving black lines on the
-light-gray bar indicate that Finder is still discovering files; the current
-path appears below the count in a thinner font. Cancel stops the walk and
+Start the search and watch the progress count. The count refreshes about
+twice a second. Moving black lines on the light-gray bar indicate that
+Finder is still discovering files; the current path appears below the
+count in a thinner font. Cancel stops the walk and
 keeps the matches already found. Results appear during the search. Click
 a column header to sort; choose it again to reverse the order.
 The list holds up to 2,048 matches. Result storage grows as matches are

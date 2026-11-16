@@ -7,18 +7,143 @@
 #include "app/operation_ui.h"
 #include "platform/plat.h"
 
+/* Sources chosen when Compress to opened. The window can stay up while
+ * the selection changes, so the command keeps its own copy. */
+#define COMPRESS_N 64
+
+static char g_src_store[COMPRESS_N][FS_PATH_N];
+static char *g_srcs[COMPRESS_N];
+static int g_nsrc;
+
+static void
+job_store(char *const *srcs, int n)
+{
+    int i;
+
+    if (n > COMPRESS_N) {
+        n = COMPRESS_N;
+    }
+    if (n < 0) {
+        n = 0;
+    }
+    g_nsrc = n;
+    for (i = 0; i < n; i++) {
+        g_src_store[i][0] = '\0';
+        if (srcs != NULL && srcs[i] != NULL) {
+            strncpy(g_src_store[i], srcs[i], FS_PATH_N - 1);
+            g_src_store[i][FS_PATH_N - 1] = '\0';
+        }
+        g_srcs[i] = g_src_store[i];
+    }
+}
+
+static void
+compress_run(char *const *srcs, int n, const char *dest, const char *pass)
+{
+    char base[FS_PATH_N];
+    char msg[200];
+    char pw[16];
+    int i, keep, e, replace, choice;
+    FsHooks h;
+
+    pw[0] = '\0';
+    if (pass != NULL && pass[0] != '\0') {
+        strncpy(pw, pass, sizeof(pw) - 1);
+        pw[sizeof(pw) - 1] = '\0';
+    }
+    keep = 0;
+    for (i = 0; i < n; i++) {
+        if (srcs != NULL && srcs[i] != NULL && dest != NULL
+            && plat_pathcasecmp(srcs[i], dest) != 0) {
+            keep++;
+        }
+    }
+    if (keep == 0) {
+        ui_error("Cannot compress an item into itself.");
+        memset(pw, 0, sizeof(pw));
+        return;
+    }
+    replace = 0;
+    if (dest != NULL && fs_exists(dest) && !fs_is_dir(dest)) {
+        fs_basename(dest, base, (int)sizeof(base));
+        snprintf(msg, sizeof(msg),
+                "A zip file named \"%s\" already exists. "
+                "Merge the selected items into it, or replace the zip file?",
+                base);
+        choice = ui_confirm3(msg, "Merge", "Cancel", "Replace");
+        if (choice == 1) {
+            replace = 0;
+        } else if (choice == 2) {
+            replace = 1;
+        } else {
+            ui_alert("Compress was cancelled.");
+            memset(pw, 0, sizeof(pw));
+            return;
+        }
+    }
+    if (!replace && dest != NULL && fs_exists(dest) && !fs_is_dir(dest)) {
+        if (app_zip_prepare(dest) != 0) {
+            app_refresh_folders();
+            memset(pw, 0, sizeof(pw));
+            return;
+        }
+    } else if (dest != NULL && fs_zip_is_inside(dest)) {
+        if (app_zip_prepare(dest) != 0) {
+            app_refresh_folders();
+            memset(pw, 0, sizeof(pw));
+            return;
+        }
+    }
+    h = app_operation_hooks();
+    e = fs_zip_compress_password(srcs, n, dest, replace, pw, &h);
+    memset(pw, 0, sizeof(pw));
+    if (e == FS_ERR_CANCEL) {
+        ui_alert("Compress was cancelled.");
+    } else if (e == FS_ERR_SELF) {
+        ui_error("Cannot compress an item into itself.");
+    } else if (e != 0) {
+        ui_error(fs_err_text(e));
+    }
+    app_refresh_folders();
+}
+
+/* The window closed with a name. A read-only parent opens it again and
+ * does not alert. The password from that attempt is not kept. */
+static void
+compress_chosen(void *ctx, const char *path, const char *pass)
+{
+    char parent[FS_PATH_N];
+    char shown[FS_PATH_N];
+
+    (void)ctx;
+    if (path == NULL || path[0] == '\0'
+        || (int)strlen(path) >= FS_PATH_N
+        || fs_parent(path, parent, (int)sizeof(parent)) != 0) {
+        ui_error("That name is too long.");
+        return;
+    }
+    if (app_path_is_locked(parent)) {
+        strncpy(shown, path, sizeof(shown) - 1);
+        shown[sizeof(shown) - 1] = '\0';
+        fileui_compress_show(shown, compress_chosen, NULL);
+        return;
+    }
+    compress_run(g_srcs, g_nsrc, path, pass);
+}
+
 /* A CD-ROM, or a folder with the read-only attribute, cannot take the
- * new file. Ask until the chosen folder can be written. Cancel returns
- * 0 and the caller writes nothing. */
+ * new file. Shift asks even when the folder can be written. Ask until
+ * the chosen folder can be written. Cancel returns 0 and the caller
+ * writes nothing. */
 static int
-ask_writable_parent(char *parent, int n)
+ask_writable_parent(char *parent, int n, int force)
 {
     char picked[FS_PATH_N];
 
     if (parent == NULL || n < 4 || parent[0] == '\0') {
         return 0;
     }
-    while (app_path_is_locked(parent)) {
+    while (force || app_path_is_locked(parent)) {
         if (!fileui_pick_folder(picked, (int)sizeof(picked)) || picked[0] == '\0') {
             return 0;
         }
@@ -28,6 +153,7 @@ ask_writable_parent(char *parent, int n)
         }
         strncpy(parent, picked, (size_t)n - 1);
         parent[n - 1] = '\0';
+        force = 0;
     }
     return 1;
 }
@@ -66,7 +192,8 @@ app_extract_zips(void)
         }
         return;
     }
-    if (!ask_writable_parent(parent, (int)sizeof(parent))) {
+    if (!ask_writable_parent(parent, (int)sizeof(parent),
+                             ui_get()->kb_shift)) {
         return;
     }
     for (i = 0; i < n; i++) {
@@ -97,19 +224,16 @@ app_extract_zips(void)
 void
 app_compress_sel(void)
 {
-    char *srcs[64];
+    char *srcs[COMPRESS_N];
     char dest[FS_PATH_N];
     char parent[FS_PATH_N];
-    char base[FS_PATH_N];
-    char msg[200];
-    int n, i, keep, e, replace, choice;
-    FsHooks h;
+    int n, e;
 
     if (app_selection_has_track()) {
         plat_beep();
         return;
     }
-    n = app_selection_collect(srcs, 64);
+    n = app_selection_collect(srcs, COMPRESS_N);
     if (n <= 0) {
         if (app_selection_front_folder() == NULL && app_selection_has_volumes()) {
             ui_error("Cannot compress a disk.");
@@ -131,61 +255,12 @@ app_compress_sel(void)
         ui_error("That name is too long.");
         return;
     }
-    if (!ask_writable_parent(parent, (int)sizeof(parent))) {
+    if (ui_get()->kb_shift || app_path_is_locked(parent)) {
+        if (!fileui_compress_is_open()) {
+            job_store(srcs, n);
+        }
+        fileui_compress_show(dest, compress_chosen, NULL);
         return;
     }
-    /* The stem stays. Only the folder from the picker replaces the parent. */
-    if (fs_basename(dest, base, (int)sizeof(base)) != 0
-        || fs_join(dest, (int)sizeof(dest), parent, base) != 0) {
-        ui_error("That name is too long.");
-        return;
-    }
-    keep = 0;
-    for (i = 0; i < n; i++) {
-        if (srcs[i] != NULL && plat_pathcasecmp(srcs[i], dest) != 0) {
-            keep++;
-        }
-    }
-    if (keep == 0) {
-        ui_error("Cannot compress an item into itself.");
-        return;
-    }
-    replace = 0;
-    if (fs_exists(dest) && !fs_is_dir(dest)) {
-        fs_basename(dest, base, (int)sizeof(base));
-        snprintf(msg, sizeof(msg),
-                "A zip file named \"%s\" already exists. "
-                "Merge the selected items into it, or replace the zip file?",
-                base);
-        choice = ui_confirm3(msg, "Merge", "Cancel", "Replace");
-        if (choice == 1) {
-            replace = 0;
-        } else if (choice == 2) {
-            replace = 1;
-        } else {
-            ui_alert("Compress was cancelled.");
-            return;
-        }
-    }
-    if (!replace && fs_exists(dest) && !fs_is_dir(dest)) {
-        if (app_zip_prepare(dest) != 0) {
-            app_refresh_folders();
-            return;
-        }
-    } else if (fs_zip_is_inside(dest)) {
-        if (app_zip_prepare(dest) != 0) {
-            app_refresh_folders();
-            return;
-        }
-    }
-    h = app_operation_hooks();
-    e = fs_zip_compress_at(srcs, n, dest, replace, &h);
-    if (e == FS_ERR_CANCEL) {
-        ui_alert("Compress was cancelled.");
-    } else if (e == FS_ERR_SELF) {
-        ui_error("Cannot compress an item into itself.");
-    } else if (e != 0) {
-        ui_error(fs_err_text(e));
-    }
-    app_refresh_folders();
+    compress_run(srcs, n, dest, "");
 }

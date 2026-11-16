@@ -75,13 +75,31 @@ app_view_checked(int cmd)
     return 0;
 }
 
+/* Shift retitles Extract and Compress. Invalidate the open pulldown
+ * before the text changes, then again so a wider row is covered. */
+static void
+set_archive_label(UiMenuItem *it, const char *label, int *painted)
+{
+    if (strcmp(it->label, label) == 0) {
+        return;
+    }
+    if (!*painted) {
+        ui_menu_invalidate_open();
+        *painted = 1;
+    }
+    strncpy(it->label, label, sizeof(it->label) - 1);
+    it->label[sizeof(it->label) - 1] = '\0';
+}
+
 void
 app_sync_menus(void)
 {
     UiState *ui;
     FolderView *m;
     int i, j, files, vols, paste_on, zip_on, compress_on, eject_on;
-    int put_on, empty_on;
+    int put_on, empty_on, label_paint;
+    const char *extract_label;
+    const char *compress_label;
     UiMenu *vm;
     ui = ui_get();
     m = app_selection_front_folder();
@@ -92,19 +110,27 @@ app_sync_menus(void)
     eject_on = app_selection_cdrom() != 0;
     put_on = m != NULL && files > 0 && fs_trash_is(m->path);
     empty_on = fs_trash_count() > 0;
+    extract_label = ui->kb_shift ? "Extract to" : "Extract";
+    compress_label = ui->kb_shift ? "Compress to" : "Compress";
     for (i = 0; i < ui->nmenus; i++) {
         vm = &ui->menus[i];
         if (strcmp(vm->title, "File") == 0) {
+            label_paint = 0;
             for (j = 0; j < vm->nitems; j++) {
                 if (vm->items[j].command == CMD_EXTRACT) {
+                    set_archive_label(&vm->items[j], extract_label, &label_paint);
                     vm->items[j].disabled = !zip_on;
                 } else if (vm->items[j].command == CMD_COMPRESS) {
+                    set_archive_label(&vm->items[j], compress_label, &label_paint);
                     vm->items[j].disabled = !compress_on;
                 } else if (vm->items[j].command == CMD_LOCATE) {
                     vm->items[j].disabled = !app_search_can_locate();
                 } else if (vm->items[j].command == CMD_PUT_AWAY) {
                     vm->items[j].disabled = !put_on;
                 }
+            }
+            if (label_paint) {
+                ui_menu_invalidate_open();
             }
         } else if (strcmp(vm->title, "Special") == 0) {
             for (j = 0; j < vm->nitems; j++) {

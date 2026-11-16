@@ -1959,6 +1959,17 @@ fileui_pick_save(char *out, int n, const char *defname)
     return pick_run(out, n, 1, defname);
 }
 
+int
+fileui_pick_save_at(const char *start, char *out, int n, const char *defname)
+{
+    g_pick_seed[0] = '\0';
+    if (start != NULL && start[0] != '\0') {
+        strncpy(g_pick_seed, start, FS_PATH_N - 1);
+        g_pick_seed[FS_PATH_N - 1] = '\0';
+    }
+    return pick_run(out, n, 1, defname);
+}
+
 static UiCursorKind
 picker_cursor(int x, int y)
 {

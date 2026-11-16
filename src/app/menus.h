@@ -68,5 +68,7 @@ void menus_init(void);
 void menus_apply_front(void);
 void menus_handle_command(int cmd);
 int  menus_shortcut_command(int key);
+/* While a menu is open, Shift changes Extract and Compress. */
+void menus_poll_shift(void);
 
 #endif

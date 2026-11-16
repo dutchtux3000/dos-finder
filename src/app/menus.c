@@ -479,6 +479,25 @@ menus_init(void)
     menus_build_finder();
 }
 
+/* Shift alone does not arrive as a key. Sample it while a menu is open
+ * so Extract and Compress retitle before the user chooses the row. */
+void
+menus_poll_shift(void)
+{
+    UiState *ui;
+    int shift;
+
+    ui = ui_get();
+    if (ui->menu_open < 0) {
+        return;
+    }
+    /* A click can set kb_shift before this sample. Sync either way so
+     * the open row matches the key that will run the command. */
+    shift = plat_shift_down() ? 1 : 0;
+    ui->kb_shift = shift;
+    app_sync_menus();
+}
+
 /* 1 when an enabled flag or a checkmark differs from the last frame.
  * The first sample only fills the record, so opening the desktop does
  * not repaint a menu that is not open. */

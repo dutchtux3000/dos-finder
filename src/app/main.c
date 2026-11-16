@@ -23,6 +23,22 @@
 #include "sound/mixer.h"
 #include "picture/picture.h"
 
+/* An open menu retitles while Shift is held. Do not wait out the clock. */
+static long
+menu_shift_wake(long wake)
+{
+    long soon;
+
+    if (ui_get()->menu_open < 0) {
+        return wake;
+    }
+    soon = GrMsecTime() + 50;
+    if ((long)(wake - soon) > 0) {
+        return soon;
+    }
+    return wake;
+}
+
 static int
 arg_eq(const char *a, const char *b)
 {
@@ -326,6 +342,7 @@ main(int argc, char **argv)
             long horizon, soon;
             horizon = GrMsecTime() + 60000L;
             soon = app_players_wake(horizon);
+            soon = menu_shift_wake(soon);
             if (soon != horizon) {
                 ui_wait_event(&ev, soon);
             } else {
@@ -346,6 +363,7 @@ main(int argc, char **argv)
             if (remaining >= 0 && (long)(wake - GrMsecTime()) > remaining) {
                 wake = GrMsecTime() + remaining;
             }
+            wake = menu_shift_wake(wake);
             ui_wait_event(&ev, wake);
         }
         prefs_get(&saved);
@@ -384,6 +402,7 @@ main(int argc, char **argv)
             ui_dispatch(&ev);
             perf_end(PERF_DISPATCH);
         }
+        menus_poll_shift();
         ui_scroll_repeat_tick();
         app_calc_tick();
         app_settings_tick();

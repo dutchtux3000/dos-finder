@@ -16,6 +16,14 @@ int fileui_picker_mode(void);
 void fileui_picker_media_handler(void (*handler)(int volume));
 int fileui_pick_file(char *out, int n);
 int fileui_pick_save(char *out, int n, const char *defname);
+int fileui_pick_save_at(const char *start, char *out, int n, const char *defname);
+/* Compress to. A normal window. ... opens the save dialog. Password may
+ * be empty. fn runs when Compress is chosen. Cancel and the close box
+ * do not call fn. 1 means the window is open. 0 means it could not open.
+ * A window that is already open is raised and keeps its path. */
+typedef void (*FileuiCompressFn)(void *ctx, const char *path, const char *pass);
+int fileui_compress_is_open(void);
+int fileui_compress_show(const char *defpath, FileuiCompressFn fn, void *ctx);
 int fileui_pick_folder(char *out, int n);
 int fileui_pick_folder_at(const char *start, char *out, int n);
 void fileui_draw_picker(void);

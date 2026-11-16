@@ -217,6 +217,7 @@ APP_SRCS := \
 	src/ui/ui_icon.c \
 	src/ui/ui_progress.c \
 	src/fileui/picker.c \
+	src/fileui/compressdlg.c \
 	src/ui/ui_cursor.c \
 	src/res/patterns.c \
 	src/res/glyphs.c \
@@ -251,8 +252,10 @@ FS_TEST_SRCS := \
 	src/platform/plat_linux.c
 
 LINUX_SRCS := $(APP_SRCS) src/platform/plat_linux.c \
+	src/platform/plat_shift.c \
 	src/platform/plat_audio_linux.c src/sound/opl3.c
 DOS_SRCS   := $(APP_SRCS) src/platform/plat_dos.c src/platform/kbd_dos.c \
+	src/platform/plat_shift.c \
 	src/platform/plat_audio_dos.c src/platform/plat_mixer_sb16.c
 
 UITEST_SRCS := \

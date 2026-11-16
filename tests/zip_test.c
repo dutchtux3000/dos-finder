@@ -1888,6 +1888,8 @@ test_compress(void)
            && strcmp(text, "sec") == 0, "encrypted merge stores the file");
     expect(read_entry("C:/CMP/SEC.ZIP/OLD.TXT", text, (int)sizeof(text), &len) == 0
            && strcmp(text, "old") == 0, "encrypted merge keeps the old entry");
+    expect(fs_zip_have_password("C:/CMP/SEC.ZIP") == 1,
+           "merge keeps the session password");
 
     make_dir("C:/CMPOUT");
     write_file("C:/CMP/SIDE.TXT", "side", 4);
@@ -1910,6 +1912,50 @@ test_compress(void)
            && strcmp(text, "side") == 0, "the stem is stored in the chosen zip");
     expect(read_file("C:/CMP/SIDE.TXT", text, (int)sizeof(text)) == 4
            && strcmp(text, "side") == 0, "compress into another folder leaves the source");
+
+    write_file("C:/CMP/LOCK.TXT", "lock", 4);
+    {
+        char buf[FS_PATH_N];
+        char *srcs[1];
+        int enc, n, e;
+
+        strncpy(buf, "C:/CMP/LOCK.TXT", sizeof(buf) - 1);
+        buf[sizeof(buf) - 1] = '\0';
+        srcs[0] = buf;
+        expect(fs_zip_compress_password(srcs, 1, "C:/CMP/LOCK.ZIP", 0,
+                                        "secret", NULL) == 0,
+               "compress with a password");
+        enc = 0;
+        expect(fs_zip_probe("C:/CMP/LOCK.ZIP", &enc) == 0 && enc == 1,
+               "the new zip is encrypted");
+        expect(fs_zip_password_ok("C:/CMP/LOCK.ZIP", "secret") == 1,
+               "the chosen password opens the new zip");
+        expect(fs_zip_password_ok("C:/CMP/LOCK.ZIP", "wrong") == 0,
+               "a wrong password does not open the new zip");
+        expect(fs_zip_have_password("C:/CMP/LOCK.ZIP") == 0,
+               "compress does not cache the new password");
+        n = 0;
+        e = fs_list_dir("C:/CMP/LOCK.ZIP", &ent, 1, &n);
+        expect(e == FS_ERR_ZIPPASS, "opening the new zip asks for the password");
+
+        fs_zip_set_password("C:/CMP/LOCK.ZIP", "");
+        expect(fs_zip_have_password("C:/CMP/LOCK.ZIP") == 1,
+               "an earlier open can cache an empty password");
+        expect(fs_zip_compress_password(srcs, 1, "C:/CMP/LOCK.ZIP", 1,
+                                        "next", NULL) == 0,
+               "replace with another password");
+        expect(fs_zip_have_password("C:/CMP/LOCK.ZIP") == 0,
+               "replace drops the cached password");
+        enc = 0;
+        expect(fs_zip_probe("C:/CMP/LOCK.ZIP", &enc) == 0 && enc == 1,
+               "the replaced zip stays encrypted");
+        expect(fs_zip_password_ok("C:/CMP/LOCK.ZIP", "next") == 1
+               && fs_zip_password_ok("C:/CMP/LOCK.ZIP", "secret") == 0,
+               "replace uses the new password");
+        n = 0;
+        e = fs_list_dir("C:/CMP/LOCK.ZIP", &ent, 1, &n);
+        expect(e == FS_ERR_ZIPPASS, "opening the replaced zip asks again");
+    }
 }
 
 static int

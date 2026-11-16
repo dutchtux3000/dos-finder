@@ -25,6 +25,12 @@ static UiState state;
 static int cancel_io, confirm_answer = 2, refreshes, destroyed, retargets;
 static int errors, alerts, prompt_cancel, eject_calls;
 static int expect_overwrite;
+static int pick_allow, pick_calls, pick_cancel, menu_invals, lock_reads;
+static char pick_path[FS_PATH_N];
+static char pick_next[FS_PATH_N];
+static char pick_zip[FS_PATH_N];
+static char pick_zip_next[FS_PATH_N];
+static char pick_pass[16];
 
 int __wrap_plat_eject(int letter);
 int __real_plat_eject(int letter);
@@ -54,8 +60,66 @@ int ui_confirm(const char *s, const char *a, const char *b)
 }
 int ui_confirm3(const char *s, const char *a, const char *b, const char *c)
 { (void)s; (void)a; (void)b; (void)c; return 1; }
-int fileui_pick_folder(char *out, int n) { (void)out; (void)n; assert(0); return 0; }
-int app_path_is_locked(const char *path) { (void)path; return 0; }
+int fileui_pick_folder(char *out, int n)
+{
+    const char *use;
+
+    pick_calls++;
+    assert(pick_allow);
+    if (pick_cancel) {
+        return 0;
+    }
+    use = pick_calls > 1 ? pick_next : pick_path;
+    if (use[0] == '\0') {
+        return 0;
+    }
+    assert((int)strlen(use) < n);
+    snprintf(out, (size_t)n, "%s", use);
+    return 1;
+}
+int
+fileui_compress_is_open(void)
+{
+    return 0;
+}
+
+int
+fileui_compress_show(const char *defpath, FileuiCompressFn fn, void *ctx)
+{
+    char path[FS_PATH_N];
+    char pass[16];
+    const char *use;
+
+    (void)defpath;
+    pick_calls++;
+    assert(pick_allow);
+    assert(fn != NULL);
+    pass[0] = '\0';
+    if (!pick_cancel && pick_pass[0] != '\0') {
+        assert((int)strlen(pick_pass) < (int)sizeof(pass));
+        snprintf(pass, sizeof(pass), "%s", pick_pass);
+    }
+    if (pick_cancel) {
+        return 1;
+    }
+    use = pick_calls > 1 ? pick_zip_next : pick_zip;
+    if (use[0] == '\0') {
+        return 1;
+    }
+    assert((int)strlen(use) < (int)sizeof(path));
+    snprintf(path, sizeof(path), "%s", use);
+    fn(ctx, path, pass);
+    memset(pass, 0, sizeof(pass));
+    return 1;
+}
+int app_path_is_locked(const char *path)
+{
+    if (!lock_reads || path == NULL) {
+        return 0;
+    }
+    return strcmp(path, "C:/SRC") == 0 || strcmp(path, "C:/LOCKED") == 0;
+}
+void ui_menu_invalidate_open(void) { menu_invals++; }
 int app_zip_prepare(const char *path)
 {
     int encrypted;
@@ -368,6 +432,113 @@ test_archives(FolderView *src)
     assert(!app_operation_rename_names(NULL));
     confirm_answer = 2;
     assert(app_operation_rename_names(NULL));
+    assert(pick_calls == 0);
+}
+
+static void
+test_shift_archive(FolderView *src)
+{
+    int before, calls, enc;
+
+    memset(state.menus, 0, sizeof(state.menus));
+    state.nmenus = 1;
+    state.menu_open = -1;
+    strcpy(state.menus[0].title, "File");
+    state.menus[0].nitems = 2;
+    state.menus[0].items[0].command = CMD_EXTRACT;
+    strcpy(state.menus[0].items[0].label, "Extract");
+    state.menus[0].items[1].command = CMD_COMPRESS;
+    strcpy(state.menus[0].items[1].label, "Compress");
+    state.kb_shift = 0;
+    before = menu_invals;
+    app_sync_menus();
+    assert(menu_invals == before);
+    assert(strcmp(state.menus[0].items[0].label, "Extract") == 0);
+    assert(strcmp(state.menus[0].items[1].label, "Compress") == 0);
+    state.kb_shift = 1;
+    app_sync_menus();
+    assert(menu_invals == before + 2);
+    assert(strcmp(state.menus[0].items[0].label, "Extract to") == 0);
+    assert(strcmp(state.menus[0].items[1].label, "Compress to") == 0);
+    state.kb_shift = 0;
+    app_sync_menus();
+    assert(strcmp(state.menus[0].items[0].label, "Extract") == 0);
+    assert(strcmp(state.menus[0].items[1].label, "Compress") == 0);
+
+    state.active_win = 0;
+    write_file("C:/SRC/SHIFTME.TXT");
+    app_refresh_folders();
+    select_file(src, "SHIFTME.TXT");
+    pick_allow = 1;
+    pick_cancel = 1;
+    pick_calls = 0;
+    state.kb_shift = 1;
+    app_compress_sel();
+    assert(pick_calls == 1 && !fs_exists("C:/SRC/SHIFTME.ZIP")
+           && !fs_exists("C:/DEST/SHIFTME.ZIP"));
+    pick_cancel = 0;
+    strcpy(pick_zip, "C:/DEST/SHIFTME.ZIP");
+    pick_zip_next[0] = '\0';
+    pick_pass[0] = '\0';
+    pick_calls = 0;
+    app_compress_sel();
+    assert(pick_calls == 1 && fs_exists("C:/DEST/SHIFTME.ZIP")
+           && !fs_exists("C:/SRC/SHIFTME.ZIP") && fs_exists("C:/SRC/SHIFTME.TXT"));
+    enc = 1;
+    assert(fs_zip_probe("C:/DEST/SHIFTME.ZIP", &enc) == 0 && enc == 0);
+
+    write_file("C:/SRC/PACK.TXT");
+    app_refresh_folders();
+    select_file(src, "PACK.TXT");
+    state.kb_shift = 0;
+    pick_allow = 0;
+    calls = pick_calls;
+    app_compress_sel();
+    assert(pick_calls == calls && fs_exists("C:/SRC/PACK.ZIP"));
+    select_file(src, "PACK.ZIP");
+    pick_allow = 1;
+    pick_calls = 0;
+    state.kb_shift = 1;
+    strcpy(pick_path, "C:/DEST");
+    app_extract_zips();
+    assert(pick_calls == 1 && fs_exists("C:/DEST/PACK/PACK.TXT")
+           && !fs_exists("C:/SRC/PACK/PACK.TXT"));
+
+    state.kb_shift = 0;
+    lock_reads = 1;
+    write_file("C:/SRC/AGAIN.TXT");
+    app_refresh_folders();
+    select_file(src, "AGAIN.TXT");
+    strcpy(pick_zip, "C:/LOCKED/AGAIN.ZIP");
+    strcpy(pick_zip_next, "C:/DEST/AGAIN.ZIP");
+    pick_pass[0] = '\0';
+    pick_calls = 0;
+    app_compress_sel();
+    assert(pick_calls == 2 && fs_exists("C:/DEST/AGAIN.ZIP")
+           && !fs_exists("C:/SRC/AGAIN.ZIP"));
+
+    write_file("C:/SRC/SECRET.TXT");
+    app_refresh_folders();
+    select_file(src, "SECRET.TXT");
+    strcpy(pick_zip, "C:/DEST/SECRET.ZIP");
+    pick_zip_next[0] = '\0';
+    strcpy(pick_pass, "secret");
+    state.kb_shift = 1;
+    lock_reads = 0;
+    pick_calls = 0;
+    pick_cancel = 0;
+    app_compress_sel();
+    assert(pick_calls == 1 && fs_exists("C:/DEST/SECRET.ZIP"));
+    enc = 0;
+    assert(fs_zip_probe("C:/DEST/SECRET.ZIP", &enc) == 0 && enc == 1);
+    assert(fs_zip_password_ok("C:/DEST/SECRET.ZIP", "secret"));
+    assert(!fs_zip_password_ok("C:/DEST/SECRET.ZIP", "wrong"));
+    assert(!fs_zip_have_password("C:/DEST/SECRET.ZIP"));
+    pick_pass[0] = '\0';
+    pick_allow = 0;
+    lock_reads = 0;
+    state.kb_shift = 0;
+    pick_cancel = 0;
 }
 
 static void
@@ -752,6 +923,7 @@ main(void)
     test_rename_delete(src);
     test_drag(src);
     test_archives(src);
+    test_shift_archive(src);
     test_sound_hold();
     test_volume_rename();
     test_trash(src);

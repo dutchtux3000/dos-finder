@@ -365,6 +365,14 @@ int  fs_zip_compress_dest(const char *src, char *out, int n);
  * archive (FS_ERR_SELF). */
 int  fs_zip_compress_at(char *const *srcs, int nsrc, const char *dest_path,
                         int replace, FsHooks *hk);
+/* Same write as fs_zip_compress_at. A non-empty password encrypts a new
+ * or replaced archive with traditional PKWARE. NULL and an empty password
+ * leave it unprotected. Merge keeps the password already on that archive.
+ * A new or replaced archive does not keep this password in the session
+ * table, and a password already cached for that path is dropped. The
+ * password is not written to the log. */
+int  fs_zip_compress_password(char *const *srcs, int nsrc, const char *dest_path,
+                              int replace, const char *password, FsHooks *hk);
 /* Write one zip beside srcs[0]. Same rules as fs_zip_compress_at. */
 int  fs_zip_compress(char *const *srcs, int nsrc, int replace, FsHooks *hk);
 int  fs_zip_delete(char *const *srcs, int nsrc, FsHooks *hk);

@@ -11,7 +11,14 @@
 #define PROG_GAP       8
 #define PROG_PAD_BOT   10
 #define PROG_ANIM_MS   100
+#define PROG_REFRESH_MS 500
 #define PROG_STRIPE_W  8
+
+/* Last paint of this progress window. A full paint costs several
+ * milliseconds, so counts stay in the model and the screen follows
+ * at PROG_REFRESH_MS. g_progress_pending means the model is newer. */
+static unsigned long g_progress_paint_ms;
+static int g_progress_pending;
 
 static int
 progress_height(const UiProgress *p)
@@ -260,11 +267,34 @@ progress_pump(int allow_cancel)
         progress_take(ui, &ev, allow_cancel);
         redraw = 1;
     }
-    if (progress_animate(GrMsecTime())) redraw = 1;
+    /* Stripe motion is applied on a paint. A fast scan must not redraw
+     * the dialog on the 100 ms stripe step. */
     if (redraw) {
+        (void)progress_animate(GrMsecTime());
         ui_frame();
     }
     ui_clock_refresh();
+}
+
+/* Paint the current model. moved is the first open: the cursor changes
+ * and there is no previous rectangle. A later paint invalidates the
+ * previous outer rectangle when it is known. */
+static void
+progress_paint(int moved, int oldx, int oldy, int oldw, int oldh)
+{
+    unsigned long now;
+
+    now = (unsigned long)GrMsecTime();
+    g_progress_pending = 0;
+    g_progress_paint_ms = now;
+    if (moved) {
+        ui_cursor_update(ui_get()->mouse_x, ui_get()->mouse_y);
+    } else if (oldw > 0 && oldh > 0) {
+        ui_invalidate(oldx, oldy, oldw, oldh);
+    }
+    (void)progress_animate(now);
+    progress_inval_now();
+    ui_frame();
 }
 
 int
@@ -300,19 +330,27 @@ ui_progress_show(const void *owner, const char *const *lines, int nlines,
                   int indeterminate, int cancelable)
 {
     UiState *ui;
-    int i, first, x, y, w, h;
+    int i, first, paint, lines_n, x, y, w, h;
+    unsigned long now;
 
     ui = ui_get();
     if (ui->progress_open && ui->progress.owner != owner) return 0;
     first = !ui->progress_open;
+    lines_n = nlines;
+    if (lines_n < 1) lines_n = 1;
+    if (lines_n > 3) lines_n = 3;
+    /* Open, a taller or shorter window, the stripe bar, and Cancel
+     * are a new action. Those paint even inside the refresh interval. */
+    paint = first
+        || lines_n != ui->progress.nlines
+        || indeterminate != ui->progress.indeterminate
+        || ui->progress.cancel_off != !cancelable;
     x = y = w = h = 0;
     if (!first) progress_outer(&ui->progress, &x, &y, &w, &h);
     else memset(&ui->progress, 0, sizeof(ui->progress));
     ui->progress.owner = owner;
-    if (nlines < 1) nlines = 1;
-    if (nlines > 3) nlines = 3;
-    ui->progress.nlines = nlines;
-    for (i = 0; i < nlines; i++) {
+    ui->progress.nlines = lines_n;
+    for (i = 0; i < lines_n; i++) {
         copy_text(ui->progress.lines[i], UI_PATH_N, lines ? lines[i] : NULL);
     }
     ui->progress.done = done;
@@ -326,10 +364,12 @@ ui_progress_show(const void *owner, const char *const *lines, int nlines,
     if (first) progress_place(&ui->progress);
     else ui->progress.h = progress_height(&ui->progress);
     ui->progress_open = 1;
-    if (first) ui_cursor_update(ui->mouse_x, ui->mouse_y);
-    else ui_invalidate(x, y, w, h);
-    progress_inval_now();
-    ui_frame();
+    now = (unsigned long)GrMsecTime();
+    if (!paint && now - g_progress_paint_ms < (unsigned long)PROG_REFRESH_MS) {
+        g_progress_pending = 1;
+        return 1;
+    }
+    progress_paint(first, x, y, w, h);
     return 1;
 }
 
@@ -352,6 +392,10 @@ ui_progress_end(void)
     int x, y, w, h;
 
     ui = ui_get();
+    if (ui->progress_open && g_progress_pending) {
+        progress_paint(0, 0, 0, 0, 0);
+    }
+    g_progress_pending = 0;
     progress_outer(&ui->progress, &x, &y, &w, &h);
     ui->progress_open = 0;
     ui_cursor_update(ui->mouse_x, ui->mouse_y);

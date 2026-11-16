@@ -55,8 +55,21 @@ void ui_draw_button(int x, int y, int w, int h, const char *s, int pressed, int 
 { (void)x; (void)y; (void)w; (void)h; (void)s; (void)pressed; (void)def; }
 void ui_draw_button_disabled(int x, int y, int w, int h, const char *s)
 { (void)x; (void)y; (void)w; (void)h; (void)s; }
+static int last_inval_h;
+static int frames;
+static unsigned long fake_ms;
 void ui_invalidate(int x, int y, int w, int h)
-{ (void)x; (void)y; assert(w > 0 && h == UI_PROGRESS_BAR_H); invalidations++; }
+{
+    (void)x; (void)y;
+    assert(w > 0 && h > 0);
+    last_inval_h = h;
+    invalidations++;
+}
+void ui_frame(void) { frames++; }
+void ui_cursor_update(int mx, int my) { (void)mx; (void)my; }
+long GrMsecTime(void) { return (long)fake_ms; }
+
+static void test_refresh(void);
 
 int main(void)
 {
@@ -83,6 +96,7 @@ int main(void)
     }
     assert(!progress_animate(1099) && invalidations == 0);
     assert(progress_animate(1100) && p->animation_phase == 1);
+    assert(last_inval_h == UI_PROGRESS_BAR_H);
     ui_draw_progress();
     for (px = 2; px < w - 1; px++) {
         assert(pixels[y + 1][x + px] == (px % 8 == 0 ? 0 : 7));
@@ -105,6 +119,67 @@ int main(void)
     state.progress_open = 0;
     p->indeterminate = 1;
     assert(!progress_animate(2100));
-    puts("Progress: striped pixels, timing, rightward motion, fonts, and determinate transition passed");
+    test_refresh();
+    puts("Progress: striped pixels, timing, rightward motion, fonts, determinate transition, and 500 ms refresh passed");
     return 0;
+}
+
+/* Counts stay current on every call. The screen paints on open, on a
+ * layout change, on close, and at most every 500 ms between those. */
+static void
+test_refresh(void)
+{
+    const char *lines[3];
+    int owner, at;
+
+    memset(&state, 0, sizeof(state));
+    frames = 0;
+    fake_ms = 10000;
+    lines[0] = "Copying 0 of the 5 files";
+    lines[1] = "From: C:/A.TXT";
+    lines[2] = "To  : D:/A.TXT";
+    assert(ui_progress_show(&owner, lines, 3, 0, 5, 0, 1));
+    assert(frames == 1 && state.progress_open);
+    assert(strcmp(state.progress.lines[0], lines[0]) == 0);
+
+    fake_ms = 10499;
+    lines[0] = "Copying 2 of the 5 files";
+    assert(ui_progress_show(&owner, lines, 3, 2, 5, 0, 1));
+    assert(frames == 1 && state.progress.done == 2);
+    assert(strcmp(state.progress.lines[0], "Copying 2 of the 5 files") == 0);
+
+    fake_ms = 10500;
+    lines[0] = "Copying 3 of the 5 files";
+    assert(ui_progress_show(&owner, lines, 3, 3, 5, 0, 1));
+    assert(frames == 2);
+    assert(strcmp(state.progress.lines[0], "Copying 3 of the 5 files") == 0);
+
+    fake_ms = 10510;
+    lines[0] = "Discovering 1 of the 1 files";
+    lines[1] = "File : C:/A.TXT";
+    assert(ui_progress_show(&owner, lines, 2, 0, 1, 1, 1));
+    assert(frames == 3 && state.progress.nlines == 2);
+    assert(state.progress.indeterminate);
+
+    fake_ms = 10520;
+    lines[0] = "Discovering 4 of the 4 files";
+    assert(ui_progress_show(&owner, lines, 2, 0, 1, 1, 1));
+    assert(frames == 3);
+    assert(strcmp(state.progress.lines[0], "Discovering 4 of the 4 files") == 0);
+    at = frames;
+    ui_progress_end();
+    assert(frames == at + 2 && !state.progress_open);
+
+    fake_ms = 20000;
+    lines[0] = "Deleting 0 of the 1 files";
+    lines[1] = "File : C:/B.TXT";
+    assert(ui_progress_show(&owner, lines, 2, 0, 1, 0, 1));
+    at = frames;
+    fake_ms = 20600;
+    lines[0] = "Deleting 1 of the 1 files";
+    assert(ui_progress_show(&owner, lines, 2, 1, 1, 0, 1));
+    assert(frames == at + 1);
+    at = frames;
+    ui_progress_end();
+    assert(frames == at + 1 && !state.progress_open);
 }
