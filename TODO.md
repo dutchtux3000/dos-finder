@@ -74,13 +74,36 @@ Open items are listed first. Done items are under the Done heading, in the same 
       window could not open it as a folder. Do not pin a
       curl older than 8.23.0 to get that back.
 
-      Build FTP only. Leave out SSL, zlib, and every other
-      protocol. DJGPP OpenSSL stops at 1.0.2, so FTPS stays
-      out. Lock each transfer to `ftp` and allow no
-      redirect. A server must not send the program at a
-      `file://` path or at another scheme. Use passive mode
-      and binary type. Read and write the local file in
-      binary mode.
+      Build FTP only. Leave out zlib and every other
+      protocol. The FTP connection uses TLS through
+      [Mbed TLS](https://github.com/Mbed-TLS/mbedtls), not
+      OpenSSL. DJGPP OpenSSL stops at 1.0.2, which is why
+      an OpenSSL build stays out. Vendor Mbed TLS under
+      `third_party/mbedtls`. Pin the 3.6 LTS release
+      v3.6.7 (Apache-2.0). The license stays with those
+      sources. Name Mbed TLS in the README License section.
+      Do not relicense it. Do not take 4.x: that line moves
+      cryptography into TF-PSA-Crypto, and curl's Mbed TLS
+      backend used here is the 3.6 line. Finder stays
+      `-std=gnu11` and does not include `mbedtls` headers
+      or call the TLS API. libcurl is the only caller.
+      Build libcurl with the Mbed TLS backend and no other
+      TLS library. The installer and the gallery do not
+      link curl or Mbed TLS.
+
+      TLS covers the control connection and the data
+      connection (explicit AUTH TLS on the `ftp` transfer).
+      A server that refuses TLS alerts and adds no volume.
+      Do not fall back to cleartext. Verify the server
+      certificate. Do not disable peer verification. On DOS
+      there is no system CA store, so read a CA bundle
+      beside the program. A missing bundle fails the
+      connect the same way. Linux uses that bundle when it
+      is present, and the host store otherwise. Lock each
+      transfer to `ftp` and allow no redirect. A server
+      must not send the program at a `file://` path or at
+      another scheme. Use passive mode and binary type.
+      Read and write the local file in binary mode.
 
       Do not open a socket during boot or the desktop scan.
       A missing packet driver, or no Watt-32, still starts
@@ -158,7 +181,121 @@ Open items are listed first. Done items are under the Done heading, in the same 
       loads a host of its own (`cwsdpmi` with no parameters stays
       resident for one DPMI process).
 
+- [ ] **CPU identification with libcpuid.** Replace the coarse
+      About processor line with the name from
+      [libcpuid](https://github.com/anrieff/libcpuid). Today
+      `plat_cpu_name` (`src/platform/plat_dos.c`,
+      `plat_linux.c`) is the DPMI type on DOS (80286, 80386,
+      80486, or "Pentium or higher" via `plat_cpu_label`) and
+      the `model name` from `/proc/cpuinfo` on Linux. About
+      (`draw_about` in `src/app/about.c`) prints `CPU:` plus
+      that text and drops the line when the read fails.
+      `UI_ABOUT_H` is 12 px shorter without it.
 
+      Vendor the library under `third_party/libcpuid`. Pin
+      release v0.8.2 (BSD, Veselin Georgiev, `COPYING`). The
+      license stays with those sources. Name libcpuid in the
+      README License section. Do not relicense it. Finder
+      stays `-std=gnu11` and does not include `libcpuid.h`:
+      that header includes `<stdbool.h>`. One boundary file
+      calls `cpuid_get_raw_data` and `cpu_identify`. Compile
+      only the x86 identify sources. Leave out `cpuid_tool`,
+      the Python bindings, the MSR driver, clock measurement,
+      and the ARM sources.
+
+      The About line uses `brand_str` when it is not empty,
+      otherwise `cpu_codename`. Cut it to the column the way
+      the Linux model name is cut now. Do not add rows for
+      cores, cache, flags, or clock. A processor without the
+      CPUID instruction (80286, 80386, and an 80486 that
+      lacks it) keeps `plat_cpu_label`. Do not execute CPUID
+      unless the ID bit says the instruction exists. If
+      identify fails on Linux, keep the `/proc/cpuinfo`
+      model name. If both fail, omit the line.
+
+      Finder and the gallery link the library because both
+      build `about.c`. The installer does not. `make test-plat`
+      keeps the DPMI label cases and checks a known identify
+      result without graphics. Update `docs/ui/about.md`,
+      `docs/DESIGN.md`, `docs/SPEC.md`, and
+      `docs/specs/04-file-viewer-editor.md` where they name
+      the coarse processor strings. `assets/help/about.md`
+      already says the line describes the CPU when it can
+      be identified.
+
+- [ ] **Play MOD, S3M, and XM tracker modules.** These
+      are tracker music files: ProTracker MOD, Scream
+      Tracker 3 S3M, and FastTracker 2 XM. Double-click,
+      File → Open, a desktop icon, a command-line path,
+      and a module inside a zip open the existing sound
+      window, not the editor. Match `.MOD`, `.S3M`, and
+      `.XM` in any case, before the text load. A
+      directory with that name stays a folder. Get Info
+      and list view say "Sound". Use the existing
+      `gfx/icons/sound.png` and `sound_16.png`. Do not
+      add an icon and do not use the MIDI icon.
+
+      Decode with IBXM from
+      [micromod](https://github.com/martincameron/micromod).
+      That repository's Micromod C player is MOD only.
+      IBXM, in `ibxm-ac`, plays MOD, S3M, and XM. Vendor
+      `ibxm.c`, `ibxm.h`, and `licence.txt` under
+      `third_party/micromod`. Both players are
+      BSD-3-Clause, copyright 2019 Martin Cameron. The
+      terms are `licence.txt`. The C files do not repeat
+      them. Keep that file verbatim. Do not relicense
+      IBXM or Micromod as MIT, and do not change the MIT
+      grant on Finder source. A binary has to carry the
+      copyright, the three conditions, and the disclaimer.
+      The release zip does not include `third_party/`, so
+      put that notice in `LICENSE` with the other
+      third-party notices. The About window shows
+      `LICENSE`, which puts the notice inside
+      `FINDER.EXE` and `finder-linux`. Name micromod in
+      the README License section and point at
+      `third_party/micromod/licence.txt`. Do not use
+      Martin Cameron's name to endorse Finder.
+      Leave out the Java, Javascript, and Pascal players,
+      the SDL player, the pattern display, `xm2wav`, and
+      the jars. Finder stays `-std=gnu11` and does not
+      include `ibxm.h`. One boundary file calls
+      `module_load`, `new_replay`, `replay_get_audio`,
+      `replay_seek`, and `replay_calculate_duration`.
+      Add one `SndFormat` in its own file and one row in
+      `src/sound/formats.c`. List that file in
+      `APP_SRCS`. `fs_is_sound_name` accepts the three
+      extensions. The installer and the gallery do not
+      link the player.
+
+      `module_load` needs the whole file in one buffer.
+      Read it through `plat_host_path` in binary mode.
+      Refuse a file larger than 8 MB before allocating,
+      with the not-enough-memory alert. A failed load
+      alerts "This file is not a sound." and uses the
+      library's message as the second line. Do not open
+      an empty window. Render 16-bit stereo at 22050 Hz,
+      inside the Sound Blaster 16 range, with
+      interpolation off. Convert each `replay_get_audio`
+      block into the existing PCM slices. Do not render
+      the whole song first. The length is
+      `replay_calculate_duration`. The slider seeks with
+      `replay_seek`. Play once to that length, then show
+      Stopped, the same as a WAV. Do not add a loop
+      button. This is sample PCM, so it follows the PCM
+      mixer slider. It does not open the OPL3 and it
+      does not set the MIDI mixer flag.
+
+      The window, focus pause, Copy/Move/Delete pause,
+      and Search pause stay as they are. All three
+      extensions fit in 8.3, so a zip temp keeps the
+      extension. Impulse Tracker, and every other
+      tracker format, stay out. `make test-audio`
+      renders a few buffers of one file of each format,
+      rejects a text file renamed to each extension, and
+      does not need a sound card. Update
+      `assets/help/sound.md` and the Open and Desktop
+      help lines that list WAV, MP3, and MIDI. Run
+      `make test-help`.
 
 ## Release
 
