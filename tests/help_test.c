@@ -15,7 +15,7 @@ static const struct {
     {HELP_LICENSE, "license"}, {HELP_INFO, "info"}, {HELP_OPEN, "open"},
     {HELP_SAVE, "save"}, {HELP_PICKDIR, "pickdir"},
     {HELP_HELP, "help"}, {HELP_MIXER, "mixer"}, {HELP_FIRST_USE, "firstuse"},
-    {HELP_TRASH, "trash"}
+    {HELP_TRASH, "trash"}, {HELP_REDRAW, "redraw"}, {HELP_PERF, "perf"}
 };
 
 static char drawn[4096];
@@ -91,7 +91,7 @@ test_topic_order(void)
         HELP_PICKDIR,
         HELP_SEARCH, HELP_INFO, HELP_EDITOR, HELP_SAVE, HELP_PICTURE,
         HELP_SOUND, HELP_CD, HELP_MIXER, HELP_CALC, HELP_SETTINGS,
-        HELP_HELP, HELP_ABOUT, HELP_LICENSE
+        HELP_HELP, HELP_ABOUT, HELP_LICENSE, HELP_REDRAW, HELP_PERF
     };
     int row, topic, j;
     assert(sizeof(expected) / sizeof(expected[0]) == (size_t)help_topic_count());

@@ -77,7 +77,9 @@ test_popup_position_and_cursor(UiWindow *w)
     ui = ui_get();
     old_y = w->y;
     old_h = w->h;
-    w->h = 400;
+    /* Place the window so every topic still covers the selector. */
+    w->y = UI_MENUBAR_H;
+    w->h = help_topic_count() * ROW + 64;
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     popup_rect(w);
     assert(w->pop_y == cy + 4);

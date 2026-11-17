@@ -8,7 +8,7 @@ asks for desktop help even when other windows remain open.
 ## Reading and choosing topics
 The selector starts with First time use, then Desktop, Trash, and file
 browsing, text editing and saving, pictures and sound, tools and Settings,
-and reference topics. Click it, then click a
+and reference topics. Click the selector, then click a
 row to load that topic. The border does not choose a row. The check marks
 the current topic. The list stays
 open after its first click; click outside it or press Esc to dismiss it.
@@ -68,3 +68,6 @@ when Finder has not saved a record of showing it.
 [Folders](folder.md) explains browsing, file transfers, sorting, and zips.
 Use [Search](search.md) to find files, [Text editor](editor.md) to change
 text, or [Settings](settings.md) to adjust Finder.
+
+**--debug-redraw** and **--perf** are development switches. They are
+described in [Redraw diagnostics](redraw.md) and [Performance](perf.md).

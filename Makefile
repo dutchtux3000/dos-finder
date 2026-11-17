@@ -1054,7 +1054,7 @@ distclean: clean
 	rm -rf $(ROOT)/third_party/mgrx-1.5.1 $(ROOT)/tools/djgpp
 	rm -f $(ROOT)/bin/CWSDPMI.EXE
 
-HELP_NAMES := desktop folder editor picture sound cd search calc settings about license info open save pickdir help mixer firstuse trash install
+HELP_NAMES := desktop folder editor picture sound cd search calc settings about license info open save pickdir help mixer firstuse trash redraw perf install
 HELP_HEADERS := $(addprefix $(ROOT)/build/gen/help_,$(addsuffix .h,$(HELP_NAMES)))
 $(ROOT)/build/gen/help_%.h: $(ROOT)/assets/help/%.md $(ROOT)/scripts/txt2c.py
 	$(PYTHON) $(ROOT)/scripts/txt2c.py --src $< --out $@ --name g_help_$*

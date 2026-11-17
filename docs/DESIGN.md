@@ -1686,7 +1686,11 @@ The First time use entry opens `assets/help/firstuse.md`, which introduces
 desktop icons and selection, opening drives/folders, window controls,
 creating a practice folder, editing and saving a note, copying/moving,
 renaming, Help navigation, and quitting. It links to the detailed topics.
-The topic selector includes it too. The installer retains its install-only
+The topic selector includes it too. Redraw diagnostics and the performance
+meter are separate topics, `assets/help/redraw.md` and `assets/help/perf.md`, listed
+after License. They describe `--debug-redraw` and `--perf` and are not
+tied to a window. The Help topic is the only mention in the user topics.
+The installer retains its install-only
 Help menu and does not link this Finder guide.
 
 After the boot screen, session restoration, and any command-line window,

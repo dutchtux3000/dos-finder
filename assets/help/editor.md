@@ -74,13 +74,3 @@ to right. Return uses the focused button; Esc cancels closing.
 
 **Ctrl+O** opens the [Open picker](open.md). Image and sound formats use
 their own [picture](picture.md) and [sound](sound.md) windows.
-
-## Checking redraws
-With **--debug-redraw**, typing and deleting normally highlight only the
-affected text rows, plus the title or scrollbars when they change. This
-also applies to maximized editor windows. Wrapped edits repaint through
-the affected paragraph. Adding or removing display rows repaints the
-following visible text, including rows that become empty. Scrolling to
-reveal the caret changes the whole text viewport and can still cause a
-full redraw. See [redraw diagnostics](desktop.md) for the overlay and
-**F12** full-redraw check.
