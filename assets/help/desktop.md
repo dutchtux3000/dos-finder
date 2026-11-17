@@ -17,8 +17,9 @@ the desktop to make desktop selection the target of the File and Edit menus.
 - Use **Ctrl+A** to select all items in the focused desktop or folder.
 
 Open folders in [folder windows](folder.md). Text opens in the
-[editor](editor.md), images in [Pictures](picture.md), and audio files in
-[Sound](sound.md). EXE, COM, and BAT files ask before running on DOS;
+[editor](editor.md), images in [Pictures](picture.md), and WAV, MP3,
+MIDI, and tracker modules (MOD, S3M, and XM) in [Sound](sound.md).
+EXE, COM, and BAT files ask before running on DOS;
 BAT files also offer **Edit**. See [Open](open.md) for the save prompts,
 keypress on return, and restored windows.
 

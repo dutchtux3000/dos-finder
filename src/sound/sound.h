@@ -1,7 +1,8 @@
 #ifndef FINDER_SOUND_H
 #define FINDER_SOUND_H
 
-/* File player for WAV, MP3, and MIDI. One modeless window.
+/* File player for WAV, MP3, MIDI, and tracker modules.
+ * One modeless window.
  * A second file replaces that window and plays from the start.
  * The audio CD player is separate and is not stopped by this.
  * Returns the window index, or -1. */

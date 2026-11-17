@@ -3,7 +3,7 @@
 #include "help/topics.h"
 /* One modeless CD player. The drive plays the disc. This window
  * keeps the position, the drive list, and the track list. It does
- * not open the PCM device and it does not stop a WAV, MP3, or MIDI.
+ * not open the PCM device and it does not stop a WAV, MP3, MIDI, or module.
  * The window stays 320 px wide and CD_H tall. A CD-ROM list a quarter
  * of the row wide sits beside the track list, then the position
  * slider, then Prev, Play/Pause, Stop, and Next. An open list hangs

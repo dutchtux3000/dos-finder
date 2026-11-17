@@ -187,10 +187,12 @@ APP_SRCS := \
 	src/sound/formats.c \
 	src/sound/fmt_wav.c \
 	src/sound/fmt_mp3.c \
+	src/sound/fmt_mod.c \
 	src/sound/fmt_midi.c \
 	src/sound/wav.c \
 	src/sound/midi.c \
 	src/sound/mp3dec.c \
+	src/sound/moddec.c \
 	src/cd/cdplay.c \
 	src/platform/plat_memory.c \
 	src/picture/picmeta.c \
@@ -386,12 +388,14 @@ ZIP_VENDOR_FLAGS := -Wno-unused-function -Wno-unused-parameter -Wno-sign-compare
 ZIP_LINUX_OBJS := $(ROOT)/build/linux/zip/zipio.o $(ROOT)/build/linux/zip/zip.o
 ZIP_DOS_OBJS   := $(ROOT)/build/dos/zip/zipio.o $(ROOT)/build/dos/zip/zip.o
 
-# minimp3 and Nuked OPL3 are C11. The application is gnu11 and does not
-# include minimp3.h or opl3.h. The GM bank is original C89.
+# minimp3, Nuked OPL3, and IBXM are C11. The application is gnu11 and
+# does not include minimp3.h, opl3.h, or ibxm.h. The GM bank is original C89.
 SOUND_C11 := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11
 MP3_FLAGS := $(SOUND_C11) -I$(ROOT)/third_party/minimp3 \
 	-Wno-unused-function -Wno-unused-parameter -Wno-sign-compare \
 	-Wno-unused-but-set-variable
+MOD_FLAGS := $(SOUND_C11) -I$(ROOT)/third_party/micromod \
+	-Wno-unused-function -Wno-unused-parameter -Wno-sign-compare
 OPL_FLAGS := $(SOUND_C11) -I$(ROOT)/third_party/nuked-opl3 \
 	-Wno-unused-function -Wno-unused-parameter -Wno-sign-compare \
 	-Wno-unused-but-set-variable -Wno-unused-variable \
@@ -399,6 +403,8 @@ OPL_FLAGS := $(SOUND_C11) -I$(ROOT)/third_party/nuked-opl3 \
 GM_LINUX_OBJ := $(ROOT)/build/linux/sound/gm_bank.o
 GM_DOS_OBJ := $(ROOT)/build/dos/sound/gm_bank.o
 NUKED_OBJ := $(ROOT)/build/linux/sound/nuked_opl3.o
+IBXM_LINUX_OBJ := $(ROOT)/build/linux/sound/ibxm.o
+IBXM_DOS_OBJ := $(ROOT)/build/dos/sound/ibxm.o
 
 # dosroot/C is gitignored. This tracked file is copied next to the
 # program and onto the desktop when the application is built.
@@ -607,6 +613,26 @@ $(ROOT)/build/dos/sound/mp3dec.o: src/sound/mp3dec.c \
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(MP3_FLAGS) -MMD -MP -c $< -o $@
 
+$(ROOT)/build/linux/sound/moddec.o: src/sound/moddec.c \
+		src/sound/moddec.h $(ROOT)/third_party/micromod/ibxm.h
+	mkdir -p $(dir $@)
+	$(CC) $(MOD_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+
+$(ROOT)/build/dos/sound/moddec.o: src/sound/moddec.c \
+		src/sound/moddec.h $(ROOT)/third_party/micromod/ibxm.h
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(MOD_FLAGS) -MMD -MP -c $< -o $@
+
+$(IBXM_LINUX_OBJ): $(ROOT)/third_party/micromod/ibxm.c \
+		$(ROOT)/third_party/micromod/ibxm.h
+	mkdir -p $(dir $@)
+	$(CC) $(MOD_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+
+$(IBXM_DOS_OBJ): $(ROOT)/third_party/micromod/ibxm.c \
+		$(ROOT)/third_party/micromod/ibxm.h
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(MOD_FLAGS) -MMD -MP -c $< -o $@
+
 $(ROOT)/build/linux/sound/opl3.o: src/sound/opl3.c $(ROOT)/src/sound/oplwrap.h \
 		$(ROOT)/third_party/nuked-opl3/opl3.h
 	mkdir -p $(dir $@)
@@ -662,6 +688,8 @@ $(ROOT)/build/dos-install/%.o: src/%.c
 -include $(GM_LINUX_OBJ:.o=.d)
 -include $(GM_DOS_OBJ:.o=.d)
 -include $(NUKED_OBJ:.o=.d)
+-include $(IBXM_LINUX_OBJ:.o=.d)
+-include $(IBXM_DOS_OBJ:.o=.d)
 -include $(CPUID_LINUX_OBJS:.o=.d)
 -include $(CPUID_DOS_OBJS:.o=.d)
 
@@ -673,14 +701,14 @@ $(WELCOME_DESK): $(WELCOME_SRC)
 	mkdir -p $(dir $@)
 	cp $(WELCOME_SRC) $@
 
-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
+linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) $(ZIP_LINUX_OBJS) \
-		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
+		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lasound -lm
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(ZIP_DOS_OBJS) $(GM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
+dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(ZIP_DOS_OBJS) $(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDUI.EXE $(DOS_OBJS) $(ZIP_DOS_OBJS) \
-		$(GM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
+		$(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
 	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections \
 		-o $(ROOT)/bin/FINDER.EXE $(ROOT)/src/launch/launch.c \
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
@@ -881,13 +909,19 @@ test-audio: bin
 	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
 		-Wstrict-prototypes -Werror=implicit-function-declaration \
 		-fno-common -O2 -I$(ROOT)/src -I$(ROOT)/third_party/minimp3 \
+		-I$(ROOT)/third_party/micromod \
 		-I$(ROOT)/third_party/gm \
 		-DTONE_MP3=\"$(ROOT)/tests/audio/tone.mp3\" \
+		-DTONE_MOD=\"$(ROOT)/tests/audio/tone.mod\" \
+		-DTONE_S3M=\"$(ROOT)/tests/audio/tone.s3m\" \
+		-DTONE_XM=\"$(ROOT)/tests/audio/tone.xm\" \
 		-o $(ROOT)/bin/audio_test \
 		$(ROOT)/tests/audio_test.c $(ROOT)/src/sound/volume.c \
 		$(ROOT)/src/platform/plat_mixer_sb16.c \
 		$(ROOT)/src/sound/wav.c \
 		$(ROOT)/src/sound/midi.c $(ROOT)/src/sound/mp3dec.c \
+		$(ROOT)/src/sound/moddec.c \
+		$(ROOT)/third_party/micromod/ibxm.c \
 		$(ROOT)/third_party/gm/gm_bank.c -lm
 	$(ROOT)/bin/audio_test
 

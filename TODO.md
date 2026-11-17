@@ -181,80 +181,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       loads a host of its own (`cwsdpmi` with no parameters stays
       resident for one DPMI process).
 
-- [ ] **Play MOD, S3M, and XM tracker modules.** These
-      are tracker music files: ProTracker MOD, Scream
-      Tracker 3 S3M, and FastTracker 2 XM. Double-click,
-      File → Open, a desktop icon, a command-line path,
-      and a module inside a zip open the existing sound
-      window, not the editor. Match `.MOD`, `.S3M`, and
-      `.XM` in any case, before the text load. A
-      directory with that name stays a folder. Get Info
-      and list view say "Sound". Use the existing
-      `gfx/icons/sound.png` and `sound_16.png`. Do not
-      add an icon and do not use the MIDI icon.
-
-      Decode with IBXM from
-      [micromod](https://github.com/martincameron/micromod).
-      That repository's Micromod C player is MOD only.
-      IBXM, in `ibxm-ac`, plays MOD, S3M, and XM. Vendor
-      `ibxm.c`, `ibxm.h`, and `licence.txt` under
-      `third_party/micromod`. Both players are
-      BSD-3-Clause, copyright 2019 Martin Cameron. The
-      terms are `licence.txt`. The C files do not repeat
-      them. Keep that file verbatim. Do not relicense
-      IBXM or Micromod as MIT, and do not change the MIT
-      grant on Finder source. A binary has to carry the
-      copyright, the three conditions, and the disclaimer.
-      The release zip does not include `third_party/`, so
-      put that notice in `LICENSE` with the other
-      third-party notices. The About window shows
-      `LICENSE`, which puts the notice inside
-      `FINDER.EXE` and `finder-linux`. Name micromod in
-      the README License section and point at
-      `third_party/micromod/licence.txt`. Do not use
-      Martin Cameron's name to endorse Finder.
-      Leave out the Java, Javascript, and Pascal players,
-      the SDL player, the pattern display, `xm2wav`, and
-      the jars. Finder stays `-std=gnu11` and does not
-      include `ibxm.h`. One boundary file calls
-      `module_load`, `new_replay`, `replay_get_audio`,
-      `replay_seek`, and `replay_calculate_duration`.
-      Add one `SndFormat` in its own file and one row in
-      `src/sound/formats.c`. List that file in
-      `APP_SRCS`. `fs_is_sound_name` accepts the three
-      extensions. The installer and the gallery do not
-      link the player.
-
-      `module_load` needs the whole file in one buffer.
-      Read it through `plat_host_path` in binary mode.
-      Refuse a file larger than 8 MB before allocating,
-      with the not-enough-memory alert. A failed load
-      alerts "This file is not a sound." and uses the
-      library's message as the second line. Do not open
-      an empty window. Render 16-bit stereo at 22050 Hz,
-      inside the Sound Blaster 16 range, with
-      interpolation off. Convert each `replay_get_audio`
-      block into the existing PCM slices. Do not render
-      the whole song first. The length is
-      `replay_calculate_duration`. The slider seeks with
-      `replay_seek`. Play once to that length, then show
-      Stopped, the same as a WAV. Do not add a loop
-      button. This is sample PCM, so it follows the PCM
-      mixer slider. It does not open the OPL3 and it
-      does not set the MIDI mixer flag.
-
-      The window, focus pause, Copy/Move/Delete pause,
-      and Search pause stay as they are. All three
-      extensions fit in 8.3, so a zip temp keeps the
-      extension. Impulse Tracker, and every other
-      tracker format, stay out. `make test-audio`
-      renders a few buffers of one file of each format,
-      rejects a text file renamed to each extension, and
-      does not need a sound card. Update
-      `assets/help/sound.md` and the Open and Desktop
-      help lines that list WAV, MP3, and MIDI. Run
-      `make test-help`.
-
 ## Release
 
 - [ ] **GitHub Action that publishes that zip.** A workflow
@@ -3171,6 +3097,80 @@ Open items are listed first. Done items are under the Done heading, in the same 
       `Intel Pentium II` when the brand string is present.
       Help also names the 80286, 80386, 80486, and Pentium or
       higher labels kept when the instruction is absent.
+
+- [x] **Play MOD, S3M, and XM tracker modules.** These
+      are tracker music files: ProTracker MOD, Scream
+      Tracker 3 S3M, and FastTracker 2 XM. Double-click,
+      File → Open, a desktop icon, a command-line path,
+      and a module inside a zip open the existing sound
+      window, not the editor. Match `.MOD`, `.S3M`, and
+      `.XM` in any case, before the text load. A
+      directory with that name stays a folder. Get Info
+      and list view say "Sound". Use the existing
+      `gfx/icons/sound.png` and `sound_16.png`. Do not
+      add an icon and do not use the MIDI icon.
+
+      Decode with IBXM from
+      [micromod](https://github.com/martincameron/micromod).
+      That repository's Micromod C player is MOD only.
+      IBXM, in `ibxm-ac`, plays MOD, S3M, and XM. Vendor
+      `ibxm.c`, `ibxm.h`, and `licence.txt` under
+      `third_party/micromod`. Both players are
+      BSD-3-Clause, copyright 2019 Martin Cameron. The
+      terms are `licence.txt`. The C files do not repeat
+      them. Keep that file verbatim. Do not relicense
+      IBXM or Micromod as MIT, and do not change the MIT
+      grant on Finder source. A binary has to carry the
+      copyright, the three conditions, and the disclaimer.
+      The release zip does not include `third_party/`, so
+      put that notice in `LICENSE` with the other
+      third-party notices. The About window shows
+      `LICENSE`, which puts the notice inside
+      `FINDER.EXE` and `finder-linux`. Name micromod in
+      the README License section and point at
+      `third_party/micromod/licence.txt`. Do not use
+      Martin Cameron's name to endorse Finder.
+      Leave out the Java, Javascript, and Pascal players,
+      the SDL player, the pattern display, `xm2wav`, and
+      the jars. Finder stays `-std=gnu11` and does not
+      include `ibxm.h`. One boundary file calls
+      `module_load`, `new_replay`, `replay_get_audio`,
+      `replay_seek`, and `replay_calculate_duration`.
+      Add one `SndFormat` in its own file and one row in
+      `src/sound/formats.c`. List that file in
+      `APP_SRCS`. `fs_is_sound_name` accepts the three
+      extensions. The installer and the gallery do not
+      link the player.
+
+      `module_load` needs the whole file in one buffer.
+      Read it through `plat_host_path` in binary mode.
+      Refuse a file larger than 8 MB before allocating,
+      with the not-enough-memory alert. A failed load
+      alerts "This file is not a sound." and uses the
+      library's message as the second line. Do not open
+      an empty window. Render 16-bit stereo at 22050 Hz,
+      inside the Sound Blaster 16 range, with
+      interpolation off. Convert each `replay_get_audio`
+      block into the existing PCM slices. Do not render
+      the whole song first. The length is
+      `replay_calculate_duration`. The slider seeks with
+      `replay_seek`. Play once to that length, then show
+      Stopped, the same as a WAV. Do not add a loop
+      button. This is sample PCM, so it follows the PCM
+      mixer slider. It does not open the OPL3 and it
+      does not set the MIDI mixer flag.
+
+      The window, focus pause, Copy/Move/Delete pause,
+      and Search pause stay as they are. All three
+      extensions fit in 8.3, so a zip temp keeps the
+      extension. Impulse Tracker, and every other
+      tracker format, stay out. `make test-audio`
+      renders a few buffers of one file of each format,
+      rejects a text file renamed to each extension, and
+      does not need a sound card. Update
+      `assets/help/sound.md` and the Open and Desktop
+      help lines that list WAV, MP3, and MIDI. Run
+      `make test-help`.
 
 ## Build
 

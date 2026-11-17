@@ -200,7 +200,8 @@ int  fs_is_app_name(const char *name);
 int  fs_is_image_name(const char *name);
 /* .MID and .MIDI, any case. A directory stays a folder. */
 int  fs_is_midi_name(const char *name);
-/* .WAV, .MP3, .MID, and .MIDI, any case. A directory stays a folder. */
+/* .WAV, .MP3, .MOD, .S3M, .XM, .MID, and .MIDI, any case.
+ * A directory stays a folder. */
 int  fs_is_sound_name(const char *name);
 /* .ZIP, any case. A directory with that name is still a folder. */
 int  fs_is_zip_name(const char *name);

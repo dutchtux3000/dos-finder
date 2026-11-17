@@ -4,11 +4,21 @@
 #include "sound/wav.h"
 #include "sound/mp3dec.h"
 #include "sound/midi.h"
+#include "sound/moddec.h"
 #include "sound/volume.h"
 #include "platform/plat_mixer_sb16.h"
 
 #ifndef TONE_MP3
 #define TONE_MP3 "tests/audio/tone.mp3"
+#endif
+#ifndef TONE_MOD
+#define TONE_MOD "tests/audio/tone.mod"
+#endif
+#ifndef TONE_S3M
+#define TONE_S3M "tests/audio/tone.s3m"
+#endif
+#ifndef TONE_XM
+#define TONE_XM "tests/audio/tone.xm"
 #endif
 
 static int g_fail;
@@ -518,6 +528,123 @@ test_sb16_mute(void)
            && sb_writes == 0, "SB16 invalid base does not write ports");
 }
 
+static void
+play_module(const char *path, const char *tag)
+{
+    FILE *fp;
+    ModFile *m;
+    short pcm[512 * 2];
+    char msg[96];
+    unsigned long total;
+    int n, i, b, any, rc, frames;
+
+    snprintf(msg, sizeof(msg), "%s fixture", tag);
+    fp = fopen(path, "rb");
+    expect(fp != NULL, msg);
+    m = NULL;
+    rc = fp != NULL ? mod_open(fp, &m) : 1;
+    snprintf(msg, sizeof(msg), "%s opens", tag);
+    expect(rc == 0 && m != NULL, msg);
+    snprintf(msg, sizeof(msg), "%s rate", tag);
+    expect(m != NULL && mod_rate(m) == 22050 && mod_channels(m) == 2, msg);
+    total = m != NULL ? mod_ms_total(m) : 0;
+    snprintf(msg, sizeof(msg), "%s length", tag);
+    expect(total == 7680, msg);
+    any = 0;
+    frames = 0;
+    if (m != NULL) {
+        for (b = 0; b < 4; b++) {
+            n = mod_read(m, pcm, 512);
+            frames += n;
+            for (i = 0; i < n * 2; i++) {
+                if (pcm[i] != 0) {
+                    any = 1;
+                }
+            }
+        }
+    }
+    snprintf(msg, sizeof(msg), "%s samples", tag);
+    expect(any != 0 && frames == 2048, msg);
+    snprintf(msg, sizeof(msg), "%s position", tag);
+    expect(m != NULL && mod_ms(m) > 0, msg);
+    if (m != NULL) {
+        mod_seek_ms(m, 100);
+        snprintf(msg, sizeof(msg), "%s seek 100", tag);
+        expect(mod_ms(m) == 100, msg);
+        snprintf(msg, sizeof(msg), "%s read after seek", tag);
+        expect(mod_read(m, pcm, 512) == 512, msg);
+        mod_seek_ms(m, total);
+        snprintf(msg, sizeof(msg), "%s seek end", tag);
+        expect(mod_ms(m) == total, msg);
+        snprintf(msg, sizeof(msg), "%s stops", tag);
+        expect(mod_read(m, pcm, 512) == 0, msg);
+        mod_rewind(m);
+        snprintf(msg, sizeof(msg), "%s rewind", tag);
+        expect(mod_ms(m) == 0 && mod_read(m, pcm, 512) == 512, msg);
+    }
+    mod_close(m);
+    if (fp != NULL) {
+        fclose(fp);
+    }
+}
+
+/* The decoder looks at the bytes. A text file named as each
+ * extension still fails as an unrecognised MOD. */
+static void
+reject_module_text(const char *ext)
+{
+    FILE *fp;
+    ModFile *m;
+    char msg[96];
+
+    fp = tmpfile();
+    snprintf(msg, sizeof(msg), "%s text fixture", ext);
+    expect(fp != NULL, msg);
+    if (fp == NULL) {
+        return;
+    }
+    fputs("this is not a module\n", fp);
+    rewind(fp);
+    m = NULL;
+    snprintf(msg, sizeof(msg), "%s text rejected", ext);
+    expect(mod_open(fp, &m) == 1 && m == NULL, msg);
+    snprintf(msg, sizeof(msg), "%s text why", ext);
+    expect(strcmp(mod_fail_text(), "MOD Format not recognised!") == 0, msg);
+    fclose(fp);
+}
+
+static void
+reject_module_oversize(void)
+{
+    FILE *fp;
+    ModFile *m;
+
+    fp = tmpfile();
+    expect(fp != NULL, "oversize fixture");
+    if (fp == NULL) {
+        return;
+    }
+    expect(fseek(fp, 8L * 1024L * 1024L, SEEK_SET) == 0, "oversize seek");
+    expect(fputc(0, fp) != EOF, "oversize byte");
+    rewind(fp);
+    m = NULL;
+    expect(mod_open(fp, &m) == 2 && m == NULL, "oversize rejected");
+    expect(mod_fail_text()[0] == '\0', "oversize why empty");
+    fclose(fp);
+}
+
+static void
+test_mod(void)
+{
+    play_module(TONE_MOD, "mod");
+    play_module(TONE_S3M, "s3m");
+    play_module(TONE_XM, "xm");
+    reject_module_text(".MOD");
+    reject_module_text(".S3M");
+    reject_module_text(".XM");
+    reject_module_oversize();
+}
+
 int
 main(void)
 {
@@ -526,6 +653,7 @@ main(void)
     test_wav();
     test_mp3();
     test_midi();
+    test_mod();
     if (g_fail) {
         fprintf(stderr, "audio tests failed\n");
         return 1;

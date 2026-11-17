@@ -18,7 +18,7 @@ Press **F1** in the program for help on the window in front.
 - A text editor, including word wrap
 - A picture viewer for BMP, PCX, JPEG, PNG, GIF, TGA, Kodak Photo CD (`.PCD`), Softimage PIC (`.PIC`), and TIFF
 - ZIP archives that open as folders, with Extract and Compress
-- Playback of WAV, MP3, and MIDI, a separate audio CD player, and a sound mixer
+- Playback of WAV, MP3, MIDI, and tracker modules (MOD, S3M, and XM), a separate audio CD player, and a sound mixer
 - Search, a calculator, and Settings for the screen, mouse, keyboard, and desktop
 - `INSTALL.EXE`, a wizard that copies the program onto a hard disk
 
@@ -208,7 +208,7 @@ make test-app                  # selection, clipboard, drag, archives
 make test-help                 # help topics
 make test-editor               # editor buffer
 make test-picture              # picture codecs
-make test-audio                # WAV, MP3, and MIDI decode
+make test-audio                # WAV, MP3, MIDI, and tracker modules
 make test-settings             # settings and FINDER.INI
 make test-volume-dos           # DOS volume labels, headless DOSBox-X
 make test-cd-dos               # MSCDEX player calls, headless DOSBox-X
@@ -254,6 +254,7 @@ Third-party libraries keep their own licenses. MGRX (LGPL) and CWSDPMI
 - CWSDPMI r7 (GPL), shipped beside the program and not linked into it
 - Linux MIDI uses [Nuked OPL3](https://github.com/nukeykt/Nuked-OPL3) v1.8 by Nuke.YKT (LGPL-2.1). The notice is `third_party/nuked-opl3/LICENSE`
 - MPEG Layer III uses [minimp3](https://github.com/lieff/minimp3) by Lieff (CC0). The notice is `third_party/minimp3/LICENSE`
+- Tracker modules (MOD, S3M, and XM) are played with IBXM from [micromod](https://github.com/martincameron/micromod) (BSD-3-Clause). The notice is `third_party/micromod/licence.txt`
 - MIDI instruments are an original General MIDI two-operator bank in `third_party/gm` (CC0). The notice is `third_party/gm/LICENSE`
 - BMP, JPEG, PNG, GIF, TGA, and Softimage PIC are decoded with [stb_image](https://github.com/nothings/stb) v2.30 by Sean Barrett and contributors (public domain or MIT). The notice is in `third_party/stb/stb_image.h`
 - PCX and Kodak Photo CD base (`.PCD`, 768×512, turned upright from the orientation byte) are decoded by DOS Finder

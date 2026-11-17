@@ -1,7 +1,7 @@
 #include "res/resources.h"
 #include "app/window.h"
 #include "help/topics.h"
-/* One modeless window for a WAV, MP3, or MIDI file.
+/* One modeless window for a WAV, MP3, MIDI, or tracker module.
  * The format lives behind SndClip. This file owns the window,
  * the PCM device, and the out-of-focus pause. An audio CD is
  * a different window and is left alone. The content is a

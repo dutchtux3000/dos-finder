@@ -322,6 +322,9 @@ fs_is_sound_name(const char *name)
     }
     return plat_pathcasecmp(dot, ".WAV") == 0
         || plat_pathcasecmp(dot, ".MP3") == 0
+        || plat_pathcasecmp(dot, ".MOD") == 0
+        || plat_pathcasecmp(dot, ".S3M") == 0
+        || plat_pathcasecmp(dot, ".XM") == 0
         || fs_is_midi_name(name);
 }
 

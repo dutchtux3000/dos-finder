@@ -1,6 +1,7 @@
 # Sound
 
-Sound plays WAV, MP3, and MIDI files. Open one from a folder or a zip.
+Sound plays WAV, MP3, MIDI, and tracker modules (MOD, S3M, and XM).
+Open one from a folder or a zip.
 The window title is the file name; this is separate from the
 [CD player](cd.md), which controls a disc in a drive.
 
@@ -12,6 +13,10 @@ The window title is the file name; this is separate from the
 The status line distinguishes playing, paused, and stopped. The elapsed
 and total times show your position. Opening another sound replaces the
 current sound in the same window and starts the new file.
+
+A tracker module plays once and then stops. There is no loop button.
+WAV, MP3, and tracker modules use the PCM level. MIDI uses the MIDI
+level.
 
 ## Playback while you work
 By default, a playing file pauses when its window loses focus and resumes

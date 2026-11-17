@@ -6,11 +6,13 @@
 
 extern const SndFormat g_fmt_wav;
 extern const SndFormat g_fmt_mp3;
+extern const SndFormat g_fmt_mod;
 extern const SndFormat g_fmt_midi;
 
 static const SndFormat *const g_formats[] = {
     &g_fmt_wav,
     &g_fmt_mp3,
+    &g_fmt_mod,
     &g_fmt_midi
 };
 

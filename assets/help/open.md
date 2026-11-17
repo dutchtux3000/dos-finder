@@ -13,7 +13,8 @@ entries. The chosen location uses DOS drive paths such as C:/DOCUMENTS.
 
 Click a file, then choose **Open**. Double-clicking a file also opens it.
 The file type determines the result: text opens in the [editor](editor.md),
-images in [Pictures](picture.md), and WAV, MP3, or MIDI in [Sound](sound.md).
+images in [Pictures](picture.md), and WAV, MP3, MIDI, and tracker
+modules (MOD, S3M, and XM) in [Sound](sound.md).
 EXE, COM, and BAT files ask for confirmation before running on DOS. Choose
 **Run** to start the program or **Cancel** to stay in Finder. A BAT file
 also offers **Edit**, which opens it in the [editor](editor.md).
