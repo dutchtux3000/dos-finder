@@ -1,12 +1,10 @@
 # DOS Finder
 
-DOS Finder is a graphical file manager for DOS, in the style of classic
-Macintosh System 6/7 Finder. It is a 32-bit DPMI program. Start
-`FINDER.EXE`. That launcher runs `FINDUI.EXE` from the same directory
-(DJGPP and CWSDPMI).
+![DOS Finder desktop at 800×600, with the About window open](assets/screenshot.png)
 
-Linux X11 (`bin/finder-linux`) is the development host. The program you
-ship and install is the DOS build.
+DOS Finder is a graphical file manager for DOS, in the style of classic Macintosh System 6/7 Finder. It is a 32-bit DPMI program. Start `FINDER.EXE`. That launcher runs `FINDUI.EXE` from the same directory (DJGPP and CWSDPMI).
+
+Linux X11 (`bin/finder-linux`) is the development host. The program you ship and install is the DOS build.
 
 Press **F1** in the program for help on the window in front.
 
@@ -22,16 +20,11 @@ Press **F1** in the program for help on the window in front.
 - Search, a calculator, and Settings for the screen, mouse, keyboard, and desktop
 - `INSTALL.EXE`, a wizard that copies the program onto a hard disk
 
-Pictures need 256 colors or more. Long file names are used when the DOS
-volume supports them (Windows 9x DOS, or DOSLFN on MS-DOS and FreeDOS).
-Without that support, new names stay in 8.3 form. The Linux sandbox
-accepts long names.
+Pictures need 256 colors or more. Long file names are used when the DOS volume supports them (Windows 9x DOS, or DOSLFN on MS-DOS and FreeDOS). Without that support, new names stay in 8.3 form. The Linux sandbox accepts long names.
 
 ## Run a copy
 
-`make release` builds the DOS programs and writes
-`build/finder-<version>.zip`. The version comes from `FINDER_VERSION`
-in `src/app/types.h`. The archive holds only these files, at its root:
+`make release` builds the DOS programs and writes `build/finder-<version>.zip`. The version comes from `FINDER_VERSION` in `src/app/types.h`. The archive holds only these files, at its root:
 
 - `FINDER.EXE`
 - `FINDUI.EXE`
@@ -40,96 +33,41 @@ in `src/app/types.h`. The archive holds only these files, at its root:
 - `WELCOME.TXT`
 - `LICENSE`
 
-Extract them into one directory on the DOS machine. Run `INSTALL` to
-copy the program onto a hard disk, or `FINDER` to start it in that
-directory. Finder creates its own `FINDER.INI` and `DESKTOP` there.
-Always start `FINDER.EXE`.
+Extract them into one directory on the DOS machine. Run `INSTALL` to copy the program onto a hard disk, or `FINDER` to start it in that directory. Finder creates its own `FINDER.INI` and `DESKTOP` there. Always start `FINDER.EXE`.
 
-On bare DOS the stub loads `CWSDPMI.EXE` from beside `FINDER.EXE`.
-DOSBox supplies its own DPMI and skips that file.
+On bare DOS the stub loads `CWSDPMI.EXE` from beside `FINDER.EXE`. DOSBox supplies its own DPMI and skips that file.
 
 ### Installer
 
-`INSTALL.EXE` opens at 640×480. The wizard has three pages: License,
-Location, and Finished. License uses Next. Back returns from Location
-to License and does not copy anything.
+`INSTALL.EXE` opens at 640×480. The wizard has three pages: License, Location, and Finished. License uses Next. Back returns from Location to License and does not copy anything.
 
-Location asks which hard disk to use and what to name the folder. The
-name starts as `FINDER`. It has to be a valid 8.3 name. An empty or
-invalid name does not copy. Install copies `FINDER.EXE`, `FINDUI.EXE`,
-`CWSDPMI.EXE`, and `WELCOME.TXT` when that file sits beside the
-installer. It leaves `FINDER.INI` and `DESKTOP` behind so the installed
-copy creates its own. If that folder already contains `FINDER.EXE`,
-Install asks before replacing it.
+Location asks which hard disk to use and what to name the folder. The name starts as `FINDER`. It has to be a valid 8.3 name. An empty or invalid name does not copy. Install copies `FINDER.EXE`, `FINDUI.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT` when that file sits beside the installer. It leaves `FINDER.INI` and `DESKTOP` behind so the installed copy creates its own. If that folder already contains `FINDER.EXE`, Install asks before replacing it.
 
-Cancel asks before quitting. No stays on the current page and keeps
-the destination. Yes quits.
-A progress dialog is shown while the files are written. After a
-successful install, Finished shows the destination and the command that
-starts that copy, such as `D:\FINDER\FINDER`. Done returns to the text
-screen and prints the same command.
+Cancel asks before quitting. No stays on the current page and keeps the destination. Yes quits. A progress dialog is shown while the files are written. After a successful install, Finished shows the destination and the command that starts that copy, such as `D:\FINDER\FINDER`. Done returns to the text screen and prints the same command.
 
-On Linux, `bin/install-linux` reads those files from sandbox `C:`
-(`dosroot/C`). `make run-dosbox` starts Finder. At the DOS prompt, run
-`INSTALL` to copy onto another hard disk.
+On Linux, `bin/install-linux` reads those files from sandbox `C:` (`dosroot/C`). `make run-dosbox` starts Finder. At the DOS prompt, run `INSTALL` to copy onto another hard disk.
 
 ### Screen
 
-The default video mode is 640×480. **DF → Settings** lists the graphics
-modes the machine has and saves the choice in `FINDER.INI` next to the
-program (`C:\FINDER.INI`; on Linux, `dosroot/C/FINDER.INI`). Resolution
-is each reported size of at least 640×480. Colors is the depth that
-size has: 16 colors, 256 colors, 16-bit, or 32-bit. On Linux the sizes
-stay 640×480, 800×600, and 1024×768.
+The default video mode is 640×480. **DF → Settings** lists the graphics modes the machine has and saves the choice in `FINDER.INI` next to the program (`C:\FINDER.INI`; on Linux, `dosroot/C/FINDER.INI`). Resolution is each reported size of at least 640×480. Colors is the depth that size has: 16 colors, 256 colors, 16-bit, or 32-bit. On Linux the sizes stay 640×480, 800×600, and 1024×768.
 
-`--800x600` and `--1024x768` (DOS also accepts `/800` and `/1024`) and
-`FINDER_RES` override the saved size for that session. They do not add
-a row to Settings. If a saved or requested mode fails at startup, Finder
-uses 640×480.
+`--800x600` and `--1024x768` (DOS also accepts `/800` and `/1024`) and `FINDER_RES` override the saved size for that session. They do not add a row to Settings. If a saved or requested mode fails at startup, Finder uses 640×480.
 
-The Screen page has a **Screensaver** checkbox, off by default, and a
-timeout of 1–60 minutes (default 15). OK or Apply saves `saver` and
-`savermin` in `FINDER.INI`. When the screensaver is on, idle time blanks
-the screen and hides the pointer. A key, a mouse button, or a mouse
-move restores the desktop and is consumed. A drag or an open menu keeps
-the screen awake.
+The Screen page has a **Screensaver** checkbox, off by default, and a timeout of 1–60 minutes (default 15). OK or Apply saves `saver` and `savermin` in `FINDER.INI`. When the screensaver is on, idle time blanks the screen and hides the pointer. A key, a mouse button, or a mouse move restores the desktop and is consumed. A drag or an open menu keeps the screen awake.
 
 ### Log
 
-Start Finder or the installer with `--log` (DOS also accepts `/log`) to
-write `FINDER.LOG` or `INSTALL.LOG` beside the program for this run.
-The switch ignores case. Each logged start replaces the previous file.
-A start without the switch writes no log. Linux uses `dosroot/C` and
-also sends the same lines to stderr. The log records startup, drive
-queries, and file operations, including zip extraction, copy, move, and
-delete. `--help` exits without opening a log.
+Start Finder or the installer with `--log` (DOS also accepts `/log`) to write `FINDER.LOG` or `INSTALL.LOG` beside the program for this run. The switch ignores case. Each logged start replaces the previous file. A start without the switch writes no log. Linux uses `dosroot/C` and also sends the same lines to stderr. The log records startup, drive queries, and file operations, including zip extraction, copy, move, and delete. `--help` exits without opening a log.
 
 ## Names, archives, and programs
 
-Select a floppy or hard-disk icon and press F2 (File → Rename) to change
-its volume label. Labels allow 1–11 characters, may contain spaces, and
-are stored in uppercase. CD-ROM labels are read-only. The drive letter
-and file paths stay the same.
+Select a floppy or hard-disk icon and press F2 (File → Rename) to change its volume label. Labels allow 1–11 characters, may contain spaces, and are stored in uppercase. CD-ROM labels are read-only. The drive letter and file paths stay the same.
 
-Name fields hold 255 bytes and scroll. Installer fields stay 12
-characters. Paths are limited to 259 characters. DOS names use the
-active code page. Duplicate keeps the stem and extension
-(`Read me (1).txt`) when long names are available, and uses `NAME.001`
-otherwise. Program filenames and the installer folder field stay 8.3.
+Name fields hold 255 bytes and scroll. Installer fields stay 12 characters. Paths are limited to 259 characters. DOS names use the active code page. Duplicate keeps the stem and extension (`Read me (1).txt`) when long names are available, and uses `NAME.001` otherwise. Program filenames and the installer folder field stay 8.3.
 
-ZIP Extract checks names before it writes. When a name cannot fit the
-destination, Finder asks whether to rename it and continue. Cancel
-writes nothing. Renamed entries get unique names and keep their folder
-relationships. Dragging ZIP entries out uses the same question for the
-whole selection and leaves the archive unchanged.
+ZIP Extract checks names before it writes. When a name cannot fit the destination, Finder asks whether to rename it and continue. Cancel writes nothing. Renamed entries get unique names and keep their folder relationships. Dragging ZIP entries out uses the same question for the whole selection and leaves the archive unchanged.
 
-On DOS, opening an EXE, COM, or BAT file asks before running it. BAT
-also offers Edit. Finder unloads its interface and buffers, runs the
-program in its own folder, and waits for a key before restoring folder,
-document, and picture windows. A small launcher stays resident.
-Startup needs writable temporary space for return state (`TEMP`, `TMP`,
-the install directory, `C:\TEMP`, or `C:\`). On Linux, a BAT file opens
-in the editor.
+On DOS, opening an EXE, COM, or BAT file asks before running it. BAT also offers Edit. Finder unloads its interface and buffers, runs the program in its own folder, and waits for a key before restoring folder, document, and picture windows. A small launcher stays resident. Startup needs writable temporary space for return state (`TEMP`, `TMP`, the install directory, `C:\TEMP`, or `C:\`). On Linux, a BAT file opens in the editor.
 
 ## Build
 
@@ -140,15 +78,9 @@ sudo apt-get install build-essential make gcc libx11-dev pkg-config \
     wget ca-certificates unzip tar bzip2 coreutils dosbox libfl2 python3
 ```
 
-`libfl2` provides `libfl.so.2`. The pinned DJGPP `ar` and `ranlib` need
-it. `make bootstrap-djgpp` stops with install instructions when the
-library is missing. On Fedora: `sudo dnf install libfl2`. Icon and
-cursor scripts need Python 3 and its standard-library `zlib` module.
-`make release` uses Python 3 and its standard-library ZIP support.
+`libfl2` provides `libfl.so.2`. The pinned DJGPP `ar` and `ranlib` need it. `make bootstrap-djgpp` stops with install instructions when the library is missing. On Fedora: `sudo dnf install libfl2`. Icon and cursor scripts need Python 3 and its standard-library `zlib` module. `make release` uses Python 3 and its standard-library ZIP support.
 
-Checksums live in `scripts/pins.txt`. A fetch stops on a mismatch.
-After `make bootstrap-djgpp`,
-`i586-pc-msdosdjgpp-gcc -dumpversion` must print `12.2.0`.
+Checksums live in `scripts/pins.txt`. A fetch stops on a mismatch. After `make bootstrap-djgpp`, `i586-pc-msdosdjgpp-gcc -dumpversion` must print `12.2.0`.
 
 ```
 make bootstrap          # fetch and build MGRX 1.5.1 (libmgrxX.a)
@@ -167,21 +99,13 @@ make install            # bin/install-linux
 make install-dos        # bin/INSTALL.EXE
 ```
 
-`make linux` builds the Linux host and does not replace the DOS
-executables. `make dos` leaves the Linux binaries as they are.
-`make run-dosbox` uses `dosbox` on `PATH` when it is there, and otherwise
-Flatpak DOSBox Staging or DOSBox-X. Set `DOSBOX` to pick the engine.
-`make clean` removes the release ZIPs. A missing runtime file stops
-`make release`.
+`make linux` builds the Linux host and does not replace the DOS executables. `make dos` leaves the Linux binaries as they are. `make run-dosbox` uses `dosbox` on `PATH` when it is there, and otherwise Flatpak DOSBox Staging or DOSBox-X. Set `DOSBOX` to pick the engine. `make clean` removes the release ZIPs. A missing runtime file stops `make release`.
 
-Graphics are [MGRX 1.5.1](https://www.fgrim.com/mgrx/). The build leaves
-GrGUI, JPEG, PNG, and zlib off. Application sources are GNU C11
-(`-std=gnu11`).
+Graphics are [MGRX 1.5.1](https://www.fgrim.com/mgrx/). The build leaves GrGUI, JPEG, PNG, and zlib off. Application sources are GNU C11 (`-std=gnu11`).
 
 ## Development
 
-The UI gallery draws each control, icon, cursor, and font without the
-file manager:
+The UI gallery draws each control, icon, cursor, and font without the file manager:
 
 ```
 make uitest                    # bin/ui-gallery
@@ -191,13 +115,9 @@ make uitest-dos                # bin/UITEST.EXE
 make test-gallery              # geometry and interactions, no graphics
 ```
 
-The gallery **Windows** menu opens **Controls**, **Widgets**,
-**Cursors**, and **Fonts**. The font viewer scrolls samples, sizes, and
-hexadecimal glyph maps. Empty character slots are not in that font. No
-separate font files are required on Linux or DOS.
+The gallery **Windows** menu opens **Controls**, **Widgets**, **Cursors**, and **Fonts**. The font viewer scrolls samples, sizes, and hexadecimal glyph maps. Empty character slots are not in that font. No separate font files are required on Linux or DOS.
 
-Headless checks are `make test-*`. Each target compiles one program and
-runs every case. There is no name filter.
+Headless checks are `make test-*`. Each target compiles one program and runs every case. There is no name filter.
 
 ```
 make test-fs                   # filesystem sandbox
@@ -216,23 +136,9 @@ make test-plat                 # DOS paths, version, CPU label
 make test-kbd                  # INT 15h hook, DOSBox Staging
 ```
 
-Start Finder with `--debug-redraw` to flash merged repaint regions for
-200 ms (magenta for a partial update, red for a full update). A
-bottom-left panel shows frame and rectangle counts, screen coverage,
-paint and copy times, and the full-redraw reason. F12 in this mode
-forces a full repaint. On Linux:
-`make run-linux ARGS='--debug-redraw'`. The overlay does not write the
-application backbuffer. Clock copies, the hardware cursor, and drag
-outlines sit outside the frame measurements.
+Start Finder with `--debug-redraw` to flash merged repaint regions for 200 ms (magenta for a partial update, red for a full update). A bottom-left panel shows frame and rectangle counts, screen coverage, paint and copy times, and the full-redraw reason. F12 in this mode forces a full repaint. On Linux: `make run-linux ARGS='--debug-redraw'`. The overlay does not write the application backbuffer. Clock copies, the hardware cursor, and drag outlines sit outside the frame measurements.
 
-Start Finder with `--perf` (DOS also accepts `/perf`) to show task
-timings in that same panel. F11 turns the meter on and off, including
-during a dialog or a file operation. The panel reports paint and
-screen-copy time, picture drawing inside that paint, player ticks,
-input dispatch, and the last folder listing, file operation, and search.
-Each line is the latest sample. Peaks last until the meter is turned
-off. The switch is not saved. The meter draws no borders, and
-`--debug-redraw` can be on at the same time.
+Start Finder with `--perf` (DOS also accepts `/perf`) to show task timings in that same panel. F11 turns the meter on and off, including during a dialog or a file operation. The panel reports paint and screen-copy time, picture drawing inside that paint, player ticks, input dispatch, and the last folder listing, file operation, and search. Each line is the latest sample. Peaks last until the meter is turned off. The switch is not saved. The meter draws no borders, and `--debug-redraw` can be on at the same time.
 
 Design notes:
 
@@ -243,12 +149,9 @@ Design notes:
 
 ## License
 
-DOS Finder source is MIT. See [LICENSE](LICENSE). The About window has
-a License and Attribution button that shows that file from inside the
-program.
+DOS Finder source is MIT. See [LICENSE](LICENSE). The About window has a License and Attribution button that shows that file from inside the program.
 
-Third-party libraries keep their own licenses. MGRX (LGPL) and CWSDPMI
-(GPL) are named here and in the About window.
+Third-party libraries keep their own licenses. MGRX (LGPL) and CWSDPMI (GPL) are named here and in the About window.
 
 - [MGRX](https://www.fgrim.com/mgrx/) 1.5.1 (LGPL)
 - CWSDPMI r7 (GPL), shipped beside the program and not linked into it
@@ -262,11 +165,6 @@ Third-party libraries keep their own licenses. MGRX (LGPL) and CWSDPMI
 - Zip archives are read and written with [kuba--/zip](https://github.com/kuba--/zip) v0.3.15 (MIT), which includes miniz 3.1.2 by Rich Geldreich (public domain). The notices are `third_party/zip/LICENSE.txt` and `third_party/zip/miniz.h`
 - The processor name in About comes from [libcpuid](https://github.com/anrieff/libcpuid) v0.8.2 by Veselin Georgiev (BSD). The notice is `third_party/libcpuid/COPYING`
 
-Screenshots under `docs/references/ui/` are visual references only. Do
-not copy Apple ROM fonts, icons, or trademarks.
+Screenshots under `docs/references/ui/` are visual references only. Do not copy Apple ROM fonts, icons, or trademarks.
 
-Icons in `gfx/icons/` come from
-[Retro computer icons set (110 icons)](https://gdainti.itch.io/retro-computer-icons-set-110-icons)
-by gdainti, which includes the DOS Finder icon, and from
-[Canberra95](https://codeberg.org/irasponsible/canberra95) for some of
-the icons. The Date and Time settings icon is original project artwork.
+Icons in `gfx/icons/` come from [Retro computer icons set (110 icons)](https://gdainti.itch.io/retro-computer-icons-set-110-icons) by gdainti, which includes the DOS Finder icon, and from [Canberra95](https://codeberg.org/irasponsible/canberra95) for some of the icons.
