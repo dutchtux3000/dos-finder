@@ -181,131 +181,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       loads a host of its own (`cwsdpmi` with no parameters stays
       resident for one DPMI process).
 
-- [ ] **Play MPEG-1 movies with pl_mpeg.** Double-click, File → Open,
-      a desktop icon, a command-line path, and a movie inside a zip
-      currently fall through `editor_open_path`
-      (`src/editor/editor.c`). A `.MPG` or `.MPEG` is not text, so
-      it must not open in the editor. Match those extensions in any
-      case, before the text load, with `fs_is_movie_name`. Get Info,
-      Search, and list view say "Movie". That is its own kind, not
-      Sound. The icon is an original 32×32 16-color
-      `gfx/icons/movie.png`, listed in `gfx/icons/icons.txt`, with
-      `movie_16.png` for the list. No Apple artwork. The installer
-      build does not include that icon.
-
-      Decode with [pl_mpeg](https://github.com/phoboslab/pl_mpeg)
-      by Dominic Szablewski (MIT). Vendor only `pl_mpeg.h` under
-      `third_party/pl_mpeg`. Keep the notice. Name pl_mpeg in the
-      README License section. Do not relicense it. Do not vendor
-      the SDL player, the OpenGL player, the frame extractor, or
-      the makefile. Finder stays `-std=gnu11`. Application files
-      do not include `pl_mpeg.h`. The boundary is
-      `src/movie/mpeg.c`, with `PL_MPEG_IMPLEMENTATION` defined in
-      that one file. That file does not include `<dos.h>`. List it
-      in `APP_SRCS`. The installer and the gallery do not link it.
-
-      The file is an MPEG program stream with MPEG-1 video and
-      optional MPEG-1 Audio Layer II. MPEG-2 video, MP4, AVI, a
-      Video CD `.DAT`, a raw elementary stream, and a raw MP2 file
-      are not this player. MP3 stays on minimp3 in the sound
-      window. A file that does not yield an MPEG-1 video header
-      alerts and does not open an empty window. The alert adds a
-      second line that says why. A silent movie still plays the
-      picture. pl_mpeg reports no errors of its own, so the probe
-      is `plm_has_headers` plus one video stream.
-
-      Do not load the movie into memory. Stream it. Open the host
-      path from `plat_host_path` in binary mode and pass that
-      `FILE` to `plm_create_with_file`. The library does not
-      `fopen` a logical path. Keep one displayed frame. The
-      decoder's own reference frames stay inside the library. The
-      displayed frame uses `plat_block_alloc` so close can return
-      the pages. Do not queue decoded frames.
-
-      The window is modeless, not a document, and it is not written
-      into the session. The title is the file name. It fits on
-      640×480. The frame area is 320×240. A larger picture scales
-      down to that area. A smaller picture is centered at 1:1.
-      Below it, the controls match the sound window: a position
-      slider, Play/Pause (`gfx/glyphs/play.png` while stopped or
-      paused, `pause.png` while playing), Stop (`stop.png`), the
-      status in PC6x8, and the elapsed time over the length in
-      PC8x8. Close box only. The Finder menu bar stays.
-
-      Only one movie window can be open. A second file loads into
-      that window, sets the title to the new name, stops whatever
-      was playing, and plays the new file from the start. The same
-      file plays again from the start. Show the wait cursor while
-      the headers and the first frame are read. Play starts at the
-      beginning and shows that frame. Play/Pause pauses and resumes
-      without rewinding. Stop stops, returns to the start, and
-      shows the first frame. The slider seeks with `plm_seek` and
-      `seek_exact` false, so it lands on the previous intra frame.
-      When the movie ends, return to the start and show Stopped.
-      Do not loop. Closing the window stops playback. The window
-      does not record, and it does not edit the file.
-
-      Movies need 256 colors or more, the same rule as pictures. A
-      16-color screen alerts "Movies need 256 colors or more." and
-      does not open a window. Do not change the video mode. Do not
-      install a new palette for a frame. In 256-color mode, map the
-      frame into the colors already on the screen. In 16-bit mode,
-      draw the frame's color. Convert YCrCb for the pixels on
-      screen. Do not keep a 32-bit copy of every frame.
-
-      Audio is the existing PCM device (`plat_audio`). Convert the
-      library's float samples to 16-bit. Set the audio lead time to
-      that device's buffer. On DOS, a rate above 45454 Hz is
-      resampled to 44100 Hz in the refill. Linux asks ALSA for the
-      file's rate. A missing card uses the existing "There is no
-      sound card." alert and still shows the picture. The movie and
-      a sound file share that one device. If a sound window is
-      open, opening a movie stops that file and leaves the window
-      stopped at the start. Opening a sound file stops the movie
-      and leaves its window stopped at the start, on the first
-      frame. A disc keeps playing.
-
-      While a movie is playing, the idle wait wakes often enough
-      to decode the next frame and refill the audio before the
-      buffer runs out. Decode at most one video frame on that wake.
-      `plm_decode` would decode every missed frame. If the picture
-      is behind the clock, skip to the next intra frame instead.
-      A silent movie uses `GrMsecTime`. A movie with audio uses the
-      device clock.
-
-      **Continue playing out of focus** applies to a movie the same
-      way it applies to a sound file (`FINDER.INI` `soundbg`). Off
-      pauses the picture and the audio while the window is not
-      front and resumes when it is front again. On keeps both
-      going. A movie that was already paused stays paused. An alert
-      does not change the front window and keeps playback going.
-      Copy, Move, and Delete pause the movie until the operation
-      ends. Search pauses it until the walk ends and then resumes
-      it.
-
-      Inside a zip, extract one entry to a temp the way a picture
-      does (`fs_zip_extract_temp`). Use the session password
-      already kept for that zip. `.MPG` stays. `.MPEG` is written
-      as `.MPG`. Replacing the file deletes the previous temp.
-      Close deletes the temp and does not write the entry back.
-
-      Add `assets/help/movie.md` and register it beside `sound.md`
-      in `src/help/topics.c`. Link it from the Open, Desktop,
-      Folders, and Sound topics. The topic stays ASCII. Document
-      the controls, the 256-color rule, the single window, the
-      focus checkbox, and that MPEG-2 is not played. `make
-      test-help` covers the topic.
-
-      `make test-movie` decodes a small MPEG-1 program-stream
-      fixture under `tests/movie/` far enough to produce one video
-      frame and one audio buffer, rejects a text file renamed
-      `.MPG`, and does not need MGRX or a sound card. Log the open,
-      the result, and the time with `plat_log`. Do not log frame
-      dumps.
-
-      MPEG-2, MP4, AVI, subtitles, a volume slider on this window,
-      recording, and a full-screen mode are out of scope.
-
 ## Release
 
 - [ ] **GitHub Action that publishes that zip.** A workflow
@@ -581,6 +456,11 @@ Open items are listed first. Done items are under the Done heading, in the same 
       and pulldowns must still clip correctly.
 
 ## Features (from the v1 follow-up list)
+
+- [x] **Play MPEG-1 movies with pl_mpeg.** Tried and removed. Video
+      files are a bridge too far for DOS Finder. Sound does not work.
+      The picture is too glitchy. Playback is not performant on a
+      Pentium 2, and it is unhandlable. Do not add MPEG playback back.
 
 - [x] **Real Trash directory.** Each connected hard disk has a `TRASH`
       folder at its root (Linux `C:/TRASH`, and `D:/TRASH` when D: is a
