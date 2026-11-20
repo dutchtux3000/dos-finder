@@ -1491,7 +1491,8 @@ made_install_temp(char *dir, int n)
     return usable_temp_dir(dir);
 }
 
-/* Picture spill directory. Scratch zips from copy and compress stay on C:/.
+/* Picture spill directory. Entry scratch files from copy and rename stay
+ * on C:/. A new archive is written in the folder that will hold it.
  * Find a temp folder, else create TEMP in the install directory when that
  * drive is a hard disk, else C:/. */
 static void
@@ -3864,16 +3865,20 @@ copy_host_bytes(const char *src_logical, const char *dest_logical,
     return e;
 }
 
-/* Unused name on C:, ending .ZIP so the copy path can open it. */
+/* Unused ~Z#####.ZIP in dir, the folder that will hold the archive. */
 static int
-make_temp_zip(const char *avoid, char *logical, int n, char *host, int hn)
+make_temp_zip(const char *dir, const char *avoid, char *logical, int n,
+              char *host, int hn)
 {
     char zname[16];
     int i;
 
+    if (dir == NULL || dir[0] == '\0') {
+        dir = "C:/";
+    }
     for (i = 0; i < 1000; i++) {
         sprintf(zname, "~Z%05d.ZIP", i);
-        if (fs_join(logical, n, "C:/", zname) != 0) {
+        if (fs_join(logical, n, dir, zname) != 0) {
             return ENAMETOOLONG;
         }
         if (avoid != NULL && plat_pathcasecmp(logical, avoid) == 0) {
@@ -3888,6 +3893,63 @@ make_temp_zip(const char *avoid, char *logical, int n, char *host, int hn)
         return 0;
     }
     return EEXIST;
+}
+
+/* Folder that holds the finished archive file. A path inside a zip uses
+ * the folder that holds the outer archive. */
+static int
+zip_place_dir(const char *dest, char *dir, int n)
+{
+    char arch[FS_PATH_N], inner[FS_PATH_N];
+    const char *file;
+
+    if (dest == NULL || dest[0] == '\0' || dir == NULL || n < 4) {
+        return EINVAL;
+    }
+    file = dest;
+    if (fs_zip_split(dest, arch, (int)sizeof(arch), inner, (int)sizeof(inner))
+        && inner[0] != '\0') {
+        file = arch;
+    }
+    if (fs_parent(file, dir, n) != 0 || dir[0] == '\0') {
+        return EINVAL;
+    }
+    return 0;
+}
+
+static int
+host_rename(const char *from_logical, const char *to_logical)
+{
+    char hs[PLAT_PATH_N], hd[PLAT_PATH_N];
+    int e;
+
+    e = plat_host_path(from_logical, hs, (int)sizeof(hs));
+    if (e != 0) {
+        return e == PLAT_ERR_SANDBOX ? FS_ERR_SANDBOX : e;
+    }
+    e = plat_host_path(to_logical, hd, (int)sizeof(hd));
+    if (e != 0) {
+        return e == PLAT_ERR_SANDBOX ? FS_ERR_SANDBOX : e;
+    }
+    if (rename(hs, hd) != 0) {
+        return errno ? errno : EIO;
+    }
+    return 0;
+}
+
+static int
+same_folder(const char *a, const char *b)
+{
+    char pa[FS_PATH_N], pb[FS_PATH_N];
+
+    if (a == NULL || b == NULL) {
+        return 0;
+    }
+    if (fs_parent(a, pa, (int)sizeof(pa)) != 0
+        || fs_parent(b, pb, (int)sizeof(pb)) != 0) {
+        return 0;
+    }
+    return plat_pathcasecmp(pa, pb) == 0;
 }
 
 /* Copy the session password onto another archive path. The string is
@@ -3934,24 +3996,61 @@ pass_forget(const char *arch)
     }
 }
 
-/* Put a finished temp archive at dest. The previous file is restored
- * when the copy stops short. Only the copy onto dest moves the bar.
- * The backup copy does not. nd stays the count from the fill. */
+/* Put a finished temp archive at dest. A temp already in that folder is
+ * renamed into place. A temp in another folder is copied, and only that
+ * copy moves the bar. The previous file is restored when the place stops
+ * short. The backup does not move the bar. nd stays the count from the fill. */
 static int
 install_zip(const char *temp_logical, const char *dest_logical,
             struct CopyCtl *c, const char *show_src)
 {
     char backup_l[FS_PATH_N], backup_h[PLAT_PATH_N];
+    char parent[FS_PATH_N];
     int had, e;
 
     if (fs_is_dir(dest_logical)) {
         return EISDIR;
     }
     had = fs_exists(dest_logical);
+    plat_log("zip compress place %s -> %s",
+             temp_logical != NULL ? temp_logical : "(null)",
+             dest_logical != NULL ? dest_logical : "(null)");
     backup_l[0] = '\0';
     backup_h[0] = '\0';
+    if (fs_parent(dest_logical, parent, (int)sizeof(parent)) != 0) {
+        return EINVAL;
+    }
+    if (same_folder(temp_logical, dest_logical)) {
+        if (had) {
+            e = make_temp_zip(parent, temp_logical, backup_l,
+                              (int)sizeof(backup_l), backup_h,
+                              (int)sizeof(backup_h));
+            if (e != 0) {
+                return e;
+            }
+            e = host_rename(dest_logical, backup_l);
+            if (e != 0) {
+                return e;
+            }
+        }
+        e = host_rename(temp_logical, dest_logical);
+        if (e != 0 && !had) {
+            return copy_host_bytes(temp_logical, dest_logical, c, show_src);
+        }
+        if (e != 0) {
+            if (host_rename(backup_l, dest_logical) != 0) {
+                copy_host_bytes(backup_l, dest_logical, NULL, NULL);
+                unlink(backup_h);
+            }
+            return e;
+        }
+        if (had) {
+            unlink(backup_h);
+        }
+        return 0;
+    }
     if (had) {
-        e = make_temp_zip(temp_logical, backup_l, (int)sizeof(backup_l),
+        e = make_temp_zip(parent, temp_logical, backup_l, (int)sizeof(backup_l),
                           backup_h, (int)sizeof(backup_h));
         if (e != 0) {
             return e;
@@ -3977,7 +4076,7 @@ install_zip(const char *temp_logical, const char *dest_logical,
 }
 
 /* Fills the temp zip. On success the window stays open so the caller
- * can copy that zip onto the destination. On failure the window closes. */
+ * can place that zip at the destination. On failure the window closes. */
 static int
 compress_fill(char **use, int nuse, const char *dest, FsHooks *hk,
               struct CopyCtl *ctl)
@@ -4044,6 +4143,7 @@ compress_host(char **use, int nuse, const char *dest, int replace,
 {
     struct CopyCtl ctl;
     char tmp_l[FS_PATH_N], tmp_h[PLAT_PATH_N];
+    char place[FS_PATH_N];
     char saved_pass[ZIP_PASS_LEN];
     const char *pw;
     int e, st, copied_pass, merged, set_pw;
@@ -4051,7 +4151,12 @@ compress_host(char **use, int nuse, const char *dest, int replace,
     /* Merge keeps the archive's password. A new or replaced archive
      * uses this one. compress_fill opens the temp through that table. */
     pw = (password != NULL && password[0] != '\0') ? password : NULL;
-    e = make_temp_zip(dest, tmp_l, (int)sizeof(tmp_l), tmp_h, (int)sizeof(tmp_h));
+    e = zip_place_dir(dest, place, (int)sizeof(place));
+    if (e != 0) {
+        return e;
+    }
+    e = make_temp_zip(place, dest, tmp_l, (int)sizeof(tmp_l), tmp_h,
+                      (int)sizeof(tmp_h));
     if (e != 0) {
         return e;
     }
@@ -4116,6 +4221,7 @@ compress_nested(char **use, int nuse, const char *dest, int replace,
     struct CopyCtl ctl;
     struct ProgTick tick;
     char tmp_l[FS_PATH_N], tmp_h[PLAT_PATH_N];
+    char place[FS_PATH_N];
     const char *pw;
     unsigned long span;
     int e, st, existed, set_pw;
@@ -4132,7 +4238,12 @@ compress_nested(char **use, int nuse, const char *dest, int replace,
     if (existed && fs_is_dir(dest)) {
         return EISDIR;
     }
-    e = make_temp_zip(NULL, tmp_l, (int)sizeof(tmp_l), tmp_h, (int)sizeof(tmp_h));
+    e = zip_place_dir(dest, place, (int)sizeof(place));
+    if (e != 0) {
+        return e;
+    }
+    e = make_temp_zip(place, NULL, tmp_l, (int)sizeof(tmp_l), tmp_h,
+                      (int)sizeof(tmp_h));
     if (e != 0) {
         return e;
     }

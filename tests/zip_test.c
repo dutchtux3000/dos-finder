@@ -1706,6 +1706,88 @@ comp_two(const char *a, const char *b, int replace)
     return fs_zip_compress(srcs, 2, replace, NULL);
 }
 
+static char g_place_temp[FS_PATH_N];
+static int g_place_saw_temp;
+static int g_place_saw_file;
+static int g_place_copied;
+static int g_place_on_c;
+
+static void
+place_reset(void)
+{
+    g_place_temp[0] = '\0';
+    g_place_saw_temp = 0;
+    g_place_saw_file = 0;
+    g_place_copied = 0;
+    g_place_on_c = 0;
+}
+
+static int
+temp_zip_left(const char *dir)
+{
+    char path[FS_PATH_N];
+    char name[16];
+    int i;
+
+    for (i = 0; i < 8; i++) {
+        sprintf(name, "~Z%05d.ZIP", i);
+        if (fs_join(path, (int)sizeof(path), dir, name) != 0) {
+            return 1;
+        }
+        if (fs_exists(path)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void
+place_update(void *ctx, const char *src, const char *dest,
+             unsigned long done, unsigned long total,
+             unsigned long n_done, unsigned long n_total)
+{
+    char arch[FS_PATH_N];
+    const char *slash;
+    int n;
+
+    (void)ctx;
+    (void)src;
+    (void)done;
+    (void)total;
+    (void)n_done;
+    (void)n_total;
+    if (dest == NULL || dest[0] == '\0') {
+        return;
+    }
+    if (strcmp(dest, "D:/PACK/OUT.ZIP") == 0) {
+        g_place_copied = 1;
+    }
+    if (strncmp(dest, "C:/~Z", 5) == 0) {
+        g_place_on_c = 1;
+    }
+    slash = strrchr(dest, '/');
+    if (slash == NULL || slash <= dest) {
+        return;
+    }
+    n = (int)(slash - dest);
+    if (n <= 0 || n >= (int)sizeof(arch)) {
+        return;
+    }
+    memcpy(arch, dest, (size_t)n);
+    arch[n] = '\0';
+    if (strncmp(arch, "D:/PACK/~Z", 10) != 0) {
+        return;
+    }
+    g_place_saw_temp = 1;
+    if (g_place_temp[0] == '\0') {
+        strncpy(g_place_temp, arch, sizeof(g_place_temp) - 1);
+        g_place_temp[sizeof(g_place_temp) - 1] = '\0';
+    }
+    if (fs_exists(arch)) {
+        g_place_saw_file = 1;
+    }
+}
+
 static void
 test_compress(void)
 {
@@ -1830,6 +1912,8 @@ test_compress(void)
     expect(strcmp(g_comp_title, "Compress") == 0, "progress title is Compress");
     expect(g_comp_pumps > 0, "cancel saw the scan");
     expect(fs_exists("C:/CMP/STOP.ZIP") == 0, "a cancelled compress leaves no zip");
+    expect(!temp_zip_left("C:/CMP") && !temp_zip_left("C:/"),
+           "cancel removes the temporary zip");
     expect(read_file("C:/CMP/STOP.TXT", text, (int)sizeof(text)) == 1,
            "cancel leaves the source");
 
@@ -1955,6 +2039,84 @@ test_compress(void)
         n = 0;
         e = fs_list_dir("C:/CMP/LOCK.ZIP", &ent, 1, &n);
         expect(e == FS_ERR_ZIPPASS, "opening the replaced zip asks again");
+    }
+
+    make_dir("D:/");
+    make_dir("D:/PACK");
+    write_file("D:/PACK/NOTE.TXT", "one", 3);
+    {
+        char buf[FS_PATH_N], extra[FS_PATH_N];
+        char *srcs[2];
+
+        strncpy(buf, "D:/PACK/NOTE.TXT", sizeof(buf) - 1);
+        buf[sizeof(buf) - 1] = '\0';
+        srcs[0] = buf;
+        place_reset();
+        memset(&hk, 0, sizeof(hk));
+        hk.update = place_update;
+        expect(fs_zip_compress_at(srcs, 1, "D:/PACK/OUT.ZIP", 1, &hk) == 0,
+               "compress onto drive D");
+        expect(g_place_saw_temp && g_place_saw_file
+               && strncmp(g_place_temp, "D:/PACK/~Z", 10) == 0,
+               "the temporary zip is created in D:/PACK");
+        expect(!g_place_copied && !g_place_on_c,
+               "drive D does not copy the finished zip from C:");
+        expect(!temp_zip_left("D:/PACK") && !temp_zip_left("C:/"),
+               "drive D leaves no temporary zip");
+        expect(read_entry("D:/PACK/OUT.ZIP/NOTE.TXT", text, (int)sizeof(text),
+                          &len) == 0 && strcmp(text, "one") == 0,
+               "the zip on D holds the file");
+
+        write_file("D:/PACK/NOTE.TXT", "two", 3);
+        place_reset();
+        expect(fs_zip_compress_at(srcs, 1, "D:/PACK/OUT.ZIP", 1, &hk) == 0,
+               "replace the zip on drive D");
+        expect(g_place_saw_temp && !g_place_copied && !g_place_on_c,
+               "replace builds the new zip in D:/PACK");
+        expect(!temp_zip_left("D:/PACK") && !temp_zip_left("C:/"),
+               "replace removes the temporary zip");
+        expect(read_entry("D:/PACK/OUT.ZIP/NOTE.TXT", text, (int)sizeof(text),
+                          &len) == 0 && strcmp(text, "two") == 0,
+               "replace on D writes the new contents");
+
+        write_file("D:/PACK/EXTRA.TXT", "ex", 2);
+        strncpy(extra, "D:/PACK/EXTRA.TXT", sizeof(extra) - 1);
+        extra[sizeof(extra) - 1] = '\0';
+        srcs[1] = extra;
+        place_reset();
+        expect(fs_zip_compress_at(srcs, 2, "D:/PACK/OUT.ZIP", 0, &hk) == 0,
+               "merge into the zip on drive D");
+        expect(g_place_saw_temp && !g_place_on_c && !temp_zip_left("D:/PACK"),
+               "merge keeps its temporary zip on D:");
+        expect(read_entry("D:/PACK/OUT.ZIP/NOTE.TXT", text, (int)sizeof(text),
+                          &len) == 0 && strcmp(text, "two") == 0,
+               "merge on D keeps the earlier entry");
+        expect(read_entry("D:/PACK/OUT.ZIP/EXTRA.TXT", text, (int)sizeof(text),
+                          &len) == 0 && strcmp(text, "ex") == 0,
+               "merge on D adds the new file");
+
+        expect(zip_new("D:/PACK/OUTER.ZIP", NULL) == 0, "create a zip on D");
+        expect(zip_add("D:/PACK/OUTER.ZIP", NULL, "A.TXT", "alpha") == 0,
+               "store A.TXT on D");
+        strncpy(buf, "D:/PACK/OUTER.ZIP/A.TXT", sizeof(buf) - 1);
+        buf[sizeof(buf) - 1] = '\0';
+        place_reset();
+        expect(fs_zip_compress_at(srcs, 1, "D:/PACK/OUTER.ZIP/IN.ZIP", 1,
+                                  &hk) == 0,
+               "compress an entry into a zip on D");
+        expect(g_place_saw_temp && g_place_saw_file && !g_place_on_c,
+               "a nested zip is built beside the archive on D");
+        expect(!temp_zip_left("D:/PACK") && !temp_zip_left("C:/"),
+               "the nested temporary zip is removed");
+        raw = NULL;
+        got = 0;
+        expect(fs_zip_read("D:/PACK/OUTER.ZIP/IN.ZIP", &raw, &got) == 0
+               && got > 0, "read the nested zip on D");
+        write_file("D:/PACK/GOT.ZIP", raw, got);
+        free(raw);
+        expect(read_entry("D:/PACK/GOT.ZIP/A.TXT", text, (int)sizeof(text),
+                          &len) == 0 && strcmp(text, "alpha") == 0,
+               "the nested zip on D holds A.TXT");
     }
 }
 
@@ -2509,13 +2671,14 @@ test_byte_bar(void)
     free(zipbytes);
     expect(e == 0 && g_bar_begins == 1 && g_bar_ends == 1
            && g_bar_begin_total == 200000 && g_bar_drop == 0,
-           "compress keeps one bar through the destination copy");
+           "compress keeps one bar");
     expect(saw_mid(200000) && climbs(200000),
            "compress fill is per item while the zip size is unknown");
     expect(zlen > 4096 && zlen != 200000, "destination zip is its own length");
-    expect(zlen > 0 && saw_mid((unsigned long)zlen) && climbs((unsigned long)zlen)
-           && saw_full((unsigned long)zlen) && full_before_end((unsigned long)zlen),
-           "compress bar then follows bytes landing on the destination");
+    expect(!saw_mid((unsigned long)zlen) && !saw_full((unsigned long)zlen),
+           "the finished zip is renamed in place");
+    expect(!temp_zip_left("C:/BAR") && !temp_zip_left("C:/"),
+           "compress leaves the temporary zip out of C:");
     expect(entry_match("C:/BAR/WIDE.ZIP/WIDE.BIN", buf, 200000),
            "compressed bytes match");
 

@@ -78,6 +78,8 @@ Hold **Shift** and the File menu reads **Extract to** and **Compress to**.
 **Compress to**, and Compress on a read-only disk or folder, open a
 window titled Compress to. **...** beside the name uses the
 [save dialog](save.md) to name the zip. The name ends with .ZIP.
+The archive is built in the folder where it will stay, under a
+temporary name, and renamed to the final name.
 Password is optional. An empty password writes an ordinary zip. A
 password uses traditional Zip encryption and holds up to 15 characters,
 including spaces and punctuation. **Compress** writes the file. Cancel,
