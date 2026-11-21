@@ -44,14 +44,17 @@ app_open_desk_icon(int idx)
         return;
     }
     d = &ui->desk[idx];
+    ui_zoom_from(d->x, d->y, UI_ICON, UI_ICON);
     if (app_desktop_data(d)->is_trash) {
         char trash[FS_PATH_N];
 
         if (fs_trash_path(trash, (int)sizeof(trash)) != 0) {
+            ui_zoom_cancel();
             ui_error("This disk has no Trash.");
             return;
         }
         if (!fs_is_dir(trash)) {
+            ui_zoom_cancel();
             ui_alert("The Trash is empty.");
             return;
         }
@@ -503,7 +506,8 @@ path_under(const char *parent, const char *child)
     return child[lp] == '/' || child[lp] == '\\';
 }
 
-/* File → Close: close_query releases the folder model, then destroy. */
+/* A deleted folder's window goes away without the close zoom. The icon
+ * is already gone. File → Close uses ui_close_window instead. */
 static void
 close_window(int idx)
 {
@@ -910,6 +914,7 @@ app_get_info(void)
             ui_error("The item could not be found.");
             return;
         }
+        app_zoom_from_entry(m, m->primary);
         app_info_show(path);
         return;
     }
@@ -919,6 +924,7 @@ app_get_info(void)
         if (!d->selected || app_desktop_data(d)->is_trash || app_desktop_data(d)->path[0] == '\0') {
             continue;
         }
+        ui_zoom_from(d->x, d->y, UI_ICON, UI_ICON);
         app_info_show(app_desktop_data(d)->path);
         return;
     }

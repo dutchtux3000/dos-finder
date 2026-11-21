@@ -420,6 +420,18 @@ info_of(const UiWindow *w)
     return inf;
 }
 
+static const char *
+info_location(UiWindow *w)
+{
+    InfoWin *inf;
+
+    inf = info_of(w);
+    if (inf == NULL || !inf->in_use || inf->path[0] == '\0') {
+        return NULL;
+    }
+    return inf->path;
+}
+
 static int
 find_info(const char *path)
 {
@@ -841,6 +853,7 @@ app_info_show(const char *logical)
     int idx, e, x, y, height;
 
     if (logical == NULL || logical[0] == '\0') {
+        ui_zoom_cancel();
         ui_error("The item could not be found.");
         return;
     }
@@ -860,6 +873,7 @@ app_info_show(const char *logical)
         inf = info_of(&ui->windows[idx]);
         e = fill_info_shown(inf, logical);
         if (e != 0) {
+            ui_zoom_cancel();
             ui_error(fs_err_text(e));
             if (inf != NULL) {
                 inf->in_use = 0;
@@ -869,6 +883,7 @@ app_info_show(const char *logical)
             return;
         }
         set_info_title(&ui->windows[idx], inf);
+        ui_zoom_cancel();
         ui_window_raise(idx);
         ui_invalidate_window(&ui->windows[idx]);
         return;
@@ -876,12 +891,14 @@ app_info_show(const char *logical)
 
     inf = alloc_info();
     if (inf == NULL) {
+        ui_zoom_cancel();
         ui_error("Too many windows to open.");
         return;
     }
     e = fill_info_shown(inf, logical);
     if (e != 0) {
         inf->in_use = 0;
+        ui_zoom_cancel();
         ui_error(fs_err_text(e));
         return;
     }
@@ -890,6 +907,7 @@ app_info_show(const char *logical)
     idx = app_window_create(UI_WK_DIALOG, "Info", x, y, UI_INFO_W, height);
     if (idx < 0) {
         inf->in_use = 0;
+        ui_zoom_cancel();
         return;
     }
     ui = ui_get();
@@ -904,6 +922,7 @@ app_info_show(const char *logical)
     w->draw_content = draw_info;
     w->event_content = info_event;
     w->close_query = info_close;
+    w->location = info_location;
     ui_invalidate_window(w);
 }
 

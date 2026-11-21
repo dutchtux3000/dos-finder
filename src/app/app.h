@@ -31,6 +31,12 @@ int  app_icon_page_items(void);
 /* Shift icon scroll by the grid rows between the two indexes. */
 void app_icon_scroll_items(int old_idx, int new_idx);
 void app_open_entry(FolderView *m, int idx);
+/* Arm the open zoom from this folder icon or list glyph. */
+void app_zoom_from_entry(FolderView *m, int idx);
+/* Arm the close zoom from this window's icon. When that folder is gone,
+ * aim at the nearest open folder window, or at the drive icon. */
+typedef struct UiWindow UiWindow;
+void app_arm_zoom_close(UiWindow *w);
 void app_refresh_folders(void);
 /* Reload the front folder window, or the desktop when that is front. */
 void app_refresh_front(void);

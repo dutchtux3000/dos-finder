@@ -10,9 +10,14 @@ are released when their last user closes them. Refreshing also reduces oversized
 
 ## Browsing and selecting
 Double-click a folder to browse it, or a file to open its viewer or editor.
+The new window zooms open from that icon. Dotted rectangles grow out to
+the frame in 1/5 second. Closing the window shrinks those rectangles
+back to the icon in 1/5 second. When that folder is already closed, they
+shrink to the closest open folder window, or to the drive icon on the
+desktop. A window that is already open comes forward without the zoom.
 Click an item before applying a File command. Shift-click extends selection,
-Ctrl-click toggles an item, and **Ctrl+A** selects all. Drag a rectangle in
-empty space to select several icons. Scrollbars and the wheel reveal items
+Ctrl-click toggles an item, and **Ctrl+A** selects all. Drag a dotted
+rectangle in empty space to select several icons. Scrollbars and the wheel reveal items
 outside the current view.
 
 ## Changing the view
@@ -50,8 +55,8 @@ the directory and the listing needs to be read again.
   **Shift+Delete** asks, then deletes the selection. A hard-disk file
   or folder is removed and is not moved to the Trash.
 
-Dragging items to another folder also transfers them. Read the operation
-and replacement prompts before accepting. Delete of a zip entry, a
+Dragging items to another folder also transfers them. A dotted box follows
+the pointer. Read the operation and replacement prompts before accepting. Delete of a zip entry, a
 floppy, or a CD-ROM does not restore completed changes.
 When Copy or Move asks to replace an existing item, **No** is on the left
 and **Yes** is on the right. Yes replaces it; No or Esc stops the transfer.

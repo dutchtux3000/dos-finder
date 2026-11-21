@@ -21,6 +21,13 @@ static char last_log[1024];
 static unsigned long clock_now;
 
 UiState *ui_get(void) { return &test_ui; }
+void ui_zoom_open(int x, int y, int w, int h)
+{
+    (void)x; (void)y; (void)w; (void)h;
+}
+void ui_zoom_cancel(void) { }
+void ui_zoom_suppress(int on) { (void)on; }
+void ui_zoom_store(UiWindow *w) { (void)w; }
 void ui_mark_dirty(void) { test_ui.dirty = 1; }
 void ui_invalidate_window(const UiWindow *w) { (void)w; }
 static int expected_window_errors;

@@ -882,10 +882,7 @@ menus_handle_command(int cmd)
         break;
     case CMD_CLOSE:
         if (front >= 0 && front < UI_MAX_WINDOWS && ui->windows[front].in_use) {
-            if (ui->windows[front].close_query == NULL
-                || ui->windows[front].close_query(&ui->windows[front])) {
-                ui_window_destroy(front);
-            }
+            ui_close_window(front);
         }
         break;
     case CMD_GET_INFO:

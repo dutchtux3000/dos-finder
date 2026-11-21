@@ -199,6 +199,18 @@ new_doc(void)
     return d;
 }
 
+static const char *
+editor_location(UiWindow *w)
+{
+    EditorDoc *d;
+
+    d = (EditorDoc *)w->model;
+    if (d == NULL || d->untitled || d->path[0] == '\0') {
+        return NULL;
+    }
+    return d->path;
+}
+
 static int
 attach_window(EditorDoc *d, int x, int y)
 {
@@ -214,6 +226,7 @@ attach_window(EditorDoc *d, int x, int y)
     w->draw_content = editor_draw;
     w->event_content = editor_event;
     w->close_query = editor_close_query;
+    w->location = editor_location;
     editor_update_content_size(d, w);
     set_title(w, d);
     {
@@ -262,21 +275,25 @@ editor_open_path_impl(const char *logical, int text_only)
     }
     idx = find_doc_path(logical);
     if (idx >= 0) {
+        ui_zoom_cancel();
         ui_window_raise(idx);
         return idx;
     }
     d = new_doc();
     if (d == NULL) {
+        ui_zoom_cancel();
         ui_error("There is not enough memory.");
         return -1;
     }
     if (!editor_load_into(d, logical)) {
         free_doc(d);
+        ui_zoom_cancel();
         return -1;
     }
     idx = attach_window(d, 80, 60);
     if (idx < 0) {
         free_doc(d);
+        ui_zoom_cancel();
         return -1;
     }
     return idx;
@@ -290,6 +307,9 @@ editor_open_path(const char *logical)
 
     started = plat_msec();
     result = editor_open_path_impl(logical, 0);
+    if (result < 0) {
+        ui_zoom_cancel();
+    }
     plat_log_step(started, "document open %s: result %d",
                   logical != NULL ? logical : "(null)", result);
     return result;
@@ -298,7 +318,13 @@ editor_open_path(const char *logical)
 int
 editor_open_text(const char *logical)
 {
-    return editor_open_path_impl(logical, 1);
+    int result;
+
+    result = editor_open_path_impl(logical, 1);
+    if (result < 0) {
+        ui_zoom_cancel();
+    }
+    return result;
 }
 
 int

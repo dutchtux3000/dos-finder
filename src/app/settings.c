@@ -2370,16 +2370,7 @@ settings_close(UiWindow *w)
 static void
 close_settings(UiWindow *w)
 {
-    g_remember = session_enabled();
-    g_hit = HIT_NONE;
-    g_over = 0;
-    pop_close(w);
-    ui_keyboard_preview(NULL, NULL, 0, 0, 0);
-    clock_from_saved();
-    drag_from_saved();
-    scroll_from_saved();
-    wheel_from_saved();
-    ui_window_destroy(win_index(w));
+    ui_close_window(win_index(w));
 }
 
 static int

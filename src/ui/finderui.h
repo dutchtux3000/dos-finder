@@ -82,6 +82,9 @@ struct UiWindow {
     int has_zoom;
     int zoomed;
     int rest_x, rest_y, rest_w, rest_h;
+    /* Where this window opened from. Close uses it when the icon is gone. */
+    int zoom_set;
+    int zoom_sx, zoom_sy, zoom_sw, zoom_sh;
     int modal;
     int scroll_x, scroll_y;
     int content_w, content_h;
@@ -213,6 +216,9 @@ typedef struct {
      * NULL does nothing. idle_wake may return an earlier GrMsecTime. */
     void (*idle_tick)(void);
     long (*idle_wake)(long until);
+    /* Before close_query, arm ui_zoom_from with the icon to shrink toward.
+     * NULL keeps the rectangle remembered when the window opened. */
+    void (*zoom_close)(UiWindow *w);
 } UiHandlers;
 
 typedef struct {
@@ -317,13 +323,30 @@ int  ui_wheel_dir(int count);
 int  ui_wheel_rows(int top, int n, int vis, int dir, int enabled);
 /* 1 when ev is a wheel press or release and has been taken. */
 int  ui_wheel_dispatch(GrEvent *ev);
-/* Screen-only XOR rectangle. A screen blit must suspend it first. */
+/* Screen-only dotted XOR rectangle, the same 1-on/1-off checker as the
+ * window zoom. A screen blit must suspend it first. */
 void ui_outline_set(int x, int y, int w, int h);
 void ui_outline_clear(void);
 void ui_outline_suspend(void);
 void ui_outline_resume(void);
 /* 1 when the XOR outline intersects the rectangle. */
 int  ui_outline_covers(int x, int y, int w, int h);
+/* Next new window zooms from this rectangle. Cleared when the window
+ * opens, when the open is abandoned, or when an existing window is raised. */
+void ui_zoom_from(int x, int y, int w, int h);
+void ui_zoom_cancel(void);
+/* 1 skips the zoom. Startup restore uses this. */
+void ui_zoom_suppress(int on);
+/* Dotted zoom from the armed rectangle, or from the pointer, to x,y,w,h.
+ * No screen, or a suppressed zoom, returns without drawing. */
+void ui_zoom_open(int x, int y, int w, int h);
+/* Copy the source of the zoom just played onto this new window.
+ * NULL discards it. A window that did not zoom stores nothing. */
+void ui_zoom_store(UiWindow *w);
+/* Ask close_query, remove the window, then zoom from its frame back to
+ * the armed icon, the remembered open rectangle, or the window center.
+ * 1 when the window closed. 0 when close_query refused or idx is idle. */
+int ui_close_window(int idx);
 
 /* Information. One OK button. Icon is info.png. */
 void ui_alert(const char *msg);

@@ -566,6 +566,16 @@ pump(void)
     }
 }
 
+static const char *
+sound_location(UiWindow *w)
+{
+    (void)w;
+    if (g_logical[0] == '\0') {
+        return NULL;
+    }
+    return g_logical;
+}
+
 static int
 ensure_window(void)
 {
@@ -576,6 +586,7 @@ ensure_window(void)
         w = &ui_get()->windows[g_win];
         if (w->in_use && w->draw_content == draw_sound) {
             copy_text(w->title, UI_TITLE_N, g_title);
+            ui_zoom_cancel();
             ui_window_raise(g_win);
             ui_invalidate_window(w);
             return g_win;
@@ -602,6 +613,7 @@ ensure_window(void)
     w->draw_content = draw_sound;
     w->event_content = sound_event;
     w->close_query = sound_close;
+    w->location = sound_location;
     ui_invalidate_window(w);
     return g_win;
 }
@@ -981,6 +993,7 @@ sound_open_path(const char *logical)
     if (rc != LOAD_OK) {
         abandon(&load);
         ui_cursor_end_wait();
+        ui_zoom_cancel();
         alert_load(&load);
         if (load.why != NULL && load.why[0] != '\0') {
             plat_log_step(started, "sound open %s: result %d: %s",
@@ -997,6 +1010,7 @@ sound_open_path(const char *logical)
     idx = ensure_window();
     if (idx < 0) {
         release_current();
+        ui_zoom_cancel();
         plat_log_step(started, "sound open %s: result %d",
                       logical != NULL ? logical : "(null)", -1);
         return -1;

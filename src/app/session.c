@@ -345,6 +345,7 @@ session_restore(void)
     ui->hold_frames = 1;
     front = -1;
     count = 0;
+    ui_zoom_suppress(1);
     for (i = 0; i < g_count; i++) {
         s = &g_windows[i];
         one = plat_msec();
@@ -401,6 +402,7 @@ session_restore(void)
         count++;
         plat_log_step(one, "windows restore %s: result=ok window=%d", s->path, idx);
     }
+    ui_zoom_suppress(0);
     if (front >= 0) ui_window_raise(front);
     if (g_desktop) ui->active_win = -1;
     ui->hold_frames = held;

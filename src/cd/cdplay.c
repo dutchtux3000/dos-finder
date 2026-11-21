@@ -592,6 +592,7 @@ ensure_window(void)
         w->draw_popup = draw_pop_list;
         w->pop_dismiss = cd_pop_dismiss;
         w->on_wheel = cd_wheel;
+        ui_zoom_cancel();
         ui_window_raise(g_win);
         ui_invalidate_window(w);
         return g_win;

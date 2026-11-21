@@ -13,6 +13,20 @@ static int g_live_drag;
 /* On until prefs load, so a program that never reads FINDER.INI keeps
  * the content moving with the thumb. */
 static int g_live_scroll = 1;
+/* Twelve frames, three outlines kept, one frame each 1/60 s.
+ * Opening multiplies (5/7)^12 by 7/5 until the outline nears the
+ * window. Closing starts at the window and multiplies by 5/7 until
+ * the outline nears the icon. Either zoom lasts 1/5 second. */
+#define ZOOM_STEPS 12
+static int g_zoom_suppress;
+static int g_zoom_busy;
+static int g_zoom_from;
+static int g_zx, g_zy, g_zw, g_zh;
+static int g_zoom_src_pending;
+static int g_srcx, g_srcy, g_srcw, g_srch;
+/* 1 pixel on, 1 pixel off. A 0-length gap is skipped and draws solid.
+ * The window zoom, title drag, grow, file marquee, and drag ghost share it. */
+static unsigned char g_zoom_dash[2] = { 1, 1 };
 static UiDamageList g_dmg;
 static int g_debug_redraw, g_debug_drawn, g_debug_n, g_debug_full;
 static UiDamage g_debug_rect[UI_DAMAGE_MAX];
@@ -204,7 +218,7 @@ ui_redraw_debug_tick(void)
     }
 }
 
-/* XOR outline on the screen. The backbuffer stays the real picture. */
+/* Dotted XOR outline on the screen. The backbuffer stays the real picture. */
 static int g_ol_want;
 static int g_ol_drawn;
 static int g_ol_x, g_ol_y, g_ol_w, g_ol_h;
@@ -217,6 +231,8 @@ static int g_desk_rel;
 static int g_desk_rel_idx;
 
 static void outline_stroke(void);
+static void dash_option(GrLineOption *opt);
+static void zoom_frame(const GrLineOption *opt, int x, int y, int w, int h);
 
 void
 ui_set_dblclick_ms(int ms)
@@ -260,22 +276,34 @@ ui_live_scroll(void)
     return g_live_scroll;
 }
 
-/* Invert one rectangle of the window frame. A second call restores it. */
+/* Same pen as the window zoom: XOR white, 1 on, 1 off. */
+static void
+dash_option(GrLineOption *opt)
+{
+    opt->lno_color = GrXorModeColor(GrWhite());
+    opt->lno_width = 1;
+    opt->lno_pattlen = 2;
+    opt->lno_dashpat = g_zoom_dash;
+}
+
+/* Invert one dotted rectangle. A second call restores it. */
 static void
 outline_stroke(void)
 {
     GrContext saved;
+    GrLineOption opt;
     int x1, y1, x2, y2;
     int cx1, cy1, cx2, cy2;
     int mb;
 
-    if (g_ol_w < 1 || g_ol_h < 1) {
+    if (g_ui.back == NULL || g_ol_w < 2 || g_ol_h < 2) {
         return;
     }
     x1 = g_ol_x;
     y1 = g_ol_y;
     x2 = g_ol_x + g_ol_w - 1;
     y2 = g_ol_y + g_ol_h - 1;
+    dash_option(&opt);
     GrSaveContext(&saved);
     GrSetContext(GrScreenContext());
     GrGetClipBox(&cx1, &cy1, &cx2, &cy2);
@@ -289,7 +317,7 @@ outline_stroke(void)
         by2 = y2 > GrMaxY() ? GrMaxY() : y2;
         mb = GrMouseBlock(NULL, bx1, by1, bx2, by2);
     }
-    GrBox(x1, y1, x2, y2, GrXorModeColor(GrWhite()));
+    zoom_frame(&opt, g_ol_x, g_ol_y, g_ol_w, g_ol_h);
     if (mb) {
         GrMouseUnBlock(mb);
     }
@@ -358,6 +386,358 @@ ui_outline_covers(int x, int y, int w, int h)
         return 0;
     }
     return ui_damage_overlap(g_ol_x, g_ol_y, g_ol_w, g_ol_h, x, y, w, h);
+}
+
+typedef struct ZoomRect {
+    int x, y, w, h;
+    int on;
+} ZoomRect;
+
+static long
+zoom_fixmul(long a, long b)
+{
+    long long p;
+
+    p = (long long)a * (long long)b;
+    if (p < 0) {
+        p -= 0x8000LL;
+    } else {
+        p += 0x8000LL;
+    }
+    return (long)(p >> 16);
+}
+
+static int
+zoom_blend(int small, int big, long fract)
+{
+    long r;
+
+    r = zoom_fixmul(fract, (long)big << 16);
+    r += zoom_fixmul(0x10000L - fract, (long)small << 16);
+    if (r < 0) {
+        return (int)((r - 0x8000L) >> 16);
+    }
+    return (int)((r + 0x8000L) >> 16);
+}
+
+/* Draw from the first pixel whose (x + y) is even, so the dots sit on
+ * the same screen checker as a gray pen. */
+static void
+zoom_aligned(const GrLineOption *opt, int x1, int y1, int x2, int y2)
+{
+    int t;
+
+    if (x1 == x2) {
+        if (y1 > y2) {
+            t = y1;
+            y1 = y2;
+            y2 = t;
+        }
+        if (((x1 + y1) & 1) != 0) {
+            y1++;
+        }
+        if (y1 > y2) {
+            return;
+        }
+    } else {
+        if (x1 > x2) {
+            t = x1;
+            x1 = x2;
+            x2 = t;
+        }
+        if (((x1 + y1) & 1) != 0) {
+            x1++;
+        }
+        if (x1 > x2) {
+            return;
+        }
+    }
+    GrCustomLine(x1, y1, x2, y2, opt);
+}
+
+static void
+zoom_frame(const GrLineOption *opt, int x, int y, int w, int h)
+{
+    int x2, y2;
+
+    if (w < 2 || h < 2) {
+        return;
+    }
+    x2 = x + w - 1;
+    y2 = y + h - 1;
+    /* Horizontals own the corners. Verticals stop one pixel short so
+     * XOR does not erase the corner dot. */
+    zoom_aligned(opt, x, y, x2, y);
+    zoom_aligned(opt, x, y2, x2, y2);
+    if (y + 1 <= y2 - 1) {
+        zoom_aligned(opt, x, y + 1, x, y2 - 1);
+        zoom_aligned(opt, x2, y + 1, x2, y2 - 1);
+    }
+}
+
+static void
+zoom_wait(unsigned long until)
+{
+    unsigned long now;
+    int left, slice;
+
+    now = plat_msec();
+    while (now < until) {
+        ui_idle_tick();
+        left = (int)(until - now);
+        slice = left > 10 ? 10 : left;
+        if (slice < 1) {
+            slice = 1;
+        }
+        GrSleep(slice);
+        now = plat_msec();
+    }
+    ui_idle_tick();
+}
+
+static void
+zoom_play(int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh,
+          long fract, long factor)
+{
+    ZoomRect q[4];
+    ZoomRect cur;
+    GrContext saved;
+    GrLineOption opt;
+    unsigned long base;
+    int i, n;
+    int cx1, cy1, cx2, cy2;
+    int mb;
+
+    for (i = 0; i < 4; i++) {
+        q[i].x = q[i].y = q[i].w = q[i].h = 0;
+        q[i].on = 0;
+    }
+    dash_option(&opt);
+    GrSaveContext(&saved);
+    GrSetContext(GrScreenContext());
+    GrGetClipBox(&cx1, &cy1, &cx2, &cy2);
+    GrSetClipBox(0, UI_MENUBAR_H, GrMaxX(), GrMaxY());
+    GrMouseEraseCursor();
+    mb = 0;
+    if (GrMaxX() >= 0 && GrMaxY() >= UI_MENUBAR_H) {
+        mb = GrMouseBlock(NULL, 0, UI_MENUBAR_H, GrMaxX(), GrMaxY());
+    }
+    base = plat_msec();
+    for (n = 0; n < ZOOM_STEPS; n++) {
+        cur.x = zoom_blend(sx, dx, fract);
+        cur.y = zoom_blend(sy, dy, fract);
+        cur.w = zoom_blend(sx + sw, dx + dw, fract) - cur.x;
+        cur.h = zoom_blend(sy + sh, dy + dh, fract) - cur.y;
+        cur.on = 1;
+        zoom_frame(&opt, cur.x, cur.y, cur.w, cur.h);
+        GrSleep(0);
+        zoom_wait(base + (unsigned long)(n + 1) * 50ul / 3ul);
+        if (q[0].on) {
+            zoom_frame(&opt, q[0].x, q[0].y, q[0].w, q[0].h);
+        }
+        q[0] = q[1];
+        q[1] = q[2];
+        q[2] = cur;
+        fract = zoom_fixmul(fract, factor);
+    }
+    for (i = 0; i < 3; i++) {
+        if (q[i].on) {
+            zoom_frame(&opt, q[i].x, q[i].y, q[i].w, q[i].h);
+        }
+    }
+    if (mb) {
+        GrMouseUnBlock(mb);
+    }
+    GrSetClipBox(cx1, cy1, cx2, cy2);
+    GrSetContext(&saved);
+    GrMouseDisplayCursor();
+}
+
+void
+ui_zoom_from(int x, int y, int w, int h)
+{
+    if (w < 1 || h < 1) {
+        g_zoom_from = 0;
+        return;
+    }
+    g_zx = x;
+    g_zy = y;
+    g_zw = w;
+    g_zh = h;
+    g_zoom_from = 1;
+}
+
+void
+ui_zoom_cancel(void)
+{
+    g_zoom_from = 0;
+}
+
+void
+ui_zoom_suppress(int on)
+{
+    g_zoom_suppress = on ? 1 : 0;
+}
+
+void
+ui_zoom_store(UiWindow *w)
+{
+    if (w != NULL && g_zoom_src_pending) {
+        w->zoom_set = 1;
+        w->zoom_sx = g_srcx;
+        w->zoom_sy = g_srcy;
+        w->zoom_sw = g_srcw;
+        w->zoom_sh = g_srch;
+    } else if (w != NULL) {
+        w->zoom_set = 0;
+    }
+    g_zoom_src_pending = 0;
+}
+
+static void
+zoom_center(int x, int y, int w, int h, int *dx, int *dy, int *dw, int *dh)
+{
+    *dw = 32;
+    *dh = 32;
+    *dx = x + w / 2 - 16;
+    *dy = y + h / 2 - 16;
+    if (*dx < 0) {
+        *dx = 0;
+    }
+    if (*dy < UI_MENUBAR_H) {
+        *dy = UI_MENUBAR_H;
+    }
+    if (*dx > UI_SCREEN_W - *dw) {
+        *dx = UI_SCREEN_W - *dw;
+    }
+    if (*dy > UI_SCREEN_H - *dh) {
+        *dy = UI_SCREEN_H - *dh;
+    }
+    if (*dx < 0) {
+        *dx = 0;
+    }
+    if (*dy < 0) {
+        *dy = 0;
+    }
+}
+
+void
+ui_zoom_open(int x, int y, int w, int h)
+{
+    int sx, sy, sw, sh;
+
+    g_zoom_src_pending = 0;
+    if (g_zoom_busy || g_ui.back == NULL || g_zoom_suppress || w < 2 || h < 2) {
+        g_zoom_from = 0;
+        return;
+    }
+    if (g_zoom_from && g_zw > 0 && g_zh > 0) {
+        sx = g_zx;
+        sy = g_zy;
+        sw = g_zw;
+        sh = g_zh;
+    } else {
+        sw = 32;
+        sh = 32;
+        sx = g_ui.mouse_x - 16;
+        sy = g_ui.mouse_y - 16;
+        if (sx < 0) {
+            sx = 0;
+        }
+        if (sy < UI_MENUBAR_H) {
+            sy = UI_MENUBAR_H;
+        }
+        if (sx > UI_SCREEN_W - sw) {
+            sx = UI_SCREEN_W - sw;
+        }
+        if (sy > UI_SCREEN_H - sh) {
+            sy = UI_SCREEN_H - sh;
+        }
+        if (sx < 0) {
+            sx = 0;
+        }
+        if (sy < 0) {
+            sy = 0;
+        }
+    }
+    g_srcx = sx;
+    g_srcy = sy;
+    g_srcw = sw;
+    g_srch = sh;
+    g_zoom_src_pending = 1;
+    g_zoom_from = 0;
+    g_zoom_busy = 1;
+    if (g_ui.dirty) {
+        ui_frame();
+    }
+    ui_outline_suspend();
+    zoom_play(sx, sy, sw, sh, x, y, w, h,
+              (176L << 16) / 10000L, (7L << 16) / 5L);
+    ui_outline_resume();
+    g_zoom_busy = 0;
+}
+
+int
+ui_close_window(int idx)
+{
+    UiWindow *w;
+    int x, y, ww, hh;
+    int dx, dy, dw, dh, has;
+
+    if (idx < 0 || idx >= UI_MAX_WINDOWS) {
+        return 0;
+    }
+    w = &g_ui.windows[idx];
+    if (!w->in_use) {
+        return 0;
+    }
+    has = 0;
+    dx = dy = dw = dh = 0;
+    ui_zoom_cancel();
+    if (g_ui.handlers.zoom_close != NULL) {
+        g_ui.handlers.zoom_close(w);
+    }
+    if (g_zoom_from && g_zw > 0 && g_zh > 0) {
+        dx = g_zx;
+        dy = g_zy;
+        dw = g_zw;
+        dh = g_zh;
+        has = 1;
+    } else if (w->zoom_set && w->zoom_sw > 0 && w->zoom_sh > 0) {
+        dx = w->zoom_sx;
+        dy = w->zoom_sy;
+        dw = w->zoom_sw;
+        dh = w->zoom_sh;
+        has = 1;
+    }
+    ui_zoom_cancel();
+    if (w->close_query != NULL && !w->close_query(w)) {
+        return 0;
+    }
+    if (!w->in_use) {
+        return 1;
+    }
+    x = w->x;
+    y = w->y;
+    ww = w->w;
+    hh = w->h;
+    ui_window_destroy(idx);
+    if (!has) {
+        zoom_center(x, y, ww, hh, &dx, &dy, &dw, &dh);
+    }
+    if (g_zoom_busy || g_ui.back == NULL || g_zoom_suppress
+        || ww < 2 || hh < 2 || dw < 1 || dh < 1) {
+        return 1;
+    }
+    g_zoom_busy = 1;
+    if (g_ui.dirty) {
+        ui_frame();
+    }
+    ui_outline_suspend();
+    zoom_play(dx, dy, dw, dh, x, y, ww, hh, 1L << 16, (5L << 16) / 7L);
+    ui_outline_resume();
+    g_zoom_busy = 0;
+    return 1;
 }
 
 static void
@@ -763,21 +1143,6 @@ paint_region(int x, int y, int w, int h)
         g_ui.modal.draw();
     }
     ui_draw_overlay();
-    if (g_ui.tracking == UI_TRACK_MARQUEE) {
-        norm_box(g_ui.track_orig_x, g_ui.track_orig_y,
-                 g_ui.mouse_x, g_ui.mouse_y, &mx, &my, &mw, &mh);
-        if (overlay_hits(mx, my, mw, mh, x, y, w, h)) {
-            GrBox(g_ui.track_orig_x, g_ui.track_orig_y,
-                  g_ui.mouse_x, g_ui.mouse_y, GrBlack());
-        }
-    }
-    if (g_ui.tracking == UI_TRACK_DRAG_ICON && g_ui.drag_moved) {
-        mx = g_ui.mouse_x - 16;
-        my = g_ui.mouse_y - 16;
-        if (overlay_hits(mx, my, 33, 33, x, y, w, h)) {
-            GrBox(mx, my, g_ui.mouse_x + 16, g_ui.mouse_y + 16, GrBlack());
-        }
-    }
     ui_clip_pop();
 }
 
@@ -1343,8 +1708,7 @@ handle_mouse_up(int mx, int my)
         destroyed = 0;
         w = &g_ui.windows[g_ui.track_win];
         if (w->in_use && ui_hit_closebox(w, mx, my)) {
-            if (w->close_query == NULL || w->close_query(w)) {
-                ui_window_destroy(g_ui.track_win);
+            if (ui_close_window(g_ui.track_win)) {
                 destroyed = 1;
             }
         }
@@ -1387,17 +1751,20 @@ handle_mouse_up(int mx, int my)
         return;
     }
     if (g_ui.tracking == UI_TRACK_DRAG_ICON) {
+        /* Lift the ghost before a drop opens progress or a confirm. */
+        ui_outline_clear();
         if (g_ui.handlers.drag_drop) {
             g_ui.handlers.drag_drop(mx, my, g_ui.kb_ctrl);
         } else {
             g_ui.tracking = UI_TRACK_NONE;
             g_ui.drag_from = -2;
-    g_ui.drop_desk = -1;
+            g_ui.drop_desk = -1;
         }
         desk_click_release(g_ui.drag_moved);
         return;
     }
     if (g_ui.tracking == UI_TRACK_MARQUEE) {
+        ui_outline_clear();
         if (g_ui.handlers.marquee_end) {
             g_ui.handlers.marquee_end(mx, my);
         } else {
@@ -1424,6 +1791,31 @@ handle_mouse_up(int mx, int my)
     }
 }
 
+/* Marquee and the drag ghost use the same screen outline as a title drag. */
+static void
+track_outline(void)
+{
+    int x, y, w, h;
+
+    if (g_ui.back == NULL) {
+        return;
+    }
+    if (g_ui.tracking == UI_TRACK_MARQUEE) {
+        norm_box(g_ui.track_orig_x, g_ui.track_orig_y,
+                 g_ui.mouse_x, g_ui.mouse_y, &x, &y, &w, &h);
+        ui_outline_set(x, y, w, h);
+        return;
+    }
+    if (g_ui.tracking == UI_TRACK_DRAG_ICON && g_ui.drag_moved) {
+        ui_outline_set(g_ui.mouse_x - UI_ICON / 2, g_ui.mouse_y - UI_ICON / 2,
+                       UI_ICON + 1, UI_ICON + 1);
+        return;
+    }
+    if (g_ui.tracking == UI_TRACK_DRAG_ICON) {
+        ui_outline_clear();
+    }
+}
+
 static void
 handle_mouse_move(int mx, int my)
 {
@@ -1444,6 +1836,7 @@ handle_mouse_move(int mx, int my)
         if (g_ui.handlers.drag_update) {
             g_ui.handlers.drag_update(mx, my);
         }
+        track_outline();
         return;
     }
     if (!g_ui.dialog_open && g_ui.tracking == UI_TRACK_BTN) {
@@ -1475,6 +1868,7 @@ handle_mouse_move(int mx, int my)
         if (g_ui.handlers.marquee_update) {
             g_ui.handlers.marquee_update(mx, my);
         }
+        track_outline();
         return;
     }
     if (g_ui.track_win < 0 || g_ui.track_win >= UI_MAX_WINDOWS) {

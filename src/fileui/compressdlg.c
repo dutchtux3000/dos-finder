@@ -283,6 +283,9 @@ cd_dismiss(void)
     int slot;
 
     slot = g_slot;
+    if (ui_close_window(slot)) {
+        return;
+    }
     cd_drop();
     g_slot = -1;
     cd_destroy_slot(slot);

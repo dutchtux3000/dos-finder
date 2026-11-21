@@ -16,8 +16,9 @@ you which folder you are viewing. A single click selects an item so the
 next command knows what to act on.
 
 ## 2. Find your way around a window
-Drag the title bar to move a window. Drag the grow box in the lower-right
-corner to resize it. Scrollbars show more items when they do not all fit.
+Drag the title bar to move a window. A dotted outline shows the new place
+until you release. Drag the grow box in the lower-right corner to resize it
+the same way. Scrollbars show more items when they do not all fit.
 If your mouse has a wheel, turn it over the view you want to scroll.
 
 The small close box at the top left closes that window. **Ctrl+W** does

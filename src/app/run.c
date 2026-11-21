@@ -34,6 +34,7 @@ app_run_program(const char *logical)
     answer = bat ? ui_confirm3(msg, "Edit", "Cancel", "Run")
                  : ui_confirm(msg, "Cancel", "Run");
     if (bat && answer == 1) return editor_open_text(logical);
+    ui_zoom_cancel();
     if (answer != 2) return -1;
     if (fs_zip_is_inside(logical)) {
         ui_error("Extract the program and its files before running it.");

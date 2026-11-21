@@ -446,8 +446,7 @@ help_event(UiWindow *w, GrEvent *ev)
             return 1;
         }
         if (k == GrKey_Escape || k == GrKey_Control_W) {
-            close_help(w);
-            ui_window_destroy((int)(w - ui_get()->windows));
+            ui_close_window((int)(w - ui_get()->windows));
             return 1;
         }
         if (k == GrKey_BackSpace || k == GrKey_Alt_Left

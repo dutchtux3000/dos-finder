@@ -1706,6 +1706,18 @@ set_title(UiWindow *w, const char *logical)
     w->title[n] = '\0';
 }
 
+static const char *
+picture_location(UiWindow *w)
+{
+    Picture *p;
+
+    p = (Picture *)w->model;
+    if (p == NULL || p->path[0] == '\0') {
+        return NULL;
+    }
+    return p->path;
+}
+
 static int
 attach_picture(Picture *p)
 {
@@ -1731,6 +1743,7 @@ attach_picture(Picture *p)
     w->draw_content = picture_draw;
     w->event_content = picture_event;
     w->close_query = picture_close;
+    w->location = picture_location;
     set_title(w, p->path);
     layout_picture_window(w);
     sync_picture_size(w);
@@ -1824,11 +1837,7 @@ close_open_picture(int idx)
     if (!w->in_use || w->kind != UI_WK_PICTURE) {
         return 0;
     }
-    if (w->close_query != NULL && !w->close_query(w)) {
-        return 0;
-    }
-    ui_window_destroy(idx);
-    return 1;
+    return ui_close_window(idx);
 }
 
 /* 1 when a picture slot is free. Cancel leaves every window open.
@@ -1886,19 +1895,23 @@ picture_open_path_impl(const char *logical)
     int idx, err;
 
     if (logical == NULL || logical[0] == '\0') {
+        ui_zoom_cancel();
         return -1;
     }
     if (GrNumColors() < 256) {
+        ui_zoom_cancel();
         ui_error("Pictures need 256 colors or more.");
         return -1;
     }
     idx = find_picture(logical);
     if (idx >= 0) {
+        ui_zoom_cancel();
         ui_window_raise(idx);
         return idx;
     }
     if (ui_count_kind(UI_WK_PICTURE) >= PIC_MAX_OPEN) {
         if (!offer_replace_oldest(logical)) {
+            ui_zoom_cancel();
             return -1;
         }
     }
@@ -1909,12 +1922,14 @@ picture_open_path_impl(const char *logical)
     err = load_picture(logical, &p);
     ui_cursor_end_wait();
     if (err != 0) {
+        ui_zoom_cancel();
         alert_err(err);
         return -1;
     }
     idx = attach_picture(p);
     if (idx < 0) {
         picture_free(p, 1);
+        ui_zoom_cancel();
         return -1;
     }
     return idx;

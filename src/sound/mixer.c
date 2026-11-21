@@ -248,8 +248,7 @@ mixer_event(UiWindow *w, GrEvent *ev)
     if (ev->type == GREV_KEY) {
         key = ev->p1;
         if (key == GrKey_Escape || key == 27) {
-            mixer_close(w);
-            ui_window_destroy((int)(w - ui_get()->windows));
+            ui_close_window((int)(w - ui_get()->windows));
         } else if (key == GrKey_Tab || key == GrKey_BackTab) {
             if (key == GrKey_Tab) {
                 if (g_focus_mute) g_focus = (g_focus + 1) % 4;

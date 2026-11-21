@@ -22,8 +22,8 @@ open windows** controls whether supported folder, editor, and picture windows
 are restored next time. Help and utility windows are not saved as documents.
 
 The Performance group includes **Show contents while dragging** and
-**Show contents while scrolling**. Turning a preview off uses an outline
-or delays content movement until release; it does not prevent scrolling.
+**Show contents while scrolling**. Turning a preview off uses a dotted
+outline or delays content movement until release; it does not prevent scrolling.
 **Continue playing out of focus** keeps [sound files](sound.md) playing
 when another window is front. Audio CDs have their own playback behavior.
 Menu blinking controls the flash when a menu or popup choice is selected.

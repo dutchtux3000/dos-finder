@@ -423,7 +423,6 @@ folder_event(UiWindow *w, GrEvent *ev)
         ui->track_orig_y = (int)ev->p3;
         ui->mouse_x = ui->track_orig_x;
         ui->mouse_y = ui->track_orig_y;
-        ui_mark_dirty();
         return 1;
     }
     return 0;
@@ -2765,13 +2764,23 @@ gallery_open_desk_icon(int idx)
 }
 
 static void
+inval_desk(UiState *ui, int idx)
+{
+    if (idx < 0 || idx >= ui->ndesk) {
+        return;
+    }
+    ui_invalidate_icon_at(ui->desk[idx].x, ui->desk[idx].y);
+}
+
+static void
 gallery_drag_update(int mx, int my)
 {
     UiState *ui;
     UiWindow *w;
-    int dhit, widx, cx, cy, cw, ch;
+    int dhit, widx, cx, cy, cw, ch, prev;
 
     ui = ui_get();
+    prev = ui->drop_desk;
     ui->mouse_x = mx;
     ui->mouse_y = my;
     if (mx - ui->track_wx > 4 || ui->track_wx - mx > 4
@@ -2782,7 +2791,9 @@ gallery_drag_update(int mx, int my)
     g_drop_path[0] = '\0';
     ui->drop_desk = -1;
     if (!ui->drag_moved) {
-        ui_mark_dirty();
+        if (prev != ui->drop_desk) {
+            inval_desk(ui, prev);
+        }
         return;
     }
     dhit = desk_at(mx, my);
@@ -2798,7 +2809,10 @@ gallery_drag_update(int mx, int my)
             ui->drop_desk = dhit;
             strncpy(g_drop_path, app_desktop_item(dhit)->path, UI_PATH_N - 1);
         }
-        ui_mark_dirty();
+        if (ui->drop_desk != prev) {
+            inval_desk(ui, prev);
+            inval_desk(ui, ui->drop_desk);
+        }
         return;
     }
     widx = ui_window_at(mx, my);
@@ -2814,7 +2828,10 @@ gallery_drag_update(int mx, int my)
         && ui_window_at(mx, my) < 0) {
         g_drop_kind = UI_DROP_DESKTOP;
     }
-    ui_mark_dirty();
+    if (ui->drop_desk != prev) {
+        inval_desk(ui, prev);
+        inval_desk(ui, ui->drop_desk);
+    }
 }
 
 static void
@@ -2822,10 +2839,12 @@ gallery_drag_drop(int mx, int my, int ctrl)
 {
     UiState *ui;
     char buf[UI_PATH_N + 24];
+    int highlighted;
 
     (void)ctrl;
     ui = ui_get();
     gallery_drag_update(mx, my);
+    highlighted = ui->drop_desk;
     if (ui->drag_moved && g_drop_kind != UI_DROP_NONE) {
         if (g_drop_path[0] != '\0') {
             sprintf(buf, "drop on %s", g_drop_path);
@@ -2842,7 +2861,7 @@ gallery_drag_drop(int mx, int my, int ctrl)
     ui->drag_from = -2;
     g_drop_kind = UI_DROP_NONE;
     ui->drop_desk = -1;
-    ui_mark_dirty();
+    inval_desk(ui, highlighted);
 }
 
 static void
@@ -2850,7 +2869,6 @@ gallery_marquee_update(int mx, int my)
 {
     (void)mx;
     (void)my;
-    ui_mark_dirty();
 }
 
 static void

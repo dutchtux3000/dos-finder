@@ -97,6 +97,7 @@ app_init(void)
     fileui_picker_media_handler(media_changed);
     handlers.idle_tick = app_players_tick;
     handlers.idle_wake = app_players_wake;
+    handlers.zoom_close = app_arm_zoom_close;
     ui_set_handlers(&handlers);
     g_quit = 0;
     fs_init();

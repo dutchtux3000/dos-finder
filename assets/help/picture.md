@@ -2,7 +2,11 @@
 
 The picture window displays an image without editing the source file.
 Open an image from a [folder](folder.md), the [Open picker](open.md), or a
-zip archive. Pictures require a screen with at least 256 colors; change
+zip archive. The window zooms out from the icon, or from the pointer when
+the Open picker starts it, in 1/5 second. Closing it shrinks the same
+rectangles back to that icon, or to the pointer, in 1/5 second. When the
+folder that held the icon is closed, they shrink to the closest open
+folder window, or to the drive icon on the desktop. Pictures require a screen with at least 256 colors; change
 screen depth in [Settings](settings.md) if the 16-color warning appears.
 
 ## Size and navigation

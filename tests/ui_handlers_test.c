@@ -379,11 +379,20 @@ test_redraw_debug(void)
     g_debug_rect[0].h = 480;
     ui_outline_set(0, 0, 640, 100);
     outline = GrPixelC(GrScreenContext(), 0, 0);
+    /* 1 on, 1 off. Horizontals own the corners. (0 + 0) is even. */
+    assert(outline != bg);
+    assert(GrPixelC(GrScreenContext(), 1, 0) == bg);
+    assert(GrPixelC(GrScreenContext(), 2, 0) == outline);
+    assert(GrPixelC(GrScreenContext(), 0, 1) == bg);
+    assert(GrPixelC(GrScreenContext(), 0, 2) == outline);
     ui_redraw_debug_show();
     ui_redraw_debug_hide();
     assert(g_ol_drawn && GrPixelC(GrScreenContext(), 0, 0) == outline);
+    assert(GrPixelC(GrScreenContext(), 1, 0) == bg);
     ui_outline_clear();
     assert(GrPixelC(GrScreenContext(), 0, 0) == bg);
+    assert(GrPixelC(GrScreenContext(), 2, 0) == bg);
+    assert(GrPixelC(GrScreenContext(), 0, 2) == bg);
 
     /* F12 reaches the debugger even while a dialog owns keyboard input. */
     memset(&ev, 0, sizeof(ev));

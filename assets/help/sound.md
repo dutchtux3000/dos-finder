@@ -1,7 +1,9 @@
 # Sound
 
 Sound plays WAV, MP3, MIDI, and tracker modules (MOD, S3M, and XM).
-Open one from a folder or a zip.
+Open one from a folder or a zip. Closing the window shrinks it back to
+that icon. When the folder is already closed, it shrinks to the closest
+open folder window, or to the drive icon on the desktop.
 The window title is the file name; this is separate from the
 [CD player](cd.md), which controls a disc in a drive.
 

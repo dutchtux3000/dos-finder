@@ -12,6 +12,7 @@
 #define GrScreenY() 480
 #define GrBlack() 0
 #define GrWhite() 15
+int ui_close_window(int idx);
 #include "../src/ui/ui_controls.c"
 #include "../src/sound/mixer.c"
 
@@ -50,6 +51,23 @@ void ui_error(const char *s)
 void ui_invalidate_window(const UiWindow *w) { (void)w; }
 void ui_window_raise(int i) { state.active_win = i; }
 void ui_window_destroy(int i) { state.windows[i].in_use = 0; state.active_win = -1; }
+int ui_close_window(int idx)
+{
+    UiWindow *w;
+
+    if (idx < 0 || idx >= UI_MAX_WINDOWS) {
+        return 0;
+    }
+    w = &state.windows[idx];
+    if (!w->in_use) {
+        return 0;
+    }
+    if (w->close_query != NULL && !w->close_query(w)) {
+        return 0;
+    }
+    ui_window_destroy(idx);
+    return 1;
+}
 int app_window_create(UiWindowKind kind, const char *title, int x, int y, int width, int height)
 {
     UiWindow *w;

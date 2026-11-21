@@ -674,9 +674,7 @@ confirm_quit(void)
 static void
 quit_install(UiWindow *w)
 {
-    if (confirm_quit()) {
-        ui_window_destroy(win_index(w));
-    }
+    ui_close_window(win_index(w));
 }
 
 static void

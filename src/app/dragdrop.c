@@ -11,28 +11,6 @@ static int g_drop_kind;
 static int g_drop_index = -1;
 static char g_drop_path[UI_PATH_N];
 
-/* Last rubber-band rects. They are not window state, so the next
- * paint has to be told to erase them. */
-static int g_drag_box;
-static int g_drag_box_x, g_drag_box_y;
-static int g_marq_on;
-static int g_marq_x, g_marq_y, g_marq_w, g_marq_h;
-
-static void
-drag_box_move(int x, int y)
-{
-    if (g_drag_box && g_drag_box_x == x && g_drag_box_y == y) {
-        return;
-    }
-    if (g_drag_box) {
-        ui_invalidate(g_drag_box_x, g_drag_box_y, 33, 33);
-    }
-    ui_invalidate(x, y, 33, 33);
-    g_drag_box = 1;
-    g_drag_box_x = x;
-    g_drag_box_y = y;
-}
-
 static void
 drag_drop_icon(UiState *ui, int idx)
 {
@@ -82,7 +60,6 @@ app_drag_update(int mx, int my)
             ui->drop_desk = dhit;
             strncpy(g_drop_path, app_desktop_item(dhit)->path, UI_PATH_N - 1);
         }
-        drag_box_move(mx - 16, my - 16);
         if (prev_drop != g_drop_index) {
             drag_drop_icon(ui, prev_drop);
             drag_drop_icon(ui, g_drop_index);
@@ -131,7 +108,6 @@ app_drag_update(int mx, int my)
             g_drop_path[0] = '\0';
         }
     }
-    drag_box_move(mx - 16, my - 16);
     if (prev_drop != g_drop_index) {
         drag_drop_icon(ui, prev_drop);
         drag_drop_icon(ui, g_drop_index);
@@ -148,12 +124,7 @@ app_drag_drop(int mx, int my, int ctrl)
     ui = ui_get();
     app_drag_update(mx, my);
     app_folder_click_release(ui->drag_moved);
-    /* The outline is not window state. Clear it before the next paint. */
     ui->tracking = UI_TRACK_NONE;
-    if (g_drag_box) {
-        ui_invalidate(g_drag_box_x, g_drag_box_y, 33, 33);
-        g_drag_box = 0;
-    }
     di = g_drop_index;
     g_drop_index = -1;
     ui->drop_desk = -1;
@@ -209,7 +180,7 @@ app_drag_drop(int mx, int my, int ctrl)
     if (move && fs_zip_drag_leaves(srcs, n, g_drop_path)) {
         move = 0;
     }
-    /* Drop outline would paint over the progress window once it opens. */
+    /* Progress opens after the ghost is gone. Leave tracking clear. */
     ui->tracking = UI_TRACK_NONE;
     ui->drag_from = -2;
     h = app_operation_hooks();
@@ -223,48 +194,14 @@ app_drag_drop(int mx, int my, int ctrl)
     app_refresh_folders();
 }
 
-static void
-marq_norm(int x0, int y0, int x1, int y1, int *x, int *y, int *w, int *h)
-{
-    int t;
-    if (x0 > x1) {
-        t = x0;
-        x0 = x1;
-        x1 = t;
-    }
-    if (y0 > y1) {
-        t = y0;
-        y0 = y1;
-        y1 = t;
-    }
-    *x = x0;
-    *y = y0;
-    *w = x1 - x0 + 1;
-    *h = y1 - y0 + 1;
-}
-
 void
 app_marquee_update(int mx, int my)
 {
     UiState *ui;
-    int x, y, w, h;
+
     ui = ui_get();
     ui->mouse_x = mx;
     ui->mouse_y = my;
-    marq_norm(ui->track_orig_x, ui->track_orig_y, mx, my, &x, &y, &w, &h);
-    if (g_marq_on && x == g_marq_x && y == g_marq_y
-        && w == g_marq_w && h == g_marq_h) {
-        return;
-    }
-    if (g_marq_on) {
-        ui_invalidate(g_marq_x, g_marq_y, g_marq_w, g_marq_h);
-    }
-    ui_invalidate(x, y, w, h);
-    g_marq_on = 1;
-    g_marq_x = x;
-    g_marq_y = y;
-    g_marq_w = w;
-    g_marq_h = h;
 }
 
 /* Icons the desktop box touches. The rectangle matches a click:
@@ -327,10 +264,6 @@ app_marquee_end(int mx, int my)
     unsigned char was[FS_MAX_ENTRIES];
     ui = ui_get();
     ui->tracking = UI_TRACK_NONE;
-    if (g_marq_on) {
-        ui_invalidate(g_marq_x, g_marq_y, g_marq_w, g_marq_h);
-        g_marq_on = 0;
-    }
     if (ui->track_win < 0) {
         desk_marquee_select(ui, mx, my);
         return;

@@ -2,7 +2,12 @@
 
 The editor opens and changes text files. A file's name appears in its
 window title. Choose **File > New text file** from Finder, or **File > New**
-while the editor is front, to start an untitled document.
+while the editor is front, to start an untitled document. Opening a file
+from its icon zooms the window out from that icon in 1/5 second, and
+closing it shrinks the rectangles back to that icon. When the folder
+that held the icon is closed, they shrink to the closest open folder
+window, or to the drive icon on the desktop. A new untitled
+document zooms out from the pointer and shrinks back there when closed.
 
 The editor draws with the light PC8x14 face. Each character is an
 8 by 14 cell, the same size as the regular face on menus and dialogs.

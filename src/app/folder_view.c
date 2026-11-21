@@ -8,6 +8,7 @@
 #include "ui/finderui.h"
 #include "fs/fs.h"
 #include "app/app.h"
+#include "app/desktop_model.h"
 #include "editor/editor.h"
 #include "platform/plat.h"
 #include "cd/cdplay.h"
@@ -1067,6 +1068,7 @@ app_open_folder(const char *logical, int x, int y)
             && ui->windows[i].model) {
             m = (FolderView *)ui->windows[i].model;
             if (plat_pathcasecmp(m->path, logical) == 0) {
+                ui_zoom_cancel();
                 ui_window_raise(i);
                 app_folder_help_tag(&ui->windows[i]);
                 /* A later open of a floppy or CD-ROM reads the disc again. */
@@ -1083,12 +1085,14 @@ app_open_folder(const char *logical, int x, int y)
         }
     }
     if (app_zip_prepare(logical) != 0) {
+        ui_zoom_cancel();
         return -1;
     }
     ui_cursor_begin_wait();
     m = folder_state_acquire(logical);
     if (m == NULL) {
         ui_cursor_end_wait();
+        ui_zoom_cancel();
         ui_error("Too many windows to open.");
         return -1;
     }
@@ -1097,6 +1101,7 @@ app_open_folder(const char *logical, int x, int y)
         zerr = m->data->load_err;
         folder_state_release(m);
         ui_cursor_end_wait();
+        ui_zoom_cancel();
         ui_error(fs_err_text(zerr));
         return -1;
     }
@@ -1107,6 +1112,7 @@ app_open_folder(const char *logical, int x, int y)
     if (idx < 0) {
         folder_state_release(m);
         ui_cursor_end_wait();
+        ui_zoom_cancel();
         return -1;
     }
     w = &ui->windows[idx];
@@ -1381,6 +1387,206 @@ app_refresh_front(void)
 }
 
 void
+app_zoom_from_entry(FolderView *m, int idx)
+{
+    UiState *ui;
+    UiWindow *w;
+    int i, cx, cy, cw, ch, ix, iy;
+
+    if (m == NULL || idx < 0 || idx >= m->n) {
+        return;
+    }
+    ui = ui_get();
+    w = NULL;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].model == (void *)m) {
+            w = &ui->windows[i];
+            break;
+        }
+    }
+    if (w == NULL) {
+        return;
+    }
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    if (m->view == 0) {
+        folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
+        ix = cx + m->ents[idx].x - w->scroll_x;
+        iy = cy + m->ents[idx].y - w->scroll_y;
+        ui_zoom_from(ix, iy, UI_ICON, UI_ICON);
+        return;
+    }
+    iy = cy + UI_LIST_HEADER_H + idx * UI_LIST_ROW_H - w->scroll_y;
+    ui_zoom_from(cx + 2, iy, UI_LIST_ICON, UI_LIST_ICON);
+}
+
+/* "C:/" and "C:" name the same volume. A longer path keeps its slash. */
+static int
+same_path(const char *a, const char *b)
+{
+    char aa[FS_PATH_N], bb[FS_PATH_N];
+    int na, nb;
+
+    if (a == NULL || b == NULL || a[0] == '\0' || b[0] == '\0') {
+        return 0;
+    }
+    na = (int)strlen(a);
+    nb = (int)strlen(b);
+    if (na >= FS_PATH_N || nb >= FS_PATH_N) {
+        return 0;
+    }
+    memcpy(aa, a, (size_t)na + 1);
+    memcpy(bb, b, (size_t)nb + 1);
+    while (na > 2 && (aa[na - 1] == '/' || aa[na - 1] == '\\')) {
+        aa[--na] = '\0';
+    }
+    while (nb > 2 && (bb[nb - 1] == '/' || bb[nb - 1] == '\\')) {
+        bb[--nb] = '\0';
+    }
+    return plat_pathcasecmp(aa, bb) == 0;
+}
+
+static int
+arm_desktop_path(const char *path)
+{
+    UiState *ui;
+    AppDesktopItem *item;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < ui->ndesk; i++) {
+        item = app_desktop_item(i);
+        if (item != NULL && same_path(item->path, path)) {
+            ui_zoom_from(ui->desk[i].x, ui->desk[i].y, UI_ICON, UI_ICON);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Squared distance between window centers. */
+static long
+window_dist2(const UiWindow *a, const UiWindow *b)
+{
+    long dx, dy;
+
+    dx = (long)(a->x + a->w / 2) - (long)(b->x + b->w / 2);
+    dy = (long)(a->y + a->h / 2) - (long)(b->y + b->h / 2);
+    return dx * dx + dy * dy;
+}
+
+/* The folder window nearest this one. The icon's own window is already gone. */
+static int
+arm_closest_folder(UiWindow *w)
+{
+    UiState *ui;
+    int i, found;
+    long best, dist;
+
+    ui = ui_get();
+    found = -1;
+    best = 0;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use || &ui->windows[i] == w
+            || ui->windows[i].kind != UI_WK_FOLDER) {
+            continue;
+        }
+        dist = window_dist2(w, &ui->windows[i]);
+        if (found < 0 || dist < best
+            || (dist == best && ui->windows[i].z > ui->windows[found].z)) {
+            best = dist;
+            found = i;
+        }
+    }
+    if (found < 0) {
+        return 0;
+    }
+    ui_zoom_from(ui->windows[found].x, ui->windows[found].y,
+                 ui->windows[found].w, ui->windows[found].h);
+    return 1;
+}
+
+static int
+arm_drive_icon(const char *path)
+{
+    char vol[4];
+    int letter;
+
+    letter = fs_volume_of(path);
+    if (letter == 0) {
+        return 0;
+    }
+    vol[0] = (char)letter;
+    vol[1] = ':';
+    vol[2] = '/';
+    vol[3] = '\0';
+    return arm_desktop_path(vol);
+}
+
+void
+app_arm_zoom_close(UiWindow *w)
+{
+    const char *path;
+    UiState *ui;
+    FolderView *m;
+    char child[FS_PATH_N];
+    int i, idx, found_win, found_idx, found_z;
+
+    if (w == NULL || w->location == NULL) {
+        return;
+    }
+    path = w->location(w);
+    if (path == NULL || path[0] == '\0') {
+        return;
+    }
+    ui = ui_get();
+    found_win = -1;
+    found_idx = -1;
+    found_z = -1;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use || &ui->windows[i] == w
+            || ui->windows[i].kind != UI_WK_FOLDER
+            || ui->windows[i].model == NULL) {
+            continue;
+        }
+        m = (FolderView *)ui->windows[i].model;
+        if (m->path == NULL) {
+            continue;
+        }
+        for (idx = 0; idx < m->n; idx++) {
+            if (m->ents == NULL || m->ents[idx].file == NULL) {
+                continue;
+            }
+            if (fs_join(child, (int)sizeof(child), m->path,
+                        m->ents[idx].file->label) != 0) {
+                continue;
+            }
+            if (!same_path(child, path)) {
+                continue;
+            }
+            if (ui->windows[i].z >= found_z) {
+                found_z = ui->windows[i].z;
+                found_win = i;
+                found_idx = idx;
+            }
+        }
+    }
+    if (found_win >= 0) {
+        app_zoom_from_entry((FolderView *)ui->windows[found_win].model,
+                            found_idx);
+        return;
+    }
+    if (arm_desktop_path(path)) {
+        return;
+    }
+    /* The window that held this icon is gone. Aim at a window that is
+     * still open, or at this volume's drive icon. */
+    if (arm_closest_folder(w)) {
+        return;
+    }
+    arm_drive_icon(path);
+}
+
+void
 app_open_entry(FolderView *m, int idx)
 {
     char path[FS_PATH_N];
@@ -1389,7 +1595,9 @@ app_open_entry(FolderView *m, int idx)
         return;
     }
     e = &m->ents[idx];
+    app_zoom_from_entry(m, idx);
     if (fs_join(path, (int)sizeof(path), m->path, e->file->label) != 0) {
+        ui_zoom_cancel();
         return;
     }
     if ((e->file->attr & FS_ATTR_DIR) || fs_zip_is_file(path)) {
@@ -1407,6 +1615,7 @@ app_open_entry(FolderView *m, int idx)
         if (sscanf(e->file->label, "Track %d", &number) == 1 && number > 0) {
             cdplay_open_track(fs_volume_of(m->path), number);
         } else {
+            ui_zoom_cancel();
             plat_beep();
         }
         return;

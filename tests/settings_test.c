@@ -9,6 +9,7 @@
 #include <time.h>
 
 /* Exercise page geometry and focus order without starting graphics. */
+int ui_close_window(int idx);
 #include "../src/app/settings.c"
 #include "platform/plat_clip.h"
 #include "app/saver.h"
@@ -77,6 +78,29 @@ void ui_invalidate_window(const UiWindow *w)
 void ui_cursor_update(int x, int y) { (void)x; (void)y; }
 
 UiState *ui_get(void) { return &test_ui; }
+int ui_close_window(int idx)
+{
+    UiWindow *w;
+
+    if (idx < 0 || idx >= UI_MAX_WINDOWS) {
+        return 0;
+    }
+    w = &test_ui.windows[idx];
+    if (!w->in_use) {
+        return 0;
+    }
+    /* Fabricated windows leave close_query unset. The real one
+     * stores settings_close there, and that cleanup must still run. */
+    if (w->close_query != NULL) {
+        if (!w->close_query(w)) {
+            return 0;
+        }
+    } else if (!settings_close(w)) {
+        return 0;
+    }
+    ui_window_destroy(idx);
+    return 1;
+}
 long GrMsecTime(void) { return test_now; }
 void ui_mark_dirty(void) { invalidations++; full_invalidations++; }
 void ui_invalidate(int x, int y, int w, int h)

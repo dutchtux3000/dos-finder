@@ -72,6 +72,9 @@ reset(void)
     ui_mark_dirty();
     ui->active_win = -1;
     w = &ui->windows[0];
+    w->in_use = 1;
+    w->has_close = 1;
+    w->close_query = install_close;
     w->kind = UI_WK_DIALOG;
     w->x = (640 - INST_W) / 2;
     w->y = (480 - INST_H) / 2;

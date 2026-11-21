@@ -11,9 +11,14 @@ the desktop to make desktop selection the target of the File and Edit menus.
 
 ## Opening and selecting items
 - Click an icon once to select it; double-click to open it.
+  The new window zooms out from the icon in 1/5 second.
+  Closing it shrinks the same rectangles back to the icon in 1/5 second.
+  When that folder is already closed, they shrink to the closest open
+  folder window, or to the drive icon on the desktop.
   Opening an item brings its window to the front and gives it keyboard focus.
+  A window that is already open comes forward without the zoom.
 - Shift-click extends a selection. Ctrl-click adds or removes an item.
-- Drag across empty space to draw a selection rectangle.
+- Drag across empty space to draw a dotted selection rectangle.
 - Use **Ctrl+A** to select all items in the focused desktop or folder.
 
 Open folders in [folder windows](folder.md). Text opens in the
@@ -82,7 +87,8 @@ Press **F1** in the Trash window for [Trash](trash.md).
 See [Folders](folder.md).
 
 ## Windows and tools
-Drag a title bar to move a window. Its grow box changes the size, and its
+Drag a title bar to move a window. A dotted outline shows where it will
+land until you release. The grow box changes the size the same way, and the
 zoom box maximizes or restores it. The **Window** menu raises an open
 window by its title. **Alt+Tab** or **Ctrl+Tab** cycles through open windows;
 add **Shift** to cycle backward. From the desktop, either shortcut focuses
