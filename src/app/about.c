@@ -8,9 +8,10 @@
 #include "platform/plat.h"
 #include "app/types.h"
 #include "app/app.h"
+#include "editor/pc8x14t.h"
 #include "license_text.h"
 
-/* PC8x14, the same face as the editor text area. */
+/* Light PC8x14, the same face as the editor text area. */
 #define LIC_CHW  8
 #define LIC_CHH  14
 #define LIC_PAD  4
@@ -431,7 +432,7 @@ draw_license(UiWindow *w)
             }
             line[n] = '\0';
             if (n > 0 && y + LIC_CHH > cy && y < cy + ch) {
-                ui_text_font(&GrFont_PC8x14, x, y, line,
+                ui_text_font(&GrFont_PC8x14t, x, y, line,
                              GrBlack(), GrWhite());
             }
             x += n * LIC_CHW;

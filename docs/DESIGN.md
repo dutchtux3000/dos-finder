@@ -99,7 +99,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 11. **Editor is in-process.** Not a second EXE. When a document window is frontmost the menu bar swaps to File + Edit (as in `Text Editor Or Viewer.png`); when a folder or the desktop is frontmost it is File, Edit, View, Window, and Special. A document in front ends with Window, which lists the open windows. Rationale: launching a second DPMI image from DJGPP is possible (`spawn`) but blows the v1 memory budget and splits the UI toolkit.
 
-12. **Editor wrap.** Default **off** (TeachText/SimpleText): horizontal scrollbar is real. Default document window is **440×280** outer (`content width = 440 − 2×UI_FRAME − UI_SCROLL_W = 422` px → **52** columns of `PC8x14` at 8 px). `assets/WELCOME.TXT` is the tracked project copy, hard-wrapped to **≤52 columns** with CRLF. The build copies it to `dosroot/C/WELCOME.TXT` and `dosroot/C/DESKTOP/WELCOME.TXT`, so wrap-off shows idle h-track (no thumb) like `Text Editor Or Viewer.png`. Do **not** ship the Infinite Macintosh welcome paragraph visible in that PNG (copyright). Both scrollbars are always drawn as chrome (inactive track = white, no thumb). View → Wrap is a follow-up, not v1. Rationale: TeachText semantics; the screenshot’s “wrapped” look is hard line breaks, not a wrap flag. 440 px outer matches that screenshot better than a 70-col / ~578 px window.
+12. **Editor wrap.** Default **off** (TeachText/SimpleText): horizontal scrollbar is real. Default document window is **440×280** outer (`content width = 440 − 2×UI_FRAME − UI_SCROLL_W = 422` px → **52** columns of light `PC8x14` at 8 px). `assets/WELCOME.TXT` is the tracked project copy, hard-wrapped to **≤52 columns** with CRLF. The build copies it to `dosroot/C/WELCOME.TXT` and `dosroot/C/DESKTOP/WELCOME.TXT`, so wrap-off shows idle h-track (no thumb) like `Text Editor Or Viewer.png`. Do **not** ship the Infinite Macintosh welcome paragraph visible in that PNG (copyright). Both scrollbars are always drawn as chrome (inactive track = white, no thumb). View → Wrap is a follow-up, not v1. Rationale: TeachText semantics; the screenshot’s “wrapped” look is hard line breaks, not a wrap flag. 440 px outer matches that screenshot better than a 70-col / ~578 px window.
 
 13. **JPEG/PNG/zlib off.** `HAVE_LIBJPEG=n`, `HAVE_LIBPNG=n`, `NEED_ZLIB=n` in the MGRX `makedefs.grx` we generate. Icons are 16-color PNGs under `gfx/icons/`, baked to C by `scripts/png2icon.py`. The program does not decode PNG. Rationale: user request; also drops host/DOS third-party libs.
 
@@ -712,7 +712,7 @@ MGRX `GrBitmap` patterns are **always 8 pixels wide**. Heights are ours.
 
 ### Font strategy
 
-v1: **MGRX built-in** `GrFont_PC8x14` for menus, titles, and dialogs. `GrFont_PC8x8` is allowed in tight dialogs if 14px does not fit. Icon captions, list-view rows, and the folder info strip use `GrFont_PC6x8`. List headers stay `PC8x8`. Set `GrSetDefaultFont(&GrFont_PC8x14)` at startup.
+v1: **MGRX built-in** `GrFont_PC8x14` for menus, titles, and dialogs. Document text and the License and Attribution window use the light face `GrFont_PC8x14t` (`pc8x14t.fnt`), still an 8 by 14 cell. `GrFont_PC8x8` is allowed in tight dialogs if 14px does not fit. Icon captions, list-view rows, and the folder info strip use `GrFont_PC6x8`. List headers stay `PC8x8`. Set `GrSetDefaultFont(&GrFont_PC8x14)` at startup.
 
 A Chicago-like proportional bitmap converted to MGRX `.fnt` (`GrLoadFont`, `GrDumpGrxFont` / FEdit / [GrxFntConv](https://github.com/SuperIlu/GrxFntConv)) is a **follow-up**, not a Step 2 blocker (Key Decision 28). **Do not** copy Apple’s Chicago from a ROM dump or from copyrighted font files.
 
@@ -1379,7 +1379,7 @@ Always one OK button (Alert). Do not dump raw `strerror` as the only copy; it ca
 
 ## Editor (Step 4)
 
-In-process. One `EditorDoc` per document window. Default window **440×280** outer. Content width is `440 − 2×UI_FRAME − UI_SCROLL_W = 422` px = **52** columns of `PC8x14`. `WELCOME.TXT` is hard-wrapped to ≤52 columns so the h-scrollbar stays idle (white track, no thumb).
+In-process. One `EditorDoc` per document window. Default window **440×280** outer. Content width is `440 − 2×UI_FRAME − UI_SCROLL_W = 422` px = **52** columns of light `PC8x14`. `WELCOME.TXT` is hard-wrapped to ≤52 columns so the h-scrollbar stays idle (white track, no thumb).
 
 `src/editor/buffer.h` defines the independent `EditorBuffer`: owned text and
 visual-row index arrays, byte length/capacity and limits, caret/selection,
@@ -1610,7 +1610,7 @@ swatch. An open pulldown keeps the keys.
 
 ### Caret, selection, clipboard
 
-- Font `GrFont_PC8x14` (monospace). Column = `x / char_w`. Line height = `GrFontCharHeight`. No tabs-as-tabs in v1: Tab inserts/displays as 4 spaces.
+- Font `GrFont_PC8x14t` (light PC8x14, monospace, 8 by 14). Column = `x / char_w`. Line height = `GrFontCharHeight`. No tabs-as-tabs in v1: Tab inserts/displays as 4 spaces.
 - **Hit-testing:** chrome (close, title, scroll, grow) is handled by the window manager **before** content. A click in the document **content rect** goes to the editor, never starts a window drag.
 - **Mouse:** click in content places the caret at the nearest character cell (`col = (x + scroll_x) / char_w`, `line` similarly; clamp to line length). Drag (`UI_TRACK_CARET`) extends `sel_a`/`sel_b`. Shift-click extends from the existing caret. Double-click selects the word (bytes `A–Za–z0–9_` run).
 - **I-beam:** over the document **content rect** (and while `UI_TRACK_CARET`). Arrow on chrome, menus, desktop, and dialogs. Progress cursor (`gfx/cursors/progress.png`) while Progress is open, including copy, move, delete, extract, compress, and a picture load once that window is open. Overwrite Confirm uses the arrow. The hourglass is for other blocking work, and for a picture load until the progress window opens.

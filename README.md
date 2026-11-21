@@ -117,7 +117,7 @@ make uitest-dos                # bin/UITEST.EXE
 make test-gallery              # geometry and interactions, no graphics
 ```
 
-The gallery **Windows** menu opens **Controls**, **Widgets**, **Cursors**, and **Fonts**. The font viewer scrolls samples, sizes, and hexadecimal glyph maps. Empty character slots are not in that font. No separate font files are required on Linux or DOS.
+The gallery **Windows** menu opens **Controls**, **Widgets**, **Cursors**, and **Fonts**. The font viewer scrolls every `pc` and `px` face, including a light, bold, or italic style when that face has one, with samples, sizes, and hexadecimal glyph maps. Empty character slots are not in that font. No separate font files are required on Linux or DOS.
 
 Headless checks are `make test-*`. Each target compiles one program and runs every case. There is no name filter.
 

@@ -17,6 +17,7 @@
 
 #include <mgrx.h>
 #include <mgrxkeys.h>
+#include "gallery_fonts.h"
 
 #include "app/types.h"
 #include "app/app.h"
@@ -226,8 +227,10 @@ static const char *g_guide_lines[] = {
     "normal/inverted glyphs and fills.",
     "Cursors: select a pointer, then",
     "move over the preview area.",
-    "Fonts: used and candidate fonts",
-    "with all 256 character slots.",
+    "Fonts: every pc and px face.",
+    "Light, bold, and italic appear",
+    "when that face has the style.",
+    "Scroll for samples and glyphs.",
     "",
     "Folder cap and Window cap open",
     "windows until the error.",
@@ -1749,90 +1752,233 @@ automatic:
     }
 }
 
-/* All built-in MGRX fonts are available on Linux and DOS without font
- * files. Each section includes the complete byte-oriented glyph map. */
-static GrFont *g_fonts[] = {
-    &GrFont_PC6x8, &GrFont_PC8x8, &GrFont_PC8x14, &GrFont_PC8x16,
-    &GrFont_PX8x18, &GrFont_PX11x22, &GrFont_PX14x28
+/* Every pc and px face. libmgrx already links seven of them. The other
+ * files are embedded by scripts/gallery_fonts.py. Bold and italic are
+ * synthesized when MGRX can widen the cell. A 6 px cell cannot be
+ * bolded ((width + 3) / 10 is 0). Light is the shipped thin file.
+ * Each section includes the whole glyph map, including codes past 255. */
+static const char g_font_sample[] =
+    "The quick brown fox jumps over the lazy dog.";
+static const char g_font_digits[] =
+    "0123456789 !?.,:; +-*/= ()[]{}";
+
+static const struct {
+    GrFont *base;
+    const char *name;
+    int cvt;
+} g_font_spec[] = {
+    { &GrFont_PC6x8, "PC6x8 regular - icon captions and compact lists",
+      GR_FONTCVT_NONE },
+    { &GrFont_PC6x8, "PC6x8 italic - synthesized", GR_FONTCVT_ITALICIZE },
+    { &g_embed_pc6x14.font, "PC6x14 regular", GR_FONTCVT_NONE },
+    { &g_embed_pc6x14.font, "PC6x14 italic - synthesized",
+      GR_FONTCVT_ITALICIZE },
+    { &GrFont_PC8x8, "PC8x8 regular - small labels and status text",
+      GR_FONTCVT_NONE },
+    { &g_embed_pc8x8t.font, "PC8x8 light - pc8x8t", GR_FONTCVT_NONE },
+    { &GrFont_PC8x8, "PC8x8 bold - synthesized", GR_FONTCVT_BOLDIFY },
+    { &GrFont_PC8x8, "PC8x8 italic - synthesized", GR_FONTCVT_ITALICIZE },
+    { &GrFont_PC8x14, "PC8x14 regular - menus, titles, and dialogs",
+      GR_FONTCVT_NONE },
+    { &g_embed_pc8x14t.font, "PC8x14 light - editor and license text",
+      GR_FONTCVT_NONE },
+    { &GrFont_PC8x14, "PC8x14 bold - synthesized", GR_FONTCVT_BOLDIFY },
+    { &GrFont_PC8x14, "PC8x14 italic - synthesized", GR_FONTCVT_ITALICIZE },
+    { &GrFont_PC8x16, "PC8x16 regular", GR_FONTCVT_NONE },
+    { &GrFont_PC8x16, "PC8x16 bold - synthesized", GR_FONTCVT_BOLDIFY },
+    { &GrFont_PC8x16, "PC8x16 italic - synthesized", GR_FONTCVT_ITALICIZE },
+    { &g_embed_pc850_14.font, "PC850-14 regular - code page 850",
+      GR_FONTCVT_NONE },
+    { &g_embed_pc850_14.font, "PC850-14 bold - synthesized",
+      GR_FONTCVT_BOLDIFY },
+    { &g_embed_pc850_14.font, "PC850-14 italic - synthesized",
+      GR_FONTCVT_ITALICIZE },
+    { &g_embed_pc850_16.font, "PC850-16 regular - code page 850",
+      GR_FONTCVT_NONE },
+    { &g_embed_pc850_16.font, "PC850-16 bold - synthesized",
+      GR_FONTCVT_BOLDIFY },
+    { &g_embed_pc850_16.font, "PC850-16 italic - synthesized",
+      GR_FONTCVT_ITALICIZE },
+    { &g_embed_pc850_19.font, "PC850-19 regular - code page 850",
+      GR_FONTCVT_NONE },
+    { &g_embed_pc850_19.font, "PC850-19 bold - synthesized",
+      GR_FONTCVT_BOLDIFY },
+    { &g_embed_pc850_19.font, "PC850-19 italic - synthesized",
+      GR_FONTCVT_ITALICIZE },
+    { &GrFont_PX8x18, "PX8x18 regular - CP437 plus Latin-1",
+      GR_FONTCVT_NONE },
+    { &GrFont_PX8x18, "PX8x18 bold - synthesized", GR_FONTCVT_BOLDIFY },
+    { &GrFont_PX8x18, "PX8x18 italic - synthesized", GR_FONTCVT_ITALICIZE },
+    { &GrFont_PX11x22, "PX11x22 regular - CP437 plus Latin-1",
+      GR_FONTCVT_NONE },
+    { &GrFont_PX11x22, "PX11x22 bold - synthesized", GR_FONTCVT_BOLDIFY },
+    { &GrFont_PX11x22, "PX11x22 italic - synthesized",
+      GR_FONTCVT_ITALICIZE },
+    { &GrFont_PX14x28, "PX14x28 regular - CP437 plus Latin-1",
+      GR_FONTCVT_NONE },
+    { &GrFont_PX14x28, "PX14x28 bold - synthesized", GR_FONTCVT_BOLDIFY },
+    { &GrFont_PX14x28, "PX14x28 italic - synthesized",
+      GR_FONTCVT_ITALICIZE },
+    { &g_embed_px16x36.font, "PX16x36 regular - CP437 plus Latin-1",
+      GR_FONTCVT_NONE },
+    { &g_embed_px16x36b.font, "PX16x36 bold - px16x36b", GR_FONTCVT_NONE },
+    { &g_embed_px16x36.font, "PX16x36 italic - synthesized",
+      GR_FONTCVT_ITALICIZE }
 };
-static const char *g_font_names[] = {
-    "PC6x8 - icon captions and compact lists",
-    "PC8x8 - small labels and status text",
-    "PC8x14 - UI and editor text",
-    "PC8x16 - candidate", "PX8x18 - candidate",
-    "PX11x22 - candidate", "PX14x28 - candidate"
-};
-#define G_FONT_N ((int)(sizeof(g_fonts) / sizeof(g_fonts[0])))
+#define G_FONT_N ((int)(sizeof(g_font_spec) / sizeof(g_font_spec[0])))
+
+static GrFont *g_fonts[sizeof(g_font_spec) / sizeof(g_font_spec[0])];
+static int g_fonts_ready;
 
 static int
-font_section_height(GrFont *font)
+font_rows(const GrFont *font)
 {
-    return 70 + 18 * ((int)font->h.height + 4);
+    int n;
+
+    n = (int)font->h.numchars;
+    if (n < 1) {
+        n = 1;
+    }
+    return (n + 15) / 16;
+}
+
+static int
+font_line(const GrFont *font)
+{
+    return (int)font->h.height + 4;
+}
+
+static int
+font_cell(const GrFont *font)
+{
+    int cell;
+
+    cell = (int)font->maxwidth;
+    if (cell < (int)font->h.width) {
+        cell = (int)font->h.width;
+    }
+    return cell;
+}
+
+static int
+font_section_height(const GrFont *font)
+{
+    return 36 + (2 + font_rows(font)) * font_line(font) + 16;
+}
+
+static int
+font_section_width(const GrFont *font)
+{
+    int cell, grid, sample;
+
+    cell = font_cell(font);
+    grid = 52 + 16 * (cell + 6);
+    sample = 12 + cell * (int)strlen(g_font_sample);
+    return (grid > sample ? grid : sample) + 16;
+}
+
+static void
+fonts_prepare(void)
+{
+    int i;
+    GrFont *made;
+
+    if (g_fonts_ready) {
+        return;
+    }
+    for (i = 0; i < G_FONT_N; i++) {
+        if (g_font_spec[i].cvt == GR_FONTCVT_NONE) {
+            g_fonts[i] = g_font_spec[i].base;
+            continue;
+        }
+        made = GrBuildConvertedFont(g_font_spec[i].base, g_font_spec[i].cvt,
+                                    0, 0, 0, 0);
+        if (made == NULL) {
+            made = g_font_spec[i].base;
+        }
+        g_fonts[i] = made;
+    }
+    g_fonts_ready = 1;
 }
 
 static void
 draw_fonts(UiWindow *w)
 {
-    int cx, cy, cw, ch, x, y, i, row, col, fh, fw;
-    char label[80], code[4];
-    unsigned char glyph;
+    int cx, cy, cw, ch, x, y, i, row, col, fh, fw, rows, span;
+    char label[80], code[16];
+    unsigned short glyph;
+    unsigned int gcode;
     GrFont *font;
     GrTextOption opt;
 
+    fonts_prepare();
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     x = cx + 12 - w->scroll_x;
     y = cy + 12 - w->scroll_y;
     memset(&opt, 0, sizeof(opt));
     opt.txo_fgcolor = GrBlack();
     opt.txo_bgcolor = GrWhite();
-    opt.txo_chrtype = GR_BYTE_TEXT;
+    opt.txo_chrtype = GR_WORD_TEXT;
     opt.txo_direct = GR_TEXT_RIGHT;
     opt.txo_xalign = GR_ALIGN_LEFT;
     opt.txo_yalign = GR_ALIGN_TOP;
     for (i = 0; i < G_FONT_N; i++) {
         font = g_fonts[i];
-        fh = (int)font->h.height + 4;
-        fw = (int)font->h.width + 6;
+        fh = font_line(font);
+        fw = font_cell(font) + 6;
+        rows = font_rows(font);
+        span = font_section_width(font);
         if (y + font_section_height(font) >= cy && y < cy + ch) {
-            ui_text(x, y, g_font_names[i], GrBlack(), GrWhite());
-            sprintf(label, "%u x %u pixels; %u glyphs; hexadecimal rows",
-                    font->h.width, font->h.height, font->h.numchars);
+            ui_text(x, y, g_font_spec[i].name, GrBlack(), GrWhite());
+            sprintf(label, "%u x %u pixels; %u glyphs; widest %u",
+                    font->h.width, font->h.height, font->h.numchars,
+                    font->maxwidth);
             ui_text_font(&GrFont_PC8x8, x, y + 20, label, GrBlack(), GrWhite());
-            ui_text_font(font, x, y + 36, "The quick brown fox jumps over the lazy dog.",
+            ui_text_font(font, x, y + 36, g_font_sample, GrBlack(), GrWhite());
+            ui_text_font(font, x, y + 36 + fh, g_font_digits,
                          GrBlack(), GrWhite());
-            ui_text_font(font, x, y + 36 + fh,
-                         "0123456789 !?.,:; +-*/= ()[]{}", GrBlack(), GrWhite());
             opt.txo_font = font;
-            for (row = 0; row < 16; row++) {
-                sprintf(code, "%02X", row * 16);
-                ui_text_font(&GrFont_PC8x8, x, y + 66 + (row + 2) * fh,
+            for (row = 0; row < rows; row++) {
+                sprintf(code, "%03X", row * 16);
+                ui_text_font(&GrFont_PC8x8, x, y + 36 + (row + 2) * fh,
                              code, GrBlack(), GrWhite());
                 for (col = 0; col < 16; col++) {
-                    glyph = (unsigned char)(row * 16 + col);
-                    if (GrFontCharPresent(font, glyph)) {
-                        GrDrawString(&glyph, 1, x + 32 + col * fw,
-                                     y + 66 + (row + 2) * fh, &opt);
+                    gcode = (unsigned int)(row * 16 + col);
+                    if (gcode >= font->h.minchar + font->h.numchars) {
+                        break;
+                    }
+                    if (GrFontCharPresent(font, gcode)) {
+                        glyph = (unsigned short)gcode;
+                        GrDrawString(&glyph, 1, x + 40 + col * fw,
+                                     y + 36 + (row + 2) * fh, &opt);
                     }
                 }
             }
         }
         y += font_section_height(font);
-        GrHLine(x, x + 599, y - 8, GrBlack());
+        GrHLine(x, x + span - 12, y - 8, GrBlack());
     }
+    (void)cw;
 }
 
 static void
 open_fonts(void)
 {
-    int i, height;
+    int i, height, width, span;
 
+    fonts_prepare();
     height = 24;
+    width = 320;
     for (i = 0; i < G_FONT_N; i++) {
         height += font_section_height(g_fonts[i]);
+        span = font_section_width(g_fonts[i]);
+        if (span > width) {
+            width = span;
+        }
     }
     open_window(UI_WK_FOLDER, "Fonts", 24, UI_MENUBAR_H + 12, 600, 410,
-                draw_fonts, NULL, 660, height,
-                "3 used fonts + 4 candidates; scroll for samples and glyphs");
+                draw_fonts, NULL, width, height,
+                "pc and px faces; light, bold, and italic when the face has one");
 }
 
 static int

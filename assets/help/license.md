@@ -3,6 +3,8 @@
 The License and Attribution window displays the software license text
 compiled into Finder. Open it with the button in [About DOS Finder](about.md).
 It is a read-only text window, not an editor document.
+The text uses the light PC8x14 face, the same face as the editor.
+Each character is an 8 by 14 cell.
 
 ## Reading the text
 Use the vertical scrollbar or wheel to move through the license. The

@@ -4,6 +4,9 @@ The editor opens and changes text files. A file's name appears in its
 window title. Choose **File > New text file** from Finder, or **File > New**
 while the editor is front, to start an untitled document.
 
+The editor draws with the light PC8x14 face. Each character is an
+8 by 14 cell, the same size as the regular face on menus and dialogs.
+
 ## Opening text
 Files may use CRLF, LF, or CR line endings. The editor uses LF internally
 and always writes CRLF when saving. A NUL byte in the first 512 bytes is

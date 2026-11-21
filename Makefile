@@ -57,6 +57,22 @@ ICON_PNGS := \
 ICON_16_PNGS := $(wildcard $(ROOT)/gfx/icons/*_16.png)
 GLYPHS_H := $(ROOT)/build/gen/glyphs_data.h
 LICENSE_H := $(ROOT)/build/gen/license_text.h
+# pc/px faces that libmgrx does not link. The gallery includes the header.
+# The editor links only the light PC8x14 face.
+GALLERY_FONTS_H := $(ROOT)/build/gen/gallery_fonts.h
+GALLERY_FONT_FNTS := \
+	$(MGRX)/fonts/pc6x14.fnt \
+	$(MGRX)/fonts/pc8x8t.fnt \
+	$(MGRX)/fonts/pc8x14t.fnt \
+	$(MGRX)/fonts/pc850-14.fnt \
+	$(MGRX)/fonts/pc850-16.fnt \
+	$(MGRX)/fonts/pc850-19.fnt \
+	$(MGRX)/fonts/px16x36.fnt \
+	$(MGRX)/fonts/px16x36b.fnt
+PC8X14T_C := $(ROOT)/build/gen/pc8x14t.c
+PC8X14T_FNT := $(MGRX)/fonts/pc8x14t.fnt
+PC8X14T_LINUX_O := $(ROOT)/build/linux/gen/pc8x14t.o
+PC8X14T_DOS_O := $(ROOT)/build/dos/gen/pc8x14t.o
 GLYPH_PNGS := $(wildcard $(ROOT)/gfx/glyphs/*.png)
 
 # Codecs in their own files. picload.c dispatches to these.
@@ -651,6 +667,25 @@ $(GM_DOS_OBJ): $(ROOT)/third_party/gm/gm_bank.c $(ROOT)/third_party/gm/gm_bank.h
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
+$(GALLERY_FONTS_H): $(ROOT)/scripts/gallery_fonts.py $(GALLERY_FONT_FNTS)
+	mkdir -p $(dir $@)
+	$(PYTHON) $(ROOT)/scripts/gallery_fonts.py --out $@ $(GALLERY_FONT_FNTS)
+
+$(PC8X14T_C): $(ROOT)/scripts/gallery_fonts.py $(PC8X14T_FNT)
+	mkdir -p $(dir $@)
+	$(PYTHON) $(ROOT)/scripts/gallery_fonts.py --symbol GrFont_PC8x14t \
+		--out $@ $(PC8X14T_FNT)
+
+$(PC8X14T_LINUX_O): $(PC8X14T_C)
+	mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+
+$(PC8X14T_DOS_O): $(PC8X14T_C)
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+$(ROOT)/build/linux/uitest/gallery.o $(ROOT)/build/dos/uitest/gallery.o: $(GALLERY_FONTS_H)
+
 $(ROOT)/build/linux/%.o: src/%.c
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
@@ -679,6 +714,8 @@ $(ROOT)/build/dos-install/%.o: src/%.c
 
 -include $(LINUX_OBJS:.o=.d)
 -include $(DOS_OBJS:.o=.d)
+-include $(PC8X14T_LINUX_O:.o=.d)
+-include $(PC8X14T_DOS_O:.o=.d)
 -include $(UITEST_LINUX_OBJS:.o=.d)
 -include $(UITEST_DOS_OBJS:.o=.d)
 -include $(INSTALL_LINUX_OBJS:.o=.d)
@@ -701,13 +738,13 @@ $(WELCOME_DESK): $(WELCOME_SRC)
 	mkdir -p $(dir $@)
 	cp $(WELCOME_SRC) $@
 
-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) $(ZIP_LINUX_OBJS) \
+linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) \
 		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lasound -lm
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(ZIP_DOS_OBJS) $(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
-	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDUI.EXE $(DOS_OBJS) $(ZIP_DOS_OBJS) \
+dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
+	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDUI.EXE $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) \
 		$(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
 	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections \
 		-o $(ROOT)/bin/FINDER.EXE $(ROOT)/src/launch/launch.c \
@@ -728,20 +765,20 @@ install: $(ROOT)/bin/install-linux
 
 install-dos: $(ROOT)/bin/INSTALL.EXE
 
-uitest: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(UITEST_LINUX_OBJS) $(ZIP_LINUX_OBJS) $(CPUID_LINUX_A)
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui-gallery $(UITEST_LINUX_OBJS) $(ZIP_LINUX_OBJS) \
+uitest: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(GALLERY_FONTS_H) $(UITEST_LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(CPUID_LINUX_A)
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui-gallery $(UITEST_LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) \
 		$(CPUID_LINUX_A) -L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 
-uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(UITEST_DOS_OBJS) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
-	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/UITEST.EXE $(UITEST_DOS_OBJS) $(ZIP_DOS_OBJS) \
+uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(GALLERY_FONTS_H) $(UITEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
+	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/UITEST.EXE $(UITEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) \
 		$(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
 
 # Gallery interaction checks; no graphics mode or event loop.
-test-gallery: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(UITEST_LINUX_OBJS) $(ZIP_LINUX_OBJS) $(CPUID_LINUX_A)
+test-gallery: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(GALLERY_FONTS_H) $(UITEST_LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(CPUID_LINUX_A)
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections,--wrap=ui_cursor_set,--wrap=ui_cursor_update -o $(ROOT)/bin/gallery_test \
 		$(ROOT)/tests/gallery_test.c \
-		$(filter-out $(ROOT)/build/linux/uitest/gallery.o,$(UITEST_LINUX_OBJS)) $(ZIP_LINUX_OBJS) \
+		$(filter-out $(ROOT)/build/linux/uitest/gallery.o,$(UITEST_LINUX_OBJS)) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) \
 		$(CPUID_LINUX_A) -L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 	$(ROOT)/bin/gallery_test
 
@@ -801,10 +838,14 @@ test-folder-state: bin $(ZIP_LINUX_OBJS)
 		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/folder_state_test
 
-test-editor: bin
+test-editor: bin $(MGRX_X11_LIB) $(PC8X14T_LINUX_O)
 	$(CC) $(filter-out -I$(MGRX)/include,$(CFLAGS)) -o $(ROOT)/bin/editor_wrap_test \
 		$(ROOT)/tests/editor_wrap_test.c $(ROOT)/src/editor/buffer.c
 	$(ROOT)/bin/editor_wrap_test
+	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_font_test \
+		$(ROOT)/tests/editor_font_test.c $(PC8X14T_LINUX_O) \
+		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
+	$(ROOT)/bin/editor_font_test
 
 test-editor-view: bin $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_view_test \
@@ -1039,7 +1080,7 @@ clean:
 	rm -f $(ROOT)/build/finder-*.zip
 	rm -f $(ROOT)/bin/MEMTEST.EXE $(ROOT)/bin/VOLTEST.EXE $(ROOT)/bin/DRIVTEST.EXE $(ROOT)/bin/CDTEST.EXE
 	rm -f $(ROOT)/bin/finder-linux \
-		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/editor_damage_test $(ROOT)/bin/picture_test $(ROOT)/bin/audio_test $(ROOT)/bin/fs_test \
+		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_font_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/editor_damage_test $(ROOT)/bin/picture_test $(ROOT)/bin/audio_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
 		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test $(ROOT)/bin/mixer_test $(ROOT)/bin/mixer_linux_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/ui_progress_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/ui_occlusion_test $(ROOT)/bin/ui_controls_test $(ROOT)/bin/fileui_progress_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test

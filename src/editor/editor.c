@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <mgrxkeys.h>
 #include "editor/editor.h"
+#include "editor/pc8x14t.h"
 #include "editor/view.h"
 #include "picture/picture.h"
 #include "sound/sound.h"
@@ -475,7 +476,7 @@ editor_draw(UiWindow *w)
             chs[0] = d->text.buf[i];
             chs[1] = '\0';
             if (chs[0] >= 32 || (unsigned char)chs[0] >= 0x80) {
-                ui_text_font(&GrFont_PC8x14, x, y, chs, fg, bg);
+                ui_text_font(&GrFont_PC8x14t, x, y, chs, fg, bg);
             }
         }
     }

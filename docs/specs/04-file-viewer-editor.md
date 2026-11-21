@@ -121,7 +121,7 @@ mouse, and the desktop pattern.
 
 ## License and Attribution
 
-A button in the About window, under the memory lines. Modeless `UiWindow` (`UI_WK_TEXT`, 560×320). Title **“License and Attribution”**. Close, grow, and zoom boxes, and both scrollbars. The content is a read-only PC8x14 text area. Arrow keys, Page Up, Page Down, Home, and End scroll it. A second click raises the existing window. The text is the repo `LICENSE` file, generated into `build/gen/license_text.h` and linked into the executable. It holds the DOS Finder MIT license and short notices for the libraries the program uses.
+A button in the About window, under the memory lines. Modeless `UiWindow` (`UI_WK_TEXT`, 560×320). Title **“License and Attribution”**. Close, grow, and zoom boxes, and both scrollbars. The content is a read-only light PC8x14 text area, the same face as the editor. Arrow keys, Page Up, Page Down, Home, and End scroll it. A second click raises the existing window. The text is the repo `LICENSE` file, generated into `build/gen/license_text.h` and linked into the executable. It holds the DOS Finder MIT license and short notices for the libraries the program uses.
 
 ## About
 

@@ -104,6 +104,7 @@ Gitignored: `build/`, `bin/`, `tools/djgpp/`, `tools/cwsdpmi/`, `third_party/mgr
 | `gfx/glyphs/*.png` | `build/gen/glyphs_data.h` |
 | `LICENSE` | `build/gen/license_text.h` (`g_license_text`) |
 | `src/platform/kbdhook.S` | `build/gen/kbdhook_bytes.h` (DJGPP `as` / `objcopy`) |
+| `third_party/mgrx-1.5.1/fonts/pc8x14t.fnt` | `build/gen/pc8x14t.c` (editor text; `scripts/gallery_fonts.py --symbol`) |
 
 `install.png` is absent from `icons.txt`. Opaque icon pixels must be exact MGRX EGA colors. Alpha below 128 is transparent. `make linux` and `make dos` run `scripts/fix-icon-ega.py` before `scripts/png2icon.py`. `#808080` snaps to `#AAAAAA`. Menu glyphs stay at most 15 px tall. Delete `build/gen/icons_data.h` to force the icon arrays to regenerate.
 

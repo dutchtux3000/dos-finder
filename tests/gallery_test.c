@@ -32,6 +32,44 @@ __wrap_ui_cursor_update(int x, int y)
     cursor_restores++;
 }
 
+static int
+glyph_span(GrFont *f, unsigned int ch, unsigned char **bits, int *nbytes)
+{
+    unsigned int idx, width;
+
+    if (ch < f->h.minchar) {
+        return 0;
+    }
+    idx = ch - f->h.minchar;
+    if (idx >= f->h.numchars || f->chrinfo[idx].width == 0) {
+        return 0;
+    }
+    width = f->chrinfo[idx].width;
+    *bits = (unsigned char *)f->bitmap + f->chrinfo[idx].offset;
+    *nbytes = (int)(((width + 7) >> 3) * f->h.height);
+    return 1;
+}
+
+static int
+glyphs_differ(GrFont *a, GrFont *b, unsigned int ch)
+{
+    int i, na, nb;
+    unsigned char *pa, *pb;
+
+    if (!glyph_span(a, ch, &pa, &na) || !glyph_span(b, ch, &pb, &nb)) {
+        return 0;
+    }
+    if (na != nb) {
+        return 1;
+    }
+    for (i = 0; i < na; i++) {
+        if (pa[i] != pb[i]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void
 click_control(UiWindow *w, int x, int y)
 {
@@ -138,6 +176,7 @@ main(void)
     CtlLay L;
     GrEvent ev;
     int idx, cx, cy, cw, ch, i, height;
+    int saw_light, saw_bold, saw_italic, saw_850, saw_36, saw_6x14;
 
     ui = ui_get();
     memset(ui, 0, sizeof(*ui));
@@ -210,11 +249,49 @@ main(void)
     idx = find_title("Fonts");
     assert(idx >= 0);
     height = 24;
+    saw_light = saw_bold = saw_italic = saw_850 = saw_36 = saw_6x14 = 0;
     for (i = 0; i < G_FONT_N; i++) {
         height += font_section_height(g_fonts[i]);
+        assert(g_fonts[i] != NULL);
         assert(GrFontCharPresent(g_fonts[i], 'A'));
         assert(GrFontCharPresent(g_fonts[i], '0'));
+        if (strstr(g_font_spec[i].name, "light") != NULL) {
+            saw_light = 1;
+            assert(g_fonts[i] == g_font_spec[i].base);
+            assert(g_fonts[i]->h.height == g_font_spec[i].base->h.height);
+        }
+        if (strstr(g_font_spec[i].name, "bold") != NULL) {
+            saw_bold = 1;
+            if (g_font_spec[i].cvt != GR_FONTCVT_NONE) {
+                assert(glyphs_differ(g_fonts[i], g_font_spec[i].base, 'H'));
+            }
+        }
+        if (strstr(g_font_spec[i].name, "italic") != NULL) {
+            saw_italic = 1;
+            assert(glyphs_differ(g_fonts[i], g_font_spec[i].base, 'H'));
+        }
+        if (strstr(g_font_spec[i].name, "PC850") != NULL) {
+            saw_850 = 1;
+        }
+        if (strstr(g_font_spec[i].name, "PC6x14 regular") != NULL) {
+            saw_6x14 = 1;
+            assert(g_fonts[i]->h.height == 14);
+            assert(g_fonts[i]->h.width == 6);
+        }
+        if (g_fonts[i]->h.height == 36) {
+            saw_36 = 1;
+        }
+        if (g_fonts[i]->h.numchars > 256) {
+            assert(GrFontCharPresent(g_fonts[i], 300));
+        }
     }
+    assert(saw_light && saw_bold && saw_italic && saw_850 && saw_36 && saw_6x14);
+    assert(ui->windows[idx].content_w > 660);
+    assert(glyphs_differ(&g_embed_pc8x8t.font, &GrFont_PC8x8, 'H'));
+    assert(glyphs_differ(&g_embed_px16x36b.font, &g_embed_px16x36.font, 'H'));
+    assert(g_embed_pc850_19.font.h.height == 19);
+    assert(g_embed_px16x36.font.h.numchars == 322);
+    assert(g_embed_px16x36b.font.h.width == 16);
     assert(ui->windows[idx].content_h == height);
     open_fonts();
     assert(find_title("Fonts") == idx && ui_count_kind(UI_WK_FOLDER) == 3);
