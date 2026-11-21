@@ -8,6 +8,10 @@ closing it shrinks the rectangles back to that icon. When the folder
 that held the icon is closed, they shrink to the closest open folder
 window, or to the drive icon on the desktop. A new untitled
 document zooms out from the pointer and shrinks back there when closed.
+The first text window opens just under the menu bar. Each later text
+window, and each folder window, takes the next step down and to the
+right, so the title behind it stays visible. Closing a window frees
+that step.
 
 The editor draws with the light PC8x14 face. Each character is an
 8 by 14 cell, the same size as the regular face on menus and dialogs.

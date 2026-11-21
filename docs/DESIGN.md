@@ -1054,15 +1054,16 @@ selected file and anchor; it never reorders the shared listing. Filenames and
 metadata are not copied into each view. The picker and picture navigation use
 filesystem records directly, independent of a folder window's sort choice.
 
-A new folder window is 400 by 280. The first opens at (44, 42), the inset
-measured from `Files Window.png`, just under the menu bar. Each later window
+A new folder window is 400 by 280. A new document window is 440 by 280.
+The first of either opens at (44, 42), the inset measured from
+`Files Window.png`, just under the menu bar. Each later folder or document
 steps 24 px right and 20 px down so the title bar behind it stays visible.
-A step that already holds a folder window, or that would place that frame
-off the screen, is skipped. When every step is taken or off-screen, the next
-window uses the first position again. Opening a folder that is already open
-raises that window and does not take a step. `FINDER.WIN` restores a saved
-frame instead of a step. `make test-folder-place` checks the steps without
-graphics.
+They share those steps. A step that already holds one of them, or that
+would place that window's frame off the screen, is skipped. When every
+step is taken or off-screen, the next window uses the first position again.
+Opening a folder or document that is already open raises that window and
+does not take a step. `FINDER.WIN` restores a saved frame instead of a step.
+`make test-folder-place` checks the steps without graphics.
 
 A folder window acquires its state on open and releases both state and the
 listing reference on close. Only one window opens for a given folder path.

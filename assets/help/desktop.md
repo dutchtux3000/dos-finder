@@ -17,7 +17,8 @@ the desktop to make desktop selection the target of the File and Edit menus.
   folder window, or to the drive icon on the desktop.
   Opening an item brings its window to the front and gives it keyboard focus.
   A window that is already open comes forward without the zoom.
-  Each new folder window steps down and to the right. See [Folders](folder.md).
+  Each new folder or text window steps down and to the right.
+  See [Folders](folder.md) and the [text editor](editor.md).
 - Shift-click extends a selection. Ctrl-click adds or removes an item.
 - Drag across empty space to draw a dotted selection rectangle.
 - Use **Ctrl+A** to select all items in the focused desktop or folder.

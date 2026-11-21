@@ -15,9 +15,10 @@ the frame in 1/5 second. Closing the window shrinks those rectangles
 back to the icon in 1/5 second. When that folder is already closed, they
 shrink to the closest open folder window, or to the drive icon on the
 desktop. A window that is already open comes forward without the zoom.
-The first folder window opens just under the menu bar. Each later window
-opens one step down and to the right, so the title behind it stays visible.
-Closing a window frees that step for the next folder.
+The first folder window opens just under the menu bar. Each later folder
+or text window opens one step down and to the right, so the title behind
+it stays visible. Closing a window frees that step.
+
 Click an item before applying a File command. Shift-click extends selection,
 Ctrl-click toggles an item, and **Ctrl+A** selects all. Drag a dotted
 rectangle in empty space to select several icons. Scrollbars and the wheel reveal items

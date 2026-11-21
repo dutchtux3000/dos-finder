@@ -1054,29 +1054,37 @@ folder_location(UiWindow *w)
     return v != NULL ? v->path : NULL;
 }
 
-/* The next unused step. An open folder that was dragged off its step
- * leaves that step free. */
-static void
-place_cascade(int *x, int *y)
+/* The next unused step. Folders and documents share it. A window that
+ * was dragged off its step leaves that step free. */
+void
+app_cascade_point(int frame_w, int frame_h, int *x, int *y)
 {
     UiState *ui;
-    int xs[APP_MAX_FOLDER_WINDOWS], ys[APP_MAX_FOLDER_WINDOWS];
+    int xs[UI_MAX_WINDOWS], ys[UI_MAX_WINDOWS];
     int i, n;
 
     ui = ui_get();
     n = 0;
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (!ui->windows[i].in_use || ui->windows[i].kind != UI_WK_FOLDER) {
+        if (!ui->windows[i].in_use) {
             continue;
         }
-        if (n >= APP_MAX_FOLDER_WINDOWS) {
-            break;
+        if (ui->windows[i].kind != UI_WK_FOLDER
+            && ui->windows[i].kind != UI_WK_DOCUMENT) {
+            continue;
         }
         xs[n] = ui->windows[i].x;
         ys[n] = ui->windows[i].y;
         n++;
     }
-    app_folder_cascade(UI_SCREEN_W, UI_SCREEN_H, UI_MENUBAR_H, xs, ys, n, x, y);
+    app_cascade_place(UI_SCREEN_W, UI_SCREEN_H, UI_MENUBAR_H,
+                      frame_w, frame_h, xs, ys, n, x, y);
+}
+
+static void
+place_cascade(int *x, int *y)
+{
+    app_cascade_point(FOLDER_PLACE_W, FOLDER_PLACE_H, x, y);
 }
 
 int

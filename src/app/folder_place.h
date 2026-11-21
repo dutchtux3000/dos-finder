@@ -14,12 +14,14 @@
 #define FOLDER_PLACE_DY     20
 #define FOLDER_PLACE_SLOTS  8
 
-/* Next free cascade corner. xs/ys are the top-left of folder windows
- * already open (n of them). A negative n is treated as none. A step
- * that is already used, or that would hang the default frame off the
- * screen, is skipped. When none remain, the origin is used again. */
-void app_folder_cascade(int screen_w, int screen_h, int menu_h,
-                        const int *xs, const int *ys, int n,
-                        int *x, int *y);
+/* Next free cascade corner. xs/ys are the top-left of folder and
+ * document windows already open (n of them). A negative n is treated
+ * as none. frame_w and frame_h are the window about to open. A step
+ * that is already used, or that would hang that frame off the screen,
+ * is skipped. When none remain, the origin is used again. */
+void app_cascade_place(int screen_w, int screen_h, int menu_h,
+                       int frame_w, int frame_h,
+                       const int *xs, const int *ys, int n,
+                       int *x, int *y);
 
 #endif

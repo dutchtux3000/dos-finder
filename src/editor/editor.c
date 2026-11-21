@@ -18,6 +18,9 @@
 
 static int g_untitled_n = 1;
 
+#define EDITOR_WIN_W 440
+#define EDITOR_WIN_H 280
+
 static void
 set_title(UiWindow *w, EditorDoc *d)
 {
@@ -216,7 +219,11 @@ attach_window(EditorDoc *d, int x, int y)
 {
     int idx;
     UiWindow *w;
-    idx = app_window_create(UI_WK_DOCUMENT, d->title, x, y, 440, 280);
+    if (x < 0 || y < 0) {
+        app_cascade_point(EDITOR_WIN_W, EDITOR_WIN_H, &x, &y);
+    }
+    idx = app_window_create(UI_WK_DOCUMENT, d->title, x, y,
+                            EDITOR_WIN_W, EDITOR_WIN_H);
     if (idx < 0) {
         return -1;
     }
@@ -290,7 +297,7 @@ editor_open_path_impl(const char *logical, int text_only)
         ui_zoom_cancel();
         return -1;
     }
-    idx = attach_window(d, 80, 60);
+    idx = attach_window(d, -1, -1);
     if (idx < 0) {
         free_doc(d);
         ui_zoom_cancel();
@@ -345,7 +352,7 @@ editor_new_untitled(void)
     g_untitled_n++;
     d->untitled = 1;
     d->path[0] = '\0';
-    idx = attach_window(d, 100, 70);
+    idx = attach_window(d, -1, -1);
     if (idx < 0) {
         free_doc(d);
         return -1;
