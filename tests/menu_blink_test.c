@@ -17,6 +17,7 @@ UiState *ui_get(void) { return &state; }
 int ui_text_width(const char *s) { return (int)strlen(s) * 8; }
 int ui_df_glyph_w(void) { return 8; }
 int ui_check_glyph_w(void) { return 8; }
+int ui_submenu_glyph_w(void) { return 3; }
 void ui_dismiss_popups(void) { }
 int ui_in_rect(int x, int y, int rx, int ry, int w, int h)
 {

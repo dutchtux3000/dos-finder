@@ -15,6 +15,7 @@
 #include "app/app.h"
 #include "editor/editor.h"
 #include "picture/picture.h"
+#include "sound/sndinfo.h"
 
 #define INFO_TAG     0x494E464F
 #define INFO_MAX     8
@@ -24,8 +25,10 @@
 /* Icon ends at 44. The PC8x8 group title hangs 4 px above the frame,
  * so y 60 leaves 12 px under the icon. Five 16 px rows start at +16
  * and finish at +88 inside a 100 px frame. Attributes stay at 176.
- * Image uses that slot when attributes are hidden. Otherwise it sits
- * one group plus the 16 px gap below them, and the window grows. */
+ * Image, Sound, or Track uses that slot when attributes are hidden.
+ * Otherwise it sits one group plus the 16 px gap below them, and the
+ * window grows. A file is only one of those. Sound is WAV, MP3, MIDI,
+ * MOD, S3M, or XM. Track is one audio CD track. */
 #define INFO_GEN_Y   60
 #define INFO_GEN_H   100
 #define INFO_FIELD_Y 16
@@ -50,7 +53,12 @@ typedef struct {
     int in_use;
     int show_attrs;
     int show_image;
+    int show_sound;
+    int show_track;
     PicInfo image;
+    SndInfo sound;
+    char track_len[16];
+    char track_start[16];
     int attrs;
     int pressed;
     int over;
@@ -72,6 +80,18 @@ static const char *k_row_label[5] = {
 
 static const char *k_image_label[2] = {
     "Pixel size:", "Color depth:"
+};
+
+static const char *k_sound_length[2] = {
+    "Format:", "Length:"
+};
+
+static const char *k_sound_title[2] = {
+    "Format:", "Title:"
+};
+
+static const char *k_track_label[2] = {
+    "Length:", "Start:"
 };
 
 static InfoWin *info_of(const UiWindow *w);
@@ -248,6 +268,50 @@ fmt_folder_size(const char *logical, char *out, int n)
 }
 
 static int
+fill_track(InfoWin *inf, int letter, int number)
+{
+    static FsCdTrack tracks[PLAT_CD_MAX];
+    const Volume *vol;
+    int n, rc, i;
+
+    vol = fs_volume_letter(letter);
+    sprintf(inf->name, "Track %02d", number);
+    fmt_vol_name(vol, letter, inf->where, (int)sizeof(inf->where));
+    copy_text(inf->kind, (int)sizeof(inf->kind), "Audio track");
+    inf->icon = icon_track();
+    inf->show_attrs = 0;
+    inf->show_image = 0;
+    inf->show_sound = 0;
+    inf->show_track = 1;
+    inf->attrs = 0;
+    inf->created = 0;
+    inf->modified = 0;
+    inf->pressed = -1;
+    inf->over = 0;
+    copy_text(inf->size_line, (int)sizeof(inf->size_line), "-");
+    copy_text(inf->track_len, (int)sizeof(inf->track_len), "-");
+    copy_text(inf->track_start, (int)sizeof(inf->track_start), "-");
+    n = 0;
+    rc = fs_cd_audio(letter, tracks, PLAT_CD_MAX, &n);
+    if (rc != 0) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        if (tracks[i].number != number) {
+            continue;
+        }
+        fs_format_size(tracks[i].bytes, inf->size_line,
+                       (int)sizeof(inf->size_line));
+        fs_cd_format_time(tracks[i].frames, inf->track_len,
+                          (int)sizeof(inf->track_len));
+        fs_cd_format_time(tracks[i].start_frame, inf->track_start,
+                          (int)sizeof(inf->track_start));
+        break;
+    }
+    return 0;
+}
+
+static int
 fill_info(InfoWin *inf, const char *logical)
 {
     char host[PLAT_PATH_N];
@@ -256,11 +320,16 @@ fill_info(InfoWin *inf, const char *logical)
     const Volume *vol;
     unsigned long created, total_k, free_k;
     int e, letter, root, drive, is_dir, attrs, skip_stat;
+    int tletter, tnumber;
 
     if (inf == NULL || logical == NULL || logical[0] == '\0') {
         return ENOENT;
     }
     copy_text(inf->path, (int)sizeof(inf->path), logical);
+    /* A track is not a file. Do not stat it. */
+    if (fs_cd_track_path(logical, &tletter, &tnumber)) {
+        return fill_track(inf, tletter, tnumber);
+    }
     inf->pressed = -1;
     inf->over = 0;
     letter = fs_volume_of(logical);
@@ -365,8 +434,15 @@ fill_info(InfoWin *inf, const char *logical)
     }
 
     inf->show_image = !root && !is_dir && fs_is_image_name(inf->name);
+    inf->show_sound = 0;
+    inf->show_track = 0;
+    memset(&inf->image, 0, sizeof(inf->image));
+    memset(&inf->sound, 0, sizeof(inf->sound));
     if (inf->show_image) {
         picture_get_info(logical, &inf->image);
+    } else if (!root && !is_dir && snd_fmt_from_name(inf->name) != SND_INFO_NONE) {
+        inf->show_sound = 1;
+        sound_get_info(logical, &inf->sound);
     }
     fmt_kind(root, drive, is_dir, inf->name, inf->kind, (int)sizeof(inf->kind));
     inf->icon = kind_icon(root, drive, is_dir, inf->name);
@@ -571,10 +647,10 @@ draw_check(int x, int y, int on, int down)
     ui_draw_checkbox(x, y, INFO_BOX, on, down);
 }
 
-/* File attributes and Image share one slot. Image drops below only
- * when the attribute group is actually drawn. */
+/* File attributes and Image or Sound share one slot. The extra group
+ * drops below only when the attribute group is actually drawn. */
 static int
-image_group_dy(const InfoWin *inf)
+extra_group_dy(const InfoWin *inf)
 {
     if (inf != NULL && inf->show_attrs) {
         return INFO_IMAGE_EXTRA;
@@ -588,8 +664,9 @@ info_outer_height(const InfoWin *inf)
     int height;
 
     height = UI_INFO_H;
-    if (inf != NULL && inf->show_image) {
-        height += image_group_dy(inf);
+    if (inf != NULL
+        && (inf->show_image || inf->show_sound || inf->show_track)) {
+        height += extra_group_dy(inf);
     }
     return height;
 }
@@ -603,7 +680,7 @@ draw_image(const UiWindow *w, const InfoWin *inf)
 
     if (!inf->show_image) return;
     group_rect(w, &gx, &gy, &gw, &gh);
-    gy += image_group_dy(inf);
+    gy += extra_group_dy(inf);
     ui_draw_group_font(gx, gy, gw, gh, "Image", &GrFont_PC8x8);
     size_line[0] = '\0';
     if (inf->image.width && inf->image.height) {
@@ -617,6 +694,40 @@ draw_image(const UiWindow *w, const InfoWin *inf)
     vals[0] = size_line[0] != '\0' ? size_line : "-";
     vals[1] = depth_line[0] != '\0' ? depth_line : "-";
     draw_fields(gx, gy, gw, k_image_label, vals, 2);
+}
+
+static void
+draw_sound(const UiWindow *w, const InfoWin *inf)
+{
+    int gx, gy, gw, gh;
+    const char *vals[2];
+    const char *const *labels;
+
+    if (!inf->show_sound) return;
+    group_rect(w, &gx, &gy, &gw, &gh);
+    gy += extra_group_dy(inf);
+    ui_draw_group_font(gx, gy, gw, gh, "Sound", &GrFont_PC8x8);
+    vals[0] = inf->sound.format[0] != '\0' ? inf->sound.format : "-";
+    vals[1] = inf->sound.extra[0] != '\0' ? inf->sound.extra : "-";
+    labels = inf->sound.title_row ? k_sound_title : k_sound_length;
+    draw_fields(gx, gy, gw, labels, vals, 2);
+}
+
+static void
+draw_track(const UiWindow *w, const InfoWin *inf)
+{
+    int gx, gy, gw, gh;
+    const char *vals[2];
+
+    if (!inf->show_track) {
+        return;
+    }
+    group_rect(w, &gx, &gy, &gw, &gh);
+    gy += extra_group_dy(inf);
+    ui_draw_group_font(gx, gy, gw, gh, "Track", &GrFont_PC8x8);
+    vals[0] = inf->track_len[0] != '\0' ? inf->track_len : "-";
+    vals[1] = inf->track_start[0] != '\0' ? inf->track_start : "-";
+    draw_fields(gx, gy, gw, k_track_label, vals, 2);
 }
 
 static void
@@ -656,6 +767,8 @@ draw_info(UiWindow *w)
     draw_fields(gx, gy, gw, k_row_label, vals, 5);
     draw_attrs(w, inf);
     draw_image(w, inf);
+    draw_sound(w, inf);
+    draw_track(w, inf);
 }
 
 static void
@@ -857,7 +970,11 @@ fill_info_shown(InfoWin *inf, const char *logical)
 {
     int walk, e;
 
-    walk = logical != NULL && !path_is_root(logical) && fs_is_dir(logical);
+    /* A track is not a directory. stat() is FindFirst, and on MS-DOS
+     * that takes a playing disc out of play mode. */
+    walk = logical != NULL && !path_is_root(logical)
+        && !fs_cd_track_path(logical, NULL, NULL)
+        && fs_is_dir(logical);
     if (walk) {
         ui_cursor_begin_wait();
         ui_frame();

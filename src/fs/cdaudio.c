@@ -1,6 +1,7 @@
 /* Audio CD listing. The folder window shows tracks only for an
  * audio-only volume root. A hybrid keeps its files. The player asks
  * for the audio tracks of either disc. */
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include "fs/fs.h"
@@ -9,6 +10,12 @@
 #define CD_FRAME_BYTES 2352ul
 
 static unsigned long g_cd_audio;
+/* Last successful table for each letter. A playing or paused drive
+ * is not asked again: MSCDEX audio-disk and audio-track reads move
+ * the head on many drives, playback stops, and the player then
+ * starts the next track. */
+static PlatCdToc g_toc[26];
+static unsigned long g_toc_ok;
 
 static int
 cd_letter(int letter)
@@ -105,12 +112,31 @@ cd_lengths(const PlatCdToc *toc, unsigned long *frames)
 static int
 cd_read(int letter, PlatCdToc *toc)
 {
-    int err;
+    int err, bit;
 
     memset(toc, 0, sizeof(*toc));
     letter = cd_letter(letter);
+    bit = cd_bit(letter);
+    if (bit < 0) {
+        return plat_cd_toc(letter, toc);
+    }
+    if (plat_cd_busy(letter)) {
+        if ((g_toc_ok & (1ul << bit)) == 0) {
+            return EBUSY;
+        }
+        *toc = g_toc[bit];
+        cd_note(letter, toc->audio_n > 0);
+        plat_log("cd toc %c: stored table", letter);
+        return 0;
+    }
     err = plat_cd_toc(letter, toc);
     cd_note(letter, err == 0 && toc->audio_n > 0);
+    if (err == 0) {
+        g_toc[bit] = *toc;
+        g_toc_ok |= 1ul << bit;
+    } else {
+        g_toc_ok &= ~(1ul << bit);
+    }
     return err;
 }
 
@@ -306,4 +332,80 @@ fs_cd_finish(const char *logical, FolderEntry *ents, int max, int *n, int err)
         *n = count;
     }
     return 0;
+}
+
+int
+fs_cd_track_path(const char *logical, int *letter, int *number)
+{
+    const char *p;
+    int c, n, digits;
+
+    if (letter != NULL) {
+        *letter = 0;
+    }
+    if (number != NULL) {
+        *number = 0;
+    }
+    if (logical == NULL || logical[0] == '\0' || logical[1] != ':') {
+        return 0;
+    }
+    c = logical[0];
+    if (c >= 'a' && c <= 'z') {
+        c = c - 'a' + 'A';
+    }
+    if (c < 'A' || c > 'Z') {
+        return 0;
+    }
+    p = logical + 2;
+    if (*p == '/' || *p == '\\') {
+        p++;
+    }
+    if ((p[0] != 'T' && p[0] != 't')
+        || (p[1] != 'R' && p[1] != 'r')
+        || (p[2] != 'A' && p[2] != 'a')
+        || (p[3] != 'C' && p[3] != 'c')
+        || (p[4] != 'K' && p[4] != 'k')
+        || p[5] != ' ') {
+        return 0;
+    }
+    p += 6;
+    n = 0;
+    digits = 0;
+    while (p[0] >= '0' && p[0] <= '9') {
+        digits++;
+        if (digits > 2) {
+            return 0;
+        }
+        n = n * 10 + (p[0] - '0');
+        p++;
+    }
+    if (digits < 1 || p[0] != '\0' || n < 1 || n > 99) {
+        return 0;
+    }
+    if (letter != NULL) {
+        *letter = c;
+    }
+    if (number != NULL) {
+        *number = n;
+    }
+    return 1;
+}
+
+void
+fs_cd_format_time(unsigned long frames, char *out, int n)
+{
+    unsigned long ms, sec, minute;
+
+    if (out == NULL || n < 1) {
+        return;
+    }
+    out[0] = '\0';
+    ms = (frames / 75ul) * 1000ul + (frames % 75ul) * 1000ul / 75ul;
+    sec = ms / 1000ul;
+    minute = sec / 60ul;
+    sec = sec % 60ul;
+    if (minute > 999ul) {
+        minute = 999ul;
+    }
+    snprintf(out, (size_t)n, "%02lu:%02lu", minute, sec);
 }

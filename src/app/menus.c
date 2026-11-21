@@ -9,6 +9,8 @@
 #include "editor/editor.h"
 #include "picture/picture.h"
 #include "sound/mixer.h"
+#include "sound/sound.h"
+#include "cd/cdplay.h"
 
 static void
 add_item(UiMenu *m, const char *label, int shortcut, char letter,
@@ -432,6 +434,384 @@ menus_build_picture(void)
     add_help_menu();
 }
 
+static const char *
+sound_play_label(void)
+{
+    return sound_is_playing() ? "Pause" : "Play";
+}
+
+static void
+menus_build_sound(void)
+{
+    UiState *ui;
+    UiMenu *m;
+
+    ui = ui_get();
+    ui->nmenus = 0;
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    m->glyph.draw = ui_draw_df_glyph;
+    m->glyph.w = ui_df_glyph_w();
+    m->glyph.h = ui_df_glyph_h();
+    add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
+    add_sep(m);
+    add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
+    add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
+    add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
+    add_item(m, "Sound mixer", 0, 0, 0, CMD_MIXER);
+    add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
+    add_sep(m);
+    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    strcpy(m->title, "File");
+    add_item(m, "Open", GrKey_Control_O, 'O', 0, CMD_OPEN);
+    add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
+    add_sep(m);
+    add_item(m, "Sound information", GrKey_Control_I, 'I', 0, CMD_SND_INFO);
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    strcpy(m->title, "Controls");
+    add_item(m, sound_play_label(), GrKey_Space, 0, 0, CMD_SND_PLAY);
+    add_item(m, "Stop", GrKey_Control_S, 'S', 0, CMD_SND_STOP);
+
+    add_window_menu();
+    add_help_menu();
+}
+
+static UiMenuItem g_cd_tracks[PLAT_CD_MAX];
+static UiMenuItem g_cd_drives[26];
+static int g_cd_saw_file;
+static int g_cd_saw_sub;
+
+static void
+fill_cd_drives(UiMenu *m)
+{
+    int i, n;
+    const char *lab;
+
+    memset(m, 0, sizeof(*m));
+    n = cdplay_drive_count();
+    if (n < 0) {
+        n = 0;
+    }
+    if (n > 26) {
+        n = 26;
+    }
+    if (n == 0) {
+        add_item(m, "Empty", 0, 0, 1, CMD_NONE);
+        return;
+    }
+    m->more = g_cd_drives;
+    m->nitems = n;
+    for (i = 0; i < n; i++) {
+        memset(&g_cd_drives[i], 0, sizeof(g_cd_drives[i]));
+        lab = cdplay_drive_label(i);
+        clip_menu_label(g_cd_drives[i].label, lab != NULL ? lab : "");
+        g_cd_drives[i].command = CMD_CD_DRIVE_BASE + i;
+    }
+}
+
+static void
+fill_cd_tracks(UiMenu *m)
+{
+    int i, n;
+    const char *lab;
+
+    n = cdplay_track_count();
+    if (n < 0) {
+        n = 0;
+    }
+    if (n > PLAT_CD_MAX) {
+        n = PLAT_CD_MAX;
+    }
+    m->more = NULL;
+    m->nitems = 0;
+    if (n == 0) {
+        add_item(m, "Empty", 0, 0, 1, CMD_NONE);
+        return;
+    }
+    m->more = g_cd_tracks;
+    m->nitems = n;
+    for (i = 0; i < n; i++) {
+        memset(&g_cd_tracks[i], 0, sizeof(g_cd_tracks[i]));
+        lab = cdplay_track_label(i);
+        clip_menu_label(g_cd_tracks[i].label, lab != NULL ? lab : "");
+        g_cd_tracks[i].command = CMD_CD_TRACK_BASE + i;
+    }
+}
+
+static int
+cd_menu_index(const char *title)
+{
+    UiState *ui;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < ui->nmenus; i++) {
+        if (strcmp(ui->menus[i].title, title) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int
+cd_drives_differ(const UiMenu *m)
+{
+    int n, i;
+    const char *lab;
+
+    n = cdplay_drive_count();
+    if (n < 0) {
+        n = 0;
+    }
+    if (n > 26) {
+        n = 26;
+    }
+    if (n == 0) {
+        return !(m->nitems == 1 && m->more == NULL
+                 && m->items[0].disabled
+                 && strcmp(m->items[0].label, "Empty") == 0);
+    }
+    if (m->more != g_cd_drives || m->nitems != n) {
+        return 1;
+    }
+    for (i = 0; i < n; i++) {
+        lab = cdplay_drive_label(i);
+        if (lab == NULL) {
+            lab = "";
+        }
+        if (strcmp(g_cd_drives[i].label, lab) != 0
+            || g_cd_drives[i].command != CMD_CD_DRIVE_BASE + i) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int
+cd_tracks_differ(const UiMenu *m)
+{
+    int n, i;
+    const char *lab;
+
+    n = cdplay_track_count();
+    if (n < 0) {
+        n = 0;
+    }
+    if (n > PLAT_CD_MAX) {
+        n = PLAT_CD_MAX;
+    }
+    if (n == 0) {
+        return !(m->nitems == 1 && m->more == NULL
+                 && m->items[0].disabled
+                 && strcmp(m->items[0].label, "Empty") == 0);
+    }
+    if (m->more != g_cd_tracks || m->nitems != n) {
+        return 1;
+    }
+    for (i = 0; i < n; i++) {
+        lab = cdplay_track_label(i);
+        if (lab == NULL) {
+            lab = "";
+        }
+        if (strcmp(g_cd_tracks[i].label, lab) != 0
+            || g_cd_tracks[i].command != CMD_CD_TRACK_BASE + i) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void
+clamp_open_hilite(UiMenu *m, int *hilite)
+{
+    if (m == NULL || hilite == NULL || *hilite < 0) {
+        return;
+    }
+    if (m->nitems < 1 || *hilite >= m->nitems) {
+        *hilite = -1;
+    }
+}
+
+/* Drive letters are logged by the platform scan, so refresh only when
+ * File or its submenu opens, and once when this bar is built. */
+static void
+cd_refresh_if_opened(void)
+{
+    UiState *ui;
+    int file_open, sub, refresh;
+
+    ui = ui_get();
+    file_open = (ui->menu_open >= 0
+                 && ui->menu_open == cd_menu_index("File"));
+    sub = ui->menu_sub ? 1 : 0;
+    refresh = (file_open && !g_cd_saw_file) || (sub && !g_cd_saw_sub);
+    g_cd_saw_file = file_open;
+    g_cd_saw_sub = sub;
+    if (refresh) {
+        cdplay_refresh_drives();
+    }
+}
+
+static const char *
+cd_play_label(void)
+{
+    return cdplay_is_playing() ? "Pause" : "Play";
+}
+
+static void
+sync_cd_controls(void)
+{
+    UiState *ui;
+    UiMenu *m;
+    UiMenuItem *it;
+    const char *label;
+    int i, j, can_play, can_prev, can_next, changed;
+
+    label = cd_play_label();
+    can_play = cdplay_can_play();
+    can_prev = cdplay_can_prev();
+    can_next = cdplay_can_next();
+    ui = ui_get();
+    for (i = 0; i < ui->nmenus; i++) {
+        m = &ui->menus[i];
+        if (strcmp(m->title, "Controls") != 0) {
+            continue;
+        }
+        changed = 0;
+        for (j = 0; j < m->nitems && j < UI_MAX_ITEMS; j++) {
+            it = &m->items[j];
+            if (it->command == CMD_CD_PLAY) {
+                it->disabled = can_play ? 0 : 1;
+                if (strcmp(it->label, label) != 0) {
+                    changed = 1;
+                }
+            } else if (it->command == CMD_CD_STOP) {
+                it->disabled = can_play ? 0 : 1;
+            } else if (it->command == CMD_CD_PREV) {
+                it->disabled = can_prev ? 0 : 1;
+            } else if (it->command == CMD_CD_NEXT) {
+                it->disabled = can_next ? 0 : 1;
+            }
+        }
+        if (!changed) {
+            return;
+        }
+        if (ui->menu_open == i) {
+            ui_menu_invalidate_open();
+        }
+        for (j = 0; j < m->nitems && j < UI_MAX_ITEMS; j++) {
+            if (m->items[j].command == CMD_CD_PLAY) {
+                clip_menu_label(m->items[j].label, label);
+            }
+        }
+        if (ui->menu_open == i) {
+            ui_menu_invalidate_open();
+        }
+        return;
+    }
+}
+
+static void
+sync_cd_lists(void)
+{
+    UiState *ui;
+    UiMenu *m;
+    int idx;
+
+    ui = ui_get();
+    if (cd_drives_differ(&ui->submenu)) {
+        if (ui->menu_sub) {
+            ui_menu_invalidate_open();
+        }
+        fill_cd_drives(&ui->submenu);
+        clamp_open_hilite(&ui->submenu, &ui->menu_sub_hilite);
+        if (ui->menu_sub) {
+            ui_menu_invalidate_open();
+        }
+    }
+    idx = cd_menu_index("Tracks");
+    if (idx < 0) {
+        return;
+    }
+    m = &ui->menus[idx];
+    if (!cd_tracks_differ(m)) {
+        return;
+    }
+    if (ui->menu_open == idx) {
+        ui_menu_invalidate_open();
+    }
+    fill_cd_tracks(m);
+    if (ui->menu_open == idx) {
+        clamp_open_hilite(m, &ui->menu_hilite);
+        ui_menu_invalidate_open();
+    }
+}
+
+static void
+menus_build_cd(void)
+{
+    UiState *ui;
+    UiMenu *m;
+
+    cdplay_refresh_drives();
+    g_cd_saw_file = 0;
+    g_cd_saw_sub = 0;
+    ui = ui_get();
+    ui->nmenus = 0;
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    m->glyph.draw = ui_draw_df_glyph;
+    m->glyph.w = ui_df_glyph_w();
+    m->glyph.h = ui_df_glyph_h();
+    add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
+    add_sep(m);
+    add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
+    add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
+    add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
+    add_item(m, "Sound mixer", 0, 0, 0, CMD_MIXER);
+    add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
+    add_sep(m);
+    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    strcpy(m->title, "File");
+    add_item(m, "Open", 0, 0, 0, CMD_NONE);
+    m->items[m->nitems - 1].submenu = 1;
+    add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
+    add_sep(m);
+    add_item(m, "Track information", GrKey_Control_I, 'I', 0, CMD_CD_INFO);
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    strcpy(m->title, "Controls");
+    add_item(m, cd_play_label(), GrKey_Space, 0, cdplay_can_play() ? 0 : 1,
+             CMD_CD_PLAY);
+    add_item(m, "Stop", GrKey_Control_S, 'S', cdplay_can_play() ? 0 : 1,
+             CMD_CD_STOP);
+    add_sep(m);
+    add_item(m, "Previous", GrKey_Control_Left, 0,
+             cdplay_can_prev() ? 0 : 1, CMD_CD_PREV);
+    add_item(m, "Next", GrKey_Control_Right, 0,
+             cdplay_can_next() ? 0 : 1, CMD_CD_NEXT);
+
+    m = &ui->menus[ui->nmenus++];
+    memset(m, 0, sizeof(*m));
+    strcpy(m->title, "Tracks");
+    fill_cd_tracks(m);
+
+    add_window_menu();
+    add_help_menu();
+    fill_cd_drives(&ui->submenu);
+}
+
 static void
 menus_build_calc(void)
 {
@@ -504,11 +884,13 @@ menus_poll_shift(void)
 static int
 menu_marks_changed(void)
 {
-    static unsigned char was_dis[UI_MAX_MENUS * UI_MAX_ITEMS];
-    static unsigned char was_chk[UI_MAX_MENUS * UI_MAX_ITEMS];
+    static unsigned char was_dis[(UI_MAX_MENUS + 1) * 99];
+    static unsigned char was_chk[(UI_MAX_MENUS + 1) * 99];
     static int have, have_n;
     UiState *ui;
-    int i, j, n, items, slot, changed;
+    UiMenu *m;
+    UiMenuItem *it;
+    int i, j, n, items, slot, changed, panels;
     unsigned char dis, chk;
 
     ui = ui_get();
@@ -518,16 +900,25 @@ menu_marks_changed(void)
     if (n > UI_MAX_MENUS) {
         n = UI_MAX_MENUS;
     }
-    for (i = 0; i < n; i++) {
-        items = ui->menus[i].nitems;
-        if (items > UI_MAX_ITEMS) {
-            items = UI_MAX_ITEMS;
+    panels = n;
+    if (ui->submenu.nitems > 0) {
+        panels++;
+    }
+    for (i = 0; i < panels; i++) {
+        m = (i < n) ? &ui->menus[i] : &ui->submenu;
+        items = m->nitems;
+        if (items > 99) {
+            items = 99;
         }
         for (j = 0; j < items; j++) {
-            dis = ui->menus[i].items[j].disabled ? 1 : 0;
+            if (slot >= (UI_MAX_MENUS + 1) * 99) {
+                break;
+            }
+            it = ui_menu_row(m, j);
+            dis = it->disabled ? 1 : 0;
             chk = 0;
             if (ui->handlers.command_checked != NULL
-                && ui->handlers.command_checked(ui->menus[i].items[j].command)) {
+                && ui->handlers.command_checked(it->command)) {
                 chk = 1;
             }
             if (!have || was_dis[slot] != dis || was_chk[slot] != chk) {
@@ -574,6 +965,45 @@ sync_editor_undo(void)
     }
 }
 
+/* Play becomes Pause while the file is playing. Invalidate an open
+ * Controls menu before the text changes, then again so a wider row
+ * is covered. */
+static void
+sync_sound_controls(void)
+{
+    UiState *ui;
+    UiMenu *m;
+    UiMenuItem *it;
+    const char *label;
+    int i, j;
+
+    label = sound_play_label();
+    ui = ui_get();
+    for (i = 0; i < ui->nmenus; i++) {
+        m = &ui->menus[i];
+        if (strcmp(m->title, "Controls") != 0) {
+            continue;
+        }
+        for (j = 0; j < m->nitems; j++) {
+            it = &m->items[j];
+            if (it->separator || it->command != CMD_SND_PLAY) {
+                continue;
+            }
+            if (strcmp(it->label, label) == 0) {
+                return;
+            }
+            if (ui->menu_open == i) {
+                ui_menu_invalidate_open();
+            }
+            clip_menu_label(it->label, label);
+            if (ui->menu_open == i) {
+                ui_menu_invalidate_open();
+            }
+            return;
+        }
+    }
+}
+
 void
 menus_apply_front(void)
 {
@@ -583,13 +1013,17 @@ menus_apply_front(void)
     /* Before the frame paints, so the focused picture's colors are
      * the ones on screen. A folder or document in front leaves them. */
     picture_sync_palette();
-    /* 0 finder, 1 editor, 2 picture, 3 calculator. */
+    /* 0 finder, 1 editor, 2 picture, 3 calculator, 4 sound, 5 cd. */
     if (app_calc_front_is()) {
         want = 3;
     } else if (editor_front_is_doc()) {
         want = 1;
     } else if (picture_front_is()) {
         want = 2;
+    } else if (sound_front_is()) {
+        want = 4;
+    } else if (cdplay_front_is()) {
+        want = 5;
     } else {
         want = 0;
     }
@@ -598,6 +1032,12 @@ menus_apply_front(void)
             app_sync_menus();
         } else if (want == 1) {
             sync_editor_undo();
+        } else if (want == 4) {
+            sync_sound_controls();
+        } else if (want == 5) {
+            cd_refresh_if_opened();
+            sync_cd_controls();
+            sync_cd_lists();
         }
         /* A highlight already invalidates its row. Repaint the open
          * pulldown only when a check or an enabled flag changed. */
@@ -608,6 +1048,9 @@ menus_apply_front(void)
         menus_sync_windows();
         return;
     }
+    if (mode == 5) {
+        memset(&ui_get()->submenu, 0, sizeof(ui_get()->submenu));
+    }
     mode = want;
     ui_menu_close();
     if (want == 3) {
@@ -617,6 +1060,10 @@ menus_apply_front(void)
         sync_editor_undo();
     } else if (want == 2) {
         menus_build_picture();
+    } else if (want == 4) {
+        menus_build_sound();
+    } else if (want == 5) {
+        menus_build_cd();
     } else {
         menus_build_finder();
         app_sync_menus();
@@ -729,6 +1176,39 @@ menus_shortcut_command(int key)
         default: return CMD_NONE;
         }
     }
+    if (sound_front_is()) {
+        if (key == GrKey_Space) {
+            return CMD_SND_PLAY;
+        }
+        switch (key) {
+        case GrKey_Control_O: return CMD_OPEN;
+        case GrKey_Control_W: return CMD_CLOSE;
+        case GrKey_Control_I: return CMD_SND_INFO;
+        case GrKey_Control_S: return CMD_SND_STOP;
+        case GrKey_Control_Q: return CMD_QUIT;
+        default: return CMD_NONE;
+        }
+    }
+    if (cdplay_front_is()) {
+        if (key == GrKey_Space) {
+            return CMD_CD_PLAY;
+        }
+        if (key == GrKey_Control_Left
+            || (ui_get()->kb_ctrl && key == GrKey_Left)) {
+            return CMD_CD_PREV;
+        }
+        if (key == GrKey_Control_Right
+            || (ui_get()->kb_ctrl && key == GrKey_Right)) {
+            return CMD_CD_NEXT;
+        }
+        switch (key) {
+        case GrKey_Control_W: return CMD_CLOSE;
+        case GrKey_Control_I: return CMD_CD_INFO;
+        case GrKey_Control_S: return CMD_CD_STOP;
+        case GrKey_Control_Q: return CMD_QUIT;
+        default: return CMD_NONE;
+        }
+    }
     switch (key) {
     case GrKey_Control_N: return CMD_NEW_FOLDER;
     case GrKey_Control_O: return CMD_OPEN;
@@ -763,6 +1243,14 @@ menus_handle_command(int cmd)
     UiState *ui;
     int front;
 
+    if (cmd >= CMD_CD_DRIVE_BASE && cmd < CMD_CD_TRACK_BASE) {
+        cdplay_choose_drive(cmd - CMD_CD_DRIVE_BASE);
+        return;
+    }
+    if (cmd >= CMD_CD_TRACK_BASE && cmd < CMD_WINDOW_BASE) {
+        cdplay_choose_track(cmd - CMD_CD_TRACK_BASE);
+        return;
+    }
     if (cmd >= CMD_WINDOW_BASE && cmd < CMD_WINDOW_BASE + UI_MAX_WINDOWS) {
         ui_window_raise(cmd - CMD_WINDOW_BASE);
         return;
@@ -846,9 +1334,35 @@ menus_handle_command(int cmd)
     case CMD_OPEN:
         if (picture_front_is()) {
             picture_open_another();
+        } else if (sound_front_is()) {
+            sound_open_another();
         } else {
             app_open_selection();
         }
+        break;
+    case CMD_SND_INFO:
+        sound_show_info();
+        break;
+    case CMD_SND_PLAY:
+        sound_press_play();
+        break;
+    case CMD_SND_STOP:
+        sound_press_stop();
+        break;
+    case CMD_CD_INFO:
+        cdplay_show_info();
+        break;
+    case CMD_CD_PLAY:
+        cdplay_press_play();
+        break;
+    case CMD_CD_STOP:
+        cdplay_press_stop();
+        break;
+    case CMD_CD_PREV:
+        cdplay_press_prev();
+        break;
+    case CMD_CD_NEXT:
+        cdplay_press_next();
         break;
     case CMD_PIC_INFO:
         picture_show_info();

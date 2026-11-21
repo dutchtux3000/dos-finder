@@ -207,6 +207,8 @@ APP_SRCS := \
 	src/sound/fmt_mod.c \
 	src/sound/fmt_midi.c \
 	src/sound/wav.c \
+	src/sound/sndmeta.c \
+	src/sound/sndinfo.c \
 	src/sound/midi.c \
 	src/sound/mp3dec.c \
 	src/sound/moddec.c \
@@ -431,7 +433,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 
 .PHONY: all bootstrap bootstrap-djgpp linux dos release \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
-        test-install test-editor test-editor-view test-picture test-picture-info test-damage test-zip test-zip-lfn test-kbd test-settings \
+        test-install test-editor test-editor-view test-picture test-picture-info test-sound-info test-damage test-zip test-zip-lfn test-kbd test-settings \
         test-plat test-platform test-platform-dos test-volume-dos test-cd-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-folder-place test-app test-calc test-mixer test-session test-audio test-run test-run-dos \
         fix-icons \
         install install-dos \
@@ -941,7 +943,8 @@ test-ui-handlers: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_H
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 	$(ROOT)/bin/ui_occlusion_test
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/picker_seed_test $(ROOT)/tests/picker_seed_test.c
+		-Wl,--gc-sections -o $(ROOT)/bin/picker_seed_test \
+		$(ROOT)/tests/picker_seed_test.c $(ROOT)/src/fs/path.c
 	$(ROOT)/bin/picker_seed_test
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/ui_dialog_test $(ROOT)/tests/ui_dialog_test.c
@@ -1007,6 +1010,17 @@ test-picture-info: bin
 		-Wl,--gc-sections -o $(ROOT)/bin/picture_info_test \
 		$(ROOT)/tests/picture_info_test.c $(ROOT)/src/picture/picmeta.c
 	$(ROOT)/bin/picture_info_test
+
+test-sound-info: bin
+	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
+		-Wstrict-prototypes -Werror=implicit-function-declaration \
+		-fno-common -O2 -I$(ROOT)/src \
+		-DSOUND_AUDIO_DIR=\"$(ROOT)/tests/audio\" \
+		-o $(ROOT)/bin/sound_info_test \
+		$(ROOT)/tests/sound_info_test.c \
+		$(ROOT)/src/sound/sndmeta.c \
+		$(ROOT)/src/sound/sndinfo.c
+	$(ROOT)/bin/sound_info_test
 
 test-damage: bin
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/damage_test \
@@ -1088,7 +1102,7 @@ clean:
 	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_font_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/editor_damage_test $(ROOT)/bin/picture_test $(ROOT)/bin/audio_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
-		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test $(ROOT)/bin/mixer_test $(ROOT)/bin/mixer_linux_test \
+		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/sound_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test $(ROOT)/bin/mixer_test $(ROOT)/bin/mixer_linux_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/ui_progress_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/ui_occlusion_test $(ROOT)/bin/ui_controls_test $(ROOT)/bin/fileui_progress_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test
 	rm -f $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test $(ROOT)/bin/run_test $(ROOT)/bin/LAUNTEST.EXE
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE $(ROOT)/bin/gallery_test

@@ -109,7 +109,9 @@ confirmation and the archive password. Read-only media cannot accept writes.
 ## Audio CDs and closing
 An audio CD folder lists tracks instead of ordinary files. Open a track
 in the [CD player](cd.md). Tracks cannot be copied, renamed, or deleted
-as if they were files. A data CD shows its ordinary files instead.
+as if they were files. Opening that folder again while the disc is
+playing or paused shows the tracks already read and does not search
+the disc again. A data CD shows its ordinary files instead.
 
 Use **Alt+Tab** or **Ctrl+Tab** to switch among open windows; add **Shift**
 to go backward. See [Desktop](desktop.md) for window switching details.

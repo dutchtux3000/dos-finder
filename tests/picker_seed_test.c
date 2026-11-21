@@ -33,6 +33,59 @@ location(UiWindow *w)
     return logical[0] != '\0' ? logical : NULL;
 }
 
+static int g_seed_folder = 1;
+
+int
+fs_is_dir(const char *path)
+{
+    (void)path;
+    return g_seed_folder;
+}
+
+int
+fs_zip_is_file(const char *path)
+{
+    int n;
+
+    if (path == NULL) {
+        return 0;
+    }
+    n = (int)strlen(path);
+    return n >= 4 && strcmp(path + n - 4, ".ZIP") == 0;
+}
+
+int
+fs_zip_is_inside(const char *path)
+{
+    if (path == NULL) {
+        return 0;
+    }
+    return strstr(path, ".ZIP/") != NULL;
+}
+
+int
+fs_zip_stat(const char *path, int *is_dir, unsigned long *size,
+            unsigned long *mtime)
+{
+    const char *base;
+
+    (void)size;
+    (void)mtime;
+    if (is_dir != NULL) {
+        base = path;
+        if (path != NULL) {
+            while (*path != '\0') {
+                if (*path == '/' || *path == '\\') {
+                    base = path + 1;
+                }
+                path++;
+            }
+        }
+        *is_dir = base != NULL && base[0] != '\0' && strchr(base, '.') == NULL;
+    }
+    return 0;
+}
+
 int
 main(void)
 {
@@ -66,6 +119,28 @@ main(void)
     state.active_win = -1;
     seed_dir(&picker);
     assert(strcmp(picker.dir, "C:/") == 0);
+    state.active_win = 0;
+    g_seed_folder = 0;
+    strcpy(logical, "D:/SOUNDS/CLIP.WAV");
+    seed_dir(&picker);
+    assert(strcmp(picker.dir, "D:/SOUNDS") == 0);
+    strcpy(logical, "C:/CLIP.WAV");
+    seed_dir(&picker);
+    assert(strcmp(picker.dir, "C:/") == 0);
+    strcpy(logical, "D:/ARCHIVE.ZIP");
+    seed_dir(&picker);
+    assert(strcmp(picker.dir, "D:/ARCHIVE.ZIP") == 0);
+    strcpy(logical, "D:/ARCHIVE.ZIP/Long folder name");
+    seed_dir(&picker);
+    assert(strcmp(picker.dir, "D:/ARCHIVE.ZIP/Long folder name") == 0);
+    strcpy(logical, "D:/ARCHIVE.ZIP/CLIP.WAV");
+    seed_dir(&picker);
+    assert(strcmp(picker.dir, "D:/ARCHIVE.ZIP") == 0);
+    strcpy(g_pick_seed, "C:/DESKTOP/NOTE.TXT");
+    seed_dir(&picker);
+    assert(strcmp(picker.dir, "C:/DESKTOP") == 0);
+    assert(g_pick_seed[0] == '\0');
+    g_seed_folder = 1;
     for (mode = 0; mode <= 2; mode++) {
         picker.save_mode = mode;
         n = pick_chain(&picker, slots);
@@ -107,6 +182,6 @@ main(void)
     assert(requested[0].w == UI_PICKER_W + UI_SHADOW);
     assert(requested[0].h == UI_PICKER_H + 40 + UI_SHADOW);
     assert(requested[1].h == POP_MAX * POP_ROW_H + 2 + UI_SHADOW);
-    puts("Picker location: opaque folder state, archive paths, missing location, desktop focus, and picker focus order passed");
+    puts("Picker location: opaque folder state, archive paths, file parents, missing location, desktop focus, and picker focus order passed");
     return 0;
 }

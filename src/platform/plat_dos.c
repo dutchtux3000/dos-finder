@@ -1540,8 +1540,10 @@ int
 plat_cd_position(int letter, unsigned long *frame, int *playing, int *paused)
 {
     unsigned char buf[11];
-    unsigned long got;
+    unsigned long got, now;
     int status, rc;
+    static unsigned long idle_log_ms;
+    static unsigned long idle_log_frame;
 
     letter = cd_norm(letter);
     if (frame != NULL) {
@@ -1571,7 +1573,18 @@ plat_cd_position(int letter, unsigned long *frame, int *playing, int *paused)
     if (rc == 0) {
         got = cd_msf_frame(buf[10], buf[9], buf[8]);
         g_cd_frame = got;
+        /* Bit 9 stays set while the drive is in play mode. It clears
+         * when the track ends, and also when a directory lookup stops
+         * the disc early. */
         if (g_cd_play && (status & 0x0200) == 0) {
+            now = plat_msec();
+            if (idle_log_ms == 0 || got != idle_log_frame
+                || now - idle_log_ms >= 500ul) {
+                plat_log("cd idle %c: frame %lu status 0x%04x",
+                         letter, got, (unsigned)status);
+                idle_log_ms = now;
+                idle_log_frame = got;
+            }
             g_cd_play = 0;
             g_cd_pause = 0;
         }
@@ -1579,8 +1592,11 @@ plat_cd_position(int letter, unsigned long *frame, int *playing, int *paused)
 #else
     (void)buf;
     (void)got;
+    (void)now;
     (void)status;
     (void)rc;
+    (void)idle_log_ms;
+    (void)idle_log_frame;
 #endif
     if (frame != NULL) {
         *frame = g_cd_frame;
@@ -1602,4 +1618,15 @@ plat_cd_busy(int letter)
         return 0;
     }
     return g_cd_play || g_cd_pause;
+}
+
+void
+plat_cd_keep_playing(int letter)
+{
+    letter = cd_norm(letter);
+    if (letter == 0 || letter != g_cd_letter) {
+        return;
+    }
+    g_cd_pause = 0;
+    g_cd_play = 1;
 }

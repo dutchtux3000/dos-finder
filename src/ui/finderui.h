@@ -124,14 +124,23 @@ typedef struct {
     int disabled;
     int separator;
     int command;
+    /* 1 draws gfx/glyphs/submenu.png and opens UiState.submenu. */
+    int submenu;
 } UiMenuItem;
 
 typedef struct {
     char title[16];
     UiGlyph glyph; /* Optional menu title mark instead of text. */
     int nitems;
+    /* When set, every row is more[0..nitems). nitems may pass UI_MAX_ITEMS.
+     * NULL keeps rows in items[] and nitems at most UI_MAX_ITEMS. */
+    UiMenuItem *more;
     UiMenuItem items[UI_MAX_ITEMS];
 } UiMenu;
+
+/* Rows live in more[0..nitems) when more is set, otherwise in items[]. */
+#define ui_menu_row(m, i) \
+    ((m)->more != NULL ? &(m)->more[(i)] : &(m)->items[(i)])
 
 typedef struct {
     int x, y;
@@ -227,9 +236,14 @@ typedef struct {
     int overlay_win;
     UiWindow windows[UI_MAX_WINDOWS];
     UiMenu menus[UI_MAX_MENUS];
+    /* Child panel for a row whose submenu flag is set. Not a bar title. */
+    UiMenu submenu;
     int nmenus;
     int menu_open;
     int menu_hilite;
+    int menu_sub; /* 1 while that child panel is open. */
+    int menu_sub_hilite; /* -1 is none. */
+    int menu_sub_item; /* Parent row that opened it. */
     UiDeskIcon desk[UI_MAX_DESK_ICONS];
     int ndesk;
     UiTracking tracking;
@@ -504,6 +518,11 @@ int  ui_check_glyph_h(void);
 int  ui_down_glyph_w(void);
 int  ui_down_glyph_h(void);
 void ui_draw_down_glyph(int x, int y, int invert);
+/* Right-pointing mark on a row that opens a submenu.
+ * Art is gfx/glyphs/submenu.png. */
+int  ui_submenu_glyph_w(void);
+int  ui_submenu_glyph_h(void);
+void ui_draw_submenu_glyph(int x, int y, int invert);
 void ui_draw_label(int cx, int y, const char *s, int selected);
 
 int  ui_cursors_init(void);
@@ -541,6 +560,13 @@ void ui_menu_set_blink(int count);
 void ui_choice_blink(void (*paint)(int inverted, void *ctx), void *ctx);
 int  ui_menu_handle_key(GrEvent *ev);
 void ui_menu_pulldown_rect(int idx, int *x, int *y, int *w, int *h);
+/* Child panel of the open menu. Valid while menu_sub is set. */
+void ui_menu_submenu_rect(int *x, int *y, int *w, int *h);
+/* Screen size for a pulldown that does not fit. Defaults to 640x480. */
+void ui_menu_set_screen(int w, int h);
+/* Scroll the open pulldown, or the child panel under the pointer.
+ * Positive dy moves the list down. A short menu stays put. */
+void ui_menu_wheel(int mx, int my, int dy);
 
 void ui_dialog_move(int mx, int my);
 void ui_dialog_press(int mx, int my, long time, int shift);

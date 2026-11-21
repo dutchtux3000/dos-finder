@@ -137,6 +137,9 @@ int  plat_cd_resume(int letter);
 int  plat_cd_position(int letter, unsigned long *frame, int *playing, int *paused);
 /* 1 from the first play until the second stop, including a pause. */
 int  plat_cd_busy(int letter);
+/* Put the play flag back after an idle poll cleared it. No device
+ * command. The next position poll asks the drive again. */
+void plat_cd_keep_playing(int letter);
 /* On DOS, A:, B:, and CD-ROM return empty without touching the disc.
  * Hard disks are read. Linux reads every letter. */
 int  plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k);

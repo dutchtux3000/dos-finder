@@ -7,6 +7,7 @@
 #include "app/menus.h"
 #include "platform/plat.h"
 #include "picture/picture.h"
+#include "cd/cdplay.h"
 
 void
 app_set_view(int view, int sort)
@@ -31,6 +32,12 @@ app_view_checked(int cmd)
 {
     FolderView *m;
     FinderPrefs pref;
+    if (cmd >= CMD_CD_DRIVE_BASE && cmd < CMD_CD_TRACK_BASE) {
+        return cdplay_drive_selected() == (cmd - CMD_CD_DRIVE_BASE);
+    }
+    if (cmd >= CMD_CD_TRACK_BASE && cmd < CMD_WINDOW_BASE) {
+        return cdplay_track_selected() == (cmd - CMD_CD_TRACK_BASE);
+    }
     if (cmd >= CMD_WINDOW_BASE && cmd < CMD_WINDOW_BASE + UI_MAX_WINDOWS) {
         return ui_window_front() == (cmd - CMD_WINDOW_BASE);
     }

@@ -6,6 +6,7 @@
  * Glyphs. Art is the PNGs in gfx/glyphs, baked into glyphs_data.h.
  * df.png is the menu-bar monogram. check.png is the menu check.
  * down.png is the arrow on the right of a pulldown button.
+ * submenu.png is the mark on a row that opens a submenu.
  * folder_lock.png is the padlock for a locked folder. The info strip
  * draws it beside the item count and does not invert it. List view
  * draws it on a read-only folder, and a selected row does invert it.
@@ -213,6 +214,25 @@ void
 ui_draw_down_glyph(int x, int y, int invert)
 {
     draw_glyph(x, y, finder_down, FINDER_DOWN_W, FINDER_DOWN_H, invert);
+}
+
+int
+ui_submenu_glyph_w(void)
+{
+    return FINDER_SUBMENU_W;
+}
+
+int
+ui_submenu_glyph_h(void)
+{
+    return FINDER_SUBMENU_H;
+}
+
+void
+ui_draw_submenu_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_submenu, FINDER_SUBMENU_W, FINDER_SUBMENU_H,
+               invert);
 }
 
 int

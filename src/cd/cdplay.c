@@ -14,6 +14,7 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include "cd/cdplay.h"
+#include "app/app.h"
 #include "fs/fs.h"
 #include "platform/plat.h"
 #include "ui/finderui.h"
@@ -31,6 +32,9 @@
 /* The drive plays the audio. The clock and the next-track check share
  * this interval. A file player still wakes faster to refill its buffer. */
 #define CD_CLOCK_MS 200
+/* Wait out the folder open, then start this track again. A second
+ * try covers a play that the open stops. Then the button shows Play. */
+#define CD_HOLD_WAIT 400
 #define POP_NONE  0
 #define POP_DRIVE 1
 #define POP_TRACK 2
@@ -72,6 +76,10 @@ static int g_letter;
 static int g_n;
 static int g_i;
 static unsigned long g_off;
+/* A folder open can knock the drive out of play mode. These time the
+ * restart of the same track so a burst of idle reports sends one play. */
+static unsigned long g_hold_ms;
+static int g_hold_tries;
 static int g_ndrives;
 static char g_letters[26];
 static char g_drive_label[26][32];
@@ -93,6 +101,7 @@ static void cd_pop_dismiss(UiWindow *w);
 static void cd_layout(const UiWindow *w, CdLay *lay);
 static int cd_play_from(unsigned long off);
 static void cd_enter(int letter);
+static int frame_in_track(unsigned long frame);
 static void cd_apply_title(void);
 
 static void
@@ -503,6 +512,8 @@ cd_enter(int letter)
     g_playing = 0;
     g_paused = 0;
     g_played = 0;
+    g_hold_ms = 0;
+    g_hold_tries = 0;
     n = 0;
     if (letter != 0) {
         rc = fs_cd_audio(letter, g_tracks, PLAT_CD_MAX, &n);
@@ -1175,19 +1186,35 @@ draw_cd(UiWindow *w)
 static void
 press_play(void)
 {
-    int rc;
+    unsigned long frame;
+    int rc, playing, paused;
 
     if (!transport_ready()) {
         return;
     }
     if (g_playing && g_paused) {
-        rc = plat_cd_resume(g_letter);
-        if (rc != 0) {
-            ui_error("This CD cannot be played.");
-            plat_log("cd resume %s: result %d", g_logical, rc);
+        frame = 0;
+        playing = 0;
+        paused = 0;
+        plat_cd_position(g_letter, &frame, &playing, &paused);
+        /* A drive that fell back to the lead-in is stopped. MSCDEX
+         * resume only continues a pause, so play from the offset. */
+        if (paused && frame_in_track(frame)) {
+            rc = plat_cd_resume(g_letter);
+            if (rc != 0) {
+                ui_error("This CD cannot be played.");
+                plat_log("cd resume %s: result %d", g_logical, rc);
+            } else {
+                g_paused = 0;
+                plat_log("cd resume %s", g_logical);
+            }
         } else {
-            g_paused = 0;
-            plat_log("cd resume %s", g_logical);
+            g_hold_ms = 0;
+            g_hold_tries = 0;
+            rc = cd_play_from(g_off);
+            if (rc > 0) {
+                ui_error("This CD cannot be played.");
+            }
         }
     } else if (g_playing) {
         rc = plat_cd_stop(g_letter);
@@ -1225,6 +1252,8 @@ press_stop(void)
     g_paused = 0;
     g_off = 0;
     g_played = 1;
+    g_hold_ms = 0;
+    g_hold_tries = 0;
     plat_log("cd stop %s", g_logical);
     if (rc != 0 || rc2 != 0) {
         ui_error("This CD cannot be played.");
@@ -1348,10 +1377,36 @@ cd_close(UiWindow *w)
     return 1;
 }
 
+static int
+frame_in_track(unsigned long frame)
+{
+    unsigned long end;
+
+    if (g_n <= 0 || g_i < 0 || g_i >= g_n) {
+        return 0;
+    }
+    end = g_tracks[g_i].start_frame + g_tracks[g_i].frames;
+    return frame >= g_tracks[g_i].start_frame && frame < end;
+}
+
+/* 1 when the reported frame is more than one second before the end.
+ * Frame 150 is the lead-in, 00:02:00, not the end of a later track. */
+static int
+frame_before_end(unsigned long frame)
+{
+    unsigned long end;
+
+    if (g_n <= 0 || g_i < 0 || g_i >= g_n) {
+        return 0;
+    }
+    end = g_tracks[g_i].start_frame + g_tracks[g_i].frames;
+    return frame + 75ul < end;
+}
+
 static void
 poll_disc(void)
 {
-    unsigned long frame, ms, bucket;
+    unsigned long frame, ms, bucket, now;
     int playing, paused, rc;
 
     if (g_letter == 0) {
@@ -1365,6 +1420,47 @@ poll_disc(void)
     paused = 0;
     plat_cd_position(g_letter, &frame, &playing, &paused);
     if (g_playing && !g_paused && !playing && !paused) {
+        /* The folder open stops the disc and the Q channel sits on
+         * the lead-in. Resume cannot start it: the drive is stopped,
+         * not paused. Play this track again from the saved offset.
+         * A frame within one second of the end still advances. */
+        /* g_off is the last real position. Near the end of the
+         * track, a lead-in report is the song finishing. */
+        if (frame_before_end(frame)
+            && g_off + 75ul < g_tracks[g_i].frames) {
+            now = plat_msec();
+            if (g_hold_ms == 0) {
+                g_hold_ms = now;
+                plat_log("cd hold %s frame %lu", g_logical, frame);
+            }
+            if (g_hold_tries < 2
+                && now - g_hold_ms >= (unsigned long)CD_HOLD_WAIT) {
+                g_hold_tries++;
+                g_hold_ms = now;
+                plat_log("cd hold %s resume off %lu", g_logical, g_off);
+                rc = cd_play_from(g_off);
+                if (rc > 0) {
+                    ui_error("This CD cannot be played.");
+                }
+                invalidate_cd();
+                return;
+            }
+            if (g_hold_tries >= 2
+                && now - g_hold_ms >= (unsigned long)CD_HOLD_WAIT) {
+                g_playing = 0;
+                g_paused = 0;
+                g_hold_ms = 0;
+                g_hold_tries = 0;
+                plat_log("cd hold %s stopped", g_logical);
+                invalidate_cd();
+                return;
+            }
+            plat_cd_keep_playing(g_letter);
+            return;
+        }
+        g_hold_ms = 0;
+        g_hold_tries = 0;
+        plat_log("cd end %s frame %lu", g_logical, frame);
         if (g_n > 0 && g_i >= 0 && g_i + 1 < g_n) {
             g_playing = 0;
             g_paused = 0;
@@ -1393,6 +1489,10 @@ poll_disc(void)
         if (g_off > g_tracks[g_i].frames) {
             g_off = g_tracks[g_i].frames;
         }
+    }
+    if (playing) {
+        g_hold_ms = 0;
+        g_hold_tries = 0;
     }
     ms = g_off * 1000ul / 75ul;
     bucket = ms / (unsigned long)CD_CLOCK_MS;
@@ -1472,6 +1572,181 @@ cdplay_drive(void)
         return 0;
     }
     return g_letter;
+}
+
+int
+cdplay_front_is(void)
+{
+    return window_live() && ui_get()->active_win == g_win;
+}
+
+int
+cdplay_is_playing(void)
+{
+    return g_playing && !g_paused;
+}
+
+int
+cdplay_can_play(void)
+{
+    return transport_ready();
+}
+
+int
+cdplay_can_prev(void)
+{
+    return can_step(-1);
+}
+
+int
+cdplay_can_next(void)
+{
+    return can_step(1);
+}
+
+void
+cdplay_press_play(void)
+{
+    if (!window_live()) {
+        return;
+    }
+    press_play();
+}
+
+void
+cdplay_press_stop(void)
+{
+    if (!window_live()) {
+        return;
+    }
+    press_stop();
+}
+
+void
+cdplay_press_prev(void)
+{
+    if (!window_live()) {
+        return;
+    }
+    cd_step(-1);
+}
+
+void
+cdplay_press_next(void)
+{
+    if (!window_live()) {
+        return;
+    }
+    cd_step(1);
+}
+
+int
+cdplay_drive_count(void)
+{
+    return g_ndrives;
+}
+
+void
+cdplay_refresh_drives(void)
+{
+    remember_drives();
+}
+
+const char *
+cdplay_drive_label(int index)
+{
+    if (index < 0 || index >= g_ndrives) {
+        return "";
+    }
+    return g_drive_label[index];
+}
+
+int
+cdplay_drive_selected(void)
+{
+    int i;
+
+    if (g_letter == 0) {
+        return -1;
+    }
+    for (i = 0; i < g_ndrives; i++) {
+        if (g_letters[i] == g_letter) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int
+cdplay_track_count(void)
+{
+    return g_n;
+}
+
+const char *
+cdplay_track_label(int index)
+{
+    if (index < 0 || index >= g_n) {
+        return "";
+    }
+    return g_track_label[index];
+}
+
+int
+cdplay_track_selected(void)
+{
+    if (g_n < 1 || g_i < 0 || g_i >= g_n) {
+        return -1;
+    }
+    return g_i;
+}
+
+void
+cdplay_choose_drive(int index)
+{
+    if (!window_live()) {
+        return;
+    }
+    remember_drives();
+    if (index < 0 || index >= g_ndrives) {
+        return;
+    }
+    cd_enter(g_letters[index]);
+    cd_apply_title();
+    invalidate_cd();
+}
+
+void
+cdplay_choose_track(int index)
+{
+    int rc;
+
+    if (!window_live()) {
+        return;
+    }
+    if (index < 0 || index >= g_n) {
+        return;
+    }
+    cd_pop_dismiss(NULL);
+    g_i = index;
+    g_off = 0;
+    cd_apply_title();
+    rc = cd_play_from(0);
+    if (rc > 0) {
+        ui_error("This CD cannot be played.");
+    }
+    invalidate_cd();
+}
+
+void
+cdplay_show_info(void)
+{
+    if (!window_live() || g_letter == 0 || g_n < 1
+        || g_i < 0 || g_i >= g_n) {
+        plat_beep();
+        return;
+    }
+    app_info_show(g_logical);
 }
 
 void

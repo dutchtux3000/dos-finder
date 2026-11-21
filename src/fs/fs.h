@@ -217,7 +217,10 @@ int  fs_kind(const FolderEntry *e);
 int  fs_name_kind(const char *name, unsigned attr);
 
 /* Audio CD. The folder list uses tracks only for an audio-only root.
- * The player uses fs_cd_tracks for every disc, including a hybrid. */
+ * The player uses fs_cd_tracks for every disc, including a hybrid.
+ * While a drive is playing or paused, track info and a new folder
+ * listing use the last table of contents. A name lookup is not sent
+ * to that drive: on MS-DOS it leaves play mode. */
 typedef struct FsCdTrack {
     int number;
     unsigned long start_frame;
@@ -237,6 +240,12 @@ int  fs_cd_audio(int letter, FsCdTrack *out, int max, int *n);
  * and returns 0. Anything else returns err unchanged. */
 int  fs_cd_finish(const char *logical, FolderEntry *ents, int max,
                   int *n, int err);
+/* 1 when logical is a volume root plus "Track N" or "Track NN",
+ * number 1..99, either case, with at most one slash after the colon.
+ * letter is uppercase. A nested folder is not a track. */
+int  fs_cd_track_path(const char *logical, int *letter, int *number);
+/* MM:SS from Red Book frames (75 per second). Minutes stop at 999. */
+void fs_cd_format_time(unsigned long frames, char *out, int n);
 
 /* Initialize a listing to zero before first use. Reading replaces its storage;
  * errors other than truncation leave it empty. No folder-pool slot is used. */

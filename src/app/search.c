@@ -1428,10 +1428,6 @@ app_search_get_info(void)
         ui_alert("Select an item.");
         return;
     }
-    if (g_hits[g_sel].attr & FS_ATTR_TRACK) {
-        plat_beep();
-        return;
-    }
     app_info_show(g_hits[g_sel].path);
 }
 

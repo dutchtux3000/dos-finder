@@ -1015,6 +1015,7 @@ ui_init(void)
     g_ui.overlay_win = -1;
     g_ui.menu_open = -1;
     g_ui.menu_hilite = -1;
+    g_ui.menu_sub_hilite = -1;
     g_ui.active_win = -1;
     g_ui.last_click_icon = -1;
     g_ui.track_win = -1;
@@ -1029,6 +1030,7 @@ ui_init(void)
     if (g_ui.back == NULL) {
         return 0;
     }
+    ui_menu_set_screen(GrScreenX(), GrScreenY());
     ui_mark_dirty();
     return 1;
 }
@@ -1048,6 +1050,7 @@ ui_recreate_backbuffer(void)
     if (g_ui.back == NULL) {
         return 0;
     }
+    ui_menu_set_screen(GrScreenX(), GrScreenY());
     ui_mark_dirty();
     return 1;
 }
@@ -1100,6 +1103,7 @@ paint_region(int x, int y, int w, int h)
 {
     int x2, y2;
     int mx, my, mw, mh;
+    int sx, sy, sw, sh, menu_hit;
 
     x2 = x + w - 1;
     y2 = y + h - 1;
@@ -1115,7 +1119,14 @@ paint_region(int x, int y, int w, int h)
     }
     if (g_ui.menu_open >= 0) {
         ui_menu_pulldown_rect(g_ui.menu_open, &mx, &my, &mw, &mh);
-        if (overlay_hits(mx, my, mw + UI_SHADOW, mh + UI_SHADOW, x, y, w, h)) {
+        menu_hit = overlay_hits(mx, my, mw + UI_SHADOW, mh + UI_SHADOW,
+                                x, y, w, h);
+        if (!menu_hit && g_ui.menu_sub) {
+            ui_menu_submenu_rect(&sx, &sy, &sw, &sh);
+            menu_hit = overlay_hits(sx, sy, sw + UI_SHADOW, sh + UI_SHADOW,
+                                    x, y, w, h);
+        }
+        if (menu_hit) {
             ui_draw_pulldown();
         }
     }

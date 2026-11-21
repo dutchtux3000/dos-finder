@@ -18,6 +18,14 @@ void sound_pause(void);
 void sound_resume(void);
 /* 1 when a file is playing and not paused. */
 int  sound_is_playing(void);
+/* 1 when the sound window is the front window. */
+int  sound_front_is(void);
+/* Same actions as the Play/Pause and Stop buttons. */
+void sound_press_play(void);
+void sound_press_stop(void);
+/* File > Open and File > Sound information while that window is front. */
+void sound_open_another(void);
+void sound_show_info(void);
 void sound_shutdown(void);
 
 #endif

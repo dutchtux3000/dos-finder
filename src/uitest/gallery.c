@@ -531,6 +531,7 @@ static const struct {
     { "DF", ui_draw_df_glyph },
     { "Check", ui_draw_check_glyph },
     { "Down", ui_draw_down_glyph },
+    { "Submenu", ui_draw_submenu_glyph },
     { "Folder lock", ui_draw_folder_lock },
     { "Icon lock 16", ui_draw_icon_lock_16 },
     { "Icon lock 32", ui_draw_icon_lock },

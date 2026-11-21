@@ -178,6 +178,8 @@ void sound_resume(void) { sound_resumes++; }
 void cdplay_pause(void) { cd_pauses++; }
 void cdplay_resume(void) { cd_resumes++; }
 int cdplay_drive(void) { return cd_drive; }
+int cdplay_drive_selected(void) { return -1; }
+int cdplay_track_selected(void) { return -1; }
 void app_folder_click_release(int moved) { (void)moved; }
 void ui_window_destroy(int i)
 {

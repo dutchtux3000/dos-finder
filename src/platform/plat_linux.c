@@ -1140,3 +1140,15 @@ plat_cd_busy(int letter)
     }
     return g_cd_play || g_cd_pause;
 }
+
+void
+plat_cd_keep_playing(int letter)
+{
+    letter = cd_norm(letter);
+    if (letter == 0 || letter != g_cd_letter) {
+        return;
+    }
+    g_cd_pause = 0;
+    g_cd_play = 1;
+    g_cd_ms = plat_msec();
+}

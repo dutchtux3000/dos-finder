@@ -1021,7 +1021,7 @@ test_cd_audio(void)
     char loghost[PLAT_PATH_N];
     FILE *log;
     unsigned long bytes, frame;
-    int n, na, nd, e, saw_e, saw_c, saw_pos;
+    int n, na, nd, e, saw_e, saw_c, saw_pos, saw_store;
     int playing, paused;
 
     make_dir("E:/");
@@ -1089,6 +1089,30 @@ test_cd_audio(void)
            && audio[1].number == 2 && audio[1].start_frame == 22500ul
            && audio[1].frames == 13500ul,
            "track length is the next start minus this start");
+    {
+        int tletter, tnumber;
+        char clock[16];
+        expect(fs_cd_track_path("E:/Track 01", &tletter, &tnumber)
+               && tletter == 'E' && tnumber == 1,
+               "track path keeps the letter and number");
+        expect(fs_cd_track_path("e:/track 2", &tletter, &tnumber)
+               && tletter == 'E' && tnumber == 2,
+               "track path accepts a short number");
+        expect(!fs_cd_track_path("E:/NOTE.TXT", &tletter, &tnumber),
+               "a file is not a track path");
+        expect(!fs_cd_track_path("E:/SUB/Track 01", &tletter, &tnumber),
+               "a nested name is not a track path");
+        expect(!fs_cd_track_path("E:/Track 00", &tletter, &tnumber),
+               "track 0 is rejected");
+        expect(!fs_cd_track_path("E:/Track 100", &tletter, &tnumber),
+               "track 100 is rejected");
+        fs_cd_format_time(75, clock, (int)sizeof(clock));
+        expect(strcmp(clock, "00:01") == 0, "75 frames is one second");
+        fs_cd_format_time(13500, clock, (int)sizeof(clock));
+        expect(strcmp(clock, "03:00") == 0, "13500 frames is three minutes");
+        fs_cd_format_time(9000, clock, (int)sizeof(clock));
+        expect(strcmp(clock, "02:00") == 0, "9000 frames is two minutes");
+    }
     expect(fs_cd_cached_audio('E'), "listing an audio CD remembers it");
     fs_volume_read_media('E');
     fs_cd_drive_label('E', label, (int)sizeof(label));
@@ -1155,6 +1179,14 @@ test_cd_audio(void)
            "Linux playback advances the Red Book clock");
     expect(plat_cd_stop('E') == 0 && plat_cd_stop('E') == 0 && !plat_cd_busy('E'),
            "a second stop leaves the drive idle");
+    plat_cd_keep_playing('C');
+    expect(!plat_cd_busy('E') && !plat_cd_busy('C'),
+           "keep playing ignores a drive that is not the current disc");
+    plat_cd_keep_playing('E');
+    expect(plat_cd_busy('E'),
+           "keep playing restores the flag without a device command");
+    expect(plat_cd_stop('E') == 0 && plat_cd_stop('E') == 0 && !plat_cd_busy('E'),
+           "a second stop after the restore leaves the drive idle");
     plat_log_close();
     saw_e = 0;
     saw_c = 0;
@@ -1183,17 +1215,60 @@ test_cd_audio(void)
     expect(model != NULL && find_record(&model->listing, "Track 01") != NULL,
            "folder model lists Track 01");
     expect(plat_cd_play('E', 0, 200000ul) == 0, "play while the folder is open");
+    plat_log_open("FS-CD-BUSY.LOG");
+    expect(fs_is_dir("E:/") == 1 && fs_exists("E:/") == 1,
+           "a playing CD root is a folder without a directory lookup");
+    expect(fs_is_dir("E:/Track 01") == 0 && fs_exists("E:/Track 01") == 0
+           && plat_cd_busy('E'),
+           "a playing track is not looked up on the disc");
     n = 0;
     expect(fs_list_dir("E:/", ents, 8, &n) == 0
            && find_listed(ents, n, "Track 01") != NULL,
            "a new list during playback shows the audio tracks");
+    na = 0;
+    expect(fs_cd_audio('E', audio, 4, &na) == 0 && na == 2
+           && audio[0].number == 1 && audio[0].frames == 13500ul,
+           "track info during playback uses the stored table");
+    plat_log_close();
+    saw_e = 0;
+    saw_store = 0;
+    plat_host_path("C:/FS-CD-BUSY.LOG", loghost, (int)sizeof(loghost));
+    log = fopen(loghost, "rb");
+    expect(log != NULL, "busy CD log opens");
+    if (log != NULL) {
+        while (fgets(line, (int)sizeof(line), log) != NULL) {
+            if (strstr(line, "cd toc") != NULL && strstr(line, "called") != NULL) {
+                saw_e = 1;
+            }
+            if (strstr(line, "stored table") != NULL) {
+                saw_store = 1;
+            }
+        }
+        fclose(log);
+    }
+    expect(!saw_e && saw_store,
+           "playback reuses the stored table and does not read the drive");
+    saw_store = 0;
+    plat_host_path("C:/FS-CD-BUSY.LOG", loghost, (int)sizeof(loghost));
+    log = fopen(loghost, "rb");
+    if (log != NULL) {
+        while (fgets(line, (int)sizeof(line), log) != NULL) {
+            if (strstr(line, "skipped directory lookup") != NULL) {
+                saw_store++;
+            }
+        }
+        fclose(log);
+    }
+    expect(saw_store >= 2,
+           "playing track and root skip the directory lookup");
     unlink("dosroot/E.CDA");
     expect(model != NULL && fs_model_reload(model) == 0
            && find_record(&model->listing, "Track 01") != NULL,
            "reload during playback keeps the stored tracks");
     n = 7;
-    expect(fs_list_dir("E:/", ents, 8, &n) == 0 && n == 0,
-           "a new list during playback stays empty when the contents are gone");
+    expect(fs_list_dir("E:/", ents, 8, &n) == 0 && n == 2
+           && find_listed(ents, n, "Track 01") != NULL,
+           "a new list during playback keeps the stored tracks");
     expect(plat_cd_stop('E') == 0 && plat_cd_stop('E') == 0, "stop after the busy list");
     expect(model != NULL && fs_model_reload(model) == 0
            && find_record(&model->listing, "Track 01") == NULL,

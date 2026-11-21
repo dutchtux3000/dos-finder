@@ -4,6 +4,37 @@ The CD player controls audio tracks in a CD-ROM drive. Choose **DF > CD-Player**
 or open a track in an audio CD [folder](folder.md). The drive plays the disc;
 this window is separate from the [Sound](sound.md) file player.
 
+## Menus
+While the CD player is the front window, the menu bar is DF, File,
+Controls, Tracks, Window, and Help.
+
+**File > Open** lists the CD-ROM drives. The loaded drive is checked.
+Choosing a drive loads that disc. An empty list shows one disabled row,
+Empty. Open has no shortcut.
+
+**File > Close** (Ctrl+W) closes the player. **File > Track information**
+(Ctrl+I) opens [Info](info.md) for the current track. With no track
+selected, that command does nothing and beeps.
+
+**Controls** matches the buttons:
+
+- **Play** or **Pause** (Space). The row reads Pause while a track is
+  playing, and Play while it is paused or stopped.
+- **Stop** (Ctrl+S) returns to the beginning of the current track.
+- **Previous** (Ctrl+Left) and **Next** (Ctrl+Right) select and play the
+  adjacent track.
+
+Play and Stop are disabled when no playable track is selected. Previous
+is disabled at the first track, and Next at the last.
+
+**Tracks** lists every playable track on the selected drive. The current
+track is checked. Choosing a track plays it from the beginning. An empty
+list shows one disabled row, Empty. A long list scrolls.
+
+These shortcuts belong to the CD player only while its window is front.
+A disc keeps playing when the window is not front. The file-player
+background option does not change that.
+
 ## Choosing a disc and track
 The smaller list chooses the CD-ROM drive, and the wider list chooses a
 track. Click a selector, then choose a row. The open drive list widens to
@@ -29,6 +60,9 @@ shows Stopped; the list does not wrap to the first track.
 A disc continues playing when its window loses focus, during Search, and
 during ordinary Move or Delete. Copying from the same disc temporarily
 pauses it so the drive can be read. A disc already paused stays paused.
+Track information, and opening the disc folder again, use the table of
+contents already read while the disc is playing or paused. They do not
+search the disc for that name, so the current track keeps playing.
 The file-player background option in [Settings](settings.md) does not
 change these rules.
 

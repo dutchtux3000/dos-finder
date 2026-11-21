@@ -196,6 +196,12 @@ ui_wheel_dispatch(GrEvent *ev)
         return 1;
     }
     ui = ui_get();
+    if (ui->menu_open >= 0) {
+        if (g_wheel) {
+            ui_menu_wheel((int)ev->p2, (int)ev->p3, dy);
+        }
+        return 1;
+    }
     if (wheel_eaten(ui) || !g_wheel || ui->dialog_open || ui->progress_open) {
         return 1;
     }

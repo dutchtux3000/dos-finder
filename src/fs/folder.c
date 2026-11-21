@@ -844,7 +844,7 @@ fs_model_reload_impl(FolderModel *m)
     m->load_err = 0;
     letter = fs_volume_of(m->path);
     /* A refresh keeps the rows it already has. A new window
-     * still receives the audio tracks. */
+     * still receives the audio tracks from the stored table. */
     if (plat_cd_busy(letter) && m->listing.n > 0) {
         return 0;
     }
@@ -947,6 +947,25 @@ fs_model_release(FolderModel *m)
 
 #endif /* !FINDER_INSTALL */
 
+/* FindFirst on a playing disc moves the head. The drive leaves play
+ * mode, and the player then starts the next track. The root is still
+ * a folder. Anything else, including a track name, is left unknown. */
+static int
+cd_busy_skip(const char *logical)
+{
+    int letter;
+
+    if (logical == NULL || logical[0] == '\0') {
+        return 0;
+    }
+    letter = fs_volume_of(logical);
+    if (!plat_cd_busy(letter)) {
+        return 0;
+    }
+    plat_log("cd busy %c: skipped directory lookup %s", letter, logical);
+    return 1;
+}
+
 int
 fs_exists(const char *logical)
 {
@@ -957,6 +976,9 @@ fs_exists(const char *logical)
         return fs_zip_stat(logical, NULL, NULL, NULL) == 0;
     }
 #endif
+    if (cd_busy_skip(logical)) {
+        return listing_is_root(logical);
+    }
     if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
         return 0;
     }
@@ -979,6 +1001,9 @@ fs_is_dir(const char *logical)
         return zip_dir;
     }
 #endif
+    if (cd_busy_skip(logical)) {
+        return listing_is_root(logical);
+    }
     if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
         return 0;
     }

@@ -34,7 +34,7 @@ Toolkit: custom finderui on MGRX. Do not use GrGUI. Paint with `GrBlack()`, `GrW
 | Calculator | [ui/calculator.md](ui/calculator.md) | `UI_WK_DIALOG` | 146×229, from the keypad constants |
 | Search | [ui/search.md](ui/search.md) | `UI_WK_DIALOG` | 600×420, minimum 360×220, grow and zoom |
 | About, License | [ui/about.md](ui/about.md) | dialog, then `UI_WK_TEXT` | 360×206 (194 without the CPU line); license 560×320 |
-| Info | [ui/info.md](ui/info.md) | `UI_WK_DIALOG` | 400×276, or 400×354 when Image sits under File attributes |
+| Info | [ui/info.md](ui/info.md) | `UI_WK_DIALOG` | 400×276, or 400×354 when Image or Sound sits under File attributes |
 
 These windows follow the same primitives. Use a linked layout file when available; otherwise match the source, then the notes in `AGENTS.md`.
 
@@ -241,15 +241,15 @@ Clicks on the title, the boxes, the scrollbars, the grow box, and the info strip
 
 ## Menu bar
 
-The bar is the full screen width and 20 px, at (0, 0). The DF glyph is first. Finder then draws File, Edit, View, Window, and Special. A document draws File, Edit, and Window. A picture draws File, Image, and Window. Calculator draws File, Edit, and Window. The DF menu on those four bars is About DOS Finder, a separator, Search (Alt+F7), Calculator, CD-Player, Settings, a separator, and Quit. The gallery DF menu is About, Boot screen, and Quit. The installer has no DF menu.
+The bar is the full screen width and 20 px, at (0, 0). The DF glyph is first. Finder then draws File, Edit, View, Window, and Special. A document draws File, Edit, and Window. A picture draws File, Image, and Window. A sound window draws File, Controls, and Window. A CD window draws File, Controls, Tracks, and Window. Calculator draws File, Edit, and Window. The DF menu on those bars is About DOS Finder, a separator, Search (Alt+F7), Calculator, CD-Player, Settings, a separator, and Quit. The gallery DF menu is About, Boot screen, and Quit. The installer has no DF menu.
 
 The clock is on the right, only as wide as its text. The default is local 24-hour `HH:MM`. A click switches to `DD-MM-YYYY`. Another click switches back. That choice is not saved. **Show seconds** appends `:SS` while the time is showing. A click while a pulldown is open dismisses the menu and does not toggle. A time change blits that rectangle alone and does not mark the screen dirty.
 
-A pulldown opens on click and stays open after release. The same title toggles it. The panel is white, 1 px border, 2 px shadow drawn first. Its left edge lines up with the inverted title pill (`UI_MENU_HILITE_PAD`), not with the word. `UI_TRACK_MENU` is set only while the button is down. Leaving it set after release busy-polls.
+A pulldown opens on click and stays open after release. The same title toggles it. The panel is white, 1 px border, 2 px shadow drawn first. Its left edge lines up with the inverted title pill (`UI_MENU_HILITE_PAD`), not with the word. `UI_TRACK_MENU` is set only while the button is down. Leaving it set after release busy-polls. A row can open one submenu beside that row. That row draws `gfx/glyphs/submenu.png` in the shortcut column, with the same 12 px right inset as a shortcut. A highlighted row inverts it. A pulldown taller than the space under the menu bar scrolls, including with the wheel. A menu that fits keeps its natural height.
 
 Disabled rows are dotted. The highlighted row inverts. A disabled row beeps and does not run. Ctrl+letter runs and closes the menu. Alt opens the DF menu with no row highlighted. Left and Right switch menus and clear the highlight. Up and Down move the highlight, skipping separators and disabled rows. With nothing highlighted, Down selects the first row that can run and Up selects the last. Home and End jump to those ends. Return runs the highlighted row. Return with nothing highlighted does nothing. Esc closes.
 
-A shortcut is the text `Ctrl+` and the letter, with 12 px of clear space to the right of the letter. A function key is the key name (`F2`, `F5`). Delete is `Del`, with the same inset. The check is `gfx/glyphs/check.png`, 2 px inside the left edge. Every label starts 2 px after that square, checked or not. A highlighted row inverts each opaque check pixel. Menu labels are at most 31 characters. The gallery sample shortcut is `Ctrl+Q`.
+A shortcut is the text `Ctrl+` and the letter, with 12 px of clear space to the right of the letter. A function key is the key name (`F2`, `F5`). Delete is `Del`, and Space is the word `Space`, with the same inset. The check is `gfx/glyphs/check.png`, 2 px inside the left edge. Every label starts 2 px after that square, checked or not. A highlighted row inverts each opaque check pixel. Menu labels are at most 31 characters. The gallery sample shortcut is `Ctrl+Q`.
 
 Window lists every open window, front of the stack first. Maximize is the first row, then a separator. When the front window is zoomed the row reads Restore. The front window is checked. The desktop checks nothing. No windows shows one disabled row, Empty. Choosing a row raises that window.
 
@@ -329,7 +329,8 @@ chrome and input behavior. A callback can override wheel or cursor handling.
 filters and final validation, file-type icon selection, file/folder pickers,
 removable-media notification, and file-operation progress text. Picker
 seeding uses any live window's location callback, regardless of kind, and
-falls back to `C:/` in this filesystem layer. The toolkit does not acquire
+falls back to `C:/` in this filesystem layer. A file path seeds its parent
+folder. The toolkit does not acquire
 folder models or interpret paths and operation names.
 
 Plain fields accept ordinary single-byte text within their explicit

@@ -904,10 +904,6 @@ app_get_info(void)
         app_search_get_info();
         return;
     }
-    if (app_selection_has_track()) {
-        plat_beep();
-        return;
-    }
     m = app_selection_front_folder();
     if (m && (e = folder_state_primary(m))) {
         if (fs_join(path, (int)sizeof(path), m->path, e->file->label) != 0) {

@@ -22,8 +22,99 @@ static int beeps, raised, drawn_buttons, pressed_key, invalidations;
 static long test_now;
 static char clipboard[256];
 static int test_editor_front, test_picture_front;
+static int test_sound_front, test_sound_playing;
+static int test_cd_front, test_cd_playing;
+static int test_cd_can_play, test_cd_can_prev, test_cd_can_next;
+static int test_cd_drives, test_cd_tracks;
+static int test_cd_chose_drive, test_cd_chose_track;
+static int test_cd_refreshes;
 int editor_front_is_doc(void) { return test_editor_front; }
 int picture_front_is(void) { return test_picture_front; }
+int sound_front_is(void) { return test_sound_front; }
+int sound_is_playing(void) { return test_sound_playing; }
+int cdplay_front_is(void) { return test_cd_front; }
+int cdplay_is_playing(void) { return test_cd_playing; }
+int cdplay_can_play(void) { return test_cd_can_play; }
+int cdplay_can_prev(void) { return test_cd_can_prev; }
+int cdplay_can_next(void) { return test_cd_can_next; }
+int cdplay_drive_count(void) { return test_cd_drives; }
+void cdplay_refresh_drives(void) { test_cd_refreshes++; }
+const char *cdplay_drive_label(int index)
+{
+    static char buf[8];
+    if (index < 0 || index >= test_cd_drives) {
+        return "";
+    }
+    sprintf(buf, "%c:", 'D' + index);
+    return buf;
+}
+int cdplay_track_count(void) { return test_cd_tracks; }
+const char *cdplay_track_label(int index)
+{
+    static char buf[24];
+    if (index < 0 || index >= test_cd_tracks) {
+        return "";
+    }
+    sprintf(buf, "Track %02d", index + 1);
+    return buf;
+}
+void cdplay_choose_drive(int index) { test_cd_chose_drive = index; }
+void cdplay_choose_track(int index) { test_cd_chose_track = index; }
+void cdplay_press_play(void) { }
+void cdplay_press_stop(void) { }
+void cdplay_press_prev(void) { }
+void cdplay_press_next(void) { }
+void cdplay_show_info(void) { }
+int help_show(int topic, int section)
+{
+    (void)topic;
+    (void)section;
+    return 0;
+}
+void help_front(void) { }
+void app_about(void) { }
+void app_settings(void) { }
+int editor_new_untitled(void) { return 0; }
+EditorDoc *editor_front(void) { return NULL; }
+int editor_save(EditorDoc *d) { (void)d; return 0; }
+int editor_save_as(EditorDoc *d) { (void)d; return 0; }
+int editor_revert(EditorDoc *d) { (void)d; return 0; }
+void editor_cut(EditorDoc *d) { (void)d; }
+void editor_copy(EditorDoc *d) { (void)d; }
+void editor_paste(EditorDoc *d) { (void)d; }
+void editor_toggle_wrap(void) { }
+void app_file_cut(void) { }
+void app_file_copy(void) { }
+void app_file_paste(void) { }
+void app_new_folder(void) { }
+void picture_open_another(void) { }
+void sound_open_another(void) { }
+void app_open_selection(void) { }
+void sound_show_info(void) { }
+void sound_press_play(void) { }
+void sound_press_stop(void) { }
+void picture_show_info(void) { }
+void picture_set_zoom(int mode) { (void)mode; }
+void picture_step(int dir) { (void)dir; }
+void picture_rotate(int clockwise) { (void)clockwise; }
+int ui_close_window(int idx) { (void)idx; return 0; }
+void app_get_info(void) { }
+void app_duplicate(void) { }
+void app_copy_to(int move) { (void)move; }
+void app_extract_zips(void) { }
+void app_compress_sel(void) { }
+void app_delete_sel(void) { }
+void app_delete_now(void) { }
+void app_put_away(void) { }
+void app_empty_trash(void) { }
+void app_rename_sel(void) { }
+void app_eject_sel(void) { }
+void app_refresh_front(void) { }
+void app_request_quit(void) { }
+void app_select_all(void) { }
+void ui_window_zoom_toggle(UiWindow *w) { (void)w; }
+void app_clear_sel(void) { }
+void app_set_view(int view, int sort) { (void)view; (void)sort; }
 void picture_sync_palette(void) { }
 void app_cd_player(void) { }
 void mixer_show(void) { }
@@ -272,6 +363,124 @@ main(void)
     assert(menus_shortcut_command(GrKey_Delete) == CMD_DELETE_NOW);
     assert(menus_shortcut_command(GrKey_Control_Backspace) == CMD_DELETE);
     test_ui.kb_shift = 0;
+    test_sound_front = 1;
+    menus_apply_front();
+    assert(test_ui.nmenus == 5);
+    assert(strcmp(test_ui.menus[1].title, "File") == 0);
+    assert(test_ui.menus[1].nitems == 4);
+    assert(test_ui.menus[1].items[0].command == CMD_OPEN);
+    assert(test_ui.menus[1].items[1].command == CMD_CLOSE);
+    assert(test_ui.menus[1].items[2].separator);
+    assert(test_ui.menus[1].items[3].command == CMD_SND_INFO);
+    assert(strcmp(test_ui.menus[1].items[3].label, "Sound information") == 0);
+    assert(strcmp(test_ui.menus[2].title, "Controls") == 0);
+    assert(test_ui.menus[2].nitems == 2);
+    assert(test_ui.menus[2].items[0].command == CMD_SND_PLAY);
+    assert(strcmp(test_ui.menus[2].items[0].label, "Play") == 0);
+    assert(test_ui.menus[2].items[0].shortcut == GrKey_Space);
+    assert(test_ui.menus[2].items[0].shortcut_letter == 0);
+    assert(test_ui.menus[2].items[1].command == CMD_SND_STOP);
+    assert(strcmp(test_ui.menus[2].items[1].label, "Stop") == 0);
+    assert(test_ui.menus[2].items[1].shortcut == GrKey_Control_S);
+    assert(test_ui.menus[2].items[1].shortcut_letter == 'S');
+    assert(menus_shortcut_command(GrKey_Space) == CMD_SND_PLAY);
+    assert(menus_shortcut_command(GrKey_Control_S) == CMD_SND_STOP);
+    assert(menus_shortcut_command(GrKey_Control_O) == CMD_OPEN);
+    assert(menus_shortcut_command(GrKey_Control_I) == CMD_SND_INFO);
+    assert(menus_shortcut_command(GrKey_Control_W) == CMD_CLOSE);
+    assert(menus_shortcut_command(GrKey_Control_Q) == CMD_QUIT);
+    assert(menus_shortcut_command(GrKey_Control_N) == CMD_NONE);
+    assert(menus_shortcut_command(GrKey_Delete) == CMD_NONE);
+    test_sound_playing = 1;
+    menus_apply_front();
+    assert(strcmp(test_ui.menus[2].items[0].label, "Pause") == 0);
+    test_sound_playing = 0;
+    menus_apply_front();
+    assert(strcmp(test_ui.menus[2].items[0].label, "Play") == 0);
+    check_menus();
+    test_sound_front = 0;
+    menus_apply_front();
+    test_cd_front = 1;
+    test_cd_playing = 0;
+    test_cd_can_play = 1;
+    test_cd_can_prev = 0;
+    test_cd_can_next = 1;
+    test_cd_drives = 2;
+    test_cd_tracks = 3;
+    test_cd_chose_drive = -1;
+    test_cd_chose_track = -1;
+    menus_apply_front();
+    assert(test_ui.nmenus == 6);
+    assert(strcmp(test_ui.menus[1].title, "File") == 0);
+    assert(test_ui.menus[1].nitems == 4);
+    assert(test_ui.menus[1].items[0].command == CMD_NONE);
+    assert(test_ui.menus[1].items[0].submenu);
+    assert(strcmp(test_ui.menus[1].items[0].label, "Open") == 0);
+    assert(test_ui.menus[1].items[0].shortcut == 0);
+    assert(test_ui.menus[1].items[1].command == CMD_CLOSE);
+    assert(test_ui.menus[1].items[2].separator);
+    assert(test_ui.menus[1].items[3].command == CMD_CD_INFO);
+    assert(strcmp(test_ui.menus[1].items[3].label, "Track information") == 0);
+    assert(strcmp(test_ui.menus[2].title, "Controls") == 0);
+    assert(test_ui.menus[2].nitems == 5);
+    assert(test_ui.menus[2].items[0].command == CMD_CD_PLAY);
+    assert(strcmp(test_ui.menus[2].items[0].label, "Play") == 0);
+    assert(test_ui.menus[2].items[0].shortcut == GrKey_Space);
+    assert(!test_ui.menus[2].items[0].disabled);
+    assert(test_ui.menus[2].items[1].command == CMD_CD_STOP);
+    assert(test_ui.menus[2].items[1].shortcut == GrKey_Control_S);
+    assert(test_ui.menus[2].items[1].shortcut_letter == 'S');
+    assert(!test_ui.menus[2].items[1].disabled);
+    assert(test_ui.menus[2].items[2].separator);
+    assert(test_ui.menus[2].items[3].command == CMD_CD_PREV);
+    assert(test_ui.menus[2].items[3].shortcut == GrKey_Control_Left);
+    assert(test_ui.menus[2].items[3].disabled);
+    assert(test_ui.menus[2].items[4].command == CMD_CD_NEXT);
+    assert(test_ui.menus[2].items[4].shortcut == GrKey_Control_Right);
+    assert(!test_ui.menus[2].items[4].disabled);
+    assert(strcmp(test_ui.menus[3].title, "Tracks") == 0);
+    assert(test_ui.menus[3].more != NULL);
+    assert(test_ui.menus[3].nitems == 3);
+    assert(strcmp(ui_menu_row(&test_ui.menus[3], 0)->label, "Track 01") == 0);
+    assert(ui_menu_row(&test_ui.menus[3], 2)->command == CMD_CD_TRACK_BASE + 2);
+    assert(test_ui.submenu.nitems == 2);
+    assert(strcmp(ui_menu_row(&test_ui.submenu, 0)->label, "D:") == 0);
+    assert(strcmp(ui_menu_row(&test_ui.submenu, 1)->label, "E:") == 0);
+    assert(ui_menu_row(&test_ui.submenu, 1)->command == CMD_CD_DRIVE_BASE + 1);
+    assert(menus_shortcut_command(GrKey_Space) == CMD_CD_PLAY);
+    assert(menus_shortcut_command(GrKey_Control_S) == CMD_CD_STOP);
+    assert(menus_shortcut_command(GrKey_Control_Left) == CMD_CD_PREV);
+    assert(menus_shortcut_command(GrKey_Control_Right) == CMD_CD_NEXT);
+    test_ui.kb_ctrl = 1;
+    assert(menus_shortcut_command(GrKey_Left) == CMD_CD_PREV);
+    assert(menus_shortcut_command(GrKey_Right) == CMD_CD_NEXT);
+    test_ui.kb_ctrl = 0;
+    assert(menus_shortcut_command(GrKey_Control_W) == CMD_CLOSE);
+    assert(menus_shortcut_command(GrKey_Control_I) == CMD_CD_INFO);
+    assert(menus_shortcut_command(GrKey_Control_Q) == CMD_QUIT);
+    assert(menus_shortcut_command(GrKey_Control_O) == CMD_NONE);
+    assert(menus_shortcut_command(GrKey_Control_N) == CMD_NONE);
+    assert(menus_shortcut_command(GrKey_Delete) == CMD_NONE);
+    assert(menus_shortcut_command(GrKey_Escape) == CMD_NONE);
+    assert(menus_shortcut_command(GrKey_F1) == CMD_HELP);
+    assert(menus_shortcut_command(GrKey_Alt_F7) == CMD_SEARCH);
+    test_cd_playing = 1;
+    menus_apply_front();
+    assert(strcmp(test_ui.menus[2].items[0].label, "Pause") == 0);
+    test_cd_playing = 0;
+    test_cd_can_play = 0;
+    test_cd_can_next = 0;
+    menus_apply_front();
+    assert(strcmp(test_ui.menus[2].items[0].label, "Play") == 0);
+    assert(test_ui.menus[2].items[0].disabled);
+    assert(test_ui.menus[2].items[1].disabled);
+    assert(test_ui.menus[2].items[4].disabled);
+    check_menus();
+    menus_handle_command(CMD_CD_DRIVE_BASE + 1);
+    menus_handle_command(CMD_CD_TRACK_BASE + 2);
+    assert(test_cd_chose_drive == 1);
+    assert(test_cd_chose_track == 2);
+    test_cd_front = 0;
     test_ui.active_win = 0;
     menus_apply_front();
     assert(test_ui.menus[2].nitems == 5);

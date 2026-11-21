@@ -14,6 +14,12 @@ static int g_clock_seconds;
 static int g_clock_date;
 static int g_clock_left = -1;
 static char g_clock_shown[24];
+/* Pixel offset of a pulldown taller than the screen. Short menus stay 0.
+ * The default matches 640x480 until the mode is known. */
+static int g_menu_scroll;
+static int g_sub_scroll;
+static int g_menu_screen_w = 640;
+static int g_menu_screen_h = 480;
 
 /* Square check is 2 px inside the panel, then 2 px, then the label.
  * Every item uses this, so showing a check does not shift the text. */
@@ -38,6 +44,10 @@ format_shortcut(const UiMenuItem *it, char *s, int n)
     }
     if (it->shortcut_letter) {
         sprintf(s, "Ctrl+%c", it->shortcut_letter);
+        return;
+    }
+    if (it->shortcut == GrKey_Space) {
+        strcpy(s, "Space");
         return;
     }
     if (it->shortcut == GrKey_Delete) {
@@ -87,6 +97,18 @@ draw_item_shortcut(const UiMenuItem *it, int x, int w, int iy, int invert)
     ui_text(hx, iy + 1, s, fg, bg);
 }
 
+/* Right-pointing mark in the shortcut column. Art is submenu.png. */
+static void
+draw_sub_mark(int x, int w, int iy, int invert)
+{
+    int gw, gh;
+
+    gw = ui_submenu_glyph_w();
+    gh = ui_submenu_glyph_h();
+    ui_draw_submenu_glyph(x + w - MENU_SHORTCUT_R - gw,
+                          iy + (UI_MENU_ITEM_H - gh) / 2, invert);
+}
+
 static int
 title_x(int idx)
 {
@@ -133,22 +155,27 @@ ui_menu_hit_title(int mx, int my)
 }
 
 static int
-pulldown_width(const UiMenu *m)
+pulldown_width(UiMenu *m)
 {
     int i, w, need, left, sw;
     char s[16];
+    UiMenuItem *it;
+
     left = item_label_x(0);
     w = UI_MENU_MIN_W;
     for (i = 0; i < m->nitems; i++) {
-        if (m->items[i].separator) {
+        it = ui_menu_row(m, i);
+        if (it->separator) {
             continue;
         }
-        format_shortcut(&m->items[i], s, (int)sizeof(s));
+        format_shortcut(it, s, (int)sizeof(s));
         sw = 16;
         if (s[0] != '\0') {
             sw = 16 + ui_text_width(s) + MENU_SHORTCUT_R;
+        } else if (it->submenu) {
+            sw = 16 + ui_submenu_glyph_w() + MENU_SHORTCUT_R;
         }
-        need = left + ui_text_width(m->items[i].label) + sw;
+        need = left + ui_text_width(it->label) + sw;
         if (need > w) {
             w = need;
         }
@@ -157,14 +184,86 @@ pulldown_width(const UiMenu *m)
 }
 
 static int
-pulldown_height(const UiMenu *m)
+row_span(const UiMenuItem *it)
+{
+    return it->separator ? UI_MENU_SEP_H : UI_MENU_ITEM_H;
+}
+
+static int
+pulldown_height(UiMenu *m)
 {
     int i, h;
     h = 4;
     for (i = 0; i < m->nitems; i++) {
-        h += m->items[i].separator ? UI_MENU_SEP_H : UI_MENU_ITEM_H;
+        h += row_span(ui_menu_row(m, i));
     }
     return h + 2;
+}
+
+void
+ui_menu_set_screen(int w, int h)
+{
+    if (w > 32) {
+        g_menu_screen_w = w;
+    }
+    if (h > UI_MENUBAR_H + UI_MENU_ITEM_H + 8) {
+        g_menu_screen_h = h;
+    }
+}
+
+static int
+menu_max_h(void)
+{
+    int maxh;
+
+    maxh = g_menu_screen_h - UI_MENUBAR_H - 2;
+    if (maxh < UI_MENU_ITEM_H + 8) {
+        maxh = UI_MENU_ITEM_H + 8;
+    }
+    return maxh;
+}
+
+/* Natural height when the panel fits. Otherwise the space under the bar. */
+static int
+menu_view_h(UiMenu *m)
+{
+    int h, maxh;
+
+    h = pulldown_height(m);
+    maxh = menu_max_h();
+    if (h > maxh) {
+        return maxh;
+    }
+    return h;
+}
+
+static void
+clamp_menu_scroll(int *scroll, UiMenu *m)
+{
+    int maxs;
+
+    maxs = pulldown_height(m) - menu_view_h(m);
+    if (maxs < 0) {
+        maxs = 0;
+    }
+    if (*scroll < 0) {
+        *scroll = 0;
+    } else if (*scroll > maxs) {
+        *scroll = maxs;
+    }
+}
+
+/* Y of a row inside the panel, before the scroll offset. Top pad is 2. */
+static int
+row_content_y(UiMenu *m, int index)
+{
+    int i, y;
+
+    y = 2;
+    for (i = 0; i < index && i < m->nitems; i++) {
+        y += row_span(ui_menu_row(m, i));
+    }
+    return y;
 }
 
 void
@@ -176,7 +275,7 @@ ui_menu_pulldown_rect(int idx, int *x, int *y, int *w, int *h)
     *x = title_x(idx) - UI_MENU_HILITE_PAD;
     *y = UI_MENUBAR_H;
     *w = pulldown_width(&ui->menus[idx]);
-    *h = pulldown_height(&ui->menus[idx]);
+    *h = menu_view_h(&ui->menus[idx]);
 }
 
 void
@@ -435,83 +534,271 @@ ui_wait_event(GrEvent *ev, long until_ms)
     }
 }
 
+static int
+row_opens_sub(UiMenu *m, int item)
+{
+    UiMenuItem *it;
+
+    if (m == NULL || item < 0 || item >= m->nitems) {
+        return 0;
+    }
+    it = ui_menu_row(m, item);
+    return it->submenu && !it->separator && !it->disabled;
+}
+
 void
-ui_draw_pulldown(void)
+ui_menu_submenu_rect(int *x, int *y, int *w, int *h)
+{
+    UiState *ui;
+    UiMenu *parent;
+    int px, py, pw, ph, row_y;
+
+    ui = ui_get();
+    parent = &ui->menus[ui->menu_open];
+    ui_menu_pulldown_rect(ui->menu_open, &px, &py, &pw, &ph);
+    *w = pulldown_width(&ui->submenu);
+    *h = menu_view_h(&ui->submenu);
+    row_y = py + row_content_y(parent, ui->menu_sub_item) - g_menu_scroll;
+    *x = px + pw;
+    if (*x + *w > g_menu_screen_w) {
+        *x = px - *w;
+        if (*x < 0) {
+            *x = 0;
+        }
+    }
+    *y = row_y;
+    if (*y + *h > g_menu_screen_h - 2) {
+        *y = g_menu_screen_h - 2 - *h;
+    }
+    if (*y < UI_MENUBAR_H) {
+        *y = UI_MENUBAR_H;
+    }
+}
+
+static void
+inval_submenu(void)
+{
+    int x, y, w, h;
+
+    if (!ui_get()->menu_sub) {
+        return;
+    }
+    ui_menu_submenu_rect(&x, &y, &w, &h);
+    ui_invalidate(x, y, w + UI_SHADOW, h + UI_SHADOW);
+}
+
+static void
+submenu_close(void)
+{
+    UiState *ui;
+
+    ui = ui_get();
+    if (!ui->menu_sub) {
+        return;
+    }
+    inval_submenu();
+    ui->menu_sub = 0;
+    ui->menu_sub_hilite = -1;
+    g_sub_scroll = 0;
+}
+
+static void
+submenu_open_at(int item)
 {
     UiState *ui;
     UiMenu *m;
-    int x, y, w, h, i, iy, itemh;
 
     ui = ui_get();
     if (ui->menu_open < 0 || ui->menu_open >= ui->nmenus) {
         return;
     }
     m = &ui->menus[ui->menu_open];
-    ui_menu_pulldown_rect(ui->menu_open, &x, &y, &w, &h);
+    if (!row_opens_sub(m, item)) {
+        return;
+    }
+    if (ui->menu_sub && ui->menu_sub_item == item) {
+        return;
+    }
+    if (ui->menu_sub) {
+        submenu_close();
+    }
+    ui->menu_sub = 1;
+    ui->menu_sub_item = item;
+    ui->menu_sub_hilite = -1;
+    g_sub_scroll = 0;
+    inval_submenu();
+}
+
+static int
+in_panel_gap(int mx, int my)
+{
+    int x1, y1, w1, h1, x2, y2, w2, h2;
+    int left, right, top, bot;
+
+    if (!ui_get()->menu_sub || ui_get()->menu_open < 0) {
+        return 0;
+    }
+    ui_menu_pulldown_rect(ui_get()->menu_open, &x1, &y1, &w1, &h1);
+    ui_menu_submenu_rect(&x2, &y2, &w2, &h2);
+    if (x2 >= x1 + w1) {
+        left = x1 + w1;
+        right = x2;
+    } else if (x1 >= x2 + w2) {
+        left = x2 + w2;
+        right = x1;
+    } else {
+        return 0;
+    }
+    top = y1 < y2 ? y1 : y2;
+    bot = (y1 + h1) > (y2 + h2) ? (y1 + h1) : (y2 + h2);
+    return mx >= left && mx < right && my >= top && my < bot;
+}
+
+static void
+reveal_row(UiMenu *m, int index, int *scroll)
+{
+    int top, bot, view, vis_top, vis_bot;
+
+    if (m == NULL || scroll == NULL || index < 0 || index >= m->nitems) {
+        return;
+    }
+    clamp_menu_scroll(scroll, m);
+    top = row_content_y(m, index);
+    bot = top + row_span(ui_menu_row(m, index));
+    view = menu_view_h(m);
+    vis_top = 2 + *scroll;
+    vis_bot = *scroll + view - 4;
+    if (vis_bot < vis_top) {
+        vis_bot = vis_top;
+    }
+    if (top < vis_top) {
+        *scroll = top - 2;
+    } else if (bot > vis_bot) {
+        *scroll = bot - (view - 4);
+    }
+    clamp_menu_scroll(scroll, m);
+}
+
+static void
+draw_panel(UiMenu *m, int x, int y, int w, int h, int scroll, int hilite)
+{
+    UiState *ui;
+    UiMenuItem *it;
+    int i, iy, itemh, gh, invert;
+
+    ui = ui_get();
     ui_drop_shadow(x, y, w, h);
     ui_fill_white(x, y, x + w - 1, y + h - 1);
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
-
-    iy = y + 2;
+    ui_clip_push(x + 1, y + 1, x + w - 2, y + h - 2);
+    iy = y + 2 - scroll;
     for (i = 0; i < m->nitems; i++) {
-        if (m->items[i].separator) {
-            GrLine(x + 4, iy + UI_MENU_SEP_H / 2, x + w - 5, iy + UI_MENU_SEP_H / 2, GrBlack());
-            iy += UI_MENU_SEP_H;
+        it = ui_menu_row(m, i);
+        itemh = row_span(it);
+        if (iy + itemh <= y + 1 || iy >= y + h - 1) {
+            iy += itemh;
             continue;
         }
-        itemh = UI_MENU_ITEM_H;
-        if (ui->menu_hilite == i && !m->items[i].disabled) {
+        if (it->separator) {
+            GrLine(x + 4, iy + UI_MENU_SEP_H / 2, x + w - 5,
+                   iy + UI_MENU_SEP_H / 2, GrBlack());
+            iy += itemh;
+            continue;
+        }
+        invert = (hilite == i && !it->disabled);
+        if (invert) {
             GrFilledBox(x + 1, iy, x + w - 2, iy + itemh - 1, GrBlack());
-            ui_text(item_label_x(x), iy + 1, m->items[i].label, GrWhite(), GrBlack());
-            draw_item_shortcut(&m->items[i], x, w, iy, 1);
-        } else if (m->items[i].disabled) {
-            ui_draw_disabled_text(item_label_x(x), iy + 1, m->items[i].label);
+            ui_text(item_label_x(x), iy + 1, it->label, GrWhite(), GrBlack());
+            draw_item_shortcut(it, x, w, iy, 1);
+        } else if (it->disabled) {
+            ui_draw_disabled_text(item_label_x(x), iy + 1, it->label);
         } else {
-            ui_text(item_label_x(x), iy + 1, m->items[i].label, GrBlack(), GrWhite());
-            draw_item_shortcut(&m->items[i], x, w, iy, 0);
+            ui_text(item_label_x(x), iy + 1, it->label, GrBlack(), GrWhite());
+            draw_item_shortcut(it, x, w, iy, 0);
+        }
+        if (it->submenu) {
+            draw_sub_mark(x, w, iy, invert);
         }
         if (ui->handlers.command_checked
-            && ui->handlers.command_checked(m->items[i].command)) {
-            int gh, invert;
+            && ui->handlers.command_checked(it->command)) {
             gh = ui_check_glyph_h();
-            invert = (ui->menu_hilite == i && !m->items[i].disabled);
             ui_draw_check_glyph(x + 2, iy + (UI_MENU_ITEM_H - gh) / 2, invert);
         }
         iy += itemh;
     }
+    ui_clip_pop();
+}
+
+static int
+hit_rows(UiMenu *m, int x, int y, int w, int h, int scroll, int mx, int my)
+{
+    int i, iy, rh;
+
+    if (!ui_in_rect(mx, my, x, y, w, h)) {
+        return -1;
+    }
+    iy = y + 2 - scroll;
+    for (i = 0; i < m->nitems; i++) {
+        rh = row_span(ui_menu_row(m, i));
+        if (my >= iy && my < iy + rh) {
+            return i;
+        }
+        iy += rh;
+    }
+    return -1;
+}
+
+void
+ui_draw_pulldown(void)
+{
+    UiState *ui;
+    int x, y, w, h;
+
+    ui = ui_get();
+    if (ui->menu_open < 0 || ui->menu_open >= ui->nmenus) {
+        return;
+    }
+    clamp_menu_scroll(&g_menu_scroll, &ui->menus[ui->menu_open]);
+    ui_menu_pulldown_rect(ui->menu_open, &x, &y, &w, &h);
+    draw_panel(&ui->menus[ui->menu_open], x, y, w, h,
+               g_menu_scroll, ui->menu_hilite);
+    if (!ui->menu_sub) {
+        return;
+    }
+    clamp_menu_scroll(&g_sub_scroll, &ui->submenu);
+    ui_menu_submenu_rect(&x, &y, &w, &h);
+    draw_panel(&ui->submenu, x, y, w, h, g_sub_scroll, ui->menu_sub_hilite);
 }
 
 static int
 item_at(int mx, int my)
 {
     UiState *ui;
-    UiMenu *m;
-    int x, y, w, h, i, iy;
+    int x, y, w, h;
 
     ui = ui_get();
     if (ui->menu_open < 0) {
         return -1;
     }
-    m = &ui->menus[ui->menu_open];
+    clamp_menu_scroll(&g_menu_scroll, &ui->menus[ui->menu_open]);
     ui_menu_pulldown_rect(ui->menu_open, &x, &y, &w, &h);
-    if (!ui_in_rect(mx, my, x, y, w, h)) {
+    return hit_rows(&ui->menus[ui->menu_open], x, y, w, h,
+                    g_menu_scroll, mx, my);
+}
+
+static int
+sub_item_at(int mx, int my)
+{
+    UiState *ui;
+    int x, y, w, h;
+
+    ui = ui_get();
+    if (!ui->menu_sub || ui->menu_open < 0) {
         return -1;
     }
-    iy = y + 2;
-    for (i = 0; i < m->nitems; i++) {
-        if (m->items[i].separator) {
-            if (my >= iy && my < iy + UI_MENU_SEP_H) {
-                return i;
-            }
-            iy += UI_MENU_SEP_H;
-            continue;
-        }
-        if (my >= iy && my < iy + UI_MENU_ITEM_H) {
-            return i;
-        }
-        iy += UI_MENU_ITEM_H;
-    }
-    return -1;
+    clamp_menu_scroll(&g_sub_scroll, &ui->submenu);
+    ui_menu_submenu_rect(&x, &y, &w, &h);
+    return hit_rows(&ui->submenu, x, y, w, h, g_sub_scroll, mx, my);
 }
 
 static void
@@ -554,33 +841,56 @@ inval_pulldown(int idx)
 
 /* Row inside the open pulldown. Same walk as item_at. */
 static void
+inval_visible_row(UiMenu *m, int item, int scroll,
+                  int x, int y, int w, int h)
+{
+    int iy, rh, top, bot;
+
+    if (m == NULL || item < 0 || item >= m->nitems) {
+        return;
+    }
+    iy = y + row_content_y(m, item) - scroll;
+    rh = row_span(ui_menu_row(m, item));
+    top = iy;
+    bot = iy + rh;
+    if (top < y) {
+        top = y;
+    }
+    if (bot > y + h) {
+        bot = y + h;
+    }
+    if (bot > top) {
+        ui_invalidate(x, top, w, bot - top);
+    }
+}
+
+static void
 inval_item(int item)
 {
     UiState *ui;
-    UiMenu *m;
-    int x, y, w, h, i, iy;
+    int x, y, w, h;
 
     ui = ui_get();
     if (item < 0 || ui->menu_open < 0 || ui->menu_open >= ui->nmenus) {
         return;
     }
-    m = &ui->menus[ui->menu_open];
-    if (item >= m->nitems) {
+    ui_menu_pulldown_rect(ui->menu_open, &x, &y, &w, &h);
+    inval_visible_row(&ui->menus[ui->menu_open], item, g_menu_scroll,
+                      x, y, w, h);
+}
+
+static void
+inval_sub_item(int item)
+{
+    UiState *ui;
+    int x, y, w, h;
+
+    ui = ui_get();
+    if (!ui->menu_sub || item < 0) {
         return;
     }
-    ui_menu_pulldown_rect(ui->menu_open, &x, &y, &w, &h);
-    iy = y + 2;
-    for (i = 0; i < m->nitems; i++) {
-        if (m->items[i].separator) {
-            iy += UI_MENU_SEP_H;
-            continue;
-        }
-        if (i == item) {
-            ui_invalidate(x, iy, w, UI_MENU_ITEM_H);
-            return;
-        }
-        iy += UI_MENU_ITEM_H;
-    }
+    ui_menu_submenu_rect(&x, &y, &w, &h);
+    inval_visible_row(&ui->submenu, item, g_sub_scroll, x, y, w, h);
 }
 
 void
@@ -594,6 +904,9 @@ ui_menu_invalidate_open(void)
     }
     inval_title(ui->menu_open);
     inval_pulldown(ui->menu_open);
+    if (ui->menu_sub) {
+        inval_submenu();
+    }
 }
 
 void
@@ -610,8 +923,12 @@ ui_menu_open(int idx)
     ui_dismiss_popups();
     prev = ui->menu_open;
     if (prev >= 0 && prev != idx) {
+        submenu_close();
         inval_title(prev);
         inval_pulldown(prev);
+        g_menu_scroll = 0;
+    } else if (prev < 0) {
+        g_menu_scroll = 0;
     }
     ui->menu_open = idx;
     ui->menu_hilite = -1;
@@ -627,12 +944,16 @@ ui_menu_close(void)
 
     ui = ui_get();
     prev = ui->menu_open;
+    if (ui->menu_sub) {
+        submenu_close();
+    }
     if (prev >= 0) {
         inval_title(prev);
         inval_pulldown(prev);
     }
     ui->menu_open = -1;
     ui->menu_hilite = -1;
+    g_menu_scroll = 0;
     menu_untrack();
 }
 
@@ -656,10 +977,26 @@ ui_menu_press(int mx, int my)
         return;
     }
     if (ui->menu_open >= 0) {
-        int prev;
+        int prev, hit;
+        if (ui->menu_sub && sub_item_at(mx, my) >= 0) {
+            prev = ui->menu_sub_hilite;
+            ui->menu_sub_hilite = sub_item_at(mx, my);
+            ui->tracking = UI_TRACK_MENU;
+            if (prev != ui->menu_sub_hilite) {
+                inval_sub_item(prev);
+                inval_sub_item(ui->menu_sub_hilite);
+            }
+            return;
+        }
         prev = ui->menu_hilite;
-        ui->menu_hilite = item_at(mx, my);
+        hit = item_at(mx, my);
+        ui->menu_hilite = hit;
         ui->tracking = UI_TRACK_MENU;
+        if (row_opens_sub(&ui->menus[ui->menu_open], hit)) {
+            submenu_open_at(hit);
+        } else {
+            submenu_close();
+        }
         if (prev != ui->menu_hilite) {
             inval_item(prev);
             inval_item(ui->menu_hilite);
@@ -685,7 +1022,28 @@ ui_menu_move(int mx, int my)
         ui_menu_open(idx);
         return;
     }
+    if (ui->menu_sub && (sub_item_at(mx, my) >= 0 || in_panel_gap(mx, my))) {
+        int prev, sub;
+        sub = sub_item_at(mx, my);
+        if (sub < 0) {
+            return;
+        }
+        prev = ui->menu_sub_hilite;
+        ui->menu_sub_hilite = sub;
+        if (prev != sub) {
+            inval_sub_item(prev);
+            inval_sub_item(sub);
+        }
+        return;
+    }
     hit = item_at(mx, my);
+    if (row_opens_sub(&ui->menus[ui->menu_open], hit)) {
+        submenu_open_at(hit);
+    } else if (hit >= 0) {
+        submenu_close();
+    } else if (!in_panel_gap(mx, my)) {
+        submenu_close();
+    }
     if (hit != ui->menu_hilite) {
         int prev;
         prev = ui->menu_hilite;
@@ -704,7 +1062,7 @@ item_can_run(const UiMenuItem *it)
 
 /* First runnable row, or the last when last is set. -1 when none can run. */
 static int
-menu_end_item(const UiMenu *m, int last)
+menu_end_item(UiMenu *m, int last)
 {
     int i;
 
@@ -713,14 +1071,14 @@ menu_end_item(const UiMenu *m, int last)
     }
     if (last) {
         for (i = m->nitems - 1; i >= 0; i--) {
-            if (item_can_run(&m->items[i])) {
+            if (item_can_run(ui_menu_row(m, i))) {
                 return i;
             }
         }
         return -1;
     }
     for (i = 0; i < m->nitems; i++) {
-        if (item_can_run(&m->items[i])) {
+        if (item_can_run(ui_menu_row(m, i))) {
             return i;
         }
     }
@@ -731,7 +1089,7 @@ menu_end_item(const UiMenu *m, int last)
  * menu starts at the first (down) or the last (up). -1 means that
  * direction has no further row, so the highlight stays put. */
 static int
-menu_step_item(const UiMenu *m, int from, int dir)
+menu_step_item(UiMenu *m, int from, int dir)
 {
     int i;
 
@@ -744,7 +1102,7 @@ menu_step_item(const UiMenu *m, int from, int dir)
         i = from + dir;
     }
     while (i >= 0 && i < m->nitems) {
-        if (item_can_run(&m->items[i])) {
+        if (item_can_run(ui_menu_row(m, i))) {
             return i;
         }
         i += dir;
@@ -756,9 +1114,26 @@ static void
 menu_set_hilite(int item)
 {
     UiState *ui;
-    int prev;
+    UiMenu *m;
+    int prev, old_scroll;
 
     ui = ui_get();
+    if (ui->menu_open < 0 || ui->menu_open >= ui->nmenus) {
+        return;
+    }
+    m = &ui->menus[ui->menu_open];
+    old_scroll = g_menu_scroll;
+    if (item >= 0) {
+        reveal_row(m, item, &g_menu_scroll);
+    }
+    if (ui->menu_sub && item != ui->menu_sub_item) {
+        submenu_close();
+    } else if (g_menu_scroll != old_scroll && ui->menu_sub) {
+        inval_submenu();
+    }
+    if (g_menu_scroll != old_scroll) {
+        inval_pulldown(ui->menu_open);
+    }
     if (item == ui->menu_hilite) {
         return;
     }
@@ -766,6 +1141,48 @@ menu_set_hilite(int item)
     ui->menu_hilite = item;
     inval_item(prev);
     inval_item(item);
+}
+
+static void
+menu_set_sub_hilite(int item)
+{
+    UiState *ui;
+    int prev, old;
+
+    ui = ui_get();
+    if (!ui->menu_sub) {
+        return;
+    }
+    old = g_sub_scroll;
+    if (item >= 0) {
+        reveal_row(&ui->submenu, item, &g_sub_scroll);
+    }
+    if (g_sub_scroll != old) {
+        inval_submenu();
+    }
+    if (item == ui->menu_sub_hilite) {
+        return;
+    }
+    prev = ui->menu_sub_hilite;
+    ui->menu_sub_hilite = item;
+    inval_sub_item(prev);
+    inval_sub_item(item);
+}
+
+/* Open the child and highlight its first runnable row. */
+static void
+menu_focus_sub(int item)
+{
+    int first;
+
+    submenu_open_at(item);
+    if (!ui_get()->menu_sub) {
+        return;
+    }
+    first = menu_end_item(&ui_get()->submenu, 0);
+    if (first >= 0) {
+        menu_set_sub_hilite(first);
+    }
 }
 
 static void
@@ -796,6 +1213,33 @@ menu_move_hilite(long k)
     menu_set_hilite(next);
 }
 
+static void
+menu_move_sub(long k)
+{
+    UiState *ui;
+    UiMenu *m;
+    int next;
+
+    ui = ui_get();
+    if (!ui->menu_sub) {
+        return;
+    }
+    m = &ui->submenu;
+    if (k == GrKey_Home) {
+        next = menu_end_item(m, 0);
+    } else if (k == GrKey_End) {
+        next = menu_end_item(m, 1);
+    } else if (k == GrKey_Up) {
+        next = menu_step_item(m, ui->menu_sub_hilite, -1);
+    } else {
+        next = menu_step_item(m, ui->menu_sub_hilite, 1);
+    }
+    if (next < 0) {
+        return;
+    }
+    menu_set_sub_hilite(next);
+}
+
 void
 ui_menu_set_blink(int count)
 {
@@ -823,6 +1267,7 @@ blink_wait(void)
 }
 
 static int g_blink_item;
+static int g_blink_sub;
 
 static void
 menu_blink_paint(int inverted, void *ctx)
@@ -831,8 +1276,13 @@ menu_blink_paint(int inverted, void *ctx)
 
     (void)ctx;
     ui = ui_get();
-    ui->menu_hilite = inverted ? g_blink_item : -1;
-    inval_item(g_blink_item);
+    if (g_blink_sub) {
+        ui->menu_sub_hilite = inverted ? g_blink_item : -1;
+        inval_sub_item(g_blink_item);
+    } else {
+        ui->menu_hilite = inverted ? g_blink_item : -1;
+        inval_item(g_blink_item);
+    }
 }
 
 void
@@ -853,34 +1303,36 @@ ui_choice_blink(void (*paint)(int inverted, void *ctx), void *ctx)
     }
 }
 
-/* Blink, close, then run the command. A disabled row beeps and closes,
- * the same as releasing the mouse on that row. */
+/* Blink, close, then run the command. A disabled row beeps and closes.
+ * A parent row that opens a submenu shows that panel instead. */
 static void
-menu_invoke(int hit)
+menu_invoke_row(UiMenu *m, int hit, int sub)
 {
     UiState *ui;
-    UiMenu *m;
+    UiMenuItem *it;
     int cmd;
 
     ui = ui_get();
-    if (ui->menu_open < 0 || ui->menu_open >= ui->nmenus || hit < 0) {
+    if (m == NULL || hit < 0 || hit >= m->nitems) {
         return;
     }
-    m = &ui->menus[ui->menu_open];
-    if (hit >= m->nitems) {
-        return;
-    }
-    if (m->items[hit].separator) {
+    it = ui_menu_row(m, hit);
+    if (it->separator) {
         ui_menu_close();
         return;
     }
-    if (m->items[hit].disabled) {
+    if (it->disabled) {
         plat_beep();
         ui_menu_close();
         return;
     }
-    cmd = m->items[hit].command;
+    if (!sub && it->submenu) {
+        menu_focus_sub(hit);
+        return;
+    }
+    cmd = it->command;
     g_blink_item = hit;
+    g_blink_sub = sub;
     ui_choice_blink(menu_blink_paint, NULL);
     ui_menu_close();
     if (ui->handlers.command) {
@@ -931,13 +1383,26 @@ ui_menu_release(int mx, int my)
     if (ui->menu_open < 0) {
         return;
     }
+    if (ui->menu_sub) {
+        hit = sub_item_at(mx, my);
+        if (hit >= 0) {
+            menu_invoke_row(&ui->submenu, hit, 1);
+            return;
+        }
+    }
     hit = item_at(mx, my);
     if (hit >= 0) {
-        menu_invoke(hit);
+        /* Open shows the child and stays up. It does not run. */
+        if (row_opens_sub(&ui->menus[ui->menu_open], hit)) {
+            submenu_open_at(hit);
+            menu_untrack();
+            return;
+        }
+        menu_invoke_row(&ui->menus[ui->menu_open], hit, 0);
         return;
     }
-    /* Click (or release) on the title or inside the pulldown keeps the
-     * menu open. Drag-release on an item still selects, above. */
+    /* Click (or release) on the title, inside either panel, or in the
+     * gap between them keeps the menu open. */
     if (ui_menu_hit_title(mx, my) >= 0) {
         menu_untrack();
         return;
@@ -946,6 +1411,13 @@ ui_menu_release(int mx, int my)
     if (ui_in_rect(mx, my, x, y, w, h)) {
         menu_untrack();
         return;
+    }
+    if (ui->menu_sub) {
+        ui_menu_submenu_rect(&x, &y, &w, &h);
+        if (ui_in_rect(mx, my, x, y, w, h) || in_panel_gap(mx, my)) {
+            menu_untrack();
+            return;
+        }
     }
     ui_menu_close();
 }
@@ -984,21 +1456,42 @@ ui_menu_handle_key(GrEvent *ev)
     if (ui->menu_open >= 0) {
         nav = menu_plain_key(k);
         if (nav == GrKey_Left) {
+            if (ui->menu_sub) {
+                submenu_close();
+                return 1;
+            }
             ui_menu_open((ui->menu_open + ui->nmenus - 1) % ui->nmenus);
             return 1;
         }
         if (nav == GrKey_Right) {
+            if (ui->menu_sub && ui->menu_sub_hilite >= 0) {
+                return 1;
+            }
+            if (row_opens_sub(&ui->menus[ui->menu_open], ui->menu_hilite)) {
+                menu_focus_sub(ui->menu_hilite);
+                return 1;
+            }
             ui_menu_open((ui->menu_open + 1) % ui->nmenus);
             return 1;
         }
         if (nav == GrKey_Up || nav == GrKey_Down
             || nav == GrKey_Home || nav == GrKey_End) {
-            menu_move_hilite(nav);
+            if (ui->menu_sub && ui->menu_sub_hilite >= 0) {
+                menu_move_sub(nav);
+            } else {
+                menu_move_hilite(nav);
+            }
             return 1;
         }
         if (nav == GrKey_Return || nav == '\n' || nav == '\r') {
-            if (ui->menu_hilite >= 0) {
-                menu_invoke(ui->menu_hilite);
+            if (ui->menu_sub && ui->menu_sub_hilite >= 0) {
+                menu_invoke_row(&ui->submenu, ui->menu_sub_hilite, 1);
+            } else if (row_opens_sub(&ui->menus[ui->menu_open],
+                                     ui->menu_hilite)) {
+                menu_focus_sub(ui->menu_hilite);
+            } else if (ui->menu_hilite >= 0) {
+                menu_invoke_row(&ui->menus[ui->menu_open],
+                                ui->menu_hilite, 0);
             }
             return 1;
         }
@@ -1034,4 +1527,46 @@ ui_menu_handle_key(GrEvent *ev)
         ev->p1 = GrKey_Escape;
     }
     return 0;
+}
+
+void
+ui_menu_wheel(int mx, int my, int dy)
+{
+    UiState *ui;
+    UiMenu *m;
+    int *scroll;
+    int old, x, y, w, h, on_sub;
+
+    ui = ui_get();
+    if (ui->menu_open < 0 || dy == 0) {
+        return;
+    }
+    on_sub = 0;
+    if (ui->menu_sub) {
+        ui_menu_submenu_rect(&x, &y, &w, &h);
+        if (ui_in_rect(mx, my, x, y, w, h)) {
+            on_sub = 1;
+        }
+    }
+    if (on_sub) {
+        m = &ui->submenu;
+        scroll = &g_sub_scroll;
+    } else {
+        m = &ui->menus[ui->menu_open];
+        scroll = &g_menu_scroll;
+    }
+    old = *scroll;
+    *scroll += dy * 3 * UI_MENU_ITEM_H;
+    clamp_menu_scroll(scroll, m);
+    if (*scroll == old) {
+        return;
+    }
+    if (on_sub) {
+        inval_submenu();
+    } else {
+        inval_pulldown(ui->menu_open);
+        if (ui->menu_sub) {
+            inval_submenu();
+        }
+    }
 }

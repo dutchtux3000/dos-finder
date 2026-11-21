@@ -60,8 +60,20 @@ enum {
     CMD_FIRST_USE,
     CMD_HELP,
     CMD_PUT_AWAY,
+    CMD_SND_INFO,
+    CMD_SND_PLAY,
+    CMD_SND_STOP,
+    CMD_CD_INFO,
+    CMD_CD_PLAY,
+    CMD_CD_STOP,
+    CMD_CD_PREV,
+    CMD_CD_NEXT,
+    /* One drive row is CMD_CD_DRIVE_BASE plus its index, 0..25.
+     * One track row is CMD_CD_TRACK_BASE plus its index, 0..98. */
+    CMD_CD_DRIVE_BASE,
+    CMD_CD_TRACK_BASE = CMD_CD_DRIVE_BASE + 26,
     /* A Window row is CMD_WINDOW_BASE plus that window's slot. */
-    CMD_WINDOW_BASE
+    CMD_WINDOW_BASE = CMD_CD_TRACK_BASE + 99
 };
 
 void menus_init(void);

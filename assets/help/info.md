@@ -2,7 +2,8 @@
 
 Select an item on the desktop, in a folder, or in Search, then choose
 **File > Get Info** or press **Ctrl+I**. A picture window uses **Image
-information** for the same source details. Info describes the selection;
+information** for the same source details. A sound window uses **Sound
+information**. A CD player uses **Track information**. Info describes the selection;
 it does not open the file for editing.
 
 ## Names, sizes, and locations
@@ -21,6 +22,27 @@ file, even when the [picture viewer](picture.md) is zoomed or rotated.
 A picture inside a zip keeps the archive entry's source identity.
 When File attributes are absent, the Image group sits directly under
 General.
+
+For a WAV, MP3, MIDI, MOD, S3M, or XM file, the Sound group adds the
+format stored in the file. WAV and MP3 show the rate, the channels, and
+the length. MIDI shows the file format, the track count, the time
+division, and the length. MOD, S3M, and XM show the channel count, the
+sample or instrument count, and the title stored in the file. Info
+does not play the file. The length of a MIDI file is read from its
+events without playing the notes. A module's playing time stays on the
+[sound window](sound.md). A file inside a zip keeps the archive entry's
+source identity. When File attributes are absent, the Sound group sits
+directly under General.
+
+An audio CD track uses the same Info window. Choose it in a
+[folder](folder.md) or in [Search](search.md), then **File > Get Info**,
+or choose **Track information** in the [CD player](cd.md). Kind is
+Audio track. Size is the track's audio data when the disc can be read,
+and a dash when it cannot. Where is the volume name. Created and
+Modified are dashes. The Track group shows Length and Start as minutes
+and seconds. File attributes are not shown. Info does not play the track.
+While the disc is playing or paused, Info uses the table already read
+and does not search the disc, so the current track keeps playing.
 
 ## File attributes
 When the File attributes group is present, its checkboxes change the

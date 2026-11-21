@@ -1,5 +1,7 @@
 #include "res/resources.h"
+#include "app/app.h"
 #include "app/window.h"
+#include "fileui/fileui.h"
 #include "help/topics.h"
 /* One modeless window for a WAV, MP3, MIDI, or tracker module.
  * The format lives behind SndClip. This file owns the window,
@@ -903,6 +905,18 @@ press_stop(void)
     invalidate_sound();
 }
 
+void
+sound_press_play(void)
+{
+    press_play();
+}
+
+void
+sound_press_stop(void)
+{
+    press_stop();
+}
+
 static int
 sound_event(UiWindow *w, GrEvent *ev)
 {
@@ -1025,8 +1039,33 @@ sound_open_path(const char *logical)
     return idx;
 }
 
-static int
-sound_is_front(void)
+void
+sound_open_another(void)
+{
+    char dest[FS_PATH_N];
+
+    if (!fileui_pick_file(dest, (int)sizeof(dest))) {
+        return;
+    }
+    if (!fs_is_sound_name(dest)) {
+        ui_error("This file is not a sound.");
+        return;
+    }
+    sound_open_path(dest);
+}
+
+void
+sound_show_info(void)
+{
+    if (g_logical[0] == '\0') {
+        plat_beep();
+        return;
+    }
+    app_info_show(g_logical);
+}
+
+int
+sound_front_is(void)
 {
     UiState *ui;
     UiWindow *w;
@@ -1058,7 +1097,7 @@ apply_focus_hold(void)
         return;
     }
     prefs_get(&prefs);
-    hold = !prefs.soundbg && !sound_is_front() && !mixer_is_front();
+    hold = !prefs.soundbg && !sound_front_is() && !mixer_is_front();
     if (!hold) {
         if (g_focus_held) {
             g_focus_held = 0;

@@ -1,6 +1,6 @@
 # Info
 
-Modeless window in `src/app/info.c`. File → Get Info (Ctrl+I), and File → Image information on a picture, open it for the primary selected file, folder, or volume. The same path raises and refreshes that window. File → Close and the close box dismiss it.
+Modeless window in `src/app/info.c`. File → Get Info (Ctrl+I), File → Image information on a picture, and File → Sound information on a sound window open it for the primary selected file, folder, or volume. The same path raises and refreshes that window. File → Close and the close box dismiss it.
 
 `file and folder info.png` is the chrome reference. Version, the comment box, and the old Locked checkbox are omitted.
 
@@ -21,7 +21,7 @@ Pad is `INFO_PAD` (16).
 - General group at y 60, height 100, inset by the pad. Title “General” in `PC8x8`, seated 4 px above the frame. Five rows from 16 px inside the frame, 16 px apart: Kind, Size, Where, Created, Modified. Labels are `PC8x8`, right-aligned to a colon column that starts at the 14 px inset (the longest label, Modified, sits on that inset). Values are `PC6x8`, 8 px to the right of that column, and ellipsized to the right inset.
 - File attributes group at y 176, height 62, inset by the pad. Title “File attributes” in `PC8x8`. Hidden for a volume, for an entry inside a zip, and when the attributes cannot be read. Two columns: Read only and Hidden, then System and Archive. Each box is the 12×12 checkbox. The label is `PC8x8`, 6 px to the right of the box and centered on it. A click writes that DOS attribute immediately. There is no confirm. The pressed box fills black and draws the mark in white.
 
-Kind is Folder, Text, Application, Document, Picture, Sound, hard disk, floppy disk, or CD-ROM.
+Kind is Folder, Text, Application, Document, Picture, Sound, Audio track, hard disk, floppy disk, or CD-ROM.
 
 A file size uses the list-view form (`123`, `4.00K`, `2.00MB`, `1.00GB`). Bytes stay whole. KB and up show two digits after the decimal. A folder size is the item count and, when the folder contains a file, the total size of the files inside it, including files in folders inside it (`12 items, 4.00K`, or `1 item, 100`). With no files, Size is only the item count (`0 items`, `3 items`). An empty file still shows a size (`1 item, 0`). The count is that folder's own items. Bytes use the list-view form. The walk stops after 32 levels. An unreadable folder inside is left out of the total. A level with more than 2048 names counts and adds the names that fit. A volume size matches the folder info strip (`4.00MB in disk, 512.00K available`). A floppy or CD-ROM that has not been listed leaves Size blank and the name unlabeled (`A:`). After that listing succeeds, Size uses the stored totals and the name is `A: (LABEL)` when the disc has a label. Where is the parent folder. An item in a volume root uses the volume caption. A volume’s Where is its root (`C:/`). Dates are `Sat, Jan 14, 2023, 3:38 PM` when known, otherwise `-`. Created is the filesystem birth time when the disk has one.
 
@@ -30,6 +30,18 @@ Checking Read only on an open document sets that editor read-only. Clearing it m
 ## Image group
 
 Shown for a picture. When File attributes is shown, Image sits under that group with 16 px between the frames. When File attributes is hidden, Image uses that group's place, 16 px under General, and the window stays `UI_INFO_H`. Same group height. The title “Image” is `PC8x8`, seated 4 px above the frame. Two rows, same inset and colon column as General: Pixel size (`640 x 480`) and Color depth (`8-bit, palette` or `24-bit`). Labels are `PC8x8`. Values are `PC6x8`. Unknown values are a normal dash (`-`). The numbers come from the source header. Opening Info does not decode the pixels. File → Image information opens this window and leaves the picture open.
+
+## Sound group
+
+Shown for a WAV, MP3, MIDI, MOD, S3M, or XM file. The frame matches Image: the same height, the same place under File attributes, and that same slot when File attributes is hidden. The window is 400×354 when File attributes is also shown, and 400×276 when it is not. The title “Sound” is `PC8x8`. Two rows, same inset and colon column as General. Labels are `PC8x8`. Values are `PC6x8`. Unknown values are a normal dash (`-`).
+
+The rows are Format and Length, or Format and Title for a module. PCM reads `PCM, 22050 Hz, stereo, 16-bit`. An MP3 reads `Layer III, 44100 Hz, stereo, 128 kbps` (mono, joint stereo, or dual when the first frame says so). A MIDI file reads `Format 1, 2 tracks, 480 ppqn`. One track uses the singular. A SMPTE division reads `25 fps` in place of `ppqn`. A module reads `ProTracker, 4 channels, 1 sample`, `Scream Tracker, 1 channel, 1 instrument`, or `FastTracker, 1 channel, 1 instrument`. One channel, sample, or instrument uses the singular.
+
+Length is `MM:SS`, the same clock as the sound window. WAV length comes from the data chunk of PCM or float. MP3 length comes from the file size and the first frame’s bitrate, so a tag or a variable bitrate makes it an estimate. MIDI length is the time of the last event. The clock starts at 120 beats per minute and follows tempo events, the same rules as the player. It is shown for a ticks-per-quarter file with 1 to 64 tracks, including a file the player will not open. SMPTE time, a zero division, and more than 64 tracks leave Length as a dash. A module’s second row is the title stored in the file, with spaces trimmed from both ends. Opening Info does not decode samples, does not synthesize MIDI, and does not measure how long a module plays. A file inside a zip is read from a temporary copy, then that copy is removed. The archive is not changed.
+
+## Track group
+
+Shown for one audio CD track, from File → Get Info in a folder or in Search, or from File → Track information on the CD player. File attributes stay hidden, so the Track group uses that slot and the window stays 400×276. The title “Track” is `PC8x8`. Two rows, same inset and colon column as General: Length and Start, both `MM:SS` from the disc table of contents. Labels are `PC8x8`. Values are `PC6x8`. Kind is Audio track and the icon is the track icon. Size is the track's audio bytes when the table can be read, otherwise a dash. Where is the volume caption. Created and Modified are dashes. A failed read still opens the window. Opening Info does not play the track. While the disc is playing or paused, Info uses the table already read and does not search the disc.
 
 Created and Modified use the selected date and 12/24-hour time formats
 from Settings, in local time. An open Info window follows live format

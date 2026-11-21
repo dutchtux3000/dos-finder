@@ -1801,16 +1801,60 @@ close_pick(void)
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
 }
 
+/* A directory, a zip archive, or a folder inside a zip can be listed.
+ * Anything else is a file. */
+static int
+seed_is_folder(const char *path)
+{
+    int zip_dir;
+
+    if (path == NULL || path[0] == '\0') {
+        return 0;
+    }
+    if (fs_is_dir(path) || fs_zip_is_file(path)) {
+        return 1;
+    }
+    if (!fs_zip_is_inside(path)) {
+        return 0;
+    }
+    zip_dir = 0;
+    if (fs_zip_stat(path, &zip_dir, NULL, NULL) != 0) {
+        return 0;
+    }
+    return zip_dir ? 1 : 0;
+}
+
+static void
+seed_copy(UiFilePicker *p, const char *path)
+{
+    char parent[FS_PATH_N];
+
+    if (path == NULL || path[0] == '\0') {
+        return;
+    }
+    /* The window location of a sound, picture, or document is the file.
+     * The picker lists the folder that contains it. */
+    if (!seed_is_folder(path)
+        && fs_parent(path, parent, (int)sizeof(parent)) == 0
+        && strcmp(parent, path) != 0) {
+        path = parent;
+    }
+    strncpy(p->dir, path, FS_PATH_N - 1);
+    p->dir[FS_PATH_N - 1] = '\0';
+}
+
 static void
 seed_dir(UiFilePicker *p)
 {
     UiState *ui;
+    const char *path;
 
     ui = ui_get();
     strcpy(p->dir, "C:/");
+    path = NULL;
     if (g_pick_seed[0] != '\0') {
-        strncpy(p->dir, g_pick_seed, FS_PATH_N - 1);
-        p->dir[FS_PATH_N - 1] = '\0';
+        path = g_pick_seed;
+        seed_copy(p, path);
         g_pick_seed[0] = '\0';
         return;
     }
@@ -1818,11 +1862,9 @@ seed_dir(UiFilePicker *p)
         && ui->active_win < UI_MAX_WINDOWS
         && ui->windows[ui->active_win].in_use
         && ui->windows[ui->active_win].location) {
-        const char *path;
-        path = ui->windows[ui->active_win].location(&ui->windows[ui->active_win]);
-        if (path != NULL) {
-            strncpy(p->dir, path, FS_PATH_N - 1);
-        }
+        path = ui->windows[ui->active_win].location(
+            &ui->windows[ui->active_win]);
+        seed_copy(p, path);
     }
 }
 

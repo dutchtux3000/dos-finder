@@ -1,10 +1,15 @@
 # Open
 
 The Open picker chooses a file to view or edit. It appears when an Open
-command needs a file name, including **Ctrl+O** in a document or picture
-window. It keeps the calling window open until you finish the choice.
+command needs a file name, including **Ctrl+O** in a document, picture,
+or sound window. It keeps the calling window open until you finish the choice.
+From a sound window, Open accepts only a sound. Another type is refused
+and the current sound stays.
 
 ## Finding the file
+Open starts in the folder shown by the front window. When that window
+shows a file, such as a sound, picture, or document, the picker starts in
+the folder that contains the file. The file is a name in the list.
 Use **Drive** to choose a drive. **Desktop**, directly under Drive, opens
 the Desktop folder in this list. The directory selector above the list
 shows the current folder and provides navigation to its ancestors.
