@@ -1788,7 +1788,7 @@ Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 | Close | Ctrl+W | close front window |
 | separator | | |
 | Get Privileges | | **omitted** (not a Mac privilege model) |
-| Get Info | Ctrl+I | modeless Info window: icon, name, a General group (Kind, Size, Where, Created, Modified), and File attributes (Read only, Hidden, System, Archive). When Search is front, the selected hit. Nothing selected alerts. An audio-CD track beeps. |
+| Get Info | Ctrl+I | modeless Info window: icon, name, a General group (Kind, Size, Where, Created, Modified), and File attributes (Read only, Hidden, System, Archive). A folder's Size is the item count and, when it contains a file, the total size of the files inside it, including nested folders (`12 items, 4.00K`). With no files, Size is only the item count. When Search is front, the selected hit. Nothing selected alerts. An audio-CD track beeps. |
 | Duplicate | Ctrl+D | implemented |
 | Rename… | F2 | implemented (scrolling prompt; one item; LFN when available). Extra vs Mac |
 | separator | | |

@@ -176,6 +176,14 @@ void fs_trash_note_move(const char *src, const char *dest);
 void fs_trash_note_rename(const char *src, const char *new_name);
 void fs_trash_note_delete(const char *src);
 int  fs_list_dir(const char *logical, FolderEntry *ents, int max, int *n);
+/* Immediate item count, and the total size of the files inside this
+ * folder, including files in folders inside it. files is how many of
+ * those are files, including nested ones. A directory's own entry is
+ * not added. A link back to a folder already counted is skipped.
+ * FS_ERR_TOOMANY still fills the outputs from the names that fit.
+ * One level stops at FS_MAX_ENTRIES. The walk stops after 32 levels. */
+int  fs_dir_usage(const char *logical, int *count, unsigned long *bytes,
+                  int *files);
 /* Packed DOS date and time as the UTC time the file list prints.
  * date and time are the FAT words (year since 1980, seconds in steps of 2).
  * A zero or invalid date is 0, which the list shows as "-". */

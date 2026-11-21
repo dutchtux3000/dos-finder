@@ -9,9 +9,11 @@ it does not open the file for editing.
 The title bar shows Info followed by the item's name. The General group
 lists the available kind, size, location, creation time, and modification
 time.
-Drives show volume-related
-information. Folder sizes may require reading their contents. Some media
-or archive entries do not provide every timestamp or attribute.
+A folder shows how many items it contains. When it contains a file, it
+also shows the total size of the files inside it, including files in
+folders inside it. With no files, only the item count is shown. Reading
+that total can take a moment. Drives show volume-related information. Some media or
+archive entries do not provide every timestamp or attribute.
 
 For a picture, the Image group adds available metadata such as dimensions,
 source format, color depth, and compression. These describe the original

@@ -2124,6 +2124,80 @@ test_trash(void)
     }
 }
 
+static void
+test_dir_usage(void)
+{
+    char host[PLAT_PATH_N], linkhost[PLAT_PATH_N];
+    char *zsrc[2];
+    unsigned long bytes;
+    int n, files, e;
+
+    make_dir("C:/USAGE");
+    n = -1;
+    files = -1;
+    bytes = 1;
+    e = fs_dir_usage("C:/USAGE", &n, &bytes, &files);
+    expect(e == 0 && n == 0 && files == 0 && bytes == 0ul,
+           "empty folder is no items and no files");
+
+    make_dir("C:/USAGE/ONLY");
+    e = fs_dir_usage("C:/USAGE", &n, &bytes, &files);
+    expect(e == 0 && n == 1 && files == 0 && bytes == 0ul,
+           "a folder with no files reports no files");
+    write_file("C:/USAGE/ZERO.TXT", "");
+    e = fs_dir_usage("C:/USAGE", &n, &bytes, &files);
+    expect(e == 0 && n == 2 && files == 1 && bytes == 0ul,
+           "an empty file still counts as a file");
+
+    write_file("C:/USAGE/A.TXT", "abcd");
+    write_file("C:/USAGE/B.TXT", "xyz");
+    make_dir("C:/USAGE/SUB");
+    write_file("C:/USAGE/SUB/C.TXT", "hello");
+    make_dir("C:/USAGE/EMPTY");
+    e = fs_dir_usage("C:/USAGE", &n, &bytes, &files);
+    expect(e == 0 && n == 6 && files == 4 && bytes == 12ul,
+           "folder total counts its items and nested file bytes");
+    e = fs_dir_usage("C:/USAGE/SUB", &n, &bytes, &files);
+    expect(e == 0 && n == 1 && files == 1 && bytes == 5ul,
+           "a nested folder reports its own total");
+    e = fs_dir_usage("C:/USAGE/EMPTY", &n, &bytes, &files);
+    expect(e == 0 && n == 0 && files == 0 && bytes == 0ul,
+           "an empty nested folder is zero");
+
+    n = 7;
+    files = 3;
+    bytes = 9;
+    e = fs_dir_usage("C:/NO-SUCH-USAGE", &n, &bytes, &files);
+    expect(e != 0 && n == 0 && files == 0 && bytes == 0ul,
+           "a missing folder keeps a zero total");
+
+    make_dir("C:/USAGECY");
+    write_file("C:/USAGECY/A.TXT", "ab");
+    expect(plat_host_path("C:/USAGECY", host, (int)sizeof(host)) == 0,
+           "cycle folder host path");
+    expect(plat_host_path("C:/USAGECY/LOOP", linkhost, (int)sizeof(linkhost)) == 0,
+           "cycle link host path");
+    expect(symlink(host, linkhost) == 0, "folder link");
+    e = fs_dir_usage("C:/USAGECY", &n, &bytes, &files);
+    expect(e == 0 && n == 2 && files == 1 && bytes == 2ul,
+           "a folder link is not added twice");
+
+    make_dir("C:/USAGEZIP");
+    make_dir("C:/USAGEZIP/SUB");
+    write_file("C:/USAGEZIP/NOTE.TXT", "hello");
+    write_file("C:/USAGEZIP/SUB/IN.TXT", "abcdef");
+    zsrc[0] = "C:/USAGEZIP/NOTE.TXT";
+    zsrc[1] = "C:/USAGEZIP/SUB";
+    expect(fs_zip_compress_at(zsrc, 2, "C:/USAGEZIP/PACK.ZIP", 1, NULL) == 0,
+           "usage archive");
+    e = fs_dir_usage("C:/USAGEZIP/PACK.ZIP", &n, &bytes, &files);
+    expect(e == 0 && n == 2 && files == 2 && bytes == 11ul,
+           "zip total includes nested files");
+    e = fs_dir_usage("C:/USAGEZIP/PACK.ZIP/SUB", &n, &bytes, &files);
+    expect(e == 0 && n == 1 && files == 1 && bytes == 6ul,
+           "zip subfolder total is its files");
+}
+
 int
 main(void)
 {
@@ -2801,6 +2875,7 @@ main(void)
     test_search();
     test_dynamic_search();
     test_trash();
+    test_dir_usage();
 
     if (g_fail) {
         fprintf(stderr, "fs_test failed (dir %s)\n", dir);

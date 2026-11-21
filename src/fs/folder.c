@@ -532,6 +532,254 @@ fs_listing_read(FolderListing *listing, const char *logical)
     return err;
 }
 
+#ifndef FINDER_INSTALL
+
+#define USAGE_DEPTH_MAX 32
+#define USAGE_SEEN_MAX  128
+
+struct UsageId {
+    unsigned long long dev;
+    unsigned long long ino;
+};
+
+static void
+usage_add(unsigned long *total, unsigned long n)
+{
+    if (n > ~0ul - *total) {
+        *total = ~0ul;
+        return;
+    }
+    *total += n;
+}
+
+static int
+usage_id_of(const char *logical, struct UsageId *id)
+{
+    char host[PLAT_PATH_N];
+    struct stat st;
+
+    if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
+        return 0;
+    }
+    if (stat(host, &st) != 0 || !S_ISDIR(st.st_mode)) {
+        return 0;
+    }
+    id->dev = (unsigned long long)st.st_dev;
+    id->ino = (unsigned long long)st.st_ino;
+    return 1;
+}
+
+static int
+usage_known(const struct UsageId *seen, int nseen, const struct UsageId *id)
+{
+    int i;
+
+    for (i = 0; i < nseen; i++) {
+        if (seen[i].dev == id->dev && seen[i].ino == id->ino) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void
+usage_free_names(char **names, int n)
+{
+    int i;
+
+    if (names == NULL) {
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        free(names[i]);
+    }
+    free(names);
+}
+
+static int
+usage_copy_dirs(const FolderListing *listing, char ***out, int *out_n)
+{
+    char **names, *copy;
+    int i, n, len, at;
+
+    *out = NULL;
+    *out_n = 0;
+    n = 0;
+    for (i = 0; i < listing->n; i++) {
+        if (listing->ents[i].attr & FS_ATTR_DIR) {
+            n++;
+        }
+    }
+    if (n == 0) {
+        return 0;
+    }
+    names = (char **)malloc((size_t)n * sizeof(char *));
+    if (names == NULL) {
+        return ENOMEM;
+    }
+    at = 0;
+    for (i = 0; i < listing->n; i++) {
+        if ((listing->ents[i].attr & FS_ATTR_DIR) == 0) {
+            continue;
+        }
+        len = (int)strlen(listing->ents[i].label);
+        copy = (char *)malloc((size_t)len + 1);
+        if (copy == NULL) {
+            usage_free_names(names, at);
+            return ENOMEM;
+        }
+        memcpy(copy, listing->ents[i].label, (size_t)len + 1);
+        names[at++] = copy;
+    }
+    *out = names;
+    *out_n = at;
+    return 0;
+}
+
+static void
+usage_clear(unsigned long *bytes, int *files)
+{
+    if (bytes != NULL) {
+        *bytes = 0;
+    }
+    if (files != NULL) {
+        *files = 0;
+    }
+}
+
+static int
+usage_walk(const char *logical, int depth, struct UsageId *seen, int *nseen,
+           int top, int *count, unsigned long *bytes, int *files)
+{
+    FolderListing listing;
+    struct UsageId id;
+    char **dirs;
+    char child[FS_PATH_N];
+    unsigned long sum, sub;
+    int err, i, ndirs, suberr, limited, nfiles, subfiles;
+
+    sum = 0;
+    dirs = NULL;
+    ndirs = 0;
+    limited = 0;
+    nfiles = 0;
+    memset(&listing, 0, sizeof(listing));
+    if (depth >= USAGE_DEPTH_MAX) {
+        usage_clear(bytes, files);
+        return 0;
+    }
+    if (usage_id_of(logical, &id)) {
+        if (usage_known(seen, *nseen, &id)) {
+            plat_log("folder size %s: already counted", logical);
+            usage_clear(bytes, files);
+            return 0;
+        }
+        if (*nseen < USAGE_SEEN_MAX) {
+            seen[*nseen] = id;
+            (*nseen)++;
+        }
+    }
+    err = fs_listing_read(&listing, logical);
+    if (err != 0 && err != FS_ERR_TOOMANY) {
+        fs_listing_clear(&listing);
+        return err;
+    }
+    if (top && count != NULL) {
+        *count = listing.n;
+    }
+    for (i = 0; i < listing.n; i++) {
+        if (listing.ents[i].attr & FS_ATTR_DIR) {
+            continue;
+        }
+        usage_add(&sum, listing.ents[i].size);
+        nfiles++;
+    }
+    suberr = usage_copy_dirs(&listing, &dirs, &ndirs);
+    fs_listing_clear(&listing);
+    if (suberr != 0) {
+        return suberr;
+    }
+    for (i = 0; i < ndirs; i++) {
+        if (fs_join(child, (int)sizeof(child), logical, dirs[i]) != 0) {
+            plat_log("folder size %s/%s: error %d (%s)",
+                     logical, dirs[i], ENAMETOOLONG, fs_err_text(ENAMETOOLONG));
+            continue;
+        }
+        sub = 0;
+        subfiles = 0;
+        suberr = usage_walk(child, depth + 1, seen, nseen, 0, NULL, &sub,
+                            &subfiles);
+        if (suberr == ENOMEM) {
+            usage_free_names(dirs, ndirs);
+            return ENOMEM;
+        }
+        if (suberr != 0 && suberr != FS_ERR_TOOMANY) {
+            plat_log("folder size %s: error %d (%s)",
+                     child, suberr, fs_err_text(suberr));
+            continue;
+        }
+        if (suberr == FS_ERR_TOOMANY) {
+            limited = 1;
+        }
+        usage_add(&sum, sub);
+        nfiles += subfiles;
+    }
+    usage_free_names(dirs, ndirs);
+    if (bytes != NULL) {
+        *bytes = sum;
+    }
+    if (files != NULL) {
+        *files = nfiles;
+    }
+    if (err == FS_ERR_TOOMANY || limited) {
+        return FS_ERR_TOOMANY;
+    }
+    return 0;
+}
+
+int
+fs_dir_usage(const char *logical, int *count, unsigned long *bytes, int *files)
+{
+    struct UsageId seen[USAGE_SEEN_MAX];
+    unsigned long started, total;
+    int n, nfiles, nseen, err;
+
+    n = 0;
+    nfiles = 0;
+    nseen = 0;
+    total = 0;
+    if (count != NULL) {
+        *count = 0;
+    }
+    if (bytes != NULL) {
+        *bytes = 0;
+    }
+    if (files != NULL) {
+        *files = 0;
+    }
+    if (logical == NULL || logical[0] == '\0') {
+        return EINVAL;
+    }
+    started = plat_msec();
+    err = usage_walk(logical, 0, seen, &nseen, 1, &n, &total, &nfiles);
+    if (count != NULL) {
+        *count = n;
+    }
+    if (bytes != NULL) {
+        *bytes = total;
+    }
+    if (files != NULL) {
+        *files = nfiles;
+    }
+    plat_log_step(started,
+                  "folder size %s: %d items, %d files, %lu bytes, error %d (%s)",
+                  logical, n, nfiles, total, err,
+                  err != 0 ? fs_err_text(err) : "ok");
+    return err;
+}
+
+#endif /* !FINDER_INSTALL */
+
 int
 fs_volume_mount(int letter)
 {

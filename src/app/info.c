@@ -3,7 +3,6 @@
 #include "app/window.h"
 #include "help/topics.h"
 #include <ctype.h>
-#include <dirent.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,7 +12,6 @@
 #include "ui/finderui.h"
 #include "fs/fs.h"
 #include "platform/plat.h"
-#include "platform/plat_memory.h"
 #include "app/app.h"
 #include "editor/editor.h"
 #include "picture/picture.h"
@@ -197,53 +195,6 @@ fmt_kind(int root, int drive, int is_dir, const char *name, char *out, int n)
     copy_text(out, n, s);
 }
 
-static int
-count_dir(const char *logical, int *out)
-{
-    char host[PLAT_PATH_N];
-    DIR *dp;
-    struct dirent *de;
-    int n, e;
-
-    if (fs_zip_contains(logical)) {
-        FolderEntry *ents;
-        ents = (FolderEntry *)plat_block_alloc((size_t)FS_MAX_ENTRIES * sizeof(FolderEntry));
-        if (ents == NULL) {
-            return ENOMEM;
-        }
-        e = fs_list_dir(logical, ents, FS_MAX_ENTRIES, &n);
-        plat_block_free(ents);
-        if (e != 0 && e != FS_ERR_TOOMANY) {
-            return e;
-        }
-        if (out) {
-            *out = n;
-        }
-        return 0;
-    }
-    e = plat_host_path(logical, host, (int)sizeof(host));
-    if (e != 0) {
-        return e;
-    }
-    dp = opendir(host);
-    if (dp == NULL) {
-        return errno ? errno : -1;
-    }
-    n = 0;
-    while ((de = readdir(dp)) != NULL) {
-        if (de->d_name[0] == '.' && (de->d_name[1] == '\0'
-            || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
-            continue;
-        }
-        n++;
-    }
-    closedir(dp);
-    if (out) {
-        *out = n;
-    }
-    return 0;
-}
-
 static void
 fmt_volume_size(unsigned long total_k, unsigned long free_k, char *out, int n)
 {
@@ -260,18 +211,35 @@ fmt_volume_size(unsigned long total_k, unsigned long free_k, char *out, int n)
 static void
 fmt_folder_size(const char *logical, char *out, int n)
 {
-    int count, e;
+    char sized[24];
+    unsigned long bytes;
+    int count, files, e;
 
-    e = count_dir(logical, &count);
-    if (e != 0) {
+    count = 0;
+    files = 0;
+    bytes = 0;
+    e = fs_dir_usage(logical, &count, &bytes, &files);
+    if (e != 0 && e != FS_ERR_TOOMANY) {
         copy_text(out, n, "-");
         return;
     }
-    if (count == 1) {
-        copy_text(out, n, "1 item");
+    if (files == 0) {
+        if (count == 1) {
+            copy_text(out, n, "1 item");
+        } else {
+            sprintf(out, "%d items", count);
+            if (n > 0) {
+                out[n - 1] = '\0';
+            }
+        }
         return;
     }
-    sprintf(out, "%d items", count);
+    fs_format_size(bytes, sized, (int)sizeof(sized));
+    if (count == 1) {
+        sprintf(out, "1 item, %s", sized);
+    } else {
+        sprintf(out, "%d items, %s", count, sized);
+    }
     if (n > 0) {
         out[n - 1] = '\0';
     }
@@ -847,6 +815,23 @@ place_info(int *x, int *y, int height)
     }
 }
 
+static int
+fill_info_shown(InfoWin *inf, const char *logical)
+{
+    int walk, e;
+
+    walk = logical != NULL && !path_is_root(logical) && fs_is_dir(logical);
+    if (walk) {
+        ui_cursor_begin_wait();
+        ui_frame();
+    }
+    e = fill_info(inf, logical);
+    if (walk) {
+        ui_cursor_end_wait();
+    }
+    return e;
+}
+
 void
 app_info_show(const char *logical)
 {
@@ -873,7 +858,7 @@ app_info_show(const char *logical)
     if (idx >= 0) {
         ui = ui_get();
         inf = info_of(&ui->windows[idx]);
-        e = fill_info(inf, logical);
+        e = fill_info_shown(inf, logical);
         if (e != 0) {
             ui_error(fs_err_text(e));
             if (inf != NULL) {
@@ -894,7 +879,7 @@ app_info_show(const char *logical)
         ui_error("Too many windows to open.");
         return;
     }
-    e = fill_info(inf, logical);
+    e = fill_info_shown(inf, logical);
     if (e != 0) {
         inf->in_use = 0;
         ui_error(fs_err_text(e));
@@ -938,7 +923,7 @@ app_info_refresh_volume(int letter)
         if (inf == NULL || fs_volume_of(inf->path) != letter) {
             continue;
         }
-        if (fill_info(inf, inf->path) != 0) {
+        if (fill_info_shown(inf, inf->path) != 0) {
             continue;
         }
         set_info_title(&ui->windows[i], inf);
