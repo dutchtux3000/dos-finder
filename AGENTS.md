@@ -34,6 +34,7 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 - `make test-install` — hard-disk copy rules, no graphics
 - `make test-app` — selection routing, clipboard/menu policy, rename/delete, drag/drop, archives, and operation hooks against a fresh `/tmp/finder-app-test-*` sandbox; no graphics
 - `make test-folder-state` — graphics-free folder selection, sort/layout isolation, long names, reloads, and lifetime
+- `make test-folder-place` — folder window cascade steps; no graphics
 - `make test-help` — Markdown layout/links, embedded ASCII topics, link targets, and installer sections; no MGRX
 - `make test-help-ui` — headless Help window, links/history, topic switching, focus, and modal routing
 - `make test-ui-controls` — shared control pixels, disabled states, slider ranges, label clipping, and popup hit testing; no graphics

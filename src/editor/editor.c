@@ -246,7 +246,7 @@ editor_open_path_impl(const char *logical, int text_only)
         return -1;
     }
     if (fs_zip_is_file(logical)) {
-        return app_open_folder(logical, 80, 60);
+        return app_open_folder(logical, -1, -1);
     }
     if (fs_zip_is_inside(logical)) {
         /* A folder named like a picture or a sound stays a folder.
@@ -258,7 +258,7 @@ editor_open_path_impl(const char *logical, int text_only)
             return sound_open_path(logical);
         }
         if (fs_is_dir(logical)) {
-            return app_open_folder(logical, 80, 60);
+            return app_open_folder(logical, -1, -1);
         }
     }
     if (fs_is_image_name(logical)) {
@@ -266,7 +266,7 @@ editor_open_path_impl(const char *logical, int text_only)
     }
     if (fs_is_sound_name(logical)) {
         if (fs_is_dir(logical)) {
-            return app_open_folder(logical, 80, 60);
+            return app_open_folder(logical, -1, -1);
         }
         return sound_open_path(logical);
     }

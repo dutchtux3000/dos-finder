@@ -58,11 +58,11 @@ app_open_desk_icon(int idx)
             ui_alert("The Trash is empty.");
             return;
         }
-        app_open_folder(trash, 48 + (idx % 3) * 24, 36 + (idx % 3) * 20);
+        app_open_folder(trash, -1, -1);
         return;
     }
     if (app_desktop_data(d)->path[0] && fs_is_dir(app_desktop_data(d)->path)) {
-        app_open_folder(app_desktop_data(d)->path, 48 + (idx % 3) * 24, 36 + (idx % 3) * 20);
+        app_open_folder(app_desktop_data(d)->path, -1, -1);
         return;
     }
     if (fs_is_app_name(app_desktop_data(d)->path)) {
@@ -106,7 +106,7 @@ app_open_selection(void)
         char dest[FS_PATH_N];
         if (fileui_pick_file(dest, (int)sizeof(dest))) {
             if (fs_is_dir(dest)) {
-                app_open_folder(dest, 80, 50);
+                app_open_folder(dest, -1, -1);
             } else {
                 editor_open_path(dest);
             }

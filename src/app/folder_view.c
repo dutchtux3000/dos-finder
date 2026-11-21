@@ -1,6 +1,7 @@
 #include "fileui/fileui.h"
 #include "res/resources.h"
 #include "app/window.h"
+#include "app/folder_place.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1053,6 +1054,31 @@ folder_location(UiWindow *w)
     return v != NULL ? v->path : NULL;
 }
 
+/* The next unused step. An open folder that was dragged off its step
+ * leaves that step free. */
+static void
+place_cascade(int *x, int *y)
+{
+    UiState *ui;
+    int xs[APP_MAX_FOLDER_WINDOWS], ys[APP_MAX_FOLDER_WINDOWS];
+    int i, n;
+
+    ui = ui_get();
+    n = 0;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use || ui->windows[i].kind != UI_WK_FOLDER) {
+            continue;
+        }
+        if (n >= APP_MAX_FOLDER_WINDOWS) {
+            break;
+        }
+        xs[n] = ui->windows[i].x;
+        ys[n] = ui->windows[i].y;
+        n++;
+    }
+    app_folder_cascade(UI_SCREEN_W, UI_SCREEN_H, UI_MENUBAR_H, xs, ys, n, x, y);
+}
+
 int
 app_open_folder(const char *logical, int x, int y)
 {
@@ -1108,7 +1134,10 @@ app_open_folder(const char *logical, int x, int y)
     app_folder_title(logical, title, (int)sizeof(title));
     strncpy(m->title, title, sizeof(m->title) - 1);
     m->title[sizeof(m->title) - 1] = '\0';
-    idx = app_window_create(UI_WK_FOLDER, title, x, y, 400, 280);
+    if (x < 0 || y < 0) {
+        place_cascade(&x, &y);
+    }
+    idx = app_window_create(UI_WK_FOLDER, title, x, y, FOLDER_PLACE_W, FOLDER_PLACE_H);
     if (idx < 0) {
         folder_state_release(m);
         ui_cursor_end_wait();
@@ -1601,7 +1630,7 @@ app_open_entry(FolderView *m, int idx)
         return;
     }
     if ((e->file->attr & FS_ATTR_DIR) || fs_zip_is_file(path)) {
-        app_open_folder(path, 70, 50);
+        app_open_folder(path, -1, -1);
         return;
     }
     if (fs_is_app_name(e->file->label)) {

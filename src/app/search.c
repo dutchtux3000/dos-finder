@@ -851,7 +851,7 @@ open_hit(int idx)
     }
     h = &g_hits[idx];
     if ((h->attr & FS_ATTR_DIR) || fs_zip_is_file(h->path)) {
-        app_open_folder(h->path, 70, 50);
+        app_open_folder(h->path, -1, -1);
         return;
     }
     if (fs_is_app_name(h->name)) {
@@ -889,7 +889,7 @@ locate_hit(int idx)
         plat_beep();
         return;
     }
-    slot = app_open_folder(parent, 70, 50);
+    slot = app_open_folder(parent, -1, -1);
     if (slot < 0) {
         return;
     }

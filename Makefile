@@ -181,6 +181,7 @@ APP_SRCS := \
 	src/app/menus.c \
 	src/app/desktop.c \
 	src/app/folder_view.c \
+	src/app/folder_place.c \
 	src/app/folder_state.c \
 	src/app/about.c \
 	src/app/info.c \
@@ -431,7 +432,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 .PHONY: all bootstrap bootstrap-djgpp linux dos release \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-editor-view test-picture test-picture-info test-damage test-zip test-zip-lfn test-kbd test-settings \
-        test-plat test-platform test-platform-dos test-volume-dos test-cd-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-app test-calc test-mixer test-session test-audio test-run test-run-dos \
+        test-plat test-platform test-platform-dos test-volume-dos test-cd-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-folder-place test-app test-calc test-mixer test-session test-audio test-run test-run-dos \
         fix-icons \
         install install-dos \
         clean distclean
@@ -837,6 +838,11 @@ test-folder-state: bin $(ZIP_LINUX_OBJS)
 		$(ROOT)/tests/folder_state_test.c $(ROOT)/src/app/folder_state.c \
 		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/folder_state_test
+
+test-folder-place: bin
+	$(CC) $(CFLAGS) -o $(ROOT)/bin/folder_place_test \
+		$(ROOT)/tests/folder_place_test.c $(ROOT)/src/app/folder_place.c
+	$(ROOT)/bin/folder_place_test
 
 test-editor: bin $(MGRX_X11_LIB) $(PC8X14T_LINUX_O)
 	$(CC) $(filter-out -I$(MGRX)/include,$(CFLAGS)) -o $(ROOT)/bin/editor_wrap_test \

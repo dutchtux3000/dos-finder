@@ -15,6 +15,8 @@ void boot_step(const char *status, int done, int total);
 void boot_end(void);
 void app_request_quit(void);
 int  app_should_quit(void);
+/* x < 0 or y < 0 takes the next folder cascade step. A saved frame
+ * passes its own coordinates and is not moved onto a step. */
 int  app_open_folder(const char *logical, int x, int y);
 /* Folder window title. A zip uses the archive name and the path inside it. */
 void app_folder_title(const char *logical, char *out, int n);

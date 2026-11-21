@@ -128,7 +128,7 @@ Logical pixels. `UI_SCREEN_W` and `UI_SCREEN_H` are `GrScreenX()` and `GrScreenY
 | `UI_LIST_COL_NAME` / `_SIZE` / `_KIND` / `_DATE` | 200 / 72 / 88 / 72 | Date is `MM/DD/YYYY` |
 | `UI_DESK_PATTERNS` | 10 | |
 
-Document and picture windows open at 440×280. A folder window opens at 400×280. At most 16 windows, and at most 8 of those are folders. The next one alerts “Too many windows to open.” and is refused. Info has its own pool of 8, with the same alert.
+Document and picture windows open at 440×280. A folder window opens at 400×280. The first folder window opens at (44, 42). Each later one steps 24 px right and 20 px down. A step that already holds a folder window, or that would leave the frame off the screen, is skipped. At most 16 windows, and at most 8 of those are folders. The next one alerts “Too many windows to open.” and is refused. Info has its own pool of 8, with the same alert.
 
 ## Ink, type, and pattern
 
