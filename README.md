@@ -101,6 +101,8 @@ make install-dos        # bin/INSTALL.EXE
 
 `make linux` builds the Linux host and does not replace the DOS executables. `make dos` leaves the Linux binaries as they are. `make run-dosbox` uses `dosbox` on `PATH` when it is there, and otherwise Flatpak DOSBox Staging or DOSBox-X. Set `DOSBOX` to pick the engine. `make clean` removes the release ZIPs. A missing runtime file stops `make release`.
 
+The GitHub Actions workflow `.github/workflows/release.yml` publishes that zip. It runs only when someone starts it from the Actions tab. Pushing a commit or a tag does not start it. Select the tag `v` plus `FINDER_VERSION` on a commit that contains this workflow. Any other ref stops before a release is created. The Ubuntu job installs the host packages above except `dosbox`, runs `make bootstrap-djgpp` and `make release`, and uploads `build/finder-<version>.zip` as the only file on a GitHub Release titled with that version.
+
 Graphics are [MGRX 1.5.1](https://www.fgrim.com/mgrx/). The build leaves GrGUI, JPEG, PNG, and zlib off. Application sources are GNU C11 (`-std=gnu11`).
 
 ## Development

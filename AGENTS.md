@@ -19,6 +19,7 @@ Day to day:
 - `make run-linux ARGS='--800x600'` — also `--1024x768`. Default mode is 640×480
 - `make dos` — `bin/FINDER.EXE`, `bin/FINDUI.EXE`, and `bin/INSTALL.EXE`. Leaves the Linux binaries as they are
 - `make release` — builds DOS, then packages only `FINDER.EXE`, `FINDUI.EXE`, `INSTALL.EXE`, `CWSDPMI.EXE`, `WELCOME.TXT`, and `LICENSE` into `build/finder-<FINDER_VERSION>.zip` using Python's standard library. `make clean` removes release zips
+- `.github/workflows/release.yml` publishes that zip only from a manual Actions run (`workflow_dispatch`). A push does not start it. The selected ref must be `refs/tags/v` plus `FINDER_VERSION`; `scripts/release.py --check-ref` rejects any other ref before the build. The job runs `make bootstrap-djgpp` and `make release` and uploads that zip as the only GitHub Release asset. The release title is `FINDER_VERSION`. Do not add a tag-push trigger unless asked
 - `make run-dosbox` — copies all three EXEs and `CWSDPMI.EXE` into `dosroot/C` and mounts that directory as `C:\`. Set `DOSBOX` to pick the engine
 - `make install` / `make install-dos` — installer only
 - `make uitest` / `make run-uitest` — `bin/ui-gallery`. `make uitest-dos` — `bin/UITEST.EXE`

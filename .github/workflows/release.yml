@@ -1,0 +1,74 @@
+# Publish build/finder-<FINDER_VERSION>.zip.
+# Manual only: a push, including the version tag, does not start this.
+name: Release
+
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish the DOS zip
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Require the version tag
+        id: version
+        run: python3 scripts/release.py --check-ref "$GITHUB_REF" >> "$GITHUB_OUTPUT"
+
+      - name: Install host packages
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            libx11-dev \
+            pkg-config \
+            wget \
+            ca-certificates \
+            unzip \
+            tar \
+            bzip2 \
+            libfl2 \
+            python3
+
+      - name: Bootstrap DJGPP
+        run: make bootstrap-djgpp
+
+      - name: Package the release zip
+        run: make release
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_ZIP: ${{ steps.version.outputs.zip }}
+        run: |
+          set -eu
+          case "$RELEASE_ZIP" in
+            build/finder-*.zip) ;;
+            *)
+              echo "release: unexpected zip path" >&2
+              exit 1
+              ;;
+          esac
+          test -f "$RELEASE_ZIP"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$RELEASE_ZIP" --clobber
+            gh release edit "$RELEASE_TAG" --title "$RELEASE_VERSION"
+          else
+            gh release create "$RELEASE_TAG" "$RELEASE_ZIP" \
+              --title "$RELEASE_VERSION" \
+              --verify-tag \
+              --notes ""
+          fi

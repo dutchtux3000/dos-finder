@@ -181,22 +181,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
       loads a host of its own (`cwsdpmi` with no parameters stays
       resident for one DPMI process).
 
-## Release
-
-- [ ] **GitHub Action that publishes that zip.** A workflow
-      under `.github/workflows/` runs when a version tag is
-      pushed (`v` plus `FINDER_VERSION`, such as `v1.0.0`)
-      and on a manual run. It does not run on every push.
-      The runner is Ubuntu with the host packages in
-      `README.md` (`build-essential`, `libx11-dev`, `wget`,
-      `unzip`, and `libfl2` for the pinned DJGPP `ar`). The
-      job runs `make bootstrap-djgpp` and `make release`,
-      then opens a GitHub Release for that tag and uploads
-      the zip as the only asset. The release names the
-      version. The action does not assemble a second file
-      list. A tag that does not match `FINDER_VERSION`
-      fails before it publishes.
-
 # Done
 
 ## Architecture
@@ -3257,6 +3241,35 @@ Open items are listed first. Done items are under the Done heading, in the same 
       passed.
 
 ## Release
+
+- [x] **GitHub Action that publishes that zip.** A workflow
+      under `.github/workflows/` publishes the zip from
+      `make release`. The runner is Ubuntu with the host
+      packages in `README.md` (`build-essential`,
+      `libx11-dev`, `wget`, `unzip`, and `libfl2` for the
+      pinned DJGPP `ar`, plus `pkg-config`,
+      `ca-certificates`, `tar`, `bzip2`, and `python3`).
+      The job runs `make bootstrap-djgpp` and
+      `make release`, then opens a GitHub Release for the
+      tag `v` plus `FINDER_VERSION` and uploads that zip
+      as the only asset. The release title is
+      `FINDER_VERSION`. The workflow does not assemble a
+      second file list. A ref that is not that tag fails
+      before it publishes.
+
+      Manual only for now. `.github/workflows/release.yml`
+      starts from `workflow_dispatch`. Pushing a commit
+      or a tag does not start it. Run it from the Actions
+      tab with the ref set to that tag.
+      `scripts/release.py --check-ref` reads
+      `FINDER_VERSION` and rejects any other ref before
+      packages are installed. A later run of the same tag
+      replaces the zip. `--check-ref` matched the current
+      version and rejected a branch, a mismatched tag, an
+      empty ref, and an unreadable version. A temporary
+      tree still packaged only the six root names, and a
+      missing input left the earlier zip in place. The
+      hosted workflow was not started.
 
 - [x] **Zip the files a DOS machine needs.** `make release`
       builds `FINDER.EXE`, `FINDUI.EXE`, and `INSTALL.EXE` (`make dos`) and
