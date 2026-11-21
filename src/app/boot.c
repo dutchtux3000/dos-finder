@@ -131,7 +131,7 @@ boot_draw_progress(const BootGeom *g)
     ui_fill_white(g->dirty_x1, g->dirty_y1, g->dirty_x2, g->dirty_y2);
 
     if (g_status[0] != '\0') {
-        ui_text_font(&GrFont_PC8x8, g->text_x, g->status_y, g_status,
+        ui_text_font(&GrFont_PC6x8, g->text_x, g->status_y, g_status,
                      GrBlack(), GrWhite());
     }
 

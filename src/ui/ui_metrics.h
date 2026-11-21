@@ -71,10 +71,14 @@
 #define UI_BOOT_H            108
 #define UI_BOOT_BAR_X        24
 #define UI_PROGRESS_Y        42
-#define UI_ABOUT_W           460
-/* DOS version, the CPU row, a blank line, then three memory lines.
- * Without a CPU line the window is 12 px shorter. */
-#define UI_ABOUT_H           256
+/* 360 leaves about 40 PC6x8 characters after "CPU:".
+ * Content with the CPU row is 185 px: icon pad 8 + icon 32 + 4,
+ * then the body through Virtual available (two extra 8 px gaps),
+ * 8 px, a 1 px rule, 8 px, the 20 px button, and 8 px.
+ * The outer height adds the 19 px title bar and the 2 px frame.
+ * Without the CPU row the window is 12 px shorter. */
+#define UI_ABOUT_W           360
+#define UI_ABOUT_H           206
 /* License text window. Lines wider than the content scroll sideways. */
 #define UI_LICENSE_W         560
 #define UI_LICENSE_H         320

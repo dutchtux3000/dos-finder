@@ -461,6 +461,9 @@ void ui_draw_choice_list(int x, int y, int w, int row_h, int count,
 int ui_choice_row_at(int x, int y, int w, int row_h, int count,
                       int top, int rows, int mx, int my);
 void ui_draw_group(int x, int y, int w, int h, const char *title);
+/* Same frame. The title face is seated at half its cell height. */
+void ui_draw_group_font(int x, int y, int w, int h, const char *title,
+                        GrFont *font);
 void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default);
 /* Square pulldown face and focus ring. The down glyph sits on the right. */
 void ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int is_default);

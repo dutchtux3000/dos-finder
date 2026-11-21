@@ -30,16 +30,34 @@ operation_verb(void)
     return "Copying";
 }
 
+/* Detail lines are PC6x8. The headline face is wider, so its cell
+ * would cut a path that still fits. */
+static int
+detail_px(const char *s)
+{
+    if (s == NULL) {
+        return 0;
+    }
+    return GrFontStringWidth(&GrFont_PC6x8, s, (int)strlen(s), GR_BYTE_TEXT);
+}
+
 static void
 path_line(char *out, const char *label, const char *path)
 {
     char shown[UI_PATH_N];
-    int cell, budget;
+    int cell, budget, avail;
 
-    cell = ui_text_width("M");
-    if (cell < 1) cell = 8;
-    budget = (UI_PROGRESS_W - 24 - ui_text_width(label)) / cell;
-    if (budget < 1) budget = 1;
+    cell = detail_px("M");
+    if (cell < 1) {
+        cell = 6;
+    }
+    /* The draw is 1 px right of the headline cell, so the inset
+     * loses that pixel. See PROG_DETAIL_DX in ui_progress.c. */
+    avail = UI_PROGRESS_W - 24 - 1 - detail_px(label);
+    budget = avail / cell;
+    if (budget < 1) {
+        budget = 1;
+    }
     fs_fit_path(shown, sizeof(shown), path, budget);
     snprintf(out, UI_PATH_N, "%s%s", label, shown);
 }

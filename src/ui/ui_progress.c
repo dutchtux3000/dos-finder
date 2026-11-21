@@ -5,11 +5,14 @@
 #include "ui/finderui.h"
 #include "ui/progress_fill.h"
 
-#define PROG_PAD_X     12
-#define PROG_PAD_TOP   8
-#define PROG_LINE_H    18
-#define PROG_GAP       8
-#define PROG_PAD_BOT   10
+#define PROG_PAD_X      12
+#define PROG_PAD_TOP    8
+#define PROG_LINE_H     18
+#define PROG_DETAIL_DX  1
+#define PROG_DETAIL_DY  3
+#define PROG_DETAIL_H   12
+#define PROG_GAP        8
+#define PROG_PAD_BOT    10
 #define PROG_ANIM_MS   100
 #define PROG_REFRESH_MS 500
 #define PROG_STRIPE_W  8
@@ -20,11 +23,28 @@
 static unsigned long g_progress_paint_ms;
 static int g_progress_pending;
 
+/* Headline uses the 18 px slot. Each later line is a PC6x8 row. */
+static int
+line_top(int i)
+{
+    if (i <= 0) {
+        return PROG_PAD_TOP;
+    }
+    return PROG_PAD_TOP + PROG_LINE_H + PROG_DETAIL_DY
+        + (i - 1) * PROG_DETAIL_H;
+}
+
 static int
 progress_height(const UiProgress *p)
 {
-    return PROG_PAD_TOP + p->nlines * PROG_LINE_H
-        + PROG_GAP + UI_BTN_H + PROG_PAD_BOT;
+    int text;
+
+    if (p->nlines <= 1) {
+        text = PROG_PAD_TOP + PROG_LINE_H;
+    } else {
+        text = line_top(p->nlines - 1) + PROG_LINE_H - PROG_DETAIL_DY;
+    }
+    return text + PROG_GAP + UI_BTN_H + PROG_PAD_BOT;
 }
 
 static void
@@ -99,13 +119,23 @@ progress_event(UiState *ui, const GrEvent *ev)
     }
 }
 
+/* NULL is the PC8x14 headline. Detail lines pass PC6x8. */
+static int
+line_px(const GrFont *font, const char *s)
+{
+    if (font == NULL) {
+        return ui_text_width(s);
+    }
+    return GrFontStringWidth(font, s, (int)strlen(s), GR_BYTE_TEXT);
+}
+
 static void
-fit_end(char *s, int max_px)
+fit_end(char *s, int max_px, const GrFont *font)
 {
     int n;
 
     n = (int)strlen(s);
-    while (n > 1 && ui_text_width(s) > max_px) {
+    while (n > 1 && line_px(font, s) > max_px) {
         n--;
         s[n] = '\0';
         if (n > 3) {
@@ -150,13 +180,16 @@ ui_draw_progress(void)
     line_w = p->w - 2 * PROG_PAD_X;
     for (i = 0; i < p->nlines; i++) {
         strcpy(line, p->lines[i]);
-        fit_end(line, line_w);
         if (i > 0) {
-            ui_text_font(&GrFont_PC8x8, text_x,
-                         p->y + PROG_PAD_TOP + i * PROG_LINE_H + 3,
+            /* PC6x8 ink starts on the cell edge. PC8x14 leaves the
+             * first column blank, so the path lines move in by 1 px. */
+            fit_end(line, line_w - PROG_DETAIL_DX, &GrFont_PC6x8);
+            ui_text_font(&GrFont_PC6x8, text_x + PROG_DETAIL_DX,
+                         p->y + line_top(i),
                          line, GrBlack(), GrWhite());
         } else {
-            ui_text(text_x, p->y + PROG_PAD_TOP + i * PROG_LINE_H,
+            fit_end(line, line_w, NULL);
+            ui_text(text_x, p->y + line_top(i),
                       line, GrBlack(), GrWhite());
         }
     }

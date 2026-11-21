@@ -66,4 +66,4 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 | # | Question | Status |
 | --- | --- | --- |
-| 1 | About box **human names** (who to credit)? | **TBD.** Product name is DOS Finder. Until named, print “DOS Finder contributors” or a `TBD` line. |
+| 1 | About box **human names** (who to credit)? | **TBD.** Product name is DOS Finder. The About window does not print a credits line. |

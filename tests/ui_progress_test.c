@@ -16,6 +16,8 @@
 static UiState state;
 static unsigned char pixels[480][640];
 static int headlines, details, invalidations;
+static int headline_x;
+static int detail_x[4], detail_y[4];
 UiState *ui_get(void) { return &state; }
 void GrPlot(int x, int y, GrColor color)
 {
@@ -44,13 +46,22 @@ void ui_drop_shadow(int x, int y, int w, int h)
 { (void)x; (void)y; (void)w; (void)h; }
 int ui_text_width(const char *s) { return (int)strlen(s) * 8; }
 void ui_text(int x, int y, const char *s, GrColor fg, GrColor bg)
-{ (void)x; (void)y; (void)s; (void)fg; (void)bg; headlines++; }
+{ headline_x = x; (void)y; (void)s; (void)fg; (void)bg; headlines++; }
 void ui_text_font(GrFont *font, int x, int y, const char *s, GrColor fg, GrColor bg)
 {
-    assert(font == &GrFont_PC8x8);
-    (void)x; (void)y; (void)s; (void)fg; (void)bg; details++;
+    assert(font == &GrFont_PC6x8);
+    if (details >= 0 && details < 4) {
+        detail_x[details] = x;
+        detail_y[details] = y;
+    }
+    (void)s; (void)fg; (void)bg; details++;
 }
-GrFont GrFont_PC8x8;
+int GrFontStringWidth(const GrFont *font, const void *text, int len, int type)
+{
+    (void)font; (void)text; (void)type;
+    return len * 6;
+}
+GrFont GrFont_PC6x8;
 void ui_draw_button(int x, int y, int w, int h, const char *s, int pressed, int def)
 { (void)x; (void)y; (void)w; (void)h; (void)s; (void)pressed; (void)def; }
 void ui_draw_button_disabled(int x, int y, int w, int h, const char *s)
@@ -112,8 +123,15 @@ int main(void)
     strcpy(p->lines[1], "From: C:/SOURCE.TXT");
     strcpy(p->lines[2], "To  : D:/DEST.TXT");
     headlines = details = 0;
+    assert(progress_height(p) == 94);
+    p->nlines = 2;
+    assert(progress_height(p) == 82);
+    p->nlines = 3;
     ui_draw_progress();
     assert(headlines == 1 && details == 2);
+    assert(detail_y[1] - detail_y[0] == 12);
+    assert(detail_x[0] == headline_x + 1);
+    assert(detail_x[1] == detail_x[0]);
     assert(pixels[y + 1][x + 1] == 0);
     assert(pixels[y + 1][x + w - 2] == 1);
     state.progress_open = 0;

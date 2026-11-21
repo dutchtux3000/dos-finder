@@ -9,15 +9,19 @@ ui_in_rect(int x, int y, int rx, int ry, int rw, int rh)
     return x >= rx && y >= ry && x < rx + rw && y < ry + rh;
 }
 
-/* Keep the dots anchored to the group when its window moves. */
+/* Keep the dots anchored to the group when its window moves.
+ * The title sits half a cell above the top edge. PC8x14 stays at 7 px. */
 void
-ui_draw_group(int x, int y, int w, int h, const char *title)
+ui_draw_group_font(int x, int y, int w, int h, const char *title, GrFont *font)
 {
-    int i, tw;
+    int i, tw, seat;
     GrColor black, white;
 
     if (w <= 0 || h <= 0) {
         return;
+    }
+    if (font == NULL) {
+        font = &GrFont_PC8x14;
     }
     black = GrBlack();
     white = GrWhite();
@@ -29,9 +33,19 @@ ui_draw_group(int x, int y, int w, int h, const char *title)
         GrPlot(x, y + i, (i & 1) ? white : black);
         GrPlot(x + w - 1, y + i, ((i + w - 1) & 1) ? white : black);
     }
-    tw = ui_text_width(title);
+    if (title == NULL || title[0] == '\0') {
+        return;
+    }
+    tw = GrFontStringWidth(font, title, (int)strlen(title), GR_BYTE_TEXT);
+    seat = (int)font->h.height / 2;
     ui_fill_white(x + 6, y, x + 13 + tw, y);
-    ui_text(x + 10, y - 7, title, black, white);
+    ui_text_font(font, x + 10, y - seat, title, black, white);
+}
+
+void
+ui_draw_group(int x, int y, int w, int h, const char *title)
+{
+    ui_draw_group_font(x, y, w, h, title, &GrFont_PC8x14);
 }
 
 /* Damage clips nest. GrResetClipBox would open the whole backbuffer and

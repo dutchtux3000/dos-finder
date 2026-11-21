@@ -6,14 +6,14 @@ Follow [UI-SPEC.md](../UI-SPEC.md) for the button, the text window, and the scro
 
 ## About
 
-`ui_window_create(UI_WK_DIALOG, "About DOS Finder", …)`. Outer size is `UI_ABOUT_W` × `UI_ABOUT_H` (460×256). When the CPU line cannot be read the window is 244 px tall, 12 px shorter. Centered. Close box. No grow box, no zoom box, no scrollbars. `min_w` is 460.
+`ui_window_create(UI_WK_DIALOG, "About DOS Finder", …)`. Outer size is `UI_ABOUT_W` × `UI_ABOUT_H` (360×206). When the CPU line cannot be read the window is 194 px tall, 12 px shorter. Centered. Close box. No grow box, no zoom box, no scrollbars. `min_w` is 360.
 
 Content, from the content origin:
 
 - 32×32 program icon at `(16, 8)`.
-- “DOS Finder version ” plus `FINDER_VERSION`, in `PC8x14` (`ui_text`), 12 px to the right of the icon and vertically centered on it.
-- Under the icon, on that same column, `PC8x8` lines (`draw_thin`): “DOS Finder contributors”; a blank line (the next line is 24 px down); “Graphics: MGRX (mgrx.fgrim.com)”; the live mode, such as `800 x 600 8-bit (256 colors)`, with no comma; a blank line; “DOS version: 6.22” on DOS or “There is no DOS” on Linux; “CPU:” and the processor when the name was read; a blank line; “Physical RAM:”, “Finder memory:”, and “Virtual available:”. The memory labels share a left edge; values are right-aligned in one column, with at least 16 px between labels and values.
-- **License and Attribution**, a `ui_draw_button` on that column, 20 px under the last memory line. The width is the label plus 16, and at least `UI_BTN_W`. It is not the default. Press draws the face down. Release inside opens the license window.
+- “DOS Finder version ” plus `FINDER_VERSION`, in `PC8x14` (`ui_text`), 12 px to the right of the icon. The year `2026` is `PC8x8`, 2 px under that cell and on the same left edge. The pair is 24 px tall and centered on the icon.
+- Under the icon, 4 px below it, on that same column. Labels are `PC8x8`. Values are `PC6x8`. Rows in a group are 12 px apart. “Graphics:” and “MGRX (mgrx.fgrim.com)” with 8 px between them; the live mode, such as `800 x 600 8-bit (256 colors)`, with no comma, drawn 1 px to the right so its ink lines up with the labels. An extra 8 px, then “DOS version:” and the version on DOS, or “There is no DOS” in `PC8x8` on Linux; “CPU:” and the processor when the name was read. Another extra 8 px, then “Physical RAM:”, “Finder memory:”, and “Virtual available:”. The memory labels share a left edge; values are right-aligned in one column, with at least 16 px between labels and values. When the CPU line is omitted, that extra 8 px sits between the DOS line and Physical RAM.
+- A 1 px rule across the content, 8 px under the Virtual available glyphs. **License and Attribution**, a `ui_draw_button` (`PC8x14`) on the text column, 8 px under the rule. The width is the label plus 16, and at least `UI_BTN_W`. It is not the default. Press draws the face down. Release inside opens the license window.
 
 The DOS version is `_get_dos_version(1)`: the high byte is the major version and the low byte is the minor, printed with two minor digits (`5.00`, `7.10`). The processor line is libcpuid’s brand string when that string is not empty, otherwise the codename, cut with `...` when it is wider than the column (16 px before the content’s right edge). A processor without the CPUID instruction keeps 80286, 80386, 80486, or Pentium or higher. CPUID is not executed unless the ID bit says the instruction exists. On Linux a failed identification uses `model name` from `/proc/cpuinfo`. If both fail, the line is omitted.
 

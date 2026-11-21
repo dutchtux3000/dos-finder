@@ -33,7 +33,7 @@ Toolkit: custom finderui on MGRX. Do not use GrGUI. Paint with `GrBlack()`, `GrW
 | Settings | [ui/settings.md](ui/settings.md) | `UI_WK_DIALOG` | `UI_SETTINGS_W` × `UI_SETTINGS_H` (448×380) |
 | Calculator | [ui/calculator.md](ui/calculator.md) | `UI_WK_DIALOG` | 146×229, from the keypad constants |
 | Search | [ui/search.md](ui/search.md) | `UI_WK_DIALOG` | 600×420, minimum 360×220, grow and zoom |
-| About, License | [ui/about.md](ui/about.md) | dialog, then `UI_WK_TEXT` | 460×256 (244 without the CPU line); license 560×320 |
+| About, License | [ui/about.md](ui/about.md) | dialog, then `UI_WK_TEXT` | 360×206 (194 without the CPU line); license 560×320 |
 | Info | [ui/info.md](ui/info.md) | `UI_WK_DIALOG` | 400×276, or 400×354 with the Image group |
 
 These windows follow the same primitives. Use a linked layout file when available; otherwise match the source, then the notes in `AGENTS.md`.
@@ -109,7 +109,7 @@ Logical pixels. `UI_SCREEN_W` and `UI_SCREEN_H` are `GrScreenX()` and `GrScreenY
 | `UI_DEFAULT_RING` | 4 | 3 px ring plus 1 px white gap |
 | `UI_ROUND_R` | 4 | Push-button corner radius |
 | `UI_FIELD_H` | 16 | One-line field in a dialog |
-| `UI_PROGRESS_W` / `_H` / `BAR_H` / `BAR_X` | 360 / 100 / 12 / 16 | `UI_PROGRESS_H` is the token. Copy and Move grow by one line |
+| `UI_PROGRESS_W` / `_H` / `BAR_H` / `BAR_X` | 360 / 100 / 12 / 16 | `UI_PROGRESS_H` is the token. Copy and Move grow by the 12 px From/To step |
 | `UI_BOOT_W` / `_H` / `BAR_X` | 360 / 108 / 24 | |
 | `UI_PICKER_W` / `_H` | 420 / 280 | Save is taller by the name field |
 | `UI_PICKER_LIST_H` | 16 | |
@@ -129,8 +129,8 @@ Paint black and white for chrome. A desktop color is one of the 16 EGA indexes t
 | Face | Where |
 | --- | --- |
 | `GrFont_PC8x14` | `ui_text`. Menus, titles, buttons, dialogs, fields |
-| `GrFont_PC8x8` | Tight captions: list headers, picker drive line, About’s lower lines, a slider’s end labels |
-| `GrFont_PC6x8` | Icon captions, list rows, the folder info strip. Cell is 6 px wide and 8 px tall |
+| `GrFont_PC8x8` | Tight captions: list headers, picker drive line, About’s labels and the year under the version, a slider’s end labels |
+| `GrFont_PC6x8` | Icon captions, list rows, the folder info strip, progress detail lines, the boot status line, and About’s values. Cell is 6 px wide and 8 px tall |
 
 | Pattern | Bits | Where |
 | --- | --- | --- |
@@ -181,7 +181,7 @@ The CD player drive list and track list set `pop_x`, `pop_y`, `pop_w`, `pop_h`, 
 
 ### Checkbox
 
-12×12. White fill, 1 px black border. Checked draws both diagonals from `(x+2, y+2)` to `(x+9, y+9)`. The label is `PC8x14`, 8 px to the right of the box in Settings and 6 px in Info. The hit target includes the label.
+12×12. White fill, 1 px black border. Checked draws both diagonals from `(x+2, y+2)` to `(x+9, y+9)`. The label is `PC8x14`, 8 px to the right of the box in Settings. Info uses `PC8x8`, 6 px to the right, centered on the box. The hit target includes the label.
 
 Info fills the box black and draws the mark in white while the pointer is down inside it. Settings does not.
 
@@ -189,7 +189,7 @@ The focus ring is two nested black boxes, outset by `UI_DEFAULT_RING`. It is squ
 
 ### Group
 
-`ui_draw_group` draws a 1 px dotted frame, alternating one black pixel and one white pixel. The dots stay aligned to the group when the window moves. The title is `PC8x14`, drawn 7 px above the top edge, with a white gap so the border does not strike the letters. Settings wipes from `x+6` and draws the title at `x+10`. Info uses the same title seat. Do not put a second frame around the page.
+`ui_draw_group` draws a 1 px dotted frame, alternating one black pixel and one white pixel. The dots stay aligned to the group when the window moves. The title is `PC8x14`, drawn 7 px above the top edge, with a white gap so the border does not strike the letters. Settings wipes from `x+6` and draws the title at `x+10`. Info calls `ui_draw_group_font` with `PC8x8`, which seats the title at half the cell height (4 px). Do not put a second frame around the page.
 
 ### Slider
 
@@ -265,7 +265,7 @@ order. Open/Save/Select file pickers keep their existing button column.
 - **Alert** (`ui_alert`, `ui_error`). One default OK. Enter is OK. Information uses `info.png`. An error uses `error.png`. Confirm and Prompt keep `alert.png`.
 - **Confirm** (`ui_confirm`, `ui_confirm3`, `ui_confirm4`). Cancel is the left result. The ring starts on the default, on the right. Tab, Right, and Down move to the next button. Left, Up, and Shift+Tab move to the previous. The row wraps. Return uses the button that has the ring. Esc cancels. A single OK does not move.
 - **Prompt** (`ui_prompt` and the name and volume helpers). Confirm chrome plus a field. The field starts focused and owns every key, including the arrows. Tab focuses the field and does not walk the buttons. Return accepts a valid name on the default button. Clicking a button focuses that button. Esc cancels. An empty or invalid name beeps and stays open. The field holds one path component and scrolls.
-- **Progress** (`src/ui/ui_progress.c`). Copy, Move, Delete, and Discovering. The headline is the verb plus “N of the M files”. Copy and Move show From and To, with the colons in one column, and the window is one line taller. Delete and Discovering show one “File :” line. Cancel sits on the bar’s row at the right. Discovering fills the bar with EGA light gray and black 1 px diagonal lines, spaced 8 px apart, moving right by 1 px every 100 ms inside the black frame. All progress detail lines (File, From, To, or load step) use the thinner PC8x8 face; the headline stays PC8x14. Search uses the same window with the headline “Found in N of the M files.” A path wider than the text inset (width minus 24) is cut from the middle. Pump events. Do not call `GrEventWait` with a timeout. Redraw the window when it opens, when the line count, the bar kind, or Cancel changes, when it closes, and at most every 500 ms between those. Every update stores the latest counts and paths; a skipped paint shows them on the next redraw. Discovery stripes still advance 1 px per 100 ms of elapsed time, applied on that redraw, so a 500 ms refresh moves them 5 px. Opening a picture that runs for a second or longer uses this window. The headline is Opening and the file name. The next line is the step (Reading the file, Decoding the picture, Preparing the picture, or Mapping colors). The bar is how far the whole load has gone. Cancel is enabled only while the load can stop. A click, Esc, or closing the window stops that load and leaves the previous picture in place. While the load cannot stop, Cancel is drawn disabled, and those clicks do nothing. A load that finishes sooner keeps the hourglass and does not open the window. A headline wider than the text inset is cut at the end.
+- **Progress** (`src/ui/ui_progress.c`). Copy, Move, Delete, and Discovering. The headline is the verb plus “N of the M files”. Copy and Move show From and To, with the colons in one column. Those two lines are 12 px apart, and the window grows by that step. Delete and Discovering show one “File :” line. Cancel sits on the bar’s row at the right. Discovering fills the bar with EGA light gray and black 1 px diagonal lines, spaced 8 px apart, moving right by 1 px every 100 ms inside the black frame. All progress detail lines (File, From, To, or load step) use PC6x8; the headline stays PC8x14. The path lines are drawn 1 px to the right of the headline cell so their ink shares the headline’s left edge. Search uses the same window with the headline “Found in N of the M files.” A path wider than the text inset (width minus 24) is cut from the middle. That character budget uses the PC6x8 cell, the same face as From, To, and File. Pump events. Do not call `GrEventWait` with a timeout. Redraw the window when it opens, when the line count, the bar kind, or Cancel changes, when it closes, and at most every 500 ms between those. Every update stores the latest counts and paths; a skipped paint shows them on the next redraw. Discovery stripes still advance 1 px per 100 ms of elapsed time, applied on that redraw, so a 500 ms refresh moves them 5 px. Opening a picture that runs for a second or longer uses this window. The headline is Opening and the file name. The next line is the step (Reading the file, Decoding the picture, Preparing the picture, or Mapping colors). The bar is how far the whole load has gone. Cancel is enabled only while the load can stop. A click, Esc, or closing the window stops that load and leaves the previous picture in place. While the load cannot stop, Cancel is drawn disabled, and those clicks do nothing. A load that finishes sooner keeps the hourglass and does not open the window. A headline wider than the text inset is cut at the end.
 
 ### Open, Save, and choose folder
 
@@ -273,7 +273,7 @@ order. Open/Save/Select file pickers keep their existing button column.
 
 ### Boot
 
-After the mode is set, the desktop pattern fills the screen and a centered dialog-chrome panel (360×108, double frame, 2 px shadow) shows the 32×32 program icon, “DOS Finder”, a `PC8x8` status line, and a determinate bar. Later steps dirty only the status line and the bar. The panel is gone before the first desktop frame.
+After the mode is set, the desktop pattern fills the screen and a centered dialog-chrome panel (360×108, double frame, 2 px shadow) shows the 32×32 program icon, “DOS Finder”, a `PC6x8` status line, and a determinate bar. Later steps dirty only the status line and the bar. The panel is gone before the first desktop frame.
 
 ## Desktop and folder interaction
 

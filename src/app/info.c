@@ -23,10 +23,15 @@
 #define INFO_PAD     16
 #define INFO_BOX     UI_CHECKBOX_SIZE
 #define INFO_ATTR_N  4
-/* First field baseline. Five rows of 20 end with Modified at 144,
- * so that text finishes at 158. The group frame starts at 176. */
-#define INFO_ROWS_Y  64
-#define INFO_ROW_H   20
+/* Icon ends at 44. The PC8x8 group title hangs 4 px above the frame,
+ * so y 60 leaves 12 px under the icon. Five 16 px rows start at +16
+ * and finish at +88 inside a 100 px frame. Attributes stay at 176. */
+#define INFO_GEN_Y   60
+#define INFO_GEN_H   100
+#define INFO_FIELD_Y 16
+#define INFO_FIELD_H 16
+#define INFO_LABEL_X 14
+#define INFO_VALUE_GAP 8
 #define INFO_GROUP_Y 176
 #define INFO_GROUP_H 62
 #define INFO_IMAGE_GAP 16
@@ -63,6 +68,10 @@ static int g_cascade;
 
 static const char *k_row_label[5] = {
     "Kind:", "Size:", "Where:", "Created:", "Modified:"
+};
+
+static const char *k_image_label[2] = {
+    "Pixel size:", "Color depth:"
 };
 
 static InfoWin *info_of(const UiWindow *w);
@@ -463,38 +472,72 @@ find_info(const char *path)
     return -1;
 }
 
+static int
+font_w(GrFont *font, const char *s)
+{
+    if (s == NULL || font == NULL) {
+        return 0;
+    }
+    return GrFontStringWidth(font, s, (int)strlen(s), GR_BYTE_TEXT);
+}
+
 static void
-draw_fit(int x, int y, const char *s, int max_w)
+draw_fit_font(GrFont *font, int x, int y, const char *s, int max_w)
 {
     char buf[FS_PATH_N];
     int n;
 
-    if (s == NULL || max_w < 8) {
+    if (s == NULL || font == NULL || max_w < 8) {
         return;
     }
     copy_text(buf, (int)sizeof(buf), s);
     n = (int)strlen(buf);
-    while (n > 4 && ui_text_width(buf) > max_w) {
+    while (n > 4 && font_w(font, buf) > max_w) {
         n--;
         buf[n] = '\0';
         buf[n - 1] = '.';
         buf[n - 2] = '.';
         buf[n - 3] = '.';
     }
-    ui_text(x, y, buf, GrBlack(), GrWhite());
+    ui_text_font(font, x, y, buf, GrBlack(), GrWhite());
 }
 
 static void
-draw_bold(int x, int y, const char *s)
+draw_fit(int x, int y, const char *s, int max_w)
 {
-    ui_text(x, y, s, GrBlack(), GrNOCOLOR);
-    ui_text(x + 1, y, s, GrBlack(), GrNOCOLOR);
+    draw_fit_font(&GrFont_PC8x14, x, y, s, max_w);
 }
 
-static int
-bold_width(const char *s)
+/* Labels share a colon column parked on the left inset. The longest
+ * label starts at that inset, so a short label is not centered. */
+static void
+draw_fields(int gx, int gy, int gw, const char *const *labels,
+            const char *const *values, int n)
 {
-    return ui_text_width(s) + 1;
+    int i, x, y, w, lw, label_r, value_x, value_w;
+
+    x = gx + INFO_LABEL_X;
+    lw = 0;
+    for (i = 0; i < n; i++) {
+        w = font_w(&GrFont_PC8x8, labels[i]);
+        if (w > lw) {
+            lw = w;
+        }
+    }
+    label_r = x + lw;
+    value_x = label_r + INFO_VALUE_GAP;
+    value_w = gx + gw - INFO_LABEL_X - value_x;
+    if (value_w < 8) {
+        value_w = 8;
+    }
+    y = gy + INFO_FIELD_Y;
+    for (i = 0; i < n; i++) {
+        w = font_w(&GrFont_PC8x8, labels[i]);
+        ui_text_font(&GrFont_PC8x8, label_r - w, y, labels[i],
+                     GrBlack(), GrWhite());
+        draw_fit_font(&GrFont_PC6x8, value_x, y, values[i], value_w);
+        y += INFO_FIELD_H;
+    }
 }
 
 static void
@@ -532,7 +575,7 @@ hit_attr(const UiWindow *w, int mx, int my)
     }
     for (i = 0; i < INFO_ATTR_N; i++) {
         attr_box_at(w, i, &x, &y);
-        lw = ui_text_width(k_attr_name[i]);
+        lw = font_w(&GrFont_PC8x8, k_attr_name[i]);
         if (ui_in_rect(mx, my, x - 2, y - 2, INFO_BOX + 8 + lw + 6, 18)) {
             return i;
         }
@@ -547,37 +590,28 @@ draw_check(int x, int y, int on, int down)
 }
 
 static void
-draw_image_value(int x, int y, const char *text)
-{
-    ui_text(x, y, text[0] != '\0' ? text : "-", GrBlack(), GrWhite());
-}
-
-static void
 draw_image(const UiWindow *w, const InfoWin *inf)
 {
-    int gx, gy, gw, gh, x, y;
-    char value[64];
+    int gx, gy, gw, gh;
+    char size_line[64], depth_line[64];
+    const char *vals[2];
 
     if (!inf->show_image) return;
     group_rect(w, &gx, &gy, &gw, &gh);
     gy += INFO_IMAGE_EXTRA;
-    ui_draw_group(gx, gy, gw, gh, "Image");
-    x = gx + 14;
-    y = gy + 16;
-    draw_bold(x, y, "Pixel size:");
-    value[0] = '\0';
+    ui_draw_group_font(gx, gy, gw, gh, "Image", &GrFont_PC8x8);
+    size_line[0] = '\0';
     if (inf->image.width && inf->image.height) {
-        sprintf(value, "%lu x %lu", inf->image.width, inf->image.height);
+        sprintf(size_line, "%lu x %lu", inf->image.width, inf->image.height);
     }
-    draw_image_value(x + 112, y, value);
-    y += INFO_ROW_H;
-    draw_bold(x, y, "Color depth:");
-    value[0] = '\0';
+    depth_line[0] = '\0';
     if (inf->image.depth) {
-        sprintf(value, "%d-bit%s", inf->image.depth,
+        sprintf(depth_line, "%d-bit%s", inf->image.depth,
                 inf->image.palette ? ", palette" : "");
     }
-    draw_image_value(x + 112, y, value);
+    vals[0] = size_line[0] != '\0' ? size_line : "-";
+    vals[1] = depth_line[0] != '\0' ? depth_line : "-";
+    draw_fields(gx, gy, gw, k_image_label, vals, 2);
 }
 
 static void
@@ -586,8 +620,8 @@ draw_info(UiWindow *w)
     InfoWin *inf;
     const char *vals[5];
     char created[48], modified[48];
-    int cx, cy, cw, ch, i, y, lw, name_x, name_w;
-    int label_r, value_x, value_w, vw;
+    int cx, cy, cw, ch, y, name_x, name_w;
+    int gx, gy, gw, gh;
 
     inf = info_of(w);
     if (inf == NULL) {
@@ -609,35 +643,12 @@ draw_info(UiWindow *w)
     fmt_when(inf->modified, modified, sizeof(modified));
     vals[3] = created;
     vals[4] = modified;
-    lw = bold_width("Modified:");
-    value_w = 0;
-    for (i = 0; i < 5; i++) {
-        vw = ui_text_width(vals[i]);
-        if (vw > value_w) {
-            value_w = vw;
-        }
-    }
-    if (value_w > cw - INFO_PAD * 2 - lw - 8) {
-        value_w = cw - INFO_PAD * 2 - lw - 8;
-    }
-    if (value_w < 8) {
-        value_w = 8;
-    }
-    label_r = cx + (cw - (lw + 8 + value_w)) / 2 + lw;
-    if (label_r - lw < cx + 8) {
-        label_r = cx + 8 + lw;
-    }
-    value_x = label_r + 8;
-    if (value_x + value_w > cx + cw - 8) {
-        value_w = cx + cw - 8 - value_x;
-    }
-    y = cy + INFO_ROWS_Y;
-    for (i = 0; i < 5; i++) {
-        lw = bold_width(k_row_label[i]);
-        draw_bold(label_r - lw, y, k_row_label[i]);
-        draw_fit(value_x, y, vals[i], value_w);
-        y += INFO_ROW_H;
-    }
+    gx = cx + INFO_PAD;
+    gy = cy + INFO_GEN_Y;
+    gw = cw - INFO_PAD * 2;
+    gh = INFO_GEN_H;
+    ui_draw_group_font(gx, gy, gw, gh, "General", &GrFont_PC8x8);
+    draw_fields(gx, gy, gw, k_row_label, vals, 5);
     draw_attrs(w, inf);
     draw_image(w, inf);
 }
@@ -670,12 +681,13 @@ draw_attrs(const UiWindow *w, InfoWin *inf)
         return;
     }
     group_rect(w, &gx, &gy, &gw, &gh);
-    ui_draw_group(gx, gy, gw, gh, "File attributes");
+    ui_draw_group_font(gx, gy, gw, gh, "File attributes", &GrFont_PC8x8);
     for (i = 0; i < INFO_ATTR_N; i++) {
         attr_box_at(w, i, &x, &y);
         draw_check(x, y, (inf->attrs & k_attr_bit[i]) != 0,
                    inf->pressed == i && inf->over);
-        ui_text(x + INFO_BOX + 6, y - 1, k_attr_name[i], GrBlack(), GrWhite());
+        ui_text_font(&GrFont_PC8x8, x + INFO_BOX + 6, y + (INFO_BOX - 8) / 2,
+                     k_attr_name[i], GrBlack(), GrWhite());
     }
 }
 

@@ -6,8 +6,9 @@ information** for the same source details. Info describes the selection;
 it does not open the file for editing.
 
 ## Names, sizes, and locations
-The title bar shows Info followed by the item's name. The window shows the
-available kind, size, location, creation time, and modification time.
+The title bar shows Info followed by the item's name. The General group
+lists the available kind, size, location, creation time, and modification
+time.
 Drives show volume-related
 information. Folder sizes may require reading their contents. Some media
 or archive entries do not provide every timestamp or attribute.

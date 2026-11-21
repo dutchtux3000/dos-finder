@@ -7,6 +7,12 @@ static UiState state;
 static int paints;
 UiState *ui_get(void) { return &state; }
 int ui_text_width(const char *s) { return (int)strlen(s) * 8; }
+int GrFontStringWidth(const GrFont *font, const void *text, int len, int type)
+{
+    (void)font; (void)text; (void)type;
+    return len * 6;
+}
+GrFont GrFont_PC6x8;
 int ui_progress_show(const void *owner, const char *const *lines, int nlines,
                       unsigned long done, unsigned long total,
                       int indeterminate, int cancelable)
@@ -24,6 +30,8 @@ int ui_progress_show(const void *owner, const char *const *lines, int nlines,
     paints++;
     return 1;
 }
+
+static void test_path_budget(void);
 
 int main(void)
 {
@@ -58,6 +66,49 @@ int main(void)
     state.progress_open = 0;
     fileui_progress_begin("Compress", 9);
     assert(strncmp(state.progress.lines[0], "Compressing", 11) == 0);
+    test_path_budget();
     puts("File progress adapter: operation text, counts, paths, phases, and repeated begin passed");
     return 0;
+}
+
+/* 40 characters fit in PC6x8 and used to be cut by the 8 px cell.
+ * 70 characters still lose the middle and keep the file name. */
+static void
+fill_path(char *out, int n)
+{
+    int i;
+
+    out[0] = 'C';
+    out[1] = ':';
+    out[2] = '/';
+    for (i = 3; i < n - 9; i++) {
+        out[i] = 'A';
+    }
+    memcpy(out + (n - 9), "/FILE.TXT", 10);
+}
+
+static void
+test_path_budget(void)
+{
+    char path40[41];
+    char path70[71];
+    const char *shown;
+
+    fill_path(path40, 40);
+    fill_path(path70, 70);
+    state.progress_open = 0;
+    fileui_progress_begin("Copy", 1);
+    fileui_progress_update(path40, path40, 0, 1, 0, 1);
+    assert(strcmp(state.progress.lines[1] + 6, path40) == 0);
+    assert(strcmp(state.progress.lines[2] + 6, path40) == 0);
+    assert(strstr(state.progress.lines[1], "...") == NULL);
+    fileui_progress_update(path70, path70, 0, 1, 0, 1);
+    shown = state.progress.lines[1] + 6;
+    assert(strlen(shown) == 49);
+    assert(strstr(shown, "...") != NULL);
+    assert(strcmp(shown + strlen(shown) - 8, "FILE.TXT") == 0);
+    assert((int)strlen(state.progress.lines[1]) * 6 + 1 <= UI_PROGRESS_W - 24);
+    shown = state.progress.lines[2] + 6;
+    assert(strlen(shown) == 49);
+    assert(strcmp(shown + strlen(shown) - 8, "FILE.TXT") == 0);
 }

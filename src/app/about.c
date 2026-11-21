@@ -17,14 +17,30 @@
 #define LIC_PAD  4
 #define LIC_TITLE "License and Attribution"
 #define ABOUT_BTN "License and Attribution"
+/* Copyright year in LICENSE. The version line stays PC8x14. */
+#define ABOUT_YEAR     "2026"
+#define ABOUT_ROW      12
+#define ABOUT_PAD_X    16
+#define ABOUT_ICON_Y   8
+#define ABOUT_ICON_GAP 12
+#define ABOUT_TITLE_DY 2
+#define ABOUT_BODY_GAP 4
+#define ABOUT_VALUE_GAP 8
+#define ABOUT_MEM_GAP  16
+#define ABOUT_GLYPH    8
+#define ABOUT_SECTION  8
+#define ABOUT_RULE_GAP 8
+#define ABOUT_INK      1
 
 /* Pressed face while the pointer stays down on the About button. */
 static int g_about_down;
 static int g_about_over;
 
-/* Filled once. The CPU line is omitted when the name cannot be read. */
-static char g_dos_line[40];
-static char g_cpu_line[192];
+/* Filled once. Values only; the labels are drawn beside them.
+ * The CPU line is omitted when the name cannot be read. */
+static char g_dos_value[16];
+static char g_cpu_value[160];
+static int g_has_dos;
 static int g_has_cpu;
 static int g_lines_ready;
 
@@ -38,18 +54,21 @@ about_prepare(void)
     if (g_lines_ready) {
         return;
     }
-    g_dos_line[0] = '\0';
-    g_cpu_line[0] = '\0';
+    g_dos_value[0] = '\0';
+    g_cpu_value[0] = '\0';
+    g_has_dos = 0;
     g_has_cpu = 0;
     if (plat_dos_version(ver, (int)sizeof(ver))) {
-        sprintf(g_dos_line, "DOS version: %s", ver);
-    } else {
-        strcpy(g_dos_line, "There is no DOS");
+        n = (int)strlen(ver);
+        if (n > 0 && n < (int)sizeof(g_dos_value)) {
+            strcpy(g_dos_value, ver);
+            g_has_dos = 1;
+        }
     }
     if (plat_cpu_name(cpu, (int)sizeof(cpu)) && cpu[0] != '\0') {
         n = (int)strlen(cpu);
-        if (n + 6 <= (int)sizeof(g_cpu_line)) {
-            sprintf(g_cpu_line, "CPU: %s", cpu);
+        if (n < (int)sizeof(g_cpu_value)) {
+            strcpy(g_cpu_value, cpu);
             g_has_cpu = 1;
         }
     }
@@ -122,10 +141,57 @@ fmt_video(char *out, int n)
     out[n - 1] = '\0';
 }
 
-static void
-draw_thin(int x, int y, const char *s)
+static int
+font_px(GrFont *font, const char *s)
 {
-    ui_text_font(&GrFont_PC8x8, x, y, s, GrBlack(), GrWhite());
+    if (s == NULL || font == NULL) {
+        return 0;
+    }
+    return GrFontStringWidth(font, s, (int)strlen(s), GR_BYTE_TEXT);
+}
+
+static void
+draw_face(GrFont *font, int x, int y, const char *s)
+{
+    ui_text_font(font, x, y, s, GrBlack(), GrWhite());
+}
+
+/* Keeps the start of a line and ends with "..." when it is too wide. */
+static void
+draw_fit(GrFont *font, int x, int y, const char *s, int max_w)
+{
+    char buf[192];
+    int n;
+
+    if (s == NULL || font == NULL || s[0] == '\0' || max_w < 8) {
+        return;
+    }
+    n = 0;
+    while (s[n] != '\0' && n < (int)sizeof(buf) - 1) {
+        buf[n] = s[n];
+        n++;
+    }
+    buf[n] = '\0';
+    while (n > 4 && font_px(font, buf) > max_w) {
+        n--;
+        buf[n] = '\0';
+        buf[n - 1] = '.';
+        buf[n - 2] = '.';
+        buf[n - 3] = '.';
+    }
+    draw_face(font, x, y, buf);
+}
+
+/* Label in PC8x8, value in PC6x8, 8 px between the cells. */
+static void
+draw_pair(int x, int y, int max_w, const char *label, const char *value)
+{
+    int lw, room;
+
+    draw_face(&GrFont_PC8x8, x, y, label);
+    lw = font_px(&GrFont_PC8x8, label);
+    room = max_w - lw - ABOUT_VALUE_GAP;
+    draw_fit(&GrFont_PC6x8, x + lw + ABOUT_VALUE_GAP, y, value, room);
 }
 
 static void
@@ -146,49 +212,17 @@ draw_memory(int x, int y, const PlatMemStats *stats)
     }
     label_w = value_w = 0;
     for (i = 0; i < 3; i++) {
-        width = GrFontStringWidth(&GrFont_PC8x8, labels[i],
-                                  (int)strlen(labels[i]), GR_BYTE_TEXT);
+        width = font_px(&GrFont_PC8x8, labels[i]);
         if (width > label_w) label_w = width;
-        width = GrFontStringWidth(&GrFont_PC8x8, values[i],
-                                  (int)strlen(values[i]), GR_BYTE_TEXT);
+        width = font_px(&GrFont_PC6x8, values[i]);
         if (width > value_w) value_w = width;
     }
-    right = x + label_w + 16 + value_w;
+    right = x + label_w + ABOUT_MEM_GAP + value_w;
     for (i = 0; i < 3; i++) {
-        draw_thin(x, y + i * 12, labels[i]);
-        width = GrFontStringWidth(&GrFont_PC8x8, values[i],
-                                  (int)strlen(values[i]), GR_BYTE_TEXT);
-        draw_thin(right - width, y + i * 12, values[i]);
+        draw_face(&GrFont_PC8x8, x, y + i * ABOUT_ROW, labels[i]);
+        width = font_px(&GrFont_PC6x8, values[i]);
+        draw_face(&GrFont_PC6x8, right - width, y + i * ABOUT_ROW, values[i]);
     }
-}
-
-/* PC8x8. A line wider than the column keeps its start and ends with "...". */
-static void
-draw_thin_fit(int x, int y, const char *s, int max_w)
-{
-    char buf[192];
-    int n;
-
-    if (s == NULL || s[0] == '\0' || max_w < 8) {
-        return;
-    }
-    n = 0;
-    while (s[n] != '\0' && n < (int)sizeof(buf) - 1) {
-        buf[n] = s[n];
-        n++;
-    }
-    buf[n] = '\0';
-    while (n > 1
-           && GrFontStringWidth(&GrFont_PC8x8, buf, n, GR_BYTE_TEXT) > max_w) {
-        n--;
-        buf[n] = '\0';
-        if (n > 3) {
-            buf[n - 3] = '.';
-            buf[n - 2] = '.';
-            buf[n - 1] = '.';
-        }
-    }
-    draw_thin(x, y, buf);
 }
 
 static int
@@ -197,50 +231,63 @@ about_win_index(const UiWindow *w)
     return (int)(w - ui_get()->windows);
 }
 
-/* DOS version, the CPU on the next row, a blank line, then physical
- * memory. The license button is 20 px under the last memory line. */
 static void
-about_place(const UiWindow *w, int *col_x, int *col_w,
-            int *cpu_y, int *dos_y, int *mem_y, int *btn_y)
+about_column(const UiWindow *w, int *col_x, int *col_w)
 {
-    int cx, cy, cw, ch, y;
+    int cx, cy, cw, ch;
 
-    about_prepare();
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cy;
     (void)ch;
-    *col_x = cx + 16 + UI_ICON + 12;
-    *col_w = cw - (*col_x - cx) - 16;
+    *col_x = cx + ABOUT_PAD_X + UI_ICON + ABOUT_ICON_GAP;
+    *col_w = cw - (*col_x - cx) - ABOUT_PAD_X;
     if (*col_w < 8) {
         *col_w = 8;
     }
-    /* contributors, graphics, video, then a blank line. */
-    y = cy + 8 + UI_ICON + 8;
-    y += 24;
-    y += 12;
-    y += 24;
-    *dos_y = y;
-    if (g_has_cpu) {
-        y += 12;
-        *cpu_y = y;
-    } else {
-        *cpu_y = -1;
+}
+
+/* Row 0 is Graphics. Video is 1, DOS is 2, CPU is 3, then the three
+ * memory lines. An extra gap sits before DOS and before Physical RAM.
+ * A missing CPU row pulls everything under it up by one row. */
+static int
+about_row_y(const UiWindow *w, int row)
+{
+    int cx, cy, cw, ch, n, y;
+
+    about_prepare();
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cx;
+    (void)cw;
+    (void)ch;
+    n = row;
+    if (!g_has_cpu && row > 3) {
+        n = row - 1;
     }
-    y += 24;
-    *mem_y = y;
-    y += 24;
-    *btn_y = y + 20;
+    y = cy + ABOUT_ICON_Y + UI_ICON + ABOUT_BODY_GAP + n * ABOUT_ROW;
+    if (row >= 2) {
+        y += ABOUT_SECTION;
+    }
+    if (row >= 4) {
+        y += ABOUT_SECTION;
+    }
+    return y;
+}
+
+/* 1 px rule, 8 px under the last memory glyphs and 8 px above the button. */
+static int
+about_rule_y(const UiWindow *w)
+{
+    return about_row_y(w, 6) + ABOUT_GLYPH + ABOUT_RULE_GAP;
 }
 
 static void
 about_btn_geom(const UiWindow *w, int *x, int *y, int *bw)
 {
-    int col_w, cpu_y, dos_y, mem_y;
+    int col_w;
 
-    about_place(w, x, &col_w, &cpu_y, &dos_y, &mem_y, y);
+    about_column(w, x, &col_w);
     (void)col_w;
-    (void)cpu_y;
-    (void)dos_y;
-    (void)mem_y;
+    *y = about_rule_y(w) + 1 + ABOUT_RULE_GAP;
     *bw = ui_text_width(ABOUT_BTN) + 16;
     if (*bw < UI_BTN_W) {
         *bw = UI_BTN_W;
@@ -261,41 +308,43 @@ draw_about(UiWindow *w)
 {
     char line[96], ver[48];
     PlatMemStats stats;
-    int cx, cy, cw, ch, tx, iy, y, col_w, cpu_y, dos_y, btn_y, bw;
+    int cx, cy, cw, ch, tx, col_w, iy, ty, title_h, bw, rule_y;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    (void)cw;
     (void)ch;
     plat_mem_stats(&stats);
 
-    iy = cy + 8;
-    ui_icon_blit(cx + 16, iy, icon_finder(), 0);
-    tx = cx + 16 + UI_ICON + 12;
+    iy = cy + ABOUT_ICON_Y;
+    ui_icon_blit(cx + ABOUT_PAD_X, iy, icon_finder(), 0);
+    about_column(w, &tx, &col_w);
     sprintf(ver, "DOS Finder version %s", FINDER_VERSION);
-    ui_text(tx, iy + (UI_ICON - ui_text_height()) / 2, ver, GrBlack(), GrWhite());
+    title_h = ui_text_height();
+    /* Version and year are one block, centered on the icon. */
+    ty = iy + (UI_ICON - (title_h + ABOUT_TITLE_DY + ABOUT_GLYPH)) / 2;
+    ui_text(tx, ty, ver, GrBlack(), GrWhite());
+    draw_face(&GrFont_PC8x8, tx, ty + title_h + ABOUT_TITLE_DY, ABOUT_YEAR);
 
-    y = iy + UI_ICON + 8;
-    draw_thin(tx, y, "DOS Finder contributors");
-
-    y += 24;
-    draw_thin(tx, y, "Graphics: MGRX (mgrx.fgrim.com)");
-    y += 12;
+    draw_pair(tx, about_row_y(w, 0), col_w,
+              "Graphics:", "MGRX (mgrx.fgrim.com)");
     fmt_video(line, (int)sizeof(line));
-    draw_thin(tx, y, line);
-
-    about_place(w, &tx, &col_w, &cpu_y, &dos_y, &y, &btn_y);
-    if (cpu_y >= 0) {
-        draw_thin_fit(tx, cpu_y, g_cpu_line, col_w);
+    /* PC6x8 ink starts on the cell edge. PC8x8 leaves the first
+     * column blank, so this line moves in by 1 px. */
+    draw_fit(&GrFont_PC6x8, tx + ABOUT_INK, about_row_y(w, 1),
+             line, col_w - ABOUT_INK);
+    if (g_has_dos) {
+        draw_pair(tx, about_row_y(w, 2), col_w, "DOS version:", g_dos_value);
+    } else {
+        draw_face(&GrFont_PC8x8, tx, about_row_y(w, 2), "There is no DOS");
     }
-    draw_thin_fit(tx, dos_y, g_dos_line, col_w);
-
-    draw_memory(tx, y, &stats);
-
-    bw = ui_text_width(ABOUT_BTN) + 16;
-    if (bw < UI_BTN_W) {
-        bw = UI_BTN_W;
+    if (g_has_cpu) {
+        draw_pair(tx, about_row_y(w, 3), col_w, "CPU:", g_cpu_value);
     }
-    ui_draw_button(tx, btn_y, bw, UI_BTN_H, ABOUT_BTN,
+    draw_memory(tx, about_row_y(w, 4), &stats);
+
+    rule_y = about_rule_y(w);
+    GrLine(cx, rule_y, cx + cw - 1, rule_y, GrBlack());
+    about_btn_geom(w, &tx, &ty, &bw);
+    ui_draw_button(tx, ty, bw, UI_BTN_H, ABOUT_BTN,
                    g_about_down && g_about_over, 0);
 }
 
@@ -563,7 +612,7 @@ app_about(void)
      * window shrinks by one row. */
     h = UI_ABOUT_H;
     if (!g_has_cpu) {
-        h -= 12;
+        h -= ABOUT_ROW;
     }
     x = (UI_SCREEN_W - UI_ABOUT_W) / 2;
     y = (UI_SCREEN_H - h) / 2;
