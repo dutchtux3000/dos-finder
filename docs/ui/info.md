@@ -11,7 +11,7 @@ Follow [UI-SPEC.md](../UI-SPEC.md) for the group and the checkbox.
 The title bar reads `Info: <name>` using the file, folder, or volume name.
 Refreshing an existing Info window also refreshes its title.
 
-`ui_window_create(UI_WK_DIALOG, "Info", …)`. Width is `UI_INFO_W` (400). Height is `UI_INFO_H` (276), plus `INFO_IMAGE_EXTRA` (78) when the Image group is shown, so a picture is 400×354. The first window is centered. The next one steps 20 px right and down, and clamps to the screen. Close box. No grow box, no zoom box, no scrollbars. At most eight Info windows. The ninth alerts “Too many windows to open.”
+`ui_window_create(UI_WK_DIALOG, "Info", …)`. Width is `UI_INFO_W` (400). Height is `UI_INFO_H` (276). A picture that also shows File attributes adds `INFO_IMAGE_EXTRA` (78), so that window is 400×354. A picture with no File attributes group keeps 400×276. The first window is centered. The next one steps 20 px right and down, and clamps to the screen. Close box. No grow box, no zoom box, no scrollbars. At most eight Info windows. The ninth alerts “Too many windows to open.”
 
 ## Rows
 
@@ -19,7 +19,7 @@ Pad is `INFO_PAD` (16).
 
 - Icon at `(16, 12)`, then the name in `PC8x14`, vertically centered on the icon, ellipsized to the right pad. That name is the only `PC8x14` text in the window.
 - General group at y 60, height 100, inset by the pad. Title “General” in `PC8x8`, seated 4 px above the frame. Five rows from 16 px inside the frame, 16 px apart: Kind, Size, Where, Created, Modified. Labels are `PC8x8`, right-aligned to a colon column that starts at the 14 px inset (the longest label, Modified, sits on that inset). Values are `PC6x8`, 8 px to the right of that column, and ellipsized to the right inset.
-- File attributes group at y 176, height 62, inset by the pad. Title “File attributes” in `PC8x8`. Hidden for a volume. Two columns: Read only and Hidden, then System and Archive. Each box is the 12×12 checkbox. The label is `PC8x8`, 6 px to the right of the box and centered on it. A click writes that DOS attribute immediately. There is no confirm. The pressed box fills black and draws the mark in white.
+- File attributes group at y 176, height 62, inset by the pad. Title “File attributes” in `PC8x8`. Hidden for a volume, for an entry inside a zip, and when the attributes cannot be read. Two columns: Read only and Hidden, then System and Archive. Each box is the 12×12 checkbox. The label is `PC8x8`, 6 px to the right of the box and centered on it. A click writes that DOS attribute immediately. There is no confirm. The pressed box fills black and draws the mark in white.
 
 Kind is Folder, Text, Application, Document, Picture, Sound, hard disk, floppy disk, or CD-ROM.
 
@@ -29,7 +29,7 @@ Checking Read only on an open document sets that editor read-only. Clearing it m
 
 ## Image group
 
-Shown for a picture, under File attributes, with 16 px between the groups. Same group height. The title “Image” is `PC8x8`, seated 4 px above the frame. Two rows, same inset and colon column as General: Pixel size (`640 x 480`) and Color depth (`8-bit, palette` or `24-bit`). Labels are `PC8x8`. Values are `PC6x8`. Unknown values are a normal dash (`-`). The numbers come from the source header. Opening Info does not decode the pixels. File → Image information opens this window and leaves the picture open.
+Shown for a picture. When File attributes is shown, Image sits under that group with 16 px between the frames. When File attributes is hidden, Image uses that group's place, 16 px under General, and the window stays `UI_INFO_H`. Same group height. The title “Image” is `PC8x8`, seated 4 px above the frame. Two rows, same inset and colon column as General: Pixel size (`640 x 480`) and Color depth (`8-bit, palette` or `24-bit`). Labels are `PC8x8`. Values are `PC6x8`. Unknown values are a normal dash (`-`). The numbers come from the source header. Opening Info does not decode the pixels. File → Image information opens this window and leaves the picture open.
 
 Created and Modified use the selected date and 12/24-hour time formats
 from Settings, in local time. An open Info window follows live format

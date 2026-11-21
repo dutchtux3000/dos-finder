@@ -19,6 +19,8 @@ For a picture, the Image group adds available metadata such as dimensions,
 source format, color depth, and compression. These describe the original
 file, even when the [picture viewer](picture.md) is zoomed or rotated.
 A picture inside a zip keeps the archive entry's source identity.
+When File attributes are absent, the Image group sits directly under
+General.
 
 ## File attributes
 When the File attributes group is present, its checkboxes change the

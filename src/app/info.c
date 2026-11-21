@@ -23,7 +23,9 @@
 #define INFO_ATTR_N  4
 /* Icon ends at 44. The PC8x8 group title hangs 4 px above the frame,
  * so y 60 leaves 12 px under the icon. Five 16 px rows start at +16
- * and finish at +88 inside a 100 px frame. Attributes stay at 176. */
+ * and finish at +88 inside a 100 px frame. Attributes stay at 176.
+ * Image uses that slot when attributes are hidden. Otherwise it sits
+ * one group plus the 16 px gap below them, and the window grows. */
 #define INFO_GEN_Y   60
 #define INFO_GEN_H   100
 #define INFO_FIELD_Y 16
@@ -569,6 +571,29 @@ draw_check(int x, int y, int on, int down)
     ui_draw_checkbox(x, y, INFO_BOX, on, down);
 }
 
+/* File attributes and Image share one slot. Image drops below only
+ * when the attribute group is actually drawn. */
+static int
+image_group_dy(const InfoWin *inf)
+{
+    if (inf != NULL && inf->show_attrs) {
+        return INFO_IMAGE_EXTRA;
+    }
+    return 0;
+}
+
+static int
+info_outer_height(const InfoWin *inf)
+{
+    int height;
+
+    height = UI_INFO_H;
+    if (inf != NULL && inf->show_image) {
+        height += image_group_dy(inf);
+    }
+    return height;
+}
+
 static void
 draw_image(const UiWindow *w, const InfoWin *inf)
 {
@@ -578,7 +603,7 @@ draw_image(const UiWindow *w, const InfoWin *inf)
 
     if (!inf->show_image) return;
     group_rect(w, &gx, &gy, &gw, &gh);
-    gy += INFO_IMAGE_EXTRA;
+    gy += image_group_dy(inf);
     ui_draw_group_font(gx, gy, gw, gh, "Image", &GrFont_PC8x8);
     size_line[0] = '\0';
     if (inf->image.width && inf->image.height) {
@@ -902,7 +927,7 @@ app_info_show(const char *logical)
         ui_error(fs_err_text(e));
         return;
     }
-    height = UI_INFO_H + (inf->show_image ? INFO_IMAGE_EXTRA : 0);
+    height = info_outer_height(inf);
     place_info(&x, &y, height);
     idx = app_window_create(UI_WK_DIALOG, "Info", x, y, UI_INFO_W, height);
     if (idx < 0) {
