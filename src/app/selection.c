@@ -1,5 +1,7 @@
 #include "app/desktop_model.h"
 #include "app/window.h"
+#include <errno.h>
+#include <stdlib.h>
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
@@ -119,43 +121,127 @@ app_desk_hit(int mx, int my)
     return -1;
 }
 
+/* One block of FS_PATH_N rows. Grown to the selection, not reserved
+ * for every folder entry up front. */
+static char *g_sel_paths;
+static int g_sel_cap;
+
+static char *
+sel_path(int i)
+{
+    return g_sel_paths + (size_t)i * FS_PATH_N;
+}
+
+static int
+sel_reserve(int need)
+{
+    char *block;
+
+    if (need <= g_sel_cap) {
+        return 0;
+    }
+    block = (char *)realloc(g_sel_paths, (size_t)need * FS_PATH_N);
+    if (block == NULL) {
+        return -1;
+    }
+    g_sel_paths = block;
+    g_sel_cap = need;
+    return 0;
+}
+
+static void
+sel_source(FolderView **out)
+{
+    UiState *ui;
+
+    ui = ui_get();
+    if (ui->tracking == UI_TRACK_DRAG_ICON && ui->drag_from >= 0) {
+        *out = folder_at(ui->drag_from);
+    } else if (ui->tracking == UI_TRACK_DRAG_ICON && ui->drag_from == -1) {
+        *out = NULL;
+    } else if (desk_has_file_sel()) {
+        *out = NULL;
+    } else {
+        *out = app_selection_front_folder();
+    }
+}
+
+static int
+desk_file_selected(int i)
+{
+    UiState *ui;
+
+    ui = ui_get();
+    return ui->desk[i].selected && app_desktop_item(i)->path[0]
+        && !app_desktop_item(i)->is_trash && !app_desktop_item(i)->volume;
+}
+
 int
 app_selection_collect(char **buf, int max)
 {
     FolderView *m;
     UiState *ui;
-    int n, i;
-    static char paths[64][FS_PATH_N];
-    ui = ui_get();
-    n = 0;
-    m = NULL;
-    if (ui->tracking == UI_TRACK_DRAG_ICON && ui->drag_from >= 0) {
-        m = folder_at(ui->drag_from);
-    } else if (ui->tracking == UI_TRACK_DRAG_ICON && ui->drag_from == -1) {
-        m = NULL;
-    } else if (desk_has_file_sel()) {
-        m = NULL;
-    } else {
-        m = app_selection_front_folder();
+    int n, i, limit;
+
+    if (buf == NULL || max <= 0) {
+        return 0;
     }
+    ui = ui_get();
+    sel_source(&m);
+    limit = max;
+    if (limit > APP_SEL_MAX) {
+        limit = APP_SEL_MAX;
+    }
+    n = 0;
     if (m) {
-        for (i = 0; i < m->n && n < max && n < 64; i++) {
+        for (i = 0; i < m->n && n < limit; i++) {
             if (m->ents[i].selected) {
-                fs_join(paths[n], FS_PATH_N, m->path, m->ents[i].file->label);
-                buf[n] = paths[n];
+                n++;
+            }
+        }
+    } else {
+        for (i = 0; i < ui->ndesk && n < limit; i++) {
+            if (desk_file_selected(i)) {
+                n++;
+            }
+        }
+    }
+    if (n <= 0) {
+        return 0;
+    }
+    if (sel_reserve(n) != 0) {
+        return -1;
+    }
+    n = 0;
+    if (m) {
+        for (i = 0; i < m->n && n < limit; i++) {
+            if (m->ents[i].selected) {
+                fs_join(sel_path(n), FS_PATH_N, m->path, m->ents[i].file->label);
+                buf[n] = sel_path(n);
                 n++;
             }
         }
         return n;
     }
-    for (i = 0; i < ui->ndesk && n < max && n < 64; i++) {
-        if (ui->desk[i].selected && app_desktop_item(i)->path[0]
-            && !app_desktop_item(i)->is_trash && !app_desktop_item(i)->volume) {
-            strncpy(paths[n], app_desktop_item(i)->path, FS_PATH_N - 1);
-            paths[n][FS_PATH_N - 1] = '\0';
-            buf[n] = paths[n];
+    for (i = 0; i < ui->ndesk && n < limit; i++) {
+        if (desk_file_selected(i)) {
+            strncpy(sel_path(n), app_desktop_item(i)->path, FS_PATH_N - 1);
+            sel_path(n)[FS_PATH_N - 1] = '\0';
+            buf[n] = sel_path(n);
             n++;
         }
+    }
+    return n;
+}
+
+int
+app_selection_take(char **paths, int max)
+{
+    int n;
+
+    n = app_selection_collect(paths, max);
+    if (n < 0) {
+        ui_error(fs_err_text(ENOMEM));
     }
     return n;
 }

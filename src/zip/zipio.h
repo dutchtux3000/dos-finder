@@ -91,6 +91,15 @@ int zipio_write_file_tick(const char *host, const char *password,
 int zipio_delete(const char *host, const char *password,
                  char *const *names, int count);
 
+/* Rename old_prefix and every entry under it to new_prefix inside one
+ * archive. Payloads stay at the same offsets. A shorter name is absorbed
+ * by a private extra field so the local header does not grow or shrink.
+ * A Zip64 end record that only repeats the classic sizes is updated with
+ * the central directory. ZIPIO_METHOD means the archive was not modified
+ * and the caller can copy the entry instead. *changed may be NULL. */
+int zipio_rename_prefix(const char *host, const char *old_prefix,
+                        const char *new_prefix, int *changed);
+
 /* Create an empty archive. password NULL leaves it unencrypted. */
 int zipio_create(const char *host, const char *password);
 

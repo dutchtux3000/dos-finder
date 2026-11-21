@@ -1,5 +1,7 @@
 #include "fileui/fileui.h"
+#include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "ui/finderui.h"
 #include "app/app.h"
@@ -9,32 +11,48 @@
 
 /* Sources chosen when Compress to opened. The window can stay up while
  * the selection changes, so the command keeps its own copy. */
-#define COMPRESS_N 64
-
-static char g_src_store[COMPRESS_N][FS_PATH_N];
-static char *g_srcs[COMPRESS_N];
+static char *g_src_block;
+static char **g_srcs;
 static int g_nsrc;
 
-static void
+static int
 job_store(char *const *srcs, int n)
 {
+    char *block;
+    char **ptrs;
     int i;
 
-    if (n > COMPRESS_N) {
-        n = COMPRESS_N;
-    }
     if (n < 0) {
         n = 0;
     }
-    g_nsrc = n;
-    for (i = 0; i < n; i++) {
-        g_src_store[i][0] = '\0';
-        if (srcs != NULL && srcs[i] != NULL) {
-            strncpy(g_src_store[i], srcs[i], FS_PATH_N - 1);
-            g_src_store[i][FS_PATH_N - 1] = '\0';
-        }
-        g_srcs[i] = g_src_store[i];
+    if (n > APP_SEL_MAX) {
+        n = APP_SEL_MAX;
     }
+    block = NULL;
+    ptrs = NULL;
+    if (n > 0) {
+        block = (char *)malloc((size_t)n * FS_PATH_N);
+        ptrs = (char **)malloc((size_t)n * sizeof(*ptrs));
+        if (block == NULL || ptrs == NULL) {
+            free(block);
+            free(ptrs);
+            return -1;
+        }
+        for (i = 0; i < n; i++) {
+            block[(size_t)i * FS_PATH_N] = '\0';
+            if (srcs != NULL && srcs[i] != NULL) {
+                strncpy(block + (size_t)i * FS_PATH_N, srcs[i], FS_PATH_N - 1);
+                block[(size_t)i * FS_PATH_N + FS_PATH_N - 1] = '\0';
+            }
+            ptrs[i] = block + (size_t)i * FS_PATH_N;
+        }
+    }
+    free(g_src_block);
+    free(g_srcs);
+    g_src_block = block;
+    g_srcs = ptrs;
+    g_nsrc = n;
+    return 0;
 }
 
 static void
@@ -161,12 +179,15 @@ ask_writable_parent(char *parent, int n, int force)
 void
 app_extract_zips(void)
 {
-    char *srcs[64];
+    char *srcs[APP_SEL_MAX];
     char parent[FS_PATH_N];
     int n, i, nz, e, got;
     FsHooks h;
 
-    n = app_selection_collect(srcs, 64);
+    n = app_selection_take(srcs, APP_SEL_MAX);
+    if (n < 0) {
+        return;
+    }
     nz = 0;
     got = 0;
     parent[0] = '\0';
@@ -224,7 +245,7 @@ app_extract_zips(void)
 void
 app_compress_sel(void)
 {
-    char *srcs[COMPRESS_N];
+    char *srcs[APP_SEL_MAX];
     char dest[FS_PATH_N];
     char parent[FS_PATH_N];
     int n, e;
@@ -233,7 +254,10 @@ app_compress_sel(void)
         plat_beep();
         return;
     }
-    n = app_selection_collect(srcs, COMPRESS_N);
+    n = app_selection_take(srcs, APP_SEL_MAX);
+    if (n < 0) {
+        return;
+    }
     if (n <= 0) {
         if (app_selection_front_folder() == NULL && app_selection_has_volumes()) {
             ui_error("Cannot compress a disk.");
@@ -257,7 +281,10 @@ app_compress_sel(void)
     }
     if (ui_get()->kb_shift || app_path_is_locked(parent)) {
         if (!fileui_compress_is_open()) {
-            job_store(srcs, n);
+            if (job_store(srcs, n) != 0) {
+                ui_error(fs_err_text(ENOMEM));
+                return;
+            }
         }
         fileui_compress_show(dest, compress_chosen, NULL);
         return;

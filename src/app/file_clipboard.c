@@ -1,5 +1,6 @@
 #include "app/desktop_model.h"
 #include <errno.h>
+#include <stdlib.h>
 #include <string.h>
 #include "ui/finderui.h"
 #include "app/app.h"
@@ -8,51 +9,70 @@
 #include "app/operation_ui.h"
 #include "platform/plat.h"
 
-/* Edit → Cut / Copy / Paste for files. Not the text clipboard (plat_clip). */
-#define FILE_CLIP_MAX 64
-static char g_file_clip[FILE_CLIP_MAX][FS_PATH_N];
+/* Edit → Cut / Copy / Paste for files. Not the text clipboard (plat_clip).
+ * The list grows with the selection, up to the folder listing limit. */
+static char *g_file_clip;
+static int g_file_clip_cap;
 static int g_file_clip_n;
 static int g_file_clip_cut;
+
+static char *
+clip_at(int i)
+{
+    return g_file_clip + (size_t)i * FS_PATH_N;
+}
+
+static int
+clip_reserve(int need)
+{
+    char *block;
+
+    if (need <= g_file_clip_cap) {
+        return 0;
+    }
+    block = (char *)realloc(g_file_clip, (size_t)need * FS_PATH_N);
+    if (block == NULL) {
+        return -1;
+    }
+    g_file_clip = block;
+    g_file_clip_cap = need;
+    return 0;
+}
 
 static void
 file_clip_store(int cut)
 {
     FolderView *m;
     UiState *ui;
-    int i, n;
+    int i, n, w;
 
-    n = 0;
     if (app_selection_has_track()) {
         plat_beep();
         return;
     }
     m = app_selection_front_folder();
-    if (m) {
-        for (i = 0; i < m->n && n < FILE_CLIP_MAX; i++) {
-            if (!m->ents[i].selected) {
-                continue;
-            }
-            if (fs_join(g_file_clip[n], FS_PATH_N, m->path,
-                        m->ents[i].file->label) != 0) {
-                continue;
-            }
-            n++;
-        }
-    } else if (app_selection_desktop_front()) {
+    ui = ui_get();
+    if (m == NULL && app_selection_desktop_front()) {
         /* A disk is not a file. Refuse the whole selection so a mixed
          * selection does not quietly drop the disk. */
         if (app_selection_has_volumes()) {
             ui_error(cut ? "Cannot cut a disk." : "Cannot copy a disk.");
             return;
         }
-        ui = ui_get();
-        for (i = 0; i < ui->ndesk && n < FILE_CLIP_MAX; i++) {
+    }
+    n = 0;
+    if (m) {
+        for (i = 0; i < m->n && n < APP_SEL_MAX; i++) {
+            if (m->ents[i].selected) {
+                n++;
+            }
+        }
+    } else if (app_selection_desktop_front()) {
+        for (i = 0; i < ui->ndesk && n < APP_SEL_MAX; i++) {
             if (!ui->desk[i].selected || app_desktop_item(i)->is_trash
                 || app_desktop_item(i)->volume || app_desktop_item(i)->path[0] == '\0') {
                 continue;
             }
-            strncpy(g_file_clip[n], app_desktop_item(i)->path, FS_PATH_N - 1);
-            g_file_clip[n][FS_PATH_N - 1] = '\0';
             n++;
         }
     }
@@ -60,7 +80,38 @@ file_clip_store(int cut)
         plat_beep();
         return;
     }
-    g_file_clip_n = n;
+    if (clip_reserve(n) != 0) {
+        ui_error(fs_err_text(ENOMEM));
+        return;
+    }
+    w = 0;
+    if (m) {
+        for (i = 0; i < m->n && w < n; i++) {
+            if (!m->ents[i].selected) {
+                continue;
+            }
+            if (fs_join(clip_at(w), FS_PATH_N, m->path,
+                        m->ents[i].file->label) != 0) {
+                continue;
+            }
+            w++;
+        }
+    } else if (app_selection_desktop_front()) {
+        for (i = 0; i < ui->ndesk && w < n; i++) {
+            if (!ui->desk[i].selected || app_desktop_item(i)->is_trash
+                || app_desktop_item(i)->volume || app_desktop_item(i)->path[0] == '\0') {
+                continue;
+            }
+            strncpy(clip_at(w), app_desktop_item(i)->path, FS_PATH_N - 1);
+            clip_at(w)[FS_PATH_N - 1] = '\0';
+            w++;
+        }
+    }
+    if (w <= 0) {
+        plat_beep();
+        return;
+    }
+    g_file_clip_n = w;
     g_file_clip_cut = cut ? 1 : 0;
 }
 
@@ -115,7 +166,7 @@ paste_dest(char *out, int n)
 
 /* Next free duplicate name, skipping names already reserved in taken. */
 static int
-pick_dup_name(const char *dir, const char *name, char taken[][FS_NAME_N], int ntaken,
+pick_dup_name(const char *dir, const char *name, char *taken, int ntaken,
               char *out, int n)
 {
     char cand[FS_NAME_N];
@@ -128,7 +179,7 @@ pick_dup_name(const char *dir, const char *name, char taken[][FS_NAME_N], int nt
         }
         used = 0;
         for (k = 0; k < ntaken; k++) {
-            if (plat_pathcasecmp(taken[k], cand) == 0) {
+            if (plat_pathcasecmp(taken + (size_t)k * FS_NAME_N, cand) == 0) {
                 used = 1;
                 break;
             }
@@ -157,25 +208,41 @@ pick_dup_name(const char *dir, const char *name, char taken[][FS_NAME_N], int nt
 static int
 copy_with_new_names(char **srcs, int n, const char *dir)
 {
-    static char names[FILE_CLIP_MAX][FS_NAME_N];
-    char *namep[FILE_CLIP_MAX];
+    char *names;
+    char **namep;
     char base[FS_PATH_N];
     FsHooks h;
     int i, e;
 
-    if (n > FILE_CLIP_MAX) {
-        n = FILE_CLIP_MAX;
+    names = NULL;
+    namep = NULL;
+    if (n <= 0) {
+        return 0;
+    }
+    if (n > APP_SEL_MAX) {
+        return EINVAL;
+    }
+    names = (char *)malloc((size_t)n * FS_NAME_N);
+    namep = (char **)malloc((size_t)n * sizeof(*namep));
+    if (names == NULL || namep == NULL) {
+        e = ENOMEM;
+        goto done;
     }
     for (i = 0; i < n; i++) {
         fs_basename(srcs[i], base, (int)sizeof(base));
-        e = pick_dup_name(dir, base, names, i, names[i], FS_NAME_N);
+        e = pick_dup_name(dir, base, names, i,
+                          names + (size_t)i * FS_NAME_N, FS_NAME_N);
         if (e != 0) {
-            return e;
+            goto done;
         }
-        namep[i] = names[i];
+        namep[i] = names + (size_t)i * FS_NAME_N;
     }
     h = app_operation_hooks();
-    return fs_copy_as(srcs, n, dir, namep, 0, &h);
+    e = fs_copy_as(srcs, n, dir, namep, 0, &h);
+done:
+    free(names);
+    free(namep);
+    return e;
 }
 
 static void
@@ -192,11 +259,13 @@ void
 app_file_paste(void)
 {
     char dest[FS_PATH_N];
-    char *go[FILE_CLIP_MAX];
-    char *stay[FILE_CLIP_MAX];
+    char **go;
+    char **stay;
     int i, ngo, nstay, e, cut;
     FsHooks h;
 
+    go = NULL;
+    stay = NULL;
     if (g_file_clip_n <= 0) {
         plat_beep();
         return;
@@ -205,13 +274,21 @@ app_file_paste(void)
         plat_beep();
         return;
     }
+    go = (char **)malloc((size_t)g_file_clip_n * sizeof(*go));
+    stay = (char **)malloc((size_t)g_file_clip_n * sizeof(*stay));
+    if (go == NULL || stay == NULL) {
+        free(go);
+        free(stay);
+        ui_error(fs_err_text(ENOMEM));
+        return;
+    }
     ngo = 0;
     nstay = 0;
     for (i = 0; i < g_file_clip_n; i++) {
-        if (path_in_dir(g_file_clip[i], dest)) {
-            stay[nstay++] = g_file_clip[i];
+        if (path_in_dir(clip_at(i), dest)) {
+            stay[nstay++] = clip_at(i);
         } else {
-            go[ngo++] = g_file_clip[i];
+            go[ngo++] = clip_at(i);
         }
     }
     cut = g_file_clip_cut;
@@ -230,6 +307,8 @@ app_file_paste(void)
         g_file_clip_n = 0;
         g_file_clip_cut = 0;
     }
+    free(go);
+    free(stay);
     app_refresh_folders();
 }
 

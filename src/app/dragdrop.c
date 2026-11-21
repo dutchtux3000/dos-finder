@@ -142,7 +142,7 @@ void
 app_drag_drop(int mx, int my, int ctrl)
 {
     UiState *ui;
-    char *srcs[64];
+    char *srcs[APP_SEL_MAX];
     int n, e, move, di;
     FsHooks h;
     ui = ui_get();
@@ -163,7 +163,7 @@ app_drag_drop(int mx, int my, int ctrl)
         ui->drag_from = -2;
         return;
     }
-    n = app_selection_collect(srcs, 64);
+    n = app_selection_take(srcs, APP_SEL_MAX);
     if (n <= 0) {
         ui->tracking = UI_TRACK_NONE;
         ui->drag_from = -2;

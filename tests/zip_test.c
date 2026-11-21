@@ -2739,6 +2739,304 @@ test_byte_bar(void)
 }
 
 static void
+test_move_inside(void)
+{
+    char text[32];
+    unsigned long len;
+
+    expect(zip_new("C:/INSIDE.ZIP", NULL) == 0, "create the same-archive move zip");
+    expect(zip_add("C:/INSIDE.ZIP", NULL, "KEEP.TXT", "keep") == 0,
+           "add the file that stays");
+    expect(zip_add("C:/INSIDE.ZIP", NULL, "dir/MOVE.TXT", "moved") == 0,
+           "add the file to move");
+    expect(fs_mkdir("C:/INSIDE.ZIP", "DEST") == 0, "folder inside the move zip");
+    expect(copy_one("C:/INSIDE.ZIP/dir/MOVE.TXT", "C:/INSIDE.ZIP/DEST", 1) == 0,
+           "move a file inside the same zip");
+    expect(fs_exists("C:/INSIDE.ZIP/dir/MOVE.TXT") == 0,
+           "moved entry left its old folder");
+    expect(read_entry("C:/INSIDE.ZIP/DEST/MOVE.TXT", text, (int)sizeof(text), &len) == 0
+           && len == 5 && strcmp(text, "moved") == 0,
+           "moved entry keeps its bytes");
+    expect(read_entry("C:/INSIDE.ZIP/KEEP.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "keep") == 0,
+           "same-archive move leaves the other file");
+}
+
+static long
+zip_bytes(const char *logical)
+{
+    char host[PLAT_PATH_N];
+    struct stat st;
+
+    if (host_of(logical, host, (int)sizeof(host)) != 0) {
+        return -1;
+    }
+    if (stat(host, &st) != 0) {
+        return -1;
+    }
+    return (long)st.st_size;
+}
+
+static long
+log_end(void)
+{
+    char host[PLAT_PATH_N];
+    FILE *fp;
+    long n;
+
+    if (host_of("C:/FINDER.LOG", host, (int)sizeof(host)) != 0) {
+        return -1;
+    }
+    fp = fopen(host, "rb");
+    if (fp == NULL) {
+        return -1;
+    }
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        fclose(fp);
+        return -1;
+    }
+    n = ftell(fp);
+    fclose(fp);
+    return n;
+}
+
+static int
+log_has(long mark, const char *needle)
+{
+    char host[PLAT_PATH_N];
+    char line[2048];
+    FILE *fp;
+
+    if (mark < 0 || needle == NULL
+        || host_of("C:/FINDER.LOG", host, (int)sizeof(host)) != 0) {
+        return 0;
+    }
+    fp = fopen(host, "rb");
+    if (fp == NULL) {
+        return 0;
+    }
+    if (fseek(fp, mark, SEEK_SET) != 0) {
+        fclose(fp);
+        return 0;
+    }
+    while (fgets(line, (int)sizeof(line), fp) != NULL) {
+        if (strstr(line, needle) != NULL) {
+            fclose(fp);
+            return 1;
+        }
+    }
+    fclose(fp);
+    return 0;
+}
+
+/* The last 98 bytes are a 56-byte Zip64 end record, a locator aimed at it,
+ * and a classic end record whose central-directory size matches. */
+static int
+zip64_tail_ok(const char *logical)
+{
+    char host[PLAT_PATH_N];
+    unsigned char buf[98];
+    FILE *fp;
+    long size;
+    unsigned long cd_off, cd_size, z64_cd, z64_off;
+
+    if (host_of(logical, host, (int)sizeof(host)) != 0) {
+        return 0;
+    }
+    fp = fopen(host, "rb");
+    if (fp == NULL) {
+        return 0;
+    }
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        fclose(fp);
+        return 0;
+    }
+    size = ftell(fp);
+    if (size < 98 || fseek(fp, size - 98, SEEK_SET) != 0
+        || fread(buf, 1, 98, fp) != 98) {
+        fclose(fp);
+        return 0;
+    }
+    fclose(fp);
+    if (buf[0] != 0x50 || buf[1] != 0x4b || buf[2] != 0x06 || buf[3] != 0x06
+        || buf[56] != 0x50 || buf[57] != 0x4b || buf[58] != 0x06
+        || buf[59] != 0x07
+        || buf[76] != 0x50 || buf[77] != 0x4b || buf[78] != 0x05
+        || buf[79] != 0x06) {
+        return 0;
+    }
+    z64_cd = (unsigned long)buf[40] | ((unsigned long)buf[41] << 8)
+        | ((unsigned long)buf[42] << 16) | ((unsigned long)buf[43] << 24);
+    z64_off = (unsigned long)buf[64] | ((unsigned long)buf[65] << 8)
+        | ((unsigned long)buf[66] << 16) | ((unsigned long)buf[67] << 24);
+    cd_size = (unsigned long)buf[88] | ((unsigned long)buf[89] << 8)
+        | ((unsigned long)buf[90] << 16) | ((unsigned long)buf[91] << 24);
+    cd_off = (unsigned long)buf[92] | ((unsigned long)buf[93] << 8)
+        | ((unsigned long)buf[94] << 16) | ((unsigned long)buf[95] << 24);
+    if (buf[44] != 0 || buf[45] != 0 || buf[46] != 0 || buf[47] != 0
+        || buf[68] != 0 || buf[69] != 0 || buf[70] != 0 || buf[71] != 0) {
+        return 0;
+    }
+    return cd_size == z64_cd
+        && z64_off == (unsigned long)(size - 98)
+        && cd_off + cd_size == z64_off;
+}
+
+static void
+test_rename_inplace(void)
+{
+    struct RawEnt raw[4];
+    FolderEntry ent;
+    char text[32];
+    unsigned long len, want_kid, want_note, want_dir;
+    long before, after, mark;
+
+    raw_set(&raw[0], "KEEP.TXT", "keep");
+    raw[0].dos_date = DOS_NOTE_DATE;
+    raw[0].dos_time = DOS_NOTE_TIME;
+    raw_set(&raw[1], "dir/MOVE.TXT", "moved");
+    raw[1].dos_date = DOS_KID_DATE;
+    raw_set(&raw[2], "dir/STAY.TXT", "stay");
+    raw[2].dos_date = DOS_KID_DATE;
+    expect(build_zip("C:/FAST.ZIP", raw, 3) == 0, "build the in-place move archive");
+    want_note = fs_fat_mtime(DOS_NOTE_DATE, DOS_NOTE_TIME);
+    want_kid = fs_fat_mtime(DOS_KID_DATE, 0);
+    before = zip_bytes("C:/FAST.ZIP");
+    mark = log_end();
+    expect(copy_one("C:/FAST.ZIP/dir/MOVE.TXT", "C:/FAST.ZIP", 1) == 0,
+           "move a shorter name inside the same zip");
+    after = zip_bytes("C:/FAST.ZIP");
+    expect(before > 0 && after == before - 4,
+           "in-place move only shrinks the central name");
+    expect(log_has(mark, "entries, zip status 0"), "in-place move logs a rename");
+    expect(!log_has(mark, "zip delete rewrite "),
+           "in-place move does not rewrite the archive");
+    expect(fs_exists("C:/FAST.ZIP/dir/MOVE.TXT") == 0,
+           "shorter name left the old folder");
+    expect(read_entry("C:/FAST.ZIP/MOVE.TXT", text, (int)sizeof(text), &len) == 0
+           && len == 5 && strcmp(text, "moved") == 0,
+           "shorter name keeps its bytes");
+    expect(read_entry("C:/FAST.ZIP/dir/STAY.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "stay") == 0,
+           "in-place move leaves the sibling");
+    expect(read_entry("C:/FAST.ZIP/KEEP.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "keep") == 0,
+           "in-place move leaves the other root file");
+    expect(find_label("C:/FAST.ZIP", "MOVE.TXT", &ent) == 0 && ent.mtime == want_kid,
+           "in-place move keeps the DOS date");
+    expect(find_label("C:/FAST.ZIP", "KEEP.TXT", &ent) == 0 && ent.mtime == want_note,
+           "in-place move leaves the other DOS date");
+
+    before = after;
+    mark = log_end();
+    expect(copy_one("C:/FAST.ZIP/MOVE.TXT", "C:/FAST.ZIP/SUB", 1) == 0,
+           "move the name back onto a longer path");
+    after = zip_bytes("C:/FAST.ZIP");
+    expect(after == before + 4, "longer name spends the pad");
+    expect(log_has(mark, "entries, zip status 0"), "pad spend logs a rename");
+    expect(!log_has(mark, "zip delete rewrite "),
+           "pad spend does not rewrite the archive");
+    expect(fs_exists("C:/FAST.ZIP/MOVE.TXT") == 0, "longer name left the zip root");
+    expect(read_entry("C:/FAST.ZIP/SUB/MOVE.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "moved") == 0,
+           "longer name keeps its bytes");
+    expect(find_label("C:/FAST.ZIP/SUB", "MOVE.TXT", &ent) == 0
+           && ent.mtime == want_kid,
+           "pad spend keeps the DOS date");
+    expect(read_entry("C:/FAST.ZIP/KEEP.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "keep") == 0,
+           "pad spend leaves the other root file");
+
+    raw_set(&raw[0], "files/", "");
+    raw[0].dos_date = DOS_DIR_DATE;
+    raw_set(&raw[1], "files/A.TXT", "aaa");
+    raw[1].dos_date = DOS_KID_DATE;
+    raw_set(&raw[2], "files/B.TXT", "bbb");
+    raw[2].dos_date = DOS_KID_DATE;
+    raw_set(&raw[3], "other/C.TXT", "ccc");
+    raw[3].dos_date = DOS_NOTE_DATE;
+    raw[3].dos_time = DOS_NOTE_TIME;
+    expect(build_zip("C:/FOLD.ZIP", raw, 4) == 0, "build the in-place folder archive");
+    want_dir = fs_fat_mtime(DOS_DIR_DATE, 0);
+    before = zip_bytes("C:/FOLD.ZIP");
+    mark = log_end();
+    expect(fs_rename("C:/FOLD.ZIP/files", "a") == 0, "rename a folder inside the zip");
+    after = zip_bytes("C:/FOLD.ZIP");
+    expect(before > 0 && after == before - 12,
+           "folder rename only shrinks the three central names");
+    expect(log_has(mark, "entries, zip status 0"), "folder rename logs a rename");
+    expect(!log_has(mark, "zip delete rewrite "),
+           "folder rename does not rewrite the archive");
+    expect(fs_exists("C:/FOLD.ZIP/files") == 0, "old folder name is gone");
+    expect(find_label("C:/FOLD.ZIP", "a", &ent) == 0
+           && (ent.attr & FS_ATTR_DIR) != 0 && ent.mtime == want_dir,
+           "renamed folder keeps its DOS date");
+    expect(read_entry("C:/FOLD.ZIP/a/A.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "aaa") == 0,
+           "renamed folder keeps the first child");
+    expect(read_entry("C:/FOLD.ZIP/a/B.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "bbb") == 0,
+           "renamed folder keeps the second child");
+    expect(find_label("C:/FOLD.ZIP/a", "A.TXT", &ent) == 0 && ent.mtime == want_kid,
+           "renamed child keeps its DOS date");
+    expect(read_entry("C:/FOLD.ZIP/other/C.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "ccc") == 0,
+           "folder rename leaves the other folder");
+
+    expect(zip_new("C:/SLOW.ZIP", NULL) == 0, "create the fallback rename zip");
+    expect(zip_add("C:/SLOW.ZIP", NULL, "A.TXT", "alpha") == 0, "add the short name");
+    expect(zip_add("C:/SLOW.ZIP", NULL, "KEEP.TXT", "keep") == 0,
+           "add the fallback sibling");
+    mark = log_end();
+    expect(fs_rename("C:/SLOW.ZIP/A.TXT", "AB.TXT") == 0,
+           "a one-byte longer name still renames");
+    expect(log_has(mark, "zip rename keep copy "),
+           "a one-byte growth keeps the copy path");
+    expect(fs_exists("C:/SLOW.ZIP/A.TXT") == 0, "the short name was replaced");
+    expect(read_entry("C:/SLOW.ZIP/AB.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "alpha") == 0,
+           "the fallback rename keeps its bytes");
+    expect(read_entry("C:/SLOW.ZIP/KEEP.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "keep") == 0,
+           "the fallback rename leaves the sibling");
+
+    expect(zip_new("C:/CLASH.ZIP", NULL) == 0, "create the collision zip");
+    expect(zip_add("C:/CLASH.ZIP", NULL, "ONE.TXT", "old") == 0, "add the name in the way");
+    expect(zip_add("C:/CLASH.ZIP", NULL, "dir/ONE.TXT", "new") == 0, "add the mover");
+    expect(copy_one("C:/CLASH.ZIP/dir/ONE.TXT", "C:/CLASH.ZIP", 1) == 0,
+           "a colliding name still moves");
+    expect(fs_exists("C:/CLASH.ZIP/dir/ONE.TXT") == 0, "the colliding source is gone");
+    expect(read_entry("C:/CLASH.ZIP/ONE.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "new") == 0,
+           "the colliding move replaces the old bytes");
+
+    expect(zip_new("C:/CRYPT.ZIP", "secret") == 0, "create the encrypted rename zip");
+    expect(zip_add("C:/CRYPT.ZIP", "secret", "secretname.txt", "hidden") == 0,
+           "add the encrypted name");
+    expect(zip_add("C:/CRYPT.ZIP", "secret", "KEEP.TXT", "keep") == 0,
+           "add the encrypted sibling");
+    fs_zip_set_password("C:/CRYPT.ZIP", "secret");
+    before = zip_bytes("C:/CRYPT.ZIP");
+    mark = log_end();
+    expect(fs_rename("C:/CRYPT.ZIP/secretname.txt", "a.txt") == 0,
+           "rename an encrypted entry in place");
+    after = zip_bytes("C:/CRYPT.ZIP");
+    expect(before > 0 && after == before - 9,
+           "encrypted rename only shrinks the central name");
+    expect(zip64_tail_ok("C:/CRYPT.ZIP"),
+           "encrypted rename keeps the zip64 end record");
+    expect(log_has(mark, "entries, zip status 0"), "encrypted rename logs a rename");
+    expect(!log_has(mark, "zip delete rewrite "),
+           "encrypted rename does not rewrite the archive");
+    expect(read_entry("C:/CRYPT.ZIP/a.txt", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "hidden") == 0,
+           "encrypted rename keeps the ciphertext readable");
+    expect(read_entry("C:/CRYPT.ZIP/KEEP.TXT", text, (int)sizeof(text), &len) == 0
+           && strcmp(text, "keep") == 0,
+           "encrypted rename leaves the other entry");
+}
+
+static void
 test_operation_log(void)
 {
     static const char *markers[] = {
@@ -2753,6 +3051,25 @@ test_operation_log(void)
         "zip compress files ", "zip extract files ",
         "zip drop name preflight:",
         "zip compress file ", "zip extract file ",
+        "zip move count: ",
+        "zip move entry ",
+        "zip move extract ",
+        "zip move write ",
+        "same archive 1",
+        "zip remove list ",
+        "zip remove delete ",
+        "zip remove done ",
+        "zip delete resolve ",
+        "zip delete open ",
+        "zip delete rewrite ",
+        "zip delete close ",
+        "zip delete entries ",
+        "zip entry lookup ",
+        "zip entry open ",
+        "zip entry body ",
+        "zip entry close ",
+        "entries, zip status 0",
+        "zip rename keep copy ",
         "plat_list_drives called", "plat_drive_kind C: called",
         "plat_disk_space C: called", "plat_volume_label C: called"
     };
@@ -2934,6 +3251,8 @@ main(void)
     test_implode(repo);
     test_picture_temp();
     test_byte_bar();
+    test_move_inside();
+    test_rename_inplace();
     test_operation_log();
 
     if (g_fail) {

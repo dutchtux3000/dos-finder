@@ -1,5 +1,6 @@
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,8 +17,11 @@
 #define CEN_SIG   0x02014b50UL
 #define LOC_SIG   0x04034b50UL
 #define Z64_SIG   0x07064b50UL
+#define Z64_EOCD_SIG 0x06064b50UL
 #define AES_EXTRA 0x9901U
 #define ZIP64_EXTRA 0x0001U
+/* Private padding so a renamed local header keeps the same size. */
+#define REN_PAD 0x4D46U
 
 static unsigned long
 ru16(const unsigned char *p)
@@ -30,6 +34,22 @@ ru32(const unsigned char *p)
 {
     return (unsigned long)p[0] | ((unsigned long)p[1] << 8)
         | ((unsigned long)p[2] << 16) | ((unsigned long)p[3] << 24);
+}
+
+static void
+wu16(unsigned char *p, unsigned long v)
+{
+    p[0] = (unsigned char)(v & 0xffUL);
+    p[1] = (unsigned char)((v >> 8) & 0xffUL);
+}
+
+static void
+wu32(unsigned char *p, unsigned long v)
+{
+    p[0] = (unsigned char)(v & 0xffUL);
+    p[1] = (unsigned char)((v >> 8) & 0xffUL);
+    p[2] = (unsigned char)((v >> 16) & 0xffUL);
+    p[3] = (unsigned char)((v >> 24) & 0xffUL);
 }
 
 static int
@@ -66,6 +86,36 @@ static int
 too_big(unsigned long long v)
 {
     return v > (unsigned long long)SEEK_MAX;
+}
+
+/* 1 when the 8-byte little-endian value fits a signed 32-bit seek. */
+static int
+ru64_seek(const unsigned char *p, unsigned long *out)
+{
+    unsigned long lo, hi;
+
+    lo = ru32(p);
+    hi = ru32(p + 4);
+    if (hi != 0 || too_big(lo)) {
+        return 0;
+    }
+    *out = lo;
+    return 1;
+}
+
+/* 1 when the 8-byte little-endian count fits a classic 16-bit field. */
+static int
+ru64_u16(const unsigned char *p, unsigned long *out)
+{
+    unsigned long lo, hi;
+
+    lo = ru32(p);
+    hi = ru32(p + 4);
+    if (hi != 0 || lo > 65535UL) {
+        return 0;
+    }
+    *out = lo;
+    return 1;
 }
 
 /* Uncomplemented CRC, the form PKWARE key updates use. */
@@ -1951,6 +2001,62 @@ entry_present(const char *host, const char *password, const char *clean)
     return st;
 }
 
+/* Bytes of a regular archive file. 0 when the size cannot be read.
+ * Restores errno so a diagnostic stat does not change the operation. */
+static unsigned long
+file_bytes(const char *host)
+{
+    struct stat st;
+    int saved;
+
+    if (host == NULL) {
+        return 0;
+    }
+    saved = errno;
+    if (stat(host, &st) != 0 || st.st_size <= 0) {
+        errno = saved;
+        return 0;
+    }
+    errno = saved;
+    if ((unsigned long long)st.st_size > (unsigned long long)ULONG_MAX) {
+        return ULONG_MAX;
+    }
+    return (unsigned long)st.st_size;
+}
+
+/* Open, shift surviving entries, and close. The shift copies the bytes
+ * that follow each deleted entry. */
+static int
+rewrite_delete(const char *host, const char *password, char **names, int count)
+{
+    struct zip_t *z;
+    unsigned long opened, shifted, closed, bytes;
+    ssize_t n;
+    int st;
+
+    bytes = file_bytes(host);
+    opened = plat_msec();
+    st = open_modify(&z, host, password, 'd');
+    plat_log_step(opened,
+                  "zip delete open %s: %lu archive bytes, %d names, zip status %d",
+                  host != NULL ? host : "(null)", bytes, count, st);
+    if (st != ZIPIO_OK) {
+        return st;
+    }
+    shifted = plat_msec();
+    n = zip_entries_delete(z, names, (size_t)count);
+    plat_log_step(shifted, "zip delete rewrite %s: %d names, library result %ld",
+                  host != NULL ? host : "(null)", count, (long)n);
+    closed = plat_msec();
+    zip_close(z);
+    plat_log_step(closed, "zip delete close %s: %lu archive bytes",
+                  host != NULL ? host : "(null)", file_bytes(host));
+    if (n < 0) {
+        return map_err((int)n);
+    }
+    return ZIPIO_OK;
+}
+
 /* Library delete matches the stored spelling, including a trailing slash. */
 static int
 resolve_stored(const char *host, const char *password, const char *want,
@@ -1988,10 +2094,8 @@ resolve_stored(const char *host, const char *password, const char *want,
 static int
 delete_one(const char *host, const char *password, const char *clean)
 {
-    struct zip_t *z;
     char *names[1];
     char buf[1024];
-    ssize_t n;
     int st;
 
     st = resolve_stored(host, password, clean, buf, (int)sizeof(buf));
@@ -2002,16 +2106,7 @@ delete_one(const char *host, const char *password, const char *clean)
         return st;
     }
     names[0] = buf;
-    st = open_modify(&z, host, password, 'd');
-    if (st != ZIPIO_OK) {
-        return st;
-    }
-    n = zip_entries_delete(z, names, 1);
-    zip_close(z);
-    if (n < 0) {
-        return map_err((int)n);
-    }
-    return ZIPIO_OK;
+    return rewrite_delete(host, password, names, 1);
 }
 
 struct WritePack {
@@ -2044,16 +2139,33 @@ write_new(const char *host, const char *password, const char *clean,
 {
     struct zip_t *z;
     struct WritePack pack;
-    int st, rc;
+    unsigned long opened, body, closed, bytes;
+    int st, rc, body_st;
+    const char *logged_host;
+    const char *logged_entry;
 
+    logged_host = host != NULL ? host : "(null)";
+    logged_entry = clean != NULL ? clean : "(null)";
+    bytes = file_bytes(host);
+    opened = plat_msec();
     st = open_modify(&z, host, password, 'a');
+    plat_log_step(opened,
+                  "zip entry open %s/%s: %lu archive bytes, zip status %d",
+                  logged_host, logged_entry, bytes, st);
     if (st != ZIPIO_OK) {
         return st;
     }
+    body = plat_msec();
     rc = zip_entry_open(z, clean);
     if (rc != 0) {
+        body_st = map_err(rc);
+        plat_log_step(body, "zip entry body %s/%s: zip status %d",
+                      logged_host, logged_entry, body_st);
+        closed = plat_msec();
         zip_close(z);
-        return map_err(rc);
+        plat_log_step(closed, "zip entry close %s/%s: %lu archive bytes",
+                      logged_host, logged_entry, file_bytes(host));
+        return body_st;
     }
     pack.tick = tick;
     pack.ctx = ctx;
@@ -2072,9 +2184,15 @@ write_new(const char *host, const char *password, const char *clean,
     } else {
         zip_entry_close(z);
     }
+    body_st = rc != 0 ? map_err(rc) : ZIPIO_OK;
+    plat_log_step(body, "zip entry body %s/%s: zip status %d",
+                  logged_host, logged_entry, body_st);
+    closed = plat_msec();
     zip_close(z);
+    plat_log_step(closed, "zip entry close %s/%s: %lu archive bytes",
+                  logged_host, logged_entry, file_bytes(host));
     if (rc != 0) {
-        return map_err(rc);
+        return body_st;
     }
     if (src_host != NULL && tick != NULL && pack.cancel) {
         return ZIPIO_CANCEL;
@@ -2088,7 +2206,9 @@ replace_entry(const char *host, const char *password, const char *entry,
               ZipioTickFn tick, void *ctx)
 {
     char clean[1024];
+    unsigned long started;
     int st;
+    const char *logged_host;
 
     if (entry == NULL || !clean_name(clean, (int)sizeof(clean), entry)) {
         return ZIPIO_BADNAME;
@@ -2100,9 +2220,16 @@ replace_entry(const char *host, const char *password, const char *entry,
         }
         strcat(clean, "/");
     }
+    logged_host = host != NULL ? host : "(null)";
+    started = plat_msec();
     st = entry_present(host, password, clean);
+    plat_log_step(started, "zip entry lookup %s/%s: zip status %d",
+                  logged_host, clean, st);
     if (st == ZIPIO_OK) {
+        started = plat_msec();
         st = delete_one(host, password, clean);
+        plat_log_step(started, "zip entry replace delete %s/%s: zip status %d",
+                      logged_host, clean, st);
         if (st != ZIPIO_OK) {
             return st;
         }
@@ -2149,14 +2276,14 @@ zipio_write_file_tick(const char *host, const char *password, const char *entry,
     return result;
 }
 
-int
-zipio_delete(const char *host, const char *password, char *const *names,
-             int count)
+static int
+zipio_delete_impl(const char *host, const char *password, char *const *names,
+                  int count)
 {
-    struct zip_t *z;
     char **clean;
+    unsigned long started;
     int i, st, kept;
-    ssize_t n;
+    const char *logged_host;
 
     if (count <= 0) {
         return ZIPIO_OK;
@@ -2168,7 +2295,10 @@ zipio_delete(const char *host, const char *password, char *const *names,
     if (clean == NULL) {
         return ZIPIO_NOMEM;
     }
+    logged_host = host != NULL ? host : "(null)";
     kept = 0;
+    st = ZIPIO_OK;
+    started = plat_msec();
     for (i = 0; i < count; i++) {
         char buf[1024];
         int rst;
@@ -2182,32 +2312,1153 @@ zipio_delete(const char *host, const char *password, char *const *names,
         }
         if (rst != ZIPIO_OK) {
             st = rst;
-            goto done;
+            break;
         }
         clean[kept] = (char *)malloc(strlen(buf) + 1);
         if (clean[kept] == NULL) {
             st = ZIPIO_NOMEM;
-            goto done;
+            break;
         }
         strcpy(clean[kept], buf);
         kept++;
     }
-    if (kept == 0) {
-        st = ZIPIO_OK;
-        goto done;
+    plat_log_step(started, "zip delete resolve %s: %d of %d names, zip status %d",
+                  logged_host, kept, count, st);
+    if (st == ZIPIO_OK && kept > 0) {
+        st = rewrite_delete(host, password, clean, kept);
     }
-    st = open_modify(&z, host, password, 'd');
-    if (st != ZIPIO_OK) {
-        goto done;
-    }
-    n = zip_entries_delete(z, clean, (size_t)kept);
-    zip_close(z);
-    st = n < 0 ? map_err((int)n) : ZIPIO_OK;
-done:
     for (i = 0; i < kept; i++) {
         free(clean[i]);
     }
     free(clean);
+    return st;
+}
+
+int
+zipio_delete(const char *host, const char *password, char *const *names,
+             int count)
+{
+    unsigned long started;
+    int result;
+
+    started = plat_msec();
+    result = zipio_delete_impl(host, password, names, count);
+    plat_log_step(started, "zip delete entries %s: %d names, zip status %d",
+                  host != NULL ? host : "(null)", count, result);
+    return result;
+}
+
+/* One central-directory record, plus the renamed local name when it moves. */
+struct RenEnt {
+    unsigned char fixed[46];
+    unsigned char *name;
+    unsigned long name_n;
+    unsigned char *extra;
+    unsigned long extra_n;
+    unsigned char *comment;
+    unsigned long comment_n;
+    int hit;
+    unsigned char *neu;
+    unsigned long neu_n;
+    unsigned char *new_extra;
+    unsigned long new_extra_n;
+    unsigned long local_off;
+    unsigned long local_name_n;
+    unsigned long local_extra_n;
+};
+
+struct Eocd {
+    unsigned long pos;
+    unsigned long cd_off;
+    unsigned long cd_size;
+    unsigned entries;
+    unsigned long comment_n;
+    unsigned long file_size;
+    unsigned char *comment;
+    unsigned char raw[22];
+    /* Zip64 end record that only repeats the classic sizes. NULL when absent. */
+    unsigned char *z64;
+    unsigned long z64_n;
+    unsigned char loc[20];
+};
+
+static void
+ren_free(struct RenEnt *ents, int n, struct Eocd *eocd)
+{
+    int i;
+
+    if (ents != NULL) {
+        for (i = 0; i < n; i++) {
+            free(ents[i].name);
+            free(ents[i].extra);
+            free(ents[i].comment);
+            free(ents[i].neu);
+            free(ents[i].new_extra);
+        }
+        free(ents);
+    }
+    if (eocd != NULL) {
+        free(eocd->comment);
+        free(eocd->z64);
+        eocd->comment = NULL;
+        eocd->z64 = NULL;
+    }
+}
+
+static int
+span_eq(const char *a, size_t na, const char *b, size_t nb)
+{
+    size_t i;
+
+    if (na != nb) {
+        return 0;
+    }
+    for (i = 0; i < na; i++) {
+        if (tolower((unsigned char)a[i]) != tolower((unsigned char)b[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* 1 when every component of prefix matches name. *rest is the tail of name
+ * without a leading slash. A longer first component is not a match. */
+static int
+prefix_rest(const char *name, const char *prefix, const char **rest)
+{
+    const char *n, *p;
+    size_t ln, lp;
+
+    if (name == NULL || prefix == NULL || prefix[0] == '\0' || rest == NULL) {
+        return 0;
+    }
+    n = name;
+    p = prefix;
+    while (*p != '\0') {
+        lp = 0;
+        while (p[lp] != '\0' && p[lp] != '/') {
+            lp++;
+        }
+        if (lp == 0) {
+            return 0;
+        }
+        ln = 0;
+        while (n[ln] != '\0' && n[ln] != '/') {
+            ln++;
+        }
+        if (!span_eq(n, ln, p, lp)) {
+            return 0;
+        }
+        n += ln;
+        p += lp;
+        if (*p == '/') {
+            p++;
+            if (*n != '/') {
+                return 0;
+            }
+            n++;
+        }
+    }
+    if (*n == '/') {
+        n++;
+    }
+    *rest = n;
+    return 1;
+}
+
+static int
+clean_stored(const unsigned char *name, unsigned long n, char *dst, int dst_n)
+{
+    char tmp[1024];
+
+    if (name == NULL || n >= sizeof(tmp)) {
+        return 0;
+    }
+    if (n > 0) {
+        memcpy(tmp, name, (size_t)n);
+    }
+    tmp[n] = '\0';
+    return clean_name(dst, dst_n, tmp);
+}
+
+/* 0 not under the prefix, 1 renamed, -1 the new name does not fit, -2 OOM. */
+static int
+make_neu(const char *clean, const char *old_prefix, const char *new_prefix,
+         int slash, unsigned char **out, unsigned long *out_n)
+{
+    const char *rest;
+    unsigned char *buf;
+    unsigned long plen, rlen, n;
+    int i;
+
+    *out = NULL;
+    *out_n = 0;
+    if (!prefix_rest(clean, old_prefix, &rest)) {
+        return 0;
+    }
+    plen = (unsigned long)strlen(new_prefix);
+    rlen = (unsigned long)strlen(rest);
+    n = plen;
+    if (rlen > 0) {
+        if (plen > 0) {
+            n++;
+        }
+        n += rlen;
+    }
+    if (slash) {
+        n++;
+    }
+    if (n == 0 || n > 65535UL) {
+        return -1;
+    }
+    buf = (unsigned char *)malloc((size_t)n + 1);
+    if (buf == NULL) {
+        return -2;
+    }
+    i = 0;
+    if (plen > 0) {
+        memcpy(buf, new_prefix, (size_t)plen);
+        i = (int)plen;
+    }
+    if (rlen > 0) {
+        if (plen > 0) {
+            buf[i++] = '/';
+        }
+        memcpy(buf + i, rest, (size_t)rlen);
+        i += (int)rlen;
+    }
+    if (slash) {
+        buf[i++] = '/';
+    }
+    buf[i] = '\0';
+    *out = buf;
+    *out_n = (unsigned long)i;
+    return 1;
+}
+
+/* A Zip64 end record that only repeats values the classic record can hold.
+ * The fixed 56-byte record must end at the locator. A longer record is left
+ * alone: the reader treats those extra bytes as a prepended stub. The file
+ * is not modified. Sentinel classic fields are replaced with the real
+ * values so the caller can write them back. */
+static int
+eocd_take_zip64(unsigned char *tail, long size, long back, long pos,
+                struct Eocd *e)
+{
+    unsigned char *copy;
+    unsigned long eocd_off, loc_off, tail_off, z64_off, at;
+    unsigned long rec_size, z_here, z_total, z_cdsz, z_cdoff;
+    unsigned long disk, disk_cd, on_disk, entries, cd_size, cd_off;
+
+    if (pos < 76 || size < back || back < 0 || pos >= back) {
+        return ZIPIO_METHOD;
+    }
+    eocd_off = (unsigned long)(size - back) + (unsigned long)pos;
+    if (eocd_off < 76UL) {
+        return ZIPIO_METHOD;
+    }
+    loc_off = eocd_off - 20UL;
+    tail_off = (unsigned long)(size - back);
+    if (ru32(tail + pos - 16) != 0 || ru32(tail + pos - 4) != 1UL) {
+        return ZIPIO_METHOD;
+    }
+    if (!ru64_seek(tail + pos - 12, &z64_off)
+        || z64_off < tail_off
+        || z64_off > ULONG_MAX - 56UL
+        || z64_off + 56UL != loc_off) {
+        return ZIPIO_METHOD;
+    }
+    at = z64_off - tail_off;
+    if (ru32(tail + at) != Z64_EOCD_SIG
+        || !ru64_seek(tail + at + 4, &rec_size) || rec_size != 44UL) {
+        return ZIPIO_METHOD;
+    }
+    if (ru32(tail + at + 16) != 0 || ru32(tail + at + 20) != 0) {
+        return ZIPIO_METHOD;
+    }
+    if (!ru64_u16(tail + at + 24, &z_here)
+        || !ru64_u16(tail + at + 32, &z_total)
+        || z_here != z_total) {
+        return ZIPIO_METHOD;
+    }
+    if (!ru64_seek(tail + at + 40, &z_cdsz)
+        || !ru64_seek(tail + at + 48, &z_cdoff)
+        || z_cdsz > ULONG_MAX - z_cdoff
+        || z_cdoff + z_cdsz != z64_off) {
+        return ZIPIO_METHOD;
+    }
+    disk = ru16(tail + pos + 4);
+    disk_cd = ru16(tail + pos + 6);
+    on_disk = ru16(tail + pos + 8);
+    entries = ru16(tail + pos + 10);
+    cd_size = ru32(tail + pos + 12);
+    cd_off = ru32(tail + pos + 16);
+    if ((disk != 0 && disk != 0xFFFFUL)
+        || (disk_cd != 0 && disk_cd != 0xFFFFUL)) {
+        return ZIPIO_METHOD;
+    }
+    if ((on_disk != 0xFFFFUL && on_disk != z_here)
+        || (entries != 0xFFFFUL && entries != z_total)) {
+        return ZIPIO_METHOD;
+    }
+    if ((cd_size != 0xFFFFFFFFUL && (cd_size != z_cdsz || too_big(cd_size)))
+        || (cd_off != 0xFFFFFFFFUL && (cd_off != z_cdoff || too_big(cd_off)))) {
+        return ZIPIO_METHOD;
+    }
+    copy = (unsigned char *)malloc(56);
+    if (copy == NULL) {
+        return ZIPIO_NOMEM;
+    }
+    memcpy(copy, tail + at, 56);
+    memcpy(e->loc, tail + pos - 20, 20);
+    if (disk == 0xFFFFUL) {
+        wu16(tail + pos + 4, 0);
+    }
+    if (disk_cd == 0xFFFFUL) {
+        wu16(tail + pos + 6, 0);
+    }
+    if (on_disk == 0xFFFFUL) {
+        wu16(tail + pos + 8, z_here);
+    }
+    if (entries == 0xFFFFUL) {
+        wu16(tail + pos + 10, z_total);
+    }
+    if (cd_size == 0xFFFFFFFFUL) {
+        wu32(tail + pos + 12, z_cdsz);
+    }
+    if (cd_off == 0xFFFFFFFFUL) {
+        wu32(tail + pos + 16, z_cdoff);
+    }
+    e->z64 = copy;
+    e->z64_n = 56UL;
+    return ZIPIO_OK;
+}
+
+static int
+eocd_load(FILE *fp, struct Eocd *e)
+{
+    unsigned char *tail;
+    long size, back, pos, comment;
+    unsigned long i, off, cd_size, disk, disk_cd, on_disk;
+    int st;
+
+    memset(e, 0, sizeof(*e));
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        return ZIPIO_SEEK;
+    }
+    size = ftell(fp);
+    if (size < 22) {
+        return ZIPIO_NOTZIP;
+    }
+    if (too_big((unsigned long long)size)) {
+        return ZIPIO_SEEK;
+    }
+    back = size < (long)(22 + 65535) ? size : (long)(22 + 65535);
+    tail = (unsigned char *)malloc((size_t)back);
+    if (tail == NULL) {
+        return ZIPIO_NOMEM;
+    }
+    pos = -1;
+    if (fseek(fp, size - back, SEEK_SET) != 0
+        || fread(tail, 1, (size_t)back, fp) != (size_t)back) {
+        free(tail);
+        return ZIPIO_IO;
+    }
+    for (i = (unsigned long)back - 22; (long)i >= 0; i--) {
+        if (ru32(tail + i) == EOCD_SIG) {
+            comment = (long)ru16(tail + i + 20);
+            if ((long)i + 22 + comment == back) {
+                pos = (long)i;
+                break;
+            }
+        }
+        if (i == 0) {
+            break;
+        }
+    }
+    if (pos < 0) {
+        free(tail);
+        return ZIPIO_NOTZIP;
+    }
+    st = ZIPIO_OK;
+    if (pos >= 20 && ru32(tail + pos - 20) == Z64_SIG) {
+        st = eocd_take_zip64(tail, size, back, pos, e);
+        if (st != ZIPIO_OK) {
+            free(tail);
+            return st;
+        }
+    }
+    disk = ru16(tail + pos + 4);
+    disk_cd = ru16(tail + pos + 6);
+    on_disk = ru16(tail + pos + 8);
+    e->entries = (unsigned)ru16(tail + pos + 10);
+    cd_size = ru32(tail + pos + 12);
+    off = ru32(tail + pos + 16);
+    comment = (long)ru16(tail + pos + 20);
+    if (e->z64 == NULL) {
+        if (disk != 0 || disk_cd != 0 || on_disk != e->entries) {
+            free(tail);
+            return ZIPIO_METHOD;
+        }
+        if (e->entries == 0xFFFFU || off == 0xFFFFFFFFUL
+            || cd_size == 0xFFFFFFFFUL) {
+            free(tail);
+            return ZIPIO_METHOD;
+        }
+        if (too_big(off) || too_big(cd_size)) {
+            free(tail);
+            return ZIPIO_SEEK;
+        }
+    } else if (disk != 0 || disk_cd != 0 || on_disk != e->entries
+               || too_big(off) || too_big(cd_size)) {
+        free(e->z64);
+        e->z64 = NULL;
+        free(tail);
+        return ZIPIO_METHOD;
+    }
+    e->pos = (unsigned long)(size - back + pos);
+    e->cd_off = off;
+    e->cd_size = cd_size;
+    e->comment_n = (unsigned long)comment;
+    e->file_size = (unsigned long)size;
+    memcpy(e->raw, tail + pos, 22);
+    if (comment > 0) {
+        e->comment = (unsigned char *)malloc((size_t)comment);
+        if (e->comment == NULL) {
+            free(e->z64);
+            e->z64 = NULL;
+            free(tail);
+            return ZIPIO_NOMEM;
+        }
+        memcpy(e->comment, tail + pos + 22, (size_t)comment);
+    }
+    free(tail);
+    if (e->z64 == NULL) {
+        if (e->cd_size > e->pos || e->cd_off != e->pos - e->cd_size) {
+            free(e->comment);
+            e->comment = NULL;
+            return ZIPIO_METHOD;
+        }
+    } else if (e->cd_off > e->pos
+               || e->z64_n + 20UL > e->pos - e->cd_off
+               || e->cd_off + e->cd_size + e->z64_n + 20UL != e->pos) {
+        free(e->comment);
+        e->comment = NULL;
+        free(e->z64);
+        e->z64 = NULL;
+        return ZIPIO_METHOD;
+    }
+    if (e->comment_n > ULONG_MAX - 22UL
+        || e->pos > ULONG_MAX - (22UL + e->comment_n)
+        || e->pos + 22UL + e->comment_n != e->file_size) {
+        free(e->comment);
+        e->comment = NULL;
+        free(e->z64);
+        e->z64 = NULL;
+        return ZIPIO_NOTZIP;
+    }
+    return ZIPIO_OK;
+}
+
+static int
+cd_read(FILE *fp, const struct Eocd *z, struct RenEnt **out)
+{
+    struct RenEnt *ents;
+    unsigned long at, namelen, extralen, comlen;
+    int i, st;
+
+    *out = NULL;
+    if (z->entries == 0) {
+        return ZIPIO_NOTFOUND;
+    }
+    ents = (struct RenEnt *)calloc((size_t)z->entries, sizeof(*ents));
+    if (ents == NULL) {
+        return ZIPIO_NOMEM;
+    }
+    at = z->cd_off;
+    st = ZIPIO_OK;
+    for (i = 0; i < (int)z->entries; i++) {
+        namelen = 0;
+        extralen = 0;
+        comlen = 0;
+        if (at > (unsigned long)SEEK_MAX
+            || fseek(fp, (long)at, SEEK_SET) != 0
+            || fread(ents[i].fixed, 1, 46, fp) != 46) {
+            st = ZIPIO_IO;
+            break;
+        }
+        if (ru32(ents[i].fixed) != CEN_SIG) {
+            st = ZIPIO_NOTZIP;
+            break;
+        }
+        namelen = ru16(ents[i].fixed + 28);
+        extralen = ru16(ents[i].fixed + 30);
+        comlen = ru16(ents[i].fixed + 32);
+        if (namelen > 0) {
+            ents[i].name = (unsigned char *)malloc((size_t)namelen);
+            if (ents[i].name == NULL) {
+                st = ZIPIO_NOMEM;
+                break;
+            }
+            if (fread(ents[i].name, 1, (size_t)namelen, fp) != (size_t)namelen) {
+                st = ZIPIO_IO;
+                break;
+            }
+        }
+        ents[i].name_n = namelen;
+        if (extralen > 0) {
+            ents[i].extra = (unsigned char *)malloc((size_t)extralen);
+            if (ents[i].extra == NULL) {
+                st = ZIPIO_NOMEM;
+                break;
+            }
+            if (fread(ents[i].extra, 1, (size_t)extralen, fp) != (size_t)extralen) {
+                st = ZIPIO_IO;
+                break;
+            }
+        }
+        ents[i].extra_n = extralen;
+        if (comlen > 0) {
+            ents[i].comment = (unsigned char *)malloc((size_t)comlen);
+            if (ents[i].comment == NULL) {
+                st = ZIPIO_NOMEM;
+                break;
+            }
+            if (fread(ents[i].comment, 1, (size_t)comlen, fp) != (size_t)comlen) {
+                st = ZIPIO_IO;
+                break;
+            }
+        }
+        ents[i].comment_n = comlen;
+        at += 46UL + namelen + extralen + comlen;
+    }
+    if (st == ZIPIO_OK
+        && (z->cd_size > ULONG_MAX - z->cd_off || at != z->cd_off + z->cd_size)) {
+        st = ZIPIO_NOTZIP;
+    }
+    if (st != ZIPIO_OK) {
+        ren_free(ents, (int)z->entries, NULL);
+        return st;
+    }
+    *out = ents;
+    return ZIPIO_OK;
+}
+
+static int
+plan_hits(struct RenEnt *ents, int n, const char *old_prefix,
+          const char *new_prefix, int *hits)
+{
+    char clean[1024];
+    unsigned char *neu;
+    unsigned long neu_n;
+    unsigned char last;
+    int i, rc, slash;
+
+    *hits = 0;
+    for (i = 0; i < n; i++) {
+        ents[i].hit = 0;
+        if (!clean_stored(ents[i].name, ents[i].name_n, clean, (int)sizeof(clean))) {
+            continue;
+        }
+        slash = 0;
+        if (ents[i].name_n > 0) {
+            last = ents[i].name[ents[i].name_n - 1];
+            if (last == '/' || last == '\\') {
+                slash = 1;
+            }
+        }
+        neu = NULL;
+        neu_n = 0;
+        rc = make_neu(clean, old_prefix, new_prefix, slash, &neu, &neu_n);
+        if (rc == 0) {
+            continue;
+        }
+        if (rc == -2) {
+            return ZIPIO_NOMEM;
+        }
+        if (rc != 1) {
+            return ZIPIO_BADNAME;
+        }
+        ents[i].hit = 1;
+        ents[i].neu = neu;
+        ents[i].neu_n = neu_n;
+        (*hits)++;
+    }
+    if (*hits == 0) {
+        return ZIPIO_NOTFOUND;
+    }
+    return ZIPIO_OK;
+}
+
+static int
+names_identical(const struct RenEnt *ents, int n)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if (!ents[i].hit) {
+            continue;
+        }
+        if (ents[i].neu_n != ents[i].name_n) {
+            return 0;
+        }
+        if (ents[i].name_n > 0
+            && memcmp(ents[i].neu, ents[i].name, (size_t)ents[i].name_n) != 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int
+names_clash(const struct RenEnt *ents, int n)
+{
+    char a[1024], b[1024];
+    int i, j;
+
+    for (i = 0; i < n; i++) {
+        if (!ents[i].hit) {
+            continue;
+        }
+        if (!clean_stored(ents[i].neu, ents[i].neu_n, a, (int)sizeof(a))) {
+            return ZIPIO_BADNAME;
+        }
+        for (j = 0; j < n; j++) {
+            if (j == i) {
+                continue;
+            }
+            if (ents[j].hit) {
+                if (!clean_stored(ents[j].neu, ents[j].neu_n, b, (int)sizeof(b))) {
+                    return ZIPIO_BADNAME;
+                }
+            } else if (!clean_stored(ents[j].name, ents[j].name_n, b,
+                                     (int)sizeof(b))) {
+                continue;
+            }
+            if (strcasecmp(a, b) == 0) {
+                return ZIPIO_METHOD;
+            }
+        }
+    }
+    return ZIPIO_OK;
+}
+
+/* 0 clean, ZIPIO_METHOD malformed, ZIPIO_AES when an AES extra is present. */
+static int
+extra_blocked(const unsigned char *extra, unsigned long n)
+{
+    unsigned long i, id, sz;
+
+    if (n == 0) {
+        return ZIPIO_OK;
+    }
+    if (extra == NULL) {
+        return ZIPIO_METHOD;
+    }
+    i = 0;
+    while (i + 4 <= n) {
+        id = ru16(extra + i);
+        sz = ru16(extra + i + 2);
+        if (i + 4 + sz > n) {
+            return ZIPIO_METHOD;
+        }
+        if (id == AES_EXTRA) {
+            return ZIPIO_AES;
+        }
+        i += 4 + sz;
+    }
+    if (i != n) {
+        return ZIPIO_METHOD;
+    }
+    return ZIPIO_OK;
+}
+
+/* 1 found, 0 absent, -1 malformed. */
+static int
+pad_find(const unsigned char *extra, unsigned long n,
+         unsigned long *at, unsigned long *data_n)
+{
+    unsigned long i, id, sz;
+
+    i = 0;
+    while (i + 4 <= n) {
+        id = ru16(extra + i);
+        sz = ru16(extra + i + 2);
+        if (i + 4 + sz > n) {
+            return -1;
+        }
+        if (id == REN_PAD) {
+            *at = i;
+            *data_n = sz;
+            return 1;
+        }
+        i += 4 + sz;
+    }
+    if (i != n) {
+        return -1;
+    }
+    return 0;
+}
+
+/* gap > 0 grows the extra by that many bytes. gap < 0 shrinks it.
+ * The pad field is the only extra that changes. */
+static int
+extra_fit(const unsigned char *old, unsigned long old_n, long gap,
+          unsigned char **out, unsigned long *out_n)
+{
+    unsigned char *buf;
+    unsigned long at, data_n, neu_n, tail, head;
+    long need;
+    int found;
+
+    *out = NULL;
+    *out_n = 0;
+    at = 0;
+    data_n = 0;
+    found = 0;
+    if (gap > 0 && old_n > 65535UL - (unsigned long)gap) {
+        return ZIPIO_METHOD;
+    }
+    if (gap < 0 && (unsigned long)(-gap) > old_n) {
+        return ZIPIO_METHOD;
+    }
+    neu_n = (unsigned long)((long)old_n + gap);
+    if (old_n > 0) {
+        found = pad_find(old, old_n, &at, &data_n);
+        if (found < 0) {
+            return ZIPIO_METHOD;
+        }
+    }
+    if (gap == 0) {
+        if (old_n == 0) {
+            return ZIPIO_OK;
+        }
+        buf = (unsigned char *)malloc((size_t)old_n);
+        if (buf == NULL) {
+            return ZIPIO_NOMEM;
+        }
+        memcpy(buf, old, (size_t)old_n);
+        *out = buf;
+        *out_n = old_n;
+        return ZIPIO_OK;
+    }
+    if (gap > 0 && found == 1) {
+        buf = (unsigned char *)malloc((size_t)neu_n);
+        if (buf == NULL) {
+            return ZIPIO_NOMEM;
+        }
+        memcpy(buf, old, (size_t)old_n);
+        tail = old_n - (at + 4UL + data_n);
+        memmove(buf + at + 4UL + data_n + (unsigned long)gap,
+                buf + at + 4UL + data_n, (size_t)tail);
+        memset(buf + at + 4UL + data_n, 0, (size_t)gap);
+        wu16(buf + at + 2, data_n + (unsigned long)gap);
+        *out = buf;
+        *out_n = neu_n;
+        return ZIPIO_OK;
+    }
+    if (gap > 0) {
+        if (gap < 4) {
+            return ZIPIO_METHOD;
+        }
+        buf = (unsigned char *)malloc((size_t)neu_n);
+        if (buf == NULL) {
+            return ZIPIO_NOMEM;
+        }
+        if (old_n > 0) {
+            memcpy(buf, old, (size_t)old_n);
+        }
+        wu16(buf + old_n, (unsigned long)REN_PAD);
+        wu16(buf + old_n + 2, (unsigned long)gap - 4UL);
+        if (gap > 4) {
+            memset(buf + old_n + 4, 0, (size_t)gap - 4);
+        }
+        *out = buf;
+        *out_n = neu_n;
+        return ZIPIO_OK;
+    }
+    need = -gap;
+    if (found != 1) {
+        return ZIPIO_METHOD;
+    }
+    if (data_n >= (unsigned long)need) {
+        head = at + 4UL + data_n - (unsigned long)need;
+        if (neu_n == 0) {
+            return ZIPIO_OK;
+        }
+        buf = (unsigned char *)malloc((size_t)neu_n);
+        if (buf == NULL) {
+            return ZIPIO_NOMEM;
+        }
+        memcpy(buf, old, (size_t)head);
+        wu16(buf + at + 2, data_n - (unsigned long)need);
+        tail = old_n - (at + 4UL + data_n);
+        if (tail > 0) {
+            memcpy(buf + head, old + at + 4UL + data_n, (size_t)tail);
+        }
+        *out = buf;
+        *out_n = neu_n;
+        return ZIPIO_OK;
+    }
+    if (4UL + data_n != (unsigned long)need) {
+        return ZIPIO_METHOD;
+    }
+    if (neu_n == 0) {
+        return ZIPIO_OK;
+    }
+    buf = (unsigned char *)malloc((size_t)neu_n);
+    if (buf == NULL) {
+        return ZIPIO_NOMEM;
+    }
+    if (at > 0) {
+        memcpy(buf, old, (size_t)at);
+    }
+    tail = old_n - (at + 4UL + data_n);
+    if (tail > 0) {
+        memcpy(buf + at, old + at + 4UL + data_n, (size_t)tail);
+    }
+    *out = buf;
+    *out_n = neu_n;
+    return ZIPIO_OK;
+}
+
+static int
+fit_one(FILE *fp, struct RenEnt *e, unsigned long cd_off)
+{
+    unsigned char hdr[30];
+    unsigned char *local_extra;
+    unsigned long local, name_n, extra_n, end, flags, method;
+    long gap;
+    int st;
+
+    local_extra = NULL;
+    local = ru32(e->fixed + 42);
+    flags = ru16(e->fixed + 8);
+    method = ru16(e->fixed + 10);
+    if (ru16(e->fixed + 34) != 0) {
+        return ZIPIO_METHOD;
+    }
+    if (local == 0xFFFFFFFFUL) {
+        return ZIPIO_METHOD;
+    }
+    if (too_big(local)) {
+        return ZIPIO_SEEK;
+    }
+    if ((flags & 0x40UL) != 0 || method == 99UL) {
+        return ZIPIO_AES;
+    }
+    st = extra_blocked(e->extra, e->extra_n);
+    if (st != ZIPIO_OK) {
+        return st;
+    }
+    if (local > SEEK_MAX - 30UL) {
+        return ZIPIO_SEEK;
+    }
+    if (fseek(fp, (long)local, SEEK_SET) != 0
+        || fread(hdr, 1, 30, fp) != 30) {
+        return ZIPIO_IO;
+    }
+    if (ru32(hdr) != LOC_SIG) {
+        return ZIPIO_METHOD;
+    }
+    if ((ru16(hdr + 6) & 0x40UL) != 0 || ru16(hdr + 8) == 99UL) {
+        return ZIPIO_AES;
+    }
+    name_n = ru16(hdr + 26);
+    extra_n = ru16(hdr + 28);
+    end = local + 30UL;
+    if (name_n > SEEK_MAX - end) {
+        return ZIPIO_SEEK;
+    }
+    end += name_n;
+    if (extra_n > SEEK_MAX - end) {
+        return ZIPIO_SEEK;
+    }
+    end += extra_n;
+    if (end > cd_off) {
+        return ZIPIO_METHOD;
+    }
+    if (extra_n > 0) {
+        local_extra = (unsigned char *)malloc((size_t)extra_n);
+        if (local_extra == NULL) {
+            return ZIPIO_NOMEM;
+        }
+        if (fseek(fp, (long)(local + 30UL + name_n), SEEK_SET) != 0
+            || fread(local_extra, 1, (size_t)extra_n, fp) != (size_t)extra_n) {
+            free(local_extra);
+            return ZIPIO_IO;
+        }
+    }
+    st = extra_blocked(local_extra, extra_n);
+    if (st != ZIPIO_OK) {
+        free(local_extra);
+        return st;
+    }
+    if (e->neu_n > name_n) {
+        gap = -(long)(e->neu_n - name_n);
+    } else {
+        gap = (long)(name_n - e->neu_n);
+    }
+    st = extra_fit(local_extra, extra_n, gap, &e->new_extra, &e->new_extra_n);
+    free(local_extra);
+    if (st != ZIPIO_OK) {
+        return st;
+    }
+    e->local_off = local;
+    e->local_name_n = name_n;
+    e->local_extra_n = extra_n;
+    return ZIPIO_OK;
+}
+
+static int
+local_overlap(const struct RenEnt *ents, int n)
+{
+    int i, j;
+
+    for (i = 0; i < n; i++) {
+        if (!ents[i].hit) {
+            continue;
+        }
+        for (j = i + 1; j < n; j++) {
+            if (ents[j].hit && ents[j].local_off == ents[i].local_off) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static int
+local_write(FILE *fp, const struct RenEnt *e)
+{
+    unsigned char *block;
+    unsigned long total, old_total;
+
+    old_total = e->local_name_n + e->local_extra_n;
+    total = e->neu_n + e->new_extra_n;
+    if (total != old_total) {
+        return ZIPIO_IO;
+    }
+    if (e->local_off > SEEK_MAX - 26UL) {
+        return ZIPIO_SEEK;
+    }
+    block = (unsigned char *)malloc((size_t)(4UL + total));
+    if (block == NULL) {
+        return ZIPIO_NOMEM;
+    }
+    wu16(block, e->neu_n);
+    wu16(block + 2, e->new_extra_n);
+    if (e->neu_n > 0) {
+        memcpy(block + 4, e->neu, (size_t)e->neu_n);
+    }
+    if (e->new_extra_n > 0) {
+        memcpy(block + 4 + e->neu_n, e->new_extra, (size_t)e->new_extra_n);
+    }
+    if (fseek(fp, (long)(e->local_off + 26UL), SEEK_SET) != 0
+        || fwrite(block, 1, (size_t)(4UL + total), fp) != (size_t)(4UL + total)) {
+        free(block);
+        return ZIPIO_IO;
+    }
+    free(block);
+    return ZIPIO_OK;
+}
+
+static int
+cd_write(FILE *fp, struct RenEnt *ents, int n, struct Eocd *z)
+{
+    unsigned char *blob, *p;
+    const unsigned char *name;
+    unsigned long total, piece, name_n, end, tail_n;
+    int i;
+
+    total = 0;
+    for (i = 0; i < n; i++) {
+        name_n = ents[i].hit ? ents[i].neu_n : ents[i].name_n;
+        piece = 46UL + name_n + ents[i].extra_n + ents[i].comment_n;
+        if (piece > ULONG_MAX - total) {
+            return ZIPIO_IO;
+        }
+        total += piece;
+    }
+    if (total > 0xFFFFFFFFUL) {
+        return ZIPIO_IO;
+    }
+    blob = (unsigned char *)malloc(total > 0 ? (size_t)total : 1);
+    if (blob == NULL) {
+        return ZIPIO_NOMEM;
+    }
+    p = blob;
+    for (i = 0; i < n; i++) {
+        name_n = ents[i].hit ? ents[i].neu_n : ents[i].name_n;
+        name = ents[i].hit ? ents[i].neu : ents[i].name;
+        memcpy(p, ents[i].fixed, 46);
+        wu16(p + 28, name_n);
+        p += 46;
+        if (name_n > 0 && name != NULL) {
+            memcpy(p, name, (size_t)name_n);
+            p += name_n;
+        }
+        if (ents[i].extra_n > 0 && ents[i].extra != NULL) {
+            memcpy(p, ents[i].extra, (size_t)ents[i].extra_n);
+            p += ents[i].extra_n;
+        }
+        if (ents[i].comment_n > 0 && ents[i].comment != NULL) {
+            memcpy(p, ents[i].comment, (size_t)ents[i].comment_n);
+            p += ents[i].comment_n;
+        }
+    }
+    if (z->cd_off > (unsigned long)SEEK_MAX
+        || total > (unsigned long)SEEK_MAX - z->cd_off) {
+        free(blob);
+        return ZIPIO_IO;
+    }
+    end = z->cd_off + total;
+    tail_n = 22UL + z->comment_n;
+    if (z->z64 != NULL) {
+        if (z->z64_n < 56UL) {
+            free(blob);
+            return ZIPIO_IO;
+        }
+        tail_n += z->z64_n + 20UL;
+    }
+    if (tail_n > (unsigned long)SEEK_MAX - end) {
+        free(blob);
+        return ZIPIO_IO;
+    }
+    wu32(z->raw + 12, total);
+    if (z->z64 != NULL) {
+        wu32(z->z64 + 40, total);
+        wu32(z->z64 + 44, 0);
+        wu32(z->loc + 8, end);
+        wu32(z->loc + 12, 0);
+    }
+    if (fseek(fp, (long)z->cd_off, SEEK_SET) != 0
+        || fwrite(blob, 1, (size_t)total, fp) != (size_t)total) {
+        free(blob);
+        return ZIPIO_IO;
+    }
+    free(blob);
+    if (z->z64 != NULL
+        && (fwrite(z->z64, 1, (size_t)z->z64_n, fp) != (size_t)z->z64_n
+            || fwrite(z->loc, 1, 20, fp) != 20)) {
+        return ZIPIO_IO;
+    }
+    if (fwrite(z->raw, 1, 22, fp) != 22) {
+        return ZIPIO_IO;
+    }
+    if (z->comment_n > 0
+        && fwrite(z->comment, 1, (size_t)z->comment_n, fp) != (size_t)z->comment_n) {
+        return ZIPIO_IO;
+    }
+    if (fflush(fp) != 0) {
+        return ZIPIO_IO;
+    }
+    end += tail_n;
+    if (end < z->file_size && ftruncate(fileno(fp), (off_t)end) != 0) {
+        return ZIPIO_IO;
+    }
+    return ZIPIO_OK;
+}
+
+int
+zipio_rename_prefix(const char *host, const char *old_prefix,
+                    const char *new_prefix, int *changed)
+{
+    struct RenEnt *ents;
+    struct Eocd eocd;
+    FILE *fp;
+    char oldc[1024], newc[1024];
+    unsigned long started;
+    int st, hits, i, nent;
+    const char *logged_host;
+
+    started = plat_msec();
+    ents = NULL;
+    fp = NULL;
+    hits = 0;
+    nent = 0;
+    st = ZIPIO_OK;
+    memset(&eocd, 0, sizeof(eocd));
+    logged_host = host != NULL ? host : "(null)";
+    if (changed != NULL) {
+        *changed = 0;
+    }
+    if (host == NULL || old_prefix == NULL || new_prefix == NULL) {
+        st = ZIPIO_IO;
+    } else if (!clean_name(oldc, (int)sizeof(oldc), old_prefix)
+               || !clean_name(newc, (int)sizeof(newc), new_prefix)) {
+        st = ZIPIO_BADNAME;
+    } else {
+        fp = fopen(host, "r+b");
+        if (fp == NULL) {
+            st = ZIPIO_IO;
+        }
+    }
+    if (st == ZIPIO_OK) {
+        st = eocd_load(fp, &eocd);
+    }
+    if (st == ZIPIO_OK) {
+        st = cd_read(fp, &eocd, &ents);
+        if (st == ZIPIO_OK) {
+            nent = (int)eocd.entries;
+        }
+    }
+    if (st == ZIPIO_OK) {
+        st = plan_hits(ents, nent, oldc, newc, &hits);
+    }
+    if (st == ZIPIO_OK && names_identical(ents, nent)) {
+        if (changed != NULL) {
+            *changed = hits;
+        }
+        plat_log_step(started, "zip rename %s: %s -> %s: %d entries, zip status %d",
+                      logged_host, old_prefix, new_prefix, hits, ZIPIO_OK);
+        if (fp != NULL) {
+            fclose(fp);
+        }
+        ren_free(ents, nent, &eocd);
+        return ZIPIO_OK;
+    }
+    if (st == ZIPIO_OK) {
+        st = names_clash(ents, nent);
+    }
+    if (st == ZIPIO_OK) {
+        for (i = 0; i < nent; i++) {
+            if (!ents[i].hit) {
+                continue;
+            }
+            st = fit_one(fp, &ents[i], eocd.cd_off);
+            if (st != ZIPIO_OK) {
+                break;
+            }
+        }
+    }
+    if (st == ZIPIO_OK && local_overlap(ents, nent)) {
+        st = ZIPIO_METHOD;
+    }
+    if (st == ZIPIO_OK) {
+        for (i = 0; i < nent; i++) {
+            if (!ents[i].hit) {
+                continue;
+            }
+            st = local_write(fp, &ents[i]);
+            if (st != ZIPIO_OK) {
+                break;
+            }
+        }
+    }
+    if (st == ZIPIO_OK) {
+        st = cd_write(fp, ents, nent, &eocd);
+    }
+    if (st == ZIPIO_OK && changed != NULL) {
+        *changed = hits;
+    }
+    plat_log_step(started, "zip rename %s: %s -> %s: %d entries, zip status %d",
+                  logged_host, old_prefix != NULL ? old_prefix : "(null)",
+                  new_prefix != NULL ? new_prefix : "(null)", hits, st);
+    if (fp != NULL) {
+        fclose(fp);
+    }
+    ren_free(ents, nent, &eocd);
     return st;
 }
 

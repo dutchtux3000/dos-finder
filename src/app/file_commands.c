@@ -423,7 +423,7 @@ void
 app_rename_sel(void)
 {
     FolderView *m;
-    char *srcs[64];
+    char *srcs[APP_SEL_MAX];
     char src[FS_PATH_N], dest[FS_PATH_N], dir[FS_PATH_N];
     char base[FS_PATH_N], newname[UI_FIELD_N], desk[FS_PATH_N];
     int n, e, on_desk;
@@ -433,7 +433,10 @@ app_rename_sel(void)
         return;
     }
     if (rename_volume_selection()) return;
-    n = app_selection_collect(srcs, 64);
+    n = app_selection_take(srcs, APP_SEL_MAX);
+    if (n < 0) {
+        return;
+    }
     if (n <= 0) {
         ui_alert("Select an item to rename.");
         return;
@@ -600,7 +603,10 @@ collect_delete(char **srcs, int max)
         plat_beep();
         return -1;
     }
-    n = app_selection_collect(srcs, max);
+    n = app_selection_take(srcs, max);
+    if (n < 0) {
+        return -1;
+    }
     if (n <= 0) {
         if (app_selection_front_folder() == NULL && app_selection_has_volumes()) {
             ui_error("Cannot delete a disk.");
@@ -615,10 +621,10 @@ collect_delete(char **srcs, int max)
 void
 app_delete_now(void)
 {
-    char *srcs[64];
+    char *srcs[APP_SEL_MAX];
     int n;
 
-    n = collect_delete(srcs, 64);
+    n = collect_delete(srcs, APP_SEL_MAX);
     if (n < 0) {
         return;
     }
@@ -628,10 +634,10 @@ app_delete_now(void)
 void
 app_delete_sel(void)
 {
-    char *srcs[64];
+    char *srcs[APP_SEL_MAX];
     int n, i, on_disk;
 
-    n = collect_delete(srcs, 64);
+    n = collect_delete(srcs, APP_SEL_MAX);
     if (n < 0) {
         return;
     }
@@ -709,7 +715,7 @@ volume_root_path(const char *path)
 void
 app_trash_sel(void)
 {
-    char *srcs[64];
+    char *srcs[APP_SEL_MAX];
     const Volume *v;
     int n, e, i, zip_n, disk_n, bad;
     FsHooks h;
@@ -718,7 +724,10 @@ app_trash_sel(void)
         plat_beep();
         return;
     }
-    n = app_selection_collect(srcs, 64);
+    n = app_selection_take(srcs, APP_SEL_MAX);
+    if (n < 0) {
+        return;
+    }
     if (n <= 0) {
         if (app_selection_front_folder() == NULL && app_selection_has_volumes()) {
             ui_error("Cannot throw away a disk.");
@@ -779,7 +788,7 @@ app_trash_sel(void)
 void
 app_put_away(void)
 {
-    char *srcs[64];
+    char *srcs[APP_SEL_MAX];
     FolderView *m;
     int n, e;
     FsHooks h;
@@ -793,7 +802,10 @@ app_put_away(void)
         plat_beep();
         return;
     }
-    n = app_selection_collect(srcs, 64);
+    n = app_selection_take(srcs, APP_SEL_MAX);
+    if (n < 0) {
+        return;
+    }
     if (n <= 0) {
         plat_beep();
         return;
@@ -842,14 +854,17 @@ void
 app_copy_to(int move)
 {
     char dest[FS_PATH_N];
-    char *srcs[64];
+    char *srcs[APP_SEL_MAX];
     int n, e;
     FsHooks h;
     if (app_selection_has_track()) {
         plat_beep();
         return;
     }
-    n = app_selection_collect(srcs, 64);
+    n = app_selection_take(srcs, APP_SEL_MAX);
+    if (n < 0) {
+        return;
+    }
     if (n <= 0) {
         if (app_selection_front_folder() == NULL && app_selection_has_volumes()) {
             ui_error(move ? "Cannot move a disk." : "Cannot copy a disk.");

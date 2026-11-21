@@ -42,6 +42,7 @@ __wrap_plat_eject(int letter)
 }
 static char prompt_name[FS_NAME_N];
 static char last_message[UI_MSG_N];
+static unsigned long progress_n_total;
 
 UiState *ui_get(void) { return &state; }
 void ui_mark_dirty(void) { }
@@ -161,7 +162,10 @@ void fileui_progress_discover(const char *title, const char *path, unsigned long
 void fileui_progress_begin(const char *title, unsigned long total) { (void)title; (void)total; }
 void fileui_progress_update(const char *src, const char *dest, unsigned long done,
                         unsigned long total, unsigned long n_done, unsigned long n_total)
-{ (void)src; (void)dest; (void)done; (void)total; (void)n_done; (void)n_total; }
+{
+    (void)src; (void)dest; (void)done; (void)total; (void)n_done;
+    progress_n_total = n_total;
+}
 void ui_progress_end(void) { }
 int ui_progress_cancelled(void) { return cancel_io; }
 void ui_cursor_begin_io(unsigned long n) { (void)n; }
@@ -903,6 +907,102 @@ test_trash(FolderView *src)
     state.active_win = 0;
 }
 
+static void
+select_all_files(FolderView *v)
+{
+    int i;
+
+    for (i = 0; i < v->n; i++) {
+        v->ents[i].selected = 1;
+    }
+    v->primary = v->n > 0 ? 0 : -1;
+    v->anchor = v->primary;
+}
+
+static void
+test_copy_many(void)
+{
+    FolderView *many;
+    char **paths;
+    char name[16], logical[FS_PATH_N], zip[FS_PATH_N];
+    int i, n, before_errors, before_alerts;
+
+    assert(fs_mkdir("C:/SRC", "MANY") == 0);
+    assert(fs_mkdir("C:/DEST", "BULK") == 0);
+    for (i = 0; i < 106; i++) {
+        snprintf(name, sizeof(name), "F%03d.TXT", i);
+        assert(fs_join(logical, (int)sizeof(logical), "C:/SRC/MANY", name) == 0);
+        write_file(logical);
+    }
+    many = open_folder(6, "C:/SRC/MANY", 800);
+    assert(many != NULL && many->n == 106);
+    app_deselect_desktop();
+    state.active_win = 6;
+    state.tracking = UI_TRACK_NONE;
+    state.drag_from = -2;
+    state.kb_shift = 0;
+    select_all_files(many);
+    paths = (char **)malloc((size_t)APP_SEL_MAX * sizeof(*paths));
+    assert(paths != NULL);
+    assert(app_selection_collect(paths, 4) == 4);
+    n = app_selection_collect(paths, APP_SEL_MAX);
+    assert(n == 106);
+    free(paths);
+
+    before_errors = errors;
+    before_alerts = alerts;
+    progress_n_total = 0;
+    app_file_copy();
+    assert(app_file_can_paste());
+    state.active_win = 1;
+    app_file_paste();
+    assert(errors == before_errors && alerts == before_alerts);
+    assert(progress_n_total == 106);
+    for (i = 0; i < 106; i++) {
+        snprintf(name, sizeof(name), "F%03d.TXT", i);
+        assert(fs_join(logical, (int)sizeof(logical), "C:/DEST", name) == 0);
+        assert(fs_exists(logical));
+        assert(fs_join(logical, (int)sizeof(logical), "C:/SRC/MANY", name) == 0);
+        assert(fs_exists(logical));
+    }
+
+    state.active_win = 6;
+    app_refresh_folders();
+    assert(many->n == 106);
+    select_all_files(many);
+    progress_n_total = 0;
+    pick_calls = 0;
+    pick_cancel = 0;
+    pick_allow = 1;
+    strcpy(pick_path, "C:/DEST/BULK");
+    pick_next[0] = '\0';
+    app_copy_to(0);
+    pick_allow = 0;
+    assert(errors == before_errors && alerts == before_alerts);
+    assert(progress_n_total == 106);
+    for (i = 0; i < 106; i++) {
+        snprintf(name, sizeof(name), "F%03d.TXT", i);
+        assert(fs_join(logical, (int)sizeof(logical), "C:/DEST/BULK", name) == 0);
+        assert(fs_exists(logical));
+    }
+
+    state.active_win = 6;
+    app_refresh_folders();
+    assert(many->n == 106);
+    select_all_files(many);
+    paths = (char **)malloc((size_t)APP_SEL_MAX * sizeof(*paths));
+    assert(paths != NULL);
+    n = app_selection_collect(paths, APP_SEL_MAX);
+    assert(n == 106);
+    assert(fs_zip_compress_dest(paths[0], zip, (int)sizeof(zip)) == 0);
+    free(paths);
+    app_compress_sel();
+    assert(errors == before_errors && alerts == before_alerts);
+    assert(fs_exists(zip));
+    close_folder(&state.windows[6]);
+    state.active_win = 0;
+}
+
 int
 main(void)
 {
@@ -927,6 +1027,7 @@ main(void)
     test_sound_hold();
     test_volume_rename();
     test_trash(src);
+    test_copy_many();
     assert(errors == 0 && alerts == 1 && refreshes >= 6);
     close_folder(&state.windows[0]); close_folder(&state.windows[1]);
     remove[0] = "C:/SRC"; remove[1] = "C:/DEST";
@@ -941,6 +1042,6 @@ main(void)
     snprintf(host, sizeof(host), "%s/C.VOL", root); assert(unlink(host) == 0);
     assert(rmdir(root) == 0);
     plat_shutdown();
-    puts("Application modules: selection routing, clipboard/menu state, duplicate paste, cancelled cut retry, rename, delete, tray eject, drag copy/move, archives, sound pause, Trash, and operation policies passed");
+    puts("Application modules: selection routing, clipboard/menu state, duplicate paste, cancelled cut retry, rename, delete, tray eject, drag copy/move, archives, sound pause, Trash, large selections, and operation policies passed");
     return 0;
 }
