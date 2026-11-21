@@ -5,7 +5,10 @@ basic system information. The year is printed under the version line.
 Opening About again raises the existing window.
 The processor line names the CPU when it can be identified. A processor
 without the CPUID instruction keeps the 80286, 80386, 80486, or Pentium
-or higher label.
+or higher label. On DOS, Finder adds the speed in megahertz when that
+name does not already include it. A 386 or 486 is timed with a short
+instruction loop. A Pentium or later uses the time-stamp counter.
+An 80286 keeps the name alone.
 
 ## Reading the memory figures
 **Physical RAM** is the installed memory reported by the system.

@@ -147,6 +147,72 @@ test_cpu_name(void)
 }
 
 static void
+test_cpu_speed(void)
+{
+    char buf[64];
+    const unsigned long long per = 1193180ull;
+    const unsigned long long ticks = per / 10ull;
+
+    expect(plat_cpu_name_has_speed(NULL) == 0, "null name has no speed");
+    expect(plat_cpu_name_has_speed("") == 0, "empty name has no speed");
+    expect(plat_cpu_name_has_speed("3.20GHz") == 1, "tight gigahertz");
+    expect(plat_cpu_name_has_speed("3.20ghz") == 1, "lower gigahertz");
+    expect(plat_cpu_name_has_speed("450 MHz") == 1, "spaced megahertz");
+    expect(plat_cpu_name_has_speed("66MHz") == 1, "tight megahertz");
+    expect(plat_cpu_name_has_speed("1.0 GHz") == 1, "spaced gigahertz");
+    expect(plat_cpu_name_has_speed(
+               "Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz") == 1,
+           "brand string keeps its speed");
+    expect(plat_cpu_name_has_speed("Pentium II (Dixon)") == 0, "dixon speed");
+    expect(plat_cpu_name_has_speed("Intel Pentium II") == 0, "brand speed");
+    expect(plat_cpu_name_has_speed("80486") == 0, "486 speed");
+    expect(plat_cpu_name_has_speed("DX-50") == 0, "dx-50 is not a unit");
+    expect(plat_cpu_name_has_speed("Core i7-8700") == 0, "model digits");
+
+    expect(plat_cpu_mhz(0, ticks, per) == 0, "zero cycles");
+    expect(plat_cpu_mhz(30000000ull, 0, per) == 0, "zero ticks");
+    expect(plat_cpu_mhz(30000000ull, ticks, 0) == 0, "zero rate");
+    expect(plat_cpu_mhz(30000000ull, per / 25ull, per) == 0, "under 50 ms");
+    expect(plat_cpu_mhz(30000000ull, ticks, per) == 300, "300 MHz");
+    expect(plat_cpu_mhz(30050000ull, ticks, per) == 301, "rounds up");
+    expect(plat_cpu_mhz(30049999ull, ticks, per) == 300, "rounds down");
+    expect(plat_cpu_mhz(15000000ull, per / 20ull, per) == 300, "50 ms sample");
+    expect(plat_cpu_mhz(100000ull, ticks, per) == 1, "1 MHz");
+    expect(plat_cpu_mhz(999900000ull, ticks, per) == 9999, "9999 MHz");
+    expect(plat_cpu_mhz(1000000000ull, ticks, per) == 0, "10000 MHz rejected");
+    expect(plat_cpu_loop_cycles(2) == 0, "286 has no loop");
+    expect(plat_cpu_loop_cycles(3) == 12, "386 loop cycles");
+    expect(plat_cpu_loop_cycles(4) == 5, "486 loop cycles");
+    expect(plat_cpu_loop_cycles(5) == 0, "pentium uses the counter");
+    /* 33 MHz 386: 275000 iterations of 12 cycles in 100 ms. */
+    expect(plat_cpu_mhz(275000ull * 12ull, ticks, per) == 33, "33 MHz 386");
+    /* 66 MHz 486: 1320000 iterations of 5 cycles in 100 ms. */
+    expect(plat_cpu_mhz(1320000ull * 5ull, ticks, per) == 66, "66 MHz 486");
+
+    strcpy(buf, "Pentium II (Dixon)");
+    plat_cpu_append_mhz(buf, (int)sizeof(buf), 300);
+    expect(strcmp(buf, "Pentium II (Dixon) @ 300 MHz") == 0, "append dixon");
+    strcpy(buf, "Intel Pentium II");
+    plat_cpu_append_mhz(buf, (int)sizeof(buf), 450);
+    expect(strcmp(buf, "Intel Pentium II @ 450 MHz") == 0, "append brand");
+    strcpy(buf, "Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz");
+    plat_cpu_append_mhz(buf, (int)sizeof(buf), 3200);
+    expect(strcmp(buf, "Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz") == 0,
+           "brand speed stays");
+    strcpy(buf, "Pentium II (Dixon)");
+    plat_cpu_append_mhz(buf, 19, 300);
+    expect(strcmp(buf, "Pentium II (Dixon)") == 0, "short buffer stays");
+    plat_cpu_append_mhz(buf, (int)sizeof(buf), 0);
+    expect(strcmp(buf, "Pentium II (Dixon)") == 0, "zero mhz stays");
+    plat_cpu_append_mhz(buf, (int)sizeof(buf), -1);
+    expect(strcmp(buf, "Pentium II (Dixon)") == 0, "negative mhz stays");
+    buf[0] = '\0';
+    plat_cpu_append_mhz(buf, (int)sizeof(buf), 300);
+    expect(buf[0] == '\0', "empty name stays empty");
+    plat_cpu_append_mhz(NULL, 16, 300);
+}
+
+static void
 test_bios_ram(void)
 {
     /* 16MB: 15360 KB between 1MB and 16MB, nothing above. */
@@ -431,6 +497,7 @@ main(void)
     test_dos_paths();
     test_cpu_label();
     test_cpu_name();
+    test_cpu_speed();
     test_bios_ram();
     test_mem();
     if (g_fail) {

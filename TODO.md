@@ -3058,7 +3058,8 @@ Open items are listed first. Done items are under the Done heading, in the same 
       The About line uses `brand_str` when it is not empty,
       otherwise `cpu_codename`. Cut it to the column the way
       the Linux model name is cut now. Do not add rows for
-      cores, cache, flags, or clock. A processor without the
+      cores, cache, or flags, and do not add a separate clock
+      row. A processor without the
       CPUID instruction (80286, 80386, and an 80486 that
       lacks it) keeps `plat_cpu_label`. Do not execute CPUID
       unless the ID bit says the instruction exists. If
@@ -3086,6 +3087,27 @@ Open items are listed first. Done items are under the Done heading, in the same 
       `Intel Pentium II` when the brand string is present.
       Help also names the 80286, 80386, 80486, and Pentium or
       higher labels kept when the instruction is absent.
+
+      Completed follow-up: on DOS, when the name has no MHz
+      or GHz, the first About open busy-waits about 100 ms
+      and appends ` @ N MHz` (nearest integer, 1 through
+      9999) on that same line. A Pentium or later, including
+      the DPMI label Pentium or higher, uses the time-stamp
+      counter, so `Pentium II (Dixon)` can read
+      `Pentium II (Dixon) @ 300 MHz` and `Pentium or higher`
+      can read `Pentium or higher @ 90 MHz`. A 386 or 486
+      has no time-stamp counter. Those two are timed with a
+      NOP / DEC / taken-Jcc loop: 12 cycles on a 386 and 5
+      on a 486, against `uclock`. `80386` can read
+      `80386 @ 33 MHz` and `80486` can read
+      `80486 @ 66 MHz`. An 80286 stays unchanged. A brand
+      string that already contains a speed is unchanged.
+      Linux is unchanged. `rdtsc.c` stays out of the vendor
+      build; the time base is `uclock`, not `gettimeofday`.
+      `plat_cpu_identify` and `plat_cpu_identify_file` stay
+      name-only. `make test-plat` covers the speed scan, the
+      megahertz math, the 386 and 486 cycle counts, and the
+      suffix. Help names the DOS speed.
 
 - [x] **Play MOD, S3M, and XM tracker modules.** These
       are tracker music files: ProTracker MOD, Scream

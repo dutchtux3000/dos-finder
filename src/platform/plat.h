@@ -43,14 +43,35 @@ void plat_format_dos_version(unsigned v, char *out, int n);
  * libcpuid brand string when that string is not empty, otherwise the
  * codename. A processor without CPUID keeps plat_cpu_label. Linux
  * falls back to the model name from /proc/cpuinfo. The caller cuts it.
- * CPUID runs only after the ID bit says the instruction exists. */
+ * CPUID runs only after the ID bit says the instruction exists.
+ * On DOS, a name with no MHz or GHz gains " @ N MHz". A 386 or
+ * 486 is timed with an instruction loop. A Pentium or later uses
+ * the time-stamp counter. An 80286 is left as read. Linux is left
+ * as read. */
 int  plat_cpu_name(char *out, int n);
 /* 1 and writes that same libcpuid name from the current processor.
- * 0 when identification fails. Does not use the DPMI or /proc fallback. */
+ * 0 when identification fails. Does not use the DPMI or /proc fallback.
+ * Does not append a measured speed. */
 int  plat_cpu_identify(char *out, int n);
 /* 1 and writes the libcpuid name from a raw dump file. 0 on failure.
- * Brand string when not empty, otherwise the codename. */
+ * Brand string when not empty, otherwise the codename.
+ * Does not append a measured speed. */
 int  plat_cpu_identify_file(const char *path, char *out, int n);
+/* 1 when name contains a number followed by MHz or GHz. */
+int  plat_cpu_name_has_speed(const char *name);
+/* Nearest megahertz from a time-stamp delta and a timer delta.
+ * ticks_per_sec is the timer rate. 0 when the interval is under 50 ms,
+ * a count is zero, or the result is outside 1..9999. */
+int  plat_cpu_mhz(unsigned long long cycles, unsigned long long ticks,
+                  unsigned long long ticks_per_sec);
+/* Appends " @ N MHz" when name has no speed, mhz is positive, and the
+ * suffix fits. An empty name, a name that already has a speed, and a
+ * short buffer stay as they are. */
+void plat_cpu_append_mhz(char *name, int n, int mhz);
+/* Cycles in one NOP / DEC / taken-Jcc iteration.
+ * 3 (80386) is 12. 4 (80486) is 5. Other families return 0.
+ * Pentium and later are timed with the time-stamp counter. */
+int  plat_cpu_loop_cycles(int family);
 /* 1 and writes the DOS name for a DPMI cpu type.
  * 2, 3, and 4 are 80286, 80386, and 80486. 5 and above is
  * "Pentium or higher". Any other type is the decimal number. */
