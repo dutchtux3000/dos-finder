@@ -3,8 +3,28 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dpmi.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+static void
+shell_input(void)
+{
+    const char *key;
+    __dpmi_regs regs;
+    FILE *fp;
+
+    /* Queue one line because DOSBox-X can flush typeahead between commands. */
+    fp = fopen("C:/SHELL.BAT", "w"); assert(fp);
+    fputs("@echo off\nmd SHELLOK\nexit\n", fp);
+    assert(fclose(fp) == 0);
+    for (key = "shell\r"; *key; key++) {
+        memset(&regs, 0, sizeof(regs));
+        regs.h.ah = 5;
+        regs.h.cl = *key;
+        assert(__dpmi_int(0x16, &regs) == 0 && regs.h.al == 0);
+    }
+}
 
 static void
 copy_self(const char *from, const char *to)
@@ -29,7 +49,10 @@ main(int argc, char **argv)
         0xb4,0x3e,0xcd,0x21,0xb8,0x00,0x4c,0xcd,0x21,
         'C','O','M','.','O','K',0
     };
-    static const char *programs[] = { "PROG.EXE", "PROG.COM", "PROG.BAT", "MISSING.EXE" };
+    static const char *requests[] = {
+        "C:/CHILD/PROG.EXE", "C:/CHILD/PROG.COM", "C:/CHILD/PROG.BAT",
+        "C:/CHILD/MISSING.EXE", "SHELL"
+    };
 
     (void)argc;
     assert(getcwd(cwd, sizeof(cwd)));
@@ -56,31 +79,33 @@ main(int argc, char **argv)
         assert(getenv("FINDER_LAUNCH_RESUME"));
         assert(!strcmp(getenv("FINDER_LAUNCH_MODE"), "800 600 8"));
         fp = fopen("C:/KEY.CNT", "r"); assert(fp);
-        assert(fscanf(fp, "%d", &keys) == 1 && keys == stage); fclose(fp);
+        assert(fscanf(fp, "%d", &keys) == 1 && keys == (stage < 5 ? stage : 4)); fclose(fp);
         assert(access("C:/CHILD/EXE.OK", F_OK) == 0);
         if (stage >= 2) assert(access("C:/CHILD/COM.OK", F_OK) == 0);
         if (stage >= 3) assert(access("C:/CHILD/BAT.OK", F_OK) == 0);
     }
-    if (stage == 4) {
+    if (stage == 5) {
+        assert(access("C:/SHELLOK", F_OK) == 0);
         begins = ends = failed = 0;
         fp = fopen("C:/FINDER.LOG", "r"); assert(fp);
         while (fgets(request, sizeof(request), fp)) {
             if (strstr(request, "run begin path=")) begins++;
             if (strstr(request, "run end path=")) {
                 ends++;
-                if (strstr(request, "error=2")) failed++;
+                if (strstr(request, "result=-1")) failed++;
             }
         }
         fclose(fp);
-        assert(begins == 4 && ends == 4 && failed == 1);
+        assert(begins == 5 && ends == 5 && failed == 1);
         fp = fopen("C:/LAUNCH.OUT", "w"); assert(fp);
-        fputs("EXE, COM, BAT, failed launch, working directory, reload and four key waits passed\nRESULT OK\n", fp);
+        fputs("EXE, COM, BAT, failed launch, interactive shell, working directory, reload and four key waits passed\nRESULT OK\n", fp);
         fclose(fp);
         return 0;
     }
     snprintf(request, sizeof(request), "%s/RUN.REQ", dir);
     fp = fopen(request, "w"); assert(fp);
-    fprintf(fp, "C:/CHILD/%s\n800 600 8\n", programs[stage]); fclose(fp);
+    fprintf(fp, "%s\n800 600 8\n", requests[stage]); fclose(fp);
     fp = fopen("C:/STAGE", "w"); assert(fp); fprintf(fp, "%d", stage + 1); fclose(fp);
+    if (stage == 4) shell_input();
     return 77;
 }

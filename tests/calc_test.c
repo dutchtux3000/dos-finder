@@ -28,6 +28,9 @@ static int test_cd_can_play, test_cd_can_prev, test_cd_can_next;
 static int test_cd_drives, test_cd_tracks;
 static int test_cd_chose_drive, test_cd_chose_track;
 static int test_cd_refreshes;
+static int test_dos, shell_calls;
+int plat_is_dos(void) { return test_dos; }
+void app_run_shell(void) { shell_calls++; }
 int editor_front_is_doc(void) { return test_editor_front; }
 int picture_front_is(void) { return test_picture_front; }
 int sound_front_is(void) { return test_sound_front; }
@@ -221,9 +224,23 @@ check_menus(void)
     assert(m->items[5].command == CMD_MIXER);
     assert(strcmp(m->items[5].label, "Sound mixer") == 0);
     assert(m->items[5].shortcut == 0);
-    assert(m->items[6].command == CMD_SETTINGS);
-    assert(strcmp(m->items[6].label, "Settings") == 0);
-    assert(m->items[7].separator);
+    assert(m->items[6].command == CMD_DOS_SHELL);
+    assert(strcmp(m->items[6].label, "DOS Command Shell") == 0);
+    assert(m->items[6].disabled && m->items[6].shortcut == 0);
+    assert(m->items[7].command == CMD_SETTINGS);
+    assert(strcmp(m->items[7].label, "Settings") == 0);
+    assert(m->items[8].separator);
+    assert(m->items[9].command == CMD_QUIT);
+    assert(strcmp(m->items[9].label, "Quit to DOS") == 0);
+    assert(m->items[9].shortcut == GrKey_Control_Q);
+    test_dos = 1;
+    build_df_menu(m);
+    assert(!m->items[6].disabled);
+    shell_calls = 0;
+    menus_handle_command(CMD_DOS_SHELL);
+    assert(shell_calls == 1);
+    test_dos = 0;
+    build_df_menu(m);
     for (i = 0; i < m->nitems; i++) assert(m->items[i].command != CMD_HELP);
     m = &test_ui.menus[test_ui.nmenus - 1];
     assert(strcmp(m->title, "Help") == 0);

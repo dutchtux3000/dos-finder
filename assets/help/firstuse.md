@@ -76,6 +76,6 @@ Use [Search](search.md) to find a file by name. [Settings](settings.md)
 changes double-click timing, screen options, and other preferences.
 [Desktop](desktop.md) describes the menus and tools in more detail.
 
-When you are finished, choose **DF > Quit**, or press **Ctrl+Q**. Save any
+When you are finished, choose **DF > Quit to DOS**, or press **Ctrl+Q**. Save any
 changed text you want to keep. This guide can appear again if FINDER.INI
 is removed or Finder cannot save its first-use record.

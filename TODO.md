@@ -507,6 +507,13 @@ Open items are listed first. Done items are under the Done heading, in the same 
       prints that instruction and exits. Installer, release, and DOSBox
       staging include both files. Checked with make linux, make dos,
       test-install, test-help, test-run-dos, and release packaging.
+      Follow-up: DF > DOS Command Shell runs COMSPEC from Finder's startup
+      directory. EXIT returns through the same window and video-mode restore.
+      The row is disabled on Linux. Checked with make linux, make dos,
+      test-calc, test-run, test-run-dos, test-session, and test-help.
+      Follow-up: place DOS Command Shell immediately above Settings and
+      label the last row Quit to DOS. Checked with make linux, make dos,
+      test-calc, and test-help.
 
 - [x] **Tab among windows.** Alt+Tab and Ctrl+Tab cycle through
       open windows in stable slot order; Shift reverses the cycle.

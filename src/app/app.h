@@ -3,6 +3,7 @@
 
 int app_run_program(const char *logical);
 int app_run_pending(void);
+void app_run_shell(void);
 
 #include "fs/fs.h"
 #include "app/folder_state.h"

@@ -68,6 +68,7 @@ enum {
     CMD_CD_STOP,
     CMD_CD_PREV,
     CMD_CD_NEXT,
+    CMD_DOS_SHELL,
     /* One drive row is CMD_CD_DRIVE_BASE plus its index, 0..25.
      * One track row is CMD_CD_TRACK_BASE plus its index, 0..98. */
     CMD_CD_DRIVE_BASE,

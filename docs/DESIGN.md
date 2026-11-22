@@ -1781,12 +1781,14 @@ Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 | --- | --- | --- |
 | About DOS Finder | implemented | `CMD_ABOUT`. The window’s License and Attribution button opens the read-only text window. Body is `LICENSE`, compiled in. |
 | separator | | |
+| Search | implemented | `CMD_SEARCH`. Alt+F7. See Search above. |
 | Calculator | implemented | `CMD_CALC` |
 | CD-Player | implemented | `CMD_CD` |
+| Sound mixer | implemented | `CMD_MIXER` |
+| DOS Command Shell | implemented on DOS | `CMD_DOS_SHELL`. The launcher runs `COMSPEC` in the directory Finder started from. `EXIT` reloads Finder using the program-launch window snapshot and video mode. Disabled on Linux. |
 | Settings | implemented | `CMD_SETTINGS` |
-| Search | implemented | `CMD_SEARCH`. Alt+F7. See Search above. |
 | separator | | |
-| Quit | Ctrl+Q | implemented (not on classic Finder; **required on DOS**). Confirm before exit. |
+| Quit to DOS | Ctrl+Q | `CMD_QUIT`. Confirm before exit. |
 
 ### File (desktop / folder frontmost)
 

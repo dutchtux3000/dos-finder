@@ -105,7 +105,15 @@ leaves those windows open.
 
 The DF menu opens [Search](search.md), [Calculator](calc.md), the
 [CD player](cd.md), [Sound mixer](mixer.md), and [Settings](settings.md).
-Choose **DF > Quit** or press **Ctrl+Q** to leave Finder. Unsaved text
+On DOS, choose **DF > DOS Command Shell** to open a command prompt in the
+directory from which you started Finder. Finder asks what to do with
+unsaved text edits before opening the shell. Type **EXIT** to return to
+Finder with your folders, saved documents, and pictures reopened in the
+previous video mode. Utility windows, playback, and the Finder clipboard
+are cleared. The shell uses DOS's **COMSPEC** setting. The menu item is
+disabled in the Linux build.
+
+Choose **DF > Quit to DOS** or press **Ctrl+Q** to leave Finder. Unsaved text
 files require a save or discard decision before they can close.
 
 ## More help

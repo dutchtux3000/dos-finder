@@ -10,6 +10,7 @@
 #include <conio.h>
 #include <process.h>
 #include <dpmi.h>
+#include "launch/request.h"
 #include "platform/plat.h"
 
 static int
@@ -61,10 +62,10 @@ main(int argc, char **argv)
     char exe[PLAT_PATH_N], install[PLAT_PATH_N], dir[PLAT_PATH_N];
     char worker[PLAT_PATH_N], request[PLAT_PATH_N], target[PLAT_PATH_N];
     char cwd[PLAT_PATH_N], parent[PLAT_PATH_N], mode[80], path[PLAT_PATH_N];
-    char *child_argv[2], **ui_argv, *slash;
+    char *child_argv[2], **ui_argv, *program, *slash;
     const char *cleanup[] = { "RUN.REQ", "FINDER.WIN", "FINDER.WNT", "FINDER.WNB" };
     FILE *fp;
-    int i, result, error, logging, resumed;
+    int i, result, error, logging, resumed, shell;
     unsigned long started;
 
     _fixpath(argv[0], exe);
@@ -132,28 +133,48 @@ main(int argc, char **argv)
         target[strcspn(target, "\r\n")] = '\0';
         mode[strcspn(mode, "\r\n")] = '\0';
         resumed = 1;
-        snprintf(parent, sizeof(parent), "%s", target);
-        slash = strrchr(parent, '/');
-        if (slash == NULL) slash = strrchr(parent, '\\');
-        if (slash != NULL) {
-            if (slash == parent + 2) slash[1] = '\0';
-            else *slash = '\0';
-        }
+        shell = strcmp(target, LAUNCH_SHELL_REQUEST) == 0;
         started = plat_msec();
-        plat_log("run begin path=%s directory=%s", target, parent);
         error = 0;
-        if (slash == NULL || chdir(parent) != 0) {
-            result = -1; error = errno ? errno : EINVAL;
+        program = target;
+        if (shell) {
+            program = getenv("COMSPEC");
+            if (program == NULL || program[0] == '\0') {
+                program = target;
+                error = ENOENT;
+            }
+            strcpy(parent, cwd);
         } else {
-            child_argv[0] = target;
+            strcpy(parent, target);
+            slash = strrchr(parent, '/');
+            if (slash == NULL) slash = strrchr(parent, '\\');
+            if (slash != NULL) {
+                if (slash == parent + 2) slash[1] = '\0';
+                else *slash = '\0';
+            }
+        }
+        plat_log("run begin path=%s directory=%s", program, parent);
+        if (!shell && (slash == NULL || chdir(parent) != 0)) {
+            error = slash == NULL ? EINVAL : errno;
+        }
+        result = -1;
+        if (!error) {
+            if (shell) {
+                puts("Type EXIT to return to DOS Finder.");
+                fflush(stdout);
+            }
+            child_argv[0] = program;
             child_argv[1] = NULL;
-            result = spawnv(P_WAIT, target, child_argv);
+            result = spawnv(P_WAIT, program, child_argv);
             if (result < 0) error = errno;
         }
         plat_log_step(started, "run end path=%s result=%d error=%d (%s)",
-                      target, result, error, error ? strerror(error) : "none");
+                      program, result, error, error ? strerror(error) : "none");
         text_mode();
-        wait_key();
+        if (shell && result < 0) {
+            printf("Cannot open the DOS Command Shell (COMSPEC): %s\n", strerror(error));
+        }
+        if (!shell || result < 0) wait_key();
         if (chdir(cwd) != 0) {
             error = errno;
             plat_log("run restore directory path=%s error=%d (%s); trying install directory",

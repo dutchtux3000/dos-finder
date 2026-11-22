@@ -250,14 +250,8 @@ add_help_menu(void)
 }
 
 static void
-menus_build_finder(void)
+build_df_menu(UiMenu *m)
 {
-    UiState *ui;
-    UiMenu *m;
-    ui = ui_get();
-    ui->nmenus = 0;
-
-    m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     m->glyph.draw = ui_draw_df_glyph;
     m->glyph.w = ui_df_glyph_w();
@@ -268,9 +262,22 @@ menus_build_finder(void)
     add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
     add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
     add_item(m, "Sound mixer", 0, 0, 0, CMD_MIXER);
+    add_item(m, "DOS Command Shell", 0, 0, !plat_is_dos(), CMD_DOS_SHELL);
     add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
     add_sep(m);
-    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
+    add_item(m, "Quit to DOS", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
+}
+
+static void
+menus_build_finder(void)
+{
+    UiState *ui;
+    UiMenu *m;
+    ui = ui_get();
+    ui->nmenus = 0;
+
+    m = &ui->menus[ui->nmenus++];
+    build_df_menu(m);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
@@ -337,19 +344,7 @@ menus_build_editor(void)
     ui->nmenus = 0;
 
     m = &ui->menus[ui->nmenus++];
-    memset(m, 0, sizeof(*m));
-    m->glyph.draw = ui_draw_df_glyph;
-    m->glyph.w = ui_df_glyph_w();
-    m->glyph.h = ui_df_glyph_h();
-    add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
-    add_sep(m);
-    add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
-    add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
-    add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
-    add_item(m, "Sound mixer", 0, 0, 0, CMD_MIXER);
-    add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
-    add_sep(m);
-    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
+    build_df_menu(m);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
@@ -391,19 +386,7 @@ menus_build_picture(void)
     ui->nmenus = 0;
 
     m = &ui->menus[ui->nmenus++];
-    memset(m, 0, sizeof(*m));
-    m->glyph.draw = ui_draw_df_glyph;
-    m->glyph.w = ui_df_glyph_w();
-    m->glyph.h = ui_df_glyph_h();
-    add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
-    add_sep(m);
-    add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
-    add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
-    add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
-    add_item(m, "Sound mixer", 0, 0, 0, CMD_MIXER);
-    add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
-    add_sep(m);
-    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
+    build_df_menu(m);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
@@ -450,19 +433,7 @@ menus_build_sound(void)
     ui->nmenus = 0;
 
     m = &ui->menus[ui->nmenus++];
-    memset(m, 0, sizeof(*m));
-    m->glyph.draw = ui_draw_df_glyph;
-    m->glyph.w = ui_df_glyph_w();
-    m->glyph.h = ui_df_glyph_h();
-    add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
-    add_sep(m);
-    add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
-    add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
-    add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
-    add_item(m, "Sound mixer", 0, 0, 0, CMD_MIXER);
-    add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
-    add_sep(m);
-    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
+    build_df_menu(m);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
@@ -766,19 +737,7 @@ menus_build_cd(void)
     ui->nmenus = 0;
 
     m = &ui->menus[ui->nmenus++];
-    memset(m, 0, sizeof(*m));
-    m->glyph.draw = ui_draw_df_glyph;
-    m->glyph.w = ui_df_glyph_w();
-    m->glyph.h = ui_df_glyph_h();
-    add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
-    add_sep(m);
-    add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
-    add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
-    add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
-    add_item(m, "Sound mixer", 0, 0, 0, CMD_MIXER);
-    add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
-    add_sep(m);
-    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
+    build_df_menu(m);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
@@ -821,19 +780,7 @@ menus_build_calc(void)
     ui = ui_get();
     ui->nmenus = 0;
     m = &ui->menus[ui->nmenus++];
-    memset(m, 0, sizeof(*m));
-    m->glyph.draw = ui_draw_df_glyph;
-    m->glyph.w = ui_df_glyph_w();
-    m->glyph.h = ui_df_glyph_h();
-    add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
-    add_sep(m);
-    add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
-    add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
-    add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
-    add_item(m, "Sound mixer", 0, 0, 0, CMD_MIXER);
-    add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
-    add_sep(m);
-    add_item(m, "Quit", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
+    build_df_menu(m);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
@@ -1267,6 +1214,9 @@ menus_handle_command(int cmd)
         break;
     case CMD_HELP:
         help_front();
+        break;
+    case CMD_DOS_SHELL:
+        app_run_shell();
         break;
     case CMD_ABOUT:
         app_about();
