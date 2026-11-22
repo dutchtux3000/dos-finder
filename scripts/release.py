@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""Package the DOS launcher, UI, installer, extender, license, and welcome text.
+"""Build the standalone DOS download and the FreeDOS package.
 
 --check-ref confirms a Git ref is the version tag and prints the release
 names. It does not build or list the archive.
 """
 
 import argparse
+import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import zipfile
 
+FREEDOS_ZIP = "build/FINDER.ZIP"
+LSM_PATH = "FDOS/APPINFO/FINDER.LSM"
+RUNTIME_NAMES = ("FINDER.EXE", "FINDUI.EXE", "CWSDPMI.EXE", "WELCOME.TXT")
 VERSION_RE = re.compile(
     r'^\s*#define\s+FINDER_VERSION\s+"([A-Za-z0-9][A-Za-z0-9._-]*)"\s*$',
     re.MULTILINE)
@@ -39,26 +44,61 @@ def check_ref(root, ref):
     return version, tag, "build/" + release_zip_name(version)
 
 
+def write_freedos(root, output, sources, version):
+    lsm = (root / LSM_PATH).read_text(encoding="ascii")
+    lsm, versions = re.subn(r"^Version:.*$", "Version: " + version, lsm,
+                            flags=re.MULTILINE)
+    if versions != 1:
+        raise ValueError("expected one Version field in " + LSM_PATH)
+
+    # Keep long source filenames inside an archive with a DOS-safe name.
+    # Read tracked checkout files so local builds include local source edits.
+    tracked = subprocess.run(
+        ["git", "-C", root, "ls-files", "-z", "--deduplicate"],
+        check=True, stdout=subprocess.PIPE).stdout.split(b"\0")
+    source_names = {os.fsdecode(name) for name in tracked if name}
+    if "src/app/types.h" not in source_names:
+        raise ValueError("FreeDOS packaging requires a Git checkout of DOS Finder")
+    source_names.add(LSM_PATH)
+
+    source_zip = output.with_name("SOURCE.ZIP")
+    with zipfile.ZipFile(source_zip, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name in sorted(source_names):
+            archive.write(root / name, arcname=name)
+
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("APPINFO/FINDER.LSM", lsm.replace("\n", "\r\n"))
+        for name in RUNTIME_NAMES:
+            archive.write(sources[name], arcname="PROGS/FINDER/" + name)
+        archive.write(sources["WELCOME.TXT"], arcname="DOC/FINDER/README.TXT")
+        archive.write(sources["LICENSE"], arcname="DOC/FINDER/LICENSE")
+        archive.write(source_zip, arcname="SOURCE/FINDER/SOURCE.ZIP")
+
+
 def package(root):
     version = read_version(root)
-    sources = [root / "bin" / name for name in
-               ("FINDER.EXE", "FINDUI.EXE", "INSTALL.EXE", "CWSDPMI.EXE")]
-    sources.append(root / "assets/WELCOME.TXT")
-    sources.append(root / "LICENSE")
-    for source in sources:
+    sources = {name: root / "bin" / name for name in
+               ("FINDER.EXE", "FINDUI.EXE", "INSTALL.EXE", "CWSDPMI.EXE")}
+    sources["WELCOME.TXT"] = root / "assets/WELCOME.TXT"
+    sources["LICENSE"] = root / "LICENSE"
+    for source in sources.values():
         if not source.is_file():
             raise ValueError("missing release file: %s" % source)
 
     output = root / "build" / release_zip_name(version)
+    freedos = root / FREEDOS_ZIP
     output.parent.mkdir(parents=True, exist_ok=True)
-    # Publish only a complete archive, preserving an earlier zip on failure.
+    # Finish both archives before replacing earlier outputs.
     with tempfile.TemporaryDirectory(dir=output.parent, prefix="release-") as staging:
         temp = Path(staging) / output.name
+        temp_freedos = Path(staging) / freedos.name
         with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            for source in sources:
-                archive.write(source, arcname=source.name)
+            for name, source in sources.items():
+                archive.write(source, arcname=name)
+        write_freedos(root, temp_freedos, sources, version)
         temp.replace(output)
-    return output
+        temp_freedos.replace(freedos)
+    return output, freedos
 
 
 def main():
@@ -76,11 +116,13 @@ def main():
             print("version=%s" % version)
             print("tag=%s" % tag)
             print("zip=%s" % zip_rel)
+            print("freedos_zip=%s" % FREEDOS_ZIP)
             return
-        output = package(args.root)
-    except (OSError, ValueError, zipfile.BadZipFile) as error:
+        outputs = package(args.root)
+    except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
         parser.exit(1, "release: %s\n" % error)
-    print(output)
+    for output in outputs:
+        print(output)
 
 
 if __name__ == "__main__":

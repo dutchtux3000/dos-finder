@@ -129,8 +129,10 @@ Omit `D:` if `dosroot/D` is absent. `machine=svga_s3`, `cycles=max`. `[mouse] bu
 | `make run-linux` | `./bin/finder-linux` |
 | `make run-dosbox` | Stage EXE; mount `dosroot/C` as `C:` |
 | `make clean` / `distclean` | Objects/binaries; distclean also drops fetched trees, not `pins.txt` |
-| `make release` | `build/finder-<FINDER_VERSION>.zip` via `scripts/release.py` |
+| `make release` | `build/finder-<FINDER_VERSION>.zip` and `build/FINDER.ZIP` via `scripts/release.py` |
 
-`.github/workflows/release.yml` publishes that zip. It starts only from a manual Actions run (`workflow_dispatch`). A push does not start it, including a push of tag `v` plus `FINDER_VERSION`. The selected ref must be that tag, and the tagged commit must contain the workflow. `scripts/release.py --check-ref` rejects any other ref before `make bootstrap-djgpp`. The job then runs `make bootstrap-djgpp` and `make release` and uploads that one zip on a GitHub Release titled with `FINDER_VERSION`. The workflow does not list the archive members.
+`.github/workflows/release.yml` publishes both archives. It starts only from a manual Actions run (`workflow_dispatch`). A push does not start it, including a push of tag `v` plus `FINDER_VERSION`. The selected ref must be that tag, and the tagged commit must contain the workflow. `scripts/release.py --check-ref` rejects any other ref before `make bootstrap-djgpp`. The job then runs `make bootstrap-djgpp` and `make release` and uploads both ZIPs to a GitHub Release titled with `FINDER_VERSION`.
+
+Build from a Git checkout. The FreeDOS package bundles project source from the tracked checkout files in `SOURCE/FINDER/SOURCE.ZIP`. The nested archive preserves the source filenames while the outer package uses DOS 8.3 names.
 
 Application `CFLAGS`: `-std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Werror=implicit-function-declaration -fno-common -O2 -Ithird_party/mgrx-1.5.1/include -Isrc`.

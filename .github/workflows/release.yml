@@ -1,4 +1,4 @@
-# Publish build/finder-<FINDER_VERSION>.zip.
+# Publish the standalone DOS download and the FreeDOS package.
 # Manual only: a push, including the version tag, does not start this.
 name: Release
 
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   release:
-    name: Publish the DOS zip
+    name: Publish the DOS release archives
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -44,7 +44,7 @@ jobs:
       - name: Bootstrap DJGPP
         run: make bootstrap-djgpp
 
-      - name: Package the release zip
+      - name: Build the release archives
         run: make release
 
       - name: Publish the GitHub Release
@@ -53,6 +53,7 @@ jobs:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
           RELEASE_ZIP: ${{ steps.version.outputs.zip }}
+          FREEDOS_ZIP: ${{ steps.version.outputs.freedos_zip }}
         run: |
           set -eu
           case "$RELEASE_ZIP" in
@@ -63,11 +64,12 @@ jobs:
               ;;
           esac
           test -f "$RELEASE_ZIP"
+          test -f "$FREEDOS_ZIP"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "$RELEASE_ZIP" --clobber
+            gh release upload "$RELEASE_TAG" "$RELEASE_ZIP" "$FREEDOS_ZIP" --clobber
             gh release edit "$RELEASE_TAG" --title "$RELEASE_VERSION"
           else
-            gh release create "$RELEASE_TAG" "$RELEASE_ZIP" \
+            gh release create "$RELEASE_TAG" "$RELEASE_ZIP" "$FREEDOS_ZIP" \
               --title "$RELEASE_VERSION" \
               --verify-tag \
               --notes ""

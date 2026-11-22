@@ -58,3 +58,11 @@ installer does not need to remain open.
 
 To stop before a successful installation, use Cancel where available or
 File > Exit. Closing Help only closes this documentation window.
+
+## FreeDOS package
+If you downloaded FINDER.ZIP for the FreeDOS package manager, run
+FDINST INSTALL FINDER.ZIP or FDNPKG INSTALL FINDER.ZIP at the FreeDOS
+prompt. Start FINDER.EXE from the installed FINDER folder. Run
+FDNPKG LISTFILES FINDER to see where FreeDOS installed the files.
+The quick-start README.TXT is packaged under DOC/FINDER. Press F1
+inside Finder for help on the window in front.

@@ -3325,3 +3325,15 @@ Open items are listed first. Done items are under the Done heading, in the same 
       `make release` and `make test-help` passed. Verified exact root entries,
       source bytes and CRCs, version naming, missing inputs, invalid versions,
       preservation on failure, excluded extras, and clean in an isolated tree.
+
+      Follow-up: `make release` also writes `build/FINDER.ZIP` for FreeDOS,
+      with `APPINFO/FINDER.LSM`, the runtime under `PROGS/FINDER`, the license
+      under `DOC/FINDER`, and tracked source in `SOURCE/FINDER/SOURCE.ZIP`.
+      The manual workflow uploads both archives when it creates or updates a
+      release. `make clean` removes both. Verified the two payloads, DOS names,
+      the release version in the LSM, failure preservation, and both publishing
+      paths with a local GitHub CLI stub. `make test-help` passed.
+
+      The welcome text also ships as `DOC/FINDER/README.TXT` in the FreeDOS
+      package. The welcome text and LSM point to Finder's built-in F1 help.
+      Verified both ZIPs and ran `make test-help`.

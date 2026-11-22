@@ -8,6 +8,11 @@ Double-click this file to read it. Close the
 window with the box at the left of the title, or
 choose File, Close (Ctrl+W).
 
+## Help
+
+Press F1 in DOS Finder for built-in help on the
+window in front.
+
 ## Desktop
 
 The icons on the right are your disks. Open one

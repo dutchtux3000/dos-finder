@@ -24,7 +24,7 @@ Pictures need 256 colors or more. Long file names are used when the DOS volume s
 
 ## Run a copy
 
-`make release` builds the DOS programs and writes `build/finder-<version>.zip`. The version comes from `FINDER_VERSION` in `src/app/types.h`. The archive holds only these files, at its root:
+`make release` builds the DOS programs and writes `build/finder-<version>.zip` for a normal download and `build/FINDER.ZIP` for the FreeDOS package manager. The version comes from `FINDER_VERSION` in `src/app/types.h`. The normal download contains these files at its root:
 
 - `FINDER.EXE`
 - `FINDUI.EXE`
@@ -36,6 +36,10 @@ Pictures need 256 colors or more. Long file names are used when the DOS volume s
 Extract them into one directory on the DOS machine. Run `INSTALL` to copy the program onto a hard disk, or `FINDER` to start it in that directory. Finder creates its own `FINDER.INI` and `DESKTOP` there. Always start `FINDER.EXE`.
 
 On bare DOS the stub loads `CWSDPMI.EXE` from beside `FINDER.EXE`. DOSBox supplies its own DPMI and skips that file.
+
+### FreeDOS package
+
+Download `FINDER.ZIP` and run `FDINST INSTALL FINDER.ZIP` at the FreeDOS prompt, or use `FDNPKG INSTALL FINDER.ZIP`. Start `FINDER.EXE` from the installed `FINDER` folder. FreeDOS can redirect the `PROGS` category to another location. `FDNPKG LISTFILES FINDER` shows the installed paths. Read `DOC/FINDER/README.TXT` for a quick start, and press **F1** in Finder for built-in help. The package also includes `APPINFO/FINDER.LSM`, the license, and the project source in `SOURCE/FINDER/SOURCE.ZIP`. Use a Git checkout to build the release archives.
 
 ### Installer
 
@@ -91,7 +95,7 @@ make run-linux ARGS='--1024x768'
 
 make bootstrap-djgpp    # DJGPP gcc 12.2.0, CWSDPMI, and libmgrx.a
 make dos                # bin/FINDER.EXE, bin/FINDUI.EXE, bin/INSTALL.EXE
-make release            # build/finder-<version>.zip
+make release            # build/finder-<version>.zip and build/FINDER.ZIP
 make run-dosbox         # mount dosroot/C as C:\ and start Finder
 make run-dosbox ARGS='--800x600'
 
@@ -101,7 +105,7 @@ make install-dos        # bin/INSTALL.EXE
 
 `make linux` builds the Linux host and does not replace the DOS executables. `make dos` leaves the Linux binaries as they are. `make run-dosbox` uses `dosbox` on `PATH` when it is there, and otherwise Flatpak DOSBox Staging or DOSBox-X. Set `DOSBOX` to pick the engine. `make clean` removes the release ZIPs. A missing runtime file stops `make release`.
 
-The GitHub Actions workflow `.github/workflows/release.yml` publishes that zip. It runs only when someone starts it from the Actions tab. Pushing a commit or a tag does not start it. Select the tag `v` plus `FINDER_VERSION` on a commit that contains this workflow. Any other ref stops before a release is created. The Ubuntu job installs the host packages above except `dosbox`, runs `make bootstrap-djgpp` and `make release`, and uploads `build/finder-<version>.zip` as the only file on a GitHub Release titled with that version.
+The GitHub Actions workflow `.github/workflows/release.yml` publishes both archives. It runs only when someone starts it from the Actions tab. Pushing a commit or a tag does not start it. Select the tag `v` plus `FINDER_VERSION` on a commit that contains this workflow. Any other ref stops before a release is created. The Ubuntu job installs the host packages above except `dosbox`, runs `make bootstrap-djgpp` and `make release`, and uploads both ZIPs to a GitHub Release titled with that version.
 
 Graphics are [MGRX 1.5.1](https://www.fgrim.com/mgrx/). The build leaves GrGUI, JPEG, PNG, and zlib off. Application sources are GNU C11 (`-std=gnu11`).
 

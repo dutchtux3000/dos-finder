@@ -1097,7 +1097,7 @@ test-plat: bin $(CPUID_LINUX_A)
 	$(ROOT)/bin/plat_info_test
 
 clean:
-	rm -f $(ROOT)/build/finder-*.zip
+	rm -f $(ROOT)/build/finder-*.zip $(ROOT)/build/FINDER.ZIP
 	rm -f $(ROOT)/bin/MEMTEST.EXE $(ROOT)/bin/VOLTEST.EXE $(ROOT)/bin/DRIVTEST.EXE $(ROOT)/bin/CDTEST.EXE
 	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_font_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/editor_damage_test $(ROOT)/bin/picture_test $(ROOT)/bin/audio_test $(ROOT)/bin/fs_test \

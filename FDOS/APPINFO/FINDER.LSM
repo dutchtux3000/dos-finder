@@ -1,0 +1,13 @@
+Begin3
+Title: DOS Finder
+Version: 0.1.0
+Entered-date: 2026-11-22
+Description: Graphical file manager for DOS
+Summary: Browse drives and folders, manage files and ZIP archives, edit text, view images, and play audio. Press F1 in DOS Finder for built-in help.
+Keywords: file manager, desktop, ZIP
+Author: DOS Finder contributors
+Primary-site: https://github.com/dutchtux3000/dos-finder
+Long-file-names: false
+Platforms: DOS, FreeDOS (32-bit DPMI; CWSDPMI included)
+Copying-Policy: MIT License for DOS Finder, with separate third-party licenses. See LICENSE.
+End
