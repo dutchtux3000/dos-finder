@@ -10,6 +10,10 @@
 static int keys, content_keys, captures, commands, quits, moves, releases;
 static int consume_content, consume_capture;
 static int presses, press_x, press_y, dismisses;
+/* Filled 32 px icon with one clear pixel at (5, 4). The neighbor (4, 4)
+ * is then an edge, and (4 + 4) is even so that neighbor is ink. */
+static unsigned char g_shape_px[ICON_SIZE * ICON_SIZE];
+static const UiIcon g_shape_icon = { "shape", g_shape_px, NULL };
 
 static void key(GrEvent *ev)
 {
@@ -411,11 +415,20 @@ test_redraw_debug(void)
     g_ui.desk[1].y = 84;
     g_ui.desk[1].selected = 1;
     strcpy(g_ui.desk[1].label, "B.TXT");
+    memset(g_shape_px, 1, sizeof(g_shape_px));
+    g_shape_px[(4 * ICON_SIZE) + 5] = 0;
+    g_ui.desk[0].icon = &g_shape_icon;
+    g_ui.desk[1].icon = &g_shape_icon;
     handle_mouse_move(10, 20);
     outline = GrPixelC(GrScreenContext(), 10, 20);
     assert(outline != bg);
     assert(GrPixelC(GrScreenContext(), 11, 20) == bg);
     assert(GrPixelC(GrScreenContext(), 90, 84) == outline);
+    /* Past the bitmap. A 33 px rectangle would ink this corner. */
+    assert(GrPixelC(GrScreenContext(), 10 + ICON_SIZE, 20) == bg);
+    /* Interior stays clear. The hole makes (4, 4) an edge. */
+    assert(GrPixelC(GrScreenContext(), 18, 28) == bg);
+    assert(GrPixelC(GrScreenContext(), 14, 24) == outline);
     assert(ui_outline_covers(10, 20, 1, 1));
     assert(ui_outline_covers(90, 84, 1, 1));
     assert(!ui_outline_covers(400, 400, 8, 8));
@@ -456,17 +469,22 @@ test_redraw_debug(void)
         ui_outline_suspend();
         assert(GrPixelC(GrScreenContext(), 10, 20) == bg);
         assert(GrPixelC(GrScreenContext(), 90, 84) == bg);
+        assert(GrPixelC(GrScreenContext(), 14, 24) == bg);
         assert(GrPixelC(GrScreenContext(), px, py) == bg);
         ui_outline_resume();
         assert(GrPixelC(GrScreenContext(), 10, 20) == outline);
         assert(GrPixelC(GrScreenContext(), 90, 84) == outline);
+        assert(GrPixelC(GrScreenContext(), 14, 24) == outline);
         assert(GrPixelC(GrScreenContext(), px, py) == outline);
         handle_mouse_move(30, 40);
         assert(GrPixelC(GrScreenContext(), 10, 20) == bg);
         assert(GrPixelC(GrScreenContext(), 90, 84) == bg);
+        assert(GrPixelC(GrScreenContext(), 14, 24) == bg);
         assert(GrPixelC(GrScreenContext(), px, py) == bg);
         assert(GrPixelC(GrScreenContext(), 30, 40) == outline);
         assert(GrPixelC(GrScreenContext(), 110, 104) == outline);
+        assert(GrPixelC(GrScreenContext(), 34, 44) == outline);
+        assert(GrPixelC(GrScreenContext(), 30 + ICON_SIZE, 40) == bg);
         assert(GrPixelC(GrScreenContext(), px + 20, py + 20) == outline);
         g_ui.desk[1].selected = 0;
         handle_mouse_move(100, 80);
@@ -475,6 +493,11 @@ test_redraw_debug(void)
         assert(GrPixelC(GrScreenContext(), px + 20, py + 20) == bg);
         assert(GrPixelC(GrScreenContext(), 100 - UI_ICON / 2,
                         80 - UI_ICON / 2) == outline);
+        assert(GrPixelC(GrScreenContext(), 100 - UI_ICON / 2 + 4,
+                        80 - UI_ICON / 2 + 4) == outline);
+        assert(GrPixelC(GrScreenContext(),
+                        100 - UI_ICON / 2 + ICON_SIZE,
+                        80 - UI_ICON / 2) == bg);
         assert(ui_label_box(100, 80 - UI_ICON / 2 + UI_ICON + UI_ICON_LABEL_GAP,
                             "A.TXT", &plate) == 1);
         px = plate.x;
@@ -487,6 +510,8 @@ test_redraw_debug(void)
     }
     ui_outline_clear();
     assert(GrPixelC(GrScreenContext(), 100 - UI_ICON / 2, 80 - UI_ICON / 2) == bg);
+    assert(GrPixelC(GrScreenContext(), 100 - UI_ICON / 2 + 4,
+                    80 - UI_ICON / 2 + 4) == bg);
     g_ui.tracking = UI_TRACK_NONE;
     g_ui.drag_moved = 0;
     g_ui.ndesk = 0;

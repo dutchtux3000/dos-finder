@@ -331,20 +331,37 @@ ui_label_box(int cx, int y, const char *s, UiBox *box)
     box->y = y1;
     box->w = x2 - x1 + 1;
     box->h = y2 - y1 + 1;
+    box->mask = NULL;
     return 1;
 }
 
 int
-ui_icon_ghost_boxes(UiBox *out, int max, int x, int y, const char *label)
+ui_icon_ghost_boxes(UiBox *out, int max, int x, int y,
+                    const UiIcon *icon, int small, const char *label)
 {
+    const unsigned char *px;
+
     if (out == NULL || max < 1) {
         return 0;
     }
+    px = NULL;
+    if (icon != NULL) {
+        px = small ? icon->px16 : icon->px;
+    }
     out[0].x = x;
     out[0].y = y;
-    out[0].w = UI_ICON + 1;
-    out[0].h = UI_ICON + 1;
-    if (max < 2 || label == NULL) {
+    out[0].mask = px;
+    if (px != NULL) {
+        out[0].w = small ? ICON_SMALL : ICON_SIZE;
+        out[0].h = out[0].w;
+    } else if (small) {
+        out[0].w = UI_LIST_ICON + 1;
+        out[0].h = UI_LIST_ROW_H;
+    } else {
+        out[0].w = UI_ICON + 1;
+        out[0].h = UI_ICON + 1;
+    }
+    if (small || max < 2 || label == NULL) {
         return 1;
     }
     if (!ui_label_box(x + UI_ICON / 2, y + UI_ICON + UI_ICON_LABEL_GAP,

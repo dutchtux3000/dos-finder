@@ -200,6 +200,9 @@ typedef struct {
 
 typedef struct UiBox {
     int x, y, w, h;
+    /* Icon pixels, or NULL for a rectangle. 0 in the mask is transparent.
+     * The outline is each opaque pixel that touches transparency. */
+    const unsigned char *mask;
 } UiBox;
 
 /* Application policy is optional. Register after ui_init; NULL clears it.
@@ -544,8 +547,11 @@ void ui_draw_label(int cx, int y, const char *s, int selected);
  * Returns 0 when s or box is NULL. */
 int  ui_label_box(int cx, int y, const char *s, UiBox *box);
 /* Icon outline plus the caption plate under it. Returns 1 or 2.
- * A NULL label, or room for only one box, keeps the icon outline. */
-int  ui_icon_ghost_boxes(UiBox *out, int max, int x, int y, const char *label);
+ * icon supplies the bitmap. small uses the 16 px art and skips the name.
+ * A missing bitmap keeps a rectangle. A NULL label, or room for only
+ * one box, keeps the icon outline. */
+int  ui_icon_ghost_boxes(UiBox *out, int max, int x, int y,
+                         const UiIcon *icon, int small, const char *label);
 
 int  ui_cursors_init(void);
 void ui_cursors_rebuild(void);

@@ -59,12 +59,14 @@ the directory and the listing needs to be read again.
   **Shift+Delete** asks, then deletes the selection. A hard-disk file
   or folder is removed and is not moved to the Trash.
 
-Dragging items to another folder also transfers them. A dotted box follows
-the pointer, and the name is outlined under that box. Several selected
-icons show one box each, in the same places relative to the pointer as the
-icons have to each other, and each name is outlined under its box. Read
-the operation and replacement prompts before accepting. Delete of a zip
-entry, a floppy, or a CD-ROM does not restore completed changes.
+Dragging items to another folder also transfers them. A dotted outline of
+the icon follows the pointer, and the name is outlined under that icon.
+Several selected icons show one outline each, in the same places relative
+to the pointer as the icons have to each other, and each name is outlined
+under its icon. A list of several items outlines each small icon and does
+not outline the names. Read the operation and replacement prompts before
+accepting. Delete of a zip entry, a floppy, or a CD-ROM does not restore
+completed changes.
 When Copy or Move asks to replace an existing item, **No** is on the left
 and **Yes** is on the right. Yes replaces it; No or Esc stops the transfer.
 For multiple items, **No to all** skips existing items and **Yes to all**

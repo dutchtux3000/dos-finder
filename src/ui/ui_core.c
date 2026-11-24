@@ -259,7 +259,8 @@ ui_redraw_debug_tick(void)
 }
 
 /* Dotted XOR outline on the screen. The backbuffer stays the real picture.
- * One rectangle for a window or a single icon. Several for a multi-icon drag.
+ * A window, the marquee, and an icon with no art are rectangles.
+ * An icon drag stores the bitmap and strokes its outline.
  * 2048 names, plus the caption under each icon. Two copies: the drawn set,
  * and the set being built for the next move. */
 #define UI_OUTLINE_MAX 4096
@@ -277,6 +278,7 @@ static int g_desk_rel;
 static int g_desk_rel_idx;
 
 static void outline_stroke(void);
+static void outline_mask(int x, int y, int w, int h, const unsigned char *px);
 static int outline_same(const UiBox *boxes, int n);
 static void outline_commit(const UiBox *boxes, int n);
 static void dash_option(GrLineOption *opt);
@@ -345,11 +347,50 @@ outline_same(const UiBox *boxes, int n)
     }
     for (i = 0; i < n; i++) {
         if (g_ol_box[i].x != boxes[i].x || g_ol_box[i].y != boxes[i].y
-            || g_ol_box[i].w != boxes[i].w || g_ol_box[i].h != boxes[i].h) {
+            || g_ol_box[i].w != boxes[i].w || g_ol_box[i].h != boxes[i].h
+            || g_ol_box[i].mask != boxes[i].mask) {
             return 0;
         }
     }
     return 1;
+}
+
+/* Opaque pixels that touch transparency. Outside the bitmap counts,
+ * so a solid icon keeps its perimeter and a hole stays in the outline.
+ * Ink is the even (x + y) cells, the same checker as zoom_aligned. */
+static void
+outline_mask(int x, int y, int w, int h, const unsigned char *px)
+{
+    int sx, sy, px1, py1;
+    GrColor ink;
+
+    if (px == NULL || w < 2 || h < 2) {
+        return;
+    }
+    ink = GrXorModeColor(GrWhite());
+    for (sy = 0; sy < h; sy++) {
+        for (sx = 0; sx < w; sx++) {
+            if (px[(sy * w) + sx] == 0) {
+                continue;
+            }
+            if (sx > 0 && sy > 0 && sx + 1 < w && sy + 1 < h
+                && px[(sy * w) + (sx - 1)] != 0
+                && px[(sy * w) + (sx + 1)] != 0
+                && px[((sy - 1) * w) + sx] != 0
+                && px[((sy + 1) * w) + sx] != 0) {
+                continue;
+            }
+            px1 = x + sx;
+            py1 = y + sy;
+            if (((px1 + py1) & 1) != 0) {
+                continue;
+            }
+            if (px1 < 0 || py1 < 0 || px1 > GrMaxX() || py1 > GrMaxY()) {
+                continue;
+            }
+            GrPlot(px1, py1, ink);
+        }
+    }
 }
 
 /* Invert every dotted rectangle. A second call restores them. */
@@ -437,7 +478,11 @@ outline_stroke(void)
         if (x2 < 0 || y2 < 0 || x1 > GrMaxX() || y1 > GrMaxY()) {
             continue;
         }
-        zoom_frame(&opt, b->x, b->y, b->w, b->h);
+        if (b->mask != NULL) {
+            outline_mask(b->x, b->y, b->w, b->h, b->mask);
+        } else {
+            zoom_frame(&opt, b->x, b->y, b->w, b->h);
+        }
     }
     if (mb) {
         GrMouseUnBlock(mb);
@@ -483,6 +528,7 @@ ui_outline_set(int x, int y, int w, int h)
     b.y = y;
     b.w = w;
     b.h = h;
+    b.mask = NULL;
     outline_commit(&b, 1);
 }
 
@@ -1960,7 +2006,8 @@ handle_mouse_up(int mx, int my)
 
 /* Several desktop icons keep their spacing as the pointer moves.
  * One selected icon stays centered on the pointer, with its name under it.
- * A folder window reports its own rectangles through drag_ghosts. */
+ * Each icon contributes its outline. A folder window reports its own
+ * outlines through drag_ghosts. */
 static int
 desk_drag_boxes(int mx, int my, UiBox *out, int max)
 {
@@ -1985,6 +2032,7 @@ desk_drag_boxes(int mx, int my, UiBox *out, int max)
             }
             return ui_icon_ghost_boxes(out, max,
                                        mx - UI_ICON / 2, my - UI_ICON / 2,
+                                       g_ui.desk[i].icon, 0,
                                        g_ui.desk[i].label);
         }
         return 0;
@@ -1998,7 +2046,7 @@ desk_drag_boxes(int mx, int my, UiBox *out, int max)
         }
         n += ui_icon_ghost_boxes(out + n, max - n,
                                  g_ui.desk[i].x + dx, g_ui.desk[i].y + dy,
-                                 g_ui.desk[i].label);
+                                 g_ui.desk[i].icon, 0, g_ui.desk[i].label);
     }
     return n;
 }

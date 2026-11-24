@@ -1010,6 +1010,7 @@ test_drag_ghosts(FolderView *src)
     UiWindow *w;
     int a, b, n, dx, dy;
     int saved_view, saved_sx, saved_sy;
+    const UiIcon *doc;
 
     w = &state.windows[0];
     saved_view = src->view;
@@ -1026,6 +1027,8 @@ test_drag_ghosts(FolderView *src)
         }
     }
     assert(a >= 0 && b > a);
+    doc = icon_for_name(0, "A.TXT");
+    assert(doc != NULL && doc->px != NULL && doc->px16 != NULL);
     src->view = 0;
     w->scroll_x = 8;
     w->scroll_y = 4;
@@ -1040,7 +1043,9 @@ test_drag_ghosts(FolderView *src)
     assert(n == 2);
     assert(box[0].x == 150 - UI_ICON / 2);
     assert(box[0].y == 160 - UI_ICON / 2);
-    assert(box[0].w == UI_ICON + 1 && box[0].h == UI_ICON + 1);
+    assert(box[0].mask == doc->px);
+    assert(box[0].w == ICON_SIZE && box[0].h == ICON_SIZE);
+    assert(box[1].mask == NULL);
     assert(box[1].w == 5 * 6 + 2 * UI_ICON_LABEL_PAD_X);
     assert(box[1].h == 8 + 2 * UI_ICON_LABEL_PAD_Y);
     assert(box[1].x == box[0].x + UI_ICON / 2 - box[1].w / 2);
@@ -1057,8 +1062,10 @@ test_drag_ghosts(FolderView *src)
     dy = 160 - 130;
     n = app_drag_ghosts(150, 160, box, 4);
     assert(n == 4);
-    assert(box[0].w == UI_ICON + 1 && box[0].h == UI_ICON + 1);
-    assert(box[2].w == UI_ICON + 1 && box[2].h == UI_ICON + 1);
+    assert(box[0].mask == doc->px && box[2].mask == doc->px);
+    assert(box[0].w == ICON_SIZE && box[0].h == ICON_SIZE);
+    assert(box[2].w == ICON_SIZE && box[2].h == ICON_SIZE);
+    assert(box[1].mask == NULL && box[3].mask == NULL);
     assert(box[0].x == w->x + src->ents[a].x - w->scroll_x + dx);
     assert(box[0].y == w->y + src->ents[a].y - w->scroll_y + dy);
     assert(box[2].x == w->x + src->ents[b].x - w->scroll_x + dx);
@@ -1075,14 +1082,16 @@ test_drag_ghosts(FolderView *src)
     assert(box[3].y - box[1].y == box[2].y - box[0].y);
     assert(app_drag_ghosts(150, 160, box, 1) == 1);
     assert(box[0].x == w->x + src->ents[a].x - w->scroll_x + dx);
-    assert(box[0].w == UI_ICON + 1);
+    assert(box[0].mask == doc->px);
+    assert(box[0].w == ICON_SIZE);
 
     src->view = 1;
     w->scroll_y = 16;
     n = app_drag_ghosts(150, 160, box, 4);
     assert(n == 2);
-    assert(box[0].w == UI_LIST_ICON + 1 && box[0].h == UI_LIST_ROW_H);
-    assert(box[1].w == UI_LIST_ICON + 1 && box[1].h == UI_LIST_ROW_H);
+    assert(box[0].mask == doc->px16 && box[1].mask == doc->px16);
+    assert(box[0].w == ICON_SMALL && box[0].h == ICON_SMALL);
+    assert(box[1].w == ICON_SMALL && box[1].h == ICON_SMALL);
     assert(box[0].x == w->x + 2 + dx);
     assert(box[0].y == w->y + UI_LIST_HEADER_H + a * UI_LIST_ROW_H
            - w->scroll_y + dy);
@@ -1095,7 +1104,9 @@ test_drag_ghosts(FolderView *src)
     assert(n == 2);
     assert(box[0].x == 150 - UI_ICON / 2);
     assert(box[0].y == 160 - UI_ICON / 2);
-    assert(box[0].w == UI_ICON + 1 && box[0].h == UI_ICON + 1);
+    assert(box[0].mask == doc->px);
+    assert(box[0].w == ICON_SIZE && box[0].h == ICON_SIZE);
+    assert(box[1].mask == NULL);
     assert(box[1].y == box[0].y + UI_ICON + UI_ICON_LABEL_GAP
            - UI_ICON_LABEL_PAD_Y);
 
@@ -1111,6 +1122,17 @@ test_drag_ghosts(FolderView *src)
         assert(ui_label_box(80, 40, "ABCDEFGHIJKLMN", &plate) == 1);
         assert(plate.w == 13 * 6 + 2 * UI_ICON_LABEL_PAD_X);
         assert(plate.h == 16 + 2 * UI_ICON_LABEL_PAD_Y);
+        assert(plate.mask == NULL);
+        assert(ui_icon_ghost_boxes(box, 4, 10, 20, NULL, 0, "A.TXT") == 2);
+        assert(box[0].mask == NULL);
+        assert(box[0].w == UI_ICON + 1 && box[0].h == UI_ICON + 1);
+        assert(box[1].mask == NULL);
+        assert(ui_icon_ghost_boxes(box, 4, 10, 20, NULL, 1, "A.TXT") == 1);
+        assert(box[0].mask == NULL);
+        assert(box[0].w == UI_LIST_ICON + 1 && box[0].h == UI_LIST_ROW_H);
+        assert(ui_icon_ghost_boxes(box, 4, 10, 20, doc, 1, "A.TXT") == 1);
+        assert(box[0].mask == doc->px16);
+        assert(box[0].w == ICON_SMALL && box[0].h == ICON_SMALL);
     }
 
     src->view = saved_view;

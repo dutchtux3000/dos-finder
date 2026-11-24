@@ -2,6 +2,8 @@
 #include "app/window.h"
 #include <string.h>
 #include "ui/finderui.h"
+#include "fileui/fileui.h"
+#include "res/resources.h"
 #include "app/app.h"
 #include "app/selection.h"
 #include "app/operation_ui.h"
@@ -114,10 +116,22 @@ app_drag_update(int mx, int my)
     }
 }
 
-/* One box per selected folder icon, plus the caption under it.
+static const UiIcon *
+ghost_icon(const FolderItem *e)
+{
+    if (e == NULL || e->file == NULL) {
+        return NULL;
+    }
+    if (e->file->attr & FS_ATTR_TRACK) {
+        return icon_track();
+    }
+    return icon_for_name(e->file->attr & FS_ATTR_DIR, e->file->label);
+}
+
+/* One outline per selected folder icon, plus the caption under it.
  * Several icons move by the same amount as the pointer.
- * One icon stays centered on the pointer, with its name under that box.
- * A list of several rows is only the short icon box. */
+ * One icon stays centered on the pointer, with its name under that outline.
+ * A list of several rows outlines each small icon and skips the name. */
 int
 app_drag_ghosts(int mx, int my, struct UiBox *out, int max)
 {
@@ -156,6 +170,7 @@ app_drag_ghosts(int mx, int my, struct UiBox *out, int max)
             }
             return ui_icon_ghost_boxes(out, max,
                                        mx - UI_ICON / 2, my - UI_ICON / 2,
+                                       ghost_icon(&m->ents[i]), 0,
                                        m->ents[i].file != NULL
                                            ? m->ents[i].file->label : NULL);
         }
@@ -176,17 +191,15 @@ app_drag_ghosts(int mx, int my, struct UiBox *out, int max)
             n += ui_icon_ghost_boxes(out + n, max - n,
                                      cx + m->ents[i].x - w->scroll_x + dx,
                                      cy + m->ents[i].y - w->scroll_y + dy,
+                                     ghost_icon(&m->ents[i]), 0,
                                      m->ents[i].file != NULL
                                          ? m->ents[i].file->label : NULL);
         } else {
-            out[n].x = cx + 2 + dx;
-            out[n].y = cy + UI_LIST_HEADER_H + i * UI_LIST_ROW_H
-                       - w->scroll_y + dy;
-            /* Height is the row, so the next row does not share an edge.
-             * Width is one pixel past the 16 px icon, like the 32 px box. */
-            out[n].w = UI_LIST_ICON + 1;
-            out[n].h = UI_LIST_ROW_H;
-            n++;
+            n += ui_icon_ghost_boxes(out + n, max - n,
+                                     cx + 2 + dx,
+                                     cy + UI_LIST_HEADER_H + i * UI_LIST_ROW_H
+                                         - w->scroll_y + dy,
+                                     ghost_icon(&m->ents[i]), 1, NULL);
         }
     }
     return n;
