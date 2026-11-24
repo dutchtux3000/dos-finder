@@ -1,8 +1,8 @@
 # Performance
 
-Start Finder with **--perf** to show how long work takes. On DOS,
-**/perf** does the same. For example, run **FINDER.EXE /perf**. On
-Linux, use **make run-linux ARGS='--perf'** from the source directory.
+Start Finder with **--perf** to show how long work takes. For example,
+run **FINDER.EXE --perf**. On Linux, use
+**make run-linux ARGS='--perf'** from the source directory.
 The choice is for this run only. Finder keeps these timings on the
 screen and out of FINDER.LOG.
 
@@ -18,6 +18,8 @@ The panel sits at the bottom left, in the same place as the
 the meter off.
 It draws no borders. **--debug-redraw** can be on at the same time. Its
 two lines appear above the meter, and **F12** still forces a full redraw.
+The [memory meter](mem.md) can be on as well. Its line appears under
+the timings.
 
 Each line is the latest sample. Peaks last until the meter is turned
 off. The panel covers the screen under it. A click passes through to

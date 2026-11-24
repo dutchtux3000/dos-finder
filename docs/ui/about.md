@@ -1,6 +1,6 @@
 # About and License
 
-Both windows are opened from `src/app/about.c`. The DF menu item is **About DOS Finder**. License and Attribution is a button on that window, not a menu row. A second About, or a second press of the button, raises the existing window.
+Both windows are opened from `src/app/about.c`. The DF menu item is **About DOS Finder**. Startup `--about` (DOS `/about`) opens the same window. License and Attribution is a button on that window, not a menu row. A second About, or a second press of the button, raises the existing window.
 
 Follow [UI-SPEC.md](../UI-SPEC.md) for the button, the text window, and the scrollbars. `About Dialog.png` is a historical reference. Do not copy its marks or its two-column layout.
 

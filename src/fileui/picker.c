@@ -1894,7 +1894,9 @@ fileui_pick_folder(char *out, int n)
         } else if (ev.type == GREV_NULL) {
             list_arrow_tick();
         } else if (ev.type == GREV_KEY) {
-            if (ui_keyboard_accept(&ev)) {
+            if (ui_perf_key(&ev) || ui_mem_key(&ev)) {
+                /* F11 and F10 toggle the meters and stay here. */
+            } else if (ui_keyboard_accept(&ev)) {
                 ui_keyboard_activity();
                 picker_on_key(&ev);
             }
@@ -1966,7 +1968,9 @@ pick_run(char *out, int n, int mode, const char *defname)
         } else if (ev.type == GREV_NULL) {
             list_arrow_tick();
         } else if (ev.type == GREV_KEY) {
-            if (ui_keyboard_accept(&ev)) {
+            if (ui_perf_key(&ev) || ui_mem_key(&ev)) {
+                /* F11 and F10 toggle the meters and stay here. */
+            } else if (ui_keyboard_accept(&ev)) {
                 ui_keyboard_activity();
                 picker_on_key(&ev);
             }

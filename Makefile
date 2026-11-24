@@ -167,6 +167,7 @@ APP_SRCS := \
 	src/help/markdown.c \
 	src/help/topics.c \
 	src/app/main.c \
+	src/app/switches.c \
 	src/app/saver.c \
 	src/app/video.c \
 	src/app/app.c \
@@ -254,6 +255,7 @@ APP_SRCS := \
 	src/fs/search.c \
 	src/platform/plat_common.c \
 	src/platform/perf.c \
+	src/platform/memmeter.c \
 	src/platform/cpuid_name.c
 
 FS_TEST_SRCS := \
@@ -319,6 +321,7 @@ UITEST_SRCS := \
 	src/fs/zipfs.c \
 	src/platform/plat_common.c \
 	src/platform/perf.c \
+	src/platform/memmeter.c \
 	src/platform/cpuid_name.c \
 	src/platform/plat_input.c \
 	src/platform/plat_clip.c
@@ -368,6 +371,7 @@ INSTALL_SRCS := \
 	src/fs/trash.c \
 	src/platform/plat_common.c \
 	src/platform/perf.c \
+	src/platform/memmeter.c \
 	src/platform/plat_input.c \
 	src/platform/plat_clip.c
 
@@ -1092,6 +1096,8 @@ test-plat: bin $(CPUID_LINUX_A)
 		$(ROOT)/src/platform/cpuid_name.c \
 		$(ROOT)/src/platform/plat_common.c \
 		$(ROOT)/src/platform/perf.c \
+		$(ROOT)/src/platform/memmeter.c \
+		$(ROOT)/src/app/switches.c \
 		$(ROOT)/src/platform/plat_linux.c \
 		$(CPUID_LINUX_A)
 	$(ROOT)/bin/plat_info_test
@@ -1115,7 +1121,7 @@ distclean: clean
 	rm -rf $(ROOT)/third_party/mgrx-1.5.1 $(ROOT)/tools/djgpp
 	rm -f $(ROOT)/bin/CWSDPMI.EXE
 
-HELP_NAMES := desktop folder editor picture sound cd search calc settings about license info open save pickdir help mixer firstuse trash redraw perf install
+HELP_NAMES := desktop folder editor picture sound cd search calc settings about license info open save pickdir help mixer firstuse trash redraw perf mem install
 HELP_HEADERS := $(addprefix $(ROOT)/build/gen/help_,$(addsuffix .h,$(HELP_NAMES)))
 $(ROOT)/build/gen/help_%.h: $(ROOT)/assets/help/%.md $(ROOT)/scripts/txt2c.py
 	$(PYTHON) $(ROOT)/scripts/txt2c.py --src $< --out $@ --name g_help_$*

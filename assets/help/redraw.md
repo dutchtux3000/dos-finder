@@ -1,13 +1,14 @@
 # Redraw diagnostics
 
 Start Finder with **--debug-redraw** to inspect screen repainting. For
-example, run **FINDER.EXE --debug-redraw** on DOS. On Linux, use
+example, run **FINDER.EXE --debug-redraw**. On Linux, use
 **make run-linux ARGS='--debug-redraw'** from the source directory.
 Restart without the option to turn the overlay off. These diagnostics
 show painted regions, not the original invalidation requests.
 
 The [performance meter](perf.md) can be on at the same time. Its lines
 sit under the two redraw lines, and **F12** still forces a full redraw.
+The [memory meter](mem.md) can be on as well. Its line is last.
 
 ## The overlay
 Magenta borders show the final merged repaint rectangles. Red borders

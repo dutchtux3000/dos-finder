@@ -9,6 +9,8 @@
 #endif
 #include "platform/plat.h"
 #include "platform/perf.h"
+#include "platform/memmeter.h"
+#include "app/switches.h"
 
 #ifndef CPU_FIXTURE
 #define CPU_FIXTURE "tests/fixtures/pentium-ii-dixon.cpuid"
@@ -488,11 +490,91 @@ test_perf(void)
     perf_set(0);
 }
 
+static void
+test_mem_meter(void)
+{
+    MemSnap snap;
+    char rows[4][PERF_ROW];
+    int n;
+
+    mem_set(0);
+    expect(mem_switch(NULL) == 0, "null switch is off");
+    expect(mem_switch("--mem") == 1, "--mem turns the meter on");
+    expect(mem_switch("--MEM") == 1, "the switch ignores case");
+    expect(mem_switch("--memory") == 0, "a longer switch is left alone");
+    expect(mem_switch("/mem") == 0, "the DOS switch is not accepted here");
+    expect(mem_note(1536) == 0, "a note while off is ignored");
+    mem_snap(&snap);
+    expect(!snap.on && !snap.seen, "the meter starts off");
+    expect(mem_format(rows, 4) == 0, "off formats no row");
+    mem_snap(NULL);
+    expect(mem_format(NULL, 4) == 0, "a missing row buffer formats nothing");
+
+    mem_set(1);
+    expect(mem_format(rows, 4) == 0, "a new meter waits for a sample");
+    expect(mem_note(1536) == 1, "the first sample is a change");
+    mem_snap(&snap);
+    expect(snap.on && snap.seen, "the meter has a sample");
+    expect(snap.used_k == 1536ul && snap.peak_k == 1536ul, "peak starts at the sample");
+    n = mem_format(rows, 4);
+    expect(n == 1, "the panel is one row");
+    expect(row_has(rows, n, "Memory 1.50 MB (1536K)"), "scaled memory and exact kilobytes");
+    expect(row_has(rows, n, "peak 1.50 MB (1536K)"), "the first peak matches");
+    expect(mem_note(1536) == 0, "the same total does not redraw");
+
+    expect(mem_note(2048) == 1, "growth is a change");
+    n = mem_format(rows, 4);
+    expect(row_has(rows, n, "Memory 2.00 MB (2048K)"), "two megabytes");
+    expect(row_has(rows, n, "peak 2.00 MB (2048K)"), "the peak follows growth");
+
+    expect(mem_note(512) == 1, "a drop is a change");
+    mem_snap(&snap);
+    expect(snap.used_k == 512ul && snap.peak_k == 2048ul, "a drop keeps the peak");
+    n = mem_format(rows, 4);
+    expect(row_has(rows, n, "Memory 512.00 K (512K)"), "a smaller total stays in kilobytes");
+    expect(row_has(rows, n, "peak 2.00 MB (2048K)"), "the peak line keeps the high total");
+    expect(mem_format(rows, 0) == 0, "no room formats nothing");
+
+    mem_set(1);
+    mem_snap(&snap);
+    expect(snap.peak_k == 2048ul, "setting the meter on again keeps the peak");
+    mem_set(0);
+    mem_set(1);
+    mem_snap(&snap);
+    expect(snap.on && !snap.seen && snap.peak_k == 0, "turning on clears the peak");
+    expect(mem_sample() == 1, "a live sample fills the meter");
+    mem_snap(&snap);
+    expect(snap.seen && snap.used_k == snap.peak_k, "the live peak starts at the sample");
+    n = mem_format(rows, 4);
+    expect(n == 1 && row_has(rows, n, "Memory ") && row_has(rows, n, "K)"),
+           "a live sample formats a row");
+    mem_set(0);
+    expect(mem_sample() == 0, "sampling while off does nothing");
+}
+
+static void
+test_startup_switches(void)
+{
+    expect(debug_redraw_switch(NULL) == 0, "null redraw switch is off");
+    expect(debug_redraw_switch("--debug-redraw") == 1, "--debug-redraw");
+    expect(debug_redraw_switch("--DEBUG-REDRAW") == 1, "redraw switch ignores case");
+    expect(debug_redraw_switch("--debug-redraws") == 0,
+           "redraw switch matches the whole argument");
+    expect(debug_redraw_switch("/debug-redraw") == 0, "slash redraw is DOS only");
+    expect(about_switch(NULL) == 0, "null about switch is off");
+    expect(about_switch("--about") == 1, "--about opens About");
+    expect(about_switch("--ABOUT") == 1, "about switch ignores case");
+    expect(about_switch("--aboutx") == 0, "about switch matches the whole argument");
+    expect(about_switch("/about") == 0, "slash about is DOS only");
+}
+
 int
 main(void)
 {
     test_log();
     test_perf();
+    test_mem_meter();
+    test_startup_switches();
     test_dos_version();
     test_dos_paths();
     test_cpu_label();

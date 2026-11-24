@@ -309,6 +309,11 @@ long ui_redraw_debug_wake(long until);
 /* F11 with no Ctrl, Alt, or Shift toggles the performance meter.
  * Returns 1 when that key is consumed, including a held repeat. */
 int ui_perf_key(const GrEvent *ev);
+/* F10 with no Ctrl, Alt, or Shift toggles the memory meter.
+ * Returns 1 when that key is consumed, including a held repeat. */
+int ui_mem_key(const GrEvent *ev);
+/* Sample program memory and redraw the panel when the figures change. */
+void ui_mem_refresh(void);
 
 void ui_invalidate(int x, int y, int w, int h);
 /* Window rectangle plus its drop shadow. A window whose rectangle and

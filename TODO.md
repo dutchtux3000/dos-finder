@@ -422,7 +422,7 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Includes editor help and headless command/damage regression checks in
       `make test-editor-view`; editor, damage, help, Linux, and DOS checks pass.
 
-- [x] **Optional redraw diagnostics.** `--debug-redraw` flashes final merged
+- [x] **Optional redraw diagnostics.** `--debug-redraw` (DOS `/debug-redraw`) flashes final merged
       regions for 200 ms, marks full updates in red with their reason, and
       shows frame/rectangle counts, painted area, and paint/copy timings.
       F12 forces a full repaint, including in dialogs. Screen-only overlays
@@ -2008,7 +2008,7 @@ Open items are listed first. Done items are under the Done heading, in the same 
       - `--640x480`, `--800x600`, `--1024x768` (also `--640`, `--800`,
         `--1024`, and the DOS forms `/640`, `/800`, `/1024`). One
         session only. Falls back to 640×480 if the mode fails.
-      - `--about` opens the About window.
+      - `--about` opens the About window. On DOS, `/about` does the same.
       - A path opens that file or folder.
       - `FINDER_RES` is the same size override from the environment.
       `FINDER.EXE --help` does the same. The UI gallery keeps its own

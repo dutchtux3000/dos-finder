@@ -6,6 +6,7 @@
 #include "ui/damage.h"
 #include "platform/plat.h"
 #include "platform/perf.h"
+#include "platform/memmeter.h"
 
 static UiState g_ui;
 static int g_dblclick_ms = 500;
@@ -36,6 +37,8 @@ static char g_debug_line[2][96];
 static int g_panel_h;
 
 #define PERF_PANEL_W 420
+/* Redraw lines, performance rows, and the memory row. */
+#define METER_LINES 12
 
 /* Restore only the diagnostic pixels, never repaint application layers. */
 static void
@@ -81,6 +84,10 @@ overlay_lines(char lines[][PERF_ROW], int max)
     if (perf_on() && n < max) {
         n += perf_format(lines + n, max - n);
     }
+    if (mem_on() && n < max) {
+        mem_sample();
+        n += mem_format(lines + n, max - n);
+    }
     return n;
 }
 
@@ -90,7 +97,7 @@ debug_overlay(int show)
     GrContext saved;
     UiDamage *r;
     GrColor color;
-    char lines[8][PERF_ROW];
+    char lines[METER_LINES][PERF_ROW];
     int i, nlines, mb, x1, y1, x2, y2, py, ph, borders, have_color;
 
     nlines = 0;
@@ -105,7 +112,7 @@ debug_overlay(int show)
         return;
     }
     if (show) {
-        nlines = overlay_lines(lines, 8);
+        nlines = overlay_lines(lines, METER_LINES);
         borders = g_debug_redraw && g_debug_n > 0;
         if (!borders && nlines == 0) {
             return;
@@ -183,10 +190,43 @@ ui_perf_key(const GrEvent *ev)
     }
     ui_redraw_debug_hide();
     perf_set(perf_on() ? 0 : 1);
-    if (perf_on() || g_debug_redraw) {
+    if (perf_on() || mem_on() || g_debug_redraw) {
         ui_redraw_debug_show();
     }
     return 1;
+}
+
+int
+ui_mem_key(const GrEvent *ev)
+{
+    if (ev == NULL || ev->type != GREV_KEY || ev->p1 != GrKey_F10) {
+        return 0;
+    }
+    if ((ev->kbstat & (GRKBS_CTRL | GRKBS_ALT | GRKBS_SHIFT)) != 0) {
+        return 0;
+    }
+    if (!ui_keyboard_accept(ev)) {
+        return 1;
+    }
+    ui_redraw_debug_hide();
+    mem_set(mem_on() ? 0 : 1);
+    if (mem_on() || perf_on() || g_debug_redraw) {
+        ui_redraw_debug_show();
+    }
+    return 1;
+}
+
+void
+ui_mem_refresh(void)
+{
+    if (!mem_on() || g_ui.back == NULL) {
+        return;
+    }
+    if (!mem_sample()) {
+        return;
+    }
+    ui_redraw_debug_hide();
+    ui_redraw_debug_show();
 }
 
 void ui_redraw_debug_hide(void) { debug_overlay(0); }
@@ -1260,7 +1300,7 @@ ui_frame(void)
                  "Paint %lums  copy %lums  %s", paint_ms, blit_ms,
                  reasons[all ? reason : UI_DAMAGE_NONE]);
     }
-    if (g_debug_redraw || perf_on()) {
+    if (g_debug_redraw || perf_on() || mem_on()) {
         ui_redraw_debug_show();
     }
 }
@@ -2012,7 +2052,7 @@ ui_dispatch(GrEvent *ev)
         return;
     }
     if (ev->type == GREV_KEY) {
-        if (ui_perf_key(ev)) {
+        if (ui_perf_key(ev) || ui_mem_key(ev)) {
             return;
         }
         if (!ui_keyboard_accept(ev)) {

@@ -449,6 +449,13 @@ ui_clock_wake_ms(void)
     return ui_redraw_debug_wake(ui_keyboard_wake_ms(now + remain));
 }
 
+/* Toolkit tests link this file without ui_core.c. The real refresh
+ * lives there and replaces this empty one. */
+__attribute__((weak)) void
+ui_mem_refresh(void)
+{
+}
+
 void
 ui_clock_refresh(void)
 {
@@ -463,6 +470,7 @@ ui_clock_refresh(void)
     if (ui == NULL || ui->back == NULL) {
         return;
     }
+    ui_mem_refresh();
     if (!clock_format(buf, (int)sizeof(buf))) {
         return;
     }

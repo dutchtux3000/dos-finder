@@ -142,9 +142,11 @@ make test-plat                 # DOS paths, version, CPU label
 make test-kbd                  # INT 15h hook, DOSBox Staging
 ```
 
-Start Finder with `--debug-redraw` to flash merged repaint regions for 200 ms (magenta for a partial update, red for a full update). A bottom-left panel shows frame and rectangle counts, screen coverage, paint and copy times, and the full-redraw reason. F12 in this mode forces a full repaint. On Linux: `make run-linux ARGS='--debug-redraw'`. The overlay does not write the application backbuffer. Clock copies, the hardware cursor, and drag outlines sit outside the frame measurements.
+Start Finder with `--debug-redraw` (DOS also accepts `/debug-redraw`) to flash merged repaint regions for 200 ms (magenta for a partial update, red for a full update). A bottom-left panel shows frame and rectangle counts, screen coverage, paint and copy times, and the full-redraw reason. F12 in this mode forces a full repaint. On Linux: `make run-linux ARGS='--debug-redraw'`. The overlay does not write the application backbuffer. Clock copies, the hardware cursor, and drag outlines sit outside the frame measurements.
 
 Start Finder with `--perf` (DOS also accepts `/perf`) to show task timings in that same panel. F11 turns the meter on and off, including during a dialog or a file operation. The panel reports paint and screen-copy time, picture drawing inside that paint, player ticks, input dispatch, and the last folder listing, file operation, and search. Each line is the latest sample. Peaks last until the meter is turned off. The switch is not saved. The meter draws no borders, and `--debug-redraw` can be on at the same time.
+
+Start Finder with `--mem` (DOS also accepts `/mem`) to show the memory DOS Finder currently has allocated, in that same panel. F10 turns the meter on and off, including during a dialog or a file operation. The line is the same Finder memory figure as About, with the exact kilobyte count, plus the peak since the meter was turned on. It updates while a copy or a picture load is running. The switch is not saved. `--perf` and `--debug-redraw` can be on at the same time.
 
 Design notes:
 

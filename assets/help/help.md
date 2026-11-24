@@ -69,5 +69,7 @@ when Finder has not saved a record of showing it.
 Use [Search](search.md) to find files, [Text editor](editor.md) to change
 text, or [Settings](settings.md) to adjust Finder.
 
-**--debug-redraw** and **--perf** are development switches. They are
-described in [Redraw diagnostics](redraw.md) and [Performance](perf.md).
+**--debug-redraw**, **--perf**, and **--mem** are development switches.
+They are described in [Redraw diagnostics](redraw.md),
+[Performance](perf.md), and [Memory](mem.md).
+On DOS, -- can also be /.

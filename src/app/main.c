@@ -10,6 +10,7 @@
 #include <mgrx.h>
 
 #include "app/types.h"
+#include "app/switches.h"
 #include "app/app.h"
 #include "app/prefs.h"
 #include "app/first_use.h"
@@ -19,6 +20,7 @@
 #include "ui/finderui.h"
 #include "platform/plat.h"
 #include "platform/perf.h"
+#include "platform/memmeter.h"
 #include "editor/editor.h"
 #include "sound/mixer.h"
 #include "picture/picture.h"
@@ -106,24 +108,27 @@ print_help(void)
         "Usage: finder [options] [path]\n"
         "\n"
         "  --640x480, --800x600, --1024x768\n"
-        "      Screen size for this session. Also --640, --800, --1024,\n"
-        "      and the DOS forms /640, /800, /1024. Falls back to 640x480\n"
-        "      if the mode fails.\n"
+        "      Screen size for this session. Also --640, --800, --1024.\n"
+        "      Falls back to 640x480 if the mode fails.\n"
         "  --log\n"
-        "      Write FINDER.LOG for this run. On DOS, /log does the same.\n"
+        "      Write FINDER.LOG for this run.\n"
         "  --debug-redraw\n"
         "      Show repaint regions and timings. F12 forces a full redraw.\n"
         "  --perf\n"
         "      Show task timings. F11 turns the meter on and off.\n"
-        "      On DOS, /perf does the same. This mode draws no borders.\n"
+        "      This mode draws no borders.\n"
+        "  --mem\n"
+        "      Show memory used by DOS Finder. F10 turns the meter on and off.\n"
+        "      This mode draws no borders.\n"
         "  --about\n"
         "      Open the About window.\n"
         "  path\n"
         "      Open that file or folder.\n"
         "  --help, -h\n"
-        "      Print this text and exit. On DOS, /help and /? do the same.\n"
+        "      Print this text and exit.\n"
         "\n"
-        "FINDER_RES is the same size override from the environment.\n",
+        "FINDER_RES is the same size override from the environment.\n"
+        "On DOS, -- can also be /.\n",
         stdout);
 }
 
@@ -154,16 +159,16 @@ pick_startup_mode(int argc, char **argv, int *width, int *height,
         if (argv[i] == NULL || argv[i][0] == '\0') {
             continue;
         }
-        if (arg_eq(argv[i], "--debug-redraw")) {
+        if (debug_redraw_switch(argv[i])) {
             continue;
         }
         if (plat_log_switch(argv[i])) {
             continue;
         }
-        if (perf_switch(argv[i])) {
+        if (perf_switch(argv[i]) || mem_switch(argv[i])) {
             continue;
         }
-        if (arg_eq(argv[i], "--about")) {
+        if (about_switch(argv[i])) {
             *show_about = 1;
             continue;
         }
@@ -301,8 +306,9 @@ main(int argc, char **argv)
         return 1;
     }
     for (i = 1; i < argc; i++) {
-        if (arg_eq(argv[i], "--debug-redraw")) ui_redraw_debug_set(1);
+        if (debug_redraw_switch(argv[i])) ui_redraw_debug_set(1);
         if (perf_switch(argv[i])) perf_set(1);
+        if (mem_switch(argv[i])) mem_set(1);
     }
     boot_step("Loading icons and cursors...", 3, 5);
     started = plat_msec();
