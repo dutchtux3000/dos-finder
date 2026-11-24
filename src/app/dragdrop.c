@@ -114,6 +114,84 @@ app_drag_update(int mx, int my)
     }
 }
 
+/* One box per selected folder icon, plus the caption under it.
+ * Several icons move by the same amount as the pointer.
+ * One icon stays centered on the pointer, with its name under that box.
+ * A list of several rows is only the short icon box. */
+int
+app_drag_ghosts(int mx, int my, struct UiBox *out, int max)
+{
+    UiState *ui;
+    UiWindow *w;
+    FolderView *m;
+    int dx, dy, n, i, total, win;
+    int cx, cy, cw, ch;
+
+    ui = ui_get();
+    if (out == NULL || max < 1 || !ui->drag_moved || ui->drag_from < 0) {
+        return 0;
+    }
+    win = ui->drag_from;
+    if (win >= UI_MAX_WINDOWS) {
+        return 0;
+    }
+    w = &ui->windows[win];
+    if (!w->in_use || w->kind != UI_WK_FOLDER || w->model == NULL) {
+        return 0;
+    }
+    m = (FolderView *)w->model;
+    total = 0;
+    for (i = 0; i < m->n; i++) {
+        if (m->ents[i].selected) {
+            total++;
+        }
+    }
+    if (total < 1) {
+        return 0;
+    }
+    if (total == 1) {
+        for (i = 0; i < m->n; i++) {
+            if (!m->ents[i].selected) {
+                continue;
+            }
+            return ui_icon_ghost_boxes(out, max,
+                                       mx - UI_ICON / 2, my - UI_ICON / 2,
+                                       m->ents[i].file != NULL
+                                           ? m->ents[i].file->label : NULL);
+        }
+        return 0;
+    }
+    dx = mx - ui->track_wx;
+    dy = my - ui->track_wy;
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    if (m->view == 0) {
+        folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
+    }
+    n = 0;
+    for (i = 0; i < m->n && n < max; i++) {
+        if (!m->ents[i].selected) {
+            continue;
+        }
+        if (m->view == 0) {
+            n += ui_icon_ghost_boxes(out + n, max - n,
+                                     cx + m->ents[i].x - w->scroll_x + dx,
+                                     cy + m->ents[i].y - w->scroll_y + dy,
+                                     m->ents[i].file != NULL
+                                         ? m->ents[i].file->label : NULL);
+        } else {
+            out[n].x = cx + 2 + dx;
+            out[n].y = cy + UI_LIST_HEADER_H + i * UI_LIST_ROW_H
+                       - w->scroll_y + dy;
+            /* Height is the row, so the next row does not share an edge.
+             * Width is one pixel past the 16 px icon, like the 32 px box. */
+            out[n].w = UI_LIST_ICON + 1;
+            out[n].h = UI_LIST_ROW_H;
+            n++;
+        }
+    }
+    return n;
+}
+
 void
 app_drag_drop(int mx, int my, int ctrl)
 {

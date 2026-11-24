@@ -258,10 +258,16 @@ ui_redraw_debug_tick(void)
     }
 }
 
-/* Dotted XOR outline on the screen. The backbuffer stays the real picture. */
+/* Dotted XOR outline on the screen. The backbuffer stays the real picture.
+ * One rectangle for a window or a single icon. Several for a multi-icon drag.
+ * 2048 names, plus the caption under each icon. Two copies: the drawn set,
+ * and the set being built for the next move. */
+#define UI_OUTLINE_MAX 4096
 static int g_ol_want;
 static int g_ol_drawn;
-static int g_ol_x, g_ol_y, g_ol_w, g_ol_h;
+static int g_ol_n;
+static UiBox g_ol_box[UI_OUTLINE_MAX];
+static UiBox g_ghost[UI_OUTLINE_MAX];
 /* Title and grow. Outline mode keeps the window put until release. */
 static int g_title_live;
 static int g_title_nx, g_title_ny;
@@ -271,6 +277,8 @@ static int g_desk_rel;
 static int g_desk_rel_idx;
 
 static void outline_stroke(void);
+static int outline_same(const UiBox *boxes, int n);
+static void outline_commit(const UiBox *boxes, int n);
 static void dash_option(GrLineOption *opt);
 static void zoom_frame(const GrLineOption *opt, int x, int y, int w, int h);
 
@@ -326,38 +334,111 @@ dash_option(GrLineOption *opt)
     opt->lno_dashpat = g_zoom_dash;
 }
 
-/* Invert one dotted rectangle. A second call restores it. */
+/* 1 when the stored rectangles are already these. */
+static int
+outline_same(const UiBox *boxes, int n)
+{
+    int i;
+
+    if (!g_ol_want || g_ol_n != n) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        if (g_ol_box[i].x != boxes[i].x || g_ol_box[i].y != boxes[i].y
+            || g_ol_box[i].w != boxes[i].w || g_ol_box[i].h != boxes[i].h) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Invert every dotted rectangle. A second call restores them. */
 static void
 outline_stroke(void)
 {
     GrContext saved;
     GrLineOption opt;
-    int x1, y1, x2, y2;
+    int i, x1, y1, x2, y2;
+    int ux1, uy1, ux2, uy2, any, mb;
     int cx1, cy1, cx2, cy2;
-    int mb;
+    UiBox *b;
 
-    if (g_ui.back == NULL || g_ol_w < 2 || g_ol_h < 2) {
+    if (g_ui.back == NULL || g_ol_n < 1) {
         return;
     }
-    x1 = g_ol_x;
-    y1 = g_ol_y;
-    x2 = g_ol_x + g_ol_w - 1;
-    y2 = g_ol_y + g_ol_h - 1;
+    any = 0;
+    ux1 = 0;
+    uy1 = 0;
+    ux2 = 0;
+    uy2 = 0;
+    for (i = 0; i < g_ol_n; i++) {
+        b = &g_ol_box[i];
+        if (b->w < 2 || b->h < 2) {
+            continue;
+        }
+        x1 = b->x;
+        y1 = b->y;
+        x2 = b->x + b->w - 1;
+        y2 = b->y + b->h - 1;
+        if (x2 < 0 || y2 < 0 || x1 > GrMaxX() || y1 > GrMaxY()) {
+            continue;
+        }
+        if (x1 < 0) {
+            x1 = 0;
+        }
+        if (y1 < 0) {
+            y1 = 0;
+        }
+        if (x2 > GrMaxX()) {
+            x2 = GrMaxX();
+        }
+        if (y2 > GrMaxY()) {
+            y2 = GrMaxY();
+        }
+        if (!any) {
+            ux1 = x1;
+            uy1 = y1;
+            ux2 = x2;
+            uy2 = y2;
+            any = 1;
+        } else {
+            if (x1 < ux1) {
+                ux1 = x1;
+            }
+            if (y1 < uy1) {
+                uy1 = y1;
+            }
+            if (x2 > ux2) {
+                ux2 = x2;
+            }
+            if (y2 > uy2) {
+                uy2 = y2;
+            }
+        }
+    }
     dash_option(&opt);
     GrSaveContext(&saved);
     GrSetContext(GrScreenContext());
     GrGetClipBox(&cx1, &cy1, &cx2, &cy2);
     GrResetClipBox();
     mb = 0;
-    if (x2 >= 0 && y2 >= 0 && x1 <= GrMaxX() && y1 <= GrMaxY()) {
-        int bx1, by1, bx2, by2;
-        bx1 = x1 < 0 ? 0 : x1;
-        by1 = y1 < 0 ? 0 : y1;
-        bx2 = x2 > GrMaxX() ? GrMaxX() : x2;
-        by2 = y2 > GrMaxY() ? GrMaxY() : y2;
-        mb = GrMouseBlock(NULL, bx1, by1, bx2, by2);
+    if (any) {
+        mb = GrMouseBlock(NULL, ux1, uy1, ux2, uy2);
     }
-    zoom_frame(&opt, g_ol_x, g_ol_y, g_ol_w, g_ol_h);
+    for (i = 0; i < g_ol_n; i++) {
+        b = &g_ol_box[i];
+        if (b->w < 2 || b->h < 2) {
+            continue;
+        }
+        x1 = b->x;
+        y1 = b->y;
+        x2 = b->x + b->w - 1;
+        y2 = b->y + b->h - 1;
+        if (x2 < 0 || y2 < 0 || x1 > GrMaxX() || y1 > GrMaxY()) {
+            continue;
+        }
+        zoom_frame(&opt, b->x, b->y, b->w, b->h);
+    }
     if (mb) {
         GrMouseUnBlock(mb);
     }
@@ -365,28 +446,54 @@ outline_stroke(void)
     GrSetContext(&saved);
 }
 
-void
-ui_outline_set(int x, int y, int w, int h)
+static void
+outline_commit(const UiBox *boxes, int n)
 {
-    if (w < 1 || h < 1) {
-        ui_outline_clear();
-        return;
+    int i;
+
+    if (n > UI_OUTLINE_MAX) {
+        n = UI_OUTLINE_MAX;
     }
-    if (g_ol_want && g_ol_drawn
-        && g_ol_x == x && g_ol_y == y && g_ol_w == w && g_ol_h == h) {
+    if (outline_same(boxes, n) && g_ol_drawn) {
         return;
     }
     if (g_ol_drawn) {
         outline_stroke();
         g_ol_drawn = 0;
     }
-    g_ol_x = x;
-    g_ol_y = y;
-    g_ol_w = w;
-    g_ol_h = h;
+    for (i = 0; i < n; i++) {
+        g_ol_box[i] = boxes[i];
+    }
+    g_ol_n = n;
     g_ol_want = 1;
     outline_stroke();
     g_ol_drawn = 1;
+}
+
+void
+ui_outline_set(int x, int y, int w, int h)
+{
+    UiBox b;
+
+    if (w < 1 || h < 1) {
+        ui_outline_clear();
+        return;
+    }
+    b.x = x;
+    b.y = y;
+    b.w = w;
+    b.h = h;
+    outline_commit(&b, 1);
+}
+
+void
+ui_outline_set_boxes(const UiBox *boxes, int n)
+{
+    if (boxes == NULL || n < 1) {
+        ui_outline_clear();
+        return;
+    }
+    outline_commit(boxes, n);
 }
 
 void
@@ -397,6 +504,7 @@ ui_outline_clear(void)
     }
     g_ol_drawn = 0;
     g_ol_want = 0;
+    g_ol_n = 0;
 }
 
 void
@@ -422,10 +530,18 @@ ui_outline_resume(void)
 int
 ui_outline_covers(int x, int y, int w, int h)
 {
+    int i;
+
     if (!g_ol_want || w < 1 || h < 1) {
         return 0;
     }
-    return ui_damage_overlap(g_ol_x, g_ol_y, g_ol_w, g_ol_h, x, y, w, h);
+    for (i = 0; i < g_ol_n; i++) {
+        if (ui_damage_overlap(g_ol_box[i].x, g_ol_box[i].y,
+                              g_ol_box[i].w, g_ol_box[i].h, x, y, w, h)) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 typedef struct ZoomRect {
@@ -1842,11 +1958,56 @@ handle_mouse_up(int mx, int my)
     }
 }
 
+/* Several desktop icons keep their spacing as the pointer moves.
+ * One selected icon stays centered on the pointer, with its name under it.
+ * A folder window reports its own rectangles through drag_ghosts. */
+static int
+desk_drag_boxes(int mx, int my, UiBox *out, int max)
+{
+    int i, n, sel, dx, dy;
+
+    if (out == NULL || max < 1) {
+        return 0;
+    }
+    sel = 0;
+    for (i = 0; i < g_ui.ndesk && i < UI_MAX_DESK_ICONS; i++) {
+        if (g_ui.desk[i].selected) {
+            sel++;
+        }
+    }
+    if (sel < 1) {
+        return 0;
+    }
+    if (sel == 1) {
+        for (i = 0; i < g_ui.ndesk && i < UI_MAX_DESK_ICONS; i++) {
+            if (!g_ui.desk[i].selected) {
+                continue;
+            }
+            return ui_icon_ghost_boxes(out, max,
+                                       mx - UI_ICON / 2, my - UI_ICON / 2,
+                                       g_ui.desk[i].label);
+        }
+        return 0;
+    }
+    dx = mx - g_ui.track_wx;
+    dy = my - g_ui.track_wy;
+    n = 0;
+    for (i = 0; i < g_ui.ndesk && i < UI_MAX_DESK_ICONS && n < max; i++) {
+        if (!g_ui.desk[i].selected) {
+            continue;
+        }
+        n += ui_icon_ghost_boxes(out + n, max - n,
+                                 g_ui.desk[i].x + dx, g_ui.desk[i].y + dy,
+                                 g_ui.desk[i].label);
+    }
+    return n;
+}
+
 /* Marquee and the drag ghost use the same screen outline as a title drag. */
 static void
 track_outline(void)
 {
-    int x, y, w, h;
+    int x, y, w, h, n;
 
     if (g_ui.back == NULL) {
         return;
@@ -1858,6 +2019,19 @@ track_outline(void)
         return;
     }
     if (g_ui.tracking == UI_TRACK_DRAG_ICON && g_ui.drag_moved) {
+        n = 0;
+        if (g_ui.handlers.drag_ghosts != NULL) {
+            n = g_ui.handlers.drag_ghosts(g_ui.mouse_x, g_ui.mouse_y,
+                                          g_ghost, UI_OUTLINE_MAX);
+        }
+        if (n < 2 && g_ui.drag_from < 0) {
+            n = desk_drag_boxes(g_ui.mouse_x, g_ui.mouse_y,
+                                g_ghost, UI_OUTLINE_MAX);
+        }
+        if (n > 0) {
+            ui_outline_set_boxes(g_ghost, n);
+            return;
+        }
         ui_outline_set(g_ui.mouse_x - UI_ICON / 2, g_ui.mouse_y - UI_ICON / 2,
                        UI_ICON + 1, UI_ICON + 1);
         return;

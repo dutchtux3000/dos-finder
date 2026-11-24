@@ -21,6 +21,11 @@ the desktop to make desktop selection the target of the File and Edit menus.
   See [Folders](folder.md) and the [text editor](editor.md).
 - Shift-click extends a selection. Ctrl-click adds or removes an item.
 - Drag across empty space to draw a dotted selection rectangle.
+- Drag the selection to another folder or onto the desktop. One dotted
+  box follows the pointer, and the name is outlined under that box.
+  Several icons show one box each, in the same places relative to the
+  pointer as the icons have to each other, and each name is outlined
+  under its box.
 - Use **Ctrl+A** to select all items in the focused desktop or folder.
 
 Open folders in [folder windows](folder.md). Text opens in the

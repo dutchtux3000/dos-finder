@@ -263,25 +263,20 @@ ui_draw_disabled_text(int x, int y, const char *s)
     }
 }
 
-void
-ui_draw_label(int cx, int y, const char *s, int selected)
+/* PC6x8 captions. A name wider than the icon cell wraps to two rows. */
+static void
+label_split(const char *s, char *l1, char *l2, int *lines, int *w1, int *w2)
 {
-    char l1[16], l2[16];
     const char *sp;
-    int n, cut, w1, w2, w, x1, y1, x2, y2, lines, cw;
-    GrColor fg, bg;
+    int n, cut, cw;
 
-    if (s == NULL) {
-        return;
-    }
-    /* Same 6x8 face as the folder info strip. Height stays 8. */
     cw = 6;
     n = (int)strlen(s);
     l1[0] = '\0';
     l2[0] = '\0';
-    lines = 1;
+    *lines = 1;
     if (n * cw > UI_ICON_GRID_W) {
-        /* First space so "C: (MS-DOS)" wraps as "C:" / "(MS-DOS)". */
+        /* First space so a volume caption can break after the letter. */
         sp = strchr(s, ' ');
         if (sp && (sp - s) < 15 && (n - (int)(sp - s) - 1) < 15) {
             cut = (int)(sp - s);
@@ -289,7 +284,7 @@ ui_draw_label(int cx, int y, const char *s, int selected)
             l1[cut] = '\0';
             strncpy(l2, sp + 1, 15);
             l2[15] = '\0';
-            lines = 2;
+            *lines = 2;
         } else {
             cut = UI_ICON_GRID_W / cw;
             if (cut > 15) {
@@ -306,20 +301,77 @@ ui_draw_label(int cx, int y, const char *s, int selected)
                 if (n - cut > 15) {
                     memcpy(l2 + 12, "...", 3);
                 }
-                lines = 2;
+                *lines = 2;
             }
         }
     } else {
         strncpy(l1, s, 15);
         l1[15] = '\0';
     }
-    w1 = (int)strlen(l1) * cw;
-    w2 = (int)strlen(l2) * cw;
+    *w1 = (int)strlen(l1) * cw;
+    *w2 = (int)strlen(l2) * cw;
+}
+
+int
+ui_label_box(int cx, int y, const char *s, UiBox *box)
+{
+    char l1[16], l2[16];
+    int lines, w1, w2, w, x1, y1, x2, y2;
+
+    if (s == NULL || box == NULL) {
+        return 0;
+    }
+    label_split(s, l1, l2, &lines, &w1, &w2);
     w = w1 > w2 ? w1 : w2;
     x1 = cx - w / 2 - UI_ICON_LABEL_PAD_X;
     y1 = y - UI_ICON_LABEL_PAD_Y;
     x2 = cx + w / 2 + UI_ICON_LABEL_PAD_X - 1;
     y2 = y + lines * 8 + UI_ICON_LABEL_PAD_Y - 1;
+    box->x = x1;
+    box->y = y1;
+    box->w = x2 - x1 + 1;
+    box->h = y2 - y1 + 1;
+    return 1;
+}
+
+int
+ui_icon_ghost_boxes(UiBox *out, int max, int x, int y, const char *label)
+{
+    if (out == NULL || max < 1) {
+        return 0;
+    }
+    out[0].x = x;
+    out[0].y = y;
+    out[0].w = UI_ICON + 1;
+    out[0].h = UI_ICON + 1;
+    if (max < 2 || label == NULL) {
+        return 1;
+    }
+    if (!ui_label_box(x + UI_ICON / 2, y + UI_ICON + UI_ICON_LABEL_GAP,
+                      label, &out[1])) {
+        return 1;
+    }
+    return 2;
+}
+
+void
+ui_draw_label(int cx, int y, const char *s, int selected)
+{
+    char l1[16], l2[16];
+    int cut, w1, w2, x1, y1, x2, y2, lines;
+    GrColor fg, bg;
+    UiBox box;
+
+    if (s == NULL) {
+        return;
+    }
+    /* Same 6x8 face as the folder info strip. Height stays 8. */
+    label_split(s, l1, l2, &lines, &w1, &w2);
+    ui_label_box(cx, y, s, &box);
+    x1 = box.x;
+    y1 = box.y;
+    x2 = box.x + box.w - 1;
+    y2 = box.y + box.h - 1;
     if (x2 > UI_SCREEN_W - 1) {
         cut = x2 - (UI_SCREEN_W - 1);
         x1 -= cut;

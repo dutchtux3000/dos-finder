@@ -190,8 +190,6 @@ void ui_window_destroy(int i)
 void app_folder_title(const char *path, char *out, int n) { fs_basename(path, out, n); }
 void picture_retarget(const char *oldp, const char *newp)
 { assert(oldp[0] && newp[0]); retargets++; }
-int ui_in_rect(int x, int y, int rx, int ry, int w, int h)
-{ return x >= rx && y >= ry && x < rx + w && y < ry + h; }
 void ui_window_content_rect(const UiWindow *w, int *x, int *y, int *width, int *height)
 { *x = w->x; *y = w->y; *width = w->w; *height = w->h; }
 int ui_window_at(int x, int y)
@@ -1005,6 +1003,125 @@ test_copy_many(void)
     state.active_win = 0;
 }
 
+static void
+test_drag_ghosts(FolderView *src)
+{
+    UiBox box[4];
+    UiWindow *w;
+    int a, b, n, dx, dy;
+    int saved_view, saved_sx, saved_sy;
+
+    w = &state.windows[0];
+    saved_view = src->view;
+    saved_sx = w->scroll_x;
+    saved_sy = w->scroll_y;
+    a = -1;
+    b = -1;
+    for (n = 0; n < src->n; n++) {
+        if (strcmp(src->ents[n].file->label, "A.TXT") == 0) {
+            a = n;
+        }
+        if (strcmp(src->ents[n].file->label, "B.TXT") == 0) {
+            b = n;
+        }
+    }
+    assert(a >= 0 && b > a);
+    src->view = 0;
+    w->scroll_x = 8;
+    w->scroll_y = 4;
+    folder_state_clear_sel(src);
+    src->ents[a].selected = 1;
+    state.tracking = UI_TRACK_DRAG_ICON;
+    state.drag_from = 0;
+    state.drag_moved = 1;
+    state.track_wx = 120;
+    state.track_wy = 130;
+    n = app_drag_ghosts(150, 160, box, 4);
+    assert(n == 2);
+    assert(box[0].x == 150 - UI_ICON / 2);
+    assert(box[0].y == 160 - UI_ICON / 2);
+    assert(box[0].w == UI_ICON + 1 && box[0].h == UI_ICON + 1);
+    assert(box[1].w == 5 * 6 + 2 * UI_ICON_LABEL_PAD_X);
+    assert(box[1].h == 8 + 2 * UI_ICON_LABEL_PAD_Y);
+    assert(box[1].x == box[0].x + UI_ICON / 2 - box[1].w / 2);
+    assert(box[1].y == box[0].y + UI_ICON + UI_ICON_LABEL_GAP
+           - UI_ICON_LABEL_PAD_Y);
+    src->ents[b].selected = 1;
+    state.drag_moved = 0;
+    assert(app_drag_ghosts(150, 160, box, 4) == 0);
+    state.drag_moved = 1;
+    state.drag_from = -1;
+    assert(app_drag_ghosts(150, 160, box, 4) == 0);
+    state.drag_from = 0;
+    dx = 150 - 120;
+    dy = 160 - 130;
+    n = app_drag_ghosts(150, 160, box, 4);
+    assert(n == 4);
+    assert(box[0].w == UI_ICON + 1 && box[0].h == UI_ICON + 1);
+    assert(box[2].w == UI_ICON + 1 && box[2].h == UI_ICON + 1);
+    assert(box[0].x == w->x + src->ents[a].x - w->scroll_x + dx);
+    assert(box[0].y == w->y + src->ents[a].y - w->scroll_y + dy);
+    assert(box[2].x == w->x + src->ents[b].x - w->scroll_x + dx);
+    assert(box[2].y == w->y + src->ents[b].y - w->scroll_y + dy);
+    assert(box[2].x - box[0].x == src->ents[b].x - src->ents[a].x);
+    assert(box[2].y - box[0].y == src->ents[b].y - src->ents[a].y);
+    assert(box[1].w == 5 * 6 + 2 * UI_ICON_LABEL_PAD_X);
+    assert(box[1].h == 8 + 2 * UI_ICON_LABEL_PAD_Y);
+    assert(box[1].x == box[0].x + UI_ICON / 2
+           - box[1].w / 2);
+    assert(box[1].y == box[0].y + UI_ICON + UI_ICON_LABEL_GAP
+           - UI_ICON_LABEL_PAD_Y);
+    assert(box[3].x - box[1].x == box[2].x - box[0].x);
+    assert(box[3].y - box[1].y == box[2].y - box[0].y);
+    assert(app_drag_ghosts(150, 160, box, 1) == 1);
+    assert(box[0].x == w->x + src->ents[a].x - w->scroll_x + dx);
+    assert(box[0].w == UI_ICON + 1);
+
+    src->view = 1;
+    w->scroll_y = 16;
+    n = app_drag_ghosts(150, 160, box, 4);
+    assert(n == 2);
+    assert(box[0].w == UI_LIST_ICON + 1 && box[0].h == UI_LIST_ROW_H);
+    assert(box[1].w == UI_LIST_ICON + 1 && box[1].h == UI_LIST_ROW_H);
+    assert(box[0].x == w->x + 2 + dx);
+    assert(box[0].y == w->y + UI_LIST_HEADER_H + a * UI_LIST_ROW_H
+           - w->scroll_y + dy);
+    assert(box[1].x == box[0].x);
+    assert(box[1].y == w->y + UI_LIST_HEADER_H + b * UI_LIST_ROW_H
+           - w->scroll_y + dy);
+    assert(box[1].y - box[0].y == (b - a) * UI_LIST_ROW_H);
+    src->ents[b].selected = 0;
+    n = app_drag_ghosts(150, 160, box, 4);
+    assert(n == 2);
+    assert(box[0].x == 150 - UI_ICON / 2);
+    assert(box[0].y == 160 - UI_ICON / 2);
+    assert(box[0].w == UI_ICON + 1 && box[0].h == UI_ICON + 1);
+    assert(box[1].y == box[0].y + UI_ICON + UI_ICON_LABEL_GAP
+           - UI_ICON_LABEL_PAD_Y);
+
+    {
+        UiBox plate;
+        assert(ui_label_box(80, 40, NULL, &plate) == 0);
+        assert(ui_label_box(80, 40, "A.TXT", &plate) == 1);
+        assert(plate.w == 5 * 6 + 2 * UI_ICON_LABEL_PAD_X);
+        assert(plate.h == 8 + 2 * UI_ICON_LABEL_PAD_Y);
+        assert(plate.x == 80 - plate.w / 2);
+        assert(plate.y == 40 - UI_ICON_LABEL_PAD_Y);
+        /* Wider than one cell, so the name takes two rows. */
+        assert(ui_label_box(80, 40, "ABCDEFGHIJKLMN", &plate) == 1);
+        assert(plate.w == 13 * 6 + 2 * UI_ICON_LABEL_PAD_X);
+        assert(plate.h == 16 + 2 * UI_ICON_LABEL_PAD_Y);
+    }
+
+    src->view = saved_view;
+    w->scroll_x = saved_sx;
+    w->scroll_y = saved_sy;
+    folder_state_clear_sel(src);
+    state.tracking = UI_TRACK_NONE;
+    state.drag_from = -2;
+    state.drag_moved = 0;
+}
+
 int
 main(void)
 {
@@ -1020,6 +1137,7 @@ main(void)
     write_file("C:/SRC/A.TXT"); write_file("C:/SRC/B.TXT");
     src = open_folder(0, "C:/SRC", 100);
     open_folder(1, "C:/DEST", 400);
+    test_drag_ghosts(src);
     test_selection(src);
     test_clipboard(src);
     test_rename_delete(src);

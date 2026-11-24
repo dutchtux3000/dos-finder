@@ -198,6 +198,10 @@ typedef struct {
     int cancel_off;
 } UiProgress;
 
+typedef struct UiBox {
+    int x, y, w, h;
+} UiBox;
+
 /* Application policy is optional. Register after ui_init; NULL clears it.
  * The table is copied. Missing callbacks do nothing; shortcut returns 0
  * for no command. Window content receives keys after menu shortcuts. */
@@ -217,6 +221,10 @@ typedef struct {
     void (*desktop_open)(int index);
     void (*drag_update)(int mx, int my);
     void (*drag_drop)(int mx, int my, int ctrl);
+    /* Icon-drag ghosts in screen pixels. Return how many were written.
+     * None leaves one box centered on the pointer.
+     * A folder window supplies these; the desktop uses its own icons. */
+    int (*drag_ghosts)(int mx, int my, UiBox *out, int max);
     void (*marquee_update)(int mx, int my);
     void (*marquee_end)(int mx, int my);
     /* Only keys unclaimed by dialogs, captures, menus, or content. */
@@ -345,6 +353,8 @@ int  ui_wheel_dispatch(GrEvent *ev);
 /* Screen-only dotted XOR rectangle, the same 1-on/1-off checker as the
  * window zoom. A screen blit must suspend it first. */
 void ui_outline_set(int x, int y, int w, int h);
+/* Same pen for several rectangles. They are drawn and erased together. */
+void ui_outline_set_boxes(const UiBox *boxes, int n);
 void ui_outline_clear(void);
 void ui_outline_suspend(void);
 void ui_outline_resume(void);
@@ -529,6 +539,13 @@ int  ui_submenu_glyph_w(void);
 int  ui_submenu_glyph_h(void);
 void ui_draw_submenu_glyph(int x, int y, int invert);
 void ui_draw_label(int cx, int y, const char *s, int selected);
+/* Caption plate. cx is the icon center and y is the first text row.
+ * The box includes the padding and is not slid onto the screen.
+ * Returns 0 when s or box is NULL. */
+int  ui_label_box(int cx, int y, const char *s, UiBox *box);
+/* Icon outline plus the caption plate under it. Returns 1 or 2.
+ * A NULL label, or room for only one box, keeps the icon outline. */
+int  ui_icon_ghost_boxes(UiBox *out, int max, int x, int y, const char *label);
 
 int  ui_cursors_init(void);
 void ui_cursors_rebuild(void);

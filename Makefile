@@ -834,7 +834,7 @@ test-app: bin $(ZIP_LINUX_OBJS)
 		-Wl,--gc-sections,--wrap=plat_eject -o $(ROOT)/bin/app_commands_test \
 		$(ROOT)/tests/app_commands_test.c $(ROOT)/src/app/selection.c $(ROOT)/src/app/desktop_model.c \
 		$(ROOT)/src/app/file_commands.c $(ROOT)/src/app/archive_commands.c $(ROOT)/src/app/file_clipboard.c \
-		$(ROOT)/src/app/dragdrop.c $(ROOT)/src/app/menu_state.c \
+		$(ROOT)/src/app/dragdrop.c $(ROOT)/src/ui/ui_draw.c $(ROOT)/src/app/menu_state.c \
 		$(ROOT)/src/app/operation_ui.c $(ROOT)/src/app/folder_state.c \
 		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/app_commands_test

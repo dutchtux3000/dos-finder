@@ -91,6 +91,7 @@ app_init(void)
     handlers.desktop_open = app_open_desk_icon;
     handlers.drag_update = app_drag_update;
     handlers.drag_drop = app_drag_drop;
+    handlers.drag_ghosts = app_drag_ghosts;
     handlers.marquee_update = app_marquee_update;
     handlers.marquee_end = app_marquee_end;
     handlers.key = app_handle_key;

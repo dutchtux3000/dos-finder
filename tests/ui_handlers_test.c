@@ -394,6 +394,104 @@ test_redraw_debug(void)
     assert(GrPixelC(GrScreenContext(), 2, 0) == bg);
     assert(GrPixelC(GrScreenContext(), 0, 2) == bg);
 
+    /* Two desktop icons keep their spacing as the pointer moves.
+     * menu_open 0 is an open menu, so the move would never reach the drag. */
+    g_ui.menu_open = -1;
+    g_ui.tracking = UI_TRACK_DRAG_ICON;
+    g_ui.drag_moved = 1;
+    g_ui.drag_from = -1;
+    g_ui.track_wx = 10;
+    g_ui.track_wy = 20;
+    g_ui.ndesk = 2;
+    g_ui.desk[0].x = 10;
+    g_ui.desk[0].y = 20;
+    g_ui.desk[0].selected = 1;
+    strcpy(g_ui.desk[0].label, "A.TXT");
+    g_ui.desk[1].x = 90;
+    g_ui.desk[1].y = 84;
+    g_ui.desk[1].selected = 1;
+    strcpy(g_ui.desk[1].label, "B.TXT");
+    handle_mouse_move(10, 20);
+    outline = GrPixelC(GrScreenContext(), 10, 20);
+    assert(outline != bg);
+    assert(GrPixelC(GrScreenContext(), 11, 20) == bg);
+    assert(GrPixelC(GrScreenContext(), 90, 84) == outline);
+    assert(ui_outline_covers(10, 20, 1, 1));
+    assert(ui_outline_covers(90, 84, 1, 1));
+    assert(!ui_outline_covers(400, 400, 8, 8));
+    {
+        UiBox plate;
+        int px, py;
+        assert(ui_label_box(10 + UI_ICON / 2,
+                            20 + UI_ICON + UI_ICON_LABEL_GAP,
+                            "A.TXT", &plate) == 1);
+        px = plate.x;
+        py = plate.y;
+        if (((px + py) & 1) != 0) {
+            px++;
+        }
+        assert(GrPixelC(GrScreenContext(), px, py) == outline);
+        assert(ui_outline_covers(plate.x, plate.y, plate.w, plate.h));
+        assert(ui_label_box(90 + UI_ICON / 2,
+                            84 + UI_ICON + UI_ICON_LABEL_GAP,
+                            "B.TXT", &plate) == 1);
+        px = plate.x;
+        py = plate.y;
+        if (((px + py) & 1) != 0) {
+            px++;
+        }
+        assert(GrPixelC(GrScreenContext(), px, py) == outline);
+    }
+    {
+        UiBox plate;
+        int px, py;
+        assert(ui_label_box(10 + UI_ICON / 2,
+                            20 + UI_ICON + UI_ICON_LABEL_GAP,
+                            "A.TXT", &plate) == 1);
+        px = plate.x;
+        py = plate.y;
+        if (((px + py) & 1) != 0) {
+            px++;
+        }
+        ui_outline_suspend();
+        assert(GrPixelC(GrScreenContext(), 10, 20) == bg);
+        assert(GrPixelC(GrScreenContext(), 90, 84) == bg);
+        assert(GrPixelC(GrScreenContext(), px, py) == bg);
+        ui_outline_resume();
+        assert(GrPixelC(GrScreenContext(), 10, 20) == outline);
+        assert(GrPixelC(GrScreenContext(), 90, 84) == outline);
+        assert(GrPixelC(GrScreenContext(), px, py) == outline);
+        handle_mouse_move(30, 40);
+        assert(GrPixelC(GrScreenContext(), 10, 20) == bg);
+        assert(GrPixelC(GrScreenContext(), 90, 84) == bg);
+        assert(GrPixelC(GrScreenContext(), px, py) == bg);
+        assert(GrPixelC(GrScreenContext(), 30, 40) == outline);
+        assert(GrPixelC(GrScreenContext(), 110, 104) == outline);
+        assert(GrPixelC(GrScreenContext(), px + 20, py + 20) == outline);
+        g_ui.desk[1].selected = 0;
+        handle_mouse_move(100, 80);
+        assert(GrPixelC(GrScreenContext(), 30, 40) == bg);
+        assert(GrPixelC(GrScreenContext(), 110, 104) == bg);
+        assert(GrPixelC(GrScreenContext(), px + 20, py + 20) == bg);
+        assert(GrPixelC(GrScreenContext(), 100 - UI_ICON / 2,
+                        80 - UI_ICON / 2) == outline);
+        assert(ui_label_box(100, 80 - UI_ICON / 2 + UI_ICON + UI_ICON_LABEL_GAP,
+                            "A.TXT", &plate) == 1);
+        px = plate.x;
+        py = plate.y;
+        if (((px + py) & 1) != 0) {
+            px++;
+        }
+        assert(GrPixelC(GrScreenContext(), px, py) == outline);
+        assert(ui_outline_covers(plate.x, plate.y, plate.w, plate.h));
+    }
+    ui_outline_clear();
+    assert(GrPixelC(GrScreenContext(), 100 - UI_ICON / 2, 80 - UI_ICON / 2) == bg);
+    g_ui.tracking = UI_TRACK_NONE;
+    g_ui.drag_moved = 0;
+    g_ui.ndesk = 0;
+    g_ui.desk[0].selected = 0;
+
     /* F12 reaches the debugger even while a dialog owns keyboard input. */
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_KEY;

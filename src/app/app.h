@@ -98,6 +98,9 @@ void app_set_view(int view, int sort);
 void app_sync_menus(void);
 void app_drag_update(int mx, int my);
 void app_drag_drop(int mx, int my, int ctrl);
+/* Folder icon-drag ghosts. 0 leaves one box centered on the pointer.
+ * struct UiBox is the toolkit rectangle. */
+int  app_drag_ghosts(int mx, int my, struct UiBox *out, int max);
 /* Finish a folder click that waited for mouse-up. moved drops it. */
 void app_folder_click_release(int moved);
 void app_marquee_update(int mx, int my);
