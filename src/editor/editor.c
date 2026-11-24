@@ -252,29 +252,15 @@ editor_open_path_impl(const char *logical, int text_only)
     if (logical == NULL || logical[0] == '\0') {
         return -1;
     }
-    if (fs_zip_is_file(logical)) {
+    /* A real directory stays a folder, including a name that looks like
+     * a picture, a sound, or a zip. A zip file opens as a folder. */
+    if (fs_is_dir(logical) || fs_zip_is_file(logical)) {
         return app_open_folder(logical, -1, -1);
-    }
-    if (fs_zip_is_inside(logical)) {
-        /* A folder named like a picture or a sound stays a folder.
-         * A picture or sound file is extracted by its opener. */
-        if (fs_is_image_name(logical) && !fs_is_dir(logical)) {
-            return picture_open_path(logical);
-        }
-        if (fs_is_sound_name(logical) && !fs_is_dir(logical)) {
-            return sound_open_path(logical);
-        }
-        if (fs_is_dir(logical)) {
-            return app_open_folder(logical, -1, -1);
-        }
     }
     if (fs_is_image_name(logical)) {
         return picture_open_path(logical);
     }
     if (fs_is_sound_name(logical)) {
-        if (fs_is_dir(logical)) {
-            return app_open_folder(logical, -1, -1);
-        }
         return sound_open_path(logical);
     }
     if (fs_is_app_name(logical) && !text_only) {

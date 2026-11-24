@@ -343,6 +343,126 @@ test_log(void)
 }
 
 static void
+expect_user(const char *arg, const char *want)
+{
+    char got[300];
+    int e;
+
+    e = plat_user_path(arg, got, (int)sizeof(got));
+    if (e != 0 || strcmp(got, want) != 0) {
+        fprintf(stderr, "fail: path '%s' -> '%s' (err %d), want '%s'\n",
+                arg != NULL ? arg : "(null)", e == 0 ? got : "", e, want);
+        g_fail = 1;
+    }
+}
+
+static void
+test_user_paths(void)
+{
+    char cwd[PLAT_PATH_N], tmp[] = "/tmp/finder-userpath-XXXXXX";
+    char abs[PLAT_PATH_N], got[16], longname[280];
+    int i;
+
+    if (getcwd(cwd, sizeof(cwd)) == NULL || mkdtemp(tmp) == NULL) {
+        expect(0, "user path sandbox");
+        return;
+    }
+    if (chdir(tmp) != 0) {
+        expect(0, "user path chdir");
+        rmdir(tmp);
+        return;
+    }
+    mkdir("dosroot", 0755);
+    mkdir("dosroot/C", 0755);
+    mkdir("dosroot/C/DESKTOP", 0755);
+    mkdir("dosroot/D", 0755);
+    mkdir("dosroot/D/WORK", 0755);
+    if (plat_init_ex("dosroot") != 0) {
+        expect(0, "user path sandbox init");
+        goto done;
+    }
+    expect_user("C:/DESKTOP/NOTE.TXT", "C:/DESKTOP/NOTE.TXT");
+    expect_user("c:\\DESKTOP\\NOTE.TXT", "C:/DESKTOP/NOTE.TXT");
+    expect_user("c:/DESKTOP/./x/../NOTE.TXT", "C:/DESKTOP/NOTE.TXT");
+    expect_user("C:/DESKTOP/", "C:/DESKTOP");
+    expect_user("C:", "C:/");
+    expect_user("C:DESKTOP", "C:/DESKTOP");
+    expect_user("D:WORK", "D:/WORK");
+    expect_user("\\DESKTOP", "C:/DESKTOP");
+    expect_user("/DESKTOP", "C:/DESKTOP");
+    expect_user("DESKTOP", "C:/DESKTOP");
+    expect_user("DESKTOP/NOTE.TXT", "C:/DESKTOP/NOTE.TXT");
+    expect_user(".\\DESKTOP", "C:/DESKTOP");
+    expect_user(".", "C:/");
+    expect_user("dosroot/C/DESKTOP", "C:/DESKTOP");
+    expect_user("dosroot\\C\\DESKTOP", "C:/DESKTOP");
+    expect_user("dosroot/C", "C:/");
+    expect_user("dosroot/C/../../outside", "C:/outside");
+    snprintf(abs, sizeof(abs), "%s/C/DESKTOP", plat_sandbox());
+    expect_user(abs, "C:/DESKTOP");
+    snprintf(abs, sizeof(abs), "%s/C/DESKTOP/../WELCOME.TXT", plat_sandbox());
+    expect_user(abs, "C:/WELCOME.TXT");
+    strcpy(got, "KEEP");
+    expect(plat_user_path(NULL, got, (int)sizeof(got)) == PLAT_ERR_SANDBOX
+           && strcmp(got, "KEEP") == 0, "null path is rejected");
+    expect(plat_user_path("", got, (int)sizeof(got)) == PLAT_ERR_SANDBOX
+           && strcmp(got, "KEEP") == 0, "empty path is rejected");
+    expect(plat_user_path("C:/FOO", got, 4) == ENAMETOOLONG
+           && strcmp(got, "KEEP") == 0, "a short buffer is left unchanged");
+    for (i = 0; i < 256; i++) {
+        longname[i] = 'a';
+    }
+    longname[256] = '\0';
+    expect(plat_user_path(longname, got, (int)sizeof(got)) == ENAMETOOLONG,
+           "an overlong relative name is rejected");
+
+    if (chdir("dosroot/C/DESKTOP") != 0) {
+        expect(0, "chdir desktop");
+        goto done;
+    }
+    expect_user("NOTE.TXT", "C:/DESKTOP/NOTE.TXT");
+    expect_user(".", "C:/DESKTOP");
+    expect_user("..", "C:/");
+    expect_user("..\\WELCOME.TXT", "C:/WELCOME.TXT");
+    expect_user("\\", "C:/");
+    expect_user("/SUB", "C:/SUB");
+    expect_user("C:", "C:/DESKTOP");
+    expect_user("C:\\", "C:/");
+    expect_user("C:NOTE.TXT", "C:/DESKTOP/NOTE.TXT");
+    expect_user("D:WORK", "D:/WORK");
+    expect_user("D:", "D:/");
+
+    if (chdir("../../D/WORK") != 0) {
+        expect(0, "chdir work");
+        goto done;
+    }
+    expect_user("FILE.TXT", "D:/WORK/FILE.TXT");
+    expect_user("C:/DESKTOP", "C:/DESKTOP");
+    expect_user("c:\\DESKTOP\\NOTE.TXT", "C:/DESKTOP/NOTE.TXT");
+    expect_user("C:", "C:/");
+    expect_user("D:", "D:/WORK");
+    expect_user("D:FILE.TXT", "D:/WORK/FILE.TXT");
+    expect_user("\\ROOT.TXT", "D:/ROOT.TXT");
+    expect_user(".", "D:/WORK");
+
+done:
+    if (chdir(tmp) != 0) {
+        expect(0, "user path cleanup dir");
+    }
+    unlink("dosroot/C.VOL");
+    rmdir("dosroot/C/SYSTOOLS");
+    rmdir("dosroot/C/DESKTOP");
+    rmdir("dosroot/C");
+    rmdir("dosroot/D/WORK");
+    rmdir("dosroot/D");
+    rmdir("dosroot");
+    if (chdir(cwd) != 0) {
+        expect(0, "restore user path cwd");
+    }
+    rmdir(tmp);
+}
+
+static void
 test_dos_paths(void)
 {
     char out[300], input[300], shortout[13];
@@ -577,6 +697,7 @@ main(void)
     test_startup_switches();
     test_dos_version();
     test_dos_paths();
+    test_user_paths();
     test_cpu_label();
     test_cpu_name();
     test_cpu_speed();

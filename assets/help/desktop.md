@@ -116,6 +116,26 @@ disabled in the Linux build.
 Choose **DF > Quit to DOS** or press **Ctrl+Q** to leave Finder. Unsaved text
 files require a save or discard decision before they can close.
 
+## Starting with a path
+
+Finder can open one file or folder named when you start it.
+
+- A full path includes the drive, such as C:\DESKTOP\NOTE.TXT
+  or C:/DESKTOP/NOTE.TXT.
+- C: alone is the current directory on that drive. C:NOTE.TXT is a
+  name in that directory. C:\ is the root of the drive.
+- An absolute path starts at the root of the current drive, such as
+  \DESKTOP or /DESKTOP.
+- A relative path starts in the directory you started Finder from,
+  such as NOTE.TXT or DESKTOP\NOTES.
+
+A folder opens a [folder window](folder.md). A file opens the same way
+as a double-click: text in the [editor](editor.md), a picture in
+[Pictures](picture.md), and a sound in [Sound](sound.md). A zip file
+opens as a folder. On Linux, a path inside the dosroot sandbox is
+accepted as well. The current directory is that sandbox folder when
+you start there, and C:\ otherwise.
+
 ## More help
 New to Finder? Choose **Help > First time use** or read the
 [first time use guide](firstuse.md) for a short walkthrough.

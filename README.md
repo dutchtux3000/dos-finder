@@ -63,6 +63,8 @@ The Screen page has a **Screensaver** checkbox, off by default, and a timeout of
 
 Start Finder or the installer with `--log` (DOS also accepts `/log`) to write `FINDER.LOG` or `INSTALL.LOG` beside the program for this run. The switch ignores case. Each logged start replaces the previous file. A start without the switch writes no log. Linux uses `dosroot/C` and also sends the same lines to stderr. The log records startup, drive queries, and file operations, including zip extraction, copy, move, and delete. `--help` exits without opening a log.
 
+A path on the command line opens that file or folder after the desktop is ready. A full path includes the drive (`C:\DIR\FILE` or `C:/DIR/FILE`). `C:` is that drive's current directory, and `C:FILE` is a name in it. An absolute path starts at the current drive (`\DIR\FILE`). A relative path starts in the current directory. A folder opens a folder window. On Linux, a path inside `dosroot` is accepted as well. When the process is not already inside a sandbox volume, the current directory is `C:\`.
+
 ## Names, archives, and programs
 
 Select a floppy or hard-disk icon and press F2 (File → Rename) to change its volume label. Labels allow 1–11 characters, may contain spaces, and are stored in uppercase. CD-ROM labels are read-only. The drive letter and file paths stay the same.

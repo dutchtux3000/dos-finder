@@ -112,6 +112,16 @@ int  plat_mkdir(const char *host);
  * Retains complete components, resolves dot/parent components, and
  * rejects output beyond the DOS 259-character path limit. */
 int  plat_dos_path(const char *logical, char *host, int n);
+/* Command-line path to a logical DOS path. A full path includes the
+ * drive (C:\DIR\FILE or C:/DIR/FILE). C: is that drive's current
+ * directory, and C:NAME is a name in it. An absolute path starts at
+ * the current drive (\DIR\FILE or /DIR/FILE). A relative path starts
+ * in the current directory. On Linux that directory is the process
+ * directory when it lies inside the sandbox, and C:/ otherwise. A
+ * host path inside the sandbox is accepted. A host path outside it
+ * is read as a DOS path and is not opened on the host. 0 on success.
+ * PLAT_ERR_SANDBOX or ENAMETOOLONG on failure, leaving logical unchanged. */
+int  plat_user_path(const char *arg, char *logical, int n);
 int  plat_host_path(const char *logical, char *host, int n);
 const char *plat_sandbox(void);
 #define PLAT_DRIVE_HARD    0

@@ -271,6 +271,8 @@ The process is single-threaded. The main loop lives in `src/app/main.c`:
 7. Loop: `GrEventRead` / `GrEventWait` → `ui_dispatch` → if dirty, `ui_frame()` (paint damaged rects into the backbuffer, `GrBitBlt` those rects) → `ui_clock_refresh()`
 8. On confirmed quit: confirm document saves, save enabled `FINDER.WIN` windows, dispose documents, destroy context, `GrMouseEraseCursor()`, `GrEventUnInit()`, `GrSetMode(GR_default_text)`
 
+After the boot screen, the first non-option argument opens unless this process is resuming after a DOS program or `--about` was given. `plat_user_path` accepts a full path (`C:\DIR\FILE` or `C:/DIR/FILE`), that drive's current directory (`C:` or `C:FILE`), an absolute path on the current drive (`\DIR\FILE` or `/DIR/FILE`), and a relative path. On DOS the current directory is the process directory. On Linux it is that directory when it lies inside the sandbox, and `C:\` otherwise. A host path that lands inside the sandbox is accepted. A host path outside the sandbox is read as a DOS path and is not opened on the host. A directory, including one whose name looks like a picture, a sound, or a zip, and a zip file, open a folder window. Any other file uses `editor_open_path`.
+
 `GrEventRead` returns immediately with `GREV_NULL` when idle. The loop should `GrEventWait` when nothing is dirty and no tracking (drag/marquee/progress) is active, to avoid a 100% CPU spin. During drag/progress it polls.
 
 ### Event / UI stack

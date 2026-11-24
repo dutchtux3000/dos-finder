@@ -123,7 +123,10 @@ print_help(void)
         "  --about\n"
         "      Open the About window.\n"
         "  path\n"
-        "      Open that file or folder.\n"
+        "      Open that file or folder. A full path includes the drive\n"
+        "      (C:\\DIR\\FILE). An absolute path starts at the current\n"
+        "      drive (\\DIR\\FILE). A relative path starts in the current\n"
+        "      directory. A folder opens a folder window.\n"
         "  --help, -h\n"
         "      Print this text and exit.\n"
         "\n"
@@ -222,9 +225,10 @@ main(int argc, char **argv)
     FinderSaver saver;
     long remaining;
     int input, transition, i;
-    int width, height, show_about, video_override, result;
+    int width, height, show_about, video_override, result, resolved;
     unsigned long started;
     const char *open_path;
+    char logical[FS_PATH_N];
     const char *launch_dir, *resume, *mode;
     int run_bpp;
 
@@ -333,7 +337,15 @@ main(int argc, char **argv)
     } else if (show_about) {
         app_about();
     } else if (open_path != NULL) {
-        editor_open_path(open_path);
+        resolved = plat_user_path(open_path, logical, (int)sizeof(logical));
+        if (resolved != 0) {
+            plat_log("startup path %s: error %d (%s)", open_path, resolved,
+                     fs_err_text(resolved));
+            ui_error(fs_err_text(resolved));
+        } else {
+            plat_log("startup path %s -> %s", open_path, logical);
+            editor_open_path(logical);
+        }
     }
     if (resume == NULL) first_use_show();
     ui_frame();

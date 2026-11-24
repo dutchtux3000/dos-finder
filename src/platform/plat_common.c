@@ -1,6 +1,13 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <errno.h>
+#include <unistd.h>
+#ifdef __DJGPP__
+#include <dpmi.h>
+#include <fcntl.h>
+#include <go32.h>
+#include <sys/movedata.h>
+#endif
 #ifdef __DJGPP__
 #include <time.h>
 #else
@@ -400,4 +407,345 @@ plat_dos_path(const char *logical, char *host, int n)
     path[len] = '\0';
     memcpy(host, path, (size_t)len + 1);
     return 0;
+}
+
+static int
+copy_out(char *out, int n, const char *src)
+{
+    int len;
+
+    len = (int)strlen(src);
+    if (out == NULL || len + 1 > n) {
+        return ENAMETOOLONG;
+    }
+    memcpy(out, src, (size_t)len + 1);
+    return 0;
+}
+
+static int
+is_drive_path(const char *s)
+{
+    char c;
+
+    if (s == NULL || s[1] != ':') {
+        return 0;
+    }
+    c = s[0];
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+}
+
+static char
+drive_letter(char c)
+{
+    if (c >= 'a' && c <= 'z') {
+        return (char)(c - 'a' + 'A');
+    }
+    return c;
+}
+
+static int
+join_rel(const char *dir, const char *rel, char *out, int n)
+{
+    char combined[PLAT_PATH_N];
+    int ld, lr, slash;
+
+    if (dir == NULL || rel == NULL) {
+        return PLAT_ERR_SANDBOX;
+    }
+    ld = (int)strlen(dir);
+    lr = (int)strlen(rel);
+    slash = 1;
+    if (ld > 0 && (dir[ld - 1] == '/' || dir[ld - 1] == '\\')) {
+        slash = 0;
+    }
+    if (ld + slash + lr + 1 > (int)sizeof(combined)) {
+        return ENAMETOOLONG;
+    }
+    memcpy(combined, dir, (size_t)ld);
+    if (slash) {
+        combined[ld] = '/';
+        ld++;
+    }
+    memcpy(combined + ld, rel, (size_t)lr + 1);
+    return plat_dos_path(combined, out, n);
+}
+
+#ifndef __DJGPP__
+static int
+host_clean(const char *in, char *out, int n)
+{
+    char buf[PLAT_PATH_N];
+    int i, start, comp, len;
+
+    if (in == NULL || in[0] != '/' || out == NULL || n < 2) {
+        return -1;
+    }
+    buf[0] = '/';
+    len = 1;
+    i = 0;
+    while (in[i] == '/') {
+        i++;
+    }
+    while (in[i] != '\0') {
+        start = i;
+        while (in[i] != '\0' && in[i] != '/') {
+            i++;
+        }
+        comp = i - start;
+        if (comp == 2 && in[start] == '.' && in[start + 1] == '.') {
+            while (len > 1 && buf[len - 1] != '/') {
+                len--;
+            }
+            if (len > 1 && buf[len - 1] == '/') {
+                len--;
+            }
+            if (len < 1) {
+                buf[0] = '/';
+                len = 1;
+            }
+        } else if (comp > 1 || (comp == 1 && in[start] != '.')) {
+            if (len > 1) {
+                if (len + 1 >= (int)sizeof(buf)) {
+                    return -1;
+                }
+                buf[len++] = '/';
+            }
+            if (len + comp >= (int)sizeof(buf)) {
+                return -1;
+            }
+            memcpy(buf + len, in + start, (size_t)comp);
+            len += comp;
+        }
+        while (in[i] == '/') {
+            i++;
+        }
+    }
+    buf[len] = '\0';
+    if (len + 1 > n) {
+        return -1;
+    }
+    memcpy(out, buf, (size_t)len + 1);
+    return 0;
+}
+
+static int
+slash_copy(const char *arg, char *out, int n)
+{
+    int i;
+
+    for (i = 0; arg[i] != '\0'; i++) {
+        if (i >= n - 1) {
+            return -1;
+        }
+        out[i] = (arg[i] == '\\') ? '/' : arg[i];
+    }
+    out[i] = '\0';
+    return 0;
+}
+
+/* Map a cleaned host path under the sandbox to C:/... A path outside
+ * the sandbox, or one that is not inside a volume directory, fails. */
+static int
+host_to_logical(const char *host, char *logical, int n)
+{
+    const char *sand, *rest;
+    char dos[PLAT_PATH_N];
+    char letter;
+    int slen, rlen;
+
+    sand = plat_sandbox();
+    if (sand == NULL || sand[0] == '\0' || host == NULL || host[0] != '/') {
+        return PLAT_ERR_SANDBOX;
+    }
+    slen = (int)strlen(sand);
+    if (strncmp(host, sand, (size_t)slen) != 0
+        || (host[slen] != '\0' && host[slen] != '/')) {
+        return PLAT_ERR_SANDBOX;
+    }
+    rest = host + slen;
+    if (rest[0] == '/') {
+        rest++;
+    }
+    if (rest[0] == '\0'
+        || !((rest[0] >= 'A' && rest[0] <= 'Z')
+             || (rest[0] >= 'a' && rest[0] <= 'z'))
+        || (rest[1] != '\0' && rest[1] != '/')) {
+        return PLAT_ERR_SANDBOX;
+    }
+    letter = drive_letter(rest[0]);
+    dos[0] = letter;
+    dos[1] = ':';
+    dos[2] = '/';
+    if (rest[1] == '/') {
+        rest += 2;
+        rlen = (int)strlen(rest);
+        if (3 + rlen >= (int)sizeof(dos)) {
+            return ENAMETOOLONG;
+        }
+        memcpy(dos + 3, rest, (size_t)rlen + 1);
+    } else {
+        dos[3] = '\0';
+    }
+    return plat_dos_path(dos, logical, n);
+}
+
+static int
+host_abs(const char *arg, char *out, int n)
+{
+    char cwd[PLAT_PATH_N];
+    char joined[PLAT_PATH_N];
+    int lc, la;
+
+    if (arg == NULL || arg[0] == '\0') {
+        return -1;
+    }
+    if (arg[0] == '/') {
+        return host_clean(arg, out, n);
+    }
+    if (getcwd(cwd, sizeof(cwd)) == NULL) {
+        return -1;
+    }
+    lc = (int)strlen(cwd);
+    la = (int)strlen(arg);
+    if (lc + 1 + la + 1 > (int)sizeof(joined)) {
+        return -1;
+    }
+    memcpy(joined, cwd, (size_t)lc);
+    joined[lc] = '/';
+    memcpy(joined + lc + 1, arg, (size_t)la + 1);
+    return host_clean(joined, out, n);
+}
+#endif
+
+static int
+logical_cwd(char *out, int n)
+{
+#ifdef __DJGPP__
+    char raw[PLAT_PATH_N];
+
+    if (getcwd(raw, sizeof(raw)) != NULL && plat_dos_path(raw, out, n) == 0) {
+        return 0;
+    }
+#else
+    char raw[PLAT_PATH_N];
+    char clean[PLAT_PATH_N];
+
+    if (getcwd(raw, sizeof(raw)) != NULL
+        && host_clean(raw, clean, (int)sizeof(clean)) == 0
+        && host_to_logical(clean, out, n) == 0) {
+        return 0;
+    }
+#endif
+    return plat_install_dir(out, n);
+}
+
+static int
+drive_dir(char letter, char *out, int n)
+{
+    char cur[260];
+    int e;
+
+    letter = drive_letter(letter);
+    e = logical_cwd(cur, (int)sizeof(cur));
+    if (e == 0 && drive_letter(cur[0]) == letter && cur[1] == ':') {
+        return copy_out(out, n, cur);
+    }
+#ifdef __DJGPP__
+    {
+        __dpmi_regs r;
+        char raw[260], dos[PLAT_PATH_N], zeros[260];
+        unsigned long started;
+        int error, lfn;
+
+        /* Another drive's current directory. The current drive already
+         * came from getcwd and does not touch the disk again. */
+        plat_log("path drive %c: query", letter);
+        started = plat_msec();
+        memset(zeros, 0, sizeof(zeros));
+        dosmemput(zeros, sizeof(zeros), __tb);
+        memset(&r, 0, sizeof(r));
+        lfn = _use_lfn(0) != 0;
+        if (lfn) {
+            r.x.ax = 0x7147;
+        } else {
+            r.h.ah = 0x47;
+        }
+        r.h.dl = (unsigned char)(letter - 'A' + 1);
+        r.x.ds = (unsigned short)(__tb >> 4);
+        r.x.si = (unsigned short)(__tb & 15);
+        error = 0;
+        if (__dpmi_int(0x21, &r) != 0 || (r.x.flags & 1) != 0) {
+            error = r.x.ax != 0 ? (int)r.x.ax : EIO;
+        }
+        if (error == 0) {
+            dosmemget(__tb, sizeof(raw), raw);
+            raw[(int)sizeof(raw) - 1] = '\0';
+            if (snprintf(dos, sizeof(dos), "%c:/%s", letter, raw)
+                < (int)sizeof(dos)
+                && plat_dos_path(dos, out, n) == 0) {
+                plat_log_step(started, "path drive %c: %s", letter, out);
+                return 0;
+            }
+            error = ENAMETOOLONG;
+        }
+        plat_log_step(started, "path drive %c: error %d", letter, error);
+    }
+#endif
+    if (n < 4) {
+        return ENAMETOOLONG;
+    }
+    out[0] = letter;
+    out[1] = ':';
+    out[2] = '/';
+    out[3] = '\0';
+    return 0;
+}
+
+int
+plat_user_path(const char *arg, char *logical, int n)
+{
+    char base[260];
+    char combined[PLAT_PATH_N];
+    int e;
+
+    if (arg == NULL || arg[0] == '\0' || logical == NULL || n < 4) {
+        return PLAT_ERR_SANDBOX;
+    }
+    if (is_drive_path(arg)) {
+        if (arg[2] == '\0') {
+            return drive_dir(arg[0], logical, n);
+        }
+        if (arg[2] == '/' || arg[2] == '\\') {
+            return plat_dos_path(arg, logical, n);
+        }
+        e = drive_dir(arg[0], base, (int)sizeof(base));
+        if (e != 0) {
+            return e;
+        }
+        return join_rel(base, arg + 2, logical, n);
+    }
+#ifndef __DJGPP__
+    {
+        char slashed[PLAT_PATH_N];
+        char host[PLAT_PATH_N];
+
+        if (slash_copy(arg, slashed, (int)sizeof(slashed)) == 0
+            && host_abs(slashed, host, (int)sizeof(host)) == 0
+            && host_to_logical(host, logical, n) == 0) {
+            return 0;
+        }
+    }
+#endif
+    e = logical_cwd(base, (int)sizeof(base));
+    if (e != 0) {
+        return e;
+    }
+    if (arg[0] == '/' || arg[0] == '\\') {
+        if (snprintf(combined, sizeof(combined), "%c:%s",
+                     drive_letter(base[0]), arg) >= (int)sizeof(combined)) {
+            return ENAMETOOLONG;
+        }
+        return plat_dos_path(combined, logical, n);
+    }
+    return join_rel(base, arg, logical, n);
 }
