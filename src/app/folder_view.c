@@ -10,6 +10,8 @@
 #include "fs/fs.h"
 #include "app/app.h"
 #include "app/desktop_model.h"
+#include "app/connections.h"
+#include "help/topics.h"
 #include "editor/editor.h"
 #include "platform/plat.h"
 #include "cd/cdplay.h"
@@ -25,6 +27,10 @@ fmt_info(FolderView *m, char *buf, int n)
     unsigned long total_k, free_k;
 
     (void)n;
+    if (connection_path_id(m->path)) {
+        sprintf(buf, "%d items\t\t", m->n);
+        return;
+    }
     vol = fs_volume_letter(fs_volume_of(m->path));
     /* Unread floppy or CD-ROM: item count only. Sizes stay blank. */
     if (vol != NULL && !vol->media
@@ -72,6 +78,7 @@ app_path_is_locked(const char *logical)
     if (logical == NULL || logical[0] == '\0') {
         return 0;
     }
+    if (connection_path_id(logical)) return 0;
     letter = fs_volume_of(logical);
     vol = fs_volume_letter(letter);
     if (vol != NULL && vol->drive == PLAT_DRIVE_CDROM) {
@@ -1051,7 +1058,7 @@ folder_location(UiWindow *w)
     FolderView *v;
 
     v = (FolderView *)w->model;
-    return v != NULL ? v->path : NULL;
+    return v != NULL && !connection_path_id(v->path) ? v->path : NULL;
 }
 
 /* The next unused step. Folders and documents share it. A window that
@@ -1093,20 +1100,25 @@ app_open_folder(const char *logical, int x, int y)
     UiState *ui;
     FolderView *m;
     int i, idx, zerr;
+    unsigned long connection;
+    const ConnectionProfile *profile;
+    const char *remote;
     UiWindow *w;
     char title[FS_PATH_N];
 
     ui = ui_get();
+    connection = connection_path_id(logical);
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_FOLDER
             && ui->windows[i].model) {
             m = (FolderView *)ui->windows[i].model;
-            if (plat_pathcasecmp(m->path, logical) == 0) {
+            if (connection ? strcmp(m->path, logical) == 0
+                           : plat_pathcasecmp(m->path, logical) == 0) {
                 ui_zoom_cancel();
                 ui_window_raise(i);
                 app_folder_help_tag(&ui->windows[i]);
                 /* A later open of a floppy or CD-ROM reads the disc again. */
-                if (fs_volume_is_removable(fs_volume_of(logical))) {
+                if (!connection && fs_volume_is_removable(fs_volume_of(logical))) {
                     ui_cursor_begin_wait();
                     folder_state_reload(m);
                     app_refresh_volume_chrome(logical);
@@ -1118,7 +1130,7 @@ app_open_folder(const char *logical, int x, int y)
             }
         }
     }
-    if (app_zip_prepare(logical) != 0) {
+    if (!connection && app_zip_prepare(logical) != 0) {
         ui_zoom_cancel();
         return -1;
     }
@@ -1130,16 +1142,26 @@ app_open_folder(const char *logical, int x, int y)
         ui_error("Too many windows to open.");
         return -1;
     }
-    if (fs_zip_contains(logical) && m->data->load_err != 0
+    if ((connection || fs_zip_contains(logical)) && m->data->load_err != 0
         && m->data->load_err != FS_ERR_TOOMANY) {
         zerr = m->data->load_err;
         folder_state_release(m);
         ui_cursor_end_wait();
         ui_zoom_cancel();
-        ui_error(fs_err_text(zerr));
+        if (zerr != FS_ERR_CANCEL)
+            ui_error(connection ? ftp_error(zerr) : fs_err_text(zerr));
         return -1;
     }
-    app_folder_title(logical, title, (int)sizeof(title));
+    if (connection) {
+        remote = connection_path_remote(logical);
+        profile = connection_profile_find(connection);
+        if (profile && strcmp(profile->folder, remote) == 0)
+            snprintf(title, sizeof(title), "%s", profile->name);
+        else
+            snprintf(title, sizeof(title), "%s", strrchr(remote, '/') + 1);
+    } else {
+        app_folder_title(logical, title, (int)sizeof(title));
+    }
     strncpy(m->title, title, sizeof(m->title) - 1);
     m->title[sizeof(m->title) - 1] = '\0';
     if (x < 0 || y < 0) {
@@ -1155,13 +1177,14 @@ app_open_folder(const char *logical, int x, int y)
     w = &ui->windows[idx];
     w->model = m;
     app_folder_help_tag(w);
+    if (connection) w->context_tag = HELP_CONNECTIONS;
     w->location = folder_location;
     w->draw_content = draw_folder;
     w->event_content = folder_event;
     w->on_wheel = folder_wheel;
     w->close_query = folder_close;
     apply_info(w, m);
-    app_refresh_volume_chrome(logical);
+    if (!connection) app_refresh_volume_chrome(logical);
     ui_mark_dirty();
     ui_frame();
     ui_cursor_end_wait();
@@ -1187,6 +1210,7 @@ app_refresh_folders(void)
         if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_FOLDER
             && ui->windows[i].model) {
             m = (FolderView *)ui->windows[i].model;
+            if (connection_path_id(m->path)) continue;
             folder_state_reload(m);
             apply_info(&ui->windows[i], m);
         }
@@ -1236,6 +1260,9 @@ restore_sel(FolderView *m, const char *names, int nnames,
 {
     int i, s;
     const char *nm;
+    int (*compare)(const char *, const char *);
+
+    compare = connection_path_id(m->path) ? strcmp : plat_pathcasecmp;
 
     for (i = 0; i < m->n; i++) {
         m->ents[i].selected = 0;
@@ -1243,7 +1270,7 @@ restore_sel(FolderView *m, const char *names, int nnames,
     for (s = 0; s < nnames; s++) {
         nm = names + s * FS_NAME_N;
         for (i = 0; i < m->n; i++) {
-            if (plat_pathcasecmp(m->ents[i].file->label, nm) == 0) {
+            if (compare(m->ents[i].file->label, nm) == 0) {
                 m->ents[i].selected = 1;
                 break;
             }
@@ -1253,7 +1280,7 @@ restore_sel(FolderView *m, const char *names, int nnames,
     m->anchor = -1;
     if (primary != NULL && primary[0] != '\0') {
         for (i = 0; i < m->n; i++) {
-            if (plat_pathcasecmp(m->ents[i].file->label, primary) == 0) {
+            if (compare(m->ents[i].file->label, primary) == 0) {
                 m->primary = i;
                 m->ents[i].selected = 1;
                 break;
@@ -1262,7 +1289,7 @@ restore_sel(FolderView *m, const char *names, int nnames,
     }
     if (anchor != NULL && anchor[0] != '\0') {
         for (i = 0; i < m->n; i++) {
-            if (plat_pathcasecmp(m->ents[i].file->label, anchor) == 0) {
+            if (compare(m->ents[i].file->label, anchor) == 0) {
                 m->anchor = i;
                 break;
             }
@@ -1399,8 +1426,10 @@ app_refresh_front(void)
         }
     }
     ui_cursor_begin_wait();
-    plat_dosbox_rescan(fs_volume_of(m->path));
-    fs_refresh_volumes();
+    if (!connection_path_id(m->path)) {
+        plat_dosbox_rescan(fs_volume_of(m->path));
+        fs_refresh_volumes();
+    }
     err = folder_state_reload(m);
     restore_sel(m, names, kept, primary, anchor);
     if (names != NULL) {
@@ -1422,8 +1451,8 @@ app_refresh_front(void)
     ui_invalidate_window(w);
     ui_frame();
     ui_cursor_end_wait();
-    if (err != 0 && err != FS_ERR_TOOMANY) {
-        ui_error(fs_err_text(err));
+    if (err != 0 && err != FS_ERR_TOOMANY && err != FS_ERR_CANCEL) {
+        ui_error(connection_path_id(m->path) ? ftp_error(err) : fs_err_text(err));
     } else if (m->data->listing.truncated) {
         ui_alert(fs_err_text(FS_ERR_TOOMANY));
     }
@@ -1639,6 +1668,10 @@ app_open_entry(FolderView *m, int idx)
     }
     e = &m->ents[idx];
     app_zoom_from_entry(m, idx);
+    if (connection_path_id(m->path)) {
+        app_connection_open_entry(m, idx);
+        return;
+    }
     if (fs_join(path, (int)sizeof(path), m->path, e->file->label) != 0) {
         ui_zoom_cancel();
         return;

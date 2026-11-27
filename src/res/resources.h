@@ -58,6 +58,7 @@ const UiIcon *icon_sound(void);
 const UiIcon *icon_midi(void);
 const UiIcon *icon_zip(void);
 const UiIcon *icon_disk(void);
+const UiIcon *icon_ftp(void);
 const UiIcon *icon_floppy(void);
 const UiIcon *icon_cdrom(void);
 /* Audio CD track. Not a file, so it is not chosen by name. */

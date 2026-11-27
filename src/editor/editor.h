@@ -14,6 +14,8 @@ typedef struct {
 } EditorDoc;
 
 int  editor_open_path(const char *logical);
+/* Load a local copy into memory as a new document with a Save As name. */
+int  editor_open_copy(const char *logical, const char *name);
 /* Explicit BAT Edit and restoration bypass executable dispatch. */
 int  editor_open_text(const char *logical);
 int  editor_new_untitled(void);

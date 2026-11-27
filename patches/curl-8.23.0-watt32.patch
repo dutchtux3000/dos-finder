@@ -1,0 +1,59 @@
+--- a/lib/cf-socket.c
++++ b/lib/cf-socket.c
+@@ -484,7 +484,7 @@
+   }
+ #endif /* USE_SO_NOSIGPIPE */
+ 
+-#if defined(HAVE_FCNTL) && !defined(SOCK_CLOEXEC)
++#if defined(HAVE_FCNTL) && !defined(SOCK_CLOEXEC) && !defined(USE_WATT32)
+   if(fcntl(*sockfd, F_SETFD, FD_CLOEXEC) < 0) {
+     failf(data, "fcntl set CLOEXEC: %s",
+           curlx_strerror(SOCKERRNO, errbuf, sizeof(errbuf)));
+--- a/lib/curl_setup.h
++++ b/lib/curl_setup.h
+@@ -965,6 +965,8 @@
+  */
+ #ifdef USE_LWIPSOCK
+ #  define sfcntl  lwip_fcntl
++#elif defined(USE_WATT32)
++#  define sfcntl  fcntlsocket
+ #else
+ #  define sfcntl  fcntl
+ #endif
+--- a/lib/vtls/mbedtls.c
++++ b/lib/vtls/mbedtls.c
+@@ -90,6 +90,9 @@
+   size_t send_blocked_len;
+   BIT(initialized); /* mbedtls_ssl_context is initialized */
+   BIT(sent_shutdown);
++#ifdef USE_WATT32
++  BIT(peer_close_notify);
++#endif
+   BIT(send_blocked);
+ };
+ 
+@@ -1371,6 +1374,14 @@
+     backend->sent_shutdown = TRUE;
+     if(send_shutdown) {
+       ret = mbedtls_ssl_close_notify(&backend->ssl);
++#ifdef USE_WATT32
++      /* Watt-32 can reject writes after the peer's TCP FIN, even when we
++       * already received the authenticated TLS close alert. */
++      if(ret == -1 && backend->peer_close_notify) {
++        *done = TRUE;
++        goto out;
++      }
++#endif
+       switch(ret) {
+       case 0: /* we sent it, receive from the server */
+         break;
+@@ -1500,6 +1511,9 @@
+       result = CURLE_AGAIN;
+       break;
+     case MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY:
++#ifdef USE_WATT32
++      backend->peer_close_notify = TRUE;
++#endif
+       result = CURLE_OK;
+       break;
+     default:

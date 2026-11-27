@@ -45,6 +45,9 @@ static const UiIcon ic_disk = {
     "disk", finder_icon_disk, finder_icon_disk_16
 };
 #ifndef FINDER_INSTALL
+static const UiIcon ic_ftp = {
+    "ftp", finder_icon_ftp, finder_icon_ftp_16
+};
 static const UiIcon ic_floppy = {
     "floppy", finder_icon_floppy, finder_icon_floppy_16
 };
@@ -163,6 +166,7 @@ const UiIcon *icon_disk(void)         { return &ic_disk; }
 #ifndef FINDER_INSTALL
 
 
+const UiIcon *icon_ftp(void)          { return &ic_ftp; }
 const UiIcon *icon_floppy(void)       { return &ic_floppy; }
 const UiIcon *icon_cdrom(void)        { return &ic_cdrom; }
 const UiIcon *icon_track(void)        { return &ic_track; }

@@ -125,6 +125,9 @@ void app_search(void) { }
 void app_search_locate(void) { }
 void ui_menu_close(void) { test_ui.menu_open = -1; }
 void app_sync_menus(void) { }
+int app_connection_front(void) { return 0; }
+int app_connection_command(int cmd) { (void)cmd; return 0; }
+int app_connection_menu_enabled(int cmd, int enabled) { (void)cmd; return enabled; }
 void ui_invalidate(int x, int y, int w, int h)
 {
     (void)x; (void)y; (void)w; (void)h;

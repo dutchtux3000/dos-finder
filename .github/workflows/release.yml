@@ -39,6 +39,10 @@ jobs:
             tar \
             bzip2 \
             libfl2 \
+            cmake \
+            nasm \
+            patch \
+            xz-utils \
             python3
 
       - name: Bootstrap DJGPP

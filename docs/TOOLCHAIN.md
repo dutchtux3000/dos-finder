@@ -117,6 +117,10 @@ FINDER.EXE
 
 Omit `D:` if `dosroot/D` is absent. `machine=svga_s3`, `cycles=max`. `[mouse] builtin_dos_mouse_driver_model=wheel` makes DOSBox Staging's built-in driver report CuteMouse wheel notches. Other engines ignore that key.
 
+Put `ne2000.zip` or the extracted `NE2000.COM` in `dosroot/C/driver`
+to enable networking with `make run-dosbox`. The launcher prefers DOSBox
+Staging for that setup and loads the guest driver before starting Finder.
+
 ## Makefile targets (eventual)
 
 | Target | What |

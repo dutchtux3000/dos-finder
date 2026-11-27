@@ -90,7 +90,7 @@ static int
 open_window(const char *path, UiWindowKind kind, void *model)
 {
     int idx;
-    assert(test_ui.hold_frames);
+    assert(test_ui.hold_frames || path[0] == '@');
     snprintf(opened[open_count++], UI_PATH_N, "%s", path);
     if (failed_open && kind == UI_WK_DOCUMENT) return -1;
     idx = app_window_create(kind, "test", 10, 40, 300, 200);
@@ -163,6 +163,61 @@ assert_restored(int count)
         assert(w->w == 500 && w->h == 300);
     }
 }
+static int remote_asks[3];
+
+static unsigned long
+remote_id(const char *path)
+{
+    if (strncmp(path, "@1:/", 4) == 0) return 1;
+    if (strncmp(path, "@2:/", 4) == 0) return 2;
+    return 0;
+}
+
+static int
+transient_picture(const char *path)
+{
+    return strcmp(path, "C:/PICS.ZIP/G4.TIF") == 0;
+}
+
+static int
+remote_restore(const char *path, int ask, int x, int y)
+{
+    unsigned long id;
+
+    assert(!test_ui.hold_frames);
+    id = remote_id(path);
+    assert(id > 0 && id <= 2 && x == 30 && y == 50);
+    assert(ask == (remote_asks[id] == 0));
+    if (ask) remote_asks[id]++;
+    if (id == 2) return -1;
+    return open_window(path, UI_WK_FOLDER, &folder);
+}
+
+static void
+test_remote_restore(const char *host)
+{
+    static const char *const paths[] = {"@1:/", "@2:/", "@1:/remote", "@2:/other"};
+    const char *position;
+    FILE *fp;
+    int i;
+
+    clear_ui();
+    fp = fopen(host, "w");
+    assert(fp);
+    fputs("FINDER.WIN 1\nremember=1\ndesktop=0\n", fp);
+    position = "30\t50\t500\t300\t1\t2\t1\t0\t0\t0\t0\t0\t0\t0";
+    for (i = 0; i < 4; i++)
+        fprintf(fp, "window=R\t%s\t%s\n", position, paths[i]);
+    assert(fclose(fp) == 0);
+    session_remote_handler(remote_id, remote_restore);
+    session_load();
+    assert(session_has_remote_windows());
+    session_restore();
+    assert_restored(2);
+    assert(!strcmp(opened[0], paths[0]) && !strcmp(opened[1], paths[2]));
+    assert(remote_asks[1] == 1 && remote_asks[2] == 1);
+}
+
 int
 main(void)
 {
@@ -246,6 +301,9 @@ main(void)
     assert(session_save_enabled(1) == 0);
     seed_windows(); document.untitled = 1;
     assert(session_save_windows() == 0 && g_count == 2);
+    session_transient_paths(transient_picture);
+    assert(session_save_windows() == 0 && g_count == 1 && g_windows[0].kind == 'F');
+    session_transient_paths(NULL);
     clear_ui();
     assert(session_save_windows() == 0);
     session_load();
@@ -264,6 +322,7 @@ main(void)
     fp = fopen(host, "w"); assert(fp);
     fputs("FINDER.WIN 99\nremember=1\n", fp); fclose(fp);
     session_load(); assert(!session_enabled() && g_count == 0);
+    test_remote_restore(host);
     /* No paths or window data leak into the ordinary INI. */
     assert(session_host("FINDER.INI", line) == 0 && access(line, F_OK) != 0);
     assert(unlink(host) == 0 && rmdir(test_root) == 0);

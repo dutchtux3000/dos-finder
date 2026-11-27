@@ -1,3 +1,4 @@
+#include "app/connections.h"
 /*
  * DOS Finder — entry point.
  *
@@ -329,6 +330,11 @@ main(int argc, char **argv)
     boot_step("Building desktop...", 5, 5);
     if (session_enabled() || resume != NULL) {
         boot_step("Restoring windows...", 5, 5);
+        if (session_has_remote_windows()) {
+            boot_end();
+            ui_mark_dirty();
+            ui_frame();
+        }
         session_restore();
     }
     boot_end();
@@ -433,11 +439,13 @@ main(int argc, char **argv)
 
     plat_log("Quit");
     app_players_shutdown();
-    if (app_run_pending()) picture_shutdown();
+    picture_shutdown();
+    app_connection_files_close();
     ui_shutdown();
     GrMouseEraseCursor();
     GrEventUnInit();
     GrSetMode(GR_default_text);
+    app_connections_close();
     plat_shutdown();
     return app_run_pending() ? 77 : 0;
 }

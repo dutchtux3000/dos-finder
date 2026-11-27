@@ -158,6 +158,7 @@ typedef struct {
     int focused;
     int maxlen; /* Capacity excluding NUL. */
     int byte_max; /* Highest printable byte; zero uses 255. */
+    int masked; /* Draw asterisks and disable copying to the clipboard. */
     int (*accept)(void *ctx, const char *text); /* Optional partial-text filter. */
     void *accept_ctx;
     int scroll; /* First visible character. */

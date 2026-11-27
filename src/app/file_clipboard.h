@@ -3,5 +3,7 @@
 
 /* Menu availability only. Paths and cut/copy state stay private. */
 int app_file_can_paste(void);
+int app_file_clipboard_copy_count(void);
+const char *app_file_clipboard_copy_path(int index);
 
 #endif

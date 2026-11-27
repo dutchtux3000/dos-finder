@@ -350,11 +350,12 @@ ui_field_key(char *text, UiTextField *f, long k, int extend)
         return 1;
     }
     if (k == GrKey_Control_C) {
-        field_copy(text, f);
+        if (!f->masked) field_copy(text, f);
         return 1;
     }
     if (k == GrKey_Control_X) {
-        field_cut(text, f);
+        if (!f->masked) field_cut(text, f);
+        else if (field_hi(f) > field_lo(f)) field_apply(text, f, "");
         return 1;
     }
     if (k == GrKey_Control_V) {
@@ -438,7 +439,7 @@ ui_field_draw(int x, int y, int w, int h, const char *text, UiTextField *f)
         if (selected) {
             ui_fill_black(tx, ty, tx + FIELD_CHW - 1, ty + FIELD_CHH - 1);
         }
-        chs[0] = text[i];
+        chs[0] = f && f->masked ? '*' : text[i];
         ui_text_font(&GrFont_PC8x14, tx, ty, chs, fg, bg);
         tx += FIELD_CHW;
     }

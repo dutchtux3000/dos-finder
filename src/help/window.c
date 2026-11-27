@@ -181,7 +181,11 @@ invalidate_help(UiWindow *w)
 static void
 popup_close(UiWindow *w)
 {
-    invalidate_help(w);
+    int x, y, width;
+
+    selector_rect(w, &x, &y, &width);
+    ui_invalidate(x, y, width, ROW + 2);
+    ui_invalidate(w->pop_x, w->pop_y, w->pop_w + UI_SHADOW, w->pop_h + UI_SHADOW);
     w->pop_open = 0;
     g_hilite = -1;
     g_armed = 0;
@@ -493,8 +497,13 @@ help_event(UiWindow *w, GrEvent *ev)
                                 help_topic_count(), 0, help_topic_count(),
                                 (int)ev->p2, (int)ev->p3);
         if (ev->type == GREV_MMOVE) {
+            if (g_hilite >= 0)
+                ui_invalidate(w->pop_x + 1, w->pop_y + 1 + g_hilite * ROW,
+                              w->pop_w - 2, ROW);
             g_hilite = row;
-            invalidate_help(w);
+            if (row >= 0)
+                ui_invalidate(w->pop_x + 1, w->pop_y + 1 + row * ROW,
+                              w->pop_w - 2, ROW);
         } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
             if (row < 0) popup_close(w);
             else {

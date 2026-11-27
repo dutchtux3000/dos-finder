@@ -48,6 +48,9 @@ confirmation before deleting or replacing anything. Cancelling an operation
 does not undo files it has already processed.
 
 ## Trash
+Drag a single [FTP connection](connections.md) icon onto the Trash to
+disconnect it after confirmation.
+
 The Trash icon stays at the bottom of the desktop column. Each hard disk
 can have its own Trash folder at the root of that disk, such as C:\\TRASH.
 Finder creates that folder when an item is first moved there. Startup
@@ -147,3 +150,11 @@ New to Finder? Choose **Help > First time use** or read the
 
 Choose **Help > Help** or press **F1** for the focused window.
 [Using Help](help.md) explains topic links and navigation.
+
+## Connections
+
+Use **Special > Manage Connections** to set up FTP profiles. Each connected
+server has a server-and-globe icon below the drives. To disconnect, select its icon or bring
+one of its folders forward and choose **Special > Eject**. The same
+command works on a connected profile selected in **Manage Connections**. See
+[Connections](connections.md).

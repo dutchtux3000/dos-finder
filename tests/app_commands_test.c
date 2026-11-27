@@ -1,7 +1,9 @@
+#include "app/connections.h"
 #include "app/desktop_model.h"
 #include "fileui/fileui.h"
 #include "app/window.h"
 #include <assert.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,11 +18,17 @@
 #include "sound/sound.h"
 #include "cd/cdplay.h"
 #include "editor/editor.h"
+#include "fs/listing.h"
 #include "picture/picture.h"
 #include "platform/plat.h"
 
 /* Link the actual application modules and filesystem. Only UI interaction
  * and unrelated viewer notifications are replaced; no graphics mode opens. */
+int app_connection_open(unsigned long id, int raise_existing)
+{
+    (void)id; (void)raise_existing; return -1;
+}
+
 static UiState state;
 static int cancel_io, confirm_answer = 2, refreshes, destroyed, retargets;
 static int errors, alerts, prompt_cancel, eject_calls;
@@ -31,6 +39,74 @@ static char pick_next[FS_PATH_N];
 static char pick_zip[FS_PATH_N];
 static char pick_zip_next[FS_PATH_N];
 static char pick_pass[16];
+static int ftp_copies, short_dest, name_confirmations;
+static int ftp_open_error, viewer_calls, viewer_fail, text_calls;
+static const FolderRecord *ftp_info_record;
+static char transfer_path[FS_PATH_N], archive_child[FS_PATH_N];
+static unsigned long eject_connection, ejected_connection;
+
+unsigned long
+app_connection_eject_target(void)
+{
+    return eject_connection;
+}
+
+void
+app_connection_eject(unsigned long id)
+{
+    ejected_connection = id;
+}
+
+int __wrap_plat_name_limits(const char *path, int *component, int *limit);
+int __real_plat_name_limits(const char *path, int *component, int *limit);
+
+int
+__wrap_plat_name_limits(const char *path, int *component, int *limit)
+{
+    if (short_dest && strcmp(path, "C:/DEST") == 0) {
+        *component = 12;
+        *limit = FS_PATH_N;
+        return 0;
+    }
+    return __real_plat_name_limits(path, component, limit);
+}
+
+struct FtpSession {
+    int unused;
+};
+
+FtpSession *
+app_connection_session(unsigned long id)
+{
+    static FtpSession session;
+    return id == 1 ? &session : NULL;
+}
+
+const char *
+ftp_error(int err)
+{
+    return err ? fs_err_text(err) : "ok";
+}
+
+int
+ftp_child_path(char *out, size_t capacity, const char *dir, const char *name)
+{
+    assert(strcmp(dir, "/ftp-test") == 0);
+    return snprintf(out, capacity, "%s/%s", dir, name) >= (int)capacity ? ENAMETOOLONG : 0;
+}
+
+int
+ftp_transfer(FtpSession *session, const char *path, FILE *file,
+             int upload, unsigned long size, const char *local, FsHooks *hooks)
+{
+    assert(session && !upload && size == 5 && hooks);
+    assert(strncmp(path, "/ftp-test/", 10) == 0);
+    assert(strncmp(local, "C:/DEST/", 8) == 0 || strncmp(local, "C:/TEMP/", 8) == 0);
+    strcpy(transfer_path, local);
+    assert(fwrite("FTP\0\032", 1, 5, file) == 5);
+    ftp_copies++;
+    return ftp_open_error;
+}
 
 int __wrap_plat_eject(int letter);
 int __real_plat_eject(int letter);
@@ -46,6 +122,8 @@ static unsigned long progress_n_total;
 
 UiState *ui_get(void) { return &state; }
 void ui_mark_dirty(void) { }
+void ui_zoom_cancel(void) { }
+void ui_invalidate_window(const UiWindow *w) { (void)w; }
 void ui_invalidate(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
 void ui_invalidate_icon_at(int x, int y) { (void)x; (void)y; }
 void app_inval_folder_entry(FolderView *v, int i) { assert(i >= 0 && i < v->n); }
@@ -53,7 +131,8 @@ void ui_error(const char *s) { errors++; snprintf(last_message, sizeof(last_mess
 void ui_alert(const char *s) { alerts++; snprintf(last_message, sizeof(last_message), "%s", s); }
 int ui_confirm(const char *s, const char *a, const char *b)
 {
-    (void)s;
+    if (strstr(s, "filenames need to be renamed"))
+        name_confirmations++;
     if (expect_overwrite) {
         assert(strcmp(a, "No") == 0 && strcmp(b, "Yes") == 0);
     }
@@ -132,6 +211,14 @@ int app_search_front_is(void) { return 0; }
 void app_search_open_selection(void) { }
 int app_search_can_locate(void) { return 0; }
 void app_search_get_info(void) { }
+void app_info_show(const char *path) { (void)path; assert(0); }
+void app_info_show_remote(const char *path, const FolderRecord *record)
+{
+    assert(strcmp(path, "@1:/ftp-test") == 0);
+    ftp_info_record = record;
+}
+void app_zoom_from_entry(FolderView *v, int idx) { assert(idx >= 0 && idx < v->n); }
+void ui_zoom_from(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
 int ui_confirm4(const char *s, const char *a, const char *b, const char *c, const char *d)
 {
     (void)s;
@@ -402,6 +489,215 @@ test_drag(FolderView *src)
     state.drag_moved = 0;
     app_drag_drop(450, 150, 0);
     assert(!fs_exists("C:/SRC/Renamed.TXT") && fs_exists("C:/DEST/Renamed.TXT"));
+}
+
+static int
+ftp_test_path(const char *path)
+{
+    return strcmp(path, "@1:/ftp-test") == 0;
+}
+
+static int
+ftp_test_listing(const char *path, FolderListing *listing)
+{
+    static const char *const labels[] = {"Long Name One.txt", "Long Name Two.txt", "KEEP.TXT"};
+    FolderEntry file;
+    int i;
+
+    assert(ftp_test_path(path));
+    fs_listing_clear(listing);
+    memset(&file, 0, sizeof(file));
+    file.size = 5;
+    for (i = 0; i < 3; i++) {
+        strcpy(file.label, labels[i]);
+        assert(fs_listing_append(listing, &file) == 0);
+    }
+    return 0;
+}
+
+static void
+drop_ftp_files(void)
+{
+    state.tracking = UI_TRACK_DRAG_ICON;
+    state.drag_from = 2;
+    state.track_wx = 20;
+    state.track_wy = 150;
+    state.drag_moved = 0;
+    app_drag_drop(450, 150, 0);
+    assert(state.tracking == UI_TRACK_NONE && state.drag_from == -2);
+}
+
+static void
+test_ftp_drag(void)
+{
+    FolderView *source;
+    char long_name[FS_NAME_N];
+    const char *label;
+    int i;
+
+    fs_folder_provider(ftp_test_path, ftp_test_listing);
+    source = open_folder(2, "@1:/ftp-test", 10);
+    for (i = 0; i < source->n; i++) source->ents[i].selected = 1;
+    state.active_win = 0;
+    short_dest = 1;
+    write_file("C:/DEST/LONG_NAM.TXT");
+    confirm_answer = 1;
+    drop_ftp_files();
+    assert(ftp_copies == 0 && name_confirmations == 1 && !fs_exists("C:/DEST/KEEP.TXT"));
+    confirm_answer = 2;
+    drop_ftp_files();
+    assert(ftp_copies == 3 && name_confirmations == 2);
+    assert(fs_exists("C:/DEST/KEEP.TXT"));
+    assert(fs_exists("C:/DEST/LONG_N~1.TXT") && fs_exists("C:/DEST/LONG_N~2.TXT"));
+    assert(source->n == 3 && !fs_exists("C:/DEST/Long Name One.txt"));
+
+    short_dest = 0;
+    select_file(source, "Long Name One.txt");
+    drop_ftp_files();
+    assert(ftp_copies == 4 && name_confirmations == 2);
+    assert(fs_exists("C:/DEST/Long Name One.txt"));
+
+    state.active_win = 2;
+    folder_state_clear_sel(source);
+    assert(!app_connection_menu_enabled(CMD_GET_INFO, 1));
+    select_file(source, "Long Name One.txt");
+    assert(app_connection_menu_enabled(CMD_GET_INFO, 0));
+    /* A full-length FTP name cannot be joined to a DOS path buffer. */
+    label = source->ents[source->primary].file->label;
+    memset(long_name, 'F', sizeof(long_name) - 1);
+    long_name[sizeof(long_name) - 1] = '\0';
+    source->ents[source->primary].file->label = long_name;
+    app_get_info();
+    assert(ftp_info_record == source->ents[source->primary].file);
+    assert(strcmp(ftp_info_record->label, long_name) == 0 && ftp_copies == 4);
+    source->ents[source->primary].file->label = label;
+    state.active_win = 0;
+    close_folder(&state.windows[2]);
+    state.windows[2].in_use = 0;
+    fs_folder_provider(NULL, NULL);
+}
+
+static void
+check_download(const char *path)
+{
+    char host[PLAT_PATH_N], bytes[5];
+    FILE *file;
+
+    assert(strcmp(path, transfer_path) == 0);
+    assert(fs_valid_83(strrchr(path, '/') + 1));
+    assert(plat_host_path(path, host, sizeof(host)) == 0);
+    file = fopen(host, "rb");
+    assert(file && fread(bytes, 1, sizeof(bytes), file) == sizeof(bytes));
+    assert(memcmp(bytes, "FTP\0\032", sizeof(bytes)) == 0 && fgetc(file) == EOF);
+    fclose(file);
+}
+
+static const char *
+copy_location(UiWindow *w)
+{
+    return w->model;
+}
+
+int
+editor_open_path(const char *path)
+{
+    viewer_calls++;
+    check_download(path);
+    assert(fs_is_image_name(path) && strstr(path, ".JPG"));
+    if (viewer_fail) return -1;
+    state.windows[3].in_use = 1;
+    state.windows[3].kind = UI_WK_PICTURE;
+    state.windows[3].location = copy_location;
+    state.windows[3].model = transfer_path;
+    return 3;
+}
+
+int
+editor_open_copy(const char *path, const char *name)
+{
+    text_calls++;
+    assert(strcmp(name, "Long Name One.txt") == 0);
+    check_download(path);
+    return 3;
+}
+
+int
+app_open_folder(const char *path, int x, int y)
+{
+    char host[PLAT_PATH_N];
+
+    (void)x;
+    (void)y;
+    check_download(path);
+    assert(fs_is_zip_name(path));
+    assert(plat_host_path(path, host, sizeof(host)) == 0 && plat_readonly(host) == 1);
+    state.windows[3].in_use = 1;
+    state.windows[3].kind = UI_WK_FOLDER;
+    state.windows[3].location = copy_location;
+    state.windows[3].model = transfer_path;
+    return 3;
+}
+
+static void
+test_ftp_open(void)
+{
+    FolderRecord file;
+    FolderView view;
+    FolderItem entry;
+    char host[PLAT_PATH_N];
+    int saved_errors;
+
+    memset(&file, 0, sizeof(file));
+    memset(&view, 0, sizeof(view));
+    memset(&entry, 0, sizeof(entry));
+    entry.file = &file;
+    view.ents = &entry;
+    view.n = 1;
+    view.path = "@1:/ftp-test";
+    file.size = 5;
+    assert(fs_mkdir("C:/", "TEMP") == 0);
+    assert(setenv("TEMP", "C:/TEMP", 1) == 0);
+
+    file.label = "Long Name One.txt";
+    app_connection_open_entry(&view, 0);
+    assert(text_calls == 1 && !fs_exists(transfer_path));
+
+    file.label = "A long image name.jpeg";
+    app_connection_open_entry(&view, 0);
+    assert(viewer_calls == 1 && fs_exists(transfer_path));
+    assert(strcmp(state.windows[3].title, file.label) == 0);
+    assert(app_connection_copy_path(transfer_path));
+    memset(&state.windows[3], 0, sizeof(state.windows[3]));
+    app_connection_files_update();
+    assert(!app_connection_copy_path(transfer_path) && !fs_exists(transfer_path));
+
+    viewer_fail = 1;
+    app_connection_open_entry(&view, 0);
+    assert(viewer_calls == 2 && !fs_exists(transfer_path));
+    viewer_fail = 0;
+    saved_errors = errors;
+    ftp_open_error = FS_ERR_CANCEL;
+    app_connection_open_entry(&view, 0);
+    assert(viewer_calls == 2 && errors == saved_errors && !fs_exists(transfer_path));
+    ftp_open_error = EIO;
+    app_connection_open_entry(&view, 0);
+    assert(viewer_calls == 2 && errors == saved_errors + 1 && !fs_exists(transfer_path));
+    errors = saved_errors;
+    ftp_open_error = 0;
+
+    file.label = "A long archive name.zip";
+    app_connection_open_entry(&view, 0);
+    assert(strcmp(state.windows[3].title, file.label) == 0);
+    assert(fs_join(archive_child, sizeof(archive_child), transfer_path, "SUBDIR") == 0);
+    state.windows[3].model = archive_child;
+    assert(app_connection_copy_path(archive_child));
+    app_connection_files_update();
+    assert(fs_exists(transfer_path));
+    memset(&state.windows[3], 0, sizeof(state.windows[3]));
+    app_connection_files_update();
+    assert(!fs_exists(transfer_path));
+    unsetenv("TEMP");
+    assert(plat_host_path("C:/TEMP", host, sizeof(host)) == 0 && rmdir(host) == 0);
 }
 
 static void
@@ -720,6 +1016,29 @@ test_eject(void)
     assert(strcmp(last_message, "Stop CD playback before ejecting this drive.") == 0);
     assert(cd_drive == 'D' && state.desk[0].selected);
     errors = old_errors;
+    app_desktop_item(0)->volume = 0;
+    eject_connection = 7;
+    app_sync_menus();
+    assert(!state.menus[0].items[0].disabled);
+    app_eject_sel();
+    assert(ejected_connection == 7 && eject_calls == old_ejects);
+    ejected_connection = 0;
+    app_desktop_item(0)->connection = 7;
+    app_desktop_item(1)->is_trash = 1;
+    state.desk[1].x = 590;
+    state.desk[1].y = 380;
+    state.drag_from = -1;
+    state.tracking = UI_TRACK_DRAG_ICON;
+    state.drag_moved = 0;
+    state.track_wx = state.desk[0].x;
+    state.track_wy = state.desk[0].y;
+    app_drag_drop(595, 385, 0);
+    assert(ejected_connection == 7 && eject_calls == old_ejects);
+    assert(state.tracking == UI_TRACK_NONE && state.drag_from == -2 && state.drop_desk == -1);
+    app_desktop_item(0)->connection = 0;
+    app_desktop_item(1)->is_trash = 0;
+    eject_connection = 0;
+    app_desktop_item(0)->volume = 'D';
     cd_drive = 'E';
     app_eject_sel();
     assert(errors == old_errors && eject_calls == old_ejects + 1);
@@ -1164,6 +1483,8 @@ main(void)
     test_clipboard(src);
     test_rename_delete(src);
     test_drag(src);
+    test_ftp_drag();
+    test_ftp_open();
     test_archives(src);
     test_shift_archive(src);
     test_sound_hold();
@@ -1184,6 +1505,6 @@ main(void)
     snprintf(host, sizeof(host), "%s/C.VOL", root); assert(unlink(host) == 0);
     assert(rmdir(root) == 0);
     plat_shutdown();
-    puts("Application modules: selection routing, clipboard/menu state, duplicate paste, cancelled cut retry, rename, delete, tray eject, drag copy/move, archives, sound pause, Trash, large selections, and operation policies passed");
+    puts("Application modules: selection, clipboard, menus, eject, drag, FTP open, archives, sound pause, Trash, and operation policies passed");
     return 0;
 }

@@ -20,6 +20,8 @@ adjust a focused control, and Space for a focused checkbox.
 Choose a desktop color and pattern and inspect the preview. **Remember
 open windows** controls whether supported folder, editor, and picture windows
 are restored next time. Help and utility windows are not saved as documents.
+For saved FTP folders, Finder asks once for each connection. See
+[Connections](connections.md).
 
 The Performance group includes **Show contents while dragging** and
 **Show contents while scrolling**. Turning a preview off uses a dotted

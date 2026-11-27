@@ -1,6 +1,8 @@
 # DOS Finder — dual-target (Linux X11 + DJGPP DOS).
 # Application CFLAGS are -std=gnu11. MGRX is built with its own -std=gnu11.
 
+.DEFAULT_GOAL := all
+
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 MGRX := $(ROOT)/third_party/mgrx-1.5.1
 MGRX_X11_LIB := $(MGRX)/lib/unix/libmgrxX.a
@@ -39,6 +41,7 @@ ICON_PNGS := \
 	$(ROOT)/gfx/icons/midi.png \
 	$(ROOT)/gfx/icons/zip.png \
 	$(ROOT)/gfx/icons/disk.png \
+	$(ROOT)/gfx/icons/ftp.png \
 	$(ROOT)/gfx/icons/floppy.png \
 	$(ROOT)/gfx/icons/cdrom.png \
 	$(ROOT)/gfx/icons/track.png \
@@ -161,7 +164,37 @@ CPUID_CFLAGS := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 \
 	-Wno-cast-qual -Wno-unused-variable -Wno-shift-negative-value \
 	-Wno-format
 
+FTP_DEP_FILES := $(addprefix $(ROOT)/,scripts/build-ftp.sh scripts/pins.txt \
+        patches/curl-8.23.0-watt32.patch patches/curl-8.23.0-watt32-lazy-tls.patch \
+        patches/watt32-djgpp/djgpp.err \
+        patches/watt32-djgpp/syserr.c src/platform/ftp_tls_dos.c src/platform/ftp_tls_dos.h)
+FTP_CURL_INC := -I$(ROOT)/third_party/curl-8.23.0/include
+FTP_WATT := $(ROOT)/third_party/watt32
+ftp_libs = $(addprefix $(ROOT)/build/ftp-$(1)/,curl/lib/libcurl.a \
+        tls/lib/libmbedtls.a tls/lib/libmbedx509.a tls/lib/libmbedcrypto.a)
+
+$(ROOT)/build/ftp-sources/ready: $(FTP_DEP_FILES)
+	sh $(ROOT)/scripts/build-ftp.sh sources
+
+$(ROOT)/build/ftp-linux/ready: $(ROOT)/build/ftp-sources/ready $(FTP_DEP_FILES)
+	sh $(ROOT)/scripts/build-ftp.sh linux
+
+$(ROOT)/build/ftp-dos/ready: $(ROOT)/build/ftp-sources/ready $(FTP_DEP_FILES) | $(CWSDPMI)
+	sh $(ROOT)/scripts/build-ftp.sh dos
+
+$(ROOT)/build/linux/net/ftp.o: CFLAGS += $(FTP_CURL_INC)
+$(ROOT)/build/linux/net/ftp.o: $(ROOT)/build/ftp-linux/ready
+$(ROOT)/build/dos/net/ftp.o: CFLAGS += $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc
+$(ROOT)/build/dos/net/ftp.o: $(ROOT)/build/ftp-dos/ready
+$(ROOT)/build/dos/platform/ftp_net.o: CFLAGS += -isystem $(FTP_WATT)/inc
+$(ROOT)/build/dos/platform/ftp_net.o: $(ROOT)/build/ftp-dos/ready
+
 APP_SRCS := \
+	src/app/connections.c \
+	src/app/connection_files.c \
+	src/net/profile.c \
+	src/net/ftp.c \
+	src/platform/ftp_net.c \
 	src/app/first_use.c \
 	src/help/window.c \
 	src/help/markdown.c \
@@ -748,11 +781,12 @@ $(WELCOME_DESK): $(WELCOME_SRC)
 linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) \
 		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
-		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lasound -lm
+		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lasound $(call ftp_libs,linux) -lpthread -lm
 
 dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDUI.EXE $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) \
-		$(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
+		$(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) \
+		$(call ftp_libs,dos) $(FTP_WATT)/lib/libwatt.a -L$(MGRX)/lib/dj2 -lmgrx -lm
 	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections \
 		-o $(ROOT)/bin/FINDER.EXE $(ROOT)/src/launch/launch.c \
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
@@ -831,14 +865,19 @@ test-zip: bin $(ZIP_LINUX_OBJS)
 
 test-app: bin $(ZIP_LINUX_OBJS) $(ICONS_H)
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections,--wrap=plat_eject -o $(ROOT)/bin/app_commands_test \
+		-Wl,--gc-sections,--wrap=plat_eject,--wrap=plat_name_limits -o $(ROOT)/bin/app_commands_test \
 		$(ROOT)/tests/app_commands_test.c $(ROOT)/src/app/selection.c $(ROOT)/src/app/desktop_model.c \
 		$(ROOT)/src/app/file_commands.c $(ROOT)/src/app/archive_commands.c $(ROOT)/src/app/file_clipboard.c \
-		$(ROOT)/src/app/dragdrop.c $(ROOT)/src/ui/ui_draw.c \
+		$(ROOT)/src/app/dragdrop.c $(ROOT)/src/app/connection_files.c $(ROOT)/src/net/profile.c $(ROOT)/src/ui/ui_draw.c \
 		$(ROOT)/src/fileui/icons.c $(ROOT)/src/res/icons.c $(ROOT)/src/app/menu_state.c \
 		$(ROOT)/src/app/operation_ui.c $(ROOT)/src/app/folder_state.c \
 		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/app_commands_test
+	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o $(ROOT)/bin/connection_eject_test \
+		$(ROOT)/tests/connection_eject_test.c $(ROOT)/src/app/desktop_model.c \
+		$(ROOT)/src/ui/ui_controls.c $(ROOT)/src/ui/ui_draw.c
+	$(ROOT)/bin/connection_eject_test
 
 test-folder-state: bin $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -Wl,--wrap=plat_block_alloc -o $(ROOT)/bin/folder_state_test \
@@ -1118,18 +1157,19 @@ clean:
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
 		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/sound_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test $(ROOT)/bin/mixer_test $(ROOT)/bin/mixer_linux_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/ui_progress_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/ui_occlusion_test $(ROOT)/bin/ui_controls_test $(ROOT)/bin/fileui_progress_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test
-	rm -f $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test $(ROOT)/bin/run_test $(ROOT)/bin/LAUNTEST.EXE
+	rm -f $(ROOT)/bin/connection_eject_test $(ROOT)/bin/FTPTEST.EXE $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test $(ROOT)/bin/run_test $(ROOT)/bin/LAUNTEST.EXE
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE $(ROOT)/bin/gallery_test
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/FINDUI.EXE $(ROOT)/bin/INSTALL.EXE
 	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos \
 		$(ROOT)/build/linux-install $(ROOT)/build/dos-install \
-		$(ROOT)/build/gen $(ROOT)/build/dosbox-run $(ROOT)/build/platform-test-objects $(ROOT)/build/dos-launch-test
+		$(ROOT)/build/gen $(ROOT)/build/ftp-sources $(ROOT)/build/ftp-linux $(ROOT)/build/ftp-dos $(ROOT)/build/dosbox-run $(ROOT)/build/platform-test-objects $(ROOT)/build/dos-launch-test
 
 distclean: clean
-	rm -rf $(ROOT)/third_party/mgrx-1.5.1 $(ROOT)/tools/djgpp
+	rm -rf $(ROOT)/third_party/mgrx-1.5.1 $(ROOT)/third_party/mbedtls \
+		$(ROOT)/third_party/curl-8.23.0 $(ROOT)/third_party/watt32 $(ROOT)/tools/djgpp
 	rm -f $(ROOT)/bin/CWSDPMI.EXE
 
-HELP_NAMES := desktop folder editor picture sound cd search calc settings about license info open save pickdir help mixer firstuse trash redraw perf mem install
+HELP_NAMES := desktop folder editor picture sound cd search calc settings about license info open save pickdir help mixer firstuse trash redraw perf mem connections install
 HELP_HEADERS := $(addprefix $(ROOT)/build/gen/help_,$(addsuffix .h,$(HELP_NAMES)))
 $(ROOT)/build/gen/help_%.h: $(ROOT)/assets/help/%.md $(ROOT)/scripts/txt2c.py
 	$(PYTHON) $(ROOT)/scripts/txt2c.py --src $< --out $@ --name g_help_$*
@@ -1165,3 +1205,14 @@ test-fileui: bin
 		-o $(ROOT)/bin/fileui_progress_test tests/fileui_progress_test.c \
 		src/fileui/progress.c src/fs/path.c
 	$(ROOT)/bin/fileui_progress_test
+
+.PHONY: test-ftp-dos
+test-ftp-dos: bin $(KBDHOOK_H) $(ROOT)/build/ftp-dos/ready
+	$(DJGPP_CC) $(CFLAGS) $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc \
+		-ffunction-sections -fdata-sections -Wl,--gc-sections \
+		-o $(ROOT)/bin/FTPTEST.EXE tests/ftp_backend_test.c \
+		src/net/profile.c src/net/ftp.c src/platform/ftp_net.c \
+		src/fs/folder.c src/fs/path.c src/fs/error.c src/platform/plat_dos.c \
+		src/platform/plat_common.c src/platform/plat_memory.c src/platform/kbd_dos.c \
+		$(call ftp_libs,dos) $(FTP_WATT)/lib/libwatt.a
+	sh $(ROOT)/scripts/run-ftp-test.sh

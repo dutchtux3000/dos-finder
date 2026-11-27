@@ -16,7 +16,7 @@ static const struct {
     {HELP_SAVE, "save"}, {HELP_PICKDIR, "pickdir"},
     {HELP_HELP, "help"}, {HELP_MIXER, "mixer"}, {HELP_FIRST_USE, "firstuse"},
     {HELP_TRASH, "trash"}, {HELP_REDRAW, "redraw"}, {HELP_PERF, "perf"},
-    {HELP_MEM, "mem"}
+    {HELP_MEM, "mem"}, {HELP_CONNECTIONS, "connections"}
 };
 
 static char drawn[4096];
@@ -88,7 +88,7 @@ static void
 test_topic_order(void)
 {
     static const int expected[] = {
-        HELP_FIRST_USE, HELP_DESKTOP, HELP_TRASH, HELP_FOLDER, HELP_OPEN,
+        HELP_FIRST_USE, HELP_DESKTOP, HELP_TRASH, HELP_CONNECTIONS, HELP_FOLDER, HELP_OPEN,
         HELP_PICKDIR,
         HELP_SEARCH, HELP_INFO, HELP_EDITOR, HELP_SAVE, HELP_PICTURE,
         HELP_SOUND, HELP_CD, HELP_MIXER, HELP_CALC, HELP_SETTINGS,

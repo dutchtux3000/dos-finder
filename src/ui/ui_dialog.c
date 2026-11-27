@@ -734,6 +734,8 @@ ui_prompt_field(const char *msg, const char *ok, const char *def, char *out, int
             void *ctx)
 {
     UiState *ui;
+    volatile char *secret;
+    int accepted, i;
     ui = ui_get();
     memset(&ui->dialog, 0, sizeof(ui->dialog));
     layout_dialog(&ui->dialog, UI_DIALOG_H_PROMPT);
@@ -750,18 +752,23 @@ ui_prompt_field(const char *msg, const char *ok, const char *def, char *out, int
         ui->dialog.edit.accept = options->accept;
         ui->dialog.edit.accept_ctx = options->accept_ctx;
         ui->dialog.edit.byte_max = options->byte_max;
+        ui->dialog.edit.masked = options->masked;
     }
     ui->dialog.validate = validate;
     ui->dialog.validate_ctx = ctx;
     ui->dialog.result = 0;
     ui->dialog_open = 1;
     modal_run();
-    if (ui->dialog.result == 2 && out && n > 0) {
+    accepted = ui->dialog.result == 2 && out && n > 0;
+    if (accepted) {
         strncpy(out, ui->dialog.field, (size_t)n - 1);
         out[n - 1] = '\0';
-        return 1;
     }
-    return 0;
+    if (options && options->masked) {
+        secret = ui->dialog.field;
+        for (i = 0; i < UI_FIELD_N; i++) secret[i] = '\0';
+    }
+    return accepted;
 }
 
 int

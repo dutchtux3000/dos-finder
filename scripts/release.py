@@ -16,6 +16,11 @@ import zipfile
 FREEDOS_ZIP = "build/FINDER.ZIP"
 LSM_PATH = "FDOS/APPINFO/FINDER.LSM"
 RUNTIME_NAMES = ("FINDER.EXE", "FINDUI.EXE", "CWSDPMI.EXE", "WELCOME.TXT")
+FTP_LICENSES = (
+    "third_party/curl-8.23.0/COPYING",
+    "third_party/mbedtls/LICENSE",
+    "third_party/watt32/src/copyrigh.h",
+)
 VERSION_RE = re.compile(
     r'^\s*#define\s+FINDER_VERSION\s+"([A-Za-z0-9][A-Za-z0-9._-]*)"\s*$',
     re.MULTILINE)
@@ -80,7 +85,6 @@ def package(root):
     sources = {name: root / "bin" / name for name in
                ("FINDER.EXE", "FINDUI.EXE", "INSTALL.EXE", "CWSDPMI.EXE")}
     sources["WELCOME.TXT"] = root / "assets/WELCOME.TXT"
-    sources["LICENSE"] = root / "LICENSE"
     for source in sources.values():
         if not source.is_file():
             raise ValueError("missing release file: %s" % source)
@@ -92,6 +96,13 @@ def package(root):
     with tempfile.TemporaryDirectory(dir=output.parent, prefix="release-") as staging:
         temp = Path(staging) / output.name
         temp_freedos = Path(staging) / freedos.name
+        license_file = Path(staging) / "LICENSE"
+        notices = (root / "LICENSE").read_bytes().rstrip() + b"\n"
+        for name in FTP_LICENSES:
+            notices += b"\n" + name.encode("ascii") + b"\n\n"
+            notices += (root / name).read_bytes().rstrip() + b"\n"
+        license_file.write_bytes(notices)
+        sources["LICENSE"] = license_file
         with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for name, source in sources.items():
                 archive.write(source, arcname=name)

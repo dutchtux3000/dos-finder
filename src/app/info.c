@@ -14,6 +14,7 @@
 #include "platform/plat.h"
 #include "app/app.h"
 #include "editor/editor.h"
+#include "net/profile.h"
 #include "picture/picture.h"
 #include "sound/sndinfo.h"
 
@@ -51,6 +52,8 @@ static const char *k_attr_name[INFO_ATTR_N] = {
 typedef struct {
     int tag;
     int in_use;
+    int remote;
+    int modified_date_only;
     int show_attrs;
     int show_image;
     int show_sound;
@@ -139,12 +142,6 @@ copy_text(char *dst, int n, const char *src)
         dst[i] = src[i];
     }
     dst[i] = '\0';
-}
-
-static void
-fmt_when(unsigned long t, char *buf, int n)
-{
-    ui_format_timestamp(t, buf, n, 1);
 }
 
 static void
@@ -308,6 +305,36 @@ fill_track(InfoWin *inf, int letter, int number)
                           (int)sizeof(inf->track_start));
         break;
     }
+    return 0;
+}
+
+static int
+fill_remote_info(InfoWin *inf, const char *folder, const FolderRecord *record)
+{
+    const ConnectionProfile *profile;
+    const char *path;
+    int is_dir;
+
+    path = connection_path_remote(folder);
+    if (!path) return ENOENT;
+    profile = connection_profile_find(connection_path_id(folder));
+    is_dir = (record->attr & FS_ATTR_DIR) != 0;
+    inf->remote = 1;
+    copy_text(inf->path, sizeof(inf->path), folder);
+    copy_text(inf->name, sizeof(inf->name), record->label);
+    if (profile) {
+        snprintf(inf->where, sizeof(inf->where), "%s: %s", profile->name, path);
+    } else {
+        copy_text(inf->where, sizeof(inf->where), path);
+    }
+    fmt_kind(0, 0, is_dir, inf->name, inf->kind, sizeof(inf->kind));
+    inf->icon = kind_icon(0, 0, is_dir, inf->name);
+    if (is_dir)
+        copy_text(inf->size_line, sizeof(inf->size_line), "-");
+    else
+        fs_format_size(record->size, inf->size_line, sizeof(inf->size_line));
+    inf->modified = record->mtime;
+    inf->modified_date_only = (record->attr & FS_ATTR_DATE_ONLY) != 0;
     return 0;
 }
 
@@ -504,14 +531,14 @@ info_location(UiWindow *w)
     InfoWin *inf;
 
     inf = info_of(w);
-    if (inf == NULL || !inf->in_use || inf->path[0] == '\0') {
+    if (inf == NULL || !inf->in_use || inf->remote || inf->path[0] == '\0') {
         return NULL;
     }
     return inf->path;
 }
 
 static int
-find_info(const char *path)
+find_info(const char *path, const FolderRecord *record)
 {
     UiState *ui;
     InfoWin *inf;
@@ -523,7 +550,9 @@ find_info(const char *path)
             continue;
         }
         inf = info_of(&ui->windows[i]);
-        if (inf != NULL && plat_pathcasecmp(inf->path, path) == 0) {
+        if (inf == NULL || inf->remote != (record != NULL)) continue;
+        if (record ? strcmp(inf->path, path) == 0 && strcmp(inf->name, record->label) == 0
+                   : plat_pathcasecmp(inf->path, path) == 0) {
             return i;
         }
     }
@@ -755,8 +784,9 @@ draw_info(UiWindow *w)
     vals[0] = inf->kind;
     vals[1] = inf->size_line;
     vals[2] = inf->where;
-    fmt_when(inf->created, created, sizeof(created));
-    fmt_when(inf->modified, modified, sizeof(modified));
+    ui_format_timestamp(inf->created, created, sizeof(created), 1);
+    ui_format_timestamp(inf->modified, modified, sizeof(modified),
+                        !inf->modified_date_only);
     vals[3] = created;
     vals[4] = modified;
     gx = cx + INFO_PAD;
@@ -986,8 +1016,8 @@ fill_info_shown(InfoWin *inf, const char *logical)
     return e;
 }
 
-void
-app_info_show(const char *logical)
+static void
+show_info(const char *logical, const FolderRecord *record)
 {
     UiState *ui;
     UiWindow *w;
@@ -1001,7 +1031,7 @@ app_info_show(const char *logical)
     }
     /* Get Info on the drive lists it. A successful list stores size
      * and label, the same values a folder window would show. */
-    if (path_is_root(logical)
+    if (!record && path_is_root(logical)
         && fs_volume_is_removable(fs_volume_of(logical))) {
         ui_cursor_begin_wait();
         ui_frame();
@@ -1009,11 +1039,11 @@ app_info_show(const char *logical)
         ui_cursor_end_wait();
         app_refresh_volume_chrome(logical);
     }
-    idx = find_info(logical);
+    idx = find_info(logical, record);
     if (idx >= 0) {
         ui = ui_get();
         inf = info_of(&ui->windows[idx]);
-        e = fill_info_shown(inf, logical);
+        e = record ? fill_remote_info(inf, logical, record) : fill_info_shown(inf, logical);
         if (e != 0) {
             ui_zoom_cancel();
             ui_error(fs_err_text(e));
@@ -1037,7 +1067,7 @@ app_info_show(const char *logical)
         ui_error("Too many windows to open.");
         return;
     }
-    e = fill_info_shown(inf, logical);
+    e = record ? fill_remote_info(inf, logical, record) : fill_info_shown(inf, logical);
     if (e != 0) {
         inf->in_use = 0;
         ui_zoom_cancel();
@@ -1069,6 +1099,18 @@ app_info_show(const char *logical)
 }
 
 void
+app_info_show(const char *logical)
+{
+    show_info(logical, NULL);
+}
+
+void
+app_info_show_remote(const char *folder, const FolderRecord *record)
+{
+    show_info(folder, record);
+}
+
+void
 app_info_refresh_volume(int letter)
 {
     UiState *ui;
@@ -1081,7 +1123,7 @@ app_info_refresh_volume(int letter)
     ui = ui_get();
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         inf = info_of(&ui->windows[i]);
-        if (inf == NULL || fs_volume_of(inf->path) != letter) {
+        if (inf == NULL || inf->remote || fs_volume_of(inf->path) != letter) {
             continue;
         }
         if (fill_info_shown(inf, inf->path) != 0) {

@@ -26,6 +26,7 @@
 #include "help_redraw.h"
 #include "help_perf.h"
 #include "help_mem.h"
+#include "help_connections.h"
 #endif
 
 static const char *const labels[] = {
@@ -51,6 +52,7 @@ static const char *const labels[] = {
     "Redraw diagnostics",
     "Performance",
     "Memory",
+    "Connections",
     "Installation"
 };
 
@@ -72,7 +74,7 @@ help_topic_at(int row)
 #else
     static const int order[] = {
         HELP_FIRST_USE,
-        HELP_DESKTOP, HELP_TRASH, HELP_FOLDER, HELP_OPEN, HELP_PICKDIR,
+        HELP_DESKTOP, HELP_TRASH, HELP_CONNECTIONS, HELP_FOLDER, HELP_OPEN, HELP_PICKDIR,
         HELP_SEARCH, HELP_INFO,
         HELP_EDITOR, HELP_SAVE,
         HELP_PICTURE, HELP_SOUND, HELP_CD, HELP_MIXER,
@@ -130,6 +132,7 @@ help_topic_text(int topic)
         g_help_redraw,
         g_help_perf,
         g_help_mem,
+        g_help_connections,
     };
     return texts[topic >= 0 && topic < HELP_INSTALL ? topic : HELP_HELP];
 #endif
@@ -146,7 +149,7 @@ help_topic_link(const char *target, int length)
         "cd.md", "search.md", "calc.md", "settings.md", "about.md",
         "license.md", "info.md", "open.md", "save.md", "pickdir.md",
         "help.md", "mixer.md", "firstuse.md", "trash.md",
-        "redraw.md", "perf.md", "mem.md"
+        "redraw.md", "perf.md", "mem.md", "connections.md"
     };
     int i;
     for (i = 0; i < HELP_INSTALL; i++) {

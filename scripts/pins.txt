@@ -9,3 +9,6 @@
 mgrx https://www.fgrim.com/mgrx/zfiles/mgrx151.tar.gz 4295383 c98a6b3b6e648c23742499f33236a4c9 a2f8bf43abd2b3194172feb6f1d5ce4dc9a5f9049267f2540532aaa07f2877e4
 djgpp https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-linux64-gcc1220.tar.bz2 80596981 1f6e2178fc1e04713bacca256aa36439 8464f17017d6ab1b2bb2df4ed82357b5bf692e6e2b7fee37e315638f3d505f00
 cwsdpmi https://www.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip 71339 6e9c8a7c396454031abdf586fa55b70f deacda0488e1cdd7c4a9f32fab45662b34c0ed6b2d7d4d13bc07041b62004a8c
+curl https://curl.se/download/curl-8.23.0.tar.xz 2990916 f28835fef6d894c0559d5dbc0c071760 8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5
+mbedtls https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2 5473689 d207524bd8f9dfb5fbf7f4a1997e636f a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6
+watt32 https://codeload.github.com/gvanem/Watt-32/tar.gz/9dab1c237f5e3b2c3139aaf4248236cb6dec570c 15733061 ab4cf593327577c4cedbec87a28df820 dd9e100c594957b6c9781f300eed8cfc51403895c2fa6cc0454b591f06c87daa

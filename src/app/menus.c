@@ -5,6 +5,7 @@
 #include "ui/finderui.h"
 #include "app/menus.h"
 #include "app/app.h"
+#include "app/connections.h"
 #include "platform/plat.h"
 #include "editor/editor.h"
 #include "picture/picture.h"
@@ -331,8 +332,26 @@ menus_build_finder(void)
     add_item(m, "Empty Trash", 0, 0, 1, CMD_EMPTY_TRASH);
     add_item(m, "Eject", 0, 0, 1, CMD_EJECT);
     add_item(m, "Erase Disk", 0, 0, 1, CMD_ERASE_DISK);
+    add_sep(m);
+    add_item(m, "Manage Connections...", 0, 0, 0, CMD_MANAGE_CONNECTIONS);
 
     add_help_menu();
+}
+
+static void
+sync_connection_commands(void)
+{
+    UiState *ui;
+    UiMenuItem *item;
+    int i, j;
+
+    ui = ui_get();
+    for (i = 0; i < ui->nmenus; i++) {
+        for (j = 0; j < ui->menus[i].nitems; j++) {
+            item = ui_menu_row(&ui->menus[i], j);
+            item->disabled = !app_connection_menu_enabled(item->command, !item->disabled);
+        }
+    }
 }
 
 static void
@@ -374,6 +393,38 @@ menus_build_editor(void)
 
     add_window_menu();
     add_help_menu();
+}
+
+static int
+picture_navigation_disabled(void)
+{
+    UiState *ui;
+    UiWindow *w;
+    const char *path;
+
+    ui = ui_get();
+    if (ui->active_win < 0) return 0;
+    w = &ui->windows[ui->active_win];
+    path = w->location ? w->location(w) : NULL;
+    /* The temporary folder is unrelated to the FTP picture's source folder. */
+    return app_connection_copy_path(path) && !fs_zip_is_inside(path);
+}
+
+static void
+sync_picture_navigation(void)
+{
+    UiState *ui;
+    int i, j, disabled;
+
+    ui = ui_get();
+    disabled = picture_navigation_disabled();
+    for (i = 0; i < ui->nmenus; i++) {
+        for (j = 0; j < ui->menus[i].nitems; j++) {
+            if (ui->menus[i].items[j].command == CMD_PIC_PREV
+                || ui->menus[i].items[j].command == CMD_PIC_NEXT)
+                ui->menus[i].items[j].disabled = disabled;
+        }
+    }
 }
 
 static void
@@ -960,7 +1011,7 @@ menus_apply_front(void)
     /* Before the frame paints, so the focused picture's colors are
      * the ones on screen. A folder or document in front leaves them. */
     picture_sync_palette();
-    /* 0 finder, 1 editor, 2 picture, 3 calculator, 4 sound, 5 cd. */
+    /* 0 finder, 1 editor, 2 picture, 3 calculator, 4 sound, 5 cd, 6 remote folder. */
     if (app_calc_front_is()) {
         want = 3;
     } else if (editor_front_is_doc()) {
@@ -971,14 +1022,19 @@ menus_apply_front(void)
         want = 4;
     } else if (cdplay_front_is()) {
         want = 5;
+    } else if (app_connection_front()) {
+        want = 6;
     } else {
         want = 0;
     }
     if (want == mode) {
-        if (want == 0) {
+        if (want == 0 || want == 6) {
             app_sync_menus();
+            sync_connection_commands();
         } else if (want == 1) {
             sync_editor_undo();
+        } else if (want == 2) {
+            sync_picture_navigation();
         } else if (want == 4) {
             sync_sound_controls();
         } else if (want == 5) {
@@ -1007,6 +1063,7 @@ menus_apply_front(void)
         sync_editor_undo();
     } else if (want == 2) {
         menus_build_picture();
+        sync_picture_navigation();
     } else if (want == 4) {
         menus_build_sound();
     } else if (want == 5) {
@@ -1014,6 +1071,7 @@ menus_apply_front(void)
     } else {
         menus_build_finder();
         app_sync_menus();
+        sync_connection_commands();
     }
     ui_invalidate(0, 0, UI_SCREEN_W, UI_MENUBAR_H);
 }
@@ -1208,6 +1266,8 @@ menus_handle_command(int cmd)
         return;
     }
 
+    if (app_connection_command(cmd)) return;
+
     switch (cmd) {
     case CMD_FIRST_USE:
         help_show(HELP_FIRST_USE, -1);
@@ -1333,10 +1393,10 @@ menus_handle_command(int cmd)
         picture_set_zoom(PIC_ZOOM_FIT);
         break;
     case CMD_PIC_PREV:
-        picture_step(-1);
+        if (!picture_navigation_disabled()) picture_step(-1);
         break;
     case CMD_PIC_NEXT:
-        picture_step(1);
+        if (!picture_navigation_disabled()) picture_step(1);
         break;
     case CMD_PIC_ROT_CCW:
         picture_rotate(0);

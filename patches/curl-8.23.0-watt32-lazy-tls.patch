@@ -1,0 +1,149 @@
+--- a/lib/vtls/mbedtls.c
++++ b/lib/vtls/mbedtls.c
+@@ -1539,6 +1539,13 @@
+ #endif
+ }
+ 
++#ifdef USE_WATT32
++/* DOS may have networking but no strong entropy source. Initialize crypto
++ * on demand so a plain FTP connection can still use libcurl. */
++static bool mbedtls_ready;
++static int mbedtls_init(void);
++#endif
++
+ /* 'data' might be NULL */
+ static CURLcode mbedtls_random(struct Curl_easy *data,
+                                unsigned char *entropy, size_t length)
+@@ -1546,6 +1553,10 @@
+   psa_status_t status;
+   (void)data;
+ 
++#ifdef USE_WATT32
++  if(!mbedtls_init())
++    return CURLE_FAILED_INIT;
++#endif
+   status = psa_generate_random(entropy, length);
+ 
+   return status == PSA_SUCCESS ? CURLE_OK : CURLE_FAILED_INIT;
+@@ -1568,6 +1579,12 @@
+   connssl->io_need = CURL_SSL_IO_NEED_NONE;
+ 
+   if(connssl->connecting_state == ssl_connect_1) {
++#ifdef USE_WATT32
++    if(!mbedtls_init()) {
++      failf(data, "mbedTLS: cannot initialize TLS random generator");
++      return CURLE_SSL_CONNECT_ERROR;
++    }
++#endif
+     result = mbed_connect_step1(cf, data);
+     if(result)
+       return result;
+@@ -1612,6 +1629,11 @@
+   int ret = 0;
+ #endif
+   psa_status_t status;
++
++#ifdef USE_WATT32
++  if(mbedtls_ready)
++    return 1;
++#endif
+   status = psa_crypto_init();
+ 
+   if(status != PSA_SUCCESS)
+@@ -1624,9 +1646,12 @@
+   ret = mbedtls_ctr_drbg_seed(&rng.drbg, mbedtls_entropy_func, &rng.entropy,
+                               NULL, 0);
+ 
+-  if(ret)
+-    /* mbedtls_ctr_drbg_seed returned error */
++  if(ret) {
++    mbedtls_ctr_drbg_free(&rng.drbg);
++    mbedtls_entropy_free(&rng.entropy);
++    mbedtls_psa_crypto_free();
+     return 0;
++  }
+ 
+   /* To prevent an adversary from reading your random data,
+      you can enable prediction resistance.
+@@ -1636,11 +1661,19 @@
+   mbedtls_ctr_drbg_set_prediction_resistance(&rng.drbg,
+                                              MBEDTLS_CTR_DRBG_PR_ON);
+ #endif
++#ifdef USE_WATT32
++  mbedtls_ready = TRUE;
++#endif
+   return 1;
+ }
+ 
+ static void mbedtls_cleanup(void)
+ {
++#ifdef USE_WATT32
++  if(!mbedtls_ready)
++    return;
++  mbedtls_ready = FALSE;
++#endif
+   mbedtls_psa_crypto_free();
+ 
+ #if MBEDTLS_VERSION_NUMBER < 0x04000000
+@@ -1669,6 +1702,10 @@
+ #if defined(PSA_WANT_ALG_SHA_256) && PSA_WANT_ALG_SHA_256
+   psa_status_t status;
+   size_t sha256len_actual;
++#ifdef USE_WATT32
++  if(!mbedtls_init())
++    return CURLE_FAILED_INIT;
++#endif
+   status = psa_hash_compute(PSA_ALG_SHA_256, input, inputlen,
+                             sha256sum, sha256len,
+                             &sha256len_actual);
+@@ -1713,7 +1750,11 @@
+ 
+   sizeof(struct mbed_ssl_backend_data),
+ 
++#ifdef USE_WATT32
++  NULL,                             /* init on first TLS use */
++#else
+   mbedtls_init,                     /* init */
++#endif
+   mbedtls_cleanup,                  /* cleanup */
+   mbedtls_version,                  /* version */
+   mbedtls_shutdown,                 /* shutdown */
+--- a/lib/hash.c
++++ b/lib/hash.c
+@@ -23,6 +23,10 @@
+  ***************************************************************************/
+ #include "curl_setup.h"
+ 
++#ifdef USE_WATT32
++#include "curlx/timeval.h"
++#endif
++
+ #include <stddef.h> /* for offsetof() */
+ 
+ #include "hash.h"
+@@ -72,11 +76,21 @@
+                            FALSE,
+ #endif
+                            buf, sizeof(buf));
+-  if(result)
++  if(result) {
++#ifdef USE_WATT32
++    /* This seed only changes in-memory table buckets. On DOS, allow plain
++     * FTP without strong entropy while keeping TLS randomness fail-closed. */
++    struct curltime now;
++    curlx_pnow(&now);
++    seed = (size_t)now.tv_sec * 1000000u + (size_t)now.tv_usec;
++#else
+     return result;
+-
+-  for(i = 0; i < sizeof(buf); i++)
+-    seed = (seed << 8) | buf[i];
++#endif
++  }
++  else {
++    for(i = 0; i < sizeof(buf); i++)
++      seed = (seed << 8) | buf[i];
++  }
+ 
+   hash_seed = seed ? seed : 1;
+   seeded = TRUE;

@@ -42,6 +42,9 @@ RESCAN.COM on drive Z:, that command also tells DOSBox to reread the drive.
 - **Ctrl+C**, then **Ctrl+V** in another folder copies the selection.
 - **Ctrl+X**, then **Ctrl+V** in another folder moves it.
 - **Copy To** and **Move To** open [Choose a folder](pickdir.md).
+- Drag files from an [FTP folder](connections.md) to a local drive,
+  folder, or the desktop to download a copy. Finder asks before
+  shortening names that the destination cannot store.
 - Dragging items onto the Trash icon asks, then moves them into the
   Trash folder on that same hard disk. That folder is created then.
   The desktop icon shows paper in the can while a Trash folder has

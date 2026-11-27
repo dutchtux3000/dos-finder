@@ -151,6 +151,10 @@ Keep help in sync with code changes. In the same task, update the affected Markd
 
 Homage is chrome and metrics. Leave Apple ROM fonts, `ICN#` icons, and trademarks in `docs/references/ui/` as references. Icon credits stay in the README License section. Application source is MIT (`LICENSE`). MGRX, DJGPP libc, CWSDPMI, `third_party/zip`, `third_party/stb`, `third_party/libtiff`, `third_party/libcpuid`, and `third_party/micromod` keep their own licenses. The About window shows `LICENSE` from `g_license_text`, so a license edit needs a rebuild.
 
+When adding a third-party library, review its upstream license and attribution
+notices. Check whether the root `LICENSE` needs an update and make any required
+changes in the same task. Include required notices in the release archives.
+
 `TODO.md` is the backlog. Implement the item the user names. When an item is complete and its checks pass, mark it `[x]` and move the entire entry from the open backlog to `# Done`, under the matching category (create that category there if needed). Include completed follow-ups in the entry. Do not leave checked items above `# Done` or duplicate them in both sections. Before reporting completion, verify that every item completed in this task appears once under Done and no completed item remains in the open backlog.
 
 Pulldowns stay open after the click (`src/ui/ui_menu.c`). `UI_TRACK_MENU` is only for the press. Leaving it set after release busy-polls. Desktop focus is `active_win == -1`. Keep that when a window is still top of the z-order.

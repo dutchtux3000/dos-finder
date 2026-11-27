@@ -17,3 +17,8 @@
 *~
 *.swp
 .DS_Store
+
+# Pinned FTP dependencies
+/third_party/curl-8.23.0/
+/third_party/mbedtls/
+/third_party/watt32/

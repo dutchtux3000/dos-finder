@@ -494,6 +494,25 @@ fs_list_dir(const char *logical, FolderEntry *ents, int max, int *n)
     return fill_dir_ents(logical, ents, max, n, NULL);
 }
 
+#ifndef FINDER_INSTALL
+static int (*g_provider_matches)(const char *);
+static int (*g_provider_read)(const char *, FolderListing *);
+
+void
+fs_folder_provider(int (*matches)(const char *),
+                   int (*read)(const char *, FolderListing *))
+{
+    g_provider_matches = matches;
+    g_provider_read = read;
+}
+
+int
+fs_folder_is_virtual(const char *logical)
+{
+    return g_provider_matches && g_provider_matches(logical);
+}
+#endif
+
 int
 fs_listing_read(FolderListing *listing, const char *logical)
 {
@@ -502,6 +521,10 @@ fs_listing_read(FolderListing *listing, const char *logical)
     if (listing == NULL || logical == NULL) {
         return EINVAL;
     }
+#ifndef FINDER_INSTALL
+    if (fs_folder_is_virtual(logical))
+        return g_provider_read(logical, listing);
+#endif
     fs_listing_clear(listing);
 #ifndef FINDER_INSTALL
     if (fs_zip_contains(logical)) {
@@ -842,6 +865,11 @@ fs_model_reload_impl(FolderModel *m)
         return -1;
     }
     m->load_err = 0;
+    if (fs_folder_is_virtual(m->path)) {
+        err = fs_listing_read(&m->listing, m->path);
+        m->load_err = err == FS_ERR_TOOMANY ? 0 : err;
+        return err;
+    }
     letter = fs_volume_of(m->path);
     /* A refresh keeps the rows it already has. A new window
      * still receives the audio tracks from the stored table. */
@@ -906,7 +934,9 @@ fs_model_acquire(const char *logical)
     freei = -1;
     for (i = 0; i < 8; i++) {
         if (g_models[i].in_use
-            && plat_pathcasecmp(g_models[i].path, logical) == 0) {
+            && (fs_folder_is_virtual(logical)
+                ? strcmp(g_models[i].path, logical) == 0
+                : plat_pathcasecmp(g_models[i].path, logical) == 0)) {
             g_models[i].refs++;
             return &g_models[i];
         }

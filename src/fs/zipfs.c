@@ -1288,8 +1288,8 @@ ensure_dest_dir(const char *logical)
  * extension is not an 8.3 name. The picture loader and the player
  * treat the short form as the same format. No usable extension
  * leaves ext empty. */
-static void
-ext_of(const char *name, char *ext, int n)
+void
+fs_temp_extension(const char *name, char *ext, int n)
 {
     const char *base, *slash, *dot;
 
@@ -1492,12 +1492,12 @@ made_install_temp(char *dir, int n)
     return usable_temp_dir(dir);
 }
 
-/* Picture spill directory. Entry scratch files from copy and rename stay
+/* Temporary directory for opened files. Entry scratch files from copy and rename stay
  * on C:/. A new archive is written in the folder that will hold it.
  * Find a temp folder, else create TEMP in the install directory when that
  * drive is a hard disk, else C:/. */
-static void
-picture_temp_dir(char *dir, int n)
+void
+fs_temp_directory(char *dir, int n)
 {
     if (dir == NULL || n < 4) {
         return;
@@ -1589,11 +1589,11 @@ fs_zip_extract_temp_impl(const char *logical, char *out, int n)
         strncpy(hit.full, a.inner, sizeof(hit.full) - 1);
         hit.full[sizeof(hit.full) - 1] = '\0';
     }
-    ext_of(hit.full, ext, (int)sizeof(ext));
+    fs_temp_extension(hit.full, ext, (int)sizeof(ext));
     if (ext[0] == '\0') {
-        ext_of(logical, ext, (int)sizeof(ext));
+        fs_temp_extension(logical, ext, (int)sizeof(ext));
     }
-    picture_temp_dir(place, (int)sizeof(place));
+    fs_temp_directory(place, (int)sizeof(place));
     e = make_temp_in(place, tmp_l, (int)sizeof(tmp_l), tmp_h,
                      (int)sizeof(tmp_h), ext);
     if (e != 0) {
@@ -2931,94 +2931,6 @@ extract_name_fits(const struct ExtractPlan *p, const char *name, int limit)
         && (p->lfn || fs_valid_83(name));
 }
 
-/* Preserve the extension where possible. 8.3 disks use STEM~1.EXT on a
- * collision; LFN disks use Stem (1).ext. Illegal characters become '_'. */
-static int
-extract_short_name(const struct ExtractPlan *p, const char *name, int dir,
-                   int limit, int number, char *out)
-{
-    char stem[1024], ext[1024], suffix[16];
-    const char *dot;
-    int i, sl, el, room, c;
-
-    dot = dir ? NULL : strrchr(name, '.');
-    sl = dot != NULL && dot != name ? (int)(dot - name) : (int)strlen(name);
-    el = dot != NULL && dot != name ? (int)strlen(dot + 1) : 0;
-    if (sl >= (int)sizeof(stem) || el >= (int)sizeof(ext)) {
-        return ENAMETOOLONG;
-    }
-    for (i = 0; i < sl; i++) {
-        c = (unsigned char)name[i];
-        if (c < 32 || c == 127 || strchr("\\/:*?\"<>|", c) != NULL
-            || (!p->lfn && (c <= ' ' || c > 126 || strchr(".+,;=[]", c) != NULL))) {
-            c = '_';
-        }
-        stem[i] = p->lfn ? (char)c : (char)toupper(c);
-    }
-    while (sl > 0 && (stem[sl - 1] == '.' || stem[sl - 1] == ' ')) {
-        sl--;
-    }
-    if (sl == 0) {
-        stem[sl++] = '_';
-    }
-    for (i = 0; i < el; i++) {
-        c = (unsigned char)dot[1 + i];
-        if (c < 32 || c == 127 || strchr("\\/:*?\"<>|", c) != NULL
-            || (!p->lfn && (c <= ' ' || c > 126 || strchr(".+,;=[]", c) != NULL))) {
-            c = '_';
-        }
-        ext[i] = p->lfn ? (char)c : (char)toupper(c);
-    }
-    while (el > 0 && (ext[el - 1] == '.' || ext[el - 1] == ' ')) {
-        el--;
-    }
-    suffix[0] = '\0';
-    if (number > 0) {
-        sprintf(suffix, p->lfn ? " (%d)" : "~%d", number);
-    }
-    /* Replacement names stay compact instead of consuming the whole path
-     * budget. This also avoids DOSBox-X directory-cache overflows with
-     * near-255-byte components in a mounted host directory. Valid names
-     * are kept verbatim and never pass through this conversion. */
-    room = limit < 63 ? limit : 63;
-    if (!p->lfn && room > 12) {
-        room = 12;
-    }
-    if (!p->lfn && el > 3) {
-        el = 3;
-    }
-    /* Leave at least one stem byte before a collision suffix. */
-    if (el > room - (int)strlen(suffix) - 2) {
-        el = room - (int)strlen(suffix) - 2;
-    }
-    if (el < 0) {
-        el = 0;
-    }
-    room -= (int)strlen(suffix) + (el > 0 ? el + 1 : 0);
-    if (!p->lfn && room > 8 - (int)strlen(suffix)) {
-        room = 8 - (int)strlen(suffix);
-    }
-    if (room < 1) {
-        return ENAMETOOLONG;
-    }
-    if (sl > room) {
-        sl = room;
-    }
-    while (sl > 1 && (stem[sl - 1] == '.' || stem[sl - 1] == ' ')) {
-        sl--;
-    }
-    memcpy(out, stem, (size_t)sl);
-    strcpy(out + sl, suffix);
-    sl += (int)strlen(suffix);
-    if (el > 0) {
-        out[sl++] = '.';
-        memcpy(out + sl, ext, (size_t)el);
-        sl += el;
-    }
-    out[sl] = '\0';
-    return extract_name_fits(p, out, limit) ? 0 : FS_ERR_BADNAME;
-}
-
 static int
 extract_name_used(struct ExtractPlan *p, int index, const char *parent,
                   const char *name, int *used)
@@ -3146,7 +3058,7 @@ extract_plan_map(struct ExtractPlan *p)
                 strcpy(candidate, name);
             } else {
                 for (number = 0; number <= 999; number++) {
-                    e = extract_short_name(p, name, node->dir, limit, number, candidate);
+                    e = fs_fit_copy_name(name, node->dir, p->lfn, limit, number, candidate);
                     if (e != 0) {
                         return e;
                     }

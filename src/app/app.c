@@ -1,3 +1,4 @@
+#include "app/connections.h"
 #include "fileui/fileui.h"
 #include "app/window.h"
 #include <string.h>
@@ -18,6 +19,13 @@
 #include "app/selection.h"
 
 static int g_quit;
+
+static void
+prepare_frame(void)
+{
+    app_connection_files_update();
+    menus_apply_front();
+}
 
 static void
 window_pressed(UiWindow *w)
@@ -80,7 +88,7 @@ app_init(void)
     UiHandlers handlers;
 
     memset(&handlers, 0, sizeof(handlers));
-    handlers.prepare_frame = menus_apply_front;
+    handlers.prepare_frame = prepare_frame;
     handlers.event_filter = help_route;
     handlers.shortcut_command = menus_shortcut_command;
     handlers.command = menus_handle_command;
@@ -102,6 +110,8 @@ app_init(void)
     ui_set_handlers(&handlers);
     g_quit = 0;
     fs_init();
+    app_connections_init();
+    session_transient_paths(app_connection_copy_path);
     plat_clip_init();
 }
 

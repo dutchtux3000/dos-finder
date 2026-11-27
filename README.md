@@ -16,6 +16,7 @@ Press **F1** in the program for help on the window in front.
 - A text editor, including word wrap
 - A picture viewer for BMP, PCX, JPEG, PNG, GIF, TGA, Kodak Photo CD (`.PCD`), Softimage PIC (`.PIC`), and TIFF
 - ZIP archives that open as folders, with Extract and Compress
+- FTP folders with saved connections, file transfers, and optional explicit TLS
 - Playback of WAV, MP3, MIDI, and tracker modules (MOD, S3M, and XM), a separate audio CD player, and a sound mixer
 - Search, a calculator, and Settings for the screen, mouse, keyboard, and desktop
 - `INSTALL.EXE`, a wizard that copies the program onto a hard disk
@@ -75,16 +76,50 @@ ZIP Extract checks names before it writes. When a name cannot fit the destinatio
 
 On DOS, opening an EXE, COM, or BAT file asks before running it. BAT also offers Edit. Finder unloads its interface and buffers, runs the program in its own folder, and waits for a key before restoring folder, document, and picture windows. A small launcher stays resident. Startup needs writable temporary space for return state (`TEMP`, `TMP`, the install directory, `C:\TEMP`, or `C:\`). On Linux, a BAT file opens in the editor.
 
+## FTP connections
+
+**Special → Manage Connections…** saves FTP profiles in `CONNECT.INI`
+beside Finder. In **New** or **Edit**, choose **FTP (explicit TLS)** or
+**FTP (no TLS)**. Explicit TLS is the default. Plain FTP sends
+credentials and file data in cleartext. Choose **Connect** to open the
+server as a folder.
+**Special → Eject** disconnects the front remote folder or the server
+selected on the desktop or in Manage Connections. See [Connections](assets/help/connections.md)
+for file operations and window restore.
+
+On DOS, load your network adapter's packet driver and supply a Watt-32
+`WATTCP.CFG`. For explicit TLS, put a trusted PEM CA bundle named
+`CACERT.PEM` beside `FINDER.EXE` and set the DOS date and time. TLS needs a cryptographic
+random source. DOS uses the CPU's RDRAND instruction when available or
+a trusted DOS `URANDOM$` character device. Linux uses the host TLS
+trust store when a bundle is absent.
+
+For DOSBox Staging on Linux, put `ne2000.zip` in `dosroot/C/driver`
+and run `make run-dosbox`. You can also put the extracted `NE2000.COM`
+there or under `dosroot/C/driver/ne2000`. The launcher prefers DOSBox
+Staging when it finds the package, enables NE2000, and loads the driver.
+It uses DHCP if there is no `dosroot/C/WATTCP.CFG` and supplies live
+host randomness through `dosroot/C/FINDRNG.BIN`. Put the CA bundle in
+`dosroot/C`.
+
 ## Build
 
 Host packages on Debian and Ubuntu:
 
 ```
 sudo apt-get install build-essential make gcc libx11-dev pkg-config \
-    wget ca-certificates unzip tar bzip2 coreutils dosbox libfl2 python3
+    wget ca-certificates unzip tar bzip2 coreutils dosbox libfl2 python3 \
+    cmake nasm patch xz-utils
 ```
 
 `libfl2` provides `libfl.so.2`. The pinned DJGPP `ar` and `ranlib` need it. `make bootstrap-djgpp` stops with install instructions when the library is missing. On Fedora: `sudo dnf install libfl2`. Icon and cursor scripts need Python 3 and its standard-library `zlib` module. `make release` uses Python 3 and its standard-library ZIP support.
+
+The Finder build fetches the pinned FTP dependencies on first use.
+The DOS build assembles Watt-32 with NASM. The installer and UI gallery
+have no FTP runtime dependency. To run the local DOS FTP and FTPS regression,
+install Python's pyftpdlib and pyOpenSSL, install the DOSBox Staging
+Flatpak and OpenSSL, then run `make test-ftp-dos` with the driver in
+`dosroot/C/driver`.
 
 Checksums live in `scripts/pins.txt`. A fetch stops on a mismatch. After `make bootstrap-djgpp`, `i586-pc-msdosdjgpp-gcc -dumpversion` must print `12.2.0`.
 
@@ -164,6 +199,8 @@ DOS Finder source is MIT. See [LICENSE](LICENSE). The About window has a License
 Third-party libraries keep their own licenses. MGRX (LGPL) and CWSDPMI (GPL) are named here and in the About window.
 
 - [MGRX](https://www.fgrim.com/mgrx/) 1.5.1 (LGPL)
+- FTP uses [curl](https://curl.se/) 8.23.0 (curl license) and [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) 3.6.7 (Apache-2.0). See their notices in the fetched source trees.
+- DOS TCP/IP uses [Watt-32](https://github.com/gvanem/Watt-32). See `src/copyrigh.h` and individual notices in the fetched Watt-32 tree.
 - CWSDPMI r7 (GPL), shipped beside the program and not linked into it
 - Linux MIDI uses [Nuked OPL3](https://github.com/nukeykt/Nuked-OPL3) v1.8 by Nuke.YKT (LGPL-2.1). The notice is `third_party/nuked-opl3/LICENSE`
 - MPEG Layer III uses [minimp3](https://github.com/lieff/minimp3) by Lieff (CC0). The notice is `third_party/minimp3/LICENSE`
@@ -177,4 +214,4 @@ Third-party libraries keep their own licenses. MGRX (LGPL) and CWSDPMI (GPL) are
 
 Screenshots under `docs/references/ui/` are visual references only. Do not copy Apple ROM fonts, icons, or trademarks.
 
-Icons in `gfx/icons/` come from [Retro computer icons set (110 icons)](https://gdainti.itch.io/retro-computer-icons-set-110-icons) by gdainti, which includes the DOS Finder icon, and from [Canberra95](https://codeberg.org/irasponsible/canberra95) for some of the icons.
+Icons in `gfx/icons/` are original DOS Finder artwork, or they come from [Retro computer icons set (110 icons)](https://gdainti.itch.io/retro-computer-icons-set-110-icons) by gdainti, which includes the DOS Finder icon, and from [Canberra95](https://codeberg.org/irasponsible/canberra95).

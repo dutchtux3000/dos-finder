@@ -1,4 +1,5 @@
 #include "app/desktop_model.h"
+#include "app/connections.h"
 #include "fileui/fileui.h"
 #include "app/window.h"
 #include <errno.h>
@@ -18,7 +19,13 @@ void
 app_eject_sel(void)
 {
     int letter, err;
+    unsigned long id;
 
+    id = app_connection_eject_target();
+    if (id) {
+        app_connection_eject(id);
+        return;
+    }
     letter = app_selection_cdrom();
     if (!letter) return;
     if (cdplay_drive() == letter) {
@@ -45,6 +52,11 @@ app_open_desk_icon(int idx)
     }
     d = &ui->desk[idx];
     ui_zoom_from(d->x, d->y, UI_ICON, UI_ICON);
+    if (app_desktop_data(d)->connection) {
+        if (app_connection_open(app_desktop_data(d)->connection, 0) < 0)
+            ui_zoom_cancel();
+        return;
+    }
     if (app_desktop_data(d)->is_trash) {
         char trash[FS_PATH_N];
 
@@ -906,6 +918,11 @@ app_get_info(void)
     }
     m = app_selection_front_folder();
     if (m && (e = folder_state_primary(m))) {
+        if (connection_path_id(m->path)) {
+            app_zoom_from_entry(m, m->primary);
+            app_info_show_remote(m->path, e->file);
+            return;
+        }
         if (fs_join(path, (int)sizeof(path), m->path, e->file->label) != 0) {
             ui_error("The item could not be found.");
             return;

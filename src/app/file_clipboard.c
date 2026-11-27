@@ -318,3 +318,15 @@ app_file_can_paste(void)
     return g_file_clip_n > 0
         && (app_selection_front_folder() != NULL || app_selection_desktop_front());
 }
+
+int
+app_file_clipboard_copy_count(void)
+{
+    return g_file_clip_cut ? 0 : g_file_clip_n;
+}
+
+const char *
+app_file_clipboard_copy_path(int index)
+{
+    return index >= 0 && index < app_file_clipboard_copy_count() ? clip_at(index) : NULL;
+}

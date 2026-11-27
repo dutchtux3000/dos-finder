@@ -30,6 +30,34 @@ static int g_count;
 static SavedWindow g_windows[UI_MAX_WINDOWS];
 static const char *g_run_dir;
 static int g_run_restore;
+static unsigned long (*g_remote_id)(const char *);
+static int (*g_remote_restore)(const char *, int, int, int);
+static int (*g_is_transient)(const char *);
+
+void
+session_transient_paths(int (*is_transient)(const char *))
+{
+    g_is_transient = is_transient;
+}
+
+void
+session_remote_handler(unsigned long (*path_id)(const char *),
+                       int (*restore)(const char *, int, int, int))
+{
+    g_remote_id = path_id;
+    g_remote_restore = restore;
+}
+
+int
+session_has_remote_windows(void)
+{
+    int i;
+
+    for (i = 0; i < g_count; i++)
+        if (g_windows[i].kind == 'R')
+            return 1;
+    return 0;
+}
 
 static int
 session_host(const char *name, char *host)
@@ -95,7 +123,7 @@ parse_window(char *s, SavedWindow *out)
 
     memset(out, 0, sizeof(*out));
     out->kind = *s++;
-    if ((out->kind != 'F' && out->kind != 'D' && out->kind != 'P') || *s++ != '\t') {
+    if ((out->kind != 'F' && out->kind != 'D' && out->kind != 'P' && out->kind != 'R') || *s++ != '\t') {
         return 0;
     }
     for (i = 0; i < SESSION_VALUES; i++) {
@@ -107,7 +135,8 @@ parse_window(char *s, SavedWindow *out)
         v[i] = (int)n;
         s = end + 1;
     }
-    if (!valid_path(s) || v[2] < 1 || v[3] < 1
+    if (!(out->kind == 'R' ? *s == '@' && strlen(s) < UI_PATH_N && !strpbrk(s, "\r\n\t")
+                           : valid_path(s)) || v[2] < 1 || v[3] < 1
         || v[2] > 8192 || v[3] > 8192
         || v[4] < 0 || v[4] > 1 || v[5] < 0 || v[5] > 3
         || v[6] < 0 || v[6] > 1 || v[7] < PIC_ZOOM_HALF || v[7] > PIC_ZOOM_FIT
@@ -252,7 +281,7 @@ capture_window(const UiWindow *w, SavedWindow *s)
     if (!w->in_use || w->model == NULL) return 0;
     if (w->kind == UI_WK_FOLDER) {
         m = (const FolderView *)w->model;
-        s->kind = 'F';
+        s->kind = g_remote_id && g_remote_id(m->path) ? 'R' : 'F';
         strcpy(s->path, m->path);
         s->view = m->view; s->sort = m->sort; s->dir = m->sort_dir;
     } else if (w->kind == UI_WK_DOCUMENT) {
@@ -265,7 +294,8 @@ capture_window(const UiWindow *w, SavedWindow *s)
         s->kind = 'P';
         if (!picture_window_state(w, s->path, sizeof(s->path), &s->scale)) return 0;
     } else return 0;
-    if (!valid_path(s->path)) return 0;
+    if (s->kind != 'R' && (!valid_path(s->path)
+                         || (g_is_transient && g_is_transient(s->path)))) return 0;
     s->x = w->x; s->y = w->y; s->w = w->w; s->h = w->h;
     s->zoomed = w->zoomed;
     s->rx = w->rest_x; s->ry = w->rest_y; s->rw = w->rest_w; s->rh = w->rest_h;
@@ -333,8 +363,8 @@ session_restore(void)
     UiWindow *w;
     FolderView *m;
     const SavedWindow *s;
-    int i, idx, front, held, count;
-    unsigned long started, one;
+    int i, idx, front, held, count, attempts, j;
+    unsigned long started, one, attempted[UI_MAX_WINDOWS], id;
 
     if (!g_enabled && !g_run_restore) return;
     g_run_restore = 0;
@@ -345,6 +375,7 @@ session_restore(void)
     ui->hold_frames = 1;
     front = -1;
     count = 0;
+    attempts = 0;
     ui_zoom_suppress(1);
     for (i = 0; i < g_count; i++) {
         s = &g_windows[i];
@@ -354,11 +385,21 @@ session_restore(void)
             plat_log_step(one, "windows restore %s: skipped (fewer than 256 colors)", s->path);
             continue;
         }
-        if (!fs_exists(s->path)) {
+        if (s->kind != 'R' && !fs_exists(s->path)) {
             plat_log_step(one, "windows restore %s: skipped (path unavailable)", s->path);
             continue;
         }
-        if (s->kind == 'F') {
+        if (s->kind == 'R') {
+            if (!g_remote_id || !g_remote_restore || !(id = g_remote_id(s->path)))
+                continue;
+            for (j = 0; j < attempts && attempted[j] != id; j++) {
+            }
+            ui->hold_frames = held;
+            ui_mark_dirty();
+            idx = g_remote_restore(s->path, j == attempts, s->x, s->y);
+            ui->hold_frames = 1;
+            if (j == attempts) attempted[attempts++] = id;
+        } else if (s->kind == 'F') {
             if (!fs_is_dir(s->path) && !fs_zip_is_file(s->path)) {
                 plat_log_step(one, "windows restore %s: skipped (no longer a folder)", s->path);
                 continue;
@@ -381,7 +422,7 @@ session_restore(void)
             continue;
         }
         w = &ui->windows[idx];
-        if (s->kind == 'F' && w->model != NULL) {
+        if ((s->kind == 'F' || s->kind == 'R') && w->model != NULL) {
             m = (FolderView *)w->model;
             m->view = s->view; m->sort = s->sort; m->sort_dir = s->dir;
             folder_state_sort(m);

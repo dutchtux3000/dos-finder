@@ -245,28 +245,11 @@ attach_window(EditorDoc *d, int x, int y)
 }
 
 static int
-editor_open_path_impl(const char *logical, int text_only)
+open_document(const char *logical, const char *copy_name)
 {
     int idx;
     EditorDoc *d;
-    if (logical == NULL || logical[0] == '\0') {
-        return -1;
-    }
-    /* A real directory stays a folder, including a name that looks like
-     * a picture, a sound, or a zip. A zip file opens as a folder. */
-    if (fs_is_dir(logical) || fs_zip_is_file(logical)) {
-        return app_open_folder(logical, -1, -1);
-    }
-    if (fs_is_image_name(logical)) {
-        return picture_open_path(logical);
-    }
-    if (fs_is_sound_name(logical)) {
-        return sound_open_path(logical);
-    }
-    if (fs_is_app_name(logical) && !text_only) {
-        return app_run_program(logical);
-    }
-    idx = find_doc_path(logical);
+    idx = copy_name ? -1 : find_doc_path(logical);
     if (idx >= 0) {
         ui_zoom_cancel();
         ui_window_raise(idx);
@@ -283,6 +266,11 @@ editor_open_path_impl(const char *logical, int text_only)
         ui_zoom_cancel();
         return -1;
     }
+    if (copy_name) {
+        d->untitled = 1;
+        d->path[0] = '\0';
+        snprintf(d->title, sizeof(d->title), "%s", copy_name);
+    }
     idx = attach_window(d, -1, -1);
     if (idx < 0) {
         free_doc(d);
@@ -290,6 +278,40 @@ editor_open_path_impl(const char *logical, int text_only)
         return -1;
     }
     return idx;
+}
+
+static int
+editor_open_path_impl(const char *logical, int text_only)
+{
+    if (logical == NULL || logical[0] == '\0') {
+        return -1;
+    }
+    /* A directory wins over file extension dispatch. */
+    if (fs_is_dir(logical) || fs_zip_is_file(logical)) {
+        return app_open_folder(logical, -1, -1);
+    }
+    if (fs_is_image_name(logical)) {
+        return picture_open_path(logical);
+    }
+    if (fs_is_sound_name(logical)) {
+        return sound_open_path(logical);
+    }
+    if (fs_is_app_name(logical) && !text_only) {
+        return app_run_program(logical);
+    }
+    return open_document(logical, NULL);
+}
+
+int
+editor_open_copy(const char *logical, const char *name)
+{
+    unsigned long started;
+    int result;
+
+    started = plat_msec();
+    result = open_document(logical, name);
+    plat_log_step(started, "document open copy %s: result %d", logical, result);
+    return result;
 }
 
 int

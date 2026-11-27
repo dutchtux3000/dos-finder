@@ -21,6 +21,7 @@ sound.png        sound
 midi.png         midi
 zip.png          zip
 disk.png         disk
+ftp.png          ftp
 floppy.png       floppy
 cdrom.png        cdrom
 track.png        track

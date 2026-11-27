@@ -78,6 +78,7 @@ void app_file_copy(void);
 void app_file_paste(void);
 void app_get_info(void);
 void app_info_show(const char *logical);
+void app_info_show_remote(const char *folder, const FolderRecord *record);
 /* Refill open Info windows whose path is on this volume letter. */
 void app_info_refresh_volume(int letter);
 /* Folder strips, the desktop caption, and open Info windows on this path's volume. */

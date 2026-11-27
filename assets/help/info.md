@@ -16,6 +16,12 @@ folders inside it. With no files, only the item count is shown. Reading
 that total can take a moment. Drives show volume-related information. Some media or
 archive entries do not provide every timestamp or attribute.
 
+In an [FTP folder](connections.md), Get Info shows the name, kind,
+connection, containing folder, file size, and modification date when the
+server includes it in the listing. Finder uses the current listing and
+does not download the item. Creation time and remote folder totals appear
+as dashes. File attributes and media metadata are omitted for remote items.
+
 For a picture, the Image group adds available metadata such as dimensions,
 source format, color depth, and compression. These describe the original
 file, even when the [picture viewer](picture.md) is zoomed or rotated.

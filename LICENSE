@@ -39,6 +39,19 @@ DJGPP-built FINDER.EXE on real DOS / FreeDOS. CWSDPMI is GPL;
 see its own license in the csdpmi7s.zip source distribution.
 Source: https://www.delorie.com/pub/djgpp/current/v2misc/ (csdpmi7s.zip)
 
+libcurl 8.23.0 handles FTP and FTPS under the curl license.
+The notice is third_party/curl-8.23.0/COPYING.
+https://curl.se/
+
+Mbed TLS 3.6.7 provides TLS for FTPS. DOS Finder uses it under
+Apache-2.0, one of the upstream license options.
+The license text is third_party/mbedtls/LICENSE.
+https://github.com/Mbed-TLS/mbedtls
+
+Watt-32 provides TCP/IP on DOS. See third_party/watt32/src/copyrigh.h
+and the notices in individual Watt-32 source files for their terms.
+https://github.com/gvanem/Watt-32
+
 kuba--/zip 0.3.15 reads and writes .ZIP archives. It is MIT.
 The notice is third_party/zip/LICENSE.txt.
 https://github.com/kuba--/zip

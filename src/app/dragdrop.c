@@ -5,6 +5,7 @@
 #include "fileui/fileui.h"
 #include "res/resources.h"
 #include "app/app.h"
+#include "app/connections.h"
 #include "app/selection.h"
 #include "app/operation_ui.h"
 #include "platform/plat.h"
@@ -12,6 +13,17 @@
 static int g_drop_kind;
 static int g_drop_index = -1;
 static char g_drop_path[UI_PATH_N];
+
+static FolderView *
+drag_source_folder(const UiState *ui)
+{
+    const UiWindow *w;
+
+    if (ui->drag_from < 0 || ui->drag_from >= UI_MAX_WINDOWS)
+        return NULL;
+    w = &ui->windows[ui->drag_from];
+    return w->in_use && w->kind == UI_WK_FOLDER ? w->model : NULL;
+}
 
 static void
 drag_drop_icon(UiState *ui, int idx)
@@ -48,9 +60,12 @@ app_drag_update(int mx, int my)
     dhit = app_desk_hit(mx, my);
     if (dhit >= 0) {
         if (app_desktop_item(dhit)->is_trash) {
-            g_drop_kind = UI_DROP_TRASH;
-            g_drop_index = dhit;
-            ui->drop_desk = dhit;
+            m = drag_source_folder(ui);
+            if (!m || !fs_folder_is_virtual(m->path)) {
+                g_drop_kind = UI_DROP_TRASH;
+                g_drop_index = dhit;
+                ui->drop_desk = dhit;
+            }
         } else if (app_desktop_item(dhit)->volume) {
             g_drop_kind = UI_DROP_VOLUME;
             g_drop_index = dhit;
@@ -72,6 +87,7 @@ app_drag_update(int mx, int my)
     if (widx >= 0 && ui->windows[widx].kind == UI_WK_FOLDER) {
         w = &ui->windows[widx];
         m = (FolderView *)w->model;
+        if (m && fs_folder_is_virtual(m->path)) m = NULL;
         ui_window_content_rect(w, &cx, &cy, &cw, &ch);
         if (m && m->view == 0) {
             folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
@@ -90,9 +106,10 @@ app_drag_update(int mx, int my)
             }
             if (hit >= 0) {
                 char p[FS_PATH_N];
-                fs_join(p, (int)sizeof(p), m->path, m->ents[hit].file->label);
-                g_drop_kind = UI_DROP_FOLDER_ICON;
-                strncpy(g_drop_path, p, UI_PATH_N - 1);
+                if (fs_join(p, sizeof(p), m->path, m->ents[hit].file->label) == 0) {
+                    g_drop_kind = UI_DROP_FOLDER_ICON;
+                    strncpy(g_drop_path, p, UI_PATH_N - 1);
+                }
             } else if (ui_in_rect(mx, my, cx, cy, cw, ch)) {
                 g_drop_kind = UI_DROP_FOLDER_WIN;
                 strncpy(g_drop_path, m->path, UI_PATH_N - 1);
@@ -209,7 +226,9 @@ void
 app_drag_drop(int mx, int my, int ctrl)
 {
     UiState *ui;
+    FolderView *source;
     char *srcs[APP_SEL_MAX];
+    unsigned long connection;
     int n, e, move, di;
     FsHooks h;
     ui = ui_get();
@@ -223,6 +242,20 @@ app_drag_drop(int mx, int my, int ctrl)
     if (!ui->drag_moved || g_drop_kind == UI_DROP_NONE) {
         ui->tracking = UI_TRACK_NONE;
         ui->drag_from = -2;
+        return;
+    }
+    if (ui->drag_from == -1 && g_drop_kind == UI_DROP_TRASH) {
+        connection = app_connection_eject_target();
+        if (connection) {
+            ui->drag_from = -2;
+            app_connection_eject(connection);
+            return;
+        }
+    }
+    source = drag_source_folder(ui);
+    if (source && fs_folder_is_virtual(source->path)) {
+        ui->drag_from = -2;
+        app_connection_download(source, g_drop_path);
         return;
     }
     n = app_selection_take(srcs, APP_SEL_MAX);

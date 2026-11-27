@@ -1,4 +1,6 @@
 #include <ctype.h>
+#include <errno.h>
+#include <stdio.h>
 #include <string.h>
 #include "fs/fs.h"
 #include "picture/picfmt.h"
@@ -426,4 +428,92 @@ fs_valid_name(const char *dir, const char *name)
         && (int)strlen(name) <= component
         && fs_join(joined, sizeof(joined), dir, name) == 0
         && (int)strlen(joined) < path;
+}
+
+/* Preserve the extension where possible. 8.3 disks use STEM~1.EXT on a
+ * collision; LFN disks use Stem (1).ext. Illegal characters become '_'. */
+int
+fs_fit_copy_name(const char *name, int dir, int lfn, int limit, int number,
+                 char *out)
+{
+    char stem[1024], ext[1024], suffix[16];
+    const char *dot;
+    int i, sl, el, room, c;
+
+    dot = dir ? NULL : strrchr(name, '.');
+    sl = dot != NULL && dot != name ? (int)(dot - name) : (int)strlen(name);
+    el = dot != NULL && dot != name ? (int)strlen(dot + 1) : 0;
+    if (sl >= (int)sizeof(stem) || el >= (int)sizeof(ext)) {
+        return ENAMETOOLONG;
+    }
+    for (i = 0; i < sl; i++) {
+        c = (unsigned char)name[i];
+        if (c < 32 || c == 127 || strchr("\\/:*?\"<>|", c) != NULL
+            || (!lfn && (c <= ' ' || c > 126 || strchr(".+,;=[]", c) != NULL))) {
+            c = '_';
+        }
+        stem[i] = lfn ? (char)c : (char)toupper(c);
+    }
+    while (sl > 0 && (stem[sl - 1] == '.' || stem[sl - 1] == ' ')) {
+        sl--;
+    }
+    if (sl == 0) {
+        stem[sl++] = '_';
+    }
+    for (i = 0; i < el; i++) {
+        c = (unsigned char)dot[1 + i];
+        if (c < 32 || c == 127 || strchr("\\/:*?\"<>|", c) != NULL
+            || (!lfn && (c <= ' ' || c > 126 || strchr(".+,;=[]", c) != NULL))) {
+            c = '_';
+        }
+        ext[i] = lfn ? (char)c : (char)toupper(c);
+    }
+    while (el > 0 && (ext[el - 1] == '.' || ext[el - 1] == ' ')) {
+        el--;
+    }
+    suffix[0] = '\0';
+    if (number > 0) {
+        sprintf(suffix, lfn ? " (%d)" : "~%d", number);
+    }
+    /* Replacement names stay compact instead of consuming the whole path
+     * budget. This also avoids DOSBox-X directory-cache overflows with
+     * near-255-byte components in a mounted host directory. Valid names
+     * are kept verbatim and never pass through this conversion. */
+    room = limit < 63 ? limit : 63;
+    if (!lfn && room > 12) {
+        room = 12;
+    }
+    if (!lfn && el > 3) {
+        el = 3;
+    }
+    /* Leave at least one stem byte before a collision suffix. */
+    if (el > room - (int)strlen(suffix) - 2) {
+        el = room - (int)strlen(suffix) - 2;
+    }
+    if (el < 0) {
+        el = 0;
+    }
+    room -= (int)strlen(suffix) + (el > 0 ? el + 1 : 0);
+    if (!lfn && room > 8 - (int)strlen(suffix)) {
+        room = 8 - (int)strlen(suffix);
+    }
+    if (room < 1) {
+        return ENAMETOOLONG;
+    }
+    if (sl > room) {
+        sl = room;
+    }
+    while (sl > 1 && (stem[sl - 1] == '.' || stem[sl - 1] == ' ')) {
+        sl--;
+    }
+    memcpy(out, stem, (size_t)sl);
+    strcpy(out + sl, suffix);
+    sl += (int)strlen(suffix);
+    if (el > 0) {
+        out[sl++] = '.';
+        memcpy(out + sl, ext, (size_t)el);
+        sl += el;
+    }
+    out[sl] = '\0';
+    return fs_valid_component(out) && (lfn || fs_valid_83(out)) ? 0 : FS_ERR_BADNAME;
 }

@@ -4,6 +4,7 @@
 
 typedef struct {
     int volume;
+    unsigned long connection;
     char path[UI_PATH_N];
     int is_folder, is_trash;
 } AppDesktopItem;

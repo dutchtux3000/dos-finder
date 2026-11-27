@@ -1,4 +1,5 @@
 #include "app/desktop_model.h"
+#include "app/connections.h"
 #include "fileui/fileui.h"
 #include "res/resources.h"
 #include <string.h>
@@ -114,16 +115,19 @@ desktop_rebuild(void)
     UiState *ui;
     const Volume *v;
     static char sel_paths[UI_MAX_DESK_ICONS][UI_PATH_N];
+    static unsigned long sel_connections[UI_MAX_DESK_ICONS];
     static FolderEntry files[UI_MAX_DESK_ICONS];
     int nsel, trash_sel, i, nf, slots, vkeep, fkeep;
     int desk_locked, ro;
     int x_right, y_start, trash_y, cell, col_w, col, x, y, limit_y;
     char desk[FS_PATH_N], path[FS_PATH_N], trash[FS_PATH_N], label[32];
     const UiIcon *tic;
-    int nvol;
+    int nvol, nconn, nselconn;
+    const ConnectionProfile *connection;
 
     ui = ui_get();
     nsel = 0;
+    nselconn = 0;
     trash_sel = 0;
     for (i = 0; i < ui->ndesk && nsel < UI_MAX_DESK_ICONS; i++) {
         if (!ui->desk[i].selected) {
@@ -131,6 +135,8 @@ desktop_rebuild(void)
         }
         if (app_desktop_item(i)->is_trash) {
             trash_sel = 1;
+        } else if (app_desktop_item(i)->connection) {
+            sel_connections[nselconn++] = app_desktop_item(i)->connection;
         } else if (app_desktop_item(i)->path[0]) {
             strncpy(sel_paths[nsel], app_desktop_item(i)->path, UI_PATH_N - 1);
             sel_paths[nsel][UI_PATH_N - 1] = '\0';
@@ -142,6 +148,7 @@ desktop_rebuild(void)
     ui->ndesk = 0;
 
     nvol = fs_volume_count();
+    nconn = app_connections_active_count();
     nf = 0;
     desk[0] = '\0';
     desk_locked = 0;
@@ -171,9 +178,12 @@ desktop_rebuild(void)
     x = x_right;
     y = y_start;
 
-    for (i = 0; i < vkeep; i++) {
-        v = fs_volume_at(i);
-        if (v == NULL) {
+    if (nconn > slots - vkeep) nconn = slots - vkeep;
+    if (fkeep > slots - vkeep - nconn) fkeep = slots - vkeep - nconn;
+    for (i = 0; i < vkeep + nconn; i++) {
+        v = i < vkeep ? fs_volume_at(i) : NULL;
+        connection = i >= vkeep ? app_connection_at(i - vkeep) : NULL;
+        if (v == NULL && connection == NULL) {
             continue;
         }
         limit_y = (col == 0) ? trash_y : (UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4);
@@ -185,12 +195,17 @@ desktop_rebuild(void)
             }
             y = y_start;
         }
-        fmt_vol_caption(v, label, (int)sizeof(label));
-        path[0] = (char)v->letter;
-        path[1] = ':';
-        path[2] = '/';
-        path[3] = '\0';
-        add_icon(x, y, vol_icon(v), label, v->letter, 1, 0, path, 0);
+        if (connection != NULL) {
+            add_icon(x, y, icon_ftp(), connection->name, 0, 0, 0, NULL, 0);
+            app_desktop_item(ui->ndesk - 1)->connection = connection->id;
+        } else {
+            fmt_vol_caption(v, label, (int)sizeof(label));
+            path[0] = (char)v->letter;
+            path[1] = ':';
+            path[2] = '/';
+            path[3] = '\0';
+            add_icon(x, y, vol_icon(v), label, v->letter, 1, 0, path, 0);
+        }
         y += cell;
     }
     for (i = 0; i < fkeep; i++) {
@@ -230,7 +245,13 @@ desktop_rebuild(void)
         } else {
             int s;
             ui->desk[i].selected = 0;
-            for (s = 0; s < nsel; s++) {
+            for (s = 0; s < nselconn && app_desktop_item(i)->connection; s++) {
+                if (app_desktop_item(i)->connection == sel_connections[s]) {
+                    ui->desk[i].selected = 1;
+                    break;
+                }
+            }
+            for (s = 0; s < nsel && app_desktop_item(i)->path[0]; s++) {
                 if (plat_pathcasecmp(app_desktop_item(i)->path, sel_paths[s]) == 0) {
                     ui->desk[i].selected = 1;
                     break;

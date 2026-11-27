@@ -10,6 +10,10 @@ int session_save_enabled(int enabled);
 int session_save_windows(void);
 /* Desktop and menus must be ready. Normal frames stay behind the boot screen. */
 void session_restore(void);
+int session_has_remote_windows(void);
+void session_transient_paths(int (*is_transient)(const char *));
+void session_remote_handler(unsigned long (*path_id)(const char *),
+                            int (*restore)(const char *, int, int, int));
 /* Temporary launch snapshot, independent of the remembered-window choice. */
 int session_save_run(const char *dir);
 void session_load_run(const char *dir);

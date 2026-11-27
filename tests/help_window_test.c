@@ -265,6 +265,7 @@ test_links(UiWindow *w)
     help_event(w, &ev);
     assert(g_focus_link >= 0);
     link = g_focus_link;
+    old_y = w->scroll_y;
     ev.p1 = GrKey_Return;
     help_event(w, &ev);
     assert(g_topic == help_markdown_target(text, link, help_topic_link));

@@ -2,6 +2,7 @@
 #include "ui/finderui.h"
 #include "app/app.h"
 #include "app/selection.h"
+#include "app/connections.h"
 #include "app/file_clipboard.h"
 #include "app/prefs.h"
 #include "app/menus.h"
@@ -114,7 +115,7 @@ app_sync_menus(void)
     paste_on = app_file_can_paste();
     zip_on = app_selection_has_zip();
     compress_on = files > 0;
-    eject_on = app_selection_cdrom() != 0;
+    eject_on = app_connection_eject_target() != 0 || app_selection_cdrom() != 0;
     put_on = m != NULL && files > 0 && fs_trash_is(m->path);
     empty_on = fs_trash_count() > 0;
     extract_label = ui->kb_shift ? "Extract to" : "Extract";

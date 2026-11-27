@@ -32,6 +32,8 @@
 #define FS_ATTR_RDONLY  0x01
 /* Above the DOS attribute byte. An audio-CD track is not a file. */
 #define FS_ATTR_TRACK   0x100
+/* A listing supplied the modification date without a time of day. */
+#define FS_ATTR_DATE_ONLY 0x200
 
 typedef struct {
     int present;
@@ -215,6 +217,9 @@ int  fs_is_sound_name(const char *name);
 int  fs_is_zip_name(const char *name);
 int  fs_kind(const FolderEntry *e);
 int  fs_name_kind(const char *name, unsigned attr);
+/* Local scratch paths for opening files, with extensions that fit DOS 8.3. */
+void fs_temp_directory(char *dir, int n);
+void fs_temp_extension(const char *name, char *ext, int n);
 
 /* Audio CD. The folder list uses tracks only for an audio-only root.
  * The player uses fs_cd_tracks for every disc, including a hybrid.
@@ -250,6 +255,10 @@ void fs_cd_format_time(unsigned long frames, char *out, int n);
 /* Initialize a listing to zero before first use. Reading replaces its storage;
  * errors other than truncation leave it empty. No folder-pool slot is used. */
 int fs_listing_read(FolderListing *listing, const char *logical);
+/* Optional application-owned virtual folders. The provider owns its I/O. */
+void fs_folder_provider(int (*matches)(const char *),
+                        int (*read)(const char *, FolderListing *));
+int fs_folder_is_virtual(const char *logical);
 void fs_listing_clear(FolderListing *listing);
 
 /* Shared listing data: directories first, then names ascending.
@@ -271,6 +280,9 @@ int  fs_name_max(const char *dir);
 /* Case-insensitive lookup, including on the Linux sandbox. */
 int  fs_name_taken(const char *dir, const char *name, int *taken);
 int  fs_valid_name(const char *dir, const char *name);
+/* Generate a replacement component. The caller checks for collisions. */
+int fs_fit_copy_name(const char *name, int dir, int lfn, int limit, int number,
+                     char *out);
 int  fs_duplicate_candidate(const char *dir, const char *name, int index,
                             char *out, int n);
 int  fs_rename(const char *src, const char *new_name);

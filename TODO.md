@@ -56,82 +56,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
 - [ ] **Ancestor path popup** on the Open/Save directory control (replace
       the v1 parent-walk button accepted as a delta vs `Open Dialog.png`).
 
-- [ ] **FTP folders through libcurl.** Finder is local only
-      (`docs/DESIGN.md`: no network, no TLS). Add an FTP
-      folder with libcurl. curl still builds for this
-      toolchain: DJGPP 2.04 or newer, which this tree has,
-      plus the Watt-32 TCP/IP stack on DOS. The Linux build
-      uses the host sockets and does not link Watt-32.
-      Vendor a curl that still documents that DOS build.
-      The curl license stays with the sources. Name curl,
-      and Watt-32 on DOS, in the README. Finder stays
-      `-std=gnu11`. Build libcurl with its own DOS flags.
-
-      SMB is not this item. curl 8.23.0 removed `smb://`
-      and `smbs://`. The older code spoke SMB1 only, needed
-      NTLM from a TLS library, and could download or upload
-      one named file. It could not list a share, so a
-      window could not open it as a folder. Do not pin a
-      curl older than 8.23.0 to get that back.
-
-      Build FTP only. Leave out zlib and every other
-      protocol. The FTP connection uses TLS through
-      [Mbed TLS](https://github.com/Mbed-TLS/mbedtls), not
-      OpenSSL. DJGPP OpenSSL stops at 1.0.2, which is why
-      an OpenSSL build stays out. Vendor Mbed TLS under
-      `third_party/mbedtls`. Pin the 3.6 LTS release
-      v3.6.7 (Apache-2.0). The license stays with those
-      sources. Name Mbed TLS in the README License section.
-      Do not relicense it. Do not take 4.x: that line moves
-      cryptography into TF-PSA-Crypto, and curl's Mbed TLS
-      backend used here is the 3.6 line. Finder stays
-      `-std=gnu11` and does not include `mbedtls` headers
-      or call the TLS API. libcurl is the only caller.
-      Build libcurl with the Mbed TLS backend and no other
-      TLS library. The installer and the gallery do not
-      link curl or Mbed TLS.
-
-      TLS covers the control connection and the data
-      connection (explicit AUTH TLS on the `ftp` transfer).
-      A server that refuses TLS alerts and adds no volume.
-      Do not fall back to cleartext. Verify the server
-      certificate. Do not disable peer verification. On DOS
-      there is no system CA store, so read a CA bundle
-      beside the program. A missing bundle fails the
-      connect the same way. Linux uses that bundle when it
-      is present, and the host store otherwise. Lock each
-      transfer to `ftp` and allow no redirect. A server
-      must not send the program at a `file://` path or at
-      another scheme. Use passive mode and binary type.
-      Read and write the local file in binary mode.
-
-      Do not open a socket during boot or the desktop scan.
-      A missing packet driver, or no Watt-32, still starts
-      the local disks. Special → Connect to FTP server…
-      asks for the host, the remote folder, the user, and
-      the password. An empty user is anonymous. The
-      password stays in that session. Do not write it into
-      `FINDER.INI`. A failed connect alerts and adds no
-      volume.
-
-      The listing opens a folder window. Descending opens
-      the next directory. Copy out downloads and copy in
-      uploads, both through the existing progress dialog.
-      Cancel aborts the transfer from the progress
-      callback. Delete sends `DELE` for a file and `RMD`
-      for an empty directory. Rename sends `RNFR` and
-      `RNTO`. Names and sizes come from the `LIST`
-      response. `NLST` is not enough: some servers omit
-      directories. A line that cannot be parsed is skipped.
-      One easy handle serves one window, one transfer at a
-      time. `curl_global_init` runs once, on the first
-      connect.
-
-      A remote name uses the same `FolderEntry.label` as a
-      disk file, so it is cut at 31 characters until the
-      long-filename item widens that field. The joined
-      local path must still fit `FS_PATH_N`.
-
 - [ ] **Type-to-select** in folder windows and on the desktop.
 
 - [ ] **Disk swapping, off by default.** CWSDPMI r7 pages to
@@ -440,6 +364,201 @@ Open items are listed first. Done items are under the Done heading, in the same 
       and pulldowns must still clip correctly.
 
 ## Features (from the v1 follow-up list)
+
+- [x] **FTP folders through libcurl.** Finder opens explicit
+      FTPS and plain FTP folders. curl builds for this
+      toolchain: DJGPP 2.04 or newer, which this tree has,
+      plus the [Watt-32](https://github.com/gvanem/Watt-32)
+      TCP/IP stack on DOS. The Linux build uses the host
+      sockets and does not link Watt-32.
+      Vendor a curl that still documents that DOS build.
+      The curl license stays with the sources. Name curl,
+      and Watt-32 on DOS, in the README. Finder stays
+      `-std=gnu11`. Build libcurl with its own DOS flags.
+
+      SMB is not this item. curl 8.23.0 removed `smb://`
+      and `smbs://`. The older code spoke SMB1 only, needed
+      NTLM from a TLS library, and could download or upload
+      one named file. It could not list a share, so a
+      window could not open it as a folder. Do not pin a
+      curl older than 8.23.0 to get that back.
+
+      Build FTP only. Leave out zlib and every other
+      protocol. Explicit FTPS uses TLS through
+      [Mbed TLS](https://github.com/Mbed-TLS/mbedtls), not
+      OpenSSL. DJGPP OpenSSL stops at 1.0.2, which is why
+      an OpenSSL build stays out. Vendor Mbed TLS under
+      `third_party/mbedtls`. Pin the 3.6 LTS release
+      v3.6.7 (Apache-2.0). The license stays with those
+      sources. Name Mbed TLS in the README License section.
+      Do not relicense it. Do not take 4.x: that line moves
+      cryptography into TF-PSA-Crypto, and curl's Mbed TLS
+      backend used here is the 3.6 line. Finder stays
+      `-std=gnu11` and does not include `mbedtls` headers
+      or call the TLS API. libcurl is the only caller.
+      Build libcurl with the Mbed TLS backend and no other
+      TLS library. The installer and the gallery do not
+      link curl or Mbed TLS.
+
+      TLS covers the control connection and the data
+      connection (explicit AUTH TLS on the `ftp` transfer).
+      A server that refuses TLS alerts and adds no volume.
+      Do not fall back to cleartext. Verify the server
+      certificate. Do not disable peer verification. On DOS
+      there is no system CA store, so read a CA bundle
+      beside the program. A missing bundle fails the
+      connect the same way. Linux uses that bundle when it
+      is present, and the host store otherwise. Lock each
+      transfer to `ftp` and allow no redirect. A server
+      must not send the program at a `file://` path or at
+      another scheme. Use passive mode and binary type.
+      Read and write the local file in binary mode.
+
+      At startup, check local network support without waiting
+      for the network. On DOS, detect a compatible packet
+      driver. On Linux, try to create a TCP socket and close
+      it immediately. Leave DHCP, DNS, server reachability,
+      and TLS to Connect or Reconnect. Continue startup and
+      show the local drives even when the check fails.
+
+      Special → Manage Connections… opens the saved profile
+      list with New…, Edit…, Delete…, and Connect. Keep the
+      manager and its editing actions available offline.
+      Connect remains enabled, rechecks local support, and
+      shows a specific error if networking is unavailable.
+      Store all profiles in a separate, versioned `CONNECT.INI`
+      beside the executable. Each profile has a stable ID,
+      display name, connection type, host, port, starting
+      folder, and username. New and Edit offer FTP (explicit
+      TLS) and FTP (no TLS). Explicit TLS stays the default and
+      existing profiles keep their TLS setting. Renaming a profile
+      keeps its ID. An empty username
+      uses anonymous login. Prompt for a password when needed,
+      keep it in memory until disconnect, and omit it from
+      settings, window state, and logs. Disconnect before
+      deleting a profile or changing its server settings.
+
+      Connect verifies the certificate for explicit TLS and loads the starting
+      folder before placing a connection icon below the local
+      drives and opening its folder window. Failed or cancelled
+      attempts leave the saved profile available for retry and
+      add no icon or window. Connecting to an active profile
+      raises its window, or opens its starting folder if all
+      its windows are closed. Opening its desktop icon also
+      opens the starting folder.
+
+      Special → Eject is the disconnect command. It targets the
+      frontmost remote folder's connection, a single connection icon
+      selected on the desktop, or the connected profile selected in
+      Manage Connections. All three use the same confirmation.
+      Confirming ends the connection,
+      removes its icon, and closes all its folder windows. Cancel
+      leaves the connection open. Closing one folder window keeps
+      the connection active.
+
+      With Remember open windows enabled, `FINDER.WIN` records
+      each remote folder's profile ID, remote path, and usual
+      window state. Once the desktop is visible, ask once per
+      profile whether to reconnect. Reconnect uses the same
+      checks and password prompt as Connect and restores that
+      profile's saved windows. Skip leaves them closed. A failed
+      reconnect reports the error and leaves no connection icon
+      or windows. Skip windows whose profile was deleted.
+
+      The listing opens a folder window. Descending opens
+      the next directory. Copy out downloads and copy in
+      uploads, both through the existing progress dialog.
+      Cancel aborts the transfer from the progress
+      callback. Delete sends `DELE` for a file and `RMD`
+      for an empty directory. Rename sends `RNFR` and
+      `RNTO`. Names and sizes come from the `LIST`
+      response. `NLST` is not enough: some servers omit
+      directories. A line that cannot be parsed is skipped.
+      One libcurl easy handle serves the live connection and
+      its windows, with one transfer at a time. Closing a window
+      can leave the connection live. `curl_global_init` runs once,
+      on the first Connect.
+
+      Preserve remote names within `FS_NAME_N`. A joined local
+      path must fit `FS_PATH_N` and obey the destination volume's
+      naming rules.
+
+      Verify the pinned DJGPP build in DOSBox Staging with
+      NE2000/Slirp and a guest packet driver. Verify a strong
+      Mbed TLS entropy source for DOS, including in Staging.
+      Test certificate-verified login, directory listing,
+      download, and upload against a local explicit-FTPS server
+      from the guest. Check that Finder still starts and the
+      connection manager works with the packet driver absent.
+
+      Add and register an ASCII connection topic in `assets/help/`
+      and link it from the Special menu and window restore help.
+      Cover managing profiles, connecting, the Eject contexts,
+      the disconnect confirmation, reconnecting or skipping on
+      restore, and the startup check versus server checks when
+      connecting. Document the DOS packet driver, DOSBox Staging
+      setup, CA bundle, and supported remote folder operations.
+      Run `make test-help` and `make test-help-ui` when updating
+      Help and its navigation.
+
+      Verified with `make linux`, `make dos`, `make test-ftp-dos`,
+      `make test-session`, `make test-help`, and `make test-help-ui`.
+      The native Staging test checks binary transfer in both
+      directions, spaces and punctuation in paths, rename, delete,
+      cancellation, profile editing with the packet driver missing,
+      and untrusted certificate rejection. Staging uses live host
+      entropy when launched with the NE2000 package in `dosroot/C/driver`. Download
+      files with File → Copy To. Upload files with Edit → Copy in
+      the local folder and Edit → Paste in the remote folder.
+      The plain FTP regression runs without a CA bundle or TLS entropy.
+      The FTPS regression also checks refusal by a plain FTP server
+      and failure when TLS entropy is missing.
+      Dragging FTP files to a local drive, folder, or the desktop
+      downloads copies. Drag and Copy To use the same destination
+      name planning, including 8.3 names and collision suffixes.
+      Verified with `make test-app`, and checked 255-byte remote
+      file names over FTP and FTPS with `make test-ftp-dos`.
+      `make test-app` checks Eject from the desktop, a remote
+      folder, and Manage Connections, including cancellation and
+      cleanup of the selected connection's windows.
+      Active FTP and FTPS connections use an original server-and-globe
+      desktop icon.
+      Double-click or File → Open downloads an 8.3-safe temporary copy.
+      Pictures and sound open in their viewers, ZIPs open as read-only
+      folders, and text opens in the editor with Save As for local edits.
+      Finder removes temporary copies after their last window closes and
+      skips them when saving the window session. The Connections Help
+      topic documents this workflow. Verified with Linux and DOS builds,
+      `make test-app`, `make test-session`, and the Help tests.
+      Connecting and reading FTP folders show indeterminate progress
+      with the current step and the latest FTP command verb. Command
+      arguments stay hidden, and Cancel stops the request. Verified
+      with `make test-app` and plain FTP and FTPS in DOSBox Staging.
+      File → Get Info (Ctrl+I) displays the kind, connection and folder,
+      file size, and available modification date from the FTP listing.
+      It reads the selected listing entry without downloading the item
+      or scanning remote folders. Image and sound groups are omitted.
+      Verified long-name routing with `make test-app` and listing dates
+      over FTP and FTPS with `make test-ftp-dos`. Updated Connections
+      and Info Help.
+      The manager buttons read New, Edit, Delete, and Connect.
+      New and Edit use a Type pulldown for explicit TLS and plain FTP.
+      The current choice is visible when closed, and the list supports
+      keyboard selection and Escape. Verified with `make test-app`
+      and the shared UI control tests. Updated Connections Help.
+      DOS diagnostic logging records Watt-32 assertions and the data
+      segment limit before Watt-32 shuts down. Verified logging and
+      idle FTP and FTPS reconnects in DOSBox Staging.
+      On DOS, Watt-32 handles DNS timeouts without curl arming a
+      DJGPP alarm. The old build left an alarm pending after a successful
+      listing. DOSBox Staging regression checks verify that FTP and FTPS
+      listings and cancellation leave no alarm armed.
+      Dragging a single desktop connection icon to the Trash uses the
+      same disconnect confirmation and cleanup as Special → Eject.
+      Verified with `make test-app` and documented in Help.
+      LICENSE names libcurl, Mbed TLS, and Watt-32 in About. Both DOS
+      release archives include their upstream notices. The README
+      credits the original FTP connection icon.
 
 - [x] **Play MPEG-1 movies with pl_mpeg.** Tried and removed. Video
       files are a bridge too far for DOS Finder. Sound does not work.

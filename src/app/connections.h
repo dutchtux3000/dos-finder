@@ -1,0 +1,26 @@
+#ifndef FINDER_APP_CONNECTIONS_H
+#define FINDER_APP_CONNECTIONS_H
+
+#include "app/folder_state.h"
+#include "net/ftp.h"
+
+void app_connections_init(void);
+void app_connections_close(void);
+void app_connections_show(void);
+int app_connections_active_count(void);
+const ConnectionProfile *app_connection_at(int index);
+FtpSession *app_connection_session(unsigned long id);
+int app_connection_list(const char *logical, FolderListing *listing);
+int app_connection_open(unsigned long id, int raise_existing);
+unsigned long app_connection_eject_target(void);
+void app_connection_eject(unsigned long id);
+void app_connection_open_entry(FolderView *view, int index);
+int app_connection_copy_path(const char *path);
+void app_connection_files_update(void);
+void app_connection_files_close(void);
+void app_connection_download(FolderView *view, const char *dest);
+int app_connection_command(int command);
+int app_connection_front(void);
+int app_connection_menu_enabled(int command, int enabled);
+
+#endif

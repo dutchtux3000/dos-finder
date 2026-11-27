@@ -2,7 +2,8 @@
 # Stage the launcher, UI, installer, and CWSDPMI into dosroot/C and run DOSBox.
 # Linux dosroot/C is DOS C:\. Do not mount bin/ as C: or dosroot/ as D:.
 #
-# Engine search order (override with DOSBOX=command):
+# A package under dosroot/C/driver prefers Staging. DOSBOX overrides this.
+# Default engine search order:
 #   1. $DOSBOX if set (single binary name or path)
 #   2. dosbox, dosbox-staging, dosbox-x on PATH
 #   3. Flatpak io.github.dosbox-staging
@@ -16,6 +17,8 @@ CWS=$ROOT/bin/CWSDPMI.EXE
 CROOT=$ROOT/dosroot/C
 DROOT=$ROOT/dosroot/D
 CONF=$ROOT/build/dosbox-run/finder.conf
+. "$ROOT/scripts/ne2000-driver.sh"
+PACKET_DRIVER=$(ne2000_package "$CROOT/driver" || true)
 
 if [ ! -f "$EXE" ]; then
     echo "run-dosbox: missing $EXE (make dos)" >&2
@@ -55,7 +58,13 @@ if [ -n "${DOSBOX:-}" ]; then
         *) KIND=vanilla ;;
     esac
 else
-    if command -v dosbox >/dev/null 2>&1; then
+    if [ -n "$PACKET_DRIVER" ] && command -v dosbox-staging >/dev/null 2>&1; then
+        CMD=dosbox-staging
+        KIND=staging
+    elif [ -n "$PACKET_DRIVER" ] && pick_flatpak io.github.dosbox-staging; then
+        CMD=flatpak-staging
+        KIND=staging
+    elif command -v dosbox >/dev/null 2>&1; then
         CMD=dosbox
         KIND=vanilla
     elif command -v dosbox-staging >/dev/null 2>&1; then
@@ -89,6 +98,42 @@ if [ -d "$DROOT" ]; then
     DMOUNT="mount D $DROOT"
 fi
 
+ETHERNET=
+NETWORK_START=
+if [ -n "$PACKET_DRIVER" ] && [ "$KIND" != staging ]; then
+    echo "run-dosbox: NE2000 package needs DOSBox Staging; starting offline" >&2
+    PACKET_DRIVER=
+elif [ -n "$PACKET_DRIVER" ]; then
+    DRIVER_DIR=$(dirname "$CONF")/network
+    mkdir -p "$DRIVER_DIR"
+    if ! ne2000_stage "$PACKET_DRIVER" "$DRIVER_DIR/NE2000.COM"; then
+        echo "run-dosbox: cannot read NE2000.COM from $PACKET_DRIVER; starting offline" >&2
+        PACKET_DRIVER=
+    fi
+fi
+if [ -n "$PACKET_DRIVER" ]; then
+    RNG=$CROOT/FINDRNG.BIN
+    if [ -e "$RNG" ] || [ -L "$RNG" ]; then
+        if [ "$(readlink "$RNG" || true)" != /dev/urandom ]; then
+            echo "run-dosbox: $RNG is already in use" >&2
+            exit 1
+        fi
+    else
+        ln -s /dev/urandom "$RNG"
+    fi
+    if [ ! -e "$CROOT/WATTCP.CFG" ]; then
+        printf 'my_ip = dhcp\r\n' > "$CROOT/WATTCP.CFG"
+    fi
+    ETHERNET='[ethernet]
+ne2000=on
+nicbase=300
+nicirq=3'
+    NETWORK_START="mount N $DRIVER_DIR -ro
+N:\NE2000.COM 0x60 3 0x300
+mount -u N
+SET FINDER_ENTROPY=HOST"
+fi
+
 # Extra args (e.g. --800x600 / --1024x768) go to FINDER.EXE.
 FINDER_CMD="FINDER.EXE"
 if [ "$#" -gt 0 ]; then
@@ -109,16 +154,19 @@ ems=true
 umb=true
 [dosbox]
 machine=svga_s3
+memsize=32
 [mouse]
 # DOSBox Staging built-in driver. wheel reports CuteMouse WheelAPI
 # notches. Other engines ignore this key.
 builtin_dos_mouse_driver_model=wheel
 [midi]
 mpu401=none
+$ETHERNET
 [autoexec]
 mount C $CROOT
 $DMOUNT
 C:
+$NETWORK_START
 $FINDER_CMD
 EOF
 
