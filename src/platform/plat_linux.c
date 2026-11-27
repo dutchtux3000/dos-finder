@@ -168,6 +168,13 @@ plat_is_dos(void)
 }
 
 int
+plat_dosbox_rescan(int letter)
+{
+    (void)letter;
+    return 0;
+}
+
+int
 plat_dos_version(char *out, int n)
 {
     if (out != NULL && n > 0) {

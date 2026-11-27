@@ -1084,8 +1084,13 @@ A folder window acquires its state on open and releases both state and the
 listing reference on close. Only one window opens for a given folder path.
 Reload rebuilds the view references, keeps the view/sort settings, and clears
 selection. Refresh explicitly snapshots and restores selected names and the
-primary/anchor around that reload. `UiWindow.location` supplies the logical
-path when seeding a picker; the toolkit never casts a folder window's model.
+primary/anchor around that reload. On DOS, Refresh looks once for
+`Z:\RESCAN.COM` and then `Z:\SYSTEM\RESCAN.COM`. When one exists, it runs
+that program for the window's drive, or the desktop's drive, and sends its
+output to NUL before the reload. A missing file still reloads. Copy, Move,
+and Delete use `app_refresh_folders` and do not run it.
+`UiWindow.location` supplies the logical path when seeding a picker; the
+toolkit never casts a folder window's model.
 When that path is a file, the picker opens the parent folder.
 `make test-folder-state` checks selection, sort/anchor behavior, independent
 views sharing a listing, layout, full-length names, reloads, and reference
@@ -1162,7 +1167,7 @@ No screenshot exists. Homage to System 6/7 list view in 1-bit chrome, using the 
 | by Size | list view, sort Size |
 | by Kind | list view, sort Kind |
 | by Date | list view, sort Date |
-| Refresh | F5, and also Ctrl+R. Reloads the front folder window (any path, including a zip or a drive). When the desktop is front, reloads the desktop. Disabled when Info, Settings, or the license window is front. |
+| Refresh | F5, and also Ctrl+R. Reloads the front folder window (any path, including a zip or a drive). When the desktop is front, reloads the desktop. Disabled when Info, Settings, or the license window is front. On DOS, when `Z:\RESCAN.COM` or `Z:\SYSTEM\RESCAN.COM` exists, runs that program for this drive and sends its output to NUL before the reload. |
 
 The checked item is the frontmost folder window’s mode/sort. Desktop frontmost: by Icon checked; list items disabled. Refresh stays enabled on the desktop.
 
@@ -1210,7 +1215,7 @@ All ops go through `src/fs/ops.c`. They never call `system("copy …")`.
 | Open | see Open policy | PR11: selected folder/volume only. SFGetFile is PR13. |
 | Duplicate | same-dir copy | Algorithm below. |
 | Rename | `rename` same directory; extended FCB for disk labels | File → Rename… (F2). One item. Files/folders use per-volume LFN/8.3 policy; floppy/hard disks use uppercase FAT labels (1–11 characters). CD-ROM is read-only. No overwrite. |
-| Refresh | reload that window | View → Refresh (F5 or Ctrl+R). The front folder window, whichever path it shows, or the desktop when the desktop is front. Names that are still there stay selected. |
+| Refresh | reload that window | View → Refresh (F5 or Ctrl+R). The front folder window, whichever path it shows, or the desktop when the desktop is front. Names that are still there stay selected. On DOS, a present `Z:\RESCAN.COM` or `Z:\SYSTEM\RESCAN.COM` is run for that drive with output sent to NUL before the reload. Copy, Move, and Delete do not run it. |
 | Copy | recursive | **Drag** onto a folder window / volume / folder icon, File → Copy To…, **or** Edit → Copy then Paste. |
 | Move | `rename` if same volume; else copy+delete | Drag inside one volume, File → Move To…, **or** Edit → Cut then Paste (one Paste). Dragging an entry out of a zip copies it. Move To… and Cut then Paste still move it out. A drag inside the same zip still moves. On DOS, a folder moved into another folder is copied from a closed directory listing, then the source is removed. |
 | Extract | new folder named from the zip | File → Extract, under Open. Disabled unless a `.ZIP` file is selected. Folder name is the zip name without `.ZIP`. Every entry goes in that folder. The zip file stays. A writable disk writes beside the zip. Holding Shift asks for a folder the same way as a CD-ROM or other read-only folder, and the row reads Extract to. Cancel writes nothing. A read-only choice asks again. |
@@ -1557,7 +1562,9 @@ Ctrl+V.
 - **by Name**, **by Size**, **by Kind**, or
   **by Date** shows a sorted list.
 - **Refresh** (F5 or Ctrl+R) reloads the
-  front folder window or the desktop.
+  front folder window or the desktop. On DOS,
+  when `Z:\RESCAN.COM` or `Z:\SYSTEM\RESCAN.COM`
+  exists, Refresh runs it for that drive first.
 
 ## Saving
 
@@ -1864,7 +1871,7 @@ Editor File menu: New (untitled), Open, Close, Save, Save As, Revert, separator,
 | by Size | | list view, sort Size |
 | by Kind | | list view, sort Kind |
 | by Date | | list view, sort Date |
-| Refresh | F5, also Ctrl+R | reloads the front folder window, or the desktop when that is front |
+| Refresh | F5, also Ctrl+R | reloads the front folder window, or the desktop when that is front. On DOS, runs `Z:\RESCAN.COM` or `Z:\SYSTEM\RESCAN.COM` for that drive when the file exists |
 
 ### Special
 

@@ -8,8 +8,10 @@
 #ifdef __DJGPP__
 #include <bios.h>
 #include <dir.h>
+#include <dirent.h>
 #include <dos.h>
 #include <io.h>
+#include <process.h>
 #include <libc/dosio.h>
 #include <go32.h>
 #include <dpmi.h>
@@ -1629,4 +1631,134 @@ plat_cd_keep_playing(int letter)
     }
     g_cd_pause = 0;
     g_cd_play = 1;
+}
+
+/* 0 not looked up, 1 absent, 2 path stored. One findfirst per candidate. */
+#ifdef __DJGPP__
+static int g_rescan_state;
+static char g_rescan_prog[32];
+
+static void
+rescan_close(struct ffblk *ff)
+{
+    if (memcmp(ff->lfn_magic, "LFN32", 5) == 0 && ff->lfn_handle != 0) {
+        _lfn_find_close(ff->lfn_handle);
+        ff->lfn_handle = 0;
+    }
+}
+
+/* A named file. Not a volume label and not a free-space query. */
+static int
+rescan_exists(const char *path)
+{
+    struct ffblk ff;
+    int n;
+
+    memset(&ff, 0, sizeof(ff));
+    n = findfirst(path, &ff, FA_RDONLY | FA_HIDDEN | FA_SYSTEM | FA_ARCH);
+    if (n == 0) {
+        rescan_close(&ff);
+    }
+    if (n != 0 || (ff.ff_attrib & FA_DIREC) != 0) {
+        return 0;
+    }
+    return 1;
+}
+
+static const char *
+rescan_program(void)
+{
+    static const char *const names[] = {
+        "Z:\\RESCAN.COM",
+        "Z:\\SYSTEM\\RESCAN.COM"
+    };
+    unsigned long started;
+    int i;
+
+    if (g_rescan_state != 0) {
+        return g_rescan_state == 2 ? g_rescan_prog : NULL;
+    }
+    started = plat_msec();
+    g_rescan_prog[0] = '\0';
+    for (i = 0; i < 2; i++) {
+        if (rescan_exists(names[i])) {
+            strncpy(g_rescan_prog, names[i], sizeof(g_rescan_prog) - 1);
+            g_rescan_prog[sizeof(g_rescan_prog) - 1] = '\0';
+            g_rescan_state = 2;
+            plat_log_step(started, "dosbox rescan lookup %s", g_rescan_prog);
+            return g_rescan_prog;
+        }
+    }
+    g_rescan_state = 1;
+    plat_log_step(started, "dosbox rescan lookup none");
+    return NULL;
+}
+
+/* Z:\RESCAN.COM C: with stdout on NUL. spawn leaves COMMAND.COM out
+ * of the graphics session. The shell form `> NUL` is this same handle. */
+static int
+rescan_run(const char *prog, int letter)
+{
+    char drive[3];
+    int saved, nul, rc, err;
+    unsigned long started;
+
+    drive[0] = (char)letter;
+    drive[1] = ':';
+    drive[2] = '\0';
+    fflush(stdout);
+    saved = dup(1);
+    if (saved < 0) {
+        err = errno ? errno : EIO;
+        plat_log("dosbox rescan %s %s redirect failed error=%d (%s)",
+                 prog, drive, err, strerror(err));
+        return -1;
+    }
+    nul = open("NUL", O_WRONLY);
+    if (nul < 0 || dup2(nul, 1) < 0) {
+        err = errno ? errno : EIO;
+        if (nul >= 0) {
+            close(nul);
+        }
+        dup2(saved, 1);
+        close(saved);
+        plat_log("dosbox rescan %s %s redirect failed error=%d (%s)",
+                 prog, drive, err, strerror(err));
+        return -1;
+    }
+    close(nul);
+    errno = 0;
+    started = plat_msec();
+    rc = spawnl(P_WAIT, prog, prog, drive, (char *)0);
+    err = errno;
+    dup2(saved, 1);
+    close(saved);
+    plat_log_step(started, "dosbox rescan %s %s exit=%d error=%d (%s)",
+                  prog, drive, rc, rc < 0 ? err : 0,
+                  rc < 0 && err ? strerror(err) : "none");
+    return rc < 0 ? -1 : 1;
+}
+#endif
+
+int
+plat_dosbox_rescan(int letter)
+{
+#ifdef __DJGPP__
+    const char *prog;
+
+    if (letter >= 'a' && letter <= 'z') {
+        letter = letter - 'a' + 'A';
+    }
+    if (letter < 'A' || letter > 'Z') {
+        return -1;
+    }
+    prog = rescan_program();
+    if (prog == NULL) {
+        return 0;
+    }
+    return rescan_run(prog, letter);
+#else
+    (void)letter;
+    return 0;
+#endif
 }

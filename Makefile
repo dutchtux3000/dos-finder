@@ -438,7 +438,7 @@ WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 .PHONY: all bootstrap bootstrap-djgpp linux dos release \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
         test-install test-editor test-editor-view test-picture test-picture-info test-sound-info test-damage test-zip test-zip-lfn test-kbd test-settings \
-        test-plat test-platform test-platform-dos test-volume-dos test-cd-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-folder-place test-app test-calc test-mixer test-session test-audio test-run test-run-dos \
+        test-plat test-platform test-platform-dos test-volume-dos test-cd-dos test-rescan-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-folder-place test-app test-calc test-mixer test-session test-audio test-run test-run-dos \
         fix-icons \
         install install-dos \
         clean distclean
@@ -1088,6 +1088,13 @@ test-cd-dos: bin
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
 	$(ROOT)/scripts/run-platform-test.sh CDTEST.EXE CD.OUT
 
+test-rescan-dos: bin
+	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections \
+		-o $(ROOT)/bin/RESCAN.EXE $(ROOT)/tests/rescan_dos_test.c \
+		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
+	$(ROOT)/scripts/run-rescan-test.sh
+
 test-plat: bin $(CPUID_LINUX_A)
 	$(CC) $(CFLAGS) -I$(CPUID_DIR) \
 		-DCPU_FIXTURE='"$(ROOT)/tests/fixtures/pentium-ii-dixon.cpuid"' \
@@ -1105,7 +1112,7 @@ test-plat: bin $(CPUID_LINUX_A)
 
 clean:
 	rm -f $(ROOT)/build/finder-*.zip $(ROOT)/build/FINDER.ZIP
-	rm -f $(ROOT)/bin/MEMTEST.EXE $(ROOT)/bin/VOLTEST.EXE $(ROOT)/bin/DRIVTEST.EXE $(ROOT)/bin/CDTEST.EXE
+	rm -f $(ROOT)/bin/MEMTEST.EXE $(ROOT)/bin/VOLTEST.EXE $(ROOT)/bin/DRIVTEST.EXE $(ROOT)/bin/CDTEST.EXE $(ROOT)/bin/RESCAN.EXE $(ROOT)/bin/RESCANTEST.EXE
 	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_font_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/editor_damage_test $(ROOT)/bin/picture_test $(ROOT)/bin/audio_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \

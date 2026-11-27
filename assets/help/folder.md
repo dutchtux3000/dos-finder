@@ -32,7 +32,8 @@ also sorts by that column. Folders stay above files. Each folder keeps its
 own selection, layout, and sort choices.
 
 Choose **View > Refresh** or press **F5** when another program has changed
-the directory and the listing needs to be read again.
+the directory and the listing needs to be read again. When DOSBox provides
+RESCAN.COM on drive Z:, that command also tells DOSBox to reread the drive.
 
 ## Creating and transferring files
 - **Ctrl+N** creates a named folder; Cancel creates nothing.

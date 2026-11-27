@@ -87,7 +87,9 @@ Ctrl+V.
 - **by Name**, **by Size**, **by Kind**, or
   **by Date** shows a sorted list.
 - **Refresh** (F5 or Ctrl+R) reloads the
-  front folder window or the desktop.
+  front folder window or the desktop. On DOS,
+  when `Z:\RESCAN.COM` or `Z:\SYSTEM\RESCAN.COM`
+  exists, Refresh runs it for that drive first.
 
 ## Saving
 

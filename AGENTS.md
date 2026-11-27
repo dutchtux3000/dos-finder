@@ -51,6 +51,7 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 - `make test-platform-dos` — native DJGPP block/page-release checks and mocked BIOS/mouse interrupt requests in headless Flatpak `com.dosbox_x.DOSBox-X`; isolated guest under `build/platform-test-*`
 - `make test-volume-dos` — native DJGPP removable-label query order, size failures, MSCDEX descriptor fallback, and opt-in diagnostics with mocked DOS calls in the same headless DOSBox-X sandbox
 - `make test-cd-dos` — MSCDEX audio disc info, track info, play, stop, and resume with mocked DOS calls in the same headless DOSBox-X sandbox. No disc and no sound card
+- `make test-rescan-dos` — DOSBox `Z:\RESCAN.COM` or `Z:\SYSTEM\RESCAN.COM` lookup and spawn for drive C: in headless Flatpak `com.dosbox_x.DOSBox-X`. The host adds a file after the guest caches `C:\`. Isolated guest under `build/rescan-test-*`
 - `make test-plat` — DOS path normalization and limits, DOS version, CPU label formatting, and a known libcpuid identify result
 - `make test-kbd` — INT 15h hook. Needs the DJGPP tools and Flatpak `io.github.dosbox-staging`. The guest directory is `build/kbd-test` (Flatpak cannot see `/tmp`)
 - `make test-mixer` — headless mixer window, immediate levels and deferred saves, mute/restore, failure alerts, and Linux PCM/MIDI separation; no sound device

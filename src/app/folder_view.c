@@ -1171,6 +1171,8 @@ app_open_folder(const char *logical, int x, int y)
     return idx;
 }
 
+/* Guest creates and deletes already update a DOSBox directory cache.
+ * View > Refresh is the only path that runs RESCAN. */
 void
 app_refresh_folders(void)
 {
@@ -1354,6 +1356,9 @@ app_refresh_front(void)
     ui = ui_get();
     if (ui->active_win < 0) {
         ui_cursor_begin_wait();
+        if (fs_desktop_path(desk, (int)sizeof(desk)) == 0) {
+            plat_dosbox_rescan(fs_volume_of(desk));
+        }
         fs_refresh_volumes();
         desktop_rebuild();
         ui_frame();
@@ -1394,6 +1399,7 @@ app_refresh_front(void)
         }
     }
     ui_cursor_begin_wait();
+    plat_dosbox_rescan(fs_volume_of(m->path));
     fs_refresh_volumes();
     err = folder_state_reload(m);
     restore_sel(m, names, kept, primary, anchor);

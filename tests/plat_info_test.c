@@ -673,6 +673,14 @@ test_mem_meter(void)
 }
 
 static void
+test_dosbox_rescan(void)
+{
+    expect(plat_dosbox_rescan('C') == 0, "linux has no rescan program");
+    expect(plat_dosbox_rescan(0) == 0, "linux does not spawn for a bad drive");
+    expect(plat_dosbox_rescan('C') == 0, "a second call still does not spawn");
+}
+
+static void
 test_startup_switches(void)
 {
     expect(debug_redraw_switch(NULL) == 0, "null redraw switch is off");
@@ -695,6 +703,7 @@ main(void)
     test_perf();
     test_mem_meter();
     test_startup_switches();
+    test_dosbox_rescan();
     test_dos_version();
     test_dos_paths();
     test_user_paths();

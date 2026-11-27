@@ -29,7 +29,7 @@ Arrows move the **selection** (inverted icon or list row) on the desktop or the 
 - **New Folder:** prompt for an 8.3 name, prefilled with `NEWFOLDR`, then `mkdir` that name. Cancel or empty creates nothing. Existing name Alerts; no `NEWFOLD1` substitute. Display = directory entry. Select the new icon. Duplicate’s temporary directory still uses `NEWFOLDR`… and does not ask.
 - **Duplicate:** `NAME.EXT` → `NAME.001`…`999` (replace extension; directories included). Collision loop. Not `COPYOF~1`.
 - **Rename:** File → Rename… (F2). Exactly one selected file or folder. Prompt with 8.3 field pre-filled (selected). Cancel left, Rename default right. Same name is a no-op. Dest exists → Alert, no overwrite. Invalid 8.3 → beep, stay in the prompt. Not volumes, Trash, or the Desktop folder. Open folder/document windows whose path is the source (or under it) are retargeted.
-- **Refresh:** View → Refresh (F5 or Ctrl+R). Reloads the front folder window, whatever path it shows, or the desktop when the desktop is front. Names that are still there stay selected.
+- **Refresh:** View → Refresh (F5 or Ctrl+R). Reloads the front folder window, whatever path it shows, or the desktop when the desktop is front. Names that are still there stay selected. On DOS, when `Z:\RESCAN.COM` or `Z:\SYSTEM\RESCAN.COM` exists, Refresh runs that program for the window's drive and sends its output to NUL before the reload. Copy, Move, and Delete do not.
 
 ## Copy / move / delete
 
