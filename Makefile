@@ -969,7 +969,9 @@ test-mixer: bin
 
 test-calc: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/calc_test $(ROOT)/tests/calc_test.c $(ROOT)/src/ui/ui_controls.c
+		-Wl,--gc-sections -o $(ROOT)/bin/calc_test $(ROOT)/tests/calc_test.c \
+		$(ROOT)/src/ui/ui_controls.c $(ROOT)/src/ui/ui_draw.c \
+		$(ROOT)/src/ui/damage.c
 	$(ROOT)/bin/calc_test
 
 test-menu: bin

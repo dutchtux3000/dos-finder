@@ -42,6 +42,7 @@ enum {
     CMD_NEW_DOC,
     CMD_WORD_WRAP,
     CMD_MAXIMIZE,
+    CMD_DESKTOP,
     CMD_PIC_INFO,
     CMD_PIC_HALF,
     CMD_PIC_FULL,

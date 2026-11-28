@@ -1499,8 +1499,8 @@ inval_zoombox(const UiWindow *w)
 }
 
 /* Desktop becomes front. The previous window loses its title stripes. */
-static void
-focus_desktop(void)
+void
+ui_focus_desktop(void)
 {
     int prev;
 
@@ -1816,7 +1816,7 @@ handle_mouse_down(int mx, int my, long t, int kbstat)
 
     dhit = desk_hit(mx, my);
     if (dhit >= 0) {
-        focus_desktop();
+        ui_focus_desktop();
         if (t - g_ui.last_click_time < (long)ui_dblclick_ms()
             && g_ui.last_click_icon == dhit
             && mx - g_ui.last_click_x < 6 && mx - g_ui.last_click_x > -6) {
@@ -1870,7 +1870,7 @@ handle_mouse_down(int mx, int my, long t, int kbstat)
         return;
     }
 
-    focus_desktop();
+    ui_focus_desktop();
     g_desk_rel = 0;
     if (!shift && !ctrl) {
         desk_apply(-1, 0, 0);

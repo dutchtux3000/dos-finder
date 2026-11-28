@@ -3,6 +3,7 @@
 #include "fileui/fileui.h"
 #include "res/resources.h"
 #include <string.h>
+#include "ui/damage.h"
 #include "ui/finderui.h"
 #include "app/app.h"
 #include "fs/fs.h"
@@ -267,6 +268,87 @@ desktop_rebuild(void)
         }
     }
     ui_mark_dirty();
+}
+
+/* Report whether the window covers an icon, and where a move to the
+ * left would clear the icons in its vertical span. */
+static int
+desktop_icon_overlap(const UiState *ui, const UiWindow *w, int *right)
+{
+    const UiDeskIcon *icon;
+    UiBox boxes[2];
+    int i, j, shadow_w, shadow_h, overlap;
+
+    shadow_w = w->w + UI_SHADOW;
+    shadow_h = w->h + UI_SHADOW;
+    *right = w->x + shadow_w;
+    overlap = 0;
+    for (i = 0; i < ui->ndesk; i++) {
+        icon = &ui->desk[i];
+        boxes[0].x = icon->x;
+        boxes[0].y = icon->y;
+        boxes[0].w = boxes[0].h = UI_ICON;
+        ui_screen_label_box(icon->x + UI_ICON / 2,
+                            icon->y + UI_ICON + UI_ICON_LABEL_GAP,
+                            icon->label, UI_SCREEN_W, &boxes[1]);
+        for (j = 0; j < 2; j++) {
+            if (boxes[j].y >= w->y + shadow_h || boxes[j].y + boxes[j].h <= w->y) {
+                continue;
+            }
+            if (boxes[j].x < *right) {
+                *right = boxes[j].x;
+            }
+            if (ui_damage_overlap(w->x, w->y, shadow_w, shadow_h,
+                                  boxes[j].x, boxes[j].y, boxes[j].w, boxes[j].h)) {
+                overlap = 1;
+            }
+        }
+    }
+    return overlap;
+}
+
+static void
+uncover_desktop_icons(const UiState *ui, UiWindow *w)
+{
+    int right, x, width;
+
+    if (!desktop_icon_overlap(ui, w, &right)) {
+        return;
+    }
+    if (w->zoomed && w->has_zoom) {
+        ui_window_zoom_toggle(w);
+        if (!desktop_icon_overlap(ui, w, &right)) {
+            return;
+        }
+    }
+    width = w->w;
+    if (w->has_grow && width > right - UI_SHADOW) {
+        width = right - UI_SHADOW;
+        if (width < w->min_w) {
+            width = w->min_w;
+        }
+    }
+    x = right - width - UI_SHADOW;
+    ui_window_set_frame(w, x > 0 ? x : 0, w->y, width, w->h);
+}
+
+void
+app_focus_desktop(void)
+{
+    UiState *ui;
+    int i;
+
+    ui = ui_get();
+    if (ui->dialog_open || ui->modal.open || ui->progress_open) {
+        return;
+    }
+    ui_dismiss_popups();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use) {
+            uncover_desktop_icons(ui, &ui->windows[i]);
+        }
+    }
+    ui_focus_desktop();
 }
 
 void

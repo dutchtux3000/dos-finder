@@ -136,6 +136,26 @@ clamp_window_scroll(UiWindow *w)
 }
 
 void
+ui_window_set_frame(UiWindow *w, int x, int y, int width, int height)
+{
+    int resized;
+
+    if (w->x == x && w->y == y && w->w == width && w->h == height) {
+        return;
+    }
+    resized = w->w != width || w->h != height;
+    ui_invalidate_window(w);
+    w->x = x;
+    w->y = y;
+    w->w = width;
+    w->h = height;
+    if (resized) {
+        clamp_window_scroll(w);
+    }
+    ui_invalidate_window(w);
+}
+
+void
 ui_window_zoom_toggle(UiWindow *w)
 {
     int ox, oy, ow, oh;

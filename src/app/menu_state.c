@@ -42,6 +42,9 @@ app_view_checked(int cmd)
     if (cmd >= CMD_WINDOW_BASE && cmd < CMD_WINDOW_BASE + UI_MAX_WINDOWS) {
         return ui_window_front() == (cmd - CMD_WINDOW_BASE);
     }
+    if (cmd == CMD_DESKTOP) {
+        return ui_window_front() < 0;
+    }
     if (cmd == CMD_WORD_WRAP) {
         prefs_get(&pref);
         return pref.wrap ? 1 : 0;

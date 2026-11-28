@@ -9,8 +9,13 @@
 #undef GrScreenY
 #define GrScreenX() 640
 #define GrScreenY() 480
+static void test_draw_button(int x, int y, int w, int h, const char *label,
+                             int pressed, int is_default);
+#define ui_draw_button test_draw_button
 #include "../src/app/calc.c"
+#include "../src/app/desktop.c"
 #include "../src/app/menus.c"
+#undef ui_draw_button
 
 int editor_can_undo(void) { return 0; }
 int editor_can_redo(void) { return 0; }
@@ -133,7 +138,21 @@ void app_eject_sel(void) { }
 void app_refresh_front(void) { }
 void app_request_quit(void) { }
 void app_select_all(void) { }
-void ui_window_zoom_toggle(UiWindow *w) { (void)w; }
+void ui_window_set_frame(UiWindow *w, int x, int y, int width, int height)
+{
+    w->x = x;
+    w->y = y;
+    w->w = width;
+    w->h = height;
+}
+void ui_window_zoom_toggle(UiWindow *w)
+{
+    assert(w->has_zoom && w->zoomed);
+    w->zoomed = 0;
+    ui_window_set_frame(w, w->rest_x, w->rest_y, w->rest_w, w->rest_h);
+}
+void ui_dismiss_popups(void) { test_ui.windows[0].pop_open = 0; }
+void ui_focus_desktop(void) { test_ui.active_win = -1; }
 void app_clear_sel(void) { }
 void app_set_view(int view, int sort) { (void)view; (void)sort; }
 void picture_sync_palette(void) { }
@@ -201,10 +220,6 @@ void ui_window_content_rect(const UiWindow *w, int *x, int *y, int *cw, int *ch)
     *cw = w->w - 2 * UI_FRAME;
     *ch = w->h - 2 * UI_FRAME - UI_TITLEBAR_H;
 }
-int ui_in_rect(int x, int y, int rx, int ry, int rw, int rh)
-{
-    return x >= rx && y >= ry && x < rx + rw && y < ry + rh;
-}
 void ui_field_draw(int x, int y, int w, int h, const char *text,
                    UiTextField *f)
 {
@@ -213,8 +228,8 @@ void ui_field_draw(int x, int y, int w, int h, const char *text,
     assert(f->sel_a == (g_selected ? 0 : f->caret));
     assert(f->sel_b == f->caret);
 }
-void ui_draw_button(int x, int y, int w, int h, const char *label,
-                    int pressed, int is_default)
+static void test_draw_button(int x, int y, int w, int h, const char *label,
+                             int pressed, int is_default)
 {
     (void)x; (void)y;
     assert(w == (label[0] == '0' ? 2 * CALC_BTN_W + CALC_GAP : CALC_BTN_W));
@@ -280,12 +295,84 @@ check_menus(void)
     for (i = 0; i < test_ui.nmenus; i++) {
         m = &test_ui.menus[i];
         if (strcmp(m->title, "Window") == 0) {
-            assert(m->items[2].command == CMD_WINDOW_BASE);
-            assert(strcmp(m->items[2].label, "Calculator") == 0);
+            assert(m->items[0].command == CMD_MAXIMIZE && m->items[0].disabled);
+            assert(m->items[1].command == CMD_DESKTOP && !m->items[1].disabled);
+            assert(strcmp(m->items[1].label, "Desktop") == 0);
+            assert(m->items[2].separator);
+            assert(m->items[3].command == CMD_WINDOW_BASE);
+            assert(strcmp(m->items[3].label, "Calculator") == 0);
             found = 1;
         }
     }
     assert(found);
+}
+
+static void
+check_desktop_command(void)
+{
+    UiWindow *zoomed, *covering, *clear, *wide;
+    UiMenu *m;
+    UiBox label;
+
+    memset(&test_ui, 0, sizeof(test_ui));
+    test_ui.active_win = test_ui.menu_open = -1;
+    add_window_menu();
+    m = &test_ui.menus[0];
+    assert(m->nitems == 4 && m->items[3].disabled);
+    assert(strcmp(m->items[3].label, "Empty") == 0);
+    assert(m->items[1].command == CMD_DESKTOP && !m->items[1].disabled);
+
+    assert(app_window_create(UI_WK_FOLDER, "Zoomed", 2, 22, 636, 456) == 0);
+    zoomed = &test_ui.windows[0];
+    zoomed->z = 2;
+    zoomed->has_zoom = zoomed->zoomed = zoomed->pop_open = 1;
+    zoomed->rest_x = 45;
+    zoomed->rest_y = 60;
+    zoomed->rest_w = 400;
+    zoomed->rest_h = 280;
+    assert(app_window_create(UI_WK_DIALOG, "Covering", 350, 24, 130, 170) == 1);
+    covering = &test_ui.windows[1];
+    covering->z = 4;
+    assert(app_window_create(UI_WK_DIALOG, "Clear", 380, 100, 230, 140) == 2);
+    clear = &test_ui.windows[2];
+    clear->z = 1;
+    assert(app_window_create(UI_WK_DIALOG, "Wide", 10, 20, 620, 400) == 3);
+    wide = &test_ui.windows[3];
+    wide->has_grow = 1;
+    wide->min_w = 360;
+    wide->z = 3;
+    test_ui.active_win = 0;
+    test_ui.ndesk = 2;
+    test_ui.desk[0].x = 584;
+    test_ui.desk[0].y = 28;
+    test_ui.desk[0].selected = 1;
+    test_ui.desk[1].x = 504;
+    test_ui.desk[1].y = 28;
+    strcpy(test_ui.desk[1].label, "A long desktop item");
+    ui_screen_label_box(520, 64, test_ui.desk[1].label, 640, &label);
+    menus_sync_windows();
+    assert(strcmp(m->items[0].label, "Restore") == 0);
+    assert(m->items[3].command == CMD_WINDOW_BASE + 1);
+
+    test_ui.modal.open = 1;
+    menus_handle_command(m->items[1].command);
+    assert(test_ui.active_win == 0 && zoomed->zoomed && zoomed->pop_open);
+    test_ui.modal.open = 0;
+    menus_handle_command(m->items[1].command);
+    assert(test_ui.active_win == -1 && test_ui.desk[0].selected);
+    assert(!zoomed->zoomed && !zoomed->pop_open);
+    assert(zoomed->x == 45 && zoomed->y == 60 && zoomed->w == 400);
+    assert(covering->x + covering->w + UI_SHADOW == label.x && covering->y == 24);
+    assert(clear->x == 380 && clear->w == 230);
+    assert(wide->x == 0 && wide->w + UI_SHADOW == label.x);
+    assert(zoomed->z == 2 && covering->z == 4 && clear->z == 1 && wide->z == 3);
+    menus_sync_windows();
+    assert(m->items[0].disabled && strcmp(m->items[0].label, "Maximize") == 0);
+    test_ui.desk[1].x = 304;
+    menus_handle_command(m->items[1].command);
+    assert(wide->x == 0 && wide->w == wide->min_w);
+    menus_handle_command(m->items[3].command);
+    assert(test_ui.active_win == 1);
 }
 
 static void
@@ -670,7 +757,8 @@ main(void)
     menu_field.sel_b = 1;
     menus_handle_command(CMD_CLEAR);
     assert(menu_field_key == GrKey_Delete);
-    puts("Calculator tests passed");
+    check_desktop_command();
+    puts("Calculator and Finder menu tests passed");
     return 0;
 }
 

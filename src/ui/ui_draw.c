@@ -371,11 +371,29 @@ ui_icon_ghost_boxes(UiBox *out, int max, int x, int y,
     return 2;
 }
 
+int
+ui_screen_label_box(int cx, int y, const char *s, int screen_w, UiBox *box)
+{
+    int old_x;
+
+    if (!ui_label_box(cx, y, s, box)) {
+        return 0;
+    }
+    old_x = box->x;
+    if (box->x + box->w > screen_w) {
+        box->x = screen_w - box->w;
+    }
+    if (box->x < 0) {
+        box->x = 0;
+    }
+    return box->x - old_x;
+}
+
 void
 ui_draw_label(int cx, int y, const char *s, int selected)
 {
     char l1[16], l2[16];
-    int cut, w1, w2, x1, y1, x2, y2, lines;
+    int w1, w2, lines;
     GrColor fg, bg;
     UiBox box;
 
@@ -384,27 +402,12 @@ ui_draw_label(int cx, int y, const char *s, int selected)
     }
     /* Same 6x8 face as the folder info strip. Height stays 8. */
     label_split(s, l1, l2, &lines, &w1, &w2);
-    ui_label_box(cx, y, s, &box);
-    x1 = box.x;
-    y1 = box.y;
-    x2 = box.x + box.w - 1;
-    y2 = box.y + box.h - 1;
-    if (x2 > UI_SCREEN_W - 1) {
-        cut = x2 - (UI_SCREEN_W - 1);
-        x1 -= cut;
-        x2 -= cut;
-        cx -= cut;
-    }
-    if (x1 < 0) {
-        cx -= x1;
-        x2 -= x1;
-        x1 = 0;
-    }
+    cx += ui_screen_label_box(cx, y, s, UI_SCREEN_W, &box);
     fg = selected ? GrWhite() : GrBlack();
     bg = selected ? GrBlack() : GrWhite();
     /* Same margin when the caption is not selected, so the desktop
      * dither does not sit against the letters. */
-    GrFilledBox(x1, y1, x2, y2, bg);
+    GrFilledBox(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, bg);
     ui_text_font(&GrFont_PC6x8, cx - w1 / 2, y, l1, fg, bg);
     if (lines == 2) {
         ui_text_font(&GrFont_PC6x8, cx - w2 / 2, y + 8, l2, fg, bg);

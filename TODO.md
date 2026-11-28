@@ -2176,8 +2176,8 @@ Open items are listed first. Done items are under the Done heading, in the same 
       windows with the same title are two rows: the row is that
       window. A title longer than the menu label
       (`UiMenuItem.label`, 31 characters) is cut to fit. A check
-      marks the front window (`ui_window_front`). With the desktop
-      front (`active_win` is -1) no row is checked. Choosing a row
+      marks the focused window or Desktop (`active_win` is -1).
+      Choosing a window row
       calls `ui_window_raise` on that window, the same as clicking
       it, and the menu bar follows (`menus_apply_front`). With no
       windows open the menu is still there and shows one disabled
@@ -2185,11 +2185,16 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Rebuild the rows when a window opens, closes, or its title
       changes, on whichever bar is showing, including while a
       document is front.
-      Maximize is the first row, then a separator. It is enabled when
+      Maximize is the first row, followed by Desktop and a separator.
+      Maximize is enabled when
       the front window has a zoom box, the same moment the title bar
       can zoom it. Choosing it fills the screen the way that box does.
       When that window is already zoomed the row reads Restore and
       choosing it returns the previous size.
+      Desktop returns keyboard focus to the desktop and preserves its
+      selection. It restores maximized windows covering desktop items
+      and moves remaining overlapping windows left. Growable windows
+      can narrow to make room down to their minimum width.
 
 - [x] **Optional VESA 800×600 and 1024×768** (keep 640×480 as the default).
       Command line `--800x600` / `--1024x768` (or `/800`, `/1024`);

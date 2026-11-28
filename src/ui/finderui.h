@@ -423,6 +423,7 @@ int  ui_window_create(UiWindowKind kind, const char *title,
                       int x, int y, int w, int h);
 void ui_window_destroy(int idx);
 void ui_window_raise(int idx);
+void ui_focus_desktop(void);
 int  ui_window_front(void);
 int  ui_window_capture_key(GrEvent *ev);
 int  ui_count_kind(UiWindowKind kind);
@@ -436,6 +437,8 @@ int  ui_hit_closebox(const UiWindow *w, int x, int y);
 int  ui_hit_zoombox(const UiWindow *w, int x, int y);
 int  ui_hit_growbox(const UiWindow *w, int x, int y);
 int  ui_hit_title(const UiWindow *w, int x, int y);
+/* Apply a frame already constrained to the screen and window minimums. */
+void ui_window_set_frame(UiWindow *w, int x, int y, int width, int height);
 void ui_window_zoom_toggle(UiWindow *w);
 void ui_window_unzoom_for_drag(UiWindow *w, int mx, int my);
 /* Close every window popup. Safe when none is open. */
@@ -587,6 +590,8 @@ void ui_draw_label(int cx, int y, const char *s, int selected);
  * The box includes the padding and is not slid onto the screen.
  * Returns 0 when s or box is NULL. */
 int  ui_label_box(int cx, int y, const char *s, UiBox *box);
+/* Lay out a caption within the screen and return its horizontal shift. */
+int  ui_screen_label_box(int cx, int y, const char *s, int screen_w, UiBox *box);
 /* Icon outline plus the caption plate under it. Returns 1 or 2.
  * icon supplies the bitmap. small uses the 16 px art and skips the name.
  * A missing bitmap keeps a rectangle. A NULL label, or room for only

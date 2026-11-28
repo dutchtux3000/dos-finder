@@ -89,6 +89,13 @@ static void modal_wheel(int x, int y, int dy)
 }
 
 static int desktop_open_mode, desktop_opens, desktop_keys;
+static int desktop_nav_keys;
+
+static void desktop_nav(GrEvent *ev)
+{
+    assert(ui_get()->active_win == -1 && ev->p1 == GrKey_Down);
+    desktop_nav_keys++;
+}
 
 static int desktop_content(UiWindow *w, GrEvent *ev)
 {
@@ -158,6 +165,46 @@ static void test_desktop_open_focus(void)
         handle_mouse_up(10, 400);
         assert(ui->active_win == -1);
     }
+    ui_set_handlers(NULL);
+}
+
+static void test_desktop_command_focus(void)
+{
+    UiState *ui;
+    UiWindow *w;
+    UiHandlers handlers;
+    GrEvent ev;
+    int z, before;
+
+    ui = ui_get();
+    memset(ui, 0, sizeof(*ui));
+    ui->active_win = ui->menu_open = ui->overlay_win = -1;
+    assert(ui_window_create(12345, "Existing", 200, 100, 300, 200) == 0);
+    w = &ui->windows[0];
+    w->event_content = desktop_content;
+    z = w->z;
+    ui->ndesk = 1;
+    ui->desk[0].selected = 1;
+    memset(&handlers, 0, sizeof(handlers));
+    handlers.key = desktop_nav;
+    ui_set_handlers(&handlers);
+
+    ui_window_set_frame(w, 140, 100, 290, 200);
+    ui_focus_desktop();
+    assert(ui_window_front() == -1 && w->in_use && w->z == z);
+    assert(w->x == 140 && w->w == 290 && ui->desk[0].selected);
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_Down;
+    ev.time = 22001;
+    ui_dispatch(&ev);
+    assert(desktop_nav_keys == 1);
+
+    ui_window_raise(0);
+    before = desktop_keys;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(desktop_keys == before + 1 && desktop_nav_keys == 1);
     ui_set_handlers(NULL);
 }
 
@@ -805,6 +852,7 @@ main(void)
     test_modal_window();
     test_generic_windows();
     test_desktop_open_focus();
+    test_desktop_command_focus();
     test_redraw_debug();
     puts("UI handler routing and generic window/modal/progress tests passed");
     return 0;

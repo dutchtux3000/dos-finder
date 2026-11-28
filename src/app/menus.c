@@ -135,26 +135,27 @@ window_rows_match(const UiMenu *m, const int *order, int n)
     int i, row, dis;
 
     dis = front_zoom_window() != NULL ? 0 : 1;
-    if (m->nitems < 2
+    if (m->nitems < 3
         || m->items[0].command != CMD_MAXIMIZE
         || m->items[0].separator
         || m->items[0].disabled != dis
         || strcmp(m->items[0].label, zoom_item_label()) != 0
-        || !m->items[1].separator) {
+        || m->items[1].command != CMD_DESKTOP
+        || !m->items[2].separator) {
         return 0;
     }
     if (n == 0) {
-        return m->nitems == 3
-            && m->items[2].disabled
-            && !m->items[2].separator
-            && strcmp(m->items[2].label, "Empty") == 0;
+        return m->nitems == 4
+            && m->items[3].disabled
+            && !m->items[3].separator
+            && strcmp(m->items[3].label, "Empty") == 0;
     }
-    if (m->nitems != n + 2) {
+    if (m->nitems != n + 3) {
         return 0;
     }
     ui = ui_get();
     for (i = 0; i < n; i++) {
-        row = i + 2;
+        row = i + 3;
         if (m->items[row].separator || m->items[row].disabled) {
             return 0;
         }
@@ -201,6 +202,7 @@ menus_sync_windows(void)
     m->nitems = 0;
     add_item(m, zoom_item_label(), 0, 0,
              front_zoom_window() != NULL ? 0 : 1, CMD_MAXIMIZE);
+    add_item(m, "Desktop", 0, 0, 0, CMD_DESKTOP);
     add_sep(m);
     if (n == 0) {
         add_item(m, "Empty", 0, 0, 1, CMD_NONE);
@@ -1504,6 +1506,9 @@ menus_handle_command(int cmd)
                 plat_beep();
             }
         }
+        break;
+    case CMD_DESKTOP:
+        app_focus_desktop();
         break;
     case CMD_CLEAR:
         app_clear_sel();

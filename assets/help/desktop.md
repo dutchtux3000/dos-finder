@@ -100,11 +100,18 @@ See [Folders](folder.md).
 Drag a title bar to move a window. A dotted outline shows where it will
 land until you release. The grow box changes the size the same way, and the
 zoom box maximizes or restores it. The **Window** menu raises an open
-window by its title. **Alt+Tab** or **Ctrl+Tab** cycles through open windows;
-add **Shift** to cycle backward. From the desktop, either shortcut focuses
-an open window. Click the desktop background to return to it. Switching
-closes open menus and popup lists. It is unavailable during a modal dialog,
-a file picker, a progress operation, or a mouse drag.
+window by its title. Choose **Window > Desktop**, just below **Maximize**
+or **Restore**, to give the desktop keyboard focus. Finder restores
+maximized windows that cover desktop icons and moves windows left to
+uncover the icons. A resizable window can also narrow to its minimum
+width. In a crowded layout some icons may still be partly covered.
+Use the arrow keys to select an icon and **Enter** to open it.
+
+**Alt+Tab** or **Ctrl+Tab** cycles through open windows. Add **Shift** to
+cycle backward. From the desktop, either shortcut focuses an open window.
+Click the desktop background to focus it as well. Switching closes open
+menus and popup lists. It is unavailable during a modal dialog, a file
+picker, a progress operation, or a mouse drag.
 
 Plain Tab keeps its usual action in the focused window, such as moving
 between controls or inserting spaces in the editor. Selecting the desktop

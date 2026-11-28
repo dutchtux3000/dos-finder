@@ -258,7 +258,7 @@ Disabled rows are dotted. The highlighted row inverts. A disabled row beeps and 
 
 A shortcut is the text `Ctrl+` and the letter, with 12 px of clear space to the right of the letter. A function key is the key name (`F2`, `F5`). Delete is `Del`, and Space is the word `Space`, with the same inset. The check is `gfx/glyphs/check.png`, 2 px inside the left edge. Every label starts 2 px after that square, checked or not. A highlighted row inverts each opaque check pixel. Menu labels are at most 31 characters. The gallery sample shortcut is `Ctrl+Q`.
 
-Window lists every open window, front of the stack first. Maximize is the first row, then a separator. When the front window is zoomed the row reads Restore. The front window is checked. The desktop checks nothing. No windows shows one disabled row, Empty. Choosing a row raises that window.
+Window starts with Maximize, then Desktop, then a separator. When the focused window is zoomed, the first row reads Restore. Open windows follow in front-to-back order. A check marks the focused window or Desktop. Choosing a window row raises it. With no open windows, the list after the separator shows a disabled Empty row.
 
 Desktop focus is `active_win == -1`. Keep that when a window is still at the top of the z-order. The menu bar returns to the Finder bar. That window’s title goes inactive.
 

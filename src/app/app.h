@@ -10,6 +10,7 @@ void app_run_shell(void);
 
 void desktop_init(void);
 void desktop_rebuild(void);
+void app_focus_desktop(void);
 void app_init(void);
 void boot_begin(void);
 void boot_step(const char *status, int done, int total);
