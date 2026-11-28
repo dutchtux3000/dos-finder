@@ -24,9 +24,12 @@ struct Mp3File {
     int pcm_pos;
     int eof_file;
     int bitrate;
-    long file_bytes;
+    long audio_start;
+    long audio_bytes;
+    long audio_left;
     unsigned long samples;
     unsigned long total_samples;
+    Mp3Tags tags;
 };
 
 static void
@@ -60,8 +63,14 @@ fill_in(Mp3File *m)
     if (space <= 0) {
         return m->len - m->pos;
     }
+    if (m->audio_bytes > 0 && m->audio_left < space) {
+        space = (int)m->audio_left;
+    }
     n = (int)fread(m->in + m->len, 1, (size_t)space, m->fp);
-    if (n < space) {
+    if (m->audio_bytes > 0) {
+        m->audio_left -= n;
+    }
+    if (n < space || (m->audio_bytes > 0 && m->audio_left == 0)) {
         m->eof_file = 1;
     }
     if (n > 0) {
@@ -144,6 +153,22 @@ mp3_fail_text(void)
     return g_why != NULL ? g_why : "";
 }
 
+static int
+seek_audio(Mp3File *m, long offset)
+{
+    if (fseek(m->fp, m->audio_start + offset, SEEK_SET) != 0) {
+        return 0;
+    }
+    mp3dec_init(&m->dec);
+    m->len = 0;
+    m->pos = 0;
+    m->pcm_have = 0;
+    m->pcm_pos = 0;
+    m->audio_left = m->audio_bytes > 0 ? m->audio_bytes - offset : 0;
+    m->eof_file = m->audio_bytes > 0 && m->audio_left == 0;
+    return 1;
+}
+
 int
 mp3_open(FILE *fp, Mp3File **out)
 {
@@ -165,33 +190,32 @@ mp3_open(FILE *fp, Mp3File **out)
     }
     memset(m, 0, sizeof(*m));
     m->fp = fp;
-    mp3dec_init(&m->dec);
-    if (!take_frame(m, 0)) {
-        free(m);
-        return 1;
-    }
     if (fseek(fp, 0, SEEK_END) == 0) {
         end = ftell(fp);
         if (end > 0) {
-            m->file_bytes = end;
+            m->audio_start = mp3_read_tags(fp, &end, &m->tags);
+            m->audio_bytes = end - m->audio_start;
         }
     }
-    if (fseek(fp, 0, SEEK_SET) != 0) {
+    clearerr(fp);
+    if (!seek_audio(m, 0)) {
         free(m);
         g_why = "The file could not be read.";
         return 1;
     }
-    mp3dec_init(&m->dec);
-    m->len = 0;
-    m->pos = 0;
-    m->pcm_have = 0;
-    m->pcm_pos = 0;
-    m->eof_file = 0;
-    m->samples = 0;
-    if (m->bitrate > 0 && m->rate > 0 && m->file_bytes > 0) {
+    if (!take_frame(m, 0)) {
+        free(m);
+        return 1;
+    }
+    if (!seek_audio(m, 0)) {
+        free(m);
+        g_why = "The file could not be read.";
+        return 1;
+    }
+    if (m->bitrate > 0 && m->rate > 0 && m->audio_bytes > 0) {
         bps = (unsigned long long)m->bitrate * 125ull;
         if (bps > 0) {
-            samples = (unsigned long long)m->file_bytes
+            samples = (unsigned long long)m->audio_bytes
                 * (unsigned long long)m->rate / bps;
             if (samples > 0xffffffffull) {
                 samples = 0xffffffffull;
@@ -214,6 +238,12 @@ int
 mp3_channels(const Mp3File *m)
 {
     return m != NULL ? m->channels : 0;
+}
+
+const Mp3Tags *
+mp3_tags(const Mp3File *m)
+{
+    return m != NULL ? &m->tags : NULL;
 }
 
 int
@@ -260,18 +290,12 @@ mp3_rewind(Mp3File *m)
     if (m == NULL || m->fp == NULL) {
         return;
     }
-    if (fseek(m->fp, 0, SEEK_SET) != 0) {
+    if (!seek_audio(m, 0)) {
         m->eof_file = 1;
         m->len = 0;
         m->pos = 0;
         return;
     }
-    mp3dec_init(&m->dec);
-    m->len = 0;
-    m->pos = 0;
-    m->pcm_have = 0;
-    m->pcm_pos = 0;
-    m->eof_file = 0;
     m->samples = 0;
 }
 
@@ -307,7 +331,6 @@ void
 mp3_seek_ms(Mp3File *m, unsigned long ms)
 {
     unsigned long long samples, off;
-    long at;
 
     if (m == NULL || m->fp == NULL || m->rate <= 0) {
         return;
@@ -319,24 +342,17 @@ mp3_seek_ms(Mp3File *m, unsigned long ms)
     if (m->bitrate > 0) {
         off = samples * (unsigned long long)m->bitrate * 125ull
             / (unsigned long long)m->rate;
-    } else if (m->total_samples > 0 && m->file_bytes > 0) {
-        off = samples * (unsigned long long)m->file_bytes / m->total_samples;
+    } else if (m->total_samples > 0 && m->audio_bytes > 0) {
+        off = samples * (unsigned long long)m->audio_bytes / m->total_samples;
     } else {
         off = 0;
     }
-    if (m->file_bytes > 0 && off > (unsigned long long)m->file_bytes) {
-        off = (unsigned long long)m->file_bytes;
+    if (m->audio_bytes > 0 && off > (unsigned long long)m->audio_bytes) {
+        off = (unsigned long long)m->audio_bytes;
     }
-    at = (long)off;
-    if (fseek(m->fp, at, SEEK_SET) != 0) {
+    if (!seek_audio(m, (long)off)) {
         return;
     }
-    mp3dec_init(&m->dec);
-    m->len = 0;
-    m->pos = 0;
-    m->pcm_have = 0;
-    m->pcm_pos = 0;
-    m->eof_file = (m->file_bytes > 0 && at >= m->file_bytes) ? 1 : 0;
     if (samples > 0xffffffffull) {
         samples = 0xffffffffull;
     }

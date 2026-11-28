@@ -135,6 +135,7 @@ open_mod(FILE *fp, SndClip **out, const char **why)
     c->base.rate = mod_rate(song);
     c->base.channels = mod_channels(song);
     c->base.bits = 16;
+    c->base.title = mod_title(song);
     *out = &c->base;
     return 0;
 }

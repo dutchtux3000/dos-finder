@@ -30,9 +30,12 @@ When File attributes are absent, the Image group sits directly under
 General.
 
 For a WAV, MP3, MIDI, MOD, S3M, or XM file, the Sound group adds the
-format stored in the file. WAV and MP3 show the rate, the channels, and
-the length. MIDI shows the file format, the track count, the time
-division, and the length. MOD, S3M, and XM show the channel count, the
+format stored in the file. WAV shows the rate, channels, and length.
+For MP3, the rows are Title, Artist, Album, Length, and Format.
+The Sound group fits the rows shown. Missing or blank ID3 tags are
+skipped. MIDI shows the file
+format, the track count, the time division, and the length. MOD, S3M,
+and XM show the channel count, the
 sample or instrument count, and the title stored in the file. Info
 does not play the file. The length of a MIDI file is read from its
 events without playing the notes. A module's playing time stays on the

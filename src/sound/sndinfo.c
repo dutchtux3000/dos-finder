@@ -27,7 +27,7 @@ sound_get_info(const char *logical, SndInfo *info)
     char temp[FS_PATH_N];
     const char *file;
     unsigned long started;
-    int fmt, e;
+    int fmt, e, tags;
 
     if (info == NULL) {
         return;
@@ -69,12 +69,14 @@ sound_get_info(const char *logical, SndInfo *info)
     if (temp[0] != '\0') {
         discard_spill(temp);
     }
+    tags = (info->mp3_tags.title[0] != '\0') + (info->mp3_tags.artist[0] != '\0')
+        + (info->mp3_tags.album[0] != '\0');
     plat_log_step(started,
-                  "sound info end path=%s result=%s kind=%d rate=%d channels=%d bits=%d bitrate=%d units=%d length_ms=%lu error=%d (%s)",
+                  "sound info end path=%s result=%s kind=%d rate=%d channels=%d bits=%d bitrate=%d units=%d length_ms=%lu tags=%d error=%d (%s)",
                   logical,
                   e ? "failed" : (info->known ? "ok" : "unknown"),
                   info->fmt, info->rate, info->channels, info->bits,
                   info->bitrate_kbps, info->units,
                   info->has_length ? info->duration_ms : 0ul,
-                  e, e ? fs_err_text(e) : "ok");
+                  tags, e, e ? fs_err_text(e) : "ok");
 }

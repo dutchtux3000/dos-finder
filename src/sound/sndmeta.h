@@ -1,7 +1,7 @@
 #ifndef FINDER_SNDMETA_H
 #define FINDER_SNDMETA_H
 
-#include <stdio.h>
+#include "sound/mp3tags.h"
 
 #define SND_INFO_NONE 0
 #define SND_INFO_WAV  1
@@ -32,6 +32,7 @@ typedef struct SndInfo {
     unsigned long duration_ms;
     char format[80];
     char extra[32];
+    Mp3Tags mp3_tags;
 } SndInfo;
 
 /* Extension of the last path component. SND_INFO_NONE for anything

@@ -211,6 +211,8 @@ test_mp3(void)
     expect(rc == 0 && m != NULL, "mp3 opens");
     expect(m != NULL && mp3_rate(m) == 44100, "mp3 rate 44100");
     expect(m != NULL && mp3_channels(m) >= 1, "mp3 channels");
+    expect(m != NULL && !mp3_tags(m)->title[0] && !mp3_tags(m)->artist[0]
+           && !mp3_tags(m)->album[0], "mp3 without player tags");
     /* The first Layer III frame can be the encoder delay. */
     n = m != NULL ? mp3_read(m, pcm, 1152 * 4) : 0;
     expect(n > 0, "mp3 frames");
@@ -250,6 +252,66 @@ test_mp3(void)
                "text mp3 why");
         fclose(fp);
     }
+}
+
+static void
+test_mp3_tags(void)
+{
+    /* A 32 KiB v2.4 tag with UTF-8 title and UTF-16LE artist frames. */
+    static const unsigned char id3v2[] =
+        "ID3\x04\0\0\0\x02\0\0"
+        "TIT2\0\0\0\x08\0\0\x03" " Caf\xc3\xa9 "
+        "TPE1\0\0\0\x0b\0\0\x01\xff\xfe" "B\0j\0\xf6\0r\0";
+    const Mp3Tags *tags;
+    FILE *fp, *source;
+    Mp3File *m;
+    unsigned char buf[1024], id3v1[128];
+    size_t n;
+    long offset;
+    short pcm[1152 * 2];
+
+    source = fopen(TONE_MP3, "rb");
+    fp = tmpfile();
+    expect(source != NULL && fp != NULL, "tagged mp3 fixture files");
+    if (source == NULL || fp == NULL) {
+        if (source != NULL) fclose(source);
+        if (fp != NULL) fclose(fp);
+        return;
+    }
+    if (fread(buf, 1, 10, source) == 10 && memcmp(buf, "ID3", 3) == 0) {
+        offset = ((long)buf[6] << 21) | ((long)buf[7] << 14)
+            | ((long)buf[8] << 7) | buf[9];
+        expect(fseek(source, 10 + offset, SEEK_SET) == 0, "skip source tag");
+    } else {
+        rewind(source);
+    }
+    expect(fwrite(id3v2, 1, sizeof(id3v2) - 1, fp) == sizeof(id3v2) - 1
+           && fseek(fp, 10 + 32768, SEEK_SET) == 0, "write padded v2 tag");
+    while ((n = fread(buf, 1, sizeof(buf), source)) != 0) {
+        expect(fwrite(buf, 1, n, fp) == n, "copy tagged mp3 audio");
+    }
+    fclose(source);
+    memset(id3v1, ' ', sizeof(id3v1));
+    memcpy(id3v1, "TAGOld title", 12);
+    memcpy(id3v1 + 63, "An album", 8);
+    expect(fwrite(id3v1, 1, sizeof(id3v1), fp) == sizeof(id3v1), "write v1 tag");
+
+    expect(mp3_open(fp, &m) == 0 && m != NULL, "tagged mp3 opens");
+    if (m != NULL) {
+        tags = mp3_tags(m);
+        expect(strcmp(tags->title, "Caf\x82") == 0, "v2 title overrides v1 title");
+        expect(strcmp(tags->artist, "Bj\x94r") == 0, "UTF-16 artist");
+        expect(strcmp(tags->album, "An album") == 0, "v1 album fallback");
+        expect(mp3_ms_total(m) > 200 && mp3_ms_total(m) < 500,
+               "tag padding excluded from length");
+        mp3_seek_ms(m, 100);
+        expect(mp3_read(m, pcm, 1152) > 0, "seek past leading tag");
+        mp3_rewind(m);
+        expect(mp3_ms(m) == 0 && mp3_read(m, pcm, 1152) > 0,
+               "rewind tagged audio");
+    }
+    mp3_close(m);
+    fclose(fp);
 }
 
 static int g_writes;
@@ -545,6 +607,8 @@ play_module(const char *path, const char *tag)
     rc = fp != NULL ? mod_open(fp, &m) : 1;
     snprintf(msg, sizeof(msg), "%s opens", tag);
     expect(rc == 0 && m != NULL, msg);
+    snprintf(msg, sizeof(msg), "%s embedded title", tag);
+    expect(m != NULL && strcmp(mod_title(m), "Tone") == 0, msg);
     snprintf(msg, sizeof(msg), "%s rate", tag);
     expect(m != NULL && mod_rate(m) == 22050 && mod_channels(m) == 2, msg);
     total = m != NULL ? mod_ms_total(m) : 0;
@@ -652,6 +716,7 @@ main(void)
     test_volume();
     test_wav();
     test_mp3();
+    test_mp3_tags();
     test_midi();
     test_mod();
     if (g_fail) {

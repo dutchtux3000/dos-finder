@@ -110,6 +110,7 @@ open_mp3(FILE *fp, SndClip **out, const char **why)
 {
     Mp3Clip *c;
     Mp3File *song;
+    const Mp3Tags *tags;
     int rc;
 
     rc = mp3_open(fp, &song);
@@ -133,6 +134,10 @@ open_mp3(FILE *fp, SndClip **out, const char **why)
     c->base.rate = mp3_rate(song);
     c->base.channels = mp3_channels(song);
     c->base.bits = 16;
+    tags = mp3_tags(song);
+    c->base.title = tags->title;
+    c->base.artist = tags->artist;
+    c->base.album = tags->album;
     *out = &c->base;
     return 0;
 }

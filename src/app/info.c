@@ -32,15 +32,21 @@
  * window grows. A file is only one of those. Sound is WAV, MP3, MIDI,
  * MOD, S3M, or XM. Track is one audio CD track. */
 #define INFO_GEN_Y   60
-#define INFO_GEN_H   100
 #define INFO_FIELD_Y 16
 #define INFO_FIELD_H 16
+#define INFO_FIELD_TEXT_H 8
+#define INFO_FIELD_BOTTOM 12
+#define INFO_FIELDS_HEIGHT(rows) (INFO_FIELD_Y + ((rows) - 1) * INFO_FIELD_H \
+                                  + INFO_FIELD_TEXT_H + INFO_FIELD_BOTTOM)
+#define INFO_GEN_H   INFO_FIELDS_HEIGHT(5)
 #define INFO_LABEL_X 14
 #define INFO_VALUE_GAP 8
 #define INFO_GROUP_Y 176
 #define INFO_GROUP_H 62
 #define INFO_IMAGE_GAP 16
 #define INFO_IMAGE_EXTRA (INFO_GROUP_H + INFO_IMAGE_GAP)
+#define INFO_SOUND_BASE_ROWS 2
+#define INFO_SOUND_MAX_ROWS 5
 
 static const int k_attr_bit[INFO_ATTR_N] = {
     PLAT_ATTR_RDONLY, PLAT_ATTR_HIDDEN, PLAT_ATTR_SYSTEM, PLAT_ATTR_ARCH
@@ -76,6 +82,12 @@ typedef struct {
     unsigned long created, modified;
 } InfoWin;
 
+typedef struct {
+    const char *labels[INFO_SOUND_MAX_ROWS];
+    const char *values[INFO_SOUND_MAX_ROWS];
+    int count;
+} InfoSoundFields;
+
 static InfoWin g_info[INFO_MAX];
 static int g_cascade;
 
@@ -85,14 +97,6 @@ static const char *k_row_label[5] = {
 
 static const char *k_image_label[2] = {
     "Pixel size:", "Color depth:"
-};
-
-static const char *k_sound_length[2] = {
-    "Format:", "Length:"
-};
-
-static const char *k_sound_title[2] = {
-    "Format:", "Title:"
 };
 
 static const char *k_track_label[2] = {
@@ -691,6 +695,38 @@ extra_group_dy(const InfoWin *inf)
     return 0;
 }
 
+static InfoSoundFields
+sound_fields(const SndInfo *sound)
+{
+    const char *const tag_labels[] = { "Title:", "Artist:", "Album:" };
+    const char *const tag_values[] = {
+        sound->mp3_tags.title, sound->mp3_tags.artist, sound->mp3_tags.album
+    };
+    InfoSoundFields fields = {0};
+    int i, format_row, detail_row;
+
+    if (sound->fmt == SND_INFO_MP3) {
+        for (i = 0; i < INFO_SOUND_MAX_ROWS - INFO_SOUND_BASE_ROWS; i++) {
+            if (tag_values[i][0] != '\0') {
+                fields.labels[fields.count] = tag_labels[i];
+                fields.values[fields.count] = tag_values[i];
+                fields.count++;
+            }
+        }
+        detail_row = fields.count;
+        format_row = detail_row + 1;
+    } else {
+        format_row = 0;
+        detail_row = 1;
+    }
+    fields.labels[format_row] = "Format:";
+    fields.labels[detail_row] = sound->title_row ? "Title:" : "Length:";
+    fields.values[format_row] = sound->format[0] != '\0' ? sound->format : "-";
+    fields.values[detail_row] = sound->extra[0] != '\0' ? sound->extra : "-";
+    fields.count += INFO_SOUND_BASE_ROWS;
+    return fields;
+}
+
 static int
 info_outer_height(const InfoWin *inf)
 {
@@ -700,6 +736,10 @@ info_outer_height(const InfoWin *inf)
     if (inf != NULL
         && (inf->show_image || inf->show_sound || inf->show_track)) {
         height += extra_group_dy(inf);
+    }
+    if (inf != NULL && inf->show_sound) {
+        height += INFO_FIELDS_HEIGHT(sound_fields(&inf->sound).count)
+            - INFO_GROUP_H;
     }
     return height;
 }
@@ -733,17 +773,15 @@ static void
 draw_sound(const UiWindow *w, const InfoWin *inf)
 {
     int gx, gy, gw, gh;
-    const char *vals[2];
-    const char *const *labels;
+    InfoSoundFields fields;
 
     if (!inf->show_sound) return;
     group_rect(w, &gx, &gy, &gw, &gh);
     gy += extra_group_dy(inf);
+    fields = sound_fields(&inf->sound);
+    gh = INFO_FIELDS_HEIGHT(fields.count);
     ui_draw_group_font(gx, gy, gw, gh, "Sound", &GrFont_PC8x8);
-    vals[0] = inf->sound.format[0] != '\0' ? inf->sound.format : "-";
-    vals[1] = inf->sound.extra[0] != '\0' ? inf->sound.extra : "-";
-    labels = inf->sound.title_row ? k_sound_title : k_sound_length;
-    draw_fields(gx, gy, gw, labels, vals, 2);
+    draw_fields(gx, gy, gw, fields.labels, fields.values, fields.count);
 }
 
 static void
@@ -1062,7 +1100,8 @@ show_info(const char *logical, const FolderRecord *record)
     idx = find_info(logical, record);
     if (idx >= 0) {
         ui = ui_get();
-        inf = info_of(&ui->windows[idx]);
+        w = &ui->windows[idx];
+        inf = info_of(w);
         e = record ? fill_remote_info(inf, logical, record) : fill_info_shown(inf, logical);
         if (e != 0) {
             ui_zoom_cancel();
@@ -1070,14 +1109,23 @@ show_info(const char *logical, const FolderRecord *record)
             if (inf != NULL) {
                 inf->in_use = 0;
             }
-            ui->windows[idx].model = NULL;
+            w->model = NULL;
             ui_window_destroy(idx);
             return;
         }
-        set_info_title(&ui->windows[idx], inf);
+        set_info_title(w, inf);
         ui_zoom_cancel();
+        height = info_outer_height(inf);
+        if (height != w->h) {
+            y = w->y;
+            if (y + height > UI_SCREEN_H) {
+                y = UI_SCREEN_H - height;
+            }
+            w->min_h = height;
+            ui_window_set_frame(w, w->x, y, w->w, height);
+        }
         ui_window_raise(idx);
-        ui_invalidate_window(&ui->windows[idx]);
+        ui_invalidate_window(w);
         return;
     }
 
@@ -1109,7 +1157,7 @@ show_info(const char *logical, const FolderRecord *record)
     w->has_grow = 0;
     w->has_zoom = 0;
     w->min_w = UI_INFO_W;
-    w->min_h = UI_INFO_H;
+    w->min_h = height;
     w->context_tag = HELP_INFO;
     w->draw_content = draw_info;
     w->event_content = info_event;

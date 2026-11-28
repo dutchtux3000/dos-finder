@@ -3367,6 +3367,17 @@ Open items are listed first. Done items are under the Done heading, in the same 
       `make test-audio-dos` checks that loading frees the input block
       and replacing or closing a module returns its sample pages.
 
+- [x] **Show track metadata in the sound player.** Put the tracker or MP3
+      title in PC8x8 above the position slider. Put the MP3 artist and
+      album below it in PC6x8 with "by" and "from" prefixes. The window
+      fits the rows present when another sound replaces the current one.
+      Read MP3 text from ID3 tags and use the audio bytes for seek offsets.
+
+      Completed follow-up: show MP3 Title, Artist, Album, Length, and
+      Format in that order in the Get Info Sound group. Omit missing
+      tags. Include MP3 files inside ZIP archives. Match the Sound
+      group's bottom padding to General and fit the window to its rows.
+
 ## Build
 
 - [x] **Compile the application as gnu11.** The switch is

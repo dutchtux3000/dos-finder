@@ -8,6 +8,14 @@ The window title is the file name; this is separate from the
 [CD player](cd.md), which controls a disc in a drive.
 
 ## Playback controls
+
+The player shows a tracker module's title above the slider. For MP3,
+it shows the title, then "by" followed by the artist, and "from"
+followed by the album. It takes these from the file's ID3 tags and
+skips missing or blank lines. The window fits the lines shown. Long
+lines end in an ellipsis. MP3 tag characters outside the DOS font
+appear as question marks.
+
 Use Tab or Shift+Tab to move among the available player controls.
 Enter or Space activates a focused button. On the position slider,
 Left and Right seek five seconds, and Home and End seek to the bounds.
@@ -75,7 +83,9 @@ See [Folders](folder.md) for extraction and copying.
 
 ## File information
 Select the file and choose **File > Get Info** or press **Ctrl+I**.
-WAV and MP3 show the format, rate, channels, and length. MIDI shows the
+WAV shows the format, rate, channels, and length. For MP3, the
+available title, artist, and album tags appear above Length and Format.
+MIDI shows the
 format, the track count, the time division, and the length. MOD, S3M,
 and XM show the format, the channel count, the sample or instrument
 count, and the title stored in the file. Info does not play the file.

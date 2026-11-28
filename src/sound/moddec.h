@@ -13,6 +13,7 @@ int   mod_open(FILE *fp, ModFile **out);
 const char *mod_fail_text(void);
 int   mod_rate(const ModFile *m);
 int   mod_channels(const ModFile *m);
+const char *mod_title(const ModFile *m);
 /* Interleaved signed 16-bit stereo frames. Returns frames
  * written, 0 when the song has played once to its length. */
 int   mod_read(ModFile *m, short *dst, int max_frames);

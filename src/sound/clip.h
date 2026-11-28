@@ -35,6 +35,10 @@ struct SndClip {
      * open the PCM device. */
     int direct_opl;
     int midi; /* Synthesized PCM uses the MIDI mixer path. */
+    /* Optional single-line text, owned by the clip and encoded in CP437. */
+    const char *title;
+    const char *artist;
+    const char *album;
 };
 
 typedef struct SndFormat {

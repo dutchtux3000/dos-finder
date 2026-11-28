@@ -12,6 +12,7 @@
 
 struct ModFile {
     struct module *module;
+    char title[sizeof(((struct module *)0)->name)];
     struct replay *replay;
     int *mix;
     int mix_frames;
@@ -83,6 +84,12 @@ mod_channels(const ModFile *m)
     return m != NULL ? 2 : 0;
 }
 
+const char *
+mod_title(const ModFile *m)
+{
+    return m != NULL ? m->title : "";
+}
+
 void
 mod_close(ModFile *m)
 {
@@ -145,6 +152,8 @@ mod_open(FILE *fp, ModFile **out)
     struct module *module;
     struct replay *replay;
     ModFile *m;
+    const char *title;
+    size_t title_len;
     int len, rc, cap, duration;
 
     if (out != NULL) {
@@ -196,6 +205,15 @@ mod_open(FILE *fp, ModFile **out)
         return 2;
     }
     m->module = module;
+    title = module->name;
+    while (*title == ' ') {
+        title++;
+    }
+    title_len = strlen(title);
+    while (title_len > 0 && title[title_len - 1] == ' ') {
+        title_len--;
+    }
+    memcpy(m->title, title, title_len);
     m->replay = replay;
     m->rate = MOD_RATE;
     duration = replay_calculate_duration(replay);

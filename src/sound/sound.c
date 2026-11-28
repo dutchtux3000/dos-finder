@@ -6,7 +6,7 @@
 /* One modeless window for a WAV, MP3, MIDI, or tracker module.
  * The format lives behind SndClip. This file owns the window,
  * the PCM device, and the out-of-focus pause. An audio CD is
- * a different window and is left alone. The content is a
+ * a different window. The content is optional metadata, a
  * position slider, Play/Pause, Stop, a status word in PC6x8,
  * and the elapsed time over the length in PC8x8. */
 #include <errno.h>
@@ -26,6 +26,8 @@
 #define SND_GAP 8
 #define SND_THUMB UI_SLIDER_THUMB
 #define SND_ROW 20
+#define SND_TAG_ROW 10
+#define SND_TAG_GAP 4
 #define SND_GLYPH_PAD 6
 #define SND_W 320
 #define SND_H (UI_FRAME * 2 + UI_TITLEBAR_H + SND_PAD \
@@ -51,6 +53,7 @@ typedef struct SndLoad {
 
 typedef struct SndLay {
     int track_x;
+    int tags_y;
     int track_y;
     int track_w;
     int play_x;
@@ -290,6 +293,8 @@ load_file(const char *logical, SndLoad *load)
     char host[PLAT_PATH_N];
     const char *open_path;
     const char *why;
+    unsigned long started;
+    int logging;
     int rc;
 
     memset(load, 0, sizeof(*load));
@@ -334,7 +339,14 @@ load_file(const char *logical, SndLoad *load)
         return LOAD_SYS;
     }
     why = NULL;
+    logging = plat_log_active();
+    started = logging ? plat_msec() : 0;
     rc = snd_clip_open(load->fp, logical, &load->clip, &why);
+    if (logging) {
+        plat_log_step(started, "sound load clip %s: result %d%s%s",
+                      logical, rc, why != NULL ? ": " : "",
+                      why != NULL ? why : "");
+    }
     if (rc == 2) {
         load->code = LOAD_MEM;
         return LOAD_MEM;
@@ -664,30 +676,56 @@ sound_location(UiWindow *w)
 }
 
 static int
+has_tag(const char *text)
+{
+    return text != NULL && text[0] != '\0';
+}
+
+static int
+tags_height(void)
+{
+    int rows;
+
+    if (g_clip == NULL) {
+        return 0;
+    }
+    rows = has_tag(g_clip->title) + has_tag(g_clip->artist)
+        + has_tag(g_clip->album);
+    return rows > 0 ? rows * SND_TAG_ROW + SND_TAG_GAP : 0;
+}
+
+static int
 ensure_window(void)
 {
     UiWindow *w;
-    int x, y;
+    int x, y, height;
 
+    height = SND_H + tags_height();
     if (g_win >= 0 && g_win < UI_MAX_WINDOWS) {
         w = &ui_get()->windows[g_win];
         if (w->in_use && w->draw_content == draw_sound) {
             copy_text(w->title, UI_TITLE_N, g_title);
             ui_zoom_cancel();
+            y = w->y;
+            if (y + height + UI_SHADOW > UI_SCREEN_H) {
+                y = UI_SCREEN_H - height - UI_SHADOW;
+            }
+            w->min_h = height;
+            ui_window_set_frame(w, w->x, y, w->w, height);
             ui_window_raise(g_win);
             ui_invalidate_window(w);
             return g_win;
         }
     }
     x = (UI_SCREEN_W - SND_W) / 2;
-    y = (UI_SCREEN_H - SND_H) / 2;
+    y = (UI_SCREEN_H - height) / 2;
     if (x < 0) {
         x = 0;
     }
     if (y < 0) {
         y = 0;
     }
-    g_win = app_window_create(UI_WK_DIALOG, g_title, x, y, SND_W, SND_H);
+    g_win = app_window_create(UI_WK_DIALOG, g_title, x, y, SND_W, height);
     if (g_win < 0) {
         return -1;
     }
@@ -695,7 +733,7 @@ ensure_window(void)
     w->has_grow = 0;
     w->has_zoom = 0;
     w->min_w = SND_W;
-    w->min_h = SND_H;
+    w->min_h = height;
     w->context_tag = HELP_SOUND;
     w->draw_content = draw_sound;
     w->event_content = sound_event;
@@ -837,7 +875,8 @@ sound_layout(const UiWindow *w, SndLay *lay)
         inner = SND_THUMB + 1;
     }
     lay->track_x = cx + SND_PAD;
-    lay->track_y = cy + SND_PAD;
+    lay->tags_y = cy + SND_PAD;
+    lay->track_y = lay->tags_y + tags_height();
     lay->track_w = inner;
     lay->play_y = lay->track_y + SND_ROW + SND_PAD;
     mark = wider_glyph(ui_play_glyph_w(), ui_pause_glyph_w());
@@ -895,13 +934,24 @@ draw_glyph_button(int x, int y, int w, int h, int gw, int gh,
     ui_draw_glyph_button(x, y, w, h, draw, gw, gh, pressed, 0, focused);
 }
 
-static int
-status_text_w(const char *s)
+static void
+draw_tag(const SndLay *lay, int *y, const char *prefix, const char *value,
+         GrFont *font)
 {
-    if (s == NULL) {
-        return 0;
+    char line[UI_TITLE_N];
+    int n;
+
+    if (!has_tag(value)) {
+        return;
     }
-    return GrFontStringWidth(&GrFont_PC8x8, s, (int)strlen(s), GR_BYTE_TEXT);
+    snprintf(line, sizeof(line), "%s%s", prefix, value);
+    n = (int)strlen(line);
+    while (n > 3 && GrFontStringWidth(font, line, n, GR_BYTE_TEXT) > lay->track_w) {
+        n--;
+        memcpy(line + n - 3, "...", 4);
+    }
+    ui_text_font(font, lay->track_x, *y, line, GrBlack(), GrWhite());
+    *y += SND_TAG_ROW;
 }
 
 static void
@@ -910,12 +960,15 @@ draw_sound(UiWindow *w)
     SndLay lay;
     char clock[24];
     const char *label;
-    int cx, cy, cw, ch, tw, gw, gh, mark, clock_x;
+    int tw, gw, gh, mark, clock_x, y;
 
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    (void)cy;
-    (void)ch;
     sound_layout(w, &lay);
+    if (g_clip != NULL) {
+        y = lay.tags_y;
+        draw_tag(&lay, &y, "", g_clip->title, &GrFont_PC8x8);
+        draw_tag(&lay, &y, "by ", g_clip->artist, &GrFont_PC6x8);
+        draw_tag(&lay, &y, "from ", g_clip->album, &GrFont_PC6x8);
+    }
     if (g_focus == 3 && ui_window_front() == g_win)
         ui_draw_focus_outline(lay.track_x, lay.track_y, lay.track_w, SND_ROW, 3);
     draw_pos_slider(lay.track_x, lay.track_y, lay.track_w,
@@ -936,8 +989,8 @@ draw_sound(UiWindow *w)
                       g_down == 2 && g_over, 2, g_focus == 2 && ui_window_front() == g_win);
     label = status_label();
     fmt_clock(clock, (int)sizeof(clock), media_ms(), media_total_ms());
-    tw = status_text_w(clock);
-    clock_x = cx + cw - SND_PAD - tw;
+    tw = GrFontStringWidth(&GrFont_PC8x8, clock, (int)strlen(clock), GR_BYTE_TEXT);
+    clock_x = lay.track_x + lay.track_w - tw;
     if (clock_x > lay.label_x + SND_GAP) {
         ui_clip_push(lay.label_x, lay.text_y, clock_x - SND_GAP - 1,
                      lay.text_y + 7);

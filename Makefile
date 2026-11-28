@@ -246,6 +246,7 @@ APP_SRCS := \
 	src/sound/sndinfo.c \
 	src/sound/midi.c \
 	src/sound/mp3dec.c \
+	src/sound/mp3tags.c \
 	src/sound/moddec.c \
 	src/cd/cdplay.c \
 	src/platform/plat_memory.c \
@@ -1019,7 +1020,7 @@ test-audio: bin $(IBXM_LINUX_OBJ)
 		$(ROOT)/tests/audio_test.c $(ROOT)/src/sound/volume.c \
 		$(ROOT)/src/platform/plat_mixer_sb16.c \
 		$(ROOT)/src/sound/wav.c \
-		$(ROOT)/src/sound/midi.c $(ROOT)/src/sound/mp3dec.c \
+		$(ROOT)/src/sound/midi.c $(ROOT)/src/sound/mp3dec.c $(ROOT)/src/sound/mp3tags.c \
 		$(ROOT)/src/sound/moddec.c \
 		$(ROOT)/src/platform/plat_memory.c $(IBXM_LINUX_OBJ) \
 		$(ROOT)/third_party/gm/gm_bank.c -lm
@@ -1076,6 +1077,7 @@ test-sound-info: bin
 		-DSOUND_AUDIO_DIR=\"$(ROOT)/tests/audio\" \
 		-o $(ROOT)/bin/sound_info_test \
 		$(ROOT)/tests/sound_info_test.c \
+		$(ROOT)/src/sound/mp3tags.c \
 		$(ROOT)/src/sound/sndmeta.c \
 		$(ROOT)/src/sound/sndinfo.c
 	$(ROOT)/bin/sound_info_test

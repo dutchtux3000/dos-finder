@@ -350,39 +350,12 @@ mp3_header(const unsigned char *h, int avail, int *frame_len, int *rate,
     return 1;
 }
 
-static long
-id3_skip(FILE *fp, long file_len)
-{
-    unsigned char h[10];
-    unsigned long size;
-    long skip;
-
-    if (file_len < 10 || fread(h, 1, 10, fp) != 10) {
-        return 0;
-    }
-    if (memcmp(h, "ID3", 3) != 0) {
-        return 0;
-    }
-    size = ((unsigned long)(h[6] & 0x7F) << 21)
-        | ((unsigned long)(h[7] & 0x7F) << 14)
-        | ((unsigned long)(h[8] & 0x7F) << 7)
-        | (unsigned long)(h[9] & 0x7F);
-    skip = 10 + (long)size;
-    if ((h[5] & 0x10) != 0) {
-        skip += 10;
-    }
-    if (skip < 10 || skip > file_len) {
-        return 0;
-    }
-    return skip;
-}
-
 static int
 mp3_sync_at(FILE *fp, long off, long file_len)
 {
     unsigned char b[2];
 
-    if (off < 0 || off + 2 > file_len) {
+    if (off < 0 || off > file_len - 2) {
         return 0;
     }
     if (!read_at(fp, off, b, 2)) {
@@ -435,41 +408,37 @@ read_mp3(FILE *fp, SndInfo *info)
 {
     unsigned char buf[8192];
     long file_len, start, pos, limit, frame_at, next;
-    int n, i, frame_len, rate, channels, kbps, mode;
+    int n, i, frame_len, rate, channels, kbps, mode, want;
 
     if (fseek(fp, 0, SEEK_END) != 0) {
         return;
     }
     file_len = ftell(fp);
-    if (file_len < 4 || fseek(fp, 0, SEEK_SET) != 0) {
+    if (file_len < 0) {
         return;
     }
-    start = id3_skip(fp, file_len);
-    if (fseek(fp, start, SEEK_SET) != 0) {
-        return;
-    }
-    limit = start + MP3_SCAN_MAX;
-    if (limit > file_len) {
-        limit = file_len;
-    }
+    start = mp3_read_tags(fp, &file_len, &info->mp3_tags);
+    limit = file_len - start > MP3_SCAN_MAX ? start + MP3_SCAN_MAX : file_len;
     pos = start;
-    while (pos + 4 <= limit) {
+    while (limit - pos >= 4) {
         if (fseek(fp, pos, SEEK_SET) != 0) {
             return;
         }
-        n = (int)fread(buf, 1, sizeof(buf), fp);
+        want = file_len - pos < (long)sizeof(buf) ? (int)(file_len - pos)
+            : (int)sizeof(buf);
+        n = (int)fread(buf, 1, (size_t)want, fp);
         if (n < 4) {
             return;
         }
         i = 0;
-        while (i + 4 <= n && pos + i + 4 <= limit) {
+        while (i + 4 <= n && i <= limit - pos - 4) {
             if (mp3_header(buf + i, n - i, &frame_len, &rate, &channels,
-                           &kbps, &mode)) {
+                           &kbps, &mode) && frame_len <= file_len - pos - i) {
                 frame_at = pos + i;
                 next = frame_at + frame_len;
                 if (next == file_len
                     || (next < file_len && mp3_sync_at(fp, next, file_len))) {
-                    finish_mp3(info, file_len, rate, channels, kbps, mode);
+                    finish_mp3(info, file_len - start, rate, channels, kbps, mode);
                     return;
                 }
             }

@@ -167,19 +167,27 @@ mp3_frame(unsigned char *dst, int br_i, int sr_i, int pad, int mode)
 
 static void
 write_mp3(const char *logical, int br_i, int sr_i, int mode, int file_len,
-          int id3)
+          int id3, const char *album)
 {
+    static const unsigned char head[] =
+        "ID3\x03\0\0\0\0\0\x14"
+        "TIT2\0\0\0\x0a\0\0\0" "Tag Title";
     unsigned char *b;
+    unsigned char *tag;
     int frame, at, i;
 
     b = (unsigned char *)calloc(1, (size_t)file_len);
     assert(b != NULL);
     at = 0;
     if (id3) {
-        memcpy(b, "ID3", 3);
-        b[3] = 3;
-        b[9] = 10;
-        at = 20;
+        at = (int)sizeof(head) - 1;
+        memcpy(b, head, (size_t)at);
+        tag = b + file_len - 128;
+        memcpy(tag, "TAGOld title", 12);
+        memcpy(tag + 33, "Tag Artist", 10);
+        if (album != NULL) {
+            memcpy(tag + 63, album, strlen(album));
+        }
     }
     frame = mp3_frame(b + at, br_i, sr_i, 0, mode);
     assert(at + frame * 2 <= file_len);
@@ -364,22 +372,31 @@ main(void)
     assert(!info.known);
     assert(strstr(last_log, "result=unknown") != NULL);
 
-    write_mp3("C:/TUNE.MP3", 9, 0, 1, 16000, 0);
+    write_mp3("C:/TUNE.MP3", 9, 0, 1, 16000, 0, NULL);
     read_host("C:/TUNE.MP3", SND_INFO_MP3, &info);
     assert(info.known && info.rate == 44100 && info.channels == 2);
     assert(info.bitrate_kbps == 128 && info.duration_ms == 1000);
     assert(strcmp(info.format, "Layer III, 44100 Hz, joint stereo, 128 kbps") == 0);
     assert(strcmp(info.extra, "00:01") == 0);
+    assert(!info.mp3_tags.title[0] && !info.mp3_tags.artist[0]
+           && !info.mp3_tags.album[0]);
 
-    write_mp3("C:/TAG.MP3", 9, 1, 0, 8000, 1);
-    read_host("C:/TAG.MP3", SND_INFO_MP3, &info);
+    write_mp3("C:/TAG.MP3", 9, 1, 0, 8000, 1, "Tag Album");
+    sound_get_info("C:/TAG.MP3", &info);
     assert(info.rate == 48000 && info.channels == 2 && info.bitrate_kbps == 128);
-    assert(info.duration_ms == (unsigned long)(8000 * 8 / 128));
+    assert(info.duration_ms == (unsigned long)((8000 - 30 - 128) * 8 / 128));
     assert(strcmp(info.format, "Layer III, 48000 Hz, stereo, 128 kbps") == 0);
+    assert(strcmp(info.mp3_tags.title, "Tag Title") == 0);
+    assert(strcmp(info.mp3_tags.artist, "Tag Artist") == 0);
+    assert(strcmp(info.mp3_tags.album, "Tag Album") == 0);
+    assert(strstr(last_log, "tags=3") && !strstr(last_log, "Tag Title")
+           && !strstr(last_log, "Tag Artist") && !strstr(last_log, "Tag Album"));
 
     write_bytes("C:/NOISE.MP3", (const unsigned char *)"not an mp3", 10);
     read_host("C:/NOISE.MP3", SND_INFO_MP3, &info);
     assert(!info.known);
+    assert(!info.mp3_tags.title[0] && !info.mp3_tags.artist[0]
+           && !info.mp3_tags.album[0]);
 
     write_mod("C:/SONG.MOD", "M.K.", "Test Song", 1);
     read_host("C:/SONG.MOD", SND_INFO_MOD, &info);
@@ -445,7 +462,7 @@ main(void)
     assert(strcmp(info.format, "FastTracker, 1 channel, 1 instrument") == 0);
     read_fixture("tone.mp3", SND_INFO_MP3, &info);
     assert(info.rate == 44100 && info.channels == 1 && info.bitrate_kbps == 64);
-    assert(info.duration_ms == 2551ul * 8ul / 64ul);
+    assert(info.duration_ms == (2551ul - 45ul) * 8ul / 64ul);
     assert(strcmp(info.format, "Layer III, 44100 Hz, mono, 64 kbps") == 0);
 
     /* Sysex is not an event. The note at tick 384 is two seconds
@@ -562,6 +579,14 @@ main(void)
     assert(info.known && info.fmt == SND_INFO_MIDI && info.duration_ms == 2000);
     assert(extracts == 3);
     plat_host_path("C:/TEMP.WAV", host, (int)sizeof(host));
+    assert(access(host, F_OK) != 0);
+
+    write_mp3("C:/TEMP.WAV", 9, 0, 0, 8000, 1, NULL);
+    sound_get_info("C:/A.ZIP/TAG.MP3", &info);
+    assert(info.known && info.fmt == SND_INFO_MP3 && extracts == 4);
+    assert(strcmp(info.mp3_tags.title, "Tag Title") == 0);
+    assert(strcmp(info.mp3_tags.artist, "Tag Artist") == 0);
+    assert(!info.mp3_tags.album[0]);
     assert(access(host, F_OK) != 0);
 
     sound_get_info("C:/MISSING.WAV", &info);
