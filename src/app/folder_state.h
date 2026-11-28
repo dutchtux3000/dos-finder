@@ -18,6 +18,7 @@ typedef struct {
     int n;
     FolderItem *ents;
     int capacity;
+    int longest_label; /* Byte length for the fixed-width list font. */
     int view; /* 0 icon, 1 list */
     int sort; /* 0 name, 1 size, 2 kind, 3 date */
     int sort_dir;

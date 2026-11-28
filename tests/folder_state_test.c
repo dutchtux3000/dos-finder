@@ -385,6 +385,7 @@ test_live_listing(void)
 {
     char root[] = "/tmp/finder-folder-state-XXXXXX";
     char host[4096];
+    char long_name[FS_NAME_N];
     FolderView *a, *b;
     FolderModel *data;
 
@@ -406,6 +407,7 @@ test_live_listing(void)
     data = a->data;
     assert(data->refs == 2 && data->listing.n == 2);
     assert(a->capacity == 2 && b->capacity == 2);
+    assert(a->longest_label == 5 && b->longest_label == 5);
     folder_state_click_sel(a, 0, 0, 0);
     folder_state_choose_column(a, 0, 1);
     assert(strcmp(a->ents[0].file->label, "B.TXT") == 0);
@@ -413,16 +415,18 @@ test_live_listing(void)
     assert(strcmp(data->listing.ents[0].label, "A.TXT") == 0);
     folder_state_release(b);
     assert(data->refs == 1 && data->in_use);
-    write_fixture(root, "C.TXT");
+    memset(long_name, 'C', sizeof(long_name) - 1);
+    long_name[sizeof(long_name) - 1] = '\0';
+    write_fixture(root, long_name);
     assert(folder_state_reload(a) == 0 && a->n == 3);
     assert(a->sort_dir == 1 && a->view == 1 && a->primary == -1
            && a->anchor == -1 && folder_state_sel_count(a) == 0);
-    assert(strcmp(a->ents[0].file->label, "C.TXT") == 0
+    assert(strcmp(a->ents[0].file->label, long_name) == 0
            && strcmp(data->listing.ents[0].label, "A.TXT") == 0);
-    assert(a->capacity == 3);
+    assert(a->capacity == 3 && a->longest_label == (int)strlen(long_name));
     fail_item_bytes = 3ul * sizeof(FolderItem);
     assert(folder_state_reload(a) == ENOMEM);
-    assert(a->n == 0 && a->ents == NULL && a->capacity == 0
+    assert(a->n == 0 && a->ents == NULL && a->capacity == 0 && a->longest_label == 0
            && data->listing.n == 3);
     fail_item_bytes = 0;
     assert(folder_state_reload(a) == 0 && a->n == 3 && a->capacity == 3);
@@ -430,16 +434,19 @@ test_live_listing(void)
     b = folder_state_acquire("C:/");
     assert(b != NULL && b->n == 3 && b->view == 0 && b->sort_dir == 0);
     folder_state_release(b);
+    snprintf(host, sizeof(host), "%s/C/%s", root, long_name);
+    assert(unlink(host) == 0);
+    assert(folder_state_reload(a) == 0 && a->n == 2 && a->longest_label == 5);
     folder_state_release(a);
     assert(data->refs == 0 && !data->in_use);
     a = folder_state_acquire("C:/MISSING");
-    assert(a != NULL && a->n == 0 && a->data->load_err != 0);
+    assert(a != NULL && a->n == 0 && a->longest_label == 0
+           && a->data->load_err != 0);
     folder_state_release(a);
     folder_state_release(NULL);
     assert(folder_state_reload(NULL) == -1);
     snprintf(host, sizeof(host), "%s/C/A.TXT", root); assert(unlink(host) == 0);
     snprintf(host, sizeof(host), "%s/C/B.TXT", root); assert(unlink(host) == 0);
-    snprintf(host, sizeof(host), "%s/C/C.TXT", root); assert(unlink(host) == 0);
     snprintf(host, sizeof(host), "%s/C", root); assert(rmdir(host) == 0);
     snprintf(host, sizeof(host), "%s/C.VOL", root); assert(unlink(host) == 0);
     assert(rmdir(root) == 0);

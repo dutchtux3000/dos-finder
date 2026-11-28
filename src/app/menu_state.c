@@ -19,6 +19,12 @@ app_set_view(int view, int sort)
         plat_beep();
         return;
     }
+    if (m->view != view) {
+        UiState *ui;
+
+        ui = ui_get();
+        ui->windows[ui->active_win].scroll_x = 0;
+    }
     if (view == 0) {
         m->view = 0;
     } else {

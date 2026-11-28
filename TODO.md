@@ -1548,7 +1548,10 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Icon labels (`ui_draw_label`) keep two lines of 15
       characters inside the icon cell. A longer name ellipsizes
       on the second line. Do not grow the icon grid. List view
-      clips the name to the name column.
+      clips the name to the name column. The horizontal scrollbar
+      reveals the rest of a clipped name while holding the icons
+      and other columns in place. All names scroll together, and
+      shorter names can scroll out of view.
 
       Completed follow-ups: preserve full archive components and folder
       selection names; copy Duplicate directly to its numbered destination;

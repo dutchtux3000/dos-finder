@@ -31,6 +31,11 @@ choosing the active sort again reverses it. Clicking a list column header
 also sorts by that column. Folders stay above files. Each folder keeps its
 own selection, layout, and sort choices.
 
+If a name is cut off, use the bottom scrollbar to see the rest of it.
+All names scroll together, so shorter names can move out of view. The icons
+and other columns stay in place. Scroll back to the left to see the start
+of each name again.
+
 Choose **View > Refresh** or press **F5** when another program has changed
 the directory and the listing needs to be read again.
 

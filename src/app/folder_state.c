@@ -12,9 +12,10 @@ static int
 bind_items(FolderView *v)
 {
     FolderItem *items;
-    int i, n;
+    int i, n, len, longest;
 
     n = v->data->listing.n;
+    longest = 0;
     items = NULL;
     if (n > 0) {
         items = (FolderItem *)plat_block_alloc((unsigned long)n * sizeof(*items));
@@ -25,11 +26,18 @@ bind_items(FolderView *v)
         memset(items, 0, (size_t)n * sizeof(*items));
         for (i = 0; i < n; i++) {
             items[i].file = &v->data->listing.ents[i];
+            if (items[i].file->label != NULL) {
+                len = (int)strlen(items[i].file->label);
+                if (len > longest) {
+                    longest = len;
+                }
+            }
         }
     }
     plat_block_free(v->ents);
     v->ents = items;
     v->n = v->capacity = n;
+    v->longest_label = longest;
     v->primary = v->anchor = -1;
     return 0;
 }
@@ -50,6 +58,7 @@ folder_state_clear(FolderView *v)
     plat_block_free(v->ents);
     v->ents = NULL;
     v->n = v->capacity = 0;
+    v->longest_label = 0;
     v->primary = v->anchor = -1;
 }
 

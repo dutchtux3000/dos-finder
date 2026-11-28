@@ -16,6 +16,9 @@
 #include "platform/plat.h"
 #include "cd/cdplay.h"
 
+#define LIST_NAME_TEXT_X (2 + UI_LIST_ICON + 4)
+
+static void clamp_scroll(UiWindow *w, int cw, int ch);
 static void clamp_folder_scroll(UiWindow *w, FolderView *m);
 static int folder_wheel(UiWindow *w, int mx, int my, int dx, int dy);
 
@@ -193,18 +196,40 @@ ent_icon(const FolderItem *e)
     return icon_for_name(e->file->attr & FS_ATTR_DIR, e->file->label);
 }
 
+static int
+list_name_column_width(int cw)
+{
+    int width;
+
+    width = cw - UI_LIST_COL_DATE - UI_LIST_COL_KIND - UI_LIST_COL_SIZE;
+    return width < 80 ? 80 : width;
+}
+
 static void
 list_columns(int cx, int cw, int *sx, int *kx, int *dx)
 {
-    int s;
-
-    s = cx + cw - UI_LIST_COL_DATE - UI_LIST_COL_KIND - UI_LIST_COL_SIZE;
-    if (s < cx + 80) {
-        s = cx + 80;
-    }
-    *sx = s;
-    *kx = s + UI_LIST_COL_SIZE;
+    *sx = cx + list_name_column_width(cw);
+    *kx = *sx + UI_LIST_COL_SIZE;
     *dx = *kx + UI_LIST_COL_KIND;
+}
+
+static int
+list_name_overflow(int label_len, int text_w)
+{
+    int overflow;
+
+    overflow = label_len * GrFont_PC6x8.h.width - text_w;
+    return overflow > 0 ? overflow : 0;
+}
+
+static void
+list_content_size(UiWindow *w, const FolderView *m, int cw)
+{
+    int text_w;
+
+    text_w = list_name_column_width(cw) - LIST_NAME_TEXT_X;
+    w->content_w = cw + list_name_overflow(m->longest_label, text_w);
+    w->content_h = UI_LIST_HEADER_H + m->n * UI_LIST_ROW_H + 8;
 }
 
 /* Header stays fixed. Rows are clipped to the area under it. */
@@ -236,12 +261,13 @@ static void
 draw_list_rows(UiWindow *w, FolderView *m, int cx, int cy, int cw, int ch,
                int sx, int kx, int dx)
 {
-    int i, yy, invert, row_top, row_bot;
+    int i, yy, invert, row_top, row_bot, name_x;
     int clip_x1, clip_y1, clip_x2, clip_y2;
     char buf[32], kind[20], date[16];
     const FolderItem *e;
     GrColor fg, bg;
 
+    name_x = cx + LIST_NAME_TEXT_X;
     row_top = cy + UI_LIST_HEADER_H;
     row_bot = cy + ch - 1;
     if (row_bot < row_top) {
@@ -274,8 +300,9 @@ draw_list_rows(UiWindow *w, FolderView *m, int cx, int cy, int cw, int ch,
                 ui_draw_icon_lock_badge(cx + 2, yy, UI_LIST_ICON, invert);
             }
         }
-        ui_clip_push(cx + 22, yy, sx - 1, yy + UI_LIST_ROW_H - 1);
-        ui_text_font(&GrFont_PC6x8, cx + 22, yy + 4, e->file->label, fg, bg);
+        ui_clip_push(name_x, yy, sx - 1, yy + UI_LIST_ROW_H - 1);
+        ui_text_font(&GrFont_PC6x8, name_x - w->scroll_x, yy + 4,
+                     e->file->label, fg, bg);
         ui_clip_pop();
         fmt_size(e, buf, (int)sizeof(buf));
         ui_text_font(&GrFont_PC6x8, sx + 4, yy + 4, buf, fg, bg);
@@ -334,8 +361,8 @@ draw_folder(UiWindow *w)
     }
     /* list view: titles last, so a scrolled row cannot cover them */
     list_columns(cx, cw, &sx, &kx, &dx);
-    w->content_w = cw;
-    w->content_h = UI_LIST_HEADER_H + m->n * UI_LIST_ROW_H + 8;
+    list_content_size(w, m, cw);
+    clamp_scroll(w, cw, ch);
     draw_list_rows(w, m, cx, cy, cw, ch, sx, kx, dx);
     draw_list_header(cx, cy, cw, sx, kx, dx, m->sort);
 }
@@ -439,8 +466,7 @@ app_list_reveal(void)
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     (void)cx;
     (void)cy;
-    w->content_w = cw;
-    w->content_h = UI_LIST_HEADER_H + m->n * UI_LIST_ROW_H + 8;
+    list_content_size(w, m, cw);
     /* Body under the fixed header. scroll_y is the first row's offset. */
     vis = ch - UI_LIST_HEADER_H;
     if (vis < 1) {
@@ -498,8 +524,7 @@ app_list_scroll_rows(int delta)
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     (void)cx;
     (void)cy;
-    w->content_w = cw;
-    w->content_h = UI_LIST_HEADER_H + m->n * UI_LIST_ROW_H + 8;
+    list_content_size(w, m, cw);
     w->scroll_y += delta * UI_LIST_ROW_H;
     clamp_scroll(w, cw, ch);
 }
@@ -1325,8 +1350,7 @@ clamp_folder_scroll(UiWindow *w, FolderView *m)
         w->content_w = 16 + UI_ICON_GRID_W * cols;
         w->content_h = 16 + ((m->n + cols - 1) / cols) * UI_ICON_GRID_H + 16;
     } else {
-        w->content_w = cw;
-        w->content_h = UI_LIST_HEADER_H + m->n * UI_LIST_ROW_H + 8;
+        list_content_size(w, m, cw);
     }
     clamp_scroll(w, cw, ch);
 }
