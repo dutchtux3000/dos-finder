@@ -35,6 +35,8 @@ When the file ends, Sound plays the audio still queued on the device
 before returning to the beginning.
 
 A tracker module plays once and then stops. There is no loop button.
+Opening another sound or closing the window releases the previous
+tracker module's sample buffers.
 WAV, MP3, and tracker modules use the PCM level. MIDI uses the MIDI
 level.
 

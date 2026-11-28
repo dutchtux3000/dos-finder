@@ -1,8 +1,10 @@
-/* Exercise IRQ-paced playback on DOSBox-X's emulated SB16. */
+/* Exercise DOSBox-X's emulated SB16 and native tracker memory release. */
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 #include "platform/plat.h"
+#include "platform/plat_memory.h"
+#include "sound/moddec.h"
 
 static FILE *out;
 static int failures;
@@ -119,6 +121,46 @@ test_short_sound(void)
     plat_audio_close();
 }
 
+static void
+test_tracker_release(void)
+{
+    static const unsigned char empty_kib[1024];
+    unsigned char header[1084];
+    unsigned long long before, loaded;
+    ModFile *old, *next;
+    FILE *fp;
+    int i;
+
+    fp = tmpfile();
+    expect(fp != NULL, "create a tracker fixture");
+    if (fp == NULL) return;
+    memset(header, 0, sizeof(header));
+    header[42] = 0x60; /* First sample: 0x6000 words (48 KiB). */
+    header[950] = 1; /* One pattern in the order list. */
+    memcpy(header + 1080, "M.K.", 4);
+    expect(fwrite(header, 1, sizeof(header), fp) == sizeof(header),
+           "write MOD header");
+    for (i = 0; i < 49; i++) { /* One empty pattern and 48 KiB of samples. */
+        expect(fwrite(empty_kib, 1, sizeof(empty_kib), fp) == sizeof(empty_kib),
+               "write MOD pattern and samples");
+    }
+    before = plat_block_direct_bytes();
+    expect(mod_open(fp, &old) == 0, "open a large tracker module");
+    loaded = plat_block_direct_bytes() - before;
+    expect(loaded >= 96ul * 1024 && loaded < 144ul * 1024,
+           "decoded samples use DPMI and the source buffer is already freed");
+    expect(mod_open(fp, &next) == 0, "open a replacement tracker module");
+    expect(plat_block_direct_bytes() == before + 2 * loaded,
+           "both modules own their samples until the replacement is ready");
+    mod_close(old);
+    expect(plat_block_direct_bytes() == before + loaded,
+           "replacing the module returns the old sample pages to DPMI");
+    mod_close(next);
+    expect(plat_block_direct_bytes() == before,
+           "closing the replacement returns the remaining sample pages to DPMI");
+    fclose(fp);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -134,6 +176,7 @@ main(int argc, char **argv)
     test_refills();
     test_queue_growth();
     test_short_sound();
+    test_tracker_release();
     plat_log_close();
     log = fopen("SB16.LOG", "r");
     summaries = 0;

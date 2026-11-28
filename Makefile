@@ -463,6 +463,7 @@ GM_DOS_OBJ := $(ROOT)/build/dos/sound/gm_bank.o
 NUKED_OBJ := $(ROOT)/build/linux/sound/nuked_opl3.o
 IBXM_LINUX_OBJ := $(ROOT)/build/linux/sound/ibxm.o
 IBXM_DOS_OBJ := $(ROOT)/build/dos/sound/ibxm.o
+IBXM_ALLOC_H := $(ROOT)/src/sound/ibxm_alloc.h
 
 # dosroot/C is gitignored. This tracked file is copied next to the
 # program and onto the desktop when the application is built.
@@ -682,14 +683,14 @@ $(ROOT)/build/dos/sound/moddec.o: src/sound/moddec.c \
 	$(DJGPP_CC) $(MOD_FLAGS) -MMD -MP -c $< -o $@
 
 $(IBXM_LINUX_OBJ): $(ROOT)/third_party/micromod/ibxm.c \
-		$(ROOT)/third_party/micromod/ibxm.h
+		$(ROOT)/third_party/micromod/ibxm.h $(IBXM_ALLOC_H)
 	mkdir -p $(dir $@)
-	$(CC) $(MOD_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+	$(CC) $(MOD_FLAGS) -D__XWIN__ -include $(IBXM_ALLOC_H) -MMD -MP -c $< -o $@
 
 $(IBXM_DOS_OBJ): $(ROOT)/third_party/micromod/ibxm.c \
-		$(ROOT)/third_party/micromod/ibxm.h
+		$(ROOT)/third_party/micromod/ibxm.h $(IBXM_ALLOC_H)
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(MOD_FLAGS) -MMD -MP -c $< -o $@
+	$(DJGPP_CC) $(MOD_FLAGS) -include $(IBXM_ALLOC_H) -MMD -MP -c $< -o $@
 
 $(ROOT)/build/linux/sound/opl3.o: src/sound/opl3.c $(ROOT)/src/sound/oplwrap.h \
 		$(ROOT)/third_party/nuked-opl3/opl3.h
@@ -1002,7 +1003,7 @@ test-kbd: $(KBDHOOK_H) bin
 		$(ROOT)/tests/kbd_dos.c $(ROOT)/src/platform/kbd_dos.c
 	$(ROOT)/scripts/run-kbd-test.sh
 
-test-audio: bin
+test-audio: bin $(IBXM_LINUX_OBJ)
 	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
 		-Wstrict-prototypes -Werror=implicit-function-declaration \
 		-fno-common -O2 -I$(ROOT)/src -I$(ROOT)/third_party/minimp3 \
@@ -1018,15 +1019,16 @@ test-audio: bin
 		$(ROOT)/src/sound/wav.c \
 		$(ROOT)/src/sound/midi.c $(ROOT)/src/sound/mp3dec.c \
 		$(ROOT)/src/sound/moddec.c \
-		$(ROOT)/third_party/micromod/ibxm.c \
+		$(ROOT)/src/platform/plat_memory.c $(IBXM_LINUX_OBJ) \
 		$(ROOT)/third_party/gm/gm_bank.c -lm
 	$(ROOT)/bin/audio_test
 
-test-audio-dos: $(CWSDPMI) bin
+test-audio-dos: $(CWSDPMI) bin $(IBXM_DOS_OBJ) $(ROOT)/build/dos/sound/moddec.o
 	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections \
 		-o $(ROOT)/bin/AUDTEST.EXE $(ROOT)/tests/audio_dos_test.c \
 		$(ROOT)/src/platform/plat_audio_dos.c \
-		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
+		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c \
+		$(ROOT)/src/platform/plat_memory.c $(IBXM_DOS_OBJ) $(ROOT)/build/dos/sound/moddec.o
 	$(ROOT)/scripts/run-platform-test.sh AUDTEST.EXE AUDIO.OUT
 
 test-picture: bin $(TIFF_LINUX_A)

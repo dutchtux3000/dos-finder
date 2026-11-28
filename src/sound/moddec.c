@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "platform/plat_memory.h"
 #include "sound/moddec.h"
 
 #define MOD_RATE 22050
@@ -94,7 +95,7 @@ mod_close(ModFile *m)
     if (m->module != NULL) {
         dispose_module(m->module);
     }
-    free(m->mix);
+    plat_block_free(m->mix);
     free(m);
 }
 
@@ -122,13 +123,13 @@ read_all(FILE *fp, char **out, int *out_len)
     if (len == 0) {
         return 0;
     }
-    buf = (char *)malloc((size_t)len);
+    buf = (char *)plat_block_alloc((unsigned long)len);
     if (buf == NULL) {
         return 2;
     }
     nread = (long)fread(buf, 1, (size_t)len, fp);
     if (nread != len) {
-        free(buf);
+        plat_block_free(buf);
         return 1;
     }
     *out = buf;
@@ -167,7 +168,7 @@ mod_open(FILE *fp, ModFile **out)
     data.buffer = buf;
     data.length = len;
     module = module_load(&data, g_msg);
-    free(buf);
+    plat_block_free(buf);
     if (module == NULL) {
         if (g_msg[0] == '\0') {
             return 2;
@@ -187,7 +188,7 @@ mod_open(FILE *fp, ModFile **out)
         dispose_module(module);
         return 2;
     }
-    m->mix = (int *)calloc((size_t)cap, sizeof(int));
+    m->mix = (int *)plat_block_alloc((unsigned long)cap * sizeof(int));
     if (m->mix == NULL) {
         free(m);
         dispose_replay(replay);

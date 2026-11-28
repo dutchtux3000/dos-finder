@@ -3353,6 +3353,12 @@ Open items are listed first. Done items are under the Done heading, in the same 
       help lines that list WAV, MP3, and MIDI. Run
       `make test-help`.
 
+      Completed follow-up: use releasable platform blocks for tracker
+      input and decoder buffers so large allocations return to DOS
+      when another sound replaces the module or the window closes.
+      `make test-audio-dos` checks that loading frees the input block
+      and replacing or closing a module returns its sample pages.
+
 ## Build
 
 - [x] **Compile the application as gnu11.** The switch is
