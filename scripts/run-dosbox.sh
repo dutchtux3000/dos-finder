@@ -154,7 +154,7 @@ ems=true
 umb=true
 [dosbox]
 machine=svga_s3
-memsize=32
+memsize=64
 [mouse]
 # DOSBox Staging built-in driver. wheel reports CuteMouse WheelAPI
 # notches. Other engines ignore this key.

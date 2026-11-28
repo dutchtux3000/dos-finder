@@ -17,6 +17,7 @@
 #include "app/window.h"
 #include "editor/editor.h"
 #include "fileui/fileui.h"
+#include "picture/picture.h"
 #include "platform/plat.h"
 
 #ifndef O_BINARY
@@ -25,9 +26,11 @@
 
 typedef struct {
     char path[FS_PATH_N];
-    char title[UI_TITLE_N];
+    char folder[FS_PATH_N];
+    char name[FS_NAME_N];
     int archive;
     int window;
+    int replacing;
 } OpenCopy;
 
 static OpenCopy *g_copies[UI_MAX_WINDOWS + 1];
@@ -92,7 +95,7 @@ app_connection_files_update(void)
     ui = ui_get();
     for (i = 0; i < UI_MAX_WINDOWS + 1; i++) {
         copy = g_copies[i];
-        if (!copy) continue;
+        if (!copy || copy->replacing) continue;
         used = 0;
         for (j = 0; j < UI_MAX_WINDOWS; j++) {
             w = &ui->windows[j];
@@ -101,8 +104,8 @@ app_connection_files_update(void)
             if (!copy_contains(copy, path)) continue;
             used = 1;
             if (j == copy->window && plat_pathcasecmp(copy->path, path) == 0
-                && strcmp(w->title, copy->title) != 0) {
-                strcpy(w->title, copy->title);
+                && strcmp(w->title, copy->name) != 0) {
+                strcpy(w->title, copy->name);
                 ui_invalidate_window(w);
             }
         }
@@ -142,7 +145,8 @@ report(int err)
         ui_error(ftp_error(err));
 }
 
-static int open_copy(FtpSession *session, const char *remote, const FolderRecord *record);
+static int open_copy(const char *folder, const char *remote,
+                     const FolderRecord *record, UiWindow *replace);
 
 void
 app_connection_open_entry(FolderView *m, int idx)
@@ -150,7 +154,6 @@ app_connection_open_entry(FolderView *m, int idx)
     const FolderRecord *record;
     const char *dir;
     char path[FS_PATH_N], remote[FTP_FILE_PATH_N];
-    FtpSession *session;
     unsigned long id;
     int err;
 
@@ -162,8 +165,7 @@ app_connection_open_entry(FolderView *m, int idx)
         err = connection_path_make(path, sizeof(path), id, remote);
         if (!err) app_open_folder(path, -1, -1);
     } else if (!err) {
-        session = app_connection_session(id);
-        err = session ? open_copy(session, remote, record) : FTP_ERR_CLOSED;
+        err = open_copy(m->path, remote, record, NULL);
     }
     if (err) {
         ui_zoom_cancel();
@@ -213,14 +215,18 @@ receive_file(FtpSession *session, const char *remote, int fd,
 }
 
 static int
-open_copy(FtpSession *session, const char *remote, const FolderRecord *record)
+open_copy(const char *folder, const char *remote, const FolderRecord *record,
+          UiWindow *replace)
 {
     char dir[FS_PATH_N], path[FS_PATH_N], host[PLAT_PATH_N], ext[5];
     unsigned long started;
+    FtpSession *session;
     FsHooks hooks;
     OpenCopy *copy;
-    int archive, viewer, slot, fd, err, idx;
+    int archive, image, viewer, slot, fd, err, idx;
 
+    session = app_connection_session(connection_path_id(folder));
+    if (!session) return FTP_ERR_CLOSED;
     if (fs_is_app_name(record->label)
         && plat_pathcasecmp(strrchr(record->label, '.'), ".BAT") != 0) {
         ui_zoom_cancel();
@@ -228,7 +234,8 @@ open_copy(FtpSession *session, const char *remote, const FolderRecord *record)
         return 0;
     }
     archive = fs_is_zip_name(record->label);
-    viewer = archive || fs_is_image_name(record->label) || fs_is_sound_name(record->label);
+    image = fs_is_image_name(record->label);
+    viewer = archive || image || fs_is_sound_name(record->label);
     copy = NULL;
     slot = 0;
     if (viewer) {
@@ -260,14 +267,20 @@ open_copy(FtpSession *session, const char *remote, const FolderRecord *record)
     plat_log_step(started, "ftp open download %s to %s: %d (%s)", remote, path,
                   err, err ? ftp_error(err) : "ok");
     if (!err) {
-        if (archive) idx = app_open_folder(path, -1, -1);
+        if (replace) {
+            idx = -1;
+            if (picture_replace_path(replace, path))
+                idx = (int)(replace - ui_get()->windows);
+        } else if (archive) idx = app_open_folder(path, -1, -1);
         else if (viewer) idx = editor_open_path(path);
         else idx = editor_open_copy(path, record->label);
         if (idx >= 0 && copy) {
             strcpy(copy->path, path);
-            snprintf(copy->title, sizeof(copy->title), "%s", record->label);
+            strcpy(copy->folder, image ? folder : "");
+            strcpy(copy->name, record->label);
             copy->archive = archive;
             copy->window = idx;
+            copy->replacing = 0;
             g_copies[slot] = copy;
             app_connection_files_update();
             return 0;
@@ -277,6 +290,75 @@ open_copy(FtpSession *session, const char *remote, const FolderRecord *record)
     remove_open_copy(path, host, archive);
     free(copy);
     return err;
+}
+
+/* Select by name so changes in the server's listing order do not change
+ * the direction of a step. FTP filenames can differ only by case. */
+static int
+picture_name_order(const char *a, const char *b, int dir)
+{
+    int order;
+
+    order = dir < 0 ? plat_pathcasecmp(b, a) : plat_pathcasecmp(a, b);
+    if (order != 0) return order;
+    return dir < 0 ? strcmp(b, a) : strcmp(a, b);
+}
+
+static const FolderRecord *
+picture_neighbor(const FolderListing *listing, const char *name, int dir)
+{
+    const FolderRecord *edge, *near, *entry;
+    int i, order;
+
+    edge = near = NULL;
+    for (i = 0; i < listing->n; i++) {
+        entry = &listing->ents[i];
+        if ((entry->attr & FS_ATTR_DIR) || !fs_is_image_name(entry->label)) continue;
+        order = picture_name_order(entry->label, name, dir);
+        if (order == 0) continue;
+        if (!edge || picture_name_order(entry->label, edge->label, dir) < 0) edge = entry;
+        if (order > 0 && (!near || picture_name_order(entry->label, near->label, dir) < 0))
+            near = entry;
+    }
+    return near ? near : edge;
+}
+
+int
+app_connection_picture_step(UiWindow *window, const char *path, int dir)
+{
+    OpenCopy *copy;
+    FolderListing listing;
+    const FolderRecord *neighbor;
+    char remote[FTP_FILE_PATH_N];
+    int i, err;
+
+    for (i = 0; i < UI_MAX_WINDOWS + 1; i++) {
+        copy = g_copies[i];
+        if (copy && copy->folder[0] && copy_contains(copy, path)) break;
+    }
+    if (i == UI_MAX_WINDOWS + 1) return 0;
+    if (copy->replacing) return 1;
+
+    /* The decoder may temporarily clear the old model while retrying
+     * under memory pressure. Keep its download available for recovery. */
+    copy->replacing = 1;
+    memset(&listing, 0, sizeof(listing));
+    err = app_connection_list(copy->folder, &listing);
+    if (!err) {
+        neighbor = picture_neighbor(&listing, copy->name, dir);
+        if (!neighbor) {
+            plat_beep();
+        } else {
+            err = ftp_child_path(remote, sizeof(remote), connection_path_remote(copy->folder),
+                                 neighbor->label);
+            if (!err) err = open_copy(copy->folder, remote, neighbor, window);
+        }
+    }
+    fs_listing_clear(&listing);
+    copy->replacing = 0;
+    app_connection_files_update();
+    report(err);
+    return 1;
 }
 
 static int

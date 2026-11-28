@@ -1315,6 +1315,13 @@ Generated DOS extraction paths use at most 252 characters, leaving room for DJGP
 | Sound inside a zip | Sound window. The entry is copied to a temp the same way as a picture. `.WAV`, `.MP3`, `.MOD`, `.S3M`, `.XM`, and `.MID` keep their extension. `.MIDI` is written as `.MID`. Close deletes the temp and does not write the entry back. |
 | `.ZIP` stored inside another archive | File. It is not opened as a folder. |
 
+**Pictures opened directly from FTP or FTPS.** Previous image (Ctrl+Left)
+and Next image (Ctrl+Right) read the source folder on the active connection
+and download the adjacent picture by name. Navigation wraps and replaces
+the image in the same window at the current zoom. The source folder window
+may be closed. Finder removes the temporary downloads when their last
+window stops using them.
+
 **Running DOS programs.** `src/app/run.c` handles executable Open from
 folders, the desktop, search, the picker, and startup paths. Confirm offers
 Cancel / Run, with Edit / Cancel / Run for BAT (the existing three-button

@@ -12,6 +12,8 @@ void picture_get_info(const char *logical, PicInfo *info);
 /* Open a picture in its own window. Not a text document.
  * Returns the window index, or -1 after an alert. */
 int  picture_open_path(const char *logical);
+/* Replace the image in this window, keeping its zoom. Returns 1 on success. */
+int picture_replace_path(struct UiWindow *w, const char *logical);
 /* Release archive spills before unloading the UI for a program launch. */
 void picture_shutdown(void);
 

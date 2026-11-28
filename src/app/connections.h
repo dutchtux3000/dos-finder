@@ -4,6 +4,8 @@
 #include "app/folder_state.h"
 #include "net/ftp.h"
 
+struct UiWindow;
+
 void app_connections_init(void);
 void app_connections_close(void);
 void app_connections_show(void);
@@ -15,6 +17,8 @@ int app_connection_open(unsigned long id, int raise_existing);
 unsigned long app_connection_eject_target(void);
 void app_connection_eject(unsigned long id);
 void app_connection_open_entry(FolderView *view, int index);
+/* Returns 1 if this is a direct FTP picture and the step was handled. */
+int app_connection_picture_step(struct UiWindow *window, const char *path, int dir);
 int app_connection_copy_path(const char *path);
 void app_connection_files_update(void);
 void app_connection_files_close(void);

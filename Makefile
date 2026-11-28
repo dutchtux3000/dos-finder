@@ -1067,7 +1067,7 @@ test-zip-lfn: bin $(ZIP_LFN_DOS_OBJS)
 test-picture-info: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/picture_info_test \
-		$(ROOT)/tests/picture_info_test.c $(ROOT)/src/picture/picmeta.c
+		$(ROOT)/tests/picture_info_test.c $(ROOT)/src/picture/picmeta.c $(ROOT)/src/platform/perf.c
 	$(ROOT)/bin/picture_info_test
 
 test-sound-info: bin

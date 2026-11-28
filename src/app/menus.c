@@ -398,38 +398,6 @@ menus_build_editor(void)
     add_help_menu();
 }
 
-static int
-picture_navigation_disabled(void)
-{
-    UiState *ui;
-    UiWindow *w;
-    const char *path;
-
-    ui = ui_get();
-    if (ui->active_win < 0) return 0;
-    w = &ui->windows[ui->active_win];
-    path = w->location ? w->location(w) : NULL;
-    /* The temporary folder is unrelated to the FTP picture's source folder. */
-    return app_connection_copy_path(path) && !fs_zip_is_inside(path);
-}
-
-static void
-sync_picture_navigation(void)
-{
-    UiState *ui;
-    int i, j, disabled;
-
-    ui = ui_get();
-    disabled = picture_navigation_disabled();
-    for (i = 0; i < ui->nmenus; i++) {
-        for (j = 0; j < ui->menus[i].nitems; j++) {
-            if (ui->menus[i].items[j].command == CMD_PIC_PREV
-                || ui->menus[i].items[j].command == CMD_PIC_NEXT)
-                ui->menus[i].items[j].disabled = disabled;
-        }
-    }
-}
-
 static void
 menus_build_picture(void)
 {
@@ -1036,8 +1004,6 @@ menus_apply_front(void)
             sync_connection_commands();
         } else if (want == 1) {
             sync_editor_undo();
-        } else if (want == 2) {
-            sync_picture_navigation();
         } else if (want == 4) {
             sync_sound_controls();
         } else if (want == 5) {
@@ -1066,7 +1032,6 @@ menus_apply_front(void)
         sync_editor_undo();
     } else if (want == 2) {
         menus_build_picture();
-        sync_picture_navigation();
     } else if (want == 4) {
         menus_build_sound();
     } else if (want == 5) {
@@ -1432,10 +1397,10 @@ menus_handle_command(int cmd)
         picture_set_zoom(PIC_ZOOM_FIT);
         break;
     case CMD_PIC_PREV:
-        if (!picture_navigation_disabled()) picture_step(-1);
+        picture_step(-1);
         break;
     case CMD_PIC_NEXT:
-        if (!picture_navigation_disabled()) picture_step(1);
+        picture_step(1);
         break;
     case CMD_PIC_ROT_CCW:
         picture_rotate(0);

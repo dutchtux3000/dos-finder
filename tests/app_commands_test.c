@@ -43,8 +43,10 @@ static char pick_pass[16];
 static int ftp_copies, short_dest, name_confirmations, subfolder_confirmations;
 static int ftp_lists, ftp_cancel_at;
 static int ftp_open_error, viewer_calls, viewer_fail, text_calls;
+static int picture_list_error, picture_list_single;
 static const FolderRecord *ftp_info_record;
 static char transfer_path[FS_PATH_N], archive_child[FS_PATH_N];
+static char viewer_path[FS_PATH_N], transfer_remote[FTP_FILE_PATH_N];
 static unsigned long eject_connection, ejected_connection;
 
 unsigned long
@@ -127,6 +129,28 @@ ftp_list(FtpSession *session, const char *path, FolderListing *listing,
 }
 
 int
+app_connection_list(const char *logical, FolderListing *listing)
+{
+    static const char *const names[] = {
+        "b.jpg", "C.jpg", "ab.jpg", "B.jpg", "A long image name.jpeg", "aa.txt"
+    };
+    FolderEntry entry;
+    int i;
+
+    assert(strcmp(logical, "@1:/ftp-test") == 0);
+    if (picture_list_error) return picture_list_error;
+    for (i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++) {
+        if (picture_list_single && i != 4) continue;
+        memset(&entry, 0, sizeof(entry));
+        strcpy(entry.label, names[i]);
+        entry.size = 5;
+        if (i == 2) entry.attr = FS_ATTR_DIR;
+        assert(fs_listing_append(listing, &entry) == 0);
+    }
+    return 0;
+}
+
+int
 ftp_transfer(FtpSession *session, const char *path, FILE *file,
              int upload, unsigned long size, const char *local, FsHooks *hooks)
 {
@@ -134,6 +158,7 @@ ftp_transfer(FtpSession *session, const char *path, FILE *file,
     assert(strncmp(path, "/ftp-test/", 10) == 0);
     assert(strncmp(local, "C:/DEST/", 8) == 0 || strncmp(local, "C:/TEMP/", 8) == 0);
     strcpy(transfer_path, local);
+    strcpy(transfer_remote, path);
     hooks->update(hooks->ctx, path, local, 2, size, 0, 1);
     assert(fwrite("FTP\0\032", 1, 5, file) == 5);
     ftp_copies++;
@@ -773,8 +798,23 @@ editor_open_path(const char *path)
     state.windows[3].in_use = 1;
     state.windows[3].kind = UI_WK_PICTURE;
     state.windows[3].location = copy_location;
-    state.windows[3].model = transfer_path;
+    strcpy(viewer_path, path);
+    state.windows[3].model = viewer_path;
     return 3;
+}
+
+int
+picture_replace_path(UiWindow *w, const char *path)
+{
+    assert(w == &state.windows[3] && w->model == viewer_path);
+    check_download(path);
+    w->model = NULL;
+    app_connection_files_update();
+    assert(fs_exists(viewer_path) && app_connection_copy_path(viewer_path));
+    w->model = viewer_path;
+    if (viewer_fail) return 0;
+    strcpy(viewer_path, path);
+    return 1;
 }
 
 int
@@ -810,7 +850,9 @@ test_ftp_open(void)
     FolderView view;
     FolderItem entry;
     char host[PLAT_PATH_N];
-    int saved_errors;
+    char original[FS_PATH_N];
+    UiWindow *viewer;
+    int saved_errors, copies;
 
     memset(&file, 0, sizeof(file));
     memset(&view, 0, sizeof(view));
@@ -830,8 +872,51 @@ test_ftp_open(void)
     file.label = "A long image name.jpeg";
     app_connection_open_entry(&view, 0);
     assert(viewer_calls == 1 && fs_exists(transfer_path));
-    assert(strcmp(state.windows[3].title, file.label) == 0);
+    viewer = &state.windows[3];
+    assert(strcmp(viewer->title, file.label) == 0);
     assert(app_connection_copy_path(transfer_path));
+
+    strcpy(original, viewer_path);
+    copies = ftp_copies;
+    saved_errors = errors;
+    picture_list_single = 1;
+    assert(app_connection_picture_step(viewer, viewer_path, 1));
+    picture_list_single = 0;
+    picture_list_error = FS_ERR_CANCEL;
+    assert(app_connection_picture_step(viewer, viewer_path, 1));
+    picture_list_error = 0;
+    assert(ftp_copies == copies && errors == saved_errors);
+    assert(strcmp(viewer_path, original) == 0 && fs_exists(original));
+
+    ftp_open_error = FS_ERR_CANCEL;
+    assert(app_connection_picture_step(viewer, viewer_path, 1));
+    ftp_open_error = EIO;
+    assert(app_connection_picture_step(viewer, viewer_path, 1));
+    ftp_open_error = 0;
+    viewer_fail = 1;
+    assert(app_connection_picture_step(viewer, viewer_path, 1));
+    viewer_fail = 0;
+    assert(errors == saved_errors + 1);
+    errors = saved_errors;
+    assert(strcmp(viewer_path, original) == 0 && fs_exists(original));
+    assert(strcmp(viewer->title, file.label) == 0 && !fs_exists(transfer_path));
+
+    assert(app_connection_picture_step(viewer, viewer_path, 1));
+    assert(strcmp(transfer_remote, "/ftp-test/B.jpg") == 0);
+    assert(strcmp(viewer->title, "B.jpg") == 0);
+    assert(!fs_exists(original) && !app_connection_copy_path(original));
+    strcpy(original, viewer_path);
+    assert(app_connection_picture_step(viewer, viewer_path, 1));
+    assert(strcmp(viewer->title, "b.jpg") == 0 && !fs_exists(original));
+    assert(app_connection_picture_step(viewer, viewer_path, -1));
+    assert(strcmp(viewer->title, "B.jpg") == 0);
+    assert(app_connection_picture_step(viewer, viewer_path, -1));
+    assert(strcmp(viewer->title, file.label) == 0);
+    assert(app_connection_picture_step(viewer, viewer_path, -1));
+    assert(strcmp(viewer->title, "C.jpg") == 0);
+    assert(app_connection_picture_step(viewer, viewer_path, 1));
+    assert(strcmp(viewer->title, file.label) == 0);
+    assert(viewer_calls == 1 && app_connection_copy_path(viewer_path));
     memset(&state.windows[3], 0, sizeof(state.windows[3]));
     app_connection_files_update();
     assert(!app_connection_copy_path(transfer_path) && !fs_exists(transfer_path));
@@ -856,6 +941,7 @@ test_ftp_open(void)
     assert(fs_join(archive_child, sizeof(archive_child), transfer_path, "SUBDIR") == 0);
     state.windows[3].model = archive_child;
     assert(app_connection_copy_path(archive_child));
+    assert(!app_connection_picture_step(&state.windows[3], archive_child, 1));
     app_connection_files_update();
     assert(fs_exists(transfer_path));
     memset(&state.windows[3], 0, sizeof(state.windows[3]));

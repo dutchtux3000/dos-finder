@@ -16,6 +16,7 @@
 #include "ui/damage.h"
 #include "fs/fs.h"
 #include "app/app.h"
+#include "app/connections.h"
 #include "platform/plat.h"
 #include "platform/perf.h"
 
@@ -2408,6 +2409,27 @@ swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
     return 0;
 }
 
+int
+picture_replace_path(UiWindow *w, const char *logical)
+{
+    Picture *p;
+    char oldpath[UI_PATH_N];
+    int err;
+
+    p = w->model;
+    if (p == NULL) return 0;
+    strcpy(oldpath, p->path);
+    ui_cursor_begin_wait();
+    err = swap_picture(w, logical, p->zoom, oldpath);
+    ui_cursor_end_wait();
+    if (err < 0) {
+        ui_error(fs_err_text(-err));
+    } else if (err != 0) {
+        alert_err(err);
+    }
+    return err == 0;
+}
+
 void
 picture_step(int dir)
 {
@@ -2418,8 +2440,7 @@ picture_step(int dir)
     char base[UI_TITLE_N];
     char name[FS_NAME_N];
     char next[FS_PATH_N];
-    char oldpath[UI_PATH_N];
-    int i, seen, cur, count, dest, zoom, err;
+    int i, seen, cur, count, dest;
 
     if (dir < 0) {
         dir = -1;
@@ -2434,6 +2455,7 @@ picture_step(int dir)
         plat_beep();
         return;
     }
+    if (app_connection_picture_step(w, p->path, dir)) return;
     if (fs_parent(p->path, parent, (int)sizeof(parent)) != 0) {
         plat_beep();
         return;
@@ -2484,23 +2506,14 @@ picture_step(int dir)
         seen++;
     }
     fs_model_release(m);
+    ui_cursor_end_wait();
     if (name[0] == '\0'
         || fs_join(next, (int)sizeof(next), parent, name) != 0
         || plat_pathcasecmp(next, p->path) == 0) {
-        ui_cursor_end_wait();
         plat_beep();
         return;
     }
-    zoom = p->zoom;
-    memcpy(oldpath, p->path, sizeof(oldpath) - 1);
-    oldpath[sizeof(oldpath) - 1] = '\0';
-    err = swap_picture(w, next, zoom, oldpath);
-    ui_cursor_end_wait();
-    if (err < 0) {
-        ui_error(fs_err_text(-err));
-    } else if (err != 0) {
-        alert_err(err);
-    }
+    picture_replace_path(w, next);
 }
 
 void

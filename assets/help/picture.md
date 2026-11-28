@@ -1,9 +1,10 @@
 # Pictures
 
 The picture window displays an image without editing the source file.
-Open an image from a [folder](folder.md), the [Open picker](open.md), or a
-zip archive. The window zooms out from the icon, or from the pointer when
-the Open picker starts it, in 1/5 second. Closing it shrinks the same
+Open an image from a [folder](folder.md), the [Open picker](open.md), a
+zip archive, or an [FTP folder](connections.md). The window zooms out from
+the icon, or from the pointer when the Open picker starts it, in 1/5
+second. Closing it shrinks the same
 rectangles back to that icon, or to the pointer, in 1/5 second. When the
 folder that held the icon is closed, they shrink to the closest open
 folder window, or to the drive icon on the desktop. Pictures require a screen with at least 256 colors; change
@@ -22,8 +23,10 @@ The zoom box changes the window size; the Image commands change how the
 picture is displayed. **Ctrl+[** and **Ctrl+]** rotate counterclockwise
 and clockwise. These rotations do not save a modified image.
 
-**Ctrl+Left** and **Ctrl+Right** choose the previous or next image.
-They replace the image in this same window rather than opening another one.
+Choose **Image > Previous image** or **Next image**, or press
+**Ctrl+Left** or **Ctrl+Right**. The image changes in the same window.
+For an FTP picture, Finder downloads the previous or next image by name
+from the same server folder. The connection must remain open.
 **Ctrl+I** opens [image information](info.md), including available source
 size, dimensions, and format details.
 

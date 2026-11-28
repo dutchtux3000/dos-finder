@@ -45,6 +45,7 @@ static int beeps, raised, drawn_buttons, pressed_key, invalidations;
 static long test_now;
 static char clipboard[256];
 static int test_editor_front, test_picture_front;
+static int test_picture_direction;
 static int test_sound_front, test_sound_playing;
 static int test_cd_front, test_cd_playing;
 static int test_cd_can_play, test_cd_can_prev, test_cd_can_next;
@@ -121,7 +122,7 @@ void sound_press_play(void) { }
 void sound_press_stop(void) { }
 void picture_show_info(void) { }
 void picture_set_zoom(int mode) { (void)mode; }
-void picture_step(int dir) { (void)dir; }
+void picture_step(int dir) { test_picture_direction = dir; }
 void picture_rotate(int clockwise) { (void)clockwise; }
 int ui_close_window(int idx) { (void)idx; return 0; }
 void app_get_info(void) { }
@@ -163,8 +164,6 @@ void app_search_locate(void) { }
 void ui_menu_close(void) { test_ui.menu_open = -1; }
 void app_sync_menus(void) { }
 int app_connection_front(void) { return 0; }
-int app_connection_copy_path(const char *path) { (void)path; return 0; }
-int fs_zip_is_inside(const char *path) { (void)path; return 0; }
 int app_connection_command(int cmd) { (void)cmd; return 0; }
 int app_connection_menu_enabled(int cmd, int enabled) { (void)cmd; return enabled; }
 void ui_invalidate(int x, int y, int w, int h)
@@ -757,6 +756,21 @@ main(void)
     menu_field.sel_b = 1;
     menus_handle_command(CMD_CLEAR);
     assert(menu_field_key == GrKey_Delete);
+    w->kind = UI_WK_PICTURE;
+    w->draw_content = NULL;
+    w->edit_field = NULL;
+    w->capture_key = NULL;
+    test_picture_front = 1;
+    menus_apply_front();
+    assert(strcmp(test_ui.menus[2].title, "Image") == 0);
+    assert(!test_ui.menus[2].items[0].disabled && !test_ui.menus[2].items[1].disabled);
+    assert(menus_shortcut_command(GrKey_Control_Left) == CMD_PIC_PREV);
+    assert(menus_shortcut_command(GrKey_Control_Right) == CMD_PIC_NEXT);
+    menus_handle_command(CMD_PIC_PREV);
+    assert(test_picture_direction == -1);
+    menus_handle_command(CMD_PIC_NEXT);
+    assert(test_picture_direction == 1);
+    test_picture_front = 0;
     check_desktop_command();
     puts("Calculator and Finder menu tests passed");
     return 0;

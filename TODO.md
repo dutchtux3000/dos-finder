@@ -530,6 +530,12 @@ Open items are listed first. Done items are under the Done heading, in the same 
       skips them when saving the window session. The Connections Help
       topic documents this workflow. Verified with Linux and DOS builds,
       `make test-app`, `make test-session`, and the Help tests.
+      Previous image (Ctrl+Left) and Next image (Ctrl+Right) browse the
+      source FTP folder in name order, wrap at the ends, and download
+      each chosen image into the same viewer. The folder window can be
+      closed while the connection remains active. Verified menu routing,
+      cancellation, and temporary-file cleanup with `make test-calc`
+      and `make test-app`. Updated the Pictures and Connections Help.
       Connecting and reading FTP folders show indeterminate progress
       with the current step and the latest FTP command verb. Command
       arguments stay hidden, and Cancel stops the request. Verified

@@ -68,8 +68,10 @@ choose **File > Open** to download a temporary copy and open it. Pictures
 and sounds open in their viewers. ZIP files open as read-only folders.
 Text files, including batch files, open in the editor. Use **Save As**
 to keep your edits in a local file. Use **File > Copy To** before running
-a DOS program. To view a different picture from the server, open it
-from the FTP folder.
+a DOS program. In the [picture viewer](picture.md), use **Ctrl+Left**
+or **Ctrl+Right** to download and show the previous or next image from
+the same FTP folder. You can close the folder window and keep browsing
+pictures while the connection is open.
 
 Select a remote file or folder and choose **File > Get Info** or press
 **Ctrl+I**. [Info](info.md) uses details from the current folder listing
