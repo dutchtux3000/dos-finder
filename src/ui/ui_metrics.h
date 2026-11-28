@@ -82,9 +82,8 @@
 /* License text window. Lines wider than the content scroll sideways. */
 #define UI_LICENSE_W         560
 #define UI_LICENSE_H         320
-/* Icon, five field rows, then the File attributes group. */
+/* Info height follows the visible groups. */
 #define UI_INFO_W            400
-#define UI_INFO_H            276
 /* Screen, Mouse, Desktop, and Performance, then the button row. */
 #define UI_SETTINGS_W        448
 #define UI_SETTINGS_H        380

@@ -26,10 +26,10 @@
 #define INFO_ATTR_N  4
 /* Icon ends at 44. The PC8x8 group title hangs 4 px above the frame,
  * so y 60 leaves 12 px under the icon. Five 16 px rows start at +16
- * and finish at +88 inside a 100 px frame. Attributes stay at 176.
- * Image, Sound, or Track uses that slot when attributes are hidden.
- * Otherwise it sits one group plus the 16 px gap below them, and the
- * window grows. A file is only one of those. Sound is WAV, MP3, MIDI,
+ * and finish at +88 inside a 100 px frame.
+ * File attributes starts 16 px below General. Image, Sound, or Track
+ * follows File attributes or takes its place when hidden.
+ * A file is only one of those. Sound is WAV, MP3, MIDI,
  * MOD, S3M, or XM. Track is one audio CD track. */
 #define INFO_GEN_Y   60
 #define INFO_FIELD_Y 16
@@ -41,10 +41,11 @@
 #define INFO_GEN_H   INFO_FIELDS_HEIGHT(5)
 #define INFO_LABEL_X 14
 #define INFO_VALUE_GAP 8
-#define INFO_GROUP_Y 176
+#define INFO_GROUP_GAP 16
+#define INFO_GROUP_Y (INFO_GEN_Y + INFO_GEN_H + INFO_GROUP_GAP)
 #define INFO_GROUP_H 62
-#define INFO_IMAGE_GAP 16
-#define INFO_IMAGE_EXTRA (INFO_GROUP_H + INFO_IMAGE_GAP)
+/* Keep the established clearance between the last group and the frame. */
+#define INFO_BOTTOM_PAD 17
 #define INFO_SOUND_BASE_ROWS 2
 #define INFO_SOUND_MAX_ROWS 5
 
@@ -636,14 +637,14 @@ draw_fields(int gx, int gy, int gw, const char *const *labels,
 }
 
 static void
-group_rect(const UiWindow *w, int *x, int *y, int *gw, int *gh)
+group_rect(const UiWindow *w, int top, int *x, int *y, int *gw, int *gh)
 {
     int cx, cy, cw, ch;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     (void)ch;
     *x = cx + INFO_PAD;
-    *y = cy + INFO_GROUP_Y;
+    *y = cy + top;
     *gw = cw - INFO_PAD * 2;
     *gh = INFO_GROUP_H;
 }
@@ -653,7 +654,7 @@ attr_box_at(const UiWindow *w, int i, int *x, int *y)
 {
     int gx, gy, gw, gh;
 
-    group_rect(w, &gx, &gy, &gw, &gh);
+    group_rect(w, INFO_GROUP_Y, &gx, &gy, &gw, &gh);
     *x = gx + 14 + (i & 1) * (gw / 2);
     *y = gy + 16 + (i >> 1) * 24;
 }
@@ -684,15 +685,14 @@ draw_check(int x, int y, int on, int down)
     ui_draw_checkbox(x, y, INFO_BOX, on, down);
 }
 
-/* File attributes and Image or Sound share one slot. The extra group
- * drops below only when the attribute group is actually drawn. */
+/* Metadata starts in the first slot below General or follows File attributes. */
 static int
-extra_group_dy(const InfoWin *inf)
+metadata_group_y(const InfoWin *inf)
 {
-    if (inf != NULL && inf->show_attrs) {
-        return INFO_IMAGE_EXTRA;
+    if (inf->show_attrs) {
+        return INFO_GROUP_Y + INFO_GROUP_H + INFO_GROUP_GAP;
     }
-    return 0;
+    return INFO_GROUP_Y;
 }
 
 static InfoSoundFields
@@ -713,6 +713,8 @@ sound_fields(const SndInfo *sound)
                 fields.count++;
             }
         }
+    }
+    if (sound->fmt == SND_INFO_MP3 || sound->title_row) {
         detail_row = fields.count;
         format_row = detail_row + 1;
     } else {
@@ -730,18 +732,19 @@ sound_fields(const SndInfo *sound)
 static int
 info_outer_height(const InfoWin *inf)
 {
-    int height;
+    int bottom;
 
-    height = UI_INFO_H;
-    if (inf != NULL
-        && (inf->show_image || inf->show_sound || inf->show_track)) {
-        height += extra_group_dy(inf);
+    if (inf->show_sound) {
+        bottom = metadata_group_y(inf)
+            + INFO_FIELDS_HEIGHT(sound_fields(&inf->sound).count);
+    } else if (inf->show_image || inf->show_track) {
+        bottom = metadata_group_y(inf) + INFO_GROUP_H;
+    } else if (inf->show_attrs) {
+        bottom = INFO_GROUP_Y + INFO_GROUP_H;
+    } else {
+        bottom = INFO_GEN_Y + INFO_GEN_H;
     }
-    if (inf != NULL && inf->show_sound) {
-        height += INFO_FIELDS_HEIGHT(sound_fields(&inf->sound).count)
-            - INFO_GROUP_H;
-    }
-    return height;
+    return UI_TITLEBAR_H + 2 * UI_FRAME + bottom + INFO_BOTTOM_PAD;
 }
 
 static void
@@ -752,8 +755,7 @@ draw_image(const UiWindow *w, const InfoWin *inf)
     const char *vals[2];
 
     if (!inf->show_image) return;
-    group_rect(w, &gx, &gy, &gw, &gh);
-    gy += extra_group_dy(inf);
+    group_rect(w, metadata_group_y(inf), &gx, &gy, &gw, &gh);
     ui_draw_group_font(gx, gy, gw, gh, "Image", &GrFont_PC8x8);
     size_line[0] = '\0';
     if (inf->image.width && inf->image.height) {
@@ -776,8 +778,7 @@ draw_sound(const UiWindow *w, const InfoWin *inf)
     InfoSoundFields fields;
 
     if (!inf->show_sound) return;
-    group_rect(w, &gx, &gy, &gw, &gh);
-    gy += extra_group_dy(inf);
+    group_rect(w, metadata_group_y(inf), &gx, &gy, &gw, &gh);
     fields = sound_fields(&inf->sound);
     gh = INFO_FIELDS_HEIGHT(fields.count);
     ui_draw_group_font(gx, gy, gw, gh, "Sound", &GrFont_PC8x8);
@@ -793,8 +794,7 @@ draw_track(const UiWindow *w, const InfoWin *inf)
     if (!inf->show_track) {
         return;
     }
-    group_rect(w, &gx, &gy, &gw, &gh);
-    gy += extra_group_dy(inf);
+    group_rect(w, metadata_group_y(inf), &gx, &gy, &gw, &gh);
     ui_draw_group_font(gx, gy, gw, gh, "Track", &GrFont_PC8x8);
     vals[0] = inf->track_len[0] != '\0' ? inf->track_len : "-";
     vals[1] = inf->track_start[0] != '\0' ? inf->track_start : "-";
@@ -870,7 +870,7 @@ draw_attrs(const UiWindow *w, InfoWin *inf)
     if (inf == NULL || !inf->show_attrs) {
         return;
     }
-    group_rect(w, &gx, &gy, &gw, &gh);
+    group_rect(w, INFO_GROUP_Y, &gx, &gy, &gw, &gh);
     ui_draw_group_font(gx, gy, gw, gh, "File attributes", &GrFont_PC8x8);
     for (i = 0; i < INFO_ATTR_N; i++) {
         attr_box_at(w, i, &x, &y);
@@ -1075,6 +1075,24 @@ fill_info_shown(InfoWin *inf, const char *logical)
 }
 
 static void
+refresh_info_frame(UiWindow *w, const InfoWin *inf)
+{
+    int height, y;
+
+    set_info_title(w, inf);
+    height = info_outer_height(inf);
+    if (height == w->h) {
+        return;
+    }
+    y = w->y;
+    if (y + height > UI_SCREEN_H) {
+        y = UI_SCREEN_H - height;
+    }
+    w->min_h = height;
+    ui_window_set_frame(w, w->x, y, w->w, height);
+}
+
+static void
 show_info(const char *logical, const FolderRecord *record)
 {
     UiState *ui;
@@ -1113,17 +1131,8 @@ show_info(const char *logical, const FolderRecord *record)
             ui_window_destroy(idx);
             return;
         }
-        set_info_title(w, inf);
         ui_zoom_cancel();
-        height = info_outer_height(inf);
-        if (height != w->h) {
-            y = w->y;
-            if (y + height > UI_SCREEN_H) {
-                y = UI_SCREEN_H - height;
-            }
-            w->min_h = height;
-            ui_window_set_frame(w, w->x, y, w->w, height);
-        }
+        refresh_info_frame(w, inf);
         ui_window_raise(idx);
         ui_invalidate_window(w);
         return;
@@ -1197,7 +1206,7 @@ app_info_refresh_volume(int letter)
         if (fill_info_shown(inf, inf->path) != 0) {
             continue;
         }
-        set_info_title(&ui->windows[i], inf);
+        refresh_info_frame(&ui->windows[i], inf);
         ui_invalidate_window(&ui->windows[i]);
     }
 }

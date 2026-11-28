@@ -2643,6 +2643,11 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ### Info window
 
+- [x] **Fit the frame to the visible Info groups.** Drives, FTP items,
+      and other items showing General alone open at 400 by 198. The
+      frame fits the visible groups on open and refresh. Verified the
+      layouts and refresh with headless rendering at 640 by 480.
+
 - [x] **DOS file attributes.** Remove the Locked checkbox. Under the
       Modified label, add a group named "File attributes" with
       checkboxes for Read only, Hidden, System, and Archive. Each box
@@ -3377,6 +3382,7 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Format in that order in the Get Info Sound group. Omit missing
       tags. Include MP3 files inside ZIP archives. Match the Sound
       group's bottom padding to General and fit the window to its rows.
+      Show Title above Format for tracker modules.
 
 ## Build
 

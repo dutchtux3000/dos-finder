@@ -9,7 +9,7 @@ it does not open the file for editing.
 ## Names, sizes, and locations
 The title bar shows Info followed by the item's name. The General group
 lists the available kind, size, location, creation time, and modification
-time.
+time. The window ends just below the last group shown.
 A folder shows how many items it contains. When it contains a file, it
 also shows the total size of the files inside it, including files in
 folders inside it. With no files, only the item count is shown. Reading
@@ -35,8 +35,8 @@ For MP3, the rows are Title, Artist, Album, Length, and Format.
 The Sound group fits the rows shown. Missing or blank ID3 tags are
 skipped. MIDI shows the file
 format, the track count, the time division, and the length. MOD, S3M,
-and XM show the channel count, the
-sample or instrument count, and the title stored in the file. Info
+and XM show the stored title first, followed by the format with the
+channel count and sample or instrument count. Info
 does not play the file. The length of a MIDI file is read from its
 events without playing the notes. A module's playing time stays on the
 [sound window](sound.md). A file inside a zip keeps the archive entry's
