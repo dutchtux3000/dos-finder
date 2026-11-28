@@ -704,6 +704,7 @@ help_route(GrEvent *ev)
             else if (ui->active_win == idx && ui->tracking == UI_TRACK_NONE) {
                 popup_close(w);
                 ui->active_win = g_previous;
+                ui_window_front();
                 if (g_previous >= 0 && g_previous < UI_MAX_WINDOWS) {
                     ui_invalidate_window(&ui->windows[g_previous]);
                 }

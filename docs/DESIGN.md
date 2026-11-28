@@ -2150,8 +2150,10 @@ The user asked for a compile that is “self contained in the project.” Two re
 
 Local file management works offline. FTP profiles default to explicit TLS
 with certificate and hostname verification on DOS and Linux. New and Edit
-also allow plain FTP, which sends credentials and data in cleartext. Saved
-connection profiles keep usernames, and passwords stay in memory for
+allow selecting a local PEM file as the trust store for one profile or
+opting out of certificate and hostname verification while still requiring
+TLS. They also allow plain FTP, which sends credentials and data in
+cleartext. Saved connection profiles keep usernames, and passwords stay in memory for
 the life of a connection. See [Connections](../assets/help/connections.md).
 
 Threats:

@@ -318,6 +318,114 @@ modal_damage(void)
     ui_invalidate(180, 110, 200, 150);
 }
 
+static int other_window_notches;
+
+static int
+owner_wheel(UiWindow *w, int x, int y, int dx, int dy)
+{
+    (void)w; (void)x; (void)y; (void)dx; (void)dy;
+    assert(0);
+    return 0;
+}
+
+static int
+other_window_wheel(UiWindow *w, int x, int y, int dx, int dy)
+{
+    assert(w == &ui_get()->windows[2]);
+    assert(x == 370 && y == 90 && dx == 0 && dy == 1);
+    other_window_notches++;
+    return 1;
+}
+
+static void
+test_modal_window(void)
+{
+    UiState *ui;
+    UiHandlers handlers;
+    GrEvent ev;
+    int old_commands, old_presses;
+
+    ui = ui_get();
+    memset(ui, 0, sizeof(*ui));
+    ui->menu_open = ui->overlay_win = -1;
+    ui->windows[1].in_use = ui->windows[2].in_use = 1;
+    ui->windows[1].x = 30;
+    ui->windows[1].y = 60;
+    ui->windows[1].w = 280;
+    ui->windows[1].h = 200;
+    ui->windows[1].on_wheel = owner_wheel;
+    ui->windows[2].x = 350;
+    ui->windows[2].y = 60;
+    ui->windows[2].w = ui->windows[2].h = 100;
+    ui->windows[2].on_wheel = other_window_wheel;
+    ui->windows[0].in_use = 1;
+    ui->windows[0].modal_owner = &ui->windows[1];
+    ui->windows[0].x = ui->windows[0].y = 120;
+    ui->windows[0].w = ui->windows[0].h = 100;
+    ui->windows[0].event_content = content;
+    ui_window_raise(0);
+    assert(ui->active_win == 0 && !ui_window_input_allowed(1));
+    assert(!ui_close_window(1));
+    memset(&handlers, 0, sizeof(handlers));
+    handlers.shortcut_command = shortcut;
+    handlers.command = command;
+    ui_set_handlers(&handlers);
+
+    old_presses = presses;
+    handle_mouse_down(40, 90, 100, 0);
+    assert(ui->active_win == 0 && presses == old_presses);
+    handle_mouse_down(150, 170, 200, 0);
+    assert(presses == old_presses + 1);
+    handle_mouse_down(370, 90, 300, 0);
+    assert(ui->active_win == 2);
+    handle_mouse_down(40, 90, 400, 0);
+    assert(ui->active_win == 2);
+    handle_mouse_down(510, 400, 500, 0);
+    assert(ui->active_win == -1);
+
+    ui->nmenus = 1;
+    strcpy(ui->menus[0].title, "File");
+    handle_mouse_down(10, 10, 600, 0);
+    assert(ui->menu_open == 0);
+    handle_mouse_up(10, 10);
+    ui_menu_close();
+
+    old_commands = commands;
+    ui_window_raise(1);
+    assert(ui->active_win == 0);
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_Control_Q;
+    ev.kbstat = GRKBS_CTRL;
+    ev.time = 18000;
+    ui_dispatch(&ev);
+    assert(commands == old_commands + 1);
+    ev.p1 = GrKey_Control_Tab;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(ui->active_win == 2);
+
+    ev.type = GREV_MOUSE;
+    ev.p1 = GRMOUSE_B5_PRESSED;
+    ev.p2 = 40;
+    ev.p3 = 90;
+    assert(ui_wheel_dispatch(&ev));
+    ui->modal.open = 1;
+    ui->modal.wheel = modal_wheel;
+    modal_notches = 0;
+    assert(ui_wheel_dispatch(&ev) && modal_notches == 1);
+    ui->modal.open = 0;
+    modal_notches = 0;
+    ev.p2 = 370;
+    other_window_notches = 0;
+    assert(ui_wheel_dispatch(&ev) && other_window_notches == 1);
+
+    ui_window_raise(0);
+    assert(ui_close_window(0));
+    assert(ui_window_input_allowed(1) && ui->active_win == 1);
+    ui_set_handlers(NULL);
+}
+
 static void
 test_redraw_debug(void)
 {
@@ -694,6 +802,7 @@ main(void)
     handle_mouse_up(30, 40);
     assert(ui->tracking == UI_TRACK_NONE);
     test_window_switching();
+    test_modal_window();
     test_generic_windows();
     test_desktop_open_focus();
     test_redraw_debug();

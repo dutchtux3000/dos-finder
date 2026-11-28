@@ -65,7 +65,7 @@ record_command(void *ctx, const char *verb)
 int
 main(int argc, char **argv)
 {
-    ConnectionProfile p;
+    ConnectionProfile p, other;
     FolderListing listing;
     FtpSession *session;
     const FolderRecord *entry;
@@ -77,8 +77,8 @@ main(int argc, char **argv)
     time_t modified;
     const struct tm *date;
     unsigned commands;
-    const char *type, *network_status;
-    int plain, refused, err;
+    const char *type, *network_status, *mode, *certificate;
+    int plain, refused, skip, err;
     NetworkInfo info;
 
     plat_set_exe(argv[0]);
@@ -94,6 +94,8 @@ main(int argc, char **argv)
         p = *connection_profile_at(0);
         strcpy(p.name, "Edited offline");
         assert(connection_profile_save(&p) == 0);
+        assert(!p.skip_certificate);
+        assert(!p.certificate[0]);
         assert(ftp_open(&p, "fixture", &session) == FTP_ERR_NETWORK);
         puts("OFFLINE OK");
         return 0;
@@ -123,15 +125,25 @@ main(int argc, char **argv)
     memset(&p, 0, sizeof(p));
     memset(&listing, 0, sizeof(listing));
     memset(&hooks, 0, sizeof(hooks));
-    plain = argc == 2 && strcmp(argv[1], "plain") == 0;
-    refused = argc == 2 && strcmp(argv[1], "refused") == 0;
+    mode = argc == 2 ? argv[1] : "";
+    plain = strcmp(mode, "plain") == 0;
+    refused = strcmp(mode, "refused") == 0 || strcmp(mode, "skiprefused") == 0;
+    skip = strcmp(mode, "skipcert") == 0 || strcmp(mode, "skiprefused") == 0;
+    certificate = "";
+    if (strcmp(mode, "customcert") == 0 || strcmp(mode, "wronghost") == 0)
+        certificate = "C:/CUSTOM.PEM";
+    if (skip || strcmp(mode, "missingcert") == 0)
+        certificate = "C:/MISSING.PEM";
     type = plain ? CONNECTION_TYPE_FTP : CONNECTION_TYPE_FTPS;
     strcpy(p.type, type);
     strcpy(p.name, "Local test");
-    strcpy(p.host, plain ? "ftp-test.invalid" : "10.0.2.2");
+    strcpy(p.host, plain || skip || strcmp(mode, "wronghost") == 0
+                   ? "ftp-test.invalid" : "10.0.2.2");
     strcpy(p.folder, "/Sub dir");
     strcpy(p.user, "finder");
+    strcpy(p.certificate, certificate);
     p.port = plain || refused ? 21211 : 21210;
+    p.skip_certificate = skip;
     assert(connection_profiles_load() == 0);
     if (connection_profile_count() != 0)
         p.id = connection_profile_at(0)->id;
@@ -141,11 +153,33 @@ main(int argc, char **argv)
     assert(p.id == 0 || p.id == id);
     p = *connection_profile_find(id);
     assert(strcmp(p.type, type) == 0);
+    assert(p.skip_certificate == skip);
+    assert(strcmp(p.certificate, certificate) == 0);
+    if (strcmp(mode, "customcert") == 0) {
+        other = p;
+        other.id = 0;
+        strcpy(other.name, "Other server");
+        strcpy(other.certificate, "C:/Certificate Files/Other CA.pem");
+        assert(connection_profile_save(&other) == 0);
+        assert(connection_profiles_load() == 0);
+        assert(connection_profile_count() == 2);
+        assert(strcmp(connection_profile_find(id)->certificate, certificate) == 0);
+        assert(strcmp(connection_profile_at(1)->certificate, other.certificate) == 0);
+    }
 
     if (argc == 2 && strcmp(argv[1], "online") == 0)
         assert(network_info_read(&info) == NULL);
     check(ftp_network_probe());
-    check(ftp_open(&p, "fixture", &session));
+    if (strcmp(mode, "customcert") == 0 || strcmp(mode, "missingcert") == 0)
+        plat_log_open("FTPSCERT.LOG");
+    err = ftp_open(&p, "fixture", &session);
+    plat_log_close();
+    if (strcmp(mode, "missingcert") == 0) {
+        assert(err == FTP_ERR_CUSTOM_CA && session == NULL);
+        puts("MISSING CERT OK");
+        return 0;
+    }
+    check(err);
     if (refused) {
         err = ftp_list(session, p.folder, &listing, NULL, NULL);
         assert(err && strstr(ftp_error(err), "Requested SSL level failed"));
@@ -167,12 +201,25 @@ main(int argc, char **argv)
         puts("WRONG CA OK");
         return 0;
     }
+    if (strcmp(mode, "wronghost") == 0) {
+        err = ftp_list(session, p.folder, &listing, NULL, NULL);
+        assert(err && strstr(ftp_error(err), "certificate"));
+        ftp_close(session);
+        puts("WRONG HOST OK");
+        return 0;
+    }
     commands = 0;
     hooks.ctx = &commands;
     check_no_alarm();
     check(ftp_list(session, "/", &listing, &hooks, record_command));
     check_no_alarm();
     assert(commands == (plain ? 14u : 15u));
+    if (skip || certificate[0]) {
+        fs_listing_clear(&listing);
+        ftp_close(session);
+        puts(skip ? "SKIP CERT OK" : "CUSTOM CERT OK");
+        return 0;
+    }
     entry = find_entry(&listing, "Sub dir");
     assert(entry && (entry->attr & FS_ATTR_DIR));
     check(ftp_list(session, p.folder, &listing, NULL, NULL));

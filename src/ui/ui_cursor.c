@@ -238,6 +238,7 @@ ui_cursor_at(int mx, int my)
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         w = &ui->windows[i];
         if (w->in_use && w->pop_open && w->pop_w > 0 && w->pop_h > 0
+            && ui_window_input_allowed(i)
             && ui_in_rect(mx, my, w->pop_x, w->pop_y, w->pop_w, w->pop_h)
             && (idx < 0 || ui->windows[idx].z <= w->z)) {
             return UI_CUR_NORMAL;
@@ -253,8 +254,7 @@ ui_cursor_at(int mx, int my)
     if (ui->menu_open >= 0 || my < UI_MENUBAR_H) {
         return UI_CUR_NORMAL;
     }
-    idx = ui_window_at(mx, my);
-    if (idx >= 0) {
+    if (idx >= 0 && ui_window_input_allowed(idx)) {
         w = &ui->windows[idx];
         if (w->in_use && w->cursor_at) return w->cursor_at(w, mx, my);
         if (w->in_use && w->ibeam_at) {

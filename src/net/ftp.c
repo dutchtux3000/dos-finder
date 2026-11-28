@@ -3,6 +3,7 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <curl/curl.h>
 #include "fs/listing.h"
@@ -49,6 +50,7 @@ ftp_error(int err)
     if (err == FTP_ERR_NETWORK) return ftp_network_error();
     if (err == FTP_ERR_WATT) return "Watt-32 could not start. Check WATTCP.CFG and restart Finder.";
     if (err == FTP_ERR_CA) return "Cannot read CACERT.PEM beside Finder.";
+    if (err == FTP_ERR_CUSTOM_CA) return "Cannot read the PEM file selected for this connection.";
     if (err == FTP_ERR_CLOSED) return "This connection is closed.";
     if (err == FTP_ERR_TYPE) return "This connection type is not supported.";
     if (err == FS_ERR_CANCEL) return "Cancelled";
@@ -58,10 +60,30 @@ ftp_error(int err)
 }
 
 static int
-set_ca(CURL *easy)
+set_ca(CURL *easy, const char *certificate)
 {
     char dir[PLAT_PATH_N], logical[FS_PATH_N], host[PLAT_PATH_N];
+    unsigned long started;
+    struct stat st;
     FILE *file;
+    int err;
+
+    if (certificate[0]) {
+        started = plat_msec();
+        plat_log("ftp certificate check begin path=%s", certificate);
+        err = plat_host_path(certificate, host, sizeof(host));
+        if (!err && stat(host, &st) != 0) err = errno;
+        if (!err && !S_ISREG(st.st_mode)) err = EINVAL;
+        if (!err) {
+            file = fopen(host, "rb");
+            if (file == NULL) err = errno;
+            else if (fclose(file) != 0) err = errno;
+        }
+        plat_log_step(started, "ftp certificate check path=%s error=%d (%s)",
+                      certificate, err, ftp_error(err));
+        if (err) return FTP_ERR_CUSTOM_CA;
+        return curl_error(curl_easy_setopt(easy, CURLOPT_CAINFO, host));
+    }
 
     if (!plat_install_dir(dir, sizeof(dir))
         && !fs_join(logical, sizeof(logical), dir, FTP_CA_FILE)
@@ -87,7 +109,7 @@ ftp_open(const ConnectionProfile *profile, const char *password, FtpSession **ou
 {
     FtpSession *session;
     CURLcode code;
-    int err, use_tls;
+    int err, use_tls, verify;
     static int initialized;
 
     *out = NULL;
@@ -110,7 +132,8 @@ ftp_open(const ConnectionProfile *profile, const char *password, FtpSession **ou
         return ENOMEM;
     }
     session->profile = *profile;
-    err = use_tls ? set_ca(session->easy) : 0;
+    verify = use_tls && !profile->skip_certificate;
+    err = verify ? set_ca(session->easy, profile->certificate) : 0;
     if (!err) {
 #define FTP_SET(opt, value) do { \
     if (!err) err = curl_error(curl_easy_setopt(session->easy, opt, value)); \
@@ -120,8 +143,8 @@ ftp_open(const ConnectionProfile *profile, const char *password, FtpSession **ou
         FTP_SET(CURLOPT_USE_SSL, (long)(use_tls ? CURLUSESSL_ALL : CURLUSESSL_NONE));
         if (use_tls) {
             FTP_SET(CURLOPT_FTPSSLAUTH, (long)CURLFTPAUTH_TLS);
-            FTP_SET(CURLOPT_SSL_VERIFYPEER, 1L);
-            FTP_SET(CURLOPT_SSL_VERIFYHOST, 2L);
+            FTP_SET(CURLOPT_SSL_VERIFYPEER, verify ? 1L : 0L);
+            FTP_SET(CURLOPT_SSL_VERIFYHOST, verify ? 2L : 0L);
         }
         FTP_SET(CURLOPT_FTP_SKIP_PASV_IP, 1L);
         FTP_SET(CURLOPT_CONNECTTIMEOUT, FTP_CONNECT_TIMEOUT_SEC);

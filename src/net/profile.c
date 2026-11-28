@@ -102,7 +102,9 @@ text_valid(const char *s)
 static int
 profile_valid(const ConnectionProfile *p)
 {
-    if (!p->name[0] || !text_valid(p->name) || !text_valid(p->user)
+    if ((p->skip_certificate != 0 && p->skip_certificate != 1)
+        || !p->name[0] || !text_valid(p->name) || !text_valid(p->user)
+        || !text_valid(p->certificate)
         || !p->type[0] || p->type[strspn(p->type, "abcdefghijklmnopqrstuvwxyz0123456789-")]
         || !p->port || p->port > 65535 || !p->host[0]
         || p->host[strspn(p->host, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-")]
@@ -157,11 +159,19 @@ read_field(ConnectionProfile *profile, const char *key, const char *value)
     } else if (!strcmp(key, "user")) {
         out = profile->user;
         capacity = sizeof(profile->user);
+    } else if (!strcmp(key, "certificate")) {
+        out = profile->certificate;
+        capacity = sizeof(profile->certificate);
     } else if (!strcmp(key, "port")) {
         port = read_id(value, &end);
         if (port == 0 || port > 65535 || *end)
             return EINVAL;
         profile->port = (unsigned)port;
+        return 0;
+    } else if (!strcmp(key, "skip_certificate")) {
+        if (strcmp(value, "0") && strcmp(value, "1"))
+            return EINVAL;
+        profile->skip_certificate = value[0] == '1';
         return 0;
     } else {
         return EINVAL;
@@ -301,6 +311,10 @@ write_profiles(const ConnectionProfile *update, unsigned long remove_id,
         if (p && fprintf(file, "\n[connection %lu]\nname=%s\ntype=%s\nhost=%s\n"
                          "port=%u\nfolder=%s\nuser=%s\n", p->id, p->name, p->type,
                          p->host, p->port, p->folder, p->user) < 0)
+            err = errno ? errno : EIO;
+        if (!err && p && p->skip_certificate && fprintf(file, "skip_certificate=1\n") < 0)
+            err = errno ? errno : EIO;
+        if (!err && p && p->certificate[0] && fprintf(file, "certificate=%s\n", p->certificate) < 0)
             err = errno ? errno : EIO;
     }
     if (fclose(file) != 0 && !err)

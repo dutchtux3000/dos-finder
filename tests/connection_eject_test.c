@@ -12,10 +12,82 @@ static int answer, confirms, closed, disconnected, rebuilds;
 static int progress_updates, progress_ends, list_calls, cancel_progress;
 static int type_blinks;
 static const void *progress_owner;
+static const char *picked_file;
+static int errors;
 
 UiState *ui_get(void) { return &state; }
-int ui_window_front(void) { return state.active_win; }
 void ui_invalidate_window(const UiWindow *w) { assert(w == &state.windows[3]); }
+
+int fileui_pick_file(char *out, int n)
+{
+    if (picked_file == NULL) return 0;
+    assert((int)strlen(picked_file) < n);
+    strcpy(out, picked_file);
+    return 1;
+}
+
+int fs_zip_is_inside(const char *path)
+{
+    return strstr(path, "/CERTS.ZIP/") != NULL;
+}
+
+void ui_error(const char *message)
+{
+    assert(strstr(message, "local PEM file"));
+    errors++;
+}
+
+static void
+test_editor_cursor(void)
+{
+    UiWindow w = { .x = 32, .y = 48, .w = MANAGER_W, .h = EDITOR_H };
+    int cx, cy, cw, ch, x, y, i;
+
+    ui_window_content_rect(&w, &cx, &cy, &cw, &ch);
+    x = cx + TYPE_X;
+    for (i = 0; i < FIELD_N; i++) {
+        y = cy + FIELD_TOP + i * FIELD_STEP;
+        assert(editor_ibeam(&w, x, y));
+        assert(editor_ibeam(&w, x + cw - 119, y + FIELD_H - 1));
+        assert(!editor_ibeam(&w, x - 1, y));
+        assert(!editor_ibeam(&w, x, y + FIELD_H));
+    }
+    assert(!editor_ibeam(&w, x, cy + TYPE_Y));
+    assert(!editor_ibeam(&w, x, cy + PEM_Y));
+    w.pop_open = 1;
+    assert(!editor_ibeam(&w, x, cy + FIELD_TOP));
+}
+
+static void
+test_pem_editor(void)
+{
+    int cw, ch, x, y, width, clear_x, clear_y, clear_w, footer_y;
+
+    cw = MANAGER_W - 2 * UI_FRAME;
+    ch = EDITOR_H - 2 * UI_FRAME - UI_TITLEBAR_H;
+    editor_button_rect(EDIT_PEM_CHOOSE, 0, 0, cw, ch, &x, &y, &width);
+    editor_button_rect(EDIT_PEM_CLEAR, 0, 0, cw, ch, &clear_x, &clear_y, &clear_w);
+    assert(x > TYPE_X + PEM_GAP && y == PEM_Y && width == PEM_DOTS_W);
+    assert(clear_x == x + width + PEM_GAP && clear_y == y && clear_w == PEM_CLEAR_W);
+    editor_button_rect(EDIT_SAVE, 0, 0, cw, ch, &x, &footer_y, &width);
+    assert(footer_y > y + BUTTON_H);
+    strcpy(g_draft.type, CONNECTION_TYPE_FTPS);
+    assert(editor_button_on(EDIT_PEM_CHOOSE) && !editor_button_on(EDIT_PEM_CLEAR));
+    picked_file = "C:/Certificates/Local CA.pem";
+    edit_pem(EDIT_PEM_CHOOSE);
+    assert(strcmp(g_draft.certificate, picked_file) == 0);
+    assert(editor_button_on(EDIT_PEM_CLEAR));
+    picked_file = NULL;
+    edit_pem(EDIT_PEM_CHOOSE);
+    assert(strcmp(g_draft.certificate, "C:/Certificates/Local CA.pem") == 0);
+    picked_file = "C:/CERTS.ZIP/Other.pem";
+    edit_pem(EDIT_PEM_CHOOSE);
+    assert(errors == 1 && strcmp(g_draft.certificate, "C:/Certificates/Local CA.pem") == 0);
+    edit_pem(EDIT_PEM_CLEAR);
+    assert(!g_draft.certificate[0] && g_focus == PEM_CHOOSE_FOCUS);
+    strcpy(g_draft.type, CONNECTION_TYPE_FTP);
+    assert(!editor_button_on(EDIT_PEM_CHOOSE) && !editor_button_on(EDIT_PEM_CLEAR));
+}
 
 void
 ui_choice_blink(void (*paint)(int inverted, void *ctx), void *ctx)
@@ -42,6 +114,7 @@ test_type_pulldown(void)
     assert(type_key(w, &ev) && !w->pop_open && type_row(g_draft.type) == 0);
     assert(!type_blinks);
 
+    g_draft.skip_certificate = 1;
     type_open(w, 1);
     assert(state.tracking == UI_TRACK_BTN && state.track_win == 3);
     ev.type = GREV_MOUSE;
@@ -57,6 +130,7 @@ test_type_pulldown(void)
     ev.p1 = GRMOUSE_LB_RELEASED;
     type_mouse(w, &ev, 100, 100, 120);
     assert(!w->pop_open && type_row(g_draft.type) == 1 && type_blinks == 1);
+    assert(!g_draft.skip_certificate);
 
     ev.p1 = GrKey_Up;
     assert(type_key(w, &ev) && w->pop_open);
@@ -204,6 +278,8 @@ main(void)
     g_live[1].id = 2; g_live[1].ftp = &second;
     test_connection_progress();
     test_type_pulldown();
+    test_pem_editor();
+    test_editor_cursor();
     state.windows[0].in_use = state.windows[1].in_use = state.windows[2].in_use = 1;
     state.windows[0].kind = state.windows[1].kind = state.windows[2].kind = UI_WK_FOLDER;
     state.windows[0].model = &root;

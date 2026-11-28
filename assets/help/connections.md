@@ -4,8 +4,15 @@ Choose **Special > Manage Connections** to save and open FTP connections.
 To check DOS network settings before connecting, choose
 **DF > Settings > Network**. See [Settings](settings.md).
 
-In **New** or **Edit**, click the **Type** pulldown to choose the
-connection type. With the keyboard, use Tab to focus **Type**, press
+**New** and **Edit** open a separate dialog over **Manage Connections**.
+You can move the dialog and use other windows, the desktop, and the
+menu bar. The connection list is unavailable until you close the dialog.
+Choose **Save** to apply changes, or use **Cancel**, Esc, or the close
+box to discard them and return to the connection list.
+The pointer changes to an I-beam over editable text fields.
+
+In the dialog, click the **Type** pulldown to choose the connection
+type. With the keyboard, use Tab to focus **Type**, press
 Space to open it, use the arrow keys, then press Enter to choose.
 Esc closes the pulldown without changing the type.
 
@@ -23,6 +30,25 @@ Esc closes the pulldown without changing the type.
   server-and-globe icon appears below the drives and the starting folder opens.
   Finder stores profiles in CONNECT.INI beside the program and keeps the
   password in memory until disconnect.
+
+## Self-signed certificates
+
+In **New** or **Edit**, select **FTP (explicit TLS)**. Use the **...**
+button to the right of **PEM file** to pick a public PEM certificate or PEM CA
+bundle from a local drive. Use the hostname or IP address on the
+certificate. **Save** stores the path for this connection, so keep the
+file at that path. **Clear** restores the default trust store for this
+connection. Tab reaches the PEM buttons, and Enter or Space activates
+the focused button. Eject an open connection before editing it.
+
+Check **Skip certificate verification** to bypass verification for this
+connection. Tab reaches the checkbox and Space toggles it. FTP still
+requires TLS for login and file transfers, but Finder accepts any server
+certificate and hostname, which allows an impostor to intercept
+credentials and files. Leave the checkbox off to verify with the selected
+PEM file or the default trust store. Verification is on by default.
+
+## Working with remote files
 
 While connecting or reading an FTP folder, the progress dialog shows the
 current step and an animated bar. The smaller line shows the latest FTP
@@ -87,6 +113,6 @@ Finder defaults to 12 seconds when no DNS timeout is set.
 
 For **FTP (explicit TLS)** on real DOS, use a CPU with RDRAND or load
 a trusted URANDOM$ driver. Set the DOS date and time for certificate
-verification. On DOS, install a PEM CA bundle named CACERT.PEM beside
+verification. By default, DOS uses the PEM CA bundle CACERT.PEM beside
 FINDER.EXE. Linux uses that bundle if present and uses the host trust
 store otherwise.

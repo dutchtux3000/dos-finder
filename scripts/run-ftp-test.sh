@@ -102,6 +102,21 @@ openssl req -new -newkey rsa:2048 -x509 -sha256 -nodes -days 2 -subj /CN=Wrong-C
     -keyout "$dir/wrong.key" -out "$guest/CACERT.PEM" > "$dir/wrong.log" 2>&1
 run_guest wrongca
 grep -q '^WRONG CA OK$' "$dir/wrongca.result"
+run_guest missingcert
+grep -q '^MISSING CERT OK$' "$dir/missingcert.result"
+grep -Fq 'ftp certificate check begin path=C:/MISSING.PEM' "$guest/FTPSCERT.LOG"
+grep -Eq 'ftp certificate check path=C:/MISSING.PEM error=[1-9][0-9]* \(.+\) \([0-9]+ ms\)' "$guest/FTPSCERT.LOG"
+cp "$dir/server.pem" "$guest/CUSTOM.PEM"
+run_guest customcert
+grep -q '^CUSTOM CERT OK$' "$dir/customcert.result"
+grep -Fq 'ftp certificate check path=C:/CUSTOM.PEM error=0 (ok)' "$guest/FTPSCERT.LOG"
+run_guest wronghost
+grep -q '^WRONG HOST OK$' "$dir/wronghost.result"
+rm "$guest/CACERT.PEM"
+run_guest skipcert
+grep -q '^SKIP CERT OK$' "$dir/skipcert.result"
+run_guest skiprefused
+grep -q '^TLS REFUSAL OK$' "$dir/skiprefused.result"
 cp "$dir/server.pem" "$guest/CACERT.PEM"
 rm "$guest/FINDRNG.BIN"
 run_guest noentropy

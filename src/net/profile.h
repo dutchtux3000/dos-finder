@@ -17,6 +17,8 @@ typedef struct {
     unsigned port;
     char folder[CONNECTION_PATH_N];
     char user[64];
+    int skip_certificate;
+    char certificate[FS_PATH_N];
 } ConnectionProfile;
 
 int connection_profiles_load(void);

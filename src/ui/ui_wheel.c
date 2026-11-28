@@ -115,7 +115,8 @@ wheel_window(UiState *ui, int mx, int my)
 
     pop = NULL;
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (!ui->windows[i].in_use || !ui->windows[i].pop_open) {
+        if (!ui->windows[i].in_use || !ui->windows[i].pop_open
+            || !ui_window_input_allowed(i)) {
             continue;
         }
         if (ui->windows[i].pop_w < 1 || ui->windows[i].pop_h < 1) {
@@ -134,7 +135,7 @@ wheel_window(UiState *ui, int mx, int my)
             return pop;
         }
     }
-    if (cover < 0) {
+    if (cover < 0 || !ui_window_input_allowed(cover)) {
         return NULL;
     }
     return &ui->windows[cover];

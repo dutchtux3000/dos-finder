@@ -85,7 +85,7 @@ struct UiWindow {
     /* Where this window opened from. Close uses it when the icon is gone. */
     int zoom_set;
     int zoom_sx, zoom_sy, zoom_sw, zoom_sh;
-    int modal;
+    UiWindow *modal_owner; /* This window blocks input to its owner while open. */
     int scroll_x, scroll_y;
     int content_w, content_h;
     void *model;
@@ -408,6 +408,7 @@ void ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *c
 /* Scrolling body below any fixed content header. */
 void ui_window_scroll_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch);
 int  ui_window_at(int x, int y);
+int  ui_window_input_allowed(int idx);
 int  ui_hit_closebox(const UiWindow *w, int x, int y);
 int  ui_hit_zoombox(const UiWindow *w, int x, int y);
 int  ui_hit_growbox(const UiWindow *w, int x, int y);

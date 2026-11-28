@@ -404,7 +404,7 @@ Open items are listed first. Done items are under the Done heading, in the same 
       connection (explicit AUTH TLS on the `ftp` transfer).
       A server that refuses TLS alerts and adds no volume.
       Do not fall back to cleartext. Verify the server
-      certificate. Do not disable peer verification. On DOS
+      certificate by default. On DOS
       there is no system CA store, so read a CA bundle
       beside the program. A missing bundle fails the
       connect the same way. Linux uses that bundle when it
@@ -559,6 +559,19 @@ Open items are listed first. Done items are under the Done heading, in the same 
       LICENSE names libcurl, Mbed TLS, and Watt-32 in About. Both DOS
       release archives include their upstream notices. The README
       credits the original FTP connection icon.
+
+- [x] **Per-connection FTPS certificate settings.** New and Edit can
+      save a local PEM file for each explicit TLS profile or skip
+      certificate and hostname verification while still requiring TLS.
+      Clear restores the default trust store for that profile.
+      New and Edit open separate modal windows over Manage Connections.
+      The movable editor blocks input only to Manage Connections.
+      The desktop, menus, and other windows remain available. The
+      `...` button sits next to the PEM path. Save, Cancel, Esc, and
+      the close box return focus to the manager.
+      Editable fields show an I-beam when the pointer is over them.
+      Updated Connections Help. Verified both builds, the headless
+      application and Help tests, and `make test-ftp-dos`.
 
 - [x] **Play MPEG-1 movies with pl_mpeg.** Tried and removed. Video
       files are a bridge too far for DOS Finder. Sound does not work.

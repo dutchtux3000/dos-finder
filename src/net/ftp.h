@@ -17,7 +17,8 @@ enum {
     FTP_ERR_CA,
     FTP_ERR_TYPE,
     FTP_ERR_CLOSED,
-    FTP_ERR_WATT
+    FTP_ERR_WATT,
+    FTP_ERR_CUSTOM_CA
 };
 
 int ftp_network_probe(void);

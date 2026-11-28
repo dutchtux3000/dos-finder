@@ -890,7 +890,7 @@ ui_close_window(int idx)
         return 0;
     }
     w = &g_ui.windows[idx];
-    if (!w->in_use) {
+    if (!w->in_use || !ui_window_input_allowed(idx)) {
         return 0;
     }
     has = 0;
@@ -1645,7 +1645,8 @@ open_popup(void)
     int i;
 
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (g_ui.windows[i].in_use && g_ui.windows[i].pop_open) {
+        if (g_ui.windows[i].in_use && g_ui.windows[i].pop_open
+            && ui_window_input_allowed(i)) {
             return &g_ui.windows[i];
         }
     }
@@ -1727,6 +1728,7 @@ handle_mouse_down(int mx, int my, long t, int kbstat)
     }
 
     idx = ui_window_at(mx, my);
+    if (!ui_window_input_allowed(idx)) return;
     /* A window in front of the list takes the click. The list closes. */
     if (pop != NULL && (idx < 0 || &g_ui.windows[idx] != pop)) {
         ui_dismiss_popups();
@@ -2245,7 +2247,7 @@ switch_window(GrEvent *ev)
     }
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         idx = (idx + step + UI_MAX_WINDOWS) % UI_MAX_WINDOWS;
-        if (g_ui.windows[idx].in_use) {
+        if (g_ui.windows[idx].in_use && ui_window_input_allowed(idx)) {
             ui_dismiss_popups();
             ui_menu_close();
             ui_window_raise(idx);
@@ -2301,7 +2303,7 @@ ui_dispatch(GrEvent *ev)
             return;
         }
         front = g_ui.active_win;
-        if (front >= 0 && front < UI_MAX_WINDOWS
+        if (front >= 0 && front < UI_MAX_WINDOWS && ui_window_input_allowed(front)
             && g_ui.windows[front].in_use
             && g_ui.windows[front].event_content
             && g_ui.windows[front].event_content(&g_ui.windows[front], ev)) {

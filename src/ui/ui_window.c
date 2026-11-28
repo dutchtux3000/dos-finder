@@ -14,7 +14,7 @@ ui_window_capture_key(GrEvent *ev)
     ui = ui_get();
     front = ui->active_win;
     if (ev->type != GREV_KEY || ui->dialog_open || ui->menu_open >= 0
-        || front < 0 || front >= UI_MAX_WINDOWS) {
+        || front < 0 || front >= UI_MAX_WINDOWS || !ui_window_input_allowed(front)) {
         return 0;
     }
     w = &ui->windows[front];
@@ -222,6 +222,20 @@ ui_count_kind(UiWindowKind kind)
     return n;
 }
 
+static int
+modal_child(const UiState *ui, int owner)
+{
+    int i, best;
+
+    best = -1;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].modal_owner == &ui->windows[owner]
+            && (best < 0 || ui->windows[i].z > ui->windows[best].z))
+            best = i;
+    }
+    return best;
+}
+
 int
 ui_window_front(void)
 {
@@ -230,6 +244,7 @@ ui_window_front(void)
     ui = ui_get();
     if (ui->active_win >= 0 && ui->active_win < UI_MAX_WINDOWS
         && ui->windows[ui->active_win].in_use) {
+        if (!ui_window_input_allowed(ui->active_win)) ui_window_raise(ui->active_win);
         return ui->active_win;
     }
     /* Desktop focus. A click on the desktop sets this to -1 while a
@@ -254,12 +269,14 @@ void
 ui_window_raise(int idx)
 {
     UiState *ui;
-    int prev;
+    int prev, child;
 
     ui = ui_get();
     if (idx < 0 || idx >= UI_MAX_WINDOWS || !ui->windows[idx].in_use) {
         return;
     }
+    while ((child = modal_child(ui, idx)) >= 0)
+        idx = child;
     prev = ui->active_win;
     ui->zseq++;
     ui->windows[idx].z = ui->zseq;
@@ -272,6 +289,12 @@ ui_window_raise(int idx)
         ui_invalidate_window(&ui->windows[prev]);
     }
     ui_invalidate_window(&ui->windows[idx]);
+}
+
+int
+ui_window_input_allowed(int idx)
+{
+    return idx < 0 || idx >= UI_MAX_WINDOWS || modal_child(ui_get(), idx) < 0;
 }
 
 int
@@ -413,7 +436,8 @@ void
 ui_window_destroy(int idx)
 {
     UiState *ui;
-    int ox, oy, ow, oh;
+    UiWindow *owner;
+    int i, ox, oy, ow, oh;
 
     ui = ui_get();
     if (idx < 0 || idx >= UI_MAX_WINDOWS || !ui->windows[idx].in_use) {
@@ -428,9 +452,17 @@ ui_window_destroy(int idx)
                       ui->windows[idx].pop_w + UI_SHADOW,
                       ui->windows[idx].pop_h + UI_SHADOW);
     }
+    owner = ui->windows[idx].modal_owner;
     ui->windows[idx].in_use = 0;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].modal_owner == &ui->windows[idx])
+            ui->windows[i].modal_owner = NULL;
+    }
     if (ui->active_win == idx) {
-        ui_window_front();
+        if (owner != NULL && owner->in_use)
+            ui_window_raise((int)(owner - ui->windows));
+        else
+            ui_window_front();
     }
     ui_invalidate(ox, oy, ow + UI_SHADOW, oh + UI_SHADOW);
     if (ui->active_win >= 0 && ui->active_win < UI_MAX_WINDOWS
