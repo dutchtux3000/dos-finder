@@ -46,9 +46,9 @@ the directory and the listing needs to be read again.
 - **Ctrl+C**, then **Ctrl+V** in another folder copies the selection.
 - **Ctrl+X**, then **Ctrl+V** in another folder moves it.
 - **Copy To** and **Move To** open [Choose a folder](pickdir.md).
-- Drag files from an [FTP folder](connections.md) to a local drive,
-  folder, or the desktop to download a copy. Finder asks before
-  shortening names that the destination cannot store.
+- Use **Copy To** or drag selected items from an [FTP folder](connections.md)
+  to download them. One progress dialog covers the selection. Finder asks
+  when it discovers a subfolder inside a selected folder.
 - Dragging items onto the Trash icon asks, then moves them into the
   Trash folder on that same hard disk. That folder is created then.
   The desktop icon shows paper in the can while a Trash folder has

@@ -560,6 +560,17 @@ Open items are listed first. Done items are under the Done heading, in the same 
       release archives include their upstream notices. The README
       credits the original FTP connection icon.
 
+- [x] **FTP download batches and recursive folders.** Copy To and
+      drag-and-drop download the selection with one progress dialog.
+      Selected folders include empty subfolders. Finder asks once when it
+      discovers a direct subfolder of a selected folder. Cancel at that
+      prompt leaves the destination untouched.
+      Finder asks before changing destination names and gives colliding
+      folder names a new name. Cancelling a transfer removes the partial
+      file and keeps completed copies. Updated Folder and Connections Help.
+      Verified with the Linux and DOS builds, the application, progress
+      and Help tests, and the DOS FTP and FTPS transport tests.
+
 - [x] **Per-connection FTPS certificate settings.** New and Edit can
       save a local PEM file for each explicit TLS profile or skip
       certificate and hostname verification while still requiring TLS.

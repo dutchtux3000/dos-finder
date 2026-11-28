@@ -78,15 +78,26 @@ and does not download the file.
 Finder removes temporary copies when their windows are closed and skips
 those windows when remembering open windows.
 
-To keep selected files locally,
-drag them to a local drive, folder, or the desktop, or choose
-**File > Copy To**. Either way, Finder asks before shortening or
-renaming files for the destination. On a drive that requires 8.3
-names, it keeps up to three extension characters and adds a number
-when a shortened name is already taken. Cancel at that prompt copies
-nothing. To upload, select local files, choose **Edit > Copy**, then
-**Edit > Paste** in the remote
-folder. Cancel in the progress dialog stops the transfer. Use **Rename**
+To download, select files or folders and choose **File > Copy To**, or
+drag the selection to a local drive, folder, or the desktop. Selected
+folders include their contents and empty subfolders. When Finder discovers
+a subfolder directly inside a selected folder, it asks once before reading
+that subfolder. Choose **Download** to continue with the whole selection
+or **Cancel** to leave the destination untouched.
+
+Finder also asks before changing names for the destination. If a folder
+name is already taken, Finder gives the download a new name. On a drive
+that requires 8.3 names, Finder keeps up to three file extension
+characters and adds a number when a shortened name is already taken.
+Cancel at the name prompt copies nothing.
+
+One progress dialog shows the whole download. **Cancel** stops the
+transfer, removes the incomplete file, and keeps completed files and
+folders already created.
+
+To upload, select local files, choose **Edit > Copy**, then
+**Edit > Paste** in the remote folder. Cancel in the progress dialog
+stops the transfer. Use **Rename**
 and **Delete** to change a remote file or rename or delete a remote folder.
 Delete removes files directly from the server. A folder must be empty
 before it can be deleted.

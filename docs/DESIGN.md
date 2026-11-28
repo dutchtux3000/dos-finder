@@ -1237,6 +1237,16 @@ All ops go through `src/fs/ops.c`. They never call `system("copy …")`.
 
 Move and delete use the same wrapper (delete’s bar is file+dir **count** based). Overwrite Confirm Cancel aborts the **whole** op.
 
+For FTP and FTPS, File → **Copy To…** and a drag to a local destination
+download the selection as one batch. Finder reads the selected directory
+trees before writing. When Finder discovers a direct subfolder of a
+selected folder, it asks once whether to download the whole selection
+before listing that subfolder. Destination name changes require
+confirmation before writes. Finder gives a downloaded folder a new name
+if its original name is already taken locally. One progress dialog shows
+the running file count and byte total. Cancel removes the partial file
+and keeps completed files and directories already created.
+
 ```mermaid
 sequenceDiagram
     participant U as User
