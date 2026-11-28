@@ -4,6 +4,7 @@
 #include <sys/time.h>
 #include <time.h>
 #include "net/ftp.h"
+#include "platform/ftp_net.h"
 #include "platform/plat.h"
 
 static const FolderRecord *
@@ -76,12 +77,16 @@ main(int argc, char **argv)
     time_t modified;
     const struct tm *date;
     unsigned commands;
-    const char *type;
+    const char *type, *network_status;
     int plain, refused, err;
+    NetworkInfo info;
 
     plat_set_exe(argv[0]);
     assert(plat_init() == 0);
     if (argc == 2 && strcmp(argv[1], "offline") == 0) {
+        network_status = network_info_read(&info);
+        assert(network_status && strcmp(network_status, "No DOS packet driver found.") == 0);
+        assert(!info.mac[0] && !info.address[0] && info.dns_count == 0);
         assert(ftp_network_probe() == FTP_ERR_NETWORK);
         assert(connection_profiles_load() == 0);
         assert(connection_profile_count() == 1);
@@ -91,6 +96,28 @@ main(int argc, char **argv)
         assert(connection_profile_save(&p) == 0);
         assert(ftp_open(&p, "fixture", &session) == FTP_ERR_NETWORK);
         puts("OFFLINE OK");
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "network") == 0) {
+        plat_log_open("NETINFO.LOG");
+        assert(network_info_read(&info) == NULL);
+        assert(strlen(info.mac) == 17 && info.address[0] && info.mask[0]);
+        assert(info.gateway[0] && info.dns_count > 0 && info.dns[0][0]);
+        assert(network_info_read(&info) == NULL);
+        plat_log_close();
+        puts("NETWORK DHCP OK");
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "netstatic") == 0) {
+        assert(network_info_read(&info) == NULL);
+        assert(strlen(info.mac) == 17);
+        assert(strcmp(info.address, "10.0.2.50") == 0);
+        assert(strcmp(info.mask, "255.255.255.0") == 0);
+        assert(strcmp(info.gateway, "10.0.2.2") == 0);
+        assert(info.dns_count == 2);
+        assert(strcmp(info.dns[0], "10.0.2.3") == 0);
+        assert(strcmp(info.dns[1], "10.0.2.4") == 0);
+        puts("NETWORK STATIC OK");
         return 0;
     }
     memset(&p, 0, sizeof(p));
@@ -115,6 +142,8 @@ main(int argc, char **argv)
     p = *connection_profile_find(id);
     assert(strcmp(p.type, type) == 0);
 
+    if (argc == 2 && strcmp(argv[1], "online") == 0)
+        assert(network_info_read(&info) == NULL);
     check(ftp_network_probe());
     check(ftp_open(&p, "fixture", &session));
     if (refused) {

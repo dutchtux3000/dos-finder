@@ -2263,6 +2263,21 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ### Settings window
 
+- [x] **Network Info.** Add a Network section with an original EGA
+      Ethernet icon. On DOS it shows the MAC address, IPv4 address,
+      subnet mask, default gateway, and DNS servers from Watt-32
+      without opening an FTP connection. Show a status message when
+      the DOS network is unavailable or in the Linux build. Checked
+      DHCP, static settings, a missing packet driver, and FTP after
+      reading Network Info.
+
+      Completed follow-up: show the values directly in Settings on
+      first selection, show the Network icon beside the values, and
+      put **Refresh** below them. The icon table includes all six
+      sections. Settings tests cover the compiled icon, button
+      placement, mouse and keyboard access, and the full DNS list.
+      DOS and Linux builds, Settings Help, and gallery checks pass.
+
 - [x] **Date and Time section and scrolling section list.** Move Time
       format, Date format, and Show seconds from General into a fifth
       Settings section, Date and Time, below Keyboard. Keep the window

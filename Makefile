@@ -55,7 +55,8 @@ ICON_PNGS := \
 	$(ROOT)/gfx/icons/settings_general.png \
 	$(ROOT)/gfx/icons/settings_screen.png \
 	$(ROOT)/gfx/icons/settings_mouse.png \
-	$(ROOT)/gfx/icons/settings_keyboard.png
+	$(ROOT)/gfx/icons/settings_keyboard.png \
+	$(ROOT)/gfx/icons/settings_network.png
 # Optional 16x16 list-view art, e.g. gfx/icons/folder_16.png.
 ICON_16_PNGS := $(wildcard $(ROOT)/gfx/icons/*_16.png)
 GLYPHS_H := $(ROOT)/build/gen/glyphs_data.h
@@ -186,7 +187,7 @@ $(ROOT)/build/linux/net/ftp.o: CFLAGS += $(FTP_CURL_INC)
 $(ROOT)/build/linux/net/ftp.o: $(ROOT)/build/ftp-linux/ready
 $(ROOT)/build/dos/net/ftp.o: CFLAGS += $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc
 $(ROOT)/build/dos/net/ftp.o: $(ROOT)/build/ftp-dos/ready
-$(ROOT)/build/dos/platform/ftp_net.o: CFLAGS += -isystem $(FTP_WATT)/inc
+$(ROOT)/build/dos/platform/ftp_net.o: CFLAGS += -isystem $(FTP_WATT)/inc -isystem $(FTP_WATT)
 $(ROOT)/build/dos/platform/ftp_net.o: $(ROOT)/build/ftp-dos/ready
 
 APP_SRCS := \
@@ -937,13 +938,14 @@ test-session: bin
 		$(ROOT)/tests/session_quit_test.c $(ROOT)/src/editor/editor.c $(ROOT)/src/editor/buffer.c
 	$(ROOT)/bin/session_quit_test
 
-test-settings: bin
+test-settings: bin $(ICONS_H)
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/settings_test \
 		$(ROOT)/tests/settings_test.c $(ROOT)/src/app/prefs.c \
 		$(ROOT)/src/app/first_use.c \
 		$(ROOT)/src/app/saver.c \
 		$(ROOT)/src/app/session.c $(ROOT)/src/fs/path.c \
+		$(ROOT)/src/platform/ftp_net.c $(ROOT)/src/res/icons.c \
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_input.c \
 		$(ROOT)/src/ui/ui_keyboard.c $(ROOT)/src/ui/ui_field.c \
 		$(ROOT)/src/ui/ui_window.c $(ROOT)/src/ui/ui_scroll.c \
@@ -1208,7 +1210,7 @@ test-fileui: bin
 
 .PHONY: test-ftp-dos
 test-ftp-dos: bin $(KBDHOOK_H) $(ROOT)/build/ftp-dos/ready
-	$(DJGPP_CC) $(CFLAGS) $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc \
+	$(DJGPP_CC) $(CFLAGS) $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc -isystem $(FTP_WATT) \
 		-ffunction-sections -fdata-sections -Wl,--gc-sections \
 		-o $(ROOT)/bin/FTPTEST.EXE tests/ftp_backend_test.c \
 		src/net/profile.c src/net/ftp.c src/platform/ftp_net.c \

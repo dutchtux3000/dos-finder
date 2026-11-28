@@ -10,6 +10,7 @@
 #include "app/app.h"
 #include "app/prefs.h"
 #include "app/session.h"
+#include "platform/ftp_net.h"
 #include "platform/plat.h"
 #include "ui/finderui.h"
 
@@ -34,6 +35,11 @@
 #define SET_PH       16
 #define SET_PG       4
 #define SET_DEFAULT_W 80
+#define SET_REFRESH_W 80
+#define SET_NETWORK_GROUP_Y 16
+#define SET_NETWORK_GROUP_PAD 28
+#define SET_NETWORK_FIXED_ROWS 4
+#define SET_NETWORK_ROW_H 14
 #define SET_BOX      UI_CHECKBOX_SIZE
 #define SET_SLIDER_N 8
 #define SET_DRAG_LBL   "Show window while dragging"
@@ -67,6 +73,7 @@ enum {
     HIT_SCROLL,
     HIT_MENUBLINK,
     HIT_SOUND,
+    HIT_REFRESH,
     HIT_BAR,
     HIT_DEFAULTS,
     HIT_CANCEL,
@@ -82,8 +89,14 @@ enum {
     POP_DATEFORMAT
 };
 
-enum { PAGE_GENERAL, PAGE_SCREEN, PAGE_MOUSE, PAGE_KEYBOARD, PAGE_DATETIME, PAGE_COUNT };
+enum {
+    PAGE_GENERAL, PAGE_SCREEN, PAGE_MOUSE, PAGE_KEYBOARD, PAGE_DATETIME,
+    PAGE_NETWORK, PAGE_COUNT
+};
 static int g_page;
+static NetworkInfo g_network_info;
+static const char *g_network_status;
+static int g_network_loaded;
 static char g_keytext[64];
 static UiTextField g_keyfield;
 static FinderPrefs g_draft;
@@ -138,6 +151,10 @@ static const int k_datetime[] = {
     HIT_DEFAULTS, HIT_OK, HIT_CANCEL, HIT_APPLY
 };
 
+static const int k_network[] = {
+    HIT_PAGES, HIT_REFRESH, HIT_OK, HIT_CANCEL, HIT_APPLY
+};
+
 typedef struct {
     int cx, cy, cw, ch;
     int py, vy, vh, bar_x;
@@ -159,6 +176,7 @@ typedef struct {
     int live_x, live_y;
     int menu_y;
     int sound_y;
+    int network_y, network_h, refresh_y;
 } SetLay;
 
 static int find_settings(void);
@@ -334,9 +352,24 @@ font8_w(const char *s)
 }
 
 static int
+network_group_height(void)
+{
+    int dns_rows;
+
+    if (g_network_status)
+        return SET_NETWORK_GROUP_PAD + ICON_SIZE;
+    dns_rows = g_network_info.dns_count ? g_network_info.dns_count : 1;
+    return SET_NETWORK_GROUP_PAD + (SET_NETWORK_FIXED_ROWS + dns_rows) * SET_NETWORK_ROW_H;
+}
+
+static int
 page_height(void)
 {
-    static const int heights[] = { 368, 200, 244, 256, 128 };
+    static const int heights[PAGE_COUNT] = {
+        368, 200, 244, 256, 128,
+        SET_NETWORK_GROUP_Y + SET_NETWORK_GROUP_PAD + 2 * SET_IN + UI_BTN_H
+            + (SET_NETWORK_FIXED_ROWS + NETWORK_DNS_MAX) * SET_NETWORK_ROW_H
+    };
     return heights[g_page];
 }
 
@@ -359,6 +392,9 @@ set_lay(const UiWindow *w, SetLay *L)
     g_scroll[g_page] = plat_clamp_int(g_scroll[g_page], 0,
                                      page_height() > L->vh ? page_height() - L->vh : 0);
     L->py = L->cy - g_scroll[g_page];
+    L->network_y = L->py + SET_NETWORK_GROUP_Y;
+    L->network_h = network_group_height();
+    L->refresh_y = L->network_y + L->network_h + SET_IN;
     L->screen_y = L->py + 16;
     L->mouse_y = L->screen_y;
     L->desk_y = L->screen_y;
@@ -481,6 +517,7 @@ reveal_focus(UiWindow *w)
     case HIT_REMEMBER: y = L.remember_y; break;
     case HIT_MENUBLINK: y = L.menu_y; break;
     case HIT_SOUND: y = L.sound_y; break;
+    case HIT_REFRESH: y = L.refresh_y; break;
     case HIT_RES: y = L.res_y; break;
     case HIT_BPP: y = L.bpp_y; break;
     case HIT_SAVER:
@@ -789,6 +826,11 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
             if (hit_pop_btn(&L, mx, my, POP_TIMEFORMAT)) return HIT_TIMEFORMAT;
             if (hit_pop_btn(&L, mx, my, POP_DATEFORMAT)) return HIT_DATEFORMAT;
         }
+        if (g_page == PAGE_NETWORK
+            && ui_in_rect(mx, my, L.gx + SET_IN, L.refresh_y,
+                          SET_REFRESH_W, UI_BTN_H)) {
+            return HIT_REFRESH;
+        }
         if (g_page == PAGE_GENERAL) {
             if (ui_in_rect(mx, my, L.key_x, L.menu_y, SET_TRACK_W, 20)) {
                 return HIT_MENUBLINK;
@@ -826,7 +868,7 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
         }
     }
     btn_rect(w, 3, &x, &y);
-    if (ui_in_rect(mx, my, x, y, SET_DEFAULT_W, UI_BTN_H)) {
+    if (g_page != PAGE_NETWORK && ui_in_rect(mx, my, x, y, SET_DEFAULT_W, UI_BTN_H)) {
         return HIT_DEFAULTS;
     }
     bw = UI_BTN_W;
@@ -1054,6 +1096,42 @@ draw_pop(const UiWindow *w)
 }
 
 static void
+draw_network_page(const SetLay *L)
+{
+    static const char *labels[] = {
+        "MAC address", "IP address", "Subnet mask", "Gateway", "DNS servers"
+    };
+    const char *values[] = {
+        g_network_info.mac, g_network_info.address, g_network_info.mask,
+        g_network_info.gateway, g_network_info.dns[0]
+    };
+    int x, y, i;
+    GrColor fg, bg;
+
+    x = L->gx + SET_IN;
+    y = L->network_y + 20;
+    fg = GrBlack();
+    bg = GrWhite();
+    ui_draw_group(L->gx, L->network_y, L->gw, L->network_h, "Network");
+    ui_icon_blit(x, y, icon_settings(PAGE_NETWORK), 0);
+    ui_draw_button(x, L->refresh_y, SET_REFRESH_W, UI_BTN_H, "Refresh",
+                   g_hit == HIT_REFRESH && g_over, g_focus == HIT_REFRESH);
+    x += ICON_SIZE + SET_IN;
+    if (g_network_status) {
+        ui_text_font(&GrFont_PC6x8, x, y, g_network_status, fg, bg);
+        return;
+    }
+    for (i = 0; i < (int)(sizeof(labels) / sizeof(labels[0])); i++) {
+        ui_text_font(&GrFont_PC8x8, x, y, labels[i], fg, bg);
+        ui_text_font(&GrFont_PC8x8, x + 104, y, values[i][0] ? values[i] : "Not set", fg, bg);
+        y += SET_NETWORK_ROW_H;
+    }
+    for (i = 1; i < g_network_info.dns_count; i++, y += SET_NETWORK_ROW_H) {
+        ui_text_font(&GrFont_PC8x8, x + 104, y, g_network_info.dns[i], fg, bg);
+    }
+}
+
+static void
 draw_settings(UiWindow *w)
 {
     SetLay L;
@@ -1066,7 +1144,9 @@ draw_settings(UiWindow *w)
     ui_clip_push(L.icon_x + 1, L.icon_y + 1,
                  L.icon_x + SET_PAGE_W - 1, L.icon_y + L.icon_h - 2);
     for (i = 0; i < PAGE_COUNT; i++) {
-        static const char *names[] = { "General", "Screen", "Mouse", "Keyboard", "Date and" };
+        static const char *names[PAGE_COUNT] = {
+            "General", "Screen", "Mouse", "Keyboard", "Date and", "Network"
+        };
         int iy, bottom, icon_y, chosen;
         GrColor fg, bg;
 
@@ -1294,6 +1374,10 @@ draw_settings(UiWindow *w)
         }
     }
 
+    if (g_page == PAGE_NETWORK) {
+        draw_network_page(&L);
+    }
+
     ui_clip_pop();
     if (page_height() > L.vh) {
         ui_draw_vscroll(L.bar_x, L.vy, L.vh,
@@ -1312,8 +1396,12 @@ draw_settings(UiWindow *w)
                    g_hit == HIT_APPLY && g_over, g_focus == HIT_APPLY);
 
     btn_rect(w, 3, &bx, &by);
-    ui_draw_button(bx, by, SET_DEFAULT_W, UI_BTN_H, "Defaults",
-                   g_hit == HIT_DEFAULTS && g_over, g_focus == HIT_DEFAULTS);
+    if (g_page == PAGE_NETWORK) {
+        ui_draw_button_disabled(bx, by, SET_DEFAULT_W, UI_BTN_H, "Defaults");
+    } else {
+        ui_draw_button(bx, by, SET_DEFAULT_W, UI_BTN_H, "Defaults",
+                       g_hit == HIT_DEFAULTS && g_over, g_focus == HIT_DEFAULTS);
+    }
 
     if (g_pop != POP_NONE) {
         draw_pop(w);
@@ -1450,6 +1538,9 @@ load_draft_from_live(void)
         g_draft.bpp = bpp;
     }
     g_page = PAGE_GENERAL;
+    g_network_loaded = 0;
+    g_network_status = NULL;
+    memset(&g_network_info, 0, sizeof(g_network_info));
     memset(g_scroll, 0, sizeof(g_scroll));
     g_page_scroll = 0;
     g_selector_tracking = 0;
@@ -1740,6 +1831,28 @@ settings_pop_dismiss(UiWindow *w)
 }
 
 static void
+refresh_network(UiWindow *w)
+{
+    ui_cursor_begin_wait();
+    g_network_status = network_info_read(&g_network_info);
+    g_network_loaded = 1;
+    ui_cursor_end_wait();
+    invalidate_settings(w);
+}
+
+static void
+select_page(UiWindow *w, int page)
+{
+    g_page = page;
+    page_reveal(w);
+    keyboard_preview(w);
+    if (page == PAGE_NETWORK && !g_network_loaded)
+        refresh_network(w);
+    else
+        invalidate_settings(w);
+}
+
+static void
 on_press(UiWindow *w, int mx, int my, long t, int shift)
 {
     UiState *ui;
@@ -1751,12 +1864,9 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
     if (hit == HIT_PAGES) {
         if (g_focus == HIT_SAVERMIN) minutes_set(g_draft.savermin, 0);
         pop_close(w);
-        g_page = idx;
-        page_reveal(w);
         g_focus = HIT_PAGES;
         g_hit = HIT_NONE;
-        keyboard_preview(w);
-        invalidate_settings(w);
+        select_page(w, idx);
         return;
     }
     if (g_pop != POP_NONE) {
@@ -1912,7 +2022,7 @@ on_move(UiWindow *w, int mx, int my)
         invalidate_settings(w);
         return;
     }
-    if (g_hit == HIT_DEFAULTS || g_hit == HIT_CANCEL
+    if (g_hit == HIT_REFRESH || g_hit == HIT_DEFAULTS || g_hit == HIT_CANCEL
         || g_hit == HIT_APPLY || g_hit == HIT_OK) {
         hit = hit_test(w, mx, my, &idx);
         g_over = (hit == g_hit);
@@ -1964,7 +2074,9 @@ on_release(UiWindow *w, int mx, int my)
     if (hit != which) {
         return;
     }
-    if (which == HIT_DEFAULTS) {
+    if (which == HIT_REFRESH) {
+        refresh_network(w);
+    } else if (which == HIT_DEFAULTS) {
         defaults_for_page();
     } else if (which == HIT_OK) {
         if (commit_draft()) {
@@ -1995,6 +2107,9 @@ focus_move(int dir)
     } else if (g_page == PAGE_DATETIME) {
         chain = k_datetime;
         n = sizeof(k_datetime) / sizeof(k_datetime[0]);
+    } else if (g_page == PAGE_NETWORK) {
+        chain = k_network;
+        n = sizeof(k_network) / sizeof(k_network[0]);
     } else {
         chain = k_general;
         n = sizeof(k_general) / sizeof(k_general[0]);
@@ -2069,6 +2184,10 @@ set_swatch_end(int hit, int last)
 static void
 focus_activate(UiWindow *w)
 {
+    if (g_focus == HIT_REFRESH) {
+        refresh_network(w);
+        return;
+    }
     if (g_focus == HIT_DEFAULTS) {
         defaults_for_page();
         return;
@@ -2225,9 +2344,7 @@ settings_key(UiWindow *w, GrEvent *ev)
         return;
     }
     if (g_focus == HIT_PAGES && (k == GrKey_Up || k == GrKey_Down)) {
-        g_page = (g_page + (k == GrKey_Up ? PAGE_COUNT - 1 : 1)) % PAGE_COUNT;
-        page_reveal(w);
-        invalidate_settings(w);
+        select_page(w, (g_page + (k == GrKey_Up ? PAGE_COUNT - 1 : 1)) % PAGE_COUNT);
         return;
     }
     if ((g_focus >= HIT_DELAY && g_focus <= HIT_BLINK) || g_focus == HIT_MENUBLINK) {

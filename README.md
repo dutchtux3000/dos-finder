@@ -88,7 +88,8 @@ selected on the desktop or in Manage Connections. See [Connections](assets/help/
 for file operations and window restore.
 
 On DOS, load your network adapter's packet driver and supply a Watt-32
-`WATTCP.CFG`. For explicit TLS, put a trusted PEM CA bundle named
+`WATTCP.CFG`. Check the active settings under **DF → Settings → Network**.
+For explicit TLS, put a trusted PEM CA bundle named
 `CACERT.PEM` beside `FINDER.EXE` and set the DOS date and time. TLS needs a cryptographic
 random source. DOS uses the CPU's RDRAND instruction when available or
 a trusted DOS `URANDOM$` character device. Linux uses the host TLS

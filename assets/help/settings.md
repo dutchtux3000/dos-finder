@@ -51,4 +51,19 @@ that field does not require changing a document.
 ## Date and Time
 Choose the clock and date formats and whether the menu-bar clock shows
 seconds. Clicking the clock switches between its time and date displays.
+
+## Network
+Choose **Network** to see the MAC address, IPv4 address,
+subnet mask, default gateway, and DNS servers in use by Finder on DOS.
+The page reads them the first time you select it after opening Settings.
+Choose **Refresh** below the network information to read the values again.
+Use Tab to focus **Refresh** and Enter or Space to activate it.
+
+Finder starts Watt-32 if needed, using the DOS packet driver and
+WATTCP.CFG. With `my_ip = dhcp`, getting an address can take a moment.
+No FTP connection is opened. Unconfigured values show **Not set**.
+If Watt-32 cannot start, the page shows a status message. The Linux
+build shows a DOS-only message. See [Connections](connections.md) for
+packet driver setup.
+
 Return to [Desktop](desktop.md) or see [Help navigation](help.md).

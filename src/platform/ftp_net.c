@@ -13,6 +13,10 @@
 #include <sys/segments.h>
 #include <tcp.h>
 
+/* The Watt-32 gateway header also declares an ARP handler. */
+typedef struct arp_Header arp_Header;
+#include <src/pcarp.h>
+
 /* The pinned Watt-32 calls its print hook with this buffer just before
  * rundown and abort. At that point the original segment limits are
  * still available. Log only assertions, never protocol or packet data. */
@@ -133,5 +137,58 @@ ftp_network_error(void)
     return "No DOS packet driver found.";
 #else
     return "Cannot create a TCP socket.";
+#endif
+}
+
+const char *
+network_info_read(NetworkInfo *info)
+{
+#ifdef __DJGPP__
+    const struct gate_entry *gateways;
+    mac_address mac;
+    BYTE mac_len;
+    unsigned long started;
+    int err, count, i, have_mac;
+#endif
+
+    memset(info, 0, sizeof(*info));
+#ifdef __DJGPP__
+    err = ftp_network_start();
+    if (err == FTP_ERR_NETWORK)
+        return ftp_network_error();
+    if (err)
+        return "Watt-32 startup failed. Check WATTCP.CFG.";
+
+    started = plat_msec();
+    have_mac = _eth_get_hwtype(NULL, &mac_len) && mac_len == sizeof(mac)
+        && pkt_get_addr(&mac);
+    if (have_mac) {
+        snprintf(info->mac, sizeof(info->mac), "%02X:%02X:%02X:%02X:%02X:%02X",
+                 (unsigned)mac[0], (unsigned)mac[1], (unsigned)mac[2],
+                 (unsigned)mac[3], (unsigned)mac[4], (unsigned)mac[5]);
+    }
+    if (my_ip_addr) {
+        _inet_ntoa(info->address, my_ip_addr);
+        _inet_ntoa(info->mask, sin_mask);
+    }
+    count = _arp_gateways_get(&gateways);
+    for (i = 0; i < count; i++) {
+        if (gateways[i].mask == 0 && gateways[i].subnet == 0) {
+            _inet_ntoa(info->gateway, gateways[i].gate_ip);
+            break;
+        }
+    }
+    for (i = 0; i < last_nameserver && i < MAX_NAMESERVERS
+         && info->dns_count < NETWORK_DNS_MAX; i++) {
+        if (def_nameservers[i])
+            _inet_ntoa(info->dns[info->dns_count++], def_nameservers[i]);
+    }
+    plat_log_step(started, "Watt-32 network info: MAC %s, IP %s, gateway %s, DNS servers %d",
+                  have_mac ? "available" : "unavailable",
+                  info->address[0] ? "set" : "unset",
+                  info->gateway[0] ? "set" : "unset", info->dns_count);
+    return NULL;
+#else
+    return "Watt-32 is available on DOS only.";
 #endif
 }

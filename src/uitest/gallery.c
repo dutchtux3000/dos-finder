@@ -546,7 +546,7 @@ static const struct {
 
 #define G_ASSET_GLYPH_N ((int)(sizeof(g_asset_glyphs) / sizeof(g_asset_glyphs[0])))
 #define G_ASSET_GLYPH_ROWS ((G_ASSET_GLYPH_N + 2) / 3)
-#define G_ASSET_ICON_N 24
+#define G_ASSET_ICON_N 25
 #define G_ASSET_ICON_ROWS ((G_ASSET_ICON_N + 5) / 6)
 #define G_ASSET_W 564
 #define G_ASSET_H (184 + G_ASSET_GLYPH_ROWS * 40 + G_ASSET_ICON_ROWS * 78)
@@ -620,7 +620,7 @@ draw_assets(UiWindow *w)
     icons[18] = icon_search();
     names[18] = "Search";
     y += 18;
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < G_ASSET_ICON_N - 19; i++) {
         icons[19 + i] = icon_settings(i);
     }
     names[19] = "General";
@@ -628,6 +628,7 @@ draw_assets(UiWindow *w)
     names[21] = "Mouse";
     names[22] = "Keys";
     names[23] = "Date/Time";
+    names[24] = "Network";
     for (i = 0; i < G_ASSET_ICON_N; i++) {
         ui_icon_blit(x + (i % 6) * 88, y + (i / 6) * 78, icons[i], 0);
         ui_text_font(&GrFont_PC8x8, x + (i % 6) * 88,

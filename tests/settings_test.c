@@ -32,10 +32,21 @@ static const UiWindow *damage_owner;
 static int preview_seconds, preview_drag, preview_scroll;
 static char test_root[] = "/tmp/finder-settings-XXXXXX";
 GrFont GrFont_PC8x8;
+GrFont GrFont_PC6x8;
 static struct _GR_driverInfo test_driver;
 static struct _GR_videoMode test_mode;
+static const struct _GR_colorInfo test_colors = { .white = 15 };
 const struct _GR_driverInfo *const GrDriverInfo = &test_driver;
+const struct _GR_colorInfo *const GrColorInfo = &test_colors;
 static int settings_errors;
+static int wait_cursor_depth;
+static int network_reads;
+static const char *network_text[9 + NETWORK_DNS_MAX];
+static int network_text_count;
+static int network_group_bottom;
+static int network_group_right;
+static int network_button_y;
+static int network_icon_right;
 
 static int first_help_calls, first_help_result, first_help_topic;
 int
@@ -76,6 +87,48 @@ void ui_invalidate_window(const UiWindow *w)
     if (w && w->in_use) ui_invalidate(w->x, w->y, w->w + UI_SHADOW, w->h + UI_SHADOW);
 }
 void ui_cursor_update(int x, int y) { (void)x; (void)y; }
+void ui_cursor_begin_wait(void)
+{
+    wait_cursor_depth++;
+    network_reads++;
+}
+void ui_cursor_end_wait(void)
+{
+    assert(wait_cursor_depth == 1);
+    wait_cursor_depth--;
+}
+GrColor (GrBlack)(void) { return 0; }
+GrColor (GrWhite)(void) { return 15; }
+void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed,
+                    int is_default)
+{
+    (void)x; (void)w; (void)h; (void)pressed; (void)is_default;
+    assert(strcmp(label, "Refresh") == 0);
+    network_button_y = y;
+}
+void ui_draw_group(int x, int y, int w, int h, const char *title)
+{
+    assert(strcmp(title, "Network") == 0);
+    network_group_bottom = y + h;
+    network_group_right = x + w;
+}
+void ui_icon_blit(int x, int y, const UiIcon *icon, int invert)
+{
+    assert(icon && strcmp(icon->name, "network") == 0 && icon->px && !invert);
+    assert(y + ICON_SIZE < network_group_bottom);
+    network_icon_right = x + ICON_SIZE;
+}
+void ui_text_font(GrFont *font, int x, int y, const char *text, GrColor fg, GrColor bg)
+{
+    int cell;
+
+    (void)fg; (void)bg;
+    cell = font == &GrFont_PC6x8 ? 6 : 8;
+    assert(x > network_icon_right && x + (int)strlen(text) * cell < network_group_right);
+    assert(y + 8 < network_group_bottom);
+    assert(network_text_count < (int)(sizeof(network_text) / sizeof(network_text[0])));
+    network_text[network_text_count++] = text;
+}
 
 UiState *ui_get(void) { return &test_ui; }
 int ui_close_window(int idx)
@@ -730,7 +783,7 @@ test_pages(void)
     assert(w.w == 448 && w.h == 380);
     assert(ICON_SIZE == 32);
     g_page_scroll = 0;
-    assert(PAGE_COUNT == 5 && PAGE_DATETIME == PAGE_KEYBOARD + 1);
+    assert(PAGE_COUNT == 6 && PAGE_NETWORK == PAGE_DATETIME + 1);
     assert(PAGE_COUNT * SET_PAGE_ROW > L.icon_h);
     for (i = 0; i < PAGE_COUNT; i++) {
         g_page = i;
@@ -830,12 +883,13 @@ test_pages(void)
         assert(hit_test(&w, x + 4, y + 4, &idx) == HIT_OK);
         btn_rect(&w, 3, &dx, &dy);
         assert(dy == y && dx + SET_DEFAULT_W + 2 * UI_DEFAULT_RING < x);
-        assert(hit_test(&w, dx + 4, dy + 4, &idx) == HIT_DEFAULTS);
+        assert(hit_test(&w, dx + 4, dy + 4, &idx)
+               == (page == PAGE_NETWORK ? HIT_NONE : HIT_DEFAULTS));
         assert(hit_test(&w, dx + SET_DEFAULT_W - 1, dy + UI_BTN_H - 1, &idx)
-               == HIT_DEFAULTS);
+               == (page == PAGE_NETWORK ? HIT_NONE : HIT_DEFAULTS));
         g_focus = HIT_OK;
         focus_move(-1);
-        assert(g_focus == HIT_DEFAULTS);
+        assert(g_focus == (page == PAGE_NETWORK ? HIT_REFRESH : HIT_DEFAULTS));
         focus_move(1);
         assert(g_focus == HIT_OK);
         g_focus = HIT_APPLY;
@@ -845,6 +899,7 @@ test_pages(void)
         assert(g_focus == (page == PAGE_GENERAL ? HIT_COLOR
                           : page == PAGE_SCREEN ? HIT_RES
                           : page == PAGE_MOUSE ? HIT_SPEED
+                          : page == PAGE_NETWORK ? HIT_REFRESH
                           : page == PAGE_DATETIME ? HIT_TIMEFORMAT : HIT_DELAY));
         for (i = 0; i < 12 && g_focus != HIT_OK; i++) {
             focus_move(1);
@@ -933,7 +988,7 @@ test_page_defaults(void)
             expected.wheel = defaults.wheel;
             g_sample = 2;
             g_sample_t = 1234;
-        } else {
+        } else if (page == PAGE_KEYBOARD) {
             expected.keydelay = defaults.keydelay;
             expected.keyrate = defaults.keyrate;
             expected.blink = defaults.blink;
@@ -1419,6 +1474,96 @@ test_datetime(void)
 }
 
 static void
+test_network_page(void)
+{
+    UiWindow *settings;
+    GrEvent ev;
+    SetLay L;
+    int x, y, i;
+
+    memset(&test_ui, 0, sizeof(test_ui));
+    settings = &test_ui.windows[0];
+    settings->in_use = 1;
+    settings->kind = UI_WK_DIALOG;
+    settings->w = UI_SETTINGS_W;
+    settings->h = UI_SETTINGS_H;
+    network_reads = 0;
+    load_draft_from_live();
+    assert(!g_network_loaded && network_reads == 0);
+
+    page_scroll_to(settings, PAGE_NETWORK * SET_PAGE_ROW);
+    set_lay(settings, &L);
+    on_press(settings, L.icon_x + 4, page_row_y(&L, PAGE_NETWORK) + 20, 0, 0);
+    assert(g_page == PAGE_NETWORK && g_network_loaded && network_reads == 1);
+    assert(wait_cursor_depth == 0);
+    set_lay(settings, &L);
+    network_text_count = 0;
+    draw_network_page(&L);
+    assert(network_text_count == 1 && strstr(network_text[0], "DOS only"));
+    assert(network_button_y == L.refresh_y && network_button_y > network_group_bottom);
+
+    x = L.gx + SET_IN + 4;
+    y = L.refresh_y + 4;
+    on_press(settings, x, y, 0, 0);
+    on_move(settings, x, y + UI_BTN_H);
+    assert(!g_over);
+    on_release(settings, x, y + UI_BTN_H);
+    assert(network_reads == 1);
+    on_press(settings, x, y, 0, 0);
+    on_release(settings, x, y);
+    assert(network_reads == 2 && g_focus == HIT_REFRESH && wait_cursor_depth == 0);
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_Return;
+    settings_event(settings, &ev);
+    assert(network_reads == 3 && wait_cursor_depth == 0);
+    assert(ui_count_kind(UI_WK_DIALOG) == 1 && test_ui.active_win == 0);
+
+    /* Exercise the successful DOS layout, including a full list of DNS servers. */
+    g_network_status = NULL;
+    strcpy(g_network_info.mac, "01:23:45:67:89:AB");
+    strcpy(g_network_info.address, "192.168.0.2");
+    strcpy(g_network_info.mask, "255.255.255.0");
+    strcpy(g_network_info.gateway, "192.168.0.1");
+    g_network_info.dns_count = NETWORK_DNS_MAX;
+    for (i = 0; i < NETWORK_DNS_MAX; i++)
+        snprintf(g_network_info.dns[i], sizeof(g_network_info.dns[i]), "192.168.0.%d", i + 10);
+    set_lay(settings, &L);
+    network_text_count = 0;
+    draw_network_page(&L);
+    assert(network_text_count == 19 && network_button_y > network_group_bottom);
+    assert(network_button_y + UI_BTN_H + UI_DEFAULT_RING <= L.vy + L.vh);
+    assert(hit_test(settings, x, network_button_y + 4, &i) == HIT_REFRESH);
+    assert(strcmp(network_text[1], "01:23:45:67:89:AB") == 0);
+    assert(strcmp(network_text[3], "192.168.0.2") == 0);
+    assert(strcmp(network_text[5], "255.255.255.0") == 0);
+    assert(strcmp(network_text[7], "192.168.0.1") == 0);
+    assert(strcmp(network_text[9], "192.168.0.10") == 0);
+    assert(strcmp(network_text[18], "192.168.0.19") == 0);
+
+    g_focus = HIT_PAGES;
+    ev.p1 = GrKey_Up;
+    settings_event(settings, &ev);
+    ev.p1 = GrKey_Down;
+    settings_event(settings, &ev);
+    assert(g_page == PAGE_NETWORK && network_reads == 3);
+    ev.p1 = GrKey_Tab;
+    settings_event(settings, &ev);
+    assert(g_focus == HIT_REFRESH);
+    ev.p1 = ' ';
+    settings_event(settings, &ev);
+    assert(network_reads == 4 && g_network_status && !g_network_info.mac[0]);
+
+    load_draft_from_live();
+    assert(g_page == PAGE_GENERAL && !g_network_loaded && network_reads == 4);
+    g_focus = HIT_PAGES;
+    ev.p1 = GrKey_Up;
+    settings_event(settings, &ev);
+    assert(g_page == PAGE_NETWORK && g_network_loaded && network_reads == 5);
+}
+
+static void
 test_section_scrolling(void)
 {
     UiWindow *w;
@@ -1453,9 +1598,13 @@ test_section_scrolling(void)
     ev.p1 = GrKey_Down; settings_event(w, &ev);
     assert(g_page == PAGE_DATETIME && g_draft.hour12 == 1 && g_draft.seconds == 1);
     ev.p1 = GrKey_Down; settings_event(w, &ev);
+    assert(g_page == PAGE_NETWORK && g_page_scroll == maxs);
+    settings_event(w, &ev);
     assert(g_page == PAGE_GENERAL && g_page_scroll == 0);
     ev.p1 = GrKey_Up; settings_event(w, &ev);
-    assert(g_page == PAGE_DATETIME && g_page_scroll == maxs);
+    assert(g_page == PAGE_NETWORK && g_page_scroll == maxs);
+    settings_event(w, &ev);
+    assert(g_page == PAGE_DATETIME);
     ev.p1 = GrKey_Tab; settings_event(w, &ev);
     assert(g_focus == HIT_TIMEFORMAT);
     g_focus = HIT_PAGES;
@@ -1569,8 +1718,9 @@ main(void)
     test_wheel();
     test_datetime();
     test_section_scrolling();
+    test_network_page();
     test_local_redraws();
     assert(rmdir(test_root) == 0);
-    puts("Settings: preferences, timing, page geometry, focus, text field, page defaults, shortcut routing, scrolling, field cursor, screensaver, mouse wheel, date/time formats, and section scrolling passed");
+    puts("Settings: preferences, timing, page geometry, focus, text field, page defaults, shortcut routing, scrolling, field cursor, screensaver, mouse wheel, date/time formats, section scrolling, and network page passed");
     return 0;
 }

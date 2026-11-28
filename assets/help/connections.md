@@ -1,6 +1,9 @@
 # Connections
 
 Choose **Special > Manage Connections** to save and open FTP connections.
+To check DOS network settings before connecting, choose
+**DF > Settings > Network**. See [Settings](settings.md).
+
 In **New** or **Edit**, click the **Type** pulldown to choose the
 connection type. With the keyboard, use Tab to focus **Type**, press
 Space to open it, use the arrow keys, then press Enter to choose.

@@ -10,7 +10,7 @@ Follow [UI-SPEC.md](../UI-SPEC.md) for the button, popup, field, checkbox, group
 
 The fixed window contains two independently scrolling panes, a separator, and a footer.
 
-- A framed icon column on the left, `SET_COLUMN` (96) wide, from `SET_MARGIN` (8) under the title to the separator. Five 72 px rows: General, Screen, Mouse, Keyboard, Date and Time. The 84 px frame includes a standard 16 px scrollbar; icons and labels use the remaining width. Each row has a 32×32 settings icon and a centered `PC6x8` name. Date and Time wraps its label over two lines and uses its own calendar-and-clock icon (`gfx/icons/settings_datetime.png`). The chosen row inverts. Rows clip inside the list and cannot be clicked outside it. The column is the first stop in every Tab chain. The section list draws no focus ring; the selected row stays inverted and keyboard navigation still works. Wheel, scrollbar arrows/repeat, track paging, and thumb dragging scroll the list independently of the right pane. Thumb dragging follows **Show contents while scrolling**. Keyboard selection reveals the selected row.
+- A framed icon column on the left, `SET_COLUMN` (96) wide, from `SET_MARGIN` (8) under the title to the separator. Six 72 px rows: General, Screen, Mouse, Keyboard, Date and Time, and Network. The 84 px frame includes a standard 16 px scrollbar; icons and labels use the remaining width. Each row has a 32×32 settings icon and a centered `PC6x8` name. Date and Time wraps its label over two lines and uses its own calendar-and-clock icon (`gfx/icons/settings_datetime.png`). The chosen row inverts. Rows clip inside the list and cannot be clicked outside it. The column is the first stop in every Tab chain. The section list draws no focus ring; the selected row stays inverted and keyboard navigation still works. Wheel, scrollbar arrows/repeat, track paging, and thumb dragging scroll the list independently of the right pane. Thumb dragging follows **Show contents while scrolling**. Keyboard selection reveals the selected row.
 - A right pane. Groups start at `SET_MARGIN + SET_COLUMN`. The pane width leaves `UI_SCROLL_W` and 8 px for the scrollbar. The scrollbar is drawn only when that page is taller than the viewport. Clicks in an empty gutter do nothing.
 - A 1 px separator across the content, `SET_IN + UI_DEFAULT_RING + UI_BTN_H + 8` above the content bottom.
 - Footer. **Defaults** (`SET_DEFAULT_W`, 80) is on the left at `SET_IN` (12). **OK**, **Cancel**, and **Apply** (`UI_BTN_W`) sit on the right, 12 px apart. OK is the default. The button row is vertically centered between the separator and the content bottom, with room for the OK ring inside the frame.
@@ -19,7 +19,7 @@ The window opens on General with the ring on OK. Return or Space runs the focuse
 
 ## Pages
 
-Content heights, from the content origin, are General 368, Screen 200, Mouse 244, Keyboard 256, and Date and Time 128. Each page keeps its scroll until the window closes. Tab reveals the focused control. A control clipped by the footer cannot be clicked. Wheel, Page Up, Page Down, arrows, track paging, and the thumb scroll the pane. The thumb follows **Show contents while scrolling**.
+Content heights, from the content origin, are General 368, Screen 200, Mouse 244, Keyboard 256, Date and Time 128, and Network 284. Each page keeps its scroll until the window closes. Tab reveals the focused control. A control clipped by the footer cannot be clicked. Wheel, Page Up, Page Down, arrows, track paging, and the thumb scroll the pane. The thumb follows **Show contents while scrolling**.
 
 Group titles and the checkbox, popup, and slider recipes are the shared ones. Pads inside a group are `SET_IN` (12).
 
@@ -67,6 +67,19 @@ Menu blinking is the General slider. It is not this blink rate. The same count b
 Time format offers **24-hour** (default) and **12-hour (AM/PM)**. Date format offers **DD-MM-YYYY** (default), **DD/MM/YYYY**, **MM/DD/YYYY**, **YYYY-MM-DD**, **DD.MM.YYYY**, and **YYYY/MM/DD**. The popups are at 36 and 68 px in the Date and Time group (top 16, height 112) on its own page below Keyboard. Show seconds sits below them at 100 px. Both preview immediately in the menu clock, folder lists, Search, and open Info windows; Cancel restores the saved formats. File timestamps use local time consistently, and unknown dates show `-`. Show seconds controls only the menu clock.
 
 
+### Network
+
+The Network section follows Date and Time. The Network group starts at
+16 px and shows `gfx/icons/settings_network.png` beside the MAC address,
+IPv4 address, subnet mask, default gateway, and configured DNS servers
+from Watt-32. Rows are 14 px high and each DNS server gets its own row.
+**Refresh** sits 12 px below the group.
+
+Selecting the section first reads the values. The page keeps that snapshot
+until **Refresh** reads it again or Settings closes. A missing packet
+driver, Watt-32 startup failure, or the Linux build shows a status message
+inside the group. Defaults is disabled on this page.
+
 ## Keys
 
 One chain per page. It wraps. On a button, popup, or checkbox, Right and Down move next and Left and Up move back. On a slider, Left and Right change the value. On a color or pattern row, Left and Right change the swatch and Up and Down leave the row. A click focuses that control, except the double-click square. An open popup keeps every key. Esc closes the popup first, then discards the draft.
@@ -78,8 +91,9 @@ One chain per page. It wraps. On a button, popup, or checkbox, Right and Down mo
 | Mouse | icon column, Speed, Double-click, Scroll with the mouse wheel, Defaults, OK, Cancel, Apply |
 | Keyboard | icon column, Delay, Rate, Blink, test field, Defaults, OK, Cancel, Apply |
 | Date and Time | icon column, Time format, Date format, Show seconds, Defaults, OK, Cancel, Apply |
+| Network | icon column, Refresh, OK, Cancel, Apply |
 
-With the icon column focused, Up and Down cycle through all five pages and reveal the chosen row. Page Up and Page Down scroll the section list without changing the selected page; elsewhere they scroll the right pane. An open popup consumes keys until dismissed.
+With the icon column focused, Up and Down cycle through all six pages and reveal the chosen row. Page Up and Page Down scroll the section list without changing the selected page; elsewhere they scroll the right pane. An open popup consumes keys until dismissed.
 
 ## Commit
 

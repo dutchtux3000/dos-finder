@@ -75,6 +75,17 @@ CONF
         > "$dir/$mode.log" 2>&1
     tr -d '\r' < "$guest/RESULT.TXT" | tee "$dir/$mode.result"
 }
+run_guest network
+grep -q '^NETWORK DHCP OK$' "$dir/network.result"
+test "$(grep -Fc 'Watt-32 startup: error 0 (ok)' "$guest/NETINFO.LOG")" -eq 1
+test "$(grep -Fc 'Watt-32 network info: MAC available, IP set, gateway set, DNS servers' "$guest/NETINFO.LOG")" -eq 2
+cp "$guest/WATTCP.CFG" "$dir/dhcp.cfg"
+printf '%s\r\n' 'my_ip = 10.0.2.50' 'netmask = 255.255.255.0' \
+    'gateway = 10.0.2.1, 192.168.0.0, 255.255.0.0' 'gateway = 10.0.2.2' \
+    'nameserver = 10.0.2.3' 'nameserver = 10.0.2.4' > "$guest/WATTCP.CFG"
+run_guest netstatic
+grep -q '^NETWORK STATIC OK$' "$dir/netstatic.result"
+cp "$dir/dhcp.cfg" "$guest/WATTCP.CFG"
 run_guest online
 grep -q '^FTPS OK$' "$dir/online.result"
 cmp "$guest/DOWN.BIN" "$server/Sub dir/probe #.bin"

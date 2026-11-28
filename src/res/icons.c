@@ -74,12 +74,13 @@ static const UiIcon ic_error = {
     "error", finder_icon_error, finder_icon_error_16
 };
 #ifndef FINDER_INSTALL
-static const UiIcon ic_settings[5] = {
+static const UiIcon ic_settings[] = {
     { "general", finder_icon_settings_general, finder_icon_settings_general_16 },
     { "screen", finder_icon_settings_screen, finder_icon_settings_screen_16 },
     { "mouse", finder_icon_settings_mouse, finder_icon_settings_mouse_16 },
     { "keyboard", finder_icon_settings_keyboard, finder_icon_settings_keyboard_16 },
-    { "datetime", finder_icon_settings_datetime, finder_icon_settings_datetime_16 }
+    { "datetime", finder_icon_settings_datetime, finder_icon_settings_datetime_16 },
+    { "network", finder_icon_settings_network, finder_icon_settings_network_16 }
 };
 static const UiIcon ic_finder = {
     "finder", finder_icon_finder, finder_icon_finder_16
