@@ -10,6 +10,12 @@
 #include "platform/plat.h"
 #include "platform/plat_mixer_sb16.h"
 
+/* Keep decoding in short periods. Add queued periods when the UI misses
+ * a refill. Reserve one more DMA slot for a silent guard when possible. */
+#define SB_MIN_PERIOD_MS 45
+#define SB_INITIAL_QUEUE 2
+#define SB_MAX_QUEUE 6
+
 static int g_open;
 static int g_running;
 static int g_held;
@@ -24,13 +30,29 @@ static int g_channels;
 static int g_bits;
 static int g_rate;
 static unsigned long g_phys;
+static unsigned g_slots;
+static unsigned g_queue_limit;
+static unsigned g_queue;
+static unsigned g_preferred_queue = SB_INITIAL_QUEUE;
 static unsigned g_filled;
+static unsigned g_drain_target;
 static volatile unsigned g_sb_irqs;
 static volatile unsigned g_base_io;
 static volatile unsigned g_irq_no;
 static volatile unsigned g_is16;
 static unsigned char g_old21, g_old_a1, g_touch21, g_touch_a1;
 static _go32_dpmi_seginfo g_wrap, g_old_vec;
+
+static struct {
+    int active;
+    unsigned long started;
+    unsigned long first_late;
+    unsigned long late_refills;
+    unsigned max_late_periods;
+    unsigned initial_queue;
+    unsigned long submitted;
+    unsigned long completed;
+} g_trace;
 
 static const int k_car[18] = {
     3, 4, 5, 9, 10, 11, 15, 16, 17
@@ -256,7 +278,7 @@ dma_program(void)
         io_outb(k_addr16[ch], (unsigned char)((lo >> 8) & 0xFF));
         page = (unsigned)((g_phys >> 16) & 0xFFu);
         io_outb(k_page16[ch], (unsigned char)page);
-        count = (unsigned long)g_period_bytes - 1ul;
+        count = (unsigned long)g_period_bytes * g_slots / 2ul - 1ul;
         io_outb(k_cnt16[ch], (unsigned char)(count & 0xFF));
         io_outb(k_cnt16[ch], (unsigned char)((count >> 8) & 0xFF));
     } else {
@@ -268,7 +290,7 @@ dma_program(void)
         io_outb(k_addr8[ch], (unsigned char)((lo >> 8) & 0xFF));
         page = (unsigned)((g_phys >> 16) & 0xFFu);
         io_outb(k_page8[ch], (unsigned char)page);
-        count = (unsigned long)g_period_bytes * 2ul - 1ul;
+        count = (unsigned long)g_period_bytes * g_slots - 1ul;
         io_outb(k_cnt8[ch], (unsigned char)(count & 0xFF));
         io_outb(k_cnt8[ch], (unsigned char)((count >> 8) & 0xFF));
     }
@@ -442,17 +464,101 @@ sb_kick(void)
     return 1;
 }
 
+static unsigned long
+sb_slot(unsigned period)
+{
+    return g_phys + (unsigned long)(period % g_slots) * g_period_bytes;
+}
+
+static void
+sb_silence_slot(unsigned period)
+{
+    unsigned char silence[1024];
+    unsigned long dest;
+    int left, n;
+
+    dest = sb_slot(period);
+    memset(silence, g_sixteen ? 0 : 128, sizeof(silence));
+    left = g_period_bytes;
+    while (left > 0) {
+        n = left < (int)sizeof(silence) ? left : (int)sizeof(silence);
+        dosmemput(silence, (size_t)n, dest);
+        dest += (unsigned long)n;
+        left -= n;
+    }
+}
+
+static void
+sb_clear_ring(void)
+{
+    unsigned slot;
+
+    if (g_queue < g_slots) {
+        for (slot = 0; slot < g_slots; slot++) {
+            sb_silence_slot(slot);
+        }
+    }
+}
+
+static void
+sb_recover(unsigned irqs)
+{
+    unsigned overdue, room;
+
+    /* Every submitted period has played. The DSP can already be reading
+     * the next slot, so stop DMA before filling from the decoder again. */
+    sb_stop_hw();
+    overdue = irqs - g_filled + 1u;
+    if (g_trace.active) {
+        if (g_trace.late_refills == 0) {
+            g_trace.first_late = plat_msec() - g_trace.started;
+        }
+        g_trace.late_refills++;
+        if (overdue > g_trace.max_late_periods) {
+            g_trace.max_late_periods = overdue;
+        }
+        g_trace.submitted += g_filled;
+        g_trace.completed += g_sb_irqs;
+    }
+    room = g_queue_limit - g_queue;
+    g_queue += overdue < room ? overdue + 1u : room;
+    if (g_queue > g_preferred_queue) {
+        g_preferred_queue = g_queue;
+    }
+    g_sb_irqs = 0;
+    g_filled = 0;
+    g_drain_target = 0;
+    sb_clear_ring();
+}
+
 void
 plat_audio_close(void)
 {
+    int was_running;
+
+    was_running = g_running;
     sb_stop_hw();
     irq_off();
     if (g_sel >= 0) {
         __dpmi_free_dos_memory(g_sel);
         g_sel = -1;
     }
+    if (g_open && g_trace.active) {
+        plat_log("sound SB16 summary: running at close=%d, submitted=%lu periods, "
+                 "DMA IRQs=%lu, late refills=%lu, max overdue=%u periods, "
+                 "queue=%u to %u of %u periods",
+                 was_running, g_trace.submitted + g_filled,
+                 g_trace.completed + g_sb_irqs, g_trace.late_refills,
+                 g_trace.max_late_periods, g_trace.initial_queue,
+                 g_queue, g_queue_limit);
+        if (g_trace.late_refills != 0) {
+            plat_log("sound SB16: first late refill %lu ms after device open",
+                     g_trace.first_late);
+        }
+    }
     g_open = 0;
     g_filled = 0;
+    g_drain_target = 0;
     g_sb_irqs = 0;
     g_period_bytes = 0;
     g_held = 0;
@@ -492,7 +598,6 @@ plat_audio_resume(void)
 void
 plat_audio_silence(void)
 {
-    sb_stop_hw();
     plat_audio_close();
 }
 
@@ -500,7 +605,7 @@ int
 plat_audio_open(int rate, int channels, int bits, int frames, int *got_frames)
 {
     const char *env;
-    int port, irq, dma8, dma16, sixteen;
+    int port, irq, dma8, dma16, sixteen, min_frames;
     unsigned long bytes, bpf;
 
     plat_audio_close();
@@ -551,25 +656,50 @@ plat_audio_open(int rate, int channels, int bits, int frames, int *got_frames)
         plat_log("sound card: DSP did not answer at %X", port);
         return PLAT_AUDIO_NOCARD;
     }
+    min_frames = (rate * SB_MIN_PERIOD_MS + 999) / 1000;
+    if (frames < min_frames) {
+        frames = min_frames;
+    }
     bpf = (unsigned long)channels * (unsigned long)(bits / 8);
     bytes = bpf * (unsigned long)frames;
     if (bytes < 1 || bytes > 32768ul) {
         return PLAT_AUDIO_NOMEM;
     }
     g_period_bytes = (int)bytes;
-    if (!dos_alloc(bytes * 2ul)) {
+    g_slots = SB_MAX_QUEUE + 1u;
+    while (g_slots >= SB_INITIAL_QUEUE) {
+        if (bytes * g_slots <= (sixteen ? 0x20000ul : 0x10000ul)
+            && dos_alloc(bytes * g_slots)) {
+            break;
+        }
+        g_slots--;
+    }
+    if (g_slots < SB_INITIAL_QUEUE) {
         plat_log("sound card: DOS memory");
         g_period_bytes = 0;
         return PLAT_AUDIO_NOMEM;
     }
+    g_queue_limit = g_slots > SB_INITIAL_QUEUE ? g_slots - 1u : g_slots;
+    g_queue = g_preferred_queue < g_queue_limit ? g_preferred_queue : g_queue_limit;
     if (!irq_on()) {
         plat_audio_close();
         plat_log("sound card: IRQ %d", irq);
         return PLAT_AUDIO_NOCARD;
     }
+    sb_clear_ring();
     g_open = 1;
     g_filled = 0;
     g_running = 0;
+    memset(&g_trace, 0, sizeof(g_trace));
+    g_trace.active = plat_log_active();
+    if (g_trace.active) {
+        plat_log("sound SB16: port=%X, IRQ=%d, DMA=%d, "
+                 "period=%d frames (%d bytes), %u DMA slots, queue=%u of %u",
+                 (unsigned)g_base, g_irq, g_dma, frames, g_period_bytes,
+                 g_slots, g_queue, g_queue_limit);
+        g_trace.initial_queue = g_queue;
+        g_trace.started = plat_msec();
+    }
     if (got_frames != NULL) {
         *got_frames = frames;
     }
@@ -584,36 +714,42 @@ plat_audio_ready(void)
     if (!g_open || g_held) {
         return 0;
     }
-    if (g_filled < 2) {
+    irqs = g_sb_irqs;
+    if (g_running && irqs >= g_filled) {
+        sb_recover(irqs);
         return 1;
     }
-    irqs = g_sb_irqs;
-    return (irqs + 2u > g_filled) ? 1 : 0;
+    return g_filled - irqs < g_queue;
 }
 
 int
 plat_audio_write(const void *pcm, int bytes)
 {
-    unsigned half;
-    unsigned long dest;
+    unsigned irqs;
 
     if (!g_open || pcm == NULL || g_period_bytes < 1) {
         return -1;
     }
-    if (g_held) {
-        return 1;
-    }
-    if (g_filled >= 2 && g_sb_irqs + 2u <= g_filled) {
-        return 1;
-    }
     if (bytes < g_period_bytes) {
         return -1;
     }
-    half = g_filled & 1u;
-    dest = g_phys + (unsigned long)half * (unsigned long)g_period_bytes;
-    dosmemput(pcm, (size_t)g_period_bytes, dest);
+    if (!plat_audio_ready()) {
+        return 1;
+    }
+    dosmemput(pcm, (size_t)g_period_bytes, sb_slot(g_filled));
+    irqs = g_sb_irqs;
+    if (g_running && irqs >= g_filled) {
+        /* DMA caught up during the copy. Keep this decoded period. */
+        sb_recover(irqs);
+        dosmemput(pcm, (size_t)g_period_bytes, sb_slot(g_filled));
+    }
     g_filled++;
-    if (g_filled == 2) {
+    g_drain_target = 0;
+    if (g_queue < g_slots && g_filled > g_queue) {
+        /* Clear the consumed slot so an unqueued DMA period is silent. */
+        sb_silence_slot(g_filled - g_queue - 1u);
+    }
+    if (!g_running && g_filled == g_queue) {
         if (!sb_kick()) {
             plat_log("sound card: DSP start failed");
             sb_stop_hw();
@@ -621,6 +757,34 @@ plat_audio_write(const void *pcm, int bytes)
         }
     }
     return 0;
+}
+
+int
+plat_audio_drain(void)
+{
+    unsigned irqs;
+
+    if (!g_open || g_filled == 0) {
+        return 0;
+    }
+    if (g_held) {
+        return 1;
+    }
+    if (g_drain_target == 0) {
+        g_drain_target = g_filled;
+    }
+    irqs = g_sb_irqs;
+    if (irqs >= g_drain_target) {
+        return 0;
+    }
+    if (g_filled == g_drain_target && g_filled - irqs < g_slots) {
+        sb_silence_slot(g_filled);
+        g_filled++;
+        if (!g_running && !sb_kick()) {
+            return -1;
+        }
+    }
+    return 1;
 }
 
 int

@@ -191,6 +191,12 @@ plat_pathcasecmp(const char *a, const char *b)
 static FILE *g_log;
 static unsigned long g_log_start;
 
+int
+plat_log_active(void)
+{
+    return g_log != NULL;
+}
+
 unsigned long
 plat_msec(void)
 {

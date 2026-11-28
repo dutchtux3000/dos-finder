@@ -31,6 +31,8 @@ The [CD player](cd.md) keeps the Finder menus.
 The status line distinguishes playing, paused, and stopped. The elapsed
 and total times show your position. Opening another sound replaces the
 current sound in the same window and starts the new file.
+When the file ends, Sound plays the audio still queued on the device
+before returning to the beginning.
 
 A tracker module plays once and then stops. There is no loop button.
 WAV, MP3, and tracker modules use the PCM level. MIDI uses the MIDI
@@ -51,6 +53,19 @@ Use [Sound mixer](mixer.md) for Master, PCM, and MIDI levels and mute.
 Check both the relevant channel and Master when playback is silent.
 A file that cannot be decoded shows an error with a reason. Opening sound
 from a protected zip can also need the archive password.
+
+On DOS, Finder queues more audio after a missed Sound Blaster refill,
+up to six periods if DOS memory permits. At 44.1 kHz this gives Finder
+about 225 ms to handle a delay when the queue is full. Finder starts
+later files with the larger queue until you quit. A larger queue can
+make a seek take longer to be heard.
+
+For clicks or gaps, start Finder with **--log** (or **/log** on DOS) and
+play the file until the problem happens. Note the elapsed time shown in
+the player, then stop or close playback to write the audio summary to
+FINDER.LOG. On DOS the log is beside FINDER.EXE. On Linux it is in
+dosroot/C. The summary records refill timing, Sound Blaster queue sizes
+and late refills, or ALSA underruns and short writes.
 
 Close with the close box to stop playback and release the file. Files read
 from a zip use a temporary copy; playing them does not update the archive.

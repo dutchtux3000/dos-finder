@@ -32,6 +32,19 @@ static int g_channels;
 static int g_bits;
 static int g_logged;
 
+static struct {
+    int active;
+    unsigned long started;
+    long first_underrun;
+    unsigned long underruns;
+    unsigned long would_block;
+    unsigned long short_writes;
+    unsigned long missing_frames;
+    unsigned long avail_errors;
+    int avail_error;
+    int prepare_error;
+} g_trace;
+
 static const int k_car[18] = {
     3, 4, 5, 9, 10, 11, 15, 16, 17
 };
@@ -46,7 +59,24 @@ log_alsa(int err)
         return;
     }
     g_logged = 1;
-    plat_log("sound alsa: %s", snd_strerror(err));
+    plat_log("sound ALSA: error %d (%s)", err, snd_strerror(err));
+}
+
+static void
+recover_underrun(void)
+{
+    int err;
+
+    err = snd_pcm_prepare(g_pcm);
+    if (g_trace.active) {
+        if (g_trace.underruns == 0) {
+            g_trace.first_underrun = (long)(plat_msec() - g_trace.started);
+        }
+        g_trace.underruns++;
+        if (err < 0) {
+            g_trace.prepare_error = err;
+        }
+    }
 }
 
 int
@@ -61,6 +91,7 @@ plat_audio_open(int rate, int channels, int bits, int frames, int *got_frames)
     int err, dir;
 
     plat_audio_close();
+    g_logged = 0;
     if (got_frames != NULL) {
         *got_frames = 0;
     }
@@ -146,6 +177,16 @@ plat_audio_open(int rate, int channels, int bits, int frames, int *got_frames)
     g_frames = (int)period;
     g_channels = channels;
     g_bits = bits;
+    memset(&g_trace, 0, sizeof(g_trace));
+    g_trace.active = plat_log_active();
+    if (g_trace.active) {
+        if (snd_pcm_hw_params_get_buffer_size(hw, &buffer) == 0) {
+            plat_log("sound ALSA default: period=%lu frames, buffer=%lu frames, "
+                     "start threshold=%lu frames", (unsigned long)period,
+                     (unsigned long)buffer, (unsigned long)period);
+        }
+        g_trace.started = plat_msec();
+    }
     if (got_frames != NULL) {
         *got_frames = g_frames;
     }
@@ -159,6 +200,27 @@ plat_audio_close(void)
         snd_pcm_drop(g_pcm);
         snd_pcm_close(g_pcm);
         g_pcm = NULL;
+        if (g_trace.active) {
+            plat_log("sound ALSA summary: underruns=%lu, would block=%lu, "
+                     "short writes=%lu, frames missing from short writes=%lu, "
+                     "availability errors=%lu",
+                     g_trace.underruns, g_trace.would_block,
+                     g_trace.short_writes, g_trace.missing_frames,
+                     g_trace.avail_errors);
+            if (g_trace.underruns != 0) {
+                plat_log("sound ALSA: first underrun %ld ms after device open",
+                         g_trace.first_underrun);
+            }
+            if (g_trace.avail_errors != 0) {
+                plat_log("sound ALSA availability: last error %d (%s)",
+                         g_trace.avail_error, snd_strerror(g_trace.avail_error));
+            }
+            if (g_trace.prepare_error != 0) {
+                plat_log("sound ALSA underrun recovery: error %d (%s)",
+                         g_trace.prepare_error,
+                         snd_strerror(g_trace.prepare_error));
+            }
+        }
     }
     g_open = 0;
     g_frames = 0;
@@ -175,10 +237,14 @@ plat_audio_ready(void)
     }
     avail = snd_pcm_avail_update(g_pcm);
     if (avail == -EPIPE) {
-        snd_pcm_prepare(g_pcm);
+        recover_underrun();
         return 1;
     }
     if (avail < 0) {
+        if (g_trace.active) {
+            g_trace.avail_errors++;
+            g_trace.avail_error = (int)avail;
+        }
         return 0;
     }
     return avail >= g_frames;
@@ -206,15 +272,22 @@ plat_audio_write(const void *pcm, int bytes)
     }
     n = snd_pcm_writei(g_pcm, pcm, (snd_pcm_uframes_t)frames);
     if (n == -EAGAIN) {
+        if (g_trace.active) {
+            g_trace.would_block++;
+        }
         return 1;
     }
     if (n == -EPIPE) {
-        snd_pcm_prepare(g_pcm);
+        recover_underrun();
         return 1;
     }
     if (n < 0) {
         log_alsa((int)n);
         return -1;
+    }
+    if (g_trace.active && n < frames) {
+        g_trace.short_writes++;
+        g_trace.missing_frames += (unsigned long)(frames - n);
     }
     return 0;
 }
@@ -227,6 +300,33 @@ plat_audio_pause(void)
     }
     snd_pcm_drop(g_pcm);
     g_held = 1;
+}
+
+int
+plat_audio_drain(void)
+{
+    snd_pcm_sframes_t delay;
+    int err;
+
+    if (!g_open || g_pcm == NULL) {
+        return 0;
+    }
+    if (g_held) {
+        return 1;
+    }
+    err = snd_pcm_delay(g_pcm, &delay);
+    if (err == 0 && delay > 0 && snd_pcm_state(g_pcm) == SND_PCM_STATE_PREPARED) {
+        /* A short first write can leave data below the start threshold. */
+        err = snd_pcm_start(g_pcm);
+    }
+    if (err == -EPIPE) {
+        return 0;
+    }
+    if (err < 0) {
+        log_alsa(err);
+        return -1;
+    }
+    return delay > 0;
 }
 
 void

@@ -63,6 +63,18 @@ typedef struct SndLay {
     int label_x;
 } SndLay;
 
+typedef struct PcmTrace {
+    int active;
+    int pumped;
+    unsigned long started;
+    unsigned long last_pump;
+    unsigned long max_pump_gap;
+    unsigned long max_read;
+    unsigned long max_submit;
+    unsigned long periods;
+    unsigned long skipped_periods;
+} PcmTrace;
+
 static int g_win = -1;
 static int g_playing;
 static int g_paused;
@@ -88,6 +100,7 @@ static char g_logical[FS_PATH_N];
 static char g_temp[FS_PATH_N];
 static char g_title[UI_TITLE_N];
 static short g_pcm[SND_MAX * 2];
+static PcmTrace g_trace;
 
 static void draw_sound(UiWindow *w);
 static int sound_event(UiWindow *w, GrEvent *ev);
@@ -169,6 +182,16 @@ hardware_quiet(void)
         silence_notes();
         if (g_pcm_on) {
             plat_audio_silence();
+            if (g_trace.active) {
+                plat_log_step(g_trace.started,
+                              "sound PCM %s: periods=%lu, skipped periods=%lu, "
+                              "max pump gap=%lu ms, max source read/decode=%lu ms, "
+                              "max mix/device write=%lu ms",
+                              g_logical, g_trace.periods, g_trace.skipped_periods,
+                              g_trace.max_pump_gap, g_trace.max_read,
+                              g_trace.max_submit);
+                g_trace.active = 0;
+            }
             g_pcm_on = 0;
         }
     }
@@ -398,6 +421,7 @@ period_ms(void)
 static int
 start_play(int from_start)
 {
+    unsigned long started;
     int got, rc;
 
     hardware_quiet();
@@ -419,8 +443,20 @@ start_play(int from_start)
         g_midi_ms = plat_msec();
         return PLAT_AUDIO_OK;
     }
+    memset(&g_trace, 0, sizeof(g_trace));
+    g_trace.active = plat_log_active();
+    started = g_trace.active ? plat_msec() : 0;
+    got = 0;
     rc = plat_audio_open(g_clip->rate, g_clip->channels, g_clip->bits,
                          SND_WANT, &got);
+    if (g_trace.active) {
+        plat_log_step(started,
+                      "sound PCM open %s: result=%d, %d Hz, %d channels, "
+                      "%d bits, period=%d frames (requested %d)",
+                      g_logical, rc, g_clip->rate, g_clip->channels,
+                      g_clip->bits, got, SND_WANT);
+        g_trace.started = plat_msec();
+    }
     if (rc != PLAT_AUDIO_OK) {
         return rc;
     }
@@ -465,7 +501,9 @@ static void
 arm_eof(void)
 {
     g_eof_wait = 1;
-    g_eof_at = plat_msec() + period_ms();
+    if (!g_pcm_on) {
+        g_eof_at = plat_msec() + period_ms();
+    }
     g_wrote = 0;
 }
 
@@ -509,23 +547,54 @@ direct_tick(void)
 }
 
 static void
+pump_peak(unsigned long *peak, unsigned long start, unsigned long end)
+{
+    long elapsed;
+
+    elapsed = (long)(end - start);
+    if (elapsed >= 0 && (unsigned long)elapsed > *peak) {
+        *peak = (unsigned long)elapsed;
+    }
+}
+
+static void
 pump(void)
 {
+    unsigned long now, read_at, submit_at;
     int i, last, n, full, wr, frame;
 
     if (!g_playing || g_clip == NULL || g_clip->ops->read == NULL) {
         return;
     }
     if (g_eof_wait) {
-        if ((long)(plat_msec() - g_eof_at) >= 0) {
-            plat_log("sound stop %s", g_logical);
+        if (g_pcm_on) {
+            wr = plat_audio_drain();
+            if (wr > 0) {
+                return;
+            }
             finish_eof();
+            if (wr < 0) {
+                plat_log("sound PCM %s: drain failed", g_logical);
+            }
+        } else if ((long)(plat_msec() - g_eof_at) >= 0) {
+            finish_eof();
+        } else {
+            return;
         }
+        plat_log("sound stop %s", g_logical);
         return;
     }
     if (g_clip->direct_opl) {
         direct_tick();
         return;
+    }
+    if (g_trace.active) {
+        now = plat_msec();
+        if (g_trace.pumped) {
+            pump_peak(&g_trace.max_pump_gap, g_trace.last_pump, now);
+        }
+        g_trace.last_pump = now;
+        g_trace.pumped = 1;
     }
     frame = g_clip->channels * (g_clip->bits / 8);
     full = g_period * frame;
@@ -537,7 +606,12 @@ pump(void)
             return;
         }
         last = 0;
+        read_at = g_trace.active ? plat_msec() : 0;
         n = g_clip->ops->read(g_clip, g_pcm, g_period, &last);
+        submit_at = g_trace.active ? plat_msec() : 0;
+        if (g_trace.active) {
+            pump_peak(&g_trace.max_read, read_at, submit_at);
+        }
         if (n <= 0) {
             if (g_wrote) {
                 arm_eof();
@@ -552,7 +626,13 @@ pump(void)
         }
         plat_mixer_scale(g_pcm, full, g_clip->bits, g_clip->midi);
         wr = plat_audio_write(g_pcm, full);
+        if (g_trace.active) {
+            pump_peak(&g_trace.max_submit, submit_at, plat_msec());
+        }
         if (wr > 0) {
+            if (g_trace.active) {
+                g_trace.skipped_periods++;
+            }
             return;
         }
         if (wr < 0) {
@@ -561,6 +641,9 @@ pump(void)
             rewind_media();
             invalidate_sound();
             return;
+        }
+        if (g_trace.active) {
+            g_trace.periods++;
         }
         g_wrote = 1;
         if (last || n < g_period) {
@@ -1166,6 +1249,7 @@ sound_pause(void)
     silence_notes();
     if (g_pcm_on) {
         plat_audio_pause();
+        g_trace.pumped = 0;
     }
     g_paused = 1;
     plat_log("sound pause %s", g_logical);
@@ -1183,7 +1267,7 @@ sound_resume(void)
         plat_audio_resume();
     }
     g_midi_ms = plat_msec();
-    if (g_eof_wait) {
+    if (g_eof_wait && !g_pcm_on) {
         g_eof_at = plat_msec() + period_ms();
     }
     plat_log("sound resume %s", g_logical);

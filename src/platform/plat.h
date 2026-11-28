@@ -22,6 +22,7 @@ int  plat_log_requested(int argc, char **argv);
 void plat_log_open(const char *name);
 void plat_log_append(const char *name);
 void plat_log_close(void);
+int plat_log_active(void);
 void plat_log(const char *fmt, ...);
 void plat_log_step(unsigned long started, const char *fmt, ...);
 int  plat_init(void);
@@ -237,6 +238,8 @@ int  plat_audio_open(int rate, int channels, int bits, int frames,
 void plat_audio_close(void);
 int  plat_audio_ready(void);
 int  plat_audio_write(const void *pcm, int bytes);
+/* Poll the end of a PCM stream. 1 is pending, 0 is done, -1 is failure. */
+int  plat_audio_drain(void);
 void plat_audio_silence(void);
 /* Freeze the open device without rewinding. Resume continues it.
  * A pause while the device is closed, and a second pause, do nothing.
