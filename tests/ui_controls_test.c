@@ -89,6 +89,8 @@ static void fill(int x, int y, int xx, int yy, GrColor color)
         for (px = x; px <= xx; px++) GrPlot(px, py, color);
     }
 }
+void GrFilledBox(int x, int y, int xx, int yy, GrColor color)
+{ fill(x, y, xx, yy, color); }
 void ui_fill_white(int x, int y, int xx, int yy) { fill(x, y, xx, yy, 1); }
 void ui_fill_black(int x, int y, int xx, int yy) { fill(x, y, xx, yy, 0); }
 void ui_clip_push(int x, int y, int xx, int yy)
@@ -132,7 +134,8 @@ static const char *label(void *ctx, int index)
 
 int main(void)
 {
-    int x, y;
+    int x, y, row;
+    unsigned long value;
 
     test_pattern_rebind();
     memset(pixels, 1, sizeof(pixels));
@@ -140,6 +143,29 @@ int main(void)
     assert(pixels[10][10] == 0 && pixels[12][12] == 0 && pixels[11][11] == 1);
     ui_draw_checkbox(10, 10, UI_CHECKBOX_SIZE, 1, 1);
     assert(pixels[10][10] == 0 && pixels[12][12] == 1 && pixels[11][11] == 0);
+
+    memset(pixels, 1, sizeof(pixels));
+    ui_draw_focus_outline(10, 10, 8, 8, 2);
+    assert(pixels[8][8] == 0 && pixels[8][9] == 1 && pixels[8][10] == 0);
+    assert(pixels[9][8] == 1 && pixels[10][8] == 0 && pixels[10][10] == 1);
+    row = -1;
+    assert(ui_choice_navigate(GrKey_Up, 4, &row) && row == 3);
+    assert(ui_choice_navigate(GrKey_Down, 4, &row) && row == 3);
+    assert(ui_choice_navigate(GrKey_Home, 4, &row) && row == 0);
+    assert(ui_choice_release(0, 1, 1) == UI_CHOICE_KEEP);
+    assert(ui_choice_release(2, 1, 0) == 2);
+    assert(ui_choice_release(-1, 1, 0) == -1);
+    assert(ui_choice_release(0, 0, 0) == 0);
+    value = ULONG_MAX - 1;
+    assert(ui_slider_key(GrKey_Right, ULONG_MAX, 5, &value) && value == ULONG_MAX);
+    assert(ui_slider_value_at(0, 20, 31, 1) == 0);
+    assert(ui_slider_value_at(10, 21, 31, 0) == 15);
+    assert(ui_slider_value_at(10, 21, 31, 1) == 16);
+    assert(ui_slider_value_at(15, 21, ULONG_MAX, 0) == ULONG_MAX);
+    memset(pixels, 1, sizeof(pixels));
+    ui_draw_swatch(10, 10, 12, 12, 8, -1, 1, 1);
+    assert(pixels[11][11] == 8 && pixels[8][8] == 0);
+    assert(pixels[7][7] == 0 && pixels[7][8] == 1);
 
     memset(pixels, 1, sizeof(pixels));
     ui_draw_slider(10, 30, 100, 0, ULONG_MAX, ULONG_MAX);
@@ -151,13 +177,13 @@ int main(void)
     ui_draw_slider(60, 60, 5, 0, 1, 0);
     assert(pixels[62][60] == 0 && pixels[62][64] == 0 && pixels[62][65] == 1);
 
-    ui_draw_glyph_button(10, 10, 24, 20, mark, 8, 8, 1, 1);
+    ui_draw_glyph_button(10, 10, 24, 20, mark, 8, 8, 1, 1, 0);
     assert(!face_pressed && !glyph_pressed && !depth);
     /* The same absolute stipple is used for glyphs and disabled faces. */
     assert(pixels[16][18] == 0 && pixels[16][19] == 1);
     ui_draw_popup_disabled(10, 10, 24, 20, "Empty");
     assert(!face_pressed && pixels[16][18] == 0 && pixels[16][19] == 1);
-    ui_draw_glyph_button(10, 10, 24, 20, mark, 8, 8, 1, 0);
+    ui_draw_glyph_button(10, 10, 24, 20, mark, 8, 8, 1, 0, 0);
     assert(face_pressed && glyph_pressed);
 
     memset(pixels, 1, sizeof(pixels));

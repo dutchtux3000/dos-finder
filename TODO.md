@@ -1597,6 +1597,18 @@ Open items are listed first. Done items are under the Done heading, in the same 
       File → Extract and drag-and-drop.
       A real DOSLFN TSR on bare DOS remains a manual check.
 
+- [x] **Installer command-line help and direct installation.**
+      Added console help and Finder's redraw, performance, and memory
+      diagnostics to the graphical installer. `/d` starts a copy at the
+      chosen destination, `/y` authorizes replacement, and `/noui` requires
+      both switches and reports its exit status on the console. Added Help
+      and checks for switch validation, existing folders, and replacement.
+      Linux and DOS installers build. Headless installer and Help checks
+      passed, as did DOSBox-X console and graphical install checks.
+      Follow-up: console mode prints each filename as it is copied,
+      once per file. Verified multi-buffer and empty files in a headless
+      install and checked output with and without WELCOME.TXT.
+
 - [x] **Install wizard, with the license before the copy.**
       `INSTALL.EXE` opens on the location window
       (`draw_install` in `src/install/install.c`): the

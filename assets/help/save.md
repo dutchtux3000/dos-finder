@@ -27,7 +27,9 @@ so you can correct the problem or choose another destination. A cancelled
 save does not count as saving unsaved changes.
 
 ## Keyboard, Cancel, and Help
-The name field supports selection and scrolling. Tab moves between controls;
+The name field supports selection and scrolling. Ctrl+Left and Ctrl+Right
+move by word. Add Shift to select by word. Ctrl+Z undoes a text edit;
+Ctrl+Y or Ctrl+Shift+Z redoes it. Tab moves between controls;
 Return accepts the appropriate focused action. **Cancel** or Esc returns
 to the document without writing it. **F1** opens Help above this picker;
 Esc closes Help before it can cancel the save choice.

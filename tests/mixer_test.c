@@ -104,6 +104,8 @@ void GrLine(int a, int b, int c, int d, GrColor color)
 }
 void GrBox(int a, int b, int c, int d, GrColor color)
 { (void)a; (void)b; (void)c; (void)d; (void)color; }
+void GrPlot(int x, int y, GrColor color)
+{ (void)x; (void)y; (void)color; }
 void ui_fill_black(int a, int b, int c, int d) { (void)a; (void)b; (void)c; (void)d; }
 void ui_fill_white(int a, int b, int c, int d) { (void)a; (void)b; (void)c; (void)d; }
 void ui_text(int x, int y, const char *text, GrColor fg, GrColor bg)

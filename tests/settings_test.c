@@ -201,8 +201,21 @@ int plat_name_limits(const char *dir, int *component, int *path)
     return field_lfn;
 }
 void plat_beep(void) { }
-int plat_clip_get(char *out, int n) { (void)out; (void)n; return 0; }
-int plat_clip_put(const char *text, int n) { (void)text; (void)n; return 0; }
+static char clipboard[UI_FIELD_N];
+static int clipboard_n;
+int plat_clip_get(char *out, int n)
+{
+    if (n > clipboard_n) n = clipboard_n;
+    memcpy(out, clipboard, (size_t)n);
+    return n;
+}
+int plat_clip_put(const char *text, int n)
+{
+    assert(n >= 0 && n <= (int)sizeof(clipboard));
+    memcpy(clipboard, text, (size_t)n);
+    clipboard_n = n;
+    return n;
+}
 
 void ui_clock_set_seconds(int on) { preview_seconds = on; }
 void ui_set_live_drag(int on) { preview_drag = on; }
@@ -1134,6 +1147,81 @@ test_plain_field(void)
 }
 
 static void
+test_field_history_and_word_navigation(void)
+{
+    UiTextField f, other;
+    GrEvent ev;
+    char text[UI_FIELD_N], value[16];
+    const char *typed;
+    int i;
+
+    memset(&f, 0, sizeof(f));
+    memset(&other, 0, sizeof(other));
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p2 = GRKEY_KEYCODE;
+    ev.kbstat = GRKBS_CTRL;
+    ui_field_set(text, &f, "one, two_2 three", 0, sizeof(text));
+    ui_field_set(value, &other, "separate", 0, sizeof(value));
+    ev.p1 = GrKey_Control_Left;
+    assert(ui_field_event(text, &f, &ev) && f.caret == 11);
+    ev.p1 = GrKey_Left;
+    ev.kbstat |= GRKBS_SHIFT;
+    assert(ui_field_event(text, &f, &ev) && f.caret == 5);
+    assert(f.sel_a == 11 && f.sel_b == 5);
+    ev.p1 = GrKey_Control_X;
+    ev.kbstat = GRKBS_CTRL;
+    assert(ui_field_event(text, &f, &ev) && strcmp(text, "one, three") == 0);
+    assert(clipboard_n == 6 && memcmp(clipboard, "two_2 ", 6) == 0);
+    ev.p1 = GrKey_Control_Z;
+    assert(ui_field_event(value, &other, &ev) && strcmp(value, "separate") == 0);
+    assert(ui_field_event(text, &f, &ev) && strcmp(text, "one, two_2 three") == 0);
+    assert(f.sel_a == 11 && f.sel_b == 5);
+    ev.kbstat |= GRKBS_SHIFT;
+    assert(ui_field_event(text, &f, &ev) && strcmp(text, "one, three") == 0);
+    ev.kbstat = GRKBS_CTRL;
+    ev.p1 = GrKey_Control_V;
+    assert(ui_field_event(text, &f, &ev) && strcmp(text, "one, two_2 three") == 0);
+    assert(ui_field_key(text, &f, GrKey_Control_Z, 0) && strcmp(text, "one, three") == 0);
+    assert(ui_field_key(text, &f, 'x', 0));
+    assert(ui_field_key(text, &f, GrKey_Control_Y, 0) && strcmp(text, "one, xthree") == 0);
+    ev.p1 = GrKey_Right;
+    assert(ui_field_event(text, &f, &ev) && f.caret == (int)strlen(text));
+
+    ui_field_set(text, &f, "", 0, sizeof(text));
+    for (typed = "abc def"; *typed; typed++) assert(ui_field_key(text, &f, *typed, 0));
+    assert(ui_field_key(text, &f, GrKey_Control_Z, 0) && strcmp(text, "abc ") == 0);
+    assert(ui_field_key(text, &f, GrKey_Control_Z, 0) && !text[0]);
+    assert(ui_field_key(text, &f, GrKey_Control_Y, 0) && strcmp(text, "abc ") == 0);
+    assert(ui_field_key(text, &f, GrKey_BackSpace, 0));
+    assert(ui_field_key(text, &f, GrKey_BackSpace, 0) && strcmp(text, "ab") == 0);
+    assert(ui_field_key(text, &f, GrKey_Control_Z, 0) && strcmp(text, "abc ") == 0);
+    assert(ui_field_key(text, &f, GrKey_Home, 0));
+    assert(ui_field_key(text, &f, GrKey_Delete, 0));
+    assert(ui_field_key(text, &f, GrKey_Delete, 0) && strcmp(text, "c ") == 0);
+    assert(ui_field_key(text, &f, GrKey_Control_Z, 0) && strcmp(text, "abc ") == 0);
+    assert(f.caret == 0 && f.sel_a == f.sel_b);
+    for (i = 0; i < UI_FIELD_HISTORY + 2; i++) {
+        assert(ui_field_key(text, &f, GrKey_End, 0));
+        assert(ui_field_key(text, &f, 'x', 0));
+    }
+    for (i = 0; i < UI_FIELD_HISTORY + 1; i++)
+        assert(ui_field_key(text, &f, GrKey_Control_Z, 0));
+    assert(strcmp(text, "abc xx") == 0);
+    ui_field_set(text, &f, "fresh", 0, sizeof(text));
+    assert(ui_field_key(text, &f, GrKey_Control_Z, 0) && strcmp(text, "fresh") == 0);
+    assert(f.history[0].text[0] == '\0' && f.undo_count == 0);
+
+    ui_field_set(text, &f, "secret", 1, sizeof(text));
+    f.masked = 1;
+    assert(ui_field_key(text, &f, GrKey_Control_X, 0) && !text[0]);
+    assert(clipboard_n == 6 && memcmp(clipboard, "two_2 ", 6) == 0);
+    assert(ui_field_key(text, &f, GrKey_Control_Z, 0) && strcmp(text, "secret") == 0);
+    ui_field_clear_history(&f);
+    assert(f.undo_count == 0 && f.history[0].text[0] == '\0');
+}
+
+static void
 test_lfn_field(void)
 {
     UiTextField f;
@@ -1499,7 +1587,8 @@ test_network_page(void)
     set_lay(settings, &L);
     network_text_count = 0;
     draw_network_page(&L);
-    assert(network_text_count == 1 && strstr(network_text[0], "DOS only"));
+    assert(network_text_count == 1
+           && strcmp(network_text[0], "Network information is unavailable.") == 0);
     assert(network_button_y == L.refresh_y && network_button_y > network_group_bottom);
 
     x = L.gx + SET_IN + 4;
@@ -1692,7 +1781,7 @@ test_local_redraws(void)
     g_focus = HIT_SAVER;
     focus_activate(w);
     defaults_for_page();
-    open_pop(w, POP_RES);
+    open_pop(w, POP_RES, 1);
     pop_close(w);
     assert(full_invalidations == 0);
     damage_owner = NULL;
@@ -1709,6 +1798,7 @@ main(void)
     test_repeat_and_blink();
     test_pages();
     test_plain_field();
+    test_field_history_and_word_navigation();
     test_lfn_field();
     test_page_defaults();
     test_keyboard_field_shortcuts();

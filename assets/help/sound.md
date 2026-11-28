@@ -8,6 +8,9 @@ The window title is the file name; this is separate from the
 [CD player](cd.md), which controls a disc in a drive.
 
 ## Playback controls
+Use Tab or Shift+Tab to move among the available player controls.
+Enter or Space activates a focused button. On the position slider,
+Left and Right seek five seconds, and Home and End seek to the bounds.
 When this window is in front, the menu bar shows **File** and **Controls**
 in place of the Finder menus, the same way a picture window shows File and
 Image. **Controls** holds the player commands.

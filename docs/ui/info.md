@@ -11,7 +11,7 @@ Follow [UI-SPEC.md](../UI-SPEC.md) for the group and the checkbox.
 The title bar reads `Info: <name>` using the file, folder, or volume name.
 Refreshing an existing Info window also refreshes its title.
 
-`ui_window_create(UI_WK_DIALOG, "Info", …)`. Width is `UI_INFO_W` (400). Height is `UI_INFO_H` (276). A picture that also shows File attributes adds `INFO_IMAGE_EXTRA` (78), so that window is 400×354. A picture with no File attributes group keeps 400×276. The first window is centered. The next one steps 20 px right and down, and clamps to the screen. Close box. No grow box, no zoom box, no scrollbars. At most eight Info windows. The ninth alerts “Too many windows to open.”
+`app_window_create(UI_WK_DIALOG, "Info", …)`. Width is `UI_INFO_W` (400). Height is `UI_INFO_H` (276). A picture that also shows File attributes adds `INFO_IMAGE_EXTRA` (78), so that window is 400×354. A picture with no File attributes group keeps 400×276. The first window is centered. The next one steps 20 px right and 16 px down, clamped to the screen. The placement repeats every five opens. Close box. No grow box, no zoom box, no scrollbars. At most eight Info windows. The ninth alerts “Too many windows to open.”
 
 ## Rows
 

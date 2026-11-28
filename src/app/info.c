@@ -1,3 +1,4 @@
+#include <mgrxkeys.h>
 #include "fileui/fileui.h"
 #include "res/resources.h"
 #include "app/window.h"
@@ -64,6 +65,7 @@ typedef struct {
     char track_start[16];
     int attrs;
     int pressed;
+    int attr_focus;
     int over;
     const UiIcon *icon;
     char path[FS_PATH_N];
@@ -284,6 +286,7 @@ fill_track(InfoWin *inf, int letter, int number)
     inf->created = 0;
     inf->modified = 0;
     inf->pressed = -1;
+    inf->attr_focus = 0;
     inf->over = 0;
     copy_text(inf->size_line, (int)sizeof(inf->size_line), "-");
     copy_text(inf->track_len, (int)sizeof(inf->track_len), "-");
@@ -358,6 +361,7 @@ fill_info(InfoWin *inf, const char *logical)
         return fill_track(inf, tletter, tnumber);
     }
     inf->pressed = -1;
+    inf->attr_focus = 0;
     inf->over = 0;
     letter = fs_volume_of(logical);
     root = path_is_root(logical);
@@ -836,6 +840,9 @@ draw_attrs(const UiWindow *w, InfoWin *inf)
                    inf->pressed == i && inf->over);
         ui_text_font(&GrFont_PC8x8, x + INFO_BOX + 6, y + (INFO_BOX - 8) / 2,
                      k_attr_name[i], GrBlack(), GrWhite());
+        if (i == inf->attr_focus && ui_window_front() == (int)(w - ui_get()->windows)) {
+            ui_draw_focus_outline(x, y, INFO_BOX, INFO_BOX, UI_DEFAULT_RING);
+        }
     }
 }
 
@@ -892,6 +899,7 @@ on_press(UiWindow *w, int mx, int my)
         return;
     }
     inf->pressed = hit;
+    inf->attr_focus = hit;
     inf->over = 1;
     ui = ui_get();
     ui->tracking = UI_TRACK_BTN;
@@ -935,7 +943,19 @@ on_release(UiWindow *w, int mx, int my)
 static int
 info_event(UiWindow *w, GrEvent *ev)
 {
+    InfoWin *inf;
+    int step;
+
     if (ev->type == GREV_KEY) {
+        inf = info_of(w);
+        if (inf == NULL || !inf->show_attrs) return 1;
+        step = ui_tab_direction(ev);
+        if (step != 0) {
+            inf->attr_focus = (inf->attr_focus + step + INFO_ATTR_N) % INFO_ATTR_N;
+            ui_invalidate_window(w);
+        } else if (ev->p1 == ' ' || ev->p1 == GrKey_Return || ev->p1 == '\r') {
+            toggle_attr(inf, inf->attr_focus);
+        }
         return 1;
     }
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {

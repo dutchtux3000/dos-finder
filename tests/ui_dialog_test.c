@@ -17,9 +17,8 @@ int ui_in_rect(int x, int y, int bx, int by, int w, int h)
 void ui_invalidate(int x, int y, int w, int h)
 { (void)x; (void)y; assert(w > 0 && h > 0); }
 void plat_beep(void) { assert(0); }
-long ui_field_map_nav(long key, int *extend) { (void)extend; return key; }
-int ui_field_key(char *text, UiTextField *f, long key, int extend)
-{ (void)text; (void)f; (void)key; (void)extend; assert(0); return 0; }
+int ui_field_event(char *text, UiTextField *f, const GrEvent *ev)
+{ (void)text; (void)f; (void)ev; assert(0); return 0; }
 
 static void
 check_row(UiDialog *d, const int *expected, int n, int minimum)
@@ -46,9 +45,9 @@ check_row(UiDialog *d, const int *expected, int n, int minimum)
     }
     focus_initial(d);
     assert(d->focus_btn == 2);
-    focus_move(d, 1);
+    focus_move(d, 1, 0);
     assert(d->focus_btn == expected[0]);
-    focus_move(d, -1);
+    focus_move(d, -1, 0);
     assert(d->focus_btn == 2);
 }
 
@@ -112,6 +111,25 @@ main(void)
     strcpy(d->btn_right, "OK");
     d->default_right = 1;
     check_row(d, one, 1, UI_BTN_W);
+    layout_dialog(d, UI_DIALOG_H_PROMPT);
+    strcpy(d->btn_left, "Cancel");
+    strcpy(d->btn_right, "OK");
+    d->default_right = 1;
+    d->has_field = 1;
+    focus_initial(d);
+    assert(d->focus_btn == 0 && d->edit.focused);
+    {
+        GrEvent ev;
+
+        memset(&ev, 0, sizeof(ev));
+        ev.type = GREV_KEY;
+        ev.p1 = GrKey_Tab;
+        assert(ui_dialog_handle_key(&ev) && d->focus_btn == 1 && !d->edit.focused);
+        assert(ui_dialog_handle_key(&ev) && d->focus_btn == 2);
+        assert(ui_dialog_handle_key(&ev) && d->focus_btn == 0 && d->edit.focused);
+        ev.kbstat = GRKBS_SHIFT;
+        assert(ui_dialog_handle_key(&ev) && d->focus_btn == 2);
+    }
     puts("Dialog order, label sizing, hit testing, focus, and results passed");
     return 0;
 }

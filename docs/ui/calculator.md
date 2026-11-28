@@ -33,7 +33,7 @@ C    /    *    -
 
 The readout is `ui_field_draw`, not `ui_field_key`. The caret sits at the end and uses the saved blink rate. The face does not accept 8.3 filtering.
 
-A pointer press paints that button down until release inside it. A key press paints the matching button for `CALC_PRESS_MS` (100). Return flashes Equals. Esc flashes C.
+A pointer press paints that button down until release inside it. A key press paints the matching button for `CALC_PRESS_MS` (100). Tab and Shift+Tab move through the keypad. Equals starts focused. Return or Space flashes and activates the focused key. Esc flashes C.
 
 ## Arithmetic
 

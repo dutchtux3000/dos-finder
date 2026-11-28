@@ -30,6 +30,7 @@ If a later doc disagrees with [DESIGN.md](DESIGN.md) about product behavior, **D
 | [BUILD-PLAN.md](BUILD-PLAN.md) | Sequential work items (PR1–PR13). |
 | [TOOLCHAIN.md](TOOLCHAIN.md) | Pins, makedefs flags, Makefile target names. |
 | [UI-SPEC.md](UI-SPEC.md) | Shared chrome, metrics, and widgets. An agent reads this before drawing. |
+| [UI-AGENT-CONTRACT.md](UI-AGENT-CONTRACT.md) | Agent rules, current UI catalog, and verification checks. |
 | [ui/settings.md](ui/settings.md) | Settings window. |
 | [ui/calculator.md](ui/calculator.md) | Calculator window. |
 | [ui/search.md](ui/search.md) | Search window. |

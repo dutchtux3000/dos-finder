@@ -142,6 +142,14 @@ cancel_discover(void *ctx, const char *title, const char *path,
     (void)ndirs;
 }
 
+static int
+decline_existing(const char *dest)
+{
+    expect(strcmp(dest, "F:/MYFIND/NESTED") == 0,
+           "confirmation receives normalized destination");
+    return 0;
+}
+
 static void
 cleanup(void)
 {
@@ -399,6 +407,39 @@ main(void)
                 "custom folder welcome");
     expect(!has_name("F:/MYFIND", "FINDER.INI"), "ini stays out of MYFIND");
     expect(!has_name("F:/MYFIND", "DESKTOP"), "desktop stays out of MYFIND");
+
+    e = install_copy_to("C:/", "f:\\MYFIND\\NESTED", NULL, decline_existing,
+                        missing, sizeof(missing));
+    expect(e == 0, "direct install creates a nested destination without prompting");
+    expect_file("F:/MYFIND/NESTED/FINDER.EXE", newer, (int)strlen(newer),
+                "nested destination receives Finder");
+    expect(write_logical("F:/MYFIND/NESTED/FINDER.EXE", self, (int)strlen(self)) == 0,
+           "seed an existing installation");
+    expect(write_logical("F:/MYFIND/NESTED/FINDER.INI", newer, (int)strlen(newer)) == 0,
+           "seed destination settings");
+    e = install_copy_to("C:/", "f:\\MYFIND\\.\\NESTED\\", NULL, decline_existing,
+                        missing, sizeof(missing));
+    expect(e == FS_ERR_CANCEL, "declining an existing folder cancels the copy");
+    expect_file("F:/MYFIND/NESTED/FINDER.EXE", self, (int)strlen(self),
+                "declining replacement preserves Finder");
+    e = install_copy_to("C:/", "F:/MYFIND/NESTED", NULL, NULL, missing, sizeof(missing));
+    expect(e == 0, "unattended install reuses an existing folder");
+    expect_file("F:/MYFIND/NESTED/FINDER.EXE", newer, (int)strlen(newer),
+                "unattended install replaces Finder");
+    expect_file("F:/MYFIND/NESTED/FINDER.INI", newer, (int)strlen(newer),
+                "unattended install preserves destination settings");
+    e = install_copy_to("F:/MYFIND", "f:\\MYFIND\\NESTED\\..", NULL, NULL,
+                        missing, sizeof(missing));
+    expect(e == FS_ERR_SELF, "normalized destination cannot overwrite the source");
+    snprintf(marker, sizeof(marker), "%s/F/ALIAS", g_root);
+    expect(symlink("MYFIND", marker) == 0, "seed a destination alias");
+    e = install_copy_to("F:/MYFIND", "F:/ALIAS", NULL, NULL, missing, sizeof(missing));
+    expect(e == FS_ERR_SELF, "destination alias cannot overwrite the source");
+    expect_file("F:/MYFIND/FINDER.EXE", newer, (int)strlen(newer),
+                "source remains after rejecting its alias");
+    e = install_copy_to("C:/", "F:/NO-PARENT/NEW", NULL, NULL, missing, sizeof(missing));
+    expect(e == ENOENT && !fs_exists("F:/NO-PARENT"),
+           "missing destination parent creates nothing");
 
     cleanup();
     if (g_fail) {

@@ -103,19 +103,28 @@ hit_cancel(UiProgress *p, int mx, int my)
 static void
 progress_event(UiState *ui, const GrEvent *ev)
 {
-    if (ui->progress.cancel_off) {
-        return;
-    }
-    if (ev->type == GREV_KEY && (ev->p1 == GrKey_Escape || ev->p1 == 27)) {
-        ui->progress.cancelled = 1;
-    }
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
-        if (hit_cancel(&ui->progress, (int)ev->p2, (int)ev->p3)) {
-            ui->progress.cancelled = 1;
+    UiProgress *p;
+    int hit;
+
+    p = &ui->progress;
+    if (p->cancel_off) return;
+    if (ev->type == GREV_WMEND
+        || (ev->type == GREV_KEY && (ev->p1 == GrKey_Escape || ev->p1 == 27
+                                  || ev->p1 == GrKey_Return || ev->p1 == ' '))) {
+        p->cancelled = 1;
+    } else if (ev->type == GREV_MOUSE || ev->type == GREV_MMOVE) {
+        hit = hit_cancel(p, (int)ev->p2, (int)ev->p3);
+        if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
+            p->cancel_pressed = hit;
+        } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+            if (p->cancel_pressed && hit) p->cancelled = 1;
+            p->cancel_pressed = 0;
         }
-    }
-    if (ev->type == GREV_WMEND) {
-        ui->progress.cancelled = 1;
+        hit = p->cancel_pressed && hit;
+        if (p->cancel_over != hit) {
+            p->cancel_over = hit;
+            progress_inval_now();
+        }
     }
 }
 
@@ -220,7 +229,7 @@ ui_draw_progress(void)
     if (p->cancel_off) {
         ui_draw_button_disabled(btnx, btny, UI_BTN_W, UI_BTN_H, "Cancel");
     } else {
-        ui_draw_button(btnx, btny, UI_BTN_W, UI_BTN_H, "Cancel", 0, 0);
+        ui_draw_button(btnx, btny, UI_BTN_W, UI_BTN_H, "Cancel", p->cancel_over, 1);
     }
 }
 
@@ -350,6 +359,7 @@ ui_progress_input(const void *owner, int cancelable)
     off = cancelable ? 0 : 1;
     if (ui->progress.cancel_off != off) {
         ui->progress.cancel_off = off;
+        ui->progress.cancel_pressed = ui->progress.cancel_over = 0;
         progress_inval_now();
         ui_frame();
     }
@@ -393,6 +403,8 @@ ui_progress_show(const void *owner, const char *const *lines, int nlines,
         ui->progress.animation_phase = 0;
     }
     ui->progress.indeterminate = indeterminate;
+    if (ui->progress.cancel_off != !cancelable)
+        ui->progress.cancel_pressed = ui->progress.cancel_over = 0;
     ui->progress.cancel_off = !cancelable;
     if (first) progress_place(&ui->progress);
     else ui->progress.h = progress_height(&ui->progress);

@@ -46,6 +46,9 @@ Play/Pause and Stop are also unavailable when no playable track is selected.
 Use an audio disc, not just a data CD, and check the selected drive.
 
 ## Transport controls
+Use Tab or Shift+Tab to move among the available player controls.
+Enter or Space activates a focused button. On the position slider,
+Left and Right seek five seconds, and Home and End seek to the bounds.
 - **Play/Pause** starts the track or pauses and resumes it.
 - **Stop** returns to the beginning of the current track.
 - The position slider seeks within the track.

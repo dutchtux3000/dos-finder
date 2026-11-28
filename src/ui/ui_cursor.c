@@ -7,6 +7,7 @@
 static GrCursor *g_cur[UI_CUR_N];
 static int g_ready;
 static int g_kind = -1;
+static int g_blank;
 static int g_wait;
 /* 1 while begin_io is holding a busy cursor. */
 static int g_io;
@@ -100,6 +101,7 @@ ui_cursors_shutdown(void)
     plat_mouse_driver_show();
     g_ready = 0;
     g_kind = -1;
+    g_blank = 0;
     g_wait = 0;
     g_io = 0;
 }
@@ -118,6 +120,7 @@ ui_cursors_rebuild(void)
 void
 ui_cursor_blank(int blank)
 {
+    g_blank = blank;
     if (blank) {
         plat_mouse_driver_hide();
         GrMouseEraseCursor();
@@ -273,5 +276,5 @@ ui_cursor_at(int mx, int my)
 void
 ui_cursor_update(int mx, int my)
 {
-    ui_cursor_set(ui_cursor_at(mx, my));
+    if (!g_blank) ui_cursor_set(ui_cursor_at(mx, my));
 }

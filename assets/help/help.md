@@ -19,7 +19,7 @@ beginning of that topic.
 - **Page Up** and **Page Down** scroll a page.
 - **Home** and **End** move to the beginning and end.
 - The scrollbars and mouse wheel also move through a topic.
-- **Return** opens the topic list when no link is focused.
+- **Return** or **Space** opens the topic list when its selector is focused.
 
 Grow or zoom Help to make a larger reading area. Long unbroken words can
 be read with the horizontal scrollbar. Help is not a text editor, so
@@ -31,8 +31,9 @@ becomes a hand over a clickable link; its raised fingertip is the click
 point. Click and release on the link to open that topic in this same window. A link only changes the help
 page; it does not perform the file operation described there.
 
-Press **Tab** to highlight a link, or **Shift+Tab** to move backward.
-Return follows the highlighted link. Help scrolls to reveal a link selected
+Use **Tab** and **Shift+Tab** to move through links, the topic selector,
+and the available history buttons. Return or Space activates the focused
+control. Help scrolls to reveal a link selected
 by keyboard. **Backspace** or **Alt+Left** returns to the previous topic
 and its earlier scroll position. The **Previous** and **Next** icon buttons
 to the left of the topic selector move backward and forward through visited

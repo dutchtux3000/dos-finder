@@ -51,6 +51,8 @@ While the disc is playing or paused, Info uses the table already read
 and does not search the disc, so the current track keeps playing.
 
 ## File attributes
+Use Tab or Shift+Tab to move among the available file attribute
+checkboxes. Press Space or Enter to change the focused attribute.
 When the File attributes group is present, its checkboxes change the
 corresponding DOS attributes. Changes take effect immediately; closing Info
 does not cancel them. The read-only attribute also updates the editability

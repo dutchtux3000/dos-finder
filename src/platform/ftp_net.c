@@ -189,6 +189,6 @@ network_info_read(NetworkInfo *info)
                   info->gateway[0] ? "set" : "unset", info->dns_count);
     return NULL;
 #else
-    return "Watt-32 is available on DOS only.";
+    return "Network information is unavailable.";
 #endif
 }

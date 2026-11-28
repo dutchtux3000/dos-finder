@@ -22,6 +22,8 @@ void ui_invalidate(int x, int y, int w, int h)
     requested[requested_n].w = w; requested[requested_n++].h = h;
 }
 int ui_text_width(const char *s) { return (int)strlen(s) * 8; }
+int ui_in_rect(int x, int y, int bx, int by, int w, int h)
+{ return x >= bx && x < bx + w && y >= by && y < by + h; }
 
 
 UiState *ui_get(void) { return &state; }
@@ -172,10 +174,15 @@ main(void)
         assert(slots[n - 3] == PICK_DESKTOP);
     }
     g_pick_model = NULL;
+    state.modal.open = 1;
+    g_picker.save_mode = 1;
+    pick_geom(&g_picker, &geom);
+    assert(fileui_picker_ibeam(geom.fx + 1, geom.fy + 1));
     /* Local updates and closing must restore an ancestor list that hangs
      * beyond the picker, without invalidating the underlying screen. */
     g_picker.save_mode = 1;
     g_pop_open = 1; g_pop_n = POP_MAX;
+    assert(!fileui_picker_ibeam(geom.fx + 1, geom.fy + 1));
     requested_n = 0;
     pop_close();
     assert(!g_pop_open && requested_n == 2);

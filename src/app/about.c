@@ -331,11 +331,8 @@ draw_about(UiWindow *w)
      * column blank, so this line moves in by 1 px. */
     draw_fit(&GrFont_PC6x8, tx + ABOUT_INK, about_row_y(w, 1),
              line, col_w - ABOUT_INK);
-    if (g_has_dos) {
-        draw_pair(tx, about_row_y(w, 2), col_w, "DOS version:", g_dos_value);
-    } else {
-        draw_face(&GrFont_PC8x8, tx, about_row_y(w, 2), "There is no DOS");
-    }
+    draw_pair(tx, about_row_y(w, 2), col_w, "DOS version:",
+              g_has_dos ? g_dos_value : "Unavailable");
     if (g_has_cpu) {
         draw_pair(tx, about_row_y(w, 3), col_w, "CPU:", g_cpu_value);
     }
@@ -345,7 +342,8 @@ draw_about(UiWindow *w)
     GrLine(cx, rule_y, cx + cw - 1, rule_y, GrBlack());
     about_btn_geom(w, &tx, &ty, &bw);
     ui_draw_button(tx, ty, bw, UI_BTN_H, ABOUT_BTN,
-                   g_about_down && g_about_over, 0);
+                   g_about_down && g_about_over,
+                   ui_window_front() == about_win_index(w));
 }
 
 static int
@@ -354,8 +352,10 @@ about_event(UiWindow *w, GrEvent *ev)
     UiState *ui;
     int over;
 
-    /* Keys stay here so Return and the arrows do not walk the desktop. */
     if (ev->type == GREV_KEY) {
+        if (ev->p1 == GrKey_Return || ev->p1 == '\r' || ev->p1 == ' ') {
+            app_licenses();
+        }
         return 1;
     }
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {

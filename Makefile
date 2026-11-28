@@ -373,6 +373,7 @@ INSTALL_SRCS := \
 	src/platform/plat_memory.c \
 	src/install/install.c \
 	src/install/files.c \
+	src/app/switches.c \
 	src/app/video.c \
 	src/ui/ui_core.c \
 	src/ui/damage.c \
@@ -818,7 +819,7 @@ uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(
 # Gallery interaction checks; no graphics mode or event loop.
 test-gallery: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(GALLERY_FONTS_H) $(UITEST_LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(CPUID_LINUX_A)
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections,--wrap=ui_cursor_set,--wrap=ui_cursor_update -o $(ROOT)/bin/gallery_test \
+		-Wl,--gc-sections,--wrap=ui_cursor_update -o $(ROOT)/bin/gallery_test \
 		$(ROOT)/tests/gallery_test.c \
 		$(filter-out $(ROOT)/build/linux/uitest/gallery.o,$(UITEST_LINUX_OBJS)) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) \
 		$(CPUID_LINUX_A) -L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
@@ -967,7 +968,7 @@ test-mixer: bin
 
 test-calc: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/calc_test $(ROOT)/tests/calc_test.c
+		-Wl,--gc-sections -o $(ROOT)/bin/calc_test $(ROOT)/tests/calc_test.c $(ROOT)/src/ui/ui_controls.c
 	$(ROOT)/bin/calc_test
 
 test-menu: bin
@@ -993,7 +994,7 @@ test-ui-handlers: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_H
 		$(ROOT)/tests/picker_seed_test.c $(ROOT)/src/fs/path.c
 	$(ROOT)/bin/picker_seed_test
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/ui_dialog_test $(ROOT)/tests/ui_dialog_test.c
+		-Wl,--gc-sections -o $(ROOT)/bin/ui_dialog_test $(ROOT)/tests/ui_dialog_test.c $(ROOT)/src/ui/ui_controls.c
 	$(ROOT)/bin/ui_dialog_test
 
 test-kbd: $(KBDHOOK_H) bin

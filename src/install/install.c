@@ -8,19 +8,33 @@
 #include <string.h>
 #ifdef __DJGPP__
 #include <conio.h>
+#include <crt0.h>
 #endif
 
 #include <mgrx.h>
 #include <mgrxkeys.h>
 
+#include "app/switches.h"
 #include "app/types.h"
 #include "fs/fs.h"
 #include "install/install.h"
+#include "platform/memmeter.h"
+#include "platform/perf.h"
 #include "platform/plat.h"
 #include "platform/plat_clip.h"
 #include "ui/finderui.h"
 #include "install_icon.h"
 #include "license_text.h"
+
+#ifdef __DJGPP__
+/* The command line takes literal paths and /?, which DOS can glob. */
+char **
+__crt0_glob_function(char *arg)
+{
+    (void)arg;
+    return NULL;
+}
+#endif
 
 /* gfx/icons/install.png. Linked only into the installer. */
 static const UiIcon ic_install = {
@@ -46,6 +60,7 @@ enum {
 enum { PAGE_LICENSE, PAGE_LOCATION, PAGE_FINISHED };
 
 static int g_page;
+static int g_focus = HIT_SCROLL;
 static int g_license_top;
 static int g_scroll_drag;
 static int g_scroll_offset;
@@ -63,8 +78,28 @@ static int g_last_row;
 static char g_name[INSTALL_FIELD_N];
 static UiTextField g_field;
 static int g_installed;
-static int g_inst_letter;
-static char g_inst_name[INSTALL_FIELD_N];
+static char g_inst_path[FS_PATH_N];
+#define INSTALL_COMMAND_N (FS_PATH_N + sizeof("/FINDER") + 2)
+
+static void
+dos_path(char *out, const char *path)
+{
+    for (; *path; path++, out++) {
+        *out = *path == '/' ? '\\' : *path;
+    }
+    *out = '\0';
+}
+
+static void
+run_command(char command[INSTALL_COMMAND_N], const char *dest)
+{
+    char path[FS_PATH_N];
+    const char *quote;
+
+    dos_path(path, dest);
+    quote = strchr(path, ' ') != NULL ? "\"" : "";
+    sprintf(command, "%s%s\\FINDER%s", quote, path, quote);
+}
 
 typedef struct {
     int cx, cy, cw, ch;
@@ -229,6 +264,9 @@ set_page(UiWindow *w, int page)
         w->y = (UI_SCREEN_H - w->h) / 2;
     }
     g_page = page;
+    g_focus = page == PAGE_LICENSE ? HIT_SCROLL
+        : page == PAGE_LOCATION ? (g_n > 0 ? HIT_ROW : HIT_FIELD) : HIT_INSTALL;
+    g_field.focused = g_focus == HIT_FIELD;
     g_hit = HIT_NONE;
     g_over = 0;
     g_last_row = -1;
@@ -425,7 +463,7 @@ draw_location(UiWindow *w)
         letter = g_letters[idx];
         disk_caption(letter, cap, (int)sizeof(cap));
         disk_free(letter, freeb, (int)sizeof(freeb));
-        if (idx == g_sel && !g_field.focused) {
+        if (idx == g_sel && g_focus == HIT_ROW) {
             ui_fill_black(L.list_x + 1, iy, L.list_x + L.list_w - 2,
                           iy + INST_ROW - 1);
             fg = GrWhite();
@@ -434,7 +472,7 @@ draw_location(UiWindow *w)
             fg = GrBlack();
             bg = GrWhite();
         }
-        ui_icon_blit16(L.list_x + 4, iy, ic, idx == g_sel && !g_field.focused);
+        ui_icon_blit16(L.list_x + 4, iy, ic, idx == g_sel && g_focus == HIT_ROW);
         free_w = freeb[0] != '\0' ? ui_text_width(freeb) : 0;
         text_right = L.list_x + L.list_w - 6 - free_w;
         if (free_w > 0) {
@@ -458,8 +496,8 @@ draw_install(UiWindow *w)
 {
     Lay L;
     const char *s;
-    char line[128];
-    int row, y;
+    char line[128], path[FS_PATH_N], command[INSTALL_COMMAND_N];
+    int row, y, cols;
 
     lay_of(w, &L);
     if (g_page == PAGE_LOCATION) {
@@ -483,30 +521,41 @@ draw_install(UiWindow *w)
         ui_draw_vscroll(L.lic_x + L.lic_w - UI_SCROLL_W, L.lic_y,
                          L.lic_h, g_license_top, L.lic_vis,
                          license_rows(&L), 0);
+        if (g_focus == HIT_SCROLL)
+            ui_draw_focus_outline(L.lic_x, L.lic_y, L.lic_w, L.lic_h, 2);
     } else {
         ui_icon_blit(L.icon_x, L.icon_y, &ic_install, 0);
-        sprintf(line, "DOS Finder is installed on %c:", g_inst_letter);
-        ui_text(L.label_x, L.cy + INST_PAD, line, GrBlack(), GrWhite());
-        sprintf(line, "in the %s folder.", g_inst_name);
+        cols = (L.cx + L.cw - INST_PAD - L.label_x) / 8;
+        ui_text(L.label_x, L.cy + INST_PAD,
+                "DOS Finder is installed in", GrBlack(), GrWhite());
+        dos_path(path, g_inst_path);
+        fs_fit_path(line, sizeof(line), path, cols);
         ui_text(L.label_x, L.cy + INST_PAD + 18, line, GrBlack(), GrWhite());
-        ui_text(L.label_x, L.cy + INST_PAD + 48,
-                "At the DOS prompt, type:", GrBlack(), GrWhite());
-        sprintf(line, "%c:\\%s\\FINDER", g_inst_letter, g_inst_name);
-        ui_text(L.label_x, L.cy + INST_PAD + 66, line, GrBlack(), GrWhite());
+        run_command(command, g_inst_path);
+        if (strlen(command) <= (size_t)cols) {
+            ui_text(L.label_x, L.cy + INST_PAD + 48,
+                    "At the DOS prompt, type:", GrBlack(), GrWhite());
+            ui_text(L.label_x, L.cy + INST_PAD + 66, command,
+                    GrBlack(), GrWhite());
+        } else {
+            ui_text(L.label_x, L.cy + INST_PAD + 48,
+                    "The full command appears after Done.",
+                    GrBlack(), GrWhite());
+        }
     }
     GrLine(L.cx, L.footer_y, L.cx + L.cw - 1, L.footer_y, GrBlack());
     if (g_page != PAGE_FINISHED) {
         ui_draw_button(L.cancel_x, L.cancel_y, L.cancel_w, UI_BTN_H, "Cancel",
-                       g_hit == HIT_CANCEL && g_over, 0);
+                       g_hit == HIT_CANCEL && g_over, g_focus == HIT_CANCEL);
     }
     if (g_page == PAGE_LOCATION) {
         ui_draw_button(L.back_x, L.inst_y, L.back_w, UI_BTN_H, "Back",
-                       g_hit == HIT_BACK && g_over, 0);
+                       g_hit == HIT_BACK && g_over, g_focus == HIT_BACK);
     }
     ui_draw_button(L.inst_x, L.inst_y, L.inst_w, UI_BTN_H,
                    g_page == PAGE_LOCATION ? "Install" :
                    g_page == PAGE_FINISHED ? "Done" : "Next",
-                   g_hit == HIT_INSTALL && g_over, 1);
+                   g_hit == HIT_INSTALL && g_over, g_focus != HIT_BACK && g_focus != HIT_CANCEL);
 }
 
 static int
@@ -573,46 +622,40 @@ copy_hooks(void)
     return h;
 }
 
+static const char *
+copy_error(int e, const char *missing, char msg[UI_MSG_N])
+{
+    if (e == FS_ERR_CANCEL) {
+        return "Install was cancelled.";
+    }
+    if (e == FS_ERR_SELF) {
+        return "DOS Finder is already in that folder.";
+    }
+    if (e == ENOENT && missing[0] != '\0') {
+        snprintf(msg, UI_MSG_N, "%s was not found next to the installer.",
+                 missing);
+        return msg;
+    }
+    if (e == EINVAL) {
+        return "Choose a hard disk.";
+    }
+    return fs_err_text(e);
+}
+
 static void
-report_copy(UiWindow *w, int letter, const char *folder, int e, const char *missing)
+report_copy(UiWindow *w, const char *dest, int e, const char *missing)
 {
     char msg[UI_MSG_N];
 
-    if (folder == NULL || folder[0] == '\0') {
-        folder = INSTALL_FOLDER;
-    }
     if (e == 0) {
         g_installed = 1;
-        g_inst_letter = letter;
-        strncpy(g_inst_name, folder, sizeof(g_inst_name) - 1);
-        g_inst_name[sizeof(g_inst_name) - 1] = '\0';
+        strcpy(g_inst_path, dest);
         set_page(w, PAGE_FINISHED);
-        return;
+    } else if (e == FS_ERR_CANCEL) {
+        ui_alert(copy_error(e, missing, msg));
+    } else {
+        ui_error(copy_error(e, missing, msg));
     }
-    if (e == FS_ERR_CANCEL) {
-        ui_alert("Install was cancelled.");
-        return;
-    }
-    if (e == FS_ERR_SELF) {
-        ui_error("DOS Finder is already in that folder.");
-        return;
-    }
-    if (e == ENOTDIR) {
-        sprintf(msg, "%s on that disk is a file, not a folder.", folder);
-        ui_error(msg);
-        return;
-    }
-    if (e == ENOENT) {
-        sprintf(msg, "%s was not found next to the installer.",
-                (missing != NULL && missing[0] != '\0') ? missing : "A file");
-        ui_error(msg);
-        return;
-    }
-    if (e == EINVAL) {
-        ui_error("Choose a hard disk.");
-        return;
-    }
-    ui_error(fs_err_text(e));
 }
 
 static void
@@ -620,7 +663,7 @@ do_install(UiWindow *w)
 {
     UiState *ui;
     FsHooks h;
-    char missing[INSTALL_NAME_N];
+    char missing[INSTALL_NAME_N], dest[FS_PATH_N];
     char msg[UI_MSG_N];
     int letter, e;
 
@@ -653,9 +696,8 @@ do_install(UiWindow *w)
     h = copy_hooks();
     missing[0] = '\0';
     e = install_copy(NULL, letter, g_name, &h, missing, (int)sizeof(missing));
-    plat_log("Install %c:/%s: error %d (%s)",
-             letter, g_name, e, e != 0 ? fs_err_text(e) : "ok");
-    report_copy(w, letter, g_name, e, missing);
+    snprintf(dest, sizeof(dest), "%c:/%s", letter, g_name);
+    report_copy(w, dest, e, missing);
     g_busy = 0;
     ui_mark_dirty();
 }
@@ -690,7 +732,7 @@ next_page(UiWindow *w)
 }
 
 static void
-on_press(UiWindow *w, int mx, int my, long t)
+on_press(UiWindow *w, int mx, int my, long t, int shift)
 {
     UiState *ui;
     Lay L;
@@ -702,6 +744,7 @@ on_press(UiWindow *w, int mx, int my, long t)
     lay_of(w, &L);
     hit = hit_test(w, mx, my);
     row = g_page == PAGE_LOCATION ? row_at(&L, mx, my) : -1;
+    if (hit != HIT_NONE) g_focus = hit;
     if (hit == HIT_SCROLL) {
         track = L.lic_h - 2 * UI_ARROW;
         thumb = ui_thumb_len(track, L.lic_vis, license_rows(&L));
@@ -730,12 +773,10 @@ on_press(UiWindow *w, int mx, int my, long t)
         ui->track_win = win_index(w);
         if (ui_in_rect(mx, my, L.field_x, L.field_y, L.field_w, L.field_h)) {
             ui_field_press(g_name, &g_field, mx, my,
-                           ui_field_text_x(L.field_x), t, 0);
+                           ui_field_text_x(L.field_x), t, shift);
         } else {
-            char tmp[INSTALL_FIELD_N];
-
-            memcpy(tmp, g_name, sizeof(tmp));
-            fileui_field_short_set(g_name, &g_field, tmp, 1);
+            g_field.focused = 1;
+            ui_field_key(g_name, &g_field, GrKey_Control_A, 0);
         }
         ui_mark_dirty();
         return;
@@ -757,7 +798,7 @@ on_press(UiWindow *w, int mx, int my, long t)
         ui_mark_dirty();
         return;
     }
-    if (g_page == PAGE_LOCATION && g_field.focused) {
+    if (hit != HIT_NONE && g_page == PAGE_LOCATION && g_field.focused) {
         g_field.focused = 0;
         ui_mark_dirty();
     }
@@ -827,15 +868,29 @@ on_release(UiWindow *w, int mx, int my)
     }
 }
 
-static int
-key_is_tab(long k)
+static void
+step_focus(int direction)
 {
-    return k == '\t' || k == GrKey_Tab;
+    int order[5], n;
+
+    n = 0;
+    if (g_page == PAGE_LICENSE) order[n++] = HIT_SCROLL;
+    if (g_page == PAGE_LOCATION) {
+        order[n++] = HIT_FIELD;
+        if (g_n > 0) order[n++] = HIT_ROW;
+    }
+    if (g_page != PAGE_FINISHED) order[n++] = HIT_CANCEL;
+    if (g_page == PAGE_LOCATION) order[n++] = HIT_BACK;
+    order[n++] = HIT_INSTALL;
+    g_focus = ui_focus_next(order, n, g_focus, direction);
+    g_field.focused = g_focus == HIT_FIELD;
+    ui_mark_dirty();
 }
 
 static void
 focus_field(void)
 {
+    g_focus = HIT_FIELD;
     if (g_field.focused) {
         return;
     }
@@ -846,6 +901,8 @@ focus_field(void)
 static void
 focus_list(void)
 {
+    if (g_n < 1) return;
+    g_focus = HIT_ROW;
     if (!g_field.focused) {
         return;
     }
@@ -858,7 +915,7 @@ install_event(UiWindow *w, GrEvent *ev)
 {
     Lay L;
     long k;
-    int extend;
+    int step;
 
     if (ev->type == GREV_KEY) {
         k = ev->p1;
@@ -866,11 +923,20 @@ install_event(UiWindow *w, GrEvent *ev)
             quit_install(w);
             return 1;
         }
-        if (k == GrKey_Return || k == '\n' || k == '\r') {
-            next_page(w);
+        step = ui_tab_direction(ev);
+        if (step != 0) {
+            step_focus(step);
             return 1;
         }
-        if (g_page == PAGE_LICENSE) {
+        if (k == GrKey_Return || k == '\n' || k == '\r'
+            || (k == ' ' && (g_focus == HIT_CANCEL || g_focus == HIT_BACK
+                             || g_focus == HIT_INSTALL))) {
+            if (g_focus == HIT_CANCEL) quit_install(w);
+            else if (g_focus == HIT_BACK) set_page(w, g_page - 1);
+            else next_page(w);
+            return 1;
+        }
+        if (g_page == PAGE_LICENSE && g_focus == HIT_SCROLL) {
             lay_of(w, &L);
             if (k == GrKey_Up) {
                 license_scroll(&L, g_license_top - 1);
@@ -890,22 +956,8 @@ install_event(UiWindow *w, GrEvent *ev)
         if (g_page != PAGE_LOCATION) {
             return 1;
         }
-        /* Two controls. Tab and Shift+Tab switch either way. */
-        if (key_is_tab(k) || k == GrKey_BackTab) {
-            if (g_field.focused) {
-                focus_list();
-            } else {
-                focus_field();
-            }
-            return 1;
-        }
         if (g_field.focused) {
-            if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
-                return 1;
-            }
-            extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
-            k = ui_field_map_nav(ev->p1, &extend);
-            if (ui_field_key(g_name, &g_field, k, extend)) {
+            if (ui_field_event(g_name, &g_field, ev)) {
                 ui_mark_dirty();
                 return 1;
             }
@@ -915,6 +967,7 @@ install_event(UiWindow *w, GrEvent *ev)
             }
             return 1;
         }
+        if (g_focus != HIT_ROW) return 1;
         lay_of(w, &L);
         if (k == GrKey_Up) {
             if (g_sel > 0) {
@@ -947,7 +1000,8 @@ install_event(UiWindow *w, GrEvent *ev)
         return 0;
     }
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
-        on_press(w, (int)ev->p2, (int)ev->p3, ev->time);
+        on_press(w, (int)ev->p2, (int)ev->p3, ev->time,
+                 (ev->kbstat & GRKBS_SHIFT) != 0);
         return 1;
     }
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
@@ -990,14 +1044,7 @@ open_install(void)
     UiWindow *w;
     int idx, x, y;
 
-    g_page = PAGE_LICENSE;
-    g_license_top = 0;
-    g_n = install_hard_disks(g_letters, FS_MAX_VOLS);
     g_sel = g_n > 0 ? 0 : -1;
-    g_top = 0;
-    g_last_row = -1;
-    g_last_click = 0;
-    memset(&g_field, 0, sizeof(g_field));
     fileui_field_short_set(g_name, &g_field, INSTALL_FOLDER, 1);
     x = (UI_SCREEN_W - INST_W) / 2;
     y = (UI_SCREEN_H - INST_H) / 2;
@@ -1017,7 +1064,7 @@ open_install(void)
     w->on_wheel = install_wheel;
     w->ibeam_at = install_ibeam;
     w->close_query = install_close;
-    ui_mark_dirty();
+    set_page(w, PAGE_LICENSE);
     return idx;
 }
 
@@ -1031,37 +1078,27 @@ shutdown_gfx(void)
     plat_shutdown();
 }
 
-static void
-console_write(const char *s)
-{
-#ifdef __DJGPP__
-    /* BIOS console, not stdout. stdout is wiped with the mode restore. */
-    cputs(s);
-#else
-    fputs(s, stdout);
-#endif
-}
-
-/* MGRX's atexit handler restores the DOS text mode and clears the screen
- * after main returns. This must be registered before GrSetDriver so it
- * runs after that clear. */
+/* Register before GrSetDriver so this runs after MGRX restores text mode. */
 static void
 print_run_hint(void)
 {
-    char line[80];
+    char path[FS_PATH_N], command[INSTALL_COMMAND_N];
 
-    if (!g_installed || g_inst_name[0] == '\0') {
+    if (!g_installed || g_inst_path[0] == '\0') {
         return;
     }
-    sprintf(line, "DOS Finder is installed on %c: in the %s folder.",
-            g_inst_letter, g_inst_name);
-    console_write("\r\n");
-    console_write(line);
-    console_write("\r\n\r\nAt the DOS prompt, type:\r\n\r\n");
-    sprintf(line, "%c:\\%s\\FINDER", g_inst_letter, g_inst_name);
-    console_write(line);
-    console_write("\r\n\r\n");
-    fflush(stdout);
+    dos_path(path, g_inst_path);
+    run_command(command, g_inst_path);
+#ifdef __DJGPP__
+    cputs("\r\nDOS Finder is installed in ");
+    cputs(path);
+    cputs(".\r\n\r\nAt the DOS prompt, type:\r\n\r\n");
+    cputs(command);
+    cputs("\r\n\r\n");
+#else
+    printf("\nDOS Finder is installed in %s.\n\nAt the DOS prompt, type:"
+           "\n\n%s\n\n", path, command);
+#endif
 }
 
 static int
@@ -1153,19 +1190,184 @@ install_ui_handlers(void)
     install_menus();
 }
 
+typedef struct {
+    const char *dest;
+    int replace, noui, log, redraw, perf, mem;
+} InstallOptions;
+
+static int
+option_eq(const char *arg, const char *name)
+{
+    return plat_pathcasecmp(arg, name) == 0;
+}
+
+static int
+wants_help(int argc, char **argv)
+{
+    int i;
+
+    for (i = 1; i < argc; i++) {
+        if (option_eq(argv[i], "/?") || option_eq(argv[i], "/help")
+            || option_eq(argv[i], "--help") || option_eq(argv[i], "-h")
+            || option_eq(argv[i], "-?")) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void
+print_help(void)
+{
+    puts("DOS Finder Installer\n"
+         "\n"
+         "Usage: install [/d directory [/y [/noui]]] [options]\n"
+         "\n"
+         "  /d directory  Install directly to a folder, such as C:\\FINDER.\n"
+         "                The folder must be on a hard disk. Its parent must exist.\n"
+         "  /y            Replace installed files without asking. Requires /d.\n"
+         "  /noui         Use the console. Requires /d and /y.\n"
+         "                Returns 0 on success or 1 on error.\n"
+         "  /log          Write INSTALL.LOG for this run.\n"
+         "  /debug-redraw Flash repaints and show timings. F12 forces a full redraw.\n"
+         "  /perf         Show task timings. F11 toggles the meter.\n"
+         "  /mem          Show memory usage. F10 toggles the meter.\n"
+         "  /?, /help     Print this help. Also --help and -h.\n"
+         "\n"
+         "The diagnostic overlays require the graphical installer.\n"
+         "Example: install /d C:\\FINDER /Y /noui");
+}
+
+static const char *
+parse_options(int argc, char **argv, InstallOptions *opts)
+{
+    const char *arg;
+    int i;
+
+    memset(opts, 0, sizeof(*opts));
+    for (i = 1; i < argc; i++) {
+        arg = argv[i];
+        if (option_eq(arg, "/d") || option_eq(arg, "-d")) {
+            if (opts->dest != NULL) {
+                return "Specify /d only once.";
+            }
+            if (i + 1 >= argc || argv[i + 1][0] == '\0'
+                || argv[i + 1][0] == '/' || argv[i + 1][0] == '-') {
+                return "/d requires a destination such as C:\\FINDER.";
+            }
+            opts->dest = argv[++i];
+        } else if (option_eq(arg, "/y") || option_eq(arg, "-y")) {
+            opts->replace = 1;
+        } else if (option_eq(arg, "/noui") || option_eq(arg, "--noui")) {
+            opts->noui = 1;
+        } else if (plat_log_switch(arg) || option_eq(arg, "/log")) {
+            opts->log = 1;
+        } else if (debug_redraw_switch(arg) || option_eq(arg, "/debug-redraw")) {
+            opts->redraw = 1;
+        } else if (perf_switch(arg) || option_eq(arg, "/perf")) {
+            opts->perf = 1;
+        } else if (mem_switch(arg) || option_eq(arg, "/mem")) {
+            opts->mem = 1;
+        } else {
+            return "Unknown installer option.";
+        }
+    }
+    if (opts->noui && (opts->dest == NULL || !opts->replace)) {
+        return "/noui requires both /d and /y.";
+    }
+    if (opts->replace && opts->dest == NULL) {
+        return "/y requires /d.";
+    }
+    return NULL;
+}
+
+static int
+confirm_destination(const char *dest)
+{
+    char path[FS_PATH_N], fitted[80], msg[UI_MSG_N];
+
+    dos_path(path, dest);
+    fs_fit_path(fitted, sizeof(fitted), path, 60);
+    snprintf(msg, sizeof(msg), "%s already exists. Replace its installation files?",
+             fitted);
+    return ui_confirm(msg, "Cancel", "Replace") == 2;
+}
+
+static void
+console_copy_update(void *ctx, const char *src, const char *dest,
+                    unsigned long done, unsigned long total,
+                    unsigned long n_done, unsigned long n_total)
+{
+    char *last = ctx;
+    char name[FS_NAME_N];
+
+    (void)dest;
+    (void)done;
+    (void)total;
+    (void)n_done;
+    (void)n_total;
+
+    /* Copy reports progress for each buffer. Print once per source file. */
+    if (strcmp(last, src) == 0) {
+        return;
+    }
+    strcpy(last, src);
+    fs_basename(src, name, sizeof(name));
+    printf("Copying %s...\n", name);
+    fflush(stdout);
+}
+
+static int
+install_console(const char *dest)
+{
+    FsHooks hooks = { 0 };
+    char last[FS_PATH_N] = "";
+    char missing[INSTALL_NAME_N], msg[UI_MSG_N];
+    char path[FS_PATH_N], command[INSTALL_COMMAND_N];
+    int e;
+
+    dos_path(path, dest);
+    printf("Installing DOS Finder in %s...\n", path);
+    fflush(stdout);
+    hooks.update = console_copy_update;
+    hooks.ctx = last;
+    e = install_copy_to(NULL, dest, &hooks, NULL, missing, sizeof(missing));
+    if (e != 0) {
+        fprintf(stderr, "Install failed. %s\n", copy_error(e, missing, msg));
+        return 1;
+    }
+    run_command(command, dest);
+    printf("Installation complete. To start DOS Finder, run %s\n", command);
+    return 0;
+}
+
 int
 main(int argc, char **argv)
 {
     GrEvent ev;
     UiState *ui;
+    InstallOptions opts;
+    FsHooks hooks;
+    const char *error;
+    char dest[FS_PATH_N];
     char paths[INSTALL_MAX_FILES][FS_PATH_N];
     char names[INSTALL_MAX_FILES][INSTALL_NAME_N];
     char missing[INSTALL_NAME_N];
     char msg[UI_MSG_N];
-    int n, result;
+    int n, result, idx;
     unsigned long started;
-    plat_set_exe(argv != NULL ? argv[0] : NULL);
-    if (plat_log_requested(argc, argv)) {
+
+    if (wants_help(argc, argv)) {
+        print_help();
+        return 0;
+    }
+    error = parse_options(argc, argv, &opts);
+    if (error != NULL) {
+        fprintf(stderr, "%s Use INSTALL /? for help.\n", error);
+        return 1;
+    }
+    plat_set_exe(argv[0]);
+    if (opts.log) {
         plat_log_open("INSTALL.LOG");
         atexit(plat_log_close);
     }
@@ -1173,8 +1375,25 @@ main(int argc, char **argv)
     result = fs_init();
     plat_log_step(started, "fs_init: %d", result);
     if (result != 0) {
-        plat_log("install: fs_init failed");
+        fputs("Could not initialize the installer.\n", stderr);
         return 1;
+    }
+    if (opts.dest != NULL) {
+        started = plat_msec();
+        result = plat_user_path(opts.dest, dest, sizeof(dest));
+        plat_log_step(started, "Install destination %s: error %d (%s)",
+                      opts.dest, result, result ? fs_err_text(result) : dest);
+        if (result != 0) {
+            fprintf(stderr, "Invalid installation directory %s. %s\n",
+                    opts.dest, fs_err_text(result));
+            plat_shutdown();
+            return 1;
+        }
+    }
+    if (opts.noui) {
+        result = install_console(dest);
+        plat_shutdown();
+        return result;
     }
     atexit(print_run_hint);
     if (!finder_set_mode(FINDER_RES_VGA_W, FINDER_RES_VGA_H)) {
@@ -1196,41 +1415,47 @@ main(int argc, char **argv)
         shutdown_gfx();
         return 1;
     }
+    ui_redraw_debug_set(opts.redraw);
+    perf_set(opts.perf);
+    mem_set(opts.mem);
     install_ui_handlers();
     plat_clip_init();
 
-    {
-        char dir[FS_PATH_N], path[FS_PATH_N];
-        static const char *files[INSTALL_MAX_FILES] = {
-            "FINDER.EXE", "FINDUI.EXE", "CWSDPMI.EXE", "WELCOME.TXT"
-        };
-        int i;
-
-        if (plat_install_dir(dir, (int)sizeof(dir)) == 0) {
-            for (i = 0; i < INSTALL_MAX_FILES; i++) {
-                if (fs_join(path, (int)sizeof(path), dir, files[i]) == 0) {
-                    plat_log("installer source %s: %s", path,
-                             fs_exists(path) ? "found" : "missing");
-                }
+    if (opts.dest != NULL) {
+        g_page = PAGE_LOCATION;
+        ui_frame();
+        hooks = copy_hooks();
+        result = install_copy_to(NULL, dest, &hooks,
+                                 opts.replace ? NULL : confirm_destination,
+                                 missing, sizeof(missing));
+        if (result != 0) {
+            if (result == FS_ERR_CANCEL) {
+                plat_log("Quit");
+                shutdown_gfx();
+                return 1;
             }
+            return alert_stop(copy_error(result, missing, msg));
         }
-    }
-    n = 0;
-    missing[0] = '\0';
-    if (install_sources(NULL, paths, names, &n, missing, (int)sizeof(missing))
-        != 0) {
-        sprintf(msg, "%s was not found next to the installer.",
-                missing[0] != '\0' ? missing : "FINDER.EXE");
-        return alert_stop(msg);
-    }
-    result = install_hard_disks(g_letters, FS_MAX_VOLS);
-    plat_log("installer: %d hard disks", result);
-    if (result <= 0) {
-        return alert_stop("There is no hard disk to install on.");
-    }
-    if (open_install() < 0) {
-        shutdown_gfx();
-        return 1;
+        idx = open_install();
+        if (idx < 0) {
+            shutdown_gfx();
+            return 1;
+        }
+        report_copy(&ui_get()->windows[idx], dest, 0, missing);
+    } else {
+        result = install_sources(NULL, paths, names, &n, missing, sizeof(missing));
+        if (result != 0) {
+            return alert_stop(copy_error(result, missing, msg));
+        }
+        g_n = install_hard_disks(g_letters, FS_MAX_VOLS);
+        plat_log("installer: %d hard disks", g_n);
+        if (g_n <= 0) {
+            return alert_stop("There is no hard disk to install on.");
+        }
+        if (open_install() < 0) {
+            shutdown_gfx();
+            return 1;
+        }
     }
     ui_frame();
 
@@ -1249,7 +1474,10 @@ main(int argc, char **argv)
             ui_wait_event(&ev, wake);
         }
         if (ev.type != GREV_NULL) {
+            perf_clear(PERF_DISPATCH);
+            perf_begin(PERF_DISPATCH);
             ui_dispatch(&ev);
+            perf_end(PERF_DISPATCH);
         }
         ui_scroll_repeat_tick();
         if (ui->dirty || ui_is_tracking()) {

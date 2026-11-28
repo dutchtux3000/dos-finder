@@ -6,8 +6,9 @@ the same window and preserves the current calculation.
 
 ## Calculations
 Enter a number, choose an operator, enter the next number, then press
-**Equals** or **Return**. Operations evaluate as you enter them rather
-than using algebraic precedence. For example, 2 + 3 followed by multiplication
+**Equals**. Return or Space activates the focused keypad button.
+Equals starts focused. Use Tab or Shift+Tab to change the focused button.
+Operations evaluate as you enter them rather than using algebraic precedence. For example, 2 + 3 followed by multiplication
 by 4 produces 20 when you finish the calculation.
 
 The decimal point enters a fractional number. Backspace removes the last

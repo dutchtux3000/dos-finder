@@ -180,15 +180,13 @@ draw_mixer(UiWindow *w)
                      y + height + 12, g_names[i], GrBlack(), GrWhite());
         ui_draw_slider(x, y, height, 1, 31 - level_get(&p, i), 31);
         if (i == g_focus && !g_focus_mute && mixer_is_front()) {
-            GrBox(x - 2, y - 4, x + MIX_TRACK_W + 1, y + height + 3, GrBlack());
-            GrBox(x - 1, y - 3, x + MIX_TRACK_W, y + height + 2, GrBlack());
+            ui_draw_focus_outline(x, y - 2, MIX_TRACK_W, height + 4, 2);
         }
         mute_rect(w, i, &bx, &by);
         ui_draw_checkbox(bx, by, UI_CHECKBOX_SIZE, mute_get(&p, i), 0);
         ui_text(bx + 18, by - 1, "Mute", GrBlack(), GrWhite());
         if (i == g_focus && g_focus_mute && mixer_is_front()) {
-            GrBox(bx - 4, by - 5, bx + 53, by + 16, GrBlack());
-            GrBox(bx - 3, by - 4, bx + 52, by + 15, GrBlack());
+            ui_draw_focus_outline(bx, by - 1, 50, UI_CHECKBOX_SIZE + 2, 4);
         }
     }
 }
@@ -215,12 +213,10 @@ commit_level(int row)
 static void
 move_thumb(UiWindow *w, int my)
 {
-    int x, y, height, pos, span;
+    int x, y, height;
 
     slider_rect(w, g_drag, &x, &y, &height);
-    span = height - MIX_THUMB;
-    pos = plat_clamp_int(my - y - MIX_THUMB / 2, 0, span);
-    level_set(g_drag, 31 - (pos * 31 + span / 2) / span);
+    level_set(g_drag, 31 - (int)ui_slider_value_at(my - y, height, 31, 1));
     ui_invalidate_window(w);
 }
 
@@ -243,14 +239,16 @@ mixer_event(UiWindow *w, GrEvent *ev)
     FinderPrefs p;
     UiState *ui;
     long key;
-    int row, x, y, height, value;
+    int row, x, y, height, step;
+    unsigned long value;
 
     if (ev->type == GREV_KEY) {
         key = ev->p1;
+        step = ui_tab_direction(ev);
         if (key == GrKey_Escape || key == 27) {
             ui_close_window((int)(w - ui_get()->windows));
-        } else if (key == GrKey_Tab || key == GrKey_BackTab) {
-            if (key == GrKey_Tab) {
+        } else if (step != 0) {
+            if (step > 0) {
                 if (g_focus_mute) g_focus = (g_focus + 1) % 4;
             } else {
                 if (!g_focus_mute) g_focus = (g_focus + 3) % 4;
@@ -266,11 +264,10 @@ mixer_event(UiWindow *w, GrEvent *ev)
             if (g_focus_mute) return 1;
             prefs_get(&p);
             value = level_get(&p, g_focus);
-            if (key == GrKey_Down) value--;
-            if (key == GrKey_Up) value++;
-            if (key == GrKey_Home) value = 0;
-            if (key == GrKey_End) value = 31;
-            level_set(g_focus, value);
+            if (key == GrKey_Down) key = GrKey_Left;
+            if (key == GrKey_Up) key = GrKey_Right;
+            ui_slider_key(key, 31, 1, &value);
+            level_set(g_focus, (int)value);
             commit_level(g_focus);
         } else {
             return 0;

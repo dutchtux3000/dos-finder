@@ -50,6 +50,15 @@ Location asks which hard disk to use and what to name the folder. The name start
 
 Cancel asks before quitting. No stays on the current page and keeps the destination. Yes quits. A progress dialog is shown while the files are written. After a successful install, Finished shows the destination and the command that starts that copy, such as `D:\FINDER\FINDER`. Done returns to the text screen and prints the same command.
 
+Run `INSTALL /?` or `INSTALL /HELP` for the command-line options.
+`INSTALL /D C:\FINDER /Y` starts the graphical copy immediately and
+replaces existing installation files without prompting. The destination
+must be on a hard disk and its parent must exist. Add `/NOUI` to use the
+console, show each file as it is copied, and return DOS ERRORLEVEL 0 on
+success or 1 on error. `/NOUI` requires both `/D` and `/Y`. In graphical
+mode, `/DEBUG-REDRAW`, `/PERF`, and `/MEM` use the same diagnostics as
+Finder (F12, F11, and F10 respectively).
+
 On Linux, `bin/install-linux` reads those files from sandbox `C:` (`dosroot/C`). `make run-dosbox` starts Finder. At the DOS prompt, run `INSTALL` to copy onto another hard disk.
 
 ### Screen

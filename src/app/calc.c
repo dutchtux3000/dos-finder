@@ -43,6 +43,7 @@ static const struct {
     {"0", 0, 4, 2, 1}, {".", 2, 4, 1, 1}, {"=", 3, 3, 1, 2}
 };
 #define CALC_NKEYS ((int)(sizeof(g_keys) / sizeof(g_keys[0])))
+static int g_key_focus = CALC_NKEYS - 1;
 
 static void
 calc_clear(void)
@@ -221,21 +222,28 @@ draw_calc(UiWindow *w)
     for (i = 0; i < CALC_NKEYS; i++) {
         calc_key_rect(w, i, &x, &y, &width, &height);
         ui_draw_button(x, y, width, height, g_keys[i].label,
-                       (g_down == i && g_over) || g_key_down == i, g_keys[i].label[0] == '=');
+                       (g_down == i && g_over) || g_key_down == i,
+                       g_field.focused && g_key_focus == i);
     }
 }
 
 static int
 calc_capture_key(UiWindow *w, GrEvent *ev)
 {
-    int key, i;
+    int key, i, step;
 
     if (ev->kbstat & (GRKBS_CTRL | GRKBS_ALT)) {
         return 0;
     }
+    step = ui_tab_direction(ev);
+    if (step != 0) {
+        g_key_focus = (g_key_focus + step + CALC_NKEYS) % CALC_NKEYS;
+        ui_invalidate_window(w);
+        return 1;
+    }
     key = (int)ev->p1;
-    if (key == GrKey_Return || key == '\n' || key == '\r') {
-        key = '=';
+    if (key == GrKey_Return || key == '\n' || key == '\r' || key == ' ') {
+        key = g_keys[g_key_focus].label[0];
     } else if (key == GrKey_BackSpace || key == 8) {
         key = '\b';
     } else if (key == GrKey_Escape || key == 'c') {
@@ -278,6 +286,7 @@ calc_event(UiWindow *w, GrEvent *ev)
         ui_invalidate_window(w);
         g_over = hit >= 0;
         if (hit >= 0) {
+            g_key_focus = hit;
             ui = ui_get();
             ui->tracking = UI_TRACK_BTN;
             ui->track_win = (int)(w - ui->windows);
@@ -465,6 +474,7 @@ app_calc(void)
     g_over = 0;
     g_key_down = -1;
     g_key_win = -1;
+    g_key_focus = CALC_NKEYS - 1;
     w = &ui->windows[i];
     w->has_grow = 0;
     w->has_zoom = 0;

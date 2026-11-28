@@ -104,8 +104,7 @@ window by its title. **Alt+Tab** or **Ctrl+Tab** cycles through open windows;
 add **Shift** to cycle backward. From the desktop, either shortcut focuses
 an open window. Click the desktop background to return to it. Switching
 closes open menus and popup lists. It is unavailable during a modal dialog,
-a file picker, a progress operation, or a mouse drag. On Linux, the desktop
-may reserve Alt+Tab; use Ctrl+Tab in Finder instead.
+a file picker, a progress operation, or a mouse drag.
 
 Plain Tab keeps its usual action in the focused window, such as moving
 between controls or inserting spaces in the editor. Selecting the desktop
@@ -113,13 +112,12 @@ leaves those windows open.
 
 The DF menu opens [Search](search.md), [Calculator](calc.md), the
 [CD player](cd.md), [Sound mixer](mixer.md), and [Settings](settings.md).
-On DOS, choose **DF > DOS Command Shell** to open a command prompt in the
+Choose **DF > DOS Command Shell** to open a command prompt in the
 directory from which you started Finder. Finder asks what to do with
 unsaved text edits before opening the shell. Type **EXIT** to return to
 Finder with your folders, saved documents, and pictures reopened in the
 previous video mode. Utility windows, playback, and the Finder clipboard
-are cleared. The shell uses DOS's **COMSPEC** setting. The menu item is
-disabled in the Linux build.
+are cleared. The shell uses DOS's **COMSPEC** setting.
 
 Choose **DF > Quit to DOS** or press **Ctrl+Q** to leave Finder. Unsaved text
 files require a save or discard decision before they can close.
@@ -140,9 +138,7 @@ Finder can open one file or folder named when you start it.
 A folder opens a [folder window](folder.md). A file opens the same way
 as a double-click: text in the [editor](editor.md), a picture in
 [Pictures](picture.md), and a sound in [Sound](sound.md). A zip file
-opens as a folder. On Linux, a path inside the dosroot sandbox is
-accepted as well. The current directory is that sandbox folder when
-you start there, and C:\ otherwise.
+opens as a folder.
 
 ## More help
 New to Finder? Choose **Help > First time use** or read the

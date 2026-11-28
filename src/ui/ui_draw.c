@@ -447,7 +447,7 @@ draw_button_face(int x, int y, int w, int h, const char *label,
         text_w = w;
     }
     if (is_default) {
-        /* A 3 px ring and 1 px white gap; pulldowns stay square. */
+        /* A 3 px ring and 1 px white gap around a default push button. */
         fill_button_round(x - UI_DEFAULT_RING, y - UI_DEFAULT_RING,
                           w + 2 * UI_DEFAULT_RING, h + 2 * UI_DEFAULT_RING,
                           r > 0 ? r + UI_DEFAULT_RING - 1 : 0, GrBlack());
@@ -481,7 +481,7 @@ ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int i
 }
 
 void
-ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int is_default)
+ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int focused)
 {
     int gw, gh, ax, ay, text_w;
 
@@ -491,8 +491,9 @@ ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int is
     ax = x + w - gw - 5;
     ay = y + (h - gh) / 2;
     text_w = ax - x - 4;
-    draw_button_face(x, y, w, h, label, pressed, is_default, text_w, 0);
+    draw_button_face(x, y, w, h, label, pressed, 0, text_w, 0);
     ui_draw_down_glyph(ax, ay, pressed);
+    if (focused) ui_draw_focus_outline(x, y, w, h, 2);
 }
 
 static void

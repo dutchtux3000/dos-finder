@@ -1,14 +1,14 @@
 # UI specification — finderui
 
-This is the contract for drawing DOS Finder. Read it before adding a window, a control, or a menu row. Pixel tokens live in `src/ui/ui_metrics.h`. Drawing lives in `src/ui/`. Product behavior (what a command does to a file) lives in [DESIGN.md](DESIGN.md). A finished application window lives in [ui/](ui/).
+This is the specification for drawing DOS Finder. Read it with the [UI agent contract](UI-AGENT-CONTRACT.md) before adding a window, a control, or a menu row. Pixel tokens live in `src/ui/ui_metrics.h`. Drawing lives in `src/ui/`. Product behavior (what a command does to a file) lives in [DESIGN.md](DESIGN.md). Individual window layouts live in [ui/](ui/).
 
-When a number in this file and `ui_metrics.h` disagree, the header wins. When a PNG in [references/ui/](references/ui/) and this file disagree by 2 px or less, this file wins. Dialogs are centered on the live screen. They do not keep the PNG’s absolute x and y.
+When a number in this file and `ui_metrics.h` disagree, the header wins. When a PNG in [references/ui/](references/ui/) and this file disagree by 2 px or less, this file wins. Standard dialogs are centered on the live screen. Progress uses a fixed top anchor. Use the window catalog for application placement.
 
 ## How to build a screen
 
 1. Pick a window kind from the table below. Call `app_window_create` from `app/window.h` for Finder defaults and limits. The generic `ui_window_create` interprets no kind tags and starts without scrolling, grow, zoom, or information-strip capabilities. Set `has_grow` and `has_zoom` only when the window must resize.
 2. Paint inside `ui_window_content_rect`. Use the primitives in this file. Do not draw a second frame, a second title bar, or a control the toolkit does not already have.
-3. One control owns the keys. `capture_key` runs before menu shortcuts. Tab walks that window’s chain and wraps. The window opens with the ring on its default button when it has one.
+3. One control owns the keys. When no menu is open, the eligible front window's `capture_key` runs before menu shortcuts. Every window has a keyboard path to its interactive controls. Tab and Shift+Tab walk the local chain and wrap. Document initial focus and the default action for the window. Follow the [keyboard traversal rules](UI-AGENT-CONTRACT.md#5-keyboard-handling).
 4. A second open of the same window raises the existing one. Remember-open-windows stores folders, documents, and pictures. It skips `UI_WK_DIALOG`.
 5. Register policy through `UiHandlers` after `ui_init`. `src/ui/` does not call Finder, the editor, or a viewer.
 6. Copy an existing layout in [ui/](ui/) when the new screen is the same kind of tool. Change metrics in `ui_metrics.h` when the token is shared. A private pad stays in that one file and is named.
@@ -18,7 +18,7 @@ Toolkit: custom finderui on MGRX. Do not use GrGUI. Paint with `GrBlack()`, `GrW
 ## Do not invent
 
 - A new ink, font, corner radius, button height, or scrollbar width.
-- A push button that is square, or a pulldown that is rounded. `ui_draw_button` uses `UI_ROUND_R`. `ui_draw_popup` uses square corners, including the pressed face and the default ring.
+- A push button that is square, or a pulldown that is rounded. `ui_draw_button` uses `UI_ROUND_R`. `ui_draw_popup` uses square corners and a dotted focus outline.
 - A checkbox, group, or slider drawn a different size. The recipes below are the sizes Settings and Info already share.
 - A modal that is not Alert, Confirm, Prompt, or Progress. A tool window is modeless.
 - Apple marks, ROM fonts, or `ICN#` art. The menu glyph is `gfx/glyphs/df.png`.
@@ -47,7 +47,7 @@ These windows follow the same primitives. Use a linked layout file when availabl
 | Sound mixer | [ui/mixer.md](ui/mixer.md), `src/sound/mixer.c` | `UI_WK_DIALOG`, 240 px wide, close, no grow or zoom |
 | Installer | `src/install/install.c` | one dialog, 640×480 only |
 
-The UI gallery (`src/uitest/gallery.c`) draws a sample Controls window. That sheet is not a shared widget API. A new product control uses the shared toolkit controls here.
+The UI gallery (`src/uitest/gallery.c`) showcases shipping icons and glyphs in **Icons and Glyphs** and working controls in **Controls** and related examples. Add new icons, glyphs, and controls to the gallery in the same change, using the shipping assets and control implementation. Follow the [gallery showcase rules](UI-AGENT-CONTRACT.md#1-component-behavior-and-rendering).
 
 ## Opening a window
 
@@ -128,7 +128,7 @@ Logical pixels. `UI_SCREEN_W` and `UI_SCREEN_H` are `GrScreenX()` and `GrScreenY
 | `UI_LIST_COL_NAME` / `_SIZE` / `_KIND` / `_DATE` | 200 / 72 / 88 / 72 | Date is `MM/DD/YYYY` |
 | `UI_DESK_PATTERNS` | 10 | |
 
-Document and picture windows open at 440×280. A folder window opens at 400×280. The first folder or document window opens at (44, 42). Each later folder or document steps 24 px right and 20 px down. They share those steps. A step that already holds one of them, or that would leave that window's frame off the screen, is skipped. At most 16 windows, and at most 8 of those are folders. The next one alerts “Too many windows to open.” and is refused. Info has its own pool of 8, with the same alert.
+Document windows open at 440×280. A picture starts with the same frame and sizes it to the image and zoom within the available screen. A folder window opens at 400×280. The first folder or document window opens at (44, 42). Each later folder or document steps 24 px right and 20 px down. They share those steps. A step that already holds one of them, or that would leave that window's frame off the screen, is skipped. At most 16 windows, and at most 8 of those are folders. The next one alerts “Too many windows to open.” and is refused. Info has its own pool of 8, with the same alert.
 
 ## Ink, type, and pattern
 
@@ -136,9 +136,10 @@ Paint black and white for chrome. A desktop color is one of the 16 EGA indexes t
 
 | Face | Where |
 | --- | --- |
-| `GrFont_PC8x14` | `ui_text`. Menus, titles, buttons, dialogs, fields |
-| `GrFont_PC8x8` | Tight captions: list headers, picker drive line, About’s labels and the year under the version, a slider’s end labels |
+| `GrFont_PC8x14` | `ui_text`. Menus, titles, buttons, dialogs, field text, and field labels. File/Folder Info, About, and the read-only IP information in Settings → Network use `PC8x8` labels and `PC6x8` values |
+| `GrFont_PC8x8` | List headers, picker rows and drive line, About’s labels and year, slider end labels, playback time |
 | `GrFont_PC6x8` | Icon captions, list rows, the folder info strip, progress detail lines, the boot status line, and About’s values. Cell is 6 px wide and 8 px tall |
+| `GrFont_PC8x14t` | Editor and Finder License text. Light 8×14 cells |
 
 | Pattern | Bits | Where |
 | --- | --- | --- |
@@ -167,33 +168,39 @@ Shared draws are in `src/ui/ui_controls.c`, `ui_draw.c`, `ui_field.c`, and `ui_s
 
 `ui_draw_popup` is the same face with square corners and `gfx/glyphs/down.png` on the right. Four pixels sit between the glyph and the right border, and between the label and the glyph. A pressed face inverts the glyph.
 
+When the popup button has focus, draw a single dotted outline 2 px outside
+the face, leaving one clear pixel between the face border and the outline.
+Disabled popup buttons omit the outline.
+
 The list covers the button. The click that opens it does not choose a row. A drag onto a later row, or a later click, does. Esc or a click outside closes the list and consumes that click. Up, Down, Home, End, and Return move in the list. Any other key is consumed while it is open. A chosen row blinks with the menu blink count before the list closes and the choice is applied. Off does not blink. Esc and a click outside do not blink.
 
 An open Settings list marks the current row with `gfx/glyphs/check.png`, 2 px inside the left edge. Every label starts after that square. A highlighted row inverts the check. The Open/Save ancestor list keeps folder and volume icons and does not draw the check.
 
 `UiWindow.pop_open` and `pop_dismiss` host the list. `ui_dismiss_popups` closes it. The menu bar, the clock, and a shortcut dismiss it first. Idle mouse moves still reach `event_content` so the loop can wait.
 
-The CD player drive list and track list set `pop_x`, `pop_y`, `pop_w`, `pop_h`, and `draw_popup`. That list is drawn after the window content, clipped to the list plus its 2 px shadow, so it can hang past the frame. The window stays at its closed height. The list opens downward from the button. When the screen ends first, it shifts up and can hang above the window, still under the menu bar. Rows scroll only when the list is taller than that space. A click on the list reaches `event_content` when the point is outside the frame. A click outside the window and outside the list still closes it. Settings and the Open/Save folder list leave `pop_w` at 0 and stay inside their windows.
+The CD player drive list and track list set `pop_x`, `pop_y`, `pop_w`, `pop_h`, and `draw_popup`. That list is drawn after the window content, clipped to the list plus its 2 px shadow, so it can hang past the frame. The window stays at its closed height. The list opens downward from the button. When the screen ends first, it shifts up and can hang above the window, still under the menu bar. Rows scroll only when the list is taller than that space. A click on the list reaches `event_content` when the point is outside the frame. A click outside the window and outside the list still closes it. Settings draws its list inside the window. The Open/Save picker owns a separate modal surface whose ancestor popup can extend past the picker frame.
 
 ### Text field
 
 `ui_field_draw`, `ui_field_key`, `ui_field_press`, `ui_field_drag` in `src/ui/ui_field.c`.
 
 - White fill, 1 px black border, `PC8x14` cells (8×14).
+- Keep the 1 px border identical in both focus states. The caret or inverted selection shows text field focus. Omit an extra focus ring around the field or its surrounding control while the field owns focus.
 - The caret is a 1 px vertical line when the field is focused and the selection is empty. Blink follows Settings → Keyboard → Blink rate. Off leaves the caret visible.
 - The selection inverts only while `focused` is set.
-- Home and End stay in the field. `ui_field_key` returns 0 for Up and Down so the caller can decide.
-- Click, drag, and double-click a word. Ctrl+A, Ctrl+C, Ctrl+X, and Ctrl+V use the text clipboard (`plat_clip`), which is separate from the file clipboard.
+- Home/End and Ctrl+Home/End move to the ends of the field. `ui_field_key` returns 0 for Up and Down. The focused window may use those keys for local navigation or ignore them. Desktop navigation requires desktop focus.
+- Drag to select text, double-click to select a word, or extend the selection with Shift+Left/Right or Shift+Home/End. Delete and Backspace remove the selection. Ctrl+A selects all. Ctrl+X, Ctrl+C, and Ctrl+V use the text clipboard (`plat_clip`). Follow the [text editing and keyboard ownership rules](UI-AGENT-CONTRACT.md#5-keyboard-handling) for routing and masked fields.
+- Ctrl+Left/Right uses the text editor's word boundaries. Shift extends the selection with character, word, or endpoint movement. Ctrl+Z undoes an edit in the focused field. Ctrl+Y or Ctrl+Shift+Z redoes it. A field keeps up to eight edit groups and restores the caret and selection with the text.
 - `UI_FIELD_N` is the generic 256-byte ceiling. Each field supplies its buffer capacity to `ui_field_set`; the installer explicitly uses a 13-byte buffer and short-name policy. A name field scrolls horizontally. It does not widen the window.
-- The I-beam is `ibeam_at` over the field.
+- Hover over the visible editing area shows the I-beam before the field has focus. Wire the cursor callback and use the same hit area as caret placement. See [editable field hover](UI-AGENT-CONTRACT.md#4-mouse-cursor-usage).
 
 ### Checkbox
 
 12×12. White fill, 1 px black border. Checked draws both diagonals from `(x+2, y+2)` to `(x+9, y+9)`. The label is `PC8x14`, 8 px to the right of the box in Settings. Info uses `PC8x8`, 6 px to the right, centered on the box. The hit target includes the label.
 
-Info fills the box black and draws the mark in white while the pointer is down inside it. Settings does not.
+While pressed inside, the box fills black and its mark is white. Release inside toggles it.
 
-The focus ring is two nested black boxes, outset by `UI_DEFAULT_RING`. It is square. It is not the rounded button ring.
+Use the [dotted focus outline](UI-AGENT-CONTRACT.md#1-component-behavior-and-rendering) for the focused checkbox. Draw one rectangular outline with alternating black and white pixels, outset by `UI_DEFAULT_RING`. Button rings keep their own treatment.
 
 ### Group
 
@@ -241,7 +248,7 @@ Clicks on the title, the boxes, the scrollbars, the grow box, and the info strip
 
 ## Menu bar
 
-The bar is the full screen width and 20 px, at (0, 0). The DF glyph is first. Finder then draws File, Edit, View, Window, and Special. A document draws File, Edit, and Window. A picture draws File, Image, and Window. A sound window draws File, Controls, and Window. A CD window draws File, Controls, Tracks, and Window. Calculator draws File, Edit, and Window. The DF menu on those bars is About DOS Finder, a separator, Search (Alt+F7), Calculator, CD-Player, Settings, a separator, and Quit. The gallery DF menu is About, Boot screen, and Quit. The installer has no DF menu.
+The bar is the full screen width and 20 px, at (0, 0). The DF glyph is first. The desktop and folder bar then draws File, Edit, View, Window, and Special. A document or Calculator draws File, Edit, and Window. A picture draws File, Image, and Window. A sound window draws File, Controls, and Window. A CD window draws File, Controls, Tracks, and Window. Each of these bars ends with Help. The DF menu includes About DOS Finder, Search (Alt+F7), Calculator, CD-Player, Sound mixer, DOS Command Shell, Settings, and Quit to DOS (Ctrl+Q). The gallery DF menu is About, Boot screen, and Quit. The installer has its own menu bar.
 
 The clock is on the right, only as wide as its text. The default is local 24-hour `HH:MM`. A click switches to `DD-MM-YYYY`. Another click switches back. That choice is not saved. **Show seconds** appends `:SS` while the time is showing. A click while a pulldown is open dismisses the menu and does not toggle. A time change blits that rectangle alone and does not mark the screen dirty.
 
@@ -259,7 +266,9 @@ A chosen menu row blinks before it runs. The same count blinks a chosen row in e
 
 ## Standard modals
 
-All of these use `UI_DIALOG_FRAME` and the 2 px shadow, centered. A click outside beeps and does not dismiss, except Progress Cancel.
+New and Edit save forms use [Save, then Cancel](UI-AGENT-CONTRACT.md#2-window-and-component-placement) in their footer.
+
+All of these use `UI_DIALOG_FRAME` and the 2 px shadow. Alert, Confirm, and Prompt are centered. Progress is horizontally centered and anchors its body at `UI_PROGRESS_Y` (42 px). Alert, Confirm, and Prompt stay open after an outside click and beep.
 
 Text wraps on spaces and on newlines. Measure only the current span. The wrap width is the inner width minus `UI_DIALOG_TEXT_X` minus 16. Stop above the button row, and above a prompt field.
 
@@ -272,7 +281,7 @@ order. Open/Save/Select file pickers keep their existing button column.
 
 - **Alert** (`ui_alert`, `ui_error`). One default OK. Enter is OK. Information uses `info.png`. An error uses `error.png`. Confirm and Prompt keep `alert.png`.
 - **Confirm** (`ui_confirm`, `ui_confirm3`, `ui_confirm4`). Cancel is the left result. The ring starts on the default, on the right. Tab, Right, and Down move to the next button. Left, Up, and Shift+Tab move to the previous. The row wraps. Return uses the button that has the ring. Esc cancels. A single OK does not move.
-- **Prompt** (`ui_prompt` and the name and volume helpers). Confirm chrome plus a field. The field starts focused and owns every key, including the arrows. Tab focuses the field and does not walk the buttons. Return accepts a valid name on the default button. Clicking a button focuses that button. Esc cancels. An empty or invalid name beeps and stays open. The field holds one path component and scrolls.
+- **Prompt** (`ui_prompt` and the name and volume helpers). Confirm chrome plus a field. The field starts focused and keeps its editing keys. Tab and Shift+Tab walk the field and available buttons. Return in the field accepts a valid name on the default button. Clicking a button focuses that button. Esc cancels. An empty or invalid name beeps and stays open. The field holds one path component and scrolls.
 - **Progress** (`src/ui/ui_progress.c`). Copy, Move, Delete, and Discovering. The headline is the verb plus “N of the M files”. Copy and Move show From and To, with the colons in one column. Those two lines are 12 px apart, and the window grows by that step. Delete and Discovering show one “File :” line. Cancel sits on the bar’s row at the right. Discovering fills the bar with EGA light gray and black 1 px diagonal lines, spaced 8 px apart, moving right by 1 px every 100 ms inside the black frame. All progress detail lines (File, From, To, or load step) use PC6x8; the headline stays PC8x14. The path lines are drawn 1 px to the right of the headline cell so their ink shares the headline’s left edge. Search uses the same window with the headline “Found in N of the M files.” A path wider than the text inset (width minus 24) is cut from the middle. That character budget uses the PC6x8 cell, the same face as From, To, and File. Pump events. Do not call `GrEventWait` with a timeout. Redraw the window when it opens, when the line count, the bar kind, or Cancel changes, when it closes, and at most every 500 ms between those. Every update stores the latest counts and paths; a skipped paint shows them on the next redraw. Discovery stripes still advance 1 px per 100 ms of elapsed time, applied on that redraw, so a 500 ms refresh moves them 5 px. Opening a picture that runs for a second or longer uses this window. The headline is Opening and the file name. The next line is the step (Reading the file, Decoding the picture, Preparing the picture, or Mapping colors). The bar is how far the whole load has gone. Cancel is enabled only while the load can stop. A click, Esc, or closing the window stops that load and leaves the previous picture in place. While the load cannot stop, Cancel is drawn disabled, and those clicks do nothing. A load that finishes sooner keeps the hourglass and does not open the window. A headline wider than the text inset is cut at the end.
 
 ### Open, Save, and choose folder
@@ -287,7 +296,7 @@ After the mode is set, the desktop pattern fills the screen and a centered dialo
 
 Desktop icons stand in a right column. Volumes first, then the `DESKTOP` folder, then Trash at `UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`. The Trash icon shows paper in the can while any Trash folder has something in it, and the empty can when every Trash folder is empty. Overflow wraps left. Hard disks, floppies, and CD-ROM drives each have their own 32×32 icon. Drive icons do not draw the lock badge.
 
-Arrows move the selection. Shift extends. Enter or Ctrl+O opens the primary item. Esc clears the selection. The first arrow with nothing selected picks the first item. Walk the desktop when no folder or document is front. Otherwise walk the front folder. A document uses the editor keys only. Tab is not a window switch. Tab and Ctrl+I share key code 0x09, so Get Info runs only when Ctrl is held.
+Arrows move the selection. Shift extends. Enter or Ctrl+O opens the primary item. Esc clears the selection. The first arrow with nothing selected picks the first item. Walk the desktop when it has focus. Walk the folder when it owns the keys. A document uses the editor keys. Alt+Tab and Ctrl+Tab switch windows, with Shift for reverse order. Plain Tab is available to the focused window or modal. Tab and Ctrl+I share key code 0x09, so Get Info runs only when Ctrl is held.
 
 Icon view can marquee. List view cannot. The marquee is that same dotted XOR rectangle, drawn on the screen. Shift-click selects the range from the anchor. Ctrl-click toggles. Ctrl+Shift-click adds the range. A drag of 4 px or more from a selected icon is `UI_TRACK_DRAG_ICON`. One selected icon draws the dotted XOR outline of its 32 px art, centered on the pointer. The caption under it is outlined with the same plate `ui_draw_label` fills. Several selected icons draw one outline each. Each outline sits where that icon sits, shifted by how far the pointer has moved since the press. The caption under each of those icons is outlined the same way. Several list rows outline each 16 px icon and do not outline the names. An icon with no art keeps a rectangle. The outline is the opaque pixels that touch transparency, and only the pixels whose `(x + y)` is even. Under 4 px is a click. No modifier moves on the same volume and copies across. Ctrl forces a copy. Drop targets, front to back, are Trash, a desktop volume, a desktop folder, a folder icon, folder-window content, and the empty desktop. Anything else cancels. Dropping on Trash asks, then moves each hard-disk item into the Trash folder at the root of that item's disk. The folder is created on that move. Startup does not create an empty Trash folder. It does not delete that item. A file inside a zip is deleted after confirm. A floppy or CD-ROM is refused. File → Delete asks, then does that same move for a hard-disk file or folder. A zip entry, a floppy, and a CD-ROM are deleted after confirm. Shift+Delete asks, then deletes the selection. A hard-disk file or folder is removed and is not moved to the Trash.
 
@@ -305,16 +314,21 @@ over Help links. Switch with erase, `GrMouseSetCursor`, then display.
 Repeated controls are drawn by `src/ui/ui_controls.c`: X-mark checkboxes,
 horizontal and vertical sliders, glyph buttons, disabled buttons and popup
 faces, and choice lists. Application windows supply values, labels, layout,
-focus, and actions. The gallery uses the same controls as Finder.
+focus order, and actions. Reuse the same drawing, hit testing, and input
+behavior across callers, including the gallery and installer. Document
+any shared variant in the [UI agent contract](UI-AGENT-CONTRACT.md#1-component-behavior-and-rendering).
 
 Choice lists share the check column, vertically centered labels and marks,
 and clipped labels. Row height is supplied by the caller. The one-pixel
 frame is not selectable. A scrolled list returns absolute item indices.
 Disabled controls use one screen-aligned white stipple and never draw a
 pressed face. A disabled glyph button stipples only the glyph; a disabled
-popup face stipples its interior. Sliders use an 11-pixel thumb, clamp to
-their range, and put zero at the left or top; callers invert values when
-needed (for example, the volume maximum is at the top).
+popup face stipples its interior. Sliders share pointer-to-value mapping
+and keyboard stepping. They use an 11-pixel thumb, clamp to their range,
+and put zero at the left or top. The caller chooses continuous values or
+nearest-step snapping and supplies any reversal, as when volume is
+highest at the top. Color and pattern swatches share the same selection
+frame and dotted focus outline.
 
 ## Application policy boundary
 

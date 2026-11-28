@@ -70,6 +70,7 @@ static int g_paused;
 static int g_focus_held;
 static int g_played;
 static int g_down;
+static int g_focus;
 static int g_over;
 static int g_dragging;
 static unsigned long g_drag_ms;
@@ -90,6 +91,7 @@ static short g_pcm[SND_MAX * 2];
 
 static void draw_sound(UiWindow *w);
 static int sound_event(UiWindow *w, GrEvent *ev);
+static int sound_capture(UiWindow *w, GrEvent *ev);
 static int sound_close(UiWindow *w);
 static void hardware_quiet(void);
 static void rewind_media(void);
@@ -614,6 +616,8 @@ ensure_window(void)
     w->context_tag = HELP_SOUND;
     w->draw_content = draw_sound;
     w->event_content = sound_event;
+    w->capture_key = sound_capture;
+    g_focus = 3;
     w->close_query = sound_close;
     w->location = sound_location;
     ui_invalidate_window(w);
@@ -791,36 +795,21 @@ static unsigned long
 drag_ms(const UiWindow *w, int mx)
 {
     SndLay lay;
-    int span, v;
-    unsigned long total;
 
     sound_layout(w, &lay);
-    total = media_total_ms();
-    span = lay.track_w - SND_THUMB;
-    if (span < 1 || total == 0) {
-        return 0;
-    }
-    v = mx - lay.track_x - SND_THUMB / 2;
-    if (v < 0) {
-        v = 0;
-    }
-    if (v > span) {
-        v = span;
-    }
-    return (unsigned long)((unsigned long long)v * (unsigned long long)total
-                            / (unsigned long long)span);
+    return ui_slider_value_at(mx - lay.track_x, lay.track_w, media_total_ms(), 0);
 }
 
 static void
 draw_glyph_button(int x, int y, int w, int h, int gw, int gh,
-                  int pressed, int mark)
+                  int pressed, int mark, int focused)
 {
     UiGlyphDraw draw;
 
     draw = ui_draw_play_glyph;
     if (mark == 1) draw = ui_draw_pause_glyph;
     else if (mark == 2) draw = ui_draw_stop_glyph;
-    ui_draw_glyph_button(x, y, w, h, draw, gw, gh, pressed, 0);
+    ui_draw_glyph_button(x, y, w, h, draw, gw, gh, pressed, 0, focused);
 }
 
 static int
@@ -844,6 +833,8 @@ draw_sound(UiWindow *w)
     (void)cy;
     (void)ch;
     sound_layout(w, &lay);
+    if (g_focus == 3 && ui_window_front() == g_win)
+        ui_draw_focus_outline(lay.track_x, lay.track_y, lay.track_w, SND_ROW, 3);
     draw_pos_slider(lay.track_x, lay.track_y, lay.track_w,
                     media_ms(), media_total_ms());
     if (g_playing && !g_paused) {
@@ -856,10 +847,10 @@ draw_sound(UiWindow *w)
         mark = 0;
     }
     draw_glyph_button(lay.play_x, lay.play_y, lay.play_w, UI_BTN_H,
-                      gw, gh, g_down == 1 && g_over, mark);
+                      gw, gh, g_down == 1 && g_over, mark, g_focus == 1 && ui_window_front() == g_win);
     draw_glyph_button(lay.stop_x, lay.stop_y, lay.stop_w, UI_BTN_H,
                       ui_stop_glyph_w(), ui_stop_glyph_h(),
-                      g_down == 2 && g_over, 2);
+                      g_down == 2 && g_over, 2, g_focus == 2 && ui_window_front() == g_win);
     label = status_label();
     fmt_clock(clock, (int)sizeof(clock), media_ms(), media_total_ms());
     tw = status_text_w(clock);
@@ -918,13 +909,39 @@ sound_press_stop(void)
 }
 
 static int
+sound_capture(UiWindow *w, GrEvent *ev)
+{
+    if (ev->p1 == ' ' && (g_focus == 1 || g_focus == 2)) {
+        return sound_event(w, ev);
+    }
+    return 0;
+}
+
+static int
 sound_event(UiWindow *w, GrEvent *ev)
 {
     UiState *ui;
-    int hit, mx, my;
+    static const int order[] = {3, 1, 2};
+    int hit, mx, my, step;
+    unsigned long ms;
 
     if (ev->type == GREV_KEY) {
-        return 0;
+        step = ui_tab_direction(ev);
+        ms = media_ms();
+        if (step != 0) {
+            g_focus = ui_focus_next(order, 3, g_focus, step);
+        } else if ((ev->p1 == GrKey_Return || ev->p1 == ' ') && g_focus == 1) {
+            press_play();
+        } else if ((ev->p1 == GrKey_Return || ev->p1 == ' ') && g_focus == 2) {
+            press_stop();
+        } else if (g_focus == 3 && media_total_ms() != 0
+                   && ui_slider_key(ev->p1, media_total_ms(), 5000, &ms)) {
+            media_seek(ms);
+        } else {
+            return 0;
+        }
+        ui_invalidate_window(w);
+        return 1;
     }
     if (ev->type != GREV_MOUSE && ev->type != GREV_MMOVE) {
         return 0;
@@ -934,6 +951,7 @@ sound_event(UiWindow *w, GrEvent *ev)
     hit = hit_control(w, mx, my);
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
         g_down = hit;
+        if (hit != 0) g_focus = hit;
         g_over = (hit == 1 || hit == 2);
         g_dragging = 0;
         if (hit == 3) {

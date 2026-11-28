@@ -81,7 +81,7 @@ reset(void)
     w->w = INST_W;
     w->h = INST_H;
     g_quit = g_busy = g_installed = g_license_top = 0;
-    g_inst_name[0] = '\0';
+    g_inst_path[0] = '\0';
     g_n = 2;
     g_sel = g_top = 0;
     strcpy(g_letters, "CD");
@@ -107,7 +107,7 @@ key(UiWindow *w, long k)
 static void
 click(UiWindow *w, int x, int y)
 {
-    on_press(w, x, y, 1000);
+    on_press(w, x, y, 1000, 0);
     /* ui_core clears tracking before delivering the release. */
     ui_get()->tracking = UI_TRACK_NONE;
     on_release(w, x, y);
@@ -170,7 +170,7 @@ test_pages(void)
     click(w, L.lic_x + L.lic_w - 2, L.lic_y + L.lic_h - 2);
     assert(g_license_top == 1);
     /* Drag the thumb to the bottom of its track. */
-    on_press(w, L.lic_x + L.lic_w - 2, L.lic_y + UI_ARROW + 2, 2000);
+    on_press(w, L.lic_x + L.lic_w - 2, L.lic_y + UI_ARROW + 2, 2000, 0);
     assert(g_hit == HIT_SCROLL && g_scroll_drag);
     on_move(w, L.lic_x + L.lic_w - 2, L.lic_y + L.lic_h - UI_ARROW);
     on_release(w, L.lic_x + L.lic_w - 2, L.lic_y + L.lic_h - UI_ARROW);
@@ -212,7 +212,7 @@ test_pages(void)
     assert(copies == 3 && confirms == 2 && g_page == PAGE_FINISHED);
     assert(g_installed && !g_quit && alerts == before);
     assert(copied_letter == 'D' && strcmp(copied_folder, "MYFIND") == 0);
-    assert(g_inst_letter == 'D' && strcmp(g_inst_name, "MYFIND") == 0);
+    assert(strcmp(g_inst_path, "D:/MYFIND") == 0);
     hint_is("D:\\MYFIND\\FINDER");
     lay_of(w, &L);
     assert(hit_test(w, L.cancel_x + 2, L.cancel_y + 2) == HIT_NONE);
@@ -304,7 +304,7 @@ test_field_cursor(void)
     assert(!install_ibeam(w, L.label_x, L.label_y));
     assert(!install_ibeam(w, L.list_x + 4, L.list_y + 4));
     assert(!install_ibeam(w, L.inst_x + 4, L.inst_y + 4));
-    on_press(w, L.field_x + 4, L.field_y + 4, 1000);
+    on_press(w, L.field_x + 4, L.field_y + 4, 1000, 0);
     assert(install_ibeam(w, L.field_x - 8, L.field_y + 4));
     ui_get()->tracking = UI_TRACK_NONE;
     on_release(w, L.field_x - 8, L.field_y + 4);
@@ -464,9 +464,39 @@ test_quit_confirmation(void)
     }
 }
 
+static void
+test_options(void)
+{
+    InstallOptions opts;
+    char *help[] = { "INSTALL", "/log", "/HeLp" };
+    char *short_help[] = { "INSTALL", "/?" };
+    char *diagnostics[] = {
+        "INSTALL", "/DeBuG-ReDrAw", "/perf", "--mem", "--log"
+    };
+    char *direct[] = { "INSTALL", "/D", "c:\\finder" };
+    char *console[] = { "INSTALL", "/NoUi", "/Y", "/d", "c:\\finder" };
+    char *no_dest[] = { "INSTALL", "/noui", "/y" };
+    char *no_replace[] = { "INSTALL", "/noui", "/d", "c:\\finder" };
+    char *no_value[] = { "INSTALL", "/d", "/y", "/noui" };
+
+    assert(wants_help(3, help) && wants_help(2, short_help));
+    assert(!wants_help(5, diagnostics));
+    assert(parse_options(5, diagnostics, &opts) == NULL);
+    assert(opts.redraw && opts.perf && opts.mem && opts.log);
+    assert(!opts.dest && !opts.noui && !opts.replace);
+    assert(parse_options(3, direct, &opts) == NULL);
+    assert(strcmp(opts.dest, direct[2]) == 0 && !opts.noui && !opts.replace);
+    assert(parse_options(5, console, &opts) == NULL);
+    assert(strcmp(opts.dest, console[4]) == 0 && opts.noui && opts.replace);
+    assert(parse_options(3, no_dest, &opts) != NULL);
+    assert(parse_options(4, no_replace, &opts) != NULL);
+    assert(parse_options(4, no_value, &opts) != NULL);
+}
+
 int
 main(void)
 {
+    test_options();
     test_pages();
     test_license();
     test_field_cursor();

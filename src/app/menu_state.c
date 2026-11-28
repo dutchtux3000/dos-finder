@@ -103,6 +103,7 @@ void
 app_sync_menus(void)
 {
     UiState *ui;
+    const UiTextField *field;
     FolderView *m;
     int i, j, files, vols, paste_on, zip_on, compress_on, eject_on;
     int put_on, empty_on, label_paint;
@@ -110,6 +111,7 @@ app_sync_menus(void)
     const char *compress_label;
     UiMenu *vm;
     ui = ui_get();
+    field = ui_active_edit_field(ui);
     m = app_selection_front_folder();
     files = app_selection_copyable(&vols);
     paste_on = app_file_can_paste();
@@ -161,11 +163,20 @@ app_sync_menus(void)
             }
         } else if (strcmp(vm->title, "Edit") == 0) {
             for (j = 0; j < vm->nitems; j++) {
-                if (vm->items[j].command == CMD_CUT
-                    || vm->items[j].command == CMD_COPY) {
-                    vm->items[j].disabled = (files <= 0 && !vols);
-                } else if (vm->items[j].command == CMD_PASTE) {
-                    vm->items[j].disabled = !paste_on;
+                UiMenuItem *item = &vm->items[j];
+
+                if (item->command == CMD_CUT || item->command == CMD_COPY) {
+                    item->disabled = field != NULL
+                        ? field->sel_a == field->sel_b || (item->command == CMD_COPY && field->masked)
+                        : files <= 0 && !vols;
+                } else if (item->command == CMD_PASTE) {
+                    item->disabled = field == NULL && !paste_on;
+                } else if (item->command == CMD_CLEAR) {
+                    item->disabled = field != NULL && field->sel_a == field->sel_b;
+                } else if (item->command == CMD_UNDO) {
+                    item->disabled = field == NULL || field->undo_pos == 0;
+                } else if (item->command == CMD_REDO) {
+                    item->disabled = field == NULL || field->undo_pos >= field->undo_count;
                 }
             }
         }

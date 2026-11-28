@@ -15,6 +15,7 @@
 #define UI_PATH_N               260
 #define UI_MSG_N                240
 #define UI_FIELD_N              256
+#define UI_FIELD_HISTORY        8
 
 #define ICON_SIZE     32
 #define ICON_SMALL    16
@@ -60,6 +61,7 @@ typedef struct {
 } UiGlyph;
 
 typedef struct UiWindow UiWindow;
+typedef struct UiTextField UiTextField;
 struct UiWindow {
     int in_use;
     int context_tag; /* Opaque application metadata; -1 is unset. */
@@ -96,6 +98,8 @@ struct UiWindow {
     int  (*event_content)(UiWindow *w, GrEvent *ev);
     /* Focused text controls may consume keys before global shortcuts. */
     int  (*capture_key)(UiWindow *w, GrEvent *ev);
+    /* The editable field at the current local focus, if there is one. */
+    const UiTextField *(*edit_field)(const UiWindow *w);
     /* Overrides the default document/text cursor within this window. */
     int  (*ibeam_at)(UiWindow *w, int x, int y);
     /* Optional cursor override, after modal/menu/popup policy. */
@@ -151,6 +155,11 @@ typedef struct {
 } UiDeskIcon;
 
 typedef struct {
+    char text[UI_FIELD_N];
+    unsigned char caret, sel_a, sel_b;
+} UiFieldSnapshot;
+
+struct UiTextField {
     int x, y, w, h;
     char text[64];
     int caret;
@@ -163,7 +172,10 @@ typedef struct {
     void *accept_ctx;
     int scroll; /* First visible character. */
     int columns;
-} UiTextField;
+    /* Fixed storage keeps edits independent of allocator and window lifetime. */
+    UiFieldSnapshot history[UI_FIELD_HISTORY];
+    int undo_count, undo_pos, undo_group, undo_caret;
+};
 
 typedef struct {
     int x, y, w, h;
@@ -197,6 +209,7 @@ typedef struct {
     unsigned long animation_ms;
     int animation_phase;
     int cancel_off;
+    int cancel_pressed, cancel_over;
 } UiProgress;
 
 typedef struct UiBox {
@@ -297,6 +310,16 @@ typedef struct {
     /* Desktop Shift-click ranges from this icon. -1 is none. */
     int desk_anchor;
 } UiState;
+
+static inline const UiTextField *
+ui_active_edit_field(const UiState *ui)
+{
+    const UiWindow *w;
+
+    if (ui->active_win < 0 || ui->active_win >= UI_MAX_WINDOWS) return NULL;
+    w = &ui->windows[ui->active_win];
+    return w->in_use && w->edit_field ? w->edit_field(w) : NULL;
+}
 
 UiState *ui_get(void);
 int  ui_init(void);
@@ -481,7 +504,10 @@ int ui_caret_visible(const UiTextField *field, int x, int y, int h);
 
 /* Initialize a plain byte field with an explicit buffer capacity. */
 void ui_field_set(char *text, UiTextField *f, const char *name, int select_all, int capacity);
+void ui_field_clear_history(UiTextField *f);
+int ui_field_replace_all(char *text, UiTextField *f, const char *value);
 long ui_field_map_nav(long k, int *extend);
+int ui_field_event(char *text, UiTextField *field, const GrEvent *ev);
 int  ui_field_key(char *text, UiTextField *f, long k, int extend);
 void ui_field_draw(int x, int y, int w, int h, const char *text,
                    UiTextField *f);
@@ -502,12 +528,25 @@ int  ui_progress_cancelled(void);
 void ui_progress_end(void);
 /* Shared controls. Callers own values, focus, and activation policy. */
 typedef const char *(*UiChoiceLabel)(void *ctx, int index);
+void ui_draw_focus_outline(int x, int y, int w, int h, int outset);
+int ui_choice_navigate(long key, int count, int *row);
+#define UI_CHOICE_KEEP (-2)
+int ui_choice_release(int row, int opening_press, int over_button);
+int ui_tab_direction(const GrEvent *ev);
+int ui_focus_next(const int *order, int count, int current, int direction);
 void ui_draw_checkbox(int x, int y, int size, int on, int pressed);
 /* Horizontal: 20 px tall. Vertical: 20 px wide; zero is at the top. */
 void ui_draw_slider(int x, int y, int length, int vertical,
                     unsigned long value, unsigned long maximum);
+int ui_slider_key(long key, unsigned long maximum, unsigned long step,
+                  unsigned long *value);
+unsigned long ui_slider_value_at(int position, int length, unsigned long maximum,
+                                  int snap_nearest);
+void ui_draw_swatch(int x, int y, int w, int h, int color, int pattern,
+                    int selected, int focused);
+int ui_swatch_key(long key, int count, int *selected);
 void ui_draw_glyph_button(int x, int y, int w, int h, UiGlyphDraw draw,
-                          int gw, int gh, int pressed, int disabled);
+                          int gw, int gh, int pressed, int disabled, int focused);
 void ui_draw_button_disabled(int x, int y, int w, int h, const char *label);
 void ui_draw_popup_disabled(int x, int y, int w, int h, const char *label);
 /* One border, a check column, clipped labels, and optional visible rows. */
@@ -523,7 +562,7 @@ void ui_draw_group_font(int x, int y, int w, int h, const char *title,
                         GrFont *font);
 void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default);
 /* Square pulldown face and focus ring. The down glyph sits on the right. */
-void ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int is_default);
+void ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int focused);
 int  ui_in_rect(int x, int y, int rx, int ry, int rw, int rh);
 /* Nested clip. push intersects the clip already in force. */
 void ui_clip_reset(void);
@@ -604,6 +643,7 @@ void ui_dialog_release(int mx, int my);
 int  ui_dialog_handle_key(GrEvent *ev);
 
 void ui_scroll_press(UiWindow *w, int mx, int my);
+int ui_scroll_key(UiWindow *w, GrEvent *ev);
 void ui_scroll_move(int mx, int my);
 void ui_scroll_release(void);
 /* Mouse-up ends a held scrollbar arrow. */

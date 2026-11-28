@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "fs/fs.h"
@@ -50,29 +51,6 @@ copy_folder(const char *folder, char *out, int n)
     return 0;
 }
 
-/* Drop a trailing slash so C:/FINDER/ and C:/FINDER compare equal.
- * A drive root stays C:/. */
-static void
-norm_dir(const char *in, char *out, int n)
-{
-    int len;
-
-    if (out == NULL || n < 1) {
-        return;
-    }
-    out[0] = '\0';
-    if (in == NULL) {
-        return;
-    }
-    strncpy(out, in, (size_t)n - 1);
-    out[n - 1] = '\0';
-    len = (int)strlen(out);
-    while (len > 3 && (out[len - 1] == '/' || out[len - 1] == '\\')) {
-        len--;
-        out[len] = '\0';
-    }
-}
-
 static void
 set_missing(char *missing, int missing_n, const char *name)
 {
@@ -101,11 +79,18 @@ push_file(const char *dir, const char *name, int required,
           char *missing, int missing_n)
 {
     char path[FS_PATH_N];
+    unsigned long started;
+    int exists;
 
     if (fs_join(path, (int)sizeof(path), dir, name) != 0) {
         return -1;
     }
-    if (!fs_exists(path)) {
+    started = plat_msec();
+    plat_log("Checking installer source %s", path);
+    exists = fs_exists(path);
+    plat_log_step(started, "Installer source %s: %s", path,
+                  exists ? "found" : "missing");
+    if (!exists) {
         if (!required) {
             return 0;
         }
@@ -215,6 +200,29 @@ install_has_finder(int letter, const char *folder)
     return fs_exists(exe);
 }
 
+/* Compare existing paths after resolving aliases so a forced install
+ * cannot unlink its own source files. */
+static int
+same_existing_path(const char *src, const char *dest)
+{
+    char host[PLAT_PATH_N];
+    char *a, *b;
+    int same;
+
+    if (plat_host_path(dest, host, sizeof(host)) != 0) {
+        return 0;
+    }
+    b = realpath(host, NULL);
+    if (b == NULL) {
+        return 0;
+    }
+    a = plat_host_path(src, host, sizeof(host)) == 0 ? realpath(host, NULL) : NULL;
+    same = a != NULL && plat_pathcasecmp(a, b) == 0;
+    free(a);
+    free(b);
+    return same;
+}
+
 int
 install_same_place(const char *src_dir, int letter, const char *folder)
 {
@@ -235,66 +243,114 @@ install_same_place(const char *src_dir, int letter, const char *folder)
     if (fs_join(dest, (int)sizeof(dest), root, name) != 0) {
         return 0;
     }
-    norm_dir(dir, a, (int)sizeof(a));
-    norm_dir(dest, b, (int)sizeof(b));
-    return plat_pathcasecmp(a, b) == 0;
+    return plat_dos_path(dir, a, (int)sizeof(a)) == 0
+        && plat_dos_path(dest, b, (int)sizeof(b)) == 0
+        && plat_pathcasecmp(a, b) == 0;
 }
 
-int
-install_copy(const char *src_dir, int letter, const char *folder,
-             FsHooks *hk, char *missing, int missing_n)
+static int
+copy_to(const char *src_dir, const char *dest, FsHooks *hk,
+        int (*confirm)(const char *), char *missing, int missing_n)
 {
-    char buf[FS_PATH_N];
+    char buf[FS_PATH_N], src[FS_PATH_N], parent[FS_PATH_N], name[FS_NAME_N];
+    char target[FS_PATH_N];
     char paths[INSTALL_MAX_FILES][FS_PATH_N];
     char names[INSTALL_MAX_FILES][INSTALL_NAME_N];
-    char root[8], name[16], dest[FS_PATH_N];
     char *srcp[INSTALL_MAX_FILES];
     char *namep[INSTALL_MAX_FILES];
     const char *dir;
     int n, i, e, created;
 
-    set_missing(missing, missing_n, "");
-    if (!hard_disk(letter)) {
+    if (!hard_disk(fs_volume_of(dest))) {
         return EINVAL;
     }
-    if (copy_folder(folder, name, (int)sizeof(name)) != 0) {
+    if (dest[3] == '\0' || fs_parent(dest, parent, sizeof(parent)) != 0
+        || fs_basename(dest, name, sizeof(name)) != 0
+        || !fs_valid_name(parent, name)) {
         return FS_ERR_BADNAME;
     }
     dir = source_dir(src_dir, buf, (int)sizeof(buf));
     if (dir == NULL) {
         return -1;
     }
+    plat_log("Install from %s to %s", dir, dest);
+    if (plat_dos_path(dir, src, (int)sizeof(src)) == 0
+        && plat_pathcasecmp(src, dest) == 0) {
+        return FS_ERR_SELF;
+    }
     e = install_sources(dir, paths, names, &n, missing, missing_n);
     if (e != 0) {
         return e;
     }
-    if (install_same_place(dir, letter, name)) {
-        return FS_ERR_SELF;
-    }
-    if (drive_root(letter, root, (int)sizeof(root)) != 0) {
-        return EINVAL;
-    }
-    if (fs_join(dest, (int)sizeof(dest), root, name) != 0) {
-        return -1;
-    }
-    if (fs_exists(dest) && !fs_is_dir(dest)) {
-        return ENOTDIR;
+    /* Validate every target path before writing any files. */
+    for (i = 0; i < n; i++) {
+        if (fs_join(target, sizeof(target), dest, names[i]) != 0) {
+            return ENAMETOOLONG;
+        }
+        if (fs_is_dir(target)) {
+            return EISDIR;
+        }
+        if (fs_exists(target) && same_existing_path(paths[i], target)) {
+            return FS_ERR_SELF;
+        }
+        srcp[i] = paths[i];
+        namep[i] = names[i];
     }
     created = 0;
-    if (!fs_exists(dest)) {
-        e = fs_mkdir(root, name);
+    if (fs_exists(dest)) {
+        if (!fs_is_dir(dest)) {
+            return ENOTDIR;
+        }
+        if (confirm != NULL && !confirm(dest)) {
+            return FS_ERR_CANCEL;
+        }
+    } else {
+        e = fs_mkdir(parent, name);
         if (e != 0) {
             return e;
         }
         created = 1;
-    }
-    for (i = 0; i < n; i++) {
-        srcp[i] = paths[i];
-        namep[i] = names[i];
     }
     e = fs_copy_as(srcp, n, dest, namep, 0, hk);
     if (e != 0 && created) {
         remove_if_empty(dest);
     }
     return e;
+}
+
+int
+install_copy_to(const char *src_dir, const char *dest, FsHooks *hk,
+                int (*confirm)(const char *), char *missing, int missing_n)
+{
+    char logical[FS_PATH_N];
+    unsigned long started;
+    int e;
+
+    set_missing(missing, missing_n, "");
+    started = plat_msec();
+    e = plat_dos_path(dest, logical, sizeof(logical));
+    if (e == 0) {
+        plat_log("Checking installation directory %s", logical);
+        e = copy_to(src_dir, logical, hk, confirm, missing, missing_n);
+    }
+    plat_log_step(started, "Install to %s: error %d (%s)",
+                  dest != NULL ? dest : "", e, e ? fs_err_text(e) : "ok");
+    return e;
+}
+
+int
+install_copy(const char *src_dir, int letter, const char *folder,
+             FsHooks *hk, char *missing, int missing_n)
+{
+    char root[8], name[INSTALL_NAME_N], dest[FS_PATH_N];
+
+    set_missing(missing, missing_n, "");
+    if (!hard_disk(letter) || drive_root(letter, root, sizeof(root)) != 0) {
+        return EINVAL;
+    }
+    if (copy_folder(folder, name, sizeof(name)) != 0
+        || fs_join(dest, sizeof(dest), root, name) != 0) {
+        return FS_ERR_BADNAME;
+    }
+    return install_copy_to(src_dir, dest, hk, NULL, missing, missing_n);
 }

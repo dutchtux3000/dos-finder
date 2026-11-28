@@ -1,8 +1,7 @@
 # Redraw diagnostics
 
 Start Finder with **--debug-redraw** to inspect screen repainting. For
-example, run **FINDER.EXE --debug-redraw**. On Linux, use
-**make run-linux ARGS='--debug-redraw'** from the source directory.
+example, run **FINDER.EXE --debug-redraw**.
 Restart without the option to turn the overlay off. These diagnostics
 show painted regions, not the original invalidation requests.
 

@@ -27,6 +27,7 @@ results allocate space for the rows present.
 Unavailable data is shown as unavailable rather than guessed.
 
 ## Licenses and settings
+Press Enter or Space from About to open License and Attribution.
 The **License and Attribution** button opens the read-only
 [license window](license.md). It does not leave Finder or open a web browser.
 For display, mouse, keyboard, and playback preferences use

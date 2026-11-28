@@ -111,7 +111,9 @@ copy_cap(char *dst, int n, const char *src)
 static void
 search_geom(const UiWindow *w, struct SearchGeom *g)
 {
-    int fixed, name_w;
+    enum { NAME_MIN = 80, SIZE_MIN = 44, KIND_MIN = 48,
+           DATE_MIN = 68, LOC_MIN = 72 };
+    int size_w, kind_w, date_w, stretch, limit;
 
     ui_window_content_rect(w, &g->cx, &g->cy, &g->cw, &g->ch);
     /* 32 px mark to the left of the labels. Art is gfx/icons/search.png. */
@@ -157,19 +159,19 @@ search_geom(const UiWindow *w, struct SearchGeom *g)
         g->sb_h = 1;
     }
     g->rows_w = g->list_w - UI_SCROLL_W;
-    fixed = UI_LIST_COL_SIZE + UI_LIST_COL_KIND + UI_LIST_COL_DATE + SRCH_LOC_W;
-    name_w = g->rows_w - fixed;
-    if (name_w < 40) {
-        name_w = 40;
-    }
-    g->size_x = g->list_x + name_w;
-    g->kind_x = g->size_x + UI_LIST_COL_SIZE;
-    g->date_x = g->kind_x + UI_LIST_COL_KIND;
-    g->loc_x = g->date_x + UI_LIST_COL_DATE;
-    g->loc_w = g->list_x + g->rows_w - g->loc_x;
-    if (g->loc_w < 8) {
-        g->loc_w = 8;
-    }
+    /* Keep the heading labels visible at the smallest supported frame. */
+    limit = (UI_LIST_COL_SIZE - SIZE_MIN) + (UI_LIST_COL_KIND - KIND_MIN)
+        + (UI_LIST_COL_DATE - DATE_MIN) + (SRCH_LOC_W - LOC_MIN);
+    stretch = plat_clamp_int(g->rows_w - NAME_MIN - SIZE_MIN - KIND_MIN
+                             - DATE_MIN - LOC_MIN, 0, limit);
+    size_w = SIZE_MIN + stretch * (UI_LIST_COL_SIZE - SIZE_MIN) / limit;
+    kind_w = KIND_MIN + stretch * (UI_LIST_COL_KIND - KIND_MIN) / limit;
+    date_w = DATE_MIN + stretch * (UI_LIST_COL_DATE - DATE_MIN) / limit;
+    g->loc_w = LOC_MIN + stretch * (SRCH_LOC_W - LOC_MIN) / limit;
+    g->loc_x = g->list_x + g->rows_w - g->loc_w;
+    g->date_x = g->loc_x - date_w;
+    g->kind_x = g->date_x - kind_w;
+    g->size_x = g->kind_x - size_w;
 }
 
 static int
@@ -356,20 +358,6 @@ fmt_location(const FsSearchHit *h, char *buf, int n, int col_w)
     fs_fit_path(buf, n, parent, chars);
 }
 
-static void
-dither_box(int x, int y, int w, int h)
-{
-    int i, j;
-
-    for (j = 0; j < h; j++) {
-        for (i = 0; i < w; i++) {
-            if (((i + j) & 1) == 0) {
-                GrPlot(x + i, y + j, GrWhite());
-            }
-        }
-    }
-}
-
 static int
 search_default(void)
 {
@@ -420,18 +408,19 @@ draw_search(UiWindow *w)
     }
     pressed = (g_press == PRESS_BROWSE && g_over);
     ui_draw_button(g.browse_x, g.browse_y, UI_BTN_H, UI_BTN_H, "",
-                   pressed, g_focus == FOCUS_BROWSE);
+                   pressed, active && g_focus == FOCUS_BROWSE);
     ui_icon_blit16(g.browse_x + (UI_BTN_H - ICON_SMALL) / 2,
                    g.browse_y + (UI_BTN_H - ICON_SMALL) / 2,
                    icon_folder(), pressed);
     pressed = (g_press == PRESS_BTN && g_over);
     ui_draw_button(g.btn_x, g.btn_y, UI_BTN_W, UI_BTN_H, "Search",
-                   pressed, search_default());
+                   pressed, active && search_default());
     pressed = (g_press == PRESS_LOCATE && g_over);
-    ui_draw_button(g.locate_x, g.btn_y, UI_BTN_W, UI_BTN_H, "Locate",
-                   pressed, g_focus == FOCUS_LOCATE);
-    if (!selection_ok()) {
-        dither_box(g.locate_x + 1, g.btn_y + 1, UI_BTN_W - 2, UI_BTN_H - 2);
+    if (selection_ok()) {
+        ui_draw_button(g.locate_x, g.btn_y, UI_BTN_W, UI_BTN_H, "Locate",
+                       pressed, active && g_focus == FOCUS_LOCATE);
+    } else {
+        ui_draw_button_disabled(g.locate_x, g.btn_y, UI_BTN_W, UI_BTN_H, "Locate");
     }
 
     vis = list_vis(&g);
@@ -457,11 +446,17 @@ draw_search(UiWindow *w)
         ui_text_font(&GrFont_PC6x8, g.list_x + 22, yy + 4, h->name, fg, bg);
         ui_clip_pop();
         fmt_size(h, sizeb, (int)sizeof(sizeb));
+        ui_clip_push(g.size_x + 1, yy, g.kind_x - 1, yy + UI_LIST_ROW_H - 1);
         ui_text_font(&GrFont_PC6x8, g.size_x + 4, yy + 4, sizeb, fg, bg);
+        ui_clip_pop();
         fmt_kind(h, kindb);
+        ui_clip_push(g.kind_x + 1, yy, g.date_x - 1, yy + UI_LIST_ROW_H - 1);
         ui_text_font(&GrFont_PC6x8, g.kind_x + 4, yy + 4, kindb, fg, bg);
+        ui_clip_pop();
         fmt_date(h->mtime, dateb);
+        ui_clip_push(g.date_x + 1, yy, g.loc_x - 1, yy + UI_LIST_ROW_H - 1);
         ui_text_font(&GrFont_PC6x8, g.date_x + 4, yy + 4, dateb, fg, bg);
+        ui_clip_pop();
         fmt_location(h, locb, (int)sizeof(locb), g.loc_w);
         ui_clip_push(g.loc_x, yy, g.list_x + g.rows_w - 1, yy + UI_LIST_ROW_H - 1);
         ui_text_font(&GrFont_PC6x8, g.loc_x + 4, yy + 4, locb, fg, bg);
@@ -936,23 +931,15 @@ pick_location(UiWindow *w)
 static void
 focus_step(int dir)
 {
-    int i, n;
+    int order[FOCUS_N], i, n;
 
     n = 0;
     for (i = 0; i < FOCUS_N; i++) {
-        if (g_tab_order[i] == g_focus) {
-            n = i;
-            break;
-        }
+        if (g_tab_order[i] == FOCUS_LOCATE && !selection_ok()) continue;
+        if (g_tab_order[i] == FOCUS_LIST && g_nhits == 0) continue;
+        order[n++] = g_tab_order[i];
     }
-    n += dir;
-    if (n < 0) {
-        n = FOCUS_N - 1;
-    }
-    if (n >= FOCUS_N) {
-        n = 0;
-    }
-    g_focus = g_tab_order[n];
+    g_focus = ui_focus_next(order, n, g_focus, dir);
 }
 
 static int
@@ -1106,42 +1093,19 @@ list_press(UiWindow *w, const struct SearchGeom *g, int mx, int my, long when)
     }
 }
 
+static const UiTextField *
+search_edit_field(const UiWindow *w)
+{
+    (void)w;
+    return g_focus >= 0 && g_focus <= FOCUS_TEXT ? &g_field[g_focus] : NULL;
+}
+
 static int
 search_capture_key(UiWindow *w, GrEvent *ev)
 {
-    long k;
-    int extend;
-    char *text;
-    UiTextField *f;
-
-    /* Field editing stays here so Delete and Select All do not hit
-     * the file menu. Ctrl+O and the other menu shortcuts still leave. */
-    if (g_focus > FOCUS_TEXT) {
-        return 0;
-    }
-    if (ev->kbstat & GRKBS_ALT) {
-        return 0;
-    }
-    k = ev->p1;
-    text = g_text[g_focus];
-    f = &g_field[g_focus];
-    if (k == GrKey_Delete || k == 0x7F || k == GrKey_Control_Backspace) {
-        ui_field_key(text, f, k, 0);
-        ui_invalidate_window(w);
-        return 1;
-    }
-    if (ev->kbstat & GRKBS_CTRL) {
-        if (k == GrKey_Control_A || k == GrKey_Control_C
-            || k == GrKey_Control_X || k == GrKey_Control_V) {
-            ui_field_key(text, f, k, 0);
-            ui_invalidate_window(w);
-            return 1;
-        }
-        return 0;
-    }
-    extend = 0;
-    k = ui_field_map_nav(k, &extend);
-    if (ui_field_key(text, f, k, extend)) {
+    /* Focused text owns editing keys before the file menu. */
+    if (g_focus >= 0 && g_focus <= FOCUS_TEXT
+        && ui_field_event(g_text[g_focus], &g_field[g_focus], ev)) {
         ui_invalidate_window(w);
         return 1;
     }
@@ -1155,23 +1119,25 @@ search_event(UiWindow *w, GrEvent *ev)
     UiState *ui;
     long k;
     int extend, mx, my, i, vis;
-    int was, over;
+    int was, over, step;
 
     if (ev->type == GREV_KEY) {
         extend = 0;
         k = ui_field_map_nav(ev->p1, &extend);
-        if (k == GrKey_BackTab
-            || ((k == '\t' || k == GrKey_Tab) && (ev->kbstat & GRKBS_SHIFT))) {
-            focus_step(-1);
+        step = ui_tab_direction(ev);
+        if (step == 0 && (g_focus == FOCUS_BROWSE || g_focus == FOCUS_BTN
+                          || g_focus == FOCUS_LOCATE)) {
+            if (k == GrKey_Left || k == GrKey_Up) step = -1;
+            if (k == GrKey_Right || k == GrKey_Down) step = 1;
+        }
+        if (step != 0) {
+            focus_step(step);
             ui_invalidate_window(w);
             return 1;
         }
-        if (k == '\t' || k == GrKey_Tab) {
-            focus_step(1);
-            ui_invalidate_window(w);
-            return 1;
-        }
-        if (k == GrKey_Return || k == '\n' || k == '\r') {
+        if (k == GrKey_Return || k == '\n' || k == '\r'
+            || (k == ' ' && (g_focus == FOCUS_BROWSE || g_focus == FOCUS_BTN
+                             || g_focus == FOCUS_LOCATE))) {
             if (g_focus == FOCUS_LIST) {
                 open_hit(g_sel);
             } else if (g_focus == FOCUS_BROWSE) {
@@ -1494,6 +1460,7 @@ app_search(void)
     w->context_tag = HELP_SEARCH;
     w->draw_content = draw_search;
     w->capture_key = search_capture_key;
+    w->edit_field = search_edit_field;
     w->event_content = search_event;
     w->on_wheel = search_wheel;
     w->ibeam_at = search_ibeam;

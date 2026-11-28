@@ -13,8 +13,8 @@ Quiet is at the bottom; full is at the top. PC8x8 channel labels are centered
 under each slider, 12 px below its track. Vertical black dividers separate
 each adjacent pair of channels and extend alongside the tracks and labels.
 
-The active slider has two nested black focus boxes around its track. The ring
-appears only while Sound mixer is front. Mouse press and vertical drag snap
+The active slider uses the shared dotted focus outline around its track.
+The outline appears only while Sound mixer is front. Mouse press and vertical drag snap
 to 0..31 and apply each level immediately. Release saves all four keys.
 Left and Right move the ring between channels; Up raises the level and Down
 lowers it. Home sets 0 and End sets 31. Each keyboard adjustment saves.

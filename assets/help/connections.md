@@ -7,9 +7,17 @@ To check DOS network settings before connecting, choose
 **New** and **Edit** open a separate dialog over **Manage Connections**.
 You can move the dialog and use other windows, the desktop, and the
 menu bar. The connection list is unavailable until you close the dialog.
+At the bottom, **Save** is on the left and **Cancel** is on the right.
 Choose **Save** to apply changes, or use **Cancel**, Esc, or the close
 box to discard them and return to the connection list.
-The pointer changes to an I-beam over editable text fields.
+The pointer changes to an I-beam over editable text fields. Drag or
+hold Shift while moving the caret to select text. Delete and Backspace
+remove the selection. Ctrl+A selects all. Ctrl+X, Ctrl+C, and Ctrl+V
+cut, copy, and paste. The **Edit** menu also acts on the focused field.
+Ctrl+Left and Ctrl+Right move by word. Add Shift to select by word.
+Ctrl+Z undoes a text edit. Ctrl+Y or Ctrl+Shift+Z redoes it.
+Tab and Shift+Tab move between fields and buttons
+in both the manager and editor. Tab reaches Save before Cancel.
 
 In the dialog, click the **Type** pulldown to choose the connection
 type. With the keyboard, use Tab to focus **Type**, press
@@ -100,19 +108,14 @@ The startup check looks for basic local network support. If it fails,
 you can still manage saved connections. Connect checks again and reports
 what is missing or why the server could not be reached.
 
-Start Finder with **--log** (or **/log** on DOS) to record FTP operations
+Start Finder with **--log** or **/log** to record FTP operations
 and Watt-32 assertions in FINDER.LOG beside the program.
 
-On real DOS, load your packet driver before starting Finder and configure
-Watt-32 with WATTCP.CFG. On Linux, put ne2000.zip or the extracted
-NE2000.COM in dosroot/C/driver and run make run-dosbox. The launcher
-enables NE2000 in DOSBox Staging, loads the driver, supplies host
-randomness for TLS, and sets up DHCP if WATTCP.CFG is missing.
-On DOS, Watt-32 looks up hostnames using DOMAIN.TIMEOUT in WATTCP.CFG.
+Load your packet driver before starting Finder and configure Watt-32 with
+WATTCP.CFG. Watt-32 uses DOMAIN.TIMEOUT in that file for hostname lookups.
 Finder defaults to 12 seconds when no DNS timeout is set.
 
-For **FTP (explicit TLS)** on real DOS, use a CPU with RDRAND or load
+For **FTP (explicit TLS)**, use a CPU with RDRAND or load
 a trusted URANDOM$ driver. Set the DOS date and time for certificate
-verification. By default, DOS uses the PEM CA bundle CACERT.PEM beside
-FINDER.EXE. Linux uses that bundle if present and uses the host trust
-store otherwise.
+verification. The default trust store is the PEM CA bundle CACERT.PEM
+beside FINDER.EXE.

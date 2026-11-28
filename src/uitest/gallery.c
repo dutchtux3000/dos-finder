@@ -71,6 +71,8 @@ static int g_quit;
 static int g_check;
 static char g_status[96];
 static char g_doc[240];
+static UiTextField g_doc_field;
+static int g_doc_editing = 1;
 
 /* One working example of each application control, in a scrolling window. */
 #define CTL_WIN_W      620
@@ -142,6 +144,7 @@ static long g_ctl_sample_t;
 static int g_ctl_sample_x;
 static int g_ctl_sample_y;
 static int g_ctl_hit;
+static int g_ctl_focus;
 static int g_ctl_over;
 static int g_ctl_pop;
 static int g_ctl_hilite;
@@ -192,11 +195,10 @@ static const char *g_guide_lines[] = {
     "Tab, Right, Down: next.",
     "Left, Up, Shift+Tab: back.",
     "Return uses the ring.",
-    "Prompt: Tab focuses the name.",
+    "Prompt: Tab moves through the field and buttons.",
     "Button focus: OK, then name.",
     "Disabled item beeps.",
     "",
-    "Pickers use the dosroot sandbox.",
     "Open, Save, and Pick folder.",
     "Tab walks list and buttons.",
     "Double-click opens a folder.",
@@ -359,7 +361,7 @@ open_window(UiWindowKind kind, const char *title, int x, int y, int w, int h,
     }
     win = &ui_get()->windows[idx];
     win->draw_content = draw;
-    win->event_content = on_event;
+    win->event_content = on_event ? on_event : ui_scroll_key;
     win->content_w = content_w;
     win->content_h = content_h;
     if (info != NULL) {
@@ -415,6 +417,7 @@ folder_event(UiWindow *w, GrEvent *ev)
 {
     UiState *ui;
 
+    if (ev->type == GREV_KEY) return ui_scroll_key(w, ev);
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
         ui = ui_get();
         ui->tracking = UI_TRACK_MARQUEE;
@@ -459,16 +462,39 @@ open_folder(const char *title, int x, int y, const char *info)
 }
 
 static void
+doc_field_rect(const UiWindow *w, int *x, int *y, int *width)
+{
+    int height;
+
+    ui_window_content_rect(w, x, y, width, &height);
+    *x += 8 - w->scroll_x;
+    *y += 28 - w->scroll_y;
+    *width -= 16;
+}
+
+static int
+doc_ibeam(UiWindow *w, int x, int y)
+{
+    int cx, cy, cw, ch, fx, fy, fw;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    doc_field_rect(w, &fx, &fy, &fw);
+    return ui_in_rect(x, y, cx, cy, cw, ch)
+        && ui_in_rect(x, y, fx, fy, fw, UI_FIELD_H);
+}
+
+static void
 draw_doc(UiWindow *w)
 {
-    int cx, cy, cw, ch, i, y;
+    int cx, cy, cw, ch, i, y, fx, fy, fw;
     char line[8];
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     ui_text(cx + 8 - w->scroll_x, cy + 8 - w->scroll_y,
-            "Type to append. Backspace deletes.", GrBlack(), GrWhite());
-    ui_text(cx + 8 - w->scroll_x, cy + 28 - w->scroll_y,
-            g_doc[0] ? g_doc : "(empty)", GrBlack(), GrWhite());
+            "Tab switches between editing and scrolling.", GrBlack(), GrWhite());
+    doc_field_rect(w, &fx, &fy, &fw);
+    g_doc_field.focused = g_doc_editing && ui_get()->active_win == win_index(w);
+    ui_field_draw(fx, fy, fw, UI_FIELD_H, g_doc, &g_doc_field);
     for (i = 0; i < 18; i++) {
         y = cy + 56 + i * 16 - w->scroll_y;
         sprintf(line, "%02d", i + 1);
@@ -477,39 +503,47 @@ draw_doc(UiWindow *w)
                 "sample line for the vertical scrollbar",
                 GrBlack(), GrWhite());
     }
-    (void)cw;
-    (void)ch;
+}
+
+static int
+doc_capture(UiWindow *w, GrEvent *ev)
+{
+    if (ev->type != GREV_KEY) return 0;
+    if (ui_tab_direction(ev)) {
+        g_doc_editing = !g_doc_editing;
+        if (g_doc_editing) w->scroll_x = w->scroll_y = 0;
+    } else if (!g_doc_editing || !ui_field_event(g_doc, &g_doc_field, ev)) {
+        return 0;
+    }
+    ui_invalidate_window(w);
+    return 1;
 }
 
 static int
 doc_event(UiWindow *w, GrEvent *ev)
 {
     UiState *ui;
-    int k, n;
+    int fx, fy, fw, x, y;
 
+    if (ev->type == GREV_KEY) return !g_doc_editing && ui_scroll_key(w, ev);
+    ui = ui_get();
+    x = (int)ev->p2;
+    y = (int)ev->p3;
+    doc_field_rect(w, &fx, &fy, &fw);
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
-        ui = ui_get();
-        ui->tracking = UI_TRACK_CARET;
-        ui->track_win = win_index(w);
-        ui_mark_dirty();
-        return 1;
-    }
-    if (ev->type != GREV_KEY) {
-        return 0;
-    }
-    k = (int)ev->p1;
-    n = (int)strlen(g_doc);
-    if (k == GrKey_BackSpace || k == 8) {
-        if (n > 0) {
-            g_doc[n - 1] = '\0';
-            ui_mark_dirty();
+        g_doc_editing = doc_ibeam(w, x, y);
+        if (g_doc_editing) {
+            ui_field_press(g_doc, &g_doc_field, x, y, ui_field_text_x(fx),
+                           ev->time, (ev->kbstat & GRKBS_SHIFT) != 0);
+            ui->tracking = UI_TRACK_CARET;
+            ui->track_win = win_index(w);
         }
+        ui_invalidate_window(w);
         return 1;
     }
-    if (k >= 0x20 && k <= 0x7E && n < (int)sizeof(g_doc) - 1) {
-        g_doc[n] = (char)k;
-        g_doc[n + 1] = '\0';
-        ui_mark_dirty();
+    if (ev->type == GREV_MMOVE && ui->tracking == UI_TRACK_CARET
+        && ui->track_win == win_index(w) && g_doc_editing) {
+        ui_field_drag(g_doc, &g_doc_field, x, ui_field_text_x(fx));
         return 1;
     }
     return 0;
@@ -518,9 +552,17 @@ doc_event(UiWindow *w, GrEvent *ev)
 static void
 open_doc(void)
 {
-    open_window(UI_WK_DOCUMENT, "Untitled",
-                120, UI_MENUBAR_H + 36, 300, 200,
-                draw_doc, doc_event, 640, 56 + 18 * 16, NULL);
+    int idx;
+    UiWindow *w;
+
+    idx = open_window(UI_WK_DOCUMENT, "Untitled",
+                      120, UI_MENUBAR_H + 36, 300, 200,
+                      draw_doc, doc_event, 640, 56 + 18 * 16, NULL);
+    if (idx < 0) return;
+    w = &ui_get()->windows[idx];
+    w->ibeam_at = doc_ibeam;
+    w->capture_key = doc_capture;
+    g_doc_field.maxlen = sizeof(g_doc) - 1;
 }
 
 /* Keep glyph samples in labeled cells, within the scrollable width. */
@@ -768,40 +810,13 @@ ctl_draw_check(int x, int y, int on, int down)
 static int
 ctl_slider_value(int mx, int track_x)
 {
-    int span, v;
-
-    span = CTL_TRACK_W - 11;
-    if (span < 1) {
-        return 0;
-    }
-    v = ((mx - track_x - 5) * CTL_SLIDER_N + span / 2) / span;
-    if (v < 0) {
-        v = 0;
-    }
-    if (v > CTL_SLIDER_N) {
-        v = CTL_SLIDER_N;
-    }
-    return v;
+    return (int)ui_slider_value_at(mx - track_x, CTL_TRACK_W, CTL_SLIDER_N, 1);
 }
 
 static void
 ctl_draw_slider(int x, int y, int value)
 {
     ui_draw_slider(x, y, CTL_TRACK_W, 0, value, CTL_SLIDER_N);
-}
-
-static void
-ctl_draw_swatch(int x, int y, int w, int h, int color, int pat, int selected)
-{
-    if (selected) {
-        GrBox(x - 2, y - 2, x + w + 1, y + h + 1, GrBlack());
-    }
-    if (pat < 0) {
-        GrFilledBox(x + 1, y + 1, x + w - 2, y + h - 2, icons_ega(color));
-    } else {
-        patterns_preview(x + 1, y + 1, x + w - 2, y + h - 2, color, pat);
-    }
-    GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
 }
 
 static void
@@ -921,17 +936,17 @@ ctl_enabled(int hit)
 }
 
 static void
-ctl_glyph_button(int x, int y, int hit, int glyph, int gw, int gh)
+ctl_glyph_button(int x, int y, int hit, int glyph, int gw, int gh, int focus)
 {
     int pressed;
 
     pressed = ctl_enabled(hit) && g_ctl_hit == hit && g_ctl_over;
     ui_draw_glyph_button(x, y, 32, UI_BTN_H, g_asset_glyphs[glyph].draw,
-                         gw, gh, pressed, !ctl_enabled(hit));
+                         gw, gh, pressed, !ctl_enabled(hit), focus == hit);
 }
 
 static void
-ctl_draw_new(const CtlLay *L)
+ctl_draw_new(const CtlLay *L, int focus)
 {
     int pressed;
     char text[64];
@@ -939,15 +954,15 @@ ctl_draw_new(const CtlLay *L)
     ui_draw_group(L->media_x - 16, L->media_y - 24, 576, 90,
                   "Media buttons (simulation)");
     ctl_glyph_button(L->media_x, L->media_y, CTL_PREVIOUS, 6,
-                     ui_prev_glyph_w(), ui_prev_glyph_h());
+                     ui_prev_glyph_w(), ui_prev_glyph_h(), focus);
     ctl_glyph_button(L->media_x + 44, L->media_y, CTL_PLAY,
                      g_ctl_playing == 1 ? 8 : 7,
                      g_ctl_playing == 1 ? ui_pause_glyph_w() : ui_play_glyph_w(),
-                     g_ctl_playing == 1 ? ui_pause_glyph_h() : ui_play_glyph_h());
+                     g_ctl_playing == 1 ? ui_pause_glyph_h() : ui_play_glyph_h(), focus);
     ctl_glyph_button(L->media_x + 88, L->media_y, CTL_STOP, 9,
-                     ui_stop_glyph_w(), ui_stop_glyph_h());
+                     ui_stop_glyph_w(), ui_stop_glyph_h(), focus);
     ctl_glyph_button(L->media_x + 132, L->media_y, CTL_NEXT, 10,
-                     ui_next_glyph_w(), ui_next_glyph_h());
+                     ui_next_glyph_w(), ui_next_glyph_h(), focus);
     sprintf(text, "Track %d/3: %s", g_ctl_track + 1,
             g_ctl_playing == 1 ? "Playing" : g_ctl_playing == 2 ? "Paused" : "Stopped");
     ui_text(L->media_x + 184, L->media_y + 3, text, GrBlack(), GrWhite());
@@ -958,13 +973,13 @@ ctl_draw_new(const CtlLay *L)
     ui_draw_group(L->nav_x - 16, L->nav_y - 24, 576, 86,
                   "Navigation and folder button");
     ctl_glyph_button(L->nav_x, L->nav_y, CTL_BACK, 11,
-                     ui_help_back_glyph_w(), ui_help_back_glyph_h());
+                     ui_help_back_glyph_w(), ui_help_back_glyph_h(), focus);
     ctl_glyph_button(L->nav_x + 44, L->nav_y, CTL_FORWARD, 12,
-                     ui_help_forward_glyph_w(), ui_help_forward_glyph_h());
+                     ui_help_forward_glyph_w(), ui_help_forward_glyph_h(), focus);
     sprintf(text, "Page %d/3", g_ctl_history + 1);
     ui_text(L->nav_x + 92, L->nav_y + 3, text, GrBlack(), GrWhite());
     pressed = g_ctl_hit == CTL_BROWSE && g_ctl_over;
-    ui_draw_button(L->nav_x + 300, L->nav_y, UI_BTN_H, UI_BTN_H, "", pressed, 0);
+    ui_draw_button(L->nav_x + 300, L->nav_y, UI_BTN_H, UI_BTN_H, "", pressed, focus == CTL_BROWSE);
     ui_icon_blit16(L->nav_x + 302, L->nav_y + 2, icon_folder(), pressed);
     ui_text(L->nav_x + 328, L->nav_y + 3, "Browse...", GrBlack(), GrWhite());
     ui_text_font(&GrFont_PC8x8, L->nav_x, L->nav_y + 36,
@@ -994,9 +1009,11 @@ draw_controls(UiWindow *w)
 {
     CtlLay L;
     char num[8];
-    int i, tw;
+    int i, tw, focus;
 
     ctl_lay(w, &L);
+    focus = ui_get()->active_win == win_index(w) ? g_ctl_focus : CTL_NONE;
+    g_ctl_field.focused = focus == CTL_FIELD;
     ui_draw_group(L.check_x, L.check_y, L.check_w, L.check_h, "Checkbox");
     ui_draw_group(L.slide_x, L.slide_y, L.slide_w, L.slide_h, "Slider and progress");
     ui_draw_group(L.list_x, L.list_y, L.list_w, L.list_h, "Pulldown");
@@ -1032,22 +1049,24 @@ draw_controls(UiWindow *w)
 
     if (!g_ctl_pop) {
         ui_draw_popup(L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H,
-                      g_ctl_items[g_ctl_choice], 0, 0);
+                      g_ctl_items[g_ctl_choice], 0, focus == CTL_POP);
     }
     ui_field_draw(L.field_x, L.field_y, L.field_w, L.field_h,
                   g_ctl_text, &g_ctl_field);
 
-    ui_text_font(&GrFont_PC8x8, L.desk_x + 12, L.color_y + 4,
+    ui_text(L.desk_x + 6, L.color_y + 1,
                  "Color", GrBlack(), GrWhite());
     for (i = 0; i < 16; i++) {
-        ctl_draw_swatch(L.color_x + i * (CTL_SW + CTL_SW_GAP), L.color_y,
-                        CTL_SW, CTL_SW, i, -1, i == g_ctl_color);
+        ui_draw_swatch(L.color_x + i * (CTL_SW + CTL_SW_GAP), L.color_y,
+                       CTL_SW, CTL_SW, i, -1, i == g_ctl_color,
+                       focus == CTL_COLOR && i == g_ctl_color);
     }
-    ui_text_font(&GrFont_PC8x8, L.desk_x + 12, L.pat_y + 4,
+    ui_text(L.desk_x + 6, L.pat_y + 1,
                  "Pattern", GrBlack(), GrWhite());
     for (i = 0; i < UI_DESK_PATTERNS; i++) {
-        ctl_draw_swatch(L.pat_x + i * (CTL_PW + CTL_PG), L.pat_y,
-                        CTL_PW, CTL_PH, g_ctl_color, i, i == g_ctl_pat);
+        ui_draw_swatch(L.pat_x + i * (CTL_PW + CTL_PG), L.pat_y,
+                       CTL_PW, CTL_PH, g_ctl_color, i, i == g_ctl_pat,
+                       focus == CTL_PAT && i == g_ctl_pat);
     }
     tw = ctl_font8("Preview");
     ui_text_font(&GrFont_PC8x8, L.prev_x + (CTL_PREV - tw) / 2, L.prev_y - 12,
@@ -1059,16 +1078,16 @@ draw_controls(UiWindow *w)
             GrBlack(), GrWhite());
     ui_draw_group(L.check_x, L.buttons_y - 20, 280, 72, "Buttons");
     ui_draw_button(L.buttons_x, L.buttons_y, 96, UI_BTN_H, "Button",
-                   g_ctl_hit == CTL_BUTTON && g_ctl_over, 0);
+                   g_ctl_hit == CTL_BUTTON && g_ctl_over, focus == CTL_BUTTON);
     ui_draw_button(L.buttons_x + 124, L.buttons_y, 96, UI_BTN_H, "Default",
-                   g_ctl_hit == CTL_DEFAULT && g_ctl_over, 1);
+                   g_ctl_hit == CTL_DEFAULT && g_ctl_over, focus == CTL_DEFAULT);
     ui_draw_group(L.field_gx, L.step_y - 20, 284, 72, "Number stepper");
     ui_draw_button(L.step_x, L.step_y, 24, UI_BTN_H, "-",
-                   g_ctl_hit == CTL_MINUS && g_ctl_over, 0);
+                   g_ctl_hit == CTL_MINUS && g_ctl_over, focus == CTL_MINUS);
     sprintf(num, "%d", g_ctl_number);
     ui_text(L.step_x + 40, L.step_y + 3, num, GrBlack(), GrWhite());
     ui_draw_button(L.step_x + 80, L.step_y, 24, UI_BTN_H, "+",
-                   g_ctl_hit == CTL_PLUS && g_ctl_over, 0);
+                   g_ctl_hit == CTL_PLUS && g_ctl_over, focus == CTL_PLUS);
     ui_draw_group(L.check_x, L.rows_y - 20, 280, 110, "Selection list");
     GrBox(L.rows_x - 1, L.rows_y - 1, L.rows_x + 239, L.rows_y + 64,
           GrBlack());
@@ -1082,7 +1101,19 @@ draw_controls(UiWindow *w)
                 i == g_ctl_row ? GrBlack() : GrWhite());
     }
     ctl_draw_test(&L);
-    ctl_draw_new(&L);
+    ctl_draw_new(&L, focus);
+    if (focus == CTL_CHECK)
+        ui_draw_focus_outline(L.box_x, L.box_y, CTL_BOX, CTL_BOX, UI_DEFAULT_RING);
+    if (focus == CTL_SLIDER)
+        ui_draw_focus_outline(L.track_x, L.track_y, CTL_TRACK_W, 20, UI_DEFAULT_RING);
+    if (focus == CTL_MEDIA_ON)
+        ui_draw_focus_outline(L.media_x, L.media_y + 36, CTL_BOX, CTL_BOX, UI_DEFAULT_RING);
+    if (focus == CTL_VOLUME)
+        ui_draw_focus_outline(L.volume_x, L.volume_y, 20, CTL_MIX_H, UI_DEFAULT_RING);
+    if (focus == CTL_MUTE)
+        ui_draw_focus_outline(L.mute_x, L.mute_y, CTL_BOX, CTL_BOX, UI_DEFAULT_RING);
+    if (focus == CTL_LINK)
+        ui_draw_focus_outline(L.link_x, L.link_y, ui_text_width("Open gallery guide"), 16, 2);
 }
 
 static void
@@ -1145,15 +1176,14 @@ ctl_choose(UiWindow *w, int row)
 }
 
 static void
-ctl_open_pop(UiWindow *w)
+ctl_open_pop(UiWindow *w, int opening_press)
 {
     UiState *ui;
     CtlLay L;
 
     g_ctl_pop = 1;
     g_ctl_hilite = -1;
-    g_ctl_arm = 1;
-    g_ctl_skip = 1;
+    g_ctl_arm = g_ctl_skip = opening_press;
     g_ctl_hit = CTL_NONE;
     g_ctl_over = 0;
     if (w != NULL) {
@@ -1163,8 +1193,10 @@ ctl_open_pop(UiWindow *w)
         ctl_pop_rect(&L, &w->pop_x, &w->pop_y, &w->pop_w, &w->pop_h);
     }
     ui = ui_get();
-    ui->tracking = UI_TRACK_BTN;
-    ui->track_win = win_index(w);
+    if (opening_press) {
+        ui->tracking = UI_TRACK_BTN;
+        ui->track_win = win_index(w);
+    }
     ui_mark_dirty();
 }
 
@@ -1284,7 +1316,7 @@ ctl_sample(int mx, int my, long t)
 static int
 ctl_pop_key(UiWindow *w, long k)
 {
-    int n, next;
+    int n, previous = g_ctl_hilite;
 
     g_ctl_arm = 0;
     g_ctl_skip = 0;
@@ -1293,29 +1325,8 @@ ctl_pop_key(UiWindow *w, long k)
         ctl_pop_close(w);
         return 1;
     }
-    if (k == GrKey_Up || k == GrKey_Down || k == GrKey_Home || k == GrKey_End) {
-        if (n < 1) {
-            return 1;
-        }
-        if (k == GrKey_Home) {
-            next = 0;
-        } else if (k == GrKey_End) {
-            next = n - 1;
-        } else if (k == GrKey_Up) {
-            next = (g_ctl_hilite < 0) ? n - 1 : g_ctl_hilite - 1;
-        } else {
-            next = (g_ctl_hilite < 0) ? 0 : g_ctl_hilite + 1;
-        }
-        if (next < 0) {
-            next = 0;
-        }
-        if (next >= n) {
-            next = n - 1;
-        }
-        if (next != g_ctl_hilite) {
-            g_ctl_hilite = next;
-            ui_mark_dirty();
-        }
+    if (ui_choice_navigate(k, n, &g_ctl_hilite)) {
+        if (previous != g_ctl_hilite) ui_mark_dirty();
         return 1;
     }
     if (k == GrKey_Return || k == '\n' || k == '\r') {
@@ -1330,10 +1341,7 @@ ctl_pop_key(UiWindow *w, long k)
 static void
 ctl_volume_move(const CtlLay *L, int my)
 {
-    int pos;
-
-    pos = plat_clamp_int(my - L->volume_y - 5, 0, CTL_MIX_H - 11);
-    g_ctl_volume = 31 - (pos * 31 + (CTL_MIX_H - 11) / 2) / (CTL_MIX_H - 11);
+    g_ctl_volume = 31 - (int)ui_slider_value_at(my - L->volume_y, CTL_MIX_H, 31, 1);
 }
 
 static UiCursorKind
@@ -1351,7 +1359,7 @@ controls_cursor(UiWindow *w, int x, int y)
 }
 
 static void
-ctl_press(UiWindow *w, int mx, int my, long t)
+ctl_press(UiWindow *w, int mx, int my, long t, int shift)
 {
     CtlLay L;
     int idx, hit, row;
@@ -1380,8 +1388,9 @@ ctl_press(UiWindow *w, int mx, int my, long t)
         ui_mark_dirty();
         return;
     }
+    g_ctl_focus = hit;
     if (hit == CTL_POP) {
-        ctl_open_pop(w);
+        ctl_open_pop(w, 1);
         return;
     }
 
@@ -1402,7 +1411,7 @@ ctl_press(UiWindow *w, int mx, int my, long t)
         ctl_sample(mx, my, t);
     } else if (hit == CTL_FIELD) {
         ui_field_press(g_ctl_text, &g_ctl_field, mx, my,
-                       ui_field_text_x(L.field_x), t, 0);
+                       ui_field_text_x(L.field_x), t, shift);
     }
     ui_mark_dirty();
 }
@@ -1450,41 +1459,11 @@ ctl_move(UiWindow *w, int mx, int my)
 }
 
 static void
-ctl_release(UiWindow *w, int mx, int my)
+ctl_activate(int hit)
 {
-    CtlLay L;
-    int row, on_btn, hit;
-    char buf[32];
     char folder[260];
 
-    ctl_lay(w, &L);
-    if (g_ctl_pop && g_ctl_arm) {
-        row = ctl_pop_row(&L, mx, my);
-        on_btn = ui_in_rect(mx, my, L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H);
-        g_ctl_arm = 0;
-        if (g_ctl_skip) {
-            g_ctl_skip = 0;
-            if (!on_btn && row > 0) {
-                ctl_choose(w, row);
-            } else if (!on_btn && row < 0) {
-                ctl_pop_close(w);
-            }
-        } else if (row >= 0) {
-            ctl_choose(w, row);
-        } else {
-            ctl_pop_close(w);
-        }
-        g_ctl_hit = CTL_NONE;
-        g_ctl_over = 0;
-        ui_mark_dirty();
-        return;
-    }
-
-    hit = g_ctl_hit;
-    g_ctl_hit = CTL_NONE;
-    g_ctl_over = 0;
-    if (hit >= CTL_MEDIA_ON && ctl_enabled(hit)
-        && ctl_hit(&L, mx, my, &row) == hit) {
+    if (hit >= CTL_MEDIA_ON && ctl_enabled(hit)) {
         switch (hit) {
         case CTL_MEDIA_ON:
             g_ctl_media_on = !g_ctl_media_on;
@@ -1505,18 +1484,48 @@ ctl_release(UiWindow *w, int mx, int my)
             break;
         default: break;
         }
-    } else if (hit >= CTL_BUTTON && hit <= CTL_PLUS
-        && ctl_hit(&L, mx, my, &row) == hit) {
+    } else if (hit >= CTL_BUTTON && hit <= CTL_PLUS) {
         if (hit == CTL_MINUS && g_ctl_number > 0) {
             g_ctl_number--;
         } else if (hit == CTL_PLUS && g_ctl_number < 99) {
             g_ctl_number++;
         }
         note(hit == CTL_DEFAULT ? "default button" : "button");
-    } else if (hit == CTL_CHECK && ctl_hit(&L, mx, my, &row) == CTL_CHECK) {
+    } else if (hit == CTL_CHECK) {
         g_ctl_on = !g_ctl_on;
         note(g_ctl_on ? "check on" : "check off");
-    } else if (hit == CTL_SLIDER) {
+    }
+}
+
+static void
+ctl_release(UiWindow *w, int mx, int my)
+{
+    CtlLay L;
+    int row, on_btn, hit;
+    char buf[32];
+
+    ctl_lay(w, &L);
+    if (g_ctl_pop && g_ctl_arm) {
+        row = ctl_pop_row(&L, mx, my);
+        on_btn = ui_in_rect(mx, my, L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H);
+        g_ctl_arm = 0;
+        row = ui_choice_release(row, g_ctl_skip, on_btn);
+        g_ctl_skip = 0;
+        if (row >= 0) ctl_choose(w, row);
+        else if (row != UI_CHOICE_KEEP) ctl_pop_close(w);
+        g_ctl_hit = CTL_NONE;
+        g_ctl_over = 0;
+        ui_mark_dirty();
+        return;
+    }
+
+    hit = g_ctl_hit;
+    g_ctl_hit = CTL_NONE;
+    g_ctl_over = 0;
+    if (ctl_hit(&L, mx, my, &row) == hit) {
+        ctl_activate(hit);
+    }
+    if (hit == CTL_SLIDER) {
         sprintf(buf, "slider %d", g_ctl_value);
         note(buf);
     } else if (hit == CTL_COLOR) {
@@ -1529,37 +1538,124 @@ ctl_release(UiWindow *w, int mx, int my)
     ui_mark_dirty();
 }
 
+static void
+ctl_reveal_focus(UiWindow *w)
+{
+    CtlLay L;
+    int cx, cy, cw, ch, x, y, width, h;
+
+    ctl_lay(w, &L);
+    width = h = UI_BTN_H;
+    switch (g_ctl_focus) {
+    case CTL_CHECK: x = L.box_x; y = L.box_y; width = 90; break;
+    case CTL_SLIDER: x = L.track_x; y = L.track_y; width = CTL_TRACK_W; break;
+    case CTL_POP: x = L.pop_x; y = L.pop_y; width = CTL_POP_W; break;
+    case CTL_FIELD: x = L.field_x; y = L.field_y; width = L.field_w; break;
+    case CTL_COLOR:
+        x = L.color_x + g_ctl_color * (CTL_SW + CTL_SW_GAP);
+        y = L.color_y;
+        break;
+    case CTL_PAT:
+        x = L.pat_x + g_ctl_pat * (CTL_PW + CTL_PG);
+        y = L.pat_y;
+        break;
+    case CTL_BUTTON: case CTL_DEFAULT:
+        x = L.buttons_x + (g_ctl_focus == CTL_DEFAULT ? 124 : 0);
+        y = L.buttons_y;
+        width = 96;
+        break;
+    case CTL_MINUS: case CTL_PLUS:
+        x = L.step_x + (g_ctl_focus == CTL_PLUS ? 80 : 0);
+        y = L.step_y;
+        break;
+    case CTL_LIST: x = L.rows_x; y = L.rows_y; width = 239; h = 64; break;
+    case CTL_PREVIOUS: case CTL_PLAY: case CTL_STOP: case CTL_NEXT:
+        x = L.media_x + (g_ctl_focus - CTL_PREVIOUS) * 44;
+        y = L.media_y;
+        width = 32;
+        break;
+    case CTL_MEDIA_ON: x = L.media_x; y = L.media_y + 34; width = 116; break;
+    case CTL_BACK: case CTL_FORWARD:
+        x = L.nav_x + (g_ctl_focus == CTL_FORWARD ? 44 : 0);
+        y = L.nav_y;
+        width = 32;
+        break;
+    case CTL_BROWSE: x = L.nav_x + 300; y = L.nav_y; break;
+    case CTL_VOLUME: x = L.volume_x; y = L.volume_y; h = CTL_MIX_H; break;
+    case CTL_MUTE: x = L.mute_x; y = L.mute_y; width = 70; break;
+    case CTL_LINK: x = L.link_x; y = L.link_y; width = ui_text_width("Open gallery guide"); break;
+    default: return;
+    }
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    if (x - UI_DEFAULT_RING < cx) w->scroll_x += x - UI_DEFAULT_RING - cx;
+    else if (x + width + UI_DEFAULT_RING > cx + cw)
+        w->scroll_x += x + width + UI_DEFAULT_RING - cx - cw;
+    if (y - UI_DEFAULT_RING < cy) w->scroll_y += y - UI_DEFAULT_RING - cy;
+    else if (y + h + UI_DEFAULT_RING > cy + ch)
+        w->scroll_y += y + h + UI_DEFAULT_RING - cy - ch;
+    w->scroll_x = plat_clamp_int(w->scroll_x, 0, w->content_w > cw ? w->content_w - cw : 0);
+    w->scroll_y = plat_clamp_int(w->scroll_y, 0, w->content_h > ch ? w->content_h - ch : 0);
+}
+
 static int
 controls_event(UiWindow *w, GrEvent *ev)
 {
-    long k;
-    int extend;
+    static const int candidates[] = {
+        CTL_CHECK, CTL_SLIDER, CTL_POP, CTL_FIELD, CTL_COLOR, CTL_PAT,
+        CTL_BUTTON, CTL_DEFAULT, CTL_MINUS, CTL_PLUS, CTL_LIST,
+        CTL_PREVIOUS, CTL_PLAY, CTL_STOP, CTL_NEXT, CTL_MEDIA_ON,
+        CTL_BACK, CTL_FORWARD, CTL_BROWSE, CTL_VOLUME, CTL_MUTE, CTL_LINK
+    };
+    int order[sizeof(candidates) / sizeof(candidates[0])];
+    int i, n, step;
+    long key;
+    unsigned long value;
 
     if (ev->type == GREV_KEY) {
+        key = ev->p1;
         if (g_ctl_pop) {
-            ctl_pop_key(w, ev->p1);
+            ctl_pop_key(w, key);
             return 1;
         }
-        if (g_ctl_field.focused) {
-            if (ev->p1 == GrKey_Escape || ev->p1 == 27) {
-                ctl_blur_field();
-                ui_mark_dirty();
-                return 1;
-            }
-            if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
-                return 1;
-            }
-            extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
-            k = ui_field_map_nav(ev->p1, &extend);
-            if (ui_field_key(g_ctl_text, &g_ctl_field, k, extend)) {
-                ui_mark_dirty();
-            }
-            return 1;
-        }
-        return 0;
+        step = ui_tab_direction(ev);
+        if (step != 0) {
+            n = 0;
+            for (i = 0; i < (int)(sizeof(candidates) / sizeof(candidates[0])); i++)
+                if (ctl_enabled(candidates[i])) order[n++] = candidates[i];
+            g_ctl_focus = ui_focus_next(order, n, g_ctl_focus, step);
+            g_ctl_field.focused = g_ctl_focus == CTL_FIELD;
+            ctl_reveal_focus(w);
+        } else if (g_ctl_field.focused) {
+            if (key == GrKey_Escape || key == 27) ctl_blur_field();
+            else if (!ui_field_event(g_ctl_text, &g_ctl_field, ev)) return 0;
+        } else if (g_ctl_focus == CTL_SLIDER) {
+            value = g_ctl_value;
+            if (!ui_slider_key(key, CTL_SLIDER_N, 1, &value)) return 0;
+            g_ctl_value = (int)value;
+        } else if (g_ctl_focus == CTL_VOLUME) {
+            value = g_ctl_volume;
+            if (key == GrKey_Up) key = GrKey_Right;
+            if (key == GrKey_Down) key = GrKey_Left;
+            if (!ui_slider_key(key, 31, 1, &value)) return 0;
+            g_ctl_volume = (int)value;
+        } else if (g_ctl_focus == CTL_LIST) {
+            if (!ui_choice_navigate(key, CTL_POP_N, &g_ctl_row)) return 0;
+        } else if (g_ctl_focus == CTL_COLOR || g_ctl_focus == CTL_PAT) {
+            int *index = g_ctl_focus == CTL_COLOR ? &g_ctl_color : &g_ctl_pat;
+            int count = g_ctl_focus == CTL_COLOR ? 16 : UI_DESK_PATTERNS;
+            if (!ui_swatch_key(key, count, index)) return 0;
+            ctl_reveal_focus(w);
+        } else if (key == GrKey_Return || key == '\r' || key == ' ') {
+            if (g_ctl_focus == CTL_POP) {
+                ctl_open_pop(w, 0);
+            } else ctl_activate(g_ctl_focus);
+        } else return 0;
+        ui_invalidate_window(w);
+        return 1;
     }
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
-        ctl_press(w, (int)ev->p2, (int)ev->p3, ev->time);
+        ctl_press(w, (int)ev->p2, (int)ev->p3, ev->time,
+                  (ev->kbstat & GRKBS_SHIFT) != 0);
         return 1;
     }
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
@@ -1576,9 +1672,8 @@ controls_event(UiWindow *w, GrEvent *ev)
 static int
 controls_capture(UiWindow *w, GrEvent *ev)
 {
-    if (ev->kbstat & (GRKBS_CTRL | GRKBS_ALT)) {
-        return 0;
-    }
+    if (g_ctl_pop) return controls_event(w, ev);
+    if (!g_ctl_field.focused && (ev->kbstat & (GRKBS_CTRL | GRKBS_ALT))) return 0;
     return controls_event(w, ev);
 }
 
@@ -1622,6 +1717,7 @@ open_controls(void)
     g_ctl_pat = 0;
     g_ctl_sample = 0;
     g_ctl_sample_t = 0;
+    g_ctl_focus = CTL_CHECK;
     g_ctl_hit = CTL_NONE;
     g_ctl_over = 0;
     g_ctl_pop = 0;
@@ -1651,7 +1747,6 @@ open_controls(void)
 /* Cursor selection is local to this preview window. Normal chrome and
  * modal dialogs keep the toolkit's automatic pointer policy. */
 static int g_cursor_choice;
-static int g_cursor_preview;
 static const char *g_cursor_names[] = {
     "Arrow", "Wait", "I-beam", "Progress", "Hand"
 };
@@ -1684,11 +1779,14 @@ draw_cursors(UiWindow *w)
 static int
 cursors_event(UiWindow *w, GrEvent *ev)
 {
-    int cx, cy, cw, ch, i;
+    int cx, cy, cw, ch, i, step;
 
-    if (ev->type == GREV_KEY
-        && (ev->p1 == GrKey_Left || ev->p1 == GrKey_Right)) {
-        g_cursor_choice = (g_cursor_choice + (ev->p1 == GrKey_Left ? G_CURSOR_N - 1 : 1)) % G_CURSOR_N;
+    if (ev->type == GREV_KEY) {
+        step = ui_tab_direction(ev);
+        if (ev->p1 == GrKey_Left) step = -1;
+        if (ev->p1 == GrKey_Right) step = 1;
+        if (step == 0) return 0;
+        g_cursor_choice = (g_cursor_choice + step + G_CURSOR_N) % G_CURSOR_N;
         ui_mark_dirty();
         return 1;
     }
@@ -1708,56 +1806,36 @@ cursors_event(UiWindow *w, GrEvent *ev)
     return 0;
 }
 
-static void
-open_cursors(void)
+static UiCursorKind
+cursors_cursor(UiWindow *w, int mx, int my)
 {
-    open_window(UI_WK_FOLDER, "Cursors", 60, UI_MENUBAR_H + 30, 470, 300,
-                draw_cursors, cursors_event, 450, 230,
-                "Select a cursor for the preview area");
-}
-
-static void
-gallery_cursor_update(void)
-{
+    int cx, cy, cw, ch, idx;
     UiState *ui;
-    UiWindow *w;
-    int idx, cx, cy, cw, ch, mx, my;
 
     ui = ui_get();
-    mx = ui->mouse_x;
-    my = ui->mouse_y;
-    if (ui->dialog_open || ui->modal.open || ui->progress_open
-        || ui->menu_open >= 0 || ui->tracking != UI_TRACK_NONE) {
-        goto automatic;
-    }
-    idx = ui_window_at(mx, my);
-    if (idx < 0 || idx != ui->active_win) {
-        goto automatic;
-    }
-    w = &ui->windows[idx];
-    if (strcmp(w->title, "Cursors") != 0) {
-        goto automatic;
-    }
+    idx = (int)(w - ui->windows);
+    if (idx != ui->active_win || ui->tracking != UI_TRACK_NONE)
+        return UI_CUR_NORMAL;
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     if (ui_in_rect(mx, my, cx, cy, cw, ch)
         && ui_in_rect(mx, my, cx + 12 - w->scroll_x,
                        cy + 56 - w->scroll_y, 420, 140)) {
-        ui_cursor_set(g_cursor_kinds[g_cursor_choice]);
-        g_cursor_preview = 1;
-        return;
+        return g_cursor_kinds[g_cursor_choice];
     }
-automatic:
-    if (g_cursor_preview) {
-        g_cursor_preview = 0;
-        ui_cursor_update(mx, my);
-    }
+    return UI_CUR_NORMAL;
 }
 
-/* Every pc and px face. libmgrx already links seven of them. The other
- * files are embedded by scripts/gallery_fonts.py. Bold and italic are
- * synthesized when MGRX can widen the cell. A 6 px cell cannot be
- * bolded ((width + 3) / 10 is 0). Light is the shipped thin file.
- * Each section includes the whole glyph map, including codes past 255. */
+static void
+open_cursors(void)
+{
+    int idx;
+
+    idx = open_window(UI_WK_FOLDER, "Cursors", 60, UI_MENUBAR_H + 30, 470, 300,
+                      draw_cursors, cursors_event, 450, 230,
+                      "Select a cursor for the preview area");
+    if (idx >= 0) ui_get()->windows[idx].cursor_at = cursors_cursor;
+}
+
 static const char g_font_sample[] =
     "The quick brown fox jumps over the lazy dog.";
 static const char g_font_digits[] =
@@ -2343,7 +2421,7 @@ focus_event(UiWindow *w, GrEvent *ev)
                 }
                 return 1;
             }
-            if (ui_field_key(g_name_text, &g_name_field, k, extend)) {
+            if (ui_field_event(g_name_text, &g_name_field, ev)) {
                 ui_mark_dirty();
             }
             return 1;
@@ -2411,6 +2489,15 @@ focus_event(UiWindow *w, GrEvent *ev)
     return 0;
 }
 
+static int
+focus_ibeam(UiWindow *w, int x, int y)
+{
+    FocLay L;
+
+    foc_lay(w, &L);
+    return ui_in_rect(x, y, L.field_x, L.field_y, L.field_w, L.field_h);
+}
+
 static void
 open_focus(void)
 {
@@ -2442,6 +2529,7 @@ open_focus(void)
     w = &ui_get()->windows[idx];
     w->min_w = FOC_WIN_W;
     w->min_h = FOC_WIN_H;
+    w->ibeam_at = focus_ibeam;
     foc_set_slot(3);
 }
 
@@ -3095,7 +3183,6 @@ main(int argc, char **argv)
             ui_frame();
         }
         ui_clock_refresh();
-        gallery_cursor_update();
     }
 
     ui_shutdown();

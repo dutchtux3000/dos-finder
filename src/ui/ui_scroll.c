@@ -1,5 +1,6 @@
 #include "ui/finderui.h"
 #include "platform/plat.h"
+#include <mgrxkeys.h>
 
 /* 1 up, 2 down, 3 left, 4 right. The button stays black until mouse-up.
  * live is 1 while another step can still move the content. */
@@ -260,6 +261,33 @@ scroll_by_dir(UiWindow *w, int dir)
         w->scroll_x += 16;
     }
     clamp_scroll(w);
+}
+
+int
+ui_scroll_key(UiWindow *w, GrEvent *ev)
+{
+    int cx, cy, cw, ch, page, x, y;
+
+    if (ev->type != GREV_KEY || !ui_window_has_scroll(w)
+        || (ev->kbstat & (GRKBS_CTRL | GRKBS_ALT))) return 0;
+    ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
+    page = ch > 32 ? ch - 16 : 16;
+    x = w->scroll_x;
+    y = w->scroll_y;
+    switch (ev->p1) {
+    case GrKey_Up: scroll_by_dir(w, 1); break;
+    case GrKey_Down: scroll_by_dir(w, 2); break;
+    case GrKey_Left: scroll_by_dir(w, 3); break;
+    case GrKey_Right: scroll_by_dir(w, 4); break;
+    case GrKey_PageUp: w->scroll_y -= page; break;
+    case GrKey_PageDown: w->scroll_y += page; break;
+    case GrKey_Home: w->scroll_x = w->scroll_y = 0; break;
+    case GrKey_End: w->scroll_y = w->content_h; break;
+    default: return 0;
+    }
+    clamp_scroll(w);
+    if (x != w->scroll_x || y != w->scroll_y) ui_invalidate_window(w);
+    return 1;
 }
 
 static int

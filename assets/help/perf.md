@@ -1,8 +1,7 @@
 # Performance
 
 Start Finder with **--perf** to show how long work takes. For example,
-run **FINDER.EXE --perf**. On Linux, use
-**make run-linux ARGS='--perf'** from the source directory.
+run **FINDER.EXE --perf**.
 The choice is for this run only. Finder keeps these timings on the
 screen and out of FINDER.LOG.
 

@@ -15,6 +15,7 @@ the last Apply or save, including settings that previewed immediately.
 **Defaults** resets the current page's controls. Review them and choose
 Apply or OK to keep them. Use Tab to move between controls, arrows to
 adjust a focused control, and Space for a focused checkbox.
+Pulldowns show a dotted outline when they have keyboard focus.
 
 ## General
 Choose a desktop color and pattern and inspect the preview. **Remember
@@ -47,6 +48,8 @@ The Keyboard page groups repeat delay and repeat rate together, with
 separate groups for caret blinking and the test field.
 Use its test field to judge the preview before saving. A timing preview in
 that field does not require changing a document.
+Use Ctrl+Left and Ctrl+Right to move by word, with Shift to select by
+word. Ctrl+Z undoes a text edit, and Ctrl+Y or Ctrl+Shift+Z redoes it.
 
 ## Date and Time
 Choose the clock and date formats and whether the menu-bar clock shows
@@ -54,7 +57,7 @@ seconds. Clicking the clock switches between its time and date displays.
 
 ## Network
 Choose **Network** to see the MAC address, IPv4 address,
-subnet mask, default gateway, and DNS servers in use by Finder on DOS.
+subnet mask, default gateway, and DNS servers in use by Finder.
 The page reads them the first time you select it after opening Settings.
 Choose **Refresh** below the network information to read the values again.
 Use Tab to focus **Refresh** and Enter or Space to activate it.
@@ -62,8 +65,7 @@ Use Tab to focus **Refresh** and Enter or Space to activate it.
 Finder starts Watt-32 if needed, using the DOS packet driver and
 WATTCP.CFG. With `my_ip = dhcp`, getting an address can take a moment.
 No FTP connection is opened. Unconfigured values show **Not set**.
-If Watt-32 cannot start, the page shows a status message. The Linux
-build shows a DOS-only message. See [Connections](connections.md) for
-packet driver setup.
+If network information is unavailable, the page shows a status message.
+See [Connections](connections.md) for packet driver setup.
 
 Return to [Desktop](desktop.md) or see [Help navigation](help.md).

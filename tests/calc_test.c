@@ -18,6 +18,24 @@ void editor_undo(EditorDoc *d) { (void)d; }
 void editor_redo(EditorDoc *d) { (void)d; }
 
 static UiState test_ui;
+static UiTextField menu_field;
+static long menu_field_key;
+
+static const UiTextField *
+fake_edit_field(const UiWindow *w)
+{
+    (void)w;
+    return &menu_field;
+}
+
+static int
+capture_edit_menu(UiWindow *w, GrEvent *ev)
+{
+    assert(w == &test_ui.windows[test_ui.active_win]);
+    assert(ev->type == GREV_KEY && (ev->kbstat & GRKBS_CTRL));
+    menu_field_key = ev->p1;
+    return 1;
+}
 static int beeps, raised, drawn_buttons, pressed_key, invalidations;
 static long test_now;
 static char clipboard[256];
@@ -126,6 +144,8 @@ void app_search_locate(void) { }
 void ui_menu_close(void) { test_ui.menu_open = -1; }
 void app_sync_menus(void) { }
 int app_connection_front(void) { return 0; }
+int app_connection_copy_path(const char *path) { (void)path; return 0; }
+int fs_zip_is_inside(const char *path) { (void)path; return 0; }
 int app_connection_command(int cmd) { (void)cmd; return 0; }
 int app_connection_menu_enabled(int cmd, int enabled) { (void)cmd; return enabled; }
 void ui_invalidate(int x, int y, int w, int h)
@@ -203,7 +223,8 @@ void ui_draw_button(int x, int y, int w, int h, const char *label,
     if (pressed) {
         pressed_key = label[0];
     }
-    assert(is_default == (label[0] == '='));
+    assert(is_default == (test_ui.active_win >= 0
+                          && label[0] == g_keys[g_key_focus].label[0]));
     drawn_buttons++;
 }
 
@@ -592,8 +613,11 @@ main(void)
     assert(g_over);
     mouse(w, GREV_MOUSE, GRMOUSE_LB_RELEASED, x + 1, y + 1);
     assert(strcmp(g_readout, "7") == 0 && g_down == -1);
+    assert(g_key_focus == 4);
+    assert(key(w, GrKey_Tab, GRKBS_SHIFT) && g_key_focus == 3);
+    assert(key(w, GrKey_BackTab, 0) && g_key_focus == 2);
     test_now = 1000;
-    assert(key(w, GrKey_Return, 0));
+    assert(key(w, '=', 0));
     assert(app_calc_wake_ms(2000) == 1100);
     assert(app_calc_wake_ms(1050) == 1050);
     pressed_key = 0;
@@ -629,6 +653,23 @@ main(void)
     w->in_use = 0;
     app_calc();
     assert(strcmp(g_readout, "0") == 0);
+    w = &test_ui.windows[test_ui.active_win];
+    w->edit_field = fake_edit_field;
+    w->capture_key = capture_edit_menu;
+    menus_handle_command(CMD_COPY);
+    assert(menu_field_key == GrKey_Control_C);
+    menus_handle_command(CMD_PASTE);
+    assert(menu_field_key == GrKey_Control_V);
+    menus_handle_command(CMD_UNDO);
+    assert(menu_field_key == GrKey_Control_Z);
+    menus_handle_command(CMD_REDO);
+    assert(menu_field_key == GrKey_Control_Y);
+    assert(menus_shortcut_command(GrKey_Control_Y) == CMD_REDO);
+    menus_handle_command(CMD_CLEAR);
+    assert(menu_field_key == GrKey_Control_Y);
+    menu_field.sel_b = 1;
+    menus_handle_command(CMD_CLEAR);
+    assert(menu_field_key == GrKey_Delete);
     puts("Calculator tests passed");
     return 0;
 }

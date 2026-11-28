@@ -4,6 +4,7 @@
 #include "app/window.h"
 #include <assert.h>
 #include <errno.h>
+#include <mgrxkeys.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -126,6 +127,17 @@ void ui_zoom_cancel(void) { }
 void ui_invalidate_window(const UiWindow *w) { (void)w; }
 void ui_invalidate(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
 void ui_invalidate_icon_at(int x, int y) { (void)x; (void)y; }
+EditorDoc *editor_front(void) { return NULL; }
+void editor_clear(EditorDoc *d) { (void)d; assert(0); }
+void app_list_reveal(void) { assert(0); }
+void app_icon_reveal(void) { assert(0); }
+int app_list_page_rows(void) { assert(0); return 0; }
+int app_icon_page_items(void) { assert(0); return 0; }
+void app_list_scroll_rows(int delta) { (void)delta; assert(0); }
+void app_icon_scroll_items(int old_idx, int new_idx)
+{ (void)old_idx; (void)new_idx; assert(0); }
+void app_open_entry(FolderView *m, int idx) { (void)m; (void)idx; assert(0); }
+int fileui_pick_file(char *out, int n) { (void)out; (void)n; assert(0); return 0; }
 void app_inval_folder_entry(FolderView *v, int i) { assert(i >= 0 && i < v->n); }
 void ui_error(const char *s) { errors++; snprintf(last_message, sizeof(last_message), "%s", s); }
 void ui_alert(const char *s) { alerts++; snprintf(last_message, sizeof(last_message), "%s", s); }
@@ -373,6 +385,28 @@ test_selection(FolderView *src)
     assert(app_selection_collect(paths, 0) == 0);
     app_deselect_desktop();
     assert(app_selection_collect(paths, 4) == 0);
+    {
+        GrEvent ev;
+
+        memset(&ev, 0, sizeof(ev));
+        ev.type = GREV_KEY;
+        ev.p1 = GrKey_Down;
+        state.windows[4].in_use = 1;
+        state.windows[4].kind = UI_WK_DIALOG;
+        state.active_win = 4;
+        app_handle_key(&ev);
+        assert(!state.desk[0].selected);
+        state.desk[0].selected = 1;
+        ev.p1 = GrKey_Escape;
+        app_handle_key(&ev);
+        assert(state.desk[0].selected);
+        state.windows[4].in_use = 0;
+        state.active_win = -1;
+        ev.p1 = GrKey_Down;
+        app_handle_key(&ev);
+        assert(!state.desk[0].selected && state.desk[1].selected);
+        app_deselect_desktop();
+    }
     state.active_win = 0;
     assert(app_selection_front_folder() == src);
 }

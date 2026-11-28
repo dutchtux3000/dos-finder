@@ -260,6 +260,7 @@ cd_drop(void)
     g_fn = NULL;
     g_ctx = NULL;
     memset(g_pass, 0, sizeof(g_pass));
+    ui_field_clear_history(&g_field);
     g_path[0] = '\0';
     g_down = -1;
     g_field_drag = 0;
@@ -382,17 +383,18 @@ cd_return(long k)
     return k == GrKey_Return || k == '\n' || k == '\r';
 }
 
-static int
-cd_tab(long k)
+static const UiTextField *
+cd_edit_field(const UiWindow *w)
 {
-    return k == '\t' || k == GrKey_Tab;
+    (void)w;
+    return g_focus == CD_PASS ? &g_field : NULL;
 }
 
 static int
 cd_capture(UiWindow *w, GrEvent *ev)
 {
     long k;
-    int extend;
+    int extend, step;
 
     (void)w;
     if (g_focus != CD_PASS) {
@@ -406,14 +408,9 @@ cd_capture(UiWindow *w, GrEvent *ev)
     }
     k = ev->p1;
     if (ev->kbstat & GRKBS_CTRL) {
-        if (k == GrKey_Control_A || k == GrKey_Control_C
-            || k == GrKey_Control_X || k == GrKey_Control_V
-            || k == GrKey_Control_Backspace) {
-            ui_field_key(g_pass, &g_field, k, 0);
-            cd_inval();
-            return 1;
-        }
-        return 0;
+        if (!ui_field_event(g_pass, &g_field, ev)) return 0;
+        cd_inval();
+        return 1;
     }
     extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
     k = ui_field_map_nav(k, &extend);
@@ -425,15 +422,14 @@ cd_capture(UiWindow *w, GrEvent *ev)
         cd_accept();
         return 1;
     }
-    if (cd_tab(k) || k == GrKey_Down) {
-        cd_move(1);
+    step = ui_tab_direction(ev);
+    if (step == 0 && k == GrKey_Down) step = 1;
+    if (step == 0 && k == GrKey_Up) step = -1;
+    if (step != 0) {
+        cd_move(step);
         return 1;
     }
-    if (k == GrKey_BackTab || k == GrKey_Up) {
-        cd_move(-1);
-        return 1;
-    }
-    if (ui_field_key(g_pass, &g_field, k, extend)) {
+    if (ui_field_event(g_pass, &g_field, ev)) {
         cd_inval();
     }
     return 1;
@@ -443,6 +439,7 @@ static void
 cd_button_key(GrEvent *ev)
 {
     long k;
+    int step;
 
     if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
         return;
@@ -462,13 +459,10 @@ cd_button_key(GrEvent *ev)
         }
         return;
     }
-    if (cd_tab(k) || k == GrKey_Right || k == GrKey_Down) {
-        cd_move(1);
-        return;
-    }
-    if (k == GrKey_BackTab || k == GrKey_Left || k == GrKey_Up) {
-        cd_move(-1);
-    }
+    step = ui_tab_direction(ev);
+    if (step == 0 && (k == GrKey_Right || k == GrKey_Down)) step = 1;
+    if (step == 0 && (k == GrKey_Left || k == GrKey_Up)) step = -1;
+    if (step != 0) cd_move(step);
 }
 
 static void
@@ -617,6 +611,7 @@ fileui_compress_show(const char *defpath, FileuiCompressFn fn, void *ctx)
     w->draw_content = cd_draw;
     w->event_content = cd_event;
     w->capture_key = cd_capture;
+    w->edit_field = cd_edit_field;
     w->cursor_at = cd_cursor;
     w->close_query = cd_close;
     g_slot = idx;

@@ -5,6 +5,8 @@ Search keeps a result list so you can open a match or locate its parent
 folder without losing the other matches.
 
 ## Building a search
+Use Tab and Shift+Tab to move among enabled fields, buttons, and results.
+Enter or Space activates a focused button.
 **Find filename** is case insensitive. Without wildcards it matches a
 substring: NOTE finds NOTE.TXT and MYNOTES.TXT. With wildcards, the pattern
 matches the whole name: ***.TXT** finds names ending in .TXT, and **?**

@@ -292,60 +292,31 @@ button_ring(const UiDialog *d, int which)
 }
 
 static void
-focus_move(UiDialog *d, int dir)
+focus_move(UiDialog *d, int dir, int include_field)
 {
-    int ids[4];
-    int n, i, cur;
+    int ids[5];
+    int n;
 
-    n = dialog_button_ids(d, ids);
-    if (n < 2) {
-        return;
+    n = dialog_button_ids(d, ids + 1);
+    if (d->has_field && include_field) {
+        ids[0] = 0;
+        d->focus_btn = ui_focus_next(ids, n + 1, d->focus_btn, dir);
+    } else {
+        d->focus_btn = ui_focus_next(ids + 1, n, d->focus_btn, dir);
     }
-    cur = -1;
-    for (i = 0; i < n; i++) {
-        if (ids[i] == d->focus_btn) {
-            cur = i;
-            break;
-        }
-    }
-    if (cur < 0) {
-        cur = (dir > 0) ? -1 : 0;
-    }
-    cur += dir;
-    if (cur < 0) {
-        cur = n - 1;
-    }
-    if (cur >= n) {
-        cur = 0;
-    }
-    d->focus_btn = ids[cur];
-    if (d->has_field) {
-        d->edit.focused = 0;
-    }
-}
-
-static int
-key_is_tab(long k)
-{
-    return k == '\t' || k == GrKey_Tab;
-}
-
-static int
-key_is_backtab(long k)
-{
-    return k == GrKey_BackTab;
+    d->edit.focused = d->has_field && d->focus_btn == 0;
 }
 
 static int
 key_is_next(long k)
 {
-    return key_is_tab(k) || k == GrKey_Right || k == GrKey_Down;
+    return k == GrKey_Right || k == GrKey_Down;
 }
 
 static int
 key_is_prev(long k)
 {
-    return key_is_backtab(k) || k == GrKey_Left || k == GrKey_Up;
+    return k == GrKey_Left || k == GrKey_Up;
 }
 
 void
@@ -549,7 +520,7 @@ ui_dialog_handle_key(GrEvent *ev)
     UiState *ui;
     UiDialog *d;
     long k;
-    int extend, nbtn, ids[4];
+    int nbtn, ids[4], step;
     ui = ui_get();
     d = &ui->dialog;
     k = ev->p1;
@@ -563,7 +534,8 @@ ui_dialog_handle_key(GrEvent *ev)
         dialog_inval();
         return 1;
     }
-    if (k == GrKey_Return || k == '\n' || k == '\r') {
+    if (k == GrKey_Return || k == '\n' || k == '\r'
+        || (k == ' ' && d->focus_btn != 0)) {
         int which;
         which = accept_button(d);
         if (which == 2 && !field_ready(d)) {
@@ -579,34 +551,27 @@ ui_dialog_handle_key(GrEvent *ev)
         /* This control edits single-byte text, not composed characters. */
         return 1;
     }
-    extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
-    k = ui_field_map_nav(k, &extend);
-    /* The prompt field owns every key, including the arrows.
-     * Tab focuses that field and does not walk the buttons. */
+    step = ui_tab_direction(ev);
+    if (step != 0) {
+        focus_move(d, step, 1);
+        dialog_inval();
+        return 1;
+    }
     if (d->has_field && d->focus_btn == 0) {
         d->edit.focused = 1;
-        if (key_is_tab(k) || key_is_backtab(k)) {
-            return 1;
-        }
-        if (ui_field_key(d->field, &d->edit, k, extend)) {
+        if (ui_field_event(d->field, &d->edit, ev)) {
             dialog_inval();
         }
         return 1;
     }
-    if (d->has_field && (key_is_tab(k) || key_is_backtab(k))) {
-        d->focus_btn = 0;
-        d->edit.focused = 1;
-        dialog_inval();
-        return 1;
-    }
     nbtn = dialog_button_ids(d, ids);
     if (nbtn > 1 && key_is_next(k)) {
-        focus_move(d, 1);
+        focus_move(d, 1, 0);
         dialog_inval();
         return 1;
     }
     if (nbtn > 1 && key_is_prev(k)) {
-        focus_move(d, -1);
+        focus_move(d, -1, 0);
         dialog_inval();
         return 1;
     }
@@ -767,6 +732,7 @@ ui_prompt_field(const char *msg, const char *ok, const char *def, char *out, int
     if (options && options->masked) {
         secret = ui->dialog.field;
         for (i = 0; i < UI_FIELD_N; i++) secret[i] = '\0';
+        ui_field_clear_history(&ui->dialog.edit);
     }
     return accepted;
 }

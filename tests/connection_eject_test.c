@@ -266,6 +266,31 @@ void ftp_close(FtpSession *session) { assert(session == &first); disconnected++;
 void desktop_rebuild(void) { rebuilds++; }
 void ui_mark_dirty(void) { state.dirty = 1; }
 
+static void
+test_editor_button_order(void)
+{
+    int save_x, save_y, save_w, cancel_x, cancel_y, cancel_w;
+
+    editor_button_rect(EDIT_SAVE, 0, 0, MANAGER_W, EDITOR_H,
+                       &save_x, &save_y, &save_w);
+    editor_button_rect(EDIT_CANCEL, 0, 0, MANAGER_W, EDITOR_H,
+                       &cancel_x, &cancel_y, &cancel_w);
+    assert(strcmp(edit_buttons[EDIT_SAVE], "Save") == 0);
+    assert(strcmp(edit_buttons[EDIT_CANCEL], "Cancel") == 0);
+    assert(save_y == cancel_y && save_x + save_w < cancel_x);
+    memset(&g_draft, 0, sizeof(g_draft));
+    strcpy(g_draft.type, CONNECTION_TYPE_FTP);
+    g_focus = FIELD_N - 1;
+    editor_step_focus(1);
+    assert(editor_focus_button() == EDIT_SAVE && g_focus == SAVE_FOCUS);
+    editor_step_focus(1);
+    assert(editor_focus_button() == EDIT_CANCEL);
+    editor_step_focus(1);
+    assert(g_focus == TYPE_FOCUS);
+    editor_step_focus(-1);
+    assert(g_focus == CANCEL_FOCUS);
+}
+
 int
 main(void)
 {
@@ -280,6 +305,7 @@ main(void)
     test_type_pulldown();
     test_pem_editor();
     test_editor_cursor();
+    test_editor_button_order();
     state.windows[0].in_use = state.windows[1].in_use = state.windows[2].in_use = 1;
     state.windows[0].kind = state.windows[1].kind = state.windows[2].kind = UI_WK_FOLDER;
     state.windows[0].model = &root;
@@ -318,6 +344,6 @@ main(void)
     assert(confirms == 2 && closed == 2 && disconnected == 1 && rebuilds == 1);
     assert(state.windows[2].in_use && app_connection_session(2) == &second);
     assert(app_connection_eject_target() == 0 && state.dirty);
-    puts("FTP connections: type pulldown, progress, and Eject passed");
+    puts("FTP connections: editor buttons, type pulldown, progress, and Eject passed");
     return 0;
 }

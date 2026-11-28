@@ -37,4 +37,10 @@ int install_same_place(const char *src_dir, int letter, const char *folder);
 int install_copy(const char *src_dir, int letter, const char *folder,
                  FsHooks *hk, char *missing, int missing_n);
 
+/* Copy to a drive-qualified folder on a hard disk. Create the final folder
+ * if needed. The parent must exist. An existing folder is reused if confirm
+ * is NULL or accepts it. Existing copies of the payload files are replaced. */
+int install_copy_to(const char *src_dir, const char *dest, FsHooks *hk,
+                    int (*confirm)(const char *), char *missing, int missing_n);
+
 #endif

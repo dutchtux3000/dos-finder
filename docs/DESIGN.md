@@ -1180,7 +1180,7 @@ The checked item is the frontmost folder window’s mode/sort. Desktop frontmost
 **Where keys go:**
 
 - Document window frontmost → editor handles keys; icon walking is off.
-- Modal dialog → dialog keys only. One control owns the keys. On a dialog with more than one button, Tab and the arrows move the ring and Return uses that button. On a prompt, the name field owns the keys and Tab focuses that field. Open, Save, and choose-folder walk the directory button, the list, the Save name, Drive, Desktop, the Open/Save/Select action, and Cancel. Return runs the focused button. Return on a folder in the list opens that folder and leaves the dialog up. In choose-folder, Return on Select confirms the folder on screen. A click only selects; a double-click opens. Up, Down, and Page stay in the Save name; Tab leaves that field for the next control.
+- Modal dialog → dialog keys only. One control owns the keys. On a dialog with more than one button, Tab and the arrows move the ring and Return uses that button. On a prompt, the name field owns editing keys and Tab includes the field and available buttons. Open, Save, and choose-folder walk the directory button, the list, the Save name, Drive, Desktop, the Open/Save/Select action, and Cancel. Return runs the focused button. Return on a folder in the list opens that folder and leaves the dialog up. In choose-folder, Return on Select confirms the folder on screen. A click only selects; a double-click opens. Up, Down, and Page stay in the Save name; Tab leaves that field for the next control.
 - Menu open → menu keys. Up, Down, Home, End, and Return stay in the pulldown and do not walk icons or move the caret.
 - Else if a **folder window** is frontmost → walk that window’s contents (icon grid order L→R, T→B; or list sort order).
 - Else (**desktop** focused, `active_win == -1`) → walk desktop icons in column order (volumes, then `DESKTOP` items, Trash last).
@@ -2070,12 +2070,26 @@ scroll it without moving the navigation buttons. Returning to a page keeps
 the license position and destination choice. The Location folder field exposes
 an I-beam cursor region and keeps it while dragging a text selection.
 
-Only Install starts the copy, retaining the 8.3 check, Replace confirmation,
+In the wizard, Install starts the copy, retaining the 8.3 check, Replace confirmation,
 progress window, and existing errors. A failed or cancelled copy stays on
 Location. Success opens Finished and enables the text-mode `atexit` command
 hint. The copy set is `FINDER.EXE`, `FINDUI.EXE`, `CWSDPMI.EXE`, and optional
 `WELCOME.TXT`; `FINDER.INI` and `DESKTOP` are not copied. `make test-install`
 checks both filesystem rules and wizard events without starting graphics.
+
+Installer switches are case-insensitive. `/?`, `/help`, `--help`, and
+`-h` print usage before logging, filesystem setup, and video setup.
+`/d directory` skips the wizard and opens graphical progress and Finished.
+The destination is a folder on a hard disk with an existing parent. The
+installer creates it if needed. It prompts before copying into an existing
+folder unless `/y` is present. `/noui` requires `/d` and `/y`, keeps
+the current text mode, prints one console line per file as it is copied,
+and reports success or failure with exit status 0 or 1. Both routes use
+the wizard's copy set and leave the destination's settings and desktop files
+in place. `/debug-redraw`, `/perf`,
+and `/mem` enable Finder's graphical diagnostics in the installer. F12
+forces a full redraw with redraw diagnostics on, and F11 and F10 toggle
+the performance and memory meters. `/log` works in either mode.
 
 ## Testing strategy
 

@@ -55,8 +55,7 @@ FINDUI.EXE directly asks you to use FINDER.EXE and exits.
 Startup needs writable temporary space for return state. TEMP and TMP are tried first, then the install directory,
 C:/TEMP, and C:/. The temporary files are removed on normal exit. If Finder
 cannot restart, the launcher reports where its saved windows remain.
-Keep CWSDPMI.EXE beside FINDER.EXE on bare DOS. The Linux preview supports
-BAT editing, but running DOS programs requires the DOS build.
+Keep CWSDPMI.EXE beside FINDER.EXE.
 
 ## Keyboard and removable media
 Tab moves keyboard focus between the picker controls. Arrow keys move the

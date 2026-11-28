@@ -255,28 +255,10 @@ pick_set_focus(UiFilePicker *p, int slot)
 static void
 pick_move_focus(UiFilePicker *p, int dir)
 {
-    int slots[8];
-    int n, i, cur;
+    int slots[8], n;
 
     n = pick_chain(p, slots);
-    cur = -1;
-    for (i = 0; i < n; i++) {
-        if (slots[i] == p->focus) {
-            cur = i;
-            break;
-        }
-    }
-    if (cur < 0) {
-        cur = (dir > 0) ? -1 : 0;
-    }
-    cur += dir;
-    if (cur < 0) {
-        cur = n - 1;
-    }
-    if (cur >= n) {
-        cur = 0;
-    }
-    pick_set_focus(p, slots[cur]);
+    pick_set_focus(p, ui_focus_next(slots, n, p->focus, dir));
 }
 
 /* After a directory change, the list is what the keys should move. */
@@ -942,7 +924,7 @@ draw_pop(const PickGeom *g)
 static int
 pop_on_key(long k)
 {
-    int next;
+    int previous = g_pop_hilite;
 
     if (!g_pop_open) {
         return 0;
@@ -953,29 +935,8 @@ pop_on_key(long k)
         pop_close();
         return 1;
     }
-    if (k == GrKey_Up || k == GrKey_Down || k == GrKey_Home || k == GrKey_End) {
-        if (g_pop_n < 1) {
-            return 1;
-        }
-        if (k == GrKey_Home) {
-            next = 0;
-        } else if (k == GrKey_End) {
-            next = g_pop_n - 1;
-        } else if (k == GrKey_Up) {
-            next = (g_pop_hilite < 0) ? g_pop_n - 1 : g_pop_hilite - 1;
-        } else {
-            next = (g_pop_hilite < 0) ? 0 : g_pop_hilite + 1;
-        }
-        if (next < 0) {
-            next = 0;
-        }
-        if (next >= g_pop_n) {
-            next = g_pop_n - 1;
-        }
-        if (next != g_pop_hilite) {
-            g_pop_hilite = next;
-            invalidate_picker();
-        }
+    if (ui_choice_navigate(k, g_pop_n, &g_pop_hilite)) {
+        if (previous != g_pop_hilite) invalidate_picker();
         return 1;
     }
     if (k == GrKey_Return || k == '\n' || k == '\r') {
@@ -1111,15 +1072,18 @@ fileui_picker_ibeam(int x, int y)
 {
     UiState *ui;
     PickGeom g;
+    int px, py, pw, ph;
 
     ui = ui_get();
     if (!ui->modal.open || g_picker.save_mode != 1) {
         return 0;
     }
-    if (g_field_drag) {
-        return 1;
-    }
     pick_geom(&g_picker, &g);
+    if (g_pop_open) {
+        pop_metrics(&g, &px, &py, &pw, &ph);
+        if (ui_in_rect(x, y, px, py, pw, ph)) return 0;
+    }
+    if (g_field_drag) return 1;
     return ui_in_rect(x, y, g.fx, g.fy, g.fw, g.fh);
 }
 
@@ -1268,7 +1232,7 @@ go_desktop(void)
 }
 
 static void
-open_dir_menu(void)
+open_dir_menu(int opening_press)
 {
     build_pop(g_picker.dir);
     if (g_pop_n < 1) {
@@ -1277,8 +1241,7 @@ open_dir_menu(void)
     }
     g_pop_open = 1;
     g_pop_hilite = -1;
-    g_pop_arm = 1;
-    g_pop_skip_top = 1;
+    g_pop_arm = g_pop_skip_top = opening_press;
     invalidate_picker();
 }
 
@@ -1357,7 +1320,7 @@ picker_press(int mx, int my, long time, int shift)
     }
     if (hit_btn_col(mx, my, 4)) {
         pick_set_focus(&g_picker, PICK_DIR);
-        open_dir_menu();
+        open_dir_menu(1);
         return;
     }
     if (g_picker.save_mode == 1 && ui_in_rect(mx, my, g.fx, g.fy, g.fw, g.fh)) {
@@ -1409,18 +1372,10 @@ picker_pointer(GrEvent *ev)
             pick_geom(&g_picker, &g);
             row = pop_row_at(&g, mx, my);
             g_pop_arm = 0;
-            if (g_pop_skip_top) {
-                g_pop_skip_top = 0;
-                if (row > 0) {
-                    pop_choose(row);
-                } else if (row < 0 && !hit_btn_col(mx, my, 4)) {
-                    pop_close();
-                }
-            } else if (row >= 0) {
-                pop_choose(row);
-            } else {
-                pop_close();
-            }
+            row = ui_choice_release(row, g_pop_skip_top, hit_btn_col(mx, my, 4));
+            g_pop_skip_top = 0;
+            if (row >= 0) pop_choose(row);
+            else if (row != UI_CHOICE_KEEP) pop_close();
         }
     } else if (ev->type == GREV_MMOVE && g_pop_open) {
         PickGeom g;
@@ -1557,6 +1512,8 @@ save_name_from_list(UiFilePicker *p)
     if (e->attr & FS_ATTR_DIR) {
         return;
     }
+    if (strcmp(p->filename, e->label) != 0)
+        ui_field_clear_history(&p->name_field);
     n = 0;
     while (n < UI_FIELD_N - 1 && e->label[n] != '\0') {
         p->filename[n] = e->label[n];
@@ -1660,17 +1617,11 @@ key_return(long k)
     return k == GrKey_Return || k == '\n' || k == '\r';
 }
 
-static int
-key_tab(long k)
-{
-    return k == '\t' || k == GrKey_Tab;
-}
-
 static void
 pick_activate(UiFilePicker *p)
 {
     if (p->focus == PICK_DIR) {
-        open_dir_menu();
+        open_dir_menu(0);
         return;
     }
     if (p->focus == PICK_DRIVE) {
@@ -1702,7 +1653,7 @@ picker_on_key(GrEvent *ev)
 {
     UiFilePicker *p;
     long k;
-    int extend;
+    int extend, step;
 
     if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
         return;
@@ -1717,21 +1668,18 @@ picker_on_key(GrEvent *ev)
         return;
     }
     p = &g_picker;
+    step = ui_tab_direction(ev);
+    if (step != 0) {
+        pick_move_focus(p, step);
+        return;
+    }
     if (p->focus == PICK_NAME) {
         if (key_return(k)) {
             accept_save();
             return;
         }
-        if (key_tab(k)) {
-            pick_move_focus(p, 1);
-            return;
-        }
-        if (k == GrKey_BackTab) {
-            pick_move_focus(p, -1);
-            return;
-        }
         /* Up, Down, and Page stay in the name. They do not move the list. */
-        if (ui_field_key(p->filename, &p->name_field, k, extend)) {
+        if (ui_field_event(p->filename, &p->name_field, ev)) {
             invalidate_picker();
         }
         return;
@@ -1756,25 +1704,25 @@ picker_on_key(GrEvent *ev)
             }
             return;
         }
-        if (key_tab(k) || (p->save_mode != 1 && k == GrKey_Right)) {
+        if (p->save_mode != 1 && k == GrKey_Right) {
             pick_move_focus(p, 1);
             return;
         }
-        if (k == GrKey_BackTab || (p->save_mode != 1 && k == GrKey_Left)) {
+        if (p->save_mode != 1 && k == GrKey_Left) {
             pick_move_focus(p, -1);
             return;
         }
         return;
     }
-    if (key_return(k)) {
+    if (key_return(k) || k == ' ') {
         pick_activate(p);
         return;
     }
-    if (key_tab(k) || k == GrKey_Right || k == GrKey_Down) {
+    if (k == GrKey_Right || k == GrKey_Down) {
         pick_move_focus(p, 1);
         return;
     }
-    if (k == GrKey_BackTab || k == GrKey_Left || k == GrKey_Up) {
+    if (k == GrKey_Left || k == GrKey_Up) {
         pick_move_focus(p, -1);
     }
 }
@@ -1899,6 +1847,7 @@ fileui_pick_folder(char *out, int n)
             } else if (ui_keyboard_accept(&ev)) {
                 ui_keyboard_activity();
                 picker_on_key(&ev);
+                ui_cursor_update(ui->mouse_x, ui->mouse_y);
             }
         } else if (ev.type == GREV_MOUSE || ev.type == GREV_MMOVE) {
             if (!ui_wheel_dispatch(&ev)) {
@@ -1973,6 +1922,7 @@ pick_run(char *out, int n, int mode, const char *defname)
             } else if (ui_keyboard_accept(&ev)) {
                 ui_keyboard_activity();
                 picker_on_key(&ev);
+                ui_cursor_update(ui->mouse_x, ui->mouse_y);
             }
         } else if (ev.type == GREV_MOUSE || ev.type == GREV_MMOVE) {
             if (!ui_wheel_dispatch(&ev)) {

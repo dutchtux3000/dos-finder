@@ -19,11 +19,11 @@ From the content origin:
 - Three `ui_field_draw` fields. Location is shorter so a square browse button fits on its row.
 - The browse button is `UI_BTN_H` × `UI_BTN_H`, square, with the 16×16 folder icon centered. It sits 8 px (`SRCH_PAD`) left of the right edge of the fields above and below. It opens the folder picker, seeded with Location when that path is a folder or a zip folder.
 - Locate, then Search, on the right. The gap from the bottom of the text field to the buttons is 10 px (`SRCH_ROW - SRCH_FIELD_H + SRCH_BTN_GAP`). Each button is `UI_BTN_W`. Locate is dithered until a row is selected.
-- The details list meets the left, right, and bottom of the content. It starts 16 px below the buttons, then a double rule (two 1 px lines, 1 px apart), the same rule as a file-window header. Columns are Name, Size, Kind, Date, and Location. Name takes the width left after the three fixed list columns and 168 px for Location.
+- The details list meets the left, right, and bottom of the content. It starts 16 px below the buttons, then a double rule (two 1 px lines, 1 px apart), the same rule as a file-window header. Columns are Name, Size, Kind, Date, and Location. At narrower sizes the columns shrink together so all five headers fit. Row text clips to its column.
 
 ## Keys
 
-One chain, and it wraps: Find filename, Location, the browse button, Search in text, Locate, Search, the list.
+One chain, and it wraps: Find filename, Location, the browse button, Search in text, Locate, Search, the list. It skips disabled Locate and an empty list.
 
 On a button, Right and Down move next and Left and Up move back. The fields keep Left, Right, Home, End, Backspace, and Delete. Return on Search runs the search. Return on Locate locates the selected row. Return on the list opens that row.
 

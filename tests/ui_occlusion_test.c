@@ -111,6 +111,35 @@ compare(int x, int y, int w, int h)
     }
 }
 
+static void
+check_popup_focus(void)
+{
+    const int x = 20, y = 24, width = 64;
+    GrColor ring;
+    int px;
+
+    GrSetContext(reference);
+    ui_clip_reset();
+    GrClearContext(background);
+    ui_draw_popup(x, y, width, UI_BTN_H, "", 0, 1);
+    for (px = x - 1; px <= x + width; px++) {
+        ring = (px + y - 2) & 1 ? GrWhite() : GrBlack();
+        assert(GrPixelC(reference, px, y - 2) == ring);
+        assert(GrPixelC(reference, px, y + UI_BTN_H + 1) != background);
+        assert(GrPixelC(reference, px, y - 1) == background);
+        assert(GrPixelC(reference, px, y + UI_BTN_H) == background);
+        assert(GrPixelC(reference, px, y - 3) == background);
+    }
+    assert(GrPixelC(reference, x, y) == GrBlack());
+    assert(GrPixelC(reference, x + 1, y + 1) == GrWhite());
+
+    GrClearContext(background);
+    ui_draw_popup_disabled(x, y, width, UI_BTN_H, "");
+    assert(GrPixelC(reference, x + 1, y - 2) == background);
+    ui_draw_button(x, y, width, UI_BTN_H, "", 0, 1);
+    assert(GrPixelC(reference, x + width / 2, y - UI_DEFAULT_RING) == GrBlack());
+}
+
 int
 main(void)
 {
@@ -123,6 +152,7 @@ main(void)
     assert(reference);
     reference->gc_driver = GrScreenContext()->gc_driver;
     background = GrAllocColor(30, 40, 50);
+    check_popup_focus();
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         colors[i] = GrAllocColor(40 + i * 12, 200 - i * 10, 80 + i * 8);
     }

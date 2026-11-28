@@ -1434,6 +1434,7 @@ ui_frame(void)
     }
     ui_clip_reset();
     GrSetContext(&saved);
+    ui_cursor_update(g_ui.mouse_x, g_ui.mouse_y);
     if (perf_on()) {
         perf_add(PERF_PAINT, paint_ms);
         perf_add(PERF_BLIT, blit_ms);

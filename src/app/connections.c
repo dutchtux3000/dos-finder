@@ -24,6 +24,8 @@
 #define CERT_FOCUS FIELD_N
 #define PEM_CHOOSE_FOCUS (CERT_FOCUS + 1)
 #define PEM_CLEAR_FOCUS (PEM_CHOOSE_FOCUS + 1)
+#define SAVE_FOCUS (PEM_CLEAR_FOCUS + 1)
+#define CANCEL_FOCUS (SAVE_FOCUS + 1)
 #define TYPE_X 105
 #define TYPE_Y 8
 #define TYPE_ROW_H 15
@@ -37,9 +39,9 @@
 #define PEM_CLEAR_W 64
 #define PEM_GAP 8
 #define BUTTON_W 94
-#define BUTTON_H 22
+#define BUTTON_H UI_BTN_H
 
-enum { EDIT_CANCEL, EDIT_SAVE, EDIT_PEM_CHOOSE, EDIT_PEM_CLEAR, EDIT_BUTTONS };
+enum { EDIT_SAVE, EDIT_CANCEL, EDIT_PEM_CHOOSE, EDIT_PEM_CLEAR, EDIT_BUTTONS };
 
 static const struct {
     const char *value, *label;
@@ -63,6 +65,7 @@ typedef struct {
 } ConnectionButtons;
 
 static int g_top, g_focus;
+static int g_manager_focus = -1;
 static ConnectionButtons g_manager_buttons, g_editor_buttons;
 static int g_type_hilite, g_type_armed, g_type_opening_click;
 static int g_load_error;
@@ -72,7 +75,7 @@ static UiTextField g_fields[FIELD_N];
 
 static const char *const labels[] = {"Name", "Host", "Port", "Folder", "Username"};
 static const char *const buttons[] = {"New", "Edit", "Delete", "Connect"};
-static const char *const edit_buttons[] = {"Cancel", "Save", "...", "Clear"};
+static const char *const edit_buttons[] = {"Save", "Cancel", "...", "Clear"};
 
 static void editor_show(UiWindow *manager, const ConnectionProfile *profile);
 
@@ -747,13 +750,7 @@ type_key(UiWindow *w, GrEvent *ev)
         type_dismiss(w);
     } else if (key == GrKey_Return || key == '\r' || key == '\n') {
         if (row >= 0) type_choose(w, row);
-    } else if (key == GrKey_Up || key == GrKey_Down
-               || key == GrKey_Home || key == GrKey_End) {
-        if (key == GrKey_Home || (key == GrKey_Down && row < 0)) row = 0;
-        else if (key == GrKey_End || row < 0) row = TYPE_COUNT - 1;
-        else if (key == GrKey_Up && row > 0) row--;
-        else if (key == GrKey_Down && row + 1 < TYPE_COUNT) row++;
-        g_type_hilite = row;
+    } else if (ui_choice_navigate(key, TYPE_COUNT, &g_type_hilite)) {
         ui_invalidate_window(w);
     }
     return 1;
@@ -784,13 +781,37 @@ type_mouse(UiWindow *w, GrEvent *ev, int x, int y, int width)
         }
     } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED && g_type_armed) {
         g_type_armed = 0;
-        if (g_type_opening_click && (row == 0 || on_button)) {
-            g_type_opening_click = 0;
-            return;
-        }
+        row = ui_choice_release(row, g_type_opening_click, on_button);
+        g_type_opening_click = 0;
         if (row >= 0) type_choose(w, row);
-        else type_dismiss(w);
+        else if (row != UI_CHOICE_KEEP) type_dismiss(w);
     }
+}
+
+static int
+editor_focus_button(void)
+{
+    if (g_focus == CANCEL_FOCUS) return EDIT_CANCEL;
+    if (g_focus == PEM_CHOOSE_FOCUS) return EDIT_PEM_CHOOSE;
+    if (g_focus == PEM_CLEAR_FOCUS) return EDIT_PEM_CLEAR;
+    return EDIT_SAVE;
+}
+
+static void
+editor_step_focus(int step)
+{
+    int order[CANCEL_FOCUS + 2], n, i;
+
+    n = 0;
+    for (i = TYPE_FOCUS; i < FIELD_N; i++) order[n++] = i;
+    if (draft_uses_tls()) {
+        order[n++] = CERT_FOCUS;
+        order[n++] = PEM_CHOOSE_FOCUS;
+        if (editor_button_on(EDIT_PEM_CLEAR)) order[n++] = PEM_CLEAR_FOCUS;
+    }
+    order[n++] = SAVE_FOCUS;
+    order[n++] = CANCEL_FOCUS;
+    g_focus = ui_focus_next(order, n, g_focus, step);
 }
 
 static void
@@ -817,25 +838,25 @@ editor_draw(UiWindow *w)
     if (draft_uses_tls()) {
         count = EDIT_BUTTONS;
         y = cy + CERT_Y;
-        ui_draw_checkbox(cx + TYPE_X, y, UI_CHECKBOX_SIZE, g_draft.skip_certificate, 0);
+        ui_draw_checkbox(cx + TYPE_X, y, UI_CHECKBOX_SIZE, g_draft.skip_certificate,
+                         g_editor_buttons.down == EDIT_BUTTONS && g_editor_buttons.over);
         ui_text(cx + TYPE_X + UI_CHECKBOX_SIZE + 8, y + 2, CERT_LABEL,
                 GrBlack(), GrWhite());
         if (front && g_focus == CERT_FOCUS) {
-            GrBox(cx + TYPE_X - 3, y - 3,
-                  cx + TYPE_X + UI_CHECKBOX_SIZE + 10 + ui_text_width(CERT_LABEL),
-                  y + UI_CHECKBOX_SIZE + 2, GrBlack());
+            ui_draw_focus_outline(cx + TYPE_X, y,
+                                  UI_CHECKBOX_SIZE + 8 + ui_text_width(CERT_LABEL),
+                                  UI_CHECKBOX_SIZE, 3);
         }
         editor_button_rect(EDIT_PEM_CHOOSE, cx, cy, cw, ch, &x, &y, &width);
         width = x - PEM_GAP - (cx + TYPE_X);
-        ui_text(cx + 12, y + 4, "PEM file", GrBlack(), GrWhite());
+        ui_text(cx + 12, y + (BUTTON_H - 14) / 2, "PEM file", GrBlack(), GrWhite());
         value = g_draft.certificate[0] ? g_draft.certificate : "Default trust store";
         fs_fit_path(shown, sizeof(shown), value, (width - 10) / 8);
         ui_field_draw(cx + TYPE_X, y, width, BUTTON_H, shown, NULL);
     }
     for (i = 0; i < count; i++) {
         editor_button_rect(i, cx, cy, cw, ch, &x, &y, &width);
-        is_default = front && g_focus >= PEM_CHOOSE_FOCUS
-            ? i == EDIT_PEM_CHOOSE + g_focus - PEM_CHOOSE_FOCUS : i == EDIT_SAVE;
+        is_default = front && i == editor_focus_button();
         if (editor_button_on(i))
             ui_draw_button(x, y, width, BUTTON_H, edit_buttons[i],
                            g_editor_buttons.down == i && g_editor_buttons.over, is_default);
@@ -851,7 +872,6 @@ editor_draw(UiWindow *w)
 static void
 manager_draw(UiWindow *w)
 {
-    char text[41];
     const ConnectionProfile *profile;
     int cx, cy, cw, ch, i, x, y, selected;
     GrColor fg, bg;
@@ -866,10 +886,14 @@ manager_draw(UiWindow *w)
         fg = selected ? GrWhite() : GrBlack();
         bg = selected ? GrBlack() : GrWhite();
         if (selected) ui_fill_black(cx + 9, y, cx + cw - 10, y + ROW_H - 1);
-        snprintf(text, sizeof(text), "%.39s", profile->name);
-        ui_text(cx + 13, y + 1, text, fg, bg);
-        if (app_connection_session(profile->id))
-            ui_text(cx + cw - 93, y + 1, "Connected", fg, bg);
+        ui_clip_push(cx + 13, y, cx + cw - 101, y + ROW_H - 1);
+        ui_text_font(&GrFont_PC6x8, cx + 13, y + 4, profile->name, fg, bg);
+        ui_clip_pop();
+        if (app_connection_session(profile->id)) {
+            ui_clip_push(cx + cw - 93, y, cx + cw - 10, y + ROW_H - 1);
+            ui_text_font(&GrFont_PC6x8, cx + cw - 93, y + 4, "Connected", fg, bg);
+            ui_clip_pop();
+        }
     }
     if (connection_profile_count() == 0)
         ui_text(cx + 13, cy + 10, "No saved connections", GrBlack(), GrWhite());
@@ -878,32 +902,31 @@ manager_draw(UiWindow *w)
         y = cy + ch - 32;
         if (manager_button_on(i))
             ui_draw_button(x, y, BUTTON_W, BUTTON_H, buttons[i],
-                           g_manager_buttons.down == i && g_manager_buttons.over, i == 3);
+                           g_manager_buttons.down == i && g_manager_buttons.over,
+                           i == (g_manager_focus >= 0 ? g_manager_focus : 3)
+                           && ui_window_front() == (int)(w - ui_get()->windows));
         else
             ui_draw_button_disabled(x, y, BUTTON_W, BUTTON_H, buttons[i]);
     }
 }
 
+static const UiTextField *
+editor_edit_field(const UiWindow *w)
+{
+    return !w->pop_open && g_focus >= 0 && g_focus < FIELD_N
+        ? &g_fields[g_focus] : NULL;
+}
+
 static int
 editor_capture(UiWindow *w, GrEvent *ev)
 {
-    int capacity, extend;
-    long key;
+    int capacity;
     char *text;
 
     if (g_focus == TYPE_FOCUS) return type_key(w, ev);
-    if (g_focus >= CERT_FOCUS) return 0;
-    if (ev->kbstat & GRKBS_ALT)
-        return 0;
-    if ((ev->kbstat & GRKBS_CTRL) && ev->p1 != GrKey_Control_A
-        && ev->p1 != GrKey_Control_C && ev->p1 != GrKey_Control_X
-        && ev->p1 != GrKey_Control_V && ev->p1 != GrKey_Control_Backspace)
-        return 0;
-    extend = 0;
-    key = ui_field_map_nav(ev->p1, &extend);
+    if (g_focus < 0 || g_focus >= FIELD_N) return 0;
     text = field_text(g_focus, &capacity);
-    if (!ui_field_key(text, &g_fields[g_focus], key, extend))
-        return 0;
+    if (!ui_field_event(text, &g_fields[g_focus], ev)) return 0;
     ui_invalidate_window(w);
     return 1;
 }
@@ -946,24 +969,19 @@ editor_ibeam(UiWindow *w, int mx, int my)
 static int
 editor_event(UiWindow *w, GrEvent *ev)
 {
-    int cx, cy, cw, ch, mx, my, x, y, width, i, hit, cap, focus_count, tls;
+    int cx, cy, cw, ch, mx, my, x, y, width, i, hit, cap, step, tls;
     int enter, button;
     char *text;
 
     tls = draft_uses_tls();
     if (ev->type == GREV_KEY) {
         enter = ev->p1 == GrKey_Return || ev->p1 == '\r';
-        if (tls && g_focus >= PEM_CHOOSE_FOCUS && (enter || ev->p1 == ' '))
-            editor_action(w, EDIT_PEM_CHOOSE + g_focus - PEM_CHOOSE_FOCUS);
-        else if (enter)
-            editor_action(w, EDIT_SAVE);
-        else if (ev->p1 == GrKey_Tab || ev->p1 == GrKey_BackTab) {
-            focus_count = FIELD_N + 1;
-            if (tls)
-                focus_count = 2 + (g_draft.certificate[0] ? PEM_CLEAR_FOCUS : PEM_CHOOSE_FOCUS);
-            i = (ev->kbstat & GRKBS_SHIFT) || ev->p1 == GrKey_BackTab ? -1 : 1;
-            g_focus = (g_focus + 1 + i + focus_count) % focus_count - 1;
-        } else if (tls && g_focus == CERT_FOCUS && ev->p1 == ' ')
+        step = ui_tab_direction(ev);
+        if (step != 0)
+            editor_step_focus(step);
+        else if (enter || (ev->p1 == ' ' && g_focus >= PEM_CHOOSE_FOCUS))
+            editor_action(w, editor_focus_button());
+        else if (tls && g_focus == CERT_FOCUS && ev->p1 == ' ')
             g_draft.skip_certificate = !g_draft.skip_certificate;
         else if (ev->p1 == GrKey_Escape)
             editor_action(w, EDIT_CANCEL);
@@ -978,25 +996,33 @@ editor_event(UiWindow *w, GrEvent *ev)
         type_mouse(w, ev, cx + TYPE_X, cy + TYPE_Y, cw - 118);
         return 1;
     }
+    if (ev->type == GREV_MMOVE && ui_get()->tracking == UI_TRACK_CARET
+        && ui_get()->track_win == (int)(w - ui_get()->windows)
+        && g_focus >= 0 && g_focus < FIELD_N) {
+        text = field_text(g_focus, &cap);
+        ui_field_drag(text, &g_fields[g_focus], mx, ui_field_text_x(cx + TYPE_X));
+        return 1;
+    }
     hit = -1;
     for (i = 0; i < EDIT_BUTTONS; i++) {
         editor_button_rect(i, cx, cy, cw, ch, &x, &y, &width);
         if (editor_button_on(i) && ui_in_rect(mx, my, x, y, width, BUTTON_H))
             hit = i;
     }
+    if (tls && ui_in_rect(mx, my, cx + TYPE_X, cy + CERT_Y,
+                          UI_CHECKBOX_SIZE + 8 + ui_text_width(CERT_LABEL), 16))
+        hit = EDIT_BUTTONS;
     button = track_button(w, ev, hit, &g_editor_buttons);
-    if (button >= 0) editor_action(w, button);
+    if (button == EDIT_BUTTONS) g_draft.skip_certificate = !g_draft.skip_certificate;
+    else if (button >= 0) editor_action(w, button);
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
-        if (hit >= EDIT_PEM_CHOOSE)
-            g_focus = PEM_CHOOSE_FOCUS + hit - EDIT_PEM_CHOOSE;
+        if (hit == EDIT_BUTTONS) g_focus = CERT_FOCUS;
+        else if (hit >= EDIT_PEM_CHOOSE) g_focus = PEM_CHOOSE_FOCUS + hit - EDIT_PEM_CHOOSE;
+        else if (hit == EDIT_SAVE) g_focus = SAVE_FOCUS;
+        else if (hit == EDIT_CANCEL) g_focus = CANCEL_FOCUS;
         if (hit < 0 && ui_in_rect(mx, my, cx + TYPE_X, cy + TYPE_Y, cw - 118, UI_BTN_H)) {
             type_open(w, 1);
             return 1;
-        }
-        if (tls && ui_in_rect(mx, my, cx + TYPE_X, cy + CERT_Y,
-                              UI_CHECKBOX_SIZE + 8 + ui_text_width(CERT_LABEL), 16)) {
-            g_focus = CERT_FOCUS;
-            g_draft.skip_certificate = !g_draft.skip_certificate;
         }
         i = editor_field_at(cx, cy, cw, mx, my);
         if (i >= 0) {
@@ -1004,6 +1030,8 @@ editor_event(UiWindow *w, GrEvent *ev)
             text = field_text(i, &cap);
             ui_field_press(text, &g_fields[i], mx, my, ui_field_text_x(cx + TYPE_X),
                            (long)ev->time, (ev->kbstat & GRKBS_SHIFT) != 0);
+            ui_get()->tracking = UI_TRACK_CARET;
+            ui_get()->track_win = (int)(w - ui_get()->windows);
         }
     }
     if (w->in_use) ui_invalidate_window(w);
@@ -1032,6 +1060,7 @@ editor_show(UiWindow *manager, const ConnectionProfile *profile)
     w->context_tag = HELP_CONNECTIONS;
     w->draw_content = editor_draw;
     w->capture_key = editor_capture;
+    w->edit_field = editor_edit_field;
     w->event_content = editor_event;
     w->ibeam_at = editor_ibeam;
     w->pop_dismiss = type_dismiss;
@@ -1041,11 +1070,23 @@ editor_show(UiWindow *manager, const ConnectionProfile *profile)
 static int
 manager_event(UiWindow *w, GrEvent *ev)
 {
-    int cx, cy, cw, ch, mx, my, i, hit, row, button;
+    int cx, cy, cw, ch, mx, my, i, hit, row, button, step;
+    int order[5], count;
 
     if (ev->type == GREV_KEY) {
-        if (ev->p1 == GrKey_Return || ev->p1 == '\r')
-            manager_action(w, 3);
+        step = ui_tab_direction(ev);
+        if (step != 0) {
+            count = 0;
+            if (connection_profile_count() > 0) order[count++] = -1;
+            for (i = 0; i < 4; i++) {
+                if (manager_button_on(i)) order[count++] = i;
+            }
+            g_manager_focus = ui_focus_next(order, count, g_manager_focus, step);
+        } else if (ev->p1 == GrKey_Return || ev->p1 == '\r'
+                   || (ev->p1 == ' ' && g_manager_focus >= 0))
+            manager_action(w, g_manager_focus >= 0 ? g_manager_focus : 3);
+        else if (g_manager_focus >= 0)
+            return 0;
         else if (ev->p1 == GrKey_Up)
             select_row(selected_row() > 0 ? selected_row() - 1 : 0);
         else if (ev->p1 == GrKey_Down) {
@@ -1066,9 +1107,13 @@ manager_event(UiWindow *w, GrEvent *ev)
         }
         button = track_button(w, ev, hit, &g_manager_buttons);
         if (button >= 0) manager_action(w, button);
-        if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED && hit < 0
-            && ui_in_rect(mx, my, cx + 9, cy + 9, cw - 18, ROWS * ROW_H))
-            select_row(g_top + (my - cy - 9) / ROW_H);
+        if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
+            if (hit >= 0) g_manager_focus = hit;
+            else if (ui_in_rect(mx, my, cx + 9, cy + 9, cw - 18, ROWS * ROW_H)) {
+                g_manager_focus = -1;
+                select_row(g_top + (my - cy - 9) / ROW_H);
+            }
+        }
     }
     ui_invalidate_window(w);
     return 1;
@@ -1111,6 +1156,7 @@ app_connections_show(void)
     g_manager_buttons.over = 0;
     g_top = 0;
     select_row(0);
+    g_manager_focus = connection_profile_count() > 0 ? -1 : 0;
     w = &ui->windows[i];
     w->has_grow = w->has_zoom = 0;
     w->context_tag = HELP_CONNECTIONS;

@@ -9,7 +9,8 @@ above the double-line separator; the scrollbar beside the text starts
 at that line.
 
 The installation buttons are centered vertically in the footer below
-each wizard page's separator.
+each wizard page's separator. Tab and Shift+Tab move between the page
+controls and footer buttons. Enter or Space activates a focused button.
 
 ## License
 Read the license before continuing. The license viewport has its own
@@ -29,6 +30,8 @@ together when preparing installation media.
 Choose a hard disk from the list and enter the installation folder name.
 Floppy and CD-ROM drives are not offered as installation targets. The
 folder field uses DOS 8.3 naming limits; FINDER is the normal folder name.
+Ctrl+Left and Ctrl+Right move by word in the folder field. Add Shift to
+select by word. Ctrl+Z undoes a text edit, and Ctrl+Y or Ctrl+Shift+Z redoes it.
 Choose **Back** to reread the license without losing the destination choice.
 
 Choose **Install** to start copying. Review the Replace confirmation when
@@ -58,6 +61,26 @@ installer does not need to remain open.
 
 To stop before a successful installation, use Cancel where available or
 File > Exit. Closing Help only closes this documentation window.
+
+## Command line
+Run INSTALL /? or INSTALL /HELP for a list of switches. Switches
+ignore case. Run INSTALL by itself to open the License page.
+
+INSTALL /D C:\FINDER starts the copy directly and shows the graphical
+progress and Finished pages. The folder must be on a hard disk, and its
+parent must already exist. If the folder exists, the installer asks
+before replacing installation files. Add /Y to skip that question.
+
+INSTALL /D C:\FINDER /Y /NOUI runs in the console. /NOUI requires both
+/D and /Y. It prints each file as it is copied and returns DOS
+ERRORLEVEL 0 on success or 1 on error. The copy can replace the program
+files and WELCOME.TXT. Existing settings and desktop files stay in place.
+
+Use /DEBUG-REDRAW to show repaint regions and timings. F12 forces a
+full redraw. /PERF shows task timings, and F11 toggles that meter.
+/MEM shows memory use, and F10 toggles that meter. These displays
+are available in graphical mode. /LOG writes INSTALL.LOG beside
+the installer, including in console mode.
 
 ## FreeDOS package
 If you downloaded FINDER.ZIP for the FreeDOS package manager, run

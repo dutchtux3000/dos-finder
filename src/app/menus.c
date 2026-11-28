@@ -305,6 +305,7 @@ menus_build_finder(void)
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "Edit");
     add_item(m, "Undo", GrKey_Control_Z, 'Z', 1, CMD_UNDO);
+    add_item(m, "Redo", GrKey_Control_Y, 'Y', 1, CMD_REDO);
     add_sep(m);
     add_item(m, "Cut", GrKey_Control_X, 'X', 0, CMD_CUT);
     add_item(m, "Copy", GrKey_Control_C, 'C', 0, CMD_COPY);
@@ -1083,6 +1084,10 @@ menus_shortcut_command(int key)
     if (key == GrKey_Alt_F7) {
         return CMD_SEARCH;
     }
+    if ((key == GrKey_Control_Z || key == GrKey_Control_Y)
+        && ui_active_edit_field(ui_get()) != NULL) {
+        return (key == GrKey_Control_Y || ui_get()->kb_shift) ? CMD_REDO : CMD_UNDO;
+    }
     if (app_calc_front_is()) {
         switch (key) {
         case GrKey_Control_W: return CMD_CLOSE;
@@ -1242,6 +1247,37 @@ menus_shortcut_command(int key)
     }
 }
 
+static int
+focused_field_command(UiState *ui, int cmd)
+{
+    const UiTextField *field;
+    UiWindow *w;
+    GrEvent ev;
+
+    field = ui_active_edit_field(ui);
+    if (field == NULL) return 0;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p2 = GRKEY_KEYCODE;
+    ev.kbstat = GRKBS_CTRL;
+    switch (cmd) {
+    case CMD_UNDO: ev.p1 = GrKey_Control_Z; break;
+    case CMD_REDO: ev.p1 = GrKey_Control_Y; break;
+    case CMD_SELECT_ALL: ev.p1 = GrKey_Control_A; break;
+    case CMD_CUT: ev.p1 = GrKey_Control_X; break;
+    case CMD_COPY: ev.p1 = GrKey_Control_C; break;
+    case CMD_PASTE: ev.p1 = GrKey_Control_V; break;
+    case CMD_CLEAR:
+        if (field->sel_a == field->sel_b) return 1;
+        ev.p1 = GrKey_Delete;
+        break;
+    default: return 0;
+    }
+    w = &ui->windows[ui->active_win];
+    if (w->capture_key != NULL) w->capture_key(w, &ev);
+    return 1;
+}
+
 void
 menus_handle_command(int cmd)
 {
@@ -1262,6 +1298,7 @@ menus_handle_command(int cmd)
     }
     ui = ui_get();
     front = ui->active_win;
+    if (focused_field_command(ui, cmd)) return;
     if (app_calc_front_is() && app_calc_command(cmd)) {
         return;
     }

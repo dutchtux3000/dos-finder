@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "editor/buffer.h"
+#include "text/word.h"
 
 void *
 editor_buffer_resize(EditorBuffer *b, void *p, unsigned long bytes)
@@ -27,50 +28,18 @@ editor_buffer_sel_hi(const EditorBuffer *d)
     return d->sel_a < d->sel_b ? d->sel_b : d->sel_a;
 }
 
-static int
-is_word_byte(unsigned char c)
-{
-    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')
-        || (c >= 'a' && c <= 'z') || c == '_';
-}
-
 unsigned
 editor_buffer_word_next(const EditorBuffer *d, unsigned at)
 {
-    if (d == NULL || d->buf == NULL) {
-        return 0;
-    }
-    if (at > d->len) {
-        at = d->len;
-    }
-    if (at < d->len && is_word_byte((unsigned char)d->buf[at])) {
-        while (at < d->len && is_word_byte((unsigned char)d->buf[at])) {
-            at++;
-        }
-    }
-    while (at < d->len && !is_word_byte((unsigned char)d->buf[at])) {
-        at++;
-    }
-    return at;
+    if (d == NULL || d->buf == NULL) return 0;
+    return text_word_next(d->buf, d->len, at > d->len ? d->len : at);
 }
 
 unsigned
 editor_buffer_word_prev(const EditorBuffer *d, unsigned at)
 {
-    if (d == NULL || d->buf == NULL || at == 0) {
-        return 0;
-    }
-    if (at > d->len) {
-        at = d->len;
-    }
-    at--;
-    while (at > 0 && !is_word_byte((unsigned char)d->buf[at])) {
-        at--;
-    }
-    while (at > 0 && is_word_byte((unsigned char)d->buf[at - 1])) {
-        at--;
-    }
-    return at;
+    if (d == NULL || d->buf == NULL) return 0;
+    return text_word_prev(d->buf, at > d->len ? d->len : at);
 }
 
 static int

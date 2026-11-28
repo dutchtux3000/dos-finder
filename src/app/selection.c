@@ -475,6 +475,7 @@ app_clear_sel(void)
         return;
     }
     ui = ui_get();
+    if (ui->active_win != -1) return;
     for (i = 0; i < ui->ndesk; i++) {
         ui->desk[i].selected = 0;
     }
@@ -630,6 +631,11 @@ app_handle_key(GrEvent *ev)
     int k, shift, idx, i, page, prev;
     k = (int)ev->p1;
     shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
+    m = app_selection_front_folder();
+    ui = ui_get();
+    if (m == NULL && ui->active_win != -1) {
+        return;
+    }
     if (k == GrKey_Escape || k == 27) {
         app_clear_sel();
         return;
@@ -638,8 +644,6 @@ app_handle_key(GrEvent *ev)
         app_open_selection();
         return;
     }
-    m = app_selection_front_folder();
-    ui = ui_get();
     if (m) {
         unsigned char was[FS_MAX_ENTRIES];
         int sx, sy, fi;

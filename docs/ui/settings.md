@@ -31,14 +31,14 @@ Group titles and the checkbox, popup, and slider recipes are the shared ones. Pa
 | Menu blinking | 208 | 48 | Off … 3, default 3 |
 | Performance | 272 | 96 | Show window while dragging, Show contents while scrolling, Continue playing out of focus. Rows are 24 px apart |
 
-Color swatches are 16×16 (`SET_SW`) in two rows of eight, gap 3. Pattern swatches are 28×16 (`SET_PW` × `SET_PH`) in two rows of five, gap 4. The preview is a 64×64 square of the draft color and pattern with a 7 px white menu-bar strip and a black line under it. Swatch focus is one black box, 3 px outside the swatch.
+Color swatches are 16×16 (`SET_SW`) in two rows of eight, gap 3. Pattern swatches are 28×16 (`SET_PW` × `SET_PH`) in two rows of five, gap 4. The preview is a 64×64 square of the draft color and pattern with a 7 px white menu-bar strip and a black line under it. The shared dotted focus outline sits 3 px outside the focused swatch.
 
 Time format, Date format, Show seconds, and the window drag/scroll boxes take effect while the draft is open, so the clock and this window can be tried immediately. **Continue playing out of focus** stays in the draft until OK or Apply. Cancel, Esc, and the close box put the saved clock, drag, and scroll values back.
 
 
 ### Screen
 
-Screen group at 16, height 96. Resolution and Colors are stacked popups (`SET_POP_W` 144), labels in `PC8x8`. The lists come from `finder_modes_scan`: modes at least 640×480, smallest first, labeled `640 x 480`. Colors lists only the depths that size has: 16 colors, 256 colors, 16-bit, or 32-bit. Linux keeps 640×480, 800×600, and 1024×768. A size on screen that is missing reads Custom and is not a row. An empty list beeps and does not open. A failed mode restores the previous mode and leaves the window open.
+Screen group at 16, height 96. Resolution and Colors are stacked popups (`SET_POP_W` 144), with field labels in `PC8x14`. The lists come from `finder_modes_scan`: modes at least 640×480, smallest first, labeled `640 x 480`. Colors lists only the depths that size has: 16 colors, 256 colors, 16-bit, or 32-bit. Linux keeps 640×480, 800×600, and 1024×768. A size on screen that is missing reads Custom and is not a row. An empty list beeps and does not open. A failed mode restores the previous mode and leaves the window open.
 
 Screensaver group at 128, height 64. An unchecked **Screensaver** checkbox and a minutes field with minus and plus buttons. The field starts at 15, accepts digits, a caret, and Backspace and Delete, and clamps to 1–60. Up and Down change the value without leaving the field. Empty or out-of-range text is normalized on leaving the field or on commit. Both controls are in the Tab chain, after Colors.
 
@@ -72,7 +72,9 @@ Time format offers **24-hour** (default) and **12-hour (AM/PM)**. Date format of
 The Network section follows Date and Time. The Network group starts at
 16 px and shows `gfx/icons/settings_network.png` beside the MAC address,
 IPv4 address, subnet mask, default gateway, and configured DNS servers
-from Watt-32. Rows are 14 px high and each DNS server gets its own row.
+from Watt-32. Match File/Folder Info typography with `PC8x8` labels and
+`PC6x8` values. Rows are 14 px high and each DNS server gets its own row
+in the same value font.
 **Refresh** sits 12 px below the group.
 
 Selecting the section first reads the values. The page keeps that snapshot

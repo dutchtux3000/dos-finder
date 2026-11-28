@@ -1,10 +1,8 @@
 # Memory
 
 Start Finder with **--mem** to show how much memory the program is
-using. For example, run **FINDER.EXE --mem**. On Linux, use
-**make run-linux ARGS='--mem'** from the source directory. The choice
-is for this run only. Finder
-keeps this reading on the screen and out of FINDER.LOG.
+using. For example, run **FINDER.EXE --mem**. The choice is for this run
+only. Finder keeps this reading on the screen and out of FINDER.LOG.
 
 ## Turning the meter on
 

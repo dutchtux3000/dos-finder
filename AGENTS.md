@@ -4,6 +4,11 @@
 
 `README.md` and `docs/README.md` still call the editor unfinished. `src/editor/` is in the build, and `TODO.md` is the post-v1 backlog. When docs and code disagree, follow the code. Among the docs, `docs/DESIGN.md` is the contract. Shared pixels and widgets are `docs/UI-SPEC.md` and `docs/references/ui/`. Application windows are `docs/ui/`.
 
+Follow [the UI agent contract](docs/UI-AGENT-CONTRACT.md) for Finder,
+installer, and UI gallery changes. Review all callers of a changed shared
+control and use the contract's verification checklist. Showcase new icons,
+glyphs, and controls in the UI gallery in the same change.
+
 ## Commands
 
 Host packages are listed in `README.md`. The pinned DJGPP `ar` and `ranlib` need `libfl.so.2` (`libfl2`; Fedora package `libfl2`). Icon and cursor scripts need `python3` and the stdlib `zlib` module.
