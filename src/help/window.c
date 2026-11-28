@@ -227,8 +227,10 @@ history_restore(UiWindow *w, const HelpHistory *h)
     w->scroll_y = h->y;
     g_focus_link = g_pressed_link = -1;
     g_nav_press = g_nav_over = 0;
-    popup_close(w);
+    if (w->pop_open) popup_close(w);
     measure(w);
+    /* The choice blink can paint before the new topic is loaded. */
+    ui_invalidate_window(w);
     ui_cursor_update(ui_get()->mouse_x, ui_get()->mouse_y);
 }
 

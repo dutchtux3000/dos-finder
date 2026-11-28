@@ -12,7 +12,8 @@ and reference topics. Click the selector, then click a
 row to load that topic. The border does not choose a row. The check marks
 the current topic. The list stays
 open after its first click; click outside it or press Esc to dismiss it.
-Choosing a new topic starts at its beginning.
+Choosing a topic replaces the page in the same window and starts at the
+beginning of that topic.
 
 - **Up** and **Down** scroll one line.
 - **Page Up** and **Page Down** scroll a page.

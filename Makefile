@@ -1190,7 +1190,7 @@ test-help: bin $(HELP_HEADERS)
 
 .PHONY: test-help-ui
 test-help-ui: $(ROOT)/build/linux/app/window.o bin $(HELP_HEADERS) $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS)
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/help_window_test \
+	$(CC) $(CFLAGS) -D__XWIN__ -Wl,--wrap=GrSleep -o $(ROOT)/bin/help_window_test \
 		tests/help_window_test.c src/help/markdown.c src/help/topics.c $(ROOT)/build/linux/app/window.o \
 		$(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm

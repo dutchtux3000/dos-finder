@@ -837,6 +837,10 @@ Open items are listed first. Done items are under the Done heading, in the same 
       `make test-ui-handlers`, `make test-menu`, `make test-calc`,
       `make test-settings`, `make test-app`, `make test-install`,
       `make test-session`, `make linux`, `make dos`, and `make uitest`.
+      Follow-up: repaint the full Help window after the topic-selection
+      blink and clear the hanging popup's shadow. The headless Help UI
+      check runs the blink against a memory framebuffer. Help, UI handler,
+      and damage checks passed, along with the Linux and DOS builds.
 
 - [x] **Sound volume mixer.** One window sets the
       loudness of the master output, PCM, MIDI, and

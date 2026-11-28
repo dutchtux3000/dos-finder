@@ -6,8 +6,8 @@
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
 
-/* No graphics mode: use the real toolkit and help routing, with a fixed
- * screen size for help placement and no frame presentation. */
+/* Use the real toolkit and Help routing with a fixed screen size.
+ * Only the redraw regression needs a memory framebuffer. */
 #undef GrScreenX
 #undef GrScreenY
 #define GrScreenX() 640
@@ -16,6 +16,15 @@
 #include "../src/help/window.c"
 
 static long event_time = 1000;
+
+void __wrap_GrSleep(int milliseconds);
+
+void
+__wrap_GrSleep(int milliseconds)
+{
+    /* The X11 sleep calls XFlush even with the memory driver. */
+    (void)milliseconds;
+}
 
 static int
 key_event(int key)
@@ -42,9 +51,22 @@ click_at(int x, int y, int pressed)
 }
 
 static void
+assert_damaged(int x, int y)
+{
+    int i;
+
+    if (g_dmg.all) return;
+    for (i = 0; i < g_dmg.n; i++) {
+        if (ui_in_rect(x, y, g_dmg.r[i].x, g_dmg.r[i].y,
+                       g_dmg.r[i].w, g_dmg.r[i].h)) return;
+    }
+    assert(0 && "expected repaint at this point");
+}
+
+static void
 select_topic(UiWindow *w, int row)
 {
-    int cx, cy, cw, ch, x, y, sx, sy, sw;
+    int cx, cy, cw, ch, x, y, sx, sy, sw, shadow_y;
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     selector_rect(w, &sx, &sy, &sw);
     click_at(sx + 10, sy + 5, 1);
@@ -61,10 +83,43 @@ select_topic(UiWindow *w, int row)
     assert(ui_cursor_at(x, y) == UI_CUR_NORMAL);
     click_at(x, y, 1);
     assert(ui_get()->tracking == UI_TRACK_BTN);
+    /* Paint the open popup before the release starts the selection blink. */
+    shadow_y = w->pop_y + w->pop_h + UI_SHADOW - 1;
+    ui_frame();
     click_at(x, y, 0);
     assert(g_topic == row && !w->pop_open);
     assert(w->scroll_x == 0 && w->scroll_y == 0);
     assert(ui_get()->tracking == UI_TRACK_NONE);
+    assert(cx + PAD < sx);
+    assert_damaged(cx + PAD, cy + HEADER + PAD);
+    assert_damaged(cx + cw + UI_SCROLL_W / 2, cy + ch - 1);
+    assert_damaged(x, shadow_y);
+}
+
+static void
+test_selection_redraw(UiWindow *w)
+{
+    UiState *ui;
+
+    ui = ui_get();
+    GrSetDriver("memory gw 640 gh 480 nc 64K");
+    assert(GrSetMode(GR_width_height_bpp_graphics, 640, 480, 16));
+    ui->back = GrCreateFrameContext(GrScreenFrameMode(), 640, 480, NULL, NULL);
+    assert(ui->back != NULL);
+    ui->back->gc_driver = GrScreenContext()->gc_driver;
+    patterns_init();
+    icons_init();
+    ui_menu_set_screen(640, 480);
+    ui_mark_dirty();
+    ui_frame();
+    ui_menu_set_blink(1);
+    select_topic(w, HELP_FOLDER);
+    ui_menu_set_blink(0);
+    ui_frame();
+    GrSetContext(GrScreenContext());
+    GrDestroyContext(ui->back);
+    ui->back = NULL;
+    GrSetMode(GR_default_text);
 }
 
 static void
@@ -542,6 +597,7 @@ main(void)
     test_navigation(w);
     test_popup_position_and_cursor(w);
     test_popup_damage(w);
+    test_selection_redraw(w);
     select_topic(w, HELP_EDITOR);
     select_topic(w, HELP_MIXER);
     select_topic(w, HELP_DESKTOP);
