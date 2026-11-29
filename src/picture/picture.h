@@ -53,6 +53,11 @@ void picture_open_another(void);
  * The neighbor opens upright. A turn on the picture that was showing
  * does not carry over. */
 void picture_step(int dir);
+/* A positive interval starts fullscreen playback. Zero stops playback. */
+void picture_slideshow_set(int seconds);
+int picture_slideshow_running(void);
+long picture_slideshow_wake(long until);
+void picture_slideshow_tick(void);
 /* Quarter turn of the picture in front. Clockwise is 1. The file is
  * not written. Previous and Next do not keep the turn. */
 void picture_rotate(int clockwise);

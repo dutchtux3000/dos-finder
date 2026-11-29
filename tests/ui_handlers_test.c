@@ -474,6 +474,70 @@ test_modal_window(void)
 }
 
 static void
+draw_fullscreen_test(UiWindow *w)
+{
+    assert(w == g_ui.fullscreen);
+    GrFilledBox(0, 0, UI_SCREEN_W - 1, UI_SCREEN_H - 1, GrBlack());
+}
+
+static void
+test_fullscreen(GrContext *back)
+{
+    UiWindow *w;
+    GrEvent ev;
+
+    memset(&g_ui, 0, sizeof(g_ui));
+    g_ui.back = back;
+    g_ui.active_win = g_ui.menu_open = g_ui.track_win = -1;
+    g_ui.mouse_y = 100;
+    g_ui.nmenus = 1;
+    strcpy(g_ui.menus[0].title, "Image");
+    assert(ui_window_create(12345, "Behind", 20, 50, 300, 200) == 0);
+    assert(ui_window_create(12345, "Picture", 40, 70, 320, 240) == 1);
+    w = &g_ui.windows[1];
+    w->draw_fullscreen = draw_fullscreen_test;
+    ui_window_toggle_fullscreen(w);
+    ui_frame();
+    assert(g_ui.fullscreen == w && !ui_menubar_visible(&g_ui));
+    assert(GrPixelC(back, 400, 1) == GrBlack());
+    assert(GrPixelC(back, 60, 100) == GrBlack());
+    ui_clock_refresh();
+    assert(GrPixelC(back, 400, 1) == GrBlack());
+
+    handle_mouse_down(21, 52, 0, 0);
+    assert(g_ui.active_win == 1 && g_ui.tracking == UI_TRACK_NONE);
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_MMOVE;
+    ev.p2 = 400;
+    ev.p3 = UI_MENUBAR_H - 1;
+    ui_dispatch(&ev);
+    assert(!g_dmg.all && g_dmg.n == 1 && g_dmg.r[0].h == UI_MENUBAR_H);
+    ui_frame();
+    assert(GrPixelC(back, 400, 1) == GrWhite());
+    ui_menu_open(0);
+    ui_pointer_position(400, UI_MENUBAR_H);
+    ui_frame();
+    assert(ui_menubar_visible(&g_ui) && GrPixelC(back, 400, 1) == GrWhite());
+    ui_menu_close();
+    ui_frame();
+    assert(!ui_menubar_visible(&g_ui) && GrPixelC(back, 400, 1) == GrBlack());
+
+    ui_menu_open(0);
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_Escape;
+    ui_dispatch(&ev);
+    assert(g_ui.fullscreen == NULL && g_ui.menu_open == -1);
+    assert(w->x == 40 && w->y == 70 && w->w == 320 && w->h == 240);
+    ui_window_toggle_fullscreen(w);
+    ui_window_raise(0);
+    assert(g_ui.fullscreen == NULL && g_ui.active_win == 0);
+    ui_window_raise(1);
+    ui_window_toggle_fullscreen(w);
+    ui_window_destroy(1);
+    assert(g_ui.fullscreen == NULL && g_ui.active_win == 0);
+}
+
+static void
 test_redraw_debug(void)
 {
     GrContext *back;
@@ -709,6 +773,7 @@ test_redraw_debug(void)
         assert(!g_dmg.all && g_dmg.n == 1);
         assert(g_dmg.r[0].x == 180 && g_dmg.r[0].w == 200);
     }
+    test_fullscreen(back);
     GrSetContext(GrScreenContext());
     GrDestroyContext(back);
     g_ui.back = NULL;

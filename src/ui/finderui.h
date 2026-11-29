@@ -95,6 +95,8 @@ struct UiWindow {
     const char *(*location)(UiWindow *w);
     /* Drawing may run in several disjoint visible clips per frame. */
     void (*draw_content)(UiWindow *w);
+    /* Optional screen-sized presentation with the frame kept in place. */
+    void (*draw_fullscreen)(UiWindow *w);
     int  (*event_content)(UiWindow *w, GrEvent *ev);
     /* Focused text controls may consume keys before global shortcuts. */
     int  (*capture_key)(UiWindow *w, GrEvent *ev);
@@ -282,6 +284,7 @@ typedef struct {
     GrContext *back;
     int dirty;
     int active_win;
+    UiWindow *fullscreen;
     /* Startup restoration builds windows behind the boot screen. */
     int hold_frames;
     int zseq;
@@ -311,6 +314,13 @@ typedef struct {
     int desk_anchor;
 } UiState;
 
+static inline int
+ui_menubar_visible(const UiState *ui)
+{
+    return ui->fullscreen == NULL || ui->mouse_y < UI_MENUBAR_H
+        || ui->menu_open >= 0;
+}
+
 static inline const UiTextField *
 ui_active_edit_field(const UiState *ui)
 {
@@ -322,6 +332,7 @@ ui_active_edit_field(const UiState *ui)
 }
 
 UiState *ui_get(void);
+void ui_pointer_position(int mx, int my);
 int  ui_init(void);
 void ui_set_handlers(const UiHandlers *handlers);
 void ui_shutdown(void);
@@ -423,6 +434,8 @@ int  ui_window_create(UiWindowKind kind, const char *title,
                       int x, int y, int w, int h);
 void ui_window_destroy(int idx);
 void ui_window_raise(int idx);
+void ui_window_end_fullscreen(void);
+void ui_window_toggle_fullscreen(UiWindow *w);
 void ui_focus_desktop(void);
 int  ui_window_front(void);
 int  ui_window_capture_key(GrEvent *ev);

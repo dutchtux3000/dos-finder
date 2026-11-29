@@ -471,6 +471,9 @@ ui_clock_refresh(void)
         return;
     }
     ui_mem_refresh();
+    if (!ui_menubar_visible(ui)) {
+        return;
+    }
     if (!clock_format(buf, (int)sizeof(buf))) {
         return;
     }
@@ -937,6 +940,9 @@ ui_menu_open(int idx)
         g_menu_scroll = 0;
     } else if (prev < 0) {
         g_menu_scroll = 0;
+        if (!ui_menubar_visible(ui)) {
+            ui_invalidate(0, 0, g_menu_screen_w, UI_MENUBAR_H);
+        }
     }
     ui->menu_open = idx;
     ui->menu_hilite = -1;
@@ -960,6 +966,9 @@ ui_menu_close(void)
         inval_pulldown(prev);
     }
     ui->menu_open = -1;
+    if (prev >= 0 && !ui_menubar_visible(ui)) {
+        ui_invalidate(0, 0, g_menu_screen_w, UI_MENUBAR_H);
+    }
     ui->menu_hilite = -1;
     g_menu_scroll = 0;
     menu_untrack();

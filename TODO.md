@@ -365,6 +365,21 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ## Features (from the v1 follow-up list)
 
+- [x] **View pictures fullscreen.** Enter with Image > Fullscreen or F4
+      to fit the picture against black. Hover at the top to reveal the
+      menu bar. Previous, Next, and rotation work in fullscreen. Esc,
+      F4, and Image > Exit fullscreen return to the window. Updated
+      Pictures Help. Checked the Linux and DOS builds, menu and toolkit
+      routing, and image fit and rotation with the MGRX memory driver.
+
+- [x] **Play a fullscreen picture slideshow.** Image > Slideshow sits
+      beneath Fullscreen and offers 5 sec, 10 sec, 30 sec, and 1 min.
+      Playback follows Next image and wraps, waits for menus and dialogs,
+      and stops on a failed advance or on leaving fullscreen. Stop
+      slideshow keeps the current image fullscreen. Updated Pictures Help
+      and checked timing, menu routing, automatic advancement, and the
+      Linux and DOS builds.
+
 - [x] **Remember Files window view options by location.** On close and
       confirmed quit, save view changes that differ from the configured
       default in `VIEWS.INI` beside `FINDER.INI`. Leave the file untouched

@@ -339,6 +339,7 @@ main(int argc, char **argv)
             long horizon, soon;
             horizon = GrMsecTime() + 60000L;
             soon = app_players_wake(horizon);
+            if (!saver.active) soon = picture_slideshow_wake(soon);
             soon = menu_shift_wake(soon);
             if (soon != horizon) {
                 if (saver.active) {
@@ -357,6 +358,7 @@ main(int argc, char **argv)
             }
             wake = app_calc_wake_ms(wake);
             wake = app_players_wake(wake);
+            wake = picture_slideshow_wake(wake);
             wake = saver_wake_ms(&saver, &saved, (unsigned long)GrMsecTime(), wake);
             wake = menu_shift_wake(wake);
             ui_wait_event(&ev, wake);
@@ -365,7 +367,7 @@ main(int argc, char **argv)
                 || ev.type == GREV_MMOVE;
         transition = saver_step(&saver, &saved, (unsigned long)GrMsecTime(),
                                 input || ev.type == GREV_WMEND,
-                                saver_view_busy(ui));
+                                saver_view_busy(ui) || picture_slideshow_running());
         if (saver.active) {
             saver_view_draw(saved.saverstyle, transition, ev.type == GREV_EXPOSE);
             app_players_tick();
@@ -397,6 +399,9 @@ main(int argc, char **argv)
         app_calc_tick();
         app_settings_tick();
         app_players_tick();
+        if (!app_should_quit() && !app_run_pending()) {
+            picture_slideshow_tick();
+        }
         if (ui->dirty || ui_is_tracking()) {
             ui_frame();
         }

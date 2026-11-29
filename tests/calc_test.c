@@ -124,6 +124,14 @@ void picture_show_info(void) { }
 void picture_set_zoom(int mode) { (void)mode; }
 void picture_step(int dir) { test_picture_direction = dir; }
 void picture_rotate(int clockwise) { (void)clockwise; }
+static int slideshow_seconds;
+void picture_slideshow_set(int seconds) { slideshow_seconds = seconds; }
+int picture_slideshow_running(void) { return slideshow_seconds > 0; }
+void ui_window_end_fullscreen(void) { test_ui.fullscreen = NULL; }
+void ui_window_toggle_fullscreen(UiWindow *w)
+{
+    test_ui.fullscreen = test_ui.fullscreen == w ? NULL : w;
+}
 int ui_close_window(int idx) { (void)idx; return 0; }
 void app_get_info(void) { }
 void app_duplicate(void) { }
@@ -764,14 +772,49 @@ main(void)
     menus_apply_front();
     assert(strcmp(test_ui.menus[2].title, "Image") == 0);
     assert(!test_ui.menus[2].items[0].disabled && !test_ui.menus[2].items[1].disabled);
+    assert(test_ui.menus[2].items[3].command == CMD_PIC_FULLSCREEN);
+    assert(strcmp(test_ui.menus[2].items[3].label, "Fullscreen") == 0);
+    assert(strcmp(test_ui.menus[2].items[4].label, "Slideshow") == 0);
+    assert(test_ui.menus[2].items[4].submenu && test_ui.submenu.nitems == 6);
+    assert(strcmp(test_ui.submenu.items[0].label, "5 sec") == 0);
+    assert(strcmp(test_ui.submenu.items[1].label, "10 sec") == 0);
+    assert(strcmp(test_ui.submenu.items[2].label, "30 sec") == 0);
+    assert(strcmp(test_ui.submenu.items[3].label, "1 min") == 0);
+    assert(test_ui.submenu.items[5].disabled);
+    menus_handle_command(test_ui.submenu.items[0].command);
+    assert(slideshow_seconds == 5);
+    menus_handle_command(test_ui.submenu.items[1].command);
+    assert(slideshow_seconds == 10);
+    menus_handle_command(test_ui.submenu.items[2].command);
+    assert(slideshow_seconds == 30);
+    menus_handle_command(test_ui.submenu.items[3].command);
+    assert(slideshow_seconds == 60);
+    menus_apply_front();
+    assert(!test_ui.submenu.items[5].disabled);
+    menus_handle_command(test_ui.submenu.items[5].command);
+    assert(slideshow_seconds == 0);
+    menus_apply_front();
+    assert(test_ui.submenu.items[5].disabled);
+    assert(menus_shortcut_command(GrKey_F4) == CMD_PIC_FULLSCREEN);
+    menus_handle_command(CMD_PIC_FULLSCREEN);
+    assert(test_ui.fullscreen == w);
+    menus_apply_front();
+    assert(strcmp(test_ui.menus[2].items[3].label, "Exit fullscreen") == 0);
     assert(menus_shortcut_command(GrKey_Control_Left) == CMD_PIC_PREV);
     assert(menus_shortcut_command(GrKey_Control_Right) == CMD_PIC_NEXT);
     menus_handle_command(CMD_PIC_PREV);
     assert(test_picture_direction == -1);
     menus_handle_command(CMD_PIC_NEXT);
     assert(test_picture_direction == 1);
+    assert(menus_shortcut_command(GrKey_Control_RBracket) == CMD_PIC_ROT_CW);
+    test_ui.kb_ctrl = 1;
+    assert(menus_shortcut_command(GrKey_Control_LBracket) == CMD_PIC_ROT_CCW);
+    test_ui.kb_ctrl = 0;
+    menus_handle_command(CMD_PIC_FULLSCREEN);
+    assert(test_ui.fullscreen == NULL);
     test_picture_front = 0;
     check_desktop_command();
+    assert(test_ui.submenu.nitems == 0);
     puts("Calculator and Finder menu tests passed");
     return 0;
 }

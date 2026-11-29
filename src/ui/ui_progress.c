@@ -277,6 +277,10 @@ progress_take(UiState *ui, GrEvent *ev, int allow_cancel)
     if (ui_filter_event(ev)) {
         return;
     }
+    if (ui->fullscreen != NULL
+        && (ev->type == GREV_MOUSE || ev->type == GREV_MMOVE)) {
+        ui_pointer_position((int)ev->p2, (int)ev->p3);
+    }
     if (ui_perf_key(ev) || ui_mem_key(ev)) {
         return;
     }

@@ -1168,6 +1168,10 @@ ui_invalidate_window(const UiWindow *w)
     if (w == NULL || !w->in_use) {
         return;
     }
+    if (g_ui.fullscreen == w) {
+        ui_mark_dirty();
+        return;
+    }
     if (window_fully_covered(w)) {
         return;
     }
@@ -1312,11 +1316,15 @@ paint_region(int x, int y, int w, int h)
     ui_clip_push(x, y, x2, y2);
     ui_keyboard_begin_region(x, y, w, h);
 
-    if (y2 >= UI_MENUBAR_H) {
-        ui_draw_desktop_in(x, y, w, h);
+    if (g_ui.fullscreen != NULL) {
+        g_ui.fullscreen->draw_fullscreen(g_ui.fullscreen);
+    } else {
+        if (y2 >= UI_MENUBAR_H) {
+            ui_draw_desktop_in(x, y, w, h);
+        }
+        ui_draw_windows_in(x, y, w, h);
     }
-    ui_draw_windows_in(x, y, w, h);
-    if (y < UI_MENUBAR_H) {
+    if (y < UI_MENUBAR_H && ui_menubar_visible(&g_ui)) {
         ui_draw_menubar();
     }
     if (g_ui.menu_open >= 0) {
@@ -1508,11 +1516,30 @@ ui_focus_desktop(void)
     if (prev < 0) {
         return;
     }
+    ui_window_end_fullscreen();
     g_ui.active_win = -1;
     if (prev < UI_MAX_WINDOWS && g_ui.windows[prev].in_use) {
         ui_invalidate_window(&g_ui.windows[prev]);
     }
     ui_invalidate(0, 0, UI_SCREEN_W, UI_MENUBAR_H);
+}
+
+void
+ui_window_toggle_fullscreen(UiWindow *w)
+{
+    if (w == NULL || !w->in_use || w->draw_fullscreen == NULL
+        || ui_window_front() < 0 || &g_ui.windows[g_ui.active_win] != w
+        || g_ui.tracking != UI_TRACK_NONE) {
+        return;
+    }
+    ui_menu_close();
+    if (g_ui.fullscreen == w) {
+        ui_window_end_fullscreen();
+    } else {
+        ui_dismiss_popups();
+        g_ui.fullscreen = w;
+        ui_mark_dirty();
+    }
 }
 
 static void
@@ -1700,6 +1727,9 @@ handle_mouse_down(int mx, int my, long t, int kbstat)
         if (g_ui.menu_open >= 0 || my < UI_MENUBAR_H) {
             return;
         }
+    }
+    if (g_ui.fullscreen != NULL) {
+        return;
     }
 
     /* A click on a list that hangs past the frame belongs to that
@@ -2223,6 +2253,19 @@ ui_filter_event(GrEvent *ev)
     return g_ui.handlers.event_filter ? g_ui.handlers.event_filter(ev) : 0;
 }
 
+void
+ui_pointer_position(int mx, int my)
+{
+    int was_visible;
+
+    was_visible = ui_menubar_visible(&g_ui);
+    g_ui.mouse_x = mx;
+    g_ui.mouse_y = my;
+    if (was_visible != ui_menubar_visible(&g_ui)) {
+        ui_invalidate(0, 0, UI_SCREEN_W, UI_MENUBAR_H);
+    }
+}
+
 /* Slot order stays stable when raising a window changes its z-order. */
 static int
 switch_window(GrEvent *ev)
@@ -2300,6 +2343,12 @@ ui_dispatch(GrEvent *ev)
         if (ui_window_capture_key(ev)) {
             return;
         }
+        if (g_ui.fullscreen != NULL && !g_ui.kb_ctrl
+            && (ev->p1 == GrKey_Escape || ev->p1 == 27)) {
+            ui_menu_close();
+            ui_window_end_fullscreen();
+            return;
+        }
         if (ui_menu_handle_key(ev)) {
             return;
         }
@@ -2320,8 +2369,7 @@ ui_dispatch(GrEvent *ev)
         my = (int)ev->p3;
         g_ui.kb_ctrl = (ev->kbstat & GRKBS_CTRL) ? 1 : 0;
         g_ui.kb_shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
-        g_ui.mouse_x = mx;
-        g_ui.mouse_y = my;
+        ui_pointer_position(mx, my);
         if (ui_wheel_dispatch(ev)) {
             ui_cursor_update(mx, my);
             return;
@@ -2338,8 +2386,7 @@ ui_dispatch(GrEvent *ev)
     if (ev->type == GREV_MMOVE) {
         mx = (int)ev->p2;
         my = (int)ev->p3;
-        g_ui.mouse_x = mx;
-        g_ui.mouse_y = my;
+        ui_pointer_position(mx, my);
         handle_mouse_move(mx, my);
         ui_cursor_update(mx, my);
         return;

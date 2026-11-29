@@ -1352,14 +1352,11 @@ picker_press(int mx, int my, long time, int shift)
 static void
 picker_pointer(GrEvent *ev)
 {
-    UiState *ui;
     int mx, my;
 
-    ui = ui_get();
     mx = (int)ev->p2;
     my = (int)ev->p3;
-    ui->mouse_x = mx;
-    ui->mouse_y = my;
+    ui_pointer_position(mx, my);
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
         picker_press(mx, my, ev->time, (ev->kbstat & GRKBS_SHIFT) ? 1 : 0);
     } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {

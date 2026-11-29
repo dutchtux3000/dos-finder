@@ -424,6 +424,11 @@ menus_build_picture(void)
     add_item(m, "Previous image", GrKey_Control_Left, 0, 0, CMD_PIC_PREV);
     add_item(m, "Next image", GrKey_Control_Right, 0, 0, CMD_PIC_NEXT);
     add_sep(m);
+    add_item(m, ui->fullscreen ? "Exit fullscreen" : "Fullscreen",
+             GrKey_F4, 0, 0, CMD_PIC_FULLSCREEN);
+    add_item(m, "Slideshow", 0, 0, 0, CMD_NONE);
+    m->items[m->nitems - 1].submenu = 1;
+    add_sep(m);
     add_item(m, "Half-size", 0, '0', 0, CMD_PIC_HALF);
     add_item(m, "Full-Size", 0, '1', 0, CMD_PIC_FULL);
     add_item(m, "Double size", 0, '2', 0, CMD_PIC_DOUBLE);
@@ -437,6 +442,24 @@ menus_build_picture(void)
 
     add_window_menu();
     add_help_menu();
+
+    m = &ui->submenu;
+    add_item(m, "5 sec", 0, 0, 0, CMD_PIC_SLIDESHOW_5);
+    add_item(m, "10 sec", 0, 0, 0, CMD_PIC_SLIDESHOW_10);
+    add_item(m, "30 sec", 0, 0, 0, CMD_PIC_SLIDESHOW_30);
+    add_item(m, "1 min", 0, 0, 0, CMD_PIC_SLIDESHOW_60);
+    add_sep(m);
+    add_item(m, "Stop slideshow", 0, 0, !picture_slideshow_running(),
+             CMD_PIC_SLIDESHOW_STOP);
+}
+
+static void
+sync_picture_slideshow(void)
+{
+    UiMenu *m;
+
+    m = &ui_get()->submenu;
+    m->items[m->nitems - 1].disabled = !picture_slideshow_running();
 }
 
 static const char *
@@ -982,13 +1005,14 @@ menus_apply_front(void)
     /* Before the frame paints, so the focused picture's colors are
      * the ones on screen. A folder or document in front leaves them. */
     picture_sync_palette();
-    /* 0 finder, 1 editor, 2 picture, 3 calculator, 4 sound, 5 cd, 6 remote folder. */
+    /* 0 finder, 1 editor, 2 picture, 3 calculator, 4 sound, 5 cd,
+     * 6 remote folder, 7 fullscreen picture. */
     if (app_calc_front_is()) {
         want = 3;
     } else if (editor_front_is_doc()) {
         want = 1;
     } else if (picture_front_is()) {
-        want = 2;
+        want = ui_get()->fullscreen ? 7 : 2;
     } else if (sound_front_is()) {
         want = 4;
     } else if (cdplay_front_is()) {
@@ -1004,6 +1028,8 @@ menus_apply_front(void)
             sync_connection_commands();
         } else if (want == 1) {
             sync_editor_undo();
+        } else if (want == 2 || want == 7) {
+            sync_picture_slideshow();
         } else if (want == 4) {
             sync_sound_controls();
         } else if (want == 5) {
@@ -1020,17 +1046,15 @@ menus_apply_front(void)
         menus_sync_windows();
         return;
     }
-    if (mode == 5) {
-        memset(&ui_get()->submenu, 0, sizeof(ui_get()->submenu));
-    }
-    mode = want;
     ui_menu_close();
+    memset(&ui_get()->submenu, 0, sizeof(ui_get()->submenu));
+    mode = want;
     if (want == 3) {
         menus_build_calc();
     } else if (want == 1) {
         menus_build_editor();
         sync_editor_undo();
-    } else if (want == 2) {
+    } else if (want == 2 || want == 7) {
         menus_build_picture();
     } else if (want == 4) {
         menus_build_sound();
@@ -1146,6 +1170,7 @@ menus_shortcut_command(int key)
             }
         }
         switch (key) {
+        case GrKey_F4: return CMD_PIC_FULLSCREEN;
         case GrKey_Control_O: return CMD_OPEN;
         case GrKey_Control_W: return CMD_CLOSE;
         case GrKey_Control_I: return CMD_PIC_INFO;
@@ -1408,6 +1433,26 @@ menus_handle_command(int cmd)
     case CMD_PIC_ROT_CW:
         picture_rotate(1);
         break;
+    case CMD_PIC_FULLSCREEN:
+        if (front >= 0) {
+            ui_window_toggle_fullscreen(&ui->windows[front]);
+        }
+        break;
+    case CMD_PIC_SLIDESHOW_5:
+        picture_slideshow_set(5);
+        break;
+    case CMD_PIC_SLIDESHOW_10:
+        picture_slideshow_set(10);
+        break;
+    case CMD_PIC_SLIDESHOW_30:
+        picture_slideshow_set(30);
+        break;
+    case CMD_PIC_SLIDESHOW_60:
+        picture_slideshow_set(60);
+        break;
+    case CMD_PIC_SLIDESHOW_STOP:
+        picture_slideshow_set(0);
+        break;
     case CMD_CLOSE:
         if (front >= 0 && front < UI_MAX_WINDOWS && ui->windows[front].in_use) {
             ui_close_window(front);
@@ -1466,6 +1511,7 @@ menus_handle_command(int cmd)
             UiWindow *zoom;
             zoom = front_zoom_window();
             if (zoom != NULL) {
+                ui_window_end_fullscreen();
                 ui_window_zoom_toggle(zoom);
             } else {
                 plat_beep();

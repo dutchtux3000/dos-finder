@@ -235,6 +235,10 @@ ui_cursor_at(int mx, int my)
     if (ui->progress_open || g_wait > 0) {
         return busy_cursor();
     }
+    if (ui->fullscreen != NULL) {
+        return ui->modal.open && !ui->modal_input_suspended && ui->modal.cursor
+            ? ui->modal.cursor(mx, my) : UI_CUR_NORMAL;
+    }
     idx = ui_window_at(mx, my);
     /* Hanging lists cover the window beneath them, including document
      * text. Respect a later window that covers the list. */

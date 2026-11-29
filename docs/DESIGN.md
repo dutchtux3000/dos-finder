@@ -877,9 +877,33 @@ commit, cancel, hit targets, scrolling and Tab order.
 - **Scrollbar thumb:** `thumb_len = max(UI_SCROLL_THUMB_MIN, track_len * visible / content)` with integer math; white fill, 1 px black border. If `content <= visible`, draw a **white track only** (no thumb, no dither), arrows still present. Active track is 50% dither (`Scrollbar-display.png`). Page-click (track above/below thumb) moves by `visible - 16`. An arrow click moves by 16 px. Holding the arrow repeats that step (250 ms, then every 50 ms) until that end of the file or list, or until the button is released. The held arrow button is filled black and its triangle is white. The same hold applies to the Open/Save list, one row at a time. Dragging a scrollbar thumb moves the content on every step when `FINDER.INI` `livescroll` is 1 (the default, **Show contents while scrolling**). That covers a folder, a picture, a document, the license window, and the Open/Save file list. When it is 0, the thumb moves and the content changes once on release. Arrow clicks and page clicks still scroll on each step. The checkbox sits in Screen > Performance with **Show window while dragging**. It applies immediately. Cancel, the close box, and Esc restore the saved value. **Scroll with the mouse wheel** (`FINDER.INI` `wheel`, default on) is the checkbox under Double-click on the Mouse page. One notch scrolls the view under the pointer and does not raise that window: three rows in a folder list, Search results, or an Open/Save list; one icon row in icon view; 48 px in a document, a picture, the license window, or the Settings pane. The CD drive and track lists move three rows when those lists scroll. The installer license page moves three lines and has no checkbox. Off, a notch does nothing. The content moves on the notch, including when Show contents while scrolling is off. Cancel, the close box, and Esc restore the saved choice.
 - **Beep:** `plat_beep()` — DOS: `write(1, "\a", 1)` or DJGPP `sound`/`delay` 80 ms @ 880 Hz then `nosound`; Linux: `XBell` if we have the Display (MGRX does not export it) otherwise `write(2, "\a", 1)`. Used for modal outside-click and disabled menu item.
 
+### Fullscreen pictures
+
+Image → Fullscreen (F4) displays the active picture centered on black,
+scaled to fit the entire Finder screen with its aspect ratio preserved.
+The menu bar overlays the image while the pointer is in the top 20 px
+or a pulldown is open. Previous/Next and rotation use the same commands
+as the picture window. Escape, F4, and Image → Exit fullscreen return
+to the window. Choosing a windowed image size or switching to another
+window or the desktop also ends fullscreen.
+
+Fullscreen uses the same window model and image renderer. It leaves the
+window frame and zoom available for session saving. Dialogs and progress
+still compose above the picture. Pointer crossings and pulldown visibility
+changes invalidate the menu strip, while changing the picture or its
+rotation repaints the full view.
+
+Image → Slideshow opens a submenu beneath Fullscreen. Choosing 5 sec,
+10 sec, 30 sec, or 1 min enters fullscreen and schedules Next image
+after that interval. Each successful replacement starts a new interval.
+Playback follows the viewer's folder order and wraps. It waits for open
+menus and dialogs to close, and keeps the screensaver idle. A failed
+step stops playback. Stop slideshow leaves the current image fullscreen.
+Leaving fullscreen ends playback.
+
 ### Menu bar + pulldown
 
-Menu bar is always 640×20 at (0,0), white, 1px black bottom rule, titles in black. The Apple-position glyph is left-most.
+The menu bar spans the screen at (0,0) and is 20 px high, white, with a 1 px black bottom rule and black titles. The Apple-position glyph is left-most.
 
 Press on a title: invert the title (black pill, white text) as in Menu.png “File”, open a white panel directly under that pill (left edges aligned) with 1px black border and a 2px black drop shadow (draw shadow rect offset first). Items: 16px row, 8px left pad, shortcut column right-aligned. Separator: 1px black horizontal rule with 1px white above/below inside `UI_MENU_SEP_H`. Disabled items: dotted/gray (pattern). Highlight: invert the item row while tracking (`GREV_MMOVE`). Release on an enabled item → fire `command`. Release outside → cancel.
 

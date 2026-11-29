@@ -286,6 +286,18 @@ ui_window_front(void)
 }
 
 void
+ui_window_end_fullscreen(void)
+{
+    UiState *ui;
+
+    ui = ui_get();
+    if (ui->fullscreen != NULL) {
+        ui->fullscreen = NULL;
+        ui_mark_dirty();
+    }
+}
+
+void
 ui_window_raise(int idx)
 {
     UiState *ui;
@@ -304,6 +316,7 @@ ui_window_raise(int idx)
     if (prev == idx) {
         return;
     }
+    ui_window_end_fullscreen();
     /* The old front loses its stripes. The raised window covers the overlap. */
     if (prev >= 0 && prev < UI_MAX_WINDOWS && ui->windows[prev].in_use) {
         ui_invalidate_window(&ui->windows[prev]);
@@ -376,6 +389,7 @@ ui_window_create(UiWindowKind kind, const char *title,
     ui->zseq++;
     ui->windows[slot].z = ui->zseq;
     prev = ui->active_win;
+    ui_window_end_fullscreen();
     ui->active_win = slot;
     /* The old front loses its stripes. The new window covers the overlap. */
     if (prev >= 0 && prev < UI_MAX_WINDOWS && prev != slot
@@ -462,6 +476,9 @@ ui_window_destroy(int idx)
     ui = ui_get();
     if (idx < 0 || idx >= UI_MAX_WINDOWS || !ui->windows[idx].in_use) {
         return;
+    }
+    if (ui->fullscreen == &ui->windows[idx]) {
+        ui_window_end_fullscreen();
     }
     ox = ui->windows[idx].x;
     oy = ui->windows[idx].y;

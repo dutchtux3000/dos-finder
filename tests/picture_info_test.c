@@ -12,6 +12,7 @@ static char last_log[1024];
 static char shown_path[FS_PATH_N];
 static int host_queries, extracts, zip_error, beeps;
 static unsigned long clock_now;
+static long slideshow_now;
 static unsigned char header[33] = {
     137, 'P', 'N', 'G', 13, 10, 26, 10,
     0, 0, 0, 13, 'I', 'H', 'D', 'R',
@@ -20,6 +21,11 @@ static unsigned char header[33] = {
 
 UiState *ui_get(void) { return &test_ui; }
 int ui_window_front(void) { return test_ui.active_win; }
+void ui_window_toggle_fullscreen(UiWindow *w)
+{
+    test_ui.fullscreen = test_ui.fullscreen == w ? NULL : w;
+}
+long GrMsecTime(void) { return slideshow_now; }
 void plat_beep(void) { beeps++; }
 unsigned long plat_msec(void) { return ++clock_now; }
 int plat_pathcasecmp(const char *a, const char *b) { return strcasecmp(a, b); }
@@ -63,6 +69,39 @@ write_header(const char *logical, size_t n)
     assert(fp != NULL);
     assert(fwrite(header, 1, n, fp) == n);
     assert(fclose(fp) == 0);
+}
+
+static void
+test_slideshow_deadlines(void)
+{
+    static const int durations[] = { 5, 10, 30, 60 };
+    long deadline;
+    unsigned i;
+
+    test_ui.menu_open = -1;
+    slideshow_now = 100;
+    for (i = 0; i < sizeof(durations) / sizeof(durations[0]); i++) {
+        picture_slideshow_set(durations[i]);
+        deadline = slideshow_now + durations[i] * 1000L;
+        assert(test_ui.fullscreen == &test_ui.windows[0]);
+        assert(picture_slideshow_running());
+        assert(picture_slideshow_wake(deadline - 1) == deadline - 1);
+        assert(picture_slideshow_wake(deadline + 100) == deadline);
+        slideshow_now += 20;
+    }
+    test_ui.menu_open = 0;
+    assert(picture_slideshow_wake(deadline + 100) == deadline + 100);
+    test_ui.menu_open = -1;
+    test_ui.dialog_open = 1;
+    assert(picture_slideshow_wake(deadline + 100) == deadline + 100);
+    test_ui.dialog_open = 0;
+    picture_slideshow_set(0);
+    assert(test_ui.fullscreen == &test_ui.windows[0]);
+    assert(!picture_slideshow_running());
+    picture_slideshow_set(5);
+    test_ui.fullscreen = NULL;
+    assert(!picture_slideshow_running());
+    assert(picture_slideshow_wake(deadline + 100) == deadline + 100);
 }
 int fs_zip_extract_temp(const char *path, char *out, int n)
 {
@@ -164,6 +203,7 @@ main(void)
     picture_show_info();
     assert(strcmp(shown_path, p.path) == 0);
     assert(test_ui.windows[0].model == &p && test_ui.windows[0].in_use);
+    test_slideshow_deadlines();
     test_ui.active_win = -1;
     picture_show_info();
     assert(beeps == 1);

@@ -210,6 +210,9 @@ ui_wheel_dispatch(GrEvent *ev)
         if (ui->modal.wheel) ui->modal.wheel((int)ev->p2, (int)ev->p3, dy);
         return 1;
     }
+    if (ui->fullscreen != NULL) {
+        return 1;
+    }
     mx = (int)ev->p2;
     my = (int)ev->p3;
     w = wheel_window(ui, mx, my);

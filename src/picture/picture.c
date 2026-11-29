@@ -86,6 +86,9 @@ typedef struct {
 /* Writable cells past the 16 EGA colors. One bank for every picture.
  * The focused picture's pal[] is written here. */
 static GrColor g_cells[PIC_PAL_MAX];
+static UiWindow *g_slideshow_window;
+static unsigned long g_slideshow_interval;
+static unsigned long g_slideshow_deadline;
 static int g_ncells;
 static unsigned g_pic_serial;
 static unsigned g_shown_serial;
@@ -1477,21 +1480,36 @@ picture_draw_body(UiWindow *w)
     int dw, dh, vw, vh, vx, vy;
     int x0, y0, x1, y1, y, x, sx, sy, dx, dy, ox, oy;
     int sx0, sy0, clip_x1, clip_y1, clip_x2, clip_y2;
+    int fullscreen, scroll_x, scroll_y;
 
+    fullscreen = ui_get()->fullscreen == w;
+    if (fullscreen) {
+        GrFilledBox(0, 0, UI_SCREEN_W - 1, UI_SCREEN_H - 1, GrBlack());
+    }
     p = (Picture *)w->model;
     if (p == NULL || !picture_has_pixels(p) || p->w <= 0 || p->h <= 0) {
         return;
     }
     shown_size(p, &vw, &vh);
-    sync_picture_size(w);
-    dw = w->content_w;
-    dh = w->content_h;
+    if (fullscreen) {
+        cx = cy = 0;
+        cw = UI_SCREEN_W;
+        ch = UI_SCREEN_H;
+        fit_size(vw, vh, cw, ch, &dw, &dh);
+        scroll_x = scroll_y = 0;
+    } else {
+        sync_picture_size(w);
+        dw = w->content_w;
+        dh = w->content_h;
+        ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+        scroll_x = w->scroll_x;
+        scroll_y = w->scroll_y;
+    }
     if (dw < 1 || dh < 1) {
         return;
     }
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    x0 = w->scroll_x;
-    y0 = w->scroll_y;
+    x0 = scroll_x;
+    y0 = scroll_y;
     if (x0 < 0) {
         x0 = 0;
     }
@@ -1509,10 +1527,10 @@ picture_draw_body(UiWindow *w)
     if (x1 <= x0 || y1 <= y0) {
         return;
     }
-    /* Fit leaves a white margin. Center the picture in that margin. */
+    /* Center a fitted picture within its viewport. */
     ox = 0;
     oy = 0;
-    if (p->zoom == PIC_ZOOM_FIT) {
+    if (fullscreen || p->zoom == PIC_ZOOM_FIT) {
         if (dw < cw) {
             ox = (cw - dw) / 2;
         }
@@ -1522,8 +1540,8 @@ picture_draw_body(UiWindow *w)
     }
     /* The damaged rectangle is the clip. Sample only that strip, including
      * a scaled Fit or Fill view. */
-    sx0 = cx + ox + (x0 - w->scroll_x);
-    sy0 = cy + oy + (y0 - w->scroll_y);
+    sx0 = cx + ox + (x0 - scroll_x);
+    sy0 = cy + oy + (y0 - scroll_y);
     GrGetClipBox(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
     if (!ui_clip_span(sx0, x0, x1, clip_x1, clip_x2, &x0, &x1)
         || !ui_clip_span(sy0, y0, y1, clip_y1, clip_y2, &y0, &y1)) {
@@ -1533,8 +1551,8 @@ picture_draw_body(UiWindow *w)
     if (p->pix16 == NULL && p->mono == NULL && p->rot == 0
         && dw == p->w && dh == p->h) {
         for (y = y0; y < y1; y++) {
-            dx = cx + ox + (x0 - w->scroll_x);
-            dy = cy + oy + (y - w->scroll_y);
+            dx = cx + ox + (x0 - scroll_x);
+            dy = cy + oy + (y - scroll_y);
             GrPutScanline(dx, dx + (x1 - x0) - 1, dy,
                           p->px + (long)y * p->w + x0, GrWRITE);
         }
@@ -1550,8 +1568,8 @@ picture_draw_body(UiWindow *w)
             for (x = x0; x < x1; x++) {
                 row[x - x0] = src16[x - x0];
             }
-            dx = cx + ox + (x0 - w->scroll_x);
-            dy = cy + oy + (y - w->scroll_y);
+            dx = cx + ox + (x0 - scroll_x);
+            dy = cy + oy + (y - scroll_y);
             GrPutScanline(dx, dx + (x1 - x0) - 1, dy, row, GrWRITE);
         }
         return;
@@ -1591,8 +1609,8 @@ picture_draw_body(UiWindow *w)
             }
             row[x - x0] = picture_pixel(p, sx, sy);
         }
-        dx = cx + ox + (x0 - w->scroll_x);
-        dy = cy + oy + (y - w->scroll_y);
+        dx = cx + ox + (x0 - scroll_x);
+        dy = cy + oy + (y - scroll_y);
         GrPutScanline(dx, dx + (x1 - x0) - 1, dy, row, GrWRITE);
     }
 }
@@ -1611,7 +1629,8 @@ picture_event(UiWindow *w, GrEvent *ev)
     Picture *p;
     int k, step, cx, cy, cw, ch;
 
-    if (w == NULL || ev == NULL || ev->type != GREV_KEY) {
+    if (w == NULL || ev == NULL || ev->type != GREV_KEY
+        || ui_get()->fullscreen == w) {
         return 0;
     }
     p = (Picture *)w->model;
@@ -1742,6 +1761,7 @@ attach_picture(Picture *p)
     p->opened = take_opened();
     w->model = p;
     w->draw_content = picture_draw;
+    w->draw_fullscreen = picture_draw;
     w->event_content = picture_event;
     w->close_query = picture_close;
     w->location = picture_location;
@@ -2237,6 +2257,7 @@ picture_set_zoom(int mode)
     if (mode < PIC_ZOOM_HALF || mode > PIC_ZOOM_FIT) {
         return;
     }
+    ui_window_end_fullscreen();
     p->zoom = mode;
     if (mode == PIC_ZOOM_FILL) {
         if (!w->zoomed) {
@@ -2385,8 +2406,13 @@ swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
                 }
                 fresh->rot = kept_rot;
                 place_loaded(w, fresh, zoom, born);
-            } else if (oldtemp[0] != '\0') {
-                discard_spill(oldtemp);
+            } else {
+                if (ui_get()->fullscreen == w) {
+                    ui_window_end_fullscreen();
+                }
+                if (oldtemp[0] != '\0') {
+                    discard_spill(oldtemp);
+                }
             }
             return err != 0 ? err : 2;
         }
@@ -2422,6 +2448,9 @@ picture_replace_path(UiWindow *w, const char *logical)
     ui_cursor_begin_wait();
     err = swap_picture(w, logical, p->zoom, oldpath);
     ui_cursor_end_wait();
+    if (err == 0 && w == g_slideshow_window && picture_slideshow_running()) {
+        g_slideshow_deadline = (unsigned long)GrMsecTime() + g_slideshow_interval;
+    }
     if (err < 0) {
         ui_error(fs_err_text(-err));
     } else if (err != 0) {
@@ -2514,6 +2543,84 @@ picture_step(int dir)
         return;
     }
     picture_replace_path(w, next);
+}
+
+void
+picture_slideshow_set(int seconds)
+{
+    UiWindow *w;
+
+    if (seconds == 0) {
+        g_slideshow_window = NULL;
+        return;
+    }
+    w = NULL;
+    if (front_picture(&w) == NULL) {
+        return;
+    }
+    if (ui_get()->fullscreen != w) {
+        ui_window_toggle_fullscreen(w);
+    }
+    if (ui_get()->fullscreen == w) {
+        g_slideshow_window = w;
+        g_slideshow_interval = (unsigned long)seconds * 1000UL;
+        g_slideshow_deadline = (unsigned long)GrMsecTime() + g_slideshow_interval;
+    }
+}
+
+int
+picture_slideshow_running(void)
+{
+    return g_slideshow_window != NULL && ui_get()->fullscreen == g_slideshow_window
+        && g_slideshow_window->model != NULL;
+}
+
+static int
+slideshow_can_advance(void)
+{
+    UiState *ui;
+
+    ui = ui_get();
+    return picture_slideshow_running() && ui->menu_open < 0
+        && !ui->dialog_open && !ui->modal.open && !ui->progress_open
+        && ui->tracking == UI_TRACK_NONE;
+}
+
+long
+picture_slideshow_wake(long until)
+{
+    if (slideshow_can_advance()
+        && (long)((unsigned long)until - g_slideshow_deadline) > 0) {
+        return (long)g_slideshow_deadline;
+    }
+    return until;
+}
+
+void
+picture_slideshow_tick(void)
+{
+    unsigned long due, started;
+    int advanced;
+
+    if (!picture_slideshow_running()) {
+        g_slideshow_window = NULL;
+        return;
+    }
+    due = g_slideshow_deadline;
+    if (!slideshow_can_advance() || (long)((unsigned long)GrMsecTime() - due) < 0) {
+        return;
+    }
+    started = plat_msec();
+    plat_log("picture slideshow advance path=%s",
+             ((Picture *)g_slideshow_window->model)->path);
+    picture_step(1);
+    /* A successful replacement gives the new image its full interval. */
+    advanced = g_slideshow_deadline != due;
+    if (!advanced) {
+        picture_slideshow_set(0);
+    }
+    plat_log_step(started, "picture slideshow advance: result=%s",
+                  advanced ? "ok" : "stopped");
 }
 
 void

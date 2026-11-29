@@ -30,6 +30,28 @@ from the same server folder. The connection must remain open.
 **Ctrl+I** opens [image information](info.md), including available source
 size, dimensions, and format details.
 
+## Fullscreen
+Choose **Image > Fullscreen** or press **F4** to fit the whole image to
+the screen. Move the pointer to the top edge to reveal the menu bar. The
+bar stays visible while a menu is open.
+
+Use the same Image menu commands and shortcuts to step through images or
+rotate them. Return to the picture window with **Esc**, **F4**, or
+**Image > Exit fullscreen**. Choosing a display size or switching to
+another window also exits fullscreen.
+
+## Slideshow
+Choose **Image > Slideshow**, then **5 sec**, **10 sec**, **30 sec**, or
+**1 min**. The slideshow opens fullscreen on the current picture and
+advances through images in the same folder, wrapping back to the first
+one. Choosing another duration starts a fresh countdown.
+
+Previous and Next still work and give the new picture its full
+interval. The slideshow waits while a menu or dialog is open. It stops
+if it cannot load another picture. Choose **Stop slideshow** from the
+Slideshow submenu to keep viewing the current picture fullscreen, or
+press **Esc** to stop and return to the picture window.
+
 ## Several pictures and archives
 Opening a picture already on screen raises that window. Up to five picture
 windows can be open. Opening a sixth asks whether to close the one opened
