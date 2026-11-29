@@ -832,8 +832,9 @@ first key, mouse button, or mouse move when restoring the desktop. OK or
 Apply saves the style as `saverstyle` in `FINDER.INI`. A missing or invalid
 style uses Blank, and the enable checkbox defaults to off.
 Idle and animation deadlines are handled in `src/saver/saver.c`.
-`src/saver/view.c` draws both styles. The main loop schedules events
-and restores the desktop when the saver wakes.
+`src/saver/view.c` sets up the screen context and delegates drawing to
+`src/saver/blank.c` or `src/saver/random_icons.c`. The main loop schedules
+events and restores the desktop when the saver wakes.
 
 **Remember open windows** is an unchecked checkbox in the Files Windows
 group on General, after Default view and Clear saved views in visual and Tab order. OK and Apply

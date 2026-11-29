@@ -1,0 +1,54 @@
+#include <stdlib.h>
+#include <time.h>
+
+#include "res/resources.h"
+#include "saver/saver.h"
+#include "saver/styles.h"
+
+enum {
+    SAVER_ICON_PAD = 2,
+    SAVER_TILE_SIZE = ICON_SIZE + 2 * SAVER_ICON_PAD
+};
+
+static int g_icon_index;
+static int g_tile_x, g_tile_y;
+
+void
+saver_random_icons_init(void)
+{
+    g_icon_index = -1;
+    srand((unsigned int)time(NULL));
+}
+
+void
+saver_random_icons_draw(int transition, int exposed)
+{
+    static const UiIcon *(*const icons[])(void) = {
+        icon_finder, icon_folder, icon_program, icon_document, icon_image,
+        icon_sound, icon_midi, icon_zip, icon_disk, icon_floppy, icon_cdrom,
+        icon_trash, icon_search
+    };
+    int n;
+
+    if (transition == SAVER_START || exposed) {
+        saver_blank_draw();
+    } else if (transition == SAVER_NEXT_ICON) {
+        /* Once black, erase only the previous desktop tile. */
+        GrFilledBox(g_tile_x, g_tile_y, g_tile_x + SAVER_TILE_SIZE - 1,
+                    g_tile_y + SAVER_TILE_SIZE - 1, GrBlack());
+    }
+    if (transition == SAVER_START || transition == SAVER_NEXT_ICON) {
+        n = sizeof(icons) / sizeof(icons[0]);
+        if (g_icon_index < 0) {
+            g_icon_index = rand() % n;
+        } else {
+            g_icon_index = (g_icon_index + 1 + rand() % (n - 1)) % n;
+        }
+        g_tile_x = rand() % (GrSizeX() - SAVER_TILE_SIZE + 1);
+        g_tile_y = rand() % (GrSizeY() - SAVER_TILE_SIZE + 1);
+    }
+    ui_fill_desktop(g_tile_x, g_tile_y, g_tile_x + SAVER_TILE_SIZE - 1,
+                    g_tile_y + SAVER_TILE_SIZE - 1);
+    ui_icon_blit(g_tile_x + SAVER_ICON_PAD, g_tile_y + SAVER_ICON_PAD,
+                 icons[g_icon_index](), 0);
+}

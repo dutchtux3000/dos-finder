@@ -204,6 +204,8 @@ APP_SRCS := \
 	src/app/switches.c \
 	src/saver/saver.c \
 	src/saver/view.c \
+	src/saver/blank.c \
+	src/saver/random_icons.c \
 	src/app/video.c \
 	src/app/app.c \
 	src/app/run.c \

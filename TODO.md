@@ -1542,7 +1542,8 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Blank. The idle delay and wake behavior apply to both styles.
       Each icon sits on the current desktop color and pattern with two
       pixels of padding on all sides. The entire patch moves with the icon.
-      Timing and drawing live in separate files under `src/saver/`.
+      Blank and Random Icons have their own source files under
+      `src/saver/` and share one timer.
 
 - [x] **Long filenames when DOS LFN is enabled.** Plain DOS stores
       8.3 names only. A long name is possible when the DOS
