@@ -7,6 +7,16 @@
 static UiState test_ui;
 static int quit_answer, answers[4], nanswers, queried, saves, snapshots, fail_snapshot;
 static int failure_answer, failure_prompts;
+static int folder_closes;
+
+static int
+close_folder(UiWindow *window)
+{
+    assert(window->in_use && window->kind == UI_WK_FOLDER);
+    folder_closes++;
+    return 1;
+}
+
 UiState *ui_get(void) { return &test_ui; }
 int ui_confirm(const char *msg, const char *a, const char *b)
 {
@@ -75,6 +85,9 @@ main(void)
         test_ui.windows[i].model = d;
         test_ui.windows[i].close_query = editor_close_query;
     }
+    test_ui.windows[2].in_use = 1;
+    test_ui.windows[2].kind = UI_WK_FOLDER;
+    test_ui.windows[2].close_query = close_folder;
     quit_answer = 1;
     app_request_quit();
     assert(!app_should_quit() && queried == 0 && snapshots == 0);
@@ -88,11 +101,13 @@ main(void)
     app_request_quit();
     assert(!app_should_quit() && saves == 1 && snapshots == 1 && failure_prompts == 1);
     assert(test_ui.windows[0].in_use && test_ui.windows[1].in_use);
+    assert(test_ui.windows[2].in_use && folder_closes == 0);
     queried = 0; nanswers = 1; answers[0] = 1; failure_answer = 2;
     app_request_quit();
     assert(app_should_quit() && saves == 1 && snapshots == 2 && queried == 1);
     assert(failure_prompts == 2);
     assert(!test_ui.windows[0].in_use && !test_ui.windows[1].in_use);
+    assert(!test_ui.windows[2].in_use && folder_closes == 1);
     g_quit = 0;
     for (i = 0; i < 2; i++) {
         d = (EditorDoc *)calloc(1, sizeof(*d)); assert(d);

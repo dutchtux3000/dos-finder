@@ -2,6 +2,7 @@
 #include "res/resources.h"
 #include "app/window.h"
 #include "app/folder_place.h"
+#include "app/folder_prefs.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +11,7 @@
 #include "fs/fs.h"
 #include "app/app.h"
 #include "app/desktop_model.h"
+#include "app/prefs.h"
 #include "app/connections.h"
 #include "help/topics.h"
 #include "editor/editor.h"
@@ -839,11 +841,38 @@ press_item(FolderView *m, UiWindow *w, int hit, int shift, int ctrl,
 static int
 folder_close(UiWindow *w)
 {
-    if (w->model) {
-        folder_state_release((FolderView *)w->model);
+    FolderView *view;
+    FinderPrefs prefs;
+
+    view = (FolderView *)w->model;
+    if (view != NULL) {
+        prefs_get(&prefs);
+        folder_prefs_save(view, prefs.folderview);
+        folder_state_release(view);
         w->model = NULL;
     }
     return 1;
+}
+
+int
+app_clear_folder_views(int remote_removable_only)
+{
+    UiState *ui;
+    UiWindow *w;
+    FolderView *view;
+    int i, error;
+
+    error = folder_prefs_clear(remote_removable_only);
+    if (error) return error;
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        w = &ui->windows[i];
+        if (!w->in_use || w->kind != UI_WK_FOLDER || w->model == NULL) continue;
+        view = (FolderView *)w->model;
+        if (!remote_removable_only || folder_prefs_remote_removable(view->path))
+            folder_state_record_view(view);
+    }
+    return 0;
 }
 
 static int
@@ -1124,6 +1153,7 @@ app_open_folder(const char *logical, int x, int y)
 {
     UiState *ui;
     FolderView *m;
+    FinderPrefs prefs;
     int i, idx, zerr;
     unsigned long connection;
     const ConnectionProfile *profile;
@@ -1200,6 +1230,9 @@ app_open_folder(const char *logical, int x, int y)
         return -1;
     }
     w = &ui->windows[idx];
+    prefs_get(&prefs);
+    m->transient = app_connection_copy_path(m->path);
+    folder_prefs_load(m, prefs.folderview);
     w->model = m;
     app_folder_help_tag(w);
     if (connection) w->context_tag = HELP_CONNECTIONS;

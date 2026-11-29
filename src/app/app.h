@@ -16,6 +16,7 @@ void boot_begin(void);
 void boot_step(const char *status, int done, int total);
 void boot_end(void);
 void app_request_quit(void);
+int app_clear_folder_views(int remote_removable_only);
 int  app_should_quit(void);
 /* x < 0 or y < 0 takes the next cascade step. Folders and documents
  * share those steps. A saved frame passes its own coordinates and is

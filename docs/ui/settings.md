@@ -19,28 +19,33 @@ The window opens on General with the ring on OK. Return or Space runs the focuse
 
 ## Pages
 
-Content heights, from the content origin, are General 368, Screen 200, Mouse 244, Keyboard 256, Date and Time 128, and Network 284. Each page keeps its scroll until the window closes. Tab reveals the focused control. A control clipped by the footer cannot be clicked. Wheel, Page Up, Page Down, arrows, track paging, and the thumb scroll the pane. The thumb follows **Show contents while scrolling**.
+Content heights, from the content origin, are General 368, Screen 312, Mouse 244, Keyboard 256, Date and Time 128, and Network 284. Each page keeps its scroll until the window closes. Tab reveals the focused control. A control clipped by the footer cannot be clicked. Wheel, Page Up, Page Down, arrows, track paging, and the thumb scroll the pane. The thumb follows **Show contents while scrolling**.
 
 Group titles and the checkbox, popup, and slider recipes are the shared ones. Pads inside a group are `SET_IN` (12).
+Settings pulldowns are 144 px wide and align 12 px inside the group's
+right edge. Their labels start at the left pad, with at least 12 px
+between label and button. Open lists use the same horizontal alignment.
 
 ### General
 
 | Group | Top | Height | Rows |
 | --- | --- | --- | --- |
-| Desktop | 16 | 176 | Color, Pattern, preview, Remember open windows |
-| Menu blinking | 208 | 48 | Off … 3, default 3 |
-| Performance | 272 | 96 | Show window while dragging, Show contents while scrolling, Continue playing out of focus. Rows are 24 px apart |
+| Desktop | 16 | 152 | Color, Pattern, preview |
+| Files Windows | 184 | 112 | Default view, Clear saved views, Remember open windows |
+| Menu blinking | 312 | 48 | Off … 3, default 3 |
 
 Color swatches are 16×16 (`SET_SW`) in two rows of eight, gap 3. Pattern swatches are 28×16 (`SET_PW` × `SET_PH`) in two rows of five, gap 4. The preview is a 64×64 square of the draft color and pattern with a 7 px white menu-bar strip and a black line under it. The shared dotted focus outline sits 3 px outside the focused swatch.
 
-Time format, Date format, Show seconds, and the window drag/scroll boxes take effect while the draft is open, so the clock and this window can be tried immediately. **Continue playing out of focus** stays in the draft until OK or Apply. Cancel, Esc, and the close box put the saved clock, drag, and scroll values back.
+The Default view popup has the five View menu choices in menu order. Its selected value and Remember open windows stay in the draft until OK or Apply. Clear saved views shares the popup's right edge and opens a confirmation with **All**, **Cancel**, and **Remote / Media**. Clearing acts immediately on saved location views. Open Files windows retain their current view, and their pending changes are cleared for the selected locations.
 
 
 ### Screen
 
 Screen group at 16, height 96. Resolution and Colors are stacked popups (`SET_POP_W` 144), with field labels in `PC8x14`. The lists come from `finder_modes_scan`: modes at least 640×480, smallest first, labeled `640 x 480`. Colors lists only the depths that size has: 16 colors, 256 colors, 16-bit, or 32-bit. Linux keeps 640×480, 800×600, and 1024×768. A size on screen that is missing reads Custom and is not a row. An empty list beeps and does not open. A failed mode restores the previous mode and leaves the window open.
 
-Screensaver group at 128, height 64. An unchecked **Screensaver** checkbox and a minutes field with minus and plus buttons. The field starts at 15, accepts digits, a caret, and Backspace and Delete, and clamps to 1–60. Up and Down change the value without leaving the field. Empty or out-of-range text is normalized on leaving the field or on commit. Both controls are in the Tab chain, after Colors.
+Screensaver group at 128, height 64. An unchecked **Screensaver** checkbox and a minutes field with minus and plus buttons. Align the complete minutes control, including the `min` unit label, to the same right inset as the Screen pulldowns. The field starts at 15, accepts digits, a caret, and Backspace and Delete, and clamps to 1–60. Up and Down change the value without leaving the field. Empty or out-of-range text is normalized on leaving the field or on commit. Both controls are in the Tab chain, after Colors.
+
+Performance is at 208, height 96. **Show window while dragging**, **Show contents while scrolling**, and **Continue playing out of focus** are 24 px apart. The drag and scroll settings preview immediately and roll back on Cancel, Esc, or the close box. Background sound stays in the draft until OK or Apply.
 
 ### Mouse
 
@@ -88,8 +93,8 @@ One chain per page. It wraps. On a button, popup, or checkbox, Right and Down mo
 
 | Page | Order |
 | --- | --- |
-| General | icon column, Color, Pattern, Remember open windows, Menu blinking, Show window while dragging, Show contents while scrolling, Continue playing out of focus, Defaults, OK, Cancel, Apply |
-| Screen | icon column, Resolution, Colors, Screensaver, minutes, Defaults, OK, Cancel, Apply |
+| General | icon column, Color, Pattern, Default view, Clear saved views, Remember open windows, Menu blinking, Defaults, OK, Cancel, Apply |
+| Screen | icon column, Resolution, Colors, Screensaver, minutes, Show window while dragging, Show contents while scrolling, Continue playing out of focus, Defaults, OK, Cancel, Apply |
 | Mouse | icon column, Speed, Double-click, Scroll with the mouse wheel, Defaults, OK, Cancel, Apply |
 | Keyboard | icon column, Delay, Rate, Blink, test field, Defaults, OK, Cancel, Apply |
 | Date and Time | icon column, Time format, Date format, Show seconds, Defaults, OK, Cancel, Apply |
@@ -99,7 +104,7 @@ With the icon column focused, Up and Down cycle through all six pages and reveal
 
 ## Commit
 
-**Defaults** loads factory values for the visible page only. General and Date and Time live settings preview immediately. Date and Time Defaults resets only the two formats and Show seconds; General Defaults leaves them alone. Scroll with the mouse wheel does too, and Mouse Defaults turns it back on immediately. Screen size, keyboard timing, and the screensaver stay in the draft until OK or Apply. Cancel still restores the saved values.
+**Defaults** loads factory values for the visible page only. General, Screen, and Date and Time controls with live previews apply immediately. Date and Time Defaults resets only the two formats and Show seconds; General Defaults leaves them alone. Scroll with the mouse wheel does too, and Mouse Defaults turns it back on immediately. Screen size, keyboard timing, and the screensaver stay in the draft until OK or Apply. Cancel still restores the saved values.
 
 OK and Apply write `FINDER.INI` and apply. Cancel, the close box, and Esc discard the draft. A failed mode still saves mouse and desktop and leaves the window open.
 
@@ -116,6 +121,7 @@ OK and Apply write `FINDER.INI` and apply. Cancel, the close box, and Esc discar
 | Show window while dragging | `livedrag` | 0 or 1, default 0 |
 | Show contents while scrolling | `livescroll` | 0 or 1, default 1 |
 | Continue playing out of focus | `soundbg` | 0 or 1, default 0. Applied on OK or Apply |
+| Default view | `folderview` | 0–4 in View menu order. Default 0, by Icon |
 | Menu blinking | `menublink` | 0–3, default 3 |
 | Delay, rate, blink | `keydelay`, `keyrate`, `blink` | 0 is Off |
 | Screensaver | `saver`, `savermin` | off by default. Minutes 1–60, default 15 |

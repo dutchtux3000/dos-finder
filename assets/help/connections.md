@@ -78,7 +78,9 @@ Select a remote file or folder and choose **File > Get Info** or press
 and does not download the file.
 
 Finder removes temporary copies when their windows are closed and skips
-those windows when remembering open windows.
+those windows when remembering open windows. A temporary ZIP and its
+subfolders start in the default Files window view. View changes last
+until the window closes.
 
 To download, select files or folders and choose **File > Copy To**, or
 drag the selection to a local drive, folder, or the desktop. Selected

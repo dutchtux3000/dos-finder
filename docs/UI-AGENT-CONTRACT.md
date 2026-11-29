@@ -112,6 +112,13 @@ anchors, and damage. At 640×480 the default action, its ring, and the
 smallest usable viewport must fit. Check larger modes and each growable
 window's minimum as well. Leave the menu bar and parent chrome clear.
 
+**Align Settings pulldowns to the right.** In the Settings window, keep
+labels on the left and align the right edges of pulldown buttons and their
+open lists to the group's right padding. Leave at least one inner padding
+width between each label and its button. Use the same geometry for drawing
+and hit testing. The Screensaver minutes control, including its unit
+label, and the Files Windows Clear saved views button use the same inset.
+
 **Save forms put Save before Cancel.** Place **Save** to the left of
 **Cancel** in the footer of a New or Edit form, and visit them in that
 order in the keyboard focus chain. Save is the default action. Use the

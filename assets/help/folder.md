@@ -31,6 +31,19 @@ choosing the active sort again reverses it. Clicking a list column header
 also sorts by that column. Folders stay above files. Each folder keeps its
 own selection, layout, and sort choices.
 
+When you close a Files window or quit Finder, a changed view is saved if
+it differs from the default. Finder stores it in VIEWS.INI in the Finder
+folder. Choosing the default again removes that location's saved entry.
+Set the default or clear saved views from [Settings](settings.md) under
+General > Files Windows. This works with Remember open windows turned off.
+For a temporary ZIP opened from FTP, view changes last until the window
+closes. The same applies to folders inside that ZIP.
+
+Each drive path and folder inside a zip has its own view. Floppies and
+CDs share views when the drive letter and path match. FTP folders keep
+views by connection profile and remote folder, with case-sensitive
+names. Moving or renaming a folder changes the path Finder looks up.
+
 If a name is cut off, use the bottom scrollbar to see the rest of it.
 All names scroll together, so shorter names can move out of view. The icons
 and other columns stay in place. Scroll back to the left to see the start

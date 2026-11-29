@@ -216,6 +216,7 @@ APP_SRCS := \
 	src/app/menus.c \
 	src/app/desktop.c \
 	src/app/folder_view.c \
+	src/app/folder_prefs.c \
 	src/app/folder_place.c \
 	src/app/folder_state.c \
 	src/app/about.c \
@@ -886,6 +887,7 @@ test-app: bin $(ZIP_LINUX_OBJS) $(ICONS_H)
 test-folder-state: bin $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -Wl,--wrap=plat_block_alloc -o $(ROOT)/bin/folder_state_test \
 		$(ROOT)/tests/folder_state_test.c $(ROOT)/src/app/folder_state.c \
+		$(ROOT)/src/app/folder_prefs.c $(ROOT)/src/net/profile.c \
 		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/folder_state_test
 

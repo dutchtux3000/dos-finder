@@ -30,7 +30,7 @@ typedef struct {
     char name[FS_NAME_N];
     int archive;
     int window;
-    int replacing;
+    int opening;
 } OpenCopy;
 
 static OpenCopy *g_copies[UI_MAX_WINDOWS + 1];
@@ -95,7 +95,7 @@ app_connection_files_update(void)
     ui = ui_get();
     for (i = 0; i < UI_MAX_WINDOWS + 1; i++) {
         copy = g_copies[i];
-        if (!copy || copy->replacing) continue;
+        if (!copy || copy->opening) continue;
         used = 0;
         for (j = 0; j < UI_MAX_WINDOWS; j++) {
             w = &ui->windows[j];
@@ -267,6 +267,16 @@ open_copy(const char *folder, const char *remote, const FolderRecord *record,
     plat_log_step(started, "ftp open download %s to %s: %d (%s)", remote, path,
                   err, err ? ftp_error(err) : "ok");
     if (!err) {
+        if (copy) {
+            strcpy(copy->path, path);
+            strcpy(copy->folder, image ? folder : "");
+            strcpy(copy->name, record->label);
+            copy->archive = archive;
+            copy->window = -1;
+            /* Opening can redraw before the viewer has published its location. */
+            copy->opening = 1;
+            g_copies[slot] = copy;
+        }
         if (replace) {
             idx = -1;
             if (picture_replace_path(replace, path))
@@ -275,16 +285,12 @@ open_copy(const char *folder, const char *remote, const FolderRecord *record,
         else if (viewer) idx = editor_open_path(path);
         else idx = editor_open_copy(path, record->label);
         if (idx >= 0 && copy) {
-            strcpy(copy->path, path);
-            strcpy(copy->folder, image ? folder : "");
-            strcpy(copy->name, record->label);
-            copy->archive = archive;
             copy->window = idx;
-            copy->replacing = 0;
-            g_copies[slot] = copy;
+            copy->opening = 0;
             app_connection_files_update();
             return 0;
         }
+        if (copy) g_copies[slot] = NULL;
         if (idx < 0) ui_zoom_cancel();
     }
     remove_open_copy(path, host, archive);
@@ -337,11 +343,11 @@ app_connection_picture_step(UiWindow *window, const char *path, int dir)
         if (copy && copy->folder[0] && copy_contains(copy, path)) break;
     }
     if (i == UI_MAX_WINDOWS + 1) return 0;
-    if (copy->replacing) return 1;
+    if (copy->opening) return 1;
 
     /* The decoder may temporarily clear the old model while retrying
      * under memory pressure. Keep its download available for recovery. */
-    copy->replacing = 1;
+    copy->opening = 1;
     memset(&listing, 0, sizeof(listing));
     err = app_connection_list(copy->folder, &listing);
     if (!err) {
@@ -355,7 +361,7 @@ app_connection_picture_step(UiWindow *window, const char *path, int dir)
         }
     }
     fs_listing_clear(&listing);
-    copy->replacing = 0;
+    copy->opening = 0;
     app_connection_files_update();
     report(err);
     return 1;

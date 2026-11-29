@@ -22,8 +22,18 @@ typedef struct {
     int view; /* 0 icon, 1 list */
     int sort; /* 0 name, 1 size, 2 kind, 3 date */
     int sort_dir;
+    int transient; /* Temporary FTP copy, with no on-disk view preferences. */
+    int initial_view, initial_sort, initial_sort_dir;
     int primary, anchor;
 } FolderView;
+
+static inline void
+folder_state_record_view(FolderView *v)
+{
+    v->initial_view = v->view;
+    v->initial_sort = v->sort;
+    v->initial_sort_dir = v->sort_dir;
+}
 
 /* Bind caller-owned state to a listing; does not acquire a reference.
  * Returns 0 or ENOMEM. Clear caller-owned state with folder_state_clear.

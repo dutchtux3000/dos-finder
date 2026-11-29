@@ -829,13 +829,19 @@ editor_open_copy(const char *path, const char *name)
 int
 app_open_folder(const char *path, int x, int y)
 {
-    char host[PLAT_PATH_N];
+    char host[PLAT_PATH_N], child[FS_PATH_N];
 
     (void)x;
     (void)y;
     check_download(path);
     assert(fs_is_zip_name(path));
     assert(plat_host_path(path, host, sizeof(host)) == 0 && plat_readonly(host) == 1);
+    assert(app_connection_copy_path(path));
+    assert(fs_join(child, sizeof(child), path, "SUBDIR") == 0);
+    assert(app_connection_copy_path(child));
+    app_connection_files_update();
+    assert(fs_exists(path) && app_connection_copy_path(path));
+    if (viewer_fail) return -1;
     state.windows[3].in_use = 1;
     state.windows[3].kind = UI_WK_FOLDER;
     state.windows[3].location = copy_location;
@@ -936,6 +942,10 @@ test_ftp_open(void)
     ftp_open_error = 0;
 
     file.label = "A long archive name.zip";
+    viewer_fail = 1;
+    app_connection_open_entry(&view, 0);
+    assert(!app_connection_copy_path(transfer_path) && !fs_exists(transfer_path));
+    viewer_fail = 0;
     app_connection_open_entry(&view, 0);
     assert(strcmp(state.windows[3].title, file.label) == 0);
     assert(fs_join(archive_child, sizeof(archive_child), transfer_path, "SUBDIR") == 0);

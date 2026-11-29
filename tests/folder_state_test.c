@@ -4,7 +4,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "app/folder_prefs.h"
 #include "app/folder_state.h"
+#include "app/prefs.h"
 #include "platform/plat.h"
 #include <errno.h>
 
@@ -381,6 +383,150 @@ write_fixture(const char *root, const char *name)
 }
 
 static void
+expect_view(char *path, int mode, int sort, int direction)
+{
+    FolderView view = {0};
+
+    view.path = path;
+    assert(folder_prefs_load(&view, PREFS_FOLDER_VIEW_ICON) == (mode != 0));
+    assert(view.view == mode && view.sort == sort && view.sort_dir == direction);
+}
+
+static void
+test_view_prefs(const char *root)
+{
+    char host[4096], temp[4096], backup[4096], long_path[FS_PATH_N];
+    FolderView view = {0};
+    FolderView temporary = {0};
+    FolderView *listing;
+    FILE *fp;
+
+    snprintf(host, sizeof(host), "%s/C/VIEWS.INI", root);
+    snprintf(temp, sizeof(temp), "%s/C/VIEWS.TMP", root);
+    snprintf(backup, sizeof(backup), "%s/C/VIEWS.BAK", root);
+    temporary.path = "C:/TEMP/FTP.ZIP";
+    temporary.transient = 1;
+    assert(!folder_prefs_load(&temporary, PREFS_FOLDER_VIEW_DATE));
+    assert(temporary.view == 1 && temporary.sort == 3 && temporary.sort_dir == 0);
+    folder_state_choose_column(&temporary, 1, 1);
+    assert(temporary.sort == 1 && temporary.sort_dir == 0);
+    assert(folder_prefs_save(&temporary, PREFS_FOLDER_VIEW_DATE) == 0);
+    assert(access(host, F_OK) != 0);
+    expect_view("C:/", 0, 0, 0);
+    view.path = "C:/";
+    folder_prefs_load(&view, PREFS_FOLDER_VIEW_ICON);
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0 && access(host, F_OK) != 0);
+    /* Changing back to icons without an existing entry still needs no file. */
+    view.view = 1;
+    folder_state_record_view(&view);
+    view.view = 0;
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0 && access(host, F_OK) != 0);
+    folder_state_record_view(&view);
+    view.view = 1;
+    view.sort_dir = 1;
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0);
+    listing = folder_state_acquire("C:/");
+    assert(listing != NULL && listing->n == 3);
+    folder_prefs_load(listing, PREFS_FOLDER_VIEW_ICON);
+    assert(listing->view == 1 && listing->sort_dir == 1);
+    /* VIEWS.INI is listed as well, so a descending name sort puts it first. */
+    assert(strcmp(listing->ents[0].file->label, "VIEWS.INI") == 0);
+    assert(folder_state_sel_count(listing) == 0);
+    assert(mkdir(temp, 0700) == 0);
+    assert(folder_prefs_save(listing, PREFS_FOLDER_VIEW_ICON) == 0);
+    listing->sort_dir = 0;
+    assert(folder_prefs_save(listing, PREFS_FOLDER_VIEW_ICON) != 0);
+    listing->sort_dir = 1;
+    assert(folder_prefs_save(listing, PREFS_FOLDER_VIEW_ICON) == 0);
+    assert(rmdir(temp) == 0);
+    folder_state_release(listing);
+
+    view.path = "C:/Games/One.zip/A = 100%";
+    view.sort = 2;
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0);
+    expect_view("c:\\GAMES\\.\\ONE.ZIP\\a = 100%\\", 1, 2, 1);
+    temporary.path = view.path;
+    assert(!folder_prefs_load(&temporary, PREFS_FOLDER_VIEW_ICON));
+    assert(temporary.view == 0 && temporary.sort == 0 && temporary.sort_dir == 0);
+    folder_state_choose_column(&temporary, 3, 0);
+    assert(folder_prefs_save(&temporary, PREFS_FOLDER_VIEW_ICON) == 0);
+    expect_view(view.path, 1, 2, 1);
+    expect_view("C:/Games/Two.zip/A = 100%", 0, 0, 0);
+    expect_view("D:/Games/One.zip/A = 100%", 0, 0, 0);
+    view.path = "@1:/Games/Save";
+    view.sort = 3;
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0);
+    expect_view("@1:/Games/Save", 1, 3, 1);
+    expect_view("@1:/Games/save", 0, 0, 0);
+    expect_view("@2:/Games/Save", 0, 0, 0);
+
+    memcpy(long_path, "C:/A/", 5);
+    memset(long_path + 5, '%', sizeof(long_path) - 6);
+    long_path[sizeof(long_path) - 1] = '\0';
+    view.path = long_path;
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0);
+    expect_view(long_path, 1, 3, 1);
+
+    fp = fopen(host, "a");
+    assert(fp != NULL);
+    assert(fputs("C:/=3,0,0\nC:/MALFORMED=1,8,1\n", fp) != EOF);
+    assert(fclose(fp) == 0);
+    expect_view("C:/", 1, 0, 1);
+    expect_view("C:/MALFORMED", 0, 0, 0);
+    assert(rename(host, backup) == 0);
+    expect_view("C:/", 1, 0, 1);
+    view.path = "c:\\";
+    folder_prefs_load(&view, PREFS_FOLDER_VIEW_ICON);
+    view.view = 0;
+    assert(mkdir(temp, 0700) == 0);
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) != 0);
+    expect_view("C:/", 1, 0, 1);
+    assert(rmdir(temp) == 0);
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0);
+    expect_view("C:/", 0, 0, 0);
+    expect_view("@1:/Games/Save", 1, 3, 1);
+    /* A sort-only change in an existing list is also persisted. */
+    view.path = "@1:/Games/Save";
+    folder_prefs_load(&view, PREFS_FOLDER_VIEW_ICON);
+    view.sort = 1;
+    view.sort_dir = 0;
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0);
+    expect_view(view.path, 1, 1, 0);
+
+    view.path = "C:/DEFAULT";
+    assert(!folder_prefs_load(&view, PREFS_FOLDER_VIEW_DATE));
+    assert(view.view == 1 && view.sort == 3 && view.sort_dir == 0);
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_DATE) == 0);
+    view.view = 0;
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_DATE) == 0);
+    assert(folder_prefs_load(&view, PREFS_FOLDER_VIEW_DATE) && view.view == 0);
+    view.view = 1;
+    view.sort = 3;
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_DATE) == 0);
+    assert(!folder_prefs_load(&view, PREFS_FOLDER_VIEW_DATE) && view.sort == 3);
+    view.sort_dir = 1;
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_DATE) == 0);
+    expect_view(view.path, 1, 3, 1);
+
+    /* A recorded CD remains identifiable after the drive disappears. */
+    fp = fopen(host, "a");
+    assert(fp != NULL);
+    assert(fputs("X:/DISC=1,1,0,R\nA:/FLOPPY=1,1,0\n", fp) != EOF);
+    assert(fclose(fp) == 0);
+    expect_view("X:/DISC", 1, 1, 0);
+    assert(folder_prefs_clear(1) == 0);
+    expect_view("X:/DISC", 0, 0, 0);
+    expect_view("A:/FLOPPY", 0, 0, 0);
+    expect_view("@1:/Games/Save", 0, 0, 0);
+    expect_view("C:/DEFAULT", 1, 3, 1);
+    assert(folder_prefs_clear(0) == 0);
+    expect_view("C:/DEFAULT", 0, 0, 0);
+    assert(!folder_prefs_load(&view, PREFS_FOLDER_VIEW_KIND) && view.sort == 2);
+    assert(unlink(host) == 0);
+    assert(folder_prefs_clear(0) == 0 && access(host, F_OK) != 0);
+}
+
+static void
 test_live_listing(void)
 {
     char root[] = "/tmp/finder-folder-state-XXXXXX";
@@ -445,6 +591,7 @@ test_live_listing(void)
     folder_state_release(a);
     folder_state_release(NULL);
     assert(folder_state_reload(NULL) == -1);
+    test_view_prefs(root);
     snprintf(host, sizeof(host), "%s/C/A.TXT", root); assert(unlink(host) == 0);
     snprintf(host, sizeof(host), "%s/C/B.TXT", root); assert(unlink(host) == 0);
     snprintf(host, sizeof(host), "%s/C", root); assert(rmdir(host) == 0);
@@ -462,6 +609,6 @@ main(void)
     test_independent_views();
     test_long_focus();
     test_live_listing();
-    puts("Folder state: selection, sorting, independent views, layout, LFN, reload, and lifetime passed");
+    puts("Folder state: selection, sorting, view persistence, layout, LFN, reload, and lifetime passed");
     return 0;
 }

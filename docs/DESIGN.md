@@ -812,9 +812,8 @@ Grow box occupies the 16×16 at `(x+w-UI_FRAME-16, y+h-UI_FRAME-16)` **on top of
 ### Window manager
 
 Settings keeps its page selector and footer fixed around a clipped, vertically
-scrollable control pane. General uses separate Desktop, Performance, Menu
-blinking groups with compact gaps between their borders and labels.
-Remember open windows sits directly below Show seconds in Desktop. The vertical scrollbar uses the
+scrollable control pane. General contains Desktop, Files Windows, and Menu blinking groups.
+Screen contains Screen, Screensaver, and Performance groups. The vertical scrollbar uses the
 ordinary arrow and thumb drawing, visible only when the page overflows its
 viewport, with click/hold arrows, track paging and thumb
 dragging. Thumb dragging follows Show contents while scrolling. Page Up/Down and
@@ -822,8 +821,8 @@ the wheel scroll the controls; Tab reveals the focused control. Each page keeps
 its own scroll offset while Settings is open. Controls outside the viewport do
 not receive clicks through the footer. Settings still fits in 448 by 380 pixels.
 
-**Remember open windows** is an unchecked checkbox in the Desktop group
-on General, directly below Show seconds in both visual and Tab order. OK and Apply
+**Remember open windows** is an unchecked checkbox in the Files Windows
+group on General, after Default view and Clear saved views in visual and Tab order. OK and Apply
 save the choice; Cancel, the close box, and Esc discard the draft. The choice
 and the last confirmed quit's list live in `FINDER.WIN` beside the executable
 (`plat_install_dir`), with no new `FINDER.INI` key. Default-off quits write no
@@ -836,8 +835,8 @@ with Cancel and Quit buttons. Cancel leaves Finder open; Quit continues shutdown
 without saving the window list, after the document save confirmations above.
 
 `src/app/session.c` records folder, named document, and picture paths, frames,
-stacking order and focus. Folders retain view, sort column and direction;
-pictures retain scale and their original archive path. Maximized windows also
+stacking order and focus. Files windows use their saved location view or
+the configured default. Pictures retain scale and their original archive path. Maximized windows also
 retain their normal frames. Remote folders store a profile ID and a remote path. Finder asks once
 per profile after the desktop is visible. Other windows and unnamed
 documents are excluded.
@@ -860,7 +859,7 @@ commit, cancel, hit targets, scrolling and Tab order.
 - Clip children: all content drawing is done with `GrSetClipBox` on the content rect after `GrSetContext(back)`.
 - Desktop is not a `UiWindow`; it is a layer behind all windows.
 - Max 16 windows in the pool; **max 8 folder windows** (Key Decision 19). A 9th folder or a 17th window: Alert “Too many windows to open.” and **refuse** (do not close LRU).
-- **Scrollbar thumb:** `thumb_len = max(UI_SCROLL_THUMB_MIN, track_len * visible / content)` with integer math; white fill, 1 px black border. If `content <= visible`, draw a **white track only** (no thumb, no dither), arrows still present. Active track is 50% dither (`Scrollbar-display.png`). Page-click (track above/below thumb) moves by `visible - 16`. An arrow click moves by 16 px. Holding the arrow repeats that step (250 ms, then every 50 ms) until that end of the file or list, or until the button is released. The held arrow button is filled black and its triangle is white. The same hold applies to the Open/Save list, one row at a time. Dragging a scrollbar thumb moves the content on every step when `FINDER.INI` `livescroll` is 1 (the default, **Show contents while scrolling**). That covers a folder, a picture, a document, the license window, and the Open/Save file list. When it is 0, the thumb moves and the content changes once on release. Arrow clicks and page clicks still scroll on each step. The checkbox sits on the General settings page with **Show window while dragging**. It applies immediately. Cancel, the close box, and Esc restore the saved value. **Scroll with the mouse wheel** (`FINDER.INI` `wheel`, default on) is the checkbox under Double-click on the Mouse page. One notch scrolls the view under the pointer and does not raise that window: three rows in a folder list, Search results, or an Open/Save list; one icon row in icon view; 48 px in a document, a picture, the license window, or the Settings pane. The CD drive and track lists move three rows when those lists scroll. The installer license page moves three lines and has no checkbox. Off, a notch does nothing. The content moves on the notch, including when Show contents while scrolling is off. Cancel, the close box, and Esc restore the saved choice.
+- **Scrollbar thumb:** `thumb_len = max(UI_SCROLL_THUMB_MIN, track_len * visible / content)` with integer math; white fill, 1 px black border. If `content <= visible`, draw a **white track only** (no thumb, no dither), arrows still present. Active track is 50% dither (`Scrollbar-display.png`). Page-click (track above/below thumb) moves by `visible - 16`. An arrow click moves by 16 px. Holding the arrow repeats that step (250 ms, then every 50 ms) until that end of the file or list, or until the button is released. The held arrow button is filled black and its triangle is white. The same hold applies to the Open/Save list, one row at a time. Dragging a scrollbar thumb moves the content on every step when `FINDER.INI` `livescroll` is 1 (the default, **Show contents while scrolling**). That covers a folder, a picture, a document, the license window, and the Open/Save file list. When it is 0, the thumb moves and the content changes once on release. Arrow clicks and page clicks still scroll on each step. The checkbox sits in Screen > Performance with **Show window while dragging**. It applies immediately. Cancel, the close box, and Esc restore the saved value. **Scroll with the mouse wheel** (`FINDER.INI` `wheel`, default on) is the checkbox under Double-click on the Mouse page. One notch scrolls the view under the pointer and does not raise that window: three rows in a folder list, Search results, or an Open/Save list; one icon row in icon view; 48 px in a document, a picture, the license window, or the Settings pane. The CD drive and track lists move three rows when those lists scroll. The installer license page moves three lines and has no checkbox. Off, a notch does nothing. The content moves on the notch, including when Show contents while scrolling is off. Cancel, the close box, and Esc restore the saved choice.
 - **Beep:** `plat_beep()` — DOS: `write(1, "\a", 1)` or DJGPP `sound`/`delay` 80 ms @ 880 Hz then `nosound`; Linux: `XBell` if we have the Display (MGRX does not export it) otherwise `write(2, "\a", 1)`. Used for modal outside-click and disabled menu item.
 
 ### Menu bar + pulldown
@@ -1135,7 +1134,33 @@ Info strip format (Files Window.png):
 
 Left / center / right, each anchored on its own (`items` at the left pad, `in disk` on the window center, `available` at the same pad from the right edge). Font is `GrFont_PC6x8`. Under the text, two 1 px rules with a 1 px white gap span the window; the lower rule is the vertical scrollbar’s top edge. Update on refresh. “items” counts entries in the model, not selection. A floppy or CD-ROM that has not been opened leaves the center and the right blank. After that drive’s listing succeeds, those phrases show the stored size. When that open folder or drive cannot be written, `gfx/glyphs/folder_lock.png` sits at the left pad, then a 4 px gap, then the item count. The center phrase starts after that count. The strip does not invert the lock. While that window is locked, the icons inside it do not draw a second lock. In a window that can be written, a read-only file or folder draws `icon_lock.png` at the lower right of its icon in icon view. In list view a folder draws `folder_lock.png` and a file draws `icon_lock_16.png`, both at the lower right of the 16×16 icon. A selected icon inverts that badge.
 
-One window per folder path. Opening an already-open folder raises it. Opening an already-open floppy or CD-ROM folder also reads that disc again. View mode is **per window** (not global); default `view=0` (icon).
+One window per folder path. Opening an already-open folder raises it. Opening an already-open floppy or CD-ROM folder also reads that disc again. View mode is **per window**. A new location uses the default selected in Settings.
+
+On close and confirmed quit, Finder compares the view with the choices
+the window opened with. An unchanged view leaves the file untouched.
+A change that differs from the configured default stores the view and
+sort choices in `VIEWS.INI` beside `FINDER.INI`. Returning to the configured
+default removes an existing entry. Each new Files window reads the
+choices for its location. DOS locations use the normalized,
+case-insensitive drive path, including the archive and member path for a
+ZIP folder. Floppies and CDs share preferences by drive letter and path.
+FTP locations use the connection profile ID and case-sensitive remote
+path. Temporary ZIPs opened from FTP and their member folders use the
+default at open and keep view changes only in the current window.
+Preferences belong to the path and stay there if a folder moves or
+is renamed. Saving these choices works with Remember open windows off.
+Restored windows use the same location lookup at startup. Returning from
+a launched program uses the launch snapshot to resume the current view.
+
+General > Files Windows offers the default view choices from the View
+menu. The list choices start ascending. OK and Apply save `folderview`
+(0 for icons, 1–4 for Name, Size, Kind, and Date) in `FINDER.INI`.
+**Clear saved views...** confirms clearing all locations or just FTP,
+floppy, and CD-ROM locations. A removable record carries its drive type
+in `VIEWS.INI` so it can be cleared after the drive disappears. Clearing
+uses cached drive information for older records and makes no media
+probes. It applies immediately and leaves the current view of open
+windows in place. Only later changes to those views can save again.
 
 ### List view
 
@@ -1311,7 +1336,7 @@ Generated DOS extraction paths use at most 252 characters, leaving room for DJGP
 | Folder inside a zip | Next level of that archive |
 | Text file inside a zip | Editor. Save writes that entry back. |
 | Picture inside a zip | Picture window. That entry is copied to a temp file whose name keeps the picture's 8.3 extension (`.JPEG` is `.JPG` and `.TIFF` is `.TIF`). The file goes in an existing temp directory (`TEMP` or `TMP`, then `\TEMP` on a hard disk, C: first). If none exists, `TEMP` is created in the install directory when that drive is a hard disk. Otherwise the file is placed in the root of C:. Close deletes the temp. The archive is not changed. Fewer than 256 colors does not extract. Opening that entry again raises the window. |
-| `.WAV` / `.MP3` / `.MOD` / `.S3M` / `.XM` / `.MID` / `.MIDI` | Sound window. Not the editor. Any case. A directory with that name stays a folder. One modeless window: a later sound replaces it and plays from the start. The title is the file name. When that window is front, the menu bar is the DF menu, File, Controls, Window, and Help. File is Open (Ctrl+O), Close (Ctrl+W), and Sound information (Ctrl+I). Open asks for another sound. A name that is not a sound alerts “This file is not a sound.” and leaves the current file. Sound information opens Info for this file. Controls is Play or Pause (Space) and Stop (Ctrl+S). The row reads Pause while the file is playing and Play while it is paused or stopped. That row and the Play/Pause button do the same thing. Stop returns to the start. The player shows optional metadata above the position slider. A tracker module shows its stored title in `GrFont_PC8x8`. An MP3 shows its ID3 title in `GrFont_PC8x8`, then `by <artist>` and `from <album>` in `GrFont_PC6x8`. Each missing field takes no space. The frame grows or shrinks with the visible rows when a sound replaces another. Below the slider are a Play/Pause button and a Stop button, the status (Sound, Playing, Paused, or Stopped) in `GrFont_PC6x8` and the elapsed time over the length in `GrFont_PC8x8`. The marks are `gfx/glyphs/play.png`, `pause.png`, and `stop.png`. While the sound is playing the button shows `pause.png`. While it is paused or stopped it shows `play.png`. Stop shows `stop.png`. A pressed button inverts the mark. Edit a PNG and rebuild. Play/Pause pauses and resumes. Stop returns to the start. The slider seeks. `.MOD`, `.S3M`, and `.XM` render 16-bit stereo PCM at 22050 Hz with interpolation off, follow the PCM mixer level, do not open OPL3, and play once to their length, then show Stopped. There is no loop button. A module larger than 8 MB alerts “There is not enough memory.” and does not open. Close stops playback. A 16-color screen can still play. A file that cannot be played alerts “This file is not a sound.” and a second line that says why. An alert keeps the sound playing. Copy, Move, and Delete pause a file and resume when the operation ends. Search pauses a playing file for the walk and resumes when the walk ends; a file that was already paused stays paused, and a disc keeps playing. The disc pauses only while a Copy reads that disc. A paused disc stays paused. Move and Delete leave the disc playing. Settings → General → Performance, **Continue playing out of focus**, is off by default (`soundbg`). Off pauses a file while the sound window is not front and resumes when it is front again. On keeps a file playing. A disc keeps playing either way. An alert does not move the front window. An audio-only CD lists its tracks in that volume's root. A hybrid lists its files and does not list tracks. DF → CD-Player, under Calculator, opens its own window and does not stop a file. Opening a file does not stop the disc. When that window is front, the menu bar is the DF menu, File, Controls, Tracks, Window, and Help. File Open lists the CD-ROM drives. Tracks lists the playable tracks. Track information opens Info. While the disc is playing or paused, Track information and a new folder window use the table of contents already read and do not search the disc. The closed window is 320 px wide. While a disc is loaded, a CD-ROM list a quarter of that row wide and a wider track list sit on one row. An empty list is dotted, and a click does nothing. Play/Pause and Stop are dotted in that same case, and a click does nothing. Prev and Next are icon buttons (`gfx/glyphs/prev.png` and `next.png`) beside Play/Pause and Stop. The sound window omits those four controls. The drive plays the disc. Choosing a drive loads track 1, stopped. Choosing a track, Prev, and Next play from the start and do not wrap. Prev is disabled when there is no previous track, and Next when there is no next track. The mark is dotted like a disabled menu item, and a click does nothing. When a playing track finishes, the next track starts from the beginning when the disc has one. The last track returns to its start and shows Stopped. It does not beep and it does not wrap. A track is not a file. Copy, Move, Delete, Rename, Duplicate, Compress, Get Info, and a drag that would write it beep and write nothing. |
+| `.WAV` / `.MP3` / `.MOD` / `.S3M` / `.XM` / `.MID` / `.MIDI` | Sound window. Not the editor. Any case. A directory with that name stays a folder. One modeless window: a later sound replaces it and plays from the start. The title is the file name. When that window is front, the menu bar is the DF menu, File, Controls, Window, and Help. File is Open (Ctrl+O), Close (Ctrl+W), and Sound information (Ctrl+I). Open asks for another sound. A name that is not a sound alerts “This file is not a sound.” and leaves the current file. Sound information opens Info for this file. Controls is Play or Pause (Space) and Stop (Ctrl+S). The row reads Pause while the file is playing and Play while it is paused or stopped. That row and the Play/Pause button do the same thing. Stop returns to the start. The player shows optional metadata above the position slider. A tracker module shows its stored title in `GrFont_PC8x8`. An MP3 shows its ID3 title in `GrFont_PC8x8`, then `by <artist>` and `from <album>` in `GrFont_PC6x8`. Each missing field takes no space. The frame grows or shrinks with the visible rows when a sound replaces another. Below the slider are a Play/Pause button and a Stop button, the status (Sound, Playing, Paused, or Stopped) in `GrFont_PC6x8` and the elapsed time over the length in `GrFont_PC8x8`. The marks are `gfx/glyphs/play.png`, `pause.png`, and `stop.png`. While the sound is playing the button shows `pause.png`. While it is paused or stopped it shows `play.png`. Stop shows `stop.png`. A pressed button inverts the mark. Edit a PNG and rebuild. Play/Pause pauses and resumes. Stop returns to the start. The slider seeks. `.MOD`, `.S3M`, and `.XM` render 16-bit stereo PCM at 22050 Hz with interpolation off, follow the PCM mixer level, do not open OPL3, and play once to their length, then show Stopped. There is no loop button. A module larger than 8 MB alerts “There is not enough memory.” and does not open. Close stops playback. A 16-color screen can still play. A file that cannot be played alerts “This file is not a sound.” and a second line that says why. An alert keeps the sound playing. Copy, Move, and Delete pause a file and resume when the operation ends. Search pauses a playing file for the walk and resumes when the walk ends; a file that was already paused stays paused, and a disc keeps playing. The disc pauses only while a Copy reads that disc. A paused disc stays paused. Move and Delete leave the disc playing. Settings → Screen → Performance, **Continue playing out of focus**, is off by default (`soundbg`). Off pauses a file while the sound window is not front and resumes when it is front again. On keeps a file playing. A disc keeps playing either way. An alert does not move the front window. An audio-only CD lists its tracks in that volume's root. A hybrid lists its files and does not list tracks. DF → CD-Player, under Calculator, opens its own window and does not stop a file. Opening a file does not stop the disc. When that window is front, the menu bar is the DF menu, File, Controls, Tracks, Window, and Help. File Open lists the CD-ROM drives. Tracks lists the playable tracks. Track information opens Info. While the disc is playing or paused, Track information and a new folder window use the table of contents already read and do not search the disc. The closed window is 320 px wide. While a disc is loaded, a CD-ROM list a quarter of that row wide and a wider track list sit on one row. An empty list is dotted, and a click does nothing. Play/Pause and Stop are dotted in that same case, and a click does nothing. Prev and Next are icon buttons (`gfx/glyphs/prev.png` and `next.png`) beside Play/Pause and Stop. The sound window omits those four controls. The drive plays the disc. Choosing a drive loads track 1, stopped. Choosing a track, Prev, and Next play from the start and do not wrap. Prev is disabled when there is no previous track, and Next when there is no next track. The mark is dotted like a disabled menu item, and a click does nothing. When a playing track finishes, the next track starts from the beginning when the disc has one. The last track returns to its start and shows Stopped. It does not beep and it does not wrap. A track is not a file. Copy, Move, Delete, Rename, Duplicate, Compress, Get Info, and a drag that would write it beep and write nothing. |
 | Sound inside a zip | Sound window. The entry is copied to a temp the same way as a picture. `.WAV`, `.MP3`, `.MOD`, `.S3M`, `.XM`, and `.MID` keep their extension. `.MIDI` is written as `.MID`. Close deletes the temp and does not write the entry back. |
 | `.ZIP` stored inside another archive | File. It is not opened as a folder. |
 
@@ -1611,16 +1636,16 @@ first. The section list scrolls independently with the wheel, its scrollbar,
 and Page Up/Down while focused. Up/Down selects and reveals a section.
 The window stays 448×380. Date and Time Defaults resets only that page.
 The right side uses titled groups, with
-controls stacked vertically. General combines desktop,
-window drag, live scrolling, background sound, and
-menu blinking. **Continue playing out of focus** is in Performance and is off
+controls stacked vertically. General contains desktop, Files Windows,
+and Menu blinking. Screen > Performance contains window drag, live
+scrolling, and background sound. **Continue playing out of focus** is off
 by default (`FINDER.INI` `soundbg` 0). Off pauses a file while
 the sound window is not front and resumes it, without rewinding,
 when that window is front again. On keeps a file playing. A disc
 keeps playing either way. A modal alert
 does not change the front window. The choice stays draft until
 OK or Apply.
-Menu blinking sits directly below Desktop on General. It has Off, 1, 2,
+Menu blinking sits below Files Windows on General. It has Off, 1, 2,
 and 3 steps (default 3), stored
 as `menublink` in `FINDER.INI` and clamped to 0..3. It stays
 draft until OK or Apply; Cancel, Esc, and the close box drop it.
@@ -1638,7 +1663,7 @@ Settings resolution and colors, the Open/Save folder list, the
 CD drive and track lists, and the gallery sample list.
 `ui_choice_blink` in `src/ui/ui_menu.c` is that loop. Esc and a
 click outside do not blink.
-General content is 384 px high and scrolls inside the 448×380 frame.
+General content is 368 px high and scrolls inside the 448×380 frame.
 Performance is 96 px high. Its third row is the background-sound checkbox.
 Mouse and Keyboard use 44 px slider row spacing. Their first slider
 starts 40 px below the pane origin. The Mouse test square starts at

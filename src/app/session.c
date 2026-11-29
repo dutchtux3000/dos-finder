@@ -363,10 +363,11 @@ session_restore(void)
     UiWindow *w;
     FolderView *m;
     const SavedWindow *s;
-    int i, idx, front, held, count, attempts, j;
+    int i, idx, front, held, count, attempts, j, run_restore;
     unsigned long started, one, attempted[UI_MAX_WINDOWS], id;
 
     if (!g_enabled && !g_run_restore) return;
+    run_restore = g_run_restore;
     g_run_restore = 0;
     started = plat_msec();
     plat_log("windows restore begin count=%d", g_count);
@@ -424,8 +425,11 @@ session_restore(void)
         w = &ui->windows[idx];
         if ((s->kind == 'F' || s->kind == 'R') && w->model != NULL) {
             m = (FolderView *)w->model;
-            m->view = s->view; m->sort = s->sort; m->sort_dir = s->dir;
-            folder_state_sort(m);
+            if (run_restore) {
+                m->view = s->view; m->sort = s->sort; m->sort_dir = s->dir;
+                folder_state_sort(m);
+                folder_state_record_view(m);
+            }
         } else if (s->kind == 'P') picture_set_zoom(s->scale);
         w->x = s->x; w->y = s->y; w->w = s->w; w->h = s->h;
         w->zoomed = s->zoomed;

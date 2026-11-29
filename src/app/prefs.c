@@ -92,6 +92,7 @@ prefs_defaults(FinderPrefs *p)
     p->keyrate = PREFS_KEY_RATE_DEFAULT;
     p->blink = 500;
     p->menublink = 3;
+    p->folderview = PREFS_FOLDER_VIEW_ICON;
     p->soundbg = 0;
     p->mutemaster = 0;
     p->mutepcm = 0;
@@ -161,6 +162,8 @@ prefs_sanitize(FinderPrefs *p)
     if (p->menublink > 3) {
         p->menublink = 3;
     }
+    if (p->folderview < 0 || p->folderview >= PREFS_FOLDER_VIEW_N)
+        p->folderview = PREFS_FOLDER_VIEW_ICON;
     p->saver = p->saver ? 1 : 0;
     p->savermin = plat_clamp_int(p->savermin, 1, 60);
     p->hour12 = p->hour12 ? 1 : 0;
@@ -296,6 +299,8 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
         p->keyrate = n;
     } else if (key_eq(key, "menublink")) {
         p->menublink = n;
+    } else if (key_eq(key, "folderview")) {
+        p->folderview = n;
     } else if (key_eq(key, "blink")) {
         p->blink = n;
     } else if (key_eq(key, "width")) {
@@ -451,6 +456,7 @@ prefs_save(void)
     fprintf(fp, "keyrate=%d\n", p.keyrate);
     fprintf(fp, "blink=%d\n", p.blink);
     fprintf(fp, "menublink=%d\n", p.menublink);
+    fprintf(fp, "folderview=%d\n", p.folderview);
     fprintf(fp, "mouse=%d\n", p.mouse);
     fprintf(fp, "dblclick=%d\n", p.dblclick_ms);
     fprintf(fp, "color=%d\n", p.color);

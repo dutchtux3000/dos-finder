@@ -241,7 +241,10 @@ main(void)
     test_ui.windows[1].scroll_y = 80;
     assert(session_save_run(temp) == 0 && !session_enabled());
     assert(access(host, F_OK) != 0);
+    folder.view = folder.sort = folder.sort_dir = 0;
     clear_ui(); session_load_run(temp); session_restore();
+    assert(folder.view == 1 && folder.sort == 2 && folder.sort_dir == 1);
+    assert(folder.initial_view == 1 && folder.initial_sort == 2 && folder.initial_sort_dir == 1);
     assert(!session_enabled() && open_count == 3);
     assert(!strcmp(opened[2], "C:/START.BAT") && document.text.caret == 42);
     assert(test_ui.windows[2].scroll_y == 80 && document.scroll_y == 80);
@@ -263,7 +266,10 @@ main(void)
     assert(strcmp(opened[1], "C:/FOLDER") == 0);
     assert(strcmp(opened[2], "C:/NOTE.TXT") == 0);
     assert(picture.scale == PIC_ZOOM_FIT && test_ui.active_win == 2);
-    assert(folder.view == 1 && folder.sort == 2 && folder.sort_dir == 1);
+    assert(folder.view == 0 && folder.sort == 0 && folder.sort_dir == 0);
+    folder.view = 1; folder.sort = 3; folder.sort_dir = 0;
+    clear_ui(); session_restore(); assert_restored(3);
+    assert(folder.view == 1 && folder.sort == 3 && folder.sort_dir == 0);
     /* Lower depth skips pictures before even querying their path. */
     depth = 4;
     clear_ui(); session_restore(); assert_restored(2);

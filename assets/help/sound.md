@@ -50,7 +50,7 @@ level.
 
 ## Playback while you work
 By default, a playing file pauses when its window loses focus and resumes
-when it comes to the front. In [Settings](settings.md), General > Performance,
+when it comes to the front. In [Settings](settings.md), Screen > Performance,
 enable **Continue playing out of focus** to keep it playing in the background.
 A file you paused yourself remains paused.
 

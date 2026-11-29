@@ -12,6 +12,11 @@
 #define PREFS_DBL_MIN   100
 #define PREFS_DBL_MAX   900
 
+enum {
+    PREFS_FOLDER_VIEW_ICON, PREFS_FOLDER_VIEW_NAME, PREFS_FOLDER_VIEW_SIZE,
+    PREFS_FOLDER_VIEW_KIND, PREFS_FOLDER_VIEW_DATE, PREFS_FOLDER_VIEW_N
+};
+
 /* mouse 0 is slowest, 4 is 1:1 (the v1 speed), 8 is fastest.
  * dblclick_ms is snapped to 100 ms steps from 100 to 900. Default 500.
  * color is an EGA index 0..15. pattern is 0..UI_DESK_PATTERNS-1.
@@ -54,6 +59,7 @@ typedef struct FinderPrefs {
     int keyrate;
     int blink;
     int menublink; /* Chosen menu row blinks: 0..3, default 3. */
+    int folderview; /* Default Files window view, in View menu order. */
     int soundbg;  /* 1 keeps a file playing when its window is not front. */
     int mutemaster, mutepcm, mutemidi, mutecd; /* Default off; levels retained. */
     int volmaster, volpcm, volmidi, volcd; /* 0..31, default full. */

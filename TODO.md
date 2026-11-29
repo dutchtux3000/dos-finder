@@ -365,6 +365,26 @@ Open items are listed first. Done items are under the Done heading, in the same 
 
 ## Features (from the v1 follow-up list)
 
+- [x] **Remember Files window view options by location.** On close and
+      confirmed quit, save view changes that differ from the configured
+      default in `VIEWS.INI` beside `FINDER.INI`. Leave the file untouched
+      when a view ends as it opened. Returning to the default removes its
+      entry. General > Files Windows offers the five View menu choices,
+      Remember open windows, and a confirmed clear for all locations or
+      only FTP, floppies, and CDs. Performance moves to Screen. DOS paths
+      include the drive and ZIP member path and match case-insensitively.
+      FTP uses the profile ID and case-sensitive remote path. A removable
+      drive marker permits clearing saved entries after it disappears.
+      Startup-restored windows use the same saved views and default.
+      Keep the launch snapshot's view when returning from another program.
+      Align Settings pulldowns and Clear saved views at the right group
+      inset. Put Clear saved views above Remember open windows in visual
+      and Tab order.
+      Temporary ZIPs opened from FTP and their member folders use the
+      configured default and keep changes only while each window is open.
+      Verify path matching, defaults, invalid entries, interrupted-save
+      recovery, session behavior, and Settings confirmation and routing.
+
 - [x] **FTP folders through libcurl.** Finder opens explicit
       FTPS and plain FTP folders. curl builds for this
       toolchain: DJGPP 2.04 or newer, which this tree has,
@@ -1500,6 +1520,8 @@ Open items are listed first. Done items are under the Done heading, in the same 
       checkbox and editable minutes field with digit entry, selection,
       caret navigation, deletion, Up/Down adjustment, draft rollback,
       INI defaults/clamps, and headless timeout/rollover checks.
+      Align the minutes control and unit label to the Screen pulldowns'
+      right inset and verify the field and button hit regions.
       `make test-settings`, `make linux`, `make dos`, `make uitest`, and
       `make uitest-dos` pass.
 

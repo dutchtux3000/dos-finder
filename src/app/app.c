@@ -147,8 +147,13 @@ app_request_quit(void)
         }
     }
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_DOCUMENT) {
+        if (!ui->windows[i].in_use) continue;
+        if (ui->windows[i].kind == UI_WK_DOCUMENT) {
             editor_dispose(&ui->windows[i]);
+            ui_window_destroy(i);
+        } else if (ui->windows[i].kind == UI_WK_FOLDER
+                   && ui->windows[i].close_query != NULL
+                   && ui->windows[i].close_query(&ui->windows[i])) {
             ui_window_destroy(i);
         }
     }

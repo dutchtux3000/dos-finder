@@ -18,25 +18,37 @@ adjust a focused control, and Space for a focused checkbox.
 Pulldowns show a dotted outline when they have keyboard focus.
 
 ## General
-Choose a desktop color and pattern and inspect the preview. **Remember
-open windows** controls whether supported folder, editor, and picture windows
-are restored next time. Help and utility windows are not saved as documents.
-For saved FTP folders, Finder asks once for each connection. See
-[Connections](connections.md).
+Choose a desktop color and pattern and inspect the preview. Menu blinking
+controls the flash when a menu or popup choice is selected.
 
-The Performance group includes **Show contents while dragging** and
-**Show contents while scrolling**. Turning a preview off uses a dotted
-outline or delays content movement until release; it does not prevent scrolling.
-**Continue playing out of focus** keeps [sound files](sound.md) playing
-when another window is front. Audio CDs have their own playback behavior.
-Menu blinking controls the flash when a menu or popup choice is selected.
+In **Files Windows**, **Default view** offers **by Icon**, **by Name**,
+**by Size**, **by Kind**, and **by Date**. Lists start in ascending order.
+Apply or OK sets the view for locations without their own saved choice.
+See [Folders](folder.md).
+
+Use **Clear saved views...** on the right to choose which locations to
+clear. **All** clears every saved view. **Remote / Media** clears views
+for FTP folders, floppies, and CDs. The chosen reset takes effect
+immediately. Open Files windows keep
+their current view. The affected locations use the default on reopening
+unless a new change has been saved.
+
+**Remember open windows** restores supported folder, editor, and picture
+windows next time. For saved FTP folders, Finder asks once per connection.
+See [Connections](connections.md).
 
 ## Screen
 Choose a supported resolution and color depth. [Pictures](picture.md) need
 at least 256 colors. The available modes depend on the graphics driver.
 Scrollbar tracks use staggered dark gray dots on light gray and keep their colors
 when changing modes or opening pictures.
-The Screensaver checkbox and delay control idle screen blanking.
+The Screensaver checkbox enables idle screen blanking. Set the delay
+with the minutes control on the right.
+
+In **Performance**, **Show window while dragging** and **Show contents
+while scrolling** control whether windows and their contents move while
+you drag. **Continue playing out of focus** keeps [sound files](sound.md)
+playing when another window is front. Audio CDs keep playing either way.
 
 ## Mouse and Keyboard
 The Mouse page adjusts double-click timing and has a test area.

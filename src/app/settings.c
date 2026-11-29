@@ -16,7 +16,7 @@
 #include "ui/finderui.h"
 
 /* A compact file-style page list and shared footer surround framed groups.
- * Live General previews roll back on Cancel. Keyboard timing stays draft
+ * Live previews roll back on Cancel. Keyboard timing stays draft
  * until committed, except inside the Keyboard test field. */
 #define SET_MARGIN   8
 #define SET_IN       12
@@ -26,6 +26,9 @@
 #define SET_PAGE_W   (SET_ICON_W - UI_SCROLL_W)
 #define SET_POP_W    144
 #define SET_POP_ROW  16
+#define SET_MIN_FIELD_W 32
+#define SET_MIN_UNIT_GAP 8
+#define SET_MIN_UNIT "min"
 #define SET_TRACK_W  120
 #define SET_TEST     44
 #define SET_PREV     64
@@ -36,6 +39,7 @@
 #define SET_PH       16
 #define SET_PG       4
 #define SET_DEFAULT_W 80
+#define SET_CLEAR_VIEWS_W 176
 #define SET_REFRESH_W 80
 #define SET_NETWORK_GROUP_Y 16
 #define SET_NETWORK_GROUP_PAD 28
@@ -46,6 +50,7 @@
 #define SET_DRAG_LBL   "Show window while dragging"
 #define SET_SCROLL_LBL "Show contents while scrolling"
 #define SET_REMEMBER_LBL "Remember open windows"
+#define SET_CLEAR_VIEWS_LBL "Clear saved views..."
 #define SET_SOUND_LBL "Continue playing out of focus"
 #define SET_WHEEL_LBL "Scroll with the mouse wheel"
 
@@ -70,7 +75,9 @@ enum {
     HIT_DATEFORMAT,
     HIT_SECONDS,
     HIT_DRAG,
+    HIT_FOLDERVIEW,
     HIT_REMEMBER,
+    HIT_CLEAR_VIEWS,
     HIT_SCROLL,
     HIT_MENUBLINK,
     HIT_SOUND,
@@ -87,7 +94,8 @@ enum {
     POP_RES = 1,
     POP_BPP = 2,
     POP_TIMEFORMAT,
-    POP_DATEFORMAT
+    POP_DATEFORMAT,
+    POP_FOLDERVIEW
 };
 
 enum {
@@ -130,13 +138,18 @@ static int g_pop_skip;
 static int g_focus = HIT_OK;
 /* On-screen order: page controls, then Defaults, OK, Cancel, Apply. */
 static const int k_general[] = {
-    HIT_PAGES, HIT_COLOR, HIT_PAT, HIT_REMEMBER, HIT_MENUBLINK,
-    HIT_DRAG, HIT_SCROLL, HIT_SOUND,
+    HIT_PAGES, HIT_COLOR, HIT_PAT, HIT_FOLDERVIEW, HIT_CLEAR_VIEWS,
+    HIT_REMEMBER, HIT_MENUBLINK,
     HIT_DEFAULTS, HIT_OK, HIT_CANCEL, HIT_APPLY
 };
 static const int k_screen[] = {
     HIT_PAGES, HIT_RES, HIT_BPP, HIT_SAVER, HIT_SAVERMIN,
+    HIT_DRAG, HIT_SCROLL, HIT_SOUND,
     HIT_DEFAULTS, HIT_OK, HIT_CANCEL, HIT_APPLY
+};
+
+static const char *const k_folder_views[PREFS_FOLDER_VIEW_N] = {
+    "by Icon", "by Name", "by Size", "by Kind", "by Date"
 };
 static const int k_mouse[] = {
     HIT_PAGES, HIT_SPEED, HIT_DBL, HIT_WHEEL,
@@ -164,16 +177,16 @@ typedef struct {
     int key_x, key_y, field_y;
     int gx, gw;
     int screen_y, mouse_y, desk_y, datetime_y, perf_y;
-    int res_x, res_y, bpp_x, bpp_y;
-    int saver_y, minutes_x;
+    int pop_x, res_y, bpp_y;
+    int saver_y, minutes_x, minutes_field_x, minutes_plus_x, minutes_unit_x;
     int slow_x, speed_x, speed_y, dbl_y, wheel_y;
     int fast_x, ms_x, test_x, test_y;
     int color_x, color_y, pat_x, pat_y;
     int prev_x, prev_y;
     int sec_x, sec_y;
-    int format_x, time_y, date_y;
+    int time_y, date_y;
     int drag_x, drag_y;
-    int remember_y;
+    int files_y, folderview_y, clear_views_x, clear_views_y, remember_y;
     int live_x, live_y;
     int menu_y;
     int sound_y;
@@ -373,7 +386,7 @@ static int
 page_height(void)
 {
     static const int heights[PAGE_COUNT] = {
-        368, 200, 244, 256, 128,
+        368, 312, 244, 256, 128,
         SET_NETWORK_GROUP_Y + SET_NETWORK_GROUP_PAD + 2 * SET_IN + UI_BTN_H
             + (SET_NETWORK_FIXED_ROWS + NETWORK_DNS_MAX) * SET_NETWORK_ROW_H
     };
@@ -383,6 +396,8 @@ page_height(void)
 static void
 set_lay(const UiWindow *w, SetLay *L)
 {
+    int control_right;
+
     ui_window_content_rect(w, &L->cx, &L->cy, &L->cw, &L->ch);
     L->icon_x = L->cx + SET_MARGIN;
     L->icon_y = L->cy + SET_MARGIN;
@@ -410,12 +425,16 @@ set_lay(const UiWindow *w, SetLay *L)
     L->field_y = L->py + 220;
 
     /* Each setting occupies its own row. */
+    control_right = L->gx + L->gw - SET_IN;
+    L->pop_x = control_right - SET_POP_W;
     L->res_y = L->py + 36;
     L->bpp_y = L->res_y + 32;
-    L->res_x = L->gx + 112;
-    L->bpp_x = L->res_x;
     L->saver_y = L->py + 152;
-    L->minutes_x = L->gx + 140;
+    L->minutes_unit_x = control_right - GrFontStringWidth(&GrFont_PC6x8,
+        SET_MIN_UNIT, sizeof(SET_MIN_UNIT) - 1, GR_BYTE_TEXT);
+    L->minutes_plus_x = L->minutes_unit_x - SET_MIN_UNIT_GAP - UI_BTN_H;
+    L->minutes_field_x = L->minutes_plus_x - SET_MIN_FIELD_W;
+    L->minutes_x = L->minutes_field_x - UI_BTN_H;
 
     L->slow_x = L->gx + SET_IN;
     L->speed_x = L->gx + 60;
@@ -435,18 +454,21 @@ set_lay(const UiWindow *w, SetLay *L)
     L->prev_y = L->color_y;
     L->sec_x = L->gx + SET_IN;
     L->sec_y = L->py + 100;
-    L->format_x = L->gx + 112;
     L->datetime_y = L->py + 16;
     L->time_y = L->datetime_y + 20;
     L->date_y = L->time_y + 32;
-    L->perf_y = L->py + 272;
+    L->perf_y = L->py + 208;
     L->drag_x = L->gx + SET_IN;
     L->drag_y = L->perf_y + 20;
     L->live_x = L->drag_x;
-    L->remember_y = L->py + 156;
+    L->files_y = L->py + 184;
+    L->folderview_y = L->files_y + 20;
+    L->clear_views_x = control_right - SET_CLEAR_VIEWS_W;
+    L->clear_views_y = L->files_y + 56;
+    L->remember_y = L->files_y + 86;
     L->live_y = L->drag_y + 24;
     L->sound_y = L->live_y + 24;
-    L->menu_y = L->py + 224;
+    L->menu_y = L->py + 328;
 }
 
 /* Fixed-height rows keep icons readable as more sections are added. */
@@ -521,7 +543,9 @@ reveal_focus(UiWindow *w)
     case HIT_SECONDS: y = L.sec_y; break;
     case HIT_DRAG: y = L.drag_y; break;
     case HIT_SCROLL: y = L.live_y; break;
+    case HIT_FOLDERVIEW: y = L.folderview_y; break;
     case HIT_REMEMBER: y = L.remember_y; break;
+    case HIT_CLEAR_VIEWS: y = L.clear_views_y; break;
     case HIT_MENUBLINK: y = L.menu_y; break;
     case HIT_SOUND: y = L.sound_y; break;
     case HIT_REFRESH: y = L.refresh_y; break;
@@ -678,21 +702,21 @@ btn_rect(const UiWindow *w, int which, int *x, int *y)
 }
 
 static int
+pop_anchor_y(const SetLay *L, int which)
+{
+    switch (which) {
+    case POP_TIMEFORMAT: return L->time_y;
+    case POP_DATEFORMAT: return L->date_y;
+    case POP_FOLDERVIEW: return L->folderview_y;
+    case POP_BPP: return L->bpp_y;
+    default: return L->res_y;
+    }
+}
+
+static int
 hit_pop_btn(const SetLay *L, int mx, int my, int which)
 {
-    int x, y;
-
-    if (which == POP_TIMEFORMAT || which == POP_DATEFORMAT) {
-        x = L->format_x;
-        y = which == POP_TIMEFORMAT ? L->time_y : L->date_y;
-    } else if (which == POP_BPP) {
-        x = L->bpp_x;
-        y = L->bpp_y;
-    } else {
-        x = L->res_x;
-        y = L->res_y;
-    }
-    return ui_in_rect(mx, my, x, y, SET_POP_W, UI_BTN_H);
+    return ui_in_rect(mx, my, L->pop_x, pop_anchor_y(L, which), SET_POP_W, UI_BTN_H);
 }
 
 static int
@@ -700,6 +724,7 @@ pop_count(void)
 {
     if (g_pop == POP_TIMEFORMAT) return 2;
     if (g_pop == POP_DATEFORMAT) return UI_DATE_FORMAT_N;
+    if (g_pop == POP_FOLDERVIEW) return PREFS_FOLDER_VIEW_N;
     if (g_pop == POP_RES) {
         return finder_mode_count();
     }
@@ -716,6 +741,7 @@ pop_label(int i)
 
     if (g_pop == POP_TIMEFORMAT) return i ? "12-hour (AM/PM)" : "24-hour";
     if (g_pop == POP_DATEFORMAT) return ui_date_format_label(i);
+    if (g_pop == POP_FOLDERVIEW) return k_folder_views[i];
     if (g_pop == POP_RES) {
         finder_mode_size(i, &w, &h);
         return size_text(w, h);
@@ -730,16 +756,8 @@ pop_rect(const UiWindow *w, int *x, int *y, int *pw, int *ph)
     SetLay L;
 
     set_lay(w, &L);
-    if (g_pop == POP_TIMEFORMAT || g_pop == POP_DATEFORMAT) {
-        *x = L.format_x;
-        *y = g_pop == POP_TIMEFORMAT ? L.time_y : L.date_y;
-    } else if (g_pop == POP_BPP) {
-        *x = L.bpp_x;
-        *y = L.bpp_y;
-    } else {
-        *x = L.res_x;
-        *y = L.res_y;
-    }
+    *x = L.pop_x;
+    *y = pop_anchor_y(&L, g_pop);
     *pw = SET_POP_W;
     *ph = pop_count() * SET_POP_ROW + 2;
     if (*ph < 2) {
@@ -797,9 +815,9 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
         if (g_page == PAGE_SCREEN) {
             if (ui_in_rect(mx, my, L.gx + SET_IN, L.saver_y,
                            116, 20)) return HIT_SAVER;
-            if (ui_in_rect(mx, my, L.minutes_x, L.saver_y - 2, 72, 20)) {
-                *idx = mx < L.minutes_x + 20 ? -1
-                       : mx >= L.minutes_x + 52 ? 1 : 0;
+            if (ui_in_rect(mx, my, L.minutes_x, L.saver_y - 2,
+                           L.minutes_plus_x + UI_BTN_H - L.minutes_x, UI_BTN_H)) {
+                *idx = mx < L.minutes_field_x ? -1 : mx >= L.minutes_plus_x ? 1 : 0;
                 return HIT_SAVERMIN;
             }
             if (hit_pop_btn(&L, mx, my, POP_RES)) {
@@ -808,6 +826,12 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
             if (hit_pop_btn(&L, mx, my, POP_BPP)) {
                 return HIT_BPP;
             }
+            if (ui_in_rect(mx, my, L.drag_x, L.drag_y,
+                           SET_BOX + 8 + ui_text_width(SET_DRAG_LBL), 16)) return HIT_DRAG;
+            if (ui_in_rect(mx, my, L.live_x, L.live_y,
+                           SET_BOX + 8 + ui_text_width(SET_SCROLL_LBL), 16)) return HIT_SCROLL;
+            if (ui_in_rect(mx, my, L.drag_x, L.sound_y,
+                           SET_BOX + 8 + ui_text_width(SET_SOUND_LBL), 16)) return HIT_SOUND;
         }
         if (g_page == PAGE_MOUSE) {
             if (ui_in_rect(mx, my, L.speed_x, L.speed_y, SET_TRACK_W, 20)) {
@@ -856,22 +880,13 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
                     return HIT_PAT;
                 }
             }
-            lw = ui_text_width(SET_DRAG_LBL);
-            if (ui_in_rect(mx, my, L.drag_x, L.drag_y, SET_BOX + 8 + lw, 16)) {
-                return HIT_DRAG;
-            }
-            lw = ui_text_width(SET_SCROLL_LBL);
+            if (hit_pop_btn(&L, mx, my, POP_FOLDERVIEW)) return HIT_FOLDERVIEW;
             if (ui_in_rect(mx, my, L.drag_x, L.remember_y,
                            SET_BOX + 8 + ui_text_width(SET_REMEMBER_LBL), 16)) {
                 return HIT_REMEMBER;
             }
-            if (ui_in_rect(mx, my, L.live_x, L.live_y, SET_BOX + 8 + lw, 16)) {
-                return HIT_SCROLL;
-            }
-            lw = ui_text_width(SET_SOUND_LBL);
-            if (ui_in_rect(mx, my, L.drag_x, L.sound_y, SET_BOX + 8 + lw, 16)) {
-                return HIT_SOUND;
-            }
+            if (ui_in_rect(mx, my, L.clear_views_x, L.clear_views_y,
+                           SET_CLEAR_VIEWS_W, UI_BTN_H)) return HIT_CLEAR_VIEWS;
         }
     }
     btn_rect(w, 3, &x, &y);
@@ -904,7 +919,8 @@ settings_ibeam(UiWindow *w, int mx, int my)
     set_lay(w, &L);
     if (g_page == PAGE_SCREEN) {
         return ui_in_rect(mx, my, L.gx, L.vy, L.gw, L.vh)
-            && ui_in_rect(mx, my, L.minutes_x + 20, L.saver_y - 2, 32, 20);
+            && ui_in_rect(mx, my, L.minutes_field_x, L.saver_y - 2,
+                          SET_MIN_FIELD_W, UI_BTN_H);
     }
     if (g_page != PAGE_KEYBOARD) return 0;
     if (g_hit == HIT_KEYTEST && ui_get()->tracking == UI_TRACK_BTN
@@ -1042,6 +1058,7 @@ pop_selected(void)
 {
     if (g_pop == POP_TIMEFORMAT) return g_draft.hour12;
     if (g_pop == POP_DATEFORMAT) return g_draft.dateformat;
+    if (g_pop == POP_FOLDERVIEW) return g_draft.folderview;
     if (g_pop == POP_RES) {
         return res_index(g_draft.width, g_draft.height);
     }
@@ -1157,13 +1174,13 @@ draw_settings(UiWindow *w)
         ui_text(L.gx + SET_IN, L.res_y + (UI_BTN_H - 14) / 2,
                      "Resolution", GrBlack(), GrWhite());
         if (g_pop != POP_RES) {
-            ui_draw_popup(L.res_x, L.res_y, SET_POP_W, UI_BTN_H,
+            ui_draw_popup(L.pop_x, L.res_y, SET_POP_W, UI_BTN_H,
                           res_caption(), 0, focus == HIT_RES);
         }
         ui_text(L.gx + SET_IN, L.bpp_y + (UI_BTN_H - 14) / 2,
                      "Colors", GrBlack(), GrWhite());
         if (g_pop != POP_BPP) {
-            ui_draw_popup(L.bpp_x, L.bpp_y, SET_POP_W, UI_BTN_H,
+            ui_draw_popup(L.pop_x, L.bpp_y, SET_POP_W, UI_BTN_H,
                           bpp_caption(), 0, focus == HIT_BPP);
         }
 
@@ -1174,13 +1191,30 @@ draw_settings(UiWindow *w)
         if (focus == HIT_SAVER) {
             ui_draw_focus_outline(L.gx + SET_IN, L.saver_y + 1, SET_BOX, SET_BOX, UI_DEFAULT_RING);
         }
-        ui_draw_button(L.minutes_x, L.saver_y - 2, 20, 20, "-", 0, 0);
+        ui_draw_button(L.minutes_x, L.saver_y - 2, UI_BTN_H, UI_BTN_H, "-", 0, 0);
         g_minutes_field.focused = focus == HIT_SAVERMIN;
-        ui_field_draw(L.minutes_x + 20, L.saver_y - 2, 32, 20,
+        ui_field_draw(L.minutes_field_x, L.saver_y - 2, SET_MIN_FIELD_W, UI_BTN_H,
                       g_minutes_text, &g_minutes_field);
-        ui_draw_button(L.minutes_x + 52, L.saver_y - 2, 20, 20, "+", 0, 0);
-        ui_text_font(&GrFont_PC6x8, L.minutes_x + 80, L.saver_y + 4,
-                     "min", GrBlack(), GrWhite());
+        ui_draw_button(L.minutes_plus_x, L.saver_y - 2, UI_BTN_H, UI_BTN_H, "+", 0, 0);
+        ui_text_font(&GrFont_PC6x8, L.minutes_unit_x, L.saver_y + 4,
+                     SET_MIN_UNIT, GrBlack(), GrWhite());
+
+        ui_draw_group(L.gx, L.perf_y, L.gw, 96, "Performance");
+        draw_check(L.drag_x, L.drag_y + 1, g_draft.livedrag, HIT_DRAG);
+        if (focus == HIT_DRAG) {
+            ui_draw_focus_outline(L.drag_x, L.drag_y + 1, SET_BOX, SET_BOX, UI_DEFAULT_RING);
+        }
+        ui_text(L.drag_x + SET_BOX + 8, L.drag_y, SET_DRAG_LBL, GrBlack(), GrWhite());
+        draw_check(L.live_x, L.live_y + 1, g_draft.livescroll, HIT_SCROLL);
+        if (focus == HIT_SCROLL) {
+            ui_draw_focus_outline(L.live_x, L.live_y + 1, SET_BOX, SET_BOX, UI_DEFAULT_RING);
+        }
+        ui_text(L.live_x + SET_BOX + 8, L.live_y, SET_SCROLL_LBL, GrBlack(), GrWhite());
+        draw_check(L.drag_x, L.sound_y + 1, g_draft.soundbg, HIT_SOUND);
+        if (focus == HIT_SOUND) {
+            ui_draw_focus_outline(L.drag_x, L.sound_y + 1, SET_BOX, SET_BOX, UI_DEFAULT_RING);
+        }
+        ui_text(L.drag_x + SET_BOX + 8, L.sound_y, SET_SOUND_LBL, GrBlack(), GrWhite());
     }
     if (g_page == PAGE_MOUSE) {
         ui_draw_group(L.gx, L.mouse_y, L.gw, 128, "Mouse");
@@ -1218,8 +1252,8 @@ draw_settings(UiWindow *w)
 
     }
     if (g_page == PAGE_GENERAL) {
-        ui_draw_group(L.gx, L.desk_y, L.gw, 176, "Desktop");
-        ui_draw_group(L.gx, L.perf_y, L.gw, 96, "Performance");
+        ui_draw_group(L.gx, L.desk_y, L.gw, 152, "Desktop");
+        ui_draw_group(L.gx, L.files_y, L.gw, 112, "Files Windows");
         ui_draw_group(L.gx, L.menu_y - 16, L.gw, 48, "Menu blinking");
         ui_text_font(&GrFont_PC8x8, L.slow_x, L.menu_y + 4,
                      "Off", GrBlack(), GrWhite());
@@ -1255,41 +1289,34 @@ draw_settings(UiWindow *w)
                      "Preview", GrBlack(), GrWhite());
         draw_preview(L.prev_x, L.prev_y);
 
+        ui_text(L.gx + SET_IN, L.folderview_y + (UI_BTN_H - 14) / 2,
+                "Default view", GrBlack(), GrWhite());
+        if (g_pop != POP_FOLDERVIEW) {
+            ui_draw_popup(L.pop_x, L.folderview_y, SET_POP_W, UI_BTN_H,
+                          k_folder_views[g_draft.folderview], 0, focus == HIT_FOLDERVIEW);
+        }
+        ui_draw_button(L.clear_views_x, L.clear_views_y, SET_CLEAR_VIEWS_W, UI_BTN_H,
+                       SET_CLEAR_VIEWS_LBL, g_hit == HIT_CLEAR_VIEWS && g_over,
+                       focus == HIT_CLEAR_VIEWS);
         draw_check(L.drag_x, L.remember_y + 1, g_remember, HIT_REMEMBER);
         if (focus == HIT_REMEMBER) {
             ui_draw_focus_outline(L.drag_x, L.remember_y + 1, SET_BOX, SET_BOX, UI_DEFAULT_RING);
         }
         ui_text(L.drag_x + SET_BOX + 8, L.remember_y, SET_REMEMBER_LBL, GrBlack(), GrWhite());
-        draw_check(L.drag_x, L.drag_y + 1, g_draft.livedrag, HIT_DRAG);
-        if (focus == HIT_DRAG) {
-            ui_draw_focus_outline(L.drag_x, L.drag_y + 1, SET_BOX, SET_BOX, UI_DEFAULT_RING);
-        }
-        ui_text(L.drag_x + SET_BOX + 8, L.drag_y, SET_DRAG_LBL, GrBlack(), GrWhite());
-        draw_check(L.live_x, L.live_y + 1, g_draft.livescroll, HIT_SCROLL);
-        if (focus == HIT_SCROLL) {
-            ui_draw_focus_outline(L.live_x, L.live_y + 1, SET_BOX, SET_BOX, UI_DEFAULT_RING);
-        }
-        ui_text(L.live_x + SET_BOX + 8, L.live_y, SET_SCROLL_LBL, GrBlack(), GrWhite());
-        draw_check(L.drag_x, L.sound_y + 1, g_draft.soundbg, HIT_SOUND);
-        if (focus == HIT_SOUND) {
-            ui_draw_focus_outline(L.drag_x, L.sound_y + 1, SET_BOX, SET_BOX, UI_DEFAULT_RING);
-        }
-        ui_text(L.drag_x + SET_BOX + 8, L.sound_y, SET_SOUND_LBL, GrBlack(), GrWhite());
-
     }
     if (g_page == PAGE_DATETIME) {
         ui_draw_group(L.gx, L.datetime_y, L.gw, 112, "Date and Time");
         ui_text(L.gx + SET_IN, L.time_y + (UI_BTN_H - 14) / 2,
                      "Time format", GrBlack(), GrWhite());
         if (g_pop != POP_TIMEFORMAT) {
-            ui_draw_popup(L.format_x, L.time_y, SET_POP_W, UI_BTN_H,
+            ui_draw_popup(L.pop_x, L.time_y, SET_POP_W, UI_BTN_H,
                           g_draft.hour12 ? "12-hour (AM/PM)" : "24-hour",
                           0, focus == HIT_TIMEFORMAT);
         }
         ui_text(L.gx + SET_IN, L.date_y + (UI_BTN_H - 14) / 2,
                      "Date format", GrBlack(), GrWhite());
         if (g_pop != POP_DATEFORMAT) {
-            ui_draw_popup(L.format_x, L.date_y, SET_POP_W, UI_BTN_H,
+            ui_draw_popup(L.pop_x, L.date_y, SET_POP_W, UI_BTN_H,
                           ui_date_format_label(g_draft.dateformat),
                           0, focus == HIT_DATEFORMAT);
         }
@@ -1438,8 +1465,7 @@ wheel_from_saved(void)
     ui_set_wheel(live.wheel);
 }
 
-/* Reset only the visible page. General keeps its existing live previews;
- * all other changes remain draft until OK or Apply. */
+/* Reset only the visible page, including its live previews. */
 static void
 defaults_for_page(void)
 {
@@ -1449,19 +1475,20 @@ defaults_for_page(void)
     if (g_page == PAGE_GENERAL) {
         g_draft.color = defaults.color;
         g_draft.pattern = defaults.pattern;
-        g_draft.livedrag = defaults.livedrag;
-        g_draft.livescroll = defaults.livescroll;
+        g_draft.folderview = defaults.folderview;
         g_draft.menublink = defaults.menublink;
-        g_draft.soundbg = defaults.soundbg;
         g_remember = 0;
-        drag_from_draft();
-        scroll_from_draft();
     } else if (g_page == PAGE_DATETIME) {
         g_draft.hour12 = defaults.hour12;
         g_draft.dateformat = defaults.dateformat;
         g_draft.seconds = defaults.seconds;
         clock_from_draft();
     } else if (g_page == PAGE_SCREEN) {
+        g_draft.livedrag = defaults.livedrag;
+        g_draft.livescroll = defaults.livescroll;
+        g_draft.soundbg = defaults.soundbg;
+        drag_from_draft();
+        scroll_from_draft();
         g_draft.width = defaults.width;
         g_draft.height = defaults.height;
         g_draft.bpp = defaults.bpp;
@@ -1572,6 +1599,7 @@ commit_draft(void)
     cur.keyrate = next.keyrate;
     cur.blink = next.blink;
     cur.menublink = next.menublink;
+    cur.folderview = next.folderview;
     cur.soundbg = next.soundbg;
 
     bpp = finder_bpp_label(finder_screen_bpp());
@@ -1685,6 +1713,8 @@ pop_choose(UiWindow *w, int row)
     } else if (g_pop == POP_DATEFORMAT) {
         g_draft.dateformat = row;
         clock_from_draft();
+    } else if (g_pop == POP_FOLDERVIEW) {
+        g_draft.folderview = row;
     } else if (g_pop == POP_RES) {
         apply_size(row);
     } else if (g_pop == POP_BPP) {
@@ -1860,6 +1890,10 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
         open_pop(w, POP_BPP, 1);
         return;
     }
+    if (hit == HIT_FOLDERVIEW) {
+        open_pop(w, POP_FOLDERVIEW, 1);
+        return;
+    }
 
     g_hit = hit;
     g_over = 1;
@@ -1878,7 +1912,7 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
             minutes_edit(g_draft.savermin + idx, 1);
         } else {
             ui_field_press(g_minutes_text, &g_minutes_field, mx, my,
-                           ui_field_text_x(L.minutes_x + 20), t, shift);
+                           ui_field_text_x(L.minutes_field_x), t, shift);
         }
     } else if (hit == HIT_SPEED || hit == HIT_DBL) {
         set_lay(w, &L);
@@ -1927,7 +1961,7 @@ on_move(UiWindow *w, int mx, int my)
     if (g_hit == HIT_SAVERMIN && g_minutes_drag) {
         set_lay(w, &L);
         ui_field_drag(g_minutes_text, &g_minutes_field, mx,
-                      ui_field_text_x(L.minutes_x + 20));
+                      ui_field_text_x(L.minutes_field_x));
         invalidate_settings(w);
         return;
     }
@@ -1948,7 +1982,7 @@ on_move(UiWindow *w, int mx, int my)
         invalidate_settings(w);
         return;
     }
-    if (g_hit == HIT_REFRESH || g_hit == HIT_DEFAULTS || g_hit == HIT_CANCEL
+    if (g_hit == HIT_REFRESH || g_hit == HIT_CLEAR_VIEWS || g_hit == HIT_DEFAULTS || g_hit == HIT_CANCEL
         || g_hit == HIT_APPLY || g_hit == HIT_OK || g_hit == HIT_SAVER
         || g_hit == HIT_SECONDS || g_hit == HIT_DRAG || g_hit == HIT_REMEMBER
         || g_hit == HIT_SCROLL || g_hit == HIT_WHEEL || g_hit == HIT_SOUND) {
@@ -2051,8 +2085,17 @@ set_slider(int hit, int value)
 static void
 focus_activate(UiWindow *w)
 {
+    int choice;
+
     if (g_focus == HIT_REFRESH) {
         refresh_network(w);
+        return;
+    }
+    if (g_focus == HIT_CLEAR_VIEWS) {
+        choice = ui_confirm3("Clear saved views for all locations, or only for FTP folders, floppies, and CDs?",
+                             "All", "Cancel", "Remote / Media");
+        if ((choice == 1 || choice == 2) && app_clear_folder_views(choice == 2) != 0)
+            ui_error("Cannot clear saved views.");
         return;
     }
     if (g_focus == HIT_DEFAULTS) {
@@ -2083,6 +2126,10 @@ focus_activate(UiWindow *w)
     }
     if (g_focus == HIT_BPP) {
         open_pop(w, POP_BPP, 0);
+        return;
+    }
+    if (g_focus == HIT_FOLDERVIEW) {
+        open_pop(w, POP_FOLDERVIEW, 0);
         return;
     }
     if (g_focus == HIT_SAVER) {

@@ -2,6 +2,7 @@
 #include "fileui/fileui.h"
 #include "app/window.h"
 #include <assert.h>
+#include <errno.h>
 #include <limits.h>
 #include <sys/stat.h>
 #include <stdlib.h>
@@ -39,6 +40,23 @@ static const struct _GR_colorInfo test_colors = { .white = 15 };
 const struct _GR_driverInfo *const GrDriverInfo = &test_driver;
 const struct _GR_colorInfo *const GrColorInfo = &test_colors;
 static int settings_errors;
+static int clear_view_choice, clear_view_scope, clear_view_calls, clear_view_error;
+
+int
+ui_confirm3(const char *message, const char *left, const char *mid, const char *right)
+{
+    assert(strstr(message, "FTP") && strstr(message, "floppies") && strstr(message, "CDs"));
+    assert(!strcmp(left, "All") && !strcmp(mid, "Cancel") && !strcmp(right, "Remote / Media"));
+    return clear_view_choice;
+}
+
+int
+app_clear_folder_views(int remote_removable_only)
+{
+    clear_view_calls++;
+    clear_view_scope = remote_removable_only;
+    return clear_view_error;
+}
 static int wait_cursor_depth;
 static int network_reads;
 static const char *network_text[9 + NETWORK_DNS_MAX];
@@ -534,7 +552,8 @@ test_remember(void)
     w->w = UI_SETTINGS_W; w->h = UI_SETTINGS_H;
     load_draft_from_live();
     assert(!g_remember);
-    g_focus = HIT_PAT; focus_move(1); assert(g_focus == HIT_REMEMBER);
+    g_focus = HIT_FOLDERVIEW; focus_move(1); assert(g_focus == HIT_CLEAR_VIEWS);
+    focus_move(1); assert(g_focus == HIT_REMEMBER);
     focus_activate(w); assert(g_remember && !session_enabled());
     assert(settings_close(w)); assert(!g_remember && !session_enabled());
     load_draft_from_live();
@@ -569,6 +588,67 @@ test_remember(void)
 }
 
 static void
+test_folder_view_settings(void)
+{
+    UiWindow *w;
+    SetLay L;
+    FinderPrefs prefs;
+    char host[PLAT_PATH_N];
+    int errors, idx;
+
+    prefs_defaults(&prefs);
+    prefs.bpp = 32;
+    prefs_set(&prefs);
+    memset(&test_ui, 0, sizeof(test_ui));
+    w = &test_ui.windows[0];
+    w->in_use = 1; w->kind = UI_WK_DIALOG;
+    w->w = UI_SETTINGS_W; w->h = UI_SETTINGS_H;
+    load_draft_from_live();
+    set_lay(w, &L);
+    on_press(w, L.pop_x + 3, L.folderview_y + 3, 100, 0);
+    on_release(w, L.pop_x + 3, L.folderview_y + 3);
+    assert(g_focus == HIT_FOLDERVIEW && g_pop == POP_FOLDERVIEW);
+    assert(pop_count() == PREFS_FOLDER_VIEW_N && pop_selected() == PREFS_FOLDER_VIEW_ICON);
+    pop_key(w, GrKey_End);
+    pop_key(w, GrKey_Return);
+    assert(g_pop == POP_NONE && g_draft.folderview == PREFS_FOLDER_VIEW_DATE);
+    prefs_get(&prefs);
+    assert(prefs.folderview == PREFS_FOLDER_VIEW_ICON);
+    assert(commit_draft());
+    prefs_load();
+    prefs_get(&prefs);
+    assert(prefs.folderview == PREFS_FOLDER_VIEW_DATE);
+    g_focus = HIT_FOLDERVIEW;
+    focus_activate(w);
+    pop_key(w, GrKey_Home);
+    pop_key(w, GrKey_Return);
+    assert(g_draft.folderview == PREFS_FOLDER_VIEW_ICON);
+
+    clear_view_choice = 3;
+    assert(hit_test(w, L.drag_x + 3, L.clear_views_y + 3, &idx) == HIT_NONE);
+    on_press(w, L.clear_views_x + 3, L.clear_views_y + 3, 200, 0);
+    on_release(w, L.clear_views_x + 3, L.clear_views_y + 3);
+    assert(g_focus == HIT_CLEAR_VIEWS && clear_view_calls == 0);
+    clear_view_choice = 2;
+    focus_activate(w);
+    assert(clear_view_calls == 1 && clear_view_scope == 1);
+    clear_view_choice = 1;
+    focus_activate(w);
+    assert(clear_view_calls == 2 && clear_view_scope == 0);
+    errors = settings_errors;
+    clear_view_error = EACCES;
+    focus_activate(w);
+    assert(settings_errors == errors + 1);
+    settings_errors = errors;
+    clear_view_error = 0;
+    assert(settings_close(w));
+    load_draft_from_live();
+    assert(g_draft.folderview == PREFS_FOLDER_VIEW_DATE);
+    assert(plat_host_path("C:/FINDER.INI", host, sizeof(host)) == 0);
+    assert(unlink(host) == 0);
+}
+
+static void
 test_scrolling(void)
 {
     UiWindow *w;
@@ -584,11 +664,11 @@ test_scrolling(void)
     load_draft_from_live();
     set_lay(w, &L);
     maxs = page_height() - L.vh;
-    assert(maxs > 0 && L.sound_y > L.separator_y);
+    assert(maxs > 0 && L.menu_y > L.separator_y);
     /* Hidden components never receive clicks through the fixed footer. */
-    scroll_to(w, L.sound_y - L.separator_y - 4); set_lay(w, &after);
-    assert(after.sound_y > L.separator_y && after.sound_y < L.footer_y);
-    assert(hit_test(w, after.drag_x + 3, after.sound_y + 1, &idx) == HIT_NONE);
+    scroll_to(w, L.menu_y - L.separator_y - 4); set_lay(w, &after);
+    assert(after.menu_y > L.separator_y && after.menu_y < L.footer_y);
+    assert(hit_test(w, after.key_x + 3, after.menu_y + 1, &idx) == HIT_NONE);
     scroll_to(w, 0);
     test_now = 1000;
     on_press(w, L.bar_x + 4, L.vy + L.vh - 4, 1000, 0);
@@ -624,12 +704,12 @@ test_scrolling(void)
     memset(&ev, 0, sizeof(ev)); ev.type = GREV_KEY; ev.p1 = GrKey_PageUp;
     settings_event(w, &ev); assert(g_scroll[g_page] == 0);
     ev.p1 = GrKey_PageDown; settings_event(w, &ev); assert(g_scroll[g_page] == maxs);
-    scroll_to(w, 0); g_focus = HIT_SCROLL;
+    scroll_to(w, 0); g_focus = HIT_REMEMBER;
     ev.p1 = GrKey_Tab; settings_event(w, &ev);
-    assert(g_focus == HIT_SOUND && g_scroll[g_page] > 0);
+    assert(g_focus == HIT_MENUBLINK && g_scroll[g_page] > 0);
     set_lay(w, &after);
-    assert(after.sound_y >= L.vy && after.sound_y + 20 < L.vy + L.vh);
-    assert(hit_test(w, after.drag_x + 5, after.sound_y + 5, &idx) == HIT_SOUND);
+    assert(after.menu_y >= L.vy && after.menu_y + 20 < L.vy + L.vh);
+    assert(hit_test(w, after.key_x + 5, after.menu_y + 5, &idx) == HIT_MENUBLINK);
     ev.p1 = GrKey_Tab; settings_event(w, &ev); assert(g_focus == HIT_DEFAULTS);
     scroll_to(w, 0);
     assert(settings_wheel(w, L.gx + 4, L.vy + 4, 0, 1) == 1);
@@ -776,6 +856,42 @@ test_repeat_and_blink(void)
 }
 
 static void
+test_settings_popup_alignment(void)
+{
+    static const struct {
+        int page, control, popup;
+        const char *label;
+    } rows[] = {
+        {PAGE_GENERAL, HIT_FOLDERVIEW, POP_FOLDERVIEW, "Default view"},
+        {PAGE_SCREEN, HIT_RES, POP_RES, "Resolution"},
+        {PAGE_SCREEN, HIT_BPP, POP_BPP, "Colors"},
+        {PAGE_DATETIME, HIT_TIMEFORMAT, POP_TIMEFORMAT, "Time format"},
+        {PAGE_DATETIME, HIT_DATEFORMAT, POP_DATEFORMAT, "Date format"}
+    };
+    UiWindow w = {0};
+    SetLay L;
+    int i, x, y, bw, bh, idx, row_y;
+
+    w.w = UI_SETTINGS_W;
+    w.h = UI_SETTINGS_H;
+    prefs_defaults(&g_draft);
+    memset(g_scroll, 0, sizeof(g_scroll));
+    for (i = 0; i < (int)(sizeof(rows) / sizeof(rows[0])); i++) {
+        g_page = rows[i].page;
+        set_lay(&w, &L);
+        row_y = pop_anchor_y(&L, rows[i].popup);
+        assert(L.pop_x + SET_POP_W == L.gx + L.gw - SET_IN);
+        assert(L.pop_x - (L.gx + SET_IN + ui_text_width(rows[i].label)) >= SET_IN);
+        assert(hit_test(&w, L.pop_x - 1, row_y + 3, &idx) != rows[i].control);
+        assert(hit_test(&w, L.pop_x + SET_POP_W - 1, row_y + 3, &idx) == rows[i].control);
+        g_pop = rows[i].popup;
+        pop_rect(&w, &x, &y, &bw, &bh);
+        assert(x == L.pop_x && y == row_y && bw == SET_POP_W);
+    }
+    g_pop = POP_NONE;
+}
+
+static void
 test_pages(void)
 {
     UiWindow w;
@@ -832,14 +948,18 @@ test_pages(void)
     assert(abs((y - L.separator_y - 1)
                - (L.cy + L.ch - y - UI_BTN_H)) <= 1);
     assert(L.icon_y - L.cy == L.separator_y - (L.icon_y + L.icon_h));
-    assert(L.desk_y + 176 < L.menu_y - 16);
-    assert(L.menu_y + 32 < L.perf_y);
-    assert(L.remember_y + 16 < L.desk_y + 176);
+    assert(L.desk_y + 152 < L.files_y);
+    assert(L.files_y + 112 < L.menu_y - 16);
+    assert(L.folderview_y + UI_BTN_H + SET_IN <= L.clear_views_y);
+    assert(L.clear_views_y + UI_BTN_H < L.remember_y);
+    assert(L.remember_y + 16 < L.files_y + 112);
+    assert(ui_text_width(SET_CLEAR_VIEWS_LBL) + 16 <= SET_CLEAR_VIEWS_W);
+    assert(L.clear_views_x + SET_CLEAR_VIEWS_W == L.pop_x + SET_POP_W);
+    assert(L.clear_views_x + SET_CLEAR_VIEWS_W + UI_DEFAULT_RING < L.gx + L.gw);
     assert(L.time_y > L.datetime_y && L.time_y + UI_BTN_H < L.date_y);
     assert(L.date_y + UI_BTN_H < L.sec_y);
     assert(L.sec_y + 16 < L.datetime_y + 112);
     assert(L.drag_y + 16 < L.live_y);
-    assert(L.sound_y > L.separator_y);
     assert(L.sound_y == L.live_y + 24);
     assert(L.sound_y + 20 < L.perf_y + 96);
     assert(L.sound_y + 16 < L.py + page_height());
@@ -849,9 +969,10 @@ test_pages(void)
     g_focus = HIT_REMEMBER; reveal_focus(&w); set_lay(&w, &L);
     assert(L.remember_y + 20 < L.vy + L.vh);
     assert(hit_test(&w, L.drag_x + 5, L.remember_y + 5, &idx) == HIT_REMEMBER);
-    g_focus = HIT_DRAG;
-    focus_move(-1); assert(g_focus == HIT_MENUBLINK);
+    g_focus = HIT_MENUBLINK;
     focus_move(-1); assert(g_focus == HIT_REMEMBER);
+    focus_move(-1); assert(g_focus == HIT_CLEAR_VIEWS);
+    focus_move(-1); assert(g_focus == HIT_FOLDERVIEW);
     g_page = PAGE_DATETIME;
     g_focus = HIT_PAGES; focus_move(1); assert(g_focus == HIT_TIMEFORMAT);
     focus_move(1); assert(g_focus == HIT_DATEFORMAT);
@@ -861,9 +982,6 @@ test_pages(void)
     g_page = PAGE_GENERAL;
     g_focus = HIT_MENUBLINK; reveal_focus(&w); set_lay(&w, &L);
     assert(hit_test(&w, L.key_x + 5, L.menu_y + 5, &idx) == HIT_MENUBLINK);
-    g_focus = HIT_SCROLL;
-    focus_move(1);
-    assert(g_focus == HIT_SOUND);
     key_slider_mouse(&L, HIT_MENUBLINK, L.key_x + 5);
     assert(g_draft.menublink == 0);
     key_slider_mouse(&L, HIT_MENUBLINK, L.key_x + SET_TRACK_W - 6);
@@ -874,7 +992,13 @@ test_pages(void)
     assert(g_draft.menublink == 0);
     key_slider(HIT_MENUBLINK, 5);
     assert(g_draft.menublink == 3);
-    g_focus = HIT_SOUND;
+    g_page = PAGE_SCREEN;
+    g_focus = HIT_SAVERMIN;
+    focus_move(1); assert(g_focus == HIT_DRAG);
+    focus_move(1); assert(g_focus == HIT_SCROLL);
+    focus_move(1); assert(g_focus == HIT_SOUND);
+    reveal_focus(&w); set_lay(&w, &L);
+    assert(hit_test(&w, L.drag_x + 5, L.sound_y + 5, &idx) == HIT_SOUND);
     focus_move(1);
     assert(g_focus == HIT_DEFAULTS);
     g_focus = HIT_SOUND;
@@ -926,9 +1050,9 @@ test_pages(void)
         assert(g_focus == HIT_CANCEL);
     }
     g_page = PAGE_GENERAL;
-    assert(hit_test(&w, L.res_x + 3, L.res_y + 3, &idx) != HIT_RES);
+    assert(hit_test(&w, L.pop_x + 3, L.res_y + 3, &idx) != HIT_RES);
     g_page = PAGE_SCREEN;
-    assert(hit_test(&w, L.res_x + 3, L.res_y + 3, &idx) == HIT_RES);
+    assert(hit_test(&w, L.pop_x + 3, L.res_y + 3, &idx) == HIT_RES);
     g_page = PAGE_MOUSE;
     assert(hit_test(&w, L.test_x + 3, L.test_y + 3, &idx) == HIT_SAMPLE);
     assert(L.test_y + SET_TEST < y - 8);
@@ -967,6 +1091,7 @@ test_page_defaults(void)
     before.keyrate = 30;
     before.blink = 0;
     before.menublink = 1;
+    before.folderview = PREFS_FOLDER_VIEW_KIND;
     before.soundbg = 1;
     before.wheel = 0;
     before.saver = 1;
@@ -981,15 +1106,16 @@ test_page_defaults(void)
         if (page == PAGE_GENERAL) {
             expected.color = defaults.color;
             expected.pattern = defaults.pattern;
-            expected.livedrag = defaults.livedrag;
-            expected.livescroll = defaults.livescroll;
+            expected.folderview = defaults.folderview;
             expected.menublink = defaults.menublink;
-            expected.soundbg = defaults.soundbg;
         } else if (page == PAGE_DATETIME) {
             expected.hour12 = defaults.hour12;
             expected.dateformat = defaults.dateformat;
             expected.seconds = defaults.seconds;
         } else if (page == PAGE_SCREEN) {
+            expected.livedrag = defaults.livedrag;
+            expected.livescroll = defaults.livescroll;
+            expected.soundbg = defaults.soundbg;
             expected.width = defaults.width;
             expected.height = defaults.height;
             expected.bpp = 32; /* This test driver supports only 32-bit VGA. */
@@ -1010,7 +1136,7 @@ test_page_defaults(void)
         assert(memcmp(&g_draft, &expected, sizeof(expected)) == 0);
         prefs_get(&saved);
         assert(memcmp(&saved, &before, sizeof(before)) == 0);
-        if (page == PAGE_GENERAL) {
+        if (page == PAGE_SCREEN) {
             assert(preview_seconds == -1);
             assert(preview_drag == defaults.livedrag);
             assert(preview_scroll == defaults.livescroll);
@@ -1323,6 +1449,15 @@ test_saver_settings(void)
     load_draft_from_live(); g_page = PAGE_SCREEN;
     set_lay(w, &L);
     assert(L.saver_y > L.screen_y + 96 && L.saver_y + 22 < L.vy + L.vh);
+    assert(L.minutes_unit_x + GrFontStringWidth(&GrFont_PC6x8, SET_MIN_UNIT,
+           sizeof(SET_MIN_UNIT) - 1, GR_BYTE_TEXT) == L.pop_x + SET_POP_W);
+    assert(hit_test(w, L.minutes_x, L.saver_y, &idx) == HIT_SAVERMIN && idx == -1);
+    assert(hit_test(w, L.minutes_field_x, L.saver_y, &idx) == HIT_SAVERMIN && idx == 0);
+    assert(hit_test(w, L.minutes_plus_x, L.saver_y, &idx) == HIT_SAVERMIN && idx == 1);
+    assert(hit_test(w, L.minutes_unit_x, L.saver_y, &idx) == HIT_NONE);
+    assert(!settings_ibeam(w, L.minutes_field_x - 1, L.saver_y));
+    assert(settings_ibeam(w, L.minutes_field_x, L.saver_y));
+    assert(!settings_ibeam(w, L.minutes_plus_x, L.saver_y));
     g_focus = HIT_BPP; focus_move(1); assert(g_focus == HIT_SAVER);
     focus_activate(w);
     prefs_get(&p); assert(!p.saver && g_draft.saver);
@@ -1352,9 +1487,8 @@ test_saver_settings(void)
     assert(strcmp(g_minutes_text, "0") == 0 && g_draft.savermin == 1);
     ev.p1 = GrKey_Return; settings_key(w, &ev);
     assert(strcmp(g_minutes_text, "1") == 0);
-    assert(hit_test(w, L.minutes_x + 54, L.saver_y, &idx) == HIT_SAVERMIN);
-    on_press(w, L.minutes_x + 54, L.saver_y, 0, 0);
-    on_release(w, L.minutes_x + 54, L.saver_y);
+    on_press(w, L.minutes_plus_x + 2, L.saver_y, 0, 0);
+    on_release(w, L.minutes_plus_x + 2, L.saver_y);
     assert(g_draft.savermin == 2);
     g_focus = HIT_APPLY; focus_activate(w);
     prefs_get(&p); assert(p.saver && p.savermin == 2);
@@ -1530,14 +1664,14 @@ test_datetime(void)
     load_draft_from_live();
     g_page = PAGE_DATETIME;
     g_focus = HIT_TIMEFORMAT; reveal_focus(w); set_lay(w, &L);
-    assert(hit_test(w, L.format_x + 4, L.time_y + 4, &idx) == HIT_TIMEFORMAT);
+    assert(hit_test(w, L.pop_x + 4, L.time_y + 4, &idx) == HIT_TIMEFORMAT);
     focus_activate(w); assert(g_pop == POP_TIMEFORMAT);
     pop_choose(w, 1);
     assert(g_draft.hour12 == 1);
     g_focus = HIT_DATEFORMAT; reveal_focus(w); set_lay(w, &L);
-    assert(hit_test(w, L.format_x + 4, L.date_y + 4, &idx) == HIT_DATEFORMAT);
+    assert(hit_test(w, L.pop_x + 4, L.date_y + 4, &idx) == HIT_DATEFORMAT);
     assert(L.date_y + UI_BTN_H < L.perf_y);
-    assert(L.format_x + SET_POP_W < L.gx + L.gw);
+    assert(L.pop_x + SET_POP_W == L.gx + L.gw - SET_IN);
     focus_activate(w); assert(g_pop == POP_DATEFORMAT);
     pop_choose(w, 3);
     ui_format_date(buf, sizeof(buf), 2026, 11, 9);
@@ -1773,10 +1907,10 @@ test_local_redraws(void)
     g_page = PAGE_SCREEN; g_focus = HIT_SAVERMIN;
     minutes_set(3, 1);
     set_lay(w, &L);
-    ui_field_press(g_minutes_text, &g_minutes_field, L.minutes_x + 25,
-                   L.saver_y + 5, ui_field_text_x(L.minutes_x + 20), 10000, 0);
-    ui_field_drag(g_minutes_text, &g_minutes_field, L.minutes_x + 35,
-                  ui_field_text_x(L.minutes_x + 20));
+    ui_field_press(g_minutes_text, &g_minutes_field, L.minutes_field_x + 5,
+                   L.saver_y + 5, ui_field_text_x(L.minutes_field_x), 10000, 0);
+    ui_field_drag(g_minutes_text, &g_minutes_field, L.minutes_field_x + 15,
+                  ui_field_text_x(L.minutes_field_x));
     assert(full_invalidations == 0);
     g_focus = HIT_SAVER;
     focus_activate(w);
@@ -1794,9 +1928,11 @@ main(void)
     test_preferences();
     test_first_use();
     test_remember();
+    test_folder_view_settings();
     test_scrolling();
     test_repeat_and_blink();
     test_pages();
+    test_settings_popup_alignment();
     test_plain_field();
     test_field_history_and_word_navigation();
     test_lfn_field();
