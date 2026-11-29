@@ -7,6 +7,7 @@ DOS Finder is a graphical file manager for DOS, in the style of classic Macintos
 Linux X11 (`bin/finder-linux`) is the development host. The program you ship and install is the DOS build.
 
 Press **F1** in the program for help on the window in front.
+Run `FINDER.EXE /?` at the DOS prompt or `bin/finder-linux --help` on Linux to list the startup options.
 
 ## What it does
 

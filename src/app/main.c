@@ -26,6 +26,9 @@
 #include "picture/picture.h"
 #include "saver/saver.h"
 #include "saver/view.h"
+#ifndef __DJGPP__
+#include "launch/usage.h"
+#endif
 
 /* An open menu retitles while Shift is held. Do not wait out the clock. */
 static long
@@ -41,100 +44,6 @@ menu_shift_wake(long wake)
         return soon;
     }
     return wake;
-}
-
-static int
-arg_eq(const char *a, const char *b)
-{
-    unsigned char ca, cb;
-
-    if (a == NULL || b == NULL) {
-        return 0;
-    }
-    while (*a || *b) {
-        ca = (unsigned char)*a;
-        cb = (unsigned char)*b;
-        if (ca >= 'a' && ca <= 'z') {
-            ca = (unsigned char)(ca - 'a' + 'A');
-        }
-        if (cb >= 'a' && cb <= 'z') {
-            cb = (unsigned char)(cb - 'a' + 'A');
-        }
-        if (ca != cb) {
-            return 0;
-        }
-        if (*a) {
-            a++;
-        }
-        if (*b) {
-            b++;
-        }
-    }
-    return 1;
-}
-
-/* Help exits before plat_init and before any video mode. */
-static int
-is_help_switch(const char *s)
-{
-    if (arg_eq(s, "--help") || arg_eq(s, "-h")) {
-        return 1;
-    }
-#ifdef __DJGPP__
-    if (arg_eq(s, "/help") || arg_eq(s, "/?")) {
-        return 1;
-    }
-#endif
-    return 0;
-}
-
-static int
-help_requested(int argc, char **argv)
-{
-    int i;
-
-    for (i = 1; i < argc; i++) {
-        if (is_help_switch(argv[i])) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static void
-print_help(void)
-{
-    fputs(
-        "DOS Finder\n"
-        "\n"
-        "Usage: finder [options] [path]\n"
-        "\n"
-        "  --640x480, --800x600, --1024x768\n"
-        "      Screen size for this session. Also --640, --800, --1024.\n"
-        "      Falls back to 640x480 if the mode fails.\n"
-        "  --log\n"
-        "      Write FINDER.LOG for this run.\n"
-        "  --debug-redraw\n"
-        "      Show repaint regions and timings. F12 forces a full redraw.\n"
-        "  --perf\n"
-        "      Show task timings. F11 turns the meter on and off.\n"
-        "      This mode draws no borders.\n"
-        "  --mem\n"
-        "      Show memory used by DOS Finder. F10 turns the meter on and off.\n"
-        "      This mode draws no borders.\n"
-        "  --about\n"
-        "      Open the About window.\n"
-        "  path\n"
-        "      Open that file or folder. A full path includes the drive\n"
-        "      (C:\\DIR\\FILE). An absolute path starts at the current\n"
-        "      drive (\\DIR\\FILE). A relative path starts in the current\n"
-        "      directory. A folder opens a folder window.\n"
-        "  --help, -h\n"
-        "      Print this text and exit.\n"
-        "\n"
-        "FINDER_RES is the same size override from the environment.\n"
-        "On DOS, -- can also be /.\n",
-        stdout);
 }
 
 static void
@@ -210,11 +119,12 @@ main(int argc, char **argv)
         puts("Start DOS Finder with FINDER.EXE, not FINDUI.EXE.");
         return 1;
     }
-#endif
+#else
     if (help_requested(argc, argv)) {
         print_help();
         return 0;
     }
+#endif
     launch_dir = getenv("FINDER_LAUNCH_DIR");
     resume = getenv("FINDER_LAUNCH_RESUME");
     plat_set_exe(getenv("FINDER_LAUNCH_EXE") != NULL

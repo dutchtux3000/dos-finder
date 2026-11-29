@@ -11,7 +11,20 @@
 #include <process.h>
 #include <dpmi.h>
 #include "launch/request.h"
+#include "launch/usage.h"
 #include "platform/plat.h"
+
+/* The launcher link wraps DJGPP's command-line wildcard expander. */
+char **__real___crt0_glob_function(char *arg);
+char **__wrap___crt0_glob_function(char *arg);
+
+char **
+__wrap___crt0_glob_function(char *arg)
+{
+    /* Preserve /? even when a one-character name matches it. */
+    if (strcmp(arg, "/?") == 0) return NULL;
+    return __real___crt0_glob_function(arg);
+}
 
 static int
 scratch(const char *base, char *out)
@@ -68,6 +81,10 @@ main(int argc, char **argv)
     int i, result, error, logging, resumed, shell;
     unsigned long started;
 
+    if (help_requested(argc, argv)) {
+        print_help();
+        return 0;
+    }
     _fixpath(argv[0], exe);
     plat_set_exe(exe);
     plat_install_dir(install, sizeof(install));

@@ -797,7 +797,8 @@ dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDUI.EXE $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) \
 		$(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) \
 		$(call ftp_libs,dos) $(FTP_WATT)/lib/libwatt.a -L$(MGRX)/lib/dj2 -lmgrx -lm
-	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections \
+	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections,--wrap=__crt0_glob_function \
 		-o $(ROOT)/bin/FINDER.EXE $(ROOT)/src/launch/launch.c \
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
 
@@ -932,7 +933,8 @@ test-run: bin
 test-run-dos: $(CWSDPMI) bin
 	mkdir -p $(ROOT)/build/dos-launch-test
 	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections,--wrap=getch,--wrap=kbhit -o $(ROOT)/bin/LAUNTEST.EXE \
+		-Wl,--gc-sections,--wrap=__crt0_glob_function,--wrap=getch,--wrap=kbhit \
+		-o $(ROOT)/bin/LAUNTEST.EXE \
 		$(ROOT)/src/launch/launch.c $(ROOT)/tests/launch_keys.c \
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/build/dos-launch-test/FINDUI.EXE $(ROOT)/tests/launch_worker.c

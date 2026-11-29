@@ -9,6 +9,9 @@ The desktop is the starting point for drives and frequently used items.
 Double-click a drive to see its folders and files. Click an empty part of
 the desktop to make desktop selection the target of the File and Edit menus.
 
+Run FINDER.EXE /? at the DOS prompt to list startup options and return
+to the prompt.
+
 ## Opening and selecting items
 - Click an icon once to select it; double-click to open it.
   The new window zooms out from the icon in 1/5 second.

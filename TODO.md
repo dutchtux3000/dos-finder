@@ -2236,8 +2236,9 @@ Open items are listed first. Done items are under the Done heading, in the same 
       - `--about` opens the About window. On DOS, `/about` does the same.
       - A path opens that file or folder.
       - `FINDER_RES` is the same size override from the environment.
-      `FINDER.EXE --help` does the same. The UI gallery keeps its own
-      arguments.
+      On DOS, FINDER.EXE handles all four help switches before checking
+      for FINDUI.EXE, creating a temporary directory, or opening a log.
+      The UI gallery keeps its own arguments.
 
 - [x] **Switch windows from the menu.** A Window menu lists every open
       window, and choosing a row brings that window to the front.
