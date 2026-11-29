@@ -1118,12 +1118,21 @@ Press on an icon (desktop or folder window):
    - Trash desktop icon → `UI_DROP_TRASH` (invert it).
    - Desktop volume icon → `UI_DROP_VOLUME` (invert).
    - Desktop folder icon → `UI_DROP_DESK_FOLDER`.
+   - Active FTP connection icon → `UI_DROP_DESK_FOLDER` (its starting folder).
    - Folder icon **inside** a folder window → `UI_DROP_FOLDER_ICON` (that folder is dest).
    - Folder window **content** (not an icon, not chrome) → `UI_DROP_FOLDER_WIN` (that window’s path is dest).
    - Empty desktop (below menu bar, not on a window or icon) → `UI_DROP_DESKTOP` (`DESKTOP` folder).
    - Otherwise `UI_DROP_NONE` (no invert; release = cancel). Desktop **file** icons are not drop targets.
 5. Drop on a target that is **inside the source selection** (folder onto itself) → Alert “Cannot copy a folder into itself.”
 6. **Move vs copy** (Key Decision 21): no modifier → **move** if `src_volume == dest_volume`, else **copy**. Ctrl at drop → force copy. Dragging an entry out of a zip copies it and leaves the entry in the archive, including a drop into a different zip. A drag that stays inside that zip still moves on the same volume. File → Move To… and Edit → Cut then Paste still move an entry out. Drop on Trash → confirm, then move into the Trash folder on that item's hard disk. A zip entry is deleted after confirm. A floppy or CD-ROM is refused. Drop on empty desktop → dest is `DESKTOP`; if every source already lives there, cancel.
+
+   Drop local files into an FTP folder window, onto a folder icon inside
+   it, or onto an active FTP connection icon to upload copies. Edit →
+   Copy then Paste into an FTP folder uses the same transfer. Confirm
+   an existing file before replacing it. Finder uploads under a
+   temporary name and renames the file when the transfer completes.
+   Cancel removes the incomplete upload when the server allows it and
+   keeps completed copies.
 7. File → **Copy To…** / **Move To…** are the non-drag commands (Open dialog in choose-folder mode). File → **Extract** (under Open; disabled unless a `.ZIP` file is selected) creates a folder named from that zip without `.ZIP` and writes every entry into it. On a writable disk the folder is beside the zip. Holding Shift, or a CD-ROM or other folder that cannot be written, asks for a folder first. While Shift is held the row reads **Extract to**. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again. File → **Compress** (under Extract; enabled when a file or folder is selected) writes one zip named from the first selected item's full stem plus `.ZIP` (8.3 when LFN is unavailable). On a writable disk the zip is beside that item and is not encrypted. Holding Shift, or a CD-ROM or other folder that cannot be written, opens a normal window titled Compress to. While Shift is held the row reads **Compress to**. **...** uses the save dialog to name the zip; the name ends with `.ZIP`. Password is optional. An empty password writes an ordinary zip. A password encrypts a new or replaced archive with traditional PKWARE (up to 15 characters, including spaces and punctuation). **Compress** writes the file. Cancel, the close box, or Esc writes nothing and does not alert. A chosen folder that is also read-only asks again. Replacing an existing zip uses that password. Merge keeps the password already on that zip. Compress does not remember a new or replaced password, so opening that zip asks for it. The sources stay. If that zip already exists, Confirm asks Merge, Cancel, or Replace. Edit → **Cut / Copy / Paste** (Ctrl+X / Ctrl+C / Ctrl+V) remember the selected files and folders. Paste writes into the front folder, or into `DESKTOP` when the desktop is front.
 
 Info strip format (Files Window.png):

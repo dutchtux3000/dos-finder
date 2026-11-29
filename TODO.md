@@ -530,6 +530,15 @@ Open items are listed first. Done items are under the Done heading, in the same 
       entropy when launched with the NE2000 package in `dosroot/C/driver`. Download
       files with File → Copy To. Upload files with Edit → Copy in
       the local folder and Edit → Paste in the remote folder.
+      Local files can also be dropped into an FTP folder window,
+      onto a folder icon inside it, or onto the active connection
+      icon to upload to its starting folder. Paste and drops use
+      the same overwrite confirmation, cancelled-upload cleanup,
+      and destination refresh. Updated Connections and Folder Help.
+      Verified the upload routes with `make test-app` and a
+      255-character upload name in the server root with
+      `make test-ftp-dos`. Both builds and the Help and progress
+      tests passed.
       The plain FTP regression runs without a CA bundle or TLS entropy.
       The FTPS regression also checks refusal by a plain FTP server
       and failure when TLS entropy is missing.

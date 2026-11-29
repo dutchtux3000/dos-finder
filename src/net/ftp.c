@@ -564,11 +564,10 @@ ftp_quote(FtpSession *session, const char *operation, const char *path,
           const char *next_op, const char *dest)
 {
     struct curl_slist *list, *tail;
-    char command[CONNECTION_PATH_N + 5];
+    char command[FTP_FILE_PATH_N + 5];
     int err;
 
-    if (!connection_remote_path_valid(path) || !path[1]
-        || (dest && (!connection_remote_path_valid(dest) || !dest[1])))
+    if (!file_path_valid(path) || (dest && !file_path_valid(dest)))
         return EINVAL;
     snprintf(command, sizeof(command), "%s %s", operation, path);
     list = curl_slist_append(NULL, command);

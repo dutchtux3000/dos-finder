@@ -40,7 +40,8 @@ app_drag_update(int mx, int my)
     UiState *ui;
     int dhit, widx, prev_drop;
     UiWindow *w;
-    FolderView *m;
+    FolderView *m, *source;
+    const ConnectionProfile *profile;
     int cx, cy, cw, ch, hit;
     ui = ui_get();
     prev_drop = g_drop_index;
@@ -57,11 +58,12 @@ app_drag_update(int mx, int my)
     if (!ui->drag_moved) {
         return;
     }
-    dhit = app_desk_hit(mx, my);
+    source = drag_source_folder(ui);
+    widx = ui_window_at(mx, my);
+    dhit = widx < 0 ? app_desk_hit(mx, my) : -1;
     if (dhit >= 0) {
         if (app_desktop_item(dhit)->is_trash) {
-            m = drag_source_folder(ui);
-            if (!m || !fs_folder_is_virtual(m->path)) {
+            if (!source || !fs_folder_is_virtual(source->path)) {
                 g_drop_kind = UI_DROP_TRASH;
                 g_drop_index = dhit;
                 ui->drop_desk = dhit;
@@ -76,6 +78,15 @@ app_drag_update(int mx, int my)
             g_drop_index = dhit;
             ui->drop_desk = dhit;
             strncpy(g_drop_path, app_desktop_item(dhit)->path, UI_PATH_N - 1);
+        } else if (app_desktop_item(dhit)->connection
+                   && (!source || !fs_folder_is_virtual(source->path))) {
+            profile = connection_profile_find(app_desktop_item(dhit)->connection);
+            if (profile && !connection_path_make(g_drop_path, sizeof(g_drop_path),
+                                                  profile->id, profile->folder)) {
+                g_drop_kind = UI_DROP_DESK_FOLDER;
+                g_drop_index = dhit;
+                ui->drop_desk = dhit;
+            }
         }
         if (prev_drop != g_drop_index) {
             drag_drop_icon(ui, prev_drop);
@@ -83,13 +94,13 @@ app_drag_update(int mx, int my)
         }
         return;
     }
-    widx = ui_window_at(mx, my);
     if (widx >= 0 && ui->windows[widx].kind == UI_WK_FOLDER) {
         w = &ui->windows[widx];
         m = (FolderView *)w->model;
-        if (m && fs_folder_is_virtual(m->path)) m = NULL;
+        if (m && fs_folder_is_virtual(m->path)
+            && source && fs_folder_is_virtual(source->path)) m = NULL;
         ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-        if (m && m->view == 0) {
+        if (m && m->view == 0 && ui_in_rect(mx, my, cx, cy, cw, ch)) {
             folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
             hit = -1;
             {
@@ -106,7 +117,8 @@ app_drag_update(int mx, int my)
             }
             if (hit >= 0) {
                 char p[FS_PATH_N];
-                if (fs_join(p, sizeof(p), m->path, m->ents[hit].file->label) == 0) {
+                if (fs_join(p, sizeof(p), m->path, m->ents[hit].file->label) == 0
+                    && (!fs_folder_is_virtual(m->path) || connection_path_id(p))) {
                     g_drop_kind = UI_DROP_FOLDER_ICON;
                     strncpy(g_drop_path, p, UI_PATH_N - 1);
                 }
@@ -119,8 +131,7 @@ app_drag_update(int mx, int my)
             strncpy(g_drop_path, m->path, UI_PATH_N - 1);
         }
     }
-    if (g_drop_kind == UI_DROP_NONE && my >= UI_MENUBAR_H
-        && ui_window_at(mx, my) < 0) {
+    if (g_drop_kind == UI_DROP_NONE && my >= UI_MENUBAR_H && widx < 0) {
         g_drop_kind = UI_DROP_DESKTOP;
         if (fs_desktop_path(g_drop_path, UI_PATH_N) != 0) {
             g_drop_kind = UI_DROP_NONE;
@@ -234,7 +245,6 @@ app_drag_drop(int mx, int my, int ctrl)
     ui = ui_get();
     app_drag_update(mx, my);
     app_folder_click_release(ui->drag_moved);
-    ui->tracking = UI_TRACK_NONE;
     di = g_drop_index;
     g_drop_index = -1;
     ui->drop_desk = -1;
@@ -247,6 +257,7 @@ app_drag_drop(int mx, int my, int ctrl)
     if (ui->drag_from == -1 && g_drop_kind == UI_DROP_TRASH) {
         connection = app_connection_eject_target();
         if (connection) {
+            ui->tracking = UI_TRACK_NONE;
             ui->drag_from = -2;
             app_connection_eject(connection);
             return;
@@ -254,14 +265,16 @@ app_drag_drop(int mx, int my, int ctrl)
     }
     source = drag_source_folder(ui);
     if (source && fs_folder_is_virtual(source->path)) {
+        ui->tracking = UI_TRACK_NONE;
         ui->drag_from = -2;
         app_connection_download(source, g_drop_path);
         return;
     }
-    n = app_selection_take(srcs, APP_SEL_MAX);
+    n = app_selection_collect(srcs, APP_SEL_MAX);
+    ui->tracking = UI_TRACK_NONE;
     if (n <= 0) {
-        ui->tracking = UI_TRACK_NONE;
         ui->drag_from = -2;
+        if (n < 0) ui_error(fs_err_text(-n));
         return;
     }
     if (app_selection_has_track()) {
@@ -294,6 +307,11 @@ app_drag_drop(int mx, int my, int ctrl)
     }
     if (g_drop_path[0] == '\0') {
         ui->tracking = UI_TRACK_NONE;
+        return;
+    }
+    if (connection_path_id(g_drop_path)) {
+        ui->drag_from = -2;
+        app_connection_upload(g_drop_path, srcs, n);
         return;
     }
     move = 0;

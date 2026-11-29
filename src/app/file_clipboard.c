@@ -325,8 +325,14 @@ app_file_clipboard_copy_count(void)
     return g_file_clip_cut ? 0 : g_file_clip_n;
 }
 
-const char *
-app_file_clipboard_copy_path(int index)
+int
+app_file_clipboard_copy_paths(char **paths, int max)
 {
-    return index >= 0 && index < app_file_clipboard_copy_count() ? clip_at(index) : NULL;
+    int i, count;
+
+    count = app_file_clipboard_copy_count();
+    if (count > max) count = max;
+    for (i = 0; i < count; i++)
+        paths[i] = clip_at(i);
+    return count;
 }

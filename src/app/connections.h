@@ -23,6 +23,8 @@ int app_connection_copy_path(const char *path);
 void app_connection_files_update(void);
 void app_connection_files_close(void);
 void app_connection_download(FolderView *view, const char *dest);
+void app_connection_upload(const char *dest, char *const *sources, int count);
+void app_connection_refresh_folder(const char *path);
 int app_connection_command(int command);
 int app_connection_front(void);
 int app_connection_menu_enabled(int command, int enabled);

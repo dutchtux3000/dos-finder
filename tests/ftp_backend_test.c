@@ -255,6 +255,16 @@ main(int argc, char **argv)
     check(ftp_rename(session, "/Sub dir/upload.bin", "/Sub dir/renamed.bin"));
     check(ftp_list(session, p.folder, &listing, NULL, NULL));
     assert(find_entry(&listing, "renamed.bin") != NULL);
+    check(ftp_child_path(remote, sizeof(remote), "/", long_name));
+    file = fopen("DOWN.BIN", "rb");
+    assert(file != NULL);
+    check(ftp_transfer(session, "/UPTEMP.TMP", file, 1, size, "DOWN.BIN", NULL));
+    assert(fclose(file) == 0);
+    check(ftp_rename(session, "/UPTEMP.TMP", remote));
+    check(ftp_list(session, "/", &listing, NULL, NULL));
+    entry = find_entry(&listing, long_name);
+    assert(entry && entry->size == size);
+    check(ftp_delete(session, remote, 0));
     check(ftp_delete(session, "/Sub dir/empty", 1));
     check(ftp_delete(session, "/Sub dir/remove.bin", 0));
     hooks.pump = cancel;

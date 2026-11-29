@@ -13,6 +13,7 @@
 #include "app/desktop_model.h"
 #include "app/prefs.h"
 #include "app/connections.h"
+#include "app/selection.h"
 #include "help/topics.h"
 #include "editor/editor.h"
 #include "platform/plat.h"
@@ -1425,11 +1426,9 @@ folder_wheel(UiWindow *w, int mx, int my, int dx, int dy)
     return 1;
 }
 
-void
-app_refresh_front(void)
+static void
+refresh_folder_window(UiWindow *w)
 {
-    UiState *ui;
-    UiWindow *w;
     FolderView *m;
     char *names;
     char primary[FS_NAME_N];
@@ -1437,27 +1436,6 @@ app_refresh_front(void)
     char desk[FS_PATH_N];
     int nsel, i, err, kept;
 
-    ui = ui_get();
-    if (ui->active_win < 0) {
-        ui_cursor_begin_wait();
-        if (fs_desktop_path(desk, (int)sizeof(desk)) == 0) {
-            plat_dosbox_rescan(fs_volume_of(desk));
-        }
-        fs_refresh_volumes();
-        desktop_rebuild();
-        ui_frame();
-        ui_cursor_end_wait();
-        return;
-    }
-    w = NULL;
-    if (ui->active_win < UI_MAX_WINDOWS) {
-        w = &ui->windows[ui->active_win];
-    }
-    if (w == NULL || !w->in_use || w->kind != UI_WK_FOLDER
-        || w->model == NULL) {
-        plat_beep();
-        return;
-    }
     m = (FolderView *)w->model;
     nsel = count_sel(m);
     names = NULL;
@@ -1493,10 +1471,12 @@ app_refresh_front(void)
         free(names);
     }
     apply_info(w, m);
-    if (m->view == 1) {
-        app_list_reveal();
-    } else {
-        app_icon_reveal();
+    if (m == app_selection_front_folder()) {
+        if (m->view == 1) {
+            app_list_reveal();
+        } else {
+            app_icon_reveal();
+        }
     }
     clamp_folder_scroll(w, m);
     if (fs_volume_is_removable(fs_volume_of(m->path))) {
@@ -1512,6 +1492,49 @@ app_refresh_front(void)
         ui_error(connection_path_id(m->path) ? ftp_error(err) : fs_err_text(err));
     } else if (m->data->listing.truncated) {
         ui_alert(fs_err_text(FS_ERR_TOOMANY));
+    }
+}
+
+void
+app_connection_refresh_folder(const char *path)
+{
+    UiState *ui;
+    UiWindow *w;
+    FolderView *view;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        w = &ui->windows[i];
+        if (!w->in_use || w->kind != UI_WK_FOLDER || !w->model) continue;
+        view = w->model;
+        if (strcmp(view->path, path) == 0) {
+            refresh_folder_window(w);
+            return;
+        }
+    }
+}
+
+void
+app_refresh_front(void)
+{
+    UiState *ui;
+    char desk[FS_PATH_N];
+
+    ui = ui_get();
+    if (ui->active_win < 0) {
+        ui_cursor_begin_wait();
+        if (fs_desktop_path(desk, (int)sizeof(desk)) == 0) {
+            plat_dosbox_rescan(fs_volume_of(desk));
+        }
+        fs_refresh_volumes();
+        desktop_rebuild();
+        ui_frame();
+        ui_cursor_end_wait();
+    } else if (app_selection_front_folder()) {
+        refresh_folder_window(&ui->windows[ui->active_win]);
+    } else {
+        plat_beep();
     }
 }
 

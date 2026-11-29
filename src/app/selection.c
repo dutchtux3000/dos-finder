@@ -210,13 +210,14 @@ app_selection_collect(char **buf, int max)
         return 0;
     }
     if (sel_reserve(n) != 0) {
-        return -1;
+        return -ENOMEM;
     }
     n = 0;
     if (m) {
         for (i = 0; i < m->n && n < limit; i++) {
             if (m->ents[i].selected) {
-                fs_join(sel_path(n), FS_PATH_N, m->path, m->ents[i].file->label);
+                if (fs_join(sel_path(n), FS_PATH_N, m->path, m->ents[i].file->label) != 0)
+                    return -ENAMETOOLONG;
                 buf[n] = sel_path(n);
                 n++;
             }
@@ -241,7 +242,7 @@ app_selection_take(char **paths, int max)
 
     n = app_selection_collect(paths, max);
     if (n < 0) {
-        ui_error(fs_err_text(ENOMEM));
+        ui_error(fs_err_text(-n));
     }
     return n;
 }

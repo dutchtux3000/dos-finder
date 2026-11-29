@@ -99,9 +99,17 @@ One progress dialog shows the whole download. **Cancel** stops the
 transfer, removes the incomplete file, and keeps completed files and
 folders already created.
 
-To upload, select local files, choose **Edit > Copy**, then
-**Edit > Paste** in the remote folder. Cancel in the progress dialog
-stops the transfer. Use **Rename**
+To upload, drag selected local files into an FTP folder window, onto
+a folder icon inside it, or onto the connection icon on the desktop.
+Dropping onto the connection icon uploads to its starting folder.
+You can also choose **Edit > Copy** on local files, then
+**Edit > Paste** in the remote folder. The local files stay in place.
+Finder asks before replacing a file it finds on the server. **Cancel**
+stops the upload and keeps files that have finished copying.
+The server must allow creating and renaming files in the destination.
+Uploads accept files from local drives.
+
+Use **Rename**
 and **Delete** to change a remote file or rename or delete a remote folder.
 Delete removes files directly from the server. A folder must be empty
 before it can be deleted.

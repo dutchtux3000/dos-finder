@@ -778,15 +778,16 @@ remote_record(const FolderListing *listing, const char *name)
 
 static int
 upload_file(FtpSession *session, const char *dir, const FolderListing *listing,
-            const char *local)
+            const char *local, int *uploaded)
 {
     static unsigned long serial;
     const FolderRecord *existing;
-    char host[PLAT_PATH_N], remote[CONNECTION_PATH_N], tmp[CONNECTION_PATH_N];
+    char host[PLAT_PATH_N], remote[FTP_FILE_PATH_N], tmp[FTP_FILE_PATH_N];
     char name[FS_NAME_N], temp_name[28];
     struct stat info;
     FsHooks hooks;
     FILE *file;
+    unsigned long started;
     int err;
 
     if (plat_host_path(local, host, sizeof(host)) != 0 || fs_zip_is_inside(local))
@@ -807,51 +808,84 @@ upload_file(FtpSession *session, const char *dir, const FolderListing *listing,
     do {
         snprintf(temp_name, sizeof(temp_name), "F%07lX.TMP",
                  (plat_msec() + ++serial) & 0xfffffffUL);
-    } while (remote_record(listing, temp_name));
+    } while (strcasecmp(name, temp_name) == 0 || remote_record(listing, temp_name));
     err = ftp_child_path(tmp, sizeof(tmp), dir, temp_name);
     if (err) return err;
+    started = plat_msec();
+    plat_log("ftp upload begin %s -> %s", local, remote);
     file = fopen(host, "rb");
-    if (!file) return errno ? errno : EIO;
+    if (!file) {
+        err = errno ? errno : EIO;
+        plat_log_step(started, "ftp upload open %s: %d (%s)", local, err, ftp_error(err));
+        return err;
+    }
 
     hooks.discover(hooks.ctx, "Copy", local, 1, 0);
     hooks.begin(hooks.ctx, "Copy", (unsigned long)info.st_size);
-    err = ftp_transfer(session, tmp, file, 1, (unsigned long)info.st_size, local, &hooks);
-    if (fclose(file) != 0 && !err) err = errno ? errno : EIO;
-    if (!err) err = ftp_rename(session, tmp, remote);
-    if (err) ftp_delete(session, tmp, 0);
+    if (hooks.pump(hooks.ctx)) {
+        fclose(file);
+        err = FS_ERR_CANCEL;
+    } else {
+        err = ftp_transfer(session, tmp, file, 1, (unsigned long)info.st_size, local, &hooks);
+        if (!err && ferror(file)) err = EIO;
+        if (fclose(file) != 0 && !err) err = errno ? errno : EIO;
+        if (!err) err = ftp_rename(session, tmp, remote);
+        if (err) ftp_delete(session, tmp, 0);
+        else (*uploaded)++;
+    }
     hooks.end(hooks.ctx);
+    plat_log_step(started, "ftp upload %s -> %s: %d (%s)", local, remote, err, ftp_error(err));
     return err;
+}
+
+void
+app_connection_upload(const char *dest, char *const *sources, int count)
+{
+    FtpSession *session;
+    const char *dir;
+    FolderListing listing;
+    unsigned long started;
+    int i, err, uploaded;
+
+    dir = connection_path_remote(dest);
+    session = app_connection_session(connection_path_id(dest));
+    if (!session || !dir) {
+        report(FTP_ERR_CLOSED);
+        return;
+    }
+    started = plat_msec();
+    plat_log("ftp upload batch begin %s: %d files", dest, count);
+    for (i = 0; i < count; i++) {
+        if (!fs_volume_of(sources[i]) || fs_zip_is_inside(sources[i]) || fs_is_dir(sources[i])) {
+            plat_log_step(started, "ftp upload source %s: %d (%s)",
+                          sources[i], EINVAL, ftp_error(EINVAL));
+            ui_error("Select local files to upload.");
+            return;
+        }
+    }
+    uploaded = 0;
+    memset(&listing, 0, sizeof(listing));
+    err = app_connection_list(dest, &listing);
+    for (i = 0; !err && i < count; i++)
+        err = upload_file(session, dir, &listing, sources[i], &uploaded);
+    fs_listing_clear(&listing);
+    plat_log_step(started, "ftp upload batch %s: %d of %d files, error %d (%s)",
+                  dest, uploaded, count, err, ftp_error(err));
+    report(err);
+    if (uploaded) app_connection_refresh_folder(dest);
 }
 
 static void
 upload_selection(FolderView *m)
 {
-    FtpSession *session;
-    const char *source, *dir;
-    FolderListing listing;
-    int i, count, err;
+    char *sources[APP_SEL_MAX];
+    int count;
 
-    count = app_file_clipboard_copy_count();
-    if (!count) {
+    count = app_file_clipboard_copy_paths(sources, APP_SEL_MAX);
+    if (count)
+        app_connection_upload(m->path, sources, count);
+    else
         ui_alert("Use Edit > Copy on local files before pasting here.");
-        return;
-    }
-    for (i = 0; i < count; i++) {
-        source = app_file_clipboard_copy_path(i);
-        if (fs_is_dir(source) || fs_zip_is_inside(source)) {
-            ui_error("Copy files from a local disk to upload.");
-            return;
-        }
-    }
-    dir = connection_path_remote(m->path);
-    session = app_connection_session(connection_path_id(m->path));
-    memset(&listing, 0, sizeof(listing));
-    err = app_connection_list(m->path, &listing);
-    for (i = 0; !err && i < count; i++)
-        err = upload_file(session, dir, &listing, app_file_clipboard_copy_path(i));
-    fs_listing_clear(&listing);
-    report(err);
-    app_refresh_front();
 }
 
 static void

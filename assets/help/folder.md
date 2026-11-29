@@ -62,6 +62,9 @@ the directory and the listing needs to be read again.
 - Use **Copy To** or drag selected items from an [FTP folder](connections.md)
   to download them. One progress dialog covers the selection. Finder asks
   when it discovers a subfolder inside a selected folder.
+- To upload local files, drag them into an FTP folder or onto its
+  connection icon. You can also copy the files and paste them into
+  the FTP folder.
 - Dragging items onto the Trash icon asks, then moves them into the
   Trash folder on that same hard disk. That folder is created then.
   The desktop icon shows paper in the can while a Trash folder has
