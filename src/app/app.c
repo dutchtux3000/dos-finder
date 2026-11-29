@@ -179,7 +179,7 @@ app_set_video_impl(int width, int height, int bpp)
 
     oldw = GrScreenX();
     oldh = GrScreenY();
-    /* 15-bit is the 16-bit label. 24-bit is the 32-bit label. */
+    /* 15-bit uses the 16-bit label. */
     oldbpp = finder_bpp_label(finder_screen_bpp());
     if (oldbpp == 0) {
         oldbpp = finder_screen_bpp();

@@ -111,25 +111,22 @@ finder_screen_bpp(void)
 int
 finder_bpp_label(int raw_bpp)
 {
-    if (raw_bpp == 4 || raw_bpp == 8) {
+    if (raw_bpp == 4 || raw_bpp == 8 || raw_bpp == 24 || raw_bpp == 32) {
         return raw_bpp;
     }
     if (raw_bpp == 15 || raw_bpp == 16) {
         return 16;
     }
-    if (raw_bpp == 24 || raw_bpp == 32) {
-        return 32;
-    }
     return 0;
 }
 
-/* One row per size. Banked and linear modes of the same depth share it.
- * depths bits: 1 = 4, 2 = 8, 4 = 16 (15 or 16), 8 = 32 (24 or 32). */
+/* One row per size. Banked and linear modes of the same depth share it. */
 #define FINDER_MODE_MAX 48
 #define MODE_D4  1
 #define MODE_D8  2
 #define MODE_D16 4
-#define MODE_D32 8
+#define MODE_D24 8
+#define MODE_D32 16
 
 typedef struct FinderModeSlot {
     short w;
@@ -178,6 +175,9 @@ depth_bit(int label)
     }
     if (label == 16) {
         return MODE_D16;
+    }
+    if (label == 24) {
+        return MODE_D24;
     }
     if (label == 32) {
         return MODE_D32;
@@ -245,15 +245,12 @@ mode_slot(int width, int height)
 static int
 depth_nth(unsigned char depths, int index)
 {
-    static const int order[4] = { 4, 8, 16, 32 };
-    static const unsigned char bits[4] = {
-        MODE_D4, MODE_D8, MODE_D16, MODE_D32
-    };
+    static const int order[] = { 4, 8, 16, 24, 32 };
     int i, n;
 
     n = 0;
-    for (i = 0; i < 4; i++) {
-        if (depths & bits[i]) {
+    for (i = 0; i < (int)(sizeof(order) / sizeof(order[0])); i++) {
+        if (depths & depth_bit(order[i])) {
             if (n == index) {
                 return order[i];
             }
@@ -269,16 +266,9 @@ depth_n(unsigned char depths)
     int n;
 
     n = 0;
-    if (depths & MODE_D4) {
-        n++;
-    }
-    if (depths & MODE_D8) {
-        n++;
-    }
-    if (depths & MODE_D16) {
-        n++;
-    }
-    if (depths & MODE_D32) {
+    while (depths != 0) {
+        /* Clear one supported depth per iteration. */
+        depths &= (unsigned char)(depths - 1);
         n++;
     }
     return n;
@@ -442,17 +432,11 @@ try_raw_bpp(int w, int h, int raw, int label)
 static int
 try_one_bpp(int w, int h, int bpp)
 {
-    if (bpp != 4 && bpp != 8 && bpp != 16 && bpp != 32) {
-        return FINDER_FALSE;
-    }
     if (try_raw_bpp(w, h, bpp, bpp)) {
         return FINDER_TRUE;
     }
-    /* The driver may store 16-bit as 15 and 32-bit as 24. */
+    /* The 16-bit choice also includes 15-bit modes. */
     if (bpp == 16 && try_raw_bpp(w, h, 15, 16)) {
-        return FINDER_TRUE;
-    }
-    if (bpp == 32 && try_raw_bpp(w, h, 24, 32)) {
         return FINDER_TRUE;
     }
     return FINDER_FALSE;
@@ -463,8 +447,8 @@ try_bpp_chain(int w, int h)
 {
     /* VGA 12h is 4 bpp. VESA 800x600x4 is often missing; asking for 4 bpp
      * then lets MGRX pick inherited stdvga 640x480x4 as the closer match. */
-    static const int vga_bpps[4] = { 4, 8, 32, 16 };
-    static const int vesa_bpps[4] = { 8, 4, 32, 16 };
+    static const int vga_bpps[5] = { 4, 8, 32, 24, 16 };
+    static const int vesa_bpps[5] = { 8, 4, 32, 24, 16 };
     const int *bpps;
     int i;
 
@@ -473,7 +457,7 @@ try_bpp_chain(int w, int h)
     } else {
         bpps = vesa_bpps;
     }
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < (int)(sizeof(vga_bpps) / sizeof(vga_bpps[0])); i++) {
         if (GrSetMode(GR_width_height_bpp_graphics, w, h, bpps[i])
             && mode_matches(w, h)) {
             return FINDER_TRUE;
@@ -532,7 +516,7 @@ finder_try_mode_bpp_impl(int width, int height, int bpp)
         width = FINDER_RES_VGA_W;
         height = FINDER_RES_VGA_H;
     }
-    if (bpp != 4 && bpp != 8 && bpp != 16 && bpp != 32) {
+    if (depth_bit(bpp) == 0) {
         return finder_try_mode(width, height);
     }
 

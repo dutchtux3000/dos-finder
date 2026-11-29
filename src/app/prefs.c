@@ -49,7 +49,7 @@ static int g_first_help_seen;
 static int
 bpp_ok(int bpp)
 {
-    return bpp == 4 || bpp == 8 || bpp == 16 || bpp == 32;
+    return bpp == 4 || bpp == 8 || bpp == 16 || bpp == 24 || bpp == 32;
 }
 
 static int
@@ -117,11 +117,9 @@ prefs_sanitize(FinderPrefs *p)
         p->width = FINDER_RES_VGA_W;
         p->height = FINDER_RES_VGA_H;
     }
-    /* Store the label. A 15-bit mode is 16. A 24-bit mode is 32. */
+    /* Store the label. A 15-bit mode is 16. */
     if (p->bpp == 15) {
         p->bpp = 16;
-    } else if (p->bpp == 24) {
-        p->bpp = 32;
     }
     if (!bpp_ok(p->bpp)) {
         p->bpp = 4;

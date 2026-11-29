@@ -10,6 +10,26 @@ if [ ! -f "$MADEFS" ]; then
     exit 1
 fi
 
+# VESA calls both packed 24-bpp and padded 32-bpp modes 24 bpp.
+# Keep the BIOS storage bpp so GrSetMode can select each one. MGRX
+# derives the color count for 32-bpp modes from the RGB masks.
+VESA=$ROOT/third_party/mgrx-1.5.1/src/vdrivers/vesa.c
+python3 - "$VESA" <<'PY'
+import sys
+
+path = sys.argv[1]
+with open(path) as source:
+    text = source.read()
+old = "\t\t   mp->bpp = 24;"
+new = "\t\t   /* Finder: keep the BIOS bits per pixel. */"
+if text.count(new) == 1:
+    sys.exit(0)
+if text.count(old) != 1:
+    sys.exit("patch-mgrx: VESA 32-bpp mode did not match")
+with open(path, "w") as source:
+    source.write(text.replace(old, new, 1))
+PY
+
 # Apply KEY=VALUE lines; leave CCOPT and everything else untouched.
 while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in

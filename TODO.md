@@ -2543,6 +2543,12 @@ Open items are listed first. Done items are under the Done heading, in the same 
       pair. A failed set still restores the previous mode. The
       installer stays at 640×480 and does not show this list.
 
+      **Follow-up.** List packed 24-bpp and padded 32-bpp modes
+      separately in Screen Colors, and save the selected depth.
+      Older INIs saved both depths as 32, so startup can still use
+      24 bpp at the saved resolution if 32 bpp fails. Verified
+      distinct 800×600 modes in DOSBox-X and the Settings INI round trip.
+
 - [x] **Split Finder Settings into four pages.** The centered
       Settings window is 448×380. The normal title bar,
       close box, and Settings… menu item stay in place.

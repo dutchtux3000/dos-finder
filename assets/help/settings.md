@@ -38,8 +38,11 @@ windows next time. For saved FTP folders, Finder asks once per connection.
 See [Connections](connections.md).
 
 ## Screen
-Choose a supported resolution and color depth. [Pictures](picture.md) need
-at least 256 colors. The available modes depend on the graphics driver.
+Choose a **Resolution**, then select one of its supported **Colors**.
+**24-bit** selects a mode that uses three bytes per pixel. **32-bit**
+uses four bytes per pixel. Each choice appears only when the graphics
+driver supports it at that resolution. Use **Apply** or **OK** to switch
+and save the mode. [Pictures](picture.md) need at least 256 colors.
 Scrollbar tracks use staggered dark gray dots on light gray and keep their colors
 when changing modes or opening pictures.
 Check **Screensaver** and set the idle delay with the minutes control

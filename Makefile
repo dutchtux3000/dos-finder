@@ -500,6 +500,8 @@ $(MGRX_X11_LIB):
 $(MGRX_DJ_LIB) $(CWSDPMI):
 	$(MAKE) bootstrap-djgpp
 
+$(MGRX_DJ_LIB): $(ROOT)/scripts/patch-mgrx.sh
+
 bin:
 	mkdir -p $(ROOT)/bin
 

@@ -63,7 +63,7 @@ On Linux, `bin/install-linux` reads those files from sandbox `C:` (`dosroot/C`).
 
 ### Screen
 
-The default video mode is 640×480. **DF → Settings** lists the graphics modes the machine has and saves the choice in `FINDER.INI` next to the program (`C:\FINDER.INI`; on Linux, `dosroot/C/FINDER.INI`). Resolution is each reported size of at least 640×480. Colors is the depth that size has: 16 colors, 256 colors, 16-bit, or 32-bit. On Linux the sizes stay 640×480, 800×600, and 1024×768.
+The default video mode is 640×480. **DF → Settings** lists the graphics modes the machine has and saves the choice in `FINDER.INI` next to the program (`C:\FINDER.INI`; on Linux, `dosroot/C/FINDER.INI`). Resolution is each reported size of at least 640×480. Colors is the depth that size has: 16 colors, 256 colors, 16-bit, 24-bit, or 32-bit. On Linux the sizes stay 640×480, 800×600, and 1024×768.
 
 `--800x600` and `--1024x768` (DOS also accepts `/800` and `/1024`) and `FINDER_RES` override the saved size for that session. They do not add a row to Settings. If a saved or requested mode fails at startup, Finder uses 640×480.
 

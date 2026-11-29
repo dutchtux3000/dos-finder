@@ -41,7 +41,7 @@ The Default view popup has the five View menu choices in menu order. Its selecte
 
 ### Screen
 
-Screen group at 16, height 96. Resolution and Colors are stacked popups (`SET_POP_W` 144), with field labels in `PC8x14`. The lists come from `finder_modes_scan`: modes at least 640×480, smallest first, labeled `640 x 480`. Colors lists only the depths that size has: 16 colors, 256 colors, 16-bit, or 32-bit. Linux keeps 640×480, 800×600, and 1024×768. A size on screen that is missing reads Custom and is not a row. An empty list beeps and does not open. A failed mode restores the previous mode and leaves the window open.
+Screen group at 16, height 96. Resolution and Colors are stacked popups (`SET_POP_W` 144), with field labels in `PC8x14`. The lists come from `finder_modes_scan`: modes at least 640×480, smallest first, labeled `640 x 480`. Colors lists only the depths that size has: 16 colors, 256 colors, 16-bit, 24-bit, or 32-bit. Linux keeps 640×480, 800×600, and 1024×768. A size on screen that is missing reads Custom and is not a row. An empty list beeps and does not open. A failed mode restores the previous mode and leaves the window open.
 
 Screensaver group at 128, height 88. An unchecked **Screensaver** checkbox and a minutes field with minus and plus buttons. Align the complete minutes control, including the `min` unit label, to the same right inset as the Screen pulldowns. The field starts at 15, accepts digits, a caret, and Backspace and Delete, and clamps to 1–60. Up and Down change the value without leaving the field. Empty or out-of-range text is normalized on leaving the field or on commit. The **Style** popup is on the next row at 180, aligned with Resolution and Colors. It offers **Blank** and **Random Icons** and can be set while the checkbox is off. Enter or Space opens the focused popup. Arrow keys highlight a choice, Enter selects it, and Esc closes the list.
 
@@ -110,7 +110,7 @@ OK and Apply write `FINDER.INI` and apply. Cancel, the close box, and Esc discar
 
 | Control | Key | Notes |
 | --- | --- | --- |
-| Resolution, Colors | `width`, `height`, `bpp` | 15 is stored as 16. 24 is stored as 32 |
+| Resolution, Colors | `width`, `height`, `bpp` | 15 is stored as 16. 24 and 32 are stored separately |
 | Speed | `mouse` | 0–8 |
 | Double-click | `dblclick` | milliseconds |
 | Scroll with the mouse wheel | `wheel` | 0 or 1, default 1. Applied immediately |

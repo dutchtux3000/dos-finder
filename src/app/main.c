@@ -249,7 +249,10 @@ main(int argc, char **argv)
         }
     } else {
         prefs_get(&saved);
-        if (!finder_try_mode_bpp(saved.width, saved.height, saved.bpp)) {
+        /* Older INIs used 32 for both true-color depths. */
+        if (!finder_try_mode_bpp(saved.width, saved.height, saved.bpp)
+            && !(saved.bpp == 32
+                 && finder_try_mode_bpp(saved.width, saved.height, 24))) {
             if (saved.width != FINDER_RES_VGA_W
                 || saved.height != FINDER_RES_VGA_H) {
                 plat_log(

@@ -40,6 +40,8 @@ static const struct _GR_colorInfo test_colors = { .white = 15 };
 const struct _GR_driverInfo *const GrDriverInfo = &test_driver;
 const struct _GR_colorInfo *const GrColorInfo = &test_colors;
 static int settings_errors;
+static int test_bpp = 32;
+static int offer_24_bpp;
 static int clear_view_choice, clear_view_scope, clear_view_calls, clear_view_error;
 
 int
@@ -76,7 +78,7 @@ help_show(int topic, int section)
     return first_help_result;
 }
 
-int finder_screen_bpp(void) { return 32; }
+int finder_screen_bpp(void) { return test_bpp; }
 int finder_bpp_label(int bpp) { return bpp; }
 int finder_modes_scan(void) { return 1; }
 int finder_mode_count(void) { return 1; }
@@ -88,7 +90,9 @@ void finder_mode_size(int row, int *w, int *h)
 int ui_dblclick_ms(void) { return 500; }
 int app_set_video(int width, int height, int bpp)
 {
-    (void)width; (void)height; (void)bpp; assert(0); return 0;
+    assert(offer_24_bpp && width == 640 && height == 480 && bpp == 24);
+    test_bpp = bpp;
+    return 1;
 }
 void ui_error(const char *text) { (void)text; settings_errors++; }
 void GrMouseSetSpeed(int a, int b) { (void)a; (void)b; }
@@ -241,15 +245,18 @@ void ui_set_live_scroll(int on) { preview_scroll = on; }
 int ui_live_scroll(void) { return preview_scroll; }
 int finder_mode_has(int w, int h, int bpp)
 {
-    return w == 640 && h == 480 && bpp == 32;
+    return w == 640 && h == 480 && (bpp == 32 || (offer_24_bpp && bpp == 24));
 }
 int finder_mode_depth_count(int w, int h)
 {
-    return w == 640 && h == 480 ? 1 : 0;
+    return w == 640 && h == 480 ? 1 + offer_24_bpp : 0;
 }
 int finder_mode_depth_at(int w, int h, int index)
 {
-    return finder_mode_depth_count(w, h) && index == 0 ? 32 : 0;
+    if (index < 0 || index >= finder_mode_depth_count(w, h)) {
+        return 0;
+    }
+    return index < offer_24_bpp ? 24 : 32;
 }
 
 static int
@@ -889,6 +896,56 @@ test_settings_popup_alignment(void)
         assert(x == L.pop_x && y == row_y && bw == SET_POP_W);
     }
     g_pop = POP_NONE;
+}
+
+static void
+test_24_bpp(void)
+{
+    UiWindow *w;
+    FinderPrefs p;
+    GrEvent ev = {0};
+    char path[PLAT_PATH_N];
+
+    memset(&test_ui, 0, sizeof(test_ui));
+    w = &test_ui.windows[0];
+    w->in_use = 1;
+    w->kind = UI_WK_DIALOG;
+    w->w = UI_SETTINGS_W;
+    w->h = UI_SETTINGS_H;
+    prefs_defaults(&p);
+    p.bpp = 32;
+    prefs_set(&p);
+    load_draft_from_live();
+    g_page = PAGE_SCREEN;
+    g_focus = HIT_BPP;
+    focus_activate(w);
+    assert(pop_count() == 1 && !strcmp(pop_label(0), "32-bit"));
+    pop_close(w);
+
+    offer_24_bpp = 1;
+    focus_activate(w);
+    assert(pop_count() == 2 && !strcmp(pop_label(0), "24-bit")
+           && !strcmp(pop_label(1), "32-bit"));
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_Down;
+    settings_event(w, &ev);
+    ev.p1 = GrKey_Return;
+    settings_event(w, &ev);
+    assert(g_pop == POP_NONE && !strcmp(bpp_caption(), "24-bit"));
+    g_focus = HIT_APPLY;
+    focus_activate(w);
+    assert(test_bpp == 24);
+    prefs_load();
+    prefs_get(&p);
+    assert(p.width == 640 && p.height == 480 && p.bpp == 24);
+    load_draft_from_live();
+    assert(!strcmp(bpp_caption(), "24-bit"));
+
+    offer_24_bpp = 0;
+    test_bpp = 32;
+    close_settings(w);
+    plat_host_path("", path, sizeof(path));
+    assert(unlink(path) == 0);
 }
 
 static void
@@ -1976,6 +2033,7 @@ main(void)
     test_repeat_and_blink();
     test_pages();
     test_settings_popup_alignment();
+    test_24_bpp();
     test_plain_field();
     test_field_history_and_word_navigation();
     test_lfn_field();

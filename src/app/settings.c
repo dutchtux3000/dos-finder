@@ -267,6 +267,9 @@ depth_name(int bpp)
     if (bpp == 16) {
         return "16-bit";
     }
+    if (bpp == 24) {
+        return "24-bit";
+    }
     if (bpp == 32) {
         return "32-bit";
     }
