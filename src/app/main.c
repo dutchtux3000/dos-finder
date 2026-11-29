@@ -197,6 +197,7 @@ main(int argc, char **argv)
     FinderPrefs saved;
     FinderSaver saver;
     int input, transition, i;
+    int show_perf, show_mem;
     int width, height, show_about, video_override, result, resolved;
     unsigned long started;
     const char *open_path;
@@ -284,11 +285,13 @@ main(int argc, char **argv)
         GrSetMode(GR_default_text);
         return 1;
     }
+    show_perf = show_mem = 0;
     for (i = 1; i < argc; i++) {
         if (debug_redraw_switch(argv[i])) ui_redraw_debug_set(1);
-        if (perf_switch(argv[i])) perf_set(1);
-        if (mem_switch(argv[i])) mem_set(1);
+        if (perf_switch(argv[i])) show_perf = 1;
+        if (mem_switch(argv[i])) show_mem = 1;
     }
+    ui_meters_configure(show_perf, show_mem);
     boot_step("Loading icons and cursors...", 3, 5);
     started = plat_msec();
     app_init();

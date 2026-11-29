@@ -352,6 +352,8 @@ void ui_redraw_debug_hide(void);
 void ui_redraw_debug_show(void);
 void ui_redraw_debug_tick(void);
 long ui_redraw_debug_wake(long until);
+/* Start the requested meters and enable their shortcuts for this run. */
+void ui_meters_configure(int perf, int mem);
 /* F11 with no Ctrl, Alt, or Shift toggles the performance meter.
  * Returns 1 when that key is consumed, including a held repeat. */
 int ui_perf_key(const GrEvent *ev);

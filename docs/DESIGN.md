@@ -998,6 +998,7 @@ outline ownership remain independent. F12 forces full invalidation while
 diagnostics are enabled, including during dialogs. Mode changes discard
 old diagnostic geometry; clock/cursor/outline updates are not measured.
 
+The meter shortcuts require their matching startup switches for each run.
 Optional `--perf` (DOS `/perf`) uses that same screen-only panel for task
 timings and draws no borders. F11 toggles it, including during dialogs and
 progress, and a held key is accepted once. The switch is not stored. Paint
@@ -2178,8 +2179,9 @@ and reports success or failure with exit status 0 or 1. Both routes use
 the wizard's copy set and leave the destination's settings and desktop files
 in place. `/debug-redraw`, `/perf`,
 and `/mem` enable Finder's graphical diagnostics in the installer. F12
-forces a full redraw with redraw diagnostics on, and F11 and F10 toggle
-the performance and memory meters. `/log` works in either mode.
+forces a full redraw with redraw diagnostics on. F11 and F10 toggle
+the performance and memory meters when their matching startup switches
+are supplied. `/log` works in either mode.
 
 ## Testing strategy
 

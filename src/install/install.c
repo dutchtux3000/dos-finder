@@ -1416,8 +1416,7 @@ main(int argc, char **argv)
         return 1;
     }
     ui_redraw_debug_set(opts.redraw);
-    perf_set(opts.perf);
-    mem_set(opts.mem);
+    ui_meters_configure(opts.perf, opts.mem);
     install_ui_handlers();
     plat_clip_init();
 

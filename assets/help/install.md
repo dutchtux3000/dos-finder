@@ -78,9 +78,10 @@ files and WELCOME.TXT. Existing settings and desktop files stay in place.
 
 Use /DEBUG-REDRAW to show repaint regions and timings. F12 forces a
 full redraw. /PERF shows task timings, and F11 toggles that meter.
-/MEM shows memory use, and F10 toggles that meter. These displays
-are available in graphical mode. /LOG writes INSTALL.LOG beside
-the installer, including in console mode.
+/MEM shows memory use, and F10 toggles that meter. Each key requires its
+matching option at startup. These displays are available in graphical
+mode. /LOG writes INSTALL.LOG beside the installer, including in
+console mode.
 
 ## FreeDOS package
 If you downloaded FINDER.ZIP for the FreeDOS package manager, run

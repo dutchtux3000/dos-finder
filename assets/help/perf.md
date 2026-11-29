@@ -6,10 +6,10 @@ The choice is for this run only. Finder keeps these timings on the
 screen and out of FINDER.LOG.
 
 ## Turning the meter on
-Press **F11** to turn the meter on or off. F11 also works during a
-dialog and during Copy, Move, Delete, Extract, and Compress. A held
-key toggles once. Turning the meter off clears the numbers. Turning
-it on starts the peaks again.
+With **--perf** at startup, press **F11** to turn the meter on or off.
+F11 also works during a dialog and during Copy, Move, Delete, Extract,
+and Compress. A held key toggles once. Turning the meter off clears the
+numbers. Turning it on starts the peaks again.
 
 ## The panel
 The panel sits at the bottom left, in the same place as the

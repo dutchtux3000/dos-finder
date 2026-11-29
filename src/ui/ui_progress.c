@@ -291,8 +291,8 @@ progress_take(UiState *ui, GrEvent *ev, int allow_cancel)
 
 /* Read queued input. allow_cancel is 0 while a step cannot
  * stop: the events are still taken so they do not fall through, and
- * Cancel, Esc, and WMEND do not set cancelled. F11 still toggles the
- * performance meter, and F10 still toggles the memory meter. */
+ * Cancel, Esc, and WMEND do not set cancelled. Enabled meter shortcuts
+ * still work. */
 static void
 progress_pump(int allow_cancel)
 {

@@ -35,6 +35,7 @@ static long g_debug_until;
 static unsigned long g_debug_frame;
 static char g_debug_line[2][96];
 static int g_panel_h;
+static int g_perf_enabled, g_mem_enabled;
 
 #define PERF_PANEL_W 420
 /* Redraw lines, performance rows, and the memory row. */
@@ -176,10 +177,20 @@ debug_overlay(int show)
     g_debug_drawn = show;
 }
 
+void
+ui_meters_configure(int perf, int mem)
+{
+    g_perf_enabled = perf;
+    g_mem_enabled = mem;
+    perf_set(perf);
+    mem_set(mem);
+}
+
 int
 ui_perf_key(const GrEvent *ev)
 {
-    if (ev == NULL || ev->type != GREV_KEY || ev->p1 != GrKey_F11) {
+    if (!g_perf_enabled || ev == NULL || ev->type != GREV_KEY
+        || ev->p1 != GrKey_F11) {
         return 0;
     }
     if ((ev->kbstat & (GRKBS_CTRL | GRKBS_ALT | GRKBS_SHIFT)) != 0) {
@@ -199,7 +210,8 @@ ui_perf_key(const GrEvent *ev)
 int
 ui_mem_key(const GrEvent *ev)
 {
-    if (ev == NULL || ev->type != GREV_KEY || ev->p1 != GrKey_F10) {
+    if (!g_mem_enabled || ev == NULL || ev->type != GREV_KEY
+        || ev->p1 != GrKey_F10) {
         return 0;
     }
     if ((ev->kbstat & (GRKBS_CTRL | GRKBS_ALT | GRKBS_SHIFT)) != 0) {
@@ -1214,6 +1226,7 @@ ui_idle_wake(long until)
 int
 ui_init(void)
 {
+    ui_meters_configure(0, 0);
     g_debug_redraw = g_debug_drawn = g_debug_n = 0;
     g_panel_h = 0;
     g_debug_frame = 0;

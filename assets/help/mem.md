@@ -6,10 +6,10 @@ only. Finder keeps this reading on the screen and out of FINDER.LOG.
 
 ## Turning the meter on
 
-Press **F10** to turn the meter on or off. F10 also works during a
-dialog and during Copy, Move, Delete, Extract, and Compress. A held
-key toggles once. Turning the meter off clears the peak. Turning it
-on starts the peak from the memory in use at that moment.
+With **--mem** at startup, press **F10** to turn the meter on or off.
+F10 also works during a dialog and during Copy, Move, Delete, Extract,
+and Compress. A held key toggles once. Turning the meter off clears the
+peak. Turning it on starts the peak from the memory in use at that moment.
 
 ## The panel
 

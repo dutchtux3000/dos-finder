@@ -538,6 +538,55 @@ test_fullscreen(GrContext *back)
 }
 
 static void
+test_meter_keys(void)
+{
+    GrEvent ev;
+    int i;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    g_ui.dialog_open = 1;
+    for (i = 0; i < 2; i++) {
+        ev.p1 = i == 0 ? GrKey_F10 : GrKey_F11;
+        ev.time += 1000;
+        ui_dispatch(&ev);
+        assert(!mem_on() && !perf_on() && !g_debug_drawn);
+    }
+
+    ui_meters_configure(0, 1);
+    ui_redraw_debug_show();
+    assert(mem_on() && !perf_on() && g_debug_drawn);
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(mem_on() && !perf_on());
+    ev.p1 = GrKey_F10;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(!mem_on() && !perf_on() && !g_debug_drawn);
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(mem_on() && !perf_on() && g_debug_drawn);
+
+    ui_redraw_debug_hide();
+    ui_meters_configure(1, 0);
+    assert(perf_on() && !mem_on());
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(perf_on() && !mem_on());
+    ev.p1 = GrKey_F11;
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(!perf_on() && !mem_on());
+    ev.time += 1000;
+    ui_dispatch(&ev);
+    assert(perf_on() && !mem_on());
+
+    ui_redraw_debug_hide();
+    ui_meters_configure(0, 0);
+    g_ui.dialog_open = 0;
+}
+
+static void
 test_redraw_debug(void)
 {
     GrContext *back;
@@ -560,6 +609,7 @@ test_redraw_debug(void)
     GrClearContextC(back, bg);
     GrClearScreen(bg);
     ui_damage_reset(&g_dmg);
+    test_meter_keys();
     ui_redraw_debug_set(1);
     g_debug_frame = 1;
     strcpy(g_debug_line[0], "Debug test");
