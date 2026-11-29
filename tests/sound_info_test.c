@@ -462,7 +462,7 @@ main(void)
     assert(strcmp(info.format, "FastTracker, 1 channel, 1 instrument") == 0);
     read_fixture("tone.mp3", SND_INFO_MP3, &info);
     assert(info.rate == 44100 && info.channels == 1 && info.bitrate_kbps == 64);
-    assert(info.duration_ms == (2551ul - 45ul) * 8ul / 64ul);
+    assert(info.duration_ms == 11ul * 1152ul * 1000ul / 44100ul);
     assert(strcmp(info.format, "Layer III, 44100 Hz, mono, 64 kbps") == 0);
 
     /* Sysex is not an event. The note at tick 384 is two seconds

@@ -366,7 +366,7 @@ mp3_sync_at(FILE *fp, long off, long file_len)
 
 static void
 finish_mp3(SndInfo *info, long file_len, int rate, int channels, int kbps,
-           int mode)
+           int mode, unsigned long long xing_samples)
 {
     char piece[32];
     unsigned long long ms;
@@ -394,7 +394,11 @@ finish_mp3(SndInfo *info, long file_len, int rate, int channels, int kbps,
     if (file_len <= 0 || kbps <= 0) {
         return;
     }
-    ms = (unsigned long long)file_len * 8ull / (unsigned long long)kbps;
+    if (xing_samples > 0) {
+        ms = xing_samples * 1000ull / (unsigned long long)rate;
+    } else {
+        ms = (unsigned long long)file_len * 8ull / (unsigned long long)kbps;
+    }
     if (ms > 0xffffffffull) {
         ms = 0xffffffffull;
     }
@@ -407,8 +411,11 @@ static void
 read_mp3(FILE *fp, SndInfo *info)
 {
     unsigned char buf[8192];
+    unsigned char header[48]; /* MPEG header, stereo side info, Xing frame count. */
+    const unsigned char *frame;
+    unsigned long long xing_samples;
     long file_len, start, pos, limit, frame_at, next;
-    int n, i, frame_len, rate, channels, kbps, mode, want;
+    int n, i, frame_len, rate, channels, kbps, mode, want, header_len;
 
     if (fseek(fp, 0, SEEK_END) != 0) {
         return;
@@ -438,7 +445,19 @@ read_mp3(FILE *fp, SndInfo *info)
                 next = frame_at + frame_len;
                 if (next == file_len
                     || (next < file_len && mp3_sync_at(fp, next, file_len))) {
-                    finish_mp3(info, file_len - start, rate, channels, kbps, mode);
+                    header_len = frame_len < (int)sizeof(header) ? frame_len
+                        : (int)sizeof(header);
+                    frame = buf + i;
+                    if (header_len > n - i) {
+                        if (read_at(fp, frame_at, header, (size_t)header_len)) {
+                            frame = header;
+                        } else {
+                            header_len = n - i;
+                        }
+                    }
+                    xing_samples = mp3_xing_samples(frame, header_len, NULL);
+                    finish_mp3(info, file_len - start, rate, channels, kbps,
+                               mode, xing_samples);
                     return;
                 }
             }

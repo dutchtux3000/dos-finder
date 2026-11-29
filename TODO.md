@@ -3464,6 +3464,9 @@ Open items are listed first. Done items are under the Done heading, in the same 
       group's bottom padding to General and fit the window to its rows.
       Show Title above Format for tracker modules.
 
+      Completed follow-up: use Xing/Info frame counts for MP3 length
+      in Sound and Get Info. Use the seek table when available.
+
 ## Build
 
 - [x] **Compile the application as gnu11.** The switch is

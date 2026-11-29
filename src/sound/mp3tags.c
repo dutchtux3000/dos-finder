@@ -271,3 +271,47 @@ mp3_read_tags(FILE *fp, long *end, Mp3Tags *tags)
     }
     return start;
 }
+
+unsigned long long
+mp3_xing_samples(const unsigned char *frame, int len, unsigned char *toc)
+{
+    const unsigned char *tag;
+    unsigned long frames;
+    int mpeg1, mono, offset, flags, i;
+
+    if (toc != NULL) {
+        memset(toc, 0, MP3_XING_TOC_N);
+    }
+    if (len < 4) {
+        return 0;
+    }
+    mpeg1 = (frame[1] & 0x18) == 0x18;
+    mono = (frame[3] & 0xc0) == 0xc0;
+    offset = 4 + (mpeg1 ? (mono ? 17 : 32) : (mono ? 9 : 17));
+    if (len - offset < 12) {
+        return 0;
+    }
+    tag = frame + offset;
+    if (memcmp(tag, "Xing", 4) != 0 && memcmp(tag, "Info", 4) != 0) {
+        return 0;
+    }
+    flags = tag[7];
+    if (!(flags & 1)) {
+        return 0;
+    }
+    frames = ((unsigned long)tag[8] << 24) | ((unsigned long)tag[9] << 16)
+        | ((unsigned long)tag[10] << 8) | tag[11];
+    offset += 12 + ((flags & 2) ? 4 : 0);
+    if (toc != NULL && frames > 0 && (flags & 4)
+        && len - offset >= MP3_XING_TOC_N) {
+        for (i = 1; i < MP3_XING_TOC_N; i++) {
+            if (frame[offset + i] < frame[offset + i - 1]) {
+                break;
+            }
+        }
+        if (i == MP3_XING_TOC_N) {
+            memcpy(toc, frame + offset, MP3_XING_TOC_N);
+        }
+    }
+    return frames * (mpeg1 ? 1152ull : 576ull);
+}

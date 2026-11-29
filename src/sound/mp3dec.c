@@ -27,8 +27,10 @@ struct Mp3File {
     long audio_start;
     long audio_bytes;
     long audio_left;
+    int first_audio_offset;
     unsigned long samples;
     unsigned long total_samples;
+    unsigned char xing_toc[MP3_XING_TOC_N];
     Mp3Tags tags;
 };
 
@@ -98,7 +100,10 @@ static int
 take_frame(Mp3File *m, int want_samples)
 {
     mp3dec_frame_info_t info;
+    const unsigned char *frame;
     int samples, guard, avail, bad_rate, bad_ch;
+    unsigned long long xing_samples;
+    long frame_offset;
 
     bad_rate = 0;
     bad_ch = 0;
@@ -110,7 +115,8 @@ take_frame(Mp3File *m, int want_samples)
             return no_frame(bad_rate, bad_ch);
         }
         memset(&info, 0, sizeof(info));
-        samples = mp3dec_decode_frame(&m->dec, m->in + m->pos, avail,
+        frame = m->in + m->pos;
+        samples = mp3dec_decode_frame(&m->dec, frame, avail,
                                       want_samples ? m->pcm : NULL, &info);
         if (info.frame_bytes > 0) {
             m->pos += info.frame_bytes;
@@ -137,6 +143,19 @@ take_frame(Mp3File *m, int want_samples)
                     if (want_samples) {
                         m->pcm_have = samples;
                         m->pcm_pos = 0;
+                    } else if (m->audio_bytes > 0) {
+                        xing_samples = mp3_xing_samples(
+                            frame + info.frame_offset,
+                            info.frame_bytes - info.frame_offset, m->xing_toc);
+                        if (xing_samples > 0) {
+                            frame_offset = m->audio_bytes - m->audio_left
+                                - avail + info.frame_offset;
+                            m->audio_start += frame_offset;
+                            m->audio_bytes -= frame_offset;
+                            m->first_audio_offset = info.frame_bytes - info.frame_offset;
+                            m->total_samples = xing_samples > 0xffffffffull
+                                ? 0xfffffffful : (unsigned long)xing_samples;
+                        }
                     }
                     g_why = "";
                     return 1;
@@ -156,6 +175,9 @@ mp3_fail_text(void)
 static int
 seek_audio(Mp3File *m, long offset)
 {
+    if (offset < m->first_audio_offset) {
+        offset = m->first_audio_offset;
+    }
     if (fseek(m->fp, m->audio_start + offset, SEEK_SET) != 0) {
         return 0;
     }
@@ -212,7 +234,7 @@ mp3_open(FILE *fp, Mp3File **out)
         g_why = "The file could not be read.";
         return 1;
     }
-    if (m->bitrate > 0 && m->rate > 0 && m->audio_bytes > 0) {
+    if (m->total_samples == 0 && m->bitrate > 0 && m->audio_bytes > 0) {
         bps = (unsigned long long)m->bitrate * 125ull;
         if (bps > 0) {
             samples = (unsigned long long)m->audio_bytes
@@ -327,6 +349,30 @@ mp3_ms_total(const Mp3File *m)
     return ms_of(m, m->total_samples);
 }
 
+static unsigned long long
+xing_offset(const Mp3File *m, unsigned long long samples)
+{
+    unsigned int percent, index, fraction, a, b;
+
+    if (samples >= m->total_samples) {
+        return (unsigned long long)m->audio_bytes;
+    }
+    if (m->xing_toc[MP3_XING_TOC_N - 1] == 0) {
+        return (unsigned long long)m->first_audio_offset
+            + samples * (unsigned long long)(m->audio_bytes - m->first_audio_offset)
+                / m->total_samples;
+    }
+    /* Interpolate between entries at 1/256 of a percent. The last
+     * interval ends at byte fraction 256/256 (the end of the stream). */
+    percent = (unsigned int)(samples * MP3_XING_TOC_N * 256u / m->total_samples);
+    index = percent / 256u;
+    fraction = percent % 256u;
+    a = m->xing_toc[index];
+    b = index + 1 < MP3_XING_TOC_N ? m->xing_toc[index + 1] : 256u;
+    return (unsigned long long)m->audio_bytes * (a * 256u + (b - a) * fraction)
+        / 65536u;
+}
+
 void
 mp3_seek_ms(Mp3File *m, unsigned long ms)
 {
@@ -336,10 +382,14 @@ mp3_seek_ms(Mp3File *m, unsigned long ms)
         return;
     }
     samples = (unsigned long long)ms * (unsigned long long)m->rate / 1000ull;
-    if (m->total_samples > 0 && samples > m->total_samples) {
+    if (m->total_samples > 0 && ms >= mp3_ms_total(m)) {
         samples = m->total_samples;
     }
-    if (m->bitrate > 0) {
+    if (samples == 0) {
+        off = 0;
+    } else if (m->first_audio_offset > 0) {
+        off = xing_offset(m, samples);
+    } else if (m->bitrate > 0) {
         off = samples * (unsigned long long)m->bitrate * 125ull
             / (unsigned long long)m->rate;
     } else if (m->total_samples > 0 && m->audio_bytes > 0) {

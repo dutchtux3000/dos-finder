@@ -225,7 +225,7 @@ test_mp3(void)
     expect(any, "mp3 samples");
     total = m != NULL ? mp3_ms_total(m) : 0;
     expect(m != NULL && mp3_ms(m) > 0, "mp3 position moves");
-    expect(total > 200 && total < 500, "mp3 length");
+    expect(total == 11ul * 1152ul * 1000ul / 44100ul, "mp3 Info frame count");
     if (m != NULL) {
         mp3_seek_ms(m, 100);
         expect(mp3_ms(m) == 100, "mp3 seek 100ms");
@@ -252,6 +252,57 @@ test_mp3(void)
                "text mp3 why");
         fclose(fp);
     }
+}
+
+static void
+test_mp3_xing(void)
+{
+    unsigned char header[288] = { 0xff, 0xfb, 0x58, 0 };
+    unsigned char frame[576] = { 0xff, 0xfb, 0x98, 0 };
+    short pcm[1152 * 2];
+    FILE *fp;
+    Mp3File *m;
+    unsigned long total;
+    long audio_bytes;
+    int i, decoded;
+
+    fp = tmpfile();
+    expect(fp != NULL, "Xing mp3 tmp");
+    if (fp == NULL) {
+        return;
+    }
+    /* The metadata frame is 64 kbps and the sound frames are 128 kbps.
+     * The synthetic seek table puts the halfway point at 3/8 of the bytes. */
+    memcpy(header + 36, "Xing", 4);
+    header[43] = 5;
+    header[47] = 50;
+    for (i = 0; i < MP3_XING_TOC_N; i++) {
+        header[48 + i] = (unsigned char)(i * 96 / 50);
+    }
+    expect(fwrite(header, 1, sizeof(header), fp) == sizeof(header), "write Xing");
+    for (i = 0; i < 50; i++) {
+        expect(fwrite(frame, 1, sizeof(frame), fp) == sizeof(frame), "write mp3 frame");
+    }
+    audio_bytes = ftell(fp);
+    m = NULL;
+    expect(mp3_open(fp, &m) == 0 && m != NULL, "Xing mp3 opens");
+    if (m != NULL) {
+        total = 50ul * 1152ul * 1000ul / 32000ul;
+        expect(mp3_ms_total(m) == total, "Xing duration uses frame count");
+        mp3_seek_ms(m, total / 2);
+        expect(ftell(fp) == audio_bytes * 96 / 256, "Xing seek uses table");
+        expect(mp3_read(m, pcm, 1152) == 1152, "read after Xing seek");
+        mp3_seek_ms(m, total);
+        expect(mp3_ms(m) == total && mp3_read(m, pcm, 1152) == 0, "Xing seek to end");
+        mp3_rewind(m);
+        decoded = 0;
+        while (mp3_read(m, pcm, 1152) == 1152) {
+            decoded++;
+        }
+        expect(decoded == 50, "skip Xing metadata frame during playback");
+    }
+    mp3_close(m);
+    fclose(fp);
 }
 
 static void
@@ -716,6 +767,7 @@ main(void)
     test_volume();
     test_wav();
     test_mp3();
+    test_mp3_xing();
     test_mp3_tags();
     test_midi();
     test_mod();

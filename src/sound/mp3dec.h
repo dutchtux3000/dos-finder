@@ -16,9 +16,9 @@ const Mp3Tags *mp3_tags(const Mp3File *m);
 /* Interleaved signed 16-bit frames. Returns frames written, 0 at EOF. */
 int   mp3_read(Mp3File *m, short *dst, int max_frames);
 void  mp3_rewind(Mp3File *m);
-/* Position and length in milliseconds. Length is estimated from the
- * first frame's bitrate and the audio byte count. Seeking lands on a byte
- * and lets the next read resync. */
+/* Position and length in milliseconds. Use the Xing/Info frame count
+ * and optional seek table, or estimate from the bitrate and audio size.
+ * Seeking lands on a byte and lets the next read resync. */
 unsigned long mp3_ms(const Mp3File *m);
 unsigned long mp3_ms_total(const Mp3File *m);
 void  mp3_seek_ms(Mp3File *m, unsigned long ms);

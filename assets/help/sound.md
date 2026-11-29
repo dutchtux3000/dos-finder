@@ -37,8 +37,12 @@ A name that is not a sound is refused, and the file already open stays. **File >
 The [CD player](cd.md) keeps the Finder menus.
 
 The status line distinguishes playing, paused, and stopped. The elapsed
-and total times show your position. Opening another sound replaces the
-current sound in the same window and starts the new file.
+and total times show your position. For MP3 files with a Xing or Info
+frame count, Sound and Get Info use that count for the length. Other
+MP3 lengths are estimated. The slider uses the file's seek table when
+available, and MP3 seeks can land near the requested time.
+Opening another sound replaces the current sound in the same window
+and starts the new file.
 When the file ends, Sound plays the audio still queued on the device
 before returning to the beginning.
 
