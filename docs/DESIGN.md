@@ -821,6 +821,20 @@ the wheel scroll the controls; Tab reveals the focused control. Each page keeps
 its own scroll offset while Settings is open. Controls outside the viewport do
 not receive clicks through the footer. Settings still fits in 448 by 380 pixels.
 
+The Screensaver group has an enable checkbox, an idle delay in minutes,
+and a Style popup. Blank fills the screen with black. Random Icons uses
+the same black background and shows a single Finder icon at a random
+position on a patch of the current desktop color and pattern. The patch
+extends two pixels beyond the icon bitmap on every side. The first icon
+appears on activation. Every two seconds a different icon replaces it.
+Both styles hide the pointer and consume the
+first key, mouse button, or mouse move when restoring the desktop. OK or
+Apply saves the style as `saverstyle` in `FINDER.INI`. A missing or invalid
+style uses Blank, and the enable checkbox defaults to off.
+Idle and animation deadlines are handled in `src/saver/saver.c`.
+`src/saver/view.c` draws both styles. The main loop schedules events
+and restores the desktop when the saver wakes.
+
 **Remember open windows** is an unchecked checkbox in the Files Windows
 group on General, after Default view and Clear saved views in visual and Tab order. OK and Apply
 save the choice; Cancel, the close box, and Esc discard the draft. The choice

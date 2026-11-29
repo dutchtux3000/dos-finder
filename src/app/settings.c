@@ -65,6 +65,7 @@ enum {
     HIT_BPP,
     HIT_SAVER,
     HIT_SAVERMIN,
+    HIT_SAVERSTYLE,
     HIT_SPEED,
     HIT_DBL,
     HIT_WHEEL,
@@ -95,7 +96,8 @@ enum {
     POP_BPP = 2,
     POP_TIMEFORMAT,
     POP_DATEFORMAT,
-    POP_FOLDERVIEW
+    POP_FOLDERVIEW,
+    POP_SAVERSTYLE
 };
 
 enum {
@@ -143,13 +145,16 @@ static const int k_general[] = {
     HIT_DEFAULTS, HIT_OK, HIT_CANCEL, HIT_APPLY
 };
 static const int k_screen[] = {
-    HIT_PAGES, HIT_RES, HIT_BPP, HIT_SAVER, HIT_SAVERMIN,
+    HIT_PAGES, HIT_RES, HIT_BPP, HIT_SAVER, HIT_SAVERMIN, HIT_SAVERSTYLE,
     HIT_DRAG, HIT_SCROLL, HIT_SOUND,
     HIT_DEFAULTS, HIT_OK, HIT_CANCEL, HIT_APPLY
 };
 
 static const char *const k_folder_views[PREFS_FOLDER_VIEW_N] = {
     "by Icon", "by Name", "by Size", "by Kind", "by Date"
+};
+static const char *const k_saver_styles[PREFS_SAVER_N] = {
+    "Blank", "Random Icons"
 };
 static const int k_mouse[] = {
     HIT_PAGES, HIT_SPEED, HIT_DBL, HIT_WHEEL,
@@ -178,7 +183,7 @@ typedef struct {
     int gx, gw;
     int screen_y, mouse_y, desk_y, datetime_y, perf_y;
     int pop_x, res_y, bpp_y;
-    int saver_y, minutes_x, minutes_field_x, minutes_plus_x, minutes_unit_x;
+    int saver_y, saverstyle_y, minutes_x, minutes_field_x, minutes_plus_x, minutes_unit_x;
     int slow_x, speed_x, speed_y, dbl_y, wheel_y;
     int fast_x, ms_x, test_x, test_y;
     int color_x, color_y, pat_x, pat_y;
@@ -386,7 +391,7 @@ static int
 page_height(void)
 {
     static const int heights[PAGE_COUNT] = {
-        368, 312, 244, 256, 128,
+        368, 336, 244, 256, 128,
         SET_NETWORK_GROUP_Y + SET_NETWORK_GROUP_PAD + 2 * SET_IN + UI_BTN_H
             + (SET_NETWORK_FIXED_ROWS + NETWORK_DNS_MAX) * SET_NETWORK_ROW_H
     };
@@ -430,6 +435,7 @@ set_lay(const UiWindow *w, SetLay *L)
     L->res_y = L->py + 36;
     L->bpp_y = L->res_y + 32;
     L->saver_y = L->py + 152;
+    L->saverstyle_y = L->saver_y + 28;
     L->minutes_unit_x = control_right - GrFontStringWidth(&GrFont_PC6x8,
         SET_MIN_UNIT, sizeof(SET_MIN_UNIT) - 1, GR_BYTE_TEXT);
     L->minutes_plus_x = L->minutes_unit_x - SET_MIN_UNIT_GAP - UI_BTN_H;
@@ -457,7 +463,7 @@ set_lay(const UiWindow *w, SetLay *L)
     L->datetime_y = L->py + 16;
     L->time_y = L->datetime_y + 20;
     L->date_y = L->time_y + 32;
-    L->perf_y = L->py + 208;
+    L->perf_y = L->py + 232;
     L->drag_x = L->gx + SET_IN;
     L->drag_y = L->perf_y + 20;
     L->live_x = L->drag_x;
@@ -553,6 +559,7 @@ reveal_focus(UiWindow *w)
     case HIT_BPP: y = L.bpp_y; break;
     case HIT_SAVER:
     case HIT_SAVERMIN: y = L.saver_y; break;
+    case HIT_SAVERSTYLE: y = L.saverstyle_y; break;
     case HIT_SPEED: y = L.speed_y; break;
     case HIT_DBL: y = L.dbl_y; break;
     case HIT_WHEEL: y = L.wheel_y; break;
@@ -708,6 +715,7 @@ pop_anchor_y(const SetLay *L, int which)
     case POP_TIMEFORMAT: return L->time_y;
     case POP_DATEFORMAT: return L->date_y;
     case POP_FOLDERVIEW: return L->folderview_y;
+    case POP_SAVERSTYLE: return L->saverstyle_y;
     case POP_BPP: return L->bpp_y;
     default: return L->res_y;
     }
@@ -725,6 +733,7 @@ pop_count(void)
     if (g_pop == POP_TIMEFORMAT) return 2;
     if (g_pop == POP_DATEFORMAT) return UI_DATE_FORMAT_N;
     if (g_pop == POP_FOLDERVIEW) return PREFS_FOLDER_VIEW_N;
+    if (g_pop == POP_SAVERSTYLE) return PREFS_SAVER_N;
     if (g_pop == POP_RES) {
         return finder_mode_count();
     }
@@ -742,6 +751,7 @@ pop_label(int i)
     if (g_pop == POP_TIMEFORMAT) return i ? "12-hour (AM/PM)" : "24-hour";
     if (g_pop == POP_DATEFORMAT) return ui_date_format_label(i);
     if (g_pop == POP_FOLDERVIEW) return k_folder_views[i];
+    if (g_pop == POP_SAVERSTYLE) return k_saver_styles[i];
     if (g_pop == POP_RES) {
         finder_mode_size(i, &w, &h);
         return size_text(w, h);
@@ -826,6 +836,7 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
             if (hit_pop_btn(&L, mx, my, POP_BPP)) {
                 return HIT_BPP;
             }
+            if (hit_pop_btn(&L, mx, my, POP_SAVERSTYLE)) return HIT_SAVERSTYLE;
             if (ui_in_rect(mx, my, L.drag_x, L.drag_y,
                            SET_BOX + 8 + ui_text_width(SET_DRAG_LBL), 16)) return HIT_DRAG;
             if (ui_in_rect(mx, my, L.live_x, L.live_y,
@@ -1059,6 +1070,7 @@ pop_selected(void)
     if (g_pop == POP_TIMEFORMAT) return g_draft.hour12;
     if (g_pop == POP_DATEFORMAT) return g_draft.dateformat;
     if (g_pop == POP_FOLDERVIEW) return g_draft.folderview;
+    if (g_pop == POP_SAVERSTYLE) return g_draft.saverstyle;
     if (g_pop == POP_RES) {
         return res_index(g_draft.width, g_draft.height);
     }
@@ -1184,7 +1196,7 @@ draw_settings(UiWindow *w)
                           bpp_caption(), 0, focus == HIT_BPP);
         }
 
-        ui_draw_group(L.gx, L.py + 128, L.gw, 64, "Screensaver");
+        ui_draw_group(L.gx, L.py + 128, L.gw, 88, "Screensaver");
         draw_check(L.gx + SET_IN, L.saver_y + 1, g_draft.saver, HIT_SAVER);
         ui_text(L.gx + SET_IN + SET_BOX + 8, L.saver_y,
                 "Screensaver", GrBlack(), GrWhite());
@@ -1198,6 +1210,12 @@ draw_settings(UiWindow *w)
         ui_draw_button(L.minutes_plus_x, L.saver_y - 2, UI_BTN_H, UI_BTN_H, "+", 0, 0);
         ui_text_font(&GrFont_PC6x8, L.minutes_unit_x, L.saver_y + 4,
                      SET_MIN_UNIT, GrBlack(), GrWhite());
+        ui_text(L.gx + SET_IN, L.saverstyle_y + (UI_BTN_H - 14) / 2,
+                "Style", GrBlack(), GrWhite());
+        if (g_pop != POP_SAVERSTYLE) {
+            ui_draw_popup(L.pop_x, L.saverstyle_y, SET_POP_W, UI_BTN_H,
+                          k_saver_styles[g_draft.saverstyle], 0, focus == HIT_SAVERSTYLE);
+        }
 
         ui_draw_group(L.gx, L.perf_y, L.gw, 96, "Performance");
         draw_check(L.drag_x, L.drag_y + 1, g_draft.livedrag, HIT_DRAG);
@@ -1493,6 +1511,7 @@ defaults_for_page(void)
         g_draft.height = defaults.height;
         g_draft.bpp = defaults.bpp;
         g_draft.saver = defaults.saver;
+        g_draft.saverstyle = defaults.saverstyle;
         minutes_set(defaults.savermin, 0);
         /* Keep the default size usable on drivers without 16 colors. */
         if (!finder_mode_has(defaults.width, defaults.height, defaults.bpp)
@@ -1593,6 +1612,7 @@ commit_draft(void)
     cur.seconds = next.seconds;
     cur.saver = next.saver;
     cur.savermin = next.savermin;
+    cur.saverstyle = next.saverstyle;
     cur.livedrag = next.livedrag;
     cur.livescroll = next.livescroll;
     cur.keydelay = next.keydelay;
@@ -1715,6 +1735,8 @@ pop_choose(UiWindow *w, int row)
         clock_from_draft();
     } else if (g_pop == POP_FOLDERVIEW) {
         g_draft.folderview = row;
+    } else if (g_pop == POP_SAVERSTYLE) {
+        g_draft.saverstyle = row;
     } else if (g_pop == POP_RES) {
         apply_size(row);
     } else if (g_pop == POP_BPP) {
@@ -1892,6 +1914,10 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
     }
     if (hit == HIT_FOLDERVIEW) {
         open_pop(w, POP_FOLDERVIEW, 1);
+        return;
+    }
+    if (hit == HIT_SAVERSTYLE) {
+        open_pop(w, POP_SAVERSTYLE, 1);
         return;
     }
 
@@ -2130,6 +2156,10 @@ focus_activate(UiWindow *w)
     }
     if (g_focus == HIT_FOLDERVIEW) {
         open_pop(w, POP_FOLDERVIEW, 0);
+        return;
+    }
+    if (g_focus == HIT_SAVERSTYLE) {
+        open_pop(w, POP_SAVERSTYLE, 0);
         return;
     }
     if (g_focus == HIT_SAVER) {

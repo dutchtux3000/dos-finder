@@ -85,6 +85,7 @@ prefs_defaults(FinderPrefs *p)
     p->seconds = 0;
     p->saver = 0;
     p->savermin = 15;
+    p->saverstyle = PREFS_SAVER_BLANK;
     p->wrap = 0;
     p->livedrag = 0;
     p->livescroll = 1;
@@ -166,6 +167,8 @@ prefs_sanitize(FinderPrefs *p)
         p->folderview = PREFS_FOLDER_VIEW_ICON;
     p->saver = p->saver ? 1 : 0;
     p->savermin = plat_clamp_int(p->savermin, 1, 60);
+    if (p->saverstyle < 0 || p->saverstyle >= PREFS_SAVER_N)
+        p->saverstyle = PREFS_SAVER_BLANK;
     p->hour12 = p->hour12 ? 1 : 0;
     if (p->dateformat < 0 || p->dateformat >= UI_DATE_FORMAT_N) p->dateformat = 0;
     p->seconds = p->seconds ? 1 : 0;
@@ -321,6 +324,8 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
         p->saver = n;
     } else if (key_eq(key, "savermin")) {
         p->savermin = n;
+    } else if (key_eq(key, "saverstyle")) {
+        p->saverstyle = n;
     } else if (key_eq(key, "hour12")) {
         p->hour12 = n;
     } else if (key_eq(key, "dateformat")) {
@@ -463,6 +468,7 @@ prefs_save(void)
     fprintf(fp, "pattern=%d\n", p.pattern);
     fprintf(fp, "saver=%d\n", p.saver);
     fprintf(fp, "savermin=%d\n", p.savermin);
+    fprintf(fp, "saverstyle=%d\n", p.saverstyle);
     fprintf(fp, "hour12=%d\n", p.hour12);
     fprintf(fp, "dateformat=%d\n", p.dateformat);
     fprintf(fp, "seconds=%d\n", p.seconds);

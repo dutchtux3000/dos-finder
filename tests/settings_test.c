@@ -13,7 +13,7 @@
 int ui_close_window(int idx);
 #include "../src/app/settings.c"
 #include "platform/plat_clip.h"
-#include "app/saver.h"
+#include "saver/saver.h"
 #include "app/first_use.h"
 #include "help/window.h"
 
@@ -301,7 +301,7 @@ test_preferences(void)
     fp = fopen(path, "w"); assert(fp != NULL);
     fputs("saver=1\n", fp); assert(fclose(fp) == 0);
     prefs_load(); prefs_get(&p);
-    assert(p.saver == 1 && p.savermin == 15);
+    assert(p.saver == 1 && p.savermin == 15 && p.saverstyle == PREFS_SAVER_BLANK);
     fp = fopen(path, "w"); assert(fp != NULL);
     fputs("savermin=8\n", fp); assert(fclose(fp) == 0);
     prefs_load(); prefs_get(&p);
@@ -311,9 +311,9 @@ test_preferences(void)
     prefs_load(); prefs_get(&p);
     assert(p.saver == 1 && p.savermin == 1);
     fp = fopen(path, "w"); assert(fp != NULL);
-    fputs("saver=0\nsavermin=90\n", fp); assert(fclose(fp) == 0);
+    fputs("saver=0\nsavermin=90\nsaverstyle=99\n", fp); assert(fclose(fp) == 0);
     prefs_load(); prefs_get(&p);
-    assert(p.saver == 0 && p.savermin == 60);
+    assert(p.saver == 0 && p.savermin == 60 && p.saverstyle == PREFS_SAVER_BLANK);
     p.saver = 7;
     p.savermin = -1;
     prefs_sanitize(&p);
@@ -994,6 +994,7 @@ test_pages(void)
     assert(g_draft.menublink == 3);
     g_page = PAGE_SCREEN;
     g_focus = HIT_SAVERMIN;
+    focus_move(1); assert(g_focus == HIT_SAVERSTYLE);
     focus_move(1); assert(g_focus == HIT_DRAG);
     focus_move(1); assert(g_focus == HIT_SCROLL);
     focus_move(1); assert(g_focus == HIT_SOUND);
@@ -1096,6 +1097,7 @@ test_page_defaults(void)
     before.wheel = 0;
     before.saver = 1;
     before.savermin = 2;
+    before.saverstyle = PREFS_SAVER_ICONS;
     prefs_set(&before);
     for (page = 0; page < PAGE_COUNT; page++) {
         g_page = page;
@@ -1121,6 +1123,7 @@ test_page_defaults(void)
             expected.bpp = 32; /* This test driver supports only 32-bit VGA. */
             expected.saver = 0;
             expected.savermin = 15;
+            expected.saverstyle = PREFS_SAVER_BLANK;
         } else if (page == PAGE_MOUSE) {
             expected.mouse = defaults.mouse;
             expected.dblclick_ms = defaults.dblclick_ms;
@@ -1402,11 +1405,13 @@ test_saver(void)
     prefs_defaults(&p);
     saver_init(&s, 0);
     assert(saver_remaining(&s, &p, 900000UL) == -1);
+    assert(saver_wake_ms(&s, &p, 900000UL, 905000L) == 905000L);
     assert(saver_step(&s, &p, 900000UL, 0, 0) == 0 && !s.active);
     p.saver = 1;
     saver_init(&s, 0);
     assert(saver_step(&s, &p, 899000UL, 0, 0) == 0 && !s.active);
     assert(saver_remaining(&s, &p, 899000UL) == 1000);
+    assert(saver_wake_ms(&s, &p, 899000UL, 905000L) == 900000L);
     assert(saver_step(&s, &p, 900000UL, 0, 0) == 1 && s.active);
     assert(saver_remaining(&s, &p, 900001UL) == -1);
     assert(saver_step(&s, &p, 901000UL, 0, 0) == 0 && s.active);
@@ -1427,6 +1432,22 @@ test_saver(void)
     saver_init(&s, start);
     assert(saver_step(&s, &p, start + 899999UL, 0, 0) == 0);
     assert(saver_step(&s, &p, start + 900000UL, 0, 0) == 1);
+
+    p.saverstyle = PREFS_SAVER_ICONS;
+    start = ULONG_MAX - 901000UL;
+    saver_init(&s, start);
+    assert(saver_step(&s, &p, start + 900000UL, 0, 0) == SAVER_START);
+    assert(saver_remaining(&s, &p, start + 900000UL) == 2000);
+    assert(saver_wake_ms(&s, &p, start + 900000UL, (long)(start + 901000UL))
+           == (long)(start + 901000UL));
+    assert(saver_wake_ms(&s, &p, start + 900000UL, (long)(start + 905000UL))
+           == (long)(start + 902000UL));
+    assert(saver_step(&s, &p, start + 901999UL, 0, 0) == SAVER_UNCHANGED);
+    assert(saver_remaining(&s, &p, start + 901999UL) == 1);
+    assert(saver_step(&s, &p, start + 902000UL, 0, 0) == SAVER_NEXT_ICON);
+    assert(saver_remaining(&s, &p, start + 902000UL) == 2000);
+    assert(saver_step(&s, &p, start + 904000UL, 1, 0) == SAVER_WAKE);
+    assert(!s.active && saver_remaining(&s, &p, start + 904000UL) == 900000);
 }
 
 static void
@@ -1437,7 +1458,7 @@ test_saver_settings(void)
     SetLay L;
     GrEvent ev;
     char host[PLAT_PATH_N];
-    int idx;
+    int idx, px, py, pw, ph;
 
     test_driver.curmode = &test_mode;
     test_mode.width = 640; test_mode.height = 480;
@@ -1455,6 +1476,7 @@ test_saver_settings(void)
     assert(hit_test(w, L.minutes_field_x, L.saver_y, &idx) == HIT_SAVERMIN && idx == 0);
     assert(hit_test(w, L.minutes_plus_x, L.saver_y, &idx) == HIT_SAVERMIN && idx == 1);
     assert(hit_test(w, L.minutes_unit_x, L.saver_y, &idx) == HIT_NONE);
+    assert(hit_test(w, L.pop_x, L.saverstyle_y, &idx) == HIT_SAVERSTYLE);
     assert(!settings_ibeam(w, L.minutes_field_x - 1, L.saver_y));
     assert(settings_ibeam(w, L.minutes_field_x, L.saver_y));
     assert(!settings_ibeam(w, L.minutes_plus_x, L.saver_y));
@@ -1490,11 +1512,32 @@ test_saver_settings(void)
     on_press(w, L.minutes_plus_x + 2, L.saver_y, 0, 0);
     on_release(w, L.minutes_plus_x + 2, L.saver_y);
     assert(g_draft.savermin == 2);
+    ev.p1 = GrKey_Tab; settings_key(w, &ev);
+    assert(g_focus == HIT_SAVERSTYLE);
+    ev.p1 = GrKey_BackTab; settings_key(w, &ev);
+    assert(g_focus == HIT_SAVERMIN);
+    ev.p1 = GrKey_Tab; settings_key(w, &ev);
+    ev.p1 = GrKey_Return; settings_key(w, &ev);
+    assert(g_pop == POP_SAVERSTYLE && w->pop_open);
+    ev.p1 = GrKey_End; settings_key(w, &ev);
+    ev.p1 = GrKey_Return; settings_key(w, &ev);
+    assert(g_pop == POP_NONE && !w->pop_open && g_draft.saverstyle == PREFS_SAVER_ICONS);
+    prefs_get(&p); assert(p.saverstyle == PREFS_SAVER_BLANK);
     g_focus = HIT_APPLY; focus_activate(w);
-    prefs_get(&p); assert(p.saver && p.savermin == 2);
+    prefs_load(); prefs_get(&p);
+    assert(p.saver && p.savermin == 2 && p.saverstyle == PREFS_SAVER_ICONS);
+    set_lay(w, &L);
+    on_press(w, L.pop_x + 2, L.saverstyle_y + 2, 0, 0);
+    on_release(w, L.pop_x + 2, L.saverstyle_y + 2);
+    assert(g_pop == POP_SAVERSTYLE && w->pop_open);
+    pop_rect(w, &px, &py, &pw, &ph);
+    on_press(w, px + 2, py + 2, 0, 0);
+    on_release(w, px + 2, py + 2);
+    assert(g_pop == POP_NONE && !w->pop_open && g_draft.saverstyle == PREFS_SAVER_BLANK);
     g_draft.saver = 0; g_draft.savermin = 60;
     assert(settings_close(w));
     load_draft_from_live(); assert(g_draft.saver && g_draft.savermin == 2);
+    assert(g_draft.saverstyle == PREFS_SAVER_ICONS);
     g_page = PAGE_SCREEN; g_focus = HIT_SAVER; focus_activate(w);
     ev.p1 = GrKey_Escape; settings_event(w, &ev);
     prefs_get(&p); assert(p.saver && p.savermin == 2 && !w->in_use);

@@ -1534,6 +1534,16 @@ Open items are listed first. Done items are under the Done heading, in the same 
       `make test-settings`, `make linux`, `make dos`, `make uitest`, and
       `make uitest-dos` pass.
 
+- [x] **Selectable Random Icons screensaver.** The Screen page's
+      Screensaver group has a Style popup with Blank and Random Icons.
+      Random Icons shows one Finder icon at a random position on black
+      and replaces it with a different icon every two seconds.
+      The style saves in `FINDER.INI` as `saverstyle`, which defaults to
+      Blank. The idle delay and wake behavior apply to both styles.
+      Each icon sits on the current desktop color and pattern with two
+      pixels of padding on all sides. The entire patch moves with the icon.
+      Timing and drawing live in separate files under `src/saver/`.
+
 - [x] **Long filenames when DOS LFN is enabled.** Plain DOS stores
       8.3 names only. A long name is possible when the DOS
       long-filename API is present: a Windows 9x DOS session, or a

@@ -202,7 +202,8 @@ APP_SRCS := \
 	src/help/topics.c \
 	src/app/main.c \
 	src/app/switches.c \
-	src/app/saver.c \
+	src/saver/saver.c \
+	src/saver/view.c \
 	src/app/video.c \
 	src/app/app.c \
 	src/app/run.c \
@@ -948,7 +949,7 @@ test-settings: bin $(ICONS_H)
 		-Wl,--gc-sections -o $(ROOT)/bin/settings_test \
 		$(ROOT)/tests/settings_test.c $(ROOT)/src/app/prefs.c \
 		$(ROOT)/src/app/first_use.c \
-		$(ROOT)/src/app/saver.c \
+		$(ROOT)/src/saver/saver.c \
 		$(ROOT)/src/app/session.c $(ROOT)/src/fs/path.c \
 		$(ROOT)/src/platform/ftp_net.c $(ROOT)/src/res/icons.c \
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_input.c \

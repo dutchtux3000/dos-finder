@@ -43,9 +43,9 @@ The Default view popup has the five View menu choices in menu order. Its selecte
 
 Screen group at 16, height 96. Resolution and Colors are stacked popups (`SET_POP_W` 144), with field labels in `PC8x14`. The lists come from `finder_modes_scan`: modes at least 640×480, smallest first, labeled `640 x 480`. Colors lists only the depths that size has: 16 colors, 256 colors, 16-bit, or 32-bit. Linux keeps 640×480, 800×600, and 1024×768. A size on screen that is missing reads Custom and is not a row. An empty list beeps and does not open. A failed mode restores the previous mode and leaves the window open.
 
-Screensaver group at 128, height 64. An unchecked **Screensaver** checkbox and a minutes field with minus and plus buttons. Align the complete minutes control, including the `min` unit label, to the same right inset as the Screen pulldowns. The field starts at 15, accepts digits, a caret, and Backspace and Delete, and clamps to 1–60. Up and Down change the value without leaving the field. Empty or out-of-range text is normalized on leaving the field or on commit. Both controls are in the Tab chain, after Colors.
+Screensaver group at 128, height 88. An unchecked **Screensaver** checkbox and a minutes field with minus and plus buttons. Align the complete minutes control, including the `min` unit label, to the same right inset as the Screen pulldowns. The field starts at 15, accepts digits, a caret, and Backspace and Delete, and clamps to 1–60. Up and Down change the value without leaving the field. Empty or out-of-range text is normalized on leaving the field or on commit. The **Style** popup is on the next row at 180, aligned with Resolution and Colors. It offers **Blank** and **Random Icons** and can be set while the checkbox is off. Enter or Space opens the focused popup. Arrow keys highlight a choice, Enter selects it, and Esc closes the list.
 
-Performance is at 208, height 96. **Show window while dragging**, **Show contents while scrolling**, and **Continue playing out of focus** are 24 px apart. The drag and scroll settings preview immediately and roll back on Cancel, Esc, or the close box. Background sound stays in the draft until OK or Apply.
+Performance is at 232, height 96. **Show window while dragging**, **Show contents while scrolling**, and **Continue playing out of focus** are 24 px apart. The drag and scroll settings preview immediately and roll back on Cancel, Esc, or the close box. Background sound stays in the draft until OK or Apply.
 
 ### Mouse
 
@@ -94,7 +94,7 @@ One chain per page. It wraps. On a button, popup, or checkbox, Right and Down mo
 | Page | Order |
 | --- | --- |
 | General | icon column, Color, Pattern, Default view, Clear saved views, Remember open windows, Menu blinking, Defaults, OK, Cancel, Apply |
-| Screen | icon column, Resolution, Colors, Screensaver, minutes, Show window while dragging, Show contents while scrolling, Continue playing out of focus, Defaults, OK, Cancel, Apply |
+| Screen | icon column, Resolution, Colors, Screensaver, minutes, Style, Show window while dragging, Show contents while scrolling, Continue playing out of focus, Defaults, OK, Cancel, Apply |
 | Mouse | icon column, Speed, Double-click, Scroll with the mouse wheel, Defaults, OK, Cancel, Apply |
 | Keyboard | icon column, Delay, Rate, Blink, test field, Defaults, OK, Cancel, Apply |
 | Date and Time | icon column, Time format, Date format, Show seconds, Defaults, OK, Cancel, Apply |
@@ -124,7 +124,7 @@ OK and Apply write `FINDER.INI` and apply. Cancel, the close box, and Esc discar
 | Default view | `folderview` | 0–4 in View menu order. Default 0, by Icon |
 | Menu blinking | `menublink` | 0–3, default 3 |
 | Delay, rate, blink | `keydelay`, `keyrate`, `blink` | 0 is Off |
-| Screensaver | `saver`, `savermin` | off by default. Minutes 1–60, default 15 |
+| Screensaver | `saver`, `savermin`, `saverstyle` | Off by default. Minutes 1–60, default 15. Style 0 for Blank (default), 1 for Random Icons |
 | Remember open windows | `FINDER.WIN` | not `FINDER.INI`. Default off |
 
 Word wrap is `wrap` and is toggled from the editor Edit menu. Settings does not draw that checkbox.

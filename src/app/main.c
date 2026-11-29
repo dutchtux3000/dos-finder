@@ -15,7 +15,6 @@
 #include "app/app.h"
 #include "app/prefs.h"
 #include "app/first_use.h"
-#include "app/saver.h"
 #include "app/session.h"
 #include "app/menus.h"
 #include "ui/finderui.h"
@@ -25,6 +24,8 @@
 #include "editor/editor.h"
 #include "sound/mixer.h"
 #include "picture/picture.h"
+#include "saver/saver.h"
+#include "saver/view.h"
 
 /* An open menu retitles while Shift is held. Do not wait out the clock. */
 static long
@@ -188,35 +189,6 @@ pick_startup_mode(int argc, char **argv, int *width, int *height,
     }
 }
 
-/* Draw directly on the current screen, leaving the desktop buffer intact. */
-static void
-blank_screen(void)
-{
-    GrContext saved;
-    int x1, y1, x2, y2;
-
-    GrSaveContext(&saved);
-    GrSetContext(GrScreenContext());
-    GrGetClipBox(&x1, &y1, &x2, &y2);
-    GrResetClipBox();
-    GrFilledBox(0, 0, GrMaxX(), GrMaxY(), GrBlack());
-    GrSetClipBox(x1, y1, x2, y2);
-    GrSetContext(&saved);
-    GrSleep(0);
-}
-
-static int
-saver_busy(const UiState *ui)
-{
-    int i;
-
-    if (ui_is_tracking() || ui->menu_open >= 0) return 1;
-    for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (ui->windows[i].in_use && ui->windows[i].pop_open) return 1;
-    }
-    return 0;
-}
-
 int
 main(int argc, char **argv)
 {
@@ -224,7 +196,6 @@ main(int argc, char **argv)
     UiState *ui;
     FinderPrefs saved;
     FinderSaver saver;
-    long remaining;
     int input, transition, i;
     int width, height, show_about, video_override, result, resolved;
     unsigned long started;
@@ -357,17 +328,22 @@ main(int argc, char **argv)
     ui_frame();
 
     ui = ui_get();
+    saver_view_init();
     saver_init(&saver, (unsigned long)GrMsecTime());
     for (;;) {
         if (app_should_quit() || app_run_pending()) {
             break;
         }
+        prefs_get(&saved);
         if (saver.active || ui->dirty || ui_is_tracking()) {
             long horizon, soon;
             horizon = GrMsecTime() + 60000L;
             soon = app_players_wake(horizon);
             soon = menu_shift_wake(soon);
             if (soon != horizon) {
+                if (saver.active) {
+                    soon = saver_wake_ms(&saver, &saved, (unsigned long)GrMsecTime(), soon);
+                }
                 ui_wait_event(&ev, soon);
             } else {
                 GrEventRead(&ev);
@@ -381,34 +357,24 @@ main(int argc, char **argv)
             }
             wake = app_calc_wake_ms(wake);
             wake = app_players_wake(wake);
-            prefs_get(&saved);
-            remaining = saver_remaining(&saver, &saved,
-                                         (unsigned long)GrMsecTime());
-            if (remaining >= 0 && (long)(wake - GrMsecTime()) > remaining) {
-                wake = GrMsecTime() + remaining;
-            }
+            wake = saver_wake_ms(&saver, &saved, (unsigned long)GrMsecTime(), wake);
             wake = menu_shift_wake(wake);
             ui_wait_event(&ev, wake);
         }
-        prefs_get(&saved);
         input = ev.type == GREV_KEY || ev.type == GREV_MOUSE
                 || ev.type == GREV_MMOVE;
         transition = saver_step(&saver, &saved, (unsigned long)GrMsecTime(),
                                 input || ev.type == GREV_WMEND,
-                                saver_busy(ui));
-        if (transition > 0) {
-            ui_cursor_blank(1);
-            blank_screen();
-        }
+                                saver_view_busy(ui));
         if (saver.active) {
+            saver_view_draw(saved.saverstyle, transition, ev.type == GREV_EXPOSE);
             app_players_tick();
-            if (ev.type == GREV_EXPOSE) blank_screen();
             if (app_players_wake(0x7fffffffL) == 0x7fffffffL) {
                 GrSleep(10);
             }
             continue;
         }
-        if (transition < 0) {
+        if (transition == SAVER_WAKE) {
             if (ev.type == GREV_MOUSE || ev.type == GREV_MMOVE) {
                 ui->mouse_x = (int)ev.p2;
                 ui->mouse_y = (int)ev.p3;

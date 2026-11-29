@@ -67,7 +67,7 @@ The default video mode is 640×480. **DF → Settings** lists the graphics modes
 
 `--800x600` and `--1024x768` (DOS also accepts `/800` and `/1024`) and `FINDER_RES` override the saved size for that session. They do not add a row to Settings. If a saved or requested mode fails at startup, Finder uses 640×480.
 
-The Screen page has a **Screensaver** checkbox, off by default, and a timeout of 1–60 minutes (default 15). OK or Apply saves `saver` and `savermin` in `FINDER.INI`. When the screensaver is on, idle time blanks the screen and hides the pointer. A key, a mouse button, or a mouse move restores the desktop and is consumed. A drag or an open menu keeps the screen awake.
+The Screen page has a **Screensaver** checkbox, off by default, and a timeout of 1–60 minutes (default 15). Choose **Blank** for a black screen or **Random Icons** to show an icon at a random spot on black, changing every two seconds. Each icon sits on a patch of the desktop background with two pixels of padding. OK or Apply saves `saver`, `savermin`, and `saverstyle` in `FINDER.INI`. The screensaver hides the pointer. A key, a mouse button, or a mouse move restores the desktop and is consumed. A drag or an open menu keeps the screen awake.
 
 ### Log
 

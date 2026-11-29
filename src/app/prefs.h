@@ -17,6 +17,10 @@ enum {
     PREFS_FOLDER_VIEW_KIND, PREFS_FOLDER_VIEW_DATE, PREFS_FOLDER_VIEW_N
 };
 
+enum {
+    PREFS_SAVER_BLANK, PREFS_SAVER_ICONS, PREFS_SAVER_N
+};
+
 /* mouse 0 is slowest, 4 is 1:1 (the v1 speed), 8 is fastest.
  * dblclick_ms is snapped to 100 ms steps from 100 to 900. Default 500.
  * color is an EGA index 0..15. pattern is 0..UI_DESK_PATTERNS-1.
@@ -50,8 +54,9 @@ typedef struct FinderPrefs {
     int hour12;    /* 0: 24-hour (default), 1: 12-hour with AM/PM. */
     int dateformat; /* UI_DATE_FORMAT_N choices; default DD-MM-YYYY. */
     int seconds;
-    int saver;    /* Off by default; black screen after savermin idle minutes. */
+    int saver;    /* Off by default; starts after savermin idle minutes. */
     int savermin; /* 1..60, default 15. */
+    int saverstyle; /* Blank or Random Icons. */
     int wrap;
     int livedrag;
     int livescroll;

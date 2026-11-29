@@ -42,8 +42,13 @@ Choose a supported resolution and color depth. [Pictures](picture.md) need
 at least 256 colors. The available modes depend on the graphics driver.
 Scrollbar tracks use staggered dark gray dots on light gray and keep their colors
 when changing modes or opening pictures.
-The Screensaver checkbox enables idle screen blanking. Set the delay
-with the minutes control on the right.
+Check **Screensaver** and set the idle delay with the minutes control
+on the right. Choose **Blank** for a black screen or **Random Icons**
+to show one Finder icon at a time on black. Each icon sits on a patch
+of your desktop color and pattern with two pixels of padding on every
+side. Every two seconds a different icon appears at a random position.
+Choose Apply or OK to save. Press a key, click, or move the mouse to
+return to Finder.
 
 In **Performance**, **Show window while dragging** and **Show contents
 while scrolling** control whether windows and their contents move while
