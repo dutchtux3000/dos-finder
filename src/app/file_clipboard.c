@@ -4,6 +4,7 @@
 #include <string.h>
 #include "ui/finderui.h"
 #include "app/app.h"
+#include "app/connections.h"
 #include "app/selection.h"
 #include "app/file_clipboard.h"
 #include "app/operation_ui.h"
@@ -15,6 +16,8 @@ static char *g_file_clip;
 static int g_file_clip_cap;
 static int g_file_clip_n;
 static int g_file_clip_cut;
+/* Remote entries store names relative to this case-sensitive folder. */
+static char g_file_clip_folder[FS_PATH_N];
 
 static char *
 clip_at(int i)
@@ -44,7 +47,7 @@ file_clip_store(int cut)
 {
     FolderView *m;
     UiState *ui;
-    int i, n, w;
+    int i, n, w, remote;
 
     if (app_selection_has_track()) {
         plat_beep();
@@ -52,6 +55,7 @@ file_clip_store(int cut)
     }
     m = app_selection_front_folder();
     ui = ui_get();
+    remote = m && connection_path_id(m->path);
     if (m == NULL && app_selection_desktop_front()) {
         /* A disk is not a file. Refuse the whole selection so a mixed
          * selection does not quietly drop the disk. */
@@ -90,8 +94,10 @@ file_clip_store(int cut)
             if (!m->ents[i].selected) {
                 continue;
             }
-            if (fs_join(clip_at(w), FS_PATH_N, m->path,
-                        m->ents[i].file->label) != 0) {
+            if (remote) {
+                strcpy(clip_at(w), m->ents[i].file->label);
+            } else if (fs_join(clip_at(w), FS_PATH_N, m->path,
+                               m->ents[i].file->label) != 0) {
                 continue;
             }
             w++;
@@ -111,6 +117,7 @@ file_clip_store(int cut)
         plat_beep();
         return;
     }
+    strcpy(g_file_clip_folder, remote ? m->path : "");
     g_file_clip_n = w;
     g_file_clip_cut = cut ? 1 : 0;
 }
@@ -266,7 +273,7 @@ app_file_paste(void)
 
     go = NULL;
     stay = NULL;
-    if (g_file_clip_n <= 0) {
+    if (!app_file_can_paste()) {
         plat_beep();
         return;
     }
@@ -275,6 +282,25 @@ app_file_paste(void)
         return;
     }
     go = (char **)malloc((size_t)g_file_clip_n * sizeof(*go));
+    if (g_file_clip_folder[0] || connection_path_id(dest)) {
+        if (!go) {
+            ui_error(fs_err_text(ENOMEM));
+            return;
+        }
+        for (i = 0; i < g_file_clip_n; i++) go[i] = clip_at(i);
+        app_connection_paste(g_file_clip_folder, go, g_file_clip_n, dest, g_file_clip_cut);
+        if (g_file_clip_cut) {
+            ngo = 0;
+            for (i = 0; i < g_file_clip_n; i++) {
+                if (!go[i]) continue;
+                if (ngo != i) strcpy(clip_at(ngo), go[i]);
+                ngo++;
+            }
+            g_file_clip_n = ngo;
+        }
+        free(go);
+        return;
+    }
     stay = (char **)malloc((size_t)g_file_clip_n * sizeof(*stay));
     if (go == NULL || stay == NULL) {
         free(go);
@@ -315,24 +341,15 @@ app_file_paste(void)
 int
 app_file_can_paste(void)
 {
-    return g_file_clip_n > 0
-        && (app_selection_front_folder() != NULL || app_selection_desktop_front());
-}
+    char dest[FS_PATH_N];
 
-int
-app_file_clipboard_copy_count(void)
-{
-    return g_file_clip_cut ? 0 : g_file_clip_n;
-}
-
-int
-app_file_clipboard_copy_paths(char **paths, int max)
-{
-    int i, count;
-
-    count = app_file_clipboard_copy_count();
-    if (count > max) count = max;
-    for (i = 0; i < count; i++)
-        paths[i] = clip_at(i);
-    return count;
+    if (g_file_clip_n <= 0 || paste_dest(dest, sizeof(dest)) != 0)
+        return 0;
+    if (connection_path_id(dest))
+        return app_connection_session(connection_path_id(dest)) != NULL
+            && (!g_file_clip_folder[0]
+                || app_connection_session(connection_path_id(g_file_clip_folder)) != NULL);
+    if (g_file_clip_folder[0])
+        return app_connection_session(connection_path_id(g_file_clip_folder)) != NULL;
+    return 1;
 }

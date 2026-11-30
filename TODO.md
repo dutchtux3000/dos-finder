@@ -621,6 +621,15 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Verified with the Linux and DOS builds, the application, progress
       and Help tests, and the DOS FTP and FTPS transport tests.
 
+- [x] **FTP Files window clipboard.** Cut, Copy, and Paste transfer
+      files and folders between FTP or FTPS windows and writable local
+      folders, and between open connections. Folders include nested and
+      empty subfolders. A move within one connection uses a server
+      rename. Other moves copy before removing their sources. A cut
+      keeps unfinished items on the clipboard. Updated Folder and
+      Connections Help. Verified with Linux and DOS builds and
+      `make test-app test-help test-menu` and `make test-ftp-dos`.
+
 - [x] **Per-connection FTPS certificate settings.** New and Edit can
       save a local PEM file for each explicit TLS profile or skip
       certificate and hostname verification while still requiring TLS.

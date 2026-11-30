@@ -44,6 +44,7 @@ static int ftp_copies, short_dest, name_confirmations, subfolder_confirmations;
 static int ftp_lists, ftp_cancel_at;
 static int ftp_uploads, ftp_upload_deletes, ftp_upload_renames, ftp_upload_cancel;
 static int ftp_upload_exists;
+static int ftp_clipboard_test, ftp_clip_deletes, ftp_clip_mkdirs, ftp_clip_renames;
 static char uploaded_to[FTP_FILE_PATH_N], refreshed_ftp[FS_PATH_N];
 static int ftp_open_error, viewer_calls, viewer_fail, text_calls;
 static int picture_list_error, picture_list_single;
@@ -85,8 +86,10 @@ struct FtpSession {
 FtpSession *
 app_connection_session(unsigned long id)
 {
-    static FtpSession session;
-    return id == 1 ? &session : NULL;
+    static FtpSession sessions[2];
+
+    if (id == 1 || (ftp_clipboard_test && id == 2)) return &sessions[id - 1];
+    return NULL;
 }
 
 const char *
@@ -101,6 +104,8 @@ ftp_child_path(char *out, size_t capacity, const char *dir, const char *name)
     assert(strncmp(dir, "/ftp-test", 9) == 0);
     return snprintf(out, capacity, "%s/%s", dir, name) >= (int)capacity ? ENAMETOOLONG : 0;
 }
+
+static int ftp_test_listing(const char *path, FolderListing *listing);
 
 int
 ftp_list(FtpSession *session, const char *path, FolderListing *listing,
@@ -118,6 +123,10 @@ ftp_list(FtpSession *session, const char *path, FolderListing *listing,
     assert(session && hooks && command == NULL);
     assert(!hooks->pump(hooks->ctx));
     ftp_lists++;
+    if (ftp_clipboard_test && strcmp(path, "/ftp-test") == 0)
+        return ftp_test_listing("@1:/ftp-test", listing);
+    if (ftp_clipboard_test && strcmp(path, "/ftp-test/SUB") == 0)
+        return 0;
     for (i = 0; i < sizeof(parents) / sizeof(parents[0]); i++) {
         if (strcmp(path, parents[i]) == 0) {
             memset(&entry, 0, sizeof(entry));
@@ -141,6 +150,7 @@ app_connection_list(const char *logical, FolderListing *listing)
     int i;
 
     if (strcmp(logical, "@1:/ftp-test/SUB") == 0) return 0;
+    if (ftp_clipboard_test) return ftp_test_listing(logical, listing);
     assert(strcmp(logical, "@1:/ftp-test") == 0);
     if (picture_list_error) return picture_list_error;
     if (ftp_upload_exists) {
@@ -165,6 +175,15 @@ ftp_transfer(FtpSession *session, const char *path, FILE *file,
 {
     char bytes[6];
 
+    if (upload && ftp_clipboard_test) {
+        assert(session && hooks && size <= sizeof(bytes));
+        assert(fread(bytes, 1, size, file) == size);
+        if (size == 5) assert(memcmp(bytes, "FTP\0\032", size) == 0);
+        else assert(size == 6 && memcmp(bytes, "test\r\n", size) == 0);
+        strcpy(transfer_remote, path);
+        ftp_uploads++;
+        return hooks->pump(hooks->ctx) ? FS_ERR_CANCEL : 0;
+    }
     if (upload) {
         assert(session && hooks && size == sizeof(bytes));
         assert(strncmp(path, "/ftp-test/", 10) == 0);
@@ -192,6 +211,11 @@ ftp_transfer(FtpSession *session, const char *path, FILE *file,
 int
 ftp_rename(FtpSession *session, const char *path, const char *dest)
 {
+    if (ftp_clipboard_test && strcmp(path, "/ftp-test/KEEP.TXT") == 0) {
+        assert(session && strcmp(dest, "/ftp-test/SUB/KEEP.TXT") == 0);
+        ftp_clip_renames++;
+        return 0;
+    }
     assert(session && strcmp(path, transfer_remote) == 0);
     strcpy(uploaded_to, dest);
     ftp_upload_renames++;
@@ -199,8 +223,22 @@ ftp_rename(FtpSession *session, const char *path, const char *dest)
 }
 
 int
+ftp_mkdir(FtpSession *session, const char *path)
+{
+    assert(session && strncmp(path, "/ftp-test/", 10) == 0);
+    if (ftp_clipboard_test) ftp_clip_mkdirs++;
+    return 0;
+}
+
+int
 ftp_delete(FtpSession *session, const char *path, int directory)
 {
+    if (ftp_clipboard_test) {
+        assert(session && ((directory && strcmp(path, "/ftp-test/SUB") == 0)
+                           || (!directory && strcmp(path, "/ftp-test/KEEP.TXT") == 0)));
+        ftp_clip_deletes++;
+        return 0;
+    }
     assert(session && strcmp(path, transfer_remote) == 0 && !directory);
     ftp_upload_deletes++;
     return 0;
@@ -228,7 +266,15 @@ static int progress_begins, progress_ends;
 UiState *ui_get(void) { return &state; }
 void app_connections_show(void) { assert(0); }
 void app_refresh_front(void) { assert(0); }
-int ui_close_window(int idx) { (void)idx; assert(0); return 0; }
+static int close_folder(UiWindow *w);
+
+int ui_close_window(int idx)
+{
+    assert(ftp_clipboard_test && state.windows[idx].in_use);
+    close_folder(&state.windows[idx]);
+    state.windows[idx].in_use = 0;
+    return 1;
+}
 int ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n)
 {
     (void)msg; (void)ok; (void)def; (void)out; (void)n;
@@ -657,7 +703,9 @@ test_drag(FolderView *src)
 static int
 ftp_test_path(const char *path)
 {
-    return strcmp(path, "@1:/ftp-test") == 0;
+    return strcmp(path, "@1:/ftp-test") == 0
+        || (ftp_clipboard_test && (strcmp(path, "@1:/ftp-test/SUB") == 0
+                                   || strcmp(path, "@2:/ftp-test/SUB") == 0));
 }
 
 static int
@@ -667,8 +715,10 @@ ftp_test_listing(const char *path, FolderListing *listing)
     FolderEntry file;
     int i;
 
-    assert(ftp_test_path(path));
     fs_listing_clear(listing);
+    if (ftp_clipboard_test && strcmp(connection_path_remote(path), "/ftp-test/SUB") == 0)
+        return 0;
+    assert(ftp_test_path(path));
     memset(&file, 0, sizeof(file));
     file.size = 5;
     for (i = 0; i < 4; i++) {
@@ -832,6 +882,98 @@ test_ftp_folder_download(void)
 }
 
 static void
+test_ftp_clipboard(FolderView *local)
+{
+    FolderView *source;
+    char host[PLAT_PATH_N];
+    int copies, uploads, before_alerts;
+
+    ftp_clipboard_test = 1;
+    fs_folder_provider(ftp_test_path, ftp_test_listing);
+    source = open_folder(2, "@1:/ftp-test", 700);
+    open_folder(3, "@1:/ftp-test/SUB", 700);
+    assert(fs_mkdir("C:/DEST", "CLIP") == 0);
+    open_folder(4, "C:/DEST/CLIP", 450);
+    open_folder(5, "@2:/ftp-test/SUB", 710);
+
+    state.active_win = 2;
+    select_file(source, "KEEP.TXT");
+    assert(app_connection_menu_enabled(CMD_COPY, 0));
+    assert(app_connection_menu_enabled(CMD_CUT, 0));
+    assert(!app_connection_command(CMD_COPY));
+    app_file_copy();
+    folder_state_clear_sel(source);
+    state.active_win = 4;
+    assert(app_file_can_paste());
+    app_file_paste();
+    assert(fs_exists("C:/DEST/CLIP/KEEP.TXT") && ftp_clip_deletes == 0);
+    assert(app_file_can_paste());
+
+    state.active_win = 2;
+    uploads = ftp_uploads;
+    app_file_paste();
+    assert(ftp_uploads == uploads + 1 && ftp_clip_deletes == 0);
+    assert(strcmp(uploaded_to, "/ftp-test/KEEP (1).TXT") == 0);
+    state.active_win = 5;
+    app_file_paste();
+    assert(ftp_uploads == uploads + 2 && ftp_clip_deletes == 0);
+    assert(strcmp(uploaded_to, "/ftp-test/SUB/KEEP.TXT") == 0);
+    assert(strcmp(refreshed_ftp, "@2:/ftp-test/SUB") == 0);
+    assert(!fs_exists(transfer_path));
+    assert(plat_host_path("C:/TEMP", host, sizeof(host)) == 0 && rmdir(host) == 0);
+
+    state.active_win = 2;
+    select_file(source, "KEEP.TXT");
+    app_file_cut();
+    state.active_win = 3;
+    app_file_paste();
+    assert(ftp_clip_renames == 1 && !app_file_can_paste());
+
+    state.active_win = 2;
+    select_file(source, "SUB");
+    app_file_cut();
+    state.active_win = 4;
+    app_file_paste();
+    assert(fs_is_dir("C:/DEST/CLIP/SUB") && ftp_clip_deletes == 1);
+    assert(!app_file_can_paste());
+
+    state.active_win = 2;
+    select_file(source, "KEEP.TXT");
+    app_file_cut();
+    copies = ftp_copies;
+    before_alerts = alerts;
+    ftp_cancel_at = copies + 1;
+    state.active_win = 4;
+    app_file_paste();
+    assert(ftp_clip_deletes == 1 && app_file_can_paste());
+    assert(alerts == before_alerts + 1 && strcmp(last_message, "Move was cancelled.") == 0);
+    alerts = before_alerts;
+    ftp_cancel_at = cancel_io = 0;
+    app_file_paste();
+    assert(ftp_copies == copies + 2 && ftp_clip_deletes == 2 && !app_file_can_paste());
+
+    assert(fs_mkdir("C:/SRC", "UPTREE") == 0);
+    assert(fs_mkdir("C:/SRC/UPTREE", "EMPTY") == 0);
+    write_file("C:/SRC/UPTREE/B.TXT");
+    assert(folder_state_reload(local) == 0);
+    state.active_win = 0;
+    select_file(local, "UPTREE");
+    app_file_cut();
+    state.active_win = 2;
+    app_file_paste();
+    assert(ftp_clip_mkdirs == 2 && !fs_exists("C:/SRC/UPTREE") && !app_file_can_paste());
+    assert(strcmp(uploaded_to, "/ftp-test/UPTREE/B.TXT") == 0);
+
+    close_folder(&state.windows[2]);
+    state.windows[2].in_use = 0;
+    if (state.windows[3].in_use) ui_close_window(3);
+    ui_close_window(4);
+    ui_close_window(5);
+    fs_folder_provider(NULL, NULL);
+    ftp_clipboard_test = 0;
+}
+
+static void
 test_ftp_upload(FolderView *src)
 {
     ConnectionProfile profile;
@@ -847,15 +989,19 @@ test_ftp_upload(FolderView *src)
     select_file(src, "B.TXT");
     app_file_copy();
     state.active_win = 2;
-    assert(app_connection_menu_enabled(CMD_PASTE, 0));
-    assert(app_connection_command(CMD_PASTE));
+    assert(app_connection_menu_enabled(CMD_PASTE, app_file_can_paste()));
+    assert(!app_connection_command(CMD_PASTE));
+    app_file_paste();
     assert(ftp_uploads == 1 && ftp_upload_renames == 1);
     assert(strcmp(uploaded_to, "/ftp-test/B.TXT") == 0);
     assert(strcmp(refreshed_ftp, "@1:/ftp-test") == 0);
 
     ftp_upload_exists = 1;
     confirm_answer = 1;
-    assert(app_connection_command(CMD_PASTE));
+    i = alerts;
+    app_file_paste();
+    assert(alerts == i + 1);
+    alerts = i;
     assert(ftp_uploads == 1 && ftp_upload_renames == 1);
     confirm_answer = 2;
     ftp_upload_exists = 0;
@@ -1903,6 +2049,7 @@ main(void)
     test_ftp_upload(src);
     test_ftp_folder_download();
     test_ftp_open();
+    test_ftp_clipboard(src);
     test_archives(src);
     test_shift_archive(src);
     test_sound_hold();

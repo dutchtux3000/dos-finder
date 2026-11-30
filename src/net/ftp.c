@@ -291,6 +291,8 @@ perform(FtpSession *session, const char *action, const char *path, int directory
         TransferProgress *p)
 {
     char url[284 + 3 * FTP_FILE_PATH_N];
+    char detail[CURL_ERROR_SIZE];
+    CURLcode result;
     unsigned long started;
     int err, trace;
     long response;
@@ -311,7 +313,11 @@ perform(FtpSession *session, const char *action, const char *path, int directory
         curl_easy_setopt(session->easy, CURLOPT_VERBOSE, 1L);
     }
     plat_log("ftp %s begin profile=%lu path=%s", action, session->profile.id, path);
-    err = curl_error(curl_easy_perform(session->easy));
+    detail[0] = '\0';
+    curl_easy_setopt(session->easy, CURLOPT_ERRORBUFFER, detail);
+    result = curl_easy_perform(session->easy);
+    curl_easy_setopt(session->easy, CURLOPT_ERRORBUFFER, NULL);
+    err = curl_error(result);
     if (trace) {
         curl_easy_setopt(session->easy, CURLOPT_VERBOSE, 0L);
         curl_easy_setopt(session->easy, CURLOPT_DEBUGFUNCTION, NULL);
@@ -323,6 +329,8 @@ perform(FtpSession *session, const char *action, const char *path, int directory
     curl_easy_setopt(session->easy, CURLOPT_XFERINFODATA, NULL);
     plat_log_step(started, "ftp %s profile=%lu path=%s reply=%ld error=%d (%s)",
                   action, session->profile.id, path, response, err, ftp_error(err));
+    if (result == CURLE_SSL_CONNECT_ERROR && detail[0])
+        plat_log("ftp TLS detail profile=%lu: %s", session->profile.id, detail);
     return err;
 }
 
@@ -591,6 +599,12 @@ ftp_quote(FtpSession *session, const char *operation, const char *path,
     curl_easy_setopt(session->easy, CURLOPT_NOBODY, 0L);
     curl_slist_free_all(list);
     return err;
+}
+
+int
+ftp_mkdir(FtpSession *session, const char *path)
+{
+    return ftp_quote(session, "MKD", path, NULL, NULL);
 }
 
 int

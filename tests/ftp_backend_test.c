@@ -188,7 +188,9 @@ main(int argc, char **argv)
         return 0;
     }
     if (argc == 2 && strcmp(argv[1], "noentropy") == 0) {
+        plat_log_open("FTPSRAND.LOG");
         err = ftp_list(session, p.folder, &listing, NULL, NULL);
+        plat_log_close();
         assert(err && strcmp(ftp_error(err), "SSL connect error") == 0);
         ftp_close(session);
         puts("NO TLS ENTROPY OK");
@@ -265,6 +267,11 @@ main(int argc, char **argv)
     entry = find_entry(&listing, long_name);
     assert(entry && entry->size == size);
     check(ftp_delete(session, remote, 0));
+    check(ftp_mkdir(session, "/Sub dir/clipboard empty"));
+    check(ftp_list(session, p.folder, &listing, NULL, NULL));
+    entry = find_entry(&listing, "clipboard empty");
+    assert(entry && (entry->attr & FS_ATTR_DIR));
+    check(ftp_delete(session, "/Sub dir/clipboard empty", 1));
     check(ftp_delete(session, "/Sub dir/empty", 1));
     check(ftp_delete(session, "/Sub dir/remove.bin", 0));
     hooks.pump = cancel;

@@ -82,7 +82,7 @@ those windows when remembering open windows. A temporary ZIP and its
 subfolders start in the default Files window view. View changes last
 until the window closes.
 
-To download, select files or folders and choose **File > Copy To**, or
+To download, use Copy or Cut and Paste, choose **File > Copy To**, or
 drag the selection to a local drive, folder, or the desktop. Selected
 folders include their contents and empty subfolders. When Finder discovers
 a subfolder directly inside a selected folder, it asks once before reading
@@ -99,15 +99,29 @@ One progress dialog shows the whole download. **Cancel** stops the
 transfer, removes the incomplete file, and keeps completed files and
 folders already created.
 
-To upload, drag selected local files into an FTP folder window, onto
+Select files or folders in a local or remote Files window, then choose
+**Edit > Copy** (**Ctrl+C**) to copy them or **Edit > Cut** (**Ctrl+X**)
+to move them. Bring the destination folder to the front and choose
+**Edit > Paste** (**Ctrl+V**). The desktop also works as a local
+destination. Keep the FTP connections open until the transfer finishes.
+
+Folders include their contents, including empty subfolders. You can paste
+a copy again. Pasting a copy in the same remote folder gives it a numbered
+name. A move within one connection uses a server rename. For other moves,
+Finder removes each source only after its copy finishes. Cancel keeps
+completed transfers and leaves unfinished moves on the file clipboard.
+
+Finder asks before replacing an existing file. Uploads stop if the
+destination already has a folder with that name or if a move between
+connections would replace an existing file. Copies between FTP windows
+use local temporary space for one file at a time. Use a writable local
+folder for downloads and a regular local drive folder for uploads.
+
+You can also drag selected local files into an FTP folder window, onto
 a folder icon inside it, or onto the connection icon on the desktop.
-Dropping onto the connection icon uploads to its starting folder.
-You can also choose **Edit > Copy** on local files, then
-**Edit > Paste** in the remote folder. The local files stay in place.
-Finder asks before replacing a file it finds on the server. **Cancel**
-stops the upload and keeps files that have finished copying.
-The server must allow creating and renaming files in the destination.
-Uploads accept files from local drives.
+Dropping onto the connection icon uploads copies to its starting folder.
+The server must allow creating folders, writing files, and renaming the
+temporary uploads used to complete the transfer.
 
 Use **Rename**
 and **Delete** to change a remote file or rename or delete a remote folder.
@@ -133,6 +147,9 @@ what is missing or why the server could not be reached.
 
 Start Finder with **--log** or **/log** to record FTP operations
 and Watt-32 assertions in FINDER.LOG beside the program.
+For an SSL connect error, look for an `ftp TLS detail` line. It can
+show whether the TLS random generator failed to start or the handshake
+failed later.
 
 Load your packet driver before starting Finder and configure Watt-32 with
 WATTCP.CFG. Watt-32 uses DOMAIN.TIMEOUT in that file for hostname lookups.

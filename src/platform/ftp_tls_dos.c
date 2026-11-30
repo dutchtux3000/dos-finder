@@ -1,6 +1,8 @@
 /* Platform hooks compiled into the DOS Mbed TLS build. */
 #include <cpuid.h>
 #include <fcntl.h>
+#include <io.h>
+#include <libc/getdinfo.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/time.h>
@@ -39,6 +41,7 @@ mbedtls_hardware_poll(void *data, unsigned char *out, size_t len, size_t *used)
 {
     const char *guest;
     int fd, n;
+    short device_info;
 
     (void)data;
     *used = cpu_random(out, len);
@@ -49,9 +52,13 @@ mbedtls_hardware_poll(void *data, unsigned char *out, size_t len, size_t *used)
         fd = open("C:/FINDRNG.BIN", O_RDONLY | O_BINARY);
     else {
         fd = open("/dev/urandom$", O_RDONLY | O_BINARY);
-        if (fd >= 0 && !isatty(fd)) {
-            close(fd);
-            fd = -1;
+        if (fd >= 0) {
+            /* DJGPP's isatty also requires the DOS console input and output bits. */
+            device_info = _get_dev_info(fd);
+            if (device_info == -1 || !(device_info & _DEV_CDEV)) {
+                close(fd);
+                fd = -1;
+            }
         }
     }
     if (fd < 0)

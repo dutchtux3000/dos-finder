@@ -24,6 +24,9 @@ void app_connection_files_update(void);
 void app_connection_files_close(void);
 void app_connection_download(FolderView *view, const char *dest);
 void app_connection_upload(const char *dest, char *const *sources, int count);
+/* Completed cut entries are set to NULL so a retry only moves remaining items. */
+void app_connection_paste(const char *source, char **items, int count,
+                          const char *dest, int cut);
 void app_connection_refresh_folder(const char *path);
 int app_connection_command(int command);
 int app_connection_front(void);

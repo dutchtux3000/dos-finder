@@ -10,7 +10,6 @@
 #include <unistd.h>
 #include "app/app.h"
 #include "app/connections.h"
-#include "app/file_clipboard.h"
 #include "app/menus.h"
 #include "app/operation_ui.h"
 #include "app/selection.h"
@@ -403,6 +402,7 @@ typedef struct {
     const FolderRecord *record;
     const char *name;
     char *renamed;
+    struct DownloadGroup *children;
 } DownloadItem;
 
 /* One group per remote directory. Children are appended after their parent,
@@ -598,7 +598,8 @@ clear_download(DownloadPlan *plan)
 }
 
 static int
-plan_folder(DownloadPlan *plan, const char *remote, const char *local)
+plan_folder(DownloadPlan *plan, const char *remote, const char *local,
+            DownloadItem *parent)
 {
     FolderListing listing;
     DownloadGroup *group;
@@ -614,6 +615,7 @@ plan_folder(DownloadPlan *plan, const char *remote, const char *local)
         fs_listing_clear(&listing);
         return err ? err : ENOMEM;
     }
+    parent->children = group;
     group->listing = listing;
     for (i = 0; i < listing.n; i++) {
         group->items[i].record = &listing.ents[i];
@@ -629,21 +631,14 @@ plan_folder(DownloadPlan *plan, const char *remote, const char *local)
 }
 
 static int
-plan_download(DownloadPlan *plan, const FolderView *m, const char *dest, int count)
+plan_download(DownloadPlan *plan)
 {
     DownloadGroup *group;
     DownloadItem *item;
     char remote[FTP_FILE_PATH_N], local[FS_PATH_N];
-    int i, n, err;
+    int i, err;
 
-    group = append_group(plan, connection_path_remote(m->path), dest, count);
-    if (!group) return ENOMEM;
-    n = 0;
-    for (i = 0; i < m->n; i++) {
-        if (m->ents[i].selected) group->items[n++].record = m->ents[i].file;
-    }
-
-    for (; group; group = group->next) {
+    for (group = plan->head; group; group = group->next) {
         err = plan_names(plan, group);
         if (err) return err;
         for (i = 0; i < group->count; i++) {
@@ -661,7 +656,7 @@ plan_download(DownloadPlan *plan, const FolderView *m, const char *dest, int cou
             if (item->record->attr & FS_ATTR_DIR) {
                 if (fs_join(local, sizeof(local), group->dest, item->name) != 0)
                     return ENAMETOOLONG;
-                err = plan_folder(plan, remote, local);
+                err = plan_folder(plan, remote, local, item);
                 if (err) return err;
             }
         }
@@ -714,13 +709,107 @@ run_download(DownloadPlan *plan)
     return 0;
 }
 
+static const FolderRecord *remote_record(const FolderListing *listing, const char *name);
+static void close_remote_subtree(unsigned long id, const char *remote);
+
+static int
+remove_download_item(DownloadPlan *plan, const char *dir, const DownloadItem *item)
+{
+    const DownloadGroup *children;
+    char path[FTP_FILE_PATH_N];
+    int i, err;
+
+    children = item->children;
+    err = ftp_child_path(path, sizeof(path), dir, item->record->label);
+    for (i = 0; !err && children && i < children->count; i++)
+        err = remove_download_item(plan, path, &children->items[i]);
+    if (err) return err;
+    plan->hooks.update(plan->hooks.ctx, path, NULL, 0, 0, 0, 0);
+    if (download_pump(plan)) return FS_ERR_CANCEL;
+    return ftp_delete(plan->session, path, children != NULL);
+}
+
+static void
+download_selection(const char *source, const FolderView *view, char **names,
+                   int count, const char *dest, int cut)
+{
+    DownloadPlan plan;
+    DownloadGroup *root;
+    char remote[FTP_FILE_PATH_N];
+    unsigned long id, started;
+    int i, n, err;
+
+    if (!fs_is_dir(dest) || app_path_is_locked(dest) || fs_zip_contains(dest)) {
+        ui_error("Choose a writable local folder.");
+        return;
+    }
+    memset(&plan, 0, sizeof(plan));
+    id = connection_path_id(source);
+    plan.session = app_connection_session(id);
+    if (!plan.session) {
+        report(FTP_ERR_CLOSED);
+        return;
+    }
+
+    started = plat_msec();
+    plat_log("ftp download begin %s -> %s, %d selected, move=%d", source, dest, count, cut);
+    plan.hooks = app_operation_hooks();
+    plan.hooks.discover(plan.hooks.ctx, "Copy", NULL, 0, 0);
+    plan.lfn = plat_name_limits(dest, &plan.component, &plan.path_limit);
+    if (plan.path_limit > FS_PATH_N) plan.path_limit = FS_PATH_N;
+    root = append_group(&plan, connection_path_remote(source), dest, count);
+    err = root ? 0 : ENOMEM;
+    if (root && view) {
+        n = 0;
+        for (i = 0; i < view->n; i++) {
+            if (view->ents[i].selected) root->items[n++].record = view->ents[i].file;
+        }
+    } else if (root) {
+        err = ftp_list(plan.session, root->remote, &root->listing, &plan.hooks, NULL);
+        for (i = 0; !err && i < count; i++) {
+            root->items[i].record = remote_record(&root->listing, names[i]);
+            if (!root->items[i].record) err = ENOENT;
+        }
+    }
+    if (!err) err = plan_download(&plan);
+    if (!err && plan.names_changed
+        && ui_confirm("Some files or folders need new names at this destination. Continue?",
+                      "Cancel", "Copy") != 2)
+        err = FS_ERR_CANCEL;
+    plat_log_step(started, "ftp download plan %s -> %s: %lu files, %lu folders, error %d (%s)",
+                  source, dest, plan.files, plan.dirs, err, ftp_error(err));
+    if (!err) err = run_download(&plan);
+    plan.hooks.end(plan.hooks.ctx);
+    if (!err && cut) {
+        plan.hooks.begin(plan.hooks.ctx, "Delete", 0);
+        for (i = 0; !err && i < count; i++) {
+            err = remove_download_item(&plan, root->remote, &root->items[i]);
+            if (!err) {
+                names[i] = NULL;
+                if (root->items[i].children
+                    && !ftp_child_path(remote, sizeof(remote), root->remote,
+                                       root->items[i].record->label))
+                    close_remote_subtree(id, remote);
+            }
+        }
+        plan.hooks.end(plan.hooks.ctx);
+        app_connection_refresh_folder(source);
+    }
+    plat_log_step(started, "ftp download end %s -> %s: %lu files, %lu folders, error %d (%s)",
+                  source, dest, plan.files_done, plan.dirs_done, err, ftp_error(err));
+    clear_download(&plan);
+    if (plan.files_done || plan.dirs_done) app_refresh_folders();
+    if (names && err == FS_ERR_CANCEL)
+        ui_alert(cut ? "Move was cancelled." : "Copy was cancelled.");
+    else
+        report(err);
+}
+
 void
 app_connection_download(FolderView *m, const char *dest)
 {
-    DownloadPlan plan;
     char chosen[FS_PATH_N];
-    unsigned long started;
-    int count, err;
+    int count;
 
     count = folder_state_sel_count(m);
     if (!count) {
@@ -731,37 +820,7 @@ app_connection_download(FolderView *m, const char *dest)
         if (!fileui_pick_folder(chosen, sizeof(chosen))) return;
         dest = chosen;
     }
-    if (!fs_is_dir(dest) || app_path_is_locked(dest) || fs_zip_contains(dest)) {
-        ui_error("Choose a writable local folder.");
-        return;
-    }
-    memset(&plan, 0, sizeof(plan));
-    plan.session = app_connection_session(connection_path_id(m->path));
-    if (!plan.session) {
-        report(FTP_ERR_CLOSED);
-        return;
-    }
-
-    started = plat_msec();
-    plat_log("ftp download begin %s -> %s, %d selected", m->path, dest, count);
-    plan.hooks = app_operation_hooks();
-    plan.hooks.discover(plan.hooks.ctx, "Copy", NULL, 0, 0);
-    plan.lfn = plat_name_limits(dest, &plan.component, &plan.path_limit);
-    if (plan.path_limit > FS_PATH_N) plan.path_limit = FS_PATH_N;
-    err = plan_download(&plan, m, dest, count);
-    if (!err && plan.names_changed
-        && ui_confirm("Some files or folders need new names at this destination. Continue?",
-                      "Cancel", "Copy") != 2)
-        err = FS_ERR_CANCEL;
-    plat_log_step(started, "ftp download plan %s -> %s: %lu files, %lu folders, error %d (%s)",
-                  m->path, dest, plan.files, plan.dirs, err, ftp_error(err));
-    if (!err) err = run_download(&plan);
-    plan.hooks.end(plan.hooks.ctx);
-    plat_log_step(started, "ftp download end %s -> %s: %lu files, %lu folders, error %d (%s)",
-                  m->path, dest, plan.files_done, plan.dirs_done, err, ftp_error(err));
-    clear_download(&plan);
-    if (plan.files_done || plan.dirs_done) app_refresh_folders();
-    report(err);
+    download_selection(m->path, m, NULL, count, dest, 0);
 }
 
 static const FolderRecord *
@@ -776,116 +835,385 @@ remote_record(const FolderListing *listing, const char *name)
     return NULL;
 }
 
+typedef struct UploadItem {
+    struct UploadItem *next, *children;
+    unsigned long size;
+    int directory;
+    char name[];
+} UploadItem;
+
+static void
+free_upload(UploadItem *item)
+{
+    UploadItem *next;
+
+    while (item) {
+        next = item->next;
+        free_upload(item->children);
+        free(item);
+        item = next;
+    }
+}
+
 static int
-upload_file(FtpSession *session, const char *dir, const FolderListing *listing,
-            const char *local, int *uploaded)
+source_child(FtpSession *session, const char *dir, const char *name, char *path)
+{
+    if (session) return ftp_child_path(path, FTP_FILE_PATH_N, dir, name);
+    return fs_join(path, FS_PATH_N, dir, name) ? ENAMETOOLONG : 0;
+}
+
+static int
+plan_upload(FtpSession *session, const char *path, const char *name,
+            unsigned long size, int directory, UploadItem **out, FsHooks *hooks)
+{
+    FolderListing listing;
+    UploadItem *item, **child;
+    const FolderRecord *record;
+    char next[FTP_FILE_PATH_N];
+    int i, err;
+
+    if (hooks->pump(hooks->ctx)) return FS_ERR_CANCEL;
+    item = calloc(1, sizeof(*item) + strlen(name) + 1);
+    if (!item) return ENOMEM;
+    strcpy(item->name, name);
+    item->directory = directory;
+    item->size = size;
+    *out = item;
+    if (!directory) return 0;
+
+    memset(&listing, 0, sizeof(listing));
+    err = session ? ftp_list(session, path, &listing, hooks, NULL)
+                  : fs_listing_read(&listing, path);
+    if (!err && listing.truncated) err = FS_ERR_TOOMANY;
+    child = &item->children;
+    for (i = 0; !err && i < listing.n; i++) {
+        record = &listing.ents[i];
+        err = source_child(session, path, record->label, next);
+        if (!err)
+            err = plan_upload(session, next, record->label, record->size,
+                              (record->attr & FS_ATTR_DIR) != 0, child, hooks);
+        if (!err) child = &(*child)->next;
+    }
+    fs_listing_clear(&listing);
+    return err;
+}
+
+static int
+send_file(FtpSession *session, const char *dir, const char *remote,
+          const FolderListing *listing, const char *local, unsigned long size,
+          FsHooks *hooks)
 {
     static unsigned long serial;
-    const FolderRecord *existing;
-    char host[PLAT_PATH_N], remote[FTP_FILE_PATH_N], tmp[FTP_FILE_PATH_N];
-    char name[FS_NAME_N], temp_name[28];
-    struct stat info;
-    FsHooks hooks;
+    char host[PLAT_PATH_N], tmp[FTP_FILE_PATH_N], temp_name[13];
     FILE *file;
-    unsigned long started;
     int err;
 
-    if (plat_host_path(local, host, sizeof(host)) != 0 || fs_zip_is_inside(local))
-        return EINVAL;
-    if (stat(host, &info) != 0) return errno ? errno : EIO;
-    if (!S_ISREG(info.st_mode) || info.st_size < 0) return EINVAL;
-    fs_basename(local, name, sizeof(name));
-    err = ftp_child_path(remote, sizeof(remote), dir, name);
-    if (err) return err;
-    hooks = app_operation_hooks();
-    existing = remote_record(listing, name);
-    if (existing) {
-        if (existing->attr & FS_ATTR_DIR) return EISDIR;
-        err = hooks.overwrite(hooks.ctx, name, 0);
-        if (err == FS_OW_CANCEL) return FS_ERR_CANCEL;
-        if (err == FS_OW_NO_ALL) return 0;
-    }
     do {
         snprintf(temp_name, sizeof(temp_name), "F%07lX.TMP",
                  (plat_msec() + ++serial) & 0xfffffffUL);
-    } while (strcasecmp(name, temp_name) == 0 || remote_record(listing, temp_name));
+    } while (strcasecmp(strrchr(remote, '/') + 1, temp_name) == 0
+             || remote_record(listing, temp_name));
     err = ftp_child_path(tmp, sizeof(tmp), dir, temp_name);
     if (err) return err;
-    started = plat_msec();
-    plat_log("ftp upload begin %s -> %s", local, remote);
+    if (plat_host_path(local, host, sizeof(host)) != 0) return EINVAL;
     file = fopen(host, "rb");
-    if (!file) {
-        err = errno ? errno : EIO;
-        plat_log_step(started, "ftp upload open %s: %d (%s)", local, err, ftp_error(err));
+    if (!file) return errno ? errno : EIO;
+
+    if (hooks->pump(hooks->ctx)) {
+        fclose(file);
+        return FS_ERR_CANCEL;
+    }
+    err = ftp_transfer(session, tmp, file, 1, size, local, hooks);
+    if (!err && ferror(file)) err = EIO;
+    if (fclose(file) != 0 && !err) err = errno ? errno : EIO;
+    if (!err) err = ftp_rename(session, tmp, remote);
+    if (err) ftp_delete(session, tmp, 0);
+    return err;
+}
+
+static int
+upload_file(FtpSession *from, FtpSession *to, const char *source,
+            const char *dir, const char *remote, const FolderListing *listing,
+            unsigned long size, FsHooks *hooks)
+{
+    char host[PLAT_PATH_N], scratch[FS_PATH_N], tempdir[FS_PATH_N];
+    struct stat info;
+    const char *local;
+    unsigned long started;
+    int fd, err;
+
+    started = plat_msec();
+    plat_log("ftp upload begin %s -> %s", source, remote);
+    hooks->discover(hooks->ctx, "Copy", source, 1, 0);
+    local = source;
+    fd = -1;
+    err = 0;
+    if (from) {
+        fs_temp_directory(tempdir, sizeof(tempdir));
+        fd = local_temp(tempdir, ".TMP", scratch, host);
+        if (fd < 0) err = errno ? errno : EIO;
+        else {
+            hooks->begin(hooks->ctx, "Copy", size);
+            err = receive_file(from, source, fd, size, scratch, hooks);
+            local = scratch;
+        }
+    } else if (plat_host_path(source, host, sizeof(host)) != 0) {
+        err = EINVAL;
+    }
+    if (!err && stat(host, &info) != 0) err = errno ? errno : EIO;
+    if (!err && (!S_ISREG(info.st_mode) || info.st_size < 0)) err = EINVAL;
+    if (!err) {
+        size = (unsigned long)info.st_size;
+        hooks->begin(hooks->ctx, "Copy", size);
+        err = send_file(to, dir, remote, listing, local, size, hooks);
+    }
+    if (fd >= 0) remove(host);
+    plat_log_step(started, "ftp upload %s -> %s: %d (%s)", source, remote, err, ftp_error(err));
+    return err;
+}
+
+static int
+upload_tree(FtpSession *from, FtpSession *to, const char *source, const char *dir,
+            const char *remote, const UploadItem *item, const FolderListing *listing,
+            FsHooks *hooks, int *changed)
+{
+    const UploadItem *child;
+    FolderListing empty;
+    char next_src[FTP_FILE_PATH_N], next_dest[FTP_FILE_PATH_N];
+    int err;
+
+    if (hooks->pump(hooks->ctx)) return FS_ERR_CANCEL;
+    if (!item->directory) {
+        err = upload_file(from, to, source, dir, remote, listing, item->size, hooks);
+        if (!err) *changed = 1;
         return err;
     }
 
-    hooks.discover(hooks.ctx, "Copy", local, 1, 0);
-    hooks.begin(hooks.ctx, "Copy", (unsigned long)info.st_size);
-    if (hooks.pump(hooks.ctx)) {
-        fclose(file);
-        err = FS_ERR_CANCEL;
-    } else {
-        err = ftp_transfer(session, tmp, file, 1, (unsigned long)info.st_size, local, &hooks);
-        if (!err && ferror(file)) err = EIO;
-        if (fclose(file) != 0 && !err) err = errno ? errno : EIO;
-        if (!err) err = ftp_rename(session, tmp, remote);
-        if (err) ftp_delete(session, tmp, 0);
-        else (*uploaded)++;
+    if (!connection_remote_path_valid(remote)) return ENAMETOOLONG;
+    err = ftp_mkdir(to, remote);
+    if (!err) *changed = 1;
+    memset(&empty, 0, sizeof(empty));
+    for (child = item->children; !err && child; child = child->next) {
+        err = source_child(from, source, child->name, next_src);
+        if (!err) err = ftp_child_path(next_dest, sizeof(next_dest), remote, child->name);
+        if (!err)
+            err = upload_tree(from, to, next_src, remote, next_dest, child, &empty,
+                              hooks, changed);
     }
-    hooks.end(hooks.ctx);
-    plat_log_step(started, "ftp upload %s -> %s: %d (%s)", local, remote, err, ftp_error(err));
     return err;
+}
+
+static int
+remove_local_upload(const char *path, int directory)
+{
+    char host[PLAT_PATH_N];
+    int err;
+
+    err = plat_host_path(path, host, sizeof(host));
+    if (err) return err > 0 ? err : EINVAL;
+    err = directory ? rmdir(host) : unlink(host);
+    return err ? (errno ? errno : EIO) : 0;
+}
+
+static int
+remove_upload(FtpSession *session, const char *path, const UploadItem *item,
+              FsHooks *hooks)
+{
+    const UploadItem *child;
+    char next[FTP_FILE_PATH_N];
+    int err;
+
+    err = 0;
+    for (child = item->children; !err && child; child = child->next) {
+        err = source_child(session, path, child->name, next);
+        if (!err) err = remove_upload(session, next, child, hooks);
+    }
+    if (err) return err;
+    hooks->update(hooks->ctx, path, NULL, 0, 0, 0, 0);
+    if (hooks->pump(hooks->ctx)) return FS_ERR_CANCEL;
+    if (session) return ftp_delete(session, path, item->directory);
+    return remove_local_upload(path, item->directory);
+}
+
+static int
+remote_duplicate(const FolderListing *listing, const char *name, int directory, char *out)
+{
+    const char *ext;
+    int i, stem, max_stem;
+
+    ext = directory ? NULL : strrchr(name, '.');
+    if (!ext || ext == name || strlen(ext) > FS_NAME_N - 9) ext = name + strlen(name);
+    stem = (int)(ext - name);
+    max_stem = FS_NAME_N - 7 - (int)strlen(ext);
+    if (stem > max_stem) stem = max_stem;
+    for (i = 1; i <= 999; i++) {
+        snprintf(out, FS_NAME_N, "%.*s (%d)%s", stem, name, i, ext);
+        if (!remote_record(listing, out)) return 0;
+    }
+    return EEXIST;
+}
+
+static void
+upload_selection(const char *source, const char *dest, char *const *items,
+                 int count, char **moved)
+{
+    FtpSession *from, *to;
+    const FolderRecord *record, *existing;
+    const char *src_dir, *dir;
+    FolderListing src_listing, dest_listing;
+    UploadItem *tree;
+    FsHooks hooks;
+    char local_name[FS_NAME_N], name[FS_NAME_N];
+    char src[FTP_FILE_PATH_N], target[FTP_FILE_PATH_N];
+    unsigned long id, started;
+    int i, err, directory, changed, removing, same_folder;
+    size_t len;
+
+    id = connection_path_id(source);
+    from = app_connection_session(id);
+    to = app_connection_session(connection_path_id(dest));
+    if ((id && !from) || !to) {
+        report(FTP_ERR_CLOSED);
+        return;
+    }
+    src_dir = connection_path_remote(source);
+    dir = connection_path_remote(dest);
+    same_folder = source && strcmp(source, dest) == 0;
+    if (moved && same_folder) {
+        for (i = 0; i < count; i++) moved[i] = NULL;
+        return;
+    }
+    started = plat_msec();
+    plat_log("ftp upload batch begin %s -> %s: %d items, move=%d",
+             from ? source : "local", dest, count, moved != NULL);
+    memset(&src_listing, 0, sizeof(src_listing));
+    memset(&dest_listing, 0, sizeof(dest_listing));
+    hooks = app_operation_hooks();
+    err = 0;
+    changed = removing = 0;
+    if (from) err = app_connection_list(source, &src_listing);
+    if (!err) err = app_connection_list(dest, &dest_listing);
+    if (!err && dest_listing.truncated) err = FS_ERR_TOOMANY;
+    for (i = 0; !err && i < count; i++) {
+        record = from ? remote_record(&src_listing, items[i]) : NULL;
+        if (from) {
+            if (!record) {
+                err = ENOENT;
+                break;
+            }
+            strcpy(local_name, record->label);
+            directory = (record->attr & FS_ATTR_DIR) != 0;
+            err = source_child(from, src_dir, local_name, src);
+            if (err) break;
+            len = strlen(src);
+            if (from == to && directory && strncmp(dir, src, len) == 0
+                && (!dir[len] || dir[len] == '/')) {
+                err = FS_ERR_SELF;
+                break;
+            }
+        } else {
+            if (!fs_volume_of(items[i]) || fs_zip_is_inside(items[i])
+                || (moved && app_path_is_locked(items[i]))) {
+                err = EACCES;
+                break;
+            }
+            strcpy(src, items[i]);
+            fs_basename(src, local_name, sizeof(local_name));
+            directory = fs_is_dir(src);
+        }
+        strcpy(name, local_name);
+        if (same_folder) {
+            err = remote_duplicate(&dest_listing, local_name, directory, name);
+            if (err) break;
+        }
+        err = ftp_child_path(target, sizeof(target), dir, name);
+        if (err) break;
+        existing = remote_record(&dest_listing, name);
+        if (existing) {
+            /* Two profiles can point to the same server directory. A
+             * cross-connection move must never replace its own source. */
+            if (directory || (existing->attr & FS_ATTR_DIR)
+                || (from && from != to && moved)) {
+                err = EEXIST;
+                break;
+            }
+            if (hooks.overwrite(hooks.ctx, name, 0) != FS_OW_REPLACE) {
+                err = FS_ERR_CANCEL;
+                break;
+            }
+        }
+
+        if (from && from == to && moved) {
+            ui_cursor_begin_wait();
+            err = ftp_rename(to, src, target);
+            ui_cursor_end_wait();
+            if (!err) changed = removing = 1;
+        } else {
+            hooks.discover(hooks.ctx, "Copy", src, 0, 0);
+            tree = NULL;
+            err = plan_upload(from, src, local_name, record ? record->size : 0,
+                              directory, &tree, &hooks);
+            if (!err)
+                err = upload_tree(from, to, src, dir, target, tree, &dest_listing,
+                                  &hooks, &changed);
+            hooks.end(hooks.ctx);
+            if (!err && moved) {
+                removing = 1;
+                hooks.begin(hooks.ctx, "Delete", 0);
+                err = remove_upload(from, src, tree, &hooks);
+                hooks.end(hooks.ctx);
+            }
+            free_upload(tree);
+        }
+        if (!err && moved) {
+            if (from && directory) close_remote_subtree(id, src);
+            moved[i] = NULL;
+        }
+        if (!err && i + 1 < count) {
+            fs_listing_clear(&dest_listing);
+            err = app_connection_list(dest, &dest_listing);
+        }
+    }
+    fs_listing_clear(&dest_listing);
+    fs_listing_clear(&src_listing);
+    plat_log_step(started, "ftp upload batch %s -> %s: error %d (%s)",
+                  from ? source : "local", dest, err, ftp_error(err));
+    if (changed) app_connection_refresh_folder(dest);
+    if (removing) {
+        if (from) app_connection_refresh_folder(source);
+        else app_refresh_folders();
+    }
+    if (source && err == FS_ERR_CANCEL)
+        ui_alert(moved ? "Move was cancelled." : "Copy was cancelled.");
+    else
+        report(err);
 }
 
 void
 app_connection_upload(const char *dest, char *const *sources, int count)
 {
-    FtpSession *session;
-    const char *dir;
-    FolderListing listing;
     unsigned long started;
-    int i, err, uploaded;
+    int i;
 
-    dir = connection_path_remote(dest);
-    session = app_connection_session(connection_path_id(dest));
-    if (!session || !dir) {
-        report(FTP_ERR_CLOSED);
-        return;
-    }
     started = plat_msec();
-    plat_log("ftp upload batch begin %s: %d files", dest, count);
     for (i = 0; i < count; i++) {
         if (!fs_volume_of(sources[i]) || fs_zip_is_inside(sources[i]) || fs_is_dir(sources[i])) {
-            plat_log_step(started, "ftp upload source %s: %d (%s)",
-                          sources[i], EINVAL, ftp_error(EINVAL));
+            plat_log_step(started, "ftp upload source %s -> %s: %d (%s)",
+                          sources[i], dest, EINVAL, ftp_error(EINVAL));
             ui_error("Select local files to upload.");
             return;
         }
     }
-    uploaded = 0;
-    memset(&listing, 0, sizeof(listing));
-    err = app_connection_list(dest, &listing);
-    for (i = 0; !err && i < count; i++)
-        err = upload_file(session, dir, &listing, sources[i], &uploaded);
-    fs_listing_clear(&listing);
-    plat_log_step(started, "ftp upload batch %s: %d of %d files, error %d (%s)",
-                  dest, uploaded, count, err, ftp_error(err));
-    report(err);
-    if (uploaded) app_connection_refresh_folder(dest);
+    upload_selection(NULL, dest, sources, count, NULL);
 }
 
-static void
-upload_selection(FolderView *m)
+void
+app_connection_paste(const char *source, char **items, int count, const char *dest, int cut)
 {
-    char *sources[APP_SEL_MAX];
-    int count;
-
-    count = app_file_clipboard_copy_paths(sources, APP_SEL_MAX);
-    if (count)
-        app_connection_upload(m->path, sources, count);
+    if (connection_path_id(dest))
+        upload_selection(source, dest, items, count, cut ? items : NULL);
     else
-        ui_alert("Use Edit > Copy on local files before pasting here.");
+        download_selection(source, NULL, items, count, dest, cut);
 }
 
 static void
@@ -979,7 +1307,7 @@ app_connection_menu_enabled(int command, int enabled)
     view = front_remote();
     if (!view) return enabled;
     switch (command) {
-    case CMD_COPY_TO: case CMD_DELETE: case CMD_DELETE_NOW:
+    case CMD_CUT: case CMD_COPY: case CMD_COPY_TO: case CMD_DELETE: case CMD_DELETE_NOW:
         return folder_state_sel_count(view) > 0;
     case CMD_RENAME:
         return folder_state_sel_count(view) == 1;
@@ -987,9 +1315,7 @@ app_connection_menu_enabled(int command, int enabled)
         return folder_state_primary(view) != NULL;
     case CMD_OPEN:
         return folder_state_sel_count(view) > 0;
-    case CMD_PASTE:
-        return app_file_clipboard_copy_count() > 0;
-    case CMD_NEW_FOLDER: case CMD_CUT: case CMD_COPY: case CMD_MOVE_TO:
+    case CMD_NEW_FOLDER: case CMD_MOVE_TO:
     case CMD_DUPLICATE: case CMD_EXTRACT: case CMD_COMPRESS:
     case CMD_PUT_AWAY:
         return 0;
@@ -1011,10 +1337,9 @@ app_connection_command(int command)
     if (!view) return 0;
     switch (command) {
     case CMD_COPY_TO: app_connection_download(view, NULL); return 1;
-    case CMD_PASTE: upload_selection(view); return 1;
     case CMD_RENAME: change_selection(view, 0); return 1;
     case CMD_DELETE: case CMD_DELETE_NOW: change_selection(view, 1); return 1;
-    case CMD_NEW_FOLDER: case CMD_CUT: case CMD_COPY: case CMD_MOVE_TO:
+    case CMD_NEW_FOLDER: case CMD_MOVE_TO:
     case CMD_DUPLICATE: case CMD_EXTRACT: case CMD_COMPRESS:
     case CMD_PUT_AWAY:
         plat_beep();

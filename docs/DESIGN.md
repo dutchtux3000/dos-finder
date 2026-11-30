@@ -1311,8 +1311,9 @@ All ops go through `src/fs/ops.c`. They never call `system("copy …")`.
 
 Move and delete use the same wrapper (delete’s bar is file+dir **count** based). Overwrite Confirm Cancel aborts the **whole** op.
 
-For FTP and FTPS, File → **Copy To…** and a drag to a local destination
-download the selection as one batch. Finder reads the selected directory
+For FTP and FTPS, File → **Copy To…**, a drag to a local destination,
+and Edit → **Paste** to a local destination download the selection as one
+batch. Finder reads the selected directory
 trees before writing. When Finder discovers a direct subfolder of a
 selected folder, it asks once whether to download the whole selection
 before listing that subfolder. Destination name changes require
@@ -1320,6 +1321,18 @@ confirmation before writes. Finder gives a downloaded folder a new name
 if its original name is already taken locally. One progress dialog shows
 the running file count and byte total. Cancel removes the partial file
 and keeps completed files and directories already created.
+
+In an FTP or FTPS Files window, Cut and Copy record the connection ID,
+parent path, and case-sensitive item names. Paste works between open
+connections and writable local folders, including the desktop. Transfers
+include empty and nested folders. Within the same remote folder, Copy
+then Paste creates numbered names, and Cut then Paste spends the cut.
+Within one connection, a move uses a server rename. Other moves remove
+a source only after the copy finishes. Completed moves are removed from
+the file clipboard. Paste into a remote destination asks before replacing
+files, refuses folder collisions and replacement during a move between
+connections, and stages remote-to-remote copies one file at a time in the
+local temporary directory.
 
 ```mermaid
 sequenceDiagram

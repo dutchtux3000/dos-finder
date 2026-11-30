@@ -121,6 +121,7 @@ cp "$dir/server.pem" "$guest/CACERT.PEM"
 rm "$guest/FINDRNG.BIN"
 run_guest noentropy
 grep -q '^NO TLS ENTROPY OK$' "$dir/noentropy.result"
+grep -Eq 'ftp TLS detail profile=[0-9]+: mbedTLS: cannot initialize TLS random generator' "$guest/FTPSRAND.LOG"
 rm "$guest/CACERT.PEM" "$guest/DOWN.BIN" "$server/Sub dir/renamed.bin"
 mkdir "$server/Sub dir/empty"
 touch "$server/Sub dir/remove.bin"

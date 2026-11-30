@@ -29,6 +29,7 @@ int ftp_list(FtpSession *session, const char *path, FolderListing *out, FsHooks 
              FtpCommandHook command);
 int ftp_transfer(FtpSession *session, const char *path, FILE *file,
                  int upload, unsigned long size, const char *local, FsHooks *hooks);
+int ftp_mkdir(FtpSession *session, const char *path);
 int ftp_delete(FtpSession *session, const char *path, int directory);
 int ftp_rename(FtpSession *session, const char *path, const char *dest);
 int ftp_child_path(char *out, size_t capacity, const char *dir, const char *name);
