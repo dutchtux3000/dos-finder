@@ -1,7 +1,7 @@
-#include "app/desktop_model.h"
+#include "shell/desktop_model.h"
 #include "res/resources.h"
 #include "fileui/fileui.h"
-#include "app/window.h"
+#include "shell/window.h"
 /*
  * UI gallery. Menu bar calls each finderui piece so chrome can be
  * debugged without walking the whole Finder.
@@ -19,8 +19,8 @@
 #include <mgrxkeys.h>
 #include "gallery_fonts.h"
 
-#include "app/types.h"
-#include "app/app.h"
+#include "shell/types.h"
+#include "shell/app.h"
 #include "ui/finderui.h"
 #include "fs/fs.h"
 #include "platform/plat.h"

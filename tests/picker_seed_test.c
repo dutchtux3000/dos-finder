@@ -1,5 +1,5 @@
 #include "fileui/fileui.h"
-#include "app/window.h"
+#include "shell/window.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

@@ -1,10 +1,10 @@
-#include "app/window.h"
+#include "shell/window.h"
 #include <assert.h>
 #include <stdarg.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <strings.h>
-#include "../src/app/session.c"
+#include "../src/shell/session.c"
 
 static UiState test_ui;
 static struct _GR_driverInfo driver;

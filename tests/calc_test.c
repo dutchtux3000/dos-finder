@@ -1,5 +1,5 @@
 #include "res/resources.h"
-#include "app/window.h"
+#include "shell/window.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,9 +12,16 @@
 static void test_draw_button(int x, int y, int w, int h, const char *label,
                              int pressed, int is_default);
 #define ui_draw_button test_draw_button
-#include "../src/app/calc.c"
-#include "../src/app/desktop.c"
-#include "../src/app/menus.c"
+#include "../src/apps/calc/calc.c"
+#include "../src/shell/desktop.c"
+#include "../src/host/menuutil.c"
+#include "../src/host/menubar.c"
+#include "../src/shell/finder_menu.c"
+#include "../src/apps/editor/menu.c"
+#include "../src/apps/picture/menu.c"
+#include "../src/apps/sound/menu.c"
+#include "../src/apps/cd/menu.c"
+#include "../src/apps/calc/menu.c"
 #undef ui_draw_button
 
 int editor_can_undo(void) { return 0; }
@@ -280,13 +287,13 @@ check_menus(void)
     assert(strcmp(m->items[9].label, "Quit to DOS") == 0);
     assert(m->items[9].shortcut == GrKey_Control_Q);
     test_dos = 1;
-    build_df_menu(m);
+    menu_build_df(m);
     assert(!m->items[6].disabled);
     shell_calls = 0;
     menus_handle_command(CMD_DOS_SHELL);
     assert(shell_calls == 1);
     test_dos = 0;
-    build_df_menu(m);
+    menu_build_df(m);
     for (i = 0; i < m->nitems; i++) assert(m->items[i].command != CMD_HELP);
     m = &test_ui.menus[test_ui.nmenus - 1];
     assert(strcmp(m->title, "Help") == 0);
@@ -323,7 +330,7 @@ check_desktop_command(void)
 
     memset(&test_ui, 0, sizeof(test_ui));
     test_ui.active_win = test_ui.menu_open = -1;
-    add_window_menu();
+    menu_add_window_menu();
     m = &test_ui.menus[0];
     assert(m->nitems == 4 && m->items[3].disabled);
     assert(strcmp(m->items[3].label, "Empty") == 0);

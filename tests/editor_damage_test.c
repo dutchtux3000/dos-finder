@@ -5,7 +5,7 @@
 #include "ui/damage.h"
 
 /* Keep the actual editor command and damage paths, with no display or files. */
-#include "../src/editor/editor.c"
+#include "../src/apps/editor/editor.c"
 
 static UiState state;
 static UiDamageList damage;

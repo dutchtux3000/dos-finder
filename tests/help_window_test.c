@@ -1,5 +1,5 @@
 #include "fileui/fileui.h"
-#include "app/window.h"
+#include "shell/window.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -13,7 +13,7 @@
 #define GrScreenX() 640
 #define GrScreenY() 480
 #include "../src/ui/ui_core.c"
-#include "../src/help/window.c"
+#include "../src/apps/help/window.c"
 
 static long event_time = 1000;
 

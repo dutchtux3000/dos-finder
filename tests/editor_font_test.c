@@ -1,4 +1,4 @@
-#include "editor/pc8x14t.h"
+#include "apps/editor/pc8x14t.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>

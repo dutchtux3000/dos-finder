@@ -1,6 +1,6 @@
 # Search
 
-Modeless window in `src/app/search.c`. The walk is `fs_search` in `src/fs/search.c`. DF menu, above Calculator, on the Finder, editor, picture, and calculator bars. The shortcut is Alt+F7. The gallery DF menu does not have the row. A second **Search** raises the existing window. Remember-open-windows skips it. The Finder menu bar stays while it is front, so File → Open, File → Get Info, and File → Locate apply to the selected hit.
+Modeless window in `src/apps/search/search.c`. The walk is `fs_search` in `src/fs/search.c`. DF menu, above Calculator, on the Finder, editor, picture, and calculator bars. The shortcut is Alt+F7. The gallery DF menu does not have the row. A second **Search** raises the existing window. Remember-open-windows skips it. The Finder menu bar stays while it is front, so File → Open, File → Get Info, and File → Locate apply to the selected hit.
 
 Follow [UI-SPEC.md](../UI-SPEC.md) for the field, the push button, the list header, and the scrollbar.
 

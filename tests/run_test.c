@@ -2,7 +2,7 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <unistd.h>
-#include "../src/app/run.c"
+#include "../src/shell/run.c"
 
 static UiState state;
 static struct _GR_driverInfo driver;

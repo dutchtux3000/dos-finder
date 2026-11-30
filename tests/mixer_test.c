@@ -1,4 +1,4 @@
-#include "app/window.h"
+#include "shell/window.h"
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -14,7 +14,7 @@
 #define GrWhite() 15
 int ui_close_window(int idx);
 #include "../src/ui/ui_controls.c"
-#include "../src/sound/mixer.c"
+#include "../src/apps/mixer/mixer.c"
 
 static UiState state;
 static FinderPrefs saved;

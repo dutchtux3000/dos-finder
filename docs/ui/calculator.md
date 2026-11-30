@@ -1,6 +1,6 @@
 # Calculator
 
-Modeless window in `src/app/calc.c`. DF menu, under Search and above CD-Player, on the Finder, editor, picture, and calculator bars. A second **Calculator** raises it. It is not in the gallery or the installer. Remember-open-windows skips it because it is a `UI_WK_DIALOG`.
+Modeless window in `src/apps/calc/calc.c`. DF menu, under Search and above CD-Player, on the Finder, editor, picture, and calculator bars. A second **Calculator** raises it. It is not in the gallery or the installer. Remember-open-windows skips it because it is a `UI_WK_DIALOG`.
 
 Follow [UI-SPEC.md](../UI-SPEC.md) for the field and the push button. Do not add a percent key, a square root, a memory key, or parentheses.
 
@@ -45,7 +45,7 @@ Digits, the decimal point, `+`, `-`, `*`, `/`, Equals, and Return work from the 
 
 ## Menus while it is front
 
-`menus_build_calc` in `src/app/menus.c`.
+`menus_build_calc` in `src/apps/calc/menu.c`.
 
 - DF menu stays the shared one, including Search, Calculator, CD-Player, and Settings.
 - File is Close (Ctrl+W).

@@ -1,5 +1,5 @@
 #include <assert.h>
-#include "../src/app/connections.c"
+#include "../src/shell/connections.c"
 
 struct FtpSession {
     int id;

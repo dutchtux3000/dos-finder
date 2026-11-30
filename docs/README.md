@@ -17,7 +17,7 @@ DOS Finder is a 32-bit DPMI DOS graphical file manager whose chrome matches clas
 9. [UI-SPEC.md](UI-SPEC.md) — shared pixels, widgets, and window chrome. Application windows are [ui/](ui/).
 10. Step specs: [specs/01-bootstrap.md](specs/01-bootstrap.md) → [02-ui-library.md](specs/02-ui-library.md) → [03-file-management.md](specs/03-file-management.md) → [04-file-viewer-editor.md](specs/04-file-viewer-editor.md). Post-v1: [specs/05-live-desktop.md](specs/05-live-desktop.md).
 
-If a later doc disagrees with [DESIGN.md](DESIGN.md) about product behavior, **DESIGN.md wins**. For a pixel or a widget, `src/ui/ui_metrics.h` and [UI-SPEC.md](UI-SPEC.md) win over a duplicated table in DESIGN.md. An application window’s layout is the matching file in [ui/](ui/).
+If a later doc disagrees with [DESIGN.md](DESIGN.md) about product behavior, **DESIGN.md wins**. For a pixel or a widget, `src/ui/ui_metrics.h` and [UI-SPEC.md](UI-SPEC.md) win over a duplicated table in DESIGN.md. An application window’s layout is the matching file in [ui/](ui/). Which directory owns a window or a menu is [APPS.md](APPS.md). When that file and an older path in DESIGN.md disagree, APPS.md wins.
 
 ## File map
 
@@ -31,6 +31,7 @@ If a later doc disagrees with [DESIGN.md](DESIGN.md) about product behavior, **D
 | [TOOLCHAIN.md](TOOLCHAIN.md) | Pins, makedefs flags, Makefile target names. |
 | [UI-SPEC.md](UI-SPEC.md) | Shared chrome, metrics, and widgets. An agent reads this before drawing. |
 | [UI-AGENT-CONTRACT.md](UI-AGENT-CONTRACT.md) | Agent rules, current UI catalog, and verification checks. |
+| [APPS.md](APPS.md) | Shell and hosted-window boundaries. One program. |
 | [ui/settings.md](ui/settings.md) | Settings window. |
 | [ui/calculator.md](ui/calculator.md) | Calculator window. |
 | [ui/search.md](ui/search.md) | Search window. |

@@ -1,11 +1,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "sound/wav.h"
-#include "sound/mp3dec.h"
-#include "sound/midi.h"
-#include "sound/moddec.h"
-#include "sound/volume.h"
+#include "apps/sound/wav.h"
+#include "apps/sound/mp3dec.h"
+#include "apps/sound/midi.h"
+#include "apps/sound/moddec.h"
+#include "apps/sound/volume.h"
 #include "platform/plat_mixer_sb16.h"
 
 #ifndef TONE_MP3

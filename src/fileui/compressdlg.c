@@ -1,9 +1,9 @@
 #include "fileui/fileui.h"
 #include <string.h>
 #include <mgrxkeys.h>
-#include "app/window.h"
+#include "shell/window.h"
 #include "fs/fs.h"
-#include "help/topics.h"
+#include "apps/help/topics.h"
 #include "platform/plat.h"
 
 /* Compress to. A normal window: title bar, close box, and the usual

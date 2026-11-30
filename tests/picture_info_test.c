@@ -1,10 +1,10 @@
-#include "app/window.h"
+#include "shell/window.h"
 #include <assert.h>
 #include <stdarg.h>
 #include <strings.h>
 
 /* Exercise Info's viewer boundary without initializing graphics. */
-#include "../src/picture/picture.c"
+#include "../src/apps/picture/picture.c"
 
 static UiState test_ui;
 static char test_root[] = "/tmp/finder-picinfo-XXXXXX";

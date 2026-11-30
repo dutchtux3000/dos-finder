@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
-#include "app/folder_place.h"
+#include "shell/folder_place.h"
 
 /* Document windows use the editor's 440 by 280 frame on the same steps. */
 #define DOC_W 440

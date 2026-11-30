@@ -1,7 +1,7 @@
-#include "app/connections.h"
-#include "app/desktop_model.h"
+#include "shell/connections.h"
+#include "shell/desktop_model.h"
 #include "fileui/fileui.h"
-#include "app/window.h"
+#include "shell/window.h"
 #include <assert.h>
 #include <errno.h>
 #include <mgrxkeys.h>
@@ -11,16 +11,17 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "ui/finderui.h"
-#include "app/app.h"
-#include "app/selection.h"
-#include "app/file_clipboard.h"
-#include "app/menus.h"
-#include "app/operation_ui.h"
-#include "sound/sound.h"
-#include "cd/cdplay.h"
-#include "editor/editor.h"
+#include "shell/app.h"
+#include "apps/search/search.h"
+#include "shell/selection.h"
+#include "shell/file_clipboard.h"
+#include "shell/menus.h"
+#include "shell/operation_ui.h"
+#include "apps/sound/sound.h"
+#include "apps/cd/cdplay.h"
+#include "apps/editor/editor.h"
 #include "fs/listing.h"
-#include "picture/picture.h"
+#include "apps/picture/picture.h"
 #include "platform/plat.h"
 
 /* Link the actual application modules and filesystem. Only UI interaction

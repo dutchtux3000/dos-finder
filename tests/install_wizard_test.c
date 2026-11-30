@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <unistd.h>
-#include "help/markdown.h"
+#include "apps/help/markdown.h"
 
 /* Exercise the real page events without starting graphics or copying files. */
 #define main installer_program_main
@@ -13,7 +13,7 @@
 int installer_program_main(int argc, char **argv);
 #include "ui/finderui.h"
 #include "fileui/fileui.h"
-#include "app/window.h"
+#include "shell/window.h"
 
 /* The installer always uses VGA; no video mode is opened in this test. */
 #undef UI_SCREEN_W

@@ -1,6 +1,6 @@
 # Settings
 
-Modeless window in `src/app/settings.c`. Opened from the DF menu on the Finder, editor, picture, and calculator bars. A second **Settings** raises the existing window. The gallery and the installer do not link this file.
+Modeless window in `src/apps/settings/settings.c`. `FINDER.INI` stays `src/shell/prefs.c`. Opened from the DF menu on the Finder, editor, picture, and calculator bars. A second **Settings** raises the existing window. The gallery and the installer do not link this file.
 
 Follow [UI-SPEC.md](../UI-SPEC.md) for the button, popup, field, checkbox, group, slider, and scrollbar. This file is only the layout and the draft.
 

@@ -1,5 +1,7 @@
 # Sound mixer
 
+The window is `src/apps/mixer/mixer.c`. Levels are `src/apps/sound/volume.c`.
+
 DF → Sound mixer opens or raises one centered `UI_WK_DIALOG`, titled Sound
 mixer. It is 240 px wide. The height is `UI_FRAME * 2 + UI_TITLEBAR_H + 188`.
 It has a close box, no grow, and no zoom. Session restore skips it.

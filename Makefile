@@ -84,10 +84,10 @@ GLYPH_PNGS := $(wildcard $(ROOT)/gfx/glyphs/*.png)
 # JPEG is stb_image in pic_jpeg.c so the full raster and the viewer
 # row path share one decoder.
 PIC_CODEC_SRCS := \
-	src/picture/pic_jpeg.c \
-	src/picture/pic_pcx.c \
-	src/picture/pic_pcd.c \
-	src/picture/pic_tiff.c
+	src/apps/picture/pic_jpeg.c \
+	src/apps/picture/pic_pcx.c \
+	src/apps/picture/pic_pcd.c \
+	src/apps/picture/pic_tiff.c
 
 # libtiff 4.7.2, static, no tools. JPEG, old JPEG, WebP, Zstd, LZMA,
 # JBIG, LERC, PixarLog, and LogLuv are not compiled. Deflate is miniz
@@ -191,70 +191,78 @@ $(ROOT)/build/dos/platform/ftp_net.o: CFLAGS += -isystem $(FTP_WATT)/inc -isyste
 $(ROOT)/build/dos/platform/ftp_net.o: $(ROOT)/build/ftp-dos/ready
 
 APP_SRCS := \
-	src/app/connections.c \
-	src/app/connection_files.c \
+	src/shell/connections.c \
+	src/shell/connection_files.c \
 	src/net/profile.c \
 	src/net/ftp.c \
 	src/platform/ftp_net.c \
-	src/app/first_use.c \
-	src/help/window.c \
-	src/help/markdown.c \
-	src/help/topics.c \
-	src/app/main.c \
-	src/app/switches.c \
+	src/shell/first_use.c \
+	src/apps/help/window.c \
+	src/apps/help/markdown.c \
+	src/apps/help/topics.c \
+	src/shell/main.c \
+	src/shell/switches.c \
 	src/saver/saver.c \
 	src/saver/view.c \
 	src/saver/blank.c \
 	src/saver/random_icons.c \
-	src/app/video.c \
-	src/app/app.c \
-	src/app/run.c \
-	src/app/operation_ui.c \
-	src/app/selection.c \
-	src/app/file_commands.c \
-	src/app/archive_commands.c \
-	src/app/file_clipboard.c \
-	src/app/menu_state.c \
-	src/app/dragdrop.c \
-	src/app/menus.c \
-	src/app/desktop.c \
-	src/app/folder_view.c \
-	src/app/folder_prefs.c \
-	src/app/folder_place.c \
-	src/app/folder_state.c \
-	src/app/about.c \
-	src/app/info.c \
-	src/app/prefs.c \
-	src/app/settings.c \
-	src/app/session.c \
-	src/app/calc.c \
-	src/app/search.c \
-	src/app/boot.c \
-	src/editor/editor.c \
-	src/editor/buffer.c \
-	src/editor/view.c \
-	src/editor/fileio.c \
-	src/picture/picture.c \
-	src/picture/picprog.c \
-	src/picture/picload.c \
-	src/sound/sound.c \
-	src/sound/mixer.c \
-	src/sound/volume.c \
-	src/sound/formats.c \
-	src/sound/fmt_wav.c \
-	src/sound/fmt_mp3.c \
-	src/sound/fmt_mod.c \
-	src/sound/fmt_midi.c \
-	src/sound/wav.c \
-	src/sound/sndmeta.c \
-	src/sound/sndinfo.c \
-	src/sound/midi.c \
-	src/sound/mp3dec.c \
-	src/sound/mp3tags.c \
-	src/sound/moddec.c \
-	src/cd/cdplay.c \
+	src/shell/video.c \
+	src/shell/app.c \
+	src/shell/run.c \
+	src/shell/operation_ui.c \
+	src/shell/selection.c \
+	src/shell/file_commands.c \
+	src/shell/archive_commands.c \
+	src/shell/file_clipboard.c \
+	src/shell/menu_state.c \
+	src/shell/dragdrop.c \
+	src/shell/finder_menu.c \
+	src/host/menuutil.c \
+	src/host/menubar.c \
+	src/host/open.c \
+	src/shell/desktop.c \
+	src/shell/folder_view.c \
+	src/shell/folder_prefs.c \
+	src/shell/folder_place.c \
+	src/shell/folder_state.c \
+	src/shell/about.c \
+	src/shell/info.c \
+	src/shell/prefs.c \
+	src/apps/settings/settings.c \
+	src/shell/session.c \
+	src/apps/calc/calc.c \
+	src/apps/calc/menu.c \
+	src/apps/search/search.c \
+	src/shell/boot.c \
+	src/apps/editor/editor.c \
+	src/apps/editor/menu.c \
+	src/apps/editor/buffer.c \
+	src/apps/editor/view.c \
+	src/apps/editor/fileio.c \
+	src/apps/picture/picture.c \
+	src/apps/picture/menu.c \
+	src/apps/picture/picprog.c \
+	src/apps/picture/picload.c \
+	src/apps/sound/sound.c \
+	src/apps/sound/menu.c \
+	src/apps/mixer/mixer.c \
+	src/apps/sound/volume.c \
+	src/apps/sound/formats.c \
+	src/apps/sound/fmt_wav.c \
+	src/apps/sound/fmt_mp3.c \
+	src/apps/sound/fmt_mod.c \
+	src/apps/sound/fmt_midi.c \
+	src/apps/sound/wav.c \
+	src/apps/sound/sndmeta.c \
+	src/apps/sound/sndinfo.c \
+	src/apps/sound/midi.c \
+	src/apps/sound/mp3dec.c \
+	src/apps/sound/mp3tags.c \
+	src/apps/sound/moddec.c \
+	src/apps/cd/cdplay.c \
+	src/apps/cd/menu.c \
 	src/platform/plat_memory.c \
-	src/picture/picmeta.c \
+	src/apps/picture/picmeta.c \
 	$(PIC_CODEC_SRCS) \
 	src/platform/plat_input.c \
 	src/platform/plat_clip.c \
@@ -268,8 +276,8 @@ APP_SRCS := \
 	src/ui/ui_menu.c \
 	src/ui/datetime.c \
 	src/ui/ui_window.c \
-	src/app/window.c \
-	src/app/desktop_model.c \
+	src/shell/window.c \
+	src/shell/desktop_model.c \
 	src/fileui/fields.c \
 	src/fileui/icons.c \
 	src/fileui/progress.c \
@@ -315,7 +323,7 @@ FS_TEST_SRCS := \
 
 LINUX_SRCS := $(APP_SRCS) src/platform/plat_linux.c \
 	src/platform/plat_shift.c \
-	src/platform/plat_audio_linux.c src/sound/opl3.c
+	src/platform/plat_audio_linux.c src/apps/sound/opl3.c
 DOS_SRCS   := $(APP_SRCS) src/platform/plat_dos.c src/platform/kbd_dos.c \
 	src/platform/plat_shift.c \
 	src/platform/plat_audio_dos.c src/platform/plat_mixer_sb16.c
@@ -323,9 +331,9 @@ DOS_SRCS   := $(APP_SRCS) src/platform/plat_dos.c src/platform/kbd_dos.c \
 UITEST_SRCS := \
 	src/platform/plat_memory.c \
 	src/uitest/gallery.c \
-	src/app/video.c \
-	src/app/about.c \
-	src/app/boot.c \
+	src/shell/video.c \
+	src/shell/about.c \
+	src/shell/boot.c \
 	src/ui/ui_core.c \
 	src/ui/damage.c \
 	src/ui/ui_draw.c \
@@ -336,8 +344,8 @@ UITEST_SRCS := \
 	src/ui/ui_menu.c \
 	src/ui/datetime.c \
 	src/ui/ui_window.c \
-	src/app/window.c \
-	src/app/desktop_model.c \
+	src/shell/window.c \
+	src/shell/desktop_model.c \
 	src/fileui/fields.c \
 	src/fileui/icons.c \
 	src/fileui/progress.c \
@@ -372,14 +380,14 @@ UITEST_DOS_SRCS   := $(UITEST_SRCS) src/platform/plat_dos.c src/platform/kbd_dos
 # icons the installer window does not draw. Those objects live in
 # build/linux-install and build/dos-install so Finder keeps the full set.
 INSTALL_SRCS := \
-	src/help/window.c \
-	src/help/markdown.c \
-	src/help/topics.c \
+	src/apps/help/window.c \
+	src/apps/help/markdown.c \
+	src/apps/help/topics.c \
 	src/platform/plat_memory.c \
 	src/install/install.c \
 	src/install/files.c \
-	src/app/switches.c \
-	src/app/video.c \
+	src/shell/switches.c \
+	src/shell/video.c \
 	src/ui/ui_core.c \
 	src/ui/damage.c \
 	src/ui/ui_draw.c \
@@ -390,8 +398,8 @@ INSTALL_SRCS := \
 	src/ui/ui_menu.c \
 	src/ui/datetime.c \
 	src/ui/ui_window.c \
-	src/app/window.c \
-	src/app/desktop_model.c \
+	src/shell/window.c \
+	src/shell/desktop_model.c \
 	src/fileui/fields.c \
 	src/fileui/icons.c \
 	src/fileui/progress.c \
@@ -468,7 +476,7 @@ GM_DOS_OBJ := $(ROOT)/build/dos/sound/gm_bank.o
 NUKED_OBJ := $(ROOT)/build/linux/sound/nuked_opl3.o
 IBXM_LINUX_OBJ := $(ROOT)/build/linux/sound/ibxm.o
 IBXM_DOS_OBJ := $(ROOT)/build/dos/sound/ibxm.o
-IBXM_ALLOC_H := $(ROOT)/src/sound/ibxm_alloc.h
+IBXM_ALLOC_H := $(ROOT)/src/apps/sound/ibxm_alloc.h
 
 # dosroot/C is gitignored. This tracked file is copied next to the
 # program and onto the desktop when the application is built.
@@ -565,39 +573,39 @@ $(LICENSE_H): $(ROOT)/LICENSE $(ROOT)/scripts/txt2c.py
 	$(PYTHON) $(ROOT)/scripts/txt2c.py --src $(ROOT)/LICENSE --out $@ \
 		--name g_license_text
 
-$(ROOT)/build/linux/app/about.o: $(LICENSE_H)
-$(ROOT)/build/dos/app/about.o: $(LICENSE_H)
+$(ROOT)/build/linux/shell/about.o: $(LICENSE_H)
+$(ROOT)/build/dos/shell/about.o: $(LICENSE_H)
 
 C11FLAGS := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 -I$(ROOT)/third_party/stb
 
-$(ROOT)/build/linux/picture/picload.o: src/picture/picload.c \
+$(ROOT)/build/linux/apps/picture/picload.o: src/apps/picture/picload.c \
 		$(ROOT)/third_party/stb/stb_image.h
 	mkdir -p $(dir $@)
 	$(CC) $(C11FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
 
-$(ROOT)/build/dos/picture/picload.o: src/picture/picload.c \
+$(ROOT)/build/dos/apps/picture/picload.o: src/apps/picture/picload.c \
 		$(ROOT)/third_party/stb/stb_image.h
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(C11FLAGS) -MMD -MP -c $< -o $@
 
-$(ROOT)/build/linux/picture/pic_jpeg.o: src/picture/pic_jpeg.c \
+$(ROOT)/build/linux/apps/picture/pic_jpeg.o: src/apps/picture/pic_jpeg.c \
 		$(ROOT)/third_party/stb/stb_image.h
 	mkdir -p $(dir $@)
 	$(CC) $(C11FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
 
-$(ROOT)/build/dos/picture/pic_jpeg.o: src/picture/pic_jpeg.c \
+$(ROOT)/build/dos/apps/picture/pic_jpeg.o: src/apps/picture/pic_jpeg.c \
 		$(ROOT)/third_party/stb/stb_image.h
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(C11FLAGS) -MMD -MP -c $< -o $@
 
 # pic_tiff.c includes tiffio.h. The generic rule has no libtiff include path.
-$(ROOT)/build/linux/picture/pic_tiff.o: src/picture/pic_tiff.c \
+$(ROOT)/build/linux/apps/picture/pic_tiff.o: src/apps/picture/pic_tiff.c \
 		$(TIFF_DIR)/tiffio.h $(TIFF_COMPAT)/tiffconf.h
 	mkdir -p $(dir $@)
 	$(CC) $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 -D__XWIN__ \
 		-I$(TIFF_COMPAT) -I$(TIFF_DIR) -MMD -MP -c $< -o $@
 
-$(ROOT)/build/dos/picture/pic_tiff.o: src/picture/pic_tiff.c \
+$(ROOT)/build/dos/apps/picture/pic_tiff.o: src/apps/picture/pic_tiff.c \
 		$(TIFF_DIR)/tiffio.h $(TIFF_COMPAT)/tiffconf.h
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 \
@@ -669,23 +677,23 @@ $(ROOT)/build/dos/zip/zip.o: $(ROOT)/third_party/zip/zip.c \
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(ZIP_C11_FLAGS) $(ZIP_VENDOR_FLAGS) -MMD -MP -c $< -o $@
 
-$(ROOT)/build/linux/sound/mp3dec.o: src/sound/mp3dec.c \
+$(ROOT)/build/linux/apps/sound/mp3dec.o: src/apps/sound/mp3dec.c \
 		$(ROOT)/third_party/minimp3/minimp3.h
 	mkdir -p $(dir $@)
 	$(CC) $(MP3_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
 
-$(ROOT)/build/dos/sound/mp3dec.o: src/sound/mp3dec.c \
+$(ROOT)/build/dos/apps/sound/mp3dec.o: src/apps/sound/mp3dec.c \
 		$(ROOT)/third_party/minimp3/minimp3.h
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(MP3_FLAGS) -MMD -MP -c $< -o $@
 
-$(ROOT)/build/linux/sound/moddec.o: src/sound/moddec.c \
-		src/sound/moddec.h $(ROOT)/third_party/micromod/ibxm.h
+$(ROOT)/build/linux/apps/sound/moddec.o: src/apps/sound/moddec.c \
+		src/apps/sound/moddec.h $(ROOT)/third_party/micromod/ibxm.h
 	mkdir -p $(dir $@)
 	$(CC) $(MOD_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
 
-$(ROOT)/build/dos/sound/moddec.o: src/sound/moddec.c \
-		src/sound/moddec.h $(ROOT)/third_party/micromod/ibxm.h
+$(ROOT)/build/dos/apps/sound/moddec.o: src/apps/sound/moddec.c \
+		src/apps/sound/moddec.h $(ROOT)/third_party/micromod/ibxm.h
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(MOD_FLAGS) -MMD -MP -c $< -o $@
 
@@ -699,7 +707,7 @@ $(IBXM_DOS_OBJ): $(ROOT)/third_party/micromod/ibxm.c \
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(MOD_FLAGS) -include $(IBXM_ALLOC_H) -MMD -MP -c $< -o $@
 
-$(ROOT)/build/linux/sound/opl3.o: src/sound/opl3.c $(ROOT)/src/sound/oplwrap.h \
+$(ROOT)/build/linux/apps/sound/opl3.o: src/apps/sound/opl3.c $(ROOT)/src/apps/sound/oplwrap.h \
 		$(ROOT)/third_party/nuked-opl3/opl3.h
 	mkdir -p $(dir $@)
 	$(CC) $(OPL_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
@@ -877,34 +885,34 @@ test-zip: bin $(ZIP_LINUX_OBJS)
 test-app: bin $(ZIP_LINUX_OBJS) $(ICONS_H)
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections,--wrap=plat_eject,--wrap=plat_name_limits -o $(ROOT)/bin/app_commands_test \
-		$(ROOT)/tests/app_commands_test.c $(ROOT)/src/app/selection.c $(ROOT)/src/app/desktop_model.c \
-		$(ROOT)/src/app/file_commands.c $(ROOT)/src/app/archive_commands.c $(ROOT)/src/app/file_clipboard.c \
-		$(ROOT)/src/app/dragdrop.c $(ROOT)/src/app/connection_files.c $(ROOT)/src/net/profile.c $(ROOT)/src/ui/ui_draw.c \
-		$(ROOT)/src/fileui/icons.c $(ROOT)/src/res/icons.c $(ROOT)/src/app/menu_state.c \
-		$(ROOT)/src/app/operation_ui.c $(ROOT)/src/app/folder_state.c \
+		$(ROOT)/tests/app_commands_test.c $(ROOT)/src/shell/selection.c $(ROOT)/src/shell/desktop_model.c \
+		$(ROOT)/src/shell/file_commands.c $(ROOT)/src/shell/archive_commands.c $(ROOT)/src/shell/file_clipboard.c \
+		$(ROOT)/src/shell/dragdrop.c $(ROOT)/src/shell/connection_files.c $(ROOT)/src/net/profile.c $(ROOT)/src/ui/ui_draw.c \
+		$(ROOT)/src/fileui/icons.c $(ROOT)/src/res/icons.c $(ROOT)/src/shell/menu_state.c \
+		$(ROOT)/src/shell/operation_ui.c $(ROOT)/src/shell/folder_state.c \
 		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/app_commands_test
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/connection_eject_test \
-		$(ROOT)/tests/connection_eject_test.c $(ROOT)/src/app/desktop_model.c \
+		$(ROOT)/tests/connection_eject_test.c $(ROOT)/src/shell/desktop_model.c \
 		$(ROOT)/src/ui/ui_controls.c $(ROOT)/src/ui/ui_draw.c $(ROOT)/src/ui/ui_window.c
 	$(ROOT)/bin/connection_eject_test
 
 test-folder-state: bin $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -Wl,--wrap=plat_block_alloc -o $(ROOT)/bin/folder_state_test \
-		$(ROOT)/tests/folder_state_test.c $(ROOT)/src/app/folder_state.c \
-		$(ROOT)/src/app/folder_prefs.c $(ROOT)/src/net/profile.c \
+		$(ROOT)/tests/folder_state_test.c $(ROOT)/src/shell/folder_state.c \
+		$(ROOT)/src/shell/folder_prefs.c $(ROOT)/src/net/profile.c \
 		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/folder_state_test
 
 test-folder-place: bin
 	$(CC) $(CFLAGS) -o $(ROOT)/bin/folder_place_test \
-		$(ROOT)/tests/folder_place_test.c $(ROOT)/src/app/folder_place.c
+		$(ROOT)/tests/folder_place_test.c $(ROOT)/src/shell/folder_place.c
 	$(ROOT)/bin/folder_place_test
 
 test-editor: bin $(MGRX_X11_LIB) $(PC8X14T_LINUX_O)
 	$(CC) $(filter-out -I$(MGRX)/include,$(CFLAGS)) -o $(ROOT)/bin/editor_wrap_test \
-		$(ROOT)/tests/editor_wrap_test.c $(ROOT)/src/editor/buffer.c
+		$(ROOT)/tests/editor_wrap_test.c $(ROOT)/src/apps/editor/buffer.c
 	$(ROOT)/bin/editor_wrap_test
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_font_test \
 		$(ROOT)/tests/editor_font_test.c $(PC8X14T_LINUX_O) \
@@ -913,16 +921,16 @@ test-editor: bin $(MGRX_X11_LIB) $(PC8X14T_LINUX_O)
 
 test-editor-view: bin $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_view_test \
-		$(ROOT)/tests/editor_view_test.c $(ROOT)/src/editor/view.c $(ROOT)/src/editor/buffer.c
+		$(ROOT)/tests/editor_view_test.c $(ROOT)/src/apps/editor/view.c $(ROOT)/src/apps/editor/buffer.c
 	$(ROOT)/bin/editor_view_test
 	$(CC) $(CFLAGS) -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/editor_damage_test \
-		$(ROOT)/tests/editor_damage_test.c $(ROOT)/src/editor/view.c \
-		$(ROOT)/src/editor/buffer.c $(ROOT)/src/ui/damage.c \
+		$(ROOT)/tests/editor_damage_test.c $(ROOT)/src/apps/editor/view.c \
+		$(ROOT)/src/apps/editor/buffer.c $(ROOT)/src/ui/damage.c \
 		$(ROOT)/src/ui/ui_window.c $(ROOT)/src/ui/ui_scroll.c
 	$(ROOT)/bin/editor_damage_test
 	$(CC) $(CFLAGS) -D__XWIN__ -Wl,--wrap=fread,--wrap=ferror -o $(ROOT)/bin/editor_fileio_test \
-		$(ROOT)/tests/editor_fileio_test.c $(ROOT)/src/editor/fileio.c $(ROOT)/src/editor/buffer.c \
+		$(ROOT)/tests/editor_fileio_test.c $(ROOT)/src/apps/editor/fileio.c $(ROOT)/src/apps/editor/buffer.c \
 		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/editor_fileio_test
 
@@ -943,20 +951,20 @@ test-run-dos: $(CWSDPMI) bin
 test-session: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/session_test \
-		$(ROOT)/tests/session_test.c $(ROOT)/src/fs/path.c $(ROOT)/src/ui/ui_window.c $(ROOT)/src/app/window.c
+		$(ROOT)/tests/session_test.c $(ROOT)/src/fs/path.c $(ROOT)/src/ui/ui_window.c $(ROOT)/src/shell/window.c
 	$(ROOT)/bin/session_test
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/session_quit_test \
-		$(ROOT)/tests/session_quit_test.c $(ROOT)/src/editor/editor.c $(ROOT)/src/editor/buffer.c
+		$(ROOT)/tests/session_quit_test.c $(ROOT)/src/apps/editor/editor.c $(ROOT)/src/apps/editor/buffer.c
 	$(ROOT)/bin/session_quit_test
 
 test-settings: bin $(ICONS_H)
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/settings_test \
-		$(ROOT)/tests/settings_test.c $(ROOT)/src/app/prefs.c \
-		$(ROOT)/src/app/first_use.c \
+		$(ROOT)/tests/settings_test.c $(ROOT)/src/shell/prefs.c \
+		$(ROOT)/src/shell/first_use.c \
 		$(ROOT)/src/saver/saver.c \
-		$(ROOT)/src/app/session.c $(ROOT)/src/fs/path.c \
+		$(ROOT)/src/shell/session.c $(ROOT)/src/fs/path.c \
 		$(ROOT)/src/platform/ftp_net.c $(ROOT)/src/res/icons.c \
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_input.c \
 		$(ROOT)/src/ui/ui_keyboard.c $(ROOT)/src/ui/ui_field.c \
@@ -969,12 +977,12 @@ test-settings: bin $(ICONS_H)
 test-mixer: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/mixer_test \
-		$(ROOT)/tests/mixer_test.c $(ROOT)/src/sound/volume.c
+		$(ROOT)/tests/mixer_test.c $(ROOT)/src/apps/sound/volume.c
 	$(ROOT)/bin/mixer_test
 	$(CC) $(CFLAGS) -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/mixer_linux_test \
 		$(ROOT)/tests/mixer_linux_test.c $(ROOT)/src/platform/plat_audio_linux.c \
-		$(ROOT)/src/sound/volume.c
+		$(ROOT)/src/apps/sound/volume.c
 	$(ROOT)/bin/mixer_linux_test
 
 test-calc: bin
@@ -991,7 +999,7 @@ test-menu: bin
 	$(ROOT)/bin/menu_blink_test
 
 # Link the toolkit without Finder, editor, or gallery application stubs.
-UI_HANDLERS_TEST_OBJS := $(filter-out $(ROOT)/build/linux/app/% $(ROOT)/build/linux/uitest/% $(ROOT)/build/linux/ui/ui_core.o $(ROOT)/build/linux/platform/cpuid_name.o,$(UITEST_LINUX_OBJS))
+UI_HANDLERS_TEST_OBJS := $(filter-out $(ROOT)/build/linux/shell/% $(ROOT)/build/linux/uitest/% $(ROOT)/build/linux/ui/ui_core.o $(ROOT)/build/linux/platform/cpuid_name.o,$(UITEST_LINUX_OBJS))
 UI_TOOLKIT_TEST_OBJS := $(filter-out $(ROOT)/build/linux/fileui/% $(ROOT)/build/linux/fs/%,$(UI_HANDLERS_TEST_OBJS))
 test-ui-handlers: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui_handlers_test \
@@ -1026,21 +1034,21 @@ test-audio: bin $(IBXM_LINUX_OBJ)
 		-DTONE_S3M=\"$(ROOT)/tests/audio/tone.s3m\" \
 		-DTONE_XM=\"$(ROOT)/tests/audio/tone.xm\" \
 		-o $(ROOT)/bin/audio_test \
-		$(ROOT)/tests/audio_test.c $(ROOT)/src/sound/volume.c \
+		$(ROOT)/tests/audio_test.c $(ROOT)/src/apps/sound/volume.c \
 		$(ROOT)/src/platform/plat_mixer_sb16.c \
-		$(ROOT)/src/sound/wav.c \
-		$(ROOT)/src/sound/midi.c $(ROOT)/src/sound/mp3dec.c $(ROOT)/src/sound/mp3tags.c \
-		$(ROOT)/src/sound/moddec.c \
+		$(ROOT)/src/apps/sound/wav.c \
+		$(ROOT)/src/apps/sound/midi.c $(ROOT)/src/apps/sound/mp3dec.c $(ROOT)/src/apps/sound/mp3tags.c \
+		$(ROOT)/src/apps/sound/moddec.c \
 		$(ROOT)/src/platform/plat_memory.c $(IBXM_LINUX_OBJ) \
 		$(ROOT)/third_party/gm/gm_bank.c -lm
 	$(ROOT)/bin/audio_test
 
-test-audio-dos: $(CWSDPMI) bin $(IBXM_DOS_OBJ) $(ROOT)/build/dos/sound/moddec.o
+test-audio-dos: $(CWSDPMI) bin $(IBXM_DOS_OBJ) $(ROOT)/build/dos/apps/sound/moddec.o
 	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections \
 		-o $(ROOT)/bin/AUDTEST.EXE $(ROOT)/tests/audio_dos_test.c \
 		$(ROOT)/src/platform/plat_audio_dos.c \
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c \
-		$(ROOT)/src/platform/plat_memory.c $(IBXM_DOS_OBJ) $(ROOT)/build/dos/sound/moddec.o
+		$(ROOT)/src/platform/plat_memory.c $(IBXM_DOS_OBJ) $(ROOT)/build/dos/apps/sound/moddec.o
 	$(ROOT)/scripts/run-platform-test.sh AUDTEST.EXE AUDIO.OUT
 
 test-picture: bin $(TIFF_LINUX_A)
@@ -1048,7 +1056,7 @@ test-picture: bin $(TIFF_LINUX_A)
 		-Wstrict-prototypes -Werror=implicit-function-declaration \
 		-fno-common -O2 -I$(ROOT)/src \
 		-o $(ROOT)/bin/picture_prog_test \
-		$(ROOT)/tests/picture_prog_test.c $(ROOT)/src/picture/picprog.c
+		$(ROOT)/tests/picture_prog_test.c $(ROOT)/src/apps/picture/picprog.c
 	$(ROOT)/bin/picture_prog_test
 	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
 		-Wstrict-prototypes -Werror=implicit-function-declaration \
@@ -1056,10 +1064,10 @@ test-picture: bin $(TIFF_LINUX_A)
 		-I$(TIFF_COMPAT) -I$(TIFF_DIR) \
 		-DPCD_EXAMPLE=\"$(ROOT)/docs/references/formats/example.pcd\" \
 		-o $(ROOT)/bin/picture_test \
-		$(ROOT)/tests/picture_test.c $(ROOT)/src/picture/picload.c \
-		$(ROOT)/src/picture/picprog.c \
+		$(ROOT)/tests/picture_test.c $(ROOT)/src/apps/picture/picload.c \
+		$(ROOT)/src/apps/picture/picprog.c \
 		$(ROOT)/src/platform/plat_memory.c \
-		$(ROOT)/src/picture/picmeta.c \
+		$(ROOT)/src/apps/picture/picmeta.c \
 		$(addprefix $(ROOT)/,$(PIC_CODEC_SRCS)) \
 		$(TIFF_LINUX_A) -lm
 	$(ROOT)/bin/picture_test
@@ -1076,7 +1084,7 @@ test-zip-lfn: bin $(ZIP_LFN_DOS_OBJS)
 test-picture-info: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/picture_info_test \
-		$(ROOT)/tests/picture_info_test.c $(ROOT)/src/picture/picmeta.c $(ROOT)/src/platform/perf.c
+		$(ROOT)/tests/picture_info_test.c $(ROOT)/src/apps/picture/picmeta.c $(ROOT)/src/platform/perf.c
 	$(ROOT)/bin/picture_info_test
 
 test-sound-info: bin
@@ -1086,9 +1094,9 @@ test-sound-info: bin
 		-DSOUND_AUDIO_DIR=\"$(ROOT)/tests/audio\" \
 		-o $(ROOT)/bin/sound_info_test \
 		$(ROOT)/tests/sound_info_test.c \
-		$(ROOT)/src/sound/mp3tags.c \
-		$(ROOT)/src/sound/sndmeta.c \
-		$(ROOT)/src/sound/sndinfo.c
+		$(ROOT)/src/apps/sound/mp3tags.c \
+		$(ROOT)/src/apps/sound/sndmeta.c \
+		$(ROOT)/src/apps/sound/sndinfo.c
 	$(ROOT)/bin/sound_info_test
 
 test-damage: bin
@@ -1169,7 +1177,7 @@ test-plat: bin $(CPUID_LINUX_A)
 		$(ROOT)/src/platform/plat_common.c \
 		$(ROOT)/src/platform/perf.c \
 		$(ROOT)/src/platform/memmeter.c \
-		$(ROOT)/src/app/switches.c \
+		$(ROOT)/src/shell/switches.c \
 		$(ROOT)/src/platform/plat_linux.c \
 		$(CPUID_LINUX_A)
 	$(ROOT)/bin/plat_info_test
@@ -1199,22 +1207,22 @@ HELP_HEADERS := $(addprefix $(ROOT)/build/gen/help_,$(addsuffix .h,$(HELP_NAMES)
 $(ROOT)/build/gen/help_%.h: $(ROOT)/assets/help/%.md $(ROOT)/scripts/txt2c.py
 	$(PYTHON) $(ROOT)/scripts/txt2c.py --src $< --out $@ --name g_help_$*
 
-$(ROOT)/build/linux/help/topics.o $(ROOT)/build/dos/help/topics.o: $(HELP_HEADERS)
-$(ROOT)/build/linux-install/help/topics.o $(ROOT)/build/dos-install/help/topics.o: $(ROOT)/build/gen/help_install.h
+$(ROOT)/build/linux/apps/help/topics.o $(ROOT)/build/dos/apps/help/topics.o: $(HELP_HEADERS)
+$(ROOT)/build/linux-install/apps/help/topics.o $(ROOT)/build/dos-install/apps/help/topics.o: $(ROOT)/build/gen/help_install.h
 
 .PHONY: test-help
 test-help: bin $(HELP_HEADERS)
 	$(CC) $(CFLAGS) -DHELP_ASSET_DIR='"$(ROOT)/assets/help"' \
-		-o $(ROOT)/bin/help_test tests/help_test.c src/help/markdown.c src/help/topics.c
+		-o $(ROOT)/bin/help_test tests/help_test.c src/apps/help/markdown.c src/apps/help/topics.c
 	$(ROOT)/bin/help_test
 	$(CC) $(CFLAGS) -DFINDER_INSTALL -o $(ROOT)/bin/help_install_test \
-		tests/help_install_test.c src/help/markdown.c src/help/topics.c
+		tests/help_install_test.c src/apps/help/markdown.c src/apps/help/topics.c
 	$(ROOT)/bin/help_install_test
 
 .PHONY: test-help-ui
-test-help-ui: $(ROOT)/build/linux/app/window.o bin $(HELP_HEADERS) $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS)
+test-help-ui: $(ROOT)/build/linux/shell/window.o bin $(HELP_HEADERS) $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -D__XWIN__ -Wl,--wrap=GrSleep -o $(ROOT)/bin/help_window_test \
-		tests/help_window_test.c src/help/markdown.c src/help/topics.c $(ROOT)/build/linux/app/window.o \
+		tests/help_window_test.c src/apps/help/markdown.c src/apps/help/topics.c $(ROOT)/build/linux/shell/window.o \
 		$(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
 	$(ROOT)/bin/help_window_test

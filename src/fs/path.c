@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "fs/fs.h"
-#include "picture/picfmt.h"
+#include "apps/picture/picfmt.h"
 #include "platform/plat.h"
 
 int

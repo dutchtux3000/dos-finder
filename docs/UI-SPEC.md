@@ -6,7 +6,7 @@ When a number in this file and `ui_metrics.h` disagree, the header wins. When a 
 
 ## How to build a screen
 
-1. Pick a window kind from the table below. Call `app_window_create` from `app/window.h` for Finder defaults and limits. The generic `ui_window_create` interprets no kind tags and starts without scrolling, grow, zoom, or information-strip capabilities. Set `has_grow` and `has_zoom` only when the window must resize.
+1. Pick a window kind from the table below. Call `app_window_create` from `shell/window.h` for Finder defaults and limits. The generic `ui_window_create` interprets no kind tags and starts without scrolling, grow, zoom, or information-strip capabilities. Set `has_grow` and `has_zoom` only when the window must resize.
 2. Paint inside `ui_window_content_rect`. Use the primitives in this file. Do not draw a second frame, a second title bar, or a control the toolkit does not already have.
 3. One control owns the keys. When no menu is open, the eligible front window's `capture_key` runs before menu shortcuts. Every window has a keyboard path to its interactive controls. Tab and Shift+Tab walk the local chain and wrap. Document initial focus and the default action for the window. Follow the [keyboard traversal rules](UI-AGENT-CONTRACT.md#5-keyboard-handling).
 4. A second open of the same window raises the existing one. Remember-open-windows stores folders, documents, and pictures. It skips `UI_WK_DIALOG`.
@@ -22,7 +22,7 @@ Toolkit: custom finderui on MGRX. Do not use GrGUI. Paint with `GrBlack()`, `GrW
 - A checkbox, group, or slider drawn a different size. The recipes below are the sizes Settings and Info already share.
 - A modal that is not Alert, Confirm, Prompt, or Progress. A tool window is modeless.
 - Apple marks, ROM fonts, or `ICN#` art. The menu glyph is `gfx/glyphs/df.png`.
-- Direct calls from `src/ui/` into `src/app/`, `src/editor/`, or `src/picture/`.
+- Direct calls from `src/ui/` into `src/shell/` or `src/apps/`.
 
 `FINDER_INSTALL` still compiles the shared toolkit. That build keeps disk, alert, info, and error icons only.
 
@@ -40,11 +40,11 @@ These windows follow the same primitives. Use a linked layout file when availabl
 
 | Window | Source | Chrome |
 | --- | --- | --- |
-| Text editor | `src/editor/editor.c` | `UI_WK_DOCUMENT`, 440×280, close, zoom, both scrollbars |
-| Picture | `src/picture/picture.c` | `UI_WK_PICTURE`, same chrome as a document |
-| Sound | `src/sound/sound.c` | `UI_WK_DIALOG`, 320 px wide, close, no grow or zoom |
-| CD player | `src/cd/cdplay.c` | its own dialog, close, no grow or zoom |
-| Sound mixer | [ui/mixer.md](ui/mixer.md), `src/sound/mixer.c` | `UI_WK_DIALOG`, 240 px wide, close, no grow or zoom |
+| Text editor | `src/apps/editor/editor.c` | `UI_WK_DOCUMENT`, 440×280, close, zoom, both scrollbars |
+| Picture | `src/apps/picture/picture.c` | `UI_WK_PICTURE`, same chrome as a document |
+| Sound | `src/apps/sound/sound.c` | `UI_WK_DIALOG`, 320 px wide, close, no grow or zoom |
+| CD player | `src/apps/cd/cdplay.c` | its own dialog, close, no grow or zoom |
+| Sound mixer | [ui/mixer.md](ui/mixer.md), `src/apps/mixer/mixer.c` | `UI_WK_DIALOG`, 240 px wide, close, no grow or zoom |
 | Installer | `src/install/install.c` | one dialog, 640×480 only |
 
 The UI gallery (`src/uitest/gallery.c`) showcases shipping icons and glyphs in **Icons and Glyphs** and working controls in **Controls** and related examples. Add new icons, glyphs, and controls to the gallery in the same change, using the shipping assets and control implementation. Follow the [gallery showcase rules](UI-AGENT-CONTRACT.md#1-component-behavior-and-rendering).
@@ -75,7 +75,7 @@ Closing a window erases it, then plays that zoom in reverse. Twelve dotted recta
 | `About Dialog.png` | Historical only. Shipping About is [ui/about.md](ui/about.md) |
 | `Folder structure.png` | Ancestor rows of the directory button |
 
-Menu item lists are not copied from `Menu.png`. The bars are built in `src/app/menus.c`. Enablement is `src/app/menu_state.c`. What each command does is [DESIGN.md](DESIGN.md).
+Menu item lists are not copied from `Menu.png`. Each bar is built beside its window. `src/host/menubar.c` chooses the front bar. Finder-bar enablement is `src/shell/menu_state.c`. Which window owns which bar is [APPS.md](APPS.md). What each command does is [DESIGN.md](DESIGN.md).
 
 ## Tokens
 
@@ -300,7 +300,7 @@ Arrows move the selection. Shift extends. Enter or Ctrl+O opens the primary item
 
 Icon view can marquee. List view cannot. The marquee is that same dotted XOR rectangle, drawn on the screen. Shift-click selects the range from the anchor. Ctrl-click toggles. Ctrl+Shift-click adds the range. A drag of 4 px or more from a selected icon is `UI_TRACK_DRAG_ICON`. One selected icon draws the dotted XOR outline of its 32 px art, centered on the pointer. The caption under it is outlined with the same plate `ui_draw_label` fills. Several selected icons draw one outline each. Each outline sits where that icon sits, shifted by how far the pointer has moved since the press. The caption under each of those icons is outlined the same way. Several list rows outline each 16 px icon and do not outline the names. An icon with no art keeps a rectangle. The outline is the opaque pixels that touch transparency, and only the pixels whose `(x + y)` is even. Under 4 px is a click. No modifier moves on the same volume and copies across. Ctrl forces a copy. Drop targets, front to back, are Trash, a desktop volume, a desktop folder, a folder icon, folder-window content, and the empty desktop. Anything else cancels. Dropping on Trash asks, then moves each hard-disk item into the Trash folder at the root of that item's disk. The folder is created on that move. Startup does not create an empty Trash folder. It does not delete that item. A file inside a zip is deleted after confirm. A floppy or CD-ROM is refused. File → Delete asks, then does that same move for a hard-disk file or folder. A zip entry, a floppy, and a CD-ROM are deleted after confirm. Shift+Delete asks, then deletes the selection. A hard-disk file or folder is removed and is not moved to the Trash.
 
-List and icon Page Up, Page Down, Home, and End move the selection and reveal it. The rules are in `src/app/folder_view.c` and `src/app/app.c`.
+List and icon Page Up, Page Down, Home, and End move the selection and reveal it. The rules are in `src/shell/folder_view.c` and `src/shell/app.c`.
 
 ## Redraw
 
@@ -333,7 +333,7 @@ frame and dotted focus outline.
 ## Application policy boundary
 
 `UiWindow.kind` and `context_tag` are opaque application values. The
-window defaults and eight-folder limit live in `src/app/window.c`. The
+window defaults and eight-folder limit live in `src/shell/window.c`. The
 raw toolkit window pool has sixteen slots and returns failure when full;
 the application chooses the error message. `has_scroll`, `has_grow`,
 `has_zoom`, `has_info`, wheel steps, and `content_cursor` explicitly select

@@ -1,7 +1,7 @@
 #ifndef FINDER_SAVER_H
 #define FINDER_SAVER_H
 
-#include "app/prefs.h"
+#include "shell/prefs.h"
 
 typedef struct FinderSaver {
     unsigned long activity;

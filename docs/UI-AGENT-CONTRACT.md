@@ -5,6 +5,7 @@ surface. [DESIGN.md](DESIGN.md) owns product behavior.
 [UI-SPEC.md](UI-SPEC.md) and [ui_metrics.h](../src/ui/ui_metrics.h) own shared
 pixels and widget recipes. [Window specifications](ui/) own individual
 layouts. The catalog below records the current implementation from source.
+Application boundaries are [APPS.md](APPS.md).
 
 Each rule applies across Finder and the installer, including existing
 windows, owned child windows, modal prompts, pickers, and the gallery's
@@ -13,6 +14,29 @@ example. For a correction to shared behavior, trace the shared dispatch
 and control paths and review every caller before choosing the fix. Put
 shared behavior in the shared owner and address any caller-specific gaps
 in the same pass.
+
+## Application boundaries
+
+[APPS.md](APPS.md) maps the shell and the hosted windows. Follow it when
+adding a window, a menu, or a command.
+
+Finder is one program. The shell starts every window. Do not build a
+second executable for the editor, the picture viewer, the sound player,
+the CD player, the mixer, Search, the calculator, Settings, or Help
+unless a task asks for that.
+
+An application includes another application only through that
+application's public header. Opening a file goes through `editor_open_path`
+in `src/host/open.c`. The text editor does not include the picture viewer
+or the sound player.
+
+A window that replaces the menu bar registers one `HostApp` in
+`src/host/menubar.c`. Search, Settings, the mixer, Help, About, and
+Get Info keep the Finder bar. Shared controls stay in `src/ui/`. The
+gallery and the installer do not link these applications.
+
+Mode numbers stay 0 finder, 1 editor, 2 picture, 3 calculator, 4 sound,
+5 CD, 6 remote folder, and 7 picture fullscreen.
 
 Write application text and bundled Help for people using DOS Finder.
 Keep Linux preview, DOSBox setup, development commands, and sandbox paths
@@ -55,14 +79,14 @@ already picks up an asset and verify the new entry is reachable.
 | Component | Current rendering and behavior | Implementation |
 | --- | --- | --- |
 | Push button and glyph button | White, rounded face, normally 20 px high. A pressed face inverts. Release inside commits. A default ring uses 4 px of clearance. Disabled variants stipple the text or glyph and their callers suppress the action. | [ui_draw.c](../src/ui/ui_draw.c), [ui_controls.c](../src/ui/ui_controls.c) |
-| Popup and choice list | Square face with a down glyph and a single dotted focus outline 2 px outside the face. Opening and choosing are distinct. Settings, CD, and the picker support a drag from the opened list to a row. A chosen row can blink before applying. Escape and an outside click dismiss. The generic row helpers clip labels, reserve a check column, and map visible rows to absolute indices. Settings, Help, Connections, CD, and the picker own their popup geometry and input. The picker uses ancestor icons. CD and the picker can paint beyond their window or modal body. | [ui_draw.c](../src/ui/ui_draw.c), [ui_controls.c](../src/ui/ui_controls.c), [ui_core.c](../src/ui/ui_core.c), [picker.c](../src/fileui/picker.c), [cdplay.c](../src/cd/cdplay.c) |
+| Popup and choice list | Square face with a down glyph and a single dotted focus outline 2 px outside the face. Opening and choosing are distinct. Settings, CD, and the picker support a drag from the opened list to a row. A chosen row can blink before applying. Escape and an outside click dismiss. The generic row helpers clip labels, reserve a check column, and map visible rows to absolute indices. Settings, Help, Connections, CD, and the picker own their popup geometry and input. The picker uses ancestor icons. CD and the picker can paint beyond their window or modal body. | [ui_draw.c](../src/ui/ui_draw.c), [ui_controls.c](../src/ui/ui_controls.c), [ui_core.c](../src/ui/ui_core.c), [picker.c](../src/fileui/picker.c), [cdplay.c](../src/apps/cd/cdplay.c) |
 | Text field | White with a 1 px border. Holds one line, scrolls horizontally, and inverts the selection while focused. A 1 px caret blinks when the selection is empty. Click places the caret, drag extends the selection, and double-click selects a word. Each caller supplies capacity and optional input validation. | [ui_field.c](../src/ui/ui_field.c) |
-| Checkbox | Shared 12×12 X mark. Callers place the label and handle focus, pressed state, and activation. Settings and Info include the label in the hit target. Info inverts the marked box while pressed. | [ui_controls.c](../src/ui/ui_controls.c), [settings.c](../src/app/settings.c), [info.c](../src/app/info.c) |
-| Group and slider | The group has a box-aligned dotted frame with a gap for its title. A horizontal slider has a 1 px track and an 11×16 thumb. A vertical slider rotates the thumb. The painter puts zero at the left or top. The mixer inverts the display value so louder is higher. | [ui_draw.c](../src/ui/ui_draw.c), [ui_controls.c](../src/ui/ui_controls.c), [mixer.c](../src/sound/mixer.c) |
-| List, icon, and caption | Folder and Search detail tables use 16 px rows and headers, 16 px icons, full-row selection, and a sort mark in the header. Folder icon view uses 32 px art in 80×64 cells; selected EGA art uses complementary colors and its caption inverts. Icon view supports marquee. List view uses row selection. Picker and connection lists have their own layouts and actions. | [folder_view.c](../src/app/folder_view.c), [search.c](../src/app/search.c), [ui_icon.c](../src/ui/ui_icon.c), [ui_draw.c](../src/ui/ui_draw.c) |
+| Checkbox | Shared 12×12 X mark. Callers place the label and handle focus, pressed state, and activation. Settings and Info include the label in the hit target. Info inverts the marked box while pressed. | [ui_controls.c](../src/ui/ui_controls.c), [settings.c](../src/apps/settings/settings.c), [info.c](../src/shell/info.c) |
+| Group and slider | The group has a box-aligned dotted frame with a gap for its title. A horizontal slider has a 1 px track and an 11×16 thumb. A vertical slider rotates the thumb. The painter puts zero at the left or top. The mixer inverts the display value so louder is higher. | [ui_draw.c](../src/ui/ui_draw.c), [ui_controls.c](../src/ui/ui_controls.c), [mixer.c](../src/apps/mixer/mixer.c) |
+| List, icon, and caption | Folder and Search detail tables use 16 px rows and headers, 16 px icons, full-row selection, and a sort mark in the header. Folder icon view uses 32 px art in 80×64 cells; selected EGA art uses complementary colors and its caption inverts. Icon view supports marquee. List view uses row selection. Picker and connection lists have their own layouts and actions. | [folder_view.c](../src/shell/folder_view.c), [search.c](../src/apps/search/search.c), [ui_icon.c](../src/ui/ui_icon.c), [ui_draw.c](../src/ui/ui_draw.c) |
 | Scrollbar and wheel | Bars, arrows, and grow box are 16 px. The thumb has a 16 px minimum when the content overflows. Arrow repeat is 250 ms then 50 ms. With live scrolling off, thumb drag previews the thumb and commits content on release. The wheel targets the surface under the pointer without raising it and obeys the wheel preference. | [ui_scroll.c](../src/ui/ui_scroll.c), [ui_wheel.c](../src/ui/ui_wheel.c) |
 | Window chrome | Active titles use six pinstripes and show the available close and zoom boxes. An inactive title shows white and hides the boxes. A click raises a back window; a click on a hidden title box can begin a drag. Window drag and grow use XOR outlines unless live drag is enabled. Chrome owns its hit areas before content. | [ui_window.c](../src/ui/ui_window.c), [ui_core.c](../src/ui/ui_core.c) |
-| Menu bar and pulldown | Bar height is 20 px. Pulldowns use square 1 px borders, a 2 px shadow, inverted highlight, and stippled disabled rows. A menu stays open after mouse-up, while `UI_TRACK_MENU` ends with the press. Tall pulldowns scroll. Menu and popup blink timing is shared. Menu labels, shortcuts, and enablement come from Finder's menu builders and state. | [ui_menu.c](../src/ui/ui_menu.c), [menus.c](../src/app/menus.c), [menu_state.c](../src/app/menu_state.c) |
+| Menu bar and pulldown | Bar height is 20 px. Pulldowns use square 1 px borders, a 2 px shadow, inverted highlight, and stippled disabled rows. A menu stays open after mouse-up, while `UI_TRACK_MENU` ends with the press. Tall pulldowns scroll. Menu and popup blink timing is shared. Each hosted window supplies its own labels and shortcuts. Finder-bar enablement stays in `menu_state.c`. See [APPS.md](APPS.md). | [ui_menu.c](../src/ui/ui_menu.c), [menubar.c](../src/host/menubar.c), [menu_state.c](../src/shell/menu_state.c) |
 | Alert, confirm, prompt, picker, and progress | Standard modal chrome has a 5 px double-line frame and 2 px shadow. Confirm and prompt put Cancel on the left and the primary action on the right. Pickers have a right-side button column. Progress owns its caller-supplied lines and cancellation state, and coalesces routine paint updates to 500 ms. | [ui_dialog.c](../src/ui/ui_dialog.c), [ui_progress.c](../src/ui/ui_progress.c), [picker.c](../src/fileui/picker.c) |
 
 Draw state and hit-test state must agree. Derive them from the same
@@ -126,21 +150,21 @@ standard modal recipes for confirmations and prompts.
 
 | Surface | Current window and component placement |
 | --- | --- |
-| Desktop | 20 px top bar. Volume icons, then Desktop, begin in the right column and wrap left when needed. Trash anchors at the bottom right. [desktop.c](../src/app/desktop.c) |
-| Folder and editor | Folder opens at 400×280 and editor at 440×280. They share a cascade from (44, 42), stepping (+24, +20) and skipping occupied or offscreen slots. Folder has an info strip above the icon grid or list. Editor text fills its scrolling viewport. [folder_place.c](../src/app/folder_place.c), [folder_view.c](../src/app/folder_view.c), [editor.c](../src/editor/editor.c) |
-| Picture | Attaches with a 440×280 frame at (80, 60), stepping (+16, +16) by picture count. The initial displayed frame is then sized from the image, zoom, window minimum, and available screen. Both window scrollbars are reserved. [picture.c](../src/picture/picture.c) |
+| Desktop | 20 px top bar. Volume icons, then Desktop, begin in the right column and wrap left when needed. Trash anchors at the bottom right. [desktop.c](../src/shell/desktop.c) |
+| Folder and editor | Folder opens at 400×280 and editor at 440×280. They share a cascade from (44, 42), stepping (+24, +20) and skipping occupied or offscreen slots. Folder has an info strip above the icon grid or list. Editor text fills its scrolling viewport. [folder_place.c](../src/shell/folder_place.c), [folder_view.c](../src/shell/folder_view.c), [editor.c](../src/apps/editor/editor.c) |
+| Picture | Attaches with a 440×280 frame at (80, 60), stepping (+16, +16) by picture count. The initial displayed frame is then sized from the image, zoom, window minimum, and available screen. Both window scrollbars are reserved. [picture.c](../src/apps/picture/picture.c) |
 | Settings | Centered 448×380. Independently scrolling page selector on the left and controls on the right. Separator and fixed footer, Defaults left and OK, Cancel, Apply right. [Settings layout](ui/settings.md) |
-| Search | Centered 600×420, minimum 360×220. Icon and three label/field rows above Locate and Search on the right. The results table fills the bottom, with the down arrow above the grow box. [Search layout](ui/search.md), [search.c](../src/app/search.c) |
+| Search | Centered 600×420, minimum 360×220. Icon and three label/field rows above Locate and Search on the right. The results table fills the bottom, with the down arrow above the grow box. [Search layout](ui/search.md), [search.c](../src/apps/search/search.c) |
 | Calculator | Centered 146×229. Readout above a four-column, five-row keypad, with wide Zero and tall Plus and Equals. [Calculator layout](ui/calculator.md) |
-| Info | 400×198 with General alone, 400×276 with one File attributes, Image, or Track group, or 400×354 when Image follows File attributes. Sound is 400×266 or 400×344 with File attributes, plus 16 px per displayed MP3 tag. Starts centered, then repeats five placements at (+20, +16), clamped to the screen. Icon and name above General, then File attributes or Image, Sound, or Track. [Info layout](ui/info.md), [info.c](../src/app/info.c) |
+| Info | 400×198 with General alone, 400×276 with one File attributes, Image, or Track group, or 400×354 when Image follows File attributes. Sound is 400×266 or 400×344 with File attributes, plus 16 px per displayed MP3 tag. Starts centered, then repeats five placements at (+20, +16), clamped to the screen. Icon and name above General, then File attributes or Image, Sound, or Track. [Info layout](ui/info.md), [info.c](../src/shell/info.c) |
 | About and License | About is centered, 360×206 or 360×194 without a CPU line. One column ends with License and Attribution below a rule. That button opens a centered 560×320 scrolling text window. [About layout](ui/about.md) |
-| Help | Centered 560×320, minimum 224×140. Fixed header with Back, Forward, and topic popup above a scrolling article. Help can open over an existing modal. The first-use guide is a Help topic. [window.c](../src/help/window.c) |
-| Sound and CD | Sound opens centered at 320×85, plus 10 px per metadata row and 4 px of clearance when any row is present. CD is 320×113 and starts 16 px right and down from center, clamped to the screen. Sound shows the stored title, artist, and album above the position slider as available. CD puts its drive and track popups above the slider, with a quarter of the usable row for the drive. Below the slider, transport controls lead into status and a right-aligned clock. CD adds Previous and Next around Play/Pause and Stop. Its open lists keep the frame at its closed height. [sound.c](../src/sound/sound.c), [cdplay.c](../src/cd/cdplay.c) |
+| Help | Centered 560×320, minimum 224×140. Fixed header with Back, Forward, and topic popup above a scrolling article. Help can open over an existing modal. The first-use guide is a Help topic. [window.c](../src/apps/help/window.c) |
+| Sound and CD | Sound opens centered at 320×85, plus 10 px per metadata row and 4 px of clearance when any row is present. CD is 320×113 and starts 16 px right and down from center, clamped to the screen. Sound shows the stored title, artist, and album above the position slider as available. CD puts its drive and track popups above the slider, with a quarter of the usable row for the drive. Below the slider, transport controls lead into status and a right-aligned clock. CD adds Previous and Next around Play/Pause and Stop. Its open lists keep the frame at its closed height. [sound.c](../src/apps/sound/sound.c), [cdplay.c](../src/apps/cd/cdplay.c) |
 | Sound mixer | Centered 240×209. Four equal columns with 120 px vertical sliders, then channel captions and Mute checkboxes. [Mixer layout](ui/mixer.md) |
-| Manage and edit connections | Centered 432×243 manager. A ten-row list sits above four footer buttons. The 432×286 editor is an owned child, starts 24 px right and down from its parent, and is clamped with shadow space. Type and fields share a label column. TLS adds certificate options and a PEM row. The footer shows Save, then Cancel. [connections.c](../src/app/connections.c) |
+| Manage and edit connections | Centered 432×243 manager. A ten-row list sits above four footer buttons. The 432×286 editor is an owned child, starts 24 px right and down from its parent, and is clamped with shadow space. Type and fields share a label column. TLS adds certificate options and a PEM row. The footer shows Save, then Cancel. [connections.c](../src/shell/connections.c) |
 | Compress to | 400×169, centered in the desktop area below the menu bar. Destination and browse at the top, optional password beneath, then Cancel and Compress. [compressdlg.c](../src/fileui/compressdlg.c) |
 | Open, choose folder, and Save | Centered 420×280, or 420×320 for Save. Directory popup above the list, drive/status and action column to the right. Save adds the name and label under the list. [picker.c](../src/fileui/picker.c) |
-| Alerts, confirms, prompts, boot, and progress | Alert and Confirm nominally 420×140, Prompt 420×160; long action labels can widen a dialog. Boot is a centered 360×108 panel. Progress is horizontally centered with its 360 px body at y=42, an outer frame around it, and height calculated from the lines. [ui_dialog.c](../src/ui/ui_dialog.c), [boot.c](../src/app/boot.c), [ui_progress.c](../src/ui/ui_progress.c) |
+| Alerts, confirms, prompts, boot, and progress | Alert and Confirm nominally 420×140, Prompt 420×160; long action labels can widen a dialog. Boot is a centered 360×108 panel. Progress is horizontally centered with its 360 px body at y=42, an outer frame around it, and height calculated from the lines. [ui_dialog.c](../src/ui/ui_dialog.c), [boot.c](../src/shell/boot.c), [ui_progress.c](../src/ui/ui_progress.c) |
 | Installer | One centered 420×360 window in a 640×480 mode, with a 420×180 finish size. Page-specific content above the footer. The destination page has a short name field and a drive list. [install.c](../src/install/install.c) |
 
 Search keeps all five headers visible at 360×220, shrinks its columns
@@ -173,7 +197,7 @@ document line and caret dimensions, and Help line and link geometry in
 sync with their respective painters. Use an ellipsis or a scroll viewport
 for long data. Measure buttons against their actual label and padding.
 
-[Text drawing](../src/ui/ui_draw.c) · [Editor font](../src/editor/pc8x14t.h) ·
+[Text drawing](../src/ui/ui_draw.c) · [Editor font](../src/apps/editor/pc8x14t.h) ·
 [Gallery samples](../src/uitest/gallery.c)
 
 The Connections list measures and clips names and status within their

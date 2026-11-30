@@ -3,9 +3,9 @@
 #include <string.h>
 #include <stdarg.h>
 #include "platform/plat.h"
-#include "picture/picload.h"
-#include "picture/picfmt.h"
-#include "picture/picmeta.h"
+#include "apps/picture/picload.h"
+#include "apps/picture/picfmt.h"
+#include "apps/picture/picmeta.h"
 
 #ifndef PCD_EXAMPLE
 #define PCD_EXAMPLE "docs/references/formats/example.pcd"

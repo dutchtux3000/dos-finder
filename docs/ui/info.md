@@ -1,6 +1,6 @@
 # Info
 
-Modeless window in `src/app/info.c`. File → Get Info (Ctrl+I), File → Image information on a picture, and File → Sound information on a sound window open it for the primary selected file, folder, or volume. The same path raises and refreshes that window. File → Close and the close box dismiss it.
+Modeless window in `src/shell/info.c`. File → Get Info (Ctrl+I), File → Image information on a picture, and File → Sound information on a sound window open it for the primary selected file, folder, or volume. The same path raises and refreshes that window. File → Close and the close box dismiss it.
 
 `file and folder info.png` is the chrome reference. Version, the comment box, and the old Locked checkbox are omitted.
 

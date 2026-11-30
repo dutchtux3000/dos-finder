@@ -26,7 +26,7 @@ Pictures need 256 colors or more. Long file names are used when the DOS volume s
 
 ## Run a copy
 
-`make release` builds the DOS programs and writes `build/finder-<version>.zip` for a normal download and `build/FINDER.ZIP` for the FreeDOS package manager. The version comes from `FINDER_VERSION` in `src/app/types.h`. The normal download contains these files at its root:
+`make release` builds the DOS programs and writes `build/finder-<version>.zip` for a normal download and `build/FINDER.ZIP` for the FreeDOS package manager. The version comes from `FINDER_VERSION` in `src/shell/types.h`. The normal download contains these files at its root:
 
 - `FINDER.EXE`
 - `FINDUI.EXE`

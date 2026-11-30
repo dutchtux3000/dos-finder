@@ -1,6 +1,6 @@
 #include "platform/plat.h"
 #include "fs/fs.h"
-#include "sound/sndinfo.h"
+#include "apps/sound/sndinfo.h"
 #include <assert.h>
 #include <errno.h>
 #include <stdarg.h>

@@ -1,8 +1,8 @@
 #include "fileui/fileui.h"
-#include "app/window.h"
+#include "shell/window.h"
 #include <assert.h>
 #include <stdlib.h>
-#include "../src/app/app.c"
+#include "../src/shell/app.c"
 
 static UiState test_ui;
 static int quit_answer, answers[4], nanswers, queried, saves, snapshots, fail_snapshot;

@@ -27,10 +27,10 @@ VERSION_RE = re.compile(
 
 
 def read_version(root):
-    header = (root / "src/app/types.h").read_text(encoding="ascii")
+    header = (root / "src/shell/types.h").read_text(encoding="ascii")
     version = VERSION_RE.search(header)
     if version is None:
-        raise ValueError("cannot read FINDER_VERSION from src/app/types.h")
+        raise ValueError("cannot read FINDER_VERSION from src/shell/types.h")
     return version.group(1)
 
 
@@ -62,7 +62,7 @@ def write_freedos(root, output, sources, version):
         ["git", "-C", root, "ls-files", "-z", "--deduplicate"],
         check=True, stdout=subprocess.PIPE).stdout.split(b"\0")
     source_names = {os.fsdecode(name) for name in tracked if name}
-    if "src/app/types.h" not in source_names:
+    if "src/shell/types.h" not in source_names:
         raise ValueError("FreeDOS packaging requires a Git checkout of DOS Finder")
     source_names.add(LSM_PATH)
 

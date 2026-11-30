@@ -4,7 +4,7 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
-#include "app/menus.h"
+#include "shell/menus.h"
 #include "platform/plat.h"
 
 static UiState state;

@@ -4,8 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include "editor/editor.h"
-#include "app/prefs.h"
+#include "apps/editor/editor.h"
+#include "shell/prefs.h"
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
 #include "fs/fs.h"

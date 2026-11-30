@@ -1,8 +1,8 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "help/markdown.h"
-#include "help/topics.h"
+#include "apps/help/markdown.h"
+#include "apps/help/topics.h"
 
 int
 main(void)

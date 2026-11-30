@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "editor/buffer.h"
+#include "apps/editor/buffer.h"
 
 static int g_fail;
 

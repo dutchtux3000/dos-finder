@@ -4,7 +4,7 @@
 #include <unistd.h>
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
-#include "sound/moddec.h"
+#include "apps/sound/moddec.h"
 
 static FILE *out;
 static int failures;

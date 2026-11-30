@@ -1,12 +1,12 @@
 /* Linux playback. ALSA for PCM, Nuked OPL3 for MIDI.
  * Finder does not include asoundlib.h or opl3.h outside this file
- * and src/sound/opl3.c. */
+ * and src/apps/sound/opl3.c. */
 #include <errno.h>
 #include <string.h>
 #include <alsa/asoundlib.h>
 #include "platform/plat.h"
-#include "sound/oplwrap.h"
-#include "sound/volume.h"
+#include "apps/sound/oplwrap.h"
+#include "apps/sound/volume.h"
 
 static int g_volume[4] = { 31, 31, 31, 31 };
 

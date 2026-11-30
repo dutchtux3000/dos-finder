@@ -1,5 +1,5 @@
 #include "platform/plat_mixer_sb16.h"
-#include "sound/volume.h"
+#include "apps/sound/volume.h"
 
 int
 plat_sb16_mixer_set(unsigned base, int path, int level, int muted,

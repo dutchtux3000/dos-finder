@@ -4,9 +4,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "app/folder_prefs.h"
-#include "app/folder_state.h"
-#include "app/prefs.h"
+#include "shell/folder_prefs.h"
+#include "shell/folder_state.h"
+#include "shell/prefs.h"
 #include "platform/plat.h"
 #include <errno.h>
 

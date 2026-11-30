@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "editor/view.h"
+#include "apps/editor/view.h"
 
 static int content_x = 20, content_y = 40, content_w = 49, content_h = 28;
 

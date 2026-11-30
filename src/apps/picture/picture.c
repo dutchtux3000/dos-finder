@@ -1,0 +1,2704 @@
+#include "res/resources.h"
+#include "fileui/fileui.h"
+#include "shell/window.h"
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <mgrxkeys.h>
+#include "apps/picture/picture.h"
+#include "apps/picture/picload.h"
+#include "apps/picture/picprog.h"
+#include "apps/picture/picfmt.h"
+#include "ui/finderui.h"
+#include "ui/damage.h"
+#include "fs/fs.h"
+#include "shell/app.h"
+#include "shell/connections.h"
+#include "platform/plat.h"
+#include "platform/perf.h"
+
+/* Do not call GrResetColors or GrSetRGBcolorMode. In 256-color mode
+ * the 16 EGA colors stay put. The focused picture owns the other
+ * palette slots. Switching pictures replaces those slots. They are
+ * not mixed together. */
+
+#define PIC_OWN_CACHE 256
+/* Palette entries left after the 16 UI colors. */
+#define PIC_PAL_MAX 240
+/* Open pictures at once. More than this pages to the swap file. */
+#define PIC_MAX_OPEN 5
+
+static const unsigned char ega_rgb[16][3] = {
+    { 0, 0, 0 },       { 0, 0, 170 },     { 0, 170, 0 },     { 0, 170, 170 },
+    { 170, 0, 0 },     { 170, 0, 170 },   { 170, 85, 0 },    { 170, 170, 170 },
+    { 85, 85, 85 },    { 85, 85, 255 },   { 85, 255, 85 },   { 85, 255, 255 },
+    { 255, 85, 85 },   { 255, 85, 255 },  { 255, 255, 85 },  { 255, 255, 255 }
+};
+
+typedef struct {
+    unsigned long key;
+    GrColor color;
+} PicSlot;
+
+typedef struct {
+    PicSlot *slot;
+    int cap;
+    int used;
+} PicCache;
+
+typedef struct {
+    unsigned char r, g, b;
+} PicRgb;
+
+typedef struct {
+    char path[UI_PATH_N];
+    /* Zip entry spilled to a temp file. Empty when path is the file
+     * itself. Close deletes it. The viewer does not write the entry back. */
+    char temp[UI_PATH_N];
+    int w, h;
+    PicInfo info;
+    int palette;
+    /* PIC_ZOOM_HALF, FULL, DOUBLE, FILL, or FIT. New pictures start at full. */
+    int zoom;
+    /* 0 as stored, 1 is 90 degrees clockwise, 2 is 180, 3 is 270
+     * clockwise. A new picture, including Previous and Next, starts at 0.
+     * The file is not rewritten. */
+    int rot;
+    /* Non-EGA colors for this picture alone. Slot i is g_cells[i]. */
+    int ncolors;
+    unsigned serial;
+    /* Set when the window is created. Previous, Next, and a mode
+     * change keep it, so the oldest window stays the oldest. */
+    unsigned opened;
+    PicRgb pal[PIC_PAL_MAX];
+    GrColor *px;
+    /* 15- and 16-bit screens. One packed GrColor in the low 16 bits.
+     * Zoom and rotation expand it through picture_pixel. */
+    unsigned short *pix16;
+    unsigned char *mono;
+    GrColor mono_colors[2];
+    PicCache cache;
+} Picture;
+
+/* Writable cells past the 16 EGA colors. One bank for every picture.
+ * The focused picture's pal[] is written here. */
+static GrColor g_cells[PIC_PAL_MAX];
+static UiWindow *g_slideshow_window;
+static unsigned long g_slideshow_interval;
+static unsigned long g_slideshow_deadline;
+static int g_ncells;
+static unsigned g_pic_serial;
+static unsigned g_shown_serial;
+static unsigned g_open_seq;
+
+int
+picture_window_state(const UiWindow *w, char *path, int n, int *scale)
+{
+    const Picture *p;
+
+    if (w == NULL || !w->in_use || w->kind != UI_WK_PICTURE || w->model == NULL
+        || path == NULL || n < 1 || scale == NULL) return 0;
+    p = (const Picture *)w->model;
+    if ((int)strlen(p->path) >= n) return 0;
+    strcpy(path, p->path);
+    *scale = p->zoom;
+    return 1;
+}
+
+static unsigned
+take_opened(void)
+{
+    g_open_seq++;
+    if (g_open_seq == 0) {
+        g_open_seq = 1;
+    }
+    return g_open_seq;
+}
+
+static int
+ega_index(int r, int g, int b)
+{
+    int i;
+    for (i = 0; i < 16; i++) {
+        if (r == (int)ega_rgb[i][0] && g == (int)ega_rgb[i][1]
+            && b == (int)ega_rgb[i][2]) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static unsigned long
+pic_mix(unsigned long rgb)
+{
+    return rgb * 2654435761ul;
+}
+
+static void
+cache_release(PicCache *c)
+{
+    if (c == NULL || c->slot == NULL) {
+        return;
+    }
+    /* Palette cells are shared. Do not GrFreeColor them. */
+    free(c->slot);
+    c->slot = NULL;
+    c->cap = 0;
+    c->used = 0;
+}
+
+static int
+cache_grow(PicCache *c)
+{
+    int ncap, i, j;
+    unsigned long hv;
+    PicSlot *nslot;
+
+    if (c->cap > (1 << 20)) {
+        return 0;
+    }
+    ncap = c->cap * 2;
+    nslot = (PicSlot *)calloc((size_t)ncap, sizeof(PicSlot));
+    if (nslot == NULL) {
+        return 0;
+    }
+    for (i = 0; i < c->cap; i++) {
+        if (c->slot[i].key == 0) {
+            continue;
+        }
+        hv = pic_mix(c->slot[i].key - 1ul);
+        j = (int)(hv & (unsigned long)(ncap - 1));
+        while (nslot[j].key != 0) {
+            j = (j + 1) & (ncap - 1);
+        }
+        nslot[j] = c->slot[i];
+    }
+    free(c->slot);
+    c->slot = nslot;
+    c->cap = ncap;
+    return 1;
+}
+
+static int
+cache_find(PicCache *c, unsigned long rgb, GrColor *out)
+{
+    unsigned long key;
+    int i, n;
+
+    if (c->cap <= 0 || c->slot == NULL) {
+        return 0;
+    }
+    key = rgb + 1ul;
+    i = (int)(pic_mix(rgb) & (unsigned long)(c->cap - 1));
+    for (n = 0; n < c->cap; n++) {
+        if (c->slot[i].key == 0) {
+            return 0;
+        }
+        if (c->slot[i].key == key) {
+            *out = c->slot[i].color;
+            return 1;
+        }
+        i = (i + 1) & (c->cap - 1);
+    }
+    return 0;
+}
+
+static int
+cache_put(PicCache *c, unsigned long rgb, GrColor color)
+{
+    unsigned long key;
+    int i;
+
+    if (c->slot == NULL) {
+        c->cap = PIC_OWN_CACHE;
+        c->used = 0;
+        c->slot = (PicSlot *)calloc((size_t)c->cap, sizeof(PicSlot));
+        if (c->slot == NULL) {
+            c->cap = 0;
+            return 0;
+        }
+    }
+    if (c->used * 10 >= c->cap * 7) {
+        if (!cache_grow(c)) {
+            return 0;
+        }
+    }
+    key = rgb + 1ul;
+    i = (int)(pic_mix(rgb) & (unsigned long)(c->cap - 1));
+    while (c->slot[i].key != 0) {
+        if (c->slot[i].key == key) {
+            c->slot[i].color = color;
+            return 1;
+        }
+        i = (i + 1) & (c->cap - 1);
+    }
+    c->slot[i].key = key;
+    c->slot[i].color = color;
+    c->used++;
+    return 1;
+}
+
+static void
+discard_spill(const char *logical)
+{
+    char host[PLAT_PATH_N];
+
+    if (logical == NULL || logical[0] == '\0') {
+        return;
+    }
+    if (plat_host_path(logical, host, (int)sizeof(host)) != 0) {
+        return;
+    }
+    unlink(host);
+}
+
+static void
+picture_free(Picture *p, int release_colors)
+{
+    if (p == NULL) {
+        return;
+    }
+    (void)release_colors;
+    if (p->temp[0] != '\0') {
+        discard_spill(p->temp);
+        p->temp[0] = '\0';
+    }
+    cache_release(&p->cache);
+    pic_block_free(p->px);
+    pic_block_free(p->pix16);
+    pic_block_free(p->mono);
+    p->px = NULL;
+    p->pix16 = NULL;
+    p->mono = NULL;
+    free(p);
+}
+
+static void
+copy_path(char *dst, int n, const char *src)
+{
+    int len;
+
+    if (dst == NULL || n < 2) {
+        return;
+    }
+    dst[0] = '\0';
+    if (src == NULL || src[0] == '\0') {
+        return;
+    }
+    len = (int)strlen(src);
+    if (len >= n) {
+        len = n - 1;
+    }
+    memcpy(dst, src, (size_t)len);
+    dst[len] = '\0';
+}
+
+/* logical is the path the user opened. temp is the spill, or empty. */
+static void
+bind_source(Picture *p, const char *logical, const char *temp)
+{
+    if (p == NULL) {
+        return;
+    }
+    if (logical != NULL && logical[0] != '\0') {
+        copy_path(p->path, (int)sizeof(p->path), logical);
+    }
+    p->temp[0] = '\0';
+    if (temp != NULL && temp[0] != '\0') {
+        copy_path(p->temp, (int)sizeof(p->temp), temp);
+    }
+}
+
+/* Headline, then one sentence on the next line. */
+static void
+alert_line(const char *head, const char *why)
+{
+    char msg[UI_MSG_N];
+    int i, n;
+
+    n = 0;
+    if (head != NULL) {
+        for (i = 0; head[i] != '\0' && n < UI_MSG_N - 2; i++) {
+            msg[n++] = head[i];
+        }
+    }
+    if (why != NULL && why[0] != '\0' && n < UI_MSG_N - 1) {
+        msg[n++] = '\n';
+        for (i = 0; why[i] != '\0' && n < UI_MSG_N - 1; i++) {
+            msg[n++] = why[i];
+        }
+    }
+    msg[n] = '\0';
+    ui_error(msg);
+}
+
+static void
+alert_err(int err)
+{
+    const char *why;
+
+    if (err == 6) {
+        return;
+    }
+    why = pic_fail_text();
+    if (why == NULL) {
+        why = "";
+    }
+    if (err == 1) {
+        ui_error("The item could not be found.");
+    } else if (err == 2) {
+        if (why[0] != '\0') {
+            alert_line("There is not enough memory.", why);
+        } else {
+            ui_error("There is not enough memory.");
+        }
+    } else if (err == 5) {
+        ui_error("This picture has too many colors for a 256-color screen.");
+    } else if (err == 4) {
+        ui_error(fs_err_text(FS_ERR_SANDBOX));
+    } else {
+        if (why[0] == '\0') {
+            why = "The picture data could not be read.";
+        }
+        alert_line("This file is not a picture of that type.", why);
+    }
+}
+
+/* Take the free 256-color slots after icons_init has the 16 EGA colors.
+ * Those EGA cells are read-only, so this never changes them. */
+static int
+reserve_cells(void)
+{
+    GrColor c;
+
+    if (GrColorInfo->RGBmode || GrNumColors() != 256) {
+        return 0;
+    }
+    if (g_ncells > 0) {
+        return 1;
+    }
+    while (g_ncells < PIC_PAL_MAX) {
+        c = GrAllocCell();
+        if (c == GrNOCOLOR) {
+            break;
+        }
+        g_cells[g_ncells] = c;
+        g_ncells++;
+    }
+    return g_ncells > 0;
+}
+
+static GrColor
+nearest_loaded(Picture *p, int r, int g, int b)
+{
+    int i, best_e, err, dr, dg, db;
+    GrColor best;
+
+    best = icons_ega(0);
+    best_e = 255 * 255 * 3 + 1;
+    for (i = 0; i < 16; i++) {
+        dr = r - (int)ega_rgb[i][0];
+        dg = g - (int)ega_rgb[i][1];
+        db = b - (int)ega_rgb[i][2];
+        err = dr * dr + dg * dg + db * db;
+        if (err < best_e) {
+            best_e = err;
+            best = icons_ega(i);
+        }
+    }
+    for (i = 0; i < p->ncolors; i++) {
+        dr = r - (int)p->pal[i].r;
+        dg = g - (int)p->pal[i].g;
+        db = b - (int)p->pal[i].b;
+        err = dr * dr + dg * dg + db * db;
+        if (err < best_e) {
+            best_e = err;
+            best = g_cells[i];
+        }
+    }
+    return best;
+}
+
+/* One picture's colors only. Exact EGA matches use the UI cells.
+ * Further colors fill this picture's own list. Past that, the pixel
+ * uses the nearest color already chosen for this picture. */
+static int
+map_one(Picture *p, int r, int g, int b, GrColor *out)
+{
+    int ei;
+    unsigned long rgb;
+    GrColor c;
+
+    ei = ega_index(r, g, b);
+    if (ei >= 0) {
+        *out = icons_ega(ei);
+        return 1;
+    }
+    rgb = ((unsigned long)r << 16) | ((unsigned long)g << 8)
+        | (unsigned long)b;
+    if (cache_find(&p->cache, rgb, out)) {
+        return 1;
+    }
+    if (p->ncolors < g_ncells && p->ncolors < PIC_PAL_MAX) {
+        c = g_cells[p->ncolors];
+        if (!cache_put(&p->cache, rgb, c)) {
+            return 0;
+        }
+        p->pal[p->ncolors].r = (unsigned char)r;
+        p->pal[p->ncolors].g = (unsigned char)g;
+        p->pal[p->ncolors].b = (unsigned char)b;
+        p->ncolors++;
+        *out = c;
+        return 1;
+    }
+    c = nearest_loaded(p, r, g, b);
+    /* Remember the match when there is room. A full cache still draws. */
+    cache_put(&p->cache, rgb, c);
+    *out = c;
+    return 1;
+}
+
+static int
+map_pixels(Picture *p, unsigned char *rgba)
+{
+    long i, n;
+    int r, g, b, mono;
+    GrColor c;
+
+    n = (long)p->w * (long)p->h;
+    p->palette = GrColorInfo->RGBmode ? 0 : 1;
+    if (n <= 0 || (unsigned long)n > (unsigned long)-1 / sizeof(GrColor)) {
+        return 2;
+    }
+    mono = p->mono != NULL ? 1 : pic_pack_mono(rgba, p->w, p->h, &p->mono);
+    if (pic_load_cancelled()) {
+        return 6;
+    }
+    if (mono < 0) {
+        return 2;
+    }
+    if (mono) {
+        p->mono_colors[0] = p->palette ? icons_ega(0) : GrAllocColor(0, 0, 0);
+        p->mono_colors[1] = p->palette ? icons_ega(15) : GrAllocColor(255, 255, 255);
+        pic_load_set_cancelable(1);
+        if (pic_load_codec_note(PIC_PHASE_MAP, "Mapping colors",
+                                (unsigned long)n, (unsigned long)n)) {
+            pic_load_set_cancelable(0);
+            return 6;
+        }
+        pic_load_set_cancelable(0);
+        return 0;
+    }
+    p->px = (GrColor *)pic_block_alloc((unsigned long)n * sizeof(GrColor));
+    if (p->px == NULL) {
+        return 2;
+    }
+    if (p->palette && !reserve_cells()) {
+        return 5;
+    }
+    pic_load_set_cancelable(1);
+    for (i = 0; i < n; i++) {
+        if ((i & 4095L) == 0) {
+            if (pic_load_codec_note(PIC_PHASE_MAP, "Mapping colors",
+                                    (unsigned long)i, (unsigned long)n)) {
+                pic_load_set_cancelable(0);
+                return 6;
+            }
+        }
+        r = rgba[i * 4];
+        g = rgba[i * 4 + 1];
+        b = rgba[i * 4 + 2];
+        if (p->palette) {
+            if (!map_one(p, r, g, b, &c)) {
+                pic_load_set_cancelable(0);
+                return 2;
+            }
+            p->px[i] = c;
+        } else {
+            p->px[i] = GrAllocColor(r, g, b);
+        }
+    }
+    if (pic_load_codec_note(PIC_PHASE_MAP, "Mapping colors",
+                            (unsigned long)n, (unsigned long)n)) {
+        pic_load_set_cancelable(0);
+        return 6;
+    }
+    pic_load_set_cancelable(0);
+    return 0;
+}
+
+static int
+picture_has_pixels(const Picture *p)
+{
+    return p->px != NULL || p->mono != NULL || p->pix16 != NULL;
+}
+
+static const char *
+pixel_storage(const Picture *p)
+{
+    if (p->mono != NULL) {
+        return "mono";
+    }
+    if (p->pix16 != NULL) {
+        return "rgb16";
+    }
+    if (p->px != NULL) {
+        return "color";
+    }
+    return "none";
+}
+
+static unsigned long
+pixel_bytes(const Picture *p)
+{
+    unsigned long n;
+
+    n = (unsigned long)p->w * (unsigned long)p->h;
+    if (p->mono != NULL) {
+        return (n + 7ul) / 8ul;
+    }
+    if (p->pix16 != NULL) {
+        return n * 2ul;
+    }
+    if (p->px != NULL) {
+        return n * (unsigned long)sizeof(GrColor);
+    }
+    return 0;
+}
+
+static void
+note_decode(unsigned long started)
+{
+    if (!perf_on()) {
+        return;
+    }
+    perf_task(PERF_TASK_DECODE, plat_msec() - started, 0, NULL);
+}
+
+static void
+log_pixel_map(const Picture *p, int result, unsigned long started)
+{
+    if (perf_on()) {
+        perf_task(PERF_TASK_MAP, plat_msec() - started, 0, NULL);
+    }
+    plat_log_step(started,
+                  "picture map %s: result=%d (%s) storage=%s bytes=%lu",
+                  p->path, result, result == 0 ? "ok"
+                    : (result == 6 ? "cancelled"
+                       : (result == 2 ? "not enough memory"
+                          : "palette unavailable")),
+                  result != 0 ? "none" : pixel_storage(p),
+                  result != 0 ? 0ul : pixel_bytes(p));
+}
+
+static void
+log_picture_stage(const char *path, const char *stage, unsigned long started,
+                  int result, int error, unsigned long bytes)
+{
+    if (perf_on() && stage != NULL && strcmp(stage, "read") == 0) {
+        perf_task(PERF_TASK_READ, plat_msec() - started, 0, NULL);
+    }
+    plat_log_step(started,
+                  "picture %s %s: result=%d bytes=%lu error=%d (%s)",
+                  stage, path, result, bytes, error,
+                  error != 0 ? strerror(error) : "none");
+}
+
+#define JPEG_PALETTE 0
+#define JPEG_RGB16   1
+#define JPEG_RGB32   2
+
+/* Palette, packed 16-bit, or full GrColor. -1 when graphics are down. */
+static int
+jpeg_screen_mode(void)
+{
+    if (GrColorInfo == NULL) {
+        return -1;
+    }
+    if (!GrColorInfo->RGBmode) {
+        return JPEG_PALETTE;
+    }
+    if (GrNumColors() > 0 && GrNumColors() <= (GrColor)65536u) {
+        return JPEG_RGB16;
+    }
+    return JPEG_RGB32;
+}
+
+typedef struct {
+    Picture *p;
+    int mode;
+    int err;
+} JpegPack;
+
+/* One opaque JPEG row. The planes stay allocated until the last row. */
+static int
+jpeg_pack_row(void *user, int y, int width, int height,
+              const unsigned char *rgba)
+{
+    JpegPack *jp;
+    Picture *p;
+    unsigned long n, at;
+    int x, r, g, b;
+    GrColor c;
+
+    jp = (JpegPack *)user;
+    if (jp == NULL || jp->p == NULL || rgba == NULL
+        || width < 1 || height < 1 || y < 0 || y >= height) {
+        if (jp != NULL) {
+            jp->err = 3;
+        }
+        return 0;
+    }
+    p = jp->p;
+    if (y == 0) {
+        if (width != p->w || height != p->h) {
+            jp->err = 3;
+            return 0;
+        }
+        n = (unsigned long)width * (unsigned long)height;
+        if (jp->mode == JPEG_RGB16) {
+            if (n > (unsigned long)-1 / 2ul) {
+                jp->err = 2;
+                return 0;
+            }
+            p->pix16 = (unsigned short *)pic_block_alloc(n * 2ul);
+            if (p->pix16 == NULL) {
+                jp->err = 2;
+                return 0;
+            }
+        } else {
+            if (n > (unsigned long)-1 / (unsigned long)sizeof(GrColor)) {
+                jp->err = 2;
+                return 0;
+            }
+            p->px = (GrColor *)pic_block_alloc(n * (unsigned long)sizeof(GrColor));
+            if (p->px == NULL) {
+                jp->err = 2;
+                return 0;
+            }
+            if (jp->mode == JPEG_PALETTE && !reserve_cells()) {
+                jp->err = 5;
+                return 0;
+            }
+        }
+    }
+    at = (unsigned long)y * (unsigned long)width;
+    for (x = 0; x < width; x++) {
+        r = rgba[(unsigned long)x * 4ul];
+        g = rgba[(unsigned long)x * 4ul + 1ul];
+        b = rgba[(unsigned long)x * 4ul + 2ul];
+        if (jp->mode == JPEG_RGB16) {
+            p->pix16[at + (unsigned long)x] =
+                (unsigned short)GrAllocColorID(r, g, b);
+        } else if (jp->mode == JPEG_PALETTE) {
+            if (!map_one(p, r, g, b, &c)) {
+                jp->err = 2;
+                return 0;
+            }
+            p->px[at + (unsigned long)x] = c;
+        } else {
+            p->px[at + (unsigned long)x] = GrAllocColorID(r, g, b);
+        }
+    }
+    if (pic_load_codec_note(PIC_PHASE_MAP, "Mapping colors",
+                            (unsigned long)(y + 1), (unsigned long)height)) {
+        jp->err = 6;
+        return 0;
+    }
+    return 1;
+}
+
+/* JPEG keeps YCbCr planes only long enough to pack the screen buffer.
+ * There is no RGBA raster and no white composite. */
+static int
+load_jpeg_screen(const char *logical, unsigned char *raw, size_t got,
+                 const PicInfo *info, int mode, Picture **out)
+{
+    void *session;
+    Picture *p;
+    JpegPack pack;
+    unsigned long started, planes;
+    int dw, dh, dec;
+
+    session = NULL;
+    planes = 0;
+    dw = 0;
+    dh = 0;
+    *out = NULL;
+    started = plat_msec();
+    dec = pic_jpeg_decode(raw, (long)got, &dw, &dh, &planes, &session);
+    note_decode(started);
+    plat_log_step(started,
+                  "picture decode %s: result=%d width=%d height=%d storage=%s bytes=%lu error=%s",
+                  logical, pic_load_cancelled() ? 6 : dec, dw, dh,
+                  dec == 0 ? "planes" : "none",
+                  dec == 0 ? planes : 0ul,
+                  pic_load_cancelled() ? "cancelled"
+                    : (pic_fail_text()[0] != '\0'
+                       ? pic_fail_text()
+                       : (dec == -2 ? "not enough memory" : "none")));
+    started = plat_msec();
+    pic_block_free(raw);
+    log_picture_stage(logical, "source release", started, 0, 0,
+                      (unsigned long)got);
+    started = plat_msec();
+    log_picture_stage(logical, "composite", started, 0, 0, 0);
+    if (dec != 0) {
+        pic_jpeg_close(session);
+        if (pic_load_cancelled()) {
+            return 6;
+        }
+        return (dec == -2) ? 2 : 3;
+    }
+    p = (Picture *)calloc(1, sizeof(*p));
+    if (p == NULL) {
+        pic_jpeg_close(session);
+        return 2;
+    }
+    strncpy(p->path, logical, sizeof(p->path) - 1);
+    p->path[sizeof(p->path) - 1] = '\0';
+    p->info = *info;
+    if (p->info.width == 0) {
+        p->info.width = (unsigned long)dw;
+        p->info.height = (unsigned long)dh;
+    }
+    p->w = dw;
+    p->h = dh;
+    p->zoom = PIC_ZOOM_FULL;
+    p->palette = (mode == JPEG_PALETTE) ? 1 : 0;
+    pack.p = p;
+    pack.mode = mode;
+    pack.err = 0;
+    started = plat_msec();
+    pic_load_set_cancelable(1);
+    dec = pic_jpeg_emit(session, jpeg_pack_row, &pack);
+    pic_load_set_cancelable(0);
+    pic_jpeg_close(session);
+    if (dec != 0 && pack.err == 0) {
+        pack.err = 2;
+    }
+    log_pixel_map(p, dec == 0 ? 0 : pack.err, started);
+    if (dec != 0) {
+        picture_free(p, 1);
+        if (pic_load_cancelled()) {
+            return 6;
+        }
+        return pack.err;
+    }
+    g_pic_serial++;
+    if (g_pic_serial == 0) {
+        g_pic_serial = 1;
+    }
+    p->serial = g_pic_serial;
+    *out = p;
+    return 0;
+}
+
+static int g_load_on;
+static int g_progress_ui;
+
+static unsigned long
+picture_load_clock(void)
+{
+    return (unsigned long)GrMsecTime();
+}
+
+static void
+picture_load_paint(const PicLoadSnap *snap, int redraw, void *ctx)
+{
+    int on;
+
+    (void)ctx;
+    if (snap == NULL) {
+        return;
+    }
+    if (!g_progress_ui || redraw) {
+        on = ui_progress_message(&g_load_on, snap->title, snap->stage, snap->done, snap->total,
+                              snap->cancelable);
+        if (!on) {
+            return;
+        }
+        if (!g_progress_ui) {
+            plat_log("picture progress open title=%s", snap->title);
+        }
+        g_progress_ui = 1;
+    } else if (!ui_progress_input(&g_load_on, snap->cancelable)) {
+        return;
+    }
+    if (ui_get()->progress.cancelled && !pic_load_cancelled()) {
+        plat_log("picture progress cancel");
+        pic_load_cancel();
+    }
+}
+
+static void
+picture_load_close(void)
+{
+    if (!g_load_on) {
+        return;
+    }
+    pic_load_end();
+    pic_load_set_hooks(NULL, NULL, NULL);
+    g_load_on = 0;
+    if (g_progress_ui) {
+        /* Drain clicks so they do not land on the desktop after the
+         * window closes. */
+        (void)ui_progress_cancelled();
+        plat_log("picture progress close");
+        g_progress_ui = 0;
+        ui_progress_end();
+    }
+}
+
+static void
+picture_load_open(const char *logical)
+{
+    char base[UI_TITLE_N];
+    const char *name;
+
+    if (g_load_on) {
+        picture_load_close();
+    }
+    name = NULL;
+    if (logical != NULL
+        && fs_basename(logical, base, (int)sizeof(base)) == 0
+        && base[0] != '\0') {
+        name = base;
+    }
+    g_progress_ui = 0;
+    pic_load_set_hooks(picture_load_clock, picture_load_paint, NULL);
+    pic_load_begin(name, picture_load_clock());
+    g_load_on = 1;
+}
+
+/* Read and map. 0 ok. 1 missing, 2 memory, 3 not a picture, 4 sandbox,
+ * 5 too many colors for the 256-color palette, 6 cancelled.
+ * On failure *out is NULL. On success the caller owns *out. */
+static int
+load_picture(const char *logical, Picture **out)
+{
+    char host[PLAT_PATH_N];
+    struct stat st;
+    FILE *fp;
+    unsigned char *raw, *rgba, *mono;
+    Picture *p;
+    int e, fmt, dw, dh, dec, map, read_error, close_result, close_error, jmode;
+    int result;
+    size_t got, chunk, nread;
+    PicInfo info;
+    unsigned long started;
+
+    *out = NULL;
+    pic_fail_clear();
+    started = plat_msec();
+    plat_log("picture load begin path=%s", logical);
+    e = plat_host_path(logical, host, (int)sizeof(host));
+    if (e != 0) {
+        return (e == PLAT_ERR_SANDBOX) ? 4 : 1;
+    }
+    if (stat(host, &st) != 0) {
+        return 1;
+    }
+    if ((st.st_mode & S_IFMT) != S_IFREG) {
+        pic_fail_set("It is not a file.");
+        return 3;
+    }
+    if (st.st_size <= 0) {
+        pic_fail_set("The file is empty.");
+        return 3;
+    }
+    /* Do not refuse from physical memory left. A closed picture has
+     * already returned its pages, and malloc keeps a block that free
+     * does not give back. Allocation failure is the out-of-memory case. */
+    if (st.st_size > 32L * 1024L * 1024L) {
+        pic_fail_set("The file is larger than 32 MB.");
+        return 2;
+    }
+    fmt = pic_fmt_from_name(logical);
+    if (fmt == 0) {
+        pic_fail_set("The name is not a picture.");
+        return 3;
+    }
+    picture_load_open(logical);
+    log_picture_stage(logical, "prepare", started, 0, 0,
+                      (unsigned long)st.st_size);
+    started = plat_msec();
+    plat_log("picture read begin path=%s bytes=%lu", logical,
+             (unsigned long)st.st_size);
+    fp = fopen(host, "rb");
+    if (fp == NULL) {
+        read_error = errno;
+        log_picture_stage(logical, "read", started, 3, read_error, 0);
+        if (read_error == ENOENT) {
+            result = 1;
+        } else {
+            pic_fail_set("The file could not be opened.");
+            result = 3;
+        }
+        goto load_out;
+    }
+    raw = (unsigned char *)pic_block_alloc((unsigned long)st.st_size);
+    if (raw == NULL) {
+        fclose(fp);
+        log_picture_stage(logical, "read", started, 2, 0, 0);
+        result = 2;
+        goto load_out;
+    }
+    errno = 0;
+    got = 0;
+    pic_load_set_cancelable(1);
+    if (pic_load_codec_note(PIC_PHASE_READ, "Reading the file",
+                            0, (unsigned long)st.st_size)) {
+        pic_load_set_cancelable(0);
+        log_picture_stage(logical, "read", started, 6, 0, 0);
+        fclose(fp);
+        pic_block_free(raw);
+        pic_fail_clear();
+        result = 6;
+        goto load_out;
+    }
+    while (got < (size_t)st.st_size) {
+        chunk = (size_t)st.st_size - got;
+        if (chunk > 32768u) {
+            chunk = 32768u;
+        }
+        nread = fread(raw + got, 1, chunk, fp);
+        if (nread == 0) {
+            break;
+        }
+        got += nread;
+        if (pic_load_codec_note(PIC_PHASE_READ, "Reading the file",
+                                (unsigned long)got, (unsigned long)st.st_size)) {
+            break;
+        }
+    }
+    pic_load_set_cancelable(0);
+    read_error = ferror(fp) ? errno : 0;
+    log_picture_stage(logical, "read", started,
+                      pic_load_cancelled() ? 6
+                        : (got == (size_t)st.st_size ? 0 : 3),
+                      read_error, (unsigned long)got);
+    if (pic_load_cancelled()) {
+        fclose(fp);
+        pic_block_free(raw);
+        pic_fail_clear();
+        result = 6;
+        goto load_out;
+    }
+    started = plat_msec();
+    pic_read_info(fp, fmt, &info);
+    log_picture_stage(logical, "metadata", started, 0, 0, 0);
+    started = plat_msec();
+    close_result = fclose(fp);
+    close_error = close_result != 0 ? errno : 0;
+    log_picture_stage(logical, "read close", started, close_result, close_error, 0);
+    if (got != (size_t)st.st_size) {
+        pic_block_free(raw);
+        pic_fail_set("The file could not be read.");
+        result = 3;
+        goto load_out;
+    }
+    jmode = jpeg_screen_mode();
+    if (fmt == PIC_FMT_JPG && jmode >= 0) {
+        result = load_jpeg_screen(logical, raw, got, &info, jmode, out);
+        goto load_out;
+    }
+    rgba = NULL;
+    mono = NULL;
+    started = plat_msec();
+    plat_log("picture decode begin path=%s format=%d", logical, fmt);
+    dec = pic_decode_view(raw, (long)got, fmt, &dw, &dh, &rgba, &mono);
+    note_decode(started);
+    plat_log_step(started,
+                  "picture decode %s: result=%d width=%d height=%d storage=%s error=%s",
+                  logical, pic_load_cancelled() ? 6 : dec, dw, dh,
+                  mono != NULL ? "mono" : "rgba",
+                  pic_load_cancelled() ? "cancelled"
+                    : (pic_fail_text()[0] != '\0'
+                       ? pic_fail_text()
+                       : (dec == -2 ? "not enough memory" : "none")));
+    started = plat_msec();
+    pic_block_free(raw);
+    log_picture_stage(logical, "source release", started, 0, 0,
+                      (unsigned long)got);
+    if (pic_load_cancelled() || dec != 0 || (rgba == NULL && mono == NULL)) {
+        pic_rgba_free(rgba);
+        pic_block_free(mono);
+        if (pic_load_cancelled()) {
+            pic_fail_clear();
+            result = 6;
+        } else {
+            result = (dec == -2) ? 2 : 3;
+        }
+        goto load_out;
+    }
+    if (rgba != NULL) {
+        started = plat_msec();
+        pic_over_white(rgba, dw, dh);
+        log_picture_stage(logical, "composite", started, 0, 0,
+                          (unsigned long)dw * (unsigned long)dh * 4ul);
+        if (pic_load_cancelled()) {
+            pic_rgba_free(rgba);
+            pic_block_free(mono);
+            pic_fail_clear();
+            result = 6;
+            goto load_out;
+        }
+    }
+    p = (Picture *)calloc(1, sizeof(*p));
+    if (p == NULL) {
+        pic_rgba_free(rgba);
+        pic_block_free(mono);
+        result = 2;
+        goto load_out;
+    }
+    p->mono = mono;
+    strncpy(p->path, logical, sizeof(p->path) - 1);
+    p->path[sizeof(p->path) - 1] = '\0';
+    p->info = info;
+    if (p->info.width == 0) {
+        p->info.width = (unsigned long)dw;
+        p->info.height = (unsigned long)dh;
+    }
+    p->w = dw;
+    p->h = dh;
+    p->zoom = PIC_ZOOM_FULL;
+    started = plat_msec();
+    map = map_pixels(p, rgba);
+    log_pixel_map(p, map, started);
+    if (rgba != NULL) {
+        started = plat_msec();
+        pic_rgba_free(rgba);
+        log_picture_stage(logical, "rgba release", started, 0, 0,
+                          (unsigned long)dw * (unsigned long)dh * 4ul);
+    }
+    if (map != 0 || pic_load_cancelled()) {
+        picture_free(p, 1);
+        if (pic_load_cancelled()) {
+            pic_fail_clear();
+            result = 6;
+        } else {
+            result = map;
+        }
+        goto load_out;
+    }
+    g_pic_serial++;
+    if (g_pic_serial == 0) {
+        g_pic_serial = 1;
+    }
+    p->serial = g_pic_serial;
+    *out = p;
+    result = 0;
+load_out:
+    if (pic_load_cancelled()) {
+        pic_fail_clear();
+        if (*out != NULL) {
+            picture_free(*out, 1);
+            *out = NULL;
+        }
+        result = 6;
+    }
+    picture_load_close();
+    return result;
+}
+
+static void
+clamp_pic_scroll(UiWindow *w)
+{
+    int cx, cy, cw, ch, maxs;
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cx;
+    (void)cy;
+    maxs = w->content_h - ch;
+    if (maxs < 0) {
+        maxs = 0;
+    }
+    if (w->scroll_y > maxs) {
+        w->scroll_y = maxs;
+    }
+    if (w->scroll_y < 0) {
+        w->scroll_y = 0;
+    }
+    maxs = w->content_w - cw;
+    if (maxs < 0) {
+        maxs = 0;
+    }
+    if (w->scroll_x > maxs) {
+        w->scroll_x = maxs;
+    }
+    if (w->scroll_x < 0) {
+        w->scroll_x = 0;
+    }
+}
+
+/* Cover the view. The larger axis can scroll. Aspect stays put. */
+static void
+cover_size(int sw, int sh, int vw, int vh, int *dw, int *dh)
+{
+    if (sw < 1) {
+        sw = 1;
+    }
+    if (sh < 1) {
+        sh = 1;
+    }
+    if (vw < 1) {
+        vw = 1;
+    }
+    if (vh < 1) {
+        vh = 1;
+    }
+    if ((long)vw * sh >= (long)vh * sw) {
+        *dw = vw;
+        *dh = (int)(((long)sh * vw + sw / 2) / sw);
+        if (*dh < vh) {
+            *dh = vh;
+        }
+    } else {
+        *dh = vh;
+        *dw = (int)(((long)sw * vh + sh / 2) / sh);
+        if (*dw < vw) {
+            *dw = vw;
+        }
+    }
+}
+
+/* Whole picture inside the view. Aspect stays put. */
+static void
+fit_size(int sw, int sh, int vw, int vh, int *dw, int *dh)
+{
+    if (sw < 1) {
+        sw = 1;
+    }
+    if (sh < 1) {
+        sh = 1;
+    }
+    if (vw < 1) {
+        vw = 1;
+    }
+    if (vh < 1) {
+        vh = 1;
+    }
+    if ((long)vw * sh <= (long)vh * sw) {
+        *dw = vw;
+        *dh = (int)(((long)sh * vw + sw / 2) / sw);
+        if (*dh > vh) {
+            *dh = vh;
+        }
+    } else {
+        *dh = vh;
+        *dw = (int)(((long)sw * vh + sh / 2) / sh);
+        if (*dw > vw) {
+            *dw = vw;
+        }
+    }
+    if (*dw < 1) {
+        *dw = 1;
+    }
+    if (*dh < 1) {
+        *dh = 1;
+    }
+}
+
+/* Width and height after rot. Odd quarters swap the stored sides. */
+static void
+shown_size(const Picture *p, int *vw, int *vh)
+{
+    if ((p->rot & 1) != 0) {
+        *vw = p->h;
+        *vh = p->w;
+    } else {
+        *vw = p->w;
+        *vh = p->h;
+    }
+}
+
+/* View pixel (vx, vy) back to the stored pixel. rot 1 is 90 clockwise. */
+static void
+src_of(const Picture *p, int vx, int vy, int *sx, int *sy)
+{
+    if (p->rot == 1) {
+        *sx = vy;
+        *sy = p->h - 1 - vx;
+    } else if (p->rot == 2) {
+        *sx = p->w - 1 - vx;
+        *sy = p->h - 1 - vy;
+    } else if (p->rot == 3) {
+        *sx = p->w - 1 - vy;
+        *sy = vx;
+    } else {
+        *sx = vx;
+        *sy = vy;
+    }
+}
+
+/* Largest picture area inside a zoomed window. Pictures have no info strip. */
+static void
+max_picture_content(int *cw, int *ch)
+{
+    int max_w, max_h;
+
+    max_w = UI_SCREEN_W - 2 * UI_ZOOM_MARGIN;
+    max_h = UI_SCREEN_H - UI_MENUBAR_H - 2 * UI_ZOOM_MARGIN;
+    *cw = max_w - 2 * UI_FRAME - UI_SCROLL_W;
+    *ch = max_h - 2 * UI_FRAME - UI_TITLEBAR_H - UI_SCROLL_W;
+    if (*cw < 1) {
+        *cw = 1;
+    }
+    if (*ch < 1) {
+        *ch = 1;
+    }
+}
+
+/* Size the frame to the scaled picture. A side that does not fit uses the
+ * screen. Fill is left to the caller, which zooms the window and covers. */
+static void
+layout_picture_window(UiWindow *w)
+{
+    Picture *p;
+    int max_w, max_h, max_cw, max_ch;
+    int dw, dh, ow, oh, sw, sh;
+    int ox, oy, prev_w, prev_h;
+
+    p = (Picture *)w->model;
+    if (p == NULL || p->zoom == PIC_ZOOM_FILL) {
+        return;
+    }
+    shown_size(p, &sw, &sh);
+    max_w = UI_SCREEN_W - 2 * UI_ZOOM_MARGIN;
+    max_h = UI_SCREEN_H - UI_MENUBAR_H - 2 * UI_ZOOM_MARGIN;
+    max_picture_content(&max_cw, &max_ch);
+    if (p->zoom == PIC_ZOOM_FIT) {
+        fit_size(sw, sh, max_cw, max_ch, &dw, &dh);
+    } else if (p->zoom == PIC_ZOOM_HALF) {
+        dw = sw / 2;
+        dh = sh / 2;
+    } else if (p->zoom == PIC_ZOOM_DOUBLE) {
+        dw = sw;
+        dh = sh;
+        if (dw <= max_cw / 2) {
+            dw *= 2;
+        } else {
+            dw = max_cw;
+        }
+        if (dh <= max_ch / 2) {
+            dh *= 2;
+        } else {
+            dh = max_ch;
+        }
+    } else {
+        dw = sw;
+        dh = sh;
+    }
+    if (dw < 1) {
+        dw = 1;
+    }
+    if (dh < 1) {
+        dh = 1;
+    }
+    if (dw > max_cw) {
+        dw = max_cw;
+    }
+    if (dh > max_ch) {
+        dh = max_ch;
+    }
+    ow = dw + 2 * UI_FRAME + UI_SCROLL_W;
+    oh = dh + 2 * UI_FRAME + UI_TITLEBAR_H + UI_SCROLL_W;
+    if (ow < w->min_w) {
+        ow = w->min_w;
+    }
+    if (oh < w->min_h) {
+        oh = w->min_h;
+    }
+    if (ow > max_w) {
+        ow = max_w;
+    }
+    if (oh > max_h) {
+        oh = max_h;
+    }
+    ox = w->x;
+    oy = w->y;
+    prev_w = w->w;
+    prev_h = w->h;
+    if (w->zoomed) {
+        w->x = w->rest_x;
+        w->y = w->rest_y;
+    }
+    w->zoomed = 0;
+    w->w = ow;
+    w->h = oh;
+    if (w->w >= max_w) {
+        w->x = UI_ZOOM_MARGIN;
+    } else {
+        if (w->x + w->w > UI_SCREEN_W) {
+            w->x = UI_SCREEN_W - w->w;
+        }
+        if (w->x < 0) {
+            w->x = 0;
+        }
+    }
+    if (w->h >= max_h) {
+        w->y = UI_MENUBAR_H + UI_ZOOM_MARGIN;
+    } else {
+        if (w->y + w->h > UI_SCREEN_H) {
+            w->y = UI_SCREEN_H - w->h;
+        }
+        if (w->y < UI_MENUBAR_H) {
+            w->y = UI_MENUBAR_H;
+        }
+    }
+    w->rest_x = w->x;
+    w->rest_y = w->y;
+    w->rest_w = w->w;
+    w->rest_h = w->h;
+    if (ox != w->x || oy != w->y || prev_w != w->w || prev_h != w->h) {
+        ui_invalidate(ox, oy, prev_w + UI_SHADOW, prev_h + UI_SHADOW);
+        ui_invalidate_window(w);
+    }
+}
+
+static void
+apply_zoom(UiWindow *w)
+{
+    Picture *p;
+    int cx, cy, cw, ch, dw, dh, sw, sh;
+
+    p = (Picture *)w->model;
+    if (p == NULL) {
+        return;
+    }
+    shown_size(p, &sw, &sh);
+    dw = sw;
+    dh = sh;
+    if (p->zoom == PIC_ZOOM_HALF) {
+        dw = sw / 2;
+        dh = sh / 2;
+    } else if (p->zoom == PIC_ZOOM_DOUBLE) {
+        dw = sw * 2;
+        dh = sh * 2;
+    } else if (p->zoom == PIC_ZOOM_FILL || p->zoom == PIC_ZOOM_FIT) {
+        ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+        (void)cx;
+        (void)cy;
+        if (p->zoom == PIC_ZOOM_FIT) {
+            fit_size(sw, sh, cw, ch, &dw, &dh);
+        } else {
+            cover_size(sw, sh, cw, ch, &dw, &dh);
+        }
+    }
+    if (dw < 1) {
+        dw = 1;
+    }
+    if (dh < 1) {
+        dh = 1;
+    }
+    w->content_w = dw;
+    w->content_h = dh;
+}
+
+static void
+sync_picture_size(UiWindow *w)
+{
+    apply_zoom(w);
+    clamp_pic_scroll(w);
+}
+
+static GrColor *g_row;
+static int g_row_n;
+
+static GrColor *
+row_buf(int n)
+{
+    GrColor *grown;
+
+    if (n < 1) {
+        n = 1;
+    }
+    if (g_row != NULL && n <= g_row_n) {
+        return g_row;
+    }
+    grown = (GrColor *)realloc(g_row, (size_t)n * sizeof(GrColor));
+    if (grown == NULL) {
+        return NULL;
+    }
+    g_row = grown;
+    g_row_n = n;
+    return g_row;
+}
+
+static int
+picture_close(UiWindow *w)
+{
+    if (w == NULL) {
+        return 1;
+    }
+    picture_free((Picture *)w->model, 1);
+    w->model = NULL;
+    return 1;
+}
+
+void
+picture_shutdown(void)
+{
+    UiState *ui;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_PICTURE) {
+            picture_close(&ui->windows[i]);
+            ui_window_destroy(i);
+        }
+    }
+}
+
+/* Read through the storage format so zoom and rotation share one path. */
+static GrColor
+picture_pixel(const Picture *p, int x, int y)
+{
+    unsigned long i;
+
+    i = (unsigned long)y * (unsigned long)p->w + (unsigned long)x;
+    if (p->mono != NULL) {
+        return p->mono_colors[(p->mono[i >> 3] >> (7ul - (i & 7ul))) & 1u];
+    }
+    if (p->pix16 != NULL) {
+        return (GrColor)p->pix16[i];
+    }
+    return p->px[i];
+}
+
+static void
+picture_draw_body(UiWindow *w)
+{
+    Picture *p;
+    GrColor *row;
+    unsigned short *src16;
+    int cx, cy, cw, ch;
+    int dw, dh, vw, vh, vx, vy;
+    int x0, y0, x1, y1, y, x, sx, sy, dx, dy, ox, oy;
+    int sx0, sy0, clip_x1, clip_y1, clip_x2, clip_y2;
+    int fullscreen, scroll_x, scroll_y;
+
+    fullscreen = ui_get()->fullscreen == w;
+    if (fullscreen) {
+        GrFilledBox(0, 0, UI_SCREEN_W - 1, UI_SCREEN_H - 1, GrBlack());
+    }
+    p = (Picture *)w->model;
+    if (p == NULL || !picture_has_pixels(p) || p->w <= 0 || p->h <= 0) {
+        return;
+    }
+    shown_size(p, &vw, &vh);
+    if (fullscreen) {
+        cx = cy = 0;
+        cw = UI_SCREEN_W;
+        ch = UI_SCREEN_H;
+        fit_size(vw, vh, cw, ch, &dw, &dh);
+        scroll_x = scroll_y = 0;
+    } else {
+        sync_picture_size(w);
+        dw = w->content_w;
+        dh = w->content_h;
+        ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+        scroll_x = w->scroll_x;
+        scroll_y = w->scroll_y;
+    }
+    if (dw < 1 || dh < 1) {
+        return;
+    }
+    x0 = scroll_x;
+    y0 = scroll_y;
+    if (x0 < 0) {
+        x0 = 0;
+    }
+    if (y0 < 0) {
+        y0 = 0;
+    }
+    x1 = x0 + cw;
+    y1 = y0 + ch;
+    if (x1 > dw) {
+        x1 = dw;
+    }
+    if (y1 > dh) {
+        y1 = dh;
+    }
+    if (x1 <= x0 || y1 <= y0) {
+        return;
+    }
+    /* Center a fitted picture within its viewport. */
+    ox = 0;
+    oy = 0;
+    if (fullscreen || p->zoom == PIC_ZOOM_FIT) {
+        if (dw < cw) {
+            ox = (cw - dw) / 2;
+        }
+        if (dh < ch) {
+            oy = (ch - dh) / 2;
+        }
+    }
+    /* The damaged rectangle is the clip. Sample only that strip, including
+     * a scaled Fit or Fill view. */
+    sx0 = cx + ox + (x0 - scroll_x);
+    sy0 = cy + oy + (y0 - scroll_y);
+    GrGetClipBox(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
+    if (!ui_clip_span(sx0, x0, x1, clip_x1, clip_x2, &x0, &x1)
+        || !ui_clip_span(sy0, y0, y1, clip_y1, clip_y2, &y0, &y1)) {
+        return;
+    }
+    perf_picture_clip(x1 - x0, y1 - y0, dw, dh);
+    if (p->pix16 == NULL && p->mono == NULL && p->rot == 0
+        && dw == p->w && dh == p->h) {
+        for (y = y0; y < y1; y++) {
+            dx = cx + ox + (x0 - scroll_x);
+            dy = cy + oy + (y - scroll_y);
+            GrPutScanline(dx, dx + (x1 - x0) - 1, dy,
+                          p->px + (long)y * p->w + x0, GrWRITE);
+        }
+        return;
+    }
+    if (p->pix16 != NULL && p->rot == 0 && dw == p->w && dh == p->h) {
+        row = row_buf(x1 - x0);
+        if (row == NULL) {
+            return;
+        }
+        for (y = y0; y < y1; y++) {
+            src16 = p->pix16 + (long)y * p->w + x0;
+            for (x = x0; x < x1; x++) {
+                row[x - x0] = src16[x - x0];
+            }
+            dx = cx + ox + (x0 - scroll_x);
+            dy = cy + oy + (y - scroll_y);
+            GrPutScanline(dx, dx + (x1 - x0) - 1, dy, row, GrWRITE);
+        }
+        return;
+    }
+    row = row_buf(x1 - x0);
+    if (row == NULL) {
+        return;
+    }
+    for (y = y0; y < y1; y++) {
+        vy = (int)(((long)y * vh) / dh);
+        if (vy < 0) {
+            vy = 0;
+        }
+        if (vy >= vh) {
+            vy = vh - 1;
+        }
+        for (x = x0; x < x1; x++) {
+            vx = (int)(((long)x * vw) / dw);
+            if (vx < 0) {
+                vx = 0;
+            }
+            if (vx >= vw) {
+                vx = vw - 1;
+            }
+            src_of(p, vx, vy, &sx, &sy);
+            if (sx < 0) {
+                sx = 0;
+            }
+            if (sy < 0) {
+                sy = 0;
+            }
+            if (sx >= p->w) {
+                sx = p->w - 1;
+            }
+            if (sy >= p->h) {
+                sy = p->h - 1;
+            }
+            row[x - x0] = picture_pixel(p, sx, sy);
+        }
+        dx = cx + ox + (x0 - scroll_x);
+        dy = cy + oy + (y - scroll_y);
+        GrPutScanline(dx, dx + (x1 - x0) - 1, dy, row, GrWRITE);
+    }
+}
+
+static void
+picture_draw(UiWindow *w)
+{
+    perf_begin(PERF_PICTURE);
+    picture_draw_body(w);
+    perf_end(PERF_PICTURE);
+}
+
+static int
+picture_event(UiWindow *w, GrEvent *ev)
+{
+    Picture *p;
+    int k, step, cx, cy, cw, ch;
+
+    if (w == NULL || ev == NULL || ev->type != GREV_KEY
+        || ui_get()->fullscreen == w) {
+        return 0;
+    }
+    p = (Picture *)w->model;
+    if (p == NULL) {
+        return 0;
+    }
+    k = (int)ev->p1;
+    if (k == GrKey_Shift_Left) {
+        k = GrKey_Left;
+    } else if (k == GrKey_Shift_Right) {
+        k = GrKey_Right;
+    } else if (k == GrKey_Shift_Up) {
+        k = GrKey_Up;
+    } else if (k == GrKey_Shift_Down) {
+        k = GrKey_Down;
+    } else if (k == GrKey_Shift_PageUp) {
+        k = GrKey_PageUp;
+    } else if (k == GrKey_Shift_PageDown) {
+        k = GrKey_PageDown;
+    } else if (k == GrKey_Shift_Home) {
+        k = GrKey_Home;
+    } else if (k == GrKey_Shift_End) {
+        k = GrKey_End;
+    }
+    sync_picture_size(w);
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cx;
+    (void)cy;
+    if (k == GrKey_Home) {
+        w->scroll_x = 0;
+        w->scroll_y = 0;
+    } else if (k == GrKey_End) {
+        w->scroll_x = w->content_w;
+        w->scroll_y = w->content_h;
+    } else if (k == GrKey_Left) {
+        w->scroll_x -= 16;
+    } else if (k == GrKey_Right) {
+        w->scroll_x += 16;
+    } else if (k == GrKey_Up) {
+        w->scroll_y -= 16;
+    } else if (k == GrKey_Down) {
+        w->scroll_y += 16;
+    } else if (k == GrKey_PageUp || k == GrKey_PageDown) {
+        step = ch - 16;
+        if (step < 16) {
+            step = 16;
+        }
+        if (k == GrKey_PageUp) {
+            w->scroll_y -= step;
+        } else {
+            w->scroll_y += step;
+        }
+    } else {
+        return 0;
+    }
+    clamp_pic_scroll(w);
+    ui_invalidate_window(w);
+    return 1;
+}
+
+static int
+find_picture(const char *logical)
+{
+    UiState *ui;
+    Picture *p;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use || ui->windows[i].kind != UI_WK_PICTURE) {
+            continue;
+        }
+        p = (Picture *)ui->windows[i].model;
+        if (p != NULL && plat_pathcasecmp(p->path, logical) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void
+set_title(UiWindow *w, const char *logical)
+{
+    char base[UI_TITLE_N];
+    int n;
+
+    fs_basename(logical, base, (int)sizeof(base));
+    n = (int)strlen(base);
+    if (n >= UI_TITLE_N) {
+        n = UI_TITLE_N - 1;
+    }
+    memcpy(w->title, base, (size_t)n);
+    w->title[n] = '\0';
+}
+
+static const char *
+picture_location(UiWindow *w)
+{
+    Picture *p;
+
+    p = (Picture *)w->model;
+    if (p == NULL || p->path[0] == '\0') {
+        return NULL;
+    }
+    return p->path;
+}
+
+static int
+attach_picture(Picture *p)
+{
+    UiState *ui;
+    UiWindow *w;
+    int n, idx, x, y;
+    unsigned long started;
+
+    started = plat_msec();
+    plat_log("picture attach begin path=%s", p->path);
+    n = ui_count_kind(UI_WK_PICTURE);
+    x = 80 + (n % 8) * 16;
+    y = 60 + (n % 8) * 16;
+    idx = app_window_create(UI_WK_PICTURE, "", x, y, 440, 280);
+    if (idx < 0) {
+        log_picture_stage(p->path, "attach", started, -1, 0, 0);
+        return -1;
+    }
+    ui = ui_get();
+    w = &ui->windows[idx];
+    p->opened = take_opened();
+    w->model = p;
+    w->draw_content = picture_draw;
+    w->draw_fullscreen = picture_draw;
+    w->event_content = picture_event;
+    w->close_query = picture_close;
+    w->location = picture_location;
+    set_title(w, p->path);
+    layout_picture_window(w);
+    sync_picture_size(w);
+    ui_cursor_update(ui->mouse_x, ui->mouse_y);
+    plat_log_step(started, "picture attach %s: result=ok window=%d", p->path, idx);
+    return idx;
+}
+
+/* Color, an already-open entry, and a full set are checked first,
+ * so those cases do not extract. */
+static int
+open_zip_picture(const char *logical)
+{
+    Picture *p;
+    char temp[FS_PATH_N];
+    int e, err, idx;
+
+    temp[0] = '\0';
+    ui_cursor_begin_wait();
+    e = fs_zip_extract_temp(logical, temp, (int)sizeof(temp));
+    if (e != 0) {
+        ui_cursor_end_wait();
+        ui_error(fs_err_text(e));
+        return -1;
+    }
+    p = NULL;
+    err = load_picture(temp, &p);
+    ui_cursor_end_wait();
+    if (err != 0 || p == NULL) {
+        discard_spill(temp);
+        alert_err(err != 0 ? err : 2);
+        return -1;
+    }
+    bind_source(p, logical, temp);
+    idx = attach_picture(p);
+    if (idx < 0) {
+        picture_free(p, 1);
+        return -1;
+    }
+    return idx;
+}
+
+/* Smallest opened stamp. A window with no picture is used only when
+ * every picture window is empty. */
+static int
+oldest_picture(void)
+{
+    UiState *ui;
+    Picture *p;
+    int i, best, bare;
+    unsigned born;
+
+    ui = ui_get();
+    best = -1;
+    bare = -1;
+    born = 0;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use || ui->windows[i].kind != UI_WK_PICTURE) {
+            continue;
+        }
+        p = (Picture *)ui->windows[i].model;
+        if (p == NULL) {
+            if (bare < 0) {
+                bare = i;
+            }
+            continue;
+        }
+        if (best < 0 || p->opened < born) {
+            best = i;
+            born = p->opened;
+        }
+    }
+    if (best >= 0) {
+        return best;
+    }
+    return bare;
+}
+
+/* File → Close: close_query frees the buffer, then the window goes. */
+static int
+close_open_picture(int idx)
+{
+    UiState *ui;
+    UiWindow *w;
+
+    ui = ui_get();
+    if (idx < 0 || idx >= UI_MAX_WINDOWS) {
+        return 0;
+    }
+    w = &ui->windows[idx];
+    if (!w->in_use || w->kind != UI_WK_PICTURE) {
+        return 0;
+    }
+    return ui_close_window(idx);
+}
+
+/* 1 when a picture slot is free. Cancel leaves every window open.
+ * Fit long names separately so the confirmation stays inside UI_MSG_N. */
+static int
+offer_replace_oldest(const char *logical)
+{
+    UiState *ui;
+    Picture *p;
+    char msg[UI_MSG_N];
+    char oldname[UI_TITLE_N];
+    char newname[UI_TITLE_N];
+    int idx;
+
+    idx = oldest_picture();
+    if (idx < 0) {
+        return 0;
+    }
+    ui = ui_get();
+    p = (Picture *)ui->windows[idx].model;
+    oldname[0] = '\0';
+    if (p != NULL) {
+        fs_basename(p->path, oldname, (int)sizeof(oldname));
+    }
+    if (oldname[0] == '\0') {
+        strncpy(oldname, ui->windows[idx].title, sizeof(oldname) - 1);
+        oldname[sizeof(oldname) - 1] = '\0';
+    }
+    if (oldname[0] == '\0') {
+        strcpy(oldname, "this picture");
+    }
+    newname[0] = '\0';
+    fs_basename(logical, newname, (int)sizeof(newname));
+    if (newname[0] == '\0') {
+        strcpy(newname, "this picture");
+    }
+    fs_fit_path(oldname, sizeof(oldname), oldname, 100);
+    fs_fit_path(newname, sizeof(newname), newname, 100);
+    snprintf(msg, sizeof(msg), "Close %.100s, opened first, and open %.100s?",
+             oldname, newname);
+    if (ui_confirm(msg, "Cancel", "OK") != 2) {
+        return 0;
+    }
+    if (!close_open_picture(idx)) {
+        return 0;
+    }
+    ui_frame();
+    return ui_count_kind(UI_WK_PICTURE) < PIC_MAX_OPEN;
+}
+
+static int
+picture_open_path_impl(const char *logical)
+{
+    Picture *p;
+    int idx, err;
+
+    if (logical == NULL || logical[0] == '\0') {
+        ui_zoom_cancel();
+        return -1;
+    }
+    if (GrNumColors() < 256) {
+        ui_zoom_cancel();
+        ui_error("Pictures need 256 colors or more.");
+        return -1;
+    }
+    idx = find_picture(logical);
+    if (idx >= 0) {
+        ui_zoom_cancel();
+        ui_window_raise(idx);
+        return idx;
+    }
+    if (ui_count_kind(UI_WK_PICTURE) >= PIC_MAX_OPEN) {
+        if (!offer_replace_oldest(logical)) {
+            ui_zoom_cancel();
+            return -1;
+        }
+    }
+    if (fs_zip_is_inside(logical)) {
+        return open_zip_picture(logical);
+    }
+    ui_cursor_begin_wait();
+    err = load_picture(logical, &p);
+    ui_cursor_end_wait();
+    if (err != 0) {
+        ui_zoom_cancel();
+        alert_err(err);
+        return -1;
+    }
+    idx = attach_picture(p);
+    if (idx < 0) {
+        picture_free(p, 1);
+        ui_zoom_cancel();
+        return -1;
+    }
+    return idx;
+}
+
+int
+picture_open_path(const char *logical)
+{
+    unsigned long started;
+    int result;
+
+    started = plat_msec();
+    result = picture_open_path_impl(logical);
+    plat_log_step(started, "picture open %s: result=%s window=%d",
+                  logical != NULL ? logical : "(null)",
+                  result >= 0 ? "ok" : "failed/cancelled", result);
+    return result;
+}
+
+static void
+close_at(int idx, int release_colors)
+{
+    UiState *ui;
+    UiWindow *w;
+
+    ui = ui_get();
+    if (idx < 0 || idx >= UI_MAX_WINDOWS || !ui->windows[idx].in_use) {
+        return;
+    }
+    w = &ui->windows[idx];
+    picture_free((Picture *)w->model, release_colors);
+    w->model = NULL;
+    w->close_query = NULL;
+    ui_window_destroy(idx);
+}
+
+static void
+invalidate_pictures(void)
+{
+    UiState *ui;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_PICTURE) {
+            ui_invalidate_window(&ui->windows[i]);
+        }
+    }
+}
+
+void
+picture_rebind(void)
+{
+    UiState *ui;
+    UiWindow *w;
+    Picture *p, *fresh;
+    int i, any, err, told, zoom, rot;
+    unsigned born;
+    char path[UI_PATH_N];
+    char spill[UI_PATH_N];
+    char told_why[96];
+    const char *load_from;
+
+    /* The mode reset already dropped the writable picture cells. */
+    g_ncells = 0;
+    g_shown_serial = 0;
+    ui = ui_get();
+    any = 0;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_PICTURE
+            && ui->windows[i].model != NULL) {
+            any = 1;
+            break;
+        }
+    }
+    if (!any) {
+        return;
+    }
+    if (GrNumColors() < 256) {
+        for (i = UI_MAX_WINDOWS - 1; i >= 0; i--) {
+            if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_PICTURE) {
+                close_at(i, 0);
+            }
+        }
+        if (ui->back != NULL) {
+            ui_error("Pictures need 256 colors or more.");
+        }
+        ui_mark_dirty();
+        return;
+    }
+    told = 0;
+    err = 0;
+    told_why[0] = '\0';
+    ui_cursor_begin_wait();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        w = &ui->windows[i];
+        if (!w->in_use || w->kind != UI_WK_PICTURE || w->model == NULL) {
+            continue;
+        }
+        p = (Picture *)w->model;
+        zoom = p->zoom;
+        rot = p->rot;
+        born = p->opened;
+        strncpy(path, p->path, sizeof(path) - 1);
+        path[sizeof(path) - 1] = '\0';
+        strncpy(spill, p->temp, sizeof(spill) - 1);
+        spill[sizeof(spill) - 1] = '\0';
+        /* Keep the spill file. picture_free deletes p->temp. */
+        p->temp[0] = '\0';
+        /* The mode reset already dropped these palette slots. */
+        picture_free(p, 0);
+        w->model = NULL;
+        fresh = NULL;
+        load_from = spill[0] != '\0' ? spill : path;
+        err = load_picture(load_from, &fresh);
+        if (err != 0 || fresh == NULL) {
+            if (spill[0] != '\0') {
+                discard_spill(spill);
+            }
+            w->close_query = NULL;
+            ui_window_destroy(i);
+            if (!told) {
+                told = err != 0 ? err : 2;
+                strncpy(told_why, pic_fail_text(), sizeof(told_why) - 1);
+                told_why[sizeof(told_why) - 1] = '\0';
+            }
+            continue;
+        }
+        if (spill[0] != '\0') {
+            bind_source(fresh, path, spill);
+        }
+        fresh->zoom = zoom;
+        fresh->rot = rot;
+        fresh->opened = born;
+        w->model = fresh;
+        set_title(w, fresh->path);
+        layout_picture_window(w);
+        sync_picture_size(w);
+    }
+    ui_cursor_end_wait();
+    if (told && ui->back != NULL) {
+        pic_fail_set(told_why);
+        alert_err(told);
+    }
+    ui_mark_dirty();
+}
+
+static int
+rewrite_path(char *path, int n, const char *oldp, const char *newp)
+{
+    char tmp[FS_PATH_N], rest[FS_PATH_N];
+    int lo, lp;
+
+    if (path == NULL || path[0] == '\0' || oldp == NULL || newp == NULL
+        || n < 2) {
+        return 0;
+    }
+    lo = (int)strlen(oldp);
+    lp = (int)strlen(path);
+    if (plat_pathcasecmp(path, oldp) == 0) {
+        strncpy(path, newp, (size_t)n - 1);
+        path[n - 1] = '\0';
+        return 1;
+    }
+    if (lp <= lo || lo >= FS_PATH_N) {
+        return 0;
+    }
+    memcpy(tmp, path, (size_t)lo);
+    tmp[lo] = '\0';
+    if (plat_pathcasecmp(tmp, oldp) != 0) {
+        return 0;
+    }
+    if (path[lo] != '/' && path[lo] != '\\') {
+        return 0;
+    }
+    strncpy(rest, path + lo, FS_PATH_N - 1);
+    rest[FS_PATH_N - 1] = '\0';
+    if ((int)strlen(newp) + (int)strlen(rest) >= n) {
+        return 0;
+    }
+    strcpy(path, newp);
+    strcat(path, rest);
+    return 1;
+}
+
+void
+picture_retarget(const char *oldp, const char *newp)
+{
+    UiState *ui;
+    UiWindow *w;
+    Picture *p;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        w = &ui->windows[i];
+        if (!w->in_use || w->kind != UI_WK_PICTURE || w->model == NULL) {
+            continue;
+        }
+        p = (Picture *)w->model;
+        if (rewrite_path(p->path, (int)sizeof(p->path), oldp, newp)) {
+            set_title(w, p->path);
+            ui_invalidate_window(w);
+        }
+    }
+}
+
+static Picture *
+front_picture(UiWindow **w_out)
+{
+    UiState *ui;
+    int front;
+
+    front = ui_window_front();
+    if (front < 0) {
+        return NULL;
+    }
+    ui = ui_get();
+    if (!ui->windows[front].in_use
+        || ui->windows[front].kind != UI_WK_PICTURE) {
+        return NULL;
+    }
+    if (w_out != NULL) {
+        *w_out = &ui->windows[front];
+    }
+    return (Picture *)ui->windows[front].model;
+}
+
+int
+picture_front_is(void)
+{
+    return front_picture(NULL) != NULL;
+}
+
+void
+picture_sync_palette(void)
+{
+    Picture *p;
+    int i;
+
+    if (GrColorInfo == NULL || GrColorInfo->RGBmode || GrNumColors() != 256) {
+        return;
+    }
+    p = front_picture(NULL);
+    if (p == NULL || !p->palette || p->serial == 0 || g_ncells <= 0) {
+        return;
+    }
+    if (p->serial == g_shown_serial) {
+        return;
+    }
+    for (i = 0; i < g_ncells; i++) {
+        if (i < p->ncolors) {
+            GrSetColor(g_cells[i], (int)p->pal[i].r, (int)p->pal[i].g,
+                       (int)p->pal[i].b);
+        } else {
+            GrSetColor(g_cells[i], 0, 0, 0);
+        }
+    }
+    g_shown_serial = p->serial;
+    invalidate_pictures();
+}
+
+int
+picture_zoom_matches(int mode)
+{
+    Picture *p;
+
+    p = front_picture(NULL);
+    return p != NULL && p->zoom == mode;
+}
+
+static void
+center_scroll(UiWindow *w)
+{
+    int cx, cy, cw, ch, maxx, maxy;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    (void)cx;
+    (void)cy;
+    maxx = w->content_w - cw;
+    maxy = w->content_h - ch;
+    if (maxx < 0) {
+        maxx = 0;
+    }
+    if (maxy < 0) {
+        maxy = 0;
+    }
+    w->scroll_x = maxx / 2;
+    w->scroll_y = maxy / 2;
+}
+
+void
+picture_set_zoom(int mode)
+{
+    UiWindow *w;
+    Picture *p;
+
+    w = NULL;
+    p = front_picture(&w);
+    if (p == NULL || w == NULL) {
+        plat_beep();
+        return;
+    }
+    if (mode < PIC_ZOOM_HALF || mode > PIC_ZOOM_FIT) {
+        return;
+    }
+    ui_window_end_fullscreen();
+    p->zoom = mode;
+    if (mode == PIC_ZOOM_FILL) {
+        if (!w->zoomed) {
+            ui_window_zoom_toggle(w);
+        }
+    } else {
+        layout_picture_window(w);
+    }
+    apply_zoom(w);
+    if (mode == PIC_ZOOM_FILL) {
+        center_scroll(w);
+    } else {
+        w->scroll_x = 0;
+        w->scroll_y = 0;
+    }
+    clamp_pic_scroll(w);
+    ui_invalidate_window(w);
+}
+
+void
+picture_rotate(int clockwise)
+{
+    UiWindow *w;
+    Picture *p;
+    int zoom;
+
+    w = NULL;
+    p = front_picture(&w);
+    if (p == NULL || w == NULL || !picture_has_pixels(p)
+        || p->w < 1 || p->h < 1) {
+        plat_beep();
+        return;
+    }
+    if (clockwise) {
+        p->rot = (p->rot + 1) & 3;
+    } else {
+        p->rot = (p->rot + 3) & 3;
+    }
+    zoom = p->zoom;
+    if (zoom != PIC_ZOOM_FILL && !w->zoomed) {
+        layout_picture_window(w);
+    }
+    apply_zoom(w);
+    if (zoom == PIC_ZOOM_FILL) {
+        center_scroll(w);
+    } else {
+        w->scroll_x = 0;
+        w->scroll_y = 0;
+    }
+    clamp_pic_scroll(w);
+    ui_invalidate_window(w);
+}
+
+static int
+is_picture_file(const FolderRecord *e)
+{
+    if (e == NULL || (e->attr & FS_ATTR_DIR)) {
+        return 0;
+    }
+    return fs_is_image_name(e->label);
+}
+
+/* Keep the scale. A maximized window stays maximized. Otherwise Fill
+ * stays on the current frame and the other scales size the frame to
+ * the new picture. */
+static void
+place_loaded(UiWindow *w, Picture *fresh, int zoom, unsigned opened)
+{
+    fresh->zoom = zoom;
+    if (opened != 0) {
+        fresh->opened = opened;
+    }
+    w->model = fresh;
+    set_title(w, fresh->path);
+    if (zoom != PIC_ZOOM_FILL && !w->zoomed) {
+        layout_picture_window(w);
+    }
+    apply_zoom(w);
+    if (zoom == PIC_ZOOM_FILL) {
+        center_scroll(w);
+    } else {
+        w->scroll_x = 0;
+        w->scroll_y = 0;
+    }
+    clamp_pic_scroll(w);
+    ui_invalidate_window(w);
+}
+
+/* 0 when the new picture is showing. 1-5 are picture errors.
+ * 6 means the load was cancelled. A negative value is a zip errno.
+ * The old picture stays on that failure. */
+static int
+swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
+{
+    Picture *fresh;
+    Picture *old;
+    char temp[FS_PATH_N];
+    char oldtemp[FS_PATH_N];
+    const char *load_from;
+    int err, back, spilled, ziperr, kept, kept_rot;
+    unsigned born;
+
+    fresh = NULL;
+    temp[0] = '\0';
+    oldtemp[0] = '\0';
+    spilled = 0;
+    kept = 0;
+    born = 0;
+    kept_rot = 0;
+    load_from = logical;
+    old = (Picture *)w->model;
+    if (old != NULL) {
+        born = old->opened;
+        kept_rot = old->rot;
+    }
+    if (old != NULL && old->temp[0] != '\0') {
+        strncpy(oldtemp, old->temp, sizeof(oldtemp) - 1);
+        oldtemp[sizeof(oldtemp) - 1] = '\0';
+    }
+    if (fs_zip_is_inside(logical)) {
+        ziperr = fs_zip_extract_temp(logical, temp, (int)sizeof(temp));
+        if (ziperr != 0) {
+            return -ziperr;
+        }
+        spilled = 1;
+        load_from = temp;
+    }
+    err = load_picture(load_from, &fresh);
+    if (err == 5 && old != NULL) {
+        /* Free the palette. Keep the old spill until the new picture loads. */
+        old->temp[0] = '\0';
+        picture_free(old, 1);
+        w->model = NULL;
+        kept = 1;
+        fresh = NULL;
+        err = load_picture(load_from, &fresh);
+        if (err != 0 || fresh == NULL) {
+            if (spilled) {
+                discard_spill(temp);
+            }
+            fresh = NULL;
+            back = load_picture(oldtemp[0] != '\0' ? oldtemp : oldpath, &fresh);
+            if (back == 0 && fresh != NULL) {
+                if (oldtemp[0] != '\0') {
+                    bind_source(fresh, oldpath, oldtemp);
+                }
+                fresh->rot = kept_rot;
+                place_loaded(w, fresh, zoom, born);
+            } else {
+                if (ui_get()->fullscreen == w) {
+                    ui_window_end_fullscreen();
+                }
+                if (oldtemp[0] != '\0') {
+                    discard_spill(oldtemp);
+                }
+            }
+            return err != 0 ? err : 2;
+        }
+    } else if (err != 0 || fresh == NULL) {
+        if (spilled) {
+            discard_spill(temp);
+        }
+        return err != 0 ? err : 2;
+    } else if (w->model != NULL) {
+        picture_free((Picture *)w->model, 1);
+        w->model = NULL;
+    }
+    if (spilled) {
+        bind_source(fresh, logical, temp);
+    }
+    if (kept && oldtemp[0] != '\0') {
+        discard_spill(oldtemp);
+    }
+    place_loaded(w, fresh, zoom, born);
+    return 0;
+}
+
+int
+picture_replace_path(UiWindow *w, const char *logical)
+{
+    Picture *p;
+    char oldpath[UI_PATH_N];
+    int err;
+
+    p = w->model;
+    if (p == NULL) return 0;
+    strcpy(oldpath, p->path);
+    ui_cursor_begin_wait();
+    err = swap_picture(w, logical, p->zoom, oldpath);
+    ui_cursor_end_wait();
+    if (err == 0 && w == g_slideshow_window && picture_slideshow_running()) {
+        g_slideshow_deadline = (unsigned long)GrMsecTime() + g_slideshow_interval;
+    }
+    if (err < 0) {
+        ui_error(fs_err_text(-err));
+    } else if (err != 0) {
+        alert_err(err);
+    }
+    return err == 0;
+}
+
+void
+picture_step(int dir)
+{
+    UiWindow *w;
+    Picture *p;
+    FolderModel *m;
+    char parent[FS_PATH_N];
+    char base[UI_TITLE_N];
+    char name[FS_NAME_N];
+    char next[FS_PATH_N];
+    int i, seen, cur, count, dest;
+
+    if (dir < 0) {
+        dir = -1;
+    } else if (dir > 0) {
+        dir = 1;
+    } else {
+        return;
+    }
+    w = NULL;
+    p = front_picture(&w);
+    if (p == NULL || w == NULL) {
+        plat_beep();
+        return;
+    }
+    if (app_connection_picture_step(w, p->path, dir)) return;
+    if (fs_parent(p->path, parent, (int)sizeof(parent)) != 0) {
+        plat_beep();
+        return;
+    }
+    fs_basename(p->path, base, (int)sizeof(base));
+    ui_cursor_begin_wait();
+    m = fs_model_acquire(parent);
+    if (m == NULL) {
+        ui_cursor_end_wait();
+        ui_error("Too many windows to open.");
+        return;
+    }
+    seen = 0;
+    cur = -1;
+    for (i = 0; i < m->listing.n; i++) {
+        if (!is_picture_file(&m->listing.ents[i])) {
+            continue;
+        }
+        if (cur < 0 && plat_pathcasecmp(m->listing.ents[i].label, base) == 0) {
+            cur = seen;
+        }
+        seen++;
+    }
+    count = seen;
+    if (count < 2 || cur < 0) {
+        fs_model_release(m);
+        ui_cursor_end_wait();
+        plat_beep();
+        return;
+    }
+    dest = cur + dir;
+    if (dest < 0) {
+        dest = count - 1;
+    } else if (dest >= count) {
+        dest = 0;
+    }
+    seen = 0;
+    name[0] = '\0';
+    for (i = 0; i < m->listing.n; i++) {
+        if (!is_picture_file(&m->listing.ents[i])) {
+            continue;
+        }
+        if (seen == dest) {
+            strncpy(name, m->listing.ents[i].label, sizeof(name) - 1);
+            name[sizeof(name) - 1] = '\0';
+            break;
+        }
+        seen++;
+    }
+    fs_model_release(m);
+    ui_cursor_end_wait();
+    if (name[0] == '\0'
+        || fs_join(next, (int)sizeof(next), parent, name) != 0
+        || plat_pathcasecmp(next, p->path) == 0) {
+        plat_beep();
+        return;
+    }
+    picture_replace_path(w, next);
+}
+
+void
+picture_slideshow_set(int seconds)
+{
+    UiWindow *w;
+
+    if (seconds == 0) {
+        g_slideshow_window = NULL;
+        return;
+    }
+    w = NULL;
+    if (front_picture(&w) == NULL) {
+        return;
+    }
+    if (ui_get()->fullscreen != w) {
+        ui_window_toggle_fullscreen(w);
+    }
+    if (ui_get()->fullscreen == w) {
+        g_slideshow_window = w;
+        g_slideshow_interval = (unsigned long)seconds * 1000UL;
+        g_slideshow_deadline = (unsigned long)GrMsecTime() + g_slideshow_interval;
+    }
+}
+
+int
+picture_slideshow_running(void)
+{
+    return g_slideshow_window != NULL && ui_get()->fullscreen == g_slideshow_window
+        && g_slideshow_window->model != NULL;
+}
+
+static int
+slideshow_can_advance(void)
+{
+    UiState *ui;
+
+    ui = ui_get();
+    return picture_slideshow_running() && ui->menu_open < 0
+        && !ui->dialog_open && !ui->modal.open && !ui->progress_open
+        && ui->tracking == UI_TRACK_NONE;
+}
+
+long
+picture_slideshow_wake(long until)
+{
+    if (slideshow_can_advance()
+        && (long)((unsigned long)until - g_slideshow_deadline) > 0) {
+        return (long)g_slideshow_deadline;
+    }
+    return until;
+}
+
+void
+picture_slideshow_tick(void)
+{
+    unsigned long due, started;
+    int advanced;
+
+    if (!picture_slideshow_running()) {
+        g_slideshow_window = NULL;
+        return;
+    }
+    due = g_slideshow_deadline;
+    if (!slideshow_can_advance() || (long)((unsigned long)GrMsecTime() - due) < 0) {
+        return;
+    }
+    started = plat_msec();
+    plat_log("picture slideshow advance path=%s",
+             ((Picture *)g_slideshow_window->model)->path);
+    picture_step(1);
+    /* A successful replacement gives the new image its full interval. */
+    advanced = g_slideshow_deadline != due;
+    if (!advanced) {
+        picture_slideshow_set(0);
+    }
+    plat_log_step(started, "picture slideshow advance: result=%s",
+                  advanced ? "ok" : "stopped");
+}
+
+void
+picture_open_another(void)
+{
+    char dest[FS_PATH_N];
+
+    if (!fileui_pick_file(dest, (int)sizeof(dest))) {
+        return;
+    }
+    if (!fs_is_image_name(dest)) {
+        ui_error("This file is not a picture of that type.");
+        return;
+    }
+    picture_open_path(dest);
+}
+
+void
+picture_get_info(const char *logical, PicInfo *info)
+{
+    UiState *ui;
+    Picture *p;
+    FILE *fp;
+    char host[PLAT_PATH_N], temp[FS_PATH_N];
+    const char *file;
+    unsigned long started;
+    int i, e;
+
+    memset(info, 0, sizeof(*info));
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use || ui->windows[i].kind != UI_WK_PICTURE) {
+            continue;
+        }
+        p = (Picture *)ui->windows[i].model;
+        if (p != NULL && plat_pathcasecmp(p->path, logical) == 0) {
+            *info = p->info;
+            return;
+        }
+    }
+    started = plat_msec();
+    plat_log("image info begin path=%s", logical);
+    temp[0] = '\0';
+    file = logical;
+    e = 0;
+    if (fs_zip_is_inside(logical)) {
+        e = fs_zip_extract_temp(logical, temp, (int)sizeof(temp));
+        file = temp;
+    }
+    if (e == 0) {
+        e = plat_host_path(file, host, (int)sizeof(host));
+    }
+    if (e == 0) {
+        fp = fopen(host, "rb");
+        if (fp == NULL) {
+            e = errno ? errno : EIO;
+        } else {
+            pic_read_info(fp, pic_fmt_from_name(logical), info);
+            if (ferror(fp)) e = errno ? errno : EIO;
+            fclose(fp);
+        }
+    }
+    if (temp[0] != '\0') discard_spill(temp);
+    plat_log_step(started,
+                  "image info end path=%s result=%s width=%lu height=%lu depth=%d error=%d (%s)",
+                  logical, e ? "failed" : info->width ? "ok" : "unknown",
+                  info->width, info->height, info->depth, e, e ? fs_err_text(e) : "ok");
+}
+
+void
+picture_show_info(void)
+{
+    Picture *p;
+
+    p = front_picture(NULL);
+    if (p == NULL) {
+        plat_beep();
+        return;
+    }
+    app_info_show(p->path);
+}

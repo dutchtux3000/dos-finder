@@ -1,6 +1,6 @@
 #include "res/resources.h"
 #include "fileui/fileui.h"
-#include "app/window.h"
+#include "shell/window.h"
 #include <assert.h>
 #include <errno.h>
 #include <limits.h>
@@ -11,11 +11,11 @@
 
 /* Exercise page geometry and focus order without starting graphics. */
 int ui_close_window(int idx);
-#include "../src/app/settings.c"
+#include "../src/apps/settings/settings.c"
 #include "platform/plat_clip.h"
 #include "saver/saver.h"
-#include "app/first_use.h"
-#include "help/window.h"
+#include "shell/first_use.h"
+#include "apps/help/window.h"
 
 static int clip_hidden;
 

@@ -1,7 +1,7 @@
 #include "res/resources.h"
 #include "fileui/fileui.h"
-#include "app/window.h"
-#include "help/window.h"
+#include "shell/window.h"
+#include "apps/help/window.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,8 +14,8 @@
 #include <mgrx.h>
 #include <mgrxkeys.h>
 
-#include "app/switches.h"
-#include "app/types.h"
+#include "shell/switches.h"
+#include "shell/types.h"
 #include "fs/fs.h"
 #include "install/install.h"
 #include "platform/memmeter.h"

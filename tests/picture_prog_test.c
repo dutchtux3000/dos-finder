@@ -1,6 +1,6 @@
 #include <stdio.h>
 #include <string.h>
-#include "picture/picprog.h"
+#include "apps/picture/picprog.h"
 
 static int g_fail;
 

@@ -10,7 +10,7 @@
 #include "platform/plat.h"
 #include "platform/perf.h"
 #include "platform/memmeter.h"
-#include "app/switches.h"
+#include "shell/switches.h"
 
 #ifndef CPU_FIXTURE
 #define CPU_FIXTURE "tests/fixtures/pentium-ii-dixon.cpuid"
