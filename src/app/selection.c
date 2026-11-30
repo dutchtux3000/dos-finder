@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "app/app.h"
@@ -11,6 +12,31 @@
 #include "editor/editor.h"
 
 static int desk_has_file_sel(void);
+
+#define TYPE_SELECT_TIMEOUT_MS 1000UL
+
+static char g_type_prefix[FS_NAME_N];
+static size_t g_type_len;
+static unsigned long g_type_time;
+static int g_type_window;
+
+static int
+type_select_key(const GrEvent *ev)
+{
+    return !(ev->kbstat & (GRKBS_CTRL | GRKBS_ALT))
+        && (ev->p2 == GRKEY_KEYCODE || ev->p2 <= 1)
+        && ev->p1 >= 0x20 && ev->p1 <= 0xff && ev->p1 != 0x7f;
+}
+
+void
+app_selection_observe_event(const GrEvent *ev)
+{
+    /* Also see the keys consumed by menus, Help, and window switching. */
+    if ((ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED)
+        || (ev->type == GREV_KEY && !type_select_key(ev))) {
+        g_type_len = 0;
+    }
+}
 
 static FolderView *
 folder_at(int idx)
@@ -587,6 +613,34 @@ reveal_folder(FolderView *m)
 }
 
 static int
+type_select_match(const GrEvent *ev, const UiState *ui, const FolderView *m)
+{
+    unsigned long now;
+    const char *label;
+    int i, count;
+
+    now = (unsigned long)ev->time;
+    if (g_type_window != ui->active_win || now - g_type_time >= TYPE_SELECT_TIMEOUT_MS) {
+        g_type_len = 0;
+    }
+    g_type_window = ui->active_win;
+    g_type_time = now;
+    if (g_type_len == sizeof(g_type_prefix) - 1) {
+        return -1;
+    }
+    g_type_prefix[g_type_len++] = (char)ev->p1;
+    g_type_prefix[g_type_len] = '\0';
+    count = m ? m->n : ui->ndesk;
+    for (i = 0; i < count; i++) {
+        label = m ? m->ents[i].file->label : ui->desk[i].label;
+        if (strncasecmp(label, g_type_prefix, g_type_len) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int
 neighbor_icon(FolderView *m, int idx, int dx, int dy)
 {
     int i, best, bd, d, ax, ay, bx, by;
@@ -630,12 +684,39 @@ app_handle_key(GrEvent *ev)
     FolderView *m;
     UiState *ui;
     int k, shift, idx, i, page, prev;
+    int typed;
+
     k = (int)ev->p1;
     shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
     m = app_selection_front_folder();
     ui = ui_get();
     if (m == NULL && ui->active_win != -1) {
+        g_type_len = 0;
         return;
+    }
+    typed = type_select_key(ev);
+    if (typed) {
+        if (ui->menu_open >= 0 || ui->dialog_open || ui->modal.open
+            || ui->progress_open || ui->tracking != UI_TRACK_NONE
+            || (m && !ui_window_input_allowed(ui->active_win))) {
+            g_type_len = 0;
+            return;
+        }
+        idx = type_select_match(ev, ui, m);
+        if (idx < 0) {
+            return;
+        }
+        if (m == NULL) {
+            app_deselect_folders();
+            app_deselect_desktop();
+            ui->desk[idx].selected = 1;
+            ui->desk_anchor = idx;
+            ui_invalidate_icon_at(ui->desk[idx].x, ui->desk[idx].y);
+            return;
+        }
+    } else {
+        g_type_len = 0;
+        idx = -1;
     }
     if (k == GrKey_Escape || k == 27) {
         app_clear_sel();
@@ -657,6 +738,12 @@ app_handle_key(GrEvent *ev)
         sy = fw ? fw->scroll_y : 0;
         for (fi = 0; fi < m->n && fi < FS_MAX_ENTRIES; fi++) {
             was[fi] = (unsigned char)m->ents[fi].selected;
+        }
+        if (typed) {
+            folder_select(m, idx, 0, 0);
+            reveal_folder(m);
+            folder_key_damage(m, was, sx, sy);
+            return;
         }
         k = map_nav_key(k, &shift);
         idx = m->primary;

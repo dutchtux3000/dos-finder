@@ -262,6 +262,7 @@ static char prompt_name[FS_NAME_N];
 static char last_message[UI_MSG_N];
 static unsigned long progress_n_total, progress_total, progress_done, progress_n_done;
 static int progress_begins, progress_ends;
+static int list_reveals, icon_reveals;
 
 UiState *ui_get(void) { return &state; }
 void app_connections_show(void) { assert(0); }
@@ -288,8 +289,18 @@ void ui_invalidate(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (voi
 void ui_invalidate_icon_at(int x, int y) { (void)x; (void)y; }
 EditorDoc *editor_front(void) { return NULL; }
 void editor_clear(EditorDoc *d) { (void)d; assert(0); }
-void app_list_reveal(void) { assert(0); }
-void app_icon_reveal(void) { assert(0); }
+void app_list_reveal(void) { list_reveals++; }
+void app_icon_reveal(void) { icon_reveals++; }
+int ui_window_input_allowed(int idx)
+{
+    int i;
+
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (state.windows[i].in_use
+            && state.windows[i].modal_owner == &state.windows[idx]) return 0;
+    }
+    return 1;
+}
 int app_list_page_rows(void) { assert(0); return 0; }
 int app_icon_page_items(void) { assert(0); return 0; }
 void app_list_scroll_rows(int delta) { (void)delta; assert(0); }
@@ -584,6 +595,118 @@ test_selection(FolderView *src)
     }
     state.active_win = 0;
     assert(app_selection_front_folder() == src);
+}
+
+static void
+selection_event(int type, long key, int mods, long time)
+{
+    GrEvent ev;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = type;
+    ev.p1 = key;
+    ev.kbstat = mods;
+    ev.time = time;
+    app_selection_observe_event(&ev);
+    if (type == GREV_KEY) app_handle_key(&ev);
+}
+
+static void
+test_type_to_select(void)
+{
+    FolderView *v;
+    UiDeskIcon saved_icons[2];
+    int i, saved_ndesk, saved_anchor;
+    char *remove[] = {"C:/MATCH"};
+
+    memcpy(saved_icons, state.desk, sizeof(saved_icons));
+    saved_ndesk = state.ndesk;
+    saved_anchor = state.desk_anchor;
+    assert(fs_mkdir("C:/", "MATCH") == 0);
+    write_file("C:/MATCH/Read me.txt");
+    write_file("C:/MATCH/Report.txt");
+    v = open_folder(4, "C:/MATCH", 100);
+    state.active_win = 4;
+    state.menu_open = -1;
+    state.ndesk = 2;
+    strcpy(state.desk[0].label, "C: Disk");
+    strcpy(state.desk[1].label, "Trash");
+    state.desk[1].selected = 1;
+
+    for (i = 0; i < v->n; i++) v->ents[i].selected = 1;
+    selection_event(GREV_KEY, 'R', GRKBS_SHIFT, 100);
+    assert(strcmp(v->ents[v->primary].file->label, "Read me.txt") == 0);
+    assert(v->anchor == v->primary && folder_state_sel_count(v) == 1);
+    assert(!state.desk[1].selected && icon_reveals == 1);
+    selection_event(GREV_KEY, 'e', 0, 200);
+    selection_event(GREV_KEY, 'P', GRKBS_SHIFT, 300);
+    assert(strcmp(v->ents[v->primary].file->label, "Report.txt") == 0);
+    selection_event(GREV_KEY, 'z', 0, 400);
+    assert(strcmp(v->ents[v->primary].file->label, "Report.txt") == 0);
+    assert(icon_reveals == 3);
+
+    v->view = 1;
+    selection_event(GREV_KEY, 'r', 0, 1400);
+    selection_event(GREV_KEY, 'e', 0, 1450);
+    selection_event(GREV_KEY, 'a', 0, 1500);
+    selection_event(GREV_KEY, 'd', 0, 1550);
+    selection_event(GREV_KEY, ' ', 0, 1600);
+    selection_event(GREV_KEY, 'm', 0, 1650);
+    assert(strcmp(v->ents[v->primary].file->label, "Read me.txt") == 0);
+    assert(list_reveals == 6);
+
+    /* A pointer press starts a new prefix without waiting for the timeout. */
+    selection_event(GREV_MOUSE, GRMOUSE_LB_PRESSED, 0, 1700);
+    selection_event(GREV_KEY, 'r', 0, 1750);
+    selection_event(GREV_KEY, 'e', 0, 1800);
+    selection_event(GREV_KEY, 'p', 0, 1850);
+    assert(strcmp(v->ents[v->primary].file->label, "Report.txt") == 0);
+
+    folder_state_choose_column(v, 0, 1);
+    selection_event(GREV_MOUSE, GRMOUSE_LB_PRESSED, 0, 1900);
+    selection_event(GREV_KEY, 'r', 0, 1950);
+    assert(v->primary == 0 && strcmp(v->ents[0].file->label, "Report.txt") == 0);
+    state.windows[5].in_use = 1;
+    state.windows[5].modal_owner = &state.windows[4];
+    selection_event(GREV_KEY, 'r', 0, 2950);
+    assert(list_reveals == 10);
+    state.windows[5].in_use = 0;
+    state.windows[5].modal_owner = NULL;
+
+    state.active_win = -1;
+    selection_event(GREV_KEY, 'c', 0, 3000);
+    assert(state.desk[0].selected && !state.desk[1].selected);
+    assert(state.desk_anchor == 0 && folder_state_sel_count(v) == 0);
+    state.menu_open = 0;
+    selection_event(GREV_KEY, 't', 0, 3050);
+    assert(state.desk[0].selected && !state.desk[1].selected);
+    state.menu_open = -1;
+    state.modal.open = 1;
+    selection_event(GREV_KEY, 't', 0, 3100);
+    assert(state.desk[0].selected && !state.desk[1].selected);
+    state.modal.open = 0;
+    state.windows[5].in_use = 1;
+    state.windows[5].kind = UI_WK_DOCUMENT;
+    state.active_win = 5;
+    selection_event(GREV_KEY, 't', 0, 3150);
+    assert(state.desk[0].selected && !state.desk[1].selected);
+    state.windows[5].in_use = 0;
+    state.active_win = -1;
+    selection_event(GREV_KEY, 't', GRKBS_CTRL, 3200);
+    selection_event(GREV_KEY, 't', GRKBS_ALT, 3250);
+    assert(state.desk[0].selected && !state.desk[1].selected);
+    selection_event(GREV_KEY, 't', 0, 3300);
+    assert(!state.desk[0].selected && state.desk[1].selected && state.desk_anchor == 1);
+    selection_event(GREV_KEY, GrKey_Escape, 0, 3350);
+    assert(!state.desk[0].selected && !state.desk[1].selected);
+
+    close_folder(&state.windows[4]);
+    state.windows[4].in_use = 0;
+    state.active_win = 0;
+    memcpy(state.desk, saved_icons, sizeof(saved_icons));
+    state.ndesk = saved_ndesk;
+    state.desk_anchor = saved_anchor;
+    assert(fs_delete(remove, 1, NULL) == 0);
 }
 
 static void
@@ -2042,6 +2165,7 @@ main(void)
     open_folder(1, "C:/DEST", 400);
     test_drag_ghosts(src);
     test_selection(src);
+    test_type_to_select();
     test_clipboard(src);
     test_rename_delete(src);
     test_drag(src);

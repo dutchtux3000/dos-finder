@@ -52,7 +52,7 @@ Authoritative pictures: [references/ui/](references/ui/). Shared chrome and widg
 - Desktop icons, right column: live volumes labeled from the disk (`C: (MS-DOS)`), `DESKTOP` folder items, Trash at the bottom.
 - Overlapping windows. Active title bar striped; inactive white. Close box, zoom box (folder/document; fills the screen below the menu bar with a 2 px margin, click again restores), grow box, 16 px scrollbars. Title-bar drag and the grow box draw a dotted XOR outline and apply it on release. Finder Settings can show the window itself while it is dragged or resized, and can keep a folder, picture, document, license text, or Open/Save list still until a scrollbar thumb is released.
 - Selected icons: invert 32×32 + invert label (black lozenge, white text). List-view selection inverts the full row.
-- Keyboard: arrows move the selection among desktop or frontmost-folder icons; Shift extends; Enter opens; Esc clears selection. No type-to-select. No Tab-between-windows. Document windows use editor keys.
+- Keyboard: arrows move the selection among desktop or frontmost-folder icons; Shift extends; Enter opens; Esc clears selection. Typing a name prefix selects the first match on the focused desktop or in the focused folder. No Tab-between-windows. Document windows use editor keys.
 
 ### File manager (Step 3)
 

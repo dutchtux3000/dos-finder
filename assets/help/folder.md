@@ -24,6 +24,12 @@ Ctrl-click toggles an item, and **Ctrl+A** selects all. Drag a dotted
 rectangle in empty space to select several icons. Scrollbars and the wheel reveal items
 outside the current view.
 
+With the folder focused, type the beginning of a file or folder name.
+Finder selects the first match in the current view order and scrolls it
+into view. Matching ignores case and works in both icon and list views.
+If nothing matches, the selection stays as it was. Pause for one second
+to start a new search. Press **Enter** to open the selected item.
+
 ## Changing the view
 **View > by Icon** shows icons. **by Name**, **by Size**, **by Kind**, and
 **by Date** show a sorted list. Entering list view starts in ascending order;

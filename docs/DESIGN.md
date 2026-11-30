@@ -1277,7 +1277,7 @@ Clicking the desktop (not an icon) focuses the desktop (`active_win = -1`) witho
 | Ctrl+C | Copy the selected files and folders. Paste can repeat. |
 | Ctrl+V | Paste into this folder, or into the Desktop folder when the desktop is front. |
 | Alt+Tab or Ctrl+Tab | Cycle through open windows in stable window-slot order, wrapping and skipping closed slots. Shift reverses. From desktop focus, forward starts at the first occupied slot and backward at the last. The desktop is not a cycle entry. Choose **Window > Desktop** or click the desktop background to focus it. Menus and popup lists close on switching. Modal dialogs, pickers, progress, and mouse tracking prevent switching. Plain Tab keeps its content action. Linux may reserve Alt+Tab for the host desktop; Ctrl+Tab remains available. |
-| Type-to-select | **Skipped in v1** (no prefix match). |
+| Type a name prefix | Select the first matching name in the current folder view order or the first matching desktop label in desktop order. Match case-insensitively and reveal the selected folder item. Keep the selection on a miss. Start a fresh prefix after one second of inactivity, a click, a focus change, or a non-typing key. |
 
 Empty folder / empty desktop: arrows no-op (beep optional, prefer silent). If nothing is selected, the first arrow selects the first item in walk order (desktop: first volume or first `DESKTOP` item; folder: first in grid/sort).
 
@@ -2523,4 +2523,4 @@ Incremental, independently reviewable PRs mapped onto Steps 1–4. No PR dumps t
 - **Depends on:** PR14
 - **Description:** Typing, clipboard, always-CRLF save. About box with real DPMI/host stats, no Apple marks; credits TBD. Step 4 acceptance. Tag `v1`.
 
-**Suggested follow-ups (not v1):** Chicago-like original `.fnt`; ancestor path popup; Yes-to-all overwrite; type-to-select; run EXE with Confirm. Optional VESA 800×600 / 1024×768, live desktop (KD 29), a real Trash directory, XOR-outline window drag, and I-beam / custom cursors are implemented post-v1.
+**Suggested follow-ups (not v1):** Chicago-like original `.fnt`; ancestor path popup; Yes-to-all overwrite; run EXE with Confirm. Optional VESA 800×600 / 1024×768, live desktop (KD 29), a real Trash directory, XOR-outline window drag, I-beam / custom cursors, and type-to-select are implemented post-v1.

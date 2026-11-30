@@ -56,8 +56,6 @@ Open items are listed first. Done items are under the Done heading, in the same 
 - [ ] **Ancestor path popup** on the Open/Save directory control (replace
       the v1 parent-walk button accepted as a delta vs `Open Dialog.png`).
 
-- [ ] **Type-to-select** in folder windows and on the desktop.
-
 - [ ] **Disk swapping, off by default.** CWSDPMI r7 pages to
       `c:\cwsdpmi.swp` (up to 128 MB) when a request does not fit in
       physical memory (`build/cwsdpmi-unpack/bin/cwsdpmi.doc`,
@@ -364,6 +362,13 @@ Open items are listed first. Done items are under the Done heading, in the same 
       and pulldowns must still clip correctly.
 
 ## Features (from the v1 follow-up list)
+
+- [x] **Type-to-select** in folder windows and on the desktop.
+      Typing selects the first case-insensitive prefix match in the current
+      view order. Folder icon and list views scroll to the selection. A
+      one-second pause starts a new prefix, and a miss keeps the selection.
+      Updated Desktop and Folder Help. Verified Linux and DOS builds and
+      headless application, folder state, UI routing, and Help checks.
 
 - [x] **View pictures fullscreen.** Enter with Image > Fullscreen or F4
       to fit the picture against black. Hover at the top to reveal the

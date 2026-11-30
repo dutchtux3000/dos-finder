@@ -2,6 +2,7 @@
 #define FINDER_APP_SELECTION_H
 
 #include "app/folder_state.h"
+#include <mgrx.h>
 
 /* Internal application queries. Desktop focus is active_win == -1 even
  * when a document remains highest in the window z-order. */
@@ -25,5 +26,7 @@ int app_selection_has_zip(void);
  * includes an audio-CD track. A mixed selection still counts. */
 int app_selection_has_track(void);
 void app_selection_select_desktop_path(const char *path);
+/* End a typed prefix when an interaction interrupts selection. */
+void app_selection_observe_event(const GrEvent *ev);
 
 #endif

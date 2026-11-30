@@ -109,6 +109,9 @@ maximized windows that cover desktop icons and moves windows left to
 uncover the icons. A resizable window can also narrow to its minimum
 width. In a crowded layout some icons may still be partly covered.
 Use the arrow keys to select an icon and **Enter** to open it.
+With the desktop focused, type the beginning of an icon's label to select
+the first match in desktop order. Matching ignores case. If nothing matches,
+the selection stays as it was. Pause for one second to start a new search.
 
 **Alt+Tab** or **Ctrl+Tab** cycles through open windows. Add **Shift** to
 cycle backward. From the desktop, either shortcut focuses an open window.
