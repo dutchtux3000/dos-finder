@@ -41,6 +41,7 @@ enum {
     CMD_REVERT,
     CMD_NEW_DOC,
     CMD_WORD_WRAP,
+    CMD_FIND,
     CMD_MAXIMIZE,
     CMD_DESKTOP,
     CMD_PIC_INFO,

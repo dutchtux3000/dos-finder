@@ -44,6 +44,8 @@ menus_build_editor(void)
     menu_add_item(m, "Select All", GrKey_Control_A, 'A', 0, CMD_SELECT_ALL);
     menu_add_sep(m);
     menu_add_item(m, "Word Wrap", 0, 0, 0, CMD_WORD_WRAP);
+    menu_add_sep(m);
+    menu_add_item(m, "Find", GrKey_Control_F, 'F', 0, CMD_FIND);
 
     menu_add_window_menu();
     menu_add_help_menu();
@@ -99,6 +101,7 @@ editor_shortcut(int key)
         }
         return CMD_UNDO;
     case GrKey_Control_Y: return CMD_REDO;
+    case GrKey_Control_F: return CMD_FIND;
     default: return CMD_NONE;
     }
 }
@@ -136,6 +139,9 @@ editor_menu_command(int cmd)
         return 1;
     case CMD_REDO:
         editor_redo(doc);
+        return 1;
+    case CMD_FIND:
+        editor_find_open();
         return 1;
     default:
         return 0;

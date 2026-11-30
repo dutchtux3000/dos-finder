@@ -52,6 +52,13 @@ void editor_buffer_undo_clear(EditorBuffer *b);
 /* A word is A-Z, a-z, 0-9, or _. */
 unsigned editor_buffer_word_next(const EditorBuffer *b, unsigned at);
 unsigned editor_buffer_word_prev(const EditorBuffer *b, unsigned at);
+/* Next or previous match. origin is the first start to try (forward)
+ * or the start to stay before (backward). The search wraps once.
+ * match_case 0 folds A-Z only. whole_word requires a non-word byte
+ * on each side. Returns 0 when query is empty or absent. */
+int editor_buffer_find(const EditorBuffer *b, const char *query,
+                       unsigned origin, int forward, int match_case,
+                       int whole_word, unsigned *out_at, unsigned *out_n);
 void editor_buffer_caret_position(const EditorBuffer *b, int *col, int *row);
 /* Clamp character coordinates to the text; updates caret_end affinity. */
 unsigned editor_buffer_index_at(EditorBuffer *b, int col, int row);

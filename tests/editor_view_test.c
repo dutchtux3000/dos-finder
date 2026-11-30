@@ -16,6 +16,23 @@ ui_window_content_rect(const UiWindow *w, int *x, int *y, int *width, int *heigh
     *height = content_h;
 }
 
+void
+ui_window_scroll_rect(const UiWindow *w, int *x, int *y, int *width, int *height)
+{
+    int top;
+
+    ui_window_content_rect(w, x, y, width, height);
+    if (w == NULL || w->fixed_top <= 0) {
+        return;
+    }
+    top = w->fixed_top;
+    if (top >= *height) {
+        top = *height > 0 ? *height - 1 : 0;
+    }
+    *y += top;
+    *height -= top;
+}
+
 static void
 init_doc(EditorDoc *d, const char *text, int wrap)
 {

@@ -872,3 +872,149 @@ editor_buffer_index_at(EditorBuffer *d, int col, int row)
     }
     return start + (unsigned)col;
 }
+
+static int
+find_fold_eq(unsigned char a, unsigned char b, int match_case)
+{
+    if (!match_case) {
+        if (a >= 'A' && a <= 'Z') {
+            a = (unsigned char)(a - 'A' + 'a');
+        }
+        if (b >= 'A' && b <= 'Z') {
+            b = (unsigned char)(b - 'A' + 'a');
+        }
+    }
+    return a == b;
+}
+
+static int
+find_at(const EditorBuffer *b, unsigned at, const char *query, unsigned nq,
+        int match_case, int whole_word)
+{
+    unsigned i;
+
+    if (whole_word) {
+        if (at > 0 && text_word_byte((unsigned char)b->buf[at - 1])) {
+            return 0;
+        }
+        if (at + nq < b->len
+            && text_word_byte((unsigned char)b->buf[at + nq])) {
+            return 0;
+        }
+    }
+    for (i = 0; i < nq; i++) {
+        if (!find_fold_eq((unsigned char)b->buf[at + i],
+                          (unsigned char)query[i], match_case)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int
+find_forward_range(const EditorBuffer *b, const char *query, unsigned nq,
+                   unsigned lo, unsigned hi, int match_case, int whole_word,
+                   unsigned *out_at)
+{
+    unsigned i;
+
+    if (lo > hi) {
+        return 0;
+    }
+    for (i = lo; i <= hi; i++) {
+        if (find_at(b, i, query, nq, match_case, whole_word)) {
+            *out_at = i;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int
+find_backward_range(const EditorBuffer *b, const char *query, unsigned nq,
+                    unsigned lo, unsigned hi, int match_case, int whole_word,
+                    unsigned *out_at)
+{
+    unsigned i;
+
+    if (lo > hi) {
+        return 0;
+    }
+    i = hi;
+    for (;;) {
+        if (find_at(b, i, query, nq, match_case, whole_word)) {
+            *out_at = i;
+            return 1;
+        }
+        if (i == lo) {
+            break;
+        }
+        i--;
+    }
+    return 0;
+}
+
+int
+editor_buffer_find(const EditorBuffer *b, const char *query,
+                   unsigned origin, int forward, int match_case,
+                   int whole_word, unsigned *out_at, unsigned *out_n)
+{
+    unsigned nq, last, at;
+
+    if (b == NULL || b->buf == NULL || query == NULL || query[0] == '\0') {
+        return 0;
+    }
+    nq = (unsigned)strlen(query);
+    if (nq == 0 || nq > b->len) {
+        return 0;
+    }
+    last = b->len - nq;
+    if (origin > b->len) {
+        origin = b->len;
+    }
+    at = 0;
+    if (forward) {
+        if (origin <= last
+            && find_forward_range(b, query, nq, origin, last,
+                                  match_case, whole_word, &at)) {
+            goto hit;
+        }
+        if (origin > 0) {
+            unsigned hi;
+            hi = origin - 1;
+            if (hi > last) {
+                hi = last;
+            }
+            if (find_forward_range(b, query, nq, 0, hi,
+                                   match_case, whole_word, &at)) {
+                goto hit;
+            }
+        }
+        return 0;
+    }
+    if (origin > 0) {
+        unsigned hi;
+        hi = origin - 1;
+        if (hi > last) {
+            hi = last;
+        }
+        if (find_backward_range(b, query, nq, 0, hi,
+                                match_case, whole_word, &at)) {
+            goto hit;
+        }
+    }
+    if (origin <= last
+        && find_backward_range(b, query, nq, origin, last,
+                               match_case, whole_word, &at)) {
+        goto hit;
+    }
+    return 0;
+hit:
+    if (out_at != NULL) {
+        *out_at = at;
+    }
+    if (out_n != NULL) {
+        *out_n = nq;
+    }
+    return 1;
+}

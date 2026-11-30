@@ -62,12 +62,12 @@ Commands, in this order:
 3. A focused text field takes Cut, Copy, Paste, Clear, undo, redo, and Select All.
 4. The calculator takes its edit commands when it is front.
 5. A connection command runs when that window handles it.
-6. The editor takes Save, Save As, Revert, Cut, Copy, Paste, undo, and redo when a document is front.
+6. The editor takes Save, Save As, Revert, Cut, Copy, Paste, undo, redo, and Find when a document is front.
 7. The picture viewer takes its commands when a picture is front.
 8. The sound player takes its commands when its window is front.
 9. The shell runs what is left, including New text file, Word Wrap, Close, and the file commands.
 
-New text file and Word Wrap stay on the shell handler so they run once when the editor is front. Clear on the Finder bar calls `app_clear_sel`. The calculator handles Clear before that, while it is front.
+New text file and Word Wrap stay on the shell handler so they run once when the editor is front. Find runs in the editor, shows the find bar, and focuses the find field. Clear on the Finder bar calls `app_clear_sel`. The calculator handles Clear before that, while it is front.
 
 ## Adding a window that replaces the bar
 

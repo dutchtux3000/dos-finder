@@ -174,6 +174,10 @@ struct UiTextField {
     void *accept_ctx;
     int scroll; /* First visible character. */
     int columns;
+    /* NULL face and zero cells keep PC8x14 at 8 by 14. */
+    GrFont *face;
+    int cell_w;
+    int cell_h;
     /* Fixed storage keeps edits independent of allocator and window lifetime. */
     UiFieldSnapshot history[UI_FIELD_HISTORY];
     int undo_count, undo_pos, undo_group, undo_caret;
@@ -579,6 +583,9 @@ void ui_draw_group(int x, int y, int w, int h, const char *title);
 void ui_draw_group_font(int x, int y, int w, int h, const char *title,
                         GrFont *font);
 void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default);
+/* NULL font is PC8x14, the same label as ui_draw_button. */
+void ui_draw_button_font(int x, int y, int w, int h, const char *label,
+                         int pressed, int is_default, GrFont *font);
 /* Square pulldown face and focus ring. The down glyph sits on the right. */
 void ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int focused);
 int  ui_in_rect(int x, int y, int rx, int ry, int rw, int rh);

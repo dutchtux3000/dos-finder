@@ -232,6 +232,7 @@ attach_window(EditorDoc *d, int x, int y)
     w->event_content = editor_event;
     w->close_query = editor_close_query;
     w->location = editor_location;
+    editor_find_mount(w);
     editor_update_content_size(d, w);
     set_title(w, d);
     {
@@ -438,7 +439,7 @@ editor_draw(UiWindow *w)
     editor_update_content_size(d, w);
     d->scroll_x = w->scroll_x;
     d->scroll_y = w->scroll_y;
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    editor_text_rect(w, &cx, &cy, &cw, &ch);
     lo = editor_buffer_sel_lo(&d->text);
     hi = editor_buffer_sel_hi(&d->text);
     editor_buffer_caret_position(&d->text, &col, &row);
@@ -582,7 +583,7 @@ inval_cell(UiWindow *w, int col, int row, int scroll_x, int scroll_y)
 {
     int cx, cy, cw, ch, x, y, x2, y2;
 
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    editor_text_rect(w, &cx, &cy, &cw, &ch);
     x = cx + col * ED_CHW - scroll_x;
     y = cy + row * ED_CHH - scroll_y;
     x2 = x + ED_CHW - 1;
@@ -628,7 +629,7 @@ editor_damage(EditorDoc *d, UiWindow *w, const EdSnap *old, int edited)
         set_title(w, d);
     }
     ed_snap(d, w, &now);
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    editor_text_rect(w, &cx, &cy, &cw, &ch);
     if (old->dirty != now.dirty) {
         ui_invalidate(w->x, w->y, w->w, UI_FRAME + UI_TITLEBAR_H);
     }
@@ -746,6 +747,9 @@ editor_event(UiWindow *w, GrEvent *ev)
     ui = ui_get();
     if (d == NULL) {
         return 0;
+    }
+    if (editor_find_event(w, ev)) {
+        return 1;
     }
     if (ev->type == GREV_KEY) {
         editor_key(d, w, ev);
@@ -1039,7 +1043,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
     }
     if (k == GrKey_PageUp) {
         int cx, cy, cw, vh, rows;
-        ui_window_content_rect(w, &cx, &cy, &cw, &vh);
+        editor_text_rect(w, &cx, &cy, &cw, &vh);
         rows = vh / ED_CHH;
         if (rows < 1) {
             rows = 1;
@@ -1049,7 +1053,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
     }
     if (k == GrKey_PageDown) {
         int cx, cy, cw, vh, rows;
-        ui_window_content_rect(w, &cx, &cy, &cw, &vh);
+        editor_text_rect(w, &cx, &cy, &cw, &vh);
         rows = vh / ED_CHH;
         if (rows < 1) {
             rows = 1;

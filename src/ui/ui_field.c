@@ -252,14 +252,44 @@ field_select_word(char *text, UiTextField *f)
 }
 
 static int
-field_col(int mx, int text_x, int len)
+field_chw(const UiTextField *f)
+{
+    if (f != NULL && f->cell_w > 0) {
+        return f->cell_w;
+    }
+    return FIELD_CHW;
+}
+
+static int
+field_chh(const UiTextField *f)
+{
+    if (f != NULL && f->cell_h > 0) {
+        return f->cell_h;
+    }
+    return FIELD_CHH;
+}
+
+static GrFont *
+field_face(const UiTextField *f)
+{
+    if (f != NULL && f->face != NULL) {
+        return f->face;
+    }
+    return &GrFont_PC8x14;
+}
+
+static int
+field_col(int mx, int text_x, int len, int chw)
 {
     int col;
 
+    if (chw < 1) {
+        chw = FIELD_CHW;
+    }
     if (mx < text_x) {
         return 0;
     }
-    col = (mx - text_x) / FIELD_CHW;
+    col = (mx - text_x) / chw;
     if (col < 0) {
         col = 0;
     }
@@ -500,7 +530,7 @@ ui_field_scroll(UiTextField *f, int width)
 {
     int columns;
 
-    columns = (width - 5) / FIELD_CHW;
+    columns = (width - 5) / field_chw(f);
     if (columns < 1) {
         columns = 1;
     }
@@ -518,8 +548,10 @@ void
 ui_field_draw(int x, int y, int w, int h, const char *text, UiTextField *f)
 {
     int i, n, tx, ty, lo, hi, selected, caret, focused, start, columns;
+    int chw, chh;
     char chs[2];
     GrColor fg, bg;
+    GrFont *face;
 
     ui_fill_white(x, y, x + w - 1, y + h - 1);
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
@@ -549,26 +581,29 @@ ui_field_draw(int x, int y, int w, int h, const char *text, UiTextField *f)
     if (caret > n) {
         caret = n;
     }
+    chw = field_chw(f);
+    chh = field_chh(f);
+    face = field_face(f);
     start = f != NULL ? ui_field_scroll(f, w) : 0;
-    columns = f != NULL ? f->columns : (w - 5) / FIELD_CHW;
+    columns = f != NULL ? f->columns : (w - 5) / chw;
     tx = ui_field_text_x(x);
-    ty = ui_field_text_y(y, h);
+    ty = y + (h - chh) / 2;
     chs[1] = '\0';
     for (i = start; i < n && i < start + columns; i++) {
         selected = (focused && hi > lo && i >= lo && i < hi);
         fg = selected ? GrWhite() : GrBlack();
         bg = selected ? GrBlack() : GrWhite();
         if (selected) {
-            ui_fill_black(tx, ty, tx + FIELD_CHW - 1, ty + FIELD_CHH - 1);
+            ui_fill_black(tx, ty, tx + chw - 1, ty + chh - 1);
         }
         chs[0] = f && f->masked ? '*' : text[i];
-        ui_text_font(&GrFont_PC8x14, tx, ty, chs, fg, bg);
-        tx += FIELD_CHW;
+        ui_text_font(face, tx, ty, chs, fg, bg);
+        tx += chw;
     }
     if (focused && lo == hi) {
-        tx = ui_field_text_x(x) + (caret - start) * FIELD_CHW;
-        if (ui_caret_visible(f, tx, ty, FIELD_CHH - 1)) {
-            GrVLine(tx, ty, ty + FIELD_CHH - 2, GrBlack());
+        tx = ui_field_text_x(x) + (caret - start) * chw;
+        if (ui_caret_visible(f, tx, ty, chh - 1)) {
+            GrVLine(tx, ty, ty + chh - 2, GrBlack());
         }
     }
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
@@ -616,7 +651,7 @@ ui_field_press(char *text, UiTextField *f, int mx, int my, int text_x,
     f->undo_group = FIELD_EDIT_STEP;
     ui = ui_get();
     n = (int)strlen(text);
-    idx = field_col(mx, text_x - f->scroll * FIELD_CHW, n);
+    idx = field_col(mx, text_x - f->scroll * field_chw(f), n, field_chw(f));
     if (time - ui->last_click_time < (long)ui_dblclick_ms()
         && mx - ui->last_click_x < 4 && mx - ui->last_click_x > -4
         && my - ui->last_click_y < 4 && my - ui->last_click_y > -4) {
@@ -644,7 +679,8 @@ ui_field_drag(char *text, UiTextField *f, int mx, int text_x)
     if (text == NULL || f == NULL) {
         return;
     }
-    idx = field_col(mx, text_x - f->scroll * FIELD_CHW, (int)strlen(text));
+    idx = field_col(mx, text_x - f->scroll * field_chw(f), (int)strlen(text),
+                    field_chw(f));
     f->caret = idx;
     f->sel_b = idx;
     field_inval();

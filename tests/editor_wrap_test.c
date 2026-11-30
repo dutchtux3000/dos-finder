@@ -661,6 +661,112 @@ test_undo(void)
     free_doc(d);
 }
 
+static void
+expect_find(const char *name, EditorBuffer *d, const char *query,
+            unsigned origin, int forward, int match_case, int whole_word,
+            int want_ok, int want_at)
+{
+    unsigned at, n;
+    int ok;
+    char label[80];
+
+    at = 99;
+    n = 77;
+    ok = editor_buffer_find(d, query, origin, forward, match_case, whole_word,
+                            &at, &n);
+    sprintf(label, "%s ok", name);
+    expect_int(label, ok, want_ok);
+    if (!want_ok) {
+        sprintf(label, "%s at kept", name);
+        expect_int(label, (int)at, 99);
+        sprintf(label, "%s n kept", name);
+        expect_int(label, (int)n, 77);
+        return;
+    }
+    sprintf(label, "%s at", name);
+    expect_int(label, (int)at, want_at);
+    sprintf(label, "%s n", name);
+    expect_int(label, (int)n, query != NULL ? (int)strlen(query) : 0);
+}
+
+static void
+test_find(void)
+{
+    EditorBuffer *d;
+    unsigned at, n;
+    unsigned len;
+
+    d = make_doc("Hello Cat category cat bobcat cat_dog", 0, 0);
+    len = d->len;
+    expect_find("fold", d, "hello", 0, 1, 0, 0, 1, 0);
+    expect_find("case miss", d, "hello", 0, 1, 1, 0, 0, 0);
+    expect_find("case hit", d, "Hello", 0, 1, 1, 0, 1, 0);
+    expect_find("word first", d, "cat", 0, 1, 0, 1, 1, 6);
+    expect_find("word next", d, "cat", 9, 1, 0, 1, 1, 19);
+    expect_find("word wrap", d, "cat", 22, 1, 0, 1, 1, 6);
+    expect_find("substr", d, "cat", 9, 1, 0, 0, 1, 10);
+    expect_find("bobcat", d, "cat", 22, 1, 0, 0, 1, 26);
+    expect_find("underscore", d, "cat", 0, 1, 0, 1, 1, 6);
+    expect_find("uscore miss", d, "cat", 30, 1, 1, 1, 1, 19);
+    expect_find("prev", d, "cat", 19, 0, 0, 1, 1, 6);
+    expect_find("prev wrap", d, "cat", 0, 0, 0, 1, 1, 19);
+    expect_find("absent", d, "zzz", 0, 1, 0, 0, 0, 0);
+    expect_find("empty", d, "", 0, 1, 0, 0, 0, 0);
+    expect_int("len kept", (int)d->len, (int)len);
+    expect_int("clean", d->dirty, 0);
+    expect_int("text kept", d->buf[0], 'H');
+    free_doc(d);
+
+    d = make_doc("ab ab", 0, 0);
+    expect_find("second", d, "ab", 2, 1, 1, 1, 1, 3);
+    expect_find("wrap forward", d, "ab", 5, 1, 1, 1, 1, 0);
+    expect_find("wrap back", d, "ab", 0, 0, 1, 1, 1, 3);
+    expect_find("only self", d, "ab ab", 5, 1, 1, 1, 1, 0);
+    free_doc(d);
+
+    d = make_doc("xx cat yy", 0, 0);
+    expect_find("one forward", d, "cat", 6, 1, 1, 1, 1, 3);
+    expect_find("one back", d, "cat", 3, 0, 1, 1, 1, 3);
+    free_doc(d);
+
+    d = make_doc("(cat) cat.", 0, 0);
+    expect_find("punct", d, "cat", 0, 1, 1, 1, 1, 1);
+    expect_find("dot", d, "cat", 6, 1, 1, 1, 1, 6);
+    free_doc(d);
+
+    d = make_doc("say hello world now", 0, 0);
+    expect_find("phrase", d, "hello world", 0, 1, 1, 1, 1, 4);
+    free_doc(d);
+
+    d = make_doc("xhello worldx", 0, 0);
+    expect_find("phrase glued", d, "hello world", 0, 1, 1, 1, 0, 0);
+    expect_find("phrase loose", d, "hello world", 0, 1, 1, 0, 1, 1);
+    free_doc(d);
+
+    d = make_doc("aaa", 0, 0);
+    expect_find("overlap", d, "aa", 0, 1, 1, 0, 1, 0);
+    expect_find("overlap next", d, "aa", 2, 1, 1, 0, 1, 0);
+    expect_find("overlap mid", d, "aa", 1, 1, 1, 0, 1, 1);
+    free_doc(d);
+
+    d = make_doc("A\xC1", 0, 0);
+    expect_find("high fold", d, "a\xC1", 0, 1, 0, 0, 1, 0);
+    expect_find("high exact", d, "a\xE1", 0, 1, 0, 0, 0, 0);
+    expect_find("high same", d, "\xC1", 1, 1, 1, 0, 1, 1);
+    free_doc(d);
+
+    d = make_doc("hi", 0, 0);
+    expect_find("too long", d, "hello", 0, 1, 0, 0, 0, 0);
+    at = 3;
+    n = 4;
+    expect_int("null query", editor_buffer_find(d, NULL, 0, 1, 0, 0, &at, &n), 0);
+    expect_int("null at", (int)at, 3);
+    expect_int("null n", (int)n, 4);
+    expect_int("null buf", editor_buffer_find(NULL, "a", 0, 1, 0, 0, &at, &n), 0);
+    expect_int("null buf at", (int)at, 3);
+    free_doc(d);
+}
+
 int
 main(void)
 {
@@ -670,6 +776,7 @@ main(void)
     test_insert_and_index();
     test_mutations();
     test_undo();
+    test_find();
     if (g_fail) {
         fprintf(stderr, "%d failure%s\n", g_fail, g_fail == 1 ? "" : "s");
         return 1;

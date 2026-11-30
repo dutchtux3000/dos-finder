@@ -11,6 +11,15 @@ typedef struct {
     EditorBuffer text;
     int scroll_x, scroll_y; /* Pixels, synchronized with the document window. */
     int untitled;
+    /* Per document. Find shows the bar. 0 focus is the text. */
+    char find_query[UI_FIELD_N];
+    UiTextField find_field;
+    int find_case;
+    int find_word;
+    int find_focus;
+    int find_press;
+    int find_inside;
+    int find_drag;
 } EditorDoc;
 
 /* Route a path. The body is src/host/open.c. */
@@ -48,5 +57,8 @@ int  editor_front_is_doc(void);
 int  editor_load_into(EditorDoc *d, const char *logical);
 int  editor_write_path(EditorDoc *d, const char *logical);
 void editor_toggle_wrap(void);
+void editor_find_mount(UiWindow *w);
+int  editor_find_event(UiWindow *w, GrEvent *ev);
+void editor_find_open(void);
 
 #endif

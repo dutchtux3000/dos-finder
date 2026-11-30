@@ -1539,14 +1539,21 @@ typedef struct {
     EditorBuffer text;
     int scroll_x, scroll_y;  /* pixels */
     int untitled;
+    char find_query[UI_FIELD_N];
+    UiTextField find_field;
+    int find_case, find_word, find_focus;
+    int find_press, find_inside, find_drag;
 } EditorDoc;
 ```
 
 `src/apps/editor/view.c` converts mouse pixels to buffer character coordinates,
 computes content dimensions and wrap columns from the window size, clamps
-scroll offsets, and scrolls to reveal the caret. `view.h` owns the shared
-8-by-14 character metrics. Drawing, input commands, document lifetime, and
-clipboard integration remain in `editor.c`; file I/O stays in `fileio.c`.
+scroll offsets, and scrolls to reveal the caret. The text rectangle is the
+window scroll rectangle, so an open find bar leaves the text under that
+bar. `view.h` owns the shared 8-by-14 character metrics. Drawing, input
+commands, document lifetime,
+and clipboard integration remain in `editor.c`. The find bar is
+`src/apps/editor/find.c`. File I/O stays in `fileio.c`.
 
 `make test-editor` compiles and runs the buffer alone without MGRX headers or
 libraries. `make test-editor-view` separately checks pixel hit testing,
@@ -1570,6 +1577,23 @@ step is the one last saved. Undoing past that step dirties it, and redoing
 back to it clears the mark. If that saved step falls off the stack, the
 document stays dirty until the next successful save. Load and Revert clear
 the stack. Finder Edit does not undo file operations.
+
+Find is **Edit > Find** (Ctrl+F). The row sits under Word Wrap, with a
+separator above it. That command shows the bar above the text. It is the
+same 20 px band as a folder info strip: a white
+field, `PC6x8`, and the double rule. It is `fixed_top`, not `has_info`.
+The field takes the width left of **Previous**, **Next**, **Match case**,
+and **Whole word**. Those labels use `PC6x8`. Return finds the next match.
+Shift+Return finds the previous match. The match is the document selection,
+so it paints inverted. The search wraps. One match wraps onto itself. An
+empty field or a missing match beeps and leaves the selection. Esc closes
+the bar. Tab walks the field, the two buttons, and the two checkboxes.
+Match case folds only A-Z when it is off. Whole word requires the match
+to be bounded by a non-word byte or by the end of the text. A word is
+letters, digits, and underscore. Changing a
+checkbox waits for the next search. A one-line selection that fits in the
+field is copied into it and selected. Each document keeps its own query
+and checkboxes. Find does not change the document.
 
 ### Load / save
 
@@ -1969,6 +1993,8 @@ The file list is not `plat_clip`. Copying files does not replace editor text, an
 | Undo | Ctrl+Z | enabled when a change can be reversed |
 | Redo | Ctrl+Y | also Ctrl+Shift+Z. Enabled when a reversed change can be restored |
 | Cut / Copy / Paste / Clear / Select All | Ctrl+X/C/V, Delete, Ctrl+A | implemented |
+| Word Wrap | | separator above. Checked when soft wrap is on |
+| Find | Ctrl+F | under Word Wrap, separator above. Shows the bar above the text. Esc closes it. Next, Previous, Match case, Whole word. The match is selected |
 
 Editor File menu: New (untitled), Open, Close, Save, Save As, Revert, separator, Print disabled. Quit is on the Apple menu.
 

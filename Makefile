@@ -235,6 +235,7 @@ APP_SRCS := \
 	src/apps/search/search.c \
 	src/shell/boot.c \
 	src/apps/editor/editor.c \
+	src/apps/editor/find.c \
 	src/apps/editor/menu.c \
 	src/apps/editor/buffer.c \
 	src/apps/editor/view.c \

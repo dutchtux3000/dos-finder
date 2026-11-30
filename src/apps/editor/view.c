@@ -1,5 +1,11 @@
 #include "apps/editor/view.h"
 
+void
+editor_text_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch)
+{
+    ui_window_scroll_rect(w, cx, cy, cw, ch);
+}
+
 static int
 row_nl(const EditorDoc *d, unsigned start, unsigned end)
 {
@@ -11,7 +17,7 @@ editor_index_from_xy(EditorDoc *d, UiWindow *w, int mx, int my)
 {
     int cx, cy, cw, ch, col, row;
 
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    editor_text_rect(w, &cx, &cy, &cw, &ch);
     col = (mx - cx + d->scroll_x) / ED_CHW;
     row = (my - cy + d->scroll_y) / ED_CHH;
     return editor_buffer_index_at(&d->text, col, row);
@@ -23,7 +29,7 @@ editor_update_content_size(EditorDoc *d, UiWindow *w)
     int r, maxc, linelen, cols, cx, cy, cw, ch, maxs;
     unsigned start, end;
 
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    editor_text_rect(w, &cx, &cy, &cw, &ch);
     cols = 0;
     if (d->text.wrap) {
         cols = (cw - 1) / ED_CHW;
@@ -95,7 +101,7 @@ editor_scroll_to_caret(EditorDoc *d, UiWindow *w)
 {
     int col, row, cx, cy, cw, ch, x, y;
     editor_buffer_caret_position(&d->text, &col, &row);
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    editor_text_rect(w, &cx, &cy, &cw, &ch);
     x = col * ED_CHW;
     y = row * ED_CHH;
     if (d->text.wrap) {

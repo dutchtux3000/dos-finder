@@ -94,6 +94,9 @@ static int g_doc_editing = 1;
 #define CTL_SCROLL_H   56
 #define CTL_MIX_H      120
 #define CTL_CONTENT_H  1060
+#define CTL_STATUS_DY  28
+#define CTL_STATUS_W   48
+#define CTL_STATUS_H   12
 
 enum {
     CTL_NONE = 0,
@@ -119,7 +122,8 @@ enum {
     CTL_BROWSE,
     CTL_VOLUME,
     CTL_MUTE,
-    CTL_LINK
+    CTL_LINK,
+    CTL_STATUS_BTN
 };
 
 static const char *g_ctl_items[CTL_POP_N] = {
@@ -1081,6 +1085,10 @@ draw_controls(UiWindow *w)
                    g_ctl_hit == CTL_BUTTON && g_ctl_over, focus == CTL_BUTTON);
     ui_draw_button(L.buttons_x + 124, L.buttons_y, 96, UI_BTN_H, "Default",
                    g_ctl_hit == CTL_DEFAULT && g_ctl_over, focus == CTL_DEFAULT);
+    ui_draw_button_font(L.buttons_x, L.buttons_y + CTL_STATUS_DY,
+                        CTL_STATUS_W, CTL_STATUS_H, "Next",
+                        g_ctl_hit == CTL_STATUS_BTN && g_ctl_over,
+                        focus == CTL_STATUS_BTN, &GrFont_PC6x8);
     ui_draw_group(L.field_gx, L.step_y - 20, 284, 72, "Number stepper");
     ui_draw_button(L.step_x, L.step_y, 24, UI_BTN_H, "-",
                    g_ctl_hit == CTL_MINUS && g_ctl_over, focus == CTL_MINUS);
@@ -1252,6 +1260,10 @@ ctl_hit(const CtlLay *L, int mx, int my, int *idx)
     }
     if (ui_in_rect(mx, my, L->buttons_x + 124, L->buttons_y, 96, UI_BTN_H)) {
         return CTL_DEFAULT;
+    }
+    if (ui_in_rect(mx, my, L->buttons_x, L->buttons_y + CTL_STATUS_DY,
+                   CTL_STATUS_W, CTL_STATUS_H)) {
+        return CTL_STATUS_BTN;
     }
     if (ui_in_rect(mx, my, L->step_x, L->step_y, 24, UI_BTN_H)) {
         return CTL_MINUS;
@@ -1477,6 +1489,7 @@ ctl_activate(int hit)
         case CTL_FORWARD: g_ctl_history++; break;
         case CTL_MUTE: g_ctl_mute = !g_ctl_mute; break;
         case CTL_LINK: open_guide(); break;
+        case CTL_STATUS_BTN: note("status button"); break;
         case CTL_BROWSE:
             if (fileui_pick_folder_at("C:/", folder, sizeof(folder))) {
                 note_path("folder", 1, folder);
@@ -1564,6 +1577,12 @@ ctl_reveal_focus(UiWindow *w)
         y = L.buttons_y;
         width = 96;
         break;
+    case CTL_STATUS_BTN:
+        x = L.buttons_x;
+        y = L.buttons_y + CTL_STATUS_DY;
+        width = CTL_STATUS_W;
+        h = CTL_STATUS_H;
+        break;
     case CTL_MINUS: case CTL_PLUS:
         x = L.step_x + (g_ctl_focus == CTL_PLUS ? 80 : 0);
         y = L.step_y;
@@ -1602,7 +1621,7 @@ controls_event(UiWindow *w, GrEvent *ev)
 {
     static const int candidates[] = {
         CTL_CHECK, CTL_SLIDER, CTL_POP, CTL_FIELD, CTL_COLOR, CTL_PAT,
-        CTL_BUTTON, CTL_DEFAULT, CTL_MINUS, CTL_PLUS, CTL_LIST,
+        CTL_BUTTON, CTL_DEFAULT, CTL_STATUS_BTN, CTL_MINUS, CTL_PLUS, CTL_LIST,
         CTL_PREVIOUS, CTL_PLAY, CTL_STOP, CTL_NEXT, CTL_MEDIA_ON,
         CTL_BACK, CTL_FORWARD, CTL_BROWSE, CTL_VOLUME, CTL_MUTE, CTL_LINK
     };

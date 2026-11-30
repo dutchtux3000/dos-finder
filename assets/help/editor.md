@@ -44,6 +44,31 @@ Use the scrollbars or mouse wheel to read elsewhere without changing the
 file. **Edit > Word Wrap** changes how long lines fit in the window;
 wrapping the display does not insert line breaks into the saved text.
 
+## Finding text
+**Edit > Find** or **Ctrl+F** shows the find bar above the text and
+puts the caret in its field. Find sits under **Word Wrap**, with a
+separator above it. The bar looks like the status line in a folder
+window, and its field and buttons use that same small face.
+
+Type the text to find. **Next** finds the following match, and
+**Previous** finds the one before it. Return in the field finds the next
+match. Shift+Return finds the previous match. The search continues from
+the other end of the document when it passes the last match. The match
+is selected in the document.
+
+When the selection is on one line and fits in the field, Find copies
+that selection into the field and selects it.
+
+**Match case** compares capitals and small letters. **Whole word**
+matches when a non-word character, or either end of the text, bounds
+the match. A word is letters, digits, and underscore. Changing a
+checkbox waits until the next search.
+
+An empty field, or text that is not in the document, beeps and leaves
+the selection as it was. Esc closes the find bar. Tab moves between
+the field, the buttons, and the checkboxes. Each document keeps its own
+text and checkboxes.
+
 - **Ctrl+Z** undoes the last change. **Ctrl+Y** redoes it.
   **Ctrl+Shift+Z** redoes it too.
 - Typed letters stay one step until a space, a new line, or
