@@ -90,7 +90,7 @@ the directory and the listing needs to be read again.
   **Shift+Delete** asks, then deletes the selection. A hard-disk file
   or folder is removed and is not moved to the Trash.
 
-Dragging items to another folder also transfers them. A dotted outline of
+Dragging items to another folder also transfers them. Dropping them in the folder that already contains them does nothing. A dotted outline of
 the icon follows the pointer, and the name is outlined under that icon.
 Several selected icons show one outline each, in the same places relative
 to the pointer as the icons have to each other, and each name is outlined

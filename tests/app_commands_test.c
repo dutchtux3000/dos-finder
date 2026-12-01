@@ -810,7 +810,49 @@ test_rename_delete(FolderView *src)
 static void
 test_drag(FolderView *src)
 {
+    int begins, saved_view, i, x, y;
+
     state.active_win = 0;
+    select_file(src, "Renamed.TXT");
+    state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
+    state.track_wx = 10; state.track_wy = 10; state.drag_moved = 0;
+    begins = progress_begins;
+    /* Empty space in the source window is the same folder. */
+    app_drag_drop(280, 280, 0);
+    assert(fs_exists("C:/SRC/Renamed.TXT") && !fs_exists("C:/DEST/Renamed.TXT"));
+    assert(progress_begins == begins && errors == 0 && alerts == 1);
+    assert(state.tracking == UI_TRACK_NONE && state.drag_from == -2);
+    select_file(src, "Renamed.TXT");
+    state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
+    state.drag_moved = 0;
+    app_drag_drop(280, 280, 1);
+    assert(fs_exists("C:/SRC/Renamed.TXT") && progress_begins == begins);
+    saved_view = src->view;
+    src->view = 1;
+    select_file(src, "Renamed.TXT");
+    state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
+    state.drag_moved = 0;
+    app_drag_drop(150, 150, 0);
+    assert(fs_exists("C:/SRC/Renamed.TXT") && progress_begins == begins);
+    src->view = saved_view;
+    assert(fs_mkdir("C:/SRC", "DROP") == 0);
+    write_file("C:/SRC/MOVEIN.TXT");
+    app_refresh_folders();
+    folder_state_layout_xy(src, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, 200);
+    for (i = 0; i < src->n; i++) {
+        if (strcmp(src->ents[i].file->label, "DROP") == 0) {
+            break;
+        }
+    }
+    assert(i < src->n && (src->ents[i].file->attr & FS_ATTR_DIR));
+    x = state.windows[0].x + src->ents[i].x;
+    y = state.windows[0].y + src->ents[i].y;
+    select_file(src, "MOVEIN.TXT");
+    state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
+    state.drag_moved = 0;
+    app_drag_drop(x, y, 0);
+    assert(!fs_exists("C:/SRC/MOVEIN.TXT") && fs_exists("C:/SRC/DROP/MOVEIN.TXT"));
+    assert(progress_begins == begins + 1);
     select_file(src, "Renamed.TXT");
     state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
     state.track_wx = 10; state.track_wy = 10; state.drag_moved = 0;

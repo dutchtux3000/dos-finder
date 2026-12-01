@@ -144,6 +144,25 @@ app_drag_update(int mx, int my)
     }
 }
 
+/* True when dest is already the parent of every source. */
+static int
+drop_already_here(char *const *srcs, int n, const char *dest)
+{
+    char parent[FS_PATH_N];
+    int i;
+
+    if (dest == NULL || dest[0] == '\0' || n <= 0) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        if (fs_parent(srcs[i], parent, (int)sizeof(parent)) != 0
+            || plat_pathcasecmp(parent, dest) != 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static const UiIcon *
 ghost_icon(const FolderItem *e)
 {
@@ -267,6 +286,10 @@ app_drag_drop(int mx, int my, int ctrl)
     if (source && fs_folder_is_virtual(source->path)) {
         ui->tracking = UI_TRACK_NONE;
         ui->drag_from = -2;
+        if (g_drop_path[0] != '\0'
+            && plat_pathcasecmp(source->path, g_drop_path) == 0) {
+            return;
+        }
         app_connection_download(source, g_drop_path);
         return;
     }
@@ -283,22 +306,12 @@ app_drag_drop(int mx, int my, int ctrl)
         ui->drag_from = -2;
         return;
     }
-    if (g_drop_kind == UI_DROP_DESKTOP) {
-        char parent[FS_PATH_N];
-        int i, all_here;
-        all_here = 1;
-        for (i = 0; i < n; i++) {
-            if (fs_parent(srcs[i], parent, (int)sizeof(parent)) != 0
-                || plat_pathcasecmp(parent, g_drop_path) != 0) {
-                all_here = 0;
-                break;
-            }
-        }
-        if (all_here) {
-            ui->tracking = UI_TRACK_NONE;
-            ui->drag_from = -2;
-            return;
-        }
+    /* A drop into the folder that already holds every source does nothing.
+     * That covers the same file window, its folder icon, and the desktop. */
+    if (drop_already_here(srcs, n, g_drop_path)) {
+        ui->tracking = UI_TRACK_NONE;
+        ui->drag_from = -2;
+        return;
     }
     if (g_drop_kind == UI_DROP_TRASH) {
         ui->tracking = UI_TRACK_NONE;
