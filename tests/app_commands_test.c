@@ -31,6 +31,9 @@ int app_connection_open(unsigned long id, int raise_existing)
     (void)id; (void)raise_existing; return -1;
 }
 
+static struct _GR_videoMode app_mode = { .width = 640, .height = 480 };
+static struct _GR_driverInfo app_driver = { .curmode = &app_mode };
+const struct _GR_driverInfo *const GrDriverInfo = &app_driver;
 static UiState state;
 static int cancel_io, confirm_answer = 2, refreshes, destroyed, retargets;
 static int errors, alerts, prompt_cancel, eject_calls;
@@ -287,7 +290,13 @@ void ui_mark_dirty(void) { }
 void ui_zoom_cancel(void) { }
 void ui_invalidate_window(const UiWindow *w) { (void)w; }
 void ui_invalidate(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
-void ui_invalidate_icon_at(int x, int y) { (void)x; (void)y; }
+void ui_invalidate_icon_at(int x, int y, const char *label, int screen_w)
+{
+    (void)x;
+    (void)y;
+    (void)label;
+    (void)screen_w;
+}
 EditorDoc *editor_front(void) { return NULL; }
 void editor_clear(EditorDoc *d) { (void)d; assert(0); }
 void app_list_reveal(void) { list_reveals++; }
@@ -2170,6 +2179,42 @@ test_drag_ghosts(FolderView *src)
         assert(plate.w == 13 * 6 + 2 * UI_ICON_LABEL_PAD_X);
         assert(plate.h == 16 + 2 * UI_ICON_LABEL_PAD_Y);
         assert(plate.mask == NULL);
+        /* The second row is longer than the icon cell. The dirty
+         * rectangle has to cover that plate, not the cell. */
+        assert(ui_label_box(26, 56, "Ab ABCDEFGHIJKLMN", &plate) == 1);
+        assert(plate.w == 14 * 6 + 2 * UI_ICON_LABEL_PAD_X);
+        assert(plate.h == 16 + 2 * UI_ICON_LABEL_PAD_Y);
+        {
+            int bx, by, bw, bh, slot_x, slot_r;
+            ui_icon_bounds(10, 20, "Ab ABCDEFGHIJKLMN", 0,
+                           &bx, &by, &bw, &bh);
+            assert(bx == plate.x && by == 20);
+            assert(bx + bw == plate.x + plate.w);
+            assert(by + bh == plate.y + plate.h);
+            slot_x = 10 + UI_ICON / 2 - UI_ICON_GRID_W / 2
+                     - UI_ICON_LABEL_PAD_X;
+            slot_r = slot_x + UI_ICON_GRID_W + 2 * UI_ICON_LABEL_PAD_X;
+            assert(bx < slot_x);
+            assert(bx + bw > slot_r);
+            /* A desktop caption slides onto the screen. The old cell
+             * starts to the right of that plate. */
+            assert(ui_screen_label_box(600, 56,
+                                       "ABCDEFGHIJKLMNOPQRSTUVWXYZ01",
+                                       640, &plate) != 0);
+            ui_icon_bounds(584, 20, "ABCDEFGHIJKLMNOPQRSTUVWXYZ01", 640,
+                           &bx, &by, &bw, &bh);
+            assert(bx == plate.x && by == 20);
+            assert(bx + bw == plate.x + plate.w);
+            assert(by + bh == plate.y + plate.h);
+            slot_x = 584 + UI_ICON / 2 - UI_ICON_GRID_W / 2
+                     - UI_ICON_LABEL_PAD_X;
+            assert(bx < slot_x);
+            ui_icon_bounds(584, 20, "ABCDEFGHIJKLMNOPQRSTUVWXYZ01", 0,
+                           &bx, &by, &bw, &bh);
+            assert(ui_label_box(600, 56, "ABCDEFGHIJKLMNOPQRSTUVWXYZ01",
+                                &plate) == 1);
+            assert(bx == plate.x);
+        }
         assert(ui_icon_ghost_boxes(box, 4, 10, 20, NULL, 0, "A.TXT") == 2);
         assert(box[0].mask == NULL);
         assert(box[0].w == UI_ICON + 1 && box[0].h == UI_ICON + 1);

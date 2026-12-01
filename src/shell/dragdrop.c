@@ -31,7 +31,8 @@ drag_drop_icon(UiState *ui, int idx)
     if (idx < 0 || idx >= ui->ndesk) {
         return;
     }
-    ui_invalidate_icon_at(ui->desk[idx].x, ui->desk[idx].y);
+    ui_invalidate_icon_at(ui->desk[idx].x, ui->desk[idx].y,
+                          ui->desk[idx].label, UI_SCREEN_W);
 }
 
 void
@@ -364,7 +365,7 @@ app_marquee_update(int mx, int my)
 static void
 desk_marquee_select(UiState *ui, int mx, int my)
 {
-    int i, x0, y0, x1, y1, t, ix, iy, first;
+    int i, x0, y0, x1, y1, t, bx, by, bw, bh, first;
     unsigned char was[UI_MAX_DESK_ICONS];
 
     x0 = ui->track_orig_x;
@@ -386,10 +387,9 @@ desk_marquee_select(UiState *ui, int mx, int my)
     }
     first = -1;
     for (i = 0; i < ui->ndesk; i++) {
-        ix = ui->desk[i].x;
-        iy = ui->desk[i].y;
-        if (ix < x1 && ix + UI_ICON > x0
-            && iy < y1 && iy + UI_ICON + UI_ICON_LABEL_H > y0) {
+        ui_icon_bounds(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label,
+                       UI_SCREEN_W, &bx, &by, &bw, &bh);
+        if (bx < x1 && bx + bw > x0 && by < y1 && by + bh > y0) {
             ui->desk[i].selected = 1;
             if (first < 0) {
                 first = i;
@@ -404,7 +404,8 @@ desk_marquee_select(UiState *ui, int mx, int my)
     }
     for (i = 0; i < ui->ndesk && i < UI_MAX_DESK_ICONS; i++) {
         if (was[i] != (unsigned char)ui->desk[i].selected) {
-            ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y);
+            ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y,
+                                  ui->desk[i].label, UI_SCREEN_W);
         }
     }
 }
@@ -448,12 +449,19 @@ app_marquee_end(int mx, int my)
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
     {
-        int first;
+        int first, bx, by, bw, bh;
+        const char *label;
+
         first = -1;
         for (i = 0; i < m->n; i++) {
             ix = cx + m->ents[i].x - w->scroll_x;
             iy = cy + m->ents[i].y - w->scroll_y;
-            if (ix < x1 && ix + UI_ICON > x0 && iy < y1 && iy + UI_ICON > y0) {
+            label = NULL;
+            if (m->ents[i].file != NULL) {
+                label = m->ents[i].file->label;
+            }
+            ui_icon_bounds(ix, iy, label, 0, &bx, &by, &bw, &bh);
+            if (bx < x1 && bx + bw > x0 && by < y1 && by + bh > y0) {
                 m->ents[i].selected = 1;
                 if (first < 0) {
                     first = i;

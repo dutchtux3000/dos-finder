@@ -1492,10 +1492,12 @@ ui_frame(void)
 static int
 desk_hit(int mx, int my)
 {
-    int i;
+    int i, x, y, w, h;
+
     for (i = 0; i < g_ui.ndesk; i++) {
-        if (ui_in_rect(mx, my, g_ui.desk[i].x, g_ui.desk[i].y,
-                       UI_ICON, UI_ICON + UI_ICON_LABEL_H)) {
+        ui_icon_bounds(g_ui.desk[i].x, g_ui.desk[i].y, g_ui.desk[i].label,
+                       UI_SCREEN_W, &x, &y, &w, &h);
+        if (ui_in_rect(mx, my, x, y, w, h)) {
             return i;
         }
     }
@@ -1572,7 +1574,8 @@ desk_paint_delta(const unsigned char *was)
 
     for (i = 0; i < g_ui.ndesk && i < UI_MAX_DESK_ICONS; i++) {
         if (was[i] != (unsigned char)g_ui.desk[i].selected) {
-            ui_invalidate_icon_at(g_ui.desk[i].x, g_ui.desk[i].y);
+            ui_invalidate_icon_at(g_ui.desk[i].x, g_ui.desk[i].y,
+                                  g_ui.desk[i].label, UI_SCREEN_W);
         }
     }
 }

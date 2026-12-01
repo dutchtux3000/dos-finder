@@ -332,7 +332,7 @@ draw_folder(UiWindow *w)
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     if (m->view == 0) {
         int clip_x1, clip_y1, clip_x2, clip_y2;
-        int slot_x, slot_y, slot_w, slot_h;
+        int bx, by, bw, bh;
         GrGetClipBox(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
         folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
         cols = (cw - 16) / UI_ICON_GRID_W;
@@ -345,12 +345,9 @@ draw_folder(UiWindow *w)
             e = &m->ents[i];
             ix = cx + e->x - w->scroll_x;
             iy = cy + e->y - w->scroll_y;
-            slot_x = ix + UI_ICON / 2 - UI_ICON_GRID_W / 2 - UI_ICON_LABEL_PAD_X;
-            slot_y = iy;
-            slot_w = UI_ICON_GRID_W + 2 * UI_ICON_LABEL_PAD_X;
-            slot_h = UI_ICON + UI_ICON_LABEL_GAP + UI_ICON_LABEL_H;
-            if (slot_x > clip_x2 || slot_x + slot_w - 1 < clip_x1
-                || slot_y > clip_y2 || slot_y + slot_h - 1 < clip_y1) {
+            ui_icon_bounds(ix, iy, e->file->label, 0, &bx, &by, &bw, &bh);
+            if (bx > clip_x2 || bx + bw - 1 < clip_x1
+                || by > clip_y2 || by + bh - 1 < clip_y1) {
                 continue;
             }
             ui_icon_blit(ix, iy, ent_icon(e), e->selected);
@@ -631,11 +628,18 @@ app_icon_scroll_items(int old_idx, int new_idx)
 static int
 hit_icon(FolderView *m, int cx, int cy, int mx, int my, int sx, int sy)
 {
-    int i, ix, iy;
+    int i, ix, iy, x, y, w, h;
+    const char *label;
+
     for (i = 0; i < m->n; i++) {
         ix = cx + m->ents[i].x - sx;
         iy = cy + m->ents[i].y - sy;
-        if (ui_in_rect(mx, my, ix, iy, UI_ICON, UI_ICON + UI_ICON_LABEL_H)) {
+        label = NULL;
+        if (m->ents[i].file != NULL) {
+            label = m->ents[i].file->label;
+        }
+        ui_icon_bounds(ix, iy, label, 0, &x, &y, &w, &h);
+        if (ui_in_rect(mx, my, x, y, w, h)) {
             return i;
         }
     }
@@ -687,7 +691,10 @@ app_inval_folder_entry(FolderView *m, int idx)
         folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
         ix = cx + m->ents[idx].x - w->scroll_x;
         iy = cy + m->ents[idx].y - w->scroll_y;
-        ui_invalidate_icon_at(ix, iy);
+        ui_invalidate_icon_at(ix, iy,
+                              m->ents[idx].file != NULL
+                                  ? m->ents[idx].file->label : NULL,
+                              0);
         return;
     }
     yy = cy + UI_LIST_HEADER_H + idx * UI_LIST_ROW_H - w->scroll_y;

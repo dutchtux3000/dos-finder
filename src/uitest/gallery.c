@@ -2846,12 +2846,13 @@ static int
 desk_at(int mx, int my)
 {
     UiState *ui;
-    int i;
+    int i, x, y, w, h;
 
     ui = ui_get();
     for (i = 0; i < ui->ndesk; i++) {
-        if (ui_in_rect(mx, my, ui->desk[i].x, ui->desk[i].y,
-                       UI_ICON, UI_ICON + UI_ICON_LABEL_H)) {
+        ui_icon_bounds(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label,
+                       UI_SCREEN_W, &x, &y, &w, &h);
+        if (ui_in_rect(mx, my, x, y, w, h)) {
             return i;
         }
     }
@@ -2878,7 +2879,8 @@ inval_desk(UiState *ui, int idx)
     if (idx < 0 || idx >= ui->ndesk) {
         return;
     }
-    ui_invalidate_icon_at(ui->desk[idx].x, ui->desk[idx].y);
+    ui_invalidate_icon_at(ui->desk[idx].x, ui->desk[idx].y,
+                          ui->desk[idx].label, UI_SCREEN_W);
 }
 
 static void

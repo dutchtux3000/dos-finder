@@ -371,8 +371,12 @@ void ui_invalidate(int x, int y, int w, int h);
 /* Window rectangle plus its drop shadow. A window whose rectangle and
  * shadow lie inside higher windows adds nothing. */
 void ui_invalidate_window(const UiWindow *w);
-/* Icon bitmap and the caption under it. */
-void ui_invalidate_icon_at(int ix, int iy);
+/* Bitmap union the caption plate. screen_w > 0 slides a desktop
+ * caption onto that width. 0 leaves a folder caption centered. */
+void ui_icon_bounds(int ix, int iy, const char *label, int screen_w,
+                    int *x, int *y, int *w, int *h);
+/* Dirty the bitmap and the caption plate. Same screen_w as ui_icon_bounds. */
+void ui_invalidate_icon_at(int ix, int iy, const char *label, int screen_w);
 int  ui_is_tracking(void);
 void ui_set_dblclick_ms(int ms);
 int  ui_dblclick_ms(void);
@@ -607,12 +611,15 @@ void ui_draw_down_glyph(int x, int y, int invert);
 int  ui_submenu_glyph_w(void);
 int  ui_submenu_glyph_h(void);
 void ui_draw_submenu_glyph(int x, int y, int invert);
+/* Center a caption on cx. The plate is not slid onto the screen.
+ * Desktop icons shift cx with ui_screen_label_box first. */
 void ui_draw_label(int cx, int y, const char *s, int selected);
 /* Caption plate. cx is the icon center and y is the first text row.
  * The box includes the padding and is not slid onto the screen.
  * Returns 0 when s or box is NULL. */
 int  ui_label_box(int cx, int y, const char *s, UiBox *box);
-/* Lay out a caption within the screen and return its horizontal shift. */
+/* Lay out a desktop caption within the screen and return its
+ * horizontal shift. Folder windows do not use this. */
 int  ui_screen_label_box(int cx, int y, const char *s, int screen_w, UiBox *box);
 /* Icon outline plus the caption plate under it. Returns 1 or 2.
  * icon supplies the bitmap. small uses the 16 px art and skips the name.

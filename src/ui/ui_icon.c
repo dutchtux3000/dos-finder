@@ -2,22 +2,19 @@
 #include "ui/damage.h"
 
 void
-ui_invalidate_icon_at(int ix, int iy)
+ui_invalidate_icon_at(int ix, int iy, const char *label, int screen_w)
 {
     int x, y, w, h;
 
-    /* The caption is centered and can be wider than the bitmap. */
-    x = ix + UI_ICON / 2 - UI_ICON_GRID_W / 2 - UI_ICON_LABEL_PAD_X;
-    y = iy;
-    w = UI_ICON_GRID_W + 2 * UI_ICON_LABEL_PAD_X;
-    h = UI_ICON + UI_ICON_LABEL_GAP + UI_ICON_LABEL_H;
+    ui_icon_bounds(ix, iy, label, screen_w, &x, &y, &w, &h);
     ui_invalidate(x, y, w, h);
 }
 
 static void
 draw_desk_icon(const UiDeskIcon *ic)
 {
-    int inv, lx;
+    int inv, lx, ly;
+    UiBox box;
     UiState *ui;
 
     ui = ui_get();
@@ -32,14 +29,17 @@ draw_desk_icon(const UiDeskIcon *ic)
                          ic->y + UI_ICON - ic->badge.h, inv);
     }
     lx = ic->x + UI_ICON / 2;
-    ui_draw_label(lx, ic->y + UI_ICON + UI_ICON_LABEL_GAP, ic->label, inv);
+    ly = ic->y + UI_ICON + UI_ICON_LABEL_GAP;
+    /* Keep the caption on the screen. Folder windows do not do this. */
+    lx += ui_screen_label_box(lx, ly, ic->label, UI_SCREEN_W, &box);
+    ui_draw_label(lx, ly, ic->label, inv);
 }
 
 void
 ui_draw_desktop_in(int x, int y, int w, int h)
 {
     UiState *ui;
-    int i, y1, y2, ix, iy, iw, ih;
+    int i, y1, y2, bx, by, bw, bh;
 
     ui = ui_get();
     y2 = y + h - 1;
@@ -51,11 +51,9 @@ ui_draw_desktop_in(int x, int y, int w, int h)
         ui_fill_desktop(x, y1, x + w - 1, y2);
     }
     for (i = 0; i < ui->ndesk; i++) {
-        ix = ui->desk[i].x + UI_ICON / 2 - UI_ICON_GRID_W / 2 - UI_ICON_LABEL_PAD_X;
-        iy = ui->desk[i].y;
-        iw = UI_ICON_GRID_W + 2 * UI_ICON_LABEL_PAD_X;
-        ih = UI_ICON + UI_ICON_LABEL_GAP + UI_ICON_LABEL_H;
-        if (!ui_damage_overlap(ix, iy, iw, ih, x, y, w, h)) {
+        ui_icon_bounds(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label,
+                       UI_SCREEN_W, &bx, &by, &bw, &bh);
+        if (!ui_damage_overlap(bx, by, bw, bh, x, y, w, h)) {
             continue;
         }
         draw_desk_icon(&ui->desk[i]);

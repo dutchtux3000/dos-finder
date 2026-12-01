@@ -213,7 +213,7 @@ Track is one horizontal black line, 120 px (`SET_TRACK_W`) in Settings, at `y+10
 
 ### Icon and caption
 
-`ui_icon_blit` is 32×32. `ui_icon_blit16` is 16×16. `ui_draw_label` centers a `PC6x8` caption under the bitmap at `UI_ICON + UI_ICON_LABEL_GAP`. A name wider than `UI_ICON_GRID_W` wraps on the first space, or hard-cuts at 15 cells and ends with `...`. The plate always has 4 px horizontal and 2 px vertical padding, selected or not, so the desktop dither does not touch the letters.
+`ui_icon_blit` is 32×32. `ui_icon_blit16` is 16×16. `ui_draw_label` centers a `PC6x8` caption under the bitmap at `UI_ICON + UI_ICON_LABEL_GAP`. A name wider than `UI_ICON_GRID_W` wraps on the first space, or hard-cuts at 15 cells and ends with `...`. The plate always has 4 px horizontal and 2 px vertical padding, selected or not, so the desktop dither does not touch the letters. A desktop caption slides horizontally so the plate stays on the screen. A caption in a window stays under its icon and clips with that window. The dirty rectangle, the click target, and the marquee are the bitmap union that plate, including a two-line caption wider than the icon cell and a desktop caption after it slides.
 
 ### List
 

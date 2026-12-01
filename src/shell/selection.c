@@ -128,7 +128,7 @@ app_deselect_desktop(void)
             continue;
         }
         ui->desk[i].selected = 0;
-        ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y);
+        ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label, UI_SCREEN_W);
     }
 }
 
@@ -136,11 +136,12 @@ int
 app_desk_hit(int mx, int my)
 {
     UiState *ui;
-    int i;
+    int i, x, y, w, h;
     ui = ui_get();
     for (i = 0; i < ui->ndesk; i++) {
-        if (ui_in_rect(mx, my, ui->desk[i].x, ui->desk[i].y,
-                       UI_ICON, UI_ICON + UI_ICON_LABEL_H)) {
+        ui_icon_bounds(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label,
+                       UI_SCREEN_W, &x, &y, &w, &h);
+        if (ui_in_rect(mx, my, x, y, w, h)) {
             return i;
         }
     }
@@ -711,7 +712,8 @@ app_handle_key(GrEvent *ev)
             app_deselect_desktop();
             ui->desk[idx].selected = 1;
             ui->desk_anchor = idx;
-            ui_invalidate_icon_at(ui->desk[idx].x, ui->desk[idx].y);
+            ui_invalidate_icon_at(ui->desk[idx].x, ui->desk[idx].y,
+                              ui->desk[idx].label, UI_SCREEN_W);
             return;
         }
     } else {
@@ -906,7 +908,8 @@ app_handle_key(GrEvent *ev)
         || k == GrKey_Left || k == GrKey_Right)) {
         app_deselect_folders();
         ui->desk[0].selected = 1;
-        ui_invalidate_icon_at(ui->desk[0].x, ui->desk[0].y);
+        ui_invalidate_icon_at(ui->desk[0].x, ui->desk[0].y,
+                              ui->desk[0].label, UI_SCREEN_W);
         return;
     }
     if (k == GrKey_Up && idx > 0) {
@@ -914,24 +917,26 @@ app_handle_key(GrEvent *ev)
             for (i = 0; i < ui->ndesk; i++) {
                 if (ui->desk[i].selected) {
                     ui->desk[i].selected = 0;
-                    ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y);
+                    ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label, UI_SCREEN_W);
                 }
             }
         }
         app_deselect_folders();
         ui->desk[idx - 1].selected = 1;
-        ui_invalidate_icon_at(ui->desk[idx - 1].x, ui->desk[idx - 1].y);
+        ui_invalidate_icon_at(ui->desk[idx - 1].x, ui->desk[idx - 1].y,
+                              ui->desk[idx - 1].label, UI_SCREEN_W);
     } else if (k == GrKey_Down && idx >= 0 && idx + 1 < ui->ndesk) {
         if (!shift) {
             for (i = 0; i < ui->ndesk; i++) {
                 if (ui->desk[i].selected) {
                     ui->desk[i].selected = 0;
-                    ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y);
+                    ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label, UI_SCREEN_W);
                 }
             }
         }
         app_deselect_folders();
         ui->desk[idx + 1].selected = 1;
-        ui_invalidate_icon_at(ui->desk[idx + 1].x, ui->desk[idx + 1].y);
+        ui_invalidate_icon_at(ui->desk[idx + 1].x, ui->desk[idx + 1].y,
+                              ui->desk[idx + 1].label, UI_SCREEN_W);
     }
 }

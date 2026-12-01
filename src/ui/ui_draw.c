@@ -371,6 +371,46 @@ ui_icon_ghost_boxes(UiBox *out, int max, int x, int y,
     return 2;
 }
 
+void
+ui_icon_bounds(int ix, int iy, const char *label, int screen_w,
+               int *x, int *y, int *w, int *h)
+{
+    UiBox plate;
+    int cx, ly, x1, y1, x2, y2, have;
+
+    x1 = ix;
+    y1 = iy;
+    x2 = ix + UI_ICON;
+    y2 = iy + UI_ICON;
+    have = 0;
+    cx = ix + UI_ICON / 2;
+    ly = iy + UI_ICON + UI_ICON_LABEL_GAP;
+    if (label != NULL && ui_label_box(cx, ly, label, &plate)) {
+        have = 1;
+        if (screen_w > 0) {
+            ui_screen_label_box(cx, ly, label, screen_w, &plate);
+        }
+    }
+    if (have) {
+        if (plate.x < x1) {
+            x1 = plate.x;
+        }
+        if (plate.y < y1) {
+            y1 = plate.y;
+        }
+        if (plate.x + plate.w > x2) {
+            x2 = plate.x + plate.w;
+        }
+        if (plate.y + plate.h > y2) {
+            y2 = plate.y + plate.h;
+        }
+    }
+    *x = x1;
+    *y = y1;
+    *w = x2 - x1;
+    *h = y2 - y1;
+}
+
 int
 ui_screen_label_box(int cx, int y, const char *s, int screen_w, UiBox *box)
 {
@@ -400,9 +440,13 @@ ui_draw_label(int cx, int y, const char *s, int selected)
     if (s == NULL) {
         return;
     }
-    /* Same 6x8 face as the folder info strip. Height stays 8. */
+    /* Same 6x8 face as the folder info strip. Height stays 8.
+     * The plate stays centered on cx. Desktop icons shift cx first
+     * so only those captions stay on the screen. */
     label_split(s, l1, l2, &lines, &w1, &w2);
-    cx += ui_screen_label_box(cx, y, s, UI_SCREEN_W, &box);
+    if (!ui_label_box(cx, y, s, &box)) {
+        return;
+    }
     fg = selected ? GrWhite() : GrBlack();
     bg = selected ? GrBlack() : GrWhite();
     /* Same margin when the caption is not selected, so the desktop
