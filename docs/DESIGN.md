@@ -1143,7 +1143,7 @@ lifetimes without graphics.
 
 If `readdir` exceeds 2048, list the first 2048 and Alert “This folder has too many items (showing 2048).”
 
-Icon view: place entries on `UI_ICON_GRID_W` × `UI_ICON_GRID_H` cells, left-to-right, top-to-bottom, padded 16px. Selection:
+Icon view: place entries on `UI_ICON_GRID_W` × `UI_ICON_GRID_H` cells, left-to-right, top-to-bottom. The first icon is `UI_ICON_VIEW_PAD` below the content and centered in its cell (`UI_ICON_VIEW_X`), so a caption keeps that same gap on the left. Selection:
 
 - Click: select one, deselect others, and set the anchor. A press on an icon that is already selected leaves the group, so it can be dragged. Releasing without moving leaves that group selected.
 - Shift-click: select the range from the anchor through the clicked icon, in grid order (left to right, top to bottom). Icons outside the range are deselected. The anchor stays. With no anchor yet, the click selects that icon and sets the anchor. Ctrl+Shift-click adds the range and leaves icons outside it selected.

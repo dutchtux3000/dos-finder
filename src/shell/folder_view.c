@@ -317,6 +317,40 @@ draw_list_rows(UiWindow *w, FolderView *m, int cx, int cy, int cw, int ch,
     ui_clip_pop();
 }
 
+static int
+icon_cols(int cw)
+{
+    int cols;
+
+    cols = (cw - UI_ICON_VIEW_PAD) / UI_ICON_GRID_W;
+    if (cols < 1) {
+        cols = 1;
+    }
+    return cols;
+}
+
+static void
+layout_folder_icons(FolderView *m, int cw)
+{
+    folder_state_layout_icons(m, cw);
+}
+
+static void
+icon_content_size(UiWindow *w, FolderView *m, int cw, int *cols_out)
+{
+    int cols;
+
+    cols = icon_cols(cw);
+    layout_folder_icons(m, cw);
+    w->content_w = UI_ICON_VIEW_PAD + UI_ICON_GRID_W * cols;
+    w->content_h = UI_ICON_VIEW_PAD
+        + ((m->n + cols - 1) / cols) * UI_ICON_GRID_H
+        + UI_ICON_VIEW_PAD;
+    if (cols_out != NULL) {
+        *cols_out = cols;
+    }
+}
+
 static void
 draw_folder(UiWindow *w)
 {
@@ -334,13 +368,7 @@ draw_folder(UiWindow *w)
         int clip_x1, clip_y1, clip_x2, clip_y2;
         int bx, by, bw, bh;
         GrGetClipBox(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
-        folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
-        cols = (cw - 16) / UI_ICON_GRID_W;
-        if (cols < 1) {
-            cols = 1;
-        }
-        w->content_w = 16 + UI_ICON_GRID_W * cols;
-        w->content_h = 16 + ((m->n + cols - 1) / cols) * UI_ICON_GRID_H + 16;
+        icon_content_size(w, m, cw, &cols);
         for (i = 0; i < m->n; i++) {
             e = &m->ents[i];
             ix = cx + e->x - w->scroll_x;
@@ -429,21 +457,14 @@ clamp_scroll(UiWindow *w, int cw, int ch)
 static void
 icon_metrics(UiWindow *w, FolderView *m, int *cw_out, int *ch_out, int *cols_out)
 {
-    int cx, cy, cw, ch, cols;
+    int cx, cy, cw, ch;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     (void)cx;
     (void)cy;
-    folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
-    cols = (cw - 16) / UI_ICON_GRID_W;
-    if (cols < 1) {
-        cols = 1;
-    }
-    w->content_w = 16 + UI_ICON_GRID_W * cols;
-    w->content_h = 16 + ((m->n + cols - 1) / cols) * UI_ICON_GRID_H + 16;
+    icon_content_size(w, m, cw, cols_out);
     *cw_out = cw;
     *ch_out = ch;
-    *cols_out = cols;
 }
 
 void
@@ -551,12 +572,15 @@ app_icon_reveal(void)
         return;
     }
     icon_metrics(w, m, &cw, &ch, &cols);
-    (void)cols;
     e = &m->ents[idx];
-    /* First icon includes the grid pad so Home shows the top of the window. */
+    /* First icon includes the grid pad so Home shows the top of the window.
+     * Other columns include the caption that hangs left of the bitmap. */
     top = (idx == 0) ? 0 : e->y;
     bot = e->y + UI_ICON_GRID_H;
-    left = (idx == 0) ? 0 : e->x;
+    left = e->x - UI_ICON_LABEL_OVERHANG;
+    if ((idx % cols) == 0 || left < 0) {
+        left = 0;
+    }
     right = e->x + UI_ICON_GRID_W;
     if (top < w->scroll_y) {
         w->scroll_y = top;
@@ -688,7 +712,7 @@ app_inval_folder_entry(FolderView *m, int idx)
     }
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     if (m->view == 0) {
-        folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
+        layout_folder_icons(m, cw);
         ix = cx + m->ents[idx].x - w->scroll_x;
         iy = cy + m->ents[idx].y - w->scroll_y;
         ui_invalidate_icon_at(ix, iy,
@@ -936,7 +960,7 @@ folder_event(UiWindow *w, GrEvent *ev)
         return 1;
     }
 
-    folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
+    layout_folder_icons(m, cw);
     hit = hit_icon(m, cx, cy, mx, my, w->scroll_x, w->scroll_y);
     if (hit >= 0) {
         press_item(m, w, hit, shift, ctrl, 0, ev->time, mx, my);
@@ -1381,15 +1405,7 @@ clamp_folder_scroll(UiWindow *w, FolderView *m)
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     if (m->view == 0) {
-        int cols;
-
-        folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
-        cols = (cw - 16) / UI_ICON_GRID_W;
-        if (cols < 1) {
-            cols = 1;
-        }
-        w->content_w = 16 + UI_ICON_GRID_W * cols;
-        w->content_h = 16 + ((m->n + cols - 1) / cols) * UI_ICON_GRID_H + 16;
+        icon_content_size(w, m, cw, NULL);
     } else {
         list_content_size(w, m, cw);
     }
@@ -1568,7 +1584,7 @@ app_zoom_from_entry(FolderView *m, int idx)
     }
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     if (m->view == 0) {
-        folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
+        layout_folder_icons(m, cw);
         ix = cx + m->ents[idx].x - w->scroll_x;
         iy = cy + m->ents[idx].y - w->scroll_y;
         ui_zoom_from(ix, iy, UI_ICON, UI_ICON);

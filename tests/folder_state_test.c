@@ -315,8 +315,8 @@ test_independent_views(void)
     memcpy(before, data.listing.ents, sizeof(before));
     folder_state_click_sel(&a, 0, 0, 0);
     folder_state_click_sel(&b, 2, 0, 0);
-    folder_state_layout_xy(&a, 16, 80, 60, 176);
-    folder_state_layout_xy(&b, 16, 80, 60, 96);
+    folder_state_layout_xy(&a, 16, 16, 80, 60, 176);
+    folder_state_layout_xy(&b, 16, 16, 80, 60, 96);
     expect(a.ents[1].x == 96 && a.ents[1].y == 16
            && b.ents[1].x == 16 && b.ents[1].y == 76,
            "each view keeps its own icon grid");

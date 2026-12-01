@@ -2,6 +2,7 @@
 #include <errno.h>
 #include <string.h>
 #include "shell/folder_state.h"
+#include "ui/ui_metrics.h"
 #include "platform/plat.h"
 #include "platform/perf.h"
 #include "platform/plat_memory.h"
@@ -256,19 +257,39 @@ folder_state_choose_column(FolderView *m, int sort, int from_list)
 }
 
 void
-folder_state_layout_xy(FolderView *m, int pad, int cell_w, int cell_h, int content_w)
+folder_state_layout_xy(FolderView *m, int pad_x, int pad_y,
+                       int cell_w, int cell_h, int content_w)
 {
     int cols, i;
     if (m == NULL) {
         return;
     }
-    cols = (content_w - pad) / cell_w;
+    cols = (content_w - pad_x) / cell_w;
     if (cols < 1) {
         cols = 1;
     }
     for (i = 0; i < m->n; i++) {
-        m->ents[i].x = pad + (i % cols) * cell_w;
-        m->ents[i].y = pad + (i / cols) * cell_h;
+        m->ents[i].x = pad_x + (i % cols) * cell_w;
+        m->ents[i].y = pad_y + (i / cols) * cell_h;
+    }
+}
+
+void
+folder_state_layout_icons(FolderView *m, int content_w)
+{
+    int cols, i;
+
+    if (m == NULL) {
+        return;
+    }
+    /* Count columns from the top pad so centering does not drop one. */
+    cols = (content_w - UI_ICON_VIEW_PAD) / UI_ICON_GRID_W;
+    if (cols < 1) {
+        cols = 1;
+    }
+    for (i = 0; i < m->n; i++) {
+        m->ents[i].x = UI_ICON_VIEW_X + (i % cols) * UI_ICON_GRID_W;
+        m->ents[i].y = UI_ICON_VIEW_PAD + (i / cols) * UI_ICON_GRID_H;
     }
 }
 void

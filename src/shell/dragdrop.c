@@ -102,7 +102,7 @@ app_drag_update(int mx, int my)
             && source && fs_folder_is_virtual(source->path)) m = NULL;
         ui_window_content_rect(w, &cx, &cy, &cw, &ch);
         if (m && m->view == 0 && ui_in_rect(mx, my, cx, cy, cw, ch)) {
-            folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
+            folder_state_layout_icons(m, cw);
             hit = -1;
             {
                 int i, ix, iy;
@@ -228,7 +228,7 @@ app_drag_ghosts(int mx, int my, struct UiBox *out, int max)
     dy = my - ui->track_wy;
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     if (m->view == 0) {
-        folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
+        folder_state_layout_icons(m, cw);
     }
     n = 0;
     for (i = 0; i < m->n && n < max; i++) {
@@ -447,7 +447,7 @@ app_marquee_end(int mx, int my)
         int t = y0; y0 = y1; y1 = t;
     }
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    folder_state_layout_xy(m, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, cw);
+    folder_state_layout_icons(m, cw);
     {
         int first, bx, by, bw, bh;
         const char *label;

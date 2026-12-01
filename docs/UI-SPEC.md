@@ -106,6 +106,7 @@ Logical pixels. `UI_SCREEN_W` and `UI_SCREEN_H` are `GrScreenX()` and `GrScreenY
 | `UI_ICON_LABEL_PAD_X` / `_Y` | 4 / 2 | Inside the caption plate |
 | `UI_ICON_LABEL_H` | 24 | |
 | `UI_ICON_GRID_W` / `_H` | 80 / 64 | Folder icon cell |
+| `UI_ICON_VIEW_PAD` / `_X` | 16 / 40 | Top gap, and the first icon after it is centered in the cell |
 | `UI_DESK_RIGHT` / `UI_DESK_GAP` | 24 / 8 | Desktop column inset and gap |
 | `UI_DIALOG_FRAME` | 5 | 1 px black, 2 px white, 2 px black |
 | `UI_DIALOG_W` | 420 | Alert and Confirm |
@@ -213,7 +214,7 @@ Track is one horizontal black line, 120 px (`SET_TRACK_W`) in Settings, at `y+10
 
 ### Icon and caption
 
-`ui_icon_blit` is 32×32. `ui_icon_blit16` is 16×16. `ui_draw_label` centers a `PC6x8` caption under the bitmap at `UI_ICON + UI_ICON_LABEL_GAP`. A name wider than `UI_ICON_GRID_W` wraps on the first space, or hard-cuts at 15 cells and ends with `...`. The plate always has 4 px horizontal and 2 px vertical padding, selected or not, so the desktop dither does not touch the letters. A desktop caption slides horizontally so the plate stays on the screen. A caption in a window stays under its icon and clips with that window. The dirty rectangle, the click target, and the marquee are the bitmap union that plate, including a two-line caption wider than the icon cell and a desktop caption after it slides.
+`ui_icon_blit` is 32×32. `ui_icon_blit16` is 16×16. `ui_draw_label` centers a `PC6x8` caption under the bitmap at `UI_ICON + UI_ICON_LABEL_GAP`. A name wider than `UI_ICON_GRID_W` wraps on the first space, or hard-cuts at 15 cells and ends with `...`. The plate always has 4 px horizontal and 2 px vertical padding, selected or not, so the desktop dither does not touch the letters. A desktop caption slides horizontally so the plate stays on the screen. A caption in a window stays under its icon and clips with that window. The icon is centered in its cell, so that caption keeps the same gap on the left as the icon has above it. The dirty rectangle, the click target, and the marquee are the bitmap union that plate, including a two-line caption wider than the icon cell and a desktop caption after it slides.
 
 ### List
 

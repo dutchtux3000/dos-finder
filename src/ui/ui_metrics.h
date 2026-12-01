@@ -39,6 +39,12 @@
 #define UI_ICON_LABEL_PAD_Y  2
 #define UI_ICON_GRID_W       80
 #define UI_ICON_GRID_H       64
+/* Space above a folder icon. The icon is centered in its cell, so a
+ * caption keeps that same gap on the left. A 15-cell line can still
+ * reach 33 px left of the bitmap. */
+#define UI_ICON_VIEW_PAD     16
+#define UI_ICON_VIEW_X       (UI_ICON_VIEW_PAD + (UI_ICON_GRID_W - UI_ICON) / 2)
+#define UI_ICON_LABEL_OVERHANG ((15 * 6 + 2 * UI_ICON_LABEL_PAD_X) / 2 - UI_ICON / 2)
 #define UI_DESK_RIGHT        24
 #define UI_DESK_GAP          8
 #define UI_SHADOW            2

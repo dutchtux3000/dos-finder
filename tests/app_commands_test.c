@@ -847,7 +847,7 @@ test_drag(FolderView *src)
     assert(fs_mkdir("C:/SRC", "DROP") == 0);
     write_file("C:/SRC/MOVEIN.TXT");
     app_refresh_folders();
-    folder_state_layout_xy(src, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, 200);
+    folder_state_layout_icons(src, 200);
     for (i = 0; i < src->n; i++) {
         if (strcmp(src->ents[i].file->label, "DROP") == 0) {
             break;
@@ -1192,7 +1192,7 @@ test_ftp_upload(FolderView *src)
     assert(strcmp(uploaded_to, "/ftp-test/B.TXT") == 0);
     assert(state.tracking == UI_TRACK_NONE && state.drag_from == -2);
 
-    folder_state_layout_xy(remote, 16, UI_ICON_GRID_W, UI_ICON_GRID_H, 200);
+    folder_state_layout_icons(remote, 200);
     for (i = 0; i < remote->n; i++)
         if (strcmp(remote->ents[i].file->label, "SUB") == 0) break;
     assert(i < remote->n);
@@ -2214,6 +2214,15 @@ test_drag_ghosts(FolderView *src)
             assert(ui_label_box(600, 56, "ABCDEFGHIJKLMNOPQRSTUVWXYZ01",
                                 &plate) == 1);
             assert(bx == plate.x);
+            /* A 12-character name keeps the same left gap as the
+             * space above the icon. A longer line stays inside. */
+            ui_icon_bounds(UI_ICON_VIEW_X, UI_ICON_VIEW_PAD, "COPYTEST.EXE",
+                           0, &bx, &by, &bw, &bh);
+            assert(bx == UI_ICON_VIEW_PAD);
+            ui_icon_bounds(UI_ICON_VIEW_X, UI_ICON_VIEW_PAD,
+                           "ABCDEFGHIJKLMNOPQRSTUVWXYZ01", 0,
+                           &bx, &by, &bw, &bh);
+            assert(bx > 0 && bx < UI_ICON_VIEW_PAD);
         }
         assert(ui_icon_ghost_boxes(box, 4, 10, 20, NULL, 0, "A.TXT") == 2);
         assert(box[0].mask == NULL);

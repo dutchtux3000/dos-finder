@@ -48,7 +48,11 @@ int folder_state_reload(FolderView *v);
 void folder_state_sort(FolderView *v);
 /* Repeated list column reverses direction; entering list starts ascending. */
 void folder_state_choose_column(FolderView *v, int sort, int from_list);
-void folder_state_layout_xy(FolderView *v, int pad, int cell_w, int cell_h, int content_w);
+/* pad_x and pad_y are the first icon's origin. Columns use pad_x. */
+void folder_state_layout_xy(FolderView *v, int pad_x, int pad_y,
+                            int cell_w, int cell_h, int content_w);
+/* Folder icon view. Column count keeps the top pad. The icon is centered. */
+void folder_state_layout_icons(FolderView *v, int content_w);
 void folder_state_clear_sel(FolderView *v);
 /* Shift ranges from anchor; Ctrl toggles; both add a range. */
 void folder_state_click_sel(FolderView *v, int idx, int shift, int ctrl);
