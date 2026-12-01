@@ -76,7 +76,6 @@ menus_build_finder(void)
     menu_add_item(m, "Clean Up", 0, 0, 1, CMD_CLEAN_UP);
     menu_add_item(m, "Empty Trash", 0, 0, 1, CMD_EMPTY_TRASH);
     menu_add_item(m, "Eject", 0, 0, 1, CMD_EJECT);
-    menu_add_item(m, "Erase Disk", 0, 0, 1, CMD_ERASE_DISK);
     menu_add_sep(m);
     menu_add_item(m, "Manage Connections...", 0, 0, 0, CMD_MANAGE_CONNECTIONS);
 
@@ -285,7 +284,6 @@ finder_menu_command(int cmd, int front)
         break;
     case CMD_PRINT:
     case CMD_CLEAN_UP:
-    case CMD_ERASE_DISK:
         plat_beep();
         break;
     default:

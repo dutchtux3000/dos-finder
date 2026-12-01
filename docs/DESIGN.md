@@ -2016,7 +2016,7 @@ Editor File menu: New (untitled), Open, Close, Save, Save As, Revert, separator,
 | Clean Up | **disabled** or omit |
 | Empty Trash | Enabled when any hard-disk Trash folder is not empty. Asks, then deletes every such folder's contents. Each folder stays. |
 | Eject | Open a selected CD-ROM tray, or confirm disconnecting the active FTP connection |
-| Erase Disk / Initialize | **disabled** (too destructive; Confirm Dialog.png is the visual spec for Confirm in general, not a feature we ship) |
+| Erase Disk / Initialize | omitted |
 | Set Startup | omitted |
 
 ### Window
