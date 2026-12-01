@@ -129,7 +129,7 @@ Logical pixels. `UI_SCREEN_W` and `UI_SCREEN_H` are `GrScreenX()` and `GrScreenY
 | `UI_LIST_COL_NAME` / `_SIZE` / `_KIND` / `_DATE` | 200 / 72 / 88 / 72 | Date is `MM/DD/YYYY` |
 | `UI_DESK_PATTERNS` | 10 | |
 
-Document windows open at 440×280. **Edit > Find** shows a 20 px Find bar under the title, and the scrolling text then starts below it. A picture starts with the same frame and sizes it to the image and zoom within the available screen. A folder window opens at 400×280. The first folder or document window opens at (44, 42). Each later folder or document steps 24 px right and 20 px down. They share those steps. A step that already holds one of them, or that would leave that window's frame off the screen, is skipped. At most 16 windows, and at most 8 of those are folders. The next one alerts “Too many windows to open.” and is refused. Info has its own pool of 8, with the same alert.
+Document windows open at 440×280. **Edit > Find** shows a 20 px Search bar under the title. **Edit > Replace** adds a second 20 px row, 40 px in all. Find while that row is open returns to the 20 px bar. The scrolling text then starts below that bar. A picture starts with the same frame and sizes it to the image and zoom within the available screen. A folder window opens at 400×280. The first folder or document window opens at (44, 42). Each later folder or document steps 24 px right and 20 px down. They share those steps. A step that already holds one of them, or that would leave that window's frame off the screen, is skipped. At most 16 windows, and at most 8 of those are folders. The next one alerts “Too many windows to open.” and is refused. Info has its own pool of 8, with the same alert.
 
 ## Ink, type, and pattern
 
@@ -139,7 +139,7 @@ Paint black and white for chrome. A desktop color is one of the 16 EGA indexes t
 | --- | --- |
 | `GrFont_PC8x14` | `ui_text`. Menus, titles, buttons, dialogs, field text, and field labels. File/Folder Info, About, and the read-only IP information in Settings → Network use `PC8x8` labels and `PC6x8` values |
 | `GrFont_PC8x8` | List headers, picker rows and drive line, About’s labels and year, slider end labels, playback time |
-| `GrFont_PC6x8` | Icon captions, list rows, the folder info strip, the editor Find bar, progress detail lines, the boot status line, and About’s values. Cell is 6 px wide and 8 px tall |
+| `GrFont_PC6x8` | Icon captions, list rows, the folder info strip, the editor Search and Replace bar, progress detail lines, the boot status line, and About’s values. Cell is 6 px wide and 8 px tall |
 | `GrFont_PC8x14t` | Editor and Finder License text. Light 8×14 cells |
 
 | Pattern | Bits | Where |
@@ -164,7 +164,7 @@ Shared draws are in `src/ui/ui_controls.c`, `ui_draw.c`, `ui_field.c`, and `ui_s
 - Idle is a white face and a black label. Pressed is a black face and a white label. The pointer paints pressed only while it is inside the button.
 - `is_default` draws a 3 px black ring and a 1 px white gap (`UI_DEFAULT_RING`). Leave that ring inside the window.
 - The label is `PC8x14`, centered.
-- `ui_draw_button_font` is the same face with a caller-supplied font. A NULL font is `PC8x14`. The editor Find bar passes `GrFont_PC6x8` and a 12 px height. It leaves `is_default` clear and draws a 2 px dotted outline for focus, because a 4 px default ring does not fit in the 20 px band.
+- `ui_draw_button_font` is the same face with a caller-supplied font. A NULL font is `PC8x14`. The editor Search and Replace bar passes `GrFont_PC6x8` and a 12 px height. It leaves `is_default` clear and draws a 2 px dotted outline for focus, because a 4 px default ring does not fit in the 20 px row. The Replace row uses that same button.
 
 ### Popup button
 
@@ -186,7 +186,7 @@ The CD player drive list and track list set `pop_x`, `pop_y`, `pop_w`, `pop_h`, 
 
 `ui_field_draw`, `ui_field_key`, `ui_field_press`, `ui_field_drag` in `src/ui/ui_field.c`.
 
-- White fill, 1 px black border. The default cells are `PC8x14` (8×14). `face`, `cell_w`, and `cell_h` override that cell. NULL and zero keep the default. The editor Find field uses `PC6x8` at 6 by 8 inside a 12 px row.
+- White fill, 1 px black border. The default cells are `PC8x14` (8×14). `face`, `cell_w`, and `cell_h` override that cell. NULL and zero keep the default. The editor Search and Replace fields use `PC6x8` at 6 by 8 inside a 12 px row. The two fields are the same width. Their labels, **Search** and **Replace**, are `PC6x8` and share one right edge.
 - Keep the 1 px border identical in both focus states. The caret or inverted selection shows text field focus. Omit an extra focus ring around the field or its surrounding control while the field owns focus.
 - The caret is a 1 px vertical line when the field is focused and the selection is empty. Blink follows Settings → Keyboard → Blink rate. Off leaves the caret visible.
 - The selection inverts only while `focused` is set.
@@ -248,7 +248,7 @@ Folder info strip (`UI_INFOSTRIP_H`): `N items`, `X in disk`, and `Y available` 
 
 Clicks on the title, the boxes, the scrollbars, the grow box, and the info strip are chrome. They do not start a marquee.
 
-After **Edit > Find** or Ctrl+F, a document window uses that same 20 px band for Find (`fixed_top` = `UI_INFOSTRIP_H`). The band is white, the field, buttons, and checkbox labels are `PC6x8`, and the same two rules close it. It is `fixed_top`. The scrolling text starts under the band.
+After **Edit > Find** or Ctrl+F, a document window uses that same 20 px band for Search (`fixed_top` = `UI_INFOSTRIP_H`). **Edit > Replace** or Ctrl+R sets `fixed_top` to twice that and adds the Replace row under Search. Choosing Replace again closes the bar. A Search-only bar gains the Replace row. Find, while the Replace row is open, sets `fixed_top` back to `UI_INFOSTRIP_H` and hides Replace. The band is white. The Search and Replace labels, both fields, the buttons, and the checkbox labels are `PC6x8`, and the same two rules close the bottom of the header. It is `fixed_top`. The scrolling text starts under the band. The caret that blinks is the focused field, or the document caret when the document has focus. Blink Off leaves that caret steady.
 
 ## Menu bar
 

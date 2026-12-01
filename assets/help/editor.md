@@ -46,28 +46,56 @@ wrapping the display does not insert line breaks into the saved text.
 
 ## Finding text
 **Edit > Find** or **Ctrl+F** shows the find bar above the text and
-puts the caret in its field. Find sits under **Word Wrap**, with a
-separator above it. The bar looks like the status line in a folder
-window, and its field and buttons use that same small face.
+puts the caret in the Search field. When Replace is already open, that
+command hides the Replace row and leaves Search. **Edit > Replace** or
+**Ctrl+R** shows Replace under Search and puts the caret in the Replace
+field. When only Search is open, that command adds the Replace row.
+Choosing Replace or pressing **Ctrl+R** again closes the bar and
+returns the caret to the document. Both rows sit under **Word Wrap**,
+with a separator above Find.
+
+Search is the same height as the status line in a folder window.
+Replace adds a second row of that height. The label **Search** is on
+the left of the find field, and **Replace** is on the left of the
+replace field. The two fields are the same width. Labels, fields, and
+buttons use that same small face.
 
 Type the text to find. **Next** finds the following match, and
-**Previous** finds the one before it. Return in the field finds the next
+**Previous** finds the one before it. Return in Search finds the next
 match. Shift+Return finds the previous match. The search continues from
 the other end of the document when it passes the last match. The match
 is selected in the document.
 
-When the selection is on one line and fits in the field, Find copies
-that selection into the field and selects it.
+When the selection is on one line and fits in the field, Find and
+Replace copy that selection into Search and select it.
 
 **Match case** compares capitals and small letters. **Whole word**
 matches when a non-word character, or either end of the text, bounds
-the match. A word is letters, digits, and underscore. Changing a
-checkbox waits until the next search.
+the match. A word is letters, digits, and underscore. Those checkboxes
+apply to Find and to Replace. Changing one waits until the next search
+or replace.
 
-An empty field, or text that is not in the document, beeps and leaves
-the selection as it was. Esc closes the find bar. Tab moves between
-the field, the buttons, and the checkboxes. Each document keeps its own
-text and checkboxes.
+**Replace** changes the selected match to the Replace text, then
+selects the next match after that spot. When the selection is not the
+current match, **Replace** finds the next match and leaves the text
+alone. **Replace All** changes every match from the start of the
+document. That pass does not wrap, and it does not change text inside
+a replacement just written. An empty Replace field deletes each match.
+Return in the Replace field replaces one match.
+
+An empty Search field, or text that is not in the document, beeps and
+leaves the selection as it was. Replace All beeps when nothing changes.
+A read-only document can still find text. Replace and Replace All beep
+and leave that document unchanged. Esc closes the bar and returns the
+caret to the document. Tab and the Up and Down keys move through
+Search, Replace when it is open, Previous, Next, Match case, Whole
+word, Replace, and Replace All. Find, while Replace is open, hides the
+Replace row and leaves the caret in Search.
+
+Each document keeps its own Search text, Replace text, and checkboxes.
+The caret blinks in the field that has focus, or in the document when
+the document has focus. Settings, Keyboard, Blink rate sets that blink.
+Off leaves the caret steady. Only that caret is shown.
 
 - **Ctrl+Z** undoes the last change. **Ctrl+Y** redoes it.
   **Ctrl+Shift+Z** redoes it too.
@@ -75,7 +103,8 @@ text and checkboxes.
   moving the caret. Backspace repeats are one step. Delete
   repeats are another. A cut, a paste, or a cleared selection
   is its own step. Replacing a selection and typing on is one
-  step.
+  step. Each **Replace**, and each change from **Replace All**, is
+  its own step and does not join with letters typed after it.
 - The editor keeps the last 100 changes, or about 128 KB of
   them. The newest change is always kept. Undo and Redo are
   dotted when there is nothing to reverse. Undoing back to the

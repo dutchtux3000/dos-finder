@@ -78,7 +78,7 @@ already picks up an asset and verify the new entry is reachable.
 
 | Component | Current rendering and behavior | Implementation |
 | --- | --- | --- |
-| Push button and glyph button | White, rounded face, normally 20 px high. A pressed face inverts. Release inside commits. A default ring uses 4 px of clearance. `ui_draw_button_font` draws that face in a caller font. The editor Find bar uses `PC6x8` at 12 px and a 2 px dotted focus outline. Disabled variants stipple the text or glyph and their callers suppress the action. | [ui_draw.c](../src/ui/ui_draw.c), [ui_controls.c](../src/ui/ui_controls.c) |
+| Push button and glyph button | White, rounded face, normally 20 px high. A pressed face inverts. Release inside commits. A default ring uses 4 px of clearance. `ui_draw_button_font` draws that face in a caller font. The editor Search and Replace bar uses `PC6x8` at 12 px and a 2 px dotted focus outline. Disabled variants stipple the text or glyph and their callers suppress the action. | [ui_draw.c](../src/ui/ui_draw.c), [ui_controls.c](../src/ui/ui_controls.c) |
 | Popup and choice list | Square face with a down glyph and a single dotted focus outline 2 px outside the face. Opening and choosing are distinct. Settings, CD, and the picker support a drag from the opened list to a row. A chosen row can blink before applying. Escape and an outside click dismiss. The generic row helpers clip labels, reserve a check column, and map visible rows to absolute indices. Settings, Help, Connections, CD, and the picker own their popup geometry and input. The picker uses ancestor icons. CD and the picker can paint beyond their window or modal body. | [ui_draw.c](../src/ui/ui_draw.c), [ui_controls.c](../src/ui/ui_controls.c), [ui_core.c](../src/ui/ui_core.c), [picker.c](../src/fileui/picker.c), [cdplay.c](../src/apps/cd/cdplay.c) |
 | Text field | White with a 1 px border. Holds one line, scrolls horizontally, and inverts the selection while focused. A 1 px caret blinks when the selection is empty. Click places the caret, drag extends the selection, and double-click selects a word. Each caller supplies capacity and optional input validation. NULL `face` and zero `cell_w` and `cell_h` keep `PC8x14` at 8 by 14. The editor Find field sets `PC6x8` at 6 by 8. | [ui_field.c](../src/ui/ui_field.c) |
 | Checkbox | Shared 12×12 X mark. Callers place the label and handle focus, pressed state, and activation. Settings and Info include the label in the hit target. Info inverts the marked box while pressed. | [ui_controls.c](../src/ui/ui_controls.c), [settings.c](../src/apps/settings/settings.c), [info.c](../src/shell/info.c) |
@@ -100,7 +100,9 @@ Preserve modal ownership and route Help through the existing overlay path.
 border identical in focused and unfocused states. Show the caret when
 the selection is empty and invert selected text while focused. Follow
 the caret blink preference, including a steady caret when blink is Off.
-Omit any extra focus border or ring around the editable field or a
+In the editor, the registered caret is the focused Search field, the
+focused Replace field, or the document. A focused find-bar button
+registers none. Omit any extra focus border or ring around the editable field or a
 compound control while its text field owns focus. A default action
 button may still show its own ring.
 
@@ -151,7 +153,7 @@ standard modal recipes for confirmations and prompts.
 | Surface | Current window and component placement |
 | --- | --- |
 | Desktop | 20 px top bar. Volume icons, then Desktop, begin in the right column and wrap left when needed. Trash anchors at the bottom right. [desktop.c](../src/shell/desktop.c) |
-| Folder and editor | Folder opens at 400×280 and editor at 440×280. They share a cascade from (44, 42), stepping (+24, +20) and skipping occupied or offscreen slots. Folder has an info strip above the icon grid or list. Editor text fills the scrolling viewport. **Edit > Find** adds a 20 px bar under the title. [folder_place.c](../src/shell/folder_place.c), [folder_view.c](../src/shell/folder_view.c), [editor.c](../src/apps/editor/editor.c), [find.c](../src/apps/editor/find.c) |
+| Folder and editor | Folder opens at 400×280 and editor at 440×280. They share a cascade from (44, 42), stepping (+24, +20) and skipping occupied or offscreen slots. Folder has an info strip above the icon grid or list. Editor text fills the scrolling viewport. **Edit > Find** adds a 20 px Search bar under the title. **Edit > Replace** adds a second row, 40 px in all, and choosing it again removes the bar. Find while that row is open removes the second row and leaves the Search bar. [folder_place.c](../src/shell/folder_place.c), [folder_view.c](../src/shell/folder_view.c), [editor.c](../src/apps/editor/editor.c), [find.c](../src/apps/editor/find.c) |
 | Picture | Attaches with a 440×280 frame at (80, 60), stepping (+16, +16) by picture count. The initial displayed frame is then sized from the image, zoom, window minimum, and available screen. Both window scrollbars are reserved. [picture.c](../src/apps/picture/picture.c) |
 | Settings | Centered 448×380. Independently scrolling page selector on the left and controls on the right. Separator and fixed footer, Defaults left and OK, Cancel, Apply right. [Settings layout](ui/settings.md) |
 | Search | Centered 600×420, minimum 360×220. Icon and three label/field rows above Locate and Search on the right. The results table fills the bottom, with the down arrow above the grow box. [Search layout](ui/search.md), [search.c](../src/apps/search/search.c) |
@@ -187,7 +189,7 @@ where needed so the text fits at the smallest supported window size.
 | --- | --- |
 | `PC8x14` | Default `ui_text` face. Menu, clock, titles, buttons, general labels, alerts, fields, progress headline, Help article, and installer license. |
 | `PC8x8` | Compact list headers, picker rows and drive line, Settings scale annotations and read-only network labels, Info group titles and labels, About labels, mixer channel captions, Sound titles, and Sound/CD elapsed and total time. |
-| `PC6x8` | Icon captions, folder, Search, and Connections rows, folder info strip, editor Find bar, progress details, boot status, compact Info/About and read-only network values, Sound artist and album lines, and Sound/CD status. |
+| `PC6x8` | Icon captions, folder, Search, and Connections rows, folder info strip, editor Search and Replace bar, progress details, boot status, compact Info/About and read-only network values, Sound artist and album lines, and Sound/CD status. |
 | `PC8x14t` | Light 8×14 fixed cells in editor and Finder License text. Generated from the MGRX font. |
 | Gallery font samples | The gallery also previews `PC8x16` and `PX8x18`, `PX11x22`, and `PX14x28`. These are gallery samples. |
 

@@ -118,6 +118,7 @@ void editor_copy(EditorDoc *d) { (void)d; }
 void editor_paste(EditorDoc *d) { (void)d; }
 void editor_toggle_wrap(void) { }
 void editor_find_open(void) { }
+void editor_find_replace_open(void) { }
 void app_file_cut(void) { }
 void app_file_copy(void) { }
 void app_file_paste(void) { }

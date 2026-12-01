@@ -59,6 +59,28 @@ unsigned editor_buffer_word_prev(const EditorBuffer *b, unsigned at);
 int editor_buffer_find(const EditorBuffer *b, const char *query,
                        unsigned origin, int forward, int match_case,
                        int whole_word, unsigned *out_at, unsigned *out_n);
+/* Next match at or after origin. Does not wrap. */
+int editor_buffer_find_next(const EditorBuffer *b, const char *query,
+                            unsigned origin, int match_case, int whole_word,
+                            unsigned *out_at, unsigned *out_n);
+/* 1 when [at, at+n) is query under the same rules as find. */
+int editor_buffer_match_at(const EditorBuffer *b, unsigned at, unsigned n,
+                           const char *query, int match_case, int whole_word);
+/* Replace [a, end) with n bytes of s. n may be 0, which deletes the span.
+ * One undo step, and it does not merge with typing. Returns 0 on a null
+ * buffer, a read-only buffer, a bad range, or a capacity or line limit.
+ * Returns 2 when the span already equals s: the caret moves to end, the
+ * selection collapses, and the text stays as it was. Returns 1 after a
+ * real change. */
+int editor_buffer_replace_span(EditorBuffer *b, unsigned a, unsigned end,
+                               const char *s, unsigned n);
+/* Replace every non-overlapping match from the start. Does not wrap, and
+ * a span that already equals repl is skipped. Returns the number of real
+ * changes, 0 when the query is empty or nothing changes, and -1 when the
+ * buffer is read-only or a later span cannot be stored. Earlier changes
+ * from that call stay in the buffer. */
+int editor_buffer_replace_all(EditorBuffer *b, const char *query,
+                              const char *repl, int match_case, int whole_word);
 void editor_buffer_caret_position(const EditorBuffer *b, int *col, int *row);
 /* Clamp character coordinates to the text; updates caret_end affinity. */
 unsigned editor_buffer_index_at(EditorBuffer *b, int col, int row);

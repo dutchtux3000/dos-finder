@@ -11,15 +11,19 @@ typedef struct {
     EditorBuffer text;
     int scroll_x, scroll_y; /* Pixels, synchronized with the document window. */
     int untitled;
-    /* Per document. Find shows the bar. 0 focus is the text. */
+    /* Per document. Find shows the bar. 0 focus is the text.
+     * find_replace keeps the Replace row with Search. */
     char find_query[UI_FIELD_N];
+    char replace_text[UI_FIELD_N];
     UiTextField find_field;
+    UiTextField replace_field;
     int find_case;
     int find_word;
     int find_focus;
     int find_press;
     int find_inside;
     int find_drag;
+    int find_replace;
 } EditorDoc;
 
 /* Route a path. The body is src/host/open.c. */
@@ -60,5 +64,11 @@ void editor_toggle_wrap(void);
 void editor_find_mount(UiWindow *w);
 int  editor_find_event(UiWindow *w, GrEvent *ev);
 void editor_find_open(void);
+void editor_find_replace_open(void);
+/* 1 when the document caret should blink. A focused Search field,
+ * Replace field, or find-bar button owns that blink instead. */
+int  editor_find_doc_caret(const UiWindow *w);
+/* Title, content size, caret scroll, and a full repaint after replace. */
+void editor_refresh_edit(EditorDoc *d);
 
 #endif

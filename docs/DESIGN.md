@@ -1540,8 +1540,9 @@ typedef struct {
     int scroll_x, scroll_y;  /* pixels */
     int untitled;
     char find_query[UI_FIELD_N];
-    UiTextField find_field;
-    int find_case, find_word, find_focus;
+    char replace_text[UI_FIELD_N];
+    UiTextField find_field, replace_field;
+    int find_case, find_word, find_focus, find_replace;
     int find_press, find_inside, find_drag;
 } EditorDoc;
 ```
@@ -1570,7 +1571,9 @@ closes it. A newline is its own step. Moving the caret, clicking, and
 Select All close the step. Backspace repeats are one step and Delete
 repeats are another. Cut, paste, and Clear are their own steps. Replacing
 a selection and then typing stays one step until a space, a newline, or a
-caret move. A new edit drops redo. Undo is Ctrl+Z. Redo is Ctrl+Y and
+caret move. A new edit drops redo. Each find-bar replacement is its
+own step and does not join with typing. Replace All records one step
+per change. Undo is Ctrl+Z. Redo is Ctrl+Y and
 Ctrl+Shift+Z. Both rows are dotted when they cannot run. A read-only
 document can still undo and redo. The document is clean when the current
 step is the one last saved. Undoing past that step dirties it, and redoing
@@ -1578,22 +1581,50 @@ back to it clears the mark. If that saved step falls off the stack, the
 document stays dirty until the next successful save. Load and Revert clear
 the stack. Finder Edit does not undo file operations.
 
-Find is **Edit > Find** (Ctrl+F). The row sits under Word Wrap, with a
-separator above it. That command shows the bar above the text. It is the
-same 20 px band as a folder info strip: a white
-field, `PC6x8`, and the double rule. It is `fixed_top`, not `has_info`.
-The field takes the width left of **Previous**, **Next**, **Match case**,
-and **Whole word**. Those labels use `PC6x8`. Return finds the next match.
-Shift+Return finds the previous match. The match is the document selection,
-so it paints inverted. The search wraps. One match wraps onto itself. An
-empty field or a missing match beeps and leaves the selection. Esc closes
-the bar. Tab walks the field, the two buttons, and the two checkboxes.
+Find is **Edit > Find** (Ctrl+F). Replace is the next row, **Edit >
+Replace** (Ctrl+R). Both sit under Word Wrap, with a separator above
+Find. Find shows one 20 px band above the text. Replace shows that band
+and a second 20 px band (`fixed_top` is `UI_INFOSTRIP_H` or twice that).
+Choosing Replace or pressing Ctrl+R again closes the bar and returns
+the caret to the document. A Search-only bar stays up and gains the
+Replace row instead. Find, while Replace is open, hides the second row
+and leaves the Search band.
+It is `fixed_top`, not `has_info`. The double rule stays at the bottom
+of the header. Labels **Search** and **Replace** are `PC6x8`,
+right-aligned in a column as wide as Replace, so the two fields start
+together and share the width left of **Previous**. **Previous**,
+**Next**, **Match case**, and **Whole word** stay on the Search row.
+**Replace** and **Replace All** sit on the Replace row, starting at
+Previous's x. Buttons are `PC6x8` at 12 px with `is_default` clear and
+a 2 px dotted outline. Fields have no extra ring.
+
+Return in Search finds the next match. Shift+Return finds the previous
+match. The match is the document selection, so it paints inverted. The
+search wraps. One match wraps onto itself. An empty query or a missing
+match beeps and leaves the selection. Return in Replace replaces one
+match. When the selection is that match, the span is replaced and the
+next match after the insertion is selected, without wrapping. A
+replacement that contains the query is not matched inside that
+insertion until a later Find. When the selection is not the match,
+Replace acts as Find Next. Replace All walks from the start, does not
+wrap, and skips a span that already equals the replacement. An empty
+replacement deletes the match. Nothing changed, an empty query, a
+read-only document, or a span that cannot be stored beeps. A failed
+later span leaves the earlier Replace All edits in place. Esc closes
+both rows. Tab, Up, and Down walk Search, Replace when it is open,
+Previous, Next, Match case, Whole word, Replace, and Replace All. Find
+while Replace is open hides the second row and focuses Search.
+
 Match case folds only A-Z when it is off. Whole word requires the match
 to be bounded by a non-word byte or by the end of the text. A word is
-letters, digits, and underscore. Changing a
-checkbox waits for the next search. A one-line selection that fits in the
-field is copied into it and selected. Each document keeps its own query
-and checkboxes. Find does not change the document.
+letters, digits, and underscore. The checkboxes apply to both commands.
+Changing one waits for the next search or replace. A one-line selection
+that fits in the field is copied into Search and selected. Each
+document keeps its own query, replacement, and checkboxes. The blinking
+caret is the focused Search field, the focused Replace field, or the
+document. Blink Off leaves that caret steady. A toolbar button shows
+the dotted outline and registers no caret. Find does not change the
+document.
 
 ### Load / save
 
@@ -1994,7 +2025,8 @@ The file list is not `plat_clip`. Copying files does not replace editor text, an
 | Redo | Ctrl+Y | also Ctrl+Shift+Z. Enabled when a reversed change can be restored |
 | Cut / Copy / Paste / Clear / Select All | Ctrl+X/C/V, Delete, Ctrl+A | implemented |
 | Word Wrap | | separator above. Checked when soft wrap is on |
-| Find | Ctrl+F | under Word Wrap, separator above. Shows the bar above the text. Esc closes it. Next, Previous, Match case, Whole word. The match is selected |
+| Find | Ctrl+F | under Word Wrap, separator above. Shows the Search row. While Replace is open, hides that row and leaves Search. Esc closes it. Next, Previous, Match case, Whole word. The match is selected |
+| Replace | Ctrl+R | under Find. Toggles the replace bar. Opens Search and Replace and focuses Replace. Choosing it again closes both rows. Esc closes them too |
 
 Editor File menu: New (untitled), Open, Close, Save, Save As, Revert, separator, Print disabled. Quit is on the Apple menu.
 

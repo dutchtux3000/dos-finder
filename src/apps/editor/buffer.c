@@ -1018,3 +1018,155 @@ hit:
     }
     return 1;
 }
+
+int
+editor_buffer_find_next(const EditorBuffer *b, const char *query,
+                        unsigned origin, int match_case, int whole_word,
+                        unsigned *out_at, unsigned *out_n)
+{
+    unsigned nq, last, at;
+
+    if (b == NULL || b->buf == NULL || query == NULL || query[0] == '\0') {
+        return 0;
+    }
+    nq = (unsigned)strlen(query);
+    if (nq == 0 || nq > b->len) {
+        return 0;
+    }
+    last = b->len - nq;
+    if (origin > last) {
+        return 0;
+    }
+    if (!find_forward_range(b, query, nq, origin, last,
+                            match_case, whole_word, &at)) {
+        return 0;
+    }
+    if (out_at != NULL) {
+        *out_at = at;
+    }
+    if (out_n != NULL) {
+        *out_n = nq;
+    }
+    return 1;
+}
+
+int
+editor_buffer_match_at(const EditorBuffer *b, unsigned at, unsigned n,
+                       const char *query, int match_case, int whole_word)
+{
+    unsigned nq;
+
+    if (b == NULL || b->buf == NULL || query == NULL || query[0] == '\0') {
+        return 0;
+    }
+    nq = (unsigned)strlen(query);
+    if (n != nq || nq > b->len || at > b->len - nq) {
+        return 0;
+    }
+    return find_at(b, at, query, nq, match_case, whole_word);
+}
+
+int
+editor_buffer_replace_span(EditorBuffer *b, unsigned a, unsigned end,
+                           const char *s, unsigned n)
+{
+    unsigned del_n, del_nl, ins_nl;
+    char *owned;
+
+    if (b == NULL || b->buf == NULL || b->readonly) {
+        return 0;
+    }
+    if (s == NULL) {
+        if (n != 0) {
+            return 0;
+        }
+        s = "";
+    }
+    if (a > b->len || end > b->len || a > end) {
+        return 0;
+    }
+    del_n = end - a;
+    if (del_n == n && (n == 0 || memcmp(b->buf + a, s, (size_t)n) == 0)) {
+        editor_buffer_undo_break(b);
+        b->caret = end;
+        b->sel_a = end;
+        b->sel_b = end;
+        b->caret_end = 0;
+        return 2;
+    }
+    del_nl = count_newlines(b->buf + a, del_n);
+    ins_nl = count_newlines(s, n);
+    if (b->nphys - (int)del_nl + (int)ins_nl > ED_MAX_LINES) {
+        return 0;
+    }
+    if (n > b->max_cap || b->len - del_n > b->max_cap - n) {
+        return 0;
+    }
+    if (!editor_buffer_grow(b, b->len - del_n + n + 1u)) {
+        return 0;
+    }
+    editor_buffer_undo_break(b);
+    owned = capture_change(b, a, del_n, s, n);
+    mutate_span(b, a, end, s, n);
+    note_change(b, a, owned, del_n, n, HIST_BREAK);
+    return 1;
+}
+
+int
+editor_buffer_replace_all(EditorBuffer *b, const char *query,
+                          const char *repl, int match_case, int whole_word)
+{
+    unsigned nq, nrepl, origin, last, at, guard, old_len, next_origin;
+    int count, rc;
+
+    if (b == NULL) {
+        return -1;
+    }
+    if (b->buf == NULL || query == NULL || query[0] == '\0') {
+        return 0;
+    }
+    if (b->readonly) {
+        return -1;
+    }
+    if (repl == NULL) {
+        repl = "";
+    }
+    nq = (unsigned)strlen(query);
+    nrepl = (unsigned)strlen(repl);
+    if (nq == 0 || nq > b->len) {
+        return 0;
+    }
+    count = 0;
+    origin = 0;
+    guard = b->len + 1u;
+    while (guard > 0) {
+        guard--;
+        if (origin > b->len || nq > b->len - origin) {
+            break;
+        }
+        last = b->len - nq;
+        if (!find_forward_range(b, query, nq, origin, last,
+                                match_case, whole_word, &at)) {
+            break;
+        }
+        old_len = b->len;
+        if (nrepl == nq && memcmp(b->buf + at, repl, (size_t)nq) == 0) {
+            rc = 2;
+        } else {
+            rc = editor_buffer_replace_span(b, at, at + nq, repl, nrepl);
+            if (rc == 0) {
+                return -1;
+            }
+            if (rc == 1) {
+                count++;
+            }
+        }
+        next_origin = at + (rc == 2 ? nq : nrepl);
+        if (next_origin < origin
+            || (next_origin == origin && b->len >= old_len)) {
+            break;
+        }
+        origin = next_origin;
+    }
+    return count;
+}

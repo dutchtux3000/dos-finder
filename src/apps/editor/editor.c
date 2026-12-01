@@ -493,6 +493,7 @@ editor_draw(UiWindow *w)
                 caret_h = cy + ch - y;
             }
             if (x >= cx && x < cx + cw && y >= cy && caret_h > 0
+                && editor_find_doc_caret(w)
                 && ui_caret_visible(NULL, x, y, caret_h)) {
                 GrVLine(x, y, y + caret_h - 1, GrBlack());
             }
@@ -527,6 +528,21 @@ win_for_doc(EditorDoc *d)
         }
     }
     return NULL;
+}
+
+void
+editor_refresh_edit(EditorDoc *d)
+{
+    UiWindow *w;
+
+    w = win_for_doc(d);
+    if (w == NULL) {
+        return;
+    }
+    editor_update_content_size(d, w);
+    editor_scroll_to_caret(d, w);
+    set_title(w, d);
+    ui_invalidate_window(w);
 }
 
 static void

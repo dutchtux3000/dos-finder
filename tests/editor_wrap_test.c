@@ -767,6 +767,191 @@ test_find(void)
     free_doc(d);
 }
 
+static void
+expect_text(const char *name, const EditorBuffer *d, const char *want)
+{
+    const char *got;
+
+    got = (d != NULL && d->buf != NULL) ? d->buf : "";
+    if (strcmp(got, want) != 0) {
+        fprintf(stderr, "FAIL %s: got \"%s\" want \"%s\"\n", name, got, want);
+        g_fail++;
+    }
+}
+
+static void
+test_replace(void)
+{
+    EditorBuffer *d;
+    unsigned at, n;
+    int count;
+
+    d = make_doc("cat", 0, 0);
+    d->sel_a = 0;
+    d->sel_b = 3;
+    d->caret = 3;
+    expect_int("one", editor_buffer_replace_span(d, 0, 3, "dog", 3), 1);
+    expect_text("one text", d, "dog");
+    expect_int("one caret", (int)d->caret, 3);
+    expect_int("one sel", (int)d->sel_a, 3);
+    expect_int("one dirty", d->dirty, 1);
+    expect_int("one steps", d->undo_n, 1);
+    expect_int("one open", d->undo_open, 0);
+    expect_int("type after", editor_buffer_insert(d, "x", 1), 1);
+    expect_text("type after text", d, "dogx");
+    expect_int("type after steps", d->undo_n, 2);
+    expect_int("undo type", editor_buffer_undo(d), 1);
+    expect_text("undo type text", d, "dog");
+    expect_int("undo replace", editor_buffer_undo(d), 1);
+    expect_text("undo replace text", d, "cat");
+    expect_int("redo replace", editor_buffer_redo(d), 1);
+    expect_text("redo replace text", d, "dog");
+    free_doc(d);
+
+    d = make_doc("cat", 0, 0);
+    expect_int("type before", editor_buffer_insert(d, "X", 1), 1);
+    expect_int("type open", d->undo_open, 1);
+    expect_int("replace after type",
+               editor_buffer_replace_span(d, 1, 4, "dog", 3), 1);
+    expect_text("replace after type text", d, "Xdog");
+    expect_int("replace closed type", d->undo_n, 2);
+    expect_int("undo replace only", editor_buffer_undo(d), 1);
+    expect_text("type remains", d, "Xcat");
+    expect_int("undo type", editor_buffer_undo(d), 1);
+    expect_text("both undone", d, "cat");
+    free_doc(d);
+
+    d = make_doc("cat", 0, 0);
+    expect_int("delete", editor_buffer_replace_span(d, 0, 3, "", 0), 1);
+    expect_text("delete text", d, "");
+    expect_int("delete caret", (int)d->caret, 0);
+    expect_int("undo delete", editor_buffer_undo(d), 1);
+    expect_text("undo delete text", d, "cat");
+    free_doc(d);
+
+    d = make_doc("", 0, 0);
+    expect_int("seed", editor_buffer_insert(d, "a", 1), 1);
+    expect_int("same", editor_buffer_replace_span(d, 0, 1, "a", 1), 2);
+    expect_text("same text", d, "a");
+    expect_int("same caret", (int)d->caret, 1);
+    expect_int("same sel", (int)(d->sel_b - d->sel_a), 0);
+    expect_int("same steps", d->undo_n, 1);
+    expect_int("same closed", d->undo_open, 0);
+    expect_int("same dirty", d->dirty, 1);
+    expect_int("letter after same", editor_buffer_insert(d, "b", 1), 1);
+    expect_text("letter after same text", d, "ab");
+    expect_int("letter after same steps", d->undo_n, 2);
+    free_doc(d);
+
+    d = make_doc("a a a", 0, 0);
+    count = editor_buffer_replace_all(d, "a", "b", 1, 1);
+    expect_int("all count", count, 3);
+    expect_text("all text", d, "b b b");
+    expect_int("all steps", d->undo_n, 3);
+    expect_int("all caret", (int)d->caret, 5);
+    expect_int("undo last", editor_buffer_undo(d), 1);
+    expect_text("undo last text", d, "b b a");
+    expect_int("undo mid", editor_buffer_undo(d), 1);
+    expect_text("undo mid text", d, "b a a");
+    expect_int("undo first", editor_buffer_undo(d), 1);
+    expect_text("undo first text", d, "a a a");
+    free_doc(d);
+
+    d = make_doc("a", 0, 0);
+    expect_int("grow one", editor_buffer_replace_all(d, "a", "aa", 1, 0), 1);
+    expect_text("grow one text", d, "aa");
+    expect_int("grow steps", d->undo_n, 1);
+    free_doc(d);
+
+    d = make_doc("cat", 0, 0);
+    expect_int("echo", editor_buffer_replace_all(d, "cat", "catcat", 1, 1), 1);
+    expect_text("echo text", d, "catcat");
+    free_doc(d);
+
+    d = make_doc("aaa", 0, 0);
+    expect_int("each", editor_buffer_replace_all(d, "a", "b", 1, 0), 3);
+    expect_text("each text", d, "bbb");
+    free_doc(d);
+
+    d = make_doc("aaa", 0, 0);
+    expect_int("overlap", editor_buffer_replace_all(d, "aa", "b", 1, 0), 1);
+    expect_text("overlap text", d, "ba");
+    free_doc(d);
+
+    d = make_doc("Cat", 0, 0);
+    expect_int("case miss", editor_buffer_replace_all(d, "cat", "dog", 1, 1), 0);
+    expect_text("case miss text", d, "Cat");
+    expect_int("case hit", editor_buffer_replace_all(d, "cat", "dog", 0, 1), 1);
+    expect_text("case hit text", d, "dog");
+    free_doc(d);
+
+    d = make_doc("A", 0, 0);
+    expect_int("fold same", editor_buffer_replace_all(d, "a", "A", 0, 0), 0);
+    expect_text("fold same text", d, "A");
+    expect_int("fold change", editor_buffer_replace_all(d, "a", "a", 0, 0), 1);
+    expect_text("fold change text", d, "a");
+    free_doc(d);
+
+    d = make_doc("bobcat", 0, 0);
+    expect_int("word miss", editor_buffer_replace_all(d, "cat", "x", 1, 1), 0);
+    expect_text("word miss text", d, "bobcat");
+    expect_int("word hit", editor_buffer_replace_all(d, "cat", "x", 1, 0), 1);
+    expect_text("word hit text", d, "bobx");
+    free_doc(d);
+
+    d = make_doc("cat", 0, 0);
+    d->readonly = 1;
+    expect_int("ro span", editor_buffer_replace_span(d, 0, 3, "dog", 3), 0);
+    expect_int("ro all", editor_buffer_replace_all(d, "cat", "dog", 1, 1), -1);
+    expect_text("ro text", d, "cat");
+    expect_int("ro steps", d->undo_n, 0);
+    expect_int("ro dirty", d->dirty, 0);
+    free_doc(d);
+
+    d = make_doc("a a", 0, 0);
+    d->max_cap = 4;
+    expect_int("partial", editor_buffer_replace_all(d, "a", "bb", 1, 1), -1);
+    expect_text("partial text", d, "bb a");
+    expect_int("partial steps", d->undo_n, 1);
+    expect_int("partial undo", editor_buffer_undo(d), 1);
+    expect_text("partial undone", d, "a a");
+    free_doc(d);
+
+    d = make_doc("a", 0, 0);
+    d->max_cap = 1;
+    expect_int("full fail", editor_buffer_replace_all(d, "a", "bb", 1, 0), -1);
+    expect_text("full fail text", d, "a");
+    expect_int("full fail steps", d->undo_n, 0);
+    free_doc(d);
+
+    d = make_doc("a", 0, 0);
+    d->nphys = ED_MAX_LINES;
+    expect_int("line cap", editor_buffer_replace_span(d, 0, 1, "a\n", 2), 0);
+    expect_text("line cap text", d, "a");
+    free_doc(d);
+
+    d = make_doc("ab ab", 0, 0);
+    at = 9;
+    n = 9;
+    expect_int("next", editor_buffer_find_next(d, "ab", 3, 1, 1, &at, &n), 1);
+    expect_int("next at", (int)at, 3);
+    expect_int("next end", editor_buffer_find_next(d, "ab", 5, 1, 1, &at, &n), 0);
+    expect_int("wrap still", editor_buffer_find(d, "ab", 5, 1, 1, 1, &at, &n), 1);
+    expect_int("wrap at", (int)at, 0);
+    free_doc(d);
+
+    d = make_doc("Hello category", 0, 0);
+    expect_int("match fold", editor_buffer_match_at(d, 0, 5, "hello", 0, 1), 1);
+    expect_int("match short", editor_buffer_match_at(d, 0, 4, "hello", 0, 0), 0);
+    expect_int("match word", editor_buffer_match_at(d, 6, 3, "cat", 1, 1), 0);
+    expect_int("match part", editor_buffer_match_at(d, 6, 3, "cat", 1, 0), 1);
+    expect_int("match empty", editor_buffer_match_at(d, 0, 0, "", 0, 0), 0);
+    expect_int("all empty", editor_buffer_replace_all(d, "", "z", 0, 0), 0);
+    expect_int("all null", editor_buffer_replace_all(NULL, "a", "b", 0, 0), -1);
+    expect_int("span null", editor_buffer_replace_span(NULL, 0, 0, "a", 1), 0);
+    free_doc(d);
+}
+
 int
 main(void)
 {
@@ -777,6 +962,7 @@ main(void)
     test_mutations();
     test_undo();
     test_find();
+    test_replace();
     if (g_fail) {
         fprintf(stderr, "%d failure%s\n", g_fail, g_fail == 1 ? "" : "s");
         return 1;
