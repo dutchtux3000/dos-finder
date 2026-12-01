@@ -1,4 +1,5 @@
 #include "res/resources.h"
+#include <mgrxcolr.h>
 #include "fileui/fileui.h"
 #include "shell/window.h"
 #include <assert.h>
@@ -36,7 +37,7 @@ GrFont GrFont_PC8x8;
 GrFont GrFont_PC6x8;
 static struct _GR_driverInfo test_driver;
 static struct _GR_videoMode test_mode;
-static const struct _GR_colorInfo test_colors = { .white = 15 };
+static struct _GR_colorInfo test_colors = { .black = 0, .white = 15 };
 const struct _GR_driverInfo *const GrDriverInfo = &test_driver;
 const struct _GR_colorInfo *const GrColorInfo = &test_colors;
 static int settings_errors;
@@ -104,6 +105,11 @@ void ui_choice_blink(void (*paint)(int inverted, void *ctx), void *ctx)
 }
 void ui_set_dblclick_ms(int ms) { (void)ms; }
 void patterns_set_desktop(int color, int pattern) { (void)color; (void)pattern; }
+void patterns_rebind(void) { }
+GrColor GrAllocColor(int r, int g, int b)
+{
+    return ((GrColor)r << 16) | ((GrColor)g << 8) | (GrColor)b;
+}
 void ui_invalidate_window(const UiWindow *w)
 {
     if (w && w->in_use) ui_invalidate(w->x, w->y, w->w + UI_SHADOW, w->h + UI_SHADOW);
@@ -423,6 +429,7 @@ test_preferences(void)
     prefs_load();
     prefs_get(&p);
     assert(p.wheel == 0);
+    assert(p.dark == 0);
     fp = fopen(path, "w");
     assert(fp != NULL);
     fputs("wheel=5\n", fp);
@@ -437,6 +444,26 @@ test_preferences(void)
     prefs_load();
     prefs_get(&p);
     assert(p.wheel == 1);
+    fp = fopen(path, "w");
+    assert(fp != NULL);
+    fputs("dark=2\n", fp);
+    assert(fclose(fp) == 0);
+    prefs_load();
+    prefs_get(&p);
+    assert(p.dark == 1);
+    p.dark = 1;
+    prefs_set(&p);
+    assert(prefs_save() == 0);
+    prefs_load();
+    prefs_get(&p);
+    assert(p.dark == 1);
+    fp = fopen(path, "w");
+    assert(fp != NULL);
+    fputs("dark=0\n", fp);
+    assert(fclose(fp) == 0);
+    prefs_load();
+    prefs_get(&p);
+    assert(p.dark == 0);
     assert(unlink(path) == 0);
 }
 
@@ -992,6 +1019,7 @@ test_pages(void)
         swatch_xy(&L, 1, i, &sx, &sy);
         assert(sx > L.prev_x + SET_PREV);
         assert(sx + SET_PW < L.gx + L.gw);
+        assert(sy + SET_PH < L.dark_y);
         assert(sy + SET_PH < L.remember_y);
         assert(hit_test(&w, sx + 2, sy + 2, &idx) == HIT_PAT);
         assert(idx == i);
@@ -1005,7 +1033,11 @@ test_pages(void)
     assert(abs((y - L.separator_y - 1)
                - (L.cy + L.ch - y - UI_BTN_H)) <= 1);
     assert(L.icon_y - L.cy == L.separator_y - (L.icon_y + L.icon_h));
-    assert(L.desk_y + 152 < L.files_y);
+    assert(L.desk_y + 176 < L.files_y);
+    assert(L.dark_y == L.py + 160);
+    assert(L.dark_y + SET_BOX < L.desk_y + 176);
+    assert(L.files_y == L.py + 208);
+    assert(L.menu_y == L.py + 352);
     assert(L.files_y + 112 < L.menu_y - 16);
     assert(L.folderview_y + UI_BTN_H + SET_IN <= L.clear_views_y);
     assert(L.clear_views_y + UI_BTN_H < L.remember_y);
@@ -1023,6 +1055,11 @@ test_pages(void)
     assert(L.drag_x + SET_BOX + 8 + ui_text_width(SET_SOUND_LBL) < L.gx + L.gw);
     assert(L.ms_x + 24 < L.gx + L.gw);
     g_page = PAGE_GENERAL;
+    assert(page_height() == 392);
+    set_lay(&w, &L);
+    assert(hit_test(&w, L.drag_x + 4, L.dark_y + 4, &idx) == HIT_DARK);
+    assert(hit_test(&w, L.drag_x + SET_BOX + 8, L.dark_y + 4, &idx) == HIT_DARK);
+    assert(L.drag_x + SET_BOX + 8 + ui_text_width(SET_DARK_LBL) < L.gx + L.gw);
     g_focus = HIT_REMEMBER; reveal_focus(&w); set_lay(&w, &L);
     assert(L.remember_y + 20 < L.vy + L.vh);
     assert(hit_test(&w, L.drag_x + 5, L.remember_y + 5, &idx) == HIT_REMEMBER);
@@ -1030,6 +1067,8 @@ test_pages(void)
     focus_move(-1); assert(g_focus == HIT_REMEMBER);
     focus_move(-1); assert(g_focus == HIT_CLEAR_VIEWS);
     focus_move(-1); assert(g_focus == HIT_FOLDERVIEW);
+    focus_move(-1); assert(g_focus == HIT_DARK);
+    focus_move(-1); assert(g_focus == HIT_PAT);
     g_page = PAGE_DATETIME;
     g_focus = HIT_PAGES; focus_move(1); assert(g_focus == HIT_TIMEFORMAT);
     focus_move(1); assert(g_focus == HIT_DATEFORMAT);
@@ -1152,6 +1191,7 @@ test_page_defaults(void)
     before.folderview = PREFS_FOLDER_VIEW_KIND;
     before.soundbg = 1;
     before.wheel = 0;
+    before.dark = 1;
     before.saver = 1;
     before.savermin = 2;
     before.saverstyle = PREFS_SAVER_ICONS;
@@ -1167,6 +1207,7 @@ test_page_defaults(void)
             expected.pattern = defaults.pattern;
             expected.folderview = defaults.folderview;
             expected.menublink = defaults.menublink;
+            expected.dark = defaults.dark;
         } else if (page == PAGE_DATETIME) {
             expected.hour12 = defaults.hour12;
             expected.dateformat = defaults.dateformat;
@@ -2022,6 +2063,87 @@ test_local_redraws(void)
     memset(&test_ui, 0, sizeof(test_ui));
 }
 
+static void
+test_dark_mode(void)
+{
+    UiWindow *w;
+    SetLay L;
+    FinderPrefs p;
+    char host[PLAT_PATH_N];
+    int idx;
+
+    test_driver.curmode = &test_mode;
+    test_mode.width = 640;
+    test_mode.height = 480;
+    prefs_defaults(&p);
+    p.bpp = 32;
+    prefs_set(&p);
+    prefs_apply();
+    assert(GrBlack() == 0 && GrWhite() == 15);
+    assert(ui_dark() == 0);
+    assert(icon_color(1, 0) == EGAR_BLACK);
+    assert(glyph_color(1, 0) == EGAR_BLACK);
+    assert(glyph_color(16, 0) == EGAR_WHITE);
+    assert(glyph_color(1, 1) == EGAR_WHITE);
+    assert(glyph_color(15, 0) == EGAR_YELLOW);
+    memset(&test_ui, 0, sizeof(test_ui));
+    w = &test_ui.windows[0];
+    w->in_use = 1;
+    w->kind = UI_WK_DIALOG;
+    w->w = UI_SETTINGS_W;
+    w->h = UI_SETTINGS_H;
+    load_draft_from_live();
+    set_lay(w, &L);
+    assert(hit_test(w, L.drag_x + 4, L.dark_y + 4, &idx) == HIT_DARK);
+    g_focus = HIT_DARK;
+    focus_activate(w);
+    assert(g_draft.dark == 1 && ui_dark() == 1);
+    assert(GrBlack() == 15 && GrWhite() == 0);
+    assert(icon_color(1, 0) == EGAR_BLACK);
+    assert(icon_color(16, 0) == EGAR_WHITE);
+    assert(icon_color(1, 1) == EGAR_WHITE);
+    assert(glyph_color(1, 0) == EGAR_WHITE);
+    assert(glyph_color(16, 0) == EGAR_BLACK);
+    assert(glyph_color(1, 1) == EGAR_BLACK);
+    assert(glyph_color(15, 0) == EGAR_YELLOW);
+    assert(glyph_color(15, 1) == EGAR_BLUE);
+    prefs_get(&p);
+    assert(p.dark == 0);
+    assert(settings_close(w));
+    assert(ui_dark() == 0 && GrBlack() == 0 && GrWhite() == 15);
+    assert(glyph_color(1, 0) == EGAR_BLACK);
+    assert(icon_color(1, 0) == EGAR_BLACK);
+
+    w->in_use = 1;
+    load_draft_from_live();
+    g_focus = HIT_DARK;
+    focus_activate(w);
+    g_focus = HIT_APPLY;
+    focus_activate(w);
+    prefs_load();
+    prefs_get(&p);
+    assert(p.dark == 1 && ui_dark() == 1 && GrBlack() == 15);
+    g_page = PAGE_GENERAL;
+    g_focus = HIT_DEFAULTS;
+    focus_activate(w);
+    assert(g_draft.dark == 0 && ui_dark() == 0 && GrBlack() == 0);
+    prefs_get(&p);
+    assert(p.dark == 1);
+    g_focus = HIT_CANCEL;
+    focus_activate(w);
+    assert(ui_dark() == 1 && GrBlack() == 15 && GrWhite() == 0);
+
+    prefs_defaults(&p);
+    p.bpp = 32;
+    prefs_set(&p);
+    prefs_apply();
+    assert(ui_dark() == 0 && GrBlack() == 0 && GrWhite() == 15);
+    assert(plat_host_path("C:/FINDER.INI", host, sizeof(host)) == 0);
+    assert(unlink(host) == 0);
+    plat_host_path("C:/FINDER.WIN", host, sizeof(host));
+    unlink(host);
+}
+
 int
 main(void)
 {
@@ -2047,6 +2169,7 @@ main(void)
     test_section_scrolling();
     test_network_page();
     test_local_redraws();
+    test_dark_mode();
     assert(rmdir(test_root) == 0);
     puts("Settings: preferences, timing, page geometry, focus, text field, page defaults, shortcut routing, scrolling, field cursor, screensaver, mouse wheel, date/time formats, section scrolling, and network page passed");
     return 0;

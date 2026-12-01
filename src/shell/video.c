@@ -607,6 +607,9 @@ finder_restore_gfx(void)
 
     started = plat_msec();
     GrSetDefaultFont(&GrFont_PC8x14);
+    /* A new mode restores real black and white. Recapture them
+     * before icons and cursors. prefs_apply swaps again when dark is on. */
+    ui_colors_reset();
     /* EGAR_* values are allocated in the current mode. */
     icons_init();
     ui_cursors_rebuild();

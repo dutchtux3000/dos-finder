@@ -42,7 +42,11 @@ enum {
  * is front again. A playing disc ignores this and keeps playing.
  * A modal alert does not count as leaving the window.
  * wheel is 1 (the default) when a notch scrolls the view under
- * the pointer. 0 drops every wheel event. */
+ * the pointer. 0 drops every wheel event.
+ * dark is 1 when windows, controls, text, and lines swap black
+ * and white. Glyphs swap black and white too, except the DOS
+ * Finder mark in the menu bar. Icons, shadows, the desktop,
+ * picture pixels, and the mouse pointer stay. The default is 0. */
 typedef struct FinderPrefs {
     int width;
     int height;
@@ -69,6 +73,7 @@ typedef struct FinderPrefs {
     int mutemaster, mutepcm, mutemidi, mutecd; /* Default off; levels retained. */
     int volmaster, volpcm, volmidi, volcd; /* 0..31, default full. */
     int wheel;    /* 1 scrolls the view under the pointer. Default 1. */
+    int dark;     /* 1 swaps chrome, text, lines, and glyphs. The DF mark stays. */
 } FinderPrefs;
 
 extern const int prefs_key_delays[PREFS_KEY_DELAY_N];

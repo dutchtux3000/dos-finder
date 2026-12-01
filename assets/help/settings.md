@@ -21,6 +21,16 @@ Pulldowns show a dotted outline when they have keyboard focus.
 Choose a desktop color and pattern and inspect the preview. Menu blinking
 controls the flash when a menu or popup choice is selected.
 
+**Dark mode** sits under the desktop color and pattern. It turns window
+and control backgrounds black and draws text and lines in white. Shadows,
+the desktop color and pattern, and other colors stay as they are. Icons,
+pictures, and the mouse pointer keep their own black and white. A
+fullscreen picture stays on a black field. Glyphs swap black and white,
+except the DOS Finder mark in the menu bar. The preview menu strip
+follows the choice.
+The choice previews immediately. Cancel, Esc, and the close box restore
+the saved choice. Apply or OK saves it.
+
 In **Files Windows**, **Default view** offers **by Icon**, **by Name**,
 **by Size**, **by Kind**, and **by Date**. Lists start in ascending order.
 Apply or OK sets the view for locations without their own saved choice.

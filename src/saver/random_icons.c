@@ -35,7 +35,7 @@ saver_random_icons_draw(int transition, int exposed)
     } else if (transition == SAVER_NEXT_ICON) {
         /* Once black, erase only the previous desktop tile. */
         GrFilledBox(g_tile_x, g_tile_y, g_tile_x + SAVER_TILE_SIZE - 1,
-                    g_tile_y + SAVER_TILE_SIZE - 1, GrBlack());
+                    g_tile_y + SAVER_TILE_SIZE - 1, ui_hw_black());
     }
     if (transition == SAVER_START || transition == SAVER_NEXT_ICON) {
         n = sizeof(icons) / sizeof(icons[0]);

@@ -105,6 +105,7 @@ prefs_defaults(FinderPrefs *p)
     p->volcd = 31;
 
     p->wheel = 1;
+    p->dark = 0;
 }
 
 void
@@ -184,6 +185,7 @@ prefs_sanitize(FinderPrefs *p)
     p->volcd = plat_clamp_int(p->volcd, 0, 31);
 
     p->wheel = p->wheel ? 1 : 0;
+    p->dark = p->dark ? 1 : 0;
 }
 
 void
@@ -356,6 +358,8 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
         p->soundbg = n;
     } else if (key_eq(key, "wheel")) {
         p->wheel = n;
+    } else if (key_eq(key, "dark")) {
+        p->dark = n;
     }
 }
 
@@ -484,6 +488,7 @@ prefs_save(void)
     fprintf(fp, "volcd=%d\n", p.volcd);
 
     fprintf(fp, "wheel=%d\n", p.wheel);
+    fprintf(fp, "dark=%d\n", p.dark);
     if (fclose(fp) != 0) {
         return -1;
     }
@@ -524,4 +529,5 @@ prefs_apply(void)
     ui_set_live_drag(g_prefs.livedrag);
     ui_set_live_scroll(g_prefs.livescroll);
     ui_set_wheel(g_prefs.wheel);
+    ui_set_dark(g_prefs.dark);
 }

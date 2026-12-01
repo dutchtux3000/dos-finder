@@ -105,6 +105,21 @@ static const unsigned char ega_inv[16] = {
 
 static GrColor g_ega[16];
 static int g_ready;
+/* Dark mode swaps the two MGRX color-info fields. The header qualifies
+ * the pointer; the object in clrinfo.c is writable. Palette cells stay,
+ * so shadows, desktop colors, and picture pixels do not move. The mouse
+ * pointer is painted from the colors captured before the swap. */
+static int g_dark;
+static int g_swapped;
+static int g_hw_ready;
+static GrColor g_hw_white;
+static GrColor g_hw_black;
+
+static struct _GR_colorInfo *
+color_info(void)
+{
+    return (struct _GR_colorInfo *)(void *)GrColorInfo;
+}
 
 void
 icons_init(void)
@@ -134,8 +149,78 @@ icons_ega(int index)
     return g_ega[index];
 }
 
+void
+ui_colors_reset(void)
+{
+    struct _GR_colorInfo *info;
+
+    /* The driver already restored real black and white. Do not swap back. */
+    g_swapped = 0;
+    g_dark = 0;
+    g_hw_ready = 0;
+    info = color_info();
+    if (info->black == GrNOCOLOR) {
+        (void)GrBlack();
+    }
+    if (info->white == GrNOCOLOR) {
+        (void)GrWhite();
+    }
+    g_hw_black = info->black;
+    g_hw_white = info->white;
+    g_hw_ready = 1;
+}
+
+void
+ui_set_dark(int on)
+{
+    struct _GR_colorInfo *info;
+    GrColor tmp;
+
+    on = on ? 1 : 0;
+    if (!g_hw_ready) {
+        ui_colors_reset();
+    }
+    if (on == g_swapped) {
+        g_dark = on;
+        return;
+    }
+    info = color_info();
+    tmp = info->black;
+    info->black = info->white;
+    info->white = tmp;
+    g_swapped = on;
+    g_dark = on;
+}
+
+int
+ui_dark(void)
+{
+    return g_dark;
+}
+
 GrColor
-icon_color(unsigned char pix, int invert)
+ui_hw_white(void)
+{
+    if (!g_hw_ready) {
+        ui_colors_reset();
+    }
+    return g_hw_white;
+}
+
+GrColor
+ui_hw_black(void)
+{
+    if (!g_hw_ready) {
+        ui_colors_reset();
+    }
+    return g_hw_black;
+}
+
+/* invert complements every EGA index. swap_bw then exchanges black and
+ * white while dark mode is on. Icons pass 0. Glyphs pass 1. The menu-bar
+ * DOS Finder mark is drawn with icon_color, so it does not swap. */
+static GrColor
+indexed_color(unsigned char pix, int invert, int swap_bw)
 {
     int idx;
 
@@ -149,7 +234,22 @@ icon_color(unsigned char pix, int invert)
     if (invert) {
         idx = (int)ega_inv[idx];
     }
+    if (swap_bw && ui_dark() && (idx == 0 || idx == 15)) {
+        idx = 15 - idx;
+    }
     return g_ega[idx];
+}
+
+GrColor
+icon_color(unsigned char pix, int invert)
+{
+    return indexed_color(pix, invert, 0);
+}
+
+GrColor
+glyph_color(unsigned char pix, int invert)
+{
+    return indexed_color(pix, invert, 1);
 }
 
 #ifndef FINDER_INSTALL

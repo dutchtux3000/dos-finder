@@ -76,6 +76,15 @@ and disabled states. Reuse the gallery's existing enumeration when it
 already picks up an asset and verify the new entry is reachable.
 [Gallery source](../src/uitest/gallery.c)
 
+**Dark mode is a preference, not a new control.** `FINDER.INI` `dark`
+swaps MGRX black and white for chrome, text, and lines. Glyphs swap
+black and white, except the DOS Finder menu-bar mark. Icon pixels,
+shadows, desktop color and pattern, and picture pixels stay. The
+mouse pointer keeps the hardware black and white from before the swap.
+The screensaver and a fullscreen picture stay hardware black, and XOR
+outlines stay hardware white. Settings, General, Desktop holds the checkbox. The gallery and
+the installer stay light.
+
 | Component | Current rendering and behavior | Implementation |
 | --- | --- | --- |
 | Push button and glyph button | White, rounded face, normally 20 px high. A pressed face inverts. Release inside commits. A default ring uses 4 px of clearance. `ui_draw_button_font` draws that face in a caller font. The editor Search and Replace bar uses `PC6x8` at 12 px and a 2 px dotted focus outline. Disabled variants stipple the text or glyph and their callers suppress the action. | [ui_draw.c](../src/ui/ui_draw.c), [ui_controls.c](../src/ui/ui_controls.c) |

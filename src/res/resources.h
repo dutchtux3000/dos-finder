@@ -48,6 +48,8 @@ int ui_help_forward_glyph_h(void);
 void ui_draw_help_forward_glyph(int x, int y, int invert);
 void icons_init(void);
 GrColor icon_color(unsigned char pix, int invert);
+/* Same as icon_color, then black and white swap while dark mode is on. */
+GrColor glyph_color(unsigned char pix, int invert);
 GrColor icons_ega(int index);
 const UiIcon *icon_folder(void);
 const UiIcon *icon_program(void);

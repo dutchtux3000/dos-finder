@@ -392,6 +392,15 @@ int  ui_live_scroll(void);
  * The default is 1, before FINDER.INI is read. */
 void ui_set_wheel(int on);
 int  ui_wheel_on(void);
+/* 1 inverts chrome black and white. 0 is the default. */
+void ui_set_dark(int on);
+int  ui_dark(void);
+/* A mode change restores real black and white. Call before icons_init. */
+void ui_colors_reset(void);
+/* Unswapped black and white. XOR outlines use white. The saver uses black.
+ * The mouse pointer uses both and does not follow a dark-mode swap. */
+GrColor ui_hw_white(void);
+GrColor ui_hw_black(void);
 /* Wheel count from a driver: negative is up, positive is down. */
 int  ui_wheel_dir(int count);
 /* Move a row list by three rows. enabled 0 leaves top where it is. */

@@ -54,6 +54,7 @@
 #define SET_CLEAR_VIEWS_LBL "Clear saved views..."
 #define SET_SOUND_LBL "Continue playing out of focus"
 #define SET_WHEEL_LBL "Scroll with the mouse wheel"
+#define SET_DARK_LBL  "Dark mode"
 
 enum {
     HIT_NONE = 0,
@@ -73,6 +74,7 @@ enum {
     HIT_SAMPLE,
     HIT_COLOR,
     HIT_PAT,
+    HIT_DARK,
     HIT_TIMEFORMAT,
     HIT_DATEFORMAT,
     HIT_SECONDS,
@@ -141,7 +143,7 @@ static int g_pop_skip;
 static int g_focus = HIT_OK;
 /* On-screen order: page controls, then Defaults, OK, Cancel, Apply. */
 static const int k_general[] = {
-    HIT_PAGES, HIT_COLOR, HIT_PAT, HIT_FOLDERVIEW, HIT_CLEAR_VIEWS,
+    HIT_PAGES, HIT_COLOR, HIT_PAT, HIT_DARK, HIT_FOLDERVIEW, HIT_CLEAR_VIEWS,
     HIT_REMEMBER, HIT_MENUBLINK,
     HIT_DEFAULTS, HIT_OK, HIT_CANCEL, HIT_APPLY
 };
@@ -187,7 +189,7 @@ typedef struct {
     int saver_y, saverstyle_y, minutes_x, minutes_field_x, minutes_plus_x, minutes_unit_x;
     int slow_x, speed_x, speed_y, dbl_y, wheel_y;
     int fast_x, ms_x, test_x, test_y;
-    int color_x, color_y, pat_x, pat_y;
+    int color_x, color_y, pat_x, pat_y, dark_y;
     int prev_x, prev_y;
     int sec_x, sec_y;
     int time_y, date_y;
@@ -395,7 +397,7 @@ static int
 page_height(void)
 {
     static const int heights[PAGE_COUNT] = {
-        368, 336, 244, 256, 128,
+        392, 336, 244, 256, 128,
         SET_NETWORK_GROUP_Y + SET_NETWORK_GROUP_PAD + 2 * SET_IN + UI_BTN_H
             + (SET_NETWORK_FIXED_ROWS + NETWORK_DNS_MAX) * SET_NETWORK_ROW_H
     };
@@ -461,6 +463,7 @@ set_lay(const UiWindow *w, SetLay *L)
     L->color_y = L->py + 48;
     L->pat_x = L->color_x;
     L->pat_y = L->py + 112;
+    L->dark_y = L->py + 160;
     L->prev_y = L->color_y;
     L->sec_x = L->gx + SET_IN;
     L->sec_y = L->py + 100;
@@ -471,14 +474,14 @@ set_lay(const UiWindow *w, SetLay *L)
     L->drag_x = L->gx + SET_IN;
     L->drag_y = L->perf_y + 20;
     L->live_x = L->drag_x;
-    L->files_y = L->py + 184;
+    L->files_y = L->py + 208;
     L->folderview_y = L->files_y + 20;
     L->clear_views_x = control_right - SET_CLEAR_VIEWS_W;
     L->clear_views_y = L->files_y + 56;
     L->remember_y = L->files_y + 86;
     L->live_y = L->drag_y + 24;
     L->sound_y = L->live_y + 24;
-    L->menu_y = L->py + 328;
+    L->menu_y = L->py + 352;
 }
 
 /* Fixed-height rows keep icons readable as more sections are added. */
@@ -548,6 +551,7 @@ reveal_focus(UiWindow *w)
     case HIT_PAGES: page_reveal(w); return;
     case HIT_COLOR: y = L.color_y - 16; h = 60; break;
     case HIT_PAT: y = L.pat_y - 16; h = 60; break;
+    case HIT_DARK: y = L.dark_y; break;
     case HIT_TIMEFORMAT: y = L.time_y; break;
     case HIT_DATEFORMAT: y = L.date_y; break;
     case HIT_SECONDS: y = L.sec_y; break;
@@ -894,6 +898,10 @@ hit_test(const UiWindow *w, int mx, int my, int *idx)
                     *idx = i;
                     return HIT_PAT;
                 }
+            }
+            if (ui_in_rect(mx, my, L.drag_x, L.dark_y,
+                           SET_BOX + 8 + ui_text_width(SET_DARK_LBL), 16)) {
+                return HIT_DARK;
             }
             if (hit_pop_btn(&L, mx, my, POP_FOLDERVIEW)) return HIT_FOLDERVIEW;
             if (ui_in_rect(mx, my, L.drag_x, L.remember_y,
@@ -1274,7 +1282,7 @@ draw_settings(UiWindow *w)
 
     }
     if (g_page == PAGE_GENERAL) {
-        ui_draw_group(L.gx, L.desk_y, L.gw, 152, "Desktop");
+        ui_draw_group(L.gx, L.desk_y, L.gw, 176, "Desktop");
         ui_draw_group(L.gx, L.files_y, L.gw, 112, "Files Windows");
         ui_draw_group(L.gx, L.menu_y - 16, L.gw, 48, "Menu blinking");
         ui_text_font(&GrFont_PC8x8, L.slow_x, L.menu_y + 4,
@@ -1310,6 +1318,11 @@ draw_settings(UiWindow *w)
         ui_text_font(&GrFont_PC8x8, L.prev_x + (SET_PREV - tw) / 2, L.color_y - 16,
                      "Preview", GrBlack(), GrWhite());
         draw_preview(L.prev_x, L.prev_y);
+        draw_check(L.drag_x, L.dark_y + 1, g_draft.dark, HIT_DARK);
+        if (focus == HIT_DARK) {
+            ui_draw_focus_outline(L.drag_x, L.dark_y + 1, SET_BOX, SET_BOX, UI_DEFAULT_RING);
+        }
+        ui_text(L.drag_x + SET_BOX + 8, L.dark_y, SET_DARK_LBL, GrBlack(), GrWhite());
 
         ui_text(L.gx + SET_IN, L.folderview_y + (UI_BTN_H - 14) / 2,
                 "Default view", GrBlack(), GrWhite());
@@ -1487,6 +1500,33 @@ wheel_from_saved(void)
     ui_set_wheel(live.wheel);
 }
 
+static void
+dark_apply(int on)
+{
+    int before;
+
+    before = ui_dark();
+    ui_set_dark(on);
+    if (ui_dark() != before) {
+        ui_mark_dirty();
+    }
+}
+
+static void
+dark_from_draft(void)
+{
+    dark_apply(g_draft.dark);
+}
+
+static void
+dark_from_saved(void)
+{
+    FinderPrefs live;
+
+    prefs_get(&live);
+    dark_apply(live.dark);
+}
+
 /* Reset only the visible page, including its live previews. */
 static void
 defaults_for_page(void)
@@ -1499,6 +1539,8 @@ defaults_for_page(void)
         g_draft.pattern = defaults.pattern;
         g_draft.folderview = defaults.folderview;
         g_draft.menublink = defaults.menublink;
+        g_draft.dark = defaults.dark;
+        dark_from_draft();
         g_remember = 0;
     } else if (g_page == PAGE_DATETIME) {
         g_draft.hour12 = defaults.hour12;
@@ -1604,6 +1646,7 @@ commit_draft(void)
     next = g_draft;
     prefs_sanitize(&next);
     appearance_changed = cur.color != next.color || cur.pattern != next.pattern
+        || cur.dark != next.dark
         || cur.hour12 != next.hour12 || cur.dateformat != next.dateformat
         || cur.seconds != next.seconds;
     cur.mouse = next.mouse;
@@ -1611,6 +1654,7 @@ commit_draft(void)
     cur.wheel = next.wheel;
     cur.color = next.color;
     cur.pattern = next.pattern;
+    cur.dark = next.dark;
     cur.hour12 = next.hour12;
     cur.dateformat = next.dateformat;
     cur.seconds = next.seconds;
@@ -2015,7 +2059,8 @@ on_move(UiWindow *w, int mx, int my)
     if (g_hit == HIT_REFRESH || g_hit == HIT_CLEAR_VIEWS || g_hit == HIT_DEFAULTS || g_hit == HIT_CANCEL
         || g_hit == HIT_APPLY || g_hit == HIT_OK || g_hit == HIT_SAVER
         || g_hit == HIT_SECONDS || g_hit == HIT_DRAG || g_hit == HIT_REMEMBER
-        || g_hit == HIT_SCROLL || g_hit == HIT_WHEEL || g_hit == HIT_SOUND) {
+        || g_hit == HIT_SCROLL || g_hit == HIT_WHEEL || g_hit == HIT_SOUND
+        || g_hit == HIT_DARK) {
         hit = hit_test(w, mx, my, &idx);
         g_over = (hit == g_hit);
         invalidate_settings(w);
@@ -2199,6 +2244,11 @@ focus_activate(UiWindow *w)
     }
     if (g_focus == HIT_SOUND) {
         g_draft.soundbg = g_draft.soundbg ? 0 : 1;
+        invalidate_settings(w);
+    }
+    if (g_focus == HIT_DARK) {
+        g_draft.dark = g_draft.dark ? 0 : 1;
+        dark_from_draft();
         invalidate_settings(w);
     }
 }
@@ -2388,6 +2438,7 @@ settings_close(UiWindow *w)
     drag_from_saved();
     scroll_from_saved();
     wheel_from_saved();
+    dark_from_saved();
     return 1;
 }
 

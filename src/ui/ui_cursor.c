@@ -18,7 +18,8 @@ static void
 fallback_arrow(void)
 {
     GrMouseEraseCursor();
-    GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite());
+    /* Hardware colors. Dark mode must not invert the pointer. */
+    GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, ui_hw_black(), ui_hw_white());
     GrMouseDisplayCursor();
 }
 
@@ -31,8 +32,10 @@ ui_cursors_init(void)
         return 1;
     }
     cols[0] = 2;
-    cols[1] = GrWhite();
-    cols[2] = GrBlack();
+    /* Pixel 1 is the fill and pixel 2 is the ink. Both stay the
+     * colors captured before a dark-mode swap. */
+    cols[1] = ui_hw_white();
+    cols[2] = ui_hw_black();
     g_cur[UI_CUR_NORMAL] = GrBuildCursor(
         finder_cur_normal,
         FINDER_CUR_NORMAL_W,
@@ -91,7 +94,7 @@ ui_cursors_shutdown(void)
     int i;
 
     GrMouseEraseCursor();
-    GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite());
+    GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, ui_hw_black(), ui_hw_white());
     for (i = 0; i < UI_CUR_N; i++) {
         if (g_cur[i] != NULL) {
             GrDestroyCursor(g_cur[i]);

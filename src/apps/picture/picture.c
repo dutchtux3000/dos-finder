@@ -1484,7 +1484,8 @@ picture_draw_body(UiWindow *w)
 
     fullscreen = ui_get()->fullscreen == w;
     if (fullscreen) {
-        GrFilledBox(0, 0, UI_SCREEN_W - 1, UI_SCREEN_H - 1, GrBlack());
+        /* Hardware black. Dark mode must not turn the field white. */
+        GrFilledBox(0, 0, UI_SCREEN_W - 1, UI_SCREEN_H - 1, ui_hw_black());
     }
     p = (Picture *)w->model;
     if (p == NULL || !picture_has_pixels(p) || p->w <= 0 || p->h <= 0) {

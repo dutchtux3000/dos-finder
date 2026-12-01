@@ -32,8 +32,9 @@ size, dimensions, and format details.
 
 ## Fullscreen
 Choose **Image > Fullscreen** or press **F4** to fit the whole image to
-the screen. Move the pointer to the top edge to reveal the menu bar. The
-bar stays visible while a menu is open.
+the screen. The area around the image stays black. Move the pointer to
+the top edge to reveal the menu bar. The bar stays visible while a menu
+is open.
 
 Use the same Image menu commands and shortcuts to step through images or
 rotate them. Return to the picture window with **Esc**, **F4**, or

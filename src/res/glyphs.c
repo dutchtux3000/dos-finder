@@ -18,22 +18,37 @@
  * help_back.png and help_forward.png are Help history arrows.
  * An open title, a highlighted row, a pressed button, or a
  * selected icon inverts each opaque pixel to its EGA complement.
+ * Dark mode also swaps black and white, except on the menu-bar
+ * DOS Finder mark.
  */
 
 static void
-draw_glyph(int x, int y, const unsigned char *px, int w, int h, int invert)
+draw_glyph_px(int x, int y, const unsigned char *px, int w, int h,
+              int invert, int dark)
 {
     int r, c;
     unsigned char v;
+    GrColor color;
 
     for (r = 0; r < h; r++) {
         for (c = 0; c < w; c++) {
             v = px[(r * w) + c];
             if (v != 0) {
-                GrPlot(x + c, y + r, icon_color(v, invert));
+                if (dark) {
+                    color = glyph_color(v, invert);
+                } else {
+                    color = icon_color(v, invert);
+                }
+                GrPlot(x + c, y + r, color);
             }
         }
     }
+}
+
+static void
+draw_glyph(int x, int y, const unsigned char *px, int w, int h, int invert)
+{
+    draw_glyph_px(x, y, px, w, h, invert, 1);
 }
 
 int
@@ -51,7 +66,8 @@ ui_df_glyph_h(void)
 void
 ui_draw_df_glyph(int x, int y, int invert)
 {
-    draw_glyph(x, y, finder_df, FINDER_DF_W, FINDER_DF_H, invert);
+    /* The menu-bar mark keeps its authored colors in dark mode. */
+    draw_glyph_px(x, y, finder_df, FINDER_DF_W, FINDER_DF_H, invert, 0);
 }
 
 int

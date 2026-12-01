@@ -338,11 +338,12 @@ ui_live_scroll(void)
     return g_live_scroll;
 }
 
-/* Same pen as the window zoom: XOR white, 1 on, 1 off. */
+/* Same pen as the window zoom: XOR hardware white, 1 on, 1 off.
+ * GrWhite follows dark mode, so the pen is the color from before that swap. */
 static void
 dash_option(GrLineOption *opt)
 {
-    opt->lno_color = GrXorModeColor(GrWhite());
+    opt->lno_color = GrXorModeColor(ui_hw_white());
     opt->lno_width = 1;
     opt->lno_pattlen = 2;
     opt->lno_dashpat = g_zoom_dash;
@@ -379,7 +380,7 @@ outline_mask(int x, int y, int w, int h, const unsigned char *px)
     if (px == NULL || w < 2 || h < 2) {
         return;
     }
-    ink = GrXorModeColor(GrWhite());
+    ink = GrXorModeColor(ui_hw_white());
     for (sy = 0; sy < h; sy++) {
         for (sx = 0; sx < w; sx++) {
             if (px[(sy * w) + sx] == 0) {
