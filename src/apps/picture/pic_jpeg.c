@@ -6,6 +6,7 @@
 #include <string.h>
 #include "apps/picture/piccodec.h"
 #include "apps/picture/picprog.h"
+#include "platform/plat.h"
 
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
@@ -103,6 +104,36 @@ jpeg_row_hook(void *user, int y, int width, int height, const stbi_uc *px)
     return 1;
 }
 
+static void
+jpeg_mem_step(const char *step, int index, unsigned long bytes)
+{
+    unsigned long used;
+
+    used = pic_log_used_kb();
+    if (step == NULL) {
+        step = "step";
+    }
+    if (index >= 0) {
+        plat_log("picture jpeg %s %d: bytes=%lu used=%lukb",
+                 step, index, bytes, used);
+    } else {
+        plat_log("picture jpeg %s: bytes=%lu used=%lukb",
+                 step, bytes, used);
+    }
+}
+
+static void
+jpeg_mem_on(void)
+{
+    stbi__jpeg_mem_step = plat_log_active() ? jpeg_mem_step : NULL;
+}
+
+static void
+jpeg_mem_off(void)
+{
+    stbi__jpeg_mem_step = NULL;
+}
+
 static int
 jpeg_load_note(unsigned long done, unsigned long total)
 {
@@ -143,25 +174,34 @@ pic_decode_jpeg(const unsigned char *data, long n, int *w, int *h,
     }
     stbi__load_stop = 0;
     stbi__load_progress = jpeg_load_note;
+    jpeg_mem_on();
     pic_load_set_cancelable(1);
     px = stbi_load_from_memory(data, (int)n, &tw, &th, NULL, 4);
     pic_load_set_cancelable(0);
     stbi__load_progress = NULL;
     if (pic_load_cancelled()) {
         if (px != NULL) {
+            jpeg_mem_step("raster release", -1,
+                          (unsigned long)tw * (unsigned long)th * 4ul);
             stbi_image_free(px);
         }
+        jpeg_mem_off();
         pic_fail_clear();
         return -1;
     }
     if (px == NULL) {
+        jpeg_mem_off();
         return jpeg_fail(NULL);
     }
     if (!jpeg_edge_ok(tw, th)) {
+        jpeg_mem_step("raster release", -1,
+                      (unsigned long)tw * (unsigned long)th * 4ul);
         stbi_image_free(px);
+        jpeg_mem_off();
         pic_fail_set("The picture is too large.");
         return -2;
     }
+    jpeg_mem_off();
     *w = tw;
     *h = th;
     *rgba = px;
@@ -180,6 +220,7 @@ pic_jpeg_close(void *session)
     if (js->j != NULL && js->s != NULL) {
         stbi__cleanup_jpeg(js->j);
     }
+    jpeg_mem_off();
     free(js->j);
     free(js->s);
     free(js);
@@ -220,6 +261,7 @@ pic_jpeg_decode(const unsigned char *data, long n,
     stbi__start_mem(js->s, data, (int)n);
     js->j->s = js->s;
     stbi__setup_jpeg(js->j);
+    jpeg_mem_on();
     stbi__load_stop = 0;
     stbi__load_progress = jpeg_load_note;
     pic_load_set_cancelable(1);

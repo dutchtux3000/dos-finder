@@ -8,6 +8,7 @@
 #include "apps/picture/picload.h"
 #include "apps/picture/piccodec.h"
 #include "apps/picture/picprog.h"
+#include "platform/plat.h"
 #include "platform/plat_memory.h"
 
 #if defined(__GNUC__)
@@ -53,6 +54,19 @@ void
 pic_block_free(void *p)
 {
     plat_block_free(p);
+}
+
+unsigned long
+pic_log_used_kb(void)
+{
+    unsigned long used;
+
+    if (!plat_log_active()) {
+        return 0;
+    }
+    used = 0;
+    plat_mem_info(NULL, &used);
+    return used;
 }
 
 void

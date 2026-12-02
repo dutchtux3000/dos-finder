@@ -2963,6 +2963,20 @@ static void stbi__jpeg_reset(stbi__jpeg *j)
    // since we don't even allow 1<<30 pixels
 }
 
+/* Optional note after a large JPEG buffer is taken or released.
+ * index is the component, or -1 when the step has none. bytes is
+ * that buffer. The program total is read by the callback. NULL
+ * means the decode does not report. */
+static void (*stbi__jpeg_mem_step)(const char *step, int index,
+                                   unsigned long bytes);
+
+static void stbi__jpeg_mem_note(const char *step, int index,
+                                unsigned long bytes)
+{
+   if (stbi__jpeg_mem_step != NULL)
+      stbi__jpeg_mem_step(step, index, bytes);
+}
+
 static int stbi__note_jpeg_input(stbi__jpeg *z)
 {
    unsigned long pos, len;
@@ -3133,6 +3147,9 @@ static void stbi__jpeg_free_coeff(stbi__jpeg *z, int n)
       STBI_FREE(z->img_comp[n].raw_coeff);
       z->img_comp[n].raw_coeff = NULL;
       z->img_comp[n].coeff = NULL;
+      stbi__jpeg_mem_note("coefficient release", n,
+         (unsigned long) z->img_comp[n].w2 * (unsigned long) z->img_comp[n].h2
+         * (unsigned long) sizeof(short));
    }
 }
 
@@ -3312,11 +3329,16 @@ static int stbi__free_jpeg_components(stbi__jpeg *z, int ncomp, int why)
          STBI_FREE(z->img_comp[i].raw_data);
          z->img_comp[i].raw_data = NULL;
          z->img_comp[i].data = NULL;
+         stbi__jpeg_mem_note("plane release", i,
+            (unsigned long) z->img_comp[i].w2 * (unsigned long) z->img_comp[i].h2);
       }
       if (z->img_comp[i].raw_coeff) {
          STBI_FREE(z->img_comp[i].raw_coeff);
          z->img_comp[i].raw_coeff = 0;
          z->img_comp[i].coeff = 0;
+         stbi__jpeg_mem_note("coefficient release", i,
+            (unsigned long) z->img_comp[i].w2 * (unsigned long) z->img_comp[i].h2
+            * (unsigned long) sizeof(short));
       }
       if (z->img_comp[i].linebuf) {
          STBI_FREE(z->img_comp[i].linebuf);
@@ -3404,6 +3426,8 @@ static int stbi__process_frame_header(stbi__jpeg *z, int scan)
          return stbi__free_jpeg_components(z, i+1, stbi__err("outofmem", "Out of memory"));
       // align blocks for idct using mmx/sse
       z->img_comp[i].data = (stbi_uc*) (((size_t) z->img_comp[i].raw_data + 15) & ~15);
+      stbi__jpeg_mem_note("plane", i,
+         (unsigned long) z->img_comp[i].w2 * (unsigned long) z->img_comp[i].h2);
       if (z->progressive) {
          // w2, h2 are multiples of 8 (see above)
          z->img_comp[i].coeff_w = z->img_comp[i].w2 / 8;
@@ -3412,6 +3436,9 @@ static int stbi__process_frame_header(stbi__jpeg *z, int scan)
          if (z->img_comp[i].raw_coeff == NULL)
             return stbi__free_jpeg_components(z, i+1, stbi__err("outofmem", "Out of memory"));
          z->img_comp[i].coeff = (short*) (((size_t) z->img_comp[i].raw_coeff + 15) & ~15);
+         stbi__jpeg_mem_note("coefficients", i,
+            (unsigned long) z->img_comp[i].w2 * (unsigned long) z->img_comp[i].h2
+            * (unsigned long) sizeof(short));
       }
    }
 
@@ -4000,6 +4027,8 @@ static stbi_uc *stbi__jpeg_write_rows(stbi__jpeg *z, int *out_x, int *out_y,
       } else {
          output = (stbi_uc *) stbi__malloc_mad3(n, z->s->img_x, z->s->img_y, 1);
          if (!output) { stbi__cleanup_jpeg(z); return stbi__errpuc("outofmem", "Out of memory"); }
+         stbi__jpeg_mem_note("raster", -1,
+            (unsigned long) n * (unsigned long) z->s->img_x * (unsigned long) z->s->img_y);
       }
 
       // now go ahead and resample
@@ -4109,7 +4138,12 @@ static stbi_uc *stbi__jpeg_write_rows(stbi__jpeg *z, int *out_x, int *out_y,
          if (stbi__load_progress != NULL
              && ((j & 7u) == 0 || j + 1u == z->s->img_y)
              && !stbi__note_rows((unsigned long) (j + 1), (unsigned long) z->s->img_y)) {
-            STBI_FREE(output);
+            if (output != NULL) {
+               STBI_FREE(output);
+               stbi__jpeg_mem_note("raster release", -1,
+                  (unsigned long) n * (unsigned long) z->s->img_x
+                  * (unsigned long) z->s->img_y);
+            }
             STBI_FREE(rowscratch);
             stbi__cleanup_jpeg(z);
             return NULL;

@@ -585,13 +585,14 @@ log_pixel_map(const Picture *p, int result, unsigned long started)
         perf_task(PERF_TASK_MAP, plat_msec() - started, 0, NULL);
     }
     plat_log_step(started,
-                  "picture map %s: result=%d (%s) storage=%s bytes=%lu",
+                  "picture map %s: result=%d (%s) storage=%s bytes=%lu used=%lukb",
                   p->path, result, result == 0 ? "ok"
                     : (result == 6 ? "cancelled"
                        : (result == 2 ? "not enough memory"
                           : "palette unavailable")),
                   result != 0 ? "none" : pixel_storage(p),
-                  result != 0 ? 0ul : pixel_bytes(p));
+                  result != 0 ? 0ul : pixel_bytes(p),
+                  pic_log_used_kb());
 }
 
 static void
@@ -602,9 +603,10 @@ log_picture_stage(const char *path, const char *stage, unsigned long started,
         perf_task(PERF_TASK_READ, plat_msec() - started, 0, NULL);
     }
     plat_log_step(started,
-                  "picture %s %s: result=%d bytes=%lu error=%d (%s)",
+                  "picture %s %s: result=%d bytes=%lu error=%d (%s) used=%lukb",
                   stage, path, result, bytes, error,
-                  error != 0 ? strerror(error) : "none");
+                  error != 0 ? strerror(error) : "none",
+                  pic_log_used_kb());
 }
 
 #define JPEG_PALETTE 0
@@ -640,7 +642,7 @@ jpeg_pack_row(void *user, int y, int width, int height,
 {
     JpegPack *jp;
     Picture *p;
-    unsigned long n, at;
+    unsigned long n, at, nbytes;
     int x, r, g, b;
     GrColor c;
 
@@ -679,10 +681,14 @@ jpeg_pack_row(void *user, int y, int width, int height,
                 jp->err = 2;
                 return 0;
             }
-            if (jp->mode == JPEG_PALETTE && !reserve_cells()) {
-                jp->err = 5;
-                return 0;
-            }
+        }
+        nbytes = (jp->mode == JPEG_RGB16)
+            ? n * 2ul : n * (unsigned long)sizeof(GrColor);
+        plat_log("picture jpeg screen: bytes=%lu used=%lukb",
+                 nbytes, pic_log_used_kb());
+        if (jp->mode == JPEG_PALETTE && !reserve_cells()) {
+            jp->err = 5;
+            return 0;
         }
     }
     at = (unsigned long)y * (unsigned long)width;
@@ -729,17 +735,20 @@ load_jpeg_screen(const char *logical, unsigned char *raw, size_t got,
     dh = 0;
     *out = NULL;
     started = plat_msec();
+    plat_log("picture decode begin path=%s format=%d used=%lukb",
+             logical, PIC_FMT_JPG, pic_log_used_kb());
     dec = pic_jpeg_decode(raw, (long)got, &dw, &dh, &planes, &session);
     note_decode(started);
     plat_log_step(started,
-                  "picture decode %s: result=%d width=%d height=%d storage=%s bytes=%lu error=%s",
+                  "picture decode %s: result=%d width=%d height=%d storage=%s bytes=%lu error=%s used=%lukb",
                   logical, pic_load_cancelled() ? 6 : dec, dw, dh,
                   dec == 0 ? "planes" : "none",
                   dec == 0 ? planes : 0ul,
                   pic_load_cancelled() ? "cancelled"
                     : (pic_fail_text()[0] != '\0'
                        ? pic_fail_text()
-                       : (dec == -2 ? "not enough memory" : "none")));
+                       : (dec == -2 ? "not enough memory" : "none")),
+                  pic_log_used_kb());
     started = plat_msec();
     pic_block_free(raw);
     log_picture_stage(logical, "source release", started, 0, 0,
@@ -799,6 +808,8 @@ load_jpeg_screen(const char *logical, unsigned char *raw, size_t got,
 
 static int g_load_on;
 static int g_progress_ui;
+/* The previous file is being opened again. That load cannot cancel. */
+static int g_restoring;
 
 static unsigned long
 picture_load_clock(void)
@@ -809,15 +820,17 @@ picture_load_clock(void)
 static void
 picture_load_paint(const PicLoadSnap *snap, int redraw, void *ctx)
 {
-    int on;
+    int on, cancelable;
 
     (void)ctx;
     if (snap == NULL) {
         return;
     }
+    /* A cancelled replacement still has to put the previous file back. */
+    cancelable = g_restoring ? 0 : snap->cancelable;
     if (!g_progress_ui || redraw) {
         on = ui_progress_message(&g_load_on, snap->title, snap->stage, snap->done, snap->total,
-                              snap->cancelable);
+                              cancelable);
         if (!on) {
             return;
         }
@@ -825,7 +838,10 @@ picture_load_paint(const PicLoadSnap *snap, int redraw, void *ctx)
             plat_log("picture progress open title=%s", snap->title);
         }
         g_progress_ui = 1;
-    } else if (!ui_progress_input(&g_load_on, snap->cancelable)) {
+    } else if (!ui_progress_input(&g_load_on, cancelable)) {
+        return;
+    }
+    if (g_restoring) {
         return;
     }
     if (ui_get()->progress.cancelled && !pic_load_cancelled()) {
@@ -894,7 +910,7 @@ load_picture(const char *logical, Picture **out)
     *out = NULL;
     pic_fail_clear();
     started = plat_msec();
-    plat_log("picture load begin path=%s", logical);
+    plat_log("picture load begin path=%s used=%lukb", logical, pic_log_used_kb());
     e = plat_host_path(logical, host, (int)sizeof(host));
     if (e != 0) {
         return (e == PLAT_ERR_SANDBOX) ? 4 : 1;
@@ -926,8 +942,8 @@ load_picture(const char *logical, Picture **out)
     log_picture_stage(logical, "prepare", started, 0, 0,
                       (unsigned long)st.st_size);
     started = plat_msec();
-    plat_log("picture read begin path=%s bytes=%lu", logical,
-             (unsigned long)st.st_size);
+    plat_log("picture read begin path=%s bytes=%lu used=%lukb", logical,
+             (unsigned long)st.st_size, pic_log_used_kb());
     fp = fopen(host, "rb");
     if (fp == NULL) {
         read_error = errno;
@@ -1009,17 +1025,19 @@ load_picture(const char *logical, Picture **out)
     rgba = NULL;
     mono = NULL;
     started = plat_msec();
-    plat_log("picture decode begin path=%s format=%d", logical, fmt);
+    plat_log("picture decode begin path=%s format=%d used=%lukb", logical, fmt,
+             pic_log_used_kb());
     dec = pic_decode_view(raw, (long)got, fmt, &dw, &dh, &rgba, &mono);
     note_decode(started);
     plat_log_step(started,
-                  "picture decode %s: result=%d width=%d height=%d storage=%s error=%s",
+                  "picture decode %s: result=%d width=%d height=%d storage=%s error=%s used=%lukb",
                   logical, pic_load_cancelled() ? 6 : dec, dw, dh,
                   mono != NULL ? "mono" : "rgba",
                   pic_load_cancelled() ? "cancelled"
                     : (pic_fail_text()[0] != '\0'
                        ? pic_fail_text()
-                       : (dec == -2 ? "not enough memory" : "none")));
+                       : (dec == -2 ? "not enough memory" : "none")),
+                  pic_log_used_kb());
     started = plat_msec();
     pic_block_free(raw);
     log_picture_stage(logical, "source release", started, 0, 0,
@@ -1748,7 +1766,8 @@ attach_picture(Picture *p)
     unsigned long started;
 
     started = plat_msec();
-    plat_log("picture attach begin path=%s", p->path);
+    plat_log("picture attach begin path=%s used=%lukb", p->path,
+             pic_log_used_kb());
     n = ui_count_kind(UI_WK_PICTURE);
     x = 80 + (n % 8) * 16;
     y = 60 + (n % 8) * 16;
@@ -1770,7 +1789,8 @@ attach_picture(Picture *p)
     layout_picture_window(w);
     sync_picture_size(w);
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
-    plat_log_step(started, "picture attach %s: result=ok window=%d", p->path, idx);
+    plat_log_step(started, "picture attach %s: result=ok window=%d used=%lukb",
+                  p->path, idx, pic_log_used_kb());
     return idx;
 }
 
@@ -1965,9 +1985,10 @@ picture_open_path(const char *logical)
 
     started = plat_msec();
     result = picture_open_path_impl(logical);
-    plat_log_step(started, "picture open %s: result=%s window=%d",
+    plat_log_step(started, "picture open %s: result=%s window=%d used=%lukb",
                   logical != NULL ? logical : "(null)",
-                  result >= 0 ? "ok" : "failed/cancelled", result);
+                  result >= 0 ? "ok" : "failed/cancelled", result,
+                  pic_log_used_kb());
     return result;
 }
 
@@ -2347,9 +2368,69 @@ place_loaded(UiWindow *w, Picture *fresh, int zoom, unsigned opened)
     ui_invalidate_window(w);
 }
 
+/* Drop the pixels before the next decode. picture_free deletes temp,
+ * so the caller keeps that spill path. */
+static void
+release_previous(UiWindow *w, Picture *old)
+{
+    char path[UI_PATH_N];
+    unsigned long bytes;
+
+    if (w == NULL || old == NULL) {
+        return;
+    }
+    bytes = pixel_bytes(old);
+    copy_path(path, (int)sizeof(path), old->path);
+    old->temp[0] = '\0';
+    picture_free(old, 1);
+    w->model = NULL;
+    plat_log("picture release previous path=%s bytes=%lu used=%lukb",
+             path, bytes, pic_log_used_kb());
+}
+
+/* 1 when the previous picture is showing again. */
+static int
+restore_previous(UiWindow *w, const char *oldpath, const char *oldtemp,
+                 int zoom, unsigned born, int kept_rot)
+{
+    Picture *fresh;
+    const char *from;
+    int back;
+
+    fresh = NULL;
+    from = (oldtemp != NULL && oldtemp[0] != '\0') ? oldtemp : oldpath;
+    if (from == NULL) {
+        from = "";
+    }
+    plat_log("picture restore previous path=%s used=%lukb",
+             from, pic_log_used_kb());
+    back = 1;
+    if (from[0] != '\0') {
+        g_restoring = 1;
+        back = load_picture(from, &fresh);
+        g_restoring = 0;
+    }
+    if (back == 0 && fresh != NULL) {
+        if (oldtemp != NULL && oldtemp[0] != '\0') {
+            bind_source(fresh, oldpath, oldtemp);
+        }
+        fresh->rot = kept_rot;
+        place_loaded(w, fresh, zoom, born);
+        return 1;
+    }
+    if (ui_get()->fullscreen == w) {
+        ui_window_end_fullscreen();
+    }
+    if (oldtemp != NULL && oldtemp[0] != '\0') {
+        discard_spill(oldtemp);
+    }
+    return 0;
+}
+
 /* 0 when the new picture is showing. 1-5 are picture errors.
  * 6 means the load was cancelled. A negative value is a zip errno.
- * The old picture stays on that failure. */
+ * The previous pixels are released before the next file is decoded.
+ * A failed or cancelled load opens the previous file again. */
 static int
 swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
 {
@@ -2357,15 +2438,18 @@ swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
     Picture *old;
     char temp[FS_PATH_N];
     char oldtemp[FS_PATH_N];
+    char why[96];
     const char *load_from;
-    int err, back, spilled, ziperr, kept, kept_rot;
+    const char *fail;
+    int err, spilled, ziperr, released, kept_rot;
     unsigned born;
 
     fresh = NULL;
     temp[0] = '\0';
     oldtemp[0] = '\0';
+    why[0] = '\0';
     spilled = 0;
-    kept = 0;
+    released = 0;
     born = 0;
     kept_rot = 0;
     load_from = logical;
@@ -2373,11 +2457,12 @@ swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
     if (old != NULL) {
         born = old->opened;
         kept_rot = old->rot;
+        if (old->temp[0] != '\0') {
+            strncpy(oldtemp, old->temp, sizeof(oldtemp) - 1);
+            oldtemp[sizeof(oldtemp) - 1] = '\0';
+        }
     }
-    if (old != NULL && old->temp[0] != '\0') {
-        strncpy(oldtemp, old->temp, sizeof(oldtemp) - 1);
-        oldtemp[sizeof(oldtemp) - 1] = '\0';
-    }
+    /* A zip failure leaves the picture that is already on screen. */
     if (fs_zip_is_inside(logical)) {
         ziperr = fs_zip_extract_temp(logical, temp, (int)sizeof(temp));
         if (ziperr != 0) {
@@ -2386,50 +2471,31 @@ swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
         spilled = 1;
         load_from = temp;
     }
+    if (old != NULL) {
+        release_previous(w, old);
+        released = 1;
+        old = NULL;
+    }
     err = load_picture(load_from, &fresh);
-    if (err == 5 && old != NULL) {
-        /* Free the palette. Keep the old spill until the new picture loads. */
-        old->temp[0] = '\0';
-        picture_free(old, 1);
-        w->model = NULL;
-        kept = 1;
-        fresh = NULL;
-        err = load_picture(load_from, &fresh);
-        if (err != 0 || fresh == NULL) {
-            if (spilled) {
-                discard_spill(temp);
-            }
-            fresh = NULL;
-            back = load_picture(oldtemp[0] != '\0' ? oldtemp : oldpath, &fresh);
-            if (back == 0 && fresh != NULL) {
-                if (oldtemp[0] != '\0') {
-                    bind_source(fresh, oldpath, oldtemp);
-                }
-                fresh->rot = kept_rot;
-                place_loaded(w, fresh, zoom, born);
-            } else {
-                if (ui_get()->fullscreen == w) {
-                    ui_window_end_fullscreen();
-                }
-                if (oldtemp[0] != '\0') {
-                    discard_spill(oldtemp);
-                }
-            }
-            return err != 0 ? err : 2;
-        }
-    } else if (err != 0 || fresh == NULL) {
+    if (err != 0 || fresh == NULL) {
+        /* Restore loads another file and would replace this sentence. */
+        fail = pic_fail_text();
+        copy_path(why, (int)sizeof(why), fail);
         if (spilled) {
             discard_spill(temp);
         }
+        if (released) {
+            (void)restore_previous(w, oldpath, oldtemp, zoom, born, kept_rot);
+        }
+        if (why[0] != '\0') {
+            pic_fail_set(why);
+        }
         return err != 0 ? err : 2;
-    } else if (w->model != NULL) {
-        picture_free((Picture *)w->model, 1);
-        w->model = NULL;
     }
     if (spilled) {
         bind_source(fresh, logical, temp);
     }
-    if (kept && oldtemp[0] != '\0') {
+    if (released && oldtemp[0] != '\0') {
         discard_spill(oldtemp);
     }
     place_loaded(w, fresh, zoom, born);
@@ -2612,16 +2678,16 @@ picture_slideshow_tick(void)
         return;
     }
     started = plat_msec();
-    plat_log("picture slideshow advance path=%s",
-             ((Picture *)g_slideshow_window->model)->path);
+    plat_log("picture slideshow advance path=%s used=%lukb",
+             ((Picture *)g_slideshow_window->model)->path, pic_log_used_kb());
     picture_step(1);
     /* A successful replacement gives the new image its full interval. */
     advanced = g_slideshow_deadline != due;
     if (!advanced) {
         picture_slideshow_set(0);
     }
-    plat_log_step(started, "picture slideshow advance: result=%s",
-                  advanced ? "ok" : "stopped");
+    plat_log_step(started, "picture slideshow advance: result=%s used=%lukb",
+                  advanced ? "ok" : "stopped", pic_log_used_kb());
 }
 
 void

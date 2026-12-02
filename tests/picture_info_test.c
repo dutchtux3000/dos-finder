@@ -9,8 +9,11 @@
 static UiState test_ui;
 static char test_root[] = "/tmp/finder-picinfo-XXXXXX";
 static char last_log[1024];
+static char log_cap[8192];
 static char shown_path[FS_PATH_N];
-static int host_queries, extracts, zip_error, beeps;
+static int host_queries, extracts, zip_error, beeps, cap_on;
+static int block_frees;
+static void *freed_block;
 static unsigned long clock_now;
 static long slideshow_now;
 static unsigned char header[33] = {
@@ -41,6 +44,23 @@ int plat_host_path(const char *path, char *out, int n)
     snprintf(out, (size_t)n, "%s/%s", test_root, base ? base + 1 : path);
     return 0;
 }
+static void
+cap_line(void)
+{
+    int used, add;
+
+    if (!cap_on) {
+        return;
+    }
+    used = (int)strlen(log_cap);
+    add = (int)strlen(last_log);
+    if (used + add + 2 >= (int)sizeof(log_cap)) {
+        return;
+    }
+    memcpy(log_cap + used, last_log, (size_t)add);
+    log_cap[used + add] = '\n';
+    log_cap[used + add + 1] = '\0';
+}
 void plat_log(const char *fmt, ...)
 {
     va_list args;
@@ -48,6 +68,7 @@ void plat_log(const char *fmt, ...)
     va_start(args, fmt);
     vsnprintf(last_log, sizeof(last_log), fmt, args);
     va_end(args);
+    cap_line();
 }
 void plat_log_step(unsigned long started, const char *fmt, ...)
 {
@@ -57,7 +78,9 @@ void plat_log_step(unsigned long started, const char *fmt, ...)
     va_start(args, fmt);
     vsnprintf(last_log, sizeof(last_log), fmt, args);
     va_end(args);
+    cap_line();
 }
+unsigned long pic_log_used_kb(void) { return 1234ul; }
 static void
 write_header(const char *logical, size_t n)
 {
@@ -112,6 +135,256 @@ int fs_zip_extract_temp(const char *path, char *out, int n)
     write_header(out, sizeof(header));
     return 0;
 }
+
+void pic_fail_clear(void) {}
+void pic_fail_set(const char *text) { (void)text; }
+const char *pic_fail_text(void) { return ""; }
+void *pic_block_alloc(unsigned long n)
+{
+    (void)n;
+    return NULL;
+}
+void pic_block_free(void *p)
+{
+    if (p == NULL) {
+        return;
+    }
+    freed_block = p;
+    block_frees++;
+}
+void pic_rgba_free(unsigned char *rgba) { (void)rgba; }
+void pic_over_white(unsigned char *rgba, int w, int h)
+{
+    (void)rgba;
+    (void)w;
+    (void)h;
+}
+int pic_pack_mono(const unsigned char *rgba, int w, int h, unsigned char **bits)
+{
+    (void)rgba;
+    (void)w;
+    (void)h;
+    if (bits != NULL) {
+        *bits = NULL;
+    }
+    return 0;
+}
+int pic_decode_view(const unsigned char *data, long n, int fmt,
+                    int *w, int *h, unsigned char **rgba, unsigned char **mono)
+{
+    (void)data;
+    (void)n;
+    (void)fmt;
+    if (w != NULL) *w = 0;
+    if (h != NULL) *h = 0;
+    if (rgba != NULL) *rgba = NULL;
+    if (mono != NULL) *mono = NULL;
+    return -1;
+}
+int pic_jpeg_decode(const unsigned char *data, long n,
+                    int *w, int *h, unsigned long *planes, void **session)
+{
+    (void)data;
+    (void)n;
+    if (w != NULL) *w = 0;
+    if (h != NULL) *h = 0;
+    if (planes != NULL) *planes = 0;
+    if (session != NULL) *session = NULL;
+    return -1;
+}
+int pic_jpeg_emit(void *session, PicJpegRow row, void *user)
+{
+    (void)session;
+    (void)row;
+    (void)user;
+    return -1;
+}
+void pic_jpeg_close(void *session) { (void)session; }
+void pic_load_set_hooks(PicLoadClock clock, PicLoadPaint paint, void *ctx)
+{
+    (void)clock;
+    (void)paint;
+    (void)ctx;
+}
+void pic_load_begin(const char *name, unsigned long now_ms)
+{
+    (void)name;
+    (void)now_ms;
+}
+void pic_load_end(void) {}
+void pic_load_set_cancelable(int on) { (void)on; }
+void pic_load_cancel(void) {}
+int pic_load_cancelled(void) { return 0; }
+int pic_load_codec_note(int phase, const char *stage, unsigned long done,
+                        unsigned long total)
+{
+    (void)phase;
+    (void)stage;
+    (void)done;
+    (void)total;
+    return 0;
+}
+int fs_basename(const char *path, char *out, int n)
+{
+    const char *base;
+
+    if (out == NULL || n < 2) {
+        return -1;
+    }
+    base = path != NULL ? strrchr(path, '/') : NULL;
+    base = base != NULL ? base + 1 : path;
+    if (base == NULL) {
+        base = "";
+    }
+    snprintf(out, (size_t)n, "%s", base);
+    return 0;
+}
+void ui_window_end_fullscreen(void) { test_ui.fullscreen = NULL; }
+void ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch)
+{
+    (void)w;
+    if (cx != NULL) *cx = 0;
+    if (cy != NULL) *cy = 0;
+    if (cw != NULL) *cw = 100;
+    if (ch != NULL) *ch = 100;
+}
+void ui_invalidate(int x, int y, int w, int h)
+{
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+}
+void ui_invalidate_window(const UiWindow *w) { (void)w; }
+int ui_progress_message(const void *owner, const char *headline, const char *detail,
+                        unsigned long done, unsigned long total, int cancelable)
+{
+    (void)owner;
+    (void)headline;
+    (void)detail;
+    (void)done;
+    (void)total;
+    (void)cancelable;
+    return 1;
+}
+int ui_progress_input(const void *owner, int cancelable)
+{
+    (void)owner;
+    (void)cancelable;
+    return 1;
+}
+void ui_progress_end(void) {}
+int ui_progress_cancelled(void) { return 0; }
+GrColor GrAllocColor(int r, int g, int b)
+{
+    (void)r;
+    (void)g;
+    (void)b;
+    return 1;
+}
+GrColor GrAllocCell(void) { return GrNOCOLOR; }
+GrColor icons_ega(int index)
+{
+    (void)index;
+    return 0;
+}
+static struct _GR_colorInfo g_colors;
+const struct _GR_colorInfo * const GrColorInfo = &g_colors;
+static struct _GR_videoMode g_mode;
+static struct _GR_driverInfo g_driver;
+const struct _GR_driverInfo * const GrDriverInfo = &g_driver;
+
+static void
+write_empty(const char *logical)
+{
+    char host[PLAT_PATH_N];
+    FILE *fp;
+
+    assert(plat_host_path(logical, host, (int)sizeof(host)) == 0);
+    fp = fopen(host, "wb");
+    assert(fp != NULL);
+    assert(fclose(fp) == 0);
+}
+
+static void
+test_swap_releases_before_load(void)
+{
+    Picture *old;
+    UiWindow *w;
+    char host[PLAT_PATH_N];
+    char bytes[64];
+    char *rel, *load_new, *rest, *load_old;
+    int err, saved_frees;
+    static int pixel_mark;
+
+    g_mode.width = 640;
+    g_mode.height = 480;
+    g_driver.curmode = &g_mode;
+    old = (Picture *)calloc(1, sizeof(*old));
+    assert(old != NULL);
+    strcpy(old->path, "C:/OLD.PNG");
+    strcpy(old->temp, "C:/SPILL.PNG");
+    old->opened = 7;
+    old->rot = 2;
+    old->zoom = PIC_ZOOM_FULL;
+    old->w = 2;
+    old->h = 2;
+    old->px = (GrColor *)&pixel_mark;
+    write_empty("C:/SPILL.PNG");
+    w = &test_ui.windows[2];
+    memset(w, 0, sizeof(*w));
+    w->in_use = 1;
+    w->kind = UI_WK_PICTURE;
+    w->model = old;
+    test_ui.fullscreen = w;
+    block_frees = 0;
+    freed_block = NULL;
+    log_cap[0] = '\0';
+    cap_on = 1;
+    err = swap_picture(w, "C:/NEW.PNG", PIC_ZOOM_FULL, "C:/OLD.PNG");
+    cap_on = 0;
+    assert(err == 1);
+    assert(g_restoring == 0);
+    assert(w->model == NULL);
+    assert(test_ui.fullscreen == NULL);
+    assert(block_frees == 1 && freed_block == (void *)&pixel_mark);
+    snprintf(bytes, sizeof(bytes), "bytes=%lu", 4ul * (unsigned long)sizeof(GrColor));
+    rel = strstr(log_cap, "picture release previous path=C:/OLD.PNG");
+    load_new = strstr(log_cap, "picture load begin path=C:/NEW.PNG");
+    rest = strstr(log_cap, "picture restore previous path=C:/SPILL.PNG");
+    load_old = strstr(log_cap, "picture load begin path=C:/SPILL.PNG");
+    assert(rel != NULL && strstr(rel, bytes) != NULL);
+    assert(load_new != NULL && rest != NULL && load_old != NULL);
+    assert(rel < load_new && load_new < rest && rest < load_old);
+    assert(plat_host_path("C:/SPILL.PNG", host, (int)sizeof(host)) == 0);
+    assert(access(host, F_OK) != 0);
+
+    old = (Picture *)calloc(1, sizeof(*old));
+    assert(old != NULL);
+    strcpy(old->path, "C:/KEEP.PNG");
+    strcpy(old->temp, "C:/KEEP.PNG");
+    old->px = (GrColor *)&pixel_mark;
+    write_empty("C:/KEEP.PNG");
+    w->model = old;
+    saved_frees = block_frees;
+    log_cap[0] = '\0';
+    cap_on = 1;
+    zip_error = EIO;
+    err = swap_picture(w, "C:/PICS.ZIP/NEXT.PNG", PIC_ZOOM_FULL, "C:/KEEP.PNG");
+    cap_on = 0;
+    zip_error = 0;
+    assert(err == -EIO);
+    assert(w->model == old);
+    assert(block_frees == saved_frees);
+    assert(strstr(log_cap, "picture release previous") == NULL);
+    assert(plat_host_path("C:/KEEP.PNG", host, (int)sizeof(host)) == 0);
+    assert(access(host, F_OK) == 0);
+    old->temp[0] = '\0';
+    picture_free(old, 1);
+    w->model = NULL;
+    assert(unlink(host) == 0);
+}
+
 int
 main(void)
 {
@@ -130,7 +403,8 @@ main(void)
     strcpy(p.path, "C:/MONO.TIF");
     log_pixel_map(&p, 0, plat_msec());
     assert(strstr(last_log, "C:/MONO.TIF") && strstr(last_log, "result=0 (ok)")
-           && strstr(last_log, "storage=mono bytes=2"));
+           && strstr(last_log, "storage=mono bytes=2")
+           && strstr(last_log, "used=1234kb"));
     log_pixel_map(&p, 2, plat_msec());
     assert(strstr(last_log, "result=2 (not enough memory)")
            && strstr(last_log, "storage=none bytes=0"));
@@ -152,7 +426,8 @@ main(void)
     assert(strstr(last_log, "storage=color bytes=60"));
     log_picture_stage("C:/MONO.TIF", "read", plat_msec(), 3, EIO, 123);
     assert(strstr(last_log, "picture read C:/MONO.TIF: result=3 bytes=123 error=5")
-           && strstr(last_log, strerror(EIO)));
+           && strstr(last_log, strerror(EIO))
+           && strstr(last_log, "used=1234kb"));
 
     assert(mkdtemp(test_root) != NULL);
     test_ui.active_win = -1;
@@ -207,6 +482,7 @@ main(void)
     test_ui.active_win = -1;
     picture_show_info();
     assert(beeps == 1);
+    test_swap_releases_before_load();
 
     plat_host_path("C:/PHOTO.PNG", host, sizeof(host));
     assert(unlink(host) == 0);

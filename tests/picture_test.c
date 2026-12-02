@@ -60,6 +60,83 @@ plat_log_step(unsigned long started, const char *fmt, ...)
     va_end(args);
 }
 
+int
+plat_log_active(void)
+{
+    return capture_log;
+}
+
+static unsigned long
+test_vm_kb(void)
+{
+    FILE *fp;
+    char line[128];
+    char *p;
+    unsigned long kb;
+
+    fp = fopen("/proc/self/status", "r");
+    if (fp == NULL) {
+        return 0;
+    }
+    kb = 0;
+    while (fgets(line, (int)sizeof(line), fp) != NULL) {
+        if (strncmp(line, "VmSize:", 7) != 0) {
+            continue;
+        }
+        p = line + 7;
+        while (*p == ' ' || *p == '\t') {
+            p++;
+        }
+        kb = 0;
+        while (*p >= '0' && *p <= '9') {
+            kb = kb * 10ul + (unsigned long)(*p - '0');
+            p++;
+        }
+        break;
+    }
+    fclose(fp);
+    return kb;
+}
+
+void
+plat_mem_info(unsigned long *phys_k, unsigned long *used_k)
+{
+    if (phys_k != NULL) {
+        *phys_k = 0;
+    }
+    if (used_k != NULL) {
+        *used_k = test_vm_kb();
+    }
+}
+
+static int
+used_after(const char *log, const char *marker, unsigned long *used)
+{
+    const char *p;
+    const char *u;
+    unsigned long n;
+
+    p = strstr(log, marker);
+    if (p == NULL) {
+        return 0;
+    }
+    u = strstr(p, "used=");
+    if (u == NULL || u[5] < '0' || u[5] > '9') {
+        return 0;
+    }
+    u += 5;
+    n = 0;
+    while (*u >= '0' && *u <= '9') {
+        n = n * 10ul + (unsigned long)(*u - '0');
+        u++;
+    }
+    if (u[0] != 'k' || u[1] != 'b') {
+        return 0;
+    }
+    *used = n;
+    return 1;
+}
+
 static void
 expect(int cond, const char *msg)
 {
@@ -722,6 +799,37 @@ test_stb(void)
                          "jpeg rows match the full raster");
         pic_rgba_free(rgba);
     }
+    captured_log[0] = '\0';
+    capture_log = 1;
+    rgba = NULL;
+    rc = pic_decode(jpg, (long)sizeof(jpg), PIC_FMT_JPG, &w, &h, &rgba);
+    capture_log = 0;
+    expect(rc == 0 && rgba != NULL, "jpeg memory log decodes");
+    {
+        const char *plane;
+        const char *raster;
+        const char *release;
+        unsigned long used;
+
+        plane = strstr(captured_log, "picture jpeg plane 0:");
+        raster = strstr(captured_log, "picture jpeg raster:");
+        release = strstr(captured_log, "picture jpeg plane release 0:");
+        expect(plane != NULL && raster != NULL && release != NULL
+               && plane < raster && raster < release,
+               "jpeg memory steps follow the buffers");
+        expect(strstr(captured_log, "picture jpeg plane 1:") != NULL
+               && strstr(captured_log, "picture jpeg plane 2:") != NULL,
+               "jpeg logs every color plane");
+        expect(strstr(captured_log, "picture jpeg coefficients") == NULL,
+               "baseline jpeg has no coefficient image");
+        expect(used_after(captured_log, "picture jpeg plane 0:", &used)
+               && used > 0, "jpeg plane step records used memory");
+        expect(used_after(captured_log, "picture jpeg raster:", &used)
+               && used > 0, "jpeg raster step records used memory");
+        expect(used_after(captured_log, "picture jpeg plane release 2:", &used)
+               && used > 0, "jpeg plane release records used memory");
+    }
+    pic_rgba_free(rgba);
     {
         void *session;
         int rw, rh;
@@ -2361,10 +2469,39 @@ test_jpeg_calendar(void)
         return;
     }
     rgba = NULL;
+    captured_log[0] = '\0';
+    capture_log = 1;
     rc = pic_decode(data, n, PIC_FMT_JPG, &w, &h, &rgba);
+    capture_log = 0;
     expect(rc == 0 && rgba != NULL && w == 2730 && h == 4096,
            "calendar jpeg full raster");
     if (rc == 0 && rgba != NULL) {
+        unsigned long coeff_used, release_used, raster_used, planes_used;
+        char msg[160];
+
+        coeff_used = 0;
+        release_used = 0;
+        raster_used = 0;
+        planes_used = 0;
+        expect(used_after(captured_log, "picture jpeg coefficients 2:",
+                          &coeff_used),
+               "calendar jpeg logs the coefficient image");
+        expect(used_after(captured_log, "picture jpeg coefficient release 0:",
+                          &release_used),
+               "calendar jpeg logs the first coefficient release");
+        snprintf(msg, sizeof(msg),
+                 "releasing coefficients drops used memory (%lukb to %lukb)",
+                 coeff_used, release_used);
+        expect(coeff_used > release_used + 4096ul, msg);
+        expect(used_after(captured_log, "picture jpeg raster:", &raster_used),
+               "calendar jpeg logs the raster");
+        expect(used_after(captured_log, "picture jpeg plane release 2:",
+                          &planes_used),
+               "calendar jpeg logs the last plane release");
+        snprintf(msg, sizeof(msg),
+                 "releasing planes drops used memory (%lukb to %lukb)",
+                 raster_used, planes_used);
+        expect(raster_used > planes_used + 4096ul, msg);
         expect_jpeg_rows(data, n, rgba, w, h,
                          "calendar jpeg rows match the full raster");
     }

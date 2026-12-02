@@ -33,6 +33,9 @@ void pic_rgba_free(unsigned char *rgba);
 void *pic_block_alloc(unsigned long n);
 void *pic_block_realloc(void *p, unsigned long n);
 void pic_block_free(void *p);
+/* Kilobytes this program has allocated, the same figure as About.
+ * 0 while logging is off, so a quiet load does not read memory. */
+unsigned long pic_log_used_kb(void);
 
 /* Straight alpha onto white. Opaque pixels stay. */
 void pic_over_white(unsigned char *rgba, int w, int h);

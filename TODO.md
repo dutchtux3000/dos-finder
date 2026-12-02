@@ -79,8 +79,9 @@ Open items are listed first. Done items are under the Done heading, in the same 
       Off: do not page. An allocation that does not fit in
       physical memory fails with "There is not enough memory."
       Do not create or grow a swap file. Previous image and Next
-      image still free the old picture and retry once when the
-      new one does not fit (`swap_picture`, err 5). The five-picture
+      image already release the picture on screen before the next
+      file is decoded, and open the previous file again when that
+      load fails or is cancelled (`swap_picture`). The five-picture
       cap stays. The bundled `CWSDPMI.EXE` starts with paging
       disabled (`-s-`, or a paging-file name of `""` via CWSPARAM).
       CWSPARAM is the allowed edit of that image.
@@ -88,8 +89,8 @@ Open items are listed first. Done items are under the Done heading, in the same 
       On: page large picture buffers to a swap file next to
       `FINDER.EXE` (the install directory), an 8.3 name, not always
       `C:\`. Cap the size. Show the wait cursor before a request
-      that may page. Free the picture already on screen before
-      loading the next one, so both are not resident. A full disk
+      that may page. The picture on screen is already released
+      before the next one loads. A full disk
       uses the same not-enough-memory alert and does not drop to
       the CWSDPMI text error. Linux stores the key and does not page.
 

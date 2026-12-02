@@ -25,8 +25,12 @@ and clockwise. These rotations do not save a modified image.
 
 Choose **Image > Previous image** or **Next image**, or press
 **Ctrl+Left** or **Ctrl+Right**. The image changes in the same window.
-For an FTP picture, Finder downloads the previous or next image by name
-from the same server folder. The connection must remain open.
+Finder releases the picture on screen before it decodes the next file,
+so both are not in memory together. If that file does not open, or the
+load is cancelled, Finder opens the previous file again and that reload
+runs to the end. For an FTP picture, Finder downloads the previous or
+next image by name from the same server folder. The connection must
+remain open.
 **Ctrl+I** opens [image information](info.md), including available source
 size, dimensions, and format details.
 
@@ -66,3 +70,10 @@ image reports an error instead of leaving an empty viewer.
 ## Closing
 Use the close box or **Ctrl+W**. Viewing, scaling, and rotating require
 no save step. To choose a different file, use **File > Open**.
+
+## Memory while loading
+Start Finder with **--log** to record how much memory is allocated at
+each step of opening a picture, including the buffers a JPEG takes and
+then releases. Replacing a picture records when the previous one is
+released, and when a failed load opens that file again. The reading is
+the same one described in [Memory](mem.md).

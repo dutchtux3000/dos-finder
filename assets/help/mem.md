@@ -2,7 +2,7 @@
 
 Start Finder with **--mem** to show how much memory the program is
 using. For example, run **FINDER.EXE --mem**. The choice is for this run
-only. Finder keeps this reading on the screen and out of FINDER.LOG.
+only. The panel stays on the screen. It is not copied into FINDER.LOG.
 
 ## Turning the meter on
 
@@ -35,3 +35,14 @@ On DOS the total includes the program, the heap, and large blocks that
 can be released on their own. Storage the system keeps after a free
 stays in the total. The reading is allocated memory. Physical RAM in
 About stays the startup snapshot.
+
+## Picture loads
+
+Start Finder with **--log** (**/log** on DOS) to write that same
+allocated total into FINDER.LOG at each picture-load step. Each of
+those lines ends with **used=** and the kilobyte count. A JPEG also
+records each large buffer as it is taken and released: the color
+planes, a progressive coefficient image, the screen pixels, and a
+full raster when one is built. Replacing a picture also records the
+release of the one on screen before the next file is decoded. The
+on-screen meter is still not copied into the log.
