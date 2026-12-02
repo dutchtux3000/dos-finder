@@ -156,7 +156,7 @@ cmp_ent(const FolderRecord *a, const FolderRecord *b, int sort, int dir)
         } else if (a->size > b->size) {
             r = 1;
         } else {
-            r = plat_pathcasecmp(a->label, b->label);
+            r = plat_natcasecmp(a->label, b->label);
         }
         break;
     case 2:
@@ -165,7 +165,7 @@ cmp_ent(const FolderRecord *a, const FolderRecord *b, int sort, int dir)
         if (ka != kb) {
             r = ka - kb;
         } else {
-            r = plat_pathcasecmp(a->label, b->label);
+            r = plat_natcasecmp(a->label, b->label);
         }
         break;
     case 3:
@@ -174,11 +174,11 @@ cmp_ent(const FolderRecord *a, const FolderRecord *b, int sort, int dir)
         } else if (a->mtime > b->mtime) {
             r = 1;
         } else {
-            r = plat_pathcasecmp(a->label, b->label);
+            r = plat_natcasecmp(a->label, b->label);
         }
         break;
     default:
-        r = plat_pathcasecmp(a->label, b->label);
+        r = plat_natcasecmp(a->label, b->label);
         break;
     }
     if (dir) {

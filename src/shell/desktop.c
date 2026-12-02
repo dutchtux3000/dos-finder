@@ -91,7 +91,7 @@ desk_ent_cmp(const FolderEntry *a, const FolderEntry *b)
     if (da != db) {
         return da - db;
     }
-    return plat_pathcasecmp(a->label, b->label);
+    return plat_natcasecmp(a->label, b->label);
 }
 
 static void

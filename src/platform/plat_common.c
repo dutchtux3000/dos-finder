@@ -187,6 +187,76 @@ plat_pathcasecmp(const char *a, const char *b)
     return 0;
 }
 
+int
+plat_natcasecmp(const char *a, const char *b)
+{
+    const char *az, *bz;
+    unsigned char ca, cb;
+    int za, zb, bias;
+
+    if (a == NULL) {
+        a = "";
+    }
+    if (b == NULL) {
+        b = "";
+    }
+    while (*a != '\0' || *b != '\0') {
+        if (*a >= '0' && *a <= '9' && *b >= '0' && *b <= '9') {
+            az = a;
+            bz = b;
+            while (*a == '0') {
+                a++;
+            }
+            while (*b == '0') {
+                b++;
+            }
+            za = (int)(a - az);
+            zb = (int)(b - bz);
+            bias = 0;
+            while (*a >= '0' && *a <= '9' && *b >= '0' && *b <= '9') {
+                if (bias == 0 && *a != *b) {
+                    bias = ((unsigned char)*a < (unsigned char)*b) ? -1 : 1;
+                }
+                a++;
+                b++;
+            }
+            /* More significant digits is a larger number. Do not
+             * parse the run; a long name would overflow an integer. */
+            if (*a >= '0' && *a <= '9') {
+                return 1;
+            }
+            if (*b >= '0' && *b <= '9') {
+                return -1;
+            }
+            if (bias != 0) {
+                return bias;
+            }
+            if (za != zb) {
+                return (za < zb) ? -1 : 1;
+            }
+            continue;
+        }
+        ca = (unsigned char)*a;
+        cb = (unsigned char)*b;
+        if (ca >= 'a' && ca <= 'z') {
+            ca = (unsigned char)(ca - 'a' + 'A');
+        }
+        if (cb >= 'a' && cb <= 'z') {
+            cb = (unsigned char)(cb - 'a' + 'A');
+        }
+        if (ca != cb) {
+            return (int)ca - (int)cb;
+        }
+        if (*a != '\0') {
+            a++;
+        }
+        if (*b != '\0') {
+            b++;
+        }
+    }
+    return 0;
+}
+
 /* Nothing opens implicitly: all callers are harmless without --log. */
 static FILE *g_log;
 static unsigned long g_log_start;

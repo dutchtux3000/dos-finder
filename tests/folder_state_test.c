@@ -226,6 +226,111 @@ test_sort_folders_first(void)
     clear_fixture(&m);
 }
 
+static void write_fixture(const char *root, const char *name);
+
+static void
+test_natural_name(void)
+{
+    static FolderView m;
+    static FolderModel data;
+    static FolderRecord entries[4];
+    char root[] = "/tmp/finder-folder-nat-XXXXXX";
+    char host[4096];
+    FolderView *live;
+    int i;
+
+    expect(plat_natcasecmp("2", "10") < 0, "2 comes before 10");
+    expect(plat_natcasecmp("10", "2") > 0, "10 comes after 2");
+    expect(plat_natcasecmp("File10", "file2") > 0, "number order ignores case");
+    expect(plat_natcasecmp("file2", "FILE2") == 0, "equal names ignore case");
+    expect(plat_natcasecmp("2", "02") < 0, "fewer leading zeros come first");
+    expect(plat_natcasecmp("02", "002") < 0, "more leading zeros come later");
+    expect(plat_natcasecmp("a2b10", "a10b2") < 0, "the first number decides");
+    expect(plat_natcasecmp(NULL, "") == 0, "null matches an empty name");
+    expect(plat_natcasecmp("Track 02", "Track 10") < 0,
+           "zero-padded tracks stay in order");
+    expect(plat_natcasecmp("F0000.TXT", "F0259.TXT") < 0,
+           "equal-width numbers stay in order");
+    expect(plat_natcasecmp("99999999999999999999",
+                           "100000000000000000000") < 0,
+           "a longer digit run is the larger number");
+
+    memset(&data, 0, sizeof(data));
+    data.listing.ents = entries;
+    data.listing.capacity = 4;
+    data.listing.n = 4;
+    folder_state_init(&m, &data);
+    m.n = 4;
+    put_ent(&m.ents[0], "FILE10", 8, 1, 0);
+    put_ent(&m.ents[1], "DIR10", 8, 1, 1);
+    put_ent(&m.ents[2], "FILE2", 8, 1, 0);
+    put_ent(&m.ents[3], "DIR2", 8, 1, 1);
+
+    m.view = 0;
+    m.sort = 0;
+    m.sort_dir = 0;
+    folder_state_sort(&m);
+    expect(order_is(&m, "DIR2", "DIR10", "FILE2", "FILE10"),
+           "icon view orders digits as numbers");
+
+    m.view = 1;
+    folder_state_sort(&m);
+    expect(order_is(&m, "DIR2", "DIR10", "FILE2", "FILE10"),
+           "name sort orders digits as numbers");
+
+    m.sort_dir = 1;
+    folder_state_sort(&m);
+    expect(order_is(&m, "DIR10", "DIR2", "FILE10", "FILE2"),
+           "name descending reverses the number order");
+
+    m.sort = 1;
+    m.sort_dir = 0;
+    folder_state_sort(&m);
+    expect(order_is(&m, "DIR2", "DIR10", "FILE2", "FILE10"),
+           "an equal size breaks the tie by number order");
+    clear_fixture(&m);
+
+    assert(mkdtemp(root) != NULL);
+    snprintf(host, sizeof(host), "%s/C", root);
+    assert(mkdir(host, 0700) == 0);
+    assert(plat_init_ex(root) == 0);
+    snprintf(host, sizeof(host), "%s/C/SYSTOOLS", root);
+    assert(rmdir(host) == 0);
+    assert(fs_refresh_volumes() > 0);
+    snprintf(host, sizeof(host), "%s/C/DIR2", root);
+    assert(mkdir(host, 0700) == 0);
+    snprintf(host, sizeof(host), "%s/C/DIR10", root);
+    assert(mkdir(host, 0700) == 0);
+    write_fixture(root, "FILE2");
+    write_fixture(root, "FILE10");
+    live = folder_state_acquire("C:/");
+    assert(live != NULL && live->n == 4 && live->view == 0 && live->sort == 0);
+    expect(order_is(live, "DIR2", "DIR10", "FILE2", "FILE10"),
+           "a new icon view lists digits as numbers");
+    for (i = 0; i < live->n; i++) {
+        live->ents[i].file->size = 5;
+    }
+    live->view = 0;
+    folder_state_sort(live);
+    expect(order_is(live, "DIR2", "DIR10", "FILE2", "FILE10"),
+           "refreshing icon view keeps number order");
+    folder_state_release(live);
+    snprintf(host, sizeof(host), "%s/C/FILE2", root);
+    assert(unlink(host) == 0);
+    snprintf(host, sizeof(host), "%s/C/FILE10", root);
+    assert(unlink(host) == 0);
+    snprintf(host, sizeof(host), "%s/C/DIR2", root);
+    assert(rmdir(host) == 0);
+    snprintf(host, sizeof(host), "%s/C/DIR10", root);
+    assert(rmdir(host) == 0);
+    snprintf(host, sizeof(host), "%s/C", root);
+    assert(rmdir(host) == 0);
+    snprintf(host, sizeof(host), "%s/C.VOL", root);
+    assert(unlink(host) == 0);
+    assert(rmdir(root) == 0);
+    plat_shutdown();
+}
+
 static void
 test_choose_column(void)
 {
@@ -605,6 +710,7 @@ main(void)
 {
     test_click_sel();
     test_sort_folders_first();
+    test_natural_name();
     test_choose_column();
     test_independent_views();
     test_long_focus();

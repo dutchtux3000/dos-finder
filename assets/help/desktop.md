@@ -30,6 +30,9 @@ to the prompt.
   places relative to the pointer as the icons have to each other, and
   each name is outlined under its icon.
 - Use **Ctrl+A** to select all items in the focused desktop or folder.
+- Files and folders placed on the desktop follow the same name order
+  as icon view. Digits count as numbers, so 2 comes before 10, and
+  folders come before files.
 
 Open folders in [folder windows](folder.md). Text opens in the
 [editor](editor.md), images in [Pictures](picture.md), and WAV, MP3,

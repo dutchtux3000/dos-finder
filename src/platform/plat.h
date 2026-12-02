@@ -111,6 +111,10 @@ void plat_mem_stats(PlatMemStats *stats);
 void plat_mem_info(unsigned long *phys_k, unsigned long *used_k);
 unsigned long plat_mem_remaining(void);
 int  plat_pathcasecmp(const char *a, const char *b);
+/* Case-insensitive order. A run of digits compares as a number,
+ * so "2" comes before "10". An equal number with fewer leading
+ * zeros comes first. NULL compares as an empty string. */
+int  plat_natcasecmp(const char *a, const char *b);
 /* Per-path filename policy. Limits include NUL for paths only. */
 int  plat_name_limits(const char *logical, int *component, int *path);
 int  plat_mkdir(const char *host);

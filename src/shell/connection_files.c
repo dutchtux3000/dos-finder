@@ -304,7 +304,7 @@ picture_name_order(const char *a, const char *b, int dir)
 {
     int order;
 
-    order = dir < 0 ? plat_pathcasecmp(b, a) : plat_pathcasecmp(a, b);
+    order = dir < 0 ? plat_natcasecmp(b, a) : plat_natcasecmp(a, b);
     if (order != 0) return order;
     return dir < 0 ? strcmp(b, a) : strcmp(a, b);
 }

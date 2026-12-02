@@ -600,7 +600,7 @@ cmp_hit(const FsSearchHit *a, const FsSearchHit *b)
         } else if (a->size > b->size) {
             r = 1;
         } else {
-            r = plat_pathcasecmp(a->name, b->name);
+            r = plat_natcasecmp(a->name, b->name);
         }
         break;
     case 2:
@@ -609,7 +609,7 @@ cmp_hit(const FsSearchHit *a, const FsSearchHit *b)
         if (ka != kb) {
             r = ka - kb;
         } else {
-            r = plat_pathcasecmp(a->name, b->name);
+            r = plat_natcasecmp(a->name, b->name);
         }
         break;
     case 3:
@@ -618,23 +618,23 @@ cmp_hit(const FsSearchHit *a, const FsSearchHit *b)
         } else if (a->mtime > b->mtime) {
             r = 1;
         } else {
-            r = plat_pathcasecmp(a->name, b->name);
+            r = plat_natcasecmp(a->name, b->name);
         }
         break;
     case 4:
         hit_parent(a, pa, (int)sizeof(pa));
         hit_parent(b, pb, (int)sizeof(pb));
-        r = plat_pathcasecmp(pa, pb);
+        r = plat_natcasecmp(pa, pb);
         if (r == 0) {
-            r = plat_pathcasecmp(a->name, b->name);
+            r = plat_natcasecmp(a->name, b->name);
         }
         break;
     default:
-        r = plat_pathcasecmp(a->name, b->name);
+        r = plat_natcasecmp(a->name, b->name);
         break;
     }
     if (r == 0) {
-        r = plat_pathcasecmp(a->path, b->path);
+        r = plat_natcasecmp(a->path, b->path);
     }
     if (g_sort_dir) {
         r = -r;

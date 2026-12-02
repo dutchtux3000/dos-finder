@@ -29,7 +29,7 @@ name_cmp(const void *a, const void *b)
     eb = (const FolderRecord *)b;
     da = (ea->attr & FS_ATTR_DIR) ? 0 : 1;
     db = (eb->attr & FS_ATTR_DIR) ? 0 : 1;
-    return da != db ? da - db : plat_pathcasecmp(ea->label, eb->label);
+    return da != db ? da - db : plat_natcasecmp(ea->label, eb->label);
 }
 
 static int
@@ -522,8 +522,15 @@ fs_listing_read(FolderListing *listing, const char *logical)
         return EINVAL;
     }
 #ifndef FINDER_INSTALL
-    if (fs_folder_is_virtual(logical))
-        return g_provider_read(logical, listing);
+    if (fs_folder_is_virtual(logical)) {
+        err = g_provider_read(logical, listing);
+        /* Icon view shows this order until a column sort replaces it. */
+        if ((err == 0 || err == FS_ERR_TOOMANY) && listing->n > 1) {
+            qsort(listing->ents, (size_t)listing->n, sizeof(*listing->ents),
+                  name_cmp);
+        }
+        return err;
+    }
 #endif
     fs_listing_clear(listing);
 #ifndef FINDER_INSTALL

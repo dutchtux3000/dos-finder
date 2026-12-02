@@ -34,8 +34,10 @@ to start a new search. Press **Enter** to open the selected item.
 **View > by Icon** shows icons. **by Name**, **by Size**, **by Kind**, and
 **by Date** show a sorted list. Entering list view starts in ascending order;
 choosing the active sort again reverses it. Clicking a list column header
-also sorts by that column. Folders stay above files. Each folder keeps its
-own selection, layout, and sort choices.
+also sorts by that column. Folders stay above files. Icon view and
+by Name read a run of digits as a number, so 2 comes before 10.
+That order ignores case. Each folder keeps its own selection, layout,
+and sort choices.
 
 When you close a Files window or quit Finder, a changed view is saved if
 it differs from the default. Finder stores it in VIEWS.INI in the Finder

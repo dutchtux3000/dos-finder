@@ -29,7 +29,7 @@ On a button, Right and Down move next and Left and Up move back. The fields keep
 
 ## List
 
-Click a header to sort. A new column is ascending. The same column toggles. Folders stay above files. The active column is underlined. Location sorts by the parent path. The default is Name ascending. Name is the file name. Location is the parent’s full logical path, ellipsized with `fs_fit_path`.
+Click a header to sort. A new column is ascending. The same column toggles. Folders stay above files. The active column is underlined. Location sorts by the parent path. The default is Name ascending. Name is the file name. Digits in a name compare as a number, so 2 comes before 10. Location is the parent’s full logical path, ellipsized with `fs_fit_path`. A numbered folder in that path uses the same number order.
 
 Double-click and File → Open use the same open path as a folder window. Search stays open. File → Get Info (Ctrl+I) opens the Info window for the selected hit. Nothing selected alerts. An audio-CD track beeps. Locate, and File → Locate, open the parent and select the hit’s name. The menu row is enabled only while this window is front and a row is selected.
 
