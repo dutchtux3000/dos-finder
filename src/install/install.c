@@ -46,6 +46,7 @@ static const UiIcon ic_install = {
 #define INST_FINISHED_H 180
 #define INST_PAD  12
 #define INST_ROW  16
+#define INST_LIC_OUTSET 2
 
 enum {
     HIT_NONE = 0,
@@ -201,6 +202,140 @@ lay_of(const UiWindow *w, Lay *L)
     L->lic_cols = (L->lic_w - UI_SCROLL_W - 8) / 8;
 }
 
+/* A full ui_mark_dirty banks the whole VGA frame. Repaint the control. */
+static int
+clip_hits(int x, int y, int w, int h)
+{
+    if (w < 1 || h < 1) {
+        return 0;
+    }
+    return ui_clip_hits(x, y, x + w - 1, y + h - 1);
+}
+
+static void
+inval_box(int x, int y, int w, int h)
+{
+    if (w > 0 && h > 0) {
+        ui_invalidate(x, y, w, h);
+    }
+}
+
+static void
+inval_license(const Lay *L)
+{
+    inval_box(L->lic_x - INST_LIC_OUTSET, L->lic_y - INST_LIC_OUTSET,
+              L->lic_w + 2 * INST_LIC_OUTSET, L->lic_h + 2 * INST_LIC_OUTSET);
+}
+
+static void
+inval_field(const Lay *L)
+{
+    inval_box(L->field_x, L->field_y, L->field_w, L->field_h);
+}
+
+static void
+inval_list(const Lay *L)
+{
+    inval_box(L->list_x, L->list_y, L->list_w, L->list_h);
+}
+
+static void
+inval_row(const Lay *L, int idx)
+{
+    int slot, y;
+
+    if (idx < g_top || idx >= g_top + L->vis) {
+        return;
+    }
+    slot = idx - g_top;
+    y = L->list_y + 1 + slot * INST_ROW;
+    inval_box(L->list_x, y, L->list_w, INST_ROW);
+}
+
+static void
+place_field(const Lay *L)
+{
+    g_field.x = L->field_x;
+    g_field.y = L->field_y;
+    g_field.w = L->field_w;
+    g_field.h = L->field_h;
+}
+
+static void
+button_rect(const Lay *L, int which, int *x, int *y, int *w)
+{
+    *y = L->inst_y;
+    if (which == HIT_CANCEL) {
+        *x = L->cancel_x;
+        *w = L->cancel_w;
+    } else if (which == HIT_BACK) {
+        *x = L->back_x;
+        *w = L->back_w;
+    } else {
+        *x = L->inst_x;
+        *w = L->inst_w;
+    }
+}
+
+static void
+inval_button(const Lay *L, int which)
+{
+    int x, y, w;
+
+    if (which == HIT_CANCEL && g_page == PAGE_FINISHED) {
+        return;
+    }
+    if (which == HIT_BACK && g_page != PAGE_LOCATION) {
+        return;
+    }
+    button_rect(L, which, &x, &y, &w);
+    inval_box(x - UI_DEFAULT_RING, y - UI_DEFAULT_RING,
+              w + 2 * UI_DEFAULT_RING, UI_BTN_H + 2 * UI_DEFAULT_RING);
+}
+
+static int
+ring_owner(int focus)
+{
+    if (focus == HIT_CANCEL) {
+        return HIT_CANCEL;
+    }
+    if (focus == HIT_BACK) {
+        return HIT_BACK;
+    }
+    return HIT_INSTALL;
+}
+
+/* Focus rings, the folder field, and the drive highlight. */
+static void
+inval_chrome(const UiWindow *w, int old_focus, int old_sel, int old_top)
+{
+    Lay L;
+
+    lay_of(w, &L);
+    if (old_focus != g_focus) {
+        if (old_focus == HIT_SCROLL || g_focus == HIT_SCROLL) {
+            inval_license(&L);
+        }
+        if (old_focus == HIT_FIELD || g_focus == HIT_FIELD) {
+            inval_field(&L);
+        }
+        if (ring_owner(old_focus) != ring_owner(g_focus)) {
+            inval_button(&L, ring_owner(old_focus));
+            inval_button(&L, ring_owner(g_focus));
+        }
+    }
+    if (g_page != PAGE_LOCATION) {
+        return;
+    }
+    if (old_top != g_top) {
+        inval_list(&L);
+    } else if (old_sel != g_sel
+               || (old_focus == HIT_ROW) != (g_focus == HIT_ROW)) {
+        inval_row(&L, old_sel);
+        inval_row(&L, g_sel);
+    }
+}
+
 /* Word-wrap the compiled license without dropping characters. */
 static const char *
 license_line(const char *s, int cols, char *line)
@@ -245,19 +380,28 @@ license_rows(const Lay *L)
 static void
 license_scroll(const Lay *L, int top)
 {
-    int maxs;
+    int maxs, prev;
 
     maxs = license_rows(L) - L->lic_vis;
     if (maxs < 0) {
         maxs = 0;
     }
+    prev = g_license_top;
     g_license_top = plat_clamp_int(top, 0, maxs);
-    ui_mark_dirty();
+    if (g_license_top != prev) {
+        inval_license(L);
+    }
 }
 
 static void
 set_page(UiWindow *w, int page)
 {
+    int ox, oy, ow, oh;
+
+    ox = w->x;
+    oy = w->y;
+    ow = w->w;
+    oh = w->h;
     if (page == PAGE_FINISHED) {
         w->h = INST_FINISHED_H;
         w->min_h = INST_FINISHED_H;
@@ -267,13 +411,17 @@ set_page(UiWindow *w, int page)
     g_focus = page == PAGE_LICENSE ? HIT_SCROLL
         : page == PAGE_LOCATION ? (g_n > 0 ? HIT_ROW : HIT_FIELD) : HIT_INSTALL;
     g_field.focused = g_focus == HIT_FIELD;
+    g_field.w = 0;
     g_hit = HIT_NONE;
     g_over = 0;
     g_last_row = -1;
     g_last_click = 0;
     ui_get()->tracking = UI_TRACK_NONE;
     ui_get()->btn_press = 0;
-    ui_mark_dirty();
+    if (ox != w->x || oy != w->y || ow != w->w || oh != w->h) {
+        ui_invalidate(ox, oy, ow + UI_SHADOW, oh + UI_SHADOW);
+    }
+    ui_invalidate_window(w);
 }
 
 static void
@@ -443,11 +591,22 @@ draw_location(UiWindow *w)
 
     lay_of(w, &L);
     reveal(L.vis);
-    ui_icon_blit(L.icon_x, L.icon_y, &ic_install, 0);
-    ui_text(L.label_x, L.cy + INST_PAD,
-            "Copy DOS Finder onto a hard disk.", GrBlack(), GrWhite());
-    ui_text(L.label_x, L.label_y, "Folder:", GrBlack(), GrWhite());
-    ui_field_draw(L.field_x, L.field_y, L.field_w, L.field_h, g_name, &g_field);
+    if (clip_hits(L.icon_x, L.icon_y, ICON_SIZE, ICON_SIZE)
+        || clip_hits(L.label_x, L.cy + INST_PAD,
+                     L.cw - (L.label_x - L.cx), ui_text_height())) {
+        ui_icon_blit(L.icon_x, L.icon_y, &ic_install, 0);
+        ui_text(L.label_x, L.cy + INST_PAD,
+                "Copy DOS Finder onto a hard disk.", GrBlack(), GrWhite());
+    }
+    if (clip_hits(L.label_x, L.label_y, L.field_x + L.field_w - L.label_x,
+                  L.field_h)) {
+        ui_text(L.label_x, L.label_y, "Folder:", GrBlack(), GrWhite());
+        ui_field_draw(L.field_x, L.field_y, L.field_w, L.field_h,
+                      g_name, &g_field);
+    }
+    if (!clip_hits(L.list_x, L.list_y, L.list_w, L.list_h)) {
+        return;
+    }
 
     ui_fill_white(L.list_x, L.list_y, L.list_x + L.list_w - 1,
                   L.list_y + L.list_h - 1);
@@ -460,6 +619,9 @@ draw_location(UiWindow *w)
             break;
         }
         iy = L.list_y + 1 + i * INST_ROW;
+        if (!clip_hits(L.list_x, iy, L.list_w, INST_ROW)) {
+            continue;
+        }
         letter = g_letters[idx];
         disk_caption(letter, cap, (int)sizeof(cap));
         disk_free(letter, freeb, (int)sizeof(freeb));
@@ -481,9 +643,9 @@ draw_location(UiWindow *w)
         if (text_right < L.list_x + 22) {
             text_right = L.list_x + 22;
         }
-        GrSetClipBox(L.list_x + 22, iy, text_right, iy + INST_ROW - 1);
+        ui_clip_push(L.list_x + 22, iy, text_right, iy + INST_ROW - 1);
         ui_text(L.list_x + 22, iy + 1, cap, fg, bg);
-        GrSetClipBox(L.cx, L.cy, L.cx + L.cw - 1, L.cy + L.ch - 1);
+        ui_clip_pop();
         if (free_w > 0) {
             ui_text(L.list_x + L.list_w - 6 - free_w, iy + 1, freeb, fg, bg);
         }
@@ -503,27 +665,39 @@ draw_install(UiWindow *w)
     if (g_page == PAGE_LOCATION) {
         draw_location(w);
     } else if (g_page == PAGE_LICENSE) {
-        ui_text(L.lic_x, L.cy + INST_PAD, "License", GrBlack(), GrWhite());
-        GrBox(L.lic_x, L.lic_y, L.lic_x + L.lic_w - 1,
-              L.lic_y + L.lic_h - 1, GrBlack());
-        s = g_license_text;
-        row = 0;
-        y = L.lic_y + 4;
-        while (*s != '\0' && row < g_license_top + L.lic_vis) {
-            s = license_line(s, L.lic_cols, line);
-            if (row >= g_license_top) {
-                ui_text_font(&GrFont_PC8x14, L.lic_x + 4, y, line,
-                             GrBlack(), GrWhite());
-                y += 14;
-            }
-            row++;
+        if (clip_hits(L.lic_x, L.cy + INST_PAD, L.lic_w, ui_text_height())) {
+            ui_text(L.lic_x, L.cy + INST_PAD, "License", GrBlack(), GrWhite());
         }
-        ui_draw_vscroll(L.lic_x + L.lic_w - UI_SCROLL_W, L.lic_y,
-                         L.lic_h, g_license_top, L.lic_vis,
-                         license_rows(&L), 0);
-        if (g_focus == HIT_SCROLL)
-            ui_draw_focus_outline(L.lic_x, L.lic_y, L.lic_w, L.lic_h, 2);
-    } else {
+        if (clip_hits(L.lic_x - INST_LIC_OUTSET, L.lic_y - INST_LIC_OUTSET,
+                      L.lic_w + 2 * INST_LIC_OUTSET,
+                      L.lic_h + 2 * INST_LIC_OUTSET)) {
+            GrBox(L.lic_x, L.lic_y, L.lic_x + L.lic_w - 1,
+                  L.lic_y + L.lic_h - 1, GrBlack());
+            s = g_license_text;
+            row = 0;
+            y = L.lic_y + 4;
+            while (*s != '\0' && row < g_license_top + L.lic_vis) {
+                s = license_line(s, L.lic_cols, line);
+                if (row >= g_license_top) {
+                    if (clip_hits(L.lic_x + 4, y, L.lic_cols * 8, 14)) {
+                        ui_text_font(&GrFont_PC8x14, L.lic_x + 4, y, line,
+                                     GrBlack(), GrWhite());
+                    }
+                    y += 14;
+                }
+                row++;
+            }
+            ui_draw_vscroll(L.lic_x + L.lic_w - UI_SCROLL_W, L.lic_y,
+                             L.lic_h, g_license_top, L.lic_vis,
+                             license_rows(&L), 0);
+            if (g_focus == HIT_SCROLL) {
+                ui_draw_focus_outline(L.lic_x, L.lic_y, L.lic_w, L.lic_h,
+                                      INST_LIC_OUTSET);
+            }
+        }
+    } else if (clip_hits(L.icon_x, L.icon_y, ICON_SIZE, ICON_SIZE)
+               || clip_hits(L.label_x, L.cy + INST_PAD,
+                            L.cx + L.cw - INST_PAD - L.label_x, 80)) {
         ui_icon_blit(L.icon_x, L.icon_y, &ic_install, 0);
         cols = (L.cx + L.cw - INST_PAD - L.label_x) / 8;
         ui_text(L.label_x, L.cy + INST_PAD,
@@ -543,19 +717,32 @@ draw_install(UiWindow *w)
                     GrBlack(), GrWhite());
         }
     }
-    GrLine(L.cx, L.footer_y, L.cx + L.cw - 1, L.footer_y, GrBlack());
-    if (g_page != PAGE_FINISHED) {
+    if (clip_hits(L.cx, L.footer_y, L.cw, 1)) {
+        GrLine(L.cx, L.footer_y, L.cx + L.cw - 1, L.footer_y, GrBlack());
+    }
+    if (g_page != PAGE_FINISHED
+        && clip_hits(L.cancel_x - UI_DEFAULT_RING, L.cancel_y - UI_DEFAULT_RING,
+                     L.cancel_w + 2 * UI_DEFAULT_RING,
+                     UI_BTN_H + 2 * UI_DEFAULT_RING)) {
         ui_draw_button(L.cancel_x, L.cancel_y, L.cancel_w, UI_BTN_H, "Cancel",
                        g_hit == HIT_CANCEL && g_over, g_focus == HIT_CANCEL);
     }
-    if (g_page == PAGE_LOCATION) {
+    if (g_page == PAGE_LOCATION
+        && clip_hits(L.back_x - UI_DEFAULT_RING, L.inst_y - UI_DEFAULT_RING,
+                     L.back_w + 2 * UI_DEFAULT_RING,
+                     UI_BTN_H + 2 * UI_DEFAULT_RING)) {
         ui_draw_button(L.back_x, L.inst_y, L.back_w, UI_BTN_H, "Back",
                        g_hit == HIT_BACK && g_over, g_focus == HIT_BACK);
     }
-    ui_draw_button(L.inst_x, L.inst_y, L.inst_w, UI_BTN_H,
-                   g_page == PAGE_LOCATION ? "Install" :
-                   g_page == PAGE_FINISHED ? "Done" : "Next",
-                   g_hit == HIT_INSTALL && g_over, g_focus != HIT_BACK && g_focus != HIT_CANCEL);
+    if (clip_hits(L.inst_x - UI_DEFAULT_RING, L.inst_y - UI_DEFAULT_RING,
+                  L.inst_w + 2 * UI_DEFAULT_RING,
+                  UI_BTN_H + 2 * UI_DEFAULT_RING)) {
+        ui_draw_button(L.inst_x, L.inst_y, L.inst_w, UI_BTN_H,
+                       g_page == PAGE_LOCATION ? "Install" :
+                       g_page == PAGE_FINISHED ? "Done" : "Next",
+                       g_hit == HIT_INSTALL && g_over,
+                       g_focus != HIT_BACK && g_focus != HIT_CANCEL);
+    }
 }
 
 static int
@@ -689,7 +876,6 @@ do_install(UiWindow *w)
                 g_name, letter);
         if (ui_confirm(msg, "Cancel", "Replace") != 2) {
             g_busy = 0;
-            ui_mark_dirty();
             return;
         }
     }
@@ -699,7 +885,6 @@ do_install(UiWindow *w)
     snprintf(dest, sizeof(dest), "%c:/%s", letter, g_name);
     report_copy(w, dest, e, missing);
     g_busy = 0;
-    ui_mark_dirty();
 }
 
 static int
@@ -737,14 +922,20 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
     UiState *ui;
     Lay L;
     int hit, row, track, thumb, pos, sy;
+    int old_focus, old_sel, old_top;
 
     if (g_busy) {
         return;
     }
     lay_of(w, &L);
+    old_focus = g_focus;
+    old_sel = g_sel;
+    old_top = g_top;
     hit = hit_test(w, mx, my);
     row = g_page == PAGE_LOCATION ? row_at(&L, mx, my) : -1;
-    if (hit != HIT_NONE) g_focus = hit;
+    if (hit != HIT_NONE) {
+        g_focus = hit;
+    }
     if (hit == HIT_SCROLL) {
         track = L.lic_h - 2 * UI_ARROW;
         thumb = ui_thumb_len(track, L.lic_vis, license_rows(&L));
@@ -763,6 +954,7 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
         ui = ui_get();
         ui->tracking = UI_TRACK_BTN;
         ui->track_win = win_index(w);
+        inval_chrome(w, old_focus, old_sel, old_top);
         return;
     }
     if (hit == HIT_FIELD) {
@@ -771,14 +963,16 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
         ui = ui_get();
         ui->tracking = UI_TRACK_BTN;
         ui->track_win = win_index(w);
+        place_field(&L);
         if (ui_in_rect(mx, my, L.field_x, L.field_y, L.field_w, L.field_h)) {
             ui_field_press(g_name, &g_field, mx, my,
                            ui_field_text_x(L.field_x), t, shift);
         } else {
             g_field.focused = 1;
             ui_field_key(g_name, &g_field, GrKey_Control_A, 0);
+            inval_field(&L);
         }
-        ui_mark_dirty();
+        inval_chrome(w, old_focus, old_sel, old_top);
         return;
     }
     if (hit == HIT_ROW && row >= 0) {
@@ -788,6 +982,7 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
             && t >= g_last_click) {
             g_last_click = 0;
             g_last_row = -1;
+            inval_chrome(w, old_focus, old_sel, old_top);
             do_install(w);
             return;
         }
@@ -795,29 +990,27 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
         g_last_row = row;
         g_last_click = t;
         reveal(L.vis);
-        ui_mark_dirty();
+        inval_chrome(w, old_focus, old_sel, old_top);
         return;
-    }
-    if (hit != HIT_NONE && g_page == PAGE_LOCATION && g_field.focused) {
-        g_field.focused = 0;
-        ui_mark_dirty();
     }
     if (hit != HIT_CANCEL && hit != HIT_INSTALL && hit != HIT_BACK) {
         return;
     }
+    g_field.focused = 0;
     g_hit = hit;
     g_over = 1;
     ui = ui_get();
     ui->tracking = UI_TRACK_BTN;
     ui->track_win = win_index(w);
-    ui_mark_dirty();
+    inval_chrome(w, old_focus, old_sel, old_top);
+    inval_button(&L, hit);
 }
 
 static void
 on_move(UiWindow *w, int mx, int my)
 {
     Lay L;
-    int hit, track, thumb, range, maxs;
+    int hit, over, track, thumb, range, maxs;
 
     if (g_hit == HIT_SCROLL) {
         if (g_scroll_drag) {
@@ -835,6 +1028,7 @@ on_move(UiWindow *w, int mx, int my)
     }
     if (g_hit == HIT_FIELD) {
         lay_of(w, &L);
+        place_field(&L);
         ui_field_drag(g_name, &g_field, mx, ui_field_text_x(L.field_x));
         return;
     }
@@ -842,20 +1036,31 @@ on_move(UiWindow *w, int mx, int my)
         return;
     }
     hit = hit_test(w, mx, my);
-    g_over = (hit == g_hit);
-    ui_mark_dirty();
+    over = (hit == g_hit);
+    if (over == g_over) {
+        return;
+    }
+    g_over = over;
+    lay_of(w, &L);
+    inval_button(&L, g_hit);
 }
 
 static void
 on_release(UiWindow *w, int mx, int my)
 {
-    int which, hit;
+    Lay L;
+    int which, hit, was_over;
 
     which = g_hit;
+    was_over = g_over;
     g_hit = HIT_NONE;
     g_over = 0;
     hit = hit_test(w, mx, my);
-    ui_mark_dirty();
+    if (was_over && (which == HIT_CANCEL || which == HIT_INSTALL
+                     || which == HIT_BACK)) {
+        lay_of(w, &L);
+        inval_button(&L, which);
+    }
     if (hit != which) {
         return;
     }
@@ -869,9 +1074,9 @@ on_release(UiWindow *w, int mx, int my)
 }
 
 static void
-step_focus(int direction)
+step_focus(UiWindow *w, int direction)
 {
-    int order[5], n;
+    int order[5], n, old_focus, old_sel, old_top;
 
     n = 0;
     if (g_page == PAGE_LICENSE) order[n++] = HIT_SCROLL;
@@ -882,32 +1087,47 @@ step_focus(int direction)
     if (g_page != PAGE_FINISHED) order[n++] = HIT_CANCEL;
     if (g_page == PAGE_LOCATION) order[n++] = HIT_BACK;
     order[n++] = HIT_INSTALL;
+    old_focus = g_focus;
+    old_sel = g_sel;
+    old_top = g_top;
     g_focus = ui_focus_next(order, n, g_focus, direction);
     g_field.focused = g_focus == HIT_FIELD;
-    ui_mark_dirty();
+    inval_chrome(w, old_focus, old_sel, old_top);
 }
 
 static void
-focus_field(void)
+focus_field(UiWindow *w)
 {
+    int old_focus, old_sel, old_top;
+
+    old_focus = g_focus;
+    old_sel = g_sel;
+    old_top = g_top;
     g_focus = HIT_FIELD;
-    if (g_field.focused) {
+    if (old_focus == HIT_FIELD && g_field.focused) {
         return;
     }
     g_field.focused = 1;
-    ui_mark_dirty();
+    inval_chrome(w, old_focus, old_sel, old_top);
 }
 
 static void
-focus_list(void)
+focus_list(UiWindow *w)
 {
-    if (g_n < 1) return;
+    int old_focus, old_sel, old_top;
+
+    if (g_n < 1) {
+        return;
+    }
+    old_focus = g_focus;
+    old_sel = g_sel;
+    old_top = g_top;
     g_focus = HIT_ROW;
-    if (!g_field.focused) {
+    if (old_focus == HIT_ROW && !g_field.focused) {
         return;
     }
     g_field.focused = 0;
-    ui_mark_dirty();
+    inval_chrome(w, old_focus, old_sel, old_top);
 }
 
 static int
@@ -915,7 +1135,7 @@ install_event(UiWindow *w, GrEvent *ev)
 {
     Lay L;
     long k;
-    int step;
+    int step, old_sel, old_top;
 
     if (ev->type == GREV_KEY) {
         k = ev->p1;
@@ -925,7 +1145,7 @@ install_event(UiWindow *w, GrEvent *ev)
         }
         step = ui_tab_direction(ev);
         if (step != 0) {
-            step_focus(step);
+            step_focus(w, step);
             return 1;
         }
         if (k == GrKey_Return || k == '\n' || k == '\r'
@@ -958,12 +1178,13 @@ install_event(UiWindow *w, GrEvent *ev)
         }
         if (g_field.focused) {
             if (ui_field_event(g_name, &g_field, ev)) {
-                ui_mark_dirty();
+                lay_of(w, &L);
+                inval_field(&L);
                 return 1;
             }
             /* Down leaves for the list. Up does not change the drive. */
             if (k == GrKey_Down) {
-                focus_list();
+                focus_list(w);
             }
             return 1;
         }
@@ -971,30 +1192,38 @@ install_event(UiWindow *w, GrEvent *ev)
         lay_of(w, &L);
         if (k == GrKey_Up) {
             if (g_sel > 0) {
+                old_sel = g_sel;
+                old_top = g_top;
                 g_sel--;
                 reveal(L.vis);
-                ui_mark_dirty();
+                inval_chrome(w, g_focus, old_sel, old_top);
             } else {
-                focus_field();
+                focus_field(w);
             }
             return 1;
         }
         if (k == GrKey_Down && g_sel + 1 < g_n) {
+            old_sel = g_sel;
+            old_top = g_top;
             g_sel++;
             reveal(L.vis);
-            ui_mark_dirty();
+            inval_chrome(w, g_focus, old_sel, old_top);
             return 1;
         }
         if (k == GrKey_Home && g_n > 0) {
+            old_sel = g_sel;
+            old_top = g_top;
             g_sel = 0;
             reveal(L.vis);
-            ui_mark_dirty();
+            inval_chrome(w, g_focus, old_sel, old_top);
             return 1;
         }
         if (k == GrKey_End && g_n > 0) {
+            old_sel = g_sel;
+            old_top = g_top;
             g_sel = g_n - 1;
             reveal(L.vis);
-            ui_mark_dirty();
+            inval_chrome(w, g_focus, old_sel, old_top);
             return 1;
         }
         return 0;

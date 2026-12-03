@@ -609,9 +609,11 @@ ui_field_draw(int x, int y, int w, int h, const char *text, UiTextField *f)
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
 }
 
-/* Route repainting through the field owner, including custom modals. */
+/* Route repainting through the field owner, including custom modals.
+ * A field that stores its rectangle repaints only that box. The owner
+ * still invalidates a focus ring that sits outside the box. */
 static void
-field_inval(void)
+field_inval(const UiTextField *f)
 {
     UiState *ui;
     UiDialog *d;
@@ -629,8 +631,15 @@ field_inval(void)
             ui->modal.invalidate();
             return;
         }
-    } else if (ui->active_win >= 0 && ui->active_win < UI_MAX_WINDOWS
-               && ui->windows[ui->active_win].in_use) {
+        ui_mark_dirty();
+        return;
+    }
+    if (f != NULL && f->w > 0 && f->h > 0) {
+        ui_invalidate(f->x, f->y, f->w, f->h);
+        return;
+    }
+    if (ui->active_win >= 0 && ui->active_win < UI_MAX_WINDOWS
+        && ui->windows[ui->active_win].in_use) {
         ui_invalidate_window(&ui->windows[ui->active_win]);
         return;
     }
@@ -668,7 +677,7 @@ ui_field_press(char *text, UiTextField *f, int mx, int my, int text_x,
     ui->last_click_time = time;
     ui->last_click_x = mx;
     ui->last_click_y = my;
-    field_inval();
+    field_inval(f);
 }
 
 void
@@ -683,5 +692,5 @@ ui_field_drag(char *text, UiTextField *f, int mx, int text_x)
                     field_chw(f));
     f->caret = idx;
     f->sel_b = idx;
-    field_inval();
+    field_inval(f);
 }

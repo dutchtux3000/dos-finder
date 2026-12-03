@@ -13,6 +13,8 @@ static GrColor test_dark_gray = 8;
 #define GrBlack() test_black
 #define GrWhite() test_white
 #include "../src/ui/ui_controls.c"
+/* Keep the direct pattern fill so color rebinding stays visible. */
+#define FINDER_DESK_CACHE 0
 #include "../src/res/patterns.c"
 
 static GrBitmap last_pattern;

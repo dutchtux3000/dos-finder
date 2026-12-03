@@ -79,6 +79,8 @@ const UiIcon *icon_settings(int page);
 void patterns_init(void);
 void patterns_set_desktop(int color, int pattern);
 void patterns_rebind(void);
+/* Frees the prerendered desktop picture. The next fill builds it again. */
+void patterns_cache_drop(void);
 void patterns_preview(int x1, int y1, int x2, int y2, int color, int pattern);
 
 #endif

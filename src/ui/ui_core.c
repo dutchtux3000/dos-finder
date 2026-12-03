@@ -1283,6 +1283,7 @@ ui_shutdown(void)
     ui_keyboard_preview(NULL, NULL, 0, 0, 0);
     ui_outline_clear();
     ui_cursors_shutdown();
+    patterns_cache_drop();
     if (g_ui.back) {
         GrDestroyContext(g_ui.back);
         g_ui.back = NULL;

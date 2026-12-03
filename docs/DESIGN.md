@@ -712,7 +712,7 @@ MGRX `GrBitmap` patterns are **always 8 pixels wide**. Heights are ours.
 | Scroll track | `AA`, `55` 50% dither | active scrollbar page region (`Scrollbar-display.png`); idle track is white, no thumb |
 | Disabled text | not a fill — draw in black then XOR a 50% dither on the glyph bounding box, **or** draw every other pixel. Pick: **stamp the string in black, then AND a 50% pattern in white** so glyphs look gray/dotted as in Menu.png “Print”. |
 
-`GrPatternFilledBox` is the primitive. Align origin to (0,0) of the **screen** (not the window) for the desktop so overlapping windows do not shift the checkerboard.
+In a 16-color or 256-color mode, a desktop pattern other than solid is rendered once into a screen-sized picture in `src/res/patterns.c`. Each later fill copies its rectangle from that picture. The picture is aligned to screen (0,0), so a window move does not slide the pattern. It is built again when the color, the pattern, the screen size, the frame mode, or the allocated color handles change. Solid, and every mode deeper than 256 colors, calls `GrPatternFilledBox` on each rectangle and does not keep the picture. Scroll tracks, the gallery stripe swatch, and the Settings preview still call `GrPatternFilledBox` on their own rectangles. If the picture cannot be allocated, the desktop fill uses `GrPatternFilledBox` for that rectangle.
 
 ### Font strategy
 

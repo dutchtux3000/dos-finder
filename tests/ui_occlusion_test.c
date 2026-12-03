@@ -140,6 +140,50 @@ check_popup_focus(void)
     assert(GrPixelC(reference, x + width / 2, y - UI_DEFAULT_RING) == GrBlack());
 }
 
+/* Pattern 0 is AA/55, screen aligned. Ink where (x + y) is even. */
+static void
+check_desktop_cache(void)
+{
+    GrColor ink, bg, blue, poison;
+    int x, y;
+
+    GrSetContext(GrScreenContext());
+    ui_clip_reset();
+    patterns_set_desktop(15, 0);
+    ink = icons_ega(0);
+    bg = icons_ega(15);
+    poison = GrAllocColor(1, 2, 3);
+    GrFilledBox(0, 0, 31, 15, poison);
+    ui_fill_desktop(0, 0, 31, 15);
+    for (y = 0; y < 16; y++) {
+        for (x = 0; x < 32; x++) {
+            assert(GrPixel(x, y) == (((x + y) & 1) ? bg : ink));
+        }
+    }
+    /* The fill keeps the screen phase. It does not restart at the rect.
+     * This mode is 16 bpp, so the picture cache stays unused. */
+    GrFilledBox(10, 7, 20, 14, poison);
+    ui_fill_desktop(10, 7, 20, 14);
+    for (y = 7; y <= 14; y++) {
+        for (x = 10; x <= 20; x++) {
+            assert(GrPixel(x, y) == (((x + y) & 1) ? bg : ink));
+        }
+    }
+    patterns_set_desktop(15, 1);
+    ui_fill_desktop(0, 0, 7, 7);
+    for (y = 0; y < 8; y++) {
+        for (x = 0; x < 8; x++) {
+            assert(GrPixel(x, y) == bg);
+        }
+    }
+    patterns_set_desktop(1, 0);
+    blue = icons_ega(1);
+    ui_fill_desktop(0, 0, 3, 3);
+    assert(GrPixel(0, 0) == ink);
+    assert(GrPixel(1, 0) == blue);
+    patterns_set_desktop(15, 0);
+}
+
 int
 main(void)
 {
@@ -148,6 +192,7 @@ main(void)
 
     GrSetDriver("memory gw 640 gh 480 nc 64K");
     assert(GrSetMode(GR_width_height_bpp_graphics, 640, 480, 16));
+    check_desktop_cache();
     reference = GrCreateFrameContext(GrScreenFrameMode(), 640, 480, NULL, NULL);
     assert(reference);
     reference->gc_driver = GrScreenContext()->gc_driver;
@@ -253,6 +298,7 @@ main(void)
     assert(g_dmg.r[0].x == 300 && g_dmg.r[0].w == 80 + UI_SHADOW);
 
     GrSetContext(GrScreenContext());
+    patterns_cache_drop();
     GrDestroyContext(reference);
     GrSetMode(GR_default_text);
     puts("Window occlusion: hidden callbacks skipped, exposed clips and reference pixels passed");
