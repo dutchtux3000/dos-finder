@@ -16,6 +16,7 @@
 #include "apps/picture/picture.h"
 #include "apps/sound/sound.h"
 #include "apps/cd/cdplay.h"
+#include "apps/mixer/mixer.h"
 #include "shell/selection.h"
 
 static int g_quit;
@@ -165,6 +166,7 @@ app_request_quit(void)
             ui_window_destroy(i);
         }
     }
+    mixer_save_on_quit();
     g_quit = 1;
 }
 

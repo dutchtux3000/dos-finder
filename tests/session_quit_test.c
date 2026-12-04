@@ -7,7 +7,7 @@
 static UiState test_ui;
 static int quit_answer, answers[4], nanswers, queried, saves, snapshots, fail_snapshot;
 static int failure_answer, failure_prompts;
-static int folder_closes;
+static int folder_closes, mixer_saves;
 
 static int
 close_folder(UiWindow *window)
@@ -36,6 +36,7 @@ int ui_confirm3(const char *msg, const char *a, const char *b, const char *c)
     return answers[queried++];
 }
 void ui_error(const char *message) { (void)message; assert(0); }
+void mixer_save_on_quit(void) { mixer_saves++; }
 int editor_write_path(EditorDoc *d, const char *path)
 {
     saves++;
@@ -90,21 +91,23 @@ main(void)
     test_ui.windows[2].close_query = close_folder;
     quit_answer = 1;
     app_request_quit();
-    assert(!app_should_quit() && queried == 0 && snapshots == 0);
+    assert(!app_should_quit() && queried == 0 && snapshots == 0 && mixer_saves == 0);
     quit_answer = 2;
     answers[0] = 1; answers[1] = 3; nanswers = 2;
     app_request_quit();
-    assert(!app_should_quit() && queried == 2 && snapshots == 0);
+    assert(!app_should_quit() && queried == 2 && snapshots == 0 && mixer_saves == 0);
     assert(test_ui.windows[0].in_use && test_ui.windows[0].model);
     queried = 0; answers[0] = 2; answers[1] = 1; fail_snapshot = 1;
     failure_answer = 1;
     app_request_quit();
     assert(!app_should_quit() && saves == 1 && snapshots == 1 && failure_prompts == 1);
+    assert(mixer_saves == 0);
     assert(test_ui.windows[0].in_use && test_ui.windows[1].in_use);
     assert(test_ui.windows[2].in_use && folder_closes == 0);
     queried = 0; nanswers = 1; answers[0] = 1; failure_answer = 2;
     app_request_quit();
     assert(app_should_quit() && saves == 1 && snapshots == 2 && queried == 1);
+    assert(mixer_saves == 1);
     assert(failure_prompts == 2);
     assert(!test_ui.windows[0].in_use && !test_ui.windows[1].in_use);
     assert(!test_ui.windows[2].in_use && folder_closes == 1);
@@ -117,7 +120,7 @@ main(void)
     }
     fail_snapshot = 0;
     app_request_quit();
-    assert(app_should_quit() && snapshots == 3 && failure_prompts == 2);
+    assert(app_should_quit() && snapshots == 3 && failure_prompts == 2 && mixer_saves == 2);
     assert(!test_ui.windows[0].in_use && !test_ui.windows[1].in_use);
     puts("session_quit_test ok");
     return 0;

@@ -12,8 +12,9 @@ Master controls overall output; the other columns control their respective
 sources. A muted Master can silence a source even when its own slider is up.
 
 Mute temporarily silences a channel while remembering its level. Clear
-Mute to restore it. Level changes apply immediately, and Finder saves the
-settings after adjustment rather than waiting for an OK button.
+Mute to restore it. Level changes apply immediately. Finder writes the
+settings when the Sound mixer window is closed. Quitting DOS Finder
+also writes them when a change has not been saved yet.
 
 Use Tab to move focus between sliders and mute controls. Adjust a focused
 slider with the keyboard arrows, and use Space for a focused mute checkbox.
@@ -29,5 +30,6 @@ Hardware and platform support affect which outputs can be controlled.
 An unavailable device or a failed level change is reported with an alert;
 turning a slider up cannot add missing audio hardware or a CD audio connection.
 
-Close with the close box. Closing the mixer keeps the saved levels and
-leaves playback controlled by the corresponding player window.
+Close the window with the close box or Escape to keep the levels and
+mute settings. Quit to DOS keeps unsaved mixer levels too. Playback
+stays with the Sound or CD player window.

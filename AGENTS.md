@@ -62,7 +62,7 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 - `make test-rescan-dos` — DOSBox `Z:\RESCAN.COM` or `Z:\SYSTEM\RESCAN.COM` lookup and spawn for drive C: in headless Flatpak `com.dosbox_x.DOSBox-X`. The host adds a file after the guest caches `C:\`. Isolated guest under `build/rescan-test-*`
 - `make test-plat` — DOS path normalization and limits, DOS version, CPU label formatting, and a known libcpuid identify result
 - `make test-kbd` — INT 15h hook. Needs the DJGPP tools and Flatpak `io.github.dosbox-staging`. The guest directory is `build/kbd-test` (Flatpak cannot see `/tmp`)
-- `make test-mixer` — headless mixer window, immediate levels and deferred saves, mute/restore, failure alerts, and Linux PCM/MIDI separation; no sound device
+- `make test-mixer` — headless mixer window, immediate levels, save on close, unsaved levels on quit, mute/restore, failure alerts, and Linux PCM/MIDI separation; no sound device
 - `make test-audio` — WAV, MP3, MIDI, and tracker module (MOD, S3M, XM) decode. No sound card, ALSA, Nuked OPL3, or MGRX. Host gcc, `-std=gnu11`
 
 `make test-fs` writes `C:/README.TXT` in its fresh temporary sandbox and checks that creating `DESKTOP` does not copy it. The repo `dosroot/C` is a different tree. Its linker wrapper also tests destination-specific 8.3 fallback and volume name limits.

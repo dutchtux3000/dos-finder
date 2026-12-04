@@ -22,6 +22,7 @@ static int g_check_down = -1;
 static int g_drag = -1;
 static int g_port_failed;
 static int g_save_alerted;
+static int g_dirty;
 
 static void draw_mixer(UiWindow *w);
 
@@ -68,6 +69,7 @@ mute_toggle(int row)
     default: p.mutecd = !p.mutecd; break;
     }
     prefs_set(&p);
+    g_dirty = 1;
     apply_channel(&p, row);
 }
 
@@ -75,9 +77,11 @@ static void
 level_set(int row, int level)
 {
     FinderPrefs p;
+    int changed;
 
     prefs_get(&p);
     level = snd_volume_clamp(level);
+    changed = level != level_get(&p, row);
     switch (row) {
     case 0: p.volmaster = level; break;
     case 1: p.volpcm = level; break;
@@ -85,6 +89,7 @@ level_set(int row, int level)
     default: p.volcd = level; break;
     }
     prefs_set(&p);
+    if (changed) g_dirty = 1;
     apply_channel(&p, row);
 }
 
@@ -192,22 +197,33 @@ draw_mixer(UiWindow *w)
 }
 
 static void
-commit_level(int row)
+log_level(int row)
 {
     FinderPrefs p;
-    int failed;
 
     prefs_get(&p);
     plat_log("mixer %s: level=%d mute=%d%s", g_names[row],
              level_get(&p, row), mute_get(&p, row),
              g_port_failed ? " port write failed" : "");
     g_port_failed = 0;
+}
+
+/* Close always writes. Quit writes only when a change is still unsaved. */
+static void
+save_settings(const char *when)
+{
+    int failed;
+
     failed = prefs_save() != 0;
+    plat_log("mixer %s: save FINDER.INI=%d", when, failed ? -1 : 0);
     if (failed && !g_save_alerted) {
         g_save_alerted = 1;
         ui_error("Cannot save Finder settings.");
     }
-    if (!failed) g_save_alerted = 0;
+    if (!failed) {
+        g_save_alerted = 0;
+        g_dirty = 0;
+    }
 }
 
 static void
@@ -229,8 +245,22 @@ mixer_close(UiWindow *w)
     row = g_drag;
     g_drag = -1;
     g_check_down = -1;
-    if (row >= 0) commit_level(row);
+    if (row >= 0) log_level(row);
+    save_settings("close");
     return 1;
+}
+
+void
+mixer_save_on_quit(void)
+{
+    int row;
+
+    if (!g_dirty) return;
+    row = g_drag;
+    g_drag = -1;
+    g_check_down = -1;
+    if (row >= 0) log_level(row);
+    save_settings("quit");
 }
 
 static int
@@ -256,7 +286,7 @@ mixer_event(UiWindow *w, GrEvent *ev)
             g_focus_mute = !g_focus_mute;
         } else if (key == ' ' || (g_focus_mute && key == GrKey_Return)) {
             mute_toggle(g_focus);
-            commit_level(g_focus);
+            log_level(g_focus);
         } else if (key == GrKey_Left || key == GrKey_Right) {
             g_focus = (g_focus + (key == GrKey_Left ? 3 : 1)) % 4;
         } else if (key == GrKey_Up || key == GrKey_Down
@@ -268,7 +298,7 @@ mixer_event(UiWindow *w, GrEvent *ev)
             if (key == GrKey_Up) key = GrKey_Right;
             ui_slider_key(key, 31, 1, &value);
             level_set(g_focus, (int)value);
-            commit_level(g_focus);
+            log_level(g_focus);
         } else {
             return 0;
         }
@@ -306,7 +336,7 @@ mixer_event(UiWindow *w, GrEvent *ev)
         g_check_down = -1;
         if (hit_mute(w, row, (int)ev->p2, (int)ev->p3)) {
             mute_toggle(row);
-            commit_level(row);
+            log_level(row);
         }
         ui_invalidate_window(w);
         return 1;
@@ -320,7 +350,7 @@ mixer_event(UiWindow *w, GrEvent *ev)
         move_thumb(w, (int)ev->p3);
         row = g_drag;
         g_drag = -1;
-        commit_level(row);
+        log_level(row);
         return 1;
     }
     return 0;

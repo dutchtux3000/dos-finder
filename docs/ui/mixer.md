@@ -17,9 +17,10 @@ each adjacent pair of channels and extend alongside the tracks and labels.
 
 The active slider uses the shared dotted focus outline around its track.
 The outline appears only while Sound mixer is front. Mouse press and vertical drag snap
-to 0..31 and apply each level immediately. Release saves all four keys.
-Left and Right move the ring between channels; Up raises the level and Down
-lowers it. Home sets 0 and End sets 31. Each keyboard adjustment saves.
+to 0..31 and apply each level immediately. Release logs that channel and
+leaves `FINDER.INI` unchanged. Left and Right move the ring between channels;
+Up raises the level and Down lowers it. Home sets 0 and End sets 31. Each
+keyboard adjustment logs the channel and leaves the file unchanged.
 A 12×12 Mute checkbox sits beneath each channel label, centered with its
 PC8x14 label and a 6 px gap. Its top is 32 px below the track bottom. Clicking
 the box or label toggles on release; releasing outside cancels. Tab and
@@ -29,11 +30,14 @@ channel while preserving whether the ring is on its slider or checkbox.
 Up/Down and Home/End change only a focused slider.
 
 Muting keeps the selected slider level. A slider can change while muted;
-unmuting restores the newly selected level. Mute toggles apply and save at
-once. `mutemaster`, `mutepcm`, `mutemidi`, and `mutecd` default to 0 in
-`FINDER.INI`. Saved levels and mute flags apply before the first playback.
-There is no OK button. Escape and the close box keep the current levels.
-A failed save uses “Cannot save Finder settings.” once until a successful
-save or a new Sound mixer window. Playback continues while Sound mixer is front.
+unmuting restores the newly selected level. Mute toggles apply at once and
+are written with the levels when the window closes. Quitting DOS Finder
+writes them when a level or mute change has not been saved yet. `mutemaster`,
+`mutepcm`, `mutemidi`, and `mutecd` default to 0 in `FINDER.INI`. Saved levels
+and mute flags apply before the first playback. There is no OK button. Escape
+and the close box write `FINDER.INI` and keep the current levels. A failed save uses
+“Cannot save Finder settings.” once until a successful save or a new Sound
+mixer window. The window still closes. Playback continues while Sound mixer
+is front.
 
 See [DESIGN.md](../DESIGN.md) for platform volume routing and persistence.
