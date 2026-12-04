@@ -78,6 +78,256 @@ static const char *const buttons[] = {"New", "Edit", "Delete", "Connect"};
 static const char *const edit_buttons[] = {"Save", "Cancel", "...", "Clear"};
 
 static void editor_show(UiWindow *manager, const ConnectionProfile *profile);
+static void manager_draw(UiWindow *w);
+
+/* 1 up, 2 down, 3 thumb, 4 track. The bar is always drawn. */
+#define BAR_UP 1
+#define BAR_DOWN 2
+#define BAR_THUMB 3
+#define BAR_TRACK 4
+
+static int g_bar_part;
+static int g_bar_over;
+static int g_bar_grab;
+static int g_bar_hold;
+static int g_bar_hold_top;
+static long g_bar_next;
+/* Draw function captured when the arrow or thumb was pressed. */
+static void (*g_bar_draw)(UiWindow *w);
+
+static void
+manager_list_box(const UiWindow *w, int *x, int *y, int *bw, int *bh)
+{
+    int cx, cy, cw, ch;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    *x = cx + 8;
+    *y = cy + 8;
+    *bw = cw - 16;
+    *bh = ROWS * ROW_H + 2;
+    (void)ch;
+}
+
+static void
+manager_bar_rect(const UiWindow *w, int *x, int *y, int *h)
+{
+    int lx, ly, lw, lh;
+
+    manager_list_box(w, &lx, &ly, &lw, &lh);
+    *x = lx + lw - UI_SCROLL_W;
+    *y = ly;
+    *h = lh;
+}
+
+static int
+manager_last_top(void)
+{
+    int last;
+
+    last = connection_profile_count() - ROWS;
+    if (last < 0) {
+        last = 0;
+    }
+    return last;
+}
+
+static int
+manager_scroll_by(int delta)
+{
+    int before, last;
+
+    before = g_top;
+    last = manager_last_top();
+    g_top += delta;
+    if (g_top < 0) {
+        g_top = 0;
+    }
+    if (g_top > last) {
+        g_top = last;
+    }
+    return g_top != before;
+}
+
+static void
+manager_arm(UiWindow *w, int part)
+{
+    UiState *ui;
+
+    g_bar_part = part;
+    g_bar_over = 1;
+    g_bar_draw = w->draw_content;
+    ui = ui_get();
+    ui->tracking = UI_TRACK_BTN;
+    ui->track_win = (int)(w - ui->windows);
+}
+
+/* 1 when the press landed on the list scrollbar. */
+static int
+manager_bar_press(UiWindow *w, int mx, int my)
+{
+    int x, y, h, n, track, thumb, pos, page;
+
+    manager_bar_rect(w, &x, &y, &h);
+    if (!ui_in_rect(mx, my, x, y, UI_SCROLL_W, h)) {
+        return 0;
+    }
+    n = connection_profile_count();
+    if (g_top < 0) {
+        g_top = 0;
+    }
+    if (g_top > manager_last_top()) {
+        g_top = manager_last_top();
+    }
+    g_bar_hold = 0;
+    g_bar_next = 0;
+    if (n > 0) {
+        g_manager_focus = -1;
+    }
+    if (ui_in_rect(mx, my, x, y, UI_SCROLL_W, UI_ARROW)) {
+        if (manager_scroll_by(-1)) {
+            g_bar_next = (long)GrMsecTime() + UI_SCROLL_ARROW_DELAY;
+        }
+        manager_arm(w, BAR_UP);
+        return 1;
+    }
+    if (h >= 2 * UI_ARROW
+        && ui_in_rect(mx, my, x, y + h - UI_ARROW, UI_SCROLL_W, UI_ARROW)) {
+        if (manager_scroll_by(1)) {
+            g_bar_next = (long)GrMsecTime() + UI_SCROLL_ARROW_DELAY;
+        }
+        manager_arm(w, BAR_DOWN);
+        return 1;
+    }
+    if (n > ROWS && h >= 2 * UI_ARROW) {
+        page = ROWS - 1;
+        if (page < 1) {
+            page = 1;
+        }
+        track = h - 2 * UI_ARROW;
+        thumb = ui_thumb_len(track, ROWS, n);
+        pos = ui_thumb_pos(track, thumb, g_top, ROWS, n);
+        if (thumb > 0 && my < y + UI_ARROW + pos) {
+            manager_scroll_by(-page);
+            manager_arm(w, BAR_TRACK);
+            return 1;
+        }
+        if (thumb > 0 && my >= y + UI_ARROW + pos + thumb) {
+            manager_scroll_by(page);
+            manager_arm(w, BAR_TRACK);
+            return 1;
+        }
+        if (thumb > 0) {
+            g_bar_grab = my - (y + UI_ARROW + pos);
+            if (!ui_live_scroll()) {
+                g_bar_hold = 1;
+                g_bar_hold_top = g_top;
+            }
+            manager_arm(w, BAR_THUMB);
+            return 1;
+        }
+    }
+    manager_arm(w, BAR_TRACK);
+    return 1;
+}
+
+static void
+manager_bar_move(const UiWindow *w, int mx, int my)
+{
+    int x, y, h, n, track, thumb, range, maxs, pos, over;
+
+    manager_bar_rect(w, &x, &y, &h);
+    if (g_bar_part == BAR_THUMB) {
+        n = connection_profile_count();
+        track = h - 2 * UI_ARROW;
+        thumb = ui_thumb_len(track, ROWS, n);
+        range = track - thumb;
+        maxs = n - ROWS;
+        if (range <= 0 || maxs <= 0 || thumb <= 0) {
+            return;
+        }
+        pos = my - (y + UI_ARROW) - g_bar_grab;
+        if (pos < 0) {
+            pos = 0;
+        }
+        if (pos > range) {
+            pos = range;
+        }
+        pos = (int)(((long)pos * (long)maxs) / (long)range);
+        if (g_bar_hold) {
+            g_bar_hold_top = pos;
+            return;
+        }
+        g_top = pos;
+        return;
+    }
+    if (g_bar_part == BAR_UP || g_bar_part == BAR_DOWN) {
+        over = ui_in_rect(mx, my, x,
+                          g_bar_part == BAR_UP ? y : y + h - UI_ARROW,
+                          UI_SCROLL_W, UI_ARROW);
+        g_bar_over = over;
+    }
+}
+
+static void
+manager_bar_release(void)
+{
+    if (g_bar_hold) {
+        g_top = g_bar_hold_top;
+    }
+    g_bar_hold = 0;
+    g_bar_part = 0;
+    g_bar_over = 0;
+    g_bar_next = 0;
+}
+
+long
+app_connections_wake(long until)
+{
+    if ((g_bar_part != BAR_UP && g_bar_part != BAR_DOWN) || !g_bar_over
+        || g_bar_next == 0) {
+        return until;
+    }
+    if (g_bar_next < until) {
+        return g_bar_next;
+    }
+    return until;
+}
+
+void
+app_connections_tick(void)
+{
+    UiState *ui;
+    UiWindow *w;
+    long now;
+
+    if ((g_bar_part != BAR_UP && g_bar_part != BAR_DOWN) || !g_bar_over
+        || g_bar_next == 0) {
+        return;
+    }
+    ui = ui_get();
+    if (ui->tracking != UI_TRACK_BTN || ui->track_win < 0
+        || ui->track_win >= UI_MAX_WINDOWS) {
+        return;
+    }
+    w = &ui->windows[ui->track_win];
+    if (!w->in_use || w->draw_content != g_bar_draw) {
+        g_bar_part = 0;
+        g_bar_over = 0;
+        g_bar_hold = 0;
+        g_bar_next = 0;
+        return;
+    }
+    now = GrMsecTime();
+    if (now < g_bar_next) {
+        return;
+    }
+    if (!manager_scroll_by(g_bar_part == BAR_UP ? -1 : 1)) {
+        g_bar_next = 0;
+        return;
+    }
+    g_bar_next = now + UI_SCROLL_ARROW_REPEAT;
+    ui_invalidate_window(w);
+}
 
 static int
 type_row(const char *type)
@@ -874,29 +1124,45 @@ manager_draw(UiWindow *w)
 {
     const ConnectionProfile *profile;
     int cx, cy, cw, ch, i, x, y, selected;
+    int lx, ly, lw, lh, bar_x, bar_y, bar_h, pressed, top;
+    int status_r, status_l, name_r;
     GrColor fg, bg;
 
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    GrBox(cx + 8, cy + 8, cx + cw - 9, cy + 9 + ROWS * ROW_H, GrBlack());
+    manager_list_box(w, &lx, &ly, &lw, &lh);
+    manager_bar_rect(w, &bar_x, &bar_y, &bar_h);
+    status_r = bar_x - 1;
+    status_l = status_r - 82;
+    name_r = status_l - 8;
+    GrBox(lx, ly, lx + lw - 1, ly + lh - 1, GrBlack());
     for (i = 0; i < ROWS; i++) {
         profile = connection_profile_at(g_top + i);
         if (profile == NULL) break;
-        y = cy + 9 + i * ROW_H;
+        y = ly + 1 + i * ROW_H;
         selected = profile->id == g_selected;
         fg = selected ? GrWhite() : GrBlack();
         bg = selected ? GrBlack() : GrWhite();
-        if (selected) ui_fill_black(cx + 9, y, cx + cw - 10, y + ROW_H - 1);
-        ui_clip_push(cx + 13, y, cx + cw - 101, y + ROW_H - 1);
-        ui_text_font(&GrFont_PC6x8, cx + 13, y + 4, profile->name, fg, bg);
+        if (selected) ui_fill_black(lx + 1, y, status_r, y + ROW_H - 1);
+        ui_clip_push(lx + 5, y, name_r, y + ROW_H - 1);
+        ui_text_font(&GrFont_PC6x8, lx + 5, y + 4, profile->name, fg, bg);
         ui_clip_pop();
         if (app_connection_session(profile->id)) {
-            ui_clip_push(cx + cw - 93, y, cx + cw - 10, y + ROW_H - 1);
-            ui_text_font(&GrFont_PC6x8, cx + cw - 93, y + 4, "Connected", fg, bg);
+            ui_clip_push(status_l, y, status_r, y + ROW_H - 1);
+            ui_text_font(&GrFont_PC6x8, status_l, y + 4, "Connected", fg, bg);
             ui_clip_pop();
         }
     }
-    if (connection_profile_count() == 0)
-        ui_text(cx + 13, cy + 10, "No saved connections", GrBlack(), GrWhite());
+    if (connection_profile_count() == 0) {
+        ui_clip_push(lx + 5, ly + 1, status_r, ly + ROW_H);
+        ui_text(lx + 5, ly + 2, "No saved connections", GrBlack(), GrWhite());
+        ui_clip_pop();
+    }
+    pressed = 0;
+    if (g_bar_over && g_bar_part == BAR_UP) pressed = 1;
+    else if (g_bar_over && g_bar_part == BAR_DOWN) pressed = 2;
+    top = g_bar_hold ? g_bar_hold_top : g_top;
+    ui_draw_vscroll(bar_x, bar_y, bar_h, top, ROWS, connection_profile_count(),
+                    pressed);
     for (i = 0; i < 4; i++) {
         x = cx + 10 + 103 * i;
         y = cy + ch - 32;
@@ -1067,6 +1333,54 @@ editor_show(UiWindow *manager, const ConnectionProfile *profile)
     ui_invalidate_window(w);
 }
 
+/* Scrollbar and row hits. Footer buttons stay in manager_event. */
+static int
+manager_list_event(UiWindow *w, GrEvent *ev)
+{
+    int mx, my, lx, ly, lw, lh, bar_x;
+
+    if (ev->type != GREV_MOUSE && ev->type != GREV_MMOVE) {
+        return 0;
+    }
+    mx = (int)ev->p2;
+    my = (int)ev->p3;
+    if (g_bar_part != 0) {
+        if (ev->type == GREV_MMOVE) {
+            manager_bar_move(w, mx, my);
+        } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+            manager_bar_release();
+        }
+        ui_invalidate_window(w);
+        return 1;
+    }
+    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED
+        && manager_bar_press(w, mx, my)) {
+        ui_invalidate_window(w);
+        return 1;
+    }
+    manager_list_box(w, &lx, &ly, &lw, &lh);
+    bar_x = lx + lw - UI_SCROLL_W;
+    if (!ui_in_rect(mx, my, lx + 1, ly + 1, bar_x - (lx + 1), ROWS * ROW_H)) {
+        return 0;
+    }
+    if (ev->type != GREV_MOUSE) {
+        return 0;
+    }
+    if (ev->p1 == GRMOUSE_LB_PRESSED) {
+        g_manager_buttons.down = -1;
+        g_manager_buttons.over = 0;
+        g_manager_focus = -1;
+        select_row(g_top + (my - (ly + 1)) / ROW_H);
+        ui_invalidate_window(w);
+        return 1;
+    }
+    if (ev->p1 == GRMOUSE_LB_RELEASED) {
+        ui_invalidate_window(w);
+        return 1;
+    }
+    return 0;
+}
+
 static int
 manager_event(UiWindow *w, GrEvent *ev)
 {
@@ -1096,6 +1410,9 @@ manager_event(UiWindow *w, GrEvent *ev)
         else if (ev->p1 == GrKey_End) select_row(connection_profile_count() - 1);
         else return 0;
     } else {
+        if (manager_list_event(w, ev)) {
+            return 1;
+        }
         mx = (int)ev->p2;
         my = (int)ev->p3;
         ui_window_content_rect(w, &cx, &cy, &cw, &ch);
@@ -1107,13 +1424,8 @@ manager_event(UiWindow *w, GrEvent *ev)
         }
         button = track_button(w, ev, hit, &g_manager_buttons);
         if (button >= 0) manager_action(w, button);
-        if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
-            if (hit >= 0) g_manager_focus = hit;
-            else if (ui_in_rect(mx, my, cx + 9, cy + 9, cw - 18, ROWS * ROW_H)) {
-                g_manager_focus = -1;
-                select_row(g_top + (my - cy - 9) / ROW_H);
-            }
-        }
+        if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED && hit >= 0)
+            g_manager_focus = hit;
     }
     ui_invalidate_window(w);
     return 1;
@@ -1122,15 +1434,17 @@ manager_event(UiWindow *w, GrEvent *ev)
 static int
 manager_wheel(UiWindow *w, int mx, int my, int dx, int dy)
 {
-    int last;
+    int x, y, bw, bh, top;
 
-    (void)mx; (void)my; (void)dx;
-    last = connection_profile_count() - ROWS;
-    if (last < 0) last = 0;
-    g_top += dy;
-    if (g_top < 0) g_top = 0;
-    if (g_top > last) g_top = last;
-    ui_invalidate_window(w);
+    (void)dx;
+    manager_list_box(w, &x, &y, &bw, &bh);
+    if (dy != 0 && ui_in_rect(mx, my, x, y, bw, bh)) {
+        top = ui_wheel_rows(g_top, connection_profile_count(), ROWS, dy, 1);
+        if (top != g_top) {
+            g_top = top;
+            ui_invalidate_window(w);
+        }
+    }
     return 1;
 }
 
@@ -1154,6 +1468,11 @@ app_connections_show(void)
     if (i < 0) return;
     g_manager_buttons.down = -1;
     g_manager_buttons.over = 0;
+    g_bar_part = 0;
+    g_bar_over = 0;
+    g_bar_hold = 0;
+    g_bar_next = 0;
+    g_bar_draw = NULL;
     g_top = 0;
     select_row(0);
     g_manager_focus = connection_profile_count() > 0 ? -1 : 0;

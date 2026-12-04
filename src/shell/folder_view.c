@@ -151,6 +151,13 @@ static void
 apply_info(UiWindow *w, FolderView *m)
 {
     fmt_info(m, w->info_text, (int)sizeof(w->info_text));
+    /* Trash, and every folder inside it, uses the lock's slot. */
+    if (m != NULL && fs_in_trash(m->path)) {
+        w->info_mark.draw = ui_draw_folder_trash;
+        w->info_mark.w = ui_folder_trash_w();
+        w->info_mark.h = ui_folder_trash_h();
+        return;
+    }
     w->info_mark.draw = window_is_locked(m) ? ui_draw_folder_lock : NULL;
     w->info_mark.w = ui_folder_lock_w();
     w->info_mark.h = ui_folder_lock_h();

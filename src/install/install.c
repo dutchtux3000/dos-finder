@@ -72,6 +72,17 @@ static int g_over;
 static int g_sel;
 static int g_top;
 static int g_n;
+/* Drive-list scrollbar. Separate from the license bar (HIT_SCROLL). */
+#define LIST_BAR_UP 1
+#define LIST_BAR_DOWN 2
+#define LIST_BAR_THUMB 3
+#define LIST_BAR_TRACK 4
+static int g_list_part;
+static int g_list_over;
+static int g_list_grab;
+static int g_list_hold;
+static int g_list_hold_top;
+static long g_list_next;
 static char g_letters[FS_MAX_VOLS];
 static long g_last_click;
 static int g_last_row;
@@ -416,12 +427,48 @@ set_page(UiWindow *w, int page)
     g_over = 0;
     g_last_row = -1;
     g_last_click = 0;
+    g_list_part = 0;
+    g_list_over = 0;
+    g_list_hold = 0;
+    g_list_next = 0;
     ui_get()->tracking = UI_TRACK_NONE;
     ui_get()->btn_press = 0;
     if (ox != w->x || oy != w->y || ow != w->w || oh != w->h) {
         ui_invalidate(ox, oy, ow + UI_SHADOW, oh + UI_SHADOW);
     }
     ui_invalidate_window(w);
+}
+
+/* Keep g_top in range without pulling the selection back on screen. */
+static void
+clamp_list(int vis)
+{
+    int maxs;
+
+    if (vis < 1) {
+        vis = 1;
+    }
+    if (g_n <= 0) {
+        g_sel = -1;
+        g_top = 0;
+        return;
+    }
+    if (g_sel < 0) {
+        g_sel = 0;
+    }
+    if (g_sel >= g_n) {
+        g_sel = g_n - 1;
+    }
+    maxs = g_n - vis;
+    if (maxs < 0) {
+        maxs = 0;
+    }
+    if (g_top < 0) {
+        g_top = 0;
+    }
+    if (g_top > maxs) {
+        g_top = maxs;
+    }
 }
 
 static void
@@ -455,6 +502,206 @@ reveal(int vis)
     } else if (g_top > g_n - vis) {
         g_top = g_n - vis;
     }
+}
+
+static int
+list_max_top(int vis)
+{
+    int maxs;
+
+    if (vis < 1) {
+        vis = 1;
+    }
+    maxs = g_n - vis;
+    if (maxs < 0) {
+        maxs = 0;
+    }
+    return maxs;
+}
+
+static int
+list_scroll_by(const Lay *L, int delta)
+{
+    int before, last;
+
+    before = g_top;
+    last = list_max_top(L->vis);
+    g_top += delta;
+    if (g_top < 0) {
+        g_top = 0;
+    }
+    if (g_top > last) {
+        g_top = last;
+    }
+    if (g_top != before) {
+        inval_list(L);
+    }
+    return g_top != before;
+}
+
+static void
+list_bar_arm(UiWindow *w, int part)
+{
+    UiState *ui;
+
+    g_list_part = part;
+    g_list_over = 1;
+    ui = ui_get();
+    ui->tracking = UI_TRACK_BTN;
+    ui->track_win = win_index(w);
+}
+
+/* 1 when the press landed on the drive-list scrollbar. */
+static int
+list_bar_press(UiWindow *w, const Lay *L, int mx, int my)
+{
+    int x, y, h, n, track, thumb, pos, page, last;
+
+    x = L->list_x + L->list_w - UI_SCROLL_W;
+    y = L->list_y;
+    h = L->list_h;
+    if (!ui_in_rect(mx, my, x, y, UI_SCROLL_W, h)) {
+        return 0;
+    }
+    n = g_n;
+    last = list_max_top(L->vis);
+    if (g_top < 0) {
+        g_top = 0;
+    }
+    if (g_top > last) {
+        g_top = last;
+    }
+    g_list_hold = 0;
+    g_list_next = 0;
+    if (ui_in_rect(mx, my, x, y, UI_SCROLL_W, UI_ARROW)) {
+        if (list_scroll_by(L, -1)) {
+            g_list_next = (long)GrMsecTime() + UI_SCROLL_ARROW_DELAY;
+        }
+        list_bar_arm(w, LIST_BAR_UP);
+        inval_list(L);
+        return 1;
+    }
+    if (h >= 2 * UI_ARROW
+        && ui_in_rect(mx, my, x, y + h - UI_ARROW, UI_SCROLL_W, UI_ARROW)) {
+        if (list_scroll_by(L, 1)) {
+            g_list_next = (long)GrMsecTime() + UI_SCROLL_ARROW_DELAY;
+        }
+        list_bar_arm(w, LIST_BAR_DOWN);
+        inval_list(L);
+        return 1;
+    }
+    if (n > L->vis && h >= 2 * UI_ARROW) {
+        page = L->vis - 1;
+        if (page < 1) {
+            page = 1;
+        }
+        track = h - 2 * UI_ARROW;
+        thumb = ui_thumb_len(track, L->vis, n);
+        pos = ui_thumb_pos(track, thumb, g_top, L->vis, n);
+        if (thumb > 0 && my < y + UI_ARROW + pos) {
+            list_scroll_by(L, -page);
+            list_bar_arm(w, LIST_BAR_TRACK);
+            inval_list(L);
+            return 1;
+        }
+        if (thumb > 0 && my >= y + UI_ARROW + pos + thumb) {
+            list_scroll_by(L, page);
+            list_bar_arm(w, LIST_BAR_TRACK);
+            inval_list(L);
+            return 1;
+        }
+        if (thumb > 0) {
+            g_list_grab = my - (y + UI_ARROW + pos);
+            if (!ui_live_scroll()) {
+                g_list_hold = 1;
+                g_list_hold_top = g_top;
+            }
+            list_bar_arm(w, LIST_BAR_THUMB);
+            inval_list(L);
+            return 1;
+        }
+    }
+    list_bar_arm(w, LIST_BAR_TRACK);
+    inval_list(L);
+    return 1;
+}
+
+static void
+list_bar_move(UiWindow *w, int mx, int my)
+{
+    Lay L;
+    int x, track, thumb, range, maxs, pos, over;
+
+    lay_of(w, &L);
+    if (g_list_part == LIST_BAR_THUMB) {
+        track = L.list_h - 2 * UI_ARROW;
+        thumb = ui_thumb_len(track, L.vis, g_n);
+        range = track - thumb;
+        maxs = list_max_top(L.vis);
+        if (range <= 0 || maxs <= 0 || thumb <= 0) {
+            return;
+        }
+        pos = my - (L.list_y + UI_ARROW) - g_list_grab;
+        if (pos < 0) {
+            pos = 0;
+        }
+        if (pos > range) {
+            pos = range;
+        }
+        pos = (int)(((long)pos * (long)maxs) / (long)range);
+        if (g_list_hold) {
+            if (g_list_hold_top != pos) {
+                g_list_hold_top = pos;
+                inval_list(&L);
+            }
+            return;
+        }
+        if (pos != g_top) {
+            g_top = pos;
+            inval_list(&L);
+        }
+        return;
+    }
+    if (g_list_part == LIST_BAR_UP || g_list_part == LIST_BAR_DOWN) {
+        x = L.list_x + L.list_w - UI_SCROLL_W;
+        over = ui_in_rect(mx, my, x,
+                          g_list_part == LIST_BAR_UP ? L.list_y
+                              : L.list_y + L.list_h - UI_ARROW,
+                          UI_SCROLL_W, UI_ARROW);
+        if (over != g_list_over) {
+            g_list_over = over;
+            inval_list(&L);
+        }
+    }
+}
+
+static void
+list_bar_release(UiWindow *w)
+{
+    Lay L;
+
+    if (g_list_hold && g_list_hold_top != g_top) {
+        g_top = g_list_hold_top;
+    }
+    g_list_hold = 0;
+    g_list_part = 0;
+    g_list_over = 0;
+    g_list_next = 0;
+    lay_of(w, &L);
+    inval_list(&L);
+}
+
+static long
+list_bar_wake(long until)
+{
+    if ((g_list_part != LIST_BAR_UP && g_list_part != LIST_BAR_DOWN)
+        || !g_list_over || g_list_next == 0) {
+        return until;
+    }
+    if (g_list_next < until) {
+        return g_list_next;
+    }
+    return until;
 }
 
 static void
@@ -515,6 +762,9 @@ row_at(const Lay *L, int mx, int my)
     int row, idx;
 
     if (g_n <= 0 || !ui_in_rect(mx, my, L->list_x, L->list_y, L->list_w, L->list_h)) {
+        return -1;
+    }
+    if (mx >= L->list_x + L->list_w - UI_SCROLL_W) {
         return -1;
     }
     row = (my - (L->list_y + 1)) / INST_ROW;
@@ -583,14 +833,14 @@ static void
 draw_location(UiWindow *w)
 {
     Lay L;
-    int i, idx, iy, letter;
+    int i, idx, iy, letter, row_r, pressed, top;
     int text_right, free_w;
     char cap[64], freeb[32];
     GrColor fg, bg;
     const UiIcon *ic;
 
     lay_of(w, &L);
-    reveal(L.vis);
+    clamp_list(L.vis);
     if (clip_hits(L.icon_x, L.icon_y, ICON_SIZE, ICON_SIZE)
         || clip_hits(L.label_x, L.cy + INST_PAD,
                      L.cw - (L.label_x - L.cx), ui_text_height())) {
@@ -612,6 +862,7 @@ draw_location(UiWindow *w)
                   L.list_y + L.list_h - 1);
     GrBox(L.list_x, L.list_y, L.list_x + L.list_w - 1,
           L.list_y + L.list_h - 1, GrBlack());
+    row_r = L.list_x + L.list_w - UI_SCROLL_W - 1;
     ic = icon_disk();
     for (i = 0; i < L.vis; i++) {
         idx = g_top + i;
@@ -626,8 +877,7 @@ draw_location(UiWindow *w)
         disk_caption(letter, cap, (int)sizeof(cap));
         disk_free(letter, freeb, (int)sizeof(freeb));
         if (idx == g_sel && g_focus == HIT_ROW) {
-            ui_fill_black(L.list_x + 1, iy, L.list_x + L.list_w - 2,
-                          iy + INST_ROW - 1);
+            ui_fill_black(L.list_x + 1, iy, row_r, iy + INST_ROW - 1);
             fg = GrWhite();
             bg = GrBlack();
         } else {
@@ -636,7 +886,7 @@ draw_location(UiWindow *w)
         }
         ui_icon_blit16(L.list_x + 4, iy, ic, idx == g_sel && g_focus == HIT_ROW);
         free_w = freeb[0] != '\0' ? ui_text_width(freeb) : 0;
-        text_right = L.list_x + L.list_w - 6 - free_w;
+        text_right = row_r - 4 - free_w;
         if (free_w > 0) {
             text_right -= 8;
         }
@@ -647,10 +897,18 @@ draw_location(UiWindow *w)
         ui_text(L.list_x + 22, iy + 1, cap, fg, bg);
         ui_clip_pop();
         if (free_w > 0) {
-            ui_text(L.list_x + L.list_w - 6 - free_w, iy + 1, freeb, fg, bg);
+            ui_text(row_r - 4 - free_w, iy + 1, freeb, fg, bg);
         }
     }
-
+    pressed = 0;
+    if (g_list_over && g_list_part == LIST_BAR_UP) {
+        pressed = 1;
+    } else if (g_list_over && g_list_part == LIST_BAR_DOWN) {
+        pressed = 2;
+    }
+    top = g_list_hold ? g_list_hold_top : g_top;
+    ui_draw_vscroll(L.list_x + L.list_w - UI_SCROLL_W, L.list_y, L.list_h,
+                    top, L.vis, g_n, pressed);
 }
 
 static void
@@ -931,6 +1189,16 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
     old_focus = g_focus;
     old_sel = g_sel;
     old_top = g_top;
+    if (g_page == PAGE_LOCATION && list_bar_press(w, &L, mx, my)) {
+        g_hit = HIT_NONE;
+        g_over = 0;
+        if (g_n > 0) {
+            g_focus = HIT_ROW;
+            g_field.focused = 0;
+        }
+        inval_chrome(w, old_focus, old_sel, old_top);
+        return;
+    }
     hit = hit_test(w, mx, my);
     row = g_page == PAGE_LOCATION ? row_at(&L, mx, my) : -1;
     if (hit != HIT_NONE) {
@@ -1012,6 +1280,10 @@ on_move(UiWindow *w, int mx, int my)
     Lay L;
     int hit, over, track, thumb, range, maxs;
 
+    if (g_list_part != 0) {
+        list_bar_move(w, mx, my);
+        return;
+    }
     if (g_hit == HIT_SCROLL) {
         if (g_scroll_drag) {
             lay_of(w, &L);
@@ -1051,6 +1323,12 @@ on_release(UiWindow *w, int mx, int my)
     Lay L;
     int which, hit, was_over;
 
+    if (g_list_part != 0) {
+        list_bar_release(w);
+        g_hit = HIT_NONE;
+        g_over = 0;
+        return;
+    }
     which = g_hit;
     was_over = g_over;
     g_hit = HIT_NONE;
@@ -1248,10 +1526,24 @@ static int
 install_wheel(UiWindow *w, int mx, int my, int dx, int dy)
 {
     Lay L;
+    int top;
 
+    (void)dx;
+    if (g_page == PAGE_LOCATION) {
+        if (dy != 0) {
+            lay_of(w, &L);
+            if (ui_in_rect(mx, my, L.list_x, L.list_y, L.list_w, L.list_h)) {
+                top = ui_wheel_rows(g_top, g_n, L.vis, dy, 1);
+                if (top != g_top) {
+                    g_top = top;
+                    inval_list(&L);
+                }
+            }
+        }
+        return 1;
+    }
     (void)mx;
     (void)my;
-    (void)dx;
     if (g_page != PAGE_LICENSE || dy == 0) {
         return 1;
     }
@@ -1570,6 +1862,43 @@ install_console(const char *dest)
     return 0;
 }
 
+static void
+list_bar_tick(void)
+{
+    UiState *ui;
+    UiWindow *w;
+    Lay L;
+    long now;
+
+    if ((g_list_part != LIST_BAR_UP && g_list_part != LIST_BAR_DOWN)
+        || !g_list_over || g_list_next == 0) {
+        return;
+    }
+    ui = ui_get();
+    if (ui->tracking != UI_TRACK_BTN || ui->track_win < 0
+        || ui->track_win >= UI_MAX_WINDOWS) {
+        return;
+    }
+    w = &ui->windows[ui->track_win];
+    if (!w->in_use || w->draw_content != draw_install) {
+        g_list_part = 0;
+        g_list_over = 0;
+        g_list_hold = 0;
+        g_list_next = 0;
+        return;
+    }
+    now = GrMsecTime();
+    if (now < g_list_next) {
+        return;
+    }
+    lay_of(w, &L);
+    if (!list_scroll_by(&L, g_list_part == LIST_BAR_UP ? -1 : 1)) {
+        g_list_next = 0;
+        return;
+    }
+    g_list_next = now + UI_SCROLL_ARROW_REPEAT;
+}
+
 int
 main(int argc, char **argv)
 {
@@ -1690,7 +2019,15 @@ main(int argc, char **argv)
     ui = ui_get();
     while (!g_quit) {
         if (ui->dirty || ui_is_tracking()) {
-            GrEventRead(&ev);
+            long horizon, soon;
+
+            horizon = GrMsecTime() + 60000L;
+            soon = list_bar_wake(horizon);
+            if (soon != horizon) {
+                ui_wait_event(&ev, soon);
+            } else {
+                GrEventRead(&ev);
+            }
         } else {
             long wake, rep;
 
@@ -1699,6 +2036,7 @@ main(int argc, char **argv)
             if (rep >= 0 && (long)(rep - wake) < 0) {
                 wake = rep;
             }
+            wake = list_bar_wake(wake);
             ui_wait_event(&ev, wake);
         }
         if (ev.type != GREV_NULL) {
@@ -1708,6 +2046,7 @@ main(int argc, char **argv)
             perf_end(PERF_DISPATCH);
         }
         ui_scroll_repeat_tick();
+        list_bar_tick();
         if (ui->dirty || ui_is_tracking()) {
             ui_frame();
         }

@@ -493,6 +493,78 @@ test_options(void)
     assert(parse_options(4, no_value, &opts) != NULL);
 }
 
+static void
+test_drive_scroll(void)
+{
+    UiWindow *w;
+    Lay L;
+    int sel, bar_x, track, thumb, range, maxs, top_before;
+
+    w = reset();
+    key(w, '\r');
+    assert(g_page == PAGE_LOCATION);
+    lay_of(w, &L);
+    bar_x = L.list_x + L.list_w - UI_SCROLL_W;
+    assert(bar_x + UI_SCROLL_W == L.list_x + L.list_w);
+    g_n = 1;
+    g_top = 0;
+    g_sel = 0;
+    click(w, bar_x + 4, L.list_y + 4);
+    assert(g_top == 0 && g_sel == 0 && g_list_part == 0);
+    click(w, bar_x + 4, L.list_y + L.list_h / 2);
+    assert(g_top == 0 && g_sel == 0);
+
+    g_n = L.vis + 4;
+    assert(g_n <= FS_MAX_VOLS);
+    g_top = 0;
+    g_sel = 0;
+    g_focus = HIT_ROW;
+    sel = g_sel;
+    on_press(w, bar_x + 4, L.list_y + L.list_h - 4, 3000, 0);
+    assert(g_top == 1 && g_sel == sel && g_list_part == LIST_BAR_DOWN);
+    list_bar_tick();
+    assert(g_top == 1);
+    on_release(w, bar_x + 4, L.list_y + L.list_h - 4);
+    assert(g_list_part == 0 && g_top == 1 && g_sel == sel);
+    click(w, L.list_x + 8, L.list_y + 1 + 2 * INST_ROW);
+    assert(g_sel == g_top + 2);
+
+    g_top = 0;
+    g_sel = 0;
+    maxs = g_n - L.vis;
+    click(w, bar_x + 4, L.list_y + L.list_h - UI_ARROW - 2);
+    assert(g_top == maxs && g_sel == 0 && g_list_part == 0);
+
+    ui_set_live_scroll(0);
+    g_top = 0;
+    track = L.list_h - 2 * UI_ARROW;
+    thumb = ui_thumb_len(track, L.vis, g_n);
+    range = track - thumb;
+    assert(thumb > 0 && range > 0);
+    on_press(w, bar_x + 4, L.list_y + UI_ARROW, 4000, 0);
+    assert(g_list_part == LIST_BAR_THUMB && g_list_hold);
+    on_move(w, bar_x + 4, L.list_y + UI_ARROW + range);
+    assert(g_top == 0 && g_list_hold_top == maxs);
+    on_release(w, bar_x + 4, L.list_y + UI_ARROW + range);
+    assert(g_top == maxs && g_list_part == 0);
+
+    ui_set_live_scroll(1);
+    g_top = 0;
+    on_press(w, bar_x + 4, L.list_y + UI_ARROW, 5000, 0);
+    on_move(w, bar_x + 4, L.list_y + UI_ARROW + range);
+    assert(g_top == maxs);
+    on_release(w, bar_x + 4, L.list_y + UI_ARROW + range);
+    assert(g_list_part == 0);
+
+    g_top = 0;
+    assert(install_wheel(w, L.list_x + 4, L.list_y + 4, 0, 1));
+    top_before = g_top;
+    assert(g_top == 3);
+    assert(install_wheel(w, L.list_x + 4, L.list_y + L.list_h, 0, 1));
+    assert(g_top == top_before);
+    ui_set_live_scroll(1);
+}
+
 int
 main(void)
 {
@@ -503,6 +575,7 @@ main(void)
     test_help_pages();
     test_menus();
     test_quit_confirmation();
+    test_drive_scroll();
     puts("install wizard tests passed");
     return 0;
 }

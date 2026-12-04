@@ -895,7 +895,8 @@ test-app: bin $(ZIP_LINUX_OBJS) $(ICONS_H)
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/connection_eject_test \
 		$(ROOT)/tests/connection_eject_test.c $(ROOT)/src/shell/desktop_model.c \
-		$(ROOT)/src/ui/ui_controls.c $(ROOT)/src/ui/ui_draw.c $(ROOT)/src/ui/ui_window.c
+		$(ROOT)/src/ui/ui_controls.c $(ROOT)/src/ui/ui_draw.c $(ROOT)/src/ui/ui_window.c \
+		$(ROOT)/src/ui/ui_scroll.c $(ROOT)/src/ui/ui_wheel.c
 	$(ROOT)/bin/connection_eject_test
 
 test-folder-state: bin $(ZIP_LINUX_OBJS)

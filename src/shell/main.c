@@ -259,6 +259,7 @@ main(int argc, char **argv)
             soon = app_players_wake(horizon);
             if (!saver.active) soon = picture_slideshow_wake(soon);
             soon = menu_shift_wake(soon);
+            soon = app_connections_wake(soon);
             if (soon != horizon) {
                 if (saver.active) {
                     soon = saver_wake_ms(&saver, &saved, (unsigned long)GrMsecTime(), soon);
@@ -279,6 +280,7 @@ main(int argc, char **argv)
             wake = picture_slideshow_wake(wake);
             wake = saver_wake_ms(&saver, &saved, (unsigned long)GrMsecTime(), wake);
             wake = menu_shift_wake(wake);
+            wake = app_connections_wake(wake);
             ui_wait_event(&ev, wake);
         }
         input = ev.type == GREV_KEY || ev.type == GREV_MOUSE
@@ -316,6 +318,7 @@ main(int argc, char **argv)
         ui_scroll_repeat_tick();
         app_calc_tick();
         app_settings_tick();
+        app_connections_tick();
         app_players_tick();
         if (!app_should_quit() && !app_run_pending()) {
             picture_slideshow_tick();

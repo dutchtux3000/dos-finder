@@ -7,8 +7,14 @@ C:\\TRASH. Finder creates that folder when an item is first moved
 there. Startup does not create an empty Trash folder. Floppy disks,
 CD-ROM drives, and zip files do not have a Trash.
 
-A folder you open from inside Trash is an ordinary folder. **F1** there
-opens [Folders](folder.md).
+The Trash window uses the folder window layout. Its information strip
+draws a trash can before the item count, the same size as the lock on
+a read-only folder. A folder you open from inside Trash draws that
+same can, including a folder inside one of those folders. The strip
+does not invert the can.
+
+A folder you open from inside Trash keeps the ordinary folder
+commands. **F1** there opens [Folders](folder.md).
 
 ## The desktop icon
 The Trash icon stays at the bottom of the desktop column. It shows

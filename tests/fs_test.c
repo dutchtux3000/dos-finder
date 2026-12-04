@@ -1875,6 +1875,12 @@ test_trash(void)
     expect(fs_trash_path(path, (int)sizeof(path)) == 0
            && strcmp(path, "C:/TRASH") == 0,
            "trash path is the root of the program's hard disk");
+    expect(fs_in_trash("C:/TRASH") && fs_in_trash("c:/trash/box")
+           && fs_in_trash("C:/TRASH/BOX/DEEP"),
+           "Trash and every path inside it count as Trash");
+    expect(!fs_in_trash("C:/TRASHCAN") && !fs_in_trash("C:/BOX")
+           && !fs_in_trash(NULL),
+           "a name that only begins with TRASH is not inside Trash");
     expect(!fs_exists("C:/TRASH") && fs_trash_count() == 0,
            "a Trash folder is not created before a file is thrown away");
 

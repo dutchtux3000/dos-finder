@@ -669,11 +669,19 @@ draw_info_strip(UiWindow *w, int tx1, int tx2, int info_y)
     if (lock_span > 0) {
         int gy;
 
-        gy = ty + (8 - w->info_mark.h) / 2;
+        /* A short mark stays on the text. A taller mark is centered
+         * in the white band so it clears both rules. */
+        if (w->info_mark.h <= 8) {
+            gy = ty + (8 - w->info_mark.h) / 2;
+        } else {
+            gy = info_y + (band - w->info_mark.h) / 2;
+        }
         if (gy < info_y) {
             gy = info_y;
         }
+        ui_clip_push(tx1 + 1, info_y, rclip, info_y + band - 1);
         w->info_mark.draw(lx, gy, 0);
+        ui_clip_pop();
     }
     draw_info_text(lx + lock_span, ty, tx1 + 1, info_y, rclip,
                    info_y + band - 1, left);

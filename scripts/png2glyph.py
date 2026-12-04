@@ -9,8 +9,10 @@ Each file stem becomes FINDER_<STEM>_W, FINDER_<STEM>_H, and
 finder_<stem>[]. df.png is the menu-bar monogram. check.png is the
 menu check. down.png is the arrow on a pulldown button.
 submenu.png is the mark on a row that opens a submenu.
-folder_lock.png is the padlock on a locked folder. icon_lock.png is
-the badge on a 32 px icon. icon_lock_16.png is that badge at list
+folder_lock.png is the padlock on a locked folder.
+folder_trash.png is the 8x8 can in a Trash folder's
+information strip, the same size as the lock.
+icon_lock.png is the badge on a 32 px icon. icon_lock_16.png is that badge at list
 size. play.png, pause.png, and stop.png are the sound-window
 buttons. The Play/Pause button draws pause.png while audio is
 playing and play.png while it is paused or stopped. stop.png is

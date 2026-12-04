@@ -2,7 +2,9 @@
 
 A folder window shows the contents of a drive, directory, or zip archive.
 Its title identifies the location. The information strip summarizes the
-listing; a lock indicates a read-only location.
+listing; a lock indicates a read-only location. The Trash window, and
+any folder inside Trash, draws a trash can of that same size there.
+See [Trash](trash.md).
 
 Finder opens at most eight folder windows and lists up to 2,048 entries
 per folder. Listing and view storage grow with the current contents and

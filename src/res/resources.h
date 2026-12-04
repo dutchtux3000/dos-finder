@@ -5,6 +5,10 @@
 int  ui_folder_lock_w(void);
 int  ui_folder_lock_h(void);
 void ui_draw_folder_lock(int x, int y, int invert);
+/* Trash window info strip. Same slot and size as the folder lock. */
+int  ui_folder_trash_w(void);
+int  ui_folder_trash_h(void);
+void ui_draw_folder_trash(int x, int y, int invert);
 int  ui_icon_lock_w(void);
 int  ui_icon_lock_h(void);
 void ui_draw_icon_lock(int x, int y, int invert);

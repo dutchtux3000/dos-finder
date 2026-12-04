@@ -144,6 +144,8 @@ int  fs_trash_path(char *out, int n);
 int  fs_trash_for(int letter, char *out, int n);
 /* 1 when path is the trash root of a connected hard disk. */
 int  fs_trash_is(const char *path);
+/* 1 when path is that folder, or any path inside it. */
+int  fs_in_trash(const char *path);
 /* 1 for TRASH.MAP and TRASH.TMP. Those files record origins. They are
  * not thrown-away items. */
 int  fs_trash_private_name(const char *name);

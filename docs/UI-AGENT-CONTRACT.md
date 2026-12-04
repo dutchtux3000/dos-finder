@@ -92,8 +92,8 @@ the installer stay light.
 | Text field | White with a 1 px border. Holds one line, scrolls horizontally, and inverts the selection while focused. A 1 px caret blinks when the selection is empty. Click places the caret, drag extends the selection, and double-click selects a word. Each caller supplies capacity and optional input validation. NULL `face` and zero `cell_w` and `cell_h` keep `PC8x14` at 8 by 14. The editor Find field sets `PC6x8` at 6 by 8. | [ui_field.c](../src/ui/ui_field.c) |
 | Checkbox | Shared 12×12 X mark. Callers place the label and handle focus, pressed state, and activation. Settings and Info include the label in the hit target. Info inverts the marked box while pressed. | [ui_controls.c](../src/ui/ui_controls.c), [settings.c](../src/apps/settings/settings.c), [info.c](../src/shell/info.c) |
 | Group and slider | The group has a box-aligned dotted frame with a gap for its title. A horizontal slider has a 1 px track and an 11×16 thumb. A vertical slider rotates the thumb. The painter puts zero at the left or top. The mixer inverts the display value so louder is higher. | [ui_draw.c](../src/ui/ui_draw.c), [ui_controls.c](../src/ui/ui_controls.c), [mixer.c](../src/apps/mixer/mixer.c) |
-| List, icon, and caption | Folder and Search detail tables use 16 px rows and headers, 16 px icons, full-row selection, and a sort mark in the header. Folder icon view uses 32 px art centered in 80×64 cells, with the same gap above the icon and to the left of its caption; selected EGA art uses complementary colors and its caption inverts. Those captions stay under the icon and clip with the window. Desktop captions slide so the plate stays on the screen. The dirty rectangle, the click target, and the marquee use that plate, including a two-line caption and the desktop slide. Icon view supports marquee. List view uses row selection. Picker and connection lists have their own layouts and actions. | [folder_view.c](../src/shell/folder_view.c), [search.c](../src/apps/search/search.c), [ui_icon.c](../src/ui/ui_icon.c), [ui_draw.c](../src/ui/ui_draw.c) |
-| Scrollbar and wheel | Bars, arrows, and grow box are 16 px. The thumb has a 16 px minimum when the content overflows. Arrow repeat is 250 ms then 50 ms. With live scrolling off, thumb drag previews the thumb and commits content on release. The wheel targets the surface under the pointer without raising it and obeys the wheel preference. | [ui_scroll.c](../src/ui/ui_scroll.c), [ui_wheel.c](../src/ui/ui_wheel.c) |
+| List, icon, and caption | Folder and Search detail tables use 16 px rows and headers, 16 px icons, full-row selection, and a sort mark in the header. Folder icon view uses 32 px art centered in 80×64 cells, with the same gap above the icon and to the left of its caption; selected EGA art uses complementary colors and its caption inverts. Those captions stay under the icon and clip with the window. Desktop captions slide so the plate stays on the screen. The dirty rectangle, the click target, and the marquee use that plate, including a two-line caption and the desktop slide. Icon view supports marquee. List view uses row selection. Picker and connection lists have their own layouts and actions. A framed list always reserves a 16 px scrollbar and draws it on every paint, including when every row fits. | [folder_view.c](../src/shell/folder_view.c), [search.c](../src/apps/search/search.c), [ui_icon.c](../src/ui/ui_icon.c), [ui_draw.c](../src/ui/ui_draw.c), [connections.c](../src/shell/connections.c), [install.c](../src/install/install.c) |
+| Scrollbar and wheel | Bars, arrows, and grow box are 16 px. The thumb has a 16 px minimum when the content overflows. Arrow repeat is 250 ms then 50 ms. With live scrolling off, thumb drag previews the thumb and commits content on release. A framed row list always draws that bar. A popup choice list does not. A scrolling form may omit the bar when its content fits. The wheel targets the surface under the pointer without raising it and obeys the wheel preference. | [ui_scroll.c](../src/ui/ui_scroll.c), [ui_wheel.c](../src/ui/ui_wheel.c) |
 | Window chrome | Active titles use six pinstripes and show the available close and zoom boxes. An inactive title shows white and hides the boxes. A click raises a back window; a click on a hidden title box can begin a drag. Window drag and grow use XOR outlines unless live drag is enabled. Chrome owns its hit areas before content. | [ui_window.c](../src/ui/ui_window.c), [ui_core.c](../src/ui/ui_core.c) |
 | Menu bar and pulldown | Bar height is 20 px. Pulldowns use square 1 px borders, a 2 px shadow, inverted highlight, and stippled disabled rows. A menu stays open after mouse-up, while `UI_TRACK_MENU` ends with the press. Tall pulldowns scroll. Menu and popup blink timing is shared. Each hosted window supplies its own labels and shortcuts. Finder-bar enablement stays in `menu_state.c`. See [APPS.md](APPS.md). | [ui_menu.c](../src/ui/ui_menu.c), [menubar.c](../src/host/menubar.c), [menu_state.c](../src/shell/menu_state.c) |
 | Alert, confirm, prompt, picker, and progress | Standard modal chrome has a 5 px double-line frame and 2 px shadow. Confirm and prompt put Cancel on the left and the primary action on the right. Pickers have a right-side button column. Progress owns its caller-supplied lines and cancellation state, and coalesces routine paint updates to 500 ms. | [ui_dialog.c](../src/ui/ui_dialog.c), [ui_progress.c](../src/ui/ui_progress.c), [picker.c](../src/fileui/picker.c) |
@@ -133,6 +133,21 @@ presses. Callers supply rows, marks, viewport geometry, and scrolling.
 Connections uses the standard 20 px push button height. Calculator's
 24 px keypad and spanning keys use the shared painter at its own size.
 
+**A framed list always draws its scrollbar.** A framed list is a bordered
+set of rows: Manage Connections, the installer drive list, Open/Save,
+Search results, and the Settings section list. Reserve `UI_SCROLL_W` on
+the right and call `ui_draw_vscroll` on every paint, including when every
+row fits. The fitting track is white and has no thumb. Rows, selection,
+and status stop before the bar, and pointer hits use that same rectangle.
+An arrow click moves one row and repeats after 250 ms, then every 50 ms,
+while the pointer stays on that arrow. A click in the track pages by one
+less than the visible rows. The thumb follows **Show contents while
+scrolling**. The wheel over the list moves three rows. The Settings
+section list keeps its one-row wheel step. The scrollbar is a pointer
+control, so Tab stays on the list and the footer. A popup choice list
+and a menu pulldown are not framed lists. A scrolling form, such as the
+Settings page, may omit its bar when the content fits.
+
 ## 2. Window and component placement
 
 Use `app_window_create` for Finder defaults and limits. The raw toolkit
@@ -162,7 +177,7 @@ standard modal recipes for confirmations and prompts.
 | Surface | Current window and component placement |
 | --- | --- |
 | Desktop | 20 px top bar. Volume icons, then Desktop, begin in the right column and wrap left when needed. Trash anchors at the bottom right. [desktop.c](../src/shell/desktop.c) |
-| Folder and editor | Folder opens at 400×280 and editor at 440×280. They share a cascade from (44, 42), stepping (+24, +20) and skipping occupied or offscreen slots. Folder has an info strip above the icon grid or list. Editor text fills the scrolling viewport. **Edit > Find** adds a 20 px Search bar under the title. **Edit > Replace** adds a second row, 40 px in all, and choosing it again removes the bar. Find while that row is open removes the second row and leaves the Search bar. [folder_place.c](../src/shell/folder_place.c), [folder_view.c](../src/shell/folder_view.c), [editor.c](../src/apps/editor/editor.c), [find.c](../src/apps/editor/find.c) |
+| Folder and editor | Folder opens at 400×280 and editor at 440×280. They share a cascade from (44, 42), stepping (+24, +20) and skipping occupied or offscreen slots. Folder has an info strip above the icon grid or list. A read-only folder draws the lock before the item count. The Trash folder, and every folder inside it, draws the 8×8 trash can there. Editor text fills the scrolling viewport. **Edit > Find** adds a 20 px Search bar under the title. **Edit > Replace** adds a second row, 40 px in all, and choosing it again removes the bar. Find while that row is open removes the second row and leaves the Search bar. [folder_place.c](../src/shell/folder_place.c), [folder_view.c](../src/shell/folder_view.c), [editor.c](../src/apps/editor/editor.c), [find.c](../src/apps/editor/find.c) |
 | Picture | Attaches with a 440×280 frame at (80, 60), stepping (+16, +16) by picture count. The initial displayed frame is then sized from the image, zoom, window minimum, and available screen. Both window scrollbars are reserved. [picture.c](../src/apps/picture/picture.c) |
 | Settings | Centered 448×380. Independently scrolling page selector on the left and controls on the right. Separator and fixed footer, Defaults left and OK, Cancel, Apply right. [Settings layout](ui/settings.md) |
 | Search | Centered 600×420, minimum 360×220. Icon and three label/field rows above Locate and Search on the right. The results table fills the bottom, with the down arrow above the grow box. [Search layout](ui/search.md), [search.c](../src/apps/search/search.c) |
@@ -172,11 +187,11 @@ standard modal recipes for confirmations and prompts.
 | Help | Centered 560×320, minimum 224×140. Fixed header with Back, Forward, and topic popup above a scrolling article. Help can open over an existing modal. The first-use guide is a Help topic. [window.c](../src/apps/help/window.c) |
 | Sound and CD | Sound opens centered at 320×85, plus 10 px per metadata row and 4 px of clearance when any row is present. CD is 320×113 and starts 16 px right and down from center, clamped to the screen. Sound shows the stored title, artist, and album above the position slider as available. CD puts its drive and track popups above the slider, with a quarter of the usable row for the drive. Below the slider, transport controls lead into status and a right-aligned clock. CD adds Previous and Next around Play/Pause and Stop. Its open lists keep the frame at its closed height. [sound.c](../src/apps/sound/sound.c), [cdplay.c](../src/apps/cd/cdplay.c) |
 | Sound mixer | Centered 240×209. Four equal columns with 120 px vertical sliders, then channel captions and Mute checkboxes. [Mixer layout](ui/mixer.md) |
-| Manage and edit connections | Centered 432×243 manager. A ten-row list sits above four footer buttons. The 432×286 editor is an owned child, starts 24 px right and down from its parent, and is clamped with shadow space. Type and fields share a label column. TLS adds certificate options and a PEM row. The footer shows Save, then Cancel. [connections.c](../src/shell/connections.c) |
+| Manage and edit connections | Centered 432×243 manager. A ten-row list with a standard scrollbar sits above four footer buttons. The 432×286 editor is an owned child, starts 24 px right and down from its parent, and is clamped with shadow space. Type and fields share a label column. TLS adds certificate options and a PEM row. The footer shows Save, then Cancel. [connections.c](../src/shell/connections.c) |
 | Compress to | 400×169, centered in the desktop area below the menu bar. Destination and browse at the top, optional password beneath, then Cancel and Compress. [compressdlg.c](../src/fileui/compressdlg.c) |
 | Open, choose folder, and Save | Centered 420×280, or 420×320 for Save. Directory popup above the list, drive/status and action column to the right. Save adds the name and label under the list. [picker.c](../src/fileui/picker.c) |
 | Alerts, confirms, prompts, boot, and progress | Alert and Confirm nominally 420×140, Prompt 420×160; long action labels can widen a dialog. Boot is a centered 360×108 panel. Progress is horizontally centered with its 360 px body at y=42, an outer frame around it, and height calculated from the lines. [ui_dialog.c](../src/ui/ui_dialog.c), [boot.c](../src/shell/boot.c), [ui_progress.c](../src/ui/ui_progress.c) |
-| Installer | One centered 420×360 window in a 640×480 mode, with a 420×180 finish size. Page-specific content above the footer. The destination page has a short name field and a drive list. [install.c](../src/install/install.c) |
+| Installer | One centered 420×360 window in a 640×480 mode, with a 420×180 finish size. Page-specific content above the footer. The destination page has a short name field and a drive list with a standard scrollbar. [install.c](../src/install/install.c) |
 
 Search keeps all five headers visible at 360×220, shrinks its columns
 within measured minimums, and clips row values to those same columns.
@@ -214,7 +229,8 @@ actual label and padding.
 [Gallery samples](../src/uitest/gallery.c)
 
 The Connections list measures and clips names and status within their
-own columns and keeps its 16 px row pitch.
+own columns, stops those columns before the scrollbar, and keeps its
+16 px row pitch.
 
 ## 4. Mouse cursor usage
 
@@ -333,8 +349,8 @@ this priority and route only the keys the focused control owns.
 | Editor, License and Help | Editor owns document navigation, selection and editing, with menu shortcuts for file and edit commands. License uses line, page and end navigation. Help walks the available header controls and links with Tab/Shift+Tab. Enter or Space activates the focused control. Backspace or Alt+Left goes back. Escape closes. |
 | Picture, Sound and CD | Picture menus own zoom, rotation, previous/next image, and information shortcuts. Sound and CD expose the position slider and enabled buttons through Tab. Ctrl+S stops playback and CD has Ctrl+Left/Right for tracks. CD also traverses the drive and track popups. |
 | Calculator, Info and About | Calculator captures number and operator input before menus, Return for Equals and Escape for Clear. Info traverses available attributes. Enter or Space opens License from About. |
-| Connections and Compress | Manager Up/Down and Home/End select in the list, and Return on the list invokes Connect. Tab also reaches the footer. The editor traverses its fields, protocol-specific controls, then Save and Cancel. Compress has a local chain for browse, password, Cancel, and Compress. |
-| Installer | Tab traverses each page and its footer. Return activates the focused button or the default action from content. Escape initiates quit. License supports line and page navigation, with Space paging down. |
+| Connections and Compress | Manager Up/Down and Home/End select in the list, and Return on the list invokes Connect. Tab also reaches the footer. The list scrollbar is a pointer control. The editor traverses its fields, protocol-specific controls, then Save and Cancel. Compress has a local chain for browse, password, Cancel, and Compress. |
+| Installer | Tab traverses each page and its footer. Return activates the focused button or the default action from content. Escape initiates quit. License supports line and page navigation, with Space paging down. The drive-list scrollbar is a pointer control. Up and Down still move the selected drive. |
 
 Match focus order to the visual reading order and keep focus visible while
 scrolling. A disabled control must not run from a pointer, Return or Space,
@@ -401,6 +417,14 @@ When adding another use of a shared control or changing its behavior,
 review all callers. Verify the changed interaction through the shared
 control and each affected window or modal route. Include the gallery
 and installer wherever they use the control.
+
+A framed list always draws its scrollbar. Check the bar when every row
+fits and when they overflow, arrow repeat, track paging, both thumb
+policies, row hits beside the bar, and the wheel: three rows over the
+list and no movement outside it. `make test-app` covers Manage
+Connections. `make test-install` covers the installer drive list. Popup
+choice lists and the Settings page are not that rule. The gallery already
+shows the shared scrollbar, so a new list does not add a gallery sample.
 
 For New and Edit save forms, verify Save appears to the left of Cancel,
 Tab reaches them in that order, and Return in the text fields uses Save.

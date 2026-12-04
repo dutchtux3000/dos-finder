@@ -9,6 +9,9 @@ struct UiWindow;
 void app_connections_init(void);
 void app_connections_close(void);
 void app_connections_show(void);
+/* Held list-scrollbar arrows. The main loop calls both. */
+long app_connections_wake(long until);
+void app_connections_tick(void);
 int app_connections_active_count(void);
 const ConnectionProfile *app_connection_at(int index);
 FtpSession *app_connection_session(unsigned long id);

@@ -159,6 +159,180 @@ connection_profile_find(unsigned long id)
     return id == 1 ? &profile : NULL;
 }
 
+static ConnectionProfile g_profiles[CONNECTION_PROFILE_MAX];
+static int g_profile_n;
+static int g_live_scroll = 1;
+static long g_now;
+
+int
+connection_profile_count(void)
+{
+    return g_profile_n;
+}
+
+const ConnectionProfile *
+connection_profile_at(int index)
+{
+    if (index < 0 || index >= g_profile_n) {
+        return NULL;
+    }
+    return &g_profiles[index];
+}
+
+int
+ui_live_scroll(void)
+{
+    return g_live_scroll;
+}
+
+long
+GrMsecTime(void)
+{
+    return g_now;
+}
+
+static void
+scroll_draw(UiWindow *w)
+{
+    (void)w;
+}
+
+static void
+fill_profiles(int n)
+{
+    int i;
+
+    assert(n >= 0 && n <= CONNECTION_PROFILE_MAX);
+    for (i = 0; i < n; i++) {
+        memset(&g_profiles[i], 0, sizeof(g_profiles[i]));
+        g_profiles[i].id = (unsigned long)(i + 1);
+        strcpy(g_profiles[i].name, "Remote");
+    }
+    g_profile_n = n;
+}
+
+static void
+scroll_mouse(UiWindow *w, int type, long button, int x, int y)
+{
+    GrEvent ev;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = type;
+    ev.p1 = button;
+    ev.p2 = x;
+    ev.p3 = y;
+    assert(manager_list_event(w, &ev));
+}
+
+static void
+test_manager_scroll(UiWindow *w)
+{
+    int x, y, bw, bh, bx, by, bar_h;
+    int track, thumb, range, pos;
+
+    w->x = 40;
+    w->y = 30;
+    w->w = MANAGER_W;
+    w->h = MANAGER_H;
+    w->has_scroll = 0;
+    w->has_info = 0;
+    w->in_use = 1;
+    w->draw_content = scroll_draw;
+    state.active_win = 3;
+    state.tracking = UI_TRACK_NONE;
+    g_bar_part = 0;
+    g_bar_over = 0;
+    g_bar_hold = 0;
+    g_bar_next = 0;
+    g_top = 0;
+    g_now = 1000;
+    g_live_scroll = 1;
+    fill_profiles(3);
+    g_selected = 1;
+    manager_list_box(w, &x, &y, &bw, &bh);
+    manager_bar_rect(w, &bx, &by, &bar_h);
+    assert(bar_h == bh);
+    assert(bx == x + bw - UI_SCROLL_W);
+    assert(bx + UI_SCROLL_W == x + bw);
+
+    scroll_mouse(w, GREV_MOUSE, GRMOUSE_LB_PRESSED, bx + 2, by + 2);
+    assert(g_top == 0 && g_bar_part == BAR_UP);
+    scroll_mouse(w, GREV_MOUSE, GRMOUSE_LB_RELEASED, bx + 2, by + 2);
+    assert(g_bar_part == 0 && g_top == 0);
+
+    scroll_mouse(w, GREV_MOUSE, GRMOUSE_LB_PRESSED, x + 4, y + 1 + 2 * ROW_H);
+    assert(g_selected == 3);
+    scroll_mouse(w, GREV_MOUSE, GRMOUSE_LB_RELEASED, x + 4, y + 1 + 2 * ROW_H);
+    scroll_mouse(w, GREV_MOUSE, GRMOUSE_LB_PRESSED, bx + 2, y + 1 + 2 * ROW_H);
+    assert(g_selected == 3 && g_bar_part != 0);
+    scroll_mouse(w, GREV_MOUSE, GRMOUSE_LB_RELEASED, bx + 2, y + 1 + 2 * ROW_H);
+    assert(g_bar_part == 0 && g_selected == 3);
+
+    fill_profiles(24);
+    g_top = 0;
+    g_selected = 1;
+    g_now = 5000;
+    scroll_mouse(w, GREV_MOUSE, GRMOUSE_LB_PRESSED, bx + 2, by + bar_h - 4);
+    assert(g_top == 1 && g_bar_part == BAR_DOWN);
+    assert(g_bar_next == g_now + UI_SCROLL_ARROW_DELAY);
+    app_connections_tick();
+    assert(g_top == 1);
+    g_now = g_bar_next;
+    app_connections_tick();
+    assert(g_top == 2);
+    assert(g_bar_next == g_now + UI_SCROLL_ARROW_REPEAT);
+    assert(app_connections_wake(g_now + 10000) == g_bar_next);
+    g_now = g_bar_next;
+    app_connections_tick();
+    assert(g_top == 3);
+    scroll_mouse(w, GREV_MOUSE, GRMOUSE_LB_RELEASED, bx + 2, by + bar_h - 4);
+    assert(g_bar_part == 0 && g_bar_next == 0);
+    assert(app_connections_wake(8000) == 8000);
+
+    g_top = 14;
+    track = bar_h - 2 * UI_ARROW;
+    thumb = ui_thumb_len(track, ROWS, 24);
+    pos = ui_thumb_pos(track, thumb, g_top, ROWS, 24);
+    scroll_mouse(w, GREV_MOUSE, GRMOUSE_LB_PRESSED, bx + 2, by + UI_ARROW + pos - 1);
+    assert(g_top == 14 - (ROWS - 1));
+    scroll_mouse(w, GREV_MOUSE, GRMOUSE_LB_RELEASED, bx + 2, by + UI_ARROW + pos - 1);
+    assert(g_bar_part == 0);
+
+    g_live_scroll = 0;
+    g_top = 0;
+    thumb = ui_thumb_len(track, ROWS, 24);
+    range = track - thumb;
+    scroll_mouse(w, GREV_MOUSE, GRMOUSE_LB_PRESSED, bx + 2, by + UI_ARROW);
+    scroll_mouse(w, GREV_MMOVE, 0, bx + 2, by + UI_ARROW + range);
+    assert(g_top == 0 && g_bar_hold && g_bar_hold_top == 24 - ROWS);
+    scroll_mouse(w, GREV_MOUSE, GRMOUSE_LB_RELEASED, bx + 2, by + UI_ARROW + range);
+    assert(g_top == 24 - ROWS && g_bar_part == 0 && !g_bar_hold);
+
+    g_live_scroll = 1;
+    g_top = 0;
+    scroll_mouse(w, GREV_MOUSE, GRMOUSE_LB_PRESSED, bx + 2, by + UI_ARROW);
+    scroll_mouse(w, GREV_MMOVE, 0, bx + 2, by + UI_ARROW + range);
+    assert(g_top == 24 - ROWS);
+    scroll_mouse(w, GREV_MOUSE, GRMOUSE_LB_RELEASED, bx + 2, by + UI_ARROW + range);
+    assert(g_bar_part == 0);
+
+    g_top = 0;
+    assert(manager_wheel(w, x + 4, y + 4, 0, 1));
+    assert(g_top == 3);
+    assert(manager_wheel(w, x + 4, y + bh, 0, 1));
+    assert(g_top == 3);
+
+    g_profile_n = 0;
+    g_top = 0;
+    g_selected = 1;
+    g_bar_part = 0;
+    g_bar_over = 0;
+    g_bar_hold = 0;
+    g_bar_next = 0;
+    state.tracking = UI_TRACK_NONE;
+    w->draw_content = NULL;
+}
+
 const char *
 connection_path_remote(const char *path)
 {
@@ -344,6 +518,7 @@ main(void)
     assert(confirms == 2 && closed == 2 && disconnected == 1 && rebuilds == 1);
     assert(state.windows[2].in_use && app_connection_session(2) == &second);
     assert(app_connection_eject_target() == 0 && state.dirty);
-    puts("FTP connections: editor buttons, type pulldown, progress, and Eject passed");
+    test_manager_scroll(w);
+    puts("FTP connections: editor buttons, type pulldown, progress, scroll, and Eject passed");
     return 0;
 }

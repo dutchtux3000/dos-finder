@@ -30,6 +30,8 @@ desktop. CACERT.PEM is the optional CA bundle used for FTP with TLS.
 
 ## Location
 Choose a hard disk from the list and enter the installation folder name.
+The drive list has a scrollbar on its right, including when every
+drive fits.
 Floppy and CD-ROM drives are not offered as installation targets. The
 folder field uses DOS 8.3 naming limits; FINDER is the normal folder name.
 Ctrl+Left and Ctrl+Right move by word in the folder field. Add Shift to

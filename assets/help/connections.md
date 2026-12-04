@@ -7,6 +7,10 @@ To check DOS network settings before connecting, choose
 **New** and **Edit** open a separate dialog over **Manage Connections**.
 You can move the dialog and use other windows, the desktop, and the
 menu bar. The connection list is unavailable until you close the dialog.
+The list has a scrollbar on the right. The bar stays when every
+connection fits. The arrows move one row and repeat while held. Click
+the track to page. Drag the thumb to scroll. The wheel over the list
+moves three rows.
 At the bottom, **Save** is on the left and **Cancel** is on the right.
 Choose **Save** to apply changes, or use **Cancel**, Esc, or the close
 box to discard them and return to the connection list.

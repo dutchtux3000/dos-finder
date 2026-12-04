@@ -10,6 +10,9 @@
  * folder_lock.png is the padlock for a locked folder. The info strip
  * draws it beside the item count and does not invert it. List view
  * draws it on a read-only folder, and a selected row does invert it.
+ * folder_trash.png is 8x8, the same size as the folder lock.
+ * The info strip draws it on the Trash folder and on every
+ * folder inside it. The strip does not invert it.
  * icon_lock.png is the badge on a 32 px icon. icon_lock_16.png is the
  * same badge for a file in a 16 px list row. A selected icon inverts it.
  * play.png, pause.png, and stop.png are the sound-window buttons.
@@ -268,6 +271,25 @@ ui_draw_folder_lock(int x, int y, int invert)
 {
     draw_glyph(x, y, finder_folder_lock, FINDER_FOLDER_LOCK_W,
                FINDER_FOLDER_LOCK_H, invert);
+}
+
+int
+ui_folder_trash_w(void)
+{
+    return FINDER_FOLDER_TRASH_W;
+}
+
+int
+ui_folder_trash_h(void)
+{
+    return FINDER_FOLDER_TRASH_H;
+}
+
+void
+ui_draw_folder_trash(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_folder_trash, FINDER_FOLDER_TRASH_W,
+               FINDER_FOLDER_TRASH_H, invert);
 }
 
 int

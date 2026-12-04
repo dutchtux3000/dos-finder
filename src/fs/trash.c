@@ -220,6 +220,38 @@ fs_trash_is(const char *path)
 }
 
 int
+fs_in_trash(const char *path)
+{
+    char trash[FS_PATH_N];
+    char norm[FS_PATH_N];
+    char head[FS_PATH_N];
+    int n;
+
+    if (path == NULL || (int)strlen(path) >= FS_PATH_N) {
+        return 0;
+    }
+    strcpy(norm, path);
+    strip_slash(norm);
+    if (fs_trash_is(norm)) {
+        return 1;
+    }
+    if (fs_trash_for(norm_letter(fs_volume_of(norm)),
+                     trash, (int)sizeof(trash)) != 0) {
+        return 0;
+    }
+    n = (int)strlen(trash);
+    if (n < 1 || (int)strlen(norm) <= n) {
+        return 0;
+    }
+    memcpy(head, norm, (size_t)n);
+    head[n] = '\0';
+    if (plat_pathcasecmp(head, trash) != 0) {
+        return 0;
+    }
+    return norm[n] == '/' || norm[n] == '\\';
+}
+
+int
 fs_trash_private_name(const char *name)
 {
     return name != NULL
