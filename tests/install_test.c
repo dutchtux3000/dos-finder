@@ -174,6 +174,7 @@ main(void)
     const char *ui = "FINDUI\x1a\r\n";
     const char *cws = "CWSDPMI\x1a";
     const char *readme = "readme\r\n";
+    const char *ca = "-----BEGIN CERTIFICATE-----\r\n";
     const char *welcome = "welcome\r\n";
     const char *self = "SELF\x1a";
     const char *newer = "NEW\x1a!!";
@@ -370,6 +371,7 @@ main(void)
     expect_file("D:/FINDER/CWSDPMI.EXE", cws, (int)strlen(cws), "cws bytes");
     expect_file("D:/FINDER/README.TXT", readme, (int)strlen(readme),
                 "readme bytes");
+    expect(!fs_exists("D:/FINDER/CACERT.PEM"), "absent ca bundle is not installed");
     expect(!fs_exists("D:/FINDER/WELCOME.TXT"), "welcome is not installed");
     expect(!has_name("D:/FINDER", "FINDER.INI"), "ini is not copied");
     expect(!has_name("D:/FINDER", "DESKTOP"), "desktop is not copied");
@@ -393,7 +395,8 @@ main(void)
                      (int)sizeof(missing));
     expect(e == 0 && fs_exists("H:/FINDER/FINDER.EXE")
            && fs_exists("H:/FINDER/CWSDPMI.EXE")
-           && !fs_exists("H:/FINDER/README.TXT"),
+           && !fs_exists("H:/FINDER/README.TXT")
+           && !fs_exists("H:/FINDER/CACERT.PEM"),
            "install without readme");
     expect_file("H:/FINDER/FINDER.EXE", alone, (int)strlen(alone),
                 "nohello bytes");
@@ -410,6 +413,25 @@ main(void)
     expect_file("F:/MYFIND/README.TXT", readme, (int)strlen(readme),
                 "custom folder readme");
     expect(!fs_exists("F:/MYFIND/WELCOME.TXT"), "custom folder skips welcome");
+    expect(!fs_exists("F:/MYFIND/CACERT.PEM"), "custom folder skips an absent ca bundle");
+    expect(write_logical("C:/CACERT.PEM", ca, (int)strlen(ca)) == 0,
+           "write ca bundle");
+    e = install_sources("C:/", paths, names, &n, missing, (int)sizeof(missing));
+    expect(e == 0 && n == 5 && strcmp(names[3], "README.TXT") == 0
+           && strcmp(names[4], "CACERT.PEM") == 0,
+           "ca bundle joins the copy set when present");
+    e = install_copy("C:/", 'G', "CAPEM", NULL, missing, (int)sizeof(missing));
+    expect(e == 0, "install with ca bundle");
+    expect_file("G:/CAPEM/CACERT.PEM", ca, (int)strlen(ca), "ca bundle bytes");
+    expect_file("G:/CAPEM/README.TXT", readme, (int)strlen(readme),
+                "ca install keeps readme");
+    expect(write_logical("C:/NOHELLO/CACERT.PEM", ca, (int)strlen(ca)) == 0,
+           "write optional ca without readme");
+    e = install_sources("C:/NOHELLO", paths, names, &n, missing,
+                        (int)sizeof(missing));
+    expect(e == 0 && n == 4 && strcmp(names[3], "CACERT.PEM") == 0
+           && missing[0] == '\0',
+           "ca bundle does not require readme");
     expect(!has_name("F:/MYFIND", "FINDER.INI"), "ini stays out of MYFIND");
     expect(!has_name("F:/MYFIND", "DESKTOP"), "desktop stays out of MYFIND");
 

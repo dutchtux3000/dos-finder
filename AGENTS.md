@@ -26,7 +26,7 @@ Day to day:
 - `make linux` — `bin/finder-linux` and `bin/install-linux`. Copies `assets/README.TXT` to `dosroot/C/README.TXT` only
 - `make run-linux ARGS='--800x600'` — also `--1024x768`. Default mode is 640×480
 - `make dos` — `bin/FINDER.EXE`, `bin/FINDUI.EXE`, and `bin/INSTALL.EXE`. Leaves the Linux binaries as they are
-- `make release` — builds DOS and writes two archives. `build/finder-<FINDER_VERSION>.zip` contains the six standalone download files at its root. `build/FINDER.ZIP` contains the FreeDOS metadata, runtime, license, and source archive. Build from a Git checkout. `make clean` removes the release ZIPs
+- `make release` — builds DOS and writes two archives. `build/finder-<FINDER_VERSION>.zip` contains the standalone download files at its root, including `CACERT.PEM` fetched from `https://curl.se/ca/cacert.pem`. `build/FINDER.ZIP` contains the FreeDOS metadata, runtime (including `CACERT.PEM`), license, and source archive. Build from a Git checkout. `make clean` removes the release ZIPs
 - `.github/workflows/release.yml` publishes both archives only from a manual Actions run (`workflow_dispatch`). A push does not start it. The selected ref must be `refs/tags/v` plus `FINDER_VERSION`. `scripts/release.py --check-ref` rejects any other ref before the build. The job runs `make bootstrap-djgpp` and `make release` before uploading both ZIPs. The release title is `FINDER_VERSION`. Do not add a tag-push trigger unless asked
 - `make run-dosbox` — copies all three EXEs and `CWSDPMI.EXE` into `dosroot/C` and mounts that directory as `C:\`. Set `DOSBOX` to pick the engine
 - `make install` / `make install-dos` — installer only

@@ -11,11 +11,16 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import urllib.error
+import urllib.request
 import zipfile
 
 FREEDOS_ZIP = "build/FINDER.ZIP"
 LSM_PATH = "FDOS/APPINFO/FINDER.LSM"
-RUNTIME_NAMES = ("FINDER.EXE", "FINDUI.EXE", "CWSDPMI.EXE", "README.TXT")
+CA_URL = "https://curl.se/ca/cacert.pem"
+CA_NAME = "CACERT.PEM"
+RUNTIME_NAMES = ("FINDER.EXE", "FINDUI.EXE", "CWSDPMI.EXE", "README.TXT",
+                 CA_NAME)
 FTP_LICENSES = (
     "third_party/curl-8.23.0/COPYING",
     "third_party/mbedtls/LICENSE",
@@ -47,6 +52,21 @@ def check_ref(root, ref):
         raise ValueError(
             "ref %s is not %s (FINDER_VERSION %s)" % (ref, expected, version))
     return version, tag, "build/" + release_zip_name(version)
+
+
+def fetch_ca_bundle(dest):
+    """Download the curl CA bundle. The zip stores it as CACERT.PEM."""
+    request = urllib.request.Request(
+        CA_URL, headers={"User-Agent": "dos-finder-release"})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            data = response.read()
+    except (OSError, urllib.error.URLError) as error:
+        raise ValueError("cannot download %s: %s" % (CA_URL, error))
+    if (b"-----BEGIN CERTIFICATE-----" not in data
+            or b"-----END CERTIFICATE-----" not in data):
+        raise ValueError("download from %s is not a PEM CA bundle" % CA_URL)
+    dest.write_bytes(data)
 
 
 def write_freedos(root, output, sources, version):
@@ -102,6 +122,9 @@ def package(root):
             notices += (root / name).read_bytes().rstrip() + b"\n"
         license_file.write_bytes(notices)
         sources["LICENSE"] = license_file
+        ca_file = Path(staging) / CA_NAME
+        fetch_ca_bundle(ca_file)
+        sources[CA_NAME] = ca_file
         with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for name, source in sources.items():
                 archive.write(source, arcname=name)

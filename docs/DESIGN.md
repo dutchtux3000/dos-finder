@@ -2255,7 +2255,7 @@ In the wizard, Install starts the copy, retaining the 8.3 check, Replace confirm
 progress window, and existing errors. A failed or cancelled copy stays on
 Location. Success opens Finished and enables the text-mode `atexit` command
 hint. The copy set is `FINDER.EXE`, `FINDUI.EXE`, `CWSDPMI.EXE`, and optional
-`README.TXT`; `FINDER.INI` and `DESKTOP` are not copied. `README.TXT` stays in
+`README.TXT` and `CACERT.PEM`; `FINDER.INI` and `DESKTOP` are not copied. `README.TXT` stays in
 the installation folder. `make test-install`
 checks both filesystem rules and wizard events without starting graphics.
 

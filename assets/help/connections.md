@@ -158,4 +158,5 @@ Finder defaults to 12 seconds when no DNS timeout is set.
 For **FTP (explicit TLS)**, use a CPU with RDRAND or load
 a trusted URANDOM$ driver. Set the DOS date and time for certificate
 verification. The default trust store is the PEM CA bundle CACERT.PEM
-beside FINDER.EXE.
+beside FINDER.EXE. The installer copies that file when it is beside
+the installer. It is optional.

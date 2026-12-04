@@ -190,7 +190,7 @@ test_pages(void)
     key(w, '\r');
     assert(strcmp(g_name, "MYFIND") == 0 && g_sel == 1);
     strcpy(g_name, "BAD NAME");
-    focus_field();
+    focus_field(w);
     key(w, '\r');
     assert(copies == 0 && g_page == PAGE_LOCATION);
     strcpy(g_name, "MYFIND");

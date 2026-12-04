@@ -34,6 +34,7 @@ Pictures need 256 colors or more. Long file names are used when the DOS volume s
 - `CWSDPMI.EXE`
 - `README.TXT`
 - `LICENSE`
+- `CACERT.PEM`
 
 Extract them into one directory on the DOS machine. Run `INSTALL` to copy the program onto a hard disk, or `FINDER` to start it in that directory. Finder creates its own `FINDER.INI` and `DESKTOP` there. Always start `FINDER.EXE`.
 
@@ -41,13 +42,13 @@ On bare DOS the stub loads `CWSDPMI.EXE` from beside `FINDER.EXE`. DOSBox suppli
 
 ### FreeDOS package
 
-Download `FINDER.ZIP` and run `FDINST INSTALL FINDER.ZIP` at the FreeDOS prompt, or use `FDNPKG INSTALL FINDER.ZIP`. Start `FINDER.EXE` from the installed `FINDER` folder. FreeDOS can redirect the `PROGS` category to another location. `FDNPKG LISTFILES FINDER` shows the installed paths. `README.TXT` is installed in that program folder. Press **F1** in Finder for built-in help. The package also includes `APPINFO/FINDER.LSM`, the license, and the project source in `SOURCE/FINDER/SOURCE.ZIP`. Use a Git checkout to build the release archives.
+Download `FINDER.ZIP` and run `FDINST INSTALL FINDER.ZIP` at the FreeDOS prompt, or use `FDNPKG INSTALL FINDER.ZIP`. Start `FINDER.EXE` from the installed `FINDER` folder. FreeDOS can redirect the `PROGS` category to another location. `FDNPKG LISTFILES FINDER` shows the installed paths. `README.TXT` and `CACERT.PEM` are installed in that program folder. Press **F1** in Finder for built-in help. The package also includes `APPINFO/FINDER.LSM`, the license, and the project source in `SOURCE/FINDER/SOURCE.ZIP`. Use a Git checkout to build the release archives.
 
 ### Installer
 
 `INSTALL.EXE` opens at 640×480. The wizard has three pages: License, Location, and Finished. License uses Next. Back returns from Location to License and does not copy anything.
 
-Location asks which hard disk to use and what to name the folder. The name starts as `FINDER`. It has to be a valid 8.3 name. An empty or invalid name does not copy. Install copies `FINDER.EXE`, `FINDUI.EXE`, `CWSDPMI.EXE`, and `README.TXT` when that file sits beside the installer. It leaves `FINDER.INI` and `DESKTOP` behind so the installed copy creates its own. `README.TXT` stays in the installation folder and is not copied onto the desktop. If that folder already contains `FINDER.EXE`, Install asks before replacing it.
+Location asks which hard disk to use and what to name the folder. The name starts as `FINDER`. It has to be a valid 8.3 name. An empty or invalid name does not copy. Install copies `FINDER.EXE`, `FINDUI.EXE`, and `CWSDPMI.EXE`. It also copies `README.TXT` and `CACERT.PEM` when those files sit beside the installer. `CACERT.PEM` is optional. It leaves `FINDER.INI` and `DESKTOP` behind so the installed copy creates its own. `README.TXT` stays in the installation folder and is not copied onto the desktop. If that folder already contains `FINDER.EXE`, Install asks before replacing it.
 
 Cancel asks before quitting. No stays on the current page and keeps the destination. Yes quits. A progress dialog is shown while the files are written. After a successful install, Finished shows the destination and the command that starts that copy, such as `D:\FINDER\FINDER`. Done returns to the text screen and prints the same command.
 
@@ -100,7 +101,9 @@ for file operations and window restore.
 On DOS, load your network adapter's packet driver and supply a Watt-32
 `WATTCP.CFG`. Check the active settings under **DF → Settings → Network**.
 For explicit TLS, put a trusted PEM CA bundle named
-`CACERT.PEM` beside `FINDER.EXE` and set the DOS date and time. TLS needs a cryptographic
+`CACERT.PEM` beside `FINDER.EXE` and set the DOS date and time. The release
+archives include the bundle from <https://curl.se/ca/cacert.pem>, stored as
+`CACERT.PEM`. The installer copies it when that file is beside the installer. TLS needs a cryptographic
 random source. DOS uses the CPU's RDRAND instruction when available or
 a trusted DOS `URANDOM$` character device. Linux uses the host TLS
 trust store when a bundle is absent.
@@ -123,7 +126,7 @@ sudo apt-get install build-essential make gcc libx11-dev pkg-config \
     cmake nasm patch xz-utils
 ```
 
-`libfl2` provides `libfl.so.2`. The pinned DJGPP `ar` and `ranlib` need it. `make bootstrap-djgpp` stops with install instructions when the library is missing. On Fedora: `sudo dnf install libfl2`. Icon and cursor scripts need Python 3 and its standard-library `zlib` module. `make release` uses Python 3 and its standard-library ZIP support.
+`libfl2` provides `libfl.so.2`. The pinned DJGPP `ar` and `ranlib` need it. `make bootstrap-djgpp` stops with install instructions when the library is missing. On Fedora: `sudo dnf install libfl2`. Icon and cursor scripts need Python 3 and its standard-library `zlib` module. `make release` uses Python 3 and its standard-library ZIP support, and downloads `CACERT.PEM` from <https://curl.se/ca/cacert.pem>.
 
 The Finder build fetches the pinned FTP dependencies on first use.
 The DOS build assembles Watt-32 with NASM. The installer and UI gallery

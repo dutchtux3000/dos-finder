@@ -23,9 +23,10 @@ copy. Cancel asks whether to cancel installation and quit; choosing No
 keeps the page and your choices. Esc and the close box exit the installer.
 
 The installer expects FINDER.EXE, FINDUI.EXE, and CWSDPMI.EXE next to itself before it
-opens the wizard. README.TXT is copied when available. Keep these files
-together when preparing installation media. README.TXT is placed in the
-installation folder only. It is not copied onto the desktop.
+opens the wizard. README.TXT and CACERT.PEM are copied when available.
+Keep these files together when preparing installation media. README.TXT
+is placed in the installation folder only. It is not copied onto the
+desktop. CACERT.PEM is the optional CA bundle used for FTP with TLS.
 
 ## Location
 Choose a hard disk from the list and enter the installation folder name.
@@ -37,7 +38,7 @@ Choose **Back** to reread the license without losing the destination choice.
 
 Choose **Install** to start copying. Review the Replace confirmation when
 the destination already contains Finder. The copy set is FINDER.EXE,
-FINDUI.EXE, CWSDPMI.EXE, and optional README.TXT. The installer does not copy an old
+FINDUI.EXE, CWSDPMI.EXE, and optional README.TXT and CACERT.PEM. The installer does not copy an old
 FINDER.INI or DESKTOP tree over your settings and desktop files.
 
 A progress window reports the copy. It is drawn when the copy starts,
@@ -75,7 +76,8 @@ before replacing installation files. Add /Y to skip that question.
 INSTALL /D C:\FINDER /Y /NOUI runs in the console. /NOUI requires both
 /D and /Y. It prints each file as it is copied and returns DOS
 ERRORLEVEL 0 on success or 1 on error. The copy can replace the program
-files and README.TXT. Existing settings and desktop files stay in place.
+files, README.TXT, and CACERT.PEM when that file is present. Existing
+settings and desktop files stay in place.
 
 Use /DEBUG-REDRAW to show repaint regions and timings. F12 forces a
 full redraw. /PERF shows task timings, and F11 toggles that meter.
@@ -89,5 +91,6 @@ If you downloaded FINDER.ZIP for the FreeDOS package manager, run
 FDINST INSTALL FINDER.ZIP or FDNPKG INSTALL FINDER.ZIP at the FreeDOS
 prompt. Start FINDER.EXE from the installed FINDER folder. Run
 FDNPKG LISTFILES FINDER to see where FreeDOS installed the files.
-README.TXT is installed in the FINDER program folder, next to FINDER.EXE.
+README.TXT and CACERT.PEM are installed in the FINDER program folder,
+next to FINDER.EXE. CACERT.PEM is included when the package contains it.
 Press F1 inside Finder for help on the window in front.

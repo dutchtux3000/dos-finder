@@ -43,6 +43,11 @@ libcurl 8.23.0 handles FTP and FTPS under the curl license.
 The notice is third_party/curl-8.23.0/COPYING.
 https://curl.se/
 
+The release archives include CACERT.PEM, the CA certificate bundle
+downloaded from https://curl.se/ca/cacert.pem. Certificate data is
+from Mozilla. The bundle is subject to the Mozilla Public License 2.0.
+https://mozilla.org/MPL/2.0/
+
 Mbed TLS 3.6.7 provides TLS for FTPS. DOS Finder uses it under
 Apache-2.0, one of the upstream license options.
 The license text is third_party/mbedtls/LICENSE.

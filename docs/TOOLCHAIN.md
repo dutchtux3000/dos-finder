@@ -133,7 +133,7 @@ Staging for that setup and loads the guest driver before starting Finder.
 | `make run-linux` | `./bin/finder-linux` |
 | `make run-dosbox` | Stage EXE; mount `dosroot/C` as `C:` |
 | `make clean` / `distclean` | Objects/binaries; distclean also drops fetched trees, not `pins.txt` |
-| `make release` | `build/finder-<FINDER_VERSION>.zip` and `build/FINDER.ZIP` via `scripts/release.py` |
+| `make release` | `build/finder-<FINDER_VERSION>.zip` and `build/FINDER.ZIP` via `scripts/release.py`. Downloads `https://curl.se/ca/cacert.pem` and stores it as `CACERT.PEM` in both archives |
 
 `.github/workflows/release.yml` publishes both archives. It starts only from a manual Actions run (`workflow_dispatch`). A push does not start it, including a push of tag `v` plus `FINDER_VERSION`. The selected ref must be that tag, and the tagged commit must contain the workflow. `scripts/release.py --check-ref` rejects any other ref before `make bootstrap-djgpp`. The job then runs `make bootstrap-djgpp` and `make release` and uploads both ZIPs to a GitHub Release titled with `FINDER_VERSION`.
 

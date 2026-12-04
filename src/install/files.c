@@ -177,7 +177,11 @@ install_sources(const char *src_dir, char paths[][FS_PATH_N],
     if (e != 0) {
         return e;
     }
-    return push_file(dir, "README.TXT", 0, paths, names, n, missing, missing_n);
+    e = push_file(dir, "README.TXT", 0, paths, names, n, missing, missing_n);
+    if (e != 0) {
+        return e;
+    }
+    return push_file(dir, "CACERT.PEM", 0, paths, names, n, missing, missing_n);
 }
 
 int
