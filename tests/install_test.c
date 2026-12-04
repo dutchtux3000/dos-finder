@@ -173,6 +173,7 @@ main(void)
     const char *finder = "FINDER\x1a\r\n";
     const char *ui = "FINDUI\x1a\r\n";
     const char *cws = "CWSDPMI\x1a";
+    const char *readme = "readme\r\n";
     const char *welcome = "welcome\r\n";
     const char *self = "SELF\x1a";
     const char *newer = "NEW\x1a!!";
@@ -215,8 +216,10 @@ main(void)
     expect(write_logical("C:/NOUI/CWSDPMI.EXE", cws, (int)strlen(cws)) == 0, "write noui cws");
     expect(write_logical("C:/CWSDPMI.EXE", cws, (int)strlen(cws)) == 0,
            "write C cwsdpmi");
+    expect(write_logical("C:/README.TXT", readme, (int)strlen(readme)) == 0,
+           "write C readme");
     expect(write_logical("C:/WELCOME.TXT", welcome, (int)strlen(welcome)) == 0,
-           "write C welcome");
+           "write old welcome");
     expect(write_logical("C:/FINDER.INI", "width=640\n", 10) == 0, "write ini");
     expect(write_logical("C:/DESKTOP/NOTE.TXT", "secret", 6) == 0, "write desktop");
     expect(write_logical("C:/NOHELLO/FINDER.EXE", alone, (int)strlen(alone)) == 0,
@@ -255,16 +258,16 @@ main(void)
 
     missing[0] = '\0';
     e = install_sources("C:/", paths, names, &n, missing, (int)sizeof(missing));
-    expect(e == 0 && n == 4, "four sources when welcome is present");
+    expect(e == 0 && n == 4, "four sources when readme is present");
     expect(strcmp(names[0], "FINDER.EXE") == 0
            && strcmp(names[1], "FINDUI.EXE") == 0
            && strcmp(names[2], "CWSDPMI.EXE") == 0
-           && strcmp(names[3], "WELCOME.TXT") == 0,
+           && strcmp(names[3], "README.TXT") == 0,
            "source names are the finder set");
     e = install_sources("C:/NOHELLO", paths, names, &n, missing,
                         (int)sizeof(missing));
     expect(e == 0 && n == 3 && strcmp(names[2], "CWSDPMI.EXE") == 0,
-           "welcome is optional");
+           "readme is optional");
     missing[0] = '\0';
     e = install_sources("C:/NOCWS", paths, names, &n, missing,
                         (int)sizeof(missing));
@@ -365,8 +368,9 @@ main(void)
                 "finder bytes");
     expect_file("D:/FINDER/FINDUI.EXE", ui, (int)strlen(ui), "UI bytes");
     expect_file("D:/FINDER/CWSDPMI.EXE", cws, (int)strlen(cws), "cws bytes");
-    expect_file("D:/FINDER/WELCOME.TXT", welcome, (int)strlen(welcome),
-                "welcome bytes");
+    expect_file("D:/FINDER/README.TXT", readme, (int)strlen(readme),
+                "readme bytes");
+    expect(!fs_exists("D:/FINDER/WELCOME.TXT"), "welcome is not installed");
     expect(!has_name("D:/FINDER", "FINDER.INI"), "ini is not copied");
     expect(!has_name("D:/FINDER", "DESKTOP"), "desktop is not copied");
     expect_file("D:/OTHER/FINDER.EXE", self, (int)strlen(self),
@@ -380,8 +384,8 @@ main(void)
     expect(e == 0, "replace existing finder");
     expect_file("D:/FINDER/FINDER.EXE", newer, (int)strlen(newer),
                 "replaced bytes");
-    expect_file("D:/FINDER/WELCOME.TXT", welcome, (int)strlen(welcome),
-                "welcome stays");
+    expect_file("D:/FINDER/README.TXT", readme, (int)strlen(readme),
+                "readme stays");
     expect_file("D:/OTHER/FINDER.EXE", self, (int)strlen(self),
                 "OTHER stays after replace");
 
@@ -389,8 +393,8 @@ main(void)
                      (int)sizeof(missing));
     expect(e == 0 && fs_exists("H:/FINDER/FINDER.EXE")
            && fs_exists("H:/FINDER/CWSDPMI.EXE")
-           && !fs_exists("H:/FINDER/WELCOME.TXT"),
-           "install without welcome");
+           && !fs_exists("H:/FINDER/README.TXT"),
+           "install without readme");
     expect_file("H:/FINDER/FINDER.EXE", alone, (int)strlen(alone),
                 "nohello bytes");
 
@@ -403,8 +407,9 @@ main(void)
                 "custom folder bytes");
     expect_file("F:/MYFIND/CWSDPMI.EXE", cws, (int)strlen(cws),
                 "custom folder cws");
-    expect_file("F:/MYFIND/WELCOME.TXT", welcome, (int)strlen(welcome),
-                "custom folder welcome");
+    expect_file("F:/MYFIND/README.TXT", readme, (int)strlen(readme),
+                "custom folder readme");
+    expect(!fs_exists("F:/MYFIND/WELCOME.TXT"), "custom folder skips welcome");
     expect(!has_name("F:/MYFIND", "FINDER.INI"), "ini stays out of MYFIND");
     expect(!has_name("F:/MYFIND", "DESKTOP"), "desktop stays out of MYFIND");
 

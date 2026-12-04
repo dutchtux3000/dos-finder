@@ -2295,8 +2295,8 @@ main(void)
     }
 
     expect(plat_init_ex("dosroot") == 0, "plat_init_ex");
-    /* Production make seeds this file; the fresh test sandbox must do so too. */
-    write_file("C:/WELCOME.TXT", "Welcome\r\n");
+    /* The install guide sits beside the program. Creating DESKTOP must not copy it. */
+    write_file("C:/README.TXT", "Read me\r\n");
     test_model_storage();
     expect(fs_refresh_volumes() >= 1, "volumes");
     expect(fs_volume_letter('C') != NULL, "volume C");
@@ -2464,10 +2464,10 @@ main(void)
     expect(e == PLAT_ERR_SANDBOX || e == FS_ERR_SANDBOX, "reject nested ..");
 
     expect(fs_is_dir("C:/SYSTOOLS"), "SYSTOOLS exists");
-    expect(fs_exists("C:/WELCOME.TXT"), "WELCOME.TXT exists");
+    expect(fs_exists("C:/README.TXT"), "README.TXT exists");
 
     {
-        char inst[FS_PATH_N], desk[FS_PATH_N], host[PLAT_PATH_N];
+        char inst[FS_PATH_N], desk[FS_PATH_N];
         FolderEntry ents[16];
         int nlist;
 
@@ -2477,15 +2477,13 @@ main(void)
                && strcmp(desk, "C:/DESKTOP") == 0, "desktop path");
         expect(fs_ensure_desktop() == 0, "ensure desktop");
         expect(fs_is_dir("C:/DESKTOP"), "DESKTOP is dir");
-        expect(fs_exists("C:/DESKTOP/WELCOME.TXT"), "seeded WELCOME.TXT");
-        expect(fs_list_dir("C:/DESKTOP", ents, 16, &nlist) == 0 && nlist >= 1,
-               "list desktop seed");
-        if (plat_host_path("C:/DESKTOP/WELCOME.TXT", host, (int)sizeof(host)) == 0) {
-            unlink(host);
-        }
-        expect(!fs_exists("C:/DESKTOP/WELCOME.TXT"), "deleted desktop welcome");
+        expect(!fs_exists("C:/DESKTOP/README.TXT"), "readme stays off the desktop");
+        expect(!fs_exists("C:/DESKTOP/WELCOME.TXT"), "welcome is not seeded");
+        expect(fs_list_dir("C:/DESKTOP", ents, 16, &nlist) == 0 && nlist == 0,
+               "new desktop is empty");
+        expect(fs_exists("C:/README.TXT"), "readme stays in the install dir");
         expect(fs_ensure_desktop() == 0, "ensure desktop again");
-        expect(!fs_exists("C:/DESKTOP/WELCOME.TXT"), "no re-seed");
+        expect(!fs_exists("C:/DESKTOP/README.TXT"), "readme is still not copied");
         write_file("C:/DESKTOP/NOTE.TXT", "desk");
         expect(fs_list_dir("C:/DESKTOP", ents, 16, &nlist) == 0 && nlist >= 1,
                "list desktop after copy");

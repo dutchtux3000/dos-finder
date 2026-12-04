@@ -3,7 +3,9 @@
 
 #include "fs/fs.h"
 
-/* Files copied onto a hard disk. FINDER.INI and DESKTOP stay behind. */
+/* Files copied onto a hard disk. FINDER.INI and DESKTOP stay behind.
+ * README.TXT is included when it sits beside the installer. It is not
+ * copied onto the desktop. */
 #define INSTALL_FOLDER     "FINDER"
 #define INSTALL_MAX_FILES  4
 #define INSTALL_NAME_N     16
@@ -12,7 +14,7 @@
 int install_hard_disks(char *letters, int max);
 
 /* Files that sit in src_dir. NULL src_dir uses plat_install_dir.
- * FINDER.EXE, FINDUI.EXE, and CWSDPMI.EXE are required. WELCOME.TXT is included when
+ * FINDER.EXE, FINDUI.EXE, and CWSDPMI.EXE are required. README.TXT is included when
  * it is there. *n is the count. On ENOENT, missing receives the first
  * required name that is absent. */
 int install_sources(const char *src_dir, char paths[][FS_PATH_N],

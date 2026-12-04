@@ -740,10 +740,8 @@ int
 fs_ensure_desktop(void)
 {
     char desk[FS_PATH_N], host[PLAT_PATH_N];
-    char install[FS_PATH_N], welcome[FS_PATH_N];
     struct stat st;
-    int e, created;
-    char *srcs[1];
+    int e;
 
     if (fs_desktop_path(desk, (int)sizeof(desk)) != 0) {
         return -1;
@@ -752,7 +750,6 @@ fs_ensure_desktop(void)
     if (e != 0) {
         return e;
     }
-    created = 0;
     if (stat(host, &st) != 0) {
         e = plat_mkdir(host);
         if (e != 0) {
@@ -761,17 +758,8 @@ fs_ensure_desktop(void)
             }
             return e;
         }
-        created = 1;
     } else if (!S_ISDIR(st.st_mode)) {
         return ENOTDIR;
-    }
-    if (created) {
-        if (plat_install_dir(install, (int)sizeof(install)) == 0
-            && fs_join(welcome, (int)sizeof(welcome), install, "WELCOME.TXT") == 0
-            && fs_exists(welcome)) {
-            srcs[0] = welcome;
-            fs_copy(srcs, 1, desk, 0, NULL);
-        }
     }
     return 0;
 }

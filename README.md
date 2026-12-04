@@ -32,7 +32,7 @@ Pictures need 256 colors or more. Long file names are used when the DOS volume s
 - `FINDUI.EXE`
 - `INSTALL.EXE`
 - `CWSDPMI.EXE`
-- `WELCOME.TXT`
+- `README.TXT`
 - `LICENSE`
 
 Extract them into one directory on the DOS machine. Run `INSTALL` to copy the program onto a hard disk, or `FINDER` to start it in that directory. Finder creates its own `FINDER.INI` and `DESKTOP` there. Always start `FINDER.EXE`.
@@ -41,13 +41,13 @@ On bare DOS the stub loads `CWSDPMI.EXE` from beside `FINDER.EXE`. DOSBox suppli
 
 ### FreeDOS package
 
-Download `FINDER.ZIP` and run `FDINST INSTALL FINDER.ZIP` at the FreeDOS prompt, or use `FDNPKG INSTALL FINDER.ZIP`. Start `FINDER.EXE` from the installed `FINDER` folder. FreeDOS can redirect the `PROGS` category to another location. `FDNPKG LISTFILES FINDER` shows the installed paths. Read `DOC/FINDER/README.TXT` for a quick start, and press **F1** in Finder for built-in help. The package also includes `APPINFO/FINDER.LSM`, the license, and the project source in `SOURCE/FINDER/SOURCE.ZIP`. Use a Git checkout to build the release archives.
+Download `FINDER.ZIP` and run `FDINST INSTALL FINDER.ZIP` at the FreeDOS prompt, or use `FDNPKG INSTALL FINDER.ZIP`. Start `FINDER.EXE` from the installed `FINDER` folder. FreeDOS can redirect the `PROGS` category to another location. `FDNPKG LISTFILES FINDER` shows the installed paths. `README.TXT` is installed in that program folder. Press **F1** in Finder for built-in help. The package also includes `APPINFO/FINDER.LSM`, the license, and the project source in `SOURCE/FINDER/SOURCE.ZIP`. Use a Git checkout to build the release archives.
 
 ### Installer
 
 `INSTALL.EXE` opens at 640×480. The wizard has three pages: License, Location, and Finished. License uses Next. Back returns from Location to License and does not copy anything.
 
-Location asks which hard disk to use and what to name the folder. The name starts as `FINDER`. It has to be a valid 8.3 name. An empty or invalid name does not copy. Install copies `FINDER.EXE`, `FINDUI.EXE`, `CWSDPMI.EXE`, and `WELCOME.TXT` when that file sits beside the installer. It leaves `FINDER.INI` and `DESKTOP` behind so the installed copy creates its own. If that folder already contains `FINDER.EXE`, Install asks before replacing it.
+Location asks which hard disk to use and what to name the folder. The name starts as `FINDER`. It has to be a valid 8.3 name. An empty or invalid name does not copy. Install copies `FINDER.EXE`, `FINDUI.EXE`, `CWSDPMI.EXE`, and `README.TXT` when that file sits beside the installer. It leaves `FINDER.INI` and `DESKTOP` behind so the installed copy creates its own. `README.TXT` stays in the installation folder and is not copied onto the desktop. If that folder already contains `FINDER.EXE`, Install asks before replacing it.
 
 Cancel asks before quitting. No stays on the current page and keeps the destination. Yes quits. A progress dialog is shown while the files are written. After a successful install, Finished shows the destination and the command that starts that copy, such as `D:\FINDER\FINDER`. Done returns to the text screen and prints the same command.
 

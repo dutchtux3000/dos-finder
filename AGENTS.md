@@ -23,7 +23,7 @@ Checksums are `scripts/pins.txt`. A mismatch stops the fetch. `make linux` runs 
 
 Day to day:
 
-- `make linux` — `bin/finder-linux` and `bin/install-linux`. Copies `assets/WELCOME.TXT` to `dosroot/C/WELCOME.TXT` and `dosroot/C/DESKTOP/WELCOME.TXT`
+- `make linux` — `bin/finder-linux` and `bin/install-linux`. Copies `assets/README.TXT` to `dosroot/C/README.TXT` only
 - `make run-linux ARGS='--800x600'` — also `--1024x768`. Default mode is 640×480
 - `make dos` — `bin/FINDER.EXE`, `bin/FINDUI.EXE`, and `bin/INSTALL.EXE`. Leaves the Linux binaries as they are
 - `make release` — builds DOS and writes two archives. `build/finder-<FINDER_VERSION>.zip` contains the six standalone download files at its root. `build/FINDER.ZIP` contains the FreeDOS metadata, runtime, license, and source archive. Build from a Git checkout. `make clean` removes the release ZIPs
@@ -65,7 +65,7 @@ Each `make test-*` compiles one program and runs every case. There is no name fi
 - `make test-mixer` — headless mixer window, immediate levels and deferred saves, mute/restore, failure alerts, and Linux PCM/MIDI separation; no sound device
 - `make test-audio` — WAV, MP3, MIDI, and tracker module (MOD, S3M, XM) decode. No sound card, ALSA, Nuked OPL3, or MGRX. Host gcc, `-std=gnu11`
 
-`make test-fs` seeds `C:/WELCOME.TXT` explicitly in its fresh temporary sandbox; the build fixture under the repo `dosroot/C` is a different tree. Its linker wrapper also tests destination-specific 8.3 fallback and volume name limits.
+`make test-fs` writes `C:/README.TXT` in its fresh temporary sandbox and checks that creating `DESKTOP` does not copy it. The repo `dosroot/C` is a different tree. Its linker wrapper also tests destination-specific 8.3 fallback and volume name limits.
 
 Drive Finder or the UI gallery only when the user asks. Use `make test-*` to check a code change.
 
@@ -147,7 +147,7 @@ New names go through `fs_valid_name(dir, name)`: DOS probes `_use_lfn(path)` per
 
 On DOS, `FindNext` is one global search. `dir_names_load` in `src/fs/ops.c` reads every name and closes the directory before creating or deleting children. An open search makes a large copy return success with later names missing. `copy_file` opens both sides with `O_BINARY` so a Ctrl-Z byte is kept.
 
-`fs_ensure_desktop` copies a sibling `WELCOME.TXT` only when it creates `DESKTOP`. The tracked text is `assets/WELCOME.TXT` (CRLF, at most 52 columns).
+`fs_ensure_desktop` creates `DESKTOP` and does not copy a file into it. `assets/README.TXT` (CRLF, at most 50 columns) is copied to the install directory only.
 
 ## Logging
 

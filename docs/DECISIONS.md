@@ -26,7 +26,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 11. **Editor is in-process.** Frontmost document window swaps the menu bar to File + Edit, then Window. The Finder bar is File, Edit, View, Window, Special.
 
-12. **Editor wrap off.** Default document window **440×280** outer (52 columns of `PC8x14`). `WELCOME.TXT` ≤52 columns, CRLF, original copy.
+12. **Editor wrap off.** Default document window **440×280** outer (52 columns of `PC8x14`). The install guide is `README.TXT`, at most 50 columns, and it stays in the install directory.
 
 13. **JPEG/PNG/zlib off.**
 
@@ -60,7 +60,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 28. **Font in v1 is `GrFont_PC8x14`.** Chicago-like `.fnt` later, not a Step 2 blocker. **User decision 2026-08-28.**
 
-29. **Live desktop.** Volumes + `DESKTOP` folder next to `FINDER.EXE` (Linux: `C:/DESKTOP`). First-run seed `WELCOME.TXT` only. Volume captions from the disk label (`C: (MS-DOS)`). A:/B: shown if listed, never probed. The Trash icon stays pinned; each connected hard disk has a real TRASH folder at its root. Volume icons open-only. **Post-v1, 2026-09-12.**
+29. **Live desktop.** Volumes + `DESKTOP` folder next to `FINDER.EXE` (Linux: `C:/DESKTOP`). The desktop folder starts empty. `README.TXT` stays in the install directory. Volume captions from the disk label (`C: (MS-DOS)`). A:/B: shown if listed, never probed. The Trash icon stays pinned; each connected hard disk has a real TRASH folder at its root. Volume icons open-only. **Post-v1, 2026-09-12.**
 
 ## Open Questions
 

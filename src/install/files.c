@@ -177,7 +177,7 @@ install_sources(const char *src_dir, char paths[][FS_PATH_N],
     if (e != 0) {
         return e;
     }
-    return push_file(dir, "WELCOME.TXT", 0, paths, names, n, missing, missing_n);
+    return push_file(dir, "README.TXT", 0, paths, names, n, missing, missing_n);
 }
 
 int

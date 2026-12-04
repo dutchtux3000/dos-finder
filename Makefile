@@ -479,11 +479,11 @@ IBXM_LINUX_OBJ := $(ROOT)/build/linux/sound/ibxm.o
 IBXM_DOS_OBJ := $(ROOT)/build/dos/sound/ibxm.o
 IBXM_ALLOC_H := $(ROOT)/src/apps/sound/ibxm_alloc.h
 
-# dosroot/C is gitignored. This tracked file is copied next to the
-# program and onto the desktop when the application is built.
-WELCOME_SRC  := $(ROOT)/assets/WELCOME.TXT
-WELCOME_C    := $(ROOT)/dosroot/C/WELCOME.TXT
-WELCOME_DESK := $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
+# dosroot/C is gitignored. The install guide is copied next to the
+# program only. It is not placed in DESKTOP.
+README_SRC := $(ROOT)/assets/README.TXT
+README_C   := $(ROOT)/dosroot/C/README.TXT
+OLD_WELCOME := $(ROOT)/dosroot/C/WELCOME.TXT $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 
 .PHONY: all bootstrap bootstrap-djgpp linux dos release \
         uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
@@ -789,20 +789,19 @@ $(ROOT)/build/dos-install/%.o: src/%.c
 -include $(CPUID_LINUX_OBJS:.o=.d)
 -include $(CPUID_DOS_OBJS:.o=.d)
 
-$(WELCOME_C): $(WELCOME_SRC)
+$(README_C): $(README_SRC)
 	mkdir -p $(dir $@)
-	cp $(WELCOME_SRC) $@
+	cp $(README_SRC) $@
+	rm -f $(OLD_WELCOME)
 
-$(WELCOME_DESK): $(WELCOME_SRC)
-	mkdir -p $(dir $@)
-	cp $(WELCOME_SRC) $@
-
-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/install-linux
+linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) $(README_C) $(ROOT)/bin/install-linux
+	rm -f $(OLD_WELCOME)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) \
 		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lasound $(call ftp_libs,linux) -lpthread -lm
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) $(WELCOME_C) $(WELCOME_DESK) $(ROOT)/bin/INSTALL.EXE
+dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) $(README_C) $(ROOT)/bin/INSTALL.EXE
+	rm -f $(OLD_WELCOME)
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDUI.EXE $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) \
 		$(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) \
 		$(call ftp_libs,dos) $(FTP_WATT)/lib/libwatt.a -L$(MGRX)/lib/dj2 -lmgrx -lm
@@ -852,7 +851,7 @@ run-linux: linux
 run-dosbox: dos
 	$(ROOT)/scripts/run-dosbox.sh $(ARGS)
 
-test-fs: bin $(WELCOME_C) $(WELCOME_DESK) $(ZIP_LINUX_OBJS)
+test-fs: bin $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -Wl,--wrap=plat_name_limits,--wrap=plat_host_path,--wrap=plat_block_realloc,--wrap=plat_block_alloc -o $(ROOT)/bin/fs_test $(FS_TEST_SRCS) $(ZIP_LINUX_OBJS)
 	$(ROOT)/bin/fs_test
 

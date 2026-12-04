@@ -91,7 +91,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 7. **Keyboard mapping.** **Ctrl = Command** (⌘). **Alt** alone opens the menu bar (first menu, no row highlighted; Left/Right move between menus and clear the highlight; Up/Down highlight an item that can run; Home/End jump to those ends; Enter invokes; Esc dismisses). Shift is shift-click / menu-bar equivalents. Rationale: PC keyboards have no Command key; Ctrl is the DOS/Windows muscle-memory analog. Alt-for-menus is the PC standard and does not collide with Ctrl-letter commands.
 
-8. **Filenames.** Probe the destination path with DJGPP `_use_lfn(path)`, not the global `_USE_LFN` macro. With LFN support (Windows 9x DOS or DOSLFN), list and operate on the complete component, and accept long names in New Folder, Rename, and Save. The Linux sandbox uses this same policy. Without it, creates and renames must pass `fs_valid_83`. `FINDER.EXE`, `CWSDPMI.EXE`, `FINDER.INI`, `DESKTOP`, `WELCOME.TXT`, and the installer folder field stay 8.3. Volume labels remain 11 characters. LFN names reject empty names, `.`/`..`, control characters, `\ / : * ? " < > |`, and a final space or dot. Respect the volume component/path limits and the internal 259-character path limit. DOS names use the active code page. Long name fields scroll within the existing dialog. Icon captions keep two short lines with an ellipsis on overflow; list names clip to their column. Duplicate keeps the full stem and extension (`Read me (1).txt`) when LFN is enabled, shortening the stem only to fit the limits, and keeps `NAME.001` otherwise.
+8. **Filenames.** Probe the destination path with DJGPP `_use_lfn(path)`, not the global `_USE_LFN` macro. With LFN support (Windows 9x DOS or DOSLFN), list and operate on the complete component, and accept long names in New Folder, Rename, and Save. The Linux sandbox uses this same policy. Without it, creates and renames must pass `fs_valid_83`. `FINDER.EXE`, `CWSDPMI.EXE`, `FINDER.INI`, `DESKTOP`, `README.TXT`, and the installer folder field stay 8.3. Volume labels remain 11 characters. LFN names reject empty names, `.`/`..`, control characters, `\ / : * ? " < > |`, and a final space or dot. Respect the volume component/path limits and the internal 259-character path limit. DOS names use the active code page. Long name fields scroll within the existing dialog. Icon captions keep two short lines with an ellipsis on overflow; list names clip to their column. Duplicate keeps the full stem and extension (`Read me (1).txt`) when LFN is enabled, shortening the stem only to fit the limits, and keeps `NAME.001` otherwise.
 
 9. **Linux file-ops sandbox.** All Linux-build filesystem operations are rooted at `dosroot/` (repo-relative, gitignored contents except a committed fixture). Volume `C:` → `dosroot/C/`, `D:` → `dosroot/D/`. **Linux `dosroot/C` is DOS `C:\`** (same fixture tree under DOSBox). `plat_init` `realpath`s the sandbox root **once** into a stored `sandbox_root` (absolute); every later path is `realpath`’d and must remain a prefix of that stored root (`next char` `/` or `'\0'`). Relative `./dosroot` after a `chdir` must not be re-joined. There is **no** access to `$HOME` or `/` in v1. Rationale: a file manager that can copy/delete is a loaded gun on a Unix host.
 
@@ -99,7 +99,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 11. **Editor is in-process.** Not a second EXE. When a document window is frontmost the menu bar swaps to File + Edit (as in `Text Editor Or Viewer.png`); when a folder or the desktop is frontmost it is File, Edit, View, Window, and Special. A document in front ends with Window, which lists the open windows. A picture in front uses File and Image. A sound window in front uses File and Controls. Controls lists Play or Pause (Space) and Stop (Ctrl+S). The row reads Pause while the file is playing and Play while it is paused or stopped. A CD window in front uses File, Controls, and Tracks. File Open is a submenu of CD-ROM drives. Controls lists Play or Pause (Space), Stop (Ctrl+S), Previous (Ctrl+Left), and Next (Ctrl+Right). Tracks lists the playable tracks of the selected drive. Track information (Ctrl+I) opens Info for the current track. The same Info window opens from a folder or from Search. Rationale: launching a second DPMI image from DJGPP is possible (`spawn`) but blows the v1 memory budget and splits the UI toolkit.
 
-12. **Editor wrap.** Default **off** (TeachText/SimpleText): horizontal scrollbar is real. Default document window is **440×280** outer (`content width = 440 − 2×UI_FRAME − UI_SCROLL_W = 422` px → **52** columns of light `PC8x14` at 8 px). `assets/WELCOME.TXT` is the tracked project copy, hard-wrapped to **≤52 columns** with CRLF. The build copies it to `dosroot/C/WELCOME.TXT` and `dosroot/C/DESKTOP/WELCOME.TXT`, so wrap-off shows idle h-track (no thumb) like `Text Editor Or Viewer.png`. Do **not** ship the Infinite Macintosh welcome paragraph visible in that PNG (copyright). Both scrollbars are always drawn as chrome (inactive track = white, no thumb). View → Wrap is a follow-up, not v1. Rationale: TeachText semantics; the screenshot’s “wrapped” look is hard line breaks, not a wrap flag. 440 px outer matches that screenshot better than a 70-col / ~578 px window.
+12. **Editor wrap.** Default **off** (TeachText/SimpleText): horizontal scrollbar is real. Default document window is **440×280** outer (`content width = 440 − 2×UI_FRAME − UI_SCROLL_W = 422` px → **52** columns of light `PC8x14` at 8 px). A hard-wrapped text file of at most 52 columns leaves the horizontal track idle, like `Text Editor Or Viewer.png`. `assets/README.TXT` is the install guide, at most 50 columns, with CRLF. The build copies it to `dosroot/C/README.TXT` only. It is not copied onto the desktop. Do **not** ship the Infinite Macintosh welcome paragraph visible in that PNG (copyright). Both scrollbars are always drawn as chrome (inactive track = white, no thumb). View → Wrap is a follow-up, not v1. Rationale: TeachText semantics; the screenshot’s “wrapped” look is hard line breaks, not a wrap flag. 440 px outer matches that screenshot better than a 70-col / ~578 px window.
 
 13. **JPEG/PNG/zlib off.** `HAVE_LIBJPEG=n`, `HAVE_LIBPNG=n`, `NEED_ZLIB=n` in the MGRX `makedefs.grx` we generate. Icons are 16-color PNGs under `gfx/icons/`, baked to C by `scripts/png2icon.py`. The program does not decode PNG. Rationale: user request; also drops host/DOS third-party libs.
 
@@ -133,7 +133,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 28. **Font in v1 is `GrFont_PC8x14`.** Original Chicago-like `.fnt` is a follow-up, not a Step 2 blocker. **User decision 2026-08-28.**
 
-29. **Live desktop.** Desktop icons are live volumes plus the contents of a `DESKTOP` directory next to `FINDER.EXE` (Linux: `C:/DESKTOP` inside the sandbox). First create of `DESKTOP` copies sibling `WELCOME.TXT` into it; System Tools is not pinned. Volume captions use the disk’s volume label (`C: (MS-DOS)`); unlabeled disks are `C:`. Show `A:` from the BIOS floppy count (and `B:` only if a second floppy exists). Startup and the desktop scan do not probe floppy or CD-ROM media. After that drive’s listing succeeds, total space, free space, and any volume label are stored on the volume. The folder strip, the desktop caption (`A: (LABEL)`), and drive Info use those stored values. A later open reads them again. No media leaves the icon unlabeled and the sizes blank. The Trash icon stays pinned at the bottom of the desktop column. It shows paper in the can while any Trash folder has something in it, and the empty can when every Trash folder is empty. Each connected hard disk has a real TRASH folder at its root. Volume icons can be opened or renamed (not copy/move/delete sources). Rename changes the FAT label on floppy and hard disks; CD-ROM labels remain read-only. Rebuild after file ops. **Post-v1, 2026-09-12.**
+29. **Live desktop.** Desktop icons are live volumes plus the contents of a `DESKTOP` directory next to `FINDER.EXE` (Linux: `C:/DESKTOP` inside the sandbox). First create of `DESKTOP` leaves that folder empty. `README.TXT` stays in the install directory and is not copied onto the desktop. System Tools is not pinned. Volume captions use the disk’s volume label (`C: (MS-DOS)`); unlabeled disks are `C:`. Show `A:` from the BIOS floppy count (and `B:` only if a second floppy exists). Startup and the desktop scan do not probe floppy or CD-ROM media. After that drive’s listing succeeds, total space, free space, and any volume label are stored on the volume. The folder strip, the desktop caption (`A: (LABEL)`), and drive Info use those stored values. A later open reads them again. No media leaves the icon unlabeled and the sizes blank. The Trash icon stays pinned at the bottom of the desktop column. It shows paper in the can while any Trash folder has something in it, and the empty can when every Trash folder is empty. Each connected hard disk has a real TRASH folder at its root. Volume icons can be opened or renamed (not copy/move/delete sources). Rename changes the FAT label on floppy and hard disks; CD-ROM labels remain read-only. Rebuild after file ops. **Post-v1, 2026-09-12.**
 
 ---
 
@@ -420,11 +420,11 @@ dos-finder/
 ├── tools/
 │   └── README                        # “bootstrap fills djgpp/ and cwsdpmi/; do not commit”
 ├── assets/
-│   └── WELCOME.TXT                   # tracked guide, ≤52-col CRLF; copied into dosroot at build
+│   └── README.TXT                    # install guide, ≤50-col CRLF; copied to dosroot/C only
 ├── dosroot/
 │   ├── README                        # sandbox policy
 │   └── C/
-│       ├── WELCOME.TXT               # build copy of assets/WELCOME.TXT (dosroot/C is gitignored)
+│       ├── README.TXT                # build copy of assets/README.TXT (not the desktop)
 │       └── SYSTOOLS/                 # empty fixture folder
 ├── tests/
 │   ├── fs_test.c                     # host-side copy/move/delete/sandbox tests (no MGRX)
@@ -563,7 +563,7 @@ DJGPP emits COFF + a DOS stub. The stub looks for a DPMI host:
 
 ### DOSBox run
 
-Linux `dosroot/C` **is** DOS `C:\`. Do **not** mount `bin/` as `C:` and do **not** mount the `dosroot/` parent as `D:` (that would make Welcome `D:\C\WELCOME.TXT`).
+Linux `dosroot/C` **is** DOS `C:\`. Do **not** mount `bin/` as `C:` and do **not** mount the `dosroot/` parent as `D:` (that would make the install guide `D:\C\README.TXT`).
 
 `scripts/run-dosbox.sh`:
 
@@ -746,7 +746,7 @@ Original art, not Apple `ICN#`: folder, executable (`program.png`, a program win
 
 Desktop layout (`Desktop.png` homage, live contents): a **right column**, top to bottom: present volume icons, then `DESKTOP` folder items (folders first, then name), Trash at the **bottom** of the rightmost column (Trash y is `UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`). Overflow wraps to a new column to the left. Labels centered under icons, black text, complete directory-entry names (8.3 or LFN).
 
-On DOS, each present letter is a volume icon captioned from the FAT volume label (`C: (MS-DOS)`). The picture follows the drive: `A:` and `B:` are floppies, MSCDEX letters are CD-ROM drives, everything else is a hard disk. On Linux, every `dosroot/A`…`Z` directory that exists; `A:` and `B:` are floppies, and a `dosroot/D.CD` file (next to `D.VOL`) marks that letter as a CD-ROM. Labels come from `dosroot/C.VOL` (seeded `MS-DOS`). First-run seed: `C:/DESKTOP/WELCOME.TXT` copied from the install dir. System Tools is `C:\SYSTOOLS` (open from the volume window, not a pinned desktop icon).
+On DOS, each present letter is a volume icon captioned from the FAT volume label (`C: (MS-DOS)`). The picture follows the drive: `A:` and `B:` are floppies, MSCDEX letters are CD-ROM drives, everything else is a hard disk. On Linux, every `dosroot/A`…`Z` directory that exists; `A:` and `B:` are floppies, and a `dosroot/D.CD` file (next to `D.VOL`) marks that letter as a CD-ROM. Labels come from `dosroot/C.VOL` (seeded `MS-DOS`). The desktop folder starts empty. `README.TXT` stays beside the program. System Tools is `C:\SYSTOOLS` (open from the volume window, not a pinned desktop icon).
 
 ### C interfaces (normative)
 
@@ -1394,7 +1394,7 @@ Generated DOS extraction paths use at most 252 characters, leaving room for DJGP
 | --- | --- |
 | Folder | Folder window |
 | Volume / disk icon | Folder window on root |
-| `WELCOME.TXT` / text document | Editor |
+| `README.TXT` / text document | Editor |
 | Name looks binary (NUL in first 512 bytes) | **Do not open.** Alert “This file does not look like text.” |
 | `.EXE`/`.COM`/`.BAT` | Confirm Cancel / Run; BAT also offers Edit in the text editor. DOS runs the program and restores Finder after a fresh keypress. Linux supports Edit only. |
 | Trash | Opens the Trash folder on the hard disk where Finder is installed when that folder exists, including when it is empty. When the folder has not been created, Finder reports that the Trash is empty. |
@@ -1521,7 +1521,7 @@ Always one OK button (Alert). Do not dump raw `strerror` as the only copy; it ca
 
 ## Editor (Step 4)
 
-In-process. One `EditorDoc` per document window. Default window **440×280** outer. Content width is `440 − 2×UI_FRAME − UI_SCROLL_W = 422` px = **52** columns of light `PC8x14`. `WELCOME.TXT` is hard-wrapped to ≤52 columns so the h-scrollbar stays idle (white track, no thumb).
+In-process. One `EditorDoc` per document window. Default window **440×280** outer. Content width is `440 − 2×UI_FRAME − UI_SCROLL_W = 422` px = **52** columns of light `PC8x14`. A text file hard-wrapped to ≤52 columns leaves the h-scrollbar idle (white track, no thumb).
 
 `src/apps/editor/buffer.h` defines the independent `EditorBuffer`: owned text and
 visual-row index arrays, byte length/capacity and limits, caret/selection,
@@ -1662,7 +1662,7 @@ flowchart LR
   adoption, allocation peaks, mixed line endings, empty files, ZIP/password
   reads, size limits, failed reads/allocations, and editing at loaded capacity.
 
-**`WELCOME.TXT` fixture (original, not the PNG’s Infinite Macintosh paragraph), hard-wrapped ≤52 cols, CRLF:**
+**Retired welcome text (no longer shipped).** It was hard-wrapped to ≤52 columns, which set the editor window width. It is not the PNG’s Infinite Macintosh paragraph:
 
 ```
 # Welcome to DOS Finder
@@ -2250,7 +2250,8 @@ In the wizard, Install starts the copy, retaining the 8.3 check, Replace confirm
 progress window, and existing errors. A failed or cancelled copy stays on
 Location. Success opens Finished and enables the text-mode `atexit` command
 hint. The copy set is `FINDER.EXE`, `FINDUI.EXE`, `CWSDPMI.EXE`, and optional
-`WELCOME.TXT`; `FINDER.INI` and `DESKTOP` are not copied. `make test-install`
+`README.TXT`; `FINDER.INI` and `DESKTOP` are not copied. `README.TXT` stays in
+the installation folder. `make test-install`
 checks both filesystem rules and wizard events without starting graphics.
 
 Installer switches are case-insensitive. `/?`, `/help`, `--help`, and
@@ -2275,7 +2276,7 @@ No CI YAML is added in the design pass. Plan:
 1. **Linux X11 smoke (Step 1–4).** `make bootstrap linux run-linux`. Manual: menus, windows, sandbox copy under `dosroot/`.
 2. **DOSBox VGA smoke.** `make dos run-dosbox`. Confirm 640×480 16-color, mouse, no “no DPMI” error. On a FreeDOS VM, confirm `CWSDPMI.EXE` beside `FINDER.EXE`.
 3. **File-op tests on a fixture tree.** `tests/fixtures/tree/` with known files (including a small text file, an empty folder, a nested folder, a read-only file, a 100 KiB binary with a NUL). Host-side: `make test-fs` builds `tests/fs_test.c` **without** MGRX, linking `src/fs/*.c` + `plat_linux.c` + `plat_common.c` (no `plat_clip.c`). Asserts copy/move/delete, empty-dir copy, cancel-does-not-unlink-completed-dest (if simulated), and sandbox reject of `../..`. `plat_init` realpath of the test sandbox is part of the assertions.
-4. **Editor tests.** Load `WELCOME.TXT` (CRLF), dirty, save, compare bytes (CRLF preserved). Reject a file containing a NUL in the first 512.
+4. **Editor tests.** Load a CRLF text file, dirty, save, compare bytes (CRLF preserved). Reject a file containing a NUL in the first 512.
 5. **Manual visual diff.** Screenshot Linux X11 640×480 and compare to `docs/references/ui/` (not pixel-identical because of font, but chrome geometry must match the metrics table).
 6. **Negative tests.** No mouse (`GrMouseDetect` stub if we can); too-large file; copy into self; copy with Cancel mid-way; Linux path `dosroot/C/../../etc/passwd` must fail sandbox.
 
@@ -2443,7 +2444,7 @@ Step 3 is **live `FolderModel`**.
 | --- | --- | --- | --- |
 | R1 | **High** | MGRX `makefile.dj2` is DOS-native; naive `make -f makefile.dj2` on Linux fails | Unix overlay **parses** `makefile.dj2` + `stdobjs.mak`; skip UTILP/depend.dj2 |
 | R2 | **High** | VESA-only modes; X11 4 bpp unavailable | Fallback 4→8→32→24→16 bpp at 640×480; `GrSetDriver("stdvga")` **DOS only** |
-| R3 | Medium | FAT 8.3 truncates “Utilities Folder” → `UTILIT~1` ugly labels | Store and display LFN when `_use_lfn(path)`; fixture names are 8.3 (`SYSTOOLS`, `WELCOME.TXT`) |
+| R3 | Medium | FAT 8.3 truncates “Utilities Folder” → `UTILIT~1` ugly labels | Store and display LFN when `_use_lfn(path)`; fixture names are 8.3 (`SYSTOOLS`, `README.TXT`) |
 | R4 | Medium | No mouse on real DOS | `GrMouseDetect`; Alt menus; Alert once |
 | R5 | Medium | “Load error: no DPMI” on FreeDOS | Bundle `CWSDPMI.EXE`; document it |
 | R6 | Medium | `_dos_getdiskfree` on empty A: throws “insert disk” | Do not probe A:/B: at startup; use equipment word and DOS IOCTL 4409h |

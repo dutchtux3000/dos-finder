@@ -15,7 +15,7 @@ import zipfile
 
 FREEDOS_ZIP = "build/FINDER.ZIP"
 LSM_PATH = "FDOS/APPINFO/FINDER.LSM"
-RUNTIME_NAMES = ("FINDER.EXE", "FINDUI.EXE", "CWSDPMI.EXE", "WELCOME.TXT")
+RUNTIME_NAMES = ("FINDER.EXE", "FINDUI.EXE", "CWSDPMI.EXE", "README.TXT")
 FTP_LICENSES = (
     "third_party/curl-8.23.0/COPYING",
     "third_party/mbedtls/LICENSE",
@@ -75,7 +75,6 @@ def write_freedos(root, output, sources, version):
         archive.writestr("APPINFO/FINDER.LSM", lsm.replace("\n", "\r\n"))
         for name in RUNTIME_NAMES:
             archive.write(sources[name], arcname="PROGS/FINDER/" + name)
-        archive.write(sources["WELCOME.TXT"], arcname="DOC/FINDER/README.TXT")
         archive.write(sources["LICENSE"], arcname="DOC/FINDER/LICENSE")
         archive.write(source_zip, arcname="SOURCE/FINDER/SOURCE.ZIP")
 
@@ -84,7 +83,7 @@ def package(root):
     version = read_version(root)
     sources = {name: root / "bin" / name for name in
                ("FINDER.EXE", "FINDUI.EXE", "INSTALL.EXE", "CWSDPMI.EXE")}
-    sources["WELCOME.TXT"] = root / "assets/WELCOME.TXT"
+    sources["README.TXT"] = root / "assets/README.TXT"
     for source in sources.values():
         if not source.is_file():
             raise ValueError("missing release file: %s" % source)
