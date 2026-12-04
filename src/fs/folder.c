@@ -8,6 +8,7 @@
 #ifdef __DJGPP__
 #include <dir.h>
 #include <fcntl.h>
+#include <time.h>
 #endif
 #include "fs/fs.h"
 #include "fs/listing.h"
@@ -45,8 +46,8 @@ fs_fat_mtime(unsigned int date, unsigned int time)
     static const int mdays[12] = {
         31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
     };
-    unsigned int year, month, day, hour, min, sec, y;
-    unsigned long days, clock, dim;
+    unsigned int year, month, day, hour, min, sec;
+    unsigned long dim;
 
     date &= 0xffffu;
     time &= 0xffffu;
@@ -69,29 +70,58 @@ fs_fat_mtime(unsigned int date, unsigned int time)
     if (day < 1u || (unsigned long)day > dim) {
         return 0;
     }
-    days = 0;
-    for (y = 1970u; y < year; y++) {
-        days += 365ul + (unsigned long)year_is_leap(y);
-    }
-    for (y = 1u; y < month; y++) {
-        dim = (unsigned long)mdays[y - 1u];
-        if (y == 2u && year_is_leap(year)) {
-            dim++;
+#ifdef __DJGPP__
+    /* stat() stores this calendar with mktime. The list must do the
+     * same: localtime then prints the FAT day. A raw UTC stamp does
+     * not, when the DOS zone offset is not a few hours. */
+    {
+        struct tm when;
+        time_t stamp;
+
+        memset(&when, 0, sizeof(when));
+        when.tm_year = (int)year - 1900;
+        when.tm_mon = (int)month - 1;
+        when.tm_mday = (int)day;
+        when.tm_hour = (int)hour;
+        when.tm_min = (int)min;
+        when.tm_sec = (int)sec;
+        when.tm_isdst = -1;
+        stamp = mktime(&when);
+        if (stamp == (time_t)-1) {
+            return 0;
         }
-        days += dim;
+        return (unsigned long)stamp;
     }
-    days += (unsigned long)(day - 1u);
-    if (days > (unsigned long)-1 / 86400ul) {
-        return 0;
+#else
+    {
+        unsigned int y;
+        unsigned long days, clock;
+
+        days = 0;
+        for (y = 1970u; y < year; y++) {
+            days += 365ul + (unsigned long)year_is_leap(y);
+        }
+        for (y = 1u; y < month; y++) {
+            dim = (unsigned long)mdays[y - 1u];
+            if (y == 2u && year_is_leap(year)) {
+                dim++;
+            }
+            days += dim;
+        }
+        days += (unsigned long)(day - 1u);
+        if (days > (unsigned long)-1 / 86400ul) {
+            return 0;
+        }
+        days *= 86400ul;
+        clock = (unsigned long)hour * 3600ul
+            + (unsigned long)min * 60ul
+            + (unsigned long)sec;
+        if (days > (unsigned long)-1 - clock) {
+            return 0;
+        }
+        return days + clock;
     }
-    days *= 86400ul;
-    clock = (unsigned long)hour * 3600ul
-        + (unsigned long)min * 60ul
-        + (unsigned long)sec;
-    if (days > (unsigned long)-1 - clock) {
-        return 0;
-    }
-    return days + clock;
+#endif
 }
 
 static int

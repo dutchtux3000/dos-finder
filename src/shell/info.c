@@ -25,8 +25,9 @@
 #define INFO_BOX     UI_CHECKBOX_SIZE
 #define INFO_ATTR_N  4
 /* Icon ends at 44. The PC8x8 group title hangs 4 px above the frame,
- * so y 60 leaves 12 px under the icon. Five 16 px rows start at +16
- * and finish at +88 inside a 100 px frame.
+ * so y 60 leaves 12 px under the icon. Rows start at +16 inside the
+ * frame. Both stamps use five rows and a 100 px frame. One Date row
+ * uses four rows and an 84 px frame.
  * File attributes starts 16 px below General. Image, Sound, or Track
  * follows File attributes or takes its place when hidden.
  * A file is only one of those. Sound is WAV, MP3, MIDI,
@@ -38,11 +39,9 @@
 #define INFO_FIELD_BOTTOM 12
 #define INFO_FIELDS_HEIGHT(rows) (INFO_FIELD_Y + ((rows) - 1) * INFO_FIELD_H \
                                   + INFO_FIELD_TEXT_H + INFO_FIELD_BOTTOM)
-#define INFO_GEN_H   INFO_FIELDS_HEIGHT(5)
 #define INFO_LABEL_X 14
 #define INFO_VALUE_GAP 8
 #define INFO_GROUP_GAP 16
-#define INFO_GROUP_Y (INFO_GEN_Y + INFO_GEN_H + INFO_GROUP_GAP)
 #define INFO_GROUP_H 62
 /* Keep the established clearance between the last group and the frame. */
 #define INFO_BOTTOM_PAD 17
@@ -94,6 +93,10 @@ static int g_cascade;
 
 static const char *k_row_label[5] = {
     "Kind:", "Size:", "Where:", "Created:", "Modified:"
+};
+
+static const char *k_date_label[4] = {
+    "Kind:", "Size:", "Where:", "Date:"
 };
 
 static const char *k_image_label[2] = {
@@ -290,6 +293,7 @@ fill_track(InfoWin *inf, int letter, int number)
     inf->attrs = 0;
     inf->created = 0;
     inf->modified = 0;
+    inf->modified_date_only = 0;
     inf->pressed = -1;
     inf->attr_focus = 0;
     inf->over = 0;
@@ -341,6 +345,7 @@ fill_remote_info(InfoWin *inf, const char *folder, const FolderRecord *record)
         copy_text(inf->size_line, sizeof(inf->size_line), "-");
     else
         fs_format_size(record->size, inf->size_line, sizeof(inf->size_line));
+    inf->created = 0;
     inf->modified = record->mtime;
     inf->modified_date_only = (record->attr & FS_ATTR_DATE_ONLY) != 0;
     return 0;
@@ -361,6 +366,7 @@ fill_info(InfoWin *inf, const char *logical)
         return ENOENT;
     }
     copy_text(inf->path, (int)sizeof(inf->path), logical);
+    inf->modified_date_only = 0;
     /* A track is not a file. Do not stat it. */
     if (fs_cd_track_path(logical, &tletter, &tnumber)) {
         return fill_track(inf, tletter, tnumber);
@@ -604,6 +610,25 @@ draw_fit(int x, int y, const char *s, int max_w)
     draw_fit_font(&GrFont_PC8x14, x, y, s, max_w);
 }
 
+/* Both stamps are present. A missing stamp uses the single Date row. */
+static int
+info_both_dates(const InfoWin *inf)
+{
+    return inf->created != 0 && inf->modified != 0;
+}
+
+static int
+info_general_h(const InfoWin *inf)
+{
+    return INFO_FIELDS_HEIGHT(info_both_dates(inf) ? 5 : 4);
+}
+
+static int
+info_group_y(const InfoWin *inf)
+{
+    return INFO_GEN_Y + info_general_h(inf) + INFO_GROUP_GAP;
+}
+
 /* Labels share a colon column parked on the left inset. The longest
  * label starts at that inset, so a short label is not centered. */
 static void
@@ -652,9 +677,16 @@ group_rect(const UiWindow *w, int top, int *x, int *y, int *gw, int *gh)
 static void
 attr_box_at(const UiWindow *w, int i, int *x, int *y)
 {
+    InfoWin *inf;
     int gx, gy, gw, gh;
 
-    group_rect(w, INFO_GROUP_Y, &gx, &gy, &gw, &gh);
+    inf = info_of(w);
+    if (inf == NULL) {
+        *x = 0;
+        *y = 0;
+        return;
+    }
+    group_rect(w, info_group_y(inf), &gx, &gy, &gw, &gh);
     *x = gx + 14 + (i & 1) * (gw / 2);
     *y = gy + 16 + (i >> 1) * 24;
 }
@@ -690,9 +722,9 @@ static int
 metadata_group_y(const InfoWin *inf)
 {
     if (inf->show_attrs) {
-        return INFO_GROUP_Y + INFO_GROUP_H + INFO_GROUP_GAP;
+        return info_group_y(inf) + INFO_GROUP_H + INFO_GROUP_GAP;
     }
-    return INFO_GROUP_Y;
+    return info_group_y(inf);
 }
 
 static InfoSoundFields
@@ -740,9 +772,9 @@ info_outer_height(const InfoWin *inf)
     } else if (inf->show_image || inf->show_track) {
         bottom = metadata_group_y(inf) + INFO_GROUP_H;
     } else if (inf->show_attrs) {
-        bottom = INFO_GROUP_Y + INFO_GROUP_H;
+        bottom = info_group_y(inf) + INFO_GROUP_H;
     } else {
-        bottom = INFO_GEN_Y + INFO_GEN_H;
+        bottom = INFO_GEN_Y + info_general_h(inf);
     }
     return UI_TITLEBAR_H + 2 * UI_FRAME + bottom + INFO_BOTTOM_PAD;
 }
@@ -806,9 +838,11 @@ draw_info(UiWindow *w)
 {
     InfoWin *inf;
     const char *vals[5];
-    char created[48], modified[48];
+    const char *const *labels;
+    char created[48], modified[48], date[48];
+    unsigned long stamp;
     int cx, cy, cw, ch, y, name_x, name_w;
-    int gx, gy, gw, gh;
+    int gx, gy, gw, gh, rows, with_time;
 
     inf = info_of(w);
     if (inf == NULL) {
@@ -826,17 +860,33 @@ draw_info(UiWindow *w)
     vals[0] = inf->kind;
     vals[1] = inf->size_line;
     vals[2] = inf->where;
-    ui_format_timestamp(inf->created, created, sizeof(created), 1);
-    ui_format_timestamp(inf->modified, modified, sizeof(modified),
-                        !inf->modified_date_only);
-    vals[3] = created;
-    vals[4] = modified;
+    if (info_both_dates(inf)) {
+        ui_format_timestamp(inf->created, created, sizeof(created), 1);
+        ui_format_timestamp(inf->modified, modified, sizeof(modified),
+                            !inf->modified_date_only);
+        vals[3] = created;
+        vals[4] = modified;
+        labels = k_row_label;
+        rows = 5;
+    } else {
+        if (inf->modified != 0) {
+            stamp = inf->modified;
+            with_time = !inf->modified_date_only;
+        } else {
+            stamp = inf->created;
+            with_time = 1;
+        }
+        ui_format_timestamp(stamp, date, sizeof(date), with_time);
+        vals[3] = date;
+        labels = k_date_label;
+        rows = 4;
+    }
     gx = cx + INFO_PAD;
     gy = cy + INFO_GEN_Y;
     gw = cw - INFO_PAD * 2;
-    gh = INFO_GEN_H;
+    gh = INFO_FIELDS_HEIGHT(rows);
     ui_draw_group_font(gx, gy, gw, gh, "General", &GrFont_PC8x8);
-    draw_fields(gx, gy, gw, k_row_label, vals, 5);
+    draw_fields(gx, gy, gw, labels, vals, rows);
     draw_attrs(w, inf);
     draw_image(w, inf);
     draw_sound(w, inf);
@@ -870,7 +920,7 @@ draw_attrs(const UiWindow *w, InfoWin *inf)
     if (inf == NULL || !inf->show_attrs) {
         return;
     }
-    group_rect(w, INFO_GROUP_Y, &gx, &gy, &gw, &gh);
+    group_rect(w, info_group_y(inf), &gx, &gy, &gw, &gh);
     ui_draw_group_font(gx, gy, gw, gh, "File attributes", &GrFont_PC8x8);
     for (i = 0; i < INFO_ATTR_N; i++) {
         attr_box_at(w, i, &x, &y);

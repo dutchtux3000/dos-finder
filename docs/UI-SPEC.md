@@ -34,7 +34,7 @@ Toolkit: custom finderui on MGRX. Do not use GrGUI. Paint with `GrBlack()`, `GrW
 | Calculator | [ui/calculator.md](ui/calculator.md) | `UI_WK_DIALOG` | 146×229, from the keypad constants |
 | Search | [ui/search.md](ui/search.md) | `UI_WK_DIALOG` | 600×420, minimum 360×220, grow and zoom |
 | About, License | [ui/about.md](ui/about.md) | dialog, then `UI_WK_TEXT` | 360×206 (194 without the CPU line); license 560×320 |
-| Info | [ui/info.md](ui/info.md) | `UI_WK_DIALOG` | 400×198 with General alone, 400×276 with File attributes, Image, or Track below General, or 400×354 with File attributes and Image. Sound is 10 px shorter at two rows and adds 16 px per MP3 tag shown. |
+| Info | [ui/info.md](ui/info.md) | `UI_WK_DIALOG` | 400×198 with General alone when Created and Modified are both shown, or 400×182 with the Date row. File attributes, Image, or Track below General is 400×276 or 400×260. File attributes and Image is 400×354 or 400×338. Sound is 10 px shorter at two rows and adds 16 px per MP3 tag shown. |
 
 These windows follow the same primitives. Use a linked layout file when available; otherwise match the source, then the notes in `AGENTS.md`.
 

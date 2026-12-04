@@ -8,19 +8,29 @@ it does not open the file for editing.
 
 ## Names, sizes, and locations
 The title bar shows Info followed by the item's name. The General group
-lists the available kind, size, location, creation time, and modification
-time. The window ends just below the last group shown.
+lists the kind, size, and location. When the item has both a creation
+time and a modification time, General shows Created and Modified.
+Otherwise it shows one Date row. Date is the modification time when
+the item has one, and the creation time when that is the only stamp.
+A missing date is a dash. The window ends just below the last group
+shown.
 A folder shows how many items it contains. When it contains a file, it
 also shows the total size of the files inside it, including files in
 folders inside it. With no files, only the item count is shown. Reading
-that total can take a moment. Drives show volume-related information. Some media or
-archive entries do not provide every timestamp or attribute.
+that total can take a moment. Drives show volume-related information.
+A floppy, a CD-ROM, an FTP listing, and a file inside a zip use the
+same date rule. A disk that stores only the modification time, including
+a classic DOS file and a zip entry, shows that time as Date. An unread
+floppy or CD-ROM, and a zip folder that exists only because a file is
+inside it, show Date as a dash.
 
 In an [FTP folder](connections.md), Get Info shows the name, kind,
-connection, containing folder, file size, and modification date when the
-server includes it in the listing. Finder uses the current listing and
-does not download the item. Creation time and remote folder totals appear
-as dashes. File attributes and media metadata are omitted for remote items.
+connection, containing folder, and file size. Date is the modification
+time when the server listing includes it, and a dash when it does not.
+A listing that has a day and no time shows that day. Finder uses the
+current listing and does not download the item. Remote folder totals
+appear as dashes. File attributes and media metadata are omitted for
+remote items.
 
 For a picture, the Image group adds available metadata such as dimensions,
 source format, color depth, and compression. These describe the original
@@ -47,9 +57,9 @@ An audio CD track uses the same Info window. Choose it in a
 [folder](folder.md) or in [Search](search.md), then **File > Get Info**,
 or choose **Track information** in the [CD player](cd.md). Kind is
 Audio track. Size is the track's audio data when the disc can be read,
-and a dash when it cannot. Where is the volume name. Created and
-Modified are dashes. The Track group shows Length and Start as minutes
-and seconds. File attributes are not shown. Info does not play the track.
+and a dash when it cannot. Where is the volume name. Date is a dash.
+The Track group shows Length and Start as minutes and seconds. File
+attributes are not shown. Info does not play the track.
 While the disc is playing or paused, Info uses the table already read
 and does not search the disc, so the current track keeps playing.
 

@@ -186,9 +186,12 @@ int  fs_list_dir(const char *logical, FolderEntry *ents, int max, int *n);
  * One level stops at FS_MAX_ENTRIES. The walk stops after 32 levels. */
 int  fs_dir_usage(const char *logical, int *count, unsigned long *bytes,
                   int *files);
-/* Packed DOS date and time as the UTC time the file list prints.
+/* Packed DOS date and time for the file list.
  * date and time are the FAT words (year since 1980, seconds in steps of 2).
- * A zero or invalid date is 0, which the list shows as "-". */
+ * A zero or invalid date is 0, which the list shows as "-".
+ * Linux stores the calendar as UTC.
+ * DOS stores it with mktime, the same conversion stat() uses, so the
+ * list and Get Info show that calendar day. */
 unsigned long fs_fat_mtime(unsigned int date, unsigned int time);
 
 int  fs_join(char *out, int n, const char *dir, const char *name);
@@ -353,7 +356,8 @@ void fs_zip_retarget(const char *oldp, const char *newp);
 /* 0 when logical is an archive path. The title is NAME.ZIP or NAME.ZIP/path. */
 int  fs_zip_title(const char *logical, char *out, int n);
 /* mtime is the entry's DOS modification time, or 0 when it has none.
- * An implied folder (no directory entry) is 0. Created is not stored. */
+ * An implied folder (no directory entry) is 0. Created is not stored.
+ * Get Info shows that time as Date. */
 int  fs_zip_stat(const char *logical, int *is_dir, unsigned long *size,
                  unsigned long *mtime);
 int  fs_zip_read(const char *logical, void **out, unsigned long *len);
