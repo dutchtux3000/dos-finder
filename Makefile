@@ -61,6 +61,7 @@ ICON_PNGS := \
 ICON_16_PNGS := $(wildcard $(ROOT)/gfx/icons/*_16.png)
 GLYPHS_H := $(ROOT)/build/gen/glyphs_data.h
 LICENSE_H := $(ROOT)/build/gen/license_text.h
+BUILD_INFO_H := $(ROOT)/build/gen/build_info.h
 # pc/px faces that libmgrx does not link. The gallery includes the header.
 # The editor links only the light PC8x14 face.
 GALLERY_FONTS_H := $(ROOT)/build/gen/gallery_fonts.h
@@ -491,7 +492,7 @@ OLD_WELCOME := $(ROOT)/dosroot/C/WELCOME.TXT $(ROOT)/dosroot/C/DESKTOP/WELCOME.T
         test-plat test-platform test-platform-dos test-volume-dos test-cd-dos test-rescan-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-folder-place test-app test-calc test-mixer test-session test-audio test-run test-run-dos \
         test-audio-dos fix-icons \
         install install-dos \
-        clean distclean
+        clean distclean FORCE
 
 all: linux
 
@@ -574,8 +575,16 @@ $(LICENSE_H): $(ROOT)/LICENSE $(ROOT)/scripts/txt2c.py
 	$(PYTHON) $(ROOT)/scripts/txt2c.py --src $(ROOT)/LICENSE --out $@ \
 		--name g_license_text
 
-$(ROOT)/build/linux/shell/about.o: $(LICENSE_H)
-$(ROOT)/build/dos/shell/about.o: $(LICENSE_H)
+# The stamp is this build's local time, so refresh it whenever About
+# is compiled. FORCE keeps the header out of date.
+FORCE:
+
+$(BUILD_INFO_H): FORCE
+	mkdir -p $(dir $@)
+	$(PYTHON) $(ROOT)/scripts/build_info.py --root $(ROOT) --out $@
+
+$(ROOT)/build/linux/shell/about.o: $(LICENSE_H) $(BUILD_INFO_H)
+$(ROOT)/build/dos/shell/about.o: $(LICENSE_H) $(BUILD_INFO_H)
 
 C11FLAGS := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 -I$(ROOT)/third_party/stb
 

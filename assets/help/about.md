@@ -1,7 +1,7 @@
 # About DOS Finder
 
 Choose **DF > About DOS Finder** to identify the Finder version and inspect
-basic system information. The year is printed under the version line.
+basic system information.
 Opening About again raises the existing window.
 The processor line names the CPU when it can be identified. A processor
 without the CPUID instruction keeps the 80286, 80386, 80486, or Pentium

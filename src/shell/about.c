@@ -10,6 +10,7 @@
 #include "shell/app.h"
 #include "apps/editor/pc8x14t.h"
 #include "license_text.h"
+#include "build_info.h"
 
 /* Light PC8x14, the same face as the editor text area. */
 #define LIC_CHW  8
@@ -31,6 +32,10 @@
 #define ABOUT_SECTION  8
 #define ABOUT_RULE_GAP 8
 #define ABOUT_INK      1
+/* The year is 4 px under the build date and 8 px tall, so the body
+ * starts 8 px lower than the icon gap alone. Another 8 px, the same
+ * section gap used before DOS and Physical RAM, sits above Graphics. */
+#define ABOUT_BUILD_PUSH 8
 
 /* Pressed face while the pointer stays down on the About button. */
 static int g_about_down;
@@ -247,8 +252,9 @@ about_column(const UiWindow *w, int *col_x, int *col_w)
 }
 
 /* Row 0 is Graphics. Video is 1, DOS is 2, CPU is 3, then the three
- * memory lines. An extra gap sits before DOS and before Physical RAM.
- * A missing CPU row pulls everything under it up by one row. */
+ * memory lines. An extra gap sits above Graphics, before DOS, and
+ * before Physical RAM. A missing CPU row pulls everything under it
+ * up by one row. */
 static int
 about_row_y(const UiWindow *w, int row)
 {
@@ -263,7 +269,8 @@ about_row_y(const UiWindow *w, int row)
     if (!g_has_cpu && row > 3) {
         n = row - 1;
     }
-    y = cy + ABOUT_ICON_Y + UI_ICON + ABOUT_BODY_GAP + n * ABOUT_ROW;
+    y = cy + ABOUT_ICON_Y + UI_ICON + ABOUT_BODY_GAP + ABOUT_BUILD_PUSH
+        + ABOUT_SECTION + n * ABOUT_ROW;
     if (row >= 2) {
         y += ABOUT_SECTION;
     }
@@ -306,7 +313,7 @@ about_hit_btn(const UiWindow *w, int mx, int my)
 static void
 draw_about(UiWindow *w)
 {
-    char line[96], ver[48];
+    char line[96], ver[48], built[40];
     PlatMemStats stats;
     int cx, cy, cw, ch, tx, col_w, iy, ty, title_h, bw, rule_y;
 
@@ -319,10 +326,14 @@ draw_about(UiWindow *w)
     about_column(w, &tx, &col_w);
     sprintf(ver, "DOS Finder version %s", FINDER_VERSION);
     title_h = ui_text_height();
-    /* Version and year are one block, centered on the icon. */
+    /* Version and build date are one block, centered on the icon. */
     ty = iy + (UI_ICON - (title_h + ABOUT_TITLE_DY + ABOUT_GLYPH)) / 2;
     ui_text(tx, ty, ver, GrBlack(), GrWhite());
-    draw_face(&GrFont_PC8x8, tx, ty + title_h + ABOUT_TITLE_DY, ABOUT_YEAR);
+    ty = ty + title_h + ABOUT_TITLE_DY;
+    sprintf(built, "%s, %s", FINDER_BUILD_STAMP, FINDER_BUILD_HASH);
+    draw_pair(tx, ty, col_w, "Build date:", built);
+    draw_face(&GrFont_PC8x8, tx, ty + ABOUT_GLYPH + ABOUT_BODY_GAP,
+              ABOUT_YEAR);
 
     draw_pair(tx, about_row_y(w, 0), col_w,
               "Graphics:", "MGRX (mgrx.fgrim.com)");

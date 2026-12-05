@@ -130,6 +130,7 @@ Gitignored: `build/`, `bin/`, `tools/djgpp/`, `tools/cwsdpmi/`, `third_party/mgr
 | `gfx/cursors/*.png`, `hotspots.txt` | `build/gen/cursors_data.h` |
 | `gfx/glyphs/*.png` | `build/gen/glyphs_data.h` |
 | `LICENSE` | `build/gen/license_text.h` (`g_license_text`) |
+| every compile of `src/shell/about.c` | `build/gen/build_info.h` (`FINDER_BUILD_STAMP`, `FINDER_BUILD_HASH`, via `scripts/build_info.py`) |
 | `src/platform/kbdhook.S` | `build/gen/kbdhook_bytes.h` (DJGPP `as` / `objcopy`) |
 | `third_party/mgrx-1.5.1/fonts/pc8x14t.fnt` | `build/gen/pc8x14t.c` (editor text; `scripts/gallery_fonts.py --symbol`) |
 
