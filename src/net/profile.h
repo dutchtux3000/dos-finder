@@ -23,6 +23,7 @@ typedef struct {
 
 int connection_profiles_load(void);
 int connection_profile_count(void);
+/* Borrowed until the next successful save/delete or any reload. */
 const ConnectionProfile *connection_profile_at(int index);
 const ConnectionProfile *connection_profile_find(unsigned long id);
 int connection_profile_save(const ConnectionProfile *profile);

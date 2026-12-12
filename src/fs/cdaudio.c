@@ -3,6 +3,7 @@
  * for the audio tracks of either disc. */
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "fs/fs.h"
 #include "platform/plat.h"
@@ -14,8 +15,7 @@ static unsigned long g_cd_audio;
  * is not asked again: MSCDEX audio-disk and audio-track reads move
  * the head on many drives, playback stops, and the player then
  * starts the next track. */
-static PlatCdToc g_toc[26];
-static unsigned long g_toc_ok;
+static PlatCdToc *g_toc[26];
 
 static int
 cd_letter(int letter)
@@ -89,8 +89,7 @@ cd_lengths(const PlatCdToc *toc, unsigned long *frames)
         tmp = order[i];
         j = i;
         while (j > 0
-               && toc->track[order[j - 1]].start_frame
-                  > toc->track[tmp].start_frame) {
+               && toc->track[order[j - 1]].start_frame > toc->track[tmp].start_frame) {
             order[j] = order[j - 1];
             j--;
         }
@@ -113,6 +112,7 @@ static int
 cd_read(int letter, PlatCdToc *toc)
 {
     int err, bit;
+    unsigned long started;
 
     memset(toc, 0, sizeof(*toc));
     letter = cd_letter(letter);
@@ -121,23 +121,32 @@ cd_read(int letter, PlatCdToc *toc)
         return plat_cd_toc(letter, toc);
     }
     if (plat_cd_busy(letter)) {
-        if ((g_toc_ok & (1ul << bit)) == 0) {
+        if (g_toc[bit] == NULL) {
             return EBUSY;
         }
-        *toc = g_toc[bit];
+        *toc = *g_toc[bit];
         cd_note(letter, toc->audio_n > 0);
         plat_log("cd toc %c: stored table", letter);
         return 0;
     }
+    started = plat_msec();
     err = plat_cd_toc(letter, toc);
     cd_note(letter, err == 0 && toc->audio_n > 0);
-    if (err == 0) {
-        g_toc[bit] = *toc;
-        g_toc_ok |= 1ul << bit;
-    } else {
-        g_toc_ok &= ~(1ul << bit);
+    if (err != 0) {
+        free(g_toc[bit]);
+        g_toc[bit] = NULL;
+        return err;
     }
-    return err;
+    if (g_toc[bit] == NULL) {
+        g_toc[bit] = malloc(sizeof(*toc));
+        if (g_toc[bit] == NULL) {
+            plat_log_step(started, "cd toc %c: cache error %d (%s)", letter, ENOMEM,
+                          strerror(ENOMEM));
+            return ENOMEM;
+        }
+    }
+    *g_toc[bit] = *toc;
+    return 0;
 }
 
 int
@@ -360,12 +369,9 @@ fs_cd_track_path(const char *logical, int *letter, int *number)
     if (*p == '/' || *p == '\\') {
         p++;
     }
-    if ((p[0] != 'T' && p[0] != 't')
-        || (p[1] != 'R' && p[1] != 'r')
-        || (p[2] != 'A' && p[2] != 'a')
-        || (p[3] != 'C' && p[3] != 'c')
-        || (p[4] != 'K' && p[4] != 'k')
-        || p[5] != ' ') {
+    if ((p[0] != 'T' && p[0] != 't') || (p[1] != 'R' && p[1] != 'r')
+        || (p[2] != 'A' && p[2] != 'a') || (p[3] != 'C' && p[3] != 'c')
+        || (p[4] != 'K' && p[4] != 'k') || p[5] != ' ') {
         return 0;
     }
     p += 6;

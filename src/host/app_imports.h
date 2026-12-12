@@ -1,0 +1,12 @@
+/* Included by the DOS resolver and read by the SDK import checker. */
+DXE_EXPORT(atof)
+DXE_EXPORT(calloc)
+DXE_EXPORT(free)
+DXE_EXPORT(malloc)
+DXE_EXPORT(memchr)
+DXE_EXPORT(realloc)
+DXE_EXPORT(snprintf)
+DXE_EXPORT(strchr)
+DXE_EXPORT(strcmp)
+DXE_EXPORT(strcpy)
+DXE_EXPORT(strlen)

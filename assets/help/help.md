@@ -1,44 +1,49 @@
 # Help
 
-Choose **Help > Help** or press **F1** for the focused window. A folder,
+Choose **Help > Help** for the focused window. A folder,
 editor, viewer, or utility gets its own topic. The Trash window opens
 [Trash](trash.md). Clicking the desktop first
 asks for desktop help even when other windows remain open.
+If an app has no topic, the Help window shows "This app has no help page."
+Use the topic selector to open another page.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| Backspace or Alt+Left | Return to the previous topic and its earlier scroll position. |
+| Alt+Right | Go forward through visited topics. |
+| Esc | Close the topic list first, then the Help window. |
+
+See [General Shortcuts](shortcuts.md) for shared keys.
 
 ## Reading and choosing topics
-The selector starts with First time use, then Desktop, Trash, and file
+The selector starts with First time use and
+[General Shortcuts](shortcuts.md), then Desktop, Trash, and file
 browsing, text editing and saving, pictures and sound, tools and Settings,
 and reference topics. Click the selector, then click a
 row to load that topic. The border does not choose a row. The check marks
 the current topic. The list stays
-open after its first click; click outside it or press Esc to dismiss it.
+open after its first click. Click outside it to dismiss it.
 Choosing a topic replaces the page in the same window and starts at the
 beginning of that topic.
 
-- **Up** and **Down** scroll one line.
-- **Page Up** and **Page Down** scroll a page.
-- **Home** and **End** move to the beginning and end.
-- The scrollbars and mouse wheel also move through a topic.
-- **Return** or **Space** opens the topic list when its selector is focused.
+Use the scrollbars or mouse wheel to move through a topic.
 
 Grow or zoom Help to make a larger reading area. Long unbroken words can
 be read with the horizontal scrollbar. Help is not a text editor, so
 reading a topic does not create a document or require saving it.
 
 ## Following related topics
-Underlined text is a link to another embedded help topic. The pointer
+Underlined text is a link to another Help topic. The pointer
 becomes a hand over a clickable link; its raised fingertip is the click
 point. Click and release on the link to open that topic in this same window. A link only changes the help
 page; it does not perform the file operation described there.
 
-Use **Tab** and **Shift+Tab** to move through links, the topic selector,
-and the available history buttons. Return or Space activates the focused
-control. Help scrolls to reveal a link selected
-by keyboard. **Backspace** or **Alt+Left** returns to the previous topic
-and its earlier scroll position. The **Previous** and **Next** icon buttons
+Help scrolls to reveal a link focused by keyboard. The **Previous** and **Next** icon buttons
 to the left of the topic selector move backward and forward through visited
-pages. The left-pointing icon goes back; the right-pointing icon goes forward. **Alt+Right** also moves forward. A dotted icon means there
-is no page in that direction.
+pages. The left-pointing icon goes back. The right-pointing icon goes forward.
+A dotted icon means there is no page in that direction.
 
 Topic-list choices are also kept in this history, up to the most recent
 32 pages. If you go back and then follow a new link or choose a topic,
@@ -49,14 +54,14 @@ only the text beneath it, like a Files window.
 
 ## Dialogs and closing
 Open, Save, and folder-selection pickers keep their state while Help is
-front. Esc closes the topic list first, then Help, leaving the picker open.
+front. Closing Help leaves the picker open.
 Click outside Help to return to the picker. While the picker is front,
 clicking its items keeps it front, even where it covers Help.
 Using Help leaves the picker open and its current choices intact. Click an
-uncovered part of Help or press F1 to bring Help forward again.
+uncovered part of Help to bring it forward again.
 Alerts, confirmations, prompts, and progress do not have help topics.
 
-Close Help with Esc, its close box, or **Ctrl+W**. Reopening Help reuses the
+Close Help with its close box. Reopening Help reuses the
 window while it remains open. Help is not restored as an open document in
 the next Finder session.
 

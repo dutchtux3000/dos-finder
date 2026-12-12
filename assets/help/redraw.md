@@ -7,7 +7,7 @@ show painted regions, not the original invalidation requests.
 
 The [performance meter](perf.md) can be on at the same time. Its lines
 sit under the two redraw lines, and **F12** still forces a full redraw.
-The [memory meter](mem.md) can be on as well. Its line is last.
+The [memory meter](mem.md) can be on as well. Its readings appear last.
 
 ## The overlay
 Magenta borders show the final merged repaint rectangles. Red borders

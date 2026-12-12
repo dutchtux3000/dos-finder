@@ -7,50 +7,25 @@
 
 #ifdef __DJGPP__
 #include <dpmi.h>
-#include <stdarg.h>
-#include <sys/nearptr.h>
 #include <sys/movedata.h>
-#include <sys/segments.h>
-#include <tcp.h>
+#include "platform/dxe.h"
+#include "platform/net_dxe_host.h"
 
-/* The Watt-32 gateway header also declares an ARP handler. */
-typedef struct arp_Header arp_Header;
-#include <src/pcarp.h>
+static int g_network_refs;
+static void *g_network_image;
+static const NetworkApi *g_network_api;
 
-/* The pinned Watt-32 calls its print hook with this buffer just before
- * rundown and abort. At that point the original segment limits are
- * still available. Log only assertions, never protocol or packet data. */
-extern char _watt_assert_buf[];
-
-static int
-report_watt_output(const char *format, ...)
+static void
+network_unload(void)
 {
-    va_list args;
-    const char *message;
-    int written;
-
-    va_start(args, format);
-    if (strcmp(format, "%s\n") == 0) {
-        message = va_arg(args, const char *);
-        if (message == _watt_assert_buf) {
-            plat_log("Watt-32 assertion DS=%04x limit=%08lx DJGPP limit=%08lx: %.*s",
-                     (unsigned)_my_ds(), __dpmi_get_segment_limit(_my_ds()),
-                     (unsigned long)(unsigned)__djgpp_selector_limit,
-                     (int)strcspn(message, "\r\n"), message);
-        }
-        va_end(args);
-        va_start(args, format);
+    if (g_network_api != NULL) {
+        g_network_api->stop();
     }
-    written = vprintf(format, args);
-    va_end(args);
-    return written;
+    dxe_close(g_network_image);
+    g_network_image = NULL;
+    g_network_api = NULL;
 }
 
-static int
-ignore_watt_output(char c)
-{
-    return c;
-}
 #else
 #include <sys/socket.h>
 #include <unistd.h>
@@ -74,11 +49,9 @@ ftp_network_probe(void)
     err = FTP_ERR_NETWORK;
 #ifdef __DJGPP__
     for (vector = 0x60; vector <= 0x80; vector++) {
-        if (__dpmi_get_real_mode_interrupt_vector(vector, &handler) != 0)
-            continue;
+        if (__dpmi_get_real_mode_interrupt_vector(vector, &handler) != 0) continue;
         addr = ((unsigned long)handler.segment << 4) + handler.offset16;
-        if (addr == 0 || addr > 0xffff4UL)
-            continue;
+        if (addr == 0 || addr > 0xffff4UL) continue;
         dosmemget(addr + 3, sizeof(signature), signature);
         if (memcmp(signature, "PKT DRVR", sizeof(signature)) == 0) {
             err = 0;
@@ -100,35 +73,64 @@ ftp_network_probe(void)
 }
 
 int
-ftp_network_start(void)
+ftp_network_acquire(void)
 {
     int err;
 #ifdef __DJGPP__
-    unsigned long started;
-    int status;
-    static int ready;
-#endif
+    static int exit_registered;
 
-    err = ftp_network_probe();
-#ifdef __DJGPP__
-    if (!err && !ready) {
-        started = plat_msec();
-        putenv("WATT32-NOEXC=1");
-        _watt_do_exit = 0;
-        _outch = ignore_watt_output;
-        status = sock_init();
-        plat_log_step(started, "Watt-32 startup: error %d (%s)", status,
-                      status ? sock_init_err(status) : "ok");
-        if (status)
-            return FTP_ERR_WATT;
-        if (dns_timeout == 0)
-            dns_timeout = FTP_CONNECT_TIMEOUT_SEC;
-        _printf = report_watt_output;
-        ready = 1;
+    if (g_network_refs != 0) {
+        g_network_refs++;
+        return 0;
     }
 #endif
-    return err;
+    err = ftp_network_probe();
+    if (err) return err;
+#ifdef __DJGPP__
+    if (!exit_registered) {
+        /* The pinned DJGPP libc can use an uninitialized GMT offset when
+         * TZ and zoneinfo are both absent. Give it the intended default
+         * explicitly so TLS validates against the DOS clock. */
+        if (getenv("TZ") == NULL && putenv("TZ=GMT0") != 0) return ENOMEM;
+        /* Keep Watt-32 from replacing Finder's exception handlers. */
+        if (putenv("WATT32-NOEXC=1") != 0 || atexit(network_unload) != 0) return ENOMEM;
+        exit_registered = 1;
+    }
+    err = net_dxe_open("NETWORK.DXE", NULL, &g_network_image);
+    if (err) return err;
+    g_network_api = dxe_sym(g_network_image, "_finder_network_api");
+    if (g_network_api == NULL) {
+        net_dxe_log_api_error("NETWORK.DXE");
+        network_unload();
+        return FTP_ERR_NETWORK_MODULE;
+    }
+    err = g_network_api->start();
+    if (err) {
+        network_unload();
+        return err;
+    }
+    g_network_refs = 1;
+#endif
+    return 0;
 }
+
+void
+ftp_network_release(void)
+{
+#ifdef __DJGPP__
+    if (g_network_refs != 0 && --g_network_refs == 0) {
+        network_unload();
+    }
+#endif
+}
+
+#ifdef __DJGPP__
+void *
+ftp_network_image(void)
+{
+    return g_network_image;
+}
+#endif
 
 const char *
 ftp_network_error(void)
@@ -141,54 +143,26 @@ ftp_network_error(void)
 }
 
 const char *
-network_info_read(NetworkInfo *info)
+network_info_read(NetworkInfo *info, int *held)
 {
 #ifdef __DJGPP__
-    const struct gate_entry *gateways;
-    mac_address mac;
-    BYTE mac_len;
-    unsigned long started;
-    int err, count, i, have_mac;
+    int err;
 #endif
 
     memset(info, 0, sizeof(*info));
 #ifdef __DJGPP__
-    err = ftp_network_start();
-    if (err == FTP_ERR_NETWORK)
-        return ftp_network_error();
-    if (err)
-        return "Watt-32 startup failed. Check WATTCP.CFG.";
-
-    started = plat_msec();
-    have_mac = _eth_get_hwtype(NULL, &mac_len) && mac_len == sizeof(mac)
-        && pkt_get_addr(&mac);
-    if (have_mac) {
-        snprintf(info->mac, sizeof(info->mac), "%02X:%02X:%02X:%02X:%02X:%02X",
-                 (unsigned)mac[0], (unsigned)mac[1], (unsigned)mac[2],
-                 (unsigned)mac[3], (unsigned)mac[4], (unsigned)mac[5]);
+    if (!*held) {
+        err = ftp_network_acquire();
+        if (err == FTP_ERR_NETWORK) return ftp_network_error();
+        if (err == FTP_ERR_WATT) return "Watt-32 startup failed. Check WATTCP.CFG.";
+        if (err == FTP_ERR_NETWORK_MODULE) return "Cannot load MODULES\\NETWORK.DXE.";
+        if (err) return fs_err_text(err);
+        *held = 1;
     }
-    if (my_ip_addr) {
-        _inet_ntoa(info->address, my_ip_addr);
-        _inet_ntoa(info->mask, sin_mask);
-    }
-    count = _arp_gateways_get(&gateways);
-    for (i = 0; i < count; i++) {
-        if (gateways[i].mask == 0 && gateways[i].subnet == 0) {
-            _inet_ntoa(info->gateway, gateways[i].gate_ip);
-            break;
-        }
-    }
-    for (i = 0; i < last_nameserver && i < MAX_NAMESERVERS
-         && info->dns_count < NETWORK_DNS_MAX; i++) {
-        if (def_nameservers[i])
-            _inet_ntoa(info->dns[info->dns_count++], def_nameservers[i]);
-    }
-    plat_log_step(started, "Watt-32 network info: MAC %s, IP %s, gateway %s, DNS servers %d",
-                  have_mac ? "available" : "unavailable",
-                  info->address[0] ? "set" : "unset",
-                  info->gateway[0] ? "set" : "unset", info->dns_count);
+    g_network_api->read(info);
     return NULL;
 #else
+    (void)held;
     return "Network information is unavailable.";
 #endif
 }

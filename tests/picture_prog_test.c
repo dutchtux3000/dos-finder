@@ -33,8 +33,7 @@ test_delay(void)
     expect(s->total == PIC_LOAD_SCALE, "bar total is the whole load");
     expect(pic_load_note(PIC_PHASE_READ, "Reading the file", 1, 2, 1099) == 0,
            "a paint waits 100 ms");
-    expect(pic_load_note(PIC_PHASE_DECODE, "Decoding the picture", 0, 10,
-                         1100) == 1,
+    expect(pic_load_note(PIC_PHASE_DECODE, "Decoding the picture", 0, 10, 1100) == 1,
            "a new step paints immediately");
     s = pic_load_snap();
     expect(strcmp(s->stage, "Decoding the picture") == 0, "stage follows the step");
@@ -95,8 +94,7 @@ test_cancel(void)
     s = pic_load_snap();
     expect(s->cancelable == 0, "cancel starts off");
     pic_load_cancel();
-    expect(pic_load_cancelled() == 0,
-           "cancel is ignored while the step cannot stop");
+    expect(pic_load_cancelled() == 0, "cancel is ignored while the step cannot stop");
     expect(pic_load_codec_note(PIC_PHASE_READ, "Reading the file", 1, 2) == 0,
            "a note does not stop before cancel");
     pic_load_set_cancelable(1);
@@ -128,15 +126,13 @@ test_cancel_paint(void)
     pic_load_set_cancelable(1);
     expect(g_paints == 0, "a hidden load does not paint the button");
     g_now = 1000;
-    expect(pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture",
-                               1, 10) == 0,
+    expect(pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture", 1, 10) == 0,
            "the first show does not cancel by itself");
     expect(g_paints == 1, "the first show paints");
     expect(g_last_redraw == 1, "the first show redraws");
     expect(g_saw_cancelable == 1, "the first show can cancel");
     g_now = 1050;
-    expect(pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture",
-                               2, 10) == 0,
+    expect(pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture", 2, 10) == 0,
            "a throttled note keeps going");
     expect(g_paints == 2, "a cancelable note still asks for input");
     expect(g_last_redraw == 0, "a throttled note does not redraw the bar");
@@ -145,13 +141,11 @@ test_cancel_paint(void)
     expect(g_last_redraw == 1, "the button redraws");
     expect(g_saw_cancelable == 0, "the button redraw shows cancel off");
     g_now = 1099;
-    expect(pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture",
-                               3, 10) == 0,
+    expect(pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture", 3, 10) == 0,
            "a note that cannot stop does not ask for input before the throttle");
     expect(g_paints == 3, "that note does not paint");
     g_now = 1200;
-    expect(pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture",
-                               4, 10) == 0,
+    expect(pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture", 4, 10) == 0,
            "the throttle still paints");
     expect(g_paints == 4, "the bar paints on the throttle");
     expect(g_last_redraw == 1, "the throttle redraws");
@@ -160,8 +154,7 @@ test_cancel_paint(void)
     expect(g_saw_cancelable == 1, "the button redraw shows cancel on");
     pic_load_cancel();
     g_now = 1300;
-    expect(pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture",
-                               5, 10) == 1,
+    expect(pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture", 5, 10) == 1,
            "cancel stops the next note");
     expect(g_paints == 5, "a cancelled note does not paint again");
     pic_load_end();

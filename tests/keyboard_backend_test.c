@@ -8,17 +8,41 @@ static UiState state;
 static int hardware, repeat_calls, last_delay, last_rate;
 static long now;
 
-UiState *ui_get(void) { return &state; }
-long GrMsecTime(void) { return now; }
-/* This headless keyboard harness has no drawing clip. */
-int ui_clip_hits(int x1, int y1, int x2, int y2)
+UiState *
+ui_get(void)
 {
-    (void)x1; (void)y1; (void)x2; (void)y2;
+    return &state;
+}
+long
+GrMsecTime(void)
+{
+    return now;
+}
+/* This headless keyboard harness has no drawing clip. */
+int
+ui_clip_hits(int x1, int y1, int x2, int y2)
+{
+    (void)x1;
+    (void)y1;
+    (void)x2;
+    (void)y2;
     return 1;
 }
-void ui_invalidate(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
-int plat_keyboard_repeat_is_hardware(void) { return hardware; }
-void plat_keyboard_repeat(int delay, int rate)
+void
+ui_invalidate(int x, int y, int w, int h)
+{
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+}
+int
+plat_keyboard_repeat_is_hardware(void)
+{
+    return hardware;
+}
+void
+plat_keyboard_repeat(int delay, int rate)
 {
     repeat_calls++;
     last_delay = delay;
@@ -73,6 +97,7 @@ main(void)
     assert(press('y', 2001));
     assert(last_delay == 500 && last_rate == 10);
     ui_keyboard_preview(NULL, NULL, 0, 0, 0);
-    puts("Keyboard backend policy: host filtering, hardware repeat, preview timing, and focus restoration passed");
+    puts(
+        "Keyboard backend policy: host filtering, hardware repeat, preview timing, and focus restoration passed");
     return 0;
 }

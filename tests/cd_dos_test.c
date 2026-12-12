@@ -17,7 +17,11 @@ int __wrap__is_cdrom_drive(int drive);
 int __wrap___dpmi_int(int vector, __dpmi_regs *r);
 int __real___dpmi_int(int vector, __dpmi_regs *r);
 
-int __wrap__is_cdrom_drive(int drive) { return drive == 4; }
+int
+__wrap__is_cdrom_drive(int drive)
+{
+    return drive == 4;
+}
 
 static void
 put_status(unsigned long addr, unsigned short status)
@@ -28,10 +32,8 @@ put_status(unsigned long addr, unsigned short status)
 static unsigned long
 dword_at(const unsigned char *p)
 {
-    return (unsigned long)p[0]
-        | ((unsigned long)p[1] << 8)
-        | ((unsigned long)p[2] << 16)
-        | ((unsigned long)p[3] << 24);
+    return (unsigned long)p[0] | ((unsigned long)p[1] << 8)
+           | ((unsigned long)p[2] << 16) | ((unsigned long)p[3] << 24);
 }
 
 int
@@ -69,8 +71,8 @@ __wrap___dpmi_int(int vector, __dpmi_regs *r)
         seg = (unsigned)req[16] | ((unsigned)req[17] << 8);
         bufaddr = ((unsigned long)seg << 4) + off;
         dosmemget(bufaddr, 1, buf);
-        if (addr != __tb + 16 || req[0] != 26 || bufaddr != __tb
-            || buf[0] != 0 || req[18] != 1 || req[19] != 0) {
+        if (addr != __tb + 16 || req[0] != 26 || bufaddr != __tb || buf[0] != 0
+            || req[18] != 1 || req[19] != 0) {
             bad_req++;
         }
         ejects++;
@@ -165,14 +167,17 @@ main(void)
     plat_log_open("CD.LOG");
     memset(&toc, 0, sizeof(toc));
     expect(plat_cd_toc('D', &toc) == 0, "disc info");
-    expect(toc.n == 3 && toc.audio_n == 2 && toc.has_data
-           && toc.lead_frame == 45000ul, "lead-out and track count");
+    expect(toc.n == 3 && toc.audio_n == 2 && toc.has_data && toc.lead_frame == 45000ul,
+           "lead-out and track count");
     expect(toc.track[0].number == 1 && !toc.track[0].data
-           && toc.track[0].start_frame == 9000ul, "track 1 audio at 00:02:00");
+               && toc.track[0].start_frame == 9000ul,
+           "track 1 audio at 00:02:00");
     expect(toc.track[1].number == 2 && toc.track[1].data
-           && toc.track[1].start_frame == 22500ul, "track 2 data is kept in the TOC");
+               && toc.track[1].start_frame == 22500ul,
+           "track 2 data is kept in the TOC");
     expect(toc.track[2].number == 3 && !toc.track[2].data
-           && toc.track[2].start_frame == 31500ul, "track 3 four-channel audio");
+               && toc.track[2].start_frame == 31500ul,
+           "track 3 four-channel audio");
     expect(plat_cd_play('D', 9000ul, 13500ul) == 0, "play track 1");
     expect(play_mode == 1 && play_start == 0x00020000ul && play_len == 13500ul,
            "play uses Red Book mode, start, and frame count");
@@ -181,8 +186,8 @@ main(void)
     frame = 0;
     playing = 0;
     paused = 0;
-    expect(plat_cd_position('D', &frame, &playing, &paused) == 0
-           && frame == 13500ul && playing && !paused,
+    expect(plat_cd_position('D', &frame, &playing, &paused) == 0 && frame == 13500ul
+               && playing && !paused,
            "position comes from the Q absolute MSF");
     expect(plat_cd_stop('D') == 0 && stops == 1 && plat_cd_busy('D'),
            "one stop pauses and stays busy");
@@ -196,8 +201,8 @@ main(void)
     expect(plat_cd_play('D', 9000ul, 13500ul) == 0, "play before idle");
     force_idle = 1;
     frame = 1;
-    expect(plat_cd_position('D', &frame, &playing, &paused) == 0
-           && !plat_cd_busy('D') && !playing && !paused,
+    expect(plat_cd_position('D', &frame, &playing, &paused) == 0 && !plat_cd_busy('D')
+               && !playing && !paused,
            "an idle Q channel ends the track");
     fail = 1;
     expect(plat_cd_play('D', 9000ul, 100ul) != 0 && !plat_cd_busy('D'),
@@ -209,8 +214,7 @@ main(void)
            "hard disk eject does not call MSCDEX");
     expect(plat_eject('D') == 0 && ejects == 1,
            "eject sends only the tray-open output command");
-    expect(plat_eject('D') == 0 && ejects == 2,
-           "eject can open the same drive again");
+    expect(plat_eject('D') == 0 && ejects == 2, "eject can open the same drive again");
     fail = 1;
     expect(plat_eject('D') != 0, "eject reports device error");
     fail = 2;
@@ -229,9 +233,12 @@ main(void)
                 saw_toc = 1;
             }
             if (strstr(line, "plat_eject D: error 0 (ok)") != NULL
-                && strstr(line, "ms") != NULL) saw_eject = 1;
-            if (strstr(line, eject_error) != NULL)
+                && strstr(line, "ms") != NULL) {
+                saw_eject = 1;
+            }
+            if (strstr(line, eject_error) != NULL) {
                 saw_eject_error = 1;
+            }
             if (strstr(line, "position") != NULL) {
                 saw_pos = 1;
             }

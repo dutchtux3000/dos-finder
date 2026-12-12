@@ -19,8 +19,8 @@ typedef struct {
     FolderItem *ents;
     int capacity;
     int longest_label; /* Byte length for the fixed-width list font. */
-    int view; /* 0 icon, 1 list */
-    int sort; /* 0 name, 1 size, 2 kind, 3 date */
+    int view;          /* 0 icon, 1 list */
+    int sort;          /* 0 name, 1 size, 2 kind, 3 date */
     int sort_dir;
     int transient; /* Temporary FTP copy, with no on-disk view preferences. */
     int initial_view, initial_sort, initial_sort_dir;
@@ -49,8 +49,8 @@ void folder_state_sort(FolderView *v);
 /* Repeated list column reverses direction; entering list starts ascending. */
 void folder_state_choose_column(FolderView *v, int sort, int from_list);
 /* pad_x and pad_y are the first icon's origin. Columns use pad_x. */
-void folder_state_layout_xy(FolderView *v, int pad_x, int pad_y,
-                            int cell_w, int cell_h, int content_w);
+void folder_state_layout_xy(FolderView *v, int pad_x, int pad_y, int cell_w, int cell_h,
+                            int content_w);
 /* Folder icon view. Column count keeps the top pad. The icon is centered. */
 void folder_state_layout_icons(FolderView *v, int content_w);
 void folder_state_clear_sel(FolderView *v);

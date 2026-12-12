@@ -1,3 +1,4 @@
+#include "host/app_alloc.h"
 #include "res/resources.h"
 #include "shell/app.h"
 #include "shell/window.h"
@@ -15,10 +16,16 @@
 #include <unistd.h>
 #include <mgrxkeys.h>
 #include "shell/prefs.h"
+#ifndef FINDER_APP_DXE
+#include "apps/sound/soundset.h"
+#endif
 #include "fs/fs.h"
+#include "host/document.h"
+#include "host/activity.h"
+#include "host/app_module.h"
 #include "platform/plat.h"
 #include "apps/sound/clip.h"
-#include "apps/sound/sound.h"
+#include "apps/sound/provider.h"
 #include "apps/mixer/mixer.h"
 #include "ui/finderui.h"
 
@@ -34,19 +41,26 @@
     + SND_ROW + SND_PAD + UI_BTN_H + SND_PAD)
 #define SND_WANT 512
 #define SND_MAX 2048
+#define SOUND_PLAY_TOKEN 1u
+#define SOUND_PLAY_MS 10u
+#define SOUND_OPEN_TOKEN 2u
+#define SOUND_WORK (DF_APP_WORK_NORMAL | DF_APP_WORK_MODAL | DF_APP_WORK_SCREENSAVER)
 
 #define LOAD_OK  0
 #define LOAD_BAD 1
 #define LOAD_MEM 2
 #define LOAD_SYS 3
+#define LOAD_MOD 4
 
 typedef struct SndLoad {
     int code;
     int sys;
     FILE *fp;
+    uint32_t reader;
     SndClip *clip;
     char logical[FS_PATH_N];
     char temp[FS_PATH_N];
+    uint32_t doc;
     char title[UI_TITLE_N];
     const char *why;
 } SndLoad;
@@ -78,9 +92,15 @@ typedef struct PcmTrace {
     unsigned long skipped_periods;
 } PcmTrace;
 
+APP_ALLOC_DEFINE_OWNER()
+
 static int g_win = -1;
 static int g_playing;
 static int g_paused;
+/* Host operation holds. Distinct from a user or focus pause. */
+static int g_op_holds;
+static int g_op_paused;
+static uint32_t g_activity;
 /* Paused because this window is not front and soundbg is off. */
 static int g_focus_held;
 static int g_played;
@@ -98,9 +118,13 @@ static int g_eof_wait;
 static unsigned long g_midi_ms;
 static unsigned long g_eof_at;
 static FILE *g_fp;
+static uint32_t g_reader;
 static SndClip *g_clip;
+static const DfAppHostApiV1 *g_host;
+static DfAppHandle g_app;
 static char g_logical[FS_PATH_N];
 static char g_temp[FS_PATH_N];
+static uint32_t g_doc;
 static char g_title[UI_TITLE_N];
 static short g_pcm[SND_MAX * 2];
 static PcmTrace g_trace;
@@ -110,6 +134,7 @@ static int sound_event(UiWindow *w, GrEvent *ev);
 static int sound_capture(UiWindow *w, GrEvent *ev);
 static int sound_close(UiWindow *w);
 static void hardware_quiet(void);
+static void sound_arm(uint32_t delay);
 static void rewind_media(void);
 static void release_current(void);
 static int start_play(int from_start);
@@ -178,13 +203,166 @@ silence_notes(void)
     }
 }
 
+static int
+sound_on_hold(void *ctx, uint32_t activity, uint32_t token, uint32_t reason)
+{
+    (void)ctx;
+    (void)activity;
+    (void)token;
+    (void)reason;
+    if (g_op_holds >= 8 || !g_playing) {
+        return DF_APP_ERROR;
+    }
+    if (!g_paused) {
+        sound_pause();
+        if (!g_paused) {
+            return DF_APP_ERROR;
+        }
+        g_op_paused = 1;
+    }
+    g_op_holds++;
+    return DF_APP_HANDLED;
+}
+
+static void
+sound_on_release(void *ctx, uint32_t activity, uint32_t token)
+{
+    (void)ctx;
+    (void)activity;
+    (void)token;
+    if (g_op_holds > 0) {
+        g_op_holds--;
+    }
+    if (g_op_holds == 0 && g_op_paused) {
+        g_op_paused = 0;
+        sound_resume();
+    }
+}
+
+static void
+sound_activity_sync(void)
+{
+    if (g_playing) {
+        if (g_activity != 0) {
+            return;
+        }
+        g_activity = app_activity_listen(DF_APP_ACTIVITY_STREAM, 0, sound_on_hold,
+                                         sound_on_release, NULL);
+        if (g_activity == 0) {
+            sound_pause();
+            g_op_paused = 0;
+            g_op_holds = 0;
+        }
+        return;
+    }
+    if (g_activity != 0) {
+        app_activity_silence(g_activity);
+        g_activity = 0;
+        g_op_holds = 0;
+        g_op_paused = 0;
+    }
+}
+
+static int
+pcm_open(int rate, int channels, int bits, int frames, int *got)
+{
+    int32_t n, rc;
+
+    if (g_host != NULL && g_host->audio_open != NULL) {
+        n = 0;
+        rc = g_host->audio_open(g_app, rate, channels, bits, frames, &n);
+        if (got != NULL) {
+            *got = (int)n;
+        }
+        return (int)rc;
+    }
+    return plat_audio_open(rate, channels, bits, frames, got);
+}
+
+static void
+pcm_close(void)
+{
+    if (g_host != NULL && g_host->audio_close != NULL) {
+        g_host->audio_close(g_app);
+        return;
+    }
+    plat_audio_close();
+}
+
+static int
+pcm_ready(void)
+{
+    if (g_host != NULL && g_host->audio_ready != NULL) {
+        return (int)g_host->audio_ready(g_app);
+    }
+    return plat_audio_ready();
+}
+
+static int
+pcm_write(const void *pcm, int bytes)
+{
+    if (g_host != NULL && g_host->audio_write != NULL) {
+        return (int)g_host->audio_write(g_app, pcm, bytes);
+    }
+    return plat_audio_write(pcm, bytes);
+}
+
+static int
+pcm_drain(void)
+{
+    if (g_host != NULL && g_host->audio_drain != NULL) {
+        return (int)g_host->audio_drain(g_app);
+    }
+    return plat_audio_drain();
+}
+
+static void
+pcm_silence(void)
+{
+    if (g_host != NULL && g_host->audio_silence != NULL) {
+        g_host->audio_silence(g_app);
+        return;
+    }
+    plat_audio_silence();
+}
+
+static void
+pcm_pause(void)
+{
+    if (g_host != NULL && g_host->audio_pause != NULL) {
+        g_host->audio_pause(g_app);
+        return;
+    }
+    plat_audio_pause();
+}
+
+static void
+pcm_resume(void)
+{
+    if (g_host != NULL && g_host->audio_resume != NULL) {
+        g_host->audio_resume(g_app);
+        return;
+    }
+    plat_audio_resume();
+}
+
+static void
+sound_arm(uint32_t delay)
+{
+    if (!g_playing || g_paused) {
+        app_module_cancel_id("SOUND.APP", SOUND_PLAY_TOKEN);
+        return;
+    }
+    (void)app_module_schedule_id("SOUND.APP", SOUND_PLAY_TOKEN, delay, SOUND_WORK);
+}
+
 static void
 hardware_quiet(void)
 {
     if (g_playing || g_pcm_on || g_direct_armed) {
         silence_notes();
         if (g_pcm_on) {
-            plat_audio_silence();
+            pcm_silence();
             if (g_trace.active) {
                 plat_log_step(g_trace.started,
                               "sound PCM %s: periods=%lu, skipped periods=%lu, "
@@ -204,6 +382,8 @@ hardware_quiet(void)
     g_eof_wait = 0;
     g_direct_armed = 0;
     g_wrote = 0;
+    sound_activity_sync();
+    sound_arm(0);
 }
 
 static void
@@ -214,11 +394,19 @@ release_current(void)
         g_clip->ops->close(g_clip);
         g_clip = NULL;
     }
-    if (g_fp != NULL) {
+    if (g_reader != 0) {
+        g_fp = NULL;
+        finder_document_close(g_reader);
+        g_reader = 0;
+    } else if (g_fp != NULL) {
         fclose(g_fp);
         g_fp = NULL;
     }
-    if (g_temp[0] != '\0') {
+    if (g_doc != 0) {
+        finder_document_release(g_doc);
+        g_doc = 0;
+        g_temp[0] = '\0';
+    } else if (g_temp[0] != '\0') {
         unlink_logical(g_temp);
         g_temp[0] = '\0';
     }
@@ -238,11 +426,19 @@ abandon(SndLoad *load)
         load->clip->ops->close(load->clip);
         load->clip = NULL;
     }
-    if (load->fp != NULL) {
+    if (load->reader != 0) {
+        load->fp = NULL;
+        finder_document_close(load->reader);
+        load->reader = 0;
+    } else if (load->fp != NULL) {
         fclose(load->fp);
         load->fp = NULL;
     }
-    if (load->temp[0] != '\0') {
+    if (load->doc != 0) {
+        finder_document_release(load->doc);
+        load->doc = 0;
+        load->temp[0] = '\0';
+    } else if (load->temp[0] != '\0') {
         unlink_logical(load->temp);
         load->temp[0] = '\0';
     }
@@ -252,9 +448,13 @@ static void
 adopt(SndLoad *load)
 {
     g_fp = load->fp;
+    g_reader = load->reader;
     load->fp = NULL;
+    load->reader = 0;
     g_clip = load->clip;
     load->clip = NULL;
+    g_doc = load->doc;
+    load->doc = 0;
     copy_text(g_logical, (int)sizeof(g_logical), load->logical);
     copy_text(g_temp, (int)sizeof(g_temp), load->temp);
     copy_text(g_title, (int)sizeof(g_title), load->title);
@@ -288,11 +488,10 @@ clip_limits(const SndClip *clip, const char **why)
 }
 
 static int
-load_file(const char *logical, SndLoad *load)
+load_file(const char *logical, uint32_t supplied, SndLoad *load)
 {
-    char host[PLAT_PATH_N];
-    const char *open_path;
-    const char *why;
+    DfAppDocumentInfo info;
+    const char *why, *format_name;
     unsigned long started;
     int logging;
     int rc;
@@ -302,7 +501,7 @@ load_file(const char *logical, SndLoad *load)
     if (logical == NULL || logical[0] == '\0') {
         return bad(load, "The name is not a sound.");
     }
-    if (fs_is_dir(logical)) {
+    if (supplied == 0 && fs_is_dir(logical)) {
         load->code = LOAD_SYS;
         load->sys = EISDIR;
         return LOAD_SYS;
@@ -312,44 +511,69 @@ load_file(const char *logical, SndLoad *load)
         || load->title[0] == '\0') {
         copy_text(load->title, (int)sizeof(load->title), "Sound");
     }
-    open_path = logical;
-    if (fs_zip_is_inside(logical)) {
-        rc = fs_zip_extract_temp(logical, load->temp, (int)sizeof(load->temp));
-        if (rc != 0) {
-            load->temp[0] = '\0';
+    format_name = logical;
+    if (supplied != 0) {
+        memset(&info, 0, sizeof(info));
+        info.size = sizeof(info);
+        if (finder_document_info(supplied, &info) != 0
+            || finder_document_retain(supplied) != 0) {
             load->code = LOAD_SYS;
-            load->sys = rc;
+            load->sys = EINVAL;
             return LOAD_SYS;
         }
-        open_path = load->temp;
+        load->doc = supplied;
+        format_name = info.name;
+        copy_text(load->title, (int)sizeof(load->title), info.name);
+    } else {
+        load->doc = finder_document_open(logical);
     }
-    if (plat_host_path(open_path, host, (int)sizeof(host)) != 0) {
+    if (load->doc == 0) {
+        load->code = LOAD_MEM;
+        return LOAD_MEM;
+    }
+    rc = finder_document_prepare(load->doc, NULL);
+    if (rc != 0) {
         load->code = LOAD_SYS;
-        load->sys = ENOENT;
+        load->sys = rc;
         return LOAD_SYS;
     }
-    load->fp = fopen(host, "rb");
-    if (load->fp == NULL) {
-        if (errno == ENOMEM) {
-            load->code = LOAD_MEM;
-            return LOAD_MEM;
-        }
+    load->reader = finder_document_open_read(load->doc);
+    if (load->reader == 0) {
         load->code = LOAD_SYS;
-        load->sys = errno != 0 ? errno : ENOENT;
+        load->sys = finder_document_error(load->doc);
+        if (load->sys == 0) {
+            load->sys = EIO;
+        }
+        return LOAD_SYS;
+    }
+    load->fp = finder_document_reader_file(load->reader);
+    if (load->fp == NULL) {
+        load->code = LOAD_SYS;
+        load->sys = EIO;
         return LOAD_SYS;
     }
     why = NULL;
     logging = plat_log_active();
     started = logging ? plat_msec() : 0;
-    rc = snd_clip_open(load->fp, logical, &load->clip, &why);
+    {
+        PlatMemOwner previous;
+
+        previous = APP_ALLOC_SELECT_OWNER();
+        rc = snd_clip_open(load->fp, format_name, &load->clip, &why);
+        APP_ALLOC_RESTORE_OWNER(previous);
+    }
     if (logging) {
-        plat_log_step(started, "sound load clip %s: result %d%s%s",
-                      logical, rc, why != NULL ? ": " : "",
-                      why != NULL ? why : "");
+        plat_log_step(started, "sound load clip %s: result %d%s%s", logical, rc,
+                      why != NULL ? ": " : "", why != NULL ? why : "");
     }
     if (rc == 2) {
         load->code = LOAD_MEM;
         return LOAD_MEM;
+    }
+    if (rc == 3) {
+        load->code = LOAD_MOD;
+        load->why = why != NULL ? why : "The sound module could not be loaded.";
+        return LOAD_MOD;
     }
     if (rc != 0 || load->clip == NULL) {
         return bad(load, why != NULL ? why : "The name is not a sound.");
@@ -390,11 +614,14 @@ alert_load(const SndLoad *load)
 {
     if (load->code == LOAD_MEM) {
         ui_error("There is not enough memory.");
+    } else if (load->code == LOAD_MOD) {
+        ui_error(load->why != NULL && load->why[0] != '\0'
+                     ? load->why
+                     : "The sound module could not be loaded.");
     } else if (load->code == LOAD_SYS) {
         ui_error(fs_err_text(load->sys));
     } else if (load->why == NULL || load->why[0] == '\0') {
-        alert_line("This file is not a sound.",
-                   "The sound data could not be read.");
+        alert_line("This file is not a sound.", "The sound data could not be read.");
     } else {
         alert_line("This file is not a sound.", load->why);
     }
@@ -453,32 +680,35 @@ start_play(int from_start)
         }
         g_playing = 1;
         g_midi_ms = plat_msec();
+        sound_activity_sync();
+        sound_arm(0);
         return PLAT_AUDIO_OK;
     }
     memset(&g_trace, 0, sizeof(g_trace));
     g_trace.active = plat_log_active();
     started = g_trace.active ? plat_msec() : 0;
     got = 0;
-    rc = plat_audio_open(g_clip->rate, g_clip->channels, g_clip->bits,
-                         SND_WANT, &got);
+    rc = pcm_open(g_clip->rate, g_clip->channels, g_clip->bits, SND_WANT, &got);
     if (g_trace.active) {
         plat_log_step(started,
                       "sound PCM open %s: result=%d, %d Hz, %d channels, "
                       "%d bits, period=%d frames (requested %d)",
-                      g_logical, rc, g_clip->rate, g_clip->channels,
-                      g_clip->bits, got, SND_WANT);
+                      g_logical, rc, g_clip->rate, g_clip->channels, g_clip->bits, got,
+                      SND_WANT);
         g_trace.started = plat_msec();
     }
     if (rc != PLAT_AUDIO_OK) {
         return rc;
     }
     if (got < 1 || got > SND_MAX) {
-        plat_audio_close();
+        pcm_close();
         return PLAT_AUDIO_NOCARD;
     }
     g_period = got;
     g_pcm_on = 1;
     g_playing = 1;
+    sound_activity_sync();
+    sound_arm(0);
     return PLAT_AUDIO_OK;
 }
 
@@ -580,7 +810,7 @@ pump(void)
     }
     if (g_eof_wait) {
         if (g_pcm_on) {
-            wr = plat_audio_drain();
+            wr = pcm_drain();
             if (wr > 0) {
                 return;
             }
@@ -614,7 +844,7 @@ pump(void)
         return;
     }
     for (i = 0; i < 4; i++) {
-        if (!plat_audio_ready()) {
+        if (!pcm_ready()) {
             return;
         }
         last = 0;
@@ -637,7 +867,7 @@ pump(void)
             pad_to(n * frame, full);
         }
         plat_mixer_scale(g_pcm, full, g_clip->bits, g_clip->midi);
-        wr = plat_audio_write(g_pcm, full);
+        wr = pcm_write(g_pcm, full);
         if (g_trace.active) {
             pump_peak(&g_trace.max_submit, submit_at, plat_msec());
         }
@@ -689,8 +919,7 @@ tags_height(void)
     if (g_clip == NULL) {
         return 0;
     }
-    rows = has_tag(g_clip->title) + has_tag(g_clip->artist)
-        + has_tag(g_clip->album);
+    rows = has_tag(g_clip->title) + has_tag(g_clip->artist) + has_tag(g_clip->album);
     return rows > 0 ? rows * SND_TAG_ROW + SND_TAG_GAP : 0;
 }
 
@@ -923,20 +1152,22 @@ drag_ms(const UiWindow *w, int mx)
 }
 
 static void
-draw_glyph_button(int x, int y, int w, int h, int gw, int gh,
-                  int pressed, int mark, int focused)
+draw_glyph_button(int x, int y, int w, int h, int gw, int gh, int pressed, int mark,
+                  int focused)
 {
     UiGlyphDraw draw;
 
     draw = ui_draw_play_glyph;
-    if (mark == 1) draw = ui_draw_pause_glyph;
-    else if (mark == 2) draw = ui_draw_stop_glyph;
+    if (mark == 1) {
+        draw = ui_draw_pause_glyph;
+    } else if (mark == 2) {
+        draw = ui_draw_stop_glyph;
+    }
     ui_draw_glyph_button(x, y, w, h, draw, gw, gh, pressed, 0, focused);
 }
 
 static void
-draw_tag(const SndLay *lay, int *y, const char *prefix, const char *value,
-         GrFont *font)
+draw_tag(const SndLay *lay, int *y, const char *prefix, const char *value, GrFont *font)
 {
     char line[UI_TITLE_N];
     int n;
@@ -969,10 +1200,11 @@ draw_sound(UiWindow *w)
         draw_tag(&lay, &y, "by ", g_clip->artist, &GrFont_PC6x8);
         draw_tag(&lay, &y, "from ", g_clip->album, &GrFont_PC6x8);
     }
-    if (g_focus == 3 && ui_window_front() == g_win)
+    if (g_focus == 3 && ui_window_front() == g_win) {
         ui_draw_focus_outline(lay.track_x, lay.track_y, lay.track_w, SND_ROW, 3);
-    draw_pos_slider(lay.track_x, lay.track_y, lay.track_w,
-                    media_ms(), media_total_ms());
+    }
+    draw_pos_slider(lay.track_x, lay.track_y, lay.track_w, media_ms(),
+                    media_total_ms());
     if (g_playing && !g_paused) {
         gw = ui_pause_glyph_w();
         gh = ui_pause_glyph_h();
@@ -982,24 +1214,23 @@ draw_sound(UiWindow *w)
         gh = ui_play_glyph_h();
         mark = 0;
     }
-    draw_glyph_button(lay.play_x, lay.play_y, lay.play_w, UI_BTN_H,
-                      gw, gh, g_down == 1 && g_over, mark, g_focus == 1 && ui_window_front() == g_win);
-    draw_glyph_button(lay.stop_x, lay.stop_y, lay.stop_w, UI_BTN_H,
-                      ui_stop_glyph_w(), ui_stop_glyph_h(),
-                      g_down == 2 && g_over, 2, g_focus == 2 && ui_window_front() == g_win);
+    draw_glyph_button(lay.play_x, lay.play_y, lay.play_w, UI_BTN_H, gw, gh,
+                      g_down == 1 && g_over, mark,
+                      g_focus == 1 && ui_window_front() == g_win);
+    draw_glyph_button(lay.stop_x, lay.stop_y, lay.stop_w, UI_BTN_H, ui_stop_glyph_w(),
+                      ui_stop_glyph_h(), g_down == 2 && g_over, 2,
+                      g_focus == 2 && ui_window_front() == g_win);
     label = status_label();
     fmt_clock(clock, (int)sizeof(clock), media_ms(), media_total_ms());
     tw = GrFontStringWidth(&GrFont_PC8x8, clock, (int)strlen(clock), GR_BYTE_TEXT);
     clock_x = lay.track_x + lay.track_w - tw;
     if (clock_x > lay.label_x + SND_GAP) {
-        ui_clip_push(lay.label_x, lay.text_y, clock_x - SND_GAP - 1,
-                     lay.text_y + 7);
-        ui_text_font(&GrFont_PC6x8, lay.label_x, lay.text_y, label,
-                     GrBlack(), GrWhite());
+        ui_clip_push(lay.label_x, lay.text_y, clock_x - SND_GAP - 1, lay.text_y + 7);
+        ui_text_font(&GrFont_PC6x8, lay.label_x, lay.text_y, label, GrBlack(),
+                     GrWhite());
         ui_clip_pop();
     }
-    ui_text_font(&GrFont_PC8x8, clock_x, lay.text_y, clock,
-                 GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC8x8, clock_x, lay.text_y, clock, GrBlack(), GrWhite());
 }
 
 static void
@@ -1009,10 +1240,18 @@ press_play(void)
     int rc;
 
     if (g_playing && g_paused) {
+        if (g_op_holds > 0) {
+            g_op_paused = 1;
+            invalidate_sound();
+            return;
+        }
         sound_resume();
         return;
     }
     if (g_playing) {
+        if (g_op_holds > 0) {
+            g_op_paused = 0;
+        }
         sound_pause();
         return;
     }
@@ -1087,7 +1326,9 @@ sound_event(UiWindow *w, GrEvent *ev)
     hit = hit_control(w, mx, my);
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
         g_down = hit;
-        if (hit != 0) g_focus = hit;
+        if (hit != 0) {
+            g_focus = hit;
+        }
         g_over = (hit == 1 || hit == 2);
         g_dragging = 0;
         if (hit == 3) {
@@ -1148,8 +1389,8 @@ sound_close(UiWindow *w)
     return 1;
 }
 
-int
-sound_open_path(const char *logical)
+static int
+sound_open_path_impl(const char *logical, uint32_t supplied)
 {
     SndLoad load;
     unsigned long started;
@@ -1157,7 +1398,7 @@ sound_open_path(const char *logical)
 
     started = plat_msec();
     ui_cursor_begin_wait();
-    rc = load_file(logical, &load);
+    rc = load_file(logical, supplied, &load);
     if (rc != LOAD_OK) {
         abandon(&load);
         ui_cursor_end_wait();
@@ -1183,14 +1424,70 @@ sound_open_path(const char *logical)
                       logical != NULL ? logical : "(null)", -1);
         return -1;
     }
-    rc = start_play(1);
-    plat_log_step(started, "sound open %s: result %d", g_logical, idx);
-    if (rc != PLAT_AUDIO_OK) {
-        plat_log("sound play %s: result %d", g_logical, rc);
-        alert_device(rc);
-    }
-    invalidate_sound();
     return idx;
+}
+
+static int
+sound_open_document(const char *logical, uint32_t supplied)
+{
+    unsigned long started;
+    int entered, idx, rc;
+
+    started = plat_msec();
+    entered = app_module_enter_linked("SOUND.APP", "Sound Player");
+    idx = -1;
+    if (entered >= 0) {
+        idx = sound_open_path_impl(logical, supplied);
+        if (idx >= 0 && app_module_bind_window(idx) != 0) {
+            release_current();
+            g_win = -1;
+            ui_get()->windows[idx].close_query = NULL;
+            ui_window_destroy(idx);
+            idx = -1;
+        }
+        if (idx >= 0) {
+            rc = start_play(1);
+            plat_log_step(started, "sound open %s: result %d", g_logical, idx);
+            if (rc != PLAT_AUDIO_OK) {
+                plat_log("sound play %s: result %d", g_logical, rc);
+                alert_device(rc);
+            }
+            invalidate_sound();
+        }
+        app_module_leave_linked(entered);
+    }
+    return idx;
+}
+
+int
+sound_open_path(const char *logical)
+{
+    return sound_open_document(logical, 0);
+}
+
+static int
+queue_open_dialog(void)
+{
+    DfAppDialogRequest req;
+    DfAppWindow window;
+    int entered, rc;
+
+    window = app_module_foreign_window(g_win);
+    if (g_host == NULL || g_host->dialog_request == NULL || window == 0) {
+        return 0;
+    }
+    entered = app_module_enter_linked("SOUND.APP", "Sound Player");
+    if (entered < 0) {
+        return 0;
+    }
+    memset(&req, 0, sizeof(req));
+    req.size = sizeof(req);
+    req.kind = DF_APP_DIALOG_OPEN;
+    req.window = window;
+    req.token = SOUND_OPEN_TOKEN;
+    rc = g_host->dialog_request(g_app, &req) == DF_APP_OK;
+    app_module_leave_linked(entered);
+    return rc;
 }
 
 void
@@ -1198,6 +1495,9 @@ sound_open_another(void)
 {
     char dest[FS_PATH_N];
 
+    if (queue_open_dialog()) {
+        return;
+    }
     if (!fileui_pick_file(dest, (int)sizeof(dest))) {
         return;
     }
@@ -1267,24 +1567,25 @@ apply_focus_hold(void)
     }
 }
 
+#ifndef FINDER_APP_DXE
+void
+sound_toggle_background(void)
+{
+    FinderPrefs pref;
+
+    prefs_get(&pref);
+    if (sound_soundbg_commit(pref.soundbg ? 0 : 1) != 0) {
+        ui_error("Cannot save Continue playing out of focus.");
+        return;
+    }
+    apply_focus_hold();
+}
+#endif
+
 void
 sound_tick(void)
 {
-    unsigned long bucket;
-
     apply_focus_hold();
-    if (g_paused) {
-        return;
-    }
-    pump();
-    if (!g_playing || g_dragging) {
-        return;
-    }
-    bucket = media_ms() / 200ul;
-    if (bucket != g_paint_bucket) {
-        g_paint_bucket = bucket;
-        invalidate_sound();
-    }
 }
 
 int
@@ -1301,57 +1602,189 @@ sound_pause(void)
     }
     silence_notes();
     if (g_pcm_on) {
-        plat_audio_pause();
+        pcm_pause();
         g_trace.pumped = 0;
     }
     g_paused = 1;
     plat_log("sound pause %s", g_logical);
+    sound_arm(0);
     invalidate_sound();
 }
 
 void
 sound_resume(void)
 {
-    if (!g_paused) {
+    if (!g_paused || g_op_holds > 0) {
         return;
     }
     g_paused = 0;
     if (g_pcm_on) {
-        plat_audio_resume();
+        pcm_resume();
     }
     g_midi_ms = plat_msec();
     if (g_eof_wait && !g_pcm_on) {
         g_eof_at = plat_msec() + period_ms();
     }
     plat_log("sound resume %s", g_logical);
+    sound_arm(0);
     invalidate_sound();
-}
-
-long
-sound_wake_ms(long until)
-{
-    long soon;
-
-    if (!g_playing || g_paused) {
-        return until;
-    }
-    soon = GrMsecTime() + 10;
-    if ((long)(soon - until) < 0) {
-        return soon;
-    }
-    return until;
 }
 
 void
 sound_shutdown(void)
 {
-    if (g_clip == NULL && g_fp == NULL && g_win < 0 && !g_playing) {
+    UiState *ui;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use || ui->windows[i].draw_content != draw_sound) {
+            continue;
+        }
+        plat_log("sound shutdown");
+        ui->windows[i].close_query = NULL;
+        release_current();
+        g_win = -1;
+        g_down = 0;
+        g_over = 0;
+        g_played = 0;
+        ui_window_destroy(i);
+    }
+#ifndef FINDER_APP_DXE
+    app_module_collect();
+#endif
+}
+
+static void
+sound_app_loop(void *state, const DfAppWorkEvent *work)
+{
+    unsigned long bucket;
+
+    (void)state;
+    if (work == NULL || work->token != SOUND_PLAY_TOKEN) {
         return;
     }
-    plat_log("sound shutdown");
+    apply_focus_hold();
+    if (!g_playing || g_paused) {
+        return;
+    }
+    pump();
+    if (g_playing && !g_paused && !g_dragging) {
+        bucket = media_ms() / 200ul;
+        if (bucket != g_paint_bucket) {
+            g_paint_bucket = bucket;
+            invalidate_sound();
+        }
+    }
+    sound_arm(SOUND_PLAY_MS);
+}
+
+static int32_t
+sound_app_init(const DfAppHostApiV1 *host, DfAppHandle app, void **state)
+{
+    if (host == NULL || state == NULL || host->size < sizeof(*host)
+        || host->audio_open == NULL || host->dialog_request == NULL) {
+        return DF_APP_ERROR;
+    }
+    g_host = host;
+    g_app = app;
+    APP_ALLOC_BIND(app);
+    *state = NULL;
+    return DF_APP_OK;
+}
+
+static int32_t
+sound_app_open(void *state, const DfAppOpenRequest *request)
+{
+    char path[FS_PATH_N];
+
+    (void)state;
+    if (request == NULL || request->size < sizeof(*request)) {
+        return DF_APP_ERROR;
+    }
+    if (request->document == 0) {
+        sound_open_another();
+        return DF_APP_OK;
+    }
+    if (finder_document_logical_path(request->document, path, sizeof(path)) != 0) {
+        return DF_APP_ERROR;
+    }
+    return sound_open_document(path, request->document) >= 0 ? DF_APP_OK : DF_APP_ERROR;
+}
+
+static int32_t
+sound_app_event(void *state, const DfAppEvent *event)
+{
+    const DfAppDialogEvent *dialog;
+
+    (void)state;
+    if (event == NULL || event->kind != DF_APP_EVENT_DIALOG) {
+        return DF_APP_UNHANDLED;
+    }
+    if (event->payload == NULL || event->payload_size < sizeof(DfAppDialogEvent)) {
+        return DF_APP_ERROR;
+    }
+    dialog = (const DfAppDialogEvent *)event->payload;
+    if (dialog->result == DF_APP_ERROR) {
+        ui_error("There is not enough memory.");
+        return DF_APP_ERROR;
+    }
+    if (dialog->result != 1 || dialog->document == 0) {
+        return DF_APP_HANDLED;
+    }
+    if (!fs_is_sound_name(dialog->path)) {
+        ui_error("This file is not a sound.");
+        return DF_APP_HANDLED;
+    }
+    if (sound_open_document(dialog->path, dialog->document) < 0) {
+        return DF_APP_ERROR;
+    }
+    return DF_APP_HANDLED;
+}
+
+static void
+sound_app_closed(void *state, DfAppWindow window, uint32_t reason)
+{
+    (void)state;
+    (void)window;
+    (void)reason;
+}
+
+static void
+sound_app_shutdown(void *state)
+{
+    (void)state;
     release_current();
     g_win = -1;
-    g_down = 0;
-    g_over = 0;
-    g_played = 0;
+    g_host = NULL;
+    g_app = 0;
+    APP_ALLOC_BIND(0);
 }
+
+#ifdef FINDER_APP_DXE
+const SoundProviderV1 finder_sound_v1 = {
+    {sizeof(SoundProviderV1), DF_APP_ABI_MAJOR, DF_APP_ABI_MINOR, sound_app_init,
+     sound_app_open, sound_app_event, NULL, sound_app_loop, NULL, sound_app_closed,
+     sound_app_shutdown},
+    sound_open_path,
+    sound_tick,
+    sound_is_playing,
+    sound_front_is,
+    sound_press_play,
+    sound_press_stop,
+    sound_open_another,
+    sound_show_info,
+    sound_shutdown};
+#else
+const DfAppApiV1 sound_app_v1 = {sizeof(DfAppApiV1),
+                                 DF_APP_ABI_MAJOR,
+                                 DF_APP_ABI_MINOR,
+                                 sound_app_init,
+                                 sound_app_open,
+                                 sound_app_event,
+                                 NULL,
+                                 sound_app_loop,
+                                 NULL,
+                                 sound_app_closed,
+                                 sound_app_shutdown};
+#endif

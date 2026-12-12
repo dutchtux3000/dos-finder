@@ -29,8 +29,8 @@ static int copied_letter;
 static char copied_folder[UI_FIELD_N];
 
 int
-wizard_copy(const char *src, int letter, const char *folder,
-            FsHooks *hk, char *missing, int missing_n)
+wizard_copy(const char *src, int letter, const char *folder, FsHooks *hk, char *missing,
+            int missing_n)
 {
     (void)src;
     (void)hk;
@@ -42,16 +42,31 @@ wizard_copy(const char *src, int letter, const char *folder,
     return copy_result;
 }
 
-int wizard_has_finder(int letter, const char *folder)
+int
+wizard_has_finder(int letter, const char *folder)
 {
     (void)letter;
     (void)folder;
     return existing;
 }
-void wizard_alert(const char *msg) { (void)msg; alerts++; }
-void wizard_error(const char *msg) { (void)msg; errors++; }
-void wizard_beep(void) { }
-int wizard_confirm(const char *msg, const char *a, const char *b)
+void
+wizard_alert(const char *msg)
+{
+    (void)msg;
+    alerts++;
+}
+void
+wizard_error(const char *msg)
+{
+    (void)msg;
+    errors++;
+}
+void
+wizard_beep(void)
+{
+}
+int
+wizard_confirm(const char *msg, const char *a, const char *b)
 {
     if (strcmp(b, "Yes") == 0) {
         assert(strcmp(msg, "Cancel installation and quit?") == 0);
@@ -295,8 +310,7 @@ test_field_cursor(void)
     lay_of(w, &L);
     g_field.focused = 0;
     assert(install_ibeam(w, L.field_x, L.field_y));
-    assert(install_ibeam(w, L.field_x + L.field_w - 1,
-                        L.field_y + L.field_h - 1));
+    assert(install_ibeam(w, L.field_x + L.field_w - 1, L.field_y + L.field_h - 1));
     assert(!install_ibeam(w, L.field_x - 1, L.field_y));
     assert(!install_ibeam(w, L.field_x + L.field_w, L.field_y));
     assert(!install_ibeam(w, L.field_x, L.field_y - 1));
@@ -361,7 +375,10 @@ test_help_pages(void)
         assert(g_page == page && !g_quit);
         if (idx < 0) {
             for (i = 0; i < UI_MAX_WINDOWS; i++) {
-                if (ui->windows[i].in_use && strcmp(ui->windows[i].title, "Help") == 0) idx = i;
+                if (ui->windows[i].in_use
+                    && strcmp(ui->windows[i].title, "Help") == 0) {
+                    idx = i;
+                }
             }
         }
         assert(idx > 0 && ui->active_win == idx);
@@ -468,16 +485,14 @@ static void
 test_options(void)
 {
     InstallOptions opts;
-    char *help[] = { "INSTALL", "/log", "/HeLp" };
-    char *short_help[] = { "INSTALL", "/?" };
-    char *diagnostics[] = {
-        "INSTALL", "/DeBuG-ReDrAw", "/perf", "--mem", "--log"
-    };
-    char *direct[] = { "INSTALL", "/D", "c:\\finder" };
-    char *console[] = { "INSTALL", "/NoUi", "/Y", "/d", "c:\\finder" };
-    char *no_dest[] = { "INSTALL", "/noui", "/y" };
-    char *no_replace[] = { "INSTALL", "/noui", "/d", "c:\\finder" };
-    char *no_value[] = { "INSTALL", "/d", "/y", "/noui" };
+    char *help[] = {"INSTALL", "/log", "/HeLp"};
+    char *short_help[] = {"INSTALL", "/?"};
+    char *diagnostics[] = {"INSTALL", "/DeBuG-ReDrAw", "/perf", "--mem", "--log"};
+    char *direct[] = {"INSTALL", "/D", "c:\\finder"};
+    char *console[] = {"INSTALL", "/NoUi", "/Y", "/d", "c:\\finder"};
+    char *no_dest[] = {"INSTALL", "/noui", "/y"};
+    char *no_replace[] = {"INSTALL", "/noui", "/d", "c:\\finder"};
+    char *no_value[] = {"INSTALL", "/d", "/y", "/noui"};
 
     assert(wants_help(3, help) && wants_help(2, short_help));
     assert(!wants_help(5, diagnostics));

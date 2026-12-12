@@ -1,11 +1,23 @@
 # Sound
 
 Sound plays WAV, MP3, MIDI, and tracker modules (MOD, S3M, and XM).
-Open one from a folder or a zip. Closing the window shrinks it back to
-that icon. When the folder is already closed, it shrinks to the closest
+Open one from a folder or a zip, or choose **Sound Player** under
+**DF > Applications** to pick a file. Closing the window shrinks it
+back to the file icon. When the folder is already closed, it shrinks to the closest
 open folder window, or to the drive icon on the desktop.
 The window title is the file name; this is separate from the
 [CD player](cd.md), which controls a disc in a drive.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| Space on the slider | Play or pause the sound. |
+| Ctrl+S | Stop and return to the beginning. |
+| Left or Right on slider | Seek backward or forward five seconds. |
+| Home or End on slider | Seek to the beginning or end. |
+
+See [General Shortcuts](shortcuts.md) for shared keys.
 
 ## Playback controls
 
@@ -16,24 +28,21 @@ skips missing or blank lines. The window fits the lines shown. Long
 lines end in an ellipsis. MP3 tag characters outside the DOS font
 appear as question marks.
 
-Use Tab or Shift+Tab to move among the available player controls.
-Enter or Space activates a focused button. On the position slider,
-Left and Right seek five seconds, and Home and End seek to the bounds.
 When this window is in front, the menu bar shows **File** and **Controls**
 in place of the Finder menus, the same way a picture window shows File and
 Image. **Controls** holds the player commands.
 
-- **Play** or **Pause** (Space), and the Play/Pause button, start playback,
+- **Play** or **Pause**, and the Play/Pause button, start playback,
   pause it, or resume from the pause point. The menu row reads Pause while
   the file is playing, and Play while it is paused or stopped.
-- **Stop** (Ctrl+S), and the Stop button, end playback and return to the
+- **Stop**, and the Stop button, end playback and return to the
   beginning.
 - Drag the position slider to seek within the file.
 
-**File > Open** (Ctrl+O) chooses another sound. It starts in the folder
+**File > Open** chooses another sound. It starts in the folder
 that contains the current file, and that file is a name in the list.
-A name that is not a sound is refused, and the file already open stays. **File > Close** is Ctrl+W.
-**File > Sound information** (Ctrl+I) opens [Info](info.md) for this file.
+A name that is not a sound is refused, and the file already open stays.
+**File > Sound information** opens [Info](info.md) for this file.
 The [CD player](cd.md) keeps the Finder menus.
 
 The status line distinguishes playing, paused, and stopped. The elapsed
@@ -47,16 +56,16 @@ When the file ends, Sound plays the audio still queued on the device
 before returning to the beginning.
 
 A tracker module plays once and then stops. There is no loop button.
-Opening another sound or closing the window releases the previous
-tracker module's sample buffers.
 WAV, MP3, and tracker modules use the PCM level. MIDI uses the MIDI
 level.
 
 ## Playback while you work
 By default, a playing file pauses when its window loses focus and resumes
-when it comes to the front. In [Settings](settings.md), Screen > Performance,
-enable **Continue playing out of focus** to keep it playing in the background.
-A file you paused yourself remains paused.
+when it comes to the front. In the Controls menu, **Continue playing out
+of focus** keeps it playing in the background. A check mark shows the
+choice, and the choice is saved when you choose it. A file you paused
+yourself remains paused. While a file is playing,
+playback continues during dialogs and the screensaver.
 
 Copy, Move, and Delete temporarily pause file playback until the operation
 ends. Search pauses a playing file during its walk and then resumes it.
@@ -65,8 +74,13 @@ This differs from audio CD behavior, where the drive plays the disc.
 ## Volume and playback problems
 Use [Sound mixer](mixer.md) for Master, PCM, and MIDI levels and mute.
 Check both the relevant channel and Master when playback is silent.
-A file that cannot be decoded shows an error with a reason. Opening sound
-from a protected zip can also need the archive password.
+A file that cannot be decoded shows an error with a reason. MP3 sample
+rates from 8,000 to 45,454 Hz are supported. Opening sound from a
+protected zip can also need the archive password.
+
+On DOS, playing a sound needs files that come with Finder. If one is
+missing or cannot be read, Finder shows an error and that sound does
+not play. Other sounds still open. Get Info still works.
 
 On DOS, Finder queues more audio after a missed Sound Blaster refill,
 up to six periods if DOS memory permits. At 44.1 kHz this gives Finder
@@ -86,7 +100,7 @@ from a zip use a temporary copy; playing them does not update the archive.
 See [Folders](folder.md) for extraction and copying.
 
 ## File information
-Select the file and choose **File > Get Info** or press **Ctrl+I**.
+Select the file and choose **File > Get Info**.
 WAV shows the format, rate, channels, and length. For MP3, the
 available title, artist, and album tags appear above Length and Format.
 MIDI shows the

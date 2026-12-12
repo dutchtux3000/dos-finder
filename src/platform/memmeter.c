@@ -7,6 +7,9 @@ static int g_on;
 static int g_seen;
 static unsigned long g_used;
 static unsigned long g_peak;
+static MemAppUsage g_apps[MEM_APP_MAX];
+static int g_app_count;
+static int (*g_read_apps)(MemAppUsage *, int);
 
 static void
 clear_sample(void)
@@ -14,23 +17,53 @@ clear_sample(void)
     g_seen = 0;
     g_used = 0;
     g_peak = 0;
+    g_app_count = 0;
+}
+
+void
+mem_set_app_reader(int (*reader)(MemAppUsage *, int))
+{
+    g_read_apps = reader;
+}
+
+int
+mem_read_apps(MemAppUsage *out, int max)
+{
+    return g_read_apps && out && max > 0 ? g_read_apps(out, max) : 0;
+}
+
+unsigned long
+mem_shared_k(unsigned long used_k, const MemAppUsage *apps, int n)
+{
+    unsigned long long bytes;
+    int i;
+
+    bytes = 0;
+    for (i = 0; i < n; i++) {
+        bytes += apps[i].bytes;
+    }
+    return bytes / 1024 < used_k ? used_k - (unsigned long)(bytes / 1024) : 0;
+}
+
+static void
+mem_format_app_kib(unsigned long bytes, char *out, int size)
+{
+    snprintf(out, (size_t)size, "%lu.%lu KiB", bytes / 1024,
+             ((bytes % 1024) * 10) / 1024);
 }
 
 /* Same file-size scale as Finder memory in About, starting from KB. */
 static void
-scale_kb(unsigned long kb, char *tmp, int n)
+format_kb(unsigned long kb, char *buf, int n)
 {
-    static const char *suffix[] = { "", "K", "MB", "GB", "TB" };
+    static const char *suffix[] = {"KB", "MB", "GB", "TB"};
     unsigned long rem_hi, rem_lo, sub, frac;
     int unit;
 
-    if (tmp == NULL || n < 2) {
-        return;
-    }
-    unit = 1;
+    unit = 0;
     rem_hi = 0;
     rem_lo = 0;
-    while (unit < 4 && kb >= 1024ul) {
+    while (unit < 3 && kb >= 1024ul) {
         rem_lo = rem_hi;
         rem_hi = kb % 1024ul;
         kb /= 1024ul;
@@ -38,32 +71,7 @@ scale_kb(unsigned long kb, char *tmp, int n)
     }
     sub = rem_hi * 1024ul + rem_lo;
     frac = (sub * 100ul) / (1024ul * 1024ul);
-    snprintf(tmp, (size_t)n, "%lu.%02lu%s", kb, frac, suffix[unit]);
-}
-
-/* "1.50MB" becomes "1.50 MB", matching About. */
-static void
-format_kb(unsigned long kb, char *buf, int n)
-{
-    char raw[32];
-    int i, j;
-
-    if (buf == NULL || n < 2) {
-        return;
-    }
-    scale_kb(kb, raw, (int)sizeof(raw));
-    j = 0;
-    for (i = 0; raw[i] != '\0' && j < n - 1; i++) {
-        if (raw[i] >= 'A' && raw[i] <= 'Z' && j > 0
-            && buf[j - 1] >= '0' && buf[j - 1] <= '9') {
-            buf[j++] = ' ';
-            if (j >= n - 1) {
-                break;
-            }
-        }
-        buf[j++] = raw[i];
-    }
-    buf[j] = '\0';
+    snprintf(buf, (size_t)n, "%lu.%02lu %s", kb, frac, suffix[unit]);
 }
 
 void
@@ -126,14 +134,29 @@ mem_note(unsigned long used_k)
 int
 mem_sample(void)
 {
+    MemAppUsage apps[MEM_APP_MAX];
     unsigned long used;
+    int n, i, changed;
 
     if (!g_on) {
         return 0;
     }
     used = 0;
     plat_mem_info(NULL, &used);
-    return mem_note(used);
+    changed = mem_note(used);
+    n = mem_read_apps(apps, MEM_APP_MAX);
+    if (n != g_app_count) {
+        changed = 1;
+    }
+    for (i = 0; i < n; i++) {
+        if (i >= g_app_count || g_apps[i].bytes != apps[i].bytes
+            || strcmp(g_apps[i].name, apps[i].name) != 0) {
+            g_apps[i] = apps[i];
+            changed = 1;
+        }
+    }
+    g_app_count = n;
+    return changed;
 }
 
 void
@@ -151,19 +174,25 @@ mem_snap(MemSnap *out)
 int
 mem_format(char rows[][PERF_ROW], int max_rows)
 {
-    char scaled[32], peak[32], line[160];
-    int i;
+    char scaled[32], peak[32], line[160], app_kib[24];
+    int i, n;
 
     if (!g_on || !g_seen || rows == NULL || max_rows < 1) {
         return 0;
     }
     format_kb(g_used, scaled, (int)sizeof(scaled));
     format_kb(g_peak, peak, (int)sizeof(peak));
-    snprintf(line, sizeof(line), "Memory %s (%luK)  peak %s (%luK)",
-             scaled, g_used, peak, g_peak);
-    for (i = 0; i < PERF_ROW - 1 && line[i] != '\0'; i++) {
-        rows[0][i] = line[i];
+    snprintf(line, sizeof(line), "Memory %s (%luKB)  peak %s (%luKB)", scaled, g_used,
+             peak, g_peak);
+    snprintf(rows[0], PERF_ROW, "%.*s", PERF_ROW - 1, line);
+    n = 1;
+    if (g_read_apps && n < max_rows) {
+        snprintf(rows[n++], PERF_ROW, "Finder and shared  %lu KiB",
+                 mem_shared_k(g_used, g_apps, g_app_count));
     }
-    rows[0][i] = '\0';
-    return 1;
+    for (i = 0; i < g_app_count && n < max_rows; i++) {
+        mem_format_app_kib(g_apps[i].bytes, app_kib, (int)sizeof(app_kib));
+        snprintf(rows[n++], PERF_ROW, "  %.44s  %s", g_apps[i].name, app_kib);
+    }
+    return n;
 }

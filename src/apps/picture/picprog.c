@@ -2,9 +2,7 @@
 #include "apps/picture/picprog.h"
 
 /* Read 10, decode 50, prepare 10, map 30. The sum is PIC_LOAD_SCALE. */
-static const unsigned long g_weight[PIC_PHASE_N] = {
-    1000ul, 5000ul, 1000ul, 3000ul
-};
+static const unsigned long g_weight[PIC_PHASE_N] = {1000ul, 5000ul, 1000ul, 3000ul};
 
 static int g_active;
 static int g_cancelable;
@@ -163,8 +161,8 @@ pic_load_visible(void)
 }
 
 int
-pic_load_note(int phase, const char *stage, unsigned long done,
-              unsigned long total, unsigned long now_ms)
+pic_load_note(int phase, const char *stage, unsigned long done, unsigned long total,
+              unsigned long now_ms)
 {
     unsigned long elapsed, next;
     int stage_changed, paint;
@@ -200,8 +198,7 @@ pic_load_note(int phase, const char *stage, unsigned long done,
     if (stage_changed) {
         paint = 1;
     }
-    if (g_last_paint > now_ms
-        || now_ms - g_last_paint >= PIC_LOAD_PAINT_MS) {
+    if (g_last_paint > now_ms || now_ms - g_last_paint >= PIC_LOAD_PAINT_MS) {
         paint = 1;
     }
     if (paint) {

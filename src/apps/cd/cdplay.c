@@ -1,3 +1,4 @@
+#include "host/app_alloc.h"
 #include "res/resources.h"
 #include "shell/window.h"
 #include "apps/help/topics.h"
@@ -13,9 +14,12 @@
 #include <stdio.h>
 #include <string.h>
 #include <mgrxkeys.h>
-#include "apps/cd/cdplay.h"
+#include "apps/cd/provider.h"
 #include "shell/app.h"
+#include "shell/selection.h"
 #include "fs/fs.h"
+#include "host/activity.h"
+#include "host/app_module.h"
 #include "platform/plat.h"
 #include "ui/finderui.h"
 
@@ -32,6 +36,8 @@
 /* The drive plays the audio. The clock and the next-track check share
  * this interval. A file player still wakes faster to refill its buffer. */
 #define CD_CLOCK_MS 200
+#define CD_PLAY_TOKEN 1u
+#define CD_WORK (DF_APP_WORK_NORMAL | DF_APP_WORK_MODAL | DF_APP_WORK_SCREENSAVER)
 /* Wait out the folder open, then start this track again. A second
  * try covers a play that the open stops. Then the button shows Play. */
 #define CD_HOLD_WAIT 400
@@ -63,9 +69,17 @@ typedef struct CdLay {
     int label_x;
 } CdLay;
 
+APP_ALLOC_DEFINE_OWNER()
+
 static int g_win = -1;
 static int g_playing;
 static int g_paused;
+/* Host operation holds. Distinct from the drive's own pause
+ * and from the stuck-frame timer below. */
+static int g_op_holds;
+static int g_op_paused;
+static uint32_t g_activity;
+static uint32_t g_activity_device;
 static int g_played;
 static int g_down;
 static int g_focus;
@@ -92,6 +106,8 @@ static int g_pop_scroll;
 static int g_pop_skip;
 static char g_logical[FS_PATH_N];
 static char g_title[UI_TITLE_N];
+static const DfAppHostApiV1 *g_host;
+static DfAppHandle g_app;
 
 static void draw_cd(UiWindow *w);
 static void draw_pop_list(UiWindow *w);
@@ -105,6 +121,8 @@ static int cd_play_from(unsigned long off);
 static void cd_enter(int letter);
 static int frame_in_track(unsigned long frame);
 static void cd_apply_title(void);
+static void cdplay_pause(void);
+static void cdplay_resume(void);
 
 static void
 copy_text(char *dst, int n, const char *src)
@@ -122,6 +140,92 @@ copy_text(char *dst, int n, const char *src)
         dst[i] = src[i];
     }
     dst[i] = '\0';
+}
+
+static int
+disc_tracks(int letter, FsCdTrack *out, int max, int *n)
+{
+    static DfAppDiscToc toc;
+    int i, count, rc;
+
+    if (n != NULL) {
+        *n = 0;
+    }
+    memset(&toc, 0, sizeof(toc));
+    toc.size = sizeof(toc);
+    rc = g_host->disc_tracks(g_app, letter, &toc);
+    if (rc != 0) {
+        return rc;
+    }
+    count = toc.count;
+    if (count > max) {
+        count = max;
+    }
+    if (count < 0) {
+        count = 0;
+    }
+    for (i = 0; i < count; i++) {
+        out[i].number = toc.track[i].number;
+        out[i].start_frame = toc.track[i].start_frame;
+        out[i].frames = toc.track[i].frames;
+        out[i].bytes = toc.track[i].frames * 2352ul;
+    }
+    if (n != NULL) {
+        *n = count;
+    }
+    return 0;
+}
+
+static int
+disc_play(int letter, unsigned long start, unsigned long nframes)
+{
+    return g_host->disc_play(g_app, letter, (uint32_t)start, (uint32_t)nframes);
+}
+
+static int
+disc_stop(int letter)
+{
+    return g_host->disc_stop(g_app, letter);
+}
+
+static int
+disc_resume(int letter)
+{
+    return g_host->disc_resume(g_app, letter);
+}
+
+static int
+disc_position(int letter, unsigned long *frame, int *playing, int *paused)
+{
+    uint32_t got;
+    int32_t play, pause;
+    int rc;
+
+    got = 0;
+    play = 0;
+    pause = 0;
+    rc = g_host->disc_position(g_app, letter, &got, &play, &pause);
+    *frame = got;
+    *playing = play;
+    *paused = pause;
+    return rc;
+}
+
+static void
+disc_keep(int letter)
+{
+    g_host->disc_keep_playing(g_app, letter);
+}
+
+static void
+cd_arm(void)
+{
+    if (g_playing && !g_paused) {
+        (void)app_module_schedule_id("CDPLAYER.APP", CD_PLAY_TOKEN, CD_CLOCK_MS,
+                                     CD_WORK);
+        return;
+    }
+    app_module_cancel_id("CDPLAYER.APP", CD_PLAY_TOKEN);
 }
 
 static int
@@ -144,15 +248,94 @@ invalidate_cd(void)
     }
 }
 
+static int
+cd_on_hold(void *ctx, uint32_t activity, uint32_t token, uint32_t reason)
+{
+    (void)ctx;
+    (void)activity;
+    (void)token;
+    (void)reason;
+    if (g_op_holds >= 8 || !g_playing) {
+        return DF_APP_ERROR;
+    }
+    if (!g_paused) {
+        cdplay_pause();
+        if (!g_paused) {
+            return DF_APP_ERROR;
+        }
+        g_op_paused = 1;
+    }
+    g_op_holds++;
+    return DF_APP_HANDLED;
+}
+
+static void
+cd_on_release(void *ctx, uint32_t activity, uint32_t token)
+{
+    (void)ctx;
+    (void)activity;
+    (void)token;
+    if (g_op_holds > 0) {
+        g_op_holds--;
+    }
+    if (g_op_holds == 0 && g_op_paused) {
+        g_op_paused = 0;
+        cdplay_resume();
+    }
+}
+
+static void
+cd_activity_sync(void)
+{
+    uint32_t device, id;
+
+    if (g_playing && g_letter != 0) {
+        device = (uint32_t)g_letter;
+        if (g_activity != 0 && g_activity_device == device) {
+            cd_arm();
+            return;
+        }
+        if (g_activity != 0) {
+            app_activity_silence(g_activity);
+            g_activity = 0;
+            g_activity_device = 0;
+            g_op_holds = 0;
+            g_op_paused = 0;
+        }
+        id = app_activity_listen(DF_APP_ACTIVITY_DEVICE, device, cd_on_hold,
+                                 cd_on_release, NULL);
+        if (id == 0) {
+            cdplay_pause();
+            g_op_paused = 0;
+            g_op_holds = 0;
+            cd_arm();
+            return;
+        }
+        g_activity = id;
+        g_activity_device = device;
+        cd_arm();
+        return;
+    }
+    if (g_activity != 0) {
+        app_activity_silence(g_activity);
+        g_activity = 0;
+        g_activity_device = 0;
+        g_op_holds = 0;
+        g_op_paused = 0;
+    }
+    cd_arm();
+}
+
 static void
 stop_hardware(void)
 {
     if (g_letter != 0) {
-        plat_cd_stop(g_letter);
-        plat_cd_stop(g_letter);
+        disc_stop(g_letter);
+        disc_stop(g_letter);
     }
     g_playing = 0;
     g_paused = 0;
+    cd_activity_sync();
 }
 
 static void
@@ -381,25 +564,33 @@ status_text_w(const char *s)
 }
 
 static void
-draw_cd_popup(int x, int y, int w, int h, const char *label,
-              int pressed, int disabled, int focused)
+draw_cd_popup(int x, int y, int w, int h, const char *label, int pressed, int disabled,
+              int focused)
 {
-    if (disabled) ui_draw_popup_disabled(x, y, w, h, label);
-    else ui_draw_popup(x, y, w, h, label, pressed, focused);
+    if (disabled) {
+        ui_draw_popup_disabled(x, y, w, h, label);
+    } else {
+        ui_draw_popup(x, y, w, h, label, pressed, focused);
+    }
 }
 
 /* mark: 0 play, 1 pause, 2 stop, 3 prev, 4 next. */
 static void
-draw_glyph_button(int x, int y, int w, int h, int gw, int gh,
-                  int pressed, int mark, int disabled, int focused)
+draw_glyph_button(int x, int y, int w, int h, int gw, int gh, int pressed, int mark,
+                  int disabled, int focused)
 {
     UiGlyphDraw draw;
 
     draw = ui_draw_play_glyph;
-    if (mark == 1) draw = ui_draw_pause_glyph;
-    else if (mark == 2) draw = ui_draw_stop_glyph;
-    else if (mark == 3) draw = ui_draw_prev_glyph;
-    else if (mark == 4) draw = ui_draw_next_glyph;
+    if (mark == 1) {
+        draw = ui_draw_pause_glyph;
+    } else if (mark == 2) {
+        draw = ui_draw_stop_glyph;
+    } else if (mark == 3) {
+        draw = ui_draw_prev_glyph;
+    } else if (mark == 4) {
+        draw = ui_draw_next_glyph;
+    }
     ui_draw_glyph_button(x, y, w, h, draw, gw, gh, pressed, disabled, focused);
 }
 
@@ -503,7 +694,7 @@ cd_enter(int letter)
     g_hold_tries = 0;
     n = 0;
     if (letter != 0) {
-        rc = fs_cd_audio(letter, g_tracks, PLAT_CD_MAX, &n);
+        rc = disc_tracks(letter, g_tracks, PLAT_CD_MAX, &n);
         if (rc != 0) {
             n = 0;
         }
@@ -524,6 +715,7 @@ cd_play_from(unsigned long off)
 
     if (!transport_ready()) {
         plat_beep();
+        cd_activity_sync();
         return -1;
     }
     total = g_tracks[g_i].frames;
@@ -533,22 +725,24 @@ cd_play_from(unsigned long off)
     nframes = total - off;
     if (nframes == 0) {
         if (g_playing || g_paused) {
-            plat_cd_stop(g_letter);
-            plat_cd_stop(g_letter);
+            disc_stop(g_letter);
+            disc_stop(g_letter);
             g_playing = 0;
             g_paused = 0;
             g_played = 1;
         }
         g_off = off;
+        cd_activity_sync();
         return 0;
     }
-    plat_cd_stop(g_letter);
-    plat_cd_stop(g_letter);
+    disc_stop(g_letter);
+    disc_stop(g_letter);
     start = g_tracks[g_i].start_frame + off;
-    rc = plat_cd_play(g_letter, start, nframes);
+    rc = disc_play(g_letter, start, nframes);
     g_off = off;
     if (rc != 0) {
         plat_log("cd play %s: result %d", g_logical, rc);
+        cd_activity_sync();
         return rc;
     }
     g_playing = 1;
@@ -556,6 +750,10 @@ cd_play_from(unsigned long off)
     g_played = 1;
     g_paint_bucket = (off * 1000ul / 75ul) / (unsigned long)CD_CLOCK_MS;
     plat_log("cd play %s: result %d", g_logical, 0);
+    cd_activity_sync();
+    if (g_op_holds > 0 && !g_paused) {
+        cdplay_pause();
+    }
     return 0;
 }
 
@@ -753,8 +951,7 @@ static void
 inval_list(const UiWindow *w)
 {
     if (w != NULL && w->pop_w > 0 && w->pop_h > 0) {
-        ui_invalidate(w->pop_x, w->pop_y,
-                      w->pop_w + UI_SHADOW, w->pop_h + UI_SHADOW);
+        ui_invalidate(w->pop_x, w->pop_y, w->pop_w + UI_SHADOW, w->pop_h + UI_SHADOW);
         return;
     }
     ui_invalidate_window(w);
@@ -814,8 +1011,7 @@ cd_pop_dismiss(UiWindow *w)
     }
     old_h = w->pop_h;
     if (w->pop_w > 0 && old_h > 0) {
-        ui_invalidate(w->pop_x, w->pop_y,
-                      w->pop_w + UI_SHADOW, old_h + UI_SHADOW);
+        ui_invalidate(w->pop_x, w->pop_y, w->pop_w + UI_SHADOW, old_h + UI_SHADOW);
     }
     w->pop_open = 0;
     w->pop_x = 0;
@@ -882,8 +1078,8 @@ pop_row_at(const UiWindow *w, int mx, int my)
     int x, y, pw, ph;
 
     pop_rect(w, &x, &y, &pw, &ph);
-    return ui_choice_row_at(x, y, pw, CD_POP_ROW, pop_count(),
-                             g_pop_scroll, pop_rows_fit(w), mx, my);
+    return ui_choice_row_at(x, y, pw, CD_POP_ROW, pop_count(), g_pop_scroll,
+                            pop_rows_fit(w), mx, my);
 }
 
 static void
@@ -1064,8 +1260,11 @@ pop_event(UiWindow *w, GrEvent *ev)
         row = pop_row_at(w, mx, my);
         row = ui_choice_release(row, g_pop_skip, pop_on_button(w, mx, my));
         g_pop_skip = 0;
-        if (row >= 0) pop_choose(w, row);
-        else if (row != UI_CHOICE_KEEP) cd_pop_dismiss(w);
+        if (row >= 0) {
+            pop_choose(w, row);
+        } else if (row != UI_CHOICE_KEEP) {
+            cd_pop_dismiss(w);
+        }
         return 1;
     }
     return 1;
@@ -1086,8 +1285,8 @@ draw_pop_list(UiWindow *w)
     if (pop_count() < 1) return;
     pop_rect(w, &x, &y, &pw, &ph);
     ui_draw_choice_list(x, y, pw, CD_POP_ROW, pop_count(), g_pop_scroll,
-                         pop_rows_fit(w), pop_selected(), g_pop_hilite,
-                         choice_label, NULL);
+                        pop_rows_fit(w), pop_selected(), g_pop_hilite, choice_label,
+                        NULL);
 }
 
 static void
@@ -1103,19 +1302,20 @@ draw_cd(UiWindow *w)
     (void)ch;
     cd_layout(w, &lay);
     if (g_pop != POP_DRIVE) {
-        draw_cd_popup(lay.drive_x, lay.drive_y, lay.drive_w, UI_BTN_H,
-                      drive_caption(), g_down == 6 && g_over, g_ndrives < 1,
+        draw_cd_popup(lay.drive_x, lay.drive_y, lay.drive_w, UI_BTN_H, drive_caption(),
+                      g_down == 6 && g_over, g_ndrives < 1,
                       g_focus == 6 && ui_window_front() == g_win);
     }
     if (g_pop != POP_TRACK) {
-        draw_cd_popup(lay.tpop_x, lay.tpop_y, lay.tpop_w, UI_BTN_H,
-                      track_caption(), g_down == 7 && g_over, g_n < 1,
+        draw_cd_popup(lay.tpop_x, lay.tpop_y, lay.tpop_w, UI_BTN_H, track_caption(),
+                      g_down == 7 && g_over, g_n < 1,
                       g_focus == 7 && ui_window_front() == g_win);
     }
-    if (g_focus == 3 && transport_ready() && ui_window_front() == g_win)
+    if (g_focus == 3 && transport_ready() && ui_window_front() == g_win) {
         ui_draw_focus_outline(lay.track_x, lay.track_y, lay.track_w, CD_ROW, 3);
-    draw_pos_slider(lay.track_x, lay.track_y, lay.track_w,
-                    media_ms(), media_total_ms());
+    }
+    draw_pos_slider(lay.track_x, lay.track_y, lay.track_w, media_ms(),
+                    media_total_ms());
     if (g_playing && !g_paused) {
         gw = ui_pause_glyph_w();
         gh = ui_pause_glyph_h();
@@ -1125,34 +1325,29 @@ draw_cd(UiWindow *w)
         gh = ui_play_glyph_h();
         mark = 0;
     }
-    draw_glyph_button(lay.prev_x, lay.play_y, lay.prev_w, UI_BTN_H,
-                      ui_prev_glyph_w(), ui_prev_glyph_h(),
-                      g_down == 4 && g_over, 3, !can_step(-1),
+    draw_glyph_button(lay.prev_x, lay.play_y, lay.prev_w, UI_BTN_H, ui_prev_glyph_w(),
+                      ui_prev_glyph_h(), g_down == 4 && g_over, 3, !can_step(-1),
                       g_focus == 4 && ui_window_front() == g_win);
-    draw_glyph_button(lay.play_x, lay.play_y, lay.play_w, UI_BTN_H,
-                      gw, gh, g_down == 1 && g_over, mark, !transport_ready(),
+    draw_glyph_button(lay.play_x, lay.play_y, lay.play_w, UI_BTN_H, gw, gh,
+                      g_down == 1 && g_over, mark, !transport_ready(),
                       g_focus == 1 && ui_window_front() == g_win);
-    draw_glyph_button(lay.stop_x, lay.stop_y, lay.stop_w, UI_BTN_H,
-                      ui_stop_glyph_w(), ui_stop_glyph_h(),
-                      g_down == 2 && g_over, 2, !transport_ready(),
+    draw_glyph_button(lay.stop_x, lay.stop_y, lay.stop_w, UI_BTN_H, ui_stop_glyph_w(),
+                      ui_stop_glyph_h(), g_down == 2 && g_over, 2, !transport_ready(),
                       g_focus == 2 && ui_window_front() == g_win);
-    draw_glyph_button(lay.next_x, lay.play_y, lay.next_w, UI_BTN_H,
-                      ui_next_glyph_w(), ui_next_glyph_h(),
-                      g_down == 5 && g_over, 4, !can_step(1),
+    draw_glyph_button(lay.next_x, lay.play_y, lay.next_w, UI_BTN_H, ui_next_glyph_w(),
+                      ui_next_glyph_h(), g_down == 5 && g_over, 4, !can_step(1),
                       g_focus == 5 && ui_window_front() == g_win);
     label = status_label();
     fmt_clock(clock, (int)sizeof(clock), media_ms(), media_total_ms());
     tw = status_text_w(clock);
     clock_x = cx + cw - CD_PAD - tw;
     if (clock_x > lay.label_x + CD_GAP) {
-        ui_clip_push(lay.label_x, lay.text_y, clock_x - CD_GAP - 1,
-                     lay.text_y + 7);
-        ui_text_font(&GrFont_PC6x8, lay.label_x, lay.text_y, label,
-                     GrBlack(), GrWhite());
+        ui_clip_push(lay.label_x, lay.text_y, clock_x - CD_GAP - 1, lay.text_y + 7);
+        ui_text_font(&GrFont_PC6x8, lay.label_x, lay.text_y, label, GrBlack(),
+                     GrWhite());
         ui_clip_pop();
     }
-    ui_text_font(&GrFont_PC8x8, clock_x, lay.text_y, clock,
-                 GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC8x8, clock_x, lay.text_y, clock, GrBlack(), GrWhite());
     /* Refresh the hanging rectangle before its clip is pushed. */
     sync_pop_rect(w);
 }
@@ -1167,14 +1362,20 @@ press_play(void)
         return;
     }
     if (g_playing && g_paused) {
+        if (g_op_holds > 0) {
+            g_op_paused = 1;
+            cd_arm();
+            invalidate_cd();
+            return;
+        }
         frame = 0;
         playing = 0;
         paused = 0;
-        plat_cd_position(g_letter, &frame, &playing, &paused);
+        disc_position(g_letter, &frame, &playing, &paused);
         /* A drive that fell back to the lead-in is stopped. MSCDEX
          * resume only continues a pause, so play from the offset. */
         if (paused && frame_in_track(frame)) {
-            rc = plat_cd_resume(g_letter);
+            rc = disc_resume(g_letter);
             if (rc != 0) {
                 ui_error("This CD cannot be played.");
                 plat_log("cd resume %s: result %d", g_logical, rc);
@@ -1191,7 +1392,10 @@ press_play(void)
             }
         }
     } else if (g_playing) {
-        rc = plat_cd_stop(g_letter);
+        if (g_op_holds > 0) {
+            g_op_paused = 0;
+        }
+        rc = disc_stop(g_letter);
         if (rc != 0) {
             ui_error("This CD cannot be played.");
             plat_log("cd pause %s: result %d", g_logical, rc);
@@ -1205,6 +1409,7 @@ press_play(void)
             ui_error("This CD cannot be played.");
         }
     }
+    cd_arm();
     invalidate_cd();
 }
 
@@ -1219,11 +1424,12 @@ press_stop(void)
     rc = 0;
     rc2 = 0;
     if (g_letter != 0) {
-        rc = plat_cd_stop(g_letter);
-        rc2 = plat_cd_stop(g_letter);
+        rc = disc_stop(g_letter);
+        rc2 = disc_stop(g_letter);
     }
     g_playing = 0;
     g_paused = 0;
+    cd_activity_sync();
     g_off = 0;
     g_played = 1;
     g_hold_ms = 0;
@@ -1268,14 +1474,22 @@ cd_focus_step(int direction)
     int order[7], n;
 
     n = 0;
-    if (g_ndrives > 0) order[n++] = 6;
-    if (g_n > 0) order[n++] = 7;
+    if (g_ndrives > 0) {
+        order[n++] = 6;
+    }
+    if (g_n > 0) {
+        order[n++] = 7;
+    }
     if (transport_ready()) {
         order[n++] = 3;
-        if (can_step(-1)) order[n++] = 4;
+        if (can_step(-1)) {
+            order[n++] = 4;
+        }
         order[n++] = 1;
         order[n++] = 2;
-        if (can_step(1)) order[n++] = 5;
+        if (can_step(1)) {
+            order[n++] = 5;
+        }
     }
     g_focus = ui_focus_next(order, n, g_focus, direction);
 }
@@ -1298,13 +1512,26 @@ cd_event(UiWindow *w, GrEvent *ev)
             cd_focus_step(step);
         } else if ((ev->p1 == GrKey_Return || ev->p1 == ' ') && g_focus != 3) {
             switch (g_focus) {
-            case 1: press_play(); break;
-            case 2: press_stop(); break;
-            case 4: cd_step(-1); break;
-            case 5: cd_step(1); break;
-            case 6: open_pop(w, POP_DRIVE, 0); break;
-            case 7: open_pop(w, POP_TRACK, 0); break;
-            default: return 0;
+            case 1:
+                press_play();
+                break;
+            case 2:
+                press_stop();
+                break;
+            case 4:
+                cd_step(-1);
+                break;
+            case 5:
+                cd_step(1);
+                break;
+            case 6:
+                open_pop(w, POP_DRIVE, 0);
+                break;
+            case 7:
+                open_pop(w, POP_TRACK, 0);
+                break;
+            default:
+                return 0;
             }
         } else if (g_focus == 3 && transport_ready()
                    && ui_slider_key(ev->p1, media_total_ms(), 5000, &ms)) {
@@ -1325,7 +1552,9 @@ cd_event(UiWindow *w, GrEvent *ev)
     my = (int)ev->p3;
     hit = hit_control(w, mx, my);
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
-        if (hit != 0) g_focus = hit;
+        if (hit != 0) {
+            g_focus = hit;
+        }
         if (hit == 6) {
             open_pop(w, POP_DRIVE, 1);
             return 1;
@@ -1442,7 +1671,7 @@ poll_disc(void)
     frame = 0;
     playing = 0;
     paused = 0;
-    plat_cd_position(g_letter, &frame, &playing, &paused);
+    disc_position(g_letter, &frame, &playing, &paused);
     if (g_playing && !g_paused && !playing && !paused) {
         /* The folder open stops the disc and the Q channel sits on
          * the lead-in. Resume cannot start it: the drive is stopped,
@@ -1450,15 +1679,13 @@ poll_disc(void)
          * A frame within one second of the end still advances. */
         /* g_off is the last real position. Near the end of the
          * track, a lead-in report is the song finishing. */
-        if (frame_before_end(frame)
-            && g_off + 75ul < g_tracks[g_i].frames) {
+        if (frame_before_end(frame) && g_off + 75ul < g_tracks[g_i].frames) {
             now = plat_msec();
             if (g_hold_ms == 0) {
                 g_hold_ms = now;
                 plat_log("cd hold %s frame %lu", g_logical, frame);
             }
-            if (g_hold_tries < 2
-                && now - g_hold_ms >= (unsigned long)CD_HOLD_WAIT) {
+            if (g_hold_tries < 2 && now - g_hold_ms >= (unsigned long)CD_HOLD_WAIT) {
                 g_hold_tries++;
                 g_hold_ms = now;
                 plat_log("cd hold %s resume off %lu", g_logical, g_off);
@@ -1469,17 +1696,17 @@ poll_disc(void)
                 invalidate_cd();
                 return;
             }
-            if (g_hold_tries >= 2
-                && now - g_hold_ms >= (unsigned long)CD_HOLD_WAIT) {
+            if (g_hold_tries >= 2 && now - g_hold_ms >= (unsigned long)CD_HOLD_WAIT) {
                 g_playing = 0;
                 g_paused = 0;
                 g_hold_ms = 0;
                 g_hold_tries = 0;
                 plat_log("cd hold %s stopped", g_logical);
+                cd_activity_sync();
                 invalidate_cd();
                 return;
             }
-            plat_cd_keep_playing(g_letter);
+            disc_keep(g_letter);
             return;
         }
         g_hold_ms = 0;
@@ -1504,11 +1731,11 @@ poll_disc(void)
         g_paused = 0;
         g_played = 1;
         plat_log("cd stop %s", g_logical);
+        cd_activity_sync();
         invalidate_cd();
         return;
     }
-    if (g_n > 0 && g_i >= 0 && g_i < g_n
-        && frame >= g_tracks[g_i].start_frame) {
+    if (g_n > 0 && g_i >= 0 && g_i < g_n && frame >= g_tracks[g_i].start_frame) {
         g_off = frame - g_tracks[g_i].start_frame;
         if (g_off > g_tracks[g_i].frames) {
             g_off = g_tracks[g_i].frames;
@@ -1526,14 +1753,46 @@ poll_disc(void)
     }
 }
 
-void
-cdplay_show(int prefer)
+static int
+front_cd_letter(void)
+{
+    FolderView *m;
+    int letter;
+
+    m = app_selection_front_folder();
+    if (m != NULL && m->path != NULL) {
+        letter = fs_volume_of(m->path);
+        if (letter != 0 && plat_drive_kind(letter) == PLAT_DRIVE_CDROM) {
+            return letter;
+        }
+    }
+    return 0;
+}
+
+static int
+bind_player(int idx)
+{
+    if (idx < 0) {
+        return -1;
+    }
+    if (app_module_bind_window(idx) == 0) {
+        return idx;
+    }
+    release_disc();
+    g_win = -1;
+    ui_get()->windows[idx].close_query = NULL;
+    ui_window_destroy(idx);
+    return -1;
+}
+
+static int
+show_bound(int prefer)
 {
     int idx;
 
     if (window_live()) {
-        ensure_window();
-        return;
+        idx = ensure_window();
+        return bind_player(idx);
     }
     remember_drives();
     cd_enter(initial_drive(prefer));
@@ -1541,14 +1800,20 @@ cdplay_show(int prefer)
     if (idx < 0) {
         release_disc();
         plat_log("cd open %s: result %d", g_logical, -1);
-        return;
+        return -1;
+    }
+    idx = bind_player(idx);
+    if (idx < 0) {
+        plat_log("cd open %s: result %d", g_logical, -1);
+        return -1;
     }
     plat_log("cd open %s: result %d", g_logical, idx);
     invalidate_cd();
+    return idx;
 }
 
-int
-cdplay_open_track(int letter, int number)
+static int
+open_track_bound(int letter, int number)
 {
     int i, idx, rc;
 
@@ -1564,6 +1829,11 @@ cdplay_open_track(int letter, int number)
     idx = ensure_window();
     if (idx < 0) {
         release_disc();
+        plat_log("cd open %s: result %d", g_logical, -1);
+        return -1;
+    }
+    idx = bind_player(idx);
+    if (idx < 0) {
         plat_log("cd open %s: result %d", g_logical, -1);
         return -1;
     }
@@ -1583,11 +1853,21 @@ cdplay_open_track(int letter, int number)
     return idx;
 }
 
-void
-cdplay_tick(void)
+#ifndef FINDER_APP_DXE
+int
+cdplay_open_track(int letter, int number)
 {
-    poll_disc();
+    int entered, idx;
+
+    entered = app_module_enter_linked("CDPLAYER.APP", "CD-Player");
+    if (entered < 0) {
+        return -1;
+    }
+    idx = open_track_bound(letter, number);
+    app_module_leave_linked(entered);
+    return idx;
 }
+#endif
 
 int
 cdplay_drive(void)
@@ -1765,15 +2045,14 @@ cdplay_choose_track(int index)
 void
 cdplay_show_info(void)
 {
-    if (!window_live() || g_letter == 0 || g_n < 1
-        || g_i < 0 || g_i >= g_n) {
+    if (!window_live() || g_letter == 0 || g_n < 1 || g_i < 0 || g_i >= g_n) {
         plat_beep();
         return;
     }
     app_info_show(g_logical);
 }
 
-void
+static void
 cdplay_pause(void)
 {
     int rc;
@@ -1783,63 +2062,157 @@ cdplay_pause(void)
     }
     rc = 0;
     if (g_letter != 0) {
-        rc = plat_cd_stop(g_letter);
+        rc = disc_stop(g_letter);
     }
     if (rc != 0) {
         plat_log("cd pause %s: result %d", g_logical, rc);
         return;
     }
     g_paused = 1;
+    cd_arm();
     plat_log("cd pause %s", g_logical);
     invalidate_cd();
 }
 
-void
+static void
 cdplay_resume(void)
 {
     int rc;
 
-    if (!g_paused) {
+    if (!g_paused || g_op_holds > 0) {
         return;
     }
     rc = 0;
     if (g_letter != 0) {
-        rc = plat_cd_resume(g_letter);
+        rc = disc_resume(g_letter);
     }
     if (rc != 0) {
         plat_log("cd resume %s: result %d", g_logical, rc);
         return;
     }
     g_paused = 0;
+    cd_arm();
     plat_log("cd resume %s", g_logical);
     invalidate_cd();
-}
-
-long
-cdplay_wake_ms(long until)
-{
-    long soon;
-
-    if (!g_playing || g_paused) {
-        return until;
-    }
-    soon = GrMsecTime() + CD_CLOCK_MS;
-    if ((long)(soon - until) < 0) {
-        return soon;
-    }
-    return until;
 }
 
 void
 cdplay_shutdown(void)
 {
-    if (g_letter == 0 && g_win < 0 && !g_playing) {
+    UiState *ui;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!ui->windows[i].in_use || ui->windows[i].draw_content != draw_cd) {
+            continue;
+        }
+        plat_log("cd shutdown");
+        ui->windows[i].close_query = NULL;
+        release_disc();
+        g_win = -1;
+        g_down = 0;
+        g_over = 0;
+        g_played = 0;
+        ui_window_destroy(i);
+    }
+#ifndef FINDER_APP_DXE
+    app_module_collect();
+#endif
+}
+
+static int32_t
+cd_app_init(const DfAppHostApiV1 *host, DfAppHandle app, void **state)
+{
+    if (host == NULL || state == NULL || host->size < sizeof(*host)
+        || host->disc_tracks == NULL || host->disc_play == NULL
+        || host->disc_stop == NULL || host->disc_resume == NULL
+        || host->disc_position == NULL || host->disc_keep_playing == NULL) {
+        return DF_APP_ERROR;
+    }
+    *state = NULL;
+    g_host = host;
+    g_app = app;
+    APP_ALLOC_BIND(app);
+    return DF_APP_OK;
+}
+
+static int32_t
+cd_app_open(void *state, const DfAppOpenRequest *request)
+{
+    (void)state;
+    (void)request;
+    return show_bound(front_cd_letter()) >= 0 ? DF_APP_OK : DF_APP_ERROR;
+}
+
+static void
+cd_app_loop(void *state, const DfAppWorkEvent *work)
+{
+    (void)state;
+    if (work == NULL || work->token != CD_PLAY_TOKEN) {
         return;
     }
-    plat_log("cd shutdown");
+    /* A disc keeps playing when this window is not front. */
+    poll_disc();
+    cd_arm();
+}
+
+static void
+cd_app_closed(void *state, DfAppWindow window, uint32_t reason)
+{
+    (void)state;
+    (void)window;
+    (void)reason;
+}
+
+static void
+cd_app_shutdown(void *state)
+{
+    (void)state;
     release_disc();
     g_win = -1;
-    g_down = 0;
-    g_over = 0;
-    g_played = 0;
+    g_host = NULL;
+    g_app = 0;
+    APP_ALLOC_BIND(0);
 }
+
+#ifdef FINDER_APP_DXE
+const CdProviderV1 finder_cd_v1 = {
+    {sizeof(CdProviderV1), DF_APP_ABI_MAJOR, DF_APP_ABI_MINOR, cd_app_init, cd_app_open,
+     NULL, NULL, cd_app_loop, NULL, cd_app_closed, cd_app_shutdown},
+    .open_track = open_track_bound,
+    .drive = cdplay_drive,
+    .shutdown = cdplay_shutdown,
+    .front_is = cdplay_front_is,
+    .is_playing = cdplay_is_playing,
+    .can_play = cdplay_can_play,
+    .can_prev = cdplay_can_prev,
+    .can_next = cdplay_can_next,
+    .press_play = cdplay_press_play,
+    .press_stop = cdplay_press_stop,
+    .press_prev = cdplay_press_prev,
+    .press_next = cdplay_press_next,
+    .drive_count = cdplay_drive_count,
+    .refresh_drives = cdplay_refresh_drives,
+    .drive_label = cdplay_drive_label,
+    .drive_selected = cdplay_drive_selected,
+    .track_count = cdplay_track_count,
+    .track_label = cdplay_track_label,
+    .track_selected = cdplay_track_selected,
+    .choose_drive = cdplay_choose_drive,
+    .choose_track = cdplay_choose_track,
+    .show_info = cdplay_show_info,
+};
+#else
+const DfAppApiV1 cd_app_v1 = {sizeof(DfAppApiV1),
+                              DF_APP_ABI_MAJOR,
+                              DF_APP_ABI_MINOR,
+                              cd_app_init,
+                              cd_app_open,
+                              NULL,
+                              NULL,
+                              cd_app_loop,
+                              NULL,
+                              cd_app_closed,
+                              cd_app_shutdown};
+#endif

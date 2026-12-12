@@ -2,19 +2,16 @@
 
 /* To play another kind of file, add a SndFormat in its own
  * source file, name it here, and list that file in APP_SRCS.
- * The player does not mention the format. */
+ * Open it through a module id from snddxe.h. The player does
+ * not mention the format. */
 
 extern const SndFormat g_fmt_wav;
 extern const SndFormat g_fmt_mp3;
 extern const SndFormat g_fmt_mod;
 extern const SndFormat g_fmt_midi;
 
-static const SndFormat *const g_formats[] = {
-    &g_fmt_wav,
-    &g_fmt_mp3,
-    &g_fmt_mod,
-    &g_fmt_midi
-};
+static const SndFormat *const g_formats[] = {&g_fmt_wav, &g_fmt_mp3, &g_fmt_mod,
+                                             &g_fmt_midi};
 
 int
 snd_clip_open(FILE *fp, const char *logical, SndClip **out, const char **why)

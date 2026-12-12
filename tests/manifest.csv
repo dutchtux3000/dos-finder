@@ -1,0 +1,56 @@
+target,platform,groups,level,emulator,extras,timeout_s,reports
+test-activity,linux,finder,unit,,,,
+test-app,linux,finder filesystem,integration,,,,
+test-app-memory,linux,memory editor picture,integration,,MGRX-X11 ALSA FTP-libs,,
+test-assoc,linux,finder,unit,,,,
+test-audio,linux,sound,unit,,,,
+test-calc,linux,calculator,unit,,,,
+test-damage,linux,ui,unit,,,,
+test-document,linux,documents,integration,,,,
+test-editor,linux,editor,integration,,MGRX-X11,,
+test-editor-view,linux,editor,integration,,,,
+test-fileui,linux,ui filesystem,unit,,,,
+test-folder-place,linux,folders,unit,,,,
+test-folder-state,linux,folders,integration,,,,
+test-fs,linux,filesystem,integration,,,,
+test-gallery,linux,ui gallery,integration,,MGRX-X11,,
+test-help,linux,help installer,integration,,,,
+test-help-ui,linux,help ui,integration,,MGRX-X11,,
+test-install,linux,installer,integration,,MGRX-X11,,
+test-menu,linux,ui,unit,,,,
+test-mixer,linux,mixer sound,integration,,,,
+test-picture,linux,picture,integration,,,,
+test-picture-info,linux,picture,integration,,,,
+test-plat,linux,platform,unit,,,,
+test-platform,linux,platform keyboard,unit,,,,
+test-progress,linux,ui,unit,,,,
+test-run,linux,launcher,unit,,,,
+test-save,linux,documents editor,integration,,,,
+test-session,linux,session,integration,,,,
+test-settings,linux,settings,integration,,,,
+test-sound-info,linux,sound,integration,,,,
+test-ui-controls,linux,ui,unit,,,,
+test-ui-handlers,linux,ui,integration,,MGRX-X11,,
+test-zip,linux,zip filesystem,integration,,,,
+test-app-memory-dos,dos,memory editor picture,integration,dosbox-x,MGRX-DOS,45,APPMEM.OUT
+test-audio-dos,dos,sound,integration,dosbox-x,,45,AUDIO.OUT
+test-calc-dxe,dos,calculator sdk,integration,dosbox-x,MGRX-DOS,45,CALCDXE.OUT
+test-cd-app-dos,dos,cd,integration,dosbox-x,MGRX-DOS,45,CDAPP.OUT
+test-cd-dos,dos,cd platform,integration,dosbox-x,,45,CD.OUT
+test-editor-app-dos,dos,editor,integration,dosbox-x,MGRX-DOS,45,EDAPP.OUT
+test-ftp-dos,dos,network,integration,staging,NE2000 OpenSSL pyftpdlib,45,RESULT.TXT
+test-kbd,dos,keyboard platform,integration,staging,display,90,KBD.OUT
+test-picdxe,dos,picture,integration,dosbox-x,,45,PICDXE.OUT
+test-picture-app-dos,dos,picture,integration,dosbox-x,MGRX-DOS,45,PICAPP.OUT
+test-platform-dos,dos,platform memory,integration,dosbox-x,,45,BACKEND.OUT MEMORY.OUT
+test-rescan-dos,dos,filesystem platform,integration,dosbox-x,,90,RESCAN.OUT
+test-run-dos,dos,launcher,integration,dosbox-x,,45,LAUNCH.OUT
+test-save-dos,dos,documents editor,integration,dosbox-x,,45,SAVE.OUT
+test-snddxe,dos,sound,integration,dosbox-x,,45,SNDDXE.OUT
+test-sound-app-dos,dos,sound,integration,dosbox-x,MGRX-DOS,45,SNDAPP.OUT
+test-volume-dos,dos,filesystem platform,integration,dosbox-x,,45,VOLUME.OUT DRIVE.OUT
+test-zip-lfn,dos,zip filesystem,integration,dosbox-x,,120,LFNTEST.OUT SFNTEST.OUT
+test-editor-pilot,dos,editor-pilot,pilot,dosbox-automation,dosbox-mcp Pillow,90,results.json
+test-smoke,dos,smoke,pilot,dosbox-automation,dosbox-mcp Pillow,90,results.json
+test-workflows,dos,workflows,pilot,dosbox-automation,dosbox-mcp Pillow,90,results.json
+test-ui-regression,dos,ui-regression,pilot,dosbox-automation,dosbox-mcp Pillow,90,results.json

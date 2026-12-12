@@ -21,7 +21,7 @@ static int
 caret_in_region(int x, int y, int h)
 {
     return h > 0 && x >= g_paint_x && x < g_paint_x + g_paint_w
-        && y < g_paint_y + g_paint_h && y + h > g_paint_y;
+           && y < g_paint_y + g_paint_h && y + h > g_paint_y;
 }
 
 static int
@@ -30,11 +30,10 @@ preview_active(void)
     UiState *ui;
 
     ui = ui_get();
-    return g_owner != NULL && g_field != NULL && g_field->focused
-        && g_owner->in_use && ui->active_win >= 0
-        && ui->active_win < UI_MAX_WINDOWS
-        && &ui->windows[ui->active_win] == g_owner
-        && !ui->dialog_open && !ui->modal.open && ui->menu_open < 0;
+    return g_owner != NULL && g_field != NULL && g_field->focused && g_owner->in_use
+           && ui->active_win >= 0 && ui->active_win < UI_MAX_WINDOWS
+           && &ui->windows[ui->active_win] == g_owner && !ui->dialog_open
+           && !ui->modal.open && ui->menu_open < 0;
 }
 
 static void
@@ -74,8 +73,7 @@ ui_keyboard_set(int delay, int rate, int blink)
 }
 
 void
-ui_keyboard_preview(UiWindow *owner, UiTextField *field,
-                    int delay, int rate, int blink)
+ui_keyboard_preview(UiWindow *owner, UiTextField *field, int delay, int rate, int blink)
 {
     g_owner = owner;
     g_field = field;
@@ -133,8 +131,7 @@ ui_caret_visible(const UiTextField *field, int x, int y, int h)
     if (caret_in_region(x, y, h) && ui_clip_hits(x, y, x, y + h - 1)) {
         /* A blink boundary during a clipped paint must also update the
          * rest of the caret, which may still have the previous phase. */
-        if (visible != g_visible
-            && (y < g_paint_y || y + h > g_paint_y + g_paint_h)) {
+        if (visible != g_visible && (y < g_paint_y || y + h > g_paint_y + g_paint_h)) {
             ui_invalidate(x, y, 1, h);
         }
         g_seen = 1;

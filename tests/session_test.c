@@ -14,72 +14,143 @@ static char test_root[] = "/tmp/finder-session-XXXXXX";
 static FolderView folder;
 static FolderModel listing;
 static EditorDoc document;
-static struct { char path[UI_PATH_N]; int scale; } picture;
-static int depth = 8, open_count, missing, failed_open;
+static struct {
+    char path[UI_PATH_N];
+    int scale;
+} picture;
+static int depth = 8, open_count, missing, failed_open, unavailable_logs;
+static const char *forbid_exists;
 static char opened[UI_MAX_WINDOWS][UI_PATH_N];
 static char last_log[1024];
 static unsigned long clock_now;
 
-UiState *ui_get(void) { return &test_ui; }
-void ui_zoom_open(int x, int y, int w, int h)
+UiState *
+ui_get(void)
 {
-    (void)x; (void)y; (void)w; (void)h;
+    return &test_ui;
 }
-void ui_zoom_cancel(void) { }
-void ui_zoom_suppress(int on) { (void)on; }
-void ui_zoom_store(UiWindow *w) { (void)w; }
-void ui_mark_dirty(void) { test_ui.dirty = 1; }
-void ui_invalidate_window(const UiWindow *w) { (void)w; }
+void
+ui_zoom_open(int x, int y, int w, int h)
+{
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+}
+void
+ui_zoom_cancel(void)
+{
+}
+void
+ui_zoom_suppress(int on)
+{
+    (void)on;
+}
+void
+ui_zoom_store(UiWindow *w)
+{
+    (void)w;
+}
+void
+ui_mark_dirty(void)
+{
+    test_ui.dirty = 1;
+}
+void
+ui_invalidate_window(const UiWindow *w)
+{
+    (void)w;
+}
 static int expected_window_errors;
-void ui_error(const char *text)
+void
+ui_error(const char *text)
 {
     assert(strcmp(text, "Too many windows to open.") == 0);
     assert(expected_window_errors > 0);
     expected_window_errors--;
 }
-void app_sync_menus(void) { }
-int finder_screen_bpp(void) { return depth; }
-int plat_pathcasecmp(const char *a, const char *b) { return strcasecmp(a, b); }
-unsigned long plat_msec(void) { return ++clock_now; }
-void plat_log(const char *fmt, ...)
+void
+app_sync_menus(void)
+{
+}
+int
+finder_screen_bpp(void)
+{
+    return depth;
+}
+int
+plat_pathcasecmp(const char *a, const char *b)
+{
+    return strcasecmp(a, b);
+}
+unsigned long
+plat_msec(void)
+{
+    return ++clock_now;
+}
+void
+plat_log(const char *fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
     vsnprintf(last_log, sizeof(last_log), fmt, args);
     va_end(args);
 }
-void plat_log_step(unsigned long started, const char *fmt, ...)
+void
+plat_log_step(unsigned long started, const char *fmt, ...)
 {
     va_list args;
     assert(started > 0 && started <= plat_msec());
     va_start(args, fmt);
     vsnprintf(last_log, sizeof(last_log), fmt, args);
     va_end(args);
+    if (strstr(last_log, "app unavailable") != NULL) {
+        unavailable_logs++;
+    }
 }
-int plat_install_dir(char *out, int n)
+int
+plat_install_dir(char *out, int n)
 {
     snprintf(out, (size_t)n, "C:/APP");
     return 0;
 }
-int plat_host_path(const char *path, char *out, int n)
+int
+plat_host_path(const char *path, char *out, int n)
 {
     assert(strncmp(path, "C:/APP/", 7) == 0);
     snprintf(out, (size_t)n, "%s/%s", test_root, path + 7);
     return 0;
 }
-int fs_exists(const char *path)
+int
+fs_exists(const char *path)
 {
     assert(test_ui.hold_frames);
+    assert(forbid_exists == NULL || strcmp(path, forbid_exists) != 0);
     return !(missing && strstr(path, "NOTE.TXT"));
 }
-int fs_is_dir(const char *path) { return strcmp(path, "C:/FOLDER") == 0; }
-int fs_zip_is_file(const char *path) { (void)path; return 0; }
-int fs_zip_is_inside(const char *path) { return strstr(path, ".ZIP/") != NULL; }
-void folder_state_sort(FolderView *m)
+int
+fs_is_dir(const char *path)
+{
+    return strcmp(path, "C:/FOLDER") == 0;
+}
+int
+fs_zip_is_file(const char *path)
+{
+    (void)path;
+    return 0;
+}
+int
+fs_zip_is_inside(const char *path)
+{
+    return strstr(path, ".ZIP/") != NULL;
+}
+void
+folder_state_sort(FolderView *m)
 {
     assert(m->view == 1 && m->sort == 2 && m->sort_dir == 1);
 }
-int picture_window_state(const UiWindow *w, char *path, int n, int *scale)
+int
+picture_window_state(const UiWindow *w, char *path, int n, int *scale)
 {
     assert(w->model == &picture);
     snprintf(path, (size_t)n, "%s", picture.path);
@@ -98,18 +169,29 @@ open_window(const char *path, UiWindowKind kind, void *model)
     test_ui.windows[idx].model = model;
     return idx;
 }
-int app_open_folder(const char *path, int x, int y)
+int
+app_open_folder(const char *path, int x, int y)
 {
-    (void)x; (void)y;
+    (void)x;
+    (void)y;
     return open_window(path, UI_WK_FOLDER, &folder);
 }
-int editor_open_text(const char *path) { return open_window(path, UI_WK_DOCUMENT, &document); }
-int picture_open_path(const char *path)
+int
+editor_open_text(const char *path)
+{
+    return open_window(path, UI_WK_DOCUMENT, &document);
+}
+int
+picture_open_path(const char *path)
 {
     assert(strcmp(path, "C:/PICS.ZIP/G4.TIF") == 0);
     return open_window(path, UI_WK_PICTURE, &picture);
 }
-void picture_set_zoom(int scale) { picture.scale = scale; }
+void
+picture_set_zoom(int scale)
+{
+    picture.scale = scale;
+}
 
 static void
 clear_ui(void)
@@ -126,18 +208,33 @@ seed_windows(void)
     folder.data = &listing;
     folder.path = listing.path;
     strcpy(folder.path, "C:/FOLDER");
-    folder.view = 1; folder.sort = 2; folder.sort_dir = 1;
+    folder.view = 1;
+    folder.sort = 2;
+    folder.sort_dir = 1;
     strcpy(document.path, "C:/NOTE.TXT");
     document.untitled = 0;
     strcpy(picture.path, "C:/PICS.ZIP/G4.TIF");
     picture.scale = PIC_ZOOM_FIT;
     /* Slot order differs from stacking order; picture, folder, document. */
-    w = &test_ui.windows[0]; w->kind = UI_WK_FOLDER; w->model = &folder; w->z = 8;
-    w = &test_ui.windows[1]; w->kind = UI_WK_DOCUMENT; w->model = &document; w->z = 12;
-    w = &test_ui.windows[2]; w->kind = UI_WK_PICTURE; w->model = &picture; w->z = 3;
+    w = &test_ui.windows[0];
+    w->kind = UI_WK_FOLDER;
+    w->model = &folder;
+    w->z = 8;
+    w = &test_ui.windows[1];
+    w->kind = UI_WK_DOCUMENT;
+    w->model = &document;
+    w->z = 12;
+    w = &test_ui.windows[2];
+    w->kind = UI_WK_PICTURE;
+    w->model = &picture;
+    w->z = 3;
     for (open_count = 0; open_count < 3; open_count++) {
         w = &test_ui.windows[open_count];
-        w->in_use = 1; w->x = 900; w->y = 700; w->w = 500; w->h = 300;
+        w->in_use = 1;
+        w->x = 900;
+        w->y = 700;
+        w->w = 500;
+        w->h = 300;
     }
     test_ui.windows[3].in_use = 1;
     test_ui.windows[3].kind = UI_WK_DIALOG;
@@ -188,7 +285,9 @@ remote_restore(const char *path, int ask, int x, int y)
     id = remote_id(path);
     assert(id > 0 && id <= 2 && x == 30 && y == 50);
     assert(ask == (remote_asks[id] == 0));
-    if (ask) remote_asks[id]++;
+    if (ask) {
+        remote_asks[id]++;
+    }
     if (id == 2) return -1;
     return open_window(path, UI_WK_FOLDER, &folder);
 }
@@ -206,8 +305,9 @@ test_remote_restore(const char *host)
     assert(fp);
     fputs("FINDER.WIN 1\nremember=1\ndesktop=0\n", fp);
     position = "30\t50\t500\t300\t1\t2\t1\t0\t0\t0\t0\t0\t0\t0";
-    for (i = 0; i < 4; i++)
+    for (i = 0; i < 4; i++) {
         fprintf(fp, "window=R\t%s\t%s\n", position, paths[i]);
+    }
     assert(fclose(fp) == 0);
     session_remote_handler(remote_id, remote_restore);
     session_load();
@@ -225,7 +325,9 @@ main(void)
     FILE *fp;
     int i;
     assert(mkdtemp(test_root));
-    driver.curmode = &mode; mode.width = 640; mode.height = 480;
+    driver.curmode = &mode;
+    mode.width = 640;
+    mode.height = 480;
     assert(session_host("FINDER.WIN", host) == 0);
     session_load();
     assert(!session_enabled());
@@ -237,14 +339,18 @@ main(void)
     snprintf(temp, sizeof(temp), "%s/RUN", test_root);
     assert(mkdir(temp, 0700) == 0);
     strcpy(document.path, "C:/START.BAT");
-    document.text.len = 100; document.text.caret = 42;
+    document.text.len = 100;
+    document.text.caret = 42;
     test_ui.windows[1].scroll_y = 80;
     assert(session_save_run(temp) == 0 && !session_enabled());
     assert(access(host, F_OK) != 0);
     folder.view = folder.sort = folder.sort_dir = 0;
-    clear_ui(); session_load_run(temp); session_restore();
+    clear_ui();
+    session_load_run(temp);
+    session_restore();
     assert(folder.view == 1 && folder.sort == 2 && folder.sort_dir == 1);
-    assert(folder.initial_view == 1 && folder.initial_sort == 2 && folder.initial_sort_dir == 1);
+    assert(folder.initial_view == 1 && folder.initial_sort == 2
+           && folder.initial_sort_dir == 1);
     assert(!session_enabled() && open_count == 3);
     assert(!strcmp(opened[2], "C:/START.BAT") && document.text.caret == 42);
     assert(test_ui.windows[2].scroll_y == 80 && document.scroll_y == 80);
@@ -257,6 +363,8 @@ main(void)
     assert(strstr(last_log, "result=ok count=3 error=0"));
     session_load();
     assert(session_enabled() && g_count == 3);
+    assert(strcmp(g_windows[0].app_id, "PICTURE.APP") == 0);
+    assert(strcmp(g_windows[2].app_id, "EDITOR.APP") == 0);
     folder.view = folder.sort = folder.sort_dir = 0;
     picture.scale = PIC_ZOOM_FULL;
     clear_ui();
@@ -267,33 +375,52 @@ main(void)
     assert(strcmp(opened[2], "C:/NOTE.TXT") == 0);
     assert(picture.scale == PIC_ZOOM_FIT && test_ui.active_win == 2);
     assert(folder.view == 0 && folder.sort == 0 && folder.sort_dir == 0);
-    folder.view = 1; folder.sort = 3; folder.sort_dir = 0;
-    clear_ui(); session_restore(); assert_restored(3);
+    folder.view = 1;
+    folder.sort = 3;
+    folder.sort_dir = 0;
+    clear_ui();
+    session_restore();
+    assert_restored(3);
     assert(folder.view == 1 && folder.sort == 3 && folder.sort_dir == 0);
     /* Lower depth skips pictures before even querying their path. */
     depth = 4;
-    clear_ui(); session_restore(); assert_restored(2);
+    clear_ui();
+    session_restore();
+    assert_restored(2);
     assert(strcmp(opened[0], "C:/FOLDER") == 0);
-    depth = 8; missing = 1;
-    clear_ui(); session_restore(); assert_restored(2);
-    missing = 0; failed_open = 1;
-    clear_ui(); session_restore();
+    depth = 8;
+    missing = 1;
+    clear_ui();
+    session_restore();
+    assert_restored(2);
+    missing = 0;
+    failed_open = 1;
+    clear_ui();
+    session_restore();
     assert(open_count == 3 && ui_count_kind(UI_WK_DOCUMENT) == 0);
     assert(!test_ui.hold_frames);
     failed_open = 0;
     /* Desktop focus survives even though a window is topmost. */
-    seed_windows(); test_ui.active_win = -1;
+    seed_windows();
+    test_ui.active_win = -1;
     test_ui.windows[0].zoomed = 1;
-    test_ui.windows[0].rest_x = 10; test_ui.windows[0].rest_y = 40;
-    test_ui.windows[0].rest_w = 500; test_ui.windows[0].rest_h = 300;
+    test_ui.windows[0].rest_x = 10;
+    test_ui.windows[0].rest_y = 40;
+    test_ui.windows[0].rest_w = 500;
+    test_ui.windows[0].rest_h = 300;
     assert(session_save_windows() == 0);
-    clear_ui(); session_load(); session_restore();
+    clear_ui();
+    session_load();
+    session_restore();
     assert(test_ui.active_win == -1 && test_ui.windows[1].zoomed);
     assert(test_ui.windows[1].w == 636 && test_ui.windows[1].rest_w == 500);
     /* Disabling persists immediately; quit and startup leave the list unused. */
     assert(session_save_enabled(0) == 0);
-    session_load(); assert(!session_enabled());
-    clear_ui(); session_restore(); assert(open_count == 0);
+    session_load();
+    assert(!session_enabled());
+    clear_ui();
+    session_restore();
+    assert(open_count == 0);
     assert(session_save_windows() == 0);
     /* Failed settings writes preserve the saved choice and file. */
     assert(session_host("FINDER.WNT", temp) == 0);
@@ -301,11 +428,13 @@ main(void)
     assert(session_save_enabled(1) != 0 && !session_enabled());
     assert(strstr(last_log, "result=failed") && strstr(last_log, "error="));
     assert(rmdir(temp) == 0);
-    session_load(); assert(!session_enabled());
+    session_load();
+    assert(!session_enabled());
     /* Each quit replaces the list; unnamed documents and closed windows
      * must not survive through the previous session's records. */
     assert(session_save_enabled(1) == 0);
-    seed_windows(); document.untitled = 1;
+    seed_windows();
+    document.untitled = 1;
     assert(session_save_windows() == 0 && g_count == 2);
     session_transient_paths(transient_picture);
     assert(session_save_windows() == 0 && g_count == 1 && g_windows[0].kind == 'F');
@@ -317,18 +446,87 @@ main(void)
     session_restore();
     assert(open_count == 0 && test_ui.active_win == -1);
     /* Corrupt, oversized, incomplete, and unknown records are ignored. */
-    fp = fopen(host, "w"); assert(fp);
+    fp = fopen(host, "w");
+    assert(fp);
     fputs("FINDER.WIN 1\nremember=1\n", fp);
     fputs("window=D\t999999999999999999999999999999999999999\t0\n", fp);
     fputs("window=X\t0\nwindow=\n", fp);
-    for (i = 0; i < 700; i++) fputc('x', fp);
+    for (i = 0; i < 700; i++) {
+        fputc('x', fp);
+    }
     fputs("\n", fp);
     assert(fclose(fp) == 0);
-    session_load(); assert(session_enabled() && g_count == 0);
-    fp = fopen(host, "w"); assert(fp);
-    fputs("FINDER.WIN 99\nremember=1\n", fp); fclose(fp);
-    session_load(); assert(!session_enabled() && g_count == 0);
+    session_load();
+    assert(session_enabled() && g_count == 0);
+    fp = fopen(host, "w");
+    assert(fp);
+    fputs("FINDER.WIN 99\nremember=1\n", fp);
+    fclose(fp);
+    session_load();
+    assert(!session_enabled() && g_count == 0);
     test_remote_restore(host);
+    /* A legacy picture line has no app id and still opens Picture Viewer. */
+    fp = fopen(host, "w");
+    assert(fp);
+    fputs("FINDER.WIN 1\nremember=1\ndesktop=0\n", fp);
+    fputs(
+        "window=P\t10\t40\t200\t150\t0\t0\t0\t1\t0\t0\t0\t0\t0\t0\tC:/PICS.ZIP/G4.TIF\n",
+        fp);
+    assert(fclose(fp) == 0);
+    depth = 8;
+    unavailable_logs = 0;
+    clear_ui();
+    session_load();
+    assert(session_enabled() && g_count == 1 && g_windows[0].app_id[0] == '\0');
+    session_restore();
+    assert(open_count == 1);
+    assert(strcmp(opened[0], "C:/PICS.ZIP/G4.TIF") == 0);
+    assert(unavailable_logs == 0);
+    /* An unknown app is logged and skipped before the file is queried. */
+    fp = fopen(host, "w");
+    assert(fp);
+    fputs("FINDER.WIN 1\nremember=1\ndesktop=0\n", fp);
+    fputs(
+        "window=P\t10\t40\t200\t150\t0\t0\t0\t1\t0\t0\t0\t0\t0\t0\tC:/PICS.ZIP/G4.TIF\n",
+        fp);
+    fputs("app=OTHER.APP\n", fp);
+    assert(fclose(fp) == 0);
+    unavailable_logs = 0;
+    clear_ui();
+    session_load();
+    assert(strcmp(g_windows[0].app_id, "OTHER.APP") == 0);
+    session_restore();
+    assert(open_count == 0 && unavailable_logs == 1);
+    /* A legacy document line has no app id and still opens the editor. */
+    fp = fopen(host, "w");
+    assert(fp);
+    fputs("FINDER.WIN 1\nremember=1\ndesktop=0\n", fp);
+    fputs("window=D\t10\t40\t200\t150\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\tC:/NOTE.TXT\n",
+          fp);
+    assert(fclose(fp) == 0);
+    unavailable_logs = 0;
+    clear_ui();
+    session_load();
+    assert(session_enabled() && g_count == 1 && g_windows[0].app_id[0] == '\0');
+    session_restore();
+    assert(open_count == 1 && strcmp(opened[0], "C:/NOTE.TXT") == 0);
+    assert(unavailable_logs == 0);
+    /* An unknown document app is logged and skipped before the file is queried. */
+    fp = fopen(host, "w");
+    assert(fp);
+    fputs("FINDER.WIN 1\nremember=1\ndesktop=0\n", fp);
+    fputs("window=D\t10\t40\t200\t150\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\tC:/SKIP.TXT\n",
+          fp);
+    fputs("app=OTHER.APP\n", fp);
+    assert(fclose(fp) == 0);
+    unavailable_logs = 0;
+    forbid_exists = "C:/SKIP.TXT";
+    clear_ui();
+    session_load();
+    assert(strcmp(g_windows[0].app_id, "OTHER.APP") == 0);
+    session_restore();
+    assert(open_count == 0 && unavailable_logs == 1);
+    forbid_exists = NULL;
     /* No paths or window data leak into the ordinary INI. */
     assert(session_host("FINDER.INI", line) == 0 && access(line, F_OK) != 0);
     assert(unlink(host) == 0 && rmdir(test_root) == 0);

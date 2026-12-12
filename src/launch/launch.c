@@ -33,12 +33,15 @@ scratch(const char *base, char *out)
     unsigned long started;
 
     if (base == NULL || base[0] == '\0' || strlen(base) > PLAT_PATH_N - 24
-        || snprintf(out, PLAT_PATH_N, "%s/FDXXXXXX", base) >= PLAT_PATH_N) return -1;
+        || snprintf(out, PLAT_PATH_N, "%s/FDXXXXXX", base) >= PLAT_PATH_N) {
+        return -1;
+    }
     started = plat_msec();
     plat_log("launcher temporary directory begin path=%s", out);
     error = mkdtemp(out) == NULL ? errno : 0;
-    plat_log_step(started, "launcher temporary directory path=%s result=%s error=%d (%s)",
-                  out, error ? "failed" : "ok", error, error ? strerror(error) : "none");
+    plat_log_step(started,
+                  "launcher temporary directory path=%s result=%s error=%d (%s)", out,
+                  error ? "failed" : "ok", error, error ? strerror(error) : "none");
     errno = error;
     return error ? -1 : 0;
 }
@@ -63,10 +66,14 @@ static void
 wait_key(void)
 {
     /* Discard typeahead left by the child; require a fresh key. */
-    while (kbhit()) getch();
+    while (kbhit()) {
+        getch();
+    }
     fputs("\nPress any key to return to DOS-finder...", stdout);
     fflush(stdout);
-    if (getch() == 0) getch();
+    if (getch() == 0) {
+        getch();
+    }
 }
 
 int
@@ -76,7 +83,7 @@ main(int argc, char **argv)
     char worker[PLAT_PATH_N], request[PLAT_PATH_N], target[PLAT_PATH_N];
     char cwd[PLAT_PATH_N], parent[PLAT_PATH_N], mode[80], path[PLAT_PATH_N];
     char *child_argv[2], **ui_argv, *program, *slash;
-    const char *cleanup[] = { "RUN.REQ", "FINDER.WIN", "FINDER.WNT", "FINDER.WNB" };
+    const char *cleanup[] = {"RUN.REQ", "FINDER.WIN", "FINDER.WNT", "FINDER.WNB"};
     FILE *fp;
     int i, result, error, logging, resumed, shell;
     unsigned long started;
@@ -90,20 +97,25 @@ main(int argc, char **argv)
     plat_install_dir(install, sizeof(install));
     logging = plat_log_requested(argc, argv);
     resumed = 0;
-    if (logging) plat_log_open("FINDER.LOG");
+    if (logging) {
+        plat_log_open("FINDER.LOG");
+    }
     if (getcwd(cwd, sizeof(cwd)) == NULL) return 1;
     puts("Loading DOS Finder...");
     fflush(stdout);
     started = plat_msec();
     error = 0;
-    if (snprintf(worker, sizeof(worker), "%s/FINDUI.EXE", install) >= (int)sizeof(worker)) {
+    if (snprintf(worker, sizeof(worker), "%s/FINDUI.EXE", install)
+        >= (int)sizeof(worker)) {
         error = ENAMETOOLONG;
     } else {
         plat_log("launcher UI check begin path=%s", worker);
-        if (access(worker, R_OK) != 0) error = errno;
+        if (access(worker, R_OK) != 0) {
+            error = errno;
+        }
     }
-    plat_log_step(started, "launcher UI check path=%s result=%s error=%d (%s)",
-                  worker, error ? "failed" : "ok", error, error ? strerror(error) : "none");
+    plat_log_step(started, "launcher UI check path=%s result=%s error=%d (%s)", worker,
+                  error ? "failed" : "ok", error, error ? strerror(error) : "none");
     if (error) {
         puts("FINDUI.EXE was not found beside FINDER.EXE.");
         return 1;
@@ -119,9 +131,13 @@ main(int argc, char **argv)
     snprintf(request, sizeof(request), "%s/RUN.REQ", dir);
     result = 1;
     ui_argv = (char **)calloc((size_t)argc + 1, sizeof(char *));
-    if (ui_argv == NULL) goto cleanup;
+    if (ui_argv == NULL) {
+        goto cleanup;
+    }
     ui_argv[0] = worker;
-    for (i = 1; i < argc; i++) ui_argv[i] = argv[i];
+    for (i = 1; i < argc; i++) {
+        ui_argv[i] = argv[i];
+    }
     setenv("FINDER_LAUNCH_DIR", dir, 1);
     setenv("FINDER_LAUNCH_EXE", exe, 1);
     unsetenv("FINDER_LAUNCH_RESUME");
@@ -134,16 +150,23 @@ main(int argc, char **argv)
         plat_log_close();
         result = spawnv(P_WAIT, worker, ui_argv);
         error = errno;
-        if (logging) plat_log_append("FINDER.LOG");
+        if (logging) {
+            plat_log_append("FINDER.LOG");
+        }
         plat_log("launcher UI exit result=%d error=%d (%s)", result,
                  result < 0 ? error : 0, result < 0 ? strerror(error) : "none");
         if (result != 77) break;
         fp = fopen(request, "r");
-        if (fp == NULL) { result = 1; break; }
+        if (fp == NULL) {
+            result = 1;
+            break;
+        }
         target[0] = mode[0] = '\0';
         if (fgets(target, sizeof(target), fp) == NULL
             || fgets(mode, sizeof(mode), fp) == NULL) {
-            fclose(fp); result = 1; break;
+            fclose(fp);
+            result = 1;
+            break;
         }
         fclose(fp);
         remove(request);
@@ -164,10 +187,15 @@ main(int argc, char **argv)
         } else {
             strcpy(parent, target);
             slash = strrchr(parent, '/');
-            if (slash == NULL) slash = strrchr(parent, '\\');
+            if (slash == NULL) {
+                slash = strrchr(parent, '\\');
+            }
             if (slash != NULL) {
-                if (slash == parent + 2) slash[1] = '\0';
-                else *slash = '\0';
+                if (slash == parent + 2) {
+                    slash[1] = '\0';
+                } else {
+                    *slash = '\0';
+                }
             }
         }
         plat_log("run begin path=%s directory=%s", program, parent);
@@ -183,25 +211,36 @@ main(int argc, char **argv)
             child_argv[0] = program;
             child_argv[1] = NULL;
             result = spawnv(P_WAIT, program, child_argv);
-            if (result < 0) error = errno;
+            if (result < 0) {
+                error = errno;
+            }
         }
-        plat_log_step(started, "run end path=%s result=%d error=%d (%s)",
-                      program, result, error, error ? strerror(error) : "none");
+        plat_log_step(started, "run end path=%s result=%d error=%d (%s)", program,
+                      result, error, error ? strerror(error) : "none");
         text_mode();
         if (shell && result < 0) {
-            printf("Cannot open the DOS Command Shell (COMSPEC): %s\n", strerror(error));
+            printf("Cannot open the DOS Command Shell (COMSPEC): %s\n",
+                   strerror(error));
         }
-        if (!shell || result < 0) wait_key();
+        if (!shell || result < 0) {
+            wait_key();
+        }
         if (chdir(cwd) != 0) {
             error = errno;
-            plat_log("run restore directory path=%s error=%d (%s); trying install directory",
-                     cwd, error, strerror(error));
-            if (chdir(install) != 0) { result = 1; break; }
+            plat_log(
+                "run restore directory path=%s error=%d (%s); trying install directory",
+                cwd, error, strerror(error));
+            if (chdir(install) != 0) {
+                result = 1;
+                break;
+            }
         }
         setenv("FINDER_LAUNCH_RESUME", "1", 1);
         setenv("FINDER_LAUNCH_MODE", mode, 1);
     }
-    if (result < 0) printf("Cannot start DOS Finder: %s\n", strerror(error));
+    if (result < 0) {
+        printf("Cannot start DOS Finder: %s\n", strerror(error));
+    }
     if (resumed && result != 0) {
         printf("Saved windows remain in %s/FINDER.WIN\n", dir);
     }

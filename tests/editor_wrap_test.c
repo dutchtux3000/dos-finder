@@ -310,8 +310,8 @@ static void
 expect_buf(const char *name, const EditorBuffer *d, const char *want)
 {
     if (d->buf == NULL || strcmp(d->buf, want) != 0) {
-        fprintf(stderr, "FAIL %s: got \"%s\" want \"%s\"\n",
-                name, d->buf != NULL ? d->buf : "(null)", want);
+        fprintf(stderr, "FAIL %s: got \"%s\" want \"%s\"\n", name,
+                d->buf != NULL ? d->buf : "(null)", want);
         g_fail++;
     }
 }
@@ -640,8 +640,7 @@ test_undo(void)
     free_doc(d);
 
     d = make_doc("", 0, 0);
-    expect_int("oversize insert",
-               insert_block(d, ED_UNDO_BYTES + 100u, 'Q'), 1);
+    expect_int("oversize insert", insert_block(d, ED_UNDO_BYTES + 100u, 'Q'), 1);
     expect_int("oversize kept", d->undo_n, 1);
     expect_int("oversize len", (int)d->len, (int)(ED_UNDO_BYTES + 100u));
     expect_int("oversize undo", editor_buffer_undo(d), 1);
@@ -662,9 +661,8 @@ test_undo(void)
 }
 
 static void
-expect_find(const char *name, EditorBuffer *d, const char *query,
-            unsigned origin, int forward, int match_case, int whole_word,
-            int want_ok, int want_at)
+expect_find(const char *name, EditorBuffer *d, const char *query, unsigned origin,
+            int forward, int match_case, int whole_word, int want_ok, int want_at)
 {
     unsigned at, n;
     int ok;
@@ -672,8 +670,7 @@ expect_find(const char *name, EditorBuffer *d, const char *query,
 
     at = 99;
     n = 77;
-    ok = editor_buffer_find(d, query, origin, forward, match_case, whole_word,
-                            &at, &n);
+    ok = editor_buffer_find(d, query, origin, forward, match_case, whole_word, &at, &n);
     sprintf(label, "%s ok", name);
     expect_int(label, ok, want_ok);
     if (!want_ok) {
@@ -811,8 +808,7 @@ test_replace(void)
     d = make_doc("cat", 0, 0);
     expect_int("type before", editor_buffer_insert(d, "X", 1), 1);
     expect_int("type open", d->undo_open, 1);
-    expect_int("replace after type",
-               editor_buffer_replace_span(d, 1, 4, "dog", 3), 1);
+    expect_int("replace after type", editor_buffer_replace_span(d, 1, 4, "dog", 3), 1);
     expect_text("replace after type text", d, "Xdog");
     expect_int("replace closed type", d->undo_n, 2);
     expect_int("undo replace only", editor_buffer_undo(d), 1);

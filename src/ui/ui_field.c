@@ -62,7 +62,9 @@ erase_snapshot(UiFieldSnapshot *snapshot)
     unsigned i;
 
     bytes = (volatile unsigned char *)snapshot;
-    for (i = 0; i < sizeof(*snapshot); i++) bytes[i] = 0;
+    for (i = 0; i < sizeof(*snapshot); i++) {
+        bytes[i] = 0;
+    }
 }
 
 void
@@ -70,7 +72,9 @@ ui_field_clear_history(UiTextField *f)
 {
     int i;
 
-    for (i = 0; i < UI_FIELD_HISTORY; i++) erase_snapshot(&f->history[i]);
+    for (i = 0; i < UI_FIELD_HISTORY; i++) {
+        erase_snapshot(&f->history[i]);
+    }
     f->undo_count = f->undo_pos = 0;
     f->undo_group = FIELD_EDIT_STEP;
 }
@@ -90,12 +94,14 @@ remember_edit(const char *text, UiTextField *f, int kind, int next_caret)
     int can_merge, i;
 
     can_merge = kind != FIELD_EDIT_STEP && f->undo_pos > 0
-        && f->undo_pos == f->undo_count && f->caret == f->undo_caret
-        && f->sel_a == f->sel_b
-        && (kind == f->undo_group
-            || (kind == FIELD_EDIT_SPACE && f->undo_group == FIELD_EDIT_TYPE));
+                && f->undo_pos == f->undo_count && f->caret == f->undo_caret
+                && f->sel_a == f->sel_b
+                && (kind == f->undo_group
+                    || (kind == FIELD_EDIT_SPACE && f->undo_group == FIELD_EDIT_TYPE));
     if (!can_merge) {
-        for (i = f->undo_pos; i < f->undo_count; i++) erase_snapshot(&f->history[i]);
+        for (i = f->undo_pos; i < f->undo_count; i++) {
+            erase_snapshot(&f->history[i]);
+        }
         f->undo_count = f->undo_pos;
         if (f->undo_pos == UI_FIELD_HISTORY) {
             memmove(f->history, f->history + 1,
@@ -132,7 +138,9 @@ restore_edit(char *text, UiTextField *f, int redo)
     f->sel_a = target->sel_a;
     f->sel_b = target->sel_b;
     *target = current;
-    if (f->masked) erase_snapshot(&current);
+    if (f->masked) {
+        erase_snapshot(&current);
+    }
     f->undo_pos += redo ? 1 : -1;
 }
 
@@ -148,9 +156,12 @@ ui_field_set(char *text, UiTextField *f, const char *name, int select_all, int c
         name = "";
     }
     if (capacity < 1) return;
-    if (capacity > UI_FIELD_N) capacity = UI_FIELD_N;
+    if (capacity > UI_FIELD_N) {
+        capacity = UI_FIELD_N;
+    }
     ui_field_clear_history(f);
-    memmove(text, name, strlen(name) < (size_t)capacity ? strlen(name) + 1 : (size_t)capacity);
+    memmove(text, name,
+            strlen(name) < (size_t)capacity ? strlen(name) + 1 : (size_t)capacity);
     text[capacity - 1] = '\0';
     n = (int)strlen(text);
     if (select_all && n > 0) {
@@ -191,10 +202,11 @@ field_apply(char *text, UiTextField *f, int a, int b, const char *ins, int kind)
     memcpy(tmp + a + insl, text + b, (size_t)(L - b));
     tmp[n] = '\0';
     if (f->accept && !f->accept(f->accept_ctx, tmp)) return 0;
-    if (strcmp(text, tmp) != 0)
+    if (strcmp(text, tmp) != 0) {
         remember_edit(text, f, kind, a + insl);
-    else
+    } else {
         f->undo_group = FIELD_EDIT_STEP;
+    }
     memcpy(text, tmp, (size_t)n + 1);
     f->caret = a + insl;
     f->sel_a = f->caret;
@@ -367,7 +379,8 @@ field_paste(char *text, UiTextField *f)
         clean[o++] = raw[i];
     }
     clean[o] = '\0';
-    if (o == 0 || !field_apply(text, f, field_lo(f), field_hi(f), clean, FIELD_EDIT_STEP)) {
+    if (o == 0
+        || !field_apply(text, f, field_lo(f), field_hi(f), clean, FIELD_EDIT_STEP)) {
         plat_beep();
     }
 }
@@ -419,17 +432,26 @@ ui_field_event(char *text, UiTextField *field, const GrEvent *ev)
     extend = (ev->kbstat & GRKBS_SHIFT) != 0;
     key = ui_field_map_nav(key, &extend);
     if (ev->kbstat & GRKBS_CTRL) {
-        if (key == GrKey_Left) key = GrKey_Control_Left;
-        if (key == GrKey_Right) key = GrKey_Control_Right;
-        if (key == GrKey_Home) key = GrKey_Control_Home;
-        if (key == GrKey_End) key = GrKey_Control_End;
-        if (key != GrKey_Control_A && key != GrKey_Control_C
-            && key != GrKey_Control_X && key != GrKey_Control_V
-            && key != GrKey_Control_Z && key != GrKey_Control_Y
-            && key != GrKey_Control_Left && key != GrKey_Control_Right
-            && key != GrKey_Control_Home && key != GrKey_Control_End
-            && key != GrKey_Control_Backspace && key != GrKey_Delete
-            && key != 0x7F) return 0;
+        if (key == GrKey_Left) {
+            key = GrKey_Control_Left;
+        }
+        if (key == GrKey_Right) {
+            key = GrKey_Control_Right;
+        }
+        if (key == GrKey_Home) {
+            key = GrKey_Control_Home;
+        }
+        if (key == GrKey_End) {
+            key = GrKey_Control_End;
+        }
+        if (key != GrKey_Control_A && key != GrKey_Control_C && key != GrKey_Control_X
+            && key != GrKey_Control_V && key != GrKey_Control_Z
+            && key != GrKey_Control_Y && key != GrKey_Control_Left
+            && key != GrKey_Control_Right && key != GrKey_Control_Home
+            && key != GrKey_Control_End && key != GrKey_Control_Backspace
+            && key != GrKey_Delete && key != 0x7F) {
+            return 0;
+        }
     }
     return ui_field_key(text, field, key, extend);
 }
@@ -478,18 +500,28 @@ ui_field_key(char *text, UiTextField *f, long k, int extend)
     }
     a = field_lo(f);
     b = field_hi(f);
-    if (a == b) a = b = f->caret;
+    if (a == b) {
+        a = b = f->caret;
+    }
     if (k == GrKey_BackSpace || k == 8) {
         kind = a == b ? FIELD_EDIT_BACKSPACE : FIELD_EDIT_STEP;
-        if (a == b && a > 0) a--;
-        if (a != b && !field_apply(text, f, a, b, "", kind)) plat_beep();
+        if (a == b && a > 0) {
+            a--;
+        }
+        if (a != b && !field_apply(text, f, a, b, "", kind)) {
+            plat_beep();
+        }
         return 1;
     }
     /* Linux Delete is often ASCII 0x7F (p2 == 1). DOS Delete is GrKey_Delete. */
     if (k == GrKey_Delete || k == 0x7F || k == GrKey_Control_Backspace) {
         kind = a == b ? FIELD_EDIT_DELETE : FIELD_EDIT_STEP;
-        if (a == b && b < n) b++;
-        if (a != b && !field_apply(text, f, a, b, "", kind)) plat_beep();
+        if (a == b && b < n) {
+            b++;
+        }
+        if (a != b && !field_apply(text, f, a, b, "", kind)) {
+            plat_beep();
+        }
         return 1;
     }
     if (k == GrKey_Control_A) {
@@ -501,12 +533,17 @@ ui_field_key(char *text, UiTextField *f, long k, int extend)
     }
     if (k == GrKey_Control_C) {
         f->undo_group = FIELD_EDIT_STEP;
-        if (!f->masked) field_copy(text, f);
+        if (!f->masked) {
+            field_copy(text, f);
+        }
         return 1;
     }
     if (k == GrKey_Control_X) {
-        if (!f->masked) field_cut(text, f);
-        else if (b > a) field_apply(text, f, a, b, "", FIELD_EDIT_STEP);
+        if (!f->masked) {
+            field_cut(text, f);
+        } else if (b > a) {
+            field_apply(text, f, a, b, "", FIELD_EDIT_STEP);
+        }
         return 1;
     }
     if (k == GrKey_Control_V) {
@@ -647,8 +684,8 @@ field_inval(const UiTextField *f)
 }
 
 void
-ui_field_press(char *text, UiTextField *f, int mx, int my, int text_x,
-               long time, int shift)
+ui_field_press(char *text, UiTextField *f, int mx, int my, int text_x, long time,
+               int shift)
 {
     UiState *ui;
     int idx, n;
@@ -661,9 +698,9 @@ ui_field_press(char *text, UiTextField *f, int mx, int my, int text_x,
     ui = ui_get();
     n = (int)strlen(text);
     idx = field_col(mx, text_x - f->scroll * field_chw(f), n, field_chw(f));
-    if (time - ui->last_click_time < (long)ui_dblclick_ms()
-        && mx - ui->last_click_x < 4 && mx - ui->last_click_x > -4
-        && my - ui->last_click_y < 4 && my - ui->last_click_y > -4) {
+    if (time - ui->last_click_time < (long)ui_dblclick_ms() && mx - ui->last_click_x < 4
+        && mx - ui->last_click_x > -4 && my - ui->last_click_y < 4
+        && my - ui->last_click_y > -4) {
         f->caret = idx;
         field_select_word(text, f);
     } else if (shift) {

@@ -1,3 +1,4 @@
+#include "host/app_alloc.h"
 #include "fileui/fileui.h"
 #include "shell/window.h"
 #include <stdlib.h>
@@ -5,14 +6,20 @@
 #include <stdio.h>
 #include <mgrxkeys.h>
 #include "apps/editor/editor.h"
+#include "apps/editor/provider.h"
 #include "apps/editor/pc8x14t.h"
 #include "apps/editor/view.h"
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
 #include "platform/plat_clip.h"
 #include "fs/fs.h"
+#include "host/document.h"
+#include "host/app_module.h"
 #include "shell/app.h"
 #include "shell/prefs.h"
+#include "apps/editor/wrapset.h"
+
+APP_ALLOC_DEFINE_OWNER()
 
 static int g_untitled_n = 1;
 
@@ -89,8 +96,8 @@ editor_toggle_wrap(void)
         editor_scroll_to_caret(d, w);
     }
     ui_mark_dirty();
-    if (prefs_save() != 0) {
-        ui_error("Cannot save Finder settings.");
+    if (editor_wrap_commit(pref.wrap) != 0) {
+        ui_error("Cannot save Word Wrap.");
     }
 }
 
@@ -121,6 +128,10 @@ free_doc(EditorDoc *d)
     editor_buffer_undo_clear(&d->text);
     editor_buffer_resize(&d->text, d->text.buf, 0);
     editor_buffer_resize(&d->text, d->text.lines, 0);
+    if (d->source_doc != 0) {
+        finder_document_release(d->source_doc);
+        d->source_doc = 0;
+    }
     free(d);
 }
 
@@ -155,6 +166,24 @@ editor_dispose(UiWindow *w)
     if (w == NULL || w->kind != UI_WK_DOCUMENT) return;
     free_doc(doc_from_win(w));
     w->model = NULL;
+}
+
+void
+editor_shutdown(void)
+{
+    UiState *ui;
+    int i;
+
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_DOCUMENT) {
+            editor_dispose(&ui->windows[i]);
+            ui_window_destroy(i);
+        }
+    }
+#ifndef FINDER_APP_DXE
+    app_module_collect();
+#endif
 }
 
 int
@@ -220,8 +249,7 @@ attach_window(EditorDoc *d, int x, int y)
     if (x < 0 || y < 0) {
         app_cascade_point(EDITOR_WIN_W, EDITOR_WIN_H, &x, &y);
     }
-    idx = app_window_create(UI_WK_DOCUMENT, d->title, x, y,
-                            EDITOR_WIN_W, EDITOR_WIN_H);
+    idx = app_window_create(UI_WK_DOCUMENT, d->title, x, y, EDITOR_WIN_W, EDITOR_WIN_H);
     if (idx < 0) {
         return -1;
     }
@@ -244,7 +272,7 @@ attach_window(EditorDoc *d, int x, int y)
 }
 
 static int
-open_document(const char *logical, const char *copy_name)
+open_document(const char *logical, const char *copy_name, uint32_t supplied)
 {
     int idx;
     EditorDoc *d;
@@ -260,13 +288,15 @@ open_document(const char *logical, const char *copy_name)
         ui_error("There is not enough memory.");
         return -1;
     }
-    if (!editor_load_into(d, logical)) {
+    if (!(supplied ? editor_load_document(d, logical, supplied)
+                   : editor_load_into(d, logical))) {
         free_doc(d);
         ui_zoom_cancel();
         return -1;
     }
     if (copy_name) {
         d->untitled = 1;
+        d->text.readonly = 0;
         d->path[0] = '\0';
         snprintf(d->title, sizeof(d->title), "%s", copy_name);
     }
@@ -279,29 +309,64 @@ open_document(const char *logical, const char *copy_name)
     return idx;
 }
 
+static int
+bind_editor(int entered, int idx)
+{
+    if (entered < 0) {
+        return -1;
+    }
+    if (idx >= 0 && app_module_bind_window(idx) != 0) {
+        editor_dispose(&ui_get()->windows[idx]);
+        ui_window_destroy(idx);
+        idx = -1;
+    }
+    app_module_leave_linked(entered);
+    return idx;
+}
+
 int
 editor_open_file(const char *logical)
 {
+    unsigned long started;
+    int entered, idx;
+
     if (logical == NULL || logical[0] == '\0') {
         return -1;
     }
-    return open_document(logical, NULL);
+    started = plat_msec();
+    entered = app_module_enter_linked("EDITOR.APP", "Text Editor");
+    idx = -1;
+    if (entered >= 0) {
+        idx = open_document(logical, NULL, 0);
+    }
+    idx = bind_editor(entered, idx);
+    plat_log_step(started, "editor open %s: window %d", logical, idx);
+    return idx;
 }
 
 int
 editor_open_copy(const char *logical, const char *name)
 {
     unsigned long started;
-    int result;
+    int entered, idx;
 
     started = plat_msec();
-    result = open_document(logical, name);
-    plat_log_step(started, "document open copy %s: result %d", logical, result);
-    return result;
+    entered = -1;
+    idx = -1;
+    if (logical != NULL && logical[0] != '\0') {
+        entered = app_module_enter_linked("EDITOR.APP", "Text Editor");
+        if (entered >= 0) {
+            idx = open_document(logical, name, 0);
+        }
+    }
+    idx = bind_editor(entered, idx);
+    plat_log_step(started, "document open copy %s: result %d",
+                  logical != NULL ? logical : "(null)", idx);
+    return idx;
 }
 
-int
-editor_new_untitled(void)
+static int
+editor_new_untitled_impl(void)
 {
     EditorDoc *d;
     int idx;
@@ -327,13 +392,131 @@ editor_new_untitled(void)
 }
 
 int
+editor_new_untitled(void)
+{
+    unsigned long started;
+    int entered, idx;
+
+    started = plat_msec();
+    entered = app_module_enter_linked("EDITOR.APP", "Text Editor");
+    idx = -1;
+    if (entered >= 0) {
+        idx = editor_new_untitled_impl();
+    }
+    idx = bind_editor(entered, idx);
+    plat_log_step(started, "editor new: window %d", idx);
+    return idx;
+}
+
+static int32_t
+editor_app_init(const DfAppHostApiV1 *host, DfAppHandle app, void **state)
+{
+    if (host == NULL || state == NULL || host->size < sizeof(*host)) {
+        return DF_APP_ERROR;
+    }
+    APP_ALLOC_BIND(app);
+    *state = NULL;
+    return DF_APP_OK;
+}
+
+/* A direct launch omits the document and opens a new untitled file. */
+static int32_t
+editor_app_open(void *state, const DfAppOpenRequest *request)
+{
+    DfAppDocumentInfo info;
+    char source[FS_PATH_N];
+    const char *copy_name;
+    int opened;
+
+    (void)state;
+    if (request == NULL || request->size < sizeof(*request)) {
+        return DF_APP_ERROR;
+    }
+    if (request->document == 0) {
+        return editor_new_untitled() >= 0 ? DF_APP_OK : DF_APP_ERROR;
+    }
+    memset(&info, 0, sizeof(info));
+    info.size = sizeof(info);
+    if (finder_document_info(request->document, &info) != 0
+        || finder_document_logical_path(request->document, source, sizeof(source))
+               != 0) {
+        return DF_APP_ERROR;
+    }
+    copy_name =
+        info.source == DF_APP_SOURCE_REMOTE || info.source == DF_APP_SOURCE_REMOTE_ZIP
+            ? info.name
+            : NULL;
+    opened = bind_editor(0, open_document(source, copy_name, request->document));
+    return opened >= 0 ? DF_APP_OK : DF_APP_ERROR;
+}
+
+static void
+editor_app_closed(void *state, DfAppWindow window, uint32_t reason)
+{
+    (void)state;
+    (void)window;
+    (void)reason;
+}
+
+/* Window teardown stays in editor_shutdown. */
+static void
+editor_app_shutdown(void *state)
+{
+    (void)state;
+    APP_ALLOC_BIND(0);
+}
+
+#ifdef FINDER_APP_DXE
+const EditorProviderV1 finder_editor_v1 = {
+    {sizeof(EditorProviderV1), DF_APP_ABI_MAJOR, DF_APP_ABI_MINOR, editor_app_init,
+     editor_app_open, NULL, NULL, NULL, NULL, editor_app_closed, editor_app_shutdown},
+    editor_open_file,
+    editor_open_copy,
+    editor_new_untitled,
+    editor_confirm_close,
+    editor_dispose,
+    editor_shutdown,
+    editor_menu_command,
+    editor_can_undo,
+    editor_can_redo,
+    editor_toggle_wrap,
+    editor_window_state,
+    editor_restore_caret,
+    editor_retarget_window,
+    editor_sync_lock};
+#else
+const DfAppApiV1 editor_app_v1 = {sizeof(DfAppApiV1),
+                                  DF_APP_ABI_MAJOR,
+                                  DF_APP_ABI_MINOR,
+                                  editor_app_init,
+                                  editor_app_open,
+                                  NULL,
+                                  NULL,
+                                  NULL,
+                                  NULL,
+                                  editor_app_closed,
+                                  editor_app_shutdown};
+#endif
+
+int
 editor_save(EditorDoc *d)
 {
+    DfAppDocumentInfo info;
+
     if (d == NULL) {
         return 0;
     }
     if (d->untitled || d->path[0] == '\0') {
         return editor_save_as(d);
+    }
+    if (d->source_doc != 0) {
+        memset(&info, 0, sizeof(info));
+        info.size = sizeof(info);
+        if (finder_document_info(d->source_doc, &info) == 0
+            && (info.source == DF_APP_SOURCE_REMOTE
+                || info.source == DF_APP_SOURCE_REMOTE_ZIP)) {
+            return editor_save_as(d);
+        }
     }
     if (d->text.readonly) {
         ui_error("That item is locked or not writable.");
@@ -379,7 +562,8 @@ editor_save_as(EditorDoc *d)
     if (fs_exists(path)) {
         char msg[160], base[64];
         fs_basename(path, base, (int)sizeof(base));
-        snprintf(msg, sizeof(msg), "An item named \"%s\" already exists. Replace it?", base);
+        snprintf(msg, sizeof(msg), "An item named \"%s\" already exists. Replace it?",
+                 base);
         if (ui_confirm(msg, "Cancel", "OK") != 2) {
             return 0;
         }
@@ -410,7 +594,8 @@ editor_revert(EditorDoc *d)
         return 0;
     }
     if (d->text.dirty) {
-        if (ui_confirm("Discard changes and reload from disk?", "Cancel", "Revert") != 2) {
+        if (ui_confirm("Discard changes and reload from disk?", "Cancel", "Revert")
+            != 2) {
             return 0;
         }
     }
@@ -484,7 +669,7 @@ editor_draw(UiWindow *w)
         int focused, caret_h;
         ui = ui_get();
         focused = ui->active_win >= 0 && ui->active_win < UI_MAX_WINDOWS
-            && &ui->windows[ui->active_win] == w;
+                  && &ui->windows[ui->active_win] == w;
         if (focused) {
             x = cx + col * ED_CHW - d->scroll_x;
             y = cy + row * ED_CHH - d->scroll_y;
@@ -493,8 +678,7 @@ editor_draw(UiWindow *w)
                 caret_h = cy + ch - y;
             }
             if (x >= cx && x < cx + cw && y >= cy && caret_h > 0
-                && editor_find_doc_caret(w)
-                && ui_caret_visible(NULL, x, y, caret_h)) {
+                && editor_find_doc_caret(w) && ui_caret_visible(NULL, x, y, caret_h)) {
                 GrVLine(x, y, y + caret_h - 1, GrBlack());
             }
         }
@@ -571,7 +755,8 @@ ed_snap(EditorDoc *d, UiWindow *w, EdSnap *s)
     if (d->text.wrap) {
         /* Reflow stops at the first unchanged hard line break. */
         end = strchr(d->text.buf + s->hi, '\n');
-        s->edit_last = row_of_index(d, end ? (unsigned)(end - d->text.buf) : d->text.len);
+        s->edit_last =
+            row_of_index(d, end ? (unsigned)(end - d->text.buf) : d->text.len);
     }
     editor_buffer_caret_position(&d->text, &s->col, &s->row);
 }
@@ -651,8 +836,7 @@ editor_damage(EditorDoc *d, UiWindow *w, const EdSnap *old, int edited)
     }
     if (w->has_scroll) {
         if (old->content_w != now.content_w || old->sx != now.sx) {
-            ui_invalidate(cx, w->y + w->h - UI_FRAME - UI_SCROLL_W,
-                          cw, UI_SCROLL_W);
+            ui_invalidate(cx, w->y + w->h - UI_FRAME - UI_SCROLL_W, cw, UI_SCROLL_W);
         }
         if (old->content_h != now.content_h || old->sy != now.sy) {
             int vx, vy, vh;
@@ -729,8 +913,8 @@ rows:
 static int
 is_word(unsigned char c)
 {
-    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')
-        || (c >= 'a' && c <= 'z') || c == '_';
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+           || c == '_';
 }
 
 static void

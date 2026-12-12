@@ -2,22 +2,43 @@
 
 Both windows are opened from `src/shell/about.c`. The DF menu item is **About DOS Finder**. Startup `--about` (DOS `/about`) opens the same window. License and Attribution is a button on that window, not a menu row. A second About, or a second press of the button, raises the existing window.
 
-Follow [UI-SPEC.md](../UI-SPEC.md) for the button, the text window, and the scrollbars. `About Dialog.png` is a historical reference. Do not copy its marks or its two-column layout.
+Follow [UI-SPEC.md](../UI-SPEC.md) for the controls and scrollbar.
+`About Dialog.png` is a historical reference for the summary above the
+memory list. Use Finder's own chrome, icon, typography, and progress bars.
 
 ## About
 
-`ui_window_create(UI_WK_DIALOG, "About DOS Finder", …)`. Outer size is `UI_ABOUT_W` × `UI_ABOUT_H` (360×222). When the CPU line cannot be read the window is 210 px tall, 12 px shorter. Centered. Close box. No grow box, no zoom box, no scrollbars. `min_w` is 360.
+The shell opens a centered `UI_WK_DIALOG` with a close box and a grow box.
+Its initial size is `UI_ABOUT_W` × `UI_ABOUT_H` (480×234). The width is
+fixed and the lower-right grow box changes the height. The minimum
+height leaves room for Finder and shared and two app rows. There is one
+vertical scrollbar and no zoom box.
 
-Content, from the content origin:
+- The 32×32 Finder icon stays at `(16, 8)`. The version in `PC8x14`,
+  the build date and short commit hash, and the copyright year stay
+  to its right.
+- The left column shows **Screen**, **DOS**, and **CPU**. The right
+  column shows **Physical RAM**, **Current usage**, and **Virtual RAM**.
+  Labels use `PC8x8` and values use `PC6x8`. The memory labels align
+  right, 8 px from the value column. The Screen value uses the active resolution and bit depth
+  (for example, `800 x 600 16-bit`).
+- A 14 px **License and Attribution** button with a `PC6x8` label
+  aligns right with 14 px of space above it and 12 px below it.
+  A one-pixel rule spans the window and begins the app list.
+- The list fills the area below the rule and has no headings or icons.
+  The first row, **Finder and shared**, stays fixed. Loaded apps appear
+  beneath it by their manifest names. The scaled values align on the right
+  and the adjacent solid-fill bars use the same painter and integer-pixel
+  rounding as determinate progress. Each bar uses **Current usage**
+  as its full scale.
+- The shared vertical scrollbar and grow box stay at the right edge.
+  The wheel scrolls three rows when over the list. Up, Down, Page Up,
+  Page Down, Home, and End also scroll the apps. Return or Space opens
+  the attribution window.
 
-- 32×32 program icon at `(16, 8)`.
-- “DOS Finder version ” plus `FINDER_VERSION`, in `PC8x14` (`ui_text`), 12 px to the right of the icon. The next line is `PC8x8` **Build date:** and the stamp in `PC6x8`, 2 px under that cell, with 8 px between the label and the stamp. The version and the build date are 24 px tall and centered on the icon. The year `2026` is `PC8x8`, 4 px under the build date and on the same left edge. The stamp is the local time `YYYY-MM-DD HH:MM:SS`, a comma, and the first seven characters of the git commit, or `unknown` when that commit cannot be read. `scripts/build_info.py` writes both into `build/gen/build_info.h` whenever `about.c` is compiled.
-- Under the icon, on that same column, with an extra 8 px above **Graphics:**. Labels are `PC8x8`. Values are `PC6x8`. Rows in a group are 12 px apart. “Graphics:” and “MGRX (mgrx.fgrim.com)” with 8 px between them; the live mode, such as `800 x 600 8-bit (256 colors)`, with no comma, drawn 1 px to the right so its ink lines up with the labels. An extra 8 px, then “DOS version:” and the detected version, or “Unavailable”; “CPU:” and the processor when the name was read. Another extra 8 px, then “Physical RAM:”, “Finder memory:”, and “Virtual available:”. The memory labels share a left edge; values are right-aligned in one column, with at least 16 px between labels and values. When the CPU line is omitted, that extra 8 px sits between the DOS line and Physical RAM.
-- A 1 px rule across the content, 8 px under the Virtual available glyphs. **License and Attribution**, a `ui_draw_button` (`PC8x14`) on the text column, 8 px under the rule. The width is the label plus 16, and at least `UI_BTN_W`. It is not the default. Press draws the face down. Release inside opens the license window.
+The DOS version is `_get_dos_version(1)`: the high byte is the major version and the low byte is the minor, printed with two minor digits (`5.00`, `7.10`). The processor line is libcpuid’s brand string when that string is not empty, otherwise the codename. Its value may extend to the gap before the Virtual RAM label. About puts an available clock speed at the end and shortens the model name with `...` when needed. A processor without the CPUID instruction keeps 80286, 80386, 80486, or Pentium or higher. CPUID is not executed unless the ID bit says the instruction exists. On Linux a failed identification uses `model name` from `/proc/cpuinfo`. If both fail, the line is omitted. On DOS, when that name has no `MHz` or `GHz`, the first About open busy-waits about 100 ms and appends the nearest integer speed, such as ` @ 33 MHz` or ` @ 300 MHz`. A 386 or 486 is timed with a NOP / DEC / Jcc loop (12 cycles on a 386, 5 on a 486). A Pentium or later, including the label Pentium or higher, uses the time-stamp counter. DOS skips timing when the name already contains a clock speed or the processor is an 80286. On Linux, About uses the speed from the processor name when present.
 
-The DOS version is `_get_dos_version(1)`: the high byte is the major version and the low byte is the minor, printed with two minor digits (`5.00`, `7.10`). The processor line is libcpuid’s brand string when that string is not empty, otherwise the codename, cut with `...` when it is wider than the column (16 px before the content’s right edge). A processor without the CPUID instruction keeps 80286, 80386, 80486, or Pentium or higher. CPUID is not executed unless the ID bit says the instruction exists. On Linux a failed identification uses `model name` from `/proc/cpuinfo`. If both fail, the line is omitted. On DOS, when that name has no `MHz` or `GHz`, the first About open busy-waits about 100 ms and appends the nearest integer speed, such as ` @ 33 MHz` or ` @ 300 MHz`. A 386 or 486 is timed with a NOP / DEC / Jcc loop (12 cycles on a 386, 5 on a 486). A Pentium or later, including the label Pentium or higher, uses the time-stamp counter. A name that already contains a speed is left as it is. An 80286 is left as it is. Linux is unchanged.
-
-Memory figures come from `plat_mem_stats` and use the file-size scale with a space before the unit (`256.00 K`, `1.12 MB`). The physical line keeps the startup snapshot: installed RAM from BIOS INT 15h AX=E801h, then AH=88h, then DPMI remaining physical when both fail. Despite the historical label, this is installed RAM, not live free RAM.
+Memory totals come from `plat_mem_stats`. The totals and app rows use Finder's file-size scale with a space and an explicit unit (`512 B`, `256.00 KB`, `1.12 MB`). The physical line keeps the startup snapshot: installed RAM from BIOS INT 15h AX=E801h, then AH=88h, then DPMI remaining physical when both fail. Despite the historical label, this is installed RAM, not live free RAM.
 
 On DOS, Finder's total includes the initial executable/stack allocation, all DJGPP program/heap blocks (`__djgpp_memory_handle_size`), and page-rounded independent `plat_block_alloc` DPMI blocks. Malloc fallbacks are already in the heap total and are not counted again. Shrinking a block retains its original allocation; freeing a direct block removes it. Heap storage retained by DJGPP remains counted. This is allocated memory backed by RAM or swap, not physical residency or bytes swapped out.
 
@@ -25,9 +46,10 @@ The remaining virtual-memory row is the DPMI-host available allocation budget fr
 
 Other hosts can supply allocated linear ranges through AX=0500h by subtracting free linear pages from total linear pages, multiplied by the queried page size. Missing, invalid, and failed readings display `Unavailable`. Neither the largest free block nor free address space is substituted for the total RAM/swap-backed allocation budget. A supported zero displays as zero.
 
-Linux shows host physical total and process `VmSize` (heap growth only if `/proc` cannot be read). Host virtual figures use `/proc/meminfo` `Committed_AS` and `max(0, CommitLimit - Committed_AS)`: these are commitment/budget estimates, affected by Linux overcommit policy. The allocated virtual/commitment figure remains available internally for platform diagnostics but is not displayed. All displayed figures refresh when About is drawn.
-
-There is no memory bar and no “32-bit DPMI” line.
+Linux shows host physical total and process `VmSize` (heap growth only if `/proc` cannot be read). Host virtual figures use `/proc/meminfo` `Committed_AS` and `max(0, CommitLimit - Committed_AS)`: these are commitment/budget estimates, affected by Linux overcommit policy. The allocated virtual/commitment figure remains available internally for platform diagnostics but is not displayed. About samples the displayed figures every 500 ms while it is open and
+redraws when they change. The per-app breakdown uses the same accounting
+and rounding as the optional memory meter. About reads live app data
+regardless of the meter's state.
 
 ## License and Attribution
 

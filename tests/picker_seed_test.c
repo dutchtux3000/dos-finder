@@ -15,18 +15,31 @@ static char logical[FS_PATH_N];
 static UiDamage requested[8];
 static int requested_n;
 
-void ui_invalidate(int x, int y, int w, int h)
+void
+ui_invalidate(int x, int y, int w, int h)
 {
     assert(requested_n < 8);
-    requested[requested_n].x = x; requested[requested_n].y = y;
-    requested[requested_n].w = w; requested[requested_n++].h = h;
+    requested[requested_n].x = x;
+    requested[requested_n].y = y;
+    requested[requested_n].w = w;
+    requested[requested_n++].h = h;
 }
-int ui_text_width(const char *s) { return (int)strlen(s) * 8; }
-int ui_in_rect(int x, int y, int bx, int by, int w, int h)
-{ return x >= bx && x < bx + w && y >= by && y < by + h; }
+int
+ui_text_width(const char *s)
+{
+    return (int)strlen(s) * 8;
+}
+int
+ui_in_rect(int x, int y, int bx, int by, int w, int h)
+{
+    return x >= bx && x < bx + w && y >= by && y < by + h;
+}
 
-
-UiState *ui_get(void) { return &state; }
+UiState *
+ui_get(void)
+{
+    return &state;
+}
 
 static const char *
 location(UiWindow *w)
@@ -66,8 +79,7 @@ fs_zip_is_inside(const char *path)
 }
 
 int
-fs_zip_stat(const char *path, int *is_dir, unsigned long *size,
-            unsigned long *mtime)
+fs_zip_stat(const char *path, int *is_dir, unsigned long *size, unsigned long *mtime)
 {
     const char *base;
 
@@ -158,8 +170,7 @@ main(void)
         g_picker.save_mode = mode;
         pick_geom(&g_picker, &geom);
         assert(desk_btn_y(&geom) == drive_btn_y(&geom) + UI_BTN_H + PICK_BTN_GAP);
-        assert(desk_btn_y(&geom) + UI_BTN_H
-               < geom.y + geom.h - 16 - 2 * UI_BTN_H - 8);
+        assert(desk_btn_y(&geom) + UI_BTN_H < geom.y + geom.h - 16 - 2 * UI_BTN_H - 8);
     }
     memset(&listed, 0, sizeof(listed));
     listed.listing.n = 1;
@@ -181,7 +192,8 @@ main(void)
     /* Local updates and closing must restore an ancestor list that hangs
      * beyond the picker, without invalidating the underlying screen. */
     g_picker.save_mode = 1;
-    g_pop_open = 1; g_pop_n = POP_MAX;
+    g_pop_open = 1;
+    g_pop_n = POP_MAX;
     assert(!fileui_picker_ibeam(geom.fx + 1, geom.fy + 1));
     requested_n = 0;
     pop_close();
@@ -189,6 +201,7 @@ main(void)
     assert(requested[0].w == UI_PICKER_W + UI_SHADOW);
     assert(requested[0].h == UI_PICKER_H + 40 + UI_SHADOW);
     assert(requested[1].h == POP_MAX * POP_ROW_H + 2 + UI_SHADOW);
-    puts("Picker location: opaque folder state, archive paths, file parents, missing location, desktop focus, and picker focus order passed");
+    puts(
+        "Picker location: opaque folder state, archive paths, file parents, missing location, desktop focus, and picker focus order passed");
     return 0;
 }

@@ -19,6 +19,7 @@
  * prev.png and next.png are the previous and next track marks.
  * Those two are drawn only while a disc is loaded.
  * help_back.png and help_forward.png are Help history arrows.
+ * move_up.png and move_down.png are the Settings pin-order buttons.
  * An open title, a highlighted row, a pressed button, or a
  * selected icon inverts each opaque pixel to its EGA complement.
  * Dark mode also swaps black and white, except on the menu-bar
@@ -26,8 +27,7 @@
  */
 
 static void
-draw_glyph_px(int x, int y, const unsigned char *px, int w, int h,
-              int invert, int dark)
+draw_glyph_px(int x, int y, const unsigned char *px, int w, int h, int invert, int dark)
 {
     int r, c;
     unsigned char v;
@@ -196,7 +196,44 @@ ui_help_forward_glyph_h(void)
 void
 ui_draw_help_forward_glyph(int x, int y, int invert)
 {
-    draw_glyph(x, y, finder_help_forward, FINDER_HELP_FORWARD_W, FINDER_HELP_FORWARD_H, invert);
+    draw_glyph(x, y, finder_help_forward, FINDER_HELP_FORWARD_W, FINDER_HELP_FORWARD_H,
+               invert);
+}
+
+int
+ui_move_up_glyph_w(void)
+{
+    return FINDER_MOVE_UP_W;
+}
+
+int
+ui_move_up_glyph_h(void)
+{
+    return FINDER_MOVE_UP_H;
+}
+
+void
+ui_draw_move_up_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_move_up, FINDER_MOVE_UP_W, FINDER_MOVE_UP_H, invert);
+}
+
+int
+ui_move_down_glyph_w(void)
+{
+    return FINDER_MOVE_DOWN_W;
+}
+
+int
+ui_move_down_glyph_h(void)
+{
+    return FINDER_MOVE_DOWN_H;
+}
+
+void
+ui_draw_move_down_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_move_down, FINDER_MOVE_DOWN_W, FINDER_MOVE_DOWN_H, invert);
 }
 
 int
@@ -250,8 +287,7 @@ ui_submenu_glyph_h(void)
 void
 ui_draw_submenu_glyph(int x, int y, int invert)
 {
-    draw_glyph(x, y, finder_submenu, FINDER_SUBMENU_W, FINDER_SUBMENU_H,
-               invert);
+    draw_glyph(x, y, finder_submenu, FINDER_SUBMENU_W, FINDER_SUBMENU_H, invert);
 }
 
 int
@@ -269,8 +305,8 @@ ui_folder_lock_h(void)
 void
 ui_draw_folder_lock(int x, int y, int invert)
 {
-    draw_glyph(x, y, finder_folder_lock, FINDER_FOLDER_LOCK_W,
-               FINDER_FOLDER_LOCK_H, invert);
+    draw_glyph(x, y, finder_folder_lock, FINDER_FOLDER_LOCK_W, FINDER_FOLDER_LOCK_H,
+               invert);
 }
 
 int
@@ -288,8 +324,8 @@ ui_folder_trash_h(void)
 void
 ui_draw_folder_trash(int x, int y, int invert)
 {
-    draw_glyph(x, y, finder_folder_trash, FINDER_FOLDER_TRASH_W,
-               FINDER_FOLDER_TRASH_H, invert);
+    draw_glyph(x, y, finder_folder_trash, FINDER_FOLDER_TRASH_W, FINDER_FOLDER_TRASH_H,
+               invert);
 }
 
 int
@@ -307,8 +343,7 @@ ui_icon_lock_h(void)
 void
 ui_draw_icon_lock(int x, int y, int invert)
 {
-    draw_glyph(x, y, finder_icon_lock, FINDER_ICON_LOCK_W, FINDER_ICON_LOCK_H,
-               invert);
+    draw_glyph(x, y, finder_icon_lock, FINDER_ICON_LOCK_W, FINDER_ICON_LOCK_H, invert);
 }
 
 int
@@ -326,15 +361,14 @@ ui_icon_lock_16_h(void)
 void
 ui_draw_icon_lock_16(int x, int y, int invert)
 {
-    draw_glyph(x, y, finder_icon_lock_16, FINDER_ICON_LOCK_16_W,
-               FINDER_ICON_LOCK_16_H, invert);
+    draw_glyph(x, y, finder_icon_lock_16, FINDER_ICON_LOCK_16_W, FINDER_ICON_LOCK_16_H,
+               invert);
 }
 
 /* Lower right. A glyph larger than the icon is not drawn, so a list
  * row stays 16 px. */
 static void
-draw_badge(int x, int y, int icon, const unsigned char *px, int w, int h,
-           int invert)
+draw_badge(int x, int y, int icon, const unsigned char *px, int w, int h, int invert)
 {
     if (w < 1 || h < 1 || w > icon || h > icon) {
         return;
@@ -357,8 +391,8 @@ ui_draw_icon_lock_badge(int x, int y, int icon, int invert)
                    FINDER_ICON_LOCK_16_H, invert);
         return;
     }
-    draw_badge(x, y, icon, finder_icon_lock, FINDER_ICON_LOCK_W,
-               FINDER_ICON_LOCK_H, invert);
+    draw_badge(x, y, icon, finder_icon_lock, FINDER_ICON_LOCK_W, FINDER_ICON_LOCK_H,
+               invert);
 }
 
 int

@@ -54,33 +54,30 @@ static struct {
     unsigned long completed;
 } g_trace;
 
-static const int k_car[18] = {
-    3, 4, 5, 9, 10, 11, 15, 16, 17
-};
-static const int k_op[18] = {
-    0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21
-};
+static const int k_car[18] = {3, 4, 5, 9, 10, 11, 15, 16, 17};
+static const int k_op[18] = {0,  1,  2,  3,  4,  5,  8,  9,  10,
+                             11, 12, 13, 16, 17, 18, 19, 20, 21};
 
-static const unsigned char k_page8[4] = { 0x87, 0x83, 0x81, 0x82 };
-static const unsigned char k_addr8[4] = { 0x00, 0x02, 0x04, 0x06 };
-static const unsigned char k_cnt8[4] = { 0x01, 0x03, 0x05, 0x07 };
-static const unsigned char k_page16[4] = { 0x00, 0x8B, 0x89, 0x8A };
-static const unsigned char k_addr16[4] = { 0x00, 0xC4, 0xC8, 0xCC };
-static const unsigned char k_cnt16[4] = { 0x00, 0xC6, 0xCA, 0xCE };
+static const unsigned char k_page8[4] = {0x87, 0x83, 0x81, 0x82};
+static const unsigned char k_addr8[4] = {0x00, 0x02, 0x04, 0x06};
+static const unsigned char k_cnt8[4] = {0x01, 0x03, 0x05, 0x07};
+static const unsigned char k_page16[4] = {0x00, 0x8B, 0x89, 0x8A};
+static const unsigned char k_addr16[4] = {0x00, 0xC4, 0xC8, 0xCC};
+static const unsigned char k_cnt16[4] = {0x00, 0xC6, 0xCA, 0xCE};
 
 static unsigned char
 io_inb(unsigned port)
 {
     unsigned char v;
 
-    asm volatile ("inb %w1, %0" : "=a"(v) : "Nd"(port));
+    asm volatile("inb %w1, %0" : "=a"(v) : "Nd"(port));
     return v;
 }
 
 static void
 io_outb(unsigned port, unsigned char val)
 {
-    asm volatile ("outb %0, %w1" : : "a"(val), "Nd"(port));
+    asm volatile("outb %0, %w1" : : "a"(val), "Nd"(port));
 }
 
 static void
@@ -90,11 +87,11 @@ sb_isr(void)
     unsigned short port;
 
     port = (unsigned short)(g_base_io + (g_is16 ? 0x0Fu : 0x0Eu));
-    asm volatile ("inb %w1, %0" : "=a"(ignored) : "Nd"(port));
+    asm volatile("inb %w1, %0" : "=a"(ignored) : "Nd"(port));
     if (g_irq_no >= 8) {
-        asm volatile ("outb %0, %w1" : : "a"((unsigned char)0x20), "Nd"(0xA0));
+        asm volatile("outb %0, %w1" : : "a"((unsigned char)0x20), "Nd"(0xA0));
     }
-    asm volatile ("outb %0, %w1" : : "a"((unsigned char)0x20), "Nd"(0x20));
+    asm volatile("outb %0, %w1" : : "a"((unsigned char)0x20), "Nd"(0x20));
     g_sb_irqs++;
     (void)ignored;
 }
@@ -197,8 +194,10 @@ plat_mixer_set(int path, int level, int muted)
 
     if (path < 0 || path > 3) return -1;
     base = 0;
-    if (!parse_field(getenv("BLASTER"), 'A', 1, &base)
-        || base < 0x200 || base > 0xFFF0) return 0;
+    if (!parse_field(getenv("BLASTER"), 'A', 1, &base) || base < 0x200
+        || base > 0xFFF0) {
+        return 0;
+    }
     return plat_sb16_mixer_set((unsigned)base, path, level, muted, io_inb, io_outb);
 }
 
@@ -342,17 +341,15 @@ irq_off(void)
         return;
     }
     now = io_inb(0x21);
-    io_outb(0x21, (unsigned char)((now & (unsigned char)~g_touch21)
-                                  | (g_old21 & g_touch21)));
+    io_outb(0x21,
+            (unsigned char)((now & (unsigned char)~g_touch21) | (g_old21 & g_touch21)));
     if (g_touch_a1) {
         now = io_inb(0xA1);
         io_outb(0xA1, (unsigned char)((now & (unsigned char)~g_touch_a1)
                                       | (g_old_a1 & g_touch_a1)));
     }
-    _go32_dpmi_set_protected_mode_interrupt_vector(g_irq < 8
-                                                   ? 0x08 + g_irq
-                                                   : 0x70 + (g_irq - 8),
-                                                   &g_old_vec);
+    _go32_dpmi_set_protected_mode_interrupt_vector(
+        g_irq < 8 ? 0x08 + g_irq : 0x70 + (g_irq - 8), &g_old_vec);
     _go32_dpmi_free_iret_wrapper(&g_wrap);
     g_irq_on = 0;
     g_touch21 = 0;
@@ -433,8 +430,7 @@ sb_kick(void)
     if (!dsp_write(0xD1)) {
         return 0;
     }
-    if (!dsp_write(0x41)
-        || !dsp_write((unsigned char)((g_rate >> 8) & 0xFF))
+    if (!dsp_write(0x41) || !dsp_write((unsigned char)((g_rate >> 8) & 0xFF))
         || !dsp_write((unsigned char)(g_rate & 0xFF))) {
         return 0;
     }
@@ -549,8 +545,8 @@ plat_audio_close(void)
                  "queue=%u to %u of %u periods",
                  was_running, g_trace.submitted + g_filled,
                  g_trace.completed + g_sb_irqs, g_trace.late_refills,
-                 g_trace.max_late_periods, g_trace.initial_queue,
-                 g_queue, g_queue_limit);
+                 g_trace.max_late_periods, g_trace.initial_queue, g_queue,
+                 g_queue_limit);
         if (g_trace.late_refills != 0) {
             plat_log("sound SB16: first late refill %lu ms after device open",
                      g_trace.first_late);
@@ -612,8 +608,8 @@ plat_audio_open(int rate, int channels, int bits, int frames, int *got_frames)
     if (got_frames != NULL) {
         *got_frames = 0;
     }
-    if ((channels != 1 && channels != 2) || (bits != 8 && bits != 16)
-        || rate < 8000 || rate > 45454 || frames < 1) {
+    if ((channels != 1 && channels != 2) || (bits != 8 && bits != 16) || rate < 8000
+        || rate > 45454 || frames < 1) {
         return PLAT_AUDIO_NOCARD;
     }
     env = getenv("BLASTER");
@@ -695,8 +691,8 @@ plat_audio_open(int rate, int channels, int bits, int frames, int *got_frames)
     if (g_trace.active) {
         plat_log("sound SB16: port=%X, IRQ=%d, DMA=%d, "
                  "period=%d frames (%d bytes), %u DMA slots, queue=%u of %u",
-                 (unsigned)g_base, g_irq, g_dma, frames, g_period_bytes,
-                 g_slots, g_queue, g_queue_limit);
+                 (unsigned)g_base, g_irq, g_dma, frames, g_period_bytes, g_slots,
+                 g_queue, g_queue_limit);
         g_trace.initial_queue = g_queue;
         g_trace.started = plat_msec();
     }

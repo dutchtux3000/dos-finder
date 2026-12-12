@@ -135,6 +135,7 @@ main(void)
 {
     test_wrap_and_hit();
     test_scroll_and_size();
-    puts("Editor view: pixel hit testing, wrap resize, content size, caret reveal, and scroll clamping passed");
+    puts(
+        "Editor view: pixel hit testing, wrap resize, content size, caret reveal, and scroll clamping passed");
     return 0;
 }

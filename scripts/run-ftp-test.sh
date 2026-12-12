@@ -1,19 +1,25 @@
 #!/bin/sh
 # Local-only FTP and FTPS tests with the actual Finder transport in a DOS guest.
 set -eu
-root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-. "$root/scripts/ne2000-driver.sh"
-packet_driver=${FTP_PACKET_DRIVER:-$(ne2000_package "$root/dosroot/C/driver" || true)}
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+. "$ROOT/scripts/ne2000-driver.sh"
+. "$ROOT/scripts/dos-test.sh"
+dos_begin test-ftp-dos network staging 45 ftp
+dir=$DIR
+packet_driver=${FTP_PACKET_DRIVER:-$(ne2000_package "$ROOT/dosroot/C/driver" || true)}
 if [ -z "$packet_driver" ]; then
     echo "run-ftp-test: put ne2000.zip or NE2000.COM in dosroot/C/driver" >&2
     exit 1
 fi
 python3 -c 'from pyftpdlib.handlers import TLS_FTPHandler' >/dev/null
-dir=$(mktemp -d "$root/build/ftp-test.XXXXXX")
 guest=$dir/guest
 server=$dir/server
 mkdir -p "$guest" "$server/Sub dir/empty"
-cp "$root/bin/FTPTEST.EXE" "$root/bin/CWSDPMI.EXE" "$guest"
+cp "$ROOT/bin/FTPTEST.EXE" "$guest"
+mv "$DIR/CWSDPMI.EXE" "$guest"
+mkdir -p "$guest/MODULES/PIC"
+cp "$ROOT/bin/MODULES/NETWORK.DXE" "$ROOT/bin/MODULES/CURL.DXE" "$guest/MODULES/"
+cp "$ROOT/bin/MODULES/PIC/STB.DXE" "$guest/MODULES/PIC/"
 if ! ne2000_stage "$packet_driver" "$guest/NE2000.COM"; then
     echo "run-ftp-test: cannot read NE2000.COM from $packet_driver" >&2
     exit 1
@@ -25,10 +31,17 @@ printf 'Finder DOS FTPS\000binary\032test\377\r\n' > "$server/Sub dir/probe #.bi
 python3 - "$server/Sub dir" <<'PY'
 from pathlib import Path
 import os
+import struct
 import sys
 import time
 
-old_file = Path(sys.argv[1]) / ("F" * 251 + ".bin")
+subdir = Path(sys.argv[1])
+# 1x1 red BMP with a 24-bit pixel and one padding byte.
+bmp = struct.pack("<2sIHHI", b"BM", 58, 0, 0, 54)
+bmp += struct.pack("<IiiHHIIiiII", 40, 1, 1, 1, 24, 0, 4, 0, 0, 0, 0)
+(subdir.parent / "fixture.bmp").write_bytes(bmp + b"\x00\x00\xff\x00")
+
+old_file = subdir / ("F" * 251 + ".bin")
 old_file.write_bytes(b"Long remote filename\n")
 old_time = time.mktime((2020, 2, 12, 12, 0, 0, 0, 0, -1))
 os.utime(old_file, (old_time, old_time))
@@ -38,12 +51,11 @@ openssl req -new -newkey rsa:2048 -x509 -sha256 -nodes -days 2 \
     -subj /CN=10.0.2.2 -addext subjectAltName=IP:10.0.2.2 \
     -keyout "$dir/server.key" -out "$guest/CACERT.PEM" > "$dir/cert.log" 2>&1
 cp "$guest/CACERT.PEM" "$dir/server.pem"
-python3 "$root/tests/ftp_fixture.py" "$dir" > "$dir/server.log" 2>&1 &
-pid=$!
-trap 'kill "$pid" 2>/dev/null || true' EXIT
+python3 "$ROOT/tests/ftp_fixture.py" "$dir" > "$dir/server.log" 2>&1 &
+dos_server=$!
 i=0
 until [ -f "$dir/server.ready" ]; do
-    if ! kill -0 "$pid" 2>/dev/null || [ "$i" -ge 50 ]; then
+    if ! kill -0 "$dos_server" 2>/dev/null || [ "$i" -ge 50 ]; then
         cat "$dir/server.log" >&2
         exit 1
     fi
@@ -51,85 +63,79 @@ until [ -f "$dir/server.ready" ]; do
     sleep .1
 done
 run_guest() {
+    if [ "$1" != network ]; then
+        dos_next "$1"
+    fi
     mode=$1
     driver=
     entropy='SET FINDER_ENTROPY=HOST'
     if [ "$mode" != offline ]; then driver='NE2000 0x60 3 0x300 > DRIVER.TXT'; fi
     case $mode in plain|noentropy) entropy= ;; esac
-    cat > "$dir/finder.conf" <<CONF
-[dosbox]
-startup_verbosity=quiet
-[ethernet]
-ne2000=on
-[autoexec]
-mount C $guest
-C:
-$driver
-$entropy
-FTPTEST $mode > RESULT.TXT
-exit
-CONF
-    timeout 45 flatpak run --filesystem="$dir" \
-        --env=SDL_VIDEODRIVER=dummy --env=SDL_AUDIODRIVER=dummy \
-        io.github.dosbox-staging --noprimaryconf --nolocalconf --conf "$dir/finder.conf" \
-        > "$dir/$mode.log" 2>&1
-    tr -d '\r' < "$guest/RESULT.TXT" | tee "$dir/$mode.result"
+    dos_config='[ethernet]
+ne2000=on'
+    dos_batch RUN "FTPTEST $mode > RESULT.TXT" RESULT.TXT
+    dos_launch "$mode" "$driver" "$entropy" 'call RUN.BAT'
+    dos_wait
+    dos_check RUN RESULT.TXT "$2"
+    # Preserve the shared fixture, but require fresh evidence for every mode.
+    mv "$guest/RESULT.TXT" "$dir/$mode.result"
+    mv "$guest/RUN.STA" "$dir/$mode.sta"
+    mv "$guest/RUN.BAT" "$dir/$mode.bat"
 }
-run_guest network
-grep -q '^NETWORK DHCP OK$' "$dir/network.result"
+run_guest network 'NETWORK DHCP OK'
 test "$(grep -Fc 'Watt-32 startup: error 0 (ok)' "$guest/NETINFO.LOG")" -eq 1
 test "$(grep -Fc 'Watt-32 network info: MAC available, IP set, gateway set, DNS servers' "$guest/NETINFO.LOG")" -eq 2
 cp "$guest/WATTCP.CFG" "$dir/dhcp.cfg"
 printf '%s\r\n' 'my_ip = 10.0.2.50' 'netmask = 255.255.255.0' \
     'gateway = 10.0.2.1, 192.168.0.0, 255.255.0.0' 'gateway = 10.0.2.2' \
     'nameserver = 10.0.2.3' 'nameserver = 10.0.2.4' > "$guest/WATTCP.CFG"
-run_guest netstatic
-grep -q '^NETWORK STATIC OK$' "$dir/netstatic.result"
+if grep -Fq 'CURL.DXE' "$guest/NETINFO.LOG"; then
+    echo "Unexpected CURL.DXE load during network setup" >&2
+    exit 1
+fi
+run_guest netstatic 'NETWORK STATIC OK'
 cp "$dir/dhcp.cfg" "$guest/WATTCP.CFG"
-run_guest online
-grep -q '^FTPS OK$' "$dir/online.result"
+run_guest modules 'NETWORK MODULES OK'
+test "$(grep -Fc 'Watt-32 shutdown: error 0 (ok)' "$guest/NETDXE.LOG")" -eq 2
+grep -Fq 'CURL.DXE: error 1 (missing)' "$guest/NETDXE.LOG"
+grep -Fq 'NETWORK.DXE: error 1 (missing)' "$guest/NETDXE.LOG"
+run_guest online 'FTPS OK'
 cmp "$guest/DOWN.BIN" "$server/Sub dir/probe #.bin"
 cmp "$server/Sub dir/renamed.bin" "$server/Sub dir/probe #.bin"
 test ! -e "$server/Sub dir/empty"
 test ! -e "$server/Sub dir/remove.bin"
-run_guest offline
-grep -q '^OFFLINE OK$' "$dir/offline.result"
+run_guest offline 'OFFLINE OK'
 logins=$(grep -Fc "USER 'finder' logged in." "$dir/server.log" || true)
-run_guest refused
-grep -q '^TLS REFUSAL OK$' "$dir/refused.result"
+run_guest refused 'TLS REFUSAL OK'
 test "$(grep -Fc "USER 'finder' logged in." "$dir/server.log" || true)" -eq "$logins"
 openssl req -new -newkey rsa:2048 -x509 -sha256 -nodes -days 2 -subj /CN=Wrong-CA \
     -keyout "$dir/wrong.key" -out "$guest/CACERT.PEM" > "$dir/wrong.log" 2>&1
-run_guest wrongca
-grep -q '^WRONG CA OK$' "$dir/wrongca.result"
-run_guest missingcert
-grep -q '^MISSING CERT OK$' "$dir/missingcert.result"
+run_guest wrongca 'WRONG CA OK'
+run_guest missingcert 'MISSING CERT OK'
 grep -Fq 'ftp certificate check begin path=C:/MISSING.PEM' "$guest/FTPSCERT.LOG"
 grep -Eq 'ftp certificate check path=C:/MISSING.PEM error=[1-9][0-9]* \(.+\) \([0-9]+ ms\)' "$guest/FTPSCERT.LOG"
 cp "$dir/server.pem" "$guest/CUSTOM.PEM"
-run_guest customcert
-grep -q '^CUSTOM CERT OK$' "$dir/customcert.result"
+run_guest customcert 'CUSTOM CERT OK'
 grep -Fq 'ftp certificate check path=C:/CUSTOM.PEM error=0 (ok)' "$guest/FTPSCERT.LOG"
-run_guest wronghost
-grep -q '^WRONG HOST OK$' "$dir/wronghost.result"
+run_guest wronghost 'WRONG HOST OK'
 rm "$guest/CACERT.PEM"
-run_guest skipcert
-grep -q '^SKIP CERT OK$' "$dir/skipcert.result"
-run_guest skiprefused
-grep -q '^TLS REFUSAL OK$' "$dir/skiprefused.result"
+run_guest skipcert 'SKIP CERT OK'
+run_guest skiprefused 'TLS REFUSAL OK'
 cp "$dir/server.pem" "$guest/CACERT.PEM"
 rm "$guest/FINDRNG.BIN"
-run_guest noentropy
-grep -q '^NO TLS ENTROPY OK$' "$dir/noentropy.result"
+run_guest noentropy 'NO TLS ENTROPY OK'
 grep -Eq 'ftp TLS detail profile=[0-9]+: mbedTLS: cannot initialize TLS random generator' "$guest/FTPSRAND.LOG"
 rm "$guest/CACERT.PEM" "$guest/DOWN.BIN" "$server/Sub dir/renamed.bin"
 mkdir "$server/Sub dir/empty"
 touch "$server/Sub dir/remove.bin"
-run_guest plain
-grep -q '^PLAIN FTP OK$' "$dir/plain.result"
+run_guest plain 'PLAIN FTP OK'
 cmp "$guest/DOWN.BIN" "$server/Sub dir/probe #.bin"
 cmp "$server/Sub dir/renamed.bin" "$server/Sub dir/probe #.bin"
 test ! -e "$server/Sub dir/empty"
 test ! -e "$server/Sub dir/remove.bin"
-! grep -qi 'fixture' "$guest/CONNECT.INI"
+test -r "$guest/CONNECT.INI"
+if grep -qi 'fixture' "$guest/CONNECT.INI"; then
+    echo "Unexpected fixture value in CONNECT.INI" >&2
+    exit 1
+fi
 printf 'DOS FTP and FTPS checks passed (%s)\n' "$dir"

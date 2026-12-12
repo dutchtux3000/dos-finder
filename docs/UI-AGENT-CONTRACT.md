@@ -96,7 +96,8 @@ the installer stay light.
 | Scrollbar and wheel | Bars, arrows, and grow box are 16 px. The thumb has a 16 px minimum when the content overflows. Arrow repeat is 250 ms then 50 ms. With live scrolling off, thumb drag previews the thumb and commits content on release. A framed row list always draws that bar. A popup choice list does not. A scrolling form may omit the bar when its content fits. The wheel targets the surface under the pointer without raising it and obeys the wheel preference. | [ui_scroll.c](../src/ui/ui_scroll.c), [ui_wheel.c](../src/ui/ui_wheel.c) |
 | Window chrome | Active titles use six pinstripes and show the available close and zoom boxes. An inactive title shows white and hides the boxes. A click raises a back window; a click on a hidden title box can begin a drag. Window drag and grow use XOR outlines unless live drag is enabled. Chrome owns its hit areas before content. | [ui_window.c](../src/ui/ui_window.c), [ui_core.c](../src/ui/ui_core.c) |
 | Menu bar and pulldown | Bar height is 20 px. Pulldowns use square 1 px borders, a 2 px shadow, inverted highlight, and stippled disabled rows. A menu stays open after mouse-up, while `UI_TRACK_MENU` ends with the press. Tall pulldowns scroll. Menu and popup blink timing is shared. Each hosted window supplies its own labels and shortcuts. Finder-bar enablement stays in `menu_state.c`. See [APPS.md](APPS.md). | [ui_menu.c](../src/ui/ui_menu.c), [menubar.c](../src/host/menubar.c), [menu_state.c](../src/shell/menu_state.c) |
-| Alert, confirm, prompt, picker, and progress | Standard modal chrome has a 5 px double-line frame and 2 px shadow. Confirm and prompt put Cancel on the left and the primary action on the right. Pickers have a right-side button column. Progress owns its caller-supplied lines and cancellation state, and coalesces routine paint updates to 500 ms. | [ui_dialog.c](../src/ui/ui_dialog.c), [ui_progress.c](../src/ui/ui_progress.c), [picker.c](../src/fileui/picker.c) |
+| Titleless modal chrome | Every modal without a window title bar uses the alert-style frame from `ui_draw_modal_frame`. The 5 px frame has a 1 px black outer line, a 2 px white gap, and a 2 px black inner line, with a white body and a 2 px drop shadow. This applies to custom choosers such as Open With as well as alerts, confirmations, prompts, pickers, and progress panels. | [ui_draw.c](../src/ui/ui_draw.c), [ui_dialog.c](../src/ui/ui_dialog.c), [openwith.c](../src/host/openwith.c) |
+| Modal controls | Confirm and prompt put Cancel on the left and the primary action on the right. Pickers have a right-side button column. Progress owns its caller-supplied lines and cancellation state, and coalesces routine paint updates to 500 ms. | [ui_dialog.c](../src/ui/ui_dialog.c), [ui_progress.c](../src/ui/ui_progress.c), [picker.c](../src/fileui/picker.c) |
 
 Draw state and hit-test state must agree. Derive them from the same
 rectangles and enabled flags. Apply the viewport clip to drawing and hit
@@ -157,6 +158,14 @@ content origin includes the 1 px outer frame, 19 px title bar, and optional
 20 px info strip. Window scrollbars reserve 16 px on the right and bottom.
 Use `ui_window_scroll_rect` for a scrolled body beneath a fixed header.
 
+For a titleless modal, inset the body by `UI_DIALOG_FRAME` on all sides.
+Measure component padding from that inner edge. Fit labels, lists,
+checkboxes, buttons, and their focus rings inside the body. Clip ordinary
+content to the body and use the existing overlay path for any popup that
+extends beyond it. Draw embedded choice lists with a 1 px border and no
+shadow. Include the modal frame and its shadow in redraw and dismissal
+damage. Modals with title bars use standard window chrome.
+
 Reuse calculated rectangles for draw, pointer hits, focus reveal, popup
 anchors, and damage. At 640×480 the default action, its ring, and the
 smallest usable viewport must fit. Check larger modes and each growable
@@ -178,12 +187,12 @@ standard modal recipes for confirmations and prompts.
 | --- | --- |
 | Desktop | 20 px top bar. Volume icons, then Desktop, begin in the right column and wrap left when needed. Trash anchors at the bottom right. [desktop.c](../src/shell/desktop.c) |
 | Folder and editor | Folder opens at 400×280 and editor at 440×280. They share a cascade from (44, 42), stepping (+24, +20) and skipping occupied or offscreen slots. Folder has an info strip above the icon grid or list. A read-only folder draws the lock before the item count. The Trash folder, and every folder inside it, draws the 8×8 trash can there. Editor text fills the scrolling viewport. **Edit > Find** adds a 20 px Search bar under the title. **Edit > Replace** adds a second row, 40 px in all, and choosing it again removes the bar. Find while that row is open removes the second row and leaves the Search bar. [folder_place.c](../src/shell/folder_place.c), [folder_view.c](../src/shell/folder_view.c), [editor.c](../src/apps/editor/editor.c), [find.c](../src/apps/editor/find.c) |
-| Picture | Attaches with a 440×280 frame at (80, 60), stepping (+16, +16) by picture count. The initial displayed frame is then sized from the image, zoom, window minimum, and available screen. Both window scrollbars are reserved. [picture.c](../src/apps/picture/picture.c) |
+| Picture | Attaches with a 440×280 frame at (80, 60), stepping (+16, +16) by picture count. The initial displayed frame is then sized from the image, zoom, window minimum, and available screen. Half, full, double, and fit cannot grow past that frame. Fit keeps a smaller frame matched to the picture. Fill screen can still fill the screen. Both window scrollbars are reserved. [picture.c](../src/apps/picture/picture.c) |
 | Settings | Centered 448×380. Independently scrolling page selector on the left and controls on the right. Separator and fixed footer, Defaults left and OK, Cancel, Apply right. [Settings layout](ui/settings.md) |
 | Search | Centered 600×420, minimum 360×220. Icon and three label/field rows above Locate and Search on the right. The results table fills the bottom, with the down arrow above the grow box. [Search layout](ui/search.md), [search.c](../src/apps/search/search.c) |
 | Calculator | Centered 146×229. Readout above a four-column, five-row keypad, with wide Zero and tall Plus and Equals. [Calculator layout](ui/calculator.md) |
 | Info | 400×198 with General alone when Created and Modified are both shown, or 400×182 with the Date row. One File attributes, Image, or Track group is 400×276 or 400×260. Image after File attributes is 400×354 or 400×338. Sound is 400×266 or 400×344 with File attributes when both times are shown, and 400×250 or 400×328 with Date, plus 16 px per displayed MP3 tag. Starts centered, then repeats five placements at (+20, +16), clamped to the screen. Icon and name above General, then File attributes or Image, Sound, or Track. [Info layout](ui/info.md), [info.c](../src/shell/info.c) |
-| About and License | About is centered, 360×222 or 360×210 without a CPU line. One column ends with License and Attribution below a rule. That button opens a centered 560×320 scrolling text window. [About layout](ui/about.md) |
+| About and License | About opens centered at 480×234 with a fixed width. System and memory columns sit above a compact License and Attribution button and a vertically scrolling memory list. The button opens a centered 560×320 scrolling text window. [About layout](ui/about.md) |
 | Help | Centered 560×320, minimum 224×140. Fixed header with Back, Forward, and topic popup above a scrolling article. Help can open over an existing modal. The first-use guide is a Help topic. [window.c](../src/apps/help/window.c) |
 | Sound and CD | Sound opens centered at 320×85, plus 10 px per metadata row and 4 px of clearance when any row is present. CD is 320×113 and starts 16 px right and down from center, clamped to the screen. Sound shows the stored title, artist, and album above the position slider as available. CD puts its drive and track popups above the slider, with a quarter of the usable row for the drive. Below the slider, transport controls lead into status and a right-aligned clock. CD adds Previous and Next around Play/Pause and Stop. Its open lists keep the frame at its closed height. [sound.c](../src/apps/sound/sound.c), [cdplay.c](../src/apps/cd/cdplay.c) |
 | Sound mixer | Centered 240×209. Four equal columns with 120 px vertical sliders, then channel captions and Mute checkboxes. [Mixer layout](ui/mixer.md) |
@@ -417,6 +426,11 @@ When adding another use of a shared control or changing its behavior,
 review all callers. Verify the changed interaction through the shared
 control and each affected window or modal route. Include the gallery
 and installer wherever they use the control.
+
+At 640×480, verify that a titleless modal shows both frame lines and
+the shadow, with clear space between the inner line and its controls.
+Check the default button ring, the mouse targets at their painted
+positions, and the full redraw when the modal closes.
 
 A framed list always draws its scrollbar. Check the bar when every row
 fits and when they overflow, arrow repeat, track paging, both thumb

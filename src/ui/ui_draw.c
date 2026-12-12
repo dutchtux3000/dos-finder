@@ -179,8 +179,24 @@ ui_fill_shadow(int x1, int y1, int x2, int y2)
 void
 ui_drop_shadow(int x, int y, int w, int h)
 {
-    ui_fill_shadow(x + UI_SHADOW, y + UI_SHADOW,
-                   x + w - 1 + UI_SHADOW, y + h - 1 + UI_SHADOW);
+    ui_fill_shadow(x + UI_SHADOW, y + UI_SHADOW, x + w - 1 + UI_SHADOW,
+                   y + h - 1 + UI_SHADOW);
+}
+
+void
+ui_draw_modal_frame(int x, int y, int w, int h)
+{
+    int right, bottom;
+
+    right = x + w - 1;
+    bottom = y + h - 1;
+    ui_drop_shadow(x, y, w, h);
+    ui_fill_black(x, y, right, bottom);
+    ui_fill_white(x + 1, y + 1, right - 1, bottom - 1);
+    /* A 1 px outer line, 2 px white gap, and 2 px inner line. */
+    ui_fill_black(x + 3, y + 3, right - 3, bottom - 3);
+    ui_fill_white(x + UI_DIALOG_FRAME, y + UI_DIALOG_FRAME, right - UI_DIALOG_FRAME,
+                  bottom - UI_DIALOG_FRAME);
 }
 
 void
@@ -192,13 +208,13 @@ ui_rect(int x1, int y1, int x2, int y2, GrColor c)
 static void
 text_opt(GrTextOption *t, GrColor fg, GrColor bg)
 {
-    t->txo_font    = &GrFont_PC8x14;
+    t->txo_font = &GrFont_PC8x14;
     t->txo_fgcolor = fg;
     t->txo_bgcolor = bg;
     t->txo_chrtype = GR_BYTE_TEXT;
-    t->txo_direct  = GR_TEXT_RIGHT;
-    t->txo_xalign  = GR_ALIGN_LEFT;
-    t->txo_yalign  = GR_ALIGN_TOP;
+    t->txo_direct = GR_TEXT_RIGHT;
+    t->txo_xalign = GR_ALIGN_LEFT;
+    t->txo_yalign = GR_ALIGN_TOP;
 }
 
 void
@@ -336,8 +352,8 @@ ui_label_box(int cx, int y, const char *s, UiBox *box)
 }
 
 int
-ui_icon_ghost_boxes(UiBox *out, int max, int x, int y,
-                    const UiIcon *icon, int small, const char *label)
+ui_icon_ghost_boxes(UiBox *out, int max, int x, int y, const UiIcon *icon, int small,
+                    const char *label)
 {
     const unsigned char *px;
 
@@ -364,16 +380,16 @@ ui_icon_ghost_boxes(UiBox *out, int max, int x, int y,
     if (small || max < 2 || label == NULL) {
         return 1;
     }
-    if (!ui_label_box(x + UI_ICON / 2, y + UI_ICON + UI_ICON_LABEL_GAP,
-                      label, &out[1])) {
+    if (!ui_label_box(x + UI_ICON / 2, y + UI_ICON + UI_ICON_LABEL_GAP, label,
+                      &out[1])) {
         return 1;
     }
     return 2;
 }
 
 void
-ui_icon_bounds(int ix, int iy, const char *label, int screen_w,
-               int *x, int *y, int *w, int *h)
+ui_icon_bounds(int ix, int iy, const char *label, int screen_w, int *x, int *y, int *w,
+               int *h)
 {
     UiBox plate;
     int cx, ly, x1, y1, x2, y2, have;
@@ -484,8 +500,8 @@ fill_button_round(int x, int y, int w, int h, int r, GrColor color)
 /* text_w is the label's span from x. A shorter span keeps the right
  * side free for the pulldown arrow and clips a label that would cover it. */
 static void
-draw_button_label(int x, int y, int h, int text_w, const char *label,
-                  GrFont *font, GrColor fg, GrColor bg)
+draw_button_label(int x, int y, int h, int text_w, const char *label, GrFont *font,
+                  GrColor fg, GrColor bg)
 {
     int cx, tw, th, tx, ty;
 
@@ -505,9 +521,8 @@ draw_button_label(int x, int y, int h, int text_w, const char *label,
 }
 
 static void
-draw_button_face(int x, int y, int w, int h, const char *label,
-                 int pressed, int is_default, int text_w, int r,
-                 GrFont *font)
+draw_button_face(int x, int y, int w, int h, const char *label, int pressed,
+                 int is_default, int text_w, int r, GrFont *font)
 {
     GrColor fg, bg;
 
@@ -542,14 +557,15 @@ draw_button_face(int x, int y, int w, int h, const char *label,
 }
 
 void
-ui_draw_button(int x, int y, int w, int h, const char *label, int pressed, int is_default)
+ui_draw_button(int x, int y, int w, int h, const char *label, int pressed,
+               int is_default)
 {
     draw_button_face(x, y, w, h, label, pressed, is_default, w, UI_ROUND_R, NULL);
 }
 
 void
-ui_draw_button_font(int x, int y, int w, int h, const char *label,
-                    int pressed, int is_default, GrFont *font)
+ui_draw_button_font(int x, int y, int w, int h, const char *label, int pressed,
+                    int is_default, GrFont *font)
 {
     draw_button_face(x, y, w, h, label, pressed, is_default, w, UI_ROUND_R, font);
 }
@@ -567,7 +583,9 @@ ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int fo
     text_w = ax - x - 4;
     draw_button_face(x, y, w, h, label, pressed, 0, text_w, 0, NULL);
     ui_draw_down_glyph(ax, ay, pressed);
-    if (focused) ui_draw_focus_outline(x, y, w, h, 2);
+    if (focused) {
+        ui_draw_focus_outline(x, y, w, h, 2);
+    }
 }
 
 static void

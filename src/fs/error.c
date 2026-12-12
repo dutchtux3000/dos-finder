@@ -20,8 +20,7 @@ fs_err_text(int err)
     case FS_ERR_SELF:
         return "Cannot copy a folder into itself.";
     case FS_ERR_TOOMANY:
-        sprintf(buf, "This folder has too many items (showing %d).",
-                FS_MAX_ENTRIES);
+        sprintf(buf, "This folder has too many items (showing %d).", FS_MAX_ENTRIES);
         return buf;
     case FS_ERR_BADNAME:
         return "That name is not valid.";
@@ -41,6 +40,8 @@ fs_err_text(int err)
         return "The original folder is not there.";
     case FS_ERR_NOTRASH:
         return "This disk has no Trash.";
+    case FS_ERR_INCOMPLETE:
+        return "The item count changed. Check the source and destination.";
     case ENOENT:
         return "The item could not be found.";
     case EACCES:

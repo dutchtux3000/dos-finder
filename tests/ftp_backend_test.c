@@ -1,20 +1,24 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/fsext.h>
 #include <sys/time.h>
 #include <time.h>
+#include <unistd.h>
+#include "apps/picture/piccodec.h"
 #include "net/ftp.h"
 #include "platform/ftp_net.h"
 #include "platform/plat.h"
+#include "platform/plat_memory.h"
 
 static const FolderRecord *
 find_entry(const FolderListing *listing, const char *name)
 {
     int i;
 
-    for (i = 0; i < listing->n; i++)
-        if (strcmp(listing->ents[i].label, name) == 0)
-            return &listing->ents[i];
+    for (i = 0; i < listing->n; i++) {
+        if (strcmp(listing->ents[i].label, name) == 0) return &listing->ents[i];
+    }
     return NULL;
 }
 
@@ -55,11 +59,137 @@ record_command(void *ctx, const char *verb)
     unsigned *seen;
 
     seen = ctx;
-    assert(strlen(verb) <= 4 && strspn(verb, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") == strlen(verb));
-    if (strcmp(verb, "AUTH") == 0) *seen |= 1;
-    if (strcmp(verb, "USER") == 0) *seen |= 2;
-    if (strcmp(verb, "PASS") == 0) *seen |= 4;
-    if (strcmp(verb, "LIST") == 0) *seen |= 8;
+    assert(strlen(verb) <= 4
+           && strspn(verb, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") == strlen(verb));
+    if (strcmp(verb, "AUTH") == 0) {
+        *seen |= 1;
+    }
+    if (strcmp(verb, "USER") == 0) {
+        *seen |= 2;
+    }
+    if (strcmp(verb, "PASS") == 0) {
+        *seen |= 4;
+    }
+    if (strcmp(verb, "LIST") == 0) {
+        *seen |= 8;
+    }
+}
+
+/* Count DOS descriptor callbacks, including sockets pending Watt-32's
+ * delayed close. They must be gone before its module is unloaded. */
+static int
+descriptor_hooks(void)
+{
+    int fd, count, limit;
+
+    count = 0;
+    limit = getdtablesize();
+    for (fd = 0; fd < limit; fd++) {
+        if (__FSEXT_get_function(fd) != NULL) {
+            count++;
+        }
+    }
+    return count;
+}
+
+/* Keep the codec reference and decoded image alive until shutdown,
+ * as a Finder picture window does after opening an FTP download. */
+static unsigned char *
+open_ftp_picture(FtpSession *session)
+{
+    const PicCodec *codec;
+    unsigned char bmp[58], *rgba;
+    FILE *file;
+    int w, h;
+
+    file = fopen("FTPIMG.BMP", "w+b");
+    assert(file != NULL);
+    check(ftp_transfer(session, "/fixture.bmp", file, 0, sizeof(bmp), "C:/FTPIMG.BMP",
+                       NULL));
+    rewind(file);
+    assert(fread(bmp, 1, sizeof(bmp), file) == sizeof(bmp));
+    assert(fclose(file) == 0);
+
+    assert(pic_codec_acquire(PIC_FMT_BMP, &codec) == 0);
+    assert(codec->decode(bmp, sizeof(bmp), PIC_FMT_BMP, &w, &h, &rgba, NULL) == 0);
+    assert(w == 1 && h == 1 && rgba[0] == 255 && rgba[3] == 255);
+    return rgba;
+}
+
+static void
+test_module_lifetime(void)
+{
+    ConnectionProfile profile;
+    FolderListing listing;
+    NetworkInfo info;
+    FtpSession *first, *second;
+    unsigned long baseline, network, both;
+    unsigned char *rgba;
+    int held, err, hooks_before;
+
+    memset(&profile, 0, sizeof(profile));
+    memset(&listing, 0, sizeof(listing));
+    strcpy(profile.type, CONNECTION_TYPE_FTP);
+    strcpy(profile.host, "ftp-test.invalid");
+    strcpy(profile.user, "finder");
+    profile.port = 21211;
+    baseline = plat_block_direct_bytes();
+    hooks_before = descriptor_hooks();
+    held = 0;
+    plat_log_open("NETDXE.LOG");
+
+    assert(rename("C:/MODULES/CURL.DXE", "C:/MODULES/CURL.BAK") == 0);
+    assert(network_info_read(&info, &held) == NULL && held);
+    network = plat_block_direct_bytes();
+    assert(network > baseline);
+    err = ftp_open(&profile, "fixture", &first);
+    assert(err == FTP_ERR_CURL_MODULE && first == NULL);
+    assert(strstr(ftp_error(err), "CURL.DXE") != NULL);
+    assert(plat_block_direct_bytes() == network);
+    assert(rename("C:/MODULES/CURL.BAK", "C:/MODULES/CURL.DXE") == 0);
+
+    check(ftp_open(&profile, "fixture", &first));
+    both = plat_block_direct_bytes();
+    assert(both > network);
+    check(ftp_open(&profile, "fixture", &second));
+    assert(plat_block_direct_bytes() == both);
+    ftp_close(first);
+    assert(plat_block_direct_bytes() == both);
+    check(ftp_list(second, "/", &listing, NULL, NULL));
+    ftp_close(second);
+    assert(plat_block_direct_bytes() == network);
+
+    ftp_network_release();
+    held = 0;
+    assert(plat_block_direct_bytes() == baseline);
+    assert(rename("C:/MODULES/NETWORK.DXE", "C:/MODULES/NET.BAK") == 0);
+    assert(network_info_read(&info, &held) != NULL && !held);
+    err = ftp_open(&profile, "fixture", &first);
+    assert(err == FTP_ERR_NETWORK_MODULE && first == NULL);
+    assert(strstr(ftp_error(err), "NETWORK.DXE") != NULL);
+    assert(plat_block_direct_bytes() == baseline);
+    assert(rename("C:/MODULES/NET.BAK", "C:/MODULES/NETWORK.DXE") == 0);
+
+    check(ftp_open(&profile, "fixture", &first));
+    assert(plat_block_direct_bytes() == both);
+    assert(network_info_read(&info, &held) == NULL && held);
+    ftp_network_release();
+    assert(plat_block_direct_bytes() == both);
+    check(ftp_list(first, "/", &listing, NULL, NULL));
+    rgba = open_ftp_picture(first);
+    assert(plat_block_direct_bytes() > both);
+    pic_rgba_free(rgba);
+    pic_codec_release(PIC_FMT_BMP);
+    assert(unlink("FTPIMG.BMP") == 0);
+    fs_listing_clear(&listing);
+    ftp_close(first);
+    assert(plat_block_direct_bytes() == baseline);
+    if (descriptor_hooks() != hooks_before) {
+        printf("DOS descriptor callbacks still registered after NETWORK.DXE unload\n");
+        fflush(stdout);
+        assert(descriptor_hooks() == hooks_before);
+    }
+    plat_log_close();
 }
 
 int
@@ -78,14 +208,21 @@ main(int argc, char **argv)
     const struct tm *date;
     unsigned commands;
     const char *type, *network_status, *mode, *certificate;
-    int plain, refused, skip, err;
+    int plain, refused, skip, err, network_held;
     NetworkInfo info;
 
+    network_held = 0;
     plat_set_exe(argv[0]);
     assert(plat_init() == 0);
+    if (argc == 2 && strcmp(argv[1], "modules") == 0) {
+        test_module_lifetime();
+        puts("NETWORK MODULES OK");
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "offline") == 0) {
-        network_status = network_info_read(&info);
-        assert(network_status && strcmp(network_status, "No DOS packet driver found.") == 0);
+        network_status = network_info_read(&info, &network_held);
+        assert(network_status
+               && strcmp(network_status, "No DOS packet driver found.") == 0);
         assert(!info.mac[0] && !info.address[0] && info.dns_count == 0);
         assert(ftp_network_probe() == FTP_ERR_NETWORK);
         assert(connection_profiles_load() == 0);
@@ -102,16 +239,16 @@ main(int argc, char **argv)
     }
     if (argc == 2 && strcmp(argv[1], "network") == 0) {
         plat_log_open("NETINFO.LOG");
-        assert(network_info_read(&info) == NULL);
+        assert(network_info_read(&info, &network_held) == NULL);
         assert(strlen(info.mac) == 17 && info.address[0] && info.mask[0]);
         assert(info.gateway[0] && info.dns_count > 0 && info.dns[0][0]);
-        assert(network_info_read(&info) == NULL);
+        assert(network_info_read(&info, &network_held) == NULL);
         plat_log_close();
         puts("NETWORK DHCP OK");
         return 0;
     }
     if (argc == 2 && strcmp(argv[1], "netstatic") == 0) {
-        assert(network_info_read(&info) == NULL);
+        assert(network_info_read(&info, &network_held) == NULL);
         assert(strlen(info.mac) == 17);
         assert(strcmp(info.address, "10.0.2.50") == 0);
         assert(strcmp(info.mask, "255.255.255.0") == 0);
@@ -130,23 +267,26 @@ main(int argc, char **argv)
     refused = strcmp(mode, "refused") == 0 || strcmp(mode, "skiprefused") == 0;
     skip = strcmp(mode, "skipcert") == 0 || strcmp(mode, "skiprefused") == 0;
     certificate = "";
-    if (strcmp(mode, "customcert") == 0 || strcmp(mode, "wronghost") == 0)
+    if (strcmp(mode, "customcert") == 0 || strcmp(mode, "wronghost") == 0) {
         certificate = "C:/CUSTOM.PEM";
-    if (skip || strcmp(mode, "missingcert") == 0)
+    }
+    if (skip || strcmp(mode, "missingcert") == 0) {
         certificate = "C:/MISSING.PEM";
+    }
     type = plain ? CONNECTION_TYPE_FTP : CONNECTION_TYPE_FTPS;
     strcpy(p.type, type);
     strcpy(p.name, "Local test");
-    strcpy(p.host, plain || skip || strcmp(mode, "wronghost") == 0
-                   ? "ftp-test.invalid" : "10.0.2.2");
+    strcpy(p.host, plain || skip || strcmp(mode, "wronghost") == 0 ? "ftp-test.invalid"
+                                                                   : "10.0.2.2");
     strcpy(p.folder, "/Sub dir");
     strcpy(p.user, "finder");
     strcpy(p.certificate, certificate);
     p.port = plain || refused ? 21211 : 21210;
     p.skip_certificate = skip;
     assert(connection_profiles_load() == 0);
-    if (connection_profile_count() != 0)
+    if (connection_profile_count() != 0) {
         p.id = connection_profile_at(0)->id;
+    }
     assert(connection_profile_save(&p) == 0);
     assert(connection_profiles_load() == 0);
     id = connection_profile_at(0)->id;
@@ -167,11 +307,14 @@ main(int argc, char **argv)
         assert(strcmp(connection_profile_at(1)->certificate, other.certificate) == 0);
     }
 
-    if (argc == 2 && strcmp(argv[1], "online") == 0)
-        assert(network_info_read(&info) == NULL);
+    if (argc == 2 && strcmp(argv[1], "online") == 0) {
+        assert(network_info_read(&info, &network_held) == NULL);
+        ftp_network_release();
+    }
     check(ftp_network_probe());
-    if (strcmp(mode, "customcert") == 0 || strcmp(mode, "missingcert") == 0)
+    if (strcmp(mode, "customcert") == 0 || strcmp(mode, "missingcert") == 0) {
         plat_log_open("FTPSCERT.LOG");
+    }
     err = ftp_open(&p, "fixture", &session);
     plat_log_close();
     if (strcmp(mode, "missingcert") == 0) {
@@ -184,6 +327,7 @@ main(int argc, char **argv)
         err = ftp_list(session, p.folder, &listing, NULL, NULL);
         assert(err && strstr(ftp_error(err), "Requested SSL level failed"));
         ftp_close(session);
+        assert(strstr(ftp_error(err), "Requested SSL level failed"));
         puts("TLS REFUSAL OK");
         return 0;
     }
@@ -248,11 +392,13 @@ main(int argc, char **argv)
 
     file = fopen("DOWN.BIN", "wb");
     assert(file != NULL);
-    check(ftp_transfer(session, "/Sub dir/probe #.bin", file, 0, size, "DOWN.BIN", NULL));
+    check(
+        ftp_transfer(session, "/Sub dir/probe #.bin", file, 0, size, "DOWN.BIN", NULL));
     assert(fclose(file) == 0);
     file = fopen("DOWN.BIN", "rb");
     assert(file != NULL);
-    check(ftp_transfer(session, "/Sub dir/upload.bin", file, 1, size, "DOWN.BIN", NULL));
+    check(
+        ftp_transfer(session, "/Sub dir/upload.bin", file, 1, size, "DOWN.BIN", NULL));
     assert(fclose(file) == 0);
     check(ftp_rename(session, "/Sub dir/upload.bin", "/Sub dir/renamed.bin"));
     check(ftp_list(session, p.folder, &listing, NULL, NULL));
@@ -275,7 +421,8 @@ main(int argc, char **argv)
     check(ftp_delete(session, "/Sub dir/empty", 1));
     check(ftp_delete(session, "/Sub dir/remove.bin", 0));
     hooks.pump = cancel;
-    assert(ftp_list(session, p.folder, &listing, &hooks, record_command) == FS_ERR_CANCEL);
+    assert(ftp_list(session, p.folder, &listing, &hooks, record_command)
+           == FS_ERR_CANCEL);
     check_no_alarm();
     fs_listing_clear(&listing);
     ftp_close(session);

@@ -8,30 +8,32 @@ Implementation contract: [DESIGN.md](DESIGN.md) § Toolchain & bootstrap. Step 1
 
 ```
 sudo apt-get install build-essential make gcc libx11-dev pkg-config \
-    wget ca-certificates unzip tar bzip2 coreutils dosbox libfl2
+    wget ca-certificates unzip tar bzip2 coreutils dosbox libfl2 cmake patch xz-utils
 ```
 
 - `pkg-config` + `libx11-dev`: MGRX `makefile.x11`.
 - `libfl2`: pinned DJGPP `ar` and `ranlib` load `libfl.so.2`. `scripts/fetch-djgpp.sh` exits if it is missing. Fedora: `sudo dnf install libfl2`.
-- `nasm` is **not** required.
+- `make bootstrap-djgpp` builds NASM 2.16.03 locally for Watt-32. No system NASM package is required.
 - `dosbox` required for Step 1 DOS acceptance.
 
 Optional gcc-from-source (`scripts/build-djgpp-from-source.sh`, andrewwutw/build-djgpp `12.2.0`) is **not** the default (hours, extra deps).
 
 ## Pins (`scripts/pins.txt`)
 
-Verified 2026-08-28 by live download. Fetch must check **both** MD5 and SHA-256; mismatch is fatal. PR1 cannot merge without this file.
+Verified by live download on 2026-08-28 (NASM on 2026-12-12). Fetch must check **both** MD5 and SHA-256; mismatch is fatal. PR1 cannot merge without this file.
 
 | Artifact | URL | Size | MD5 | SHA-256 |
 | --- | --- | --- | --- | --- |
 | MGRX 1.5.1 | https://www.fgrim.com/mgrx/zfiles/mgrx151.tar.gz | 4 295 383 | `c98a6b3b6e648c23742499f33236a4c9` | `a2f8bf43abd2b3194172feb6f1d5ce4dc9a5f9049267f2540532aaa07f2877e4` |
 | DJGPP Linux64 GCC 12.2.0 | https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-linux64-gcc1220.tar.bz2 | 80 596 981 | `1f6e2178fc1e04713bacca256aa36439` | `8464f17017d6ab1b2bb2df4ed82357b5bf692e6e2b7fee37e315638f3d505f00` |
+| NASM 2.16.03 source | https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/nasm-2.16.03.tar.xz | 1 032 388 | `2b8c72c52eee4f20085065e68ac83b55` | `1412a1c760bbd05db026b6c0d1657affd6631cd0a63cddb6f73cc6d4aa616148` |
 | CWSDPMI r7 | https://www.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip | 71 339 | `6e9c8a7c396454031abdf586fa55b70f` | `deacda0488e1cdd7c4a9f32fab45662b34c0ed6b2d7d4d13bc07041b62004a8c` |
 
 **Layout:**
 
 - MGRX tarball top-level `mgrx151/` → `third_party/mgrx-1.5.1/`.
 - DJGPP tarball top-level `djgpp/` → `tar -xjf … -C tools/` → `tools/djgpp/bin/i586-pc-msdosdjgpp-gcc`.
+- `scripts/fetch-nasm.sh` builds the host tool at `tools/nasm/bin/nasm`. Export `W32_NASM_` to select an existing NASM executable instead.
 - CWSDPMI zip `bin/CWSDPMI.EXE` → `bin/CWSDPMI.EXE` and into `dosroot/C/` for DOSBox.
 
 **CWSDPMI mirrors:** (1) Delorie URL above; (2) https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/util/system/cwsdpmi/csdpmi7b.zip ; (3) https://sandmann.dotster.com/cwsdpmi/ (HTML index only — do not pin a zip path). Source: Delorie `csdpmi7s.zip`.
@@ -126,17 +128,18 @@ Staging for that setup and loads the guest driver before starting Finder.
 | Target | What |
 | --- | --- |
 | `make bootstrap` | Fetch+build **MGRX X11 only** |
-| `make bootstrap-djgpp` | DJGPP tarball + CWSDPMI + `libmgrx.a`; `-dumpversion` smoke |
+| `make bootstrap-djgpp` | DJGPP tarball + NASM + CWSDPMI + `libmgrx.a`; `-dumpversion` smoke |
 | `make linux` | Full `bin/finder-linux`; `-D__XWIN__ -lmgrxX -lX11 -lm` |
-| `make dos` | Full `FINDER.EXE` + copy `CWSDPMI.EXE` |
+| `make dos` | DOS executables, `CWSDPMI.EXE`, and the decoder and networking modules under `bin/MODULES` |
 | `make test-fs` | `tests/fs_test.c` + `src/fs/*.c` + `plat_linux.c` + `plat_common.c` — **no** MGRX, **no** `plat_clip.c` |
+| `make test-ftp-dos` | Loopback FTP and FTPS in headless DOSBox Staging, including networking module loading, shared references, and unload |
 | `make run-linux` | `./bin/finder-linux` |
 | `make run-dosbox` | Stage EXE; mount `dosroot/C` as `C:` |
 | `make clean` / `distclean` | Objects/binaries; distclean also drops fetched trees, not `pins.txt` |
-| `make release` | `build/finder-<FINDER_VERSION>.zip` and `build/FINDER.ZIP` via `scripts/release.py`. Downloads `https://curl.se/ca/cacert.pem` and stores it as `CACERT.PEM` in both archives |
+| `make release` | `build/finder-<FINDER_VERSION>.zip` and `build/FINDER.ZIP` via `scripts/release.py`. Both archives include the full `MODULES` folder. Downloads `https://curl.se/ca/cacert.pem` and stores it as `CACERT.PEM` in both archives |
 
 `.github/workflows/release.yml` publishes both archives. It starts only from a manual Actions run (`workflow_dispatch`). A push does not start it, including a push of tag `v` plus `FINDER_VERSION`. The selected ref must be that tag, and the tagged commit must contain the workflow. `scripts/release.py --check-ref` rejects any other ref before `make bootstrap-djgpp`. The job then runs `make bootstrap-djgpp` and `make release` and uploads both ZIPs to a GitHub Release titled with `FINDER_VERSION`.
 
 Build from a Git checkout. The FreeDOS package bundles project source from the tracked checkout files in `SOURCE/FINDER/SOURCE.ZIP`. The nested archive preserves the source filenames while the outer package uses DOS 8.3 names.
 
-Application `CFLAGS`: `-std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Werror=implicit-function-declaration -fno-common -O2 -Ithird_party/mgrx-1.5.1/include -Isrc`.
+Application `CFLAGS`: `-std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Werror=implicit-function-declaration -fno-common -O2 -Ithird_party/mgrx-1.5.1/include -Isrc`. Linux stays at `-O2`. `FINDUI.EXE` compiles with `-Os` and `-ffunction-sections`, and its link adds `-Wl,--gc-sections`. `-fdata-sections` is left off that compile because the DJGPP linker script places `.bss.*` in the loadable `.data` section. The installer and the DOS test programs stay at `-O2`.

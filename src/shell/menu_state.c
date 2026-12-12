@@ -7,6 +7,7 @@
 #include "shell/menus.h"
 #include "platform/plat.h"
 #include "apps/search/search.h"
+#include "host/assoc.h"
 
 void
 app_set_view(int view, int sort)
@@ -47,6 +48,10 @@ app_view_checked(int cmd)
         return checked;
     }
     checked = editor_menu_checked(cmd);
+    if (checked >= 0) {
+        return checked;
+    }
+    checked = sound_menu_checked(cmd);
     if (checked >= 0) {
         return checked;
     }
@@ -130,6 +135,8 @@ app_sync_menus(void)
                     vm->items[j].disabled = !compress_on;
                 } else if (vm->items[j].command == CMD_LOCATE) {
                     vm->items[j].disabled = !app_search_can_locate();
+                } else if (vm->items[j].command == CMD_OPEN_WITH) {
+                    vm->items[j].disabled = !app_open_with_enabled();
                 } else if (vm->items[j].command == CMD_PUT_AWAY) {
                     vm->items[j].disabled = !put_on;
                 }
@@ -153,7 +160,8 @@ app_sync_menus(void)
                            && vm->items[j].command <= CMD_VIEW_DATE) {
                     vm->items[j].disabled = (m == NULL);
                 } else if (vm->items[j].command == CMD_REFRESH) {
-                    vm->items[j].disabled = (m == NULL && !app_selection_desktop_front());
+                    vm->items[j].disabled =
+                        (m == NULL && !app_selection_desktop_front());
                 }
             }
         } else if (strcmp(vm->title, "Edit") == 0) {
@@ -161,9 +169,10 @@ app_sync_menus(void)
                 UiMenuItem *item = &vm->items[j];
 
                 if (item->command == CMD_CUT || item->command == CMD_COPY) {
-                    item->disabled = field != NULL
-                        ? field->sel_a == field->sel_b || (item->command == CMD_COPY && field->masked)
-                        : files <= 0 && !vols;
+                    item->disabled = field != NULL ? field->sel_a == field->sel_b
+                                                         || (item->command == CMD_COPY
+                                                             && field->masked)
+                                                   : files <= 0 && !vols;
                 } else if (item->command == CMD_PASTE) {
                     item->disabled = field == NULL && !paste_on;
                 } else if (item->command == CMD_CLEAR) {
@@ -171,7 +180,8 @@ app_sync_menus(void)
                 } else if (item->command == CMD_UNDO) {
                     item->disabled = field == NULL || field->undo_pos == 0;
                 } else if (item->command == CMD_REDO) {
-                    item->disabled = field == NULL || field->undo_pos >= field->undo_count;
+                    item->disabled =
+                        field == NULL || field->undo_pos >= field->undo_count;
                 }
             }
         }

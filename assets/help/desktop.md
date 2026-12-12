@@ -28,17 +28,21 @@ to the prompt.
   outline of the icon follows the pointer, and the name is outlined
   under that icon. Several icons show one outline each, in the same
   places relative to the pointer as the icons have to each other, and
-  each name is outlined under its icon.
+  each name is outlined under its icon. Outlines appear only within
+  the screen edges. The drop applies to the whole selection.
 - Use **Ctrl+A** to select all items in the focused desktop or folder.
 - Files and folders placed on the desktop follow the same name order
   as icon view. Digits count as numbers, so 2 comes before 10, and
   folders come before files.
 
-Open folders in [folder windows](folder.md). Text opens in the
-[editor](editor.md), images in [Pictures](picture.md), and WAV, MP3,
-MIDI, and tracker modules (MOD, S3M, and XM) in [Sound](sound.md).
-EXE, COM, and BAT files ask before running on DOS;
-BAT files also offer **Edit**. See [Open](open.md) for the save prompts,
+Open folders in [folder windows](folder.md). Text, .LOG, and plain-text
+.DOC files open in the [editor](editor.md). Images open in
+[Pictures](picture.md). WAV, MP3, MIDI, and tracker modules (MOD, S3M,
+and XM) open in [Sound](sound.md). .MID and .MIDI files use the MIDI
+icon. EXE, COM, and BAT files ask before running on DOS.
+To edit a local BAT file, double-click it and choose **Edit**.
+**File > Open With...** chooses an application for one local file.
+See [Open](open.md) for the save prompts,
 keypress on return, and restored windows.
 
 ## Common file tasks
@@ -126,14 +130,28 @@ Plain Tab keeps its usual action in the focused window, such as moving
 between controls or inserting spaces in the editor. Selecting the desktop
 leaves those windows open.
 
-The DF menu opens [Search](search.md), [Calculator](calc.md), the
-[CD player](cd.md), [Sound mixer](mixer.md), and [Settings](settings.md).
+The DF menu lists pinned apps, then **Applications**. [Settings](settings.md),
+[Search](search.md), and **DOS Command Shell** follow in that order.
+A fresh installation pins [Calculator](calc.md), the [CD player](cd.md),
+and [Sound mixer](mixer.md). Change the pins in Settings.
+
+**DF > Applications** lists installed Finder apps. Choose one to open it.
+When none are installed, the list shows **Empty**. To open the folder,
+choose **Open Applications Folder** under **DOS-finder menu** on the
+Applications page of Settings. To install an app, copy its .APP folder
+into APPS beside FINDER.EXE.
+
+Finder reads the Applications list at startup. After you add, remove, or
+rename an app in Finder, reopen DF to update the list. If another program
+changed APPS, open that folder and choose **View > Refresh** before
+reopening DF.
+
 Choose **DF > DOS Command Shell** to open a command prompt in the
 directory from which you started Finder. Finder asks what to do with
 unsaved text edits before opening the shell. Type **EXIT** to return to
 Finder with your folders, saved documents, and pictures reopened in the
 previous video mode. Utility windows, playback, and the Finder clipboard
-are cleared. The shell uses DOS's **COMSPEC** setting.
+are cleared.
 
 Choose **DF > Quit to DOS** or press **Ctrl+Q** to leave Finder. Unsaved text
 files require a save or discard decision before they can close.
@@ -152,8 +170,9 @@ Finder can open one file or folder named when you start it.
   such as NOTE.TXT or DESKTOP\NOTES.
 
 A folder opens a [folder window](folder.md). A file opens the same way
-as a double-click: text in the [editor](editor.md), a picture in
-[Pictures](picture.md), and a sound in [Sound](sound.md). A zip file
+as a double-click: text, .LOG, and plain-text .DOC in the
+[editor](editor.md), a picture in [Pictures](picture.md), and a sound in
+[Sound](sound.md). .MID and .MIDI files use the MIDI icon. A zip file
 opens as a folder.
 
 ## More help
@@ -162,6 +181,7 @@ New to Finder? Choose **Help > First time use** or read the
 
 Choose **Help > Help** or press **F1** for the focused window.
 [Using Help](help.md) explains topic links and navigation.
+Choose **Help > General Shortcuts** for the [shortcut reference](shortcuts.md).
 
 ## Connections
 

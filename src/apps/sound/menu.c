@@ -2,6 +2,7 @@
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "shell/menus.h"
+#include "shell/prefs.h"
 #include "apps/sound/sound.h"
 #include "host/host.h"
 #include "host/menuutil.h"
@@ -37,6 +38,8 @@ menus_build_sound(void)
     strcpy(m->title, "Controls");
     menu_add_item(m, sound_menu_play_label(), GrKey_Space, 0, 0, CMD_SND_PLAY);
     menu_add_item(m, "Stop", GrKey_Control_S, 'S', 0, CMD_SND_STOP);
+    menu_add_sep(m);
+    menu_add_item(m, "Always keep on playing", 0, 0, 0, CMD_SND_SOUNDBG);
 
     menu_add_window_menu();
     menu_add_help_menu();
@@ -94,12 +97,18 @@ sound_shortcut(int key)
         return CMD_SND_PLAY;
     }
     switch (key) {
-    case GrKey_Control_O: return CMD_OPEN;
-    case GrKey_Control_W: return CMD_CLOSE;
-    case GrKey_Control_I: return CMD_SND_INFO;
-    case GrKey_Control_S: return CMD_SND_STOP;
-    case GrKey_Control_Q: return CMD_QUIT;
-    default: return CMD_NONE;
+    case GrKey_Control_O:
+        return CMD_OPEN;
+    case GrKey_Control_W:
+        return CMD_CLOSE;
+    case GrKey_Control_I:
+        return CMD_SND_INFO;
+    case GrKey_Control_S:
+        return CMD_SND_STOP;
+    case GrKey_Control_Q:
+        return CMD_QUIT;
+    default:
+        return CMD_NONE;
     }
 }
 
@@ -122,16 +131,25 @@ sound_menu_command(int cmd)
     case CMD_SND_STOP:
         sound_press_stop();
         return 1;
+    case CMD_SND_SOUNDBG:
+        sound_toggle_background();
+        return 1;
     default:
         return 0;
     }
 }
 
+int
+sound_menu_checked(int cmd)
+{
+    FinderPrefs pref;
+
+    if (cmd != CMD_SND_SOUNDBG) {
+        return -1;
+    }
+    prefs_get(&pref);
+    return pref.soundbg ? 1 : 0;
+}
+
 const HostApp sound_host_app = {
-    "Sound",
-    sound_mode,
-    menus_build_sound,
-    sound_sync_controls,
-    0,
-    sound_shortcut
-};
+    "Sound", sound_mode, menus_build_sound, sound_sync_controls, 0, sound_shortcut};

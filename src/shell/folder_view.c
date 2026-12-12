@@ -15,9 +15,8 @@
 #include "shell/connections.h"
 #include "shell/selection.h"
 #include "apps/help/topics.h"
-#include "apps/editor/editor.h"
+#include "host/app_module.h"
 #include "platform/plat.h"
-#include "apps/cd/cdplay.h"
 
 #define LIST_NAME_TEXT_X (2 + UI_LIST_ICON + 4)
 
@@ -103,8 +102,7 @@ app_path_is_locked(const char *logical)
     p = logical;
     n = 0;
     while (p[n] != '\0') {
-        if ((p[n] == '.')
-            && (p[n + 1] == 'Z' || p[n + 1] == 'z')
+        if ((p[n] == '.') && (p[n + 1] == 'Z' || p[n + 1] == 'z')
             && (p[n + 2] == 'I' || p[n + 2] == 'i')
             && (p[n + 3] == 'P' || p[n + 3] == 'p')
             && (p[n + 4] == '/' || p[n + 4] == '\\' || p[n + 4] == '\0')) {
@@ -182,12 +180,24 @@ static void
 fmt_kind(const FolderItem *e, char *buf)
 {
     switch (fs_name_kind(e->file->label, e->file->attr)) {
-    case 0: strcpy(buf, "Folder"); break;
-    case 1: strcpy(buf, "Text"); break;
-    case 2: strcpy(buf, "Application"); break;
-    case 4: strcpy(buf, "Picture"); break;
-    case 5: strcpy(buf, "Sound"); break;
-    default: strcpy(buf, "Document"); break;
+    case 0:
+        strcpy(buf, "Folder");
+        break;
+    case 1:
+        strcpy(buf, "Text");
+        break;
+    case 2:
+        strcpy(buf, "Application");
+        break;
+    case 4:
+        strcpy(buf, "Picture");
+        break;
+    case 5:
+        strcpy(buf, "Sound");
+        break;
+    default:
+        strcpy(buf, "Document");
+        break;
     }
 }
 
@@ -198,12 +208,20 @@ fmt_date(const FolderItem *e, char *buf)
 }
 
 static const UiIcon *
-ent_icon(const FolderItem *e)
+ent_icon(const FolderView *m, const FolderItem *e)
 {
+    char path[FS_PATH_N];
+    const char *full;
+
     if (e->file->attr & FS_ATTR_TRACK) {
         return icon_track();
     }
-    return icon_for_name(e->file->attr & FS_ATTR_DIR, e->file->label);
+    full = NULL;
+    if (m != NULL && m->path != NULL
+        && fs_join(path, (int)sizeof(path), m->path, e->file->label) == 0) {
+        full = path;
+    }
+    return icon_for_name(e->file->attr & FS_ATTR_DIR, e->file->label, full);
 }
 
 static int
@@ -247,8 +265,8 @@ static void
 draw_list_header(int cx, int cy, int cw, int sx, int kx, int dx, int sort)
 {
     ui_fill_white(cx, cy, cx + cw - 1, cy + UI_LIST_HEADER_H - 1);
-    GrLine(cx, cy + UI_LIST_HEADER_H - 1, cx + cw - 1,
-           cy + UI_LIST_HEADER_H - 1, GrBlack());
+    GrLine(cx, cy + UI_LIST_HEADER_H - 1, cx + cw - 1, cy + UI_LIST_HEADER_H - 1,
+           GrBlack());
     GrLine(sx, cy, sx, cy + UI_LIST_HEADER_H - 1, GrBlack());
     GrLine(kx, cy, kx, cy + UI_LIST_HEADER_H - 1, GrBlack());
     GrLine(dx, cy, dx, cy + UI_LIST_HEADER_H - 1, GrBlack());
@@ -268,8 +286,8 @@ draw_list_header(int cx, int cy, int cw, int sx, int kx, int dx, int sort)
 }
 
 static void
-draw_list_rows(UiWindow *w, FolderView *m, int cx, int cy, int cw, int ch,
-               int sx, int kx, int dx)
+draw_list_rows(UiWindow *w, FolderView *m, int cx, int cy, int cw, int ch, int sx,
+               int kx, int dx)
 {
     int i, yy, invert, row_top, row_bot, name_x;
     int clip_x1, clip_y1, clip_x2, clip_y2;
@@ -302,7 +320,7 @@ draw_list_rows(UiWindow *w, FolderView *m, int cx, int cy, int cw, int ch,
         if (invert) {
             ui_fill_black(cx, yy, cx + cw - 1, yy + UI_LIST_ROW_H - 1);
         }
-        ui_icon_blit16(cx + 2, yy, ent_icon(e), invert);
+        ui_icon_blit16(cx + 2, yy, ent_icon(m, e), invert);
         if (entry_shows_readonly(m, e)) {
             if (e->file->attr & FS_ATTR_DIR) {
                 ui_draw_folder_lock_badge(cx + 2, yy, UI_LIST_ICON, invert);
@@ -311,8 +329,8 @@ draw_list_rows(UiWindow *w, FolderView *m, int cx, int cy, int cw, int ch,
             }
         }
         ui_clip_push(name_x, yy, sx - 1, yy + UI_LIST_ROW_H - 1);
-        ui_text_font(&GrFont_PC6x8, name_x - w->scroll_x, yy + 4,
-                     e->file->label, fg, bg);
+        ui_text_font(&GrFont_PC6x8, name_x - w->scroll_x, yy + 4, e->file->label, fg,
+                     bg);
         ui_clip_pop();
         fmt_size(e, buf, (int)sizeof(buf));
         ui_text_font(&GrFont_PC6x8, sx + 4, yy + 4, buf, fg, bg);
@@ -350,9 +368,8 @@ icon_content_size(UiWindow *w, FolderView *m, int cw, int *cols_out)
     cols = icon_cols(cw);
     layout_folder_icons(m, cw);
     w->content_w = UI_ICON_VIEW_PAD + UI_ICON_GRID_W * cols;
-    w->content_h = UI_ICON_VIEW_PAD
-        + ((m->n + cols - 1) / cols) * UI_ICON_GRID_H
-        + UI_ICON_VIEW_PAD;
+    w->content_h = UI_ICON_VIEW_PAD + ((m->n + cols - 1) / cols) * UI_ICON_GRID_H
+                   + UI_ICON_VIEW_PAD;
     if (cols_out != NULL) {
         *cols_out = cols;
     }
@@ -381,11 +398,11 @@ draw_folder(UiWindow *w)
             ix = cx + e->x - w->scroll_x;
             iy = cy + e->y - w->scroll_y;
             ui_icon_bounds(ix, iy, e->file->label, 0, &bx, &by, &bw, &bh);
-            if (bx > clip_x2 || bx + bw - 1 < clip_x1
-                || by > clip_y2 || by + bh - 1 < clip_y1) {
+            if (bx > clip_x2 || bx + bw - 1 < clip_x1 || by > clip_y2
+                || by + bh - 1 < clip_y1) {
                 continue;
             }
-            ui_icon_blit(ix, iy, ent_icon(e), e->selected);
+            ui_icon_blit(ix, iy, ent_icon(m, e), e->selected);
             if (entry_shows_readonly(m, e)) {
                 ui_draw_icon_lock_badge(ix, iy, UI_ICON, e->selected);
             }
@@ -722,10 +739,8 @@ app_inval_folder_entry(FolderView *m, int idx)
         layout_folder_icons(m, cw);
         ix = cx + m->ents[idx].x - w->scroll_x;
         iy = cy + m->ents[idx].y - w->scroll_y;
-        ui_invalidate_icon_at(ix, iy,
-                              m->ents[idx].file != NULL
-                                  ? m->ents[idx].file->label : NULL,
-                              0);
+        ui_invalidate_icon_at(
+            ix, iy, m->ents[idx].file != NULL ? m->ents[idx].file->label : NULL, 0);
         return;
     }
     yy = cy + UI_LIST_HEADER_H + idx * UI_LIST_ROW_H - w->scroll_y;
@@ -834,8 +849,8 @@ arm_item_drag(UiState *ui, UiWindow *w, int mx, int my)
 }
 
 static void
-press_item(FolderView *m, UiWindow *w, int hit, int shift, int ctrl,
-           int list, long time, int mx, int my)
+press_item(FolderView *m, UiWindow *w, int hit, int shift, int ctrl, int list,
+           long time, int mx, int my)
 {
     UiState *ui;
     int dbl, win;
@@ -843,8 +858,8 @@ press_item(FolderView *m, UiWindow *w, int hit, int shift, int ctrl,
     ui = ui_get();
     win = (int)(w - ui->windows);
     dbl = (time - ui->last_click_time < (long)ui_dblclick_ms()
-           && ui->last_click_icon == hit
-           && mx - ui->last_click_x < 4 && mx - ui->last_click_x > -4);
+           && ui->last_click_icon == hit && mx - ui->last_click_x < 4
+           && mx - ui->last_click_x > -4);
     if (dbl) {
         click_arm(0, 0, 0);
         sel_apply(m, hit, 0, 0);
@@ -908,8 +923,9 @@ app_clear_folder_views(int remote_removable_only)
         w = &ui->windows[i];
         if (!w->in_use || w->kind != UI_WK_FOLDER || w->model == NULL) continue;
         view = (FolderView *)w->model;
-        if (!remote_removable_only || folder_prefs_remote_removable(view->path))
+        if (!remote_removable_only || folder_prefs_remote_removable(view->path)) {
             folder_state_record_view(view);
+        }
     }
     return 0;
 }
@@ -1177,8 +1193,8 @@ app_cascade_point(int frame_w, int frame_h, int *x, int *y)
         ys[n] = ui->windows[i].y;
         n++;
     }
-    app_cascade_place(UI_SCREEN_W, UI_SCREEN_H, UI_MENUBAR_H,
-                      frame_w, frame_h, xs, ys, n, x, y);
+    app_cascade_place(UI_SCREEN_W, UI_SCREEN_H, UI_MENUBAR_H, frame_w, frame_h, xs, ys,
+                      n, x, y);
 }
 
 static void
@@ -1242,17 +1258,19 @@ app_open_folder(const char *logical, int x, int y)
         folder_state_release(m);
         ui_cursor_end_wait();
         ui_zoom_cancel();
-        if (zerr != FS_ERR_CANCEL)
+        if (zerr != FS_ERR_CANCEL) {
             ui_error(connection ? ftp_error(zerr) : fs_err_text(zerr));
+        }
         return -1;
     }
     if (connection) {
         remote = connection_path_remote(logical);
         profile = connection_profile_find(connection);
-        if (profile && strcmp(profile->folder, remote) == 0)
+        if (profile && strcmp(profile->folder, remote) == 0) {
             snprintf(title, sizeof(title), "%s", profile->name);
-        else
+        } else {
             snprintf(title, sizeof(title), "%s", strrchr(remote, '/') + 1);
+        }
     } else {
         app_folder_title(logical, title, (int)sizeof(title));
     }
@@ -1274,14 +1292,18 @@ app_open_folder(const char *logical, int x, int y)
     folder_prefs_load(m, prefs.folderview);
     w->model = m;
     app_folder_help_tag(w);
-    if (connection) w->context_tag = HELP_CONNECTIONS;
+    if (connection) {
+        w->context_tag = HELP_CONNECTIONS;
+    }
     w->location = folder_location;
     w->draw_content = draw_folder;
     w->event_content = folder_event;
     w->on_wheel = folder_wheel;
     w->close_query = folder_close;
     apply_info(w, m);
-    if (!connection) app_refresh_volume_chrome(logical);
+    if (!connection) {
+        app_refresh_volume_chrome(logical);
+    }
     ui_mark_dirty();
     ui_frame();
     ui_cursor_end_wait();
@@ -1352,8 +1374,8 @@ count_sel(const FolderView *m)
 /* Names that are still in the folder stay selected. A name that
  * disappeared is dropped. The primary follows its old name. */
 static void
-restore_sel(FolderView *m, const char *names, int nnames,
-            const char *primary, const char *anchor)
+restore_sel(FolderView *m, const char *names, int nnames, const char *primary,
+            const char *anchor)
 {
     int i, s;
     const char *nm;
@@ -1494,6 +1516,7 @@ refresh_folder_window(UiWindow *w)
     if (!connection_path_id(m->path)) {
         plat_dosbox_rescan(fs_volume_of(m->path));
         fs_refresh_volumes();
+        app_catalog_changed(m->path);
     }
     err = folder_state_reload(m);
     restore_sel(m, names, kept, primary, anchor);
@@ -1682,8 +1705,8 @@ arm_closest_folder(UiWindow *w)
     if (found < 0) {
         return 0;
     }
-    ui_zoom_from(ui->windows[found].x, ui->windows[found].y,
-                 ui->windows[found].w, ui->windows[found].h);
+    ui_zoom_from(ui->windows[found].x, ui->windows[found].y, ui->windows[found].w,
+                 ui->windows[found].h);
     return 1;
 }
 
@@ -1726,8 +1749,7 @@ app_arm_zoom_close(UiWindow *w)
     found_z = -1;
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         if (!ui->windows[i].in_use || &ui->windows[i] == w
-            || ui->windows[i].kind != UI_WK_FOLDER
-            || ui->windows[i].model == NULL) {
+            || ui->windows[i].kind != UI_WK_FOLDER || ui->windows[i].model == NULL) {
             continue;
         }
         m = (FolderView *)ui->windows[i].model;
@@ -1738,8 +1760,8 @@ app_arm_zoom_close(UiWindow *w)
             if (m->ents == NULL || m->ents[idx].file == NULL) {
                 continue;
             }
-            if (fs_join(child, (int)sizeof(child), m->path,
-                        m->ents[idx].file->label) != 0) {
+            if (fs_join(child, (int)sizeof(child), m->path, m->ents[idx].file->label)
+                != 0) {
                 continue;
             }
             if (!same_path(child, path)) {
@@ -1753,8 +1775,7 @@ app_arm_zoom_close(UiWindow *w)
         }
     }
     if (found_win >= 0) {
-        app_zoom_from_entry((FolderView *)ui->windows[found_win].model,
-                            found_idx);
+        app_zoom_from_entry((FolderView *)ui->windows[found_win].model, found_idx);
         return;
     }
     if (arm_desktop_path(path)) {
@@ -1786,25 +1807,5 @@ app_open_entry(FolderView *m, int idx)
         ui_zoom_cancel();
         return;
     }
-    if ((e->file->attr & FS_ATTR_DIR) || fs_zip_is_file(path)) {
-        app_open_folder(path, -1, -1);
-        return;
-    }
-    if (fs_is_app_name(e->file->label)) {
-        app_run_program(path);
-        return;
-    }
-    if (e->file->attr & FS_ATTR_TRACK) {
-        int number;
-
-        number = 0;
-        if (sscanf(e->file->label, "Track %d", &number) == 1 && number > 0) {
-            cdplay_open_track(fs_volume_of(m->path), number);
-        } else {
-            ui_zoom_cancel();
-            plat_beep();
-        }
-        return;
-    }
-    editor_open_path(path);
+    finder_open_item(path, e->file->attr);
 }

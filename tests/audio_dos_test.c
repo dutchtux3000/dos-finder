@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include "audio_clock.h"
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
 #include "apps/sound/moddec.h"
@@ -19,29 +20,36 @@ expect(int condition, const char *message)
     }
 }
 
-static void
+static unsigned long
 wait_ms(unsigned long ms)
 {
-    unsigned long start;
+    unsigned long start, elapsed;
 
     start = plat_msec();
-    while (plat_msec() - start < ms) {
+    elapsed = 0;
+    while (elapsed < ms) {
         usleep(1000);
+        elapsed = audio_elapsed_ms(start, plat_msec(), elapsed);
     }
+    return elapsed;
 }
 
 static unsigned long
 drain(void)
 {
-    unsigned long start;
+    unsigned long start, elapsed;
     int pending;
 
     start = plat_msec();
-    while ((pending = plat_audio_drain()) > 0 && plat_msec() - start < 1000) {
+    elapsed = 0;
+    for (;;) {
+        pending = plat_audio_drain();
+        elapsed = audio_elapsed_ms(start, plat_msec(), elapsed);
+        if (pending <= 0 || elapsed >= 1000) break;
         wait_ms(2);
     }
     expect(pending == 0, "device drains on a DMA completion IRQ");
-    return plat_msec() - start;
+    return elapsed;
 }
 
 static int
@@ -83,9 +91,25 @@ test_refills(void)
 }
 
 static void
+check_refill(int bytes, unsigned long delay, int minimum, int maximum,
+             const char *message)
+{
+    unsigned long elapsed;
+    int periods;
+
+    elapsed = wait_ms(delay);
+    periods = refill(bytes);
+    if (periods < minimum || periods > maximum) {
+        fprintf(out, "Requested %lu ms, elapsed %lu ms, submitted %d periods\n", delay,
+                elapsed, periods);
+        expect(0, message);
+    }
+}
+
+static void
 test_queue_growth(void)
 {
-    int frames, bytes, periods;
+    int frames, bytes;
 
     if (plat_audio_open(44100, 2, 16, 512, &frames) != PLAT_AUDIO_OK) {
         expect(0, "open SB16 for queue growth");
@@ -93,14 +117,10 @@ test_queue_growth(void)
     }
     bytes = frames * 4;
     expect(refill(bytes) == 2, "prime two periods at startup");
-    wait_ms(110);
-    periods = refill(bytes);
-    expect(periods > 2 && periods <= 6, "underrun grows the queue");
-    wait_ms(310);
-    expect(refill(bytes) == 6, "recovery stays within the queue limit");
+    check_refill(bytes, 110, 3, 6, "underrun grows the queue");
+    check_refill(bytes, 310, 6, 6, "recovery stays within the queue limit");
     /* A 177 ms window operation was the largest delay in the new log. */
-    wait_ms(177);
-    expect(refill(bytes) > 0, "continue submitting after the 177 ms stall");
+    check_refill(bytes, 177, 1, 8, "continue submitting after the 177 ms stall");
     (void)drain();
     plat_audio_close();
 }
@@ -136,10 +156,9 @@ test_tracker_release(void)
     if (fp == NULL) return;
     memset(header, 0, sizeof(header));
     header[42] = 0x60; /* First sample: 0x6000 words (48 KiB). */
-    header[950] = 1; /* One pattern in the order list. */
+    header[950] = 1;   /* One pattern in the order list. */
     memcpy(header + 1080, "M.K.", 4);
-    expect(fwrite(header, 1, sizeof(header), fp) == sizeof(header),
-           "write MOD header");
+    expect(fwrite(header, 1, sizeof(header), fp) == sizeof(header), "write MOD header");
     for (i = 0; i < 49; i++) { /* One empty pattern and 48 KiB of samples. */
         expect(fwrite(empty_kib, 1, sizeof(empty_kib), fp) == sizeof(empty_kib),
                "write MOD pattern and samples");

@@ -74,7 +74,8 @@ file_clip_store(int cut)
     } else if (app_selection_desktop_front()) {
         for (i = 0; i < ui->ndesk && n < APP_SEL_MAX; i++) {
             if (!ui->desk[i].selected || app_desktop_item(i)->is_trash
-                || app_desktop_item(i)->volume || app_desktop_item(i)->path[0] == '\0') {
+                || app_desktop_item(i)->volume
+                || app_desktop_item(i)->path[0] == '\0') {
                 continue;
             }
             n++;
@@ -96,8 +97,8 @@ file_clip_store(int cut)
             }
             if (remote) {
                 strcpy(clip_at(w), m->ents[i].file->label);
-            } else if (fs_join(clip_at(w), FS_PATH_N, m->path,
-                               m->ents[i].file->label) != 0) {
+            } else if (fs_join(clip_at(w), FS_PATH_N, m->path, m->ents[i].file->label)
+                       != 0) {
                 continue;
             }
             w++;
@@ -105,7 +106,8 @@ file_clip_store(int cut)
     } else if (app_selection_desktop_front()) {
         for (i = 0; i < ui->ndesk && w < n; i++) {
             if (!ui->desk[i].selected || app_desktop_item(i)->is_trash
-                || app_desktop_item(i)->volume || app_desktop_item(i)->path[0] == '\0') {
+                || app_desktop_item(i)->volume
+                || app_desktop_item(i)->path[0] == '\0') {
                 continue;
             }
             strncpy(clip_at(w), app_desktop_item(i)->path, FS_PATH_N - 1);
@@ -173,8 +175,8 @@ paste_dest(char *out, int n)
 
 /* Next free duplicate name, skipping names already reserved in taken. */
 static int
-pick_dup_name(const char *dir, const char *name, char *taken, int ntaken,
-              char *out, int n)
+pick_dup_name(const char *dir, const char *name, char *taken, int ntaken, char *out,
+              int n)
 {
     char cand[FS_NAME_N];
     int i, k, sl, used, e;
@@ -237,8 +239,8 @@ copy_with_new_names(char **srcs, int n, const char *dir)
     }
     for (i = 0; i < n; i++) {
         fs_basename(srcs[i], base, (int)sizeof(base));
-        e = pick_dup_name(dir, base, names, i,
-                          names + (size_t)i * FS_NAME_N, FS_NAME_N);
+        e = pick_dup_name(dir, base, names, i, names + (size_t)i * FS_NAME_N,
+                          FS_NAME_N);
         if (e != 0) {
             goto done;
         }
@@ -287,13 +289,18 @@ app_file_paste(void)
             ui_error(fs_err_text(ENOMEM));
             return;
         }
-        for (i = 0; i < g_file_clip_n; i++) go[i] = clip_at(i);
-        app_connection_paste(g_file_clip_folder, go, g_file_clip_n, dest, g_file_clip_cut);
+        for (i = 0; i < g_file_clip_n; i++) {
+            go[i] = clip_at(i);
+        }
+        app_connection_paste(g_file_clip_folder, go, g_file_clip_n, dest,
+                             g_file_clip_cut);
         if (g_file_clip_cut) {
             ngo = 0;
             for (i = 0; i < g_file_clip_n; i++) {
                 if (!go[i]) continue;
-                if (ngo != i) strcpy(clip_at(ngo), go[i]);
+                if (ngo != i) {
+                    strcpy(clip_at(ngo), go[i]);
+                }
                 ngo++;
             }
             g_file_clip_n = ngo;
@@ -343,13 +350,15 @@ app_file_can_paste(void)
 {
     char dest[FS_PATH_N];
 
-    if (g_file_clip_n <= 0 || paste_dest(dest, sizeof(dest)) != 0)
-        return 0;
-    if (connection_path_id(dest))
+    if (g_file_clip_n <= 0 || paste_dest(dest, sizeof(dest)) != 0) return 0;
+    if (connection_path_id(dest)) {
         return app_connection_session(connection_path_id(dest)) != NULL
-            && (!g_file_clip_folder[0]
-                || app_connection_session(connection_path_id(g_file_clip_folder)) != NULL);
-    if (g_file_clip_folder[0])
+               && (!g_file_clip_folder[0]
+                   || app_connection_session(connection_path_id(g_file_clip_folder))
+                          != NULL);
+    }
+    if (g_file_clip_folder[0]) {
         return app_connection_session(connection_path_id(g_file_clip_folder)) != NULL;
+    }
     return 1;
 }

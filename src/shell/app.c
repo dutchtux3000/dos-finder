@@ -1,8 +1,11 @@
+#include "saver/view.h"
 #include "shell/connections.h"
 #include "fileui/fileui.h"
 #include "shell/window.h"
 #include <string.h>
 #include "apps/help/window.h"
+#include "host/app_module.h"
+#include "finder_app.h"
 #include <mgrx.h>
 #include "ui/finderui.h"
 #include "shell/app.h"
@@ -11,6 +14,7 @@
 #include "shell/menus.h"
 #include "platform/plat.h"
 #include "platform/perf.h"
+#include "platform/memmeter.h"
 #include "platform/plat_clip.h"
 #include "apps/editor/editor.h"
 #include "apps/picture/picture.h"
@@ -20,6 +24,61 @@
 #include "shell/selection.h"
 
 static int g_quit;
+static unsigned g_display_generation;
+
+static void
+fill_display(DfAppDisplayInfo *info)
+{
+    int h;
+
+    memset(info, 0, sizeof(*info));
+    info->size = sizeof(*info);
+    info->x = 0;
+    info->y = UI_MENUBAR_H;
+    info->w = GrScreenX();
+    h = GrScreenY() - UI_MENUBAR_H;
+    if (h < 0) {
+        h = 0;
+    }
+    info->h = h;
+    info->depth = (uint32_t)finder_screen_bpp();
+    info->indexed = (GrColorInfo != NULL && !GrColorInfo->RGBmode) ? 1u : 0u;
+    info->generation = g_display_generation;
+}
+
+static void
+display_will(void)
+{
+    DfAppDisplayInfo info;
+
+    fill_display(&info);
+    app_module_display(&info, DF_APP_EVENT_DISPLAY_WILL_CHANGE, 0);
+}
+
+static int
+display_matches(int oldw, int oldh, int oldbpp)
+{
+    int now;
+
+    now = finder_bpp_label(finder_screen_bpp());
+    if (now == 0) {
+        now = finder_screen_bpp();
+    }
+    return GrScreenX() == oldw && GrScreenY() == oldh && now == oldbpp;
+}
+
+static void
+display_did(int outcome)
+{
+    DfAppDisplayInfo info;
+
+    g_display_generation++;
+    if (g_display_generation == 0) {
+        g_display_generation = 1;
+    }
+    fill_display(&info);
+    app_module_display(&info, DF_APP_EVENT_DISPLAY_DID_CHANGE, outcome);
+}
 
 static int
 filter_event(GrEvent *ev)
@@ -57,15 +116,17 @@ app_players_tick(void)
     perf_clear(PERF_PLAYERS);
     perf_begin(PERF_PLAYERS);
     sound_tick();
-    cdplay_tick();
     perf_end(PERF_PLAYERS);
 }
 
-long
-app_players_wake(long until)
+void
+app_screensaver_frame(int style, int transition, int exposed)
 {
-    until = sound_wake_ms(until);
-    return cdplay_wake_ms(until);
+    perf_loop_pause();
+    saver_view_draw(style, transition, exposed);
+    perf_loop_resume();
+    app_players_tick();
+    app_module_tick(DF_APP_WORK_SCREENSAVER, (unsigned long)GrMsecTime());
 }
 
 void
@@ -73,22 +134,20 @@ app_players_shutdown(void)
 {
     sound_shutdown();
     cdplay_shutdown();
+    mixer_shutdown();
 }
 
-static int
-front_cd(void)
+static void
+modal_idle_tick(void)
 {
-    FolderView *m;
-    int letter;
+    app_players_tick();
+    app_module_tick(DF_APP_WORK_MODAL, (unsigned long)GrMsecTime());
+}
 
-    m = app_selection_front_folder();
-    if (m != NULL && m->path != NULL) {
-        letter = fs_volume_of(m->path);
-        if (letter != 0 && plat_drive_kind(letter) == PLAT_DRIVE_CDROM) {
-            return letter;
-        }
-    }
-    return 0;
+static long
+modal_idle_wake(long until)
+{
+    return app_module_wake(DF_APP_WORK_MODAL, until);
 }
 
 void
@@ -113,21 +172,42 @@ app_init(void)
     handlers.marquee_end = app_marquee_end;
     handlers.key = app_handle_key;
     fileui_picker_media_handler(media_changed);
-    handlers.idle_tick = app_players_tick;
-    handlers.idle_wake = app_players_wake;
+    handlers.idle_tick = modal_idle_tick;
+    handlers.idle_wake = modal_idle_wake;
+    handlers.menu_prepare = app_menu_prepare;
+    handlers.window_destroyed = app_module_window_destroyed;
     handlers.zoom_close = app_arm_zoom_close;
     ui_set_handlers(&handlers);
+    mem_set_app_reader(app_module_memory);
     g_quit = 0;
     fs_init();
     app_connections_init();
     session_transient_paths(app_connection_copy_path);
     plat_clip_init();
+    g_display_generation = 1;
+    {
+        DfAppDisplayInfo info;
+
+        fill_display(&info);
+        app_module_display(&info, 0, 0);
+    }
 }
 
-void
-app_cd_player(void)
+int
+app_confirm_exit(void)
 {
-    cdplay_show(front_cd());
+    UiState *ui;
+    int i;
+
+    if (!app_module_confirm_shutdown()) return 0;
+    ui = ui_get();
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_DOCUMENT
+            && !editor_confirm_close(&ui->windows[i])) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 void
@@ -142,16 +222,12 @@ app_request_quit(void)
     if (ui_confirm("Are you sure you want to quit?", "Cancel", "Quit") != 2) {
         return;
     }
-    for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_DOCUMENT) {
-            if (!editor_confirm_close(&ui->windows[i])) {
-                return;
-            }
-        }
+    if (!app_confirm_exit()) {
+        return;
     }
     if (session_save_windows() != 0) {
-        if (ui_confirm("Cannot save open windows. Quit anyway?",
-                       "Cancel", "Quit") != 2) {
+        if (ui_confirm("Cannot save open windows. Quit anyway?", "Cancel", "Quit")
+            != 2) {
             return;
         }
     }
@@ -198,6 +274,7 @@ app_set_video_impl(int width, int height, int bpp)
         return FINDER_TRUE;
     }
 
+    display_will();
     GrMouseEraseCursor();
     ui_cursors_shutdown();
     GrEventUnInit();
@@ -219,13 +296,13 @@ app_set_video_impl(int width, int height, int bpp)
         if (changed) {
             /* Screen size or depth changed, so rebuild the backbuffer. */
             if (!ui_recreate_backbuffer()) {
-                picture_rebind();
+                display_did(-1);
                 return -1;
             }
             ui_clamp_windows();
             desktop_rebuild();
         }
-        picture_rebind();
+        display_did(changed ? -1 : 0);
         ui_mark_dirty();
         return FINDER_FALSE;
     }
@@ -235,15 +312,14 @@ app_set_video_impl(int width, int height, int bpp)
 #ifdef __DJGPP__
         GrSetMode(GR_default_text);
 #endif
-        if (!finder_try_mode_bpp(oldw, oldh, oldbpp)
-            || !ui_recreate_backbuffer()) {
+        if (!finder_try_mode_bpp(oldw, oldh, oldbpp) || !ui_recreate_backbuffer()) {
             finder_set_mode(FINDER_RES_VGA_W, FINDER_RES_VGA_H);
             ui_recreate_backbuffer();
         }
         finder_init_input();
         finder_restore_gfx();
         prefs_apply();
-        picture_rebind();
+        display_did(display_matches(oldw, oldh, oldbpp) ? 0 : -1);
         return -1;
     }
     finder_init_input();
@@ -251,7 +327,7 @@ app_set_video_impl(int width, int height, int bpp)
     prefs_apply();
     ui_clamp_windows();
     desktop_rebuild();
-    picture_rebind();
+    display_did(1);
     ui_mark_dirty();
     return FINDER_TRUE;
 }
@@ -270,8 +346,10 @@ app_set_video(int width, int height, int bpp)
     plat_log_step(started,
                   "Settings mode %dx%d %d-bit: result %d, previous mode restored: %s",
                   width, height, bpp, result,
-                  result == 1 ? "not needed" :
-                  (GrScreenX() == oldw && GrScreenY() == oldh
-                   && finder_screen_bpp() == oldbpp ? "yes" : "no"));
+                  result == 1 ? "not needed"
+                              : (GrScreenX() == oldw && GrScreenY() == oldh
+                                         && finder_screen_bpp() == oldbpp
+                                     ? "yes"
+                                     : "no"));
     return result;
 }

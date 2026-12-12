@@ -1,43 +1,111 @@
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
 #include "apps/editor/editor.h"
+#include "host/app_module.h"
+#include "host/assoc.h"
+#include "host/document.h"
 #include "apps/picture/picture.h"
 #include "apps/sound/sound.h"
+#include "apps/cd/cdplay.h"
 #include "fs/fs.h"
+#include "net/profile.h"
 #include "shell/app.h"
 #include "platform/plat.h"
 #include "ui/finderui.h"
 
-/* The shell's document router. The text editor does not include
- * the picture viewer or the sound player. */
+/* One document router. Folders, archives, app bundles, DOS programs, and
+ * CD tracks stay on Finder's own routes. Other files follow the saved
+ * association, then the factory app, then a single claimant. */
+
 static int
-open_routed(const char *logical, int text_only)
+open_associated(const char *logical)
 {
+    AssocDecision decision;
+    char name[FS_NAME_N];
+    int result;
+
+    name[0] = '\0';
+    if (fs_basename(logical, name, (int)sizeof(name)) != 0) {
+        name[0] = '\0';
+    }
+    assoc_decide_live(name[0] != '\0' ? name : logical, &decision);
+    plat_log("document choose %s kind %d app %s", logical, decision.kind,
+             decision.app[0] ? decision.app : "(none)");
+    if (decision.kind == ASSOC_OPEN) {
+        return finder_open_app(logical, decision.app, 0);
+    }
+    if (decision.kind == ASSOC_MISSING) {
+        return assoc_prompt_open(
+            logical, "The application chosen for this file is not available.");
+    }
+    if (decision.kind == ASSOC_CHOOSE) {
+        return assoc_prompt_open(logical, "Open with");
+    }
+    if (decision.kind == ASSOC_NONE || !assoc_text_available()) {
+        ui_error("No application is available for this file.");
+        return -1;
+    }
+    result = editor_open_file(logical);
+    if (result < 0) {
+        return assoc_prompt_open(logical, NULL);
+    }
+    return result;
+}
+
+static int
+open_routed(const char *logical, unsigned attr, int text_only)
+{
+    char base[FS_NAME_N];
+    const char *dot;
+    int app, number;
+
     if (logical == NULL || logical[0] == '\0') {
         return -1;
     }
-    /* A directory wins over file extension dispatch. */
-    if (fs_is_dir(logical) || fs_zip_is_file(logical)) {
+    app_catalog_ensure();
+    app = app_launch_file(logical);
+    if (app) {
+        return app > 0 ? 0 : -1;
+    }
+    if ((attr & FS_ATTR_DIR) || fs_is_dir(logical) || fs_zip_is_file(logical)) {
         return app_open_folder(logical, -1, -1);
     }
-    if (fs_is_image_name(logical)) {
-        return picture_open_path(logical);
+    if (attr & FS_ATTR_TRACK) {
+        number = 0;
+        base[0] = '\0';
+        if (fs_basename(logical, base, (int)sizeof(base)) == 0
+            && sscanf(base, "Track %d", &number) == 1 && number > 0) {
+            return cdplay_open_track(fs_volume_of(logical), number) >= 0 ? 0 : -1;
+        }
+        plat_beep();
+        return -1;
     }
-    if (fs_is_sound_name(logical)) {
-        return sound_open_path(logical);
+    if (text_only) {
+        return editor_open_file(logical);
     }
-    if (fs_is_app_name(logical) && !text_only) {
+    if (fs_is_app_name(logical)) {
+        dot = strrchr(logical, '.');
+        if (connection_path_id(logical) != 0) {
+            if (dot != NULL && strcasecmp(dot, ".BAT") == 0) {
+                return editor_open_file(logical);
+            }
+            ui_alert("Use File > Copy To before running this program.");
+            return -1;
+        }
         return app_run_program(logical);
     }
-    return editor_open_file(logical);
+    return open_associated(logical);
 }
 
 int
-editor_open_path(const char *logical)
+finder_open_item(const char *logical, unsigned attr)
 {
     unsigned long started;
     int result;
 
     started = plat_msec();
-    result = open_routed(logical, 0);
+    result = open_routed(logical, attr, 0);
     if (result < 0) {
         ui_zoom_cancel();
     }
@@ -47,13 +115,78 @@ editor_open_path(const char *logical)
 }
 
 int
+editor_open_path(const char *logical)
+{
+    return finder_open_item(logical, 0);
+}
+
+int
 editor_open_text(const char *logical)
 {
     int result;
 
-    result = open_routed(logical, 1);
+    result = open_routed(logical, 0, 1);
     if (result < 0) {
         ui_zoom_cancel();
+    }
+    return result;
+}
+
+int
+finder_open_app(const char *logical, const char *app_id, int remember)
+{
+    FinderAppEntry entry;
+    char ext[APP_EXT_N], name[FS_NAME_N];
+    uint32_t doc;
+    int installed, result;
+
+    if (logical == NULL || logical[0] == '\0' || app_id == NULL || app_id[0] == '\0') {
+        return -1;
+    }
+    app_catalog_ensure();
+    installed = app_catalog_cached(app_id, NULL, 0);
+    if (!installed && app_catalog_entry(app_id, &entry) == 0) {
+        assoc_parse_commit();
+        installed = 1;
+    } else {
+        assoc_parse_abort();
+    }
+    plat_log("document open %s with %s", logical, app_id);
+    if (installed) {
+        doc = finder_document_open(logical);
+        if (doc == 0) {
+            ui_error("There is not enough memory.");
+            return -1;
+        }
+        result = app_open_bundle_document(app_id, doc);
+        finder_document_release(doc);
+    } else if (strcasecmp(app_id, "PICTURE.APP") == 0) {
+        result = picture_open_path(logical);
+    } else if (strcasecmp(app_id, "SOUND.APP") == 0) {
+        result = sound_open_path(logical);
+    } else if (strcasecmp(app_id, "EDITOR.APP") == 0) {
+        result = editor_open_file(logical);
+    } else {
+        ui_error("No application is available for this file.");
+        result = -1;
+    }
+    if (result < 0 || !remember) {
+        return result;
+    }
+    name[0] = '\0';
+    if (fs_basename(logical, name, (int)sizeof(name)) != 0) {
+        return result;
+    }
+    assoc_ext_of(name, ext, (int)sizeof(ext));
+    if (ext[0] == '\0' || !assoc_app_declares(app_id, ext)) {
+        return result;
+    }
+    if (assoc_store(ext, app_id) == 0) {
+        if (prefs_save() != 0) {
+            ui_error("Cannot save Finder settings.");
+        }
+        app_refresh_folders();
+        ui_mark_dirty();
     }
     return result;
 }

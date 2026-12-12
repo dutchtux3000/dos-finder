@@ -13,8 +13,7 @@ ui_damage_reset(UiDamageList *d)
 }
 
 int
-ui_damage_overlap(int ax, int ay, int aw, int ah,
-                  int bx, int by, int bw, int bh)
+ui_damage_overlap(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh)
 {
     if (aw <= 0 || ah <= 0 || bw <= 0 || bh <= 0) {
         return 0;
@@ -55,9 +54,8 @@ covers_most(int w, int h, int sw, int sh)
 }
 
 int
-ui_clip_span(int origin, int start, int end,
-             int clip_lo, int clip_hi,
-             int *out_start, int *out_end)
+ui_clip_span(int origin, int start, int end, int clip_lo, int clip_hi, int *out_start,
+             int *out_end)
 {
     int a, b;
 
@@ -133,12 +131,11 @@ ui_damage_add(UiDamageList *d, int x, int y, int w, int h, int sw, int sh)
     while (merged) {
         merged = 0;
         for (i = 0; i < d->n; i++) {
-            if (!ui_damage_overlap(x, y, w, h,
-                                   d->r[i].x, d->r[i].y, d->r[i].w, d->r[i].h)) {
+            if (!ui_damage_overlap(x, y, w, h, d->r[i].x, d->r[i].y, d->r[i].w,
+                                   d->r[i].h)) {
                 continue;
             }
-            union_rect(&x, &y, &w, &h,
-                       d->r[i].x, d->r[i].y, d->r[i].w, d->r[i].h);
+            union_rect(&x, &y, &w, &h, d->r[i].x, d->r[i].y, d->r[i].w, d->r[i].h);
             d->r[i] = d->r[d->n - 1];
             d->n--;
             merged = 1;
@@ -153,8 +150,7 @@ ui_damage_add(UiDamageList *d, int x, int y, int w, int h, int sw, int sh)
     }
     if (d->n >= UI_DAMAGE_MAX) {
         for (i = 0; i < d->n; i++) {
-            union_rect(&x, &y, &w, &h,
-                       d->r[i].x, d->r[i].y, d->r[i].w, d->r[i].h);
+            union_rect(&x, &y, &w, &h, d->r[i].x, d->r[i].y, d->r[i].w, d->r[i].h);
         }
         d->n = 0;
         if (covers_most(w, h, sw, sh)) {

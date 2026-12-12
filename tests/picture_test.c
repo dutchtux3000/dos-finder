@@ -3,7 +3,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include "platform/plat.h"
-#include "apps/picture/picload.h"
+#include "apps/picture/piccodec.h"
 #include "apps/picture/picfmt.h"
 #include "apps/picture/picmeta.h"
 
@@ -15,6 +15,22 @@ static int g_fail;
 static unsigned long log_clock;
 static int capture_log;
 static char captured_log[4096];
+
+#ifdef __DJGPP__
+#include "platform/plat_memory.h"
+
+static FILE *g_report;
+
+/* The runner stages the executable and modules at the guest root. */
+int
+plat_sibling_path(const char *name, char *out, int n)
+{
+    int len;
+
+    len = snprintf(out, (size_t)n, "C:/%s", name);
+    return len < 0 || len >= n ? -1 : 0;
+}
+#endif
 
 unsigned long
 plat_msec(void)
@@ -69,6 +85,9 @@ plat_log_active(void)
 static unsigned long
 test_vm_kb(void)
 {
+#ifdef __DJGPP__
+    return 1ul + plat_block_direct_bytes() / 1024ul;
+#else
     FILE *fp;
     char line[128];
     char *p;
@@ -96,6 +115,7 @@ test_vm_kb(void)
     }
     fclose(fp);
     return kb;
+#endif
 }
 
 void
@@ -142,25 +162,31 @@ expect(int cond, const char *msg)
 {
     if (!cond) {
         fprintf(stderr, "FAIL %s\n", msg);
+#ifdef __DJGPP__
+        fprintf(g_report, "FAIL %s\n", msg);
+        fflush(g_report);
+#endif
         g_fail++;
     }
 }
 
 static void
-expect_metadata(const unsigned char *data, long n, int fmt,
-                unsigned long width, unsigned long height, int depth,
-                int palette, const char *msg)
+expect_metadata(const unsigned char *data, long n, int fmt, unsigned long width,
+                unsigned long height, int depth, int palette, const char *msg)
 {
     FILE *fp;
     PicInfo info;
 
     fp = tmpfile();
     expect(fp != NULL, "metadata temp stream");
-    if (fp == NULL) return;
+    if (fp == NULL) {
+        return;
+    }
     expect(fwrite(data, 1, (size_t)n, fp) == (size_t)n, "metadata fixture write");
     pic_read_info(fp, fmt, &info);
-    expect(info.width == width && info.height == height
-           && info.depth == depth && info.palette == palette, msg);
+    expect(info.width == width && info.height == height && info.depth == depth
+               && info.palette == palette,
+           msg);
     fclose(fp);
 }
 
@@ -171,22 +197,37 @@ test_metadata(void)
     int i;
 
     memset(h, 0, sizeof(h));
-    for (i = PIC_FMT_BMP; i <= PIC_FMT_PIC; i++) {
+    for (i = PIC_FMT_BMP; i <= PIC_FMT_PSD; i++) {
         expect_metadata(h, 0, i, 0, 0, 0, 0, "empty metadata is unknown");
         expect_metadata(h, sizeof(h), i, 0, 0, 0, 0, "invalid metadata is unknown");
     }
-    h[0] = 'B'; h[1] = 'M'; h[14] = 40;
-    h[18] = 123; h[22] = 45; h[28] = 24;
+    h[0] = 'B';
+    h[1] = 'M';
+    h[14] = 40;
+    h[18] = 123;
+    h[22] = 45;
+    h[28] = 24;
     expect_metadata(h, 54, PIC_FMT_BMP, 123, 45, 24, 0, "BMP source RGB depth");
-    h[22] = 0xd3; h[23] = h[24] = h[25] = 0xff;
+    h[22] = 0xd3;
+    h[23] = h[24] = h[25] = 0xff;
     h[28] = 8;
     expect_metadata(h, 54, PIC_FMT_BMP, 123, 45, 8, 1, "top-down palette BMP");
     expect_metadata(h, 25, PIC_FMT_BMP, 0, 0, 0, 0, "truncated BMP");
-    h[14] = 12; h[20] = 1; h[22] = 1; h[23] = 0; h[24] = 4; h[25] = 0;
+    h[14] = 12;
+    h[20] = 1;
+    h[22] = 1;
+    h[23] = 0;
+    h[24] = 4;
+    h[25] = 0;
     expect_metadata(h, 26, PIC_FMT_BMP, 123, 1, 4, 1, "OS/2 core BMP");
 
     memset(h, 0, sizeof(h));
-    h[0] = 10; h[2] = 1; h[3] = 8; h[8] = 9; h[10] = 19; h[65] = 3;
+    h[0] = 10;
+    h[2] = 1;
+    h[3] = 8;
+    h[8] = 9;
+    h[10] = 19;
+    h[65] = 3;
     expect_metadata(h, 128, PIC_FMT_PCX, 10, 20, 24, 0, "PCX planes form depth");
     h[65] = 1;
     expect_metadata(h, 128, PIC_FMT_PCX, 10, 20, 8, 1, "palette PCX");
@@ -196,44 +237,100 @@ test_metadata(void)
 
     memset(h, 0, sizeof(h));
     memcpy(h, "\211PNG\r\n\032\n", 8);
-    h[11] = 13; memcpy(h + 12, "IHDR", 4);
-    h[19] = 7; h[23] = 9; h[24] = 8; h[25] = 6;
+    h[11] = 13;
+    memcpy(h + 12, "IHDR", 4);
+    h[19] = 7;
+    h[23] = 9;
+    h[24] = 8;
+    h[25] = 6;
     expect_metadata(h, 33, PIC_FMT_PNG, 7, 9, 32, 0, "RGBA PNG source depth");
     h[25] = 2;
     expect_metadata(h, 33, PIC_FMT_PNG, 7, 9, 24, 0, "RGB PNG");
     h[25] = 3;
     expect_metadata(h, 33, PIC_FMT_PNG, 7, 9, 8, 1, "palette PNG");
-    h[25] = 0; h[24] = 16;
+    h[25] = 0;
+    h[24] = 16;
     expect_metadata(h, 33, PIC_FMT_PNG, 7, 9, 16, 0, "16-bit gray PNG");
     h[24] = 0;
     expect_metadata(h, 33, PIC_FMT_PNG, 7, 9, 0, 0, "unknown PNG depth keeps size");
     expect_metadata(h, 24, PIC_FMT_PNG, 0, 0, 0, 0, "truncated PNG");
 
     memset(h, 0, sizeof(h));
-    memcpy(h, "GIF89a", 6); h[6] = 3; h[8] = 4;
+    memcpy(h, "GIF89a", 6);
+    h[6] = 3;
+    h[8] = 4;
     expect_metadata(h, 13, PIC_FMT_GIF, 3, 4, 8, 1, "GIF palette depth");
     expect_metadata(h, 10, PIC_FMT_GIF, 0, 0, 0, 0, "truncated GIF");
 
     memset(h, 0, sizeof(h));
-    h[2] = 2; h[12] = 3; h[14] = 4; h[16] = 24;
+    h[2] = 2;
+    h[12] = 3;
+    h[14] = 4;
+    h[16] = 24;
     expect_metadata(h, 18, PIC_FMT_TGA, 3, 4, 24, 0, "true-color TGA");
-    h[2] = 10; h[16] = 32;
+    h[2] = 10;
+    h[16] = 32;
     expect_metadata(h, 18, PIC_FMT_TGA, 3, 4, 32, 0, "RLE RGBA TGA");
-    h[2] = 1; h[1] = 1; h[16] = 8;
+    h[2] = 1;
+    h[1] = 1;
+    h[16] = 8;
     expect_metadata(h, 18, PIC_FMT_TGA, 3, 4, 8, 1, "palette TGA");
     expect_metadata(h, 17, PIC_FMT_TGA, 0, 0, 0, 0, "truncated TGA");
 
     memset(h, 0, sizeof(h));
-    h[0] = 0xff; h[1] = 0xd8;
-    h[2] = 0xff; h[3] = 0xe1; h[5] = 20; /* Skip EXIF. */
-    h[24] = 0xff; h[25] = 0xc2; h[27] = 17;
-    h[28] = 8; h[30] = 5; h[32] = 6; h[33] = 3;
+    h[0] = 0xff;
+    h[1] = 0xd8;
+    h[2] = 0xff;
+    h[3] = 0xe1;
+    h[5] = 20; /* Skip EXIF. */
+    h[24] = 0xff;
+    h[25] = 0xc2;
+    h[27] = 17;
+    h[28] = 8;
+    h[30] = 5;
+    h[32] = 6;
+    h[33] = 3;
     expect_metadata(h, 43, PIC_FMT_JPG, 6, 5, 24, 0, "progressive JPEG with EXIF");
-    h[27] = 11; h[33] = 1;
+    h[27] = 11;
+    h[33] = 1;
     expect_metadata(h, 37, PIC_FMT_JPG, 6, 5, 8, 0, "gray JPEG");
     expect_metadata(h, 31, PIC_FMT_JPG, 0, 0, 0, 0, "truncated JPEG SOF");
     h[5] = 1;
     expect_metadata(h, 43, PIC_FMT_JPG, 0, 0, 0, 0, "invalid JPEG segment length");
+
+    memset(h, 0, sizeof(h));
+    memcpy(h, "8BPS", 4);
+    h[5] = 1;
+    h[13] = 3;
+    h[17] = 2;
+    h[21] = 4;
+    h[23] = 8;
+    h[25] = 3;
+    expect_metadata(h, 26, PIC_FMT_PSD, 4, 2, 24, 0, "RGB PSD depth");
+    h[13] = 4;
+    expect_metadata(h, 26, PIC_FMT_PSD, 4, 2, 32, 0, "RGBA PSD depth");
+    h[13] = 3;
+    h[23] = 16;
+    expect_metadata(h, 26, PIC_FMT_PSD, 4, 2, 48, 0, "16-bit RGB PSD depth");
+    h[13] = 1;
+    h[23] = 8;
+    h[25] = 2;
+    expect_metadata(h, 26, PIC_FMT_PSD, 4, 2, 8, 1, "indexed PSD depth");
+    h[25] = 4;
+    expect_metadata(h, 26, PIC_FMT_PSD, 4, 2, 8, 0, "CMYK PSD depth");
+    h[5] = 2;
+    expect_metadata(h, 26, PIC_FMT_PSD, 4, 2, 8, 0, "PSB header still reports size");
+    h[13] = 0;
+    h[5] = 1;
+    h[23] = 8;
+    h[25] = 3;
+    expect_metadata(h, 26, PIC_FMT_PSD, 4, 2, 0, 0, "PSD without channels keeps size");
+    expect_metadata(h, 25, PIC_FMT_PSD, 0, 0, 0, 0, "truncated PSD");
+    h[0] = 'X';
+    expect_metadata(h, 26, PIC_FMT_PSD, 0, 0, 0, 0, "PSD bad signature");
+    h[0] = '8';
+    h[5] = 3;
+    expect_metadata(h, 26, PIC_FMT_PSD, 0, 0, 0, 0, "PSD bad version");
 }
 
 static void
@@ -328,8 +425,7 @@ test_pcx(void)
     if (rgba != NULL) {
         expect(rgba[0] == 255 && rgba[1] == 255 && rgba[2] == 255,
                "pcx 1-bit first pixel");
-        expect(rgba[4] == 0 && rgba[5] == 0 && rgba[6] == 0,
-               "pcx 1-bit second pixel");
+        expect(rgba[4] == 0 && rgba[5] == 0 && rgba[6] == 0, "pcx 1-bit second pixel");
         pic_rgba_free(rgba);
     }
 
@@ -373,8 +469,8 @@ test_pcx(void)
     rc = pic_decode(file, n, PIC_FMT_PCX, &w, &h, &rgba);
     expect(rc == 0 && w == 2 && rgba != NULL, "pcx 8-bit opens");
     if (rgba != NULL) {
-        expect(rgba[0] == 0 && rgba[1] == 255 && rgba[2] == 0
-               && rgba[4] == 0 && rgba[5] == 255 && rgba[6] == 0,
+        expect(rgba[0] == 0 && rgba[1] == 255 && rgba[2] == 0 && rgba[4] == 0
+                   && rgba[5] == 255 && rgba[6] == 0,
                "pcx 8-bit palette index 1");
         pic_rgba_free(rgba);
     }
@@ -382,8 +478,7 @@ test_pcx(void)
     /* Same image without the marker is rejected. */
     rgba = NULL;
     rc = pic_decode(file, n - 769, PIC_FMT_PCX, &w, &h, &rgba);
-    expect_fail(rc, rgba, "The PCX palette is missing.",
-                "pcx 8-bit without 0x0C");
+    expect_fail(rc, rgba, "The PCX palette is missing.", "pcx 8-bit without 0x0C");
 
     /* 24-bit, red then green. 255 must be escaped by the encoder. */
     memset(file, 0, sizeof(file));
@@ -407,8 +502,7 @@ test_pcx(void)
     file[2] = 0;
     rgba = NULL;
     rc = pic_decode(file, n, PIC_FMT_PCX, &w, &h, &rgba);
-    expect_fail(rc, rgba, "It does not start with a PCX header.",
-                "pcx other encoding");
+    expect_fail(rc, rgba, "It does not start with a PCX header.", "pcx other encoding");
 }
 
 static void
@@ -419,8 +513,7 @@ tga_put16(unsigned char *h, int off, int v)
 }
 
 static void
-tga_hdr(unsigned char *h, int cmap, int type, int w, int hgt,
-        int bpp, int desc)
+tga_hdr(unsigned char *h, int cmap, int type, int w, int hgt, int bpp, int desc)
 {
     memset(h, 0, 18);
     h[1] = (unsigned char)cmap;
@@ -470,8 +563,8 @@ test_tga(void)
         expect(rgba[0] == 255 && rgba[1] == 0 && rgba[2] == 0 && rgba[3] == 128,
                "tga straight alpha");
         pic_over_white(rgba, w, h);
-        expect(rgba[0] == 255 && rgba[1] == 127 && rgba[2] == 127
-               && rgba[3] == 255, "tga composited on white");
+        expect(rgba[0] == 255 && rgba[1] == 127 && rgba[2] == 127 && rgba[3] == 255,
+               "tga composited on white");
         pic_rgba_free(rgba);
     }
 
@@ -570,8 +663,8 @@ test_tga(void)
     rc = pic_decode(file, 19, PIC_FMT_TGA, &w, &h, &rgba);
     expect(rc == 0 && rgba != NULL, "tga gray opens");
     if (rgba != NULL) {
-        expect(rgba[0] == 128 && rgba[1] == 128 && rgba[2] == 128
-               && rgba[3] == 255, "tga gray");
+        expect(rgba[0] == 128 && rgba[1] == 128 && rgba[2] == 128 && rgba[3] == 255,
+               "tga gray");
         pic_rgba_free(rgba);
     }
 
@@ -598,15 +691,13 @@ typedef struct {
 } RowGrab;
 
 static int
-grab_jpeg_row(void *user, int y, int width, int height,
-              const unsigned char *rgba)
+grab_jpeg_row(void *user, int y, int width, int height, const unsigned char *rgba)
 {
     RowGrab *g;
     unsigned long n;
 
     g = (RowGrab *)user;
-    if (g == NULL || rgba == NULL || width < 1 || height < 1
-        || y < 0 || y >= height) {
+    if (g == NULL || rgba == NULL || width < 1 || height < 1 || y < 0 || y >= height) {
         return 0;
     }
     if (y == 0) {
@@ -627,16 +718,17 @@ grab_jpeg_row(void *user, int y, int width, int height,
         g->bad = 1;
         return 0;
     }
-    memcpy(g->px + (unsigned long)y * (unsigned long)width * 4ul,
-           rgba, (size_t)width * 4u);
+    memcpy(g->px + (unsigned long)y * (unsigned long)width * 4ul, rgba,
+           (size_t)width * 4u);
     return 1;
 }
 
 static void
-expect_jpeg_rows(const unsigned char *data, long n, const unsigned char *rgba,
-                 int w, int h, const char *msg)
+expect_jpeg_rows(const unsigned char *data, long n, const unsigned char *rgba, int w,
+                 int h, const char *msg)
 {
     RowGrab grab;
+    const PicCodec *codec;
     void *session;
     unsigned long planes, count;
     int rw, rh, rc;
@@ -646,17 +738,23 @@ expect_jpeg_rows(const unsigned char *data, long n, const unsigned char *rgba,
     planes = 0;
     rw = 0;
     rh = 0;
-    rc = pic_jpeg_decode(data, n, &rw, &rh, &planes, &session);
+    rc = pic_codec_acquire(PIC_FMT_JPG, &codec);
+    expect(rc == 0, "JPEG row decoder available");
+    if (rc != 0) {
+        return;
+    }
+    rc = codec->jpeg_decode(data, n, &rw, &rh, &planes, &session);
     expect(rc == 0 && session != NULL && rw == w && rh == h && planes > 0, msg);
     if (rc == 0) {
-        rc = pic_jpeg_emit(session, grab_jpeg_row, &grab);
+        rc = codec->jpeg_emit(session, grab_jpeg_row, &grab);
         expect(rc == 0 && grab.bad == 0 && grab.px != NULL, msg);
         if (rc == 0 && grab.px != NULL && rgba != NULL) {
             count = (unsigned long)w * (unsigned long)h * 4ul;
             expect(memcmp(rgba, grab.px, (size_t)count) == 0, msg);
         }
     }
-    pic_jpeg_close(session);
+    codec->jpeg_close(session);
+    pic_codec_release(PIC_FMT_JPG);
     pic_block_free(grab.px);
 }
 
@@ -664,15 +762,14 @@ static void
 test_stb(void)
 {
     static const unsigned char png[] = {
-        137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,
-        8,6,0,0,0,31,21,196,137,0,0,0,13,73,68,65,84,120,156,99,248,207,
-        192,208,0,0,4,129,1,128,44,85,206,176,0,0,0,0,73,69,78,68,174,66,
-        96,130
-    };
-    static const unsigned char gif[] = {
-        71,73,70,56,57,97,1,0,1,0,128,0,0,255,0,0,0,0,0,44,0,0,0,0,1,0,
-        1,0,0,2,2,68,1,0,59
-    };
+        137, 80,  78,  71,  13,  10,  26, 10, 0,  0,   0,   13,  73, 72,
+        68,  82,  0,   0,   0,   1,   0,  0,  0,  1,   8,   6,   0,  0,
+        0,   31,  21,  196, 137, 0,   0,  0,  13, 73,  68,  65,  84, 120,
+        156, 99,  248, 207, 192, 208, 0,  0,  4,  129, 1,   128, 44, 85,
+        206, 176, 0,   0,   0,   0,   73, 69, 78, 68,  174, 66,  96, 130};
+    static const unsigned char gif[] = {71, 73,  70, 56, 57, 97, 1, 0,  1, 0, 128, 0,
+                                        0,  255, 0,  0,  0,  0,  0, 44, 0, 0, 0,   0,
+                                        1,  0,   1,  0,  0,  2,  2, 68, 1, 0, 59};
     unsigned char bmp[62];
     unsigned char *rgba;
     int w, h, rc;
@@ -684,8 +781,8 @@ test_stb(void)
         expect(rgba[0] == 255 && rgba[1] == 0 && rgba[2] == 0 && rgba[3] == 128,
                "png straight alpha");
         pic_over_white(rgba, w, h);
-        expect(rgba[0] == 255 && rgba[1] == 127 && rgba[2] == 127
-               && rgba[3] == 255, "png composited on white");
+        expect(rgba[0] == 255 && rgba[1] == 127 && rgba[2] == 127 && rgba[3] == 255,
+               "png composited on white");
         pic_rgba_free(rgba);
     }
     rgba = NULL;
@@ -728,68 +825,53 @@ test_stb(void)
     bmp[0] = 'X';
     rgba = NULL;
     rc = pic_decode(bmp, (long)sizeof(bmp), PIC_FMT_BMP, &w, &h, &rgba);
-    expect_fail(rc, rgba, "It does not start with a BMP header.",
-                "bmp bad magic");
+    expect_fail(rc, rgba, "It does not start with a BMP header.", "bmp bad magic");
     bmp[0] = 'B';
     rgba = NULL;
     rc = pic_decode(bmp, 4, PIC_FMT_BMP, &w, &h, &rgba);
     expect_fail(rc, rgba, "The BMP data is damaged.", "bmp header only");
 
     static const unsigned char jpg[] = {
-        255,216,255,224,0,16,74,70,73,70,0,1,
-        1,0,0,1,0,1,0,0,255,219,0,67,
-        0,3,2,2,3,2,2,3,3,3,3,4,
-        3,3,4,5,8,5,5,4,4,5,10,7,
-        7,6,8,12,10,12,12,11,10,11,11,13,
-        14,18,16,13,14,17,14,11,11,16,22,16,
-        17,19,20,21,21,21,12,15,23,24,22,20,
-        24,18,20,21,20,255,219,0,67,1,3,4,
-        4,5,4,5,9,5,5,9,20,13,11,13,
-        20,20,20,20,20,20,20,20,20,20,20,20,
-        20,20,20,20,20,20,20,20,20,20,20,20,
-        20,20,20,20,20,20,20,20,20,20,20,20,
-        20,20,20,20,20,20,20,20,20,20,20,20,
-        20,20,255,192,0,17,8,0,1,0,1,3,
-        1,34,0,2,17,1,3,17,1,255,196,0,
-        31,0,0,1,5,1,1,1,1,1,1,0,
-        0,0,0,0,0,0,0,1,2,3,4,5,
-        6,7,8,9,10,11,255,196,0,181,16,0,
-        2,1,3,3,2,4,3,5,5,4,4,0,
-        0,1,125,1,2,3,0,4,17,5,18,33,
-        49,65,6,19,81,97,7,34,113,20,50,129,
-        145,161,8,35,66,177,193,21,82,209,240,36,
-        51,98,114,130,9,10,22,23,24,25,26,37,
-        38,39,40,41,42,52,53,54,55,56,57,58,
-        67,68,69,70,71,72,73,74,83,84,85,86,
-        87,88,89,90,99,100,101,102,103,104,105,106,
-        115,116,117,118,119,120,121,122,131,132,133,134,
-        135,136,137,138,146,147,148,149,150,151,152,153,
-        154,162,163,164,165,166,167,168,169,170,178,179,
-        180,181,182,183,184,185,186,194,195,196,197,198,
-        199,200,201,202,210,211,212,213,214,215,216,217,
-        218,225,226,227,228,229,230,231,232,233,234,241,
-        242,243,244,245,246,247,248,249,250,255,196,0,
-        31,1,0,3,1,1,1,1,1,1,1,1,
-        1,0,0,0,0,0,0,1,2,3,4,5,
-        6,7,8,9,10,11,255,196,0,181,17,0,
-        2,1,2,4,4,3,4,7,5,4,4,0,
-        1,2,119,0,1,2,3,17,4,5,33,49,
-        6,18,65,81,7,97,113,19,34,50,129,8,
-        20,66,145,161,177,193,9,35,51,82,240,21,
-        98,114,209,10,22,36,52,225,37,241,23,24,
-        25,26,38,39,40,41,42,53,54,55,56,57,
-        58,67,68,69,70,71,72,73,74,83,84,85,
-        86,87,88,89,90,99,100,101,102,103,104,105,
-        106,115,116,117,118,119,120,121,122,130,131,132,
-        133,134,135,136,137,138,146,147,148,149,150,151,
-        152,153,154,162,163,164,165,166,167,168,169,170,
-        178,179,180,181,182,183,184,185,186,194,195,196,
-        197,198,199,200,201,202,210,211,212,213,214,215,
-        216,217,218,226,227,228,229,230,231,232,233,234,
-        242,243,244,245,246,247,248,249,250,255,218,0,
-        12,3,1,0,2,17,3,17,0,63,0,249,
-        210,138,40,175,195,15,245,76,255,217
-    };
+        255, 216, 255, 224, 0,   16,  74,  70,  73,  70,  0,   1,   1,   0,   0,   1,
+        0,   1,   0,   0,   255, 219, 0,   67,  0,   3,   2,   2,   3,   2,   2,   3,
+        3,   3,   3,   4,   3,   3,   4,   5,   8,   5,   5,   4,   4,   5,   10,  7,
+        7,   6,   8,   12,  10,  12,  12,  11,  10,  11,  11,  13,  14,  18,  16,  13,
+        14,  17,  14,  11,  11,  16,  22,  16,  17,  19,  20,  21,  21,  21,  12,  15,
+        23,  24,  22,  20,  24,  18,  20,  21,  20,  255, 219, 0,   67,  1,   3,   4,
+        4,   5,   4,   5,   9,   5,   5,   9,   20,  13,  11,  13,  20,  20,  20,  20,
+        20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,
+        20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,
+        20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  20,  255, 192,
+        0,   17,  8,   0,   1,   0,   1,   3,   1,   34,  0,   2,   17,  1,   3,   17,
+        1,   255, 196, 0,   31,  0,   0,   1,   5,   1,   1,   1,   1,   1,   1,   0,
+        0,   0,   0,   0,   0,   0,   0,   1,   2,   3,   4,   5,   6,   7,   8,   9,
+        10,  11,  255, 196, 0,   181, 16,  0,   2,   1,   3,   3,   2,   4,   3,   5,
+        5,   4,   4,   0,   0,   1,   125, 1,   2,   3,   0,   4,   17,  5,   18,  33,
+        49,  65,  6,   19,  81,  97,  7,   34,  113, 20,  50,  129, 145, 161, 8,   35,
+        66,  177, 193, 21,  82,  209, 240, 36,  51,  98,  114, 130, 9,   10,  22,  23,
+        24,  25,  26,  37,  38,  39,  40,  41,  42,  52,  53,  54,  55,  56,  57,  58,
+        67,  68,  69,  70,  71,  72,  73,  74,  83,  84,  85,  86,  87,  88,  89,  90,
+        99,  100, 101, 102, 103, 104, 105, 106, 115, 116, 117, 118, 119, 120, 121, 122,
+        131, 132, 133, 134, 135, 136, 137, 138, 146, 147, 148, 149, 150, 151, 152, 153,
+        154, 162, 163, 164, 165, 166, 167, 168, 169, 170, 178, 179, 180, 181, 182, 183,
+        184, 185, 186, 194, 195, 196, 197, 198, 199, 200, 201, 202, 210, 211, 212, 213,
+        214, 215, 216, 217, 218, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 241,
+        242, 243, 244, 245, 246, 247, 248, 249, 250, 255, 196, 0,   31,  1,   0,   3,
+        1,   1,   1,   1,   1,   1,   1,   1,   1,   0,   0,   0,   0,   0,   0,   1,
+        2,   3,   4,   5,   6,   7,   8,   9,   10,  11,  255, 196, 0,   181, 17,  0,
+        2,   1,   2,   4,   4,   3,   4,   7,   5,   4,   4,   0,   1,   2,   119, 0,
+        1,   2,   3,   17,  4,   5,   33,  49,  6,   18,  65,  81,  7,   97,  113, 19,
+        34,  50,  129, 8,   20,  66,  145, 161, 177, 193, 9,   35,  51,  82,  240, 21,
+        98,  114, 209, 10,  22,  36,  52,  225, 37,  241, 23,  24,  25,  26,  38,  39,
+        40,  41,  42,  53,  54,  55,  56,  57,  58,  67,  68,  69,  70,  71,  72,  73,
+        74,  83,  84,  85,  86,  87,  88,  89,  90,  99,  100, 101, 102, 103, 104, 105,
+        106, 115, 116, 117, 118, 119, 120, 121, 122, 130, 131, 132, 133, 134, 135, 136,
+        137, 138, 146, 147, 148, 149, 150, 151, 152, 153, 154, 162, 163, 164, 165, 166,
+        167, 168, 169, 170, 178, 179, 180, 181, 182, 183, 184, 185, 186, 194, 195, 196,
+        197, 198, 199, 200, 201, 202, 210, 211, 212, 213, 214, 215, 216, 217, 218, 226,
+        227, 228, 229, 230, 231, 232, 233, 234, 242, 243, 244, 245, 246, 247, 248, 249,
+        250, 255, 218, 0,   12,  3,   1,   0,   2,   17,  3,   17,  0,   63,  0,   249,
+        210, 138, 40,  175, 195, 15,  245, 76,  255, 217};
     rgba = NULL;
     rc = pic_decode(jpg, (long)sizeof(jpg), PIC_FMT_JPG, &w, &h, &rgba);
     expect(rc == 0 && w == 1 && h == 1 && rgba != NULL, "jpeg opens");
@@ -814,37 +896,44 @@ test_stb(void)
         plane = strstr(captured_log, "picture jpeg plane 0:");
         raster = strstr(captured_log, "picture jpeg raster:");
         release = strstr(captured_log, "picture jpeg plane release 0:");
-        expect(plane != NULL && raster != NULL && release != NULL
-               && plane < raster && raster < release,
+        expect(plane != NULL && raster != NULL && release != NULL && plane < raster
+                   && raster < release,
                "jpeg memory steps follow the buffers");
         expect(strstr(captured_log, "picture jpeg plane 1:") != NULL
-               && strstr(captured_log, "picture jpeg plane 2:") != NULL,
+                   && strstr(captured_log, "picture jpeg plane 2:") != NULL,
                "jpeg logs every color plane");
         expect(strstr(captured_log, "picture jpeg coefficients") == NULL,
                "baseline jpeg has no coefficient image");
-        expect(used_after(captured_log, "picture jpeg plane 0:", &used)
-               && used > 0, "jpeg plane step records used memory");
-        expect(used_after(captured_log, "picture jpeg raster:", &used)
-               && used > 0, "jpeg raster step records used memory");
+        expect(used_after(captured_log, "picture jpeg plane 0:", &used) && used > 0,
+               "jpeg plane step records used memory");
+        expect(used_after(captured_log, "picture jpeg raster:", &used) && used > 0,
+               "jpeg raster step records used memory");
         expect(used_after(captured_log, "picture jpeg plane release 2:", &used)
-               && used > 0, "jpeg plane release records used memory");
+                   && used > 0,
+               "jpeg plane release records used memory");
     }
     pic_rgba_free(rgba);
     {
+        const PicCodec *codec;
         void *session;
         int rw, rh;
         unsigned long planes;
 
         session = NULL;
         planes = 0;
-        rc = pic_jpeg_decode(png, (long)sizeof(png), &rw, &rh, &planes, &session);
-        expect(rc != 0 && session == NULL, "png is not a jpeg session");
-        pic_jpeg_close(session);
+        rc = pic_codec_acquire(PIC_FMT_JPG, &codec);
+        expect(rc == 0, "JPEG row decoder available for bad-header check");
+        if (rc == 0) {
+            rc =
+                codec->jpeg_decode(png, (long)sizeof(png), &rw, &rh, &planes, &session);
+            expect(rc != 0 && session == NULL, "png is not a jpeg session");
+            codec->jpeg_close(session);
+            pic_codec_release(PIC_FMT_JPG);
+        }
     }
     rgba = NULL;
     rc = pic_decode(png, (long)sizeof(png), PIC_FMT_JPG, &w, &h, &rgba);
-    expect_fail(rc, rgba, "It does not start with a JPEG header.",
-                "png is not jpeg");
+    expect_fail(rc, rgba, "It does not start with a JPEG header.", "png is not jpeg");
 }
 
 /* Softimage PIC. Width and height are big-endian at offset 92.
@@ -944,8 +1033,8 @@ test_pic(void)
         expect(rgba[0] == 255 && rgba[1] == 0 && rgba[2] == 0 && rgba[3] == 128,
                "pic straight alpha");
         pic_over_white(rgba, w, h);
-        expect(rgba[0] == 255 && rgba[1] == 127 && rgba[2] == 127
-               && rgba[3] == 255, "pic composited on white");
+        expect(rgba[0] == 255 && rgba[1] == 127 && rgba[2] == 127 && rgba[3] == 255,
+               "pic composited on white");
         pic_rgba_free(rgba);
     }
 
@@ -1051,6 +1140,312 @@ test_pic(void)
 }
 
 static void
+put16be(unsigned char *p, int v)
+{
+    p[0] = (unsigned char)((v >> 8) & 255);
+    p[1] = (unsigned char)(v & 255);
+}
+
+static void
+put32be(unsigned char *p, unsigned long v)
+{
+    p[0] = (unsigned char)((v >> 24) & 255);
+    p[1] = (unsigned char)((v >> 16) & 255);
+    p[2] = (unsigned char)((v >> 8) & 255);
+    p[3] = (unsigned char)(v & 255);
+}
+
+/* Fixed header, then a color-mode pad, then compression.
+ * Other section lengths stay zero. Pixels start at the result. */
+static int
+psd_file(unsigned char *h, int w, int hgt, int channels, int bits, int mode,
+         int compression, int pad)
+{
+    memset(h, 0, (size_t)(40 + pad));
+    memcpy(h, "8BPS", 4);
+    put16be(h + 4, 1);
+    put16be(h + 12, channels);
+    put32be(h + 14, (unsigned long)hgt);
+    put32be(h + 18, (unsigned long)w);
+    put16be(h + 22, bits);
+    put16be(h + 24, mode);
+    put32be(h + 26, (unsigned long)pad);
+    put16be(h + 38 + pad, compression);
+    return 40 + pad;
+}
+
+static void
+test_psd(void)
+{
+    unsigned char file[256];
+    unsigned char *rgba, *mono;
+    int w, h, rc, at;
+
+    at = psd_file(file, 1, 2, 3, 8, 3, 0, 0);
+    file[at++] = 10;
+    file[at++] = 20;
+    file[at++] = 30;
+    file[at++] = 40;
+    file[at++] = 50;
+    file[at++] = 60;
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect(rc == 0 && w == 1 && h == 2 && rgba != NULL, "psd raw opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 10 && rgba[1] == 30 && rgba[2] == 50 && rgba[3] == 255,
+               "psd top pixel");
+        expect(rgba[4] == 20 && rgba[5] == 40 && rgba[6] == 60 && rgba[7] == 255,
+               "psd bottom pixel");
+        pic_rgba_free(rgba);
+    }
+
+    mono = NULL;
+    rgba = NULL;
+    rc = pic_decode_view(file, at, PIC_FMT_PSD, &w, &h, &rgba, &mono);
+    expect(rc == 0 && rgba != NULL && mono == NULL, "psd view is rgba");
+    pic_rgba_free(rgba);
+    pic_block_free(mono);
+
+    /* A color-mode block shifts the pixels. The byte is ignored. */
+    at = psd_file(file, 1, 1, 3, 8, 3, 0, 4);
+    file[30] = 0xAB;
+    file[at++] = 1;
+    file[at++] = 2;
+    file[at++] = 3;
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect(rc == 0 && rgba != NULL, "psd section pad opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 1 && rgba[1] == 2 && rgba[2] == 3 && rgba[3] == 255,
+               "psd pad pixel");
+        pic_rgba_free(rgba);
+    }
+
+    at = psd_file(file, 1, 1, 4, 8, 3, 0, 0);
+    file[at++] = 10;
+    file[at++] = 20;
+    file[at++] = 30;
+    file[at++] = 255;
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect(rc == 0 && rgba != NULL, "psd opaque alpha opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 10 && rgba[1] == 20 && rgba[2] == 30 && rgba[3] == 255,
+               "psd opaque alpha");
+        pic_rgba_free(rgba);
+    }
+
+    at = psd_file(file, 1, 1, 4, 8, 3, 0, 0);
+    file[at++] = 10;
+    file[at++] = 20;
+    file[at++] = 30;
+    file[at++] = 0;
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect(rc == 0 && rgba != NULL, "psd clear alpha opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 10 && rgba[1] == 20 && rgba[2] == 30 && rgba[3] == 0,
+               "psd clear alpha stays");
+        pic_over_white(rgba, w, h);
+        expect(rgba[0] == 255 && rgba[1] == 255 && rgba[2] == 255 && rgba[3] == 255,
+               "psd clear alpha on white");
+        pic_rgba_free(rgba);
+    }
+
+    /* White-matted samples. Alpha 128 restores straight color. */
+    at = psd_file(file, 1, 1, 4, 8, 3, 0, 0);
+    file[at++] = 191;
+    file[at++] = 160;
+    file[at++] = 255;
+    file[at++] = 128;
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect(rc == 0 && rgba != NULL, "psd matted alpha opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 127 && rgba[1] == 65 && rgba[2] == 255 && rgba[3] == 128,
+               "psd white matte removed");
+        pic_over_white(rgba, w, h);
+        expect(rgba[0] == 191 && rgba[1] == 160 && rgba[2] == 255 && rgba[3] == 255,
+               "psd matte composites on white");
+        pic_rgba_free(rgba);
+    }
+
+    at = psd_file(file, 1, 1, 1, 8, 3, 0, 0);
+    file[at++] = 80;
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect(rc == 0 && rgba != NULL, "psd one channel opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 80 && rgba[1] == 0 && rgba[2] == 0 && rgba[3] == 255,
+               "psd missing channels are filled");
+        pic_rgba_free(rgba);
+    }
+
+    at = psd_file(file, 1, 1, 5, 8, 3, 0, 0);
+    file[at++] = 10;
+    file[at++] = 20;
+    file[at++] = 30;
+    file[at++] = 255;
+    file[at++] = 99;
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect(rc == 0 && rgba != NULL, "psd extra channel opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 10 && rgba[1] == 20 && rgba[2] == 30 && rgba[3] == 255,
+               "psd extra channel is ignored");
+        pic_rgba_free(rgba);
+    }
+
+    at = psd_file(file, 1, 1, 3, 16, 3, 0, 0);
+    file[at++] = 0x12;
+    file[at++] = 0x34;
+    file[at++] = 0x00;
+    file[at++] = 0x80;
+    file[at++] = 0xFF;
+    file[at++] = 0x01;
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect(rc == 0 && rgba != NULL, "psd 16-bit raw opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 0x12 && rgba[1] == 0x00 && rgba[2] == 0xFF && rgba[3] == 255,
+               "psd 16-bit keeps the high byte");
+        pic_rgba_free(rgba);
+    }
+
+    /* Repeat two pixels in each channel. Row counts sit in front. */
+    at = psd_file(file, 2, 1, 3, 8, 3, 1, 0);
+    memset(file + at, 0, 6);
+    at += 6;
+    file[at++] = 255;
+    file[at++] = 200;
+    file[at++] = 255;
+    file[at++] = 10;
+    file[at++] = 255;
+    file[at++] = 20;
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect(rc == 0 && w == 2 && h == 1 && rgba != NULL, "psd rle opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 200 && rgba[1] == 10 && rgba[2] == 20 && rgba[3] == 255,
+               "psd rle first");
+        expect(rgba[4] == 200 && rgba[5] == 10 && rgba[6] == 20 && rgba[7] == 255,
+               "psd rle second");
+        pic_rgba_free(rgba);
+    }
+
+    at = psd_file(file, 1, 1, 3, 8, 3, 1, 4);
+    memset(file + at, 0, 6);
+    at += 6;
+    file[at++] = 128;
+    file[at++] = 0;
+    file[at++] = 4;
+    file[at++] = 0;
+    file[at++] = 5;
+    file[at++] = 0;
+    file[at++] = 6;
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect(rc == 0 && rgba != NULL, "psd rle noop opens");
+    if (rgba != NULL) {
+        expect(rgba[0] == 4 && rgba[1] == 5 && rgba[2] == 6 && rgba[3] == 255,
+               "psd rle noop then literal");
+        pic_rgba_free(rgba);
+    }
+
+    at = psd_file(file, 1, 1, 3, 16, 3, 1, 0);
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect_fail(rc, rgba, "This picture uses a feature that is not supported.",
+                "psd 16-bit rle");
+
+    at = psd_file(file, 1, 1, 3, 16, 3, 1, 6);
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect_fail(rc, rgba, "This picture uses a feature that is not supported.",
+                "psd 16-bit rle after a section");
+
+    at = psd_file(file, 1, 1, 3, 8, 3, 0, 0);
+    file[5] = 2;
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect_fail(rc, rgba, "This picture uses a feature that is not supported.",
+                "psd version 2");
+
+    at = psd_file(file, 1, 1, 3, 8, 1, 0, 0);
+    file[at++] = 1;
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect_fail(rc, rgba, "This picture uses a feature that is not supported.",
+                "psd grayscale");
+
+    at = psd_file(file, 1, 1, 4, 8, 4, 0, 0);
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect_fail(rc, rgba, "This picture uses a feature that is not supported.",
+                "psd cmyk");
+
+    at = psd_file(file, 1, 1, 3, 32, 3, 0, 0);
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect_fail(rc, rgba, "This picture uses a feature that is not supported.",
+                "psd 32-bit");
+
+    at = psd_file(file, 1, 1, 17, 8, 3, 0, 0);
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect_fail(rc, rgba, "This picture uses a feature that is not supported.",
+                "psd too many channels");
+
+    at = psd_file(file, 1, 1, 3, 8, 3, 2, 0);
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect_fail(rc, rgba, "This picture uses a feature that is not supported.",
+                "psd zip compression");
+
+    at = psd_file(file, 1, 1, 3, 8, 3, 1, 0);
+    memset(file + at, 0, 6);
+    at += 6;
+    file[at++] = 10;
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect_fail(rc, rgba, "The PSD data is damaged.", "psd bad rle");
+
+    file[0] = 'X';
+    rgba = NULL;
+    rc = pic_decode(file, 40, PIC_FMT_PSD, &w, &h, &rgba);
+    expect_fail(rc, rgba, "It does not start with a PSD header.", "psd bad magic");
+
+    memcpy(file, "8BPS", 4);
+    rgba = NULL;
+    rc = pic_decode(file, 4, PIC_FMT_PSD, &w, &h, &rgba);
+    expect_fail(rc, rgba, "It does not start with a PSD header.", "psd short header");
+
+    memset(file, 0, 26);
+    memcpy(file, "8BPS", 4);
+    file[5] = 1;
+    file[13] = 3;
+    file[17] = 1;
+    file[21] = 1;
+    file[23] = 8;
+    file[25] = 3;
+    rgba = NULL;
+    rc = pic_decode(file, 26, PIC_FMT_PSD, &w, &h, &rgba);
+    expect_fail(rc, rgba, "The PSD data is damaged.", "psd header without sections");
+
+    at = psd_file(file, 16777217, 1, 3, 8, 3, 0, 0);
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect_fail(rc, rgba, "The picture is too large.", "psd huge width");
+
+    at = psd_file(file, 16001, 1, 3, 8, 3, 0, 0);
+    rgba = NULL;
+    rc = pic_decode(file, at, PIC_FMT_PSD, &w, &h, &rgba);
+    expect(rc == -2 && rgba == NULL
+               && strcmp(pic_fail_text(), "The picture is too large.") == 0,
+           "psd wider than the viewer");
+}
+
+static void
 test_names(void)
 {
     expect(pic_fmt_from_name("C:/PHOTO.PCD") == PIC_FMT_PCD, "pcd path");
@@ -1065,6 +1460,11 @@ test_names(void)
     expect(pic_fmt_from_name("shot.pic") == PIC_FMT_PIC, "pic lower");
     expect(pic_fmt_from_name("a.Pic") == PIC_FMT_PIC, "pic mixed case");
     expect(pic_fmt_from_name("a.PICT") == 0, "pict is not pic");
+    expect(pic_fmt_from_name("C:/ART/LOGO.PSD") == PIC_FMT_PSD, "psd path");
+    expect(pic_fmt_from_name("logo.psd") == PIC_FMT_PSD, "psd lower");
+    expect(pic_fmt_from_name("a.Psd") == PIC_FMT_PSD, "psd mixed case");
+    expect(pic_fmt_from_name("a.PSB") == 0, "psb name is not psd");
+    expect(pic_fmt_from_name("a.PSD1") == 0, "psd1 is not psd");
     expect(pic_fmt_from_name("a.txt") == 0, "text is not a picture");
     expect(pic_fmt_from_name("nopcd") == 0, "name without a dot");
 }
@@ -1095,9 +1495,8 @@ expect_rgb(const unsigned char *px, int r, int g, int b, const char *msg)
 /* rotbyte is written to offset 0x0E02. off00, off20, and off01 are
  * the byte offsets of stored (0,0), (2,0), and (0,1). */
 static void
-expect_pcd_rot(unsigned char *file, long n, int rotbyte,
-               int ew, int eh, long off00, long off20, long off01,
-               const char *tag)
+expect_pcd_rot(unsigned char *file, long n, int rotbyte, int ew, int eh, long off00,
+               long off20, long off01, const char *tag)
 {
     unsigned char *rgba;
     char msg[64];
@@ -1127,8 +1526,7 @@ expect_pcd_rot(unsigned char *file, long n, int rotbyte,
 static int
 rgb_is(const unsigned char *px, const unsigned char rgb[3])
 {
-    return px[0] == rgb[0] && px[1] == rgb[1] && px[2] == rgb[2]
-        && px[3] == 255;
+    return px[0] == rgb[0] && px[1] == rgb[1] && px[2] == rgb[2] && px[3] == 255;
 }
 
 static void
@@ -1173,8 +1571,7 @@ test_pcd(void)
         base[1921] = 137;
         rgba = NULL;
         rc = pic_decode(file, n, PIC_FMT_PCD, &w, &h, &rgba);
-        expect(rc == 0 && w == 768 && h == 512 && rgba != NULL,
-               "pcd base opens");
+        expect(rc == 0 && w == 768 && h == 512 && rgba != NULL, "pcd base opens");
         if (rgba != NULL) {
             expect_rgb(rgba, 30, 98, 119, "pcd ycc at (0,0)");
             expect_rgb(rgba + 8, 80, 80, 80, "pcd neutral chroma at x=2");
@@ -1183,31 +1580,19 @@ test_pcd(void)
         }
         /* 90 degrees counter-clockwise, 512 wide.
          * (0,0)->(0,767), (2,0)->(0,765), (0,1)->(1,767). */
-        expect_pcd_rot(file, n, 1, 512, 768,
-                       (767L * 512 + 0) * 4,
-                       (765L * 512 + 0) * 4,
-                       (767L * 512 + 1) * 4,
-                       "pcd rot 1");
+        expect_pcd_rot(file, n, 1, 512, 768, (767L * 512 + 0) * 4, (765L * 512 + 0) * 4,
+                       (767L * 512 + 1) * 4, "pcd rot 1");
         /* 180 degrees, 768 wide.
          * (0,0)->(767,511), (2,0)->(765,511), (0,1)->(767,510). */
-        expect_pcd_rot(file, n, 2, 768, 512,
-                       (511L * 768 + 767) * 4,
-                       (511L * 768 + 765) * 4,
-                       (510L * 768 + 767) * 4,
-                       "pcd rot 2");
+        expect_pcd_rot(file, n, 2, 768, 512, (511L * 768 + 767) * 4,
+                       (511L * 768 + 765) * 4, (510L * 768 + 767) * 4, "pcd rot 2");
         /* 90 degrees clockwise, 512 wide.
          * (0,0)->(511,0), (2,0)->(511,2), (0,1)->(510,0). */
-        expect_pcd_rot(file, n, 3, 512, 768,
-                       (0L * 512 + 511) * 4,
-                       (2L * 512 + 511) * 4,
-                       (0L * 512 + 510) * 4,
-                       "pcd rot 3");
+        expect_pcd_rot(file, n, 3, 512, 768, (0L * 512 + 511) * 4, (2L * 512 + 511) * 4,
+                       (0L * 512 + 510) * 4, "pcd rot 3");
         /* 0x60 is the compression class. It must not change the turn. */
-        expect_pcd_rot(file, n, 0x61, 512, 768,
-                       (767L * 512 + 0) * 4,
-                       (765L * 512 + 0) * 4,
-                       (767L * 512 + 1) * 4,
-                       "pcd rot masked");
+        expect_pcd_rot(file, n, 0x61, 512, 768, (767L * 512 + 0) * 4,
+                       (765L * 512 + 0) * 4, (767L * 512 + 1) * 4, "pcd rot masked");
         file[2048] = 'X';
         rgba = NULL;
         rc = pic_decode(file, n, PIC_FMT_PCD, &w, &h, &rgba);
@@ -1242,10 +1627,8 @@ test_pcd(void)
     expect(rc == 0 && w == 768 && h == 512 && rgba != NULL, "example.pcd decodes");
     if (rgba != NULL) {
         expect_rgb(rgba, 141, 103, 114, "example.pcd (0,0)");
-        expect_rgb(rgba + (100 * 768 + 100) * 4, 109, 77, 97,
-                   "example.pcd (100,100)");
-        expect_rgb(rgba + (511 * 768 + 767) * 4, 94, 97, 46,
-                   "example.pcd (767,511)");
+        expect_rgb(rgba + (100 * 768 + 100) * 4, 109, 77, 97, "example.pcd (100,100)");
+        expect_rgb(rgba + (511 * 768 + 767) * 4, 94, 97, 46, "example.pcd (767,511)");
         memcpy(tl, rgba, 3);
         memcpy(tr, rgba + 767 * 4, 3);
         memcpy(bl, rgba + (511L * 768) * 4, 3);
@@ -1261,8 +1644,7 @@ test_pcd(void)
         if (rgba != NULL) {
             expect(rgb_is(rgba, tr), "example rot 1 top left");
             expect(rgb_is(rgba + 511 * 4, br), "example rot 1 top right");
-            expect(rgb_is(rgba + (767L * 512) * 4, tl),
-                   "example rot 1 bottom left");
+            expect(rgb_is(rgba + (767L * 512) * 4, tl), "example rot 1 bottom left");
             expect(rgb_is(rgba + (767L * 512 + 511) * 4, bl),
                    "example rot 1 bottom right");
             pic_rgba_free(rgba);
@@ -1276,8 +1658,7 @@ test_pcd(void)
         if (rgba != NULL) {
             expect(rgb_is(rgba, br), "example rot 2 top left");
             expect(rgb_is(rgba + 767 * 4, bl), "example rot 2 top right");
-            expect(rgb_is(rgba + (511L * 768) * 4, tr),
-                   "example rot 2 bottom left");
+            expect(rgb_is(rgba + (511L * 768) * 4, tr), "example rot 2 bottom left");
             expect(rgb_is(rgba + (511L * 768 + 767) * 4, tl),
                    "example rot 2 bottom right");
             pic_rgba_free(rgba);
@@ -1291,8 +1672,7 @@ test_pcd(void)
         if (rgba != NULL) {
             expect(rgb_is(rgba, bl), "example rot 3 top left");
             expect(rgb_is(rgba + 511 * 4, tl), "example rot 3 top right");
-            expect(rgb_is(rgba + (767L * 512) * 4, br),
-                   "example rot 3 bottom left");
+            expect(rgb_is(rgba + (767L * 512) * 4, br), "example rot 3 bottom left");
             expect(rgb_is(rgba + (767L * 512 + 511) * 4, tr),
                    "example rot 3 bottom right");
             pic_rgba_free(rgba);
@@ -1394,15 +1774,15 @@ toutline(const TTag *tag)
         width = 1;
     }
     return (unsigned long)tag->nbytes > 4ul
-        || (unsigned long)tag->nbytes > (unsigned long)width * tag->count
-        || width * (int)tag->count > 4;
+           || (unsigned long)tag->nbytes > (unsigned long)width * tag->count
+           || width * (int)tag->count > 4;
 }
 
 /* Writes one directory at the current offset and the pixel bytes
  * after it. *next_at receives the next-IFD field. big is BigTIFF. */
 static int
-twrite_page(TBuf *t, int big, TTag *tags, int ntags,
-            const unsigned char *pix, int pix_n, int *next_at)
+twrite_page(TBuf *t, int big, TTag *tags, int ntags, const unsigned char *pix,
+            int pix_n, int *next_at)
 {
     int i, at, strip_at, nbytes, fit;
     unsigned long count;
@@ -1432,8 +1812,7 @@ twrite_page(TBuf *t, int big, TTag *tags, int ntags,
                 if (tags[i].bytes != NULL && tags[i].nbytes > 0) {
                     int k;
                     for (k = 0; k < 4; k++) {
-                        tput8(t, (k < tags[i].nbytes)
-                                 ? tags[i].bytes[k] : 0);
+                        tput8(t, (k < tags[i].nbytes) ? tags[i].bytes[k] : 0);
                     }
                 } else if (tags[i].type == 4) {
                     tput32(t, tags[i].val);
@@ -1456,8 +1835,7 @@ twrite_page(TBuf *t, int big, TTag *tags, int ntags,
                 if (tags[i].bytes != NULL && tags[i].nbytes > 0) {
                     int k;
                     for (k = 0; k < 8; k++) {
-                        tput8(t, (k < tags[i].nbytes)
-                                 ? tags[i].bytes[k] : 0);
+                        tput8(t, (k < tags[i].nbytes) ? tags[i].bytes[k] : 0);
                     }
                 } else if (tags[i].type == 4) {
                     tput32(t, tags[i].val);
@@ -1535,8 +1913,8 @@ tlong(TTag *tag, unsigned short id, unsigned long val)
 }
 
 static void
-tbytes(TTag *tag, unsigned short id, unsigned short type,
-       unsigned long count, const unsigned char *bytes, int n)
+tbytes(TTag *tag, unsigned short id, unsigned short type, unsigned long count,
+       const unsigned char *bytes, int n)
 {
     tag->tag = id;
     tag->type = type;
@@ -1568,7 +1946,7 @@ static int
 px_ok(const unsigned char *p, int r, int g, int b, int a)
 {
     return p != NULL && p[0] == (unsigned char)r && p[1] == (unsigned char)g
-        && p[2] == (unsigned char)b && p[3] == (unsigned char)a;
+           && p[2] == (unsigned char)b && p[3] == (unsigned char)a;
 }
 
 static void
@@ -1584,7 +1962,9 @@ reverse_bytes(unsigned char *p, int n)
     unsigned char tmp;
 
     for (i = 0; i < n / 2; i++) {
-        tmp = p[i]; p[i] = p[n - i - 1]; p[n - i - 1] = tmp;
+        tmp = p[i];
+        p[i] = p[n - i - 1];
+        p[n - i - 1] = tmp;
     }
 }
 
@@ -1593,8 +1973,8 @@ test_tiff_metadata(void)
 {
     TBuf file;
     TTag tags[8];
-    unsigned char pix[8] = { 0 };
-    unsigned char bps[6] = { 8, 0, 8, 0, 8, 0 };
+    unsigned char pix[8] = {0};
+    unsigned char bps[6] = {8, 0, 8, 0, 8, 0};
     int next, ntags, i, at;
 
     ntags = 0;
@@ -1691,13 +2071,12 @@ test_tiff_mono(void)
     unsigned char pix[32], *rgba, *mono;
     int width, orient, photo, fill, big, ntags, next, x, y, i, w, h, rc, pix_at;
     unsigned char v;
-    static const unsigned char offsets[12] = { 0 };
-    static const unsigned char counts[12] = { 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0 };
-    static const unsigned char g4[] = {
-        0x26, 0xa8, 0xba, 0x23, 0xa2, 0xe8, 0x8e, 0x81, 0x04,
-        0xac, 0x26, 0x82, 0x09, 0xa0, 0x82, 0x6a, 0x90, 0x41,
-        0x34, 0x10, 0x4d, 0x04, 0x13, 0x80, 0x08, 0x00, 0x80
-    };
+    static const unsigned char offsets[12] = {0};
+    static const unsigned char counts[12] = {2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0};
+    static const unsigned char g4[] = {0x26, 0xa8, 0xba, 0x23, 0xa2, 0xe8, 0x8e,
+                                       0x81, 0x04, 0xac, 0x26, 0x82, 0x09, 0xa0,
+                                       0x82, 0x6a, 0x90, 0x41, 0x34, 0x10, 0x4d,
+                                       0x04, 0x13, 0x80, 0x08, 0x00, 0x80};
 
     /* Odd and aligned widths, both photometrics and bit orders, all
      * orientations (5..8 use RGBA), classic TIFF and BigTIFF. */
@@ -1710,8 +2089,9 @@ test_tiff_mono(void)
                         for (y = 0; y < 3; y++) {
                             for (x = 0; x < width; x++) {
                                 if (((x * 7 + y * 3) % 5) < 2) {
-                                    pix[y * ((width + 7) / 8) + x / 8]
-                                        |= fill == 1 ? (0x80u >> (x & 7)) : (1u << (x & 7));
+                                    pix[y * ((width + 7) / 8) + x / 8] |=
+                                        fill == 1 ? (0x80u >> (x & 7))
+                                                  : (1u << (x & 7));
                                 }
                             }
                         }
@@ -1729,7 +2109,8 @@ test_tiff_mono(void)
                         tlong(&tags[ntags++], 279, ((width + 7) / 8) * 3);
                         tiff_header(&file, big);
                         expect(twrite_page(&file, big, tags, ntags, pix,
-                                          ((width + 7) / 8) * 3, &next), "mono fixture fits");
+                                           ((width + 7) / 8) * 3, &next),
+                               "mono fixture fits");
                         expect_tiff_view(&file, orient <= 4);
                     }
                 }
@@ -1761,16 +2142,17 @@ test_tiff_mono(void)
         tlong(&tags[ntags++], 278, 3);
         tlong(&tags[ntags++], 279, sizeof(g4));
         tiff_header(&file, 0);
-        expect(twrite_page(&file, 0, tags, ntags, pix, sizeof(g4), &next), "G4 fixture fits");
+        expect(twrite_page(&file, 0, tags, ntags, pix, sizeof(g4), &next),
+               "G4 fixture fits");
         expect_tiff_view(&file, 1);
         rgba = mono = NULL;
         capture_log = 1;
         captured_log[0] = '\0';
         rc = pic_decode_view(file.b, file.n, PIC_FMT_TIF, &w, &h, &rgba, &mono);
         expect(strstr(captured_log, "tiff mono decode begin direct=1") != NULL
-               && strstr(captured_log, "tiff mono decode result=0 bytes=6") != NULL
-               && strstr(captured_log, "tiff raster allocate") == NULL
-               && strstr(captured_log, "tiff normalize") == NULL,
+                   && strstr(captured_log, "tiff mono decode result=0 bytes=6") != NULL
+                   && strstr(captured_log, "tiff raster allocate") == NULL
+                   && strstr(captured_log, "tiff normalize") == NULL,
                "packed TIFF logs direct decoding without an RGBA raster");
         capture_log = 0;
         expect(rc == 0 && mono != NULL && rgba == NULL, "G4 opens packed");
@@ -1778,7 +2160,8 @@ test_tiff_mono(void)
             for (y = 0; y < 3; y++) {
                 for (x = 0; x < 16; x++) {
                     expect(!!(mono[y * 2 + x / 8] & (0x80u >> (x & 7)))
-                           == (((x * 7 + y * 3) % 5) < 2), "G4 known pixel");
+                               == (((x * 7 + y * 3) % 5) < 2),
+                           "G4 known pixel");
                 }
             }
         }
@@ -1787,7 +2170,8 @@ test_tiff_mono(void)
     }
     /* A strip with no pixels must fail without publishing buffers. */
     tiff_header(&file, 0);
-    expect(twrite_page(&file, 0, tags, ntags, pix, 0, &next), "damaged G4 fixture fits");
+    expect(twrite_page(&file, 0, tags, ntags, pix, 0, &next),
+           "damaged G4 fixture fits");
     rgba = mono = NULL;
     rc = pic_decode_view(file.b, file.n, PIC_FMT_TIF, &w, &h, &rgba, &mono);
     expect(rc < 0 && rgba == NULL && mono == NULL && w == 0 && h == 0,
@@ -1804,15 +2188,22 @@ test_tiff_mono(void)
     tshort(&tags[ntags++], 277, 1);
     tlong(&tags[ntags++], 278, 1);
     tbytes(&tags[ntags++], 279, 4, 3, counts, sizeof(counts));
-    pix[0] = 0x31; pix[1] = 0xA2; pix[2] = 0xE1;
-    pix[3] = 0x42; pix[4] = 0x77; pix[5] = 0x03;
+    pix[0] = 0x31;
+    pix[1] = 0xA2;
+    pix[2] = 0xE1;
+    pix[3] = 0x42;
+    pix[4] = 0x77;
+    pix[5] = 0x03;
     tiff_header(&file, 0);
-    expect(twrite_page(&file, 0, tags, ntags, pix, 6, &next), "multi-strip fixture fits");
+    expect(twrite_page(&file, 0, tags, ntags, pix, 6, &next),
+           "multi-strip fixture fits");
     pix_at = file.n - 6;
     for (i = 0; i < ntags; i++) {
         if (tags[i].tag == 273) {
             tpatch32(&file, 10 + i * 12 + 8, (unsigned long)file.n);
-            for (y = 0; y < 3; y++) tput32(&file, (unsigned long)pix_at + y * 2);
+            for (y = 0; y < 3; y++) {
+                tput32(&file, (unsigned long)pix_at + y * 2);
+            }
             break;
         }
     }
@@ -1832,9 +2223,8 @@ test_tiff(void)
     unsigned short cmap[768];
     unsigned char cmapb[1536];
     int w, h, rc, next, i, ntags;
-    static const unsigned char deflate_rgb[] = {
-        120, 156, 251, 207, 192, 192, 192, 240, 31, 0, 6, 255, 1, 255
-    };
+    static const unsigned char deflate_rgb[] = {120, 156, 251, 207, 192, 192, 192,
+                                                240, 31,  0,   6,   255, 1,   255};
 
     rgba = NULL;
     rc = pic_decode((const unsigned char *)"II", 2, PIC_FMT_TIF, &w, &h, &rgba);
@@ -1842,11 +2232,12 @@ test_tiff(void)
     rgba = NULL;
     capture_log = 1;
     captured_log[0] = '\0';
-    rc = pic_decode((const unsigned char *)"NOTATIFF", 8, PIC_FMT_TIF,
-                    &w, &h, &rgba);
+    rc = pic_decode((const unsigned char *)"NOTATIFF", 8, PIC_FMT_TIF, &w, &h, &rgba);
     expect_fail(rc, rgba, "It is not a TIFF file.", "bad tiff header is rejected");
     expect(strstr(captured_log, "tiff header result=failed") != NULL
-           && strstr(captured_log, "tiff decode result=-1 error=It is not a TIFF file.") != NULL,
+               && strstr(captured_log,
+                         "tiff decode result=-1 error=It is not a TIFF file.")
+                      != NULL,
            "failed TIFF logs its stage and reason");
     capture_log = 0;
 
@@ -1871,11 +2262,12 @@ test_tiff(void)
     capture_log = 1;
     captured_log[0] = '\0';
     rc = pic_decode(file.b, file.n, PIC_FMT_TIF, &w, &h, &rgba);
-    expect(strstr(captured_log, "width=2 height=1 compression=1 bits=8 samples=1") != NULL
-           && strstr(captured_log, "tiff raster allocate result=ok bytes=8") != NULL
-           && strstr(captured_log, "tiff rgba decode result=ok") != NULL
-           && strstr(captured_log, "tiff normalize result=ok") != NULL
-           && strstr(captured_log, "tiff decode result=0 error=none") != NULL,
+    expect(strstr(captured_log, "width=2 height=1 compression=1 bits=8 samples=1")
+                   != NULL
+               && strstr(captured_log, "tiff raster allocate result=ok bytes=8") != NULL
+               && strstr(captured_log, "tiff rgba decode result=ok") != NULL
+               && strstr(captured_log, "tiff normalize result=ok") != NULL
+               && strstr(captured_log, "tiff decode result=0 error=none") != NULL,
            "TIFF logs size, allocation, decode and normalization stages");
     capture_log = 0;
     expect(rc == 0 && w == 2 && h == 1 && rgba != NULL, "gray tiff opens");
@@ -1967,8 +2359,8 @@ test_tiff(void)
     tlong(&tags[ntags++], 279, (unsigned long)sizeof(deflate_rgb));
     tshort(&tags[ntags++], 284, 1);
     tiff_header(&file, 0);
-    expect(twrite_page(&file, 0, tags, ntags, deflate,
-                       (int)sizeof(deflate_rgb), &next), "deflate fits");
+    expect(twrite_page(&file, 0, tags, ntags, deflate, (int)sizeof(deflate_rgb), &next),
+           "deflate fits");
     rgba = NULL;
     rc = pic_decode(file.b, file.n, PIC_FMT_TIF, &w, &h, &rgba);
     expect(rc == 0 && w == 2 && h == 1 && rgba != NULL, "deflate tiff opens");
@@ -2274,8 +2666,7 @@ test_tiff(void)
     put_f32(pix + 8, 0.f);
     put_f32(pix + 12, 0.5f);
     tiff_header(&file, 0);
-    expect(twrite_page(&file, 0, tags, ntags, pix, 16, &next),
-           "float straight fits");
+    expect(twrite_page(&file, 0, tags, ntags, pix, 16, &next), "float straight fits");
     rgba = NULL;
     rc = pic_decode(file.b, file.n, PIC_FMT_TIF, &w, &h, &rgba);
     expect(rc == 0 && rgba != NULL, "float straight alpha opens");
@@ -2301,8 +2692,7 @@ test_tiff(void)
     put_f32(pix + 8, 0.f);
     put_f32(pix + 12, 0.5f);
     tiff_header(&file, 0);
-    expect(twrite_page(&file, 0, tags, ntags, pix, 16, &next),
-           "float premul fits");
+    expect(twrite_page(&file, 0, tags, ntags, pix, 16, &next), "float premul fits");
     rgba = NULL;
     rc = pic_decode(file.b, file.n, PIC_FMT_TIF, &w, &h, &rgba);
     expect(rc == 0 && rgba != NULL, "float associated alpha opens");
@@ -2331,8 +2721,7 @@ test_tiff(void)
     put_f32(pix + 16, 0.f);
     put_f32(pix + 20, 0.f);
     tiff_header(&file, 0);
-    expect(twrite_page(&file, 0, tags, ntags, pix, 24, &next),
-           "float orient fits");
+    expect(twrite_page(&file, 0, tags, ntags, pix, 24, &next), "float orient fits");
     rgba = NULL;
     rc = pic_decode(file.b, file.n, PIC_FMT_TIF, &w, &h, &rgba);
     expect(rc == 0 && w == 1 && h == 2 && rgba != NULL, "float bottom-up opens");
@@ -2364,8 +2753,7 @@ test_tiff(void)
                "float tile fits");
         rgba = NULL;
         rc = pic_decode(file.b, file.n, PIC_FMT_TIF, &w, &h, &rgba);
-        expect(rc == 0 && w == 16 && h == 16 && rgba != NULL,
-               "float tile opens");
+        expect(rc == 0 && w == 16 && h == 16 && rgba != NULL, "float tile opens");
         if (rgba != NULL) {
             expect(px_ok(rgba, 128, 128, 128, 255), "float tile half");
             expect(px_ok(rgba + 4, 0, 0, 0, 255), "float tile second pixel");
@@ -2483,11 +2871,10 @@ test_jpeg_calendar(void)
         release_used = 0;
         raster_used = 0;
         planes_used = 0;
-        expect(used_after(captured_log, "picture jpeg coefficients 2:",
-                          &coeff_used),
+        expect(used_after(captured_log, "picture jpeg coefficients 2:", &coeff_used),
                "calendar jpeg logs the coefficient image");
-        expect(used_after(captured_log, "picture jpeg coefficient release 0:",
-                          &release_used),
+        expect(used_after(captured_log,
+                          "picture jpeg coefficient release 0:", &release_used),
                "calendar jpeg logs the first coefficient release");
         snprintf(msg, sizeof(msg),
                  "releasing coefficients drops used memory (%lukb to %lukb)",
@@ -2495,12 +2882,11 @@ test_jpeg_calendar(void)
         expect(coeff_used > release_used + 4096ul, msg);
         expect(used_after(captured_log, "picture jpeg raster:", &raster_used),
                "calendar jpeg logs the raster");
-        expect(used_after(captured_log, "picture jpeg plane release 2:",
-                          &planes_used),
+        expect(used_after(captured_log, "picture jpeg plane release 2:", &planes_used),
                "calendar jpeg logs the last plane release");
         snprintf(msg, sizeof(msg),
-                 "releasing planes drops used memory (%lukb to %lukb)",
-                 raster_used, planes_used);
+                 "releasing planes drops used memory (%lukb to %lukb)", raster_used,
+                 planes_used);
         expect(raster_used > planes_used + 4096ul, msg);
         expect_jpeg_rows(data, n, rgba, w, h,
                          "calendar jpeg rows match the full raster");
@@ -2509,15 +2895,85 @@ test_jpeg_calendar(void)
     free(data);
 }
 
+#ifdef __DJGPP__
+static void
+test_module_lifetime(void)
+{
+    const PicCodec *png, *jpeg, *tiff;
+    unsigned long long base, stb, both;
+    int rc;
+
+    base = plat_block_direct_bytes();
+    captured_log[0] = '\0';
+    capture_log = 1;
+    rc = pic_codec_acquire(PIC_FMT_PNG, &png);
+    expect(rc == 0, "load STB for PNG");
+    if (rc != 0) {
+        capture_log = 0;
+        return;
+    }
+    stb = plat_block_direct_bytes();
+    expect(stb > base, "STB uses releasable pages");
+    expect(strstr(captured_log, "STB.DXE") != NULL
+               && strstr(captured_log, "TIFF.DXE") == NULL
+               && strstr(captured_log, "PCX.DXE") == NULL
+               && strstr(captured_log, "PCD.DXE") == NULL,
+           "PNG loads only STB");
+    rc = pic_codec_acquire(PIC_FMT_JPG, &jpeg);
+    expect(rc == 0 && jpeg == png && plat_block_direct_bytes() == stb,
+           "PNG and JPEG share the same decoder image");
+    if (rc == 0) {
+        pic_codec_release(PIC_FMT_JPG);
+    }
+    expect(plat_block_direct_bytes() == stb, "PNG keeps STB loaded");
+    rc = pic_codec_acquire(PIC_FMT_TIF, &tiff);
+    both = plat_block_direct_bytes();
+    expect(rc == 0 && tiff != png && both > stb, "TIFF loads its own decoder");
+    pic_codec_release(PIC_FMT_PNG);
+    expect(plat_block_direct_bytes() == base + both - stb,
+           "last STB release returns only STB pages");
+    if (rc == 0) {
+        pic_codec_release(PIC_FMT_TIF);
+    }
+    expect(plat_block_direct_bytes() == base, "last TIFF release returns its pages");
+    expect(strstr(captured_log, "Unload module image: error 0") != NULL,
+           "decoder unload is logged");
+    capture_log = 0;
+
+    rc = rename("C:/MODULES/PIC/PCD.DXE", "C:/MODULES/PIC/PCD.BAK");
+    expect(rc == 0, "hide PCD module");
+    if (rc == 0) {
+        rc = pic_codec_acquire(PIC_FMT_PCD, &png);
+        expect(rc == -1 && png == NULL
+                   && strstr(pic_fail_text(), "PCD.DXE is missing") != NULL,
+               "missing PCD reports the decoder file");
+        if (rc == 0) {
+            pic_codec_release(PIC_FMT_PCD);
+        }
+        expect(plat_block_direct_bytes() == base, "failed load leaves no pages");
+        expect(rename("C:/MODULES/PIC/PCD.BAK", "C:/MODULES/PIC/PCD.DXE") == 0,
+               "restore PCD for decoding");
+    }
+}
+#endif
+
 int
 main(void)
 {
+#ifdef __DJGPP__
+    g_report = fopen("PICDXE.OUT", "w");
+    if (g_report == NULL) {
+        return 1;
+    }
+    test_module_lifetime();
+#endif
     test_metadata();
     test_over_white();
     test_pcx();
     test_tga();
     test_stb();
     test_pic();
+    test_psd();
     test_names();
     test_pcd();
     test_tiff_metadata();
@@ -2525,6 +2981,10 @@ main(void)
     test_tiff_mono();
     test_mono();
     test_jpeg_calendar();
+#ifdef __DJGPP__
+    fputs(g_fail ? "RESULT FAIL\n" : "RESULT OK\n", g_report);
+    fclose(g_report);
+#endif
     if (g_fail) {
         fprintf(stderr, "%d failed\n", g_fail);
         return 1;

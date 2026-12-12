@@ -26,6 +26,12 @@ prevent saving. An error leaves the [editor](editor.md) open with its text
 so you can correct the problem or choose another destination. A cancelled
 save does not count as saving unsaved changes.
 
+Saving writes a temporary file beside the destination and replaces the
+original only after that file is complete. A failed save leaves the
+original. If Finder cannot put the original back, it keeps that copy next
+to the destination and the error message names it. If the destination
+changes after you confirm it, Finder asks again before replacing it.
+
 ## Keyboard, Cancel, and Help
 The name field supports selection and scrolling. Ctrl+Left and Ctrl+Right
 move by word. Add Shift to select by word. Ctrl+Z undoes a text edit;

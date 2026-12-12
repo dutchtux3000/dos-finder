@@ -17,8 +17,8 @@ slot_used(int x, int y, const int *xs, const int *ys, int n)
 }
 
 static int
-slot_fits(int x, int y, int screen_w, int screen_h, int menu_h,
-          int frame_w, int frame_h)
+slot_fits(int x, int y, int screen_w, int screen_h, int menu_h, int frame_w,
+          int frame_h)
 {
     if (x < 0 || y < menu_h) {
         return 0;
@@ -30,8 +30,8 @@ slot_fits(int x, int y, int screen_w, int screen_h, int menu_h,
 }
 
 static void
-clamp_origin(int screen_w, int screen_h, int menu_h,
-             int frame_w, int frame_h, int *ox, int *oy)
+clamp_origin(int screen_w, int screen_h, int menu_h, int frame_w, int frame_h, int *ox,
+             int *oy)
 {
     *ox = FOLDER_PLACE_X;
     *oy = FOLDER_PLACE_Y;
@@ -51,10 +51,8 @@ clamp_origin(int screen_w, int screen_h, int menu_h,
 }
 
 void
-app_cascade_place(int screen_w, int screen_h, int menu_h,
-                  int frame_w, int frame_h,
-                  const int *xs, const int *ys, int n,
-                  int *x, int *y)
+app_cascade_place(int screen_w, int screen_h, int menu_h, int frame_w, int frame_h,
+                  const int *xs, const int *ys, int n, int *x, int *y)
 {
     int k, sx, sy, ox, oy;
 

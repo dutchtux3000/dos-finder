@@ -1,5 +1,5 @@
 /* JPEG from stb_image. One copy serves the full RGBA raster and the
- * viewer row path. picload.c defines STBI_NO_JPEG and calls
+ * viewer row path. pic_stb.c defines STBI_NO_JPEG and calls
  * pic_decode_jpeg. STB_IMAGE_STATIC keeps the stb names in this file.
  * No fopen. */
 #include <stdlib.h>
@@ -63,8 +63,7 @@ jpeg_sentence(const char *why)
     if (strstr(why, "too large") != NULL || strstr(why, "Very large") != NULL) {
         return "The picture is too large.";
     }
-    if (strstr(why, "not supported") != NULL
-        || strstr(why, "unsupported") != NULL) {
+    if (strstr(why, "not supported") != NULL || strstr(why, "unsupported") != NULL) {
         return "This picture uses a feature that is not supported.";
     }
     return "The JPEG data is damaged.";
@@ -114,11 +113,9 @@ jpeg_mem_step(const char *step, int index, unsigned long bytes)
         step = "step";
     }
     if (index >= 0) {
-        plat_log("picture jpeg %s %d: bytes=%lu used=%lukb",
-                 step, index, bytes, used);
+        plat_log("picture jpeg %s %d: bytes=%lu used=%lukb", step, index, bytes, used);
     } else {
-        plat_log("picture jpeg %s: bytes=%lu used=%lukb",
-                 step, bytes, used);
+        plat_log("picture jpeg %s: bytes=%lu used=%lukb", step, bytes, used);
     }
 }
 
@@ -137,16 +134,14 @@ jpeg_mem_off(void)
 static int
 jpeg_load_note(unsigned long done, unsigned long total)
 {
-    if (pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture",
-                            done, total)) {
+    if (pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture", done, total)) {
         return 0;
     }
     return 1;
 }
 
 int
-pic_decode_jpeg(const unsigned char *data, long n, int *w, int *h,
-                unsigned char **rgba)
+pic_decode_jpeg(const unsigned char *data, long n, int *w, int *h, unsigned char **rgba)
 {
     int tw, th;
     unsigned char *px;
@@ -227,8 +222,8 @@ pic_jpeg_close(void *session)
 }
 
 int
-pic_jpeg_decode(const unsigned char *data, long n,
-                int *w, int *h, unsigned long *planes, void **session)
+pic_jpeg_decode(const unsigned char *data, long n, int *w, int *h,
+                unsigned long *planes, void **session)
 {
     JpegSession *js;
     unsigned long bytes;
@@ -241,8 +236,8 @@ pic_jpeg_decode(const unsigned char *data, long n,
         *planes = 0;
     }
     pic_fail_clear();
-    if (data == NULL || session == NULL || w == NULL || h == NULL
-        || n <= 0 || n > 0x7fffffffL) {
+    if (data == NULL || session == NULL || w == NULL || h == NULL || n <= 0
+        || n > 0x7fffffffL) {
         pic_fail_set("The picture data could not be read.");
         return -1;
     }
@@ -279,8 +274,7 @@ pic_jpeg_decode(const unsigned char *data, long n,
     }
     pic_load_set_cancelable(0);
     stbi__load_progress = NULL;
-    if (js->s->img_x == 0 || js->s->img_y == 0
-        || js->s->img_x > (unsigned)PIC_MAX_EDGE
+    if (js->s->img_x == 0 || js->s->img_y == 0 || js->s->img_x > (unsigned)PIC_MAX_EDGE
         || js->s->img_y > (unsigned)PIC_MAX_EDGE) {
         pic_jpeg_close(js);
         pic_fail_set("The picture is too large.");
@@ -294,8 +288,8 @@ pic_jpeg_decode(const unsigned char *data, long n,
         return -1;
     }
     for (i = 0; i < comp_n; i++) {
-        bytes += (unsigned long)js->j->img_comp[i].w2
-            * (unsigned long)js->j->img_comp[i].h2;
+        bytes +=
+            (unsigned long)js->j->img_comp[i].w2 * (unsigned long)js->j->img_comp[i].h2;
     }
     if (planes != NULL) {
         *planes = bytes;

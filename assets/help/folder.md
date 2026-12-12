@@ -63,7 +63,8 @@ Choose **View > Refresh** or press **F5** when another program has changed
 the directory and the listing needs to be read again.
 
 ## Creating and transferring files
-- **Ctrl+N** creates a named folder; Cancel creates nothing.
+- **Ctrl+N** creates a named folder. Cancel creates nothing. In an
+  [FTP folder](connections.md), the folder is created on the server.
 - **F2** renames the selected item. Use a name the destination volume accepts.
 - **Ctrl+D** duplicates selected items in their current directory.
 - **Ctrl+C**, then **Ctrl+V** in another folder copies the selection.
@@ -74,8 +75,10 @@ the directory and the listing needs to be read again.
   when it discovers a subfolder inside a selected folder.
 - **Copy**, **Cut**, and **Paste** also transfer files and folders between
   local and [FTP folders](connections.md), or between open FTP folders.
-  To upload local files as copies, you can also drag them into an FTP
-  folder or onto its connection icon.
+  To upload local files or folders as copies, you can also drag them
+  into an FTP folder or onto its connection icon. A folder is uploaded
+  with its contents, including empty subfolders. One progress dialog
+  shows the whole upload.
 - Dragging items onto the Trash icon asks, then moves them into the
   Trash folder on that same hard disk. That folder is created then.
   The desktop icon shows paper in the can while a Trash folder has
@@ -99,7 +102,9 @@ the icon follows the pointer, and the name is outlined under that icon.
 Several selected icons show one outline each, in the same places relative
 to the pointer as the icons have to each other, and each name is outlined
 under its icon. A list of several items outlines each small icon and does
-not outline the names. Read the operation and replacement prompts before
+not outline the names. Outlines appear only within the screen edges.
+The drop applies to the whole selection, including items outside the
+visible part of the folder. Read the operation and replacement prompts before
 accepting. Delete of a zip entry, a floppy, or a CD-ROM does not restore
 completed changes.
 When Copy or Move asks to replace an existing item, **No** is on the left

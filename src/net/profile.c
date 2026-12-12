@@ -8,7 +8,7 @@
 #define PROFILE_VERSION "version=1"
 #define PROFILE_ID_MAX 4294967295UL
 
-static ConnectionProfile g_profiles[CONNECTION_PROFILE_MAX];
+static ConnectionProfile *g_profiles;
 static int g_count;
 static unsigned long g_next = 1;
 static int g_load_error;
@@ -19,19 +19,17 @@ connection_remote_path_valid(const char *path)
     const char *start, *p;
     size_t n;
 
-    if (path[0] != '/' || strlen(path) >= CONNECTION_PATH_N)
-        return 0;
-    if (path[1] == '\0')
-        return 1;
+    if (path[0] != '/' || strlen(path) >= CONNECTION_PATH_N) return 0;
+    if (path[1] == '\0') return 1;
     start = path + 1;
-    for (p = start; ; p++) {
+    for (p = start;; p++) {
         if (*p == '/' || *p == '\0') {
             n = (size_t)(p - start);
             if (n == 0 || (n == 1 && start[0] == '.')
-                || (n == 2 && start[0] == '.' && start[1] == '.'))
+                || (n == 2 && start[0] == '.' && start[1] == '.')) {
                 return 0;
-            if (*p == '\0')
-                return 1;
+            }
+            if (*p == '\0') return 1;
             start = p + 1;
         } else if ((unsigned char)*p < 32 || *p == 127 || *p == '\\') {
             return 0;
@@ -45,8 +43,7 @@ read_id(const char *text, char **end)
     unsigned long value;
 
     *end = (char *)text;
-    if (*text < '1' || *text > '9')
-        return 0;
+    if (*text < '1' || *text > '9') return 0;
     errno = 0;
     value = strtoul(text, end, 10);
     return errno == ERANGE || value > PROFILE_ID_MAX ? 0 : value;
@@ -58,8 +55,7 @@ connection_path_id(const char *logical)
     unsigned long id;
     char *end;
 
-    if (logical == NULL || *logical != '@')
-        return 0;
+    if (logical == NULL || *logical != '@') return 0;
     id = read_id(logical + 1, &end);
     return id != 0 && *end == ':' && connection_remote_path_valid(end + 1) ? id : 0;
 }
@@ -73,9 +69,11 @@ connection_path_remote(const char *logical)
 int
 connection_path_make(char *out, int capacity, unsigned long id, const char *remote)
 {
-    if (id == 0 || id > PROFILE_ID_MAX || !connection_remote_path_valid(remote))
+    if (id == 0 || id > PROFILE_ID_MAX || !connection_remote_path_valid(remote)) {
         return EINVAL;
-    return snprintf(out, capacity, "@%lu:%s", id, remote) >= capacity ? ENAMETOOLONG : 0;
+    }
+    return snprintf(out, capacity, "@%lu:%s", id, remote) >= capacity ? ENAMETOOLONG
+                                                                      : 0;
 }
 
 static int
@@ -84,8 +82,9 @@ store_path(const char *name, char *out)
     char dir[PLAT_PATH_N], logical[FS_PATH_N];
 
     if (plat_install_dir(dir, sizeof(dir)) != 0
-        || fs_join(logical, sizeof(logical), dir, name) != 0)
+        || fs_join(logical, sizeof(logical), dir, name) != 0) {
         return EINVAL;
+    }
     return plat_host_path(logical, out, PLAT_PATH_N);
 }
 
@@ -93,8 +92,7 @@ static int
 text_valid(const char *s)
 {
     for (; *s; s++) {
-        if ((unsigned char)*s < 32 || *s == 127)
-            return 0;
+        if ((unsigned char)*s < 32 || *s == 127) return 0;
     }
     return 1;
 }
@@ -102,14 +100,17 @@ text_valid(const char *s)
 static int
 profile_valid(const ConnectionProfile *p)
 {
-    if ((p->skip_certificate != 0 && p->skip_certificate != 1)
-        || !p->name[0] || !text_valid(p->name) || !text_valid(p->user)
-        || !text_valid(p->certificate)
-        || !p->type[0] || p->type[strspn(p->type, "abcdefghijklmnopqrstuvwxyz0123456789-")]
-        || !p->port || p->port > 65535 || !p->host[0]
-        || p->host[strspn(p->host, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-")]
-        || !connection_remote_path_valid(p->folder))
+    if ((p->skip_certificate != 0 && p->skip_certificate != 1) || !p->name[0]
+        || !text_valid(p->name) || !text_valid(p->user) || !text_valid(p->certificate)
+        || !p->type[0]
+        || p->type[strspn(p->type, "abcdefghijklmnopqrstuvwxyz0123456789-")] || !p->port
+        || p->port > 65535 || !p->host[0]
+        || p->host[strspn(
+            p->host,
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-")]
+        || !connection_remote_path_valid(p->folder)) {
         return 0;
+    }
     return 1;
 }
 
@@ -131,8 +132,7 @@ connection_profile_find(unsigned long id)
     int i;
 
     for (i = 0; i < g_count; i++) {
-        if (g_profiles[i].id == id)
-            return &g_profiles[i];
+        if (g_profiles[i].id == id) return &g_profiles[i];
     }
     return NULL;
 }
@@ -164,20 +164,17 @@ read_field(ConnectionProfile *profile, const char *key, const char *value)
         capacity = sizeof(profile->certificate);
     } else if (!strcmp(key, "port")) {
         port = read_id(value, &end);
-        if (port == 0 || port > 65535 || *end)
-            return EINVAL;
+        if (port == 0 || port > 65535 || *end) return EINVAL;
         profile->port = (unsigned)port;
         return 0;
     } else if (!strcmp(key, "skip_certificate")) {
-        if (strcmp(value, "0") && strcmp(value, "1"))
-            return EINVAL;
+        if (strcmp(value, "0") && strcmp(value, "1")) return EINVAL;
         profile->skip_certificate = value[0] == '1';
         return 0;
     } else {
         return EINVAL;
     }
-    if (strlen(value) >= capacity)
-        return ENAMETOOLONG;
+    if (strlen(value) >= capacity) return ENAMETOOLONG;
     strcpy(out, value);
     return 0;
 }
@@ -185,11 +182,16 @@ read_field(ConnectionProfile *profile, const char *key, const char *value)
 static int
 read_profile(ConnectionProfile *p)
 {
-    if (!p->id)
-        return 0;
+    ConnectionProfile *profiles;
+
+    if (!p->id) return 0;
     if (!profile_valid(p) || connection_profile_find(p->id)
-        || g_count == CONNECTION_PROFILE_MAX || p->id >= g_next)
+        || g_count == CONNECTION_PROFILE_MAX || p->id >= g_next) {
         return EINVAL;
+    }
+    profiles = realloc(g_profiles, (size_t)(g_count + 1) * sizeof(*profiles));
+    if (profiles == NULL) return ENOMEM;
+    g_profiles = profiles;
     g_profiles[g_count++] = *p;
     return 0;
 }
@@ -206,42 +208,32 @@ load_profiles(FILE *file)
     version = 0;
     while (fgets(line, sizeof(line), file)) {
         n = strcspn(line, "\r\n");
-        if (n == sizeof(line) - 1)
-            return ENAMETOOLONG;
+        if (n == sizeof(line) - 1) return ENAMETOOLONG;
         line[n] = '\0';
-        if (!line[0] || line[0] == ';' || line[0] == '#')
-            continue;
+        if (!line[0] || line[0] == ';' || line[0] == '#') continue;
         if (!version) {
-            if (strcmp(line, PROFILE_VERSION) != 0)
-                return EINVAL;
+            if (strcmp(line, PROFILE_VERSION) != 0) return EINVAL;
             version = 1;
         } else if (version == 1) {
-            if (strncmp(line, "next=", 5) != 0)
-                return EINVAL;
+            if (strncmp(line, "next=", 5) != 0) return EINVAL;
             g_next = read_id(line + 5, &end);
-            if (g_next == 0 || *end)
-                return EINVAL;
+            if (g_next == 0 || *end) return EINVAL;
             version = 2;
         } else if (strncmp(line, "[connection ", 12) == 0) {
             err = read_profile(&p);
-            if (err)
-                return err;
+            if (err) return err;
             memset(&p, 0, sizeof(p));
             p.id = read_id(line + 12, &end);
-            if (!p.id || strcmp(end, "]") != 0)
-                return EINVAL;
+            if (!p.id || strcmp(end, "]") != 0) return EINVAL;
         } else {
             eq = strchr(line, '=');
-            if (!p.id || eq == NULL)
-                return EINVAL;
+            if (!p.id || eq == NULL) return EINVAL;
             *eq++ = '\0';
             err = read_field(&p, line, eq);
-            if (err)
-                return err;
+            if (err) return err;
         }
     }
-    if (ferror(file))
-        return errno ? errno : EIO;
+    if (ferror(file)) return errno ? errno : EIO;
     return version == 2 ? read_profile(&p) : EINVAL;
 }
 
@@ -253,16 +245,20 @@ connection_profiles_load(void)
     unsigned long started;
     int err;
 
+    free(g_profiles);
+    g_profiles = NULL;
     g_count = 0;
     g_next = 1;
     started = plat_msec();
     err = store_path("CONNECT.INI", path);
-    if (!err)
+    if (!err) {
         err = store_path("CONNECT.BAK", bak);
+    }
     if (!err) {
         file = fopen(path, "r");
-        if (file == NULL && errno == ENOENT)
+        if (file == NULL && errno == ENOENT) {
             file = fopen(bak, "r");
+        }
         if (file != NULL) {
             err = load_profiles(file);
             fclose(file);
@@ -271,6 +267,8 @@ connection_profiles_load(void)
         }
     }
     if (err) {
+        free(g_profiles);
+        g_profiles = NULL;
         g_count = 0;
         g_next = 1;
     }
@@ -290,52 +288,69 @@ write_profiles(const ConnectionProfile *update, unsigned long remove_id,
     int i, err, moved, found;
 
     err = store_path("CONNECT.INI", path);
-    if (!err) err = store_path("CONNECT.TMP", tmp);
-    if (!err) err = store_path("CONNECT.BAK", bak);
+    if (!err) {
+        err = store_path("CONNECT.TMP", tmp);
+    }
+    if (!err) {
+        err = store_path("CONNECT.BAK", bak);
+    }
     if (err) return err;
     file = fopen(tmp, "w");
     if (!file) return errno ? errno : EIO;
 
     err = 0;
     found = 0;
-    if (fprintf(file, PROFILE_VERSION "\nnext=%lu\n", next) < 0)
+    if (fprintf(file, PROFILE_VERSION "\nnext=%lu\n", next) < 0) {
         err = errno ? errno : EIO;
+    }
     for (i = 0; i <= g_count && !err; i++) {
         p = connection_profile_at(i);
-        if (p && p->id == remove_id)
-            continue;
+        if (p && p->id == remove_id) continue;
         if (update && ((p && p->id == update->id) || (!p && !found))) {
             p = update;
             found = 1;
         }
-        if (p && fprintf(file, "\n[connection %lu]\nname=%s\ntype=%s\nhost=%s\n"
-                         "port=%u\nfolder=%s\nuser=%s\n", p->id, p->name, p->type,
-                         p->host, p->port, p->folder, p->user) < 0)
+        if (p
+            && fprintf(file,
+                       "\n[connection %lu]\nname=%s\ntype=%s\nhost=%s\n"
+                       "port=%u\nfolder=%s\nuser=%s\n",
+                       p->id, p->name, p->type, p->host, p->port, p->folder, p->user)
+                   < 0) {
             err = errno ? errno : EIO;
-        if (!err && p && p->skip_certificate && fprintf(file, "skip_certificate=1\n") < 0)
+        }
+        if (!err && p && p->skip_certificate
+            && fprintf(file, "skip_certificate=1\n") < 0) {
             err = errno ? errno : EIO;
-        if (!err && p && p->certificate[0] && fprintf(file, "certificate=%s\n", p->certificate) < 0)
+        }
+        if (!err && p && p->certificate[0]
+            && fprintf(file, "certificate=%s\n", p->certificate) < 0) {
             err = errno ? errno : EIO;
+        }
     }
-    if (fclose(file) != 0 && !err)
+    if (fclose(file) != 0 && !err) {
         err = errno ? errno : EIO;
+    }
     moved = 0;
     if (!err) {
         if (rename(path, bak) == 0) {
             moved = 1;
         } else if (errno == EACCES || errno == EEXIST) {
-            if (remove(bak) == 0 && rename(path, bak) == 0)
+            if (remove(bak) == 0 && rename(path, bak) == 0) {
                 moved = 1;
-            else
+            } else {
                 err = errno ? errno : EIO;
+            }
         } else if (errno != ENOENT) {
             err = errno ? errno : EIO;
         }
     }
-    if (!err && rename(tmp, path) != 0)
+    if (!err && rename(tmp, path) != 0) {
         err = errno ? errno : EIO;
+    }
     if (err) {
-        if (moved) rename(bak, path);
+        if (moved) {
+            rename(bak, path);
+        }
         remove(tmp);
     } else {
         remove(bak);
@@ -347,6 +362,7 @@ int
 connection_profile_save(const ConnectionProfile *profile)
 {
     ConnectionProfile copy;
+    ConnectionProfile *expanded;
     const ConnectionProfile *old;
     unsigned long next, started;
     int err;
@@ -357,20 +373,37 @@ connection_profile_save(const ConnectionProfile *profile)
     old = connection_profile_find(copy.id);
     next = g_next;
     if (copy.id == 0) {
-        if (g_count == CONNECTION_PROFILE_MAX || next == PROFILE_ID_MAX)
-            return ENOSPC;
+        if (g_count == CONNECTION_PROFILE_MAX || next == PROFILE_ID_MAX) return ENOSPC;
         copy.id = next++;
     } else if (!old) {
         return ENOENT;
     }
     started = plat_msec();
-    err = write_profiles(&copy, 0, next);
+    expanded = NULL;
+    err = 0;
+    if (old == NULL) {
+        expanded = malloc((size_t)(g_count + 1) * sizeof(*expanded));
+        if (expanded == NULL) {
+            err = ENOMEM;
+        }
+    }
     if (!err) {
-        if (old)
+        err = write_profiles(&copy, 0, next);
+    }
+    if (!err) {
+        if (old) {
             g_profiles[old - g_profiles] = copy;
-        else
+        } else {
+            if (g_count > 0) {
+                memcpy(expanded, g_profiles, (size_t)g_count * sizeof(*expanded));
+            }
+            free(g_profiles);
+            g_profiles = expanded;
             g_profiles[g_count++] = copy;
+        }
         g_next = next;
+    } else {
+        free(expanded);
     }
     plat_log_step(started, "connections save CONNECT.INI: profile %lu, error %d (%s)",
                   copy.id, err, err ? strerror(err) : "ok");
@@ -394,6 +427,10 @@ connection_profile_delete(unsigned long id)
         g_count--;
         memmove(&g_profiles[i], &g_profiles[i + 1],
                 (size_t)(g_count - i) * sizeof(g_profiles[0]));
+        if (g_count == 0) {
+            free(g_profiles);
+            g_profiles = NULL;
+        }
     }
     plat_log_step(started, "connections delete CONNECT.INI: profile %lu, error %d (%s)",
                   id, err, err ? strerror(err) : "ok");

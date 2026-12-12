@@ -13,8 +13,11 @@
  * Search, Settings, the mixer, Help, About, and Get Info also keep
  * the Finder bar. They are not rows in this table.
  *
- * Opening a path is editor_open_path / editor_open_text in
- * src/host/open.c. The text editor only opens text.
+ * Opening a path is editor_open_path in src/host/open.c. It launches
+ * an app bundle, opens a folder or browsable ZIP, plays an audio CD
+ * track, and runs a local DOS program. Other files follow the saved
+ * association. editor_open_text forces the text editor and skips
+ * program launch and associations. The text editor only opens text.
  */
 typedef struct HostApp {
     const char *name;
@@ -25,7 +28,6 @@ typedef struct HostApp {
     int (*shortcut)(int key);
 } HostApp;
 
-extern const HostApp calc_host_app;
 extern const HostApp editor_host_app;
 extern const HostApp picture_host_app;
 extern const HostApp sound_host_app;

@@ -90,8 +90,8 @@ fileui_field_volume_set(char *text, UiTextField *f, const char *name, int select
 }
 
 void
-fileui_field_name_set(char *text, UiTextField *f, const char *name,
-                    int select_all, const char *dir)
+fileui_field_name_set(char *text, UiTextField *f, const char *name, int select_all,
+                      const char *dir)
 {
     int c, p, lfn, limit;
     char saved[UI_FIELD_N];
@@ -134,9 +134,67 @@ valid_volume(void *ctx, const char *text)
     return fs_valid_volume_label(text);
 }
 
+/* Same bytes ftp_child_path accepts for one remote component. */
+static int
+accept_remote(void *ctx, const char *text)
+{
+    const unsigned char *p;
+
+    (void)ctx;
+    if (text == NULL) {
+        return 0;
+    }
+    for (p = (const unsigned char *)text; *p != '\0'; p++) {
+        if (*p < 32 || *p == 127 || *p == '/' || *p == '\\') {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int
-fileui_prompt_name(const char *msg, const char *ok, const char *def,
-                     char *out, int n, const char *dir)
+fileui_remote_name_ok(const char *name)
+{
+    if (name == NULL || name[0] == '\0' || !accept_remote(NULL, name)) {
+        return 0;
+    }
+    if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) {
+        return 0;
+    }
+    return strlen(name) < (size_t)FS_NAME_N;
+}
+
+void
+fileui_field_remote_set(char *text, UiTextField *f, const char *name, int select_all)
+{
+    ui_field_set(text, f, name != NULL ? name : "", select_all, UI_FIELD_N);
+    f->maxlen = FS_NAME_N - 1;
+    f->accept = accept_remote;
+    f->byte_max = 255;
+}
+
+static int
+valid_remote(void *ctx, const char *text)
+{
+    (void)ctx;
+    return fileui_remote_name_ok(text);
+}
+
+int
+fileui_prompt_remote_name(const char *msg, const char *ok, const char *def, char *out,
+                          int n)
+{
+    UiTextField options;
+    char initial[UI_FIELD_N];
+
+    memset(&options, 0, sizeof(options));
+    fileui_field_remote_set(initial, &options, def, 1);
+    return ui_prompt_field(msg, ok, initial, out, n, &options, valid_remote, NULL);
+}
+
+int
+fileui_prompt_name(const char *msg, const char *ok, const char *def, char *out, int n,
+                   const char *dir)
 {
     UiTextField options;
     char initial[UI_FIELD_N];
@@ -154,6 +212,6 @@ fileui_prompt_volume(const char *def, char *out, int n)
 
     memset(&options, 0, sizeof(options));
     fileui_field_volume_set(initial, &options, def, 1);
-    return ui_prompt_field("Rename this disk (1-11 characters):", "Rename",
-                            initial, out, n, &options, valid_volume, NULL);
+    return ui_prompt_field("Rename this disk (1-11 characters):", "Rename", initial,
+                           out, n, &options, valid_volume, NULL);
 }

@@ -2,22 +2,24 @@
 # Native DJGPP/LFN filesystem regression without starting Finder or graphics.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-if ! command -v flatpak >/dev/null 2>&1 \
-    || ! flatpak info com.dosbox_x.DOSBox-X >/dev/null 2>&1; then
-    echo "run-zip-lfn-test: Flatpak DOSBox-X is not installed" >&2
-    exit 1
-fi
-mkdir -p "$ROOT/build"
-DIR=$(mktemp -d "$ROOT/build/zip-lfn-test-XXXXXX")
+. "$ROOT/scripts/dos-test.sh"
+dos_begin test-zip-lfn lfn dosbox-x 120 zip-lfn
 cp "$ROOT/bin/ziplfn.exe" "$DIR/ZIPLFN.EXE"
-if [ -f "$ROOT/bin/CWSDPMI.EXE" ]; then
-    cp "$ROOT/bin/CWSDPMI.EXE" "$DIR/CWSDPMI.EXE"
-fi
 python3 - "$DIR" <<'PY'
 import sys
 import zipfile
 from pathlib import Path
 root = Path(sys.argv[1])
+(root / 'DEST').mkdir()
+for i in range(10):
+    sub = root / 'SOURCE' / f'D{i:02d}'
+    (sub / 'EMPTY').mkdir(parents=True)
+    for j in range(26):
+        name = f'F{i*26+j:04d}.DAT'
+        (sub / name).write_bytes(name.encode() + b'\x00\x1a\xff' + bytes(range(256)) * (1 + j % 8))
+(root / 'SOURCE/D00/DEEP').mkdir()
+(root / 'SOURCE/D00/DEEP/TEST.TXT').write_bytes(b'deep')
+(root / 'SOURCE/ZERO.BIN').touch()
 (root / 'MEMDIR').mkdir()
 with zipfile.ZipFile(root / 'MEMLIST.ZIP', 'w', zipfile.ZIP_DEFLATED) as archive:
     for i in range(260):
@@ -50,39 +52,51 @@ with zipfile.ZipFile(root / 'SFN.ZIP', 'w', zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(name, bytes(97 + i % 26 for i in range(size)))
 
 PY
-cat > "$DIR/test.conf" <<CFG
-[sdl]
-fullscreen=false
-videodriver=dummy
-output=surface
-[cpu]
-core=auto
-cycles=max
-[dos]
+dos_config='[dos]
 ver=7.1
-lfn=true
-[autoexec]
-mount C "$DIR"
-C:
-ZIPLFN.EXE
-set LFN=n
-ZIPLFN.EXE --short
-exit
-CFG
-# Flatpak cannot see host /tmp. Mount only this generated test directory.
-timeout 45 flatpak run --filesystem="$DIR" \
-    --env=SDL_VIDEODRIVER=dummy --env=SDL_AUDIODRIVER=dummy \
-    com.dosbox_x.DOSBox-X -conf "$DIR/test.conf" -fastlaunch -exit \
-    > "$DIR/emulator.log" 2>&1 || true
-for REPORT in LFNTEST SFNTEST; do
-    if [ ! -f "$DIR/$REPORT.OUT" ]; then
-        echo "run-zip-lfn-test: guest did not produce $DIR/$REPORT.OUT" >&2
-        tail -30 "$DIR/emulator.log" >&2
-        exit 1
-    fi
-    tr -d '\r' < "$DIR/$REPORT.OUT"
-    if ! tr -d '\r' < "$DIR/$REPORT.OUT" | grep -q '^RESULT OK$'; then
-        echo "run-zip-lfn-test: diagnostics in $DIR/$REPORT.LOG" >&2
-        exit 1
-    fi
+lfn=true'
+dos_batch RUN ZIPLFN.EXE LFNTEST.OUT
+dos_batch SHORT 'ZIPLFN.EXE --short' SFNTEST.OUT
+# Keep both transfers in one DOS session. Observe the second batch to
+# attribute a hang to the correct mode, even if it never writes a report.
+dos_launch emulator 'call RUN.BAT' 'set LFN=n' 'call SHORT.BAT'
+while [ ! -f "$DIR/SHORT.STA" ] && kill -0 "$dos_pid" 2>/dev/null; do
+    sleep 0.1
 done
+if [ -f "$DIR/SHORT.STA" ]; then
+    dos_mode=short
+    short_start=$(date +%s%N)
+fi
+dos_wait
+dos_mode=lfn
+dos_check RUN LFNTEST.OUT
+python3 - "$DIR" <<'PY'
+from pathlib import Path
+import sys
+
+def tree(root):
+    result = {}
+    for path in root.rglob('*'):
+        if path.name.startswith('.DBLOCALFILE_ATR_'):
+            continue
+        name = str(path.relative_to(root)).upper()
+        if name in result:
+            sys.exit(f'Duplicate DOS name: {name}')
+        result[name] = path.read_bytes() if path.is_file() else None
+    return result
+
+root = Path(sys.argv[1])
+expected = tree(root / 'SOURCE')
+actual = tree(root / 'DEST/SOURCE')
+if len(expected) != 283:
+    sys.exit(f'Source tree changed: {len(expected)} entries, expected 283')
+for name in sorted(expected.keys() | actual.keys()):
+    if name not in actual:
+        sys.exit(f'Recursive copy missing {name}')
+    if name not in expected:
+        sys.exit(f'Recursive copy added {name}')
+    if actual[name] != expected[name]:
+        sys.exit(f'Recursive copy changed {name}')
+PY
+dos_next short "${short_start:-}"
+dos_check SHORT SFNTEST.OUT

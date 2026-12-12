@@ -86,8 +86,8 @@
  * rule, 8 px, the 20 px button, and 8 px. The outer height adds the
  * 19 px title bar and the 2 px frame. Without the CPU row the
  * window is 12 px shorter. */
-#define UI_ABOUT_W           360
-#define UI_ABOUT_H           222
+#define UI_ABOUT_W           480
+#define UI_ABOUT_H           234
 /* License text window. Lines wider than the content scroll sideways. */
 #define UI_LICENSE_W         560
 #define UI_LICENSE_H         320

@@ -30,8 +30,7 @@ line_top(int i)
     if (i <= 0) {
         return PROG_PAD_TOP;
     }
-    return PROG_PAD_TOP + PROG_LINE_H + PROG_DETAIL_DY
-        + (i - 1) * PROG_DETAIL_H;
+    return PROG_PAD_TOP + PROG_LINE_H + PROG_DETAIL_DY + (i - 1) * PROG_DETAIL_H;
 }
 
 static int
@@ -75,8 +74,8 @@ progress_inval_now(void)
 }
 
 static void
-progress_bar_row(const UiProgress *p, int *barx, int *bary, int *barw,
-                 int *btnx, int *btny)
+progress_bar_row(const UiProgress *p, int *barx, int *bary, int *barw, int *btnx,
+                 int *btny)
 {
     int row;
 
@@ -109,15 +108,18 @@ progress_event(UiState *ui, const GrEvent *ev)
     p = &ui->progress;
     if (p->cancel_off) return;
     if (ev->type == GREV_WMEND
-        || (ev->type == GREV_KEY && (ev->p1 == GrKey_Escape || ev->p1 == 27
-                                  || ev->p1 == GrKey_Return || ev->p1 == ' '))) {
+        || (ev->type == GREV_KEY
+            && (ev->p1 == GrKey_Escape || ev->p1 == 27 || ev->p1 == GrKey_Return
+                || ev->p1 == ' '))) {
         p->cancelled = 1;
     } else if (ev->type == GREV_MOUSE || ev->type == GREV_MMOVE) {
         hit = hit_cancel(p, (int)ev->p2, (int)ev->p3);
         if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
             p->cancel_pressed = hit;
         } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
-            if (p->cancel_pressed && hit) p->cancelled = 1;
+            if (p->cancel_pressed && hit) {
+                p->cancelled = 1;
+            }
             p->cancel_pressed = 0;
         }
         hit = p->cancel_pressed && hit;
@@ -156,6 +158,15 @@ fit_end(char *s, int max_px, const GrFont *font)
 }
 
 void
+ui_draw_progress_bar(int x, int y, int width, int fill)
+{
+    GrBox(x, y, x + width - 1, y + UI_PROGRESS_BAR_H - 1, GrBlack());
+    if (fill > 0) {
+        ui_fill_black(x, y, x + fill - 1, y + UI_PROGRESS_BAR_H - 1);
+    }
+}
+
+void
 ui_draw_progress(void)
 {
     UiState *ui;
@@ -173,17 +184,7 @@ ui_draw_progress(void)
     p = &ui->progress;
     ox = p->x - UI_DIALOG_FRAME;
     oy = p->y - UI_DIALOG_FRAME;
-    ui_drop_shadow(ox, oy,
-                   p->w + 2 * UI_DIALOG_FRAME,
-                   p->h + 2 * UI_DIALOG_FRAME);
-    ui_fill_black(ox, oy, ox + p->w + 2 * UI_DIALOG_FRAME - 1,
-                  oy + p->h + 2 * UI_DIALOG_FRAME - 1);
-    ui_fill_white(ox + 1, oy + 1, ox + p->w + 2 * UI_DIALOG_FRAME - 2,
-                  oy + p->h + 2 * UI_DIALOG_FRAME - 2);
-    /* Same 1/2/2 px frame as Alert and Confirm. */
-    ui_fill_black(ox + 3, oy + 3, ox + p->w + 2 * UI_DIALOG_FRAME - 4,
-                  oy + p->h + 2 * UI_DIALOG_FRAME - 4);
-    ui_fill_white(p->x, p->y, p->x + p->w - 1, p->y + p->h - 1);
+    ui_draw_modal_frame(ox, oy, p->w + 2 * UI_DIALOG_FRAME, p->h + 2 * UI_DIALOG_FRAME);
 
     text_x = p->x + PROG_PAD_X;
     line_w = p->w - 2 * PROG_PAD_X;
@@ -193,38 +194,32 @@ ui_draw_progress(void)
             /* PC6x8 ink starts on the cell edge. PC8x14 leaves the
              * first column blank, so the path lines move in by 1 px. */
             fit_end(line, line_w - PROG_DETAIL_DX, &GrFont_PC6x8);
-            ui_text_font(&GrFont_PC6x8, text_x + PROG_DETAIL_DX,
-                         p->y + line_top(i),
+            ui_text_font(&GrFont_PC6x8, text_x + PROG_DETAIL_DX, p->y + line_top(i),
                          line, GrBlack(), GrWhite());
         } else {
             fit_end(line, line_w, NULL);
-            ui_text(text_x, p->y + line_top(i),
-                      line, GrBlack(), GrWhite());
+            ui_text(text_x, p->y + line_top(i), line, GrBlack(), GrWhite());
         }
     }
 
     progress_bar_row(p, &barx, &bary, &barw, &btnx, &btny);
-    fill = 0;
     if (!p->indeterminate) {
         tot = p->total ? p->total : 1;
         fill = progress_bar_fill(p->done, tot, barw);
-    }
-    GrBox(barx, bary, barx + barw - 1, bary + UI_PROGRESS_BAR_H - 1, GrBlack());
-    if (p->indeterminate) {
+        ui_draw_progress_bar(barx, bary, barw, fill);
+    } else {
+        ui_draw_progress_bar(barx, bary, barw, 0);
         background = GrAllocColor2(EGAR_LIGHTGRAY);
-        GrFilledBox(barx + 1, bary + 1, barx + barw - 2,
-                    bary + UI_PROGRESS_BAR_H - 2, background);
+        GrFilledBox(barx + 1, bary + 1, barx + barw - 2, bary + UI_PROGRESS_BAR_H - 2,
+                    background);
         for (py = 1; py < UI_PROGRESS_BAR_H - 1; py++) {
             for (px = 1; px < barw - 1; px++) {
-                if ((px + py + PROG_STRIPE_W - p->animation_phase)
-                    % PROG_STRIPE_W == 0) {
+                if ((px + py + PROG_STRIPE_W - p->animation_phase) % PROG_STRIPE_W
+                    == 0) {
                     GrPlot(barx + px, bary + py, GrBlack());
                 }
             }
         }
-    }
-    if (fill > 0) {
-        ui_fill_black(barx, bary, barx + fill - 1, bary + UI_PROGRESS_BAR_H - 1);
     }
     if (p->cancel_off) {
         ui_draw_button_disabled(btnx, btny, UI_BTN_W, UI_BTN_H, "Cancel");
@@ -264,8 +259,7 @@ progress_animate(unsigned long now)
     steps = (now - p->animation_ms) / PROG_ANIM_MS;
     if (!steps) return 0;
     p->animation_ms += steps * PROG_ANIM_MS;
-    p->animation_phase = (p->animation_phase + steps % PROG_STRIPE_W)
-        % PROG_STRIPE_W;
+    p->animation_phase = (p->animation_phase + steps % PROG_STRIPE_W) % PROG_STRIPE_W;
     progress_bar_row(p, &barx, &bary, &barw, &btnx, &btny);
     ui_invalidate(barx, bary, barw, UI_PROGRESS_BAR_H);
     return 1;
@@ -277,8 +271,7 @@ progress_take(UiState *ui, GrEvent *ev, int allow_cancel)
     if (ui_filter_event(ev)) {
         return;
     }
-    if (ui->fullscreen != NULL
-        && (ev->type == GREV_MOUSE || ev->type == GREV_MMOVE)) {
+    if (ui->fullscreen != NULL && (ev->type == GREV_MOUSE || ev->type == GREV_MMOVE)) {
         ui_pointer_position((int)ev->p2, (int)ev->p3);
     }
     if (ui_perf_key(ev) || ui_mem_key(ev)) {
@@ -373,8 +366,8 @@ ui_progress_input(const void *owner, int cancelable)
 
 int
 ui_progress_show(const void *owner, const char *const *lines, int nlines,
-                  unsigned long done, unsigned long total,
-                  int indeterminate, int cancelable)
+                 unsigned long done, unsigned long total, int indeterminate,
+                 int cancelable)
 {
     UiState *ui;
     int i, first, paint, lines_n, x, y, w, h;
@@ -384,17 +377,23 @@ ui_progress_show(const void *owner, const char *const *lines, int nlines,
     if (ui->progress_open && ui->progress.owner != owner) return 0;
     first = !ui->progress_open;
     lines_n = nlines;
-    if (lines_n < 1) lines_n = 1;
-    if (lines_n > 3) lines_n = 3;
+    if (lines_n < 1) {
+        lines_n = 1;
+    }
+    if (lines_n > 3) {
+        lines_n = 3;
+    }
     /* Open, a taller or shorter window, the stripe bar, and Cancel
      * are a new action. Those paint even inside the refresh interval. */
-    paint = first
-        || lines_n != ui->progress.nlines
-        || indeterminate != ui->progress.indeterminate
-        || ui->progress.cancel_off != !cancelable;
+    paint = first || lines_n != ui->progress.nlines
+            || indeterminate != ui->progress.indeterminate
+            || ui->progress.cancel_off != !cancelable;
     x = y = w = h = 0;
-    if (!first) progress_outer(&ui->progress, &x, &y, &w, &h);
-    else memset(&ui->progress, 0, sizeof(ui->progress));
+    if (!first) {
+        progress_outer(&ui->progress, &x, &y, &w, &h);
+    } else {
+        memset(&ui->progress, 0, sizeof(ui->progress));
+    }
     ui->progress.owner = owner;
     ui->progress.nlines = lines_n;
     for (i = 0; i < lines_n; i++) {
@@ -407,11 +406,15 @@ ui_progress_show(const void *owner, const char *const *lines, int nlines,
         ui->progress.animation_phase = 0;
     }
     ui->progress.indeterminate = indeterminate;
-    if (ui->progress.cancel_off != !cancelable)
+    if (ui->progress.cancel_off != !cancelable) {
         ui->progress.cancel_pressed = ui->progress.cancel_over = 0;
+    }
     ui->progress.cancel_off = !cancelable;
-    if (first) progress_place(&ui->progress);
-    else ui->progress.h = progress_height(&ui->progress);
+    if (first) {
+        progress_place(&ui->progress);
+    } else {
+        ui->progress.h = progress_height(&ui->progress);
+    }
     ui->progress_open = 1;
     now = (unsigned long)GrMsecTime();
     if (!paint && now - g_progress_paint_ms < (unsigned long)PROG_REFRESH_MS) {
@@ -424,7 +427,7 @@ ui_progress_show(const void *owner, const char *const *lines, int nlines,
 
 int
 ui_progress_message(const void *owner, const char *headline, const char *detail,
-                     unsigned long done, unsigned long total, int cancelable)
+                    unsigned long done, unsigned long total, int cancelable)
 {
     const char *lines[2];
 

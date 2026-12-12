@@ -3,56 +3,24 @@
 #include <string.h>
 #include "ui/finderui.h"
 #include "shell/operation_ui.h"
-#include "apps/cd/cdplay.h"
-#include "apps/sound/sound.h"
+#include "host/activity.h"
 
-/* Set on the first Copy, Move, or Delete discover or begin.
+/* One host operation for this Copy, Move, or Delete.
  * Cleared by the matching end, including a cancelled scan.
- * The disc is separate: it is held only for a Copy that reads
- * the playing CD. */
-static int g_sound_held;
-static int g_cd_held;
-
-static int
-op_pauses(const char *title)
-{
-    if (title == NULL) {
-        return 0;
-    }
-    if (strcmp(title, "Copy") == 0 || strcmp(title, "Move") == 0
-        || strcmp(title, "Delete") == 0) {
-        return 1;
-    }
-    return 0;
-}
-
-/* 1 when this Copy reads the disc that is playing. A paused
- * disc, and a path that is not on that disc, stay 0. */
-static int
-copy_from_playing_cd(const char *title, const char *path)
-{
-    int letter;
-
-    if (title == NULL || strcmp(title, "Copy") != 0) {
-        return 0;
-    }
-    letter = cdplay_drive();
-    if (letter == 0 || path == NULL || path[0] == '\0') {
-        return 0;
-    }
-    return fs_volume_of(path) == letter;
-}
+ * A refused hold cancels the operation through the pump. */
+static uint32_t g_hold_op;
+static int g_hold_failed;
 
 static void
 op_hold(const char *title, const char *path)
 {
-    if (!g_sound_held && op_pauses(title)) {
-        sound_pause();
-        g_sound_held = 1;
+    if (g_hold_failed) {
+        return;
     }
-    if (!g_cd_held && copy_from_playing_cd(title, path)) {
-        cdplay_pause();
-        g_cd_held = 1;
+    if (app_file_hold_begin(title, path, &g_hold_op) != 0) {
+        ui_error("Playback could not be paused.");
+        g_hold_failed = 1;
+        g_hold_op = 0;
     }
 }
 
@@ -60,12 +28,15 @@ static int
 hook_pump(void *ctx)
 {
     (void)ctx;
+    if (g_hold_failed) {
+        return 1;
+    }
     return ui_progress_cancelled();
 }
 
 static void
-hook_discover(void *ctx, const char *title, const char *path,
-              unsigned long nfiles, unsigned long ndirs)
+hook_discover(void *ctx, const char *title, const char *path, unsigned long nfiles,
+              unsigned long ndirs)
 {
     (void)ctx;
     op_hold(title, path);
@@ -93,14 +64,9 @@ hook_end(void *ctx)
 {
     (void)ctx;
     ui_progress_end();
-    if (g_sound_held) {
-        g_sound_held = 0;
-        sound_resume();
-    }
-    if (g_cd_held) {
-        g_cd_held = 0;
-        cdplay_resume();
-    }
+    app_activity_release_op(g_hold_op);
+    g_hold_op = 0;
+    g_hold_failed = 0;
 }
 
 static void
@@ -121,7 +87,8 @@ hook_overwrite(void *ctx, const char *name, int many)
     int r;
     (void)ctx;
     fs_basename(name, base, (int)sizeof(base));
-    snprintf(msg, sizeof(msg), "An item named \"%s\" already exists. Replace it?", base);
+    snprintf(msg, sizeof(msg), "An item named \"%s\" already exists. Replace it?",
+             base);
     if (!many) {
         return ui_confirm(msg, "No", "Yes") == 2 ? FS_OW_REPLACE : FS_OW_CANCEL;
     }
@@ -159,5 +126,7 @@ app_operation_rename_names(void *ctx)
     (void)ctx;
     return ui_confirm("Some filenames are too long or cannot be used on this disk. "
                       "They will be renamed during extraction. "
-                      "Do you want to continue?", "Cancel", "Extract") == 2;
+                      "Do you want to continue?",
+                      "Cancel", "Extract")
+           == 2;
 }

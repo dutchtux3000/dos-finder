@@ -4,9 +4,7 @@
 
 static int g_hour12, g_dateformat;
 static const char *k_dates[UI_DATE_FORMAT_N] = {
-    "DD-MM-YYYY", "DD/MM/YYYY", "MM/DD/YYYY",
-    "YYYY-MM-DD", "DD.MM.YYYY", "YYYY/MM/DD"
-};
+    "DD-MM-YYYY", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD", "DD.MM.YYYY", "YYYY/MM/DD"};
 
 const char *
 ui_date_format_label(int format)
@@ -26,12 +24,24 @@ ui_format_date(char *out, int n, int year, int month, int day)
 {
     if (n < 1 || out == NULL) return;
     switch (g_dateformat) {
-    case 1: snprintf(out, (size_t)n, "%02d/%02d/%04d", day, month, year); break;
-    case 2: snprintf(out, (size_t)n, "%02d/%02d/%04d", month, day, year); break;
-    case 3: snprintf(out, (size_t)n, "%04d-%02d-%02d", year, month, day); break;
-    case 4: snprintf(out, (size_t)n, "%02d.%02d.%04d", day, month, year); break;
-    case 5: snprintf(out, (size_t)n, "%04d/%02d/%02d", year, month, day); break;
-    default: snprintf(out, (size_t)n, "%02d-%02d-%04d", day, month, year); break;
+    case 1:
+        snprintf(out, (size_t)n, "%02d/%02d/%04d", day, month, year);
+        break;
+    case 2:
+        snprintf(out, (size_t)n, "%02d/%02d/%04d", month, day, year);
+        break;
+    case 3:
+        snprintf(out, (size_t)n, "%04d-%02d-%02d", year, month, day);
+        break;
+    case 4:
+        snprintf(out, (size_t)n, "%02d.%02d.%04d", day, month, year);
+        break;
+    case 5:
+        snprintf(out, (size_t)n, "%04d/%02d/%02d", year, month, day);
+        break;
+    default:
+        snprintf(out, (size_t)n, "%02d-%02d-%04d", day, month, year);
+        break;
     }
 }
 
@@ -46,7 +56,9 @@ ui_format_time(char *out, int n, int hour, int minute, int second, int seconds)
     suffix = "";
     if (g_hour12) {
         shown = hour % 12;
-        if (shown == 0) shown = 12;
+        if (shown == 0) {
+            shown = 12;
+        }
         suffix = hour < 12 ? " AM" : " PM";
     }
     if (seconds) {
@@ -70,8 +82,8 @@ ui_format_timestamp(unsigned long stamp, char *out, int n, int with_time)
         snprintf(out, (size_t)n, "-");
         return;
     }
-    ui_format_date(date, sizeof(date), parts->tm_year + 1900,
-                   parts->tm_mon + 1, parts->tm_mday);
+    ui_format_date(date, sizeof(date), parts->tm_year + 1900, parts->tm_mon + 1,
+                   parts->tm_mday);
     if (with_time) {
         ui_format_time(clock, sizeof(clock), parts->tm_hour, parts->tm_min, 0, 0);
         snprintf(out, (size_t)n, "%s, %s", date, clock);

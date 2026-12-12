@@ -4,9 +4,11 @@
 #include <stdio.h>
 
 /* One open sound. The window and the device code talk to this
- * and do not name a format. A new format implements SndFormat,
- * fills PCM from read (or sets direct_opl and ignores dst),
- * and is added to the table in formats.c. */
+ * and do not name a format. A new PCM format implements SndFormat,
+ * calls snd_pcm_open with its module id, and is added to the table
+ * in formats.c. A format that writes its own synth keeps its own
+ * clip. Its decoder exports one SndCodec and has a module row in
+ * snddxe.c. */
 
 typedef struct SndClip SndClip;
 
@@ -45,13 +47,18 @@ typedef struct SndFormat {
     const char *name;
     int (*match)(const char *logical);
     /* 0 and *out set. 1 when this file is not the format (*why
-     * is one sentence). 2 when memory runs out. Does not fclose. */
+     * is one sentence). 2 when memory runs out. 3 when that
+     * format's module is missing, unreadable, or could not be
+     * loaded (*why is one sentence). Does not fclose. */
     int (*open)(FILE *fp, SndClip **out, const char **why);
 } SndFormat;
 
-/* Match the name and open that format. 0, 1, or 2 as above.
+/* Match the name and open that format. 0, 1, 2, or 3 as above.
  * Does not fclose. */
-int snd_clip_open(FILE *fp, const char *logical, SndClip **out,
-                  const char **why);
+int snd_clip_open(FILE *fp, const char *logical, SndClip **out, const char **why);
+
+/* Open a PCM decoder module into one clip. id is a SND_MODULE_*
+ * value. Results match SndFormat.open. Does not fclose. */
+int snd_pcm_open(int id, FILE *fp, SndClip **out, const char **why);
 
 #endif

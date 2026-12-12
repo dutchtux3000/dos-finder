@@ -1,389 +1,346 @@
-#include "shell/window.h"
-#include "apps/help/topics.h"
-/* Modeless volume controls. Hardware policy stays in the platform layer. */
+#include <stdio.h>
 #include <string.h>
-#include <mgrxkeys.h>
-#include "shell/prefs.h"
-#include "platform/plat.h"
-#include "apps/mixer/mixer.h"
-#include "apps/sound/volume.h"
-#include "ui/finderui.h"
+#include "finder_app.h"
 
-#define MIX_W 240
+/* Content size. The host adds the frame and title bar: the window is 240 by 209. */
+#define MIX_CONTENT_W 238
+#define MIX_CONTENT_H 188
 #define MIX_TRACK_W 20
 #define MIX_TRACK_H 120
-#define MIX_H (UI_FRAME * 2 + UI_TITLEBAR_H + 68 + MIX_TRACK_H)
-#define MIX_THUMB UI_SLIDER_THUMB
+#define MIX_COLUMNS 4
 
-static const char *g_names[4] = { "Master", "PCM", "MIDI", "CD" };
+static const DfAppHostApiV1 *g_host;
+static DfAppHandle g_app;
+static DfAppWindow g_window;
 static int g_focus;
 static int g_focus_mute;
 static int g_check_down = -1;
 static int g_drag = -1;
 static int g_port_failed;
-static int g_save_alerted;
-static int g_dirty;
+static const char *g_names[MIX_COLUMNS] = {"Master", "PCM", "MIDI", "CD"};
 
-static void draw_mixer(UiWindow *w);
-
-static int
-level_get(const FinderPrefs *p, int row)
+static void
+slider_box(int row, int32_t *x, int32_t *y)
 {
-    switch (row) {
-    case 0: return p->volmaster;
-    case 1: return p->volpcm;
-    case 2: return p->volmidi;
-    default: return p->volcd;
-    }
-}
-
-static int
-mute_get(const FinderPrefs *p, int row)
-{
-    switch (row) {
-    case 0: return p->mutemaster;
-    case 1: return p->mutepcm;
-    case 2: return p->mutemidi;
-    default: return p->mutecd;
-    }
+    *x = (2 * row + 1) * MIX_CONTENT_W / 8 - MIX_TRACK_W / 2;
+    *y = 12;
 }
 
 static void
-apply_channel(const FinderPrefs *p, int row)
+mute_box(int row, int32_t *x, int32_t *y)
 {
-    if (plat_mixer_set(row, level_get(p, row), mute_get(p, row)) < 0) {
-        g_port_failed = 1;
-    }
-}
+    int32_t sx, sy;
 
-static void
-mute_toggle(int row)
-{
-    FinderPrefs p;
-
-    prefs_get(&p);
-    switch (row) {
-    case 0: p.mutemaster = !p.mutemaster; break;
-    case 1: p.mutepcm = !p.mutepcm; break;
-    case 2: p.mutemidi = !p.mutemidi; break;
-    default: p.mutecd = !p.mutecd; break;
-    }
-    prefs_set(&p);
-    g_dirty = 1;
-    apply_channel(&p, row);
-}
-
-static void
-level_set(int row, int level)
-{
-    FinderPrefs p;
-    int changed;
-
-    prefs_get(&p);
-    level = snd_volume_clamp(level);
-    changed = level != level_get(&p, row);
-    switch (row) {
-    case 0: p.volmaster = level; break;
-    case 1: p.volpcm = level; break;
-    case 2: p.volmidi = level; break;
-    default: p.volcd = level; break;
-    }
-    prefs_set(&p);
-    if (changed) g_dirty = 1;
-    apply_channel(&p, row);
-}
-
-void
-mixer_apply_startup(void)
-{
-    FinderPrefs p;
-    int i, failed;
-
-    prefs_get(&p);
-    failed = 0;
-    for (i = 0; i < 4; i++) {
-        if (plat_mixer_set(i, level_get(&p, i), mute_get(&p, i)) < 0) failed = 1;
-    }
-    plat_log("mixer startup: Master=%d/%d PCM=%d/%d MIDI=%d/%d CD=%d/%d (level/mute)%s",
-             p.volmaster, p.mutemaster, p.volpcm, p.mutepcm,
-             p.volmidi, p.mutemidi, p.volcd, p.mutecd,
-             failed ? " port write failed" : "");
-}
-
-static int
-find_mixer(void)
-{
-    UiState *ui;
-    int i;
-
-    ui = ui_get();
-    for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (ui->windows[i].in_use && ui->windows[i].draw_content == draw_mixer) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-int
-mixer_is_front(void)
-{
-    int i;
-
-    i = find_mixer();
-    return i >= 0 && ui_get()->active_win == i;
-}
-
-static void
-slider_rect(const UiWindow *w, int row, int *x, int *y, int *height)
-{
-    int cx, cy, cw, ch;
-
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    (void)ch;
-    *x = cx + (2 * row + 1) * cw / 8 - MIX_TRACK_W / 2;
-    *y = cy + 12;
-    *height = MIX_TRACK_H;
-}
-
-static void
-mute_rect(const UiWindow *w, int row, int *x, int *y)
-{
-    int sx, sy, height;
-
-    slider_rect(w, row, &sx, &sy, &height);
+    slider_box(row, &sx, &sy);
     *x = sx + MIX_TRACK_W / 2 - 25;
-    *y = sy + height + 32;
+    *y = sy + MIX_TRACK_H + 32;
 }
 
 static int
-hit_mute(const UiWindow *w, int row, int mx, int my)
+inside(int32_t px, int32_t py, int32_t x, int32_t y, int32_t w, int32_t h)
 {
-    int x, y;
-
-    mute_rect(w, row, &x, &y);
-    return ui_in_rect(mx, my, x, y - 1, 50, 14);
-}
-
-static void
-draw_mixer(UiWindow *w)
-{
-    FinderPrefs p;
-    int i, x, y, height, label_w, bx, by;
-    int cx, cy, cw, ch;
-
-    prefs_get(&p);
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    for (i = 1; i < 4; i++) {
-        x = cx + i * cw / 4;
-        GrLine(x, cy + 12, x, cy + ch - 13, GrBlack());
-    }
-    for (i = 0; i < 4; i++) {
-        slider_rect(w, i, &x, &y, &height);
-        label_w = (int)strlen(g_names[i]) * 8;
-        ui_text_font(&GrFont_PC8x8, x + MIX_TRACK_W / 2 - label_w / 2,
-                     y + height + 12, g_names[i], GrBlack(), GrWhite());
-        ui_draw_slider(x, y, height, 1, 31 - level_get(&p, i), 31);
-        if (i == g_focus && !g_focus_mute && mixer_is_front()) {
-            ui_draw_focus_outline(x, y - 2, MIX_TRACK_W, height + 4, 2);
-        }
-        mute_rect(w, i, &bx, &by);
-        ui_draw_checkbox(bx, by, UI_CHECKBOX_SIZE, mute_get(&p, i), 0);
-        ui_text(bx + 18, by - 1, "Mute", GrBlack(), GrWhite());
-        if (i == g_focus && g_focus_mute && mixer_is_front()) {
-            ui_draw_focus_outline(bx, by - 1, 50, UI_CHECKBOX_SIZE + 2, 4);
-        }
-    }
+    return px >= x && py >= y && px < x + w && py < y + h;
 }
 
 static void
 log_level(int row)
 {
-    FinderPrefs p;
+    int32_t level, mute;
+    char line[80];
 
-    prefs_get(&p);
-    plat_log("mixer %s: level=%d mute=%d%s", g_names[row],
-             level_get(&p, row), mute_get(&p, row),
-             g_port_failed ? " port write failed" : "");
+    if (g_host->mixer_get(g_app, row, &level, &mute) != DF_APP_OK) return;
+    snprintf(line, sizeof(line), "mixer %s: level=%d mute=%d%s", g_names[row],
+             (int)level, (int)mute, g_port_failed ? " port write failed" : "");
+    g_host->log_line(g_app, line);
     g_port_failed = 0;
 }
 
-/* Close always writes. Quit writes only when a change is still unsaved. */
 static void
-save_settings(const char *when)
+set_row(int row, int level, int mute)
 {
-    int failed;
-
-    failed = prefs_save() != 0;
-    plat_log("mixer %s: save FINDER.INI=%d", when, failed ? -1 : 0);
-    if (failed && !g_save_alerted) {
-        g_save_alerted = 1;
-        ui_error("Cannot save Finder settings.");
-    }
-    if (!failed) {
-        g_save_alerted = 0;
-        g_dirty = 0;
+    if (g_host->mixer_set(g_app, row, level, mute) != DF_APP_OK) {
+        g_port_failed = 1;
     }
 }
 
 static void
-move_thumb(UiWindow *w, int my)
+move_thumb(int32_t py)
 {
-    int x, y, height;
+    int32_t x, y, level, mute, pos;
 
-    slider_rect(w, g_drag, &x, &y, &height);
-    level_set(g_drag, 31 - (int)ui_slider_value_at(my - y, height, 31, 1));
-    ui_invalidate_window(w);
+    slider_box(g_drag, &x, &y);
+    if (g_host->mixer_get(g_app, g_drag, &level, &mute) != DF_APP_OK) return;
+    pos = g_host->slider_value(py - y, MIX_TRACK_H, 31, 1);
+    set_row(g_drag, 31 - (int)pos, (int)mute);
+    g_host->window_invalidate(g_app, g_window);
 }
 
-static int
-mixer_close(UiWindow *w)
+static void
+focus_step(int direction)
 {
-    int row;
-
-    (void)w;
-    row = g_drag;
-    g_drag = -1;
-    g_check_down = -1;
-    if (row >= 0) log_level(row);
-    save_settings("close");
-    return 1;
-}
-
-void
-mixer_save_on_quit(void)
-{
-    int row;
-
-    if (!g_dirty) return;
-    row = g_drag;
-    g_drag = -1;
-    g_check_down = -1;
-    if (row >= 0) log_level(row);
-    save_settings("quit");
-}
-
-static int
-mixer_event(UiWindow *w, GrEvent *ev)
-{
-    FinderPrefs p;
-    UiState *ui;
-    long key;
-    int row, x, y, height, step;
-    unsigned long value;
-
-    if (ev->type == GREV_KEY) {
-        key = ev->p1;
-        step = ui_tab_direction(ev);
-        if (key == GrKey_Escape || key == 27) {
-            ui_close_window((int)(w - ui_get()->windows));
-        } else if (step != 0) {
-            if (step > 0) {
-                if (g_focus_mute) g_focus = (g_focus + 1) % 4;
-            } else {
-                if (!g_focus_mute) g_focus = (g_focus + 3) % 4;
-            }
-            g_focus_mute = !g_focus_mute;
-        } else if (key == ' ' || (g_focus_mute && key == GrKey_Return)) {
-            mute_toggle(g_focus);
-            log_level(g_focus);
-        } else if (key == GrKey_Left || key == GrKey_Right) {
-            g_focus = (g_focus + (key == GrKey_Left ? 3 : 1)) % 4;
-        } else if (key == GrKey_Up || key == GrKey_Down
-                   || key == GrKey_Home || key == GrKey_End) {
-            if (g_focus_mute) return 1;
-            prefs_get(&p);
-            value = level_get(&p, g_focus);
-            if (key == GrKey_Down) key = GrKey_Left;
-            if (key == GrKey_Up) key = GrKey_Right;
-            ui_slider_key(key, 31, 1, &value);
-            level_set(g_focus, (int)value);
-            log_level(g_focus);
-        } else {
-            return 0;
+    if (direction > 0) {
+        if (g_focus_mute) {
+            g_focus = (g_focus + 1) % MIX_COLUMNS;
         }
-        ui_invalidate_window(w);
-        return 1;
+    } else if (!g_focus_mute) {
+        g_focus = (g_focus + MIX_COLUMNS - 1) % MIX_COLUMNS;
     }
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
-        for (row = 0; row < 4; row++) {
-            if (hit_mute(w, row, (int)ev->p2, (int)ev->p3)) {
+    g_focus_mute = !g_focus_mute;
+}
+
+static void
+level_key(uint32_t key)
+{
+    int32_t level, mute, next;
+
+    if (g_focus_mute) return;
+    if (g_host->mixer_get(g_app, g_focus, &level, &mute) != DF_APP_OK) return;
+    next = level;
+    if (key == DF_APP_KEY_HOME) {
+        next = 0;
+    } else if (key == DF_APP_KEY_END) {
+        next = 31;
+    } else if (key == DF_APP_KEY_DOWN) {
+        next = level > 0 ? level - 1 : 0;
+    } else if (key == DF_APP_KEY_UP) {
+        next = level < 31 ? level + 1 : 31;
+    } else {
+        return;
+    }
+    set_row(g_focus, (int)next, (int)mute);
+    log_level(g_focus);
+}
+
+static int32_t
+on_key(const DfAppKey *key)
+{
+    uint32_t code;
+    int32_t level, mute;
+
+    code = key->key;
+    if ((code == DF_APP_KEY_TAB || code == DF_APP_KEY_BACKTAB)
+        && (key->modifiers & (DF_APP_MOD_CTRL | DF_APP_MOD_ALT)) != 0) {
+        return DF_APP_UNHANDLED;
+    }
+    if (code == DF_APP_KEY_ESCAPE) {
+        g_host->window_close(g_app, g_window);
+    } else if (code == DF_APP_KEY_BACKTAB
+               || (code == DF_APP_KEY_TAB && (key->modifiers & DF_APP_MOD_SHIFT))) {
+        focus_step(-1);
+    } else if (code == DF_APP_KEY_TAB) {
+        focus_step(1);
+    } else if (code == ' ' || (g_focus_mute && code == DF_APP_KEY_ENTER)) {
+        if (g_host->mixer_get(g_app, g_focus, &level, &mute) != DF_APP_OK) {
+            return DF_APP_HANDLED;
+        }
+        set_row(g_focus, (int)level, mute ? 0 : 1);
+        log_level(g_focus);
+    } else if (code == DF_APP_KEY_LEFT || code == DF_APP_KEY_RIGHT) {
+        g_focus =
+            (g_focus + (code == DF_APP_KEY_LEFT ? MIX_COLUMNS - 1 : 1)) % MIX_COLUMNS;
+    } else if (code == DF_APP_KEY_UP || code == DF_APP_KEY_DOWN
+               || code == DF_APP_KEY_HOME || code == DF_APP_KEY_END) {
+        level_key(code);
+    } else {
+        return DF_APP_UNHANDLED;
+    }
+    g_host->window_invalidate(g_app, g_window);
+    return DF_APP_HANDLED;
+}
+
+static int32_t
+on_pointer(uint32_t kind, const DfAppPointer *p)
+{
+    int32_t x, y;
+    int row;
+
+    if (kind == DF_APP_EVENT_POINTER_DOWN) {
+        for (row = 0; row < MIX_COLUMNS; row++) {
+            mute_box(row, &x, &y);
+            if (inside(p->x, p->y, x, y - 1, 50, 14)) {
                 g_focus = row;
                 g_focus_mute = 1;
                 g_check_down = row;
-                ui = ui_get();
-                ui->tracking = UI_TRACK_BTN;
-                ui->track_win = (int)(w - ui->windows);
-                ui_invalidate_window(w);
-                return 1;
+                g_host->window_track_pointer(g_app, g_window);
+                g_host->window_invalidate(g_app, g_window);
+                return DF_APP_HANDLED;
             }
-            slider_rect(w, row, &x, &y, &height);
-            if (!ui_in_rect((int)ev->p2, (int)ev->p3, x, y, MIX_TRACK_W, height)) continue;
+            slider_box(row, &x, &y);
+            if (!inside(p->x, p->y, x, y, MIX_TRACK_W, MIX_TRACK_H)) continue;
             g_focus = row;
             g_focus_mute = 0;
             g_drag = row;
             g_port_failed = 0;
-            ui = ui_get();
-            ui->tracking = UI_TRACK_BTN;
-            ui->track_win = (int)(w - ui->windows);
-            move_thumb(w, (int)ev->p3);
-            return 1;
+            g_host->window_track_pointer(g_app, g_window);
+            move_thumb(p->y);
+            return DF_APP_HANDLED;
         }
+        return DF_APP_UNHANDLED;
     }
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED
-        && g_check_down >= 0) {
+    if (kind == DF_APP_EVENT_POINTER_UP && g_check_down >= 0) {
         row = g_check_down;
         g_check_down = -1;
-        if (hit_mute(w, row, (int)ev->p2, (int)ev->p3)) {
-            mute_toggle(row);
-            log_level(row);
+        mute_box(row, &x, &y);
+        if (inside(p->x, p->y, x, y - 1, 50, 14)) {
+            int32_t level, mute;
+
+            if (g_host->mixer_get(g_app, row, &level, &mute) == DF_APP_OK) {
+                set_row(row, (int)level, mute ? 0 : 1);
+                log_level(row);
+            }
         }
-        ui_invalidate_window(w);
-        return 1;
+        g_host->window_invalidate(g_app, g_window);
+        return DF_APP_HANDLED;
     }
-    if (ev->type == GREV_MMOVE && g_check_down >= 0) return 1;
-    if (ev->type == GREV_MMOVE && g_drag >= 0) {
-        move_thumb(w, (int)ev->p3);
-        return 1;
+    if (kind == DF_APP_EVENT_POINTER_MOVE && g_check_down >= 0) return DF_APP_HANDLED;
+    if (kind == DF_APP_EVENT_POINTER_MOVE && g_drag >= 0) {
+        move_thumb(p->y);
+        return DF_APP_HANDLED;
     }
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED && g_drag >= 0) {
-        move_thumb(w, (int)ev->p3);
+    if (kind == DF_APP_EVENT_POINTER_UP && g_drag >= 0) {
+        move_thumb(p->y);
         row = g_drag;
         g_drag = -1;
         log_level(row);
-        return 1;
+        return DF_APP_HANDLED;
     }
-    return 0;
+    return DF_APP_UNHANDLED;
 }
 
-void
-mixer_show(void)
+static void
+draw_mixer(DfAppWindow window, DfAppPaint paint)
 {
-    UiWindow *w;
+    int32_t level, mute, x, y, label_w;
     int i;
+    int front;
 
-    i = find_mixer();
-    if (i >= 0) {
-        ui_window_raise(i);
-        return;
+    (void)window;
+    front = g_host->window_focused(g_app, g_window) == DF_APP_OK;
+    for (i = 1; i < MIX_COLUMNS; i++) {
+        x = i * MIX_CONTENT_W / MIX_COLUMNS;
+        g_host->draw_line(paint, x, 12, x, MIX_CONTENT_H - 13);
     }
-    i = app_window_create(UI_WK_DIALOG, "Sound mixer", (UI_SCREEN_W - MIX_W) / 2,
-                          (UI_SCREEN_H - MIX_H) / 2, MIX_W, MIX_H);
-    if (i < 0) return;
-    w = &ui_get()->windows[i];
-    w->has_grow = 0;
-    w->has_zoom = 0;
-    w->min_w = MIX_W;
-    w->min_h = MIX_H;
-    w->context_tag = HELP_MIXER;
-    w->draw_content = draw_mixer;
-    w->event_content = mixer_event;
-    w->close_query = mixer_close;
+    for (i = 0; i < MIX_COLUMNS; i++) {
+        slider_box(i, &x, &y);
+        label_w = (int32_t)strlen(g_names[i]) * 8;
+        g_host->draw_text(paint, x + MIX_TRACK_W / 2 - label_w / 2,
+                          y + MIX_TRACK_H + 12, g_names[i], DF_APP_FONT_SMALL);
+        level = 31;
+        mute = 0;
+        g_host->mixer_get(g_app, i, &level, &mute);
+        g_host->draw_slider(paint, x, y, MIX_TRACK_H, 1, 31 - (int)level, 31);
+        if (i == g_focus && !g_focus_mute && front) {
+            g_host->draw_focus(paint, x, y - 2, MIX_TRACK_W, MIX_TRACK_H + 4, 2);
+        }
+        mute_box(i, &x, &y);
+        g_host->draw_checkbox(paint, x, y, 12, mute ? 1 : 0, 0);
+        g_host->draw_text(paint, x + 18, y - 1, "Mute", DF_APP_FONT_UI);
+        if (i == g_focus && g_focus_mute && front) {
+            g_host->draw_focus(paint, x, y - 1, 50, 14, 4);
+        }
+    }
+}
+
+static int32_t
+mixer_init(const DfAppHostApiV1 *host, DfAppHandle app, void **state)
+{
+    if (host == NULL || host->size < sizeof(*host) || state == NULL) {
+        return DF_APP_ERROR;
+    }
+    g_host = host;
+    g_app = app;
+    *state = NULL;
+    return DF_APP_OK;
+}
+
+static int32_t
+mixer_open(void *state, const DfAppOpenRequest *request)
+{
+    (void)state;
+    (void)request;
+    if (g_window) return g_host->window_raise(g_app, g_window);
+    g_window =
+        g_host->window_create(g_app, "Sound mixer", MIX_CONTENT_W, MIX_CONTENT_H);
+    if (!g_window) return DF_APP_ERROR;
     g_focus = 0;
     g_focus_mute = 0;
     g_check_down = -1;
     g_drag = -1;
     g_port_failed = 0;
-    g_save_alerted = 0;
-    ui_invalidate_window(w);
+    return DF_APP_OK;
 }
+
+static int32_t
+mixer_event(void *state, const DfAppEvent *event)
+{
+    (void)state;
+    if (event == NULL || event->window != g_window || event->payload == NULL) {
+        return DF_APP_UNHANDLED;
+    }
+    if (event->kind == DF_APP_EVENT_KEY) {
+        if (event->payload_size < sizeof(DfAppKey)) return DF_APP_UNHANDLED;
+        return on_key((const DfAppKey *)event->payload);
+    }
+    if (event->kind == DF_APP_EVENT_POINTER_DOWN
+        || event->kind == DF_APP_EVENT_POINTER_UP
+        || event->kind == DF_APP_EVENT_POINTER_MOVE) {
+        if (event->payload_size < sizeof(DfAppPointer)) return DF_APP_UNHANDLED;
+        return on_pointer(event->kind, (const DfAppPointer *)event->payload);
+    }
+    return DF_APP_UNHANDLED;
+}
+
+static void
+mixer_draw(void *state, DfAppWindow window, DfAppPaint paint)
+{
+    (void)state;
+    if (window == g_window && g_host != NULL) {
+        draw_mixer(window, paint);
+    }
+}
+
+static int32_t
+mixer_can_close(void *state, DfAppWindow window, uint32_t reason)
+{
+    int row;
+
+    (void)state;
+    if (window != g_window || reason != DF_APP_CLOSE_USER) return DF_APP_CLOSE_ALLOW;
+    row = g_drag;
+    g_drag = -1;
+    g_check_down = -1;
+    if (row >= 0) {
+        log_level(row);
+    }
+    g_host->levels_commit(g_app);
+    return DF_APP_CLOSE_ALLOW;
+}
+
+static void
+mixer_closed(void *state, DfAppWindow window, uint32_t reason)
+{
+    (void)state;
+    (void)reason;
+    if (window == g_window) {
+        g_window = 0;
+        g_drag = -1;
+        g_check_down = -1;
+    }
+}
+
+static void
+mixer_shutdown(void *state)
+{
+    (void)state;
+    g_window = 0;
+    g_host = NULL;
+}
+
+#ifdef FINDER_APP_DXE
+const DfAppApiV1 finder_app_v1 =
+#else
+const DfAppApiV1 mixer_app_v1 =
+#endif
+    {sizeof(DfAppApiV1), DF_APP_ABI_MAJOR, DF_APP_ABI_MINOR, mixer_init,
+     mixer_open,         mixer_event,      mixer_draw,       NULL,
+     mixer_can_close,    mixer_closed,     mixer_shutdown};

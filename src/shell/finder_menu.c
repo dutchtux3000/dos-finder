@@ -2,16 +2,16 @@
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "shell/menus.h"
+#include "host/app_module.h"
 #include "shell/app.h"
 #include "shell/connections.h"
 #include "host/menuutil.h"
 #include "apps/help/window.h"
 #include "apps/editor/editor.h"
-#include "apps/calc/calc.h"
 #include "apps/search/search.h"
 #include "apps/settings/settings.h"
-#include "apps/mixer/mixer.h"
 #include "platform/plat.h"
+#include "host/assoc.h"
 
 void
 menus_build_finder(void)
@@ -30,6 +30,7 @@ menus_build_finder(void)
     menu_add_item(m, "New Folder", GrKey_Control_N, 'N', 0, CMD_NEW_FOLDER);
     menu_add_item(m, "New text file", 0, 0, 0, CMD_NEW_DOC);
     menu_add_item(m, "Open", GrKey_Control_O, 'O', 0, CMD_OPEN);
+    menu_add_item(m, "Open With...", 0, 0, 1, CMD_OPEN_WITH);
     menu_add_item(m, "Locate", 0, 0, 1, CMD_LOCATE);
     menu_add_item(m, "Extract", 0, 0, 1, CMD_EXTRACT);
     menu_add_item(m, "Compress", 0, 0, 1, CMD_COMPRESS);
@@ -93,8 +94,8 @@ finder_sync_connections(void)
     for (i = 0; i < ui->nmenus; i++) {
         for (j = 0; j < ui->menus[i].nitems; j++) {
             item = ui_menu_row(&ui->menus[i], j);
-            item->disabled = !app_connection_menu_enabled(item->command,
-                                                          !item->disabled);
+            item->disabled =
+                !app_connection_menu_enabled(item->command, !item->disabled);
         }
     }
 }
@@ -110,20 +111,33 @@ int
 finder_menu_shortcut(int key)
 {
     switch (key) {
-    case GrKey_Control_N: return CMD_NEW_FOLDER;
-    case GrKey_Control_O: return CMD_OPEN;
-    case GrKey_Control_W: return CMD_CLOSE;
-    case GrKey_Control_I: return CMD_GET_INFO;
-    case GrKey_Control_D: return CMD_DUPLICATE;
-    case GrKey_Control_Y: return CMD_PUT_AWAY;
-    case GrKey_F2: return CMD_RENAME;
+    case GrKey_Control_N:
+        return CMD_NEW_FOLDER;
+    case GrKey_Control_O:
+        return CMD_OPEN;
+    case GrKey_Control_W:
+        return CMD_CLOSE;
+    case GrKey_Control_I:
+        return CMD_GET_INFO;
+    case GrKey_Control_D:
+        return CMD_DUPLICATE;
+    case GrKey_Control_Y:
+        return CMD_PUT_AWAY;
+    case GrKey_F2:
+        return CMD_RENAME;
     case GrKey_F5:
-    case GrKey_Control_R: return CMD_REFRESH;
-    case GrKey_Control_Q: return CMD_QUIT;
-    case GrKey_Control_A: return CMD_SELECT_ALL;
-    case GrKey_Control_X: return CMD_CUT;
-    case GrKey_Control_C: return CMD_COPY;
-    case GrKey_Control_V: return CMD_PASTE;
+    case GrKey_Control_R:
+        return CMD_REFRESH;
+    case GrKey_Control_Q:
+        return CMD_QUIT;
+    case GrKey_Control_A:
+        return CMD_SELECT_ALL;
+    case GrKey_Control_X:
+        return CMD_CUT;
+    case GrKey_Control_C:
+        return CMD_COPY;
+    case GrKey_Control_V:
+        return CMD_PASTE;
     case GrKey_Delete:
         /* DOS reports Delete with GRKBS_SHIFT. Linux maps Shift+Delete
          * to the same key and keeps the shift bit. */
@@ -133,7 +147,8 @@ finder_menu_shortcut(int key)
         return CMD_DELETE;
     case GrKey_Control_Backspace:
         return CMD_DELETE;
-    default: return CMD_NONE;
+    default:
+        return CMD_NONE;
     }
 }
 
@@ -151,6 +166,9 @@ finder_menu_command(int cmd, int front)
     case CMD_HELP:
         help_front();
         break;
+    case CMD_SHORTCUTS:
+        help_show(HELP_SHORTCUTS, -1);
+        break;
     case CMD_DOS_SHELL:
         app_run_shell();
         break;
@@ -158,13 +176,13 @@ finder_menu_command(int cmd, int front)
         app_about();
         break;
     case CMD_CALC:
-        app_calc();
+        app_launch_id("CALC.APP");
         break;
     case CMD_MIXER:
-        mixer_show();
+        app_launch_id("MIXER.APP");
         break;
     case CMD_CD:
-        app_cd_player();
+        app_launch_id("CDPLAYER.APP");
         break;
     case CMD_SETTINGS:
         app_settings();
@@ -192,6 +210,9 @@ finder_menu_command(int cmd, int front)
         break;
     case CMD_OPEN:
         app_open_selection();
+        break;
+    case CMD_OPEN_WITH:
+        app_open_with();
         break;
     case CMD_CLOSE:
         if (front >= 0 && front < UI_MAX_WINDOWS && ui->windows[front].in_use) {

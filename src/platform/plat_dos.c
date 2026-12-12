@@ -130,8 +130,7 @@ plat_set_exe(const char *argv0)
             *slash = '\0';
         }
     }
-    if (!((full[0] >= 'A' && full[0] <= 'Z')
-          || (full[0] >= 'a' && full[0] <= 'z'))
+    if (!((full[0] >= 'A' && full[0] <= 'Z') || (full[0] >= 'a' && full[0] <= 'z'))
         || full[1] != ':') {
         return;
     }
@@ -146,6 +145,20 @@ plat_set_exe(const char *argv0)
         g_install[2] = '/';
         g_install[3] = '\0';
     }
+}
+
+int
+plat_sibling_path(const char *name, char *out, int n)
+{
+    int len;
+
+    len = snprintf(out, n, "%s%s%s", g_install,
+                   strcmp(g_install + 2, "/") == 0 ? "" : "/", name);
+    if (len < 0 || len >= n) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    return 0;
 }
 
 int
@@ -173,8 +186,7 @@ plat_init(void)
      * inodes, a magic-byte execute check, or a directory's byte size.
      * Those read the file or rescan the directory. The root time stays
      * on: Get Info shows it for a drive. */
-    _djstat_flags |= _STAT_INODE | _STAT_EXEC_MAGIC | _STAT_DIRSIZE
-        | _STAT_WRITEBIT;
+    _djstat_flags |= _STAT_INODE | _STAT_EXEC_MAGIC | _STAT_DIRSIZE | _STAT_WRITEBIT;
     /* Ctrl+0, 1, 3, and 4 never reach the BIOS keyboard buffer.
      * The hook stores them the way Ctrl+2 already arrives.
      * Ctrl+[ and Ctrl+] are stored as scans 0xD0 and 0xD1 so they
@@ -343,32 +355,32 @@ plat_mem_stats(PlatMemStats *stats)
         && old.size_of_paging_file_partition_in_pages != ~0ul
         && old.maximum_unlocked_page_allocation_in_pages != ~0ul) {
         total_pages = (unsigned long long)old.total_number_of_physical_pages
-            + old.size_of_paging_file_partition_in_pages;
+                      + old.size_of_paging_file_partition_in_pages;
         available_pages = old.maximum_unlocked_page_allocation_in_pages;
         if (available_pages <= total_pages
             && total_pages * page_size / 1024ull <= (unsigned long)-1) {
             if (!stats->have_virtual_allocated) {
-                stats->virtual_allocated_k = (unsigned long)
-                    ((total_pages - available_pages) * page_size / 1024ull);
+                stats->virtual_allocated_k =
+                    (unsigned long)((total_pages - available_pages) * page_size
+                                    / 1024ull);
                 stats->have_virtual_allocated = 1;
             }
             if (!stats->have_virtual_available) {
-                stats->virtual_available_k = (unsigned long)
-                    (available_pages * page_size / 1024ull);
+                stats->virtual_available_k =
+                    (unsigned long)(available_pages * page_size / 1024ull);
                 stats->have_virtual_available = 1;
             }
         }
     }
-    if (!stats->have_virtual_allocated
-        && old.linear_address_space_size_in_pages != ~0ul
+    if (!stats->have_virtual_allocated && old.linear_address_space_size_in_pages != ~0ul
         && old.free_linear_address_space_in_pages != ~0ul
         && old.free_linear_address_space_in_pages
-            <= old.linear_address_space_size_in_pages) {
+               <= old.linear_address_space_size_in_pages) {
         total_pages = old.linear_address_space_size_in_pages
-            - old.free_linear_address_space_in_pages;
+                      - old.free_linear_address_space_in_pages;
         if (total_pages * page_size / 1024ull <= (unsigned long)-1) {
-            stats->virtual_allocated_k = (unsigned long)
-                (total_pages * page_size / 1024ull);
+            stats->virtual_allocated_k =
+                (unsigned long)(total_pages * page_size / 1024ull);
             stats->have_virtual_allocated = 1;
         }
     }
@@ -564,9 +576,11 @@ plat_eject(int letter)
         err = errno;
     }
 #endif
-    plat_log_step(started, "plat_eject %c: error %d (%s)",
-                  letter, err, err == 0 ? "ok" : strerror(err));
-    if (err != 0) errno = err;
+    plat_log_step(started, "plat_eject %c: error %d (%s)", letter, err,
+                  err == 0 ? "ok" : strerror(err));
+    if (err != 0) {
+        errno = err;
+    }
     return err == 0 ? 0 : -1;
 }
 
@@ -733,8 +747,9 @@ read_cdrom_label(int letter, char *out, int n)
         }
         if (r.x.flags & 1) {
             err = r.h.al;
-            reason = err == 21 ? "drive not ready"
-                     : err == 15 ? "invalid drive" : "DOS error";
+            reason = err == 21   ? "drive not ready"
+                     : err == 15 ? "invalid drive"
+                                 : "DOS error";
             break;
         }
         dosmemget(__tb, sizeof(vd), vd);
@@ -750,19 +765,24 @@ read_cdrom_label(int letter, char *out, int n)
             break;
         }
         len = 32;
-        while (len > 0 && (vd[offset + len - 1] == ' '
-                          || vd[offset + len - 1] == 0)) len--;
+        while (len > 0 && (vd[offset + len - 1] == ' ' || vd[offset + len - 1] == 0)) {
+            len--;
+        }
         if (len == 0) break;
-        if (len > 11) len = 11;
-        if (len >= n) len = n - 1;
+        if (len > 11) {
+            len = 11;
+        }
+        if (len >= n) {
+            len = n - 1;
+        }
         memcpy(out, vd + offset, (size_t)len);
         out[len] = '\0';
         err = 0;
         reason = "ok";
         break;
     }
-    plat_log_step(started, "CD-ROM %c: volume descriptor error %d (%s)",
-                  letter, err, reason);
+    plat_log_step(started, "CD-ROM %c: volume descriptor error %d (%s)", letter, err,
+                  reason);
     return err == 0 ? 0 : -1;
 }
 #endif
@@ -827,11 +847,11 @@ write_volume_label(int letter, const char *label)
     errno = 0;
     exists = read_volume_label(letter, old, sizeof(old)) == 0;
     query_error = errno;
-    plat_log("volume rename %c: label query found %d, errno %d (%s)",
-             letter, exists, query_error,
-             query_error ? strerror(query_error) : "ok");
-    if (!exists && query_error != ENOENT && query_error != ENMFILE)
+    plat_log("volume rename %c: label query found %d, errno %d (%s)", letter, exists,
+             query_error, query_error ? strerror(query_error) : "ok");
+    if (!exists && query_error != ENOENT && query_error != ENMFILE) {
         return query_error ? query_error : EIO;
+    }
     memset(fcb, 0, sizeof(fcb));
     fcb[0] = 0xff;
     fcb[6] = 0x08;
@@ -846,8 +866,7 @@ write_volume_label(int letter, const char *label)
         memcpy(fcb + 8, label, (size_t)len);
     }
     action = exists ? 0x17 : 0x16;
-    plat_log("volume rename %c: FCB %s begin", letter,
-             exists ? "rename" : "create");
+    plat_log("volume rename %c: FCB %s begin", letter, exists ? "rename" : "create");
     dosmemput(fcb, sizeof(fcb), __tb);
     memset(&r, 0, sizeof(r));
     r.h.ah = (unsigned char)action;
@@ -863,16 +882,24 @@ write_volume_label(int letter, const char *label)
         memset(&r, 0, sizeof(r));
         r.x.ax = 0x5900;
         if (__dpmi_int(0x21, &r) != 0) return EIO;
-        plat_log("volume rename %c: FCB %02x failed, DOS error %u class %u action %u locus %u",
-                 letter, action, (unsigned)r.x.ax, (unsigned)r.h.bh,
-                 (unsigned)r.h.bl, (unsigned)r.h.ch);
+        plat_log(
+            "volume rename %c: FCB %02x failed, DOS error %u class %u action %u locus %u",
+            letter, action, (unsigned)r.x.ax, (unsigned)r.h.bh, (unsigned)r.h.bl,
+            (unsigned)r.h.ch);
         switch (r.x.ax) {
-        case 5: return EACCES;
-        case 15: return ENODEV;
-        case 19: return EROFS;
-        case 21: return EBUSY;
-        case 39: case 112: return ENOSPC;
-        default: return EIO;
+        case 5:
+            return EACCES;
+        case 15:
+            return ENODEV;
+        case 19:
+            return EROFS;
+        case 21:
+            return EBUSY;
+        case 39:
+        case 112:
+            return ENOSPC;
+        default:
+            return EIO;
         }
     }
     if (!exists) {
@@ -941,7 +968,8 @@ plat_set_volume_label(int letter, const char *label)
     r.x.si = (unsigned short)(__tb & 15);
     if (__dpmi_int(0x21, &r) != 0) return EIO;
     if (r.x.flags & 1) {
-        plat_log("volume rename %c: current directory DOS error %u", letter, (unsigned)r.x.ax);
+        plat_log("volume rename %c: current directory DOS error %u", letter,
+                 (unsigned)r.x.ax);
         return __doserr_to_errno(r.x.ax);
     }
     dosmemget(__tb, sizeof(saved) - 3, saved + 3);
@@ -954,9 +982,11 @@ plat_set_volume_label(int letter, const char *label)
     err = write_volume_label(letter, label);
     restore_err = volume_change_dir(saved);
     if (restore_err != 0) {
-        plat_log("volume rename %c: restore directory error %d (%s)",
-                 letter, restore_err, strerror(restore_err));
-        if (err == 0) err = restore_err;
+        plat_log("volume rename %c: restore directory error %d (%s)", letter,
+                 restore_err, strerror(restore_err));
+        if (err == 0) {
+            err = restore_err;
+        }
     }
     return err;
 #else
@@ -1010,7 +1040,7 @@ plat_media_label(int letter, char *out, int n)
 }
 
 #ifdef __DJGPP__
-#if (_A_RDONLY != PLAT_ATTR_RDONLY) || (_A_HIDDEN != PLAT_ATTR_HIDDEN) \
+#if (_A_RDONLY != PLAT_ATTR_RDONLY) || (_A_HIDDEN != PLAT_ATTR_HIDDEN)                 \
     || (_A_SYSTEM != PLAT_ATTR_SYSTEM) || (_A_ARCH != PLAT_ATTR_ARCH)
 #error DOS attribute bits do not match PLAT_ATTR_*
 #endif
@@ -1112,8 +1142,7 @@ plat_creation_time(const char *host, unsigned long *out)
 }
 
 int
-plat_local_now(int *year, int *mon, int *day,
-               int *hour, int *min, int *sec, int *hund)
+plat_local_now(int *year, int *mon, int *day, int *hour, int *min, int *sec, int *hund)
 {
 #ifdef __DJGPP__
     struct date d;
@@ -1191,8 +1220,9 @@ plat_name_limits(const char *logical, int *component, int *path)
         *component = c > 0 && c < 255 ? c : 255;
         *path = p > 0 && p < PLAT_PATH_N ? p : PLAT_PATH_N;
     }
-    plat_log_step(started, "Filename limits: %s, LFN %d, component %d, path %d, error %d (%s)",
-                  logical, lfn, *component, *path, error, error ? strerror(error) : "ok");
+    plat_log_step(
+        started, "Filename limits: %s, LFN %d, component %d, path %d, error %d (%s)",
+        logical, lfn, *component, *path, error, error ? strerror(error) : "ok");
     errno = saved;
     return lfn;
 }
@@ -1234,9 +1264,8 @@ cd_msf_frame(int fr, int sec, int minute)
     if (minute < 0) {
         minute = 0;
     }
-    return (unsigned long)minute * 60ul * 75ul
-        + (unsigned long)sec * 75ul
-        + (unsigned long)fr;
+    return (unsigned long)minute * 60ul * 75ul + (unsigned long)sec * 75ul
+           + (unsigned long)fr;
 }
 
 #ifdef __DJGPP__
@@ -1319,9 +1348,8 @@ mscdex_audio_cmd(int letter, int command, unsigned long start, unsigned long cou
         left /= 75ul;
         sec = (int)(left % 60ul);
         minute = (int)(left / 60ul);
-        msf = (unsigned long)fr
-            | ((unsigned long)sec << 8)
-            | ((unsigned long)minute << 16);
+        msf = (unsigned long)fr | ((unsigned long)sec << 8)
+              | ((unsigned long)minute << 16);
         req[13] = 1;
         req[14] = (unsigned char)(msf & 0xFFu);
         req[15] = (unsigned char)((msf >> 8) & 0xFFu);
@@ -1425,8 +1453,8 @@ plat_cd_toc(int letter, PlatCdToc *out)
     }
     plat_log_step(started, "cd toc %c: %d tracks, error %d (%s)",
                   letter != 0 ? letter : '?',
-                  (out != NULL && err == 0) ? out->audio_n : 0,
-                  err, err != 0 ? strerror(err) : "ok");
+                  (out != NULL && err == 0) ? out->audio_n : 0, err,
+                  err != 0 ? strerror(err) : "ok");
     return err;
 }
 
@@ -1460,9 +1488,8 @@ plat_cd_play(int letter, unsigned long start_frame, unsigned long nframes)
         g_cd_play = 1;
         g_cd_pause = 0;
     }
-    plat_log_step(started, "cd play %c: error %d (%s)",
-                  letter != 0 ? letter : '?',
-                  err, err != 0 ? strerror(err) : "ok");
+    plat_log_step(started, "cd play %c: error %d (%s)", letter != 0 ? letter : '?', err,
+                  err != 0 ? strerror(err) : "ok");
     return err;
 }
 
@@ -1498,9 +1525,8 @@ plat_cd_stop(int letter)
             g_cd_frame = 0;
         }
     }
-    plat_log_step(started, "cd stop %c: error %d (%s)",
-                  letter != 0 ? letter : '?',
-                  err, err != 0 ? strerror(err) : "ok");
+    plat_log_step(started, "cd stop %c: error %d (%s)", letter != 0 ? letter : '?', err,
+                  err != 0 ? strerror(err) : "ok");
     return err;
 }
 
@@ -1532,8 +1558,7 @@ plat_cd_resume(int letter)
         g_cd_pause = 0;
         g_cd_play = 1;
     }
-    plat_log_step(started, "cd resume %c: error %d (%s)",
-                  letter != 0 ? letter : '?',
+    plat_log_step(started, "cd resume %c: error %d (%s)", letter != 0 ? letter : '?',
                   err, err != 0 ? strerror(err) : "ok");
     return err;
 }
@@ -1582,8 +1607,8 @@ plat_cd_position(int letter, unsigned long *frame, int *playing, int *paused)
             now = plat_msec();
             if (idle_log_ms == 0 || got != idle_log_frame
                 || now - idle_log_ms >= 500ul) {
-                plat_log("cd idle %c: frame %lu status 0x%04x",
-                         letter, got, (unsigned)status);
+                plat_log("cd idle %c: frame %lu status 0x%04x", letter, got,
+                         (unsigned)status);
                 idle_log_ms = now;
                 idle_log_frame = got;
             }
@@ -1668,10 +1693,7 @@ rescan_exists(const char *path)
 static const char *
 rescan_program(void)
 {
-    static const char *const names[] = {
-        "Z:\\RESCAN.COM",
-        "Z:\\SYSTEM\\RESCAN.COM"
-    };
+    static const char *const names[] = {"Z:\\RESCAN.COM", "Z:\\SYSTEM\\RESCAN.COM"};
     unsigned long started;
     int i;
 
@@ -1710,8 +1732,8 @@ rescan_run(const char *prog, int letter)
     saved = dup(1);
     if (saved < 0) {
         err = errno ? errno : EIO;
-        plat_log("dosbox rescan %s %s redirect failed error=%d (%s)",
-                 prog, drive, err, strerror(err));
+        plat_log("dosbox rescan %s %s redirect failed error=%d (%s)", prog, drive, err,
+                 strerror(err));
         return -1;
     }
     nul = open("NUL", O_WRONLY);
@@ -1722,8 +1744,8 @@ rescan_run(const char *prog, int letter)
         }
         dup2(saved, 1);
         close(saved);
-        plat_log("dosbox rescan %s %s redirect failed error=%d (%s)",
-                 prog, drive, err, strerror(err));
+        plat_log("dosbox rescan %s %s redirect failed error=%d (%s)", prog, drive, err,
+                 strerror(err));
         return -1;
     }
     close(nul);
@@ -1733,9 +1755,8 @@ rescan_run(const char *prog, int letter)
     err = errno;
     dup2(saved, 1);
     close(saved);
-    plat_log_step(started, "dosbox rescan %s %s exit=%d error=%d (%s)",
-                  prog, drive, rc, rc < 0 ? err : 0,
-                  rc < 0 && err ? strerror(err) : "none");
+    plat_log_step(started, "dosbox rescan %s %s exit=%d error=%d (%s)", prog, drive, rc,
+                  rc < 0 ? err : 0, rc < 0 && err ? strerror(err) : "none");
     return rc < 0 ? -1 : 1;
 }
 #endif

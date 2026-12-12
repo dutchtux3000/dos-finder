@@ -57,8 +57,7 @@ boot_sync_back(void)
     if (g_synced_back || ui == NULL || ui->back == NULL) {
         return;
     }
-    GrBitBlt(ui->back, 0, 0, GrScreenContext(),
-             0, 0, GrMaxX(), GrMaxY(), GrWRITE);
+    GrBitBlt(ui->back, 0, 0, GrScreenContext(), 0, 0, GrMaxX(), GrMaxY(), GrWRITE);
     g_synced_back = 1;
 }
 
@@ -73,8 +72,7 @@ boot_present(int x1, int y1, int x2, int y2)
         return;
     }
     mb = GrMouseBlock(NULL, x1, y1, x2, y2);
-    GrBitBlt(GrScreenContext(), x1, y1,
-             ui->back, x1, y1, x2, y2, GrWRITE);
+    GrBitBlt(GrScreenContext(), x1, y1, ui->back, x1, y1, x2, y2, GrWRITE);
     GrMouseUnBlock(mb);
 }
 
@@ -111,16 +109,10 @@ boot_draw_chrome(const BootGeom *g)
     oh = g->h + 2 * UI_DIALOG_FRAME;
 
     ui_fill_desktop(0, 0, UI_SCREEN_W - 1, UI_SCREEN_H - 1);
-    ui_drop_shadow(ox, oy, ow, oh);
-    ui_fill_black(ox, oy, ox + ow - 1, oy + oh - 1);
-    ui_fill_white(ox + 1, oy + 1, ox + ow - 2, oy + oh - 2);
-    /* Same 1 px outer line, 2 px gap, and 2 px inner line as alerts. */
-    ui_fill_black(ox + 3, oy + 3, ox + ow - 4, oy + oh - 4);
-    ui_fill_white(g->x, g->y, g->x + g->w - 1, g->y + g->h - 1);
+    ui_draw_modal_frame(ox, oy, ow, oh);
 
     ui_icon_blit(g->x + BOOT_ICON_X, g->y + BOOT_ICON_Y, icon_finder(), 0);
-    ui_text(g->text_x, g->y + BOOT_TITLE_Y, "DOS Finder",
-            GrBlack(), GrWhite());
+    ui_text(g->text_x, g->y + BOOT_TITLE_Y, "DOS Finder", GrBlack(), GrWhite());
 }
 
 static void
@@ -131,12 +123,12 @@ boot_draw_progress(const BootGeom *g)
     ui_fill_white(g->dirty_x1, g->dirty_y1, g->dirty_x2, g->dirty_y2);
 
     if (g_status[0] != '\0') {
-        ui_text_font(&GrFont_PC6x8, g->text_x, g->status_y, g_status,
-                     GrBlack(), GrWhite());
+        ui_text_font(&GrFont_PC6x8, g->text_x, g->status_y, g_status, GrBlack(),
+                     GrWhite());
     }
 
-    GrBox(g->barx, g->bary, g->barx + g->barw - 1,
-          g->bary + UI_PROGRESS_BAR_H - 1, GrBlack());
+    GrBox(g->barx, g->bary, g->barx + g->barw - 1, g->bary + UI_PROGRESS_BAR_H - 1,
+          GrBlack());
     if (g_total > 0 && g_done > 0) {
         fill = (g_done * g->barw) / g_total;
         if (fill > g->barw) {

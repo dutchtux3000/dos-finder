@@ -11,14 +11,45 @@ DJGPP_CC     := $(ROOT)/tools/djgpp/bin/i586-pc-msdosdjgpp-gcc
 DJGPP_AS     := $(ROOT)/tools/djgpp/bin/i586-pc-msdosdjgpp-as
 DJGPP_OBJCOPY := $(ROOT)/tools/djgpp/bin/i586-pc-msdosdjgpp-objcopy
 DJGPP_OBJDUMP := $(ROOT)/tools/djgpp/bin/i586-pc-msdosdjgpp-objdump
+DJGPP_STUBEDIT := $(ROOT)/tools/djgpp/i586-pc-msdosdjgpp/bin/stubedit
+DJGPP_NM := $(ROOT)/tools/djgpp/bin/i586-pc-msdosdjgpp-nm
+DJDIR := $(ROOT)/tools/djgpp/i586-pc-msdosdjgpp
+DXE3GEN := $(DJDIR)/bin/dxe3gen
+DOS_LAUNCHER_MINSTACK := 64k
+CALC_DIR := $(ROOT)/bin/APPS/CALC.APP
+CALC_BUNDLE := $(CALC_DIR)/MAIN.APP $(CALC_DIR)/MANIFEST.INI
+MIXER_DIR := $(ROOT)/bin/APPS/MIXER.APP
+MIXER_BUNDLE := $(MIXER_DIR)/MAIN.APP $(MIXER_DIR)/MANIFEST.INI
+PICTURE_DIR := $(ROOT)/bin/APPS/PICTURE.APP
+PICTURE_BUNDLE := $(PICTURE_DIR)/MAIN.APP $(PICTURE_DIR)/MANIFEST.INI
+EDITOR_DIR := $(ROOT)/bin/APPS/EDITOR.APP
+EDITOR_BUNDLE := $(EDITOR_DIR)/MAIN.APP $(EDITOR_DIR)/MANIFEST.INI
+SOUND_DIR := $(ROOT)/bin/APPS/SOUND.APP
+SOUND_BUNDLE := $(SOUND_DIR)/MAIN.APP $(SOUND_DIR)/MANIFEST.INI
+CD_DIR := $(ROOT)/bin/APPS/CDPLAYER.APP
+CD_BUNDLE := $(CD_DIR)/MAIN.APP $(CD_DIR)/MANIFEST.INI
+HELLO_EXAMPLE := $(ROOT)/sdk/examples/hello
+HELLO_APP := $(ROOT)/build/dos/dev-apps/HELLO.APP
+SND_DIR := $(ROOT)/bin/MODULES/SND
+NET_DIR := $(ROOT)/bin/MODULES
+PIC_DIR := $(NET_DIR)/PIC
 CWSDPMI      := $(ROOT)/bin/CWSDPMI.EXE
+HELP_ZIP     := $(ROOT)/bin/HELP.ZIP
 KBDHOOK_H    := $(ROOT)/build/gen/kbdhook_bytes.h
 
 CC       ?= gcc
 CFLAGS   := -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
             -Wstrict-prototypes -Werror=implicit-function-declaration \
             -fno-common -O2 -I$(MGRX)/include -I$(ROOT)/src \
-            -I$(ROOT)/build/gen -I$(ROOT)/third_party/gm
+            -I$(ROOT)/build/gen -I$(ROOT)/third_party/gm -I$(ROOT)/sdk
+# FINDUI.EXE is built for size. -Os replaces -O2. -ffunction-sections
+# lets the FINDUI link drop unused functions. -fdata-sections is left
+# off: the DJGPP linker script puts .bss.* into the loadable .data
+# section, so zeroed arrays would join the loaded image. Linux, the
+# installer, and DOS tests that compile their own sources stay at -O2.
+DOS_SIZE_FLAGS := -Os -ffunction-sections
+dos_cflags = $(filter-out -O2,$(1)) $(DOS_SIZE_FLAGS)
+DOS_SIZE_STAMP := $(ROOT)/build/dos/.size-flags
 PYTHON   ?= python3
 CURSORS_H := $(ROOT)/build/gen/cursors_data.h
 CURSOR_PNGS := \
@@ -33,7 +64,9 @@ INSTALL_ICON_PNG := $(ROOT)/gfx/icons/install.png
 INSTALL_ICON_LIST := $(ROOT)/src/install/icon.txt
 ICON_PNGS := \
 	$(ROOT)/gfx/icons/folder.png \
+	$(ROOT)/gfx/icons/apps.png \
 	$(ROOT)/gfx/icons/program.png \
+	$(ROOT)/gfx/icons/app.png \
 	$(ROOT)/gfx/icons/document.png \
 	$(ROOT)/gfx/icons/file.png \
 	$(ROOT)/gfx/icons/image.png \
@@ -53,6 +86,7 @@ ICON_PNGS := \
 	$(ROOT)/gfx/icons/finder.png \
 	$(ROOT)/gfx/icons/search.png \
 	$(ROOT)/gfx/icons/settings_general.png \
+	$(ROOT)/gfx/icons/settings_applications.png \
 	$(ROOT)/gfx/icons/settings_screen.png \
 	$(ROOT)/gfx/icons/settings_mouse.png \
 	$(ROOT)/gfx/icons/settings_keyboard.png \
@@ -80,11 +114,9 @@ PC8X14T_LINUX_O := $(ROOT)/build/linux/gen/pc8x14t.o
 PC8X14T_DOS_O := $(ROOT)/build/dos/gen/pc8x14t.o
 GLYPH_PNGS := $(wildcard $(ROOT)/gfx/glyphs/*.png)
 
-# Codecs in their own files. picload.c dispatches to these.
-# PNG, BMP, GIF, TGA, and Softimage PIC stay in picload.c.
-# JPEG is stb_image in pic_jpeg.c so the full raster and the viewer
-# row path share one decoder.
+# Linux links the codecs. DOS builds them as picture DXEs.
 PIC_CODEC_SRCS := \
+	src/apps/picture/pic_stb.c \
 	src/apps/picture/pic_jpeg.c \
 	src/apps/picture/pic_pcx.c \
 	src/apps/picture/pic_pcd.c \
@@ -181,15 +213,23 @@ $(ROOT)/build/ftp-sources/ready: $(FTP_DEP_FILES)
 $(ROOT)/build/ftp-linux/ready: $(ROOT)/build/ftp-sources/ready $(FTP_DEP_FILES)
 	sh $(ROOT)/scripts/build-ftp.sh linux
 
-$(ROOT)/build/ftp-dos/ready: $(ROOT)/build/ftp-sources/ready $(FTP_DEP_FILES) | $(CWSDPMI)
+$(ROOT)/build/ftp-dos/ready: $(ROOT)/build/ftp-sources/ready $(FTP_DEP_FILES) $(ROOT)/scripts/fetch-nasm.sh | $(CWSDPMI)
 	sh $(ROOT)/scripts/build-ftp.sh dos
 
 $(ROOT)/build/linux/net/ftp.o: CFLAGS += $(FTP_CURL_INC)
 $(ROOT)/build/linux/net/ftp.o: $(ROOT)/build/ftp-linux/ready
 $(ROOT)/build/dos/net/ftp.o: CFLAGS += $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc
 $(ROOT)/build/dos/net/ftp.o: $(ROOT)/build/ftp-dos/ready
-$(ROOT)/build/dos/platform/ftp_net.o: CFLAGS += -isystem $(FTP_WATT)/inc -isystem $(FTP_WATT)
-$(ROOT)/build/dos/platform/ftp_net.o: $(ROOT)/build/ftp-dos/ready
+$(ROOT)/build/dos/platform/network_dxe.o: CFLAGS += -isystem $(FTP_WATT)/inc -isystem $(FTP_WATT)
+$(ROOT)/build/dos/platform/network_dxe.o: $(ROOT)/build/ftp-dos/ready
+$(ROOT)/build/dos/platform/curl_dxe.o: CFLAGS += $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc
+$(ROOT)/build/dos/platform/curl_dxe.o: $(ROOT)/build/ftp-dos/ready
+
+CALC_SRCS := src/apps/calc/calc.c src/apps/calc/menu.c
+
+EDITOR_APP_SRCS := $(addprefix src/apps/editor/,editor.c buffer.c commands.c fileio.c find.c state.c view.c)
+
+SETTINGS_SRCS := $(addprefix src/apps/settings/,settings.c general.c applications.c screen.c mouse.c keyboard.c datetime.c network.c)
 
 APP_SRCS := \
 	src/shell/connections.c \
@@ -221,6 +261,13 @@ APP_SRCS := \
 	src/host/menuutil.c \
 	src/host/menubar.c \
 	src/host/open.c \
+	src/host/document.c \
+	src/host/assoc.c \
+	src/host/openwith.c \
+	src/host/app_catalog.c \
+	src/host/app_storage.c \
+	src/host/activity.c \
+	src/host/app_module.c \
 	src/shell/desktop.c \
 	src/shell/folder_view.c \
 	src/shell/folder_prefs.c \
@@ -229,43 +276,39 @@ APP_SRCS := \
 	src/shell/about.c \
 	src/shell/info.c \
 	src/shell/prefs.c \
-	src/apps/settings/settings.c \
+	$(SETTINGS_SRCS) \
 	src/shell/session.c \
-	src/apps/calc/calc.c \
-	src/apps/calc/menu.c \
 	src/apps/search/search.c \
 	src/shell/boot.c \
-	src/apps/editor/editor.c \
-	src/apps/editor/find.c \
+	$(EDITOR_APP_SRCS) \
 	src/apps/editor/menu.c \
-	src/apps/editor/buffer.c \
-	src/apps/editor/view.c \
-	src/apps/editor/fileio.c \
+	src/apps/editor/wrapset.c \
 	src/apps/picture/picture.c \
+	src/apps/picture/info.c \
 	src/apps/picture/menu.c \
 	src/apps/picture/picprog.c \
 	src/apps/picture/picload.c \
+	src/apps/picture/picdxe.c \
 	src/apps/sound/sound.c \
 	src/apps/sound/menu.c \
-	src/apps/mixer/mixer.c \
+	src/apps/sound/soundset.c \
+	src/apps/sound/audioset.c \
+	src/apps/mixer/mixer_host.c \
 	src/apps/sound/volume.c \
 	src/apps/sound/formats.c \
+	src/apps/sound/pcmclip.c \
 	src/apps/sound/fmt_wav.c \
 	src/apps/sound/fmt_mp3.c \
 	src/apps/sound/fmt_mod.c \
 	src/apps/sound/fmt_midi.c \
-	src/apps/sound/wav.c \
+	src/apps/sound/snddxe.c \
 	src/apps/sound/sndmeta.c \
 	src/apps/sound/sndinfo.c \
-	src/apps/sound/midi.c \
-	src/apps/sound/mp3dec.c \
 	src/apps/sound/mp3tags.c \
-	src/apps/sound/moddec.c \
 	src/apps/cd/cdplay.c \
 	src/apps/cd/menu.c \
 	src/platform/plat_memory.c \
 	src/apps/picture/picmeta.c \
-	$(PIC_CODEC_SRCS) \
 	src/platform/plat_input.c \
 	src/platform/plat_clip.c \
 	src/ui/ui_core.c \
@@ -307,26 +350,18 @@ APP_SRCS := \
 	src/platform/memmeter.c \
 	src/platform/cpuid_name.c
 
-FS_TEST_SRCS := \
-	tests/fs_test.c \
-	src/platform/plat_memory.c \
-	src/fs/error.c \
-	src/fs/path.c \
-	src/fs/volume.c \
-	src/fs/folder.c \
-	src/fs/cdaudio.c \
-	src/fs/ops.c \
-	src/fs/trash.c \
-	src/fs/zipfs.c \
-	src/fs/search.c \
-	src/platform/plat_common.c \
-	src/platform/perf.c \
-	src/platform/plat_linux.c
-
-LINUX_SRCS := $(APP_SRCS) src/platform/plat_linux.c \
+LINUX_SRCS := $(APP_SRCS) $(CALC_SRCS) src/apps/mixer/mixer.c $(PIC_CODEC_SRCS) \
+	src/apps/sound/wav.c \
+	src/apps/sound/midi.c \
+	src/apps/sound/mp3dec.c \
+	src/apps/sound/moddec.c \
+	src/platform/plat_linux.c \
 	src/platform/plat_shift.c \
 	src/platform/plat_audio_linux.c src/apps/sound/opl3.c
-DOS_SRCS   := $(APP_SRCS) src/platform/plat_dos.c src/platform/kbd_dos.c \
+DOS_SRCS   := $(filter-out src/apps/picture/picture.c $(EDITOR_APP_SRCS) src/apps/sound/sound.c src/apps/cd/cdplay.c,$(APP_SRCS)) \
+	src/host/picture_bridge.c src/host/editor_bridge.c src/host/sound_bridge.c src/host/cd_bridge.c \
+	src/platform/dxe_dos.c src/platform/net_dxe_host.c \
+	src/platform/plat_dos.c src/platform/kbd_dos.c \
 	src/platform/plat_shift.c \
 	src/platform/plat_audio_dos.c src/platform/plat_mixer_sb16.c
 
@@ -428,28 +463,18 @@ INSTALL_SRCS := \
 INSTALL_LINUX_SRCS := $(INSTALL_SRCS) src/platform/plat_linux.c
 INSTALL_DOS_SRCS   := $(INSTALL_SRCS) src/platform/plat_dos.c src/platform/kbd_dos.c
 
-INSTALL_TEST_SRCS := \
-	tests/install_test.c \
-	src/platform/plat_memory.c \
-	src/install/files.c \
-	src/fs/error.c \
-	src/fs/path.c \
-	src/fs/volume.c \
-	src/fs/folder.c \
-	src/fs/cdaudio.c \
-	src/fs/ops.c \
-	src/fs/trash.c \
-	src/fs/zipfs.c \
-	src/platform/plat_common.c \
-	src/platform/perf.c \
-	src/platform/plat_linux.c
-
 LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(LINUX_SRCS))
 DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(DOS_SRCS))
 UITEST_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(UITEST_LINUX_SRCS))
 UITEST_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(UITEST_DOS_SRCS))
 INSTALL_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux-install/%.o,$(INSTALL_LINUX_SRCS))
 INSTALL_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos-install/%.o,$(INSTALL_DOS_SRCS))
+
+# Rebuild FINDUI objects when DOS_SIZE_FLAGS changes. The recipe leaves
+# the stamp's timestamp alone when the flags are unchanged.
+$(DOS_SIZE_STAMP): FORCE
+	mkdir -p $(dir $@)
+	printf '%s\n' '$(DOS_SIZE_FLAGS)' | cmp -s - $@ || printf '%s\n' '$(DOS_SIZE_FLAGS)' > $@
 
 # kuba--/zip and miniz are C99. The application is gnu11 and does not include zip.h.
 ZIP_C11_FLAGS := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 \
@@ -458,6 +483,30 @@ ZIP_C11_FLAGS := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 \
 # has no declaration. Do not edit the vendored sources for that.
 ZIP_VENDOR_FLAGS := -Wno-unused-function -Wno-unused-parameter -Wno-sign-compare \
 	-include unistd.h
+# App code uses the same allocator on both hosts. Legacy providers
+# obtain the SDK handle on init. Shared codecs use the caller's scope.
+APP_ALLOC_HEADER := $(ROOT)/src/host/app_alloc.h
+
+define track_app_allocations
+$(2): $(APP_ALLOC_HEADER)
+$(2): private APP_ALLOC_FLAGS = -DFINDER_APP_ALLOC_OWNER=$(1) $(3) -include $(APP_ALLOC_HEADER)
+endef
+
+$(eval $(call track_app_allocations,editor_alloc_owner,$(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(EDITOR_APP_SRCS)),-DFINDER_APP_ALLOC_BINDING))
+$(eval $(call track_app_allocations,picture_alloc_owner,$(ROOT)/build/linux/apps/picture/picture.o,-DFINDER_APP_ALLOC_BINDING))
+$(eval $(call track_app_allocations,sound_alloc_owner,$(ROOT)/build/linux/apps/sound/sound.o,-DFINDER_APP_ALLOC_BINDING))
+$(eval $(call track_app_allocations,app_module_alloc_owner,$(ROOT)/build/linux/apps/calc/calc.o $(ROOT)/build/linux/apps/mixer/mixer.o))
+$(eval $(call track_app_allocations,cd_alloc_owner,$(ROOT)/build/linux/apps/cd/cdplay.o,-DFINDER_APP_ALLOC_BINDING))
+$(eval $(call track_app_allocations,help_alloc_owner,$(foreach host,linux dos,$(addprefix $(ROOT)/build/$(host)/apps/help/,topics.o window.o)),-DFINDER_APP_ALLOC_BINDING))
+$(eval $(call track_app_allocations,search_alloc_owner,$(foreach host,linux dos,$(ROOT)/build/$(host)/apps/search/search.o),-DFINDER_APP_ALLOC_BINDING))
+$(eval $(call track_app_allocations,settings_alloc_owner,$(foreach host,linux dos,$(ROOT)/build/$(host)/apps/settings/settings.o),-DFINDER_APP_ALLOC_BINDING))
+$(eval $(call track_app_allocations,settings_alloc_owner,$(foreach host,linux dos,$(ROOT)/build/$(host)/apps/settings/applications.o)))
+APP_CODEC_OBJS := $(foreach host,linux dos, \
+	$(patsubst src/%.c,$(ROOT)/build/$(host)/%.o,$(PIC_CODEC_SRCS)) \
+	$(addprefix $(ROOT)/build/$(host)/apps/sound/,fmt_midi.o pcmclip.o wav.o midi.o mp3dec.o moddec.o) \
+	$(ROOT)/build/$(host)/libtiff/tif_unix.o)
+$(eval $(call track_app_allocations,plat_mem_current_owner,$(APP_CODEC_OBJS)))
+
 ZIP_LINUX_OBJS := $(ROOT)/build/linux/zip/zipio.o $(ROOT)/build/linux/zip/zip.o
 ZIP_DOS_OBJS   := $(ROOT)/build/dos/zip/zipio.o $(ROOT)/build/dos/zip/zip.o
 
@@ -479,6 +528,19 @@ NUKED_OBJ := $(ROOT)/build/linux/sound/nuked_opl3.o
 IBXM_LINUX_OBJ := $(ROOT)/build/linux/sound/ibxm.o
 IBXM_DOS_OBJ := $(ROOT)/build/dos/sound/ibxm.o
 IBXM_ALLOC_H := $(ROOT)/src/apps/sound/ibxm_alloc.h
+SND_CODEC_DOS_OBJS := \
+	$(ROOT)/build/dos/apps/sound/wav.o \
+	$(ROOT)/build/dos/apps/sound/mp3dec.o \
+	$(ROOT)/build/dos/apps/sound/moddec.o \
+	$(ROOT)/build/dos/apps/sound/midi.o
+SND_DXES := $(SND_DIR)/WAV.DXE $(SND_DIR)/MP3.DXE $(SND_DIR)/MOD.DXE $(SND_DIR)/MIDI.DXE
+
+PIC_CODEC_DOS_OBJS := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(PIC_CODEC_SRCS))
+PIC_DXES := $(PIC_DIR)/STB.DXE $(PIC_DIR)/TIFF.DXE $(PIC_DIR)/PCX.DXE $(PIC_DIR)/PCD.DXE
+
+$(DOS_OBJS) $(UITEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) \
+	$(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(SND_CODEC_DOS_OBJS) $(PIC_CODEC_DOS_OBJS) \
+	$(TIFF_DOS_OBJS) $(CPUID_DOS_OBJS): $(DOS_SIZE_STAMP)
 
 # dosroot/C is gitignored. The install guide is copied next to the
 # program only. It is not placed in DESKTOP.
@@ -486,11 +548,8 @@ README_SRC := $(ROOT)/assets/README.TXT
 README_C   := $(ROOT)/dosroot/C/README.TXT
 OLD_WELCOME := $(ROOT)/dosroot/C/WELCOME.TXT $(ROOT)/dosroot/C/DESKTOP/WELCOME.TXT
 
-.PHONY: all bootstrap bootstrap-djgpp linux dos release \
-        uitest uitest-dos run-uitest run-linux run-dosbox test-fs \
-        test-install test-editor test-editor-view test-picture test-picture-info test-sound-info test-damage test-zip test-zip-lfn test-kbd test-settings \
-        test-plat test-platform test-platform-dos test-volume-dos test-cd-dos test-rescan-dos test-progress test-gallery test-menu test-ui-handlers test-folder-state test-folder-place test-app test-calc test-mixer test-session test-audio test-run test-run-dos \
-        test-audio-dos fix-icons \
+.PHONY: all bootstrap bootstrap-djgpp linux dos dos-runtime release \
+        uitest uitest-dos run-uitest run-linux run-dosbox fix-icons \
         install install-dos \
         clean distclean FORCE
 
@@ -501,6 +560,7 @@ bootstrap:
 
 bootstrap-djgpp: bootstrap
 	$(ROOT)/scripts/fetch-djgpp.sh
+	$(ROOT)/scripts/fetch-nasm.sh
 	$(ROOT)/scripts/fetch-cwsdpmi.sh
 	$(ROOT)/scripts/build-mgrx-djgpp.sh
 
@@ -588,37 +648,37 @@ $(ROOT)/build/dos/shell/about.o: $(LICENSE_H) $(BUILD_INFO_H)
 
 C11FLAGS := $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 -I$(ROOT)/third_party/stb
 
-$(ROOT)/build/linux/apps/picture/picload.o: src/apps/picture/picload.c \
+$(ROOT)/build/linux/apps/picture/pic_stb.o: src/apps/picture/pic_stb.c \
 		$(ROOT)/third_party/stb/stb_image.h
 	mkdir -p $(dir $@)
-	$(CC) $(C11FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+	$(CC) $(C11FLAGS) $(APP_ALLOC_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
 
-$(ROOT)/build/dos/apps/picture/picload.o: src/apps/picture/picload.c \
+$(ROOT)/build/dos/apps/picture/pic_stb.o: src/apps/picture/pic_stb.c \
 		$(ROOT)/third_party/stb/stb_image.h
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(C11FLAGS) -MMD -MP -c $< -o $@
+	$(DJGPP_CC) $(call dos_cflags,$(C11FLAGS)) $(APP_ALLOC_FLAGS) -MMD -MP -c $< -o $@
 
 $(ROOT)/build/linux/apps/picture/pic_jpeg.o: src/apps/picture/pic_jpeg.c \
 		$(ROOT)/third_party/stb/stb_image.h
 	mkdir -p $(dir $@)
-	$(CC) $(C11FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+	$(CC) $(C11FLAGS) $(APP_ALLOC_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
 
 $(ROOT)/build/dos/apps/picture/pic_jpeg.o: src/apps/picture/pic_jpeg.c \
 		$(ROOT)/third_party/stb/stb_image.h
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(C11FLAGS) -MMD -MP -c $< -o $@
+	$(DJGPP_CC) $(call dos_cflags,$(C11FLAGS)) $(APP_ALLOC_FLAGS) -MMD -MP -c $< -o $@
 
 # pic_tiff.c includes tiffio.h. The generic rule has no libtiff include path.
 $(ROOT)/build/linux/apps/picture/pic_tiff.o: src/apps/picture/pic_tiff.c \
 		$(TIFF_DIR)/tiffio.h $(TIFF_COMPAT)/tiffconf.h
 	mkdir -p $(dir $@)
-	$(CC) $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 -D__XWIN__ \
+	$(CC) $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 $(APP_ALLOC_FLAGS) -D__XWIN__ \
 		-I$(TIFF_COMPAT) -I$(TIFF_DIR) -MMD -MP -c $< -o $@
 
 $(ROOT)/build/dos/apps/picture/pic_tiff.o: src/apps/picture/pic_tiff.c \
 		$(TIFF_DIR)/tiffio.h $(TIFF_COMPAT)/tiffconf.h
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(filter-out -std=gnu11,$(CFLAGS)) -std=gnu11 \
+	$(DJGPP_CC) $(call dos_cflags,$(filter-out -std=gnu11,$(CFLAGS))) -std=gnu11 $(APP_ALLOC_FLAGS) \
 		-I$(TIFF_COMPAT) -I$(TIFF_DIR) -MMD -MP -c $< -o $@
 
 $(TIFF_LINUX_OBJS): $(TIFF_COMPAT)/tif_config.h $(TIFF_COMPAT)/tiffconf.h \
@@ -628,11 +688,11 @@ $(TIFF_DOS_OBJS): $(TIFF_COMPAT)/tif_config.h $(TIFF_COMPAT)/tiffconf.h \
 
 $(ROOT)/build/linux/libtiff/%.o: $(TIFF_DIR)/%.c
 	mkdir -p $(dir $@)
-	$(CC) $(TIFF_CFLAGS) -c $< -o $@
+	$(CC) $(TIFF_CFLAGS) $(APP_ALLOC_FLAGS) -c $< -o $@
 
 $(ROOT)/build/dos/libtiff/%.o: $(TIFF_DIR)/%.c
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(TIFF_CFLAGS) -c $< -o $@
+	$(DJGPP_CC) $(call dos_cflags,$(TIFF_CFLAGS)) $(APP_ALLOC_FLAGS) -c $< -o $@
 
 $(TIFF_LINUX_A): $(TIFF_LINUX_OBJS)
 	$(AR) rcs $@ $(TIFF_LINUX_OBJS)
@@ -647,7 +707,7 @@ $(ROOT)/build/linux/libcpuid/%.o: $(CPUID_DIR)/%.c
 
 $(ROOT)/build/dos/libcpuid/%.o: $(CPUID_DIR)/%.c
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(CPUID_CFLAGS) -MMD -MP -c $< -o $@
+	$(DJGPP_CC) $(call dos_cflags,$(CPUID_CFLAGS)) -MMD -MP -c $< -o $@
 
 $(CPUID_LINUX_A): $(CPUID_LINUX_OBJS)
 	$(AR) rcs $@ $(CPUID_LINUX_OBJS)
@@ -665,7 +725,7 @@ $(ROOT)/build/linux/platform/cpuid_name.o: src/platform/cpuid_name.c \
 $(ROOT)/build/dos/platform/cpuid_name.o: src/platform/cpuid_name.c \
 		$(CPUID_DIR)/libcpuid.h
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(CFLAGS) -I$(CPUID_DIR) -MMD -MP -c $< -o $@
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -I$(CPUID_DIR) -MMD -MP -c $< -o $@
 
 $(ROOT)/build/linux/zip/zipio.o: src/zip/zipio.c src/zip/zipio.h \
 		$(ROOT)/third_party/zip/zip.h
@@ -680,32 +740,32 @@ $(ROOT)/build/linux/zip/zip.o: $(ROOT)/third_party/zip/zip.c \
 $(ROOT)/build/dos/zip/zipio.o: src/zip/zipio.c src/zip/zipio.h \
 		$(ROOT)/third_party/zip/zip.h
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(ZIP_C11_FLAGS) -MMD -MP -c $< -o $@
+	$(DJGPP_CC) $(call dos_cflags,$(ZIP_C11_FLAGS)) -MMD -MP -c $< -o $@
 
 $(ROOT)/build/dos/zip/zip.o: $(ROOT)/third_party/zip/zip.c \
 		$(ROOT)/third_party/zip/zip.h $(ROOT)/third_party/zip/miniz.h
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(ZIP_C11_FLAGS) $(ZIP_VENDOR_FLAGS) -MMD -MP -c $< -o $@
+	$(DJGPP_CC) $(call dos_cflags,$(ZIP_C11_FLAGS)) $(ZIP_VENDOR_FLAGS) -MMD -MP -c $< -o $@
 
 $(ROOT)/build/linux/apps/sound/mp3dec.o: src/apps/sound/mp3dec.c \
 		$(ROOT)/third_party/minimp3/minimp3.h
 	mkdir -p $(dir $@)
-	$(CC) $(MP3_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+	$(CC) $(MP3_FLAGS) $(APP_ALLOC_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
 
 $(ROOT)/build/dos/apps/sound/mp3dec.o: src/apps/sound/mp3dec.c \
 		$(ROOT)/third_party/minimp3/minimp3.h
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(MP3_FLAGS) -MMD -MP -c $< -o $@
+	$(DJGPP_CC) $(call dos_cflags,$(MP3_FLAGS)) $(APP_ALLOC_FLAGS) -MMD -MP -c $< -o $@
 
 $(ROOT)/build/linux/apps/sound/moddec.o: src/apps/sound/moddec.c \
 		src/apps/sound/moddec.h $(ROOT)/third_party/micromod/ibxm.h
 	mkdir -p $(dir $@)
-	$(CC) $(MOD_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+	$(CC) $(MOD_FLAGS) $(APP_ALLOC_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
 
 $(ROOT)/build/dos/apps/sound/moddec.o: src/apps/sound/moddec.c \
 		src/apps/sound/moddec.h $(ROOT)/third_party/micromod/ibxm.h
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(MOD_FLAGS) -MMD -MP -c $< -o $@
+	$(DJGPP_CC) $(call dos_cflags,$(MOD_FLAGS)) $(APP_ALLOC_FLAGS) -MMD -MP -c $< -o $@
 
 $(IBXM_LINUX_OBJ): $(ROOT)/third_party/micromod/ibxm.c \
 		$(ROOT)/third_party/micromod/ibxm.h $(IBXM_ALLOC_H)
@@ -715,7 +775,7 @@ $(IBXM_LINUX_OBJ): $(ROOT)/third_party/micromod/ibxm.c \
 $(IBXM_DOS_OBJ): $(ROOT)/third_party/micromod/ibxm.c \
 		$(ROOT)/third_party/micromod/ibxm.h $(IBXM_ALLOC_H)
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(MOD_FLAGS) -include $(IBXM_ALLOC_H) -MMD -MP -c $< -o $@
+	$(DJGPP_CC) $(call dos_cflags,$(MOD_FLAGS)) -include $(IBXM_ALLOC_H) -MMD -MP -c $< -o $@
 
 $(ROOT)/build/linux/apps/sound/opl3.o: src/apps/sound/opl3.c $(ROOT)/src/apps/sound/oplwrap.h \
 		$(ROOT)/third_party/nuked-opl3/opl3.h
@@ -733,7 +793,118 @@ $(GM_LINUX_OBJ): $(ROOT)/third_party/gm/gm_bank.c $(ROOT)/third_party/gm/gm_bank
 
 $(GM_DOS_OBJ): $(ROOT)/third_party/gm/gm_bank.c $(ROOT)/third_party/gm/gm_bank.h
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(CFLAGS) -MMD -MP -c $< -o $@
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -MMD -MP -c $< -o $@
+
+# dxe3gen writes dxe_tmp.o in the current directory. Each recipe uses
+# its own work directory so a parallel build does not share that file.
+# dxe_unres.py rejects a relative relocation that is not a call or jump,
+# which is what a raced dxe_tmp.o leaves behind.
+.PHONY: app-sdk dev-hello
+app-sdk:
+	$(PYTHON) $(ROOT)/sdk/export.py $(ROOT) $(ROOT)/build/finder-app-sdk.zip
+
+dev-hello: $(CWSDPMI)
+	$(MAKE) -C $(HELLO_EXAMPLE) SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp \
+		BUILD_DIR=$(ROOT)/build/dos/sdk-hello BUNDLE_DIR=$(HELLO_APP) check
+
+$(CALC_BUNDLE) &: $(CALC_SRCS) src/apps/calc/calc.h src/apps/calc/manifest.ini sdk/finder_app.h sdk/app.mk sdk/calculator.mk sdk/package.py scripts/dxe_unres.py src/host/app_imports.h
+	$(MAKE) -f $(ROOT)/sdk/calculator.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/calc-sdk BUNDLE_DIR=$(CALC_DIR) all
+
+$(MIXER_BUNDLE) &: src/apps/mixer/mixer.c src/apps/mixer/manifest.ini sdk/finder_app.h sdk/app.mk sdk/mixer.mk sdk/package.py scripts/dxe_unres.py src/host/app_imports.h
+	$(MAKE) -f $(ROOT)/sdk/mixer.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/mixer-sdk BUNDLE_DIR=$(MIXER_DIR) all
+
+# Let the SDK submake check all headers used by this private provider.
+$(PICTURE_BUNDLE) &: FORCE | $(MGRX_DJ_LIB)
+	$(MAKE) -f $(ROOT)/sdk/picture.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/picture-sdk BUNDLE_DIR=$(PICTURE_DIR) all
+
+$(EDITOR_BUNDLE) &: FORCE | $(MGRX_DJ_LIB)
+	$(MAKE) -f $(ROOT)/sdk/editor.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/editor-sdk BUNDLE_DIR=$(EDITOR_DIR) all
+
+$(SOUND_BUNDLE) &: FORCE | $(MGRX_DJ_LIB)
+	$(MAKE) -f $(ROOT)/sdk/sound.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/sound-sdk BUNDLE_DIR=$(SOUND_DIR) all
+
+$(CD_BUNDLE) &: FORCE | $(MGRX_DJ_LIB)
+	$(MAKE) -f $(ROOT)/sdk/cd.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/cd-sdk BUNDLE_DIR=$(CD_DIR) all
+
+# --show-exp only reads a name that ends in .DXE, so the check sees
+# build-WAV.DXE and the recipe publishes WAV.DXE after that check passes.
+DXE_ENV = DJDIR=$(DJDIR) PATH=$(DJDIR)/bin:$(ROOT)/tools/djgpp/bin:$$PATH
+
+$(SND_DIR)/%.DXE: $(ROOT)/scripts/dxe_unres.py $(ROOT)/src/apps/sound/snddxe.c
+	rm -rf $(SND_DIR)/$*-work
+	mkdir -p $(SND_DIR)/$*-work
+	cd $(SND_DIR)/$*-work && $(DXE_ENV) $(DXE3GEN) -o $(SND_DIR)/build-$*.DXE -U \
+		-E $(SND_EXPORT) $(filter %.o %.a,$^)
+	rm -rf $(SND_DIR)/$*-work
+	$(DXE_ENV) $(PYTHON) $(ROOT)/scripts/dxe_unres.py --dxe3gen $(DXE3GEN) \
+		--dxe $(SND_DIR)/build-$*.DXE --export $(SND_EXPORT) \
+		--host-exports $(ROOT)/src/apps/sound/snddxe.c
+	mv $(SND_DIR)/build-$*.DXE $@
+
+$(SND_DIR)/WAV.DXE: SND_EXPORT = _wav_api
+$(SND_DIR)/WAV.DXE: $(ROOT)/build/dos/apps/sound/wav.o
+$(SND_DIR)/MP3.DXE: SND_EXPORT = _mp3_api
+$(SND_DIR)/MP3.DXE: $(ROOT)/build/dos/apps/sound/mp3dec.o
+$(SND_DIR)/MOD.DXE: SND_EXPORT = _mod_api
+$(SND_DIR)/MOD.DXE: $(ROOT)/build/dos/apps/sound/moddec.o $(IBXM_DOS_OBJ)
+$(SND_DIR)/MIDI.DXE: SND_EXPORT = _midi_api
+$(SND_DIR)/MIDI.DXE: $(ROOT)/build/dos/apps/sound/midi.o $(GM_DOS_OBJ)
+
+# dxe3gen uses a fixed temporary object. Give each parallel link its own directory.
+$(PIC_DIR)/%.DXE: $(ROOT)/scripts/dxe_unres.py $(ROOT)/src/apps/picture/picdxe.c
+	rm -rf $(PIC_DIR)/$*-work
+	mkdir -p $(PIC_DIR)/$*-work
+	cd $(PIC_DIR)/$*-work && $(DXE_ENV) $(DXE3GEN) -o $(PIC_DIR)/build-$*.DXE -U \
+		-E $(PIC_EXPORT) $(filter %.o %.a,$^)
+	rm -rf $(PIC_DIR)/$*-work
+	$(DXE_ENV) $(PYTHON) $(ROOT)/scripts/dxe_unres.py --dxe3gen $(DXE3GEN) \
+		--dxe $(PIC_DIR)/build-$*.DXE --export $(PIC_EXPORT) \
+		--host-exports $(ROOT)/src/apps/picture/picdxe.c
+	mv $(PIC_DIR)/build-$*.DXE $@
+
+$(PIC_DIR)/STB.DXE: PIC_EXPORT = _pic_codec_stb
+$(PIC_DIR)/STB.DXE: $(ROOT)/build/dos/apps/picture/pic_stb.o $(ROOT)/build/dos/apps/picture/pic_jpeg.o
+$(PIC_DIR)/TIFF.DXE: PIC_EXPORT = _pic_codec_tiff
+$(PIC_DIR)/TIFF.DXE: $(ROOT)/build/dos/apps/picture/pic_tiff.o $(TIFF_DOS_A)
+$(PIC_DIR)/PCX.DXE: PIC_EXPORT = _pic_codec_pcx
+$(PIC_DIR)/PCX.DXE: $(ROOT)/build/dos/apps/picture/pic_pcx.o
+$(PIC_DIR)/PCD.DXE: PIC_EXPORT = _pic_codec_pcd
+$(PIC_DIR)/PCD.DXE: $(ROOT)/build/dos/apps/picture/pic_pcd.o
+
+NET_DXE_CHECK := $(ROOT)/scripts/dxe_unres.py
+NET_DXE_EXPORTS := $(ROOT)/src/platform/net_dxe_exports.h
+NET_DXE_OBJS := $(addprefix $(ROOT)/build/dos/platform/,network_dxe.o curl_dxe.o)
+NET_DXES := $(NET_DIR)/NETWORK.DXE $(NET_DIR)/CURL.DXE
+# The socket API imported by libcurl. Keep the module's other Watt-32
+# symbols private.
+WATT_EXPORTS := accept bind closesocket connect fcntlsocket freeaddrinfo \
+    getaddrinfo getpeername getsockname getsockopt listen poll \
+    recv recvfrom recvmsg send sendmsg sendto setsockopt socket
+
+$(NET_DIR)/NETWORK.DXE: $(ROOT)/build/dos/platform/network_dxe.o $(ROOT)/build/ftp-dos/ready $(NET_DXE_CHECK) $(NET_DXE_EXPORTS) $(ROOT)/Makefile
+	mkdir -p $(NET_DIR) $(ROOT)/build/ftp-dos/network-dxe
+	cd $(ROOT)/build/ftp-dos/network-dxe && $(DXE_ENV) $(DXE3GEN) \
+		-o $(NET_DIR)/build-NETWORK.DXE -U -E _finder_network_api \
+		$(foreach name,$(WATT_EXPORTS),-E _$(name) -u _$(name)) \
+		$< $(FTP_WATT)/lib/libwatt.a --wrap=atexit
+	$(DXE_ENV) $(PYTHON) $(NET_DXE_CHECK) --dxe3gen $(DXE3GEN) \
+		--dxe $(NET_DIR)/build-NETWORK.DXE --host-exports $(NET_DXE_EXPORTS) \
+		--export _finder_network_api $(foreach name,$(WATT_EXPORTS),--export _$(name))
+	mv $(NET_DIR)/build-NETWORK.DXE $@
+
+$(NET_DIR)/CURL.DXE: $(ROOT)/build/dos/platform/curl_dxe.o $(NET_DIR)/NETWORK.DXE $(ROOT)/build/ftp-dos/ready $(NET_DXE_CHECK) $(NET_DXE_EXPORTS) $(ROOT)/Makefile
+	mkdir -p $(ROOT)/build/ftp-dos/curl-dxe
+	ln -sf $(NET_DIR)/NETWORK.DXE $(ROOT)/build/ftp-dos/curl-dxe/NETWORK.DXE
+	cd $(ROOT)/build/ftp-dos/curl-dxe && $(DXE_ENV) $(DXE3GEN) \
+		-o $(NET_DIR)/build-CURL.DXE -U -E _finder_curl_api -P NETWORK.DXE \
+		$< $(call ftp_libs,dos)
+	$(DXE_ENV) $(PYTHON) $(NET_DXE_CHECK) --dxe3gen $(DXE3GEN) \
+		--dxe $(NET_DIR)/build-CURL.DXE --host-exports $(NET_DXE_EXPORTS) \
+		--export _finder_curl_api --dependency $(NET_DIR)/NETWORK.DXE
+	mv $(NET_DIR)/build-CURL.DXE $@
+
+$(NET_DXE_OBJS): $(DOS_SIZE_STAMP)
+-include $(NET_DXE_OBJS:.o=.d)
 
 $(GALLERY_FONTS_H): $(ROOT)/scripts/gallery_fonts.py $(GALLERY_FONT_FNTS)
 	mkdir -p $(dir $@)
@@ -750,13 +921,13 @@ $(PC8X14T_LINUX_O): $(PC8X14T_C)
 
 $(PC8X14T_DOS_O): $(PC8X14T_C)
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(CFLAGS) -MMD -MP -c $< -o $@
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -MMD -MP -c $< -o $@
 
 $(ROOT)/build/linux/uitest/gallery.o $(ROOT)/build/dos/uitest/gallery.o: $(GALLERY_FONTS_H)
 
 $(ROOT)/build/linux/%.o: src/%.c
 	mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+	$(CC) $(CFLAGS) $(APP_ALLOC_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
 
 $(KBDHOOK_H): $(ROOT)/src/platform/kbdhook.S $(ROOT)/scripts/kbdhook_bytes.py
 	mkdir -p $(dir $@)
@@ -770,7 +941,7 @@ $(ROOT)/build/dos-install/platform/kbd_dos.o: $(KBDHOOK_H)
 
 $(ROOT)/build/dos/%.o: src/%.c
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(CFLAGS) -MMD -MP -c $< -o $@
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) $(APP_ALLOC_FLAGS) -MMD -MP -c $< -o $@
 
 $(ROOT)/build/linux-install/%.o: src/%.c
 	mkdir -p $(dir $@)
@@ -782,6 +953,7 @@ $(ROOT)/build/dos-install/%.o: src/%.c
 
 -include $(LINUX_OBJS:.o=.d)
 -include $(DOS_OBJS:.o=.d)
+-include $(PIC_CODEC_DOS_OBJS:.o=.d)
 -include $(PC8X14T_LINUX_O:.o=.d)
 -include $(PC8X14T_DOS_O:.o=.d)
 -include $(UITEST_LINUX_OBJS:.o=.d)
@@ -803,23 +975,54 @@ $(README_C): $(README_SRC)
 	cp $(README_SRC) $@
 	rm -f $(OLD_WELCOME)
 
-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) $(README_C) $(ROOT)/bin/install-linux
+linux: $(HELP_ZIP) $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) $(README_C) $(ROOT)/bin/install-linux
 	rm -f $(OLD_WELCOME)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) \
 		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lasound $(call ftp_libs,linux) -lpthread -lm
 
-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) $(README_C) $(ROOT)/bin/INSTALL.EXE
+dos: dos-runtime
+ifneq ($(wildcard $(HELLO_EXAMPLE)/Makefile),)
+	$(MAKE) dev-hello
+endif
+
+dos-runtime: $(CALC_BUNDLE) $(MIXER_BUNDLE) $(PICTURE_BUNDLE) $(EDITOR_BUNDLE) $(SOUND_BUNDLE) $(CD_BUNDLE) $(HELP_ZIP) $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(SND_DXES) $(PIC_DXES) $(NET_DXES) $(CPUID_DOS_A) $(README_C) $(ROOT)/bin/INSTALL.EXE
 	rm -f $(OLD_WELCOME)
-	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/FINDUI.EXE $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) \
-		$(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(TIFF_DOS_A) $(CPUID_DOS_A) \
-		$(call ftp_libs,dos) $(FTP_WATT)/lib/libwatt.a -L$(MGRX)/lib/dj2 -lmgrx -lm
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -Wl,--gc-sections \
+		-o $(ROOT)/bin/FINDUI.EXE $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) \
+		$(CPUID_DOS_A) \
+		-L$(MGRX)/lib/dj2 -lmgrx -lm
+	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' [Tt] _(wav_open|mp3_open|mod_open|midi_open)$$'; then \
+		echo "FINDUI.EXE still contains a sound decoder"; exit 1; \
+	fi
+	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_pic_codec_(stb|tiff|pcx|pcd)|_TIFFClientOpenExt|_stbi_load_from_memory)$$'; then \
+		echo "FINDUI.EXE still contains a picture decoder"; exit 1; \
+	fi
+	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_picture_app_v1|_finder_picture_v1)$$'; then \
+		echo "FINDUI.EXE still contains the Picture Viewer provider"; exit 1; \
+	fi
+	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_editor_app_v1|_finder_editor_v1|_editor_buffer_insert)$$'; then \
+		echo "FINDUI.EXE still contains the Text Editor provider"; exit 1; \
+	fi
+	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_sound_app_v1|_finder_sound_v1)$$'; then \
+		echo "FINDUI.EXE still contains the Sound Player provider"; exit 1; \
+	fi
+	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_cd_app_v1|_finder_cd_v1)$$'; then \
+		echo "FINDUI.EXE still contains the CD Player provider"; exit 1; \
+	fi
+	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_curl_easy_init|_watt_sock_init|_mbedtls_ssl_init)$$'; then \
+		echo "FINDUI.EXE still contains a networking module"; exit 1; \
+	fi
+	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' _mixer_app_v1$$'; then \
+		echo "FINDUI.EXE still contains the mixer"; exit 1; \
+	fi
 	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections,--wrap=__crt0_glob_function \
 		-o $(ROOT)/bin/FINDER.EXE $(ROOT)/src/launch/launch.c \
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
+	$(DJGPP_STUBEDIT) $(ROOT)/bin/FINDER.EXE minstack=$(DOS_LAUNCHER_MINSTACK)
 
-release: dos
+release: dos-runtime
 	$(PYTHON) $(ROOT)/scripts/release.py --root $(ROOT)
 
 $(ROOT)/bin/install-linux: $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(INSTALL_LINUX_OBJS)
@@ -842,15 +1045,6 @@ uitest-dos: $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/UITEST.EXE $(UITEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) \
 		$(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
 
-# Gallery interaction checks; no graphics mode or event loop.
-test-gallery: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(GALLERY_FONTS_H) $(UITEST_LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(CPUID_LINUX_A)
-	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections,--wrap=ui_cursor_update -o $(ROOT)/bin/gallery_test \
-		$(ROOT)/tests/gallery_test.c \
-		$(filter-out $(ROOT)/build/linux/uitest/gallery.o,$(UITEST_LINUX_OBJS)) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) \
-		$(CPUID_LINUX_A) -L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
-	$(ROOT)/bin/gallery_test
-
 run-uitest: uitest
 	$(ROOT)/bin/ui-gallery $(ARGS)
 
@@ -860,341 +1054,9 @@ run-linux: linux
 run-dosbox: dos
 	$(ROOT)/scripts/run-dosbox.sh $(ARGS)
 
-test-fs: bin $(ZIP_LINUX_OBJS)
-	$(CC) $(CFLAGS) -Wl,--wrap=plat_name_limits,--wrap=plat_host_path,--wrap=plat_block_realloc,--wrap=plat_block_alloc -o $(ROOT)/bin/fs_test $(FS_TEST_SRCS) $(ZIP_LINUX_OBJS)
-	$(ROOT)/bin/fs_test
-
-test-install: bin $(ZIP_LINUX_OBJS) $(MGRX_X11_LIB) $(INSTALL_ICON_H) $(LICENSE_H) $(INSTALL_LINUX_OBJS)
-	$(CC) $(CFLAGS) -o $(ROOT)/bin/install_test $(INSTALL_TEST_SRCS) $(ZIP_LINUX_OBJS)
-	$(ROOT)/bin/install_test
-	$(CC) $(CFLAGS) -D__XWIN__ -DFINDER_INSTALL -o $(ROOT)/bin/install_wizard_test \
-		$(ROOT)/tests/install_wizard_test.c \
-		$(filter-out $(ROOT)/build/linux-install/install/install.o,$(INSTALL_LINUX_OBJS)) \
-		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
-	$(ROOT)/bin/install_wizard_test
-
-test-zip: bin $(ZIP_LINUX_OBJS)
-	$(CC) $(CFLAGS) -Wl,--wrap=plat_name_limits -o $(ROOT)/bin/zip_test \
-		$(ROOT)/tests/zip_test.c \
-		$(ROOT)/src/platform/plat_memory.c \
-		$(ROOT)/src/fs/zipfs.c \
-		$(ROOT)/src/fs/error.c \
-		$(ROOT)/src/fs/path.c \
-		$(ROOT)/src/fs/volume.c \
-		$(ROOT)/src/fs/folder.c \
-		$(ROOT)/src/fs/cdaudio.c \
-		$(ROOT)/src/fs/ops.c \
-		$(ROOT)/src/fs/trash.c \
-		$(ROOT)/src/platform/plat_common.c \
-		$(ROOT)/src/platform/perf.c \
-		$(ROOT)/src/platform/plat_linux.c \
-		$(ZIP_LINUX_OBJS) -lm
-	$(ROOT)/bin/zip_test
-
-test-app: bin $(ZIP_LINUX_OBJS) $(ICONS_H)
-	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections,--wrap=plat_eject,--wrap=plat_name_limits -o $(ROOT)/bin/app_commands_test \
-		$(ROOT)/tests/app_commands_test.c $(ROOT)/src/shell/selection.c $(ROOT)/src/shell/desktop_model.c \
-		$(ROOT)/src/shell/file_commands.c $(ROOT)/src/shell/archive_commands.c $(ROOT)/src/shell/file_clipboard.c \
-		$(ROOT)/src/shell/dragdrop.c $(ROOT)/src/shell/connection_files.c $(ROOT)/src/net/profile.c $(ROOT)/src/ui/ui_draw.c \
-		$(ROOT)/src/fileui/icons.c $(ROOT)/src/res/icons.c $(ROOT)/src/shell/menu_state.c \
-		$(ROOT)/src/shell/operation_ui.c $(ROOT)/src/shell/folder_state.c \
-		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
-	$(ROOT)/bin/app_commands_test
-	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/connection_eject_test \
-		$(ROOT)/tests/connection_eject_test.c $(ROOT)/src/shell/desktop_model.c \
-		$(ROOT)/src/ui/ui_controls.c $(ROOT)/src/ui/ui_draw.c $(ROOT)/src/ui/ui_window.c \
-		$(ROOT)/src/ui/ui_scroll.c $(ROOT)/src/ui/ui_wheel.c
-	$(ROOT)/bin/connection_eject_test
-
-test-folder-state: bin $(ZIP_LINUX_OBJS)
-	$(CC) $(CFLAGS) -Wl,--wrap=plat_block_alloc -o $(ROOT)/bin/folder_state_test \
-		$(ROOT)/tests/folder_state_test.c $(ROOT)/src/shell/folder_state.c \
-		$(ROOT)/src/shell/folder_prefs.c $(ROOT)/src/net/profile.c \
-		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
-	$(ROOT)/bin/folder_state_test
-
-test-folder-place: bin
-	$(CC) $(CFLAGS) -o $(ROOT)/bin/folder_place_test \
-		$(ROOT)/tests/folder_place_test.c $(ROOT)/src/shell/folder_place.c
-	$(ROOT)/bin/folder_place_test
-
-test-editor: bin $(MGRX_X11_LIB) $(PC8X14T_LINUX_O)
-	$(CC) $(filter-out -I$(MGRX)/include,$(CFLAGS)) -o $(ROOT)/bin/editor_wrap_test \
-		$(ROOT)/tests/editor_wrap_test.c $(ROOT)/src/apps/editor/buffer.c
-	$(ROOT)/bin/editor_wrap_test
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_font_test \
-		$(ROOT)/tests/editor_font_test.c $(PC8X14T_LINUX_O) \
-		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
-	$(ROOT)/bin/editor_font_test
-
-test-editor-view: bin $(ZIP_LINUX_OBJS)
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/editor_view_test \
-		$(ROOT)/tests/editor_view_test.c $(ROOT)/src/apps/editor/view.c $(ROOT)/src/apps/editor/buffer.c
-	$(ROOT)/bin/editor_view_test
-	$(CC) $(CFLAGS) -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/editor_damage_test \
-		$(ROOT)/tests/editor_damage_test.c $(ROOT)/src/apps/editor/view.c \
-		$(ROOT)/src/apps/editor/buffer.c $(ROOT)/src/ui/damage.c \
-		$(ROOT)/src/ui/ui_window.c $(ROOT)/src/ui/ui_scroll.c
-	$(ROOT)/bin/editor_damage_test
-	$(CC) $(CFLAGS) -D__XWIN__ -Wl,--wrap=fread,--wrap=ferror -o $(ROOT)/bin/editor_fileio_test \
-		$(ROOT)/tests/editor_fileio_test.c $(ROOT)/src/apps/editor/fileio.c $(ROOT)/src/apps/editor/buffer.c \
-		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
-	$(ROOT)/bin/editor_fileio_test
-
-test-run: bin
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/run_test $(ROOT)/tests/run_test.c
-	$(ROOT)/bin/run_test
-
-test-run-dos: $(CWSDPMI) bin
-	mkdir -p $(ROOT)/build/dos-launch-test
-	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections,--wrap=__crt0_glob_function,--wrap=getch,--wrap=kbhit \
-		-o $(ROOT)/bin/LAUNTEST.EXE \
-		$(ROOT)/src/launch/launch.c $(ROOT)/tests/launch_keys.c \
-		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
-	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/build/dos-launch-test/FINDUI.EXE $(ROOT)/tests/launch_worker.c
-	$(ROOT)/scripts/run-platform-test.sh LAUNTEST.EXE LAUNCH.OUT --log $(ROOT)/build/dos-launch-test/FINDUI.EXE
-
-test-session: bin
-	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/session_test \
-		$(ROOT)/tests/session_test.c $(ROOT)/src/fs/path.c $(ROOT)/src/ui/ui_window.c $(ROOT)/src/shell/window.c
-	$(ROOT)/bin/session_test
-	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/session_quit_test \
-		$(ROOT)/tests/session_quit_test.c $(ROOT)/src/apps/editor/editor.c $(ROOT)/src/apps/editor/buffer.c
-	$(ROOT)/bin/session_quit_test
-
-test-settings: bin $(ICONS_H)
-	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/settings_test \
-		$(ROOT)/tests/settings_test.c $(ROOT)/src/shell/prefs.c \
-		$(ROOT)/src/shell/first_use.c \
-		$(ROOT)/src/saver/saver.c \
-		$(ROOT)/src/shell/session.c $(ROOT)/src/fs/path.c \
-		$(ROOT)/src/platform/ftp_net.c $(ROOT)/src/res/icons.c \
-		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_input.c \
-		$(ROOT)/src/ui/ui_keyboard.c $(ROOT)/src/ui/ui_field.c \
-		$(ROOT)/src/ui/ui_window.c $(ROOT)/src/ui/ui_scroll.c \
-		$(ROOT)/src/ui/ui_wheel.c $(ROOT)/src/ui/datetime.c \
-		$(ROOT)/src/fileui/fields.c \
-		$(ROOT)/src/ui/ui_controls.c
-	$(ROOT)/bin/settings_test
-
-test-mixer: bin
-	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/mixer_test \
-		$(ROOT)/tests/mixer_test.c $(ROOT)/src/apps/sound/volume.c
-	$(ROOT)/bin/mixer_test
-	$(CC) $(CFLAGS) -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/mixer_linux_test \
-		$(ROOT)/tests/mixer_linux_test.c $(ROOT)/src/platform/plat_audio_linux.c \
-		$(ROOT)/src/apps/sound/volume.c
-	$(ROOT)/bin/mixer_linux_test
-
-test-calc: bin
-	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/calc_test $(ROOT)/tests/calc_test.c \
-		$(ROOT)/src/ui/ui_controls.c $(ROOT)/src/ui/ui_draw.c \
-		$(ROOT)/src/ui/damage.c
-	$(ROOT)/bin/calc_test
-
-test-menu: bin
-	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/menu_blink_test \
-		$(ROOT)/tests/menu_blink_test.c $(ROOT)/src/ui/ui_menu.c $(ROOT)/src/ui/datetime.c
-	$(ROOT)/bin/menu_blink_test
-
-# Link the toolkit without Finder, editor, or gallery application stubs.
-UI_HANDLERS_TEST_OBJS := $(filter-out $(ROOT)/build/linux/shell/% $(ROOT)/build/linux/uitest/% $(ROOT)/build/linux/ui/ui_core.o $(ROOT)/build/linux/platform/cpuid_name.o,$(UITEST_LINUX_OBJS))
-UI_TOOLKIT_TEST_OBJS := $(filter-out $(ROOT)/build/linux/fileui/% $(ROOT)/build/linux/fs/%,$(UI_HANDLERS_TEST_OBJS))
-test-ui-handlers: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS)
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui_handlers_test \
-		$(ROOT)/tests/ui_handlers_test.c $(UI_TOOLKIT_TEST_OBJS) \
-		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
-	$(ROOT)/bin/ui_handlers_test
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui_occlusion_test \
-		$(ROOT)/tests/ui_occlusion_test.c $(UI_TOOLKIT_TEST_OBJS) \
-		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
-	$(ROOT)/bin/ui_occlusion_test
-	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/picker_seed_test \
-		$(ROOT)/tests/picker_seed_test.c $(ROOT)/src/fs/path.c
-	$(ROOT)/bin/picker_seed_test
-	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/ui_dialog_test $(ROOT)/tests/ui_dialog_test.c $(ROOT)/src/ui/ui_controls.c
-	$(ROOT)/bin/ui_dialog_test
-
-test-kbd: $(KBDHOOK_H) bin
-	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/KBDTEST.EXE \
-		$(ROOT)/tests/kbd_dos.c $(ROOT)/src/platform/kbd_dos.c
-	$(ROOT)/scripts/run-kbd-test.sh
-
-test-audio: bin $(IBXM_LINUX_OBJ)
-	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
-		-Wstrict-prototypes -Werror=implicit-function-declaration \
-		-fno-common -O2 -I$(ROOT)/src -I$(ROOT)/third_party/minimp3 \
-		-I$(ROOT)/third_party/micromod \
-		-I$(ROOT)/third_party/gm \
-		-DTONE_MP3=\"$(ROOT)/tests/audio/tone.mp3\" \
-		-DTONE_MOD=\"$(ROOT)/tests/audio/tone.mod\" \
-		-DTONE_S3M=\"$(ROOT)/tests/audio/tone.s3m\" \
-		-DTONE_XM=\"$(ROOT)/tests/audio/tone.xm\" \
-		-o $(ROOT)/bin/audio_test \
-		$(ROOT)/tests/audio_test.c $(ROOT)/src/apps/sound/volume.c \
-		$(ROOT)/src/platform/plat_mixer_sb16.c \
-		$(ROOT)/src/apps/sound/wav.c \
-		$(ROOT)/src/apps/sound/midi.c $(ROOT)/src/apps/sound/mp3dec.c $(ROOT)/src/apps/sound/mp3tags.c \
-		$(ROOT)/src/apps/sound/moddec.c \
-		$(ROOT)/src/platform/plat_memory.c $(IBXM_LINUX_OBJ) \
-		$(ROOT)/third_party/gm/gm_bank.c -lm
-	$(ROOT)/bin/audio_test
-
-test-audio-dos: $(CWSDPMI) bin $(IBXM_DOS_OBJ) $(ROOT)/build/dos/apps/sound/moddec.o
-	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections \
-		-o $(ROOT)/bin/AUDTEST.EXE $(ROOT)/tests/audio_dos_test.c \
-		$(ROOT)/src/platform/plat_audio_dos.c \
-		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c \
-		$(ROOT)/src/platform/plat_memory.c $(IBXM_DOS_OBJ) $(ROOT)/build/dos/apps/sound/moddec.o
-	$(ROOT)/scripts/run-platform-test.sh AUDTEST.EXE AUDIO.OUT
-
-test-picture: bin $(TIFF_LINUX_A)
-	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
-		-Wstrict-prototypes -Werror=implicit-function-declaration \
-		-fno-common -O2 -I$(ROOT)/src \
-		-o $(ROOT)/bin/picture_prog_test \
-		$(ROOT)/tests/picture_prog_test.c $(ROOT)/src/apps/picture/picprog.c
-	$(ROOT)/bin/picture_prog_test
-	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
-		-Wstrict-prototypes -Werror=implicit-function-declaration \
-		-fno-common -O2 -I$(ROOT)/src -I$(ROOT)/third_party/stb \
-		-I$(TIFF_COMPAT) -I$(TIFF_DIR) \
-		-DPCD_EXAMPLE=\"$(ROOT)/docs/references/formats/example.pcd\" \
-		-o $(ROOT)/bin/picture_test \
-		$(ROOT)/tests/picture_test.c $(ROOT)/src/apps/picture/picload.c \
-		$(ROOT)/src/apps/picture/picprog.c \
-		$(ROOT)/src/platform/plat_memory.c \
-		$(ROOT)/src/apps/picture/picmeta.c \
-		$(addprefix $(ROOT)/,$(PIC_CODEC_SRCS)) \
-		$(TIFF_LINUX_A) -lm
-	$(ROOT)/bin/picture_test
-
-ZIP_LFN_DOS_OBJS := $(addprefix $(ROOT)/build/dos/, \
-    fs/error.o fs/path.o fs/volume.o fs/folder.o fs/cdaudio.o fs/ops.o fs/zipfs.o fs/search.o \
-    platform/plat_common.o platform/perf.o platform/plat_dos.o platform/plat_memory.o platform/kbd_dos.o) $(ZIP_DOS_OBJS)
-
-test-zip-lfn: bin $(ZIP_LFN_DOS_OBJS)
-	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/ziplfn.exe \
-		$(ROOT)/tests/zip_lfn_dos_test.c $(ZIP_LFN_DOS_OBJS) -lm
-	$(ROOT)/scripts/run-zip-lfn-test.sh
-
-test-picture-info: bin
-	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/picture_info_test \
-		$(ROOT)/tests/picture_info_test.c $(ROOT)/src/apps/picture/picmeta.c $(ROOT)/src/platform/perf.c
-	$(ROOT)/bin/picture_info_test
-
-test-sound-info: bin
-	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
-		-Wstrict-prototypes -Werror=implicit-function-declaration \
-		-fno-common -O2 -I$(ROOT)/src \
-		-DSOUND_AUDIO_DIR=\"$(ROOT)/tests/audio\" \
-		-o $(ROOT)/bin/sound_info_test \
-		$(ROOT)/tests/sound_info_test.c \
-		$(ROOT)/src/apps/sound/mp3tags.c \
-		$(ROOT)/src/apps/sound/sndmeta.c \
-		$(ROOT)/src/apps/sound/sndinfo.c
-	$(ROOT)/bin/sound_info_test
-
-test-damage: bin
-	$(CC) $(CFLAGS) -o $(ROOT)/bin/damage_test \
-		$(ROOT)/tests/damage_test.c $(ROOT)/src/ui/damage.c
-	$(ROOT)/bin/damage_test
-
-test-progress: bin
-	$(CC) $(CFLAGS) -o $(ROOT)/bin/progress_fill_test \
-		$(ROOT)/tests/progress_fill_test.c
-	$(ROOT)/bin/progress_fill_test
-	$(CC) $(CFLAGS) -D__XWIN__ -ffunction-sections -fdata-sections -Wl,--gc-sections \
-		-o $(ROOT)/bin/ui_progress_test tests/ui_progress_test.c
-	$(ROOT)/bin/ui_progress_test
-
-test-platform: bin
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/platform_backend_test \
-		$(ROOT)/tests/platform_backend_test.c $(ROOT)/src/platform/plat_memory.c \
-		$(ROOT)/src/platform/plat_input.c
-	$(ROOT)/bin/platform_backend_test
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/keyboard_backend_test \
-		$(ROOT)/tests/keyboard_backend_test.c $(ROOT)/src/ui/ui_keyboard.c
-	$(ROOT)/bin/keyboard_backend_test
-
-# Intercept only BIOS/mouse calls; allocator uses real guest DPMI services.
-test-platform-dos: bin
-	mkdir -p $(ROOT)/build/platform-test-objects
-	$(DJGPP_CC) $(CFLAGS) -D__dpmi_int=backend_test_interrupt -c \
-		$(ROOT)/src/platform/plat_input.c -o $(ROOT)/build/platform-test-objects/input.o
-	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/PLATTEST.EXE \
-		$(ROOT)/tests/platform_backend_test.c $(ROOT)/src/platform/plat_memory.c \
-		$(ROOT)/build/platform-test-objects/input.o
-	$(ROOT)/scripts/run-platform-test.sh
-	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections,--wrap=__dpmi_get_memory_information,--wrap=__dpmi_get_capabilities \
-		-Wl,--wrap=__dpmi_get_free_memory_information,--wrap=__dpmi_allocate_memory \
-		-o $(ROOT)/bin/MEMTEST.EXE $(ROOT)/tests/memory_dos_test.c \
-		$(ROOT)/src/platform/plat_memory.c $(ROOT)/src/platform/plat_dos.c \
-		$(ROOT)/src/platform/plat_common.c
-	$(ROOT)/scripts/run-platform-test.sh MEMTEST.EXE MEMORY.OUT
-
-test-volume-dos: bin
-	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections,--wrap=plat_list_drives,--wrap=plat_drive_kind \
-		-Wl,--wrap=_is_cdrom_drive,--wrap=_dos_getdiskfree,--wrap=findfirst,--wrap=__dpmi_int \
-		-o $(ROOT)/bin/VOLTEST.EXE $(ROOT)/tests/volume_dos_test.c \
-		$(ROOT)/src/fs/volume.c $(ROOT)/src/fs/error.c \
-		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
-	$(ROOT)/scripts/run-platform-test.sh VOLTEST.EXE VOLUME.OUT
-	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections,--wrap=biosequip,--wrap=_is_cdrom_drive \
-		-Wl,--wrap=getmntent,--wrap=__dpmi_int \
-		-o $(ROOT)/bin/DRIVTEST.EXE $(ROOT)/tests/drive_dos_test.c \
-		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
-	$(ROOT)/scripts/run-platform-test.sh DRIVTEST.EXE DRIVE.OUT
-
-test-cd-dos: bin
-	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections,--wrap=_is_cdrom_drive,--wrap=__dpmi_int \
-		-o $(ROOT)/bin/CDTEST.EXE $(ROOT)/tests/cd_dos_test.c \
-		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
-	$(ROOT)/scripts/run-platform-test.sh CDTEST.EXE CD.OUT
-
-test-rescan-dos: bin
-	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections \
-		-o $(ROOT)/bin/RESCAN.EXE $(ROOT)/tests/rescan_dos_test.c \
-		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
-	$(ROOT)/scripts/run-rescan-test.sh
-
-test-plat: bin $(CPUID_LINUX_A)
-	$(CC) $(CFLAGS) -I$(CPUID_DIR) \
-		-DCPU_FIXTURE='"$(ROOT)/tests/fixtures/pentium-ii-dixon.cpuid"' \
-		-DCPU_BRAND_FIXTURE='"$(ROOT)/tests/fixtures/pentium-ii-brand.cpuid"' \
-		-o $(ROOT)/bin/plat_info_test \
-		$(ROOT)/tests/plat_info_test.c \
-		$(ROOT)/src/platform/cpuid_name.c \
-		$(ROOT)/src/platform/plat_common.c \
-		$(ROOT)/src/platform/perf.c \
-		$(ROOT)/src/platform/memmeter.c \
-		$(ROOT)/src/shell/switches.c \
-		$(ROOT)/src/platform/plat_linux.c \
-		$(CPUID_LINUX_A)
-	$(ROOT)/bin/plat_info_test
-
 clean:
 	rm -f $(ROOT)/build/finder-*.zip $(ROOT)/build/FINDER.ZIP
-	rm -f $(ROOT)/bin/MEMTEST.EXE $(ROOT)/bin/VOLTEST.EXE $(ROOT)/bin/DRIVTEST.EXE $(ROOT)/bin/CDTEST.EXE $(ROOT)/bin/AUDTEST.EXE $(ROOT)/bin/RESCAN.EXE $(ROOT)/bin/RESCANTEST.EXE
+	rm -f $(ROOT)/bin/MEMTEST.EXE $(ROOT)/bin/VOLTEST.EXE $(ROOT)/bin/DRIVTEST.EXE $(ROOT)/bin/CDTEST.EXE $(ROOT)/bin/AUDTEST.EXE $(ROOT)/bin/RESCAN.EXE $(ROOT)/bin/RESCANTEST.EXE $(ROOT)/bin/SAVETEST.EXE $(ROOT)/bin/save_test
 	rm -f $(ROOT)/bin/finder-linux \
 		$(ROOT)/bin/editor_wrap_test $(ROOT)/bin/editor_font_test $(ROOT)/bin/editor_view_test $(ROOT)/bin/editor_damage_test $(ROOT)/bin/picture_test $(ROOT)/bin/audio_test $(ROOT)/bin/fs_test \
 		$(ROOT)/bin/install_test $(ROOT)/bin/install_wizard_test $(ROOT)/bin/install-linux \
@@ -1202,60 +1064,28 @@ clean:
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/ui_progress_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/ui_occlusion_test $(ROOT)/bin/ui_controls_test $(ROOT)/bin/fileui_progress_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test
 	rm -f $(ROOT)/bin/connection_eject_test $(ROOT)/bin/FTPTEST.EXE $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test $(ROOT)/bin/run_test $(ROOT)/bin/LAUNTEST.EXE
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE $(ROOT)/bin/gallery_test
-	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/FINDUI.EXE $(ROOT)/bin/INSTALL.EXE
+	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/FINDUI.EXE $(ROOT)/bin/INSTALL.EXE $(HELP_ZIP) \
+		$(ROOT)/bin/SNDTEST.EXE $(ROOT)/bin/PICTEST.EXE $(ROOT)/bin/CALCTEST.EXE $(ROOT)/bin/PICAPP.EXE $(ROOT)/bin/EDAPP.EXE $(ROOT)/bin/CDAPP.EXE
+	rm -rf $(ROOT)/bin/MODULES $(CALC_DIR) $(MIXER_DIR) $(PICTURE_DIR) $(EDITOR_DIR) $(SOUND_DIR) $(CD_DIR)
 	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos \
 		$(ROOT)/build/linux-install $(ROOT)/build/dos-install \
 		$(ROOT)/build/gen $(ROOT)/build/ftp-sources $(ROOT)/build/ftp-linux $(ROOT)/build/ftp-dos $(ROOT)/build/dosbox-run $(ROOT)/build/platform-test-objects $(ROOT)/build/dos-launch-test
 
 distclean: clean
 	rm -rf $(ROOT)/third_party/mgrx-1.5.1 $(ROOT)/third_party/mbedtls \
-		$(ROOT)/third_party/curl-8.23.0 $(ROOT)/third_party/watt32 $(ROOT)/tools/djgpp
+		$(ROOT)/third_party/curl-8.23.0 $(ROOT)/third_party/watt32 $(ROOT)/tools/djgpp $(ROOT)/tools/nasm
 	rm -f $(ROOT)/bin/CWSDPMI.EXE
 
-HELP_NAMES := desktop folder editor picture sound cd search calc settings about license info open save pickdir help mixer firstuse trash redraw perf mem connections install
-HELP_HEADERS := $(addprefix $(ROOT)/build/gen/help_,$(addsuffix .h,$(HELP_NAMES)))
-$(ROOT)/build/gen/help_%.h: $(ROOT)/assets/help/%.md $(ROOT)/scripts/txt2c.py
-	$(PYTHON) $(ROOT)/scripts/txt2c.py --src $< --out $@ --name g_help_$*
+HELP_TOPICS := $(filter-out $(ROOT)/assets/help/install.md,$(wildcard $(ROOT)/assets/help/*.md))
+HELP_INSTALL_H := $(ROOT)/build/gen/help_install.h
 
-$(ROOT)/build/linux/apps/help/topics.o $(ROOT)/build/dos/apps/help/topics.o: $(HELP_HEADERS)
-$(ROOT)/build/linux-install/apps/help/topics.o $(ROOT)/build/dos-install/apps/help/topics.o: $(ROOT)/build/gen/help_install.h
+$(HELP_ZIP): $(HELP_TOPICS) $(ROOT)/assets/help $(ROOT)/Makefile | bin
+	$(PYTHON) -m zipfile -c $@.tmp $(HELP_TOPICS)
+	mv $@.tmp $@
 
-.PHONY: test-help
-test-help: bin $(HELP_HEADERS)
-	$(CC) $(CFLAGS) -DHELP_ASSET_DIR='"$(ROOT)/assets/help"' \
-		-o $(ROOT)/bin/help_test tests/help_test.c src/apps/help/markdown.c src/apps/help/topics.c
-	$(ROOT)/bin/help_test
-	$(CC) $(CFLAGS) -DFINDER_INSTALL -o $(ROOT)/bin/help_install_test \
-		tests/help_install_test.c src/apps/help/markdown.c src/apps/help/topics.c
-	$(ROOT)/bin/help_install_test
+$(HELP_INSTALL_H): $(ROOT)/assets/help/install.md $(ROOT)/scripts/txt2c.py
+	$(PYTHON) $(ROOT)/scripts/txt2c.py --src $< --out $@ --name g_help_install
 
-.PHONY: test-help-ui
-test-help-ui: $(ROOT)/build/linux/shell/window.o bin $(HELP_HEADERS) $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS)
-	$(CC) $(CFLAGS) -D__XWIN__ -Wl,--wrap=GrSleep -o $(ROOT)/bin/help_window_test \
-		tests/help_window_test.c src/apps/help/markdown.c src/apps/help/topics.c $(ROOT)/build/linux/shell/window.o \
-		$(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS) \
-		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lm
-	$(ROOT)/bin/help_window_test
+$(ROOT)/build/linux-install/apps/help/topics.o $(ROOT)/build/dos-install/apps/help/topics.o: $(HELP_INSTALL_H)
 
-.PHONY: test-ui-controls
-test-ui-controls: bin
-	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/ui_controls_test tests/ui_controls_test.c
-	$(ROOT)/bin/ui_controls_test
-
-.PHONY: test-fileui
-test-fileui: bin
-	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections \
-		-o $(ROOT)/bin/fileui_progress_test tests/fileui_progress_test.c \
-		src/fileui/progress.c src/fs/path.c
-	$(ROOT)/bin/fileui_progress_test
-
-.PHONY: test-ftp-dos
-test-ftp-dos: bin $(KBDHOOK_H) $(ROOT)/build/ftp-dos/ready
-	$(DJGPP_CC) $(CFLAGS) $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc -isystem $(FTP_WATT) \
-		-ffunction-sections -fdata-sections -Wl,--gc-sections \
-		-o $(ROOT)/bin/FTPTEST.EXE tests/ftp_backend_test.c \
-		src/net/profile.c src/net/ftp.c src/platform/ftp_net.c \
-		src/fs/folder.c src/fs/path.c src/fs/error.c src/platform/plat_dos.c \
-		src/platform/plat_common.c src/platform/plat_memory.c src/platform/kbd_dos.c \
-		$(call ftp_libs,dos) $(FTP_WATT)/lib/libwatt.a
-	sh $(ROOT)/scripts/run-ftp-test.sh
+include $(ROOT)/tests/tests.mk

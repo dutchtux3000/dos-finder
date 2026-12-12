@@ -10,8 +10,8 @@
 #include "platform/plat.h"
 
 static void
-add_icon(int x, int y, const UiIcon *ic, const char *label,
-         int vol, int folder, int trash, const char *path, int readonly)
+add_icon(int x, int y, const UiIcon *ic, const char *label, int vol, int folder,
+         int trash, const char *path, int readonly)
 {
     UiState *ui;
     UiDeskIcon *d;
@@ -77,9 +77,9 @@ vol_icon(const Volume *v)
 }
 
 static const UiIcon *
-ent_icon(const FolderEntry *e)
+ent_icon(const FolderEntry *e, const char *path)
 {
-    return icon_for_name(e->attr & FS_ATTR_DIR, e->label);
+    return icon_for_name(e->attr & FS_ATTR_DIR, e->label, path);
 }
 
 static int
@@ -179,8 +179,12 @@ desktop_rebuild(void)
     x = x_right;
     y = y_start;
 
-    if (nconn > slots - vkeep) nconn = slots - vkeep;
-    if (fkeep > slots - vkeep - nconn) fkeep = slots - vkeep - nconn;
+    if (nconn > slots - vkeep) {
+        nconn = slots - vkeep;
+    }
+    if (fkeep > slots - vkeep - nconn) {
+        fkeep = slots - vkeep - nconn;
+    }
     for (i = 0; i < vkeep + nconn; i++) {
         v = i < vkeep ? fs_volume_at(i) : NULL;
         connection = i >= vkeep ? app_connection_at(i - vkeep) : NULL;
@@ -226,7 +230,7 @@ desktop_rebuild(void)
         if (!desk_locked && (files[i].attr & FS_ATTR_RDONLY) != 0) {
             ro = 1;
         }
-        add_icon(x, y, ent_icon(&files[i]), files[i].label, 0,
+        add_icon(x, y, ent_icon(&files[i], path), files[i].label, 0,
                  (files[i].attr & FS_ATTR_DIR) ? 1 : 0, 0, path, ro);
         y += cell;
     }
@@ -237,8 +241,8 @@ desktop_rebuild(void)
     if (fs_trash_count() > 0) {
         tic = icon_trash_full();
     }
-    add_icon(x_right, trash_y, tic, "Trash", 0, 0, 1,
-             trash[0] != '\0' ? trash : NULL, 0);
+    add_icon(x_right, trash_y, tic, "Trash", 0, 0, 1, trash[0] != '\0' ? trash : NULL,
+             0);
 
     for (i = 0; i < ui->ndesk; i++) {
         if (app_desktop_item(i)->is_trash) {
@@ -289,8 +293,8 @@ desktop_icon_overlap(const UiState *ui, const UiWindow *w, int *right)
         boxes[0].y = icon->y;
         boxes[0].w = boxes[0].h = UI_ICON;
         ui_screen_label_box(icon->x + UI_ICON / 2,
-                            icon->y + UI_ICON + UI_ICON_LABEL_GAP,
-                            icon->label, UI_SCREEN_W, &boxes[1]);
+                            icon->y + UI_ICON + UI_ICON_LABEL_GAP, icon->label,
+                            UI_SCREEN_W, &boxes[1]);
         for (j = 0; j < 2; j++) {
             if (boxes[j].y >= w->y + shadow_h || boxes[j].y + boxes[j].h <= w->y) {
                 continue;
@@ -298,8 +302,8 @@ desktop_icon_overlap(const UiState *ui, const UiWindow *w, int *right)
             if (boxes[j].x < *right) {
                 *right = boxes[j].x;
             }
-            if (ui_damage_overlap(w->x, w->y, shadow_w, shadow_h,
-                                  boxes[j].x, boxes[j].y, boxes[j].w, boxes[j].h)) {
+            if (ui_damage_overlap(w->x, w->y, shadow_w, shadow_h, boxes[j].x,
+                                  boxes[j].y, boxes[j].w, boxes[j].h)) {
                 overlap = 1;
             }
         }

@@ -33,8 +33,8 @@ expect(int condition, const char *message)
 }
 
 static void
-put_ent(FolderItem *e, const char *name, unsigned long size,
-        unsigned long mtime, int is_dir)
+put_ent(FolderItem *e, const char *name, unsigned long size, unsigned long mtime,
+        int is_dir)
 {
     free((void *)e->file->label);
     memset(e->file, 0, sizeof(*e->file));
@@ -60,8 +60,8 @@ clear_fixture(FolderView *v)
 }
 
 static int
-order_is(const FolderView *m, const char *a, const char *b,
-         const char *c, const char *d)
+order_is(const FolderView *m, const char *a, const char *b, const char *c,
+         const char *d)
 {
     const char *want[4];
     int i;
@@ -183,8 +183,7 @@ test_sort_folders_first(void)
     folder_state_sort(&m);
     expect(order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
            "name puts folders before files");
-    expect(m.anchor == 3 && m.primary == 3,
-           "sort keeps the anchor on the same file");
+    expect(m.anchor == 3 && m.primary == 3, "sort keeps the anchor on the same file");
 
     m.sort_dir = 1;
     folder_state_sort(&m);
@@ -251,8 +250,7 @@ test_natural_name(void)
            "zero-padded tracks stay in order");
     expect(plat_natcasecmp("F0000.TXT", "F0259.TXT") < 0,
            "equal-width numbers stay in order");
-    expect(plat_natcasecmp("99999999999999999999",
-                           "100000000000000000000") < 0,
+    expect(plat_natcasecmp("99999999999999999999", "100000000000000000000") < 0,
            "a longer digit run is the larger number");
 
     memset(&data, 0, sizeof(data));
@@ -356,12 +354,12 @@ test_choose_column(void)
     m.sort_dir = 0;
     folder_state_choose_column(&m, 0, 0);
     expect(m.view == 1 && m.sort == 0 && m.sort_dir == 0
-           && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
+               && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
            "icon to by Name stays A-Z");
 
     folder_state_choose_column(&m, 0, 1);
     expect(m.view == 1 && m.sort == 0 && m.sort_dir == 1
-           && order_is(&m, "ZDIR", "MDIR", "B.TXT", "A.EXE"),
+               && order_is(&m, "ZDIR", "MDIR", "B.TXT", "A.EXE"),
            "by Name again in the list reverses");
 
     m.view = 0;
@@ -369,7 +367,7 @@ test_choose_column(void)
     m.sort_dir = 1;
     folder_state_choose_column(&m, 1, 0);
     expect(m.view == 1 && m.sort == 1 && m.sort_dir == 0
-           && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
+               && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
            "icon to by Size starts at the small end");
 
     m.view = 0;
@@ -377,7 +375,7 @@ test_choose_column(void)
     m.sort_dir = 1;
     folder_state_choose_column(&m, 2, 0);
     expect(m.view == 1 && m.sort == 2 && m.sort_dir == 0
-           && order_is(&m, "MDIR", "ZDIR", "B.TXT", "A.EXE"),
+               && order_is(&m, "MDIR", "ZDIR", "B.TXT", "A.EXE"),
            "icon to by Kind starts at the low end");
 
     m.view = 0;
@@ -385,14 +383,14 @@ test_choose_column(void)
     m.sort_dir = 1;
     folder_state_choose_column(&m, 3, 0);
     expect(m.view == 1 && m.sort == 3 && m.sort_dir == 0
-           && order_is(&m, "MDIR", "ZDIR", "B.TXT", "A.EXE"),
+               && order_is(&m, "MDIR", "ZDIR", "B.TXT", "A.EXE"),
            "icon to by Date starts at older dates");
 
     m.view = 1;
     m.sort_dir = 1;
     folder_state_choose_column(&m, 0, 1);
     expect(m.view == 1 && m.sort == 0 && m.sort_dir == 0
-           && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
+               && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
            "a different column in the list starts ascending");
     clear_fixture(&m);
 }
@@ -422,21 +420,22 @@ test_independent_views(void)
     folder_state_click_sel(&b, 2, 0, 0);
     folder_state_layout_xy(&a, 16, 16, 80, 60, 176);
     folder_state_layout_xy(&b, 16, 16, 80, 60, 96);
-    expect(a.ents[1].x == 96 && a.ents[1].y == 16
-           && b.ents[1].x == 16 && b.ents[1].y == 76,
+    expect(a.ents[1].x == 96 && a.ents[1].y == 16 && b.ents[1].x == 16
+               && b.ents[1].y == 76,
            "each view keeps its own icon grid");
     a.sort_dir = 1;
     folder_state_sort(&a);
     expect(order_is(&a, "ZDIR", "MDIR", "B.TXT", "A.EXE"),
            "first view has its own order");
-    expect(order_is(&b, "B.TXT", "ZDIR", "A.EXE", "MDIR")
-           && sel_mask(&b) == 4 && b.primary == 2 && b.anchor == 2,
+    expect(order_is(&b, "B.TXT", "ZDIR", "A.EXE", "MDIR") && sel_mask(&b) == 4
+               && b.primary == 2 && b.anchor == 2,
            "sorting another view preserves order, selection, and anchor");
     expect(folder_state_primary(&a)->file == &data.listing.ents[0]
-           && folder_state_sel_count(&a) == 1,
+               && folder_state_sel_count(&a) == 1,
            "selection follows its file through sorting");
     for (i = 0; i < 4; i++) {
-        expect(a.ents[i].file >= data.listing.ents && a.ents[i].file < data.listing.ents + data.listing.n,
+        expect(a.ents[i].file >= data.listing.ents
+                   && a.ents[i].file < data.listing.ents + data.listing.n,
                "view items refer to shared filesystem records");
     }
     expect(memcmp(before, data.listing.ents, sizeof(before)) == 0,
@@ -470,7 +469,7 @@ test_long_focus(void)
     v.sort_dir = 1;
     folder_state_sort(&v);
     expect(v.primary == 0 && v.anchor == 0 && v.ents[0].selected
-           && strcmp(v.ents[0].file->label, name) == 0,
+               && strcmp(v.ents[0].file->label, name) == 0,
            "sort preserves focus for names differing beyond 250 bytes");
     clear_fixture(&v);
 }
@@ -520,12 +519,14 @@ test_view_prefs(const char *root)
     expect_view("C:/", 0, 0, 0);
     view.path = "C:/";
     folder_prefs_load(&view, PREFS_FOLDER_VIEW_ICON);
-    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0 && access(host, F_OK) != 0);
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0
+           && access(host, F_OK) != 0);
     /* Changing back to icons without an existing entry still needs no file. */
     view.view = 1;
     folder_state_record_view(&view);
     view.view = 0;
-    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0 && access(host, F_OK) != 0);
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0
+           && access(host, F_OK) != 0);
     folder_state_record_view(&view);
     view.view = 1;
     view.sort_dir = 1;
@@ -670,8 +671,8 @@ test_live_listing(void)
     long_name[sizeof(long_name) - 1] = '\0';
     write_fixture(root, long_name);
     assert(folder_state_reload(a) == 0 && a->n == 3);
-    assert(a->sort_dir == 1 && a->view == 1 && a->primary == -1
-           && a->anchor == -1 && folder_state_sel_count(a) == 0);
+    assert(a->sort_dir == 1 && a->view == 1 && a->primary == -1 && a->anchor == -1
+           && folder_state_sel_count(a) == 0);
     assert(strcmp(a->ents[0].file->label, long_name) == 0
            && strcmp(data->listing.ents[0].label, "A.TXT") == 0);
     assert(a->capacity == 3 && a->longest_label == (int)strlen(long_name));
@@ -691,16 +692,19 @@ test_live_listing(void)
     folder_state_release(a);
     assert(data->refs == 0 && !data->in_use);
     a = folder_state_acquire("C:/MISSING");
-    assert(a != NULL && a->n == 0 && a->longest_label == 0
-           && a->data->load_err != 0);
+    assert(a != NULL && a->n == 0 && a->longest_label == 0 && a->data->load_err != 0);
     folder_state_release(a);
     folder_state_release(NULL);
     assert(folder_state_reload(NULL) == -1);
     test_view_prefs(root);
-    snprintf(host, sizeof(host), "%s/C/A.TXT", root); assert(unlink(host) == 0);
-    snprintf(host, sizeof(host), "%s/C/B.TXT", root); assert(unlink(host) == 0);
-    snprintf(host, sizeof(host), "%s/C", root); assert(rmdir(host) == 0);
-    snprintf(host, sizeof(host), "%s/C.VOL", root); assert(unlink(host) == 0);
+    snprintf(host, sizeof(host), "%s/C/A.TXT", root);
+    assert(unlink(host) == 0);
+    snprintf(host, sizeof(host), "%s/C/B.TXT", root);
+    assert(unlink(host) == 0);
+    snprintf(host, sizeof(host), "%s/C", root);
+    assert(rmdir(host) == 0);
+    snprintf(host, sizeof(host), "%s/C.VOL", root);
+    assert(unlink(host) == 0);
     assert(rmdir(root) == 0);
     plat_shutdown();
 }
@@ -715,6 +719,7 @@ main(void)
     test_independent_views();
     test_long_focus();
     test_live_listing();
-    puts("Folder state: selection, sorting, view persistence, layout, LFN, reload, and lifetime passed");
+    puts(
+        "Folder state: selection, sorting, view persistence, layout, LFN, reload, and lifetime passed");
     return 0;
 }

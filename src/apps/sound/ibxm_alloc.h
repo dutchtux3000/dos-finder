@@ -17,7 +17,7 @@ ibxm_calloc(size_t count, size_t size)
     }
     bytes = count * size;
     /* IBXM checks calloc results even for empty allocation tables. */
-    p = plat_block_alloc(bytes == 0 ? 1 : bytes);
+    p = plat_mem_block_alloc(plat_mem_current_owner(), bytes == 0 ? 1 : bytes);
     if (p != NULL) {
         memset(p, 0, bytes);
     }

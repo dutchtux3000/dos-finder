@@ -21,8 +21,8 @@ typedef struct {
     unsigned sel_a, sel_b;
     int dirty, readonly;
     int wrap;
-    int wrap_cols; /* Character columns supplied by the caller. */
-    int caret_end; /* Affinity to the end of the preceding wrapped row. */
+    int wrap_cols;   /* Character columns supplied by the caller. */
+    int caret_end;   /* Affinity to the end of the preceding wrapped row. */
     unsigned *lines; /* Owned visual-row starts plus an end sentinel. */
     int nlines, lines_cap;
     int nphys;
@@ -42,10 +42,10 @@ void editor_buffer_delete_range(EditorBuffer *b, unsigned a, unsigned end);
 int editor_buffer_insert(EditorBuffer *b, const char *s, unsigned n);
 unsigned editor_buffer_sel_lo(const EditorBuffer *b);
 unsigned editor_buffer_sel_hi(const EditorBuffer *b);
-int  editor_buffer_can_undo(const EditorBuffer *b);
-int  editor_buffer_can_redo(const EditorBuffer *b);
-int  editor_buffer_undo(EditorBuffer *b);
-int  editor_buffer_redo(EditorBuffer *b);
+int editor_buffer_can_undo(const EditorBuffer *b);
+int editor_buffer_can_redo(const EditorBuffer *b);
+int editor_buffer_undo(EditorBuffer *b);
+int editor_buffer_redo(EditorBuffer *b);
 void editor_buffer_undo_break(EditorBuffer *b);
 void editor_buffer_undo_mark_saved(EditorBuffer *b);
 void editor_buffer_undo_clear(EditorBuffer *b);
@@ -56,13 +56,13 @@ unsigned editor_buffer_word_prev(const EditorBuffer *b, unsigned at);
  * or the start to stay before (backward). The search wraps once.
  * match_case 0 folds A-Z only. whole_word requires a non-word byte
  * on each side. Returns 0 when query is empty or absent. */
-int editor_buffer_find(const EditorBuffer *b, const char *query,
-                       unsigned origin, int forward, int match_case,
-                       int whole_word, unsigned *out_at, unsigned *out_n);
+int editor_buffer_find(const EditorBuffer *b, const char *query, unsigned origin,
+                       int forward, int match_case, int whole_word, unsigned *out_at,
+                       unsigned *out_n);
 /* Next match at or after origin. Does not wrap. */
-int editor_buffer_find_next(const EditorBuffer *b, const char *query,
-                            unsigned origin, int match_case, int whole_word,
-                            unsigned *out_at, unsigned *out_n);
+int editor_buffer_find_next(const EditorBuffer *b, const char *query, unsigned origin,
+                            int match_case, int whole_word, unsigned *out_at,
+                            unsigned *out_n);
 /* 1 when [at, at+n) is query under the same rules as find. */
 int editor_buffer_match_at(const EditorBuffer *b, unsigned at, unsigned n,
                            const char *query, int match_case, int whole_word);
@@ -72,15 +72,15 @@ int editor_buffer_match_at(const EditorBuffer *b, unsigned at, unsigned n,
  * Returns 2 when the span already equals s: the caret moves to end, the
  * selection collapses, and the text stays as it was. Returns 1 after a
  * real change. */
-int editor_buffer_replace_span(EditorBuffer *b, unsigned a, unsigned end,
-                               const char *s, unsigned n);
+int editor_buffer_replace_span(EditorBuffer *b, unsigned a, unsigned end, const char *s,
+                               unsigned n);
 /* Replace every non-overlapping match from the start. Does not wrap, and
  * a span that already equals repl is skipped. Returns the number of real
  * changes, 0 when the query is empty or nothing changes, and -1 when the
  * buffer is read-only or a later span cannot be stored. Earlier changes
  * from that call stay in the buffer. */
-int editor_buffer_replace_all(EditorBuffer *b, const char *query,
-                              const char *repl, int match_case, int whole_word);
+int editor_buffer_replace_all(EditorBuffer *b, const char *query, const char *repl,
+                              int match_case, int whole_word);
 void editor_buffer_caret_position(const EditorBuffer *b, int *col, int *row);
 /* Clamp character coordinates to the text; updates caret_end affinity. */
 unsigned editor_buffer_index_at(EditorBuffer *b, int col, int row);

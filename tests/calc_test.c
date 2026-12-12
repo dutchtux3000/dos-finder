@@ -4,15 +4,17 @@
 #include <stdio.h>
 #include <string.h>
 #include "ui/finderui.h"
+#include "host/activity.h"
 
 #undef GrScreenX
 #undef GrScreenY
 #define GrScreenX() 640
 #define GrScreenY() 480
-static void test_draw_button(int x, int y, int w, int h, const char *label,
-                             int pressed, int is_default);
+static void test_draw_button(int x, int y, int w, int h, const char *label, int pressed,
+                             int is_default);
 #define ui_draw_button test_draw_button
 #include "../src/apps/calc/calc.c"
+#include "../src/host/app_module.c"
 #include "../src/shell/desktop.c"
 #include "../src/host/menuutil.c"
 #include "../src/host/menubar.c"
@@ -24,12 +26,147 @@ static void test_draw_button(int x, int y, int w, int h, const char *label,
 #include "../src/apps/calc/menu.c"
 #undef ui_draw_button
 
-int editor_can_undo(void) { return 0; }
-int editor_can_redo(void) { return 0; }
-void editor_undo(EditorDoc *d) { (void)d; }
-void editor_redo(EditorDoc *d) { (void)d; }
+static const DfAppHostApiV1 *g_pic_host;
+static DfAppHandle g_pic_app;
+static int g_pic_holds, g_pic_releases, g_pic_dialogs, g_alert_calls;
+static int g_help_topic;
+static DfAppDialogEvent g_pic_dialog;
+
+static int32_t
+picture_provider_init(const DfAppHostApiV1 *host, DfAppHandle app, void **state)
+{
+    g_pic_host = host;
+    g_pic_app = app;
+    if (state != NULL) {
+        *state = NULL;
+    }
+    return DF_APP_OK;
+}
+
+static int32_t
+picture_provider_event(void *state, const DfAppEvent *ev)
+{
+    const DfAppDialogEvent *dlg;
+
+    (void)state;
+    if (ev == NULL) {
+        return DF_APP_UNHANDLED;
+    }
+    if (ev->kind == DF_APP_EVENT_ACTIVITY_HOLD) {
+        g_pic_holds++;
+        return DF_APP_HANDLED;
+    }
+    if (ev->kind == DF_APP_EVENT_ACTIVITY_RELEASE) {
+        g_pic_releases++;
+        return DF_APP_HANDLED;
+    }
+    if (ev->kind == DF_APP_EVENT_DIALOG && ev->payload != NULL
+        && ev->payload_size >= sizeof(*dlg)) {
+        dlg = ev->payload;
+        g_pic_dialog = *dlg;
+        g_pic_dialogs++;
+        return DF_APP_HANDLED;
+    }
+    return DF_APP_UNHANDLED;
+}
+
+static int32_t
+picture_provider_open(void *state, const DfAppOpenRequest *request)
+{
+    (void)state;
+    (void)request;
+    return DF_APP_OK;
+}
+
+static void
+picture_provider_shutdown(void *state)
+{
+    (void)state;
+}
+
+const DfAppApiV1 picture_app_v1 = {sizeof(DfAppApiV1),
+                                   DF_APP_ABI_MAJOR,
+                                   DF_APP_ABI_MINOR,
+                                   picture_provider_init,
+                                   picture_provider_open,
+                                   picture_provider_event,
+                                   NULL,
+                                   NULL,
+                                   NULL,
+                                   NULL,
+                                   picture_provider_shutdown};
+
+const DfAppApiV1 editor_app_v1 = {sizeof(DfAppApiV1),
+                                  DF_APP_ABI_MAJOR,
+                                  DF_APP_ABI_MINOR,
+                                  picture_provider_init,
+                                  picture_provider_open,
+                                  NULL,
+                                  NULL,
+                                  NULL,
+                                  NULL,
+                                  NULL,
+                                  picture_provider_shutdown};
+
+const DfAppApiV1 sound_app_v1 = {sizeof(DfAppApiV1),
+                                 DF_APP_ABI_MAJOR,
+                                 DF_APP_ABI_MINOR,
+                                 picture_provider_init,
+                                 picture_provider_open,
+                                 picture_provider_event,
+                                 NULL,
+                                 NULL,
+                                 NULL,
+                                 NULL,
+                                 picture_provider_shutdown};
+
+const DfAppApiV1 cd_app_v1 = {sizeof(DfAppApiV1),
+                              DF_APP_ABI_MAJOR,
+                              DF_APP_ABI_MINOR,
+                              picture_provider_init,
+                              picture_provider_open,
+                              NULL,
+                              NULL,
+                              NULL,
+                              NULL,
+                              NULL,
+                              picture_provider_shutdown};
+
+const DfAppApiV1 mixer_app_v1 = {sizeof(DfAppApiV1),
+                                 DF_APP_ABI_MAJOR,
+                                 DF_APP_ABI_MINOR,
+                                 picture_provider_init,
+                                 picture_provider_open,
+                                 NULL,
+                                 NULL,
+                                 NULL,
+                                 NULL,
+                                 NULL,
+                                 picture_provider_shutdown};
+
+int
+editor_can_undo(void)
+{
+    return 0;
+}
+int
+editor_can_redo(void)
+{
+    return 0;
+}
+void
+editor_undo(EditorDoc *d)
+{
+    (void)d;
+}
+void
+editor_redo(EditorDoc *d)
+{
+    (void)d;
+}
 
 static UiState test_ui;
+static UiTextField g_field;
 static UiTextField menu_field;
 static long menu_field_key;
 
@@ -60,20 +197,84 @@ static int test_cd_drives, test_cd_tracks;
 static int test_cd_chose_drive, test_cd_chose_track;
 static int test_cd_refreshes;
 static int test_dos, shell_calls;
-int plat_is_dos(void) { return test_dos; }
-void app_run_shell(void) { shell_calls++; }
-int editor_front_is_doc(void) { return test_editor_front; }
-int picture_front_is(void) { return test_picture_front; }
-int sound_front_is(void) { return test_sound_front; }
-int sound_is_playing(void) { return test_sound_playing; }
-int cdplay_front_is(void) { return test_cd_front; }
-int cdplay_is_playing(void) { return test_cd_playing; }
-int cdplay_can_play(void) { return test_cd_can_play; }
-int cdplay_can_prev(void) { return test_cd_can_prev; }
-int cdplay_can_next(void) { return test_cd_can_next; }
-int cdplay_drive_count(void) { return test_cd_drives; }
-void cdplay_refresh_drives(void) { test_cd_refreshes++; }
-const char *cdplay_drive_label(int index)
+int
+plat_is_dos(void)
+{
+    return test_dos;
+}
+void
+plat_mem_release_heap(PlatMemOwner owner)
+{
+    (void)owner;
+}
+void
+app_run_shell(void)
+{
+    shell_calls++;
+}
+int
+editor_front_is_doc(void)
+{
+    return test_editor_front;
+}
+int
+editor_menu_command(int cmd)
+{
+    (void)cmd;
+    return 0;
+}
+int
+picture_front_is(void)
+{
+    return test_picture_front;
+}
+int
+sound_front_is(void)
+{
+    return test_sound_front;
+}
+int
+sound_is_playing(void)
+{
+    return test_sound_playing;
+}
+int
+cdplay_front_is(void)
+{
+    return test_cd_front;
+}
+int
+cdplay_is_playing(void)
+{
+    return test_cd_playing;
+}
+int
+cdplay_can_play(void)
+{
+    return test_cd_can_play;
+}
+int
+cdplay_can_prev(void)
+{
+    return test_cd_can_prev;
+}
+int
+cdplay_can_next(void)
+{
+    return test_cd_can_next;
+}
+int
+cdplay_drive_count(void)
+{
+    return test_cd_drives;
+}
+void
+cdplay_refresh_drives(void)
+{
+    test_cd_refreshes++;
+}
+const char *
+cdplay_drive_label(int index)
 {
     static char buf[8];
     if (index < 0 || index >= test_cd_drives) {
@@ -82,8 +283,13 @@ const char *cdplay_drive_label(int index)
     sprintf(buf, "%c:", 'D' + index);
     return buf;
 }
-int cdplay_track_count(void) { return test_cd_tracks; }
-const char *cdplay_track_label(int index)
+int
+cdplay_track_count(void)
+{
+    return test_cd_tracks;
+}
+const char *
+cdplay_track_label(int index)
 {
     static char buf[24];
     if (index < 0 || index >= test_cd_tracks) {
@@ -92,125 +298,609 @@ const char *cdplay_track_label(int index)
     sprintf(buf, "Track %02d", index + 1);
     return buf;
 }
-void cdplay_choose_drive(int index) { test_cd_chose_drive = index; }
-void cdplay_choose_track(int index) { test_cd_chose_track = index; }
-void cdplay_press_play(void) { }
-void cdplay_press_stop(void) { }
-void cdplay_press_prev(void) { }
-void cdplay_press_next(void) { }
-void cdplay_show_info(void) { }
-int help_show(int topic, int section)
+void
+cdplay_choose_drive(int index)
 {
-    (void)topic;
+    test_cd_chose_drive = index;
+}
+void
+cdplay_choose_track(int index)
+{
+    test_cd_chose_track = index;
+}
+void
+cdplay_press_play(void)
+{
+}
+void
+cdplay_press_stop(void)
+{
+}
+void
+cdplay_press_prev(void)
+{
+}
+void
+cdplay_press_next(void)
+{
+}
+void
+cdplay_show_info(void)
+{
+}
+int
+help_show(int topic, int section)
+{
+    g_help_topic = topic;
     (void)section;
     return 0;
 }
-void help_front(void) { }
-void app_about(void) { }
-void app_settings(void) { }
-int editor_new_untitled(void) { return 0; }
-EditorDoc *editor_front(void) { return NULL; }
-int editor_save(EditorDoc *d) { (void)d; return 0; }
-int editor_save_as(EditorDoc *d) { (void)d; return 0; }
-int editor_revert(EditorDoc *d) { (void)d; return 0; }
-void editor_cut(EditorDoc *d) { (void)d; }
-void editor_copy(EditorDoc *d) { (void)d; }
-void editor_paste(EditorDoc *d) { (void)d; }
-void editor_toggle_wrap(void) { }
-void editor_find_open(void) { }
-void editor_find_replace_open(void) { }
-void app_file_cut(void) { }
-void app_file_copy(void) { }
-void app_file_paste(void) { }
-void app_new_folder(void) { }
-void picture_open_another(void) { }
-void sound_open_another(void) { }
-void app_open_selection(void) { }
-void sound_show_info(void) { }
-void sound_press_play(void) { }
-void sound_press_stop(void) { }
-void picture_show_info(void) { }
-void picture_set_zoom(int mode) { (void)mode; }
-void picture_step(int dir) { test_picture_direction = dir; }
-void picture_rotate(int clockwise) { (void)clockwise; }
+void
+help_front(void)
+{
+}
+void
+app_about(void)
+{
+}
+void
+app_settings(void)
+{
+}
+int
+editor_new_untitled(void)
+{
+    return 0;
+}
+EditorDoc *
+editor_front(void)
+{
+    return NULL;
+}
+int
+editor_save(EditorDoc *d)
+{
+    (void)d;
+    return 0;
+}
+int
+editor_save_as(EditorDoc *d)
+{
+    (void)d;
+    return 0;
+}
+int
+editor_revert(EditorDoc *d)
+{
+    (void)d;
+    return 0;
+}
+void
+editor_cut(EditorDoc *d)
+{
+    (void)d;
+}
+void
+editor_copy(EditorDoc *d)
+{
+    (void)d;
+}
+void
+editor_paste(EditorDoc *d)
+{
+    (void)d;
+}
+void
+editor_toggle_wrap(void)
+{
+}
+void
+editor_find_open(void)
+{
+}
+void
+editor_find_replace_open(void)
+{
+}
+void
+app_file_cut(void)
+{
+}
+void
+app_file_copy(void)
+{
+}
+void
+app_file_paste(void)
+{
+}
+void
+app_new_folder(void)
+{
+}
+void
+picture_open_another(void)
+{
+}
+void
+sound_open_another(void)
+{
+}
+void
+app_open_selection(void)
+{
+}
+void
+app_open_with(void)
+{
+}
+void
+fileui_set_assoc_icon(int (*fn)(const char *name, char *icon, int n))
+{
+    (void)fn;
+}
+int
+assoc_icon_name(const char *name, char *icon, int n)
+{
+    (void)name;
+    (void)icon;
+    (void)n;
+    return 0;
+}
+uint32_t
+finder_document_open(const char *logical)
+{
+    (void)logical;
+    return 0;
+}
+int
+finder_document_release(uint32_t doc)
+{
+    (void)doc;
+    return -1;
+}
+int
+finder_document_info(uint32_t doc, DfAppDocumentInfo *info)
+{
+    (void)doc;
+    (void)info;
+    return -1;
+}
+int
+finder_document_retain_app(uint32_t doc, uint32_t app, uint32_t cookie)
+{
+    (void)doc;
+    (void)app;
+    (void)cookie;
+    return -1;
+}
+int
+finder_document_release_during(uint32_t doc, uint32_t cookie)
+{
+    (void)doc;
+    (void)cookie;
+    return -1;
+}
+uint32_t
+finder_document_open_read(uint32_t doc)
+{
+    (void)doc;
+    return 0;
+}
+void
+finder_document_tag_reader(uint32_t reader, uint32_t app, uint32_t cookie)
+{
+    (void)reader;
+    (void)app;
+    (void)cookie;
+}
+int
+finder_document_read(uint32_t reader, void *buf, uint32_t n)
+{
+    (void)reader;
+    (void)buf;
+    (void)n;
+    return -1;
+}
+int
+finder_document_seek(uint32_t reader, int32_t offset, int whence)
+{
+    (void)reader;
+    (void)offset;
+    (void)whence;
+    return -1;
+}
+void
+finder_document_close(uint32_t reader)
+{
+    (void)reader;
+}
+void
+finder_document_fail_open(uint32_t cookie)
+{
+    (void)cookie;
+}
+void
+finder_document_release_app(uint32_t app)
+{
+    (void)app;
+}
+uint32_t
+finder_save_begin(uint32_t doc, uint32_t mode)
+{
+    (void)doc;
+    (void)mode;
+    return 0;
+}
+int
+finder_save_write(uint32_t save, const void *buf, uint32_t n)
+{
+    (void)save;
+    (void)buf;
+    (void)n;
+    return -1;
+}
+uint32_t
+finder_save_commit(uint32_t save)
+{
+    (void)save;
+    return 0;
+}
+void
+finder_save_abort(uint32_t save)
+{
+    (void)save;
+}
+void
+sound_show_info(void)
+{
+}
+void
+sound_press_play(void)
+{
+}
+void
+sound_press_stop(void)
+{
+}
+void
+sound_toggle_background(void)
+{
+}
+void
+picture_show_info(void)
+{
+}
+void
+picture_set_zoom(int mode)
+{
+    (void)mode;
+}
+void
+picture_step(int dir)
+{
+    test_picture_direction = dir;
+}
+void
+picture_rotate(int clockwise)
+{
+    (void)clockwise;
+}
 static int slideshow_seconds;
-void picture_slideshow_set(int seconds) { slideshow_seconds = seconds; }
-int picture_slideshow_running(void) { return slideshow_seconds > 0; }
-void ui_window_end_fullscreen(void) { test_ui.fullscreen = NULL; }
-void ui_window_toggle_fullscreen(UiWindow *w)
+void
+picture_slideshow_set(int seconds)
+{
+    slideshow_seconds = seconds;
+}
+int
+picture_slideshow_running(void)
+{
+    return slideshow_seconds > 0;
+}
+void
+ui_window_end_fullscreen(void)
+{
+    test_ui.fullscreen = NULL;
+}
+void
+ui_window_toggle_fullscreen(UiWindow *w)
 {
     test_ui.fullscreen = test_ui.fullscreen == w ? NULL : w;
 }
-int ui_close_window(int idx) { (void)idx; return 0; }
-void app_get_info(void) { }
-void app_duplicate(void) { }
-void app_copy_to(int move) { (void)move; }
-void app_extract_zips(void) { }
-void app_compress_sel(void) { }
-void app_delete_sel(void) { }
-void app_delete_now(void) { }
-void app_put_away(void) { }
-void app_empty_trash(void) { }
-void app_rename_sel(void) { }
-void app_eject_sel(void) { }
-void app_refresh_front(void) { }
-void app_request_quit(void) { }
-void app_select_all(void) { }
-void ui_window_set_frame(UiWindow *w, int x, int y, int width, int height)
+int
+ui_close_window(int idx)
+{
+    (void)idx;
+    return 0;
+}
+void
+app_get_info(void)
+{
+}
+void
+app_duplicate(void)
+{
+}
+void
+app_copy_to(int move)
+{
+    (void)move;
+}
+void
+app_extract_zips(void)
+{
+}
+void
+app_compress_sel(void)
+{
+}
+void
+app_delete_sel(void)
+{
+}
+void
+app_delete_now(void)
+{
+}
+void
+app_put_away(void)
+{
+}
+void
+app_empty_trash(void)
+{
+}
+void
+app_rename_sel(void)
+{
+}
+void
+app_eject_sel(void)
+{
+}
+void
+app_refresh_front(void)
+{
+}
+void
+app_request_quit(void)
+{
+}
+void
+app_select_all(void)
+{
+}
+void
+ui_window_set_frame(UiWindow *w, int x, int y, int width, int height)
 {
     w->x = x;
     w->y = y;
     w->w = width;
     w->h = height;
 }
-void ui_window_zoom_toggle(UiWindow *w)
+void
+ui_window_zoom_toggle(UiWindow *w)
 {
     assert(w->has_zoom && w->zoomed);
     w->zoomed = 0;
     ui_window_set_frame(w, w->rest_x, w->rest_y, w->rest_w, w->rest_h);
 }
-void ui_dismiss_popups(void) { test_ui.windows[0].pop_open = 0; }
-void ui_focus_desktop(void) { test_ui.active_win = -1; }
-void app_clear_sel(void) { }
-void app_set_view(int view, int sort) { (void)view; (void)sort; }
-void picture_sync_palette(void) { }
-void app_cd_player(void) { }
-void mixer_show(void) { }
-void app_search(void) { }
-void app_search_locate(void) { }
-void ui_menu_close(void) { test_ui.menu_open = -1; }
-void app_sync_menus(void) { }
-int app_connection_front(void) { return 0; }
-int app_connection_command(int cmd) { (void)cmd; return 0; }
-int app_connection_menu_enabled(int cmd, int enabled) { (void)cmd; return enabled; }
-void ui_invalidate(int x, int y, int w, int h)
+void
+ui_window_destroy(int idx)
 {
-    (void)x; (void)y; (void)w; (void)h;
+    test_ui.windows[idx].in_use = 0;
+    test_ui.active_win = -1;
+    app_module_window_destroyed(idx);
 }
-int plat_clip_put(const char *text, int n)
+void
+ui_dismiss_popups(void)
+{
+    test_ui.windows[0].pop_open = 0;
+}
+void
+ui_focus_desktop(void)
+{
+    test_ui.active_win = -1;
+}
+void
+app_clear_sel(void)
+{
+}
+void
+app_set_view(int view, int sort)
+{
+    (void)view;
+    (void)sort;
+}
+void
+picture_sync_palette(void)
+{
+}
+int
+mixer_levels_get(int row, int *level, int *mute)
+{
+    (void)row;
+    (void)level;
+    (void)mute;
+    return -1;
+}
+int
+mixer_levels_set(int row, int level, int mute)
+{
+    (void)row;
+    (void)level;
+    (void)mute;
+    return -1;
+}
+int
+mixer_levels_commit(const char *when)
+{
+    (void)when;
+    return -1;
+}
+void
+mixer_alert_reset(void)
+{
+}
+void
+GrLine(int x1, int y1, int x2, int y2, GrColor c)
+{
+    (void)x1;
+    (void)y1;
+    (void)x2;
+    (void)y2;
+    (void)c;
+}
+void
+GrBox(int x1, int y1, int x2, int y2, GrColor c)
+{
+    (void)x1;
+    (void)y1;
+    (void)x2;
+    (void)y2;
+    (void)c;
+}
+void
+GrPlot(int x, int y, GrColor c)
+{
+    (void)x;
+    (void)y;
+    (void)c;
+}
+void
+GrFilledBox(int x1, int y1, int x2, int y2, GrColor c)
+{
+    (void)x1;
+    (void)y1;
+    (void)x2;
+    (void)y2;
+    (void)c;
+}
+void
+GrDrawString(void *text, int length, int x, int y, const GrTextOption *opt)
+{
+    (void)text;
+    (void)length;
+    (void)x;
+    (void)y;
+    (void)opt;
+}
+GrColor(GrBlack)(void)
+{
+    return 0;
+}
+GrColor(GrWhite)(void)
+{
+    return 15;
+}
+static const struct _GR_colorInfo g_calc_colors = {.ncolors = 16, .white = 15};
+const struct _GR_colorInfo *const GrColorInfo = &g_calc_colors;
+GrFont GrFont_PC8x8;
+GrFont GrFont_PC8x14;
+void
+app_search(void)
+{
+}
+void
+app_search_locate(void)
+{
+}
+void
+ui_menu_close(void)
+{
+    test_ui.menu_open = -1;
+}
+void
+app_sync_menus(void)
+{
+}
+int
+app_connection_front(void)
+{
+    return 0;
+}
+int
+app_connection_command(int cmd)
+{
+    (void)cmd;
+    return 0;
+}
+int
+app_connection_menu_enabled(int cmd, int enabled)
+{
+    (void)cmd;
+    return enabled;
+}
+void
+ui_invalidate(int x, int y, int w, int h)
+{
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+}
+int
+plat_clip_put(const char *text, int n)
 {
     memcpy(clipboard, text, (size_t)n);
     clipboard[n] = '\0';
     return n;
 }
-int plat_clip_get(char *out, int maxlen)
+int
+plat_clip_get(char *out, int maxlen)
 {
     int n;
     n = (int)strlen(clipboard);
-    if (n > maxlen) { n = maxlen; }
+    if (n > maxlen) {
+        n = maxlen;
+    }
     memcpy(out, clipboard, (size_t)n);
     return n;
 }
-long GrMsecTime(void) { return test_now; }
+long
+GrMsecTime(void)
+{
+    return test_now;
+}
 
-UiState *ui_get(void) { return &test_ui; }
-int ui_window_front(void) { return test_ui.active_win; }
-void ui_menu_invalidate_open(void) { }
-void plat_beep(void) { beeps++; }
-void ui_invalidate_window(const UiWindow *w) { (void)w; invalidations++; }
-void ui_window_raise(int i) { raised++; test_ui.active_win = i; }
-int app_window_create(UiWindowKind kind, const char *title,
-                     int x, int y, int width, int height)
+UiState *
+ui_get(void)
+{
+    return &test_ui;
+}
+void
+ui_mem_refresh(void)
+{
+}
+int
+ui_window_front(void)
+{
+    return test_ui.active_win;
+}
+void
+ui_menu_invalidate_open(void)
+{
+}
+void
+plat_beep(void)
+{
+    beeps++;
+}
+void
+ui_invalidate_window(const UiWindow *w)
+{
+    (void)w;
+    invalidations++;
+}
+void
+ui_window_raise(int i)
+{
+    raised++;
+    test_ui.active_win = i;
+}
+int
+app_window_create(UiWindowKind kind, const char *title, int x, int y, int width,
+                  int height)
 {
     UiWindow *w;
     int i;
@@ -222,41 +912,400 @@ int app_window_create(UiWindowKind kind, const char *title,
             w->in_use = 1;
             w->kind = kind;
             strcpy(w->title, title);
-            w->x = x; w->y = y; w->w = width; w->h = height;
+            w->x = x;
+            w->y = y;
+            w->w = width;
+            w->h = height;
             test_ui.active_win = i;
             return i;
         }
     }
     return -1;
 }
-void ui_window_content_rect(const UiWindow *w, int *x, int *y, int *cw, int *ch)
+void
+ui_window_content_rect(const UiWindow *w, int *x, int *y, int *cw, int *ch)
 {
     *x = w->x + UI_FRAME;
     *y = w->y + UI_FRAME + UI_TITLEBAR_H;
     *cw = w->w - 2 * UI_FRAME;
     *ch = w->h - 2 * UI_FRAME - UI_TITLEBAR_H;
 }
-void ui_field_draw(int x, int y, int w, int h, const char *text,
-                   UiTextField *f)
+void
+ui_field_draw(int x, int y, int w, int h, const char *text, UiTextField *f)
 {
-    (void)x; (void)y; (void)w; (void)h;
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
     assert(f->caret == (int)strlen(text));
     assert(f->sel_a == (g_selected ? 0 : f->caret));
     assert(f->sel_b == f->caret);
+    g_field = *f;
 }
-static void test_draw_button(int x, int y, int w, int h, const char *label,
-                             int pressed, int is_default)
+static void
+test_draw_button(int x, int y, int w, int h, const char *label, int pressed,
+                 int is_default)
 {
-    (void)x; (void)y;
+    (void)x;
+    (void)y;
     assert(w == (label[0] == '0' ? 2 * CALC_BTN_W + CALC_GAP : CALC_BTN_W));
-    assert(h == (label[0] == '=' || label[0] == '+'
-                 ? 2 * CALC_BTN_H + CALC_GAP : CALC_BTN_H));
+    assert(h
+           == (label[0] == '=' || label[0] == '+' ? 2 * CALC_BTN_H + CALC_GAP
+                                                  : CALC_BTN_H));
     if (pressed) {
         pressed_key = label[0];
     }
-    assert(is_default == (test_ui.active_win >= 0
-                          && label[0] == g_keys[g_key_focus].label[0]));
+    assert(is_default
+           == (test_ui.active_win >= 0 && label[0] == g_keys[g_key_focus].label[0]));
     drawn_buttons++;
+}
+
+int
+app_catalog_entry(const char *id, FinderAppEntry *out)
+{
+    memset(out, 0, sizeof(*out));
+    strcpy(out->id, id);
+    if (strcmp(id, "CDPLAYER.APP") == 0) {
+        strcpy(out->name, "CD-Player");
+        out->show_label = 1;
+        return 0;
+    }
+    if (strcmp(id, "MIXER.APP") == 0) {
+        strcpy(out->name, "Sound mixer");
+        out->show_label = 0;
+        return 0;
+    }
+    assert(strcmp(id, "CALC.APP") == 0);
+    strcpy(out->name, "Calculator");
+    out->show_label = 1;
+    return 0;
+}
+
+static int catalog_reads;
+static void (*catalog_changed)(const char *logical);
+
+int
+app_catalog_read(FinderAppEntry *out, int capacity)
+{
+    assert(capacity >= 3);
+    catalog_reads++;
+    app_catalog_entry("CALC.APP", &out[0]);
+    app_catalog_entry("CDPLAYER.APP", &out[1]);
+    app_catalog_entry("MIXER.APP", &out[2]);
+    return 3;
+}
+
+int
+app_catalog_root(char *root, int capacity)
+{
+    assert(capacity >= (int)sizeof("C:/APPS"));
+    strcpy(root, "C:/APPS");
+    return 0;
+}
+
+void
+fs_watch_changes(void (*changed)(const char *logical))
+{
+    catalog_changed = changed;
+}
+int
+plat_dos_path(const char *logical, char *out, int n)
+{
+    assert(strlen(logical) < (size_t)n);
+    strcpy(out, logical);
+    return 0;
+}
+
+static int show_menu_title;
+
+int
+prefs_menu_title_enabled(void)
+{
+    return show_menu_title;
+}
+
+void
+prefs_get(FinderPrefs *prefs)
+{
+    memset(prefs, 0, sizeof(*prefs));
+    prefs->app_pin_count = 3;
+    strcpy(prefs->app_pins[0], "CALC.APP");
+    strcpy(prefs->app_pins[1], "CDPLAYER.APP");
+    strcpy(prefs->app_pins[2], "MIXER.APP");
+}
+
+void
+ui_zoom_cancel(void)
+{
+}
+void
+ui_error(const char *msg)
+{
+    assert(!msg);
+}
+void
+ui_alert(const char *msg)
+{
+    (void)msg;
+    g_alert_calls++;
+}
+int
+ui_confirm(const char *msg, const char *cancel, const char *ok)
+{
+    (void)msg;
+    (void)cancel;
+    (void)ok;
+    return 2;
+}
+int
+fileui_pick_file(char *out, int n)
+{
+    if (out != NULL && n > 0) {
+        out[0] = '\0';
+    }
+    return 0;
+}
+int
+fs_volume_of(const char *logical)
+{
+    char c;
+
+    if (logical == NULL || logical[1] != ':') {
+        return 0;
+    }
+    c = logical[0];
+    if (c >= 'a' && c <= 'z') {
+        c = (char)(c - 'a' + 'A');
+    }
+    return (int)c;
+}
+void
+plat_log(const char *fmt, ...)
+{
+    (void)fmt;
+}
+int
+plat_audio_open(int rate, int channels, int bits, int frames, int *got)
+{
+    (void)rate;
+    (void)channels;
+    (void)bits;
+    (void)frames;
+    if (got != NULL) {
+        *got = 0;
+    }
+    return 1;
+}
+void
+plat_audio_close(void)
+{
+}
+int
+plat_audio_ready(void)
+{
+    return 0;
+}
+int
+plat_audio_write(const void *pcm, int bytes)
+{
+    (void)pcm;
+    (void)bytes;
+    return -1;
+}
+int
+plat_audio_drain(void)
+{
+    return 0;
+}
+void
+plat_audio_silence(void)
+{
+}
+void
+plat_audio_pause(void)
+{
+}
+void
+plat_audio_resume(void)
+{
+}
+int
+fs_cd_audio(int letter, FsCdTrack *out, int max, int *n)
+{
+    (void)letter;
+    (void)out;
+    (void)max;
+    if (n != NULL) {
+        *n = 0;
+    }
+    return 0;
+}
+int
+plat_cd_toc(int letter, PlatCdToc *out)
+{
+    (void)letter;
+    (void)out;
+    return 0;
+}
+int
+plat_cd_play(int letter, unsigned long start, unsigned long nframes)
+{
+    (void)letter;
+    (void)start;
+    (void)nframes;
+    return 0;
+}
+int
+plat_cd_stop(int letter)
+{
+    (void)letter;
+    return 0;
+}
+int
+plat_cd_resume(int letter)
+{
+    (void)letter;
+    return 0;
+}
+int
+plat_cd_position(int letter, unsigned long *frame, int *playing, int *paused)
+{
+    (void)letter;
+    if (frame != NULL) {
+        *frame = 0;
+    }
+    if (playing != NULL) {
+        *playing = 0;
+    }
+    if (paused != NULL) {
+        *paused = 0;
+    }
+    return 0;
+}
+int
+plat_cd_busy(int letter)
+{
+    (void)letter;
+    return 0;
+}
+void
+plat_cd_keep_playing(int letter)
+{
+    (void)letter;
+}
+void
+plat_log_step(unsigned long start, const char *fmt, ...)
+{
+    (void)start;
+    (void)fmt;
+}
+unsigned long
+plat_msec(void)
+{
+    return (unsigned long)test_now;
+}
+const char *
+fs_err_text(int err)
+{
+    (void)err;
+    return "";
+}
+int
+fs_is_dir(const char *path)
+{
+    (void)path;
+    return 0;
+}
+int
+app_open_folder(const char *path, int x, int y)
+{
+    (void)path;
+    (void)x;
+    (void)y;
+    return -1;
+}
+
+int
+app_storage_get(AppStorage *store, const char *id, const char *key, char *value,
+                uint32_t capacity)
+{
+    (void)store;
+    (void)id;
+    (void)key;
+    (void)value;
+    (void)capacity;
+    return -1;
+}
+int
+app_storage_set(AppStorage *store, const char *id, const char *key, const char *value)
+{
+    (void)store;
+    (void)id;
+    (void)key;
+    (void)value;
+    return -1;
+}
+int
+app_storage_commit(AppStorage *store, const char *id)
+{
+    (void)store;
+    (void)id;
+    return -1;
+}
+FILE *
+app_resource_open(const char *id, const char *name)
+{
+    (void)id;
+    (void)name;
+    return NULL;
+}
+void
+app_storage_dispose(AppStorage *store)
+{
+    (void)store;
+}
+
+static int
+test_command(int cmd)
+{
+    uint32_t command;
+
+    switch (cmd) {
+    case CMD_COPY:
+        command = CALC_COPY;
+        break;
+    case CMD_CUT:
+        command = CALC_CUT;
+        break;
+    case CMD_PASTE:
+        command = CALC_PASTE;
+        break;
+    case CMD_CLEAR:
+        command = CALC_CLEAR;
+        break;
+    case CMD_SELECT_ALL:
+        command = CALC_SELECT_ALL;
+        break;
+    default:
+        return 0;
+    }
+    return dispatch(front_window(), DF_APP_EVENT_COMMAND, &command, sizeof(command));
+}
+
+static void
+test_key_rect(const UiWindow *w, int i, int *x, int *y, int *width, int *height)
+{
+    DfAppRect rect = calc_key_rect(i);
+    *x = w->x + UI_FRAME + rect.x;
+    *y = w->y + UI_FRAME + UI_TITLEBAR_H + rect.y;
+    *width = rect.w;
+    *height = rect.h;
+}
+
+static int
+test_hit(const UiWindow *w, int x, int y)
+{
+    return calc_hit(x - w->x - UI_FRAME, y - w->y - UI_FRAME - UI_TITLEBAR_H);
 }
 
 static void
@@ -266,40 +1315,54 @@ check_menus(void)
     int i, found;
 
     m = &test_ui.menus[0];
+    assert(m->nitems == 12);
     assert(m->items[0].command == CMD_ABOUT);
     assert(strcmp(m->items[0].label, "About DOS Finder") == 0);
     assert(m->items[1].separator);
-    assert(m->items[2].command == CMD_SEARCH);
-    assert(strcmp(m->items[2].label, "Search") == 0);
-    assert(m->items[2].shortcut == GrKey_Alt_F7);
-    assert(m->items[3].command == CMD_CALC);
-    assert(strcmp(m->items[3].label, "Calculator") == 0);
-    assert(m->items[4].command == CMD_CD);
-    assert(strcmp(m->items[4].label, "CD-Player") == 0);
-    assert(m->items[5].command == CMD_MIXER);
-    assert(strcmp(m->items[5].label, "Sound mixer") == 0);
-    assert(m->items[5].shortcut == 0);
-    assert(m->items[6].command == CMD_DOS_SHELL);
-    assert(strcmp(m->items[6].label, "DOS Command Shell") == 0);
-    assert(m->items[6].disabled && m->items[6].shortcut == 0);
+    assert(m->items[2].command == CMD_APP_ENTRY_BASE);
+    assert(strcmp(m->items[2].label, "Calculator") == 0);
+    assert(m->items[3].command == CMD_APP_ENTRY_BASE + 1);
+    assert(strcmp(m->items[3].label, "CD-Player") == 0);
+    assert(m->items[4].command == CMD_APP_ENTRY_BASE + 2);
+    assert(strcmp(m->items[4].label, "Sound mixer") == 0);
+    assert(m->items[4].shortcut == 0);
+    assert(m->items[5].command == CMD_APPLICATIONS);
+    assert(strcmp(m->items[5].label, "Applications") == 0);
+    assert(m->items[5].submenu == UI_SUBMENU_ALTERNATE);
+    assert(m->items[6].separator);
     assert(m->items[7].command == CMD_SETTINGS);
     assert(strcmp(m->items[7].label, "Settings") == 0);
-    assert(m->items[8].separator);
-    assert(m->items[9].command == CMD_QUIT);
-    assert(strcmp(m->items[9].label, "Quit to DOS") == 0);
-    assert(m->items[9].shortcut == GrKey_Control_Q);
+    assert(m->items[8].command == CMD_SEARCH);
+    assert(strcmp(m->items[8].label, "Search") == 0);
+    assert(m->items[8].shortcut == GrKey_Alt_F7);
+    assert(m->items[9].command == CMD_DOS_SHELL);
+    assert(strcmp(m->items[9].label, "DOS Command Shell") == 0);
+    assert(m->items[9].disabled && m->items[9].shortcut == 0);
+    assert(m->items[10].separator);
+    assert(m->items[11].command == CMD_QUIT);
+    assert(strcmp(m->items[11].label, "Quit to DOS") == 0);
+    assert(m->items[11].shortcut == GrKey_Control_Q);
     test_dos = 1;
     menu_build_df(m);
-    assert(!m->items[6].disabled);
+    assert(!m->items[9].disabled);
     shell_calls = 0;
     menus_handle_command(CMD_DOS_SHELL);
     assert(shell_calls == 1);
     test_dos = 0;
     menu_build_df(m);
-    for (i = 0; i < m->nitems; i++) assert(m->items[i].command != CMD_HELP);
+    for (i = 0; i < m->nitems; i++) {
+        assert(m->items[i].command != CMD_HELP);
+    }
+    m = &test_ui.alternate_submenu;
+    assert(m->nitems == 3);
+    assert(strcmp(ui_menu_row(m, 0)->label, "Calculator") == 0);
+    assert(ui_menu_row(m, 0)->command == CMD_APP_ENTRY_BASE);
+    for (i = 0; i < m->nitems; i++) {
+        assert(strcmp(ui_menu_row(m, i)->label, "Open Applications Folder") != 0);
+    }
     m = &test_ui.menus[test_ui.nmenus - 1];
     assert(strcmp(m->title, "Help") == 0);
-    assert(m->nitems == 2);
+    assert(m->nitems == 3);
     assert(m->items[1].command == CMD_FIRST_USE && !m->items[1].disabled);
     assert(strcmp(m->items[1].label, "First time use") == 0);
     assert(m->items[1].shortcut == 0);
@@ -307,6 +1370,11 @@ check_menus(void)
     assert(m->items[0].command == CMD_HELP);
     assert(m->items[0].shortcut == GrKey_F1);
     assert(!m->items[0].disabled);
+    assert(strcmp(m->items[2].label, "General Shortcuts") == 0);
+    assert(m->items[2].command == CMD_SHORTCUTS && !m->items[2].disabled);
+    g_help_topic = -1;
+    menus_handle_command(m->items[2].command);
+    assert(g_help_topic == HELP_SHORTCUTS);
     found = 0;
     for (i = 0; i < test_ui.nmenus; i++) {
         m = &test_ui.menus[i];
@@ -394,9 +1462,11 @@ check_desktop_command(void)
 static void
 sequence(const char *keys, const char *expect)
 {
+    g_call = g_apps;
     while (*keys) {
         calc_input((unsigned char)*keys++);
     }
+    g_call = NULL;
     assert(strcmp(g_readout, expect) == 0);
 }
 
@@ -409,7 +1479,7 @@ key(UiWindow *w, int code, int mods)
     ev.type = GREV_KEY;
     ev.p1 = code;
     ev.kbstat = mods;
-    return calc_capture_key(w, &ev);
+    return w->capture_key(w, &ev);
 }
 
 static void
@@ -422,16 +1492,88 @@ mouse(UiWindow *w, int type, int button, int x, int y)
     ev.p1 = button;
     ev.p2 = x;
     ev.p3 = y;
-    calc_event(w, &ev);
+    w->event_content(w, &ev);
+}
+
+static void
+test_playback_host(void)
+{
+    DfAppWindow win;
+    DfAppDialogRequest req;
+    DfAppActivityDesc desc;
+    uint32_t act, op;
+    int entered, i;
+
+    entered = app_module_enter_linked("PICTURE.APP", "Picture Viewer");
+    assert(entered == 2);
+    assert(g_pic_host != NULL);
+    win = g_pic_host->window_create(g_pic_app, "Picture", 200, 120);
+    assert(win != 0);
+    memset(&req, 0, sizeof(req));
+    req.size = sizeof(req);
+    req.kind = DF_APP_DIALOG_ALERT;
+    req.window = win;
+    req.token = 7;
+    memcpy(req.text, "Held", 5);
+    g_alert_calls = 0;
+    g_pic_dialogs = 0;
+    assert(g_pic_host->dialog_request(g_pic_app, &req) == DF_APP_OK);
+    assert(g_alert_calls == 0);
+    app_module_leave_linked(entered);
+    assert(g_alert_calls == 1);
+    assert(g_pic_dialogs == 1);
+    assert(g_pic_dialog.token == 7 && g_pic_dialog.result == 1);
+
+    g_alert_calls = 0;
+    g_pic_dialogs = 0;
+    entered = app_module_enter_linked("PICTURE.APP", "Picture Viewer");
+    assert(entered == 1);
+    win = g_pic_host->window_create(g_pic_app, "Picture", 180, 100);
+    assert(win != 0);
+    req.window = win;
+    req.token = 8;
+    assert(g_pic_host->dialog_request(g_pic_app, &req) == DF_APP_OK);
+    ui_window_destroy(test_ui.active_win);
+    app_module_leave_linked(entered);
+    assert(g_alert_calls == 0 && g_pic_dialogs == 0);
+
+    g_pic_holds = 0;
+    g_pic_releases = 0;
+    entered = app_module_enter_linked("PICTURE.APP", "Picture Viewer");
+    assert(entered == 1);
+    memset(&desc, 0, sizeof(desc));
+    desc.size = sizeof(desc);
+    desc.activity_class = DF_APP_ACTIVITY_STREAM;
+    act = g_pic_host->activity_register(g_pic_app, &desc);
+    assert(act != 0);
+    app_module_leave_linked(entered);
+    op = 0;
+    assert(app_activity_acquire(DF_APP_HOLD_MUTATION, DF_APP_ACTIVITY_STREAM, 0, &op)
+           == 0);
+    assert(g_pic_holds == 1);
+    app_activity_release_op(op);
+    assert(g_pic_releases == 1);
+    entered = app_module_enter_linked("PICTURE.APP", "Picture Viewer");
+    assert(entered == 1);
+    g_pic_host->activity_unregister(g_pic_app, act);
+    app_module_leave_linked(entered);
+
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (test_ui.windows[i].in_use) {
+            ui_window_destroy(i);
+        }
+    }
+    app_module_collect();
 }
 
 int
 main(void)
 {
     UiWindow *w;
-    int i, x, y, cx, cy, cw, ch, width, height, before;
+    long saved_now;
+    int i, x, y, cx, cy, cw, ch, width, height, before, entered;
 
-    calc_clear();
+    app_launch_id("CALC.APP");
     sequence("2+3*4=", "20");
     sequence("C8-3=", "5");
     sequence("C8/4=", "2");
@@ -458,13 +1600,25 @@ main(void)
     sequence("C0.1+0.2=", "0.3");
     sequence("C1-2*999999999999=", "Error");
 
-    app_calc();
     w = &test_ui.windows[0];
     assert(w->in_use && w->kind == UI_WK_DIALOG);
     assert(!w->has_grow && !w->has_zoom);
     assert(w->x >= 0 && w->y >= UI_MENUBAR_H);
     assert(w->x + w->w <= 640 && w->y + w->h <= 480);
     test_ui.menu_open = -1;
+    menus_init();
+    assert(catalog_reads == 1 && catalog_changed);
+    catalog_changed("C:/APPS2/OTHER.APP");
+    app_menu_prepare(0);
+    assert(catalog_reads == 1);
+    catalog_changed("c:/apps/OTHER.APP/MANIFEST.INI");
+    catalog_changed("C:/APPS/OTHER.APP/MAIN.APP");
+    app_menu_prepare(1);
+    assert(catalog_reads == 1);
+    app_menu_prepare(0);
+    assert(catalog_reads == 2);
+    app_menu_prepare(0);
+    assert(catalog_reads == 2);
     menus_build_finder();
     check_menus();
     menus_build_editor();
@@ -479,19 +1633,24 @@ main(void)
     assert(test_ui.menus[1].items[0].command == CMD_CLOSE);
     assert(strcmp(test_ui.menus[2].title, "Edit") == 0);
     assert(test_ui.menus[2].nitems == 5);
-    assert(test_ui.menus[2].items[0].command == CMD_CUT);
+    assert(test_ui.menus[2].items[0].command == CMD_APP_ACTION_BASE + CALC_CUT);
     assert(test_ui.menus[2].items[0].disabled);
-    assert(test_ui.menus[2].items[1].command == CMD_COPY);
-    assert(test_ui.menus[2].items[2].command == CMD_PASTE);
-    assert(test_ui.menus[2].items[3].command == CMD_CLEAR);
-    assert(test_ui.menus[2].items[4].command == CMD_SELECT_ALL);
+    assert(test_ui.menus[2].items[1].command == CMD_APP_ACTION_BASE + CALC_COPY);
+    assert(test_ui.menus[2].items[2].command == CMD_APP_ACTION_BASE + CALC_PASTE);
+    assert(test_ui.menus[2].items[3].command == CMD_APP_ACTION_BASE + CALC_CLEAR);
+    assert(test_ui.menus[2].items[4].command == CMD_APP_ACTION_BASE + CALC_SELECT_ALL);
     menus_apply_front();
+    assert(test_ui.menu_context[0] == '\0');
+    show_menu_title = 1;
+    menus_apply_front();
+    assert(strcmp(test_ui.menu_context, "Calculator") == 0);
     assert(test_ui.menus[2].items[0].disabled);
     assert(menus_shortcut_command(GrKey_Control_W) == CMD_CLOSE);
     assert(menus_shortcut_command(GrKey_Control_Q) == CMD_QUIT);
-    assert(menus_shortcut_command(GrKey_Control_C) == CMD_COPY);
-    assert(menus_shortcut_command(GrKey_Control_V) == CMD_PASTE);
-    assert(menus_shortcut_command(GrKey_Control_A) == CMD_SELECT_ALL);
+    assert(menus_shortcut_command(GrKey_Control_C) == CMD_APP_ACTION_BASE + CALC_COPY);
+    assert(menus_shortcut_command(GrKey_Control_V) == CMD_APP_ACTION_BASE + CALC_PASTE);
+    assert(menus_shortcut_command(GrKey_Control_A)
+           == CMD_APP_ACTION_BASE + CALC_SELECT_ALL);
     assert(menus_shortcut_command(GrKey_Control_X) == CMD_NONE);
     assert(menus_shortcut_command(GrKey_Control_N) == CMD_NONE);
     assert(menus_shortcut_command(GrKey_Alt_F7) == CMD_SEARCH);
@@ -500,6 +1659,10 @@ main(void)
     test_ui.kb_shift = 0;
     test_ui.active_win = -1;
     menus_apply_front();
+    assert(strcmp(test_ui.menu_context, "DOS-Finder") == 0);
+    show_menu_title = 0;
+    menus_apply_front();
+    assert(test_ui.menu_context[0] == '\0');
     assert(strcmp(test_ui.menus[3].title, "View") == 0);
     assert(menus_shortcut_command(GrKey_Delete) == CMD_DELETE);
     assert(menus_shortcut_command(GrKey_Control_Backspace) == CMD_DELETE);
@@ -518,7 +1681,7 @@ main(void)
     assert(test_ui.menus[1].items[3].command == CMD_SND_INFO);
     assert(strcmp(test_ui.menus[1].items[3].label, "Sound information") == 0);
     assert(strcmp(test_ui.menus[2].title, "Controls") == 0);
-    assert(test_ui.menus[2].nitems == 2);
+    assert(test_ui.menus[2].nitems == 4);
     assert(test_ui.menus[2].items[0].command == CMD_SND_PLAY);
     assert(strcmp(test_ui.menus[2].items[0].label, "Play") == 0);
     assert(test_ui.menus[2].items[0].shortcut == GrKey_Space);
@@ -527,6 +1690,10 @@ main(void)
     assert(strcmp(test_ui.menus[2].items[1].label, "Stop") == 0);
     assert(test_ui.menus[2].items[1].shortcut == GrKey_Control_S);
     assert(test_ui.menus[2].items[1].shortcut_letter == 'S');
+    assert(test_ui.menus[2].items[2].separator);
+    assert(test_ui.menus[2].items[3].command == CMD_SND_SOUNDBG);
+    assert(strcmp(test_ui.menus[2].items[3].label, "Always keep on playing") == 0);
+    assert(test_ui.menus[2].items[3].shortcut == 0);
     assert(menus_shortcut_command(GrKey_Space) == CMD_SND_PLAY);
     assert(menus_shortcut_command(GrKey_Control_S) == CMD_SND_STOP);
     assert(menus_shortcut_command(GrKey_Control_O) == CMD_OPEN);
@@ -629,49 +1796,49 @@ main(void)
     menus_apply_front();
     assert(test_ui.menus[2].nitems == 5);
     sequence("C12.5", "12.5");
-    assert(app_calc_command(CMD_COPY));
+    assert(test_command(CMD_COPY));
     assert(strcmp(clipboard, "12.5") == 0);
-    assert(app_calc_command(CMD_CUT));
+    assert(test_command(CMD_CUT));
     assert(strcmp(g_readout, "12.5") == 0);
-    assert(app_calc_command(CMD_SELECT_ALL));
-    draw_calc(w);
+    assert(test_command(CMD_SELECT_ALL));
+    w->draw_content(w);
     assert(g_field.sel_a == 0 && g_field.sel_b == 4);
     sequence("3", "3");
     assert(!g_selected);
-    assert(app_calc_command(CMD_SELECT_ALL));
+    assert(test_command(CMD_SELECT_ALL));
     sequence("\b", "0");
     sequence("C2+", "2");
     strcpy(clipboard, " -3.5\r\n");
-    assert(app_calc_command(CMD_PASTE));
+    assert(test_command(CMD_PASTE));
     sequence("=", "-1.5");
     before = beeps;
     strcpy(clipboard, "1+2");
-    app_calc_command(CMD_PASTE);
+    test_command(CMD_PASTE);
     assert(beeps == before + 1 && strcmp(g_readout, "-1.5") == 0);
     strcpy(clipboard, "1234567890123");
-    app_calc_command(CMD_PASTE);
+    test_command(CMD_PASTE);
     assert(beeps == before + 2 && strcmp(g_readout, "-1.5") == 0);
     strcpy(clipboard, "1.2.3");
-    app_calc_command(CMD_PASTE);
+    test_command(CMD_PASTE);
     assert(beeps == before + 3);
     strcpy(clipboard, "");
-    app_calc_command(CMD_PASTE);
+    test_command(CMD_PASTE);
     assert(beeps == before + 4);
     sequence("C1/0=", "Error");
     strcpy(clipboard, "42");
-    app_calc_command(CMD_PASTE);
+    test_command(CMD_PASTE);
     assert(!g_error && strcmp(g_readout, "42") == 0);
-    assert(app_calc_command(CMD_SELECT_ALL));
-    assert(app_calc_command(CMD_CLEAR));
+    assert(test_command(CMD_SELECT_ALL));
+    assert(test_command(CMD_CLEAR));
     assert(!g_selected && !g_op && !g_error);
     assert(strcmp(g_readout, "0") == 0);
-    assert(!app_calc_command(CMD_CLOSE));
+    assert(!test_command(CMD_CLOSE));
     test_ui.active_win = -1;
-    assert(!app_calc_command(CMD_PASTE));
+    assert(!test_command(CMD_PASTE));
     test_ui.active_win = 0;
     drawn_buttons = 0;
     sequence("6*7=", "42");
-    app_calc();
+    app_launch_id("CALC.APP");
     assert(raised == 1 && !test_ui.windows[1].in_use);
     assert(strcmp(g_readout, "42") == 0);
     assert(!key(w, GrKey_Control_Q, GRKBS_CTRL));
@@ -689,21 +1856,21 @@ main(void)
     assert(key(w, '8', 0));
     assert(key(w, GrKey_BackSpace, 0));
     assert(strcmp(g_readout, "0") == 0);
-    draw_calc(w);
+    w->draw_content(w);
     assert(g_field.focused && drawn_buttons == CALC_NKEYS);
     test_ui.active_win = -1;
-    draw_calc(w);
+    w->draw_content(w);
     assert(!g_field.focused);
     test_ui.active_win = 0;
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     for (i = 0; i < CALC_NKEYS; i++) {
-        calc_key_rect(w, i, &x, &y, &width, &height);
+        test_key_rect(w, i, &x, &y, &width, &height);
         assert(x >= cx && x + width <= cx + cw);
         assert(y >= cy && y + height <= cy + ch);
-        assert(calc_hit(w, x + 1, y + 1) == i);
-        assert(calc_hit(w, x + width - 1, y + height - 1) == i);
+        assert(test_hit(w, x + 1, y + 1) == i);
+        assert(test_hit(w, x + width - 1, y + height - 1) == i);
     }
-    calc_key_rect(w, 4, &x, &y, &width, &height); /* 7 */
+    test_key_rect(w, 4, &x, &y, &width, &height); /* 7 */
     mouse(w, GREV_MOUSE, GRMOUSE_LB_PRESSED, x + 1, y + 1);
     assert(test_ui.tracking == UI_TRACK_BTN && g_down == 4 && g_over);
     mouse(w, GREV_MMOVE, 0, 0, 0);
@@ -721,40 +1888,85 @@ main(void)
     assert(key(w, GrKey_BackTab, 0) && g_key_focus == 2);
     test_now = 1000;
     assert(key(w, '=', 0));
-    assert(app_calc_wake_ms(2000) == 1100);
-    assert(app_calc_wake_ms(1050) == 1050);
+    assert(app_module_wake(DF_APP_WORK_NORMAL, 2000) == 1100);
+    assert(app_module_wake(DF_APP_WORK_NORMAL, 1050) == 1050);
     pressed_key = 0;
-    draw_calc(w);
+    w->draw_content(w);
     assert(pressed_key == '=');
     before = invalidations;
     test_now = 1099;
-    app_calc_tick();
+    app_module_tick(DF_APP_WORK_NORMAL, (unsigned long)test_now);
     assert(invalidations == before && g_key_down >= 0);
     test_now = 1100;
-    app_calc_tick();
+    app_module_tick(DF_APP_WORK_NORMAL, (unsigned long)test_now);
     assert(invalidations == before + 1 && g_key_down == -1);
-    assert(app_calc_wake_ms(2000) == 2000);
+    assert(app_module_wake(DF_APP_WORK_NORMAL, 2000) == 2000);
+    saved_now = test_now;
+    before = invalidations;
+    test_now = (long)0xFFFFFFF0u;
+    assert(app_module_schedule_id("CALC.APP", 2, 100, DF_APP_WORK_NORMAL) == 0);
+    app_module_tick(DF_APP_WORK_MODAL, 0x30ul);
+    app_module_tick(DF_APP_WORK_SCREENSAVER, 0x30ul);
+    app_module_tick(DF_APP_WORK_NORMAL, 0x30ul);
+    assert(invalidations == before);
+    assert(app_module_wake(DF_APP_WORK_NORMAL, 0x100) == (long)0x54);
+    assert(app_module_wake(DF_APP_WORK_MODAL, 0x100) == 0x100);
+    assert(app_module_wake(DF_APP_WORK_SCREENSAVER, 0x100) == 0x100);
+    test_now = 0x54;
+    app_module_tick(DF_APP_WORK_NORMAL, 0x54ul);
+    assert(invalidations == before);
+    assert(app_module_wake(DF_APP_WORK_NORMAL, 0x100) == 0x100);
+    test_now = 5000;
+    assert(app_module_schedule_id("CALC.APP", 3, 0,
+                                  DF_APP_WORK_NORMAL | DF_APP_WORK_MODAL
+                                      | DF_APP_WORK_SCREENSAVER)
+           == 0);
+    app_module_tick(DF_APP_WORK_MODAL, 5000ul);
+    assert(app_module_wake(DF_APP_WORK_NORMAL, 9000) == 9000);
+    assert(app_module_wake(DF_APP_WORK_SCREENSAVER, 9000) == 9000);
+    /* An alert keeps the app on the stack. Modal work still runs. */
+    entered = app_module_enter_linked("CALC.APP", "Calculator");
+    assert(entered == 1);
+    g_key_down = 4;
+    test_now = 6000;
+    before = invalidations;
+    assert(app_module_schedule_id("CALC.APP", 1, 0, DF_APP_WORK_MODAL) == 0);
+    app_module_tick(DF_APP_WORK_MODAL, 6000ul);
+    assert(invalidations == before + 1 && g_key_down == -1);
+    app_module_leave_linked(entered);
+    test_now = saved_now;
     pressed_key = 0;
-    draw_calc(w);
+    w->draw_content(w);
     assert(pressed_key == 0);
     assert(key(w, '0', 0));
     test_now = 1150;
     assert(key(w, '3', 0));
     pressed_key = 0;
-    draw_calc(w);
-    assert(pressed_key == '3' && app_calc_wake_ms(2000) == 1250);
+    w->draw_content(w);
+    assert(pressed_key == '3' && app_module_wake(DF_APP_WORK_NORMAL, 2000) == 1250);
     assert(key(w, GrKey_Escape, 0));
     pressed_key = 0;
-    draw_calc(w);
+    w->draw_content(w);
     assert(pressed_key == 'C');
     mouse(w, GREV_MOUSE, GRMOUSE_LB_PRESSED, x + 1, y + 1);
     assert(g_key_down == -1);
     mouse(w, GREV_MOUSE, GRMOUSE_LB_RELEASED, 0, 0);
     assert(key(w, '1', 0));
+    assert(app_module_schedule_id("CALC.APP", 4, 5000,
+                                  DF_APP_WORK_NORMAL | DF_APP_WORK_MODAL
+                                      | DF_APP_WORK_SCREENSAVER)
+           == 0);
+    before = invalidations;
     assert(w->close_query(w));
-    assert(app_calc_wake_ms(2000) == 2000);
-    w->in_use = 0;
-    app_calc();
+    ui_window_destroy((int)(w - test_ui.windows));
+    app_module_collect();
+    assert(app_module_wake(DF_APP_WORK_NORMAL, 2000) == 2000);
+    test_now = 20000;
+    app_module_tick(DF_APP_WORK_NORMAL, 20000ul);
+    app_module_tick(DF_APP_WORK_MODAL, 20000ul);
+    app_module_tick(DF_APP_WORK_SCREENSAVER, 20000ul);
+    assert(invalidations == before);
+    app_launch_id("CALC.APP");
     assert(strcmp(g_readout, "0") == 0);
     w = &test_ui.windows[test_ui.active_win];
     w->edit_field = fake_edit_field;
@@ -773,6 +1985,11 @@ main(void)
     menu_field.sel_b = 1;
     menus_handle_command(CMD_CLEAR);
     assert(menu_field_key == GrKey_Delete);
+    ui_window_destroy((int)(w - test_ui.windows));
+    app_module_collect();
+    test_playback_host();
+    w->in_use = 1;
+    test_ui.active_win = (int)(w - test_ui.windows);
     w->kind = UI_WK_PICTURE;
     w->draw_content = NULL;
     w->edit_field = NULL;
@@ -828,6 +2045,20 @@ main(void)
     return 0;
 }
 
-void ui_draw_df_glyph(int x, int y, int invert) { (void)x; (void)y; (void)invert; }
-int ui_df_glyph_w(void) { return 12; }
-int ui_df_glyph_h(void) { return 12; }
+void
+ui_draw_df_glyph(int x, int y, int invert)
+{
+    (void)x;
+    (void)y;
+    (void)invert;
+}
+int
+ui_df_glyph_w(void)
+{
+    return 12;
+}
+int
+ui_df_glyph_h(void)
+{
+    return 12;
+}

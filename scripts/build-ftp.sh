@@ -38,6 +38,8 @@ if [ "$target" = sources ]; then
 fi
 set --
 if [ "$target" = dos ]; then
+    "$root/scripts/fetch-nasm.sh"
+    export W32_NASM_="${W32_NASM_:-$root/tools/nasm/bin/nasm}"
     unpack watt32 watt32-9dab1c2.tar.gz "$watt"
     export PATH="$root/tools/djgpp/bin:$PATH"
     export DJGPP_PREFIX=i586-pc-msdosdjgpp

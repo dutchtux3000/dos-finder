@@ -14,7 +14,9 @@ static struct {
 static void
 copy_text(char *out, int n, const char *text)
 {
-    if (!text) text = "";
+    if (!text) {
+        text = "";
+    }
     strncpy(out, text, (size_t)n - 1);
     out[n - 1] = '\0';
 }
@@ -72,9 +74,10 @@ paint_operation(void)
 
     if (g_operation.discovering && strcmp(g_operation.title, "Search") == 0) {
         snprintf(text[0], UI_PATH_N, "Found in %lu of the %lu files.",
-                  g_operation.nfiles, g_operation.ndirs);
+                 g_operation.nfiles, g_operation.ndirs);
     } else {
-        n = g_operation.discovering ? g_operation.nfiles + g_operation.ndirs : g_operation.n_done;
+        n = g_operation.discovering ? g_operation.nfiles + g_operation.ndirs
+                                    : g_operation.n_done;
         m = g_operation.discovering ? n : g_operation.n_total;
         snprintf(text[0], UI_PATH_N, "%s %lu of the %lu files", operation_verb(), n, m);
     }
@@ -86,9 +89,11 @@ paint_operation(void)
         path_line(text[1], "From: ", g_operation.from);
         path_line(text[2], "To  : ", g_operation.path);
     }
-    for (i = 0; i < count; i++) lines[i] = text[i];
+    for (i = 0; i < count; i++) {
+        lines[i] = text[i];
+    }
     ui_progress_show(&g_operation, lines, count, g_operation.done, g_operation.total,
-                       g_operation.discovering, 1);
+                     g_operation.discovering, 1);
 }
 
 void
@@ -108,10 +113,12 @@ fileui_progress_begin(const char *title, unsigned long total)
 }
 
 void
-fileui_progress_discover(const char *title, const char *path,
-                          unsigned long nfiles, unsigned long ndirs)
+fileui_progress_discover(const char *title, const char *path, unsigned long nfiles,
+                         unsigned long ndirs)
 {
-    if (!ui_get()->progress_open) memset(&g_operation, 0, sizeof(g_operation));
+    if (!ui_get()->progress_open) {
+        memset(&g_operation, 0, sizeof(g_operation));
+    }
     g_operation.discovering = 1;
     g_operation.nfiles = nfiles;
     g_operation.ndirs = ndirs;
@@ -122,12 +129,14 @@ fileui_progress_discover(const char *title, const char *path,
 
 void
 fileui_progress_update(const char *src, const char *dest, unsigned long done,
-                        unsigned long total, unsigned long n_done, unsigned long n_total)
+                       unsigned long total, unsigned long n_done, unsigned long n_total)
 {
     copy_text(g_operation.from, sizeof(g_operation.from), dest ? src : NULL);
     copy_text(g_operation.path, sizeof(g_operation.path), dest ? dest : src);
     g_operation.done = done;
-    if (total) g_operation.total = total;
+    if (total) {
+        g_operation.total = total;
+    }
     g_operation.n_done = n_done;
     g_operation.n_total = n_total;
     paint_operation();

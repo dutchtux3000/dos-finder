@@ -128,9 +128,8 @@ cd_alive(void)
     UiState *ui;
 
     ui = ui_get();
-    return g_slot >= 0 && g_slot < UI_MAX_WINDOWS
-        && ui->windows[g_slot].in_use
-        && ui->windows[g_slot].draw_content == cd_draw;
+    return g_slot >= 0 && g_slot < UI_MAX_WINDOWS && ui->windows[g_slot].in_use
+           && ui->windows[g_slot].draw_content == cd_draw;
 }
 
 static void
@@ -209,10 +208,9 @@ cd_draw(UiWindow *w)
     (void)ch;
     cd_geom(w, &g);
     ui_text(cx + CD_PAD, cy + CD_Y_SAVE, "Save as:", GrBlack(), GrWhite());
-    ui_fill_white(g.path_x, g.path_y, g.path_x + g.path_w - 1,
-                  g.path_y + CD_ROW_H - 1);
-    GrBox(g.path_x, g.path_y, g.path_x + g.path_w - 1,
-          g.path_y + CD_ROW_H - 1, GrBlack());
+    ui_fill_white(g.path_x, g.path_y, g.path_x + g.path_w - 1, g.path_y + CD_ROW_H - 1);
+    GrBox(g.path_x, g.path_y, g.path_x + g.path_w - 1, g.path_y + CD_ROW_H - 1,
+          GrBlack());
     chars = (g.path_w - 8) / 8;
     if (chars < 1) {
         chars = 1;
@@ -220,12 +218,12 @@ cd_draw(UiWindow *w)
     fs_fit_path(shown, (int)sizeof(shown), g_path, chars);
     tx = g.path_x + 4;
     ty = g.path_y + (CD_ROW_H - 14) / 2;
-    ui_clip_push(g.path_x + 2, g.path_y + 1,
-                 g.path_x + g.path_w - 3, g.path_y + CD_ROW_H - 2);
+    ui_clip_push(g.path_x + 2, g.path_y + 1, g.path_x + g.path_w - 3,
+                 g.path_y + CD_ROW_H - 2);
     ui_text(tx, ty, shown, GrBlack(), GrWhite());
     ui_clip_pop();
-    ui_draw_button(g.dots_x, g.dots_y, CD_DOTS_W, UI_BTN_H, "...",
-                   g_down == CD_DOTS, active && g_focus == CD_DOTS);
+    ui_draw_button(g.dots_x, g.dots_y, CD_DOTS_W, UI_BTN_H, "...", g_down == CD_DOTS,
+                   active && g_focus == CD_DOTS);
 
     ui_text(cx + CD_PAD, cy + CD_Y_PASSL, "Password:", GrBlack(), GrWhite());
     g_field.focused = (active && g_focus == CD_PASS) ? 1 : 0;
@@ -423,8 +421,12 @@ cd_capture(UiWindow *w, GrEvent *ev)
         return 1;
     }
     step = ui_tab_direction(ev);
-    if (step == 0 && k == GrKey_Down) step = 1;
-    if (step == 0 && k == GrKey_Up) step = -1;
+    if (step == 0 && k == GrKey_Down) {
+        step = 1;
+    }
+    if (step == 0 && k == GrKey_Up) {
+        step = -1;
+    }
     if (step != 0) {
         cd_move(step);
         return 1;
@@ -460,9 +462,15 @@ cd_button_key(GrEvent *ev)
         return;
     }
     step = ui_tab_direction(ev);
-    if (step == 0 && (k == GrKey_Right || k == GrKey_Down)) step = 1;
-    if (step == 0 && (k == GrKey_Left || k == GrKey_Up)) step = -1;
-    if (step != 0) cd_move(step);
+    if (step == 0 && (k == GrKey_Right || k == GrKey_Down)) {
+        step = 1;
+    }
+    if (step == 0 && (k == GrKey_Left || k == GrKey_Up)) {
+        step = -1;
+    }
+    if (step != 0) {
+        cd_move(step);
+    }
 }
 
 static void
@@ -484,8 +492,8 @@ cd_press(UiWindow *w, int mx, int my, long time, int shift)
         g_down = -1;
         g_focus = CD_PASS;
         g_field_drag = 1;
-        ui_field_press(g_pass, &g_field, mx, my, ui_field_text_x(g.pass_x),
-                       time, shift);
+        ui_field_press(g_pass, &g_field, mx, my, ui_field_text_x(g.pass_x), time,
+                       shift);
         cd_inval();
         return;
     }

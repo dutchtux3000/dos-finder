@@ -18,11 +18,11 @@ check_visible(UiWindow *w)
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         upper = &g_ui.windows[i];
         if (!upper->in_use || upper->z <= w->z) continue;
+        assert(!ui_damage_overlap(x1, y1, x2 - x1 + 1, y2 - y1 + 1, upper->x, upper->y,
+                                  upper->w, upper->h));
         assert(!ui_damage_overlap(x1, y1, x2 - x1 + 1, y2 - y1 + 1,
-                                   upper->x, upper->y, upper->w, upper->h));
-        assert(!ui_damage_overlap(x1, y1, x2 - x1 + 1, y2 - y1 + 1,
-                                   upper->x + UI_SHADOW, upper->y + UI_SHADOW,
-                                   upper->w, upper->h));
+                                  upper->x + UI_SHADOW, upper->y + UI_SHADOW, upper->w,
+                                  upper->h));
     }
 }
 
@@ -32,7 +32,9 @@ content(UiWindow *w)
     int cx, cy, cw, ch, slot;
     slot = (int)(w - g_ui.windows);
     check_visible(w);
-    if (checking) calls[slot]++;
+    if (checking) {
+        calls[slot]++;
+    }
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     GrFilledBox(cx, cy, cx + cw - 1, cy + ch - 1, colors[slot]);
 }
@@ -41,10 +43,12 @@ static void
 popup(UiWindow *w)
 {
     check_visible(w);
-    if (checking) pop_calls[w - g_ui.windows]++;
+    if (checking) {
+        pop_calls[w - g_ui.windows]++;
+    }
     /* A deliberately transparent popup verifies conservative occlusion. */
-    GrBox(w->pop_x, w->pop_y, w->pop_x + w->pop_w - 1,
-          w->pop_y + w->pop_h - 1, colors[w - g_ui.windows]);
+    GrBox(w->pop_x, w->pop_y, w->pop_x + w->pop_w - 1, w->pop_y + w->pop_h - 1,
+          colors[w - g_ui.windows]);
 }
 
 static void
@@ -61,7 +65,10 @@ window(int slot, int x, int y, int w, int h)
     win = &g_ui.windows[slot];
     win->in_use = 1;
     win->z = slot;
-    win->x = x; win->y = y; win->w = w; win->h = h;
+    win->x = x;
+    win->y = y;
+    win->w = w;
+    win->h = h;
     win->draw_content = content;
     strcpy(win->title, "Visibility");
     return win;
@@ -227,8 +234,12 @@ main(void)
     /* A hidden window can still have an exposed hanging popup. */
     reset();
     win = window(0, 20, 40, 150, 120);
-    win->pop_open = 1; win->draw_popup = popup;
-    win->pop_x = 30; win->pop_y = 145; win->pop_w = 100; win->pop_h = 60;
+    win->pop_open = 1;
+    win->draw_popup = popup;
+    win->pop_x = 30;
+    win->pop_y = 145;
+    win->pop_w = 100;
+    win->pop_h = 60;
     window(1, 20, 40, 150, 120);
     compare(0, 0, 640, 480);
     assert(calls[0] == 0 && pop_calls[0] > 0);
@@ -240,8 +251,12 @@ main(void)
     reset();
     window(0, 20, 40, 200, 180);
     win = window(1, 240, 40, 100, 80);
-    win->pop_open = 1; win->draw_popup = popup;
-    win->pop_x = 50; win->pop_y = 90; win->pop_w = 80; win->pop_h = 50;
+    win->pop_open = 1;
+    win->draw_popup = popup;
+    win->pop_x = 50;
+    win->pop_y = 90;
+    win->pop_w = 80;
+    win->pop_h = 50;
     compare(0, 0, 640, 480);
     assert(calls[0] > 0 && pop_calls[1] > 0);
 
@@ -250,14 +265,16 @@ main(void)
         reset();
         for (i = 0; i < UI_MAX_WINDOWS; i++) {
             win = window(i, (i * 37 + pass * 11) % 350 - 20,
-                         20 + (i * 29 + pass * 7) % 170,
-                         50 + (i * 17) % 130, 40 + (i * 23) % 120);
+                         20 + (i * 29 + pass * 7) % 170, 50 + (i * 17) % 130,
+                         40 + (i * 23) % 120);
             win->z = (i * 7) % UI_MAX_WINDOWS;
         }
         g_ui.active_win = pass % 2 ? -1 : 7;
-        if (pass > 5) g_ui.windows[4].in_use = 0;
-        compare(pass % 2 ? 100 : 0, pass % 2 ? 80 : 0,
-                pass % 2 ? 180 : 640, pass % 2 ? 120 : 480);
+        if (pass > 5) {
+            g_ui.windows[4].in_use = 0;
+        }
+        compare(pass % 2 ? 100 : 0, pass % 2 ? 80 : 0, pass % 2 ? 180 : 640,
+                pass % 2 ? 120 : 480);
     }
     /* A window inside a higher body, including its shadow, adds no damage. */
     reset();
@@ -301,6 +318,7 @@ main(void)
     patterns_cache_drop();
     GrDestroyContext(reference);
     GrSetMode(GR_default_text);
-    puts("Window occlusion: hidden callbacks skipped, exposed clips and reference pixels passed");
+    puts(
+        "Window occlusion: hidden callbacks skipped, exposed clips and reference pixels passed");
     return 0;
 }

@@ -16,17 +16,17 @@ peak. Turning it on starts the peak from the memory in use at that moment.
 The panel sits at the bottom left, in the same place as the
 [performance meter](perf.md). It draws no borders. **--perf** and
 [redraw diagnostics](redraw.md) can be on at the same time. Their
-lines appear above the memory line. A click passes through to the
+lines appear above the memory readings. A click passes through to the
 [desktop](desktop.md).
 
-The line updates while Finder is working. A copy, a picture load, and
-the desktop all refresh it, so the number moves as memory is taken
-and released.
+The readings update while Finder is working, including when a copy or
+picture load is running. An app appears by name when it loads. Closing
+its final window removes its row once Finder releases the app.
 
 ## Readings
 
 **Memory** is the memory DOS Finder currently has allocated. It is the
-same figure as Finder memory in [About DOS Finder](about.md). The
+same figure as **Current usage** in [About DOS Finder](about.md). The
 parentheses are that total in kilobytes, so a change smaller than the
 rounded size still shows. **Peak** is the highest reading since the
 meter was turned on, with its own kilobyte count.
@@ -35,6 +35,11 @@ On DOS the total includes the program, the heap, and large blocks that
 can be released on their own. Storage the system keeps after a free
 stays in the total. The reading is allocated memory. Physical RAM in
 About stays the startup snapshot.
+
+Each app row includes the text or pictures the app has open. The row
+can change when you open or close a file even if **Memory** stays the
+same. A picture can use more memory than its file takes up on disk.
+**Finder and shared** shows the rest of the total.
 
 ## Picture loads
 

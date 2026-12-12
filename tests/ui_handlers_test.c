@@ -13,15 +13,17 @@ static int presses, press_x, press_y, dismisses;
 /* Filled 32 px icon with one clear pixel at (5, 4). The neighbor (4, 4)
  * is then an edge, and (4 + 4) is even so that neighbor is ink. */
 static unsigned char g_shape_px[ICON_SIZE * ICON_SIZE];
-static const UiIcon g_shape_icon = { "shape", g_shape_px, NULL };
+static const UiIcon g_shape_icon = {"shape", g_shape_px, NULL};
 
-static void key(GrEvent *ev)
+static void
+key(GrEvent *ev)
 {
     assert(ev->type == GREV_KEY);
     keys++;
 }
 
-static int content(UiWindow *w, GrEvent *ev)
+static int
+content(UiWindow *w, GrEvent *ev)
 {
     assert(w == &ui_get()->windows[0]);
     if (ev->type == GREV_KEY) {
@@ -48,33 +50,47 @@ pop_gone(UiWindow *w)
     w->pop_h = 0;
 }
 
-static int capture(UiWindow *w, GrEvent *ev)
+static int
+capture(UiWindow *w, GrEvent *ev)
 {
     assert(w == &ui_get()->windows[0] && ev->type == GREV_KEY);
     captures++;
     return consume_capture;
 }
 
-static int shortcut(int code)
+static int
+shortcut(int code)
 {
     return code == GrKey_Control_Q ? 77 : 0;
 }
 
-static void command(int code)
+static void
+command(int code)
 {
     assert(code == 77 && ui_get()->menu_open == -1);
     commands++;
 }
 
-static void quit(void) { quits++; }
-static void drag(int x, int y) { assert(x == 30 && y == 40); moves++; }
-static void drop(int x, int y, int ctrl)
+static void
+quit(void)
+{
+    quits++;
+}
+static void
+drag(int x, int y)
+{
+    assert(x == 30 && y == 40);
+    moves++;
+}
+static void
+drop(int x, int y, int ctrl)
 {
     assert(x == 30 && y == 40 && ctrl == 1);
     releases++;
     ui_get()->tracking = UI_TRACK_NONE;
 }
-static void marquee_end(int x, int y)
+static void
+marquee_end(int x, int y)
 {
     assert(x == 30 && y == 40);
     releases++;
@@ -82,7 +98,8 @@ static void marquee_end(int x, int y)
 }
 
 static int modal_notches;
-static void modal_wheel(int x, int y, int dy)
+static void
+modal_wheel(int x, int y, int dy)
 {
     assert(ui_get()->modal.open && x == 40 && y == 90 && dy == 1);
     modal_notches++;
@@ -91,13 +108,15 @@ static void modal_wheel(int x, int y, int dy)
 static int desktop_open_mode, desktop_opens, desktop_keys;
 static int desktop_nav_keys;
 
-static void desktop_nav(GrEvent *ev)
+static void
+desktop_nav(GrEvent *ev)
 {
     assert(ui_get()->active_win == -1 && ev->p1 == GrKey_Down);
     desktop_nav_keys++;
 }
 
-static int desktop_content(UiWindow *w, GrEvent *ev)
+static int
+desktop_content(UiWindow *w, GrEvent *ev)
 {
     assert(w == &ui_get()->windows[ui_get()->active_win]);
     if (ev->type == GREV_KEY) {
@@ -107,7 +126,8 @@ static int desktop_content(UiWindow *w, GrEvent *ev)
     return 0;
 }
 
-static void desktop_open(int index)
+static void
+desktop_open(int index)
 {
     int idx;
 
@@ -122,7 +142,8 @@ static void desktop_open(int index)
     }
 }
 
-static void test_desktop_open_focus(void)
+static void
+test_desktop_open_focus(void)
 {
     UiState *ui;
     UiHandlers handlers;
@@ -168,7 +189,8 @@ static void test_desktop_open_focus(void)
     ui_set_handlers(NULL);
 }
 
-static void test_desktop_command_focus(void)
+static void
+test_desktop_command_focus(void)
 {
     UiState *ui;
     UiWindow *w;
@@ -208,7 +230,8 @@ static void test_desktop_command_focus(void)
     ui_set_handlers(NULL);
 }
 
-static void test_generic_windows(void)
+static void
+test_generic_windows(void)
 {
     UiState *ui;
     UiWindow *w;
@@ -225,7 +248,9 @@ static void test_generic_windows(void)
         assert(!w->has_scroll && !w->has_info && !w->has_zoom && !w->has_grow);
     }
     assert(ui_window_create(12345, "Full", 20, 50, 300, 200) == -1);
-    for (i = 1; i < UI_MAX_WINDOWS; i++) ui->windows[i].in_use = 0;
+    for (i = 1; i < UI_MAX_WINDOWS; i++) {
+        ui->windows[i].in_use = 0;
+    }
     ui->active_win = 0;
     w = &ui->windows[0];
     w->has_scroll = 1;
@@ -235,7 +260,10 @@ static void test_generic_windows(void)
     w->content_cursor = UI_CUR_HAND;
     assert(ui_window_has_scroll(w) && ui_cursor_at(40, 90) == UI_CUR_HAND);
     memset(&ev, 0, sizeof(ev));
-    ev.type = GREV_MOUSE; ev.p1 = GRMOUSE_B5_PRESSED; ev.p2 = 40; ev.p3 = 90;
+    ev.type = GREV_MOUSE;
+    ev.p1 = GRMOUSE_B5_PRESSED;
+    ev.p2 = 40;
+    ev.p3 = 90;
     assert(ui_wheel_dispatch(&ev) && w->scroll_y == 17);
     ui->modal.open = 1;
     ui->modal.wheel = modal_wheel;
@@ -244,7 +272,9 @@ static void test_generic_windows(void)
     assert(ui->modal.open && !ui->modal_input_suspended);
     assert(modal_notches == 1 && w->scroll_y == 34);
     ui->modal.open = 0;
-    lines[0] = "Arbitrary job"; lines[1] = "Stage"; lines[2] = "Details";
+    lines[0] = "Arbitrary job";
+    lines[1] = "Stage";
+    lines[2] = "Details";
     assert(ui_progress_show(&owner, lines, 3, 7, 20, 0, 1));
     ui->progress.cancelled = 1;
     assert(!ui_progress_show(&other, lines, 2, 0, 1, 0, 1));
@@ -255,7 +285,8 @@ static void test_generic_windows(void)
     ui_progress_end();
 }
 
-static void test_window_switching(void)
+static void
+test_window_switching(void)
 {
     UiState *ui;
     GrEvent ev;
@@ -370,7 +401,11 @@ static int other_window_notches;
 static int
 owner_wheel(UiWindow *w, int x, int y, int dx, int dy)
 {
-    (void)w; (void)x; (void)y; (void)dx; (void)dy;
+    (void)w;
+    (void)x;
+    (void)y;
+    (void)dx;
+    (void)dy;
     assert(0);
     return 0;
 }
@@ -480,6 +515,209 @@ draw_fullscreen_test(UiWindow *w)
     GrFilledBox(0, 0, UI_SCREEN_W - 1, UI_SCREEN_H - 1, GrBlack());
 }
 
+/* A positive max stops grow and zoom. Zero still uses the whole screen. */
+static void
+test_grow_maximum(void)
+{
+    UiWindow *w;
+    int nw, nh, aw, ah;
+
+    w = &g_ui.windows[0];
+    memset(w, 0, sizeof(*w));
+    w->in_use = 1;
+    w->has_grow = 1;
+    w->has_zoom = 1;
+    w->min_w = UI_WINDOW_MIN_W;
+    w->min_h = UI_WINDOW_MIN_H;
+    w->x = 40;
+    w->y = 50;
+    w->w = 200;
+    w->h = 150;
+    w->max_w = 220;
+    w->max_h = 180;
+    g_ui.track_orig_w = w->w;
+    g_ui.track_orig_h = w->h;
+    g_ui.track_wx = 100;
+    g_ui.track_wy = 100;
+    grow_size(w, 900, 800, &nw, &nh);
+    assert(nw == 220 && nh == 180);
+    grow_size(w, 0, 0, &nw, &nh);
+    assert(nw == UI_WINDOW_MIN_W && nh == UI_WINDOW_MIN_H);
+
+    w->max_w = 0;
+    w->max_h = 0;
+    grow_size(w, 900, 800, &nw, &nh);
+    assert(nw == UI_SCREEN_W - w->x && nh == UI_SCREEN_H - w->y);
+
+    w->x = 500;
+    w->max_w = 220;
+    w->max_h = 180;
+    grow_size(w, 900, 800, &nw, &nh);
+    assert(nw == UI_SCREEN_W - 500 && nh == 180);
+
+    w->x = 40;
+    w->max_w = 40;
+    w->max_h = 40;
+    grow_size(w, 900, 800, &nw, &nh);
+    assert(nw == UI_WINDOW_MIN_W && nh == UI_WINDOW_MIN_H);
+
+    w->max_w = 220;
+    w->max_h = 180;
+    w->w = 400;
+    w->h = 300;
+    ui_window_clamp_frame(w);
+    assert(w->x == 40 && w->y == 50 && w->w == 220 && w->h == 180);
+
+    w->w = 200;
+    w->h = 150;
+    ui_window_zoom_toggle(w);
+    assert(w->zoomed && w->x == 40 && w->y == 50);
+    assert(w->w == 220 && w->h == 180);
+    assert(w->rest_w == 200 && w->rest_h == 150);
+    ui_window_zoom_toggle(w);
+    assert(!w->zoomed && w->x == 40 && w->y == 50);
+    assert(w->w == 200 && w->h == 150);
+
+    w->max_w = 0;
+    w->max_h = 0;
+    ui_window_zoom_toggle(w);
+    assert(w->zoomed);
+    assert(w->x == UI_ZOOM_MARGIN && w->y == UI_MENUBAR_H + UI_ZOOM_MARGIN);
+    assert(w->w == UI_SCREEN_W - 2 * UI_ZOOM_MARGIN);
+    assert(w->h == UI_SCREEN_H - UI_MENUBAR_H - 2 * UI_ZOOM_MARGIN);
+    ui_window_zoom_toggle(w);
+    assert(!w->zoomed && w->w == 200 && w->h == 150);
+
+    w->max_w = 220;
+    w->max_h = 180;
+    w->w = 636;
+    w->h = 456;
+    grow_anchor(w, &aw, &ah);
+    assert(aw == 220 && ah == 180);
+    g_ui.track_orig_w = aw;
+    g_ui.track_orig_h = ah;
+    grow_size(w, 90, 100, &nw, &nh);
+    assert(nw == 210 && nh == 180);
+
+    /* Fit shrinks a wide frame to the picture. The shape stays put. */
+    w->has_scroll = 1;
+    w->aspect_w = 200;
+    w->aspect_h = 400;
+    w->max_w = 0;
+    w->max_h = 0;
+    w->x = 40;
+    w->y = 50;
+    w->w = 500;
+    w->h = 280;
+    ui_window_fit_aspect(w, &w->w, &w->h);
+    assert(w->w == 140 && w->h == 280);
+    ui_window_fit_aspect(w, &w->w, &w->h);
+    assert(w->w == 140 && w->h == 280);
+    w->w = 500;
+    w->h = 280;
+    ui_window_clamp_frame(w);
+    assert(w->x == 40 && w->y == 50 && w->w == 140 && w->h == 280);
+    w->w = 500;
+    w->h = 280;
+    grow_anchor(w, &aw, &ah);
+    assert(aw == 140 && ah == 280);
+    g_ui.track_orig_w = 500;
+    g_ui.track_orig_h = 280;
+    grow_size(w, 900, 800, &nw, &nh);
+    assert(nw == 215 && nh == 430);
+    g_ui.track_orig_w = 200;
+    g_ui.track_orig_h = 80;
+    grow_size(w, 100, 100, &nw, &nh);
+    assert(nw == UI_WINDOW_MIN_W && nh == UI_WINDOW_MIN_H);
+    w->aspect_w = 400;
+    w->aspect_h = 200;
+    nw = 300;
+    nh = 400;
+    ui_window_fit_aspect(w, &nw, &nh);
+    assert(nw == 300 && nh == 178);
+    ui_window_set_frame(w, 40, 50, 300, 400);
+    assert(w->x == 40 && w->y == 50 && w->w == 300 && w->h == 178);
+
+    memset(w, 0, sizeof(*w));
+    g_ui.tracking = UI_TRACK_NONE;
+}
+
+static void
+test_vertical_scrollbar(GrContext *back)
+{
+    UiWindow *w;
+    GrEvent ev;
+    int x, y, width, height, vx, vy, vh, track, thumb, live;
+
+    memset(&g_ui, 0, sizeof(g_ui));
+    g_ui.back = back;
+    g_ui.active_win = g_ui.menu_open = g_ui.track_win = -1;
+    assert(ui_window_create(12345, "Vertical", 20, 50, 300, 240) == 0);
+    w = &g_ui.windows[0];
+    w->has_scroll = w->has_grow = w->scroll_vertical_only = 1;
+    w->min_w = w->max_w = w->w;
+    w->fixed_top = 100;
+    w->content_h = 400;
+    w->content_w = 500;
+    w->wheel_step_x = 48;
+    ui_window_scroll_rect(w, &x, &y, &width, &height);
+    ui_vscroll_rect(w, &vx, &vy, &vh);
+    assert(vx == x + width && vy == y - 1);
+    assert(y + height == w->y + w->h - UI_FRAME);
+    assert(vy + vh == y + height - UI_GROWBOX);
+    assert(!is_scroll_hit(w, vx, vy - 1));
+    assert(!is_scroll_hit(w, x + 1, y + height - 1));
+    assert(!is_scroll_hit(w, vx + 1, vy + vh));
+    assert(ui_hit_growbox(w, vx + 1, vy + vh));
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_MOUSE;
+    ev.p1 = GRMOUSE_B7_PRESSED;
+    ev.p2 = x;
+    ev.p3 = y;
+    assert(ui_wheel_dispatch(&ev) && w->scroll_x == 0);
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_Right;
+    assert(!ui_scroll_key(w, &ev) && w->scroll_x == 0);
+    ev.p1 = GrKey_Down;
+    assert(ui_scroll_key(w, &ev) && w->scroll_y == UI_LIST_ROW_H);
+    ui_scroll_press(w, vx, vy + vh - 1);
+    assert(w->scroll_y == 2 * UI_LIST_ROW_H && ui_scroll_repeat_ms() >= 0);
+    ui_scroll_arrow_up();
+
+    track = vh - 2 * UI_ARROW;
+    thumb = ui_thumb_len(track, height, w->content_h);
+    for (live = 0; live <= 1; live++) {
+        w->scroll_y = 0;
+        ui_set_live_scroll(live);
+        ui_scroll_press(w, vx, vy + UI_ARROW + thumb + 1);
+        assert(w->scroll_y == height - UI_LIST_ROW_H);
+        w->scroll_y = 0;
+        ui_scroll_press(w, vx, vy + UI_ARROW + 1);
+        assert(g_ui.tracking == UI_TRACK_SCROLL_V);
+        ui_scroll_move(vx, vy + vh - UI_ARROW);
+        assert(w->scroll_y == (live ? w->content_h - height : 0));
+        ui_scroll_release();
+        assert(w->scroll_y == w->content_h - height);
+    }
+
+    w->content_h = height;
+    w->scroll_y = 0;
+    ui_scroll_press(w, vx, vy + vh - 1);
+    assert(w->scroll_y == 0 && ui_scroll_repeat_ms() < 0);
+    ui_scroll_arrow_up();
+    GrSetContext(back);
+    ui_fill_white(x, y, vx + UI_SCROLL_W - 1, y + height - 1);
+    ui_draw_scrollbars(w);
+    assert(GrPixelC(back, x + 1, y + height - 1) == GrWhite());
+    assert(GrPixelC(back, vx, vy + UI_ARROW) == GrBlack());
+    assert(GrPixelC(back, vx + 3, vy + UI_ARROW + 4) == GrWhite());
+    ui_draw_progress_bar(x + 4, y + 4, 100, 25);
+    assert(GrPixelC(back, x + 28, y + 8) == GrBlack());
+    assert(GrPixelC(back, x + 29, y + 8) == GrWhite());
+    GrSetContext(GrScreenContext());
+}
+
 static void
 test_fullscreen(GrContext *back)
 {
@@ -586,12 +824,26 @@ test_meter_keys(void)
     g_ui.dialog_open = 0;
 }
 
+static int
+folder_drag_boxes(int mx, int my, UiBox *out, int max)
+{
+    int i;
+
+    assert(max == 4096);
+    for (i = 0; i < max - 1; i++) {
+        out[i] = (UiBox){-20, my, 16, 16, NULL};
+    }
+    out[max - 1] = (UiBox){mx + 600, my, 16, 16, NULL};
+    return max;
+}
+
 static void
 test_redraw_debug(void)
 {
     GrContext *back;
     GrColor bg, mark, outline;
     GrEvent ev;
+    UiBox *drag_boxes;
     int x, y;
     long deadline;
 
@@ -651,6 +903,7 @@ test_redraw_debug(void)
     g_debug_rect[0].w = 640;
     g_debug_rect[0].h = 480;
     ui_outline_set(0, 0, 640, 100);
+    assert(g_ol_box == &g_ol_rect);
     outline = GrPixelC(GrScreenContext(), 0, 0);
     /* 1 on, 1 off. Horizontals own the corners. (0 + 0) is even. */
     assert(outline != bg);
@@ -671,7 +924,6 @@ test_redraw_debug(void)
      * menu_open 0 is an open menu, so the move would never reach the drag. */
     g_ui.menu_open = -1;
     g_ui.tracking = UI_TRACK_DRAG_ICON;
-    g_ui.drag_moved = 1;
     g_ui.drag_from = -1;
     g_ui.track_wx = 10;
     g_ui.track_wy = 20;
@@ -689,6 +941,11 @@ test_redraw_debug(void)
     g_ui.desk[0].icon = &g_shape_icon;
     g_ui.desk[1].icon = &g_shape_icon;
     handle_mouse_move(10, 20);
+    assert(g_ol_box == &g_ol_rect && g_ol_n == 0);
+    g_ui.drag_moved = 1;
+    handle_mouse_move(10, 20);
+    drag_boxes = g_ol_box;
+    assert(drag_boxes != &g_ol_rect && g_ol_n == 4);
     outline = GrPixelC(GrScreenContext(), 10, 20);
     assert(outline != bg);
     assert(GrPixelC(GrScreenContext(), 11, 20) == bg);
@@ -704,9 +961,9 @@ test_redraw_debug(void)
     {
         UiBox plate;
         int px, py;
-        assert(ui_label_box(10 + UI_ICON / 2,
-                            20 + UI_ICON + UI_ICON_LABEL_GAP,
-                            "A.TXT", &plate) == 1);
+        assert(ui_label_box(10 + UI_ICON / 2, 20 + UI_ICON + UI_ICON_LABEL_GAP, "A.TXT",
+                            &plate)
+               == 1);
         px = plate.x;
         py = plate.y;
         if (((px + py) & 1) != 0) {
@@ -714,9 +971,9 @@ test_redraw_debug(void)
         }
         assert(GrPixelC(GrScreenContext(), px, py) == outline);
         assert(ui_outline_covers(plate.x, plate.y, plate.w, plate.h));
-        assert(ui_label_box(90 + UI_ICON / 2,
-                            84 + UI_ICON + UI_ICON_LABEL_GAP,
-                            "B.TXT", &plate) == 1);
+        assert(ui_label_box(90 + UI_ICON / 2, 84 + UI_ICON + UI_ICON_LABEL_GAP, "B.TXT",
+                            &plate)
+               == 1);
         px = plate.x;
         py = plate.y;
         if (((px + py) & 1) != 0) {
@@ -727,9 +984,9 @@ test_redraw_debug(void)
     {
         UiBox plate;
         int px, py;
-        assert(ui_label_box(10 + UI_ICON / 2,
-                            20 + UI_ICON + UI_ICON_LABEL_GAP,
-                            "A.TXT", &plate) == 1);
+        assert(ui_label_box(10 + UI_ICON / 2, 20 + UI_ICON + UI_ICON_LABEL_GAP, "A.TXT",
+                            &plate)
+               == 1);
         px = plate.x;
         py = plate.y;
         if (((px + py) & 1) != 0) {
@@ -746,6 +1003,7 @@ test_redraw_debug(void)
         assert(GrPixelC(GrScreenContext(), 14, 24) == outline);
         assert(GrPixelC(GrScreenContext(), px, py) == outline);
         handle_mouse_move(30, 40);
+        assert(g_ol_box == drag_boxes && g_ol_n == 4);
         assert(GrPixelC(GrScreenContext(), 10, 20) == bg);
         assert(GrPixelC(GrScreenContext(), 90, 84) == bg);
         assert(GrPixelC(GrScreenContext(), 14, 24) == bg);
@@ -760,15 +1018,16 @@ test_redraw_debug(void)
         assert(GrPixelC(GrScreenContext(), 30, 40) == bg);
         assert(GrPixelC(GrScreenContext(), 110, 104) == bg);
         assert(GrPixelC(GrScreenContext(), px + 20, py + 20) == bg);
-        assert(GrPixelC(GrScreenContext(), 100 - UI_ICON / 2,
-                        80 - UI_ICON / 2) == outline);
-        assert(GrPixelC(GrScreenContext(), 100 - UI_ICON / 2 + 4,
-                        80 - UI_ICON / 2 + 4) == outline);
-        assert(GrPixelC(GrScreenContext(),
-                        100 - UI_ICON / 2 + ICON_SIZE,
-                        80 - UI_ICON / 2) == bg);
+        assert(GrPixelC(GrScreenContext(), 100 - UI_ICON / 2, 80 - UI_ICON / 2)
+               == outline);
+        assert(GrPixelC(GrScreenContext(), 100 - UI_ICON / 2 + 4, 80 - UI_ICON / 2 + 4)
+               == outline);
+        assert(
+            GrPixelC(GrScreenContext(), 100 - UI_ICON / 2 + ICON_SIZE, 80 - UI_ICON / 2)
+            == bg);
         assert(ui_label_box(100, 80 - UI_ICON / 2 + UI_ICON + UI_ICON_LABEL_GAP,
-                            "A.TXT", &plate) == 1);
+                            "A.TXT", &plate)
+               == 1);
         px = plate.x;
         py = plate.y;
         if (((px + py) & 1) != 0) {
@@ -777,14 +1036,34 @@ test_redraw_debug(void)
         assert(GrPixelC(GrScreenContext(), px, py) == outline);
         assert(ui_outline_covers(plate.x, plate.y, plate.w, plate.h));
     }
-    ui_outline_clear();
+    handle_mouse_up(100, 80);
+    assert(g_ol_box == &g_ol_rect && g_ol_n == 0);
     assert(GrPixelC(GrScreenContext(), 100 - UI_ICON / 2, 80 - UI_ICON / 2) == bg);
-    assert(GrPixelC(GrScreenContext(), 100 - UI_ICON / 2 + 4,
-                    80 - UI_ICON / 2 + 4) == bg);
-    g_ui.tracking = UI_TRACK_NONE;
-    g_ui.drag_moved = 0;
+    assert(GrPixelC(GrScreenContext(), 100 - UI_ICON / 2 + 4, 80 - UI_ICON / 2 + 4)
+           == bg);
+    assert(g_ui.tracking == UI_TRACK_NONE);
     g_ui.ndesk = 0;
     g_ui.desk[0].selected = 0;
+
+    /* A full folder selection only retains boxes that reach the screen. */
+    g_ui.tracking = UI_TRACK_DRAG_ICON;
+    g_ui.drag_from = 0;
+    g_ui.handlers.drag_ghosts = folder_drag_boxes;
+    handle_mouse_move(38, 40);
+    drag_boxes = g_ol_box;
+    assert(drag_boxes != &g_ol_rect && g_ol_n == 1);
+    assert(!ui_outline_covers(-20, 40, 16, 16));
+    assert(GrPixelC(GrScreenContext(), 638, 40) == outline);
+    handle_mouse_move(40, 40);
+    assert(g_ol_box == drag_boxes && g_ol_n == 0);
+    assert(GrPixelC(GrScreenContext(), 638, 40) == bg);
+    handle_mouse_move(38, 40);
+    assert(g_ol_box == drag_boxes && g_ol_n == 1);
+    handle_mouse_up(38, 40);
+    assert(g_ol_box == &g_ol_rect && g_ol_n == 0);
+    assert(GrPixelC(GrScreenContext(), 638, 40) == bg);
+    g_ui.handlers.drag_ghosts = NULL;
+    g_ui.drag_moved = 0;
 
     /* F12 reaches the debugger even while a dialog owns keyboard input. */
     memset(&ev, 0, sizeof(ev));
@@ -801,8 +1080,10 @@ test_redraw_debug(void)
     g_ui.back = back;
     g_ui.menu_open = g_ui.overlay_win = -1;
     g_ui.windows[0].in_use = 1;
-    g_ui.windows[0].x = 180; g_ui.windows[0].y = 110;
-    g_ui.windows[0].w = 200; g_ui.windows[0].h = 150;
+    g_ui.windows[0].x = 180;
+    g_ui.windows[0].y = 110;
+    g_ui.windows[0].w = 200;
+    g_ui.windows[0].h = 150;
     g_ui.tracking = UI_TRACK_BTN;
     g_ui.track_win = 0;
     ui_damage_reset(&g_dmg);
@@ -823,6 +1104,8 @@ test_redraw_debug(void)
         assert(!g_dmg.all && g_dmg.n == 1);
         assert(g_dmg.r[0].x == 180 && g_dmg.r[0].w == 200);
     }
+    test_grow_maximum();
+    test_vertical_scrollbar(back);
     test_fullscreen(back);
     GrSetContext(GrScreenContext());
     GrDestroyContext(back);
@@ -830,6 +1113,38 @@ test_redraw_debug(void)
     GrFreeColor(mark);
     GrFreeColor(bg);
     GrSetMode(GR_default_text);
+}
+
+static long
+read_mouse_event(int type, long code)
+{
+    GrEvent ev;
+
+    assert(GrEventParEnqueue(type, code, 30, 40, 0) == 0);
+    GrEventRead(&ev);
+    assert(ev.type == type && ev.p2 == 30 && ev.p3 == 40);
+    return ev.p1;
+}
+
+static void
+test_swap_buttons(void)
+{
+    ui_mouse_init();
+    assert(read_mouse_event(GREV_MOUSE, GRMOUSE_LB_PRESSED) == GRMOUSE_LB_PRESSED);
+    ui_set_swap_buttons(1);
+    assert(read_mouse_event(GREV_MOUSE, GRMOUSE_LB_RELEASED) == GRMOUSE_LB_RELEASED);
+    assert(read_mouse_event(GREV_MOUSE, GRMOUSE_RB_PRESSED) == GRMOUSE_LB_PRESSED);
+    assert(read_mouse_event(GREV_MMOVE, GRMOUSE_RB_STATUS | GRMOUSE_MB_STATUS)
+           == (GRMOUSE_LB_STATUS | GRMOUSE_MB_STATUS));
+    assert(read_mouse_event(GREV_MOUSE, GRMOUSE_RB_RELEASED) == GRMOUSE_LB_RELEASED);
+    assert(read_mouse_event(GREV_MOUSE, GRMOUSE_LB_PRESSED) == GRMOUSE_RB_PRESSED);
+    assert(read_mouse_event(GREV_MOUSE, GRMOUSE_LB_RELEASED) == GRMOUSE_RB_RELEASED);
+    assert(read_mouse_event(GREV_MOUSE, GRMOUSE_MB_PRESSED) == GRMOUSE_MB_PRESSED);
+    assert(read_mouse_event(GREV_MOUSE, GRMOUSE_B5_PRESSED) == GRMOUSE_B5_PRESSED);
+    ui_set_swap_buttons(0);
+    assert(read_mouse_event(GREV_MOUSE, GRMOUSE_RB_PRESSED) == GRMOUSE_RB_PRESSED);
+    assert(read_mouse_event(GREV_MOUSE, GRMOUSE_RB_RELEASED) == GRMOUSE_RB_RELEASED);
+    assert(GrEventDeleteHook(mouse_event_hook));
 }
 
 int
@@ -969,6 +1284,7 @@ main(void)
     test_desktop_open_focus();
     test_desktop_command_focus();
     test_redraw_debug();
+    test_swap_buttons();
     puts("UI handler routing and generic window/modal/progress tests passed");
     return 0;
 }

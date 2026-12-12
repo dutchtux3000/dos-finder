@@ -181,12 +181,12 @@ fs_valid_volume_label(const char *label)
 
     if (label == NULL) return 0;
     len = (int)strlen(label);
-    if (len < 1 || len > 11 || label[0] == ' ' || label[len - 1] == ' ')
-        return 0;
+    if (len < 1 || len > 11 || label[0] == ' ' || label[len - 1] == ' ') return 0;
     for (i = 0; i < len; i++) {
         if ((unsigned char)label[i] < 32 || (unsigned char)label[i] == 127
-            || strchr("*?/\\|.,;:+=<>[]\"", label[i]) != NULL)
+            || strchr("*?/\\|.,;:+=<>[]\"", label[i]) != NULL) {
             return 0;
+        }
     }
     return 1;
 }
@@ -203,13 +203,15 @@ fs_volume_rename(int letter, const char *label)
     if (v == NULL) return ENODEV;
     if (v->drive == PLAT_DRIVE_CDROM) return EROFS;
     if (!fs_valid_volume_label(label)) return FS_ERR_BADNAME;
-    for (i = 0; label[i]; i++) name[i] = (char)toupper((unsigned char)label[i]);
+    for (i = 0; label[i]; i++) {
+        name[i] = (char)toupper((unsigned char)label[i]);
+    }
     name[i] = '\0';
     started = plat_msec();
     plat_log("volume rename %c: to %s", v->letter, name);
     err = plat_set_volume_label(v->letter, name);
-    plat_log_step(started, "volume rename %c: error %d (%s)",
-                  v->letter, err, err == 0 ? "ok" : fs_err_text(err));
+    plat_log_step(started, "volume rename %c: error %d (%s)", v->letter, err,
+                  err == 0 ? "ok" : fs_err_text(err));
     if (err == 0) {
         strcpy(v->label, name);
         v->media = 1;

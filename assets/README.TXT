@@ -23,7 +23,7 @@ WHAT YOU CAN DO
     the progress window.
   - Edit text, including word wrap.
   - View pictures: BMP, PCX, JPEG, PNG, GIF, TGA,
-    Kodak Photo CD, PIC, and TIFF.
+    Kodak Photo CD, PIC, TIFF, and PSD.
   - Open a ZIP archive as a folder, then extract
     files or compress them.
   - Open FTP folders, save connections, and
@@ -57,6 +57,7 @@ need 256 colors or more.
 On bare DOS, CWSDPMI.EXE must sit in the same
 folder as FINDER.EXE. DOSBox supplies its own
 DPMI and can skip that file.
+Keep HELP.ZIP beside FINDER.EXE for Help.
 
 
 --------------------------------------------------
@@ -82,6 +83,7 @@ LOCATION
     FINDER.EXE
     FINDUI.EXE
     CWSDPMI.EXE
+    HELP.ZIP
     README.TXT
 
 FINISHED

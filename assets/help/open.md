@@ -24,6 +24,26 @@ EXE, COM, and BAT files ask for confirmation before running on DOS. Choose
 **Run** to start the program or **Cancel** to stay in Finder. A BAT file
 also offers **Edit**, which opens it in the [editor](editor.md).
 
+**File > Open With...** chooses an application for one local file or one
+file inside a zip. The list shows the applications for that type, and the
+current choice is marked. **Open** uses the application once. **Always
+use this app for .PNG files** saves the choice after the file opens.
+Cancel leaves the previous application. A file with no extension does not
+save a choice.
+
+When the saved application is not available, Finder explains that and
+offers Open With. Installing that application again restores the saved
+choice. When several applications can open a file and none is chosen,
+Finder asks which one to use. A known type with no application reports
+that none is available. Other files try the text editor. A NUL byte in
+the first 512 bytes is not text, and Finder then offers Open With.
+.LOG files and plain-text .DOC files open in the editor and use the
+document icon. A .DOC file that is not text is rejected. .MID and .MIDI
+files use the MIDI icon.
+
+Remote files still open with a double-click or **File > Open**. Open With
+applies to local files and to files inside a zip.
+
 ## Running a program
 Finder asks about unsaved documents before running a program. Canceling
 any save question cancels the launch. Save unnamed documents to restore

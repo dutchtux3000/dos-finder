@@ -36,16 +36,13 @@ name_cmp(const void *a, const void *b)
 static int
 year_is_leap(unsigned int year)
 {
-    return (year % 4u) == 0u
-        && ((year % 100u) != 0u || (year % 400u) == 0u);
+    return (year % 4u) == 0u && ((year % 100u) != 0u || (year % 400u) == 0u);
 }
 
 unsigned long
 fs_fat_mtime(unsigned int date, unsigned int time)
 {
-    static const int mdays[12] = {
-        31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
-    };
+    static const int mdays[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
     unsigned int year, month, day, hour, min, sec;
     unsigned long dim;
 
@@ -113,9 +110,8 @@ fs_fat_mtime(unsigned int date, unsigned int time)
             return 0;
         }
         days *= 86400ul;
-        clock = (unsigned long)hour * 3600ul
-            + (unsigned long)min * 60ul
-            + (unsigned long)sec;
+        clock = (unsigned long)hour * 3600ul + (unsigned long)min * 60ul
+                + (unsigned long)sec;
         if (days > (unsigned long)-1 - clock) {
             return 0;
         }
@@ -127,8 +123,7 @@ fs_fat_mtime(unsigned int date, unsigned int time)
 static int
 is_dot_or_dotdot(const char *name)
 {
-    return name[0] == '.' && (name[1] == '\0'
-        || (name[1] == '.' && name[2] == '\0'));
+    return name[0] == '.' && (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'));
 }
 
 static void
@@ -143,7 +138,6 @@ store_entry_name(FolderEntry *e, const char *name)
     }
     memcpy(e->label, name, (size_t)nl);
     e->label[nl] = '\0';
-
 }
 
 #ifdef __DJGPP__
@@ -255,8 +249,8 @@ fs_listing_append(FolderListing *listing, const FolderEntry *entry)
         if (capacity > FS_MAX_ENTRIES) {
             capacity = FS_MAX_ENTRIES;
         }
-        records = (FolderRecord *)plat_block_realloc(listing->ents,
-                                    (unsigned long)capacity * sizeof(*records));
+        records = (FolderRecord *)plat_block_realloc(
+            listing->ents, (unsigned long)capacity * sizeof(*records));
         if (records == NULL) {
             return ENOMEM;
         }
@@ -282,8 +276,7 @@ fs_listing_append(FolderListing *listing, const FolderEntry *entry)
         }
         /* Rebase while the old arena is still alive, before releasing it. */
         for (i = 0; i < listing->n; i++) {
-            listing->ents[i].label = names
-                + (listing->ents[i].label - listing->names);
+            listing->ents[i].label = names + (listing->ents[i].label - listing->names);
         }
         plat_block_free(listing->names);
         listing->names = names;
@@ -414,7 +407,8 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n,
             if (errno == ENMFILE) {
                 return finish_dir(logical, ents, max, out_n, 0, listing);
             }
-            return finish_dir(logical, ents, max, out_n, errno ? errno : ENOENT, listing);
+            return finish_dir(logical, ents, max, out_n, errno ? errno : ENOENT,
+                              listing);
         }
         for (;;) {
             if (ff.ff_name[0] != '\0' && !is_dot_or_dotdot(ff.ff_name)
@@ -468,7 +462,8 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n,
 
         dp = opendir(host);
         if (dp == NULL) {
-            return finish_dir(logical, ents, max, out_n, errno ? errno : ENOENT, listing);
+            return finish_dir(logical, ents, max, out_n, errno ? errno : ENOENT,
+                              listing);
         }
         while ((de = readdir(dp)) != NULL) {
             if (is_dot_or_dotdot(de->d_name)) {
@@ -556,8 +551,7 @@ fs_listing_read(FolderListing *listing, const char *logical)
         err = g_provider_read(logical, listing);
         /* Icon view shows this order until a column sort replaces it. */
         if ((err == 0 || err == FS_ERR_TOOMANY) && listing->n > 1) {
-            qsort(listing->ents, (size_t)listing->n, sizeof(*listing->ents),
-                  name_cmp);
+            qsort(listing->ents, (size_t)listing->n, sizeof(*listing->ents), name_cmp);
         }
         return err;
     }
@@ -708,8 +702,8 @@ usage_clear(unsigned long *bytes, int *files)
 }
 
 static int
-usage_walk(const char *logical, int depth, struct UsageId *seen, int *nseen,
-           int top, int *count, unsigned long *bytes, int *files)
+usage_walk(const char *logical, int depth, struct UsageId *seen, int *nseen, int top,
+           int *count, unsigned long *bytes, int *files)
 {
     FolderListing listing;
     struct UsageId id;
@@ -761,21 +755,20 @@ usage_walk(const char *logical, int depth, struct UsageId *seen, int *nseen,
     }
     for (i = 0; i < ndirs; i++) {
         if (fs_join(child, (int)sizeof(child), logical, dirs[i]) != 0) {
-            plat_log("folder size %s/%s: error %d (%s)",
-                     logical, dirs[i], ENAMETOOLONG, fs_err_text(ENAMETOOLONG));
+            plat_log("folder size %s/%s: error %d (%s)", logical, dirs[i], ENAMETOOLONG,
+                     fs_err_text(ENAMETOOLONG));
             continue;
         }
         sub = 0;
         subfiles = 0;
-        suberr = usage_walk(child, depth + 1, seen, nseen, 0, NULL, &sub,
-                            &subfiles);
+        suberr = usage_walk(child, depth + 1, seen, nseen, 0, NULL, &sub, &subfiles);
         if (suberr == ENOMEM) {
             usage_free_names(dirs, ndirs);
             return ENOMEM;
         }
         if (suberr != 0 && suberr != FS_ERR_TOOMANY) {
-            plat_log("folder size %s: error %d (%s)",
-                     child, suberr, fs_err_text(suberr));
+            plat_log("folder size %s: error %d (%s)", child, suberr,
+                     fs_err_text(suberr));
             continue;
         }
         if (suberr == FS_ERR_TOOMANY) {
@@ -833,8 +826,7 @@ fs_dir_usage(const char *logical, int *count, unsigned long *bytes, int *files)
     }
     plat_log_step(started,
                   "folder size %s: %d items, %d files, %lu bytes, error %d (%s)",
-                  logical, n, nfiles, total, err,
-                  err != 0 ? fs_err_text(err) : "ok");
+                  logical, n, nfiles, total, err, err != 0 ? fs_err_text(err) : "ok");
     return err;
 }
 
@@ -949,12 +941,13 @@ fs_model_reload(FolderModel *m)
     result = fs_model_reload_impl(m);
     plat_log_step(started, "folder %s: %d names, %lu bytes, error %d (%s)",
                   m != NULL ? m->path : "(null)", m != NULL ? m->listing.n : 0,
-                  m != NULL ? (unsigned long)m->listing.capacity * sizeof(*m->listing.ents)
-                     + m->listing.names_capacity : 0ul,
+                  m != NULL
+                      ? (unsigned long)m->listing.capacity * sizeof(*m->listing.ents)
+                            + m->listing.names_capacity
+                      : 0ul,
                   result, result != 0 ? fs_err_text(result) : "ok");
     if (perf_on() && m != NULL) {
-        perf_task(PERF_TASK_LIST, plat_msec() - started,
-                  (unsigned long)m->listing.n,
+        perf_task(PERF_TASK_LIST, plat_msec() - started, (unsigned long)m->listing.n,
                   fs_zip_contains(m->path) ? "zip" : "folder");
     }
     return result;
@@ -972,8 +965,8 @@ fs_model_acquire(const char *logical)
     for (i = 0; i < 8; i++) {
         if (g_models[i].in_use
             && (fs_folder_is_virtual(logical)
-                ? strcmp(g_models[i].path, logical) == 0
-                : plat_pathcasecmp(g_models[i].path, logical) == 0)) {
+                    ? strcmp(g_models[i].path, logical) == 0
+                    : plat_pathcasecmp(g_models[i].path, logical) == 0)) {
             g_models[i].refs++;
             return &g_models[i];
         }
@@ -1080,13 +1073,13 @@ fs_is_dir(const char *logical)
     return S_ISDIR(st.st_mode) ? 1 : 0;
 }
 
-/* unit 0 is bytes, then K, MB, GB, TB.
+/* Unit 0 is bytes, then KB, MB, GB, TB.
  * Bytes stay a whole number. KB and up show two digits after the decimal,
  * truncated. Two remainder steps keep that hundredth exact on 32-bit longs. */
 static void
 format_scaled(unsigned long amount, int unit, char *tmp)
 {
-    static const char *suffix[] = { "", "K", "MB", "GB", "TB" };
+    static const char *suffix[] = {"B", "KB", "MB", "GB", "TB"};
     unsigned long rem_hi, rem_lo, sub, frac;
 
     if (unit < 0) {
@@ -1104,7 +1097,7 @@ format_scaled(unsigned long amount, int unit, char *tmp)
         unit++;
     }
     if (unit == 0) {
-        sprintf(tmp, "%lu", amount);
+        sprintf(tmp, "%lu%s", amount, suffix[unit]);
         return;
     }
     sub = rem_hi * 1024ul + rem_lo;

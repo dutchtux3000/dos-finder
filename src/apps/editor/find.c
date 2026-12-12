@@ -121,8 +121,7 @@ find_layout(const UiWindow *w, FindLay *L)
     next_w = pc6_width("Next") + 12;
     case_w = UI_CHECKBOX_SIZE + FIND_GAP + pc6_width("Match case");
     word_w = UI_CHECKBOX_SIZE + FIND_GAP + pc6_width("Whole word");
-    cluster = prev_w + FIND_GAP + next_w + FIND_GROUP + case_w
-        + FIND_GROUP + word_w;
+    cluster = prev_w + FIND_GAP + next_w + FIND_GROUP + case_w + FIND_GROUP + word_w;
     span = right - left;
     if (cluster > span) {
         cluster = span;
@@ -220,8 +219,7 @@ find_hit(const UiWindow *w, int mx, int my)
             return FIND_REPL_ONE;
         }
         if (L.labeled
-            && ui_in_rect(mx, my, L.repl_x, L.repl_y,
-                          L.field_x - L.repl_x, L.ctrl_h)) {
+            && ui_in_rect(mx, my, L.repl_x, L.repl_y, L.field_x - L.repl_x, L.ctrl_h)) {
             return FIND_REPL;
         }
         if (L.field_w > 0
@@ -230,12 +228,10 @@ find_hit(const UiWindow *w, int mx, int my)
         }
     }
     if (L.labeled
-        && ui_in_rect(mx, my, L.repl_x, L.ctrl_y,
-                      L.field_x - L.repl_x, L.ctrl_h)) {
+        && ui_in_rect(mx, my, L.repl_x, L.ctrl_y, L.field_x - L.repl_x, L.ctrl_h)) {
         return FIND_FIELD;
     }
-    if (L.field_w > 0
-        && ui_in_rect(mx, my, L.field_x, L.ctrl_y, L.field_w, L.ctrl_h)) {
+    if (L.field_w > 0 && ui_in_rect(mx, my, L.field_x, L.ctrl_y, L.field_w, L.ctrl_h)) {
         return FIND_FIELD;
     }
     return FIND_DOC;
@@ -277,8 +273,7 @@ find_hide(EditorDoc *d, UiWindow *w)
     d->find_drag = 0;
     d->find_press = 0;
     d->find_inside = 0;
-    if (w != NULL && tracking
-        && ui->track_win == (int)(w - ui->windows)
+    if (w != NULL && tracking && ui->track_win == (int)(w - ui->windows)
         && (ui->tracking == UI_TRACK_CARET || ui->tracking == UI_TRACK_BTN)) {
         ui->tracking = UI_TRACK_NONE;
     }
@@ -320,8 +315,8 @@ find_go(EditorDoc *d, UiWindow *w, int forward)
     } else {
         origin = has ? editor_buffer_sel_lo(&d->text) : d->text.caret;
     }
-    if (!editor_buffer_find(&d->text, d->find_query, origin, forward,
-                            d->find_case, d->find_word, &at, &n)) {
+    if (!editor_buffer_find(&d->text, d->find_query, origin, forward, d->find_case,
+                            d->find_word, &at, &n)) {
         plat_beep();
         return;
     }
@@ -334,8 +329,8 @@ find_after_replace(EditorDoc *d, UiWindow *w)
     unsigned at, n;
 
     if (d->find_query[0] != '\0'
-        && editor_buffer_find_next(&d->text, d->find_query, d->text.caret,
-                                   d->find_case, d->find_word, &at, &n)) {
+        && editor_buffer_find_next(&d->text, d->find_query, d->text.caret, d->find_case,
+                                   d->find_word, &at, &n)) {
         find_select_span(d, w, at, n);
         return;
     }
@@ -355,8 +350,8 @@ selection_is_match(const EditorDoc *d)
     if (hi <= lo) {
         return 0;
     }
-    return editor_buffer_match_at(&d->text, lo, hi - lo, d->find_query,
-                                  d->find_case, d->find_word);
+    return editor_buffer_match_at(&d->text, lo, hi - lo, d->find_query, d->find_case,
+                                  d->find_word);
 }
 
 static void
@@ -434,12 +429,12 @@ find_activate(EditorDoc *d, UiWindow *w, int part)
 static int
 find_arrow(long key)
 {
-    if (key == GrKey_Left || key == GrKey_Up
-        || key == GrKey_Shift_Left || key == GrKey_Shift_Up) {
+    if (key == GrKey_Left || key == GrKey_Up || key == GrKey_Shift_Left
+        || key == GrKey_Shift_Up) {
         return -1;
     }
-    if (key == GrKey_Right || key == GrKey_Down
-        || key == GrKey_Shift_Right || key == GrKey_Shift_Down) {
+    if (key == GrKey_Right || key == GrKey_Down || key == GrKey_Shift_Right
+        || key == GrKey_Shift_Down) {
         return 1;
     }
     return 0;
@@ -448,8 +443,8 @@ find_arrow(long key)
 static int
 find_page(long key)
 {
-    return key == GrKey_PageUp || key == GrKey_PageDown
-        || key == GrKey_Shift_PageUp || key == GrKey_Shift_PageDown;
+    return key == GrKey_PageUp || key == GrKey_PageDown || key == GrKey_Shift_PageUp
+           || key == GrKey_Shift_PageDown;
 }
 
 static int
@@ -530,15 +525,15 @@ editor_find_draw(UiWindow *w)
         d->replace_field.focused = 0;
     }
     if (L.labeled) {
-        ui_text_font(&GrFont_PC6x8, L.search_x, L.label_y, "Search",
-                     GrBlack(), GrWhite());
+        ui_text_font(&GrFont_PC6x8, L.search_x, L.label_y, "Search", GrBlack(),
+                     GrWhite());
     }
     ui_field_draw(L.field_x, L.ctrl_y, L.field_w, L.ctrl_h, d->find_query,
                   &d->find_field);
     if (L.show_repl) {
         if (L.labeled) {
-            ui_text_font(&GrFont_PC6x8, L.repl_x, L.repl_label_y, "Replace",
-                         GrBlack(), GrWhite());
+            ui_text_font(&GrFont_PC6x8, L.repl_x, L.repl_label_y, "Replace", GrBlack(),
+                         GrWhite());
         }
         ui_field_draw(L.field_x, L.repl_y, L.field_w, L.ctrl_h, d->replace_text,
                       &d->replace_field);
@@ -553,19 +548,17 @@ editor_find_draw(UiWindow *w)
     d->replace_field.focused = show_repl;
     focused = active ? d->find_focus : FIND_DOC;
     ui_draw_button_font(L.prev_x, L.ctrl_y, L.prev_w, L.ctrl_h, "Previous",
-                        d->find_press == FIND_PREV && d->find_inside, 0,
-                        &GrFont_PC6x8);
+                        d->find_press == FIND_PREV && d->find_inside, 0, &GrFont_PC6x8);
     ui_draw_button_font(L.next_x, L.ctrl_y, L.next_w, L.ctrl_h, "Next",
-                        d->find_press == FIND_NEXT && d->find_inside, 0,
-                        &GrFont_PC6x8);
+                        d->find_press == FIND_NEXT && d->find_inside, 0, &GrFont_PC6x8);
     ui_draw_checkbox(L.case_x, L.ctrl_y, UI_CHECKBOX_SIZE, d->find_case,
                      d->find_press == FIND_CASE && d->find_inside);
-    ui_text_font(&GrFont_PC6x8, L.case_x + UI_CHECKBOX_SIZE + FIND_GAP,
-                 L.label_y, "Match case", GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC6x8, L.case_x + UI_CHECKBOX_SIZE + FIND_GAP, L.label_y,
+                 "Match case", GrBlack(), GrWhite());
     ui_draw_checkbox(L.word_x, L.ctrl_y, UI_CHECKBOX_SIZE, d->find_word,
                      d->find_press == FIND_WORD && d->find_inside);
-    ui_text_font(&GrFont_PC6x8, L.word_x + UI_CHECKBOX_SIZE + FIND_GAP,
-                 L.label_y, "Whole word", GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC6x8, L.word_x + UI_CHECKBOX_SIZE + FIND_GAP, L.label_y,
+                 "Whole word", GrBlack(), GrWhite());
     if (focused == FIND_PREV) {
         ui_draw_focus_outline(L.prev_x, L.ctrl_y, L.prev_w, L.ctrl_h, 2);
     } else if (focused == FIND_NEXT) {
@@ -617,8 +610,7 @@ editor_find_ibeam(UiWindow *w, int x, int y)
             if (ui_in_rect(x, y, L.repl_x, L.ctrl_y, span, L.ctrl_h)) {
                 return 1;
             }
-            if (L.show_repl
-                && ui_in_rect(x, y, L.repl_x, L.repl_y, span, L.ctrl_h)) {
+            if (L.show_repl && ui_in_rect(x, y, L.repl_x, L.repl_y, span, L.ctrl_h)) {
                 return 1;
             }
         } else if (L.field_w > 0) {
@@ -692,8 +684,8 @@ editor_find_capture(UiWindow *w, GrEvent *ev)
         }
         return 0;
     }
-    if (key == GrKey_Return || key == '\r' || key == '\n'
-        || key == ' ' || key == GrKey_Space) {
+    if (key == GrKey_Return || key == '\r' || key == '\n' || key == ' '
+        || key == GrKey_Space) {
         find_activate(d, w, d->find_focus);
         return 1;
     }
@@ -873,8 +865,8 @@ find_open_mode(int replace)
     height = d->find_replace ? FIND_REPLACE_H : UI_INFOSTRIP_H;
     ui_field_set(d->find_query, &d->find_field, d->find_query, 1, UI_FIELD_N);
     if (replace) {
-        ui_field_set(d->replace_text, &d->replace_field, d->replace_text,
-                     1, UI_FIELD_N);
+        ui_field_set(d->replace_text, &d->replace_field, d->replace_text, 1,
+                     UI_FIELD_N);
     }
     find_metrics(&d->find_field);
     find_metrics(&d->replace_field);

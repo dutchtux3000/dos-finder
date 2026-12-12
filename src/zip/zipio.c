@@ -33,7 +33,7 @@ static unsigned long
 ru32(const unsigned char *p)
 {
     return (unsigned long)p[0] | ((unsigned long)p[1] << 8)
-        | ((unsigned long)p[2] << 16) | ((unsigned long)p[3] << 24);
+           | ((unsigned long)p[2] << 16) | ((unsigned long)p[3] << 24);
 }
 
 static void
@@ -169,8 +169,7 @@ pkware_check(const char *host, unsigned long local_ofs, unsigned long flags,
     if (fp == NULL) {
         return 0;
     }
-    if (fseek(fp, (long)local_ofs, SEEK_SET) != 0
-        || fread(hdr, 1, 30, fp) != 30
+    if (fseek(fp, (long)local_ofs, SEEK_SET) != 0 || fread(hdr, 1, 30, fp) != 30
         || ru32(hdr) != LOC_SIG) {
         fclose(fp);
         return 0;
@@ -253,7 +252,7 @@ extra_bad(const unsigned char *extra, unsigned long n, unsigned long method,
                 const unsigned char *q;
                 q = extra + i + 4 + skip;
                 off = (unsigned long long)ru32(q)
-                    | ((unsigned long long)ru32(q + 4) << 32);
+                      | ((unsigned long long)ru32(q + 4) << 32);
                 if (too_big(off)) {
                     return ZIPIO_SEEK;
                 }
@@ -342,7 +341,7 @@ scan_archive(const char *host, struct Scan *sc)
     if (pos >= 20 && ru32(tail + pos - 20) == Z64_SIG) {
         unsigned long long zoff;
         zoff = (unsigned long long)ru32(tail + pos - 12)
-            | ((unsigned long long)ru32(tail + pos - 8) << 32);
+               | ((unsigned long long)ru32(tail + pos - 8) << 32);
         if (too_big(zoff)) {
             fclose(fp);
             return ZIPIO_SEEK;
@@ -435,8 +434,8 @@ scan_archive(const char *host, struct Scan *sc)
             return ZIPIO_SEEK;
         }
         cd_off += 46 + (long)namelen + (long)extralen + (long)comlen;
-        if ((flags & 1UL) && method != 99UL
-            && (ru32(hdr + 38) & 0x10UL) == 0 && comp >= 12UL) {
+        if ((flags & 1UL) && method != 99UL && (ru32(hdr + 38) & 0x10UL) == 0
+            && comp >= 12UL) {
             sc->encrypted = 1;
             if (!sc->have_file) {
                 sc->have_file = 1;
@@ -493,8 +492,7 @@ zipio_password_ok(const char *host, const char *password)
     if (!sc.have_file) {
         return 1;
     }
-    return pkware_check(host, sc.local_ofs, sc.flags, sc.crc, sc.dostime,
-                        password);
+    return pkware_check(host, sc.local_ofs, sc.flags, sc.crc, sc.dostime, password);
 }
 
 struct ZipRead {
@@ -550,7 +548,7 @@ static int
 is_drive(const char *s)
 {
     return s[0] != '\0' && s[1] == ':'
-        && ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z'));
+           && ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z'));
 }
 
 /* 1 when the entry can be shown and joined. Copies a cleaned name to dst. */
@@ -759,8 +757,8 @@ cd_base_of(FILE *fp, unsigned long *base)
 /* zip_entry_dir_offset is an index into the central directory, not a
  * file offset. Time is central header +12 and date is +14. A miss stays 0. */
 static void
-entry_stamp(struct zip_t *z, FILE *fp, unsigned long cd_base,
-            unsigned *date, unsigned *time)
+entry_stamp(struct zip_t *z, FILE *fp, unsigned long cd_base, unsigned *date,
+            unsigned *time)
 {
     unsigned char hdr[16];
     unsigned long long off;
@@ -774,8 +772,7 @@ entry_stamp(struct zip_t *z, FILE *fp, unsigned long cd_base,
     if (off > (unsigned long long)SEEK_MAX - 16ULL) {
         return;
     }
-    if (fseek(fp, (long)off, SEEK_SET) != 0
-        || fread(hdr, 1, 16, fp) != 16
+    if (fseek(fp, (long)off, SEEK_SET) != 0 || fread(hdr, 1, 16, fp) != 16
         || ru32(hdr) != CEN_SIG) {
         return;
     }
@@ -784,9 +781,8 @@ entry_stamp(struct zip_t *z, FILE *fp, unsigned long cd_base,
 }
 
 static int
-visit_one(struct zip_t *z, int index, FILE *fp, int have_cd,
-          unsigned long cd_base, char *name, int name_n,
-          int *is_dir, int *is_link, unsigned long *size,
+visit_one(struct zip_t *z, int index, FILE *fp, int have_cd, unsigned long cd_base,
+          char *name, int name_n, int *is_dir, int *is_link, unsigned long *size,
           unsigned *dos_date, unsigned *dos_time)
 {
     const char *raw;
@@ -881,8 +877,8 @@ zipio_each(const char *host, const char *password, ZipioEachFn fn, void *ctx)
 }
 
 int
-zipio_list(const char *host, const char *password, const char *prefix,
-           ZipioEnt *ents, int max, int *n, int *truncated)
+zipio_list(const char *host, const char *password, const char *prefix, ZipioEnt *ents,
+           int max, int *n, int *truncated)
 {
     struct ZipRead r;
     ssize_t total, i;
@@ -1073,8 +1069,7 @@ struct SfTree {
 /* APPNOTE 5.3.7–5.3.8. Codes are built in a 16-bit word and then
  * bit-reversed, so the first bit on the wire is the low bit. */
 static int
-sf_load(const unsigned char **pp, const unsigned char *end,
-        struct SfTree *t, int nsym)
+sf_load(const unsigned char **pp, const unsigned char *end, struct SfTree *t, int nsym)
 {
     unsigned char lens[256];
     int idx[256];
@@ -1179,9 +1174,8 @@ sf_decode(struct BitIn *b, const struct SfTree *t)
 /* PKZIP method 6. Flag bit 1 selects an 8K window. Flag bit 2 stores a
  * literal tree, and the minimum match is then 3 instead of 2. */
 static int
-explode(const unsigned char *src, unsigned long src_len,
-        unsigned char *dst, unsigned long dst_len,
-        int large_dict, int have_lit)
+explode(const unsigned char *src, unsigned long src_len, unsigned char *dst,
+        unsigned long dst_len, int large_dict, int have_lit)
 {
     const unsigned char *p, *end;
     struct SfTree lit, length, dist;
@@ -1199,8 +1193,7 @@ explode(const unsigned char *src, unsigned long src_len,
     } else {
         min_len = 2;
     }
-    if (sf_load(&p, end, &length, 64) != 0
-        || sf_load(&p, end, &dist, 64) != 0) {
+    if (sf_load(&p, end, &length, 64) != 0 || sf_load(&p, end, &dist, 64) != 0) {
         return -1;
     }
     low_bits = large_dict ? 7 : 6;
@@ -1354,8 +1347,8 @@ shrink_read(struct Shrink *s, struct BitIn *b)
 }
 
 static int
-shrink_emit(struct Shrink *s, unsigned code, unsigned char *dst,
-            unsigned long *pos, unsigned long dst_len, int *first)
+shrink_emit(struct Shrink *s, unsigned code, unsigned char *dst, unsigned long *pos,
+            unsigned long dst_len, int *first)
 {
     unsigned char stack[SHR_MAX + 1];
     unsigned c;
@@ -1395,8 +1388,8 @@ shrink_emit(struct Shrink *s, unsigned code, unsigned char *dst,
 
 /* 0 on success, -2 when the dictionary cannot be allocated, -1 on bad data. */
 static int
-unshrink(const unsigned char *src, unsigned long src_len,
-         unsigned char *dst, unsigned long dst_len)
+unshrink(const unsigned char *src, unsigned long src_len, unsigned char *dst,
+         unsigned long dst_len)
 {
     struct Shrink *s;
     struct BitIn bits;
@@ -1489,8 +1482,7 @@ entry_loc(struct zip_t *z, const char *host, struct EntryLoc *e)
     off = zip_entry_header_offset(z);
     comp = zip_entry_comp_size(z);
     uncomp = zip_entry_uncomp_size(z);
-    if (off > (unsigned long long)SEEK_MAX
-        || comp > (unsigned long long)SEEK_MAX
+    if (off > (unsigned long long)SEEK_MAX || comp > (unsigned long long)SEEK_MAX
         || uncomp > (unsigned long long)SEEK_MAX) {
         return ZIPIO_SEEK;
     }
@@ -1498,8 +1490,7 @@ entry_loc(struct zip_t *z, const char *host, struct EntryLoc *e)
     if (fp == NULL) {
         return ZIPIO_IO;
     }
-    if (fseek(fp, (long)off, SEEK_SET) != 0
-        || fread(hdr, 1, 30, fp) != 30
+    if (fseek(fp, (long)off, SEEK_SET) != 0 || fread(hdr, 1, 30, fp) != 30
         || ru32(hdr) != LOC_SIG) {
         fclose(fp);
         return ZIPIO_IO;
@@ -1525,8 +1516,7 @@ entry_loc(struct zip_t *z, const char *host, struct EntryLoc *e)
 }
 
 static int
-read_span(const char *host, unsigned long ofs, unsigned long n,
-          unsigned char **out)
+read_span(const char *host, unsigned long ofs, unsigned long n, unsigned char **out)
 {
     FILE *fp;
     unsigned char *buf;
@@ -1544,7 +1534,8 @@ read_span(const char *host, unsigned long ofs, unsigned long n,
         free(buf);
         return ZIPIO_IO;
     }
-    if (fseek(fp, (long)ofs, SEEK_SET) != 0 || fread(buf, 1, (size_t)n, fp) != (size_t)n) {
+    if (fseek(fp, (long)ofs, SEEK_SET) != 0
+        || fread(buf, 1, (size_t)n, fp) != (size_t)n) {
         fclose(fp);
         free(buf);
         return ZIPIO_IO;
@@ -1584,8 +1575,7 @@ legacy_into(const char *host, const struct EntryLoc *e, void *buffer)
 }
 
 static int
-load_open_entry(struct zip_t *z, const char *host, void **out,
-                unsigned long *len)
+load_open_entry(struct zip_t *z, const char *host, void **out, unsigned long *len)
 {
     struct EntryLoc loc;
     void *buf;
@@ -1730,8 +1720,8 @@ sink_finish(struct Sink *s, const char *dest_host, int rc)
         return map_err(rc);
     }
     if (s->fp != NULL && fclose(s->fp) != 0) {
-        plat_log("zip extract destination close %s: error %d (%s)",
-                 dest_host, errno, strerror(errno));
+        plat_log("zip extract destination close %s: error %d (%s)", dest_host, errno,
+                 strerror(errno));
         s->fp = NULL;
         unlink(dest_host);
         return ZIPIO_IO;
@@ -1744,7 +1734,7 @@ sink_finish(struct Sink *s, const char *dest_host, int rc)
 
 static int
 zipio_extract_tick_impl(const char *host, const char *password, const char *entry,
-                   const char *dest_host, ZipioTickFn tick, void *ctx)
+                        const char *dest_host, ZipioTickFn tick, void *ctx)
 {
     struct ZipRead r;
     struct EntryLoc loc;
@@ -1759,8 +1749,8 @@ zipio_extract_tick_impl(const char *host, const char *password, const char *entr
     }
     st = zipread_open(&r, host, password);
     if (st != ZIPIO_OK) {
-        plat_log("zip extract source open %s: zip status %d error %d (%s)",
-                 host, st, errno, strerror(errno));
+        plat_log("zip extract source open %s: zip status %d error %d (%s)", host, st,
+                 errno, strerror(errno));
         return st;
     }
     st = open_named(&r, clean);
@@ -1776,8 +1766,8 @@ zipio_extract_tick_impl(const char *host, const char *password, const char *entr
     }
     st = entry_loc(r.z, host, &loc);
     if (st != ZIPIO_OK) {
-        plat_log("zip extract entry location %s/%s: zip status %d error %d (%s)",
-                 host, entry, st, errno, strerror(errno));
+        plat_log("zip extract entry location %s/%s: zip status %d error %d (%s)", host,
+                 entry, st, errno, strerror(errno));
         zip_entry_close(r.z);
         zipread_close(&r);
         return st;
@@ -1799,8 +1789,8 @@ zipio_extract_tick_impl(const char *host, const char *password, const char *entr
         }
         sink.fp = fopen(dest_host, "wb");
         if (sink.fp == NULL) {
-            plat_log("zip extract destination open %s: error %d (%s)",
-                     dest_host, errno, strerror(errno));
+            plat_log("zip extract destination open %s: error %d (%s)", dest_host, errno,
+                     strerror(errno));
             free(buf);
             return ZIPIO_IO;
         }
@@ -1817,16 +1807,16 @@ zipio_extract_tick_impl(const char *host, const char *password, const char *entr
     }
     sink.fp = fopen(dest_host, "wb");
     if (sink.fp == NULL) {
-        plat_log("zip extract destination open %s: error %d (%s)",
-                 dest_host, errno, strerror(errno));
+        plat_log("zip extract destination open %s: error %d (%s)", dest_host, errno,
+                 strerror(errno));
         zip_entry_close(r.z);
         zipread_close(&r);
         return ZIPIO_IO;
     }
     rc = zip_entry_extract(r.z, sink_extract, &sink);
     if (rc != 0) {
-        plat_log("zip extract decode %s/%s: library result %d (%s), sink stop %d",
-                 host, entry, rc, zip_strerror(rc), sink.stop);
+        plat_log("zip extract decode %s/%s: library result %d (%s), sink stop %d", host,
+                 entry, rc, zip_strerror(rc), sink.stop);
     }
     zip_entry_close(r.z);
     zipread_close(&r);
@@ -1843,8 +1833,7 @@ zipio_extract_tick(const char *host, const char *password, const char *entry,
     started = plat_msec();
     result = zipio_extract_tick_impl(host, password, entry, dest_host, tick, ctx);
     plat_log_step(started, "zip extract file %s/%s -> %s: zip status %d",
-                  host != NULL ? host : "(null)",
-                  entry != NULL ? entry : "(null)",
+                  host != NULL ? host : "(null)", entry != NULL ? entry : "(null)",
                   dest_host != NULL ? dest_host : "(null)", result);
     return result;
 }
@@ -1857,8 +1846,8 @@ zipio_extract(const char *host, const char *password, const char *entry,
 }
 
 int
-zipio_read(const char *host, const char *password, const char *entry,
-           void **out, unsigned long *len)
+zipio_read(const char *host, const char *password, const char *entry, void **out,
+           unsigned long *len)
 {
     struct ZipRead r;
     char clean[1024];
@@ -1897,8 +1886,8 @@ zipio_read(const char *host, const char *password, const char *entry,
 }
 
 static int
-read_into_impl(const char *host, const char *password, const char *entry,
-               void *buffer, unsigned long capacity, unsigned long *len)
+read_into_impl(const char *host, const char *password, const char *entry, void *buffer,
+               unsigned long capacity, unsigned long *len)
 {
     struct ZipRead r;
     struct EntryLoc loc;
@@ -1948,8 +1937,8 @@ read_into_impl(const char *host, const char *password, const char *entry,
 }
 
 int
-zipio_read_into(const char *host, const char *password, const char *entry,
-                void *buffer, unsigned long capacity, unsigned long *len)
+zipio_read_into(const char *host, const char *password, const char *entry, void *buffer,
+                unsigned long capacity, unsigned long *len)
 {
     unsigned long started;
     int result;
@@ -1963,16 +1952,15 @@ zipio_read_into(const char *host, const char *password, const char *entry,
 }
 
 static int
-open_modify(struct zip_t **out, const char *host, const char *password,
-            char mode)
+open_modify(struct zip_t **out, const char *host, const char *password, char mode)
 {
     struct zip_t *z;
     int err;
 
     err = 0;
     if (password != NULL && password[0] != '\0') {
-        z = zip_open_with_password_and_error(host, ZIP_DEFAULT_COMPRESSION_LEVEL,
-                                             mode, password, &err);
+        z = zip_open_with_password_and_error(host, ZIP_DEFAULT_COMPRESSION_LEVEL, mode,
+                                             password, &err);
     } else {
         z = zip_openwitherror(host, ZIP_DEFAULT_COMPRESSION_LEVEL, mode, &err);
     }
@@ -2059,8 +2047,8 @@ rewrite_delete(const char *host, const char *password, char **names, int count)
 
 /* Library delete matches the stored spelling, including a trailing slash. */
 static int
-resolve_stored(const char *host, const char *password, const char *want,
-               char *out, int n)
+resolve_stored(const char *host, const char *password, const char *want, char *out,
+               int n)
 {
     struct ZipRead r;
     const char *raw;
@@ -2133,9 +2121,8 @@ write_cb(void *opaque, size_t n)
 }
 
 static int
-write_new(const char *host, const char *password, const char *clean,
-          const void *data, unsigned long len, const char *src_host,
-          ZipioTickFn tick, void *ctx)
+write_new(const char *host, const char *password, const char *clean, const void *data,
+          unsigned long len, const char *src_host, ZipioTickFn tick, void *ctx)
 {
     struct zip_t *z;
     struct WritePack pack;
@@ -2149,8 +2136,7 @@ write_new(const char *host, const char *password, const char *clean,
     bytes = file_bytes(host);
     opened = plat_msec();
     st = open_modify(&z, host, password, 'a');
-    plat_log_step(opened,
-                  "zip entry open %s/%s: %lu archive bytes, zip status %d",
+    plat_log_step(opened, "zip entry open %s/%s: %lu archive bytes, zip status %d",
                   logged_host, logged_entry, bytes, st);
     if (st != ZIPIO_OK) {
         return st;
@@ -2159,12 +2145,12 @@ write_new(const char *host, const char *password, const char *clean,
     rc = zip_entry_open(z, clean);
     if (rc != 0) {
         body_st = map_err(rc);
-        plat_log_step(body, "zip entry body %s/%s: zip status %d",
-                      logged_host, logged_entry, body_st);
+        plat_log_step(body, "zip entry body %s/%s: zip status %d", logged_host,
+                      logged_entry, body_st);
         closed = plat_msec();
         zip_close(z);
-        plat_log_step(closed, "zip entry close %s/%s: %lu archive bytes",
-                      logged_host, logged_entry, file_bytes(host));
+        plat_log_step(closed, "zip entry close %s/%s: %lu archive bytes", logged_host,
+                      logged_entry, file_bytes(host));
         return body_st;
     }
     pack.tick = tick;
@@ -2185,12 +2171,12 @@ write_new(const char *host, const char *password, const char *clean,
         zip_entry_close(z);
     }
     body_st = rc != 0 ? map_err(rc) : ZIPIO_OK;
-    plat_log_step(body, "zip entry body %s/%s: zip status %d",
-                  logged_host, logged_entry, body_st);
+    plat_log_step(body, "zip entry body %s/%s: zip status %d", logged_host,
+                  logged_entry, body_st);
     closed = plat_msec();
     zip_close(z);
-    plat_log_step(closed, "zip entry close %s/%s: %lu archive bytes",
-                  logged_host, logged_entry, file_bytes(host));
+    plat_log_step(closed, "zip entry close %s/%s: %lu archive bytes", logged_host,
+                  logged_entry, file_bytes(host));
     if (rc != 0) {
         return body_st;
     }
@@ -2223,8 +2209,8 @@ replace_entry(const char *host, const char *password, const char *entry,
     logged_host = host != NULL ? host : "(null)";
     started = plat_msec();
     st = entry_present(host, password, clean);
-    plat_log_step(started, "zip entry lookup %s/%s: zip status %d",
-                  logged_host, clean, st);
+    plat_log_step(started, "zip entry lookup %s/%s: zip status %d", logged_host, clean,
+                  st);
     if (st == ZIPIO_OK) {
         started = plat_msec();
         st = delete_one(host, password, clean);
@@ -2240,8 +2226,8 @@ replace_entry(const char *host, const char *password, const char *entry,
 }
 
 int
-zipio_write(const char *host, const char *password, const char *entry,
-            const void *data, unsigned long len)
+zipio_write(const char *host, const char *password, const char *entry, const void *data,
+            unsigned long len)
 {
     return replace_entry(host, password, entry, data, len, NULL, NULL, NULL);
 }
@@ -2255,7 +2241,7 @@ zipio_write_file(const char *host, const char *password, const char *entry,
 
 static int
 zipio_write_file_tick_impl(const char *host, const char *password, const char *entry,
-                      const char *src_host, ZipioTickFn tick, void *ctx)
+                           const char *src_host, ZipioTickFn tick, void *ctx)
 {
     return replace_entry(host, password, entry, NULL, 0, src_host, tick, ctx);
 }
@@ -2271,14 +2257,13 @@ zipio_write_file_tick(const char *host, const char *password, const char *entry,
     result = zipio_write_file_tick_impl(host, password, entry, src_host, tick, ctx);
     plat_log_step(started, "zip compress file %s -> %s/%s: zip status %d",
                   src_host != NULL ? src_host : "(null)",
-                  host != NULL ? host : "(null)",
-                  entry != NULL ? entry : "(null)", result);
+                  host != NULL ? host : "(null)", entry != NULL ? entry : "(null)",
+                  result);
     return result;
 }
 
 static int
-zipio_delete_impl(const char *host, const char *password, char *const *names,
-                  int count)
+zipio_delete_impl(const char *host, const char *password, char *const *names, int count)
 {
     char **clean;
     unsigned long started;
@@ -2335,8 +2320,7 @@ zipio_delete_impl(const char *host, const char *password, char *const *names,
 }
 
 int
-zipio_delete(const char *host, const char *password, char *const *names,
-             int count)
+zipio_delete(const char *host, const char *password, char *const *names, int count)
 {
     unsigned long started;
     int result;
@@ -2483,8 +2467,8 @@ clean_stored(const unsigned char *name, unsigned long n, char *dst, int dst_n)
 
 /* 0 not under the prefix, 1 renamed, -1 the new name does not fit, -2 OOM. */
 static int
-make_neu(const char *clean, const char *old_prefix, const char *new_prefix,
-         int slash, unsigned char **out, unsigned long *out_n)
+make_neu(const char *clean, const char *old_prefix, const char *new_prefix, int slash,
+         unsigned char **out, unsigned long *out_n)
 {
     const char *rest;
     unsigned char *buf;
@@ -2542,8 +2526,7 @@ make_neu(const char *clean, const char *old_prefix, const char *new_prefix,
  * is not modified. Sentinel classic fields are replaced with the real
  * values so the caller can write them back. */
 static int
-eocd_take_zip64(unsigned char *tail, long size, long back, long pos,
-                struct Eocd *e)
+eocd_take_zip64(unsigned char *tail, long size, long back, long pos, struct Eocd *e)
 {
     unsigned char *copy;
     unsigned long eocd_off, loc_off, tail_off, z64_off, at;
@@ -2562,29 +2545,24 @@ eocd_take_zip64(unsigned char *tail, long size, long back, long pos,
     if (ru32(tail + pos - 16) != 0 || ru32(tail + pos - 4) != 1UL) {
         return ZIPIO_METHOD;
     }
-    if (!ru64_seek(tail + pos - 12, &z64_off)
-        || z64_off < tail_off
-        || z64_off > ULONG_MAX - 56UL
-        || z64_off + 56UL != loc_off) {
+    if (!ru64_seek(tail + pos - 12, &z64_off) || z64_off < tail_off
+        || z64_off > ULONG_MAX - 56UL || z64_off + 56UL != loc_off) {
         return ZIPIO_METHOD;
     }
     at = z64_off - tail_off;
-    if (ru32(tail + at) != Z64_EOCD_SIG
-        || !ru64_seek(tail + at + 4, &rec_size) || rec_size != 44UL) {
+    if (ru32(tail + at) != Z64_EOCD_SIG || !ru64_seek(tail + at + 4, &rec_size)
+        || rec_size != 44UL) {
         return ZIPIO_METHOD;
     }
     if (ru32(tail + at + 16) != 0 || ru32(tail + at + 20) != 0) {
         return ZIPIO_METHOD;
     }
-    if (!ru64_u16(tail + at + 24, &z_here)
-        || !ru64_u16(tail + at + 32, &z_total)
+    if (!ru64_u16(tail + at + 24, &z_here) || !ru64_u16(tail + at + 32, &z_total)
         || z_here != z_total) {
         return ZIPIO_METHOD;
     }
-    if (!ru64_seek(tail + at + 40, &z_cdsz)
-        || !ru64_seek(tail + at + 48, &z_cdoff)
-        || z_cdsz > ULONG_MAX - z_cdoff
-        || z_cdoff + z_cdsz != z64_off) {
+    if (!ru64_seek(tail + at + 40, &z_cdsz) || !ru64_seek(tail + at + 48, &z_cdoff)
+        || z_cdsz > ULONG_MAX - z_cdoff || z_cdoff + z_cdsz != z64_off) {
         return ZIPIO_METHOD;
     }
     disk = ru16(tail + pos + 4);
@@ -2593,8 +2571,7 @@ eocd_take_zip64(unsigned char *tail, long size, long back, long pos,
     entries = ru16(tail + pos + 10);
     cd_size = ru32(tail + pos + 12);
     cd_off = ru32(tail + pos + 16);
-    if ((disk != 0 && disk != 0xFFFFUL)
-        || (disk_cd != 0 && disk_cd != 0xFFFFUL)) {
+    if ((disk != 0 && disk != 0xFFFFUL) || (disk_cd != 0 && disk_cd != 0xFFFFUL)) {
         return ZIPIO_METHOD;
     }
     if ((on_disk != 0xFFFFUL && on_disk != z_here)
@@ -2700,8 +2677,7 @@ eocd_load(FILE *fp, struct Eocd *e)
             free(tail);
             return ZIPIO_METHOD;
         }
-        if (e->entries == 0xFFFFU || off == 0xFFFFFFFFUL
-            || cd_size == 0xFFFFFFFFUL) {
+        if (e->entries == 0xFFFFU || off == 0xFFFFFFFFUL || cd_size == 0xFFFFFFFFUL) {
             free(tail);
             return ZIPIO_METHOD;
         }
@@ -2709,8 +2685,8 @@ eocd_load(FILE *fp, struct Eocd *e)
             free(tail);
             return ZIPIO_SEEK;
         }
-    } else if (disk != 0 || disk_cd != 0 || on_disk != e->entries
-               || too_big(off) || too_big(cd_size)) {
+    } else if (disk != 0 || disk_cd != 0 || on_disk != e->entries || too_big(off)
+               || too_big(cd_size)) {
         free(e->z64);
         e->z64 = NULL;
         free(tail);
@@ -2739,8 +2715,7 @@ eocd_load(FILE *fp, struct Eocd *e)
             e->comment = NULL;
             return ZIPIO_METHOD;
         }
-    } else if (e->cd_off > e->pos
-               || e->z64_n + 20UL > e->pos - e->cd_off
+    } else if (e->cd_off > e->pos || e->z64_n + 20UL > e->pos - e->cd_off
                || e->cd_off + e->cd_size + e->z64_n + 20UL != e->pos) {
         free(e->comment);
         e->comment = NULL;
@@ -2748,8 +2723,7 @@ eocd_load(FILE *fp, struct Eocd *e)
         e->z64 = NULL;
         return ZIPIO_METHOD;
     }
-    if (e->comment_n > ULONG_MAX - 22UL
-        || e->pos > ULONG_MAX - (22UL + e->comment_n)
+    if (e->comment_n > ULONG_MAX - 22UL || e->pos > ULONG_MAX - (22UL + e->comment_n)
         || e->pos + 22UL + e->comment_n != e->file_size) {
         free(e->comment);
         e->comment = NULL;
@@ -2781,8 +2755,7 @@ cd_read(FILE *fp, const struct Eocd *z, struct RenEnt **out)
         namelen = 0;
         extralen = 0;
         comlen = 0;
-        if (at > (unsigned long)SEEK_MAX
-            || fseek(fp, (long)at, SEEK_SET) != 0
+        if (at > (unsigned long)SEEK_MAX || fseek(fp, (long)at, SEEK_SET) != 0
             || fread(ents[i].fixed, 1, 46, fp) != 46) {
             st = ZIPIO_IO;
             break;
@@ -2845,8 +2818,8 @@ cd_read(FILE *fp, const struct Eocd *z, struct RenEnt **out)
 }
 
 static int
-plan_hits(struct RenEnt *ents, int n, const char *old_prefix,
-          const char *new_prefix, int *hits)
+plan_hits(struct RenEnt *ents, int n, const char *old_prefix, const char *new_prefix,
+          int *hits)
 {
     char clean[1024];
     unsigned char *neu;
@@ -2931,8 +2904,7 @@ names_clash(const struct RenEnt *ents, int n)
                 if (!clean_stored(ents[j].neu, ents[j].neu_n, b, (int)sizeof(b))) {
                     return ZIPIO_BADNAME;
                 }
-            } else if (!clean_stored(ents[j].name, ents[j].name_n, b,
-                                     (int)sizeof(b))) {
+            } else if (!clean_stored(ents[j].name, ents[j].name_n, b, (int)sizeof(b))) {
                 continue;
             }
             if (strcasecmp(a, b) == 0) {
@@ -2975,8 +2947,8 @@ extra_blocked(const unsigned char *extra, unsigned long n)
 
 /* 1 found, 0 absent, -1 malformed. */
 static int
-pad_find(const unsigned char *extra, unsigned long n,
-         unsigned long *at, unsigned long *data_n)
+pad_find(const unsigned char *extra, unsigned long n, unsigned long *at,
+         unsigned long *data_n)
 {
     unsigned long i, id, sz;
 
@@ -3003,8 +2975,8 @@ pad_find(const unsigned char *extra, unsigned long n,
 /* gap > 0 grows the extra by that many bytes. gap < 0 shrinks it.
  * The pad field is the only extra that changes. */
 static int
-extra_fit(const unsigned char *old, unsigned long old_n, long gap,
-          unsigned char **out, unsigned long *out_n)
+extra_fit(const unsigned char *old, unsigned long old_n, long gap, unsigned char **out,
+          unsigned long *out_n)
 {
     unsigned char *buf;
     unsigned long at, data_n, neu_n, tail, head;
@@ -3049,8 +3021,8 @@ extra_fit(const unsigned char *old, unsigned long old_n, long gap,
         }
         memcpy(buf, old, (size_t)old_n);
         tail = old_n - (at + 4UL + data_n);
-        memmove(buf + at + 4UL + data_n + (unsigned long)gap,
-                buf + at + 4UL + data_n, (size_t)tail);
+        memmove(buf + at + 4UL + data_n + (unsigned long)gap, buf + at + 4UL + data_n,
+                (size_t)tail);
         memset(buf + at + 4UL + data_n, 0, (size_t)gap);
         wu16(buf + at + 2, data_n + (unsigned long)gap);
         *out = buf;
@@ -3154,8 +3126,7 @@ fit_one(FILE *fp, struct RenEnt *e, unsigned long cd_off)
     if (local > SEEK_MAX - 30UL) {
         return ZIPIO_SEEK;
     }
-    if (fseek(fp, (long)local, SEEK_SET) != 0
-        || fread(hdr, 1, 30, fp) != 30) {
+    if (fseek(fp, (long)local, SEEK_SET) != 0 || fread(hdr, 1, 30, fp) != 30) {
         return ZIPIO_IO;
     }
     if (ru32(hdr) != LOC_SIG) {
@@ -3361,8 +3332,8 @@ cd_write(FILE *fp, struct RenEnt *ents, int n, struct Eocd *z)
 }
 
 int
-zipio_rename_prefix(const char *host, const char *old_prefix,
-                    const char *new_prefix, int *changed)
+zipio_rename_prefix(const char *host, const char *old_prefix, const char *new_prefix,
+                    int *changed)
 {
     struct RenEnt *ents;
     struct Eocd eocd;
@@ -3470,8 +3441,8 @@ zipio_create(const char *host, const char *password)
 
     err = 0;
     if (password != NULL && password[0] != '\0') {
-        z = zip_open_with_password_and_error(host, ZIP_DEFAULT_COMPRESSION_LEVEL,
-                                             'w', password, &err);
+        z = zip_open_with_password_and_error(host, ZIP_DEFAULT_COMPRESSION_LEVEL, 'w',
+                                             password, &err);
     } else {
         z = zip_openwitherror(host, ZIP_DEFAULT_COMPRESSION_LEVEL, 'w', &err);
     }

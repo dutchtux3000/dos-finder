@@ -3,8 +3,10 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
+#include "zip/zipio.h"
 
 /* Use the real toolkit and Help routing with a fixed screen size.
  * Only the redraw regression needs a memory framebuffer. */
@@ -17,7 +19,30 @@
 
 static long event_time = 1000;
 
+static const char *test_zip;
+static const char *expected_help_error;
+static int help_errors;
+
+int __real_plat_sibling_path(const char *name, char *out, int n);
+int __wrap_plat_sibling_path(const char *name, char *out, int n);
+void __wrap_ui_error(const char *message);
 void __wrap_GrSleep(int milliseconds);
+
+int
+__wrap_plat_sibling_path(const char *name, char *out, int n)
+{
+    if (test_zip == NULL) return __real_plat_sibling_path(name, out, n);
+    assert(strcmp(name, "HELP.ZIP") == 0);
+    assert(snprintf(out, n, "%s", test_zip) < n);
+    return 0;
+}
+
+void
+__wrap_ui_error(const char *message)
+{
+    assert(expected_help_error != NULL && strcmp(message, expected_help_error) == 0);
+    help_errors++;
+}
 
 void
 __wrap_GrSleep(int milliseconds)
@@ -57,8 +82,9 @@ assert_damaged(int x, int y)
 
     if (g_dmg.all) return;
     for (i = 0; i < g_dmg.n; i++) {
-        if (ui_in_rect(x, y, g_dmg.r[i].x, g_dmg.r[i].y,
-                       g_dmg.r[i].w, g_dmg.r[i].h)) return;
+        if (ui_in_rect(x, y, g_dmg.r[i].x, g_dmg.r[i].y, g_dmg.r[i].w, g_dmg.r[i].h)) {
+            return;
+        }
     }
     assert(0 && "expected repaint at this point");
 }
@@ -97,6 +123,71 @@ select_topic(UiWindow *w, int row)
 }
 
 static void
+draw_test_picker(void)
+{
+    ui_fill_black(240, 160, 400, 320);
+}
+
+static void
+test_picker_alert_layer(void)
+{
+    UiState *ui;
+
+    ui = ui_get();
+    ui->modal.open = 1;
+    ui->modal.draw = draw_test_picker;
+    ui->dialog_open = 1;
+    ui->dialog.x = 280;
+    ui->dialog.y = 200;
+    ui->dialog.w = 80;
+    ui->dialog.h = 80;
+    paint_region(0, 0, 640, 480);
+    assert(GrPixel(320, 240) == GrWhite());
+    assert(GrPixel(260, 180) == GrBlack());
+    ui->dialog_open = ui->modal.open = 0;
+    ui->modal.draw = NULL;
+}
+
+static void
+test_table_pixels(UiWindow *w, int width)
+{
+    int old_width, cx, cy, cw, ch, x, y, right, divider, i;
+
+    old_width = w->w;
+    w->w = width;
+    ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
+    /* Scroll the first shortcuts table to the top of the article. */
+    w->scroll_y = help_markdown_section(current_text(), cw - 2 * PAD, 0) + 32;
+    ui_fill_white(cx, cy, cx + cw - 1, cy + ch - 1);
+    draw_help(w);
+    x = cx + PAD;
+    y = cy + PAD;
+    right = x + (cw - 2 * PAD) / 8 * 8 - 1;
+    divider = x + (width == 224 ? 10 : 26) * 8;
+    for (i = x; i <= right; i++) {
+        assert(GrPixel(i, y) == GrBlack());
+        assert(GrPixel(i, y + 21) == GrBlack());
+        assert(GrPixel(i, y + 22) == GrBlack());
+    }
+    for (i = y; i <= y + 59; i++) {
+        assert(GrPixel(x, i) == GrBlack());
+        assert(GrPixel(divider, i) == GrBlack());
+        assert(GrPixel(right, i) == GrBlack());
+    }
+    assert(GrPixel(x + 1, y + 1) == GrWhite());
+    assert(GrPixel(divider - 1, y + 23) == GrWhite());
+    assert(GrPixel(right + 1, y) == GrWhite());
+    if (width == 560) {
+        /* The first action wraps to two lines. */
+        assert(GrPixel(x + 1, y + 43) == GrWhite());
+        assert(GrPixel(x + 1, y + 59) == GrBlack());
+    }
+    w->w = old_width;
+    w->scroll_y = 0;
+    measure(w);
+}
+
+static void
 test_selection_redraw(UiWindow *w)
 {
     UiState *ui;
@@ -110,6 +201,9 @@ test_selection_redraw(UiWindow *w)
     patterns_init();
     icons_init();
     ui_menu_set_screen(640, 480);
+    GrSetContext(ui->back);
+    test_picker_alert_layer();
+    GrSetContext(GrScreenContext());
     ui_mark_dirty();
     ui_frame();
     ui_menu_set_blink(1);
@@ -117,6 +211,9 @@ test_selection_redraw(UiWindow *w)
     ui_menu_set_blink(0);
     ui_frame();
     GrSetContext(GrScreenContext());
+    select_topic(w, HELP_SHORTCUTS);
+    test_table_pixels(w, 560);
+    test_table_pixels(w, 224);
     GrDestroyContext(ui->back);
     ui->back = NULL;
     GrSetMode(GR_default_text);
@@ -269,14 +366,14 @@ test_links(UiWindow *w)
     GrEvent ev;
     LinkPoint point;
     const char *text, *start;
-    int cx, cy, cw, ch, link, x, y, old_y, old_width, old_history;
+    int cx, cy, cw, ch, link, x, y, old_y, old_width, old_history, target;
 
     help_show(HELP_DESKTOP, -1);
     /* Narrow wrapping plus scrolling must use the exact drawn link cells. */
     old_width = w->w;
     w->w = 240;
     measure(w);
-    text = help_topic_text(g_topic);
+    text = current_text();
     start = strstr(text, "[folder windows]");
     assert(start != NULL);
     link = (int)(start - text);
@@ -321,9 +418,10 @@ test_links(UiWindow *w)
     assert(g_focus_link >= 0);
     link = g_focus_link;
     old_y = w->scroll_y;
+    target = help_markdown_target(current_text(), link, help_topic_link);
     ev.p1 = GrKey_Return;
     help_event(w, &ev);
-    assert(g_topic == help_markdown_target(text, link, help_topic_link));
+    assert(g_topic == target);
     ev.p1 = GrKey_Alt_Left;
     ev.kbstat = GRKBS_ALT;
     ev.time = event_time += 1000;
@@ -341,9 +439,13 @@ test_links(UiWindow *w)
     old_history = g_history_n;
     back(w);
     assert(g_history_n == old_history && g_topic == HELP_DESKTOP);
-    for (x = 0; x < HISTORY_N + 5; x++) navigate(w, x % 2 ? HELP_FOLDER : HELP_EDITOR);
+    for (x = 0; x < HISTORY_N + 5; x++) {
+        navigate(w, x % 2 ? HELP_FOLDER : HELP_EDITOR);
+    }
     assert(g_history_n == HISTORY_N);
-    for (x = 0; x < HISTORY_N + 5; x++) back(w);
+    for (x = 0; x < HISTORY_N + 5; x++) {
+        back(w);
+    }
     assert(g_history_n == 0);
     w->w = old_width;
     help_show(HELP_DESKTOP, -1);
@@ -531,7 +633,8 @@ test_popup_damage(UiWindow *w)
     ui_get()->dirty = 0;
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_MMOVE;
-    ev.p2 = w->pop_x + 5; ev.p3 = w->pop_y + 5;
+    ev.p2 = w->pop_x + 5;
+    ev.p3 = w->pop_y + 5;
     help_event(w, &ev);
     assert(!g_dmg.all && g_dmg.n > 0);
     ui_damage_reset(&g_dmg);
@@ -539,10 +642,100 @@ test_popup_damage(UiWindow *w)
     assert(!g_dmg.all && g_dmg.n > 0);
     restored = 0;
     for (i = 0; i < g_dmg.n; i++) {
-        if (ui_damage_overlap(x, y, 1, 1, g_dmg.r[i].x, g_dmg.r[i].y,
-                              g_dmg.r[i].w, g_dmg.r[i].h)) restored = 1;
+        if (ui_damage_overlap(x, y, 1, 1, g_dmg.r[i].x, g_dmg.r[i].y, g_dmg.r[i].w,
+                              g_dmg.r[i].h)) {
+            restored = 1;
+        }
     }
     assert(restored);
+}
+
+static void
+test_no_app_help(void)
+{
+    UiState *ui;
+    UiWindow *w;
+    int app, idx, errors;
+
+    ui = ui_get();
+    app = app_window_create(UI_WK_DIALOG, "Sample app", 60, 60, 240, 160);
+    assert(app >= 0);
+    assert(ui->windows[app].context_tag == -1);
+    ui_window_raise(app);
+    errors = help_errors;
+    assert(key_event(GrKey_F1));
+    idx = find_help();
+    assert(idx >= 0 && ui->active_win == idx);
+    assert(g_topic == HELP_NO_PAGE && help_topic_row(g_topic) == -1);
+    assert(strcmp(current_text(), "This app has no help page.") == 0);
+    assert(help_errors == errors && !ui->dialog_open);
+
+    ui_window_raise(app);
+    help_front();
+    assert(find_help() == idx && ui->active_win == idx);
+    w = &ui->windows[idx];
+    ui_menu_set_blink(0);
+    choose(w, help_topic_row(HELP_SHORTCUTS));
+    assert(g_topic == HELP_SHORTCUTS && nav_enabled(1));
+    back(w);
+    assert(g_topic == HELP_NO_PAGE && nav_enabled(2));
+    assert(strcmp(current_text(), "This app has no help page.") == 0);
+    forward(w);
+    assert(g_topic == HELP_SHORTCUTS);
+    ui_close_window(idx);
+    assert(find_help() == -1 && ui->active_win == app);
+    ui_window_destroy(app);
+}
+
+static void
+test_book_errors(void)
+{
+    char path[] = "/tmp/finder-help-XXXXXX";
+    UiWindow *w;
+    int fd, idx;
+
+    fd = mkstemp(path);
+    assert(fd >= 0);
+    assert(write(fd, "bad zip", 7) == 7);
+    assert(close(fd) == 0);
+    test_zip = path;
+    expected_help_error = "Cannot read HELP.ZIP.";
+    assert(help_show(HELP_FIRST_USE, -1) == -1);
+    assert(help_errors == 1 && find_help() == -1);
+    assert(unlink(path) == 0);
+    expected_help_error = "HELP.ZIP is missing.";
+    assert(help_show(HELP_FIRST_USE, -1) == -1);
+    assert(help_errors == 2 && find_help() == -1);
+
+    fileui_picker_prepare(0);
+    ui_get()->modal.open = 1;
+    assert(key_event(GrKey_F1));
+    assert(help_errors == 3 && find_help() == -1 && ui_get()->modal.open);
+    ui_get()->modal.open = 0;
+
+    test_zip = NULL;
+    idx = help_show(HELP_HELP, -1);
+    assert(idx >= 0);
+    w = &ui_get()->windows[idx];
+    navigate(w, HELP_FOLDER);
+    assert(g_topic == HELP_FOLDER && g_history_n == 1);
+    assert(zipio_create(path, NULL) == ZIPIO_OK);
+    assert(zipio_write(path, NULL, "folder.md", "# Folders\n", 10) == ZIPIO_OK);
+    test_zip = path;
+    expected_help_error = "help.md is missing from HELP.ZIP.";
+    back(w);
+    assert(help_errors == 4 && g_topic == HELP_FOLDER);
+    assert(g_history_n == 1 && g_forward_n == 0);
+    assert(strstr(current_text(), "# Folders") != NULL);
+
+    assert(unlink(path) == 0);
+    expected_help_error = NULL;
+    test_zip = NULL;
+    back(w);
+    assert(g_topic == HELP_HELP && g_history_n == 0 && g_forward_n == 1);
+    assert(close_help(w));
+    ui_window_destroy(idx);
+    assert(g_text == NULL);
 }
 
 int
@@ -560,6 +753,9 @@ main(void)
     handlers.event_filter = help_route;
     ui_set_handlers(&handlers);
     app_window_create(UI_WK_FOLDER, "Files", 100, 100, 300, 200);
+    ui->active_win = -1;
+    test_book_errors();
+    test_no_app_help();
     ui->active_win = -1;
     assert(key_event(GrKey_F1));
     assert(g_topic == HELP_DESKTOP);
@@ -600,6 +796,7 @@ main(void)
     test_selection_redraw(w);
     select_topic(w, HELP_EDITOR);
     select_topic(w, HELP_MIXER);
+    select_topic(w, HELP_SHORTCUTS);
     select_topic(w, HELP_DESKTOP);
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_KEY;
@@ -618,6 +815,7 @@ main(void)
     no_dialog_help(1, 0, 1);
     no_dialog_help(1, 1, 0);
     ui->dialog_open = ui->modal.open = ui->progress_open = 0;
-    puts("Help window: topics, reuse, desktop focus, popup, modal input, and Esc passed");
+    puts(
+        "Help window: topics, reuse, desktop focus, popup, modal input, and Esc passed");
     return 0;
 }

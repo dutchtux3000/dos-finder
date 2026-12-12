@@ -4,7 +4,8 @@
 #include "shell/menus.h"
 #include "shell/app.h"
 #include "shell/connections.h"
-#include "apps/calc/calc.h"
+#include "shell/prefs.h"
+#include "host/app_module.h"
 #include "host/host.h"
 #include "host/menuutil.h"
 #include "platform/plat.h"
@@ -12,13 +13,8 @@
 /* Install list for menu bars that replace the Finder bar.
  * Add a row here when a new application owns the bar while it
  * is front. Leave the Finder bar for tools that do not. */
-static const HostApp *const g_host_apps[] = {
-    &calc_host_app,
-    &editor_host_app,
-    &picture_host_app,
-    &sound_host_app,
-    &cd_host_app
-};
+static const HostApp *const g_host_apps[] = {&editor_host_app, &picture_host_app,
+                                             &sound_host_app, &cd_host_app};
 
 static const HostApp *
 front_app(int *mode_out)
@@ -44,6 +40,7 @@ front_app(int *mode_out)
 void
 menus_init(void)
 {
+    app_menu_init();
     menus_build_finder();
 }
 
@@ -132,16 +129,28 @@ void
 menus_apply_front(void)
 {
     static int mode = -1;
+    static uint32_t owner;
+    uint32_t next_owner;
+    const char *label;
     const HostApp *app;
     int want;
 
     /* 0 finder, 1 editor, 2 picture, 3 calculator, 4 sound, 5 cd,
      * 6 remote folder, 7 fullscreen picture. */
-    app = front_app(&want);
-    if (want == mode) {
+    next_owner = app_menu_owner();
+    label = prefs_menu_title_enabled() ? app_menu_label() : "";
+    if (strcmp(ui_get()->menu_context, label) != 0) {
+        strcpy(ui_get()->menu_context, label);
+        ui_invalidate(0, 0, UI_SCREEN_W, UI_MENUBAR_H);
+    }
+    app = next_owner ? NULL : front_app(&want);
+    if (next_owner) {
+        want = 3;
+    }
+    if (want == mode && owner == next_owner) {
         if (app != NULL && app->sync_menus != NULL) {
             app->sync_menus();
-        } else if (app == NULL) {
+        } else if (app == NULL && !next_owner) {
             finder_menu_sync();
         }
         /* A highlight already invalidates its row. Repaint the open
@@ -156,7 +165,10 @@ menus_apply_front(void)
     ui_menu_close();
     memset(&ui_get()->submenu, 0, sizeof(ui_get()->submenu));
     mode = want;
-    if (app != NULL) {
+    owner = next_owner;
+    if (owner) {
+        app_menu_build();
+    } else if (app != NULL) {
         app->build_menus();
         if (app->sync_on_build && app->sync_menus != NULL) {
             app->sync_menus();
@@ -183,6 +195,7 @@ menus_shortcut_command(int key)
         && ui_active_edit_field(ui_get()) != NULL) {
         return (key == GrKey_Control_Y || ui_get()->kb_shift) ? CMD_REDO : CMD_UNDO;
     }
+    if (app_menu_owner()) return app_menu_shortcut(key);
     app = front_app(NULL);
     if (app != NULL && app->shortcut != NULL) {
         return app->shortcut(key);
@@ -204,20 +217,35 @@ focused_field_command(UiState *ui, int cmd)
     ev.p2 = GRKEY_KEYCODE;
     ev.kbstat = GRKBS_CTRL;
     switch (cmd) {
-    case CMD_UNDO: ev.p1 = GrKey_Control_Z; break;
-    case CMD_REDO: ev.p1 = GrKey_Control_Y; break;
-    case CMD_SELECT_ALL: ev.p1 = GrKey_Control_A; break;
-    case CMD_CUT: ev.p1 = GrKey_Control_X; break;
-    case CMD_COPY: ev.p1 = GrKey_Control_C; break;
-    case CMD_PASTE: ev.p1 = GrKey_Control_V; break;
+    case CMD_UNDO:
+        ev.p1 = GrKey_Control_Z;
+        break;
+    case CMD_REDO:
+        ev.p1 = GrKey_Control_Y;
+        break;
+    case CMD_SELECT_ALL:
+        ev.p1 = GrKey_Control_A;
+        break;
+    case CMD_CUT:
+        ev.p1 = GrKey_Control_X;
+        break;
+    case CMD_COPY:
+        ev.p1 = GrKey_Control_C;
+        break;
+    case CMD_PASTE:
+        ev.p1 = GrKey_Control_V;
+        break;
     case CMD_CLEAR:
         if (field->sel_a == field->sel_b) return 1;
         ev.p1 = GrKey_Delete;
         break;
-    default: return 0;
+    default:
+        return 0;
     }
     w = &ui->windows[ui->active_win];
-    if (w->capture_key != NULL) w->capture_key(w, &ev);
+    if (w->capture_key != NULL) {
+        w->capture_key(w, &ev);
+    }
     return 1;
 }
 
@@ -239,7 +267,7 @@ menus_handle_command(int cmd)
     if (focused_field_command(ui, cmd)) {
         return;
     }
-    if (app_calc_front_is() && app_calc_command(cmd)) {
+    if (app_menu_command(cmd) || app_menu_action(cmd)) {
         return;
     }
     if (app_connection_command(cmd)) {

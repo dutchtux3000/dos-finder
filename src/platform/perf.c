@@ -3,6 +3,8 @@
 #include "platform/perf.h"
 #include "platform/plat.h"
 
+#define PERF_LOOP_STACK 4
+
 static int g_on;
 static int g_depth[PERF_FRAME_N];
 static unsigned long g_stamp[PERF_FRAME_N];
@@ -10,6 +12,11 @@ static unsigned long g_last[PERF_FRAME_N];
 static unsigned long g_peak[PERF_FRAME_N];
 static int g_clip_w, g_clip_h, g_view_w, g_view_h;
 static PerfTaskSample g_task[PERF_TASK_N];
+static int g_loop_sp;
+static int g_loop_over;
+static int g_loop_pause[PERF_LOOP_STACK];
+static unsigned long g_loop_stamp[PERF_LOOP_STACK];
+static unsigned long g_loop_acc[PERF_LOOP_STACK];
 
 static int
 frame_slot(int slot)
@@ -73,6 +80,8 @@ perf_set(int on)
         return;
     }
     g_on = next;
+    g_loop_sp = 0;
+    g_loop_over = 0;
     clear_frames();
     clear_tasks();
 }
@@ -173,6 +182,9 @@ perf_frame_reset(void)
         return;
     }
     for (i = 0; i < PERF_FRAME_N; i++) {
+        if (i == PERF_LOOP) {
+            continue;
+        }
         if (g_depth[i] == 0) {
             g_last[i] = 0;
         }
@@ -181,6 +193,98 @@ perf_frame_reset(void)
     g_clip_h = 0;
     g_view_w = 0;
     g_view_h = 0;
+}
+
+static void
+loop_catch(int level)
+{
+    if (g_loop_pause[level] == 0) {
+        g_loop_acc[level] += plat_msec() - g_loop_stamp[level];
+    }
+}
+
+void
+perf_loop_begin(void)
+{
+    int level;
+
+    if (!g_on) {
+        return;
+    }
+    if (g_loop_sp >= PERF_LOOP_STACK) {
+        g_loop_over++;
+        return;
+    }
+    if (g_loop_sp > 0) {
+        loop_catch(g_loop_sp - 1);
+    }
+    level = g_loop_sp;
+    g_loop_pause[level] = 0;
+    g_loop_acc[level] = 0;
+    g_loop_stamp[level] = plat_msec();
+    g_loop_sp++;
+}
+
+void
+perf_loop_end(void)
+{
+    int level;
+    unsigned long ms;
+
+    if (!g_on) {
+        return;
+    }
+    if (g_loop_over > 0) {
+        g_loop_over--;
+        return;
+    }
+    if (g_loop_sp <= 0) {
+        return;
+    }
+    level = g_loop_sp - 1;
+    loop_catch(level);
+    ms = g_loop_acc[level];
+    g_loop_sp--;
+    g_last[PERF_LOOP] = ms;
+    if (ms > g_peak[PERF_LOOP]) {
+        g_peak[PERF_LOOP] = ms;
+    }
+    if (g_loop_sp > 0 && g_loop_pause[g_loop_sp - 1] == 0) {
+        g_loop_stamp[g_loop_sp - 1] = plat_msec();
+    }
+}
+
+void
+perf_loop_pause(void)
+{
+    int level;
+
+    if (!g_on || g_loop_sp <= 0 || g_loop_over > 0) {
+        return;
+    }
+    level = g_loop_sp - 1;
+    if (g_loop_pause[level] == 0) {
+        g_loop_acc[level] += plat_msec() - g_loop_stamp[level];
+    }
+    g_loop_pause[level]++;
+}
+
+void
+perf_loop_resume(void)
+{
+    int level;
+
+    if (!g_on || g_loop_sp <= 0 || g_loop_over > 0) {
+        return;
+    }
+    level = g_loop_sp - 1;
+    if (g_loop_pause[level] <= 0) {
+        return;
+    }
+    g_loop_pause[level]--;
+    if (g_loop_pause[level] == 0) {
+        g_loop_stamp[level] = plat_msec();
+    }
 }
 
 void
@@ -308,19 +412,19 @@ perf_format(char rows[][PERF_ROW], int max_rows)
         area = (unsigned long)g_clip_w * (unsigned long)g_clip_h;
         view = (unsigned long)g_view_w * (unsigned long)g_view_h;
         pct = percent_of(area, view);
-        snprintf(line, sizeof(line),
-                 "Paint %lu copy %lu pic %lu %dx%d %lu%% other %lu",
+        snprintf(line, sizeof(line), "Paint %lu copy %lu pic %lu %dx%d %lu%% other %lu",
                  paint, g_last[PERF_BLIT], pic, g_clip_w, g_clip_h, pct, other);
     } else {
-        snprintf(line, sizeof(line),
-                 "Paint %lu copy %lu pic %lu other %lu",
-                 paint, g_last[PERF_BLIT], pic, other);
+        snprintf(line, sizeof(line), "Paint %lu copy %lu pic %lu other %lu", paint,
+                 g_last[PERF_BLIT], pic, other);
     }
     n = add_row(rows, n, max_rows, line);
-    snprintf(line, sizeof(line),
-             "Players %lu dispatch %lu peak paint %lu pic %lu",
-             g_last[PERF_PLAYERS], g_last[PERF_DISPATCH],
-             g_peak[PERF_PAINT], g_peak[PERF_PICTURE]);
+    snprintf(line, sizeof(line), "Players %lu dispatch %lu peak paint %lu pic %lu",
+             g_last[PERF_PLAYERS], g_last[PERF_DISPATCH], g_peak[PERF_PAINT],
+             g_peak[PERF_PICTURE]);
+    n = add_row(rows, n, max_rows, line);
+    snprintf(line, sizeof(line), "Loop %lu peak %lu", g_last[PERF_LOOP],
+             g_peak[PERF_LOOP]);
     n = add_row(rows, n, max_rows, line);
     if (g_task[PERF_TASK_READ].seen || g_task[PERF_TASK_DECODE].seen
         || g_task[PERF_TASK_MAP].seen) {
@@ -332,14 +436,14 @@ perf_format(char rows[][PERF_ROW], int max_rows)
     if (g_task[PERF_TASK_LIST].seen) {
         snprintf(line, sizeof(line), "List %lu ms %lu %s peak %lu",
                  g_task[PERF_TASK_LIST].last, g_task[PERF_TASK_LIST].extra,
-                 g_task[PERF_TASK_LIST].label[0] != '\0'
-                     ? g_task[PERF_TASK_LIST].label : "folder",
+                 g_task[PERF_TASK_LIST].label[0] != '\0' ? g_task[PERF_TASK_LIST].label
+                                                         : "folder",
                  g_task[PERF_TASK_LIST].peak);
         n = add_row(rows, n, max_rows, line);
     }
     if (g_task[PERF_TASK_FILE].seen) {
         title_verb(verb, (int)sizeof(verb), g_task[PERF_TASK_FILE].label);
-        snprintf(line, sizeof(line), "%s %lu ms %lu b peak %lu", verb,
+        snprintf(line, sizeof(line), "%s %lu ms %luB peak %lu", verb,
                  g_task[PERF_TASK_FILE].last, g_task[PERF_TASK_FILE].extra,
                  g_task[PERF_TASK_FILE].peak);
         n = add_row(rows, n, max_rows, line);

@@ -13,9 +13,22 @@ typedef struct {
     int dns_count;
 } NetworkInfo;
 
-int ftp_network_start(void);
+int ftp_network_acquire(void);
+void ftp_network_release(void);
+#ifdef __DJGPP__
+typedef struct {
+    int (*start)(void);
+    void (*stop)(void);
+    void (*read)(NetworkInfo *info);
+} NetworkApi;
+
+extern const NetworkApi finder_network_api;
+void *ftp_network_image(void);
+#endif
+
 const char *ftp_network_error(void);
-/* Return NULL on success or a short display message on failure. */
-const char *network_info_read(NetworkInfo *info);
+/* Initialize *held to zero. A successful read holds one network reference
+ * until the caller calls ftp_network_release and resets *held to zero. */
+const char *network_info_read(NetworkInfo *info, int *held);
 
 #endif

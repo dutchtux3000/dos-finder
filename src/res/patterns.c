@@ -10,26 +10,25 @@
 #endif
 
 /* Gallery swatch. Window titles draw six lines in ui_window.c instead. */
-static unsigned char pat_stripe[2]  = { 0xFFu, 0x00u };
+static unsigned char pat_stripe[2] = {0xFFu, 0x00u};
 /* Staggered dark gray dots on light gray. Idle tracks stay white. */
-static unsigned char pat_scroll[2] = { 0x22u, 0x88u };
+static unsigned char pat_scroll[2] = {0x22u, 0x88u};
 
 /* 8x8, one byte per row, 1 = ink, 0 = background. High bit is the left pixel.
  * 0 = 50% (the v1 dither), 1 = solid, 2 = 25%, 3 = 75%,
  * 4 = horizontal, 5 = vertical, 6 = dots, 7 = grid,
  * 8 = diagonal down-right, 9 = diagonal down-left. */
 static const unsigned char k_desk[UI_DESK_PATTERNS][8] = {
-    { 0xAAu, 0x55u, 0xAAu, 0x55u, 0xAAu, 0x55u, 0xAAu, 0x55u },
-    { 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u },
-    { 0x88u, 0x22u, 0x88u, 0x22u, 0x88u, 0x22u, 0x88u, 0x22u },
-    { 0x77u, 0xDDu, 0x77u, 0xDDu, 0x77u, 0xDDu, 0x77u, 0xDDu },
-    { 0x00u, 0xFFu, 0x00u, 0xFFu, 0x00u, 0xFFu, 0x00u, 0xFFu },
-    { 0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu },
-    { 0x88u, 0x00u, 0x00u, 0x00u, 0x88u, 0x00u, 0x00u, 0x00u },
-    { 0xFFu, 0xAAu, 0xFFu, 0xAAu, 0xFFu, 0xAAu, 0xFFu, 0xAAu },
-    { 0x88u, 0x44u, 0x22u, 0x11u, 0x88u, 0x44u, 0x22u, 0x11u },
-    { 0x11u, 0x22u, 0x44u, 0x88u, 0x11u, 0x22u, 0x44u, 0x88u }
-};
+    {0xAAu, 0x55u, 0xAAu, 0x55u, 0xAAu, 0x55u, 0xAAu, 0x55u},
+    {0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u},
+    {0x88u, 0x22u, 0x88u, 0x22u, 0x88u, 0x22u, 0x88u, 0x22u},
+    {0x77u, 0xDDu, 0x77u, 0xDDu, 0x77u, 0xDDu, 0x77u, 0xDDu},
+    {0x00u, 0xFFu, 0x00u, 0xFFu, 0x00u, 0xFFu, 0x00u, 0xFFu},
+    {0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu, 0xAAu},
+    {0x88u, 0x00u, 0x00u, 0x00u, 0x88u, 0x00u, 0x00u, 0x00u},
+    {0xFFu, 0xAAu, 0xFFu, 0xAAu, 0xFFu, 0xAAu, 0xFFu, 0xAAu},
+    {0x88u, 0x44u, 0x22u, 0x11u, 0x88u, 0x44u, 0x22u, 0x11u},
+    {0x11u, 0x22u, 0x44u, 0x88u, 0x11u, 0x22u, 0x44u, 0x88u}};
 
 static unsigned char g_desk_bits[8];
 static unsigned char g_prev_bits[8];
@@ -47,11 +46,11 @@ static int g_desk_pat;
 static void
 prep_bitmap(GrBitmap *b, unsigned char *bits, int height)
 {
-    b->bmp_ptype    = GR_PTYPE_BITMAP;
-    b->bmp_height   = height;
-    b->bmp_data     = (char *)bits;
-    b->bmp_fgcolor  = GrBlack();
-    b->bmp_bgcolor  = GrWhite();
+    b->bmp_ptype = GR_PTYPE_BITMAP;
+    b->bmp_height = height;
+    b->bmp_data = (char *)bits;
+    b->bmp_fgcolor = GrBlack();
+    b->bmp_bgcolor = GrWhite();
     b->bmp_memflags = 0;
 }
 
@@ -91,19 +90,18 @@ desk_ink(int color)
 }
 
 static void
-fill_choice(int x1, int y1, int x2, int y2, unsigned char *bits,
-            int color, int pat)
+fill_choice(int x1, int y1, int x2, int y2, unsigned char *bits, int color, int pat)
 {
     GrBitmap bmp;
     GrPattern gp;
 
     clamp_choice(&color, &pat);
     copy_bits(bits, pat);
-    bmp.bmp_ptype    = GR_PTYPE_BITMAP;
-    bmp.bmp_height   = 8;
-    bmp.bmp_data     = (char *)bits;
-    bmp.bmp_fgcolor  = desk_ink(color);
-    bmp.bmp_bgcolor  = icons_ega(color);
+    bmp.bmp_ptype = GR_PTYPE_BITMAP;
+    bmp.bmp_height = 8;
+    bmp.bmp_data = (char *)bits;
+    bmp.bmp_fgcolor = desk_ink(color);
+    bmp.bmp_bgcolor = icons_ega(color);
     bmp.bmp_memflags = 0;
     gp.gp_bitmap = bmp;
     GrPatternFilledBox(x1, y1, x2, y2, &gp);
@@ -151,22 +149,18 @@ static GrFrameMode g_fail_frame;
 static int
 desk_cache_matches(int w, int h)
 {
-    return g_desk_cache != NULL
-        && g_cache_w == w && g_cache_h == h
-        && g_cache_frame == GrCoreFrameMode()
-        && g_cache_color == g_desk_color && g_cache_pat == g_desk_pat
-        && g_cache_fg == bmp_desk.bmp_fgcolor
-        && g_cache_bg == bmp_desk.bmp_bgcolor;
+    return g_desk_cache != NULL && g_cache_w == w && g_cache_h == h
+           && g_cache_frame == GrCoreFrameMode() && g_cache_color == g_desk_color
+           && g_cache_pat == g_desk_pat && g_cache_fg == bmp_desk.bmp_fgcolor
+           && g_cache_bg == bmp_desk.bmp_bgcolor;
 }
 
 static int
 desk_fail_matches(int w, int h)
 {
-    return g_fail_w == w && g_fail_h == h
-        && g_fail_frame == GrCoreFrameMode()
-        && g_fail_color == g_desk_color && g_fail_pat == g_desk_pat
-        && g_fail_fg == bmp_desk.bmp_fgcolor
-        && g_fail_bg == bmp_desk.bmp_bgcolor;
+    return g_fail_w == w && g_fail_h == h && g_fail_frame == GrCoreFrameMode()
+           && g_fail_color == g_desk_color && g_fail_pat == g_desk_pat
+           && g_fail_fg == bmp_desk.bmp_fgcolor && g_fail_bg == bmp_desk.bmp_bgcolor;
 }
 
 static void
@@ -252,8 +246,8 @@ desk_cache_ensure(void)
     g_cache_bg = bmp_desk.bmp_bgcolor;
     g_fail_w = 0;
     g_fail_h = 0;
-    plat_log_step(started, "desktop cache %dx%d pattern %d color %d",
-                  w, h, g_desk_pat, g_desk_color);
+    plat_log_step(started, "desktop cache %dx%d pattern %d color %d", w, h, g_desk_pat,
+                  g_desk_color);
     return 1;
 }
 

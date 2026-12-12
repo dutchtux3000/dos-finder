@@ -48,13 +48,11 @@
 #define INFO_SOUND_BASE_ROWS 2
 #define INFO_SOUND_MAX_ROWS 5
 
-static const int k_attr_bit[INFO_ATTR_N] = {
-    PLAT_ATTR_RDONLY, PLAT_ATTR_HIDDEN, PLAT_ATTR_SYSTEM, PLAT_ATTR_ARCH
-};
+static const int k_attr_bit[INFO_ATTR_N] = {PLAT_ATTR_RDONLY, PLAT_ATTR_HIDDEN,
+                                            PLAT_ATTR_SYSTEM, PLAT_ATTR_ARCH};
 
-static const char *k_attr_name[INFO_ATTR_N] = {
-    "Read only", "Hidden", "System", "Archive"
-};
+static const char *k_attr_name[INFO_ATTR_N] = {"Read only", "Hidden", "System",
+                                               "Archive"};
 
 typedef struct {
     int tag;
@@ -92,20 +90,13 @@ static InfoWin g_info[INFO_MAX];
 static int g_cascade;
 
 static const char *k_row_label[5] = {
-    "Kind:", "Size:", "Where:", "Created:", "Modified:"
-};
+    "Kind:", "Size:", "Where:", "Created:", "Modified:"};
 
-static const char *k_date_label[4] = {
-    "Kind:", "Size:", "Where:", "Date:"
-};
+static const char *k_date_label[4] = {"Kind:", "Size:", "Where:", "Date:"};
 
-static const char *k_image_label[2] = {
-    "Pixel size:", "Color depth:"
-};
+static const char *k_image_label[2] = {"Pixel size:", "Color depth:"};
 
-static const char *k_track_label[2] = {
-    "Length:", "Start:"
-};
+static const char *k_track_label[2] = {"Length:", "Start:"};
 
 static InfoWin *info_of(const UiWindow *w);
 static int fill_info(InfoWin *inf, const char *logical);
@@ -117,8 +108,8 @@ static int info_close(UiWindow *w);
 static void
 set_info_title(UiWindow *w, const InfoWin *inf)
 {
-    snprintf(w->title, sizeof(w->title), "Info: %.*s",
-             (int)sizeof(w->title) - 7, inf->name);
+    snprintf(w->title, sizeof(w->title), "Info: %.*s", (int)sizeof(w->title) - 7,
+             inf->name);
 }
 
 static int
@@ -181,7 +172,7 @@ fmt_vol_name(const Volume *v, int letter, char *out, int n)
 }
 
 static const UiIcon *
-kind_icon(int root, int drive, int is_dir, const char *name)
+kind_icon(int root, int drive, int is_dir, const char *name, const char *path)
 {
     if (root) {
         if (drive == PLAT_DRIVE_FLOPPY) {
@@ -192,7 +183,7 @@ kind_icon(int root, int drive, int is_dir, const char *name)
         }
         return icon_disk();
     }
-    return icon_for_name(is_dir, name);
+    return icon_for_name(is_dir, name, path);
 }
 
 static void
@@ -309,8 +300,7 @@ fill_track(InfoWin *inf, int letter, int number)
         if (tracks[i].number != number) {
             continue;
         }
-        fs_format_size(tracks[i].bytes, inf->size_line,
-                       (int)sizeof(inf->size_line));
+        fs_format_size(tracks[i].bytes, inf->size_line, (int)sizeof(inf->size_line));
         fs_cd_format_time(tracks[i].frames, inf->track_len,
                           (int)sizeof(inf->track_len));
         fs_cd_format_time(tracks[i].start_frame, inf->track_start,
@@ -340,11 +330,12 @@ fill_remote_info(InfoWin *inf, const char *folder, const FolderRecord *record)
         copy_text(inf->where, sizeof(inf->where), path);
     }
     fmt_kind(0, 0, is_dir, inf->name, inf->kind, sizeof(inf->kind));
-    inf->icon = kind_icon(0, 0, is_dir, inf->name);
-    if (is_dir)
+    inf->icon = kind_icon(0, 0, is_dir, inf->name, NULL);
+    if (is_dir) {
         copy_text(inf->size_line, sizeof(inf->size_line), "-");
-    else
+    } else {
         fs_format_size(record->size, inf->size_line, sizeof(inf->size_line));
+    }
     inf->created = 0;
     inf->modified = record->mtime;
     inf->modified_date_only = (record->attr & FS_ATTR_DATE_ONLY) != 0;
@@ -487,14 +478,13 @@ fill_info(InfoWin *inf, const char *logical)
         sound_get_info(logical, &inf->sound);
     }
     fmt_kind(root, drive, is_dir, inf->name, inf->kind, (int)sizeof(inf->kind));
-    inf->icon = kind_icon(root, drive, is_dir, inf->name);
+    inf->icon = kind_icon(root, drive, is_dir, inf->name, logical);
     if (root) {
         created = 0;
         /* An unread floppy or CD-ROM has not been listed. Leave it alone. */
         skip_stat = (drive == PLAT_DRIVE_FLOPPY || drive == PLAT_DRIVE_CDROM)
                     && (vol == NULL || !vol->media);
-        if (!skip_stat
-            && plat_host_path(logical, host, (int)sizeof(host)) == 0
+        if (!skip_stat && plat_host_path(logical, host, (int)sizeof(host)) == 0
             && stat(host, &st) == 0) {
             inf->modified = (unsigned long)st.st_mtime;
             if (!plat_creation_time(host, &created)) {
@@ -566,8 +556,9 @@ find_info(const char *path, const FolderRecord *record)
         }
         inf = info_of(&ui->windows[i]);
         if (inf == NULL || inf->remote != (record != NULL)) continue;
-        if (record ? strcmp(inf->path, path) == 0 && strcmp(inf->name, record->label) == 0
-                   : plat_pathcasecmp(inf->path, path) == 0) {
+        if (record
+                ? strcmp(inf->path, path) == 0 && strcmp(inf->name, record->label) == 0
+                : plat_pathcasecmp(inf->path, path) == 0) {
             return i;
         }
     }
@@ -654,8 +645,7 @@ draw_fields(int gx, int gy, int gw, const char *const *labels,
     y = gy + INFO_FIELD_Y;
     for (i = 0; i < n; i++) {
         w = font_w(&GrFont_PC8x8, labels[i]);
-        ui_text_font(&GrFont_PC8x8, label_r - w, y, labels[i],
-                     GrBlack(), GrWhite());
+        ui_text_font(&GrFont_PC8x8, label_r - w, y, labels[i], GrBlack(), GrWhite());
         draw_fit_font(&GrFont_PC6x8, value_x, y, values[i], value_w);
         y += INFO_FIELD_H;
     }
@@ -730,10 +720,9 @@ metadata_group_y(const InfoWin *inf)
 static InfoSoundFields
 sound_fields(const SndInfo *sound)
 {
-    const char *const tag_labels[] = { "Title:", "Artist:", "Album:" };
-    const char *const tag_values[] = {
-        sound->mp3_tags.title, sound->mp3_tags.artist, sound->mp3_tags.album
-    };
+    const char *const tag_labels[] = {"Title:", "Artist:", "Album:"};
+    const char *const tag_values[] = {sound->mp3_tags.title, sound->mp3_tags.artist,
+                                      sound->mp3_tags.album};
     InfoSoundFields fields = {0};
     int i, format_row, detail_row;
 
@@ -767,8 +756,8 @@ info_outer_height(const InfoWin *inf)
     int bottom;
 
     if (inf->show_sound) {
-        bottom = metadata_group_y(inf)
-            + INFO_FIELDS_HEIGHT(sound_fields(&inf->sound).count);
+        bottom =
+            metadata_group_y(inf) + INFO_FIELDS_HEIGHT(sound_fields(&inf->sound).count);
     } else if (inf->show_image || inf->show_track) {
         bottom = metadata_group_y(inf) + INFO_GROUP_H;
     } else if (inf->show_attrs) {
@@ -894,25 +883,6 @@ draw_info(UiWindow *w)
 }
 
 static void
-sync_editor_lock(const char *path, int locked)
-{
-    UiState *ui;
-    EditorDoc *d;
-    int i;
-
-    ui = ui_get();
-    for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (!ui->windows[i].in_use || ui->windows[i].kind != UI_WK_DOCUMENT) {
-            continue;
-        }
-        d = (EditorDoc *)ui->windows[i].model;
-        if (d != NULL && plat_pathcasecmp(d->path, path) == 0) {
-            d->text.readonly = locked ? 1 : 0;
-        }
-    }
-}
-
-static void
 draw_attrs(const UiWindow *w, InfoWin *inf)
 {
     int gx, gy, gw, gh, i, x, y;
@@ -966,10 +936,9 @@ toggle_attr(InfoWin *inf, int which)
         inf->attrs = attrs & PLAT_ATTR_MASK;
     }
     if (bit == PLAT_ATTR_RDONLY) {
-        sync_editor_lock(inf->path, (inf->attrs & PLAT_ATTR_RDONLY) ? 1 : 0);
+        editor_sync_lock(inf->path, (inf->attrs & PLAT_ATTR_RDONLY) ? 1 : 0);
         app_folder_sync_lock(inf->path);
-        app_folder_note_readonly(inf->path,
-                                 (inf->attrs & PLAT_ATTR_RDONLY) ? 1 : 0);
+        app_folder_note_readonly(inf->path, (inf->attrs & PLAT_ATTR_RDONLY) ? 1 : 0);
     }
     ui_mark_dirty();
 }
@@ -1111,8 +1080,7 @@ fill_info_shown(InfoWin *inf, const char *logical)
     /* A track is not a directory. stat() is FindFirst, and on MS-DOS
      * that takes a playing disc out of play mode. */
     walk = logical != NULL && !path_is_root(logical)
-        && !fs_cd_track_path(logical, NULL, NULL)
-        && fs_is_dir(logical);
+           && !fs_cd_track_path(logical, NULL, NULL) && fs_is_dir(logical);
     if (walk) {
         ui_cursor_begin_wait();
         ui_frame();
@@ -1170,7 +1138,8 @@ show_info(const char *logical, const FolderRecord *record)
         ui = ui_get();
         w = &ui->windows[idx];
         inf = info_of(w);
-        e = record ? fill_remote_info(inf, logical, record) : fill_info_shown(inf, logical);
+        e = record ? fill_remote_info(inf, logical, record)
+                   : fill_info_shown(inf, logical);
         if (e != 0) {
             ui_zoom_cancel();
             ui_error(fs_err_text(e));

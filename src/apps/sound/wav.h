@@ -17,9 +17,9 @@ typedef struct WavFile {
  * format 1, 8-bit unsigned or 16-bit little-endian, mono or stereo,
  * 8000 through 45454 Hz. After a failure, wav_fail_text is one
  * sentence saying why. */
-int  wav_open(FILE *fp, WavFile *w);
+int wav_open(FILE *fp, WavFile *w);
 const char *wav_fail_text(void);
-int  wav_read(WavFile *w, void *dst, int max_bytes);
+int wav_read(WavFile *w, void *dst, int max_bytes);
 void wav_rewind(WavFile *w);
 /* Position and length in milliseconds. Seeking aligns to a frame. */
 unsigned long wav_ms(const WavFile *w);

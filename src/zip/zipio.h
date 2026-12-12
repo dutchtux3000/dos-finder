@@ -46,27 +46,24 @@ typedef struct ZipioEnt {
 int zipio_list(const char *host, const char *password, const char *prefix,
                ZipioEnt *ents, int max, int *n, int *truncated);
 
-typedef int (*ZipioEachFn)(void *ctx, const char *name, int is_dir,
-                           int is_link, unsigned long size,
-                           unsigned dos_date, unsigned dos_time);
+typedef int (*ZipioEachFn)(void *ctx, const char *name, int is_dir, int is_link,
+                           unsigned long size, unsigned dos_date, unsigned dos_time);
 
 /* Every safe entry. Absolute names, drive letters, and ".." are skipped. */
-int zipio_each(const char *host, const char *password,
-               ZipioEachFn fn, void *ctx);
+int zipio_each(const char *host, const char *password, ZipioEachFn fn, void *ctx);
 
 /* Extract one file onto a host path the caller already checked.
  * A symlink entry is written as a regular file.
  * tick may be NULL. It is called as destination bytes are written. */
-int zipio_extract(const char *host, const char *password,
-                  const char *entry, const char *dest_host);
-int zipio_extract_tick(const char *host, const char *password,
-                       const char *entry, const char *dest_host,
-                       ZipioTickFn tick, void *ctx);
+int zipio_extract(const char *host, const char *password, const char *entry,
+                  const char *dest_host);
+int zipio_extract_tick(const char *host, const char *password, const char *entry,
+                       const char *dest_host, ZipioTickFn tick, void *ctx);
 
 /* Stored, deflate, PKZIP shrink (method 1), and PKZIP implode (method 6).
  * Other methods are ZIPIO_METHOD. *out is one malloc block. */
-int zipio_read(const char *host, const char *password, const char *entry,
-               void **out, unsigned long *len);
+int zipio_read(const char *host, const char *password, const char *entry, void **out,
+               unsigned long *len);
 
 /* Read into caller-owned storage. Capacity excludes any caller's terminator.
  * Too-small storage returns ZIPIO_TOOBIG without writing; *len is zero on
@@ -84,12 +81,10 @@ int zipio_write_file(const char *host, const char *password, const char *entry,
 /* tick may be NULL. It is called as source bytes are accepted. The
  * entry is finished either way. A non-zero tick then returns
  * ZIPIO_CANCEL after the entry is closed. */
-int zipio_write_file_tick(const char *host, const char *password,
-                          const char *entry, const char *src_host,
-                          ZipioTickFn tick, void *ctx);
+int zipio_write_file_tick(const char *host, const char *password, const char *entry,
+                          const char *src_host, ZipioTickFn tick, void *ctx);
 
-int zipio_delete(const char *host, const char *password,
-                 char *const *names, int count);
+int zipio_delete(const char *host, const char *password, char *const *names, int count);
 
 /* Rename old_prefix and every entry under it to new_prefix inside one
  * archive. Payloads stay at the same offsets. A shorter name is absorbed

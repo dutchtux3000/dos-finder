@@ -28,7 +28,9 @@ __wrap___dpmi_get_capabilities(int *flags, char *vendor)
     if (mode >= 7) {
         vendor[0] = mode == 10 ? 5 : 7;
         memcpy(vendor + 2, "CWSDPMI", 8);
-        if (mode == 11) memcpy(vendor + 2, "OTHER", 6);
+        if (mode == 11) {
+            memcpy(vendor + 2, "OTHER", 6);
+        }
         return 0;
     }
     return -1;
@@ -71,9 +73,15 @@ __wrap___dpmi_get_free_memory_information(__dpmi_free_mem_info *info)
         info->total_number_of_physical_pages = 4096;
         info->size_of_paging_file_partition_in_pages = mode == 8 ? 0 : 8192;
         info->maximum_unlocked_page_allocation_in_pages = mode == 7 ? 11264 : 3072;
-        if (mode == 9) info->maximum_unlocked_page_allocation_in_pages = 12289;
-        if (mode == 12) info->size_of_paging_file_partition_in_pages = ULONG_MAX;
-        if (mode == 14) info->maximum_unlocked_page_allocation_in_pages = 0;
+        if (mode == 9) {
+            info->maximum_unlocked_page_allocation_in_pages = 12289;
+        }
+        if (mode == 12) {
+            info->size_of_paging_file_partition_in_pages = ULONG_MAX;
+        }
+        if (mode == 14) {
+            info->maximum_unlocked_page_allocation_in_pages = 0;
+        }
         if (mode == 15) {
             info->total_number_of_physical_pages = 131072;
             info->size_of_paging_file_partition_in_pages = 917504;
@@ -114,8 +122,8 @@ test_stats(void)
     expect(stats.have_virtual_available && stats.virtual_available_k == 0,
            "zero available is valid");
     expect(old_calls == 0, "050Bh success skips legacy query");
-    expect(stats.used_k >= __djgpp_memory_handle_size[0] / 1024ul
-           && stats.used_k > 0, "program total includes startup allocation");
+    expect(stats.used_k >= __djgpp_memory_handle_size[0] / 1024ul && stats.used_k > 0,
+           "program total includes startup allocation");
     plat_mem_info(&phys, &used);
     expect(used == stats.used_k, "compatibility accessor agrees");
     mode = 1;
@@ -125,10 +133,9 @@ test_stats(void)
     mode = 2;
     plat_mem_stats(&stats);
     expect(stats.have_virtual_allocated
-           && stats.virtual_allocated_k == (1048576ul - 1024ul) * 4ul,
+               && stats.virtual_allocated_k == (1048576ul - 1024ul) * 4ul,
            "legacy allocated ranges near 4 GiB do not overflow");
-    expect(!stats.have_virtual_available,
-           "largest free block is not total available");
+    expect(!stats.have_virtual_available, "largest free block is not total available");
     for (i = 3; i <= 5; i++) {
         mode = i;
         plat_mem_stats(&stats);
@@ -144,18 +151,19 @@ test_stats(void)
     mode = 8;
     plat_mem_stats(&stats);
     expect(stats.have_virtual_allocated && stats.virtual_allocated_k == 4096
-           && stats.have_virtual_available && stats.virtual_available_k == 12288,
+               && stats.have_virtual_available && stats.virtual_available_k == 12288,
            "CWSDPMI without swap still reports virtual allocation and capacity");
     for (i = 9; i <= 12; i++) {
         mode = i;
         plat_mem_stats(&stats);
-        expect(!stats.have_virtual_allocated && !stats.have_virtual_available,
-               "CWSDPMI fallback rejects bad totals, unknown releases/hosts and sentinels");
+        expect(
+            !stats.have_virtual_allocated && !stats.have_virtual_available,
+            "CWSDPMI fallback rejects bad totals, unknown releases/hosts and sentinels");
     }
     mode = 13;
     plat_mem_stats(&stats);
     expect(stats.have_virtual_allocated && stats.virtual_allocated_k == 44
-           && stats.have_virtual_available && stats.virtual_available_k == 12288,
+               && stats.have_virtual_available && stats.virtual_available_k == 12288,
            "legacy supplement preserves a valid 050Bh field");
     mode = 14;
     plat_mem_stats(&stats);
@@ -164,9 +172,11 @@ test_stats(void)
     mode = 15;
     plat_mem_stats(&stats);
     expect(stats.have_virtual_allocated && stats.virtual_allocated_k == 2097152ul
-           && stats.have_virtual_available && stats.virtual_available_k == 2097152ul,
+               && stats.have_virtual_available
+               && stats.virtual_available_k == 2097152ul,
            "CWSDPMI 4 GiB capacity converts without overflow");
-    fputs("050Bh host totals, zero, sentinels, legacy fields and failures checked\n", out);
+    fputs("050Bh host totals, zero, sentinels, legacy fields and failures checked\n",
+          out);
 }
 
 static void
@@ -185,7 +195,9 @@ test_accounting(void)
     p = plat_block_alloc(2ul * 1024ul * 1024ul);
     expect(p != NULL, "large block allocated");
     if (p == NULL) return;
-    for (i = 0; i < 2ul * 1024ul * 1024ul; i += 4096) p[i] = 1;
+    for (i = 0; i < 2ul * 1024ul * 1024ul; i += 4096) {
+        p[i] = 1;
+    }
     plat_mem_stats(&during);
     expect(plat_block_direct_bytes() >= direct + 2ul * 1024ul * 1024ul,
            "large allocation counted separately from heap");
@@ -204,8 +216,8 @@ test_accounting(void)
     expect(p != NULL, "DPMI failure falls back to heap");
     expect(plat_block_direct_bytes() == direct, "heap fallback is not counted twice");
     plat_block_free(p);
-    fprintf(out, "Finder KiB: before=%lu image=%lu closed=%lu\n",
-            before.used_k, during.used_k, after.used_k);
+    fprintf(out, "Finder KiB: before=%lu image=%lu closed=%lu\n", before.used_k,
+            during.used_k, after.used_k);
 }
 
 static void
@@ -220,9 +232,8 @@ test_native_host(void)
     mode = 6;
     memset(vendor, 0, sizeof(vendor));
     flags = 0;
-    cwsdpmi = __dpmi_get_capabilities(&flags, vendor) == 0
-        && vendor[0] == 7 && vendor[1] == 0
-        && memcmp(vendor + 2, "CWSDPMI", 8) == 0;
+    cwsdpmi = __dpmi_get_capabilities(&flags, vendor) == 0 && vendor[0] == 7
+              && vendor[1] == 0 && memcmp(vendor + 2, "CWSDPMI", 8) == 0;
     fprintf(out, "Native host: %.126s release %u.%u\n", vendor + 2,
             (unsigned)(unsigned char)vendor[0], (unsigned)(unsigned char)vendor[1]);
     plat_mem_stats(&before);
@@ -235,7 +246,9 @@ test_native_host(void)
     p = plat_block_alloc(2ul * 1024ul * 1024ul);
     expect(p != NULL, "native virtual accounting allocation");
     if (p == NULL) return;
-    for (i = 0; i < 2ul * 1024ul * 1024ul; i += 4096) p[i] = 1;
+    for (i = 0; i < 2ul * 1024ul * 1024ul; i += 4096) {
+        p[i] = 1;
+    }
     plat_mem_stats(&during);
     plat_block_free(p);
     plat_mem_stats(&after);
@@ -249,9 +262,12 @@ test_native_host(void)
         expect(after.virtual_available_k >= during.virtual_available_k + 2048,
                "real CWSDPMI available budget recovers after free");
     }
-    fprintf(out, "Native virtual KiB: allocated=%lu -> %lu -> %lu; available=%lu -> %lu -> %lu\n",
-            before.virtual_allocated_k, during.virtual_allocated_k, after.virtual_allocated_k,
-            before.virtual_available_k, during.virtual_available_k, after.virtual_available_k);
+    fprintf(
+        out,
+        "Native virtual KiB: allocated=%lu -> %lu -> %lu; available=%lu -> %lu -> %lu\n",
+        before.virtual_allocated_k, during.virtual_allocated_k,
+        after.virtual_allocated_k, before.virtual_available_k,
+        during.virtual_available_k, after.virtual_available_k);
 }
 
 int

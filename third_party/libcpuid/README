@@ -13,7 +13,14 @@ are not compiled. noarm.c supplies the three ARM entry points those
 sources would define. The build passes -DVERSION=\"0.8.2\" and -D_GNU_SOURCE so the
 Linux CPU-affinity calls in cpuid_main.c are declared.
 
-One local edit: the unsupported-OS get_total_cpus fallback in
-cpuid_main.c returns 1 and does not warn or print. The stock
+The unsupported-OS get_total_cpus fallback in cpuid_main.c
+returns 1 and does not warn or print. The stock
 fallback writes a line to the DOS console the first time About
 identifies the processor.
+
+Finder's Intel, AMD and Centaur tables contain generic fallbacks
+and one row per retained legacy family and model. The lookup
+runs only when the brand string is empty and requires a matching
+family and full model for model-specific names. The WinChip C6
+signature and lack of an extended brand string are documented in
+the IDT WinChip 2 BIOS Writer's Guide, pages 7-9.

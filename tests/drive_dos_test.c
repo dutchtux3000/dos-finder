@@ -45,7 +45,9 @@ __wrap___dpmi_int(int vector, __dpmi_regs *r)
     if (vector == 0x21 && r->x.ax == 0x4409) {
         letter = 'A' + r->h.bl - 1;
         queries++;
-        if (letter < 'C' || letter > 'Z') failures++;
+        if (letter < 'C' || letter > 'Z') {
+            failures++;
+        }
         if (native) return __real___dpmi_int(vector, r);
         if (letter == 'E') {
             __dpmi_error = 0x8001;
@@ -62,8 +64,9 @@ __wrap___dpmi_int(int vector, __dpmi_regs *r)
         return 0;
     }
     /* Leave clock and log I/O working; reject media queries in a scan. */
-    if (vector == 0x13 || (vector == 0x21
-        && (r->h.ah == 0x36 || r->h.ah == 0x4e || r->x.ax == 0x7303))) {
+    if (vector == 0x13
+        || (vector == 0x21
+            && (r->h.ah == 0x36 || r->h.ah == 0x4e || r->x.ax == 0x7303))) {
         failures++;
         return -1;
     }
@@ -74,7 +77,9 @@ static void
 expect(int ok, const char *name)
 {
     fprintf(out, "%s %s\n", ok ? "PASS" : "FAIL", name);
-    if (!ok) failures++;
+    if (!ok) {
+        failures++;
+    }
 }
 
 static void
@@ -131,10 +136,12 @@ main(void)
     log = fopen("DRIVE.LOG", "r");
     len = log != NULL ? fread(text, 1, sizeof(text) - 1, log) : 0;
     text[len] = '\0';
-    if (log != NULL) fclose(log);
+    if (log != NULL) {
+        fclose(log);
+    }
     expect(strstr(text, "plat_list_drives called") != NULL
-           && strstr(text, "drive E: IOCTL transport error") != NULL
-           && strstr(text, "plat_list_drives: 1 drives") != NULL,
+               && strstr(text, "drive E: IOCTL transport error") != NULL
+               && strstr(text, "plat_list_drives: 1 drives") != NULL,
            "drive log records entry, transport failure, and timed result");
     fprintf(out, "RESULT %s\n", failures ? "FAIL" : "OK");
     fclose(out);

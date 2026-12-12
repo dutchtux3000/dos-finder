@@ -138,6 +138,32 @@ plat_set_exe(const char *argv0)
 }
 
 int
+plat_sibling_path(const char *name, char *out, int n)
+{
+    char exe[PLAT_PATH_N], *slash;
+    ssize_t len;
+    size_t dir_len, name_len;
+
+    len = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+    if (len < 0) return -1;
+    exe[len] = '\0';
+    slash = strrchr(exe, '/');
+    if (len == (ssize_t)sizeof(exe) - 1 || slash == NULL) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    dir_len = (size_t)(slash + 1 - exe);
+    name_len = strlen(name) + 1;
+    if (n <= 0 || dir_len + name_len > (size_t)n) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    memcpy(out, exe, dir_len);
+    memcpy(out + dir_len, name, name_len);
+    return 0;
+}
+
+int
 plat_install_dir(char *logical, int n)
 {
     if (logical == NULL || n < 4) {
@@ -360,8 +386,9 @@ plat_host_path(const char *logical, char *host, int n)
         let[1] = '\0';
         /* Logging resolves the install directory before plat_init.
          * Use the default root then, without creating any directories. */
-        if (join2(accum, (int)sizeof(accum),
-                  g_sandbox_len > 0 ? g_sandbox : "dosroot", let) != 0) {
+        if (join2(accum, (int)sizeof(accum), g_sandbox_len > 0 ? g_sandbox : "dosroot",
+                  let)
+            != 0) {
             return -1;
         }
     }
@@ -457,9 +484,11 @@ plat_eject(int letter)
     plat_log("plat_eject %c: called", letter);
     err = plat_drive_kind(letter) == PLAT_DRIVE_CDROM ? 0 : ENODEV;
     /* The sandbox simulates opening the tray without hiding the drive. */
-    plat_log_step(started, "plat_eject %c: error %d (%s)",
-                  letter, err, err == 0 ? "ok" : strerror(err));
-    if (err != 0) errno = err;
+    plat_log_step(started, "plat_eject %c: error %d (%s)", letter, err,
+                  err == 0 ? "ok" : strerror(err));
+    if (err != 0) {
+        errno = err;
+    }
     return err == 0 ? 0 : -1;
 }
 
@@ -506,7 +535,7 @@ plat_disk_space(int letter, unsigned long *total_k, unsigned long *free_k)
         return -1;
     }
     b = (unsigned long)vf.f_frsize ? (unsigned long)vf.f_frsize
-                                    : (unsigned long)vf.f_bsize;
+                                   : (unsigned long)vf.f_bsize;
     tot = (unsigned long)vf.f_blocks;
     fr = (unsigned long)vf.f_bavail;
     if (total_k) {
@@ -552,8 +581,8 @@ plat_volume_label(int letter, char *out, int n)
     }
     fclose(fp);
     len = (int)strlen(buf);
-    while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r'
-           || buf[len - 1] == ' ')) {
+    while (len > 0
+           && (buf[len - 1] == '\n' || buf[len - 1] == '\r' || buf[len - 1] == ' ')) {
         buf[--len] = '\0';
     }
     i = 0;
@@ -602,9 +631,15 @@ plat_set_volume_label(int letter, const char *label)
         return err;
     }
     err = fprintf(fp, "%s\n", label) < 0 ? errno : 0;
-    if (fclose(fp) != 0 && err == 0) err = errno;
-    if (err == 0 && rename(temp, path) != 0) err = errno;
-    if (err != 0) unlink(temp);
+    if (fclose(fp) != 0 && err == 0) {
+        err = errno;
+    }
+    if (err == 0 && rename(temp, path) != 0) {
+        err = errno;
+    }
+    if (err != 0) {
+        unlink(temp);
+    }
     return err;
 }
 
@@ -678,7 +713,7 @@ read_xattr_bits(const char *host, int *bits)
 #ifdef EOPNOTSUPP
             || errno == EOPNOTSUPP
 #endif
-            ) {
+        ) {
             return 0;
         }
         return -1;
@@ -762,8 +797,7 @@ plat_set_attrs(const char *host, int attrs)
     n = sprintf(buf, "0x%02x", want);
     if (setxattr(host, DOS_XATTR, buf, (size_t)n + 1, 0) != 0) {
         err = errno ? errno : -1;
-        if (xattr_unsupported(err)
-            && (want & ~PLAT_ATTR_RDONLY) == 0
+        if (xattr_unsupported(err) && (want & ~PLAT_ATTR_RDONLY) == 0
             && (stored & ~PLAT_ATTR_RDONLY) == 0) {
             if (chmod(host, final) != 0) {
                 return errno ? errno : -1;
@@ -811,8 +845,7 @@ plat_creation_time(const char *host, unsigned long *out)
 }
 
 int
-plat_local_now(int *year, int *mon, int *day,
-               int *hour, int *min, int *sec, int *hund)
+plat_local_now(int *year, int *mon, int *day, int *hour, int *min, int *sec, int *hund)
 {
     struct timeval tv;
     struct tm tm;
@@ -882,13 +915,11 @@ cd_norm(int letter)
 static int
 cd_time_ok(int minute, int sec, int frame, unsigned long *out)
 {
-    if (minute < 0 || minute > 99 || sec < 0 || sec > 59
-        || frame < 0 || frame > 74) {
+    if (minute < 0 || minute > 99 || sec < 0 || sec > 59 || frame < 0 || frame > 74) {
         return 0;
     }
-    *out = (unsigned long)minute * 60ul * 75ul
-        + (unsigned long)sec * 75ul
-        + (unsigned long)frame;
+    *out = (unsigned long)minute * 60ul * 75ul + (unsigned long)sec * 75ul
+           + (unsigned long)frame;
     return 1;
 }
 
@@ -939,8 +970,7 @@ cd_parse_line(PlatCdToc *toc, char *line)
     if (*s == '\0' || *s == '#') {
         return;
     }
-    if (strncmp(s, "lead", 4) == 0
-        && (s[4] == ' ' || s[4] == '\t')
+    if (strncmp(s, "lead", 4) == 0 && (s[4] == ' ' || s[4] == '\t')
         && sscanf(s + 4, " %d:%d:%d", &minute, &sec, &frame) == 3
         && cd_time_ok(minute, sec, frame, &start)) {
         toc->lead_frame = start;
@@ -1011,8 +1041,8 @@ plat_cd_toc(int letter, PlatCdToc *out)
     }
     plat_log_step(started, "cd toc %c: %d tracks, error %d (%s)",
                   letter != 0 ? letter : '?',
-                  (out != NULL && err == 0) ? out->audio_n : 0,
-                  err, err != 0 ? strerror(err) : "ok");
+                  (out != NULL && err == 0) ? out->audio_n : 0, err,
+                  err != 0 ? strerror(err) : "ok");
     return err;
 }
 
@@ -1038,9 +1068,8 @@ plat_cd_play(int letter, unsigned long start_frame, unsigned long nframes)
         g_cd_pause = 0;
         g_cd_ms = plat_msec();
     }
-    plat_log_step(started, "cd play %c: error %d (%s)",
-                  letter != 0 ? letter : '?',
-                  err, err != 0 ? strerror(err) : "ok");
+    plat_log_step(started, "cd play %c: error %d (%s)", letter != 0 ? letter : '?', err,
+                  err != 0 ? strerror(err) : "ok");
     return err;
 }
 
@@ -1066,9 +1095,8 @@ plat_cd_stop(int letter)
             g_cd_frame = 0;
         }
     }
-    plat_log_step(started, "cd stop %c: error %d (%s)",
-                  letter != 0 ? letter : '?',
-                  err, err != 0 ? strerror(err) : "ok");
+    plat_log_step(started, "cd stop %c: error %d (%s)", letter != 0 ? letter : '?', err,
+                  err != 0 ? strerror(err) : "ok");
     return err;
 }
 
@@ -1091,8 +1119,7 @@ plat_cd_resume(int letter)
         g_cd_play = 1;
         g_cd_ms = plat_msec();
     }
-    plat_log_step(started, "cd resume %c: error %d (%s)",
-                  letter != 0 ? letter : '?',
+    plat_log_step(started, "cd resume %c: error %d (%s)", letter != 0 ? letter : '?',
                   err, err != 0 ? strerror(err) : "ok");
     return err;
 }

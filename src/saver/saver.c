@@ -28,8 +28,7 @@ saver_remaining(const FinderSaver *s, const FinderPrefs *p, unsigned long now)
 }
 
 long
-saver_wake_ms(const FinderSaver *s, const FinderPrefs *p,
-              unsigned long now, long until)
+saver_wake_ms(const FinderSaver *s, const FinderPrefs *p, unsigned long now, long until)
 {
     long remaining;
 
@@ -41,8 +40,7 @@ saver_wake_ms(const FinderSaver *s, const FinderPrefs *p,
 }
 
 int
-saver_step(FinderSaver *s, const FinderPrefs *p, unsigned long now,
-           int input, int busy)
+saver_step(FinderSaver *s, const FinderPrefs *p, unsigned long now, int input, int busy)
 {
     if (input || busy || !p->saver) {
         s->activity = now;

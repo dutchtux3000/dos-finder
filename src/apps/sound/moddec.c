@@ -6,6 +6,7 @@
 #include <string.h>
 #include "platform/plat_memory.h"
 #include "apps/sound/moddec.h"
+#include "apps/sound/snddxe.h"
 
 #define MOD_RATE 22050
 #define MOD_MAX  (8L * 1024L * 1024L)
@@ -325,3 +326,95 @@ mod_rewind(ModFile *m)
 {
     mod_seek_ms(m, 0);
 }
+
+static int
+mod_codec_open(FILE *fp, void **song)
+{
+    ModFile *m;
+    int rc;
+
+    if (song == NULL) {
+        return 1;
+    }
+    *song = NULL;
+    m = NULL;
+    rc = mod_open(fp, &m);
+    if (rc != 0) {
+        return rc;
+    }
+    *song = m;
+    return 0;
+}
+
+static void
+mod_codec_close(void *song)
+{
+    mod_close((ModFile *)song);
+}
+
+static void
+mod_codec_rewind(void *song)
+{
+    mod_rewind((ModFile *)song);
+}
+
+static unsigned long
+mod_codec_ms(const void *song)
+{
+    return mod_ms((const ModFile *)song);
+}
+
+static unsigned long
+mod_codec_ms_total(const void *song)
+{
+    return mod_ms_total((const ModFile *)song);
+}
+
+static void
+mod_codec_seek(void *song, unsigned long ms)
+{
+    mod_seek_ms((ModFile *)song, ms);
+}
+
+static int
+mod_codec_rate(const void *song)
+{
+    return mod_rate((const ModFile *)song);
+}
+
+static int
+mod_codec_channels(const void *song)
+{
+    return mod_channels((const ModFile *)song);
+}
+
+static int
+mod_codec_bits(const void *song)
+{
+    return song != NULL ? 16 : 0;
+}
+
+static int
+mod_codec_read(void *song, void *dst, int max_frames)
+{
+    return mod_read((ModFile *)song, (short *)dst, max_frames);
+}
+
+static const char *
+mod_codec_title(const void *song)
+{
+    return mod_title((const ModFile *)song);
+}
+
+const SndCodec mod_api = {.open = mod_codec_open,
+                          .fail_text = mod_fail_text,
+                          .close = mod_codec_close,
+                          .rewind = mod_codec_rewind,
+                          .ms = mod_codec_ms,
+                          .ms_total = mod_codec_ms_total,
+                          .seek_ms = mod_codec_seek,
+                          .rate = mod_codec_rate,
+                          .channels = mod_codec_channels,
+                          .bits = mod_codec_bits,
+                          .read = mod_codec_read,
+                          .title = mod_codec_title};

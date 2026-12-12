@@ -138,9 +138,8 @@ plat_k_from_clusters(unsigned long bytes_per_cluster, unsigned long clusters)
      * dividing by 1024 turns a 512-byte floppy cluster into 0. */
     whole = bytes_per_cluster / 1024ul;
     extra = bytes_per_cluster % 1024ul;
-    return whole * clusters
-        + (clusters / 1024ul) * extra
-        + ((clusters % 1024ul) * extra) / 1024ul;
+    return whole * clusters + (clusters / 1024ul) * extra
+           + ((clusters % 1024ul) * extra) / 1024ul;
 }
 
 int
@@ -275,16 +274,14 @@ plat_msec(void)
 
     ticks = uclock();
     return (unsigned long)(ticks / UCLOCKS_PER_SEC) * 1000ul
-        + (unsigned long)((ticks % UCLOCKS_PER_SEC) * 1000
-                          / UCLOCKS_PER_SEC);
+           + (unsigned long)((ticks % UCLOCKS_PER_SEC) * 1000 / UCLOCKS_PER_SEC);
 #else
     struct timeval tv;
 
     if (gettimeofday(&tv, NULL) != 0) {
         return 0;
     }
-    return (unsigned long)tv.tv_sec * 1000ul
-        + (unsigned long)tv.tv_usec / 1000ul;
+    return (unsigned long)tv.tv_sec * 1000ul + (unsigned long)tv.tv_usec / 1000ul;
 #endif
 }
 
@@ -441,8 +438,8 @@ plat_dos_path(const char *logical, char *host, int n)
         || logical[1] != ':') {
         return PLAT_ERR_SANDBOX;
     }
-    path[0] = logical[0] >= 'a' && logical[0] <= 'z'
-        ? (char)(logical[0] - 'a' + 'A') : logical[0];
+    path[0] = logical[0] >= 'a' && logical[0] <= 'z' ? (char)(logical[0] - 'a' + 'A')
+                                                     : logical[0];
     path[1] = ':';
     path[2] = '/';
     len = 3;
@@ -643,8 +640,7 @@ host_to_logical(const char *host, char *logical, int n)
         rest++;
     }
     if (rest[0] == '\0'
-        || !((rest[0] >= 'A' && rest[0] <= 'Z')
-             || (rest[0] >= 'a' && rest[0] <= 'z'))
+        || !((rest[0] >= 'A' && rest[0] <= 'Z') || (rest[0] >= 'a' && rest[0] <= 'z'))
         || (rest[1] != '\0' && rest[1] != '/')) {
         return PLAT_ERR_SANDBOX;
     }
@@ -756,8 +752,7 @@ drive_dir(char letter, char *out, int n)
         if (error == 0) {
             dosmemget(__tb, sizeof(raw), raw);
             raw[(int)sizeof(raw) - 1] = '\0';
-            if (snprintf(dos, sizeof(dos), "%c:/%s", letter, raw)
-                < (int)sizeof(dos)
+            if (snprintf(dos, sizeof(dos), "%c:/%s", letter, raw) < (int)sizeof(dos)
                 && plat_dos_path(dos, out, n) == 0) {
                 plat_log_step(started, "path drive %c: %s", letter, out);
                 return 0;
@@ -817,8 +812,8 @@ plat_user_path(const char *arg, char *logical, int n)
         return e;
     }
     if (arg[0] == '/' || arg[0] == '\\') {
-        if (snprintf(combined, sizeof(combined), "%c:%s",
-                     drive_letter(base[0]), arg) >= (int)sizeof(combined)) {
+        if (snprintf(combined, sizeof(combined), "%c:%s", drive_letter(base[0]), arg)
+            >= (int)sizeof(combined)) {
             return ENAMETOOLONG;
         }
         return plat_dos_path(combined, logical, n);

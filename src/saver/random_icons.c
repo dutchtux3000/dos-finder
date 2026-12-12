@@ -5,10 +5,7 @@
 #include "saver/saver.h"
 #include "saver/styles.h"
 
-enum {
-    SAVER_ICON_PAD = 2,
-    SAVER_TILE_SIZE = ICON_SIZE + 2 * SAVER_ICON_PAD
-};
+enum { SAVER_ICON_PAD = 2, SAVER_TILE_SIZE = ICON_SIZE + 2 * SAVER_ICON_PAD };
 
 static int g_icon_index;
 static int g_tile_x, g_tile_y;
@@ -24,10 +21,9 @@ void
 saver_random_icons_draw(int transition, int exposed)
 {
     static const UiIcon *(*const icons[])(void) = {
-        icon_finder, icon_folder, icon_program, icon_document, icon_image,
-        icon_sound, icon_midi, icon_zip, icon_disk, icon_floppy, icon_cdrom,
-        icon_trash, icon_search
-    };
+        icon_finder,   icon_folder, icon_apps,  icon_program, icon_app,
+        icon_document, icon_image,  icon_sound, icon_midi,    icon_zip,
+        icon_disk,     icon_floppy, icon_cdrom, icon_trash,   icon_search};
     int n;
 
     if (transition == SAVER_START || exposed) {

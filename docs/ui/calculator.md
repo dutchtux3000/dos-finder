@@ -47,6 +47,7 @@ Digits, the decimal point, `+`, `-`, `*`, `/`, Equals, and Return work from the 
 
 `menus_build_calc` in `src/apps/calc/menu.c`.
 
+- With `menutitle=1` in `FINDER.INI`, the active program title beside DF reads **Calculator** in regular PC8x8.
 - DF menu stays the shared one, including Search, Calculator, CD-Player, and Settings.
 - File is Close (Ctrl+W).
 - Edit is Cut (disabled), Copy (Ctrl+C), Paste (Ctrl+V), Clear, and Select All (Ctrl+A).

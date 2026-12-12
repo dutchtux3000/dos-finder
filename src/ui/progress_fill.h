@@ -6,7 +6,7 @@
  * so the product overflows near 16 MB. WINDOWS.ZIP is 34 MB uncompressed,
  * and the fill jumped back to empty about halfway, then finished short. */
 static int
-progress_bar_fill(unsigned long done, unsigned long tot, int width)
+progress_bar_fill(unsigned long long done, unsigned long long tot, int width)
 {
     unsigned long long pixels;
 
@@ -16,7 +16,7 @@ progress_bar_fill(unsigned long done, unsigned long tot, int width)
     if (done > tot) {
         done = tot;
     }
-    pixels = ((unsigned long long)done * (unsigned long long)width) / tot;
+    pixels = (done * (unsigned long long)width) / tot;
     if (pixels > (unsigned long long)width) {
         return width;
     }

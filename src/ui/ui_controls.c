@@ -1,6 +1,7 @@
+#include <mgrxkeys.h>
+
 #include "ui/finderui.h"
 #include "res/resources.h"
-#include <mgrxkeys.h>
 
 int
 ui_tab_direction(const GrEvent *ev)
@@ -53,15 +54,26 @@ ui_choice_navigate(long key, int count, int *row)
 {
     int next;
 
-    if (key != GrKey_Up && key != GrKey_Down
-        && key != GrKey_Home && key != GrKey_End) return 0;
-    if (count < 1) next = -1;
-    else if (key == GrKey_Home) next = 0;
-    else if (key == GrKey_End) next = count - 1;
-    else if (key == GrKey_Up) next = *row < 0 ? count - 1 : *row - 1;
-    else next = *row + 1;
-    if (count > 0 && next < 0) next = 0;
-    if (count > 0 && next >= count) next = count - 1;
+    if (key != GrKey_Up && key != GrKey_Down && key != GrKey_Home && key != GrKey_End) {
+        return 0;
+    }
+    if (count < 1) {
+        next = -1;
+    } else if (key == GrKey_Home) {
+        next = 0;
+    } else if (key == GrKey_End) {
+        next = count - 1;
+    } else if (key == GrKey_Up) {
+        next = *row < 0 ? count - 1 : *row - 1;
+    } else {
+        next = *row + 1;
+    }
+    if (count > 0 && next < 0) {
+        next = 0;
+    }
+    if (count > 0 && next >= count) {
+        next = count - 1;
+    }
     *row = next;
     return 1;
 }
@@ -81,7 +93,9 @@ dither(int x, int y, int w, int h)
 
     for (py = y; py < y + h; py++) {
         for (px = x; px < x + w; px++) {
-            if ((px + py) & 1) GrPlot(px, py, GrWhite());
+            if ((px + py) & 1) {
+                GrPlot(px, py, GrWhite());
+            }
         }
     }
 }
@@ -93,8 +107,11 @@ ui_draw_checkbox(int x, int y, int size, int on, int pressed)
 
     if (size < 5) return;
     ink = pressed ? GrWhite() : GrBlack();
-    if (pressed) ui_fill_black(x, y, x + size - 1, y + size - 1);
-    else ui_fill_white(x, y, x + size - 1, y + size - 1);
+    if (pressed) {
+        ui_fill_black(x, y, x + size - 1, y + size - 1);
+    } else {
+        ui_fill_white(x, y, x + size - 1, y + size - 1);
+    }
     GrBox(x, y, x + size - 1, y + size - 1, GrBlack());
     if (on) {
         GrLine(x + 2, y + 2, x + size - 3, y + size - 3, ink);
@@ -103,15 +120,17 @@ ui_draw_checkbox(int x, int y, int size, int on, int pressed)
 }
 
 void
-ui_draw_slider(int x, int y, int length, int vertical,
-                unsigned long value, unsigned long maximum)
+ui_draw_slider(int x, int y, int length, int vertical, unsigned long value,
+               unsigned long maximum)
 {
     int span, pos, thumb;
 
     if (length < 1) return;
     thumb = length < UI_SLIDER_THUMB ? length : UI_SLIDER_THUMB;
     span = length - thumb;
-    if (value > maximum) value = maximum;
+    if (value > maximum) {
+        value = maximum;
+    }
     /* long double also avoids overflow when host unsigned long is 64 bits. */
     pos = maximum ? (int)((long double)value * span / maximum) : 0;
     if (vertical) {
@@ -126,25 +145,28 @@ ui_draw_slider(int x, int y, int length, int vertical,
 }
 
 int
-ui_slider_key(long key, unsigned long maximum, unsigned long step,
-              unsigned long *value)
+ui_slider_key(long key, unsigned long maximum, unsigned long step, unsigned long *value)
 {
     unsigned long current;
 
     current = *value < maximum ? *value : maximum;
-    if (key == GrKey_Home) current = 0;
-    else if (key == GrKey_End) current = maximum;
-    else if (key == GrKey_Left) current = current > step ? current - step : 0;
-    else if (key == GrKey_Right)
+    if (key == GrKey_Home) {
+        current = 0;
+    } else if (key == GrKey_End) {
+        current = maximum;
+    } else if (key == GrKey_Left) {
+        current = current > step ? current - step : 0;
+    } else if (key == GrKey_Right) {
         current = maximum - current > step ? current + step : maximum;
-    else return 0;
+    } else {
+        return 0;
+    }
     *value = current;
     return 1;
 }
 
 unsigned long
-ui_slider_value_at(int position, int length, unsigned long maximum,
-                   int snap_nearest)
+ui_slider_value_at(int position, int length, unsigned long maximum, int snap_nearest)
 {
     int span, offset;
     unsigned long long remainder;
@@ -155,49 +177,67 @@ ui_slider_value_at(int position, int length, unsigned long maximum,
     if (offset >= span) return maximum;
     /* Split the product so even a full-width unsigned long range is safe. */
     remainder = (unsigned long long)(maximum % span) * offset;
-    if (snap_nearest) remainder += span / 2;
+    if (snap_nearest) {
+        remainder += span / 2;
+    }
     return (maximum / span) * offset + (unsigned long)(remainder / span);
 }
 
 void
-ui_draw_swatch(int x, int y, int w, int h, int color, int pattern,
-               int selected, int focused)
+ui_draw_swatch(int x, int y, int w, int h, int color, int pattern, int selected,
+               int focused)
 {
-    if (selected) GrBox(x - 2, y - 2, x + w + 1, y + h + 1, GrBlack());
+    if (selected) {
+        GrBox(x - 2, y - 2, x + w + 1, y + h + 1, GrBlack());
+    }
     if (pattern < 0) {
         GrFilledBox(x + 1, y + 1, x + w - 2, y + h - 2, icons_ega(color));
     } else {
         patterns_preview(x + 1, y + 1, x + w - 2, y + h - 2, color, pattern);
     }
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
-    if (focused) ui_draw_focus_outline(x, y, w, h, 3);
+    if (focused) {
+        ui_draw_focus_outline(x, y, w, h, 3);
+    }
 }
 
 int
 ui_swatch_key(long key, int count, int *selected)
 {
     if (count < 1) return 0;
-    if (key == GrKey_Home) *selected = 0;
-    else if (key == GrKey_End) *selected = count - 1;
-    else if (key == GrKey_Left) *selected = (*selected + count - 1) % count;
-    else if (key == GrKey_Right) *selected = (*selected + 1) % count;
-    else return 0;
+    if (key == GrKey_Home) {
+        *selected = 0;
+    } else if (key == GrKey_End) {
+        *selected = count - 1;
+    } else if (key == GrKey_Left) {
+        *selected = (*selected + count - 1) % count;
+    } else if (key == GrKey_Right) {
+        *selected = (*selected + 1) % count;
+    } else {
+        return 0;
+    }
     return 1;
 }
 
 void
-ui_draw_glyph_button(int x, int y, int w, int h, UiGlyphDraw draw,
-                      int gw, int gh, int pressed, int disabled, int focused)
+ui_draw_glyph_button(int x, int y, int w, int h, UiGlyphDraw draw, int gw, int gh,
+                     int pressed, int disabled, int focused)
 {
     int gx, gy;
 
-    if (disabled) pressed = 0;
+    if (disabled) {
+        pressed = 0;
+    }
     ui_draw_button(x, y, w, h, "", pressed, focused && !disabled);
     gx = x + (w - gw) / 2;
     gy = y + (h - gh) / 2;
     ui_clip_push(x + 1, y + 1, x + w - 2, y + h - 2);
-    if (draw != NULL) draw(gx, gy, pressed);
-    if (disabled) dither(gx, gy, gw, gh);
+    if (draw != NULL) {
+        draw(gx, gy, pressed);
+    }
+    if (disabled) {
+        dither(gx, gy, gw, gh);
+    }
     ui_clip_pop();
 }
 
@@ -216,8 +256,8 @@ ui_draw_popup_disabled(int x, int y, int w, int h, const char *label)
 }
 
 int
-ui_choice_row_at(int x, int y, int w, int row_h, int count,
-                  int top, int rows, int mx, int my)
+ui_choice_row_at(int x, int y, int w, int row_h, int count, int top, int rows, int mx,
+                 int my)
 {
     int row;
 
@@ -227,17 +267,18 @@ ui_choice_row_at(int x, int y, int w, int row_h, int count,
     return row < count ? row : -1;
 }
 
-void
-ui_draw_choice_list(int x, int y, int w, int row_h, int count,
-                     int top, int rows, int selected, int hilite,
-                     UiChoiceLabel label, void *ctx)
+static void
+draw_choice_list(int x, int y, int w, int row_h, int count, int top, int rows,
+                 int selected, int hilite, UiChoiceLabel label, void *ctx, int shadow)
 {
     int i, iy, h, on, gh, lx;
     GrColor fg, bg;
 
     if (w < 3 || row_h < 1 || rows < 1 || top < 0) return;
     h = rows * row_h + 2;
-    ui_drop_shadow(x, y, w, h);
+    if (shadow) {
+        ui_drop_shadow(x, y, w, h);
+    }
     ui_fill_white(x, y, x + w - 1, y + h - 1);
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
     gh = ui_check_glyph_h();
@@ -248,11 +289,29 @@ ui_draw_choice_list(int x, int y, int w, int row_h, int count,
         on = i == hilite;
         fg = on ? GrWhite() : GrBlack();
         bg = on ? GrBlack() : GrWhite();
-        if (on) ui_fill_black(x + 1, iy, x + w - 2, iy + row_h - 1);
+        if (on) {
+            ui_fill_black(x + 1, iy, x + w - 2, iy + row_h - 1);
+        }
         ui_clip_push(lx, iy, x + w - 2, iy + row_h - 1);
         ui_text(lx, iy + (row_h - ui_text_height()) / 2, label(ctx, i), fg, bg);
         ui_clip_pop();
-        if (i == selected) ui_draw_check_glyph(x + 2, iy + (row_h - gh) / 2, on);
+        if (i == selected) {
+            ui_draw_check_glyph(x + 2, iy + (row_h - gh) / 2, on);
+        }
     }
     ui_clip_pop();
+}
+
+void
+ui_draw_choice_list(int x, int y, int w, int row_h, int count, int top, int rows,
+                    int selected, int hilite, UiChoiceLabel label, void *ctx)
+{
+    draw_choice_list(x, y, w, row_h, count, top, rows, selected, hilite, label, ctx, 1);
+}
+
+void
+ui_draw_inline_choice_list(int x, int y, int w, int row_h, int count, int top, int rows,
+                           int selected, int hilite, UiChoiceLabel label, void *ctx)
+{
+    draw_choice_list(x, y, w, row_h, count, top, rows, selected, hilite, label, ctx, 0);
 }

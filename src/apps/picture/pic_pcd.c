@@ -90,23 +90,24 @@ pcd_row(unsigned char *px, int rot, int y, const unsigned char *yrow,
         d1 = (int)c1[x >> 1] - 156;
         d2 = (int)c2[x >> 1] - 137;
         r = pcd_u8(((long)yy << 16) + PCD_KR * (long)d2);
-        g = pcd_u8(((long)yy << 16) - PCD_KG1 * (long)d1
-                   - PCD_KG2 * (long)d2);
+        g = pcd_u8(((long)yy << 16) - PCD_KG1 * (long)d1 - PCD_KG2 * (long)d2);
         b = pcd_u8(((long)yy << 16) + PCD_KB * (long)d1);
         pcd_put(px, rot, x, y, r, g, b);
     }
 }
 
-int
-pic_decode_pcd(const unsigned char *data, long n, int *w, int *h,
-               unsigned char **rgba)
+static int
+decode(const unsigned char *data, long n, int fmt, int *w, int *h, unsigned char **rgba,
+       unsigned char **mono)
 {
     const unsigned char *p, *y0, *y1, *c1, *c2;
     unsigned char *px;
     int y, rot;
 
-    if (n < PCD_MAGIC_OFF + 7
-        || memcmp(data + PCD_MAGIC_OFF, "PCD_IPI", 7) != 0) {
+    (void)fmt;
+    (void)mono;
+
+    if (n < PCD_MAGIC_OFF + 7 || memcmp(data + PCD_MAGIC_OFF, "PCD_IPI", 7) != 0) {
         pic_fail_set("It does not start with a Photo CD header.");
         return -1;
     }
@@ -114,8 +115,8 @@ pic_decode_pcd(const unsigned char *data, long n, int *w, int *h,
         pic_fail_set("The Photo CD image is incomplete.");
         return -1;
     }
-    px = (unsigned char *)pic_block_alloc((unsigned long)PCD_W
-                                          * (unsigned long)PCD_H * 4ul);
+    px = (unsigned char *)pic_block_alloc((unsigned long)PCD_W * (unsigned long)PCD_H
+                                          * 4ul);
     if (px == NULL) {
         return -2;
     }
@@ -125,8 +126,7 @@ pic_decode_pcd(const unsigned char *data, long n, int *w, int *h,
     for (y = 0; y < PCD_H; y += 2) {
         if ((y & 14) == 0 || y + 2 >= PCD_H) {
             if (pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture",
-                                    (unsigned long)(y + 2),
-                                    (unsigned long)PCD_H)) {
+                                    (unsigned long)(y + 2), (unsigned long)PCD_H)) {
                 pic_load_set_cancelable(0);
                 pic_block_free(px);
                 return -1;
@@ -154,3 +154,5 @@ pic_decode_pcd(const unsigned char *data, long n, int *w, int *h,
     *rgba = px;
     return 0;
 }
+
+const PicCodec pic_codec_pcd = {decode, NULL, NULL, NULL};

@@ -3,30 +3,22 @@
 #include <string.h>
 #include "gm_bank.h"
 #include "apps/sound/midi.h"
+#include "apps/sound/snddxe.h"
 
 #define MIDI_TRACKS 64
 #define MIDI_LOOK   64
 #define MIDI_VOICES 18
 
-static const int k_mod[MIDI_VOICES] = {
-    0, 1, 2, 6, 7, 8, 12, 13, 14
-};
-static const int k_car[MIDI_VOICES] = {
-    3, 4, 5, 9, 10, 11, 15, 16, 17
-};
-static const int k_op[18] = {
-    0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21
-};
-static const int k_fnum[12] = {
-    345, 365, 387, 410, 434, 460, 488, 517, 547, 580, 615, 651
-};
+static const int k_mod[MIDI_VOICES] = {0, 1, 2, 6, 7, 8, 12, 13, 14};
+static const int k_car[MIDI_VOICES] = {3, 4, 5, 9, 10, 11, 15, 16, 17};
+static const int k_op[18] = {0,  1,  2,  3,  4,  5,  8,  9,  10,
+                             11, 12, 13, 16, 17, 18, 19, 20, 21};
+static const int k_fnum[12] = {345, 365, 387, 410, 434, 460,
+                               488, 517, 547, 580, 615, 651};
 
 /* Short click for a drum note outside 35..81. */
-static const unsigned char k_click[11] = {
-    0x0F, 0x00, 0xF4, 0xF4, 0x00,
-    0x01, 0x00, 0xF6, 0xF6, 0x00,
-    (2 << 1) | 0
-};
+static const unsigned char k_click[11] = {0x0F, 0x00, 0xF4, 0xF4, 0x00,        0x01,
+                                          0x00, 0xF6, 0xF6, 0x00, (2 << 1) | 0};
 
 typedef struct MidiTrack {
     long start;
@@ -301,8 +293,8 @@ us_of(const MidiSong *s, unsigned long tick)
     }
     dt = tick - s->anchor_tick;
     return s->anchor_us
-        + (unsigned long long)dt * (unsigned long long)s->tempo
-        / (unsigned long long)s->tpq;
+           + (unsigned long long)dt * (unsigned long long)s->tempo
+                 / (unsigned long long)s->tpq;
 }
 
 static void
@@ -451,8 +443,7 @@ write_pan(MidiSong *s, int voice, MidiWriteFn write, void *ud)
     if (pan >= 48) {
         c0 |= 0x20;
     }
-    write(ud, 0xC0u + (unsigned)ch_of(voice) + bank_of(voice),
-          (unsigned char)c0);
+    write(ud, 0xC0u + (unsigned)ch_of(voice) + bank_of(voice), (unsigned char)c0);
 }
 
 static void
@@ -631,8 +622,8 @@ apply_event(MidiSong *s, MidiTrack *t, MidiWriteFn write, void *ud)
         s->bend[ch] = (t->d0 & 127) | ((t->d1 & 127) << 7);
         for (i = 0; i < MIDI_VOICES; i++) {
             if (s->voice[i].on && s->voice[i].ch == ch) {
-                freq_of(s->voice[i].note, s->bend[ch],
-                        &s->voice[i].block, &s->voice[i].fn);
+                freq_of(s->voice[i].note, s->bend[ch], &s->voice[i].block,
+                        &s->voice[i].fn);
                 write_freq(write, ud, i, s->voice[i].block, s->voice[i].fn, 1);
             }
         }
@@ -781,7 +772,7 @@ be32(FILE *fp, unsigned long *out)
         return 0;
     }
     *out = ((unsigned long)b[0] << 24) | ((unsigned long)b[1] << 16)
-        | ((unsigned long)b[2] << 8) | (unsigned long)b[3];
+           | ((unsigned long)b[2] << 8) | (unsigned long)b[3];
     return 1;
 }
 
@@ -872,8 +863,7 @@ midi_open(FILE *fp, MidiSong **out)
     s->tempo = 500000ul;
     reset_channels(s);
     for (i = 0; i < s->ntracks; i++) {
-        if (fread(id, 1, 4, fp) != 4 || memcmp(id, "MTrk", 4) != 0
-            || !be32(fp, &len)) {
+        if (fread(id, 1, 4, fp) != 4 || memcmp(id, "MTrk", 4) != 0 || !be32(fp, &len)) {
             free(s);
             return open_fail("A track is missing or damaged.");
         }
@@ -1060,3 +1050,95 @@ midi_close(MidiSong *s)
     s->fp = NULL;
     free(s);
 }
+
+static int
+midi_codec_open(FILE *fp, void **song)
+{
+    MidiSong *s;
+    int rc;
+
+    if (song == NULL) {
+        return 1;
+    }
+    *song = NULL;
+    s = NULL;
+    rc = midi_open(fp, &s);
+    if (rc != 0) {
+        return rc;
+    }
+    *song = s;
+    return 0;
+}
+
+static void
+midi_codec_close(void *song)
+{
+    midi_close((MidiSong *)song);
+}
+
+static void
+midi_codec_rewind(void *song)
+{
+    midi_rewind((MidiSong *)song);
+}
+
+static unsigned long
+midi_codec_ms(const void *song)
+{
+    return midi_ms((const MidiSong *)song);
+}
+
+static unsigned long
+midi_codec_ms_total(const void *song)
+{
+    return midi_ms_total((const MidiSong *)song);
+}
+
+static void
+midi_codec_seek(void *song, unsigned long ms)
+{
+    midi_seek_ms((MidiSong *)song, ms);
+}
+
+static int
+midi_codec_rate(const void *song)
+{
+    return song != NULL ? 44100 : 0;
+}
+
+static int
+midi_codec_channels(const void *song)
+{
+    return song != NULL ? 2 : 0;
+}
+
+static int
+midi_codec_bits(const void *song)
+{
+    return song != NULL ? 16 : 0;
+}
+
+static int
+midi_codec_render(void *song, int rate, int frames, SndOplWrite write, void *ud)
+{
+    return midi_render((MidiSong *)song, rate, frames, write, ud);
+}
+
+static void
+midi_codec_notes_off(void *song, SndOplWrite write, void *ud)
+{
+    midi_notes_off((MidiSong *)song, write, ud);
+}
+
+const SndCodec midi_api = {.open = midi_codec_open,
+                           .fail_text = midi_fail_text,
+                           .close = midi_codec_close,
+                           .rewind = midi_codec_rewind,
+                           .ms = midi_codec_ms,
+                           .ms_total = midi_codec_ms_total,
+                           .seek_ms = midi_codec_seek,
+                           .rate = midi_codec_rate,
+                           .channels = midi_codec_channels,
+                           .bits = midi_codec_bits,
+                           .render = midi_codec_render,
+                           .notes_off = midi_codec_notes_off};

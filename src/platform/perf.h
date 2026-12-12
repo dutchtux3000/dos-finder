@@ -10,7 +10,9 @@
 #define PERF_PICTURE   2
 #define PERF_PLAYERS   3
 #define PERF_DISPATCH  4
-#define PERF_FRAME_N   5
+/* One event-loop pass, without screen drawing or an input wait. */
+#define PERF_LOOP      5
+#define PERF_FRAME_N   6
 
 /* Sticky tasks. The last sample stays until the next one of that kind. */
 #define PERF_TASK_READ    0
@@ -24,9 +26,9 @@
 #define PERF_ROW 72
 
 void perf_set(int on);
-int  perf_on(void);
+int perf_on(void);
 /* 1 for --perf. On DOS, /perf does the same. */
-int  perf_switch(const char *arg);
+int perf_switch(const char *arg);
 
 /* Sum a span into a frame slot. Nested begins of the same slot time
  * the outer span only. Turning the meter off drops an open span. */
@@ -40,16 +42,25 @@ void perf_clear(int slot);
 /* Zero paint, copy, picture, and the picture clip before a frame.
  * Dispatch and player totals stay. */
 void perf_prepare_paint(void);
-/* Zero every frame total. Peaks and sticky tasks stay. */
+/* Zero paint, copy, picture, players, and dispatch. The loop pass
+ * stays until the next one. Peaks and sticky tasks stay. */
 void perf_frame_reset(void);
+
+/* Time one event-loop pass. Screen drawing and input waits call
+ * pause and resume so they stay out of the sample. A nested pass
+ * suspends the outer one and records its own sample. Turning the
+ * meter off drops an open pass. */
+void perf_loop_begin(void);
+void perf_loop_end(void);
+void perf_loop_pause(void);
+void perf_loop_resume(void);
 
 /* Largest picture region walked during this frame. view_w and view_h
  * are the scaled picture, used as the percent denominator. */
 void perf_picture_clip(int w, int h, int view_w, int view_h);
 
 /* Record a finished task. label is copied and may be NULL. */
-void perf_task(int kind, unsigned long ms, unsigned long extra,
-               const char *label);
+void perf_task(int kind, unsigned long ms, unsigned long extra, const char *label);
 
 typedef struct PerfSample {
     unsigned long last;

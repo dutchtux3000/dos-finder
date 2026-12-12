@@ -54,8 +54,9 @@ app_open_desk_icon(int idx)
     d = &ui->desk[idx];
     ui_zoom_from(d->x, d->y, UI_ICON, UI_ICON);
     if (app_desktop_data(d)->connection) {
-        if (app_connection_open(app_desktop_data(d)->connection, 0) < 0)
+        if (app_connection_open(app_desktop_data(d)->connection, 0) < 0) {
             ui_zoom_cancel();
+        }
         return;
     }
     if (app_desktop_data(d)->is_trash) {
@@ -74,15 +75,12 @@ app_open_desk_icon(int idx)
         app_open_folder(trash, -1, -1);
         return;
     }
-    if (app_desktop_data(d)->path[0] && fs_is_dir(app_desktop_data(d)->path)) {
-        app_open_folder(app_desktop_data(d)->path, -1, -1);
+    if (app_desktop_data(d)->path[0] == '\0') {
+        ui_zoom_cancel();
         return;
     }
-    if (fs_is_app_name(app_desktop_data(d)->path)) {
-        app_run_program(app_desktop_data(d)->path);
-        return;
-    }
-    editor_open_path(app_desktop_data(d)->path);
+    finder_open_item(app_desktop_data(d)->path,
+                     app_desktop_data(d)->is_folder ? FS_ATTR_DIR : 0);
 }
 
 void
@@ -143,7 +141,7 @@ app_new_folder(void)
         return;
     }
     if (!fileui_prompt_name("Name for the new folder:", "Create", "NEWFOLDR", name,
-                   (int)sizeof(name), dir)) {
+                            (int)sizeof(name), dir)) {
         return;
     }
     if (name[0] == '\0') {
@@ -171,8 +169,8 @@ app_new_folder(void)
 }
 
 static int
-duplicate_in_dir(const char *dir, const char *src, const char *src_name,
-                 char *out_path, int out_n)
+duplicate_in_dir(const char *dir, const char *src, const char *src_name, char *out_path,
+                 int out_n)
 {
     char destname[FS_NAME_N];
     char *srcs[1], *names[1];
@@ -216,7 +214,8 @@ app_duplicate(void)
             return;
         }
         fs_join(src, (int)sizeof(src), m->path, pe->file->label);
-        e = duplicate_in_dir(m->path, src, pe->file->label, created, (int)sizeof(created));
+        e = duplicate_in_dir(m->path, src, pe->file->label, created,
+                             (int)sizeof(created));
     } else {
         ui = ui_get();
         src[0] = '\0';
@@ -249,42 +248,6 @@ app_duplicate(void)
     }
 }
 
-static void
-rewrite_if_under(char *path, int n, const char *oldp, const char *newp)
-{
-    char tmp[FS_PATH_N], rest[FS_PATH_N];
-    int lo, lp;
-
-    if (path == NULL || path[0] == '\0' || oldp == NULL || newp == NULL || n < 2) {
-        return;
-    }
-    lo = (int)strlen(oldp);
-    lp = (int)strlen(path);
-    if (plat_pathcasecmp(path, oldp) == 0) {
-        strncpy(path, newp, (size_t)n - 1);
-        path[n - 1] = '\0';
-        return;
-    }
-    if (lp <= lo || lo >= FS_PATH_N) {
-        return;
-    }
-    memcpy(tmp, path, (size_t)lo);
-    tmp[lo] = '\0';
-    if (plat_pathcasecmp(tmp, oldp) != 0) {
-        return;
-    }
-    if (path[lo] != '/' && path[lo] != '\\') {
-        return;
-    }
-    strncpy(rest, path + lo, FS_PATH_N - 1);
-    rest[FS_PATH_N - 1] = '\0';
-    if ((int)strlen(newp) + (int)strlen(rest) >= n) {
-        return;
-    }
-    strcpy(path, newp);
-    strcat(path, rest);
-}
-
 void
 app_folder_help_tag(UiWindow *w)
 {
@@ -307,7 +270,6 @@ retarget_open_items(const char *oldp, const char *newp)
     UiState *ui;
     UiWindow *w;
     FolderView *m;
-    EditorDoc *d;
     int i, n;
 
     ui = ui_get();
@@ -318,7 +280,7 @@ retarget_open_items(const char *oldp, const char *newp)
         }
         if (w->kind == UI_WK_FOLDER) {
             m = (FolderView *)w->model;
-            rewrite_if_under(m->path, FS_PATH_N, oldp, newp);
+            fs_retarget_path(m->path, FS_PATH_N, oldp, newp);
             app_folder_title(m->path, m->title, (int)sizeof(m->title));
             n = (int)strlen(m->title);
             if (n > UI_TITLE_N - 1) {
@@ -328,26 +290,7 @@ retarget_open_items(const char *oldp, const char *newp)
             w->title[n] = '\0';
             app_folder_help_tag(w);
         } else if (w->kind == UI_WK_DOCUMENT) {
-            d = (EditorDoc *)w->model;
-            rewrite_if_under(d->path, (int)sizeof(d->path), oldp, newp);
-            if (d->path[0]) {
-                fs_basename(d->path, d->title, (int)sizeof(d->title));
-                n = (int)strlen(d->title);
-                if (d->text.dirty) {
-                    if (n > UI_TITLE_N - 2) {
-                        n = UI_TITLE_N - 2;
-                    }
-                    w->title[0] = '*';
-                    memcpy(w->title + 1, d->title, (size_t)n);
-                    w->title[n + 1] = '\0';
-                } else {
-                    if (n > UI_TITLE_N - 1) {
-                        n = UI_TITLE_N - 1;
-                    }
-                    memcpy(w->title, d->title, (size_t)n);
-                    w->title[n] = '\0';
-                }
-            }
+            editor_retarget_window(w, oldp, newp);
         }
     }
     picture_retarget(oldp, newp);
@@ -394,7 +337,9 @@ rename_volume_selection(void)
     for (i = 0; i < ui->ndesk; i++) {
         if (ui->desk[i].selected) {
             count++;
-            if (app_desktop_item(i)->volume) letter = app_desktop_item(i)->volume;
+            if (app_desktop_item(i)->volume) {
+                letter = app_desktop_item(i)->volume;
+            }
         }
     }
     if (count != 1) {
@@ -412,8 +357,8 @@ rename_volume_selection(void)
         started = plat_msec();
         plat_log("volume rename %c: loading current media", letter);
         err = fs_volume_mount(letter);
-        plat_log_step(started, "volume rename %c: media error %d (%s)",
-                      letter, err, err == 0 ? "ok" : fs_err_text(err));
+        plat_log_step(started, "volume rename %c: media error %d (%s)", letter, err,
+                      err == 0 ? "ok" : fs_err_text(err));
         ui_cursor_end_wait();
         if (err != 0) {
             ui_error(fs_err_text(err));
@@ -471,7 +416,7 @@ app_rename_sel(void)
     fs_parent(src, desk, (int)sizeof(desk));
     fs_basename(src, base, (int)sizeof(base));
     if (!fileui_prompt_name("Rename this item:", "Rename", base, newname,
-                   (int)sizeof(newname), desk)) {
+                            (int)sizeof(newname), desk)) {
         return;
     }
     if (strcmp(base, newname) == 0) {
@@ -771,9 +716,8 @@ app_trash_sel(void)
         }
     }
     if (bad > 0 && zip_n == 0 && disk_n == 0) {
-        ui_error(volume_root_path(srcs[0])
-                 ? "Cannot throw away a disk."
-                 : "This disk has no Trash.");
+        ui_error(volume_root_path(srcs[0]) ? "Cannot throw away a disk."
+                                           : "This disk has no Trash.");
         return;
     }
     if (zip_n > 0 && (disk_n > 0 || bad > 0)) {
@@ -935,7 +879,8 @@ app_get_info(void)
     ui = ui_get();
     for (i = 0; i < ui->ndesk; i++) {
         d = &ui->desk[i];
-        if (!d->selected || app_desktop_data(d)->is_trash || app_desktop_data(d)->path[0] == '\0') {
+        if (!d->selected || app_desktop_data(d)->is_trash
+            || app_desktop_data(d)->path[0] == '\0') {
             continue;
         }
         ui_zoom_from(d->x, d->y, UI_ICON, UI_ICON);

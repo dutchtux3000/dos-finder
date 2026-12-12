@@ -4,10 +4,13 @@
 int __wrap_getch(void);
 int __wrap_kbhit(void);
 static int drained, typeahead;
-int __wrap_kbhit(void)
+int
+__wrap_kbhit(void)
 {
     typeahead = drained < 2;
-    if (typeahead) drained++;
+    if (typeahead) {
+        drained++;
+    }
     return typeahead;
 }
 int
@@ -20,8 +23,13 @@ __wrap_getch(void)
     drained = 0;
     n = 0;
     fp = fopen("C:/KEY.CNT", "r");
-    if (fp != NULL) { assert(fscanf(fp, "%d", &n) == 1); fclose(fp); }
-    fp = fopen("C:/KEY.CNT", "w"); assert(fp);
-    fprintf(fp, "%d", n + 1); assert(fclose(fp) == 0);
+    if (fp != NULL) {
+        assert(fscanf(fp, "%d", &n) == 1);
+        fclose(fp);
+    }
+    fp = fopen("C:/KEY.CNT", "w");
+    assert(fp);
+    fprintf(fp, "%d", n + 1);
+    assert(fclose(fp) == 0);
     return 13;
 }

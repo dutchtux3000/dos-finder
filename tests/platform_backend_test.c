@@ -65,7 +65,7 @@ expect(int condition, const char *message)
 static void
 test_blocks(void)
 {
-    static const unsigned long sizes[] = { 1, 31, 32767, 32768, 32769, 131072 };
+    static const unsigned long sizes[] = {1, 31, 32767, 32768, 32769, 131072};
     unsigned long i, j;
     unsigned char *p, *q;
 
@@ -76,11 +76,16 @@ test_blocks(void)
         p = (unsigned char *)plat_block_alloc(sizes[j]);
         expect(p != NULL, "allocate threshold block");
         if (p == NULL) continue;
-        for (i = 0; i < sizes[j]; i++) p[i] = (unsigned char)(i % 251);
+        for (i = 0; i < sizes[j]; i++) {
+            p[i] = (unsigned char)(i % 251);
+        }
         expect(plat_block_realloc(p, sizes[j] / 2 + 1) == p, "shrink keeps storage");
         q = (unsigned char *)plat_block_realloc(p, sizes[j] + 65536);
         expect(q != NULL, "grow across allocation threshold");
-        if (q == NULL) { plat_block_free(p); continue; }
+        if (q == NULL) {
+            plat_block_free(p);
+            continue;
+        }
         for (i = 0; i < sizes[j]; i++) {
             if (q[i] != (unsigned char)(i % 251)) {
                 expect(0, "growth preserves bytes");
@@ -95,7 +100,9 @@ test_blocks(void)
     p = (unsigned char *)plat_block_realloc(NULL, 64);
     expect(p != NULL, "realloc NULL allocates");
     expect(plat_block_realloc(p, 0) == NULL, "realloc zero frees");
-    fputs("Block allocation, threshold growth, shrink, overflow, and byte preservation checked\n", out);
+    fputs(
+        "Block allocation, threshold growth, shrink, overflow, and byte preservation checked\n",
+        out);
 }
 
 static void
@@ -111,26 +118,32 @@ test_input(void)
     plat_keyboard_repeat(2000, 2);
     expect(repeat_delay == 3 && repeat_rate == 31, "BIOS delay clamps to 1000 ms");
     expect(!plat_mouse_driver_show() && shows == 0, "show without hide is a no-op");
-    plat_mouse_driver_hide(); plat_mouse_driver_hide();
+    plat_mouse_driver_hide();
+    plat_mouse_driver_hide();
     expect(hides == 1, "driver hide is idempotent");
-    expect(plat_mouse_driver_show() && shows == 1, "driver show requests custom repaint");
+    expect(plat_mouse_driver_show() && shows == 1,
+           "driver show requests custom repaint");
     expect(!plat_mouse_driver_show() && shows == 1, "driver show is idempotent");
     mouse_present = 0;
     plat_mouse_driver_hide();
-    expect(!plat_mouse_driver_show() && hides == 1 && shows == 1, "no mouse skips interrupts");
+    expect(!plat_mouse_driver_show() && hides == 1 && shows == 1,
+           "no mouse skips interrupts");
     mouse_present = 1;
     plat_mouse_driver_hide();
     mouse_present = 0;
     expect(!plat_mouse_driver_show(), "missing driver cannot repaint");
     mouse_present = 1;
-    expect(plat_mouse_driver_show() && hides == 2 && shows == 2, "driver can restore later");
+    expect(plat_mouse_driver_show() && hides == 2 && shows == 2,
+           "driver can restore later");
     plat_cursor_present();
     expect(sleep_calls == 1 && slept == 20, "DOS waits one frame before blocking");
 #else
     expect(!plat_keyboard_repeat_is_hardware(), "host repeats use UI filtering");
     plat_keyboard_repeat(500, 10);
-    plat_mouse_driver_hide(); plat_mouse_driver_hide();
-    expect(!plat_mouse_driver_show() && mouse_probes == 0, "host has no driver cursor probes");
+    plat_mouse_driver_hide();
+    plat_mouse_driver_hide();
+    expect(!plat_mouse_driver_show() && mouse_probes == 0,
+           "host has no driver cursor probes");
     plat_cursor_present();
     expect(sleep_calls == 1 && slept == 0, "host flushes cursor without a delay");
 #endif
@@ -147,12 +160,20 @@ test_dpmi_release(void)
 
     /* Warm up near-pointer setup before taking the baseline. */
     p = (unsigned char *)plat_block_alloc(65536);
-    if (p == NULL) { expect(0, "warm DPMI allocator"); return; }
+    if (p == NULL) {
+        expect(0, "warm DPMI allocator");
+        return;
+    }
     plat_block_free(p);
     expect(__dpmi_get_free_memory_information(&before) == 0, "DPMI baseline");
     p = (unsigned char *)plat_block_alloc(2ul * 1024ul * 1024ul);
-    if (p == NULL) { expect(0, "large DPMI allocation"); return; }
-    for (i = 0; i < 2ul * 1024ul * 1024ul; i += 4096) p[i] = 123;
+    if (p == NULL) {
+        expect(0, "large DPMI allocation");
+        return;
+    }
+    for (i = 0; i < 2ul * 1024ul * 1024ul; i += 4096) {
+        p[i] = 123;
+    }
     expect(__dpmi_get_free_memory_information(&during) == 0, "DPMI allocated query");
     plat_block_free(p);
     expect(__dpmi_get_free_memory_information(&after) == 0, "DPMI freed query");
@@ -160,7 +181,7 @@ test_dpmi_release(void)
             before.total_number_of_free_pages, during.total_number_of_free_pages,
             after.total_number_of_free_pages);
     expect(before.total_number_of_free_pages != ULONG_MAX
-           && during.total_number_of_free_pages < before.total_number_of_free_pages,
+               && during.total_number_of_free_pages < before.total_number_of_free_pages,
            "large block consumes guest DPMI pages");
     expect(after.total_number_of_free_pages >= before.total_number_of_free_pages,
            "free returns guest DPMI pages");

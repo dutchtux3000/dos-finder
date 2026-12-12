@@ -1,6 +1,8 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "apps/sound/wav.h"
+#include "apps/sound/snddxe.h"
 
 static int
 rd16(FILE *fp, unsigned *out)
@@ -22,10 +24,8 @@ rd32(FILE *fp, unsigned long *out)
     if (fread(b, 1, 4, fp) != 4) {
         return 0;
     }
-    *out = (unsigned long)b[0]
-        | ((unsigned long)b[1] << 8)
-        | ((unsigned long)b[2] << 16)
-        | ((unsigned long)b[3] << 24);
+    *out = (unsigned long)b[0] | ((unsigned long)b[1] << 8)
+           | ((unsigned long)b[2] << 16) | ((unsigned long)b[3] << 24);
     return 1;
 }
 
@@ -218,7 +218,7 @@ wav_ms(const WavFile *w)
     }
     frames = w->pos / wav_frame_bytes(w);
     return (unsigned long)((unsigned long long)frames * 1000ull
-                            / (unsigned long long)w->rate);
+                           / (unsigned long long)w->rate);
 }
 
 unsigned long
@@ -231,7 +231,7 @@ wav_ms_total(const WavFile *w)
     }
     frames = w->data_bytes / wav_frame_bytes(w);
     return (unsigned long)((unsigned long long)frames * 1000ull
-                            / (unsigned long long)w->rate);
+                           / (unsigned long long)w->rate);
 }
 
 void
@@ -256,3 +256,121 @@ wav_seek_ms(WavFile *w, unsigned long ms)
     pos -= pos % fb;
     w->pos = pos;
 }
+
+static int
+wav_codec_open(FILE *fp, void **song)
+{
+    WavFile *w;
+    int rc;
+
+    if (song == NULL) {
+        return 1;
+    }
+    *song = NULL;
+    w = (WavFile *)malloc(sizeof(*w));
+    if (w == NULL) {
+        return 2;
+    }
+    memset(w, 0, sizeof(*w));
+    rc = wav_open(fp, w);
+    if (rc != 0) {
+        free(w);
+        return 1;
+    }
+    *song = w;
+    return 0;
+}
+
+static void
+wav_codec_close(void *song)
+{
+    free(song);
+}
+
+static void
+wav_codec_rewind(void *song)
+{
+    wav_rewind((WavFile *)song);
+}
+
+static unsigned long
+wav_codec_ms(const void *song)
+{
+    return wav_ms((const WavFile *)song);
+}
+
+static unsigned long
+wav_codec_ms_total(const void *song)
+{
+    return wav_ms_total((const WavFile *)song);
+}
+
+static void
+wav_codec_seek(void *song, unsigned long ms)
+{
+    wav_seek_ms((WavFile *)song, ms);
+}
+
+static int
+wav_codec_rate(const void *song)
+{
+    const WavFile *w;
+
+    w = song;
+    return w != NULL ? w->rate : 0;
+}
+
+static int
+wav_codec_channels(const void *song)
+{
+    const WavFile *w;
+
+    w = song;
+    return w != NULL ? w->channels : 0;
+}
+
+static int
+wav_codec_bits(const void *song)
+{
+    const WavFile *w;
+
+    w = song;
+    return w != NULL ? w->bits : 0;
+}
+
+static int
+wav_codec_read(void *song, void *dst, int max_frames)
+{
+    WavFile *w;
+    int frame, n;
+
+    w = song;
+    if (w == NULL || dst == NULL || max_frames < 1) {
+        return 0;
+    }
+    frame = w->channels * (w->bits / 8);
+    if (frame < 1) {
+        return 0;
+    }
+    n = wav_read(w, dst, max_frames * frame);
+    if (n <= 0) {
+        return 0;
+    }
+    n -= n % frame;
+    if (n <= 0) {
+        return 0;
+    }
+    return n / frame;
+}
+
+const SndCodec wav_api = {.open = wav_codec_open,
+                          .fail_text = wav_fail_text,
+                          .close = wav_codec_close,
+                          .rewind = wav_codec_rewind,
+                          .ms = wav_codec_ms,
+                          .ms_total = wav_codec_ms_total,
+                          .seek_ms = wav_codec_seek,
+                          .rate = wav_codec_rate,
+                          .channels = wav_codec_channels,
+                          .bits = wav_codec_bits,
+                          .read = wav_codec_read};

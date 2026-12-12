@@ -10,7 +10,7 @@ Follow [UI-SPEC.md](../UI-SPEC.md) for the button, popup, field, checkbox, group
 
 The fixed window contains two independently scrolling panes, a separator, and a footer.
 
-- A framed icon column on the left, `SET_COLUMN` (96) wide, from `SET_MARGIN` (8) under the title to the separator. Six 72 px rows: General, Screen, Mouse, Keyboard, Date and Time, and Network. The 84 px frame includes a standard 16 px scrollbar; icons and labels use the remaining width. Each row has a 32×32 settings icon and a centered `PC6x8` name. Date and Time wraps its label over two lines and uses its own calendar-and-clock icon (`gfx/icons/settings_datetime.png`). The chosen row inverts. Rows clip inside the list and cannot be clicked outside it. The column is the first stop in every Tab chain. The section list draws no focus ring; the selected row stays inverted and keyboard navigation still works. Wheel, scrollbar arrows/repeat, track paging, and thumb dragging scroll the list independently of the right pane. Thumb dragging follows **Show contents while scrolling**. Keyboard selection reveals the selected row.
+- A framed icon column on the left, `SET_COLUMN` (96) wide, from `SET_MARGIN` (8) under the title to the separator. Seven 72 px rows: General, Applications, Screen, Mouse, Keyboard, Date and Time, and Network. The 84 px frame includes a standard 16 px scrollbar; icons and labels use the remaining width. Each row has a 32×32 settings icon and a centered `PC6x8` name. Applications wraps as Applica / tions. Date and Time wraps its label over two lines and uses its own calendar-and-clock icon (`gfx/icons/settings_datetime.png`). The Applications icon is `gfx/icons/settings_applications.png`. The chosen row inverts. Rows clip inside the list and cannot be clicked outside it. The column is the first stop in every Tab chain. The section list draws no focus ring; the selected row stays inverted and keyboard navigation still works. Wheel, scrollbar arrows/repeat, track paging, and thumb dragging scroll the list independently of the right pane. Thumb dragging follows **Show contents while scrolling**. Keyboard selection reveals the selected row.
 - A right pane. Groups start at `SET_MARGIN + SET_COLUMN`. The pane width leaves `UI_SCROLL_W` and 8 px for the scrollbar. The scrollbar is drawn only when that page is taller than the viewport. Clicks in an empty gutter do nothing.
 - A 1 px separator across the content, `SET_IN + UI_DEFAULT_RING + UI_BTN_H + 8` above the content bottom.
 - Footer. **Defaults** (`SET_DEFAULT_W`, 80) is on the left at `SET_IN` (12). **OK**, **Cancel**, and **Apply** (`UI_BTN_W`) sit on the right, 12 px apart. OK is the default. The button row is vertically centered between the separator and the content bottom, with room for the OK ring inside the frame.
@@ -19,7 +19,7 @@ The window opens on General with the ring on OK. Return or Space runs the focuse
 
 ## Pages
 
-Content heights, from the content origin, are General 392, Screen 312, Mouse 244, Keyboard 256, Date and Time 128, and Network 284. Each page keeps its scroll until the window closes. Tab reveals the focused control. A control clipped by the footer cannot be clicked. Wheel, Page Up, Page Down, arrows, track paging, and the thumb scroll the pane. The thumb follows **Show contents while scrolling**.
+Content heights, from the content origin, are General 400, Applications 364, Screen 312, Mouse 266, Keyboard 256, Date and Time 128, and Network 284. Each page keeps its scroll until the window closes. Tab reveals the focused control. A control clipped by the footer cannot be clicked. Wheel, Page Up, Page Down, arrows, track paging, and the thumb scroll the pane. The thumb follows **Show contents while scrolling**.
 
 Group titles and the checkbox, popup, and slider recipes are the shared ones. Pads inside a group are `SET_IN` (12).
 Settings pulldowns are 144 px wide and align 12 px inside the group's
@@ -40,6 +40,13 @@ Color swatches are 16×16 (`SET_SW`) in two rows of eight, gap 3. Pattern swatch
 
 The Default view popup has the five View menu choices in menu order. Its selected value and Remember open windows stay in the draft until OK or Apply. Clear saved views shares the popup's right edge and opens a confirmation with **All**, **Cancel**, and **Remote / Media**. Clearing acts immediately on saved location views. Open Files windows retain their current view, and their pending changes are cleared for the selected locations.
 
+### Applications
+
+The page starts at 16. **DOS-finder menu** is a group of height 158. Its list shows the draft pins in menu order, six rows of 16 px, and always reserves a 16 px scrollbar. A missing pin reads `id (missing)`. Up and down glyph buttons (`gfx/glyphs/move_up.png` and `move_down.png`) sit on the right of the list and move the selected pin earlier or later. They are disabled at the ends and when fewer than two pins are present. **Add** and **Remove** sit on the left under the list. **Open Applications Folder** sits under the group, aligned to the group's inner right edge. The click opens the APPS folder and does not change the draft. The scrollbar and the wheel move the list and leave the selection where it is. Up, Down, Home, and End move the selection and bring that row into view.
+
+**Add** opens a modal titled Add. The list is the APPS folder minus apps already pinned. OK is labeled Add. An empty APPS folder alerts "No installed applications." When every app is already pinned, Add alerts "Every application is already pinned." At 12 pins, Add alerts "Remove a pin before adding another."
+
+**File Associations** is the next group, height 130, 16 px below the folder button. The extension list is inside the group, same row height and scrollbar. The scrollbar and the wheel move that list and leave the selection where it is. Click selects a row. Enter, Space, or a double-click opens the claimant chooser for that extension, including **Use Finder Default**. The chooser list is always eight rows, and the pointer stays the arrow on its rows, checkbox, and buttons. Pins and associations stay in the draft until OK or Apply.
 
 ### Screen
 
@@ -47,13 +54,13 @@ Screen group at 16, height 96. Resolution and Colors are stacked popups (`SET_PO
 
 Screensaver group at 128, height 88. An unchecked **Screensaver** checkbox and a minutes field with minus and plus buttons. Align the complete minutes control, including the `min` unit label, to the same right inset as the Screen pulldowns. The field starts at 15, accepts digits, a caret, and Backspace and Delete, and clamps to 1–60. Up and Down change the value without leaving the field. Empty or out-of-range text is normalized on leaving the field or on commit. The **Style** popup is on the next row at 180, aligned with Resolution and Colors. It offers **Blank** and **Random Icons** and can be set while the checkbox is off. Enter or Space opens the focused popup. Arrow keys highlight a choice, Enter selects it, and Esc closes the list.
 
-Performance is at 232, height 96. **Show window while dragging**, **Show contents while scrolling**, and **Continue playing out of focus** are 24 px apart. The drag and scroll settings preview immediately and roll back on Cancel, Esc, or the close box. Background sound stays in the draft until OK or Apply.
+Performance is at 232, height 72. **Show window while dragging** and **Show contents while scrolling** are 24 px apart. Both preview immediately and roll back on Cancel, Esc, or the close box. Continue playing out of focus is the last row of the sound player Controls menu and saves immediately.
 
 ### Mouse
 
-Mouse group at 16, height 128. Speed and Double-click are sliders. Speed is the `GrMouseSetSpeed` step, index 4 at 1:1. Double-click is 100–900 ms in 100 ms steps. The left end is Slow (900). The right end is Fast (100). The default is 500. Under the Double-click slider is **Scroll with the mouse wheel**. It is in the Tab chain. The label fits the group.
+Mouse group at 16, height 150. The first checkbox is **Swap left and right mouse buttons**. Apply or OK saves it and exchanges left and right button input throughout Finder. **Scroll with the mouse wheel** is directly below it and previews immediately. Speed and Double-click are sliders. Speed is the `GrMouseSetSpeed` step, index 4 at 1:1. Double-click is 100–900 ms in 100 ms steps. The left end is Slow (900). The right end is Fast (100). The default is 500.
 
-Double-click test is its own group at 160, height 76. The target is a 44×44 square (`SET_TEST`). Two clicks report whether the draft threshold counts, within 4 px. The square is mouse only. It is not in the Tab chain, and a click does not move the ring. The page scroll moves the square with the rest of the page.
+Double-click test is its own group at 182, height 76. The target is a 44×44 square (`SET_TEST`). Two clicks report whether the draft threshold counts, within 4 px. The square is mouse only. It is not in the Tab chain, and a click does not move the ring. The page scroll moves the square with the rest of the page.
 
 ### Keyboard
 
@@ -84,10 +91,12 @@ from Watt-32. Match File/Folder Info typography with `PC8x8` labels and
 in the same value font.
 **Refresh** sits 12 px below the group.
 
-Selecting the section first reads the values. The page keeps that snapshot
-until **Refresh** reads it again or Settings closes. A missing packet
-driver, Watt-32 startup failure, or the Linux build shows a status message
-inside the group. Defaults is disabled on this page.
+Selecting the section reads the values. The page keeps that snapshot
+while selected, and **Refresh** reads the values again. On DOS the page
+holds a Watt-32 reference until another section is selected or Settings
+closes. A missing packet driver, a module load or Watt-32 startup failure,
+or the Linux build shows a status message inside the group. Defaults is
+disabled on this page.
 
 ## Keys
 
@@ -96,23 +105,25 @@ One chain per page. It wraps. On a button, popup, or checkbox, Right and Down mo
 | Page | Order |
 | --- | --- |
 | General | icon column, Color, Pattern, Dark mode, Default view, Clear saved views, Remember open windows, Menu blinking, Defaults, OK, Cancel, Apply |
-| Screen | icon column, Resolution, Colors, Screensaver, minutes, Style, Show window while dragging, Show contents while scrolling, Continue playing out of focus, Defaults, OK, Cancel, Apply |
-| Mouse | icon column, Speed, Double-click, Scroll with the mouse wheel, Defaults, OK, Cancel, Apply |
+| Applications | icon column, pin list, move earlier, move later, Add, Remove, Open Applications Folder, file associations, Defaults, OK, Cancel, Apply |
+| Screen | icon column, Resolution, Colors, Screensaver, minutes, Style, Show window while dragging, Show contents while scrolling, Defaults, OK, Cancel, Apply |
+| Mouse | icon column, Swap left and right mouse buttons, Scroll with the mouse wheel, Speed, Double-click, Defaults, OK, Cancel, Apply |
 | Keyboard | icon column, Delay, Rate, Blink, test field, Defaults, OK, Cancel, Apply |
 | Date and Time | icon column, Time format, Date format, Show seconds, Defaults, OK, Cancel, Apply |
 | Network | icon column, Refresh, OK, Cancel, Apply |
 
-With the icon column focused, Up and Down cycle through all six pages and reveal the chosen row. Page Up and Page Down scroll the section list without changing the selected page; elsewhere they scroll the right pane. An open popup consumes keys until dismissed.
+With the icon column focused, Up and Down cycle through all seven pages and reveal the chosen row. On the pin list and the file-association list, Up, Down, Home, and End move the row. Enter or Space on a file association opens its chooser. Enter or Space on the pin list does nothing. Left and Right leave either list. Page Up and Page Down scroll the section list without changing the selected page; elsewhere they scroll the right pane. A wheel notch over a list that overflows scrolls that list by one row. An open popup consumes keys until dismissed.
 
 ## Commit
 
-**Defaults** loads factory values for the visible page only. General, Screen, and Date and Time controls with live previews apply immediately. Dark mode is one of those General previews, and General Defaults turns it off at once. Date and Time Defaults resets only the two formats and Show seconds; General Defaults leaves them alone. Scroll with the mouse wheel does too, and Mouse Defaults turns it back on immediately. Screen size, keyboard timing, and the screensaver stay in the draft until OK or Apply. Cancel still restores the saved values.
+**Defaults** loads factory values for the visible page only. General, Screen, and Date and Time controls with live previews apply immediately. Dark mode is one of those General previews, and General Defaults turns it off at once. Applications Defaults restores the factory pins and clears saved file associations. Date and Time Defaults resets only the two formats and Show seconds; General Defaults leaves them alone. Mouse Defaults turns wheel scrolling back on immediately. Button swapping, screen size, keyboard timing, and the screensaver stay in the draft until OK or Apply. Screen Defaults does not change background sound. Cancel still restores the saved values.
 
 OK and Apply write `FINDER.INI` and apply. Cancel, the close box, and Esc discard the draft. A failed mode still saves mouse and desktop and leaves the window open.
 
 | Control | Key | Notes |
 | --- | --- | --- |
 | Resolution, Colors | `width`, `height`, `bpp` | 15 is stored as 16. 24 and 32 are stored separately |
+| Swap left and right mouse buttons | `swapbuttons` | 0 or 1, default 0. Applied with OK or Apply |
 | Speed | `mouse` | 0–8 |
 | Double-click | `dblclick` | milliseconds |
 | Scroll with the mouse wheel | `wheel` | 0 or 1, default 1. Applied immediately |
@@ -123,11 +134,10 @@ OK and Apply write `FINDER.INI` and apply. Cancel, the close box, and Esc discar
 | Show seconds | `seconds` | 0 or 1 |
 | Show window while dragging | `livedrag` | 0 or 1, default 0 |
 | Show contents while scrolling | `livescroll` | 0 or 1, default 1 |
-| Continue playing out of focus | `soundbg` | 0 or 1, default 0. Applied on OK or Apply |
 | Default view | `folderview` | 0–4 in View menu order. Default 0, by Icon |
 | Menu blinking | `menublink` | 0–3, default 3 |
 | Delay, rate, blink | `keydelay`, `keyrate`, `blink` | 0 is Off |
 | Screensaver | `saver`, `savermin`, `saverstyle` | Off by default. Minutes 1–60, default 15. Style 0 for Blank (default), 1 for Random Icons |
 | Remember open windows | `FINDER.WIN` | not `FINDER.INI`. Default off |
 
-Word wrap is `wrap` and is toggled from the editor Edit menu. Settings does not draw that checkbox.
+Word Wrap stays on the editor Edit menu. The Text Editor saves that value, and Settings does not draw that checkbox.

@@ -64,9 +64,9 @@ rle_byte(PcxRle *r, unsigned char *out)
     return 1;
 }
 
-int
-pic_decode_pcx(const unsigned char *data, long n, int *w, int *h,
-               unsigned char **rgba)
+static int
+decode(const unsigned char *data, long n, int fmt, int *w, int *h, unsigned char **rgba,
+       unsigned char **mono)
 {
     int xmin, ymin, xmax, ymax, bpp, planes, bpl, width, height, kind;
     int y, x, p, need, byte, bit, idx;
@@ -74,6 +74,9 @@ pic_decode_pcx(const unsigned char *data, long n, int *w, int *h,
     unsigned char *pixels, *row, *dst, sample;
     const unsigned char *pal, *pal256;
     PcxRle rle;
+
+    (void)fmt;
+    (void)mono;
 
     if (n < 128 || data[0] != 0x0A || data[2] != 1) {
         return pcx_fail("It does not start with a PCX header.");
@@ -142,8 +145,7 @@ pic_decode_pcx(const unsigned char *data, long n, int *w, int *h,
     for (y = 0; y < height; y++) {
         if ((y & 7) == 0 || y + 1 == height) {
             if (pic_load_codec_note(PIC_PHASE_DECODE, "Decoding the picture",
-                                    (unsigned long)(y + 1),
-                                    (unsigned long)height)) {
+                                    (unsigned long)(y + 1), (unsigned long)height)) {
                 pic_load_set_cancelable(0);
                 free(row);
                 pic_block_free(pixels);
@@ -199,3 +201,5 @@ pic_decode_pcx(const unsigned char *data, long n, int *w, int *h,
     *rgba = pixels;
     return 0;
 }
+
+const PicCodec pic_codec_pcx = {decode, NULL, NULL, NULL};

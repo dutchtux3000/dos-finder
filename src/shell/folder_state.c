@@ -205,7 +205,8 @@ folder_state_sort(FolderView *m)
         anchor_name[sizeof(anchor_name) - 1] = '\0';
     }
     if (m->primary >= 0 && m->primary < m->n) {
-        strncpy(primary_name, m->ents[m->primary].file->label, sizeof(primary_name) - 1);
+        strncpy(primary_name, m->ents[m->primary].file->label,
+                sizeof(primary_name) - 1);
         primary_name[sizeof(primary_name) - 1] = '\0';
     }
     for (i = 0; i < m->n; i++) {
@@ -257,8 +258,8 @@ folder_state_choose_column(FolderView *m, int sort, int from_list)
 }
 
 void
-folder_state_layout_xy(FolderView *m, int pad_x, int pad_y,
-                       int cell_w, int cell_h, int content_w)
+folder_state_layout_xy(FolderView *m, int pad_x, int pad_y, int cell_w, int cell_h,
+                       int content_w)
 {
     int cols, i;
     if (m == NULL) {

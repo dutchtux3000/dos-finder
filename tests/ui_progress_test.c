@@ -18,71 +18,151 @@ static unsigned char pixels[480][640];
 static int headlines, details, invalidations;
 static int headline_x;
 static int detail_x[4], detail_y[4];
-UiState *ui_get(void) { return &state; }
-void GrPlot(int x, int y, GrColor color)
+UiState *
+ui_get(void)
+{
+    return &state;
+}
+void
+GrPlot(int x, int y, GrColor color)
 {
     assert(x >= 0 && x < 640 && y >= 0 && y < 480);
     pixels[y][x] = (unsigned char)color;
 }
-static void fill(int x, int y, int xx, int yy, GrColor color)
+static void
+fill(int x, int y, int xx, int yy, GrColor color)
 {
     int px, py;
     for (py = y; py <= yy; py++) {
-        for (px = x; px <= xx; px++) GrPlot(px, py, color);
+        for (px = x; px <= xx; px++) {
+            GrPlot(px, py, color);
+        }
     }
 }
-void GrBox(int x, int y, int xx, int yy, GrColor color)
+void
+GrBox(int x, int y, int xx, int yy, GrColor color)
 {
-    fill(x, y, xx, y, color); fill(x, yy, xx, yy, color);
-    fill(x, y, x, yy, color); fill(xx, y, xx, yy, color);
+    fill(x, y, xx, y, color);
+    fill(x, yy, xx, yy, color);
+    fill(x, y, x, yy, color);
+    fill(xx, y, xx, yy, color);
 }
-void ui_fill_white(int x, int y, int xx, int yy) { fill(x, y, xx, yy, 1); }
-void ui_fill_black(int x, int y, int xx, int yy) { fill(x, y, xx, yy, 0); }
-GrColor GrAllocColor(int r, int g, int b)
-{ assert(r == 170 && g == 170 && b == 170); return 7; }
-void GrFilledBox(int x, int y, int xx, int yy, GrColor color)
-{ fill(x, y, xx, yy, color); }
-void ui_drop_shadow(int x, int y, int w, int h)
-{ (void)x; (void)y; (void)w; (void)h; }
-int ui_text_width(const char *s) { return (int)strlen(s) * 8; }
-void ui_text(int x, int y, const char *s, GrColor fg, GrColor bg)
-{ headline_x = x; (void)y; (void)s; (void)fg; (void)bg; headlines++; }
-void ui_text_font(GrFont *font, int x, int y, const char *s, GrColor fg, GrColor bg)
+void
+ui_fill_white(int x, int y, int xx, int yy)
+{
+    fill(x, y, xx, yy, 1);
+}
+void
+ui_fill_black(int x, int y, int xx, int yy)
+{
+    fill(x, y, xx, yy, 0);
+}
+GrColor
+GrAllocColor(int r, int g, int b)
+{
+    assert(r == 170 && g == 170 && b == 170);
+    return 7;
+}
+void
+GrFilledBox(int x, int y, int xx, int yy, GrColor color)
+{
+    fill(x, y, xx, yy, color);
+}
+void
+ui_draw_modal_frame(int x, int y, int w, int h)
+{
+    fill(x, y, x + w - 1, y + h - 1, 1);
+}
+int
+ui_text_width(const char *s)
+{
+    return (int)strlen(s) * 8;
+}
+void
+ui_text(int x, int y, const char *s, GrColor fg, GrColor bg)
+{
+    headline_x = x;
+    (void)y;
+    (void)s;
+    (void)fg;
+    (void)bg;
+    headlines++;
+}
+void
+ui_text_font(GrFont *font, int x, int y, const char *s, GrColor fg, GrColor bg)
 {
     assert(font == &GrFont_PC6x8);
     if (details >= 0 && details < 4) {
         detail_x[details] = x;
         detail_y[details] = y;
     }
-    (void)s; (void)fg; (void)bg; details++;
+    (void)s;
+    (void)fg;
+    (void)bg;
+    details++;
 }
-int GrFontStringWidth(const GrFont *font, const void *text, int len, int type)
+int
+GrFontStringWidth(const GrFont *font, const void *text, int len, int type)
 {
-    (void)font; (void)text; (void)type;
+    (void)font;
+    (void)text;
+    (void)type;
     return len * 6;
 }
 GrFont GrFont_PC6x8;
-void ui_draw_button(int x, int y, int w, int h, const char *s, int pressed, int def)
-{ (void)x; (void)y; (void)w; (void)h; (void)s; (void)pressed; (void)def; }
-void ui_draw_button_disabled(int x, int y, int w, int h, const char *s)
-{ (void)x; (void)y; (void)w; (void)h; (void)s; }
+void
+ui_draw_button(int x, int y, int w, int h, const char *s, int pressed, int def)
+{
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    (void)s;
+    (void)pressed;
+    (void)def;
+}
+void
+ui_draw_button_disabled(int x, int y, int w, int h, const char *s)
+{
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    (void)s;
+}
 static int last_inval_h;
 static int frames;
 static unsigned long fake_ms;
-void ui_invalidate(int x, int y, int w, int h)
+void
+ui_invalidate(int x, int y, int w, int h)
 {
-    (void)x; (void)y;
+    (void)x;
+    (void)y;
     assert(w > 0 && h > 0);
     last_inval_h = h;
     invalidations++;
 }
-void ui_frame(void) { frames++; }
-void ui_cursor_update(int mx, int my) { (void)mx; (void)my; }
-long GrMsecTime(void) { return (long)fake_ms; }
+void
+ui_frame(void)
+{
+    frames++;
+}
+void
+ui_cursor_update(int mx, int my)
+{
+    (void)mx;
+    (void)my;
+}
+long
+GrMsecTime(void)
+{
+    return (long)fake_ms;
+}
 
 static void test_refresh(void);
 
-int main(void)
+int
+main(void)
 {
     UiProgress *p;
     int x, y, w, bx, by, px, py, expected;
@@ -100,8 +180,9 @@ int main(void)
     for (py = 0; py < UI_PROGRESS_BAR_H; py++) {
         for (px = 0; px < w; px++) {
             expected = 0;
-            if (px > 0 && px < w - 1 && py > 0 && py < UI_PROGRESS_BAR_H - 1)
+            if (px > 0 && px < w - 1 && py > 0 && py < UI_PROGRESS_BAR_H - 1) {
                 expected = (px + py) % 8 == 0 ? 0 : 7;
+            }
             assert(pixels[y + py][x + px] == expected);
         }
     }
@@ -114,7 +195,8 @@ int main(void)
     }
     assert(progress_animate(1900) && p->animation_phase == 1);
     p->indeterminate = 0;
-    p->done = 1; p->total = 2;
+    p->done = 1;
+    p->total = 2;
     assert(!progress_animate(2000));
     headlines = details = 0;
     ui_draw_progress();
@@ -138,7 +220,8 @@ int main(void)
     p->indeterminate = 1;
     assert(!progress_animate(2100));
     test_refresh();
-    puts("Progress: striped pixels, timing, rightward motion, fonts, determinate transition, and 500 ms refresh passed");
+    puts(
+        "Progress: striped pixels, timing, rightward motion, fonts, determinate transition, and 500 ms refresh passed");
     return 0;
 }
 

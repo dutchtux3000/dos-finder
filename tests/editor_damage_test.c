@@ -11,15 +11,36 @@ static UiState state;
 static UiDamageList damage;
 static const char *clipboard;
 
-UiState *ui_get(void) { return &state; }
-void ui_mark_dirty(void) { damage.all = 1; damage.n = 0; }
-void ui_invalidate(int x, int y, int w, int h)
+UiState *
+ui_get(void)
+{
+    return &state;
+}
+void
+ui_mark_dirty(void)
+{
+    damage.all = 1;
+    damage.n = 0;
+}
+void
+ui_invalidate(int x, int y, int w, int h)
 {
     ui_damage_add(&damage, x, y, w, h, 640, 480);
 }
-void plat_beep(void) { assert(0); }
-int plat_clip_put(const char *text, int n) { (void)text; (void)n; return 1; }
-int plat_clip_get(char *text, int n)
+void
+plat_beep(void)
+{
+    assert(0);
+}
+int
+plat_clip_put(const char *text, int n)
+{
+    (void)text;
+    (void)n;
+    return 1;
+}
+int
+plat_clip_get(char *text, int n)
 {
     int len;
     len = (int)strlen(clipboard);
@@ -82,7 +103,9 @@ covered(int x, int y)
     if (damage.all) return 1;
     for (i = 0; i < damage.n; i++) {
         if (x >= damage.r[i].x && x < damage.r[i].x + damage.r[i].w
-            && y >= damage.r[i].y && y < damage.r[i].y + damage.r[i].h) return 1;
+            && y >= damage.r[i].y && y < damage.r[i].y + damage.r[i].h) {
+            return 1;
+        }
     }
     return 0;
 }
@@ -125,12 +148,14 @@ test_replacement_and_clipboard(void)
 
     w = setup(&d, "one\ntwo\nthree", 0);
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    d.text.sel_a = 0; d.text.sel_b = d.text.caret = 1;
+    d.text.sel_a = 0;
+    d.text.sel_b = d.text.caret = 1;
     key(&d, w, 'X');
     assert(d.text.len == 13 && d.text.buf[0] == 'X');
     assert(!damage.all && covered(cx, cy) && !covered(cx, cy + ED_CHH));
     ui_damage_reset(&damage);
-    d.text.sel_a = 4; d.text.sel_b = d.text.caret = 7;
+    d.text.sel_a = 4;
+    d.text.sel_b = d.text.caret = 7;
     editor_cut(&d);
     assert(!damage.all && covered(cx, cy + ED_CHH));
     assert(!covered(cx, cy + 2 * ED_CHH));
@@ -140,7 +165,8 @@ test_replacement_and_clipboard(void)
     assert(!damage.all && covered(cx, cy + ED_CHH));
     assert(!covered(cx, cy + 2 * ED_CHH));
     ui_damage_reset(&damage);
-    d.text.sel_a = 4; d.text.sel_b = d.text.caret = 10;
+    d.text.sel_a = 4;
+    d.text.sel_b = d.text.caret = 10;
     editor_clear(&d);
     assert(!damage.all && covered(cx, cy + ED_CHH));
     release(&d);
@@ -241,6 +267,7 @@ main(void)
     test_row_shift_and_scrollbars();
     test_wrap_reflow();
     test_scroll_reveal_and_width();
-    puts("Editor damage: maximized edits, replacement, clipboard, reflow, and scrollbars passed");
+    puts(
+        "Editor damage: maximized edits, replacement, clipboard, reflow, and scrollbars passed");
     return 0;
 }

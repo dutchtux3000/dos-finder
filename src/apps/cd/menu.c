@@ -98,8 +98,7 @@ cd_drives_differ(const UiMenu *m)
         n = 26;
     }
     if (n == 0) {
-        return !(m->nitems == 1 && m->more == NULL
-                 && m->items[0].disabled
+        return !(m->nitems == 1 && m->more == NULL && m->items[0].disabled
                  && strcmp(m->items[0].label, "Empty") == 0);
     }
     if (m->more != g_cd_drives || m->nitems != n) {
@@ -132,8 +131,7 @@ cd_tracks_differ(const UiMenu *m)
         n = PLAT_CD_MAX;
     }
     if (n == 0) {
-        return !(m->nitems == 1 && m->more == NULL
-                 && m->items[0].disabled
+        return !(m->nitems == 1 && m->more == NULL && m->items[0].disabled
                  && strcmp(m->items[0].label, "Empty") == 0);
     }
     if (m->more != g_cd_tracks || m->nitems != n) {
@@ -172,9 +170,8 @@ cd_refresh_if_opened(void)
     int file_open, sub, refresh;
 
     ui = ui_get();
-    file_open = (ui->menu_open >= 0
-                 && ui->menu_open == cd_menu_index("File"));
-    sub = ui->menu_sub ? 1 : 0;
+    file_open = (ui->menu_open >= 0 && ui->menu_open == cd_menu_index("File"));
+    sub = file_open && ui->menu_sub;
     refresh = (file_open && !g_cd_saw_file) || (sub && !g_cd_saw_sub);
     g_cd_saw_file = file_open;
     g_cd_saw_sub = sub;
@@ -313,15 +310,15 @@ menus_build_cd(void)
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "Controls");
-    menu_add_item(m, cd_menu_play_label(), GrKey_Space, 0,
-                  cdplay_can_play() ? 0 : 1, CMD_CD_PLAY);
-    menu_add_item(m, "Stop", GrKey_Control_S, 'S',
-                  cdplay_can_play() ? 0 : 1, CMD_CD_STOP);
+    menu_add_item(m, cd_menu_play_label(), GrKey_Space, 0, cdplay_can_play() ? 0 : 1,
+                  CMD_CD_PLAY);
+    menu_add_item(m, "Stop", GrKey_Control_S, 'S', cdplay_can_play() ? 0 : 1,
+                  CMD_CD_STOP);
     menu_add_sep(m);
-    menu_add_item(m, "Previous", GrKey_Control_Left, 0,
-                  cdplay_can_prev() ? 0 : 1, CMD_CD_PREV);
-    menu_add_item(m, "Next", GrKey_Control_Right, 0,
-                  cdplay_can_next() ? 0 : 1, CMD_CD_NEXT);
+    menu_add_item(m, "Previous", GrKey_Control_Left, 0, cdplay_can_prev() ? 0 : 1,
+                  CMD_CD_PREV);
+    menu_add_item(m, "Next", GrKey_Control_Right, 0, cdplay_can_next() ? 0 : 1,
+                  CMD_CD_NEXT);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
@@ -345,20 +342,23 @@ cd_shortcut(int key)
     if (key == GrKey_Space) {
         return CMD_CD_PLAY;
     }
-    if (key == GrKey_Control_Left
-        || (ui_get()->kb_ctrl && key == GrKey_Left)) {
+    if (key == GrKey_Control_Left || (ui_get()->kb_ctrl && key == GrKey_Left)) {
         return CMD_CD_PREV;
     }
-    if (key == GrKey_Control_Right
-        || (ui_get()->kb_ctrl && key == GrKey_Right)) {
+    if (key == GrKey_Control_Right || (ui_get()->kb_ctrl && key == GrKey_Right)) {
         return CMD_CD_NEXT;
     }
     switch (key) {
-    case GrKey_Control_W: return CMD_CLOSE;
-    case GrKey_Control_I: return CMD_CD_INFO;
-    case GrKey_Control_S: return CMD_CD_STOP;
-    case GrKey_Control_Q: return CMD_QUIT;
-    default: return CMD_NONE;
+    case GrKey_Control_W:
+        return CMD_CLOSE;
+    case GrKey_Control_I:
+        return CMD_CD_INFO;
+    case GrKey_Control_S:
+        return CMD_CD_STOP;
+    case GrKey_Control_Q:
+        return CMD_QUIT;
+    default:
+        return CMD_NONE;
     }
 }
 
@@ -409,11 +409,5 @@ cd_menu_checked(int cmd)
     return -1;
 }
 
-const HostApp cd_host_app = {
-    "CD player",
-    cd_mode,
-    menus_build_cd,
-    cd_sync_bar,
-    0,
-    cd_shortcut
-};
+const HostApp cd_host_app = {"CD player", cd_mode, menus_build_cd,
+                             cd_sync_bar, 0,       cd_shortcut};

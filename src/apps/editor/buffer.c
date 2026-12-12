@@ -68,7 +68,8 @@ ensure_lines(EditorBuffer *d, int last_index)
         }
         cap *= 2;
     }
-    p = (unsigned *)editor_buffer_resize(d, d->lines, sizeof(unsigned) * (unsigned)(cap + 1));
+    p = (unsigned *)editor_buffer_resize(d, d->lines,
+                                         sizeof(unsigned) * (unsigned)(cap + 1));
     if (p == NULL) {
         return 0;
     }
@@ -218,13 +219,7 @@ typedef struct {
     char *text;
 } EdUndo;
 
-enum {
-    HIST_BREAK = 0,
-    HIST_TYPE = 1,
-    HIST_GAP = 2,
-    HIST_BS = 3,
-    HIST_DEL = 4
-};
+enum { HIST_BREAK = 0, HIST_TYPE = 1, HIST_GAP = 2, HIST_BS = 3, HIST_DEL = 4 };
 
 static EdUndo *
 hist_recs(const EditorBuffer *d)
@@ -394,8 +389,7 @@ trim_history(EditorBuffer *d)
 }
 
 static int
-can_merge(const EditorBuffer *d, unsigned pos, unsigned del_n, unsigned ins_n,
-          int kind)
+can_merge(const EditorBuffer *d, unsigned pos, unsigned del_n, unsigned ins_n, int kind)
 {
     const EdUndo *r;
 
@@ -405,16 +399,14 @@ can_merge(const EditorBuffer *d, unsigned pos, unsigned del_n, unsigned ins_n,
     }
     r = hist_recs(d) + (d->undo_pos - 1);
     if (kind == HIST_TYPE || kind == HIST_GAP) {
-        return del_n == 0 && ins_n > 0 && r->dir == 0
-            && pos == r->pos + r->ins_n;
+        return del_n == 0 && ins_n > 0 && r->dir == 0 && pos == r->pos + r->ins_n;
     }
     if (kind == HIST_BS) {
         return ins_n == 0 && del_n > 0 && r->dir == -1 && r->ins_n == 0
-            && pos + del_n == r->pos;
+               && pos + del_n == r->pos;
     }
     if (kind == HIST_DEL) {
-        return ins_n == 0 && del_n > 0 && r->dir == 1 && r->ins_n == 0
-            && pos == r->pos;
+        return ins_n == 0 && del_n > 0 && r->dir == 1 && r->ins_n == 0 && pos == r->pos;
     }
     return 0;
 }
@@ -422,8 +414,8 @@ can_merge(const EditorBuffer *d, unsigned pos, unsigned del_n, unsigned ins_n,
 /* Takes ownership of owned on success. owned holds deleted bytes,
  * then inserted bytes. */
 static int
-hist_push(EditorBuffer *d, unsigned pos, char *owned, unsigned del_n,
-          unsigned ins_n, int kind)
+hist_push(EditorBuffer *d, unsigned pos, char *owned, unsigned del_n, unsigned ins_n,
+          int kind)
 {
     EdUndo *recs, *r;
     char *nt;
@@ -435,8 +427,7 @@ hist_push(EditorBuffer *d, unsigned pos, char *owned, unsigned del_n,
         old_n = r->del_n + r->ins_n;
         nt = NULL;
         if (kind == HIST_BS) {
-            nt = (char *)editor_buffer_resize(d, r->text,
-                                              (unsigned long)old_n + del_n);
+            nt = (char *)editor_buffer_resize(d, r->text, (unsigned long)old_n + del_n);
             if (nt != NULL) {
                 memmove(nt + del_n, nt, (size_t)old_n);
                 memcpy(nt, owned, (size_t)del_n);
@@ -446,8 +437,7 @@ hist_push(EditorBuffer *d, unsigned pos, char *owned, unsigned del_n,
                 d->undo_bytes += del_n;
             }
         } else if (kind == HIST_DEL) {
-            nt = (char *)editor_buffer_resize(d, r->text,
-                                              (unsigned long)old_n + del_n);
+            nt = (char *)editor_buffer_resize(d, r->text, (unsigned long)old_n + del_n);
             if (nt != NULL) {
                 memcpy(nt + r->del_n, owned, (size_t)del_n);
                 r->text = nt;
@@ -455,8 +445,7 @@ hist_push(EditorBuffer *d, unsigned pos, char *owned, unsigned del_n,
                 d->undo_bytes += del_n;
             }
         } else {
-            nt = (char *)editor_buffer_resize(d, r->text,
-                                              (unsigned long)old_n + ins_n);
+            nt = (char *)editor_buffer_resize(d, r->text, (unsigned long)old_n + ins_n);
             if (nt != NULL) {
                 memcpy(nt + old_n, owned + del_n, (size_t)ins_n);
                 r->text = nt;
@@ -609,8 +598,8 @@ capture_change(EditorBuffer *d, unsigned a, unsigned del_n, const char *s,
 }
 
 static void
-note_change(EditorBuffer *d, unsigned pos, char *owned, unsigned del_n,
-            unsigned ins_n, int kind)
+note_change(EditorBuffer *d, unsigned pos, char *owned, unsigned del_n, unsigned ins_n,
+            int kind)
 {
     if (owned == NULL && del_n + ins_n > 0) {
         hist_abandon(d);
@@ -800,8 +789,7 @@ editor_buffer_caret_position(const EditorBuffer *d, int *col, int *row)
         for (r = 0; r < d->nlines; r++) {
             start = d->lines[r];
             end = (r + 1 < d->nlines) ? d->lines[r + 1] : d->len;
-            if (!row_nl(d, start, end) && end == d->caret
-                && r + 1 < d->nlines) {
+            if (!row_nl(d, start, end) && end == d->caret && r + 1 < d->nlines) {
                 *row = r;
                 *col = (int)(end - start);
                 return;
@@ -821,8 +809,7 @@ editor_buffer_caret_position(const EditorBuffer *d, int *col, int *row)
             continue;
         }
         *row = r;
-        if (row_nl(d, start, end)
-            && (d->caret == end || d->caret == end - 1)) {
+        if (row_nl(d, start, end) && (d->caret == end || d->caret == end - 1)) {
             *col = (int)(end - start - 1);
         } else {
             *col = (int)(d->caret - start);
@@ -866,8 +853,8 @@ editor_buffer_index_at(EditorBuffer *d, int col, int row)
     }
     /* Past the last cell of a soft-wrapped row: stay on this row.
      * The byte index is the start of the next row. */
-    if (!row_nl(d, start, end) && row + 1 < d->nlines
-        && (unsigned)col == linelen && linelen > 0) {
+    if (!row_nl(d, start, end) && row + 1 < d->nlines && (unsigned)col == linelen
+        && linelen > 0) {
         d->caret_end = 1;
     }
     return start + (unsigned)col;
@@ -897,14 +884,13 @@ find_at(const EditorBuffer *b, unsigned at, const char *query, unsigned nq,
         if (at > 0 && text_word_byte((unsigned char)b->buf[at - 1])) {
             return 0;
         }
-        if (at + nq < b->len
-            && text_word_byte((unsigned char)b->buf[at + nq])) {
+        if (at + nq < b->len && text_word_byte((unsigned char)b->buf[at + nq])) {
             return 0;
         }
     }
     for (i = 0; i < nq; i++) {
-        if (!find_fold_eq((unsigned char)b->buf[at + i],
-                          (unsigned char)query[i], match_case)) {
+        if (!find_fold_eq((unsigned char)b->buf[at + i], (unsigned char)query[i],
+                          match_case)) {
             return 0;
         }
     }
@@ -912,9 +898,8 @@ find_at(const EditorBuffer *b, unsigned at, const char *query, unsigned nq,
 }
 
 static int
-find_forward_range(const EditorBuffer *b, const char *query, unsigned nq,
-                   unsigned lo, unsigned hi, int match_case, int whole_word,
-                   unsigned *out_at)
+find_forward_range(const EditorBuffer *b, const char *query, unsigned nq, unsigned lo,
+                   unsigned hi, int match_case, int whole_word, unsigned *out_at)
 {
     unsigned i;
 
@@ -931,9 +916,8 @@ find_forward_range(const EditorBuffer *b, const char *query, unsigned nq,
 }
 
 static int
-find_backward_range(const EditorBuffer *b, const char *query, unsigned nq,
-                    unsigned lo, unsigned hi, int match_case, int whole_word,
-                    unsigned *out_at)
+find_backward_range(const EditorBuffer *b, const char *query, unsigned nq, unsigned lo,
+                    unsigned hi, int match_case, int whole_word, unsigned *out_at)
 {
     unsigned i;
 
@@ -955,9 +939,9 @@ find_backward_range(const EditorBuffer *b, const char *query, unsigned nq,
 }
 
 int
-editor_buffer_find(const EditorBuffer *b, const char *query,
-                   unsigned origin, int forward, int match_case,
-                   int whole_word, unsigned *out_at, unsigned *out_n)
+editor_buffer_find(const EditorBuffer *b, const char *query, unsigned origin,
+                   int forward, int match_case, int whole_word, unsigned *out_at,
+                   unsigned *out_n)
 {
     unsigned nq, last, at;
 
@@ -975,8 +959,8 @@ editor_buffer_find(const EditorBuffer *b, const char *query,
     at = 0;
     if (forward) {
         if (origin <= last
-            && find_forward_range(b, query, nq, origin, last,
-                                  match_case, whole_word, &at)) {
+            && find_forward_range(b, query, nq, origin, last, match_case, whole_word,
+                                  &at)) {
             goto hit;
         }
         if (origin > 0) {
@@ -985,8 +969,7 @@ editor_buffer_find(const EditorBuffer *b, const char *query,
             if (hi > last) {
                 hi = last;
             }
-            if (find_forward_range(b, query, nq, 0, hi,
-                                   match_case, whole_word, &at)) {
+            if (find_forward_range(b, query, nq, 0, hi, match_case, whole_word, &at)) {
                 goto hit;
             }
         }
@@ -998,14 +981,13 @@ editor_buffer_find(const EditorBuffer *b, const char *query,
         if (hi > last) {
             hi = last;
         }
-        if (find_backward_range(b, query, nq, 0, hi,
-                                match_case, whole_word, &at)) {
+        if (find_backward_range(b, query, nq, 0, hi, match_case, whole_word, &at)) {
             goto hit;
         }
     }
     if (origin <= last
-        && find_backward_range(b, query, nq, origin, last,
-                               match_case, whole_word, &at)) {
+        && find_backward_range(b, query, nq, origin, last, match_case, whole_word,
+                               &at)) {
         goto hit;
     }
     return 0;
@@ -1020,9 +1002,9 @@ hit:
 }
 
 int
-editor_buffer_find_next(const EditorBuffer *b, const char *query,
-                        unsigned origin, int match_case, int whole_word,
-                        unsigned *out_at, unsigned *out_n)
+editor_buffer_find_next(const EditorBuffer *b, const char *query, unsigned origin,
+                        int match_case, int whole_word, unsigned *out_at,
+                        unsigned *out_n)
 {
     unsigned nq, last, at;
 
@@ -1037,8 +1019,7 @@ editor_buffer_find_next(const EditorBuffer *b, const char *query,
     if (origin > last) {
         return 0;
     }
-    if (!find_forward_range(b, query, nq, origin, last,
-                            match_case, whole_word, &at)) {
+    if (!find_forward_range(b, query, nq, origin, last, match_case, whole_word, &at)) {
         return 0;
     }
     if (out_at != NULL) {
@@ -1067,8 +1048,8 @@ editor_buffer_match_at(const EditorBuffer *b, unsigned at, unsigned n,
 }
 
 int
-editor_buffer_replace_span(EditorBuffer *b, unsigned a, unsigned end,
-                           const char *s, unsigned n)
+editor_buffer_replace_span(EditorBuffer *b, unsigned a, unsigned end, const char *s,
+                           unsigned n)
 {
     unsigned del_n, del_nl, ins_nl;
     char *owned;
@@ -1113,8 +1094,8 @@ editor_buffer_replace_span(EditorBuffer *b, unsigned a, unsigned end,
 }
 
 int
-editor_buffer_replace_all(EditorBuffer *b, const char *query,
-                          const char *repl, int match_case, int whole_word)
+editor_buffer_replace_all(EditorBuffer *b, const char *query, const char *repl,
+                          int match_case, int whole_word)
 {
     unsigned nq, nrepl, origin, last, at, guard, old_len, next_origin;
     int count, rc;
@@ -1145,8 +1126,8 @@ editor_buffer_replace_all(EditorBuffer *b, const char *query,
             break;
         }
         last = b->len - nq;
-        if (!find_forward_range(b, query, nq, origin, last,
-                                match_case, whole_word, &at)) {
+        if (!find_forward_range(b, query, nq, origin, last, match_case, whole_word,
+                                &at)) {
             break;
         }
         old_len = b->len;
@@ -1162,8 +1143,7 @@ editor_buffer_replace_all(EditorBuffer *b, const char *query,
             }
         }
         next_origin = at + (rc == 2 ? nq : nrepl);
-        if (next_origin < origin
-            || (next_origin == origin && b->len >= old_len)) {
+        if (next_origin < origin || (next_origin == origin && b->len >= old_len)) {
             break;
         }
         origin = next_origin;

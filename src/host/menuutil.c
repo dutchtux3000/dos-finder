@@ -3,12 +3,13 @@
 #include "ui/finderui.h"
 #include "shell/menus.h"
 #include "host/menuutil.h"
+#include "host/app_module.h"
 #include "platform/plat.h"
 #include "res/resources.h"
 
 void
-menu_add_item(UiMenu *m, const char *label, int shortcut, char letter,
-              int disabled, int cmd)
+menu_add_item(UiMenu *m, const char *label, int shortcut, char letter, int disabled,
+              int cmd)
 {
     UiMenuItem *it;
     if (m->nitems >= UI_MAX_ITEMS) {
@@ -128,20 +129,15 @@ menu_window_rows_match(const UiMenu *m, const int *order, int n)
     int i, row, dis;
 
     dis = menu_front_zoom_window() != NULL ? 0 : 1;
-    if (m->nitems < 3
-        || m->items[0].command != CMD_MAXIMIZE
-        || m->items[0].separator
+    if (m->nitems < 3 || m->items[0].command != CMD_MAXIMIZE || m->items[0].separator
         || m->items[0].disabled != dis
         || strcmp(m->items[0].label, menu_zoom_label()) != 0
-        || m->items[1].command != CMD_DESKTOP
-        || !m->items[2].separator) {
+        || m->items[1].command != CMD_DESKTOP || !m->items[2].separator) {
         return 0;
     }
     if (n == 0) {
-        return m->nitems == 4
-            && m->items[3].disabled
-            && !m->items[3].separator
-            && strcmp(m->items[3].label, "Empty") == 0;
+        return m->nitems == 4 && m->items[3].disabled && !m->items[3].separator
+               && strcmp(m->items[3].label, "Empty") == 0;
     }
     if (m->nitems != n + 3) {
         return 0;
@@ -193,8 +189,8 @@ menus_sync_windows(void)
         ui_menu_invalidate_open();
     }
     m->nitems = 0;
-    menu_add_item(m, menu_zoom_label(), 0, 0,
-                  menu_front_zoom_window() != NULL ? 0 : 1, CMD_MAXIMIZE);
+    menu_add_item(m, menu_zoom_label(), 0, 0, menu_front_zoom_window() != NULL ? 0 : 1,
+                  CMD_MAXIMIZE);
     menu_add_item(m, "Desktop", 0, 0, 0, CMD_DESKTOP);
     menu_add_sep(m);
     if (n == 0) {
@@ -208,8 +204,8 @@ menus_sync_windows(void)
     if (open) {
         ui->menu_hilite = -1;
         for (i = 0; i < m->nitems; i++) {
-            if (m->items[i].command == hilite_cmd
-                && !m->items[i].disabled && !m->items[i].separator) {
+            if (m->items[i].command == hilite_cmd && !m->items[i].disabled
+                && !m->items[i].separator) {
                 ui->menu_hilite = i;
                 break;
             }
@@ -243,6 +239,7 @@ menu_add_help_menu(void)
     strcpy(m->title, "Help");
     menu_add_item(m, "Help", GrKey_F1, 0, 0, CMD_HELP);
     menu_add_item(m, "First time use", 0, 0, 0, CMD_FIRST_USE);
+    menu_add_item(m, "General Shortcuts", 0, 0, 0, CMD_SHORTCUTS);
 }
 
 void
@@ -254,12 +251,11 @@ menu_build_df(UiMenu *m)
     m->glyph.h = ui_df_glyph_h();
     menu_add_item(m, "About DOS Finder", 0, 0, 0, CMD_ABOUT);
     menu_add_sep(m);
-    menu_add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
-    menu_add_item(m, "Calculator", 0, 0, 0, CMD_CALC);
-    menu_add_item(m, "CD-Player", 0, 0, 0, CMD_CD);
-    menu_add_item(m, "Sound mixer", 0, 0, 0, CMD_MIXER);
-    menu_add_item(m, "DOS Command Shell", 0, 0, !plat_is_dos(), CMD_DOS_SHELL);
+    app_menu_append(m);
+    menu_add_sep(m);
     menu_add_item(m, "Settings", 0, 0, 0, CMD_SETTINGS);
+    menu_add_item(m, "Search", GrKey_Alt_F7, 0, 0, CMD_SEARCH);
+    menu_add_item(m, "DOS Command Shell", 0, 0, !plat_is_dos(), CMD_DOS_SHELL);
     menu_add_sep(m);
     menu_add_item(m, "Quit to DOS", GrKey_Control_Q, 'Q', 0, CMD_QUIT);
 }

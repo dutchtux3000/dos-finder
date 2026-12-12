@@ -38,15 +38,15 @@ void pic_load_end(void);
 void pic_load_set_cancelable(int on);
 /* No effect unless the load is active and the current stretch can stop. */
 void pic_load_cancel(void);
-int  pic_load_cancelled(void);
+int pic_load_cancelled(void);
 /* 1 when the dialog should be painted again. */
-int  pic_load_note(int phase, const char *stage, unsigned long done,
-                   unsigned long total, unsigned long now_ms);
+int pic_load_note(int phase, const char *stage, unsigned long done, unsigned long total,
+                  unsigned long now_ms);
 /* 1 when the load should stop. Once the dialog is up, a cancelable note
  * calls the paint hook even when the bar does not need a redraw. */
-int  pic_load_codec_note(int phase, const char *stage, unsigned long done,
-                         unsigned long total);
+int pic_load_codec_note(int phase, const char *stage, unsigned long done,
+                        unsigned long total);
 const PicLoadSnap *pic_load_snap(void);
-int  pic_load_visible(void);
+int pic_load_visible(void);
 
 #endif

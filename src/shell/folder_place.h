@@ -19,9 +19,7 @@
  * as none. frame_w and frame_h are the window about to open. A step
  * that is already used, or that would hang that frame off the screen,
  * is skipped. When none remain, the origin is used again. */
-void app_cascade_place(int screen_w, int screen_h, int menu_h,
-                       int frame_w, int frame_h,
-                       const int *xs, const int *ys, int n,
-                       int *x, int *y);
+void app_cascade_place(int screen_w, int screen_h, int menu_h, int frame_w, int frame_h,
+                       const int *xs, const int *ys, int n, int *x, int *y);
 
 #endif

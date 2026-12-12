@@ -85,9 +85,9 @@ compress_run(char *const *srcs, int n, const char *dest, const char *pass)
     if (dest != NULL && fs_exists(dest) && !fs_is_dir(dest)) {
         fs_basename(dest, base, (int)sizeof(base));
         snprintf(msg, sizeof(msg),
-                "A zip file named \"%s\" already exists. "
-                "Merge the selected items into it, or replace the zip file?",
-                base);
+                 "A zip file named \"%s\" already exists. "
+                 "Merge the selected items into it, or replace the zip file?",
+                 base);
         choice = ui_confirm3(msg, "Merge", "Cancel", "Replace");
         if (choice == 1) {
             replace = 0;
@@ -134,8 +134,7 @@ compress_chosen(void *ctx, const char *path, const char *pass)
     char shown[FS_PATH_N];
 
     (void)ctx;
-    if (path == NULL || path[0] == '\0'
-        || (int)strlen(path) >= FS_PATH_N
+    if (path == NULL || path[0] == '\0' || (int)strlen(path) >= FS_PATH_N
         || fs_parent(path, parent, (int)sizeof(parent)) != 0) {
         ui_error("That name is too long.");
         return;
@@ -213,8 +212,7 @@ app_extract_zips(void)
         }
         return;
     }
-    if (!ask_writable_parent(parent, (int)sizeof(parent),
-                             ui_get()->kb_shift)) {
+    if (!ask_writable_parent(parent, (int)sizeof(parent), ui_get()->kb_shift)) {
         return;
     }
     for (i = 0; i < n; i++) {

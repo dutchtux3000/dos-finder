@@ -76,6 +76,26 @@ ui_cursor_end_io(void)
     cursor_ends++;
 }
 
+int
+ui_confirm(const char *msg, const char *cancel, const char *ok)
+{
+    (void)msg;
+    (void)cancel;
+    (void)ok;
+    assert(0);
+    return 0;
+}
+
+int
+fileui_pick_save(char *out, int n, const char *defname)
+{
+    (void)out;
+    (void)n;
+    (void)defname;
+    assert(0);
+    return 0;
+}
+
 void
 prefs_get(FinderPrefs *prefs)
 {
@@ -172,8 +192,8 @@ write_local(const char *name, const char *bytes, unsigned long length)
 }
 
 static void
-add_zip(const char *archive, const char *entry, const char *bytes,
-        unsigned long length, const char *password)
+add_zip(const char *archive, const char *entry, const char *bytes, unsigned long length,
+        const char *password)
 {
     char host[PLAT_PATH_N];
 
@@ -188,8 +208,7 @@ add_zip(const char *archive, const char *entry, const char *bytes,
 }
 
 static void
-check_load(const char *path, unsigned long size, const char *expected,
-           unsigned length)
+check_load(const char *path, unsigned long size, const char *expected, unsigned length)
 {
     EditorDoc doc;
     unsigned long before;
@@ -226,7 +245,11 @@ test_failures(void)
     memcpy(&before, &doc, sizeof(doc));
     old_errors = errors;
     assert(!editor_load_into(&doc, "C:/BINARY.TXT"));
-    assert(errors == old_errors + 1 && strstr(last_error, "not look like text") != NULL);
+    assert(errors == old_errors + 1
+           && strstr(last_error, "not look like text") != NULL);
+    assert(memcmp(&doc, &before, sizeof(doc)) == 0);
+    assert(!editor_load_into(&doc, "C:/WORD.DOC"));
+    assert(strstr(last_error, "not look like text") != NULL);
     assert(memcmp(&doc, &before, sizeof(doc)) == 0);
     assert(!editor_load_into(&doc, "C:/LOAD.ZIP/BINARY.TXT"));
     assert(memcmp(&doc, &before, sizeof(doc)) == 0);
@@ -264,6 +287,7 @@ static void
 test_capacity_and_revert(void)
 {
     EditorDoc doc;
+    uint32_t previous;
 
     init_doc(&doc);
     assert(editor_load_into(&doc, "C:/EXACT.TXT"));
@@ -273,7 +297,25 @@ test_capacity_and_revert(void)
     assert(strcmp(doc.text.buf, "abc!") == 0);
     assert(editor_load_into(&doc, doc.path));
     assert(strcmp(doc.text.buf, "abc") == 0 && !doc.text.dirty);
+    previous = doc.source_doc;
+    assert(previous != 0);
     assert(editor_write_path(&doc, "C:/SAVED.TXT"));
+    assert(strcmp(doc.path, "C:/SAVED.TXT") == 0);
+    assert(strcmp(doc.title, "SAVED.TXT") == 0);
+    assert(!doc.untitled && doc.source_doc != 0 && doc.source_doc != previous);
+    {
+        char host[PLAT_PATH_N];
+        char got[8];
+        FILE *fp;
+        size_t nread;
+
+        assert(plat_host_path("C:/SAVED.TXT", host, (int)sizeof(host)) == 0);
+        fp = fopen(host, "rb");
+        assert(fp != NULL);
+        nread = fread(got, 1, sizeof(got), fp);
+        assert(fclose(fp) == 0);
+        assert(nread == 3 && memcmp(got, "abc", 3) == 0);
+    }
     clear_doc(&doc);
 }
 
@@ -297,7 +339,7 @@ check_log(void)
             && strstr(line, " ms)") != NULL) {
             failure = 1;
         }
-        if (strstr(line, "zip read into ") != NULL) {
+        if (strstr(line, "zip extract file ") != NULL) {
             entry = 1;
         }
         assert(strstr(line, "secret") == NULL);
@@ -312,7 +354,9 @@ main(void)
 {
     static const char mixed[] = "A\r\nB\rC\n\r\r\nZ\r";
     static const char normalized[] = "A\nB\nC\n\n\nZ\n";
-    static const char binary[] = { 'a', '\0', 'b' };
+    static const char binary[] = {'a', '\0', 'b'};
+    static const unsigned char word[] = {0xD0, 0xCF, 0x11, 0xE0,
+                                         0xA1, 0xB1, 0x1A, 0xE1};
     char root[] = "/tmp/finder-editor-io-XXXXXX";
     char *large;
 
@@ -329,6 +373,9 @@ main(void)
     write_local("C:/EXACT.TXT", "abc", 3);
     write_local("C:/EMPTY.TXT", "", 0);
     write_local("C:/BINARY.TXT", binary, sizeof(binary));
+    write_local("C:/WORD.DOC", (const char *)word, sizeof(word));
+    write_local("C:/Notes.LOG", "note\n", 5);
+    write_local("C:/Letter.DOC", "Hello\n", 6);
     add_zip("C:/LOAD.ZIP", "LARGE.TXT", large, LARGE_BYTES, NULL);
     add_zip("C:/LOAD.ZIP", "TOOBIG.TXT", large, ED_MAX_BYTES + 1ul, NULL);
     add_zip("C:/LOAD.ZIP", "MIXED.TXT", mixed, sizeof(mixed) - 1, NULL);
@@ -339,8 +386,12 @@ main(void)
     check_load("C:/LARGE.TXT", LARGE_BYTES, large, (unsigned)LARGE_BYTES);
     check_load("C:/LOAD.ZIP/LARGE.TXT", LARGE_BYTES, large, (unsigned)LARGE_BYTES);
     check_load("C:/MIXED.TXT", sizeof(mixed) - 1, normalized, sizeof(normalized) - 1);
-    check_load("C:/LOAD.ZIP/MIXED.TXT", sizeof(mixed) - 1, normalized, sizeof(normalized) - 1);
-    check_load("C:/SECRET.ZIP/MIXED.TXT", sizeof(mixed) - 1, normalized, sizeof(normalized) - 1);
+    check_load("C:/LOAD.ZIP/MIXED.TXT", sizeof(mixed) - 1, normalized,
+               sizeof(normalized) - 1);
+    check_load("C:/SECRET.ZIP/MIXED.TXT", sizeof(mixed) - 1, normalized,
+               sizeof(normalized) - 1);
+    check_load("C:/Notes.LOG", 5, "note\n", 5);
+    check_load("C:/Letter.DOC", 6, "Hello\n", 6);
     check_load("C:/EMPTY.TXT", 0, "", 0);
     check_load("C:/LOAD.ZIP/EMPTY.TXT", 0, "", 0);
     short_read = 1;
@@ -352,6 +403,7 @@ main(void)
     plat_log_close();
     check_log();
     plat_shutdown();
-    puts("Editor file I/O: single-buffer ownership, normalization, ZIP, limits, failure preservation, and capacity passed");
+    puts(
+        "Editor file I/O: single-buffer ownership, normalization, ZIP, limits, failure preservation, and capacity passed");
     return 0;
 }

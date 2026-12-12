@@ -13,19 +13,54 @@ static int expected_frames;
 static int phase_ms, phase_ticks, idle_ticks;
 static int blink_probe, probe_inverted;
 
-UiState *ui_get(void) { return &state; }
-int ui_text_width(const char *s) { return (int)strlen(s) * 8; }
-int ui_df_glyph_w(void) { return 8; }
-int ui_check_glyph_w(void) { return 8; }
-int ui_submenu_glyph_w(void) { return 3; }
-void ui_dismiss_popups(void) { }
-int ui_in_rect(int x, int y, int rx, int ry, int w, int h)
+GrFont GrFont_PC8x8;
+
+UiState *
+ui_get(void)
+{
+    return &state;
+}
+int
+ui_text_width(const char *s)
+{
+    return (int)strlen(s) * 8;
+}
+int
+GrFontStringWidth(const GrFont *font, const void *text, int len, int chrtype)
+{
+    assert(font == &GrFont_PC8x8 && chrtype == GR_BYTE_TEXT);
+    assert(len == (int)strlen(text));
+    return len * 8;
+}
+int
+ui_df_glyph_w(void)
+{
+    return 8;
+}
+int
+ui_check_glyph_w(void)
+{
+    return 8;
+}
+int
+ui_submenu_glyph_w(void)
+{
+    return 3;
+}
+void
+ui_dismiss_popups(void)
+{
+}
+int
+ui_in_rect(int x, int y, int rx, int ry, int w, int h)
 {
     return x >= rx && x < rx + w && y >= ry && y < ry + h;
 }
-void ui_invalidate(int x, int y, int w, int h)
+void
+ui_invalidate(int x, int y, int w, int h)
 {
-    (void)x; (void)y;
+    (void)x;
+    (void)y;
     assert(w > 0 && h > 0);
     assert(h < 480);
 }
@@ -36,7 +71,8 @@ probe_paint(int inverted, void *ctx)
     probe_inverted = inverted;
 }
 
-void ui_frame(void)
+void
+ui_frame(void)
 {
     assert(commands == 0);
     if (blink_probe) {
@@ -54,13 +90,15 @@ void ui_frame(void)
     phase_ticks = 0;
     frames++;
 }
-void ui_idle_tick(void)
+void
+ui_idle_tick(void)
 {
     assert(state.menu_open == 0 && commands == 0);
     idle_ticks++;
     phase_ticks++;
 }
-void GrSleep(int msec)
+void
+GrSleep(int msec)
 {
     assert(msec > 0 && msec <= 10);
     assert(state.menu_open == 0 && commands == 0);
@@ -70,9 +108,19 @@ void GrSleep(int msec)
     assert(phase_ms <= 50);
     assert(waits * 10 <= 300);
 }
-void plat_beep(void) { beeps++; }
-static int shortcut_command(int key) { (void)key; return shortcut; }
-static void handle_command(int cmd)
+void
+plat_beep(void)
+{
+    beeps++;
+}
+static int
+shortcut_command(int key)
+{
+    (void)key;
+    return shortcut;
+}
+static void
+handle_command(int cmd)
 {
     assert(cmd == CMD_ABOUT);
     assert(state.menu_open == -1);
@@ -175,6 +223,17 @@ main(void)
         }
     }
     blink_probe = 0;
-    puts("Menu blink: mouse, Return, counts, timing, disabled, separator, Esc, outside, shortcut passed");
+    reset_menu(0);
+    state.nmenus = 2;
+    strcpy(state.menus[1].title, "Edit");
+    ui_menu_pulldown_rect(1, &x, &y, &w, &h);
+    strcpy(state.menu_context, "DOS-Finder");
+    assert(ui_menu_hit_title(x + UI_MENU_HILITE_PAD, 6) == -1);
+    x += 10 * 8 + UI_MENU_TITLE_GAP;
+    assert(ui_menu_hit_title(x, 6) == 1);
+    ui_menu_pulldown_rect(1, &count, &y, &w, &h);
+    assert(count == x);
+    puts(
+        "Menu blink: mouse, Return, counts, timing, disabled, separator, Esc, outside, shortcut passed");
     return 0;
 }

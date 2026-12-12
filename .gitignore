@@ -2,6 +2,8 @@
 /third_party/mgrx-1.5.1/
 /third_party/dist/
 /tools/djgpp/
+/tools/nasm/
+/tools/nasm-build.*/
 /tools/cwsdpmi/
 /tools/dist/
 /bin/
@@ -22,3 +24,5 @@
 /third_party/curl-8.23.0/
 /third_party/mbedtls/
 /third_party/watt32/
+
+/tests/__pycache__/

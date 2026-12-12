@@ -87,69 +87,37 @@ static int
 editor_shortcut(int key)
 {
     switch (key) {
-    case GrKey_Control_N: return CMD_NEW_DOC;
-    case GrKey_Control_O: return CMD_OPEN;
-    case GrKey_Control_W: return CMD_CLOSE;
-    case GrKey_Control_S: return CMD_SAVE;
-    case GrKey_Control_Q: return CMD_QUIT;
-    case GrKey_Control_A: return CMD_SELECT_ALL;
-    case GrKey_Control_X: return CMD_CUT;
-    case GrKey_Control_C: return CMD_COPY;
-    case GrKey_Control_V: return CMD_PASTE;
+    case GrKey_Control_N:
+        return CMD_NEW_DOC;
+    case GrKey_Control_O:
+        return CMD_OPEN;
+    case GrKey_Control_W:
+        return CMD_CLOSE;
+    case GrKey_Control_S:
+        return CMD_SAVE;
+    case GrKey_Control_Q:
+        return CMD_QUIT;
+    case GrKey_Control_A:
+        return CMD_SELECT_ALL;
+    case GrKey_Control_X:
+        return CMD_CUT;
+    case GrKey_Control_C:
+        return CMD_COPY;
+    case GrKey_Control_V:
+        return CMD_PASTE;
     case GrKey_Control_Z:
         if (ui_get()->kb_shift) {
             return CMD_REDO;
         }
         return CMD_UNDO;
-    case GrKey_Control_Y: return CMD_REDO;
-    case GrKey_Control_F: return CMD_FIND;
-    case GrKey_Control_R: return CMD_REPLACE;
-    default: return CMD_NONE;
-    }
-}
-
-int
-editor_menu_command(int cmd)
-{
-    EditorDoc *doc;
-
-    if (!editor_front_is_doc()) {
-        return 0;
-    }
-    doc = editor_front();
-    switch (cmd) {
-    case CMD_SAVE:
-        editor_save(doc);
-        return 1;
-    case CMD_SAVE_AS:
-        editor_save_as(doc);
-        return 1;
-    case CMD_REVERT:
-        editor_revert(doc);
-        return 1;
-    case CMD_CUT:
-        editor_cut(doc);
-        return 1;
-    case CMD_COPY:
-        editor_copy(doc);
-        return 1;
-    case CMD_PASTE:
-        editor_paste(doc);
-        return 1;
-    case CMD_UNDO:
-        editor_undo(doc);
-        return 1;
-    case CMD_REDO:
-        editor_redo(doc);
-        return 1;
-    case CMD_FIND:
-        editor_find_open();
-        return 1;
-    case CMD_REPLACE:
-        editor_find_replace_open();
-        return 1;
+    case GrKey_Control_Y:
+        return CMD_REDO;
+    case GrKey_Control_F:
+        return CMD_FIND;
+    case GrKey_Control_R:
+        return CMD_REPLACE;
     default:
-        return 0;
+        return CMD_NONE;
     }
 }
 
@@ -165,11 +133,5 @@ editor_menu_checked(int cmd)
     return pref.wrap ? 1 : 0;
 }
 
-const HostApp editor_host_app = {
-    "Text editor",
-    editor_mode,
-    menus_build_editor,
-    editor_sync_undo,
-    1,
-    editor_shortcut
-};
+const HostApp editor_host_app = {"Text editor",    editor_mode, menus_build_editor,
+                                 editor_sync_undo, 1,           editor_shortcut};

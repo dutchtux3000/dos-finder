@@ -10,8 +10,10 @@ plat_sb16_mixer_set(unsigned base, int path, int level, int muted,
     unsigned char value, switches;
     int channel, failed;
 
-    if (path < 0 || path > 3 || base < 0x200 || base > 0xFFF0
-        || read_port == 0 || write_port == 0) return -1;
+    if (path < 0 || path > 3 || base < 0x200 || base > 0xFFF0 || read_port == 0
+        || write_port == 0) {
+        return -1;
+    }
     reg = (unsigned)(0x30 + path * 2);
     value = snd_volume_byte(muted && path != 3 ? 0 : level);
     failed = 0;
@@ -25,7 +27,9 @@ plat_sb16_mixer_set(unsigned base, int path, int level, int muted,
                          : (unsigned char)(switches | 0x06u);
         if (muted) {
             write_port(base + 5, switches);
-            if ((read_port(base + 5) & 0x06) != 0) failed = 1;
+            if ((read_port(base + 5) & 0x06) != 0) {
+                failed = 1;
+            }
         }
     } else {
         switches = 0;
@@ -33,12 +37,16 @@ plat_sb16_mixer_set(unsigned base, int path, int level, int muted,
     for (channel = 0; channel < 2; channel++) {
         write_port(base + 4, (unsigned char)(reg + (unsigned)channel));
         write_port(base + 5, value);
-        if ((read_port(base + 5) & 0xF8) != value) failed = 1;
+        if ((read_port(base + 5) & 0xF8) != value) {
+            failed = 1;
+        }
     }
     if (path == 3 && !muted) {
         write_port(base + 4, 0x3C);
         write_port(base + 5, switches);
-        if ((read_port(base + 5) & 0x06) != 0x06) failed = 1;
+        if ((read_port(base + 5) & 0x06) != 0x06) {
+            failed = 1;
+        }
     }
     return failed ? -1 : 1;
 }

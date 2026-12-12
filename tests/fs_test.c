@@ -5,22 +5,43 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <dirent.h>
 #include "fs/fs.h"
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
 
 static int fail_block_growth;
 static unsigned long fail_arena_bytes;
+static int track_copy_buffer, copy_allocations;
+static void *copy_buffer;
 void *__real_plat_block_alloc(unsigned long bytes);
 void *__wrap_plat_block_alloc(unsigned long bytes);
+void __real_plat_block_free(void *block);
+void __wrap_plat_block_free(void *block);
 
 void *
 __wrap_plat_block_alloc(unsigned long bytes)
 {
+    void *block;
+
     if (fail_arena_bytes > 0 && bytes == fail_arena_bytes) {
         return NULL;
     }
-    return __real_plat_block_alloc(bytes);
+    block = __real_plat_block_alloc(bytes);
+    if (track_copy_buffer && bytes == 32768 && block != NULL) {
+        copy_allocations++;
+        copy_buffer = block;
+    }
+    return block;
+}
+
+void
+__wrap_plat_block_free(void *block)
+{
+    if (block == copy_buffer) {
+        copy_buffer = NULL;
+    }
+    __real_plat_block_free(block);
 }
 
 void *__real_plat_block_realloc(void *p, unsigned long n);
@@ -146,6 +167,26 @@ hook_reset(int cancel_at, int cancel_after_begin)
     g_byte_expect = 0;
 }
 
+/* Simulate DOS ending a search without an error, in either pass. */
+static int truncate_pass;
+struct dirent *__real_readdir(DIR *dir);
+struct dirent *__wrap_readdir(DIR *dir);
+
+struct dirent *
+__wrap_readdir(DIR *dir)
+{
+    struct dirent *entry;
+
+    entry = __real_readdir(dir);
+    if (truncate_pass == 1 + g_begin_calls && entry != NULL
+        && entry->d_name[0] != '.') {
+        truncate_pass = 0;
+        errno = 0;
+        return NULL;
+    }
+    return entry;
+}
+
 static int
 hook_pump(void *ctx)
 {
@@ -171,8 +212,8 @@ remember_path(char *dst, const char *src)
 }
 
 static void
-hook_discover(void *ctx, const char *title, const char *path,
-              unsigned long nfiles, unsigned long ndirs)
+hook_discover(void *ctx, const char *title, const char *path, unsigned long nfiles,
+              unsigned long ndirs)
 {
     (void)ctx;
     if (g_begin_calls > 0) {
@@ -417,17 +458,17 @@ test_format_size(void)
     unsigned long b;
 
     fs_format_size(0, buf, (int)sizeof(buf));
-    expect_fmt("0", buf, "0 bytes");
+    expect_fmt("0B", buf, "0 bytes");
     fs_format_size(1023, buf, (int)sizeof(buf));
-    expect_fmt("1023", buf, "1023 bytes");
+    expect_fmt("1023B", buf, "1023 bytes");
     fs_format_size(1024, buf, (int)sizeof(buf));
-    expect_fmt("1.00K", buf, "1.00K");
+    expect_fmt("1.00KB", buf, "1.00KB");
     fs_format_size(1536, buf, (int)sizeof(buf));
-    expect_fmt("1.50K", buf, "1.50K");
+    expect_fmt("1.50KB", buf, "1.50KB");
     fs_format_size(2000, buf, (int)sizeof(buf));
-    expect_fmt("1.95K", buf, "1.95K truncates");
+    expect_fmt("1.95KB", buf, "1.95KB truncates");
     fs_format_size(1024ul * 1024ul - 1ul, buf, (int)sizeof(buf));
-    expect_fmt("1023.99K", buf, "just under 1MB");
+    expect_fmt("1023.99KB", buf, "just under 1MB");
     fs_format_size(1024ul * 1024ul, buf, (int)sizeof(buf));
     expect_fmt("1.00MB", buf, "1.00MB");
     fs_format_size(1536ul * 1024ul, buf, (int)sizeof(buf));
@@ -449,31 +490,25 @@ test_format_size(void)
     fs_format_size(4294967295ul, buf, (int)sizeof(buf));
     expect_fmt("3.99GB", buf, "4GB-1 is 3.99GB");
 
-    expect(plat_k_from_clusters(512, 2880) == 1440ul,
-           "1.44MB floppy is 1440K");
-    expect(plat_k_from_clusters(512, 1440) == 720ul,
-           "720K floppy is 720K");
-    expect(plat_k_from_clusters(1024, 1440) == 1440ul,
-           "1024-byte clusters");
-    expect(plat_k_from_clusters(2048, 100) == 200ul,
-           "2048-byte sectors");
-    expect(plat_k_from_clusters(4096, 100) == 400ul,
-           "4096-byte clusters");
-    expect(plat_k_from_clusters(512, 1) == 0ul,
-           "one 512-byte cluster is under 1K");
+    expect(plat_k_from_clusters(512, 2880) == 1440ul, "1.44MB floppy is 1440KB");
+    expect(plat_k_from_clusters(512, 1440) == 720ul, "720KB floppy is 720KB");
+    expect(plat_k_from_clusters(1024, 1440) == 1440ul, "1024-byte clusters");
+    expect(plat_k_from_clusters(2048, 100) == 200ul, "2048-byte sectors");
+    expect(plat_k_from_clusters(4096, 100) == 400ul, "4096-byte clusters");
+    expect(plat_k_from_clusters(512, 1) == 0ul, "one 512-byte cluster is under 1KB");
     expect(plat_k_from_clusters(512, 0) == 0ul, "no clusters");
     expect(plat_k_from_clusters(0, 10) == 0ul, "no cluster size");
 
     fs_format_k(0, buf, (int)sizeof(buf));
-    expect_fmt("0.00K", buf, "0.00K");
+    expect_fmt("0.00KB", buf, "0.00KB");
     fs_format_k(1023, buf, (int)sizeof(buf));
-    expect_fmt("1023.00K", buf, "1023.00K");
+    expect_fmt("1023.00KB", buf, "1023.00KB");
     fs_format_k(1024, buf, (int)sizeof(buf));
-    expect_fmt("1.00MB", buf, "1024K is 1.00MB");
+    expect_fmt("1.00MB", buf, "1024KB is 1.00MB");
     fs_format_k(999999ul, buf, (int)sizeof(buf));
-    expect_fmt("976.56MB", buf, "999999K is 976.56MB");
+    expect_fmt("976.56MB", buf, "999999KB is 976.56MB");
     fs_format_k(1000000ul, buf, (int)sizeof(buf));
-    expect_fmt("976.56MB", buf, "1000000K is 976.56MB");
+    expect_fmt("976.56MB", buf, "1000000KB is 976.56MB");
     fs_format_k(1024ul * 1024ul, buf, (int)sizeof(buf));
     expect_fmt("1.00GB", buf, "1.00GB of kilobytes");
     fs_format_k(1024ul * 1024ul * 1024ul, buf, (int)sizeof(buf));
@@ -481,8 +516,8 @@ test_format_size(void)
 
     fs_format_size(2048, buf, 1);
     expect_fmt("", buf, "short buffer stays empty");
-    fs_format_size(2048, buf, 6);
-    expect_fmt("2.00K", buf, "2.00K fits in 6");
+    fs_format_size(2048, buf, 7);
+    expect_fmt("2.00KB", buf, "2.00KB fits in 7");
     fs_format_size(5ul * 1024ul * 1024ul, buf, 7);
     expect_fmt("5.00MB", buf, "5.00MB fits in 7");
 }
@@ -541,6 +576,34 @@ remove_file(const char *logical)
 }
 
 static void
+test_incomplete_copy(void)
+{
+    FsHooks hooks;
+    char *sources[] = {"C:/SCAN/NOTE.TXT", "C:/SCAN/SUB"};
+    int pass, err;
+
+    make_dir("C:/SCAN");
+    make_dir("C:/SCAN/SUB");
+    make_dir("C:/FIRST");
+    make_dir("C:/SECOND");
+    write_file("C:/SCAN/NOTE.TXT", "note");
+    write_file("C:/SCAN/SUB/ZERO.TXT", "");
+    for (pass = 1; pass <= 2; pass++) {
+        hook_reset(0, 0);
+        hooks = test_hooks();
+        truncate_pass = pass;
+        err = fs_copy(sources, 2, pass == 1 ? "C:/FIRST" : "C:/SECOND", 0, &hooks);
+        expect(!truncate_pass && err == FS_ERR_INCOMPLETE && g_end_calls == 1,
+               pass == 1 ? "truncated prescan cannot report success"
+                         : "truncated transfer cannot report success");
+        truncate_pass = 0;
+    }
+    expect(file_is("C:/SCAN/SUB/ZERO.TXT", "") && file_is("C:/SECOND/NOTE.TXT", "note")
+               && !fs_exists("C:/SECOND/SUB/ZERO.TXT"),
+           "missing empty file detected even when byte totals match");
+}
+
+static void
 test_overwrite(void)
 {
     FsHooks h;
@@ -563,7 +626,8 @@ test_overwrite(void)
     h = ow_hooks();
     e = fs_copy(one, 1, "C:/OWDST", 0, &h);
     expect(e == FS_ERR_CANCEL && g_ow_calls == 1 && g_ow_many == 0
-           && strcmp(g_ow_name, "A.TXT") == 0, "single file cancel asks once");
+               && strcmp(g_ow_name, "A.TXT") == 0,
+           "single file cancel asks once");
     expect(file_is("C:/OWDST/A.TXT", "old-a") && fs_exists("C:/OWSRC/A.TXT"),
            "single file cancel leaves both");
 
@@ -604,7 +668,8 @@ test_overwrite(void)
     h = ow_hooks();
     e = fs_copy(two, 2, "C:/OWDST", 0, &h);
     expect(e == 0 && g_ow_calls == 1 && g_ow_many == 1
-           && strcmp(g_ow_first, "A.TXT") == 0, "yes to all asks once");
+               && strcmp(g_ow_first, "A.TXT") == 0,
+           "yes to all asks once");
     expect(file_is("C:/OWDST/A.TXT", "new-a") && file_is("C:/OWDST/B.TXT", "new-b"),
            "yes to all replaces later names");
 
@@ -622,7 +687,7 @@ test_overwrite(void)
     expect(file_is("C:/OWDST/A.TXT", "old-a") && file_is("C:/OWDST/B.TXT", "old-b"),
            "no to all leaves conflicting names");
     expect(file_is("C:/OWDST/D.TXT", "new-d") && fs_exists("C:/OWSRC/A.TXT")
-           && fs_exists("C:/OWSRC/B.TXT"),
+               && fs_exists("C:/OWSRC/B.TXT"),
            "no to all still copies new names");
 
     write_file("C:/OWDST/A.TXT", "old-a");
@@ -647,8 +712,8 @@ test_overwrite(void)
     e = fs_copy(one, 1, "C:/OWDST", 0, &h);
     expect(e == 0 && g_ow_calls == 1 && g_ow_many == 1, "directory yes to all");
     expect(file_is("C:/OWDST/TREE/A.TXT", "new-ta")
-           && file_is("C:/OWDST/TREE/B.TXT", "new-tb")
-           && file_is("C:/OWDST/TREE/N.TXT", "new-n"),
+               && file_is("C:/OWDST/TREE/B.TXT", "new-tb")
+               && file_is("C:/OWDST/TREE/N.TXT", "new-n"),
            "directory yes to all replaces and copies");
     expect(fs_exists("C:/OWSRC/TREE/A.TXT"), "directory copy keeps the source");
 
@@ -661,8 +726,8 @@ test_overwrite(void)
     e = fs_copy(one, 1, "C:/OWDST", 0, &h);
     expect(e == 0 && g_ow_calls == 1 && g_ow_many == 1, "directory no to all");
     expect(file_is("C:/OWDST/TREE/A.TXT", "old-ta")
-           && file_is("C:/OWDST/TREE/B.TXT", "old-tb")
-           && file_is("C:/OWDST/TREE/N.TXT", "new-n"),
+               && file_is("C:/OWDST/TREE/B.TXT", "old-tb")
+               && file_is("C:/OWDST/TREE/N.TXT", "new-n"),
            "directory no to all skips conflicts and copies new files");
     expect(fs_exists("C:/OWSRC/TREE/A.TXT") && fs_exists("C:/OWSRC/TREE/N.TXT"),
            "directory no to all keeps sources");
@@ -692,7 +757,7 @@ test_overwrite(void)
     e = fs_copy(two, 2, "C:/OWMOVE", 1, &h);
     expect(e == FS_ERR_CANCEL && g_ow_many == 1, "multi move cancel");
     expect(file_is("C:/OWMOVE/A.TXT", "old-a") && fs_exists("C:/OWMSRC/A.TXT")
-           && fs_exists("C:/OWMSRC/B.TXT") && file_is("C:/OWMOVE/B.TXT", "old-b"),
+               && fs_exists("C:/OWMSRC/B.TXT") && file_is("C:/OWMOVE/B.TXT", "old-b"),
            "multi move cancel keeps every file");
 
     hook_reset(0, 0);
@@ -701,7 +766,7 @@ test_overwrite(void)
     e = fs_copy(two, 2, "C:/OWMOVE", 1, &h);
     expect(e == 0 && g_ow_calls == 1 && g_ow_many == 1, "multi move no to all");
     expect(file_is("C:/OWMOVE/A.TXT", "old-a") && file_is("C:/OWMOVE/B.TXT", "old-b")
-           && fs_exists("C:/OWMSRC/A.TXT") && fs_exists("C:/OWMSRC/B.TXT"),
+               && fs_exists("C:/OWMSRC/A.TXT") && fs_exists("C:/OWMSRC/B.TXT"),
            "multi move no to all leaves sources and dests");
 
     hook_reset(0, 0);
@@ -710,7 +775,7 @@ test_overwrite(void)
     e = fs_copy(two, 2, "C:/OWMOVE", 1, &h);
     expect(e == 0 && g_ow_calls == 1, "multi move yes to all");
     expect(file_is("C:/OWMOVE/A.TXT", "new-a") && file_is("C:/OWMOVE/B.TXT", "new-b")
-           && !fs_exists("C:/OWMSRC/A.TXT") && !fs_exists("C:/OWMSRC/B.TXT"),
+               && !fs_exists("C:/OWMSRC/A.TXT") && !fs_exists("C:/OWMSRC/B.TXT"),
            "multi move yes to all replaces and removes sources");
 
     make_dir("C:/OWMSRC/SUB");
@@ -727,11 +792,10 @@ test_overwrite(void)
     h = ow_hooks();
     e = fs_copy(one, 1, "C:/OWMDST", 1, &h);
     expect(e == 0 && g_ow_calls == 1 && g_ow_many == 1
-           && strcmp(g_ow_first, "SUB") == 0, "move folder no to all asks once");
-    expect(file_is("C:/OWMDST/SUB/A.TXT", "old-ta")
-           && !fs_exists("C:/OWMDST/SUB/N.TXT")
-           && fs_exists("C:/OWMSRC/SUB/A.TXT")
-           && fs_exists("C:/OWMSRC/SUB/N.TXT"),
+               && strcmp(g_ow_first, "SUB") == 0,
+           "move folder no to all asks once");
+    expect(file_is("C:/OWMDST/SUB/A.TXT", "old-ta") && !fs_exists("C:/OWMDST/SUB/N.TXT")
+               && fs_exists("C:/OWMSRC/SUB/A.TXT") && fs_exists("C:/OWMSRC/SUB/N.TXT"),
            "move folder no to all skips the whole folder");
 
     hook_reset(0, 0);
@@ -741,9 +805,9 @@ test_overwrite(void)
     expect(e == 0 && g_ow_calls == 1 && strcmp(g_ow_first, "SUB") == 0,
            "move folder yes to all asks once");
     expect(file_is("C:/OWMDST/SUB/A.TXT", "new-ta")
-           && file_is("C:/OWMDST/SUB/B.TXT", "new-tb")
-           && file_is("C:/OWMDST/SUB/N.TXT", "new-n")
-           && !fs_exists("C:/OWMSRC/SUB"),
+               && file_is("C:/OWMDST/SUB/B.TXT", "new-tb")
+               && file_is("C:/OWMDST/SUB/N.TXT", "new-n")
+               && !fs_exists("C:/OWMSRC/SUB"),
            "move folder yes to all merges and removes the source");
 
     make_dir("C:/OWMSRC/NEST");
@@ -759,14 +823,14 @@ test_overwrite(void)
     h = ow_hooks();
     e = fs_copy(one, 1, "C:/OWMDST", 1, &h);
     expect(e == 0 && g_ow_calls == 2 && g_ow_many == 1
-           && strcmp(g_ow_first, "NEST") == 0,
+               && strcmp(g_ow_first, "NEST") == 0,
            "ok on a folder then no to all on files");
     expect(file_is("C:/OWMDST/NEST/A.TXT", "old-ta")
-           && file_is("C:/OWMDST/NEST/B.TXT", "old-tb")
-           && file_is("C:/OWMDST/NEST/N.TXT", "new-n"),
+               && file_is("C:/OWMDST/NEST/B.TXT", "old-tb")
+               && file_is("C:/OWMDST/NEST/N.TXT", "new-n"),
            "folder merge no to all skips conflicts and moves new files");
     expect(fs_exists("C:/OWMSRC/NEST/A.TXT") && fs_exists("C:/OWMSRC/NEST/B.TXT")
-           && !fs_exists("C:/OWMSRC/NEST/N.TXT"),
+               && !fs_exists("C:/OWMSRC/NEST/N.TXT"),
            "skipped move files stay in the source");
 }
 
@@ -812,8 +876,7 @@ test_attrs(void)
     expect(e == 0, "clear read only");
     attrs = 0;
     e = plat_get_attrs(host, &attrs);
-    expect(e == 0 && attrs == PLAT_ATTR_HIDDEN,
-           "clearing read only keeps hidden");
+    expect(e == 0 && attrs == PLAT_ATTR_HIDDEN, "clearing read only keeps hidden");
     expect(access(host, W_OK) == 0, "file is writable again");
 
     e = plat_readonly(host);
@@ -833,9 +896,10 @@ test_attrs(void)
     expect(e == 0, "directory system and archive");
     attrs = 0;
     e = plat_get_attrs(host, &attrs);
-    expect(e == 0 && (attrs & (PLAT_ATTR_SYSTEM | PLAT_ATTR_ARCH))
-           == (PLAT_ATTR_SYSTEM | PLAT_ATTR_ARCH)
-           && (attrs & PLAT_ATTR_RDONLY) == 0,
+    expect(e == 0
+               && (attrs & (PLAT_ATTR_SYSTEM | PLAT_ATTR_ARCH))
+                      == (PLAT_ATTR_SYSTEM | PLAT_ATTR_ARCH)
+               && (attrs & PLAT_ATTR_RDONLY) == 0,
            "directory attributes round trip");
     plat_set_attrs(host, 0);
 
@@ -844,9 +908,11 @@ test_attrs(void)
     make_dir("C:/LOCKS/RWDIR");
     write_file("C:/LOCKS/RO.TXT", "x");
     expect(plat_host_path("C:/LOCKS/RODIR", host, (int)sizeof(host)) == 0
-           && plat_set_readonly(host, 1) == 0, "lock the folder");
+               && plat_set_readonly(host, 1) == 0,
+           "lock the folder");
     expect(plat_host_path("C:/LOCKS/RO.TXT", host, (int)sizeof(host)) == 0
-           && plat_set_readonly(host, 1) == 0, "lock the file");
+               && plat_set_readonly(host, 1) == 0,
+           "lock the file");
     {
         FolderEntry ents[8];
         const FolderEntry *ro, *rw, *file;
@@ -858,13 +924,13 @@ test_attrs(void)
         rw = find_listed(ents, nlist, "RWDIR");
         file = find_listed(ents, nlist, "RO.TXT");
         expect(ro != NULL && (ro->attr & FS_ATTR_DIR) != 0
-               && (ro->attr & FS_ATTR_RDONLY) != 0,
+                   && (ro->attr & FS_ATTR_RDONLY) != 0,
                "read-only folder keeps the bit");
         expect(rw != NULL && (rw->attr & FS_ATTR_DIR) != 0
-               && (rw->attr & FS_ATTR_RDONLY) == 0,
+                   && (rw->attr & FS_ATTR_RDONLY) == 0,
                "writable folder has no read-only bit");
         expect(file != NULL && (file->attr & FS_ATTR_DIR) == 0
-               && (file->attr & FS_ATTR_RDONLY) != 0,
+                   && (file->attr & FS_ATTR_RDONLY) != 0,
                "read-only file keeps the bit");
     }
 }
@@ -961,8 +1027,8 @@ test_io_notify(void)
     h = io_hooks();
     srcs[0] = "C:/IOSRC/S.TXT";
     e = fs_copy(srcs, 1, "C:/IODST", 0, &h);
-    expect(e == 0 && g_io_p1 == 1 && g_io_p0 == 1 && g_io_n == 2
-           && g_io_empty && g_io_full,
+    expect(e == 0 && g_io_p1 == 1 && g_io_p0 == 1 && g_io_n == 2 && g_io_empty
+               && g_io_full,
            "short copy reports its size before writing");
 
     write_n("C:/IOSRC/BIG.DAT", 9000);
@@ -971,9 +1037,52 @@ test_io_notify(void)
     h = io_hooks();
     srcs[0] = "C:/IOSRC/BIG.DAT";
     e = fs_copy(srcs, 1, "C:/IODST", 0, &h);
-    expect(e == 0 && g_io_p1 == 1 && g_io_p0 == 1 && g_io_n == 9000ul
-           && g_io_empty && g_io_full,
+    expect(e == 0 && g_io_p1 == 1 && g_io_p0 == 1 && g_io_n == 9000ul && g_io_empty
+               && g_io_full,
            "long copy reports its size before writing");
+}
+
+static int
+cancel_after_copy_alloc(void *ctx)
+{
+    (void)ctx;
+    return copy_buffer != NULL;
+}
+
+static void
+test_copy_buffer(void)
+{
+    char *srcs[2] = {"C:/BUFSRC/A.TXT", "C:/BUFSRC/B.DAT"};
+    FsHooks hooks = {0};
+    int err;
+
+    make_dir("C:/BUFSRC");
+    make_dir("C:/BUFDST");
+    write_file(srcs[0], "hi");
+    write_n(srcs[1], 32769);
+    write_file("C:/BUFDST/A.TXT", "keep");
+    fail_arena_bytes = 32768;
+    err = fs_copy(srcs, 2, "C:/BUFDST", 0, NULL);
+    fail_arena_bytes = 0;
+    expect(err == ENOMEM && file_size("C:/BUFDST/A.TXT") == 4,
+           "copy buffer allocation failure preserves the destination");
+
+    track_copy_buffer = 1;
+    err = fs_copy(srcs, 2, "C:/BUFDST", 0, NULL);
+    expect(err == 0 && copy_allocations == 1 && copy_buffer == NULL
+               && file_size("C:/BUFDST/B.DAT") == 32769,
+           "a multi-file copy allocates one buffer and releases it");
+
+    hooks.pump = cancel_after_copy_alloc;
+    err = fs_copy(srcs, 2, "C:/BUFDST", 0, &hooks);
+    expect(err == FS_ERR_CANCEL && copy_allocations == 2 && copy_buffer == NULL
+               && !fs_exists("C:/BUFDST/A.TXT") && fs_exists(srcs[0]),
+           "cancelling a transfer releases its buffer and removes the partial file");
+
+    err = fs_copy(srcs, 1, "C:/BUFDST", 1, NULL);
+    expect(err == 0 && copy_allocations == 2 && fs_exists("C:/BUFDST/A.TXT"),
+           "a same-volume move uses no copy buffer");
+    track_copy_buffer = 0;
 }
 
 static void
@@ -1031,21 +1140,19 @@ test_cd_audio(void)
     make_dir("H:/");
     write_side("E.CD", "");
     write_side("E.VOL", "AUDIO\n");
-    write_side("E.CDA",
-               "# comment\n"
-               "\n"
-               "01 02:00:00\n"
-               "01 01:00:00\n"
-               "02 05:00:00\n"
-               "03 00:00:80\n"
-               "lead 08:00:00\n");
+    write_side("E.CDA", "# comment\n"
+                        "\n"
+                        "01 02:00:00\n"
+                        "01 01:00:00\n"
+                        "02 05:00:00\n"
+                        "03 00:00:80\n"
+                        "lead 08:00:00\n");
     write_side("F.CD", "");
     write_side("F.CDA", "01 00:00:00\nlead 00:03:00\n");
     write_side("G.CD", "");
-    write_side("G.CDA",
-               "01 00:02:00\n"
-               "02 data 00:05:00\n"
-               "lead 00:08:00\n");
+    write_side("G.CDA", "01 00:02:00\n"
+                        "02 data 00:05:00\n"
+                        "lead 00:08:00\n");
     write_file("G:/NOTE.TXT", "disc");
     write_file("G:/Track 01", "not a track");
     write_file("G:/SUB/INSIDE.TXT", "in");
@@ -1054,10 +1161,9 @@ test_cd_audio(void)
     write_side("Z.CD", "");
     write_side("Z.CDA", "01 00:02:00\n02 00:05:00\nlead 00:08:00\n");
     write_side("Y.CD", "");
-    write_side("Y.CDA",
-               "01 00:02:00\n"
-               "02 data 00:05:00\n"
-               "lead 00:08:00\n");
+    write_side("Y.CDA", "01 00:02:00\n"
+                        "02 data 00:05:00\n"
+                        "lead 00:08:00\n");
     expect(fs_refresh_volumes() >= 1, "volumes after audio CDs");
     expect(!fs_cd_cached_audio('E'), "audio cache starts empty");
     fs_cd_drive_label('E', label, (int)sizeof(label));
@@ -1071,32 +1177,30 @@ test_cd_audio(void)
     n = 0;
     expect(fs_list_dir("E:/", ents, 8, &n) == 0 && n == 2, "audio CD lists two tracks");
     ent = find_listed(ents, n, "Track 01");
-    expect(ent != NULL && ent->mtime == 0
-           && (ent->attr & FS_ATTR_TRACK) != 0
-           && (ent->attr & FS_ATTR_RDONLY) != 0
-           && ent->size == bytes && fs_kind(ent) == 5,
+    expect(ent != NULL && ent->mtime == 0 && (ent->attr & FS_ATTR_TRACK) != 0
+               && (ent->attr & FS_ATTR_RDONLY) != 0 && ent->size == bytes
+               && fs_kind(ent) == 5,
            "Track 01 is a sound row with Red Book size");
     ent = find_listed(ents, n, "Track 02");
-    expect(ent != NULL && ent->size == bytes
-           && strcmp(ents[0].label, "Track 01") == 0
-           && strcmp(ents[1].label, "Track 02") == 0,
+    expect(ent != NULL && ent->size == bytes && strcmp(ents[0].label, "Track 01") == 0
+               && strcmp(ents[1].label, "Track 02") == 0,
            "Track 02 follows Track 01");
-    expect(find_listed(ents, n, "Track 03") == NULL, "bad frame and duplicate are ignored");
+    expect(find_listed(ents, n, "Track 03") == NULL,
+           "bad frame and duplicate are ignored");
     na = 0;
-    expect(fs_cd_audio('E', audio, 4, &na) == 0 && na == 2
-           && audio[0].number == 1 && audio[0].start_frame == 9000ul
-           && audio[0].frames == 13500ul && audio[0].bytes == bytes
-           && audio[1].number == 2 && audio[1].start_frame == 22500ul
-           && audio[1].frames == 13500ul,
+    expect(fs_cd_audio('E', audio, 4, &na) == 0 && na == 2 && audio[0].number == 1
+               && audio[0].start_frame == 9000ul && audio[0].frames == 13500ul
+               && audio[0].bytes == bytes && audio[1].number == 2
+               && audio[1].start_frame == 22500ul && audio[1].frames == 13500ul,
            "track length is the next start minus this start");
     {
         int tletter, tnumber;
         char clock[16];
-        expect(fs_cd_track_path("E:/Track 01", &tletter, &tnumber)
-               && tletter == 'E' && tnumber == 1,
+        expect(fs_cd_track_path("E:/Track 01", &tletter, &tnumber) && tletter == 'E'
+                   && tnumber == 1,
                "track path keeps the letter and number");
-        expect(fs_cd_track_path("e:/track 2", &tletter, &tnumber)
-               && tletter == 'E' && tnumber == 2,
+        expect(fs_cd_track_path("e:/track 2", &tletter, &tnumber) && tletter == 'E'
+                   && tnumber == 2,
                "track path accepts a short number");
         expect(!fs_cd_track_path("E:/NOTE.TXT", &tletter, &tnumber),
                "a file is not a track path");
@@ -1120,12 +1224,12 @@ test_cd_audio(void)
 
     n = 0;
     expect(fs_list_dir("F:/", ents, 8, &n) == 0 && n == 1
-           && strcmp(ents[0].label, "Track 01") == 0,
+               && strcmp(ents[0].label, "Track 01") == 0,
            "second audio CD lists its track");
     n = 0;
     expect(fs_list_dir("G:/", ents, 8, &n) == 0, "hybrid list");
     expect(find_listed(ents, n, "NOTE.TXT") != NULL
-           && find_listed(ents, n, "Track 02") == NULL,
+               && find_listed(ents, n, "Track 02") == NULL,
            "hybrid lists files and no generated tracks");
     ent = find_listed(ents, n, "Track 01");
     expect(ent != NULL && (ent->attr & FS_ATTR_TRACK) == 0 && fs_kind(ent) != 5,
@@ -1133,13 +1237,13 @@ test_cd_audio(void)
     expect(fs_cd_cached_audio('G'), "hybrid audio is remembered for the player");
     n = 0;
     expect(fs_list_dir("G:/SUB", ents, 8, &n) == 0
-           && find_listed(ents, n, "INSIDE.TXT") != NULL
-           && find_listed(ents, n, "Track 01") == NULL,
+               && find_listed(ents, n, "INSIDE.TXT") != NULL
+               && find_listed(ents, n, "Track 01") == NULL,
            "a folder on the hybrid does not list tracks");
     n = 0;
     na = 0;
     expect(fs_list_dir("H:/", ents, 8, &n) == 0 && n == 1
-           && strcmp(ents[0].label, "README.TXT") == 0,
+               && strcmp(ents[0].label, "README.TXT") == 0,
            "data CD lists its file");
     expect(fs_cd_tracks('H', ents, 8, &na) == 0 && na == 0,
            "data CD has no audio tracks");
@@ -1147,21 +1251,21 @@ test_cd_audio(void)
 
     n = 0;
     expect(fs_list_dir("Z:/", ents, 8, &n) == 0 && n == 2
-           && find_listed(ents, n, "Track 01") != NULL,
+               && find_listed(ents, n, "Track 01") != NULL,
            "failed directory of an audio CD still lists tracks");
     n = 99;
     e = fs_list_dir("Y:/", ents, 8, &n);
     expect(e != 0 && n == 0, "hybrid with no directory keeps the directory error");
 
     nd = fs_cd_drives(letters, 8);
-    expect(nd == 5 && cd_has(letters, nd, 'D') && cd_has(letters, nd, 'E') && cd_has(letters, nd, 'F')
-           && cd_has(letters, nd, 'G') && cd_has(letters, nd, 'H')
-           && !cd_has(letters, nd, 'C') && !cd_has(letters, nd, 'Z')
-           && !cd_has(letters, nd, 'Y'),
+    expect(nd == 5 && cd_has(letters, nd, 'D') && cd_has(letters, nd, 'E')
+               && cd_has(letters, nd, 'F') && cd_has(letters, nd, 'G')
+               && cd_has(letters, nd, 'H') && !cd_has(letters, nd, 'C')
+               && !cd_has(letters, nd, 'Z') && !cd_has(letters, nd, 'Y'),
            "drive list is the CD-ROM letters that have directories");
     na = 0;
-    expect(fs_cd_tracks(letters[2], ents, 8, &na) == 0 && na == 1
-           && letters[2] == 'F' && strcmp(ents[0].label, "Track 01") == 0,
+    expect(fs_cd_tracks(letters[2], ents, 8, &na) == 0 && na == 1 && letters[2] == 'F'
+               && strcmp(ents[0].label, "Track 01") == 0,
            "the second audio CD-ROM loads that disc's tracks");
 
     frame = 0;
@@ -1174,8 +1278,8 @@ test_cd_audio(void)
            "one stop pauses and stays busy");
     expect(plat_cd_resume('E') == 0, "resume continues");
     usleep(100000);
-    expect(plat_cd_position('E', &frame, &playing, &paused) == 0
-           && frame > 0 && playing && !paused,
+    expect(plat_cd_position('E', &frame, &playing, &paused) == 0 && frame > 0 && playing
+               && !paused,
            "Linux playback advances the Red Book clock");
     expect(plat_cd_stop('E') == 0 && plat_cd_stop('E') == 0 && !plat_cd_busy('E'),
            "a second stop leaves the drive idle");
@@ -1219,15 +1323,15 @@ test_cd_audio(void)
     expect(fs_is_dir("E:/") == 1 && fs_exists("E:/") == 1,
            "a playing CD root is a folder without a directory lookup");
     expect(fs_is_dir("E:/Track 01") == 0 && fs_exists("E:/Track 01") == 0
-           && plat_cd_busy('E'),
+               && plat_cd_busy('E'),
            "a playing track is not looked up on the disc");
     n = 0;
     expect(fs_list_dir("E:/", ents, 8, &n) == 0
-           && find_listed(ents, n, "Track 01") != NULL,
+               && find_listed(ents, n, "Track 01") != NULL,
            "a new list during playback shows the audio tracks");
     na = 0;
-    expect(fs_cd_audio('E', audio, 4, &na) == 0 && na == 2
-           && audio[0].number == 1 && audio[0].frames == 13500ul,
+    expect(fs_cd_audio('E', audio, 4, &na) == 0 && na == 2 && audio[0].number == 1
+               && audio[0].frames == 13500ul,
            "track info during playback uses the stored table");
     plat_log_close();
     saw_e = 0;
@@ -1259,19 +1363,19 @@ test_cd_audio(void)
         }
         fclose(log);
     }
-    expect(saw_store >= 2,
-           "playing track and root skip the directory lookup");
+    expect(saw_store >= 2, "playing track and root skip the directory lookup");
     unlink("dosroot/E.CDA");
     expect(model != NULL && fs_model_reload(model) == 0
-           && find_record(&model->listing, "Track 01") != NULL,
+               && find_record(&model->listing, "Track 01") != NULL,
            "reload during playback keeps the stored tracks");
     n = 7;
     expect(fs_list_dir("E:/", ents, 8, &n) == 0 && n == 2
-           && find_listed(ents, n, "Track 01") != NULL,
+               && find_listed(ents, n, "Track 01") != NULL,
            "a new list during playback keeps the stored tracks");
-    expect(plat_cd_stop('E') == 0 && plat_cd_stop('E') == 0, "stop after the busy list");
+    expect(plat_cd_stop('E') == 0 && plat_cd_stop('E') == 0,
+           "stop after the busy list");
     expect(model != NULL && fs_model_reload(model) == 0
-           && find_record(&model->listing, "Track 01") == NULL,
+               && find_record(&model->listing, "Track 01") == NULL,
            "reload after stop reads the disc again");
     fs_model_release(model);
     expect(plat_cd_play('F', 0, 100000ul) == 0, "play the second audio CD");
@@ -1279,7 +1383,8 @@ test_cd_audio(void)
     expect(model != NULL && find_record(&model->listing, "Track 01") != NULL,
            "opening a playing audio CD lists its tracks");
     fs_model_release(model);
-    expect(plat_cd_stop('F') == 0 && plat_cd_stop('F') == 0, "stop the second audio CD");
+    expect(plat_cd_stop('F') == 0 && plat_cd_stop('F') == 0,
+           "stop the second audio CD");
 }
 
 static int g_srch_disc;
@@ -1289,8 +1394,8 @@ static unsigned long g_srch_hits;
 static unsigned long g_srch_seen;
 
 static void
-srch_discover(void *ctx, const char *title, const char *path,
-              unsigned long nfiles, unsigned long ndirs)
+srch_discover(void *ctx, const char *title, const char *path, unsigned long nfiles,
+              unsigned long ndirs)
 {
     (void)ctx;
     (void)title;
@@ -1441,8 +1546,8 @@ test_search(void)
     n = 7;
     trunc = 1;
     e = fs_search("", "C:/SRCH/IN", "", hits, 16, &n, &trunc, &h);
-    expect(e == EINVAL && n == 0 && trunc == 0 && g_srch_disc == 0
-           && g_srch_ends == 0, "empty search does not walk");
+    expect(e == EINVAL && n == 0 && trunc == 0 && g_srch_disc == 0 && g_srch_ends == 0,
+           "empty search does not walk");
     plat_log_open("SRCH-EMPTY.LOG");
     e = fs_search(NULL, "C:/SRCH/IN", NULL, hits, 16, &n, &trunc, NULL);
     plat_log_close();
@@ -1463,10 +1568,10 @@ test_search(void)
     trunc = 0;
     e = fs_search("HiT", "C:/SRCH/IN", "", hits, 16, &n, &trunc, &h);
     expect(e == 0 && trunc == 0 && g_srch_ends == 1
-           && hit_has(hits, n, "C:/SRCH/IN/HIT.TXT")
-           && !hit_has(hits, n, "C:/SRCH/OUT/HIT.TXT")
-           && !hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT")
-           && !hit_has(hits, n, "C:/SRCH/MISS.TXT"),
+               && hit_has(hits, n, "C:/SRCH/IN/HIT.TXT")
+               && !hit_has(hits, n, "C:/SRCH/OUT/HIT.TXT")
+               && !hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT")
+               && !hit_has(hits, n, "C:/SRCH/MISS.TXT"),
            "name match stays inside the location");
     expect(g_srch_hits == 1 && g_srch_seen == 6,
            "search discover reports one hit in six entries");
@@ -1474,14 +1579,13 @@ test_search(void)
 
     n = 0;
     e = fs_search("*.txt", "C:/SRCH/IN", "", hits, 16, &n, &trunc, NULL);
-    expect(e == 0 && n == 3
-           && hit_has(hits, n, "C:/SRCH/IN/HIT.TXT")
-           && hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT")
-           && hit_has(hits, n, "C:/SRCH/IN/NAMEONLY.TXT")
-           && !hit_has(hits, n, "C:/SRCH/IN/NUL.BIN")
-           && !hit_has(hits, n, "C:/SRCH/IN/NOTE.TXT.BAK")
-           && !hit_has(hits, n, "C:/SRCH/IN/NEST")
-           && !hit_has(hits, n, "C:/SRCH/OUT/HIT.TXT"),
+    expect(e == 0 && n == 3 && hit_has(hits, n, "C:/SRCH/IN/HIT.TXT")
+               && hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT")
+               && hit_has(hits, n, "C:/SRCH/IN/NAMEONLY.TXT")
+               && !hit_has(hits, n, "C:/SRCH/IN/NUL.BIN")
+               && !hit_has(hits, n, "C:/SRCH/IN/NOTE.TXT.BAK")
+               && !hit_has(hits, n, "C:/SRCH/IN/NEST")
+               && !hit_has(hits, n, "C:/SRCH/OUT/HIT.TXT"),
            "a *.txt pattern lists names ending in .txt");
     n = 0;
     e = fs_search("H?T.TXT", "C:/SRCH/IN", "", hits, 16, &n, &trunc, NULL);
@@ -1489,26 +1593,25 @@ test_search(void)
            "a question mark matches one character");
     n = 0;
     e = fs_search("*.txt", "C:/SRCH/IN", "alpha", hits, 16, &n, &trunc, NULL);
-    expect(e == 0 && n == 2
-           && hit_has(hits, n, "C:/SRCH/IN/HIT.TXT")
-           && hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT")
-           && !hit_has(hits, n, "C:/SRCH/IN/NAMEONLY.TXT"),
+    expect(e == 0 && n == 2 && hit_has(hits, n, "C:/SRCH/IN/HIT.TXT")
+               && hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT")
+               && !hit_has(hits, n, "C:/SRCH/IN/NAMEONLY.TXT"),
            "a wildcard name still has to match the text");
 
     n = 0;
     e = fs_search("nest", "C:/SRCH/IN", "", hits, 16, &n, &trunc, NULL);
     expect(e == 0 && hit_has(hits, n, "C:/SRCH/IN/NEST")
-           && !hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT"),
+               && !hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT"),
            "a folder matches by name");
 
     n = 0;
     e = fs_search("", "C:/SRCH/IN", "AlPhA", hits, 16, &n, &trunc, NULL);
     expect(e == 0 && hit_has(hits, n, "C:/SRCH/IN/HIT.TXT")
-           && hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT")
-           && !hit_has(hits, n, "C:/SRCH/IN/NAMEONLY.TXT")
-           && !hit_has(hits, n, "C:/SRCH/IN/NEST")
-           && !hit_has(hits, n, "C:/SRCH/OUT/HIT.TXT")
-           && !hit_has(hits, n, "C:/SRCH/MISS.TXT"),
+               && hit_has(hits, n, "C:/SRCH/IN/NEST/DEEP.TXT")
+               && !hit_has(hits, n, "C:/SRCH/IN/NAMEONLY.TXT")
+               && !hit_has(hits, n, "C:/SRCH/IN/NEST")
+               && !hit_has(hits, n, "C:/SRCH/OUT/HIT.TXT")
+               && !hit_has(hits, n, "C:/SRCH/MISS.TXT"),
            "text match skips folders and stays inside the location");
 
     n = 0;
@@ -1580,7 +1683,7 @@ test_search(void)
     n = 0;
     e = fs_search("", "C:/SRCHZIP/PACK.ZIP", "inner", hits, 16, &n, &trunc, NULL);
     expect(e == 0 && hit_has(hits, n, "C:/SRCHZIP/PACK.ZIP/SUB/IN.TXT")
-           && !hit_has(hits, n, "C:/SRCHZIP/PACK.ZIP/SUB"),
+               && !hit_has(hits, n, "C:/SRCHZIP/PACK.ZIP/SUB"),
            "a folder inside a zip is not a text hit");
     n = 0;
     e = fs_search("sub", "C:/SRCHZIP/PACK.ZIP", "", hits, 16, &n, &trunc, NULL);
@@ -1596,10 +1699,10 @@ test_search(void)
     e = fs_search("flopnote", "A:/", "secretphrase", hits, 16, &n, &trunc, NULL);
     plat_log_close();
     expect(e == 0 && hit_has(hits, n, "A:/FLOPNOTE.TXT")
-           && log_has("C:/SRCH-A.LOG", "search drive A: query")
-           && log_has("C:/SRCH-A.LOG", "search A:/:")
-           && !log_has("C:/SRCH-A.LOG", "secretphrase")
-           && !log_has("C:/SRCH-A.LOG", "media A:"),
+               && log_has("C:/SRCH-A.LOG", "search drive A: query")
+               && log_has("C:/SRCH-A.LOG", "search A:/:")
+               && !log_has("C:/SRCH-A.LOG", "secretphrase")
+               && !log_has("C:/SRCH-A.LOG", "media A:"),
            "a floppy search is logged before the read");
 
     plat_log_open("SRCH-C.LOG");
@@ -1607,29 +1710,31 @@ test_search(void)
     e = fs_search("hit", "C:/SRCH", "", hits, 16, &n, &trunc, NULL);
     plat_log_close();
     expect(e == 0 && log_has("C:/SRCH-C.LOG", "search C:/SRCH:")
-           && !log_has("C:/SRCH-C.LOG", "search drive"),
+               && !log_has("C:/SRCH-C.LOG", "search drive"),
            "a hard disk search does not log a removable query");
 
-    expect(fs_search_default_location("C:/DOCS", "C:/OTHER", "C:/",
-                                      loc, (int)sizeof(loc)) == 0
-           && strcmp(loc, "C:/DOCS") == 0,
-           "the front files window is the default location");
-    expect(fs_search_default_location("", "c:/docs/", "D:/FINDER",
-                                      loc, (int)sizeof(loc)) == 0
-           && strcmp(loc, "C:/docs") == 0,
-           "an empty front path uses the top files window");
-    expect(fs_search_default_location(NULL, NULL, "D:/FINDER",
-                                      loc, (int)sizeof(loc)) == 0
-           && strcmp(loc, "D:/") == 0,
+    expect(
+        fs_search_default_location("C:/DOCS", "C:/OTHER", "C:/", loc, (int)sizeof(loc))
+                == 0
+            && strcmp(loc, "C:/DOCS") == 0,
+        "the front files window is the default location");
+    expect(
+        fs_search_default_location("", "c:/docs/", "D:/FINDER", loc, (int)sizeof(loc))
+                == 0
+            && strcmp(loc, "C:/docs") == 0,
+        "an empty front path uses the top files window");
+    expect(fs_search_default_location(NULL, NULL, "D:/FINDER", loc, (int)sizeof(loc))
+                   == 0
+               && strcmp(loc, "D:/") == 0,
            "no files window uses the install drive");
-    expect(fs_search_default_location(NULL, NULL, "C:/",
-                                      loc, (int)sizeof(loc)) == 0
-           && strcmp(loc, "C:/") == 0,
+    expect(fs_search_default_location(NULL, NULL, "C:/", loc, (int)sizeof(loc)) == 0
+               && strcmp(loc, "C:/") == 0,
            "an install at C:/ stays at C:/");
-    expect(fs_search_default_location(NULL, NULL, "d:\\finder\\bin",
-                                      loc, (int)sizeof(loc)) == 0
-           && strcmp(loc, "D:/") == 0,
-           "a DOS install path uses that drive root");
+    expect(
+        fs_search_default_location(NULL, NULL, "d:\\finder\\bin", loc, (int)sizeof(loc))
+                == 0
+            && strcmp(loc, "D:/") == 0,
+        "a DOS install path uses that drive root");
 }
 
 struct DynamicSearchTest {
@@ -1645,18 +1750,20 @@ dynamic_compare(const void *a, const void *b)
 }
 
 static void
-dynamic_discover(void *ctx, const char *title, const char *path,
-                 unsigned long hits, unsigned long seen)
+dynamic_discover(void *ctx, const char *title, const char *path, unsigned long hits,
+                 unsigned long seen)
 {
     struct DynamicSearchTest *test;
     int i;
 
-    (void)title; (void)path; (void)seen;
+    (void)title;
+    (void)path;
+    (void)seen;
     test = (struct DynamicSearchTest *)ctx;
     expect((int)hits <= *test->capacity, "live hit pointer grows before publication");
     for (i = 0; i < (int)hits; i++) {
         expect((*test->hits)[i].name[0] == 'F'
-               && strstr((*test->hits)[i].path, (*test->hits)[i].name) != NULL,
+                   && strstr((*test->hits)[i].path, (*test->hits)[i].name) != NULL,
                "live hits survive growth and sorting");
     }
     if (hits > 1) {
@@ -1699,8 +1806,8 @@ test_dynamic_search(void)
     }
     hits = NULL;
     cap = 0;
-    err = fs_search_dynamic("NO_MATCH", "C:/DYNSEARCH", "", &hits, &cap,
-                            FS_MAX_ENTRIES, &n, &truncated, NULL);
+    err = fs_search_dynamic("NO_MATCH", "C:/DYNSEARCH", "", &hits, &cap, FS_MAX_ENTRIES,
+                            &n, &truncated, NULL);
     expect(err == 0 && n == 0 && hits == NULL && cap == 0,
            "no matches allocate no result array");
     memset(&test, 0, sizeof(test));
@@ -1711,10 +1818,10 @@ test_dynamic_search(void)
     hooks.discover = dynamic_discover;
     hooks.pump = dynamic_cancel;
     hooks.end = dynamic_end;
-    err = fs_search_dynamic("*.TXT", "C:/DYNSEARCH", "", &hits, &cap,
-                            FS_MAX_ENTRIES, &n, &truncated, &hooks);
+    err = fs_search_dynamic("*.TXT", "C:/DYNSEARCH", "", &hits, &cap, FS_MAX_ENTRIES,
+                            &n, &truncated, &hooks);
     expect(err == 0 && n == 70 && cap >= n && cap < 140 && !truncated
-           && test.end_calls == 1 && test.last == n,
+               && test.end_calls == 1 && test.last == n,
            "results grow with matches while callbacks sort the live array");
     plat_block_free(hits);
     hits = NULL;
@@ -1722,8 +1829,8 @@ test_dynamic_search(void)
     test.fail_at = 16;
     test.last = test.end_calls = 0;
     plat_log_open("DYNAMIC.LOG");
-    err = fs_search_dynamic("*.TXT", "C:/DYNSEARCH", "", &hits, &cap,
-                            FS_MAX_ENTRIES, &n, &truncated, &hooks);
+    err = fs_search_dynamic("*.TXT", "C:/DYNSEARCH", "", &hits, &cap, FS_MAX_ENTRIES,
+                            &n, &truncated, &hooks);
     fail_block_growth = 0;
     plat_log_close();
     expect(err == ENOMEM && n == 16 && cap == 16 && test.end_calls == 1,
@@ -1736,13 +1843,13 @@ test_dynamic_search(void)
     test.fail_at = 0;
     test.cancel_at = 17;
     test.last = test.end_calls = 0;
-    err = fs_search_dynamic("*.TXT", "C:/DYNSEARCH", "", &hits, &cap,
-                            FS_MAX_ENTRIES, &n, &truncated, &hooks);
+    err = fs_search_dynamic("*.TXT", "C:/DYNSEARCH", "", &hits, &cap, FS_MAX_ENTRIES,
+                            &n, &truncated, &hooks);
     expect(err == FS_ERR_CANCEL && n == 17 && cap == 32 && test.end_calls == 1,
            "Cancel preserves matches across a result-buffer relocation");
     test.cancel_at = 0;
-    err = fs_search_dynamic("*.TXT", "C:/DYNSEARCH", "", &hits, &cap,
-                            32, &n, &truncated, NULL);
+    err = fs_search_dynamic("*.TXT", "C:/DYNSEARCH", "", &hits, &cap, 32, &n,
+                            &truncated, NULL);
     expect(err == FS_ERR_TOOMANY && n == 32 && truncated,
            "dynamic results retain the caller's hit limit");
     plat_block_free(hits);
@@ -1758,7 +1865,8 @@ test_model_storage(void)
     plat_host_path("C:/MEMPOOL", host, (int)sizeof(host));
     expect(mkdir(host, 0755) == 0, "create memory listing directory");
     m = fs_model_acquire("C:/MEMPOOL");
-    expect(m != NULL && m->listing.n == 0 && m->listing.ents == NULL && m->listing.capacity == 0,
+    expect(m != NULL && m->listing.n == 0 && m->listing.ents == NULL
+               && m->listing.capacity == 0,
            "empty listing keeps no entry buffer");
     fs_model_release(m);
     for (i = 0; i <= FS_MAX_ENTRIES; i++) {
@@ -1768,32 +1876,35 @@ test_model_storage(void)
     fail_block_growth = 1;
     m = fs_model_acquire("C:/MEMPOOL");
     expect(m != NULL && m->load_err == ENOMEM && m->listing.n == 0
-           && m->listing.ents == NULL && m->listing.capacity == 0,
+               && m->listing.ents == NULL && m->listing.capacity == 0,
            "growth failure clears partial listing and frees storage");
     fail_block_growth = 0;
     fail_arena_bytes = 512;
-    expect(fs_model_reload(m) == ENOMEM && m->listing.n == 0
-           && m->listing.names == NULL && m->listing.ents == NULL,
+    expect(fs_model_reload(m) == ENOMEM && m->listing.n == 0 && m->listing.names == NULL
+               && m->listing.ents == NULL,
            "arena relocation failure clears owned records and name storage");
     fail_arena_bytes = 0;
     expect(fs_model_reload(m) == FS_ERR_TOOMANY && m->listing.n == FS_MAX_ENTRIES
-           && m->listing.capacity == FS_MAX_ENTRIES && m->listing.truncated,
+               && m->listing.capacity == FS_MAX_ENTRIES && m->listing.truncated,
            "reload after failed growth retains the 2048 entry limit");
     expect(m->listing.names_used == (unsigned long)FS_MAX_ENTRIES * 10ul
-           && m->listing.names_capacity < (unsigned long)FS_MAX_ENTRIES * FS_NAME_N,
+               && m->listing.names_capacity < (unsigned long)FS_MAX_ENTRIES * FS_NAME_N,
            "full short-name listing stores actual name bytes, not 256-byte slots");
-    expect(sizeof(FolderRecord) < sizeof(FolderEntry), "owned records omit filename arrays");
+    expect(sizeof(FolderRecord) < sizeof(FolderEntry),
+           "owned records omit filename arrays");
     shared = fs_model_acquire("C:/MEMPOOL");
     expect(shared == m && m->refs == 2, "same listing shares its allocation");
     fs_model_release(shared);
-    expect(m->refs == 1 && m->listing.ents != NULL, "one remaining reference keeps rows");
+    expect(m->refs == 1 && m->listing.ents != NULL,
+           "one remaining reference keeps rows");
     for (i = 1; i <= FS_MAX_ENTRIES; i++) {
         snprintf(logical, sizeof(logical), "C:/MEMPOOL/F%04d.TXT", i);
         plat_host_path(logical, host, (int)sizeof(host));
         expect(unlink(host) == 0, "remove listing fixture");
     }
-    expect(fs_model_reload(m) == 0 && m->listing.n == 1 && m->listing.capacity < FS_MAX_ENTRIES
-           && !m->listing.truncated && strcmp(m->listing.ents[0].label, "F0000.TXT") == 0,
+    expect(fs_model_reload(m) == 0 && m->listing.n == 1
+               && m->listing.capacity < FS_MAX_ENTRIES && !m->listing.truncated
+               && strcmp(m->listing.ents[0].label, "F0000.TXT") == 0,
            "refresh shrinks oversized storage and keeps remaining entry");
     fs_model_release(m);
     expect(m->listing.ents == NULL && m->listing.capacity == 0 && !m->in_use,
@@ -1872,14 +1983,12 @@ test_trash(void)
     char *two[2];
     int e, before;
 
-    expect(fs_trash_path(path, (int)sizeof(path)) == 0
-           && strcmp(path, "C:/TRASH") == 0,
+    expect(fs_trash_path(path, (int)sizeof(path)) == 0 && strcmp(path, "C:/TRASH") == 0,
            "trash path is the root of the program's hard disk");
     expect(fs_in_trash("C:/TRASH") && fs_in_trash("c:/trash/box")
-           && fs_in_trash("C:/TRASH/BOX/DEEP"),
+               && fs_in_trash("C:/TRASH/BOX/DEEP"),
            "Trash and every path inside it count as Trash");
-    expect(!fs_in_trash("C:/TRASHCAN") && !fs_in_trash("C:/BOX")
-           && !fs_in_trash(NULL),
+    expect(!fs_in_trash("C:/TRASHCAN") && !fs_in_trash("C:/BOX") && !fs_in_trash(NULL),
            "a name that only begins with TRASH is not inside Trash");
     expect(!fs_exists("C:/TRASH") && fs_trash_count() == 0,
            "a Trash folder is not created before a file is thrown away");
@@ -1903,7 +2012,7 @@ test_trash(void)
     e = fs_trash_move(one, 1, NULL);
     plat_log_close();
     expect(e == 0 && !fs_exists("C:/BOX/NOTE.TXT") && fs_is_dir("C:/TRASH")
-           && fs_exists("C:/TRASH/NOTE.TXT"),
+               && fs_exists("C:/TRASH/NOTE.TXT"),
            "throw away creates Trash and moves the file into it");
     expect(trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
            "the map records the original path");
@@ -1916,21 +2025,21 @@ test_trash(void)
         int ln;
 
         expect(fs_list_dir("C:/TRASH", ents, 4, &ln) == 0 && ln == 1
-               && strcmp(ents[0].label, "NOTE.TXT") == 0,
+                   && strcmp(ents[0].label, "NOTE.TXT") == 0,
                "Trash lists the thrown-away file and not the map");
         expect(plat_host_path("C:/TRASH/TRASH.MAP", from, (int)sizeof(from)) == 0
-               && plat_host_path("C:/TRASH.MAP", to, (int)sizeof(to)) == 0
-               && rename(from, to) == 0,
+                   && plat_host_path("C:/TRASH.MAP", to, (int)sizeof(to)) == 0
+                   && rename(from, to) == 0,
                "park the map at the disk root");
         fs_trash_invalidate();
-        expect(fs_trash_count() == 1
-               && trash_map_exists("C:/TRASH/TRASH.MAP")
-               && !trash_map_exists("C:/TRASH.MAP")
-               && trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
-               "a map left at the disk root moves into Trash");
+        expect(
+            fs_trash_count() == 1 && trash_map_exists("C:/TRASH/TRASH.MAP")
+                && !trash_map_exists("C:/TRASH.MAP")
+                && trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
+            "a map left at the disk root moves into Trash");
     }
     expect(log_has("C:/TRASH.LOG", "trash source C:/BOX/NOTE.TXT")
-           && log_has("C:/TRASH.LOG", "trash batch: 1 sources, error 0"),
+               && log_has("C:/TRASH.LOG", "trash batch: 1 sources, error 0"),
            "throw away logs the source and the result");
     one[0] = "C:/TRASH/NOTE.TXT";
     e = fs_trash_put_away(one, 1, NULL);
@@ -1942,11 +2051,11 @@ test_trash(void)
     write_file("C:/BOX/TRASH.MAP", "mine");
     one[0] = "C:/BOX/TRASH.MAP";
     e = fs_trash_move(one, 1, NULL);
-    expect(e == 0 && !fs_exists("C:/BOX/TRASH.MAP")
-           && fs_exists("C:/TRASH/TRASH (1).MAP")
-           && trash_map_has("C:/TRASH/TRASH.MAP", "TRASH (1).MAP", "C:/BOX/TRASH.MAP")
-           && fs_trash_count() == 1,
-           "a file named TRASH.MAP is kept under another name");
+    expect(
+        e == 0 && !fs_exists("C:/BOX/TRASH.MAP") && fs_exists("C:/TRASH/TRASH (1).MAP")
+            && trash_map_has("C:/TRASH/TRASH.MAP", "TRASH (1).MAP", "C:/BOX/TRASH.MAP")
+            && fs_trash_count() == 1,
+        "a file named TRASH.MAP is kept under another name");
     {
         char body[8];
         FILE *fp;
@@ -1963,36 +2072,37 @@ test_trash(void)
     one[0] = "C:/TRASH/TRASH (1).MAP";
     e = fs_trash_put_away(one, 1, NULL);
     expect(e == 0 && fs_exists("C:/BOX/TRASH.MAP")
-           && !fs_exists("C:/TRASH/TRASH (1).MAP") && fs_trash_count() == 0,
+               && !fs_exists("C:/TRASH/TRASH (1).MAP") && fs_trash_count() == 0,
            "Put Away restores a file that used the map name");
     expect(plat_host_path("C:/BOX/TRASH.MAP", host, (int)sizeof(host)) == 0
-           && unlink(host) == 0,
+               && unlink(host) == 0,
            "remove the restored TRASH.MAP");
 
     two[0] = "C:/BOX/NOTE.TXT";
     two[1] = "C:/OTHER/NOTE.TXT";
     e = fs_trash_move(two, 2, NULL);
     expect(fs_duplicate_candidate("C:/TRASH", "NOTE.TXT", 1, dup, (int)sizeof(dup)) == 0
-           && fs_join(landed, (int)sizeof(landed), "C:/TRASH", dup) == 0,
+               && fs_join(landed, (int)sizeof(landed), "C:/TRASH", dup) == 0,
            "duplicate name for the second note");
     expect(e == 0 && !fs_exists("C:/BOX/NOTE.TXT") && !fs_exists("C:/OTHER/NOTE.TXT")
-           && fs_exists("C:/TRASH/NOTE.TXT") && fs_exists(landed),
+               && fs_exists("C:/TRASH/NOTE.TXT") && fs_exists(landed),
            "a shared name is kept under another name");
     expect(trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT")
-           && trash_map_has("C:/TRASH/TRASH.MAP", dup, "C:/OTHER/NOTE.TXT"),
+               && trash_map_has("C:/TRASH/TRASH.MAP", dup, "C:/OTHER/NOTE.TXT"),
            "each thrown-away name keeps its own origin");
     two[0] = "C:/TRASH/NOTE.TXT";
     two[1] = landed;
     e = fs_trash_put_away(two, 2, NULL);
     expect(e == 0 && fs_exists("C:/BOX/NOTE.TXT") && fs_exists("C:/OTHER/NOTE.TXT")
-           && !fs_exists("C:/TRASH/NOTE.TXT") && !fs_exists(landed),
+               && !fs_exists("C:/TRASH/NOTE.TXT") && !fs_exists(landed),
            "Put Away restores both original names");
 
     one[0] = "C:/TREE/SUB";
     e = fs_trash_move(one, 1, NULL);
     expect(e == 0 && !fs_exists("C:/TREE/SUB") && fs_exists("C:/TRASH/SUB/IN.TXT"),
            "a folder moves into Trash with its contents");
-    expect(trash_map_has("C:/TRASH/TRASH.MAP", "SUB", "C:/TREE/SUB"), "the folder origin is the folder path");
+    expect(trash_map_has("C:/TRASH/TRASH.MAP", "SUB", "C:/TREE/SUB"),
+           "the folder origin is the folder path");
     one[0] = "C:/TRASH/SUB";
     e = fs_trash_put_away(one, 1, NULL);
     expect(e == 0 && fs_exists("C:/TREE/SUB/IN.TXT") && !fs_exists("C:/TRASH/SUB"),
@@ -2034,7 +2144,7 @@ test_trash(void)
     expect(e == 0 && fs_exists("C:/TRASH/MOVED.TXT") && !fs_exists("C:/TRASH/NOTE.TXT"),
            "rename inside Trash changes the file name");
     expect(trash_map_has("C:/TRASH/TRASH.MAP", "MOVED.TXT", "C:/BOX/NOTE.TXT")
-           && !trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
+               && !trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
            "rename inside Trash updates the map key");
     one[0] = "C:/TRASH/MOVED.TXT";
     e = fs_trash_put_away(one, 1, NULL);
@@ -2054,14 +2164,14 @@ test_trash(void)
     one[0] = "C:/OTHER/NOTE.TXT";
     e = fs_trash_move(one, 1, NULL);
     expect(e == 0 && fs_exists("C:/TRASH/NOTE.TXT")
-           && trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/OTHER/NOTE.TXT")
-           && !trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
+               && trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/OTHER/NOTE.TXT")
+               && !trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
            "a later file does not inherit the old origin");
 
     one[0] = "C:/TRASH/NOTE.TXT";
     e = fs_delete(one, 1, NULL);
     expect(e == 0 && !fs_exists("C:/TRASH/NOTE.TXT")
-           && !trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/OTHER/NOTE.TXT"),
+               && !trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/OTHER/NOTE.TXT"),
            "deleting a Trash file drops its map line");
 
     one[0] = "C:/HOLD/STAY.TXT";
@@ -2071,7 +2181,7 @@ test_trash(void)
     one[0] = "C:/TRASH/STAY.TXT";
     e = fs_trash_move(one, 1, NULL);
     expect(e == 0 && fs_trash_count() == before && fs_exists("C:/TRASH/STAY.TXT")
-           && !fs_exists("C:/HOLD/STAY.TXT"),
+               && !fs_exists("C:/HOLD/STAY.TXT"),
            "an item already in Trash stays where it is");
 
     one[0] = "C:/TRASH";
@@ -2084,19 +2194,19 @@ test_trash(void)
            "a volume root cannot be thrown away");
 
     e = fs_trash_empty(NULL);
-    expect(e == 0 && fs_is_dir("C:/TRASH")
-           && !fs_exists("C:/TRASH/PLAIN.TXT") && !fs_exists("C:/TRASH/LEFT.TXT")
-           && !fs_exists("C:/TRASH/STAY.TXT") && !fs_exists("C:/TRASH/COPY.TXT")
-           && fs_trash_count() == 0 && !trash_map_exists("C:/TRASH/TRASH.MAP")
-           && !trash_map_exists("C:/TRASH.MAP"),
+    expect(e == 0 && fs_is_dir("C:/TRASH") && !fs_exists("C:/TRASH/PLAIN.TXT")
+               && !fs_exists("C:/TRASH/LEFT.TXT") && !fs_exists("C:/TRASH/STAY.TXT")
+               && !fs_exists("C:/TRASH/COPY.TXT") && fs_trash_count() == 0
+               && !trash_map_exists("C:/TRASH/TRASH.MAP")
+               && !trash_map_exists("C:/TRASH.MAP"),
            "Empty Trash removes the children and the map");
     write_file("C:/TRASH/AGAIN.TXT", "a");
     expect(fs_rename("C:/TRASH/AGAIN.TXT", "TRASH.MAP") == EEXIST
-           && fs_exists("C:/TRASH/AGAIN.TXT")
-           && !trash_map_exists("C:/TRASH/TRASH.MAP"),
+               && fs_exists("C:/TRASH/AGAIN.TXT")
+               && !trash_map_exists("C:/TRASH/TRASH.MAP"),
            "the map name stays reserved in Trash");
     expect(fs_mkdir("C:/TRASH", "TRASH.TMP") == EEXIST
-           && !fs_exists("C:/TRASH/TRASH.TMP"),
+               && !fs_exists("C:/TRASH/TRASH.TMP"),
            "New Folder cannot use the map's temporary name");
     one[0] = "C:/TRASH/AGAIN.TXT";
     expect(fs_delete(one, 1, NULL) == 0 && !fs_exists("C:/TRASH/AGAIN.TXT"),
@@ -2107,8 +2217,7 @@ test_trash(void)
     write_file("C:/TRASH", "file");
     expect(fs_ensure_trash() == ENOTDIR, "a file named TRASH is not a folder");
     expect(unlink(host) == 0, "remove the file named TRASH");
-    expect(fs_ensure_trash() == 0 && fs_is_dir("C:/TRASH"),
-           "Trash is a folder again");
+    expect(fs_ensure_trash() == 0 && fs_is_dir("C:/TRASH"), "Trash is a folder again");
 
     {
         char drive[PLAT_PATH_N];
@@ -2137,19 +2246,19 @@ test_trash(void)
         ve = fs_volume_letter('E');
         expect(vd != NULL && vd->drive == PLAT_DRIVE_HARD, "I is a hard disk");
         expect(fs_volume_letter('D') != NULL
-               && fs_volume_letter('D')->drive == PLAT_DRIVE_CDROM,
+                   && fs_volume_letter('D')->drive == PLAT_DRIVE_CDROM,
                "D stays a CD-ROM");
         expect(va != NULL && va->drive == PLAT_DRIVE_FLOPPY, "A is a floppy");
         expect(ve != NULL && ve->drive == PLAT_DRIVE_CDROM, "E is a CD-ROM");
         expect(fs_trash_for('I', path, (int)sizeof(path)) == 0
-               && strcmp(path, "I:/TRASH") == 0,
+                   && strcmp(path, "I:/TRASH") == 0,
                "I Trash is at the root of I");
         expect(fs_trash_for('A', path, (int)sizeof(path)) != 0
-               && fs_trash_for('D', path, (int)sizeof(path)) != 0
-               && fs_trash_for('E', path, (int)sizeof(path)) != 0,
+                   && fs_trash_for('D', path, (int)sizeof(path)) != 0
+                   && fs_trash_for('E', path, (int)sizeof(path)) != 0,
                "a floppy and a CD-ROM have no Trash path");
         expect(!fs_exists("I:/TRASH") && !fs_exists("A:/TRASH")
-               && !fs_exists("D:/TRASH") && !fs_exists("E:/TRASH"),
+                   && !fs_exists("D:/TRASH") && !fs_exists("E:/TRASH"),
                "a hard disk has no Trash folder before a file is thrown away");
 
         make_dir("I:/BOX");
@@ -2159,26 +2268,31 @@ test_trash(void)
         one[0] = "I:/BOX/NOTE.TXT";
         e = fs_trash_move(one, 1, NULL);
         expect(e == 0 && fs_is_dir("I:/TRASH") && fs_exists("I:/TRASH/NOTE.TXT")
-               && !fs_exists("C:/TRASH/NOTE.TXT") && !fs_exists("I:/BOX/NOTE.TXT")
-               && !fs_exists("A:/TRASH") && !fs_exists("D:/TRASH")
-               && !fs_exists("E:/TRASH"),
+                   && !fs_exists("C:/TRASH/NOTE.TXT") && !fs_exists("I:/BOX/NOTE.TXT")
+                   && !fs_exists("A:/TRASH") && !fs_exists("D:/TRASH")
+                   && !fs_exists("E:/TRASH"),
                "a file on I moves into I Trash");
-        expect(trash_map_has("I:/TRASH/TRASH.MAP", "NOTE.TXT", "I:/BOX/NOTE.TXT")
-               && !trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "I:/BOX/NOTE.TXT")
-               && !trash_map_exists("I:/TRASH.MAP") && !trash_map_exists("C:/TRASH.MAP"),
-               "I records the origin on its own map");
+        expect(
+            trash_map_has("I:/TRASH/TRASH.MAP", "NOTE.TXT", "I:/BOX/NOTE.TXT")
+                && !trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "I:/BOX/NOTE.TXT")
+                && !trash_map_exists("I:/TRASH.MAP")
+                && !trash_map_exists("C:/TRASH.MAP"),
+            "I records the origin on its own map");
         one[0] = "I:/TRASH/NOTE.TXT";
         e = fs_trash_put_away(one, 1, NULL);
-        expect(e == 0 && fs_exists("I:/BOX/NOTE.TXT") && !fs_exists("I:/TRASH/NOTE.TXT"),
+        expect(e == 0 && fs_exists("I:/BOX/NOTE.TXT")
+                   && !fs_exists("I:/TRASH/NOTE.TXT"),
                "Put Away restores a file onto its own disk");
 
         one[0] = "A:/FLOPPY.TXT";
         e = fs_trash_move(one, 1, NULL);
-        expect(e == FS_ERR_NOTRASH && fs_exists("A:/FLOPPY.TXT") && !fs_exists("A:/TRASH"),
+        expect(e == FS_ERR_NOTRASH && fs_exists("A:/FLOPPY.TXT")
+                   && !fs_exists("A:/TRASH"),
                "a floppy file is not thrown away");
         one[0] = "D:/NOTE.TXT";
         e = fs_trash_move(one, 1, NULL);
-        expect(e == FS_ERR_NOTRASH && fs_exists("D:/NOTE.TXT") && !fs_exists("D:/TRASH"),
+        expect(e == FS_ERR_NOTRASH && fs_exists("D:/NOTE.TXT")
+                   && !fs_exists("D:/TRASH"),
                "a file on a CD-ROM stays on the disc");
         one[0] = "E:/DISC.TXT";
         e = fs_trash_move(one, 1, NULL);
@@ -2190,17 +2304,18 @@ test_trash(void)
         two[0] = "C:/BOX/SIDE.TXT";
         two[1] = "I:/BOX/SIDE.TXT";
         e = fs_trash_move(two, 2, NULL);
-        expect(e == 0 && fs_exists("C:/TRASH/SIDE.TXT") && fs_exists("I:/TRASH/SIDE.TXT")
-               && !fs_exists("C:/TRASH/I") && !fs_exists("I:/TRASH/C"),
+        expect(e == 0 && fs_exists("C:/TRASH/SIDE.TXT")
+                   && fs_exists("I:/TRASH/SIDE.TXT") && !fs_exists("C:/TRASH/I")
+                   && !fs_exists("I:/TRASH/C"),
                "each file stays on the disk it came from");
         expect(fs_trash_count() == 2, "Trash count adds every hard disk");
         e = fs_trash_empty(NULL);
         expect(e == 0 && fs_is_dir("C:/TRASH") && fs_is_dir("I:/TRASH")
-               && !fs_exists("C:/TRASH/SIDE.TXT") && !fs_exists("I:/TRASH/SIDE.TXT")
-               && fs_trash_count() == 0
-               && !trash_map_exists("C:/TRASH/TRASH.MAP")
-               && !trash_map_exists("I:/TRASH/TRASH.MAP")
-               && !trash_map_exists("C:/TRASH.MAP") && !trash_map_exists("I:/TRASH.MAP"),
+                   && !fs_exists("C:/TRASH/SIDE.TXT") && !fs_exists("I:/TRASH/SIDE.TXT")
+                   && fs_trash_count() == 0 && !trash_map_exists("C:/TRASH/TRASH.MAP")
+                   && !trash_map_exists("I:/TRASH/TRASH.MAP")
+                   && !trash_map_exists("C:/TRASH.MAP")
+                   && !trash_map_exists("I:/TRASH.MAP"),
                "Empty Trash clears every hard disk and leaves the folders");
     }
 }
@@ -2310,12 +2425,12 @@ main(void)
         const Volume *vc;
         char lab[16];
         vc = fs_volume_letter('C');
-        expect(vc != NULL && strcmp(vc->label, "MS-DOS") == 0,
-               "C label from drive");
+        expect(vc != NULL && strcmp(vc->label, "MS-DOS") == 0, "C label from drive");
         expect(vc != NULL && vc->media == 1 && vc->total_k > 0,
                "hard disk size is read at scan");
         expect(plat_volume_label('C', lab, (int)sizeof(lab)) == 0
-               && strcmp(lab, "MS-DOS") == 0, "plat C.VOL MS-DOS");
+                   && strcmp(lab, "MS-DOS") == 0,
+               "plat C.VOL MS-DOS");
     }
     {
         char apath[PLAT_PATH_N];
@@ -2327,8 +2442,7 @@ main(void)
         FolderEntry ents[4];
         int nlist;
 
-        expect(plat_host_path("A:/", apath, (int)sizeof(apath)) == 0,
-               "A host path");
+        expect(plat_host_path("A:/", apath, (int)sizeof(apath)) == 0, "A host path");
         mkdir(apath, 0755);
         fp = fopen("dosroot/A.VOL", "wb");
         expect(fp != NULL, "write A.VOL");
@@ -2337,32 +2451,29 @@ main(void)
             fclose(fp);
         }
         expect(fs_refresh_volumes() >= 1 && fs_volume_letter('A') != NULL
-               && fs_volume_letter('A')->drive == PLAT_DRIVE_FLOPPY,
+                   && fs_volume_letter('A')->drive == PLAT_DRIVE_FLOPPY,
                "volume A is a floppy");
         va = fs_volume_letter('A');
-        expect(va != NULL && va->media == 0 && va->label[0] == '\0'
-               && va->total_k == 0 && va->free_k == 0,
+        expect(va != NULL && va->media == 0 && va->label[0] == '\0' && va->total_k == 0
+                   && va->free_k == 0,
                "floppy scan leaves size and label empty");
         expect(plat_volume_label('A', lab, (int)sizeof(lab)) == 0
-               && strcmp(lab, "ONE") == 0,
+                   && strcmp(lab, "ONE") == 0,
                "A.VOL is readable and the scan did not copy it");
         expect(fs_list_dir("A:/", ents, 4, &nlist) == 0,
                "list A without reading its size");
         va = fs_volume_letter('A');
-        expect(va != NULL && va->media == 0,
-               "listing alone does not read floppy size");
+        expect(va != NULL && va->media == 0, "listing alone does not read floppy size");
         expect(fs_volume_mount('A') == 0, "Get Info lists the floppy");
         va = fs_volume_letter('A');
-        expect(va != NULL && va->media == 1
-               && strcmp(va->label, "ONE") == 0 && va->total_k > 0
-               && va->free_k > 0,
+        expect(va != NULL && va->media == 1 && strcmp(va->label, "ONE") == 0
+                   && va->total_k > 0 && va->free_k > 0,
                "Get Info stores floppy size and label");
         ma = fs_model_acquire("A:/");
         va = fs_volume_letter('A');
         expect(ma != NULL && va != NULL && va->media == 1
-               && strcmp(va->label, "ONE") == 0 && va->total_k > 0
-               && ma->disk_total_k == va->total_k
-               && ma->disk_free_k == va->free_k,
+                   && strcmp(va->label, "ONE") == 0 && va->total_k > 0
+                   && ma->disk_total_k == va->total_k && ma->disk_free_k == va->free_k,
                "opening A reads size and label");
         fp = fopen("dosroot/A.VOL", "wb");
         if (fp != NULL) {
@@ -2376,29 +2487,28 @@ main(void)
         expect(fs_model_reload(ma) == 0, "reopen A");
         va = fs_volume_letter('A');
         expect(va != NULL && va->media == 1 && strcmp(va->label, "TWO") == 0
-               && ma->disk_total_k == va->total_k,
+                   && ma->disk_total_k == va->total_k,
                "a later open refreshes the floppy label");
         miss = fs_model_acquire("A:/NOSUCH");
         va = fs_volume_letter('A');
         expect(miss != NULL && va != NULL && va->media == 1
-               && strcmp(va->label, "TWO") == 0,
+                   && strcmp(va->label, "TWO") == 0,
                "a missing folder does not clear the disc");
         fs_model_release(miss);
         expect(rmdir(apath) == 0, "remove floppy root");
         expect(fs_model_reload(ma) != 0, "open with no floppy media fails");
         va = fs_volume_letter('A');
-        expect(va != NULL && va->media == 0 && va->label[0] == '\0'
-               && va->total_k == 0 && va->free_k == 0,
+        expect(va != NULL && va->media == 0 && va->label[0] == '\0' && va->total_k == 0
+                   && va->free_k == 0,
                "no media clears the floppy size and label");
         expect(fs_volume_mount('A') != 0, "Get Info with no floppy fails");
         va = fs_volume_letter('A');
-        expect(va != NULL && va->media == 0 && va->total_k == 0
-               && va->free_k == 0,
+        expect(va != NULL && va->media == 0 && va->total_k == 0 && va->free_k == 0,
                "failed Get Info leaves the floppy empty");
         fs_model_release(ma);
     }
     expect(fs_volume_letter('C') != NULL
-           && fs_volume_letter('C')->drive == PLAT_DRIVE_HARD,
+               && fs_volume_letter('C')->drive == PLAT_DRIVE_HARD,
            "C is a hard disk");
     {
         char dpath[PLAT_PATH_N];
@@ -2436,23 +2546,21 @@ main(void)
         file = find_listed(dents, nlist, "NOTE.TXT");
         ent = find_listed(dents, nlist, "SUB");
         expect(file != NULL && (file->attr & FS_ATTR_DIR) == 0
-               && (file->attr & FS_ATTR_RDONLY) == 0,
+                   && (file->attr & FS_ATTR_RDONLY) == 0,
                "a file on a CD-ROM has no lock bit");
         expect(ent != NULL && (ent->attr & FS_ATTR_DIR) != 0
-               && (ent->attr & FS_ATTR_RDONLY) != 0
-               && access(sub, W_OK) == 0,
+                   && (ent->attr & FS_ATTR_RDONLY) != 0 && access(sub, W_OK) == 0,
                "a folder on a CD-ROM is read-only");
-        expect(vd != NULL && vd->media == 0 && vd->label[0] == '\0'
-               && vd->total_k == 0,
+        expect(vd != NULL && vd->media == 0 && vd->label[0] == '\0' && vd->total_k == 0,
                "CD-ROM scan leaves size and label empty");
         expect(plat_volume_label('D', lab, (int)sizeof(lab)) == 0
-               && strcmp(lab, "DISC") == 0,
+                   && strcmp(lab, "DISC") == 0,
                "D.VOL is readable and the scan did not copy it");
         md = fs_model_acquire("D:/");
         vd = fs_volume_letter('D');
         expect(md != NULL && vd != NULL && vd->media == 1
-               && strcmp(vd->label, "DISC") == 0 && vd->total_k > 0
-               && md->disk_total_k == vd->total_k,
+                   && strcmp(vd->label, "DISC") == 0 && vd->total_k > 0
+                   && md->disk_total_k == vd->total_k,
                "opening D reads the CD-ROM size and label");
         fs_model_release(md);
         expect(plat_eject('C') != 0, "hard disk does not eject");
@@ -2478,9 +2586,11 @@ main(void)
         int nlist;
 
         expect(plat_install_dir(inst, (int)sizeof(inst)) == 0
-               && strcmp(inst, "C:/") == 0, "install dir C:/");
+                   && strcmp(inst, "C:/") == 0,
+               "install dir C:/");
         expect(fs_desktop_path(desk, (int)sizeof(desk)) == 0
-               && strcmp(desk, "C:/DESKTOP") == 0, "desktop path");
+                   && strcmp(desk, "C:/DESKTOP") == 0,
+               "desktop path");
         expect(fs_ensure_desktop() == 0, "ensure desktop");
         expect(fs_is_dir("C:/DESKTOP"), "DESKTOP is dir");
         expect(!fs_exists("C:/DESKTOP/README.TXT"), "readme stays off the desktop");
@@ -2502,15 +2612,17 @@ main(void)
         FolderModel *long_model;
         char *one[1];
         int count;
-        const char *bad[] = {"", ".", "..", "a.", "a ", "a/b", "a\\b",
-                             "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", "a\tb"};
+        const char *bad[] = {"",    ".",   "..",   "a.",  "a ",  "a/b", "a\\b", "a:b",
+                             "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", "a\tb"};
         int j;
 
         g_dos_paths = 1;
         write_file("C:/Long filename.TXT", "exact saved name");
         expect(file_is("C:/Long filename.TXT", "exact saved name")
-               && !fs_exists("C:/Long filenam"), "DOS save writes the full filename, never its twelve-byte prefix");
-        expect(fs_mkdir("C:/", "Long filename tests") == 0, "create LFN folder with spaces");
+                   && !fs_exists("C:/Long filenam"),
+               "DOS save writes the full filename, never its twelve-byte prefix");
+        expect(fs_mkdir("C:/", "Long filename tests") == 0,
+               "create LFN folder with spaces");
         memset(name, 'a', 100);
         strcpy(name + 100, " first.txt");
         strcpy(other, name);
@@ -2520,33 +2632,48 @@ main(void)
         write_file(path, "full long contents");
         write_file(target, "other");
         count = 0;
-        expect(fs_list_dir("C:/Long filename tests", entries, 4, &count) == 0 && count == 2,
+        expect(fs_list_dir("C:/Long filename tests", entries, 4, &count) == 0
+                   && count == 2,
                "list names distinct beyond 31 and 63 bytes");
-        expect((strcmp(entries[0].label, name) == 0 && strcmp(entries[1].label, other) == 0)
-               || (strcmp(entries[1].label, name) == 0 && strcmp(entries[0].label, other) == 0),
+        expect((strcmp(entries[0].label, name) == 0
+                && strcmp(entries[1].label, other) == 0)
+                   || (strcmp(entries[1].label, name) == 0
+                       && strcmp(entries[0].label, other) == 0),
                "listing preserves both complete names");
-        expect(fs_rename(path, other) == EEXIST, "LFN rename detects existing full name");
-        expect(fs_duplicate_name("C:/Long filename tests", name, dupname, sizeof(dupname)) == 0
-               && strstr(dupname, " first (1).txt") != NULL, "LFN duplicate preserves stem and extension");
+        expect(fs_rename(path, other) == EEXIST,
+               "LFN rename detects existing full name");
+        expect(
+            fs_duplicate_name("C:/Long filename tests", name, dupname, sizeof(dupname))
+                    == 0
+                && strstr(dupname, " first (1).txt") != NULL,
+            "LFN duplicate preserves stem and extension");
         fs_join(copy, sizeof(copy), "C:/Long filename tests", dupname);
         write_file(copy, "occupied");
-        expect(fs_duplicate_name("C:/Long filename tests", name, dupname, sizeof(dupname)) == 0
-               && strstr(dupname, " first (2).txt") != NULL, "LFN duplicate skips collisions");
+        expect(
+            fs_duplicate_name("C:/Long filename tests", name, dupname, sizeof(dupname))
+                    == 0
+                && strstr(dupname, " first (2).txt") != NULL,
+            "LFN duplicate skips collisions");
         expect(fs_mkdir("C:/", "Long copy destination") == 0, "LFN copy destination");
         one[0] = path;
-        expect(fs_copy(one, 1, "C:/Long copy destination", 0, NULL) == 0, "copy full long name");
+        expect(fs_copy(one, 1, "C:/Long copy destination", 0, NULL) == 0,
+               "copy full long name");
         fs_join(copy, sizeof(copy), "C:/Long copy destination", name);
         expect(fs_exists(copy), "copied long name exists");
         expect(fs_rename(copy, other) == 0, "rename full long name");
         fs_join(copy, sizeof(copy), "C:/Long copy destination", other);
         one[0] = copy;
-        expect(fs_delete(one, 1, NULL) == 0 && !fs_exists(copy), "delete full long name");
-        expect(fs_copy(one, 1, "C:/", 0, NULL) != 0, "missing long source reports error");
+        expect(fs_delete(one, 1, NULL) == 0 && !fs_exists(copy),
+               "delete full long name");
+        expect(fs_copy(one, 1, "C:/", 0, NULL) != 0,
+               "missing long source reports error");
         one[0] = target;
-        expect(fs_copy(one, 1, "C:/Long copy destination", 1, NULL) == 0 && !fs_exists(target),
+        expect(fs_copy(one, 1, "C:/Long copy destination", 1, NULL) == 0
+                   && !fs_exists(target),
                "move full long name");
         for (j = 0; j < (int)(sizeof(bad) / sizeof(bad[0])); j++) {
-            expect(!fs_valid_name("C:/", bad[j]) && fs_mkdir("C:/", bad[j]) == FS_ERR_BADNAME,
+            expect(!fs_valid_name("C:/", bad[j])
+                       && fs_mkdir("C:/", bad[j]) == FS_ERR_BADNAME,
                    "reject illegal LFN component");
         }
         memset(name, 'b', 255);
@@ -2560,22 +2687,29 @@ main(void)
         fs_model_release(long_model);
         expect(!fs_valid_name("C:/LONG", name), "reject joined path overflow");
         expect(fs_duplicate_name("C:/", name, dupname, sizeof(dupname)) == 0
-               && strlen(dupname) == 255, "duplicate shortens stem only to fit limit");
+                   && strlen(dupname) == 255,
+               "duplicate shortens stem only to fit limit");
         expect(fs_duplicate_candidate("C:/", name, 10, dupname, sizeof(dupname)) == 0
-               && strlen(dupname) == 255 && strcmp(dupname + 250, " (10)") == 0,
+                   && strlen(dupname) == 255 && strcmp(dupname + 250, " (10)") == 0,
                "LFN duplicate accounts for two-digit suffix at component limit");
         expect(fs_duplicate_candidate("C:/", name, 999, dupname, sizeof(dupname)) == 0
-               && strlen(dupname) == 255 && strcmp(dupname + 249, " (999)") == 0,
+                   && strlen(dupname) == 255 && strcmp(dupname + 249, " (999)") == 0,
                "LFN duplicate accounts for three-digit suffix at component limit");
-        expect(fs_duplicate_candidate("C:/", "Long filename.TXT", 1, dupname, sizeof(dupname)) == 0
-               && strcmp(dupname, "Long filename (1).TXT") == 0,
+        expect(fs_duplicate_candidate("C:/", "Long filename.TXT", 1, dupname,
+                                      sizeof(dupname))
+                       == 0
+                   && strcmp(dupname, "Long filename (1).TXT") == 0,
                "LFN duplicate adds parenthesized number before extension");
-        expect(fs_duplicate_candidate("C:/", "Long folder name", 2, dupname, sizeof(dupname)) == 0
-               && strcmp(dupname, "Long folder name (2)") == 0,
+        expect(fs_duplicate_candidate("C:/", "Long folder name", 2, dupname,
+                                      sizeof(dupname))
+                       == 0
+                   && strcmp(dupname, "Long folder name (2)") == 0,
                "LFN duplicate without extension adds parenthesized number");
-        expect(fs_duplicate_candidate("C:/", "Long filename.TXT", 10, dupname, 10) == ENAMETOOLONG,
+        expect(fs_duplicate_candidate("C:/", "Long filename.TXT", 10, dupname, 10)
+                   == ENAMETOOLONG,
                "LFN duplicate refuses a small output buffer");
-        expect(fs_valid_name("C:/", "caf\303\251.txt"), "Linux LFN validation accepts UTF-8 bytes");
+        expect(fs_valid_name("C:/", "caf\303\251.txt"),
+               "Linux LFN validation accepts UTF-8 bytes");
         expect(fs_mkdir("C:/", "X") == 0, "create path-limit parent");
         memset(name, 'p', 254);
         name[254] = '\0';
@@ -2589,17 +2723,22 @@ main(void)
         expect(!fs_valid_name("C:/", name), "respect volume component limit");
         g_component_limit = 255;
         g_path_limit = 30;
-        expect(!fs_valid_name("C:/Long filename tests", "another long name"), "respect volume path limit");
+        expect(!fs_valid_name("C:/Long filename tests", "another long name"),
+               "respect volume path limit");
         g_path_limit = 260;
         g_short_names = 1;
-        expect(!fs_valid_name("C:/", "Long name.txt") && fs_valid_name("C:/", "SHORT.TXT"),
+        expect(!fs_valid_name("C:/", "Long name.txt")
+                   && fs_valid_name("C:/", "SHORT.TXT"),
                "no-LFN volume retains 8.3 validation");
-        expect(fs_valid_name("D:/", "Long name.txt"), "LFN capability is per destination");
-        expect(fs_mkdir("C:/", "Long name") == FS_ERR_BADNAME, "no-LFN mkdir rejects long name");
+        expect(fs_valid_name("D:/", "Long name.txt"),
+               "LFN capability is per destination");
+        expect(fs_mkdir("C:/", "Long name") == FS_ERR_BADNAME,
+               "no-LFN mkdir rejects long name");
         expect(fs_rename("C:/NEWFOLDR", "Long name") == FS_ERR_BADNAME,
                "no-LFN rename rejects long name before touching disk");
         expect(fs_duplicate_name("C:/", "SHORT.TXT", dupname, sizeof(dupname)) == 0
-               && strcmp(dupname, "SHORT.001") == 0, "no-LFN duplicate keeps NAME.001");
+                   && strcmp(dupname, "SHORT.001") == 0,
+               "no-LFN duplicate keeps NAME.001");
         g_short_names = 0;
         {
             char loghost[PLAT_PATH_N], logged[4096];
@@ -2608,7 +2747,8 @@ main(void)
 
             plat_log_open("LFN.LOG");
             expect(fs_mkdir("C:/", "Logged long folder") == 0, "logged LFN mkdir");
-            expect(fs_rename("C:/Logged long folder", "Renamed logged folder") == 0, "logged LFN rename");
+            expect(fs_rename("C:/Logged long folder", "Renamed logged folder") == 0,
+                   "logged LFN rename");
             expect(fs_rename("C:/Renamed logged folder", "bad?") == FS_ERR_BADNAME,
                    "logging preserves failed rename");
             plat_log_close();
@@ -2619,11 +2759,14 @@ main(void)
             if (fp != NULL) {
                 fclose(fp);
             }
-            expect(strstr(logged, "New folder: C:/ / Logged long folder") != NULL
-                   && strstr(logged, "Rename: C:/Logged long folder -> Renamed logged folder") != NULL
-                   && strstr(logged, "error 1004") != NULL
-                   && strstr(logged, "error 0 (ok) (") != NULL,
-                   "LFN logs contain paths, results, numeric error and elapsed time");
+            expect(
+                strstr(logged, "New folder: C:/ / Logged long folder") != NULL
+                    && strstr(logged,
+                              "Rename: C:/Logged long folder -> Renamed logged folder")
+                           != NULL
+                    && strstr(logged, "error 1004") != NULL
+                    && strstr(logged, "error 0 (ok) (") != NULL,
+                "LFN logs contain paths, results, numeric error and elapsed time");
         }
     }
 
@@ -2705,12 +2848,12 @@ main(void)
     expect(m != NULL && m->listing.n >= 2, "list C:/");
     fs_model_release(m);
 
-    expect(fs_valid_83("A.TXT") && fs_valid_83("NEWFOLDR")
-           && fs_valid_83("HELLO.C"), "valid 8.3 names");
-    expect(!fs_valid_83("") && !fs_valid_83("ABCDEFGHI")
-           && !fs_valid_83("A.BCDE") && !fs_valid_83("A.")
-           && !fs_valid_83(".A") && !fs_valid_83("A B")
-           && !fs_valid_83("A/B"), "reject bad 8.3 names");
+    expect(fs_valid_83("A.TXT") && fs_valid_83("NEWFOLDR") && fs_valid_83("HELLO.C"),
+           "valid 8.3 names");
+    expect(!fs_valid_83("") && !fs_valid_83("ABCDEFGHI") && !fs_valid_83("A.BCDE")
+               && !fs_valid_83("A.") && !fs_valid_83(".A") && !fs_valid_83("A B")
+               && !fs_valid_83("A/B"),
+           "reject bad 8.3 names");
 
     e = fs_rename("C:/A.TXT", "B.TXT");
     expect(e == 0 && fs_exists("C:/B.TXT") && !fs_exists("C:/A.TXT"),
@@ -2746,23 +2889,26 @@ main(void)
         expect(g_disc_calls == 5 && g_files == 2 && g_dirs == 2,
                "discover counts files and folders");
         expect(g_bad_order == 0 && g_begin_calls == 1 && g_end_calls == 1
-               && g_end_before_begin == 0, "discover then determinate copy");
+                   && g_end_before_begin == 0,
+               "discover then determinate copy");
         expect(strcmp(g_title, "Copy") == 0 && g_begin_total == 7,
                "copy title and byte total");
         expect(g_disc_with_path == 4 && g_saw_tree && g_saw_tree_file,
                "discover reports each path");
         expect(g_upd_both >= 1 && strstr(g_upd_dest, "/NEWFOLDR/") != NULL
-               && g_upd_src[0] != '\0',
+                   && g_upd_src[0] != '\0',
                "copy reports source and destination");
         expect(fs_exists("C:/NEWFOLDR/TREE/A.TXT")
-               && fs_exists("C:/NEWFOLDR/TREE/SUB/B.TXT")
-               && fs_exists("C:/TREE/A.TXT"), "tree copied, source remains");
+                   && fs_exists("C:/NEWFOLDR/TREE/SUB/B.TXT")
+                   && fs_exists("C:/TREE/A.TXT"),
+               "tree copied, source remains");
 
         hook_reset(0, 0);
         h = test_hooks();
         e = fs_copy(srcs, 1, "C:/TREE", 0, &h);
         expect(e == FS_ERR_SELF && g_disc_calls == 0 && g_begin_calls == 0
-               && g_end_calls == 0, "self-copy never opens progress");
+                   && g_end_calls == 0,
+               "self-copy never opens progress");
 
         hook_reset(0, 0);
         h = test_hooks();
@@ -2770,7 +2916,8 @@ main(void)
         two[1] = "C:/NEWFOLDR";
         e = fs_copy(two, 2, "C:/NEWFOLDR", 0, &h);
         expect(e == FS_ERR_SELF && g_begin_calls == 0 && g_end_calls == 1
-               && g_end_before_begin == 1, "later self-copy closes progress");
+                   && g_end_before_begin == 1,
+               "later self-copy closes progress");
         expect(!fs_exists("C:/NEWFOLDR/B.TXT"), "self-copy copied nothing");
 
         hook_reset(1, 0);
@@ -2787,7 +2934,8 @@ main(void)
         srcs[0] = "C:/B.TXT";
         e = fs_copy(srcs, 1, "C:/NEWFOLDR", 0, &h);
         expect(e == FS_ERR_CANCEL && g_begin_calls == 1 && g_end_calls == 1
-               && g_disc_calls >= 1, "cancel during copy after discovery");
+                   && g_disc_calls >= 1,
+               "cancel during copy after discovery");
         expect(fs_exists("C:/B.TXT") && !fs_exists("C:/NEWFOLDR/B.TXT"),
                "copy cancel leaves source");
 
@@ -2806,14 +2954,13 @@ main(void)
         h = test_hooks();
         srcs[0] = "C:/TREE/A.TXT";
         e = fs_copy(srcs, 1, "C:/NEWFOLDR", 1, &h);
-        expect(e == 0 && strcmp(g_title, "Move") == 0 && g_files == 1
-               && g_dirs == 0 && g_begin_total == 5 && g_begin_calls == 1,
+        expect(e == 0 && strcmp(g_title, "Move") == 0 && g_files == 1 && g_dirs == 0
+                   && g_begin_total == 5 && g_begin_calls == 1,
                "move discovers then renames");
         expect(fs_exists("C:/NEWFOLDR/A.TXT") && !fs_exists("C:/TREE/A.TXT"),
                "same-volume move");
-        expect(g_upd_both == 1
-               && strcmp(g_upd_src, "C:/TREE/A.TXT") == 0
-               && strcmp(g_upd_dest, "C:/NEWFOLDR/A.TXT") == 0,
+        expect(g_upd_both == 1 && strcmp(g_upd_src, "C:/TREE/A.TXT") == 0
+                   && strcmp(g_upd_dest, "C:/NEWFOLDR/A.TXT") == 0,
                "move reports from and to");
 
         hook_reset(1, 0);
@@ -2821,16 +2968,16 @@ main(void)
         srcs[0] = "C:/TREE";
         e = fs_delete(srcs, 1, &h);
         expect(e == FS_ERR_CANCEL && strcmp(g_title, "Delete") == 0
-               && g_begin_calls == 0 && g_end_calls == 1,
+                   && g_begin_calls == 0 && g_end_calls == 1,
                "cancel during delete discovery");
         expect(fs_exists("C:/TREE/SUB/B.TXT"), "delete discovery cancel keeps files");
 
         hook_reset(0, 0);
         h = test_hooks();
         e = fs_delete(srcs, 1, &h);
-        expect(e == 0 && g_begin_calls == 1 && g_end_calls == 1
-               && g_files == 1 && g_dirs == 2 && g_begin_total == 3
-               && g_bad_order == 0 && strcmp(g_title, "Delete") == 0,
+        expect(e == 0 && g_begin_calls == 1 && g_end_calls == 1 && g_files == 1
+                   && g_dirs == 2 && g_begin_total == 3 && g_bad_order == 0
+                   && strcmp(g_title, "Delete") == 0,
                "delete discovers then removes");
         expect(!fs_exists("C:/TREE") && !fs_exists("C:/TREE/SUB/B.TXT"),
                "tree deleted");
@@ -2864,9 +3011,9 @@ main(void)
             e = fs_copy(srcs, 1, "C:/NEWFOLDR", 0, NULL);
             expect(e == 0, "wide directory copy");
             expect(fs_exists("C:/NEWFOLDR/WIDE/F00.TXT")
-                   && fs_exists("C:/NEWFOLDR/WIDE/F39.TXT")
-                   && fs_exists("C:/NEWFOLDR/WIDE/SUB/IN.TXT")
-                   && fs_exists("C:/WIDE/F39.TXT"),
+                       && fs_exists("C:/NEWFOLDR/WIDE/F39.TXT")
+                       && fs_exists("C:/NEWFOLDR/WIDE/SUB/IN.TXT")
+                       && fs_exists("C:/WIDE/F39.TXT"),
                    "wide copy keeps files around the subdirectory");
         }
         {
@@ -2896,7 +3043,8 @@ main(void)
             e = fs_copy(srcs, 1, "C:/NEWFOLDR", 0, NULL);
             same = 0;
             if (e == 0
-                && plat_host_path("C:/NEWFOLDR/BIN.DAT", copyh, (int)sizeof(copyh)) == 0) {
+                && plat_host_path("C:/NEWFOLDR/BIN.DAT", copyh, (int)sizeof(copyh))
+                       == 0) {
                 fp = fopen(copyh, "rb");
                 if (fp != NULL) {
                     n = fread(got, 1, sizeof(got), fp);
@@ -2936,7 +3084,8 @@ main(void)
             srcs[0] = "C:/BIG.BIN";
             e = fs_copy(srcs, 1, "C:/NEWFOLDR", 0, &h);
             expect(e == 0 && g_begin_calls == 1 && g_end_calls == 1
-                   && g_begin_total == 70000, "long copy opens one bar");
+                       && g_begin_total == 70000,
+                   "long copy opens one bar");
             expect(g_byte_hi == 70000 && g_byte_mid && !g_byte_back,
                    "long copy bar follows destination bytes");
             expect(fs_exists("C:/NEWFOLDR/BIG.BIN") && fs_exists("C:/BIG.BIN"),
@@ -2950,6 +3099,8 @@ main(void)
     test_overwrite();
     test_attrs();
     test_io_notify();
+    test_incomplete_copy();
+    test_copy_buffer();
     test_cd_audio();
     test_search();
     test_dynamic_search();

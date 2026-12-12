@@ -1,13 +1,15 @@
 #include "fileui/fileui.h"
+#include "host/document.h"
 #include "shell/window.h"
 #include <assert.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include "../src/shell/app.c"
 
 static UiState test_ui;
 static int quit_answer, answers[4], nanswers, queried, saves, snapshots, fail_snapshot;
 static int failure_answer, failure_prompts;
-static int folder_closes, mixer_saves;
+static int folder_closes, mixer_saves, sdk_allows_exit = 1;
 
 static int
 close_folder(UiWindow *window)
@@ -17,8 +19,18 @@ close_folder(UiWindow *window)
     return 1;
 }
 
-UiState *ui_get(void) { return &test_ui; }
-int ui_confirm(const char *msg, const char *a, const char *b)
+UiState *
+ui_get(void)
+{
+    return &test_ui;
+}
+int
+app_module_confirm_shutdown(void)
+{
+    return sdk_allows_exit;
+}
+int
+ui_confirm(const char *msg, const char *a, const char *b)
 {
     assert(strcmp(a, "Cancel") == 0 && strcmp(b, "Quit") == 0);
     if (strstr(msg, "Cannot save open windows")) {
@@ -29,40 +41,85 @@ int ui_confirm(const char *msg, const char *a, const char *b)
     }
     return quit_answer;
 }
-int ui_confirm3(const char *msg, const char *a, const char *b, const char *c)
+int
+ui_confirm3(const char *msg, const char *a, const char *b, const char *c)
 {
-    (void)msg; (void)a; (void)b; (void)c;
+    (void)msg;
+    (void)a;
+    (void)b;
+    (void)c;
     assert(queried < nanswers);
     return answers[queried++];
 }
-void ui_error(const char *message) { (void)message; assert(0); }
-void mixer_save_on_quit(void) { mixer_saves++; }
-int editor_write_path(EditorDoc *d, const char *path)
+void
+ui_error(const char *message)
+{
+    (void)message;
+    assert(0);
+}
+void
+mixer_save_on_quit(void)
+{
+    mixer_saves++;
+}
+int finder_document_release(uint32_t doc);
+int
+finder_document_release(uint32_t doc)
+{
+    (void)doc;
+    return 0;
+}
+int
+finder_document_info(uint32_t doc, DfAppDocumentInfo *info)
+{
+    (void)doc;
+    (void)info;
+    return -1;
+}
+int
+editor_write_path(EditorDoc *d, const char *path)
 {
     saves++;
     strcpy(d->path, path);
     d->text.dirty = d->untitled = 0;
     return 1;
 }
-int fileui_pick_save(char *out, int n, const char *name)
+int
+fileui_pick_save(char *out, int n, const char *name)
 {
     (void)name;
     snprintf(out, (size_t)n, "C:/SAVED.TXT");
     return 1;
 }
-int fs_exists(const char *path) { (void)path; return 0; }
-int fs_basename(const char *path, char *out, int n)
+int
+fs_exists(const char *path)
 {
-    (void)path; snprintf(out, (size_t)n, "SAVED.TXT"); return 0;
+    (void)path;
+    return 0;
 }
-void app_refresh_folders(void) { }
-void ui_mark_dirty(void) { }
-void ui_window_destroy(int idx)
+int
+fs_basename(const char *path, char *out, int n)
+{
+    (void)path;
+    snprintf(out, (size_t)n, "SAVED.TXT");
+    return 0;
+}
+void
+app_refresh_folders(void)
+{
+}
+void
+ui_mark_dirty(void)
+{
+}
+void
+ui_window_destroy(int idx)
 {
     assert(test_ui.windows[idx].model == NULL);
     test_ui.windows[idx].in_use = 0;
 }
-int session_save_windows(void)
+int
+session_save_windows(void)
 {
     EditorDoc *d;
     assert(test_ui.windows[0].in_use && test_ui.windows[1].in_use);
@@ -78,8 +135,10 @@ main(void)
     int i;
     EditorDoc *d;
     for (i = 0; i < 2; i++) {
-        d = (EditorDoc *)calloc(1, sizeof(*d)); assert(d);
-        d->text.dirty = 1; d->untitled = i == 0;
+        d = (EditorDoc *)calloc(1, sizeof(*d));
+        assert(d);
+        d->text.dirty = 1;
+        d->untitled = i == 0;
         strcpy(d->title, "note");
         test_ui.windows[i].in_use = 1;
         test_ui.windows[i].kind = UI_WK_DOCUMENT;
@@ -93,18 +152,30 @@ main(void)
     app_request_quit();
     assert(!app_should_quit() && queried == 0 && snapshots == 0 && mixer_saves == 0);
     quit_answer = 2;
-    answers[0] = 1; answers[1] = 3; nanswers = 2;
+    sdk_allows_exit = 0;
+    app_request_quit();
+    assert(!app_should_quit() && queried == 0 && snapshots == 0 && mixer_saves == 0);
+    sdk_allows_exit = 1;
+    answers[0] = 1;
+    answers[1] = 3;
+    nanswers = 2;
     app_request_quit();
     assert(!app_should_quit() && queried == 2 && snapshots == 0 && mixer_saves == 0);
     assert(test_ui.windows[0].in_use && test_ui.windows[0].model);
-    queried = 0; answers[0] = 2; answers[1] = 1; fail_snapshot = 1;
+    queried = 0;
+    answers[0] = 2;
+    answers[1] = 1;
+    fail_snapshot = 1;
     failure_answer = 1;
     app_request_quit();
     assert(!app_should_quit() && saves == 1 && snapshots == 1 && failure_prompts == 1);
     assert(mixer_saves == 0);
     assert(test_ui.windows[0].in_use && test_ui.windows[1].in_use);
     assert(test_ui.windows[2].in_use && folder_closes == 0);
-    queried = 0; nanswers = 1; answers[0] = 1; failure_answer = 2;
+    queried = 0;
+    nanswers = 1;
+    answers[0] = 1;
+    failure_answer = 2;
     app_request_quit();
     assert(app_should_quit() && saves == 1 && snapshots == 2 && queried == 1);
     assert(mixer_saves == 1);
@@ -113,14 +184,16 @@ main(void)
     assert(!test_ui.windows[2].in_use && folder_closes == 1);
     g_quit = 0;
     for (i = 0; i < 2; i++) {
-        d = (EditorDoc *)calloc(1, sizeof(*d)); assert(d);
+        d = (EditorDoc *)calloc(1, sizeof(*d));
+        assert(d);
         strcpy(d->path, "C:/SAVED.TXT");
         test_ui.windows[i].in_use = 1;
         test_ui.windows[i].model = d;
     }
     fail_snapshot = 0;
     app_request_quit();
-    assert(app_should_quit() && snapshots == 3 && failure_prompts == 2 && mixer_saves == 2);
+    assert(app_should_quit() && snapshots == 3 && failure_prompts == 2
+           && mixer_saves == 2);
     assert(!test_ui.windows[0].in_use && !test_ui.windows[1].in_use);
     puts("session_quit_test ok");
     return 0;

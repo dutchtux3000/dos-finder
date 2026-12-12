@@ -5,17 +5,29 @@
 
 static UiState state;
 static int paints;
-UiState *ui_get(void) { return &state; }
-int ui_text_width(const char *s) { return (int)strlen(s) * 8; }
-int GrFontStringWidth(const GrFont *font, const void *text, int len, int type)
+UiState *
+ui_get(void)
 {
-    (void)font; (void)text; (void)type;
+    return &state;
+}
+int
+ui_text_width(const char *s)
+{
+    return (int)strlen(s) * 8;
+}
+int
+GrFontStringWidth(const GrFont *font, const void *text, int len, int type)
+{
+    (void)font;
+    (void)text;
+    (void)type;
     return len * 6;
 }
 GrFont GrFont_PC6x8;
-int ui_progress_show(const void *owner, const char *const *lines, int nlines,
-                      unsigned long done, unsigned long total,
-                      int indeterminate, int cancelable)
+int
+ui_progress_show(const void *owner, const char *const *lines, int nlines,
+                 unsigned long done, unsigned long total, int indeterminate,
+                 int cancelable)
 {
     int i;
     assert(cancelable && nlines >= 2 && nlines <= 3);
@@ -26,14 +38,17 @@ int ui_progress_show(const void *owner, const char *const *lines, int nlines,
     state.progress.done = done;
     state.progress.total = total;
     state.progress.indeterminate = indeterminate;
-    for (i = 0; i < nlines; i++) strcpy(state.progress.lines[i], lines[i]);
+    for (i = 0; i < nlines; i++) {
+        strcpy(state.progress.lines[i], lines[i]);
+    }
     paints++;
     return 1;
 }
 
 static void test_path_budget(void);
 
-int main(void)
+int
+main(void)
 {
     int before;
 
@@ -47,7 +62,8 @@ int main(void)
     fileui_progress_update("C:/SOURCE.TXT", "D:/DEST.TXT", 40, 100, 2, 5);
     assert(state.progress.done == 40);
     assert(strcmp(state.progress.lines[0], "Copying 2 of the 5 files") == 0);
-    assert(strstr(state.progress.lines[1], "From: C:") && strstr(state.progress.lines[2], "To  : D:"));
+    assert(strstr(state.progress.lines[1], "From: C:")
+           && strstr(state.progress.lines[2], "To  : D:"));
     before = paints;
     fileui_progress_begin("Copy", 100);
     assert(paints == before && state.progress.done == 40);
@@ -67,7 +83,8 @@ int main(void)
     fileui_progress_begin("Compress", 9);
     assert(strncmp(state.progress.lines[0], "Compressing", 11) == 0);
     test_path_budget();
-    puts("File progress adapter: operation text, counts, paths, phases, and repeated begin passed");
+    puts(
+        "File progress adapter: operation text, counts, paths, phases, and repeated begin passed");
     return 0;
 }
 

@@ -18,7 +18,9 @@ enum {
     FTP_ERR_TYPE,
     FTP_ERR_CLOSED,
     FTP_ERR_WATT,
-    FTP_ERR_CUSTOM_CA
+    FTP_ERR_CUSTOM_CA,
+    FTP_ERR_NETWORK_MODULE,
+    FTP_ERR_CURL_MODULE
 };
 
 int ftp_network_probe(void);
@@ -27,8 +29,8 @@ int ftp_open(const ConnectionProfile *profile, const char *password, FtpSession 
 void ftp_close(FtpSession *session);
 int ftp_list(FtpSession *session, const char *path, FolderListing *out, FsHooks *hooks,
              FtpCommandHook command);
-int ftp_transfer(FtpSession *session, const char *path, FILE *file,
-                 int upload, unsigned long size, const char *local, FsHooks *hooks);
+int ftp_transfer(FtpSession *session, const char *path, FILE *file, int upload,
+                 unsigned long size, const char *local, FsHooks *hooks);
 int ftp_mkdir(FtpSession *session, const char *path);
 int ftp_delete(FtpSession *session, const char *path, int directory);
 int ftp_rename(FtpSession *session, const char *path, const char *dest);

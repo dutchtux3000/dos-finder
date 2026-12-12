@@ -115,9 +115,9 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 19. **Copy buffer 32 KiB; editor cap `min(512 KiB, remaining/4)`.** Folder **windows** hard-capped at **8** (`APP_MAX_FOLDER_WINDOWS`). Opening a 9th folder or a 17th window of any kind: **Alert “Too many windows to open.” and refuse** — do not close an LRU window. `FolderModel` is a path-keyed cache of at most 8, covering **currently open** folder windows only (closing a folder frees its cache slot). Total `UiWindow` pool remains 16 (8 folders + documents + dialogs). No per-widget malloc storms.
 
-20. **Application license.** MIT for DOS Finder source. Third-party libraries keep their own licenses (MGRX/GRX LGPL; CWSDPMI GPL; DJGPP libc `COPYING.DJ`; kuba--/zip MIT; miniz public domain; stb_image public domain or MIT; libtiff 4.7.2, Sam Leffler and Silicon Graphics; libcpuid 0.8.2 BSD, Veselin Georgiev). README and About must name MGRX and point at https://www.fgrim.com/mgrx/ (required by `copying.grx` DOS binary exception; we will also ship MGRX source via bootstrap so LGPL relink is possible). The About window’s **License and Attribution** button opens a read-only text window whose body is the `LICENSE` file, compiled into the executable.
+20. **Application license.** MIT for DOS Finder source. Third-party libraries keep their own licenses (MGRX/GRX LGPL; CWSDPMI GPL; DJGPP libc `COPYING.DJ`; kuba--/zip MIT; miniz public domain; stb_image public domain or MIT; libtiff 4.7.2, Sam Leffler and Silicon Graphics; libcpuid 0.8.2 BSD, Veselin Georgiev). README and LICENSE name MGRX and point at https://www.fgrim.com/mgrx/ to satisfy the DOS binary exception in `copying.grx`. Bootstrap fetches the MGRX source for relinking. The About window’s **License and Attribution** button opens a read-only text window whose body is the `LICENSE` file, compiled into the executable.
 
-21. **Icon drag-and-drop is a primary copy/move UI.** Press on an icon: if it was unselected, select it (and deselect others unless Shift or Ctrl) **first** (System 6). Shift selects a range. Ctrl toggles one icon. Move ≥ **4 px** before the press becomes `UI_TRACK_DRAG_ICON` rather than a click/marquee. Drop targets: desktop volume icon, desktop folder icon, folder-window **content**, folder **icon inside** a folder window, Trash, **empty desktop** (`DESKTOP` folder). Ghost: the same dotted XOR pen as the window zoom. One selected icon draws the outline of its 32 px art, centered on the pointer, and the caption under it uses the same plate as the name. Several selected icons draw one outline each, at each icon's place shifted by how far the pointer has moved since the press, so the outlines keep the icons' spacing. The caption under each of those icons is outlined the same way. Several list rows draw the outline of each 16 px icon and do not outline the names. An icon with no art keeps a rectangle. The outline is every opaque pixel that touches transparency, with outside the bitmap counting as transparent, and only where `(x + y)` is even. **No modifier:** move if source and dest are the **same volume letter**; copy if different letters. **Ctrl** held at drop: force copy. Dragging an entry out of a zip copies it and leaves the entry in the archive. A drag that stays inside that zip still moves on the same volume. File → Move To… and Edit → Cut then Paste still move an entry out. Drop on Trash asks, then moves the item into the Trash folder on its own hard disk. A zip entry is deleted instead. If every source already lives in the destination, cancel (no reposition). Otherwise an empty desktop copies or moves into `DESKTOP`. See finderui tracking. **Amended with KD 29.**
+21. **Icon drag-and-drop is a primary copy/move UI.** Press on an icon: if it was unselected, select it (and deselect others unless Shift or Ctrl) **first** (System 6). Shift selects a range. Ctrl toggles one icon. Move ≥ **4 px** before the press becomes `UI_TRACK_DRAG_ICON` rather than a click/marquee. Drop targets: desktop volume icon, desktop folder icon, folder-window **content**, folder **icon inside** a folder window, Trash, **empty desktop** (`DESKTOP` folder). Ghost: the same dotted XOR pen as the window zoom. One selected icon draws the outline of its 32 px art, centered on the pointer, and the caption under it uses the same plate as the name. Several selected icons draw one outline each, at each icon's place shifted by how far the pointer has moved since the press, so the outlines keep the icons' spacing. The caption under each of those icons is outlined the same way. Several list rows draw the outline of each 16 px icon and do not outline the names. Outline shapes outside the screen are skipped. The drop still applies to the whole selection. An icon with no art keeps a rectangle. The outline is every opaque pixel that touches transparency, with outside the bitmap counting as transparent, and only where `(x + y)` is even. **No modifier:** move if source and dest are the **same volume letter**; copy if different letters. **Ctrl** held at drop: force copy. Dragging an entry out of a zip copies it and leaves the entry in the archive. A drag that stays inside that zip still moves on the same volume. File → Move To… and Edit → Cut then Paste still move an entry out. Drop on Trash asks, then moves the item into the Trash folder on its own hard disk. A zip entry is deleted instead. If every source already lives in the destination, cancel (no reposition). Otherwise an empty desktop copies or moves into `DESKTOP`. See finderui tracking. **Amended with KD 29.**
 
 22. **File menu visual delta.** Screenshot match for menus is **chrome and metrics**, not item-for-item `Menu.png`. v1 File menu keeps Mac order for the rows we ship (New Folder, New text file, Open, Print disabled, Close, Get Info, Duplicate, Rename…) and **appends** Copy To…, Move To…, Delete… at the bottom. **Extract** sits under Open and is disabled unless a `.ZIP` file is selected. **Compress** sits under Extract and is enabled when a file or folder is selected. Holding Shift changes the rows to **Extract to** and **Compress to**. Extract to asks for a folder even when the disk can be written. Compress to opens a normal window: ... uses the save dialog to name the zip, and an optional password encrypts a new or replaced archive with traditional PKWARE. An empty password leaves it unprotected. Merge keeps the archive's password. Compress does not remember a new or replaced password, so opening that zip asks for it. Put Away sits after Duplicate. Its shortcut is Ctrl+Y, and it is enabled only in the Trash window. Special → Eject opens the tray when exactly one CD-ROM drive is selected on the front desktop. With a remote folder in front, a single connection icon selected on the desktop, or a connected profile selected in Manage Connections, it asks whether to disconnect that connection. It stays disabled for other selections. If the CD player is playing on that drive, Eject shows an error asking the user to stop playback and sends no tray command. The command keeps the drive icon and open windows in place and never closes the tray. Get Privileges / Page Setup / Print Catalog are **omitted** (not disabled stubs) so the pulldown is shorter than the PNG. Get Info is a modeless Info window (icon, name, Kind, Size, Where, and a File attributes group). Created and Modified appear when the item has both times. Otherwise General shows one Date row for the time it has, or a dash when it has none. The folder list Date column stays the modification time. Pictures add an Image group below File attributes, showing source pixel size and file color depth (including palette status), read from headers without decoding. Unknown fields show a normal dash (`-`). The window fits its visible groups. With both times it is 400×198 with General alone. File attributes alone below General makes it 400×276, and adding Image after File attributes makes it 400×354. A single Date row makes those frames 400×182, 400×260, and 400×338. Drives, FTP items, floppies, CD-ROMs, and zip entries use Date unless both times are present. Image information (Ctrl+I) opens or raises the same modeless Info window and keeps the picture open. Version and the comment box are omitted. **New text file** opens an empty untitled text document in the editor. Ctrl+N stays New Folder. **Quit** is required on DOS (classic Finder had none): it lives on the Apple menu under About, with a separator above, and Confirm (Cancel / Quit) before exit.
 
@@ -269,7 +269,7 @@ The process is single-threaded. The main loop lives in `src/shell/main.c`:
 3. `GrEventInit()`; `GrEventGenMmove(GR_GEN_MMOVE_ALWAYS)`; optional `GrEventGenWMEnd(GR_GEN_YES)` on X11
 4. `GrMouseDisplayCursor()`; `GrMouseSetInternalCursor(GR_MCUR_TYPE_ARROW, GrBlack(), GrWhite())` until a custom Mac arrow is drawn
 5. Allocate backbuffer `GrCreateContext(GrScreenX(), GrScreenY(), NULL, NULL)`
-6. `ui_init()`; `desktop_init()`; `menus_init()`; restore enabled `FINDER.WIN` windows before `boot_end()`
+6. Initialize the UI and scan the Desktop folder. The boot screen shows **Scanning Applications folder...** while `menus_init()` loads the app catalog. Restore enabled `FINDER.WIN` windows before `boot_end()`.
 7. Loop: `GrEventRead` / `GrEventWait` → `ui_dispatch` → if dirty, `ui_frame()` (paint damaged rects into the backbuffer, `GrBitBlt` those rects) → `ui_clock_refresh()`
 8. On confirmed quit: confirm document saves, save enabled `FINDER.WIN` windows, dispose documents, destroy context, `GrMouseEraseCursor()`, `GrEventUnInit()`, `GrSetMode(GR_default_text)`
 
@@ -439,16 +439,16 @@ dos-finder/
 | Target | What it does |
 | --- | --- |
 | `make bootstrap` | Fetch+verify+build **MGRX X11 only** (`libmgrxX.a`). No DJGPP. |
-| `make bootstrap-djgpp` | Fetch DJGPP tarball + CWSDPMI, smoke `-dumpversion`, build `libmgrx.a` via the Unix overlay |
+| `make bootstrap-djgpp` | Fetch DJGPP tarball + NASM + CWSDPMI, smoke `-dumpversion`, build `libmgrx.a` via the Unix overlay |
 | `make linux` | Full `bin/finder-linux` from all `src/` + `libmgrxX.a` `-D__XWIN__ -lmgrxX -lX11 -lm` |
-| `make dos` | `bin/FINDER.EXE` launcher + `bin/FINDUI.EXE` UI + copy `CWSDPMI.EXE` beside it |
+| `make dos` | `bin/FINDER.EXE` launcher + `bin/FINDUI.EXE` UI + `bin/MODULES/SND` sound decoders + `bin/MODULES/PIC` picture decoders + `bin/MODULES/NETWORK.DXE` and `CURL.DXE` + copy `CWSDPMI.EXE` and `HELP.ZIP` beside it |
 | `make run-linux` | `./bin/finder-linux` |
 | `make run-dosbox` | `scripts/run-dosbox.sh` (stages EXE into a run dir; mounts `dosroot/C` as `C:`) |
 | `make test-fs` | `tests/fs_test.c` + `src/fs/*.c` + `plat_linux.c` + `plat_common.c` — **no** MGRX, **no** `plat_clip.c` |
 | `make clean` | objects and `bin/finder-linux`, `bin/FINDER.EXE` |
 | `make distclean` | `clean` + remove `third_party/mgrx-1.5.1/` and `tools/djgpp/` (does not delete `pins.txt`) |
 
-`CFLAGS` for the application (both hosts):
+`CFLAGS` for the application:
 
 ```
 -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes -Wstrict-prototypes
@@ -456,7 +456,16 @@ dos-finder/
 -Ithird_party/mgrx-1.5.1/include -Isrc
 ```
 
-Linux add: `-D__XWIN__`. DOS add: nothing (`__DJGPP__` is predefined). Link Linux with `-lmgrxX -lX11 -lm`. Link DOS with `-lmgrx -lm`. Application code uses `-std=gnu11`. MGRX keeps its own `CCOPT`.
+On DOS, Settings holds `MODULES/NETWORK.DXE` while the Network page is
+selected. FTP loads `MODULES/CURL.DXE` on its first session. This image
+includes libcurl and Mbed TLS and declares `NETWORK.DXE` as a DXE
+dependency. The DOS loader resolves socket imports against the already
+loaded Watt-32 image and libc imports against Finder's exports. Closing the
+last FTP session runs curl cleanup and releases the curl image. Watt-32
+runs `sock_exit` and releases its image after the Network page and FTP
+both release their references. Linux links libcurl and Mbed TLS statically.
+
+Linux adds `-D__XWIN__` and stays at `-O2`. `FINDUI.EXE` replaces `-O2` with `-Os` and adds `-ffunction-sections`. Its link adds `-Wl,--gc-sections`. `-fdata-sections` is left off that compile: the DJGPP script `i386go32.x` places `.bss.*` in the loadable `.data` section. The installer and the DOS test programs stay at `-O2`. DOS adds nothing else (`__DJGPP__` is predefined). Link Linux with `-lmgrxX -lX11 -lm`. Link DOS with `-lmgrx -lm`. Application code uses `-std=gnu11`. MGRX keeps its own `CCOPT`.
 
 ---
 
@@ -468,28 +477,30 @@ On Debian/Ubuntu-class Linux:
 
 ```
 sudo apt-get install build-essential make gcc libx11-dev pkg-config \
-    wget ca-certificates unzip tar bzip2 coreutils dosbox libfl2
+    wget ca-certificates unzip tar bzip2 coreutils dosbox libfl2 cmake patch xz-utils
 ```
 
 - `pkg-config` + `libx11-dev`: MGRX `makefile.x11` uses `pkg-config x11 --cflags/--libs`.
 - `libfl2`: pinned DJGPP `ar` and `ranlib` load `libfl.so.2`. `scripts/fetch-djgpp.sh` refuses to continue when it is missing. Fedora package name is the same: `sudo dnf install libfl2`.
-- `nasm` is **not** required (MGRX DJGPP objects are C; CWSDPMI is a prebuilt EXE).
+- `make bootstrap-djgpp` builds NASM 2.16.03 locally for Watt-32. No system NASM package is required.
 - `dosbox` is optional for `make run-dosbox` but required for the Step 1 DOS acceptance path.
 
 ### Pinned downloads (`scripts/pins.txt`)
 
-Host: **Linux x86_64**, Debian/Ubuntu-class glibc. These checksums were verified 2026-08-28 by live download.
+Host: **Linux x86_64**, Debian/Ubuntu-class glibc. These checksums were verified by live download on 2026-08-28 (NASM on 2026-12-12).
 
 | Artifact | URL | Size | MD5 | SHA-256 |
 | --- | --- | --- | --- | --- |
 | MGRX 1.5.1 source | https://www.fgrim.com/mgrx/zfiles/mgrx151.tar.gz | 4 295 383 | `c98a6b3b6e648c23742499f33236a4c9` | `a2f8bf43abd2b3194172feb6f1d5ce4dc9a5f9049267f2540532aaa07f2877e4` |
 | DJGPP cross, Linux x86_64, GCC 12.2.0 | https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-linux64-gcc1220.tar.bz2 | 80 596 981 | `1f6e2178fc1e04713bacca256aa36439` | `8464f17017d6ab1b2bb2df4ed82357b5bf692e6e2b7fee37e315638f3d505f00` |
+| NASM 2.16.03 source | https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/nasm-2.16.03.tar.xz | 1 032 388 | `2b8c72c52eee4f20085065e68ac83b55` | `1412a1c760bbd05db026b6c0d1657affd6631cd0a63cddb6f73cc6d4aa616148` |
 | CWSDPMI r7 binaries | https://www.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip | 71 339 | `6e9c8a7c396454031abdf586fa55b70f` | `deacda0488e1cdd7c4a9f32fab45662b34c0ed6b2d7d4d13bc07041b62004a8c` |
 
 Layout after extract:
 
 - MGRX tarball top-level `mgrx151/` → rename/move to `third_party/mgrx-1.5.1/`.
 - DJGPP tarball top-level `djgpp/` → `tar -xjf … -C tools/` yields `tools/djgpp/bin/i586-pc-msdosdjgpp-gcc`.
+- `scripts/fetch-nasm.sh` builds the host tool at `tools/nasm/bin/nasm`. Export `W32_NASM_` to select an existing NASM executable instead.
 - CWSDPMI zip: `bin/CWSDPMI.EXE` → copy to `bin/CWSDPMI.EXE` and into the DOSBox run directory.
 
 CWSDPMI mirrors (primary first): (1) Delorie URL above; (2) https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/util/system/cwsdpmi/csdpmi7b.zip ; (3) author page https://sandmann.dotster.com/cwsdpmi/ (HTML index, live 200 OK in 2026-08, path to the zip may move — always checksum). Source zip for the GPL notice: Delorie `csdpmi7s.zip`.
@@ -552,7 +563,8 @@ MGRX 1.5.1 `makedefs.grx` has **no** `CROSS_PLATFORM` / `HAVE_UNIX_TOOLS` knobs 
 Application DOS link:
 
 ```
-i586-pc-msdosdjgpp-gcc -std=gnu11 -o bin/FINDUI.EXE $(objs) \
+i586-pc-msdosdjgpp-gcc -std=gnu11 -Os -ffunction-sections -Wl,--gc-sections \
+    -o bin/FINDUI.EXE $(objs) \
     -Lthird_party/mgrx-1.5.1/lib/dj2 -lmgrx -lm
 ```
 
@@ -568,7 +580,7 @@ Linux `dosroot/C` **is** DOS `C:\`. Do **not** mount `bin/` as `C:` and do **not
 `scripts/run-dosbox.sh`:
 
 1. Create a gitignored run directory `build/dosbox-run/` (or `/tmp/dos-finder-run/`).
-2. Copy `bin/FINDER.EXE`, `bin/FINDUI.EXE`, and `bin/CWSDPMI.EXE` into `dosroot/C/` for the session (or into the run dir **and** `PATH` via a tiny `C:\` that is `dosroot/C` — preferred: copy the two EXEs into `dosroot/C/` if not already there; they are gitignored).
+2. Copy `bin/FINDER.EXE`, `bin/FINDUI.EXE`, `bin/CWSDPMI.EXE`, `bin/HELP.ZIP`, and `bin/MODULES` into `dosroot/C/` for the session (or into the run dir **and** `PATH` via a tiny `C:\` that is `dosroot/C` — preferred: copy the two EXEs into `dosroot/C/` if not already there; they are gitignored).
 3. Write `finder.conf` `autoexec` as below.
 4. Launch DOSBox.
 
@@ -673,8 +685,8 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_PROGRESS_H` | 120 | Progress dialog height |
 | `UI_PROGRESS_BAR_H` | 12 | determinate bar thickness |
 | `UI_PROGRESS_BAR_X` | 16 | bar left inset |
-| `UI_ABOUT_W` | 360 | About window, single column |
-| `UI_ABOUT_H` | 222 | 210 when the CPU line is omitted |
+| `UI_ABOUT_W` | 480 | Fixed About window width |
+| `UI_ABOUT_H` | 234 | Initial About window height |
 | `UI_LICENSE_W` | 560 | License text window |
 | `UI_LICENSE_H` | 320 | |
 | `UI_PICKER_W` | 420 | Open/Save dialog width |
@@ -742,7 +754,7 @@ typedef struct {
 
 Blit plots each opaque pixel. Selection remaps every EGA color to its complement (brown pairs with light blue; the other pairs are exact RGB inverses) and leaves transparent pixels transparent. The label still inverts to a black lozenge.
 
-Original art, not Apple `ICN#`: folder, executable (`program.png`, a program window; `.EXE` / `.COM` / `.BAT`), document (`document.png` for editable text: `.TXT`, `.MD`, `.C`, `.H`), plain file (`file.png` for every other file), picture (`image.png` for `.BMP`, `.PCX`, `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.TGA`, `.PCD`, `.TIF`, `.TIFF`, `.PIC`), sound (`sound.png` for `.WAV`, `.MP3`, `.MOD`, `.S3M`, and `.XM`; `midi.png` and `midi_16.png` for `.MID` and `.MIDI`; `track.png` and `track_16.png` for an audio CD track), zip archive (`zip.png` for `.ZIP`), hard disk (`disk.png`), floppy (`floppy.png`), CD-ROM drive (`cdrom.png`), trash, alert (`alert.png`, the question mark on Confirm and Prompt), information (`info.png`), error (`error.png`), and the DF program icon (`finder.png`).
+Original art, not Apple `ICN#`: folder, the Applications folder (`apps.png`, the `APPS` directory beside Finder only; another folder named `APPS` stays the ordinary folder), an application folder (`app.png`, the program window with a folder tab; a directory whose name ends in `.APP` directly inside Finder's `APPS` folder), executable (`program.png`, a program window; `.EXE` / `.COM` / `.BAT`), document (`document.png` for editable text: `.TXT`, `.MD`, `.C`, `.H`), plain file (`file.png` for every other file), picture (`image.png` for `.BMP`, `.PCX`, `.JPG`, `.JPEG`, `.PNG`, `.GIF`, `.TGA`, `.PCD`, `.TIF`, `.TIFF`, `.PIC`, `.PSD`), sound (`sound.png` for `.WAV`, `.MP3`, `.MOD`, `.S3M`, and `.XM`; `midi.png` and `midi_16.png` for `.MID` and `.MIDI`; `track.png` and `track_16.png` for an audio CD track), zip archive (`zip.png` for `.ZIP`), hard disk (`disk.png`), floppy (`floppy.png`), CD-ROM drive (`cdrom.png`), trash, alert (`alert.png`, the question mark on Confirm and Prompt), information (`info.png`), error (`error.png`), and the DF program icon (`finder.png`).
 
 Desktop layout (`Desktop.png` homage, live contents): a **right column**, top to bottom: present volume icons, then `DESKTOP` folder items (folders first, then name), Trash at the **bottom** of the rightmost column (Trash y is `UI_SCREEN_H - UI_ICON - UI_ICON_LABEL_H - 4`). Overflow wraps to a new column to the left. Labels centered under icons, black text, complete directory-entry names (8.3 or LFN).
 
@@ -872,11 +884,11 @@ commit, cancel, hit targets, scrolling and Tab order.
 - Drag: left-press in title bar (not on close box or zoom box) starts `UI_TRACK_TITLE`. Default: the same dotted XOR rectangle as the window zoom (one pixel on, one pixel off, XOR with white, on the screen, not the backbuffer) follows the pointer, and the window moves once on release. The outline is the window frame. It cannot go above the menu bar. **Show window while dragging** (`FINDER.INI` `livedrag`, default 0) moves the window live instead: each step that changes position invalidates the old rectangle and the new one, both including `UI_SHADOW`. If the window is maximized (`zoomed`), the press restores `rest_w`/`rest_h` first and places the restored window under the cursor, then the drag moves that unmaximized rect.
 - Close box: left-press, track until release; if release still inside the box, `close_query` then destroy. Classic Mac “press inside, release inside”. While the pointer is down inside the box, the 11×11 control is the pressed glyph (center gap and corner ticks). Dragging outside restores the idle box.
 - Zoom box: same press-inside/release-inside tracking (`UI_TRACK_ZOOMBOX`). Folder and document windows (`has_zoom`); dialogs do not. First click stores `x,y,w,h` in `rest_*` and sizes the window to fill the screen below the menu bar with a `UI_ZOOM_MARGIN` (2 px) gap on all sides (`x=2`, `y=UI_MENUBAR_H+2`, `w=UI_SCREEN_W-4`, `h=UI_SCREEN_H-UI_MENUBAR_H-4`). Second click restores `rest_*` (unmaximized, movable). A live resolution change re-applies the maximized rect while `zoomed` is set. Idle draw: 11×11 outer square, 7×7 inner square sharing the outer top-left (`Files Window.png`). The inner bottom edge is the fourth title pinstripe. While the pointer is down inside the box, that inner square is replaced by the same pressed glyph as the close box. Dragging outside restores the idle box.
-- Grow: press in grow box, track, clamp to min size and screen. Default: that same dotted XOR rectangle follows the new size, and the window changes size once on release. **Show window while dragging** (`livedrag`) resizes the real window every frame instead, and content and scrollbars reflow as it goes. Growing a maximized window clears `zoomed` on the press, so the size committed on release is the user rect.
+- Grow: press in grow box, track, clamp to min size and screen. A window may also set `max_w` and `max_h` (0 means no extra limit). The frame never grows past that maximum, and the minimum still wins when the picture is smaller than the smallest window. A drag that starts above the maximum starts from the maximum, so the next movement shrinks from the picture. Default: that same dotted XOR rectangle follows the new size, and the window changes size once on release. **Show window while dragging** (`livedrag`) resizes the real window every frame instead, and content and scrollbars reflow as it goes. Growing a maximized window clears `zoomed` on the press, so the size committed on release is the user rect. A picture's maximum is the frame for the chosen size: half, full, double, or the largest fit on the screen. Fill screen leaves the maximum unset because the picture scales to cover the frame. Fit also sets the content aspect. Grow and clamp then shrink a smaller frame so the picture fills it. The zoom box uses that same maximum, and an axis that still fills the screen keeps the zoom margin.
 - Clip children: all content drawing is done with `GrSetClipBox` on the content rect after `GrSetContext(back)`.
 - Desktop is not a `UiWindow`; it is a layer behind all windows.
 - Max 16 windows in the pool; **max 8 folder windows** (Key Decision 19). A 9th folder or a 17th window: Alert “Too many windows to open.” and **refuse** (do not close LRU).
-- **Scrollbar thumb:** `thumb_len = max(UI_SCROLL_THUMB_MIN, track_len * visible / content)` with integer math; white fill, 1 px black border. If `content <= visible`, draw a **white track only** (no thumb, no dither), arrows still present. A framed list always draws that bar. Active track is 50% dither (`Scrollbar-display.png`). Page-click (track above/below thumb) moves by `visible - 16` on a pixel bar, or by one less than the visible rows on a framed list. An arrow click moves by 16 px on a pixel bar, or one row on a framed list. Holding the arrow repeats that step (250 ms, then every 50 ms) until that end of the file or list, or until the button is released. The held arrow button is filled black and its triangle is white. The same hold applies to a framed list, one row at a time: the Open/Save list, Search results, Manage Connections, the installer drive list, and the Settings section list. Dragging a scrollbar thumb moves the content on every step when `FINDER.INI` `livescroll` is 1 (the default, **Show contents while scrolling**). That covers a folder, a picture, a document, the license window, and a framed list (the Open/Save file list, Search results, Manage Connections, the installer drive list, and the Settings section list). When it is 0, the thumb moves and the content changes once on release. Arrow clicks and page clicks still scroll on each step. The checkbox sits in Screen > Performance with **Show window while dragging**. It applies immediately. Cancel, the close box, and Esc restore the saved value. **Scroll with the mouse wheel** (`FINDER.INI` `wheel`, default on) is the checkbox under Double-click on the Mouse page. One notch scrolls the view under the pointer and does not raise that window: three rows in a folder list, Search results, an Open/Save list, Manage Connections, or the installer drive list; one icon row in icon view; 48 px in a document, a picture, the license window, or the Settings pane. The CD drive and track lists move three rows when those lists scroll. The installer license page moves three lines and has no checkbox. Off, a notch does nothing. The content moves on the notch, including when Show contents while scrolling is off. Cancel, the close box, and Esc restore the saved choice.
+- **Scrollbar thumb:** `thumb_len = max(UI_SCROLL_THUMB_MIN, track_len * visible / content)` with integer math; white fill, 1 px black border. If `content <= visible`, draw a **white track only** (no thumb, no dither), arrows still present. A framed list always draws that bar. Active track is 50% dither (`Scrollbar-display.png`). Page-click (track above/below thumb) moves by `visible - 16` on a pixel bar, or by one less than the visible rows on a framed list. An arrow click moves by 16 px on a pixel bar, or one row on a framed list. Holding the arrow repeats that step (250 ms, then every 50 ms) until that end of the file or list, or until the button is released. The held arrow button is filled black and its triangle is white. The same hold applies to a framed list, one row at a time: the Open/Save list, Search results, Manage Connections, the installer drive list, and the Settings section list. Dragging a scrollbar thumb moves the content on every step when `FINDER.INI` `livescroll` is 1 (the default, **Show contents while scrolling**). That covers a folder, a picture, a document, the license window, and a framed list (the Open/Save file list, Search results, Manage Connections, the installer drive list, and the Settings section list). When it is 0, the thumb moves and the content changes once on release. Arrow clicks and page clicks still scroll on each step. The checkbox sits in Screen > Performance with **Show window while dragging**. It applies immediately. Cancel, the close box, and Esc restore the saved value. **Scroll with the mouse wheel** (`FINDER.INI` `wheel`, default on) is the second checkbox on the Mouse page, under **Swap left and right mouse buttons**. One notch scrolls the view under the pointer and does not raise that window: three rows in a folder list, Search results, an Open/Save list, Manage Connections, or the installer drive list; one icon row in icon view; 48 px in a document, a picture, the license window, or the Settings pane. The CD drive and track lists move three rows when those lists scroll. The installer license page moves three lines and has no checkbox. Off, a notch does nothing. The content moves on the notch, including when Show contents while scrolling is off. Cancel, the close box, and Esc restore the saved choice.
 - **Beep:** `plat_beep()` — DOS: `write(1, "\a", 1)` or DJGPP `sound`/`delay` 80 ms @ 880 Hz then `nosound`; Linux: `XBell` if we have the Display (MGRX does not export it) otherwise `write(2, "\a", 1)`. Used for modal outside-click and disabled menu item.
 
 ### Fullscreen pictures
@@ -922,16 +934,16 @@ All modals use `UI_DIALOG_FRAME` (black/white/black) + `UI_SHADOW` drop shadow, 
 3. **Prompt** (Rename…): `UI_DIALOG_H_PROMPT`. Confirm chrome plus a scrolling name field under the message; use the destination volume’s LFN or 8.3 policy. The field starts focused and owns the keys, including the arrows. Tab focuses the field and does not walk the buttons. While the field is focused, Return accepts a valid destination name on the default (right) button. Clicking a button focuses that button; the arrows then move between the buttons, and Tab returns to the field. Esc = Cancel. Empty/invalid beeps and stays open. One selected file, folder, or writable disk only. A disk uses a separate 1–11 character FAT label field, permits internal spaces, rejects DOS label punctuation and leading/trailing spaces, and stores uppercase. Empty labels are not accepted.
 4. **Progress** (no screenshot; System 6 copy dialog): `UI_PROGRESS_W` × `UI_PROGRESS_H`, title “Copy” / “Move” / “Delete”. Filename (truncated) under the title; line `n of m items`; determinate bar (`UI_PROGRESS_BAR_H`) fill `done/total` in black on white, 1px black frame; **Cancel** bottom-center. Pump: `GrEventRead` + `GrEventCheck` only — **`GrEventWait` has no timeout in MGRX 1.5.1**.
 
-**Calculator** (`src/apps/calc/calc.c`) is a single modeless `UI_WK_DIALOG`, opened by `CMD_CALC` / `app_calc()` from each application DF menu below About and a separator, after Search and before CD-Player and Settings. Reopening raises it. It uses the ordinary Window menu registration, close box, field with blinking end caret, and buttons drawn with `ui_draw_button`; no grow or zoom box. It is not a folder or document and is not saved among remembered windows. The gallery and installer do not include it. Input is captured before menu dispatch only for calculator keys without Ctrl or Alt; other menu shortcuts still run. Mouse buttons use `UI_TRACK_BTN`, show the pressed face while the pointer remains over the original key, and execute on release inside. Regular keys are 24×24 px. Zero spans the columns under 1 and 2; Equals spans the bottom two rows beside 3 and the decimal point. Keyboard input flashes the matching button for 100 ms, using the main loop’s timed idle wait to release it. The four operations evaluate immediately from left to right, with a replaceable pending operator. The 12-character readout uses fixed decimal notation rounded to the available places (up to ten decimal places); the accumulator keeps double precision. Division by zero and results whose integer part cannot fit beep and show Error. A new digit or decimal entry clears Error. C or Esc clears the entire state; Backspace edits the current entry without undoing an operator. Equals and Return combine a pending operation when an entry is present. There is no repeated-equals operation. The calculator has its own menu mode: File → Close, and Edit → Cut (disabled), Copy, Paste, Clear, Select All. The DF and Window menus stay. Edit commands route to `app_calc_command` before document or file operations. Copy copies the readout; Paste replaces the entry with a signed decimal number up to 12 characters, trimming surrounding whitespace and rejecting invalid text without changing the calculation. Paste preserves a pending operation. Select All highlights the readout and lets the next digit, decimal point, or Backspace replace it. Clear resets the calculation. Ctrl+W, Ctrl+Q, Ctrl+C, Ctrl+V, and Ctrl+A keep their menu shortcuts; unrelated Finder shortcuts are unavailable in calculator mode. `make test-calc` checks arithmetic, limits, errors, keyboard routing, mouse tracking, window reuse, menu placement and switching, clipboard commands, selection replacement, and keypad geometry without graphics.
+**Calculator** (`src/apps/calc/calc.c`) is a single modeless `UI_WK_DIALOG`, opened by `CMD_CALC` / `app_calc()` from its factory DF pin under About and a separator, and from Applications. Reopening raises it. It uses the ordinary Window menu registration, close box, field with blinking end caret, and buttons drawn with `ui_draw_button`; no grow or zoom box. It is not a folder or document and is not saved among remembered windows. The gallery and installer do not include it. Input is captured before menu dispatch only for calculator keys without Ctrl or Alt; other menu shortcuts still run. Mouse buttons use `UI_TRACK_BTN`, show the pressed face while the pointer remains over the original key, and execute on release inside. Regular keys are 24×24 px. Zero spans the columns under 1 and 2; Equals spans the bottom two rows beside 3 and the decimal point. Keyboard input flashes the matching button for 100 ms, using the main loop’s timed idle wait to release it. The four operations evaluate immediately from left to right, with a replaceable pending operator. The 12-character readout uses fixed decimal notation rounded to the available places (up to ten decimal places); the accumulator keeps double precision. Division by zero and results whose integer part cannot fit beep and show Error. A new digit or decimal entry clears Error. C or Esc clears the entire state; Backspace edits the current entry without undoing an operator. Equals and Return combine a pending operation when an entry is present. There is no repeated-equals operation. The calculator has its own menu mode: File → Close, and Edit → Cut (disabled), Copy, Paste, Clear, Select All. The DF and Window menus stay. Edit commands route to `app_calc_command` before document or file operations. Copy copies the readout; Paste replaces the entry with a signed decimal number up to 12 characters, trimming surrounding whitespace and rejecting invalid text without changing the calculation. Paste preserves a pending operation. Select All highlights the readout and lets the next digit, decimal point, or Backspace replace it. Clear resets the calculation. Ctrl+W, Ctrl+Q, Ctrl+C, Ctrl+V, and Ctrl+A keep their menu shortcuts; unrelated Finder shortcuts are unavailable in calculator mode. `make test-calc` checks arithmetic, limits, errors, keyboard routing, mouse tracking, window reuse, menu placement and switching, clipboard commands, selection replacement, and keypad geometry without graphics.
 
-**Search** (`src/apps/search/search.c`, `src/fs/search.c`) is one modeless `UI_WK_DIALOG`, 600×420, titled “Search”, opened by `CMD_SEARCH` / `app_search()` from **Search** above Calculator. That row is on the Finder, editor, picture, and calculator DF menus. The shortcut is Alt+F7. The gallery DF menu stays About and Boot screen, and the installer does not gain the item. The window has a close box, a grow box, and a zoom box. It opens at 600×420, which fits on 640×480, and can shrink to 360×220. Choosing Search again raises it. The Window menu lists it. Remember open windows does not save it. The Finder menu bar stays while it is front, so File → Open and File → Get Info apply to the selected hit. Three fields sit above a details list. A 32×32 icon, `gfx/icons/search.png`, sits to the left of the labels, aligned with the top of the first field. Replacing that PNG and rebuilding changes it. Locate and Search sit at the right, 10 px under the text field, Locate then Search. The fields are: **Find filename** (a case-insensitive substring of the file or folder name; `*` and `?` match the whole name as wildcards, so `*.txt` matches every name ending in `.txt`; empty matches every name), **Location** (the folder to search, including the folders inside it), and **Search in text** (a case-insensitive substring of the file’s bytes; empty does not open files). A folder matches by name only. A hit has to match every field that is filled in. When filename and text are both empty, Finder beeps and does not search. The default location is the front window when it is `UI_WK_FOLDER`, otherwise the topmost open files window, otherwise the drive root of `plat_install_dir` (`C:/` on Linux; on DOS the drive that holds `FINDER.EXE`, so `D:/FINDER` starts at `D:/`). The user can change Location to another logical path. A square button with the folder icon on that row, 8 px from the Location field and lined up on the right with the fields above and below, opens the folder picker, seeded with Location when that path is a folder or a zip folder. The walk stays inside that location. A `.ZIP` file matches by name like any other file, and by its own bytes when text is set. Its entries are searched only when Location is already that zip folder. A floppy or CD-ROM is read only when the location is on that disc, and that drive query is logged before the read. The walk blocks and shows the wait cursor. The progress headline is “Found in N of the M files.” N is the hits found so far and M is the files and folders examined so far. Cancel keeps the hits found before Cancel. A playing sound file pauses when the walk starts and resumes when it ends. A file that was already paused stays paused. A disc keeps playing. Each hit is shown in the results list as soon as it is found, in the current sort order, and the list scrolls to that row. Previous results are cleared when the search starts. When the walk finishes, the first row is selected and the list is scrolled to the top. The list stops at `FS_MAX_ENTRIES` (2048) and uses the same truncation alert as a folder listing. The log records the location, the hit count, the elapsed time, and any error, and leaves the search text and the file contents out. The results list meets the left, right, and bottom edges of the content. It starts 16 px below the buttons. Two 1 px lines with 1 px between them run across its top, the same rule as a file window’s header. Hits use the folder details columns (Name, Size, Kind, Date) plus Location. Click a header to sort. A new column sorts ascending and the same column toggles direction. Folders stay above files. The active column is underlined. Location sorts by the parent path. The default is Name ascending. Name is the file name. Location is the parent’s full logical path, ellipsized with `fs_fit_path`. Each row stores the hit’s full logical path. Double-click and File → Open open that path the same way a folder window does, and the Search window stays open. File → Get Info opens the Info window for the selected hit. Nothing selected alerts. An audio-CD track beeps. Locate, the button to the left of Search and File → Locate under Open, opens the folder that holds the selected hit and selects that name there. A folder hit opens its parent and selects the folder. Nothing selected leaves the button dithered and the menu row disabled. The Search window stays open behind the folder. `make test-fs` checks the name match, the text match, a hit that needs both, the location limit, Cancel keeping earlier hits, and the default location without graphics.
+**Search** (`src/apps/search/search.c`, `src/fs/search.c`) is one modeless `UI_WK_DIALOG`, 600×420, titled “Search”, opened by `CMD_SEARCH` / `app_search()` from **Search** between Settings and DOS Command Shell. That row is on the Finder, editor, picture, and calculator DF menus. The shortcut is Alt+F7. The gallery DF menu stays About and Boot screen, and the installer does not gain the item. The window has a close box, a grow box, and a zoom box. It opens at 600×420, which fits on 640×480, and can shrink to 360×220. Choosing Search again raises it. The Window menu lists it. Remember open windows does not save it. The Finder menu bar stays while it is front, so File → Open and File → Get Info apply to the selected hit. Three fields sit above a details list. A 32×32 icon, `gfx/icons/search.png`, sits to the left of the labels, aligned with the top of the first field. Replacing that PNG and rebuilding changes it. Locate and Search sit at the right, 10 px under the text field, Locate then Search. The fields are: **Find filename** (a case-insensitive substring of the file or folder name; `*` and `?` match the whole name as wildcards, so `*.txt` matches every name ending in `.txt`; empty matches every name), **Location** (the folder to search, including the folders inside it), and **Search in text** (a case-insensitive substring of the file’s bytes; empty does not open files). A folder matches by name only. A hit has to match every field that is filled in. When filename and text are both empty, Finder beeps and does not search. The default location is the front window when it is `UI_WK_FOLDER`, otherwise the topmost open files window, otherwise the drive root of `plat_install_dir` (`C:/` on Linux; on DOS the drive that holds `FINDER.EXE`, so `D:/FINDER` starts at `D:/`). The user can change Location to another logical path. A square button with the folder icon on that row, 8 px from the Location field and lined up on the right with the fields above and below, opens the folder picker, seeded with Location when that path is a folder or a zip folder. The walk stays inside that location. A `.ZIP` file matches by name like any other file, and by its own bytes when text is set. Its entries are searched only when Location is already that zip folder. A floppy or CD-ROM is read only when the location is on that disc, and that drive query is logged before the read. The walk blocks and shows the wait cursor. The progress headline is “Found in N of the M files.” N is the hits found so far and M is the files and folders examined so far. Cancel keeps the hits found before Cancel. A playing sound file pauses when the walk starts and resumes when it ends. A file that was already paused stays paused. A disc keeps playing. Each hit is shown in the results list as soon as it is found, in the current sort order, and the list scrolls to that row. Previous results are cleared when the search starts. When the walk finishes, the first row is selected and the list is scrolled to the top. The list stops at `FS_MAX_ENTRIES` (2048) and uses the same truncation alert as a folder listing. The log records the location, the hit count, the elapsed time, and any error, and leaves the search text and the file contents out. The results list meets the left, right, and bottom edges of the content. It starts 16 px below the buttons. Two 1 px lines with 1 px between them run across its top, the same rule as a file window’s header. Hits use the folder details columns (Name, Size, Kind, Date) plus Location. Click a header to sort. A new column sorts ascending and the same column toggles direction. Folders stay above files. The active column is underlined. Location sorts by the parent path. The default is Name ascending. Name is the file name. Location is the parent’s full logical path, ellipsized with `fs_fit_path`. Each row stores the hit’s full logical path. Double-click and File → Open open that path the same way a folder window does, and the Search window stays open. File → Get Info opens the Info window for the selected hit. Nothing selected alerts. An audio-CD track beeps. Locate, the button to the left of Search and File → Locate under Open, opens the folder that holds the selected hit and selects that name there. A folder hit opens its parent and selects the folder. Nothing selected leaves the button dithered and the menu row disabled. The Search window stays open behind the folder. `make test-fs` checks the name match, the text match, a hit that needs both, the location limit, Cancel keeping earlier hits, and the default location without graphics.
 
-**About** is a modeless `UI_WK_DIALOG` window: `UI_ABOUT_W` × `UI_ABOUT_H`, close box, no scrollbars, no grow box, no zoom box. Startup `--about` (DOS `/about`) opens it after the boot screen. Opening About while it is already open raises the existing window. The 32×32 DOS Finder icon (`icon_finder`) sits at the top left of the content. “DOS Finder version ” plus `FINDER_VERSION` is normal PC8x14 (the window-title face, not bold). **Build date:** is PC8x8 and the stamp is PC6x8, 2 px under that cell and 8 px apart, and the two lines are centered on the icon as one block. The year `2026` is PC8x8, 4 px under the build date. The stamp is the local time `YYYY-MM-DD HH:MM:SS`, a comma, and the first seven characters of the git commit (`unknown` when that commit cannot be read). `scripts/build_info.py` writes the stamp and the hash into `build/gen/build_info.h` whenever `about.c` is compiled. An extra 8 px sits above Graphics. One column under the icon, same left edge as the version. Rows in a group are 12 px apart. An extra 8 px separates the video line from the DOS version, and the CPU line from Physical RAM. When the CPU line is omitted that gap sits under the DOS line. Labels are PC8x8 and values are PC6x8: “Graphics:” and “MGRX (mgrx.fgrim.com)”; the live video line (`GrScreenX()` × `GrScreenY()`, bpp from `GrCurrentVideoMode()`, color count when ≤256, no comma: `800 x 600 8-bit (256 colors)`), drawn 1 px to the right so its ink lines up with the labels; `plat_dos_version` as the label “DOS version:” and the version, or “There is no DOS” in PC8x8; “CPU:” plus `plat_cpu_name`; “Physical RAM:”, “Finder memory:”, and “Virtual available:”, with values right-aligned in a shared column and at least 16 px between labels and values. Figures use `fs_format_k` with a space before the unit (`1.12 MB`, `46.97 GB`). On DOS the physical line is the installed RAM from BIOS INT 15h AX=E801h (AH=88h when that call fails), taken at the start of `plat_init` and kept for the run. The DPMI remaining-physical reading is used only when both calls fail. The program line includes initial program/stack and DJGPP heap allocations plus independently allocated DPMI blocks. Host virtual figures use AX=050Bh; CWSDPMI r7 uses its verified AX=0500h RAM-plus-swap budget to supply both totals. Other hosts can expose allocated linear ranges through AX=0500h, with unavailable totals shown as `Unavailable`. See [About](ui/about.md) for accounting and fallback rules. On Linux the physical line is the host total, the program line is `VmSize`, and the available virtual figure is the remaining commitment budget. The DOS version is `_get_dos_version(1)`: the high byte is the major version and the low byte is the minor (`5.00`, `7.10`). Linux prints `There is no DOS`. The CPU line is libcpuid’s brand string when that string is not empty, otherwise the codename, cut with `...` to the column (16 px before the content’s right edge). A processor without the CPUID instruction keeps the DPMI name from `plat_cpu_label` (80286, 80386, 80486, or Pentium or higher). CPUID is not executed unless the ID bit says the instruction exists. On DOS, when that name has no MHz or GHz, the first About open busy-waits about 100 ms and appends the nearest integer speed (` @ 33 MHz`, ` @ 66 MHz`, ` @ 300 MHz`, from 1 through 9999). A 386 or 486 is timed with a NOP / DEC / Jcc loop (12 cycles on a 386, 5 on a 486). A Pentium or later, including the DPMI label Pentium or higher, uses the time-stamp counter. A name that already contains a speed is left as it is. An 80286 is left as it is. Linux is unchanged. On Linux a failed identification uses the `model name` from `/proc/cpuinfo`. If both fail, the line is omitted and the window is 12 px shorter. No memory bars and no “32-bit DPMI” line. Title “About DOS Finder”. A 1 px rule crosses the content 8 px under the Virtual available glyphs. The License and Attribution button stays 8 px under that rule, aligned with the text column. The face draws down while the pointer is held on it. Release inside opens the window, or raises it when it is already open.
+**About** is a modeless `UI_WK_DIALOG` with a close box, a vertical scrollbar, and a height-only grow box. Startup `--about` (DOS `/about`) opens it after the boot screen. Opening it again raises the existing window. The Finder icon, version, build date, and year lead the fixed summary, with Screen, DOS, and CPU on the left and memory totals on the right. The compact License and Attribution button aligns right above the divider. The list beneath the divider fills the window width and height, with Finder and shared pinned first. App readings use the same accounting as the memory meter and bars show each row’s share of Finder memory. See [About](ui/about.md) for layout and accounting.
 
 **Open / Save** (`UiFilePicker`): `UI_PICKER_W` × `UI_PICKER_H` (Save +40 px).
 
 - **Directory control (accepted visual delta vs `Open Dialog.png` path popup):** a  button `UI_PICKER_DIRBTN_W` × `UI_PICKER_DIRBTN_H` showing the folder icon + current directory **name** (not the full path). A down arrow (`gfx/glyphs/down.png`) sits on the right. Click = `chdir ..` (walk to parent). Root of a volume: beep, stay. A later PR may restore the true popup menu of ancestors.
-- Scrolling file list, row `UI_PICKER_LIST_H`. Folders use the folder icon. Editable text uses the document icon, pictures use the image icon, a `.ZIP` file uses the zip icon, and every other file uses the plain file icon. A click selects the row. A double-click on a folder opens it and leaves the dialog up. A double-click on a file opens it, or in Save fills the name. In choose-folder, the Select button confirms the folder on screen.
+- Scrolling file list, row `UI_PICKER_LIST_H`. Folders use the folder icon, except the `APPS` directory beside Finder and `.APP` folders directly inside it. Editable text uses the document icon, pictures use the image icon, a `.ZIP` file uses the zip icon, and every other file uses the plain file icon. A click selects the row. A double-click on a folder opens it and leaves the dialog up. A double-click on a file opens it, or in Save fills the name. In choose-folder, the Select button confirms the folder on screen.
 - Right column buttons, top to bottom: **Drive** (cycles volumes), **Desktop** (opens the Desktop folder), then a gap, **Open**, **Save**, or **Select**, and **Cancel**. Above Drive, a drive icon accompanies a single-line PC8x8 caption such as **C: (MS-DOS)**, using the cached volume label when available and just **C:** otherwise. Drive occupies the former Eject position. The ring follows keyboard focus. While the Save name is focused, the ring stays on Save.
 - Save: label “Save this document as:” + `UiTextField` (`UI_FIELD_H`, scrolling within the existing box, per-volume length and LFN/8.3 policy).
 - One control owns the keys. The order is the directory button, the file list, the filename field on Save, Drive, Desktop, the Open/Save/Select action, and Cancel, then it wraps. An empty list is skipped. Tab moves along the chain. On a button, Right and Down also move next, and Left, Up, and Shift+Tab move back. The list keeps Up, Down, Page, Home, and End. The filename field keeps Left, Right, Home, End, and Up and Down. Return runs the focused button. Return in the filename field still saves. Return on a folder in the list opens that folder and leaves the dialog up. In choose-folder, Return on Select confirms the folder on screen. A click only selects; a double-click opens. Return on a selected file in Open still opens it. Save opens on the filename field. Open and choose-folder open on the list when it has rows.
@@ -1009,23 +1021,35 @@ progress, and a held key is accepted once. The switch is not stored. Paint
 and copy use the frame timers above whenever either flag is on, then the
 panel is drawn, so the panel is outside its own paint time. Picture drawing
 is reported as part of paint, with the clip walked against the scaled view.
-Player ticks and input dispatch keep the latest sample. Folder and zip
+Player ticks and input dispatch keep the latest sample. Loop is one
+completed pass of the event loop with screen drawing and input waits
+removed. Finder, the installer, the UI gallery, a dialog, the folder
+picker, and Open With each record their own passes. Screen drawing is
+paint, the screen copy, the clock copy, a menu blink's sleep, the zoom
+animation's sleep, and the screen saver's direct draw. Input waits are
+the spin in `ui_wait_event` and the screen saver's short sleep. A file
+operation remains on the pass that started it, apart from those draws.
+The loop peak is the slowest pass since the meter was turned on.
+Turning the meter off drops an open pass. Folder and zip
 listings, Copy, Move, Delete, Extract, Compress, and Search keep their last
 sample and a peak until the meter is turned off. Turning it off drops an
 open span and clears the numbers. Turning it on clears peaks so the next
 samples start fresh. The panel is restored from the backbuffer and is not
 invalidated. These timings are not written to the log.
 
-Optional `--mem` (DOS `/mem`) adds one line to that same panel. F10 toggles
+Optional `--mem` (DOS `/mem`) adds memory readings to that same panel. F10 toggles
 it, including during dialogs and progress, and a held key is accepted once.
-The switch is not stored. The line is the program allocation from
-`plat_mem_info`, the same total as About's Finder memory, plus the peak
+The switch is not stored. The first line is the program allocation from
+`plat_mem_info`, the same total as About's **Current usage**, plus the peak
 since the meter was turned on. Both figures also show the exact kilobyte
-count. The panel is drawn again when a frame is painted and whenever that
-total changes on the clock tick, so a copy or a picture load updates it
-while the work runs. Turning the meter off clears the peak. Turning it on
-starts the peak from the memory in use at that moment. These readings are
-not written to the log.
+count. Finder also shows each loaded app by its manifest name. An app's
+reading includes its DOS DXE allocation and the host's records for its
+instance, windows, and menus. **Finder and shared** is the remaining total,
+including shared decoders, media allocations, and retained heap space.
+The panel refreshes when a frame is painted, when the total or app
+readings change, and after deferred app unload. When it shrinks, the
+backbuffer restores the old panel area. Turning the meter off clears
+the peak. The readings are drawn on screen.
 
 On X11 `GREV_EXPOSE` with `kbstat==0` (count 0), mark the whole frame dirty. Ignore nonzero counts (MGRX documents this coalescing).
 
@@ -1068,7 +1092,7 @@ typedef struct {
 - Other letters `'C'`..`'Z'` via DOS IOCTL `INT 21h AX=4409h`, which checks logical drive validity without reading media and includes SUBST and network drives. Do not use `getmntent`: it reads floppy boot sectors via INT 13h during enumeration.
 - **Do not probe** floppy or CD media at startup or during a desktop scan: never call `_dos_getdiskfree` or `FA_LABEL` on `A:`/`B:` or CD-ROM letters until a listing of that drive succeeds. Until then the label is empty and the folder strip and drive Info leave the sizes blank. Opening the folder, or Get Info on the drive, lists it. A successful listing stores total space, free space, and any volume label on the `Volume`. Kilobytes are `clusters * bytes_per_cluster / 1024`, so a 512-byte floppy cluster is not reported as 0. A later open reads them again. A failed listing of the drive itself clears them. Hard disks still use `_dos_getdiskfree` at scan time.
 - Rename: explicitly selecting a floppy or hard disk and choosing Rename (F2) writes its volume label. A floppy is listed first to refresh the current media label. DOS creates an absent label or renames the existing root label entry using an extended FCB. Temporarily use the target drive root for the FCB request, then restore that drive’s directory on success or failure without changing the default drive; FreeDOS otherwise resolves the rename destination relative to its current directory. Close an FCB opened by label creation. Failure preserves the old label. Linux atomically replaces `<letter>.VOL` in the sandbox. Success refreshes desktop captions, folder windows, and drive Info without changing the drive letter or paths.
-- Size: `total = clusters * sectors_per_cluster * bytes_per_sector`. Watch `unsigned short` overflow on FAT16; use `unsigned long` intermediates. Large FAT32 volumes may saturate; clamp and show `****K` if overflow.
+- Compute total and free space in kilobytes from their cluster counts. Split the cluster size into whole and fractional kilobytes before multiplying to avoid forming a byte total in `unsigned long`.
 - After a removable-drive listing succeeds, query size before the label so DOS refreshes media state first. Keep a readable label if the size query fails. If FindFirst cannot supply a CD-ROM label, use MSCDEX `INT 2Fh AX=1505h` to read the primary ISO 9660 or High Sierra volume descriptor; skip boot descriptors, stop at the terminator, and bound the scan to 32 descriptors. Keep the existing 11-character label limit. This fallback never runs during startup or desktop enumeration.
 - Current drive: `_dos_getdrive` / `_dos_setdrive`.
 - Listing: `opendir`/`readdir`/`closedir` (DJGPP POSIX) plus `stat`. Skip `.` and `..` in icon views (except the dialog “parent” is the popup). Optionally skip `volume label` entries (`FA_LABEL`).
@@ -1157,7 +1181,7 @@ Press on an icon (desktop or folder window):
 
 1. If the icon is **unselected**, select it and deselect others, unless Shift or Ctrl is down. Shift selects the range from the anchor. Ctrl adds the icon. A selected icon stays selected on the press, so the drag uses that group. Ctrl turns it off only when the pointer is released without moving. Drag starts from the selection at drag time.
 2. If the pointer moves **< 4 px** before release: treat as click (or part of double-click). Press on **empty** content + move ≥ 4 px: `UI_TRACK_MARQUEE`.
-3. If the pointer moves **≥ 4 px** from an icon: `UI_TRACK_DRAG_ICON`. One selected icon draws the dotted XOR outline of its 32 px art, centered on the pointer, and the caption under it uses the same plate as the name. Several selected icons draw one outline each, shifted with the pointer so the outlines keep the icons' spacing. The caption under each of those icons is outlined the same way. Several list rows outline each 16 px icon and do not outline the names. An icon with no art keeps a rectangle.
+3. If the pointer moves **≥ 4 px** from an icon: `UI_TRACK_DRAG_ICON`. One selected icon draws the dotted XOR outline of its 32 px art, centered on the pointer, and the caption under it uses the same plate as the name. Several selected icons draw one outline each, shifted with the pointer so the outlines keep the icons' spacing. The caption under each of those icons is outlined the same way. Several list rows outline each 16 px icon and do not outline the names. Outline shapes outside the screen are skipped. The drop still applies to the whole selection. An icon with no art keeps a rectangle.
 4. While moving, hit-test drop targets **front-to-back**:
    - Trash desktop icon → `UI_DROP_TRASH` (invert it).
    - Desktop volume icon → `UI_DROP_VOLUME` (invert).
@@ -1170,13 +1194,17 @@ Press on an icon (desktop or folder window):
 5. Drop on a target that is **inside the source selection** (folder onto itself) → Alert “Cannot copy a folder into itself.”
 6. **Move vs copy** (Key Decision 21): no modifier → **move** if `src_volume == dest_volume`, else **copy**. Ctrl at drop → force copy. Dragging an entry out of a zip copies it and leaves the entry in the archive, including a drop into a different zip. A drag that stays inside that zip still moves on the same volume. File → Move To… and Edit → Cut then Paste still move an entry out. Drop on Trash → confirm, then move into the Trash folder on that item's hard disk. A zip entry is deleted after confirm. A floppy or CD-ROM is refused. If every source already lives in the destination folder, cancel. That includes the folder window that lists them, that folder's icon, and an empty desktop, whose destination is `DESKTOP`.
 
-   Drop local files into an FTP folder window, onto a folder icon inside
-   it, or onto an active FTP connection icon to upload copies. Edit →
-   Copy then Paste into an FTP folder uses the same transfer. Confirm
-   an existing file before replacing it. Finder uploads under a
-   temporary name and renames the file when the transfer completes.
+   Drop local files or folders into an FTP folder window, onto a folder
+   icon inside it, or onto an active FTP connection icon to upload
+   copies. A folder is uploaded with its contents, including empty
+   subfolders. Edit → Copy then Paste into an FTP folder uses the same
+   transfer. Confirm an existing file before replacing it. Finder
+   uploads under a temporary name and renames the file when the
+   transfer completes.
    Cancel removes the incomplete upload when the server allows it and
    keeps completed copies.
+   One progress dialog shows the whole upload. The count includes every
+   file in the selection and the files inside a selected folder.
 7. File → **Copy To…** / **Move To…** are the non-drag commands (Open dialog in choose-folder mode). File → **Extract** (under Open; disabled unless a `.ZIP` file is selected) creates a folder named from that zip without `.ZIP` and writes every entry into it. On a writable disk the folder is beside the zip. Holding Shift, or a CD-ROM or other folder that cannot be written, asks for a folder first. While Shift is held the row reads **Extract to**. Only the parent changes. Cancel writes nothing. A chosen folder that is also read-only asks again. File → **Compress** (under Extract; enabled when a file or folder is selected) writes one zip named from the first selected item's full stem plus `.ZIP` (8.3 when LFN is unavailable). On a writable disk the zip is beside that item and is not encrypted. Holding Shift, or a CD-ROM or other folder that cannot be written, opens a normal window titled Compress to. While Shift is held the row reads **Compress to**. **...** uses the save dialog to name the zip; the name ends with `.ZIP`. Password is optional. An empty password writes an ordinary zip. A password encrypts a new or replaced archive with traditional PKWARE (up to 15 characters, including spaces and punctuation). **Compress** writes the file. Cancel, the close box, or Esc writes nothing and does not alert. A chosen folder that is also read-only asks again. Replacing an existing zip uses that password. Merge keeps the password already on that zip. Compress does not remember a new or replaced password, so opening that zip asks for it. The sources stay. If that zip already exists, Confirm asks Merge, Cancel, or Replace. Edit → **Cut / Copy / Paste** (Ctrl+X / Ctrl+C / Ctrl+V) remember the selected files and folders. Paste writes into the front folder, or into `DESKTOP` when the desktop is front.
 
 Info strip format (Files Window.png):
@@ -1222,7 +1250,7 @@ No screenshot exists. Homage to System 6/7 list view in 1-bit chrome, using the 
 **Layout (content rect, below the info strip):**
 
 - Header row `UI_LIST_HEADER_H`: white, 1 px black rule under it. Four columns, left to right: **Name**, **Size**, **Kind**, **Date**. 1 px black vertical rules between columns. Header text black, `PC8x14`. The active sort column is **underlined**; a 5×3 black triangle (point up = asc, down = desc) sits 4 px after the header label.
-- Rows `UI_LIST_ROW_H`. Name: 16×16 icon (`folder_16.png` when present, otherwise the 2×2 reduction) + 4 px gap + label. Size: right-aligned bytes for files (`123K` if ≥ 1024, else `123`); folders show `—`. Kind: `Folder`, `Text` (`.TXT` / known text), `Application` (`.EXE`/`.COM`/`.BAT`), else `Document`. Date: `mtime` as `MM/DD/YYYY`; unknown `—`. A read-only folder draws `folder_lock.png`, and a read-only file draws `icon_lock_16.png`, at the lower right of the 16×16 icon when this window can be written. A selected row inverts it.
+- Rows `UI_LIST_ROW_H`. Name: 16×16 icon (`folder_16.png` when present, otherwise the 2×2 reduction) + 4 px gap + label. Size: scaled file size (for example, `123B`, `1.50KB`, or `2.00MB`); folders show `—`. Kind: `Folder`, `Text` (`.TXT` / known text), `Application` (`.EXE`/`.COM`/`.BAT`), else `Document`. Date: `mtime` as `MM/DD/YYYY`; unknown `—`. A read-only folder draws `folder_lock.png`, and a read-only file draws `icon_lock_16.png`, at the lower right of the 16×16 icon when this window can be written. A selected row inverts it.
 - Selected row: invert the **full row** (black fill, white text and icon) — same invert language as selected desktop icons, not a separate focus ring.
 - Vertical scrollbar as in icon view. The Name column takes the remaining width after Size, Kind, and Date, with an 80 px minimum. Names are clipped to the text area of the column. If a name overflows, the horizontal scrollbar moves every name by the same amount while the icons, headers, and other columns stay fixed. Shorter names can scroll out of view.
 - Empty area below the last row: white (not desktop dither).
@@ -1336,7 +1364,10 @@ a source only after the copy finishes. Completed moves are removed from
 the file clipboard. Paste into a remote destination asks before replacing
 files, refuses folder collisions and replacement during a move between
 connections, and stages remote-to-remote copies one file at a time in the
-local temporary directory.
+local temporary directory. One progress dialog shows the running file
+count and byte total for the whole upload.
+
+File → **New Folder** (Ctrl+N) creates one folder in the front remote directory.
 
 ```mermaid
 sequenceDiagram
@@ -1368,6 +1399,8 @@ sequenceDiagram
 ### New Folder and Duplicate naming
 
 **New Folder.** File → New Folder (Ctrl+N) asks with the same scrolling name field as Rename before `mkdir`. The field starts as `NEWFOLDR`, selected. Validate with `fs_valid_name` for the destination volume. Cancel or an empty name creates nothing; an existing name alerts instead of inventing a name. Display the complete directory entry name and select the new icon. The internal `fs_mkdir_newfolder` helper retains `NEWFOLDR`, `NEWFOLD1`…`NEWFOL99`.
+
+In an FTP or FTPS Files window the same command is enabled with no selection. The field still starts as `NEWFOLDR`, selected. A remote name cannot contain a slash, a backslash, or a control character, cannot be `.` or `..`, and must be shorter than 256 bytes. Case matters. Cancel or an empty name creates nothing. A name already in that listing alerts and does not pick a numbered substitute. Finder sends `MKD`, reloads that folder, and selects the new folder. A closed connection reports that it is closed and does not ask for a name. A name the server refuses leaves the folder unchanged.
 
 **Duplicate**, in the same parent, copies directly under the first free numbered name, comparing names without case:
 
@@ -1402,7 +1435,7 @@ Generated DOS extraction paths use at most 252 characters, leaving room for DJGP
 | Folder inside a zip | Next level of that archive |
 | Text file inside a zip | Editor. Save writes that entry back. |
 | Picture inside a zip | Picture window. That entry is copied to a temp file whose name keeps the picture's 8.3 extension (`.JPEG` is `.JPG` and `.TIFF` is `.TIF`). The file goes in an existing temp directory (`TEMP` or `TMP`, then `\TEMP` on a hard disk, C: first). If none exists, `TEMP` is created in the install directory when that drive is a hard disk. Otherwise the file is placed in the root of C:. Close deletes the temp. The archive is not changed. Fewer than 256 colors does not extract. Opening that entry again raises the window. |
-| `.WAV` / `.MP3` / `.MOD` / `.S3M` / `.XM` / `.MID` / `.MIDI` | Sound window. Not the editor. Any case. A directory with that name stays a folder. One modeless window: a later sound replaces it and plays from the start. The title is the file name. When that window is front, the menu bar is the DF menu, File, Controls, Window, and Help. File is Open (Ctrl+O), Close (Ctrl+W), and Sound information (Ctrl+I). Open asks for another sound. A name that is not a sound alerts “This file is not a sound.” and leaves the current file. Sound information opens Info for this file. Controls is Play or Pause (Space) and Stop (Ctrl+S). The row reads Pause while the file is playing and Play while it is paused or stopped. That row and the Play/Pause button do the same thing. Stop returns to the start. The player shows optional metadata above the position slider. A tracker module shows its stored title in `GrFont_PC8x8`. An MP3 shows its ID3 title in `GrFont_PC8x8`, then `by <artist>` and `from <album>` in `GrFont_PC6x8`. Each missing field takes no space. The frame grows or shrinks with the visible rows when a sound replaces another. Below the slider are a Play/Pause button and a Stop button, the status (Sound, Playing, Paused, or Stopped) in `GrFont_PC6x8` and the elapsed time over the length in `GrFont_PC8x8`. The marks are `gfx/glyphs/play.png`, `pause.png`, and `stop.png`. While the sound is playing the button shows `pause.png`. While it is paused or stopped it shows `play.png`. Stop shows `stop.png`. A pressed button inverts the mark. Edit a PNG and rebuild. Play/Pause pauses and resumes. Stop returns to the start. The slider seeks. `.MOD`, `.S3M`, and `.XM` render 16-bit stereo PCM at 22050 Hz with interpolation off, follow the PCM mixer level, do not open OPL3, and play once to their length, then show Stopped. There is no loop button. A module larger than 8 MB alerts “There is not enough memory.” and does not open. Close stops playback. A 16-color screen can still play. A file that cannot be played alerts “This file is not a sound.” and a second line that says why. An alert keeps the sound playing. Copy, Move, and Delete pause a file and resume when the operation ends. Search pauses a playing file for the walk and resumes when the walk ends; a file that was already paused stays paused, and a disc keeps playing. The disc pauses only while a Copy reads that disc. A paused disc stays paused. Move and Delete leave the disc playing. Settings → Screen → Performance, **Continue playing out of focus**, is off by default (`soundbg`). Off pauses a file while the sound window is not front and resumes when it is front again. On keeps a file playing. A disc keeps playing either way. An alert does not move the front window. An audio-only CD lists its tracks in that volume's root. A hybrid lists its files and does not list tracks. DF → CD-Player, under Calculator, opens its own window and does not stop a file. Opening a file does not stop the disc. When that window is front, the menu bar is the DF menu, File, Controls, Tracks, Window, and Help. File Open lists the CD-ROM drives. Tracks lists the playable tracks. Track information opens Info. While the disc is playing or paused, Track information and a new folder window use the table of contents already read and do not search the disc. The closed window is 320 px wide. While a disc is loaded, a CD-ROM list a quarter of that row wide and a wider track list sit on one row. An empty list is dotted, and a click does nothing. Play/Pause and Stop are dotted in that same case, and a click does nothing. Prev and Next are icon buttons (`gfx/glyphs/prev.png` and `next.png`) beside Play/Pause and Stop. The sound window omits those four controls. The drive plays the disc. Choosing a drive loads track 1, stopped. Choosing a track, Prev, and Next play from the start and do not wrap. Prev is disabled when there is no previous track, and Next when there is no next track. The mark is dotted like a disabled menu item, and a click does nothing. When a playing track finishes, the next track starts from the beginning when the disc has one. The last track returns to its start and shows Stopped. It does not beep and it does not wrap. A track is not a file. Copy, Move, Delete, Rename, Duplicate, Compress, Get Info, and a drag that would write it beep and write nothing. |
+| `.WAV` / `.MP3` / `.MOD` / `.S3M` / `.XM` / `.MID` / `.MIDI` | Sound window. Not the editor. Any case. A directory with that name stays a folder. One modeless window: a later sound replaces it and plays from the start. The title is the file name. When that window is front, the menu bar is the DF menu, File, Controls, Window, and Help. File is Open (Ctrl+O), Close (Ctrl+W), and Sound information (Ctrl+I). Open asks for another sound. A name that is not a sound alerts “This file is not a sound.” and leaves the current file. Sound information opens Info for this file. Controls is Play or Pause (Space), Stop (Ctrl+S), a separator, and Continue playing out of focus. That last row has a check mark while a file keeps playing after its window is not front, and choosing it saves immediately. The Play row reads Pause while the file is playing and Play while it is paused or stopped. That row and the Play/Pause button do the same thing. Stop returns to the start. The player shows optional metadata above the position slider. A tracker module shows its stored title in `GrFont_PC8x8`. An MP3 shows its ID3 title in `GrFont_PC8x8`, then `by <artist>` and `from <album>` in `GrFont_PC6x8`. Each missing field takes no space. The frame grows or shrinks with the visible rows when a sound replaces another. Below the slider are a Play/Pause button and a Stop button, the status (Sound, Playing, Paused, or Stopped) in `GrFont_PC6x8` and the elapsed time over the length in `GrFont_PC8x8`. The marks are `gfx/glyphs/play.png`, `pause.png`, and `stop.png`. While the sound is playing the button shows `pause.png`. While it is paused or stopped it shows `play.png`. Stop shows `stop.png`. A pressed button inverts the mark. Edit a PNG and rebuild. Play/Pause pauses and resumes. Stop returns to the start. The slider seeks. `.MOD`, `.S3M`, and `.XM` render 16-bit stereo PCM at 22050 Hz with interpolation off, follow the PCM mixer level, do not open OPL3, and play once to their length, then show Stopped. There is no loop button. A module larger than 8 MB alerts “There is not enough memory.” and does not open. Close stops playback. A 16-color screen can still play. A file that cannot be played alerts “This file is not a sound.” and a second line that says why. An alert keeps the sound playing. Copy, Move, and Delete pause a file and resume when the operation ends. Search pauses a playing file for the walk and resumes when the walk ends; a file that was already paused stays paused, and a disc keeps playing. The disc pauses only while a Copy reads that disc. A paused disc stays paused. Move and Delete leave the disc playing. Settings → Screen → Performance, **Continue playing out of focus**, is off by default (`soundbg`). Off pauses a file while the sound window is not front and resumes when it is front again. On keeps a file playing. A disc keeps playing either way. An alert does not move the front window. An audio-only CD lists its tracks in that volume's root. A hybrid lists its files and does not list tracks. DF → CD-Player, under Calculator, opens its own window and does not stop a file. Opening a file does not stop the disc. When that window is front, the menu bar is the DF menu, File, Controls, Tracks, Window, and Help. File Open lists the CD-ROM drives. Tracks lists the playable tracks. Track information opens Info. While the disc is playing or paused, Track information and a new folder window use the table of contents already read and do not search the disc. The closed window is 320 px wide. While a disc is loaded, a CD-ROM list a quarter of that row wide and a wider track list sit on one row. An empty list is dotted, and a click does nothing. Play/Pause and Stop are dotted in that same case, and a click does nothing. Prev and Next are icon buttons (`gfx/glyphs/prev.png` and `next.png`) beside Play/Pause and Stop. The sound window omits those four controls. The drive plays the disc. Choosing a drive loads track 1, stopped. Choosing a track, Prev, and Next play from the start and do not wrap. Prev is disabled when there is no previous track, and Next when there is no next track. The mark is dotted like a disabled menu item, and a click does nothing. When a playing track finishes, the next track starts from the beginning when the disc has one. The last track returns to its start and shows Stopped. It does not beep and it does not wrap. A track is not a file. Copy, Move, Delete, Rename, Duplicate, Compress, Get Info, and a drag that would write it beep and write nothing. |
 | Sound inside a zip | Sound window. The entry is copied to a temp the same way as a picture. `.WAV`, `.MP3`, `.MOD`, `.S3M`, `.XM`, and `.MID` keep their extension. `.MIDI` is written as `.MID`. Close deletes the temp and does not write the entry back. |
 | `.ZIP` stored inside another archive | File. It is not opened as a folder. |
 
@@ -1773,14 +1806,14 @@ pointer keeps the hardware black and white captured before the swap. The screens
 hardware black. Drag, zoom, and marquee outlines XOR with the hardware
 white captured before the swap. The choice previews immediately. Cancel,
 Esc, and the close box restore the saved value. Apply or OK saves it.
-General Defaults turns it off immediately. Screen > Performance contains window drag, live
-scrolling, and background sound. **Continue playing out of focus** is off
+General Defaults turns it off immediately. Screen > Performance contains window drag and live
+scrolling. **Continue playing out of focus** is the last row of the sound
+player Controls menu, under a separator. It is off
 by default (`FINDER.INI` `soundbg` 0). Off pauses a file while
 the sound window is not front and resumes it, without rewinding,
 when that window is front again. On keeps a file playing. A disc
 keeps playing either way. A modal alert
-does not change the front window. The choice stays draft until
-OK or Apply.
+does not change the front window. Choosing the row saves immediately.
 Menu blinking sits below Files Windows on General. It has Off, 1, 2,
 and 3 steps (default 3), stored
 as `menublink` in `FINDER.INI` and clamped to 0..3. It stays
@@ -1801,10 +1834,13 @@ CD drive and track lists, and the gallery sample list.
 click outside do not blink.
 General content is 392 px high and scrolls inside the 448×380 frame.
 Performance is 96 px high. Its third row is the background-sound checkbox.
-Mouse and Keyboard use 44 px slider row spacing. Their first slider
-starts 40 px below the pane origin. The Mouse test square starts at
-156 px; the Keyboard blink slider starts at 156 px and its test field
-at 230 px. The page heights are 224 px and 260 px respectively.
+The Mouse group places **Swap left and right mouse buttons** above
+**Scroll with the mouse wheel**, then the Speed and Double-click sliders.
+Apply or OK saves the button mapping as `swapbuttons` in `FINDER.INI`
+(default 0). The MGRX event hook applies the mapping before Finder routes
+input to windows, menus, or modals. Wheel scrolling previews immediately.
+The Mouse sliders are 44 px apart, starting 94 px below the pane origin.
+The test square starts at 198 px and the Mouse page is 266 px high.
 Keyboard sets repeat delay, repeat rate, and caret
 blink, with a draft-only test field. Tab and Shift+Tab
 walk the icon box, the current page, then Defaults,
@@ -1857,19 +1893,24 @@ One `malloc(cap)` for the buffer. Recalloc on growth doubling, up to the cap. **
 
 ## Help
 
-The final **Help** menu contains **Help** (F1) and **First time use** on
-every Finder application menu bar and opens context help for the focused window. Desktop focus selects Desktop even when a window
-remains highest in the stack. Players identify their topics independently
-of their changing file or track titles. The Sound mixer has its own topic.
-A Trash folder window opens the Trash topic.
+The final **Help** menu on every Finder application menu bar contains
+**Help** (F1), **First time use**, and **General Shortcuts**. Help opens
+the topic for the focused window. Desktop focus selects Desktop even when
+a window remains highest in the stack. Players identify their topics
+independently of their changing file or track titles. The Sound mixer has
+its own topic. A Trash folder window opens the Trash topic.
+For an app with no topic, Help shows "This app has no help page." in the
+article area. The topic selector shows "Choose a topic" until a topic is
+selected. Its list contains only registered topics.
 
 Help is one centered 560 by 320 `UI_WK_TEXT` window, titled Help, with close,
 grow, zoom, and both scrollbars. It is read only and excluded from saved
 sessions. Reopening Help reuses the window. A sticky topic pulldown at the
 top lists every Finder topic and checks the current one. Its order is:
-First time use; Desktop, Trash, Folders, Open, Choose a folder, Search, Info;
-Text editor, Save; Pictures, Sound, CD player, Sound mixer; Calculator,
-Settings; Help, About DOS Finder, License and Attribution. Selector row
+First time use, General Shortcuts, Desktop, Trash, Connections, Folders,
+Open, Choose a folder, Search, Info, Text editor, Save, Pictures, Sound,
+CD player, Sound mixer, Calculator, Settings, Help, About DOS Finder,
+License and Attribution, Redraw diagnostics, Performance, Memory. Selector row
 positions are independent of topic identifiers and internal link targets. A choice resets
 both scroll positions. Compact Previous and Next icon buttons sit to the
 left of the selector on the same top row and stay visible while text scrolls.
@@ -1892,7 +1933,10 @@ Esc closes the list first, then Help. Unbroken words can scroll horizontally.
 ASCII Markdown in `assets/help/` is compiled with `scripts/txt2c.py` into
 the executables. `src/apps/help/markdown.c` lays out text without graphics:
 `#` titles, `##` sections, paragraph spacing, `-` bullets, `**bold**`, and
-internal topic links. Text wraps at spaces. Unsupported marks stay literal.
+internal topic links. Two-column tables use leading and trailing pipes and
+a header separator with at least three dashes per column. Cells wrap
+independently and align by row. A 1 px grid frames the padded cells,
+with a 2 px rule below the bold header. Unsupported marks stay literal.
 All text uses PC8x14;
 bold repeats the same glyph one pixel right with a transparent background.
 
@@ -1925,9 +1969,13 @@ before initialization and does not mark the guide as shown.
 Topics provide task instructions, shortcut lists, examples, operation
 consequences, and troubleshooting, with related topics linked where useful.
 Author links as `[Text editor](editor.md)`, using the exact basename from
-`assets/help/`. Finder resolves only its embedded topics; the installer
-resolves only `install.md`. Unknown, malformed, and external targets retain
-their literal marks and do not open a file or browser.
+`assets/help/`. Finder reads one topic at a time from `HELP.ZIP` beside
+the executable and releases the current topic when Help closes. Finder
+reports a missing archive or names the missing topic file. If the archive
+cannot be read, Finder reports that error. Any open Help page and its
+history are preserved. The installer uses its embedded `install.md`.
+Unknown, malformed, and external targets retain their literal marks and
+do not open a file or browser.
 
 Link labels draw underlined in the same font and wrap with the surrounding
 paragraph. Mouse hit testing reruns that layout with the current width and
@@ -1966,8 +2014,8 @@ the toolkit is unchanged, including the gallery's own F1 guide.
 The installer links the same renderer and window with only `install.md`.
 Help > Help and F1 select the License, Location, or Finished section for
 its current page. File > Exit precedes Help on the installer menu bar and
-uses the existing exit action (Ctrl+Q). It has no Finder topic list. No loose help files are needed or installed.
-`make test-help` checks layout and embedded assets without MGRX;
+uses the existing exit action (Ctrl+Q). It has no Finder topic list. Both release archives include `HELP.ZIP`.
+`make test-help` checks layout, ZIP topics, and the embedded installer topic without MGRX;
 `make test-help-ui` checks window and modal routing without a graphics mode.
 
 ## Menu command table
@@ -1982,12 +2030,12 @@ Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 | --- | --- | --- |
 | About DOS Finder | implemented | `CMD_ABOUT`. The window’s License and Attribution button opens the read-only text window. Body is `LICENSE`, compiled in. |
 | separator | | |
+| Pinned apps | saved order | Factory pins are Calculator, CD-Player, and Sound mixer. A pin whose app is missing is omitted. |
+| Applications | submenu | Installed apps, including pinned ones. An empty list is one disabled Empty row. |
+| separator | | |
+| Settings | implemented | `CMD_SETTINGS`. Applications, DOS-finder menu, lists pinned apps and Open Applications Folder. |
 | Search | implemented | `CMD_SEARCH`. Alt+F7. See Search above. |
-| Calculator | implemented | `CMD_CALC` |
-| CD-Player | implemented | `CMD_CD` |
-| Sound mixer | implemented | `CMD_MIXER` |
 | DOS Command Shell | implemented on DOS | `CMD_DOS_SHELL`. The launcher runs `COMSPEC` in the directory Finder started from. `EXIT` reloads Finder using the program-launch window snapshot and video mode. Disabled on Linux. |
-| Settings | implemented | `CMD_SETTINGS` |
 | separator | | |
 | Quit to DOS | Ctrl+Q | `CMD_QUIT`. Confirm before exit. |
 
@@ -2005,7 +2053,7 @@ Shortcut column uses **Ctrl** as Command. Letters match Menu.png.
 | Close | Ctrl+W | close front window |
 | separator | | |
 | Get Privileges | | **omitted** (not a Mac privilege model) |
-| Get Info | Ctrl+I | modeless Info window: icon, name, a General group (Kind, Size, Where, then Created and Modified when both times are known, otherwise Date), and File attributes (Read only, Hidden, System, Archive). A folder's Size is the item count and, when it contains a file, the total size of the files inside it, including nested folders (`12 items, 4.00K`). With no files, Size is only the item count. When Search is front, the selected hit. Nothing selected alerts. An audio-CD track beeps. A WAV, MP3, MIDI, MOD, S3M, or XM file adds a Sound group: the format, and either the length (WAV, MP3, and MIDI) or the module title. For MP3, the Sound group shows available ID3 Title, Artist, and Album rows, followed by Length and Format. For tracker modules, Title appears above Format. Opening Info does not decode or play the sound. |
+| Get Info | Ctrl+I | modeless Info window: icon, name, a General group (Kind, Size, Where, then Created and Modified when both times are known, otherwise Date), and File attributes (Read only, Hidden, System, Archive). A folder's Size is the item count and, when it contains a file, the total size of the files inside it, including nested folders (`12 items, 4.00KB`). With no files, Size is only the item count. When Search is front, the selected hit. Nothing selected alerts. An audio-CD track beeps. A WAV, MP3, MIDI, MOD, S3M, or XM file adds a Sound group: the format, and either the length (WAV, MP3, and MIDI) or the module title. For MP3, the Sound group shows available ID3 Title, Artist, and Album rows, followed by Length and Format. For tracker modules, Title appears above Format. Opening Info does not decode or play the sound. |
 | Duplicate | Ctrl+D | implemented |
 | Rename… | F2 | implemented (scrolling prompt; one item; LFN when available). Extra vs Mac |
 | separator | | |
@@ -2076,9 +2124,12 @@ Enablement is recomputed on each menu open (`menus_update(UiMenu *m)`): e.g. Dup
 
 ### Help
 
-Help is the last menu on the Finder, editor, picture, sound, and calculator bars.
+Help is the last menu on the Finder and application bars.
 Its **Help** item (`CMD_HELP`, F1) opens the front window's topic.
 **First time use** (`CMD_FIRST_USE`) opens the beginner guide directly.
+**General Shortcuts** (`CMD_SHORTCUTS`) opens the Finder shortcut
+reference. Shared shortcuts appear there, and application topics list the
+bindings specific to their windows.
 
 ## DOS vs Linux filesystem differences
 
@@ -2198,7 +2249,10 @@ Target machine: **4–8 MB** DPMI (386-era PC with 4 MB, or DOSBox default). VGA
 | FolderModel cache | Grows with entries and name bytes; no permanent entry arrays | DOS compact records are 16 B plus actual filename bytes; 260 short-name rows use 12 KiB including spare capacity; at most 8 cached paths |
 | FolderView state | 16 B per listed row on DOS, plus window state | item references, selection, icon positions; empty views allocate no rows; at most 8 views |
 | Search storage | Compact scratch listing plus growing result array | Results grow as hits arrive, up to 2048, and compact after the walk when memory permits; Cancel and allocation failure retain partial hits |
-| Copy buffer | **32 KiB** static | not malloc per copy |
+| Copy buffer | **32 KiB** while a copy transfers files | One block per operation, allocated at the first file transfer and released when the operation ends. DOS prefers a releasable DPMI block. |
+| Pictures in 256-color mode | **1 byte per pixel** for palette indices, or 1 bit per pixel for a packed monochrome image | Color mapping uses up to 32 KiB of temporary lookup storage per load. It releases that block when mapping ends, including on cancellation. Closing the picture releases its raster. Decoder working memory varies by format and image dimensions. |
+| CD tables | About **1.2 KiB** per drive read on DOS | Stored by drive letter for listing and Info during playback or pause. A failed disc read clears that drive's cache. |
+| Connection profiles | Grows with saved profiles, up to 24 | An empty list owns no array. Loaded profiles remain available for remote paths during the session. |
 | Editor buffer | **≤ 512 KiB** | or `remaining/4` if smaller |
 | MGRX lib + .text/.data | ~300–800 KiB | static `libmgrx.a` without JPEG/PNG/GrGUI |
 | CWSDPMI overhead | hundreds of KiB | |
@@ -2215,7 +2269,7 @@ Rules:
   rows and listing reference; the final reference frees the listing storage.
 - Editor: one heap buffer, one line-index buffer.
 - If `GrCreateContext` fails, Alert and run **unbuffered** (draw to screen, accept flicker) rather than abort — but still try to quit gracefully if even that fails.
-- About shows installed physical memory, total Finder allocations, and host available virtual memory (RAM plus swap) from `plat_mem_stats`, on the file-size scale with a space (`1.12 MB`, `46.97 GB`). DOS program accounting includes initial program/stack, retained heap blocks and independent releasable DPMI blocks. Virtual totals use 050Bh, then the verified CWSDPMI r7 0500h backing-budget calculation or generic allocated-range data. Missing totals show `Unavailable`. Linux uses installed RAM, process VmSize, and host commitment/budget. See [About](ui/about.md) for exact rules. The true DOS version and CPU remain above the three memory lines.
+- About shows installed physical memory, total Finder allocations, and host available virtual memory (RAM plus swap) from `plat_mem_stats`, on the file-size scale with a space (`1.12 MB`, `46.97 GB`). DOS program accounting includes initial program/stack, retained heap blocks and independent releasable DPMI blocks. Virtual totals use 050Bh, then the verified CWSDPMI r7 0500h backing-budget calculation or generic allocated-range data. Missing totals show `Unavailable`. Linux uses installed RAM, process VmSize, and host commitment/budget. See [About](ui/about.md) for exact rules. The DOS version and CPU are shown in the system column beside the totals.
 
 Latency targets (soft):
 
@@ -2251,17 +2305,19 @@ scroll it without moving the navigation buttons. Returning to a page keeps
 the license position and destination choice. The Location folder field exposes
 an I-beam cursor region and keeps it while dragging a text selection.
 
-In the wizard, Install starts the copy, retaining the 8.3 check, Replace confirmation,
-progress window, and existing errors. A failed or cancelled copy stays on
-Location. Success opens Finished and enables the text-mode `atexit` command
-hint. The copy set is `FINDER.EXE`, `FINDUI.EXE`, `CWSDPMI.EXE`, and optional
+In the wizard, Install starts the copy after the 8.3 check and any Replace
+confirmation. One cancellable progress window covers discovery and copying
+for the entire payload, including the `MODULES` folder. A failed or cancelled
+copy stays on Location. Success opens Finished and enables the text-mode
+`atexit` command hint. The copy set is `FINDER.EXE`, `FINDUI.EXE`, `CWSDPMI.EXE`, `HELP.ZIP`, the
+required `MODULES` folder, and optional
 `README.TXT` and `CACERT.PEM`; `FINDER.INI` and `DESKTOP` are not copied. `README.TXT` stays in
 the installation folder. `make test-install`
 checks both filesystem rules and wizard events without starting graphics.
 
 Installer switches are case-insensitive. `/?`, `/help`, `--help`, and
 `-h` print usage before logging, filesystem setup, and video setup.
-`/d directory` skips the wizard and opens graphical progress and Finished.
+`/d directory` skips the wizard and opens the same progress window and Finished.
 The destination is a folder on a hard disk with an existing parent. The
 installer creates it if needed. It prompts before copying into an existing
 folder unless `/y` is present. `/noui` requires `/d` and `/y`, keeps
@@ -2432,7 +2488,7 @@ Step 3 is **live `FolderModel`**.
 
 ## License notes
 
-- **MGRX / GRX:** `copying.grx` — library is **LGPL** with a **DOS-only** binary exception if documentation (a) says MGRX is used and (b) tells the user how to obtain it (https://www.fgrim.com/mgrx/). Fonts: mostly MIT/X11 (`copying.mit`); `pc`/`px` families unrestricted; Terminus-derived `tmgrx*` are OFL. We ship MGRX as a **fetched tarball**, not as a silent static blob without attribution. README + About name MGRX.
+- **MGRX / GRX:** `copying.grx` — library is **LGPL** with a **DOS-only** binary exception if documentation (a) says MGRX is used and (b) tells the user how to obtain it (https://www.fgrim.com/mgrx/). Fonts: mostly MIT/X11 (`copying.mit`); `pc`/`px` families unrestricted; Terminus-derived `tmgrx*` are OFL. We ship MGRX as a **fetched tarball**, not as a silent static blob without attribution. README and License and Attribution name MGRX.
 - **DJGPP gcc/binutils:** GPL. We distribute the **prebuilt cross** only inside a gitignored `tools/` tree on the developer’s machine, not as a product artifact. The DOS **binary** we ship (`FINDER.EXE`) is an application linked against DJGPP libc (GPL with the well-known DJGPP linking exception / stub — follow DJGPP `COPYING.DJ`).
 - **CWSDPMI r7:** GPL-2 with a binary-redistribution exception if `CWSDPMI.EXE` is unmodified (except `CWSPARAM`) and the user is told they can get source. Primary zip: Delorie `csdpmi7b.zip`; source: `csdpmi7s.zip`. Second mirror: ibiblio FreeDOS `cwsdpmi` tree. Author page https://sandmann.dotster.com/cwsdpmi/ is a fallback index (do not pin a zip path there). Bundle the unmodified EXE; mention it in README.
 - **Apple:** Screenshots in `docs/references/ui/` are **visual references only**, not redistributable product art. Do not copy Apple ROM icons (`ICN#`), Chicago/Geneva/Monaco bitmaps, or the Apple logo trademark. Draw original icons (`gfx/icons/`, 16-color VGA). Do not name the product “Macintosh Finder” or “Mac OS”. Homage chrome (striped title bars, checkerboard desktop) is a look-and-feel recreation, not a license to use Apple marks.
@@ -2455,7 +2511,7 @@ Step 3 is **live `FolderModel`**.
 | R6 | Medium | `_dos_getdiskfree` on empty A: throws “insert disk” | Do not probe A:/B: at startup; use equipment word and DOS IOCTL 4409h |
 | R7 | Medium | DPMI memory numbers lie (CWSDPMI pages on touch; `free` does not return to DPMI) | About physical is installed RAM from INT 15h AX=E801h; program allocation counts initial program/heap plus independent DPMI blocks; virtual totals use 050Bh and missing totals display Unavailable |
 | R8 | Medium | Chicago font copyright | Built-in PC8x14; original homage font only if newly drawn |
-| R9 | Low | MGRX LGPL compliance forgotten at ship | README template in this design; About string `Graphics: MGRX (mgrx.fgrim.com)` |
+| R9 | Low | MGRX LGPL compliance forgotten at ship | MGRX notice and download link in README and the distributed LICENSE |
 | R10 | Low | Apple look-and-feel complaint | Homage, original assets, no marks in About; not a Mac emulator |
 | R11 | Low | X11 window is 640×480 **inside** WM decorations, not full-screen | Accept; do not enable `rszwin` in v1 |
 | R12 | Low | Blit cost on a real 386-40 | Dirty rects copy only changed regions; a full invalidate still copies the 16-color frame; DOSBox `cycles=max` is the dev target |

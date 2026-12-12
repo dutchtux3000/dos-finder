@@ -8,7 +8,7 @@
 #include "apps/sound/oplwrap.h"
 #include "apps/sound/volume.h"
 
-static int g_volume[4] = { 31, 31, 31, 31 };
+static int g_volume[4] = {31, 31, 31, 31};
 
 int
 plat_mixer_set(int path, int level, int muted)
@@ -45,12 +45,9 @@ static struct {
     int prepare_error;
 } g_trace;
 
-static const int k_car[18] = {
-    3, 4, 5, 9, 10, 11, 15, 16, 17
-};
-static const int k_op[18] = {
-    0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21
-};
+static const int k_car[18] = {3, 4, 5, 9, 10, 11, 15, 16, 17};
+static const int k_op[18] = {0,  1,  2,  3,  4,  5,  8,  9,  10,
+                             11, 12, 13, 16, 17, 18, 19, 20, 21};
 
 static void
 log_alsa(int err)
@@ -95,13 +92,12 @@ plat_audio_open(int rate, int channels, int bits, int frames, int *got_frames)
     if (got_frames != NULL) {
         *got_frames = 0;
     }
-    if ((channels != 1 && channels != 2) || (bits != 8 && bits != 16)
-        || rate < 8000 || frames < 1) {
+    if ((channels != 1 && channels != 2) || (bits != 8 && bits != 16) || rate < 8000
+        || frames < 1) {
         return PLAT_AUDIO_NOCARD;
     }
     pcm = NULL;
-    err = snd_pcm_open(&pcm, "default", SND_PCM_STREAM_PLAYBACK,
-                       SND_PCM_NONBLOCK);
+    err = snd_pcm_open(&pcm, "default", SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK);
     if (err < 0 || pcm == NULL) {
         log_alsa(err);
         return PLAT_AUDIO_NOCARD;
@@ -182,8 +178,9 @@ plat_audio_open(int rate, int channels, int bits, int frames, int *got_frames)
     if (g_trace.active) {
         if (snd_pcm_hw_params_get_buffer_size(hw, &buffer) == 0) {
             plat_log("sound ALSA default: period=%lu frames, buffer=%lu frames, "
-                     "start threshold=%lu frames", (unsigned long)period,
-                     (unsigned long)buffer, (unsigned long)period);
+                     "start threshold=%lu frames",
+                     (unsigned long)period, (unsigned long)buffer,
+                     (unsigned long)period);
         }
         g_trace.started = plat_msec();
     }
@@ -204,9 +201,8 @@ plat_audio_close(void)
             plat_log("sound ALSA summary: underruns=%lu, would block=%lu, "
                      "short writes=%lu, frames missing from short writes=%lu, "
                      "availability errors=%lu",
-                     g_trace.underruns, g_trace.would_block,
-                     g_trace.short_writes, g_trace.missing_frames,
-                     g_trace.avail_errors);
+                     g_trace.underruns, g_trace.would_block, g_trace.short_writes,
+                     g_trace.missing_frames, g_trace.avail_errors);
             if (g_trace.underruns != 0) {
                 plat_log("sound ALSA: first underrun %ld ms after device open",
                          g_trace.first_underrun);
@@ -217,8 +213,7 @@ plat_audio_close(void)
             }
             if (g_trace.prepare_error != 0) {
                 plat_log("sound ALSA underrun recovery: error %d (%s)",
-                         g_trace.prepare_error,
-                         snd_strerror(g_trace.prepare_error));
+                         g_trace.prepare_error, snd_strerror(g_trace.prepare_error));
             }
         }
     }

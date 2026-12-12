@@ -121,16 +121,26 @@ connections would replace an existing file. Copies between FTP windows
 use local temporary space for one file at a time. Use a writable local
 folder for downloads and a regular local drive folder for uploads.
 
-You can also drag selected local files into an FTP folder window, onto
-a folder icon inside it, or onto the connection icon on the desktop.
-Dropping onto the connection icon uploads copies to its starting folder.
+You can also drag selected local files or folders into an FTP folder
+window, onto a folder icon inside it, or onto the connection icon on
+the desktop. A folder is uploaded with its contents, including empty
+subfolders. Dropping onto the connection icon uploads copies to its
+starting folder.
 The server must allow creating folders, writing files, and renaming the
 temporary uploads used to complete the transfer.
 
-Use **Rename**
-and **Delete** to change a remote file or rename or delete a remote folder.
-Delete removes files directly from the server. A folder must be empty
-before it can be deleted.
+One progress dialog shows the whole upload. The count includes every
+file in the selection and the files inside a selected folder.
+
+Use **File > New Folder** (**Ctrl+N**) to create a folder in the FTP
+folder that is in front. The name starts as NEWFOLDR. Cancel creates
+nothing. If that name is already listed, Finder reports it and leaves
+the server unchanged. The new folder is selected. A name the server
+refuses is reported, and the folder stays as it was.
+
+Use **Rename** and **Delete** to change a remote file or rename or
+delete a remote folder. Delete removes files directly from the server.
+A folder must be empty before it can be deleted.
 
 Close a folder window to leave its connection open. To disconnect, choose
 **Special > Eject** with a remote folder in front, with one connection icon
@@ -159,8 +169,13 @@ Load your packet driver before starting Finder and configure Watt-32 with
 WATTCP.CFG. Watt-32 uses DOMAIN.TIMEOUT in that file for hostname lookups.
 Finder defaults to 12 seconds when no DNS timeout is set.
 
+Keep the MODULES folder from the Finder download beside FINDER.EXE.
+If Finder reports that it cannot load NETWORK.DXE or CURL.DXE,
+restore those files inside MODULES and try the connection again.
+
 For **FTP (explicit TLS)**, use a CPU with RDRAND or load
 a trusted URANDOM$ driver. Set the DOS date and time for certificate
-verification. The default trust store is the PEM CA bundle CACERT.PEM
+verification. Set the DOS TZ variable if the clock uses local time.
+Finder assumes GMT when TZ is unset. The default trust store is the PEM CA bundle CACERT.PEM
 beside FINDER.EXE. The installer copies that file when it is beside
 the installer. It is optional.

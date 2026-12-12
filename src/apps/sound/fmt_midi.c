@@ -2,13 +2,12 @@
 #include <string.h>
 #include "platform/plat.h"
 #include "apps/sound/clip.h"
-#include "apps/sound/midi.h"
-
-#define MIDI_RATE 44100
+#include "apps/sound/snddxe.h"
 
 typedef struct MidiClip {
     SndClip base;
-    MidiSong *song;
+    const SndCodec *codec;
+    void *song;
 } MidiClip;
 
 static void
@@ -24,7 +23,8 @@ midi_clip_close(SndClip *clip)
     MidiClip *m;
 
     m = (MidiClip *)clip;
-    midi_close(m->song);
+    m->codec->close(m->song);
+    snd_module_release(SND_MODULE_MIDI);
     free(m);
 }
 
@@ -34,7 +34,7 @@ midi_clip_rewind(SndClip *clip)
     MidiClip *m;
 
     m = (MidiClip *)clip;
-    midi_rewind(m->song);
+    m->codec->rewind(m->song);
 }
 
 static unsigned long
@@ -43,7 +43,7 @@ midi_clip_ms(const SndClip *clip)
     const MidiClip *m;
 
     m = (const MidiClip *)clip;
-    return midi_ms(m->song);
+    return m->codec->ms(m->song);
 }
 
 static unsigned long
@@ -52,7 +52,7 @@ midi_clip_ms_total(const SndClip *clip)
     const MidiClip *m;
 
     m = (const MidiClip *)clip;
-    return midi_ms_total(m->song);
+    return m->codec->ms_total(m->song);
 }
 
 static void
@@ -61,7 +61,7 @@ midi_clip_seek(SndClip *clip, unsigned long ms)
     MidiClip *m;
 
     m = (MidiClip *)clip;
-    midi_seek_ms(m->song, ms);
+    m->codec->seek_ms(m->song, ms);
 }
 
 static void
@@ -71,7 +71,7 @@ midi_clip_silence(SndClip *clip)
 
     m = (MidiClip *)clip;
     if (m->song != NULL) {
-        midi_notes_off(m->song, opl_write, NULL);
+        m->codec->notes_off(m->song, opl_write, NULL);
     }
     plat_opl_notes_off();
 }
@@ -87,7 +87,7 @@ midi_clip_read(SndClip *clip, void *dst, int max_frames, int *last)
         *last = 1;
         return 0;
     }
-    alive = midi_render(m->song, clip->rate, max_frames, opl_write, NULL);
+    alive = m->codec->render(m->song, clip->rate, max_frames, opl_write, NULL);
     if (clip->direct_opl) {
         *last = !alive;
         return max_frames;
@@ -100,15 +100,9 @@ midi_clip_read(SndClip *clip, void *dst, int max_frames, int *last)
     return max_frames;
 }
 
-static const SndClipOps g_ops = {
-    midi_clip_close,
-    midi_clip_rewind,
-    midi_clip_ms,
-    midi_clip_ms_total,
-    midi_clip_seek,
-    midi_clip_read,
-    midi_clip_silence
-};
+static const SndClipOps g_ops = {midi_clip_close,    midi_clip_rewind, midi_clip_ms,
+                                 midi_clip_ms_total, midi_clip_seek,   midi_clip_read,
+                                 midi_clip_silence};
 
 static int
 match_midi(const char *logical)
@@ -122,46 +116,61 @@ match_midi(const char *logical)
     if (dot == NULL) {
         return 0;
     }
-    return plat_pathcasecmp(dot, ".MID") == 0
-        || plat_pathcasecmp(dot, ".MIDI") == 0;
+    return plat_pathcasecmp(dot, ".MID") == 0 || plat_pathcasecmp(dot, ".MIDI") == 0;
 }
 
 static int
 open_midi(FILE *fp, SndClip **out, const char **why)
 {
+    const SndCodec *codec;
     MidiClip *c;
-    MidiSong *song;
+    void *song;
     int rc;
 
-    rc = midi_open(fp, &song);
+    rc = snd_module_acquire(SND_MODULE_MIDI, &codec, why);
+    if (rc != 0) {
+        return rc;
+    }
+    if (codec == NULL || codec->open == NULL || codec->close == NULL
+        || codec->rewind == NULL || codec->ms == NULL || codec->ms_total == NULL
+        || codec->seek_ms == NULL || codec->render == NULL || codec->notes_off == NULL
+        || codec->rate == NULL || codec->channels == NULL || codec->bits == NULL) {
+        if (why != NULL) {
+            *why = "The sound module could not be loaded.";
+        }
+        snd_module_release(SND_MODULE_MIDI);
+        return 3;
+    }
+    song = NULL;
+    rc = codec->open(fp, &song);
     if (rc == 2) {
+        snd_module_release(SND_MODULE_MIDI);
         return 2;
     }
     if (rc != 0 || song == NULL) {
         if (why != NULL) {
-            *why = midi_fail_text();
+            *why = snd_keep_why(codec->fail_text != NULL ? codec->fail_text() : NULL);
         }
+        snd_module_release(SND_MODULE_MIDI);
         return 1;
     }
     c = (MidiClip *)malloc(sizeof(*c));
     if (c == NULL) {
-        midi_close(song);
+        codec->close(song);
+        snd_module_release(SND_MODULE_MIDI);
         return 2;
     }
     memset(c, 0, sizeof(*c));
+    c->codec = codec;
     c->song = song;
     c->base.ops = &g_ops;
-    c->base.rate = MIDI_RATE;
-    c->base.channels = 2;
-    c->base.bits = 16;
+    c->base.rate = codec->rate(song);
+    c->base.channels = codec->channels(song);
+    c->base.bits = codec->bits(song);
     c->base.midi = 1;
     c->base.direct_opl = !plat_opl_renders_pcm();
     *out = &c->base;
     return 0;
 }
 
-const SndFormat g_fmt_midi = {
-    "MIDI",
-    match_midi,
-    open_midi
-};
+const SndFormat g_fmt_midi = {"MIDI", match_midi, open_midi};

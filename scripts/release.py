@@ -19,8 +19,13 @@ FREEDOS_ZIP = "build/FINDER.ZIP"
 LSM_PATH = "FDOS/APPINFO/FINDER.LSM"
 CA_URL = "https://curl.se/ca/cacert.pem"
 CA_NAME = "CACERT.PEM"
-RUNTIME_NAMES = ("FINDER.EXE", "FINDUI.EXE", "CWSDPMI.EXE", "README.TXT",
+RUNTIME_NAMES = ("FINDER.EXE", "FINDUI.EXE", "CWSDPMI.EXE", "HELP.ZIP", "README.TXT",
                  CA_NAME)
+MODULE_NAMES = {
+    "": ("NETWORK.DXE", "CURL.DXE"),
+    "SND": ("WAV.DXE", "MP3.DXE", "MOD.DXE", "MIDI.DXE"),
+    "PIC": ("STB.DXE", "TIFF.DXE", "PCX.DXE", "PCD.DXE"),
+}
 FTP_LICENSES = (
     "third_party/curl-8.23.0/COPYING",
     "third_party/mbedtls/LICENSE",
@@ -69,7 +74,25 @@ def fetch_ca_bundle(dest):
     dest.write_bytes(data)
 
 
-def write_freedos(root, output, sources, version):
+def runtime_modules(root):
+    paths = {}
+    for folder, names in MODULE_NAMES.items():
+        for name in names:
+            relative = "/".join(part for part in ("MODULES", folder, name) if part)
+            path = root / "bin" / relative
+            if not path.is_file():
+                raise ValueError("missing release file: %s" % path)
+            paths[relative] = path
+    for app in ("CALC.APP", "MIXER.APP", "PICTURE.APP", "EDITOR.APP", "SOUND.APP", "CDPLAYER.APP"):
+        for filename in ("MANIFEST.INI", "MAIN.APP"):
+            relative = f"APPS/{app}/{filename}"
+            path = root / "bin" / relative
+            if not path.is_file():
+                raise ValueError(f"missing release file: {path}")
+            paths[relative] = path
+    return paths
+
+def write_freedos(root, output, sources, modules, version):
     lsm = (root / LSM_PATH).read_text(encoding="ascii")
     lsm, versions = re.subn(r"^Version:.*$", "Version: " + version, lsm,
                             flags=re.MULTILINE)
@@ -81,7 +104,9 @@ def write_freedos(root, output, sources, version):
     tracked = subprocess.run(
         ["git", "-C", root, "ls-files", "-z", "--deduplicate"],
         check=True, stdout=subprocess.PIPE).stdout.split(b"\0")
-    source_names = {os.fsdecode(name) for name in tracked if name}
+    # Development-only examples stay in the Git checkout.
+    source_names = {os.fsdecode(name) for name in tracked
+                    if name and not name.startswith(b"sdk/examples/hello/")}
     if "src/shell/types.h" not in source_names:
         raise ValueError("FreeDOS packaging requires a Git checkout of DOS Finder")
     source_names.add(LSM_PATH)
@@ -95,6 +120,8 @@ def write_freedos(root, output, sources, version):
         archive.writestr("APPINFO/FINDER.LSM", lsm.replace("\n", "\r\n"))
         for name in RUNTIME_NAMES:
             archive.write(sources[name], arcname="PROGS/FINDER/" + name)
+        for name, path in modules.items():
+            archive.write(path, arcname="PROGS/FINDER/" + name)
         archive.write(sources["LICENSE"], arcname="DOC/FINDER/LICENSE")
         archive.write(source_zip, arcname="SOURCE/FINDER/SOURCE.ZIP")
 
@@ -102,8 +129,9 @@ def write_freedos(root, output, sources, version):
 def package(root):
     version = read_version(root)
     sources = {name: root / "bin" / name for name in
-               ("FINDER.EXE", "FINDUI.EXE", "INSTALL.EXE", "CWSDPMI.EXE")}
+               ("FINDER.EXE", "FINDUI.EXE", "INSTALL.EXE", "CWSDPMI.EXE", "HELP.ZIP")}
     sources["README.TXT"] = root / "assets/README.TXT"
+    modules = runtime_modules(root)
     for source in sources.values():
         if not source.is_file():
             raise ValueError("missing release file: %s" % source)
@@ -128,7 +156,9 @@ def package(root):
         with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for name, source in sources.items():
                 archive.write(source, arcname=name)
-        write_freedos(root, temp_freedos, sources, version)
+            for name, path in modules.items():
+                archive.write(path, arcname=name)
+        write_freedos(root, temp_freedos, sources, modules, version)
         temp.replace(output)
         temp_freedos.replace(freedos)
     return output, freedos

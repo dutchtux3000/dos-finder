@@ -20,8 +20,7 @@ u16be(const unsigned char *p)
 static int
 read_at(FILE *fp, long off, unsigned char *p, size_t n)
 {
-    return off >= 0 && fseek(fp, off, SEEK_SET) == 0
-        && fread(p, 1, n, fp) == n;
+    return off >= 0 && fseek(fp, off, SEEK_SET) == 0 && fread(p, 1, n, fp) == n;
 }
 
 static int
@@ -182,9 +181,8 @@ wav_codec(unsigned format)
 }
 
 static void
-finish_wav(SndInfo *info, unsigned format, unsigned long rate,
-           unsigned channels, unsigned bits, int have_data,
-           unsigned long data_bytes)
+finish_wav(SndInfo *info, unsigned format, unsigned long rate, unsigned channels,
+           unsigned bits, int have_data, unsigned long data_bytes)
 {
     char piece[32];
     unsigned long frame;
@@ -255,20 +253,16 @@ read_wav(FILE *fp, SndInfo *info)
         if (fread(fmtb, 1, 4, fp) != 4) {
             break;
         }
-        chunk = (unsigned long)fmtb[0]
-            | ((unsigned long)fmtb[1] << 8)
-            | ((unsigned long)fmtb[2] << 16)
-            | ((unsigned long)fmtb[3] << 24);
+        chunk = (unsigned long)fmtb[0] | ((unsigned long)fmtb[1] << 8)
+                | ((unsigned long)fmtb[2] << 16) | ((unsigned long)fmtb[3] << 24);
         if (memcmp(id, "fmt ", 4) == 0 && chunk >= 16) {
             if (fread(fmtb, 1, 16, fp) != 16) {
                 break;
             }
             format = u16le(fmtb);
             channels = u16le(fmtb + 2);
-            rate = (unsigned long)fmtb[4]
-                | ((unsigned long)fmtb[5] << 8)
-                | ((unsigned long)fmtb[6] << 16)
-                | ((unsigned long)fmtb[7] << 24);
+            rate = (unsigned long)fmtb[4] | ((unsigned long)fmtb[5] << 8)
+                   | ((unsigned long)fmtb[6] << 16) | ((unsigned long)fmtb[7] << 24);
             bits = u16le(fmtb + 14);
             have_fmt = 1;
             if (!skip_n(fp, chunk - 16)) {
@@ -294,19 +288,17 @@ read_wav(FILE *fp, SndInfo *info)
 }
 
 static int
-mp3_header(const unsigned char *h, int avail, int *frame_len, int *rate,
-           int *channels, int *kbps, int *mode)
+mp3_header(const unsigned char *h, int avail, int *frame_len, int *rate, int *channels,
+           int *kbps, int *mode)
 {
     int ver, layer, br_i, sr_i, pad, ch, bitrate, sample, scale;
-    static const int br_v1[16] = {
-        0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0
-    };
-    static const int br_v2[16] = {
-        0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0
-    };
-    static const int sr_v1[4] = { 44100, 48000, 32000, 0 };
-    static const int sr_v2[4] = { 22050, 24000, 16000, 0 };
-    static const int sr_v25[4] = { 11025, 12000, 8000, 0 };
+    static const int br_v1[16] = {0,   32,  40,  48,  56,  64,  80,  96,
+                                  112, 128, 160, 192, 224, 256, 320, 0};
+    static const int br_v2[16] = {0,  8,  16, 24,  32,  40,  48,  56,
+                                  64, 80, 96, 112, 128, 144, 160, 0};
+    static const int sr_v1[4] = {44100, 48000, 32000, 0};
+    static const int sr_v2[4] = {22050, 24000, 16000, 0};
+    static const int sr_v25[4] = {11025, 12000, 8000, 0};
 
     if (avail < 4 || h[0] != 0xFF || (h[1] & 0xE0) != 0xE0) {
         return 0;
@@ -365,8 +357,8 @@ mp3_sync_at(FILE *fp, long off, long file_len)
 }
 
 static void
-finish_mp3(SndInfo *info, long file_len, int rate, int channels, int kbps,
-           int mode, unsigned long long xing_samples)
+finish_mp3(SndInfo *info, long file_len, int rate, int channels, int kbps, int mode,
+           unsigned long long xing_samples)
 {
     char piece[32];
     unsigned long long ms;
@@ -432,21 +424,21 @@ read_mp3(FILE *fp, SndInfo *info)
             return;
         }
         want = file_len - pos < (long)sizeof(buf) ? (int)(file_len - pos)
-            : (int)sizeof(buf);
+                                                  : (int)sizeof(buf);
         n = (int)fread(buf, 1, (size_t)want, fp);
         if (n < 4) {
             return;
         }
         i = 0;
         while (i + 4 <= n && i <= limit - pos - 4) {
-            if (mp3_header(buf + i, n - i, &frame_len, &rate, &channels,
-                           &kbps, &mode) && frame_len <= file_len - pos - i) {
+            if (mp3_header(buf + i, n - i, &frame_len, &rate, &channels, &kbps, &mode)
+                && frame_len <= file_len - pos - i) {
                 frame_at = pos + i;
                 next = frame_at + frame_len;
                 if (next == file_len
                     || (next < file_len && mp3_sync_at(fp, next, file_len))) {
                     header_len = frame_len < (int)sizeof(header) ? frame_len
-                        : (int)sizeof(header);
+                                                                 : (int)sizeof(header);
                     frame = buf + i;
                     if (header_len > n - i) {
                         if (read_at(fp, frame_at, header, (size_t)header_len)) {
@@ -456,8 +448,8 @@ read_mp3(FILE *fp, SndInfo *info)
                         }
                     }
                     xing_samples = mp3_xing_samples(frame, header_len, NULL);
-                    finish_mp3(info, file_len - start, rate, channels, kbps,
-                               mode, xing_samples);
+                    finish_mp3(info, file_len - start, rate, channels, kbps, mode,
+                               xing_samples);
                     return;
                 }
             }
@@ -475,13 +467,11 @@ mod_channels(const unsigned char *b)
 {
     int n;
 
-    if (memcmp(b + 1080, "M.K.", 4) == 0
-        || memcmp(b + 1080, "M!K!", 4) == 0
+    if (memcmp(b + 1080, "M.K.", 4) == 0 || memcmp(b + 1080, "M!K!", 4) == 0
         || memcmp(b + 1080, "FLT4", 4) == 0) {
         return 4;
     }
-    if (b[1082] == 'C' && b[1083] == 'H'
-        && b[1080] >= '1' && b[1080] <= '9'
+    if (b[1082] == 'C' && b[1083] == 'H' && b[1080] >= '1' && b[1080] <= '9'
         && b[1081] >= '0' && b[1081] <= '9') {
         n = (b[1080] - '0') * 10 + (b[1081] - '0');
         if (n >= 1 && n <= 32) {
@@ -489,16 +479,16 @@ mod_channels(const unsigned char *b)
         }
         return 0;
     }
-    if (b[1081] == 'C' && b[1082] == 'H' && b[1083] == 'N'
-        && b[1080] >= '1' && b[1080] <= '9') {
+    if (b[1081] == 'C' && b[1082] == 'H' && b[1083] == 'N' && b[1080] >= '1'
+        && b[1080] <= '9') {
         return b[1080] - '0';
     }
     return 0;
 }
 
 static void
-module_line(SndInfo *info, const char *kind, int channels, int units,
-            const char *one, const char *many)
+module_line(SndInfo *info, const char *kind, int channels, int units, const char *one,
+            const char *many)
 {
     char piece[40];
 
@@ -573,8 +563,8 @@ read_s3m(FILE *fp, SndInfo *info)
         instruments = -1;
     }
     info->known = 1;
-    module_line(info, "Scream Tracker", channels, instruments,
-                "instrument", "instruments");
+    module_line(info, "Scream Tracker", channels, instruments, "instrument",
+                "instruments");
     copy_title(info->extra, (int)sizeof(info->extra), b, 28);
 }
 
@@ -599,8 +589,8 @@ read_xm(FILE *fp, SndInfo *info)
         instruments = -1;
     }
     info->known = 1;
-    module_line(info, "FastTracker", channels, instruments,
-                "instrument", "instruments");
+    module_line(info, "FastTracker", channels, instruments, "instrument",
+                "instruments");
     copy_title(info->extra, (int)sizeof(info->extra), b + 17, 20);
 }
 
@@ -846,9 +836,8 @@ midi_next(MidiInfoTr *tr, int ntrks)
 }
 
 static unsigned long long
-midi_us_of(unsigned long tick, unsigned long anchor_tick,
-           unsigned long long anchor_us, unsigned long tempo,
-           unsigned div)
+midi_us_of(unsigned long tick, unsigned long anchor_tick, unsigned long long anchor_us,
+           unsigned long tempo, unsigned div)
 {
     unsigned long dt;
 
@@ -857,8 +846,8 @@ midi_us_of(unsigned long tick, unsigned long anchor_tick,
     }
     dt = tick - anchor_tick;
     return anchor_us
-        + (unsigned long long)dt * (unsigned long long)tempo
-        / (unsigned long long)div;
+           + (unsigned long long)dt * (unsigned long long)tempo
+                 / (unsigned long long)div;
 }
 
 static void
@@ -894,8 +883,7 @@ midi_describe(SndInfo *info, unsigned format, unsigned ntrks, unsigned div)
 static int
 midi_timed(unsigned div, unsigned ntrks)
 {
-    return (div & 0x8000u) == 0 && div != 0
-        && ntrks >= 1 && ntrks <= MIDI_INFO_MAX;
+    return (div & 0x8000u) == 0 && div != 0 && ntrks >= 1 && ntrks <= MIDI_INFO_MAX;
 }
 
 static void
@@ -929,10 +917,9 @@ midi_walk(FILE *fp, SndInfo *info, unsigned ntrks, unsigned div)
             return;
         }
         len = ((unsigned long)id[4] << 24) | ((unsigned long)id[5] << 16)
-            | ((unsigned long)id[6] << 8) | (unsigned long)id[7];
+              | ((unsigned long)id[6] << 8) | (unsigned long)id[7];
         pos = ftell(fp);
-        if (len > (unsigned long)LONG_MAX || pos < 0
-            || pos > LONG_MAX - (long)len) {
+        if (len > (unsigned long)LONG_MAX || pos < 0 || pos > LONG_MAX - (long)len) {
             return;
         }
         tr[i].pos = pos;
@@ -980,7 +967,7 @@ read_midi(FILE *fp, SndInfo *info)
         return;
     }
     hlen = ((unsigned long)hdr[4] << 24) | ((unsigned long)hdr[5] << 16)
-        | ((unsigned long)hdr[6] << 8) | (unsigned long)hdr[7];
+           | ((unsigned long)hdr[6] << 8) | (unsigned long)hdr[7];
     if (hlen < 6) {
         return;
     }
@@ -1038,8 +1025,8 @@ snd_info_reset(SndInfo *info, int fmt)
     }
     memset(info, 0, sizeof(*info));
     info->fmt = fmt;
-    info->title_row = (fmt == SND_INFO_MOD || fmt == SND_INFO_S3M
-                       || fmt == SND_INFO_XM) ? 1 : 0;
+    info->title_row =
+        (fmt == SND_INFO_MOD || fmt == SND_INFO_S3M || fmt == SND_INFO_XM) ? 1 : 0;
 }
 
 void

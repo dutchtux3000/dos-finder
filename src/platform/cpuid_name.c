@@ -88,7 +88,7 @@ linux_model_name(char *out, int n)
 static int
 speed_unit_at(const char *s)
 {
-    static const char *units[2] = { "MHZ", "GHZ" };
+    static const char *units[2] = {"MHZ", "GHZ"};
     int u, i;
     char c;
 
@@ -116,14 +116,14 @@ speed_unit_at(const char *s)
     return 0;
 }
 
-int
-plat_cpu_name_has_speed(const char *name)
+const char *
+plat_cpu_name_speed(const char *name, const char **end)
 {
-    const char *s;
+    const char *s, *start;
     int frac;
 
     if (name == NULL) {
-        return 0;
+        return NULL;
     }
     s = name;
     while (*s != '\0') {
@@ -131,6 +131,7 @@ plat_cpu_name_has_speed(const char *name)
             s++;
             continue;
         }
+        start = s;
         while (*s >= '0' && *s <= '9') {
             s++;
         }
@@ -149,10 +150,19 @@ plat_cpu_name_has_speed(const char *name)
             s++;
         }
         if (speed_unit_at(s)) {
-            return 1;
+            if (end != NULL) {
+                *end = s + 3;
+            }
+            return start;
         }
     }
-    return 0;
+    return NULL;
+}
+
+int
+plat_cpu_name_has_speed(const char *name)
+{
+    return plat_cpu_name_speed(name, NULL) != NULL;
 }
 
 int
@@ -248,16 +258,14 @@ identify_live(struct cpu_raw_data_t *raw, struct cpu_id_t *id)
 static void
 spin_loop(unsigned long count)
 {
-    __asm__ __volatile__ (
-        ".p2align 4\n\t"
-        "1:\n\t"
-        "nop\n\t"
-        "decl %%ecx\n\t"
-        "jnz 1b\n\t"
-        : "+c" (count)
-        :
-        : "cc"
-    );
+    __asm__ __volatile__(".p2align 4\n\t"
+                         "1:\n\t"
+                         "nop\n\t"
+                         "decl %%ecx\n\t"
+                         "jnz 1b\n\t"
+                         : "+c"(count)
+                         :
+                         : "cc");
 }
 
 static int
@@ -281,7 +289,7 @@ measure_loop_mhz(int cycles_each)
     }
     elapsed = t1 - t0;
     scaled = (unsigned long long)count * (unsigned long long)need
-        / (unsigned long long)elapsed;
+             / (unsigned long long)elapsed;
     if (scaled < 1000ull) {
         scaled = 1000ull;
     }
@@ -365,8 +373,7 @@ use_tsc(const struct cpu_id_t *id, int family)
 }
 
 static void
-append_dos_speed(char *out, int n, const struct cpu_id_t *id,
-                 unsigned dpmi_cpu)
+append_dos_speed(char *out, int n, const struct cpu_id_t *id, unsigned dpmi_cpu)
 {
     unsigned long started;
     int family, mhz, cycles;

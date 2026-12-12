@@ -1,0 +1,25 @@
+# Formatter version: clang-format 22.1.8
+---
+BasedOnStyle: LLVM
+Language: C
+IndentWidth: 4
+ContinuationIndentWidth: 4
+UseTab: Never
+BreakAfterReturnType: AllDefinitions
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+PointerAlignment: Right
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: OnlyFirstIf
+AllowShortLoopsOnASingleLine: false
+ColumnLimit: 88
+BreakBeforeBinaryOperators: NonAssignment
+BreakStringLiterals: false
+ReflowComments: Never
+SortIncludes:
+  Enabled: false
+SkipMacroDefinitionBody: true
+# This declaration macro is invoked without a trailing semicolon.
+StatementMacros:
+  - APP_ALLOC_DEFINE_OWNER

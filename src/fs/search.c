@@ -92,8 +92,7 @@ fold_byte(unsigned char c)
 }
 
 static int
-bytes_match(const unsigned char *hay, size_t hlen,
-            const unsigned char *nd, size_t nlen)
+bytes_match(const unsigned char *hay, size_t hlen, const unsigned char *nd, size_t nlen)
 {
     size_t i, j;
 
@@ -179,8 +178,7 @@ glob_match(const char *name, const char *pat)
         }
         if (*pat == '?'
             || (*pat != '\0'
-                && fold_byte((unsigned char)*name)
-                   == fold_byte((unsigned char)*pat))) {
+                && fold_byte((unsigned char)*name) == fold_byte((unsigned char)*pat))) {
             name++;
             pat++;
             continue;
@@ -228,18 +226,18 @@ tell(struct SearchWalk *w, const char *path)
      * title is Search. Copy and delete still pass real file and folder
      * counts under their own titles. */
     if (w->hk != NULL && w->hk->discover != NULL) {
-        w->hk->discover(w->hk->ctx, "Search", path,
-                        (unsigned long)w->hits_n, w->nfiles + w->ndirs);
+        w->hk->discover(w->hk->ctx, "Search", path, (unsigned long)w->hits_n,
+                        w->nfiles + w->ndirs);
         w->opened = 1;
     }
 }
 
 static void
-log_search(unsigned long started, const char *loc, int hits,
-           unsigned long walked, int err)
+log_search(unsigned long started, const char *loc, int hits, unsigned long walked,
+           int err)
 {
-    plat_log_step(started, "search %s: %d hits, error %d (%s)",
-                  loc != NULL ? loc : "", hits, err, fs_err_text(err));
+    plat_log_step(started, "search %s: %d hits, error %d (%s)", loc != NULL ? loc : "",
+                  hits, err, fs_err_text(err));
     if (perf_on()) {
         perf_task(PERF_TASK_SEARCH, plat_msec() - started, walked, NULL);
     }
@@ -248,15 +246,15 @@ log_search(unsigned long started, const char *loc, int hits,
 static void
 log_read(const char *path, int err)
 {
-    plat_log("search read %s: error %d (%s)",
-             path != NULL ? path : "", err, fs_err_text(err));
+    plat_log("search read %s: error %d (%s)", path != NULL ? path : "", err,
+             fs_err_text(err));
 }
 
 static void
 log_list(const char *path, int err)
 {
-    plat_log("search list %s: error %d (%s)",
-             path != NULL ? path : "", err, fs_err_text(err));
+    plat_log("search list %s: error %d (%s)", path != NULL ? path : "", err,
+             fs_err_text(err));
 }
 
 static int
@@ -385,7 +383,7 @@ add_hit(struct SearchWalk *w, const FolderRecord *e, const char *path)
             cap = w->max;
         }
         grown = (FsSearchHit *)plat_block_realloc(w->hits,
-                                        (unsigned long)cap * sizeof(*grown));
+                                                  (unsigned long)cap * sizeof(*grown));
         if (grown == NULL) {
             w->stop = 3;
             return 1;
@@ -414,8 +412,7 @@ push_node(struct SearchWalk *w, const char *path, int depth)
 
     if (w->sp >= w->scap) {
         ncap = (w->scap == 0) ? 32 : w->scap * 2;
-        grown = (struct SearchNode *)realloc(w->stack,
-                                              (size_t)ncap * sizeof(*grown));
+        grown = (struct SearchNode *)realloc(w->stack, (size_t)ncap * sizeof(*grown));
         if (grown == NULL) {
             return -1;
         }
@@ -464,8 +461,8 @@ dot_name(const char *name)
 }
 
 static void
-process_listing(struct SearchWalk *w, const char *dir, FolderRecord *ents,
-                int nn, int depth)
+process_listing(struct SearchWalk *w, const char *dir, FolderRecord *ents, int nn,
+                int depth)
 {
     FolderRecord *e;
     char child[FS_PATH_N];
@@ -532,8 +529,8 @@ process_listing(struct SearchWalk *w, const char *dir, FolderRecord *ents,
 
 static int
 search_impl(const char *name_pat, const char *location, const char *text_pat,
-          FsSearchHit *hits, int max, int *n, int *truncated, FsHooks *hk,
-          FsSearchHit **dynamic_hits, int *capacity)
+            FsSearchHit *hits, int max, int *n, int *truncated, FsHooks *hk,
+            FsSearchHit **dynamic_hits, int *capacity)
 {
     struct SearchWalk w;
     FolderListing listing;
@@ -548,8 +545,8 @@ search_impl(const char *name_pat, const char *location, const char *text_pat,
     if (truncated != NULL) {
         *truncated = 0;
     }
-    if ((hits == NULL && dynamic_hits == NULL) || n == NULL
-        || max < 1 || location == NULL) {
+    if ((hits == NULL && dynamic_hits == NULL) || n == NULL || max < 1
+        || location == NULL) {
         return EINVAL;
     }
     if (name_pat == NULL) {
@@ -641,22 +638,22 @@ int
 fs_search(const char *name_pat, const char *location, const char *text_pat,
           FsSearchHit *hits, int max, int *n, int *truncated, FsHooks *hk)
 {
-    return search_impl(name_pat, location, text_pat, hits, max, n, truncated,
-                       hk, NULL, NULL);
+    return search_impl(name_pat, location, text_pat, hits, max, n, truncated, hk, NULL,
+                       NULL);
 }
 
 int
 fs_search_dynamic(const char *name_pat, const char *location, const char *text_pat,
-                  FsSearchHit **hits, int *capacity, int max, int *n,
-                  int *truncated, FsHooks *hk)
+                  FsSearchHit **hits, int *capacity, int max, int *n, int *truncated,
+                  FsHooks *hk)
 {
     if (hits == NULL || capacity == NULL || max < 1 || max > FS_MAX_ENTRIES
         || *capacity < 0 || *capacity > FS_MAX_ENTRIES
         || ((*hits == NULL) != (*capacity == 0))) {
         return EINVAL;
     }
-    return search_impl(name_pat, location, text_pat, *hits, max, n, truncated,
-                       hk, hits, capacity);
+    return search_impl(name_pat, location, text_pat, *hits, max, n, truncated, hk, hits,
+                       capacity);
 }
 
 int

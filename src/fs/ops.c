@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include "fs/fs.h"
 #include "platform/plat.h"
+#include "platform/plat_memory.h"
 #include "platform/perf.h"
 
 #define COPY_CHUNK 32768
@@ -18,8 +19,27 @@
 /* copy_file left the destination in place. Caller must not delete the source. */
 #define COPY_SKIPPED 1005
 
-static unsigned char g_buf[COPY_CHUNK];
+struct copy_state {
+    unsigned char *buf;
+    int overwrite;
+};
+
 static unsigned long g_op_bytes;
+static void (*g_changed)(const char *logical);
+
+void
+fs_watch_changes(void (*changed)(const char *logical))
+{
+    g_changed = changed;
+}
+
+void
+fs_note_change(const char *logical)
+{
+    if (g_changed && logical) {
+        g_changed(logical);
+    }
+}
 
 void
 fs_op_bytes(unsigned long n)
@@ -171,10 +191,8 @@ dir_names_free(struct dir_names *list)
     list->n = 0;
 }
 
-/* Read every name, then close the directory. DOS FindNext is one global
- * search: creating files or opening a subdirectory while it is active makes
- * readdir return end-of-directory. The copy then finishes with no error and
- * the rest of a large folder is missing. */
+/* Keep callbacks outside the entire DOS search. Even a stat from a
+ * progress callback can invalidate FindNext and look like normal EOF. */
 static int
 dir_names_load(const char *host, struct dir_names *list, FsHooks *hk, int scanning)
 {
@@ -182,26 +200,19 @@ dir_names_load(const char *host, struct dir_names *list, FsHooks *hk, int scanni
     struct dirent *de;
     char **nn;
     char *s;
-    int cap, e, stop;
+    int cap, e;
 
     list->names = NULL;
     list->n = 0;
+    if (scanning ? scan_cancel(hk) : pump(hk)) {
+        return FS_ERR_CANCEL;
+    }
     dp = opendir(host);
     if (dp == NULL) {
         return errno ? errno : EACCES;
     }
     cap = 0;
     for (;;) {
-        if (scanning) {
-            stop = scan_cancel(hk);
-        } else {
-            stop = pump(hk);
-        }
-        if (stop) {
-            closedir(dp);
-            dir_names_free(list);
-            return FS_ERR_CANCEL;
-        }
         errno = 0;
         de = readdir(dp);
         if (de == NULL) {
@@ -218,8 +229,9 @@ dir_names_load(const char *host, struct dir_names *list, FsHooks *hk, int scanni
             }
             break;
         }
-        if (de->d_name[0] == '.' && (de->d_name[1] == '\0'
-            || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
+        if (de->d_name[0] == '.'
+            && (de->d_name[1] == '\0'
+                || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
             continue;
         }
         if (list->n >= cap) {
@@ -241,13 +253,21 @@ dir_names_load(const char *host, struct dir_names *list, FsHooks *hk, int scanni
         strcpy(s, de->d_name);
         list->names[list->n++] = s;
     }
-    closedir(dp);
+    if (closedir(dp) != 0) {
+        e = errno ? errno : EIO;
+        dir_names_free(list);
+        return e;
+    }
+    if (scanning ? scan_cancel(hk) : pump(hk)) {
+        dir_names_free(list);
+        return FS_ERR_CANCEL;
+    }
     return 0;
 }
 
 static void
-scan_note(FsHooks *hk, const char *title, const char *path,
-          unsigned long nfiles, unsigned long ndirs)
+scan_note(FsHooks *hk, const char *title, const char *path, unsigned long nfiles,
+          unsigned long ndirs)
 {
     if (hk && hk->discover) {
         hk->discover(hk->ctx, title, path, nfiles, ndirs);
@@ -311,9 +331,9 @@ scan_one(const char *src, unsigned long *bytes, unsigned long *nfiles,
  * rejected before that, so the window does not flash for an instant error.
  * Cancel during the walk copies or deletes nothing. */
 static int
-prescan(char *const *srcs, int nsrc, const char *dest_dir, int check_self,
-        FsHooks *hk, const char *title,
-        unsigned long *bytes, unsigned long *nfiles, unsigned long *ndirs)
+prescan(char *const *srcs, int nsrc, const char *dest_dir, int check_self, FsHooks *hk,
+        const char *title, unsigned long *bytes, unsigned long *nfiles,
+        unsigned long *ndirs, unsigned long *ends)
 {
     int i, e, opened;
 
@@ -335,6 +355,9 @@ prescan(char *const *srcs, int nsrc, const char *dest_dir, int check_self,
         if (e != 0) {
             break;
         }
+        if (ends != NULL) {
+            ends[i] = *nfiles + *ndirs;
+        }
     }
     if (e == 0 && opened && scan_cancel(hk)) {
         e = FS_ERR_CANCEL;
@@ -354,13 +377,13 @@ note_io(FsHooks *hk, int phase, unsigned long nbytes)
 }
 
 static int
-copy_file(const char *src, const char *dest, FsHooks *hk,
-          unsigned long *done, unsigned long total,
-          unsigned long *nd, unsigned long nt, int many, int *policy)
+copy_file(const char *src, const char *dest, FsHooks *hk, unsigned long *done,
+          unsigned long total, unsigned long *nd, unsigned long nt, int many,
+          struct copy_state *copy)
 {
     char hs[PLAT_PATH_N], hd[PLAT_PATH_N];
     int in, out, e;
-    int nread, nwrite, off, painted;
+    int nread, nwrite, off, painted, exists;
     unsigned long nbytes, written, started;
     struct stat st;
 
@@ -375,10 +398,11 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
     if (e != 0) {
         return e;
     }
-    if (stat(hd, &st) == 0) {
+    exists = stat(hd, &st) == 0;
+    if (exists) {
         int replace, de, isdir;
         isdir = S_ISDIR(st.st_mode);
-        de = take_ow(hk, dest, many, policy, &replace);
+        de = take_ow(hk, dest, many, &copy->overwrite, &replace);
         if (de != 0) {
             return de;
         }
@@ -393,6 +417,16 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
         if (isdir) {
             return EISDIR;
         }
+    }
+    if (copy->buf == NULL) {
+        copy->buf = plat_block_alloc(COPY_CHUNK);
+        if (copy->buf == NULL) {
+            plat_log_step(started, "copy file %s -> %s: buffer error %d (%s)", src,
+                          dest, ENOMEM, fs_err_text(ENOMEM));
+            return ENOMEM;
+        }
+    }
+    if (exists) {
         unlink(hd);
     }
     /* DOS text mode stops at Ctrl-Z and rewrites CRLF. Copy the bytes. */
@@ -425,7 +459,7 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
             note_io(hk, 1, nbytes);
             painted = 1;
         }
-        nread = (int)read(in, g_buf, COPY_CHUNK);
+        nread = (int)read(in, copy->buf, COPY_CHUNK);
         if (nread < 0) {
             e = errno ? errno : EIO;
             close(in);
@@ -438,7 +472,7 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
         }
         off = 0;
         while (off < nread) {
-            nwrite = (int)write(out, g_buf + off, (size_t)(nread - off));
+            nwrite = (int)write(out, copy->buf + off, (size_t)(nread - off));
             if (nwrite <= 0) {
                 e = errno ? errno : ENOSPC;
                 close(in);
@@ -457,8 +491,8 @@ copy_file(const char *src, const char *dest, FsHooks *hk,
     (*nd)++;
     upd(hk, src, dest, *done, total, *nd, nt);
 io_out:
-    plat_log_step(started, "copy file %s -> %s: %lu bytes written, error %d (%s)",
-                  src, dest, written, e, e != 0 ? fs_err_text(e) : "ok");
+    plat_log_step(started, "copy file %s -> %s: %lu bytes written, error %d (%s)", src,
+                  dest, written, e, e != 0 ? fs_err_text(e) : "ok");
     if (painted) {
         note_io(hk, 0, nbytes);
     }
@@ -466,10 +500,9 @@ io_out:
 }
 
 static int
-copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
-          unsigned long *done, unsigned long total,
-          unsigned long *nd, unsigned long nt, int depth,
-          int many, int *policy)
+copy_tree(const char *src, const char *dest, int move, FsHooks *hk, unsigned long *done,
+          unsigned long total, unsigned long *nd, unsigned long nt, int depth, int many,
+          struct copy_state *copy)
 {
     char host[PLAT_PATH_N], childs[FS_PATH_N], childd[FS_PATH_N];
     char parent[FS_PATH_N], base[FS_NAME_N];
@@ -484,8 +517,7 @@ copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
         return FS_ERR_CANCEL;
     }
     if (fs_parent(dest, parent, sizeof(parent)) != 0
-        || fs_basename(dest, base, sizeof(base)) != 0
-        || !fs_valid_name(parent, base)) {
+        || fs_basename(dest, base, sizeof(base)) != 0 || !fs_valid_name(parent, base)) {
         return FS_ERR_BADNAME;
     }
     e = host_of(src, host, (int)sizeof(host));
@@ -496,7 +528,7 @@ copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
         return errno ? errno : ENOENT;
     }
     if (!S_ISDIR(st.st_mode)) {
-        e = copy_file(src, dest, hk, done, total, nd, nt, many, policy);
+        e = copy_file(src, dest, hk, done, total, nd, nt, many, copy);
         if (e == COPY_SKIPPED) {
             return 0;
         }
@@ -535,8 +567,8 @@ copy_tree(const char *src, const char *dest, int move, FsHooks *hk,
             dir_names_free(&kids);
             return ENAMETOOLONG;
         }
-        e = copy_tree(childs, childd, move, hk, done, total, nd, nt, depth + 1,
-                      many, policy);
+        e = copy_tree(childs, childd, move, hk, done, total, nd, nt, depth + 1, many,
+                      copy);
         if (e != 0) {
             dir_names_free(&kids);
             return e;
@@ -694,7 +726,11 @@ mkdir_impl(const char *dir, const char *name)
     if (e != 0) {
         return e;
     }
-    return plat_mkdir(host);
+    e = plat_mkdir(host);
+    if (!e) {
+        fs_note_change(path);
+    }
+    return e;
 }
 
 int
@@ -726,6 +762,7 @@ fs_mkdir_newfolder(const char *dir, char *created, int n)
             if (e != 0) {
                 return e;
             }
+            fs_note_change(path);
             if (created && n > 0) {
                 strncpy(created, cand, (size_t)n - 1);
                 created[n - 1] = '\0';
@@ -780,7 +817,7 @@ fs_duplicate_candidate(const char *dir, const char *name, int index, char *out, 
     if (lfn) {
         sprintf(suffix, " (%d)", index);
         length = fs_name_max(dir) - (int)strlen(suffix)
-            - (dot != NULL && dot != name ? (int)strlen(dot) : 0);
+                 - (dot != NULL && dot != name ? (int)strlen(dot) : 0);
         if (length < 1) {
             return ENAMETOOLONG;
         }
@@ -859,12 +896,14 @@ dest_base(char *const *dest_names, int i, const char *src, char *base, int n)
 }
 
 static int
-copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
-           char *const *dest_names, int move, FsHooks *hk)
+copy_paths(char *const *srcs, int nsrc, const char *dest_dir, char *const *dest_names,
+           int move, FsHooks *hk)
 {
     unsigned long bytes, nfiles, ndirs, total, done, nd, nt;
+    unsigned long single, *ends;
     char dest[FS_PATH_N], base[FS_PATH_N];
-    int i, e, samevol, many, policy;
+    struct copy_state copy = {0};
+    int i, e, samevol, many;
     const char *title;
 
     if (srcs == NULL || nsrc <= 0 || dest_dir == NULL) {
@@ -903,8 +942,17 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
         }
     }
     title = move ? "Move" : "Copy";
-    e = prescan(srcs, nsrc, dest_dir, 1, hk, title, &bytes, &nfiles, &ndirs);
+    /* A whole-tree rename or deliberate skip covers all of its descendants.
+     * Keep the cumulative item count at each source boundary. */
+    ends = nsrc == 1 ? &single : calloc(nsrc, sizeof(*ends));
+    if (ends == NULL) {
+        return ENOMEM;
+    }
+    e = prescan(srcs, nsrc, dest_dir, 1, hk, title, &bytes, &nfiles, &ndirs, ends);
     if (e != 0) {
+        if (ends != &single) {
+            free(ends);
+        }
         return e;
     }
     nt = nfiles + ndirs;
@@ -916,7 +964,6 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
     nd = 0;
     e = 0;
     many = copy_is_many(srcs, nsrc);
-    policy = 0;
     for (i = 0; i < nsrc; i++) {
         e = dest_base(dest_names, i, srcs[i], base, (int)sizeof(base));
         if (e != 0) {
@@ -961,27 +1008,27 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
                     int replace, de;
 
                     replace = 1;
-                    de = take_ow(hk, dest, many, &policy, &replace);
+                    de = take_ow(hk, dest, many, &copy.overwrite, &replace);
                     if (de != 0) {
                         e = de;
                     } else if (!replace) {
-                        e = 0;
+                        nd = ends[i];
                     } else if (fs_is_dir(dest)) {
-                        e = copy_tree(srcs[i], dest, 1, hk, &done, total,
-                                      &nd, nt, 0, many, &policy);
+                        e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt, 0,
+                                      many, &copy);
                     } else {
                         e = host_of(dest, hd, (int)sizeof(hd));
                         if (e == 0 && unlink(hd) != 0) {
                             e = errno ? errno : EACCES;
                         }
                         if (e == 0) {
-                            e = copy_tree(srcs[i], dest, 1, hk, &done, total,
-                                          &nd, nt, 0, many, &policy);
+                            e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt,
+                                          0, many, &copy);
                         }
                     }
                 } else {
-                    e = copy_tree(srcs[i], dest, 1, hk, &done, total,
-                                  &nd, nt, 0, many, &policy);
+                    e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt, 0, many,
+                                  &copy);
                 }
             } else {
                 e = host_of(srcs[i], hs, (int)sizeof(hs));
@@ -991,15 +1038,15 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
                 if (e == 0 && fs_exists(dest)) {
                     int replace, de;
                     replace = 1;
-                    de = take_ow(hk, dest, many, &policy, &replace);
+                    de = take_ow(hk, dest, many, &copy.overwrite, &replace);
                     if (de != 0) {
                         e = de;
                     } else if (!replace) {
-                        e = 0;
+                        nd = ends[i];
                     } else if (fs_is_dir(dest)) {
                         /* merge via copy_tree then delete src */
                         e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt, 0,
-                                      many, &policy);
+                                      many, &copy);
                     } else {
                         unlink(hd);
                         if (rename(hs, hd) != 0) {
@@ -1008,14 +1055,14 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
 #ifndef FINDER_INSTALL
                             fs_zip_retarget(srcs[i], dest);
 #endif
-                            nd++;
+                            nd = ends[i];
                         }
                     }
                 } else if (e == 0) {
                     if (rename(hs, hd) != 0) {
                         if (errno == EXDEV) {
-                            e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt, 0,
-                                          many, &policy);
+                            e = copy_tree(srcs[i], dest, 1, hk, &done, total, &nd, nt,
+                                          0, many, &copy);
                         } else {
                             e = errno ? errno : EACCES;
                         }
@@ -1023,14 +1070,19 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
 #ifndef FINDER_INSTALL
                         fs_zip_retarget(srcs[i], dest);
 #endif
-                        nd += 1;
+                        nd = ends[i];
                         upd(hk, srcs[i], dest, done, total, nd, nt);
                     }
                 }
             }
         } else {
-            e = copy_tree(srcs[i], dest, move, hk, &done, total, &nd, nt, 0,
-                          many, &policy);
+            e = copy_tree(srcs[i], dest, move, hk, &done, total, &nd, nt, 0, many,
+                          &copy);
+        }
+        if (e == 0 && nd != ends[i]) {
+            plat_log("%s incomplete %s: %lu items, expected %lu", title, srcs[i], nd,
+                     ends[i]);
+            e = FS_ERR_INCOMPLETE;
         }
         if (e != 0) {
             break;
@@ -1041,6 +1093,10 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir,
             fs_trash_note_move(srcs[i], dest);
         }
     }
+    if (ends != &single) {
+        free(ends);
+    }
+    plat_block_free(copy.buf);
     if (hk && hk->end) {
         hk->end(hk->ctx);
     }
@@ -1055,8 +1111,8 @@ fs_copy(char *const *srcs, int nsrc, const char *dest_dir, int move, FsHooks *hk
 }
 
 int
-fs_copy_as(char *const *srcs, int nsrc, const char *dest_dir,
-           char *const *dest_names, int move, FsHooks *hk)
+fs_copy_as(char *const *srcs, int nsrc, const char *dest_dir, char *const *dest_names,
+           int move, FsHooks *hk)
 {
     unsigned long started;
     int result, i;
@@ -1072,8 +1128,21 @@ fs_copy_as(char *const *srcs, int nsrc, const char *dest_dir,
     fs_op_bytes(0);
     started = plat_msec();
     result = copy_paths(srcs, nsrc, dest_dir, dest_names, move, hk);
-    plat_log_step(started, "%s batch: %d sources, error %d (%s)",
-                  op, nsrc, result, result != 0 ? fs_err_text(result) : "ok");
+    if (g_changed && srcs && dest_dir) {
+        char base[FS_NAME_N], target[FS_PATH_N];
+
+        for (i = 0; i < nsrc; i++) {
+            if (move) {
+                fs_note_change(srcs[i]);
+            }
+            if (srcs[i] && dest_base(dest_names, i, srcs[i], base, sizeof(base)) == 0
+                && fs_join(target, sizeof(target), dest_dir, base) == 0) {
+                fs_note_change(target);
+            }
+        }
+    }
+    plat_log_step(started, "%s batch: %d sources, error %d (%s)", op, nsrc, result,
+                  result != 0 ? fs_err_text(result) : "ok");
     if (perf_on()) {
         perf_task(PERF_TASK_FILE, plat_msec() - started, fs_op_byte_count(), op);
     }
@@ -1141,6 +1210,8 @@ rename_impl(const char *src, const char *new_name)
     fs_zip_retarget(src, dest);
 #endif
     fs_trash_note_rename(src, new_name);
+    fs_note_change(src);
+    fs_note_change(dest);
     return 0;
 }
 
@@ -1158,7 +1229,7 @@ fs_delete_impl(char *const *srcs, int nsrc, FsHooks *hk)
         return fs_zip_delete(srcs, nsrc, hk);
     }
 #endif
-    e = prescan(srcs, nsrc, NULL, 0, hk, "Delete", &bytes, &nfiles, &ndirs);
+    e = prescan(srcs, nsrc, NULL, 0, hk, "Delete", &bytes, &nfiles, &ndirs, NULL);
     if (e != 0) {
         return e;
     }
@@ -1194,11 +1265,13 @@ fs_delete(char *const *srcs, int nsrc, FsHooks *hk)
     fs_op_bytes(0);
     started = plat_msec();
     result = fs_delete_impl(srcs, nsrc, hk);
-    plat_log_step(started, "delete batch: %d sources, error %d (%s)",
-                  nsrc, result, result != 0 ? fs_err_text(result) : "ok");
+    for (i = 0; g_changed && srcs && i < nsrc; i++) {
+        fs_note_change(srcs[i]);
+    }
+    plat_log_step(started, "delete batch: %d sources, error %d (%s)", nsrc, result,
+                  result != 0 ? fs_err_text(result) : "ok");
     if (perf_on()) {
-        perf_task(PERF_TASK_FILE, plat_msec() - started, fs_op_byte_count(),
-                  "delete");
+        perf_task(PERF_TASK_FILE, plat_msec() - started, fs_op_byte_count(), "delete");
     }
     return result;
 }

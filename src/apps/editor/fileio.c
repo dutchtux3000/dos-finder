@@ -1,13 +1,9 @@
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <errno.h>
-#include <unistd.h>
-#include <sys/stat.h>
 #include "apps/editor/editor.h"
 #include "platform/plat.h"
-#include "platform/plat_memory.h"
 #include "fs/fs.h"
+#include "host/document.h"
 #include "shell/prefs.h"
 
 static unsigned
@@ -85,133 +81,122 @@ load_failure(int *error, const char **message, int code, const char *text)
     return 0;
 }
 
+/* OLE compound files are binary Word documents. A NUL in the first 512
+ * bytes is the other non-text signal. Plain-text .DOC files pass both. */
 static int
-write_zip_entry(EditorDoc *d, const char *logical)
+text_rejected(const char *text, unsigned n)
 {
-    char *raw;
-    unsigned long cap, o;
+    static const unsigned char ole[] = {0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1};
     unsigned i;
-    int e;
 
-    cap = (unsigned long)d->text.len * 2ul + 1ul;
-    raw = (char *)plat_block_alloc(cap);
-    if (raw == NULL) {
-        ui_error("There is not enough memory.");
-        return 0;
+    if (n >= (unsigned)sizeof(ole) && memcmp(text, ole, sizeof(ole)) == 0) {
+        return 1;
     }
-    o = 0;
-    for (i = 0; i < d->text.len; i++) {
-        if (d->text.buf[i] == '\n') {
-            raw[o++] = '\r';
-            raw[o++] = '\n';
-        } else {
-            raw[o++] = d->text.buf[i];
+    if (n > 512u) {
+        n = 512u;
+    }
+    for (i = 0; i < n; i++) {
+        if (text[i] == '\0') {
+            return 1;
         }
     }
-    ui_cursor_begin_io((unsigned long)d->text.len);
-    e = fs_zip_write(logical, raw, o);
-    plat_block_free(raw);
-    ui_cursor_end_io();
-    if (e != 0) {
-        ui_error(fs_err_text(e));
-        return 0;
-    }
-    strncpy(d->path, logical, sizeof(d->path) - 1);
-    d->path[sizeof(d->path) - 1] = '\0';
-    fs_basename(logical, d->title, (int)sizeof(d->title));
-    editor_buffer_undo_mark_saved(&d->text);
-    d->untitled = 0;
-    d->text.readonly = 0;
-    return 1;
+    return 0;
 }
 
 static int
-load_text(EditorDoc *d, const char *logical, int *error, const char **message)
+load_text(EditorDoc *d, const char *logical, uint32_t supplied, int *error,
+          const char **message)
 {
-    char host[PLAT_PATH_N];
-    FILE *fp;
+    DfAppDocumentInfo info;
     char *text;
-    struct stat st;
-    unsigned long size, nread;
-    unsigned cap, i, sniff;
-    int e, is_zip, is_dir, readonly, result;
+    unsigned long size, got;
+    unsigned cap;
+    uint32_t doc, reader, previous;
+    int e, nread, readonly, result;
 
     cap = max_cap_now();
-    is_zip = fs_zip_is_inside(logical);
-    size = 0;
-    if (is_zip) {
-        is_dir = 0;
-        e = fs_zip_stat(logical, &is_dir, &size, NULL);
-        if (e != 0) {
-            return load_failure(error, message, e, fs_err_text(e));
-        }
-        if (is_dir) {
-            return load_failure(error, message, EISDIR, fs_err_text(EISDIR));
+    doc = supplied;
+    if (doc) {
+        if (finder_document_retain(doc) != 0) {
+            return load_failure(error, message, EINVAL,
+                                "The file could not be opened.");
         }
     } else {
-        e = plat_host_path(logical, host, (int)sizeof(host));
-        if (e != 0) {
-            e = e == PLAT_ERR_SANDBOX ? FS_ERR_SANDBOX : e;
-            return load_failure(error, message, e, fs_err_text(e));
-        }
-        if (stat(host, &st) != 0) {
-            e = errno ? errno : ENOENT;
-            return load_failure(error, message, e, "The item could not be found.");
-        }
-        if (st.st_size < 0 || (unsigned long long)st.st_size > (unsigned long long)cap) {
-            return load_failure(error, message, EFBIG, "This file is too large to open.");
-        }
-        size = (unsigned long)st.st_size;
+        doc = finder_document_open(logical);
     }
-    if (size > (unsigned long)cap) {
+    if (doc == 0) {
+        return load_failure(error, message, ENOMEM, "There is not enough memory.");
+    }
+    memset(&info, 0, sizeof(info));
+    info.size = sizeof(info);
+    e = finder_document_info(doc, &info);
+    if (e != 0) {
+        finder_document_release(doc);
+        return load_failure(error, message, e, fs_err_text(e));
+    }
+    if (info.size_bytes < 0
+        || (unsigned long long)info.size_bytes > (unsigned long long)cap) {
+        finder_document_release(doc);
         return load_failure(error, message, EFBIG, "This file is too large to open.");
     }
+    size = (unsigned long)info.size_bytes;
     result = 0;
-    fp = NULL;
+    reader = 0;
+    text = NULL;
+    /* Allocate before the snapshot so a zip that grows during that
+     * allocation is still rejected as too large. */
     ui_cursor_begin_io(size);
     text = (char *)editor_buffer_resize(&d->text, NULL, size + 1ul);
     if (text == NULL) {
         load_failure(error, message, ENOMEM, "There is not enough memory.");
         goto done;
     }
-    if (is_zip) {
-        e = fs_zip_read_into(logical, text, size, &nread);
-        if (e != 0) {
-            load_failure(error, message, e,
-                         e == EFBIG ? "This file is too large to open." : fs_err_text(e));
-            goto done;
+    reader = finder_document_open_read(doc);
+    if (reader == 0) {
+        e = finder_document_error(doc);
+        if (e == 0) {
+            e = EIO;
         }
-        readonly = fs_zip_writable(logical) ? 0 : 1;
-    } else {
-        fp = fopen(host, "rb");
-        if (fp == NULL) {
-            e = errno ? errno : ENOENT;
-            load_failure(error, message, e, "The item could not be found.");
-            goto done;
-        }
-        nread = (unsigned long)fread(text, 1, (size_t)size, fp);
-        if (ferror(fp)) {
-            e = errno ? errno : EIO;
-            load_failure(error, message, e, "The file could not be read.");
-            goto done;
-        }
-        fclose(fp);
-        fp = NULL;
-        readonly = access(host, W_OK) == 0 ? 0 : 1;
+        load_failure(error, message, e,
+                     e == EFBIG ? "This file is too large to open." : fs_err_text(e));
+        goto done;
     }
-    sniff = (unsigned)(nread < 512ul ? nread : 512ul);
-    for (i = 0; i < sniff; i++) {
-        if (text[i] == '\0') {
-            load_failure(error, message, EINVAL, "This file does not look like text.");
-            goto done;
-        }
+    if (finder_document_file_size(doc, &got) != 0) {
+        load_failure(error, message, EIO, "The file could not be read.");
+        goto done;
     }
+    if (got > size) {
+        load_failure(error, message, EFBIG, "This file is too large to open.");
+        goto done;
+    }
+    nread = finder_document_read(reader, text, (uint32_t)size);
+    if (nread < 0) {
+        e = errno ? errno : EIO;
+        load_failure(error, message, e, "The file could not be read.");
+        goto done;
+    }
+    finder_document_close(reader);
+    reader = 0;
+    if (text_rejected(text, (unsigned)nread)) {
+        load_failure(error, message, EINVAL, "This file does not look like text.");
+        goto done;
+    }
+    readonly = (info.flags & DF_APP_DOC_SAVE) != 0 ? 0 : 1;
+    previous = d->source_doc;
     adopt_text(d, logical, text, (unsigned)nread, (unsigned)size, cap, readonly);
     text = NULL;
+    if (previous != 0) {
+        finder_document_release(previous);
+    }
+    d->source_doc = doc;
+    doc = 0;
     result = 1;
 done:
-    if (fp != NULL) {
-        fclose(fp);
+    if (reader != 0) {
+        finder_document_close(reader);
+    }
+    if (doc != 0) {
+        finder_document_release(doc);
     }
     editor_buffer_resize(&d->text, text, 0);
     ui_cursor_end_io();
@@ -219,7 +204,7 @@ done:
 }
 
 int
-editor_load_into(EditorDoc *d, const char *logical)
+editor_load_document(EditorDoc *d, const char *logical, uint32_t supplied)
 {
     unsigned long started;
     const char *message;
@@ -228,10 +213,12 @@ editor_load_into(EditorDoc *d, const char *logical)
     started = plat_msec();
     error = 0;
     message = NULL;
-    result = load_text(d, logical, &error, &message);
+    result = load_text(d, logical, supplied, &error, &message);
     plat_log_step(started, "editor load %s: %u bytes, error %d (%s)", logical,
                   result ? d->text.len : 0u, error,
-                  error == 0 ? "ok" : error < 1000 ? strerror(error) : fs_err_text(error));
+                  error == 0     ? "ok"
+                  : error < 1000 ? strerror(error)
+                                 : fs_err_text(error));
     if (message != NULL) {
         ui_error(message);
     }
@@ -239,64 +226,79 @@ editor_load_into(EditorDoc *d, const char *logical)
 }
 
 int
+editor_load_into(EditorDoc *d, const char *logical)
+{
+    return editor_load_document(d, logical, 0);
+}
+
+int
 editor_write_path(EditorDoc *d, const char *logical)
 {
-    char host[PLAT_PATH_N];
-    FILE *fp;
-    unsigned i;
-    int e, rc;
-    const char *err;
-
-    err = NULL;
-    rc = 0;
-    fp = NULL;
-
-    if (fs_zip_is_inside(logical)) {
-        return write_zip_entry(d, logical);
-    }
-
-    e = plat_host_path(logical, host, (int)sizeof(host));
-    if (e != 0) {
-        ui_error(fs_err_text(e == PLAT_ERR_SANDBOX ? FS_ERR_SANDBOX : e));
-        return 0;
-    }
+    DfAppDocumentInfo info;
+    char chunk[512];
+    unsigned i, n;
+    uint32_t save, neu, previous;
+    int ch;
 
     ui_cursor_begin_io((unsigned long)d->text.len);
-    fp = fopen(host, "wb");
-    if (fp == NULL) {
-        err = "That item is locked or not writable.";
-        goto done;
+    save = finder_save_begin_to(d->source_doc, logical);
+    if (save == 0) {
+        ui_cursor_end_io();
+        return 0;
     }
+    n = 0;
     for (i = 0; i < d->text.len; i++) {
-        if (d->text.buf[i] == '\n') {
-            if (fputc('\r', fp) == EOF || fputc('\n', fp) == EOF) {
-                err = "The disk is full.";
-                goto done;
+        ch = (unsigned char)d->text.buf[i];
+        if (ch == '\n') {
+            if (n + 2u > sizeof(chunk)) {
+                if (finder_save_write(save, chunk, n) != (int)n) {
+                    finder_save_abort(save);
+                    ui_cursor_end_io();
+                    return 0;
+                }
+                n = 0;
             }
+            chunk[n++] = '\r';
+            chunk[n++] = '\n';
         } else {
-            if (fputc((unsigned char)d->text.buf[i], fp) == EOF) {
-                err = "The disk is full.";
-                goto done;
+            if (n + 1u > sizeof(chunk)) {
+                if (finder_save_write(save, chunk, n) != (int)n) {
+                    finder_save_abort(save);
+                    ui_cursor_end_io();
+                    return 0;
+                }
+                n = 0;
             }
+            chunk[n++] = (char)ch;
         }
     }
-    fclose(fp);
-    fp = NULL;
+    if (n > 0 && finder_save_write(save, chunk, n) != (int)n) {
+        finder_save_abort(save);
+        ui_cursor_end_io();
+        return 0;
+    }
+    neu = finder_save_commit(save);
     ui_cursor_end_io();
-    strncpy(d->path, logical, sizeof(d->path) - 1);
+    if (neu == 0) {
+        return 0;
+    }
+    memset(&info, 0, sizeof(info));
+    info.size = sizeof(info);
+    if (finder_document_info(neu, &info) != 0 || info.location[0] == '\0') {
+        finder_document_release(neu);
+        ui_error("The file could not be saved.");
+        return 0;
+    }
+    previous = d->source_doc;
+    strncpy(d->path, info.location, sizeof(d->path) - 1);
     d->path[sizeof(d->path) - 1] = '\0';
-    fs_basename(logical, d->title, (int)sizeof(d->title));
+    fs_basename(info.location, d->title, (int)sizeof(d->title));
     editor_buffer_undo_mark_saved(&d->text);
     d->untitled = 0;
-    d->text.readonly = 0;
-    rc = 1;
-done:
-    if (fp != NULL) {
-        fclose(fp);
+    d->text.readonly = (info.flags & DF_APP_DOC_SAVE) == 0 ? 1 : 0;
+    d->source_doc = neu;
+    if (previous != 0 && previous != neu) {
+        finder_document_release(previous);
     }
-    ui_cursor_end_io();
-    if (err) {
-        ui_error(err);
-    }
-    return rc;
+    return 1;
 }

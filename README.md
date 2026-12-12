@@ -15,9 +15,9 @@ Run `FINDER.EXE /?` at the DOS prompt or `bin/finder-linux --help` on Linux to l
 - Icon view and list view, sorted by name, size, kind, or date
 - New folder, new text file, open, rename, duplicate, copy, move, and delete, with progress
 - A text editor, including word wrap
-- A picture viewer for BMP, PCX, JPEG, PNG, GIF, TGA, Kodak Photo CD (`.PCD`), Softimage PIC (`.PIC`), and TIFF
+- A picture viewer for BMP, PCX, JPEG, PNG, GIF, TGA, Kodak Photo CD (`.PCD`), Softimage PIC (`.PIC`), Photoshop PSD (`.PSD`), and TIFF
 - ZIP archives that open as folders, with Extract and Compress
-- FTP folders with saved connections, file transfers, and optional explicit TLS
+- FTP folders with saved connections, new remote folders, file and folder transfers, and optional explicit TLS
 - Playback of WAV, MP3, MIDI, and tracker modules (MOD, S3M, and XM), a separate audio CD player, and a sound mixer
 - Search, a calculator, and Settings for the screen, mouse, keyboard, and desktop
 - `INSTALL.EXE`, a wizard that copies the program onto a hard disk
@@ -32,23 +32,25 @@ Pictures need 256 colors or more. Long file names are used when the DOS volume s
 - `FINDUI.EXE`
 - `INSTALL.EXE`
 - `CWSDPMI.EXE`
+- `HELP.ZIP`
 - `README.TXT`
 - `LICENSE`
 - `CACERT.PEM`
+- `MODULES/` with the sound, picture, and FTP modules
 
-Extract them into one directory on the DOS machine. Run `INSTALL` to copy the program onto a hard disk, or `FINDER` to start it in that directory. Finder creates its own `FINDER.INI` and `DESKTOP` there. Always start `FINDER.EXE`.
+Extract them into one directory on the DOS machine. Run `INSTALL` to copy the program onto a hard disk, or `FINDER` to start it in that directory. Finder creates its own `FINDER.INI` and `DESKTOP` there. Always start `FINDER.EXE`. Keep `HELP.ZIP` and the `MODULES` folder beside it for Help, sound, pictures, and FTP connections.
 
 On bare DOS the stub loads `CWSDPMI.EXE` from beside `FINDER.EXE`. DOSBox supplies its own DPMI and skips that file.
 
 ### FreeDOS package
 
-Download `FINDER.ZIP` and run `FDINST INSTALL FINDER.ZIP` at the FreeDOS prompt, or use `FDNPKG INSTALL FINDER.ZIP`. Start `FINDER.EXE` from the installed `FINDER` folder. FreeDOS can redirect the `PROGS` category to another location. `FDNPKG LISTFILES FINDER` shows the installed paths. `README.TXT` and `CACERT.PEM` are installed in that program folder. Press **F1** in Finder for built-in help. The package also includes `APPINFO/FINDER.LSM`, the license, and the project source in `SOURCE/FINDER/SOURCE.ZIP`. Use a Git checkout to build the release archives.
+Download `FINDER.ZIP` and run `FDINST INSTALL FINDER.ZIP` at the FreeDOS prompt, or use `FDNPKG INSTALL FINDER.ZIP`. Start `FINDER.EXE` from the installed `FINDER` folder. FreeDOS can redirect the `PROGS` category to another location. `FDNPKG LISTFILES FINDER` shows the installed paths. `HELP.ZIP`, `README.TXT`, and `CACERT.PEM` are installed in that program folder. Press **F1** in Finder for Help. The package also includes `APPINFO/FINDER.LSM`, the license, and the project source in `SOURCE/FINDER/SOURCE.ZIP`. Use a Git checkout to build the release archives.
 
 ### Installer
 
 `INSTALL.EXE` opens at 640×480. The wizard has three pages: License, Location, and Finished. License uses Next. Back returns from Location to License and does not copy anything.
 
-Location asks which hard disk to use and what to name the folder. The name starts as `FINDER`. It has to be a valid 8.3 name. An empty or invalid name does not copy. Install copies `FINDER.EXE`, `FINDUI.EXE`, and `CWSDPMI.EXE`. It also copies `README.TXT` and `CACERT.PEM` when those files sit beside the installer. `CACERT.PEM` is optional. It leaves `FINDER.INI` and `DESKTOP` behind so the installed copy creates its own. `README.TXT` stays in the installation folder and is not copied onto the desktop. If that folder already contains `FINDER.EXE`, Install asks before replacing it.
+Location asks which hard disk to use and what to name the folder. The name starts as `FINDER`. It has to be a valid 8.3 name. An empty or invalid name does not copy. Install requires and copies `FINDER.EXE`, `FINDUI.EXE`, `CWSDPMI.EXE`, and `HELP.ZIP`. It also copies `README.TXT` and `CACERT.PEM` when those files sit beside the installer. `CACERT.PEM` is optional. It leaves `FINDER.INI` and `DESKTOP` behind so the installed copy creates its own. `README.TXT` stays in the installation folder and is not copied onto the desktop. If that folder already contains `FINDER.EXE`, Install asks before replacing it.
 
 Cancel asks before quitting. No stays on the current page and keeps the destination. Yes quits. A progress dialog is shown while the files are written. After a successful install, Finished shows the destination and the command that starts that copy, such as `D:\FINDER\FINDER`. Done returns to the text screen and prints the same command.
 
@@ -123,13 +125,20 @@ Host packages on Debian and Ubuntu:
 ```
 sudo apt-get install build-essential make gcc libx11-dev pkg-config \
     wget ca-certificates unzip tar bzip2 coreutils dosbox libfl2 python3 \
-    cmake nasm patch xz-utils
+    cmake patch xz-utils
 ```
 
 `libfl2` provides `libfl.so.2`. The pinned DJGPP `ar` and `ranlib` need it. `make bootstrap-djgpp` stops with install instructions when the library is missing. On Fedora: `sudo dnf install libfl2`. Icon and cursor scripts need Python 3 and its standard-library `zlib` module. `make release` uses Python 3 and its standard-library ZIP support, and downloads `CACERT.PEM` from <https://curl.se/ca/cacert.pem>.
 
 The Finder build fetches the pinned FTP dependencies on first use.
-The DOS build assembles Watt-32 with NASM. The installer and UI gallery
+`make bootstrap-djgpp` builds the pinned host assembler from source in
+`tools/nasm/bin/nasm`. The DOS FTP dependency build also sets it up on
+demand for existing checkouts. No system NASM package is required.
+Use `tools/nasm/bin/nasm -v` to verify version 2.16.03. To use another
+NASM explicitly, export `W32_NASM_` with its absolute executable path.
+`make test-doctor` checks the same selection without installing anything.
+
+The installer and UI gallery
 have no FTP runtime dependency. To run the local DOS FTP and FTPS regression,
 install Python's pyftpdlib and pyOpenSSL, install the DOSBox Staging
 Flatpak and OpenSSL, then run `make test-ftp-dos` with the driver in
@@ -144,8 +153,8 @@ make run-linux
 make run-linux ARGS='--800x600'
 make run-linux ARGS='--1024x768'
 
-make bootstrap-djgpp    # DJGPP gcc 12.2.0, CWSDPMI, and libmgrx.a
-make dos                # bin/FINDER.EXE, bin/FINDUI.EXE, bin/INSTALL.EXE
+make bootstrap-djgpp    # DJGPP gcc 12.2.0, NASM 2.16.03, CWSDPMI and libmgrx.a
+make dos                # bin/FINDER.EXE, bin/FINDUI.EXE, bin/INSTALL.EXE, bin/HELP.ZIP
 make release            # build/finder-<version>.zip and build/FINDER.ZIP
 make run-dosbox         # mount dosroot/C as C:\ and start Finder
 make run-dosbox ARGS='--800x600'
@@ -156,7 +165,7 @@ make install-dos        # bin/INSTALL.EXE
 
 `make linux` builds the Linux host and does not replace the DOS executables. `make dos` leaves the Linux binaries as they are. `make run-dosbox` uses `dosbox` on `PATH` when it is there, and otherwise Flatpak DOSBox Staging or DOSBox-X. Set `DOSBOX` to pick the engine. `make clean` removes the release ZIPs. A missing runtime file stops `make release`.
 
-The GitHub Actions workflow `.github/workflows/release.yml` publishes both archives. It runs only when someone starts it from the Actions tab. Pushing a commit or a tag does not start it. Select the tag `v` plus `FINDER_VERSION` on a commit that contains this workflow. Any other ref stops before a release is created. The Ubuntu job installs the host packages above except `dosbox`, runs `make bootstrap-djgpp` and `make release`, and uploads both ZIPs to a GitHub Release titled with that version.
+The [GitHub Actions release workflow](.github/workflows/release.yml) starts from the Actions tab. Select the tag `v` plus `FINDER_VERSION` on a commit that contains the workflow. The job builds the DOS and FreeDOS archives and exports the [public app SDK](sdk/README.md) with `make app-sdk`. Before publishing, it unpacks the SDK outside the checkout and builds, checks, and packages Calculator with DJGPP. The GitHub Release for that version includes both runtime ZIPs and `finder-app-sdk.zip` as three separate downloads.
 
 Graphics are [MGRX 1.5.1](https://www.fgrim.com/mgrx/). The build leaves GrGUI, JPEG, PNG, and zlib off. Application sources are GNU C11 (`-std=gnu11`).
 
@@ -174,7 +183,32 @@ make test-gallery              # geometry and interactions, no graphics
 
 The gallery **Windows** menu opens **Controls**, **Widgets**, **Cursors**, and **Fonts**. The font viewer scrolls every `pc` and `px` face, including a light, bold, or italic style when that face has one, with samples, sizes, and hexadecimal glyph maps. Empty character slots are not in that font. No separate font files are required on Linux or DOS.
 
-Headless checks are `make test-*`. Each target compiles one program and runs every case. There is no name filter.
+Run `make test` for fast Linux unit checks, `make test-linux` for all host
+tests or `make test-dos` for the native DOSBox suite. Run `make test-doctor`
+to check local prerequisites for both platforms, including clean builds.
+Use `make test-report` after DOS tests for the latest guest modes and their
+JSON and JUnit reports. Check Make output for build failures.
+Run `make test-list` for the complete Linux and DOS inventory. Preview
+a feature with `make test-list GROUP=editor` and run its Linux and DOS
+targets with `make test-group GROUP=editor`. Combine groups with spaces,
+for example `make test-group GROUP='editor documents'`. A missing or
+unknown group fails before execution.
+
+For opt-in [DOS workflows](docs/TESTING-DRILLDOWN.md#running-dos-workflows),
+run `make bootstrap-automation` once on Linux x86-64. Use `make test-smoke`
+for Finder file operations and editor saves, `make test-workflows` for
+additional application and installer checks, and `make test-ui-regression`
+for desktop comparisons and repeated editor closes. These use DOSBox
+Automation and MCP and run separately from the standard DOS tests.
+
+Run `make test-all` to include every registered Linux, native DOS and
+MCP target, including the ten-run editor pilot. This explicitly drives
+Finder and the installer. `make test-release` runs the same suite before
+calling the existing local `make release` build. It fetches the CA bundle
+and replaces the local release ZIPs on success. Package acceptance tests
+are planned separately. Neither command publishes a release.
+
+Individual test targets build one or more programs and run every case. There is no name filter. The commands below are examples.
 
 ```
 make test-fs                   # filesystem sandbox
@@ -185,6 +219,7 @@ make test-app                  # selection, clipboard, drag, archives
 make test-help                 # help topics
 make test-editor               # editor buffer
 make test-picture              # picture codecs
+make test-picdxe               # DOS picture codecs and module lifetime in DOSBox-X
 make test-audio                # WAV, MP3, MIDI, and tracker modules
 make test-settings             # settings and FINDER.INI
 make test-volume-dos           # DOS volume labels, headless DOSBox-X
@@ -195,9 +230,9 @@ make test-kbd                  # INT 15h hook, DOSBox Staging
 
 Start Finder with `--debug-redraw` (DOS also accepts `/debug-redraw`) to flash merged repaint regions for 200 ms (magenta for a partial update, red for a full update). A bottom-left panel shows frame and rectangle counts, screen coverage, paint and copy times, and the full-redraw reason. F12 in this mode forces a full repaint. On Linux: `make run-linux ARGS='--debug-redraw'`. The overlay does not write the application backbuffer. Clock copies, the hardware cursor, and drag outlines sit outside the frame measurements.
 
-Start Finder with `--perf` (DOS also accepts `/perf`) to show task timings in that same panel. F11 turns the meter on and off, including during a dialog or a file operation. The panel reports paint and screen-copy time, picture drawing inside that paint, player ticks, input dispatch, and the last folder listing, file operation, and search. Each line is the latest sample. Peaks last until the meter is turned off. The switch is not saved. The meter draws no borders, and `--debug-redraw` can be on at the same time.
+Start Finder with `--perf` (DOS also accepts `/perf`) to show task timings in that same panel. F11 turns the meter on and off, including during a dialog or a file operation. The panel reports paint and screen-copy time, picture drawing inside that paint, player ticks, input dispatch, the time for one event-loop pass without screen drawing or the input wait, and the last folder listing, file operation, and search. Each line is the latest sample. Peaks last until the meter is turned off. The switch is not saved. The meter draws no borders, and `--debug-redraw` can be on at the same time.
 
-Start Finder with `--mem` (DOS also accepts `/mem`) to show the memory DOS Finder currently has allocated, in that same panel. F10 turns the meter on and off, including during a dialog or a file operation. The line is the same Finder memory figure as About, with the exact kilobyte count, plus the peak since the meter was turned on. It updates while a copy or a picture load is running. The switch is not saved. `--perf` and `--debug-redraw` can be on at the same time.
+Start Finder with `--mem` (DOS also accepts `/mem`) to show the same allocated memory total as About and the peak since the meter was turned on. F10 turns the meter on and off, including during dialogs and file operations. Each loaded app has a row for memory Finder can attribute to it, and **Finder and shared** shows the rest. The switch applies to this run. `--perf` and `--debug-redraw` can be on at the same time.
 
 Design notes:
 
@@ -210,7 +245,7 @@ Design notes:
 
 DOS Finder source is MIT. See [LICENSE](LICENSE). The About window has a License and Attribution button that shows that file from inside the program.
 
-Third-party libraries keep their own licenses. MGRX (LGPL) and CWSDPMI (GPL) are named here and in the About window.
+Third-party libraries keep their own licenses. MGRX (LGPL) and CWSDPMI (GPL) are credited here and in **License and Attribution**.
 
 - [MGRX](https://www.fgrim.com/mgrx/) 1.5.1 (LGPL)
 - FTP uses [curl](https://curl.se/) 8.23.0 (curl license) and [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) 3.6.7 (Apache-2.0). See their notices in the fetched source trees.
@@ -220,7 +255,7 @@ Third-party libraries keep their own licenses. MGRX (LGPL) and CWSDPMI (GPL) are
 - MPEG Layer III uses [minimp3](https://github.com/lieff/minimp3) by Lieff (CC0). The notice is `third_party/minimp3/LICENSE`
 - Tracker modules (MOD, S3M, and XM) are played with IBXM from [micromod](https://github.com/martincameron/micromod) (BSD-3-Clause). The notice is `third_party/micromod/licence.txt`
 - MIDI instruments are an original General MIDI two-operator bank in `third_party/gm` (CC0). The notice is `third_party/gm/LICENSE`
-- BMP, JPEG, PNG, GIF, TGA, and Softimage PIC are decoded with [stb_image](https://github.com/nothings/stb) v2.30 by Sean Barrett and contributors (public domain or MIT). The notice is in `third_party/stb/stb_image.h`
+- BMP, JPEG, PNG, GIF, TGA, Softimage PIC, and Photoshop PSD are decoded with [stb_image](https://github.com/nothings/stb) v2.30 by Sean Barrett and contributors (public domain or MIT). The notice is in `third_party/stb/stb_image.h`
 - PCX and Kodak Photo CD base (`.PCD`, 768×512, turned upright from the orientation byte) are decoded by DOS Finder
 - TIFF (`.TIF` and `.TIFF`) is the first image, drawn upright, decoded with [libtiff](https://libtiff.gitlab.io/libtiff/) 4.7.2 by Sam Leffler and Silicon Graphics. The notice is `third_party/libtiff/LICENSE.md`
 - Zip archives are read and written with [kuba--/zip](https://github.com/kuba--/zip) v0.3.15 (MIT), which includes miniz 3.1.2 by Rich Geldreich (public domain). The notices are `third_party/zip/LICENSE.txt` and `third_party/zip/miniz.h`

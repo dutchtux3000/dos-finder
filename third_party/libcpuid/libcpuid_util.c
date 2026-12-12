@@ -124,11 +124,20 @@ int match_cpu_codename(const struct match_entry_t* matchtable, int count, struct
 	int bestindex = 0;
 	int i, t;
 
+	/* Finder uses codenames only when the CPU supplies no brand. */
+	if (data->brand_str[0] != '\0')
+		return 0;
+
 	debugf(3, "Matching cpu f:%d, m:%d, s:%d, xf:%d, xm:%d, ncore:%d, l2:%d, l3:%d\n",
 		data->x86.family, data->x86.model, data->x86.stepping, data->x86.ext_family,
 		data->x86.ext_model, data->num_cores, data->l2_cache, data->l3_cache);
 
 	for (i = 0; i < count; i++) {
+		/* A model mismatch must fall back to a generic row. Use the full
+		   model so newer CPUs cannot match a legacy model's low nibble. */
+		if ((matchtable[i].family >= 0 && matchtable[i].family != data->x86.family) ||
+		    (matchtable[i].model >= 0 && matchtable[i].model != data->x86.ext_model))
+			continue;
 		t = score(&matchtable[i], data);
 		debugf(3, "Entry %d, `%s', score %d\n", i, matchtable[i].name, t);
 		if (t > bestscore) {

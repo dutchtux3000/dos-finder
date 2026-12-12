@@ -13,7 +13,8 @@
 #include "shell/types.h"
 #include "shell/switches.h"
 #include "shell/app.h"
-#include "apps/calc/calc.h"
+#include "finder_app.h"
+#include "host/app_module.h"
 #include "apps/settings/settings.h"
 #include "shell/prefs.h"
 #include "shell/first_use.h"
@@ -64,8 +65,7 @@ pick_startup_mode(int argc, char **argv, int *width, int *height,
     }
 
     env = getenv("FINDER_RES");
-    if (env != NULL && env[0] != '\0'
-        && finder_parse_geometry(env, width, height)) {
+    if (env != NULL && env[0] != '\0' && finder_parse_geometry(env, width, height)) {
         if (video_override != NULL) {
             *video_override = 1;
         }
@@ -129,11 +129,14 @@ main(int argc, char **argv)
 #endif
     launch_dir = getenv("FINDER_LAUNCH_DIR");
     resume = getenv("FINDER_LAUNCH_RESUME");
-    plat_set_exe(getenv("FINDER_LAUNCH_EXE") != NULL
-                 ? getenv("FINDER_LAUNCH_EXE") : argv[0]);
+    plat_set_exe(getenv("FINDER_LAUNCH_EXE") != NULL ? getenv("FINDER_LAUNCH_EXE")
+                                                     : argv[0]);
     if (plat_log_requested(argc, argv)) {
-        if (launch_dir != NULL) plat_log_append("FINDER.LOG");
-        else plat_log_open("FINDER.LOG");
+        if (launch_dir != NULL) {
+            plat_log_append("FINDER.LOG");
+        } else {
+            plat_log_open("FINDER.LOG");
+        }
         atexit(plat_log_close);
     }
     started = plat_msec();
@@ -147,7 +150,9 @@ main(int argc, char **argv)
     prefs_load();
     mixer_apply_startup();
     session_load();
-    if (resume != NULL && launch_dir != NULL) session_load_run(launch_dir);
+    if (resume != NULL && launch_dir != NULL) {
+        session_load_run(launch_dir);
+    }
     plat_log_step(started, "loading prefs");
     pick_startup_mode(argc, argv, &width, &height, &open_path, &show_about,
                       &video_override);
@@ -155,7 +160,9 @@ main(int argc, char **argv)
     if (resume != NULL && mode != NULL
         && sscanf(mode, "%d %d %d", &width, &height, &run_bpp) == 3) {
         if (!finder_try_mode_bpp(width, height, run_bpp)
-            && !finder_set_mode(FINDER_RES_VGA_W, FINDER_RES_VGA_H)) return 1;
+            && !finder_set_mode(FINDER_RES_VGA_W, FINDER_RES_VGA_H)) {
+            return 1;
+        }
     } else if (video_override) {
         if (!finder_set_mode(width, height)) {
             return 1;
@@ -166,12 +173,10 @@ main(int argc, char **argv)
         if (!finder_try_mode_bpp(saved.width, saved.height, saved.bpp)
             && !(saved.bpp == 32
                  && finder_try_mode_bpp(saved.width, saved.height, 24))) {
-            if (saved.width != FINDER_RES_VGA_W
-                || saved.height != FINDER_RES_VGA_H) {
-                plat_log(
-                        "DOS Finder: saved %dx%d %d-bit failed, trying %dx%d",
-                        saved.width, saved.height, saved.bpp,
-                        FINDER_RES_VGA_W, FINDER_RES_VGA_H);
+            if (saved.width != FINDER_RES_VGA_W || saved.height != FINDER_RES_VGA_H) {
+                plat_log("DOS Finder: saved %dx%d %d-bit failed, trying %dx%d",
+                         saved.width, saved.height, saved.bpp, FINDER_RES_VGA_W,
+                         FINDER_RES_VGA_H);
             }
             if (!finder_set_mode(FINDER_RES_VGA_W, FINDER_RES_VGA_H)) {
                 return 1;
@@ -185,8 +190,8 @@ main(int argc, char **argv)
     prefs_apply();
 
     boot_begin();
-    boot_step("Setting video mode...", 1, 5);
-    boot_step("Starting sandbox...", 2, 5);
+    boot_step("Setting video mode...", 1, 6);
+    boot_step("Starting sandbox...", 2, 6);
 
     started = plat_msec();
     result = ui_init();
@@ -199,26 +204,33 @@ main(int argc, char **argv)
     }
     show_perf = show_mem = 0;
     for (i = 1; i < argc; i++) {
-        if (debug_redraw_switch(argv[i])) ui_redraw_debug_set(1);
-        if (perf_switch(argv[i])) show_perf = 1;
-        if (mem_switch(argv[i])) show_mem = 1;
+        if (debug_redraw_switch(argv[i])) {
+            ui_redraw_debug_set(1);
+        }
+        if (perf_switch(argv[i])) {
+            show_perf = 1;
+        }
+        if (mem_switch(argv[i])) {
+            show_mem = 1;
+        }
     }
     ui_meters_configure(show_perf, show_mem);
-    boot_step("Loading icons and cursors...", 3, 5);
+    boot_step("Loading icons and cursors...", 3, 6);
     started = plat_msec();
     app_init();
     plat_log_step(started, "app_init");
-    boot_step("Scanning Desktop folder...", 4, 5);
+    boot_step("Scanning Desktop folder...", 4, 6);
     started = plat_msec();
     desktop_init();
     plat_log_step(started, "desktop scan");
+    boot_step("Scanning Applications folder...", 5, 6);
     started = plat_msec();
     menus_init();
     app_sync_menus();
     plat_log_step(started, "menus");
-    boot_step("Building desktop...", 5, 5);
+    boot_step("Building desktop...", 6, 6);
     if (session_enabled() || resume != NULL) {
-        boot_step("Restoring windows...", 5, 5);
+        boot_step("Restoring windows...", 6, 6);
         if (session_has_remote_windows()) {
             boot_end();
             ui_mark_dirty();
@@ -242,27 +254,33 @@ main(int argc, char **argv)
             editor_open_path(logical);
         }
     }
-    if (resume == NULL) first_use_show();
+    if (resume == NULL) {
+        first_use_show();
+    }
     ui_frame();
 
     ui = ui_get();
     saver_view_init();
     saver_init(&saver, (unsigned long)GrMsecTime());
     for (;;) {
+        perf_loop_begin();
         if (app_should_quit() || app_run_pending()) {
+            perf_loop_end();
             break;
         }
+        app_module_collect();
         prefs_get(&saved);
         if (saver.active || ui->dirty || ui_is_tracking()) {
             long horizon, soon;
             horizon = GrMsecTime() + 60000L;
-            soon = app_players_wake(horizon);
-            if (!saver.active) soon = picture_slideshow_wake(soon);
+            soon = app_module_wake(
+                saver.active ? DF_APP_WORK_SCREENSAVER : DF_APP_WORK_NORMAL, horizon);
             soon = menu_shift_wake(soon);
             soon = app_connections_wake(soon);
             if (soon != horizon) {
                 if (saver.active) {
-                    soon = saver_wake_ms(&saver, &saved, (unsigned long)GrMsecTime(), soon);
+                    soon = saver_wake_ms(&saver, &saved, (unsigned long)GrMsecTime(),
+                                         soon);
                 }
                 ui_wait_event(&ev, soon);
             } else {
@@ -275,25 +293,25 @@ main(int argc, char **argv)
             if (rep >= 0 && (long)(rep - wake) < 0) {
                 wake = rep;
             }
-            wake = app_calc_wake_ms(wake);
-            wake = app_players_wake(wake);
-            wake = picture_slideshow_wake(wake);
+            wake = app_module_wake(DF_APP_WORK_NORMAL, wake);
             wake = saver_wake_ms(&saver, &saved, (unsigned long)GrMsecTime(), wake);
             wake = menu_shift_wake(wake);
             wake = app_connections_wake(wake);
+            wake = app_about_wake(wake);
             ui_wait_event(&ev, wake);
         }
-        input = ev.type == GREV_KEY || ev.type == GREV_MOUSE
-                || ev.type == GREV_MMOVE;
+        input = ev.type == GREV_KEY || ev.type == GREV_MOUSE || ev.type == GREV_MMOVE;
         transition = saver_step(&saver, &saved, (unsigned long)GrMsecTime(),
                                 input || ev.type == GREV_WMEND,
                                 saver_view_busy(ui) || picture_slideshow_running());
         if (saver.active) {
-            saver_view_draw(saved.saverstyle, transition, ev.type == GREV_EXPOSE);
-            app_players_tick();
-            if (app_players_wake(0x7fffffffL) == 0x7fffffffL) {
+            app_screensaver_frame(saved.saverstyle, transition, ev.type == GREV_EXPOSE);
+            if (app_module_wake(DF_APP_WORK_SCREENSAVER, 0x7fffffffL) == 0x7fffffffL) {
+                perf_loop_pause();
                 GrSleep(10);
+                perf_loop_resume();
             }
+            perf_loop_end();
             continue;
         }
         if (transition == SAVER_WAKE) {
@@ -306,7 +324,10 @@ main(int argc, char **argv)
             ui_frame();
             ui_cursor_blank(0);
             ui_cursor_update(ui->mouse_x, ui->mouse_y);
-            if (input) continue;
+            if (input) {
+                perf_loop_end();
+                continue;
+            }
         }
         if (ev.type != GREV_NULL) {
             perf_clear(PERF_DISPATCH);
@@ -316,22 +337,23 @@ main(int argc, char **argv)
         }
         menus_poll_shift();
         ui_scroll_repeat_tick();
-        app_calc_tick();
+        app_module_tick(DF_APP_WORK_NORMAL, (unsigned long)GrMsecTime());
         app_settings_tick();
         app_connections_tick();
+        app_about_tick(GrMsecTime());
         app_players_tick();
-        if (!app_should_quit() && !app_run_pending()) {
-            picture_slideshow_tick();
-        }
         if (ui->dirty || ui_is_tracking()) {
             ui_frame();
         }
+        perf_loop_end();
         ui_clock_refresh();
     }
 
     plat_log("Quit");
+    app_module_shutdown();
     app_players_shutdown();
     picture_shutdown();
+    editor_shutdown();
     app_connection_files_close();
     ui_shutdown();
     GrMouseEraseCursor();

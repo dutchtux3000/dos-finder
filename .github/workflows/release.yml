@@ -1,4 +1,4 @@
-# Publish the standalone DOS download and the FreeDOS package.
+# Publish the standalone DOS download, FreeDOS package, and app SDK.
 # Manual only: a push, including the version tag, does not start this.
 name: Release
 
@@ -14,8 +14,10 @@ concurrency:
 
 jobs:
   release:
-    name: Publish the DOS release archives
+    name: Publish the DOS release archives and app SDK
     runs-on: ubuntu-latest
+    env:
+      SDK_ZIP: build/finder-app-sdk.zip
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -40,13 +42,21 @@ jobs:
             bzip2 \
             libfl2 \
             cmake \
-            nasm \
             patch \
             xz-utils \
             python3
 
       - name: Bootstrap DJGPP
         run: make bootstrap-djgpp
+
+      - name: Build and verify the public app SDK
+        run: |
+          set -eu
+          make app-sdk
+          sdk_work=$(mktemp -d)
+          trap 'rm -rf -- "$sdk_work"' EXIT
+          unzip -q "$SDK_ZIP" -d "$sdk_work"
+          make -C "$sdk_work/calculator" DJGPP_ROOT="$PWD/tools/djgpp" package
 
       - name: Build the release archives
         run: make release
@@ -69,11 +79,12 @@ jobs:
           esac
           test -f "$RELEASE_ZIP"
           test -f "$FREEDOS_ZIP"
+          test -f "$SDK_ZIP"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "$RELEASE_ZIP" "$FREEDOS_ZIP" --clobber
+            gh release upload "$RELEASE_TAG" "$RELEASE_ZIP" "$FREEDOS_ZIP" "$SDK_ZIP" --clobber
             gh release edit "$RELEASE_TAG" --title "$RELEASE_VERSION"
           else
-            gh release create "$RELEASE_TAG" "$RELEASE_ZIP" "$FREEDOS_ZIP" \
+            gh release create "$RELEASE_TAG" "$RELEASE_ZIP" "$FREEDOS_ZIP" "$SDK_ZIP" \
               --title "$RELEASE_VERSION" \
               --verify-tag \
               --notes ""

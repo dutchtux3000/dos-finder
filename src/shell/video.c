@@ -79,9 +79,8 @@ log_mode(void)
 
     drv = GrCurrentVideoDriver();
     name = (drv != NULL && drv->name != NULL) ? drv->name : "(unknown)";
-    plat_log("DOS Finder: %dx%d %d-bit, %lu colors, driver %s",
-            GrScreenX(), GrScreenY(), finder_screen_bpp(),
-            (unsigned long)GrNumColors(), name);
+    plat_log("DOS Finder: %dx%d %d-bit, %lu colors, driver %s", GrScreenX(),
+             GrScreenY(), finder_screen_bpp(), (unsigned long)GrNumColors(), name);
 }
 
 static int
@@ -245,7 +244,7 @@ mode_slot(int width, int height)
 static int
 depth_nth(unsigned char depths, int index)
 {
-    static const int order[] = { 4, 8, 16, 24, 32 };
+    static const int order[] = {4, 8, 16, 24, 32};
     int i, n;
 
     n = 0;
@@ -284,16 +283,15 @@ finder_modes_scan(void)
     user = driver_user_res();
     /* GrFirstVideoMode skips present == 0 and walks inherited drivers,
      * so stdvga modes are included when VESA is current. */
-    for (fm = (int)GR_firstGraphicsFrameMode;
-         fm <= (int)GR_lastGraphicsFrameMode; fm++) {
+    for (fm = (int)GR_firstGraphicsFrameMode; fm <= (int)GR_lastGraphicsFrameMode;
+         fm++) {
         mp = GrFirstVideoMode((GrFrameMode)fm);
         while (mp != NULL) {
             w = (int)mp->width;
             h = (int)mp->height;
             label = finder_bpp_label((int)(unsigned char)mp->bpp);
-            if (mp->present && label != 0
-                && w >= FINDER_RES_VGA_W && h >= FINDER_RES_VGA_H
-                && (!user || user_size_ok(w, h))) {
+            if (mp->present && label != 0 && w >= FINDER_RES_VGA_W
+                && h >= FINDER_RES_VGA_H && (!user || user_size_ok(w, h))) {
                 mode_add(w, h, label);
             }
             mp = GrNextVideoMode(mp);
@@ -447,8 +445,8 @@ try_bpp_chain(int w, int h)
 {
     /* VGA 12h is 4 bpp. VESA 800x600x4 is often missing; asking for 4 bpp
      * then lets MGRX pick inherited stdvga 640x480x4 as the closer match. */
-    static const int vga_bpps[5] = { 4, 8, 32, 24, 16 };
-    static const int vesa_bpps[5] = { 8, 4, 32, 24, 16 };
+    static const int vga_bpps[5] = {4, 8, 32, 24, 16};
+    static const int vesa_bpps[5] = {8, 4, 32, 24, 16};
     const int *bpps;
     int i;
 
@@ -504,8 +502,8 @@ finder_try_mode(int width, int height)
 
     started = plat_msec();
     result = finder_try_mode_impl(width, height);
-    plat_log_step(started, "video mode requested %dx%d: %s",
-                  width, height, result ? "ok" : "failed");
+    plat_log_step(started, "video mode requested %dx%d: %s", width, height,
+                  result ? "ok" : "failed");
     return result;
 }
 
@@ -557,8 +555,8 @@ finder_try_mode_bpp(int width, int height, int bpp)
 
     started = plat_msec();
     result = finder_try_mode_bpp_impl(width, height, bpp);
-    plat_log_step(started, "video mode requested %dx%d %d-bit: %s",
-                  width, height, bpp, result ? "ok" : "failed");
+    plat_log_step(started, "video mode requested %dx%d %d-bit: %s", width, height, bpp,
+                  result ? "ok" : "failed");
     return result;
 }
 
@@ -575,15 +573,15 @@ finder_set_mode(int width, int height)
     }
 
     if (width != FINDER_RES_VGA_W || height != FINDER_RES_VGA_H) {
-        plat_log("DOS Finder: cannot set %dx%d, trying %dx%d",
-                width, height, FINDER_RES_VGA_W, FINDER_RES_VGA_H);
+        plat_log("DOS Finder: cannot set %dx%d, trying %dx%d", width, height,
+                 FINDER_RES_VGA_W, FINDER_RES_VGA_H);
         if (finder_try_mode(FINDER_RES_VGA_W, FINDER_RES_VGA_H)) {
             return FINDER_TRUE;
         }
     }
 
-    plat_log("DOS Finder: cannot set %dx%d graphics mode",
-            FINDER_RES_VGA_W, FINDER_RES_VGA_H);
+    plat_log("DOS Finder: cannot set %dx%d graphics mode", FINDER_RES_VGA_W,
+             FINDER_RES_VGA_H);
     return FINDER_FALSE;
 }
 
@@ -591,6 +589,7 @@ void
 finder_init_input(void)
 {
     GrEventInit();
+    ui_mouse_init();
     GrEventGenMmove(GR_GEN_MMOVE_ALWAYS);
     GrMouseSetLimits(0, 0, GrMaxX(), GrMaxY());
     GrMouseWarp(GrScreenX() / 2, GrScreenY() / 2);

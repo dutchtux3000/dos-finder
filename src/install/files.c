@@ -74,9 +74,8 @@ source_dir(const char *src_dir, char *buf, int n)
 }
 
 static int
-push_file(const char *dir, const char *name, int required,
-          char paths[][FS_PATH_N], char names[][INSTALL_NAME_N], int *n,
-          char *missing, int missing_n)
+push_file(const char *dir, const char *name, int required, char paths[][FS_PATH_N],
+          char names[][INSTALL_NAME_N], int *n, char *missing, int missing_n)
 {
     char path[FS_PATH_N];
     unsigned long started;
@@ -149,8 +148,7 @@ install_hard_disks(char *letters, int max)
 
 int
 install_sources(const char *src_dir, char paths[][FS_PATH_N],
-                char names[][INSTALL_NAME_N], int *n,
-                char *missing, int missing_n)
+                char names[][INSTALL_NAME_N], int *n, char *missing, int missing_n)
 {
     char buf[FS_PATH_N];
     const char *dir;
@@ -177,11 +175,118 @@ install_sources(const char *src_dir, char paths[][FS_PATH_N],
     if (e != 0) {
         return e;
     }
+    e = push_file(dir, "HELP.ZIP", 1, paths, names, n, missing, missing_n);
+    if (e != 0) {
+        return e;
+    }
     e = push_file(dir, "README.TXT", 0, paths, names, n, missing, missing_n);
     if (e != 0) {
         return e;
     }
     return push_file(dir, "CACERT.PEM", 0, paths, names, n, missing, missing_n);
+}
+
+static int
+require_modules(const char *dir, char path[FS_PATH_N], char *missing, int missing_n)
+{
+    unsigned long started;
+    int isdir;
+
+    if (fs_join(path, FS_PATH_N, dir, "MODULES") != 0) {
+        return -1;
+    }
+    started = plat_msec();
+    plat_log("Checking installer source %s", path);
+    isdir = fs_is_dir(path);
+    plat_log_step(started, "Installer source %s: %s", path,
+                  isdir ? "found" : "missing");
+    if (!isdir) {
+        set_missing(missing, missing_n, "MODULES");
+        return ENOENT;
+    }
+    return 0;
+}
+
+static int
+require_bundle(const char *apps, const char *id, const char *label, char *missing,
+               int missing_n)
+{
+    char bundle[FS_PATH_N], file[FS_PATH_N];
+    const char *names[] = {"MANIFEST.INI", "MAIN.APP"};
+    int i;
+
+    if (fs_join(bundle, sizeof(bundle), apps, id) != 0 || !fs_is_dir(bundle)) {
+        set_missing(missing, missing_n, label);
+        return ENOENT;
+    }
+    for (i = 0; i < 2; i++) {
+        if (fs_join(file, sizeof(file), bundle, names[i]) != 0 || !fs_exists(file)
+            || fs_is_dir(file)) {
+            set_missing(missing, missing_n, names[i]);
+            return ENOENT;
+        }
+    }
+    return 0;
+}
+
+static int
+optional_apps(const char *dir, char path[FS_PATH_N], char *missing, int missing_n)
+{
+    int e;
+
+    if (fs_join(path, FS_PATH_N, dir, "APPS") != 0) return ENAMETOOLONG;
+    if (!fs_exists(path)) {
+#ifdef __DJGPP__
+        set_missing(missing, missing_n, "APPS");
+        return ENOENT;
+#else
+        /* The Linux installer can also install older DOS payloads. */
+        path[0] = '\0';
+        return 0;
+#endif
+    }
+    if (!fs_is_dir(path)) {
+        set_missing(missing, missing_n, "APPS");
+        return ENOENT;
+    }
+    e = require_bundle(path, "CALC.APP", "APPS/CALC.APP", missing, missing_n);
+    if (e != 0) {
+        return e;
+    }
+    e = require_bundle(path, "MIXER.APP", "APPS/MIXER.APP", missing, missing_n);
+    if (e != 0) {
+        return e;
+    }
+    e = require_bundle(path, "PICTURE.APP", "APPS/PICTURE.APP", missing, missing_n);
+    if (e != 0) {
+        return e;
+    }
+    e = require_bundle(path, "EDITOR.APP", "APPS/EDITOR.APP", missing, missing_n);
+    if (e != 0) {
+        return e;
+    }
+    e = require_bundle(path, "SOUND.APP", "APPS/SOUND.APP", missing, missing_n);
+    if (e != 0) {
+        return e;
+    }
+    return require_bundle(path, "CDPLAYER.APP", "APPS/CDPLAYER.APP", missing,
+                          missing_n);
+}
+
+int
+install_modules(const char *src_dir, char *missing, int missing_n)
+{
+    char buf[FS_PATH_N], path[FS_PATH_N];
+    const char *dir;
+    int e;
+
+    set_missing(missing, missing_n, "");
+    dir = source_dir(src_dir, buf, (int)sizeof(buf));
+    if (dir == NULL) {
+        return -1;
+    }
+    e = require_modules(dir, path, missing, missing_n);
+    return e ? e : optional_apps(dir, path, missing, missing_n);
 }
 
 int
@@ -248,8 +353,8 @@ install_same_place(const char *src_dir, int letter, const char *folder)
         return 0;
     }
     return plat_dos_path(dir, a, (int)sizeof(a)) == 0
-        && plat_dos_path(dest, b, (int)sizeof(b)) == 0
-        && plat_pathcasecmp(a, b) == 0;
+           && plat_dos_path(dest, b, (int)sizeof(b)) == 0
+           && plat_pathcasecmp(a, b) == 0;
 }
 
 static int
@@ -260,8 +365,9 @@ copy_to(const char *src_dir, const char *dest, FsHooks *hk,
     char target[FS_PATH_N];
     char paths[INSTALL_MAX_FILES][FS_PATH_N];
     char names[INSTALL_MAX_FILES][INSTALL_NAME_N];
-    char *srcp[INSTALL_MAX_FILES];
-    char *namep[INSTALL_MAX_FILES];
+    char modpath[FS_PATH_N], apppath[FS_PATH_N];
+    char *srcp[INSTALL_MAX_FILES + 2];
+    char *namep[INSTALL_MAX_FILES + 2];
     const char *dir;
     int n, i, e, created;
 
@@ -269,8 +375,7 @@ copy_to(const char *src_dir, const char *dest, FsHooks *hk,
         return EINVAL;
     }
     if (dest[3] == '\0' || fs_parent(dest, parent, sizeof(parent)) != 0
-        || fs_basename(dest, name, sizeof(name)) != 0
-        || !fs_valid_name(parent, name)) {
+        || fs_basename(dest, name, sizeof(name)) != 0 || !fs_valid_name(parent, name)) {
         return FS_ERR_BADNAME;
     }
     dir = source_dir(src_dir, buf, (int)sizeof(buf));
@@ -286,7 +391,13 @@ copy_to(const char *src_dir, const char *dest, FsHooks *hk,
     if (e != 0) {
         return e;
     }
-    /* Validate every target path before writing any files. */
+    e = require_modules(dir, modpath, missing, missing_n);
+    if (e != 0) {
+        return e;
+    }
+    e = optional_apps(dir, apppath, missing, missing_n);
+    if (e) return e;
+    /* Validate the program-file targets before writing any files. */
     for (i = 0; i < n; i++) {
         if (fs_join(target, sizeof(target), dest, names[i]) != 0) {
             return ENAMETOOLONG;
@@ -299,6 +410,12 @@ copy_to(const char *src_dir, const char *dest, FsHooks *hk,
         }
         srcp[i] = paths[i];
         namep[i] = names[i];
+    }
+    srcp[n] = modpath;
+    namep[n++] = NULL;
+    if (apppath[0]) {
+        srcp[n] = apppath;
+        namep[n++] = NULL;
     }
     created = 0;
     if (fs_exists(dest)) {
@@ -337,14 +454,14 @@ install_copy_to(const char *src_dir, const char *dest, FsHooks *hk,
         plat_log("Checking installation directory %s", logical);
         e = copy_to(src_dir, logical, hk, confirm, missing, missing_n);
     }
-    plat_log_step(started, "Install to %s: error %d (%s)",
-                  dest != NULL ? dest : "", e, e ? fs_err_text(e) : "ok");
+    plat_log_step(started, "Install to %s: error %d (%s)", dest != NULL ? dest : "", e,
+                  e ? fs_err_text(e) : "ok");
     return e;
 }
 
 int
-install_copy(const char *src_dir, int letter, const char *folder,
-             FsHooks *hk, char *missing, int missing_n)
+install_copy(const char *src_dir, int letter, const char *folder, FsHooks *hk,
+             char *missing, int missing_n)
 {
     char root[8], name[INSTALL_NAME_N], dest[FS_PATH_N];
 

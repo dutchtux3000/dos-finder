@@ -235,8 +235,7 @@ fs_in_trash(const char *path)
     if (fs_trash_is(norm)) {
         return 1;
     }
-    if (fs_trash_for(norm_letter(fs_volume_of(norm)),
-                     trash, (int)sizeof(trash)) != 0) {
+    if (fs_trash_for(norm_letter(fs_volume_of(norm)), trash, (int)sizeof(trash)) != 0) {
         return 0;
     }
     n = (int)strlen(trash);
@@ -255,8 +254,8 @@ int
 fs_trash_private_name(const char *name)
 {
     return name != NULL
-        && (plat_pathcasecmp(name, "TRASH.MAP") == 0
-            || plat_pathcasecmp(name, "TRASH.TMP") == 0);
+           && (plat_pathcasecmp(name, "TRASH.MAP") == 0
+               || plat_pathcasecmp(name, "TRASH.TMP") == 0);
 }
 
 void
@@ -366,8 +365,9 @@ count_letter(int letter, int *out)
             err = errno;
             break;
         }
-        if (de->d_name[0] == '.' && (de->d_name[1] == '\0'
-            || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
+        if (de->d_name[0] == '.'
+            && (de->d_name[1] == '\0'
+                || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
             continue;
         }
         if (fs_trash_private_name(de->d_name)) {
@@ -972,8 +972,7 @@ name_reserved(char **names, int n, const char *cand)
 }
 
 static int
-pick_name(const char *trash, const char *base, char **chosen, int nchosen,
-          char *out)
+pick_name(const char *trash, const char *base, char **chosen, int nchosen, char *out)
 {
     char cand[FS_NAME_N];
     int taken, e, i;
@@ -1087,8 +1086,7 @@ fs_trash_move(char *const *srcs, int nsrc, FsHooks *hk)
                 plat_log("trash skip %s", srcs[i]);
                 continue;
             }
-            if (fs_basename(srcs[i], base, (int)sizeof(base)) != 0
-                || base[0] == '\0') {
+            if (fs_basename(srcs[i], base, (int)sizeof(base)) != 0 || base[0] == '\0') {
                 e = FS_ERR_BADNAME;
                 break;
             }
@@ -1109,8 +1107,7 @@ fs_trash_move(char *const *srcs, int nsrc, FsHooks *hk)
             char base[FS_NAME_N];
             char *slot;
 
-            if (fs_basename(keep[i], base, (int)sizeof(base)) != 0
-                || base[0] == '\0') {
+            if (fs_basename(keep[i], base, (int)sizeof(base)) != 0 || base[0] == '\0') {
                 e = FS_ERR_BADNAME;
                 break;
             }
@@ -1129,8 +1126,8 @@ fs_trash_move(char *const *srcs, int nsrc, FsHooks *hk)
     free(store);
     free(names);
     free(keep);
-    plat_log_step(started, "trash batch: %d sources, error %d (%s)",
-                  nsrc, e, e != 0 ? fs_err_text(e) : "ok");
+    plat_log_step(started, "trash batch: %d sources, error %d (%s)", nsrc, e,
+                  e != 0 ? fs_err_text(e) : "ok");
     return e;
 }
 
@@ -1179,8 +1176,7 @@ fs_trash_put_away(char *const *srcs, int nsrc, FsHooks *hk)
         }
         memcpy(origin, g_ents[idx].path, strlen(g_ents[idx].path) + 1);
         if (fs_parent(origin, parent, (int)sizeof(parent)) != 0
-            || fs_basename(origin, base, (int)sizeof(base)) != 0
-            || base[0] == '\0') {
+            || fs_basename(origin, base, (int)sizeof(base)) != 0 || base[0] == '\0') {
             e = FS_ERR_HOME;
             break;
         }
@@ -1192,8 +1188,8 @@ fs_trash_put_away(char *const *srcs, int nsrc, FsHooks *hk)
         dname = base;
         e = fs_copy_as(&one, 1, parent, &dname, 1, hk);
     }
-    plat_log_step(started, "put away batch: %d sources, error %d (%s)",
-                  nsrc, e, e != 0 ? fs_err_text(e) : "ok");
+    plat_log_step(started, "put away batch: %d sources, error %d (%s)", nsrc, e,
+                  e != 0 ? fs_err_text(e) : "ok");
     return e;
 }
 
@@ -1268,8 +1264,9 @@ fs_trash_empty(FsHooks *hk)
                 }
                 break;
             }
-            if (de->d_name[0] == '.' && (de->d_name[1] == '\0'
-                || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
+            if (de->d_name[0] == '.'
+                && (de->d_name[1] == '\0'
+                    || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
                 continue;
             }
             if (fs_trash_private_name(de->d_name)) {
@@ -1318,7 +1315,7 @@ fs_trash_empty(FsHooks *hk)
         free(paths[i]);
     }
     free(paths);
-    plat_log_step(started, "empty trash: %d items, error %d (%s)",
-                  n, e, e != 0 ? fs_err_text(e) : "ok");
+    plat_log_step(started, "empty trash: %d items, error %d (%s)", n, e,
+                  e != 0 ? fs_err_text(e) : "ok");
     return e;
 }

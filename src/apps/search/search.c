@@ -1,3 +1,4 @@
+#include "host/app_alloc.h"
 #include "res/resources.h"
 #include "fileui/fileui.h"
 #include "shell/window.h"
@@ -10,10 +11,9 @@
 #include "ui/finderui.h"
 #include "shell/app.h"
 #include "apps/search/search.h"
-#include "apps/cd/cdplay.h"
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
-#include "apps/sound/sound.h"
+#include "host/activity.h"
 
 #define SRCH_W 600
 #define SRCH_H 420
@@ -61,15 +61,11 @@ struct SearchGeom {
     int size_x, kind_x, date_x, loc_x, loc_w;
 };
 
-static const int g_tab_order[FOCUS_N] = {
-    FOCUS_NAME,
-    FOCUS_LOC,
-    FOCUS_BROWSE,
-    FOCUS_TEXT,
-    FOCUS_LOCATE,
-    FOCUS_BTN,
-    FOCUS_LIST
-};
+APP_ALLOC_DEFINE_OWNER()
+
+static const int g_tab_order[FOCUS_N] = {FOCUS_NAME, FOCUS_LOC,    FOCUS_BROWSE,
+                                         FOCUS_TEXT, FOCUS_LOCATE, FOCUS_BTN,
+                                         FOCUS_LIST};
 
 static char g_text[3][UI_FIELD_N];
 static UiTextField g_field[3];
@@ -78,8 +74,8 @@ static int g_hit_capacity;
 static int g_nhits;
 /* The Search window while a walk is publishing hits into the list. */
 static UiWindow *g_live;
-/* 1 when this walk paused a file that was playing. */
-static int g_sound_held;
+/* Host hold for this walk. 0 when nothing is held. */
+static uint32_t g_search_op;
 static int g_sel = -1;
 static int g_top;
 static int g_sort;
@@ -112,8 +108,8 @@ copy_cap(char *dst, int n, const char *src)
 static void
 search_geom(const UiWindow *w, struct SearchGeom *g)
 {
-    enum { NAME_MIN = 80, SIZE_MIN = 44, KIND_MIN = 48,
-           DATE_MIN = 68, LOC_MIN = 72 };
+    /* Leave room for "1023.99KB" in PC6x8, plus the 4 px left inset. */
+    enum { NAME_MIN = 80, SIZE_MIN = 60, KIND_MIN = 48, DATE_MIN = 68, LOC_MIN = 72 };
     int size_w, kind_w, date_w, stretch, limit;
 
     ui_window_content_rect(w, &g->cx, &g->cy, &g->cw, &g->ch);
@@ -162,9 +158,9 @@ search_geom(const UiWindow *w, struct SearchGeom *g)
     g->rows_w = g->list_w - UI_SCROLL_W;
     /* Keep the heading labels visible at the smallest supported frame. */
     limit = (UI_LIST_COL_SIZE - SIZE_MIN) + (UI_LIST_COL_KIND - KIND_MIN)
-        + (UI_LIST_COL_DATE - DATE_MIN) + (SRCH_LOC_W - LOC_MIN);
-    stretch = plat_clamp_int(g->rows_w - NAME_MIN - SIZE_MIN - KIND_MIN
-                             - DATE_MIN - LOC_MIN, 0, limit);
+            + (UI_LIST_COL_DATE - DATE_MIN) + (SRCH_LOC_W - LOC_MIN);
+    stretch = plat_clamp_int(
+        g->rows_w - NAME_MIN - SIZE_MIN - KIND_MIN - DATE_MIN - LOC_MIN, 0, limit);
     size_w = SIZE_MIN + stretch * (UI_LIST_COL_SIZE - SIZE_MIN) / limit;
     kind_w = KIND_MIN + stretch * (UI_LIST_COL_KIND - KIND_MIN) / limit;
     date_w = DATE_MIN + stretch * (UI_LIST_COL_DATE - DATE_MIN) / limit;
@@ -335,7 +331,7 @@ hit_icon(const FsSearchHit *h)
     if (h->attr & FS_ATTR_TRACK) {
         return icon_track();
     }
-    return icon_for_name(h->attr & FS_ATTR_DIR, h->name);
+    return icon_for_name(h->attr & FS_ATTR_DIR, h->name, h->path);
 }
 
 static void
@@ -403,23 +399,21 @@ draw_search(UiWindow *w)
     for (i = 0; i < 3; i++) {
         g_field[i].focused = (active && g_focus == i);
         ui_text(g.label_x, g.row_y[i] + 2, labels[i], GrBlack(), GrWhite());
-        ui_field_draw(g.field_x, g.row_y[i],
-                      i == FOCUS_LOC ? g.field_loc_w : g.field_w,
+        ui_field_draw(g.field_x, g.row_y[i], i == FOCUS_LOC ? g.field_loc_w : g.field_w,
                       SRCH_FIELD_H, g_text[i], &g_field[i]);
     }
     pressed = (g_press == PRESS_BROWSE && g_over);
-    ui_draw_button(g.browse_x, g.browse_y, UI_BTN_H, UI_BTN_H, "",
-                   pressed, active && g_focus == FOCUS_BROWSE);
+    ui_draw_button(g.browse_x, g.browse_y, UI_BTN_H, UI_BTN_H, "", pressed,
+                   active && g_focus == FOCUS_BROWSE);
     ui_icon_blit16(g.browse_x + (UI_BTN_H - ICON_SMALL) / 2,
-                   g.browse_y + (UI_BTN_H - ICON_SMALL) / 2,
-                   icon_folder(), pressed);
+                   g.browse_y + (UI_BTN_H - ICON_SMALL) / 2, icon_folder(), pressed);
     pressed = (g_press == PRESS_BTN && g_over);
-    ui_draw_button(g.btn_x, g.btn_y, UI_BTN_W, UI_BTN_H, "Search",
-                   pressed, active && search_default());
+    ui_draw_button(g.btn_x, g.btn_y, UI_BTN_W, UI_BTN_H, "Search", pressed,
+                   active && search_default());
     pressed = (g_press == PRESS_LOCATE && g_over);
     if (selection_ok()) {
-        ui_draw_button(g.locate_x, g.btn_y, UI_BTN_W, UI_BTN_H, "Locate",
-                       pressed, active && g_focus == FOCUS_LOCATE);
+        ui_draw_button(g.locate_x, g.btn_y, UI_BTN_W, UI_BTN_H, "Locate", pressed,
+                       active && g_focus == FOCUS_LOCATE);
     } else {
         ui_draw_button_disabled(g.locate_x, g.btn_y, UI_BTN_W, UI_BTN_H, "Locate");
     }
@@ -468,25 +462,24 @@ draw_search(UiWindow *w)
     ui_fill_white(g.list_x, g.list_y, g.list_x + g.rows_w - 1,
                   g.list_y + UI_LIST_HEADER_H - 1);
     /* Two 1 px rules with a 1 px gap, as on a file window's header. */
-    GrLine(g.list_x, g.list_y - 2, g.list_x + g.list_w - 1, g.list_y - 2,
-           GrBlack());
+    GrLine(g.list_x, g.list_y - 2, g.list_x + g.list_w - 1, g.list_y - 2, GrBlack());
     GrLine(g.list_x, g.list_y, g.list_x + g.list_w - 1, g.list_y, GrBlack());
-    GrLine(g.list_x, g.list_y + UI_LIST_HEADER_H - 1,
-           g.list_x + g.rows_w - 1, g.list_y + UI_LIST_HEADER_H - 1, GrBlack());
+    GrLine(g.list_x, g.list_y + UI_LIST_HEADER_H - 1, g.list_x + g.rows_w - 1,
+           g.list_y + UI_LIST_HEADER_H - 1, GrBlack());
     GrLine(g.size_x, g.list_y, g.size_x, row_bot, GrBlack());
     GrLine(g.kind_x, g.list_y, g.kind_x, row_bot, GrBlack());
     GrLine(g.date_x, g.list_y, g.date_x, row_bot, GrBlack());
     GrLine(g.loc_x, g.list_y, g.loc_x, row_bot, GrBlack());
-    ui_text_font(&GrFont_PC8x8, g.list_x + 4, g.list_y + 3, "Name",
-                 GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, g.size_x + 4, g.list_y + 3, "Size",
-                 GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, g.kind_x + 4, g.list_y + 3, "Kind",
-                 GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, g.date_x + 4, g.list_y + 3, "Date",
-                 GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, g.loc_x + 4, g.list_y + 3, "Location",
-                 GrBlack(), GrWhite());
+    ui_text_font(&GrFont_PC8x8, g.list_x + 4, g.list_y + 3, "Name", GrBlack(),
+                 GrWhite());
+    ui_text_font(&GrFont_PC8x8, g.size_x + 4, g.list_y + 3, "Size", GrBlack(),
+                 GrWhite());
+    ui_text_font(&GrFont_PC8x8, g.kind_x + 4, g.list_y + 3, "Kind", GrBlack(),
+                 GrWhite());
+    ui_text_font(&GrFont_PC8x8, g.date_x + 4, g.list_y + 3, "Date", GrBlack(),
+                 GrWhite());
+    ui_text_font(&GrFont_PC8x8, g.loc_x + 4, g.list_y + 3, "Location", GrBlack(),
+                 GrWhite());
     if (g_sort == 1) {
         draw_col_mark(g.size_x, g.kind_x, g.list_y + 12);
     } else if (g_sort == 2) {
@@ -518,38 +511,40 @@ search_pump(void *ctx)
 static void publish_found(unsigned long nfiles);
 
 static void
-search_discover(void *ctx, const char *title, const char *path,
-                unsigned long nfiles, unsigned long ndirs)
+search_discover(void *ctx, const char *title, const char *path, unsigned long nfiles,
+                unsigned long ndirs)
 {
     /* nfiles is the hit count and ndirs is the entries examined.
      * ui_draw_progress turns that pair into the Search headline.
      * The hit is already stored, so the list can show it before the
      * progress window paints. */
     (void)ctx;
+    APP_ALLOC_ADOPT_BLOCK(g_hits);
     publish_found(nfiles);
     fileui_progress_discover(title != NULL ? title : "Search", path, nfiles, ndirs);
 }
 
 /* A playing file pauses for the walk. A file that is already paused
  * stays paused, and the disc is left alone. */
-static void
-hold_sound(void)
+static int
+hold_search(void)
 {
-    if (g_sound_held || !sound_is_playing()) {
-        return;
+    if (g_search_op != 0) {
+        return 0;
     }
-    sound_pause();
-    g_sound_held = 1;
+    if (app_file_hold_begin("Search", NULL, &g_search_op) != 0) {
+        ui_error("Playback could not be paused.");
+        g_search_op = 0;
+        return -1;
+    }
+    return 0;
 }
 
 static void
-release_sound(void)
+release_search(void)
 {
-    if (!g_sound_held) {
-        return;
-    }
-    g_sound_held = 0;
-    sound_resume();
+    app_activity_release_op(g_search_op);
+    g_search_op = 0;
 }
 
 static void
@@ -557,7 +552,7 @@ search_end(void *ctx)
 {
     (void)ctx;
     ui_progress_end();
-    release_sound();
+    release_search();
 }
 
 static int
@@ -815,12 +810,17 @@ run_search(UiWindow *w)
     ui_invalidate_window(w);
     ui_cursor_begin_wait();
     ui_frame();
-    hold_sound();
-    err = fs_search_dynamic(g_text[FOCUS_NAME], location, g_text[FOCUS_TEXT],
-                           &g_hits, &g_hit_capacity, FS_MAX_ENTRIES, &n, &trunc, &hk);
-    release_sound();
+    if (hold_search() != 0) {
+        ui_cursor_end_wait();
+        g_live = NULL;
+        return;
+    }
+    err = fs_search_dynamic(g_text[FOCUS_NAME], location, g_text[FOCUS_TEXT], &g_hits,
+                            &g_hit_capacity, FS_MAX_ENTRIES, &n, &trunc, &hk);
+    release_search();
     ui_cursor_end_wait();
     g_live = NULL;
+    APP_ALLOC_ADOPT_BLOCK(g_hits);
     install_hits(n);
     ui_invalidate_window(w);
     if (err == FS_ERR_CANCEL) {
@@ -839,31 +839,13 @@ static void
 open_hit(int idx)
 {
     FsSearchHit *h;
-    int number;
 
     if (g_hits == NULL || idx < 0 || idx >= g_nhits) {
         ui_alert("Select an item to open.");
         return;
     }
     h = &g_hits[idx];
-    if ((h->attr & FS_ATTR_DIR) || fs_zip_is_file(h->path)) {
-        app_open_folder(h->path, -1, -1);
-        return;
-    }
-    if (fs_is_app_name(h->name)) {
-        app_run_program(h->path);
-        return;
-    }
-    if (h->attr & FS_ATTR_TRACK) {
-        number = 0;
-        if (sscanf(h->name, "Track %d", &number) == 1 && number > 0) {
-            cdplay_open_track(fs_volume_of(h->path), number);
-        } else {
-            plat_beep();
-        }
-        return;
-    }
-    app_open_document(h->path);
+    finder_open_item(h->path, h->attr);
 }
 
 static void
@@ -880,8 +862,7 @@ locate_hit(int idx)
     }
     h = &g_hits[idx];
     parent[0] = '\0';
-    if (fs_parent(h->path, parent, (int)sizeof(parent)) != 0
-        || parent[0] == '\0') {
+    if (fs_parent(h->path, parent, (int)sizeof(parent)) != 0 || parent[0] == '\0') {
         plat_beep();
         return;
     }
@@ -1000,8 +981,8 @@ scroll_press(UiWindow *w, const struct SearchGeom *g, int mx, int my)
         scroll_by(-1, vis);
         g_press = PRESS_UP;
     } else if (g->sb_h >= 2 * UI_ARROW
-               && ui_in_rect(mx, my, g->sb_x, g->sb_y + g->sb_h - UI_ARROW,
-                             UI_SCROLL_W, UI_ARROW)) {
+               && ui_in_rect(mx, my, g->sb_x, g->sb_y + g->sb_h - UI_ARROW, UI_SCROLL_W,
+                             UI_ARROW)) {
         scroll_by(1, vis);
         g_press = PRESS_DOWN;
     } else if (n > vis && g->sb_h >= 2 * UI_ARROW) {
@@ -1078,9 +1059,8 @@ list_press(UiWindow *w, const struct SearchGeom *g, int mx, int my, long when)
     if (dy < 0) {
         dy = -dy;
     }
-    dbl = (row == g_click_row
-           && when - g_click_time < (long)ui_dblclick_ms()
-           && dx <= 4 && dy <= 4);
+    dbl = (row == g_click_row && when - g_click_time < (long)ui_dblclick_ms() && dx <= 4
+           && dy <= 4);
     g_sel = row;
     g_click_time = when;
     g_click_x = mx;
@@ -1126,10 +1106,15 @@ search_event(UiWindow *w, GrEvent *ev)
         extend = 0;
         k = ui_field_map_nav(ev->p1, &extend);
         step = ui_tab_direction(ev);
-        if (step == 0 && (g_focus == FOCUS_BROWSE || g_focus == FOCUS_BTN
-                          || g_focus == FOCUS_LOCATE)) {
-            if (k == GrKey_Left || k == GrKey_Up) step = -1;
-            if (k == GrKey_Right || k == GrKey_Down) step = 1;
+        if (step == 0
+            && (g_focus == FOCUS_BROWSE || g_focus == FOCUS_BTN
+                || g_focus == FOCUS_LOCATE)) {
+            if (k == GrKey_Left || k == GrKey_Up) {
+                step = -1;
+            }
+            if (k == GrKey_Right || k == GrKey_Down) {
+                step = 1;
+            }
         }
         if (step != 0) {
             focus_step(step);
@@ -1137,8 +1122,9 @@ search_event(UiWindow *w, GrEvent *ev)
             return 1;
         }
         if (k == GrKey_Return || k == '\n' || k == '\r'
-            || (k == ' ' && (g_focus == FOCUS_BROWSE || g_focus == FOCUS_BTN
-                             || g_focus == FOCUS_LOCATE))) {
+            || (k == ' '
+                && (g_focus == FOCUS_BROWSE || g_focus == FOCUS_BTN
+                    || g_focus == FOCUS_LOCATE))) {
             if (g_focus == FOCUS_LIST) {
                 open_hit(g_sel);
             } else if (g_focus == FOCUS_BROWSE) {
@@ -1152,8 +1138,8 @@ search_event(UiWindow *w, GrEvent *ev)
         }
         search_geom(w, &g);
         vis = list_vis(&g);
-        if (k == GrKey_Up || k == GrKey_Down || k == GrKey_Home
-            || k == GrKey_End || k == GrKey_PageUp || k == GrKey_PageDown) {
+        if (k == GrKey_Up || k == GrKey_Down || k == GrKey_Home || k == GrKey_End
+            || k == GrKey_PageUp || k == GrKey_PageDown) {
             if (g_focus == FOCUS_LIST) {
                 move_sel(k, vis);
                 ui_invalidate_window(w);
@@ -1207,13 +1193,11 @@ search_event(UiWindow *w, GrEvent *ev)
     }
     for (i = 0; i < 3; i++) {
         if (ui_in_rect(mx, my, g.field_x, g.row_y[i],
-                       i == FOCUS_LOC ? g.field_loc_w : g.field_w,
-                       SRCH_FIELD_H)) {
+                       i == FOCUS_LOC ? g.field_loc_w : g.field_w, SRCH_FIELD_H)) {
             g_focus = i;
             g_field[i].focused = 1;
-            ui_field_press(g_text[i], &g_field[i], mx, my,
-                           ui_field_text_x(g.field_x), ev->time,
-                           (ev->kbstat & GRKBS_SHIFT) != 0);
+            ui_field_press(g_text[i], &g_field[i], mx, my, ui_field_text_x(g.field_x),
+                           ev->time, (ev->kbstat & GRKBS_SHIFT) != 0);
             ui = ui_get();
             ui->tracking = UI_TRACK_CARET;
             ui->track_win = (int)(w - ui->windows);
@@ -1255,8 +1239,7 @@ search_ibeam(UiWindow *w, int x, int y)
     search_geom(w, &g);
     for (i = 0; i < 3; i++) {
         if (ui_in_rect(x, y, g.field_x, g.row_y[i],
-                       i == FOCUS_LOC ? g.field_loc_w : g.field_w,
-                       SRCH_FIELD_H)) {
+                       i == FOCUS_LOC ? g.field_loc_w : g.field_w, SRCH_FIELD_H)) {
             return 1;
         }
     }
@@ -1268,6 +1251,7 @@ search_close(UiWindow *w)
 {
     (void)w;
     plat_block_free(g_hits);
+    APP_ALLOC_BIND(0);
     g_hits = NULL;
     g_hit_capacity = 0;
     g_nhits = 0;
@@ -1330,8 +1314,8 @@ default_location(char *out, int n)
         inst[0] = '\0';
     }
     if (fs_search_default_location(front[0] != '\0' ? front : NULL,
-                                   top[0] != '\0' ? top : NULL,
-                                   inst, out, n) != 0) {
+                                   top[0] != '\0' ? top : NULL, inst, out, n)
+        != 0) {
         copy_cap(out, n, "C:/");
     }
 }
@@ -1365,9 +1349,8 @@ app_search_front_is(void)
 
     ui = ui_get();
     front = ui->active_win;
-    return front >= 0 && front < UI_MAX_WINDOWS
-        && ui->windows[front].in_use
-        && ui->windows[front].draw_content == draw_search;
+    return front >= 0 && front < UI_MAX_WINDOWS && ui->windows[front].in_use
+           && ui->windows[front].draw_content == draw_search;
 }
 
 void
@@ -1380,6 +1363,27 @@ int
 app_search_can_locate(void)
 {
     return app_search_front_is() && selection_ok();
+}
+
+int
+app_search_selected(char *path, int path_n, unsigned *attr, char *name, int name_n)
+{
+    FsSearchHit *h;
+
+    if (!app_search_front_is() || !selection_ok() || path == NULL || path_n <= 1) {
+        return 0;
+    }
+    h = &g_hits[g_sel];
+    strncpy(path, h->path, (size_t)path_n - 1);
+    path[path_n - 1] = '\0';
+    if (attr != NULL) {
+        *attr = h->attr;
+    }
+    if (name != NULL && name_n > 0) {
+        strncpy(name, h->name, (size_t)name_n - 1);
+        name[name_n - 1] = '\0';
+    }
+    return 1;
 }
 
 void
@@ -1427,8 +1431,7 @@ app_search(void)
 
     ui = ui_get();
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (ui->windows[i].in_use
-            && ui->windows[i].draw_content == draw_search) {
+        if (ui->windows[i].in_use && ui->windows[i].draw_content == draw_search) {
             ui_window_raise(i);
             return;
         }
@@ -1453,6 +1456,8 @@ app_search(void)
     g_sel = -1;
     g_top = 0;
     init_fields(loc);
+    APP_ALLOC_PREPARE_RESIDENT();
+    APP_ALLOC_BIND_RESIDENT(i, "Search");
     w = &ui->windows[i];
     w->has_grow = 1;
     w->has_zoom = 1;

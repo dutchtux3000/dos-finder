@@ -10,15 +10,42 @@
 #include "../src/ui/ui_dialog.c"
 
 static UiState state;
-UiState *ui_get(void) { return &state; }
-int ui_text_width(const char *s) { return (int)strlen(s) * 8; }
-int ui_in_rect(int x, int y, int bx, int by, int w, int h)
-{ return x >= bx && y >= by && x < bx + w && y < by + h; }
-void ui_invalidate(int x, int y, int w, int h)
-{ (void)x; (void)y; assert(w > 0 && h > 0); }
-void plat_beep(void) { assert(0); }
-int ui_field_event(char *text, UiTextField *f, const GrEvent *ev)
-{ (void)text; (void)f; (void)ev; assert(0); return 0; }
+UiState *
+ui_get(void)
+{
+    return &state;
+}
+int
+ui_text_width(const char *s)
+{
+    return (int)strlen(s) * 8;
+}
+int
+ui_in_rect(int x, int y, int bx, int by, int w, int h)
+{
+    return x >= bx && y >= by && x < bx + w && y < by + h;
+}
+void
+ui_invalidate(int x, int y, int w, int h)
+{
+    (void)x;
+    (void)y;
+    assert(w > 0 && h > 0);
+}
+void
+plat_beep(void)
+{
+    assert(0);
+}
+int
+ui_field_event(char *text, UiTextField *f, const GrEvent *ev)
+{
+    (void)text;
+    (void)f;
+    (void)ev;
+    assert(0);
+    return 0;
+}
 
 static void
 check_row(UiDialog *d, const int *expected, int n, int minimum)
@@ -68,10 +95,10 @@ int
 main(void)
 {
     UiDialog *d;
-    static const int two[] = { 1, 2 };
-    static const int three[] = { 3, 1, 2 };
-    static const int four[] = { 1, 4, 3, 2 };
-    static const int one[] = { 2 };
+    static const int two[] = {1, 2};
+    static const int three[] = {3, 1, 2};
+    static const int four[] = {1, 4, 3, 2};
+    static const int one[] = {2};
 
     d = &state.dialog;
     layout_dialog(d, UI_DIALOG_H_CONFIRM);

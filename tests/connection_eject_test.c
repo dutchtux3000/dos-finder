@@ -7,7 +7,7 @@ struct FtpSession {
 
 static UiState state;
 static FtpSession first = {1}, second = {2};
-static const ConnectionProfile profile = { .id = 1, .name = "Test FTP" };
+static const ConnectionProfile profile = {.id = 1, .name = "Test FTP"};
 static int answer, confirms, closed, disconnected, rebuilds;
 static int progress_updates, progress_ends, list_calls, cancel_progress;
 static int type_blinks;
@@ -15,10 +15,19 @@ static const void *progress_owner;
 static const char *picked_file;
 static int errors;
 
-UiState *ui_get(void) { return &state; }
-void ui_invalidate_window(const UiWindow *w) { assert(w == &state.windows[3]); }
+UiState *
+ui_get(void)
+{
+    return &state;
+}
+void
+ui_invalidate_window(const UiWindow *w)
+{
+    assert(w == &state.windows[3]);
+}
 
-int fileui_pick_file(char *out, int n)
+int
+fileui_pick_file(char *out, int n)
 {
     if (picked_file == NULL) return 0;
     assert((int)strlen(picked_file) < n);
@@ -26,12 +35,14 @@ int fileui_pick_file(char *out, int n)
     return 1;
 }
 
-int fs_zip_is_inside(const char *path)
+int
+fs_zip_is_inside(const char *path)
 {
     return strstr(path, "/CERTS.ZIP/") != NULL;
 }
 
-void ui_error(const char *message)
+void
+ui_error(const char *message)
 {
     assert(strstr(message, "local PEM file"));
     errors++;
@@ -40,7 +51,7 @@ void ui_error(const char *message)
 static void
 test_editor_cursor(void)
 {
-    UiWindow w = { .x = 32, .y = 48, .w = MANAGER_W, .h = EDITOR_H };
+    UiWindow w = {.x = 32, .y = 48, .w = MANAGER_W, .h = EDITOR_H};
     int cx, cy, cw, ch, x, y, i;
 
     ui_window_content_rect(&w, &cx, &cy, &cw, &ch);
@@ -82,7 +93,8 @@ test_pem_editor(void)
     assert(strcmp(g_draft.certificate, "C:/Certificates/Local CA.pem") == 0);
     picked_file = "C:/CERTS.ZIP/Other.pem";
     edit_pem(EDIT_PEM_CHOOSE);
-    assert(errors == 1 && strcmp(g_draft.certificate, "C:/Certificates/Local CA.pem") == 0);
+    assert(errors == 1
+           && strcmp(g_draft.certificate, "C:/Certificates/Local CA.pem") == 0);
     edit_pem(EDIT_PEM_CLEAR);
     assert(!g_draft.certificate[0] && g_focus == PEM_CHOOSE_FOCUS);
     strcpy(g_draft.type, CONNECTION_TYPE_FTP);
@@ -340,26 +352,31 @@ connection_path_remote(const char *path)
     return path + 3;
 }
 
+unsigned long __wrap_plat_msec(void);
+
 unsigned long
-plat_msec(void)
+__wrap_plat_msec(void)
 {
     return 100;
 }
 
 int
 ui_progress_show(const void *owner, const char *const *lines, int count,
-                 unsigned long done, unsigned long total, int indeterminate, int cancelable)
+                 unsigned long done, unsigned long total, int indeterminate,
+                 int cancelable)
 {
     static const char *const titles[] = {
         "Connecting to Test FTP...", "Securing FTP connection...",
-        "Signing in to FTP server...", "Opening FTP folder...", "Reading FTP folder..."
-    };
-    static const char *const details[] = {
-        "/sub", "FTP command: AUTH", "FTP command: PASS", "FTP command: CWD", "FTP command: LIST"
-    };
+        "Signing in to FTP server...", "Opening FTP folder...",
+        "Reading FTP folder..."};
+    static const char *const details[] = {"/sub", "FTP command: AUTH",
+                                          "FTP command: PASS", "FTP command: CWD",
+                                          "FTP command: LIST"};
 
     assert(count == 2 && done == 0 && total == 0 && indeterminate && cancelable);
-    if (progress_owner) assert(progress_owner == owner);
+    if (progress_owner) {
+        assert(progress_owner == owner);
+    }
     progress_owner = owner;
     assert(progress_updates < 5);
     assert(strcmp(lines[0], titles[progress_updates]) == 0);
@@ -436,19 +453,31 @@ ui_close_window(int idx)
     return 1;
 }
 
-void ftp_close(FtpSession *session) { assert(session == &first); disconnected++; }
-void desktop_rebuild(void) { rebuilds++; }
-void ui_mark_dirty(void) { state.dirty = 1; }
+void
+ftp_close(FtpSession *session)
+{
+    assert(session == &first);
+    disconnected++;
+}
+void
+desktop_rebuild(void)
+{
+    rebuilds++;
+}
+void
+ui_mark_dirty(void)
+{
+    state.dirty = 1;
+}
 
 static void
 test_editor_button_order(void)
 {
     int save_x, save_y, save_w, cancel_x, cancel_y, cancel_w;
 
-    editor_button_rect(EDIT_SAVE, 0, 0, MANAGER_W, EDITOR_H,
-                       &save_x, &save_y, &save_w);
-    editor_button_rect(EDIT_CANCEL, 0, 0, MANAGER_W, EDITOR_H,
-                       &cancel_x, &cancel_y, &cancel_w);
+    editor_button_rect(EDIT_SAVE, 0, 0, MANAGER_W, EDITOR_H, &save_x, &save_y, &save_w);
+    editor_button_rect(EDIT_CANCEL, 0, 0, MANAGER_W, EDITOR_H, &cancel_x, &cancel_y,
+                       &cancel_w);
     assert(strcmp(edit_buttons[EDIT_SAVE], "Save") == 0);
     assert(strcmp(edit_buttons[EDIT_CANCEL], "Cancel") == 0);
     assert(save_y == cancel_y && save_x + save_w < cancel_x);
@@ -468,20 +497,23 @@ test_editor_button_order(void)
 int
 main(void)
 {
-    FolderView root = { .path = "@1:/" };
-    FolderView sub = { .path = "@1:/sub" };
-    FolderView other = { .path = "@2:/" };
+    FolderView root = {.path = "@1:/"};
+    FolderView sub = {.path = "@1:/sub"};
+    FolderView other = {.path = "@2:/"};
     UiWindow *w;
 
-    g_live[0].id = 1; g_live[0].ftp = &first;
-    g_live[1].id = 2; g_live[1].ftp = &second;
+    g_live[0].id = 1;
+    g_live[0].ftp = &first;
+    g_live[1].id = 2;
+    g_live[1].ftp = &second;
     test_connection_progress();
     test_type_pulldown();
     test_pem_editor();
     test_editor_cursor();
     test_editor_button_order();
     state.windows[0].in_use = state.windows[1].in_use = state.windows[2].in_use = 1;
-    state.windows[0].kind = state.windows[1].kind = state.windows[2].kind = UI_WK_FOLDER;
+    state.windows[0].kind = state.windows[1].kind = state.windows[2].kind =
+        UI_WK_FOLDER;
     state.windows[0].model = &root;
     state.windows[1].model = &sub;
     state.windows[2].model = &other;
@@ -519,6 +551,7 @@ main(void)
     assert(state.windows[2].in_use && app_connection_session(2) == &second);
     assert(app_connection_eject_target() == 0 && state.dirty);
     test_manager_scroll(w);
-    puts("FTP connections: editor buttons, type pulldown, progress, scroll, and Eject passed");
+    puts(
+        "FTP connections: editor buttons, type pulldown, progress, scroll, and Eject passed");
     return 0;
 }

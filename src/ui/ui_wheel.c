@@ -130,8 +130,7 @@ wheel_window(UiState *ui, int mx, int my)
     }
     cover = ui_window_at(mx, my);
     if (pop != NULL) {
-        if (cover < 0 || &ui->windows[cover] == pop
-            || ui->windows[cover].z < pop->z) {
+        if (cover < 0 || &ui->windows[cover] == pop || ui->windows[cover].z < pop->z) {
             return pop;
         }
     }
@@ -152,7 +151,7 @@ wheel_nudge(UiWindow *w, int dx, int dy, int stepx, int stepy)
     if (dy != 0 && w->content_h > ch) {
         w->scroll_y += dy * stepy;
     }
-    if (dx != 0 && w->content_w > cw) {
+    if (dx != 0 && !w->scroll_vertical_only && w->content_w > cw) {
         w->scroll_x += dx * stepx;
     }
     maxs = w->content_h - ch;
@@ -207,7 +206,9 @@ ui_wheel_dispatch(GrEvent *ev)
         return 1;
     }
     if (ui->modal.open && !ui->modal_input_suspended) {
-        if (ui->modal.wheel) ui->modal.wheel((int)ev->p2, (int)ev->p3, dy);
+        if (ui->modal.wheel) {
+            ui->modal.wheel((int)ev->p2, (int)ev->p3, dy);
+        }
         return 1;
     }
     if (ui->fullscreen != NULL) {

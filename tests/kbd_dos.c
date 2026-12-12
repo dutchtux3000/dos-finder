@@ -116,8 +116,8 @@ expect_key(unsigned char scan, int want)
     }
     key = getkey();
     if (key != want) {
-        sprintf(line, "FAIL scan %02X key %04X want %04X",
-                scan, (unsigned)key, (unsigned)want);
+        sprintf(line, "FAIL scan %02X key %04X want %04X", scan, (unsigned)key,
+                (unsigned)want);
         note(line);
         g_fails++;
         return;

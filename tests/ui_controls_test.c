@@ -19,17 +19,26 @@ static GrColor test_dark_gray = 8;
 
 static GrBitmap last_pattern;
 
-GrColor icons_ega(int index)
-{ return index == 8 ? test_dark_gray :
-         (index == 7 ? test_gray : (index == 0 ? test_black : test_white)); }
-
-void GrPatternFilledBox(int x, int y, int xx, int yy, GrPattern *p)
+GrColor
+icons_ega(int index)
 {
-    (void)x; (void)y; (void)xx; (void)yy;
+    return index == 8
+               ? test_dark_gray
+               : (index == 7 ? test_gray : (index == 0 ? test_black : test_white));
+}
+
+void
+GrPatternFilledBox(int x, int y, int xx, int yy, GrPattern *p)
+{
+    (void)x;
+    (void)y;
+    (void)xx;
+    (void)yy;
     last_pattern = p->gp_bitmap;
 }
 
-static void test_pattern_rebind(void)
+static void
+test_pattern_rebind(void)
 {
     patterns_init();
     ui_fill_scroll(0, 0, 7, 7);
@@ -62,79 +71,170 @@ static unsigned char pixels[160][160];
 static int clips[8][4], depth;
 static int face_pressed, glyph_pressed, labels, checks;
 
-void GrPlot(int x, int y, GrColor color)
+void
+GrPlot(int x, int y, GrColor color)
 {
     if (x < 0 || y < 0 || x >= 160 || y >= 160) return;
-    if (depth && (x < clips[depth - 1][0] || y < clips[depth - 1][1]
-        || x > clips[depth - 1][2] || y > clips[depth - 1][3])) return;
+    if (depth
+        && (x < clips[depth - 1][0] || y < clips[depth - 1][1]
+            || x > clips[depth - 1][2] || y > clips[depth - 1][3])) {
+        return;
+    }
     pixels[y][x] = (unsigned char)color;
 }
-void GrLine(int x, int y, int xx, int yy, GrColor color)
+void
+GrLine(int x, int y, int xx, int yy, GrColor color)
 {
     int dx, dy, n, i;
 
-    dx = xx - x; dy = yy - y;
+    dx = xx - x;
+    dy = yy - y;
     n = dx < 0 ? -dx : dx;
-    if ((dy < 0 ? -dy : dy) > n) n = dy < 0 ? -dy : dy;
-    for (i = 0; i <= n; i++) GrPlot(x + (n ? i * dx / n : 0),
-                                    y + (n ? i * dy / n : 0), color);
+    if ((dy < 0 ? -dy : dy) > n) {
+        n = dy < 0 ? -dy : dy;
+    }
+    for (i = 0; i <= n; i++) {
+        GrPlot(x + (n ? i * dx / n : 0), y + (n ? i * dy / n : 0), color);
+    }
 }
-void GrBox(int x, int y, int xx, int yy, GrColor color)
+void
+GrBox(int x, int y, int xx, int yy, GrColor color)
 {
-    GrLine(x, y, xx, y, color); GrLine(xx, y, xx, yy, color);
-    GrLine(xx, yy, x, yy, color); GrLine(x, yy, x, y, color);
+    GrLine(x, y, xx, y, color);
+    GrLine(xx, y, xx, yy, color);
+    GrLine(xx, yy, x, yy, color);
+    GrLine(x, yy, x, y, color);
 }
-static void fill(int x, int y, int xx, int yy, GrColor color)
+static void
+fill(int x, int y, int xx, int yy, GrColor color)
 {
     int px, py;
     for (py = y; py <= yy; py++) {
-        for (px = x; px <= xx; px++) GrPlot(px, py, color);
+        for (px = x; px <= xx; px++) {
+            GrPlot(px, py, color);
+        }
     }
 }
-void GrFilledBox(int x, int y, int xx, int yy, GrColor color)
-{ fill(x, y, xx, yy, color); }
-void ui_fill_white(int x, int y, int xx, int yy) { fill(x, y, xx, yy, 1); }
-void ui_fill_black(int x, int y, int xx, int yy) { fill(x, y, xx, yy, 0); }
-void ui_clip_push(int x, int y, int xx, int yy)
+void
+GrFilledBox(int x, int y, int xx, int yy, GrColor color)
+{
+    fill(x, y, xx, yy, color);
+}
+void
+ui_fill_white(int x, int y, int xx, int yy)
+{
+    fill(x, y, xx, yy, 1);
+}
+void
+ui_fill_black(int x, int y, int xx, int yy)
+{
+    fill(x, y, xx, yy, 0);
+}
+void
+ui_clip_push(int x, int y, int xx, int yy)
 {
     if (depth) {
-        if (x < clips[depth - 1][0]) x = clips[depth - 1][0];
-        if (y < clips[depth - 1][1]) y = clips[depth - 1][1];
-        if (xx > clips[depth - 1][2]) xx = clips[depth - 1][2];
-        if (yy > clips[depth - 1][3]) yy = clips[depth - 1][3];
+        if (x < clips[depth - 1][0]) {
+            x = clips[depth - 1][0];
+        }
+        if (y < clips[depth - 1][1]) {
+            y = clips[depth - 1][1];
+        }
+        if (xx > clips[depth - 1][2]) {
+            xx = clips[depth - 1][2];
+        }
+        if (yy > clips[depth - 1][3]) {
+            yy = clips[depth - 1][3];
+        }
     }
     assert(depth < 8);
-    clips[depth][0] = x; clips[depth][1] = y;
-    clips[depth][2] = xx; clips[depth][3] = yy; depth++;
+    clips[depth][0] = x;
+    clips[depth][1] = y;
+    clips[depth][2] = xx;
+    clips[depth][3] = yy;
+    depth++;
 }
-void ui_clip_pop(void) { assert(depth > 0); depth--; }
-void ui_draw_button(int x, int y, int w, int h, const char *s, int pressed, int def)
+void
+ui_clip_pop(void)
 {
-    (void)s; (void)def; face_pressed = pressed;
+    assert(depth > 0);
+    depth--;
+}
+void
+ui_draw_button(int x, int y, int w, int h, const char *s, int pressed, int def)
+{
+    (void)s;
+    (void)def;
+    face_pressed = pressed;
     fill(x, y, x + w - 1, y + h - 1, 0);
 }
-void ui_draw_popup(int x, int y, int w, int h, const char *s, int pressed, int def)
-{ ui_draw_button(x, y, w, h, s, pressed, def); }
-void ui_drop_shadow(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
-int ui_check_glyph_w(void) { return 8; }
-int ui_check_glyph_h(void) { return 8; }
-void ui_draw_check_glyph(int x, int y, int invert)
-{ (void)x; (void)y; (void)invert; checks++; }
-int ui_text_height(void) { return 14; }
-void ui_text(int x, int y, const char *s, GrColor fg, GrColor bg)
+void
+ui_draw_popup(int x, int y, int w, int h, const char *s, int pressed, int def)
 {
-    (void)s; (void)bg; labels++;
+    ui_draw_button(x, y, w, h, s, pressed, def);
+}
+static int shadows;
+void
+ui_drop_shadow(int x, int y, int w, int h)
+{
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    shadows++;
+}
+int
+ui_check_glyph_w(void)
+{
+    return 8;
+}
+int
+ui_check_glyph_h(void)
+{
+    return 8;
+}
+void
+ui_draw_check_glyph(int x, int y, int invert)
+{
+    (void)x;
+    (void)y;
+    (void)invert;
+    checks++;
+}
+int
+ui_text_height(void)
+{
+    return 14;
+}
+void
+ui_text(int x, int y, const char *s, GrColor fg, GrColor bg)
+{
+    (void)s;
+    (void)bg;
+    labels++;
     /* Simulate an excessively long label to exercise the list clip. */
     GrLine(x, y, 159, y, fg);
 }
-int ui_in_rect(int x, int y, int rx, int ry, int w, int h)
-{ return x >= rx && y >= ry && x < rx + w && y < ry + h; }
-static void mark(int x, int y, int invert)
-{ glyph_pressed = invert; fill(x, y, x + 7, y + 7, 0); }
-static const char *label(void *ctx, int index)
-{ assert(ctx == pixels && index >= 3 && index < 5); return "Long label"; }
+int
+ui_in_rect(int x, int y, int rx, int ry, int w, int h)
+{
+    return x >= rx && y >= ry && x < rx + w && y < ry + h;
+}
+static void
+mark(int x, int y, int invert)
+{
+    glyph_pressed = invert;
+    fill(x, y, x + 7, y + 7, 0);
+}
+static const char *
+label(void *ctx, int index)
+{
+    assert(ctx == pixels && index >= 3 && index < 5);
+    return "Long label";
+}
 
-int main(void)
+int
+main(void)
 {
     int x, y, row;
     unsigned long value;
@@ -190,8 +290,10 @@ int main(void)
 
     memset(pixels, 1, sizeof(pixels));
     ui_draw_choice_list(10, 50, 30, 18, 9, 3, 2, 4, 3, label, pixels);
-    assert(labels == 2 && checks == 1 && !depth);
+    assert(labels == 2 && checks == 1 && shadows == 1 && !depth);
     assert(pixels[53][40] == 1); /* Long label cannot escape the list. */
+    ui_draw_inline_choice_list(10, 50, 30, 18, 9, 3, 2, 4, 3, label, pixels);
+    assert(labels == 4 && checks == 2 && shadows == 1 && !depth);
     for (y = 50; y < 88; y++) {
         for (x = 10; x < 40; x++) {
             if (x == 10 || x == 39 || y == 50 || y == 87) {
@@ -204,6 +306,7 @@ int main(void)
     }
     assert(ui_choice_row_at(10, 50, 30, 18, 4, 3, 2, 15, 70) == -1);
     assert(ui_choice_row_at(10, 50, 30, 0, 9, 3, 2, 15, 70) == -1);
-    puts("Shared controls: pixels, disabled states, range limits, clipping, and popup borders passed");
+    puts(
+        "Shared controls: pixels, disabled states, range limits, clipping, and popup borders passed");
     return 0;
 }

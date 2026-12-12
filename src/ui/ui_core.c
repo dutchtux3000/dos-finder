@@ -5,11 +5,14 @@
 #include "ui/finderui.h"
 #include "ui/damage.h"
 #include "platform/plat.h"
+#include "platform/plat_memory.h"
 #include "platform/perf.h"
 #include "platform/memmeter.h"
 
 static UiState g_ui;
 static int g_dblclick_ms = 500;
+static int g_swap_buttons, g_mouse_swapped;
+static long g_mouse_buttons;
 static int g_live_drag;
 /* On until prefs load, so a program that never reads FINDER.INI keeps
  * the content moving with the thumb. */
@@ -27,7 +30,7 @@ static int g_zoom_src_pending;
 static int g_srcx, g_srcy, g_srcw, g_srch;
 /* 1 pixel on, 1 pixel off. A 0-length gap is skipped and draws solid.
  * The window zoom, title drag, grow, file marquee, and drag ghost share it. */
-static unsigned char g_zoom_dash[2] = { 1, 1 };
+static unsigned char g_zoom_dash[2] = {1, 1};
 static UiDamageList g_dmg;
 static int g_debug_redraw, g_debug_drawn, g_debug_n, g_debug_full;
 static UiDamage g_debug_rect[UI_DAMAGE_MAX];
@@ -38,15 +41,14 @@ static int g_panel_h;
 static int g_perf_enabled, g_mem_enabled;
 
 #define PERF_PANEL_W 420
-/* Redraw lines, performance rows, and the memory row. */
-#define METER_LINES 12
+/* Redraw lines, performance rows, memory totals, and loaded app rows. */
+#define METER_LINES (13 + MEM_APP_MAX)
 
 /* Restore only the diagnostic pixels, never repaint application layers. */
 static void
 debug_copy(int x, int y, int w, int h)
 {
-    GrBitBlt(GrScreenContext(), x, y, g_ui.back,
-             x, y, x + w - 1, y + h - 1, GrWRITE);
+    GrBitBlt(GrScreenContext(), x, y, g_ui.back, x, y, x + w - 1, y + h - 1, GrWRITE);
 }
 
 static void
@@ -157,8 +159,8 @@ debug_overlay(int show)
             GrSetClipBox(0, py, PERF_PANEL_W - 1, py + ph - 1);
             GrFilledBox(0, py, PERF_PANEL_W - 1, py + ph - 1, GrBlack());
             for (i = 0; i < nlines; i++) {
-                ui_text_font(&GrFont_PC6x8, 3, py + 2 + i * 10, lines[i],
-                             GrWhite(), GrBlack());
+                ui_text_font(&GrFont_PC6x8, 3, py + 2 + i * 10, lines[i], GrWhite(),
+                             GrBlack());
             }
             g_panel_h = ph;
         } else {
@@ -189,8 +191,7 @@ ui_meters_configure(int perf, int mem)
 int
 ui_perf_key(const GrEvent *ev)
 {
-    if (!g_perf_enabled || ev == NULL || ev->type != GREV_KEY
-        || ev->p1 != GrKey_F11) {
+    if (!g_perf_enabled || ev == NULL || ev->type != GREV_KEY || ev->p1 != GrKey_F11) {
         return 0;
     }
     if ((ev->kbstat & (GRKBS_CTRL | GRKBS_ALT | GRKBS_SHIFT)) != 0) {
@@ -210,8 +211,7 @@ ui_perf_key(const GrEvent *ev)
 int
 ui_mem_key(const GrEvent *ev)
 {
-    if (!g_mem_enabled || ev == NULL || ev->type != GREV_KEY
-        || ev->p1 != GrKey_F10) {
+    if (!g_mem_enabled || ev == NULL || ev->type != GREV_KEY || ev->p1 != GrKey_F10) {
         return 0;
     }
     if ((ev->kbstat & (GRKBS_CTRL | GRKBS_ALT | GRKBS_SHIFT)) != 0) {
@@ -241,8 +241,16 @@ ui_mem_refresh(void)
     ui_redraw_debug_show();
 }
 
-void ui_redraw_debug_hide(void) { debug_overlay(0); }
-void ui_redraw_debug_show(void) { debug_overlay(1); }
+void
+ui_redraw_debug_hide(void)
+{
+    debug_overlay(0);
+}
+void
+ui_redraw_debug_show(void)
+{
+    debug_overlay(1);
+}
 
 void
 ui_redraw_debug_set(int on)
@@ -272,15 +280,13 @@ ui_redraw_debug_tick(void)
 
 /* Dotted XOR outline on the screen. The backbuffer stays the real picture.
  * A window, the marquee, and an icon with no art are rectangles.
- * An icon drag stores the bitmap and strokes its outline.
- * 2048 names, plus the caption under each icon. Two copies: the drawn set,
- * and the set being built for the next move. */
+ * An icon drag reuses one temporary buffer for up to 2048 names and their
+ * captions. Other gestures need only one rectangle. */
 #define UI_OUTLINE_MAX 4096
-static int g_ol_want;
 static int g_ol_drawn;
 static int g_ol_n;
-static UiBox g_ol_box[UI_OUTLINE_MAX];
-static UiBox g_ghost[UI_OUTLINE_MAX];
+static UiBox g_ol_rect;
+static UiBox *g_ol_box = &g_ol_rect;
 /* Title and grow. Outline mode keeps the window put until release. */
 static int g_title_live;
 static int g_title_nx, g_title_ny;
@@ -291,8 +297,6 @@ static int g_desk_rel_idx;
 
 static void outline_stroke(void);
 static void outline_mask(int x, int y, int w, int h, const unsigned char *px);
-static int outline_same(const UiBox *boxes, int n);
-static void outline_commit(const UiBox *boxes, int n);
 static void dash_option(GrLineOption *opt);
 static void zoom_frame(const GrLineOption *opt, int x, int y, int w, int h);
 
@@ -312,6 +316,68 @@ int
 ui_dblclick_ms(void)
 {
     return g_dblclick_ms;
+}
+
+static int
+mouse_event_hook(GrEvent *ev)
+{
+    long button;
+
+    if (ev->type == GREV_MMOVE && g_mouse_swapped) {
+        button = ev->p1 & (GRMOUSE_LB_STATUS | GRMOUSE_RB_STATUS);
+        if (button == GRMOUSE_LB_STATUS || button == GRMOUSE_RB_STATUS) {
+            ev->p1 ^= GRMOUSE_LB_STATUS | GRMOUSE_RB_STATUS;
+        }
+    } else if (ev->type == GREV_MOUSE) {
+        switch (ev->p1) {
+        case GRMOUSE_LB_PRESSED:
+            g_mouse_buttons |= GRMOUSE_LB_STATUS;
+            if (g_mouse_swapped) {
+                ev->p1 = GRMOUSE_RB_PRESSED;
+            }
+            break;
+        case GRMOUSE_RB_PRESSED:
+            g_mouse_buttons |= GRMOUSE_RB_STATUS;
+            if (g_mouse_swapped) {
+                ev->p1 = GRMOUSE_LB_PRESSED;
+            }
+            break;
+        case GRMOUSE_LB_RELEASED:
+            g_mouse_buttons &= ~GRMOUSE_LB_STATUS;
+            if (g_mouse_swapped) {
+                ev->p1 = GRMOUSE_RB_RELEASED;
+            }
+            break;
+        case GRMOUSE_RB_RELEASED:
+            g_mouse_buttons &= ~GRMOUSE_RB_STATUS;
+            if (g_mouse_swapped) {
+                ev->p1 = GRMOUSE_LB_RELEASED;
+            }
+            break;
+        }
+        if (g_mouse_buttons == 0) {
+            g_mouse_swapped = g_swap_buttons;
+        }
+    }
+    return 0;
+}
+
+void
+ui_mouse_init(void)
+{
+    g_mouse_buttons = 0;
+    g_mouse_swapped = g_swap_buttons;
+    GrEventAddHook(mouse_event_hook);
+}
+
+void
+ui_set_swap_buttons(int on)
+{
+    g_swap_buttons = on != 0;
+    /* Finish a held gesture using the same button mapping as its press. */
+    if (g_mouse_buttons == 0) {
+        g_mouse_swapped = g_swap_buttons;
+    }
 }
 
 void
@@ -349,25 +415,6 @@ dash_option(GrLineOption *opt)
     opt->lno_dashpat = g_zoom_dash;
 }
 
-/* 1 when the stored rectangles are already these. */
-static int
-outline_same(const UiBox *boxes, int n)
-{
-    int i;
-
-    if (!g_ol_want || g_ol_n != n) {
-        return 0;
-    }
-    for (i = 0; i < n; i++) {
-        if (g_ol_box[i].x != boxes[i].x || g_ol_box[i].y != boxes[i].y
-            || g_ol_box[i].w != boxes[i].w || g_ol_box[i].h != boxes[i].h
-            || g_ol_box[i].mask != boxes[i].mask) {
-            return 0;
-        }
-    }
-    return 1;
-}
-
 /* Opaque pixels that touch transparency. Outside the bitmap counts,
  * so a solid icon keeps its perimeter and a hole stays in the outline.
  * Ink is the even (x + y) cells, the same checker as zoom_aligned. */
@@ -387,10 +434,8 @@ outline_mask(int x, int y, int w, int h, const unsigned char *px)
                 continue;
             }
             if (sx > 0 && sy > 0 && sx + 1 < w && sy + 1 < h
-                && px[(sy * w) + (sx - 1)] != 0
-                && px[(sy * w) + (sx + 1)] != 0
-                && px[((sy - 1) * w) + sx] != 0
-                && px[((sy + 1) * w) + sx] != 0) {
+                && px[(sy * w) + (sx - 1)] != 0 && px[(sy * w) + (sx + 1)] != 0
+                && px[((sy - 1) * w) + sx] != 0 && px[((sy + 1) * w) + sx] != 0) {
                 continue;
             }
             px1 = x + sx;
@@ -504,65 +549,31 @@ outline_stroke(void)
     GrSetContext(&saved);
 }
 
-static void
-outline_commit(const UiBox *boxes, int n)
-{
-    int i;
-
-    if (n > UI_OUTLINE_MAX) {
-        n = UI_OUTLINE_MAX;
-    }
-    if (outline_same(boxes, n) && g_ol_drawn) {
-        return;
-    }
-    if (g_ol_drawn) {
-        outline_stroke();
-        g_ol_drawn = 0;
-    }
-    for (i = 0; i < n; i++) {
-        g_ol_box[i] = boxes[i];
-    }
-    g_ol_n = n;
-    g_ol_want = 1;
-    outline_stroke();
-    g_ol_drawn = 1;
-}
-
 void
 ui_outline_set(int x, int y, int w, int h)
 {
-    UiBox b;
-
     if (w < 1 || h < 1) {
         ui_outline_clear();
         return;
     }
-    b.x = x;
-    b.y = y;
-    b.w = w;
-    b.h = h;
-    b.mask = NULL;
-    outline_commit(&b, 1);
-}
-
-void
-ui_outline_set_boxes(const UiBox *boxes, int n)
-{
-    if (boxes == NULL || n < 1) {
-        ui_outline_clear();
+    if (g_ol_box == &g_ol_rect && g_ol_drawn && g_ol_rect.x == x && g_ol_rect.y == y
+        && g_ol_rect.w == w && g_ol_rect.h == h) {
         return;
     }
-    outline_commit(boxes, n);
+    ui_outline_clear();
+    g_ol_rect = (UiBox){x, y, w, h, NULL};
+    g_ol_n = 1;
+    ui_outline_resume();
 }
 
 void
 ui_outline_clear(void)
 {
-    if (g_ol_drawn) {
-        outline_stroke();
+    ui_outline_suspend();
+    if (g_ol_box != &g_ol_rect) {
+        plat_block_free(g_ol_box);
+        g_ol_box = &g_ol_rect;
     }
-    g_ol_drawn = 0;
-    g_ol_want = 0;
     g_ol_n = 0;
 }
 
@@ -579,7 +590,7 @@ ui_outline_suspend(void)
 void
 ui_outline_resume(void)
 {
-    if (!g_ol_want || g_ol_drawn) {
+    if (g_ol_n == 0 || g_ol_drawn) {
         return;
     }
     outline_stroke();
@@ -591,12 +602,12 @@ ui_outline_covers(int x, int y, int w, int h)
 {
     int i;
 
-    if (!g_ol_want || w < 1 || h < 1) {
+    if (w < 1 || h < 1) {
         return 0;
     }
     for (i = 0; i < g_ol_n; i++) {
-        if (ui_damage_overlap(g_ol_box[i].x, g_ol_box[i].y,
-                              g_ol_box[i].w, g_ol_box[i].h, x, y, w, h)) {
+        if (ui_damage_overlap(g_ol_box[i].x, g_ol_box[i].y, g_ol_box[i].w,
+                              g_ol_box[i].h, x, y, w, h)) {
             return 1;
         }
     }
@@ -704,15 +715,17 @@ zoom_wait(unsigned long until)
         if (slice < 1) {
             slice = 1;
         }
+        perf_loop_pause();
         GrSleep(slice);
+        perf_loop_resume();
         now = plat_msec();
     }
     ui_idle_tick();
 }
 
 static void
-zoom_play(int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh,
-          long fract, long factor)
+zoom_play(int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh, long fract,
+          long factor)
 {
     ZoomRect q[4];
     ZoomRect cur;
@@ -886,8 +899,7 @@ ui_zoom_open(int x, int y, int w, int h)
         ui_frame();
     }
     ui_outline_suspend();
-    zoom_play(sx, sy, sw, sh, x, y, w, h,
-              (176L << 16) / 10000L, (7L << 16) / 5L);
+    zoom_play(sx, sy, sw, sh, x, y, w, h, (176L << 16) / 10000L, (7L << 16) / 5L);
     ui_outline_resume();
     g_zoom_busy = 0;
 }
@@ -940,8 +952,8 @@ ui_close_window(int idx)
     if (!has) {
         zoom_center(x, y, ww, hh, &dx, &dy, &dw, &dh);
     }
-    if (g_zoom_busy || g_ui.back == NULL || g_zoom_suppress
-        || ww < 2 || hh < 2 || dw < 1 || dh < 1) {
+    if (g_zoom_busy || g_ui.back == NULL || g_zoom_suppress || ww < 2 || hh < 2
+        || dw < 1 || dh < 1) {
         return 1;
     }
     g_zoom_busy = 1;
@@ -965,13 +977,65 @@ title_drag_pos(int mx, int my, int *nx, int *ny)
     }
 }
 
+/* A frame that is already past its maximum starts the drag there, so
+ * further movement shrinks from the picture instead of from the old size.
+ * A content aspect shrinks that anchor so the picture fills the frame. */
+static void
+grow_anchor(const UiWindow *w, int *aw, int *ah)
+{
+    *aw = w->w;
+    *ah = w->h;
+    if (w->max_w > 0 && *aw > w->max_w) {
+        *aw = w->max_w;
+    }
+    if (w->max_h > 0 && *ah > w->max_h) {
+        *ah = w->max_h;
+    }
+    ui_window_fit_aspect(w, aw, ah);
+    if (*aw < w->min_w) {
+        *aw = w->min_w;
+    }
+    if (*ah < w->min_h) {
+        *ah = w->min_h;
+    }
+}
+
 static void
 grow_size(const UiWindow *w, int mx, int my, int *nw, int *nh)
 {
+    int hi_w, hi_h;
+
     *nw = g_ui.track_orig_w + (mx - g_ui.track_wx);
     *nh = g_ui.track_orig_h + (my - g_ui.track_wy);
-    *nw = plat_clamp_int(*nw, w->min_w, UI_SCREEN_W - w->x);
-    *nh = plat_clamp_int(*nh, w->min_h, UI_SCREEN_H - w->y);
+    hi_w = UI_SCREEN_W - w->x;
+    hi_h = UI_SCREEN_H - w->y;
+    if (w->max_w > 0 && w->max_w < hi_w) {
+        hi_w = w->max_w;
+        if (hi_w < w->min_w) {
+            hi_w = w->min_w;
+        }
+    }
+    if (w->max_h > 0 && w->max_h < hi_h) {
+        hi_h = w->max_h;
+        if (hi_h < w->min_h) {
+            hi_h = w->min_h;
+        }
+    }
+    *nw = plat_clamp_int(*nw, w->min_w, hi_w);
+    *nh = plat_clamp_int(*nh, w->min_h, hi_h);
+    ui_window_fit_aspect(w, nw, nh);
+    if (*nw < w->min_w) {
+        *nw = w->min_w;
+    }
+    if (*nh < w->min_h) {
+        *nh = w->min_h;
+    }
+    if (*nw > hi_w && hi_w >= w->min_w) {
+        *nw = hi_w;
+    }
+    if (*nh > hi_h && hi_h >= w->min_h) {
+        *nh = hi_h;
+    }
 }
 
 static void
@@ -1098,9 +1162,8 @@ rect_inside_union(int x, int y, int w, int h, const UiDamage *cover, int ncover)
             ry = frag[i].y;
             rw = frag[i].w;
             rh = frag[i].h;
-            if (!ui_damage_overlap(rx, ry, rw, rh,
-                                   cover[c].x, cover[c].y,
-                                   cover[c].w, cover[c].h)) {
+            if (!ui_damage_overlap(rx, ry, rw, rh, cover[c].x, cover[c].y, cover[c].w,
+                                   cover[c].h)) {
                 if (!push_frag(next, &nn, 8, rx, ry, rw, rh)) {
                     return 0;
                 }
@@ -1108,22 +1171,20 @@ rect_inside_union(int x, int y, int w, int h, const UiDamage *cover, int ncover)
             }
             ix = rx > cover[c].x ? rx : cover[c].x;
             iy = ry > cover[c].y ? ry : cover[c].y;
-            iw = (rx + rw < cover[c].x + cover[c].w
-                  ? rx + rw : cover[c].x + cover[c].w) - ix;
-            ih = (ry + rh < cover[c].y + cover[c].h
-                  ? ry + rh : cover[c].y + cover[c].h) - iy;
+            iw = (rx + rw < cover[c].x + cover[c].w ? rx + rw : cover[c].x + cover[c].w)
+                 - ix;
+            ih = (ry + rh < cover[c].y + cover[c].h ? ry + rh : cover[c].y + cover[c].h)
+                 - iy;
             if (!push_frag(next, &nn, 8, rx, ry, rw, iy - ry)) {
                 return 0;
             }
-            if (!push_frag(next, &nn, 8, rx, iy + ih, rw,
-                           (ry + rh) - (iy + ih))) {
+            if (!push_frag(next, &nn, 8, rx, iy + ih, rw, (ry + rh) - (iy + ih))) {
                 return 0;
             }
             if (!push_frag(next, &nn, 8, rx, iy, ix - rx, ih)) {
                 return 0;
             }
-            if (!push_frag(next, &nn, 8, ix + iw, iy,
-                           (rx + rw) - (ix + iw), ih)) {
+            if (!push_frag(next, &nn, 8, ix + iw, iy, (rx + rw) - (ix + iw), ih)) {
                 return 0;
             }
         }
@@ -1171,8 +1232,7 @@ window_fully_covered(const UiWindow *w)
         cover[n].h = upper->h;
         n++;
     }
-    return rect_inside_union(w->x, w->y, w->w + UI_SHADOW, w->h + UI_SHADOW,
-                             cover, n);
+    return rect_inside_union(w->x, w->y, w->w + UI_SHADOW, w->h + UI_SHADOW, cover, n);
 }
 
 void
@@ -1259,6 +1319,8 @@ int
 ui_recreate_backbuffer(void)
 {
     /* The video mode may already have changed; old screen pixels are gone. */
+    g_ol_drawn = 0;
+    ui_outline_clear();
     g_debug_drawn = g_debug_n = 0;
     g_panel_h = 0;
     g_debug_frame = 0;
@@ -1344,12 +1406,10 @@ paint_region(int x, int y, int w, int h)
     }
     if (g_ui.menu_open >= 0) {
         ui_menu_pulldown_rect(g_ui.menu_open, &mx, &my, &mw, &mh);
-        menu_hit = overlay_hits(mx, my, mw + UI_SHADOW, mh + UI_SHADOW,
-                                x, y, w, h);
+        menu_hit = overlay_hits(mx, my, mw + UI_SHADOW, mh + UI_SHADOW, x, y, w, h);
         if (!menu_hit && g_ui.menu_sub) {
             ui_menu_submenu_rect(&sx, &sy, &sw, &sh);
-            menu_hit = overlay_hits(sx, sy, sw + UI_SHADOW, sh + UI_SHADOW,
-                                    x, y, w, h);
+            menu_hit = overlay_hits(sx, sy, sw + UI_SHADOW, sh + UI_SHADOW, x, y, w, h);
         }
         if (menu_hit) {
             ui_draw_pulldown();
@@ -1365,6 +1425,11 @@ paint_region(int x, int y, int w, int h)
             ui_draw_progress();
         }
     }
+    if (g_ui.modal.open && g_ui.modal.draw
+        && (!g_ui.modal.hits || g_ui.modal.hits(x, y, w, h))) {
+        g_ui.modal.draw();
+    }
+    /* Errors raised by a picker or its Help overlay cover the picker. */
     if (g_ui.dialog_open) {
         mx = g_ui.dialog.x - UI_DIALOG_FRAME;
         my = g_ui.dialog.y - UI_DIALOG_FRAME;
@@ -1373,10 +1438,6 @@ paint_region(int x, int y, int w, int h)
         if (overlay_hits(mx, my, mw, mh, x, y, w, h)) {
             ui_draw_dialog();
         }
-    }
-    if (g_ui.modal.open && g_ui.modal.draw
-        && (!g_ui.modal.hits || g_ui.modal.hits(x, y, w, h))) {
-        g_ui.modal.draw();
     }
     ui_draw_overlay();
     ui_clip_pop();
@@ -1407,13 +1468,16 @@ ui_frame(void)
     int n, i, all, reason, timing;
     unsigned long started, paint_ms, blit_ms, area, stamp;
 
-    if ((g_ui.hold_frames && !g_ui.dialog_open && !g_ui.progress_open && !g_ui.modal.open)
+    if ((g_ui.hold_frames && !g_ui.dialog_open && !g_ui.progress_open
+         && !g_ui.modal.open)
         || g_ui.back == NULL || !g_ui.dirty) {
         return;
     }
     if (g_ui.handlers.prepare_frame) {
         g_ui.handlers.prepare_frame();
     }
+    /* Drawing and the meter itself stay out of the loop sample. */
+    perf_loop_pause();
     ui_redraw_debug_hide();
     all = g_dmg.all;
     reason = g_dmg.reason;
@@ -1463,10 +1527,12 @@ ui_frame(void)
         perf_add(PERF_BLIT, blit_ms);
     }
     if (g_debug_redraw) {
-        static const char *reasons[] = {
-            "partial", "explicit", "screen request", "coverage >=75%",
-            "capacity + coverage", "dirty without regions"
-        };
+        static const char *reasons[] = {"partial",
+                                        "explicit",
+                                        "screen request",
+                                        "coverage >=75%",
+                                        "capacity + coverage",
+                                        "dirty without regions"};
         g_debug_n = all ? 1 : n;
         g_debug_full = all;
         if (all) {
@@ -1479,8 +1545,8 @@ ui_frame(void)
         g_debug_frame++;
         g_debug_until = GrMsecTime() + 200;
         snprintf(g_debug_line[0], sizeof(g_debug_line[0]),
-                 "Frame %lu  rects %d  area %lu%%  %s", g_debug_frame,
-                 g_debug_n, area * 100 / ((unsigned long)GrScreenX() * GrScreenY()),
+                 "Frame %lu  rects %d  area %lu%%  %s", g_debug_frame, g_debug_n,
+                 area * 100 / ((unsigned long)GrScreenX() * GrScreenY()),
                  all ? "FULL" : "partial");
         snprintf(g_debug_line[1], sizeof(g_debug_line[1]),
                  "Paint %lums  copy %lums  %s", paint_ms, blit_ms,
@@ -1489,6 +1555,7 @@ ui_frame(void)
     if (g_debug_redraw || perf_on() || mem_on()) {
         ui_redraw_debug_show();
     }
+    perf_loop_resume();
 }
 
 static int
@@ -1497,8 +1564,8 @@ desk_hit(int mx, int my)
     int i, x, y, w, h;
 
     for (i = 0; i < g_ui.ndesk; i++) {
-        ui_icon_bounds(g_ui.desk[i].x, g_ui.desk[i].y, g_ui.desk[i].label,
-                       UI_SCREEN_W, &x, &y, &w, &h);
+        ui_icon_bounds(g_ui.desk[i].x, g_ui.desk[i].y, g_ui.desk[i].label, UI_SCREEN_W,
+                       &x, &y, &w, &h);
         if (ui_in_rect(mx, my, x, y, w, h)) {
             return i;
         }
@@ -1509,8 +1576,8 @@ desk_hit(int mx, int my)
 static void
 inval_closebox(const UiWindow *w)
 {
-    ui_invalidate(w->x + UI_FRAME + UI_CLOSEBOX_INSET,
-                  w->y + UI_FRAME + 3, UI_CLOSEBOX, UI_CLOSEBOX);
+    ui_invalidate(w->x + UI_FRAME + UI_CLOSEBOX_INSET, w->y + UI_FRAME + 3, UI_CLOSEBOX,
+                  UI_CLOSEBOX);
 }
 
 static void
@@ -1544,9 +1611,8 @@ ui_focus_desktop(void)
 void
 ui_window_toggle_fullscreen(UiWindow *w)
 {
-    if (w == NULL || !w->in_use || w->draw_fullscreen == NULL
-        || ui_window_front() < 0 || &g_ui.windows[g_ui.active_win] != w
-        || g_ui.tracking != UI_TRACK_NONE) {
+    if (w == NULL || !w->in_use || w->draw_fullscreen == NULL || ui_window_front() < 0
+        || &g_ui.windows[g_ui.active_win] != w || g_ui.tracking != UI_TRACK_NONE) {
         return;
     }
     ui_menu_close();
@@ -1576,8 +1642,8 @@ desk_paint_delta(const unsigned char *was)
 
     for (i = 0; i < g_ui.ndesk && i < UI_MAX_DESK_ICONS; i++) {
         if (was[i] != (unsigned char)g_ui.desk[i].selected) {
-            ui_invalidate_icon_at(g_ui.desk[i].x, g_ui.desk[i].y,
-                                  g_ui.desk[i].label, UI_SCREEN_W);
+            ui_invalidate_icon_at(g_ui.desk[i].x, g_ui.desk[i].y, g_ui.desk[i].label,
+                                  UI_SCREEN_W);
         }
     }
 }
@@ -1675,6 +1741,9 @@ is_scroll_hit(UiWindow *w, int mx, int my)
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     (void)cy;
     ui_vscroll_rect(w, &vx, &vy, &vh);
+    if (w->scroll_vertical_only) {
+        return ui_in_rect(mx, my, vx, vy, UI_SCROLL_W, vh);
+    }
     hy = w->y + w->h - UI_FRAME - UI_SCROLL_W;
     if (ui_in_rect(mx, my, vx, vy, UI_SCROLL_W, vh + UI_SCROLL_W)) {
         return 1;
@@ -1820,11 +1889,10 @@ handle_mouse_down(int mx, int my, long t, int kbstat)
             g_ui.track_win = idx;
             g_ui.track_wx = mx;
             g_ui.track_wy = my;
-            g_ui.track_orig_w = w->w;
-            g_ui.track_orig_h = w->h;
+            grow_anchor(w, &g_ui.track_orig_w, &g_ui.track_orig_h);
             g_title_live = ui_live_drag();
-            g_grow_nw = w->w;
-            g_grow_nh = w->h;
+            g_grow_nw = g_ui.track_orig_w;
+            g_grow_nh = g_ui.track_orig_h;
             ui_outline_clear();
             return;
         }
@@ -1866,8 +1934,8 @@ handle_mouse_down(int mx, int my, long t, int kbstat)
     if (dhit >= 0) {
         ui_focus_desktop();
         if (t - g_ui.last_click_time < (long)ui_dblclick_ms()
-            && g_ui.last_click_icon == dhit
-            && mx - g_ui.last_click_x < 6 && mx - g_ui.last_click_x > -6) {
+            && g_ui.last_click_icon == dhit && mx - g_ui.last_click_x < 6
+            && mx - g_ui.last_click_x > -6) {
             g_desk_rel = 0;
             desk_apply(dhit, 0, 0);
             if (g_ui.handlers.desktop_open) {
@@ -1958,6 +2026,10 @@ handle_mouse_up(int mx, int my)
     UiWindow *w;
     int idx;
 
+    /* Remove the ghost before menus, dialogs, or the drop handle release. */
+    if (g_ui.tracking == UI_TRACK_DRAG_ICON || g_ol_box != &g_ol_rect) {
+        ui_outline_clear();
+    }
     ui_scroll_arrow_up();
     if (g_ui.dialog_open) {
         ui_dialog_release(mx, my);
@@ -2015,8 +2087,6 @@ handle_mouse_up(int mx, int my)
         return;
     }
     if (g_ui.tracking == UI_TRACK_DRAG_ICON) {
-        /* Lift the ghost before a drop opens progress or a confirm. */
-        ui_outline_clear();
         if (g_ui.handlers.drag_drop) {
             g_ui.handlers.drag_drop(mx, my, g_ui.kb_ctrl);
         } else {
@@ -2048,8 +2118,8 @@ handle_mouse_up(int mx, int my)
         g_ui.tracking = UI_TRACK_NONE;
         if (idx >= 0 && idx < UI_MAX_WINDOWS && g_ui.windows[idx].in_use) {
             ui_invalidate_window(&g_ui.windows[idx]);
-            forward_content(&g_ui.windows[idx], GREV_MOUSE,
-                            GRMOUSE_LB_RELEASED, mx, my);
+            forward_content(&g_ui.windows[idx], GREV_MOUSE, GRMOUSE_LB_RELEASED, mx,
+                            my);
         }
         return;
     }
@@ -2081,10 +2151,8 @@ desk_drag_boxes(int mx, int my, UiBox *out, int max)
             if (!g_ui.desk[i].selected) {
                 continue;
             }
-            return ui_icon_ghost_boxes(out, max,
-                                       mx - UI_ICON / 2, my - UI_ICON / 2,
-                                       g_ui.desk[i].icon, 0,
-                                       g_ui.desk[i].label);
+            return ui_icon_ghost_boxes(out, max, mx - UI_ICON / 2, my - UI_ICON / 2,
+                                       g_ui.desk[i].icon, 0, g_ui.desk[i].label);
         }
         return 0;
     }
@@ -2095,44 +2163,73 @@ desk_drag_boxes(int mx, int my, UiBox *out, int max)
         if (!g_ui.desk[i].selected) {
             continue;
         }
-        n += ui_icon_ghost_boxes(out + n, max - n,
-                                 g_ui.desk[i].x + dx, g_ui.desk[i].y + dy,
-                                 g_ui.desk[i].icon, 0, g_ui.desk[i].label);
+        n += ui_icon_ghost_boxes(out + n, max - n, g_ui.desk[i].x + dx,
+                                 g_ui.desk[i].y + dy, g_ui.desk[i].icon, 0,
+                                 g_ui.desk[i].label);
     }
     return n;
+}
+
+static void
+track_drag_outline(int mx, int my)
+{
+    UiBox *boxes;
+    int i, n, sw, sh;
+
+    ui_outline_suspend();
+    if (g_ol_box == &g_ol_rect) {
+        boxes = plat_block_alloc(UI_OUTLINE_MAX * sizeof(*boxes));
+        if (boxes == NULL) {
+            ui_outline_set(mx - UI_ICON / 2, my - UI_ICON / 2, UI_ICON + 1,
+                           UI_ICON + 1);
+            return;
+        }
+        g_ol_box = boxes;
+    }
+
+    n = 0;
+    if (g_ui.handlers.drag_ghosts != NULL) {
+        n = g_ui.handlers.drag_ghosts(mx, my, g_ol_box, UI_OUTLINE_MAX);
+    }
+    if (n < 2 && g_ui.drag_from < 0) {
+        n = desk_drag_boxes(mx, my, g_ol_box, UI_OUTLINE_MAX);
+    }
+    if (n < 1) {
+        g_ol_box[0] =
+            (UiBox){mx - UI_ICON / 2, my - UI_ICON / 2, UI_ICON + 1, UI_ICON + 1, NULL};
+        n = 1;
+    }
+    /* Compact in place, keeping partially visible shapes at their original
+     * coordinates so clipping does not change the outline. */
+    sw = GrScreenX();
+    sh = GrScreenY();
+    g_ol_n = 0;
+    for (i = 0; i < n && i < UI_OUTLINE_MAX; i++) {
+        boxes = &g_ol_box[i];
+        if (ui_damage_overlap(0, 0, sw, sh, boxes->x, boxes->y, boxes->w, boxes->h)) {
+            g_ol_box[g_ol_n++] = *boxes;
+        }
+    }
+    ui_outline_resume();
 }
 
 /* Marquee and the drag ghost use the same screen outline as a title drag. */
 static void
 track_outline(void)
 {
-    int x, y, w, h, n;
+    int x, y, w, h;
 
     if (g_ui.back == NULL) {
         return;
     }
     if (g_ui.tracking == UI_TRACK_MARQUEE) {
-        norm_box(g_ui.track_orig_x, g_ui.track_orig_y,
-                 g_ui.mouse_x, g_ui.mouse_y, &x, &y, &w, &h);
+        norm_box(g_ui.track_orig_x, g_ui.track_orig_y, g_ui.mouse_x, g_ui.mouse_y, &x,
+                 &y, &w, &h);
         ui_outline_set(x, y, w, h);
         return;
     }
     if (g_ui.tracking == UI_TRACK_DRAG_ICON && g_ui.drag_moved) {
-        n = 0;
-        if (g_ui.handlers.drag_ghosts != NULL) {
-            n = g_ui.handlers.drag_ghosts(g_ui.mouse_x, g_ui.mouse_y,
-                                          g_ghost, UI_OUTLINE_MAX);
-        }
-        if (n < 2 && g_ui.drag_from < 0) {
-            n = desk_drag_boxes(g_ui.mouse_x, g_ui.mouse_y,
-                                g_ghost, UI_OUTLINE_MAX);
-        }
-        if (n > 0) {
-            ui_outline_set_boxes(g_ghost, n);
-            return;
-        }
-        ui_outline_set(g_ui.mouse_x - UI_ICON / 2, g_ui.mouse_y - UI_ICON / 2,
-                       UI_ICON + 1, UI_ICON + 1);
+        track_drag_outline(g_ui.mouse_x, g_ui.mouse_y);
         return;
     }
     if (g_ui.tracking == UI_TRACK_DRAG_ICON) {
@@ -2293,8 +2390,7 @@ switch_window(GrEvent *ev)
 
     k = ev->p1;
     if (k != GrKey_Control_Tab && k != GrKey_Alt_Tab
-        && !((k == GrKey_BackTab || k == GrKey_Tab)
-             && (ev->kbstat & GRKBS_ALT))
+        && !((k == GrKey_BackTab || k == GrKey_Tab) && (ev->kbstat & GRKBS_ALT))
         && !(k == GrKey_BackTab && (ev->kbstat & GRKBS_CTRL))) {
         return 0;
     }
@@ -2372,8 +2468,7 @@ ui_dispatch(GrEvent *ev)
         }
         front = g_ui.active_win;
         if (front >= 0 && front < UI_MAX_WINDOWS && ui_window_input_allowed(front)
-            && g_ui.windows[front].in_use
-            && g_ui.windows[front].event_content
+            && g_ui.windows[front].in_use && g_ui.windows[front].event_content
             && g_ui.windows[front].event_content(&g_ui.windows[front], ev)) {
             return;
         }

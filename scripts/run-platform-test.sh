@@ -1,50 +1,27 @@
 #!/bin/sh
-# Native DPMI and mocked interrupt-transport checks without graphics.
+# Run a native DOS test in an isolated headless DOSBox-X guest.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 EXE=${1:-PLATTEST.EXE}
 RESULT=${2:-BACKEND.OUT}
 ARGS=${3:-}
 COMPANION=${4:-}
-if ! command -v flatpak >/dev/null 2>&1 \
-    || ! flatpak info com.dosbox_x.DOSBox-X >/dev/null 2>&1; then
-    echo "run-platform-test: Flatpak DOSBox-X is not installed" >&2
-    exit 1
-fi
-mkdir -p "$ROOT/build"
-DIR=$(mktemp -d "$ROOT/build/platform-test-XXXXXX")
+shift "$(( $# < 4 ? $# : 4 ))"
+. "$ROOT/scripts/dos-test.sh"
+dos_begin platform "${EXE%.EXE}${ARGS:+-$ARGS}" dosbox-x 45 platform
 cp "$ROOT/bin/$EXE" "$DIR/$EXE"
 if [ -n "$COMPANION" ]; then
     cp "$COMPANION" "$DIR/"
 fi
-if [ -f "$ROOT/bin/CWSDPMI.EXE" ]; then
-    cp "$ROOT/bin/CWSDPMI.EXE" "$DIR/CWSDPMI.EXE"
+for fixture in "$@"; do
+    cp -R "$fixture" "$DIR/"
+done
+CD_MOUNT=
+if [ "${DOS_TEST_MOUNT_CD:-0}" = 1 ]; then
+    test -f "$DIR/AUDIO.CUE"
+    CD_MOUNT="imgmount D \"$DIR/AUDIO.CUE\" -t iso"
 fi
-cat > "$DIR/test.conf" <<CFG
-[sdl]
-fullscreen=false
-videodriver=dummy
-output=surface
-[cpu]
-core=auto
-cycles=max
-[autoexec]
-mount C "$DIR"
-C:
-$EXE $ARGS
-exit
-CFG
-timeout 45 flatpak run --filesystem="$DIR" \
-    --env=SDL_VIDEODRIVER=dummy --env=SDL_AUDIODRIVER=dummy \
-    com.dosbox_x.DOSBox-X -conf "$DIR/test.conf" -fastlaunch -exit \
-    > "$DIR/emulator.log" 2>&1 || true
-if [ ! -f "$DIR/$RESULT" ]; then
-    echo "run-platform-test: guest did not produce $DIR/$RESULT" >&2
-    tail -30 "$DIR/emulator.log" >&2
-    exit 1
-fi
-tr -d '\r' < "$DIR/$RESULT"
-if ! tr -d '\r' < "$DIR/$RESULT" | grep -q '^RESULT OK$'; then
-    echo "run-platform-test: diagnostics in $DIR/$RESULT" >&2
-    exit 1
-fi
+dos_batch RUN "$EXE $ARGS" "$RESULT"
+dos_launch emulator 'call RUN.BAT'
+dos_wait
+dos_check RUN "$RESULT"

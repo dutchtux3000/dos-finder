@@ -120,8 +120,8 @@ test_cpu_name(void)
     expect(plat_cpu_identify(got, 1) == 0, "short identify buffer");
     expect(plat_cpu_identify_file(NULL, got, (int)sizeof(got)) == 0,
            "null identify path");
-    expect(plat_cpu_identify_file("tests/fixtures/missing.cpuid", got,
-                                  (int)sizeof(got)) == 0,
+    expect(plat_cpu_identify_file("tests/fixtures/missing.cpuid", got, (int)sizeof(got))
+               == 0,
            "missing identify file");
     expect(plat_cpu_identify_file(CPU_FIXTURE, got, (int)sizeof(got)) == 1,
            "dixon identify");
@@ -139,8 +139,7 @@ test_cpu_name(void)
         return;
     }
     if (!have) {
-        expect(plat_cpu_name(got, (int)sizeof(got)) == 0,
-               "no model leaves cpu out");
+        expect(plat_cpu_name(got, (int)sizeof(got)) == 0, "no model leaves cpu out");
         return;
     }
     expect(plat_cpu_name(got, (int)sizeof(got)) == 1, "cpu name reads model");
@@ -149,8 +148,58 @@ test_cpu_name(void)
 }
 
 static void
+test_cpu_fallback_names(void)
+{
+    static const struct {
+        const char *vendor_regs;
+        unsigned signature;
+        unsigned max_extended;
+        const char *want;
+    } cases[] = {
+        {"756e6547 6c65746e 49656e69", 0x0673, 0x80000000u, "Pentium III (Katmai)"},
+        {"756e6547 6c65746e 49656e69", 0x0673, 0x80000004u, "Pentium III (Katmai)"},
+        {"756e6547 6c65746e 49656e69", 0x0683, 0x80000000u, "Unknown Intel CPU"},
+        {"756e6547 6c65746e 49656e69", 0x10676, 0x80000004u, "Unknown Intel CPU"},
+        {"68747541 444d4163 69746e65", 0x058c, 0x80000001u, "K6-2 (Chomper)"},
+        {"68747541 444d4163 69746e65", 0x0622, 0x80000004u, "Unknown AMD CPU"},
+        {"746e6543 736c7561 48727561", 0x0540, 0x80000000u, "IDT WinChip C6"},
+        {"746e6543 736c7561 48727561", 0x0660, 0x80000004u, "Unknown Centaur CPU"},
+    };
+    char path[] = "/tmp/finder-cpuid-XXXXXX";
+    char got[160];
+    FILE *fp;
+    int fd;
+    size_t i;
+
+    fd = mkstemp(path);
+    expect(fd >= 0, "create raw CPUID fixture");
+    if (fd < 0) {
+        return;
+    }
+    close(fd);
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        fp = fopen(path, "w");
+        expect(fp != NULL, "open raw CPUID fixture");
+        if (fp == NULL) {
+            break;
+        }
+        fprintf(fp, "basic_cpuid[0]=00000001 %s\n", cases[i].vendor_regs);
+        fprintf(fp, "basic_cpuid[1]=%08x 00000000 00000000 00000000\n",
+                cases[i].signature);
+        fprintf(fp, "ext_cpuid[0]=%08x 00000000 00000000 00000000\n",
+                cases[i].max_extended);
+        expect(fclose(fp) == 0, "write raw CPUID fixture");
+        expect(plat_cpu_identify_file(path, got, sizeof(got)) == 1
+                   && strcmp(got, cases[i].want) == 0,
+               cases[i].want);
+    }
+    unlink(path);
+}
+
+static void
 test_cpu_speed(void)
 {
+    const char *speed, *end;
     char buf[64];
     const unsigned long long per = 1193180ull;
     const unsigned long long ticks = per / 10ull;
@@ -162,14 +211,22 @@ test_cpu_speed(void)
     expect(plat_cpu_name_has_speed("450 MHz") == 1, "spaced megahertz");
     expect(plat_cpu_name_has_speed("66MHz") == 1, "tight megahertz");
     expect(plat_cpu_name_has_speed("1.0 GHz") == 1, "spaced gigahertz");
-    expect(plat_cpu_name_has_speed(
-               "Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz") == 1,
+    expect(plat_cpu_name_has_speed("Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz") == 1,
            "brand string keeps its speed");
     expect(plat_cpu_name_has_speed("Pentium II (Dixon)") == 0, "dixon speed");
     expect(plat_cpu_name_has_speed("Intel Pentium II") == 0, "brand speed");
     expect(plat_cpu_name_has_speed("80486") == 0, "486 speed");
     expect(plat_cpu_name_has_speed("DX-50") == 0, "dx-50 is not a unit");
     expect(plat_cpu_name_has_speed("Core i7-8700") == 0, "model digits");
+    speed = plat_cpu_name_speed("Model (3.20GHz) 8-Core CPU", &end);
+    expect(speed != NULL && end - speed == 7 && strncmp(speed, "3.20GHz", 7) == 0
+               && *end == ')',
+           "embedded speed can be moved without its surrounding text");
+    speed = plat_cpu_name_speed("Pentium II @ 450 MHz", &end);
+    expect(speed != NULL && strcmp(speed, "450 MHz") == 0 && *end == '\0',
+           "measured DOS speed includes the number and unit");
+    expect(plat_cpu_name_speed("Core i7-6700", NULL) == NULL,
+           "model number does not supply a clock speed");
 
     expect(plat_cpu_mhz(0, ticks, per) == 0, "zero cycles");
     expect(plat_cpu_mhz(30000000ull, 0, per) == 0, "zero ticks");
@@ -267,7 +324,6 @@ test_mem(void)
     expect(stats.have_virtual_allocated, "host commitment is available");
     expect(stats.have_virtual_available, "host commitment budget is available");
 #endif
-
 }
 
 static void
@@ -300,8 +356,7 @@ test_log(void)
     plat_set_exe("finder");
     plat_log("disabled");
     plat_log_step(plat_msec(), "disabled timed");
-    expect(access("dosroot/C/FINDER.LOG", F_OK) != 0,
-           "logging off creates no file");
+    expect(access("dosroot/C/FINDER.LOG", F_OK) != 0, "logging off creates no file");
     /* Before plat_init: this must retain even a platform startup failure. */
     plat_log_open("FINDER.LOG");
     started = plat_msec();
@@ -316,8 +371,9 @@ test_log(void)
         expect(fgets(line, sizeof(line), fp) != NULL, "timed log line");
         elapsed = 0;
         duration = 0;
-        expect(sscanf(line, "%lu ms: timed boot (%lu ms)%c",
-                      &elapsed, &duration, &tail) == 3, "timestamp and duration");
+        expect(sscanf(line, "%lu ms: timed boot (%lu ms)%c", &elapsed, &duration, &tail)
+                   == 3,
+               "timestamp and duration");
         expect(elapsed >= 20 && duration >= 20, "milliseconds advance");
         expect(fgetc(fp) == EOF, "one call writes one line");
         fclose(fp);
@@ -404,11 +460,13 @@ test_user_paths(void)
     expect_user(abs, "C:/WELCOME.TXT");
     strcpy(got, "KEEP");
     expect(plat_user_path(NULL, got, (int)sizeof(got)) == PLAT_ERR_SANDBOX
-           && strcmp(got, "KEEP") == 0, "null path is rejected");
+               && strcmp(got, "KEEP") == 0,
+           "null path is rejected");
     expect(plat_user_path("", got, (int)sizeof(got)) == PLAT_ERR_SANDBOX
-           && strcmp(got, "KEEP") == 0, "empty path is rejected");
-    expect(plat_user_path("C:/FOO", got, 4) == ENAMETOOLONG
-           && strcmp(got, "KEEP") == 0, "a short buffer is left unchanged");
+               && strcmp(got, "KEEP") == 0,
+           "empty path is rejected");
+    expect(plat_user_path("C:/FOO", got, 4) == ENAMETOOLONG && strcmp(got, "KEEP") == 0,
+           "a short buffer is left unchanged");
     for (i = 0; i < 256; i++) {
         longname[i] = 'a';
     }
@@ -469,46 +527,55 @@ test_dos_paths(void)
     int i;
 
     expect(plat_dos_path("C:/Long filename.TXT", out, sizeof(out)) == 0
-           && strcmp(out, "C:/Long filename.TXT") == 0,
+               && strcmp(out, "C:/Long filename.TXT") == 0,
            "DOS save path preserves Long filename.TXT");
-    expect(plat_dos_path("c:\\Long folder name\\Long image filename.PNG", out, sizeof(out)) == 0
-           && strcmp(out, "C:/Long folder name/Long image filename.PNG") == 0,
-           "DOS picture and Info paths preserve all components");
-    expect(plat_dos_path("c:/Long folder/./discard/../Long image.PNG", out, sizeof(out)) == 0
-           && strcmp(out, "C:/Long folder/Long image.PNG") == 0,
+    expect(
+        plat_dos_path("c:\\Long folder name\\Long image filename.PNG", out, sizeof(out))
+                == 0
+            && strcmp(out, "C:/Long folder name/Long image filename.PNG") == 0,
+        "DOS picture and Info paths preserve all components");
+    expect(plat_dos_path("c:/Long folder/./discard/../Long image.PNG", out, sizeof(out))
+                   == 0
+               && strcmp(out, "C:/Long folder/Long image.PNG") == 0,
            "DOS dot and parent normalization retains long names");
     expect(plat_dos_path("C:/../../SHORT.TXT", out, sizeof(out)) == 0
-           && strcmp(out, "C:/SHORT.TXT") == 0, "DOS parent stays at drive root");
+               && strcmp(out, "C:/SHORT.TXT") == 0,
+           "DOS parent stays at drive root");
     expect(plat_dos_path("C:/SHORT.TXT", out, sizeof(out)) == 0
-           && strcmp(out, "C:/SHORT.TXT") == 0, "DOS 8.3 path unchanged");
+               && strcmp(out, "C:/SHORT.TXT") == 0,
+           "DOS 8.3 path unchanged");
     strcpy(input, "C:/");
     for (i = 0; i < 40; i++) {
         strcat(input, "a/");
     }
     strcat(input, "Long filename.TXT");
-    expect(plat_dos_path(input, out, sizeof(out)) == 0
-           && strcmp(input, out) == 0, "DOS paths retain more than sixteen components");
+    expect(plat_dos_path(input, out, sizeof(out)) == 0 && strcmp(input, out) == 0,
+           "DOS paths retain more than sixteen components");
     strcpy(input, "C:/");
     memset(input + 3, 'x', 255);
     input[258] = '\0';
-    expect(plat_dos_path(input, out, sizeof(out)) == 0
-           && strcmp(input, out) == 0, "DOS maximum component is not shortened");
-    input[258] = 'x'; input[259] = '\0';
+    expect(plat_dos_path(input, out, sizeof(out)) == 0 && strcmp(input, out) == 0,
+           "DOS maximum component is not shortened");
+    input[258] = 'x';
+    input[259] = '\0';
     expect(plat_dos_path(input, out, sizeof(out)) == ENAMETOOLONG,
            "DOS overlong component is rejected");
     strcpy(input, "C:/a/");
     memset(input + 5, 'x', 254);
     input[259] = '\0';
-    expect(plat_dos_path(input, out, sizeof(out)) == 0
-           && strcmp(input, out) == 0, "DOS 259-character joined path fits");
-    input[259] = 'x'; input[260] = '\0';
+    expect(plat_dos_path(input, out, sizeof(out)) == 0 && strcmp(input, out) == 0,
+           "DOS 259-character joined path fits");
+    input[259] = 'x';
+    input[260] = '\0';
     expect(plat_dos_path(input, out, sizeof(out)) == ENAMETOOLONG,
            "DOS 260-character path rejected even with large caller buffer");
     strcpy(shortout, "unchanged");
-    expect(plat_dos_path("C:/Long filename.TXT", shortout, sizeof(shortout)) == ENAMETOOLONG
-           && strcmp(shortout, "unchanged") == 0, "DOS small output buffer fails without truncated path");
+    expect(plat_dos_path("C:/Long filename.TXT", shortout, sizeof(shortout))
+                   == ENAMETOOLONG
+               && strcmp(shortout, "unchanged") == 0,
+           "DOS small output buffer fails without truncated path");
     expect(plat_dos_path(NULL, out, sizeof(out)) == PLAT_ERR_SANDBOX
-           && plat_dos_path("/no-drive", out, sizeof(out)) == PLAT_ERR_SANDBOX,
+               && plat_dos_path("/no-drive", out, sizeof(out)) == PLAT_ERR_SANDBOX,
            "DOS malformed path rejected");
 }
 
@@ -526,10 +593,21 @@ row_has(char rows[][PERF_ROW], int n, const char *text)
 }
 
 static void
+burn_ms(unsigned long ms)
+{
+    unsigned long start;
+
+    start = plat_msec();
+    while (plat_msec() - start < ms) {
+    }
+}
+
+static void
 test_perf(void)
 {
     PerfSnap snap;
     char rows[8][PERF_ROW];
+    unsigned long loop_last;
     int n;
 
     perf_set(0);
@@ -597,8 +675,69 @@ test_perf(void)
     expect(row_has(rows, n, "pic 11"), "picture time is part of the paint line");
     expect(row_has(rows, n, "10x8"), "clip size is on the paint line");
     expect(row_has(rows, n, "other 4"), "other paint is paint minus picture");
-    expect(row_has(rows, n, "Copy 20 ms 1000 b"), "last file operation stays");
+    expect(row_has(rows, n, "Copy 20 ms 1000B"), "last file operation stays");
     expect(row_has(rows, n, "Pic read 12"), "picture read stays");
+    expect(row_has(rows, n, "Loop 0 peak 0"), "the loop line starts at zero");
+
+    perf_set(0);
+    perf_loop_begin();
+    perf_loop_end();
+    perf_snap(&snap);
+    expect(snap.frame[PERF_LOOP].last == 0 && snap.frame[PERF_LOOP].peak == 0,
+           "an off meter does not time a pass");
+
+    perf_set(1);
+    perf_loop_begin();
+    perf_loop_pause();
+    burn_ms(80);
+    perf_loop_resume();
+    perf_loop_end();
+    perf_snap(&snap);
+    expect(snap.frame[PERF_LOOP].last < 40, "a paused wait stays out of the pass");
+
+    perf_loop_begin();
+    burn_ms(80);
+    perf_loop_end();
+    perf_snap(&snap);
+    expect(snap.frame[PERF_LOOP].last >= 60, "loop work is timed");
+    expect(snap.frame[PERF_LOOP].peak >= snap.frame[PERF_LOOP].last,
+           "the loop peak follows the pass");
+
+    perf_loop_begin();
+    perf_loop_end();
+    perf_snap(&snap);
+    expect(snap.frame[PERF_LOOP].last < 40, "a fast pass replaces the sample");
+    expect(snap.frame[PERF_LOOP].peak >= 60, "a fast pass keeps the peak");
+
+    perf_loop_begin();
+    perf_loop_begin();
+    burn_ms(80);
+    perf_loop_end();
+    perf_snap(&snap);
+    expect(snap.frame[PERF_LOOP].last >= 60, "a nested pass records itself");
+    perf_loop_pause();
+    burn_ms(80);
+    perf_loop_resume();
+    perf_loop_end();
+    perf_snap(&snap);
+    expect(snap.frame[PERF_LOOP].last < 40, "the outer pass leaves out the nested one");
+    expect(snap.frame[PERF_LOOP].peak >= 60, "the nested pass keeps the peak");
+
+    loop_last = snap.frame[PERF_LOOP].last;
+    perf_frame_reset();
+    perf_snap(&snap);
+    expect(snap.frame[PERF_LOOP].last == loop_last,
+           "a frame reset keeps the loop sample");
+    expect(snap.frame[PERF_LOOP].peak >= 60, "a frame reset keeps the loop peak");
+    n = perf_format(rows, 8);
+    expect(row_has(rows, n, "Loop "), "the panel shows the loop pass");
+
+    perf_loop_begin();
+    perf_set(0);
+    perf_loop_end();
+    perf_set(1);
+    perf_snap(&snap);
+    expect(snap.frame[PERF_LOOP].last == 0, "turning off drops an open loop pass");
 
     perf_begin(PERF_DISPATCH);
     perf_set(0);
@@ -610,10 +749,22 @@ test_perf(void)
     perf_set(0);
 }
 
+static unsigned long sample_app_bytes;
+
+static int
+sample_mem_apps(MemAppUsage *out, int max)
+{
+    if (max == 0 || !sample_app_bytes) return 0;
+    strcpy(out[0].name, "Sample app");
+    out[0].bytes = sample_app_bytes;
+    return 1;
+}
+
 static void
 test_mem_meter(void)
 {
     MemSnap snap;
+    MemAppUsage usage;
     char rows[4][PERF_ROW];
     int n;
 
@@ -638,21 +789,24 @@ test_mem_meter(void)
     expect(snap.used_k == 1536ul && snap.peak_k == 1536ul, "peak starts at the sample");
     n = mem_format(rows, 4);
     expect(n == 1, "the panel is one row");
-    expect(row_has(rows, n, "Memory 1.50 MB (1536K)"), "scaled memory and exact kilobytes");
-    expect(row_has(rows, n, "peak 1.50 MB (1536K)"), "the first peak matches");
+    expect(row_has(rows, n, "Memory 1.50 MB (1536KB)"),
+           "scaled memory and exact kilobytes");
+    expect(row_has(rows, n, "peak 1.50 MB (1536KB)"), "the first peak matches");
     expect(mem_note(1536) == 0, "the same total does not redraw");
 
     expect(mem_note(2048) == 1, "growth is a change");
     n = mem_format(rows, 4);
-    expect(row_has(rows, n, "Memory 2.00 MB (2048K)"), "two megabytes");
-    expect(row_has(rows, n, "peak 2.00 MB (2048K)"), "the peak follows growth");
+    expect(row_has(rows, n, "Memory 2.00 MB (2048KB)"), "two megabytes");
+    expect(row_has(rows, n, "peak 2.00 MB (2048KB)"), "the peak follows growth");
 
     expect(mem_note(512) == 1, "a drop is a change");
     mem_snap(&snap);
     expect(snap.used_k == 512ul && snap.peak_k == 2048ul, "a drop keeps the peak");
     n = mem_format(rows, 4);
-    expect(row_has(rows, n, "Memory 512.00 K (512K)"), "a smaller total stays in kilobytes");
-    expect(row_has(rows, n, "peak 2.00 MB (2048K)"), "the peak line keeps the high total");
+    expect(row_has(rows, n, "Memory 512.00 KB (512KB)"),
+           "a smaller total stays in kilobytes");
+    expect(row_has(rows, n, "peak 2.00 MB (2048KB)"),
+           "the peak line keeps the high total");
     expect(mem_format(rows, 0) == 0, "no room formats nothing");
 
     mem_set(1);
@@ -664,10 +818,31 @@ test_mem_meter(void)
     expect(snap.on && !snap.seen && snap.peak_k == 0, "turning on clears the peak");
     expect(mem_sample() == 1, "a live sample fills the meter");
     mem_snap(&snap);
-    expect(snap.seen && snap.used_k == snap.peak_k, "the live peak starts at the sample");
+    expect(snap.seen && snap.used_k == snap.peak_k,
+           "the live peak starts at the sample");
     n = mem_format(rows, 4);
-    expect(n == 1 && row_has(rows, n, "Memory ") && row_has(rows, n, "K)"),
+    expect(n == 1 && row_has(rows, n, "Memory ") && row_has(rows, n, "KB)"),
            "a live sample formats a row");
+    mem_set_app_reader(sample_mem_apps);
+    sample_app_bytes = 16 * 1024 + 512;
+    mem_set(0);
+    expect(mem_read_apps(&usage, 1) == 1 && usage.bytes == sample_app_bytes
+               && strcmp(usage.name, "Sample app") == 0,
+           "About can read app attribution while the meter is off");
+    expect(mem_shared_k(512, &usage, 1) == 496 && mem_shared_k(1, &usage, 1) == 0,
+           "shared memory uses the meter's KiB rounding and clamps at zero");
+    expect(mem_format(rows, 4) == 0, "reading app usage leaves the meter off");
+    mem_set(1);
+    expect(mem_sample() == 1, "an attributed app changes the meter");
+    mem_note(512);
+    n = mem_format(rows, 4);
+    expect(n == 3 && row_has(rows, n, "Finder and shared  496 KiB")
+               && row_has(rows, n, "Sample app  16.5 KiB"),
+           "the breakdown shows the app and subtracts it from the shared reading");
+    sample_app_bytes = 0;
+    expect(mem_sample() == 1 && mem_format(rows, 4) == 2,
+           "removing the app keeps the shared line");
+    mem_set_app_reader(NULL);
     mem_set(0);
     expect(mem_sample() == 0, "sampling while off does nothing");
 }
@@ -709,6 +884,7 @@ main(void)
     test_user_paths();
     test_cpu_label();
     test_cpu_name();
+    test_cpu_fallback_names();
     test_cpu_speed();
     test_bios_ram();
     test_mem();

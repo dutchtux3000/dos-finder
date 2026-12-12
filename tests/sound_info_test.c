@@ -19,10 +19,26 @@ static char last_log[1024];
 static int host_queries, extracts, zip_error;
 static unsigned long clock_now;
 
-unsigned long plat_msec(void) { return ++clock_now; }
-int plat_pathcasecmp(const char *a, const char *b) { return strcasecmp(a, b); }
-const char *fs_err_text(int e) { return e ? strerror(e) : "ok"; }
-int fs_zip_is_inside(const char *path) { return strstr(path, ".ZIP/") != NULL; }
+unsigned long
+plat_msec(void)
+{
+    return ++clock_now;
+}
+int
+plat_pathcasecmp(const char *a, const char *b)
+{
+    return strcasecmp(a, b);
+}
+const char *
+fs_err_text(int e)
+{
+    return e ? strerror(e) : "ok";
+}
+int
+fs_zip_is_inside(const char *path)
+{
+    return strstr(path, ".ZIP/") != NULL;
+}
 
 int
 plat_host_path(const char *path, char *out, int n)
@@ -111,9 +127,8 @@ read_host(const char *logical, int fmt, SndInfo *info)
 }
 
 static void
-write_wav(const char *logical, unsigned format, unsigned channels,
-          unsigned long rate, unsigned bits, unsigned long data_bytes,
-          int junk)
+write_wav(const char *logical, unsigned format, unsigned channels, unsigned long rate,
+          unsigned bits, unsigned long data_bytes, int junk)
 {
     unsigned char b[64];
     unsigned long riff, byte_rate;
@@ -151,10 +166,9 @@ write_wav(const char *logical, unsigned format, unsigned channels,
 static int
 mp3_frame(unsigned char *dst, int br_i, int sr_i, int pad, int mode)
 {
-    static const int kbps[15] = {
-        0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320
-    };
-    static const int rates[3] = { 44100, 48000, 32000 };
+    static const int kbps[15] = {0,   32,  40,  48,  56,  64,  80, 96,
+                                 112, 128, 160, 192, 224, 256, 320};
+    static const int rates[3] = {44100, 48000, 32000};
     int frame;
 
     dst[0] = 0xFF;
@@ -166,12 +180,12 @@ mp3_frame(unsigned char *dst, int br_i, int sr_i, int pad, int mode)
 }
 
 static void
-write_mp3(const char *logical, int br_i, int sr_i, int mode, int file_len,
-          int id3, const char *album)
+write_mp3(const char *logical, int br_i, int sr_i, int mode, int file_len, int id3,
+          const char *album)
 {
-    static const unsigned char head[] =
-        "ID3\x03\0\0\0\0\0\x14"
-        "TIT2\0\0\0\x0a\0\0\0" "Tag Title";
+    static const unsigned char head[] = "ID3\x03\0\0\0\0\0\x14"
+                                        "TIT2\0\0\0\x0a\0\0\0"
+                                        "Tag Title";
     unsigned char *b;
     unsigned char *tag;
     int frame, at, i;
@@ -256,10 +270,9 @@ write_xm(const char *logical, const char *title, int channels, int instruments)
 }
 
 static void
-write_midi(const char *logical, unsigned format, unsigned ntrks,
-           unsigned div, unsigned extra,
-           const unsigned char *t0, int n0,
-           const unsigned char *t1, int n1)
+write_midi(const char *logical, unsigned format, unsigned ntrks, unsigned div,
+           unsigned extra, const unsigned char *t0, int n0, const unsigned char *t1,
+           int n1)
 {
     unsigned char b[256];
     int n, hdr;
@@ -469,12 +482,9 @@ main(void)
      * at the default 120 BPM and 96 ppqn. Two extra header bytes
      * sit between the division and the track. */
     {
-        static const unsigned char ev[] = {
-            0x00, 0xF0, 0x03, 0x01, 0x02, 0x03,
-            0x00, 0x90, 0x3C, 0x40,
-            0x83, 0x00, 0x3C, 0x00,
-            0x00, 0xFF, 0x2F, 0x00
-        };
+        static const unsigned char ev[] = {0x00, 0xF0, 0x03, 0x01, 0x02, 0x03,
+                                           0x00, 0x90, 0x3C, 0x40, 0x83, 0x00,
+                                           0x3C, 0x00, 0x00, 0xFF, 0x2F, 0x00};
         write_midi("C:/TUNE.MID", 0, 1, 96, 2, ev, (int)sizeof(ev), NULL, 0);
     }
     read_host("C:/TUNE.MID", SND_INFO_MIDI, &info);
@@ -492,16 +502,12 @@ main(void)
 
     /* Tempo 1_000_000 at tick 0, then an end at tick 960 of 480 ppqn. */
     {
-        static const unsigned char tempo[] = {
-            0x00, 0xFF, 0x51, 0x03, 0x0F, 0x42, 0x40,
-            0x87, 0x40, 0xFF, 0x2F, 0x00
-        };
-        static const unsigned char note[] = {
-            0x83, 0x60, 0x90, 0x3C, 0x40,
-            0x00, 0xFF, 0x2F, 0x00
-        };
-        write_midi("C:/TEMPO.MID", 1, 2, 480, 0,
-                   tempo, (int)sizeof(tempo), note, (int)sizeof(note));
+        static const unsigned char tempo[] = {0x00, 0xFF, 0x51, 0x03, 0x0F, 0x42,
+                                              0x40, 0x87, 0x40, 0xFF, 0x2F, 0x00};
+        static const unsigned char note[] = {0x83, 0x60, 0x90, 0x3C, 0x40,
+                                             0x00, 0xFF, 0x2F, 0x00};
+        write_midi("C:/TEMPO.MID", 1, 2, 480, 0, tempo, (int)sizeof(tempo), note,
+                   (int)sizeof(note));
     }
     read_host("C:/TEMPO.MID", SND_INFO_MIDI, &info);
     assert(info.duration_ms == 2000 && info.units == 2 && info.rate == 480);
@@ -509,10 +515,8 @@ main(void)
     assert(strcmp(info.extra, "00:02") == 0);
 
     {
-        static const unsigned char ev[] = {
-            0x00, 0xFF, 0x51, 0x03, 0x00, 0x00, 0x00,
-            0x60, 0xFF, 0x2F, 0x00
-        };
+        static const unsigned char ev[] = {0x00, 0xFF, 0x51, 0x03, 0x00, 0x00,
+                                           0x00, 0x60, 0xFF, 0x2F, 0x00};
         write_midi("C:/ZERO.MID", 0, 1, 96, 0, ev, (int)sizeof(ev), NULL, 0);
     }
     read_host("C:/ZERO.MID", SND_INFO_MIDI, &info);
@@ -520,15 +524,14 @@ main(void)
     assert(strcmp(info.extra, "00:00") == 0);
 
     {
-        static const unsigned char ev[] = { 0x60, 0xFF, 0x2F, 0x00 };
+        static const unsigned char ev[] = {0x60, 0xFF, 0x2F, 0x00};
         write_midi("C:/SEQ.MID", 2, 1, 96, 0, ev, (int)sizeof(ev), NULL, 0);
     }
     read_host("C:/SEQ.MID", SND_INFO_MIDI, &info);
     assert(info.known && info.has_length && info.duration_ms == 500);
     assert(strcmp(info.format, "Format 2, 1 track, 96 ppqn") == 0);
 
-    write_midi("C:/EMPTY.MID", 0, 1, 96, 0,
-               (const unsigned char *)"", 0, NULL, 0);
+    write_midi("C:/EMPTY.MID", 0, 1, 96, 0, (const unsigned char *)"", 0, NULL, 0);
     read_host("C:/EMPTY.MID", SND_INFO_MIDI, &info);
     assert(info.known && info.has_length && info.duration_ms == 0);
     assert(strcmp(info.extra, "00:00") == 0);
@@ -568,11 +571,8 @@ main(void)
 
     zip_error = 0;
     {
-        static const unsigned char ev[] = {
-            0x00, 0x90, 0x3C, 0x40,
-            0x83, 0x00, 0x3C, 0x00,
-            0x00, 0xFF, 0x2F, 0x00
-        };
+        static const unsigned char ev[] = {0x00, 0x90, 0x3C, 0x40, 0x83, 0x00,
+                                           0x3C, 0x00, 0x00, 0xFF, 0x2F, 0x00};
         write_midi("C:/TEMP.WAV", 0, 1, 96, 0, ev, (int)sizeof(ev), NULL, 0);
     }
     sound_get_info("C:/A.ZIP/TUNE.MID", &info);

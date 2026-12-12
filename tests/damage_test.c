@@ -101,8 +101,10 @@ test_clip_span(void)
     expect(ui_clip_span(100, 10, 50, 105, 110, &a, &b) == 1, "clip cuts both ends");
     expect(a == 15 && b == 21, "cut indexes");
 
-    expect(ui_clip_span(100, 10, 50, 80, 99, &a, &b) == 0, "clip ends on the pixel before");
-    expect(ui_clip_span(100, 10, 50, 140, 150, &a, &b) == 0, "clip starts after the span");
+    expect(ui_clip_span(100, 10, 50, 80, 99, &a, &b) == 0,
+           "clip ends on the pixel before");
+    expect(ui_clip_span(100, 10, 50, 140, 150, &a, &b) == 0,
+           "clip starts after the span");
     expect(ui_clip_span(100, 10, 50, 5, 4, &a, &b) == 0, "empty clip");
     expect(ui_clip_span(100, 10, 10, 0, 200, &a, &b) == 0, "empty span");
 }

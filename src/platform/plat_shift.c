@@ -38,8 +38,8 @@ plat_shift_down(void)
             return 0;
         }
     }
-    if (!XQueryPointer(g_dpy, DefaultRootWindow(g_dpy),
-                       &root, &child, &rx, &ry, &wx, &wy, &mask)) {
+    if (!XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root, &child, &rx, &ry, &wx,
+                       &wy, &mask)) {
         return 0;
     }
     (void)root;

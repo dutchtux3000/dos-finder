@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "audio_clock.h"
 #include "apps/sound/wav.h"
 #include "apps/sound/mp3dec.h"
 #include "apps/sound/midi.h"
@@ -33,6 +34,28 @@ expect(int cond, const char *msg)
 }
 
 static void
+test_audio_clock(void)
+{
+    uint32_t elapsed;
+
+    elapsed = audio_elapsed_ms(1367, 1372, 0);
+    expect(elapsed == 5, "audio wait advances normally");
+    elapsed = audio_elapsed_ms(1367, 1317, elapsed);
+    expect(elapsed == 5, "backward tick before start cannot expire a wait");
+    elapsed = audio_elapsed_ms(1367, 1543, elapsed);
+    expect(elapsed == 176, "audio wait remains pending before deadline");
+    expect(audio_elapsed_ms(1367, 1488, elapsed) == 176,
+           "backward tick cannot shorten a measured drain");
+    expect(audio_elapsed_ms(1367, 1544, elapsed) == 177,
+           "audio wait expires at deadline");
+    expect(audio_elapsed_ms(UINT32_MAX - 9, 20, 9) == 30,
+           "audio wait advances across DOS timer wrap");
+    expect(audio_elapsed_ms(10, UINT32_MAX - 44, 0) == 0,
+           "backward tick across wrap cannot trigger drain timeout");
+    expect(audio_elapsed_ms(10, 1010, 999) == 1000, "drain timeout remains one second");
+}
+
+static void
 w16(unsigned char *p, unsigned v)
 {
     p[0] = (unsigned char)(v & 0xFF);
@@ -50,8 +73,8 @@ w32(unsigned char *p, unsigned long v)
 
 /* PCM WAVE. junk inserts a 4-byte chunk between fmt and data. */
 static FILE *
-make_wav(unsigned format, unsigned long rate, int ch, int bits,
-         int junk, const void *samples, unsigned long nbytes)
+make_wav(unsigned format, unsigned long rate, int ch, int bits, int junk,
+         const void *samples, unsigned long nbytes)
 {
     unsigned char buf[96];
     unsigned align;
@@ -144,24 +167,21 @@ test_wav(void)
 
     fp = make_wav(1, 45455, 1, 16, 0, sample, 2);
     expect(fp != NULL && wav_open(fp, &w) != 0, "45455 rejected");
-    expect(strcmp(wav_fail_text(),
-                  "The sample rate is outside 8000 to 45454 Hz.") == 0,
+    expect(strcmp(wav_fail_text(), "The sample rate is outside 8000 to 45454 Hz.") == 0,
            "45455 why");
     if (fp != NULL) {
         fclose(fp);
     }
     fp = make_wav(1, 7000, 1, 8, 0, sample, 1);
     expect(fp != NULL && wav_open(fp, &w) != 0, "7000 rejected");
-    expect(strcmp(wav_fail_text(),
-                  "The sample rate is outside 8000 to 45454 Hz.") == 0,
+    expect(strcmp(wav_fail_text(), "The sample rate is outside 8000 to 45454 Hz.") == 0,
            "7000 why");
     if (fp != NULL) {
         fclose(fp);
     }
     fp = make_wav(2, 22050, 1, 16, 0, sample, 2);
     expect(fp != NULL && wav_open(fp, &w) != 0, "fmt 2 rejected");
-    expect(strcmp(wav_fail_text(), "It is not uncompressed PCM.") == 0,
-           "fmt 2 why");
+    expect(strcmp(wav_fail_text(), "It is not uncompressed PCM.") == 0, "fmt 2 why");
     if (fp != NULL) {
         fclose(fp);
     }
@@ -169,8 +189,7 @@ test_wav(void)
     /* bits 4 makes align = ch * 0, so also fail the align check if
      * format were accepted. format 17 must fail on its own. */
     expect(fp != NULL && wav_open(fp, &w) != 0, "fmt 17 rejected");
-    expect(strcmp(wav_fail_text(), "It is not uncompressed PCM.") == 0,
-           "fmt 17 why");
+    expect(strcmp(wav_fail_text(), "It is not uncompressed PCM.") == 0, "fmt 17 why");
     if (fp != NULL) {
         fclose(fp);
     }
@@ -212,7 +231,8 @@ test_mp3(void)
     expect(m != NULL && mp3_rate(m) == 44100, "mp3 rate 44100");
     expect(m != NULL && mp3_channels(m) >= 1, "mp3 channels");
     expect(m != NULL && !mp3_tags(m)->title[0] && !mp3_tags(m)->artist[0]
-           && !mp3_tags(m)->album[0], "mp3 without player tags");
+               && !mp3_tags(m)->album[0],
+           "mp3 without player tags");
     /* The first Layer III frame can be the encoder delay. */
     n = m != NULL ? mp3_read(m, pcm, 1152 * 4) : 0;
     expect(n > 0, "mp3 frames");
@@ -247,8 +267,7 @@ test_mp3(void)
         rewind(fp);
         m = NULL;
         expect(mp3_open(fp, &m) == 1 && m == NULL, "text mp3 rejected");
-        expect(strcmp(mp3_fail_text(),
-                      "It has no MPEG Layer III sound.") == 0,
+        expect(strcmp(mp3_fail_text(), "It has no MPEG Layer III sound.") == 0,
                "text mp3 why");
         fclose(fp);
     }
@@ -257,8 +276,8 @@ test_mp3(void)
 static void
 test_mp3_xing(void)
 {
-    unsigned char header[288] = { 0xff, 0xfb, 0x58, 0 };
-    unsigned char frame[576] = { 0xff, 0xfb, 0x98, 0 };
+    unsigned char header[288] = {0xff, 0xfb, 0x58, 0};
+    unsigned char frame[576] = {0xff, 0xfb, 0x98, 0};
     short pcm[1152 * 2];
     FILE *fp;
     Mp3File *m;
@@ -309,10 +328,11 @@ static void
 test_mp3_tags(void)
 {
     /* A 32 KiB v2.4 tag with UTF-8 title and UTF-16LE artist frames. */
-    static const unsigned char id3v2[] =
-        "ID3\x04\0\0\0\x02\0\0"
-        "TIT2\0\0\0\x08\0\0\x03" " Caf\xc3\xa9 "
-        "TPE1\0\0\0\x0b\0\0\x01\xff\xfe" "B\0j\0\xf6\0r\0";
+    static const unsigned char id3v2[] = "ID3\x04\0\0\0\x02\0\0"
+                                         "TIT2\0\0\0\x08\0\0\x03"
+                                         " Caf\xc3\xa9 "
+                                         "TPE1\0\0\0\x0b\0\0\x01\xff\xfe"
+                                         "B\0j\0\xf6\0r\0";
     const Mp3Tags *tags;
     FILE *fp, *source;
     Mp3File *m;
@@ -325,19 +345,24 @@ test_mp3_tags(void)
     fp = tmpfile();
     expect(source != NULL && fp != NULL, "tagged mp3 fixture files");
     if (source == NULL || fp == NULL) {
-        if (source != NULL) fclose(source);
-        if (fp != NULL) fclose(fp);
+        if (source != NULL) {
+            fclose(source);
+        }
+        if (fp != NULL) {
+            fclose(fp);
+        }
         return;
     }
     if (fread(buf, 1, 10, source) == 10 && memcmp(buf, "ID3", 3) == 0) {
-        offset = ((long)buf[6] << 21) | ((long)buf[7] << 14)
-            | ((long)buf[8] << 7) | buf[9];
+        offset =
+            ((long)buf[6] << 21) | ((long)buf[7] << 14) | ((long)buf[8] << 7) | buf[9];
         expect(fseek(source, 10 + offset, SEEK_SET) == 0, "skip source tag");
     } else {
         rewind(source);
     }
     expect(fwrite(id3v2, 1, sizeof(id3v2) - 1, fp) == sizeof(id3v2) - 1
-           && fseek(fp, 10 + 32768, SEEK_SET) == 0, "write padded v2 tag");
+               && fseek(fp, 10 + 32768, SEEK_SET) == 0,
+           "write padded v2 tag");
     while ((n = fread(buf, 1, sizeof(buf), source)) != 0) {
         expect(fwrite(buf, 1, n, fp) == n, "copy tagged mp3 audio");
     }
@@ -358,8 +383,7 @@ test_mp3_tags(void)
         mp3_seek_ms(m, 100);
         expect(mp3_read(m, pcm, 1152) > 0, "seek past leading tag");
         mp3_rewind(m);
-        expect(mp3_ms(m) == 0 && mp3_read(m, pcm, 1152) > 0,
-               "rewind tagged audio");
+        expect(mp3_ms(m) == 0 && mp3_read(m, pcm, 1152) > 0, "rewind tagged audio");
     }
     mp3_close(m);
     fclose(fp);
@@ -513,8 +537,7 @@ test_midi(void)
     song = NULL;
     rc = fp != NULL ? midi_open(fp, &song) : 1;
     expect(rc != 0 && song == NULL, "format 2 rejected");
-    expect(strcmp(midi_fail_text(),
-                  "Only format 0 and format 1 are supported.") == 0,
+    expect(strcmp(midi_fail_text(), "Only format 0 and format 1 are supported.") == 0,
            "format 2 why");
     expect(g_writes == 0, "format 2 writes nothing");
     if (fp != NULL) {
@@ -526,8 +549,7 @@ test_midi(void)
     song = NULL;
     rc = fp != NULL ? midi_open(fp, &song) : 1;
     expect(rc != 0 && song == NULL, "smpte rejected");
-    expect(strcmp(midi_fail_text(), "SMPTE time is not supported.") == 0,
-           "smpte why");
+    expect(strcmp(midi_fail_text(), "SMPTE time is not supported.") == 0, "smpte why");
     expect(g_writes == 0, "smpte writes nothing");
     if (fp != NULL) {
         fclose(fp);
@@ -537,9 +559,9 @@ test_midi(void)
 static void
 test_volume(void)
 {
-    short pcm[] = { -32768, -12345, 0, 12345, 32767 };
+    short pcm[] = {-32768, -12345, 0, 12345, 32767};
     short original[5];
-    unsigned char u8[] = { 0, 64, 128, 192, 255 };
+    unsigned char u8[] = {0, 64, 128, 192, 255};
     unsigned char original8[5];
     int i;
 
@@ -564,8 +586,7 @@ test_volume(void)
     expect(snd_volume_byte(31) == 0xF8, "SB16 full byte");
     expect(snd_volume_byte(0) == 0, "SB16 minimum gain byte");
     expect(snd_volume_byte(16) == 0x80, "SB16 midpoint byte");
-    expect(snd_volume_byte(-1) == 0 && snd_volume_byte(99) == 0xF8,
-           "SB16 clamp");
+    expect(snd_volume_byte(-1) == 0 && snd_volume_byte(99) == 0xF8, "SB16 clamp");
 }
 
 /* Register-backed ports exercise the same SB16 transactions as DOS. */
@@ -604,15 +625,16 @@ test_sb16_mute(void)
         memcpy(original, sb_regs, sizeof(original));
         rc = plat_sb16_mixer_set(0x220, path, 19, 1, sb_read, sb_write);
         expect(rc == 1, "SB16 non-CD mute verified");
-        expect(sb_regs[0x30 + path * 2] == 0
-               && sb_regs[0x31 + path * 2] == 0, "SB16 mute writes zero to both channels");
+        expect(sb_regs[0x30 + path * 2] == 0 && sb_regs[0x31 + path * 2] == 0,
+               "SB16 mute writes zero to both channels");
         for (i = 0; i < 256; i++) {
             if (i == 0x30 + path * 2 || i == 0x31 + path * 2) continue;
             expect(sb_regs[i] == original[i], "SB16 mute preserves other registers");
         }
         rc = plat_sb16_mixer_set(0x220, path, 19, 0, sb_read, sb_write);
         expect(rc == 1 && sb_regs[0x30 + path * 2] == (19 << 3)
-               && sb_regs[0x31 + path * 2] == (19 << 3), "SB16 unmute restores both gains");
+                   && sb_regs[0x31 + path * 2] == (19 << 3),
+               "SB16 unmute restores both gains");
     }
     sb_regs[0x3C] = 0xFF;
     memcpy(original, sb_regs, sizeof(original));
@@ -622,23 +644,26 @@ test_sb16_mute(void)
            "CD mute retains selected hardware gain");
     for (i = 0; i < 256; i++) {
         if (i == 0x36 || i == 0x37 || i == 0x3C) continue;
-        expect(sb_regs[i] == original[i], "CD mute preserves unrelated routing and volume");
+        expect(sb_regs[i] == original[i],
+               "CD mute preserves unrelated routing and volume");
     }
     rc = plat_sb16_mixer_set(0x220, 3, 12, 1, sb_read, sb_write);
     expect(rc == 1 && sb_regs[0x3C] == 0xF9 && sb_regs[0x36] == (12 << 3),
            "CD gain changes stay muted");
     rc = plat_sb16_mixer_set(0x220, 3, 12, 0, sb_read, sb_write);
     expect(rc == 1 && sb_regs[0x3C] == 0xFF && sb_regs[0x36] == (12 << 3)
-           && sb_regs[0x37] == (12 << 3), "CD unmute reconnects both channels");
+               && sb_regs[0x37] == (12 << 3),
+           "CD unmute reconnects both channels");
     sb_bad_read = 1;
     expect(plat_sb16_mixer_set(0x220, 1, 31, 1, sb_read, sb_write) == -1,
            "SB16 failed readback reported");
     sb_bad_read = 0;
     sb_writes = 0;
     expect(plat_sb16_mixer_set(0x220, 4, 31, 0, sb_read, sb_write) == -1
-           && sb_writes == 0, "SB16 invalid path does not write ports");
-    expect(plat_sb16_mixer_set(0, 0, 31, 0, sb_read, sb_write) == -1
-           && sb_writes == 0, "SB16 invalid base does not write ports");
+               && sb_writes == 0,
+           "SB16 invalid path does not write ports");
+    expect(plat_sb16_mixer_set(0, 0, 31, 0, sb_read, sb_write) == -1 && sb_writes == 0,
+           "SB16 invalid base does not write ports");
 }
 
 static void
@@ -763,6 +788,7 @@ test_mod(void)
 int
 main(void)
 {
+    test_audio_clock();
     test_sb16_mute();
     test_volume();
     test_wav();

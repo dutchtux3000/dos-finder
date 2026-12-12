@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stage the launcher, UI, installer, and CWSDPMI into dosroot/C and run DOSBox.
+# Stage the launcher, UI, installer, CWSDPMI, and Help into dosroot/C and run DOSBox.
 # Linux dosroot/C is DOS C:\. Do not mount bin/ as C: or dosroot/ as D:.
 #
 # A package under dosroot/C/driver prefers Staging. DOSBOX overrides this.
@@ -14,6 +14,10 @@ EXE=$ROOT/bin/FINDER.EXE
 UI_EXE=$ROOT/bin/FINDUI.EXE
 INST=$ROOT/bin/INSTALL.EXE
 CWS=$ROOT/bin/CWSDPMI.EXE
+HELP_ZIP=$ROOT/bin/HELP.ZIP
+MODULES=$ROOT/bin/MODULES
+APPS=$ROOT/bin/APPS
+HELLO_APP=$ROOT/build/dos/dev-apps/HELLO.APP
 CROOT=$ROOT/dosroot/C
 DROOT=$ROOT/dosroot/D
 CONF=$ROOT/build/dosbox-run/finder.conf
@@ -36,6 +40,33 @@ if [ ! -f "$CWS" ]; then
     echo "run-dosbox: missing $CWS (make bootstrap-djgpp)" >&2
     exit 1
 fi
+
+if [ ! -f "$HELP_ZIP" ]; then
+    echo "run-dosbox: missing $HELP_ZIP (make dos)" >&2
+    exit 1
+fi
+for decoder_dir in SND PIC; do
+    if [ ! -d "$MODULES/$decoder_dir" ]; then
+        echo "run-dosbox: missing $MODULES/$decoder_dir (make dos)" >&2
+        exit 1
+    fi
+done
+
+for network_module in NETWORK.DXE CURL.DXE; do
+    if [ ! -f "$MODULES/$network_module" ]; then
+        echo "run-dosbox: missing $MODULES/$network_module (make dos)" >&2
+        exit 1
+    fi
+done
+
+for app_dir in CALC.APP MIXER.APP PICTURE.APP EDITOR.APP SOUND.APP CDPLAYER.APP; do
+    for app_file in MANIFEST.INI MAIN.APP; do
+        if [ ! -f "$APPS/$app_dir/$app_file" ]; then
+            echo "run-dosbox: missing $APPS/$app_dir/$app_file (make dos)" >&2
+            exit 1
+        fi
+    done
+done
 
 KIND=
 CMD=
@@ -92,6 +123,16 @@ cp "$EXE" "$CROOT/FINDER.EXE"
 cp "$UI_EXE" "$CROOT/FINDUI.EXE"
 cp "$INST" "$CROOT/INSTALL.EXE"
 cp "$CWS" "$CROOT/CWSDPMI.EXE"
+cp "$HELP_ZIP" "$CROOT/HELP.ZIP"
+rm -rf "$CROOT/MODULES"
+cp -a "$MODULES" "$CROOT/MODULES"
+mkdir -p "$CROOT/APPS"
+for app_dir in CALC.APP MIXER.APP PICTURE.APP EDITOR.APP SOUND.APP CDPLAYER.APP; do
+    cp -a "$APPS/$app_dir" "$CROOT/APPS/"
+done
+if [ -f "$HELLO_APP/MANIFEST.INI" ] && [ -f "$HELLO_APP/MAIN.APP" ]; then
+    cp -a "$HELLO_APP" "$CROOT/APPS/"
+fi
 
 DMOUNT=""
 if [ -d "$DROOT" ]; then

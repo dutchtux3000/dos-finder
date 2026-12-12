@@ -28,7 +28,9 @@ saver_view_draw(int style, int transition, int exposed)
     int x1, y1, x2, y2;
 
     if (transition == SAVER_UNCHANGED && !exposed) return;
-    if (transition == SAVER_START) ui_cursor_blank(1);
+    if (transition == SAVER_START) {
+        ui_cursor_blank(1);
+    }
     GrSaveContext(&saved);
     GrSetContext(GrScreenContext());
     GrGetClipBox(&x1, &y1, &x2, &y2);

@@ -37,9 +37,8 @@ __crt0_glob_function(char *arg)
 #endif
 
 /* gfx/icons/install.png. Linked only into the installer. */
-static const UiIcon ic_install = {
-    "install", finder_icon_install, finder_icon_install_16
-};
+static const UiIcon ic_install = {"install", finder_icon_install,
+                                  finder_icon_install_16};
 
 #define INST_W    420
 #define INST_H    360
@@ -180,8 +179,7 @@ lay_of(const UiWindow *w, Lay *L)
     }
     y = L->field_y + L->field_h + 8;
     L->footer_y = L->cy + L->ch - INST_PAD - UI_DEFAULT_RING - UI_BTN_H - 8;
-    btn_y = L->footer_y + 1
-          + (L->cy + L->ch - L->footer_y - 1 - UI_BTN_H) / 2;
+    btn_y = L->footer_y + 1 + (L->cy + L->ch - L->footer_y - 1 - UI_BTN_H) / 2;
     L->list_x = L->cx + INST_PAD;
     L->list_y = y;
     L->list_w = L->cw - 2 * INST_PAD;
@@ -197,8 +195,9 @@ lay_of(const UiWindow *w, Lay *L)
         L->vis = 1;
     }
     L->cancel_w = btn_w("Cancel");
-    L->inst_w = btn_w(g_page == PAGE_LOCATION ? "Install" :
-                       g_page == PAGE_FINISHED ? "Done" : "Next");
+    L->inst_w = btn_w(g_page == PAGE_LOCATION   ? "Install"
+                      : g_page == PAGE_FINISHED ? "Done"
+                                                : "Next");
     L->cancel_x = L->cx + INST_PAD;
     L->cancel_y = btn_y;
     L->inst_x = L->cx + L->cw - INST_PAD - UI_DEFAULT_RING - L->inst_w;
@@ -300,8 +299,8 @@ inval_button(const Lay *L, int which)
         return;
     }
     button_rect(L, which, &x, &y, &w);
-    inval_box(x - UI_DEFAULT_RING, y - UI_DEFAULT_RING,
-              w + 2 * UI_DEFAULT_RING, UI_BTN_H + 2 * UI_DEFAULT_RING);
+    inval_box(x - UI_DEFAULT_RING, y - UI_DEFAULT_RING, w + 2 * UI_DEFAULT_RING,
+              UI_BTN_H + 2 * UI_DEFAULT_RING);
 }
 
 static int
@@ -340,8 +339,7 @@ inval_chrome(const UiWindow *w, int old_focus, int old_sel, int old_top)
     }
     if (old_top != g_top) {
         inval_list(&L);
-    } else if (old_sel != g_sel
-               || (old_focus == HIT_ROW) != (g_focus == HIT_ROW)) {
+    } else if (old_sel != g_sel || (old_focus == HIT_ROW) != (g_focus == HIT_ROW)) {
         inval_row(&L, old_sel);
         inval_row(&L, g_sel);
     }
@@ -419,8 +417,9 @@ set_page(UiWindow *w, int page)
         w->y = (UI_SCREEN_H - w->h) / 2;
     }
     g_page = page;
-    g_focus = page == PAGE_LICENSE ? HIT_SCROLL
-        : page == PAGE_LOCATION ? (g_n > 0 ? HIT_ROW : HIT_FIELD) : HIT_INSTALL;
+    g_focus = page == PAGE_LICENSE    ? HIT_SCROLL
+              : page == PAGE_LOCATION ? (g_n > 0 ? HIT_ROW : HIT_FIELD)
+                                      : HIT_INSTALL;
     g_field.focused = g_focus == HIT_FIELD;
     g_field.w = 0;
     g_hit = HIT_NONE;
@@ -666,7 +665,7 @@ list_bar_move(UiWindow *w, int mx, int my)
         x = L.list_x + L.list_w - UI_SCROLL_W;
         over = ui_in_rect(mx, my, x,
                           g_list_part == LIST_BAR_UP ? L.list_y
-                              : L.list_y + L.list_h - UI_ARROW,
+                                                     : L.list_y + L.list_h - UI_ARROW,
                           UI_SCROLL_W, UI_ARROW);
         if (over != g_list_over) {
             g_list_over = over;
@@ -694,8 +693,8 @@ list_bar_release(UiWindow *w)
 static long
 list_bar_wake(long until)
 {
-    if ((g_list_part != LIST_BAR_UP && g_list_part != LIST_BAR_DOWN)
-        || !g_list_over || g_list_next == 0) {
+    if ((g_list_part != LIST_BAR_UP && g_list_part != LIST_BAR_DOWN) || !g_list_over
+        || g_list_next == 0) {
         return until;
     }
     if (g_list_next < until) {
@@ -796,15 +795,15 @@ hit_test(const UiWindow *w, int mx, int my)
         return HIT_BACK;
     }
     if (g_page == PAGE_LICENSE
-        && ui_in_rect(mx, my, L.lic_x + L.lic_w - UI_SCROLL_W,
-                      L.lic_y, UI_SCROLL_W, L.lic_h)) {
+        && ui_in_rect(mx, my, L.lic_x + L.lic_w - UI_SCROLL_W, L.lic_y, UI_SCROLL_W,
+                      L.lic_h)) {
         return HIT_SCROLL;
     }
     if (g_page != PAGE_LOCATION) {
         return HIT_NONE;
     }
-    if (ui_in_rect(mx, my, L.label_x, L.field_y,
-                   (L.field_x + L.field_w) - L.label_x, L.field_h)) {
+    if (ui_in_rect(mx, my, L.label_x, L.field_y, (L.field_x + L.field_w) - L.label_x,
+                   L.field_h)) {
         return HIT_FIELD;
     }
     if (row_at(&L, mx, my) >= 0) {
@@ -842,26 +841,23 @@ draw_location(UiWindow *w)
     lay_of(w, &L);
     clamp_list(L.vis);
     if (clip_hits(L.icon_x, L.icon_y, ICON_SIZE, ICON_SIZE)
-        || clip_hits(L.label_x, L.cy + INST_PAD,
-                     L.cw - (L.label_x - L.cx), ui_text_height())) {
+        || clip_hits(L.label_x, L.cy + INST_PAD, L.cw - (L.label_x - L.cx),
+                     ui_text_height())) {
         ui_icon_blit(L.icon_x, L.icon_y, &ic_install, 0);
-        ui_text(L.label_x, L.cy + INST_PAD,
-                "Copy DOS Finder onto a hard disk.", GrBlack(), GrWhite());
+        ui_text(L.label_x, L.cy + INST_PAD, "Copy DOS Finder onto a hard disk.",
+                GrBlack(), GrWhite());
     }
-    if (clip_hits(L.label_x, L.label_y, L.field_x + L.field_w - L.label_x,
-                  L.field_h)) {
+    if (clip_hits(L.label_x, L.label_y, L.field_x + L.field_w - L.label_x, L.field_h)) {
         ui_text(L.label_x, L.label_y, "Folder:", GrBlack(), GrWhite());
-        ui_field_draw(L.field_x, L.field_y, L.field_w, L.field_h,
-                      g_name, &g_field);
+        ui_field_draw(L.field_x, L.field_y, L.field_w, L.field_h, g_name, &g_field);
     }
     if (!clip_hits(L.list_x, L.list_y, L.list_w, L.list_h)) {
         return;
     }
 
-    ui_fill_white(L.list_x, L.list_y, L.list_x + L.list_w - 1,
-                  L.list_y + L.list_h - 1);
-    GrBox(L.list_x, L.list_y, L.list_x + L.list_w - 1,
-          L.list_y + L.list_h - 1, GrBlack());
+    ui_fill_white(L.list_x, L.list_y, L.list_x + L.list_w - 1, L.list_y + L.list_h - 1);
+    GrBox(L.list_x, L.list_y, L.list_x + L.list_w - 1, L.list_y + L.list_h - 1,
+          GrBlack());
     row_r = L.list_x + L.list_w - UI_SCROLL_W - 1;
     ic = icon_disk();
     for (i = 0; i < L.vis; i++) {
@@ -907,8 +903,8 @@ draw_location(UiWindow *w)
         pressed = 2;
     }
     top = g_list_hold ? g_list_hold_top : g_top;
-    ui_draw_vscroll(L.list_x + L.list_w - UI_SCROLL_W, L.list_y, L.list_h,
-                    top, L.vis, g_n, pressed);
+    ui_draw_vscroll(L.list_x + L.list_w - UI_SCROLL_W, L.list_y, L.list_h, top, L.vis,
+                    g_n, pressed);
 }
 
 static void
@@ -927,10 +923,9 @@ draw_install(UiWindow *w)
             ui_text(L.lic_x, L.cy + INST_PAD, "License", GrBlack(), GrWhite());
         }
         if (clip_hits(L.lic_x - INST_LIC_OUTSET, L.lic_y - INST_LIC_OUTSET,
-                      L.lic_w + 2 * INST_LIC_OUTSET,
-                      L.lic_h + 2 * INST_LIC_OUTSET)) {
-            GrBox(L.lic_x, L.lic_y, L.lic_x + L.lic_w - 1,
-                  L.lic_y + L.lic_h - 1, GrBlack());
+                      L.lic_w + 2 * INST_LIC_OUTSET, L.lic_h + 2 * INST_LIC_OUTSET)) {
+            GrBox(L.lic_x, L.lic_y, L.lic_x + L.lic_w - 1, L.lic_y + L.lic_h - 1,
+                  GrBlack());
             s = g_license_text;
             row = 0;
             y = L.lic_y + 4;
@@ -938,16 +933,15 @@ draw_install(UiWindow *w)
                 s = license_line(s, L.lic_cols, line);
                 if (row >= g_license_top) {
                     if (clip_hits(L.lic_x + 4, y, L.lic_cols * 8, 14)) {
-                        ui_text_font(&GrFont_PC8x14, L.lic_x + 4, y, line,
-                                     GrBlack(), GrWhite());
+                        ui_text_font(&GrFont_PC8x14, L.lic_x + 4, y, line, GrBlack(),
+                                     GrWhite());
                     }
                     y += 14;
                 }
                 row++;
             }
-            ui_draw_vscroll(L.lic_x + L.lic_w - UI_SCROLL_W, L.lic_y,
-                             L.lic_h, g_license_top, L.lic_vis,
-                             license_rows(&L), 0);
+            ui_draw_vscroll(L.lic_x + L.lic_w - UI_SCROLL_W, L.lic_y, L.lic_h,
+                            g_license_top, L.lic_vis, license_rows(&L), 0);
             if (g_focus == HIT_SCROLL) {
                 ui_draw_focus_outline(L.lic_x, L.lic_y, L.lic_w, L.lic_h,
                                       INST_LIC_OUTSET);
@@ -958,8 +952,8 @@ draw_install(UiWindow *w)
                             L.cx + L.cw - INST_PAD - L.label_x, 80)) {
         ui_icon_blit(L.icon_x, L.icon_y, &ic_install, 0);
         cols = (L.cx + L.cw - INST_PAD - L.label_x) / 8;
-        ui_text(L.label_x, L.cy + INST_PAD,
-                "DOS Finder is installed in", GrBlack(), GrWhite());
+        ui_text(L.label_x, L.cy + INST_PAD, "DOS Finder is installed in", GrBlack(),
+                GrWhite());
         dos_path(path, g_inst_path);
         fs_fit_path(line, sizeof(line), path, cols);
         ui_text(L.label_x, L.cy + INST_PAD + 18, line, GrBlack(), GrWhite());
@@ -967,12 +961,10 @@ draw_install(UiWindow *w)
         if (strlen(command) <= (size_t)cols) {
             ui_text(L.label_x, L.cy + INST_PAD + 48,
                     "At the DOS prompt, type:", GrBlack(), GrWhite());
-            ui_text(L.label_x, L.cy + INST_PAD + 66, command,
-                    GrBlack(), GrWhite());
+            ui_text(L.label_x, L.cy + INST_PAD + 66, command, GrBlack(), GrWhite());
         } else {
             ui_text(L.label_x, L.cy + INST_PAD + 48,
-                    "The full command appears after Done.",
-                    GrBlack(), GrWhite());
+                    "The full command appears after Done.", GrBlack(), GrWhite());
         }
     }
     if (clip_hits(L.cx, L.footer_y, L.cw, 1)) {
@@ -987,17 +979,16 @@ draw_install(UiWindow *w)
     }
     if (g_page == PAGE_LOCATION
         && clip_hits(L.back_x - UI_DEFAULT_RING, L.inst_y - UI_DEFAULT_RING,
-                     L.back_w + 2 * UI_DEFAULT_RING,
-                     UI_BTN_H + 2 * UI_DEFAULT_RING)) {
+                     L.back_w + 2 * UI_DEFAULT_RING, UI_BTN_H + 2 * UI_DEFAULT_RING)) {
         ui_draw_button(L.back_x, L.inst_y, L.back_w, UI_BTN_H, "Back",
                        g_hit == HIT_BACK && g_over, g_focus == HIT_BACK);
     }
     if (clip_hits(L.inst_x - UI_DEFAULT_RING, L.inst_y - UI_DEFAULT_RING,
-                  L.inst_w + 2 * UI_DEFAULT_RING,
-                  UI_BTN_H + 2 * UI_DEFAULT_RING)) {
+                  L.inst_w + 2 * UI_DEFAULT_RING, UI_BTN_H + 2 * UI_DEFAULT_RING)) {
         ui_draw_button(L.inst_x, L.inst_y, L.inst_w, UI_BTN_H,
-                       g_page == PAGE_LOCATION ? "Install" :
-                       g_page == PAGE_FINISHED ? "Done" : "Next",
+                       g_page == PAGE_LOCATION   ? "Install"
+                       : g_page == PAGE_FINISHED ? "Done"
+                                                 : "Next",
                        g_hit == HIT_INSTALL && g_over,
                        g_focus != HIT_BACK && g_focus != HIT_CANCEL);
     }
@@ -1011,8 +1002,8 @@ hook_pump(void *ctx)
 }
 
 static void
-hook_discover(void *ctx, const char *title, const char *path,
-              unsigned long nfiles, unsigned long ndirs)
+hook_discover(void *ctx, const char *title, const char *path, unsigned long nfiles,
+              unsigned long ndirs)
 {
     (void)ctx;
     fileui_progress_discover(title, path, nfiles, ndirs);
@@ -1077,8 +1068,7 @@ copy_error(int e, const char *missing, char msg[UI_MSG_N])
         return "DOS Finder is already in that folder.";
     }
     if (e == ENOENT && missing[0] != '\0') {
-        snprintf(msg, UI_MSG_N, "%s was not found next to the installer.",
-                 missing);
+        snprintf(msg, UI_MSG_N, "%s was not found next to the installer.", missing);
         return msg;
     }
     if (e == EINVAL) {
@@ -1108,7 +1098,7 @@ do_install(UiWindow *w)
 {
     UiState *ui;
     FsHooks h;
-    char missing[INSTALL_NAME_N], dest[FS_PATH_N];
+    char missing[FS_PATH_N], dest[FS_PATH_N];
     char msg[UI_MSG_N];
     int letter, e;
 
@@ -1148,8 +1138,7 @@ do_install(UiWindow *w)
 static int
 confirm_quit(void)
 {
-    if (!g_installed &&
-        ui_confirm("Cancel installation and quit?", "No", "Yes") != 2) {
+    if (!g_installed && ui_confirm("Cancel installation and quit?", "No", "Yes") != 2) {
         return 0;
     }
     g_quit = 1;
@@ -1207,16 +1196,16 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
     if (hit == HIT_SCROLL) {
         track = L.lic_h - 2 * UI_ARROW;
         thumb = ui_thumb_len(track, L.lic_vis, license_rows(&L));
-        pos = ui_thumb_pos(track, thumb, g_license_top,
-                           L.lic_vis, license_rows(&L));
+        pos = ui_thumb_pos(track, thumb, g_license_top, L.lic_vis, license_rows(&L));
         sy = L.lic_y + UI_ARROW + pos;
         g_scroll_drag = my >= sy && my < sy + thumb;
         g_scroll_offset = my - sy;
         if (!g_scroll_drag) {
-            license_scroll(&L, g_license_top +
-                           (my < L.lic_y + UI_ARROW ? -1 :
-                            my >= L.lic_y + L.lic_h - UI_ARROW ? 1 :
-                            my < sy ? -L.lic_vis : L.lic_vis));
+            license_scroll(&L, g_license_top
+                                   + (my < L.lic_y + UI_ARROW              ? -1
+                                      : my >= L.lic_y + L.lic_h - UI_ARROW ? 1
+                                      : my < sy ? -L.lic_vis
+                                                : L.lic_vis));
         }
         g_hit = HIT_SCROLL;
         ui = ui_get();
@@ -1233,8 +1222,8 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
         ui->track_win = win_index(w);
         place_field(&L);
         if (ui_in_rect(mx, my, L.field_x, L.field_y, L.field_w, L.field_h)) {
-            ui_field_press(g_name, &g_field, mx, my,
-                           ui_field_text_x(L.field_x), t, shift);
+            ui_field_press(g_name, &g_field, mx, my, ui_field_text_x(L.field_x), t,
+                           shift);
         } else {
             g_field.focused = 1;
             ui_field_key(g_name, &g_field, GrKey_Control_A, 0);
@@ -1246,8 +1235,7 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
     if (hit == HIT_ROW && row >= 0) {
         g_field.focused = 0;
         if (row == g_sel && g_last_row == row
-            && t - g_last_click < (long)ui_dblclick_ms()
-            && t >= g_last_click) {
+            && t - g_last_click < (long)ui_dblclick_ms() && t >= g_last_click) {
             g_last_click = 0;
             g_last_row = -1;
             inval_chrome(w, old_focus, old_sel, old_top);
@@ -1292,8 +1280,9 @@ on_move(UiWindow *w, int mx, int my)
             range = track - thumb;
             maxs = license_rows(&L) - L.lic_vis;
             if (range > 0 && maxs > 0) {
-                license_scroll(&L, (int)((long)(my - L.lic_y - UI_ARROW
-                                - g_scroll_offset) * maxs / range));
+                license_scroll(&L,
+                               (int)((long)(my - L.lic_y - UI_ARROW - g_scroll_offset)
+                                     * maxs / range));
             }
         }
         return;
@@ -1334,8 +1323,8 @@ on_release(UiWindow *w, int mx, int my)
     g_hit = HIT_NONE;
     g_over = 0;
     hit = hit_test(w, mx, my);
-    if (was_over && (which == HIT_CANCEL || which == HIT_INSTALL
-                     || which == HIT_BACK)) {
+    if (was_over
+        && (which == HIT_CANCEL || which == HIT_INSTALL || which == HIT_BACK)) {
         lay_of(w, &L);
         inval_button(&L, which);
     }
@@ -1357,13 +1346,21 @@ step_focus(UiWindow *w, int direction)
     int order[5], n, old_focus, old_sel, old_top;
 
     n = 0;
-    if (g_page == PAGE_LICENSE) order[n++] = HIT_SCROLL;
+    if (g_page == PAGE_LICENSE) {
+        order[n++] = HIT_SCROLL;
+    }
     if (g_page == PAGE_LOCATION) {
         order[n++] = HIT_FIELD;
-        if (g_n > 0) order[n++] = HIT_ROW;
+        if (g_n > 0) {
+            order[n++] = HIT_ROW;
+        }
     }
-    if (g_page != PAGE_FINISHED) order[n++] = HIT_CANCEL;
-    if (g_page == PAGE_LOCATION) order[n++] = HIT_BACK;
+    if (g_page != PAGE_FINISHED) {
+        order[n++] = HIT_CANCEL;
+    }
+    if (g_page == PAGE_LOCATION) {
+        order[n++] = HIT_BACK;
+    }
     order[n++] = HIT_INSTALL;
     old_focus = g_focus;
     old_sel = g_sel;
@@ -1427,11 +1424,16 @@ install_event(UiWindow *w, GrEvent *ev)
             return 1;
         }
         if (k == GrKey_Return || k == '\n' || k == '\r'
-            || (k == ' ' && (g_focus == HIT_CANCEL || g_focus == HIT_BACK
-                             || g_focus == HIT_INSTALL))) {
-            if (g_focus == HIT_CANCEL) quit_install(w);
-            else if (g_focus == HIT_BACK) set_page(w, g_page - 1);
-            else next_page(w);
+            || (k == ' '
+                && (g_focus == HIT_CANCEL || g_focus == HIT_BACK
+                    || g_focus == HIT_INSTALL))) {
+            if (g_focus == HIT_CANCEL) {
+                quit_install(w);
+            } else if (g_focus == HIT_BACK) {
+                set_page(w, g_page - 1);
+            } else {
+                next_page(w);
+            }
             return 1;
         }
         if (g_page == PAGE_LICENSE && g_focus == HIT_SCROLL) {
@@ -1572,8 +1574,7 @@ open_install(void)
     if (y < UI_MENUBAR_H) {
         y = UI_MENUBAR_H;
     }
-    idx = app_window_create(UI_WK_DIALOG, "Install DOS Finder",
-                           x, y, INST_W, INST_H);
+    idx = app_window_create(UI_WK_DIALOG, "Install DOS Finder", x, y, INST_W, INST_H);
     if (idx < 0) {
         return -1;
     }
@@ -1618,7 +1619,8 @@ print_run_hint(void)
     cputs("\r\n\r\n");
 #else
     printf("\nDOS Finder is installed in %s.\n\nAt the DOS prompt, type:"
-           "\n\n%s\n\n", path, command);
+           "\n\n%s\n\n",
+           path, command);
 #endif
 }
 
@@ -1772,8 +1774,8 @@ parse_options(int argc, char **argv, InstallOptions *opts)
             if (opts->dest != NULL) {
                 return "Specify /d only once.";
             }
-            if (i + 1 >= argc || argv[i + 1][0] == '\0'
-                || argv[i + 1][0] == '/' || argv[i + 1][0] == '-') {
+            if (i + 1 >= argc || argv[i + 1][0] == '\0' || argv[i + 1][0] == '/'
+                || argv[i + 1][0] == '-') {
                 return "/d requires a destination such as C:\\FINDER.";
             }
             opts->dest = argv[++i];
@@ -1815,9 +1817,8 @@ confirm_destination(const char *dest)
 }
 
 static void
-console_copy_update(void *ctx, const char *src, const char *dest,
-                    unsigned long done, unsigned long total,
-                    unsigned long n_done, unsigned long n_total)
+console_copy_update(void *ctx, const char *src, const char *dest, unsigned long done,
+                    unsigned long total, unsigned long n_done, unsigned long n_total)
 {
     char *last = ctx;
     char name[FS_NAME_N];
@@ -1841,9 +1842,9 @@ console_copy_update(void *ctx, const char *src, const char *dest,
 static int
 install_console(const char *dest)
 {
-    FsHooks hooks = { 0 };
+    FsHooks hooks = {0};
     char last[FS_PATH_N] = "";
-    char missing[INSTALL_NAME_N], msg[UI_MSG_N];
+    char missing[FS_PATH_N], msg[UI_MSG_N];
     char path[FS_PATH_N], command[INSTALL_COMMAND_N];
     int e;
 
@@ -1870,8 +1871,8 @@ list_bar_tick(void)
     Lay L;
     long now;
 
-    if ((g_list_part != LIST_BAR_UP && g_list_part != LIST_BAR_DOWN)
-        || !g_list_over || g_list_next == 0) {
+    if ((g_list_part != LIST_BAR_UP && g_list_part != LIST_BAR_DOWN) || !g_list_over
+        || g_list_next == 0) {
         return;
     }
     ui = ui_get();
@@ -1910,7 +1911,7 @@ main(int argc, char **argv)
     char dest[FS_PATH_N];
     char paths[INSTALL_MAX_FILES][FS_PATH_N];
     char names[INSTALL_MAX_FILES][INSTALL_NAME_N];
-    char missing[INSTALL_NAME_N];
+    char missing[FS_PATH_N];
     char msg[UI_MSG_N];
     int n, result, idx;
     unsigned long started;
@@ -1939,11 +1940,11 @@ main(int argc, char **argv)
     if (opts.dest != NULL) {
         started = plat_msec();
         result = plat_user_path(opts.dest, dest, sizeof(dest));
-        plat_log_step(started, "Install destination %s: error %d (%s)",
-                      opts.dest, result, result ? fs_err_text(result) : dest);
+        plat_log_step(started, "Install destination %s: error %d (%s)", opts.dest,
+                      result, result ? fs_err_text(result) : dest);
         if (result != 0) {
-            fprintf(stderr, "Invalid installation directory %s. %s\n",
-                    opts.dest, fs_err_text(result));
+            fprintf(stderr, "Invalid installation directory %s. %s\n", opts.dest,
+                    fs_err_text(result));
             plat_shutdown();
             return 1;
         }
@@ -1983,8 +1984,8 @@ main(int argc, char **argv)
         ui_frame();
         hooks = copy_hooks();
         result = install_copy_to(NULL, dest, &hooks,
-                                 opts.replace ? NULL : confirm_destination,
-                                 missing, sizeof(missing));
+                                 opts.replace ? NULL : confirm_destination, missing,
+                                 sizeof(missing));
         if (result != 0) {
             if (result == FS_ERR_CANCEL) {
                 plat_log("Quit");
@@ -2004,6 +2005,10 @@ main(int argc, char **argv)
         if (result != 0) {
             return alert_stop(copy_error(result, missing, msg));
         }
+        result = install_modules(NULL, missing, sizeof(missing));
+        if (result != 0) {
+            return alert_stop(copy_error(result, missing, msg));
+        }
         g_n = install_hard_disks(g_letters, FS_MAX_VOLS);
         plat_log("installer: %d hard disks", g_n);
         if (g_n <= 0) {
@@ -2018,6 +2023,7 @@ main(int argc, char **argv)
 
     ui = ui_get();
     while (!g_quit) {
+        perf_loop_begin();
         if (ui->dirty || ui_is_tracking()) {
             long horizon, soon;
 
@@ -2050,6 +2056,7 @@ main(int argc, char **argv)
         if (ui->dirty || ui_is_tracking()) {
             ui_frame();
         }
+        perf_loop_end();
         ui_clock_refresh();
     }
 

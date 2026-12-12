@@ -25,8 +25,8 @@ draw_desk_icon(const UiDeskIcon *ic)
     }
     ui_icon_blit(ic->x, ic->y, ic->icon, inv);
     if (ic->badge.draw && ic->badge.w <= UI_ICON && ic->badge.h <= UI_ICON) {
-        ic->badge.draw(ic->x + UI_ICON - ic->badge.w,
-                         ic->y + UI_ICON - ic->badge.h, inv);
+        ic->badge.draw(ic->x + UI_ICON - ic->badge.w, ic->y + UI_ICON - ic->badge.h,
+                       inv);
     }
     lx = ic->x + UI_ICON / 2;
     ly = ic->y + UI_ICON + UI_ICON_LABEL_GAP;
@@ -51,8 +51,8 @@ ui_draw_desktop_in(int x, int y, int w, int h)
         ui_fill_desktop(x, y1, x + w - 1, y2);
     }
     for (i = 0; i < ui->ndesk; i++) {
-        ui_icon_bounds(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label,
-                       UI_SCREEN_W, &bx, &by, &bw, &bh);
+        ui_icon_bounds(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label, UI_SCREEN_W,
+                       &bx, &by, &bw, &bh);
         if (!ui_damage_overlap(bx, by, bw, bh, x, y, w, h)) {
             continue;
         }

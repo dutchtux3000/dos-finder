@@ -24,16 +24,30 @@ int __real_findfirst(const char *spec, struct ffblk *ff, int attr);
 int __wrap___dpmi_int(int vector, __dpmi_regs *r);
 int __real___dpmi_int(int vector, __dpmi_regs *r);
 
-int __wrap_plat_list_drives(char *letters, int max)
-{ if (max < 1) return 0; letters[0] = 'D'; return 1; }
-int __wrap_plat_drive_kind(int letter)
-{ return letter == 'D' ? PLAT_DRIVE_CDROM : PLAT_DRIVE_FLOPPY; }
-int __wrap__is_cdrom_drive(int drive) { return drive == 4; }
+int
+__wrap_plat_list_drives(char *letters, int max)
+{
+    if (max < 1) return 0;
+    letters[0] = 'D';
+    return 1;
+}
+int
+__wrap_plat_drive_kind(int letter)
+{
+    return letter == 'D' ? PLAT_DRIVE_CDROM : PLAT_DRIVE_FLOPPY;
+}
+int
+__wrap__is_cdrom_drive(int drive)
+{
+    return drive == 4;
+}
 
 unsigned
 __wrap__dos_getdiskfree(unsigned drive, struct diskfree_t *df)
 {
-    if (drive != 4) failures++;
+    if (drive != 4) {
+        failures++;
+    }
     ready = 1;
     if (no_space) return 1;
     memset(df, 0, sizeof(*df));
@@ -47,8 +61,13 @@ int
 __wrap_findfirst(const char *spec, struct ffblk *ff, int attr)
 {
     if (spec[0] == 'C' || spec[0] == 'A') return __real_findfirst(spec, ff, attr);
-    if (strcmp(spec, "D:/*.*") != 0 || attr != FA_LABEL) failures++;
-    if (!ready || no_label) { errno = ENOENT; return -1; }
+    if (strcmp(spec, "D:/*.*") != 0 || attr != FA_LABEL) {
+        failures++;
+    }
+    if (!ready || no_label) {
+        errno = ENOENT;
+        return -1;
+    }
     memset(ff, 0, sizeof(*ff));
     ff->ff_attrib = FA_LABEL;
     strcpy(ff->ff_name, "TESTDISC.123");
@@ -66,7 +85,9 @@ __wrap___dpmi_int(int vector, __dpmi_regs *r)
     unsigned char fcb_data[44], current_path[260];
     __dpmi_regs query;
 
-    if (vector == 0x21 && r->h.ah == 0x10) label_closes++;
+    if (vector == 0x21 && r->h.ah == 0x10) {
+        label_closes++;
+    }
     if (vector == 0x21 && (r->h.ah == 0x17 || r->h.ah == 0x16)) {
         label_writes++;
         /* DOSBox-X accepts this operation from a subdirectory. Real
@@ -81,14 +102,22 @@ __wrap___dpmi_int(int vector, __dpmi_regs *r)
         query.h.dl = fcb_data[7];
         query.x.ds = (unsigned short)(query_address >> 4);
         query.x.si = (unsigned short)(query_address & 15);
-        if (__real___dpmi_int(0x21, &query) != 0 || (query.x.flags & 1)) failures++;
+        if (__real___dpmi_int(0x21, &query) != 0 || (query.x.flags & 1)) {
+            failures++;
+        }
         dosmemget(query_address, sizeof(current_path), current_path);
-        if (current_path[0] != '\0') failures++;
-        if (label_failure == 1) { r->h.al = 0xff; return 0; }
+        if (current_path[0] != '\0') {
+            failures++;
+        }
+        if (label_failure == 1) {
+            r->h.al = 0xff;
+            return 0;
+        }
         if (label_failure == 2) return -1;
     }
     if (vector == 0x21 && r->x.ax == 0x5900 && label_failure == 1) {
-        r->x.ax = 19; return 0;
+        r->x.ax = 19;
+        return 0;
     }
     if (vector == 0x21 && r->h.ah == 0x16 && !label_failure) {
         fcb_address = ((unsigned long)r->x.ds << 4) + r->x.dx;
@@ -101,21 +130,37 @@ __wrap___dpmi_int(int vector, __dpmi_regs *r)
         return __real___dpmi_int(vector, r);
     }
     reads++;
-    if (r->x.cx != 3) failures++;
-    if (vtoc_mode == 0) { r->x.flags |= 1; r->x.ax = 21; return 0; }
+    if (r->x.cx != 3) {
+        failures++;
+    }
+    if (vtoc_mode == 0) {
+        r->x.flags |= 1;
+        r->x.ax = 21;
+        return 0;
+    }
     if (vtoc_mode == 5) return -1;
-    if (vtoc_mode == 9) return 0; /* unsupported call, no buffer write */
+    if (vtoc_mode == 9) {
+        return 0; /* unsupported call, no buffer write */
+    }
     memset(vd, 0, sizeof(vd));
     type = r->x.dx == 0 && vtoc_mode == 2 ? 0 : 1;
-    if (vtoc_mode == 8) type = 0;
-    if (vtoc_mode == 4) type = 255;
+    if (vtoc_mode == 8) {
+        type = 0;
+    }
+    if (vtoc_mode == 4) {
+        type = 255;
+    }
     offset = vtoc_mode == 3 ? 48 : 40;
     vd[offset - 40] = (unsigned char)type;
     memcpy(vd + offset - 39, vtoc_mode == 3 ? "CDROM" : "CD001", 5);
     vd[offset - 34] = 1;
     memset(vd + offset, ' ', 32);
-    if (vtoc_mode != 6) memcpy(vd + offset, "DISC_WITH_A_LONG_LABEL", 22);
-    if (vtoc_mode == 7) vd[1] = '?';
+    if (vtoc_mode != 6) {
+        memcpy(vd + offset, "DISC_WITH_A_LONG_LABEL", 22);
+    }
+    if (vtoc_mode == 7) {
+        vd[1] = '?';
+    }
     dosmemput(vd, sizeof(vd), ((unsigned long)r->x.es << 4) + r->x.bx);
     r->x.flags &= ~1;
     r->x.ax = (unsigned short)type;
@@ -125,7 +170,10 @@ __wrap___dpmi_int(int vector, __dpmi_regs *r)
 static void
 expect(int ok, const char *message)
 {
-    if (!ok) { fprintf(out, "FAIL %s\n", message); failures++; }
+    if (!ok) {
+        fprintf(out, "FAIL %s\n", message);
+        failures++;
+    }
 }
 
 int
@@ -150,8 +198,8 @@ main(int argc, char **argv)
     expect(plat_volume_label('D', label, sizeof(label)) != 0 && reads == 0,
            "startup label query does not touch CD");
     fs_volume_read_media('D');
-    expect(v->media && strcmp(v->label, "TESTDISC123") == 0
-           && v->total_k == 2468 && reads == 0,
+    expect(v->media && strcmp(v->label, "TESTDISC123") == 0 && v->total_k == 2468
+               && reads == 0,
            "first open initializes media before label lookup");
     no_space = 1;
     fs_volume_read_media('D');
@@ -163,13 +211,14 @@ main(int argc, char **argv)
         vtoc_mode = mode;
         reads = 0;
         fs_volume_read_media('D');
-        expect(v->media && strcmp(v->label, "DISC_WITH_A") == 0
-               && v->total_k == 2468 && reads == (mode == 2 ? 2 : 1),
+        expect(v->media && strcmp(v->label, "DISC_WITH_A") == 0 && v->total_k == 2468
+                   && reads == (mode == 2 ? 2 : 1),
                "ISO, boot descriptor, and High Sierra fallback");
     }
     vtoc_mode = 1;
     expect(plat_media_label('d', small, sizeof(small)) == 0
-           && strcmp(small, "DIS") == 0, "small buffer and lowercase drive");
+               && strcmp(small, "DIS") == 0,
+           "small buffer and lowercase drive");
     for (mode = 4; mode <= 7; mode++) {
         vtoc_mode = mode;
         expect(plat_media_label('D', label, sizeof(label)) != 0 && !label[0],
@@ -198,18 +247,23 @@ main(int argc, char **argv)
     label_closes = 0;
     expect(plat_set_volume_label('C', "FIRST LABEL") == 0,
            "native creation of previously absent label");
-    expect(label_closes == label_opened, "created label FCB is closed when DOS opens it");
+    expect(label_closes == label_opened,
+           "created label FCB is closed when DOS opens it");
     expect(plat_volume_label('C', label, sizeof(label)) == 0
-           && strcmp(label, "FIRST LABEL") == 0, "created label is readable");
-    expect(getcwd(original_dir, sizeof(original_dir)) != NULL, "save initial directory");
+               && strcmp(label, "FIRST LABEL") == 0,
+           "created label is readable");
+    expect(getcwd(original_dir, sizeof(original_dir)) != NULL,
+           "save initial directory");
     original_drive = getdisk();
-    expect(mkdir("C:/LABELDIR", 0700) == 0 || errno == EEXIST, "create working directory");
+    expect(mkdir("C:/LABELDIR", 0700) == 0 || errno == EEXIST,
+           "create working directory");
     expect(chdir("C:/LABELDIR") == 0, "launch context inside a subdirectory");
     expect(getcwd(rename_dir, sizeof(rename_dir)) != NULL, "save rename directory");
     expect(plat_set_volume_label('C', "SECOND NAME") == 0,
            "native rename of existing label");
     expect(plat_volume_label('C', label, sizeof(label)) == 0
-           && strcmp(label, "SECOND NAME") == 0, "renamed label is readable");
+               && strcmp(label, "SECOND NAME") == 0,
+           "renamed label is readable");
     dir = opendir("C:/");
     expect(dir != NULL, "open drive directory for label rename");
     if (dir != NULL) {
@@ -226,15 +280,17 @@ main(int argc, char **argv)
         char old_floppy[12];
         expect(plat_media_label('A', old_floppy, sizeof(old_floppy)) == 0,
                "save floppy label");
-        expect(mkdir("A:/LABELDIR", 0700) == 0 || errno == EEXIST, "create floppy working directory");
+        expect(mkdir("A:/LABELDIR", 0700) == 0 || errno == EEXIST,
+               "create floppy working directory");
         expect(chdir("A:/LABELDIR") == 0 && chdir("C:/LABELDIR") == 0,
                "set different current directories on floppy and hard disk");
         expect(plat_set_volume_label('A', "FLOPPY2026") == 0 && getdisk() == 2,
                "rename floppy while another drive is current");
         expect(plat_media_label('A', label, sizeof(label)) == 0
-               && strcmp(label, "FLOPPY2026") == 0, "floppy rename is readable");
+                   && strcmp(label, "FLOPPY2026") == 0,
+               "floppy rename is readable");
         expect(chdir("A:.") == 0 && getcwd(current_dir, sizeof(current_dir)) != NULL
-               && plat_pathcasecmp(current_dir, "A:/LABELDIR") == 0,
+                   && plat_pathcasecmp(current_dir, "A:/LABELDIR") == 0,
                "floppy per-drive directory is restored");
         expect(plat_set_volume_label('A', old_floppy) == 0, "restore floppy label");
         expect(chdir("A:/") == 0 && chdir("C:/LABELDIR") == 0,
@@ -249,11 +305,13 @@ main(int argc, char **argv)
     expect(plat_set_volume_label('C', "FAILED") == EIO,
            "interrupt failure reports error");
     label_failure = 0;
-    expect(getcwd(current_dir, sizeof(current_dir)) != NULL
-           && strcmp(current_dir, rename_dir) == 0,
-           "success, write protection, and interrupt failure restore current directory");
+    expect(
+        getcwd(current_dir, sizeof(current_dir)) != NULL
+            && strcmp(current_dir, rename_dir) == 0,
+        "success, write protection, and interrupt failure restore current directory");
     expect(plat_volume_label('C', label, sizeof(label)) == 0
-           && strcmp(label, "SECOND NAME") == 0, "failures preserve previous label");
+               && strcmp(label, "SECOND NAME") == 0,
+           "failures preserve previous label");
     expect(plat_set_volume_label('C', "123456789012") == EINVAL,
            "platform rejects oversized label");
     expect(plat_set_volume_label('D', "NO WRITE") == EROFS,
@@ -268,11 +326,21 @@ main(int argc, char **argv)
     expect(log != NULL, "opt-in media log opens");
     if (log != NULL) {
         while (fgets(line, sizeof(line), log) != NULL) {
-            if (strstr(line, "volume rename C: label query found 1")) saw_label_query = 1;
-            if (strstr(line, "FCB 17 failed, DOS error 19 class")) saw_fcb_failure = 1;
-            if (strstr(line, "CD-ROM D: reading volume descriptor")) saw_query = 1;
-            if (strstr(line, "error 21 (drive not ready)")) saw_ready_error = 1;
-            if (strstr(line, "media D: size error") && strstr(line, " ms)")) saw_timing = 1;
+            if (strstr(line, "volume rename C: label query found 1")) {
+                saw_label_query = 1;
+            }
+            if (strstr(line, "FCB 17 failed, DOS error 19 class")) {
+                saw_fcb_failure = 1;
+            }
+            if (strstr(line, "CD-ROM D: reading volume descriptor")) {
+                saw_query = 1;
+            }
+            if (strstr(line, "error 21 (drive not ready)")) {
+                saw_ready_error = 1;
+            }
+            if (strstr(line, "media D: size error") && strstr(line, " ms)")) {
+                saw_timing = 1;
+            }
         }
         fclose(log);
     }

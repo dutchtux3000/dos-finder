@@ -21,21 +21,16 @@ app_run_pending(void)
 static void
 queue_launch(const char *target, const char *dir)
 {
-    UiState *ui;
     char request[PLAT_PATH_N];
     FILE *fp;
-    int i, error;
+    int error;
     unsigned long started;
 
     if (snprintf(request, sizeof(request), "%s/RUN.REQ", dir) >= (int)sizeof(request)) {
         ui_error("The launcher directory path is too long.");
         return;
     }
-    ui = ui_get();
-    for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_DOCUMENT
-            && !editor_confirm_close(&ui->windows[i])) return;
-    }
+    if (!app_confirm_exit()) return;
     started = plat_msec();
     plat_log("run prepare begin path=%s", target);
     if (session_save_run(dir) != 0) {
@@ -46,12 +41,16 @@ queue_launch(const char *target, const char *dir)
     error = fp == NULL ? errno : 0;
     if (fp != NULL) {
         if (fprintf(fp, "%s\n%d %d %d\n", target, GrScreenX(), GrScreenY(),
-                    finder_screen_bpp()) < 0) error = errno ? errno : EIO;
-        if (fclose(fp) != 0 && !error) error = errno ? errno : EIO;
+                    finder_screen_bpp())
+            < 0) {
+            error = errno ? errno : EIO;
+        }
+        if (fclose(fp) != 0 && !error) {
+            error = errno ? errno : EIO;
+        }
     }
-    plat_log_step(started, "run prepare path=%s result=%s error=%d (%s)",
-                  target, error ? "failed" : "ok", error,
-                  error ? strerror(error) : "none");
+    plat_log_step(started, "run prepare path=%s result=%s error=%d (%s)", target,
+                  error ? "failed" : "ok", error, error ? strerror(error) : "none");
     if (error) {
         remove(request);
         ui_error("Cannot write the program launch request.");
@@ -85,7 +84,8 @@ app_run_program(const char *logical)
     if (g_pending || logical == NULL || !fs_is_app_name(logical)) return -1;
     dot = strrchr(logical, '.');
     bat = dot != NULL && plat_pathcasecmp(dot, ".BAT") == 0;
-    snprintf(msg, sizeof(msg), "Run \"%s\"? Finder will close and return afterward.", logical);
+    snprintf(msg, sizeof(msg), "Run \"%s\"? Finder will close and return afterward.",
+             logical);
     answer = bat ? ui_confirm3(msg, "Edit", "Cancel", "Run")
                  : ui_confirm(msg, "Cancel", "Run");
     if (bat && answer == 1) return editor_open_text(logical);

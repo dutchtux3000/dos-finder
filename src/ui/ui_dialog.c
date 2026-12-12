@@ -2,6 +2,7 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
+#include "platform/perf.h"
 #include "platform/plat.h"
 
 static int g_field_drag;
@@ -58,7 +59,7 @@ field_ready(const UiDialog *d)
         return 0;
     }
     return (int)strlen(d->field) <= d->edit.maxlen
-        && (!d->validate || d->validate(d->validate_ctx, d->field));
+           && (!d->validate || d->validate(d->validate_ctx, d->field));
 }
 
 static void
@@ -180,11 +181,21 @@ dialog_button_ids(const UiDialog *d, int *ids)
     int n;
 
     n = 0;
-    if (d->btn_mid[0] && !d->btn_midleft[0]) ids[n++] = 3;
-    if (d->btn_left[0]) ids[n++] = 1;
-    if (d->btn_midleft[0]) ids[n++] = 4;
-    if (d->btn_mid[0] && d->btn_midleft[0]) ids[n++] = 3;
-    if (d->btn_right[0]) ids[n++] = 2;
+    if (d->btn_mid[0] && !d->btn_midleft[0]) {
+        ids[n++] = 3;
+    }
+    if (d->btn_left[0]) {
+        ids[n++] = 1;
+    }
+    if (d->btn_midleft[0]) {
+        ids[n++] = 4;
+    }
+    if (d->btn_mid[0] && d->btn_midleft[0]) {
+        ids[n++] = 3;
+    }
+    if (d->btn_right[0]) {
+        ids[n++] = 2;
+    }
     return n;
 }
 
@@ -214,7 +225,9 @@ fit_buttons(UiDialog *d)
 
     n = dialog_button_ids(d, ids);
     width = 24 + (n - 1) * 12;
-    for (i = 0; i < n; i++) width += button_width(d, ids[i]);
+    for (i = 0; i < n; i++) {
+        width += button_width(d, ids[i]);
+    }
     if (width > d->w) {
         d->w = width;
         d->x = (UI_SCREEN_W - d->w) / 2;
@@ -337,12 +350,7 @@ ui_draw_dialog(void)
     ow = d->w + 2 * UI_DIALOG_FRAME;
     oh = d->h + 2 * UI_DIALOG_FRAME;
 
-    ui_drop_shadow(ox, oy, ow, oh);
-    ui_fill_black(ox, oy, ox + ow - 1, oy + oh - 1);
-    ui_fill_white(ox + 1, oy + 1, ox + ow - 2, oy + oh - 2);
-    /* 1 px outer line, 2 px white gap, 2 px inner line. */
-    ui_fill_black(ox + 3, oy + 3, ox + ow - 4, oy + oh - 4);
-    ui_fill_white(d->x, d->y, d->x + d->w - 1, d->y + d->h - 1);
+    ui_draw_modal_frame(ox, oy, ow, oh);
 
     if (d->icon) {
         ui_icon_blit(d->x + UI_DIALOG_ICON_X, d->y + UI_DIALOG_TEXT_Y, d->icon, 0);
@@ -433,8 +441,8 @@ ui_dialog_press(int mx, int my, long time, int shift)
         prompt_field_rect(d, &fx, &fy, &fw, &fh);
         if (ui_in_rect(mx, my, fx, fy, fw, fh)) {
             d->focus_btn = 0;
-            ui_field_press(d->field, &d->edit, mx, my, ui_field_text_x(fx),
-                           time, shift);
+            ui_field_press(d->field, &d->edit, mx, my, ui_field_text_x(fx), time,
+                           shift);
             g_field_drag = 1;
             ui->btn_press = 0;
             ui->tracking = UI_TRACK_NONE;
@@ -594,12 +602,14 @@ modal_run(void)
     ui_frame();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (ui->dialog_open) {
+        perf_loop_begin();
         ui_idle_tick();
         ui_wait_event(&ev, ui_idle_wake(ui_clock_wake_ms()));
         if (ev.type != GREV_NULL) {
             ui_dispatch(&ev);
         }
         ui_frame();
+        perf_loop_end();
         ui_clock_refresh();
     }
     g_field_drag = 0;
@@ -672,8 +682,8 @@ ui_confirm3(const char *msg, const char *left, const char *mid, const char *righ
 }
 
 int
-ui_confirm4(const char *msg, const char *b0, const char *b1,
-            const char *b2, const char *b3)
+ui_confirm4(const char *msg, const char *b0, const char *b1, const char *b2,
+            const char *b3)
 {
     UiState *ui;
     ui = ui_get();
@@ -695,8 +705,8 @@ ui_confirm4(const char *msg, const char *b0, const char *b1,
 
 int
 ui_prompt_field(const char *msg, const char *ok, const char *def, char *out, int n,
-            const UiTextField *options, int (*validate)(void *, const char *),
-            void *ctx)
+                const UiTextField *options, int (*validate)(void *, const char *),
+                void *ctx)
 {
     UiState *ui;
     volatile char *secret;
@@ -712,8 +722,9 @@ ui_prompt_field(const char *msg, const char *ok, const char *def, char *out, int
     ui->dialog.has_field = 1;
     ui_field_set(ui->dialog.field, &ui->dialog.edit, def, 1, n);
     if (options) {
-        if (options->maxlen < ui->dialog.edit.maxlen)
+        if (options->maxlen < ui->dialog.edit.maxlen) {
             ui->dialog.edit.maxlen = options->maxlen;
+        }
         ui->dialog.edit.accept = options->accept;
         ui->dialog.edit.accept_ctx = options->accept_ctx;
         ui->dialog.edit.byte_max = options->byte_max;
@@ -731,7 +742,9 @@ ui_prompt_field(const char *msg, const char *ok, const char *def, char *out, int
     }
     if (options && options->masked) {
         secret = ui->dialog.field;
-        for (i = 0; i < UI_FIELD_N; i++) secret[i] = '\0';
+        for (i = 0; i < UI_FIELD_N; i++) {
+            secret[i] = '\0';
+        }
         ui_field_clear_history(&ui->dialog.edit);
     }
     return accepted;

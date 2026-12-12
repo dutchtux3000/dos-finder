@@ -8,6 +8,7 @@
 #include "shell/connections.h"
 #include "shell/selection.h"
 #include "shell/operation_ui.h"
+#include "fs/fs.h"
 #include "platform/plat.h"
 
 static int g_drop_kind;
@@ -19,8 +20,7 @@ drag_source_folder(const UiState *ui)
 {
     const UiWindow *w;
 
-    if (ui->drag_from < 0 || ui->drag_from >= UI_MAX_WINDOWS)
-        return NULL;
+    if (ui->drag_from < 0 || ui->drag_from >= UI_MAX_WINDOWS) return NULL;
     w = &ui->windows[ui->drag_from];
     return w->in_use && w->kind == UI_WK_FOLDER ? w->model : NULL;
 }
@@ -31,8 +31,8 @@ drag_drop_icon(UiState *ui, int idx)
     if (idx < 0 || idx >= ui->ndesk) {
         return;
     }
-    ui_invalidate_icon_at(ui->desk[idx].x, ui->desk[idx].y,
-                          ui->desk[idx].label, UI_SCREEN_W);
+    ui_invalidate_icon_at(ui->desk[idx].x, ui->desk[idx].y, ui->desk[idx].label,
+                          UI_SCREEN_W);
 }
 
 void
@@ -48,8 +48,8 @@ app_drag_update(int mx, int my)
     prev_drop = g_drop_index;
     ui->mouse_x = mx;
     ui->mouse_y = my;
-    if (mx - ui->track_wx > 4 || ui->track_wx - mx > 4
-        || my - ui->track_wy > 4 || ui->track_wy - my > 4) {
+    if (mx - ui->track_wx > 4 || ui->track_wx - mx > 4 || my - ui->track_wy > 4
+        || ui->track_wy - my > 4) {
         ui->drag_moved = 1;
     }
     g_drop_kind = UI_DROP_NONE;
@@ -82,8 +82,9 @@ app_drag_update(int mx, int my)
         } else if (app_desktop_item(dhit)->connection
                    && (!source || !fs_folder_is_virtual(source->path))) {
             profile = connection_profile_find(app_desktop_item(dhit)->connection);
-            if (profile && !connection_path_make(g_drop_path, sizeof(g_drop_path),
-                                                  profile->id, profile->folder)) {
+            if (profile
+                && !connection_path_make(g_drop_path, sizeof(g_drop_path), profile->id,
+                                         profile->folder)) {
                 g_drop_kind = UI_DROP_DESK_FOLDER;
                 g_drop_index = dhit;
                 ui->drop_desk = dhit;
@@ -98,8 +99,10 @@ app_drag_update(int mx, int my)
     if (widx >= 0 && ui->windows[widx].kind == UI_WK_FOLDER) {
         w = &ui->windows[widx];
         m = (FolderView *)w->model;
-        if (m && fs_folder_is_virtual(m->path)
-            && source && fs_folder_is_virtual(source->path)) m = NULL;
+        if (m && fs_folder_is_virtual(m->path) && source
+            && fs_folder_is_virtual(source->path)) {
+            m = NULL;
+        }
         ui_window_content_rect(w, &cx, &cy, &cw, &ch);
         if (m && m->view == 0 && ui_in_rect(mx, my, cx, cy, cw, ch)) {
             folder_state_layout_icons(m, cw);
@@ -165,15 +168,23 @@ drop_already_here(char *const *srcs, int n, const char *dest)
 }
 
 static const UiIcon *
-ghost_icon(const FolderItem *e)
+ghost_icon(const FolderView *m, const FolderItem *e)
 {
+    char path[FS_PATH_N];
+    const char *full;
+
     if (e == NULL || e->file == NULL) {
         return NULL;
     }
     if (e->file->attr & FS_ATTR_TRACK) {
         return icon_track();
     }
-    return icon_for_name(e->file->attr & FS_ATTR_DIR, e->file->label);
+    full = NULL;
+    if (m != NULL && m->path != NULL
+        && fs_join(path, (int)sizeof(path), m->path, e->file->label) == 0) {
+        full = path;
+    }
+    return icon_for_name(e->file->attr & FS_ATTR_DIR, e->file->label, full);
 }
 
 /* One outline per selected folder icon, plus the caption under it.
@@ -216,11 +227,10 @@ app_drag_ghosts(int mx, int my, struct UiBox *out, int max)
             if (!m->ents[i].selected) {
                 continue;
             }
-            return ui_icon_ghost_boxes(out, max,
-                                       mx - UI_ICON / 2, my - UI_ICON / 2,
-                                       ghost_icon(&m->ents[i]), 0,
-                                       m->ents[i].file != NULL
-                                           ? m->ents[i].file->label : NULL);
+            return ui_icon_ghost_boxes(out, max, mx - UI_ICON / 2, my - UI_ICON / 2,
+                                       ghost_icon(m, &m->ents[i]), 0,
+                                       m->ents[i].file != NULL ? m->ents[i].file->label
+                                                               : NULL);
         }
         return 0;
     }
@@ -236,18 +246,15 @@ app_drag_ghosts(int mx, int my, struct UiBox *out, int max)
             continue;
         }
         if (m->view == 0) {
-            n += ui_icon_ghost_boxes(out + n, max - n,
-                                     cx + m->ents[i].x - w->scroll_x + dx,
-                                     cy + m->ents[i].y - w->scroll_y + dy,
-                                     ghost_icon(&m->ents[i]), 0,
-                                     m->ents[i].file != NULL
-                                         ? m->ents[i].file->label : NULL);
+            n += ui_icon_ghost_boxes(
+                out + n, max - n, cx + m->ents[i].x - w->scroll_x + dx,
+                cy + m->ents[i].y - w->scroll_y + dy, ghost_icon(m, &m->ents[i]), 0,
+                m->ents[i].file != NULL ? m->ents[i].file->label : NULL);
         } else {
-            n += ui_icon_ghost_boxes(out + n, max - n,
-                                     cx + 2 + dx,
+            n += ui_icon_ghost_boxes(out + n, max - n, cx + 2 + dx,
                                      cy + UI_LIST_HEADER_H + i * UI_LIST_ROW_H
                                          - w->scroll_y + dy,
-                                     ghost_icon(&m->ents[i]), 1, NULL);
+                                     ghost_icon(m, &m->ents[i]), 1, NULL);
         }
     }
     return n;
@@ -298,7 +305,9 @@ app_drag_drop(int mx, int my, int ctrl)
     ui->tracking = UI_TRACK_NONE;
     if (n <= 0) {
         ui->drag_from = -2;
-        if (n < 0) ui_error(fs_err_text(-n));
+        if (n < 0) {
+            ui_error(fs_err_text(-n));
+        }
         return;
     }
     if (app_selection_has_track()) {
@@ -387,8 +396,8 @@ desk_marquee_select(UiState *ui, int mx, int my)
     }
     first = -1;
     for (i = 0; i < ui->ndesk; i++) {
-        ui_icon_bounds(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label,
-                       UI_SCREEN_W, &bx, &by, &bw, &bh);
+        ui_icon_bounds(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label, UI_SCREEN_W,
+                       &bx, &by, &bw, &bh);
         if (bx < x1 && bx + bw > x0 && by < y1 && by + bh > y0) {
             ui->desk[i].selected = 1;
             if (first < 0) {
@@ -404,8 +413,8 @@ desk_marquee_select(UiState *ui, int mx, int my)
     }
     for (i = 0; i < ui->ndesk && i < UI_MAX_DESK_ICONS; i++) {
         if (was[i] != (unsigned char)ui->desk[i].selected) {
-            ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y,
-                                  ui->desk[i].label, UI_SCREEN_W);
+            ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label,
+                                  UI_SCREEN_W);
         }
     }
 }
@@ -441,10 +450,14 @@ app_marquee_end(int mx, int my)
     x1 = mx;
     y1 = my;
     if (x0 > x1) {
-        int t = x0; x0 = x1; x1 = t;
+        int t = x0;
+        x0 = x1;
+        x1 = t;
     }
     if (y0 > y1) {
-        int t = y0; y0 = y1; y1 = t;
+        int t = y0;
+        y0 = y1;
+        y1 = t;
     }
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     folder_state_layout_icons(m, cw);

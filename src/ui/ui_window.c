@@ -13,8 +13,8 @@ ui_window_capture_key(GrEvent *ev)
 
     ui = ui_get();
     front = ui->active_win;
-    if (ev->type != GREV_KEY || ui->dialog_open || ui->menu_open >= 0
-        || front < 0 || front >= UI_MAX_WINDOWS || !ui_window_input_allowed(front)) {
+    if (ev->type != GREV_KEY || ui->dialog_open || ui->menu_open >= 0 || front < 0
+        || front >= UI_MAX_WINDOWS || !ui_window_input_allowed(front)) {
         return 0;
     }
     w = &ui->windows[front];
@@ -36,7 +36,10 @@ ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch)
     *cx = w->x + UI_FRAME;
     *cy = w->y + UI_FRAME + UI_TITLEBAR_H + info;
     *cw = w->w - 2 * UI_FRAME - scroll;
-    *ch = w->h - 2 * UI_FRAME - UI_TITLEBAR_H - info - scroll;
+    *ch = w->h - 2 * UI_FRAME - UI_TITLEBAR_H - info;
+    if (!w->scroll_vertical_only) {
+        *ch -= scroll;
+    }
     if (*cw < 1) {
         *cw = 1;
     }
@@ -51,8 +54,12 @@ ui_window_scroll_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch)
     int top;
     ui_window_content_rect(w, cx, cy, cw, ch);
     top = w->fixed_top;
-    if (top < 0) top = 0;
-    if (top >= *ch) top = *ch - 1;
+    if (top < 0) {
+        top = 0;
+    }
+    if (top >= *ch) {
+        top = *ch - 1;
+    }
     *cy += top;
     *ch -= top;
 }
@@ -94,17 +101,62 @@ int
 ui_hit_title(const UiWindow *w, int x, int y)
 {
     return ui_in_rect(x, y, w->x, w->y, w->w, UI_FRAME + UI_TITLEBAR_H)
-           && !ui_hit_closebox(w, x, y)
-           && !ui_hit_zoombox(w, x, y);
+           && !ui_hit_closebox(w, x, y) && !ui_hit_zoombox(w, x, y);
 }
 
 static void
 apply_zoomed_rect(UiWindow *w)
 {
-    w->x = UI_ZOOM_MARGIN;
-    w->y = UI_MENUBAR_H + UI_ZOOM_MARGIN;
-    w->w = UI_SCREEN_W - 2 * UI_ZOOM_MARGIN;
-    w->h = UI_SCREEN_H - UI_MENUBAR_H - 2 * UI_ZOOM_MARGIN;
+    int full_w, full_h, zw, zh;
+
+    full_w = UI_SCREEN_W - 2 * UI_ZOOM_MARGIN;
+    full_h = UI_SCREEN_H - UI_MENUBAR_H - 2 * UI_ZOOM_MARGIN;
+    if (full_w < 1) {
+        full_w = 1;
+    }
+    if (full_h < 1) {
+        full_h = 1;
+    }
+    zw = full_w;
+    zh = full_h;
+    if (w->max_w > 0 && w->max_w < zw) {
+        zw = w->max_w;
+    }
+    if (w->max_h > 0 && w->max_h < zh) {
+        zh = w->max_h;
+    }
+    if (zw < w->min_w) {
+        zw = w->min_w;
+    }
+    if (zh < w->min_h) {
+        zh = w->min_h;
+    }
+    /* An axis that still fills the screen keeps the zoom margin.
+     * A shorter axis stays where the window already is. */
+    if (zw >= full_w) {
+        w->x = UI_ZOOM_MARGIN;
+        w->w = full_w;
+    } else {
+        w->w = zw;
+        if (w->x + w->w > UI_SCREEN_W) {
+            w->x = UI_SCREEN_W - w->w;
+        }
+        if (w->x < 0) {
+            w->x = 0;
+        }
+    }
+    if (zh >= full_h) {
+        w->y = UI_MENUBAR_H + UI_ZOOM_MARGIN;
+        w->h = full_h;
+    } else {
+        w->h = zh;
+        if (w->y + w->h > UI_SCREEN_H) {
+            w->y = UI_SCREEN_H - w->h;
+        }
+        if (w->y < UI_MENUBAR_H) {
+            w->y = UI_MENUBAR_H;
+        }
+    }
 }
 
 static void
@@ -136,10 +188,74 @@ clamp_window_scroll(UiWindow *w)
 }
 
 void
+ui_window_fit_aspect(const UiWindow *w, int *nw, int *nh)
+{
+    int info, scroll, cw, ch, dw, dh, fw, fh;
+    int aw, ah;
+
+    if (w == NULL || nw == NULL || nh == NULL) {
+        return;
+    }
+    if (w->aspect_w < 1 || w->aspect_h < 1) {
+        return;
+    }
+    aw = w->aspect_w;
+    ah = w->aspect_h;
+    info = w->has_info ? UI_INFOSTRIP_H : 0;
+    scroll = w->has_scroll ? UI_SCROLL_W : 0;
+    cw = *nw - 2 * UI_FRAME - scroll;
+    ch = *nh - 2 * UI_FRAME - UI_TITLEBAR_H - info;
+    if (!w->scroll_vertical_only) {
+        ch -= scroll;
+    }
+    if (cw < 1) {
+        cw = 1;
+    }
+    if (ch < 1) {
+        ch = 1;
+    }
+    /* Whole picture inside the content. The ratio matches fit_size. */
+    if ((long)cw * ah <= (long)ch * aw) {
+        dw = cw;
+        dh = (int)(((long)ah * cw + aw / 2) / aw);
+        if (dh > ch) {
+            dh = ch;
+        }
+    } else {
+        dh = ch;
+        dw = (int)(((long)aw * ch + ah / 2) / ah);
+        if (dw > cw) {
+            dw = cw;
+        }
+    }
+    if (dw < 1) {
+        dw = 1;
+    }
+    if (dh < 1) {
+        dh = 1;
+    }
+    fw = dw + 2 * UI_FRAME + scroll;
+    fh = dh + 2 * UI_FRAME + UI_TITLEBAR_H + info + scroll;
+    if (fw < *nw) {
+        *nw = fw;
+    }
+    if (fh < *nh) {
+        *nh = fh;
+    }
+}
+
+void
 ui_window_set_frame(UiWindow *w, int x, int y, int width, int height)
 {
     int resized;
 
+    ui_window_fit_aspect(w, &width, &height);
+    if (width < w->min_w) {
+        width = w->min_w;
+    }
+    if (height < w->min_h) {
+        height = w->min_h;
+    }
     if (w->x == x && w->y == y && w->w == width && w->h == height) {
         return;
     }
@@ -250,8 +366,9 @@ modal_child(const UiState *ui, int owner)
     best = -1;
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         if (ui->windows[i].in_use && ui->windows[i].modal_owner == &ui->windows[owner]
-            && (best < 0 || ui->windows[i].z > ui->windows[best].z))
+            && (best < 0 || ui->windows[i].z > ui->windows[best].z)) {
             best = i;
+        }
     }
     return best;
 }
@@ -264,7 +381,9 @@ ui_window_front(void)
     ui = ui_get();
     if (ui->active_win >= 0 && ui->active_win < UI_MAX_WINDOWS
         && ui->windows[ui->active_win].in_use) {
-        if (!ui_window_input_allowed(ui->active_win)) ui_window_raise(ui->active_win);
+        if (!ui_window_input_allowed(ui->active_win)) {
+            ui_window_raise(ui->active_win);
+        }
         return ui->active_win;
     }
     /* Desktop focus. A click on the desktop sets this to -1 while a
@@ -307,8 +426,9 @@ ui_window_raise(int idx)
     if (idx < 0 || idx >= UI_MAX_WINDOWS || !ui->windows[idx].in_use) {
         return;
     }
-    while ((child = modal_child(ui, idx)) >= 0)
+    while ((child = modal_child(ui, idx)) >= 0) {
         idx = child;
+    }
     prev = ui->active_win;
     ui->zseq++;
     ui->windows[idx].z = ui->zseq;
@@ -342,8 +462,8 @@ ui_window_at(int x, int y)
         if (!ui->windows[i].in_use) {
             continue;
         }
-        if (ui_in_rect(x, y, ui->windows[i].x, ui->windows[i].y,
-                       ui->windows[i].w, ui->windows[i].h)
+        if (ui_in_rect(x, y, ui->windows[i].x, ui->windows[i].y, ui->windows[i].w,
+                       ui->windows[i].h)
             && ui->windows[i].z >= z) {
             z = ui->windows[i].z;
             best = i;
@@ -353,8 +473,7 @@ ui_window_at(int x, int y)
 }
 
 int
-ui_window_create(UiWindowKind kind, const char *title,
-                 int x, int y, int w, int h)
+ui_window_create(UiWindowKind kind, const char *title, int x, int y, int w, int h)
 {
     UiState *ui;
     int i, slot, prev;
@@ -420,49 +539,62 @@ ui_dismiss_popups(void)
 }
 
 void
+ui_window_clamp_frame(UiWindow *w)
+{
+    int maxw, maxh;
+
+    if (w == NULL || !w->in_use) {
+        return;
+    }
+    if (w->zoomed && w->has_zoom) {
+        apply_zoomed_rect(w);
+        clamp_window_scroll(w);
+        return;
+    }
+    maxw = UI_SCREEN_W;
+    maxh = UI_SCREEN_H;
+    if (w->max_w > 0 && w->w > w->max_w) {
+        w->w = w->max_w;
+    }
+    if (w->max_h > 0 && w->h > w->max_h) {
+        w->h = w->max_h;
+    }
+    if (w->w > maxw) {
+        w->w = maxw;
+    }
+    if (w->h > maxh - UI_MENUBAR_H) {
+        w->h = maxh - UI_MENUBAR_H;
+    }
+    ui_window_fit_aspect(w, &w->w, &w->h);
+    if (w->w < w->min_w) {
+        w->w = w->min_w;
+    }
+    if (w->h < w->min_h) {
+        w->h = w->min_h;
+    }
+    if (w->x + w->w > maxw) {
+        w->x = maxw - w->w;
+    }
+    if (w->y + w->h > maxh) {
+        w->y = maxh - w->h;
+    }
+    if (w->x < 0) {
+        w->x = 0;
+    }
+    if (w->y < UI_MENUBAR_H) {
+        w->y = UI_MENUBAR_H;
+    }
+}
+
+void
 ui_clamp_windows(void)
 {
     UiState *ui;
-    UiWindow *w;
-    int i, maxw, maxh;
+    int i;
 
     ui = ui_get();
-    maxw = UI_SCREEN_W;
-    maxh = UI_SCREEN_H;
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        w = &ui->windows[i];
-        if (!w->in_use) {
-            continue;
-        }
-        if (w->zoomed && w->has_zoom) {
-            apply_zoomed_rect(w);
-            clamp_window_scroll(w);
-            continue;
-        }
-        if (w->w > maxw) {
-            w->w = maxw;
-        }
-        if (w->h > maxh - UI_MENUBAR_H) {
-            w->h = maxh - UI_MENUBAR_H;
-        }
-        if (w->w < w->min_w) {
-            w->w = w->min_w;
-        }
-        if (w->h < w->min_h) {
-            w->h = w->min_h;
-        }
-        if (w->x + w->w > maxw) {
-            w->x = maxw - w->w;
-        }
-        if (w->y + w->h > maxh) {
-            w->y = maxh - w->h;
-        }
-        if (w->x < 0) {
-            w->x = 0;
-        }
-        if (w->y < UI_MENUBAR_H) {
-            w->y = UI_MENUBAR_H;
-        }
+        ui_window_clamp_frame(&ui->windows[i]);
     }
 }
 
@@ -491,15 +623,20 @@ ui_window_destroy(int idx)
     }
     owner = ui->windows[idx].modal_owner;
     ui->windows[idx].in_use = 0;
+    if (ui->handlers.window_destroyed) {
+        ui->handlers.window_destroyed(idx);
+    }
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (ui->windows[i].modal_owner == &ui->windows[idx])
+        if (ui->windows[i].modal_owner == &ui->windows[idx]) {
             ui->windows[i].modal_owner = NULL;
+        }
     }
     if (ui->active_win == idx) {
-        if (owner != NULL && owner->in_use)
+        if (owner != NULL && owner->in_use) {
             ui_window_raise((int)(owner - ui->windows));
-        else
+        } else {
             ui_window_front();
+        }
     }
     ui_invalidate(ox, oy, ow + UI_SHADOW, oh + UI_SHADOW);
     if (ui->active_win >= 0 && ui->active_win < UI_MAX_WINDOWS
@@ -683,8 +820,7 @@ draw_info_strip(UiWindow *w, int tx1, int tx2, int info_y)
         w->info_mark.draw(lx, gy, 0);
         ui_clip_pop();
     }
-    draw_info_text(lx + lock_span, ty, tx1 + 1, info_y, rclip,
-                   info_y + band - 1, left);
+    draw_info_text(lx + lock_span, ty, tx1 + 1, info_y, rclip, info_y + band - 1, left);
     draw_info_text(rx, ty, rx, info_y, tx2 - 1, info_y + band - 1, right);
     c1 = lx + lock_span + lw + gap;
     c2 = (right[0] != '\0') ? (rx - gap) : (tx2 - pad);
@@ -776,10 +912,10 @@ chrome_pressed(const UiWindow *w, int zoom)
     }
     if (zoom) {
         return ui->tracking == UI_TRACK_ZOOMBOX
-            && ui_hit_zoombox(w, ui->mouse_x, ui->mouse_y);
+               && ui_hit_zoombox(w, ui->mouse_x, ui->mouse_y);
     }
     return ui->tracking == UI_TRACK_CLOSEBOX
-        && ui_hit_closebox(w, ui->mouse_x, ui->mouse_y);
+           && ui_hit_closebox(w, ui->mouse_x, ui->mouse_y);
 }
 
 void
@@ -821,9 +957,8 @@ ui_draw_window_chrome(UiWindow *w, int active)
             } else {
                 ui_fill_white(zx, zy, zx + UI_ZOOMBOX - 1, zy + UI_ZOOMBOX - 1);
                 GrBox(zx, zy, zx + UI_ZOOMBOX - 1, zy + UI_ZOOMBOX - 1, GrBlack());
-                GrBox(zx, zy,
-                      zx + UI_ZOOMBOX_INNER_W - 1,
-                      zy + UI_ZOOMBOX_INNER_H - 1, GrBlack());
+                GrBox(zx, zy, zx + UI_ZOOMBOX_INNER_W - 1, zy + UI_ZOOMBOX_INNER_H - 1,
+                      GrBlack());
             }
         }
     }
@@ -851,13 +986,16 @@ ui_draw_window_chrome(UiWindow *w, int active)
     ui_window_scroll_rect(w, &sx, &sy, &sw, &sh);
     header_h = sy - cy;
     header_w = cw + (ui_window_has_scroll(w) ? UI_SCROLL_W : 0);
-    if (header_h > 0
-        && ui_clip_hits(cx, cy, cx + header_w - 1, sy - 1)) {
+    if (header_h > 0 && ui_clip_hits(cx, cy, cx + header_w - 1, sy - 1)) {
         ui_fill_white(cx, cy, cx + header_w - 1, sy - 1);
         ui_clip_push(cx, cy, cx + header_w - 1, sy - 1);
-        if (w->draw_header) w->draw_header(w);
+        if (w->draw_header) {
+            w->draw_header(w);
+        }
         ui_clip_pop();
-        if (header_h >= 3) GrLine(tx1, sy - 3, tx2, sy - 3, GrBlack());
+        if (header_h >= 3 && !w->fixed_top_single_rule) {
+            GrLine(tx1, sy - 3, tx2, sy - 3, GrBlack());
+        }
         GrLine(tx1, sy - 1, tx2, sy - 1, GrBlack());
     }
     cx = sx;
@@ -865,8 +1003,7 @@ ui_draw_window_chrome(UiWindow *w, int active)
     cw = sw;
     ch = sh;
     /* A scrollbar-only update must not walk the content. */
-    if (cw > 0 && ch > 0
-        && ui_clip_hits(cx, cy, cx + cw - 1, cy + ch - 1)) {
+    if (cw > 0 && ch > 0 && ui_clip_hits(cx, cy, cx + cw - 1, cy + ch - 1)) {
         ui_fill_white(cx, cy, cx + cw - 1, cy + ch - 1);
         ui_clip_push(cx, cy, cx + cw - 1, cy + ch - 1);
         if (w->draw_content) {
@@ -885,8 +1022,7 @@ ui_draw_window_chrome(UiWindow *w, int active)
 static int
 popup_live(const UiWindow *w)
 {
-    return w->pop_open && w->draw_popup != NULL
-        && w->pop_w > 0 && w->pop_h > 0;
+    return w->pop_open && w->draw_popup != NULL && w->pop_w > 0 && w->pop_h > 0;
 }
 
 static int
@@ -895,9 +1031,8 @@ popup_overlap(const UiWindow *w, int x, int y, int rw, int rh)
     if (!popup_live(w)) {
         return 0;
     }
-    return ui_damage_overlap(w->pop_x, w->pop_y,
-                             w->pop_w + UI_SHADOW, w->pop_h + UI_SHADOW,
-                             x, y, rw, rh);
+    return ui_damage_overlap(w->pop_x, w->pop_y, w->pop_w + UI_SHADOW,
+                             w->pop_h + UI_SHADOW, x, y, rw, rh);
 }
 
 static void
@@ -905,8 +1040,7 @@ draw_window_popup(UiWindow *w)
 {
     /* Not the content clip. The list can hang past the frame and
      * still be drawn. A later window paints over it. */
-    ui_clip_push(w->pop_x, w->pop_y,
-                 w->pop_x + w->pop_w + UI_SHADOW - 1,
+    ui_clip_push(w->pop_x, w->pop_y, w->pop_x + w->pop_w + UI_SHADOW - 1,
                  w->pop_y + w->pop_h + UI_SHADOW - 1);
     w->draw_popup(w);
     ui_clip_pop();
@@ -924,26 +1058,40 @@ draw_visible(UiWindow *win, int active, int popup, const UiDamage *r,
     right = r->x + r->w;
     bottom = r->y + r->h;
     for (i = 0; i < n; i++) {
-        if (!ui_damage_overlap(r->x, r->y, r->w, r->h,
-                               cover[i].x, cover[i].y, cover[i].w, cover[i].h)) continue;
+        if (!ui_damage_overlap(r->x, r->y, r->w, r->h, cover[i].x, cover[i].y,
+                               cover[i].w, cover[i].h)) {
+            continue;
+        }
         x1 = r->x > cover[i].x ? r->x : cover[i].x;
         y1 = r->y > cover[i].y ? r->y : cover[i].y;
         x2 = right < cover[i].x + cover[i].w ? right : cover[i].x + cover[i].w;
         y2 = bottom < cover[i].y + cover[i].h ? bottom : cover[i].y + cover[i].h;
         if (r->y < y1) {
-            part.x = r->x; part.y = r->y; part.w = r->w; part.h = y1 - r->y;
+            part.x = r->x;
+            part.y = r->y;
+            part.w = r->w;
+            part.h = y1 - r->y;
             draw_visible(win, active, popup, &part, cover + i + 1, n - i - 1);
         }
         if (y2 < bottom) {
-            part.x = r->x; part.y = y2; part.w = r->w; part.h = bottom - y2;
+            part.x = r->x;
+            part.y = y2;
+            part.w = r->w;
+            part.h = bottom - y2;
             draw_visible(win, active, popup, &part, cover + i + 1, n - i - 1);
         }
         if (r->x < x1) {
-            part.x = r->x; part.y = y1; part.w = x1 - r->x; part.h = y2 - y1;
+            part.x = r->x;
+            part.y = y1;
+            part.w = x1 - r->x;
+            part.h = y2 - y1;
             draw_visible(win, active, popup, &part, cover + i + 1, n - i - 1);
         }
         if (x2 < right) {
-            part.x = x2; part.y = y1; part.w = right - x2; part.h = y2 - y1;
+            part.x = x2;
+            part.y = y1;
+            part.w = right - x2;
+            part.h = y2 - y1;
             draw_visible(win, active, popup, &part, cover + i + 1, n - i - 1);
         }
         return;
@@ -951,18 +1099,23 @@ draw_visible(UiWindow *win, int active, int popup, const UiDamage *r,
     /* The two empty corners of our own shadow bounds contain no pixels. */
     if (!popup
         && !ui_damage_overlap(r->x, r->y, r->w, r->h, win->x, win->y, win->w, win->h)
-        && !ui_damage_overlap(r->x, r->y, r->w, r->h,
-                              win->x + UI_SHADOW, win->y + UI_SHADOW, win->w, win->h)) return;
+        && !ui_damage_overlap(r->x, r->y, r->w, r->h, win->x + UI_SHADOW,
+                              win->y + UI_SHADOW, win->w, win->h)) {
+        return;
+    }
     ui_clip_push(r->x, r->y, right - 1, bottom - 1);
-    if (popup) draw_window_popup(win);
-    else ui_draw_window_chrome(win, active);
+    if (popup) {
+        draw_window_popup(win);
+    } else {
+        ui_draw_window_chrome(win, active);
+    }
     ui_clip_pop();
 }
 
 /* Intersect the layer extent with both the damage and any enclosing clip. */
 static void
-draw_visible_layer(UiWindow *win, int active, int popup,
-                   int x, int y, int w, int h, const UiDamage *cover, int n)
+draw_visible_layer(UiWindow *win, int active, int popup, int x, int y, int w, int h,
+                   const UiDamage *cover, int n)
 {
     UiDamage r;
     int x1, y1, x2, y2, right, bottom;
@@ -970,20 +1123,39 @@ draw_visible_layer(UiWindow *win, int active, int popup,
     GrGetClipBox(&x1, &y1, &x2, &y2);
     right = x + w;
     bottom = y + h;
-    if (x < x1) x = x1;
-    if (y < y1) y = y1;
-    if (right > x2 + 1) right = x2 + 1;
-    if (bottom > y2 + 1) bottom = y2 + 1;
+    if (x < x1) {
+        x = x1;
+    }
+    if (y < y1) {
+        y = y1;
+    }
+    if (right > x2 + 1) {
+        right = x2 + 1;
+    }
+    if (bottom > y2 + 1) {
+        bottom = y2 + 1;
+    }
     r.x = popup ? win->pop_x : win->x;
     r.y = popup ? win->pop_y : win->y;
     r.w = (popup ? win->pop_w : win->w) + UI_SHADOW;
     r.h = (popup ? win->pop_h : win->h) + UI_SHADOW;
-    if (right > r.x + r.w) right = r.x + r.w;
-    if (bottom > r.y + r.h) bottom = r.y + r.h;
-    if (x < r.x) x = r.x;
-    if (y < r.y) y = r.y;
+    if (right > r.x + r.w) {
+        right = r.x + r.w;
+    }
+    if (bottom > r.y + r.h) {
+        bottom = r.y + r.h;
+    }
+    if (x < r.x) {
+        x = r.x;
+    }
+    if (y < r.y) {
+        y = r.y;
+    }
     if (x >= right || y >= bottom) return;
-    r.x = x; r.y = y; r.w = right - x; r.h = bottom - y;
+    r.x = x;
+    r.y = y;
+    r.w = right - x;
+    r.h = bottom - y;
     draw_visible(win, active, popup, &r, cover, n);
 }
 
@@ -1060,5 +1232,7 @@ ui_draw_overlay(void)
     w = &ui->windows[idx];
     if (!w->in_use) return;
     ui_draw_window_chrome(w, 1);
-    if (popup_live(w)) draw_window_popup(w);
+    if (popup_live(w)) {
+        draw_window_popup(w);
+    }
 }

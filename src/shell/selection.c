@@ -1,3 +1,4 @@
+#include "shell/menus.h"
 #include "shell/desktop_model.h"
 #include "shell/window.h"
 #include <errno.h>
@@ -24,8 +25,8 @@ static int
 type_select_key(const GrEvent *ev)
 {
     return !(ev->kbstat & (GRKBS_CTRL | GRKBS_ALT))
-        && (ev->p2 == GRKEY_KEYCODE || ev->p2 <= 1)
-        && ev->p1 >= 0x20 && ev->p1 <= 0xff && ev->p1 != 0x7f;
+           && (ev->p2 == GRKEY_KEYCODE || ev->p2 <= 1) && ev->p1 >= 0x20
+           && ev->p1 <= 0xff && ev->p1 != 0x7f;
 }
 
 void
@@ -128,7 +129,8 @@ app_deselect_desktop(void)
             continue;
         }
         ui->desk[i].selected = 0;
-        ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label, UI_SCREEN_W);
+        ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label,
+                              UI_SCREEN_W);
     }
 }
 
@@ -139,8 +141,8 @@ app_desk_hit(int mx, int my)
     int i, x, y, w, h;
     ui = ui_get();
     for (i = 0; i < ui->ndesk; i++) {
-        ui_icon_bounds(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label,
-                       UI_SCREEN_W, &x, &y, &w, &h);
+        ui_icon_bounds(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label, UI_SCREEN_W, &x,
+                       &y, &w, &h);
         if (ui_in_rect(mx, my, x, y, w, h)) {
             return i;
         }
@@ -200,7 +202,7 @@ desk_file_selected(int i)
 
     ui = ui_get();
     return ui->desk[i].selected && app_desktop_item(i)->path[0]
-        && !app_desktop_item(i)->is_trash && !app_desktop_item(i)->volume;
+           && !app_desktop_item(i)->is_trash && !app_desktop_item(i)->volume;
 }
 
 int
@@ -243,8 +245,10 @@ app_selection_collect(char **buf, int max)
     if (m) {
         for (i = 0; i < m->n && n < limit; i++) {
             if (m->ents[i].selected) {
-                if (fs_join(sel_path(n), FS_PATH_N, m->path, m->ents[i].file->label) != 0)
+                if (fs_join(sel_path(n), FS_PATH_N, m->path, m->ents[i].file->label)
+                    != 0) {
                     return -ENAMETOOLONG;
+                }
                 buf[n] = sel_path(n);
                 n++;
             }
@@ -295,7 +299,9 @@ app_selection_cdrom(void)
     const Volume *v;
     int i, count, letter;
 
-    if (!app_selection_desktop_front()) return 0;
+    if (!app_selection_desktop_front()) {
+        return 0;
+    }
     ui = ui_get();
     count = letter = 0;
     for (i = 0; i < ui->ndesk; i++) {
@@ -460,10 +466,7 @@ app_select_all(void)
     FolderView *m;
     UiState *ui;
     int i;
-    if (editor_front()) {
-        editor_select_all(editor_front());
-        return;
-    }
+    if (editor_menu_command(CMD_SELECT_ALL)) return;
     m = app_selection_front_folder();
     if (m) {
         app_deselect_desktop();
@@ -492,10 +495,7 @@ app_clear_sel(void)
     FolderView *m;
     UiState *ui;
     int i;
-    if (editor_front()) {
-        editor_clear(editor_front());
-        return;
-    }
+    if (editor_menu_command(CMD_CLEAR)) return;
     m = app_selection_front_folder();
     if (m) {
         folder_state_clear_sel(m);
@@ -565,10 +565,9 @@ folder_key_damage(FolderView *m, const unsigned char *was, int sx, int sy)
 static int
 folder_nav_key(int k)
 {
-    return k == GrKey_Left || k == GrKey_Right
-        || k == GrKey_Up || k == GrKey_Down
-        || k == GrKey_PageUp || k == GrKey_PageDown
-        || k == GrKey_Home || k == GrKey_End;
+    return k == GrKey_Left || k == GrKey_Right || k == GrKey_Up || k == GrKey_Down
+           || k == GrKey_PageUp || k == GrKey_PageDown || k == GrKey_Home
+           || k == GrKey_End;
 }
 
 static void
@@ -621,7 +620,8 @@ type_select_match(const GrEvent *ev, const UiState *ui, const FolderView *m)
     int i, count;
 
     now = (unsigned long)ev->time;
-    if (g_type_window != ui->active_win || now - g_type_time >= TYPE_SELECT_TIMEOUT_MS) {
+    if (g_type_window != ui->active_win
+        || now - g_type_time >= TYPE_SELECT_TIMEOUT_MS) {
         g_type_len = 0;
     }
     g_type_window = ui->active_win;
@@ -697,8 +697,8 @@ app_handle_key(GrEvent *ev)
     }
     typed = type_select_key(ev);
     if (typed) {
-        if (ui->menu_open >= 0 || ui->dialog_open || ui->modal.open
-            || ui->progress_open || ui->tracking != UI_TRACK_NONE
+        if (ui->menu_open >= 0 || ui->dialog_open || ui->modal.open || ui->progress_open
+            || ui->tracking != UI_TRACK_NONE
             || (m && !ui_window_input_allowed(ui->active_win))) {
             g_type_len = 0;
             return;
@@ -712,8 +712,8 @@ app_handle_key(GrEvent *ev)
             app_deselect_desktop();
             ui->desk[idx].selected = 1;
             ui->desk_anchor = idx;
-            ui_invalidate_icon_at(ui->desk[idx].x, ui->desk[idx].y,
-                              ui->desk[idx].label, UI_SCREEN_W);
+            ui_invalidate_icon_at(ui->desk[idx].x, ui->desk[idx].y, ui->desk[idx].label,
+                                  UI_SCREEN_W);
             return;
         }
     } else {
@@ -831,8 +831,8 @@ app_handle_key(GrEvent *ev)
             return;
         }
         prev = idx;
-        if (k == GrKey_Home || k == GrKey_End
-            || k == GrKey_PageUp || k == GrKey_PageDown) {
+        if (k == GrKey_Home || k == GrKey_End || k == GrKey_PageUp
+            || k == GrKey_PageDown) {
             if (k == GrKey_Home) {
                 if (idx == 0) {
                     app_icon_reveal();
@@ -904,12 +904,12 @@ app_handle_key(GrEvent *ev)
             idx = i;
         }
     }
-    if (idx < 0 && ui->ndesk > 0 && (k == GrKey_Up || k == GrKey_Down
-        || k == GrKey_Left || k == GrKey_Right)) {
+    if (idx < 0 && ui->ndesk > 0
+        && (k == GrKey_Up || k == GrKey_Down || k == GrKey_Left || k == GrKey_Right)) {
         app_deselect_folders();
         ui->desk[0].selected = 1;
-        ui_invalidate_icon_at(ui->desk[0].x, ui->desk[0].y,
-                              ui->desk[0].label, UI_SCREEN_W);
+        ui_invalidate_icon_at(ui->desk[0].x, ui->desk[0].y, ui->desk[0].label,
+                              UI_SCREEN_W);
         return;
     }
     if (k == GrKey_Up && idx > 0) {
@@ -917,7 +917,8 @@ app_handle_key(GrEvent *ev)
             for (i = 0; i < ui->ndesk; i++) {
                 if (ui->desk[i].selected) {
                     ui->desk[i].selected = 0;
-                    ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label, UI_SCREEN_W);
+                    ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y,
+                                          ui->desk[i].label, UI_SCREEN_W);
                 }
             }
         }
@@ -930,7 +931,8 @@ app_handle_key(GrEvent *ev)
             for (i = 0; i < ui->ndesk; i++) {
                 if (ui->desk[i].selected) {
                     ui->desk[i].selected = 0;
-                    ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y, ui->desk[i].label, UI_SCREEN_W);
+                    ui_invalidate_icon_at(ui->desk[i].x, ui->desk[i].y,
+                                          ui->desk[i].label, UI_SCREEN_W);
                 }
             }
         }

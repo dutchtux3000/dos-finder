@@ -1,6 +1,8 @@
+#include "host/app_module.h"
 #include "shell/connections.h"
 #include "shell/desktop_model.h"
 #include "fileui/fileui.h"
+#include "res/resources.h"
 #include "shell/window.h"
 #include <assert.h>
 #include <errno.h>
@@ -19,20 +21,25 @@
 #include "shell/operation_ui.h"
 #include "apps/sound/sound.h"
 #include "apps/cd/cdplay.h"
+#include "host/activity.h"
 #include "apps/editor/editor.h"
 #include "fs/listing.h"
 #include "apps/picture/picture.h"
 #include "platform/plat.h"
+#include "host/assoc.h"
 
 /* Link the actual application modules and filesystem. Only UI interaction
  * and unrelated viewer notifications are replaced; no graphics mode opens. */
-int app_connection_open(unsigned long id, int raise_existing)
+int
+app_connection_open(unsigned long id, int raise_existing)
 {
-    (void)id; (void)raise_existing; return -1;
+    (void)id;
+    (void)raise_existing;
+    return -1;
 }
 
-static struct _GR_videoMode app_mode = { .width = 640, .height = 480 };
-static struct _GR_driverInfo app_driver = { .curmode = &app_mode };
+static struct _GR_videoMode app_mode = {.width = 640, .height = 480};
+static struct _GR_driverInfo app_driver = {.curmode = &app_mode};
 const struct _GR_driverInfo *const GrDriverInfo = &app_driver;
 static UiState state;
 static int cancel_io, confirm_answer = 2, refreshes, destroyed, retargets;
@@ -48,8 +55,13 @@ static int ftp_copies, short_dest, name_confirmations, subfolder_confirmations;
 static int ftp_lists, ftp_cancel_at;
 static int ftp_uploads, ftp_upload_deletes, ftp_upload_renames, ftp_upload_cancel;
 static int ftp_upload_exists;
+static unsigned long progress_n_total, progress_total, progress_done, progress_n_done;
+static unsigned long progress_mid_total, progress_mid_done;
+static int progress_begins, progress_ends;
 static int ftp_clipboard_test, ftp_clip_deletes, ftp_clip_mkdirs, ftp_clip_renames;
+static int ftp_user_mkdirs, ftp_mkdir_err, ftp_session_down, ftp_reload_refresh;
 static char uploaded_to[FTP_FILE_PATH_N], refreshed_ftp[FS_PATH_N];
+static char ftp_made[FTP_FILE_PATH_N], ftp_created[FS_NAME_N];
 static int ftp_open_error, viewer_calls, viewer_fail, text_calls;
 static int picture_list_error, picture_list_single;
 static const FolderRecord *ftp_info_record;
@@ -92,6 +104,7 @@ app_connection_session(unsigned long id)
 {
     static FtpSession sessions[2];
 
+    if (ftp_session_down) return NULL;
     if (id == 1 || (ftp_clipboard_test && id == 2)) return &sessions[id - 1];
     return NULL;
 }
@@ -106,31 +119,35 @@ int
 ftp_child_path(char *out, size_t capacity, const char *dir, const char *name)
 {
     assert(strncmp(dir, "/ftp-test", 9) == 0);
-    return snprintf(out, capacity, "%s/%s", dir, name) >= (int)capacity ? ENAMETOOLONG : 0;
+    return snprintf(out, capacity, "%s/%s", dir, name) >= (int)capacity ? ENAMETOOLONG
+                                                                        : 0;
 }
 
 static int ftp_test_listing(const char *path, FolderListing *listing);
 
 int
-ftp_list(FtpSession *session, const char *path, FolderListing *listing,
-         FsHooks *hooks, FtpCommandHook command)
+ftp_list(FtpSession *session, const char *path, FolderListing *listing, FsHooks *hooks,
+         FtpCommandHook command)
 {
-    static const char *const parents[] = {
-        "/ftp-test/TREE", "/ftp-test/TREE/SECOND", "/ftp-test/TREE/SECOND/THIRD",
-        "/ftp-test/TREE/SECOND/THIRD/FOURTH", "/ftp-test/SHALLOW",
-        "/ftp-test/SHALLOW/EMPTY", "/ftp-test/FLAT"
-    };
-    static const char *const names[] = {"SECOND", "THIRD", "FOURTH", "DEEP.TXT", "EMPTY", "", ""};
+    static const char *const parents[] = {"/ftp-test/TREE",
+                                          "/ftp-test/TREE/SECOND",
+                                          "/ftp-test/TREE/SECOND/THIRD",
+                                          "/ftp-test/TREE/SECOND/THIRD/FOURTH",
+                                          "/ftp-test/SHALLOW",
+                                          "/ftp-test/SHALLOW/EMPTY",
+                                          "/ftp-test/FLAT"};
+    static const char *const names[] = {"SECOND", "THIRD", "FOURTH", "DEEP.TXT",
+                                        "EMPTY",  "",      ""};
     FolderEntry entry;
     size_t i;
 
     assert(session && hooks && command == NULL);
     assert(!hooks->pump(hooks->ctx));
     ftp_lists++;
-    if (ftp_clipboard_test && strcmp(path, "/ftp-test") == 0)
+    if (ftp_clipboard_test && strcmp(path, "/ftp-test") == 0) {
         return ftp_test_listing("@1:/ftp-test", listing);
-    if (ftp_clipboard_test && strcmp(path, "/ftp-test/SUB") == 0)
-        return 0;
+    }
+    if (ftp_clipboard_test && strcmp(path, "/ftp-test/SUB") == 0) return 0;
     for (i = 0; i < sizeof(parents) / sizeof(parents[0]); i++) {
         if (strcmp(path, parents[i]) == 0) {
             memset(&entry, 0, sizeof(entry));
@@ -148,8 +165,7 @@ int
 app_connection_list(const char *logical, FolderListing *listing)
 {
     static const char *const names[] = {
-        "b.jpg", "C.jpg", "ab.jpg", "B.jpg", "A long image name.jpeg", "aa.txt"
-    };
+        "b.jpg", "C.jpg", "ab.jpg", "B.jpg", "A long image name.jpeg", "aa.txt"};
     FolderEntry entry;
     int i;
 
@@ -167,36 +183,49 @@ app_connection_list(const char *logical, FolderListing *listing)
         memset(&entry, 0, sizeof(entry));
         strcpy(entry.label, names[i]);
         entry.size = 5;
-        if (i == 2) entry.attr = FS_ATTR_DIR;
+        if (i == 2) {
+            entry.attr = FS_ATTR_DIR;
+        }
         assert(fs_listing_append(listing, &entry) == 0);
     }
     return 0;
 }
 
 int
-ftp_transfer(FtpSession *session, const char *path, FILE *file,
-             int upload, unsigned long size, const char *local, FsHooks *hooks)
+ftp_transfer(FtpSession *session, const char *path, FILE *file, int upload,
+             unsigned long size, const char *local, FsHooks *hooks)
 {
     char bytes[6];
 
     if (upload && ftp_clipboard_test) {
         assert(session && hooks && size <= sizeof(bytes));
         assert(fread(bytes, 1, size, file) == size);
-        if (size == 5) assert(memcmp(bytes, "FTP\0\032", size) == 0);
-        else assert(size == 6 && memcmp(bytes, "test\r\n", size) == 0);
+        if (size == 5) {
+            assert(memcmp(bytes, "FTP\0\032", size) == 0);
+        } else {
+            assert(size == 6 && memcmp(bytes, "test\r\n", size) == 0);
+        }
         strcpy(transfer_remote, path);
         ftp_uploads++;
+        hooks->update(hooks->ctx, local, path, 1, size, 0, 1);
+        progress_mid_done = progress_n_done;
+        progress_mid_total = progress_n_total;
         return hooks->pump(hooks->ctx) ? FS_ERR_CANCEL : 0;
     }
     if (upload) {
         assert(session && hooks && size == sizeof(bytes));
         assert(strncmp(path, "/ftp-test/", 10) == 0);
-        assert(strcmp(local, "C:/SRC/B.TXT") == 0);
+        assert(strncmp(local, "C:/", 3) == 0);
         assert(fread(bytes, 1, sizeof(bytes), file) == sizeof(bytes));
         assert(memcmp(bytes, "test\r\n", sizeof(bytes)) == 0);
         strcpy(transfer_remote, path);
         ftp_uploads++;
-        if (ftp_upload_cancel) cancel_io = 1;
+        hooks->update(hooks->ctx, local, path, 1, size, 0, 1);
+        progress_mid_done = progress_n_done;
+        progress_mid_total = progress_n_total;
+        if (ftp_upload_cancel) {
+            cancel_io = 1;
+        }
         return hooks->pump(hooks->ctx) ? FS_ERR_CANCEL : 0;
     }
     assert(session && !upload && size == 5 && hooks);
@@ -207,7 +236,9 @@ ftp_transfer(FtpSession *session, const char *path, FILE *file,
     hooks->update(hooks->ctx, path, local, 2, size, 0, 1);
     assert(fwrite("FTP\0\032", 1, 5, file) == 5);
     ftp_copies++;
-    if (ftp_copies == ftp_cancel_at) cancel_io = 1;
+    if (ftp_copies == ftp_cancel_at) {
+        cancel_io = 1;
+    }
     if (hooks->pump(hooks->ctx)) return FS_ERR_CANCEL;
     return ftp_open_error;
 }
@@ -229,8 +260,19 @@ ftp_rename(FtpSession *session, const char *path, const char *dest)
 int
 ftp_mkdir(FtpSession *session, const char *path)
 {
+    const char *base;
+
     assert(session && strncmp(path, "/ftp-test/", 10) == 0);
-    if (ftp_clipboard_test) ftp_clip_mkdirs++;
+    if (ftp_clipboard_test) {
+        ftp_clip_mkdirs++;
+        return 0;
+    }
+    strcpy(ftp_made, path);
+    ftp_user_mkdirs++;
+    if (ftp_mkdir_err) return ftp_mkdir_err;
+    base = strrchr(path, '/');
+    assert(base != NULL && base[1] != '\0');
+    strcpy(ftp_created, base + 1);
     return 0;
 }
 
@@ -238,8 +280,9 @@ int
 ftp_delete(FtpSession *session, const char *path, int directory)
 {
     if (ftp_clipboard_test) {
-        assert(session && ((directory && strcmp(path, "/ftp-test/SUB") == 0)
-                           || (!directory && strcmp(path, "/ftp-test/KEEP.TXT") == 0)));
+        assert(session
+               && ((directory && strcmp(path, "/ftp-test/SUB") == 0)
+                   || (!directory && strcmp(path, "/ftp-test/KEEP.TXT") == 0)));
         ftp_clip_deletes++;
         return 0;
     }
@@ -251,7 +294,18 @@ ftp_delete(FtpSession *session, const char *path, int directory)
 void
 app_connection_refresh_folder(const char *path)
 {
+    FolderView *view;
+    int i;
+
     strcpy(refreshed_ftp, path);
+    if (!ftp_reload_refresh) return;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (!state.windows[i].in_use || state.windows[i].kind != UI_WK_FOLDER) continue;
+        view = state.windows[i].model;
+        if (view != NULL && strcmp(view->path, path) == 0) {
+            assert(folder_state_reload(view) == 0);
+        }
+    }
 }
 
 int __wrap_plat_eject(int letter);
@@ -264,67 +318,176 @@ __wrap_plat_eject(int letter)
 }
 static char prompt_name[FS_NAME_N];
 static char last_message[UI_MSG_N];
-static unsigned long progress_n_total, progress_total, progress_done, progress_n_done;
-static int progress_begins, progress_ends;
 static int list_reveals, icon_reveals;
 
-UiState *ui_get(void) { return &state; }
-void app_connections_show(void) { assert(0); }
-void app_refresh_front(void) { assert(0); }
+UiState *
+ui_get(void)
+{
+    return &state;
+}
+void
+app_connections_show(void)
+{
+    assert(0);
+}
+void
+app_refresh_front(void)
+{
+    assert(0);
+}
 static int close_folder(UiWindow *w);
 
-int ui_close_window(int idx)
+int
+ui_close_window(int idx)
 {
     assert(ftp_clipboard_test && state.windows[idx].in_use);
     close_folder(&state.windows[idx]);
     state.windows[idx].in_use = 0;
     return 1;
 }
-int ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n)
+int
+ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n)
 {
-    (void)msg; (void)ok; (void)def; (void)out; (void)n;
+    (void)msg;
+    (void)ok;
+    (void)def;
+    (void)out;
+    (void)n;
     assert(0);
     return 0;
 }
-void ui_mark_dirty(void) { }
-void ui_zoom_cancel(void) { }
-void ui_invalidate_window(const UiWindow *w) { (void)w; }
-void ui_invalidate(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
-void ui_invalidate_icon_at(int x, int y, const char *label, int screen_w)
+void
+ui_mark_dirty(void)
+{
+}
+void
+ui_zoom_cancel(void)
+{
+}
+void
+ui_invalidate_window(const UiWindow *w)
+{
+    (void)w;
+}
+void
+ui_invalidate(int x, int y, int w, int h)
+{
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+}
+void
+ui_invalidate_icon_at(int x, int y, const char *label, int screen_w)
 {
     (void)x;
     (void)y;
     (void)label;
     (void)screen_w;
 }
-EditorDoc *editor_front(void) { return NULL; }
-void editor_clear(EditorDoc *d) { (void)d; assert(0); }
-void app_list_reveal(void) { list_reveals++; }
-void app_icon_reveal(void) { icon_reveals++; }
-int ui_window_input_allowed(int idx)
+EditorDoc *
+editor_front(void)
+{
+    return NULL;
+}
+void
+editor_clear(EditorDoc *d)
+{
+    (void)d;
+    assert(0);
+}
+int
+editor_menu_command(int cmd)
+{
+    (void)cmd;
+    return 0;
+}
+void
+app_list_reveal(void)
+{
+    list_reveals++;
+}
+void
+app_icon_reveal(void)
+{
+    icon_reveals++;
+}
+int
+ui_window_input_allowed(int idx)
 {
     int i;
 
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         if (state.windows[i].in_use
-            && state.windows[i].modal_owner == &state.windows[idx]) return 0;
+            && state.windows[i].modal_owner == &state.windows[idx]) {
+            return 0;
+        }
     }
     return 1;
 }
-int app_list_page_rows(void) { assert(0); return 0; }
-int app_icon_page_items(void) { assert(0); return 0; }
-void app_list_scroll_rows(int delta) { (void)delta; assert(0); }
-void app_icon_scroll_items(int old_idx, int new_idx)
-{ (void)old_idx; (void)new_idx; assert(0); }
-void app_open_entry(FolderView *m, int idx) { (void)m; (void)idx; assert(0); }
-int fileui_pick_file(char *out, int n) { (void)out; (void)n; assert(0); return 0; }
-void app_inval_folder_entry(FolderView *v, int i) { assert(i >= 0 && i < v->n); }
-void ui_error(const char *s) { errors++; snprintf(last_message, sizeof(last_message), "%s", s); }
-void ui_alert(const char *s) { alerts++; snprintf(last_message, sizeof(last_message), "%s", s); }
-int ui_confirm(const char *s, const char *a, const char *b)
+int
+app_list_page_rows(void)
 {
-    if (strstr(s, "need new names"))
+    assert(0);
+    return 0;
+}
+int
+app_icon_page_items(void)
+{
+    assert(0);
+    return 0;
+}
+void
+app_list_scroll_rows(int delta)
+{
+    (void)delta;
+    assert(0);
+}
+void
+app_icon_scroll_items(int old_idx, int new_idx)
+{
+    (void)old_idx;
+    (void)new_idx;
+    assert(0);
+}
+void
+app_open_entry(FolderView *m, int idx)
+{
+    (void)m;
+    (void)idx;
+    assert(0);
+}
+int
+fileui_pick_file(char *out, int n)
+{
+    (void)out;
+    (void)n;
+    assert(0);
+    return 0;
+}
+void
+app_inval_folder_entry(FolderView *v, int i)
+{
+    assert(i >= 0 && i < v->n);
+}
+void
+ui_error(const char *s)
+{
+    errors++;
+    snprintf(last_message, sizeof(last_message), "%s", s);
+}
+void
+ui_alert(const char *s)
+{
+    alerts++;
+    snprintf(last_message, sizeof(last_message), "%s", s);
+}
+int
+ui_confirm(const char *s, const char *a, const char *b)
+{
+    if (strstr(s, "need new names")) {
         name_confirmations++;
+    }
     if (strstr(s, "contains subfolders")) {
         assert(strcmp(a, "Cancel") == 0 && strcmp(b, "Download") == 0);
         subfolder_confirmations++;
@@ -334,9 +497,17 @@ int ui_confirm(const char *s, const char *a, const char *b)
     }
     return confirm_answer;
 }
-int ui_confirm3(const char *s, const char *a, const char *b, const char *c)
-{ (void)s; (void)a; (void)b; (void)c; return 1; }
-int fileui_pick_folder(char *out, int n)
+int
+ui_confirm3(const char *s, const char *a, const char *b, const char *c)
+{
+    (void)s;
+    (void)a;
+    (void)b;
+    (void)c;
+    return 1;
+}
+int
+fileui_pick_folder(char *out, int n)
 {
     const char *use;
 
@@ -388,34 +559,77 @@ fileui_compress_show(const char *defpath, FileuiCompressFn fn, void *ctx)
     memset(pass, 0, sizeof(pass));
     return 1;
 }
-int app_path_is_locked(const char *path)
+int
+app_path_is_locked(const char *path)
 {
     if (!lock_reads || path == NULL) {
         return 0;
     }
     return strcmp(path, "C:/SRC") == 0 || strcmp(path, "C:/LOCKED") == 0;
 }
-void ui_menu_invalidate_open(void) { menu_invals++; }
-int app_zip_prepare(const char *path)
+void
+ui_menu_invalidate_open(void)
+{
+    menu_invals++;
+}
+int
+app_zip_prepare(const char *path)
 {
     int encrypted;
     assert(fs_zip_probe(path, &encrypted) == 0 && !encrypted);
     return 0;
 }
-int app_run_program(const char *path) { (void)path; return -1; }
-int app_search_front_is(void) { return 0; }
-void app_search_open_selection(void) { }
-int app_search_can_locate(void) { return 0; }
-void app_search_get_info(void) { }
-void app_info_show(const char *path) { (void)path; assert(0); }
-void app_info_show_remote(const char *path, const FolderRecord *record)
+int
+app_run_program(const char *path)
+{
+    (void)path;
+    return -1;
+}
+int
+app_search_front_is(void)
+{
+    return 0;
+}
+void
+app_search_open_selection(void)
+{
+}
+int
+app_search_can_locate(void)
+{
+    return 0;
+}
+void
+app_search_get_info(void)
+{
+}
+void
+app_info_show(const char *path)
+{
+    (void)path;
+    assert(0);
+}
+void
+app_info_show_remote(const char *path, const FolderRecord *record)
 {
     assert(strcmp(path, "@1:/ftp-test") == 0);
     ftp_info_record = record;
 }
-void app_zoom_from_entry(FolderView *v, int idx) { assert(idx >= 0 && idx < v->n); }
-void ui_zoom_from(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
-int ui_confirm4(const char *s, const char *a, const char *b, const char *c, const char *d)
+void
+app_zoom_from_entry(FolderView *v, int idx)
+{
+    assert(idx >= 0 && idx < v->n);
+}
+void
+ui_zoom_from(int x, int y, int w, int h)
+{
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+}
+int
+ui_confirm4(const char *s, const char *a, const char *b, const char *c, const char *d)
 {
     (void)s;
     if (expect_overwrite) {
@@ -424,14 +638,48 @@ int ui_confirm4(const char *s, const char *a, const char *b, const char *c, cons
     }
     return confirm_answer;
 }
-int fileui_prompt_name(const char *s, const char *ok, const char *def,
-                   char *out, int n, const char *dir)
+int
+fileui_prompt_name(const char *s, const char *ok, const char *def, char *out, int n,
+                   const char *dir)
 {
-    (void)s; (void)ok; (void)def; (void)dir;
+    (void)s;
+    (void)ok;
+    (void)def;
+    (void)dir;
     snprintf(out, (size_t)n, "%s", prompt_name);
     return 1;
 }
-int fileui_prompt_volume(const char *def, char *out, int n)
+static int remote_prompt_calls;
+static char remote_prompt_msg[80], remote_prompt_def[32];
+int
+fileui_prompt_remote_name(const char *msg, const char *ok, const char *def, char *out,
+                          int n)
+{
+    remote_prompt_calls++;
+    assert(strcmp(ok, "Create") == 0);
+    snprintf(remote_prompt_msg, sizeof(remote_prompt_msg), "%s", msg);
+    snprintf(remote_prompt_def, sizeof(remote_prompt_def), "%s", def);
+    if (prompt_cancel) return 0;
+    snprintf(out, (size_t)n, "%s", prompt_name);
+    return 1;
+}
+int
+fileui_remote_name_ok(const char *name)
+{
+    const unsigned char *p;
+
+    if (name == NULL || name[0] == '\0' || strcmp(name, ".") == 0
+        || strcmp(name, "..") == 0) {
+        return 0;
+    }
+    if (strlen(name) >= FS_NAME_N) return 0;
+    for (p = (const unsigned char *)name; *p; p++) {
+        if (*p < 32 || *p == 127 || *p == '/' || *p == '\\') return 0;
+    }
+    return 1;
+}
+int
+fileui_prompt_volume(const char *def, char *out, int n)
 {
     (void)def;
     assert(n >= 12);
@@ -439,52 +687,142 @@ int fileui_prompt_volume(const char *def, char *out, int n)
     snprintf(out, (size_t)n, "%s", prompt_name);
     return 1;
 }
-void app_info_refresh_volume(int letter) { assert(letter >= 'A' && letter <= 'Z'); }
-void fileui_progress_discover(const char *title, const char *path, unsigned long files, unsigned long dirs)
-{ (void)title; (void)path; (void)files; (void)dirs; }
-void fileui_progress_begin(const char *title, unsigned long total)
-{ (void)title; (void)total; progress_begins++; }
-void fileui_progress_update(const char *src, const char *dest, unsigned long done,
-                        unsigned long total, unsigned long n_done, unsigned long n_total)
+void
+app_info_refresh_volume(int letter)
 {
-    (void)src; (void)dest;
+    assert(letter >= 'A' && letter <= 'Z');
+}
+void
+fileui_progress_discover(const char *title, const char *path, unsigned long files,
+                         unsigned long dirs)
+{
+    (void)title;
+    (void)path;
+    (void)files;
+    (void)dirs;
+}
+void
+fileui_progress_begin(const char *title, unsigned long total)
+{
+    (void)title;
+    (void)total;
+    progress_begins++;
+}
+void
+fileui_progress_update(const char *src, const char *dest, unsigned long done,
+                       unsigned long total, unsigned long n_done, unsigned long n_total)
+{
+    (void)src;
+    (void)dest;
     progress_done = done;
     progress_total = total;
     progress_n_done = n_done;
     progress_n_total = n_total;
 }
-void ui_progress_end(void) { progress_ends++; }
-int ui_progress_cancelled(void) { return cancel_io; }
-void ui_cursor_begin_io(unsigned long n) { (void)n; }
-void ui_cursor_end_io(void) { }
-void ui_cursor_begin_wait(void) { }
-void ui_cursor_end_wait(void) { }
+void
+ui_progress_end(void)
+{
+    progress_ends++;
+}
+int
+ui_progress_cancelled(void)
+{
+    return cancel_io;
+}
+void
+ui_cursor_begin_io(unsigned long n)
+{
+    (void)n;
+}
+void
+ui_cursor_end_io(void)
+{
+}
+void
+ui_cursor_begin_wait(void)
+{
+}
+void
+ui_cursor_end_wait(void)
+{
+}
 static int sound_pauses, sound_resumes, cd_pauses, cd_resumes, cd_drive;
-void sound_pause(void) { sound_pauses++; }
-void sound_resume(void) { sound_resumes++; }
-void cdplay_pause(void) { cd_pauses++; }
-void cdplay_resume(void) { cd_resumes++; }
-int cdplay_drive(void) { return cd_drive; }
-int cdplay_drive_selected(void) { return -1; }
-int cdplay_track_selected(void) { return -1; }
-void app_folder_click_release(int moved) { (void)moved; }
-void ui_window_destroy(int i)
+void
+sound_pause(void)
+{
+    sound_pauses++;
+}
+void
+sound_resume(void)
+{
+    sound_resumes++;
+}
+void
+cdplay_pause(void)
+{
+    cd_pauses++;
+}
+void
+cdplay_resume(void)
+{
+    cd_resumes++;
+}
+int
+cdplay_drive(void)
+{
+    return cd_drive;
+}
+int
+cdplay_drive_selected(void)
+{
+    return -1;
+}
+int
+cdplay_track_selected(void)
+{
+    return -1;
+}
+void
+app_folder_click_release(int moved)
+{
+    (void)moved;
+}
+void
+ui_window_destroy(int i)
 {
     assert(state.windows[i].model == NULL);
     state.windows[i].in_use = 0;
     destroyed++;
 }
-void app_folder_title(const char *path, char *out, int n) { fs_basename(path, out, n); }
-void picture_retarget(const char *oldp, const char *newp)
-{ assert(oldp[0] && newp[0]); retargets++; }
-void ui_window_content_rect(const UiWindow *w, int *x, int *y, int *width, int *height)
-{ *x = w->x; *y = w->y; *width = w->w; *height = w->h; }
-int ui_window_at(int x, int y)
+void
+app_folder_title(const char *path, char *out, int n)
+{
+    fs_basename(path, out, n);
+}
+void
+picture_retarget(const char *oldp, const char *newp)
+{
+    assert(oldp[0] && newp[0]);
+    retargets++;
+}
+void
+ui_window_content_rect(const UiWindow *w, int *x, int *y, int *width, int *height)
+{
+    *x = w->x;
+    *y = w->y;
+    *width = w->w;
+    *height = w->h;
+}
+int
+ui_window_at(int x, int y)
 {
     int i;
     for (i = UI_MAX_WINDOWS - 1; i >= 0; i--) {
-        if (state.windows[i].in_use && ui_in_rect(x, y, state.windows[i].x,
-            state.windows[i].y, state.windows[i].w, state.windows[i].h)) return i;
+        if (state.windows[i].in_use
+            && ui_in_rect(x, y, state.windows[i].x, state.windows[i].y,
+                          state.windows[i].w, state.windows[i].h)) {
+            return i;
+        }
     }
     return -1;
 }
@@ -495,7 +833,9 @@ app_refresh_folders(void)
     refreshes++;
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         if (state.windows[i].in_use && state.windows[i].kind == UI_WK_FOLDER
-            && state.windows[i].model) folder_state_reload((FolderView *)state.windows[i].model);
+            && state.windows[i].model) {
+            folder_state_reload((FolderView *)state.windows[i].model);
+        }
     }
 }
 
@@ -517,8 +857,13 @@ open_folder(int slot, const char *path, int x)
     assert(v != NULL && v->data->load_err == 0);
     w = &state.windows[slot];
     memset(w, 0, sizeof(*w));
-    w->in_use = 1; w->kind = UI_WK_FOLDER; w->model = v;
-    w->x = x; w->y = 100; w->w = 200; w->h = 200;
+    w->in_use = 1;
+    w->kind = UI_WK_FOLDER;
+    w->model = v;
+    w->x = x;
+    w->y = 100;
+    w->w = 200;
+    w->h = 200;
     w->close_query = close_folder;
     return v;
 }
@@ -543,7 +888,8 @@ write_file(const char *logical)
     char host[PLAT_PATH_N];
     FILE *fp;
     assert(plat_host_path(logical, host, sizeof(host)) == 0);
-    fp = fopen(host, "wb"); assert(fp != NULL);
+    fp = fopen(host, "wb");
+    assert(fp != NULL);
     assert(fputs("test\r\n", fp) >= 0);
     assert(fclose(fp) == 0);
 }
@@ -561,11 +907,15 @@ test_selection(FolderView *src)
     state.ndesk = 3;
     strcpy(app_desktop_item(0)->path, "C:/DESKTOP/OTHER.TXT");
     state.desk[0].selected = 1;
-    app_desktop_item(1)->volume = 1; state.desk[1].selected = 1;
-    app_desktop_item(2)->is_trash = 1; state.desk[2].selected = 1;
+    app_desktop_item(1)->volume = 1;
+    state.desk[1].selected = 1;
+    app_desktop_item(2)->is_trash = 1;
+    state.desk[2].selected = 1;
     assert(app_selection_collect(paths, 4) == 1 && strstr(paths[0], "OTHER.TXT"));
-    state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
-    assert(app_selection_collect(paths, 4) == 1 && strcmp(paths[0], "C:/SRC/A.TXT") == 0);
+    state.tracking = UI_TRACK_DRAG_ICON;
+    state.drag_from = 0;
+    assert(app_selection_collect(paths, 4) == 1
+           && strcmp(paths[0], "C:/SRC/A.TXT") == 0);
     label = src->ents[src->primary].file->label;
     memset(long_name, 'L', sizeof(long_name) - 1);
     long_name[sizeof(long_name) - 1] = '\0';
@@ -618,7 +968,9 @@ selection_event(int type, long key, int mods, long time)
     ev.kbstat = mods;
     ev.time = time;
     app_selection_observe_event(&ev);
-    if (type == GREV_KEY) app_handle_key(&ev);
+    if (type == GREV_KEY) {
+        app_handle_key(&ev);
+    }
 }
 
 static void
@@ -643,7 +995,9 @@ test_type_to_select(void)
     strcpy(state.desk[1].label, "Trash");
     state.desk[1].selected = 1;
 
-    for (i = 0; i < v->n; i++) v->ents[i].selected = 1;
+    for (i = 0; i < v->n; i++) {
+        v->ents[i].selected = 1;
+    }
     selection_event(GREV_KEY, 'R', GRKBS_SHIFT, 100);
     assert(strcmp(v->ents[v->primary].file->label, "Read me.txt") == 0);
     assert(v->anchor == v->primary && folder_state_sel_count(v) == 1);
@@ -735,11 +1089,15 @@ test_clipboard(FolderView *src)
     state.menus[0].items[0].command = CMD_PASTE;
     app_sync_menus();
     assert(!state.menus[0].items[0].disabled);
-    state.active_win = 2; state.windows[2].in_use = 1; state.windows[2].kind = UI_WK_DOCUMENT;
+    state.active_win = 2;
+    state.windows[2].in_use = 1;
+    state.windows[2].kind = UI_WK_DOCUMENT;
     app_sync_menus();
     assert(!app_file_can_paste() && state.menus[0].items[0].disabled);
-    state.windows[2].in_use = 0; state.active_win = 0;
-    assert(fs_duplicate_candidate("C:/SRC", "A.TXT", 1, duplicate, sizeof(duplicate)) == 0);
+    state.windows[2].in_use = 0;
+    state.active_win = 0;
+    assert(fs_duplicate_candidate("C:/SRC", "A.TXT", 1, duplicate, sizeof(duplicate))
+           == 0);
     assert(fs_join(path, sizeof(path), "C:/SRC", duplicate) == 0);
     app_file_paste();
     assert(fs_exists(path) && fs_exists("C:/SRC/A.TXT"));
@@ -749,13 +1107,16 @@ test_clipboard(FolderView *src)
     state.active_win = 0;
     select_file(src, "B.TXT");
     app_file_cut();
-    state.active_win = 1; cancel_io = 1;
+    state.active_win = 1;
+    cancel_io = 1;
     app_file_paste();
-    assert(app_file_can_paste() && fs_exists("C:/SRC/B.TXT") && !fs_exists("C:/DEST/B.TXT"));
+    assert(app_file_can_paste() && fs_exists("C:/SRC/B.TXT")
+           && !fs_exists("C:/DEST/B.TXT"));
     assert(strstr(last_message, "cancelled") != NULL);
     cancel_io = 0;
     app_file_paste();
-    assert(!app_file_can_paste() && !fs_exists("C:/SRC/B.TXT") && fs_exists("C:/DEST/B.TXT"));
+    assert(!app_file_can_paste() && !fs_exists("C:/SRC/B.TXT")
+           && fs_exists("C:/DEST/B.TXT"));
 }
 
 static void
@@ -766,21 +1127,26 @@ test_rename_delete(FolderView *src)
     int before;
 
     memset(&document, 0, sizeof(document));
-    strcpy(document.path, "C:/SRC/A.TXT"); document.text.dirty = 1;
-    state.windows[2].in_use = 1; state.windows[2].kind = UI_WK_DOCUMENT;
+    strcpy(document.path, "C:/SRC/A.TXT");
+    document.text.dirty = 1;
+    state.windows[2].in_use = 1;
+    state.windows[2].kind = UI_WK_DOCUMENT;
     state.windows[2].model = &document;
-    state.active_win = 0; select_file(src, "A.TXT");
+    state.active_win = 0;
+    select_file(src, "A.TXT");
     strcpy(prompt_name, "Renamed.TXT");
     app_rename_sel();
     assert(!fs_exists("C:/SRC/A.TXT") && fs_exists("C:/SRC/Renamed.TXT"));
     assert(strcmp(document.path, "C:/SRC/Renamed.TXT") == 0 && retargets == 1);
     assert(strcmp(state.windows[2].title, "*Renamed.TXT") == 0);
-    state.windows[2].in_use = 0; state.windows[2].model = NULL;
+    state.windows[2].in_use = 0;
+    state.windows[2].model = NULL;
     write_file("C:/SRC/CHILD/INSIDE.TXT");
     child = open_folder(3, "C:/SRC/CHILD", 700);
     assert(child != NULL);
     select_file(src, "CHILD");
-    before = destroyed; confirm_answer = 1;
+    before = destroyed;
+    confirm_answer = 1;
     app_delete_sel();
     assert(fs_is_dir("C:/SRC/CHILD") && fs_exists("C:/SRC/CHILD/INSIDE.TXT")
            && !fs_is_dir("C:/TRASH") && destroyed == before);
@@ -823,8 +1189,11 @@ test_drag(FolderView *src)
 
     state.active_win = 0;
     select_file(src, "Renamed.TXT");
-    state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
-    state.track_wx = 10; state.track_wy = 10; state.drag_moved = 0;
+    state.tracking = UI_TRACK_DRAG_ICON;
+    state.drag_from = 0;
+    state.track_wx = 10;
+    state.track_wy = 10;
+    state.drag_moved = 0;
     begins = progress_begins;
     /* Empty space in the source window is the same folder. */
     app_drag_drop(280, 280, 0);
@@ -832,14 +1201,16 @@ test_drag(FolderView *src)
     assert(progress_begins == begins && errors == 0 && alerts == 1);
     assert(state.tracking == UI_TRACK_NONE && state.drag_from == -2);
     select_file(src, "Renamed.TXT");
-    state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
+    state.tracking = UI_TRACK_DRAG_ICON;
+    state.drag_from = 0;
     state.drag_moved = 0;
     app_drag_drop(280, 280, 1);
     assert(fs_exists("C:/SRC/Renamed.TXT") && progress_begins == begins);
     saved_view = src->view;
     src->view = 1;
     select_file(src, "Renamed.TXT");
-    state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
+    state.tracking = UI_TRACK_DRAG_ICON;
+    state.drag_from = 0;
     state.drag_moved = 0;
     app_drag_drop(150, 150, 0);
     assert(fs_exists("C:/SRC/Renamed.TXT") && progress_begins == begins);
@@ -857,19 +1228,24 @@ test_drag(FolderView *src)
     x = state.windows[0].x + src->ents[i].x;
     y = state.windows[0].y + src->ents[i].y;
     select_file(src, "MOVEIN.TXT");
-    state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
+    state.tracking = UI_TRACK_DRAG_ICON;
+    state.drag_from = 0;
     state.drag_moved = 0;
     app_drag_drop(x, y, 0);
     assert(!fs_exists("C:/SRC/MOVEIN.TXT") && fs_exists("C:/SRC/DROP/MOVEIN.TXT"));
     assert(progress_begins == begins + 1);
     select_file(src, "Renamed.TXT");
-    state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
-    state.track_wx = 10; state.track_wy = 10; state.drag_moved = 0;
+    state.tracking = UI_TRACK_DRAG_ICON;
+    state.drag_from = 0;
+    state.track_wx = 10;
+    state.track_wy = 10;
+    state.drag_moved = 0;
     app_drag_drop(450, 150, 1);
     assert(fs_exists("C:/SRC/Renamed.TXT") && fs_exists("C:/DEST/Renamed.TXT"));
     assert(state.tracking == UI_TRACK_NONE && state.drag_from == -2);
     select_file(src, "Renamed.TXT");
-    state.tracking = UI_TRACK_DRAG_ICON; state.drag_from = 0;
+    state.tracking = UI_TRACK_DRAG_ICON;
+    state.drag_from = 0;
     state.drag_moved = 0;
     app_drag_drop(450, 150, 0);
     assert(!fs_exists("C:/SRC/Renamed.TXT") && fs_exists("C:/DEST/Renamed.TXT"));
@@ -879,26 +1255,36 @@ static int
 ftp_test_path(const char *path)
 {
     return strcmp(path, "@1:/ftp-test") == 0
-        || (ftp_clipboard_test && (strcmp(path, "@1:/ftp-test/SUB") == 0
-                                   || strcmp(path, "@2:/ftp-test/SUB") == 0));
+           || (ftp_clipboard_test
+               && (strcmp(path, "@1:/ftp-test/SUB") == 0
+                   || strcmp(path, "@2:/ftp-test/SUB") == 0));
 }
 
 static int
 ftp_test_listing(const char *path, FolderListing *listing)
 {
-    static const char *const labels[] = {"Long Name One.txt", "Long Name Two.txt", "KEEP.TXT", "SUB"};
+    static const char *const labels[] = {"Long Name One.txt", "Long Name Two.txt",
+                                         "KEEP.TXT", "SUB"};
     FolderEntry file;
     int i;
 
     fs_listing_clear(listing);
-    if (ftp_clipboard_test && strcmp(connection_path_remote(path), "/ftp-test/SUB") == 0)
+    if (ftp_clipboard_test
+        && strcmp(connection_path_remote(path), "/ftp-test/SUB") == 0) {
         return 0;
+    }
     assert(ftp_test_path(path));
     memset(&file, 0, sizeof(file));
     file.size = 5;
     for (i = 0; i < 4; i++) {
         strcpy(file.label, labels[i]);
         file.attr = i == 3 ? FS_ATTR_DIR : 0;
+        assert(fs_listing_append(listing, &file) == 0);
+    }
+    if (ftp_created[0] && strcmp(connection_path_remote(path), "/ftp-test") == 0) {
+        strcpy(file.label, ftp_created);
+        file.attr = FS_ATTR_DIR;
+        file.size = 0;
         assert(fs_listing_append(listing, &file) == 0);
     }
     return 0;
@@ -926,15 +1312,18 @@ test_ftp_drag(void)
 
     fs_folder_provider(ftp_test_path, ftp_test_listing);
     source = open_folder(2, "@1:/ftp-test", 10);
-    for (i = 0; i < source->n; i++)
-        source->ents[i].selected = !(source->ents[i].file->attr & FS_ATTR_DIR)
+    for (i = 0; i < source->n; i++) {
+        source->ents[i].selected =
+            !(source->ents[i].file->attr & FS_ATTR_DIR)
             && strcmp(source->ents[i].file->label, "KEEP.TXT") != 0;
+    }
     state.active_win = 0;
     short_dest = 1;
     write_file("C:/DEST/LONG_NAM.TXT");
     confirm_answer = 1;
     drop_ftp_files();
-    assert(ftp_copies == 0 && name_confirmations == 1 && !fs_exists("C:/DEST/KEEP.TXT"));
+    assert(ftp_copies == 0 && name_confirmations == 1
+           && !fs_exists("C:/DEST/KEEP.TXT"));
     confirm_answer = 2;
     begins = progress_begins;
     ends = progress_ends;
@@ -976,10 +1365,10 @@ test_ftp_drag(void)
 static void
 test_ftp_folder_download(void)
 {
-    FolderRecord records[] = {
-        {"TOP.TXT", 5, 0, 0}, {"TREE", 0, 0, FS_ATTR_DIR},
-        {"FLAT", 0, 0, FS_ATTR_DIR}, {"SKIP.TXT", 5, 0, 0}
-    };
+    FolderRecord records[] = {{"TOP.TXT", 5, 0, 0},
+                              {"TREE", 0, 0, FS_ATTR_DIR},
+                              {"FLAT", 0, 0, FS_ATTR_DIR},
+                              {"SKIP.TXT", 5, 0, 0}};
     FolderView source;
     FolderItem items[4];
     FolderEntry files[1];
@@ -990,7 +1379,9 @@ test_ftp_folder_download(void)
     source.path = "@1:/ftp-test";
     source.ents = items;
     source.n = 4;
-    for (i = 0; i < 4; i++) items[i].file = &records[i];
+    for (i = 0; i < 4; i++) {
+        items[i].file = &records[i];
+    }
     copies = ftp_copies;
 
     items[2].selected = 1;
@@ -1121,7 +1512,8 @@ test_ftp_clipboard(FolderView *local)
     state.active_win = 4;
     app_file_paste();
     assert(ftp_clip_deletes == 1 && app_file_can_paste());
-    assert(alerts == before_alerts + 1 && strcmp(last_message, "Move was cancelled.") == 0);
+    assert(alerts == before_alerts + 1
+           && strcmp(last_message, "Move was cancelled.") == 0);
     alerts = before_alerts;
     ftp_cancel_at = cancel_io = 0;
     app_file_paste();
@@ -1136,12 +1528,15 @@ test_ftp_clipboard(FolderView *local)
     app_file_cut();
     state.active_win = 2;
     app_file_paste();
-    assert(ftp_clip_mkdirs == 2 && !fs_exists("C:/SRC/UPTREE") && !app_file_can_paste());
+    assert(ftp_clip_mkdirs == 2 && !fs_exists("C:/SRC/UPTREE")
+           && !app_file_can_paste());
     assert(strcmp(uploaded_to, "/ftp-test/UPTREE/B.TXT") == 0);
 
     close_folder(&state.windows[2]);
     state.windows[2].in_use = 0;
-    if (state.windows[3].in_use) ui_close_window(3);
+    if (state.windows[3].in_use) {
+        ui_close_window(3);
+    }
     ui_close_window(4);
     ui_close_window(5);
     fs_folder_provider(NULL, NULL);
@@ -1154,7 +1549,8 @@ test_ftp_upload(FolderView *src)
     ConnectionProfile profile;
     FolderView *remote;
     char host[PLAT_PATH_N];
-    int i, x, y;
+    char *bad[2];
+    int i, x, y, made, uploads, renames, begins, ends, before;
 
     write_file("C:/SRC/B.TXT");
     assert(folder_state_reload(src) == 0);
@@ -1193,8 +1589,9 @@ test_ftp_upload(FolderView *src)
     assert(state.tracking == UI_TRACK_NONE && state.drag_from == -2);
 
     folder_state_layout_icons(remote, 200);
-    for (i = 0; i < remote->n; i++)
+    for (i = 0; i < remote->n; i++) {
         if (strcmp(remote->ents[i].file->label, "SUB") == 0) break;
+    }
     assert(i < remote->n);
     x = 700 + remote->ents[i].x;
     y = 100 + remote->ents[i].y;
@@ -1236,8 +1633,102 @@ test_ftp_upload(FolderView *src)
     assert(strcmp(uploaded_to, "/ftp-test/SUB/B.TXT") == 0);
     app_desktop_item(0)->connection = 0;
     state.desk[0].x = state.desk[0].y = 0;
-    assert(plat_host_path("C:/CONNECT.INI", host, sizeof(host)) == 0 && unlink(host) == 0);
+    strcpy(profile.name, "Second FTP profile");
+    assert(connection_profile_save(&profile) == 0);
+    assert(connection_profiles_load() == 0 && connection_profile_count() == 2);
+    assert(strcmp(connection_profile_find(1)->name, "FTP test") == 0);
+    assert(strcmp(connection_profile_find(2)->name, profile.name) == 0);
+    assert(connection_profile_delete(1) == 0 && connection_profile_at(0)->id == 2);
+    assert(connection_profile_delete(2) == 0 && connection_profile_count() == 0);
+    assert(connection_profiles_load() == 0 && connection_profile_count() == 0);
+    assert(plat_host_path("C:/CONNECT.INI", host, sizeof(host)) == 0
+           && unlink(host) == 0);
     assert(connection_profiles_load() == 0);
+
+    assert(fs_mkdir("C:/SRC", "SEND") == 0);
+    assert(fs_mkdir("C:/SRC/SEND", "EMPTY") == 0);
+    assert(fs_mkdir("C:/SRC/SEND", "NEST") == 0);
+    write_file("C:/SRC/SEND/B.TXT");
+    write_file("C:/SRC/SEND/NEST/C.TXT");
+    assert(folder_state_reload(src) == 0);
+    select_file(src, "SEND");
+    made = ftp_user_mkdirs;
+    uploads = ftp_uploads;
+    renames = ftp_upload_renames;
+    begins = progress_begins;
+    ends = progress_ends;
+    before = errors;
+    state.tracking = UI_TRACK_DRAG_ICON;
+    state.drag_from = 0;
+    state.track_wx = 100;
+    state.track_wy = 150;
+    state.drag_moved = 0;
+    app_drag_drop(895, 295, 0);
+    assert(ftp_user_mkdirs == made + 3 && ftp_uploads == uploads + 2);
+    assert(ftp_upload_renames == renames + 2);
+    assert(strcmp(ftp_made, "/ftp-test/SEND/NEST") == 0);
+    assert(strcmp(uploaded_to, "/ftp-test/SEND/B.TXT") == 0);
+    assert(strcmp(refreshed_ftp, "@1:/ftp-test") == 0);
+    assert(fs_is_dir("C:/SRC/SEND/EMPTY") && fs_exists("C:/SRC/SEND/B.TXT"));
+    assert(fs_exists("C:/SRC/SEND/NEST/C.TXT"));
+    assert(progress_begins == begins + 1 && progress_ends == ends + 1);
+    assert(progress_n_done == 2 && progress_n_total == 2);
+    assert(progress_mid_done == 1 && progress_mid_total == 2);
+    assert(progress_done == 12 && progress_total == 12);
+    assert(errors == before && state.drag_from == -2);
+
+    assert(fs_mkdir("C:/SRC", "ab.jpg") == 0);
+    assert(folder_state_reload(src) == 0);
+    select_file(src, "ab.jpg");
+    state.tracking = UI_TRACK_DRAG_ICON;
+    state.drag_from = 0;
+    state.track_wx = 100;
+    state.track_wy = 150;
+    state.drag_moved = 0;
+    app_drag_drop(895, 295, 0);
+    assert(errors == before + 1 && ftp_uploads == uploads + 2);
+    assert(ftp_user_mkdirs == made + 3);
+    assert(strcmp(last_message, fs_err_text(EEXIST)) == 0);
+    assert(fs_is_dir("C:/SRC/ab.jpg"));
+    errors = before;
+
+    write_file("C:/SRC/FAKE.ZIP");
+    bad[0] = "C:/SRC/FAKE.ZIP/INSIDE.TXT";
+    app_connection_upload("@1:/ftp-test", bad, 1);
+    assert(errors == before + 1 && ftp_uploads == uploads + 2);
+    assert(strcmp(last_message, "Select local files or folders to upload.") == 0);
+    errors = before;
+    bad[0] = "NOTADRIVE";
+    app_connection_upload("@1:/ftp-test", bad, 1);
+    assert(errors == before + 1 && ftp_uploads == uploads + 2);
+    errors = before;
+    bad[0] = "C:/SRC/SEND";
+    bad[1] = "C:/SRC/FAKE.ZIP/INSIDE.TXT";
+    app_connection_upload("@1:/ftp-test", bad, 2);
+    assert(errors == before + 1 && ftp_uploads == uploads + 2);
+    assert(ftp_user_mkdirs == made + 3);
+    errors = before;
+    assert(plat_host_path("C:/SRC/FAKE.ZIP", host, sizeof(host)) == 0);
+    assert(unlink(host) == 0);
+    ftp_created[0] = '\0';
+
+    write_file("C:/SRC/C.TXT");
+    uploads = ftp_uploads;
+    renames = ftp_upload_renames;
+    begins = progress_begins;
+    ends = progress_ends;
+    before = errors;
+    bad[0] = "C:/SRC/B.TXT";
+    bad[1] = "C:/SRC/C.TXT";
+    app_connection_upload("@1:/ftp-test", bad, 2);
+    assert(errors == before);
+    assert(ftp_uploads == uploads + 2 && ftp_upload_renames == renames + 2);
+    assert(strcmp(uploaded_to, "/ftp-test/C.TXT") == 0);
+    assert(progress_begins == begins + 1 && progress_ends == ends + 1);
+    assert(progress_n_done == 2 && progress_n_total == 2);
+    assert(progress_mid_done == 1 && progress_mid_total == 2);
+    assert(progress_done == 12 && progress_total == 12);
+
     close_folder(&state.windows[2]);
     state.windows[2].in_use = 0;
     fs_folder_provider(NULL, NULL);
@@ -1262,6 +1753,19 @@ static const char *
 copy_location(UiWindow *w)
 {
     return w->model;
+}
+
+int
+app_open_with_enabled(void)
+{
+    return 0;
+}
+
+int
+finder_open_item(const char *logical, unsigned attr)
+{
+    (void)attr;
+    return editor_open_path(logical);
 }
 
 int
@@ -1413,7 +1917,8 @@ test_ftp_open(void)
     assert(viewer_calls == 2 && errors == saved_errors && !fs_exists(transfer_path));
     ftp_open_error = EIO;
     app_connection_open_entry(&view, 0);
-    assert(viewer_calls == 2 && errors == saved_errors + 1 && !fs_exists(transfer_path));
+    assert(viewer_calls == 2 && errors == saved_errors + 1
+           && !fs_exists(transfer_path));
     errors = saved_errors;
     ftp_open_error = 0;
 
@@ -1578,6 +2083,68 @@ test_shift_archive(FolderView *src)
     pick_cancel = 0;
 }
 
+static uint32_t stream_id, device_id;
+
+static int
+on_stream_hold(void *ctx, uint32_t activity, uint32_t token, uint32_t reason)
+{
+    (void)ctx;
+    (void)activity;
+    (void)token;
+    (void)reason;
+    sound_pause();
+    return DF_APP_HANDLED;
+}
+
+static void
+on_stream_release(void *ctx, uint32_t activity, uint32_t token)
+{
+    (void)ctx;
+    (void)activity;
+    (void)token;
+    sound_resume();
+}
+
+static int
+on_cd_hold(void *ctx, uint32_t activity, uint32_t token, uint32_t reason)
+{
+    (void)ctx;
+    (void)activity;
+    (void)token;
+    (void)reason;
+    cdplay_pause();
+    return DF_APP_HANDLED;
+}
+
+static void
+on_cd_release(void *ctx, uint32_t activity, uint32_t token)
+{
+    (void)ctx;
+    (void)activity;
+    (void)token;
+    cdplay_resume();
+}
+
+static void
+sync_test_cd(void)
+{
+    if (cd_drive != 0 && device_id == 0) {
+        device_id = app_activity_listen(DF_APP_ACTIVITY_DEVICE, (uint32_t)cd_drive,
+                                        on_cd_hold, on_cd_release, NULL);
+        assert(device_id != 0);
+    } else if (cd_drive == 0 && device_id != 0) {
+        app_activity_silence(device_id);
+        device_id = 0;
+    }
+}
+
+static void
+set_cd_drive(int letter)
+{
+    cd_drive = letter;
+    sync_test_cd();
+}
+
 static void
 reset_holds(void)
 {
@@ -1597,6 +2164,10 @@ test_sound_hold(void)
     int saved;
 
     confirm_answer = 2;
+    stream_id = app_activity_listen(DF_APP_ACTIVITY_STREAM, 0, on_stream_hold,
+                                    on_stream_release, NULL);
+    assert(stream_id != 0);
+    sync_test_cd();
     write_file("C:/SRC/HOLD.TXT");
     src[0] = "C:/SRC/HOLD.TXT";
     name[0] = "HOLD.TXT";
@@ -1655,7 +2226,7 @@ test_sound_hold(void)
 
     /* A playing disc stays up through a copy that does not read it.
      * The file player still pauses. */
-    cd_drive = 'E';
+    set_cd_drive('E');
     reset_holds();
     h = app_operation_hooks();
     h.discover(h.ctx, "Copy", NULL, 0, 0);
@@ -1683,7 +2254,7 @@ test_sound_hold(void)
     assert(cd_pauses == 1 && cd_resumes == 1);
 
     /* A paused disc reports no playing drive and is left paused. */
-    cd_drive = 0;
+    set_cd_drive(0);
     reset_holds();
     h = app_operation_hooks();
     h.discover(h.ctx, "Copy", "E:/SONG.TXT", 1, 0);
@@ -1692,7 +2263,7 @@ test_sound_hold(void)
     assert(sound_pauses == 1 && sound_resumes == 1);
     assert(cd_pauses == 0 && cd_resumes == 0);
 
-    cd_drive = 'E';
+    set_cd_drive('E');
     reset_holds();
     h = app_operation_hooks();
     h.discover(h.ctx, "Move", "E:/SONG.TXT", 1, 0);
@@ -1706,7 +2277,9 @@ test_sound_hold(void)
     h.end(h.ctx);
     assert(sound_pauses == 1 && sound_resumes == 1);
     assert(cd_pauses == 0 && cd_resumes == 0);
-    cd_drive = 0;
+    set_cd_drive(0);
+    app_activity_silence(stream_id);
+    stream_id = 0;
 }
 
 static void
@@ -1771,7 +2344,8 @@ test_eject(void)
     state.track_wy = state.desk[0].y;
     app_drag_drop(595, 385, 0);
     assert(ejected_connection == 7 && eject_calls == old_ejects);
-    assert(state.tracking == UI_TRACK_NONE && state.drag_from == -2 && state.drop_desk == -1);
+    assert(state.tracking == UI_TRACK_NONE && state.drag_from == -2
+           && state.drop_desk == -1);
     app_desktop_item(0)->connection = 0;
     app_desktop_item(1)->is_trash = 0;
     eject_connection = 0;
@@ -1841,7 +2415,10 @@ test_volume_rename(void)
     snprintf(path, sizeof(path), "%s/D", plat_sandbox());
     assert(mkdir(path, 0700) == 0);
     snprintf(path, sizeof(path), "%s/D.CD", plat_sandbox());
-    { FILE *fp = fopen(path, "wb"); assert(fp != NULL && fclose(fp) == 0); }
+    {
+        FILE *fp = fopen(path, "wb");
+        assert(fp != NULL && fclose(fp) == 0);
+    }
     fs_refresh_volumes();
     test_eject();
     assert(fs_volume_rename('D', "READONLY") != 0);
@@ -1850,23 +2427,34 @@ test_volume_rename(void)
     assert(strcmp(label, "FLOPPY ONE") == 0);
     fs_refresh_volumes();
     assert(strcmp(fs_volume_letter('A')->label, "FLOPPY ONE") == 0);
-    snprintf(path, sizeof(path), "%s/A.VOL", plat_sandbox()); assert(unlink(path) == 0);
-    snprintf(path, sizeof(path), "%s/A", plat_sandbox()); assert(rmdir(path) == 0);
+    snprintf(path, sizeof(path), "%s/A.VOL", plat_sandbox());
+    assert(unlink(path) == 0);
+    snprintf(path, sizeof(path), "%s/A", plat_sandbox());
+    assert(rmdir(path) == 0);
     assert(fs_volume_rename('A', "FAILURE") != 0);
     assert(strcmp(fs_volume_letter('A')->label, "FLOPPY ONE") == 0);
     plat_log_close();
     assert(plat_host_path("C:/rename.log", path, sizeof(path)) == 0);
-    log = fopen(path, "rb"); assert(log != NULL);
+    log = fopen(path, "rb");
+    assert(log != NULL);
     saw_result = saw_failure = saw_time = 0;
     while (fgets(line, sizeof(line), log) != NULL) {
-        if (strstr(line, "volume rename C: error 0 (ok)")) saw_result = 1;
-        if (strstr(line, "volume rename A: error 2")) saw_failure = 1;
-        if (strstr(line, "volume rename") && strstr(line, " ms)")) saw_time = 1;
+        if (strstr(line, "volume rename C: error 0 (ok)")) {
+            saw_result = 1;
+        }
+        if (strstr(line, "volume rename A: error 2")) {
+            saw_failure = 1;
+        }
+        if (strstr(line, "volume rename") && strstr(line, " ms)")) {
+            saw_time = 1;
+        }
     }
     assert(fclose(log) == 0 && saw_result && saw_failure && saw_time);
     assert(unlink(path) == 0);
-    snprintf(path, sizeof(path), "%s/D.CD", plat_sandbox()); assert(unlink(path) == 0);
-    snprintf(path, sizeof(path), "%s/D", plat_sandbox()); assert(rmdir(path) == 0);
+    snprintf(path, sizeof(path), "%s/D.CD", plat_sandbox());
+    assert(unlink(path) == 0);
+    snprintf(path, sizeof(path), "%s/D", plat_sandbox());
+    assert(rmdir(path) == 0);
     state.desk[0].selected = 0;
     state.active_win = 0;
 }
@@ -1957,7 +2545,8 @@ test_trash(FolderView *src)
     before_alerts = alerts;
     before_errors = errors;
     app_trash_sel();
-    assert(!fs_exists("C:/SRC/ZIPME.ZIP/ZIPME.TXT") && !fs_exists("C:/TRASH/ZIPME.TXT"));
+    assert(!fs_exists("C:/SRC/ZIPME.ZIP/ZIPME.TXT")
+           && !fs_exists("C:/TRASH/ZIPME.TXT"));
     assert(alerts == before_alerts && errors == before_errors);
     close_folder(&state.windows[5]);
     state.active_win = 0;
@@ -2060,6 +2649,49 @@ test_copy_many(void)
 }
 
 static void
+test_folder_icons(void)
+{
+    const UiIcon *ic;
+
+    ic = icon_for_name(1, "APPS", "C:/APPS");
+    assert(ic == icon_apps());
+    ic = icon_for_name(1, "apps", "c:/apps");
+    assert(ic == icon_apps());
+    ic = icon_for_name(1, "APPS", "C:/DESKTOP/APPS");
+    assert(ic == icon_folder());
+    ic = icon_for_name(1, "APPS", "D:/APPS");
+    assert(ic == icon_folder());
+    ic = icon_for_name(1, "APPS", "C:/FOO.ZIP/APPS");
+    assert(ic == icon_folder());
+    ic = icon_for_name(1, "APPS", NULL);
+    assert(ic == icon_folder());
+    ic = icon_for_name(0, "APPS", "C:/APPS");
+    assert(ic != icon_apps());
+    ic = icon_for_name(1, "CALC.APP", "C:/APPS/CALC.APP");
+    assert(ic == icon_app());
+    ic = icon_for_name(1, "calc.app", "c:/apps/calc.app");
+    assert(ic == icon_app());
+    ic = icon_for_name(1, "calc.app", "D:/WORK/calc.app");
+    assert(ic == icon_folder());
+    ic = icon_for_name(1, "CALC.APP", "C:/DESKTOP/APPS/CALC.APP");
+    assert(ic == icon_folder());
+    ic = icon_for_name(1, "CALC.APP", "D:/APPS/CALC.APP");
+    assert(ic == icon_folder());
+    ic = icon_for_name(1, "CALC.APP", "C:/APPS/BACKUP/CALC.APP");
+    assert(ic == icon_folder());
+    ic = icon_for_name(1, "CALC.APP", "C:/FOO.ZIP/APPS/CALC.APP");
+    assert(ic == icon_folder());
+    ic = icon_for_name(1, "CALC.APP", NULL);
+    assert(ic == icon_folder());
+    ic = icon_for_name(0, "CALC.APP", "C:/APPS/CALC.APP");
+    assert(ic != icon_app());
+    ic = icon_for_name(0, "HELLO.EXE", "C:/HELLO.EXE");
+    assert(ic == icon_program());
+    ic = icon_for_name(1, "NOTES", "C:/APPS/NOTES");
+    assert(ic == icon_folder());
+}
+
+static void
 test_drag_ghosts(FolderView *src)
 {
     UiBox box[4];
@@ -2083,7 +2715,7 @@ test_drag_ghosts(FolderView *src)
         }
     }
     assert(a >= 0 && b > a);
-    doc = icon_for_name(0, "A.TXT");
+    doc = icon_for_name(0, "A.TXT", NULL);
     assert(doc != NULL && doc->px != NULL && doc->px16 != NULL);
     src->view = 0;
     w->scroll_x = 8;
@@ -2105,8 +2737,7 @@ test_drag_ghosts(FolderView *src)
     assert(box[1].w == 5 * 6 + 2 * UI_ICON_LABEL_PAD_X);
     assert(box[1].h == 8 + 2 * UI_ICON_LABEL_PAD_Y);
     assert(box[1].x == box[0].x + UI_ICON / 2 - box[1].w / 2);
-    assert(box[1].y == box[0].y + UI_ICON + UI_ICON_LABEL_GAP
-           - UI_ICON_LABEL_PAD_Y);
+    assert(box[1].y == box[0].y + UI_ICON + UI_ICON_LABEL_GAP - UI_ICON_LABEL_PAD_Y);
     src->ents[b].selected = 1;
     state.drag_moved = 0;
     assert(app_drag_ghosts(150, 160, box, 4) == 0);
@@ -2130,10 +2761,8 @@ test_drag_ghosts(FolderView *src)
     assert(box[2].y - box[0].y == src->ents[b].y - src->ents[a].y);
     assert(box[1].w == 5 * 6 + 2 * UI_ICON_LABEL_PAD_X);
     assert(box[1].h == 8 + 2 * UI_ICON_LABEL_PAD_Y);
-    assert(box[1].x == box[0].x + UI_ICON / 2
-           - box[1].w / 2);
-    assert(box[1].y == box[0].y + UI_ICON + UI_ICON_LABEL_GAP
-           - UI_ICON_LABEL_PAD_Y);
+    assert(box[1].x == box[0].x + UI_ICON / 2 - box[1].w / 2);
+    assert(box[1].y == box[0].y + UI_ICON + UI_ICON_LABEL_GAP - UI_ICON_LABEL_PAD_Y);
     assert(box[3].x - box[1].x == box[2].x - box[0].x);
     assert(box[3].y - box[1].y == box[2].y - box[0].y);
     assert(app_drag_ghosts(150, 160, box, 1) == 1);
@@ -2149,11 +2778,9 @@ test_drag_ghosts(FolderView *src)
     assert(box[0].w == ICON_SMALL && box[0].h == ICON_SMALL);
     assert(box[1].w == ICON_SMALL && box[1].h == ICON_SMALL);
     assert(box[0].x == w->x + 2 + dx);
-    assert(box[0].y == w->y + UI_LIST_HEADER_H + a * UI_LIST_ROW_H
-           - w->scroll_y + dy);
+    assert(box[0].y == w->y + UI_LIST_HEADER_H + a * UI_LIST_ROW_H - w->scroll_y + dy);
     assert(box[1].x == box[0].x);
-    assert(box[1].y == w->y + UI_LIST_HEADER_H + b * UI_LIST_ROW_H
-           - w->scroll_y + dy);
+    assert(box[1].y == w->y + UI_LIST_HEADER_H + b * UI_LIST_ROW_H - w->scroll_y + dy);
     assert(box[1].y - box[0].y == (b - a) * UI_LIST_ROW_H);
     src->ents[b].selected = 0;
     n = app_drag_ghosts(150, 160, box, 4);
@@ -2163,8 +2790,7 @@ test_drag_ghosts(FolderView *src)
     assert(box[0].mask == doc->px);
     assert(box[0].w == ICON_SIZE && box[0].h == ICON_SIZE);
     assert(box[1].mask == NULL);
-    assert(box[1].y == box[0].y + UI_ICON + UI_ICON_LABEL_GAP
-           - UI_ICON_LABEL_PAD_Y);
+    assert(box[1].y == box[0].y + UI_ICON + UI_ICON_LABEL_GAP - UI_ICON_LABEL_PAD_Y);
 
     {
         UiBox plate;
@@ -2186,42 +2812,37 @@ test_drag_ghosts(FolderView *src)
         assert(plate.h == 16 + 2 * UI_ICON_LABEL_PAD_Y);
         {
             int bx, by, bw, bh, slot_x, slot_r;
-            ui_icon_bounds(10, 20, "Ab ABCDEFGHIJKLMN", 0,
-                           &bx, &by, &bw, &bh);
+            ui_icon_bounds(10, 20, "Ab ABCDEFGHIJKLMN", 0, &bx, &by, &bw, &bh);
             assert(bx == plate.x && by == 20);
             assert(bx + bw == plate.x + plate.w);
             assert(by + bh == plate.y + plate.h);
-            slot_x = 10 + UI_ICON / 2 - UI_ICON_GRID_W / 2
-                     - UI_ICON_LABEL_PAD_X;
+            slot_x = 10 + UI_ICON / 2 - UI_ICON_GRID_W / 2 - UI_ICON_LABEL_PAD_X;
             slot_r = slot_x + UI_ICON_GRID_W + 2 * UI_ICON_LABEL_PAD_X;
             assert(bx < slot_x);
             assert(bx + bw > slot_r);
             /* A desktop caption slides onto the screen. The old cell
              * starts to the right of that plate. */
-            assert(ui_screen_label_box(600, 56,
-                                       "ABCDEFGHIJKLMNOPQRSTUVWXYZ01",
-                                       640, &plate) != 0);
-            ui_icon_bounds(584, 20, "ABCDEFGHIJKLMNOPQRSTUVWXYZ01", 640,
-                           &bx, &by, &bw, &bh);
+            assert(ui_screen_label_box(600, 56, "ABCDEFGHIJKLMNOPQRSTUVWXYZ01", 640,
+                                       &plate)
+                   != 0);
+            ui_icon_bounds(584, 20, "ABCDEFGHIJKLMNOPQRSTUVWXYZ01", 640, &bx, &by, &bw,
+                           &bh);
             assert(bx == plate.x && by == 20);
             assert(bx + bw == plate.x + plate.w);
             assert(by + bh == plate.y + plate.h);
-            slot_x = 584 + UI_ICON / 2 - UI_ICON_GRID_W / 2
-                     - UI_ICON_LABEL_PAD_X;
+            slot_x = 584 + UI_ICON / 2 - UI_ICON_GRID_W / 2 - UI_ICON_LABEL_PAD_X;
             assert(bx < slot_x);
-            ui_icon_bounds(584, 20, "ABCDEFGHIJKLMNOPQRSTUVWXYZ01", 0,
-                           &bx, &by, &bw, &bh);
-            assert(ui_label_box(600, 56, "ABCDEFGHIJKLMNOPQRSTUVWXYZ01",
-                                &plate) == 1);
+            ui_icon_bounds(584, 20, "ABCDEFGHIJKLMNOPQRSTUVWXYZ01", 0, &bx, &by, &bw,
+                           &bh);
+            assert(ui_label_box(600, 56, "ABCDEFGHIJKLMNOPQRSTUVWXYZ01", &plate) == 1);
             assert(bx == plate.x);
             /* A 12-character name keeps the same left gap as the
              * space above the icon. A longer line stays inside. */
-            ui_icon_bounds(UI_ICON_VIEW_X, UI_ICON_VIEW_PAD, "COPYTEST.EXE",
-                           0, &bx, &by, &bw, &bh);
+            ui_icon_bounds(UI_ICON_VIEW_X, UI_ICON_VIEW_PAD, "COPYTEST.EXE", 0, &bx,
+                           &by, &bw, &bh);
             assert(bx == UI_ICON_VIEW_PAD);
             ui_icon_bounds(UI_ICON_VIEW_X, UI_ICON_VIEW_PAD,
-                           "ABCDEFGHIJKLMNOPQRSTUVWXYZ01", 0,
-                           &bx, &by, &bw, &bh);
+                           "ABCDEFGHIJKLMNOPQRSTUVWXYZ01", 0, &bx, &by, &bw, &bh);
             assert(bx > 0 && bx < UI_ICON_VIEW_PAD);
         }
         assert(ui_icon_ghost_boxes(box, 4, 10, 20, NULL, 0, "A.TXT") == 2);
@@ -2245,6 +2866,122 @@ test_drag_ghosts(FolderView *src)
     state.drag_moved = 0;
 }
 
+static void
+test_ftp_new_folder(void)
+{
+    FolderView *remote;
+    char long_name[FS_NAME_N];
+    int made, prompts, revealed, before, i, selected;
+
+    fs_folder_provider(ftp_test_path, ftp_test_listing);
+    remote = open_folder(2, "@1:/ftp-test", 700);
+    state.active_win = 0;
+    made = ftp_user_mkdirs;
+    assert(!app_connection_command(CMD_NEW_FOLDER));
+    assert(ftp_user_mkdirs == made);
+    assert(!app_connection_menu_enabled(CMD_NEW_FOLDER, 0));
+
+    state.active_win = 2;
+    folder_state_clear_sel(remote);
+    assert(app_connection_menu_enabled(CMD_NEW_FOLDER, 0));
+    assert(!app_connection_menu_enabled(CMD_MOVE_TO, 1));
+
+    prompts = remote_prompt_calls;
+    ftp_session_down = 1;
+    before = errors;
+    assert(app_connection_command(CMD_NEW_FOLDER));
+    ftp_session_down = 0;
+    assert(errors == before + 1);
+    assert(strcmp(last_message, ftp_error(FTP_ERR_CLOSED)) == 0);
+    assert(remote_prompt_calls == prompts && ftp_user_mkdirs == made);
+    errors = before;
+
+    prompt_cancel = 1;
+    assert(app_connection_command(CMD_NEW_FOLDER));
+    prompt_cancel = 0;
+    assert(remote_prompt_calls == prompts + 1 && ftp_user_mkdirs == made);
+    assert(strcmp(remote_prompt_msg, "Name for the new folder:") == 0);
+    assert(strcmp(remote_prompt_def, "NEWFOLDR") == 0);
+
+    prompt_name[0] = '\0';
+    assert(app_connection_command(CMD_NEW_FOLDER));
+    assert(ftp_user_mkdirs == made && errors == before);
+
+    strcpy(prompt_name, "a/b");
+    assert(app_connection_command(CMD_NEW_FOLDER));
+    assert(errors == before + 1 && ftp_user_mkdirs == made);
+    assert(strcmp(last_message, fs_err_text(FS_ERR_BADNAME)) == 0);
+    errors = before;
+
+    strcpy(prompt_name, ".");
+    assert(app_connection_command(CMD_NEW_FOLDER));
+    assert(errors == before + 1 && ftp_user_mkdirs == made);
+    errors = before;
+    strcpy(prompt_name, "..");
+    assert(app_connection_command(CMD_NEW_FOLDER));
+    assert(errors == before + 1 && ftp_user_mkdirs == made);
+    errors = before;
+
+    strcpy(prompt_name, "SUB");
+    assert(app_connection_command(CMD_NEW_FOLDER));
+    assert(errors == before + 1 && ftp_user_mkdirs == made);
+    assert(strcmp(last_message, fs_err_text(EEXIST)) == 0);
+    errors = before;
+
+    memset(long_name, 'N', 238);
+    long_name[238] = '\0';
+    strcpy(prompt_name, long_name);
+    assert(app_connection_command(CMD_NEW_FOLDER));
+    assert(errors == before + 1 && ftp_user_mkdirs == made);
+    assert(strcmp(last_message, fs_err_text(ENAMETOOLONG)) == 0);
+    errors = before;
+
+    strcpy(prompt_name, "My Folder");
+    ftp_reload_refresh = 1;
+    revealed = icon_reveals;
+    assert(app_connection_command(CMD_NEW_FOLDER));
+    assert(ftp_user_mkdirs == made + 1);
+    assert(strcmp(ftp_made, "/ftp-test/My Folder") == 0);
+    assert(strcmp(refreshed_ftp, "@1:/ftp-test") == 0);
+    assert(remote->primary >= 0);
+    assert(strcmp(remote->ents[remote->primary].file->label, "My Folder") == 0);
+    assert(remote->ents[remote->primary].selected);
+    assert((remote->ents[remote->primary].file->attr & FS_ATTR_DIR) != 0);
+    selected = 0;
+    for (i = 0; i < remote->n; i++) {
+        if (remote->ents[i].selected) {
+            selected++;
+        }
+    }
+    assert(selected == 1 && remote->anchor == remote->primary);
+    assert(icon_reveals == revealed + 1);
+    assert(errors == before);
+
+    strcpy(prompt_name, "sub");
+    assert(app_connection_command(CMD_NEW_FOLDER));
+    assert(ftp_user_mkdirs == made + 2);
+    assert(strcmp(ftp_made, "/ftp-test/sub") == 0);
+    assert(strcmp(remote->ents[remote->primary].file->label, "sub") == 0);
+
+    ftp_mkdir_err = EACCES;
+    strcpy(prompt_name, "Nope");
+    assert(app_connection_command(CMD_NEW_FOLDER));
+    assert(ftp_user_mkdirs == made + 3);
+    assert(errors == before + 1);
+    assert(strcmp(last_message, fs_err_text(EACCES)) == 0);
+    assert(strcmp(remote->ents[remote->primary].file->label, "sub") == 0);
+    errors = before;
+    ftp_mkdir_err = 0;
+
+    ftp_reload_refresh = 0;
+    ftp_created[0] = '\0';
+    prompt_name[0] = '\0';
+    close_folder(&state.windows[2]);
+    state.windows[2].in_use = 0;
+    state.active_win = 0;
+    fs_folder_provider(NULL, NULL);
+}
+
 int
 main(void)
 {
@@ -2255,9 +2992,11 @@ main(void)
 
     assert(mkdtemp(root) != NULL && plat_init_ex(root) == 0);
     assert(fs_refresh_volumes() > 0);
+    test_folder_icons();
     assert(fs_mkdir("C:/", "SRC") == 0 && fs_mkdir("C:/", "DEST") == 0);
     assert(fs_mkdir("C:/SRC", "CHILD") == 0);
-    write_file("C:/SRC/A.TXT"); write_file("C:/SRC/B.TXT");
+    write_file("C:/SRC/A.TXT");
+    write_file("C:/SRC/B.TXT");
     src = open_folder(0, "C:/SRC", 100);
     open_folder(1, "C:/DEST", 400);
     test_drag_ghosts(src);
@@ -2271,6 +3010,7 @@ main(void)
     test_ftp_folder_download();
     test_ftp_open();
     test_ftp_clipboard(src);
+    test_ftp_new_folder();
     test_archives(src);
     test_shift_archive(src);
     test_sound_hold();
@@ -2278,8 +3018,10 @@ main(void)
     test_trash(src);
     test_copy_many();
     assert(errors == 0 && alerts == 1 && refreshes >= 6);
-    close_folder(&state.windows[0]); close_folder(&state.windows[1]);
-    remove[0] = "C:/SRC"; remove[1] = "C:/DEST";
+    close_folder(&state.windows[0]);
+    close_folder(&state.windows[1]);
+    remove[0] = "C:/SRC";
+    remove[1] = "C:/DEST";
     assert(fs_delete(remove, 2, NULL) == 0);
     assert(plat_host_path("C:/TRASH/TRASH.MAP", host, sizeof(host)) == 0);
     unlink(host);
@@ -2288,9 +3030,18 @@ main(void)
     assert(plat_host_path("C:/TRASH", host, sizeof(host)) == 0 && rmdir(host) == 0);
     assert(plat_host_path("C:/SYSTOOLS", host, sizeof(host)) == 0 && rmdir(host) == 0);
     assert(plat_host_path("C:/", host, sizeof(host)) == 0 && rmdir(host) == 0);
-    snprintf(host, sizeof(host), "%s/C.VOL", root); assert(unlink(host) == 0);
+    snprintf(host, sizeof(host), "%s/C.VOL", root);
+    assert(unlink(host) == 0);
     assert(rmdir(root) == 0);
     plat_shutdown();
-    puts("Application modules: selection, clipboard, menus, eject, drag, FTP transfers and open, archives, sound pause, Trash, and operation policies passed");
+    puts(
+        "Application modules: selection, clipboard, menus, eject, drag, FTP transfers and open, archives, sound pause, Trash, and operation policies passed");
+    return 0;
+}
+
+int
+app_launch_file(const char *path)
+{
+    (void)path;
     return 0;
 }

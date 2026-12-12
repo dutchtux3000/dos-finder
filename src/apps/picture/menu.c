@@ -32,8 +32,8 @@ menus_build_picture(void)
     menu_add_item(m, "Previous image", GrKey_Control_Left, 0, 0, CMD_PIC_PREV);
     menu_add_item(m, "Next image", GrKey_Control_Right, 0, 0, CMD_PIC_NEXT);
     menu_add_sep(m);
-    menu_add_item(m, ui->fullscreen ? "Exit fullscreen" : "Fullscreen",
-                  GrKey_F4, 0, 0, CMD_PIC_FULLSCREEN);
+    menu_add_item(m, ui->fullscreen ? "Exit fullscreen" : "Fullscreen", GrKey_F4, 0, 0,
+                  CMD_PIC_FULLSCREEN);
     menu_add_item(m, "Slideshow", 0, 0, 0, CMD_NONE);
     m->items[m->nitems - 1].submenu = 1;
     menu_add_sep(m);
@@ -104,12 +104,10 @@ picture_shortcut(int key)
     }
     /* Linux reports Ctrl+Left as GrKey_Control_Left. DOS does too,
      * and also sets the Ctrl bit on the plain arrow. */
-    if (key == GrKey_Control_Left
-        || (ui_get()->kb_ctrl && key == GrKey_Left)) {
+    if (key == GrKey_Control_Left || (ui_get()->kb_ctrl && key == GrKey_Left)) {
         return CMD_PIC_PREV;
     }
-    if (key == GrKey_Control_Right
-        || (ui_get()->kb_ctrl && key == GrKey_Right)) {
+    if (key == GrKey_Control_Right || (ui_get()->kb_ctrl && key == GrKey_Right)) {
         return CMD_PIC_NEXT;
     }
     /* Ctrl+[ is ASCII 27, the same code as Escape. Linux reports
@@ -117,8 +115,7 @@ picture_shortcut(int key)
      * as 0x01D0 so the chord does not depend on the shift flags.
      * DOSBox leaves the BIOS Escape, so the CTRL bit is the other
      * path. Ctrl+] is ASCII 29, or 0x01D1 from that hook. */
-    if (key == 0x01d0
-        || (ui_get()->kb_ctrl && key == GrKey_Control_LBracket)) {
+    if (key == 0x01d0 || (ui_get()->kb_ctrl && key == GrKey_Control_LBracket)) {
         return CMD_PIC_ROT_CCW;
     }
     if (key == 0x01d1 || key == GrKey_Control_RBracket) {
@@ -142,12 +139,18 @@ picture_shortcut(int key)
         }
     }
     switch (key) {
-    case GrKey_F4: return CMD_PIC_FULLSCREEN;
-    case GrKey_Control_O: return CMD_OPEN;
-    case GrKey_Control_W: return CMD_CLOSE;
-    case GrKey_Control_I: return CMD_PIC_INFO;
-    case GrKey_Control_Q: return CMD_QUIT;
-    default: return CMD_NONE;
+    case GrKey_F4:
+        return CMD_PIC_FULLSCREEN;
+    case GrKey_Control_O:
+        return CMD_OPEN;
+    case GrKey_Control_W:
+        return CMD_CLOSE;
+    case GrKey_Control_I:
+        return CMD_PIC_INFO;
+    case GrKey_Control_Q:
+        return CMD_QUIT;
+    default:
+        return CMD_NONE;
     }
 }
 
@@ -241,10 +244,5 @@ picture_menu_checked(int cmd)
 }
 
 const HostApp picture_host_app = {
-    "Picture",
-    picture_mode,
-    menus_build_picture,
-    picture_sync_slideshow,
-    0,
-    picture_shortcut
-};
+    "Picture", picture_mode,    menus_build_picture, picture_sync_slideshow,
+    0,         picture_shortcut};

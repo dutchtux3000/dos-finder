@@ -80,15 +80,14 @@ struct CopyCtl {
 
 static struct ZipPass g_pass[ZIP_PASS_N];
 
-static int fs_zip_split(const char *logical, char *archive, int an,
-                        char *inner, int inn);
+static int fs_zip_split(const char *logical, char *archive, int an, char *inner,
+                        int inn);
 static int open_arch(const char *logical, struct Arch *a);
 static int map_io(int st);
 static int lookup_hit(struct Arch *a, struct Hit *h);
 static int same_archive_path(const char *archive, const char *dest_logical);
 static int copy_zip_names(char *const *srcs, int nsrc, const char *dest_dir,
-                           char *const *dest_names, int move, FsHooks *hk,
-                           int *handled);
+                          char *const *dest_names, int move, FsHooks *hk, int *handled);
 
 static int
 ncasecmp(const char *a, const char *b, size_t n)
@@ -367,6 +366,18 @@ fs_zip_is_inside(const char *logical)
 }
 
 int
+fs_zip_archive(const char *logical, char *archive, int n)
+{
+    char inner[FS_PATH_N];
+
+    if (archive == NULL || n < 2) {
+        return 0;
+    }
+    archive[0] = '\0';
+    return fs_zip_split(logical, archive, n, inner, (int)sizeof(inner));
+}
+
+int
 fs_zip_contains(const char *logical)
 {
     char arch[FS_PATH_N], inner[FS_PATH_N];
@@ -384,14 +395,14 @@ fs_zip_drag_leaves(char *const *srcs, int nsrc, const char *dest)
     if (srcs == NULL || nsrc <= 0 || dest == NULL || dest[0] == '\0') {
         return 0;
     }
-    dest_zip = fs_zip_split(dest, dest_arch, (int)sizeof(dest_arch),
-                            dest_inner, (int)sizeof(dest_inner));
+    dest_zip = fs_zip_split(dest, dest_arch, (int)sizeof(dest_arch), dest_inner,
+                            (int)sizeof(dest_inner));
     for (i = 0; i < nsrc; i++) {
         if (srcs[i] == NULL) {
             continue;
         }
-        if (!fs_zip_split(srcs[i], src_arch, (int)sizeof(src_arch),
-                          src_inner, (int)sizeof(src_inner))) {
+        if (!fs_zip_split(srcs[i], src_arch, (int)sizeof(src_arch), src_inner,
+                          (int)sizeof(src_inner))) {
             continue;
         }
         /* The archive file is a normal file. Only an entry can leave. */
@@ -590,8 +601,8 @@ open_arch_impl(const char *logical, struct Arch *a)
     int slot, enc, st;
 
     memset(a, 0, sizeof(*a));
-    if (!fs_zip_split(logical, a->logical, (int)sizeof(a->logical),
-                      a->inner, (int)sizeof(a->inner))) {
+    if (!fs_zip_split(logical, a->logical, (int)sizeof(a->logical), a->inner,
+                      (int)sizeof(a->inner))) {
         return FS_ERR_NOTZIP;
     }
     if (plat_host_path(a->logical, a->host, (int)sizeof(a->host)) != 0) {
@@ -733,8 +744,7 @@ lookup_hit(struct Arch *a, struct Hit *h)
 }
 
 int
-fs_zip_stat(const char *logical, int *is_dir, unsigned long *size,
-            unsigned long *mtime)
+fs_zip_stat(const char *logical, int *is_dir, unsigned long *size, unsigned long *mtime)
 {
     struct Arch a;
     struct Hit hit;
@@ -860,12 +870,156 @@ fs_zip_write(const char *logical, const void *data, unsigned long len)
     return map_io(st);
 }
 
+static int make_temp_in(const char *dir, char *logical, int n, char *host, int hn,
+                        const char *ext);
+
+static int
+copy_host_file(const char *src, const char *dst)
+{
+    FILE *in, *out;
+    char buf[4096];
+    size_t n;
+    int err;
+
+    in = fopen(src, "rb");
+    if (in == NULL) {
+        return errno ? errno : EIO;
+    }
+    out = fopen(dst, "wb");
+    if (out == NULL) {
+        err = errno ? errno : EIO;
+        fclose(in);
+        return err;
+    }
+    err = 0;
+    for (;;) {
+        n = fread(buf, 1, sizeof(buf), in);
+        if (n == 0) {
+            break;
+        }
+        if (fwrite(buf, 1, n, out) != n) {
+            err = EIO;
+            break;
+        }
+    }
+    if (err == 0 && ferror(in)) {
+        err = EIO;
+    }
+    if (fclose(out) != 0 && err == 0) {
+        err = errno ? errno : EIO;
+    }
+    fclose(in);
+    if (err != 0) {
+        unlink(dst);
+    }
+    return err;
+}
+
+static int
+archive_dir(const char *archive, char *dir, int n)
+{
+    const char *slash;
+    int len;
+
+    slash = strrchr(archive, '/');
+    if (slash == NULL) {
+        return -1;
+    }
+    len = (int)(slash - archive);
+    if (len < 2) {
+        if (n < 4) {
+            return -1;
+        }
+        dir[0] = archive[0];
+        dir[1] = ':';
+        dir[2] = '/';
+        dir[3] = '\0';
+        return 0;
+    }
+    if (len >= n) {
+        return -1;
+    }
+    memcpy(dir, archive, (size_t)len);
+    dir[len] = '\0';
+    return 0;
+}
+
+int
+fs_zip_stage_member(const char *logical, const char *data_host, char *stage_logical,
+                    int stage_n)
+{
+    struct Arch a;
+    struct Hit hit;
+    char dir[FS_PATH_N], stage_host[PLAT_PATH_N];
+    const char *entry;
+    unsigned long started;
+    int e, st;
+
+    if (stage_logical != NULL && stage_n > 0) {
+        stage_logical[0] = '\0';
+    }
+    if (logical == NULL || data_host == NULL || data_host[0] == '\0'
+        || stage_logical == NULL || stage_n < 2) {
+        return EINVAL;
+    }
+    if (!fs_zip_writable(logical)) {
+        return EACCES;
+    }
+    started = plat_msec();
+    e = open_arch(logical, &a);
+    if (e != 0) {
+        plat_log_step(started, "zip stage member %s: error %d", logical, e);
+        return e;
+    }
+    if (a.inner[0] == '\0') {
+        plat_log_step(started, "zip stage member %s: error %d", logical, EISDIR);
+        return EISDIR;
+    }
+    e = lookup_hit(&a, &hit);
+    if (e != 0) {
+        plat_log_step(started, "zip stage member %s: error %d", logical, e);
+        return e;
+    }
+    if (hit.found && hit.is_dir) {
+        plat_log_step(started, "zip stage member %s: error %d", logical, EISDIR);
+        return EISDIR;
+    }
+    entry = (hit.found && hit.full[0] != '\0') ? hit.full : a.inner;
+    if (archive_dir(a.logical, dir, (int)sizeof(dir)) != 0) {
+        plat_log_step(started, "zip stage member %s: error %d", logical, EINVAL);
+        return EINVAL;
+    }
+    e = make_temp_in(dir, stage_logical, stage_n, stage_host, (int)sizeof(stage_host),
+                     ".ZIP");
+    if (e != 0) {
+        plat_log_step(started, "zip stage member %s: error %d", logical, e);
+        return e < 0 ? FS_ERR_BADNAME : e;
+    }
+    e = copy_host_file(a.host, stage_host);
+    if (e != 0) {
+        stage_logical[0] = '\0';
+        plat_log_step(started, "zip stage member %s: error %d", logical, e);
+        return e;
+    }
+    st = zipio_write_file(stage_host, a.pass, entry, data_host);
+    if (st != ZIPIO_OK) {
+        unlink(stage_host);
+        stage_logical[0] = '\0';
+        e = map_io(st);
+        plat_log_step(started, "zip stage member %s: error %d", logical, e);
+        return e;
+    }
+    plat_log_step(started, "zip stage member %s: error 0", logical);
+    return 0;
+}
+
 static void
 put_ent(FolderEntry *e, const ZipioEnt *z)
 {
     memset(e, 0, sizeof(*e));
     strncpy(e->label, z->name, sizeof(e->label) - 1);
     e->label[sizeof(e->label) - 1] = '\0';
+    e->attr = FS_ATTR_ZIP_MEMBER;
     if (z->is_dir) {
         e->attr = (unsigned)(e->attr | FS_ATTR_DIR);
     } else {
@@ -972,7 +1126,7 @@ compact_list_cb(void *ctx, const char *name, int is_dir, int is_link,
         listing->truncated = 1;
         return 0;
     }
-    row.attr = is_dir ? FS_ATTR_DIR : 0;
+    row.attr = FS_ATTR_ZIP_MEMBER | (is_dir ? FS_ATTR_DIR : 0);
     row.size = is_dir ? 0 : size;
     row.mtime = fs_fat_mtime(dos_date, dos_time);
     err = fs_listing_append(listing, &row);
@@ -1193,8 +1347,9 @@ host_children(const char *logical, struct Strs *out)
         return errno ? errno : ENOENT;
     }
     while ((de = readdir(dp)) != NULL) {
-        if (de->d_name[0] == '.' && (de->d_name[1] == '\0'
-            || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
+        if (de->d_name[0] == '.'
+            && (de->d_name[1] == '\0'
+                || (de->d_name[1] == '.' && de->d_name[2] == '\0'))) {
             continue;
         }
         if (strs_add(out, de->d_name, 0, 0) != 0) {
@@ -1518,8 +1673,7 @@ fs_temp_directory(char *dir, int n)
 }
 
 static int
-make_temp_in(const char *dir, char *logical, int n, char *host, int hn,
-             const char *ext)
+make_temp_in(const char *dir, char *logical, int n, char *host, int hn, const char *ext)
 {
     int i;
     char name[16];
@@ -1594,8 +1748,7 @@ fs_zip_extract_temp_impl(const char *logical, char *out, int n)
         fs_temp_extension(logical, ext, (int)sizeof(ext));
     }
     fs_temp_directory(place, (int)sizeof(place));
-    e = make_temp_in(place, tmp_l, (int)sizeof(tmp_l), tmp_h,
-                     (int)sizeof(tmp_h), ext);
+    e = make_temp_in(place, tmp_l, (int)sizeof(tmp_l), tmp_h, (int)sizeof(tmp_h), ext);
     if (e != 0) {
         return e < 0 ? FS_ERR_BADNAME : e;
     }
@@ -1621,8 +1774,8 @@ fs_zip_extract_temp(const char *logical, char *out, int n)
     plat_log("zip extract temporary %s", logical != NULL ? logical : "(null)");
     started = plat_msec();
     result = fs_zip_extract_temp_impl(logical, out, n);
-    plat_log_step(started, "zip extract temporary: error %d (%s)",
-                  result, result != 0 ? fs_err_text(result) : "ok");
+    plat_log_step(started, "zip extract temporary: error %d (%s)", result,
+                  result != 0 ? fs_err_text(result) : "ok");
     return result;
 }
 
@@ -1636,9 +1789,8 @@ zip_pump(FsHooks *hk)
 }
 
 static void
-zip_upd(FsHooks *hk, const char *src, const char *dest,
-        unsigned long done, unsigned long total,
-        unsigned long nd, unsigned long nt)
+zip_upd(FsHooks *hk, const char *src, const char *dest, unsigned long done,
+        unsigned long total, unsigned long nd, unsigned long nt)
 {
     if (hk != NULL && hk->update != NULL) {
         hk->update(hk->ctx, src, dest, done, total, nd, nt);
@@ -1646,8 +1798,8 @@ zip_upd(FsHooks *hk, const char *src, const char *dest,
 }
 
 static void
-zip_note(FsHooks *hk, const char *title, const char *path,
-         unsigned long nfiles, unsigned long ndirs)
+zip_note(FsHooks *hk, const char *title, const char *path, unsigned long nfiles,
+         unsigned long ndirs)
 {
     if (hk != NULL && hk->discover != NULL) {
         hk->discover(hk->ctx, title, path, nfiles, ndirs);
@@ -1732,8 +1884,8 @@ struct ProgTick {
 static int prog_tick(void *ctx, unsigned long n);
 
 static void
-tick_arm(struct ProgTick *t, struct CopyCtl *c, const char *src,
-         const char *dest, unsigned long span, int per_item)
+tick_arm(struct ProgTick *t, struct CopyCtl *c, const char *src, const char *dest,
+         unsigned long span, int per_item)
 {
     memset(t, 0, sizeof(*t));
     t->c = c;
@@ -1862,11 +2014,10 @@ copy_one_file(struct Arch *from, const char *zip_entry, const char *host_src,
             c->nd++;
             if (per_item) {
                 span = sz > 0 ? sz : 1;
-                zip_upd(c->hk, show_src, dest_logical, sz > 0 ? sz : 0, span,
-                        c->nd, c->nt);
+                zip_upd(c->hk, show_src, dest_logical, sz > 0 ? sz : 0, span, c->nd,
+                        c->nt);
             } else {
-                zip_upd(c->hk, show_src, dest_logical, c->done, c->total,
-                        c->nd, c->nt);
+                zip_upd(c->hk, show_src, dest_logical, c->done, c->total, c->nd, c->nt);
             }
             return ZIP_SKIP;
         }
@@ -1896,33 +2047,34 @@ copy_one_file(struct Arch *from, const char *zip_entry, const char *host_src,
                 /* The temp file is not the destination. Show this item
                  * empty, then move the bar as the archive write accepts
                  * source bytes. */
-                zip_upd(c->hk, show_src, dest_logical, 0, sz > 0 ? sz : 1,
-                        c->nd, c->nt);
+                zip_upd(c->hk, show_src, dest_logical, 0, sz > 0 ? sz : 1, c->nd,
+                        c->nt);
                 step = plat_msec();
                 st = zipio_extract(from->host, from->pass, zip_entry, tmp_h);
-                plat_log_step(step, "zip %s extract %s -> %s: zip status %d",
-                              op, show_src != NULL ? show_src : "(null)", tmp_l, st);
+                plat_log_step(step, "zip %s extract %s -> %s: zip status %d", op,
+                              show_src != NULL ? show_src : "(null)", tmp_l, st);
                 if (st == ZIPIO_OK) {
                     step = plat_msec();
-                    st = zipio_write_file_tick(dst.host, dst.pass, dst.inner,
-                                               tmp_h, prog_tick, &tick);
-                    plat_log_step(step, "zip %s write %s -> %s: zip status %d",
-                                  op, tmp_l, dest_logical, st);
+                    st = zipio_write_file_tick(dst.host, dst.pass, dst.inner, tmp_h,
+                                               prog_tick, &tick);
+                    plat_log_step(step, "zip %s write %s -> %s: zip status %d", op,
+                                  tmp_l, dest_logical, st);
                 }
                 e = map_io(st);
             }
-            plat_log_step(phase,
-                          "zip %s entry %s -> %s: %lu bytes, same archive %d, error %d (%s)",
-                          op, show_src != NULL ? show_src : "(null)",
-                          dest_logical != NULL ? dest_logical : "(null)",
-                          sz, same, e, e != 0 ? fs_err_text(e) : "ok");
+            plat_log_step(
+                phase,
+                "zip %s entry %s -> %s: %lu bytes, same archive %d, error %d (%s)", op,
+                show_src != NULL ? show_src : "(null)",
+                dest_logical != NULL ? dest_logical : "(null)", sz, same, e,
+                e != 0 ? fs_err_text(e) : "ok");
         } else {
             e = plat_host_path(dest_logical, host_dst, (int)sizeof(host_dst));
             if (e != 0) {
                 e = e == PLAT_ERR_SANDBOX ? FS_ERR_SANDBOX : e;
             } else {
-                st = zipio_extract_tick(from->host, from->pass, zip_entry,
-                                        host_dst, prog_tick, &tick);
+                st = zipio_extract_tick(from->host, from->pass, zip_entry, host_dst,
+                                        prog_tick, &tick);
                 if (st != ZIPIO_OK) {
                     unlink(host_dst);
                 }
@@ -1938,8 +2090,7 @@ copy_one_file(struct Arch *from, const char *zip_entry, const char *host_src,
             }
         }
         if (e == 0) {
-            zip_upd(c->hk, show_src, dest_logical, 0, sz > 0 ? sz : 1,
-                    c->nd, c->nt);
+            zip_upd(c->hk, show_src, dest_logical, 0, sz > 0 ? sz : 1, c->nd, c->nt);
             st = zipio_write_file_tick(dst.host, dst.pass, dst.inner, src_host,
                                        prog_tick, &tick);
             e = map_io(st);
@@ -1971,8 +2122,8 @@ same_archive_path(const char *archive, const char *dest_logical)
     if (archive == NULL || dest_logical == NULL) {
         return 0;
     }
-    if (!fs_zip_split(dest_logical, arch, (int)sizeof(arch),
-                      inner, (int)sizeof(inner))) {
+    if (!fs_zip_split(dest_logical, arch, (int)sizeof(arch), inner,
+                      (int)sizeof(inner))) {
         return 0;
     }
     return plat_pathcasecmp(archive, arch) == 0;
@@ -1982,16 +2133,15 @@ static void
 log_rename_copy(unsigned long started, const char *src, const char *dest, int st)
 {
     plat_log_step(started, "zip rename keep copy %s -> %s: zip status %d",
-                  src != NULL ? src : "(null)",
-                  dest != NULL ? dest : "(null)", st);
+                  src != NULL ? src : "(null)", dest != NULL ? dest : "(null)", st);
 }
 
 /* 0 with *done 0 leaves the copy path in charge. ZIPIO_METHOD is that path:
  * the archive was not modified. Other zipio errors stop the move. */
 static int
 inplace_move(struct Arch *a, const char *old_inner, const char *dest_dir,
-             const char *base, struct CopyCtl *c, const char *show,
-             unsigned long sz, int is_dir, int *done)
+             const char *base, struct CopyCtl *c, const char *show, unsigned long sz,
+             int is_dir, int *done)
 {
     struct Arch dst;
     char dest[FS_PATH_N];
@@ -2071,8 +2221,8 @@ remove_zip_path(const char *logical)
         if (e == 0) {
             nnames = names.n;
         }
-        plat_log_step(phase, "zip remove list %s: %d names, error %d (%s)",
-                      shown, nnames, e, e != 0 ? fs_err_text(e) : "ok");
+        plat_log_step(phase, "zip remove list %s: %d names, error %d (%s)", shown,
+                      nnames, e, e != 0 ? fs_err_text(e) : "ok");
         if (e == 0 && names.n == 0) {
             e = ENOENT;
         }
@@ -2080,13 +2230,13 @@ remove_zip_path(const char *logical)
             phase = plat_msec();
             st = zipio_delete(a.host, a.pass, names.v, names.n);
             e = map_io(st);
-            plat_log_step(phase, "zip remove delete %s: %d names, error %d (%s)",
-                          shown, names.n, e, e != 0 ? fs_err_text(e) : "ok");
+            plat_log_step(phase, "zip remove delete %s: %d names, error %d (%s)", shown,
+                          names.n, e, e != 0 ? fs_err_text(e) : "ok");
         }
         strs_free(&names);
     }
-    plat_log_step(started, "zip remove done %s: %d names, error %d (%s)",
-                  shown, nnames, e, e != 0 ? fs_err_text(e) : "ok");
+    plat_log_step(started, "zip remove done %s: %d names, error %d (%s)", shown, nnames,
+                  e, e != 0 ? fs_err_text(e) : "ok");
     return e;
 }
 
@@ -2244,8 +2394,8 @@ copy_zip_item(const char *src, const char *dest_dir, const char *base,
 }
 
 static int
-copy_host_item(const char *src, const char *dest_dir, const char *rel,
-               int depth, int top, struct CopyCtl *c)
+copy_host_item(const char *src, const char *dest_dir, const char *rel, int depth,
+               int top, struct CopyCtl *c)
 {
     struct Strs kids;
     char dest[FS_PATH_N], child[FS_PATH_N], crel[FS_PATH_N];
@@ -2541,7 +2691,7 @@ fs_zip_op_needed(char *const *srcs, int nsrc, const char *dest)
 
 static int
 fs_zip_copy_impl(char *const *srcs, int nsrc, const char *dest_dir,
-            char *const *dest_names, int move, FsHooks *hk)
+                 char *const *dest_names, int move, FsHooks *hk)
 {
     struct CopyCtl ctl;
     unsigned long bytes, nfiles, ndirs, counted;
@@ -2631,8 +2781,8 @@ fs_zip_copy_impl(char *const *srcs, int nsrc, const char *dest_dir,
 }
 
 int
-fs_zip_copy(char *const *srcs, int nsrc, const char *dest_dir,
-            char *const *dest_names, int move, FsHooks *hk)
+fs_zip_copy(char *const *srcs, int nsrc, const char *dest_dir, char *const *dest_names,
+            int move, FsHooks *hk)
 {
     unsigned long started;
     int result, i;
@@ -2643,9 +2793,8 @@ fs_zip_copy(char *const *srcs, int nsrc, const char *dest_dir,
     }
     started = plat_msec();
     result = fs_zip_copy_impl(srcs, nsrc, dest_dir, dest_names, move, hk);
-    plat_log_step(started, "zip %s: %d sources, error %d (%s)",
-                  move ? "move" : "copy", nsrc, result,
-                  result != 0 ? fs_err_text(result) : "ok");
+    plat_log_step(started, "zip %s: %d sources, error %d (%s)", move ? "move" : "copy",
+                  nsrc, result, result != 0 ? fs_err_text(result) : "ok");
     return result;
 }
 
@@ -2919,7 +3068,7 @@ extract_name_limit(const struct ExtractPlan *p, int index, const char *parent)
 
     len = (int)strlen(parent);
     remaining = p->path_limit - 1 - len - (len > 0 && parent[len - 1] != '/')
-        - p->nodes[index].reserve;
+                - p->nodes[index].reserve;
     limit = p->component < FS_NAME_N - 1 ? p->component : FS_NAME_N - 1;
     return remaining < limit ? remaining : limit;
 }
@@ -2928,7 +3077,7 @@ static int
 extract_name_fits(const struct ExtractPlan *p, const char *name, int limit)
 {
     return (int)strlen(name) <= limit && fs_valid_component(name)
-        && (p->lfn || fs_valid_83(name));
+           && (p->lfn || fs_valid_83(name));
 }
 
 static int
@@ -3058,7 +3207,8 @@ extract_plan_map(struct ExtractPlan *p)
                 strcpy(candidate, name);
             } else {
                 for (number = 0; number <= 999; number++) {
-                    e = fs_fit_copy_name(name, node->dir, p->lfn, limit, number, candidate);
+                    e = fs_fit_copy_name(name, node->dir, p->lfn, limit, number,
+                                         candidate);
                     if (e != 0) {
                         return e;
                     }
@@ -3171,7 +3321,8 @@ extract_plan_run(struct Arch *a, struct ExtractPlan *p, FsHooks *hk)
             e = ensure_dest_dir(node->dest);
             if (e == 0) {
                 ctl.nd++;
-                zip_upd(hk, node->source, node->dest, ctl.done, ctl.total, ctl.nd, ctl.nt);
+                zip_upd(hk, node->source, node->dest, ctl.done, ctl.total, ctl.nd,
+                        ctl.nt);
             }
         } else {
             e = copy_one_file(from, node->source, NULL, node->dest, node->size, &ctl,
@@ -3185,7 +3336,11 @@ extract_plan_run(struct Arch *a, struct ExtractPlan *p, FsHooks *hk)
         }
     }
     plat_log_step(started, "zip %s files %s: error %d (%s)",
-                  p->direct ? "copy" : "extract", p->direct ? p->parent : a->logical, e, e != 0 ? fs_err_text(e) : "ok");
+                  p->direct ? "copy" : "extract", p->direct ? p->parent : a->logical, e,
+                  e != 0 ? fs_err_text(e) : "ok");
+    if (!p->direct) {
+        fs_note_change(p->nodes[0].dest);
+    }
     if (hk != NULL && hk->end != NULL) {
         hk->end(hk->ctx);
     }
@@ -3300,8 +3455,8 @@ copy_zip_names(char *const *srcs, int nsrc, const char *dest_dir,
             break;
         }
         plan.group = i;
-        plan.top = extract_node_add(&plan, hit.full[0] != '\0' ? hit.full : a->inner,
-                                    0, hit.is_dir, hit.size);
+        plan.top = extract_node_add(&plan, hit.full[0] != '\0' ? hit.full : a->inner, 0,
+                                    hit.is_dir, hit.size);
         if (plan.top < 0) {
             e = ENOMEM;
             break;
@@ -3345,7 +3500,6 @@ copy_zip_names(char *const *srcs, int nsrc, const char *dest_dir,
     return e;
 }
 
-
 static int
 fs_zip_extract_impl(const char *archive, const char *dest_dir, FsHooks *hk)
 {
@@ -3377,7 +3531,8 @@ fs_zip_extract_impl(const char *archive, const char *dest_dir, FsHooks *hk)
     started = plat_msec();
     plat_log("zip extract name preflight %s -> %s", archive, dest_dir);
     e = extract_plan_build(&a, dest_dir, hk, &plan);
-    plat_log_step(started, "zip extract name preflight %s: %d names to rename, error %d (%s)",
+    plat_log_step(started,
+                  "zip extract name preflight %s: %d names to rename, error %d (%s)",
                   archive, plan.changed, e, e != 0 ? fs_err_text(e) : "ok");
     if (opened && hk->end != NULL) {
         hk->end(hk->ctx);
@@ -3484,8 +3639,9 @@ fs_zip_extract_impl(const char *archive, const char *dest_dir, FsHooks *hk)
             break;
         }
     }
-    plat_log_step(started, "zip extract files %s: error %d (%s)",
-                  archive, e, e != 0 ? fs_err_text(e) : "ok");
+    plat_log_step(started, "zip extract files %s: error %d (%s)", archive, e,
+                  e != 0 ? fs_err_text(e) : "ok");
+    fs_note_change(folder);
     if (hk != NULL && hk->end != NULL) {
         hk->end(hk->ctx);
     }
@@ -3500,17 +3656,15 @@ fs_zip_extract(const char *archive, const char *dest_dir, FsHooks *hk)
     unsigned long started;
     int result;
 
-    plat_log("zip extract %s -> %s",
-             archive != NULL ? archive : "(null)",
+    plat_log("zip extract %s -> %s", archive != NULL ? archive : "(null)",
              dest_dir != NULL ? dest_dir : "(null)");
     fs_op_bytes(0);
     started = plat_msec();
     result = fs_zip_extract_impl(archive, dest_dir, hk);
-    plat_log_step(started, "zip extract: error %d (%s)",
-                  result, result != 0 ? fs_err_text(result) : "ok");
+    plat_log_step(started, "zip extract: error %d (%s)", result,
+                  result != 0 ? fs_err_text(result) : "ok");
     if (perf_on()) {
-        perf_task(PERF_TASK_FILE, plat_msec() - started, fs_op_byte_count(),
-                  "extract");
+        perf_task(PERF_TASK_FILE, plat_msec() - started, fs_op_byte_count(), "extract");
     }
     return result;
 }
@@ -3615,8 +3769,7 @@ fs_zip_delete(char *const *srcs, int nsrc, FsHooks *hk)
     }
     started = plat_msec();
     result = fs_zip_delete_impl(srcs, nsrc, hk);
-    plat_log_step(started, "zip %s: %d sources, error %d (%s)",
-                  "delete", nsrc, result,
+    plat_log_step(started, "zip %s: %d sources, error %d (%s)", "delete", nsrc, result,
                   result != 0 ? fs_err_text(result) : "ok");
     return result;
 }
@@ -3811,8 +3964,7 @@ compress_name(const char *src, char *name, int n)
     }
     memcpy(name, base, (size_t)stem);
     memcpy(name + stem, ".ZIP", 5);
-    if (fs_parent(src, parent, sizeof(parent)) != 0
-        || !fs_valid_name(parent, name)) {
+    if (fs_parent(src, parent, sizeof(parent)) != 0 || !fs_valid_name(parent, name)) {
         return FS_ERR_BADNAME;
     }
     return 0;
@@ -3857,8 +4009,8 @@ progress_end(FsHooks *hk)
  * or the backup taken before the destination is replaced). When c is
  * set, done is how many of this file's bytes have landed. */
 static int
-copy_host_bytes(const char *src_logical, const char *dest_logical,
-                struct CopyCtl *c, const char *show_src)
+copy_host_bytes(const char *src_logical, const char *dest_logical, struct CopyCtl *c,
+                const char *show_src)
 {
     char hs[PLAT_PATH_N], hd[PLAT_PATH_N];
     char buf[4096];
@@ -3943,8 +4095,8 @@ copy_host_bytes(const char *src_logical, const char *dest_logical,
 
 /* Unused ~Z#####.ZIP in dir, the folder that will hold the archive. */
 static int
-make_temp_zip(const char *dir, const char *avoid, char *logical, int n,
-              char *host, int hn)
+make_temp_zip(const char *dir, const char *avoid, char *logical, int n, char *host,
+              int hn)
 {
     char zname[16];
     int i;
@@ -4077,8 +4229,8 @@ pass_forget(const char *arch)
  * copy moves the bar. The previous file is restored when the place stops
  * short. The backup does not move the bar. nd stays the count from the fill. */
 static int
-install_zip(const char *temp_logical, const char *dest_logical,
-            struct CopyCtl *c, const char *show_src)
+install_zip(const char *temp_logical, const char *dest_logical, struct CopyCtl *c,
+            const char *show_src)
 {
     char backup_l[FS_PATH_N], backup_h[PLAT_PATH_N];
     char parent[FS_PATH_N];
@@ -4098,9 +4250,8 @@ install_zip(const char *temp_logical, const char *dest_logical,
     }
     if (same_folder(temp_logical, dest_logical)) {
         if (had) {
-            e = make_temp_zip(parent, temp_logical, backup_l,
-                              (int)sizeof(backup_l), backup_h,
-                              (int)sizeof(backup_h));
+            e = make_temp_zip(parent, temp_logical, backup_l, (int)sizeof(backup_l),
+                              backup_h, (int)sizeof(backup_h));
             if (e != 0) {
                 return e;
             }
@@ -4154,8 +4305,7 @@ install_zip(const char *temp_logical, const char *dest_logical,
 /* Fills the temp zip. On success the window stays open so the caller
  * can place that zip at the destination. On failure the window closes. */
 static int
-compress_fill(char **use, int nuse, const char *dest, FsHooks *hk,
-              struct CopyCtl *ctl)
+compress_fill(char **use, int nuse, const char *dest, FsHooks *hk, struct CopyCtl *ctl)
 {
     unsigned long bytes, nfiles, ndirs, started;
     char base[FS_PATH_N];
@@ -4205,8 +4355,8 @@ compress_fill(char **use, int nuse, const char *dest, FsHooks *hk,
             break;
         }
     }
-    plat_log_step(started, "zip compress files %s: error %d (%s)",
-                  dest, e, e != 0 ? fs_err_text(e) : "ok");
+    plat_log_step(started, "zip compress files %s: error %d (%s)", dest, e,
+                  e != 0 ? fs_err_text(e) : "ok");
     if (e != 0) {
         progress_end(hk);
     }
@@ -4214,8 +4364,8 @@ compress_fill(char **use, int nuse, const char *dest, FsHooks *hk,
 }
 
 static int
-compress_host(char **use, int nuse, const char *dest, int replace,
-              const char *password, FsHooks *hk)
+compress_host(char **use, int nuse, const char *dest, int replace, const char *password,
+              FsHooks *hk)
 {
     struct CopyCtl ctl;
     char tmp_l[FS_PATH_N], tmp_h[PLAT_PATH_N];
@@ -4244,8 +4394,8 @@ compress_host(char **use, int nuse, const char *dest, int replace,
         /* The window is not open yet. This copy must not move a bar. */
         e = copy_host_bytes(dest, tmp_l, NULL, NULL);
         if (e == 0) {
-            copied_pass = remember_pass(dest, tmp_l, saved_pass,
-                                        (int)sizeof(saved_pass));
+            copied_pass =
+                remember_pass(dest, tmp_l, saved_pass, (int)sizeof(saved_pass));
         }
     } else {
         st = zipio_create(tmp_h, pw);
@@ -4360,8 +4510,7 @@ compress_nested(char **use, int nuse, const char *dest, int replace,
     tick_arm(&tick, &ctl, dest, dest, span, 1);
     zip_upd(ctl.hk, dest, dest, 0, span > 0 ? span : 1, ctl.nd, ctl.nt);
     zip_block(hk, 1, span);
-    st = zipio_write_file_tick(dst.host, dst.pass, dst.inner, tmp_h,
-                               prog_tick, &tick);
+    st = zipio_write_file_tick(dst.host, dst.pass, dst.inner, tmp_h, prog_tick, &tick);
     zip_block(hk, 0, span);
     unlink(tmp_h);
     progress_end(hk);
@@ -4370,8 +4519,8 @@ compress_nested(char **use, int nuse, const char *dest, int replace,
 }
 
 static int
-fs_zip_compress_at_impl(char *const *srcs, int nsrc, const char *dest_path,
-                   int replace, const char *password, FsHooks *hk)
+fs_zip_compress_at_impl(char *const *srcs, int nsrc, const char *dest_path, int replace,
+                        const char *password, FsHooks *hk)
 {
     char dest[FS_PATH_N];
     char base[FS_PATH_N];
@@ -4380,8 +4529,8 @@ fs_zip_compress_at_impl(char *const *srcs, int nsrc, const char *dest_path,
     int nuse, i, e, len;
 
     use = NULL;
-    if (srcs == NULL || nsrc <= 0 || nsrc > FS_MAX_ENTRIES
-        || dest_path == NULL || dest_path[0] == '\0') {
+    if (srcs == NULL || nsrc <= 0 || nsrc > FS_MAX_ENTRIES || dest_path == NULL
+        || dest_path[0] == '\0') {
         return EINVAL;
     }
     len = (int)strlen(dest_path);
@@ -4448,14 +4597,13 @@ fs_zip_compress_password(char *const *srcs, int nsrc, const char *dest_path,
 
     mark = (password != NULL && password[0] != '\0') ? ", encrypted" : "";
     plat_log("zip compress %d sources -> %s (%s%s)", nsrc,
-             dest_path != NULL ? dest_path : "(null)",
-             replace ? "replace" : "merge", mark);
+             dest_path != NULL ? dest_path : "(null)", replace ? "replace" : "merge",
+             mark);
     fs_op_bytes(0);
     started = plat_msec();
-    result = fs_zip_compress_at_impl(srcs, nsrc, dest_path, replace,
-                                    password, hk);
-    plat_log_step(started, "zip compress: error %d (%s)",
-                  result, result != 0 ? fs_err_text(result) : "ok");
+    result = fs_zip_compress_at_impl(srcs, nsrc, dest_path, replace, password, hk);
+    plat_log_step(started, "zip compress: error %d (%s)", result,
+                  result != 0 ? fs_err_text(result) : "ok");
     if (perf_on()) {
         perf_task(PERF_TASK_FILE, plat_msec() - started, fs_op_byte_count(),
                   "compress");
@@ -4464,8 +4612,8 @@ fs_zip_compress_password(char *const *srcs, int nsrc, const char *dest_path,
 }
 
 int
-fs_zip_compress_at(char *const *srcs, int nsrc, const char *dest_path,
-                   int replace, FsHooks *hk)
+fs_zip_compress_at(char *const *srcs, int nsrc, const char *dest_path, int replace,
+                   FsHooks *hk)
 {
     return fs_zip_compress_password(srcs, nsrc, dest_path, replace, NULL, hk);
 }
@@ -4479,8 +4627,8 @@ fs_zip_compress(char *const *srcs, int nsrc, int replace, FsHooks *hk)
 
     started = plat_msec();
     if (srcs == NULL || nsrc <= 0 || nsrc > FS_MAX_ENTRIES) {
-        plat_log_step(started, "zip compress: error %d (%s)",
-                      EINVAL, fs_err_text(EINVAL));
+        plat_log_step(started, "zip compress: error %d (%s)", EINVAL,
+                      fs_err_text(EINVAL));
         if (perf_on()) {
             perf_task(PERF_TASK_FILE, plat_msec() - started, 0, "compress");
         }
@@ -4488,8 +4636,8 @@ fs_zip_compress(char *const *srcs, int nsrc, int replace, FsHooks *hk)
     }
     e = fs_zip_compress_dest(srcs[0], dest, (int)sizeof(dest));
     if (e != 0) {
-        plat_log_step(started, "zip compress destination: error %d (%s)",
-                      e, fs_err_text(e));
+        plat_log_step(started, "zip compress destination: error %d (%s)", e,
+                      fs_err_text(e));
         if (perf_on()) {
             perf_task(PERF_TASK_FILE, plat_msec() - started, 0, "compress");
         }

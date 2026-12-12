@@ -45,10 +45,8 @@ enum { EDIT_SAVE, EDIT_CANCEL, EDIT_PEM_CHOOSE, EDIT_PEM_CLEAR, EDIT_BUTTONS };
 
 static const struct {
     const char *value, *label;
-} connection_types[] = {
-    { CONNECTION_TYPE_FTPS, "FTP (explicit TLS)" },
-    { CONNECTION_TYPE_FTP, "FTP (no TLS)" }
-};
+} connection_types[] = {{CONNECTION_TYPE_FTPS, "FTP (explicit TLS)"},
+                        {CONNECTION_TYPE_FTP, "FTP (no TLS)"}};
 
 #define TYPE_COUNT ((int)(sizeof(connection_types) / sizeof(connection_types[0])))
 
@@ -261,8 +259,7 @@ manager_bar_move(const UiWindow *w, int mx, int my)
         return;
     }
     if (g_bar_part == BAR_UP || g_bar_part == BAR_DOWN) {
-        over = ui_in_rect(mx, my, x,
-                          g_bar_part == BAR_UP ? y : y + h - UI_ARROW,
+        over = ui_in_rect(mx, my, x, g_bar_part == BAR_UP ? y : y + h - UI_ARROW,
                           UI_SCROLL_W, UI_ARROW);
         g_bar_over = over;
     }
@@ -334,9 +331,9 @@ type_row(const char *type)
 {
     int i;
 
-    for (i = 0; i < TYPE_COUNT; i++)
-        if (strcmp(type, connection_types[i].value) == 0)
-            return i;
+    for (i = 0; i < TYPE_COUNT; i++) {
+        if (strcmp(type, connection_types[i].value) == 0) return i;
+    }
     return -1;
 }
 
@@ -365,8 +362,7 @@ app_connection_session(unsigned long id)
     int i;
 
     for (i = 0; i < APP_MAX_FOLDER_WINDOWS; i++) {
-        if (g_live[i].id == id)
-            return g_live[i].ftp;
+        if (g_live[i].id == id) return g_live[i].ftp;
     }
     return NULL;
 }
@@ -395,8 +391,9 @@ poll_list_progress(void *ctx)
     FtpListProgress *progress;
 
     progress = ctx;
-    if (plat_msec() - progress->refreshed >= 100)
+    if (plat_msec() - progress->refreshed >= 100) {
         show_list_progress(progress);
+    }
     return ui_progress_cancelled();
 }
 
@@ -406,15 +403,16 @@ show_list_command(void *ctx, const char *verb)
     FtpListProgress *progress;
 
     progress = ctx;
-    if (strcmp(verb, "AUTH") == 0)
+    if (strcmp(verb, "AUTH") == 0) {
         progress->title = "Securing FTP connection...";
-    else if (strcmp(verb, "USER") == 0 || strcmp(verb, "PASS") == 0
-             || strcmp(verb, "ACCT") == 0)
+    } else if (strcmp(verb, "USER") == 0 || strcmp(verb, "PASS") == 0
+               || strcmp(verb, "ACCT") == 0) {
         progress->title = "Signing in to FTP server...";
-    else if (strcmp(verb, "CWD") == 0 || strcmp(verb, "CDUP") == 0)
+    } else if (strcmp(verb, "CWD") == 0 || strcmp(verb, "CDUP") == 0) {
         progress->title = "Opening FTP folder...";
-    else if (strcmp(verb, "LIST") == 0)
+    } else if (strcmp(verb, "LIST") == 0) {
         progress->title = "Reading FTP folder...";
+    }
     snprintf(progress->command, sizeof(progress->command), "FTP command: %s", verb);
     progress->detail = progress->command;
     show_list_progress(progress);
@@ -433,8 +431,7 @@ app_connection_list(const char *logical, FolderListing *listing)
 
     id = connection_path_id(logical);
     session = app_connection_session(id);
-    if (session == NULL)
-        return FTP_ERR_CLOSED;
+    if (session == NULL) return FTP_ERR_CLOSED;
     remote = connection_path_remote(logical);
     progress.title = "Reading FTP folder...";
     progress.detail = remote;
@@ -451,8 +448,11 @@ app_connection_list(const char *logical, FolderListing *listing)
         memset(&hooks, 0, sizeof(hooks));
         hooks.ctx = &progress;
         hooks.pump = poll_list_progress;
-        if (poll_list_progress(&progress)) err = FS_ERR_CANCEL;
-        else err = ftp_list(session, remote, listing, &hooks, show_list_command);
+        if (poll_list_progress(&progress)) {
+            err = FS_ERR_CANCEL;
+        } else {
+            err = ftp_list(session, remote, listing, &hooks, show_list_command);
+        }
         ui_progress_end();
     } else {
         err = ftp_list(session, remote, listing, NULL, NULL);
@@ -467,8 +467,9 @@ app_connections_active_count(void)
 
     n = 0;
     for (i = 0; i < APP_MAX_FOLDER_WINDOWS; i++) {
-        if (g_live[i].ftp != NULL)
+        if (g_live[i].ftp != NULL) {
             n++;
+        }
     }
     return n;
 }
@@ -479,8 +480,9 @@ app_connection_at(int index)
     int i;
 
     for (i = 0; i < APP_MAX_FOLDER_WINDOWS; i++) {
-        if (g_live[i].ftp != NULL && index-- == 0)
+        if (g_live[i].ftp != NULL && index-- == 0) {
             return connection_profile_find(g_live[i].id);
+        }
     }
     return NULL;
 }
@@ -490,8 +492,7 @@ window_id(const UiWindow *w)
 {
     const FolderView *view;
 
-    if (!w->in_use || w->kind != UI_WK_FOLDER || w->model == NULL)
-        return 0;
+    if (!w->in_use || w->kind != UI_WK_FOLDER || w->model == NULL) return 0;
     view = w->model;
     return connection_path_id(view->path);
 }
@@ -509,8 +510,9 @@ app_connections_close(void)
 {
     int i;
 
-    for (i = 0; i < APP_MAX_FOLDER_WINDOWS; i++)
+    for (i = 0; i < APP_MAX_FOLDER_WINDOWS; i++) {
         disconnect_slot(i);
+    }
 }
 
 static void
@@ -519,8 +521,9 @@ clear_password(char *password, size_t len)
     volatile char *p;
 
     p = password;
-    while (len-- != 0)
+    while (len-- != 0) {
         *p++ = '\0';
+    }
 }
 
 static int
@@ -538,7 +541,8 @@ connect_profile(const ConnectionProfile *profile, const char *path, int x, int y
             break;
         }
     }
-    if (slot < 0 || fs_volume_count() + app_connections_active_count() >= UI_MAX_DESK_ICONS - 1
+    if (slot < 0
+        || fs_volume_count() + app_connections_active_count() >= UI_MAX_DESK_ICONS - 1
         || ui_count_kind(UI_WK_FOLDER) >= APP_MAX_FOLDER_WINDOWS) {
         ui_error("There is no room for another connection.");
         return -1;
@@ -559,8 +563,9 @@ connect_profile(const ConnectionProfile *profile, const char *path, int x, int y
         options.masked = 1;
         snprintf(message, sizeof(message), "Password for %s:", profile->name);
         if (!ui_prompt_field(message, "Connect", "", password, sizeof(password),
-                             &options, NULL, NULL))
+                             &options, NULL, NULL)) {
             return -1;
+        }
     }
     ui_cursor_begin_wait();
     err = ftp_open(profile, password, &g_live[slot].ftp);
@@ -576,12 +581,16 @@ connect_profile(const ConnectionProfile *profile, const char *path, int x, int y
     if (restoring_subfolder) {
         memset(&listing, 0, sizeof(listing));
         err = connection_path_make(start, sizeof(start), profile->id, profile->folder);
-        if (!err) err = app_connection_list(start, &listing);
+        if (!err) {
+            err = app_connection_list(start, &listing);
+        }
         fs_listing_clear(&listing);
         if (err && err != FS_ERR_TOOMANY) {
             g_connecting_id = 0;
             disconnect_slot(slot);
-            if (err != FS_ERR_CANCEL) ui_error(ftp_error(err));
+            if (err != FS_ERR_CANCEL) {
+                ui_error(ftp_error(err));
+            }
             return -1;
         }
     }
@@ -606,18 +615,17 @@ app_connection_open(unsigned long id, int raise_existing)
 
     p = connection_profile_find(id);
     if (p == NULL) return -1;
-    if (connection_path_make(logical, sizeof(logical), id, p->folder) != 0)
-        return -1;
-    if (app_connection_session(id) == NULL)
-        return connect_profile(p, logical, -1, -1);
+    if (connection_path_make(logical, sizeof(logical), id, p->folder) != 0) return -1;
+    if (app_connection_session(id) == NULL) return connect_profile(p, logical, -1, -1);
 
     if (!raise_existing) return app_open_folder(logical, -1, -1);
     top = -1;
     ui = ui_get();
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
         if (window_id(&ui->windows[i]) == id
-            && (top < 0 || ui->windows[i].z > ui->windows[top].z))
+            && (top < 0 || ui->windows[i].z > ui->windows[top].z)) {
             top = i;
+        }
     }
     if (top >= 0) {
         ui_zoom_cancel();
@@ -636,15 +644,11 @@ restore_connection(const char *logical, int ask, int x, int y)
 
     id = connection_path_id(logical);
     profile = connection_profile_find(id);
-    if (profile == NULL)
-        return -1;
-    if (app_connection_session(id) != NULL)
-        return app_open_folder(logical, x, y);
-    if (!ask)
-        return -1;
+    if (profile == NULL) return -1;
+    if (app_connection_session(id) != NULL) return app_open_folder(logical, x, y);
+    if (!ask) return -1;
     snprintf(message, sizeof(message), "Reconnect to %s?", profile->name);
-    if (ui_confirm(message, "Skip", "Reconnect") != 2)
-        return -1;
+    if (ui_confirm(message, "Skip", "Reconnect") != 2) return -1;
     return connect_profile(profile, logical, x, y);
 }
 
@@ -670,7 +674,8 @@ app_connection_eject_target(void)
     if (front >= 0) {
         w = &ui->windows[front];
         id = w->kind == UI_WK_DIALOG && w->context_tag == HELP_CONNECTIONS
-            ? g_selected : window_id(w);
+                 ? g_selected
+                 : window_id(w);
     } else {
         id = 0;
         count = 0;
@@ -694,15 +699,14 @@ app_connection_eject(unsigned long id)
     int i;
 
     profile = connection_profile_find(id);
-    if (profile == NULL || app_connection_session(id) == NULL)
-        return;
+    if (profile == NULL || app_connection_session(id) == NULL) return;
     snprintf(message, sizeof(message), "Disconnect from %s?", profile->name);
-    if (ui_confirm(message, "Cancel", "Disconnect") != 2)
-        return;
+    if (ui_confirm(message, "Cancel", "Disconnect") != 2) return;
     ui = ui_get();
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (window_id(&ui->windows[i]) == id)
+        if (window_id(&ui->windows[i]) == id) {
             ui_close_window(i);
+        }
     }
     for (i = 0; i < APP_MAX_FOLDER_WINDOWS; i++) {
         if (g_live[i].id == id) {
@@ -720,11 +724,26 @@ field_text(int i, int *capacity)
     char *out;
 
     switch (i) {
-    case 0: out = g_draft.name; *capacity = sizeof(g_draft.name); break;
-    case 1: out = g_draft.host; *capacity = sizeof(g_draft.host); break;
-    case 2: out = g_port; *capacity = sizeof(g_port); break;
-    case 3: out = g_draft.folder; *capacity = sizeof(g_draft.folder); break;
-    default: out = g_draft.user; *capacity = sizeof(g_draft.user); break;
+    case 0:
+        out = g_draft.name;
+        *capacity = sizeof(g_draft.name);
+        break;
+    case 1:
+        out = g_draft.host;
+        *capacity = sizeof(g_draft.host);
+        break;
+    case 2:
+        out = g_port;
+        *capacity = sizeof(g_port);
+        break;
+    case 3:
+        out = g_draft.folder;
+        *capacity = sizeof(g_draft.folder);
+        break;
+    default:
+        out = g_draft.user;
+        *capacity = sizeof(g_draft.user);
+        break;
     }
     return out;
 }
@@ -735,8 +754,7 @@ selected_row(void)
     int i;
 
     for (i = 0; i < connection_profile_count(); i++) {
-        if (connection_profile_at(i)->id == g_selected)
-            return i;
+        if (connection_profile_at(i)->id == g_selected) return i;
     }
     return -1;
 }
@@ -749,8 +767,12 @@ select_row(int row)
     profile = connection_profile_at(row);
     g_selected = profile ? profile->id : 0;
     if (!profile) return;
-    if (row < g_top) g_top = row;
-    if (row >= g_top + ROWS) g_top = row - ROWS + 1;
+    if (row < g_top) {
+        g_top = row;
+    }
+    if (row >= g_top + ROWS) {
+        g_top = row - ROWS + 1;
+    }
 }
 
 static void
@@ -764,7 +786,9 @@ begin_edit(const ConnectionProfile *profile)
     g_draft.port = 21;
     strcpy(g_draft.folder, "/");
     strcpy(g_draft.type, CONNECTION_TYPE_FTPS);
-    if (profile) g_draft = *profile;
+    if (profile) {
+        g_draft = *profile;
+    }
     snprintf(g_port, sizeof(g_port), "%u", g_draft.port);
     memset(g_fields, 0, sizeof(g_fields));
     for (i = 0; i < FIELD_N; i++) {
@@ -785,20 +809,21 @@ save_edit(void)
     int err;
 
     port = strtoul(g_port, &end, 10);
-    if (!g_port[0] || g_port[strspn(g_port, "0123456789")] || *end
-        || port < 1 || port > 65535) {
+    if (!g_port[0] || g_port[strspn(g_port, "0123456789")] || *end || port < 1
+        || port > 65535) {
         ui_error("Enter a port from 1 to 65535.");
         return 0;
     }
     g_draft.port = (unsigned)port;
     folder_len = strlen(g_draft.folder);
-    while (folder_len > 1 && g_draft.folder[folder_len - 1] == '/')
+    while (folder_len > 1 && g_draft.folder[folder_len - 1] == '/') {
         g_draft.folder[--folder_len] = '\0';
+    }
     old = connection_profile_find(g_draft.id);
     if (old && app_connection_session(old->id)
         && (strcmp(old->type, g_draft.type) || strcmp(old->host, g_draft.host)
-            || strcmp(old->folder, g_draft.folder)
-            || strcmp(old->user, g_draft.user) || old->port != g_draft.port
+            || strcmp(old->folder, g_draft.folder) || strcmp(old->user, g_draft.user)
+            || old->port != g_draft.port
             || strcmp(old->certificate, g_draft.certificate)
             || old->skip_certificate != g_draft.skip_certificate)) {
         ui_error("Eject this connection before changing its server settings.");
@@ -810,8 +835,9 @@ save_edit(void)
                                : ftp_error(err));
         return 0;
     }
-    if (!g_draft.id)
+    if (!g_draft.id) {
         select_row(connection_profile_count() - 1);
+    }
     desktop_rebuild();
     return 1;
 }
@@ -819,7 +845,9 @@ save_edit(void)
 static int
 manager_button_on(int index)
 {
-    if (index == 0) return !g_load_error && connection_profile_count() < CONNECTION_PROFILE_MAX;
+    if (index == 0) {
+        return !g_load_error && connection_profile_count() < CONNECTION_PROFILE_MAX;
+    }
     return selected_row() >= 0;
 }
 
@@ -832,7 +860,8 @@ editor_button_on(int index)
 }
 
 static void
-editor_button_rect(int index, int cx, int cy, int cw, int ch, int *x, int *y, int *width)
+editor_button_rect(int index, int cx, int cy, int cw, int ch, int *x, int *y,
+                   int *width)
 {
     if (index >= EDIT_PEM_CHOOSE) {
         *x = cx + cw - 13 - PEM_CLEAR_W;
@@ -883,10 +912,11 @@ edit_pem(int button)
         g_draft.certificate[0] = '\0';
         g_focus = PEM_CHOOSE_FOCUS;
     } else if (fileui_pick_file(path, sizeof(path))) {
-        if (strpbrk(path, "\r\n") || fs_zip_is_inside(path))
+        if (strpbrk(path, "\r\n") || fs_zip_is_inside(path)) {
             ui_error("Choose a local PEM file outside an archive.");
-        else
+        } else {
             strcpy(g_draft.certificate, path);
+        }
     }
 }
 
@@ -897,11 +927,11 @@ manager_action(UiWindow *w, int button)
     char message[UI_MSG_N];
     int err, row;
 
-    if (!manager_button_on(button))
-        return;
+    if (!manager_button_on(button)) return;
     profile = connection_profile_find(g_selected);
-    if (button == 0 || button == 1) editor_show(w, button == 0 ? NULL : profile);
-    else if (button == 2) {
+    if (button == 0 || button == 1) {
+        editor_show(w, button == 0 ? NULL : profile);
+    } else if (button == 2) {
         if (app_connection_session(profile->id)) {
             ui_error("Eject this connection before deleting it.");
             return;
@@ -910,9 +940,13 @@ manager_action(UiWindow *w, int button)
         if (ui_confirm(message, "Cancel", "Delete") == 2) {
             row = selected_row();
             err = connection_profile_delete(profile->id);
-            if (err) ui_error(ftp_error(err));
-            else if (!connection_profile_at(row)) select_row(row - 1);
-            else select_row(row);
+            if (err) {
+                ui_error(ftp_error(err));
+            } else if (!connection_profile_at(row)) {
+                select_row(row - 1);
+            } else {
+                select_row(row);
+            }
         }
     } else if (app_connection_open(profile->id, 1) >= 0) {
         ui_mark_dirty();
@@ -952,8 +986,9 @@ type_choose(UiWindow *w, int row)
     choice.row = row;
     ui_choice_blink(type_blink, &choice);
     strcpy(g_draft.type, connection_types[row].value);
-    if (!draft_uses_tls())
+    if (!draft_uses_tls()) {
         g_draft.skip_certificate = 0;
+    }
     type_dismiss(w);
 }
 
@@ -976,7 +1011,9 @@ type_open(UiWindow *w, int mouse)
     g_type_armed = 0;
     g_type_opening_click = mouse;
     g_type_hilite = mouse ? -1 : type_row(g_draft.type);
-    if (mouse) type_arm(w);
+    if (mouse) {
+        type_arm(w);
+    }
     ui_invalidate_window(w);
 }
 
@@ -989,8 +1026,9 @@ type_key(UiWindow *w, GrEvent *ev)
     key = ev->p1;
     if (!w->pop_open) {
         if (ev->kbstat & (GRKBS_CTRL | GRKBS_ALT)
-            || (key != ' ' && key != GrKey_Up && key != GrKey_Down))
+            || (key != ' ' && key != GrKey_Up && key != GrKey_Down)) {
             return 0;
+        }
         type_open(w, 0);
         if (key == ' ') return 1;
     }
@@ -999,7 +1037,9 @@ type_key(UiWindow *w, GrEvent *ev)
     if (key == GrKey_Escape || key == 27) {
         type_dismiss(w);
     } else if (key == GrKey_Return || key == '\r' || key == '\n') {
-        if (row >= 0) type_choose(w, row);
+        if (row >= 0) {
+            type_choose(w, row);
+        }
     } else if (ui_choice_navigate(key, TYPE_COUNT, &g_type_hilite)) {
         ui_invalidate_window(w);
     }
@@ -1024,17 +1064,23 @@ type_mouse(UiWindow *w, GrEvent *ev, int x, int y, int width)
             ui_invalidate_window(w);
         }
     } else if (ev->type == GREV_MMOVE) {
-        if (g_type_opening_click && (row == 0 || on_button)) row = -1;
+        if (g_type_opening_click && (row == 0 || on_button)) {
+            row = -1;
+        }
         if (row != g_type_hilite) {
             g_type_hilite = row;
             ui_invalidate_window(w);
         }
-    } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED && g_type_armed) {
+    } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED
+               && g_type_armed) {
         g_type_armed = 0;
         row = ui_choice_release(row, g_type_opening_click, on_button);
         g_type_opening_click = 0;
-        if (row >= 0) type_choose(w, row);
-        else if (row != UI_CHOICE_KEEP) type_dismiss(w);
+        if (row >= 0) {
+            type_choose(w, row);
+        } else if (row != UI_CHOICE_KEEP) {
+            type_dismiss(w);
+        }
     }
 }
 
@@ -1053,11 +1099,15 @@ editor_step_focus(int step)
     int order[CANCEL_FOCUS + 2], n, i;
 
     n = 0;
-    for (i = TYPE_FOCUS; i < FIELD_N; i++) order[n++] = i;
+    for (i = TYPE_FOCUS; i < FIELD_N; i++) {
+        order[n++] = i;
+    }
     if (draft_uses_tls()) {
         order[n++] = CERT_FOCUS;
         order[n++] = PEM_CHOOSE_FOCUS;
-        if (editor_button_on(EDIT_PEM_CLEAR)) order[n++] = PEM_CLEAR_FOCUS;
+        if (editor_button_on(EDIT_PEM_CLEAR)) {
+            order[n++] = PEM_CLEAR_FOCUS;
+        }
     }
     order[n++] = SAVE_FOCUS;
     order[n++] = CANCEL_FOCUS;
@@ -1089,9 +1139,10 @@ editor_draw(UiWindow *w)
         count = EDIT_BUTTONS;
         y = cy + CERT_Y;
         ui_draw_checkbox(cx + TYPE_X, y, UI_CHECKBOX_SIZE, g_draft.skip_certificate,
-                         g_editor_buttons.down == EDIT_BUTTONS && g_editor_buttons.over);
-        ui_text(cx + TYPE_X + UI_CHECKBOX_SIZE + 8, y + 2, CERT_LABEL,
-                GrBlack(), GrWhite());
+                         g_editor_buttons.down == EDIT_BUTTONS
+                             && g_editor_buttons.over);
+        ui_text(cx + TYPE_X + UI_CHECKBOX_SIZE + 8, y + 2, CERT_LABEL, GrBlack(),
+                GrWhite());
         if (front && g_focus == CERT_FOCUS) {
             ui_draw_focus_outline(cx + TYPE_X, y,
                                   UI_CHECKBOX_SIZE + 8 + ui_text_width(CERT_LABEL),
@@ -1107,16 +1158,19 @@ editor_draw(UiWindow *w)
     for (i = 0; i < count; i++) {
         editor_button_rect(i, cx, cy, cw, ch, &x, &y, &width);
         is_default = front && i == editor_focus_button();
-        if (editor_button_on(i))
+        if (editor_button_on(i)) {
             ui_draw_button(x, y, width, BUTTON_H, edit_buttons[i],
-                           g_editor_buttons.down == i && g_editor_buttons.over, is_default);
-        else
+                           g_editor_buttons.down == i && g_editor_buttons.over,
+                           is_default);
+        } else {
             ui_draw_button_disabled(x, y, width, BUTTON_H, edit_buttons[i]);
+        }
     }
-    if (w->pop_open)
-        ui_draw_choice_list(cx + TYPE_X, cy + TYPE_Y, cw - 118, TYPE_ROW_H,
-                            TYPE_COUNT, 0, TYPE_COUNT, type_row(g_draft.type),
-                            g_type_hilite, type_label, NULL);
+    if (w->pop_open) {
+        ui_draw_choice_list(cx + TYPE_X, cy + TYPE_Y, cw - 118, TYPE_ROW_H, TYPE_COUNT,
+                            0, TYPE_COUNT, type_row(g_draft.type), g_type_hilite,
+                            type_label, NULL);
+    }
 }
 
 static void
@@ -1142,7 +1196,9 @@ manager_draw(UiWindow *w)
         selected = profile->id == g_selected;
         fg = selected ? GrWhite() : GrBlack();
         bg = selected ? GrBlack() : GrWhite();
-        if (selected) ui_fill_black(lx + 1, y, status_r, y + ROW_H - 1);
+        if (selected) {
+            ui_fill_black(lx + 1, y, status_r, y + ROW_H - 1);
+        }
         ui_clip_push(lx + 5, y, name_r, y + ROW_H - 1);
         ui_text_font(&GrFont_PC6x8, lx + 5, y + 4, profile->name, fg, bg);
         ui_clip_pop();
@@ -1158,29 +1214,33 @@ manager_draw(UiWindow *w)
         ui_clip_pop();
     }
     pressed = 0;
-    if (g_bar_over && g_bar_part == BAR_UP) pressed = 1;
-    else if (g_bar_over && g_bar_part == BAR_DOWN) pressed = 2;
+    if (g_bar_over && g_bar_part == BAR_UP) {
+        pressed = 1;
+    } else if (g_bar_over && g_bar_part == BAR_DOWN) {
+        pressed = 2;
+    }
     top = g_bar_hold ? g_bar_hold_top : g_top;
     ui_draw_vscroll(bar_x, bar_y, bar_h, top, ROWS, connection_profile_count(),
                     pressed);
     for (i = 0; i < 4; i++) {
         x = cx + 10 + 103 * i;
         y = cy + ch - 32;
-        if (manager_button_on(i))
+        if (manager_button_on(i)) {
             ui_draw_button(x, y, BUTTON_W, BUTTON_H, buttons[i],
                            g_manager_buttons.down == i && g_manager_buttons.over,
                            i == (g_manager_focus >= 0 ? g_manager_focus : 3)
-                           && ui_window_front() == (int)(w - ui_get()->windows));
-        else
+                               && ui_window_front() == (int)(w - ui_get()->windows));
+        } else {
             ui_draw_button_disabled(x, y, BUTTON_W, BUTTON_H, buttons[i]);
+        }
     }
 }
 
 static const UiTextField *
 editor_edit_field(const UiWindow *w)
 {
-    return !w->pop_open && g_focus >= 0 && g_focus < FIELD_N
-        ? &g_fields[g_focus] : NULL;
+    return !w->pop_open && g_focus >= 0 && g_focus < FIELD_N ? &g_fields[g_focus]
+                                                             : NULL;
 }
 
 static int
@@ -1215,9 +1275,10 @@ editor_field_at(int cx, int cy, int cw, int mx, int my)
     int i;
 
     for (i = 0; i < FIELD_N; i++) {
-        if (ui_in_rect(mx, my, cx + TYPE_X, cy + FIELD_TOP + i * FIELD_STEP,
-                       cw - 118, FIELD_H))
+        if (ui_in_rect(mx, my, cx + TYPE_X, cy + FIELD_TOP + i * FIELD_STEP, cw - 118,
+                       FIELD_H)) {
             return i;
+        }
     }
     return -1;
 }
@@ -1243,16 +1304,20 @@ editor_event(UiWindow *w, GrEvent *ev)
     if (ev->type == GREV_KEY) {
         enter = ev->p1 == GrKey_Return || ev->p1 == '\r';
         step = ui_tab_direction(ev);
-        if (step != 0)
+        if (step != 0) {
             editor_step_focus(step);
-        else if (enter || (ev->p1 == ' ' && g_focus >= PEM_CHOOSE_FOCUS))
+        } else if (enter || (ev->p1 == ' ' && g_focus >= PEM_CHOOSE_FOCUS)) {
             editor_action(w, editor_focus_button());
-        else if (tls && g_focus == CERT_FOCUS && ev->p1 == ' ')
+        } else if (tls && g_focus == CERT_FOCUS && ev->p1 == ' ') {
             g_draft.skip_certificate = !g_draft.skip_certificate;
-        else if (ev->p1 == GrKey_Escape)
+        } else if (ev->p1 == GrKey_Escape) {
             editor_action(w, EDIT_CANCEL);
-        else return 0;
-        if (w->in_use) ui_invalidate_window(w);
+        } else {
+            return 0;
+        }
+        if (w->in_use) {
+            ui_invalidate_window(w);
+        }
         return 1;
     }
     mx = (int)ev->p2;
@@ -1263,8 +1328,8 @@ editor_event(UiWindow *w, GrEvent *ev)
         return 1;
     }
     if (ev->type == GREV_MMOVE && ui_get()->tracking == UI_TRACK_CARET
-        && ui_get()->track_win == (int)(w - ui_get()->windows)
-        && g_focus >= 0 && g_focus < FIELD_N) {
+        && ui_get()->track_win == (int)(w - ui_get()->windows) && g_focus >= 0
+        && g_focus < FIELD_N) {
         text = field_text(g_focus, &cap);
         ui_field_drag(text, &g_fields[g_focus], mx, ui_field_text_x(cx + TYPE_X));
         return 1;
@@ -1272,21 +1337,33 @@ editor_event(UiWindow *w, GrEvent *ev)
     hit = -1;
     for (i = 0; i < EDIT_BUTTONS; i++) {
         editor_button_rect(i, cx, cy, cw, ch, &x, &y, &width);
-        if (editor_button_on(i) && ui_in_rect(mx, my, x, y, width, BUTTON_H))
+        if (editor_button_on(i) && ui_in_rect(mx, my, x, y, width, BUTTON_H)) {
             hit = i;
+        }
     }
-    if (tls && ui_in_rect(mx, my, cx + TYPE_X, cy + CERT_Y,
-                          UI_CHECKBOX_SIZE + 8 + ui_text_width(CERT_LABEL), 16))
+    if (tls
+        && ui_in_rect(mx, my, cx + TYPE_X, cy + CERT_Y,
+                      UI_CHECKBOX_SIZE + 8 + ui_text_width(CERT_LABEL), 16)) {
         hit = EDIT_BUTTONS;
+    }
     button = track_button(w, ev, hit, &g_editor_buttons);
-    if (button == EDIT_BUTTONS) g_draft.skip_certificate = !g_draft.skip_certificate;
-    else if (button >= 0) editor_action(w, button);
+    if (button == EDIT_BUTTONS) {
+        g_draft.skip_certificate = !g_draft.skip_certificate;
+    } else if (button >= 0) {
+        editor_action(w, button);
+    }
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
-        if (hit == EDIT_BUTTONS) g_focus = CERT_FOCUS;
-        else if (hit >= EDIT_PEM_CHOOSE) g_focus = PEM_CHOOSE_FOCUS + hit - EDIT_PEM_CHOOSE;
-        else if (hit == EDIT_SAVE) g_focus = SAVE_FOCUS;
-        else if (hit == EDIT_CANCEL) g_focus = CANCEL_FOCUS;
-        if (hit < 0 && ui_in_rect(mx, my, cx + TYPE_X, cy + TYPE_Y, cw - 118, UI_BTN_H)) {
+        if (hit == EDIT_BUTTONS) {
+            g_focus = CERT_FOCUS;
+        } else if (hit >= EDIT_PEM_CHOOSE) {
+            g_focus = PEM_CHOOSE_FOCUS + hit - EDIT_PEM_CHOOSE;
+        } else if (hit == EDIT_SAVE) {
+            g_focus = SAVE_FOCUS;
+        } else if (hit == EDIT_CANCEL) {
+            g_focus = CANCEL_FOCUS;
+        }
+        if (hit < 0
+            && ui_in_rect(mx, my, cx + TYPE_X, cy + TYPE_Y, cw - 118, UI_BTN_H)) {
             type_open(w, 1);
             return 1;
         }
@@ -1300,7 +1377,9 @@ editor_event(UiWindow *w, GrEvent *ev)
             ui_get()->track_win = (int)(w - ui_get()->windows);
         }
     }
-    if (w->in_use) ui_invalidate_window(w);
+    if (w->in_use) {
+        ui_invalidate_window(w);
+    }
     return 1;
 }
 
@@ -1312,11 +1391,13 @@ editor_show(UiWindow *manager, const ConnectionProfile *profile)
     int idx, x, y;
 
     ui = ui_get();
-    x = plat_clamp_int(manager->x + EDITOR_OFFSET, 0, UI_SCREEN_W - MANAGER_W - UI_SHADOW);
+    x = plat_clamp_int(manager->x + EDITOR_OFFSET, 0,
+                       UI_SCREEN_W - MANAGER_W - UI_SHADOW);
     y = plat_clamp_int(manager->y + EDITOR_OFFSET, UI_MENUBAR_H,
                        UI_SCREEN_H - EDITOR_H - UI_SHADOW);
-    idx = app_window_create(UI_WK_DIALOG, profile ? "Edit Connection" : "New Connection",
-                            x, y, MANAGER_W, EDITOR_H);
+    idx =
+        app_window_create(UI_WK_DIALOG, profile ? "Edit Connection" : "New Connection",
+                          x, y, MANAGER_W, EDITOR_H);
     if (idx < 0) return;
     begin_edit(profile);
     g_editor_buttons.down = -1;
@@ -1391,24 +1472,34 @@ manager_event(UiWindow *w, GrEvent *ev)
         step = ui_tab_direction(ev);
         if (step != 0) {
             count = 0;
-            if (connection_profile_count() > 0) order[count++] = -1;
+            if (connection_profile_count() > 0) {
+                order[count++] = -1;
+            }
             for (i = 0; i < 4; i++) {
-                if (manager_button_on(i)) order[count++] = i;
+                if (manager_button_on(i)) {
+                    order[count++] = i;
+                }
             }
             g_manager_focus = ui_focus_next(order, count, g_manager_focus, step);
         } else if (ev->p1 == GrKey_Return || ev->p1 == '\r'
-                   || (ev->p1 == ' ' && g_manager_focus >= 0))
+                   || (ev->p1 == ' ' && g_manager_focus >= 0)) {
             manager_action(w, g_manager_focus >= 0 ? g_manager_focus : 3);
-        else if (g_manager_focus >= 0)
+        } else if (g_manager_focus >= 0) {
             return 0;
-        else if (ev->p1 == GrKey_Up)
+        } else if (ev->p1 == GrKey_Up) {
             select_row(selected_row() > 0 ? selected_row() - 1 : 0);
-        else if (ev->p1 == GrKey_Down) {
+        } else if (ev->p1 == GrKey_Down) {
             row = selected_row() + 1;
-            if (row < connection_profile_count()) select_row(row);
-        } else if (ev->p1 == GrKey_Home) select_row(0);
-        else if (ev->p1 == GrKey_End) select_row(connection_profile_count() - 1);
-        else return 0;
+            if (row < connection_profile_count()) {
+                select_row(row);
+            }
+        } else if (ev->p1 == GrKey_Home) {
+            select_row(0);
+        } else if (ev->p1 == GrKey_End) {
+            select_row(connection_profile_count() - 1);
+        } else {
+            return 0;
+        }
     } else {
         if (manager_list_event(w, ev)) {
             return 1;
@@ -1418,14 +1509,19 @@ manager_event(UiWindow *w, GrEvent *ev)
         ui_window_content_rect(w, &cx, &cy, &cw, &ch);
         hit = -1;
         for (i = 0; i < 4; i++) {
-            if (manager_button_on(i) && ui_in_rect(mx, my, cx + 10 + 103 * i,
-                                                  cy + ch - 32, BUTTON_W, BUTTON_H))
+            if (manager_button_on(i)
+                && ui_in_rect(mx, my, cx + 10 + 103 * i, cy + ch - 32, BUTTON_W,
+                              BUTTON_H)) {
                 hit = i;
+            }
         }
         button = track_button(w, ev, hit, &g_manager_buttons);
-        if (button >= 0) manager_action(w, button);
-        if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED && hit >= 0)
+        if (button >= 0) {
+            manager_action(w, button);
+        }
+        if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED && hit >= 0) {
             g_manager_focus = hit;
+        }
     }
     ui_invalidate_window(w);
     return 1;
@@ -1483,6 +1579,7 @@ app_connections_show(void)
     w->event_content = manager_event;
     w->on_wheel = manager_wheel;
     ui_invalidate_window(w);
-    if (g_load_error)
+    if (g_load_error) {
         ui_error("Cannot read CONNECT.INI.");
+    }
 }

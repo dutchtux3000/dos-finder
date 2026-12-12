@@ -37,49 +37,23 @@ ui_cursors_init(void)
     cols[1] = ui_hw_white();
     cols[2] = ui_hw_black();
     g_cur[UI_CUR_NORMAL] = GrBuildCursor(
-        finder_cur_normal,
-        FINDER_CUR_NORMAL_W,
-        FINDER_CUR_NORMAL_W,
-        FINDER_CUR_NORMAL_H,
-        FINDER_CUR_NORMAL_HOTX,
-        FINDER_CUR_NORMAL_HOTY,
-        cols);
+        finder_cur_normal, FINDER_CUR_NORMAL_W, FINDER_CUR_NORMAL_W,
+        FINDER_CUR_NORMAL_H, FINDER_CUR_NORMAL_HOTX, FINDER_CUR_NORMAL_HOTY, cols);
     g_cur[UI_CUR_WAIT] = GrBuildCursor(
-        finder_cur_wait,
-        FINDER_CUR_WAIT_W,
-        FINDER_CUR_WAIT_W,
-        FINDER_CUR_WAIT_H,
-        FINDER_CUR_WAIT_HOTX,
-        FINDER_CUR_WAIT_HOTY,
-        cols);
+        finder_cur_wait, FINDER_CUR_WAIT_W, FINDER_CUR_WAIT_W, FINDER_CUR_WAIT_H,
+        FINDER_CUR_WAIT_HOTX, FINDER_CUR_WAIT_HOTY, cols);
     g_cur[UI_CUR_IBEAM] = GrBuildCursor(
-        finder_cur_ibeam,
-        FINDER_CUR_IBEAM_W,
-        FINDER_CUR_IBEAM_W,
-        FINDER_CUR_IBEAM_H,
-        FINDER_CUR_IBEAM_HOTX,
-        FINDER_CUR_IBEAM_HOTY,
-        cols);
-    g_cur[UI_CUR_PROGRESS] = GrBuildCursor(
-        finder_cur_progress,
-        FINDER_CUR_PROGRESS_W,
-        FINDER_CUR_PROGRESS_W,
-        FINDER_CUR_PROGRESS_H,
-        FINDER_CUR_PROGRESS_HOTX,
-        FINDER_CUR_PROGRESS_HOTY,
-        cols);
+        finder_cur_ibeam, FINDER_CUR_IBEAM_W, FINDER_CUR_IBEAM_W, FINDER_CUR_IBEAM_H,
+        FINDER_CUR_IBEAM_HOTX, FINDER_CUR_IBEAM_HOTY, cols);
+    g_cur[UI_CUR_PROGRESS] =
+        GrBuildCursor(finder_cur_progress, FINDER_CUR_PROGRESS_W, FINDER_CUR_PROGRESS_W,
+                      FINDER_CUR_PROGRESS_H, FINDER_CUR_PROGRESS_HOTX,
+                      FINDER_CUR_PROGRESS_HOTY, cols);
     g_cur[UI_CUR_HAND] = GrBuildCursor(
-        finder_cur_hand,
-        FINDER_CUR_HAND_W,
-        FINDER_CUR_HAND_W,
-        FINDER_CUR_HAND_H,
-        FINDER_CUR_HAND_HOTX,
-        FINDER_CUR_HAND_HOTY,
-        cols);
-    if (g_cur[UI_CUR_NORMAL] == NULL
-        || g_cur[UI_CUR_WAIT] == NULL
-        || g_cur[UI_CUR_IBEAM] == NULL
-        || g_cur[UI_CUR_PROGRESS] == NULL
+        finder_cur_hand, FINDER_CUR_HAND_W, FINDER_CUR_HAND_W, FINDER_CUR_HAND_H,
+        FINDER_CUR_HAND_HOTX, FINDER_CUR_HAND_HOTY, cols);
+    if (g_cur[UI_CUR_NORMAL] == NULL || g_cur[UI_CUR_WAIT] == NULL
+        || g_cur[UI_CUR_IBEAM] == NULL || g_cur[UI_CUR_PROGRESS] == NULL
         || g_cur[UI_CUR_HAND] == NULL) {
         ui_cursors_shutdown();
         return 0;
@@ -240,7 +214,8 @@ ui_cursor_at(int mx, int my)
     }
     if (ui->fullscreen != NULL) {
         return ui->modal.open && !ui->modal_input_suspended && ui->modal.cursor
-            ? ui->modal.cursor(mx, my) : UI_CUR_NORMAL;
+                   ? ui->modal.cursor(mx, my)
+                   : UI_CUR_NORMAL;
     }
     idx = ui_window_at(mx, my);
     /* Hanging lists cover the window beneath them, including document
@@ -283,5 +258,7 @@ ui_cursor_at(int mx, int my)
 void
 ui_cursor_update(int mx, int my)
 {
-    if (!g_blank) ui_cursor_set(ui_cursor_at(mx, my));
+    if (!g_blank) {
+        ui_cursor_set(ui_cursor_at(mx, my));
+    }
 }
