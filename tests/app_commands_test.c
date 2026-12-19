@@ -1,4 +1,5 @@
 #include "host/app_module.h"
+#include "host/document.h"
 #include "shell/connections.h"
 #include "shell/desktop_model.h"
 #include "fileui/fileui.h"
@@ -395,12 +396,6 @@ editor_clear(EditorDoc *d)
 {
     (void)d;
     assert(0);
-}
-int
-editor_menu_command(int cmd)
-{
-    (void)cmd;
-    return 0;
 }
 void
 app_list_reveal(void)
@@ -800,10 +795,17 @@ app_folder_title(const char *path, char *out, int n)
     fs_basename(path, out, n);
 }
 void
-picture_retarget(const char *oldp, const char *newp)
+app_module_document_moved(const char *oldp, const char *newp)
 {
+    int i;
+
     assert(oldp[0] && newp[0]);
     retargets++;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        if (state.windows[i].in_use) {
+            editor_retarget_window(&state.windows[i], oldp, newp);
+        }
+    }
 }
 void
 ui_window_content_rect(const UiWindow *w, int *x, int *y, int *width, int *height)
@@ -1122,6 +1124,7 @@ test_clipboard(FolderView *src)
 static void
 test_rename_delete(FolderView *src)
 {
+    int before_retargets = retargets;
     EditorDoc document;
     FolderView *child;
     int before;
@@ -1137,7 +1140,8 @@ test_rename_delete(FolderView *src)
     strcpy(prompt_name, "Renamed.TXT");
     app_rename_sel();
     assert(!fs_exists("C:/SRC/A.TXT") && fs_exists("C:/SRC/Renamed.TXT"));
-    assert(strcmp(document.path, "C:/SRC/Renamed.TXT") == 0 && retargets == 1);
+    assert(strcmp(document.path, "C:/SRC/Renamed.TXT") == 0
+           && retargets == before_retargets + 1);
     assert(strcmp(state.windows[2].title, "*Renamed.TXT") == 0);
     state.windows[2].in_use = 0;
     state.windows[2].model = NULL;
@@ -1756,6 +1760,12 @@ copy_location(UiWindow *w)
 }
 
 int
+assoc_viewer_available(void)
+{
+    return FINDER_TRUE;
+}
+
+int
 app_open_with_enabled(void)
 {
     return 0;
@@ -1839,6 +1849,7 @@ test_ftp_open(void)
     char original[FS_PATH_N];
     UiWindow *viewer;
     int saved_errors, copies;
+    uint32_t doc, reader;
 
     memset(&file, 0, sizeof(file));
     memset(&view, 0, sizeof(view));
@@ -1850,6 +1861,17 @@ test_ftp_open(void)
     file.size = 5;
     assert(fs_mkdir("C:/", "TEMP") == 0);
     assert(setenv("TEMP", "C:/TEMP", 1) == 0);
+
+    file.label = "VIEW.EXE";
+    assert(app_connection_document_path("@1:/ftp-test/", file.size, &doc) == EINVAL
+           && doc == 0);
+    assert(!app_connection_document_path("@1:/ftp-test/VIEW.EXE", file.size, &doc));
+    reader = finder_document_open_read(doc);
+    finder_document_release(doc);
+    assert(reader && fs_exists(transfer_path));
+    assert(fgetc(finder_document_reader_file(reader)) == 'F');
+    finder_document_close(reader);
+    assert(!fs_exists(transfer_path));
 
     file.label = "Long Name One.txt";
     app_connection_open_entry(&view, 0);

@@ -11,6 +11,7 @@
 #include "ui/finderui.h"
 
 static int g_pending;
+static int g_power;
 
 int
 app_run_pending(void)
@@ -18,8 +19,14 @@ app_run_pending(void)
     return g_pending;
 }
 
-static void
-queue_launch(const char *target, const char *dir)
+int
+app_power_pending(void)
+{
+    return g_power;
+}
+
+static int
+write_request(const char *target, const char *dir)
 {
     char request[PLAT_PATH_N];
     FILE *fp;
@@ -27,16 +34,9 @@ queue_launch(const char *target, const char *dir)
     unsigned long started;
 
     if (snprintf(request, sizeof(request), "%s/RUN.REQ", dir) >= (int)sizeof(request)) {
-        ui_error("The launcher directory path is too long.");
-        return;
+        return ENAMETOOLONG;
     }
-    if (!app_confirm_exit()) return;
     started = plat_msec();
-    plat_log("run prepare begin path=%s", target);
-    if (session_save_run(dir) != 0) {
-        ui_error("Cannot save windows for the return to Finder.");
-        return;
-    }
     fp = fopen(request, "w");
     error = fp == NULL ? errno : 0;
     if (fp != NULL) {
@@ -53,6 +53,40 @@ queue_launch(const char *target, const char *dir)
                   error ? "failed" : "ok", error, error ? strerror(error) : "none");
     if (error) {
         remove(request);
+    }
+    return error;
+}
+
+int
+app_queue_power(int reboot)
+{
+    const char *dir;
+
+    dir = getenv("FINDER_LAUNCH_DIR");
+    if (dir == NULL || dir[0] == '\0'
+        || write_request(reboot ? LAUNCH_REBOOT_REQUEST : LAUNCH_SHUTDOWN_REQUEST,
+                         dir)) {
+        return FINDER_FALSE;
+    }
+    g_power = FINDER_TRUE;
+    g_pending = FINDER_TRUE;
+    return FINDER_TRUE;
+}
+
+static void
+queue_launch(const char *target, const char *dir)
+{
+    if (strlen(dir) >= PLAT_PATH_N - sizeof("/RUN.REQ") + 1) {
+        ui_error("The launcher directory path is too long.");
+        return;
+    }
+    if (!app_confirm_exit()) return;
+    plat_log("run prepare begin path=%s", target);
+    if (session_save_run(dir) != 0) {
+        ui_error("Cannot save windows for the return to Finder.");
+        return;
+    }
+    if (write_request(target, dir)) {
         ui_error("Cannot write the program launch request.");
         return;
     }

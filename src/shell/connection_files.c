@@ -227,13 +227,86 @@ receive_file(FtpSession *session, const char *remote, int fd, unsigned long size
     return err;
 }
 
+int
+app_connection_document(const char *location, const char *folder,
+                        const FolderRecord *record, int readonly, uint32_t *out)
+{
+    char path[FS_PATH_N], host[PLAT_PATH_N];
+    const char *remote = connection_path_remote(location);
+    unsigned long started;
+    FsHooks hooks;
+    uint32_t doc;
+    int err;
+
+    *out = 0;
+    if (!remote) return ENAMETOOLONG;
+    if (!app_connection_session(connection_path_id(folder))) return FTP_ERR_CLOSED;
+    started = plat_msec();
+    plat_log("ftp open start %s", remote);
+    finder_document_set_fetch(fetch_remote);
+    doc = finder_document_open_remote(location, folder, remote, record->label,
+                                      record->size, record->mtime);
+    if (doc == 0) {
+        plat_log_step(started, "ftp open %s: %d (%s)", remote, ENOMEM,
+                      ftp_error(ENOMEM));
+        return ENOMEM;
+    }
+    hooks = app_operation_hooks();
+    hooks.discover(hooks.ctx, "Copy", remote, 1, 0);
+    hooks.begin(hooks.ctx, "Copy", record->size);
+    err = finder_document_prepare(doc, &hooks);
+    if (!err && readonly) {
+        if (finder_document_read_path(doc, path, (int)sizeof(path)) != 0
+            || plat_host_path(path, host, (int)sizeof(host)) != 0) {
+            err = EIO;
+        } else {
+            err = plat_set_readonly(host, 1);
+            if (!err) {
+                finder_document_mark_readonly(doc);
+            }
+        }
+    }
+    hooks.end(hooks.ctx);
+    path[0] = '\0';
+    if (!err && finder_document_read_path(doc, path, (int)sizeof(path)) != 0) {
+        err = EIO;
+    }
+    plat_log_step(started, "ftp open download %s to %s: %d (%s)", remote,
+                  path[0] ? path : "(none)", err, err ? ftp_error(err) : "ok");
+    if (err) {
+        finder_document_release(doc);
+    } else {
+        *out = doc;
+    }
+    return err;
+}
+
+int
+app_connection_document_path(const char *location, unsigned long size, uint32_t *out)
+{
+    char folder[FS_PATH_N];
+    const char *remote, *name;
+    FolderRecord entry = {0};
+
+    *out = 0;
+    remote = connection_path_remote(location);
+    name = remote ? strrchr(remote, '/') : NULL;
+    if (!name || !name[1] || fs_parent(location, folder, sizeof(folder)) != 0) {
+        return EINVAL;
+    }
+    if (folder[strlen(folder) - 1] == ':') {
+        strcat(folder, "/");
+    }
+    entry.label = name + 1;
+    entry.size = size;
+    return app_connection_document(location, folder, &entry, FINDER_FALSE, out);
+}
+
 static int
 open_copy(const char *folder, const char *remote, const FolderRecord *record,
           UiWindow *replace)
 {
-    char path[FS_PATH_N], host[PLAT_PATH_N], location[FS_PATH_N];
-    unsigned long started;
-    FsHooks hooks;
+    char path[FS_PATH_N], location[FS_PATH_N];
     OpenCopy *copy;
     uint32_t doc;
     int archive, image, viewer, slot, err, idx;
@@ -263,37 +336,10 @@ open_copy(const char *folder, const char *remote, const FolderRecord *record,
         if (!copy) return ENOMEM;
     }
 
-    started = plat_msec();
-    plat_log("ftp open start %s", remote);
-    finder_document_set_fetch(fetch_remote);
-    doc = finder_document_open_remote(location, folder, remote, record->label,
-                                      record->size, record->mtime);
-    if (doc == 0) {
-        free(copy);
-        return ENOMEM;
-    }
-    hooks = app_operation_hooks();
-    hooks.discover(hooks.ctx, "Copy", remote, 1, 0);
-    hooks.begin(hooks.ctx, "Copy", record->size);
-    err = finder_document_prepare(doc, &hooks);
-    if (!err && archive) {
-        if (finder_document_read_path(doc, path, (int)sizeof(path)) != 0
-            || plat_host_path(path, host, (int)sizeof(host)) != 0) {
-            err = EIO;
-        } else {
-            err = plat_set_readonly(host, 1);
-            if (!err) {
-                finder_document_mark_readonly(doc);
-            }
-        }
-    }
-    hooks.end(hooks.ctx);
-    path[0] = '\0';
-    if (!err && finder_document_read_path(doc, path, (int)sizeof(path)) != 0) {
+    err = app_connection_document(location, folder, record, archive, &doc);
+    if (!err && finder_document_read_path(doc, path, sizeof(path)) != 0) {
         err = EIO;
     }
-    plat_log_step(started, "ftp open download %s to %s: %d (%s)", remote,
-                  path[0] ? path : "(none)", err, err ? ftp_error(err) : "ok");
     if (!err) {
         if (copy) {
             strcpy(copy->path, path);

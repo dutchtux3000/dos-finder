@@ -3,35 +3,31 @@
 #include "ui/finderui.h"
 #include "shell/menus.h"
 #include "apps/picture/picture.h"
-#include "host/host.h"
+#include "apps/picture/menu.h"
+#include "host/app_module.h"
 #include "host/menuutil.h"
 
-void
-menus_build_picture(void)
+static void
+picture_build_menu(void)
 {
     UiState *ui;
     UiMenu *m;
 
     ui = ui_get();
-    ui->nmenus = 0;
-
-    m = &ui->menus[ui->nmenus++];
-    menu_build_df(m);
-
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "File");
     menu_add_item(m, "Open", GrKey_Control_O, 'O', 0, CMD_OPEN);
-    menu_add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
-    menu_add_sep(m);
     menu_add_item(m, "Image information", GrKey_Control_I, 'I', 0, CMD_PIC_INFO);
+    menu_add_sep(m);
+    menu_add_item(m, "Next image", 'N', 0, 0, CMD_PIC_NEXT);
+    menu_add_item(m, "Previous image", 'P', 0, 0, CMD_PIC_PREV);
+    menu_add_sep(m);
+    menu_add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "Image");
-    menu_add_item(m, "Previous image", GrKey_Control_Left, 0, 0, CMD_PIC_PREV);
-    menu_add_item(m, "Next image", GrKey_Control_Right, 0, 0, CMD_PIC_NEXT);
-    menu_add_sep(m);
     menu_add_item(m, ui->fullscreen ? "Exit fullscreen" : "Fullscreen", GrKey_F4, 0, 0,
                   CMD_PIC_FULLSCREEN);
     menu_add_item(m, "Slideshow", 0, 0, 0, CMD_NONE);
@@ -48,9 +44,6 @@ menus_build_picture(void)
     menu_add_item(m, "Rotate clockwise", GrKey_Control_RBracket, ']', 0,
                   CMD_PIC_ROT_CW);
 
-    menu_add_window_menu();
-    menu_add_help_menu();
-
     m = &ui->submenu;
     menu_add_item(m, "5 sec", 0, 0, 0, CMD_PIC_SLIDESHOW_5);
     menu_add_item(m, "10 sec", 0, 0, 0, CMD_PIC_SLIDESHOW_10);
@@ -64,19 +57,15 @@ menus_build_picture(void)
 static void
 picture_sync_slideshow(void)
 {
-    UiMenu *m;
+    UiState *ui = ui_get();
+    UiMenuItem *fullscreen = &ui->menus[2].items[0];
+    const char *label = ui->fullscreen ? "Exit fullscreen" : "Fullscreen";
 
-    m = &ui_get()->submenu;
-    m->items[m->nitems - 1].disabled = !picture_slideshow_running();
-}
-
-static int
-picture_mode(void)
-{
-    if (!picture_front_is()) {
-        return 0;
+    if (strcmp(fullscreen->label, label) != 0) {
+        ui_menu_close();
+        menu_clip_label(fullscreen->label, label);
     }
-    return ui_get()->fullscreen ? 7 : 2;
+    ui->submenu.items[ui->submenu.nitems - 1].disabled = !picture_slideshow_running();
 }
 
 static int
@@ -101,14 +90,6 @@ picture_shortcut(int key)
     }
     if (key == 0x0105) {
         return CMD_PIC_FIT;
-    }
-    /* Linux reports Ctrl+Left as GrKey_Control_Left. DOS does too,
-     * and also sets the Ctrl bit on the plain arrow. */
-    if (key == GrKey_Control_Left || (ui_get()->kb_ctrl && key == GrKey_Left)) {
-        return CMD_PIC_PREV;
-    }
-    if (key == GrKey_Control_Right || (ui_get()->kb_ctrl && key == GrKey_Right)) {
-        return CMD_PIC_NEXT;
     }
     /* Ctrl+[ is ASCII 27, the same code as Escape. Linux reports
      * that with CTRL in kbstat. A real BIOS hook stores scan 0xD0
@@ -139,6 +120,12 @@ picture_shortcut(int key)
         }
     }
     switch (key) {
+    case 'n':
+    case 'N':
+        return CMD_PIC_NEXT;
+    case 'p':
+    case 'P':
+        return CMD_PIC_PREV;
     case GrKey_F4:
         return CMD_PIC_FULLSCREEN;
     case GrKey_Control_O:
@@ -154,15 +141,17 @@ picture_shortcut(int key)
     }
 }
 
-int
-picture_menu_command(int cmd, int front)
+static int
+picture_menu_command(int cmd)
 {
     UiState *ui;
+    int front;
 
     if (!picture_front_is()) {
         return 0;
     }
     ui = ui_get();
+    front = ui->active_win;
     switch (cmd) {
     case CMD_OPEN:
         picture_open_another();
@@ -222,7 +211,7 @@ picture_menu_command(int cmd, int front)
     }
 }
 
-int
+static int
 picture_menu_checked(int cmd)
 {
     if (cmd == CMD_PIC_HALF) {
@@ -243,6 +232,12 @@ picture_menu_checked(int cmd)
     return -1;
 }
 
-const HostApp picture_host_app = {
-    "Picture", picture_mode,    menus_build_picture, picture_sync_slideshow,
-    0,         picture_shortcut};
+int
+picture_register_menus(void)
+{
+    static const AppBoundMenus menus = {picture_build_menu, picture_sync_slideshow,
+                                        picture_menu_checked, picture_shortcut,
+                                        picture_menu_command};
+
+    return app_module_set_bound_menus(&menus);
+}

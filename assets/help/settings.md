@@ -52,14 +52,16 @@ immediately. Open Files windows keep
 their current view. The affected locations use the default on reopening
 unless a new change has been saved.
 
-**Remember open windows** restores supported folder, editor, and picture
-windows next time. For saved FTP folders, Finder asks once per connection.
+**Remember open windows** restores folders and documents in apps that
+support session restore, including the editor, Picture Viewer, and
+[Viewer](viewer.md). A document reopens in the app that displayed it
+when you quit. For saved FTP folders, Finder asks once per connection.
 See [Connections](connections.md).
 
 ## Applications
 **DOS-finder menu** lists the apps pinned in the DF menu, in menu order.
 Select a pin. The arrow buttons on the right move it up or down.
-**Add** on the left opens a list of apps in the APPS folder that are
+**Add** lists installed applications that are
 not pinned yet. Choose one and **Add** to pin it. **Remove** drops the
 selected pin.
 **Open Applications Folder** sits under the group, on the right, and

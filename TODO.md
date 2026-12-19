@@ -76,10 +76,33 @@ Open items are listed first. Done items are under the Done heading, in the same 
       loads a host of its own (`cwsdpmi` with no parameters stays
       resident for one DPMI process).
 
+## Hosted applications
+
+- [ ] **Kyushiki WRP speed test.** Options and server setup offer the
+      cancellable test and ask before saving the fastest image type.
+      The native fixture covers both entry points. The combined UI and
+      Help test run is blocked by the existing Help popup placement
+      assertion in `test-help-ui`.
+
+- [ ] **Migrate bundled apps to the public SDK.** Move Text Editor, Picture
+      Viewer, Sound Player, CD Player, and Viewer over one at a time.
+      Identify the window, menu, document, and media services each app still
+      uses through `NativeABI`. Add reusable public SDK services where needed
+      and preserve compatibility with SDK apps built against released versions.
+      Preserve existing menus, shortcuts, and window behavior. Finder supplies
+      the DF menu automatically.
+      Remove `NativeABI` from each migrated manifest and retire the internal
+      imports and bridge callbacks once their last caller has moved. Verify
+      launch, app behavior, and cleanup after final close in the affected
+      Linux and native DOS tests. See [the app host audit](docs/APP-HOST-AUDIT.md#common-dos-entry-and-standalone-sdk).
+
 # Done
 
 ## Features
 
+- [x] Add **Special > Reboot** and **Shut Down** on DOS. Confirm document
+      saves, show the graphical power panels, and leave **R** as the only
+      action on the manual power-off screen. Keep both rows disabled on Linux.
 - [x] Add **Swap left and right mouse buttons** at the top of Settings > Mouse
       and move **Scroll with the mouse wheel** directly below it.
 

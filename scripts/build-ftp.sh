@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build Finder's FTP-only libcurl and Mbed TLS, with Watt-32 on DOS.
+# Build Finder's FTP and HTTP libcurl and Mbed TLS, with Watt-32 on DOS.
 set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 target=$1
@@ -76,7 +76,7 @@ else
     cmake --build "$out/mbed" -j"$jobs"
     cmake --install "$out/mbed"
 fi
-for proto in DICT FILE GOPHER HTTP IMAP LDAP LDAPS MQTT POP3 RTSP SMTP IPFS TELNET TFTP WEBSOCKETS; do
+for proto in DICT FILE GOPHER IMAP LDAP LDAPS MQTT POP3 RTSP SMTP IPFS TELNET TFTP WEBSOCKETS; do
     set -- "$@" "-DCURL_DISABLE_$proto=ON"
 done
 cmake -S "$curl" -B "$out/curl" -DCMAKE_BUILD_TYPE=Release \

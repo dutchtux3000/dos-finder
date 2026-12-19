@@ -1357,7 +1357,7 @@ find_settings(void)
 
     ui = ui_get();
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (ui->windows[i].in_use && strcmp(ui->windows[i].title, "Settings") == 0) {
+        if (ui->windows[i].in_use && ui->windows[i].close_query == settings_close) {
             return i;
         }
     }

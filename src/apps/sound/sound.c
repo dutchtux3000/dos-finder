@@ -16,9 +16,8 @@
 #include <unistd.h>
 #include <mgrxkeys.h>
 #include "shell/prefs.h"
-#ifndef FINDER_APP_DXE
+#include "apps/sound/menu.h"
 #include "apps/sound/soundset.h"
-#endif
 #include "fs/fs.h"
 #include "host/document.h"
 #include "host/activity.h"
@@ -132,7 +131,7 @@ static PcmTrace g_trace;
 static void draw_sound(UiWindow *w);
 static int sound_event(UiWindow *w, GrEvent *ev);
 static int sound_capture(UiWindow *w, GrEvent *ev);
-static int sound_close(UiWindow *w);
+static void sound_close(UiWindow *w);
 static void hardware_quiet(void);
 static void sound_arm(uint32_t delay);
 static void rewind_media(void);
@@ -968,7 +967,6 @@ ensure_window(void)
     w->event_content = sound_event;
     w->capture_key = sound_capture;
     g_focus = 3;
-    w->close_query = sound_close;
     w->location = sound_location;
     ui_invalidate_window(w);
     return g_win;
@@ -1374,7 +1372,7 @@ sound_event(UiWindow *w, GrEvent *ev)
     return 1;
 }
 
-static int
+static void
 sound_close(UiWindow *w)
 {
     (void)w;
@@ -1386,7 +1384,6 @@ sound_close(UiWindow *w)
     g_down = 0;
     g_over = 0;
     g_played = 0;
-    return 1;
 }
 
 static int
@@ -1441,7 +1438,6 @@ sound_open_document(const char *logical, uint32_t supplied)
         if (idx >= 0 && app_module_bind_window(idx) != 0) {
             release_current();
             g_win = -1;
-            ui_get()->windows[idx].close_query = NULL;
             ui_window_destroy(idx);
             idx = -1;
         }
@@ -1472,7 +1468,7 @@ queue_open_dialog(void)
     DfAppWindow window;
     int entered, rc;
 
-    window = app_module_foreign_window(g_win);
+    window = app_module_window_id(g_win);
     if (g_host == NULL || g_host->dialog_request == NULL || window == 0) {
         return 0;
     }
@@ -1567,7 +1563,6 @@ apply_focus_hold(void)
     }
 }
 
-#ifndef FINDER_APP_DXE
 void
 sound_toggle_background(void)
 {
@@ -1578,13 +1573,6 @@ sound_toggle_background(void)
         ui_error("Cannot save Continue playing out of focus.");
         return;
     }
-    apply_focus_hold();
-}
-#endif
-
-void
-sound_tick(void)
-{
     apply_focus_hold();
 }
 
@@ -1630,31 +1618,6 @@ sound_resume(void)
     invalidate_sound();
 }
 
-void
-sound_shutdown(void)
-{
-    UiState *ui;
-    int i;
-
-    ui = ui_get();
-    for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (!ui->windows[i].in_use || ui->windows[i].draw_content != draw_sound) {
-            continue;
-        }
-        plat_log("sound shutdown");
-        ui->windows[i].close_query = NULL;
-        release_current();
-        g_win = -1;
-        g_down = 0;
-        g_over = 0;
-        g_played = 0;
-        ui_window_destroy(i);
-    }
-#ifndef FINDER_APP_DXE
-    app_module_collect();
-#endif
-}
-
 static void
 sound_app_loop(void *state, const DfAppWorkEvent *work)
 {
@@ -1679,15 +1642,31 @@ sound_app_loop(void *state, const DfAppWorkEvent *work)
     sound_arm(SOUND_PLAY_MS);
 }
 
+#ifdef FINDER_APP_DXE
+static const SoundProviderV1 sound_native = {sound_is_playing, sound_front_is};
+#endif
+
 static int32_t
 sound_app_init(const DfAppHostApiV1 *host, DfAppHandle app, void **state)
 {
+    static const AppBoundHooks hooks = {NULL, apply_focus_hold, NULL};
+
     if (host == NULL || state == NULL || host->size < sizeof(*host)
-        || host->audio_open == NULL || host->dialog_request == NULL) {
+        || host->audio_open == NULL || host->dialog_request == NULL
+        || sound_register_menus() != 0
+        || app_module_set_bound_close(NULL, sound_close) != 0
+        || app_module_set_bound_hooks(&hooks) != 0) {
         return DF_APP_ERROR;
     }
     g_host = host;
     g_app = app;
+#ifdef FINDER_APP_DXE
+    if (app_module_set_native_interface("SoundProviderV1", &sound_native,
+                                        sizeof(sound_native))
+        != 0) {
+        return DF_APP_ERROR;
+    }
+#endif
     APP_ALLOC_BIND(app);
     *state = NULL;
     return DF_APP_OK;
@@ -1762,29 +1741,18 @@ sound_app_shutdown(void *state)
 }
 
 #ifdef FINDER_APP_DXE
-const SoundProviderV1 finder_sound_v1 = {
-    {sizeof(SoundProviderV1), DF_APP_ABI_MAJOR, DF_APP_ABI_MINOR, sound_app_init,
-     sound_app_open, sound_app_event, NULL, sound_app_loop, NULL, sound_app_closed,
-     sound_app_shutdown},
-    sound_open_path,
-    sound_tick,
-    sound_is_playing,
-    sound_front_is,
-    sound_press_play,
-    sound_press_stop,
-    sound_open_another,
-    sound_show_info,
-    sound_shutdown};
+const DfAppApiV1 finder_app_v1 =
 #else
-const DfAppApiV1 sound_app_v1 = {sizeof(DfAppApiV1),
-                                 DF_APP_ABI_MAJOR,
-                                 DF_APP_ABI_MINOR,
-                                 sound_app_init,
-                                 sound_app_open,
-                                 sound_app_event,
-                                 NULL,
-                                 sound_app_loop,
-                                 NULL,
-                                 sound_app_closed,
-                                 sound_app_shutdown};
+const DfAppApiV1 sound_app_v1 =
 #endif
+    {sizeof(DfAppApiV1),
+     DF_APP_ABI_MAJOR,
+     DF_APP_ABI_MINOR,
+     sound_app_init,
+     sound_app_open,
+     sound_app_event,
+     NULL,
+     sound_app_loop,
+     NULL,
+     sound_app_closed,
+     sound_app_shutdown};

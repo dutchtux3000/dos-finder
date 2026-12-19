@@ -17,9 +17,6 @@
 #include "platform/memmeter.h"
 #include "platform/plat_clip.h"
 #include "apps/editor/editor.h"
-#include "apps/picture/picture.h"
-#include "apps/sound/sound.h"
-#include "apps/cd/cdplay.h"
 #include "apps/mixer/mixer.h"
 #include "shell/selection.h"
 
@@ -91,7 +88,7 @@ static void
 prepare_frame(void)
 {
     app_connection_files_update();
-    picture_sync_palette();
+    app_module_prepare_frame();
     menus_apply_front();
 }
 
@@ -111,36 +108,19 @@ media_changed(int volume)
 }
 
 void
-app_players_tick(void)
-{
-    perf_clear(PERF_PLAYERS);
-    perf_begin(PERF_PLAYERS);
-    sound_tick();
-    perf_end(PERF_PLAYERS);
-}
-
-void
 app_screensaver_frame(int style, int transition, int exposed)
 {
     perf_loop_pause();
     saver_view_draw(style, transition, exposed);
     perf_loop_resume();
-    app_players_tick();
+    app_module_idle();
     app_module_tick(DF_APP_WORK_SCREENSAVER, (unsigned long)GrMsecTime());
-}
-
-void
-app_players_shutdown(void)
-{
-    sound_shutdown();
-    cdplay_shutdown();
-    mixer_shutdown();
 }
 
 static void
 modal_idle_tick(void)
 {
-    app_players_tick();
+    app_module_idle();
     app_module_tick(DF_APP_WORK_MODAL, (unsigned long)GrMsecTime());
 }
 
@@ -196,25 +176,28 @@ app_init(void)
 int
 app_confirm_exit(void)
 {
-    UiState *ui;
+    return app_module_confirm_shutdown();
+}
+
+static void
+close_exit_folders(UiState *ui)
+{
     int i;
 
-    if (!app_module_confirm_shutdown()) return 0;
-    ui = ui_get();
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_DOCUMENT
-            && !editor_confirm_close(&ui->windows[i])) {
-            return 0;
+        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_FOLDER
+            && ui->windows[i].close_query != NULL
+            && ui->windows[i].close_query(&ui->windows[i])) {
+            ui_window_destroy(i);
         }
     }
-    return 1;
 }
 
 void
 app_request_quit(void)
 {
     UiState *ui;
-    int i;
+
     ui = ui_get();
     if (ui->dialog_open) {
         return;
@@ -231,19 +214,55 @@ app_request_quit(void)
             return;
         }
     }
-    for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (!ui->windows[i].in_use) continue;
-        if (ui->windows[i].kind == UI_WK_DOCUMENT) {
-            editor_dispose(&ui->windows[i]);
-            ui_window_destroy(i);
-        } else if (ui->windows[i].kind == UI_WK_FOLDER
-                   && ui->windows[i].close_query != NULL
-                   && ui->windows[i].close_query(&ui->windows[i])) {
-            ui_window_destroy(i);
-        }
-    }
+    close_exit_folders(ui);
     mixer_save_on_quit();
     g_quit = 1;
+}
+
+static void
+restore_power_desktop(void)
+{
+    boot_end();
+    ui_mark_dirty();
+    ui_frame();
+}
+
+void
+app_request_power(int reboot)
+{
+    UiState *ui;
+    const char *action;
+
+    if (!plat_is_dos() || app_run_pending() || g_quit) return;
+    ui = ui_get();
+    action = reboot ? "Reboot" : "Shut Down";
+    if (ui->dialog_open
+        || ui_confirm(reboot ? "Reboot the computer?" : "Shut down the computer?",
+                      "Cancel", action)
+               != 2
+        || !app_confirm_exit()) {
+        return;
+    }
+    mixer_save_on_quit();
+    boot_power_begin(reboot);
+    boot_step("Saving window state...", 1, 4);
+    if (session_save_windows() != 0) {
+        restore_power_desktop();
+        if (ui_confirm(reboot ? "Cannot save open windows. Reboot anyway?"
+                              : "Cannot save open windows. Shut down anyway?",
+                       "Cancel", action)
+            != 2) {
+            return;
+        }
+        boot_power_begin(reboot);
+    }
+    if (!app_queue_power(reboot)) {
+        restore_power_desktop();
+        ui_error("Cannot send the power request to FINDER.EXE.");
+        return;
+    }
+    boot_step("Closing Finder...", 2, 4);
+    close_exit_folders(ui);
 }
 
 int

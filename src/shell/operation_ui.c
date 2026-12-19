@@ -105,6 +105,16 @@ hook_overwrite(void *ctx, const char *name, int many)
     return FS_OW_CANCEL;
 }
 
+static void
+hook_moved(void *ctx, const char *from, const char *to)
+{
+    (void)ctx;
+    /* Delete and Put Away use filesystem moves internally. */
+    if (!fs_in_trash(from) && !fs_in_trash(to)) {
+        app_retarget_open_items(from, to);
+    }
+}
+
 FsHooks
 app_operation_hooks(void)
 {
@@ -117,6 +127,7 @@ app_operation_hooks(void)
     h.end = hook_end;
     h.overwrite = hook_overwrite;
     h.blocking = hook_blocking;
+    h.moved = hook_moved;
     return h;
 }
 

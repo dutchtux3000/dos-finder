@@ -27,8 +27,9 @@ The focused window or control determines what each shortcut does.
 
 | Shortcut | Action |
 | --- | --- |
-| Ctrl+O | Open the selection on the desktop, in a Files window, or in Search. In the editor, Pictures, and Sound, open the file picker. |
-| Ctrl+I | Show information for the selection, current image, sound, or CD track. |
+| F3 | Inspect a file in [Viewer](viewer.md) from Finder or Search. |
+| Ctrl+O | Open the selection on the desktop, in a Files window, or in Search. In Viewer, the editor, Pictures, and Sound, open the file picker. |
+| Ctrl+I | Show information for the selection, current file in Viewer, image, sound, or CD track. |
 
 ## Text editing
 
@@ -65,6 +66,8 @@ The focused window or control determines what each shortcut does.
 ## Application shortcuts
 
 - [Text editor](editor.md)
+- [Viewer](viewer.md)
+- [Kyushiki](kyushiki.md), including address editing and paste into a web page.
 - [Pictures](picture.md)
 - [Sound](sound.md)
 - [CD player](cd.md)

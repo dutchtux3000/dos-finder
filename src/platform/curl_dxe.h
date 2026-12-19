@@ -4,7 +4,7 @@
 #include <curl/curl.h>
 
 /* Keep libcurl's native signatures, including the variadic calls. */
-typedef struct {
+typedef struct CurlApi {
     __typeof__(curl_global_init) *global_init;
     __typeof__(curl_global_cleanup) *global_cleanup;
     __typeof__(curl_easy_init) *easy_init;

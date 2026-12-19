@@ -1,5 +1,5 @@
 #include "apps/editor/editor.h"
-#include "shell/menus.h"
+#include "apps/editor/menu.h"
 
 int
 editor_menu_command(int cmd)
@@ -11,6 +11,9 @@ editor_menu_command(int cmd)
     }
     doc = editor_front();
     switch (cmd) {
+    case CMD_WORD_WRAP:
+        editor_toggle_wrap();
+        return 1;
     case CMD_SAVE:
         editor_save(doc);
         return 1;

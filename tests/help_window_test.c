@@ -211,6 +211,8 @@ test_selection_redraw(UiWindow *w)
     ui_menu_set_blink(0);
     ui_frame();
     GrSetContext(GrScreenContext());
+    select_topic(w, HELP_POWER);
+    assert(g_topic == HELP_POWER);
     select_topic(w, HELP_SHORTCUTS);
     test_table_pixels(w, 560);
     test_table_pixels(w, 224);
@@ -229,12 +231,13 @@ test_popup_position_and_cursor(UiWindow *w)
     ui = ui_get();
     old_y = w->y;
     old_h = w->h;
-    /* Place the window so every topic still covers the selector. */
+    /* The full topic list can now reach the screen edge at 640x480. */
     w->y = UI_MENUBAR_H;
     w->h = help_topic_count() * ROW + 64;
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     popup_rect(w);
-    assert(w->pop_y == cy + 4);
+    assert(w->pop_y
+           == plat_clamp_int(cy + 4, UI_MENUBAR_H, UI_SCREEN_H - w->pop_h - UI_SHADOW));
     assert(w->pop_x == cx + PAD + SELECTOR_OFFSET);
     assert(ui_cursor_at(cx + PAD + 10, cy + 10) == UI_CUR_NORMAL);
     assert(ui_cursor_at(cx + PAD + 10, cy + HEADER + PAD) == UI_CUR_NORMAL);

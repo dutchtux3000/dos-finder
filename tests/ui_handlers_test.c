@@ -665,6 +665,15 @@ test_vertical_scrollbar(GrContext *back)
     assert(vx == x + width && vy == y - 1);
     assert(y + height == w->y + w->h - UI_FRAME);
     assert(vy + vh == y + height - UI_GROWBOX);
+    w->fixed_bottom = UI_SCROLL_W;
+    ui_window_scroll_rect(w, &x, &y, &width, &height);
+    ui_vscroll_rect(w, &vx, &vy, &vh);
+    assert(y + height == w->y + w->h - UI_FRAME - UI_SCROLL_W);
+    assert(vy + vh == y + height);
+    w->fixed_bottom = 0;
+    ui_window_scroll_rect(w, &x, &y, &width, &height);
+    ui_vscroll_rect(w, &vx, &vy, &vh);
+    assert(y + height == w->y + w->h - UI_FRAME);
     assert(!is_scroll_hit(w, vx, vy - 1));
     assert(!is_scroll_hit(w, x + 1, y + height - 1));
     assert(!is_scroll_hit(w, vx + 1, vy + vh));

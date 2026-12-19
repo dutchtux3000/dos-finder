@@ -2,6 +2,13 @@
 #include "host/app_module.h"
 #include "shell/window.h"
 
+const EditorProviderV1 *
+app_module_editor(void)
+{
+    return app_module_native_interface("EDITOR.APP", "EditorProviderV1",
+                                       sizeof(EditorProviderV1));
+}
+
 static int
 open_editor(const char *path, const char *name)
 {
@@ -52,94 +59,11 @@ editor_front_is_doc(void)
 }
 
 int
-editor_confirm_close(UiWindow *w)
-{
-    const EditorProviderV1 *provider = app_module_editor();
-
-    return !provider || provider->confirm_close(w);
-}
-
-void
-editor_dispose(UiWindow *w)
-{
-    const EditorProviderV1 *provider = app_module_editor();
-
-    if (provider) {
-        provider->dispose(w);
-    }
-}
-
-void
-editor_shutdown(void)
-{
-    const EditorProviderV1 *provider = app_module_editor();
-
-    if (provider) {
-        provider->shutdown_windows();
-    }
-    app_module_collect();
-}
-
-int
-editor_menu_command(int cmd)
-{
-    const EditorProviderV1 *provider = app_module_editor();
-
-    return provider && provider->command(cmd);
-}
-
-int
-editor_can_undo(void)
-{
-    const EditorProviderV1 *provider = app_module_editor();
-
-    return provider && provider->can_undo();
-}
-
-int
-editor_can_redo(void)
-{
-    const EditorProviderV1 *provider = app_module_editor();
-
-    return provider && provider->can_redo();
-}
-
-void
-editor_toggle_wrap(void)
-{
-    const EditorProviderV1 *provider = app_module_editor();
-
-    if (provider) {
-        provider->toggle_wrap();
-    }
-}
-
-int
 editor_window_state(const UiWindow *w, char *path, int n, unsigned *caret)
 {
     const EditorProviderV1 *provider = app_module_editor();
 
     return provider && provider->window_state(w, path, n, caret);
-}
-
-void
-editor_restore_caret(UiWindow *w, unsigned caret)
-{
-    const EditorProviderV1 *provider = app_module_editor();
-
-    if (provider) {
-        provider->restore_caret(w, caret);
-    }
-}
-
-void
-editor_retarget_window(UiWindow *w, const char *from, const char *to)
-{
-    const EditorProviderV1 *provider = app_module_editor();
-
-    if (provider) {
-        provider->retarget_window(w, from, to);
-    }
 }
 
 void

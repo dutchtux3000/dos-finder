@@ -3,5 +3,15 @@
 
 /* RUN.REQ normally starts with an absolute program path. */
 #define LAUNCH_SHELL_REQUEST "SHELL"
+#define LAUNCH_REBOOT_REQUEST "REBOOT"
+#define LAUNCH_SHUTDOWN_REQUEST "SHUTDOWN"
+
+#define LAUNCH_RUN_EXIT 77
+#define LAUNCH_POWER_RETRY 78
+
+#define LAUNCH_POWER_SAFE "safe"
+#define LAUNCH_POWER_RESET_FAILED "reset"
+#define LAUNCH_POWER_FLUSH_FAILED "flush"
+#define LAUNCH_POWER_CLEANUP_FAILED "cleanup"
 
 #endif

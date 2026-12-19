@@ -1,4 +1,5 @@
 #include "host/app_alloc.h"
+#include "apps/cd/menu.h"
 #include "res/resources.h"
 #include "shell/window.h"
 #include "apps/help/topics.h"
@@ -114,7 +115,7 @@ static void draw_pop_list(UiWindow *w);
 static int cd_event(UiWindow *w, GrEvent *ev);
 static int cd_capture(UiWindow *w, GrEvent *ev);
 static int cd_wheel(UiWindow *w, int mx, int my, int dx, int dy);
-static int cd_close(UiWindow *w);
+static void cd_close(UiWindow *w);
 static void cd_pop_dismiss(UiWindow *w);
 static void cd_layout(const UiWindow *w, CdLay *lay);
 static int cd_play_from(unsigned long off);
@@ -828,7 +829,6 @@ ensure_window(void)
     w->capture_key = cd_capture;
     g_focus = g_ndrives > 0 ? 6 : 0;
     w->on_wheel = cd_wheel;
-    w->close_query = cd_close;
     w->draw_popup = draw_pop_list;
     w->pop_dismiss = cd_pop_dismiss;
     ui_invalidate_window(w);
@@ -1615,7 +1615,7 @@ cd_event(UiWindow *w, GrEvent *ev)
     return 1;
 }
 
-static int
+static void
 cd_close(UiWindow *w)
 {
     (void)w;
@@ -1627,7 +1627,6 @@ cd_close(UiWindow *w)
     g_down = 0;
     g_over = 0;
     g_played = 0;
-    return 1;
 }
 
 static int
@@ -1780,7 +1779,6 @@ bind_player(int idx)
     }
     release_disc();
     g_win = -1;
-    ui_get()->windows[idx].close_query = NULL;
     ui_window_destroy(idx);
     return -1;
 }
@@ -2096,30 +2094,14 @@ cdplay_resume(void)
     invalidate_cd();
 }
 
-void
-cdplay_shutdown(void)
-{
-    UiState *ui;
-    int i;
-
-    ui = ui_get();
-    for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (!ui->windows[i].in_use || ui->windows[i].draw_content != draw_cd) {
-            continue;
-        }
-        plat_log("cd shutdown");
-        ui->windows[i].close_query = NULL;
-        release_disc();
-        g_win = -1;
-        g_down = 0;
-        g_over = 0;
-        g_played = 0;
-        ui_window_destroy(i);
-    }
-#ifndef FINDER_APP_DXE
-    app_module_collect();
+#ifdef FINDER_APP_DXE
+static const CdProviderV1 cd_native = {.open_track = open_track_bound,
+                                       .drive = cdplay_drive,
+                                       .front_is = cdplay_front_is,
+                                       .is_playing = cdplay_is_playing,
+                                       .track_count = cdplay_track_count,
+                                       .track_selected = cdplay_track_selected};
 #endif
-}
 
 static int32_t
 cd_app_init(const DfAppHostApiV1 *host, DfAppHandle app, void **state)
@@ -2133,6 +2115,14 @@ cd_app_init(const DfAppHostApiV1 *host, DfAppHandle app, void **state)
     *state = NULL;
     g_host = host;
     g_app = app;
+    if (cd_register_menus() != 0 || app_module_set_bound_close(NULL, cd_close) != 0)
+        return DF_APP_ERROR;
+#ifdef FINDER_APP_DXE
+    if (app_module_set_native_interface("CdProviderV1", &cd_native, sizeof(cd_native))
+        != 0) {
+        return DF_APP_ERROR;
+    }
+#endif
     APP_ALLOC_BIND(app);
     return DF_APP_OK;
 }
@@ -2177,42 +2167,18 @@ cd_app_shutdown(void *state)
 }
 
 #ifdef FINDER_APP_DXE
-const CdProviderV1 finder_cd_v1 = {
-    {sizeof(CdProviderV1), DF_APP_ABI_MAJOR, DF_APP_ABI_MINOR, cd_app_init, cd_app_open,
-     NULL, NULL, cd_app_loop, NULL, cd_app_closed, cd_app_shutdown},
-    .open_track = open_track_bound,
-    .drive = cdplay_drive,
-    .shutdown = cdplay_shutdown,
-    .front_is = cdplay_front_is,
-    .is_playing = cdplay_is_playing,
-    .can_play = cdplay_can_play,
-    .can_prev = cdplay_can_prev,
-    .can_next = cdplay_can_next,
-    .press_play = cdplay_press_play,
-    .press_stop = cdplay_press_stop,
-    .press_prev = cdplay_press_prev,
-    .press_next = cdplay_press_next,
-    .drive_count = cdplay_drive_count,
-    .refresh_drives = cdplay_refresh_drives,
-    .drive_label = cdplay_drive_label,
-    .drive_selected = cdplay_drive_selected,
-    .track_count = cdplay_track_count,
-    .track_label = cdplay_track_label,
-    .track_selected = cdplay_track_selected,
-    .choose_drive = cdplay_choose_drive,
-    .choose_track = cdplay_choose_track,
-    .show_info = cdplay_show_info,
-};
+const DfAppApiV1 finder_app_v1 =
 #else
-const DfAppApiV1 cd_app_v1 = {sizeof(DfAppApiV1),
-                              DF_APP_ABI_MAJOR,
-                              DF_APP_ABI_MINOR,
-                              cd_app_init,
-                              cd_app_open,
-                              NULL,
-                              NULL,
-                              cd_app_loop,
-                              NULL,
-                              cd_app_closed,
-                              cd_app_shutdown};
+const DfAppApiV1 cd_app_v1 =
 #endif
+    {sizeof(DfAppApiV1),
+     DF_APP_ABI_MAJOR,
+     DF_APP_ABI_MINOR,
+     cd_app_init,
+     cd_app_open,
+     NULL,
+     NULL,
+     cd_app_loop,
+     NULL,
+     cd_app_closed,
+     cd_app_shutdown};

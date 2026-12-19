@@ -11,6 +11,9 @@ glyphs, and controls in the UI gallery in the same change.
 
 Follow [docs/APPS.md](docs/APPS.md) when adding or moving a window, a menu,
 or a command. Finder stays one program. The shell starts every window.
+**A request for a new application means an on-demand DOS app bundle by
+default.** Follow [Hosted applications](#hosted-applications) and
+[the on-demand app design](docs/ON-DEMAND-APPS.md) before writing code.
 
 ## Commands
 
@@ -25,10 +28,10 @@ Day to day:
 
 - `make linux` — `bin/finder-linux` and `bin/install-linux`. Copies `assets/README.TXT` to `dosroot/C/README.TXT` only
 - `make run-linux ARGS='--800x600'` — also `--1024x768`. Default mode is 640×480
-- `make dos` — `bin/FINDER.EXE`, `bin/FINDUI.EXE`, `bin/INSTALL.EXE`, and `bin/MODULES/SND` (`WAV.DXE`, `MP3.DXE`, `MOD.DXE`, `MIDI.DXE`). Also builds `bin/MODULES/PIC` (`STB.DXE`, `TIFF.DXE`, `PCX.DXE`, `PCD.DXE`). The sound and picture decoders are not linked into `FINDUI.EXE`. Leaves the Linux binaries as they are
-- `make release` — builds DOS and writes two archives. `build/finder-<FINDER_VERSION>.zip` contains the standalone download files at its root, including `MODULES/SND`, `MODULES/PIC`, and `CACERT.PEM` fetched from `https://curl.se/ca/cacert.pem`. `build/FINDER.ZIP` contains the FreeDOS metadata, runtime (including `MODULES/SND`, `MODULES/PIC`, and `CACERT.PEM`), license, and source archive. Build from a Git checkout. `make clean` removes the release ZIPs
+- `make dos` — `bin/FINDER.EXE`, `bin/FINDUI.EXE`, `bin/INSTALL.EXE`, the app bundles under `bin/APPS/`, and `bin/MODULES/SND` (`WAV.DXE`, `MP3.DXE`, `MOD.DXE`, `MIDI.DXE`). Also builds `bin/MODULES/PIC` (`STB.DXE`, `TIFF.DXE`, `PCX.DXE`, `PCD.DXE`). The sound and picture decoders are not linked into `FINDUI.EXE`. Leaves the Linux binaries as they are
+- `make release` — builds DOS and writes two archives. `build/finder-<FINDER_VERSION>.zip` contains the standalone download files at its root, including `APPS`, `MODULES/SND`, `MODULES/PIC`, and `CACERT.PEM` fetched from `https://curl.se/ca/cacert.pem`. `build/FINDER.ZIP` contains the FreeDOS metadata, runtime (including `MODULES/SND`, `MODULES/PIC`, and `CACERT.PEM`), license, and source archive. Build from a Git checkout. `make clean` removes the release ZIPs
 - `.github/workflows/release.yml` publishes both archives only from a manual Actions run (`workflow_dispatch`). A push does not start it. The selected ref must be `refs/tags/v` plus `FINDER_VERSION`. `scripts/release.py --check-ref` rejects any other ref before the build. The job runs `make bootstrap-djgpp` and `make release` before uploading both ZIPs. The release title is `FINDER_VERSION`. Do not add a tag-push trigger unless asked
-- `make run-dosbox` — copies all three EXEs, `CWSDPMI.EXE`, and `MODULES` into `dosroot/C` and mounts that directory as `C:\`. Set `DOSBOX` to pick the engine
+- `make run-dosbox` — copies all three EXEs, `CWSDPMI.EXE`, `APPS`, and `MODULES` into `dosroot/C` and mounts that directory as `C:\`. Set `DOSBOX` to pick the engine
 - `make install` / `make install-dos` — installer only
 - `make uitest` / `make run-uitest` — `bin/ui-gallery`. `make uitest-dos` — `bin/UITEST.EXE`
 
@@ -121,7 +124,7 @@ Run `make test-list` for the complete Linux and DOS inventory. Individual test t
 ## Where code lives
 
 - `src/launch/launch.c` is the DOS `FINDER.EXE` launcher for sibling `FINDUI.EXE`; do not embed or extract the UI. `src/shell/main.c` is the Finder UI loop. `src/install/install.c` is `INSTALL.EXE`. `src/uitest/gallery.c` is the UI gallery
-- `src/ui/` owns generic chrome and widgets. `src/shell/window.c` applies Finder window-kind defaults and the eight-folder limit. `src/shell/desktop_model.c` owns desktop filesystem metadata; drag destinations stay private to the drag controller. `src/fileui/` owns filesystem-specific fields, pickers, icon classification, and progress formatting; `src/res/resources.h` declares application art. `src/fs/` is logical DOS paths and mutations. OS calls go through `src/platform/plat_linux.c` and `plat_dos.c`. `src/apps/editor/`, `src/apps/picture/`, and `src/zip/zipio.c` are the editor, the viewer, and the zip boundary. `src/apps/sound/` is the WAV, MP3, MIDI, and tracker-module (MOD, S3M, XM) player. Those formats sit behind `src/apps/sound/clip.h`; a new format is a `SndFormat` row in `src/apps/sound/formats.c`. On DOS the decoders are `MODULES\SND\WAV.DXE` (`wav.c`), `MP3.DXE` (`mp3dec.c`), `MOD.DXE` (`moddec.c` and `ibxm.c`), and `MIDI.DXE` (`midi.c` and `gm_bank.c`). Opening a file loads that format's module and releases it when the last clip of that format closes. Linux still links the decoder sources. Get Info stays in the program. `src/apps/cd/cdplay.c` is the audio CD player. The two do not share a window. PCM is `plat_audio_linux.c` (ALSA, `-lasound` on `finder-linux` only) and `plat_audio_dos.c` (Sound Blaster 16). The installer and the gallery do not link the player. The mixer is `src/apps/mixer/mixer.c` and shares `src/apps/sound/volume.c` with the player. The sound window is a position slider, a Play/Pause button (`gfx/glyphs/play.png` while stopped or paused, `pause.png` while playing), a Stop button (`stop.png`), the status in PC6x8, and the elapsed/total time in PC8x8. When that window is front, the menu bar is the DF menu, File, Controls, Window, and Help. Controls is Play or Pause (Space) and Stop (Ctrl+S). The row reads Pause while the file is playing and Play while it is paused or stopped. File is Open (Ctrl+O), Close (Ctrl+W), and Sound information (Ctrl+I). When the CD window is front, the menu bar is the DF menu, File, Controls, Tracks, Window, and Help. File is Open (a submenu of CD-ROM drives), Close (Ctrl+W), and Track information (Ctrl+I). Controls is Play or Pause (Space), Stop (Ctrl+S), Previous (Ctrl+Left), and Next (Ctrl+Right). Tracks lists the playable tracks of the selected drive. The CD window adds icon-only Prev and Next (`prev.png`, `next.png`) and one row with a CD-ROM list a quarter of that row wide beside a wider track list. The closed window is 320 px wide. An empty CD-ROM list or an empty track list is dotted, and a click does nothing. Play/Pause and Stop are dotted then too, and a click does nothing. Prev is disabled when there is no previous track, and Next when there is no next track. The mark is dotted, and a click does nothing. The sound window does not have those controls and is shorter. Opening the CD-ROM list or the track list does not change the window height. The list is drawn with its own clip (`UiWindow.draw_popup` and `pop_x`, `pop_y`, `pop_w`, `pop_h`) and can hang past the frame. When the rows do not fit under the button, the list shifts up and can hang above the window. It stays under the menu bar. Rows scroll only when the list is taller than that screen space. A click on the hanging list reaches the window. A click outside the window and outside the list closes it. The drive plays the disc. When a playing track finishes, the next track starts from the beginning when the disc has one. The last track returns to its start and shows Stopped. `FINDER.INI` `soundbg` defaults to 0: a file pauses while that window is not front and resumes when it is front again. `soundbg` 1 keeps a file playing. A disc keeps playing either way. **Continue playing out of focus** is the last row of the sound player Controls menu, under a separator, and choosing it saves immediately. Dialogs, the folder picker, and progress call optional `UiHandlers` `idle_tick` / `idle_wake` so an alert keeps both players going. Copy, Move, and Delete pause a file until the operation ends. Search pauses a playing file until the walk ends and then resumes it. A file that was already paused stays paused. A disc keeps playing during a search. The disc pauses only while a Copy reads that disc. A paused disc stays paused. Move and Delete leave the disc playing. Get Info on a WAV, MP3, MIDI, MOD, S3M, or XM file adds a Sound group (`src/apps/sound/sndmeta.c`). It does not decode samples, synthesize MIDI, or run the module replayer. WAV, MP3, and MIDI show the length. A module shows its title. Get Info on an audio CD track adds a Track group with Length and Start. Kind is Audio track. The same window opens from a folder, from Search, and from the CD player's Track information. While that disc is playing or paused, Info and a new folder window use the table of contents already read and do not search the disc
+- `src/ui/` owns generic chrome and widgets. `src/shell/window.c` applies Finder window-kind defaults and the eight-folder limit. `src/shell/desktop_model.c` owns desktop filesystem metadata; drag destinations stay private to the drag controller. `src/fileui/` owns filesystem-specific fields, pickers, icon classification, and progress formatting; `src/res/resources.h` declares application art. `src/fs/` is logical DOS paths and mutations. OS calls go through `src/platform/plat_linux.c` and `plat_dos.c`. `src/apps/editor/`, `src/apps/viewer/`, `src/apps/picture/`, and `src/zip/zipio.c` are the text editor, file Viewer, Picture Viewer, and ZIP boundary. `src/apps/sound/` is the WAV, MP3, MIDI, and tracker-module (MOD, S3M, XM) player. Those formats sit behind `src/apps/sound/clip.h`; a new format is a `SndFormat` row in `src/apps/sound/formats.c`. On DOS the decoders are `MODULES\SND\WAV.DXE` (`wav.c`), `MP3.DXE` (`mp3dec.c`), `MOD.DXE` (`moddec.c` and `ibxm.c`), and `MIDI.DXE` (`midi.c` and `gm_bank.c`). Opening a file loads that format's module and releases it when the last clip of that format closes. Linux still links the decoder sources. Get Info stays in the program. `src/apps/cd/cdplay.c` is the audio CD player. The two do not share a window. PCM is `plat_audio_linux.c` (ALSA, `-lasound` on `finder-linux` only) and `plat_audio_dos.c` (Sound Blaster 16). The installer and the gallery do not link the player. The mixer is `src/apps/mixer/mixer.c` and shares `src/apps/sound/volume.c` with the player. The sound window is a position slider, a Play/Pause button (`gfx/glyphs/play.png` while stopped or paused, `pause.png` while playing), a Stop button (`stop.png`), the status in PC6x8, and the elapsed/total time in PC8x8. When that window is front, the menu bar is the DF menu, File, Controls, Window, and Help. Controls is Play or Pause (Space) and Stop (Ctrl+S). The row reads Pause while the file is playing and Play while it is paused or stopped. File is Open (Ctrl+O), Close (Ctrl+W), and Sound information (Ctrl+I). When the CD window is front, the menu bar is the DF menu, File, Controls, Tracks, Window, and Help. File is Open (a submenu of CD-ROM drives), Close (Ctrl+W), and Track information (Ctrl+I). Controls is Play or Pause (Space), Stop (Ctrl+S), Previous (Ctrl+Left), and Next (Ctrl+Right). Tracks lists the playable tracks of the selected drive. The CD window adds icon-only Prev and Next (`prev.png`, `next.png`) and one row with a CD-ROM list a quarter of that row wide beside a wider track list. The closed window is 320 px wide. An empty CD-ROM list or an empty track list is dotted, and a click does nothing. Play/Pause and Stop are dotted then too, and a click does nothing. Prev is disabled when there is no previous track, and Next when there is no next track. The mark is dotted, and a click does nothing. The sound window does not have those controls and is shorter. Opening the CD-ROM list or the track list does not change the window height. The list is drawn with its own clip (`UiWindow.draw_popup` and `pop_x`, `pop_y`, `pop_w`, `pop_h`) and can hang past the frame. When the rows do not fit under the button, the list shifts up and can hang above the window. It stays under the menu bar. Rows scroll only when the list is taller than that screen space. A click on the hanging list reaches the window. A click outside the window and outside the list closes it. The drive plays the disc. When a playing track finishes, the next track starts from the beginning when the disc has one. The last track returns to its start and shows Stopped. `FINDER.INI` `soundbg` defaults to 0: a file pauses while that window is not front and resumes when it is front again. `soundbg` 1 keeps a file playing. A disc keeps playing either way. **Continue playing out of focus** is the last row of the sound player Controls menu, under a separator, and choosing it saves immediately. Dialogs, the folder picker, and progress call optional `UiHandlers` `idle_tick` / `idle_wake` so an alert keeps both players going. Copy, Move, and Delete pause a file until the operation ends. Search pauses a playing file until the walk ends and then resumes it. A file that was already paused stays paused. A disc keeps playing during a search. The disc pauses only while a Copy reads that disc. A paused disc stays paused. Move and Delete leave the disc playing. Get Info on a WAV, MP3, MIDI, MOD, S3M, or XM file adds a Sound group (`src/apps/sound/sndmeta.c`). It does not decode samples, synthesize MIDI, or run the module replayer. WAV, MP3, and MIDI show the length. A module shows its title. Get Info on an audio CD track adds a Track group with Length and Start. Kind is Audio track. The same window opens from a folder, from Search, and from the CD player's Track information. While that disc is playing or paused, Info and a new folder window use the table of contents already read and do not search the disc
 - `src/platform/plat_memory.c` owns releasable byte blocks behind `plat_memory.h`; picture `pic_block_*` calls are compatibility wrappers. `plat_input.c`/`plat_input.h` own BIOS repeat, hardware driver cursor hide/show, and cursor presentation timing. Keep DOS includes and conditionals out of UI/codec code.
 - `src/shell/app.c` coordinates initialization, quit/session saves, and video-mode changes. Selection/navigation is `selection.c`, ordinary file commands are `file_commands.c`, ZIP commands are `archive_commands.c`, file clipboard state is `file_clipboard.c`, Finder-bar enablement is `menu_state.c`, and drag/marquee state is `dragdrop.c`. The Finder bar is `finder_menu.c`. Bars that replace it are chosen in `src/host/menubar.c`. `operation_ui.c` supplies shared filesystem progress/confirmation hooks. Internal interfaces are `selection.h`, `file_clipboard.h`, and `operation_ui.h`; keep module state private.
 - `src/apps/editor/buffer.h` exposes `EditorBuffer` and character-based operations without UI/platform dependencies. `EditorDoc.text` embeds that buffer; document identity and pixel scroll state stay in `editor.h`. Pixel hit testing, content sizing, and caret scrolling live in `src/apps/editor/view.c`/`view.h`.
@@ -132,6 +135,68 @@ Run `make test-list` for the complete Linux and DOS inventory. Individual test t
 
 ## Hosted applications
 
+Build each new Finder application as `bin/APPS/<ID>.APP/` with a
+`MANIFEST.INI` and a loadable `MAIN.APP` DXE. Use a stable DOS 8.3 bundle
+name. Linux links the provider for development. On DOS, keep the app
+implementation out of `FINDUI.EXE`. A menu entry, a window under `src/apps/`,
+or a Linux build alone does not satisfy an application request.
+
+Search, Settings, Help, About, and Get Info are existing resident Finder
+features. Keep ordinary shell commands and dialogs in their owning feature.
+Use a resident implementation for a new application only when the user
+explicitly requests it. Sharing the Finder menu bar does not imply residency.
+Sound Mixer is a bundled app that uses the Finder bar.
+
+### Public app SDK versioning
+
+Use one public app ABI version per Finder release cycle. Check
+`sdk/finder_app.h` at the latest Finder release tag on the current
+release line before proposing a bump. When the first compatible SDK
+addition needs a new minimum host minor, increment the tagged minor
+once. Use that unpublished ABI version for subsequent compatible additions
+until the next Finder release tag.
+Finder release versions and app ABI versions advance independently.
+The `v1.1.0` tag shipped app ABI `1.0`. The next release cycle uses app
+ABI `1.1` for all compatible additions made since that tag.
+
+Append fields to sized records and preserve the layout of tagged
+interfaces. Check record sizes before using appended fields, especially
+when testing against intermediate development builds. Keep the SDK
+header, apps' minimum host versions, compatibility fixtures, and SDK
+documentation in sync.
+
+### New application checklist
+
+1. Choose a working example. Use Calculator and `sdk/calculator.mk` for the
+   public SDK. Use the SDK's document and session services for new document
+   apps. Existing bound-window apps use the same DOS entry point and
+   declare `NativeABI=1` for the matching Finder build's internal imports.
+2. Add the manifest, SDK build rules, and Linux and DOS build integration.
+   Check the DOS object list, bundle dependencies, and clean target in
+   `Makefile`. Update `scripts/run-dosbox.sh`, `scripts/release.py`,
+   `src/install/files.c`, and installer and DOS test fixtures together.
+3. Discover the installed bundle through `src/host/app_catalog.c`. Support
+   **DF > Applications**, pinning in Settings, and opening the bundle.
+   Never synthesize a DOS catalog entry or fall back to resident code
+   when a bundle is missing. Keep linked fallbacks Linux-only.
+4. For file apps, define supported types, **Open With**, default associations,
+   and session restore behavior. Route file commands through the same provider.
+   A general-purpose viewer can accept any file by explicit choice without
+   taking over defaults. Restore eligible documents with **Remember open
+   windows** using the original app and view state.
+5. Document launch paths and limitations in Help and `docs/APPS.md`.
+   Include a **Keyboard shortcuts** table in every new application's Help
+   topic and link it from General Shortcuts. Follow the Help rules below.
+6. Run `make linux`, `make dos`, and the affected test groups. Verify the
+   actual bundle in native DOSBox tests. Check discovery without loading,
+   launch, missing bundle and recovery, shared ownership across windows
+   where supported, and memory release after the last window closes and
+   callbacks finish. Exercise file routing and session restore when applicable.
+   See `tests/app_memory_test.c` and `tests/picture_app_dos_test.c` for
+   examples. Report the bundle path and test results.
+
+### Window ownership and menus
+
 Built-in and SDK apps must use the same runtime memory tracking. The
 app host assigns ownership handles at runtime and uses them to attribute
 allocations. The platform allocator treats handles as opaque. Keep
@@ -141,6 +206,7 @@ resources once under **Finder and shared**.
 `docs/APPS.md` is the boundary. The shell, the desktop, and folder windows live in `src/shell/` and start every window. The other windows live under `src/apps/`. These directories own their windows, and a menu file when that window replaces the bar:
 
 - Text editor: `src/apps/editor/`, menu `src/apps/editor/menu.c`. It opens text only (`editor_open_file`). `editor_open_path` and `editor_open_text` in `src/host/open.c` route a path.
+- Viewer: `src/apps/viewer/`, menu `src/apps/viewer/menu.c`. File > View file (F3) inspects files without executing them. DOS loads `APPS/VIEWER.APP/MAIN.APP`.
 - Picture: `src/apps/picture/`, menu `src/apps/picture/menu.c`.
 - Sound player: `src/apps/sound/`, menu `src/apps/sound/menu.c`.
 - CD player: `src/apps/cd/`, menu `src/apps/cd/menu.c`.
@@ -150,7 +216,14 @@ resources once under **Finder and shared**.
 - Settings: `src/apps/settings/`. `FINDER.INI` stays `src/shell/prefs.c`. Finder bar.
 - Help: `src/apps/help/`. Finder bar.
 
-Shared menu rows are `src/host/menuutil.c`. The switch is `src/host/menubar.c` (`HostApp` in `src/host/host.h`). A new bar adds one `HostApp` and one row in `g_host_apps`. Search, Settings, the mixer, Help, About, and Get Info do not get their own bar. Command ids stay in `src/shell/menus.h`. Mode numbers stay 0 finder, 1 editor, 2 picture, 3 calculator, 4 sound, 5 CD, 6 remote folder, 7 picture fullscreen. An application includes another application only through that application's public header. Do not split these into separate programs unless a later task asks.
+Shared menu rows are built in `src/host/menuutil.c`. Finder chooses the bar
+in `src/host/menubar.c` and supplies DF for every bar. Bundles register their
+menus through the SDK or through private callbacks for bound windows. Sound
+Mixer requests the Finder bar through the SDK. Search, Settings, Help,
+About, and Get Info keep the Finder bar. Shared command IDs stay in
+`src/shell/menus.h`. App-specific IDs stay with the app. An application
+includes another application only through that application's public header.
+Do not split these into separate programs unless a later task asks.
 
 UI controls used in more than one place must come from the UI toolkit in
 `src/ui/`. Share their drawing and common interaction helpers there; keep
@@ -270,6 +343,14 @@ interpret what Finder shows. Update only the most relevant topics in
 users encounter, and maintain links to related topics. Create and register
 a topic for a new user-facing feature or window. Update `install.md` when
 the installer changes in ways users see.
+
+Every application Help topic must include a `## Keyboard shortcuts` section
+with a two-column `Shortcut` and `Action` table. Follow
+[`viewer.md`](assets/help/viewer.md). Check the menu bindings and keyboard
+handlers, including keys that change with focus or mode. Link back to
+`[General Shortcuts](shortcuts.md)` and add the app to the **Application
+shortcuts** list in `assets/help/shortcuts.md`. Keep both topics current
+when shortcuts change.
 
 Edit `assets/help/about.md` only when users need new information about
 the About window itself. Put explanations of memory readings in

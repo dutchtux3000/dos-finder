@@ -83,7 +83,8 @@ def runtime_modules(root):
             if not path.is_file():
                 raise ValueError("missing release file: %s" % path)
             paths[relative] = path
-    for app in ("CALC.APP", "MIXER.APP", "PICTURE.APP", "EDITOR.APP", "SOUND.APP", "CDPLAYER.APP"):
+    for app in ("CALC.APP", "MIXER.APP", "PICTURE.APP", "EDITOR.APP",
+                "VIEWER.APP", "SOUND.APP", "CDPLAYER.APP", "KYUSHIKI.APP"):
         for filename in ("MANIFEST.INI", "MAIN.APP"):
             relative = f"APPS/{app}/{filename}"
             path = root / "bin" / relative

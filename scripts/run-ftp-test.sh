@@ -129,6 +129,7 @@ rm "$guest/CACERT.PEM" "$guest/DOWN.BIN" "$server/Sub dir/renamed.bin"
 mkdir "$server/Sub dir/empty"
 touch "$server/Sub dir/remove.bin"
 run_guest plain 'PLAIN FTP OK'
+grep -Fq 'FTP MANAGER OK' "$dir/plain.result"
 cmp "$guest/DOWN.BIN" "$server/Sub dir/probe #.bin"
 cmp "$server/Sub dir/renamed.bin" "$server/Sub dir/probe #.bin"
 test ! -e "$server/Sub dir/empty"

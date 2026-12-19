@@ -9,6 +9,7 @@
  * twice. A playing disc stays running through a copy that does not
  * read it. A paused disc stays paused. */
 FsHooks app_operation_hooks(void);
+void app_retarget_open_items(const char *from, const char *to);
 int app_operation_rename_names(void *ctx);
 
 #endif

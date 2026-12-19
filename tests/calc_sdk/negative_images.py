@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -9,7 +10,7 @@ import sys
 import tempfile
 
 
-def write_fixtures(apps):
+def write_fixtures(apps, host_minor):
     source = apps / "CHECK.APP"
     image = (source / "MAIN.APP").read_bytes()
     manifest = (source / "MANIFEST.INI").read_bytes()
@@ -17,14 +18,14 @@ def write_fixtures(apps):
     (section_offset,) = struct.unpack_from("<I", image, 4)
     (export_offset,) = struct.unpack_from("<I", image, 80)
     descriptor = section_offset + export_offset
-    size, major, minor = struct.unpack_from("<III", image, descriptor)
+    size, major, _ = struct.unpack_from("<III", image, descriptor)
     assert size == 48 and major == 1
     # shutdown ignores its argument and has no host side effects.
     (noop_hook,) = struct.unpack_from("<i", image, descriptor + 40)
 
     cases = (
         ("SHORT", descriptor, 12),
-        ("NEWABI", descriptor + 8, minor + 1),
+        ("NEWABI", descriptor + 8, host_minor + 1),
         ("INIT", 72, noop_hook),
         ("FINI", 76, noop_hook),
     )
@@ -68,5 +69,9 @@ def check_image_policy(root, apps):
 
 if __name__ == "__main__":
     root, apps = map(Path, sys.argv[1:])
-    write_fixtures(apps)
+    header = (root / "sdk/finder_app.h").read_text()
+    host_minor = re.search(r"^#define DF_APP_ABI_MINOR (\d+)u$", header, re.MULTILINE)
+    if not host_minor:
+        sys.exit("Cannot read the host ABI minor from finder_app.h")
+    write_fixtures(apps, int(host_minor[1]))
     check_image_policy(root, apps)

@@ -5,12 +5,11 @@
 #include "host/app_module.h"
 #include "host/assoc.h"
 #include "host/document.h"
-#include "apps/picture/picture.h"
-#include "apps/sound/sound.h"
 #include "apps/cd/cdplay.h"
 #include "fs/fs.h"
 #include "net/profile.h"
 #include "shell/app.h"
+#include "shell/connections.h"
 #include "platform/plat.h"
 #include "ui/finderui.h"
 
@@ -135,16 +134,24 @@ editor_open_text(const char *logical)
 int
 finder_open_app(const char *logical, const char *app_id, int remember)
 {
+    return finder_open_app_sized(logical, app_id, 0, remember);
+}
+
+int
+finder_open_app_sized(const char *logical, const char *app_id, unsigned long size,
+                      int remember)
+{
     FinderAppEntry entry;
     char ext[APP_EXT_N], name[FS_NAME_N];
     uint32_t doc;
-    int installed, result;
+    int installed, result, err;
 
     if (logical == NULL || logical[0] == '\0' || app_id == NULL || app_id[0] == '\0') {
         return -1;
     }
     app_catalog_ensure();
-    installed = app_catalog_cached(app_id, NULL, 0);
+    /* Check the bundle on disk before starting a remote transfer. */
+    installed = logical[0] != '@' && app_catalog_cached(app_id, NULL, 0);
     if (!installed && app_catalog_entry(app_id, &entry) == 0) {
         assoc_parse_commit();
         installed = 1;
@@ -153,19 +160,22 @@ finder_open_app(const char *logical, const char *app_id, int remember)
     }
     plat_log("document open %s with %s", logical, app_id);
     if (installed) {
-        doc = finder_document_open(logical);
-        if (doc == 0) {
-            ui_error("There is not enough memory.");
-            return -1;
+        if (logical[0] == '@') {
+            err = app_connection_document_path(logical, size, &doc);
+            if (err) {
+                ui_zoom_cancel();
+                if (err != FS_ERR_CANCEL) ui_error(ftp_error(err));
+                return -1;
+            }
+        } else {
+            doc = finder_document_open(logical);
+            if (doc == 0) {
+                ui_error("There is not enough memory.");
+                return -1;
+            }
         }
         result = app_open_bundle_document(app_id, doc);
         finder_document_release(doc);
-    } else if (strcasecmp(app_id, "PICTURE.APP") == 0) {
-        result = picture_open_path(logical);
-    } else if (strcasecmp(app_id, "SOUND.APP") == 0) {
-        result = sound_open_path(logical);
-    } else if (strcasecmp(app_id, "EDITOR.APP") == 0) {
-        result = editor_open_file(logical);
     } else {
         ui_error("No application is available for this file.");
         result = -1;

@@ -249,6 +249,18 @@ ui_draw_button_disabled(int x, int y, int w, int h, const char *label)
 }
 
 void
+ui_draw_button_font_disabled(int x, int y, int w, int h, const char *label,
+                             GrFont *font)
+{
+    if (font == NULL) {
+        ui_draw_button_disabled(x, y, w, h, label);
+        return;
+    }
+    ui_draw_button_font(x, y, w, h, label, 0, 0, font);
+    dither(x + 2, y + 2, w - 4, h - 4);
+}
+
+void
 ui_draw_popup_disabled(int x, int y, int w, int h, const char *label)
 {
     ui_draw_popup(x, y, w, h, label, 0, 0);

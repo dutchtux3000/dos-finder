@@ -7,6 +7,7 @@
 #include <time.h>
 #include <curl/curl.h>
 #include "fs/listing.h"
+#include "net/curl_use.h"
 #include "net/ftp.h"
 #include "platform/ftp_net.h"
 #include "platform/plat.h"
@@ -199,6 +200,60 @@ curl_release(void)
         ftp_network_release();
     }
 #endif
+}
+
+int
+finder_curl_acquire(const CurlApi **out)
+{
+    int err;
+
+    err = curl_acquire();
+    if (err) {
+        return err;
+    }
+#ifdef __DJGPP__
+    if (out != NULL) {
+        *out = g_curl;
+    }
+#else
+    {
+        static CurlApi api;
+        static int filled;
+
+        if (!filled) {
+            api.global_init = curl_global_init;
+            api.global_cleanup = curl_global_cleanup;
+            api.easy_init = curl_easy_init;
+            api.easy_cleanup = curl_easy_cleanup;
+            api.easy_getinfo = curl_easy_getinfo;
+            api.easy_perform = curl_easy_perform;
+            api.easy_setopt = curl_easy_setopt;
+            api.easy_strerror = curl_easy_strerror;
+            api.slist_append = curl_slist_append;
+            api.slist_free_all = curl_slist_free_all;
+            filled = 1;
+        }
+        if (out != NULL) {
+            *out = &api;
+        }
+    }
+#endif
+    return 0;
+}
+
+void
+finder_curl_release(void)
+{
+    curl_release();
+}
+
+int
+finder_curl_set_ca(void *easy)
+{
+    if (easy == NULL) {
+        return FTP_ERR_NETWORK;
+    }
+    return set_ca((CURL *)easy, "");
 }
 
 int

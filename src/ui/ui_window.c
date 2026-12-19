@@ -51,7 +51,8 @@ ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch)
 void
 ui_window_scroll_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch)
 {
-    int top;
+    int top, bottom;
+
     ui_window_content_rect(w, cx, cy, cw, ch);
     top = w->fixed_top;
     if (top < 0) {
@@ -62,6 +63,17 @@ ui_window_scroll_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch)
     }
     *cy += top;
     *ch -= top;
+    bottom = w->fixed_bottom;
+    if (bottom < 0) {
+        bottom = 0;
+    }
+    if (bottom >= *ch) {
+        bottom = *ch > 1 ? *ch - 1 : 0;
+    }
+    *ch -= bottom;
+    if (*ch < 1) {
+        *ch = 1;
+    }
 }
 
 int
@@ -1010,6 +1022,27 @@ ui_draw_window_chrome(UiWindow *w, int active)
             w->draw_content(w);
         }
         ui_clip_pop();
+    }
+
+    if (w->fixed_bottom > 0) {
+        int fx, fy, fw, fh, content_b;
+
+        ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+        ui_window_scroll_rect(w, &sx, &sy, &sw, &sh);
+        fx = sx;
+        fy = sy + sh;
+        fw = sw;
+        content_b = cy + ch;
+        fh = content_b - fy;
+        if (fw > 0 && fh > 0 && ui_clip_hits(fx, fy, fx + fw - 1, fy + fh - 1)) {
+            ui_fill_white(fx, fy, fx + fw - 1, fy + fh - 1);
+            GrLine(fx, fy, fx + fw - 1, fy, GrBlack());
+            ui_clip_push(fx, fy, fx + fw - 1, fy + fh - 1);
+            if (w->draw_footer) {
+                w->draw_footer(w);
+            }
+            ui_clip_pop();
+        }
     }
 
     if (ui_window_has_scroll(w)) {

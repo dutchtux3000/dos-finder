@@ -26,14 +26,12 @@
 #include "shell/prefs.h"
 #include "shell/window.h"
 #include "apps/mixer/mixer.h"
-#include "apps/editor/provider.h"
 #include "apps/editor/pc8x14t.h"
 #include "apps/editor/wrapset.h"
-#include "apps/picture/provider.h"
 #include "apps/picture/piccodec.h"
+#include "apps/picture/picmeta.h"
 #include "apps/picture/picprog.h"
-#include "apps/sound/provider.h"
-#include "apps/cd/provider.h"
+#include "apps/sound/soundset.h"
 #include "shell/selection.h"
 #include "apps/sound/clip.h"
 #include "platform/perf.h"
@@ -51,15 +49,28 @@ typedef struct {
     unsigned long ready;
 } AppWork;
 
+typedef struct {
+    char path[FS_PATH_N];
+    char state[APP_SESSION_STATE_N];
+} AppSession;
+
 typedef struct AppInstance {
     struct AppInstance *next;
     FinderAppEntry entry;
     DfAppHandle id;
     const DfAppApiV1 *api;
     void *state, *image;
-    int windows;
+    int windows, sdk_session;
     uint32_t event_groups;
     AppStorage storage;
+    const char *native_name;
+    const void *native_interface;
+    size_t native_size;
+    AppBoundMenus bound_menus;
+    AppBoundHooks bound_hooks;
+    AppBoundDocuments documents;
+    int (*bound_confirm_close)(UiWindow *);
+    void (*bound_dispose)(UiWindow *);
     AppWork work[APP_WORK_MAX];
 } AppInstance;
 
@@ -68,25 +79,28 @@ typedef struct AppWindow {
     struct AppWindow *next_closed;
     DfAppWindow id;
     uint32_t reason;
-    int slot, nmenus;
+    int slot, nmenus, finder_menu, bound;
+    AppSession *session;
     UiMenu *menus[APP_MENU_MAX];
 } AppWindow;
 
+#ifndef __DJGPP__
+extern const DfAppApiV1 viewer_app_v1;
+extern const DfAppApiV1 kyushiki_app_v1;
 extern const DfAppApiV1 picture_app_v1;
 extern const DfAppApiV1 editor_app_v1;
 extern const DfAppApiV1 sound_app_v1;
 extern const DfAppApiV1 cd_app_v1;
 extern const DfAppApiV1 mixer_app_v1;
+#endif
 
 static AppInstance *g_apps, *g_call;
 static AppWindow *g_slots[UI_MAX_WINDOWS], *g_closed;
-/* Picture, editor, sound, and CD windows stay out of g_slots so the resident menu keeps the bar. */
 static struct {
     PlatMemOwner owner;
     const char *name;
 } g_resident[UI_MAX_WINDOWS];
-static AppInstance *g_foreign[UI_MAX_WINDOWS];
-static DfAppWindow g_foreign_id[UI_MAX_WINDOWS];
+static DfAppWindow g_bound_menu_window;
 static DfAppDisplayInfo g_display;
 static int g_display_ready;
 static DfAppDisplayInfo g_pending_info[2];
@@ -128,6 +142,7 @@ app_module_new_owner(void)
 }
 
 #ifdef __DJGPP__
+#include "net/curl_use.h"
 _Static_assert(sizeof(DfAppApiV1) == 44, "SDK descriptor layout");
 _Static_assert(sizeof(DfAppWorkEvent) == 20, "SDK work event layout");
 _Static_assert(sizeof(DfAppEvent) == 20, "SDK event layout");
@@ -170,142 +185,18 @@ app_import(const char *name)
     return NULL;
 }
 
-static void *
-picture_import(const char *name)
-{
-#define DXE_EXPORT(symbol) if (strcmp(name, "_" #symbol) == 0) return (void *)&(symbol);
-#include "host/picture_imports.h"
-#undef DXE_EXPORT
-    return NULL;
-}
-
-static int
-load_picture_provider(AppInstance *app, const char *path)
-{
-    const PictureProviderV1 *provider;
-    int result;
-
-    result = dxe_open_app(path, picture_import, &app->image);
-    if (result != DXE_OK) return result;
-    provider = dxe_sym_sized(app->image, "_finder_picture_v1", sizeof(*provider));
-    if (!provider || provider->app.size != sizeof(*provider)) return DXE_BAD;
-#define PICTURE_CALLBACK(member) dxe_contains(app->image, (const void *)provider->member, 1)
-    if (!PICTURE_CALLBACK(open_path) || !PICTURE_CALLBACK(replace_path)
-        || !PICTURE_CALLBACK(shutdown_windows) || !PICTURE_CALLBACK(sync_palette)
-        || !PICTURE_CALLBACK(retarget) || !PICTURE_CALLBACK(window_state)
-        || !PICTURE_CALLBACK(cached_info) || !PICTURE_CALLBACK(zoom_matches)
-        || !PICTURE_CALLBACK(set_zoom) || !PICTURE_CALLBACK(open_another)
-        || !PICTURE_CALLBACK(step) || !PICTURE_CALLBACK(slideshow_set)
-        || !PICTURE_CALLBACK(slideshow_running) || !PICTURE_CALLBACK(rotate)
-        || !PICTURE_CALLBACK(show_info)) {
-        return DXE_BAD;
-    }
-#undef PICTURE_CALLBACK
-    app->api = &provider->app;
-    return DXE_OK;
-}
+extern void __divdi3(void);
 
 static void *
-editor_import(const char *name)
+native_import(const char *name)
 {
+    void *symbol = app_import(name);
+
+    if (symbol) return symbol;
 #define DXE_EXPORT(symbol) if (strcmp(name, "_" #symbol) == 0) return (void *)&(symbol);
-#include "host/editor_imports.h"
+#include "host/native_imports.h"
 #undef DXE_EXPORT
     return NULL;
-}
-
-static int
-load_editor_provider(AppInstance *app, const char *path)
-{
-    const EditorProviderV1 *provider;
-    int result;
-
-    result = dxe_open_app(path, editor_import, &app->image);
-    if (result != DXE_OK) return result;
-    provider = dxe_sym_sized(app->image, "_finder_editor_v1", sizeof(*provider));
-    if (!provider || provider->app.size != sizeof(*provider)) return DXE_BAD;
-#define EDITOR_CALLBACK(member) dxe_contains(app->image, (const void *)provider->member, 1)
-    if (!EDITOR_CALLBACK(open_file) || !EDITOR_CALLBACK(open_copy)
-        || !EDITOR_CALLBACK(new_untitled) || !EDITOR_CALLBACK(confirm_close)
-        || !EDITOR_CALLBACK(dispose) || !EDITOR_CALLBACK(shutdown_windows)
-        || !EDITOR_CALLBACK(command) || !EDITOR_CALLBACK(can_undo)
-        || !EDITOR_CALLBACK(can_redo) || !EDITOR_CALLBACK(toggle_wrap)
-        || !EDITOR_CALLBACK(window_state) || !EDITOR_CALLBACK(restore_caret)
-        || !EDITOR_CALLBACK(retarget_window) || !EDITOR_CALLBACK(sync_lock)) {
-        return DXE_BAD;
-    }
-#undef EDITOR_CALLBACK
-    app->api = &provider->app;
-    return DXE_OK;
-}
-
-static void *
-sound_import(const char *name)
-{
-#define DXE_EXPORT(symbol) if (strcmp(name, "_" #symbol) == 0) return (void *)&(symbol);
-#include "host/sound_imports.h"
-#undef DXE_EXPORT
-    return NULL;
-}
-
-static int
-load_sound_provider(AppInstance *app, const char *path)
-{
-    const SoundProviderV1 *provider;
-    int result;
-
-    result = dxe_open_app(path, sound_import, &app->image);
-    if (result != DXE_OK) return result;
-    provider = dxe_sym_sized(app->image, "_finder_sound_v1", sizeof(*provider));
-    if (!provider || provider->app.size != sizeof(*provider)) return DXE_BAD;
-#define SOUND_CALLBACK(member) dxe_contains(app->image, (const void *)provider->member, 1)
-    if (!SOUND_CALLBACK(open_path) || !SOUND_CALLBACK(tick_focus)
-        || !SOUND_CALLBACK(is_playing) || !SOUND_CALLBACK(front_is)
-        || !SOUND_CALLBACK(press_play) || !SOUND_CALLBACK(press_stop)
-        || !SOUND_CALLBACK(open_another) || !SOUND_CALLBACK(show_info)
-        || !SOUND_CALLBACK(shutdown_windows)) {
-        return DXE_BAD;
-    }
-#undef SOUND_CALLBACK
-    app->api = &provider->app;
-    return DXE_OK;
-}
-
-static void *
-cd_import(const char *name)
-{
-#define DXE_EXPORT(symbol) if (strcmp(name, "_" #symbol) == 0) return (void *)&(symbol);
-#include "host/cd_imports.h"
-#undef DXE_EXPORT
-    return NULL;
-}
-
-static int
-load_cd_provider(AppInstance *app, const char *path)
-{
-    const CdProviderV1 *provider;
-    int result;
-
-    result = dxe_open_app(path, cd_import, &app->image);
-    if (result != DXE_OK) return result;
-    provider = dxe_sym_sized(app->image, "_finder_cd_v1", sizeof(*provider));
-    if (!provider || provider->app.size != sizeof(*provider)) return DXE_BAD;
-#define CD_CALLBACK(member) dxe_contains(app->image, (const void *)provider->member, 1)
-    if (!CD_CALLBACK(open_track) || !CD_CALLBACK(drive) || !CD_CALLBACK(shutdown)
-        || !CD_CALLBACK(front_is) || !CD_CALLBACK(is_playing) || !CD_CALLBACK(can_play)
-        || !CD_CALLBACK(can_prev) || !CD_CALLBACK(can_next) || !CD_CALLBACK(press_play)
-        || !CD_CALLBACK(press_stop) || !CD_CALLBACK(press_prev)
-        || !CD_CALLBACK(press_next) || !CD_CALLBACK(drive_count)
-        || !CD_CALLBACK(refresh_drives) || !CD_CALLBACK(drive_label)
-        || !CD_CALLBACK(drive_selected) || !CD_CALLBACK(track_count)
-        || !CD_CALLBACK(track_label) || !CD_CALLBACK(track_selected)
-        || !CD_CALLBACK(choose_drive) || !CD_CALLBACK(choose_track)
-        || !CD_CALLBACK(show_info)) {
-        return DXE_BAD;
-    }
-#undef CD_CALLBACK
-    app->api = &provider->app;
-    return DXE_OK;
 }
 #endif
 
@@ -331,6 +222,15 @@ front_window(void)
     i = ui_get()->active_win;
     return i >= 0 && i < UI_MAX_WINDOWS && ui_get()->windows[i].in_use ? g_slots[i]
                                                                        : NULL;
+}
+
+static AppInstance *
+window_app(int slot)
+{
+    if (slot < 0 || slot >= UI_MAX_WINDOWS || !ui_get()->windows[slot].in_use) {
+        return NULL;
+    }
+    return g_slots[slot] ? g_slots[slot]->app : NULL;
 }
 
 static int
@@ -427,20 +327,40 @@ module_pointer(UiWindow *w, GrEvent *event)
 static int
 module_can_close(AppWindow *win, uint32_t reason)
 {
-    int result;
+    AppInstance *app;
+    int allowed;
 
-    if (!win || !win->app->api->can_close) return 1;
+    if (!win) return 1;
+    app = win->app;
+    if (win->bound ? !app->bound_confirm_close : !app->api->can_close) return 1;
     if (g_call) return 0;
-    g_call = win->app;
-    result = g_call->api->can_close(g_call->state, win->id, reason);
+    g_call = app;
+    if (win->bound) {
+        allowed = app->bound_confirm_close(&ui_get()->windows[win->slot]);
+    } else {
+        allowed =
+            app->api->can_close(app->state, win->id, reason) == DF_APP_CLOSE_ALLOW;
+    }
     g_call = NULL;
-    return result == DF_APP_CLOSE_ALLOW;
+    return allowed;
 }
 
 static int
 module_close(UiWindow *w)
 {
     return module_can_close(g_slots[w - ui_get()->windows], DF_APP_CLOSE_USER);
+}
+
+static void
+register_window(AppWindow *win, int slot, int bound)
+{
+    win->slot = slot;
+    win->id = ++g_id;
+    win->app = g_call;
+    win->bound = bound;
+    g_call->windows++;
+    g_slots[slot] = win;
+    ui_get()->windows[slot].close_query = module_close;
 }
 
 static DfAppWindow
@@ -465,25 +385,13 @@ host_window_create(DfAppHandle app, const char *name, int32_t width, int32_t hei
         free(win);
         return 0;
     }
-    win->slot = slot;
-    win->id = ++g_id;
-    win->app = g_call;
-    g_call->windows++;
-    g_slots[slot] = win;
+    register_window(win, slot, 0);
     w = &ui_get()->windows[slot];
     w->min_w = w->w;
     w->min_h = w->h;
     w->draw_content = module_draw;
     w->capture_key = module_key;
     w->event_content = module_pointer;
-    w->close_query = module_close;
-    if (strcasecmp(g_call->entry.id, "CALC.APP") == 0) {
-        w->context_tag = HELP_CALC;
-    }
-    if (strcasecmp(g_call->entry.id, "MIXER.APP") == 0) {
-        w->context_tag = HELP_MIXER;
-        mixer_alert_reset();
-    }
     return win->id;
 }
 
@@ -537,6 +445,31 @@ host_window_track(DfAppHandle app, DfAppWindow id)
 }
 
 static int32_t
+host_window_use_finder_menu(DfAppHandle app, DfAppWindow id)
+{
+    AppWindow *w = window_by_id(app, id);
+
+    if (!w) return DF_APP_ERROR;
+    w->finder_menu = 1;
+    return DF_APP_OK;
+}
+
+static int32_t
+host_window_set_help_topic(DfAppHandle app, DfAppWindow id, const char *topic)
+{
+    AppWindow *w = window_by_id(app, id);
+    int tag = -1;
+
+    if (!w) return DF_APP_ERROR;
+    if (topic) {
+        tag = help_topic_link(topic, (int)strlen(topic));
+        if (tag < 0) return DF_APP_ERROR;
+    }
+    ui_get()->windows[w->slot].context_tag = tag;
+    return DF_APP_OK;
+}
+
+static int32_t
 host_menu_item(DfAppHandle app, DfAppWindow id, const char *title, const char *label,
                uint32_t command, uint32_t ctrl_key, int32_t enabled)
 {
@@ -545,7 +478,7 @@ host_menu_item(DfAppHandle app, DfAppWindow id, const char *title, const char *l
     int i, key;
 
     w = window_by_id(app, id);
-    if (!w || !title || !label || !*title || !*label
+    if (!w || w->bound || !title || !label || !*title || !*label
         || strlen(title) >= sizeof(m->title) || command == 0 || command >= 100
         || (ctrl_key && (ctrl_key < 'A' || ctrl_key > 'Z'))) {
         return DF_APP_ERROR;
@@ -774,6 +707,53 @@ host_document_info(DfAppHandle app, DfAppDocument doc, DfAppDocumentInfo *info)
     }
     err = finder_document_info(doc, info);
     return err == 0 ? DF_APP_OK : DF_APP_ERROR;
+}
+
+static int32_t
+host_session_enable(DfAppHandle app)
+{
+    if (!g_call || g_call->id != app || g_call->windows || !g_closing) {
+        return DF_APP_ERROR;
+    }
+    g_call->sdk_session = 1;
+    return DF_APP_OK;
+}
+
+static int32_t
+host_window_set_session(DfAppHandle app, DfAppWindow window, DfAppDocument doc,
+                        const char *state)
+{
+    AppWindow *w;
+    DfAppDocumentInfo info;
+    size_t n;
+
+    w = window_by_id(app, window);
+    if (!w || !w->app->sdk_session || w->bound) return DF_APP_ERROR;
+    if (!state) {
+        free(w->session);
+        w->session = NULL;
+        return DF_APP_OK;
+    }
+    for (n = 0; state[n]; n++) {
+        if (n == DF_APP_SESSION_STATE_MAX || state[n] < ' ' || state[n] > '~') {
+            return DF_APP_ERROR;
+        }
+    }
+    if (!n || (!doc && !w->session)) return DF_APP_ERROR;
+    if (doc) {
+        info.size = sizeof(info);
+        if (host_document_info(app, doc, &info) != DF_APP_OK
+            || info.source != DF_APP_SOURCE_LOCAL || strpbrk(info.location, "\r\n\t")) {
+            return DF_APP_ERROR;
+        }
+    }
+    if (!w->session) {
+        w->session = malloc(sizeof(*w->session));
+        if (!w->session) return DF_APP_ERROR;
+    }
+    if (doc) strcpy(w->session->path, info.location);
+    memcpy(w->session->state, state, n + 1);
+    return DF_APP_OK;
 }
 
 static int32_t
@@ -1019,21 +999,8 @@ host_activity_unregister(DfAppHandle app, DfAppActivity activity)
 static int32_t
 host_dialog_request(DfAppHandle app, const DfAppDialogRequest *req)
 {
-    int i;
-
-    if (g_call == NULL || app != g_call->id || req == NULL || req->window == 0) {
-        return DF_APP_ERROR;
-    }
-    for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (g_slots[i] != NULL && g_slots[i]->app == g_call
-            && g_slots[i]->id == req->window) {
-            return app_dialog_submit(app, req) == 0 ? DF_APP_OK : DF_APP_ERROR;
-        }
-        if (g_foreign[i] == g_call && g_foreign_id[i] == req->window) {
-            return app_dialog_submit(app, req) == 0 ? DF_APP_OK : DF_APP_ERROR;
-        }
-    }
-    return DF_APP_ERROR;
+    if (!req || !req->window || !window_by_id(app, req->window)) return DF_APP_ERROR;
+    return app_dialog_submit(app, req) == 0 ? DF_APP_OK : DF_APP_ERROR;
 }
 
 static int
@@ -1086,18 +1053,7 @@ flush_dialogs(void)
                 break;
             }
         }
-        if (win != NULL) {
-            (void)dispatch(win, DF_APP_EVENT_DIALOG, &event, sizeof(event));
-        } else {
-            for (i = 0; i < UI_MAX_WINDOWS; i++) {
-                if (g_foreign_id[i] == window && g_foreign[i] != NULL
-                    && g_foreign[i]->id == app_id) {
-                    (void)dispatch_instance(g_foreign[i], DF_APP_EVENT_DIALOG, &event,
-                                            sizeof(event));
-                    break;
-                }
-            }
-        }
+        (void)dispatch(win, DF_APP_EVENT_DIALOG, &event, sizeof(event));
         if (event.document != 0) {
             finder_document_release(event.document);
         }
@@ -1397,6 +1353,12 @@ host_log_line(DfAppHandle app, const char *line)
     plat_log("%s", line);
 }
 
+static void
+host_levels_begin(DfAppHandle app)
+{
+    if (g_call && app == g_call->id) mixer_alert_reset();
+}
+
 static const DfAppHostApiV1 host_api = {sizeof(DfAppHostApiV1),
                                         DF_APP_ABI_MINOR,
                                         host_window_create,
@@ -1459,7 +1421,12 @@ static const DfAppHostApiV1 host_api = {sizeof(DfAppHostApiV1),
                                         host_mixer_get,
                                         host_mixer_set,
                                         host_levels_commit,
-                                        host_log_line};
+                                        host_log_line,
+                                        host_window_use_finder_menu,
+                                        host_window_set_help_topic,
+                                        host_levels_begin,
+                                        host_session_enable,
+                                        host_window_set_session};
 
 static int
 valid_api(AppInstance *app)
@@ -1522,6 +1489,14 @@ load_provider(AppInstance *app)
         app->api = &picture_app_v1;
         return valid_api(app) ? DXE_OK : DXE_BAD;
     }
+    if (strcasecmp(app->entry.id, "VIEWER.APP") == 0) {
+        app->api = &viewer_app_v1;
+        return valid_api(app) ? DXE_OK : DXE_BAD;
+    }
+    if (strcasecmp(app->entry.id, "KYUSHIKI.APP") == 0) {
+        app->api = &kyushiki_app_v1;
+        return valid_api(app) ? DXE_OK : DXE_BAD;
+    }
     if (strcasecmp(app->entry.id, "EDITOR.APP") == 0) {
         app->image = NULL;
         app->api = &editor_app_v1;
@@ -1541,23 +1516,13 @@ load_provider(AppInstance *app)
 #ifdef __DJGPP__
     snprintf(relative, sizeof(relative), "APPS/%s/MAIN.APP", app->entry.id);
     if (plat_sibling_path(relative, path, sizeof(path)) != 0) return DXE_BAD;
-    if (strcasecmp(app->entry.id, "PICTURE.APP") == 0) {
-        result = load_picture_provider(app, path);
-        if (result != DXE_OK) return result;
-    } else if (strcasecmp(app->entry.id, "EDITOR.APP") == 0) {
-        result = load_editor_provider(app, path);
-        if (result != DXE_OK) return result;
-    } else if (strcasecmp(app->entry.id, "SOUND.APP") == 0) {
-        result = load_sound_provider(app, path);
-        if (result != DXE_OK) return result;
-    } else if (strcasecmp(app->entry.id, "CDPLAYER.APP") == 0) {
-        result = load_cd_provider(app, path);
-        if (result != DXE_OK) return result;
-    } else {
-        result = dxe_open_app(path, app_import, &app->image);
-        if (result != DXE_OK) return result;
-        app->api = dxe_sym_sized(app->image, "_finder_app_v1", sizeof(DfAppApiV1));
+    if (app->entry.native_abi != 0 && app->entry.native_abi != APP_NATIVE_ABI) {
+        return DXE_BAD;
     }
+    result = dxe_open_app(path, app->entry.native_abi ? native_import : app_import,
+                          &app->image);
+    if (result != DXE_OK) return result;
+    app->api = dxe_sym_sized(app->image, "_finder_app_v1", sizeof(DfAppApiV1));
 #else
     if (strcasecmp(app->entry.id, "MIXER.APP") == 0) {
         app->image = NULL;
@@ -1583,39 +1548,58 @@ find_app(const char *id)
     return NULL;
 }
 
+int
+app_module_loaded(const char *id)
+{
+    return find_app(id) != NULL;
+}
+
+int
+app_module_set_native_interface(const char *name, const void *interface, size_t size)
+{
 #ifdef __DJGPP__
-const PictureProviderV1 *
-app_module_picture(void)
-{
-    AppInstance *app = find_app("PICTURE.APP");
-
-    return app ? (const PictureProviderV1 *)app->api : NULL;
-}
-
-const EditorProviderV1 *
-app_module_editor(void)
-{
-    AppInstance *app = find_app("EDITOR.APP");
-
-    return app ? (const EditorProviderV1 *)app->api : NULL;
-}
-
-const SoundProviderV1 *
-app_module_sound(void)
-{
-    AppInstance *app = find_app("SOUND.APP");
-
-    return app ? (const SoundProviderV1 *)app->api : NULL;
-}
-
-const CdProviderV1 *
-app_module_cd(void)
-{
-    AppInstance *app = find_app("CDPLAYER.APP");
-
-    return app ? (const CdProviderV1 *)app->api : NULL;
-}
+    size_t offset, length;
+    void (*callback)(void);
 #endif
+
+    if (!g_call || g_call->windows || g_call->native_interface || !name
+        || !interface || !size) {
+        return -1;
+    }
+#ifdef __DJGPP__
+    /* Native interfaces are arrays of required function pointers in typed
+     * structs. DJGPP uses the same flat pointer representation for each. */
+    if (g_call->entry.native_abi != APP_NATIVE_ABI || size % sizeof(callback)
+        || !dxe_contains(g_call->image, interface, size)) {
+        return -1;
+    }
+    for (length = 0; length < 64; length++) {
+        if (!dxe_contains(g_call->image, name + length, 1)) return -1;
+        if (!name[length]) break;
+    }
+    if (!length || length == 64) return -1;
+    for (offset = 0; offset < size; offset += sizeof(callback)) {
+        memcpy(&callback, (const char *)interface + offset, sizeof(callback));
+        if (!dxe_contains(g_call->image, (const void *)callback, 1)) return -1;
+    }
+#endif
+    g_call->native_name = name;
+    g_call->native_interface = interface;
+    g_call->native_size = size;
+    return 0;
+}
+
+const void *
+app_module_native_interface(const char *id, const char *name, size_t size)
+{
+    AppInstance *app = find_app(id);
+
+    if (!app || !app->native_interface || app->native_size != size
+        || strcmp(app->native_name, name) != 0) {
+        return NULL;
+    }
+    return app->native_interface;
+}
 
 static void
 queue_display(const DfAppDisplayInfo *info, uint32_t kind, int32_t outcome)
@@ -1743,17 +1727,17 @@ app_module_enter_linked(const char *id, const char *name)
     memcpy(app->entry.id, id, strlen(id) + 1);
     memcpy(app->entry.name, name, strlen(name) + 1);
 #ifdef __DJGPP__
-    if (strcasecmp(id, "PICTURE.APP") == 0 || strcasecmp(id, "EDITOR.APP") == 0
-        || strcasecmp(id, "SOUND.APP") == 0 || strcasecmp(id, "CDPLAYER.APP") == 0) {
-        result = app_catalog_entry(id, &app->entry);
-        assoc_parse_abort();
-        if (result != 0) {
-            free(app);
-            ui_zoom_cancel();
-            ui_error("Cannot open this app. Check MANIFEST.INI and MAIN.APP.");
-            return -1;
-        }
+    result = app_catalog_entry(id, &app->entry);
+    assoc_parse_abort();
+    if (result != 0) {
+        free(app);
+        ui_zoom_cancel();
+        ui_error("Cannot open this app. Check MANIFEST.INI and MAIN.APP.");
+        return -1;
     }
+#else
+    /* Linked providers supply the same display names as their DOS manifests. */
+    app->entry.show_label = 1;
 #endif
     app->id = (DfAppHandle)app_module_new_owner();
     started = plat_msec();
@@ -1796,24 +1780,188 @@ app_module_leave_linked(int entered)
 }
 
 int
+app_module_set_bound_menus(const AppBoundMenus *menus)
+{
+    if (!g_call || g_call->windows || !menus || !menus->build || !menus->command) {
+        return -1;
+    }
+#ifdef __DJGPP__
+#define VALID_MENU(member)                                                            \
+    (!menus->member || dxe_contains(g_call->image, (const void *)menus->member, 1))
+    if (!VALID_MENU(build) || !VALID_MENU(sync) || !VALID_MENU(checked)
+        || !VALID_MENU(shortcut) || !VALID_MENU(command)) {
+        return -1;
+    }
+#undef VALID_MENU
+#endif
+    g_call->bound_menus = *menus;
+    return 0;
+}
+
+int
+app_module_set_bound_close(int (*confirm)(UiWindow *), void (*dispose)(UiWindow *))
+{
+    if (!g_call || g_call->windows || !dispose) return -1;
+#ifdef __DJGPP__
+    if ((confirm && !dxe_contains(g_call->image, (const void *)confirm, 1))
+        || !dxe_contains(g_call->image, (const void *)dispose, 1)) {
+        return -1;
+    }
+#endif
+    g_call->bound_confirm_close = confirm;
+    g_call->bound_dispose = dispose;
+    return 0;
+}
+
+int
+app_module_set_bound_hooks(const AppBoundHooks *hooks)
+{
+    if (!g_call || g_call->windows || !hooks) return -1;
+#ifdef __DJGPP__
+#define VALID_HOOK(member)                                                            \
+    (!hooks->member || dxe_contains(g_call->image, (const void *)hooks->member, 1))
+    if (!VALID_HOOK(prepare_frame) || !VALID_HOOK(idle) || !VALID_HOOK(inhibit_saver)) {
+        return -1;
+    }
+#undef VALID_HOOK
+#endif
+    g_call->bound_hooks = *hooks;
+    return 0;
+}
+
+int
+app_module_set_bound_documents(const AppBoundDocuments *documents)
+{
+    if (!g_call || g_call->windows || !documents) return -1;
+#ifdef __DJGPP__
+#define VALID_DOCUMENT(member)                                                         \
+    (!documents->member || dxe_contains(g_call->image, (const void *)documents->member, 1))
+    if (!VALID_DOCUMENT(moved) || !VALID_DOCUMENT(capture)
+        || !VALID_DOCUMENT(can_restore) || !VALID_DOCUMENT(restore)) {
+        return -1;
+    }
+#undef VALID_DOCUMENT
+#endif
+    g_call->documents = *documents;
+    return 0;
+}
+
+void
+app_module_document_moved(const char *from, const char *to)
+{
+    AppInstance *previous = g_call;
+    AppWindow *w;
+    DfAppDocumentMove move;
+    DfAppEvent event;
+    char old_path[FS_PATH_N], new_path[FS_PATH_N];
+    int i;
+
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        w = g_slots[i];
+        if (!w) continue;
+        if (w->app->documents.moved) {
+            g_call = w->app;
+            g_call->documents.moved(&ui_get()->windows[i], from, to);
+        } else if (w->session) {
+            strcpy(old_path, w->session->path);
+            fs_retarget_path(w->session->path, sizeof(w->session->path), from, to);
+            if (w->app->api->event && strcmp(old_path, w->session->path) != 0) {
+                strcpy(new_path, w->session->path);
+                move.previous_path = old_path;
+                move.path = new_path;
+                event = (DfAppEvent){sizeof(event), DF_APP_EVENT_DOCUMENT_MOVED, w->id,
+                                     sizeof(move), &move};
+                g_call = w->app;
+                g_call->api->event(g_call->state, &event);
+            }
+        }
+    }
+    g_call = previous;
+}
+
+int
+app_module_capture_document(int slot, char *id, char *path, char *state)
+{
+    AppWindow *w;
+    AppInstance *app;
+    AppInstance *previous = g_call;
+    int captured;
+
+    if (slot < 0 || slot >= UI_MAX_WINDOWS || !(w = g_slots[slot])) return 0;
+    app = w->app;
+    if (w->session) {
+        strcpy(path, w->session->path);
+        strcpy(state, w->session->state);
+        strcpy(id, app->entry.id);
+        return 1;
+    }
+    if (!app->documents.capture) return 0;
+    g_call = app;
+    captured = app->documents.capture(&ui_get()->windows[slot], path, FS_PATH_N, state,
+                                      APP_SESSION_STATE_N);
+    g_call = previous;
+    if (captured) strcpy(id, app->entry.id);
+    return captured;
+}
+
+void
+app_module_restore_document(int slot, const char *state)
+{
+    AppInstance *app = window_app(slot);
+    AppInstance *previous = g_call;
+
+    if (app && app->documents.restore) {
+        g_call = app;
+        app->documents.restore(&ui_get()->windows[slot], state);
+        g_call = previous;
+    }
+}
+
+int
+app_module_parse_session_state(const char *state, unsigned *values, int count)
+{
+    char *end;
+    unsigned long value;
+    int i;
+
+    if (!state || strncmp(state, "1 ", 2)) return 0;
+    state += 2;
+    for (i = 0; i < count; i++) {
+        if (*state < '0' || *state > '9') return 0;
+        errno = 0;
+        value = strtoul(state, &end, 10);
+        if (errno == ERANGE || value > UINT_MAX
+            || *end != (i == count - 1 ? '\0' : ' ')) {
+            return 0;
+        }
+        values[i] = (unsigned)value;
+        state = end + 1;
+    }
+    return 1;
+}
+
+int
 app_module_bind_window(int slot)
 {
-    if (g_call == NULL || g_shutdown || slot < 0 || slot >= UI_MAX_WINDOWS) return -1;
-    if (g_foreign[slot] == g_call) return 0;
-    if (g_foreign[slot] != NULL || g_slots[slot] != NULL) return -1;
-    g_foreign[slot] = g_call;
-    if (g_foreign_id[slot] == 0) {
-        g_foreign_id[slot] = ++g_id;
+    AppWindow *win;
+
+    if (!g_call || g_shutdown || slot < 0 || slot >= UI_MAX_WINDOWS
+        || !ui_get()->windows[slot].in_use) {
+        return -1;
     }
-    g_call->windows++;
+    win = g_slots[slot];
+    if (win) return win->bound && win->app == g_call ? 0 : -1;
+    win = calloc(1, sizeof(*win));
+    if (!win) return -1;
+    register_window(win, slot, 1);
     return 0;
 }
 
 DfAppWindow
-app_module_foreign_window(int slot)
+app_module_window_id(int slot)
 {
-    if (slot < 0 || slot >= UI_MAX_WINDOWS) return 0;
-    return g_foreign_id[slot];
+    if (slot < 0 || slot >= UI_MAX_WINDOWS || !g_slots[slot]) return 0;
+    return g_slots[slot]->id;
 }
 
 int
@@ -1844,7 +1992,8 @@ app_module_cancel_id(const char *id, uint32_t token)
 }
 
 static int
-launch(const char *id, uint32_t reason, uint32_t document)
+launch(const char *id, uint32_t reason, uint32_t document, const char *saved_path,
+       const char *saved_state)
 {
     AppInstance *app;
     FinderAppEntry entry;
@@ -1858,13 +2007,15 @@ launch(const char *id, uint32_t reason, uint32_t document)
     request.size = sizeof(request);
     request.reason = reason;
     request.document = document;
+    request.saved_state = NULL;
     started = plat_msec();
     result = app_catalog_entry(id, &entry);
     if (result != 0) {
         plat_log_step(started, "App bundle %s: error %d (%s)", id, result,
                       fs_err_text(result));
         ui_zoom_cancel();
-        ui_error("Cannot open this app. Check MANIFEST.INI and MAIN.APP.");
+        if (!saved_path)
+            ui_error("Cannot open this app. Check MANIFEST.INI and MAIN.APP.");
         return 0;
     }
     for (app = g_apps; app && strcasecmp(app->entry.id, entry.id) != 0;
@@ -1874,7 +2025,7 @@ launch(const char *id, uint32_t reason, uint32_t document)
         app = calloc(1, sizeof(*app));
         if (!app) {
             ui_zoom_cancel();
-            ui_error("There is not enough memory.");
+            if (!saved_path) ui_error("There is not enough memory.");
             return 0;
         }
         app->entry = entry;
@@ -1898,11 +2049,29 @@ launch(const char *id, uint32_t reason, uint32_t document)
         if (result != DXE_OK) {
             release_instance(app);
             ui_zoom_cancel();
-            ui_error(error);
+            if (!saved_path) ui_error(error);
             return 0;
         }
         app->next = g_apps;
         g_apps = app;
+    }
+    if (saved_path) {
+        g_call = app;
+        result = app->sdk_session
+                 || (app->documents.can_restore
+                     && app->documents.can_restore(saved_path, saved_state));
+        g_call = NULL;
+        if (!result || !fs_exists(saved_path)) {
+            plat_log_step(started, "App %s restore %s: skipped (%s)", id, saved_path,
+                          result ? "path unavailable" : "state or source rejected");
+            return 0;
+        }
+        request.document = finder_document_open(saved_path);
+        if (!request.document) return 0;
+        if (app->sdk_session) {
+            request.reason = DF_APP_LAUNCH_RESTORE;
+            request.saved_state = saved_state;
+        }
     }
     before = g_id;
     g_doc_serial++;
@@ -1915,6 +2084,7 @@ launch(const char *id, uint32_t reason, uint32_t document)
     result = app->api->open(app->state, &request);
     g_call = NULL;
     g_doc_cookie = 0;
+    if (saved_path) finder_document_release(request.document);
     if (result != DF_APP_OK) {
         finder_document_fail_open(cookie);
         for (i = 0; i < UI_MAX_WINDOWS; i++) {
@@ -1931,7 +2101,7 @@ launch(const char *id, uint32_t reason, uint32_t document)
 void
 app_launch_id(const char *id)
 {
-    (void)launch(id, DF_APP_LAUNCH_MENU, 0);
+    (void)launch(id, DF_APP_LAUNCH_MENU, 0, NULL, NULL);
 }
 
 int
@@ -1940,13 +2110,13 @@ app_launch_file(const char *path)
     char id[FS_NAME_N];
 
     if (!app_bundle_path(path) || fs_basename(path, id, sizeof(id)) != 0) return 0;
-    return launch(id, DF_APP_LAUNCH_PATH, 0) ? 1 : -1;
+    return launch(id, DF_APP_LAUNCH_PATH, 0, NULL, NULL) ? 1 : -1;
 }
 
 int
 app_open_bundle(const char *id)
 {
-    return launch(id, DF_APP_LAUNCH_PATH, 0) ? 0 : -1;
+    return launch(id, DF_APP_LAUNCH_PATH, 0, NULL, NULL) ? 0 : -1;
 }
 
 int
@@ -1955,11 +2125,25 @@ app_open_bundle_document(const char *id, uint32_t document)
     int front;
     AppInstance *app;
 
-    if (!launch(id, DF_APP_LAUNCH_PATH, document)) return -1;
+    if (!launch(id, DF_APP_LAUNCH_PATH, document, NULL, NULL)) return -1;
     front = ui_window_front();
-    if (front < 0) return 0;
-    app = g_slots[front] ? g_slots[front]->app : g_foreign[front];
+    app = window_app(front);
     return app && strcasecmp(app->entry.id, id) == 0 ? front : 0;
+}
+
+int
+app_module_open_saved_document(const char *id, const char *path, const char *state)
+{
+    AppInstance *app;
+    int slot;
+
+    if (!launch(id, DF_APP_LAUNCH_PATH, 0, path, state)) {
+        app_module_collect();
+        return -1;
+    }
+    slot = ui_window_front();
+    app = window_app(slot);
+    return app && !strcasecmp(app->entry.id, id) ? slot : -1;
 }
 
 void
@@ -1986,45 +2170,33 @@ void
 app_module_window_destroyed(int slot)
 {
     AppWindow *w;
-    AppInstance *app;
+    AppInstance *app, *previous;
 
     if (slot < 0 || slot >= UI_MAX_WINDOWS) return;
     g_resident[slot].owner = PLAT_MEM_SHARED;
     g_resident[slot].name = NULL;
-    if (g_slots[slot] != NULL) {
-        w = g_slots[slot];
-        app_dialog_drop_window(w->id);
-        g_slots[slot] = NULL;
-        w->app->windows--;
-        if (!w->app->windows) {
-            memset(w->app->work, 0, sizeof(w->app->work));
-        }
-        w->reason = g_shutdown ? DF_APP_CLOSE_SHUTDOWN : DF_APP_CLOSE_USER;
-        w->next_closed = g_closed;
-        g_closed = w;
-        return;
+    w = g_slots[slot];
+    if (!w) return;
+    g_slots[slot] = NULL;
+    app = w->app;
+    if (w->id == g_bound_menu_window) {
+        /* Drop borrowed menu rows before their bundle can unload. */
+        ui_menu_close();
+        memset(&ui_get()->submenu, 0, sizeof(ui_get()->submenu));
+        app_menu_begin();
+        ui_invalidate(0, 0, UI_SCREEN_W, UI_MENUBAR_H);
     }
-    app = g_foreign[slot];
-    if (app == NULL) return;
-    g_foreign[slot] = NULL;
-    if (g_foreign_id[slot] != 0) {
-        app_dialog_drop_window(g_foreign_id[slot]);
+    app_dialog_drop_window(w->id);
+    if (w->bound && app->bound_dispose) {
+        previous = g_call;
+        g_call = app;
+        app->bound_dispose(&ui_get()->windows[slot]);
+        g_call = previous;
     }
-    if (app->windows > 0) {
-        app->windows--;
-    }
+    app->windows--;
     if (!app->windows) {
         memset(app->work, 0, sizeof(app->work));
     }
-    w = calloc(1, sizeof(*w));
-    if (w == NULL) {
-        g_foreign_id[slot] = 0;
-        return;
-    }
-    w->app = app;
-    w->id = g_foreign_id[slot];
-    g_foreign_id[slot] = 0;
-    w->slot = slot;
     w->reason = g_shutdown ? DF_APP_CLOSE_SHUTDOWN : DF_APP_CLOSE_USER;
     w->next_closed = g_closed;
     g_closed = w;
@@ -2058,6 +2230,7 @@ app_module_collect(void)
         for (i = 0; i < w->nmenus; i++) {
             free(w->menus[i]);
         }
+        free(w->session);
         free(w);
     }
     flush_dialogs();
@@ -2107,10 +2280,7 @@ app_module_memory(MemAppUsage *out, int max)
         for (i = 0; i < UI_MAX_WINDOWS; i++) {
             w = g_slots[i];
             if (w && w->app == app) {
-                bytes += window_memory(w);
-            }
-            if ((w && w->app == app) || g_foreign[i] == app) {
-                bytes += sizeof(windows[i]);
+                bytes += window_memory(w) + sizeof(windows[i]);
             }
         }
         for (w = g_closed; w != NULL; w = w->next_closed) {
@@ -2149,9 +2319,16 @@ app_module_confirm_shutdown(void)
     allowed = 1;
     g_closing = 1;
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (!module_can_close(g_slots[i], DF_APP_CLOSE_SHUTDOWN)) {
+        if (g_slots[i] && !g_slots[i]->bound
+            && !module_can_close(g_slots[i], DF_APP_CLOSE_SHUTDOWN)) {
             allowed = 0;
             break;
+        }
+    }
+    for (i = 0; allowed && i < UI_MAX_WINDOWS; i++) {
+        if (g_slots[i] && g_slots[i]->bound
+            && !module_can_close(g_slots[i], DF_APP_CLOSE_SHUTDOWN)) {
+            allowed = 0;
         }
     }
     g_closing = 0;
@@ -2170,6 +2347,58 @@ app_module_shutdown(void)
         }
     }
     app_module_collect();
+}
+
+static void
+run_bound_hook(int frame)
+{
+    AppInstance *app, *previous;
+    void (*hook)(void);
+
+    if (g_shutdown) return;
+    previous = g_call;
+    for (app = g_apps; app; app = app->next) {
+        hook = frame ? app->bound_hooks.prepare_frame : app->bound_hooks.idle;
+        if (app->windows && hook) {
+            g_call = app;
+            hook();
+        }
+    }
+    g_call = previous;
+}
+
+void
+app_module_prepare_frame(void)
+{
+    run_bound_hook(1);
+}
+
+void
+app_module_idle(void)
+{
+    perf_clear(PERF_PLAYERS);
+    perf_begin(PERF_PLAYERS);
+    run_bound_hook(0);
+    perf_end(PERF_PLAYERS);
+}
+
+int
+app_module_inhibits_saver(void)
+{
+    AppInstance *app, *previous;
+    int inhibited;
+
+    if (g_shutdown) return 0;
+    previous = g_call;
+    inhibited = 0;
+    for (app = g_apps; app && !inhibited; app = app->next) {
+        if (app->windows && app->bound_hooks.inhibit_saver) {
+            g_call = app;
+            inhibited = app->bound_hooks.inhibit_saver();
+        }
+    }
+    g_call = previous;
+    return inhibited;
 }
 
 /* Deliver due work. Skip an app whose loop is already on the stack.
@@ -2256,11 +2485,19 @@ app_module_wake(uint32_t context, long until)
 int
 app_module_front_is(const char *id)
 {
-    AppWindow *w;
+    AppInstance *app;
 
-    w = front_window();
-    return id != NULL && w != NULL && w->app != NULL
-           && strcasecmp(w->app->entry.id, id) == 0;
+    app = window_app(ui_get()->active_win);
+    return id != NULL && app != NULL && strcasecmp(app->entry.id, id) == 0;
+}
+
+static AppInstance *
+front_bound_menus(void)
+{
+    AppWindow *w = front_window();
+
+    return w && w->bound && !w->finder_menu && w->app->bound_menus.build ? w->app
+                                                                         : NULL;
 }
 
 uint32_t
@@ -2268,38 +2505,69 @@ app_menu_owner(void)
 {
     AppWindow *w = front_window();
 
-    /* The mixer keeps the Finder bar. Its title stays DOS-Finder. */
-    if (!w || strcasecmp(w->app->entry.id, "MIXER.APP") == 0) return 0;
+    if (!w || w->finder_menu || (w->bound && !w->app->bound_menus.build)) return 0;
     return w->id;
 }
 
 const char *
 app_menu_label(void)
 {
-    AppWindow *w = front_window();
+    AppInstance *app = window_app(ui_get()->active_win);
 
-    return w && w->app->entry.show_label ? w->app->entry.name : "DOS-Finder";
+    return app && app->entry.show_label ? app->entry.name : "DOS-Finder";
+}
+
+void
+app_menu_sync(void)
+{
+    AppInstance *app = front_bound_menus();
+
+    if (app && app->bound_menus.sync) app->bound_menus.sync();
+}
+
+int
+app_menu_checked(int cmd)
+{
+    AppInstance *app = front_bound_menus();
+
+    return app && app->bound_menus.checked ? app->bound_menus.checked(cmd) : -1;
+}
+
+void
+app_menu_begin(void)
+{
+    UiState *ui = ui_get();
+
+    g_bound_menu_window = 0;
+    memset(ui->menus, 0, sizeof(ui->menus));
+    ui->nmenus = 1;
+    menu_build_df(&ui->menus[0]);
 }
 
 void
 app_menu_build(void)
 {
+    AppInstance *app = front_bound_menus();
     AppWindow *w;
     UiState *ui;
     UiMenu *m;
     int i;
 
     w = front_window();
-    if (!w) return;
+    if (!app && !w) return;
     ui = ui_get();
-    ui->nmenus = 0;
-    menu_build_df(&ui->menus[ui->nmenus++]);
-    m = &ui->menus[ui->nmenus++];
-    memset(m, 0, sizeof(*m));
-    strcpy(m->title, "File");
-    menu_add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
-    for (i = 0; i < w->nmenus; i++) {
-        ui->menus[ui->nmenus++] = *w->menus[i];
+    if (app) {
+        g_bound_menu_window = w->id;
+        app->bound_menus.build();
+        app_menu_sync();
+    } else {
+        m = &ui->menus[ui->nmenus++];
+        memset(m, 0, sizeof(*m));
+        strcpy(m->title, "File");
+        menu_add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
+        for (i = 0; i < w->nmenus; i++) {
+            ui->menus[ui->nmenus++] = *w->menus[i];
+        }
     }
     menu_add_window_menu();
     menu_add_help_menu();
@@ -2308,14 +2576,18 @@ app_menu_build(void)
 int
 app_menu_shortcut(int key)
 {
+    AppInstance *app = front_bound_menus();
     AppWindow *w;
     const UiMenuItem *item;
     int i, j;
 
     w = front_window();
-    if (!w || key == 0) return CMD_NONE;
+    if ((!app && (!w || w->finder_menu)) || key == 0) return CMD_NONE;
     if (key == GrKey_Control_W) return CMD_CLOSE;
     if (key == GrKey_Control_Q) return CMD_QUIT;
+    if (app) {
+        return app->bound_menus.shortcut ? app->bound_menus.shortcut(key) : CMD_NONE;
+    }
     for (i = 0; i < w->nmenus; i++) {
         for (j = 0; j < w->menus[i]->nitems; j++) {
             item = ui_menu_row(w->menus[i], j);
@@ -2328,13 +2600,27 @@ app_menu_shortcut(int key)
 int
 app_menu_action(int cmd)
 {
+    AppInstance *app = front_bound_menus();
     AppWindow *w;
     const UiMenuItem *item;
     uint32_t command;
     int i, j;
 
+    if (app) {
+        int handled;
+
+        if (g_call) return 0;
+        g_call = app;
+        handled = app->bound_menus.command(cmd);
+        g_call = NULL;
+        flush_display();
+        flush_dialogs();
+        return handled;
+    }
     w = front_window();
-    if (!w || cmd < CMD_APP_ACTION_BASE || cmd >= CMD_APP_ACTION_BASE + 100) return 0;
+    if (!w || w->finder_menu || cmd < CMD_APP_ACTION_BASE
+        || cmd >= CMD_APP_ACTION_BASE + 100)
+        return 0;
     for (i = 0; i < w->nmenus; i++) {
         for (j = 0; j < w->menus[i]->nitems; j++) {
             item = ui_menu_row(w->menus[i], j);

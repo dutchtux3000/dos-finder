@@ -6,41 +6,14 @@
 #include "shell/connections.h"
 #include "shell/prefs.h"
 #include "host/app_module.h"
-#include "host/host.h"
 #include "host/menuutil.h"
 #include "platform/plat.h"
-
-/* Install list for menu bars that replace the Finder bar.
- * Add a row here when a new application owns the bar while it
- * is front. Leave the Finder bar for tools that do not. */
-static const HostApp *const g_host_apps[] = {&editor_host_app, &picture_host_app,
-                                             &sound_host_app, &cd_host_app};
-
-static const HostApp *
-front_app(int *mode_out)
-{
-    int i, n, mode;
-
-    n = (int)(sizeof(g_host_apps) / sizeof(g_host_apps[0]));
-    for (i = 0; i < n; i++) {
-        mode = g_host_apps[i]->menu_mode();
-        if (mode != 0) {
-            if (mode_out != NULL) {
-                *mode_out = mode;
-            }
-            return g_host_apps[i];
-        }
-    }
-    if (mode_out != NULL) {
-        *mode_out = app_connection_front() ? 6 : 0;
-    }
-    return NULL;
-}
 
 void
 menus_init(void)
 {
     app_menu_init();
+    app_menu_begin();
     menus_build_finder();
 }
 
@@ -128,29 +101,23 @@ menu_marks_changed(void)
 void
 menus_apply_front(void)
 {
-    static int mode = -1;
+    static int was_remote = -1;
     static uint32_t owner;
     uint32_t next_owner;
     const char *label;
-    const HostApp *app;
-    int want;
+    int remote;
 
-    /* 0 finder, 1 editor, 2 picture, 3 calculator, 4 sound, 5 cd,
-     * 6 remote folder, 7 fullscreen picture. */
     next_owner = app_menu_owner();
     label = prefs_menu_title_enabled() ? app_menu_label() : "";
     if (strcmp(ui_get()->menu_context, label) != 0) {
         strcpy(ui_get()->menu_context, label);
         ui_invalidate(0, 0, UI_SCREEN_W, UI_MENUBAR_H);
     }
-    app = next_owner ? NULL : front_app(&want);
-    if (next_owner) {
-        want = 3;
-    }
-    if (want == mode && owner == next_owner) {
-        if (app != NULL && app->sync_menus != NULL) {
-            app->sync_menus();
-        } else if (app == NULL && !next_owner) {
+    remote = !next_owner && app_connection_front();
+    if (owner == next_owner && was_remote == remote) {
+        if (owner) {
+            app_menu_sync();
+        } else {
             finder_menu_sync();
         }
         /* A highlight already invalidates its row. Repaint the open
@@ -164,15 +131,11 @@ menus_apply_front(void)
     }
     ui_menu_close();
     memset(&ui_get()->submenu, 0, sizeof(ui_get()->submenu));
-    mode = want;
+    was_remote = remote;
     owner = next_owner;
+    app_menu_begin();
     if (owner) {
         app_menu_build();
-    } else if (app != NULL) {
-        app->build_menus();
-        if (app->sync_on_build && app->sync_menus != NULL) {
-            app->sync_menus();
-        }
     } else {
         menus_build_finder();
         finder_menu_sync();
@@ -183,8 +146,6 @@ menus_apply_front(void)
 int
 menus_shortcut_command(int key)
 {
-    const HostApp *app;
-
     if (key == GrKey_F1) {
         return CMD_HELP;
     }
@@ -196,10 +157,6 @@ menus_shortcut_command(int key)
         return (key == GrKey_Control_Y || ui_get()->kb_shift) ? CMD_REDO : CMD_UNDO;
     }
     if (app_menu_owner()) return app_menu_shortcut(key);
-    app = front_app(NULL);
-    if (app != NULL && app->shortcut != NULL) {
-        return app->shortcut(key);
-    }
     return finder_menu_shortcut(key);
 }
 
@@ -255,9 +212,6 @@ menus_handle_command(int cmd)
     UiState *ui;
     int front;
 
-    if (cd_menu_command(cmd)) {
-        return;
-    }
     if (cmd >= CMD_WINDOW_BASE && cmd < CMD_WINDOW_BASE + UI_MAX_WINDOWS) {
         ui_window_raise(cmd - CMD_WINDOW_BASE);
         return;
@@ -271,15 +225,6 @@ menus_handle_command(int cmd)
         return;
     }
     if (app_connection_command(cmd)) {
-        return;
-    }
-    if (editor_menu_command(cmd)) {
-        return;
-    }
-    if (picture_menu_command(cmd, front)) {
-        return;
-    }
-    if (sound_menu_command(cmd)) {
         return;
     }
     finder_menu_command(cmd, front);

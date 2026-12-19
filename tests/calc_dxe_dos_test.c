@@ -4,10 +4,12 @@
 #include <mgrxkeys.h>
 #include <dlfcn.h>
 #include <sys/dxe.h>
+#include "apps/help/topics.h"
 #include "finder_app.h"
 #include "fs/fs.h"
 #include "host/activity.h"
 #include "host/app_module.h"
+#include "host/document.h"
 #include "platform/memmeter.h"
 #include "platform/plat.h"
 #include "platform/plat_clip.h"
@@ -168,13 +170,32 @@ menu_command(UiMenu *menu, const char *label)
 }
 
 static void
+check_context_help(UiState *ui, int slot, const char *topic)
+{
+    char log[64];
+    int before, help_slot;
+
+    snprintf(log, sizeof(log), "Reading Help topic %s", topic);
+    before = log_count(log);
+    menus_handle_command(menus_shortcut_command(GrKey_F1));
+    help_slot = ui_window_front();
+    check(help_slot >= 0 && help_slot != slot
+              && ui->windows[help_slot].context_tag == HELP_HELP
+              && log_count(log) == before + 1,
+          "F1 opens the Help topic registered by the front app");
+    if (help_slot >= 0 && help_slot != slot) ui_close_window(help_slot);
+    check(ui_window_front() == slot, "closing Help returns to the app");
+}
+
+static void
 check_mixer_catalog(UiState *ui)
 {
     char source_path[] = "C:/MIXER.APP";
     char *source = source_path;
     const char *main_path = "C:/APPS/MIXER.APP/MAIN.APP";
+    FinderPrefs prefs;
     unsigned long long baseline;
-    int cmd, slot;
+    int cmd, slot, saved_title;
 
     check(!app_catalog_cached("MIXER.APP", NULL, 0)
               && menu_command(&ui->menus[0], "Sound mixer") == CMD_NONE
@@ -193,8 +214,20 @@ check_mixer_catalog(UiState *ui)
         check(slot >= 0 && plat_block_direct_bytes() > baseline,
               "DF pin launches the Mixer DXE");
         if (slot >= 0) {
+            check(ui->windows[slot].context_tag == HELP_MIXER,
+                  "Mixer registers its own context Help topic");
+            check_context_help(ui, slot, "mixer.md");
             fprintf(report, "Sound Mixer DPMI bytes: %llu\n",
                     plat_block_direct_bytes() - baseline);
+            prefs_get(&prefs);
+            saved_title = prefs.menutitle;
+            prefs.menutitle = 1;
+            prefs_set(&prefs);
+            menus_apply_front();
+            check(app_menu_owner() == 0 && strcmp(ui->menu_context, "DOS-Finder") == 0,
+                  "Mixer keeps the Finder bar and title");
+            prefs.menutitle = saved_title;
+            prefs_set(&prefs);
             check(ui_close_window(slot), "Mixer closes through the toolkit");
             app_module_collect();
             check(plat_block_direct_bytes() == baseline,
@@ -417,6 +450,71 @@ check_sdk_picker(UiState *ui, unsigned long long baseline)
 }
 
 static void
+check_sdk_session(UiState *ui, unsigned long long baseline)
+{
+    const char *id = "CHECK.APP";
+    const char *path = "C:/RENAMED.TXT";
+    char app_id[APP_ID_N], saved_path[FS_PATH_N], state[APP_SESSION_STATE_N];
+    DfAppDocument doc;
+    FILE *file;
+    int slot, x, y, cmd;
+
+    file = fopen("C:/SDK.TXT", "w");
+    check(file != NULL, "create a local document for the standalone SDK app");
+    if (!file) return;
+    fputs("SDK session", file);
+    fclose(file);
+    doc = finder_document_open("C:/SDK.TXT");
+    slot = doc ? app_open_bundle_document(id, doc) : -1;
+    if (doc) finder_document_release(doc);
+    check(slot >= 0, "standalone SDK app opens a local document");
+    if (slot < 0) return;
+    menus_apply_front();
+    cmd = menu_command(&ui->menus[2], "Change view");
+    check(ui->menus[0].glyph.draw && ui->menus[0].items[0].command == CMD_ABOUT
+              && cmd != CMD_NONE,
+          "Finder supplies DF beside the standalone app's View menu");
+    check(app_module_capture_document(slot, app_id, saved_path, state)
+              && strcmp(state, "view 2") == 0,
+          "invalid session state leaves the last registered state intact");
+    menus_handle_command(cmd);
+    check(fs_rename("C:/SDK.TXT", "RENAMED.TXT") == 0, "rename the SDK document");
+    app_module_document_moved("C:/SDK.TXT", path);
+    check(log_count("Fixture received document rename") == 1
+              && app_module_capture_document(slot, app_id, saved_path, state)
+              && strcmp(app_id, id) == 0 && strcmp(saved_path, path) == 0
+              && strcmp(state, "view 3") == 0,
+          "SDK app receives the rename and saves its own view with the new path");
+    x = ui->windows[slot].x;
+    y = ui->windows[slot].y;
+    check(session_save_enabled(1) == 0 && session_save_windows() == 0,
+          "Finder saves the independent SDK app's session");
+    ui_close_window(slot);
+    app_module_collect();
+    check(app_module_open_saved_document(id, "C:/SDK.TXT", "view 3") < 0,
+          "restore skips a missing document");
+    check(app_module_open_saved_document(id, path, "unrecognized") < 0
+              && plat_block_direct_bytes() == baseline,
+          "the SDK app rejects unknown state and releases its image");
+    session_load();
+    session_restore();
+    slot = ui_window_front();
+    check(slot >= 0 && app_module_front_is(id)
+              && log_count("Fixture received restored view") == 1
+              && ui->windows[slot].x == x && ui->windows[slot].y == y
+              && app_module_capture_document(slot, app_id, saved_path, state)
+              && strcmp(saved_path, path) == 0 && strcmp(state, "view 3") == 0,
+          "session restore reopens the original SDK app, view and placement");
+    if (slot >= 0 && app_module_front_is(id)) {
+        menus_apply_front();
+        check_context_help(ui, slot, "calc.md");
+        ui_close_window(slot);
+    }
+    app_module_collect();
+    check(plat_block_direct_bytes() == baseline, "restored SDK app unloads on close");
+}
+
+static void
 confirm_exit(void)
 {
     UiState *ui = ui_get();
@@ -542,6 +640,9 @@ main(int argc, char **argv)
         if (slot < 0) break;
         menus_apply_front();
         if (i == 0) {
+            check(ui->windows[slot].context_tag == HELP_CALC,
+                  "Calculator registers its own context Help topic");
+            check_context_help(ui, slot, "calc.md");
             fprintf(report, "Calculator DPMI bytes: %llu\n", loaded - baseline);
             check(ui->menu_context[0] == '\0',
                   "default config hides the Calculator title");
@@ -611,7 +712,7 @@ main(int argc, char **argv)
         app_module_collect();
         check(plat_block_direct_bytes() == baseline, "SDK fixture unloads");
         check(app_launch_file("C:/APPS/PEER.APP") == 1,
-              "second bundle owns separate settings");
+              "ABI 1.0 bundle opens with separate settings");
         check(ui_close_window(ui->active_win), "second bundle closes");
         app_module_collect();
     }
@@ -634,6 +735,7 @@ main(int argc, char **argv)
     dlunregsym(registered);
     check_failed_init_activities(ui, baseline);
     check_sdk_picker(ui, baseline);
+    check_sdk_session(ui, baseline);
     app_launch_id("CALC.APP");
     check(plat_block_direct_bytes() > baseline,
           "Calculator can reopen before shutdown");

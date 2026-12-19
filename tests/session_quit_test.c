@@ -10,6 +10,7 @@ static UiState test_ui;
 static int quit_answer, answers[4], nanswers, queried, saves, snapshots, fail_snapshot;
 static int failure_answer, failure_prompts;
 static int folder_closes, mixer_saves, sdk_allows_exit = 1;
+static int dos, pending, reboot_request, boot_panels, ended_panels;
 
 static int
 close_folder(UiWindow *window)
@@ -27,12 +28,20 @@ ui_get(void)
 int
 app_module_confirm_shutdown(void)
 {
-    return sdk_allows_exit;
+    int i;
+
+    if (!sdk_allows_exit) return 0;
+    for (i = 0; i < 2; i++) {
+        if (!editor_confirm_close(&test_ui.windows[i])) return 0;
+    }
+    return 1;
 }
 int
 ui_confirm(const char *msg, const char *a, const char *b)
 {
-    assert(strcmp(a, "Cancel") == 0 && strcmp(b, "Quit") == 0);
+    assert(strcmp(a, "Cancel") == 0);
+    assert(strcmp(b, "Quit") == 0 || strcmp(b, "Reboot") == 0
+           || strcmp(b, "Shut Down") == 0);
     if (strstr(msg, "Cannot save open windows")) {
         assert(snapshots > 0 && !app_should_quit());
         assert(test_ui.windows[0].in_use && test_ui.windows[1].in_use);
@@ -41,6 +50,51 @@ ui_confirm(const char *msg, const char *a, const char *b)
     }
     return quit_answer;
 }
+int
+plat_is_dos(void)
+{
+    return dos;
+}
+
+int
+app_run_pending(void)
+{
+    return pending;
+}
+
+int
+app_queue_power(int reboot)
+{
+    pending = 1;
+    reboot_request = reboot;
+    return 1;
+}
+
+void
+boot_power_begin(int reboot)
+{
+    (void)reboot;
+    boot_panels++;
+}
+
+void
+boot_step(const char *status, int done, int total)
+{
+    (void)status;
+    assert(done > 0 && done <= total);
+}
+
+void
+boot_end(void)
+{
+    ended_panels++;
+}
+
+void
+ui_frame(void)
+{
+}
+
 int
 ui_confirm3(const char *msg, const char *a, const char *b, const char *c)
 {
@@ -143,7 +197,6 @@ main(void)
         test_ui.windows[i].in_use = 1;
         test_ui.windows[i].kind = UI_WK_DOCUMENT;
         test_ui.windows[i].model = d;
-        test_ui.windows[i].close_query = editor_close_query;
     }
     test_ui.windows[2].in_use = 1;
     test_ui.windows[2].kind = UI_WK_FOLDER;
@@ -180,10 +233,11 @@ main(void)
     assert(app_should_quit() && saves == 1 && snapshots == 2 && queried == 1);
     assert(mixer_saves == 1);
     assert(failure_prompts == 2);
-    assert(!test_ui.windows[0].in_use && !test_ui.windows[1].in_use);
+    assert(test_ui.windows[0].in_use && test_ui.windows[1].in_use);
     assert(!test_ui.windows[2].in_use && folder_closes == 1);
     g_quit = 0;
     for (i = 0; i < 2; i++) {
+        editor_dispose(&test_ui.windows[i]);
         d = (EditorDoc *)calloc(1, sizeof(*d));
         assert(d);
         strcpy(d->path, "C:/SAVED.TXT");
@@ -194,7 +248,32 @@ main(void)
     app_request_quit();
     assert(app_should_quit() && snapshots == 3 && failure_prompts == 2
            && mixer_saves == 2);
-    assert(!test_ui.windows[0].in_use && !test_ui.windows[1].in_use);
+    assert(test_ui.windows[0].in_use && test_ui.windows[1].in_use);
+
+    g_quit = 0;
+    app_request_power(0);
+    assert(!pending && snapshots == 3 && boot_panels == 0);
+    dos = 1;
+    quit_answer = 1;
+    app_request_power(1);
+    assert(!pending && snapshots == 3 && boot_panels == 0);
+    quit_answer = 2;
+    sdk_allows_exit = 0;
+    app_request_power(0);
+    assert(!pending && snapshots == 3 && boot_panels == 0);
+    sdk_allows_exit = 1;
+    fail_snapshot = 1;
+    failure_answer = 1;
+    app_request_power(0);
+    assert(!pending && snapshots == 4 && boot_panels == 1 && ended_panels == 1);
+    fail_snapshot = 0;
+    app_request_power(1);
+    assert(pending && reboot_request && snapshots == 5 && boot_panels == 2);
+    app_request_power(0);
+    assert(reboot_request && snapshots == 5);
+    for (i = 0; i < 2; i++) {
+        editor_dispose(&test_ui.windows[i]);
+    }
     puts("session_quit_test ok");
     return 0;
 }

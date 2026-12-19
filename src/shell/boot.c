@@ -2,6 +2,7 @@
 #include <string.h>
 #include "ui/finderui.h"
 #include "shell/app.h"
+#include "shell/types.h"
 
 #define BOOT_PAUSE_MS  150
 #define BOOT_STATUS_N  64
@@ -11,6 +12,7 @@
 #define BOOT_TITLE_Y   24
 #define BOOT_STATUS_Y  56
 #define BOOT_BAR_Y     76
+#define POWER_PANEL_W  410
 
 typedef struct {
     int x, y, w, h;
@@ -25,6 +27,7 @@ static int g_wmend;
 static int g_done;
 static int g_total;
 static int g_synced_back;
+static const char *g_power_title;
 static char g_status[BOOT_STATUS_N];
 
 static void boot_paint_full(void);
@@ -108,11 +111,17 @@ boot_draw_chrome(const BootGeom *g)
     ow = g->w + 2 * UI_DIALOG_FRAME;
     oh = g->h + 2 * UI_DIALOG_FRAME;
 
-    ui_fill_desktop(0, 0, UI_SCREEN_W - 1, UI_SCREEN_H - 1);
+    if (g_power_title != NULL) {
+        ui_fill_black(0, 0, UI_SCREEN_W - 1, UI_SCREEN_H - 1);
+    } else {
+        ui_fill_desktop(0, 0, UI_SCREEN_W - 1, UI_SCREEN_H - 1);
+    }
     ui_draw_modal_frame(ox, oy, ow, oh);
 
-    ui_icon_blit(g->x + BOOT_ICON_X, g->y + BOOT_ICON_Y, icon_finder(), 0);
-    ui_text(g->text_x, g->y + BOOT_TITLE_Y, "DOS Finder", GrBlack(), GrWhite());
+    ui_icon_blit(g->x + BOOT_ICON_X, g->y + BOOT_ICON_Y,
+                 g_power_title != NULL ? icon_power() : icon_finder(), 0);
+    ui_text(g->text_x, g->y + BOOT_TITLE_Y,
+            g_power_title != NULL ? g_power_title : "DOS Finder", GrBlack(), GrWhite());
 }
 
 static void
@@ -146,7 +155,7 @@ boot_paint_full(void)
 {
     BootGeom g;
     GrContext saved;
-    int pushed, mb;
+    int pushed, mb, dark;
 
     if (!g_open) {
         return;
@@ -158,8 +167,11 @@ boot_paint_full(void)
     if (!pushed) {
         mb = GrMouseBlock(NULL, 0, 0, GrMaxX(), GrMaxY());
     }
+    dark = ui_dark();
+    if (g_power_title != NULL) ui_set_dark(FINDER_FALSE);
     boot_draw_chrome(&g);
     boot_draw_progress(&g);
+    if (g_power_title != NULL) ui_set_dark(dark);
     boot_pop(&saved, pushed);
     if (!pushed) {
         GrMouseUnBlock(mb);
@@ -172,7 +184,7 @@ boot_paint_progress(void)
 {
     BootGeom g;
     GrContext saved;
-    int pushed, mb;
+    int pushed, mb, dark;
 
     if (!g_open) {
         return;
@@ -184,7 +196,10 @@ boot_paint_progress(void)
     if (!pushed) {
         mb = GrMouseBlock(NULL, g.dirty_x1, g.dirty_y1, g.dirty_x2, g.dirty_y2);
     }
+    dark = ui_dark();
+    if (g_power_title != NULL) ui_set_dark(FINDER_FALSE);
     boot_draw_progress(&g);
+    if (g_power_title != NULL) ui_set_dark(dark);
     boot_pop(&saved, pushed);
     if (!pushed) {
         GrMouseUnBlock(mb);
@@ -207,8 +222,8 @@ boot_pump(void)
     }
 }
 
-void
-boot_begin(void)
+static void
+boot_begin_panel(const char *power_title)
 {
     g_open = 1;
     g_wmend = 0;
@@ -216,11 +231,48 @@ boot_begin(void)
     g_total = 1;
     g_synced_back = 0;
     g_status[0] = '\0';
+    g_power_title = power_title;
     icons_init();
     GrMouseEraseCursor();
     boot_paint_full();
     GrSleep(BOOT_PAUSE_MS);
     boot_pump();
+}
+
+void
+boot_begin(void)
+{
+    boot_begin_panel(NULL);
+}
+
+void
+boot_power_begin(int reboot)
+{
+    boot_begin_panel(reboot ? "Rebooting..." : "Shutting down...");
+}
+
+void
+boot_power_result(const char *message, int can_reboot)
+{
+    const char *prompt = "Press R to reboot.";
+    int x, y, prompt_x;
+
+    x = (UI_SCREEN_W - POWER_PANEL_W) / 2;
+    y = (UI_SCREEN_H - UI_BOOT_H) / 2;
+    prompt_x =
+        (UI_SCREEN_W
+         - GrFontStringWidth(&GrFont_PC6x8, prompt, (int)strlen(prompt), GR_BYTE_TEXT))
+        / 2;
+    ui_fill_black(0, 0, UI_SCREEN_W - 1, UI_SCREEN_H - 1);
+    ui_draw_modal_frame(x - UI_DIALOG_FRAME, y - UI_DIALOG_FRAME,
+                        POWER_PANEL_W + 2 * UI_DIALOG_FRAME,
+                        UI_BOOT_H + 2 * UI_DIALOG_FRAME);
+    ui_icon_blit(x + BOOT_ICON_X, y + BOOT_ICON_Y, icon_power(), 0);
+    ui_text(x + BOOT_TEXT_X, y + BOOT_TITLE_Y, message, GrBlack(), GrWhite());
+    if (can_reboot) {
+        ui_text_font(&GrFont_PC6x8, prompt_x, y + BOOT_BAR_Y, prompt, GrBlack(),
+                     GrWhite());
+    }
 }
 
 void

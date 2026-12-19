@@ -1,10 +1,10 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
-#include "shell/menus.h"
 #include "shell/prefs.h"
+#include "apps/sound/menu.h"
 #include "apps/sound/sound.h"
-#include "host/host.h"
+#include "host/app_module.h"
 #include "host/menuutil.h"
 
 static const char *
@@ -13,18 +13,13 @@ sound_menu_play_label(void)
     return sound_is_playing() ? "Pause" : "Play";
 }
 
-void
-menus_build_sound(void)
+static void
+build_sound_menu(void)
 {
     UiState *ui;
     UiMenu *m;
 
     ui = ui_get();
-    ui->nmenus = 0;
-
-    m = &ui->menus[ui->nmenus++];
-    menu_build_df(m);
-
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "File");
@@ -40,9 +35,6 @@ menus_build_sound(void)
     menu_add_item(m, "Stop", GrKey_Control_S, 'S', 0, CMD_SND_STOP);
     menu_add_sep(m);
     menu_add_item(m, "Always keep on playing", 0, 0, 0, CMD_SND_SOUNDBG);
-
-    menu_add_window_menu();
-    menu_add_help_menu();
 }
 
 /* Play becomes Pause while the file is playing. Invalidate an open
@@ -85,12 +77,6 @@ sound_sync_controls(void)
 }
 
 static int
-sound_mode(void)
-{
-    return sound_front_is() ? 4 : 0;
-}
-
-static int
 sound_shortcut(int key)
 {
     if (key == GrKey_Space) {
@@ -99,20 +85,16 @@ sound_shortcut(int key)
     switch (key) {
     case GrKey_Control_O:
         return CMD_OPEN;
-    case GrKey_Control_W:
-        return CMD_CLOSE;
     case GrKey_Control_I:
         return CMD_SND_INFO;
     case GrKey_Control_S:
         return CMD_SND_STOP;
-    case GrKey_Control_Q:
-        return CMD_QUIT;
     default:
         return CMD_NONE;
     }
 }
 
-int
+static int
 sound_menu_command(int cmd)
 {
     if (!sound_front_is()) {
@@ -139,7 +121,7 @@ sound_menu_command(int cmd)
     }
 }
 
-int
+static int
 sound_menu_checked(int cmd)
 {
     FinderPrefs pref;
@@ -151,5 +133,12 @@ sound_menu_checked(int cmd)
     return pref.soundbg ? 1 : 0;
 }
 
-const HostApp sound_host_app = {
-    "Sound", sound_mode, menus_build_sound, sound_sync_controls, 0, sound_shortcut};
+int
+sound_register_menus(void)
+{
+    static const AppBoundMenus menus = {build_sound_menu, sound_sync_controls,
+                                        sound_menu_checked, sound_shortcut,
+                                        sound_menu_command};
+
+    return app_module_set_bound_menus(&menus);
+}

@@ -17,7 +17,7 @@
 #define NAV_GAP 4
 #define SELECTOR_GAP 8
 #define SELECTOR_OFFSET (2 * NAV_W + NAV_GAP + SELECTOR_GAP)
-#define ROW 18
+#define ROW 16
 
 enum { HELP_NO_PAGE = HELP_COUNT };
 
@@ -273,7 +273,7 @@ popup_close(UiWindow *w)
     int x, y, width;
 
     selector_rect(w, &x, &y, &width);
-    ui_invalidate(x, y, width, ROW + 2);
+    ui_invalidate(x, y, width, UI_BTN_H + 2);
     ui_invalidate(w->pop_x, w->pop_y, w->pop_w + UI_SHADOW, w->pop_h + UI_SHADOW);
     w->pop_open = FINDER_FALSE;
     g_hilite = -1;

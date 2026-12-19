@@ -1,0 +1,27 @@
+#ifndef FINDER_PICTURE_MENU_H
+#define FINDER_PICTURE_MENU_H
+
+#include "shell/menus.h"
+
+enum {
+    CMD_PIC_INFO = CMD_APP_ACTION_BASE + 1,
+    CMD_PIC_HALF,
+    CMD_PIC_FULL,
+    CMD_PIC_DOUBLE,
+    CMD_PIC_FILL,
+    CMD_PIC_FIT,
+    CMD_PIC_PREV,
+    CMD_PIC_NEXT,
+    CMD_PIC_ROT_CCW,
+    CMD_PIC_ROT_CW,
+    CMD_PIC_FULLSCREEN,
+    CMD_PIC_SLIDESHOW_5,
+    CMD_PIC_SLIDESHOW_10,
+    CMD_PIC_SLIDESHOW_30,
+    CMD_PIC_SLIDESHOW_60,
+    CMD_PIC_SLIDESHOW_STOP
+};
+
+int picture_register_menus(void);
+
+#endif

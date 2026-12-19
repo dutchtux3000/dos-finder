@@ -1,5 +1,6 @@
 #include "shell/window.h"
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +10,7 @@
 #include "shell/prefs.h"
 #include "apps/editor/editor.h"
 #include "apps/picture/picture.h"
+#include "host/app_module.h"
 #include "platform/plat.h"
 
 #define SESSION_LINE_N 512
@@ -24,6 +26,7 @@ typedef struct {
     int scroll_x, scroll_y;
     unsigned caret;
     char app_id[APP_ID_N];
+    char state[APP_SESSION_STATE_N];
 } SavedWindow;
 
 static int g_enabled;
@@ -99,15 +102,16 @@ valid_path(const char *path)
 static int
 parse_position(const char *s, SavedWindow *out)
 {
-    long v[3];
+    unsigned long v[3];
+    unsigned long max_offset = out->kind == 'D' ? ED_MAX_BYTES : UINT_MAX;
     char *end;
     int i;
 
     for (i = 0; i < 3; i++) {
         errno = 0;
-        v[i] = strtol(s, &end, 10);
-        if (s == end || errno == ERANGE || v[i] < 0
-            || v[i] > (i == 2 ? (long)ED_MAX_BYTES : 10000000L)
+        v[i] = strtoul(s, &end, 10);
+        if (s == end || errno == ERANGE || *s < '0' || *s > '9'
+            || v[i] > (i == 2 ? max_offset : 10000000UL)
             || (i < 2 ? *end != ' ' : *end != '\0')) {
             return 0;
         }
@@ -120,20 +124,13 @@ parse_position(const char *s, SavedWindow *out)
 }
 
 static int
-valid_app_id(const char *s)
+valid_state(const char *state)
 {
-    int n, i;
-    char c;
+    size_t i, n = strlen(state);
 
-    if (s == NULL || s[0] == '\0') return 0;
-    n = (int)strlen(s);
-    if (n >= APP_ID_N) return 0;
+    if (!n || n >= APP_SESSION_STATE_N) return 0;
     for (i = 0; i < n; i++) {
-        c = s[i];
-        if (c >= 'A' && c <= 'Z') continue;
-        if (c >= '0' && c <= '9') continue;
-        if (c == '.' || c == '_') continue;
-        return 0;
+        if ((unsigned char)state[i] < 32 || (unsigned char)state[i] > 126) return 0;
     }
     return 1;
 }
@@ -147,7 +144,8 @@ parse_window(char *s, SavedWindow *out)
 
     memset(out, 0, sizeof(*out));
     out->kind = *s++;
-    if ((out->kind != 'F' && out->kind != 'D' && out->kind != 'P' && out->kind != 'R')
+    if ((out->kind != 'F' && out->kind != 'D' && out->kind != 'P' && out->kind != 'R'
+         && out->kind != 'V' && out->kind != 'A')
         || *s++ != '\t') {
         return 0;
     }
@@ -162,9 +160,10 @@ parse_window(char *s, SavedWindow *out)
     }
     if (!(out->kind == 'R' ? *s == '@' && strlen(s) < UI_PATH_N && !strpbrk(s, "\r\n\t")
                            : valid_path(s))
-        || v[2] < 1 || v[3] < 1 || v[2] > 8192 || v[3] > 8192 || v[4] < 0 || v[4] > 1
-        || v[5] < 0 || v[5] > 3 || v[6] < 0 || v[6] > 1 || v[7] < PIC_ZOOM_HALF
-        || v[7] > PIC_ZOOM_FIT || v[8] < 0 || v[8] > 1 || v[13] < 0 || v[13] > 1
+        || v[2] < 1 || v[3] < 1 || v[2] > 8192 || v[3] > 8192 || v[4] < 0
+        || v[4] > (out->kind == 'V' ? 2 : 1) || v[5] < 0 || v[5] > 3 || v[6] < 0
+        || v[6] > 1 || v[7] < PIC_ZOOM_HALF || v[7] > PIC_ZOOM_FIT || v[8] < 0
+        || v[8] > 1 || v[13] < 0 || v[13] > 1
         || (v[8] && (v[11] < 1 || v[12] < 1 || v[11] > 8192 || v[12] > 8192))) {
         return 0;
     }
@@ -192,7 +191,7 @@ session_load(void)
     FILE *fp;
     char host[PLAT_PATH_N], line[SESSION_LINE_N];
     size_t n;
-    int c, error;
+    int c, error, record;
     unsigned long started;
 
     g_enabled = g_desktop = g_count = 0;
@@ -212,9 +211,11 @@ session_load(void)
         log_result(started, "load", host, EINVAL, 0);
         return;
     }
+    record = -1;
     while (fgets(line, sizeof(line), fp) != NULL) {
         n = strlen(line);
         if (n == sizeof(line) - 1 && line[n - 1] != '\n') {
+            if (strncmp(line, "window=", 7) == 0) record = -1;
             while ((c = fgetc(fp)) != EOF && c != '\n') {
             }
             continue;
@@ -230,15 +231,20 @@ session_load(void)
             g_desktop = 1;
         } else if (strcmp(line, "desktop=0") == 0) {
             g_desktop = 0;
-        } else if (strncmp(line, "window=", 7) == 0 && g_count < UI_MAX_WINDOWS
-                   && parse_window(line + 7, &g_windows[g_count])) {
-            g_count++;
-        } else if (g_count > 0 && strncmp(line, "position=", 9) == 0) {
-            parse_position(line + 9, &g_windows[g_count - 1]);
-        } else if (g_count > 0 && strncmp(line, "app=", 4) == 0
-                   && valid_app_id(line + 4)) {
-            strncpy(g_windows[g_count - 1].app_id, line + 4, APP_ID_N - 1);
-            g_windows[g_count - 1].app_id[APP_ID_N - 1] = '\0';
+        } else if (strncmp(line, "window=", 7) == 0) {
+            record = -1;
+            if (g_count < UI_MAX_WINDOWS
+                && parse_window(line + 7, &g_windows[g_count])) {
+                record = g_count++;
+            }
+        } else if (record >= 0 && strncmp(line, "position=", 9) == 0) {
+            parse_position(line + 9, &g_windows[record]);
+        } else if (record >= 0 && strncmp(line, "app=", 4) == 0
+                   && app_catalog_id_valid(line + 4)) {
+            strcpy(g_windows[record].app_id, line + 4);
+        } else if (record >= 0 && strncmp(line, "state=", 6) == 0
+                   && valid_state(line + 6)) {
+            strcpy(g_windows[record].state, line + 6);
         }
     }
     error = ferror(fp) ? (errno ? errno : EIO) : 0;
@@ -290,7 +296,10 @@ write_session(int enabled, const SavedWindow *list, int count, int desktop)
         if (s->app_id[0] != '\0') {
             fprintf(fp, "app=%s\n", s->app_id);
         }
-        if (g_run_dir != NULL) {
+        if (s->state[0]) {
+            fprintf(fp, "state=%s\n", s->state);
+        }
+        if (g_run_dir != NULL || s->kind == 'V' || s->kind == 'A') {
             fprintf(fp, "position=%d %d %u\n", s->scroll_x, s->scroll_y, s->caret);
         }
     }
@@ -343,24 +352,22 @@ capture_window(const UiWindow *w, SavedWindow *s)
     const FolderView *m;
 
     memset(s, 0, sizeof(*s));
-    if (!w->in_use || w->model == NULL) return 0;
+    if (!w->in_use) return 0;
     if (w->kind == UI_WK_FOLDER) {
+        if (!w->model) return 0;
         m = (const FolderView *)w->model;
         s->kind = g_remote_id && g_remote_id(m->path) ? 'R' : 'F';
         strcpy(s->path, m->path);
         s->view = m->view;
         s->sort = m->sort;
         s->dir = m->sort_dir;
-    } else if (w->kind == UI_WK_DOCUMENT) {
-        if (!editor_window_state(w, s->path, sizeof(s->path), &s->caret)) return 0;
-        s->kind = 'D';
-        strncpy(s->app_id, "EDITOR.APP", sizeof(s->app_id) - 1);
-    } else if (w->kind == UI_WK_PICTURE) {
-        s->kind = 'P';
-        if (!picture_window_state(w, s->path, sizeof(s->path), &s->scale)) return 0;
-        strncpy(s->app_id, "PICTURE.APP", sizeof(s->app_id) - 1);
     } else {
-        return 0;
+        if (!app_module_capture_document((int)(w - ui_get()->windows), s->app_id,
+                                         s->path, s->state)
+            || !app_catalog_id_valid(s->app_id) || !valid_state(s->state)) {
+            return 0;
+        }
+        s->kind = 'A';
     }
     if (s->kind != 'R'
         && (!valid_path(s->path) || (g_is_transient && g_is_transient(s->path)))) {
@@ -433,6 +440,36 @@ session_load_run(const char *dir)
     g_run_restore = 1;
 }
 
+/* Version 1 used three kind codes and numeric slots for app state. */
+static const char *
+saved_document_app(const SavedWindow *saved, char *state)
+{
+    const char *legacy;
+
+    switch (saved->kind) {
+    case 'A':
+        if (!saved->app_id[0] || !saved->state[0]) return NULL;
+        strcpy(state, saved->state);
+        return saved->app_id;
+    case 'D':
+        legacy = "EDITOR.APP";
+        snprintf(state, APP_SESSION_STATE_N, "1 %u", saved->caret);
+        break;
+    case 'P':
+        legacy = "PICTURE.APP";
+        snprintf(state, APP_SESSION_STATE_N, "1 %d", saved->scale);
+        break;
+    case 'V':
+        legacy = "VIEWER.APP";
+        snprintf(state, APP_SESSION_STATE_N, "1 %d %d %u", saved->view, saved->dir,
+                 saved->caret);
+        break;
+    default:
+        return NULL;
+    }
+    return !saved->app_id[0] || !strcmp(saved->app_id, legacy) ? legacy : NULL;
+}
+
 void
 session_restore(void)
 {
@@ -442,6 +479,8 @@ session_restore(void)
     const SavedWindow *s;
     int i, idx, front, held, count, attempts, j, run_restore;
     unsigned long started, one, attempted[UI_MAX_WINDOWS], id;
+    char state[APP_SESSION_STATE_N];
+    const char *app_id;
 
     if (!g_enabled && !g_run_restore) return;
     run_restore = g_run_restore;
@@ -459,24 +498,16 @@ session_restore(void)
         s = &g_windows[i];
         one = plat_msec();
         plat_log("windows restore entry begin kind=%c path=%s", s->kind, s->path);
-        if (s->kind == 'P' || s->kind == 'D') {
-            const char *app_id;
-            const char *builtin;
-
-            builtin = s->kind == 'P' ? "PICTURE.APP" : "EDITOR.APP";
-            app_id = s->app_id[0] != '\0' ? s->app_id : builtin;
-            if (strcmp(app_id, builtin) != 0) {
+        app_id = NULL;
+        if (s->kind != 'R' && s->kind != 'F') {
+            app_id = saved_document_app(s, state);
+            if (!app_id) {
                 plat_log_step(one, "windows restore %s: skipped (app unavailable)",
                               s->path);
                 continue;
             }
         }
-        if (s->kind == 'P' && finder_screen_bpp() < 8) {
-            plat_log_step(one, "windows restore %s: skipped (fewer than 256 colors)",
-                          s->path);
-            continue;
-        }
-        if (s->kind != 'R' && !fs_exists(s->path)) {
+        if (s->kind == 'F' && !fs_exists(s->path)) {
             plat_log_step(one, "windows restore %s: skipped (path unavailable)",
                           s->path);
             continue;
@@ -501,19 +532,8 @@ session_restore(void)
                 continue;
             }
             idx = app_open_folder(s->path, s->x, s->y);
-        } else if (s->kind == 'P') {
-            idx = picture_open_path(s->path);
         } else {
-            /* A replaced file must not change the saved window's kind. */
-            if (fs_is_dir(s->path) || fs_is_image_name(s->path)
-                || (fs_is_app_name(s->path)
-                    && plat_pathcasecmp(strrchr(s->path, '.'), ".BAT") != 0)
-                || fs_zip_is_file(s->path) || fs_zip_is_inside(s->path)) {
-                plat_log_step(one, "windows restore %s: skipped (no longer a document)",
-                              s->path);
-                continue;
-            }
-            idx = editor_open_text(s->path);
+            idx = app_module_open_saved_document(app_id, s->path, state);
         }
         if (idx < 0 || idx >= UI_MAX_WINDOWS) {
             plat_log_step(one, "windows restore %s: result=%d (failed or cancelled)",
@@ -530,8 +550,6 @@ session_restore(void)
                 folder_state_sort(m);
                 folder_state_record_view(m);
             }
-        } else if (s->kind == 'P') {
-            picture_set_zoom(s->scale);
         }
         w->x = s->x;
         w->y = s->y;
@@ -544,10 +562,8 @@ session_restore(void)
         w->rest_h = s->rh;
         w->scroll_x = s->scroll_x;
         w->scroll_y = s->scroll_y;
-        if (s->kind == 'D') {
-            editor_restore_caret(w, s->caret);
-        }
         ui_clamp_windows();
+        if (app_id) app_module_restore_document(idx, state);
         if (s->active) {
             front = idx;
         }

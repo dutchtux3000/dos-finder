@@ -16,7 +16,6 @@ int picture_open_path(const char *logical);
 /* Replace the image in this window, keeping its zoom. Returns 1 on success. */
 int picture_replace_path(struct UiWindow *w, const char *logical);
 /* Release archive spills before unloading the UI for a program launch. */
-void picture_shutdown(void);
 
 /* The screen mode changed and the palette was rebuilt. Icons are
  * already allocated again. Remap open pictures, or close them when
@@ -26,10 +25,8 @@ void picture_rebind(void);
 /* 256-color mode: write the focused picture's colors into the palette
  * slots past the 16 UI colors. A different picture replaces them.
  * The 16 UI colors are left alone. 16-bit and 32-bit do nothing. */
-void picture_sync_palette(void);
 
 /* A renamed path. Same prefix rule as open folders and documents. */
-void picture_retarget(const char *oldp, const char *newp);
 
 /* 1 when the front window is a picture. Desktop focus is 0. */
 int picture_front_is(void);

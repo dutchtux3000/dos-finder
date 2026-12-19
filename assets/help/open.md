@@ -1,5 +1,7 @@
 # Open
 
+Choose **File > View file** (F3) to [inspect a file](viewer.md) in text, binary or hex view.
+
 The Open picker chooses a file to view or edit. It appears when an Open
 command needs a file name, including **Ctrl+O** in a document, picture,
 or sound window. It keeps the calling window open until you finish the choice.
@@ -24,8 +26,9 @@ EXE, COM, and BAT files ask for confirmation before running on DOS. Choose
 **Run** to start the program or **Cancel** to stay in Finder. A BAT file
 also offers **Edit**, which opens it in the [editor](editor.md).
 
-**File > Open With...** chooses an application for one local file or one
-file inside a zip. The list shows the applications for that type, and the
+**File > Open With...** lets you choose [Viewer](viewer.md) for any
+single file. For local files and files inside a zip, the list also
+shows other applications for that type, and the
 current choice is marked. **Open** uses the application once. **Always
 use this app for .PNG files** saves the choice after the file opens.
 Cancel leaves the previous application. A file with no extension does not
@@ -41,8 +44,9 @@ the first 512 bytes is not text, and Finder then offers Open With.
 document icon. A .DOC file that is not text is rejected. .MID and .MIDI
 files use the MIDI icon.
 
-Remote files still open with a double-click or **File > Open**. Open With
-applies to local files and to files inside a zip.
+For programs, zip archives and remote files, **Open With...** offers
+Viewer for one use. Double-click and **File > Open** keep their usual
+behavior.
 
 ## Running a program
 Finder asks about unsaved documents before running a program. Canceling
@@ -59,7 +63,7 @@ the launcher shows only "Press any key to return to DOS-finder...".
 Press a new key to return to Finder. The same prompt appears after a
 failed launch; completion status and errors stay in the optional log.
 
-Finder restores folders, saved text documents, and pictures where their
+Finder restores folders, saved text documents, pictures and Viewer windows where their
 files are still available. It keeps their order, frames, zoomed frames,
 folder views and sorting, picture scale, scroll positions, text caret,
 and desktop or window focus. This works even when remembering windows is

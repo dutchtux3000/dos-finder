@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include <string.h>
 #include <mgrx.h>
 #include "platform/plat_clip.h"
@@ -5,7 +6,7 @@
 void
 plat_clip_init(void)
 {
-    GrSetClipBoardMaxChars(32000);
+    GrSetClipBoardMaxChars(PLAT_CLIP_MAX_CHARS);
 }
 
 int
@@ -58,5 +59,6 @@ plat_clip_get(char *out, int maxlen)
         return 0;
     }
     memcpy(out, p, (size_t)n);
+    free(p);
     return n;
 }

@@ -263,4 +263,4 @@ Third-party libraries keep their own licenses. MGRX (LGPL) and CWSDPMI (GPL) are
 
 Screenshots under `docs/references/ui/` are visual references only. Do not copy Apple ROM fonts, icons, or trademarks.
 
-Icons in `gfx/icons/` are original DOS Finder artwork, or they come from [Retro computer icons set (110 icons)](https://gdainti.itch.io/retro-computer-icons-set-110-icons) by gdainti, which includes the DOS Finder icon, and from [Canberra95](https://codeberg.org/irasponsible/canberra95).
+Icons in `gfx/icons/` are original DOS Finder artwork, or they come from [Retro computer icons set (110 icons)](https://gdainti.itch.io/retro-computer-icons-set-110-icons) by gdainti, which includes the DOS Finder icon and the power-screen computer icon, and from [Canberra95](https://codeberg.org/irasponsible/canberra95).

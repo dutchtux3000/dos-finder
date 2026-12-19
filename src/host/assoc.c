@@ -1,5 +1,6 @@
 #include <string.h>
 #include <strings.h>
+#include "apps/viewer/viewer.h"
 #include "host/assoc.h"
 #include "host/app_module.h"
 #include "apps/picture/picext.h"
@@ -36,6 +37,7 @@ static const struct {
 
 static AssocClaim g_cache[APP_CLAIM_MAX];
 static int g_cache_n;
+static int g_viewer_installed;
 static AssocClaim g_pending[APP_EXT_MAX];
 static int g_pending_n;
 static char g_pending_id[APP_ID_N];
@@ -319,6 +321,8 @@ claims_ext(const AssocClaim *claims, int n, const char *app, const char *ext)
 {
     int i;
 
+    /* Viewer accepts explicit choices without competing for the default. */
+    if (same_text(app, VIEWER_APP_ID) && ext && ext[0]) return assoc_viewer_available();
     for (i = 0; i < n; i++) {
         if (same_text(claims[i].app, app) && same_text(claims[i].ext, ext)) {
             return 1;
@@ -471,6 +475,7 @@ void
 assoc_cache_reset(void)
 {
     g_cache_n = 0;
+    g_viewer_installed = FINDER_FALSE;
     memset(g_cache, 0, sizeof(g_cache));
     assoc_parse_abort();
 }
@@ -556,6 +561,10 @@ assoc_parse_commit(void)
         assoc_parse_abort();
         return;
     }
+    /* Viewer has no extension rows but accepts any file by explicit choice. */
+    if (same_text(g_pending_id, VIEWER_APP_ID)) {
+        g_viewer_installed = FINDER_TRUE;
+    }
     for (i = 0; i < g_pending_n && g_cache_n < APP_CLAIM_MAX; i++) {
         g_cache[g_cache_n] = g_pending[i];
         copy_cap(g_cache[g_cache_n].app, APP_ID_N, g_pending_id);
@@ -621,6 +630,12 @@ assoc_collect(AssocClaim *out, int cap)
         n++;
     }
     return n;
+}
+
+int
+assoc_viewer_available(void)
+{
+    return !plat_is_dos() || g_viewer_installed;
 }
 
 int

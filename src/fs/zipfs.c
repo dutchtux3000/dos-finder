@@ -2770,6 +2770,9 @@ fs_zip_copy_impl(char *const *srcs, int nsrc, const char *dest_dir,
 
             if (fs_join(landed, (int)sizeof(landed), dest_dir, base) == 0) {
                 fs_trash_note_move(srcs[i], landed);
+                if (hk && hk->moved && fs_exists(landed)) {
+                    hk->moved(hk->ctx, srcs[i], landed);
+                }
             }
         }
     }

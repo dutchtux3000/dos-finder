@@ -3,6 +3,13 @@
 #include "shell/window.h"
 #include "ui/finderui.h"
 
+const PictureProviderV1 *
+app_module_picture(void)
+{
+    return app_module_native_interface("PICTURE.APP", "PictureProviderV1",
+                                       sizeof(PictureProviderV1));
+}
+
 int
 picture_open_path(const char *logical)
 {
@@ -23,17 +30,6 @@ picture_replace_path(UiWindow *w, const char *path)
     const PictureProviderV1 *provider = app_module_picture();
 
     return provider && provider->replace_path(w, path);
-}
-
-void
-picture_shutdown(void)
-{
-    const PictureProviderV1 *provider = app_module_picture();
-
-    if (provider) {
-        provider->shutdown_windows();
-    }
-    app_module_collect();
 }
 
 int
@@ -62,97 +58,11 @@ picture_cached_info(const char *path, PicInfo *info)
 }
 
 void
-picture_retarget(const char *from, const char *to)
-{
-    const PictureProviderV1 *provider = app_module_picture();
-
-    if (provider) {
-        provider->retarget(from, to);
-    }
-}
-
-int
-picture_zoom_matches(int mode)
-{
-    const PictureProviderV1 *provider = app_module_picture();
-
-    return provider && provider->zoom_matches(mode);
-}
-
-int
-picture_slideshow_running(void)
-{
-    const PictureProviderV1 *provider = app_module_picture();
-
-    return provider && provider->slideshow_running();
-}
-
-void
-picture_sync_palette(void)
-{
-    const PictureProviderV1 *provider = app_module_picture();
-
-    if (provider) {
-        provider->sync_palette();
-    }
-}
-
-void
 picture_set_zoom(int value)
 {
     const PictureProviderV1 *provider = app_module_picture();
 
     if (provider) {
         provider->set_zoom(value);
-    }
-}
-
-void
-picture_open_another(void)
-{
-    const PictureProviderV1 *provider = app_module_picture();
-
-    if (provider) {
-        provider->open_another();
-    }
-}
-
-void
-picture_step(int value)
-{
-    const PictureProviderV1 *provider = app_module_picture();
-
-    if (provider) {
-        provider->step(value);
-    }
-}
-
-void
-picture_slideshow_set(int value)
-{
-    const PictureProviderV1 *provider = app_module_picture();
-
-    if (provider) {
-        provider->slideshow_set(value);
-    }
-}
-
-void
-picture_rotate(int value)
-{
-    const PictureProviderV1 *provider = app_module_picture();
-
-    if (provider) {
-        provider->rotate(value);
-    }
-}
-
-void
-picture_show_info(void)
-{
-    const PictureProviderV1 *provider = app_module_picture();
-
-    if (provider) {
-        provider->show_info();
     }
 }

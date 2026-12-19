@@ -28,6 +28,9 @@ typedef enum {
     HELP_MEM,
     HELP_CONNECTIONS,
     HELP_SHORTCUTS,
+    HELP_VIEWER,
+    HELP_KYUSHIKI,
+    HELP_POWER,
     HELP_INSTALL,
     HELP_COUNT
 } HelpTopic;

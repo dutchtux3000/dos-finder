@@ -4,7 +4,8 @@
 #include "shell/menus.h"
 #include "apps/cd/cdplay.h"
 #include "platform/plat.h"
-#include "host/host.h"
+#include "apps/cd/menu.h"
+#include "host/app_module.h"
 #include "host/menuutil.h"
 
 static UiMenuItem g_cd_tracks[PLAT_CD_MAX];
@@ -283,8 +284,8 @@ cd_sync_bar(void)
     cd_sync_lists();
 }
 
-void
-menus_build_cd(void)
+static void
+cd_build_menu(void)
 {
     UiState *ui;
     UiMenu *m;
@@ -293,11 +294,6 @@ menus_build_cd(void)
     g_cd_saw_file = 0;
     g_cd_saw_sub = 0;
     ui = ui_get();
-    ui->nmenus = 0;
-
-    m = &ui->menus[ui->nmenus++];
-    menu_build_df(m);
-
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "File");
@@ -325,15 +321,7 @@ menus_build_cd(void)
     strcpy(m->title, "Tracks");
     cd_fill_tracks(m);
 
-    menu_add_window_menu();
-    menu_add_help_menu();
     cd_fill_drives(&ui->submenu);
-}
-
-static int
-cd_mode(void)
-{
-    return cdplay_front_is() ? 5 : 0;
 }
 
 static int
@@ -362,14 +350,14 @@ cd_shortcut(int key)
     }
 }
 
-int
+static int
 cd_menu_command(int cmd)
 {
     if (cmd >= CMD_CD_DRIVE_BASE && cmd < CMD_CD_TRACK_BASE) {
         cdplay_choose_drive(cmd - CMD_CD_DRIVE_BASE);
         return 1;
     }
-    if (cmd >= CMD_CD_TRACK_BASE && cmd < CMD_WINDOW_BASE) {
+    if (cmd >= CMD_CD_TRACK_BASE && cmd < CMD_CD_TRACK_END) {
         cdplay_choose_track(cmd - CMD_CD_TRACK_BASE);
         return 1;
     }
@@ -397,17 +385,23 @@ cd_menu_command(int cmd)
     }
 }
 
-int
+static int
 cd_menu_checked(int cmd)
 {
     if (cmd >= CMD_CD_DRIVE_BASE && cmd < CMD_CD_TRACK_BASE) {
         return cdplay_drive_selected() == (cmd - CMD_CD_DRIVE_BASE);
     }
-    if (cmd >= CMD_CD_TRACK_BASE && cmd < CMD_WINDOW_BASE) {
+    if (cmd >= CMD_CD_TRACK_BASE && cmd < CMD_CD_TRACK_END) {
         return cdplay_track_selected() == (cmd - CMD_CD_TRACK_BASE);
     }
     return -1;
 }
 
-const HostApp cd_host_app = {"CD player", cd_mode, menus_build_cd,
-                             cd_sync_bar, 0,       cd_shortcut};
+int
+cd_register_menus(void)
+{
+    static const AppBoundMenus menus = {cd_build_menu, cd_sync_bar, cd_menu_checked,
+                                        cd_shortcut, cd_menu_command};
+
+    return app_module_set_bound_menus(&menus);
+}

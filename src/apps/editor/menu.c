@@ -4,21 +4,17 @@
 #include "shell/menus.h"
 #include "shell/prefs.h"
 #include "apps/editor/editor.h"
-#include "host/host.h"
+#include "apps/editor/menu.h"
+#include "host/app_module.h"
 #include "host/menuutil.h"
 
-void
-menus_build_editor(void)
+static void
+editor_build_menu(void)
 {
     UiState *ui;
     UiMenu *m;
 
     ui = ui_get();
-    ui->nmenus = 0;
-
-    m = &ui->menus[ui->nmenus++];
-    menu_build_df(m);
-
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "File");
@@ -47,9 +43,6 @@ menus_build_editor(void)
     menu_add_sep(m);
     menu_add_item(m, "Find", GrKey_Control_F, 'F', 0, CMD_FIND);
     menu_add_item(m, "Replace", GrKey_Control_R, 'R', 0, CMD_REPLACE);
-
-    menu_add_window_menu();
-    menu_add_help_menu();
 }
 
 static void
@@ -75,12 +68,6 @@ editor_sync_undo(void)
             }
         }
     }
-}
-
-static int
-editor_mode(void)
-{
-    return editor_front_is_doc() ? 1 : 0;
 }
 
 static int
@@ -121,7 +108,7 @@ editor_shortcut(int key)
     }
 }
 
-int
+static int
 editor_menu_checked(int cmd)
 {
     FinderPrefs pref;
@@ -133,5 +120,12 @@ editor_menu_checked(int cmd)
     return pref.wrap ? 1 : 0;
 }
 
-const HostApp editor_host_app = {"Text editor",    editor_mode, menus_build_editor,
-                                 editor_sync_undo, 1,           editor_shortcut};
+int
+editor_register_menus(void)
+{
+    static const AppBoundMenus menus = {editor_build_menu, editor_sync_undo,
+                                        editor_menu_checked, editor_shortcut,
+                                        editor_menu_command};
+
+    return app_module_set_bound_menus(&menus);
+}

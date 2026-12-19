@@ -53,6 +53,7 @@ static const UiIcon ic_settings[] = {
     {"datetime", finder_icon_settings_datetime, finder_icon_settings_datetime_16},
     {"network", finder_icon_settings_network, finder_icon_settings_network_16}};
 static const UiIcon ic_finder = {"finder", finder_icon_finder, finder_icon_finder_16};
+static const UiIcon ic_power = {"power", finder_icon_power, finder_icon_power_16};
 static const UiIcon ic_search = {"search", finder_icon_search, finder_icon_search_16};
 #endif
 
@@ -327,6 +328,11 @@ const UiIcon *
 icon_finder(void)
 {
     return &ic_finder;
+}
+const UiIcon *
+icon_power(void)
+{
+    return &ic_power;
 }
 const UiIcon *
 icon_search(void)

@@ -1,4 +1,5 @@
 #include <float.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -443,6 +444,10 @@ calc_closed(void *state, DfAppWindow window, uint32_t reason)
 static int32_t
 calc_init(const DfAppHostApiV1 *host, DfAppHandle app, void **state)
 {
+    if (!host || !state || host->size < offsetof(DfAppHostApiV1, session_enable)
+        || !host->window_set_help_topic) {
+        return DF_APP_ERROR;
+    }
     g_host = host;
     g_app = app;
     *state = NULL;
@@ -458,7 +463,9 @@ calc_open(void *state, const DfAppOpenRequest *request)
         return g_host->window_raise(g_app, g_window);
     }
     g_window = g_host->window_create(g_app, "Calculator", CALC_W, CALC_H);
-    if (!g_window) {
+    if (!g_window) return DF_APP_ERROR;
+    if (g_host->window_set_help_topic(g_app, g_window, "calc.md") != DF_APP_OK) {
+        g_window = 0;
         return DF_APP_ERROR;
     }
     calc_clear();
@@ -478,6 +485,5 @@ calc_shutdown(void *state)
 }
 
 const DfAppApiV1 finder_app_v1 = {
-    sizeof(DfAppApiV1), DF_APP_ABI_MAJOR, DF_APP_ABI_MINOR, calc_init, calc_open,
-    calc_event,         draw_calc,        calc_loop,        NULL,      calc_closed,
-    calc_shutdown};
+    sizeof(DfAppApiV1), DF_APP_ABI_MAJOR, 1,    calc_init,   calc_open,    calc_event,
+    draw_calc,          calc_loop,        NULL, calc_closed, calc_shutdown};

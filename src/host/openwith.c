@@ -2,6 +2,7 @@
 #include <string.h>
 #include <strings.h>
 #include <mgrxkeys.h>
+#include "apps/viewer/viewer.h"
 #include "host/assoc.h"
 #include "host/app_module.h"
 #include "shell/app.h"
@@ -709,7 +710,7 @@ build_open_with(const char *filename, AssocCandidate *rows, int cap, int *mark)
         assoc_saved(ext, saved, (int)sizeof(saved));
     }
     assoc_decide(g_claims, nclaims, ext, saved[0] != '\0' ? saved : NULL, &decision);
-    n = 0;
+    n = assoc_viewer_available() ? add_candidate(rows, 0, cap, VIEWER_APP_ID, 1, 0) : 0;
     for (i = 0; i < nclaims && n < cap; i++) {
         if (ext[0] != '\0' && strcasecmp(g_claims[i].ext, ext) == 0) {
             n = add_candidate(rows, n, cap, g_claims[i].app, 1, 0);
@@ -744,12 +745,21 @@ assoc_prompt_open(const char *logical, const char *title)
     if (fs_basename(logical, name, (int)sizeof(name)) != 0) {
         copy_text(name, (int)sizeof(name), logical);
     }
-    n = build_open_with(name, g_cands, CAND_MAX, &row);
+    if (connection_path_id(logical) || fs_is_app_name(name) || fs_is_zip_name(name)) {
+        /* Finder handles normal Open for these files. Offer inspection once. */
+        n = assoc_viewer_available()
+                ? add_candidate(g_cands, 0, CAND_MAX, VIEWER_APP_ID, 0, 0)
+                : 0;
+        row = -1;
+        ext[0] = '\0';
+    } else {
+        n = build_open_with(name, g_cands, CAND_MAX, &row);
+        assoc_ext_of(name, ext, (int)sizeof(ext));
+    }
     if (n < 1) {
         ui_error("No application is available for this file.");
         return -1;
     }
-    assoc_ext_of(name, ext, (int)sizeof(ext));
     g_check_label[0] = '\0';
     if (ext[0] != '\0') {
         snprintf(g_check_label, sizeof(g_check_label),
@@ -909,7 +919,7 @@ build_claimants(const FinderPrefs *draft, const char *ext, AssocCandidate *rows,
     nclaims = assoc_collect(g_claims, APP_CLAIM_MAX);
     draft_saved(draft, ext, saved, (int)sizeof(saved));
     assoc_decide(g_claims, nclaims, ext, saved[0] != '\0' ? saved : NULL, &decision);
-    n = 0;
+    n = assoc_viewer_available() ? add_candidate(rows, 0, cap, VIEWER_APP_ID, 1, 0) : 0;
     for (i = 0; i < nclaims; i++) {
         if (strcasecmp(g_claims[i].ext, ext) == 0) {
             n = add_candidate(rows, n, cap, g_claims[i].app, 1, 0);
@@ -1076,24 +1086,25 @@ assoc_edit_overrides(FinderPrefs *draft)
     return assoc_changed(&before, draft) ? 1 : 0;
 }
 
-static int
-one_selection(char *path, int path_n, unsigned *attr)
+int
+app_selected_file(char *path, int path_n, unsigned long *size)
 {
     FolderView *folder;
     FolderItem *item;
     UiState *ui;
     AppDesktopItem *desk;
+    unsigned attr;
     int i, found;
 
     if (path == NULL || path_n <= 1) {
         return 0;
     }
     path[0] = '\0';
-    if (attr != NULL) {
-        *attr = 0;
+    if (size) {
+        *size = 0;
     }
-    if (app_search_selected(path, path_n, attr, NULL, 0)) {
-        return 1;
+    if (app_search_selected(path, path_n, &attr, NULL, 0)) {
+        return !(attr & (FS_ATTR_DIR | FS_ATTR_TRACK));
     }
     folder = app_selection_front_folder();
     if (folder != NULL) {
@@ -1101,15 +1112,16 @@ one_selection(char *path, int path_n, unsigned *attr)
             return 0;
         }
         item = folder_state_primary(folder);
-        if (item == NULL || item->file == NULL) {
+        if (item == NULL || !item->selected || item->file == NULL
+            || (item->file->attr & (FS_ATTR_DIR | FS_ATTR_TRACK))) {
             return 0;
         }
         if (fs_join(path, path_n, folder->path, item->file->label) != 0) {
             path[0] = '\0';
             return 0;
         }
-        if (attr != NULL) {
-            *attr = item->file->attr;
+        if (size) {
+            *size = item->file->size;
         }
         return 1;
     }
@@ -1141,32 +1153,30 @@ one_selection(char *path, int path_n, unsigned *attr)
 
 /* Menu updates use listing data. Recheck the live path on invocation. */
 static int
-selection_allows_open_with(const char *path, unsigned attr)
+selection_allows_open_with(const char *path)
 {
-    return connection_path_id(path) == 0 && !(attr & (FS_ATTR_DIR | FS_ATTR_TRACK))
-           && !fs_is_app_name(path)
-           && ((attr & FS_ATTR_ZIP_MEMBER) || !fs_is_zip_name(path));
+    return assoc_viewer_available()
+           || (!connection_path_id(path) && !fs_is_app_name(path)
+               && !fs_is_zip_name(path));
 }
 
 int
 app_open_with_enabled(void)
 {
     char path[FS_PATH_N];
-    unsigned attr;
 
-    return one_selection(path, (int)sizeof(path), &attr)
-           && selection_allows_open_with(path, attr);
+    return app_selected_file(path, sizeof(path), NULL)
+           && selection_allows_open_with(path);
 }
 
 void
 app_open_with(void)
 {
     char path[FS_PATH_N];
-    unsigned attr;
 
-    if (!one_selection(path, (int)sizeof(path), &attr)
-        || !selection_allows_open_with(path, attr) || fs_is_dir(path)
-        || fs_zip_is_file(path)) {
+    if (!app_selected_file(path, sizeof(path), NULL)
+        || !selection_allows_open_with(path)
+        || (!connection_path_id(path) && fs_is_dir(path))) {
         plat_beep();
         return;
     }

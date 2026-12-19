@@ -9,6 +9,7 @@
 #include "apps/help/window.h"
 #include "apps/editor/editor.h"
 #include "apps/search/search.h"
+#include "apps/viewer/viewer.h"
 #include "apps/settings/settings.h"
 #include "platform/plat.h"
 #include "host/assoc.h"
@@ -19,11 +20,6 @@ menus_build_finder(void)
     UiState *ui;
     UiMenu *m;
     ui = ui_get();
-    ui->nmenus = 0;
-
-    m = &ui->menus[ui->nmenus++];
-    menu_build_df(m);
-
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "File");
@@ -31,6 +27,7 @@ menus_build_finder(void)
     menu_add_item(m, "New text file", 0, 0, 0, CMD_NEW_DOC);
     menu_add_item(m, "Open", GrKey_Control_O, 'O', 0, CMD_OPEN);
     menu_add_item(m, "Open With...", 0, 0, 1, CMD_OPEN_WITH);
+    menu_add_item(m, "View file", GrKey_F3, 0, 1, CMD_VIEWER);
     menu_add_item(m, "Locate", 0, 0, 1, CMD_LOCATE);
     menu_add_item(m, "Extract", 0, 0, 1, CMD_EXTRACT);
     menu_add_item(m, "Compress", 0, 0, 1, CMD_COMPRESS);
@@ -74,11 +71,14 @@ menus_build_finder(void)
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "Special");
+    menu_add_item(m, "Manage Connections...", 0, 0, 0, CMD_MANAGE_CONNECTIONS);
+    menu_add_sep(m);
     menu_add_item(m, "Clean Up", 0, 0, 1, CMD_CLEAN_UP);
     menu_add_item(m, "Empty Trash", 0, 0, 1, CMD_EMPTY_TRASH);
     menu_add_item(m, "Eject", 0, 0, 1, CMD_EJECT);
     menu_add_sep(m);
-    menu_add_item(m, "Manage Connections...", 0, 0, 0, CMD_MANAGE_CONNECTIONS);
+    menu_add_item(m, "Reboot", 0, 0, !plat_is_dos(), CMD_REBOOT);
+    menu_add_item(m, "Shut Down", 0, 0, !plat_is_dos(), CMD_SHUTDOWN);
 
     menu_add_help_menu();
 }
@@ -123,6 +123,8 @@ finder_menu_shortcut(int key)
         return CMD_DUPLICATE;
     case GrKey_Control_Y:
         return CMD_PUT_AWAY;
+    case GrKey_F3:
+        return CMD_VIEWER;
     case GrKey_F2:
         return CMD_RENAME;
     case GrKey_F5:
@@ -175,17 +177,11 @@ finder_menu_command(int cmd, int front)
     case CMD_ABOUT:
         app_about();
         break;
-    case CMD_CALC:
-        app_launch_id("CALC.APP");
-        break;
-    case CMD_MIXER:
-        app_launch_id("MIXER.APP");
-        break;
-    case CMD_CD:
-        app_launch_id("CDPLAYER.APP");
-        break;
     case CMD_SETTINGS:
         app_settings();
+        break;
+    case CMD_VIEWER:
+        viewer_launch();
         break;
     case CMD_SEARCH:
         app_search();
@@ -261,11 +257,12 @@ finder_menu_command(int cmd, int front)
     case CMD_QUIT:
         app_request_quit();
         break;
+    case CMD_REBOOT:
+    case CMD_SHUTDOWN:
+        app_request_power(cmd == CMD_REBOOT);
+        break;
     case CMD_SELECT_ALL:
         app_select_all();
-        break;
-    case CMD_WORD_WRAP:
-        editor_toggle_wrap();
         break;
     case CMD_MAXIMIZE:
         zoom = menu_front_zoom_window();

@@ -47,6 +47,11 @@ format_shortcut(const UiMenuItem *it, char *s, int n)
         sprintf(s, "Ctrl+%c", it->shortcut_letter);
         return;
     }
+    if (it->shortcut > ' ' && it->shortcut <= '~') {
+        s[0] = (char)it->shortcut;
+        s[1] = '\0';
+        return;
+    }
     if (it->shortcut == GrKey_Space) {
         strcpy(s, "Space");
         return;

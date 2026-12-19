@@ -1091,6 +1091,7 @@ copy_paths(char *const *srcs, int nsrc, const char *dest_dir, char *const *dest_
          * updates the Trash map. */
         if (move && !fs_exists(srcs[i])) {
             fs_trash_note_move(srcs[i], dest);
+            if (hk && hk->moved) hk->moved(hk->ctx, srcs[i], dest);
         }
     }
     if (ends != &single) {

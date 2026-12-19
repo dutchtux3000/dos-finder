@@ -42,6 +42,7 @@
 #define BUTTON_H UI_BTN_H
 
 enum { EDIT_SAVE, EDIT_CANCEL, EDIT_PEM_CHOOSE, EDIT_PEM_CLEAR, EDIT_BUTTONS };
+enum { MANAGER_NEW, MANAGER_EDIT, MANAGER_DELETE, MANAGER_CONNECT, MANAGER_BUTTONS };
 
 static const struct {
     const char *value, *label;
@@ -845,7 +846,7 @@ save_edit(void)
 static int
 manager_button_on(int index)
 {
-    if (index == 0) {
+    if (index == MANAGER_NEW) {
         return !g_load_error && connection_profile_count() < CONNECTION_PROFILE_MAX;
     }
     return selected_row() >= 0;
@@ -929,9 +930,9 @@ manager_action(UiWindow *w, int button)
 
     if (!manager_button_on(button)) return;
     profile = connection_profile_find(g_selected);
-    if (button == 0 || button == 1) {
-        editor_show(w, button == 0 ? NULL : profile);
-    } else if (button == 2) {
+    if (button == MANAGER_NEW || button == MANAGER_EDIT) {
+        editor_show(w, button == MANAGER_NEW ? NULL : profile);
+    } else if (button == MANAGER_DELETE) {
         if (app_connection_session(profile->id)) {
             ui_error("Eject this connection before deleting it.");
             return;
@@ -948,6 +949,8 @@ manager_action(UiWindow *w, int button)
                 select_row(row);
             }
         }
+    } else if (app_connection_session(profile->id)) {
+        app_connection_eject(profile->id);
     } else if (app_connection_open(profile->id, 1) >= 0) {
         ui_mark_dirty();
     }
@@ -1177,6 +1180,7 @@ static void
 manager_draw(UiWindow *w)
 {
     const ConnectionProfile *profile;
+    const char *label;
     int cx, cy, cw, ch, i, x, y, selected;
     int lx, ly, lw, lh, bar_x, bar_y, bar_h, pressed, top;
     int status_r, status_l, name_r;
@@ -1222,14 +1226,18 @@ manager_draw(UiWindow *w)
     top = g_bar_hold ? g_bar_hold_top : g_top;
     ui_draw_vscroll(bar_x, bar_y, bar_h, top, ROWS, connection_profile_count(),
                     pressed);
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < MANAGER_BUTTONS; i++) {
         x = cx + 10 + 103 * i;
         y = cy + ch - 32;
         if (manager_button_on(i)) {
-            ui_draw_button(x, y, BUTTON_W, BUTTON_H, buttons[i],
-                           g_manager_buttons.down == i && g_manager_buttons.over,
-                           i == (g_manager_focus >= 0 ? g_manager_focus : 3)
-                               && ui_window_front() == (int)(w - ui_get()->windows));
+            label = i == MANAGER_CONNECT && app_connection_session(g_selected)
+                        ? "Disconnect"
+                        : buttons[i];
+            ui_draw_button(
+                x, y, BUTTON_W, BUTTON_H, label,
+                g_manager_buttons.down == i && g_manager_buttons.over,
+                i == (g_manager_focus >= 0 ? g_manager_focus : MANAGER_CONNECT)
+                    && ui_window_front() == (int)(w - ui_get()->windows));
         } else {
             ui_draw_button_disabled(x, y, BUTTON_W, BUTTON_H, buttons[i]);
         }
@@ -1466,7 +1474,7 @@ static int
 manager_event(UiWindow *w, GrEvent *ev)
 {
     int cx, cy, cw, ch, mx, my, i, hit, row, button, step;
-    int order[5], count;
+    int order[MANAGER_BUTTONS + 1], count;
 
     if (ev->type == GREV_KEY) {
         step = ui_tab_direction(ev);
@@ -1475,7 +1483,7 @@ manager_event(UiWindow *w, GrEvent *ev)
             if (connection_profile_count() > 0) {
                 order[count++] = -1;
             }
-            for (i = 0; i < 4; i++) {
+            for (i = 0; i < MANAGER_BUTTONS; i++) {
                 if (manager_button_on(i)) {
                     order[count++] = i;
                 }
@@ -1483,7 +1491,7 @@ manager_event(UiWindow *w, GrEvent *ev)
             g_manager_focus = ui_focus_next(order, count, g_manager_focus, step);
         } else if (ev->p1 == GrKey_Return || ev->p1 == '\r'
                    || (ev->p1 == ' ' && g_manager_focus >= 0)) {
-            manager_action(w, g_manager_focus >= 0 ? g_manager_focus : 3);
+            manager_action(w, g_manager_focus >= 0 ? g_manager_focus : MANAGER_CONNECT);
         } else if (g_manager_focus >= 0) {
             return 0;
         } else if (ev->p1 == GrKey_Up) {
@@ -1508,7 +1516,7 @@ manager_event(UiWindow *w, GrEvent *ev)
         my = (int)ev->p3;
         ui_window_content_rect(w, &cx, &cy, &cw, &ch);
         hit = -1;
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < MANAGER_BUTTONS; i++) {
             if (manager_button_on(i)
                 && ui_in_rect(mx, my, cx + 10 + 103 * i, cy + ch - 32, BUTTON_W,
                               BUTTON_H)) {
@@ -1571,7 +1579,7 @@ app_connections_show(void)
     g_bar_draw = NULL;
     g_top = 0;
     select_row(0);
-    g_manager_focus = connection_profile_count() > 0 ? -1 : 0;
+    g_manager_focus = connection_profile_count() > 0 ? -1 : MANAGER_NEW;
     w = &ui->windows[i];
     w->has_grow = w->has_zoom = 0;
     w->context_tag = HELP_CONNECTIONS;

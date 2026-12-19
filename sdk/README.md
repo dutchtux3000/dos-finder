@@ -1,9 +1,9 @@
 # DOS Finder app SDK
 
-The public app ABI is **1.0**. It includes picker document handles.
-Finder, the bundled apps, and the standalone Calculator example target this
-version. Rebuild apps made with the pre-release SDK against this SDK. The
-SDK and Calculator example use the [MIT license](LICENSE.TXT).
+The public app ABI is **1.1**. It adds Finder menu selection, context Help,
+and document session restore. Finder accepts compatible ABI 1.0 app
+descriptors. The standalone Calculator example requires ABI 1.1.
+The SDK and Calculator example use the [MIT license](LICENSE.TXT).
 
 ## Build and install Calculator
 
@@ -63,8 +63,26 @@ the available data.
 App images execute in Finder's DOS process. The host checks descriptor sizes
 and versions before calling the app. A compatible descriptor can extend the
 known structure at the end. New SDK revisions append fields to sized records
-and use a higher host minor when adding services. The original field offsets
-and status codes remain part of the ABI.
+and use one host minor for compatible additions in a Finder release cycle.
+The original field offsets and status codes remain part of the ABI.
+
+## Use the Finder menu bar
+
+Finder always supplies DF. Apps can add their own menus to the shared bar.
+With host ABI 1.1, an app can call `window_use_finder_menu(app, window)` on
+an owned window to keep Finder’s menus while that window is active.
+Sound Mixer uses this option. `MenuBarLabel` still controls the title
+independently. Check `host->abi_minor` and `host->size` before using
+appended services, including when targeting development builds.
+
+## Choose a context Help topic
+
+Host ABI 1.1 adds `window_set_help_topic(app, window, topic)`. Pass the
+filename of an existing topic in Finder's `HELP.ZIP`, such as `calc.md`.
+Finder opens that topic when the user requests context Help from the
+owned window. Pass NULL to clear the association. An unknown topic
+returns an error and preserves the current association. Check the host
+minor and table size when targeting older hosts as well.
 
 ## Open a file from a picker
 
@@ -81,6 +99,28 @@ returns 0. Failure to create a handle returns `DF_APP_ERROR`. Both leave
 `document` zero.
 
 The event also provides the selected Finder path in `path`.
+
+## Restore open documents
+
+On host ABI 1.1, call `session_enable(app)` from `init`. When a window
+opens a local document, call `window_set_session(app, window, document, state)`.
+Finder copies the logical location and up to `DF_APP_SESSION_STATE_MAX`
+printable ASCII characters. Use a nonempty string and include a version
+for any app-specific format. Pass document zero to update only the state,
+or pass NULL state to clear the window's registration.
+
+Finder records the registered windows when **Remember open windows** is
+enabled. A successful local rename or move updates the registered path.
+An app with an event callback receives `DF_APP_EVENT_DOCUMENT_MOVED` with
+a borrowed `DfAppDocumentMove` containing the old and new paths.
+
+Finder restores a window through its original installed bundle. The
+`open` request has reason `DF_APP_LAUNCH_RESTORE`, a borrowed document,
+and `saved_state`. Check the request size before reading the new field.
+Validate the state before creating or changing a window and return
+`DF_APP_ERROR` for unsupported data. Register the resulting window again
+if it should be saved in future sessions. Finder applies the saved
+placement after `open` succeeds.
 
 ## Imports and image checks
 

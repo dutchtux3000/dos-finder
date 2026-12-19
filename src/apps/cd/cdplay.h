@@ -8,7 +8,6 @@ int cdplay_open_track(int letter, int number);
 /* Letter of the disc that is playing, or 0.
  * A paused or stopped disc returns 0. */
 int cdplay_drive(void);
-void cdplay_shutdown(void);
 
 /* 1 when the CD window is the front window. */
 int cdplay_front_is(void);

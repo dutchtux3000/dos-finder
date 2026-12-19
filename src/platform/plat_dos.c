@@ -23,6 +23,7 @@
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
 #include "platform/kbd_dos.h"
+#include "platform/power_dos.h"
 
 static char g_install[PLAT_PATH_N] = "C:/";
 
@@ -203,6 +204,30 @@ plat_shutdown(void)
     plat_kbd_hook_remove();
 #endif
 }
+
+#ifdef __DJGPP__
+int
+plat_power_flush(void)
+{
+    __dpmi_regs regs = {0};
+
+    regs.h.ah = 0x0d;
+    if (__dpmi_int(0x21, &regs) != 0) return -1;
+
+    /* SMARTDrive 4.x installation check and cache commit. */
+    memset(&regs, 0, sizeof(regs));
+    regs.x.ax = 0x4a10;
+    regs.x.cx = 0xebab;
+    if (__dpmi_int(0x2f, &regs) != 0) return -1;
+    if (regs.x.ax == 0xbabe) {
+        memset(&regs, 0, sizeof(regs));
+        regs.x.ax = 0x4a10;
+        regs.x.bx = 1;
+        if (__dpmi_int(0x2f, &regs) != 0) return -1;
+    }
+    return 0;
+}
+#endif
 
 void
 plat_beep(void)

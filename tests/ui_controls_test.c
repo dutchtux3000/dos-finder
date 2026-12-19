@@ -169,6 +169,13 @@ ui_draw_button(int x, int y, int w, int h, const char *s, int pressed, int def)
     fill(x, y, x + w - 1, y + h - 1, 0);
 }
 void
+ui_draw_button_font(int x, int y, int w, int h, const char *s, int pressed, int def,
+                    GrFont *font)
+{
+    (void)font;
+    ui_draw_button(x, y, w, h, s, pressed, def);
+}
+void
 ui_draw_popup(int x, int y, int w, int h, const char *s, int pressed, int def)
 {
     ui_draw_button(x, y, w, h, s, pressed, def);
@@ -284,6 +291,10 @@ main(void)
     /* The same absolute stipple is used for glyphs and disabled faces. */
     assert(pixels[16][18] == 0 && pixels[16][19] == 1);
     ui_draw_popup_disabled(10, 10, 24, 20, "Empty");
+    assert(!face_pressed && pixels[16][18] == 0 && pixels[16][19] == 1);
+    ui_draw_button_font_disabled(10, 10, 24, 20, "KB", (GrFont *)1);
+    assert(!face_pressed && pixels[16][18] == 0 && pixels[16][19] == 1);
+    ui_draw_button_font_disabled(10, 10, 24, 20, "KB", NULL);
     assert(!face_pressed && pixels[16][18] == 0 && pixels[16][19] == 1);
     ui_draw_glyph_button(10, 10, 24, 20, mark, 8, 8, 1, 0, 0);
     assert(face_pressed && glyph_pressed);

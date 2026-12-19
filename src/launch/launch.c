@@ -13,6 +13,7 @@
 #include "launch/request.h"
 #include "launch/usage.h"
 #include "platform/plat.h"
+#include "platform/power_dos.h"
 
 /* The launcher link wraps DJGPP's command-line wildcard expander. */
 char **__real___crt0_glob_function(char *arg);
@@ -76,14 +77,69 @@ wait_key(void)
     }
 }
 
+static int
+cleanup_launch(const char *dir, int preserve_session)
+{
+    const char *files[] = {"RUN.REQ", "FINDER.WIN", "FINDER.WNT", "FINDER.WNB"};
+    char path[PLAT_PATH_N];
+    int i, failed;
+
+    failed = 0;
+    for (i = 0; i < (preserve_session ? 1 : (int)(sizeof(files) / sizeof(files[0])));
+         i++) {
+        if (snprintf(path, sizeof(path), "%s/%s", dir, files[i]) >= (int)sizeof(path)
+            || (remove(path) != 0 && errno != ENOENT)) {
+            failed = 1;
+        }
+    }
+    if (rmdir(dir) != 0 && errno != ENOENT && !preserve_session) failed = 1;
+    return failed ? -1 : 0;
+}
+
+static int
+finish_power(char *worker, const char *dir, const char *install, const char *mode,
+             int reboot)
+{
+    char helper[PLAT_PATH_N];
+    char *args[] = {worker, NULL};
+    const char *acpi, *state;
+    int result;
+
+    acpi = NULL;
+    if (snprintf(helper, sizeof(helper), "%s/FDAPM.COM", install) < (int)sizeof(helper)
+        && access(helper, R_OK) == 0) {
+        acpi = helper;
+    }
+    plat_log("power request %s, ACPI helper=%s", reboot ? "reboot" : "shutdown",
+             acpi != NULL ? acpi : "unavailable");
+    plat_log_close();
+    if (setenv("FINDER_LAUNCH_MODE", mode, 1) != 0) return 1;
+    for (;;) {
+        if (cleanup_launch(dir, 0) != 0) {
+            state = LAUNCH_POWER_CLEANUP_FAILED;
+        } else {
+            result = reboot ? plat_power_reboot() : plat_power_off(acpi);
+            if (result != 0 || (!reboot && plat_power_flush() != 0)) {
+                state = LAUNCH_POWER_FLUSH_FAILED;
+            } else {
+                state = reboot ? LAUNCH_POWER_RESET_FAILED : LAUNCH_POWER_SAFE;
+            }
+        }
+        if (setenv("FINDER_LAUNCH_POWER", state, 1) != 0
+            || spawnv(P_WAIT, worker, args) != LAUNCH_POWER_RETRY) {
+            return 1;
+        }
+        reboot = 1;
+    }
+}
+
 int
 main(int argc, char **argv)
 {
     char exe[PLAT_PATH_N], install[PLAT_PATH_N], dir[PLAT_PATH_N];
     char worker[PLAT_PATH_N], request[PLAT_PATH_N], target[PLAT_PATH_N];
-    char cwd[PLAT_PATH_N], parent[PLAT_PATH_N], mode[80], path[PLAT_PATH_N];
+    char cwd[PLAT_PATH_N], parent[PLAT_PATH_N], mode[80];
     char *child_argv[2], **ui_argv, *program, *slash;
-    const char *cleanup[] = {"RUN.REQ", "FINDER.WIN", "FINDER.WNT", "FINDER.WNB"};
     FILE *fp;
     int i, result, error, logging, resumed, shell;
     unsigned long started;
@@ -142,6 +198,7 @@ main(int argc, char **argv)
     setenv("FINDER_LAUNCH_EXE", exe, 1);
     unsetenv("FINDER_LAUNCH_RESUME");
     unsetenv("FINDER_LAUNCH_MODE");
+    unsetenv("FINDER_LAUNCH_POWER");
     signal(SIGINT, SIG_IGN);
     resumed = 0;
     for (;;) {
@@ -155,7 +212,7 @@ main(int argc, char **argv)
         }
         plat_log("launcher UI exit result=%d error=%d (%s)", result,
                  result < 0 ? error : 0, result < 0 ? strerror(error) : "none");
-        if (result != 77) break;
+        if (result != LAUNCH_RUN_EXIT) break;
         fp = fopen(request, "r");
         if (fp == NULL) {
             result = 1;
@@ -169,9 +226,17 @@ main(int argc, char **argv)
             break;
         }
         fclose(fp);
-        remove(request);
         target[strcspn(target, "\r\n")] = '\0';
         mode[strcspn(mode, "\r\n")] = '\0';
+        if (strcmp(target, LAUNCH_REBOOT_REQUEST) == 0
+            || strcmp(target, LAUNCH_SHUTDOWN_REQUEST) == 0) {
+            free(ui_argv);
+            result = finish_power(worker, dir, install, mode,
+                                  strcmp(target, LAUNCH_REBOOT_REQUEST) == 0);
+            text_mode();
+            return result;
+        }
+        remove(request);
         resumed = 1;
         shell = strcmp(target, LAUNCH_SHELL_REQUEST) == 0;
         started = plat_msec();
@@ -246,12 +311,7 @@ main(int argc, char **argv)
     }
     free(ui_argv);
 cleanup:
-    for (i = 0; i < (int)(sizeof(cleanup) / sizeof(cleanup[0])); i++) {
-        if (resumed && result != 0 && i > 0) continue;
-        snprintf(path, sizeof(path), "%s/%s", dir, cleanup[i]);
-        remove(path);
-    }
-    rmdir(dir);
+    cleanup_launch(dir, resumed && result != 0);
     plat_log_close();
     return result < 0 ? 1 : result;
 }

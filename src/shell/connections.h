@@ -1,6 +1,7 @@
 #ifndef FINDER_APP_CONNECTIONS_H
 #define FINDER_APP_CONNECTIONS_H
 
+#include <stdint.h>
 #include "shell/folder_state.h"
 #include "net/ftp.h"
 
@@ -19,6 +20,11 @@ int app_connection_list(const char *logical, FolderListing *listing);
 int app_connection_open(unsigned long id, int raise_existing);
 unsigned long app_connection_eject_target(void);
 void app_connection_eject(unsigned long id);
+/* Prepare a temporary download. The caller owns the returned document. */
+int app_connection_document(const char *location, const char *folder,
+                            const FolderRecord *record, int readonly, uint32_t *out);
+int app_connection_document_path(const char *location, unsigned long size,
+                                 uint32_t *out);
 void app_connection_open_entry(FolderView *view, int index);
 /* Returns 1 if this is a direct FTP picture and the step was handled. */
 int app_connection_picture_step(struct UiWindow *window, const char *path, int dir);

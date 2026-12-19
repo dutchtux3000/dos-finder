@@ -71,6 +71,7 @@ void assoc_parse_abort(void);
 int assoc_collect(AssocClaim *out, int cap);
 /* Whether Finder can use Text Editor for files with no declared handler. */
 int assoc_text_available(void);
+int assoc_viewer_available(void);
 
 /* Live prefs and the in-memory catalog. The decision tests do not call these. */
 void assoc_saved(const char *ext, char *app, int app_n);
@@ -89,6 +90,9 @@ int assoc_extension_rows(const FinderPrefs *draft, char exts[][APP_EXT_N],
                          char labels[][ASSOC_LABEL_N], int cap);
 /* Claimant chooser for one extension. 1 when the draft changes. */
 int assoc_edit_extension(FinderPrefs *draft, const char *ext);
+/* One file in the focused folder, Search or desktop. The optional size
+ * comes from the folder listing for remote transfer progress. */
+int app_selected_file(char *path, int path_n, unsigned long *size);
 int app_open_with_enabled(void);
 void app_open_with(void);
 

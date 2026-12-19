@@ -2,7 +2,11 @@
 #include <stdio.h>
 #include <string.h>
 #include <mgrxkeys.h>
+#include "apps/viewer/viewer.h"
+#include "apps/help/topics.h"
+#include "apps/picture/menu.h"
 #include "apps/picture/picture.h"
+#include "apps/picture/provider.h"
 #include "host/app_module.h"
 #include "host/assoc.h"
 #include "host/document.h"
@@ -11,12 +15,19 @@
 #include "shell/app.h"
 #include "shell/menus.h"
 #include "shell/prefs.h"
+#include "shell/session.h"
 #include "shell/types.h"
 #include "shell/window.h"
 #include "dos_folder_menu.h"
 
 static FILE *report;
 static int checks, failures, downloads;
+static int viewer_transfer_calls, viewer_transfer_cancel;
+static unsigned long viewer_transfer_size;
+static char viewer_spill[FS_PATH_N];
+
+int __real_app_connection_document_path(const char *, unsigned long, uint32_t *);
+int __wrap_app_connection_document_path(const char *, unsigned long, uint32_t *);
 
 static int
 check(int ok, const char *label)
@@ -34,6 +45,112 @@ static void
 dismiss_alert(void)
 {
     ui_get()->dialog_open = 0;
+}
+
+static void
+check_modal_title(void)
+{
+    menus_apply_front();
+    check(ui_get()->dialog_open
+              && strcmp(ui_get()->menu_context, "Picture Viewer") == 0,
+          "confirmation overlay keeps the Picture Viewer title");
+    dismiss_alert();
+}
+
+static void
+test_viewer_bundle(void)
+{
+    unsigned long long baseline = plat_block_direct_bytes();
+    int slot;
+
+    check(app_catalog_cached(VIEWER_APP_ID, NULL, 0)
+              && !app_module_loaded(VIEWER_APP_ID),
+          "catalog discovers Viewer without loading its image");
+    if (!check(rename("C:/APPS/VIEWER.APP/MAIN.APP", "C:/APPS/VIEWER.APP/MAIN.BAK")
+                   == 0,
+               "remove the Viewer image outside Finder"))
+        return;
+    check(app_catalog_cached(VIEWER_APP_ID, NULL, 0)
+              && finder_open_app_sized("@1:/REMOTE.PNG", VIEWER_APP_ID, 123, 0) < 0
+              && viewer_transfer_calls == 0,
+          "a stale catalog entry cannot start a download for a missing Viewer");
+    app_catalog_changed("C:/APPS/VIEWER.APP/MAIN.APP");
+    app_catalog_ensure();
+    check(!app_catalog_cached(VIEWER_APP_ID, NULL, 0) && !assoc_viewer_available()
+              && viewer_open("C:/LOCAL.PNG") < 0 && !app_module_loaded(VIEWER_APP_ID),
+          "missing Viewer is unavailable through the catalog, Open With and F3");
+    check(fs_rename("C:/APPS/VIEWER.APP/MAIN.BAK", "MAIN.APP") == 0,
+          "restore the Viewer image");
+    app_catalog_ensure();
+    check(app_catalog_cached(VIEWER_APP_ID, NULL, 0) && assoc_viewer_available(),
+          "Viewer returns after the bundle is repaired");
+    GrEventParEnqueue(GREV_KEY, GrKey_Escape, GRKEY_KEYCODE, 0, 0);
+    app_launch_id(VIEWER_APP_ID);
+    check(app_module_loaded(VIEWER_APP_ID) && plat_block_direct_bytes() > baseline,
+          "Applications launches the Viewer image and opens its picker");
+    app_module_collect();
+    check(!app_module_loaded(VIEWER_APP_ID) && plat_block_direct_bytes() == baseline,
+          "cancelling the picker releases the Viewer image");
+
+    if (!check(rename("C:/APPS/VIEWER.APP", "C:/APPS/ALTVIEW.APP") == 0,
+               "give the native Viewer bundle a different ID")) {
+        return;
+    }
+    app_catalog_changed("C:/APPS/ALTVIEW.APP");
+    slot = finder_open_app("C:/LOCAL.PNG", "ALTVIEW.APP", 0);
+    check(slot >= 0 && app_module_front_is("ALTVIEW.APP"),
+          "the native import profile and standard entry work under another ID");
+    if (slot >= 0) ui_close_window(slot);
+    app_module_collect();
+    check(plat_block_direct_bytes() == baseline,
+          "closing the renamed bundle releases its image");
+    check(rename("C:/APPS/ALTVIEW.APP", "C:/APPS/VIEWER.APP") == 0,
+          "restore the Viewer bundle ID");
+    app_catalog_changed("C:/APPS/VIEWER.APP");
+    app_catalog_ensure();
+}
+
+static int
+view_file_enabled(void)
+{
+    UiMenu *menu;
+    int i;
+
+    menus_apply_front();
+    menu = &ui_get()->menus[1];
+    for (i = 0; i < menu->nitems; i++) {
+        if (menu->items[i].command == CMD_VIEWER) return !menu->items[i].disabled;
+    }
+    return -1;
+}
+
+static void
+choose_viewer(void)
+{
+    ui_get()->handlers.idle_tick = dismiss_alert;
+    GrEventParEnqueue(GREV_KEY, GrKey_End, 0, 0, 0);
+    GrEventParEnqueue(GREV_KEY, GrKey_Return, 0, 0, 0);
+}
+
+static void
+check_viewer_choice(int folder, const char *name)
+{
+    int slot;
+
+    if (!check(select_folder_file(folder, name) && app_open_with_enabled(), name)) {
+        return;
+    }
+    menus_apply_front();
+    ui_get()->handlers.idle_tick = choose_viewer;
+    menus_handle_command(CMD_OPEN_WITH);
+    ui_get()->handlers.idle_tick = dismiss_alert;
+    slot = ui_window_front();
+    check(slot >= 0 && ui_get()->windows[slot].context_tag == HELP_VIEWER,
+          "Open With opens the selected file in Viewer");
+    if (slot >= 0 && slot != folder
+        && ui_get()->windows[slot].context_tag == HELP_VIEWER) {
+        ui_close_window(slot);
+    }
 }
 
 static void
@@ -112,6 +229,59 @@ fetch_image(const char *folder, const char *remote, unsigned long size,
     return result;
 }
 
+int
+__wrap_app_connection_document_path(const char *location, unsigned long size,
+                                    uint32_t *out)
+{
+    int err;
+
+    if (strcmp(location, "@1:/REMOTE.PNG") != 0) {
+        return __real_app_connection_document_path(location, size, out);
+    }
+    viewer_transfer_calls++;
+    viewer_transfer_size = size;
+    *out = 0;
+    if (viewer_transfer_cancel) return FS_ERR_CANCEL;
+    finder_document_set_fetch(fetch_image);
+    *out = finder_document_open_remote(location, "@1:/", "/REMOTE.PNG", "REMOTE.PNG",
+                                       size, 0);
+    if (!*out) return ENOMEM;
+    err = finder_document_prepare(*out, NULL);
+    if (!err && finder_document_read_path(*out, viewer_spill, sizeof(viewer_spill))) {
+        err = EIO;
+    }
+    if (err) {
+        finder_document_release(*out);
+        *out = 0;
+    }
+    return err;
+}
+
+static void
+test_remote_viewer(void)
+{
+    unsigned long long baseline = plat_block_direct_bytes();
+    int slot;
+
+    viewer_transfer_cancel = 1;
+    check(finder_open_app_sized("@1:/REMOTE.PNG", VIEWER_APP_ID, 123, 0) < 0
+              && viewer_transfer_size == 123 && !app_module_loaded(VIEWER_APP_ID)
+              && plat_block_direct_bytes() == baseline,
+          "cancelling the sized remote open leaves Viewer unloaded");
+    viewer_transfer_cancel = 0;
+    slot = finder_open_app("@1:/REMOTE.PNG", VIEWER_APP_ID, 0);
+    check(slot >= 0 && app_module_front_is(VIEWER_APP_ID)
+              && strcmp(ui_get()->windows[slot].title, "Viewer - REMOTE.PNG") == 0
+              && viewer_transfer_calls == 2 && viewer_transfer_size == 0
+              && fs_exists(viewer_spill),
+          "Open With passes the prepared remote snapshot to Viewer");
+    if (slot >= 0 && app_module_front_is(VIEWER_APP_ID)) ui_close_window(slot);
+    app_module_collect();
+    check(!app_module_loaded(VIEWER_APP_ID) && !fs_exists(viewer_spill)
+              && plat_block_direct_bytes() == baseline,
+          "closing a remote Viewer releases its image and downloaded snapshot");
+}
+
 static int
 window_matches(int slot, const char *source, int zoom)
 {
@@ -121,6 +291,89 @@ window_matches(int slot, const char *source, int zoom)
     return slot >= 0 && slot < UI_MAX_WINDOWS
            && picture_window_state(&ui_get()->windows[slot], path, sizeof(path), &scale)
            && plat_pathcasecmp(path, source) == 0 && scale == zoom;
+}
+
+static int
+navigation_menu_rows(const UiMenu *menu)
+{
+    const UiMenuItem *item;
+    int i, rows;
+
+    rows = 0;
+    for (i = 0; i < menu->nitems; i++) {
+        item = &menu->items[i];
+        if (item->command == CMD_PIC_NEXT || item->command == CMD_PIC_PREV) {
+            rows++;
+        }
+    }
+    return rows;
+}
+
+static void
+dispatch_key(int key, int modifiers)
+{
+    GrEvent ev;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
+    ev.p1 = key;
+    ev.p2 = GRKEY_KEYCODE;
+    ev.kbstat = modifiers;
+    ui_dispatch(&ev);
+}
+
+static void
+test_picture_navigation(int slot)
+{
+    UiState *ui = ui_get();
+    const UiMenu *file = &ui->menus[1];
+    const UiMenuItem *item;
+    int i, next, prev;
+
+    next = 0;
+    prev = 0;
+    for (i = 0; i < file->nitems; i++) {
+        item = &file->items[i];
+        if (item->command == CMD_PIC_NEXT) {
+            next = item->shortcut == 'N' && !item->shortcut_letter && !item->disabled;
+        } else if (item->command == CMD_PIC_PREV) {
+            prev = item->shortcut == 'P' && !item->shortcut_letter && !item->disabled;
+        }
+    }
+    check(strcmp(file->title, "File") == 0 && next && prev
+              && navigation_menu_rows(&ui->menus[2]) == 0,
+          "File shows Next image (N) and Previous image (P)");
+    check(menus_shortcut_command('n') == CMD_PIC_NEXT
+              && menus_shortcut_command('N') == CMD_PIC_NEXT
+              && menus_shortcut_command('p') == CMD_PIC_PREV
+              && menus_shortcut_command('P') == CMD_PIC_PREV,
+          "both cases of N and P map to the matching commands");
+    dispatch_key('n', 0);
+    check(window_matches(slot, "C:/OTHER.PNG", PIC_ZOOM_FULL),
+          "n opens the next image in the same window");
+    dispatch_key('p', 0);
+    check(window_matches(slot, "C:/LOCAL.PNG", PIC_ZOOM_FULL),
+          "p returns to the previous image in the same window");
+    check(menus_shortcut_command(GrKey_Control_Left) == CMD_NONE
+              && menus_shortcut_command(GrKey_Control_Right) == CMD_NONE,
+          "Ctrl+Left and Ctrl+Right no longer navigate pictures");
+    dispatch_key(GrKey_F4, 0);
+    menus_apply_front();
+    check(ui->fullscreen == &ui->windows[slot]
+              && strcmp(ui->menus[2].items[0].label, "Exit fullscreen") == 0,
+          "fullscreen updates the first Image menu row");
+    dispatch_key('P', GRKBS_SHIFT);
+    check(ui->fullscreen == &ui->windows[slot]
+              && window_matches(slot, "C:/OTHER.PNG", PIC_ZOOM_FULL),
+          "uppercase P wraps to the previous image in fullscreen");
+    dispatch_key('N', GRKBS_SHIFT);
+    check(ui->fullscreen == &ui->windows[slot]
+              && window_matches(slot, "C:/LOCAL.PNG", PIC_ZOOM_FULL),
+          "uppercase N wraps to the next image in fullscreen");
+    dispatch_key(GrKey_Escape, 0);
+    menus_apply_front();
+    check(!ui->fullscreen && strcmp(ui->menus[2].items[0].label, "Fullscreen") == 0,
+          "leaving fullscreen restores the first Image menu row");
 }
 
 static void
@@ -197,6 +450,7 @@ test_missing_picture_bundle(void)
 int
 main(int argc, char **argv)
 {
+    FinderPrefs prefs;
     UiState *ui;
     PicInfo info;
     char spill[FS_PATH_N];
@@ -216,9 +470,15 @@ main(int argc, char **argv)
     if (!ui_init()) return 1;
     app_init();
     menus_init();
+    prefs_get(&prefs);
+    prefs.menutitle = 1;
+    prefs_set(&prefs);
     ui = ui_get();
     ui->handlers.idle_tick = dismiss_alert;
     ui->handlers.idle_wake = wake_now;
+    test_viewer_bundle();
+    menus_apply_front();
+    check(strcmp(ui->menu_context, "DOS-Finder") == 0, "desktop uses Finder title");
     baseline = plat_block_direct_bytes();
     check(app_catalog_cached("PICTURE.APP", NULL, 0),
           "installed Picture Viewer is in the startup catalog");
@@ -228,6 +488,9 @@ main(int argc, char **argv)
     local = finder_open_app("C:/LOCAL.PNG", "PICTURE.APP", 0);
     check(window_matches(local, "C:/LOCAL.PNG", PIC_ZOOM_FULL),
           "normal open returns the Picture Viewer window");
+    menus_apply_front();
+    check(strcmp(ui_get()->menu_context, "Picture Viewer") == 0,
+          "Picture Viewer uses its manifest menu title");
     loaded = plat_block_direct_bytes();
     check(loaded > baseline, "first open loads the app and decoder");
     fprintf(report, "Picture Viewer and decoder DPMI bytes: %llu\n", loaded - baseline);
@@ -235,13 +498,46 @@ main(int argc, char **argv)
               && plat_block_direct_bytes() == loaded,
           "duplicate open raises the original window");
     if (local >= 0) {
+        test_picture_navigation(local);
+        ui->handlers.idle_tick = check_modal_title;
+        ui_confirm("Keep this picture open?", "Cancel", "OK");
+        ui->handlers.idle_tick = dismiss_alert;
         folder = app_open_folder("C:/", -1, -1);
+        menus_apply_front();
+        check(strcmp(ui->menu_context, "DOS-Finder") == 0,
+              "folder focus restores Finder title");
         check(select_folder_file(folder, "LOCAL.PNG")
                   && folder_menu_responsive(report, folder)
                   && ui_get()->windows[local].in_use,
               "folder File menu responds with Picture Viewer open behind it");
-        check(select_folder_file(folder, "PICS.ZIP") && !app_open_with_enabled(),
-              "Open With is disabled for an archive in a local folder");
+        if (folder >= 0) {
+            FolderView *view = ui->windows[folder].model;
+            int slot;
+
+            check(view_file_enabled() == 1, "View file enables for a selected file");
+            menus_handle_command(menus_shortcut_command(GrKey_F3));
+            slot = ui_window_front();
+            if (check(slot >= 0 && ui->windows[slot].context_tag == HELP_VIEWER,
+                      "F3 opens the selected file in Viewer")) {
+                menus_apply_front();
+                check(strcmp(ui_get()->menu_context, "Viewer") == 0,
+                      "Viewer uses its manifest menu title");
+                ui_close_window(slot);
+                app_module_collect();
+            }
+            menus_apply_front();
+            menus_handle_command(CMD_SELECT_ALL);
+            check(folder_state_sel_count(view) > 1 && view_file_enabled() == 0,
+                  "View file stays disabled for multiple selections");
+            folder_state_clear_sel(view);
+            check(view_file_enabled() == 0, "clearing selection disables View file");
+            check(select_folder_file(folder, "APPS") && view_file_enabled() == 0,
+                  "View file stays disabled for a folder");
+            check(select_folder_file(folder, "PICS.ZIP") && view_file_enabled() == 1,
+                  "View file re-enables for an archive");
+        }
+        check_viewer_choice(folder, "LOCAL.PNG");
+        check_viewer_choice(folder, "PICS.ZIP");
         if (folder >= 0) {
             ui_close_window(folder);
         }
@@ -254,6 +550,8 @@ main(int argc, char **argv)
         ui_window_raise(local);
         picture_set_zoom(PIC_ZOOM_DOUBLE);
         menus_apply_front();
+        check(strcmp(ui->menu_context, "Picture Viewer") == 0,
+              "returning to Picture Viewer restores its title");
         check(strcmp(ui->menus[2].title, "Image") == 0,
               "Picture Viewer uses the Image menu");
         menus_handle_command(CMD_PIC_FULLSCREEN);
@@ -301,15 +599,51 @@ main(int argc, char **argv)
     app_module_collect();
     check(plat_block_direct_bytes() == baseline,
           "final close releases app and decoder DPMI pages");
+    folder = app_open_folder("C:/", -1, -1);
+    menus_apply_front();
+    check(folder >= 0 && folder == local && strcmp(ui->menu_context, "DOS-Finder") == 0,
+          "a folder reusing the Picture Viewer slot has the Finder title");
+    if (folder >= 0) {
+        ui_close_window(folder);
+    }
     check(app_set_video(640, 480, 8) == FINDER_TRUE, "restore 640x480 for Open With");
     test_missing_picture_bundle();
+    test_remote_viewer();
     local = picture_open_path("C:/LOCAL.PNG");
     check(window_matches(local, "C:/LOCAL.PNG", PIC_ZOOM_FULL),
           "viewer can reopen after unloading and freeing palette cells");
+    if (local >= 0) {
+        picture_set_zoom(PIC_ZOOM_DOUBLE);
+        check(session_save_enabled(1) == 0 && session_save_windows() == 0,
+              "save the Picture Viewer app's session state");
+        ui_close_window(local);
+        app_module_collect();
+        session_load();
+        session_restore();
+        local = ui_window_front();
+        check(window_matches(local, "C:/LOCAL.PNG", PIC_ZOOM_DOUBLE),
+              "restore Picture Viewer with its saved zoom");
+    }
+    zip = viewer_open("C:/LOCAL.PNG");
+    check(zip >= 0 && app_module_loaded(VIEWER_APP_ID),
+          "Viewer remains open beside Picture Viewer until host shutdown");
+    if (local >= 0) {
+        ui_window_raise(local);
+        menus_apply_front();
+        app_module_prepare_frame();
+        check(!app_module_inhibits_saver(), "a still picture allows the screensaver");
+        menus_handle_command(CMD_PIC_SLIDESHOW_5);
+        check(app_module_inhibits_saver(), "slideshow inhibits the screensaver");
+        menus_handle_command(CMD_PIC_SLIDESHOW_STOP);
+        check(!app_module_inhibits_saver(), "stopping releases screensaver inhibition");
+        menus_handle_command(CMD_PIC_SLIDESHOW_5);
+        check(app_module_inhibits_saver(), "restarted slideshow inhibits again");
+    }
     app_module_shutdown();
-    picture_shutdown();
-    check(plat_block_direct_bytes() == baseline,
-          "shutdown releases an open Picture Viewer");
+    check(!app_module_inhibits_saver() && !app_module_picture()
+              && !app_module_loaded(VIEWER_APP_ID)
+              && plat_block_direct_bytes() == baseline,
+          "host shutdown closes Viewer and Picture Viewer and releases inhibition");
     ui_shutdown();
     GrEventUnInit();
     GrSetMode(GR_default_text);

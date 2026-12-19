@@ -4,6 +4,10 @@
 #ifdef __DJGPP__
 #include <unistd.h>
 #endif
+#include <mgrxkeys.h>
+#include "apps/viewer/viewer.h"
+#include "apps/viewer/internal.h"
+#include "platform/plat_clip.h"
 #include "apps/editor/editor.h"
 #include "apps/help/topics.h"
 #include "apps/help/window.h"
@@ -12,12 +16,14 @@
 #include "apps/search/search.h"
 #include "apps/settings/settings.h"
 #include "host/app_module.h"
+#include "host/assoc.h"
 #include "platform/memmeter.h"
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
 #include "shell/app.h"
 #include "shell/menus.h"
 #include "shell/prefs.h"
+#include "shell/session.h"
 #include "shell/types.h"
 
 #ifndef __DJGPP__
@@ -25,6 +31,19 @@
 GrContext *__real_GrCreateFrameContext(GrFrameMode, int, int, char *[4], GrContext *);
 GrContext *__wrap_GrCreateFrameContext(GrFrameMode, int, int, char *[4], GrContext *);
 void __wrap_GrSleep(int);
+int __wrap_XSetSelectionOwner(void *, unsigned long, unsigned long, unsigned long);
+
+/* Keep the MGRX clipboard conversion and storage on the memory driver. */
+int
+__wrap_XSetSelectionOwner(void *display, unsigned long selection, unsigned long owner,
+                          unsigned long time)
+{
+    (void)display;
+    (void)selection;
+    (void)owner;
+    (void)time;
+    return 1;
+}
 
 GrContext *
 __wrap_GrCreateFrameContext(GrFrameMode mode, int w, int h, char *memory[4],
@@ -308,6 +327,392 @@ check_picture(void)
 }
 
 static void
+viewer_key(UiWindow *w, int key, int mods)
+{
+    GrEvent ev = {0};
+
+    ev.type = GREV_KEY;
+    ev.p1 = key;
+    ev.p2 = GRKEY_KEYCODE;
+    ev.kbstat = mods;
+    if (!w->capture_key(w, &ev)) {
+        if (!ui_menu_handle_key(&ev)) {
+            w->event_content(w, &ev);
+        }
+    }
+}
+
+static void
+answer_percent(void)
+{
+    UiState *ui = ui_get();
+
+    if (ui->dialog.has_field) {
+        strcpy(ui->dialog.field, "50");
+        ui->dialog.result = 2;
+    }
+    ui->dialog_open = 0;
+}
+
+static int
+hex_cell_has_ink(int x, int y, int column)
+{
+    int dx, dy;
+
+    for (dy = 1; dy <= 14; dy++) {
+        for (dx = 0; dx < 8; dx++) {
+            if (GrPixel(x + 4 + column * 8 + dx, y + dy) == GrBlack()) return 1;
+        }
+    }
+    return 0;
+}
+
+static void
+check_viewer_info(UiWindow *w, int keyboard)
+{
+    Viewer *v = w->model;
+    UiWindow *info;
+    int slot;
+
+    if (keyboard) {
+        viewer_key(w, GrKey_Control_I, GRKBS_CTRL);
+    } else {
+        menus_handle_command(CMD_GET_INFO);
+    }
+    slot = ui_window_front();
+    info = slot >= 0 ? &ui_get()->windows[slot] : NULL;
+    check(info && info->context_tag == HELP_INFO && info->location
+              && info->location(info)
+              && !plat_pathcasecmp(info->location(info), v->path),
+          "Viewer opens Info for the currently displayed file");
+    if (info && info->context_tag == HELP_INFO) {
+        close_app_window(slot);
+    }
+    menus_apply_front();
+    check(viewer_front() == w, "closing Info returns to the same Viewer");
+}
+
+static void
+check_viewer_header(UiWindow *w)
+{
+    int x, y, width, height, right, field, i;
+    int centers[4];
+
+    ui_window_content_rect(w, &x, &y, &width, &height);
+    right = w->x + w->w - 8;
+    field = w->x + 54;
+    centers[0] = field + 10;
+    centers[1] = right - 114;
+    centers[2] = right - 62;
+    centers[3] = right - 18;
+    ui_draw_window_chrome(w, 1);
+    for (i = 0; i < 4; i++) {
+        check(GrPixel(centers[i], y + 3) == GrBlack()
+                  && GrPixel(centers[i], y + 14) == GrBlack()
+                  && GrPixel(centers[i], y + 15) == GrWhite(),
+              "Viewer field and buttons align above the double rule");
+    }
+    check(w->ibeam_at(w, field, y + 3) && !w->ibeam_at(w, field - 1, y + 3)
+              && !w->ibeam_at(w, field, y + 15),
+          "Viewer Search hit area matches the editor field position");
+}
+
+static void
+check_viewer(void)
+{
+    FILE *f;
+    UiWindow *w;
+    Viewer *v;
+    PlatMemOwner owner;
+    int other;
+    int slot, x, y, width, height, i, vx, vy, vh, live;
+    char copied[8];
+    unsigned long bytes;
+    GrEvent ev = {0};
+
+    f = fixture("C:/VIEW1.BIN");
+    check(f != NULL, "create Viewer binary fixture");
+    if (!f) return;
+    fputs("abc\r\n", f);
+    for (i = 5; i < 4094; i++) {
+        fputc(i == 511 ? 0 : 'a', f);
+    }
+    fwrite("Np12\0\032Np12", 1, 10, f);
+    for (i = 0; i < 10000; i++) {
+        fputs("word\n", f);
+    }
+    fclose(f);
+    check(text_file("C:/VIEW2.BIN", 0), "create empty neighbor");
+    f = fixture("C:/VIEW3.DAT");
+    if (f) {
+        for (i = 0; i < 512; i++) {
+            fputc('a', f);
+        }
+        fputc(0, f);
+        fclose(f);
+    }
+    f = fixture("C:/VIEW4.DOC");
+    if (f) {
+        fwrite("\320\317\021\340\241\261\032\341", 1, 8, f);
+        fclose(f);
+    }
+    check(menus_shortcut_command(GrKey_F3) == CMD_VIEWER, "Finder F3 opens Viewer");
+    menus_apply_front();
+    for (i = 0; i < ui_get()->menus[1].nitems; i++) {
+        if (ui_get()->menus[1].items[i].command == CMD_VIEWER) break;
+    }
+    check(i < ui_get()->menus[1].nitems
+              && !strcmp(ui_get()->menus[1].items[i].label, "View file"),
+          "Finder File menu names the command View file");
+    check(i < ui_get()->menus[1].nitems && ui_get()->menus[1].items[i].disabled,
+          "View file is disabled without a desktop selection");
+    check(app_catalog_cached("VIEWER.APP", NULL, 0), "Viewer is in Applications");
+    check(!app_module_loaded(VIEWER_APP_ID), "catalog lookup leaves Viewer unloaded");
+    menus_handle_command(menus_shortcut_command(GrKey_F3));
+    check(!app_module_loaded(VIEWER_APP_ID), "F3 ignores an empty selection");
+    slot = viewer_open("C:/VIEW1.BIN");
+    check(slot >= 0, "open a binary file in Viewer");
+    if (slot < 0) return;
+    w = &ui_get()->windows[slot];
+    v = w->model;
+    check(!strcmp(w->title, "Viewer - VIEW1.BIN"),
+          "Viewer title shows only the filename");
+    menus_apply_front();
+    check(strcmp(ui_get()->menu_context, "Viewer") == 0,
+          "the active Viewer owns the menu title");
+    owner = open_app_owner(VIEWER_APP_ID, "Viewer");
+    bytes = app_bytes("Viewer");
+    check(app_module_loaded(VIEWER_APP_ID) && owner != PLAT_MEM_SHARED
+              && plat_mem_owner_bytes(owner) == sizeof(*v),
+          "Viewer provider owns its window data");
+    check(bytes >= sizeof(*v) && v->size == 54104 && v->base == 0 && v->starts[1] == 80
+              && v->percent < 100,
+          "Viewer keeps only a bounded block and viewport offsets");
+    check(strcmp(ui_get()->menus[3].title, "Options") == 0 && app_menu_owner() != 0
+              && app_menu_checked(CMD_VIEWER_BINARY) == 1
+              && ui_get()->menus[3].items[4].disabled,
+          "the bundle menu checks Binary view and disables Text Wrap");
+    ui_draw_window_chrome(w, 1);
+    check(v->base == 0, "painting the first page reads only the first block");
+    viewer_key(w, '3', 0);
+    viewer_key(w, GrKey_Down, 0);
+    check(v->mode == CMD_VIEWER_HEX && v->top == 16, "hex arrow advances 16 bytes");
+    ui_window_scroll_rect(w, &x, &y, &width, &height);
+    ui_draw_window_chrome(w, 1);
+    check(ui_get()->menus[1].items[0].command == CMD_OPEN
+              && ui_get()->menus[1].items[1].command == CMD_GET_INFO
+              && !strcmp(ui_get()->menus[1].items[1].label, "File information")
+              && menus_shortcut_command(GrKey_Control_I) == CMD_GET_INFO,
+          "File information follows Open and uses Ctrl+I");
+    check(!v->searching && w->fixed_top == 20 && !w->ibeam_at(w, x + 60, y - 10),
+          "Viewer keeps Search hidden until Find");
+    check(GrPixel(x + 10, y - 3) == GrBlack() && GrPixel(x + 10, y - 2) == GrWhite()
+              && GrPixel(x + 10, y - 1) == GrBlack(),
+          "Viewer header has the Files window double rule");
+    menus_handle_command(CMD_FIND);
+    check(v->searching && w->ibeam_at(w, x + 60, y - 10),
+          "Edit Find reveals Search beside the percentage");
+    check_viewer_info(w, FINDER_TRUE);
+    check(v->searching && v->focus == QUERY && v->top == 16,
+          "Ctrl+I preserves search focus and the file position");
+    check_viewer_header(w);
+    viewer_key(w, GrKey_Tab, GRKBS_SHIFT);
+    viewer_key(w, GrKey_Tab, 0);
+    check(v->focus == QUERY, "Tab goes directly from the file to Search");
+    viewer_key(w, GrKey_Control_F, GRKBS_CTRL);
+    viewer_key(w, GrKey_Tab, 0);
+    check(!v->searching && v->focus == PERCENT && !w->ibeam_at(w, x + 60, y - 10),
+          "hidden Search leaves only the percentage in the header focus order");
+    viewer_key(w, GrKey_Control_F, GRKBS_CTRL);
+    viewer_key(w, GrKey_Tab, 0);
+    viewer_key(w, GrKey_Tab, 0);
+    check(v->focus == FIND_NEXT, "both match buttons follow the Search field");
+    menus_handle_command(CMD_FIND);
+    for (i = 34; i <= 60; i += 26) {
+        check(!hex_cell_has_ink(x, y, i - 1) && hex_cell_has_ink(x, y, i)
+                  && !hex_cell_has_ink(x, y, i + 1),
+              "hex divider has a blank cell on each side");
+    }
+    ev.type = GREV_MOUSE;
+    ev.p1 = GRMOUSE_LB_PRESSED;
+    ev.p2 = x + 4 + 36 * 8;
+    ev.p3 = y + 4;
+    w->event_content(w, &ev);
+    ev.type = GREV_MMOVE;
+    ev.p2 = x + 4 + 71 * 8;
+    w->event_content(w, &ev);
+    ui_get()->tracking = UI_TRACK_NONE;
+    check(v->anchor == 24 && v->caret == 25,
+          "second hex group and character column select the same byte");
+    v->anchor = v->caret = 0;
+    w->on_wheel(w, x, y, 0, 1);
+    check(v->top == 64, "wheel advances three rows");
+    ui_vscroll_rect(w, &vx, &vy, &vh);
+    ui_scroll_press(w, vx + 6, vy + vh - 6);
+    ui_scroll_arrow_up();
+    check(v->top == 80, "scrollbar arrow steps one file row");
+    live = ui_live_scroll();
+    ui_set_live_scroll(0);
+    viewer_key(w, GrKey_Home, 0);
+    ui_scroll_press(w, vx + 6, vy + UI_ARROW + 4);
+    ui_scroll_move(vx + 6, vy + vh - UI_ARROW);
+    check(v->top == 0 && w->scroll_y == 0, "deferred thumb preserves the page");
+    ui_scroll_release();
+    ui_get()->tracking = UI_TRACK_NONE;
+    w->draw_header(w);
+    check(v->percent == 100, "releasing the thumb reaches the last page");
+    ui_set_live_scroll(live);
+    viewer_key(w, GrKey_End, 0);
+    check(v->percent == 100 && v->end == v->size, "End fills final page");
+    ui_draw_window_chrome(w, 1);
+    ui_get()->handlers.idle_tick = answer_percent;
+    ev.type = GREV_MOUSE;
+    ev.p1 = GRMOUSE_LB_PRESSED;
+    ev.p2 = w->x + w->w - 20;
+    ev.p3 = y - 10;
+    w->event_content(w, &ev);
+    ev.p1 = GRMOUSE_LB_RELEASED;
+    ui_get()->tracking = UI_TRACK_NONE;
+    w->event_content(w, &ev);
+    check(v->top == (v->size / 2 / 16) * 16, "clicking the percentage opens Go to");
+    viewer_key(w, GrKey_Home, 0);
+    viewer_key(w, GrKey_Control_G, GRKBS_CTRL);
+    ui_get()->handlers.idle_tick = dismiss_alert;
+    check(v->top == (v->size / 2 / 16) * 16, "Go to 50 percent aligns the hex row");
+    viewer_key(w, GrKey_Home, 0);
+    viewer_key(w, GrKey_Control_F, GRKBS_CTRL);
+    for (i = 0; i < 4; i++) {
+        viewer_key(w, "Np12"[i], 0);
+    }
+    viewer_key(w, GrKey_Return, 0);
+    check(v->searching && v->anchor == 4094 && v->caret == 4098,
+          "search captures shortcut letters and matches across a block");
+    viewer_key(w, GrKey_Return, 0);
+    check(v->anchor == 4100, "next match after NUL and Ctrl-Z");
+    viewer_key(w, GrKey_Return, GRKBS_SHIFT);
+    check(v->anchor == 4094, "reverse search spans block boundary");
+    viewer_key(w, GrKey_Return, GRKBS_SHIFT);
+    check(v->anchor == 4100, "Previous wraps to the final match");
+    viewer_key(w, GrKey_Return, 0);
+    check(v->anchor == 4094, "Next wraps to the first match");
+    viewer_key(w, GrKey_Escape, 0);
+    viewer_key(w, GrKey_Control_C, GRKBS_CTRL);
+    check(!v->searching && plat_clip_get(copied, sizeof(copied)) == 4
+              && !memcmp(copied, "Np12", 4),
+          "copy selected source text from hex");
+    viewer_key(w, GrKey_Control_A, GRKBS_CTRL);
+    check(v->anchor == 0 && v->caret == v->size && app_bytes("Viewer") == bytes,
+          "Select All stores a range without loading the file");
+    viewer_key(w, GrKey_Control_C, GRKBS_CTRL);
+    check(plat_clip_get(copied, sizeof(copied)) == 4 && !memcmp(copied, "Np12", 4),
+          "oversize copy preserves the clipboard");
+    viewer_key(w, GrKey_Home, 0);
+    viewer_key(w, '1', 0);
+    w->w = w->min_w;
+    w->h = w->min_h;
+    viewer_key(w, GrKey_Control_F, GRKBS_CTRL);
+    check_viewer_header(w);
+    check(v->starts[1] == 5 && v->starts[2] == 5 + v->cols && w->fixed_top == 20
+              && w->ibeam_at(w, x + 60, y - 10) && !w->ibeam_at(w, x + 12, y - 10),
+          "CRLF, text wrap and search cursor at minimum size");
+    viewer_key(w, GrKey_Escape, 0);
+    menus_handle_command(CMD_VIEWER_WRAP);
+    check(!v->wrap && v->starts[2] == 4109 && w->content_w > width,
+          "unwrapped text exposes horizontal scrolling");
+    ev.type = GREV_MOUSE;
+    ev.p1 = GRMOUSE_LB_PRESSED;
+    ev.p2 = x + 4;
+    ev.p3 = y + 4;
+    w->event_content(w, &ev);
+    ev.type = GREV_MMOVE;
+    ev.p2 += 24;
+    w->event_content(w, &ev);
+    ui_get()->tracking = UI_TRACK_NONE;
+    check(v->anchor == 0 && v->caret == 3, "drag selects three characters");
+    viewer_key(w, 'n', 0);
+    check(!strncmp(w->title, "Viewer - ", 9) && !strcmp(w->title + 9, v->path + 3)
+              && !plat_pathcasecmp(v->path, "C:/VIEW2.BIN"),
+          "Viewer title follows the next file");
+    check(v->size == 0 && v->percent == 100 && v->caret == 0,
+          "next file clears selection and handles empty data");
+    check(v->mode == CMD_VIEWER_TEXT, "empty files use Text view");
+    check_viewer_info(w, FINDER_FALSE);
+    viewer_key(w, 'n', 0);
+    check(v->size == 513 && v->mode == CMD_VIEWER_TEXT,
+          "a NUL after the text sample does not change the initial view");
+    viewer_key(w, 'n', 0);
+    check(v->size == 8 && v->mode == CMD_VIEWER_BINARY,
+          "an OLE document uses Binary view even without a NUL");
+    viewer_key(w, 'p', 0);
+    check(v->mode == CMD_VIEWER_TEXT, "previous file detects text again");
+    viewer_key(w, 'p', 0);
+    viewer_key(w, 'p', 0);
+    check(v->mode == CMD_VIEWER_BINARY && v->size == 54104
+              && app_bytes("Viewer") == bytes,
+          "previous file reuses the bounded Viewer window");
+    check(viewer_open("C:/ABSENT.BIN") < 0 && app_bytes("Viewer") == bytes,
+          "failed open releases its allocations");
+    check(text_file("C:/PLAIN.TXT", 24), "create plain text fixture");
+    other = finder_open_app("C:/PLAIN.TXT", VIEWER_APP_ID, FINDER_FALSE);
+    menus_apply_front();
+    check(other >= 0 && app_menu_checked(CMD_VIEWER_TEXT) == 1
+              && !ui_get()->menus[3].items[4].disabled,
+          "Open With starts a plain file in Text view");
+    check(other >= 0 && other != slot && app_module_loaded(VIEWER_APP_ID)
+              && plat_mem_owner_bytes(owner) == 2 * sizeof(*v),
+          "two windows share the loaded Viewer provider");
+    close_app_window(other);
+    check(app_module_loaded(VIEWER_APP_ID) && app_bytes("Viewer") == bytes,
+          "closing one window keeps Viewer loaded");
+    close_app_window(slot);
+    check(!app_module_loaded(VIEWER_APP_ID) && !app_bytes("Viewer")
+              && !plat_mem_owner_bytes(owner),
+          "closing the final window unloads Viewer and releases its memory");
+    ui_focus_desktop();
+    menus_apply_front();
+    check(app_menu_owner() == 0 && app_menu_checked(CMD_VIEWER_TEXT) == -1
+              && menus_shortcut_command('3') != CMD_VIEWER_HEX,
+          "closing Viewer restores Finder routing without bundle callbacks");
+
+    f = fixture("C:/VIEW.EXE");
+    if (f) {
+        fseek(f, 800000, SEEK_SET);
+        fputc('x', f);
+        fclose(f);
+    }
+    slot = finder_open_app("C:/VIEW.EXE", VIEWER_APP_ID, FINDER_FALSE);
+    check(slot >= 0, "view a program as data");
+    if (slot < 0) return;
+    w = &ui_get()->windows[slot];
+    w->w = 400;
+    w->h = 220;
+    viewer_key(w, '1', 0);
+    menus_handle_command(CMD_VIEWER_WRAP);
+    viewer_key(w, '3', 0);
+    viewer_key(w, GrKey_End, 0);
+    viewer_key(w, GrKey_Right, 0);
+    viewer_key(w, GrKey_Control_F, GRKBS_CTRL);
+    check(session_save_enabled(1) == 0 && session_save_windows() == 0,
+          "save Viewer window with Remember open windows");
+    close_app_window(slot);
+    check(assoc_store("EXE", "EDITOR.APP") == 0,
+          "change the association before restoring the saved Viewer");
+
+    session_load();
+    session_restore();
+    w = viewer_front();
+    v = w ? w->model : NULL;
+    check(v && !strcmp(v->path, "C:/VIEW.EXE") && v->mode == CMD_VIEWER_HEX && !v->wrap
+              && !v->searching && v->top > 790000 && v->end == v->size
+              && w->scroll_x == 16 && w->w == 400 && w->h == 220,
+          "restore Viewer without launching the file or restoring Search");
+    if (w) close_app_window(ui_window_front());
+    check(assoc_store("EXE", NULL) == 0, "clear the test association");
+    check(session_save_enabled(0) == 0, "disable remembered windows after Viewer test");
+    menus_apply_front();
+}
+
+static void
 check_resident_apps(void)
 {
     int slot;
@@ -331,6 +736,8 @@ check_resident_apps(void)
 int
 main(int argc, char **argv)
 {
+    FinderPrefs prefs;
+
 #ifdef __DJGPP__
     (void)argc;
     report = fopen("APPMEM.OUT", "w");
@@ -351,6 +758,9 @@ main(int argc, char **argv)
     }
 #endif
     prefs_load();
+    prefs_get(&prefs);
+    prefs.menutitle = 1;
+    prefs_set(&prefs);
     finder_init_input();
     finder_restore_gfx();
     if (!ui_init()) {
@@ -364,6 +774,7 @@ main(int argc, char **argv)
     check_allocators();
     check_editor();
     check_picture();
+    check_viewer();
     check_resident_apps();
     app_module_shutdown();
     ui_shutdown();

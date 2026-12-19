@@ -156,6 +156,32 @@ test_new_controls(UiWindow *w)
     assert(w->content_h >= L.mute_y - cy + w->scroll_y + CTL_BOX + 12);
 }
 
+static void
+test_power_panel(void)
+{
+    int x, y, ink;
+
+    assert(GrSetDriver("memory gw 640 gh 480 nc 64K"));
+    assert(GrSetMode(GR_width_height_bpp_graphics, 640, 480, 16));
+    finder_restore_gfx();
+    boot_power_result("It is now safe to turn off your computer.", 1);
+    assert(GrPixel(0, 0) == GrBlack());
+    assert(GrPixel(110, 231) == GrBlack() && GrPixel(111, 231) == GrWhite()
+           && GrPixel(113, 231) == GrBlack() && GrPixel(115, 231) == GrWhite());
+    ink = 0;
+    for (y = 262; y < 270; y++) {
+        for (x = 115; x < 525; x++) {
+            if (GrPixel(x, y) != GrWhite()) {
+                assert(x >= 266 && x < 374);
+                ink++;
+            }
+        }
+    }
+    assert(ink > 0);
+    boot_power_result("Rebooting...", 0);
+    assert(GrPixel(320, 266) == GrWhite());
+}
+
 int
 main(void)
 {
@@ -273,6 +299,7 @@ main(void)
     assert(ui->windows[idx].content_h == height);
     open_fonts();
     assert(find_title("Fonts") == idx && ui_count_kind(UI_WK_FOLDER) == 3);
+    test_power_panel();
     puts("gallery_test: passed");
     return 0;
 }

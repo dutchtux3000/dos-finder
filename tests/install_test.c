@@ -646,6 +646,29 @@ main(void)
            "CD Player manifest");
     expect(write_logical("C:/APPS/CDPLAYER.APP/MAIN.APP", "cd", 2) == 0,
            "CD Player image");
+    e = install_copy("C:/", 'G', "NOAPP", NULL, missing, sizeof(missing));
+    expect(e == ENOENT && strcmp(missing, "APPS/VIEWER.APP") == 0
+               && !fs_exists("G:/NOAPP"),
+           "missing Viewer bundle fails before install");
+    expect(fs_mkdir("C:/APPS", "VIEWER.APP") == 0, "Viewer bundle folder");
+    expect(write_logical("C:/APPS/VIEWER.APP/MANIFEST.INI", "[App]\nName=Viewer\n",
+                         (int)strlen("[App]\nName=Viewer\n"))
+               == 0,
+           "Viewer manifest");
+    expect(write_logical("C:/APPS/VIEWER.APP/MAIN.APP", "viewer", 6) == 0,
+           "Viewer image");
+    e = install_copy("C:/", 'G', "NOAPP", NULL, missing, sizeof(missing));
+    expect(e == ENOENT && strcmp(missing, "APPS/KYUSHIKI.APP") == 0
+               && !fs_exists("G:/NOAPP"),
+           "missing Kyushiki bundle fails before install");
+    expect(fs_mkdir("C:/APPS", "KYUSHIKI.APP") == 0, "Kyushiki bundle folder");
+    expect(write_logical("C:/APPS/KYUSHIKI.APP/MANIFEST.INI",
+                         "[App]\nName=Kyushiki (WRP client)\n",
+                         (int)strlen("[App]\nName=Kyushiki (WRP client)\n"))
+               == 0,
+           "Kyushiki manifest");
+    expect(write_logical("C:/APPS/KYUSHIKI.APP/MAIN.APP", "kyu", 3) == 0,
+           "Kyushiki image");
     expect(fs_mkdir("F:/MYFIND", "APPS") == 0, "installed apps root");
     expect(fs_mkdir("F:/MYFIND/APPS", "USER.APP") == 0, "third-party bundle");
     expect(write_logical("F:/MYFIND/APPS/USER.APP/MAIN.APP", "user", 4) == 0,
@@ -673,6 +696,8 @@ main(void)
     expect_file("F:/MYFIND/APPS/SOUND.APP/MAIN.APP", "sound", 5,
                 "upgraded Sound Player");
     expect_file("F:/MYFIND/APPS/CDPLAYER.APP/MAIN.APP", "cd", 2, "upgraded CD Player");
+    expect_file("F:/MYFIND/APPS/VIEWER.APP/MAIN.APP", "viewer", 6, "upgraded Viewer");
+    expect_file("F:/MYFIND/APPS/KYUSHIKI.APP/MAIN.APP", "kyu", 3, "upgraded Kyushiki");
     expect_file("F:/MYFIND/APPS/USER.APP/MAIN.APP", "user", 4,
                 "upgrade preserves installed apps");
     expect_file("F:/MYFIND/APPDATA/EDITOR.APP/SETTINGS.INI", "wrap=1\n", 7,

@@ -90,6 +90,9 @@ struct UiWindow {
     int fixed_top;
     int fixed_top_single_rule;
     void (*draw_header)(UiWindow *w);
+    /* Fixed footer under the scroll viewport. 0 keeps the page on the frame. */
+    int fixed_bottom;
+    void (*draw_footer)(UiWindow *w);
     int has_zoom;
     int zoomed;
     int rest_x, rest_y, rest_w, rest_h;
@@ -130,6 +133,9 @@ struct UiWindow {
      * Positive dy is down. Positive dx is right.
      * Return 1 when the window took the notch, including a no-op. */
     int (*on_wheel)(UiWindow *w, int mx, int my, int dx, int dy);
+    /* Variable-length rows can step independently of the thumb scale.
+     * Return nonzero if the viewport moved. */
+    int (*step_vertical)(UiWindow *w, int direction, int page);
 };
 
 enum { UI_SUBMENU_DEFAULT = 1, UI_SUBMENU_ALTERNATE = 2 };
@@ -606,6 +612,9 @@ int ui_swatch_key(long key, int count, int *selected);
 void ui_draw_glyph_button(int x, int y, int w, int h, UiGlyphDraw draw, int gw, int gh,
                           int pressed, int disabled, int focused);
 void ui_draw_button_disabled(int x, int y, int w, int h, const char *label);
+/* Same dotted face. NULL font is PC8x14, matching ui_draw_button_disabled. */
+void ui_draw_button_font_disabled(int x, int y, int w, int h, const char *label,
+                                  GrFont *font);
 void ui_draw_popup_disabled(int x, int y, int w, int h, const char *label);
 /* Popup choice list with a border, a check column, and a drop shadow. */
 void ui_draw_choice_list(int x, int y, int w, int row_h, int count, int top, int rows,

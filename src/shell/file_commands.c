@@ -1,3 +1,4 @@
+#include "host/app_module.h"
 #include "shell/desktop_model.h"
 #include "shell/connections.h"
 #include "fileui/fileui.h"
@@ -264,8 +265,8 @@ app_folder_help_tag(UiWindow *w)
     }
 }
 
-static void
-retarget_open_items(const char *oldp, const char *newp)
+void
+app_retarget_open_items(const char *oldp, const char *newp)
 {
     UiState *ui;
     UiWindow *w;
@@ -289,11 +290,9 @@ retarget_open_items(const char *oldp, const char *newp)
             memcpy(w->title, m->title, (size_t)n);
             w->title[n] = '\0';
             app_folder_help_tag(w);
-        } else if (w->kind == UI_WK_DOCUMENT) {
-            editor_retarget_window(w, oldp, newp);
         }
     }
-    picture_retarget(oldp, newp);
+    app_module_document_moved(oldp, newp);
 }
 
 static void
@@ -432,7 +431,7 @@ app_rename_sel(void)
         app_refresh_folders();
         return;
     }
-    retarget_open_items(src, dest);
+    app_retarget_open_items(src, dest);
     m = app_selection_front_folder();
     on_desk = (m == NULL);
     app_refresh_folders();

@@ -1,4 +1,5 @@
 #include "host/app_alloc.h"
+#include "apps/editor/menu.h"
 #include "fileui/fileui.h"
 #include "shell/window.h"
 #include <stdlib.h>
@@ -168,32 +169,6 @@ editor_dispose(UiWindow *w)
     w->model = NULL;
 }
 
-void
-editor_shutdown(void)
-{
-    UiState *ui;
-    int i;
-
-    ui = ui_get();
-    for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_DOCUMENT) {
-            editor_dispose(&ui->windows[i]);
-            ui_window_destroy(i);
-        }
-    }
-#ifndef FINDER_APP_DXE
-    app_module_collect();
-#endif
-}
-
-int
-editor_close_query(UiWindow *w)
-{
-    if (!editor_confirm_close(w)) return 0;
-    editor_dispose(w);
-    return 1;
-}
-
 static EditorDoc *
 new_doc(void)
 {
@@ -258,7 +233,6 @@ attach_window(EditorDoc *d, int x, int y)
     w->model = d;
     w->draw_content = editor_draw;
     w->event_content = editor_event;
-    w->close_query = editor_close_query;
     w->location = editor_location;
     editor_find_mount(w);
     editor_update_content_size(d, w);
@@ -408,12 +382,64 @@ editor_new_untitled(void)
     return idx;
 }
 
+static int
+editor_capture_session(const UiWindow *w, char *path, int capacity, char *state,
+                       int state_n)
+{
+    unsigned caret;
+
+    if (!editor_window_state(w, path, capacity, &caret)) return 0;
+    return snprintf(state, state_n, "1 %u", caret) < state_n;
+}
+
+static int
+editor_can_restore_session(const char *path, const char *state)
+{
+    unsigned caret;
+
+    return app_module_parse_session_state(state, &caret, 1) && caret <= ED_MAX_BYTES
+           && !fs_is_dir(path) && !fs_is_image_name(path)
+           && (!fs_is_app_name(path) || !plat_pathcasecmp(strrchr(path, '.'), ".BAT"))
+           && !fs_zip_is_file(path) && !fs_zip_is_inside(path);
+}
+
+static void
+editor_restore_session(UiWindow *w, const char *state)
+{
+    unsigned caret;
+
+    if (app_module_parse_session_state(state, &caret, 1))
+        editor_restore_caret(w, caret);
+}
+
+#ifdef FINDER_APP_DXE
+static const EditorProviderV1 editor_native = {editor_open_file, editor_open_copy,
+                                               editor_new_untitled, editor_window_state,
+                                               editor_sync_lock};
+#endif
+
 static int32_t
 editor_app_init(const DfAppHostApiV1 *host, DfAppHandle app, void **state)
 {
+    static const AppBoundDocuments documents = {
+        editor_retarget_window, editor_capture_session, editor_can_restore_session,
+        editor_restore_session};
+
     if (host == NULL || state == NULL || host->size < sizeof(*host)) {
         return DF_APP_ERROR;
     }
+    if (editor_register_menus() != 0
+        || app_module_set_bound_close(editor_confirm_close, editor_dispose) != 0
+        || app_module_set_bound_documents(&documents) != 0) {
+        return DF_APP_ERROR;
+    }
+#ifdef FINDER_APP_DXE
+    if (app_module_set_native_interface("EditorProviderV1", &editor_native,
+                                        sizeof(editor_native))
+        != 0) {
+        return DF_APP_ERROR;
+    }
+#endif
     APP_ALLOC_BIND(app);
     *state = NULL;
     return DF_APP_OK;
@@ -458,7 +484,6 @@ editor_app_closed(void *state, DfAppWindow window, uint32_t reason)
     (void)reason;
 }
 
-/* Window teardown stays in editor_shutdown. */
 static void
 editor_app_shutdown(void *state)
 {
@@ -467,36 +492,21 @@ editor_app_shutdown(void *state)
 }
 
 #ifdef FINDER_APP_DXE
-const EditorProviderV1 finder_editor_v1 = {
-    {sizeof(EditorProviderV1), DF_APP_ABI_MAJOR, DF_APP_ABI_MINOR, editor_app_init,
-     editor_app_open, NULL, NULL, NULL, NULL, editor_app_closed, editor_app_shutdown},
-    editor_open_file,
-    editor_open_copy,
-    editor_new_untitled,
-    editor_confirm_close,
-    editor_dispose,
-    editor_shutdown,
-    editor_menu_command,
-    editor_can_undo,
-    editor_can_redo,
-    editor_toggle_wrap,
-    editor_window_state,
-    editor_restore_caret,
-    editor_retarget_window,
-    editor_sync_lock};
+const DfAppApiV1 finder_app_v1 =
 #else
-const DfAppApiV1 editor_app_v1 = {sizeof(DfAppApiV1),
-                                  DF_APP_ABI_MAJOR,
-                                  DF_APP_ABI_MINOR,
-                                  editor_app_init,
-                                  editor_app_open,
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  editor_app_closed,
-                                  editor_app_shutdown};
+const DfAppApiV1 editor_app_v1 =
 #endif
+    {sizeof(DfAppApiV1),
+     DF_APP_ABI_MAJOR,
+     DF_APP_ABI_MINOR,
+     editor_app_init,
+     editor_app_open,
+     NULL,
+     NULL,
+     NULL,
+     NULL,
+     editor_app_closed,
+     editor_app_shutdown};
 
 int
 editor_save(EditorDoc *d)

@@ -68,7 +68,7 @@ folder_menu_responsive(FILE *report, int slot)
         moved += ui->menu_hilite == i % 2;
         menus_poll_shift();
         app_module_tick(DF_APP_WORK_NORMAL, (unsigned long)GrMsecTime());
-        app_players_tick();
+        app_module_idle();
         ui_frame();
         work = plat_msec() - started;
         if (work > peak) peak = work;

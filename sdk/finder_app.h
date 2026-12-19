@@ -3,10 +3,10 @@
 
 #include <stdint.h>
 
-/* Add compatible fields at the end of sized records. A new host service
- * raises the minor version an app must request to use that service. */
+/* Append compatible fields to sized records. Use one minor for compatible
+ * additions in a Finder release cycle, as documented in AGENTS.md. */
 #define DF_APP_ABI_MAJOR 1u
-#define DF_APP_ABI_MINOR 0u
+#define DF_APP_ABI_MINOR 1u
 
 typedef uint32_t DfAppHandle;
 typedef uint32_t DfAppWindow;
@@ -32,7 +32,8 @@ enum {
     DF_APP_EVENT_DISPLAY_DID_CHANGE,
     DF_APP_EVENT_ACTIVITY_HOLD,
     DF_APP_EVENT_ACTIVITY_RELEASE,
-    DF_APP_EVENT_DIALOG
+    DF_APP_EVENT_DIALOG,
+    DF_APP_EVENT_DOCUMENT_MOVED
 };
 enum { DF_APP_EVENT_GROUP_DISPLAY = 1 };
 enum { DF_APP_MOD_SHIFT = 1, DF_APP_MOD_CTRL = 2, DF_APP_MOD_ALT = 4 };
@@ -55,7 +56,7 @@ enum { DF_APP_ACTIVITY_STREAM = 1, DF_APP_ACTIVITY_DEVICE = 2 };
 enum { DF_APP_HOLD_SCAN = 1, DF_APP_HOLD_MUTATION = 2, DF_APP_HOLD_DEVICE = 3 };
 enum { DF_APP_DIALOG_ALERT = 1, DF_APP_DIALOG_CONFIRM = 2, DF_APP_DIALOG_OPEN = 3 };
 enum { DF_APP_CLOSE_USER = 1, DF_APP_CLOSE_SHUTDOWN = 2 };
-enum { DF_APP_LAUNCH_MENU = 1, DF_APP_LAUNCH_PATH = 2 };
+enum { DF_APP_LAUNCH_MENU = 1, DF_APP_LAUNCH_PATH = 2, DF_APP_LAUNCH_RESTORE = 3 };
 enum {
     DF_APP_SOURCE_LOCAL = 1,
     DF_APP_SOURCE_ZIP,
@@ -87,7 +88,15 @@ typedef struct DfAppOpenRequest {
     uint32_t size;
     uint32_t reason;
     DfAppDocument document;
+    /* ABI 1.1. Borrowed state, present for DF_APP_LAUNCH_RESTORE. */
+    const char *saved_state;
 } DfAppOpenRequest;
+
+typedef struct DfAppDocumentMove {
+    const char *previous_path, *path;
+} DfAppDocumentMove;
+
+#define DF_APP_SESSION_STATE_MAX 63u
 
 typedef struct DfAppEvent {
     uint32_t size;
@@ -289,6 +298,20 @@ typedef struct DfAppHostApiV1 {
     int32_t (*mixer_set)(DfAppHandle, int32_t row, int32_t level, int32_t mute);
     int32_t (*levels_commit)(DfAppHandle);
     void (*log_line)(DfAppHandle, const char *line);
+    /* ABI 1.1. Use Finder's menu bar for this owned window. */
+    int32_t (*window_use_finder_menu)(DfAppHandle, DfAppWindow);
+    /* ABI 1.1. Select a Finder Help topic by its HELP.ZIP filename.
+     * NULL clears the association. An unknown topic leaves it unchanged. */
+    int32_t (*window_set_help_topic)(DfAppHandle, DfAppWindow, const char *topic);
+    /* Start a new shared Mixer controls session and clear save alert suppression. */
+    void (*levels_begin)(DfAppHandle);
+    /* ABI 1.1. Opt in from init. Open validates saved_state on restore. */
+    int32_t (*session_enable)(DfAppHandle);
+    /* Copy a local document location and printable ASCII state for a window.
+     * With document 0, update state for the registered location. NULL state
+     * clears the registration. */
+    int32_t (*window_set_session)(DfAppHandle, DfAppWindow, DfAppDocument,
+                                  const char *state);
 } DfAppHostApiV1;
 
 typedef struct DfAppApiV1 {

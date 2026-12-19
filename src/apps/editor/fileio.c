@@ -3,6 +3,7 @@
 #include "apps/editor/editor.h"
 #include "platform/plat.h"
 #include "fs/fs.h"
+#include "fs/text_probe.h"
 #include "host/document.h"
 #include "shell/prefs.h"
 
@@ -81,28 +82,6 @@ load_failure(int *error, const char **message, int code, const char *text)
     return 0;
 }
 
-/* OLE compound files are binary Word documents. A NUL in the first 512
- * bytes is the other non-text signal. Plain-text .DOC files pass both. */
-static int
-text_rejected(const char *text, unsigned n)
-{
-    static const unsigned char ole[] = {0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1};
-    unsigned i;
-
-    if (n >= (unsigned)sizeof(ole) && memcmp(text, ole, sizeof(ole)) == 0) {
-        return 1;
-    }
-    if (n > 512u) {
-        n = 512u;
-    }
-    for (i = 0; i < n; i++) {
-        if (text[i] == '\0') {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 static int
 load_text(EditorDoc *d, const char *logical, uint32_t supplied, int *error,
           const char **message)
@@ -177,7 +156,7 @@ load_text(EditorDoc *d, const char *logical, uint32_t supplied, int *error,
     }
     finder_document_close(reader);
     reader = 0;
-    if (text_rejected(text, (unsigned)nread)) {
+    if (!fs_sample_is_text(text, (unsigned)nread)) {
         load_failure(error, message, EINVAL, "This file does not look like text.");
         goto done;
     }

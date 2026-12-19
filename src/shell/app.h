@@ -3,6 +3,8 @@
 
 int app_run_program(const char *logical);
 int app_run_pending(void);
+int app_power_pending(void);
+int app_queue_power(int reboot);
 void app_run_shell(void);
 
 #include "fs/fs.h"
@@ -15,9 +17,12 @@ void app_init(void);
 void boot_begin(void);
 void boot_step(const char *status, int done, int total);
 void boot_end(void);
+void boot_power_begin(int reboot);
+void boot_power_result(const char *message, int can_reboot);
 /* Preflight SDK and editor windows before saving a session and exiting. */
 int app_confirm_exit(void);
 void app_request_quit(void);
+void app_request_power(int reboot);
 int app_clear_folder_views(int remote_removable_only);
 int app_should_quit(void);
 /* x < 0 or y < 0 takes the next cascade step. Folders and documents
@@ -120,9 +125,7 @@ void app_licenses(void);
  * and apps/settings/settings.h. */
 /* File-player focus. Disc polling runs on the CDPLAYER.APP scheduler.
  * A dialog and the main loop still call these so a file keeps its focus. */
-void app_players_tick(void);
 void app_screensaver_frame(int style, int transition, int exposed);
-void app_players_shutdown(void);
 /* 1 on success. 0 if the mode failed, -1 if the backbuffer failed.
  * On failure the previous mode is restored. */
 int app_set_video(int width, int height, int bpp);
@@ -133,5 +136,8 @@ int finder_open_item(const char *logical, unsigned attr);
 /* Open one file in a chosen app. remember writes the extension default
  * only after a successful open. This does not prompt. */
 int finder_open_app(const char *logical, const char *app_id, int remember);
+/* Explicit open with the listing's size available for remote transfer progress. */
+int finder_open_app_sized(const char *logical, const char *app_id, unsigned long size,
+                          int remember);
 
 #endif

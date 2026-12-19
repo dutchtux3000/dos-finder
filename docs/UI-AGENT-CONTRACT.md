@@ -30,13 +30,11 @@ application's public header. Opening a file goes through `editor_open_path`
 in `src/host/open.c`. The text editor does not include the picture viewer
 or the sound player.
 
-A window that replaces the menu bar registers one `HostApp` in
-`src/host/menubar.c`. Search, Settings, the mixer, Help, About, and
-Get Info keep the Finder bar. Shared controls stay in `src/ui/`. The
-gallery and the installer do not link these applications.
-
-Mode numbers stay 0 finder, 1 editor, 2 picture, 3 calculator, 4 sound,
-5 CD, 6 remote folder, and 7 picture fullscreen.
+Finder supplies DF at the start of every bar. Bundles can register
+menus through the SDK or through callbacks for existing private windows.
+Search, Settings, the mixer, Help, About, and Get Info keep the Finder bar.
+Shared controls stay in `src/ui/`. The gallery and the installer do not
+link these applications.
 
 Write application text and bundled Help for people using DOS Finder.
 Keep Linux preview, DOSBox setup, development commands, and sandbox paths
@@ -187,6 +185,7 @@ standard modal recipes for confirmations and prompts.
 | --- | --- |
 | Desktop | 20 px top bar. Volume icons, then Desktop, begin in the right column and wrap left when needed. Trash anchors at the bottom right. [desktop.c](../src/shell/desktop.c) |
 | Folder and editor | Folder opens at 400×280 and editor at 440×280. They share a cascade from (44, 42), stepping (+24, +20) and skipping occupied or offscreen slots. Folder has an info strip above the icon grid or list. A read-only folder draws the lock before the item count. The Trash folder, and every folder inside it, draws the 8×8 trash can there. Editor text fills the scrolling viewport. **Edit > Find** adds a 20 px Search bar under the title. **Edit > Replace** adds a second row, 40 px in all, and choosing it again removes the bar. Find while that row is open removes the second row and leaves the Search bar. [folder_place.c](../src/shell/folder_place.c), [folder_view.c](../src/shell/folder_view.c), [editor.c](../src/apps/editor/editor.c), [find.c](../src/apps/editor/find.c) |
+| Viewer | Centered 636×400, minimum 288×160. A fixed 20 px row above a double rule shows the view and position button. Find toggles Search and both match buttons in place of the view label. Both scrollbars remain visible. [Viewer layout](ui/viewer.md) |
 | Picture | Attaches with a 440×280 frame at (80, 60), stepping (+16, +16) by picture count. The initial displayed frame is then sized from the image, zoom, window minimum, and available screen. Half, full, double, and fit cannot grow past that frame. Fit keeps a smaller frame matched to the picture. Fill screen can still fill the screen. Both window scrollbars are reserved. [picture.c](../src/apps/picture/picture.c) |
 | Settings | Centered 448×380. Independently scrolling page selector on the left and controls on the right. Separator and fixed footer, Defaults left and OK, Cancel, Apply right. [Settings layout](ui/settings.md) |
 | Search | Centered 600×420, minimum 360×220. Icon and three label/field rows above Locate and Search on the right. The results table fills the bottom, with the down arrow above the grow box. [Search layout](ui/search.md), [search.c](../src/apps/search/search.c) |
@@ -265,7 +264,7 @@ exposes or covers a field under a stationary pointer.
 | I-beam | Editor and Finder License content, including blank space in those viewports. Editable field hit regions in Settings, Search, installer, connection editor, archive compression, and modal prompts or Save. Text selection tracking can retain it during a drag. | (4, 9) |
 | Pointing hand | A Help link when the Help topic popup is closed. | (4, 0) |
 | Hourglass | Explicit wait scope for blocking work. Size-gated I/O starts a wait at 8192 bytes. | (8, 12) |
-| Progress arrow | Visible Progress panel. A standard dialog takes cursor priority while active. | (1, 1) |
+| Progress arrow | Visible Progress panel, and a Kyushiki page while that page or its picture is loading. A standard dialog takes cursor priority while active. | (1, 1) |
 
 `ui_cursor_at` chooses the shape. Standard dialogs take precedence, then
 progress/wait, a visible hanging window popup, an application modal, caret
@@ -358,7 +357,7 @@ this priority and route only the keys the focused control owns.
 | Editor, License and Help | Editor owns document navigation, selection and editing, with menu shortcuts for file and edit commands. License uses line, page and end navigation. Help walks the available header controls and links with Tab/Shift+Tab. Enter or Space activates the focused control. Backspace or Alt+Left goes back. Escape closes. |
 | Picture, Sound and CD | Picture menus own zoom, rotation, previous/next image, and information shortcuts. Sound and CD expose the position slider and enabled buttons through Tab. Ctrl+S stops playback and CD has Ctrl+Left/Right for tracks. CD also traverses the drive and track popups. |
 | Calculator, Info and About | Calculator captures number and operator input before menus, Return for Equals and Escape for Clear. Info traverses available attributes. Enter or Space opens License from About. |
-| Connections and Compress | Manager Up/Down and Home/End select in the list, and Return on the list invokes Connect. Tab also reaches the footer. The list scrollbar is a pointer control. The editor traverses its fields, protocol-specific controls, then Save and Cancel. Compress has a local chain for browse, password, Cancel, and Compress. |
+| Connections and Compress | Manager Up/Down and Home/End select in the list, and Return on the list invokes Connect or opens the Disconnect confirmation for the selected connected profile. Tab also reaches the footer. The list scrollbar is a pointer control. The editor traverses its fields, protocol-specific controls, then Save and Cancel. Compress has a local chain for browse, password, Cancel, and Compress. |
 | Installer | Tab traverses each page and its footer. Return activates the focused button or the default action from content. Escape initiates quit. License supports line and page navigation, with Space paging down. The drive-list scrollbar is a pointer control. Up and Down still move the selected drive. |
 
 Match focus order to the visual reading order and keep focus visible while

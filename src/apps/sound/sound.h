@@ -7,8 +7,6 @@
  * The audio CD player is separate and is not stopped by this.
  * Returns the window index, or -1. */
 int sound_open_path(const char *logical);
-/* Apply the out-of-focus pause. PCM refill runs on the app scheduler. */
-void sound_tick(void);
 /* Freeze playback without rewinding. Resume continues.
  * Nothing playing, or an existing pause, makes pause a no-op.
  * Resume does nothing unless playback is paused. */
@@ -26,6 +24,5 @@ void sound_toggle_background(void);
 /* File > Open and File > Sound information while that window is front. */
 void sound_open_another(void);
 void sound_show_info(void);
-void sound_shutdown(void);
 
 #endif

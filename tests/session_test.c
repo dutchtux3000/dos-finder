@@ -150,13 +150,33 @@ folder_state_sort(FolderView *m)
     assert(m->view == 1 && m->sort == 2 && m->sort_dir == 1);
 }
 int
-picture_window_state(const UiWindow *w, char *path, int n, int *scale)
+app_catalog_id_valid(const char *id)
 {
-    assert(w->model == &picture);
-    snprintf(path, (size_t)n, "%s", picture.path);
-    *scale = picture.scale;
-    return 1;
+    size_t n = strlen(id);
+
+    return n > 4 && n < APP_ID_N && !strcmp(id + n - 4, ".APP");
 }
+
+int
+app_module_capture_document(int slot, char *id, char *path, char *state)
+{
+    UiWindow *w = &test_ui.windows[slot];
+    unsigned caret;
+
+    if (w->kind == UI_WK_PICTURE) {
+        strcpy(id, "PICTURE.APP");
+        strcpy(path, picture.path);
+        snprintf(state, APP_SESSION_STATE_N, "1 %d", picture.scale);
+        return 1;
+    }
+    if (editor_window_state(w, path, UI_PATH_N, &caret)) {
+        strcpy(id, "EDITOR.APP");
+        snprintf(state, APP_SESSION_STATE_N, "1 %u", caret);
+        return 1;
+    }
+    return 0;
+}
+
 static int
 open_window(const char *path, UiWindowKind kind, void *model)
 {
@@ -177,20 +197,42 @@ app_open_folder(const char *path, int x, int y)
     return open_window(path, UI_WK_FOLDER, &folder);
 }
 int
-editor_open_text(const char *path)
+app_module_open_saved_document(const char *id, const char *path, const char *state)
 {
-    return open_window(path, UI_WK_DOCUMENT, &document);
+    if (!strcmp(id, "PICTURE.APP")) {
+        assert(strcmp(path, "C:/PICS.ZIP/G4.TIF") == 0);
+        return depth >= 8 && fs_exists(path)
+                   ? open_window(path, UI_WK_PICTURE, &picture)
+                   : -1;
+    }
+    if (!strcmp(id, "EDITOR.APP")) {
+        return fs_exists(path) ? open_window(path, UI_WK_DOCUMENT, &document) : -1;
+    }
+    if (!strcmp(id, "VIEWER.APP")) {
+        assert(!strcmp(path, "C:/OLD.EXE") && !strcmp(state, "1 2 0 42"));
+        return open_window(path, UI_WK_TEXT, &document);
+    }
+    if (!strcmp(id, "OTHER.APP") && !strcmp(state, "private data")) {
+        return open_window(path, UI_WK_TEXT, &document);
+    }
+    return -1;
 }
-int
-picture_open_path(const char *path)
-{
-    assert(strcmp(path, "C:/PICS.ZIP/G4.TIF") == 0);
-    return open_window(path, UI_WK_PICTURE, &picture);
-}
+
 void
-picture_set_zoom(int scale)
+app_module_restore_document(int slot, const char *state)
 {
-    picture.scale = scale;
+    unsigned value;
+
+    if (test_ui.windows[slot].kind == UI_WK_TEXT) {
+        assert(!strcmp(state, "private data") || !strcmp(state, "1 2 0 42"));
+        return;
+    }
+    assert(sscanf(state, "1 %u", &value) == 1);
+    if (test_ui.windows[slot].kind == UI_WK_PICTURE) {
+        picture.scale = (int)value;
+    } else {
+        editor_restore_caret(&test_ui.windows[slot], value);
+    }
 }
 
 static void
@@ -359,7 +401,7 @@ main(void)
     seed_windows();
     assert(session_save_enabled(1) == 0);
     assert(session_save_windows() == 0);
-    assert(g_count == 3 && g_windows[0].kind == 'P' && g_windows[2].kind == 'D');
+    assert(g_count == 3 && g_windows[0].kind == 'A' && g_windows[2].kind == 'A');
     assert(strstr(last_log, "result=ok count=3 error=0"));
     session_load();
     assert(session_enabled() && g_count == 3);
@@ -527,6 +569,27 @@ main(void)
     session_restore();
     assert(open_count == 0 && unavailable_logs == 1);
     forbid_exists = NULL;
+    fp = fopen(host, "w");
+    assert(fp);
+    fputs("FINDER.WIN 1\nremember=1\n", fp);
+    fputs("window=A\t10\t40\t200\t150\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\tC:/OTHER.TXT\n",
+          fp);
+    fputs("app=OTHER.APP\nstate=private data\n", fp);
+    assert(fclose(fp) == 0);
+    clear_ui();
+    session_load();
+    session_restore();
+    assert(open_count == 1 && test_ui.windows[0].kind == UI_WK_TEXT);
+    fp = fopen(host, "w");
+    assert(fp);
+    fputs("FINDER.WIN 1\nremember=1\n", fp);
+    fputs("window=V\t10\t40\t200\t150\t2\t0\t0\t0\t0\t0\t0\t0\t0\t0\tC:/OLD.EXE\n", fp);
+    fputs("position=16 0 42\n", fp);
+    assert(fclose(fp) == 0);
+    clear_ui();
+    session_load();
+    session_restore();
+    assert(open_count == 1 && test_ui.windows[0].scroll_x == 16);
     /* No paths or window data leak into the ordinary INI. */
     assert(session_host("FINDER.INI", line) == 0 && access(line, F_OK) != 0);
     assert(unlink(host) == 0 && rmdir(test_root) == 0);

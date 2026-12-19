@@ -113,6 +113,8 @@ typedef struct {
      * conversion for the destination. 1 continues; 0 cancels without writes.
      * NULL refuses conversions. */
     int (*rename_names)(void *ctx);
+    /* A completed top-level move and its actual destination. */
+    void (*moved)(void *ctx, const char *from, const char *to);
     void *ctx;
 } FsHooks;
 

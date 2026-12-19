@@ -1,4 +1,5 @@
 #include "host/app_alloc.h"
+#include "apps/picture/menu.h"
 #include "res/resources.h"
 #include "fileui/fileui.h"
 #include "shell/window.h"
@@ -1484,34 +1485,13 @@ picture_note_closed(UiWindow *w)
     }
 }
 
-static int
+static void
 picture_close(UiWindow *w)
 {
-    if (w == NULL) {
-        return 1;
-    }
+    if (!w) return;
     picture_note_closed(w);
     picture_free((Picture *)w->model, 1);
     w->model = NULL;
-    return 1;
-}
-
-void
-picture_shutdown(void)
-{
-    UiState *ui;
-    int i;
-
-    ui = ui_get();
-    for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_PICTURE) {
-            picture_close(&ui->windows[i]);
-            ui_window_destroy(i);
-        }
-    }
-#ifndef FINDER_APP_DXE
-    app_module_collect();
-#endif
 }
 
 /* Read through the storage format so zoom and rotation share one path. */
@@ -1834,7 +1814,6 @@ attach_picture(Picture *p)
     w->draw_content = picture_draw;
     w->draw_fullscreen = picture_draw;
     w->event_content = picture_event;
-    w->close_query = picture_close;
     w->location = picture_location;
     set_title(w, p->path);
     layout_picture_window(w);
@@ -1917,7 +1896,7 @@ oldest_picture(void)
     return bare;
 }
 
-/* File → Close: close_query frees the buffer, then the window goes. */
+/* Close through the host so the bundle can release its picture. */
 static int
 close_open_picture(int idx)
 {
@@ -2109,7 +2088,6 @@ close_at(int idx, int release_colors)
     picture_note_closed(w);
     picture_free((Picture *)w->model, release_colors);
     w->model = NULL;
-    w->close_query = NULL;
     ui_window_destroy(idx);
 }
 
@@ -2233,7 +2211,6 @@ picture_rebind(void)
             } else if (spill[0] != '\0') {
                 discard_spill(spill);
             }
-            w->close_query = NULL;
             ui_window_destroy(i);
             if (!told) {
                 told = err != 0 ? err : 2;
@@ -2299,25 +2276,14 @@ rewrite_path(char *path, int n, const char *oldp, const char *newp)
     return 1;
 }
 
-void
-picture_retarget(const char *oldp, const char *newp)
+static void
+picture_retarget_window(UiWindow *w, const char *oldp, const char *newp)
 {
-    UiState *ui;
-    UiWindow *w;
-    Picture *p;
-    int i;
+    Picture *p = w->model;
 
-    ui = ui_get();
-    for (i = 0; i < UI_MAX_WINDOWS; i++) {
-        w = &ui->windows[i];
-        if (!w->in_use || w->kind != UI_WK_PICTURE || w->model == NULL) {
-            continue;
-        }
-        p = (Picture *)w->model;
-        if (rewrite_path(p->path, (int)sizeof(p->path), oldp, newp)) {
-            set_title(w, p->path);
-            ui_invalidate_window(w);
-        }
+    if (p && rewrite_path(p->path, sizeof(p->path), oldp, newp)) {
+        set_title(w, p->path);
+        ui_invalidate_window(w);
     }
 }
 
@@ -2347,7 +2313,7 @@ picture_front_is(void)
     return front_picture(NULL) != NULL;
 }
 
-void
+static void
 picture_sync_palette(void)
 {
     Picture *p;
@@ -2895,9 +2861,57 @@ picture_show_info(void)
     app_info_show(p->path);
 }
 
+static int
+picture_capture_session(const UiWindow *w, char *path, int capacity, char *state,
+                        int state_n)
+{
+    int scale;
+
+    if (!picture_window_state(w, path, capacity, &scale)) return 0;
+    return snprintf(state, state_n, "1 %d", scale) < state_n;
+}
+
+static int
+picture_can_restore_session(const char *path, const char *state)
+{
+    unsigned scale;
+
+    (void)path;
+    return finder_screen_bpp() >= 8 && app_module_parse_session_state(state, &scale, 1)
+           && scale <= PIC_ZOOM_FIT;
+}
+
+static void
+picture_restore_session(UiWindow *w, const char *state)
+{
+    unsigned scale;
+
+    Picture *p = w->model;
+
+    if (!p || !app_module_parse_session_state(state, &scale, 1)) return;
+    p->zoom = (int)scale;
+    note_picture_limit(w);
+    ui_window_clamp_frame(w);
+    apply_zoom(w);
+    clamp_pic_scroll(w);
+    ui_invalidate_window(w);
+}
+
+#ifdef FINDER_APP_DXE
+static const PictureProviderV1 picture_native = {
+    picture_open_path, picture_replace_path, picture_window_state, picture_cached_info,
+    picture_set_zoom};
+#endif
+
 static int32_t
 picture_app_init(const DfAppHostApiV1 *host, DfAppHandle app, void **state)
 {
+    static const AppBoundHooks hooks = {picture_sync_palette, NULL,
+                                        picture_slideshow_running};
+    static const AppBoundDocuments documents = {
+        picture_retarget_window, picture_capture_session, picture_can_restore_session,
+        picture_restore_session};
+
     if (host == NULL || state == NULL || host->size < sizeof(*host)
         || host->subscribe_events == NULL) {
         return DF_APP_ERROR;
@@ -2905,6 +2919,18 @@ picture_app_init(const DfAppHostApiV1 *host, DfAppHandle app, void **state)
     if (host->subscribe_events(app, DF_APP_EVENT_GROUP_DISPLAY) != DF_APP_OK) {
         return DF_APP_ERROR;
     }
+    if (picture_register_menus() != 0
+        || app_module_set_bound_close(NULL, picture_close) != 0
+        || app_module_set_bound_hooks(&hooks) != 0
+        || app_module_set_bound_documents(&documents) != 0)
+        return DF_APP_ERROR;
+#ifdef FINDER_APP_DXE
+    if (app_module_set_native_interface("PictureProviderV1", &picture_native,
+                                        sizeof(picture_native))
+        != 0) {
+        return DF_APP_ERROR;
+    }
+#endif
     APP_ALLOC_BIND(app);
     *state = NULL;
     return DF_APP_OK;
@@ -3030,35 +3056,18 @@ picture_app_shutdown(void *state)
 }
 
 #ifdef FINDER_APP_DXE
-const PictureProviderV1 finder_picture_v1 = {
-    {sizeof(PictureProviderV1), DF_APP_ABI_MAJOR, DF_APP_ABI_MINOR, picture_app_init,
-     picture_app_open, picture_app_event, NULL, picture_app_loop, NULL,
-     picture_app_closed, picture_app_shutdown},
-    picture_open_path,
-    picture_replace_path,
-    picture_shutdown,
-    picture_sync_palette,
-    picture_retarget,
-    picture_window_state,
-    picture_cached_info,
-    picture_zoom_matches,
-    picture_set_zoom,
-    picture_open_another,
-    picture_step,
-    picture_slideshow_set,
-    picture_slideshow_running,
-    picture_rotate,
-    picture_show_info};
+const DfAppApiV1 finder_app_v1 =
 #else
-const DfAppApiV1 picture_app_v1 = {sizeof(DfAppApiV1),
-                                   DF_APP_ABI_MAJOR,
-                                   DF_APP_ABI_MINOR,
-                                   picture_app_init,
-                                   picture_app_open,
-                                   picture_app_event,
-                                   NULL,
-                                   picture_app_loop,
-                                   NULL,
-                                   picture_app_closed,
-                                   picture_app_shutdown};
+const DfAppApiV1 picture_app_v1 =
 #endif
+    {sizeof(DfAppApiV1),
+     DF_APP_ABI_MAJOR,
+     DF_APP_ABI_MINOR,
+     picture_app_init,
+     picture_app_open,
+     picture_app_event,
+     NULL,
+     picture_app_loop,
+     NULL,
+     picture_app_closed,
+     picture_app_shutdown};

@@ -23,8 +23,8 @@ open.
 
 | Shortcut | Action |
 | --- | --- |
-| Ctrl+Left | Show the previous image. |
-| Ctrl+Right | Show the next image. |
+| N | Show the next image. |
+| P | Show the previous image. |
 | Ctrl+0 | Show at half size. |
 | Ctrl+1 | Show at full size. |
 | Ctrl+2 | Show at double size. |
@@ -52,7 +52,8 @@ to that same limit, and a second click restores the previous size.
 Rotation changes how the picture is displayed. The original file stays
 as saved.
 
-Choose **Image > Previous image** or **Next image**. The image changes in the same window.
+Choose **File > Next image** or **File > Previous image**. The image
+changes in the same window.
 Finder releases the picture on screen before it decodes the next file,
 so both are not in memory together. If that file does not open, or the
 load is cancelled, Finder opens the previous file again and that reload
@@ -68,10 +69,10 @@ the screen. The area around the image stays black. Move the pointer to
 the top edge to reveal the menu bar. The bar stays visible while a menu
 is open.
 
-Use the same Image menu commands and shortcuts to step through images or
-rotate them. Choose **Image > Exit fullscreen** to return to the
-picture window. Choosing a display size or switching to
-another window also exits fullscreen.
+Use the File menu to step through images and the Image menu to rotate
+them. The shortcuts also work in fullscreen. Choose
+**Image > Exit fullscreen** to return to the picture window. Choosing
+a display size or switching to another window also exits fullscreen.
 
 ## Slideshow
 Choose **Image > Slideshow**, then **5 sec**, **10 sec**, **30 sec**, or

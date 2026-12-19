@@ -87,6 +87,7 @@ const UiIcon *icon_alert(void);
 const UiIcon *icon_info(void);
 const UiIcon *icon_error(void);
 const UiIcon *icon_finder(void);
+const UiIcon *icon_power(void);
 /* Search window mark. Art is gfx/icons/search.png. */
 const UiIcon *icon_search(void);
 const UiIcon *icon_settings(int page);

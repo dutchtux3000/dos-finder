@@ -11,11 +11,12 @@
 #include "zip/zipio.h"
 
 static const char *const names[] = {
-    "desktop.md", "folder.md", "editor.md",      "picture.md",  "sound.md",
-    "cd.md",      "search.md", "calc.md",        "settings.md", "about.md",
-    "license.md", "info.md",   "open.md",        "save.md",     "pickdir.md",
-    "help.md",    "mixer.md",  "firstuse.md",    "trash.md",    "redraw.md",
-    "perf.md",    "mem.md",    "connections.md", "shortcuts.md"};
+    "desktop.md",  "folder.md", "editor.md",      "picture.md",   "sound.md",
+    "cd.md",       "search.md", "calc.md",        "settings.md",  "about.md",
+    "license.md",  "info.md",   "open.md",        "save.md",      "pickdir.md",
+    "help.md",     "mixer.md",  "firstuse.md",    "trash.md",     "redraw.md",
+    "perf.md",     "mem.md",    "connections.md", "shortcuts.md", "viewer.md",
+    "kyushiki.md", "power.md"};
 #endif
 
 static const char *const labels[] = {"Desktop",
@@ -42,6 +43,9 @@ static const char *const labels[] = {"Desktop",
                                      "Memory",
                                      "Connections",
                                      "General Shortcuts",
+                                     "Viewer",
+                                     "Kyushiki",
+                                     "Reboot and Shut Down",
                                      "Installation"};
 
 int
@@ -63,9 +67,10 @@ help_topic_at(int row)
     static const int order[] = {
         HELP_FIRST_USE, HELP_SHORTCUTS, HELP_DESKTOP,  HELP_TRASH,  HELP_CONNECTIONS,
         HELP_FOLDER,    HELP_OPEN,      HELP_PICKDIR,  HELP_SEARCH, HELP_INFO,
-        HELP_EDITOR,    HELP_SAVE,      HELP_PICTURE,  HELP_SOUND,  HELP_CD,
-        HELP_MIXER,     HELP_CALC,      HELP_SETTINGS, HELP_HELP,   HELP_ABOUT,
-        HELP_LICENSE,   HELP_REDRAW,    HELP_PERF,     HELP_MEM};
+        HELP_EDITOR,    HELP_VIEWER,    HELP_KYUSHIKI, HELP_SAVE,   HELP_PICTURE,
+        HELP_SOUND,     HELP_CD,        HELP_MIXER,    HELP_CALC,   HELP_SETTINGS,
+        HELP_HELP,      HELP_ABOUT,     HELP_LICENSE,  HELP_REDRAW, HELP_PERF,
+        HELP_MEM,       HELP_POWER};
     return row >= 0 && row < help_topic_count() ? order[row] : -1;
 #endif
 }

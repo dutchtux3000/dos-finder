@@ -138,8 +138,9 @@ ui_vscroll_rect(const UiWindow *w, int *x, int *y, int *h)
         *y = cy;
         *h = ch;
     }
-    if (w->scroll_vertical_only && w->has_grow) {
-        *h -= UI_GROWBOX;
+    /* The grow box already sits under a footer that is at least as tall. */
+    if (w->scroll_vertical_only && w->has_grow && w->fixed_bottom < UI_GROWBOX) {
+        *h -= UI_GROWBOX - (w->fixed_bottom > 0 ? w->fixed_bottom : 0);
     }
 }
 
@@ -258,9 +259,23 @@ clamp_scroll(UiWindow *w)
 }
 
 static void
+vertical_page(UiWindow *w, int direction, int page)
+{
+    if (w->step_vertical) {
+        w->step_vertical(w, direction, 1);
+    } else {
+        w->scroll_y += direction * page;
+    }
+}
+
+static int
 scroll_by_dir(UiWindow *w, int dir)
 {
-    if (dir == 1) {
+    int ox = w->scroll_x, oy = w->scroll_y;
+
+    if (dir <= 2 && w->step_vertical) {
+        return w->step_vertical(w, dir == 1 ? -1 : 1, 0);
+    } else if (dir == 1) {
         w->scroll_y -= 16;
     } else if (dir == 2) {
         w->scroll_y += 16;
@@ -270,6 +285,7 @@ scroll_by_dir(UiWindow *w, int dir)
         w->scroll_x += 16;
     }
     clamp_scroll(w);
+    return w->scroll_x != ox || w->scroll_y != oy;
 }
 
 int
@@ -301,10 +317,10 @@ ui_scroll_key(UiWindow *w, GrEvent *ev)
         scroll_by_dir(w, 4);
         break;
     case GrKey_PageUp:
-        w->scroll_y -= page;
+        vertical_page(w, -1, page);
         break;
     case GrKey_PageDown:
-        w->scroll_y += page;
+        vertical_page(w, +1, page);
         break;
     case GrKey_Home:
         w->scroll_x = w->scroll_y = 0;
@@ -326,7 +342,6 @@ static int
 arrow_step(void)
 {
     UiWindow *w;
-    int ox, oy;
 
     if (g_arrow_win < 0 || g_arrow_win >= UI_MAX_WINDOWS) {
         return 0;
@@ -337,10 +352,7 @@ arrow_step(void)
         g_arrow_live = 0;
         return 0;
     }
-    ox = w->scroll_x;
-    oy = w->scroll_y;
-    scroll_by_dir(w, g_arrow_dir);
-    return w->scroll_x != ox || w->scroll_y != oy;
+    return scroll_by_dir(w, g_arrow_dir);
 }
 
 static void
@@ -486,9 +498,9 @@ ui_scroll_press(UiWindow *w, int mx, int my)
         thumb = ui_thumb_len(track, ch, w->content_h);
         pos = ui_thumb_pos(track, thumb, w->scroll_y, ch, w->content_h);
         if (thumb > 0 && my < vy + UI_ARROW + pos) {
-            w->scroll_y -= page;
+            vertical_page(w, -1, page);
         } else if (thumb > 0 && my > vy + UI_ARROW + pos + thumb) {
-            w->scroll_y += page;
+            vertical_page(w, +1, page);
         } else {
             ui->tracking = UI_TRACK_SCROLL_V;
             ui->track_win = (int)(w - ui->windows);

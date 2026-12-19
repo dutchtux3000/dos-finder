@@ -466,7 +466,6 @@ app_select_all(void)
     FolderView *m;
     UiState *ui;
     int i;
-    if (editor_menu_command(CMD_SELECT_ALL)) return;
     m = app_selection_front_folder();
     if (m) {
         app_deselect_desktop();
@@ -495,7 +494,6 @@ app_clear_sel(void)
     FolderView *m;
     UiState *ui;
     int i;
-    if (editor_menu_command(CMD_CLEAR)) return;
     m = app_selection_front_folder();
     if (m) {
         folder_state_clear_sel(m);

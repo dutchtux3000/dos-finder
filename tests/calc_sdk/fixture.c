@@ -20,6 +20,29 @@ static DfAppWindow window;
 static int loops, veto_shutdown;
 static DfAppDocument picked;
 
+#ifdef FIXTURE_EXTENDED
+static int32_t
+start_session(const DfAppOpenRequest *request)
+{
+    const char *state = "view 2";
+
+    if (request->reason == DF_APP_LAUNCH_RESTORE) {
+        state = request->saved_state;
+        if (!state || strcmp(state, "view 3") != 0) return DF_APP_ERROR;
+        host->log_line(app, "Fixture received restored view");
+    }
+    if (host->window_set_help_topic(app, window, "calc.md") != DF_APP_OK
+        || host->menu_item(app, window, "View", "Change view", 1, 0, 1) != DF_APP_OK
+        || host->window_set_session(app, window, request->document, state)
+               != DF_APP_OK) {
+        return DF_APP_ERROR;
+    }
+    return host->window_set_session(app, window, 0, "bad\nstate") == DF_APP_ERROR
+               ? DF_APP_OK
+               : DF_APP_ERROR;
+}
+#endif
+
 static int32_t
 fixture_init(const DfAppHostApiV1 *services, DfAppHandle owner, void **state)
 {
@@ -35,6 +58,8 @@ fixture_init(const DfAppHostApiV1 *services, DfAppHandle owner, void **state)
     app = owner;
     *state = 0;
 #ifdef FIXTURE_EXTENDED
+    if (services->size < sizeof(*services) || services->session_enable(owner) != 0)
+        return DF_APP_ERROR;
     *state = calloc(20, 1024);
     if (!*state) return DF_APP_ERROR;
 #endif
@@ -75,6 +100,11 @@ fixture_open(void *state, const DfAppOpenRequest *request)
     if (window) return host->window_raise(app, window);
     window = host->window_create(app, "SDK Fixture", 112, 52);
     if (!window) return DF_APP_ERROR;
+#ifdef FIXTURE_EXTENDED
+    if (request->document && start_session(request) != DF_APP_OK) {
+        return DF_APP_ERROR;
+    }
+#endif
     loops = 0;
     return host->schedule_work(app, 7, 0, DF_APP_WORK_NORMAL);
 }
@@ -87,6 +117,23 @@ fixture_event(void *state, const DfAppEvent *event)
     const DfAppKey *key;
 
     (void)state;
+#ifdef FIXTURE_EXTENDED
+    if (event->window == window && event->kind == DF_APP_EVENT_COMMAND) {
+        return host->window_set_session(app, window, 0, "view 3") == DF_APP_OK
+                   ? DF_APP_HANDLED
+                   : DF_APP_ERROR;
+    }
+    if (event->window == window && event->kind == DF_APP_EVENT_DOCUMENT_MOVED
+        && event->payload_size >= sizeof(DfAppDocumentMove)) {
+        const DfAppDocumentMove *move = event->payload;
+
+        if (strcmp(move->previous_path, "C:/SDK.TXT") == 0
+            && strcmp(move->path, "C:/RENAMED.TXT") == 0) {
+            host->log_line(app, "Fixture received document rename");
+        }
+        return DF_APP_HANDLED;
+    }
+#endif
     if (event->window != window || event->payload == NULL) return DF_APP_UNHANDLED;
     if (event->kind == DF_APP_EVENT_KEY && event->payload_size >= sizeof(*key)) {
         key = event->payload;
@@ -222,8 +269,8 @@ typedef struct {
 } ExtendedDescriptor;
 
 const ExtendedDescriptor finder_app_v1 = {
-    {sizeof(ExtendedDescriptor), FIXTURE_ABI, DF_APP_ABI_MINOR, FIXTURE_CALLBACKS}, 0};
+    {sizeof(ExtendedDescriptor), FIXTURE_ABI, 1, FIXTURE_CALLBACKS}, 0};
 #else
-const DfAppApiV1 finder_app_v1 = {sizeof(DfAppApiV1), FIXTURE_ABI, DF_APP_ABI_MINOR,
+const DfAppApiV1 finder_app_v1 = {sizeof(DfAppApiV1), FIXTURE_ABI, 0,
                                   FIXTURE_CALLBACKS};
 #endif

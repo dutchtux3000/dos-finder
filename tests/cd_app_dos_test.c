@@ -1,7 +1,9 @@
 #include <stdio.h>
+#include <string.h>
 #include <mgrxkeys.h>
 #include "apps/cd/provider.h"
 #include "host/activity.h"
+#include "apps/cd/menu.h"
 #include "host/app_module.h"
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
@@ -94,6 +96,9 @@ main(int argc, char **argv)
     if (!ui_init()) return 1;
     app_init();
     menus_init();
+    prefs_get(&prefs);
+    prefs.menutitle = 1;
+    prefs_set(&prefs);
     ui = ui_get();
     finder_idle = ui->handlers.idle_tick;
     finder_idle_wake = ui->handlers.idle_wake;
@@ -109,12 +114,27 @@ main(int argc, char **argv)
     check(folder >= 0, "Finder opens the CD folder");
     app_launch_id("CDPLAYER.APP");
     slot = ui_window_front();
+    menus_apply_front();
+    check(strcmp(ui_get()->menu_context, "CD-Player") == 0,
+          "CD-Player uses its manifest menu title");
     check(slot >= 0 && slot != folder && cdplay_front_is() && cdplay_track_count() == 2
               && app_module_cd() != NULL && plat_block_direct_bytes() > baseline,
           "launch from DF preserves the front CD folder's drive");
     if (slot < 0 || cdplay_track_count() != 2) {
         goto done;
     }
+
+    check(app_menu_owner() != 0 && ui->menus[0].glyph.draw
+              && ui->menus[0].items[0].command == CMD_ABOUT
+              && strcmp(ui->menus[3].title, "Tracks") == 0 && ui->menus[3].more
+              && ui->submenu.more,
+          "Finder prepends DF to the bundle's Controls, Tracks and drive menus");
+    check(menus_shortcut_command(GrKey_Space) == CMD_CD_PLAY
+              && ui_menu_row(&ui->menus[3], 1)->command == CMD_CD_TRACK_BASE + 1,
+          "CD shortcuts and extended track rows use the bundle command range");
+    menus_handle_command(CMD_CD_TRACK_BASE);
+    check(cdplay_track_selected() == 0 && app_menu_checked(CMD_CD_TRACK_BASE) == 1,
+          "the bundle routes track commands and checks the playing track");
 
     check(finder_open_item("D:/Track 01", FS_ATTR_TRACK) >= 0 && cdplay_is_playing()
               && cdplay_track_selected() == 0,
@@ -180,7 +200,11 @@ main(int argc, char **argv)
     check(cdplay_is_playing(), "releasing the copy hold resumes the disc");
     fprintf(report, "CD Player DPMI bytes: %llu\n",
             plat_block_direct_bytes() - baseline);
+    ui_window_raise(slot);
+    menus_apply_front();
     ui_close_window(slot);
+    check(ui->menus[3].more == NULL && ui->submenu.more == NULL,
+          "closing CD Player drops extended menu rows before bundle unload");
     app_module_collect();
     run_normal_until(GrMsecTime() + 450);
     check(!plat_cd_busy('D') && !cdplay_is_playing(),
@@ -192,8 +216,10 @@ main(int argc, char **argv)
           "CD Player reopens after unload");
 
 done:
-    app_players_shutdown();
     app_module_shutdown();
+    check(!app_module_cd() && !plat_cd_busy('D')
+              && plat_block_direct_bytes() == baseline,
+          "host shutdown releases the disc and app pages");
     ui_shutdown();
     GrEventUnInit();
     GrSetMode(GR_default_text);

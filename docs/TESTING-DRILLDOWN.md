@@ -112,9 +112,19 @@ the next mode. Its log and file checks are part of the mode result.
 | Script | Emulator | Special behavior |
 | --- | --- | --- |
 | [Platform](../scripts/run-platform-test.sh) | DOSBox-X | 13 targets, optional arguments, companions, fixtures and CD mount |
+| [Power handoff](../scripts/run-power-test.sh) | DOSBox-X | Launcher scratch cleanup, manual power-off, flush failure and reboot retry with replaced hardware calls |
 | [ZIP](../scripts/run-zip-lfn-test.sh) | DOSBox-X | DOS 7.1, LFN enabled, then DJGPP LFN disabled, two reports |
 | [Sound](../scripts/run-snddxe-test.sh) | DOSBox-X | Decoder modules and guest report |
 | [Rescan](../scripts/run-rescan-test.sh) | DOSBox-X | Host adds a file after guest readiness |
+
+For a physical power check, start FINDER.EXE on a DOS test drive. Open an
+unsaved text document and choose **Special > Reboot**. Cancel the document
+prompt and verify that the desktop and document are still open. Repeat,
+save the document, and verify a fresh DOS boot. Then choose **Special >
+Shut Down** and verify that the machine turns off. On a machine without
+software power-off, verify that the black graphical screen stays up,
+Escape does nothing, and R reboots. Repeat the progress and fallback
+screen checks at 640x480 and at the machine's usual Finder resolution.
 | [Keyboard](../scripts/run-kbd-test.sh) | Staging | Display access and injected interrupt checks |
 | [FTP](../scripts/run-ftp-test.sh) | Staging | NE2000 driver, local server, multiple modes and log assertions |
 

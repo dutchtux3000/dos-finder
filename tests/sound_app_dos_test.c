@@ -2,6 +2,7 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include "apps/editor/editor.h"
+#include "apps/sound/menu.h"
 #include "apps/sound/provider.h"
 #include "host/app_module.h"
 #include "platform/plat.h"
@@ -87,7 +88,7 @@ normal_work(long duration)
     long end = GrMsecTime() + duration;
 
     do {
-        app_players_tick();
+        app_module_idle();
         app_module_tick(DF_APP_WORK_NORMAL, (unsigned long)GrMsecTime());
         ui_wait_event(&ev, app_module_wake(DF_APP_WORK_NORMAL, end));
     } while (GrMsecTime() < end);
@@ -130,6 +131,7 @@ main(int argc, char **argv)
     ui->handlers.idle_wake = modal_wake;
 
     prefs_get(&prefs);
+    prefs.menutitle = 1;
     prefs.soundbg = 1;
     prefs.saver = 1;
     prefs.savermin = 1;
@@ -154,6 +156,9 @@ main(int argc, char **argv)
           "launch from Applications opens the picker and cancellation unloads the app");
     dismiss_at = 0;
     slot = editor_open_path("C:/TONE.WAV");
+    menus_apply_front();
+    check(strcmp(ui_get()->menu_context, "Sound Player") == 0,
+          "Sound Player uses its manifest menu title");
     check(slot >= 0 && sound_front_is() && app_module_sound() != NULL
               && plat_block_direct_bytes() > baseline,
           "opening a WAV loads the app and decoder");
@@ -161,6 +166,31 @@ main(int argc, char **argv)
         check(0, "Sound Blaster playback starts");
         goto done;
     }
+    check(app_menu_owner() != 0 && ui->nmenus == 5 && ui->menus[0].glyph.draw
+              && ui->menus[0].items[0].command == CMD_ABOUT
+              && strcmp(ui->menus[2].title, "Controls") == 0
+              && strcmp(ui->menus[2].items[0].label, "Pause") == 0,
+          "Finder prepends DF to the Sound Player bundle menu");
+    check(menus_shortcut_command(GrKey_Space) == CMD_SND_PLAY
+              && menus_shortcut_command(GrKey_Control_S) == CMD_SND_STOP
+              && menus_shortcut_command(GrKey_Alt_F7) == CMD_SEARCH,
+          "bundle shortcuts and global Search are available");
+    menus_handle_command(menus_shortcut_command(GrKey_Space));
+    menus_apply_front();
+    check(!sound_is_playing() && strcmp(ui->menus[2].items[0].label, "Play") == 0,
+          "bundle command pauses and updates the Controls menu");
+    menus_handle_command(menus_shortcut_command(GrKey_Space));
+    menus_apply_front();
+    check(sound_is_playing() && strcmp(ui->menus[2].items[0].label, "Pause") == 0,
+          "bundle command resumes and updates the Controls menu");
+    check(app_menu_checked(CMD_SND_SOUNDBG) == 1,
+          "the bundle menu shows the current background preference");
+    menus_handle_command(CMD_SND_SOUNDBG);
+    check(app_menu_checked(CMD_SND_SOUNDBG) == 0,
+          "bundle command saves and unchecks the background preference");
+    menus_handle_command(CMD_SND_SOUNDBG);
+    check(app_menu_checked(CMD_SND_SOUNDBG) == 1,
+          "bundle command restores the background preference");
     fprintf(report, "App and decoder DPMI bytes: %llu\n",
             plat_block_direct_bytes() - baseline);
     before = writes;
@@ -232,12 +262,19 @@ main(int argc, char **argv)
           "closing stops the stream and cancels scheduled writes");
     check(app_module_sound() == NULL && plat_block_direct_bytes() == baseline,
           "closing releases the Sound Player and WAV decoder DPMI pages");
+    ui_focus_desktop();
+    menus_apply_front();
+    check(app_menu_owner() == 0 && ui->menus[0].glyph.draw
+              && strcmp(ui->menus[3].title, "View") == 0,
+          "closing Sound Player restores the Finder bar and keeps DF");
     slot = editor_open_path("C:/TONE.WAV");
     check(slot >= 0 && sound_is_playing(), "Sound Player reopens after unload");
 
 done:
-    app_players_shutdown();
     app_module_shutdown();
+    check(!app_module_sound() && !plat_audio_ready()
+              && plat_block_direct_bytes() == baseline,
+          "host shutdown releases the stream and decoder");
     ui_shutdown();
     GrEventUnInit();
     GrSetMode(GR_default_text);

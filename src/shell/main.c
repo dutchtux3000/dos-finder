@@ -26,10 +26,15 @@
 #include "platform/memmeter.h"
 #include "apps/editor/editor.h"
 #include "apps/mixer/mixer.h"
-#include "apps/picture/picture.h"
 #include "saver/saver.h"
 #include "saver/view.h"
-#ifndef __DJGPP__
+#include "launch/request.h"
+#ifdef __DJGPP__
+#include <conio.h>
+#include <signal.h>
+#include <string.h>
+#include "platform/power_dos.h"
+#else
 #include "launch/usage.h"
 #endif
 
@@ -100,6 +105,49 @@ pick_startup_mode(int argc, char **argv, int *width, int *height,
     }
 }
 
+#ifdef __DJGPP__
+static int
+power_screen(const char *state, const char *mode)
+{
+    const char *message;
+    int width, height, bpp, key;
+
+    if (strcmp(state, LAUNCH_POWER_SAFE) == 0) {
+        message = "It is now safe to turn off your computer.";
+    } else if (strcmp(state, LAUNCH_POWER_RESET_FAILED) == 0) {
+        message = "Automatic reboot failed.";
+    } else if (strcmp(state, LAUNCH_POWER_FLUSH_FAILED) == 0) {
+        message = "Cannot flush disk buffers.";
+    } else {
+        message = "Cannot finish closing Finder.";
+    }
+    if ((mode == NULL || sscanf(mode, "%d %d %d", &width, &height, &bpp) != 3
+         || !finder_try_mode_bpp(width, height, bpp))
+        && !finder_set_mode(FINDER_RES_VGA_W, FINDER_RES_VGA_H)) {
+        return 1;
+    }
+    GrSetModeRestore(0);
+    finder_restore_gfx();
+    signal(SIGINT, SIG_IGN);
+    if (strcmp(state, LAUNCH_POWER_SAFE) == 0 && plat_power_flush() != 0) {
+        message = "Cannot flush disk buffers.";
+    }
+    boot_power_result(message, FINDER_TRUE);
+    while (kbhit()) {
+        if (getch() == 0) getch();
+    }
+    for (;;) {
+        key = getch();
+        if (key == 0) {
+            getch();
+        } else if (key == 'r' || key == 'R') {
+            boot_power_result("Rebooting...", FINDER_FALSE);
+            return LAUNCH_POWER_RETRY;
+        }
+    }
+}
+#endif
+
 int
 main(int argc, char **argv)
 {
@@ -117,9 +165,15 @@ main(int argc, char **argv)
     int run_bpp;
 
 #ifdef __DJGPP__
+    const char *power_state;
+
     if (getenv("FINDER_LAUNCH_DIR") == NULL || getenv("FINDER_LAUNCH_EXE") == NULL) {
         puts("Start DOS Finder with FINDER.EXE, not FINDUI.EXE.");
         return 1;
+    }
+    power_state = getenv("FINDER_LAUNCH_POWER");
+    if (power_state != NULL) {
+        return power_screen(power_state, getenv("FINDER_LAUNCH_MODE"));
     }
 #else
     if (help_requested(argc, argv)) {
@@ -303,7 +357,7 @@ main(int argc, char **argv)
         input = ev.type == GREV_KEY || ev.type == GREV_MOUSE || ev.type == GREV_MMOVE;
         transition = saver_step(&saver, &saved, (unsigned long)GrMsecTime(),
                                 input || ev.type == GREV_WMEND,
-                                saver_view_busy(ui) || picture_slideshow_running());
+                                saver_view_busy(ui) || app_module_inhibits_saver());
         if (saver.active) {
             app_screensaver_frame(saved.saverstyle, transition, ev.type == GREV_EXPOSE);
             if (app_module_wake(DF_APP_WORK_SCREENSAVER, 0x7fffffffL) == 0x7fffffffL) {
@@ -335,13 +389,17 @@ main(int argc, char **argv)
             ui_dispatch(&ev);
             perf_end(PERF_DISPATCH);
         }
+        if (app_power_pending()) {
+            perf_loop_end();
+            break;
+        }
         menus_poll_shift();
         ui_scroll_repeat_tick();
         app_module_tick(DF_APP_WORK_NORMAL, (unsigned long)GrMsecTime());
         app_settings_tick();
         app_connections_tick();
         app_about_tick(GrMsecTime());
-        app_players_tick();
+        app_module_idle();
         if (ui->dirty || ui_is_tracking()) {
             ui_frame();
         }
@@ -349,17 +407,19 @@ main(int argc, char **argv)
         ui_clock_refresh();
     }
 
-    plat_log("Quit");
+    plat_log(app_power_pending() ? "Power request: closing Finder" : "Quit");
     app_module_shutdown();
-    app_players_shutdown();
-    picture_shutdown();
-    editor_shutdown();
+    mixer_save_on_quit();
     app_connection_files_close();
+    if (app_power_pending()) {
+        boot_step("Flushing disk buffers...", 3, 4);
+        GrSetModeRestore(0);
+    }
     ui_shutdown();
     GrMouseEraseCursor();
     GrEventUnInit();
-    GrSetMode(GR_default_text);
+    if (!app_power_pending()) GrSetMode(GR_default_text);
     app_connections_close();
     plat_shutdown();
-    return app_run_pending() ? 77 : 0;
+    return app_run_pending() ? LAUNCH_RUN_EXIT : 0;
 }

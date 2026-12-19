@@ -166,9 +166,3 @@ mixer_save_on_quit(void)
     if (!g_dirty) return;
     mixer_levels_commit("quit");
 }
-
-void
-mixer_shutdown(void)
-{
-    mixer_save_on_quit();
-}

@@ -5,6 +5,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include "apps/viewer/viewer.h"
 #include "host/app_module.h"
 #include "host/assoc.h"
 #include "shell/prefs.h"
@@ -41,6 +42,23 @@ app_catalog_id_valid(const char *id)
 static int
 linked_entry(const char *id, FinderAppEntry *out)
 {
+    if (!plat_is_dos()) {
+        const char *name = NULL;
+
+        if (!strcasecmp(id, "EDITOR.APP")) name = "Text Editor";
+        if (!strcasecmp(id, "PICTURE.APP")) name = "Picture Viewer";
+        if (!strcasecmp(id, "SOUND.APP")) name = "Sound Player";
+        if (name) {
+            strcpy(out->name, name);
+            out->show_label = 1;
+            return 1;
+        }
+    }
+    if (!plat_is_dos() && strcasecmp(id, VIEWER_APP_ID) == 0) {
+        strcpy(out->name, "Viewer");
+        out->show_label = 1;
+        return 1;
+    }
     if (!plat_is_dos() && strcasecmp(id, "CDPLAYER.APP") == 0) {
         strcpy(out->name, "CD-Player");
         out->show_label = 1;
@@ -164,6 +182,8 @@ app_catalog_entry(const char *id, FinderAppEntry *out)
             }
         } else if (strcasecmp(key, "MenuBarLabel") == 0) {
             out->show_label = strcasecmp(value, "App") == 0;
+        } else if (strcasecmp(key, "NativeABI") == 0) {
+            out->native_abi = strcmp(value, "1") == 0 ? 1 : -1;
         }
     }
     error = ferror(fp) ? EIO : 0;
@@ -253,6 +273,17 @@ app_catalog_read(FinderAppEntry *entries, int capacity)
             if (strcasecmp(entries[i].id, "MIXER.APP") == 0) break;
         }
         if (i == valid && app_catalog_entry("MIXER.APP", &entries[valid]) == 0) {
+            valid++;
+            assoc_parse_commit();
+        } else {
+            assoc_parse_abort();
+        }
+    }
+    if (!plat_is_dos() && valid < capacity) {
+        for (i = 0; i < valid; i++) {
+            if (strcasecmp(entries[i].id, VIEWER_APP_ID) == 0) break;
+        }
+        if (i == valid && app_catalog_entry(VIEWER_APP_ID, &entries[valid]) == 0) {
             valid++;
             assoc_parse_commit();
         } else {

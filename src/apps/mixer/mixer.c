@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include "finder_app.h"
@@ -244,7 +245,9 @@ draw_mixer(DfAppWindow window, DfAppPaint paint)
 static int32_t
 mixer_init(const DfAppHostApiV1 *host, DfAppHandle app, void **state)
 {
-    if (host == NULL || host->size < sizeof(*host) || state == NULL) {
+    if (host == NULL || host->size < offsetof(DfAppHostApiV1, session_enable)
+        || state == NULL || !host->window_use_finder_menu
+        || !host->window_set_help_topic || !host->levels_begin) {
         return DF_APP_ERROR;
     }
     g_host = host;
@@ -262,6 +265,13 @@ mixer_open(void *state, const DfAppOpenRequest *request)
     g_window =
         g_host->window_create(g_app, "Sound mixer", MIX_CONTENT_W, MIX_CONTENT_H);
     if (!g_window) return DF_APP_ERROR;
+    if (g_host->window_use_finder_menu(g_app, g_window) != DF_APP_OK
+        || g_host->window_set_help_topic(g_app, g_window, "mixer.md") != DF_APP_OK) {
+        g_host->window_close(g_app, g_window);
+        g_window = 0;
+        return DF_APP_ERROR;
+    }
+    g_host->levels_begin(g_app);
     g_focus = 0;
     g_focus_mute = 0;
     g_check_down = -1;
@@ -341,6 +351,6 @@ const DfAppApiV1 finder_app_v1 =
 #else
 const DfAppApiV1 mixer_app_v1 =
 #endif
-    {sizeof(DfAppApiV1), DF_APP_ABI_MAJOR, DF_APP_ABI_MINOR, mixer_init,
-     mixer_open,         mixer_event,      mixer_draw,       NULL,
-     mixer_can_close,    mixer_closed,     mixer_shutdown};
+    {sizeof(DfAppApiV1), DF_APP_ABI_MAJOR, 1,    mixer_init,      mixer_open,
+     mixer_event,        mixer_draw,       NULL, mixer_can_close, mixer_closed,
+     mixer_shutdown};

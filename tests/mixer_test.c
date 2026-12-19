@@ -93,7 +93,6 @@ stub_window_create(DfAppHandle app, const char *name, int32_t width, int32_t hei
     assert(strcmp(name, "Sound mixer") == 0);
     assert(width == 238 && height == 188);
     creates++;
-    mixer_alert_reset();
     front = 1;
     tracking = 0;
     kind = UI_WK_DIALOG;
@@ -260,6 +259,29 @@ stub_log_line(DfAppHandle app, const char *line)
     plat_log("%s", line);
 }
 
+static int32_t
+stub_window_use_finder_menu(DfAppHandle app, DfAppWindow id)
+{
+    (void)app;
+    assert(id == WIN_ID);
+    return DF_APP_OK;
+}
+
+static int32_t
+stub_window_set_help_topic(DfAppHandle app, DfAppWindow id, const char *topic)
+{
+    (void)app;
+    assert(id == WIN_ID && strcmp(topic, "mixer.md") == 0);
+    return DF_APP_OK;
+}
+
+static void
+stub_levels_begin(DfAppHandle app)
+{
+    (void)app;
+    mixer_alert_reset();
+}
+
 static void
 build_host(void)
 {
@@ -282,6 +304,9 @@ build_host(void)
     host.mixer_set = stub_mixer_set;
     host.levels_commit = stub_levels_commit;
     host.log_line = stub_log_line;
+    host.window_use_finder_menu = stub_window_use_finder_menu;
+    host.window_set_help_topic = stub_window_set_help_topic;
+    host.levels_begin = stub_levels_begin;
 }
 
 static int

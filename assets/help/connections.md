@@ -42,6 +42,8 @@ Esc closes the pulldown without changing the type.
   server-and-globe icon appears below the drives and the starting folder opens.
   Finder stores profiles in CONNECT.INI beside the program and keeps the
   password in memory until disconnect.
+- **Disconnect** replaces **Connect** when the selected server is connected.
+  Press Enter on the list to use the action shown on the button.
 
 ## Self-signed certificates
 
@@ -72,8 +74,8 @@ choose **File > Open** to download a temporary copy and open it. Pictures
 and sounds open in their viewers. ZIP files open as read-only folders.
 Text files, including batch files, open in the editor. Use **Save As**
 to keep your edits in a local file. Use **File > Copy To** before running
-a DOS program. In the [picture viewer](picture.md), use **Ctrl+Left**
-or **Ctrl+Right** to download and show the previous or next image from
+a DOS program. In the [picture viewer](picture.md), press **N** for the
+next image or **P** for the previous image. Finder downloads it from
 the same FTP folder. You can close the folder window and keep browsing
 pictures while the connection is open.
 
@@ -142,12 +144,14 @@ Use **Rename** and **Delete** to change a remote file or rename or
 delete a remote folder. Delete removes files directly from the server.
 A folder must be empty before it can be deleted.
 
-Close a folder window to leave its connection open. To disconnect, choose
-**Special > Eject** with a remote folder in front, with one connection icon
-selected on the desktop, or with a connected profile selected in
-**Manage Connections**. You can also drag a connection icon onto the
-Trash. Confirm to remove the icon and close its folder windows.
-The saved connection stays in Manage Connections.
+Close a folder window to leave its connection open. To disconnect, select
+the server in **Manage Connections** and choose **Disconnect**. You can
+also choose **Special > Eject** with a remote folder in front or with the
+connection selected in the manager or on the desktop. Dragging a connection
+icon onto the Trash opens the same confirmation. Choose **Disconnect** in
+the confirmation to remove the icon and close that server's folder windows.
+Choose **Cancel** to keep the connection open. The saved profile stays in
+Manage Connections, where you can select it and choose **Connect** again.
 
 With **Remember open windows** on, Finder asks once for each saved
 connection with open windows. Choose **Reconnect** to reopen its folders

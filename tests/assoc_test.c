@@ -183,6 +183,8 @@ test_decide(void)
 
     set_claim(&rows[0], "ARTVIEW.APP", "PNG", "sketch");
     set_claim(&rows[1], "PICTURE.APP", "PNG", "image");
+    expect_open(rows, 2, "Photo.PNG", "VIEWER.APP", "VIEWER.APP", "");
+    expect_open(NULL, 0, "data.BIN", "VIEWER.APP", "VIEWER.APP", "");
     expect_open(rows, 2, "Photo.PNG", NULL, "PICTURE.APP", "image");
     expect_open(rows, 2, "Photo.PNG", "", "PICTURE.APP", "image");
     set_claim(&rows[0], "PICTURE.APP", "PNG", "image");
@@ -326,6 +328,11 @@ test_dos_claims(void)
 
     dos = 1;
     assoc_cache_reset();
+    assoc_decide(NULL, 0, "BIN", "VIEWER.APP", &decision);
+    assert(decision.kind == ASSOC_MISSING);
+    assoc_parse_begin("VIEWER.APP");
+    assoc_parse_commit();
+    expect_open(NULL, 0, "data.BIN", "VIEWER.APP", "VIEWER.APP", "");
     assert(assoc_collect(claims, APP_CLAIM_MAX) == 0);
 
     assoc_parse_begin("ARTVIEW.APP");

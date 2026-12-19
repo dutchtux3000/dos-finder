@@ -8,6 +8,7 @@
 #include "platform/plat.h"
 #include "apps/search/search.h"
 #include "host/assoc.h"
+#include "host/app_module.h"
 
 void
 app_set_view(int view, int sort)
@@ -39,22 +40,8 @@ app_view_checked(int cmd)
     FolderView *m;
     int checked;
 
-    checked = cd_menu_checked(cmd);
-    if (checked >= 0) {
-        return checked;
-    }
-    checked = picture_menu_checked(cmd);
-    if (checked >= 0) {
-        return checked;
-    }
-    checked = editor_menu_checked(cmd);
-    if (checked >= 0) {
-        return checked;
-    }
-    checked = sound_menu_checked(cmd);
-    if (checked >= 0) {
-        return checked;
-    }
+    checked = app_menu_checked(cmd);
+    if (checked >= 0) return checked;
     if (cmd >= CMD_WINDOW_BASE && cmd < CMD_WINDOW_BASE + UI_MAX_WINDOWS) {
         return ui_window_front() == (cmd - CMD_WINDOW_BASE);
     }
@@ -106,7 +93,7 @@ app_sync_menus(void)
     const UiTextField *field;
     FolderView *m;
     int i, j, files, vols, paste_on, zip_on, compress_on, eject_on;
-    int put_on, empty_on, label_paint;
+    int put_on, empty_on, label_paint, open_with_on;
     const char *extract_label;
     const char *compress_label;
     UiMenu *vm;
@@ -126,6 +113,7 @@ app_sync_menus(void)
         vm = &ui->menus[i];
         if (strcmp(vm->title, "File") == 0) {
             label_paint = 0;
+            open_with_on = app_open_with_enabled();
             for (j = 0; j < vm->nitems; j++) {
                 if (vm->items[j].command == CMD_EXTRACT) {
                     set_archive_label(&vm->items[j], extract_label, &label_paint);
@@ -136,7 +124,9 @@ app_sync_menus(void)
                 } else if (vm->items[j].command == CMD_LOCATE) {
                     vm->items[j].disabled = !app_search_can_locate();
                 } else if (vm->items[j].command == CMD_OPEN_WITH) {
-                    vm->items[j].disabled = !app_open_with_enabled();
+                    vm->items[j].disabled = !open_with_on;
+                } else if (vm->items[j].command == CMD_VIEWER) {
+                    vm->items[j].disabled = !open_with_on || !assoc_viewer_available();
                 } else if (vm->items[j].command == CMD_PUT_AWAY) {
                     vm->items[j].disabled = !put_on;
                 }

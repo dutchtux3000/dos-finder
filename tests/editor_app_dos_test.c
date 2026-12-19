@@ -4,12 +4,15 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include "apps/editor/editor.h"
+#include "apps/editor/menu.h"
+#include "apps/editor/provider.h"
 #include "host/app_module.h"
 #include "host/document.h"
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
 #include "shell/app.h"
 #include "shell/menus.h"
+#include "shell/operation_ui.h"
 #include "shell/prefs.h"
 #include "shell/session.h"
 #include "shell/types.h"
@@ -127,12 +130,13 @@ fetch_text(const char *folder, const char *remote, unsigned long size,
 int
 main(int argc, char **argv)
 {
+    FinderPrefs prefs;
     UiState *ui;
     unsigned long long baseline, loaded;
     unsigned caret, saved_caret;
     uint32_t doc;
     char temp[FS_PATH_N], member[FS_PATH_N];
-    int local, zip, remote, untitled;
+    int local, zip, remote, untitled, restored, before_prompts;
 
     (void)argc;
     report = fopen("EDAPP.OUT", "w");
@@ -146,6 +150,9 @@ main(int argc, char **argv)
     if (!ui_init()) return 1;
     app_init();
     menus_init();
+    prefs_get(&prefs);
+    prefs.menutitle = 1;
+    prefs_set(&prefs);
     ui = ui_get();
     ui->handlers.idle_tick = dismiss_alert;
     ui->handlers.idle_wake = wake_now;
@@ -155,6 +162,22 @@ main(int argc, char **argv)
     check(app_launch_file("C:/APPS/EDITOR.APP") == 1,
           "direct bundle launch creates an untitled document");
     untitled = ui->active_win;
+    menus_apply_front();
+    check(strcmp(ui_get()->menu_context, "Text Editor") == 0,
+          "Text Editor uses its manifest menu title");
+    check(app_menu_owner() != 0 && ui->menus[0].glyph.draw
+              && ui->menus[0].items[0].command == CMD_ABOUT
+              && strcmp(ui->menus[1].title, "File") == 0
+              && strcmp(ui->menus[2].title, "Edit") == 0,
+          "Finder prepends DF to the editor bundle menu");
+    if (untitled >= 0) {
+        int wrap = app_menu_checked(CMD_WORD_WRAP);
+
+        menus_handle_command(CMD_WORD_WRAP);
+        check(wrap >= 0 && app_menu_checked(CMD_WORD_WRAP) == !wrap,
+              "editor bundle handles Word Wrap and updates the check mark");
+        menus_handle_command(CMD_WORD_WRAP);
+    }
     check(untitled >= 0 && !source_is(untitled, "", &caret), "new window is untitled");
     loaded = plat_block_direct_bytes();
     fprintf(report, "Text Editor DPMI bytes: %llu\n", loaded - baseline);
@@ -181,7 +204,7 @@ main(int argc, char **argv)
               "Save publishes CRLF text from the module");
         check(fs_rename("C:/LOCAL.LOG", "RENAMED.LOG") == 0,
               "renamed open document on disk");
-        editor_retarget_window(&ui->windows[local], "C:/LOCAL.LOG", "C:/RENAMED.LOG");
+        app_module_document_moved("C:/LOCAL.LOG", "C:/RENAMED.LOG");
         check(source_is(local, "C:/RENAMED.LOG", &caret),
               "rename retargets the editor window");
         type_key('b');
@@ -197,6 +220,20 @@ main(int argc, char **argv)
         menus_handle_command(CMD_SAVE);
         check(file_equals("RENAMED.LOG", "a\r\nblocal"),
               "Save after rename writes the new path");
+        {
+            FsHooks hooks = app_operation_hooks();
+            char *files[] = {"C:/RENAMED.LOG"};
+
+            check(fs_mkdir("C:/", "MOVED") == 0
+                      && fs_copy(files, 1, "C:/MOVED", 1, &hooks) == 0
+                      && source_is(local, "C:/MOVED/RENAMED.LOG", &caret)
+                      && strcmp(ui->windows[local].title, "RENAMED.LOG") == 0,
+                  "a completed move updates the owning editor document");
+            files[0] = "C:/MOVED/RENAMED.LOG";
+            check(fs_copy(files, 1, "C:/", 1, &hooks) == 0
+                      && source_is(local, "C:/RENAMED.LOG", &caret),
+                  "moving back rebinds the editor to the final path");
+        }
     }
     zip = editor_open_path("C:/TEXTS.ZIP/MEMBER.DOC");
     check(zip != local && source_is(zip, "C:/TEXTS.ZIP/MEMBER.DOC", &caret),
@@ -249,6 +286,28 @@ main(int argc, char **argv)
     app_module_collect();
     check(plat_block_direct_bytes() == baseline,
           "final close releases the Text Editor image");
+    untitled = editor_new_untitled();
+    check(untitled >= 0, "open a fresh document for Save on Close");
+    if (untitled >= 0) {
+        type_key('s');
+        before_prompts = prompts;
+        close_answer = 2;
+        save_to = "C:/CLOSE.LOG";
+        check(ui_close_window(untitled) && prompts == before_prompts + 1
+                  && file_equals("CLOSE.LOG", "s"),
+              "host close saves an untitled document before disposing it");
+        app_module_collect();
+        check(plat_block_direct_bytes() == baseline,
+              "Save on Close releases the last editor window and image");
+    }
+    check(fs_rename("C:/APPS/EDITOR.APP/MAIN.APP", "MAIN.BAK") == 0,
+          "remove the Editor bundle image before session restore");
+    session_load();
+    session_restore();
+    check(!app_module_editor() && plat_block_direct_bytes() == baseline,
+          "restore skips a missing app without retaining module pages");
+    check(fs_rename("C:/APPS/EDITOR.APP/MAIN.BAK", "MAIN.APP") == 0,
+          "restore the missing Editor image");
     session_load();
     session_restore();
     check(source_is(ui->active_win, "C:/RENAMED.LOG", &caret),
@@ -261,10 +320,20 @@ main(int argc, char **argv)
     session_restore();
     check(source_is(ui->active_win, "C:/RENAMED.LOG", &caret) && caret == saved_caret,
           "DOS handoff snapshot also restores the document caret");
+    restored = ui->active_win;
+    type_key('x');
+    before_prompts = prompts;
+    close_answer = 1;
+    app_request_quit();
+    check(app_should_quit() && prompts == before_prompts + 1 && restored >= 0
+              && ui->windows[restored].in_use,
+          "approved quit confirms once and keeps the editor alive for the snapshot");
     app_module_shutdown();
-    editor_shutdown();
-    check(plat_block_direct_bytes() == baseline,
-          "shutdown unloads a restored editor window");
+    check(
+        app_module_editor() == NULL && plat_block_direct_bytes() == baseline
+            && restored >= 0 && !ui->windows[restored].in_use
+            && prompts == before_prompts + 1,
+        "host shutdown closes and unloads the restored editor without another prompt");
     ui_shutdown();
     GrEventUnInit();
     GrSetMode(GR_default_text);

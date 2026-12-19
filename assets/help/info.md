@@ -1,7 +1,8 @@
 # Info
 
 Select an item on the desktop, in a folder, or in Search, then choose
-**File > Get Info** or press **Ctrl+I**. A picture window uses **Image
+**File > Get Info** or press **Ctrl+I**. In [Viewer](viewer.md), choose
+**File > File information**. A picture window uses **Image
 information** for the same source details. A sound window uses **Sound
 information**. A CD player uses **Track information**. Info describes the selection;
 it does not open the file for editing.

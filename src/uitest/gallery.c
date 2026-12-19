@@ -585,7 +585,7 @@ static const struct {
 
 #define G_ASSET_GLYPH_N ((int)(sizeof(g_asset_glyphs) / sizeof(g_asset_glyphs[0])))
 #define G_ASSET_GLYPH_ROWS ((G_ASSET_GLYPH_N + 2) / 3)
-#define G_ASSET_ICON_N 28
+#define G_ASSET_ICON_N 29
 #define G_ASSET_ICON_ROWS ((G_ASSET_ICON_N + 5) / 6)
 #define G_ASSET_W 564
 #define G_ASSET_H (184 + G_ASSET_GLYPH_ROWS * 40 + G_ASSET_ICON_ROWS * 78)
@@ -673,6 +673,8 @@ draw_assets(UiWindow *w)
     names[25] = "Keys";
     names[26] = "Date/Time";
     names[27] = "Network";
+    icons[28] = icon_power();
+    names[28] = "Computer";
     for (i = 0; i < G_ASSET_ICON_N; i++) {
         ui_icon_blit(x + (i % 6) * 88, y + (i / 6) * 78, icons[i], 0);
         ui_text_font(&GrFont_PC8x8, x + (i % 6) * 88, y + (i / 6) * 78 + 34, names[i],
@@ -1080,6 +1082,9 @@ draw_controls(UiWindow *w)
     ui_draw_button_font(L.buttons_x, L.buttons_y + CTL_STATUS_DY, CTL_STATUS_W,
                         CTL_STATUS_H, "Next", g_ctl_hit == CTL_STATUS_BTN && g_ctl_over,
                         focus == CTL_STATUS_BTN, &GrFont_PC6x8);
+    ui_draw_button_font_disabled(L.buttons_x + CTL_STATUS_W + 8,
+                                 L.buttons_y + CTL_STATUS_DY, 28, CTL_STATUS_H, "KB",
+                                 &GrFont_PC6x8);
     ui_draw_group(L.field_gx, L.step_y - 20, 284, 72, "Number stepper");
     ui_draw_button(L.step_x, L.step_y, 24, UI_BTN_H, "-",
                    g_ctl_hit == CTL_MINUS && g_ctl_over, focus == CTL_MINUS);

@@ -24,10 +24,14 @@ PICTURE_DIR := $(ROOT)/bin/APPS/PICTURE.APP
 PICTURE_BUNDLE := $(PICTURE_DIR)/MAIN.APP $(PICTURE_DIR)/MANIFEST.INI
 EDITOR_DIR := $(ROOT)/bin/APPS/EDITOR.APP
 EDITOR_BUNDLE := $(EDITOR_DIR)/MAIN.APP $(EDITOR_DIR)/MANIFEST.INI
+VIEWER_DIR := $(ROOT)/bin/APPS/VIEWER.APP
+VIEWER_BUNDLE := $(VIEWER_DIR)/MAIN.APP $(VIEWER_DIR)/MANIFEST.INI
 SOUND_DIR := $(ROOT)/bin/APPS/SOUND.APP
 SOUND_BUNDLE := $(SOUND_DIR)/MAIN.APP $(SOUND_DIR)/MANIFEST.INI
 CD_DIR := $(ROOT)/bin/APPS/CDPLAYER.APP
 CD_BUNDLE := $(CD_DIR)/MAIN.APP $(CD_DIR)/MANIFEST.INI
+KYU_DIR := $(ROOT)/bin/APPS/KYUSHIKI.APP
+KYU_BUNDLE := $(KYU_DIR)/MAIN.APP $(KYU_DIR)/MANIFEST.INI
 HELLO_EXAMPLE := $(ROOT)/sdk/examples/hello
 HELLO_APP := $(ROOT)/build/dos/dev-apps/HELLO.APP
 SND_DIR := $(ROOT)/bin/MODULES/SND
@@ -84,6 +88,7 @@ ICON_PNGS := \
 	$(ROOT)/gfx/icons/info.png \
 	$(ROOT)/gfx/icons/error.png \
 	$(ROOT)/gfx/icons/finder.png \
+	$(ROOT)/gfx/icons/power.png \
 	$(ROOT)/gfx/icons/search.png \
 	$(ROOT)/gfx/icons/settings_general.png \
 	$(ROOT)/gfx/icons/settings_applications.png \
@@ -218,12 +223,18 @@ $(ROOT)/build/ftp-dos/ready: $(ROOT)/build/ftp-sources/ready $(FTP_DEP_FILES) $(
 
 $(ROOT)/build/linux/net/ftp.o: CFLAGS += $(FTP_CURL_INC)
 $(ROOT)/build/linux/net/ftp.o: $(ROOT)/build/ftp-linux/ready
+$(ROOT)/build/linux/apps/kyushiki/http.o: CFLAGS += $(FTP_CURL_INC)
+$(ROOT)/build/linux/apps/kyushiki/http.o: $(ROOT)/build/ftp-linux/ready
+$(ROOT)/build/linux/apps/kyushiki/kyushiki.o: CFLAGS += $(FTP_CURL_INC)
+$(ROOT)/build/linux/apps/kyushiki/kyushiki.o: $(ROOT)/build/ftp-linux/ready
 $(ROOT)/build/dos/net/ftp.o: CFLAGS += $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc
 $(ROOT)/build/dos/net/ftp.o: $(ROOT)/build/ftp-dos/ready
 $(ROOT)/build/dos/platform/network_dxe.o: CFLAGS += -isystem $(FTP_WATT)/inc -isystem $(FTP_WATT)
 $(ROOT)/build/dos/platform/network_dxe.o: $(ROOT)/build/ftp-dos/ready
 $(ROOT)/build/dos/platform/curl_dxe.o: CFLAGS += $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc
 $(ROOT)/build/dos/platform/curl_dxe.o: $(ROOT)/build/ftp-dos/ready
+$(ROOT)/build/dos/host/app_module.o: CFLAGS += $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc
+$(ROOT)/build/dos/host/app_module.o: $(ROOT)/build/ftp-dos/ready
 
 CALC_SRCS := src/apps/calc/calc.c src/apps/calc/menu.c
 
@@ -281,6 +292,9 @@ APP_SRCS := \
 	src/apps/search/search.c \
 	src/shell/boot.c \
 	$(EDITOR_APP_SRCS) \
+	src/apps/viewer/viewer.c src/apps/viewer/menu.c src/host/viewer_bridge.c \
+	src/apps/kyushiki/kyushiki.c src/apps/kyushiki/menu.c \
+	src/apps/kyushiki/proto.c src/apps/kyushiki/picfmt.c src/apps/kyushiki/http.c \
 	src/apps/editor/menu.c \
 	src/apps/editor/wrapset.c \
 	src/apps/picture/picture.c \
@@ -358,7 +372,7 @@ LINUX_SRCS := $(APP_SRCS) $(CALC_SRCS) src/apps/mixer/mixer.c $(PIC_CODEC_SRCS) 
 	src/platform/plat_linux.c \
 	src/platform/plat_shift.c \
 	src/platform/plat_audio_linux.c src/apps/sound/opl3.c
-DOS_SRCS   := $(filter-out src/apps/picture/picture.c $(EDITOR_APP_SRCS) src/apps/sound/sound.c src/apps/cd/cdplay.c,$(APP_SRCS)) \
+DOS_SRCS   := $(filter-out src/apps/viewer/viewer.c src/apps/viewer/menu.c src/apps/picture/picture.c src/apps/picture/menu.c $(EDITOR_APP_SRCS) src/apps/editor/menu.c src/apps/sound/sound.c src/apps/sound/menu.c src/apps/cd/cdplay.c src/apps/cd/menu.c src/apps/kyushiki/kyushiki.c src/apps/kyushiki/menu.c src/apps/kyushiki/proto.c src/apps/kyushiki/picfmt.c src/apps/kyushiki/http.c,$(APP_SRCS)) \
 	src/host/picture_bridge.c src/host/editor_bridge.c src/host/sound_bridge.c src/host/cd_bridge.c \
 	src/platform/dxe_dos.c src/platform/net_dxe_host.c \
 	src/platform/plat_dos.c src/platform/kbd_dos.c \
@@ -498,6 +512,8 @@ $(eval $(call track_app_allocations,sound_alloc_owner,$(ROOT)/build/linux/apps/s
 $(eval $(call track_app_allocations,app_module_alloc_owner,$(ROOT)/build/linux/apps/calc/calc.o $(ROOT)/build/linux/apps/mixer/mixer.o))
 $(eval $(call track_app_allocations,cd_alloc_owner,$(ROOT)/build/linux/apps/cd/cdplay.o,-DFINDER_APP_ALLOC_BINDING))
 $(eval $(call track_app_allocations,help_alloc_owner,$(foreach host,linux dos,$(addprefix $(ROOT)/build/$(host)/apps/help/,topics.o window.o)),-DFINDER_APP_ALLOC_BINDING))
+$(eval $(call track_app_allocations,viewer_alloc_owner,$(ROOT)/build/linux/apps/viewer/viewer.o,-DFINDER_APP_ALLOC_BINDING))
+$(eval $(call track_app_allocations,kyushiki_alloc_owner,$(addprefix $(ROOT)/build/linux/apps/kyushiki/,kyushiki.o menu.o proto.o picfmt.o http.o),-DFINDER_APP_ALLOC_BINDING))
 $(eval $(call track_app_allocations,search_alloc_owner,$(foreach host,linux dos,$(ROOT)/build/$(host)/apps/search/search.o),-DFINDER_APP_ALLOC_BINDING))
 $(eval $(call track_app_allocations,settings_alloc_owner,$(foreach host,linux dos,$(ROOT)/build/$(host)/apps/settings/settings.o),-DFINDER_APP_ALLOC_BINDING))
 $(eval $(call track_app_allocations,settings_alloc_owner,$(foreach host,linux dos,$(ROOT)/build/$(host)/apps/settings/applications.o)))
@@ -813,18 +829,23 @@ $(CALC_BUNDLE) &: $(CALC_SRCS) src/apps/calc/calc.h src/apps/calc/manifest.ini s
 $(MIXER_BUNDLE) &: src/apps/mixer/mixer.c src/apps/mixer/manifest.ini sdk/finder_app.h sdk/app.mk sdk/mixer.mk sdk/package.py scripts/dxe_unres.py src/host/app_imports.h
 	$(MAKE) -f $(ROOT)/sdk/mixer.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/mixer-sdk BUNDLE_DIR=$(MIXER_DIR) all
 
-# Let the SDK submake check all headers used by this private provider.
+# Let the SDK submake check the headers used by the bundled window code.
 $(PICTURE_BUNDLE) &: FORCE | $(MGRX_DJ_LIB)
 	$(MAKE) -f $(ROOT)/sdk/picture.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/picture-sdk BUNDLE_DIR=$(PICTURE_DIR) all
 
 $(EDITOR_BUNDLE) &: FORCE | $(MGRX_DJ_LIB)
 	$(MAKE) -f $(ROOT)/sdk/editor.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/editor-sdk BUNDLE_DIR=$(EDITOR_DIR) all
+$(VIEWER_BUNDLE) &: FORCE | $(MGRX_DJ_LIB)
+	$(MAKE) -f $(ROOT)/sdk/viewer.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/viewer-sdk BUNDLE_DIR=$(VIEWER_DIR) all
 
 $(SOUND_BUNDLE) &: FORCE | $(MGRX_DJ_LIB)
 	$(MAKE) -f $(ROOT)/sdk/sound.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/sound-sdk BUNDLE_DIR=$(SOUND_DIR) all
 
 $(CD_BUNDLE) &: FORCE | $(MGRX_DJ_LIB)
 	$(MAKE) -f $(ROOT)/sdk/cd.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/cd-sdk BUNDLE_DIR=$(CD_DIR) all
+
+$(KYU_BUNDLE) &: FORCE | $(MGRX_DJ_LIB) $(ROOT)/build/ftp-dos/ready
+	$(MAKE) -f $(ROOT)/sdk/kyushiki.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/kyushiki-sdk BUNDLE_DIR=$(KYU_DIR) all
 
 # --show-exp only reads a name that ends in .DXE, so the check sees
 # build-WAV.DXE and the recipe publishes WAV.DXE after that check passes.
@@ -986,7 +1007,7 @@ ifneq ($(wildcard $(HELLO_EXAMPLE)/Makefile),)
 	$(MAKE) dev-hello
 endif
 
-dos-runtime: $(CALC_BUNDLE) $(MIXER_BUNDLE) $(PICTURE_BUNDLE) $(EDITOR_BUNDLE) $(SOUND_BUNDLE) $(CD_BUNDLE) $(HELP_ZIP) $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(SND_DXES) $(PIC_DXES) $(NET_DXES) $(CPUID_DOS_A) $(README_C) $(ROOT)/bin/INSTALL.EXE
+dos-runtime: $(CALC_BUNDLE) $(MIXER_BUNDLE) $(PICTURE_BUNDLE) $(EDITOR_BUNDLE) $(VIEWER_BUNDLE) $(SOUND_BUNDLE) $(CD_BUNDLE) $(KYU_BUNDLE) $(HELP_ZIP) $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(SND_DXES) $(PIC_DXES) $(NET_DXES) $(CPUID_DOS_A) $(README_C) $(ROOT)/bin/INSTALL.EXE
 	rm -f $(OLD_WELCOME)
 	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -Wl,--gc-sections \
 		-o $(ROOT)/bin/FINDUI.EXE $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) \
@@ -998,17 +1019,8 @@ dos-runtime: $(CALC_BUNDLE) $(MIXER_BUNDLE) $(PICTURE_BUNDLE) $(EDITOR_BUNDLE) $
 	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_pic_codec_(stb|tiff|pcx|pcd)|_TIFFClientOpenExt|_stbi_load_from_memory)$$'; then \
 		echo "FINDUI.EXE still contains a picture decoder"; exit 1; \
 	fi
-	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_picture_app_v1|_finder_picture_v1)$$'; then \
-		echo "FINDUI.EXE still contains the Picture Viewer provider"; exit 1; \
-	fi
-	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_editor_app_v1|_finder_editor_v1|_editor_buffer_insert)$$'; then \
-		echo "FINDUI.EXE still contains the Text Editor provider"; exit 1; \
-	fi
-	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_sound_app_v1|_finder_sound_v1)$$'; then \
-		echo "FINDUI.EXE still contains the Sound Player provider"; exit 1; \
-	fi
-	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_cd_app_v1|_finder_cd_v1)$$'; then \
-		echo "FINDUI.EXE still contains the CD Player provider"; exit 1; \
+	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_finder_app_v1|_(cd|editor|picture|sound|viewer|kyushiki)_app_v1|_(cd|editor|picture|sound|viewer)_register_menus|_kyu_|_editor_buffer_insert)$$'; then \
+		echo "FINDUI.EXE still contains bundled app window or menu code"; exit 1; \
 	fi
 	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_curl_easy_init|_watt_sock_init|_mbedtls_ssl_init)$$'; then \
 		echo "FINDUI.EXE still contains a networking module"; exit 1; \
@@ -1019,7 +1031,8 @@ dos-runtime: $(CALC_BUNDLE) $(MIXER_BUNDLE) $(PICTURE_BUNDLE) $(EDITOR_BUNDLE) $
 	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections,--wrap=__crt0_glob_function \
 		-o $(ROOT)/bin/FINDER.EXE $(ROOT)/src/launch/launch.c \
-		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
+		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c \
+		$(ROOT)/src/platform/power_dos.c
 	$(DJGPP_STUBEDIT) $(ROOT)/bin/FINDER.EXE minstack=$(DOS_LAUNCHER_MINSTACK)
 
 release: dos-runtime
@@ -1063,10 +1076,10 @@ clean:
 		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/sound_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test $(ROOT)/bin/mixer_test $(ROOT)/bin/mixer_linux_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/ui_progress_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/ui_occlusion_test $(ROOT)/bin/ui_controls_test $(ROOT)/bin/fileui_progress_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test
 	rm -f $(ROOT)/bin/connection_eject_test $(ROOT)/bin/FTPTEST.EXE $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test $(ROOT)/bin/run_test $(ROOT)/bin/LAUNTEST.EXE
-	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE $(ROOT)/bin/gallery_test
+	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE $(ROOT)/bin/gallery_test $(ROOT)/bin/kyushiki_test
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/FINDUI.EXE $(ROOT)/bin/INSTALL.EXE $(HELP_ZIP) \
-		$(ROOT)/bin/SNDTEST.EXE $(ROOT)/bin/PICTEST.EXE $(ROOT)/bin/CALCTEST.EXE $(ROOT)/bin/PICAPP.EXE $(ROOT)/bin/EDAPP.EXE $(ROOT)/bin/CDAPP.EXE
-	rm -rf $(ROOT)/bin/MODULES $(CALC_DIR) $(MIXER_DIR) $(PICTURE_DIR) $(EDITOR_DIR) $(SOUND_DIR) $(CD_DIR)
+		$(ROOT)/bin/SNDTEST.EXE $(ROOT)/bin/PICTEST.EXE $(ROOT)/bin/CALCTEST.EXE $(ROOT)/bin/PICAPP.EXE $(ROOT)/bin/EDAPP.EXE $(ROOT)/bin/CDAPP.EXE $(ROOT)/bin/KYUAPP.EXE
+	rm -rf $(ROOT)/bin/MODULES $(CALC_DIR) $(MIXER_DIR) $(PICTURE_DIR) $(EDITOR_DIR) $(VIEWER_DIR) $(SOUND_DIR) $(CD_DIR) $(KYU_DIR)
 	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos \
 		$(ROOT)/build/linux-install $(ROOT)/build/dos-install \
 		$(ROOT)/build/gen $(ROOT)/build/ftp-sources $(ROOT)/build/ftp-linux $(ROOT)/build/ftp-dos $(ROOT)/build/dosbox-run $(ROOT)/build/platform-test-objects $(ROOT)/build/dos-launch-test

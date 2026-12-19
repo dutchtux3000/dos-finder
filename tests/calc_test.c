@@ -26,6 +26,14 @@ static void test_draw_button(int x, int y, int w, int h, const char *label, int 
 #include "../src/apps/calc/menu.c"
 #undef ui_draw_button
 
+const DfAppApiV1 viewer_app_v1 = {0};
+const DfAppApiV1 kyushiki_app_v1 = {0};
+
+void
+viewer_launch(void)
+{
+}
+
 static const DfAppHostApiV1 *g_pic_host;
 static DfAppHandle g_pic_app;
 static int g_pic_holds, g_pic_releases, g_pic_dialogs, g_alert_calls;
@@ -238,6 +246,24 @@ sound_is_playing(void)
 {
     return test_sound_playing;
 }
+int
+picture_zoom_matches(int zoom)
+{
+    return zoom == PIC_ZOOM_FULL;
+}
+
+int
+cdplay_drive_selected(void)
+{
+    return test_cd_chose_drive;
+}
+
+int
+cdplay_track_selected(void)
+{
+    return test_cd_chose_track;
+}
+
 int
 cdplay_front_is(void)
 {
@@ -711,10 +737,6 @@ app_set_view(int view, int sort)
 {
     (void)view;
     (void)sort;
-}
-void
-picture_sync_palette(void)
-{
 }
 int
 mixer_levels_get(int row, int *level, int *mute)
@@ -1211,6 +1233,13 @@ fs_err_text(int err)
     return "";
 }
 int
+fs_exists(const char *path)
+{
+    (void)path;
+    return 0;
+}
+
+int
 fs_is_dir(const char *path)
 {
     (void)path;
@@ -1314,6 +1343,10 @@ check_menus(void)
     UiMenu *m;
     int i, found;
 
+    assert(test_ui.menus[0].glyph.draw != NULL);
+    for (i = 1; i < test_ui.nmenus; i++) {
+        assert(test_ui.menus[i].glyph.draw != test_ui.menus[0].glyph.draw);
+    }
     m = &test_ui.menus[0];
     assert(m->nitems == 12);
     assert(m->items[0].command == CMD_ABOUT);
@@ -1566,14 +1599,41 @@ test_playback_host(void)
     app_module_collect();
 }
 
+static int
+bind_menu_fixture(const char *id, const char *name, int (*register_menus)(void))
+{
+    int entered, slot;
+
+    entered = app_module_enter_linked(id, name);
+    assert(entered == 2 && register_menus() == 0);
+    slot = app_window_create(UI_WK_DIALOG, name, 20, 40, 320, 100);
+    assert(slot >= 0 && app_module_bind_window(slot) == 0);
+    app_module_leave_linked(entered);
+    return slot;
+}
+
 int
 main(void)
 {
     UiWindow *w;
     long saved_now;
-    int i, x, y, cx, cy, cw, ch, width, height, before, entered;
+    int i, x, y, cx, cy, cw, ch, width, height, before, entered, menu_slot;
 
     app_launch_id("CALC.APP");
+    assert(test_ui.windows[test_ui.active_win].context_tag == HELP_CALC);
+    entered = app_module_enter_linked("CALC.APP", "Calculator");
+    assert(entered == 1);
+    assert(host_api.window_set_help_topic(g_app, g_window, "missing.md")
+           == DF_APP_ERROR);
+    assert(test_ui.windows[test_ui.active_win].context_tag == HELP_CALC);
+    assert(host_api.window_set_help_topic(g_app + 1, g_window, "mixer.md")
+           == DF_APP_ERROR);
+    assert(host_api.window_set_help_topic(g_app, g_window, "mixer.md") == DF_APP_OK);
+    assert(test_ui.windows[test_ui.active_win].context_tag == HELP_MIXER);
+    assert(host_api.window_set_help_topic(g_app, g_window, NULL) == DF_APP_OK);
+    assert(test_ui.windows[test_ui.active_win].context_tag == -1);
+    assert(host_api.window_set_help_topic(g_app, g_window, "calc.md") == DF_APP_OK);
+    app_module_leave_linked(entered);
     sequence("2+3*4=", "20");
     sequence("C8-3=", "5");
     sequence("C8/4=", "2");
@@ -1619,12 +1679,27 @@ main(void)
     assert(catalog_reads == 2);
     app_menu_prepare(0);
     assert(catalog_reads == 2);
-    menus_build_finder();
+    test_ui.active_win = -1;
+    menus_apply_front();
     check_menus();
-    menus_build_editor();
+    menu_slot = bind_menu_fixture("EDITOR.APP", "Text Editor", editor_register_menus);
+    test_editor_front = 1;
+    menus_apply_front();
     check_menus();
-    menus_build_picture();
+    assert(strcmp(test_ui.menus[2].items[0].label, "Undo") == 0);
+    test_editor_front = 0;
+    ui_window_destroy(menu_slot);
+    app_module_collect();
+    menu_slot =
+        bind_menu_fixture("PICTURE.APP", "Picture Viewer", picture_register_menus);
+    test_picture_front = 1;
+    menus_apply_front();
     check_menus();
+    assert(strcmp(test_ui.menus[2].title, "Image") == 0);
+    test_picture_front = 0;
+    ui_window_destroy(menu_slot);
+    app_module_collect();
+    test_ui.active_win = 0;
     menus_apply_front();
     check_menus();
     assert(test_ui.nmenus == 5);
@@ -1670,8 +1745,10 @@ main(void)
     assert(menus_shortcut_command(GrKey_Delete) == CMD_DELETE_NOW);
     assert(menus_shortcut_command(GrKey_Control_Backspace) == CMD_DELETE);
     test_ui.kb_shift = 0;
+    menu_slot = bind_menu_fixture("SOUND.APP", "Sound Player", sound_register_menus);
     test_sound_front = 1;
     menus_apply_front();
+    assert(app_menu_owner() != 0);
     assert(test_ui.nmenus == 5);
     assert(strcmp(test_ui.menus[1].title, "File") == 0);
     assert(test_ui.menus[1].nitems == 4);
@@ -1710,7 +1787,11 @@ main(void)
     assert(strcmp(test_ui.menus[2].items[0].label, "Play") == 0);
     check_menus();
     test_sound_front = 0;
+    ui_window_destroy(menu_slot);
+    app_module_collect();
+    test_ui.active_win = -1;
     menus_apply_front();
+    menu_slot = bind_menu_fixture("CDPLAYER.APP", "CD-Player", cd_register_menus);
     test_cd_front = 1;
     test_cd_playing = 0;
     test_cd_can_play = 1;
@@ -1791,7 +1872,11 @@ main(void)
     menus_handle_command(CMD_CD_TRACK_BASE + 2);
     assert(test_cd_chose_drive == 1);
     assert(test_cd_chose_track == 2);
+    assert(app_menu_checked(CMD_CD_TRACK_BASE + 2) == 1);
     test_cd_front = 0;
+    ui_window_destroy(menu_slot);
+    assert(test_ui.menus[3].more == NULL && test_ui.submenu.more == NULL);
+    app_module_collect();
     test_ui.active_win = 0;
     menus_apply_front();
     assert(test_ui.menus[2].nitems == 5);
@@ -1988,8 +2073,9 @@ main(void)
     ui_window_destroy((int)(w - test_ui.windows));
     app_module_collect();
     test_playback_host();
-    w->in_use = 1;
-    test_ui.active_win = (int)(w - test_ui.windows);
+    menu_slot =
+        bind_menu_fixture("PICTURE.APP", "Picture Viewer", picture_register_menus);
+    w = &test_ui.windows[menu_slot];
     w->kind = UI_WK_PICTURE;
     w->draw_content = NULL;
     w->edit_field = NULL;
@@ -2039,6 +2125,8 @@ main(void)
     menus_handle_command(CMD_PIC_FULLSCREEN);
     assert(test_ui.fullscreen == NULL);
     test_picture_front = 0;
+    ui_window_destroy(menu_slot);
+    app_module_collect();
     check_desktop_command();
     assert(test_ui.submenu.nitems == 0);
     puts("Calculator and Finder menu tests passed");

@@ -29,8 +29,10 @@ static char catalog_name[8][64];
 #include "../src/apps/settings/datetime.c"
 #include "../src/apps/settings/network.c"
 
+int __wrap_app_catalog_read(FinderAppEntry *entries, int capacity);
+
 int
-app_catalog_read(FinderAppEntry *entries, int capacity)
+__wrap_app_catalog_read(FinderAppEntry *entries, int capacity)
 {
     int i, n;
 
@@ -2854,7 +2856,7 @@ test_local_redraws(void)
     w->y = 50;
     w->w = UI_SETTINGS_W;
     w->h = UI_SETTINGS_H;
-    strcpy(w->title, "Settings");
+    w->close_query = settings_close;
     load_draft_from_live();
     damage_owner = w;
     full_invalidations = 0;

@@ -226,10 +226,24 @@ test-run-dos: $(CWSDPMI) bin
 		-Wl,--gc-sections,--wrap=__crt0_glob_function,--wrap=getch,--wrap=kbhit \
 		-o $(ROOT)/bin/LAUNTEST.EXE \
 		$(ROOT)/src/launch/launch.c $(ROOT)/tests/launch_keys.c \
-		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c
+		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_dos.c \
+		$(ROOT)/src/platform/power_dos.c
 	$(DJGPP_STUBEDIT) $(ROOT)/bin/LAUNTEST.EXE minstack=$(DOS_LAUNCHER_MINSTACK)
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/build/dos-launch-test/FINDUI.EXE $(ROOT)/tests/launch_worker.c
 	DOS_TEST_TARGET=$@ $(ROOT)/scripts/run-platform-test.sh LAUNTEST.EXE LAUNCH.OUT --log $(ROOT)/build/dos-launch-test/FINDUI.EXE
+
+.PHONY: test-power-dos
+test-power-dos: $(CWSDPMI) bin
+	mkdir -p $(ROOT)/build/power-test
+	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections,--wrap=__crt0_glob_function,--wrap=plat_power_reboot,--wrap=plat_power_off,--wrap=plat_power_flush \
+		-o $(ROOT)/bin/PWRTEST.EXE $(ROOT)/src/launch/launch.c \
+		$(ROOT)/tests/power_launch_test.c $(ROOT)/src/platform/plat_common.c \
+		$(ROOT)/src/platform/plat_dos.c
+	$(DJGPP_STUBEDIT) $(ROOT)/bin/PWRTEST.EXE minstack=$(DOS_LAUNCHER_MINSTACK)
+	$(DJGPP_CC) $(CFLAGS) -DPOWER_TEST_WORKER -o $(ROOT)/build/power-test/FINDUI.EXE \
+		$(ROOT)/tests/power_launch_test.c
+	DOS_TEST_TARGET=$@ sh $(ROOT)/scripts/run-power-test.sh
 
 .PHONY: test-session
 test-session: bin
@@ -246,11 +260,12 @@ test-session: bin
 .PHONY: test-settings
 test-settings: bin $(ICONS_H)
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/settings_test \
+		-Wl,--gc-sections,--wrap=app_catalog_read -o $(ROOT)/bin/settings_test \
 		$(ROOT)/tests/settings_test.c $(ROOT)/src/shell/prefs.c \
 		$(ROOT)/src/apps/editor/wrapset.c $(ROOT)/src/apps/sound/soundset.c \
 		$(ROOT)/src/apps/sound/audioset.c \
 		$(ROOT)/src/host/app_storage.c \
+		$(ROOT)/src/host/app_catalog.c \
 		$(ROOT)/src/fs/error.c \
 		$(ROOT)/src/shell/first_use.c \
 		$(ROOT)/src/saver/saver.c \
@@ -281,7 +296,7 @@ test-mixer: bin
 test-calc: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/calc_test $(ROOT)/tests/calc_test.c \
-		$(ROOT)/src/host/activity.c \
+		$(ROOT)/src/host/activity.c $(ROOT)/src/apps/help/topics.c \
 		$(ROOT)/src/ui/ui_controls.c $(ROOT)/src/ui/ui_draw.c \
 		$(ROOT)/src/ui/damage.c
 	$(ROOT)/bin/calc_test
@@ -291,9 +306,17 @@ CALC_TEST_ROOT := $(ROOT)/build/dos/calc-test
 CALC_TEST_APPS := $(CALC_TEST_ROOT)/APPS
 CALC_TEST_BUNDLE ?= $(CALC_DIR)
 
-$(CALC_TEST_APPS)/CHECK.APP/MAIN.APP: tests/calc_sdk/fixture.c tests/calc_sdk/manifest.ini tests/calc_sdk/Makefile sdk/app.mk sdk/finder_app.h
-	$(MAKE) -C tests/calc_sdk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp APP_CPPFLAGS=-DFIXTURE_EXTENDED BUILD_DIR=$(CALC_TEST_ROOT)/work BUNDLE_DIR=$(@D) all
+$(CALC_TEST_APPS)/CHECK.APP/MAIN.APP: tests/calc_sdk/fixture.c tests/calc_sdk/manifest.ini tests/calc_sdk/Makefile sdk/app.mk sdk/finder_app.h sdk/export.py sdk/package.py scripts/dxe_unres.py src/host/app_imports.h
+	$(PYTHON) $(ROOT)/sdk/export.py $(ROOT) $(CALC_TEST_ROOT)/sdk.zip
+	$(PYTHON) -m zipfile -e $(CALC_TEST_ROOT)/sdk.zip $(CALC_TEST_ROOT)/sdk
+	mkdir -p $(CALC_TEST_ROOT)/standalone
+	cp tests/calc_sdk/fixture.c tests/calc_sdk/manifest.ini tests/calc_sdk/Makefile $(CALC_TEST_ROOT)/standalone/
+	$(MAKE) -C $(CALC_TEST_ROOT)/standalone SDK_DIR=$(CALC_TEST_ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp APP_CPPFLAGS=-DFIXTURE_EXTENDED BUILD_DIR=$(CALC_TEST_ROOT)/work BUNDLE_DIR=$(@D) check
 	printf A > $(@D)/DEMO.TXT
+
+$(CALC_TEST_APPS)/PEER.APP/MAIN.APP: $(CALC_TEST_APPS)/CHECK.APP/MAIN.APP tests/tests.mk
+	$(MAKE) -C $(CALC_TEST_ROOT)/standalone APP_ID=PEER SDK_DIR=$(CALC_TEST_ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(CALC_TEST_ROOT)/peer BUNDLE_DIR=$(@D) check
+	printf B > $(@D)/DEMO.TXT
 
 $(CALC_TEST_APPS)/WRONG.APP/MAIN.APP: tests/calc_sdk/fixture.c tests/calc_sdk/manifest.ini tests/calc_sdk/Makefile sdk/app.mk sdk/finder_app.h
 	$(MAKE) -C tests/calc_sdk APP_ID=WRONG APP_CPPFLAGS=-DFIXTURE_ABI=2 SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(CALC_TEST_ROOT)/wrong BUNDLE_DIR=$(@D) all
@@ -307,22 +330,19 @@ $(CALC_TEST_APPS)/FAILINIT.APP/MAIN.APP: tests/calc_sdk/fixture.c tests/calc_sdk
 	$(MAKE) -C tests/calc_sdk APP_ID=FAILINIT APP_CPPFLAGS=-DFIXTURE_INIT_FAIL SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(CALC_TEST_ROOT)/failinit BUNDLE_DIR=$(@D) all
 
 .PHONY: test-calc-dxe
-test-calc-dxe: $(CALC_BUNDLE) $(MIXER_BUNDLE) $(CALC_TEST_APPS)/CHECK.APP/MAIN.APP $(CALC_TEST_APPS)/WRONG.APP/MAIN.APP $(CALC_TEST_APPS)/IMPORT.APP/MAIN.APP $(CALC_TEST_APPS)/FAILINIT.APP/MAIN.APP $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
+test-calc-dxe: $(HELP_ZIP) $(CALC_BUNDLE) $(MIXER_BUNDLE) $(CALC_TEST_APPS)/CHECK.APP/MAIN.APP $(CALC_TEST_APPS)/PEER.APP/MAIN.APP $(CALC_TEST_APPS)/WRONG.APP/MAIN.APP $(CALC_TEST_APPS)/IMPORT.APP/MAIN.APP $(CALC_TEST_APPS)/FAILINIT.APP/MAIN.APP $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
 	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -Wl,--gc-sections -o $(ROOT)/bin/CALCTEST.EXE \
 		$(ROOT)/tests/calc_dxe_dos_test.c $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) \
 		$(ZIP_DOS_OBJS) $(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
 	mkdir -p $(CALC_TEST_APPS)/CALC.APP
 	cp "$(CALC_TEST_BUNDLE)/MAIN.APP" "$(CALC_TEST_BUNDLE)/MANIFEST.INI" $(CALC_TEST_APPS)/CALC.APP/
-	mkdir -p $(CALC_TEST_APPS)/PEER.APP
-	cp $(CALC_TEST_APPS)/CHECK.APP/MAIN.APP $(CALC_TEST_APPS)/CHECK.APP/MANIFEST.INI $(CALC_TEST_APPS)/PEER.APP/
-	printf B > $(CALC_TEST_APPS)/PEER.APP/DEMO.TXT
 	$(PYTHON) $(ROOT)/tests/calc_sdk/negative_images.py $(ROOT) $(CALC_TEST_APPS)
 	mkdir -p $(CALC_TEST_ROOT)/PICKLOC $(CALC_TEST_ROOT)/PICKZIP
 	printf L > $(CALC_TEST_ROOT)/PICKLOC/PICK.TXT
 	printf Z > $(CALC_TEST_ROOT)/PICKZIP/PICK.TXT
 	$(PYTHON) -m zipfile -c $(CALC_TEST_ROOT)/PICKER.ZIP $(CALC_TEST_ROOT)/PICKZIP/PICK.TXT
 	DOS_TEST_TARGET=$@ $(ROOT)/scripts/run-platform-test.sh CALCTEST.EXE CALCDXE.OUT "" "" $(CALC_TEST_APPS) $(MIXER_DIR) \
-		$(CALC_TEST_ROOT)/PICKLOC $(CALC_TEST_ROOT)/PICKER.ZIP
+		$(CALC_TEST_ROOT)/PICKLOC $(CALC_TEST_ROOT)/PICKER.ZIP $(HELP_ZIP)
 	DOS_TEST_TARGET=$@ $(ROOT)/scripts/run-platform-test.sh CALCTEST.EXE CALCDXE.OUT handoff "" $(CALC_TEST_APPS)
 
 PICTURE_APP_TEST := $(ROOT)/build/dos/picture-app-test
@@ -330,7 +350,7 @@ EDITOR_APP_TEST := $(ROOT)/build/dos/editor-app-test
 
 .PHONY: test-app-memory
 test-app-memory: $(HELP_ZIP) $(MGRX_X11_LIB) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A)
-	$(CC) $(CFLAGS) -D__XWIN__ -Wl,--wrap=GrCreateFrameContext,--wrap=GrSleep \
+	$(CC) $(CFLAGS) -D__XWIN__ -Wl,--wrap=GrCreateFrameContext,--wrap=GrSleep,--wrap=XSetSelectionOwner \
 		-o $(ROOT)/bin/app_memory_test tests/app_memory_test.c \
 		$(filter-out $(ROOT)/build/linux/shell/main.o,$(LINUX_OBJS)) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) \
 		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
@@ -338,7 +358,7 @@ test-app-memory: $(HELP_ZIP) $(MGRX_X11_LIB) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(
 	dir=$$(mktemp -d $(ROOT)/build/app-memory-XXXXXX) && timeout 45 $(ROOT)/bin/app_memory_test "$$dir"
 
 .PHONY: test-app-memory-dos
-test-app-memory-dos: $(HELP_ZIP) $(EDITOR_BUNDLE) $(PICTURE_BUNDLE) $(PIC_DXES) $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
+test-app-memory-dos: $(HELP_ZIP) $(VIEWER_BUNDLE) $(EDITOR_BUNDLE) $(PICTURE_BUNDLE) $(PIC_DXES) $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
 	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -Wl,--gc-sections -o $(ROOT)/bin/APPMEM.EXE \
 		tests/app_memory_test.c $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) \
 		$(ZIP_DOS_OBJS) $(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
@@ -346,20 +366,24 @@ test-app-memory-dos: $(HELP_ZIP) $(EDITOR_BUNDLE) $(PICTURE_BUNDLE) $(PIC_DXES) 
 		$(ROOT)/bin/MODULES $(HELP_ZIP)
 
 .PHONY: test-picture-app-dos
-test-picture-app-dos: $(PICTURE_BUNDLE) $(CALC_TEST_APPS)/CHECK.APP/MAIN.APP $(PIC_DXES) $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
-	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -Wl,--gc-sections,--wrap=stat -o $(ROOT)/bin/PICAPP.EXE \
+test-picture-app-dos: $(VIEWER_BUNDLE) $(PICTURE_BUNDLE) $(CALC_TEST_APPS)/CHECK.APP/MAIN.APP $(PIC_DXES) $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -Wl,--gc-sections,--wrap=stat,--wrap=app_connection_document_path -o $(ROOT)/bin/PICAPP.EXE \
 		$(ROOT)/tests/picture_app_dos_test.c $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) \
 		$(ZIP_DOS_OBJS) $(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
+	mkdir -p $(PICTURE_APP_TEST)/APPS/VIEWER.APP
+	cp $(VIEWER_BUNDLE) $(PICTURE_APP_TEST)/APPS/VIEWER.APP/
 	mkdir -p $(PICTURE_APP_TEST)/APPS/PICTURE.APP
 	cp $(PICTURE_BUNDLE) $(PICTURE_APP_TEST)/APPS/PICTURE.APP/
 	mkdir -p $(PICTURE_APP_TEST)/ARTVIEW.APP
 	cp $(CALC_TEST_APPS)/CHECK.APP/MAIN.APP $(CALC_TEST_APPS)/CHECK.APP/DEMO.TXT $(PICTURE_APP_TEST)/ARTVIEW.APP/
 	printf '[App]\nName=Alternate Viewer\nExtensions=PNG\n[Icons]\nPNG=sketch\n' > $(PICTURE_APP_TEST)/ARTVIEW.APP/MANIFEST.INI
 	cp $(ROOT)/gfx/icons/document.png $(PICTURE_APP_TEST)/LOCAL.PNG
+	cp $(PICTURE_APP_TEST)/LOCAL.PNG $(PICTURE_APP_TEST)/OTHER.PNG
 	$(PYTHON) -m zipfile -c $(PICTURE_APP_TEST)/NESTED.ZIP $(PICTURE_APP_TEST)/LOCAL.PNG
 	$(PYTHON) -m zipfile -c $(PICTURE_APP_TEST)/PICS.ZIP $(PICTURE_APP_TEST)/LOCAL.PNG $(PICTURE_APP_TEST)/NESTED.ZIP
 	DOS_TEST_TARGET=$@ $(ROOT)/scripts/run-platform-test.sh PICAPP.EXE PICAPP.OUT "" "" $(PICTURE_APP_TEST)/APPS \
-		$(ROOT)/bin/MODULES $(PICTURE_APP_TEST)/LOCAL.PNG $(PICTURE_APP_TEST)/PICS.ZIP $(PICTURE_APP_TEST)/ARTVIEW.APP
+		$(ROOT)/bin/MODULES $(PICTURE_APP_TEST)/LOCAL.PNG $(PICTURE_APP_TEST)/OTHER.PNG \
+		$(PICTURE_APP_TEST)/PICS.ZIP $(PICTURE_APP_TEST)/ARTVIEW.APP
 
 .PHONY: test-editor-app-dos
 test-editor-app-dos: $(EDITOR_BUNDLE) $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
@@ -645,6 +669,33 @@ test-plat: bin $(CPUID_LINUX_A)
 		$(CPUID_LINUX_A)
 	$(ROOT)/bin/plat_info_test
 
+.PHONY: test-kyushiki
+test-kyushiki: bin $(ROOT)/build/ftp-linux/ready
+	$(CC) $(CFLAGS) $(FTP_CURL_INC) -DFINDER_INSTALL -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o $(ROOT)/bin/kyushiki_test \
+		tests/kyushiki_test.c \
+		src/apps/kyushiki/proto.c src/apps/kyushiki/picfmt.c src/apps/kyushiki/http.c \
+		src/fs/path.c src/fs/ops.c src/fs/folder.c src/fs/error.c \
+		src/host/app_storage.c src/platform/plat_memory.c \
+		$(call ftp_libs,linux) -lpthread -lm
+	$(ROOT)/bin/kyushiki_test
+
+KYU_APP_TEST := $(ROOT)/build/dos/kyushiki-app-test
+
+.PHONY: test-kyushiki-dos
+test-kyushiki-dos: $(KYU_BUNDLE) $(PIC_DIR)/STB.DXE $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc \
+		-Wl,--gc-sections,--wrap=finder_curl_acquire,--wrap=finder_curl_release \
+		-Wl,--wrap=GrAllocColor,--wrap=GrPutScanline \
+		-o $(ROOT)/bin/KYUAPP.EXE $(ROOT)/tests/kyushiki_app_dos_test.c $(CALC_TEST_DOS_OBJS) \
+		$(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
+	mkdir -p $(KYU_APP_TEST)/APPS/KYUSHIKI.APP $(KYU_APP_TEST)/MODULES/PIC
+	cp $(KYU_BUNDLE) $(KYU_APP_TEST)/APPS/KYUSHIKI.APP/
+	cp $(PIC_DIR)/STB.DXE $(KYU_APP_TEST)/MODULES/PIC/
+	cp $(ROOT)/tests/fixtures/desktop-640x480.png $(KYU_APP_TEST)/VIEW.PNG
+	DOS_TEST_TARGET=$@ $(ROOT)/scripts/run-platform-test.sh KYUAPP.EXE KYUAPP.OUT "" "" \
+		$(KYU_APP_TEST)/APPS $(KYU_APP_TEST)/MODULES $(KYU_APP_TEST)/VIEW.PNG
+
 .PHONY: test-help
 test-help: $(HELP_ZIP) $(HELP_INSTALL_H) $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -DHELP_ASSET_DIR='"$(ROOT)/assets/help"' \
@@ -675,18 +726,13 @@ test-fileui: bin
 		src/fileui/progress.c src/fs/path.c
 	$(ROOT)/bin/fileui_progress_test
 
-FTP_TEST_PIC_OBJS := $(addprefix $(ROOT)/build/dos/apps/picture/,picload.o picdxe.o picprog.o)
-
 .PHONY: test-ftp-dos
-test-ftp-dos: bin $(KBDHOOK_H) $(NET_DXES) $(PIC_DIR)/STB.DXE $(FTP_TEST_PIC_OBJS)
-	$(DJGPP_CC) $(CFLAGS) $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc -isystem $(FTP_WATT) \
-		-ffunction-sections -fdata-sections -Wl,--gc-sections \
+test-ftp-dos: bin $(CWSDPMI) $(NET_DXES) $(PIC_DIR)/STB.DXE $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) \
+		-Wl,--gc-sections,--wrap=ui_prompt_field,--wrap=ui_confirm,--wrap=ui_draw_button \
 		-o $(ROOT)/bin/FTPTEST.EXE tests/ftp_backend_test.c \
-		src/net/profile.c src/net/ftp.c src/platform/ftp_net.c \
-		src/platform/dxe_dos.c src/platform/net_dxe_host.c \
-		src/fs/folder.c src/fs/path.c src/fs/error.c src/platform/plat_dos.c \
-		src/platform/plat_common.c src/platform/plat_memory.c src/platform/kbd_dos.c \
-		$(FTP_TEST_PIC_OBJS)
+		$(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A) \
+		-L$(MGRX)/lib/dj2 -lmgrx -lm
 	sh $(ROOT)/scripts/run-ftp-test.sh
 
 # Opt-in only. This pilot drives the shipped launcher in a fresh DOS guest.

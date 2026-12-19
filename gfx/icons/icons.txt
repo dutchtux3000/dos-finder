@@ -33,6 +33,7 @@ alert.png        alert
 info.png         info
 error.png        error
 finder.png       finder
+power.png        power
 search.png       search
 settings_general.png settings_general
 settings_applications.png settings_applications

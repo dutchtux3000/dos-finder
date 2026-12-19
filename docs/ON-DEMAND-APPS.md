@@ -1,8 +1,8 @@
 # On-demand applications in DOS Finder
 
-DOS Finder ships six on-demand DOS apps. Calculator, Picture Viewer, Text Editor, Sound Player, CD Player, and Sound Mixer all load from their own bundles under `APPS`. Finder owns manifest discovery, DF menu pins, file associations and named icons, Open With, shared document access, and the Save and Save As transactions. Closing the final window releases the app after its callbacks finish.
+DOS Finder ships seven on-demand DOS apps. Calculator, Viewer, Picture Viewer, Text Editor, Sound Player, CD Player, and Sound Mixer all load from their own bundles under `APPS`. Finder owns manifest discovery, DF menu pins, file associations and named icons, Open With, shared document access, and the Save and Save As transactions. Closing the final window releases the app after its callbacks finish.
 
-The [implementation worklist](#implementation-worklist) records the completed milestones. [DOS release verification](#dos-release-verification) covers the bundles, installer upgrade, and DPMI memory release. The [public SDK](../sdk/README.md) uses ABI 1.0 and has been verified with Calculator built outside the Finder checkout. The [remaining verification](#remaining-verification) records the outstanding hardware check.
+The [implementation worklist](#implementation-worklist) records the completed milestones. [DOS release verification](#dos-release-verification) covers the bundles, installer upgrade, and DPMI memory release. The [public SDK](../sdk/README.md) uses ABI 1.1 and has been verified with apps built from the exported SDK. The [remaining verification](#remaining-verification) records the outstanding hardware check.
 
 ## What users see
 
@@ -25,7 +25,14 @@ Finder runs native apps cooperatively in one DJGPP/DPMI process. Apps share Find
 | Existing format DXEs | Keep the picture and sound decoders in `MODULES\PIC` and `MODULES\SND`. An app acquires only the decoder its file needs, using the existing codec interfaces and reference counts. |
 | Resident file information | Keep type recognition, icon classification, and picture and sound metadata in the host so browsing and Get Info work without starting a viewer or acquiring a decoder. Keep mixer volume and the audio platform backend available independently of the player. |
 
-The DOS build uses the [page-backed loader](../src/platform/dxe_dos.c) for app images and format DXEs. Picture Viewer, Text Editor, Sound Player, and CD Player load their window implementations on demand. Finder keeps their menus, media metadata, shared document services, and the platform audio and disc services.
+The DOS build uses the [page-backed loader](../src/platform/dxe_dos.c) for app images and format DXEs. Viewer, Picture Viewer, Text Editor, Sound Player, and CD Player load their window implementations on demand. These apps register their menus from their bundles through private callbacks for bound windows. Finder supplies DF for every bar and keeps media metadata, shared document services, and the platform audio and disc services.
+
+All DOS app images export `_finder_app_v1` and go through the same
+descriptor validation. The five bound-window apps declare `NativeABI=1`
+in their manifests to use the matching Finder build's internal window
+and media imports. The public SDK import set applies to ordinary SDK
+bundles. When upgrading Finder from a build with the earlier private
+entry points, replace those five bundles along with `FINDUI.EXE`.
 
 ## App layout and discovery
 
@@ -83,7 +90,7 @@ An absent `menutitle` key or `menutitle=0` hides the label and leaves no gap for
 
 Finder derives the label from the active window's app owner and its cached manifest. Update it when focus changes, including when both windows use the same menu layout. The desktop, folder windows, built-in dialogs, and apps that use `MenuBarLabel=Finder` show **DOS-Finder**. A modal overlay retains its owner's label. When the menu bar is hidden in fullscreen, the label follows the bar. Drawing or switching focus uses the existing in-memory metadata.
 
-Calculator, Text Editor, Picture Viewer, Sound Player, and CD Player declare `MenuBarLabel=App`. Sound Mixer declares `MenuBarLabel=Finder`. Built-in Search uses **DOS-Finder**.
+Calculator, Viewer, Text Editor, Picture Viewer, Sound Player, and CD Player declare `MenuBarLabel=App`. Sound Mixer declares `MenuBarLabel=Finder`. Built-in Search uses **DOS-Finder**.
 
 ## File associations and Open With
 
@@ -133,6 +140,8 @@ Use the icon declared by the effective default handler, if available. Installing
 
 An app selected by those rules may still fail to load or reject the document. End the open attempt after the error. The user can choose another app with **File > Open With...**. Keep the default untouched. Route double-click, **File > Open** from Finder, and Search result open through the same resolver. A filtered **File > Open** picker inside an app can pass that app as the explicit recipient. Keep the existing Text Editor Open behavior that hands recognized media to Finder's default app. Session restore uses the saved app identity, so changing a default affects future opens without taking over saved windows.
 
+The installed `VIEWER.APP` accepts explicit choices for any file. Its manifest leaves `Extensions` empty so it never competes for automatic selection. For programs, archives and remote files, Open With offers one-time inspection. F3 and session restore pass the path directly to the provider. A launch from Applications opens the file picker. An Open With request for a local file supplies a borrowed document. All Viewer windows share one provider until the last window closes.
+
 ### How users change it
 
 - **File > Open With…** opens a chooser for one selected document. List installed apps that declare the extension, with the current default marked and preselected when available. For unknown extensions and extensionless files, show Text Editor when it is available as the text fallback. Choose an app and press **Open** for a one-time choice. The list is always eight rows. The pointer stays the arrow on the rows, the checkbox, and the buttons. Protected Finder objects and DOS programs keep their own open commands.
@@ -155,6 +164,12 @@ Finder's shared document service owns local access, ZIP extraction, and remote d
 
 Finder resolves a selection into an opaque `DfAppDocument`. The app receives the handle in `DfAppOpenRequest` on document launch or in `DfAppDialogEvent.document` after its own picker. A launch from the Applications menu can omit the document. Folder opens, Search results, Open With, an app's File > Open picker, and session restores all use the same service. The host chooses the app using the original filename before any extraction or download. The request keeps the same shape for a local file, ZIP member, or remote file.
 
+Explicit View file and Open With use the same Finder route. For a remote
+file, Finder checks the selected bundle on disk before transferring the
+file, then supplies a prepared document with the original remote name.
+Viewer keeps its own Next and Previous file behavior and uses the same
+remote document preparation service when it steps to another file.
+
 | Source | How Finder supplies bytes | What the app sees |
 | --- | --- | --- |
 | Local file, including removable media | Read the original through the document service. No full temp copy is needed. | Original filename and logical location, size if known, and whether the file can be saved in place. |
@@ -163,6 +178,18 @@ Finder resolves a selection into an opaque `DfAppDocument`. The app receives the
 | Member of a downloaded remote ZIP | The remote archive stays mounted as a read-only folder. Materialize the chosen member through the same ZIP reader and hold its parent snapshot while needed. | The original archive/member name and remote origin. Mark it copy-only for saving. |
 
 Expose a sized document-info record with the display name, original extension, display location, source kind, optional size and modification time, and flags for **Save to original** and **Save As**. The host retains the canonical identity for operations that need it. Keep credentials, ZIP passwords, internal staging names, and the FTP session out of the public record. Apps use the original name for titles and format hints and can ask Finder for the original location when needed. A DOS-safe scratch filename may end in `.TMP` and has no bearing on the document type.
+
+Finder notifies loaded window owners when a local rename or a completed
+top-level Move changes a path. Editor, Picture Viewer, and Viewer update
+their own document paths and titles. Delete and Put Away keep their
+existing Trash behavior.
+
+For session restore, the bound-window document callbacks supply and
+validate the app’s state. Finder stores that state with the bundle ID,
+document path, and window placement. Finder reopens the saved bundle
+even after a default association changes. The session reader translates
+legacy Editor, Picture Viewer, and Viewer records before calling the
+app. Remote folder restore remains separate.
 
 The public services provide `document_info`, `document_retain` / `document_release`, and `document_open_read`. A reader comes with read, seek, and close operations and has its own file position. Text Editor reads into its buffer. Picture Viewer can reopen or seek for a decode, and Sound Player keeps its document available throughout playback. Finder's bundled codecs use private adapters where needed. The SDK keeps temp paths and DJGPP `FILE *` behind the host interface. File bytes move unchanged through this layer. Text decoding and line-ending conversion stay with the editor.
 
@@ -295,7 +322,7 @@ extern const DfAppApiV1 finder_app_v1;
 | `closed(state, window, reason)` | Optional. Runs once for an owned window that was destroyed, including forced teardown. Release per-window app state. The handle can identify that state but can no longer be used to draw or raise the window. |
 | `shutdown(state)` | Required. Called once after a successful init, after the final window and outstanding callbacks have finished. Release remaining app-owned state. Finder then closes the image. |
 
-ABI 1.0 includes host events, scheduling, private settings, document readers, save transactions, display notices, and activity coordination. The picker result includes the selected path and a borrowed document handle. The bundled media apps also use Finder's private media services. Finder, all bundled apps, and the exported Calculator example target this first public ABI.
+The ABI 1.0 baseline includes host events, scheduling, private settings, document readers, save transactions, display notices, and activity coordination. The picker result includes the selected path and a borrowed document handle. The bundled media apps also use Finder's private media services. Finder, all bundled apps, and the exported Calculator example use the public major version. ABI 1.1 adds Finder menu selection, per-window context Help, a shared Mixer levels session callback, local document session state, a restore launch reason, and document move events. Finder continues to accept compatible ABI 1.0 descriptors.
 
 | Service | Initial operations |
 | --- | --- |
@@ -367,7 +394,7 @@ Both DOS apps schedule work in normal, modal, and screensaver contexts while pla
 
 ## Build and package Calculator with the SDK
 
-Run `make app-sdk` to create `build/finder-app-sdk.zip`. It includes Calculator's source as a standalone example that developers can build outside the Finder checkout and run on a DOS Finder build that supports public app ABI 1.0. [SDK README](../sdk/README.md)
+Run `make app-sdk` to create `build/finder-app-sdk.zip`. It includes Calculator's source as a standalone example that developers can build outside the Finder checkout and run on a DOS Finder build that supports public app ABI 1.1. [SDK README](../sdk/README.md)
 
 ### Set up a standalone project
 
@@ -406,7 +433,7 @@ The SDK rules take an explicit list of files to stage, preserving relative paths
 
 ### Use the public API from app code
 
-The example keeps Calculator's arithmetic, readout, and button state in `calc.c`. It includes `finder_app.h` and defines the constant `finder_app_v1` descriptor and its callbacks. The descriptor uses `DF_APP_ABI_MAJOR` and `DF_APP_ABI_MINOR` from the SDK. `menu.c` declares Calculator's local edit commands and passes labels and shortcuts through the host table.
+The example keeps Calculator's arithmetic, readout, and button state in `calc.c`. It includes `finder_app.h` and defines the constant `finder_app_v1` descriptor and its callbacks. The descriptor uses `DF_APP_ABI_MAJOR` from the SDK and requires host minor 1 for context Help. `menu.c` declares Calculator's local edit commands and passes labels and shortcuts through the host table.
 
 | Callback | What Calculator does |
 | --- | --- |
@@ -447,7 +474,7 @@ Start `FINDER.EXE /log`, open **DF > Applications**, and choose **Calculator**. 
 1. **Launch.** Resolve the installed entry, validate the descriptor, and call `init` and `open` on first use. Call `open` alone for an already loaded instance. Hold a reference through open and cleanup. If `init` fails, free the image after cleaning up host-owned resources. If the first `open` fails after a successful `init`, unwind that request and call `shutdown` at the checkpoint once no owned windows or calls remain. A successful command app with no windows follows the same shutdown path.
 2. **Dispatch.** Each window keeps the app loaded through destruction. Resident callbacks route by window owner and ignore stale handles after slot reuse. The host uses an app's local menu and shortcut definitions only while its window owns focus. Other windows keep the routing defined in [Hosted applications](APPS.md). Aggregate app wake deadlines with the existing event-loop wait. Idle queries and folder refreshes leave unloaded apps untouched.
 3. **Close.** Keep the app available if `can_close` cancels. On destruction, detach the window and queue its `closed` notification. Deliver it exactly once at the outer dispatch checkpoint, while the app still has a live reference. Cancel the last window's pending wake and free the image only after all app calls and queued notifications have returned. Recheck ownership in case another window opened during dispatch.
-4. **Tear down.** Remove menu, timer, and callback registrations, refresh the appropriate front bar, run `shutdown`, release remaining host-owned handles, and close the DXE. Quit and external DOS program launch drain apps before shutting down the UI and platform services. Run SDK `can_close` callbacks with `DF_APP_CLOSE_SHUTDOWN` and check Text Editor close requests before saving the session, writing a DOS launcher request, or destroying windows. API v1 ties scheduled work to open windows. A later background-job API will need explicit lifetime ownership.
+4. **Tear down.** SDK-created and bundle-bound windows share one host registry. Remove menu, timer, and callback registrations, refresh the front bar, run `shutdown`, release remaining host-owned handles, and close the DXE. Quit and external DOS program launch run SDK `can_close` callbacks with `DF_APP_CLOSE_SHUTDOWN` and registered bound-window confirmation before saving the session or writing the launcher request. Bound-window disposal then releases documents and media during the host’s shutdown. The host drains app callbacks before shutting down UI and platform services. API v1 ties scheduled work to open windows.
 
 A missing, unreadable, incompatible, or out-of-memory app load should leave Finder usable and show an actionable error for an interactive open. Session restore should log and skip the failed window and continue restoring the others. Release partial resources so another explicit open can retry. Use the existing opt-in log for app ID, module path, elapsed time, numeric result and reason, and image size on successful load. Distinguish an app DXE failure from a codec or document failure.
 
@@ -461,7 +488,7 @@ Keep About DOS Finder, Settings, Search, DOS Command Shell, and Quit to DOS in F
 
 - [x] **File associations, Open With, and named icons.** The host resolves ordinary file opens from cached manifest claims and saved defaults in `FINDER.INI`. Folders, browsable ZIPs, app bundles, DOS programs, and CD tracks keep their Finder routes. Finder resolves named icons from the catalog with the apps unloaded. See [association verification](#association-verification).
 - [x] **Shared document readers.** The host serves local files in place and manages snapshots for ZIP and FTP sources, including members of a downloaded ZIP. Folder opens, Search results, and app pickers share a handoff that keeps the original filename and source identity. The public SDK also returns a document from the app's Open picker. See [shared document handoff](#shared-document-handoff) and [public SDK verification](#public-sdk-verification).
-- [x] **Picture Viewer.** DOS loads its window and rendering implementation from `APPS/PICTURE.APP/MAIN.APP`. Finder keeps the existing menus, Get Info, and decoder services. The bundled viewer uses Finder's private picture interface for its existing MGRX and window callbacks. The public SDK and its import list remain available to independent apps. `make test-picture-app-dos` checks local and ZIP opens, a remote document through an injected transfer, display rebind and fallback, and release on final close. The official bundle ships with Calculator and Mixer. See [display changes](#display-changes) and [hosted applications](APPS.md).
+- [x] **Picture Viewer.** DOS loads its window and rendering implementation from `APPS/PICTURE.APP/MAIN.APP`. The bundle supplies its menus. Finder keeps Get Info and decoder services. The bundled viewer uses Finder's private picture interface for its existing MGRX and window callbacks. The public SDK and its import list remain available to independent apps. `make test-picture-app-dos` checks local and ZIP opens, a remote document through an injected transfer, display rebind and fallback, and release on final close. The official bundle ships with Calculator and Mixer. See [display changes](#display-changes) and [hosted applications](APPS.md).
 
 ### Text Editor and saved documents
 
@@ -484,7 +511,7 @@ Keep About DOS Finder, Settings, Search, DOS Command Shell, and Quit to DOS in F
 
 The manual release workflow publishes `finder-app-sdk.zip` as a separate download alongside the two runtime ZIPs. Before publishing, it exports the SDK with `make app-sdk` and builds, checks, and packages Calculator from the extracted archive outside the checkout.
 
-The standalone runtime archive puts the six bundles under `APPS/`. The FreeDOS archive puts the same manifests and images under `PROGS/FINDER/APPS/`. The installer copied the packaged runtime into an existing directory in DOSBox-X. The launcher and all six bundles matched the release files byte for byte. `FINDER.INI`, shared audio settings, Editor and Sound Player settings, and the existing third-party app and its settings were preserved. Development staging also copied Hello World. The runtime archives and the nested FreeDOS source archive omit the development example.
+The standalone runtime archive puts the seven bundles under `APPS/`. The FreeDOS archive puts the same manifests and images under `PROGS/FINDER/APPS/`. The installer copied the packaged runtime into an existing directory in DOSBox-X. The launcher and all six bundles matched the release files byte for byte. `FINDER.INI`, shared audio settings, Editor and Sound Player settings, and the existing third-party app and its settings were preserved. Development staging also copied Hello World. The runtime archives and the nested FreeDOS source archive omit the development example.
 
 | App | First open above baseline |
 | --- | ---: |
@@ -495,7 +522,7 @@ The standalone runtime archive puts the six bundles under `APPS/`. The FreeDOS a
 | Sound Player and WAV decoder | 24 KiB |
 | CD Player | 20 KiB |
 
-The measurements are direct DPMI allocations in DOSBox-X. Final close returned each test to its pre-open baseline after deferred unload. The five native suites cover all six apps: `test-calc-dxe`, `test-picture-app-dos`, `test-editor-app-dos`, `test-sound-app-dos`, and `test-cd-app-dos`. The host installer and Help suites also passed.
+The measurements are direct DPMI allocations in DOSBox-X. Final close returned each test to its pre-open baseline after deferred unload. The original five native suites covered the six apps measured above: `test-calc-dxe`, `test-picture-app-dos`, `test-editor-app-dos`, `test-sound-app-dos`, and `test-cd-app-dos`. The host installer and Help suites also passed.
 
 ### Public SDK verification
 
@@ -511,7 +538,7 @@ The native SDK shutdown test verifies that a third-party window can veto Quit, a
 
 ## Calculator pilot
 
-Calculator uses menu mode 3 through the public API. The default `CALC.APP` pin supplies its direct DF row. Its `open` callback raises the existing window and preserves the readout. File > Close, Ctrl+W, and the close box use the host's close path. Calculator has one 100 ms key-flash timer and no document to restore.
+Calculator registers its menu through the public API. The default `CALC.APP` pin supplies its direct DF row. Its `open` callback raises the existing window and preserves the readout. File > Close, Ctrl+W, and the close box use the host's close path. Calculator has one 100 ms key-flash timer and no document to restore.
 
 ### Pilot scope and sequence
 

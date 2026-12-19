@@ -10,12 +10,14 @@ Desktop and folder windows stay in `src/shell/` with the rest of the shell. The 
 
 | Part | Window and commands | Menu bar while it is front |
 | --- | --- | --- |
-| Shell | Desktop, folder windows, file commands, drag and drop, connections, Get Info, About, prefs. `src/shell/` | Finder bar, mode 0. A remote folder is mode 6 and keeps this bar. `src/shell/finder_menu.c` |
-| Text editor | `src/apps/editor/`. DOS loads `APPS/EDITOR.APP/MAIN.APP`. Linux links the provider. Finder keeps the menu bar, document and save services, and preference migration. | Mode 1. `src/apps/editor/menu.c` |
-| Picture viewer | `src/apps/picture/`. DOS loads `APPS/PICTURE.APP/MAIN.APP` for picture windows. Linux links the provider. The host keeps Get Info, the shared decoder services, and the menu bar. | Mode 2, or mode 7 while fullscreen. `src/apps/picture/menu.c` |
-| Sound player | `src/apps/sound/` except the shared volume model | Mode 4. `src/apps/sound/menu.c` |
-| CD player | `src/apps/cd/` | Mode 5. `src/apps/cd/menu.c` |
-| Calculator | `src/apps/calc/`. DOS loads `APPS/CALC.APP/MAIN.APP` on demand. | Mode 3. App-local Edit commands use the public SDK. |
+| Shell | Desktop, folder windows, file commands, drag and drop, connections, Get Info, About, prefs. `src/shell/` | Finder bar, including remote folders. `src/shell/finder_menu.c` |
+| Text editor | `src/apps/editor/`. DOS loads `APPS/EDITOR.APP/MAIN.APP`. Linux links the provider. Finder keeps document and save services and preference migration. | Bundle callbacks in `src/apps/editor/menu.c` |
+| Viewer | Read-only file inspection in `src/apps/viewer/`. File > View file or F3 bypasses file associations and program launch. DOS loads `APPS/VIEWER.APP/MAIN.APP` on demand. Linux links the same provider. The bundle registers its menus and document callbacks when it initializes. Viewer supports Applications, pins and Open With for any file without claiming default extensions. Viewer supplies mode, wrap and top byte offset for saved local documents. | Bundle callbacks in `src/apps/viewer/menu.c` |
+| Kyushiki | WRP client in `src/apps/kyushiki/`. One window. DOS loads `APPS/KYUSHIKI.APP/MAIN.APP`. Linux links the provider. Settings stay in `APPDATA/KYUSHIKI.APP/SETTINGS.INI`. No file associations and no session restore. | Bundle callbacks in `src/apps/kyushiki/menu.c` |
+| Picture viewer | `src/apps/picture/`. DOS loads `APPS/PICTURE.APP/MAIN.APP` for picture windows. Linux links the provider. The host keeps Get Info and the shared decoder services. | Bundle callbacks in `src/apps/picture/menu.c` |
+| Sound player | `src/apps/sound/` except the shared volume model | Bundle callbacks in `src/apps/sound/menu.c` |
+| CD player | `src/apps/cd/` | Bundle callbacks in `src/apps/cd/menu.c` |
+| Calculator | `src/apps/calc/`. DOS loads `APPS/CALC.APP/MAIN.APP` on demand. | App-local Edit commands use the public SDK. |
 | Search | Window in `src/apps/search/`. The walk stays `src/fs/search.c` | Finder bar |
 | Mixer | `src/apps/mixer/`. DOS loads `APPS/MIXER.APP/MAIN.APP` on demand. Linux keeps the linked provider. Levels stay in the host. | Finder bar |
 | Settings | `src/apps/settings/`. `FINDER.INI` stays `src/shell/prefs.c` | Finder bar |
@@ -30,12 +32,23 @@ Search, Settings, the mixer, Help, About, and Get Info do not replace the menu b
 Finder discovers installed app directories in the sibling APPS folder.
 Each directory contains MANIFEST.INI and MAIN.APP. The Calculator pilot
 uses the public header in `sdk/finder_app.h`, with a linked provider for
-Linux. Picture Viewer, Text Editor, Sound Mixer, Sound Player, and CD
-Player also load as DOS bundles. Several picture windows share the loaded
+Linux. Viewer, Picture Viewer, Text Editor, Sound Mixer, Sound Player, CD
+Player, and Kyushiki also load as DOS bundles. Several picture windows share the loaded
 provider, and its slideshow uses scheduled work. Finder owns menus,
 work scheduling, deferred release, shared document services, Get Info,
 decoder loading, shared audio levels, and the audio and disc backends.
+Kyushiki acquires the shared STB decoder on its first GIF, PNG, or JPEG
+slice and releases its reference when the window closes. It displays the
+decoded raster directly. It keeps the previous view until a replacement decodes
+successfully, then frees the previous view.
 See [the app implementation plan](ON-DEMAND-APPS.md).
+
+Every DOS bundle exports `finder_app_v1`. The built-in Viewer, Picture
+Viewer, Text Editor, Sound Player, and CD Player select Finder's
+versioned internal imports with `NativeABI=1` in their manifests.
+Their existing MGRX windows and menus still live in their bundles. Apps
+built with the public SDK use the host table and can register an owned
+window's Help topic and local document session state.
 
 ## App memory
 
@@ -63,9 +76,9 @@ totals change as the allocator reuses its reserved heap.
 
 Shared chrome and widgets stay in `src/ui/`. A control used in more than one window comes from that toolkit. Window layout, data, and actions stay with the window that uses them.
 
-`src/host/menuutil.c` builds the shared DF menu, the Window menu, and the Help menu. `src/host/menubar.c` chooses the bar. `src/host/host.h` is the `HostApp` row. `src/shell/menu_state.c` enables file, edit, view, and Special rows on the Finder bar and asks each replacing bar for its own check marks.
+`src/host/menuutil.c` builds the shared DF menu, the Window menu, and the Help menu. `src/host/menubar.c` chooses the bar and always builds DF in slot zero before the app adds its menus. `src/shell/menu_state.c` enables file, edit, view, and Special rows on the Finder bar and asks each replacing bar for its own check marks.
 
-Command ids stay one enum in `src/shell/menus.h`. Mode numbers stay 0 finder, 1 editor, 2 picture, 3 calculator, 4 sound, 5 CD, 6 remote folder, 7 picture fullscreen.
+Shared command IDs stay in `src/shell/menus.h`. Bundle-specific actions use IDs scoped to the active app.
 
 The gallery and the installer do not link these applications or `src/host/`. `INSTALL_SRCS` and `UITEST_SRCS` do not gain them.
 
@@ -79,34 +92,67 @@ An application includes another application only through that application's publ
 
 The shell launches Calculator and the Sound Mixer through `app_launch_id`. Resident windows still expose entries such as `app_search`. A player may call another player's public pause and front-window queries. Do not reach into another window's static state.
 
-Idle ticks stay separate. The screensaver path calls `app_players_tick` (the file player and the CD player). The normal loop runs scheduled SDK work, including the picture slideshow, and `app_settings_tick`. The file player and the CD player keep their own tick.
+Finder runs registered idle callbacks in the main loop, modal dialogs, and
+the screensaver loop alongside scheduled app work. Sound Player uses
+the idle callback for focus policy. Audio pumping, CD track changes,
+and slideshow timing stay with the scheduled app callbacks. Picture
+Viewer registers a frame callback for indexed palette updates and
+reports screensaver inhibition while a slideshow is active.
 
 ## Menu routing
 
-`menus_apply_front` checks the SDK window owner first, then the resident editor, picture, sound, and CD providers. The first active provider owns the bar. Otherwise the Finder bar is used. Picture windows are not SDK menu owners, so a picture in front keeps the resident picture bar.
+`menus_apply_front` selects the bar from the active window’s registered
+menu owner. It uses the Finder bar when a window has no app menu or
+requests it through `window_use_finder_menu`. Sound Mixer uses that SDK
+call. The choice of title remains a separate manifest setting.
 
-A mode change closes the open menu, clears the submenu, rebuilds that bar, and invalidates the menu strip. The same mode only syncs labels and enablement. Picture fullscreen (7) and the windowed picture (2) are the same application and still rebuild, because the Image menu label changes.
+A change of menu owner closes the open menu, clears the submenu, rebuilds
+the bar, and invalidates the menu strip. When focus stays on the same
+owner, its callbacks update labels, enablement, and check marks. Picture
+Viewer updates its fullscreen row through this path. When a bundle’s
+displayed window closes, Finder discards any rows borrowed from that
+bundle before it can unload.
 
-Shortcuts, before the front application's own shortcut: F1 is Help, Alt+F7 is Search, and Ctrl+Z or Ctrl+Y while a text field is focused is undo or redo. Otherwise the front `HostApp` shortcut runs. The Finder shortcut is the fallback.
+F1 opens Help and Alt+F7 opens Search before app shortcuts are considered.
+Ctrl+Z and Ctrl+Y prioritize a focused text field. The active bundle or
+Finder bar supplies the remaining shortcuts.
 
-Commands, in this order:
-
-1. CD drive and track ids run even when the CD window is not front. Other CD commands run only when it is front.
-2. A Window-menu slot raises that window.
-3. A focused text field takes Cut, Copy, Paste, Clear, undo, redo, and Select All.
-4. The front SDK window takes its local commands. DF app launch commands go through the catalog.
-5. A connection command runs when that window handles it.
-6. The editor takes Save, Save As, Revert, Cut, Copy, Paste, undo, redo, Find, and Replace when a document is front.
-7. The picture viewer takes its commands when a picture is front.
-8. The sound player takes its commands when its window is front.
-9. The shell runs what is left, including New text file, Word Wrap, Close, and the file commands.
-
-New text file and Word Wrap stay on the shell handler so they run once when the editor is front. Find runs in the editor, shows the Search row, and focuses the Search field. While Replace is open, Find hides that row and leaves Search. Replace shows Search and Replace and focuses the Replace field. Choosing Replace again closes that bar. Clear on the Finder bar calls `app_clear_sel`. The calculator handles Clear before that, while it is front.
+1. Window-menu rows raise the selected window.
+2. A focused text field takes Cut, Copy, Paste, Clear, undo, redo, and Select All.
+3. DF launches go through the catalog. The active bundle handles its own
+   commands, including CD drive and track rows and the editor’s Word Wrap.
+4. Connection commands go to the connection controller. Finder handles
+   New text file, Close, and the remaining core commands.
 
 ## Adding a window that replaces the bar
 
-Add the window under `src/apps/<name>/`, with its menu in that directory. Add one `HostApp` and one row in `g_host_apps` in `src/host/menubar.c`. Keep the existing mode numbers. A new mode needs a new number that does not reuse 0 through 7.
+Add the window under `src/apps/<name>/`, with its menu in that directory. Hosted apps use the SDK menu registration or, for existing bundled providers with private windows, register callbacks for bound windows.
 
 Leave the public resident command names (`editor_open_path` and the rest) in place. Callers and tests use them.
 
-Do not register Search, Settings, the mixer, Help, About, or Get Info as a `HostApp`. They keep the Finder bar.
+Search, Settings, Help, About, and Get Info keep the Finder bar.
+
+## Context Help for apps
+
+Calculator and Sound Mixer select their Help topics through
+`window_set_help_topic`. Finder resolves the topic filename and opens
+it through the existing context Help route. Apps using the SDK can
+select any topic shipped in Finder's Help archive.
+
+## Hosted window close and shutdown
+
+The host runs SDK close confirmation and then confirmation for bound
+windows with registered close callbacks. Quit, DOS Command Shell, Reboot,
+and Shut Down run both checks before saving the session. A veto keeps
+the windows open.
+
+SDK-created and bundle-bound windows share the host’s window registry,
+dialog routing, and deferred close queue. Bundle-bound windows register
+disposal through `app_module_set_bound_close`. Text Editor also registers
+confirmation for unsaved documents. An ordinary close confirms before
+the toolkit destroys the window. Approved shutdown destroys hosted
+windows after the session snapshot and disposes their models while their
+app images and window data are still available. The host then delivers
+any deferred close notification and releases each app after its last
+window closes. Finder commits dirty shared mixer levels on quit and
+before platform shutdown, including DOS handoff.

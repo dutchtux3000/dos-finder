@@ -5,11 +5,149 @@
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
+#include <mgrxkeys.h>
 #include "apps/picture/piccodec.h"
 #include "net/ftp.h"
 #include "platform/ftp_net.h"
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
+#include "ui/finderui.h"
+#include "shell/app.h"
+#include "shell/connections.h"
+#include "shell/menus.h"
+#include "shell/prefs.h"
+#include "shell/types.h"
+#include "shell/window.h"
+
+static UiBox connection_button;
+static const char *connection_label;
+static int disconnect_key, disconnect_prompts;
+
+int __wrap_ui_prompt_field(const char *, const char *, const char *, char *, int,
+                           const UiTextField *, int (*)(void *, const char *), void *);
+int __real_ui_confirm(const char *, const char *, const char *);
+int __wrap_ui_confirm(const char *, const char *, const char *);
+void __real_ui_draw_button(int, int, int, int, const char *, int, int);
+void __wrap_ui_draw_button(int, int, int, int, const char *, int, int);
+
+int
+__wrap_ui_prompt_field(const char *msg, const char *ok, const char *def, char *out,
+                       int n, const UiTextField *options,
+                       int (*validate)(void *, const char *), void *ctx)
+{
+    assert(strcmp(msg, "Password for Local test:") == 0);
+    assert(strcmp(ok, "Connect") == 0 && !*def && options->masked);
+    assert(n >= (int)sizeof("fixture") && !validate && !ctx);
+    strcpy(out, "fixture");
+    return 1;
+}
+
+int
+__wrap_ui_confirm(const char *msg, const char *cancel, const char *accept)
+{
+    assert(strcmp(msg, "Disconnect from Local test?") == 0);
+    assert(strcmp(cancel, "Cancel") == 0 && strcmp(accept, "Disconnect") == 0);
+    disconnect_prompts++;
+    GrEventParEnqueue(GREV_KEY, disconnect_key, GRKEY_KEYCODE, 0, 0);
+    return __real_ui_confirm(msg, cancel, accept);
+}
+
+void
+__wrap_ui_draw_button(int x, int y, int w, int h, const char *label, int pressed,
+                      int is_default)
+{
+    if (strcmp(label, "Connect") == 0 || strcmp(label, "Disconnect") == 0) {
+        connection_label = label;
+        connection_button = (UiBox){.x = x, .y = y, .w = w, .h = h};
+    }
+    __real_ui_draw_button(x, y, w, h, label, pressed, is_default);
+}
+
+static void
+manager_key(int key)
+{
+    GrEvent ev = {.type = GREV_KEY, .p1 = key, .p2 = GRKEY_KEYCODE};
+
+    ui_dispatch(&ev);
+}
+
+static void
+check_manager_button(UiWindow *manager, const char *label)
+{
+    connection_label = NULL;
+    manager->draw_content(manager);
+    if (!connection_label || strcmp(connection_label, label) != 0) {
+        printf("Expected %s, saw %s\n", label,
+               connection_label ? connection_label : "no connection button");
+        fflush(stdout);
+    }
+    assert(connection_label && strcmp(connection_label, label) == 0);
+}
+
+static void
+test_connection_manager(unsigned long id)
+{
+    GrEvent click = {.type = GREV_MOUSE, .p1 = GRMOUSE_LB_PRESSED};
+    UiState *ui;
+    UiWindow *manager;
+    int special, manager_idx, folder_idx;
+
+    assert(finder_set_mode(640, 480));
+    prefs_load();
+    finder_init_input();
+    finder_restore_gfx();
+    assert(ui_init());
+    app_init();
+    assert(connection_profile_count() > 1);
+    menus_init();
+    ui = ui_get();
+    for (special = 0; special < ui->nmenus; special++) {
+        if (strcmp(ui->menus[special].title, "Special") == 0) break;
+    }
+    assert(special < ui->nmenus && ui->menus[special].nitems > 0);
+    assert(ui->menus[special].items[0].command == CMD_MANAGE_CONNECTIONS);
+    ui_menu_open(special);
+    manager_key(GrKey_Home);
+    manager_key(GrKey_Return);
+    manager_idx = ui_window_front();
+    assert(manager_idx >= 0);
+    manager = &ui->windows[manager_idx];
+    assert(strcmp(manager->title, "Manage Connections") == 0);
+    check_manager_button(manager, "Connect");
+    manager_key(GrKey_Return);
+    folder_idx = ui_window_front();
+    assert(folder_idx >= 0 && ui_get()->windows[folder_idx].kind == UI_WK_FOLDER);
+    assert(app_connection_session(id) && disconnect_prompts == 0);
+
+    ui_window_raise(manager_idx);
+    check_manager_button(manager, "Disconnect");
+    manager_key(GrKey_Down);
+    check_manager_button(manager, "Connect");
+    manager_key(GrKey_Up);
+    check_manager_button(manager, "Disconnect");
+    disconnect_key = GrKey_Escape;
+    manager_key(GrKey_Return);
+    assert(disconnect_prompts == 1 && app_connection_session(id));
+    assert(ui_get()->windows[folder_idx].in_use && ui_window_front() == manager_idx);
+    check_manager_button(manager, "Disconnect");
+
+    disconnect_key = GrKey_Return;
+    click.p2 = connection_button.x + connection_button.w / 2;
+    click.p3 = connection_button.y + connection_button.h / 2;
+    ui_dispatch(&click);
+    assert(disconnect_prompts == 1);
+    click.p1 = GRMOUSE_LB_RELEASED;
+    ui_dispatch(&click);
+    assert(disconnect_prompts == 2 && !app_connection_session(id));
+    assert(!ui_get()->windows[folder_idx].in_use && ui_window_front() == manager_idx);
+    assert(connection_profile_find(id));
+    check_manager_button(manager, "Connect");
+
+    ui_shutdown();
+    GrEventUnInit();
+    GrSetMode(GR_default_text);
+    puts("FTP MANAGER OK");
+}
 
 static const FolderRecord *
 find_entry(const FolderListing *listing, const char *name)
@@ -426,6 +564,7 @@ main(int argc, char **argv)
     check_no_alarm();
     fs_listing_clear(&listing);
     ftp_close(session);
+    if (plain) test_connection_manager(id);
     puts(plain ? "PLAIN FTP OK" : "FTPS OK");
     return 0;
 }

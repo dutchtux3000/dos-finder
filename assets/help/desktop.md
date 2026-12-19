@@ -41,7 +41,7 @@ Open folders in [folder windows](folder.md). Text, .LOG, and plain-text
 and XM) open in [Sound](sound.md). .MID and .MIDI files use the MIDI
 icon. EXE, COM, and BAT files ask before running on DOS.
 To edit a local BAT file, double-click it and choose **Edit**.
-**File > Open With...** chooses an application for one local file.
+**File > Open With...** offers [Viewer](viewer.md) for any single file.
 See [Open](open.md) for the save prompts,
 keypress on return, and restored windows.
 
@@ -135,7 +135,7 @@ The DF menu lists pinned apps, then **Applications**. [Settings](settings.md),
 A fresh installation pins [Calculator](calc.md), the [CD player](cd.md),
 and [Sound mixer](mixer.md). Change the pins in Settings.
 
-**DF > Applications** lists installed Finder apps. Choose one to open it.
+**DF > Applications** lists installed Finder apps, including Viewer. Choose one to open it.
 When none are installed, the list shows **Empty**. To open the folder,
 choose **Open Applications Folder** under **DOS-finder menu** on the
 Applications page of Settings. To install an app, copy its .APP folder
@@ -155,6 +155,9 @@ are cleared.
 
 Choose **DF > Quit to DOS** or press **Ctrl+Q** to leave Finder. Unsaved text
 files require a save or discard decision before they can close.
+
+Use [Reboot and Shut Down](power.md) in the Special menu to restart or
+turn off the computer from DOS.
 
 ## Starting with a path
 
