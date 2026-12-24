@@ -86,6 +86,14 @@ test_refills(void)
         wait_ms(30);
     }
     expect(periods >= 12, "IRQs let the player refill both halves");
+    plat_audio_pause();
+    {
+        long held = plat_audio_position_ms();
+
+        wait_ms(65);
+        expect(held > 0 && plat_audio_position_ms() == held, "pause freezes PCM time");
+    }
+    plat_audio_resume();
     (void)drain();
     plat_audio_close();
 }
@@ -116,8 +124,10 @@ test_queue_growth(void)
         return;
     }
     bytes = frames * 4;
+    expect(plat_audio_position_ms() == 0, "new stream starts at zero");
     expect(refill(bytes) == 2, "prime two periods at startup");
     check_refill(bytes, 110, 3, 6, "underrun grows the queue");
+    expect(plat_audio_position_ms() >= 90, "recovery preserves completed audio");
     check_refill(bytes, 310, 6, 6, "recovery stays within the queue limit");
     /* A 177 ms window operation was the largest delay in the new log. */
     check_refill(bytes, 177, 1, 8, "continue submitting after the 177 ms stall");
@@ -137,8 +147,11 @@ test_short_sound(void)
     expect(frames == 512, "longer existing period is retained");
     memset(pcm, 128, sizeof(pcm));
     expect(plat_audio_write(pcm, frames) == 0, "submit a one-period sound");
+    expect(plat_audio_position_ms() == 0, "primed PCM has not played");
     expect(drain() >= 35, "drain starts and plays a one-period sound");
+    expect(plat_audio_position_ms() == 64, "drain excludes silent guard");
     plat_audio_close();
+    expect(plat_audio_position_ms() < 0, "closed stream has no clock");
 }
 
 static void

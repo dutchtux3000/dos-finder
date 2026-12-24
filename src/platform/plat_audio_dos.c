@@ -36,6 +36,8 @@ static unsigned g_queue;
 static unsigned g_preferred_queue = SB_INITIAL_QUEUE;
 static unsigned g_filled;
 static unsigned g_drain_target;
+static unsigned long g_completed_periods, g_period_frames;
+static unsigned long g_run_start, g_hold_start, g_position_ms;
 static volatile unsigned g_sb_irqs;
 static volatile unsigned g_base_io;
 static volatile unsigned g_irq_no;
@@ -456,6 +458,7 @@ sb_kick(void)
         || !dsp_write((unsigned char)((len >> 8) & 0xFF))) {
         return 0;
     }
+    g_run_start = plat_msec();
     g_running = 1;
     return 1;
 }
@@ -504,6 +507,8 @@ sb_recover(unsigned irqs)
     /* Every submitted period has played. The DSP can already be reading
      * the next slot, so stop DMA before filling from the decoder again. */
     sb_stop_hw();
+    /* Count submitted audio once, excluding unfilled DMA slots. */
+    g_completed_periods += g_filled;
     overdue = irqs - g_filled + 1u;
     if (g_trace.active) {
         if (g_trace.late_refills == 0) {
@@ -572,6 +577,7 @@ plat_audio_pause(void)
         }
         dma_mask(1);
     }
+    g_hold_start = plat_msec();
     g_held = 1;
 }
 
@@ -585,6 +591,7 @@ plat_audio_resume(void)
     if (!g_open || !g_running) {
         return;
     }
+    g_run_start += plat_msec() - g_hold_start;
     dma_mask(0);
     if (!dsp_write((unsigned char)(g_sixteen ? 0xD6 : 0xD4))) {
         plat_log("sound card: DSP continue failed");
@@ -684,6 +691,8 @@ plat_audio_open(int rate, int channels, int bits, int frames, int *got_frames)
     }
     sb_clear_ring();
     g_open = 1;
+    g_period_frames = frames;
+    g_completed_periods = g_position_ms = 0;
     g_filled = 0;
     g_running = 0;
     memset(&g_trace, 0, sizeof(g_trace));
@@ -700,6 +709,47 @@ plat_audio_open(int rate, int channels, int bits, int frames, int *got_frames)
         *got_frames = frames;
     }
     return PLAT_AUDIO_OK;
+}
+
+static unsigned long
+period_ms(unsigned long periods)
+{
+    return (unsigned long)((unsigned long long)periods * g_period_frames * 1000
+                           / g_rate);
+}
+
+long
+plat_audio_position_ms(void)
+{
+    unsigned completed, limit;
+    unsigned long elapsed, lower, upper;
+
+    if (!g_open) return -1;
+    if (!g_running) return period_ms(g_completed_periods);
+    /* Interpolate only inside the period confirmed by the last SB16 IRQ.
+     * The final silent guard and overdue interrupts are not movie time. */
+    limit = g_drain_target ? g_drain_target : g_filled;
+    completed = g_sb_irqs;
+    if (completed > limit) {
+        completed = limit;
+    }
+    lower = period_ms(g_completed_periods + completed);
+    upper = period_ms(g_completed_periods + completed + (completed < limit));
+    elapsed = (g_held ? g_hold_start : plat_msec()) - g_run_start;
+    if ((long)elapsed < 0) {
+        elapsed = 0;
+    }
+    elapsed += period_ms(g_completed_periods);
+    if (elapsed < lower) {
+        elapsed = lower;
+    }
+    if (elapsed > upper) {
+        elapsed = upper;
+    }
+    if (elapsed > g_position_ms) {
+        g_position_ms = elapsed;
+    }
+    return g_position_ms;
 }
 
 int

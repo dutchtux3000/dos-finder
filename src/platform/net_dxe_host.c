@@ -6,6 +6,26 @@
 #include "platform/dxe.h"
 #include "platform/net_dxe_host.h"
 #include "platform/plat.h"
+#include "shell/prefs.h"
+
+/* Imported by the Mbed TLS port in CURL.DXE. */
+time_t finder_tls_time(time_t *out);
+
+time_t
+finder_tls_time(time_t *out)
+{
+    PlatTimeZone zone;
+    time_t now;
+
+    zone = prefs_get_timezone();
+    if (plat_utc_now(zone, &now) != 0) {
+        now = (time_t)-1;
+    }
+    if (out != NULL) {
+        *out = now;
+    }
+    return now;
+}
 
 /* Use link names for libc internals and data as well as functions. The
  * modules share Finder's errno, streams, DOS selectors and fd table. */

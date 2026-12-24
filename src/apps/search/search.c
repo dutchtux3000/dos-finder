@@ -7,7 +7,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "shell/app.h"
 #include "apps/search/search.h"
@@ -108,8 +107,8 @@ copy_cap(char *dst, int n, const char *src)
 static void
 search_geom(const UiWindow *w, struct SearchGeom *g)
 {
-    /* Leave room for "1023.99KB" in PC6x8, plus the 4 px left inset. */
-    enum { NAME_MIN = 80, SIZE_MIN = 60, KIND_MIN = 48, DATE_MIN = 68, LOC_MIN = 72 };
+    /* Fit "1023.99KB" in Size and "Location" with its sort mark in Location. */
+    enum { NAME_MIN = 80, SIZE_MIN = 60, KIND_MIN = 48, DATE_MIN = 68, LOC_MIN = 80 };
     int size_w, kind_w, date_w, stretch, limit;
 
     ui_window_content_rect(w, &g->cx, &g->cy, &g->cw, &g->ch);
@@ -239,7 +238,7 @@ move_sel(long key, int vis)
         page = 1;
     }
     if (g_sel < 0 || g_sel >= g_nhits) {
-        if (key == GrKey_End) {
+        if (key == UI_KEY_END) {
             g_sel = g_nhits - 1;
         } else {
             g_sel = 0;
@@ -248,24 +247,24 @@ move_sel(long key, int vis)
         app_sync_menus();
         return;
     }
-    if (key == GrKey_Up) {
+    if (key == UI_KEY_UP) {
         if (g_sel > 0) {
             g_sel--;
         }
-    } else if (key == GrKey_Down) {
+    } else if (key == UI_KEY_DOWN) {
         if (g_sel + 1 < g_nhits) {
             g_sel++;
         }
-    } else if (key == GrKey_Home) {
+    } else if (key == UI_KEY_HOME) {
         g_sel = 0;
-    } else if (key == GrKey_End) {
+    } else if (key == UI_KEY_END) {
         g_sel = g_nhits - 1;
-    } else if (key == GrKey_PageUp) {
+    } else if (key == UI_KEY_PAGE_UP) {
         g_sel -= page;
         if (g_sel < 0) {
             g_sel = 0;
         }
-    } else if (key == GrKey_PageDown) {
+    } else if (key == UI_KEY_PAGE_DOWN) {
         g_sel += page;
         if (g_sel >= g_nhits) {
             g_sel = g_nhits - 1;
@@ -361,19 +360,17 @@ search_default(void)
     return g_focus <= FOCUS_TEXT || g_focus == FOCUS_BTN;
 }
 
-/* Same 32 px underline a file window draws under the active column. */
 static void
-draw_col_mark(int col_x, int col_right, int y)
+draw_result_headings(const struct SearchGeom *g)
 {
-    int x1, x2;
+    static const char *const labels[] = {"Name", "Size", "Kind", "Date", "Location"};
+    int edges[] = {g->list_x, g->size_x, g->kind_x,
+                   g->date_x, g->loc_x,  g->list_x + g->rows_w};
+    int i;
 
-    x1 = col_x + 4;
-    x2 = x1 + 32;
-    if (x2 > col_right - 1) {
-        x2 = col_right - 1;
-    }
-    if (x2 > x1) {
-        GrLine(x1, y, x2, y, GrBlack());
+    for (i = 0; i < (int)(sizeof(labels) / sizeof(labels[0])); i++) {
+        ui_draw_list_heading(edges[i], g->list_y, edges[i + 1], labels[i], i == g_sort,
+                             g_sort_dir);
     }
 }
 
@@ -387,7 +384,7 @@ draw_search(UiWindow *w)
     const FsSearchHit *h;
     const char *labels[3];
     char sizeb[32], kindb[20], dateb[16], locb[80];
-    GrColor fg, bg;
+    UiColor fg, bg;
 
     labels[0] = "Find filename:";
     labels[1] = "Location:";
@@ -398,7 +395,8 @@ draw_search(UiWindow *w)
     active = (ui->active_win == (int)(w - ui->windows));
     for (i = 0; i < 3; i++) {
         g_field[i].focused = (active && g_focus == i);
-        ui_text(g.label_x, g.row_y[i] + 2, labels[i], GrBlack(), GrWhite());
+        ui_text(g.label_x, g.row_y[i] + 2, labels[i], ui_color_black(),
+                ui_color_white());
         ui_field_draw(g.field_x, g.row_y[i], i == FOCUS_LOC ? g.field_loc_w : g.field_w,
                       SRCH_FIELD_H, g_text[i], &g_field[i]);
     }
@@ -430,31 +428,31 @@ draw_search(UiWindow *w)
         }
         h = &g_hits[i];
         fg_i = (i == g_sel);
-        fg = fg_i ? GrWhite() : GrBlack();
-        bg = fg_i ? GrBlack() : GrWhite();
+        fg = fg_i ? ui_color_white() : ui_color_black();
+        bg = fg_i ? ui_color_black() : ui_color_white();
         if (fg_i) {
             ui_fill_black(g.list_x, yy, g.list_x + g.rows_w - 1,
                           yy + UI_LIST_ROW_H - 1);
         }
         ui_icon_blit16(g.list_x + 2, yy, hit_icon(h), fg_i);
         ui_clip_push(g.list_x + 22, yy, g.size_x - 1, yy + UI_LIST_ROW_H - 1);
-        ui_text_font(&GrFont_PC6x8, g.list_x + 22, yy + 4, h->name, fg, bg);
+        ui_text_face(UI_FONT_PC6X8, g.list_x + 22, yy + 4, h->name, fg, bg);
         ui_clip_pop();
         fmt_size(h, sizeb, (int)sizeof(sizeb));
         ui_clip_push(g.size_x + 1, yy, g.kind_x - 1, yy + UI_LIST_ROW_H - 1);
-        ui_text_font(&GrFont_PC6x8, g.size_x + 4, yy + 4, sizeb, fg, bg);
+        ui_text_face(UI_FONT_PC6X8, g.size_x + 4, yy + 4, sizeb, fg, bg);
         ui_clip_pop();
         fmt_kind(h, kindb);
         ui_clip_push(g.kind_x + 1, yy, g.date_x - 1, yy + UI_LIST_ROW_H - 1);
-        ui_text_font(&GrFont_PC6x8, g.kind_x + 4, yy + 4, kindb, fg, bg);
+        ui_text_face(UI_FONT_PC6X8, g.kind_x + 4, yy + 4, kindb, fg, bg);
         ui_clip_pop();
         fmt_date(h->mtime, dateb);
         ui_clip_push(g.date_x + 1, yy, g.loc_x - 1, yy + UI_LIST_ROW_H - 1);
-        ui_text_font(&GrFont_PC6x8, g.date_x + 4, yy + 4, dateb, fg, bg);
+        ui_text_face(UI_FONT_PC6X8, g.date_x + 4, yy + 4, dateb, fg, bg);
         ui_clip_pop();
         fmt_location(h, locb, (int)sizeof(locb), g.loc_w);
         ui_clip_push(g.loc_x, yy, g.list_x + g.rows_w - 1, yy + UI_LIST_ROW_H - 1);
-        ui_text_font(&GrFont_PC6x8, g.loc_x + 4, yy + 4, locb, fg, bg);
+        ui_text_face(UI_FONT_PC6X8, g.loc_x + 4, yy + 4, locb, fg, bg);
         ui_clip_pop();
     }
     ui_clip_pop();
@@ -462,35 +460,16 @@ draw_search(UiWindow *w)
     ui_fill_white(g.list_x, g.list_y, g.list_x + g.rows_w - 1,
                   g.list_y + UI_LIST_HEADER_H - 1);
     /* Two 1 px rules with a 1 px gap, as on a file window's header. */
-    GrLine(g.list_x, g.list_y - 2, g.list_x + g.list_w - 1, g.list_y - 2, GrBlack());
-    GrLine(g.list_x, g.list_y, g.list_x + g.list_w - 1, g.list_y, GrBlack());
-    GrLine(g.list_x, g.list_y + UI_LIST_HEADER_H - 1, g.list_x + g.rows_w - 1,
-           g.list_y + UI_LIST_HEADER_H - 1, GrBlack());
-    GrLine(g.size_x, g.list_y, g.size_x, row_bot, GrBlack());
-    GrLine(g.kind_x, g.list_y, g.kind_x, row_bot, GrBlack());
-    GrLine(g.date_x, g.list_y, g.date_x, row_bot, GrBlack());
-    GrLine(g.loc_x, g.list_y, g.loc_x, row_bot, GrBlack());
-    ui_text_font(&GrFont_PC8x8, g.list_x + 4, g.list_y + 3, "Name", GrBlack(),
-                 GrWhite());
-    ui_text_font(&GrFont_PC8x8, g.size_x + 4, g.list_y + 3, "Size", GrBlack(),
-                 GrWhite());
-    ui_text_font(&GrFont_PC8x8, g.kind_x + 4, g.list_y + 3, "Kind", GrBlack(),
-                 GrWhite());
-    ui_text_font(&GrFont_PC8x8, g.date_x + 4, g.list_y + 3, "Date", GrBlack(),
-                 GrWhite());
-    ui_text_font(&GrFont_PC8x8, g.loc_x + 4, g.list_y + 3, "Location", GrBlack(),
-                 GrWhite());
-    if (g_sort == 1) {
-        draw_col_mark(g.size_x, g.kind_x, g.list_y + 12);
-    } else if (g_sort == 2) {
-        draw_col_mark(g.kind_x, g.date_x, g.list_y + 12);
-    } else if (g_sort == 3) {
-        draw_col_mark(g.date_x, g.loc_x, g.list_y + 12);
-    } else if (g_sort == 4) {
-        draw_col_mark(g.loc_x, g.list_x + g.rows_w, g.list_y + 12);
-    } else {
-        draw_col_mark(g.list_x, g.size_x, g.list_y + 12);
-    }
+    ui_line(g.list_x, g.list_y - 2, g.list_x + g.list_w - 1, g.list_y - 2,
+            ui_color_black());
+    ui_line(g.list_x, g.list_y, g.list_x + g.list_w - 1, g.list_y, ui_color_black());
+    ui_line(g.list_x, g.list_y + UI_LIST_HEADER_H - 1, g.list_x + g.rows_w - 1,
+            g.list_y + UI_LIST_HEADER_H - 1, ui_color_black());
+    ui_line(g.size_x, g.list_y, g.size_x, row_bot, ui_color_black());
+    ui_line(g.kind_x, g.list_y, g.kind_x, row_bot, ui_color_black());
+    ui_line(g.date_x, g.list_y, g.date_x, row_bot, ui_color_black());
+    ui_line(g.loc_x, g.list_y, g.loc_x, row_bot, ui_color_black());
+    draw_result_headings(&g);
 
     pressed = 0;
     if (g_press == PRESS_UP) {
@@ -1082,11 +1061,11 @@ search_edit_field(const UiWindow *w)
 }
 
 static int
-search_capture_key(UiWindow *w, GrEvent *ev)
+search_capture_key(UiWindow *w, const UiInputEvent *ev)
 {
     /* Focused text owns editing keys before the file menu. */
     if (g_focus >= 0 && g_focus <= FOCUS_TEXT
-        && ui_field_event(g_text[g_focus], &g_field[g_focus], ev)) {
+        && ui_field_input(g_text[g_focus], &g_field[g_focus], ev)) {
         ui_invalidate_window(w);
         return 1;
     }
@@ -1094,7 +1073,7 @@ search_capture_key(UiWindow *w, GrEvent *ev)
 }
 
 static int
-search_event(UiWindow *w, GrEvent *ev)
+search_event(UiWindow *w, const UiInputEvent *ev)
 {
     struct SearchGeom g;
     UiState *ui;
@@ -1102,17 +1081,17 @@ search_event(UiWindow *w, GrEvent *ev)
     int extend, mx, my, i, vis;
     int was, over, step;
 
-    if (ev->type == GREV_KEY) {
+    if (ev->type == UI_INPUT_KEY) {
         extend = 0;
-        k = ui_field_map_nav(ev->p1, &extend);
-        step = ui_tab_direction(ev);
+        k = ui_field_map_nav(ev->key, &extend);
+        step = ui_input_tab_direction(ev);
         if (step == 0
             && (g_focus == FOCUS_BROWSE || g_focus == FOCUS_BTN
                 || g_focus == FOCUS_LOCATE)) {
-            if (k == GrKey_Left || k == GrKey_Up) {
+            if (k == UI_KEY_LEFT || k == UI_KEY_UP) {
                 step = -1;
             }
-            if (k == GrKey_Right || k == GrKey_Down) {
+            if (k == UI_KEY_RIGHT || k == UI_KEY_DOWN) {
                 step = 1;
             }
         }
@@ -1121,7 +1100,7 @@ search_event(UiWindow *w, GrEvent *ev)
             ui_invalidate_window(w);
             return 1;
         }
-        if (k == GrKey_Return || k == '\n' || k == '\r'
+        if (k == UI_KEY_RETURN || k == '\n' || k == '\r'
             || (k == ' '
                 && (g_focus == FOCUS_BROWSE || g_focus == FOCUS_BTN
                     || g_focus == FOCUS_LOCATE))) {
@@ -1138,8 +1117,8 @@ search_event(UiWindow *w, GrEvent *ev)
         }
         search_geom(w, &g);
         vis = list_vis(&g);
-        if (k == GrKey_Up || k == GrKey_Down || k == GrKey_Home || k == GrKey_End
-            || k == GrKey_PageUp || k == GrKey_PageDown) {
+        if (k == UI_KEY_UP || k == UI_KEY_DOWN || k == UI_KEY_HOME || k == UI_KEY_END
+            || k == UI_KEY_PAGE_UP || k == UI_KEY_PAGE_DOWN) {
             if (g_focus == FOCUS_LIST) {
                 move_sel(k, vis);
                 ui_invalidate_window(w);
@@ -1148,10 +1127,10 @@ search_event(UiWindow *w, GrEvent *ev)
         }
         return 1;
     }
-    mx = (int)ev->p2;
-    my = (int)ev->p3;
+    mx = (int)ev->x;
+    my = (int)ev->y;
     search_geom(w, &g);
-    if (ev->type == GREV_MMOVE) {
+    if (ev->type == UI_INPUT_MOTION) {
         if (g_press == PRESS_THUMB) {
             thumb_drag(&g, my);
             ui_invalidate_window(w);
@@ -1173,7 +1152,7 @@ search_event(UiWindow *w, GrEvent *ev)
         }
         return 1;
     }
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+    if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_UP) {
         was = g_press;
         over = g_over;
         g_press = PRESS_NONE;
@@ -1188,7 +1167,7 @@ search_event(UiWindow *w, GrEvent *ev)
         }
         return 1;
     }
-    if (ev->type != GREV_MOUSE || ev->p1 != GRMOUSE_LB_PRESSED) {
+    if (ev->type != UI_INPUT_BUTTON || ev->button != UI_BUTTON_LEFT_DOWN) {
         return 1;
     }
     for (i = 0; i < 3; i++) {
@@ -1197,7 +1176,7 @@ search_event(UiWindow *w, GrEvent *ev)
             g_focus = i;
             g_field[i].focused = 1;
             ui_field_press(g_text[i], &g_field[i], mx, my, ui_field_text_x(g.field_x),
-                           ev->time, (ev->kbstat & GRKBS_SHIFT) != 0);
+                           ev->time, (ev->modifiers & UI_MOD_SHIFT) != 0);
             ui = ui_get();
             ui->tracking = UI_TRACK_CARET;
             ui->track_win = (int)(w - ui->windows);
@@ -1465,9 +1444,9 @@ app_search(void)
     w->min_h = SRCH_MIN_H;
     w->context_tag = HELP_SEARCH;
     w->draw_content = draw_search;
-    w->capture_key = search_capture_key;
+    ui_window_set_key_input(w, search_capture_key);
     w->edit_field = search_edit_field;
-    w->event_content = search_event;
+    ui_window_set_input(w, search_event);
     w->on_wheel = search_wheel;
     w->ibeam_at = search_ibeam;
     w->close_query = search_close;

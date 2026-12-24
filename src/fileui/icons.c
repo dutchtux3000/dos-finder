@@ -18,10 +18,11 @@ static const UiIcon *
 icon_by_name(const char *name)
 {
     static const UiIcon *(*const known[])(void) = {
-        icon_folder, icon_apps,  icon_program, icon_app,   icon_document,   icon_file,
-        icon_image,  icon_sound, icon_midi,    icon_zip,   icon_disk,       icon_ftp,
-        icon_floppy, icon_cdrom, icon_track,   icon_trash, icon_trash_full, icon_alert,
-        icon_info,   icon_error, icon_finder,  icon_search};
+        icon_folder, icon_apps,   icon_program,    icon_app,    icon_document,
+        icon_file,   icon_image,  icon_movie,      icon_sound,  icon_midi,
+        icon_zip,    icon_disk,   icon_ftp,        icon_floppy, icon_cdrom,
+        icon_track,  icon_trash,  icon_trash_full, icon_alert,  icon_info,
+        icon_error,  icon_finder, icon_search};
     const UiIcon *icon;
     int i;
 
@@ -114,6 +115,7 @@ icon_for_name(int is_dir, const char *name, const char *path)
     if (fs_is_midi_name(name)) {
         return icon_midi();
     }
+    if (fs_video_kind(name)) return icon_movie();
     if (fs_is_sound_name(name)) {
         return icon_sound();
     }

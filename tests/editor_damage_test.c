@@ -88,11 +88,10 @@ release(EditorDoc *d)
 static void
 key(EditorDoc *d, UiWindow *w, long code)
 {
-    GrEvent ev;
-    memset(&ev, 0, sizeof(ev));
-    ev.type = GREV_KEY;
-    ev.p1 = code;
-    ev.p2 = GRKEY_KEYCODE;
+    UiInputEvent ev = {0};
+
+    ev.type = UI_INPUT_KEY;
+    ev.key = code;
     editor_key(d, w, &ev);
 }
 
@@ -119,7 +118,7 @@ test_typing_and_deleting(void)
 
     w = setup(&d, "one\ntwo\nthree", 0);
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    key(&d, w, GrKey_BackSpace);
+    key(&d, w, UI_KEY_BACKSPACE);
     assert(!damage.all && damage.n == 0);
     d.text.caret = d.text.sel_a = d.text.sel_b = 1;
     key(&d, w, 'X');
@@ -128,12 +127,12 @@ test_typing_and_deleting(void)
     assert(covered(w->x + 100, w->y + 5));
     assert(w->title[0] == '*');
     ui_damage_reset(&damage);
-    key(&d, w, GrKey_BackSpace);
+    key(&d, w, UI_KEY_BACKSPACE);
     assert(!damage.all && covered(cx, cy));
     assert(!covered(cx, cy + ED_CHH));
     assert(!covered(w->x + 100, w->y + 5));
     ui_damage_reset(&damage);
-    key(&d, w, GrKey_Right);
+    key(&d, w, UI_KEY_RIGHT);
     assert(!damage.all && covered(cx + ED_CHW, cy));
     assert(!covered(cx, cy + ED_CHH));
     release(&d);
@@ -183,12 +182,12 @@ test_row_shift_and_scrollbars(void)
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     ui_vscroll_rect(w, &vx, &vy, &vh);
     d.text.caret = d.text.sel_a = d.text.sel_b = 5;
-    key(&d, w, GrKey_Return);
+    key(&d, w, UI_KEY_RETURN);
     assert(!damage.all && covered(cx, cy + 3 * ED_CHH));
     assert(!covered(cx, cy));
     assert(covered(vx, vy));
     ui_damage_reset(&damage);
-    key(&d, w, GrKey_BackSpace);
+    key(&d, w, UI_KEY_BACKSPACE);
     assert(!damage.all && covered(cx, cy + 3 * ED_CHH));
     assert(!covered(cx, cy));
     assert(covered(vx, vy));
@@ -243,7 +242,7 @@ test_scroll_reveal_and_width(void)
     memset(text, 'a', 120);
     text[120] = '\0';
     w = setup(&d, text, 0);
-    key(&d, w, GrKey_End);
+    key(&d, w, UI_KEY_END);
     assert(w->scroll_x > 0);
     assert(covered(cx, cy) && covered(cx + cw - 1, cy + ch - 1));
     assert(covered(cx, cy + ch));
@@ -253,7 +252,7 @@ test_scroll_reveal_and_width(void)
     text[60] = '\0';
     w = setup(&d, text, 0);
     ui_vscroll_rect(w, &vx, &vy, &vh);
-    key(&d, w, GrKey_PageDown);
+    key(&d, w, UI_KEY_PAGE_DOWN);
     assert(w->scroll_y > 0 && covered(vx, vy));
     assert(covered(cx, cy) && covered(cx + cw - 1, cy + ch - 1));
     release(&d);

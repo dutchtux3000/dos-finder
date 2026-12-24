@@ -83,9 +83,9 @@ Ctrl+V.
 
 ## View
 
-- **by Icon** shows icons.
-- **by Name**, **by Size**, **by Kind**, or
-  **by Date** shows a sorted list.
+- **Icon view** and **List view** choose the layout of a folder.
+- **by Name**, **by Size**, **by Kind**, and **by Date** sort either layout
+  or the folders and files on the desktop. Choosing the active sort reverses it.
 - **Refresh** (F5 or Ctrl+R) reloads the
   front folder window or the desktop. On DOS,
   when `Z:\RESCAN.COM` or `Z:\SYSTEM\RESCAN.COM`

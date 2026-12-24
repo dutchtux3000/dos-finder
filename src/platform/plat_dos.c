@@ -1175,6 +1175,10 @@ plat_local_now(int *year, int *mon, int *day, int *hour, int *min, int *sec, int
 
     getdate(&d);
     gettime(&t);
+    /* The date read may have preceded midnight. */
+    if (t.ti_hour == 0 && t.ti_min == 0) {
+        getdate(&d);
+    }
     if (year) {
         *year = d.da_year;
     }

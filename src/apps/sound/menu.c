@@ -1,5 +1,4 @@
 #include <string.h>
-#include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "shell/prefs.h"
 #include "apps/sound/menu.h"
@@ -23,16 +22,16 @@ build_sound_menu(void)
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "File");
-    menu_add_item(m, "Open", GrKey_Control_O, 'O', 0, CMD_OPEN);
-    menu_add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
+    menu_add_item(m, "Open", UI_KEY_CONTROL_O, 'O', 0, CMD_OPEN);
+    menu_add_item(m, "Close", UI_KEY_CONTROL_W, 'W', 0, CMD_CLOSE);
     menu_add_sep(m);
-    menu_add_item(m, "Sound information", GrKey_Control_I, 'I', 0, CMD_SND_INFO);
+    menu_add_item(m, "Sound information", UI_KEY_CONTROL_I, 'I', 0, CMD_SND_INFO);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "Controls");
-    menu_add_item(m, sound_menu_play_label(), GrKey_Space, 0, 0, CMD_SND_PLAY);
-    menu_add_item(m, "Stop", GrKey_Control_S, 'S', 0, CMD_SND_STOP);
+    menu_add_item(m, sound_menu_play_label(), UI_KEY_SPACE, 0, 0, CMD_SND_PLAY);
+    menu_add_item(m, "Stop", UI_KEY_CONTROL_S, 'S', 0, CMD_SND_STOP);
     menu_add_sep(m);
     menu_add_item(m, "Always keep on playing", 0, 0, 0, CMD_SND_SOUNDBG);
 }
@@ -79,15 +78,15 @@ sound_sync_controls(void)
 static int
 sound_shortcut(int key)
 {
-    if (key == GrKey_Space) {
+    if (key == UI_KEY_SPACE) {
         return CMD_SND_PLAY;
     }
     switch (key) {
-    case GrKey_Control_O:
+    case UI_KEY_CONTROL_O:
         return CMD_OPEN;
-    case GrKey_Control_I:
+    case UI_KEY_CONTROL_I:
         return CMD_SND_INFO;
-    case GrKey_Control_S:
+    case UI_KEY_CONTROL_S:
         return CMD_SND_STOP;
     default:
         return CMD_NONE;

@@ -23,10 +23,15 @@ kbd_hook_begin:
 
 .global kbd_hook_entry
 kbd_hook_entry:
+    /* BIOS enters AH=4Fh with carry set. Preserve the incoming flags
+     * for the next handler, including when chaining other services. */
+    pushf
     cmp ah, 0x4F
     jne chain
-    test al, 0x80
-    jnz chain
+    /* Right bracket is the last make code we handle. Pass Ctrl,
+     * extended prefixes and break codes straight through. */
+    cmp al, 0x1B
+    ja chain
 
     push ds
     push bx
@@ -64,6 +69,7 @@ pop_chain:
     pop bx
     pop ds
 chain:
+    popf
     /* jmp far cs:[0]. 16-bit FF /5 with r/m disp16, CS prefix.
      * Gas's far-jump syntax assembles this as a 32-bit form. */
     .byte 0x2E, 0xFF, 0x2E, 0x00, 0x00
@@ -104,6 +110,7 @@ eat:
     pop cx
     pop bx
     pop ds
+    add sp, 2                  /* discard saved entry flags */
     push bp
     mov bp, sp
     and word ptr [bp+6], 0xFFFE

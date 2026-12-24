@@ -959,7 +959,9 @@ manager_action(UiWindow *w, int button)
 static void
 type_dismiss(UiWindow *w)
 {
+    ui_popup_invalidate(w);
     w->pop_open = 0;
+    w->pop_w = w->pop_h = 0;
     g_type_hilite = -1;
     g_type_armed = g_type_opening_click = 0;
     ui_invalidate_window(w);
@@ -977,7 +979,7 @@ type_blink(int inverted, void *ctx)
 
     choice = ctx;
     g_type_hilite = inverted ? choice->row : -1;
-    ui_invalidate_window(choice->window);
+    ui_popup_invalidate(choice->window);
 }
 
 static void
@@ -1007,8 +1009,30 @@ type_arm(UiWindow *w)
 }
 
 static void
+type_popup_draw(UiWindow *w)
+{
+    ui_draw_choice_list(w->pop_x, w->pop_y, w->pop_w, TYPE_ROW_H, TYPE_COUNT, 0,
+                        TYPE_COUNT, type_row(g_draft.type), g_type_hilite, type_label,
+                        NULL);
+}
+
+static void
 type_open(UiWindow *w, int mouse)
 {
+    UiBox box;
+    int cx, cy, cw, ch;
+
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+    box.x = cx + TYPE_X;
+    box.y = cy + TYPE_Y;
+    box.w = cw - 118;
+    ui_choice_popup_layout(&box, UI_SCREEN_W, UI_SCREEN_H, TYPE_ROW_H, TYPE_COUNT);
+    w->pop_x = box.x;
+    w->pop_y = box.y;
+    w->pop_w = box.w;
+    w->pop_h = box.h;
+    w->draw_popup = type_popup_draw;
+    ui_popup_invalidate(w);
     g_focus = TYPE_FOCUS;
     w->pop_open = 1;
     g_type_armed = 0;
@@ -1044,7 +1068,7 @@ type_key(UiWindow *w, GrEvent *ev)
             type_choose(w, row);
         }
     } else if (ui_choice_navigate(key, TYPE_COUNT, &g_type_hilite)) {
-        ui_invalidate_window(w);
+        ui_popup_invalidate(w);
     }
     return 1;
 }
@@ -1054,8 +1078,8 @@ type_mouse(UiWindow *w, GrEvent *ev, int x, int y, int width)
 {
     int row, on_button;
 
-    row = ui_choice_row_at(x, y, width, TYPE_ROW_H, TYPE_COUNT, 0, TYPE_COUNT,
-                           (int)ev->p2, (int)ev->p3);
+    row = ui_choice_row_at(w->pop_x, w->pop_y, w->pop_w, TYPE_ROW_H, TYPE_COUNT, 0,
+                           TYPE_COUNT, (int)ev->p2, (int)ev->p3);
     on_button = ui_in_rect((int)ev->p2, (int)ev->p3, x, y, width, UI_BTN_H);
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
         if (row < 0) {
@@ -1064,7 +1088,7 @@ type_mouse(UiWindow *w, GrEvent *ev, int x, int y, int width)
             g_type_hilite = row;
             g_type_opening_click = 0;
             type_arm(w);
-            ui_invalidate_window(w);
+            ui_popup_invalidate(w);
         }
     } else if (ev->type == GREV_MMOVE) {
         if (g_type_opening_click && (row == 0 || on_button)) {
@@ -1072,7 +1096,7 @@ type_mouse(UiWindow *w, GrEvent *ev, int x, int y, int width)
         }
         if (row != g_type_hilite) {
             g_type_hilite = row;
-            ui_invalidate_window(w);
+            ui_popup_invalidate(w);
         }
     } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED
                && g_type_armed) {
@@ -1168,11 +1192,6 @@ editor_draw(UiWindow *w)
         } else {
             ui_draw_button_disabled(x, y, width, BUTTON_H, edit_buttons[i]);
         }
-    }
-    if (w->pop_open) {
-        ui_draw_choice_list(cx + TYPE_X, cy + TYPE_Y, cw - 118, TYPE_ROW_H, TYPE_COUNT,
-                            0, TYPE_COUNT, type_row(g_draft.type), g_type_hilite,
-                            type_label, NULL);
     }
 }
 

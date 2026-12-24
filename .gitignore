@@ -14,6 +14,7 @@
 # Staged DOS binaries inside the sandbox
 /dosroot/C/
 /dosroot/D/
+/dosroot/*.zip
 
 # Editor / OS junk
 *~
@@ -26,3 +27,6 @@
 /third_party/watt32/
 
 /tests/__pycache__/
+
+/third_party/ffmpeg-5.1.4/
+/tests/video/__pycache__/

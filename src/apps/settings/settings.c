@@ -41,6 +41,7 @@ int settings_hit;
 int settings_over;
 int settings_popup;
 static int g_pop_hilite;
+static int g_pop_top, g_pop_rows;
 static int g_pop_arm;
 /* Opening release lands on the button the list covers, so that
  * release does not choose. A drag onto a later row, or a later click, does. */
@@ -81,7 +82,7 @@ settings_font8_width(const char *s)
     if (s == NULL) {
         return 0;
     }
-    return GrFontStringWidth(&GrFont_PC8x8, s, (int)strlen(s), GR_BYTE_TEXT);
+    return ui_text_measure(UI_FONT_PC8X8, s, (int)strlen(s));
 }
 
 static int
@@ -262,7 +263,7 @@ scroll_press(UiWindow *w, int mx, int my)
     if (g_scroll_part <= 2) {
         scroll_active_to(w, scroll_value() + (g_scroll_part == 1 ? -16 : 16));
     }
-    g_scroll_next = GrMsecTime() + UI_SCROLL_ARROW_DELAY;
+    g_scroll_next = ui_now_ms() + UI_SCROLL_ARROW_DELAY;
     settings_hit = HIT_BAR;
     settings_over = 1;
     ui = ui_get();
@@ -312,7 +313,7 @@ app_settings_tick(void)
     long now;
 
     ui = ui_get();
-    now = GrMsecTime();
+    now = ui_now_ms();
     if (settings_applications_tick(ui, now)) return;
     if (settings_hit != HIT_BAR || !settings_over || g_scroll_part < 1
         || g_scroll_part > 2)
@@ -353,6 +354,8 @@ pop_for_hit(int hit)
         return POP_TIMEFORMAT;
     case HIT_DATEFORMAT:
         return POP_DATEFORMAT;
+    case HIT_TIMEZONE:
+        return POP_TIMEZONE;
     case HIT_FOLDERVIEW:
         return POP_FOLDERVIEW;
     case HIT_SAVERSTYLE:
@@ -370,6 +373,8 @@ pop_anchor_y(const SetLay *L, int which)
         return L->time_y;
     case POP_DATEFORMAT:
         return L->date_y;
+    case POP_TIMEZONE:
+        return L->zone_y;
     case POP_FOLDERVIEW:
         return L->folderview_y;
     case POP_SAVERSTYLE:
@@ -392,6 +397,7 @@ pop_count(void)
 {
     if (settings_popup == POP_TIMEFORMAT) return 2;
     if (settings_popup == POP_DATEFORMAT) return UI_DATE_FORMAT_N;
+    if (settings_popup == POP_TIMEZONE) return plat_timezone_count();
     if (settings_popup == POP_FOLDERVIEW) return PREFS_FOLDER_VIEW_N;
     return settings_screen_pop_count(settings_popup);
 }
@@ -401,40 +407,32 @@ pop_label(int i)
 {
     if (settings_popup == POP_TIMEFORMAT) return i ? "12-hour (AM/PM)" : "24-hour";
     if (settings_popup == POP_DATEFORMAT) return ui_date_format_label(i);
+    if (settings_popup == POP_TIMEZONE) return plat_timezone_label(i);
     if (settings_popup == POP_FOLDERVIEW) return settings_folder_view_label(i);
     return settings_screen_pop_label(settings_popup, i);
 }
 
-static void
-pop_rect(const UiWindow *w, int *x, int *y, int *pw, int *ph)
+static int
+pop_rect(const UiWindow *w, UiBox *box)
 {
     SetLay L;
 
     settings_layout(w, &L);
-    *x = L.pop_x;
-    *y = pop_anchor_y(&L, settings_popup);
-    *pw = SET_POP_W;
-    *ph = pop_count() * SET_POP_ROW + 2;
-    if (*ph < 2) {
-        *ph = 2;
-    }
-    /* Keep a long list inside the window. The button stays covered
-     * when the list still fits under it. */
-    if (*y + *ph > L.cy + L.ch) {
-        *y = L.cy + L.ch - *ph;
-    }
-    if (*y < L.cy) {
-        *y = L.cy;
-    }
+    box->x = L.pop_x;
+    box->y = pop_anchor_y(&L, settings_popup);
+    box->w = SET_POP_W;
+    return ui_choice_popup_layout(box, UI_SCREEN_W, UI_SCREEN_H, SET_POP_ROW,
+                                  pop_count());
 }
 
 static int
 pop_row_at(const UiWindow *w, int mx, int my)
 {
-    int x, y, pw, ph;
+    UiBox box;
 
-    pop_rect(w, &x, &y, &pw, &ph);
-    return ui_choice_row_at(x, y, pw, SET_POP_ROW, pop_count(), 0, pop_count(), mx, my);
+    box = (UiBox){.x = w->pop_x, .y = w->pop_y, .w = w->pop_w, .h = w->pop_h};
+    return ui_choice_popup_hit(&box, SET_POP_ROW, pop_count(), g_pop_top, g_pop_rows,
+                               mx, my);
 }
 
 static int
@@ -508,6 +506,7 @@ pop_selected(void)
 {
     if (settings_popup == POP_TIMEFORMAT) return settings_draft.hour12;
     if (settings_popup == POP_DATEFORMAT) return settings_draft.dateformat;
+    if (settings_popup == POP_TIMEZONE) return settings_draft.timezone;
     if (settings_popup == POP_FOLDERVIEW) return settings_draft.folderview;
     return settings_screen_pop_selected(settings_popup);
 }
@@ -520,14 +519,10 @@ choice_label(void *ctx, int index)
 }
 
 static void
-draw_pop(const UiWindow *w)
+draw_pop(UiWindow *w)
 {
-    int x, y, pw, ph, n;
-
-    n = pop_count();
-    if (n < 1) return;
-    pop_rect(w, &x, &y, &pw, &ph);
-    ui_draw_choice_list(x, y, pw, SET_POP_ROW, n, 0, n, pop_selected(), g_pop_hilite,
+    ui_draw_choice_list(w->pop_x, w->pop_y, w->pop_w, SET_POP_ROW, pop_count(),
+                        g_pop_top, g_pop_rows, pop_selected(), g_pop_hilite,
                         choice_label, NULL);
 }
 
@@ -549,33 +544,33 @@ draw_settings(UiWindow *w)
 
     settings_layout(w, &L);
     focus = ui_get()->active_win == settings_window_index(w) ? g_focus : HIT_NONE;
-    GrBox(L.icon_x, L.icon_y, L.icon_x + SET_ICON_W - 1, L.icon_y + L.icon_h - 1,
-          GrBlack());
+    ui_rect(L.icon_x, L.icon_y, L.icon_x + SET_ICON_W - 1, L.icon_y + L.icon_h - 1,
+            ui_color_black());
     ui_clip_push(L.icon_x + 1, L.icon_y + 1, L.icon_x + SET_PAGE_W - 1,
                  L.icon_y + L.icon_h - 2);
     for (i = 0; i < PAGE_COUNT; i++) {
         static const char *names[PAGE_COUNT] = {
             "General", "Applica", "Screen", "Mouse", "Keyboard", "Date and", "Network"};
         int iy, bottom, icon_y, chosen;
-        GrColor fg, bg;
+        UiColor fg, bg;
 
         iy = page_row_y(&L, i);
         bottom = page_row_y(&L, i + 1);
         icon_y = iy + (bottom - iy - ICON_SIZE - UI_ICON_LABEL_GAP - 8) / 2;
         chosen = i == g_page;
-        fg = chosen ? GrWhite() : GrBlack();
-        bg = chosen ? GrBlack() : GrWhite();
-        GrFilledBox(L.icon_x + 1, iy, L.icon_x + SET_PAGE_W - 1, bottom - 1, bg);
+        fg = chosen ? ui_color_white() : ui_color_black();
+        bg = chosen ? ui_color_black() : ui_color_white();
+        ui_fill_rect(L.icon_x + 1, iy, L.icon_x + SET_PAGE_W - 1, bottom - 1, bg);
         ui_icon_blit(L.icon_x + (SET_PAGE_W - ICON_SIZE) / 2, icon_y, icon_settings(i),
                      chosen);
-        ui_text_font(&GrFont_PC6x8,
+        ui_text_face(UI_FONT_PC6X8,
                      L.icon_x + (SET_PAGE_W - 6 * (int)strlen(names[i])) / 2,
                      icon_y + ICON_SIZE + UI_ICON_LABEL_GAP, names[i], fg, bg);
         if (i == PAGE_APPLICATIONS || i == PAGE_DATETIME) {
             const char *second;
 
             second = i == PAGE_APPLICATIONS ? "tions" : "Time";
-            ui_text_font(&GrFont_PC6x8,
+            ui_text_face(UI_FONT_PC6X8,
                          L.icon_x + (SET_PAGE_W - 6 * (int)strlen(second)) / 2,
                          icon_y + ICON_SIZE + UI_ICON_LABEL_GAP + 10, second, fg, bg);
         }
@@ -604,7 +599,7 @@ draw_settings(UiWindow *w)
                             : 0);
     }
     btn_rect(w, 0, &bx, &by);
-    GrLine(L.cx, L.separator_y, L.cx + L.cw - 1, L.separator_y, GrBlack());
+    ui_line(L.cx, L.separator_y, L.cx + L.cw - 1, L.separator_y, ui_color_black());
     ui_draw_button(bx, by, UI_BTN_W, UI_BTN_H, "OK",
                    settings_hit == HIT_OK && settings_over, focus == HIT_OK);
     btn_rect(w, 1, &bx, &by);
@@ -621,10 +616,6 @@ draw_settings(UiWindow *w)
         ui_draw_button(bx, by, SET_DEFAULT_W, UI_BTN_H, "Defaults",
                        settings_hit == HIT_DEFAULTS && settings_over,
                        focus == HIT_DEFAULTS);
-    }
-
-    if (settings_popup != POP_NONE) {
-        draw_pop(w);
     }
 }
 
@@ -649,8 +640,8 @@ load_draft_from_live(void)
     prefs_get(&settings_draft);
     settings_minutes_set(settings_draft.savermin, 0);
     settings_remember = session_enabled();
-    settings_draft.width = GrScreenX();
-    settings_draft.height = GrScreenY();
+    settings_draft.width = ui_screen_width();
+    settings_draft.height = ui_screen_height();
     bpp = finder_bpp_label(finder_screen_bpp());
     if (bpp != 0) {
         settings_draft.bpp = bpp;
@@ -695,6 +686,7 @@ commit_draft(void)
     cur.dark = next.dark;
     cur.hour12 = next.hour12;
     cur.dateformat = next.dateformat;
+    cur.timezone = next.timezone;
     cur.seconds = next.seconds;
     cur.saver = next.saver;
     cur.savermin = next.savermin;
@@ -720,11 +712,11 @@ commit_draft(void)
     if (bpp == 0) {
         bpp = finder_screen_bpp();
     }
-    want = (GrScreenX() != next.width || GrScreenY() != next.height || bpp != next.bpp);
+    want = (ui_screen_width() != next.width || ui_screen_height() != next.height
+            || bpp != next.bpp);
     ok = 1;
     if (want) {
-        /* Keep the new mouse and desktop if the mode switch fails.
-         * An unlisted pair is not sent to GrSetMode. */
+        /* Keep the new mouse and desktop if the mode switch fails. */
         prefs_set(&cur);
         prefs_apply();
         finder_modes_scan();
@@ -741,8 +733,8 @@ commit_draft(void)
         cur.height = next.height;
         cur.bpp = next.bpp;
     } else {
-        cur.width = GrScreenX();
-        cur.height = GrScreenY();
+        cur.width = ui_screen_width();
+        cur.height = ui_screen_height();
         bpp = finder_bpp_label(finder_screen_bpp());
         if (bpp != 0) {
             cur.bpp = bpp;
@@ -790,7 +782,9 @@ pop_close(UiWindow *w)
     g_pop_arm = 0;
     g_pop_skip = 0;
     if (w != NULL) {
+        ui_popup_invalidate(w);
         w->pop_open = 0;
+        w->pop_w = w->pop_h = 0;
     }
     settings_invalidate(w);
 }
@@ -801,16 +795,9 @@ static UiWindow *g_blink_win;
 static void
 pop_blink_paint(int inverted, void *ctx)
 {
-    int x, y, pw, ph;
-
     (void)ctx;
     g_pop_hilite = inverted ? g_blink_row : -1;
-    if (g_blink_win == NULL) {
-        settings_invalidate(NULL);
-        return;
-    }
-    pop_rect(g_blink_win, &x, &y, &pw, &ph);
-    ui_invalidate(x, y, pw + UI_SHADOW, ph + UI_SHADOW);
+    ui_popup_invalidate(g_blink_win);
 }
 
 static void
@@ -833,6 +820,8 @@ pop_choose(UiWindow *w, int row)
     } else if (settings_popup == POP_DATEFORMAT) {
         settings_draft.dateformat = row;
         settings_preview_clock();
+    } else if (settings_popup == POP_TIMEZONE) {
+        settings_draft.timezone = row;
     } else if (settings_popup == POP_FOLDERVIEW) {
         settings_draft.folderview = row;
     } else {
@@ -845,20 +834,28 @@ static void
 open_pop(UiWindow *w, int which, int opening_press)
 {
     UiState *ui;
+    UiBox box;
 
     settings_popup = which;
-    if (pop_count() < 1) {
+    g_pop_rows = pop_rect(w, &box);
+    if (g_pop_rows < 1) {
         settings_popup = POP_NONE;
         plat_beep();
         return;
     }
-    g_pop_hilite = -1;
+    g_pop_top = 0;
+    g_pop_hilite = which == POP_TIMEZONE && !opening_press ? pop_selected() : -1;
+    ui_choice_popup_reveal(pop_selected(), g_pop_rows, &g_pop_top);
     g_pop_arm = g_pop_skip = opening_press;
     settings_hit = HIT_NONE;
     settings_over = 0;
-    if (w != NULL) {
-        w->pop_open = 1;
-    }
+    w->pop_x = box.x;
+    w->pop_y = box.y;
+    w->pop_w = box.w;
+    w->pop_h = box.h;
+    w->pop_open = 1;
+    w->draw_popup = draw_pop;
+    ui_popup_invalidate(w);
     if (opening_press) {
         ui = ui_get();
         ui->tracking = UI_TRACK_BTN;
@@ -870,26 +867,38 @@ open_pop(UiWindow *w, int which, int opening_press)
 static int
 pop_key(UiWindow *w, long k)
 {
-    int n, previous = g_pop_hilite;
+    int n, row;
 
     g_pop_arm = 0;
     g_pop_skip = 0;
     n = pop_count();
-    if (k == GrKey_Escape || k == 27) {
+    row = g_pop_hilite;
+    if (k == UI_KEY_ESCAPE || k == 27) {
         pop_close(w);
-        return 1;
-    }
-    if (ui_choice_navigate(k, n, &g_pop_hilite)) {
-        if (previous != g_pop_hilite) {
-            settings_invalidate(w);
+    } else if (k == UI_KEY_RETURN || k == '\n' || k == '\r') {
+        if (row >= 0) {
+            pop_choose(w, row);
         }
-        return 1;
-    }
-    if (k == GrKey_Return || k == '\n' || k == '\r') {
-        if (g_pop_hilite >= 0) {
-            pop_choose(w, g_pop_hilite);
+    } else {
+        if (k == UI_KEY_PAGE_UP || k == UI_KEY_PAGE_DOWN) {
+            if (row < 0) {
+                row = g_pop_top;
+            }
+            row += k == UI_KEY_PAGE_UP ? 1 - g_pop_rows : g_pop_rows - 1;
+            if (row < 0) {
+                row = 0;
+            } else if (row >= n) {
+                row = n - 1;
+            }
+
+        } else {
+            ui_choice_navigate(k, n, &row);
         }
-        return 1;
+        if (row != g_pop_hilite) {
+            g_pop_hilite = row;
+            ui_choice_popup_reveal(row, g_pop_rows, &g_pop_top);
+            ui_popup_invalidate(w);
+        }
     }
     return 1;
 }
@@ -934,7 +943,7 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
         return;
     if (settings_popup == POP_NONE && scroll_press(w, mx, my)) return;
     hit = hit_test(w, mx, my, &idx);
-    if (hit == HIT_PAGES) {
+    if (hit == HIT_PAGES && settings_popup == POP_NONE) {
         if (g_focus == HIT_SAVERMIN) {
             settings_minutes_edit(settings_draft.savermin, 0);
         }
@@ -946,6 +955,11 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
     }
     if (settings_popup != POP_NONE) {
         row = pop_row_at(w, mx, my);
+        if (ui_choice_popup_scroll(row, pop_count(), g_pop_rows, &g_pop_top)) {
+            g_pop_hilite = -1;
+            ui_popup_invalidate(w);
+            return;
+        }
         if (row >= 0) {
             g_pop_hilite = row;
             g_pop_arm = 1;
@@ -954,7 +968,7 @@ on_press(UiWindow *w, int mx, int my, long t, int shift)
             ui = ui_get();
             ui->tracking = UI_TRACK_BTN;
             ui->track_win = settings_window_index(w);
-            settings_invalidate(w);
+            ui_popup_invalidate(w);
             return;
         }
         pop_close(w);
@@ -1028,12 +1042,15 @@ on_move(UiWindow *w, int mx, int my)
         settings_layout(w, &L);
         row = pop_row_at(w, mx, my);
         if (g_pop_skip
-            && (row == 0 || settings_hit_popup(&L, mx, my, settings_popup))) {
+            && (row == g_pop_top || settings_hit_popup(&L, mx, my, settings_popup))) {
+            row = -1;
+        }
+        if (row < 0) {
             row = -1;
         }
         if (row != g_pop_hilite) {
             g_pop_hilite = row;
-            settings_invalidate(w);
+            ui_popup_invalidate(w);
         }
         return;
     }
@@ -1099,10 +1116,10 @@ on_release(UiWindow *w, int mx, int my)
         row = pop_row_at(w, mx, my);
         on_btn = settings_hit_popup(&L, mx, my, settings_popup);
         g_pop_arm = 0;
-        row = ui_choice_release(row, g_pop_skip, on_btn);
+        row = ui_choice_release(row < 0 ? row : row - g_pop_top, g_pop_skip, on_btn);
         g_pop_skip = 0;
         if (row >= 0) {
-            pop_choose(w, row);
+            pop_choose(w, row + g_pop_top);
         } else if (row != UI_CHOICE_KEEP) {
             pop_close(w);
         }
@@ -1180,7 +1197,7 @@ focus_activate(UiWindow *w)
 static int
 key_is_tab(long k)
 {
-    return k == '\t' || k == GrKey_Tab;
+    return k == '\t' || k == UI_KEY_TAB;
 }
 
 /* The test field owns editing shortcuts while it has the ring. */
@@ -1197,15 +1214,16 @@ settings_edit_field(const UiWindow *w)
 }
 
 static int
-settings_capture_key(UiWindow *w, GrEvent *ev)
+settings_capture_key(UiWindow *w, const UiInputEvent *ev)
 {
     long k;
 
     (void)w;
-    k = ev->p1;
+    k = ev->key;
     if (settings_popup != POP_NONE) return pop_key(w, k);
-    if (k == GrKey_Escape || k == 27 || key_is_tab(k) || k == GrKey_BackTab
-        || k == GrKey_PageUp || k == GrKey_PageDown || (ev->kbstat & GRKBS_ALT) != 0) {
+    if (k == UI_KEY_ESCAPE || k == 27 || key_is_tab(k) || k == UI_KEY_BACK_TAB
+        || k == UI_KEY_PAGE_UP || k == UI_KEY_PAGE_DOWN
+        || (ev->modifiers & UI_MOD_ALT) != 0) {
         return 0;
     }
     if (g_page == PAGE_SCREEN && g_focus == HIT_SAVERMIN) {
@@ -1216,58 +1234,59 @@ settings_capture_key(UiWindow *w, GrEvent *ev)
 }
 
 static void
-settings_key(UiWindow *w, GrEvent *ev)
+settings_key(UiWindow *w, const UiInputEvent *ev)
 {
     long k;
     int v;
 
-    k = ev->p1;
+    k = ev->key;
     if (settings_popup != POP_NONE) {
         pop_key(w, k);
         return;
     }
-    if (k == GrKey_Escape || k == 27) {
+    if (k == UI_KEY_ESCAPE || k == 27) {
         close_settings(w);
         return;
     }
-    if (k == GrKey_PageUp || k == GrKey_PageDown) {
+    if (k == UI_KEY_PAGE_UP || k == UI_KEY_PAGE_DOWN) {
         SetLay L;
         settings_layout(w, &L);
         if (g_focus == HIT_PAGES) {
             page_scroll_to(w, g_page_scroll
-                                  + (k == GrKey_PageUp ? -1 : 1) * SET_PAGE_ROW * 3);
+                                  + (k == UI_KEY_PAGE_UP ? -1 : 1) * SET_PAGE_ROW * 3);
         } else {
-            scroll_to(w, g_scroll[g_page] + (k == GrKey_PageUp ? -1 : 1) * (L.vh - 16));
+            scroll_to(w,
+                      g_scroll[g_page] + (k == UI_KEY_PAGE_UP ? -1 : 1) * (L.vh - 16));
         }
         return;
     }
     if (settings_capture_key(w, ev)) {
         return;
     }
-    if (g_focus == HIT_PAGES && (k == GrKey_Up || k == GrKey_Down)) {
-        select_page(w, (g_page + (k == GrKey_Up ? PAGE_COUNT - 1 : 1)) % PAGE_COUNT);
+    if (g_focus == HIT_PAGES && (k == UI_KEY_UP || k == UI_KEY_DOWN)) {
+        select_page(w, (g_page + (k == UI_KEY_UP ? PAGE_COUNT - 1 : 1)) % PAGE_COUNT);
         return;
     }
     if ((g_focus >= HIT_DELAY && g_focus <= HIT_BLINK) || g_focus == HIT_MENUBLINK) {
         if (settings_key_slider_key(g_focus, k)) return;
     }
     if (settings_applications_key(w, g_focus, k)) return;
-    if (k == GrKey_Return || k == '\n' || k == '\r' || k == ' ') {
+    if (k == UI_KEY_RETURN || k == '\n' || k == '\r' || k == ' ') {
         focus_activate(w);
         return;
     }
-    v = ui_tab_direction(ev);
+    v = ui_input_tab_direction(ev);
     if (v != 0) {
         focus_move(v);
         return;
     }
     /* Sliders and swatch rows own Left and Right. Up and Down leave. */
     if (settings_mouse_key(g_focus, k) || settings_general_key(w, g_focus, k)) return;
-    if (k == GrKey_Right || k == GrKey_Down) {
+    if (k == UI_KEY_RIGHT || k == UI_KEY_DOWN) {
         focus_move(1);
         return;
     }
-    if (k == GrKey_Left || k == GrKey_Up) {
+    if (k == UI_KEY_LEFT || k == UI_KEY_UP) {
         focus_move(-1);
     }
 }
@@ -1279,7 +1298,14 @@ settings_wheel(UiWindow *w, int mx, int my, int dx, int dy)
     SetLay L;
 
     (void)dx;
-    if (dy == 0) {
+    if (dy == 0) return 1;
+    if (settings_popup != POP_NONE) {
+        if (ui_in_rect(mx, my, w->pop_x, w->pop_y, w->pop_w, w->pop_h)) {
+            g_pop_top = ui_wheel_rows(g_pop_top, pop_count(), g_pop_rows, dy, 1);
+            g_pop_hilite = pop_row_at(w, mx, my);
+            if (g_pop_hilite < 0) g_pop_hilite = -1;
+            ui_popup_invalidate(w);
+        }
         return 1;
     }
     settings_layout(w, &L);
@@ -1295,11 +1321,11 @@ settings_wheel(UiWindow *w, int mx, int my, int dx, int dy)
 }
 
 static int
-settings_event(UiWindow *w, GrEvent *ev)
+settings_event(UiWindow *w, const UiInputEvent *ev)
 {
-    if (ev->type == GREV_KEY) {
+    if (ev->type == UI_INPUT_KEY) {
         settings_key(w, ev);
-        if (w->in_use && ev->p1 != GrKey_PageUp && ev->p1 != GrKey_PageDown) {
+        if (w->in_use && ev->key != UI_KEY_PAGE_UP && ev->key != UI_KEY_PAGE_DOWN) {
             reveal_focus(w);
         }
         if (w->in_use) {
@@ -1309,17 +1335,17 @@ settings_event(UiWindow *w, GrEvent *ev)
         ui_cursor_update(ui_get()->mouse_x, ui_get()->mouse_y);
         return 1;
     }
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
-        on_press(w, (int)ev->p2, (int)ev->p3, ev->time,
-                 (ev->kbstat & GRKBS_SHIFT) != 0);
+    if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_DOWN) {
+        on_press(w, (int)ev->x, (int)ev->y, ev->time,
+                 (ev->modifiers & UI_MOD_SHIFT) != 0);
         return 1;
     }
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
-        on_release(w, (int)ev->p2, (int)ev->p3);
+    if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_UP) {
+        on_release(w, (int)ev->x, (int)ev->y);
         return 1;
     }
-    if (ev->type == GREV_MMOVE) {
-        on_move(w, (int)ev->p2, (int)ev->p3);
+    if (ev->type == UI_INPUT_MOTION) {
+        on_move(w, (int)ev->x, (int)ev->y);
         return 1;
     }
     return 0;
@@ -1398,9 +1424,9 @@ app_settings(void)
     w->min_h = UI_SETTINGS_H;
     w->context_tag = HELP_SETTINGS;
     w->draw_content = draw_settings;
-    w->event_content = settings_event;
+    ui_window_set_input(w, settings_event);
     w->on_wheel = settings_wheel;
-    w->capture_key = settings_capture_key;
+    ui_window_set_key_input(w, settings_capture_key);
     w->edit_field = settings_edit_field;
     w->ibeam_at = settings_ibeam;
     w->close_query = settings_close;

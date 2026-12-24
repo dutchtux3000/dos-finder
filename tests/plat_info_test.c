@@ -606,9 +606,24 @@ static void
 test_perf(void)
 {
     PerfSnap snap;
+    PerfPassTotals before, after;
     char rows[8][PERF_ROW];
     unsigned long loop_last;
     int n;
+
+    perf_pass_totals(&before);
+    perf_pass_record(PASS_POLL, 10, 12);
+    perf_pass_record(PASS_WAIT, 12, 30);
+    perf_pass_record(PASS_IDLE, 30, 25);
+    perf_pass_record(PASS_WORK, ~0ul - 2, 1);
+    perf_pass_totals(&after);
+    expect(after.polls - before.polls == 1 && after.waits - before.waits == 1
+               && after.ms[PASS_POLL] - before.ms[PASS_POLL] == 2
+               && after.ms[PASS_WAIT] - before.ms[PASS_WAIT] == 18,
+           "overdue input polls are separate from scheduled waits");
+    expect(after.ms[PASS_IDLE] == before.ms[PASS_IDLE]
+               && after.ms[PASS_WORK] - before.ms[PASS_WORK] == 4,
+           "pass timer rejects backwards samples and handles rollover");
 
     perf_set(0);
     perf_add(PERF_PAINT, 50);

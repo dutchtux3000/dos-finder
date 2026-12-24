@@ -125,7 +125,7 @@ Each item below is **decided**. The only remaining Open Question is About-credit
 
 24. **POSIX I/O in `ops.c`.** `open`/`read`/`write`/`close`/`rename`/`unlink`/`rmdir`/`opendir`/`readdir`/`stat`/`lstat` are used directly in `src/fs/ops.c` (DJGPP provides them). `plat.h` owns volumes, attributes (`plat_get_attr` / `plat_set_attr`), `plat_mkdir` (mode 0 vs 0755), `plat_pathcasecmp`, sandbox realpath, `plat_mem_info`, `plat_beep`, `plat_is_dos` / `plat_has_lfn`. Clipboard lives in `src/platform/plat_clip.c` and is **not** linked into `make test-fs`.
 
-25. **List view in v1.** Each folder window has its own view mode (icon or list), default **icon** so `Desktop.png` / `Files Window.png` still match. View menu: by Icon (checked in icon mode), by Name, by Size, by Kind, by Date — the last four switch to list view and set the sort column. See § List view. **User decision 2026-08-28.**
+25. **Folder views.** Each folder window has its own layout and sort order. The default is **Icon view**. The View menu also offers **List view**, followed by a separator and the sort choices for either layout. See § List view.
 
 26. **Keyboard icon walking in v1.** Arrow keys move the selection among desktop or frontmost-folder icons (classic Mac: arrows move selection unless Shift extends). Enter / Ctrl+O opens. Esc clears selection. Type-to-select **skipped**. Alt+Tab and Ctrl+Tab cycle among open windows (Shift reverses). Editor keeps its own keys when a document is frontmost. See § Keyboard icon walking. **User decision 2026-08-28.**
 
@@ -252,14 +252,20 @@ fast hardware stream and filters it using the draft values. Host input uses
 the UI filter throughout. Leaving the test field restores saved timing.
 Driver cursor show reports whether a driver cursor was restored so the UI
 can repaint its custom sprite. Presentation waits 20 ms on DOS and flushes
-with `GrSleep(0)` on X11. No DOS conditionals or DPMI headers remain in
+the display on X11. Cursor presentation, menu blinks, and other timed UI
+pauses use `plat_pause_ms`. On DOS it yields to the DPMI host between
+clock reads and returns early if the clock stalls or moves backward.
+This avoids the blocking BIOS wait in DOS `GrSleep`. X11 keeps
+`GrSleep` so a zero-length pause still flushes the display.
+No DOS conditionals or DPMI headers remain in
 `src/ui/` or `src/apps/picture/`.
 
 `make test-platform` checks allocation contracts, host input behavior, and
 UI repeat policy for hardware and software backends without graphics.
 `make test-platform-dos` runs a native DJGPP program in an isolated headless
-DOSBox-X guest: BIOS/mouse requests use a mocked interrupt transport, while
-DPMI allocations and free-page measurements use the real guest services.
+DOSBox-X guest. It mocks the BIOS and mouse interrupt transport and simulates
+clock progress, stalls, and reversals during pauses. DPMI allocations and
+free-page measurements use the real guest services.
 The existing `test-plat` remains the path/version/CPU formatting suite.
 
 The process is single-threaded. The main loop lives in `src/shell/main.c`:
@@ -702,7 +708,7 @@ Measured from System 6 chrome in the reference PNGs and canonical Inside Macinto
 | `UI_LIST_ICON` | 16 | 16×16 reduction of the 32×32 icon |
 | `UI_LIST_COL_NAME` | 200 | Name (icon + label); remaining width can grow |
 | `UI_LIST_COL_SIZE` | 72 | Size, right-aligned |
-| `UI_LIST_COL_KIND` | 88 | Kind |
+| `UI_LIST_COL_KIND` | 98 | Kind, including 4 px padding on each side of QuickTime movie |
 | `UI_LIST_COL_DATE` | 72 | Date in the selected ten-character format |
 
 **Measure-from-PNG rule:** the tokens above are normative anchors. If a screenshot disagrees by ≤2 px, prefer the table. Dialogs are **centered** on the live desktop (default 640×480; optional 800×600 / 1024×768) — not necessarily matching the PNG’s absolute x/y. Default-button ring is a rounded rect **outside** the button, 3 px padding (`UI_DEFAULT_RING`), 2 px stroke (two concentric 1px black rounded rects).
@@ -925,6 +931,8 @@ Playback follows the viewer's folder order and wraps. It waits for open
 menus and dialogs to close, and keeps the screensaver idle. A failed
 step stops playback. Stop slideshow leaves the current image fullscreen.
 Leaving fullscreen ends playback.
+The arrow pointer hides after five seconds without mouse movement and
+reappears when the mouse moves. Other cursor shapes remain visible.
 
 ### Menu bar + pulldown
 
@@ -1244,9 +1252,9 @@ is renamed. Saving these choices works with Remember open windows off.
 Restored windows use the same location lookup at startup. Returning from
 a launched program uses the launch snapshot to resume the current view.
 
-General > Files Windows offers the default view choices from the View
-menu. The list choices start ascending. OK and Apply save `folderview`
-(0 for icons, 1–4 for Name, Size, Kind, and Date) in `FINDER.INI`.
+General > Files Windows offers **Icon view** with Name ascending and four
+list presets with the selected column ascending. OK and Apply save `folderview`
+(0 for icons, 1–4 for lists by Name, Size, Kind, and Date) in `FINDER.INI`.
 **Clear saved views...** confirms clearing all locations or just FTP,
 floppy, and CD-ROM locations. A removable record carries its drive type
 in `VIEWS.INI` so it can be cleared after the drive disappears. Clearing
@@ -1260,7 +1268,7 @@ No screenshot exists. Homage to System 6/7 list view in 1-bit chrome, using the 
 
 **Layout (content rect, below the info strip):**
 
-- Header row `UI_LIST_HEADER_H`: white, 1 px black rule under it. Four columns, left to right: **Name**, **Size**, **Kind**, **Date**. 1 px black vertical rules between columns. Header text black, `PC8x14`. The active sort column is **underlined**; a 5×3 black triangle (point up = asc, down = desc) sits 4 px after the header label.
+- Header row `UI_LIST_HEADER_H`: white, 1 px black rule under it. Four columns, left to right: **Name**, **Size**, **Kind**, **Date**. 1 px black vertical rules between columns. Header text black, `PC8x8`. The active sort column's full label is **underlined**. A 5×3 black triangle sits 4 px inside the right edge of that column and points up for ascending or down for descending.
 - Rows `UI_LIST_ROW_H`. Name: 16×16 icon (`folder_16.png` when present, otherwise the 2×2 reduction) + 4 px gap + label. Size: scaled file size (for example, `123B`, `1.50KB`, or `2.00MB`); folders show `—`. Kind: `Folder`, `Text` (`.TXT` / known text), `Application` (`.EXE`/`.COM`/`.BAT`), else `Document`. Date: `mtime` as `MM/DD/YYYY`; unknown `—`. A read-only folder draws `folder_lock.png`, and a read-only file draws `icon_lock_16.png`, at the lower right of the 16×16 icon when this window can be written. A selected row inverts it.
 - Selected row: invert the **full row** (black fill, white text and icon) — same invert language as selected desktop icons, not a separate focus ring.
 - Vertical scrollbar as in icon view. The Name column takes the remaining width after Size, Kind, and Date, with an 80 px minimum. Names are clipped to the text area of the column. If a name overflows, the horizontal scrollbar moves every name by the same amount while the icons, headers, and other columns stay fixed. Shorter names can scroll out of view.
@@ -1273,22 +1281,28 @@ No screenshot exists. Homage to System 6/7 list view in 1-bit chrome, using the 
 - Ctrl-click a row: toggle that row. Other rows stay. The anchor moves to it. Turning a row off waits until release, so a Ctrl-drag still copies the group.
 - **Marquee in list view: skip in v1** (click, Shift-click, Ctrl-click, and the keyboard only).
 - Double-click: Open (same policy as icon view).
-- Click a column header: if it is not the sort column, sort by that column ascending. If it already is the sort column, toggle `sort_dir`. View → by Name, by Size, by Kind, or by Date enters list view. From icon view that choice sets the column and sorts ascending (name A–Z, smaller size, the kind order above, older dates). Choosing the same column again while the window is already a list toggles the direction, the same as clicking that header. View → by Icon only changes the view.
-- Default sort when first entering list view: **Name ascending**. Names compare without regard to case, and a run of digits compares as a number (`plat_natcasecmp`), so `2` comes before `10`. An equal number with fewer leading zeros comes first. Icon view uses that same name order, as do desktop files and the Open/Save list. Folders always precede files, in icon view and in list view, including when the column is descending. Name, size, kind, and date then sort inside each group (size by bytes, kind by Kind, date by mtime). A tie breaks by that same name order.
+- Click a column header or choose a sort row from View. A different column starts ascending and choosing the active column reverses it. Icon view and List view share the current column and direction.
+- The factory sort is **Name ascending**. Names compare without regard to case, and a run of digits compares as a number (`plat_natcasecmp`), so `2` comes before `10`. An equal number with fewer leading zeros comes first. Folders always precede files in both layouts and directions. Name, size in bytes, kind, and modification date sort inside each group. A tie uses name order.
 - Drag from a selected row onto a drop target still uses Key Decision 21 (list-view drag starts if move ≥ 4 px on a selected row).
 
 **View menu** (folder or desktop frontmost; disabled when a document is frontmost):
 
 | Item | v1 |
 | --- | --- |
-| by Icon | checks; sets front folder window to icon view. Disabled if desktop is front (desktop is always icons). |
-| by Name | list view, sort Name |
-| by Size | list view, sort Size |
-| by Kind | list view, sort Kind |
-| by Date | list view, sort Date |
+| Icon view | Shows the focused folder as icons. |
+| List view | Shows the focused folder as a details list. |
+| Separator | Between layout and sort. |
+| by Name | Sorts by Name. |
+| by Size | Sorts by Size. |
+| by Kind | Sorts by Kind. |
+| by Date | Sorts by Date. |
 | Refresh | F5, and also Ctrl+R. Reloads the front folder window (any path, including a zip or a drive). When the desktop is front, reloads the desktop. Disabled when Info, Settings, or the license window is front. On DOS, when `Z:\RESCAN.COM` or `Z:\SYSTEM\RESCAN.COM` exists, runs that program for this drive and sends its output to NUL before the reload. |
 
-The checked item is the frontmost folder window’s mode/sort. Desktop frontmost: by Icon checked; list items disabled. Refresh stays enabled on the desktop.
+A focused folder checks both its layout and sort. The desktop uses icons,
+with both layout commands disabled. Its selected sort applies to folders
+and files for the current Finder session, with folders first. Drive and
+connection icons and Trash keep their positions.
+Refresh stays enabled on the desktop.
 
 ### Keyboard icon walking
 
@@ -1772,9 +1786,9 @@ Ctrl+V.
 
 ## View
 
-- **by Icon** shows icons.
-- **by Name**, **by Size**, **by Kind**, or
-  **by Date** shows a sorted list.
+- **Icon view** and **List view** choose the layout of a folder.
+- **by Name**, **by Size**, **by Kind**, and **by Date** sort either layout
+  or the folders and files on the desktop. Choosing the active sort reverses it.
 - **Refresh** (F5 or Ctrl+R) reloads the
   front folder window or the desktop. On DOS,
   when `Z:\RESCAN.COM` or `Z:\SYSTEM\RESCAN.COM`
@@ -1788,6 +1802,12 @@ Ctrl+V.
 
 ## Settings
 
+Finder stages updates to `FINDER.INI`, `VIEWS.INI`, `CONNECT.INI`, and the
+app settings files in the same directory as the destination. It closes the
+staged file before moving the current INI to its `.BAK` name and installing
+the update. After an interrupted replacement, Finder reads the backup if the
+primary file is missing. A successful save removes the backup.
+
 Time format and Date format on the Date and Time page apply throughout the menu clock,
 folder lists, Search, and Get Info, including windows already open.
 Time is 24-hour by default, with a 12-hour AM/PM option (`hour12`).
@@ -1795,9 +1815,20 @@ Dates default to DD-MM-YYYY; DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD,
 DD.MM.YYYY, and YYYY/MM/DD are also available (`dateformat` 0–5).
 These choices preview immediately, roll back on Cancel, and save in
 FINDER.INI on OK or Apply. All file timestamps display in local time.
-Time format, Date format, and Show seconds share a separate Date and Time
-group on their own fifth page, below Keyboard in the section list. Show seconds
-affects the menu clock only.
+Time format, Date format, Show seconds, and Time zone share the Date and
+Time page below Keyboard. Show seconds affects the menu clock only.
+
+Time zone changes on OK or Apply. FINDER.INI stores `timezone` as a signed
+offset, such as `+01:00`, or `system`. Missing or unknown values use System
+default, which honors DOS `TZ` when set and otherwise assumes UTC.
+
+Settings offers the fixed offsets listed in `src/platform/timezone.c`.
+When the local offset changes seasonally, the user selects the current
+offset in Settings. Finder uses that offset to convert DOS local time to UTC.
+
+The DOS menu clock continues to display the system's local clock.
+Linux obtains UTC directly from the host. The DOS curl module uses the
+shared clock for Mbed TLS certificate validity checks in FTPS and HTTPS.
 
 **DF, Settings** opens the centered 448×380 Settings
 window. Its full-height list of 32×32 icons selects
@@ -2108,11 +2139,13 @@ Editor File menu: New (untitled), Open, Close, Save, Save As, Revert, separator,
 
 | Item | Shortcut | v1 |
 | --- | --- | --- |
-| by Icon | | implemented; checked in icon view |
-| by Name | | list view, sort Name |
-| by Size | | list view, sort Size |
-| by Kind | | list view, sort Kind |
-| by Date | | list view, sort Date |
+| Icon view | | shows the focused folder as icons |
+| List view | | shows the focused folder as a details list |
+| Separator | | between layout and sort |
+| by Name | | sorts by Name |
+| by Size | | sorts by Size |
+| by Kind | | sorts by Kind |
+| by Date | | sorts by Date |
 | Refresh | F5, also Ctrl+R | reloads the front folder window, or the desktop when that is front. On DOS, runs `Z:\RESCAN.COM` or `Z:\SYSTEM\RESCAN.COM` for that drive when the file exists |
 
 ### Special
@@ -2485,7 +2518,7 @@ The four user steps **are** the rollout. No feature flags; each step is a git ta
 
 Step 2 is **chrome**, not a live filesystem. Dummy/static content is enough.
 
-- [ ] Menu bar: **12×12 DF monogram**, File, Edit, View, Special; File pulldown uses v1 command table (disabled Print dotted). Item list may differ from `Menu.png` (Key Decision 22). View menu lists by Icon (checked) and by Name/Size/Kind/Date (may stay disabled until PR9).
+- [ ] Menu bar: **12×12 DF monogram**, File, Edit, View, Special; File pulldown uses v1 command table (disabled Print dotted). Item list may differ from `Menu.png` (Key Decision 22). View menu separates Icon view and List view from Name, Size, Kind, and Date sorting.
 - [ ] Alert and Confirm can be invoked (stub menu items or a debug key) and match dialog metrics.
 - [ ] Desktop dither + right-column icons with labels; selected icon inverts icon + label.
 - [ ] One **dummy** folder window: close, striped title, info strip, static icon cells, both scrollbars (thumb formula), grow box. Need not list a real directory.
@@ -2642,7 +2675,7 @@ Incremental, independently reviewable PRs mapped onto Steps 1–4. No PR dumps t
 - **Title:** List view (Name / Size / Kind / Date)
 - **Files/components:** folder list drawing + header hit-test, View menu enablement, `FolderView.view/sort/sort_dir`, 16×16 list icons
 - **Depends on:** PR8, PR5
-- **Description:** Per-window list view as specified in § List view. Click headers to sort; View → by Name/Size/Kind/Date. Default remains icon view. No list-view marquee. Step 3 list-view acceptance.
+- **Description:** Per-window list view as specified in § List view. Click headers to sort. The View menu chooses the layout and sort separately. Default remains icon view. No list-view marquee. Step 3 list-view acceptance.
 
 ### PR10 — Keyboard icon walking
 

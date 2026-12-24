@@ -241,6 +241,8 @@ Design notes:
 - [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md) — pins and the DOSBox mount
 - [docs/references/ui/](docs/references/ui/) — visual references (homage; not Apple artwork)
 
+*Note: This project is created with the use of AI coding assistance.*
+
 ## License
 
 DOS Finder source is MIT. See [LICENSE](LICENSE). The About window has a License and Attribution button that shows that file from inside the program.

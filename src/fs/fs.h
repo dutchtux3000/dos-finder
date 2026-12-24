@@ -225,6 +225,8 @@ int fs_is_midi_name(const char *name);
 int fs_is_sound_name(const char *name);
 /* .ZIP, any case. A directory with that name is still a folder. */
 int fs_is_zip_name(const char *name);
+/* Video kind for known movie extensions, NULL otherwise. */
+const char *fs_video_kind(const char *name);
 int fs_kind(const FolderEntry *e);
 int fs_name_kind(const char *name, unsigned attr);
 /* Local scratch paths for opening files, with extensions that fit DOS 8.3. */

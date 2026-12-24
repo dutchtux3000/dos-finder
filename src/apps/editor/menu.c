@@ -1,5 +1,4 @@
 #include <string.h>
-#include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "shell/menus.h"
 #include "shell/prefs.h"
@@ -18,10 +17,10 @@ editor_build_menu(void)
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "File");
-    menu_add_item(m, "New", GrKey_Control_N, 'N', 0, CMD_NEW_DOC);
-    menu_add_item(m, "Open", GrKey_Control_O, 'O', 0, CMD_OPEN);
-    menu_add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
-    menu_add_item(m, "Save", GrKey_Control_S, 'S', 0, CMD_SAVE);
+    menu_add_item(m, "New", UI_KEY_CONTROL_N, 'N', 0, CMD_NEW_DOC);
+    menu_add_item(m, "Open", UI_KEY_CONTROL_O, 'O', 0, CMD_OPEN);
+    menu_add_item(m, "Close", UI_KEY_CONTROL_W, 'W', 0, CMD_CLOSE);
+    menu_add_item(m, "Save", UI_KEY_CONTROL_S, 'S', 0, CMD_SAVE);
     menu_add_item(m, "Save As...", 0, 0, 0, CMD_SAVE_AS);
     menu_add_item(m, "Revert", 0, 0, 0, CMD_REVERT);
     menu_add_sep(m);
@@ -30,19 +29,19 @@ editor_build_menu(void)
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "Edit");
-    menu_add_item(m, "Undo", GrKey_Control_Z, 'Z', 1, CMD_UNDO);
-    menu_add_item(m, "Redo", GrKey_Control_Y, 'Y', 1, CMD_REDO);
+    menu_add_item(m, "Undo", UI_KEY_CONTROL_Z, 'Z', 1, CMD_UNDO);
+    menu_add_item(m, "Redo", UI_KEY_CONTROL_Y, 'Y', 1, CMD_REDO);
     menu_add_sep(m);
-    menu_add_item(m, "Cut", GrKey_Control_X, 'X', 0, CMD_CUT);
-    menu_add_item(m, "Copy", GrKey_Control_C, 'C', 0, CMD_COPY);
-    menu_add_item(m, "Paste", GrKey_Control_V, 'V', 0, CMD_PASTE);
+    menu_add_item(m, "Cut", UI_KEY_CONTROL_X, 'X', 0, CMD_CUT);
+    menu_add_item(m, "Copy", UI_KEY_CONTROL_C, 'C', 0, CMD_COPY);
+    menu_add_item(m, "Paste", UI_KEY_CONTROL_V, 'V', 0, CMD_PASTE);
     menu_add_item(m, "Clear", 0, 0, 0, CMD_CLEAR);
-    menu_add_item(m, "Select All", GrKey_Control_A, 'A', 0, CMD_SELECT_ALL);
+    menu_add_item(m, "Select All", UI_KEY_CONTROL_A, 'A', 0, CMD_SELECT_ALL);
     menu_add_sep(m);
     menu_add_item(m, "Word Wrap", 0, 0, 0, CMD_WORD_WRAP);
     menu_add_sep(m);
-    menu_add_item(m, "Find", GrKey_Control_F, 'F', 0, CMD_FIND);
-    menu_add_item(m, "Replace", GrKey_Control_R, 'R', 0, CMD_REPLACE);
+    menu_add_item(m, "Find", UI_KEY_CONTROL_F, 'F', 0, CMD_FIND);
+    menu_add_item(m, "Replace", UI_KEY_CONTROL_R, 'R', 0, CMD_REPLACE);
 }
 
 static void
@@ -74,34 +73,34 @@ static int
 editor_shortcut(int key)
 {
     switch (key) {
-    case GrKey_Control_N:
+    case UI_KEY_CONTROL_N:
         return CMD_NEW_DOC;
-    case GrKey_Control_O:
+    case UI_KEY_CONTROL_O:
         return CMD_OPEN;
-    case GrKey_Control_W:
+    case UI_KEY_CONTROL_W:
         return CMD_CLOSE;
-    case GrKey_Control_S:
+    case UI_KEY_CONTROL_S:
         return CMD_SAVE;
-    case GrKey_Control_Q:
+    case UI_KEY_CONTROL_Q:
         return CMD_QUIT;
-    case GrKey_Control_A:
+    case UI_KEY_CONTROL_A:
         return CMD_SELECT_ALL;
-    case GrKey_Control_X:
+    case UI_KEY_CONTROL_X:
         return CMD_CUT;
-    case GrKey_Control_C:
+    case UI_KEY_CONTROL_C:
         return CMD_COPY;
-    case GrKey_Control_V:
+    case UI_KEY_CONTROL_V:
         return CMD_PASTE;
-    case GrKey_Control_Z:
+    case UI_KEY_CONTROL_Z:
         if (ui_get()->kb_shift) {
             return CMD_REDO;
         }
         return CMD_UNDO;
-    case GrKey_Control_Y:
+    case UI_KEY_CONTROL_Y:
         return CMD_REDO;
-    case GrKey_Control_F:
+    case UI_KEY_CONTROL_F:
         return CMD_FIND;
-    case GrKey_Control_R:
+    case UI_KEY_CONTROL_R:
         return CMD_REPLACE;
     default:
         return CMD_NONE;

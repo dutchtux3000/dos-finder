@@ -1,6 +1,7 @@
 #ifndef FINDER_PREFS_H
 #define FINDER_PREFS_H
 
+#include "platform/timezone.h"
 #include "shell/types.h"
 
 #define PREFS_KEY_DELAY_N       5
@@ -67,6 +68,7 @@ typedef struct FinderPrefs {
     int hour12;     /* 0: 24-hour (default), 1: 12-hour with AM/PM. */
     int dateformat; /* UI_DATE_FORMAT_N choices; default DD-MM-YYYY. */
     int seconds;
+    PlatTimeZone timezone;
     int saver;      /* Off by default; starts after savermin idle minutes. */
     int savermin;   /* 1..60, default 15. */
     int saverstyle; /* Blank or Random Icons. */
@@ -77,7 +79,7 @@ typedef struct FinderPrefs {
     int keyrate;
     int blink;
     int menublink;  /* Chosen menu row blinks: 0..3, default 3. */
-    int folderview; /* Default Files window view, in View menu order. */
+    int folderview; /* Default Files window layout and initial sort preset. */
     int soundbg;    /* 1 keeps a file playing when its window is not front. */
     int mutemaster, mutepcm, mutemidi, mutecd; /* Default off; levels retained. */
     int volmaster, volpcm, volmidi, volcd;     /* 0..31, default full. */
@@ -101,6 +103,7 @@ int prefs_step_index(int value, const int *steps, int n);
 void prefs_defaults(FinderPrefs *p);
 void prefs_sanitize(FinderPrefs *p);
 void prefs_get(FinderPrefs *out);
+PlatTimeZone prefs_get_timezone(void);
 void prefs_set(const FinderPrefs *in);
 void prefs_load(void);
 int prefs_save(void);

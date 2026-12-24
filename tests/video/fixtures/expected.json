@@ -1,0 +1,42 @@
+{
+  "mpeg1.mpg": {
+    "width": 352,
+    "height": 240,
+    "pixel_format": "yuv420p",
+    "frames": 12,
+    "has_audio": 0,
+    "first_hash": 4103000159,
+    "last_hash": 3283973418,
+    "hash": 4036251338
+  },
+  "small.mpg": {
+    "width": 320,
+    "height": 240,
+    "pixel_format": "yuv420p",
+    "frames": 12,
+    "has_audio": 0,
+    "first_hash": 2904044890,
+    "last_hash": 3644659431,
+    "hash": 2134553746
+  },
+  "cinepak.avi": {
+    "width": 320,
+    "height": 240,
+    "pixel_format": "rgb24",
+    "frames": 12,
+    "has_audio": 0,
+    "first_hash": 87211789,
+    "last_hash": 3257579021,
+    "hash": 3686280108
+  },
+  "audio.mpg": {
+    "width": 352,
+    "height": 240,
+    "pixel_format": "yuv420p",
+    "frames": 12,
+    "has_audio": 1,
+    "first_hash": 4103000159,
+    "last_hash": 3283973418,
+    "hash": 4036251338
+  }
+}

@@ -115,22 +115,24 @@ settings_draw_keyboard(const SetLay *L, int focus)
         index = prefs_step_index(*value, steps, n);
         ky = key_slider_y(L, i);
         if (i < 2) {
-            ui_text(L->gx + SET_IN, ky - 18, labels[i], GrBlack(), GrWhite());
+            ui_text(L->gx + SET_IN, ky - 18, labels[i], ui_color_black(),
+                    ui_color_white());
         }
-        ui_text_font(&GrFont_PC8x8, L->slow_x, ky + 4, i == 0 ? "Long" : "Slow",
-                     GrBlack(), GrWhite());
+        ui_text_face(UI_FONT_PC8X8, L->slow_x, ky + 4, i == 0 ? "Long" : "Slow",
+                     ui_color_black(), ui_color_white());
         settings_draw_slider_steps(L->key_x, ky, index, n - 1);
         if (focus == hit) {
             ui_draw_focus_outline(L->key_x, ky, SET_TRACK_W, 20, UI_DEFAULT_RING);
         }
-        ui_text_font(&GrFont_PC8x8, L->key_x + SET_TRACK_W + 8, ky + 4,
-                     i == 0 ? "Short" : "Fast", GrBlack(), GrWhite());
+        ui_text_face(UI_FONT_PC8X8, L->key_x + SET_TRACK_W + 8, ky + 4,
+                     i == 0 ? "Short" : "Fast", ui_color_black(), ui_color_white());
         if (*value == 0) {
             strcpy(ms, "Off");
         } else {
             sprintf(ms, "%d %s", *value, i == 1 ? "/sec" : "ms");
         }
-        ui_text_font(&GrFont_PC8x8, L->ms_x, ky + 4, ms, GrBlack(), GrWhite());
+        ui_text_face(UI_FONT_PC8X8, L->ms_x, ky + 4, ms, ui_color_black(),
+                     ui_color_white());
     }
     g_keyfield.focused = focus == HIT_KEYTEST;
     ui_field_draw(L->gx + SET_IN, L->field_y, L->gw - 2 * SET_IN, 24, g_keytext,
@@ -209,13 +211,13 @@ settings_keyboard_move(UiWindow *w, const SetLay *L, int mx)
 }
 
 int
-settings_keyboard_test_key(UiWindow *w, GrEvent *ev)
+settings_keyboard_test_key(UiWindow *w, const UiInputEvent *ev)
 {
-    if (ui_field_event(g_keytext, &g_keyfield, ev)) {
+    if (ui_field_input(g_keytext, &g_keyfield, ev)) {
         settings_invalidate(w);
         return 1;
     }
-    return ev->p1 == GrKey_Up || ev->p1 == GrKey_Down;
+    return ev->key == UI_KEY_UP || ev->key == UI_KEY_DOWN;
 }
 
 int

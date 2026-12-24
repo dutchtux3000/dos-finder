@@ -59,6 +59,14 @@ A tracker module plays once and then stops. There is no loop button.
 WAV, MP3, and tracker modules use the PCM level. MIDI uses the MIDI
 level.
 
+## Sharing the sound card
+
+Only one application can play through the sound card at a time. Pause
+keeps the card, even when you switch windows. Use **Stop** or close
+the player to free it. If another application is using the card, stop
+playback there and choose **Play** here to try again. This also applies
+to MIDI. Audio CDs play through the drive.
+
 ## Playback while you work
 By default, a playing file pauses when its window loses focus and resumes
 when it comes to the front. In the Controls menu, **Continue playing out

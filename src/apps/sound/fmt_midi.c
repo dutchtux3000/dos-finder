@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "platform/plat.h"
+#include "host/app_module.h"
 #include "apps/sound/clip.h"
 #include "apps/sound/snddxe.h"
 
@@ -70,6 +71,7 @@ midi_clip_silence(SndClip *clip)
     MidiClip *m;
 
     m = (MidiClip *)clip;
+    if (clip->direct_opl && !app_module_owns_opl(clip)) return;
     if (m->song != NULL) {
         m->codec->notes_off(m->song, opl_write, NULL);
     }
@@ -83,7 +85,8 @@ midi_clip_read(SndClip *clip, void *dst, int max_frames, int *last)
     int alive;
 
     m = (MidiClip *)clip;
-    if (m->song == NULL || max_frames < 1) {
+    if (m->song == NULL || max_frames < 1
+        || (clip->direct_opl && !app_module_owns_opl(clip))) {
         *last = 1;
         return 0;
     }

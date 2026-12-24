@@ -19,7 +19,7 @@ static void (*finder_idle)(void);
 static long (*finder_idle_wake)(long);
 static long dismiss_at;
 static int checks, failures, writes;
-static int watch_rejected_open, rate_alerts, followup_modal;
+static int busy_alerts, watch_rejected_open, rate_alerts, followup_modal;
 
 int __real_plat_audio_write(const void *pcm, int bytes);
 int __wrap_plat_audio_write(const void *pcm, int bytes);
@@ -59,6 +59,9 @@ modal_idle(void)
                        "The sample rate is outside 8000 to 45454 Hz.")
                 != NULL) {
                 rate_alerts++;
+            } else if (strstr(ui->dialog.message,
+                              "Another application is using the sound card.")) {
+                busy_alerts++;
             }
             ui->dialog_open = 0;
             return;
@@ -110,7 +113,7 @@ main(int argc, char **argv)
     UiState *ui;
     unsigned long long baseline;
     long end;
-    int slot, folder, before, transition;
+    int slot, folder, before, transition, owner;
 
     (void)argc;
     report = fopen("SNDAPP.OUT", "w");
@@ -179,6 +182,9 @@ main(int argc, char **argv)
     menus_apply_front();
     check(!sound_is_playing() && strcmp(ui->menus[2].items[0].label, "Play") == 0,
           "bundle command pauses and updates the Controls menu");
+    check(app_open_bundle("PEER.APP") == 0,
+          "paused player rejects a competing SDK app");
+    app_module_collect();
     menus_handle_command(menus_shortcut_command(GrKey_Space));
     menus_apply_front();
     check(sound_is_playing() && strcmp(ui->menus[2].items[0].label, "Pause") == 0,
@@ -267,8 +273,27 @@ main(int argc, char **argv)
     check(app_menu_owner() == 0 && ui->menus[0].glyph.draw
               && strcmp(ui->menus[3].title, "View") == 0,
           "closing Sound Player restores the Finder bar and keeps DF");
+    check(app_open_bundle("OWNER.APP") == 0, "SDK app acquires after player close");
+    owner = ui->active_win;
+    watch_rejected_open = 1;
     slot = editor_open_path("C:/TONE.WAV");
-    check(slot >= 0 && sound_is_playing(), "Sound Player reopens after unload");
+    check(slot >= 0 && !sound_is_playing() && busy_alerts == 1,
+          "busy WAV stays stopped and shows the busy alert");
+    check(editor_open_path("C:/TONE.MID") == slot && !sound_is_playing()
+              && busy_alerts == 2,
+          "direct MIDI also respects the SDK owner");
+    watch_rejected_open = 0;
+    check(ui_close_window(owner), "close SDK owner without audio_close");
+    app_module_collect();
+    check(!sound_is_playing(), "release does not start the waiting player");
+    menus_apply_front();
+    menus_handle_command(CMD_SND_PLAY);
+    check(sound_is_playing(), "explicit MIDI retry acquires after owner unload");
+    check(app_open_bundle("PEER.APP") == 0, "direct MIDI excludes PCM");
+    app_module_collect();
+    menus_handle_command(CMD_SND_STOP);
+    check(editor_open_path("C:/TONE.WAV") == slot && sound_is_playing(),
+          "stopping MIDI frees the card for PCM");
 
 done:
     app_module_shutdown();

@@ -24,6 +24,14 @@ SOFTWARE.
 
 Third-party software (not covered by the MIT license above)
 
+The Linux build and MODULES/VID/FFMPEG.DXE link FFmpeg 5.1.4, copyright
+(c) the FFmpeg developers, under GNU LGPL version 2.1 or later.
+Its build disables GPL, nonfree, and version3 components. Source is fetched
+from https://ffmpeg.org/releases/ffmpeg-5.1.4.tar.xz with pinned checksums.
+The upstream license overview and LGPL text are retained in
+third_party/ffmpeg-notices/. The decoder source and build rules are supplied
+so it can be rebuilt and relinked with modified FFmpeg libraries.
+
 This program uses MGRX, a 2D graphics library derived from GRX
 (https://www.fgrim.com/mgrx/). MGRX/GRX is free software under the GNU LGPL;
 see copying.grx in the MGRX distribution. DOS binaries that statically

@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <mgrxkeys.h>
+#include "ui/font_backend.h"
 
 /* Exercise routing without a graphics mode. Include the core so mouse
  * gestures can be tested without invoking the hardware cursor update. */
@@ -847,6 +848,289 @@ folder_drag_boxes(int mx, int my, UiBox *out, int max)
 }
 
 static void
+test_theme_colors(void)
+{
+    GrColor black, white;
+
+    ui_colors_reset();
+    black = ui_hw_black();
+    white = ui_hw_white();
+    assert(black != white && ui_color_black() == black && ui_color_white() == white);
+    ui_set_dark(1);
+    assert(ui_color_black() == white && ui_color_white() == black);
+    assert(ui_hw_black() == black && ui_hw_white() == white);
+    ui_set_dark(0);
+    assert(ui_color_black() == black && ui_color_white() == white);
+}
+
+static void
+test_drawing_primitives(void)
+{
+    GrColor ink, bg;
+    int x1, y1, x2, y2;
+
+    ink = ui_color_black();
+    bg = ui_color_white();
+    GrClearScreen(bg);
+    GrSetClipBox(2, 3, 7, 8);
+    ui_clip_get(&x1, &y1, &x2, &y2);
+    assert(x1 == 2 && y1 == 3 && x2 == 7 && y2 == 8);
+    ui_clip_reset();
+
+    ui_clip_push(10, 10, 20, 20);
+    ui_fill_rect(8, 8, 11, 11, ink);
+    ui_line(8, 14, 22, 14, ink);
+    ui_hline(13, 15, 12, ink);
+    ui_vline(17, 12, 15, ink);
+    ui_rect(12, 16, 16, 20, ink);
+
+    ui_clip_push(12, 18, 18, 22);
+    ui_clip_get(&x1, &y1, &x2, &y2);
+    assert(x1 == 12 && y1 == 18 && x2 == 18 && y2 == 20);
+    ui_fill_rect(18, 18, 22, 22, ink);
+    ui_clip_push(0, 0, 1, 1);
+    ui_clip_get(&x1, &y1, &x2, &y2);
+    assert(x1 > x2 && y1 > y2);
+    ui_fill_rect(18, 19, 18, 19, bg);
+    ui_clip_pop();
+    ui_clip_pop();
+    ui_clip_get(&x1, &y1, &x2, &y2);
+    assert(x1 == 10 && y1 == 10 && x2 == 20 && y2 == 20);
+    ui_clip_pop();
+
+    assert(GrPixel(9, 10) == bg && GrPixel(10, 10) == ink && GrPixel(11, 11) == ink);
+    assert(GrPixel(9, 14) == bg && GrPixel(10, 14) == ink && GrPixel(20, 14) == ink
+           && GrPixel(21, 14) == bg);
+    assert(GrPixel(12, 12) == bg && GrPixel(13, 12) == ink && GrPixel(15, 12) == ink
+           && GrPixel(16, 12) == bg);
+    assert(GrPixel(17, 11) == bg && GrPixel(17, 12) == ink && GrPixel(17, 15) == ink
+           && GrPixel(17, 16) == bg);
+    assert(GrPixel(12, 16) == ink && GrPixel(16, 20) == ink && GrPixel(13, 17) == bg);
+    assert(GrPixel(18, 19) == ink && GrPixel(19, 19) == bg && GrPixel(18, 21) == bg);
+}
+
+static UiInputEvent input_seen;
+
+static int
+record_input(UiWindow *w, const UiInputEvent *event)
+{
+    assert(w->in_use);
+    input_seen = *event;
+    return 1;
+}
+
+static void
+test_input_callbacks(void)
+{
+    UiState *ui;
+    UiWindow *w;
+    GrEvent raw = {0};
+    int slot;
+
+    ui = ui_get();
+    memset(ui, 0, sizeof(*ui));
+    ui->active_win = ui->menu_open = -1;
+    slot = ui_window_create(0, "Input", 40, 40, 160, 100);
+    assert(slot >= 0);
+    w = &ui->windows[slot];
+    ui_window_set_key_input(w, record_input);
+    ui_window_set_input(w, record_input);
+    raw.type = GREV_KEY;
+    raw.p1 = GrKey_Shift_Left;
+    raw.p2 = GRKEY_KEYCODE;
+    raw.kbstat = GRKBS_LEFTSHIFT | GRKBS_CTRL;
+    raw.time = 1234;
+    assert(ui_window_capture_key(&raw));
+    assert(input_seen.type == UI_INPUT_KEY && input_seen.key == UI_KEY_SHIFT_LEFT
+           && input_seen.key_bytes == 0 && input_seen.time == 1234
+           && input_seen.modifiers == (UI_MOD_LEFT_SHIFT | UI_MOD_CTRL));
+
+    raw.p2 = 2;
+    assert(ui_window_capture_key(&raw) && input_seen.key_bytes == 2);
+    deliver_press(w, 60, 70, 1250, GRKBS_ALT);
+    assert(input_seen.type == UI_INPUT_BUTTON
+           && input_seen.button == UI_BUTTON_LEFT_DOWN && input_seen.x == 60
+           && input_seen.y == 70 && input_seen.time == 1250
+           && input_seen.modifiers == UI_MOD_ALT);
+    forward_content(w, GREV_MMOVE, GRMOUSE_LB_STATUS, 80, 90);
+    assert(input_seen.type == UI_INPUT_MOTION && input_seen.x == 80
+           && input_seen.y == 90);
+    forward_content(w, GREV_MOUSE, GRMOUSE_B5_PRESSED, 80, 90);
+    assert(input_seen.type == UI_INPUT_BUTTON
+           && input_seen.button == UI_BUTTON_WHEEL_DOWN);
+    ui_window_destroy(slot);
+    assert(ui_window_create(0, "Reused", 40, 40, 160, 100) == slot);
+    assert(!ui_window_capture_key(&raw) && w->event_content == NULL);
+    ui_window_destroy(slot);
+}
+
+static void
+test_palette_cells(void)
+{
+    UiColorMode mode;
+    GrColor shared, duplicate, cells[2];
+    unsigned available;
+    int r, g, b;
+
+    assert(ui_get_color_mode(&mode) && mode.indexed && mode.colors == 256);
+    available = GrNumFreeColors();
+    assert(ui_color_acquire(198, 102, 47, &shared));
+    assert(ui_color_acquire(198, 102, 47, &duplicate) && shared == duplicate);
+    assert(GrNumFreeColors() == available - 1);
+    ui_color_release(shared);
+    assert(GrNumFreeColors() == available - 1);
+    assert(ui_palette_reserve(cells, 2) == 2 && cells[0] != shared);
+    ui_palette_set(cells[0], 91, 143, 225);
+    GrQueryColor(cells[0], &r, &g, &b);
+    assert(r == 91 && g == 143 && b == 225);
+    ui_palette_release(cells, 2);
+    ui_color_release(duplicate);
+    assert(GrNumFreeColors() == available);
+}
+
+static void
+test_color_rows(int packed16)
+{
+    const unsigned char rgba[] = {248, 4, 17, 0, 3, 252, 5, 127, 2, 1, 255, 255};
+    GrContext *ram, *sub;
+    GrColor colors[3], packed[3], bg;
+    unsigned short pixels16[3];
+    UiColorMode mode;
+    int i;
+
+    assert(ui_get_color_mode(&mode) && !mode.indexed);
+    assert(packed16 ? mode.colors == 65536u : mode.colors > 65536u);
+    ui_color_map_rgba(colors, rgba, 3);
+    ui_color_pack_rgba(packed, rgba, 3);
+    if (packed16) {
+        ui_color_pack_rgba16(pixels16, rgba, 3);
+    }
+    for (i = 0; i < 3; i++) {
+        const unsigned char *pixel = rgba + i * 4;
+
+        assert(colors[i] == GrAllocColor(pixel[0], pixel[1], pixel[2]));
+        assert(packed[i] == GrAllocColorID(pixel[0], pixel[1], pixel[2]));
+        assert(!packed16 || pixels16[i] == packed[i]);
+    }
+    bg = ui_hw_white();
+    GrClearScreen(bg);
+    ui_clip_reset();
+    ui_clip_push(40, 40, 41, 40);
+    ui_draw_scanline(39, 40, packed, 3);
+    ui_draw_scanline(40, 40, &bg, 0);
+    ui_clip_pop();
+    assert(GrPixel(39, 40) == bg && GrPixel(40, 40) == packed[1]
+           && GrPixel(41, 40) == packed[2] && GrPixel(42, 40) == bg);
+
+    ram = GrCreateFrameContext(packed16 ? GR_frameRAM16 : GR_frameRAM32L, 13, 7, NULL,
+                               NULL);
+    assert(ram);
+    sub = GrCreateSubContext(3, 2, 10, 5, ram, NULL);
+    assert(sub);
+    GrSetContext(ram);
+    GrFilledBox(0, 0, 12, 6, bg);
+    GrSetContext(sub);
+    ui_clip_reset();
+    ui_clip_push(1, 1, 3, 1);
+    ui_draw_rgba_row(0, 0, rgba, 3);
+    ui_draw_rgba_row(0, 1, rgba, 3);
+    ui_draw_rgba_row(3, 1, rgba, 3);
+    ui_draw_rgba_row(2, 1, rgba, 0);
+    ui_clip_push(6, 1, 7, 1);
+    ui_draw_rgba_row(2, 1, rgba, 3);
+    ui_clip_pop();
+    ui_clip_pop();
+    GrSetContext(ram);
+    assert(GrPixel(4, 2) == bg && GrPixel(3, 3) == bg && GrPixel(4, 3) == packed[1]
+           && GrPixel(5, 3) == packed[2] && GrPixel(6, 3) == packed[0]
+           && GrPixel(7, 3) == bg && GrPixel(5, 4) == bg);
+    GrSetContext(NULL);
+    GrDestroyContext(sub);
+    GrDestroyContext(ram);
+}
+
+static void
+test_font_faces(void)
+{
+    UiTextField field = {0};
+    UiColor bg, ink;
+    int x, y, ink_seen, background_seen;
+
+    ui_field_set_face(&field, UI_FONT_PC6X8);
+    assert(field.face == &GrFont_PC6x8 && field.cell_w == 0 && field.cell_h == 0);
+    ui_field_set_face(&field, UI_FONT_PC8X14T);
+    assert(field.face == &GrFont_PC8x14t);
+    assert(ui_text_measure(UI_FONT_PC8X14T, "Wide", 4)
+           == GrFontStringWidth(&GrFont_PC8x14t, "Wide", 4, GR_BYTE_TEXT));
+
+    ink = ui_color_black();
+    bg = GrAllocColor(100, 50, 175);
+    GrClearScreen(bg);
+    ui_clip_reset();
+    ui_clip_push(50, 51, 63, 64);
+    ui_text_face(UI_FONT_PC8X14T, 50, 50, "Wide", ink, UI_COLOR_TRANSPARENT);
+    ui_clip_pop();
+    ui_clip_push(170, 51, 183, 64);
+    ui_text_font(&GrFont_PC8x14t, 170, 50, "Wide", ink, GrNOCOLOR);
+    ui_clip_pop();
+    ui_draw_group_face(50, 80, 100, 30, "Group", UI_FONT_PC8X8);
+    ui_draw_group_font(170, 80, 100, 30, "Group", &GrFont_PC8x8);
+    ui_draw_button_face(50, 115, 100, 20, "OK", 0, 1, UI_FONT_PC6X8);
+    ui_draw_button_font(170, 115, 100, 20, "OK", 0, 1, &GrFont_PC6x8);
+    ui_draw_button_face_disabled(50, 140, 100, 20, "OK", UI_FONT_PC6X8);
+    ui_draw_button_font_disabled(170, 140, 100, 20, "OK", &GrFont_PC6x8);
+
+    ink_seen = 0;
+    background_seen = 0;
+    for (y = 50; y < 65; y++) {
+        for (x = 50; x < 82; x++) {
+            UiColor pixel = GrPixel(x, y);
+
+            ink_seen |= pixel == ink;
+            background_seen |= pixel == bg;
+            if (x > 63 || y == 50) {
+                assert(pixel == bg);
+            }
+        }
+    }
+    assert(ink_seen && background_seen);
+    for (y = 50; y < 162; y++) {
+        for (x = 48; x < 152; x++) {
+            assert(GrPixel(x, y) == GrPixel(x + 120, y));
+        }
+    }
+}
+
+static void
+test_display_metrics(void)
+{
+    const char prefix[] = {'W', 'i', 'd', 'e'};
+
+    assert(GrSetDriver("memory gw 640 gh 480 nc 64K"));
+    assert(GrSetMode(GR_width_height_bpp_graphics, 640, 480, 8));
+    assert(!GrColorInfo->RGBmode);
+    test_theme_colors();
+    test_palette_cells();
+    assert(GrSetMode(GR_width_height_bpp_graphics, 640, 480, 16));
+    assert(GrColorInfo->RGBmode);
+    test_theme_colors();
+    test_font_faces();
+    test_color_rows(1);
+    test_drawing_primitives();
+    assert(UI_SCREEN_W == 640 && UI_SCREEN_H == 480);
+    assert(GrSetMode(GR_width_height_bpp_graphics, 800, 600, 32));
+    assert(UI_SCREEN_W == 800 && UI_SCREEN_H == 600);
+    ui_colors_reset();
+    test_color_rows(0);
+    assert(ui_text_measure(UI_FONT_PC6X8, prefix, 2) == 12);
+    assert(ui_text_measure(UI_FONT_PC8X8, prefix, sizeof(prefix)) == 32);
+    assert(ui_text_measure(UI_FONT_PC8X14, prefix, 1) == 8);
+    assert(ui_text_measure(UI_FONT_PC6X8, prefix, 0) == 0);
+    assert(ui_text_width("Wide") == 32);
+    assert(GrSetMode(GR_default_text));
+}
+
+static void
 test_redraw_debug(void)
 {
     GrContext *back;
@@ -1156,6 +1440,65 @@ test_swap_buttons(void)
     assert(GrEventDeleteHook(mouse_event_hook));
 }
 
+static void
+test_menu_scroll_arrows(void)
+{
+    static UiMenuItem rows[40];
+    UiState *ui;
+    int i, x, y, w, h, point;
+
+    ui = ui_get();
+    ui_menu_close();
+    memset(&ui->menus[0], 0, sizeof(ui->menus[0]));
+    memset(&ui->submenu, 0, sizeof(ui->submenu));
+    ui->nmenus = 1;
+    strcpy(ui->menus[0].title, "File");
+    memset(rows, 0, sizeof(rows));
+    for (i = 0; i < (int)(sizeof(rows) / sizeof(rows[0])); i++) {
+        snprintf(rows[i].label, sizeof(rows[i].label), "Item %d", i + 1);
+        rows[i].command = 1;
+    }
+    ui->menus[0].more = rows;
+    ui->menus[0].nitems = sizeof(rows) / sizeof(rows[0]);
+    ui_menu_open(0);
+    ui_menu_pulldown_rect(0, &x, &y, &w, &h);
+    point = x + w / 2;
+
+    ui_menu_press(point, y + 2);
+    ui_menu_release(point, y + 2);
+    ui_menu_move(point, y + UI_POPUP_SCROLL_H + 3);
+    assert(ui->menu_open == 0 && ui->menu_hilite == 0);
+
+    ui_menu_press(point, y + h - 2);
+    ui_menu_release(point, y + UI_POPUP_SCROLL_H + 3);
+    assert(ui->menu_open == 0);
+    ui_menu_move(point, y + UI_POPUP_SCROLL_H + 3);
+    assert(ui->menu_hilite == 1);
+
+    ui_menu_close();
+    ui->menus[0].more = NULL;
+    ui->menus[0].nitems = 1;
+    strcpy(ui->menus[0].items[0].label, "More");
+    ui->menus[0].items[0].submenu = UI_SUBMENU_DEFAULT;
+    ui->submenu.more = rows;
+    ui->submenu.nitems = sizeof(rows) / sizeof(rows[0]);
+    ui_menu_open(0);
+    ui_menu_pulldown_rect(0, &x, &y, &w, &h);
+    ui_menu_move(x + w / 2, y + 3);
+    assert(ui->menu_sub);
+    ui_menu_submenu_rect(&x, &y, &w, &h);
+    point = x + w / 2;
+    ui_menu_move(point, y + h - 2);
+    assert(ui->menu_sub);
+    ui_menu_press(point, y + h - 2);
+    ui_menu_release(point, y + h - 2);
+    ui_menu_move(point, y + UI_POPUP_SCROLL_H + 3);
+    assert(ui->menu_sub && ui->menu_sub_hilite == 1);
+    ui_menu_close();
+    ui->submenu.more = NULL;
+    ui->submenu.nitems = 0;
+}
+
 int
 main(void)
 {
@@ -1288,12 +1631,15 @@ main(void)
     handle_mouse_up(30, 40);
     assert(ui->tracking == UI_TRACK_NONE);
     test_window_switching();
+    test_menu_scroll_arrows();
     test_modal_window();
     test_generic_windows();
     test_desktop_open_focus();
     test_desktop_command_focus();
+    test_display_metrics();
     test_redraw_debug();
     test_swap_buttons();
+    test_input_callbacks();
     puts("UI handler routing and generic window/modal/progress tests passed");
     return 0;
 }

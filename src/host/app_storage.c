@@ -1,6 +1,4 @@
 #include <errno.h>
-#include <fcntl.h>
-#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,11 +6,10 @@
 #include <sys/stat.h>
 #include "host/app_storage.h"
 #include "fs/fs.h"
+#include "fs/ini.h"
 #include "platform/plat.h"
 
-#ifndef O_BINARY
-#define O_BINARY 0
-#endif
+#define SETTINGS_MAX_SIZE 16384
 
 struct AppSetting {
     AppSetting *next;
@@ -140,65 +137,46 @@ free_settings(AppStorage *store)
 static int
 store_load(AppStorage *store, const char *label, int flat)
 {
-    char dir[FS_PATH_N], path[PLAT_PATH_N], line[192], *key, *value;
-    const char *file, *backup;
-    struct stat status;
+    char dir[FS_PATH_N], path[PLAT_PATH_N], backup[PLAT_PATH_N];
+    char line[192], *key, *value;
     FILE *fp;
     unsigned long started;
-    int error, section;
+    int error, section, result;
 
     if (store->loaded) return 0;
-    file = flat ? "AUDIO.INI" : "SETTINGS.INI";
-    backup = flat ? "AUDIO.BAK" : "SETTINGS.BAK";
     started = plat_msec();
     error = flat ? appdata_path(dir, 0) : settings_dir(label, dir, 0);
     if (!error) {
-        error = host_child(dir, file, path);
-    }
-    if (!error && stat(path, &status) != 0) {
-        error = errno;
-        if (error == ENOENT) {
-            error = host_child(dir, backup, path);
-        }
+        error = host_child(dir, flat ? "AUDIO.INI" : "SETTINGS.INI", path);
     }
     if (!error) {
-        if (stat(path, &status) != 0) {
-            error = errno;
-        } else if (!S_ISREG(status.st_mode) || status.st_size > 16384) {
-            error = EINVAL;
-        }
+        error = host_child(dir, flat ? "AUDIO.BAK" : "SETTINGS.BAK", backup);
     }
-    fp = error ? NULL : fopen(path, "r");
-    if (!fp && !error) {
-        error = errno ? errno : EIO;
+    if (!error) {
+        error = ini_open(path, backup, SETTINGS_MAX_SIZE, &fp);
     }
     if (error == ENOENT) {
         error = 0;
-    }
-    if (fp) {
+    } else if (!error) {
         section = 0;
-        while (!error && fgets(line, sizeof(line), fp) != NULL) {
-            if (strchr(line, '\n') == NULL && !feof(fp)) {
-                error = EINVAL;
-                break;
-            }
-            line[strcspn(line, "\r\n")] = '\0';
+        while (!error && (result = ini_read_line(fp, line, sizeof(line))) > 0) {
             key = line;
             if (key[0] == '[') {
-                section = strcasecmp(key, "[Settings]") == 0;
+                value = ini_section(key);
+                section = value != NULL && strcasecmp(value, "Settings") == 0;
                 continue;
             }
-            value = section ? strchr(key, '=') : NULL;
-            if (!value || key[0] == ';' || key[0] == '#') continue;
-            *value++ = '\0';
+            if (!section || key[0] == ';' || key[0] == '#') continue;
+            value = ini_value(key);
+            if (value == NULL) continue;
             if (!setting_key(key) || !setting_value(value)) {
                 error = EINVAL;
-                break;
+            } else {
+                error = setting_set(store, key, value);
             }
-            error = setting_set(store, key, value);
         }
-        if (ferror(fp) && !error) {
-            error = EIO;
+        if (!error && result < 0) {
+            error = result == -ENAMETOOLONG ? EINVAL : -result;
         }
         if (fclose(fp) != 0 && !error) {
             error = EIO;
@@ -246,107 +224,45 @@ app_storage_set(AppStorage *store, const char *id, const char *key, const char *
     return setting_set(store, key, value) ? -1 : 0;
 }
 
-static FILE *
-settings_stage(const char *dir, char *temp)
+static int
+write_settings(IniWriter *writer, void *context)
 {
-    static unsigned serial;
-    char name[13];
-    FILE *fp;
-    int i, fd, e;
+    const AppStorage *store;
+    const AppSetting *item;
 
-    for (i = 0; i < 128; i++) {
-        snprintf(name, sizeof(name), "~A%05X.TMP", ++serial & 0xFFFFu);
-        e = host_child(dir, name, temp);
-        if (e) {
-            errno = e;
-            return NULL;
-        }
-        fd = open(temp, O_WRONLY | O_CREAT | O_EXCL | O_BINARY, 0600);
-        if (fd >= 0) {
-            fp = fdopen(fd, "wb");
-            if (!fp) {
-                e = errno;
-                close(fd);
-                remove(temp);
-                errno = e;
-            }
-            return fp;
-        }
-        if (errno != EEXIST) return NULL;
+    store = context;
+    ini_write_section(writer, "Settings");
+    for (item = store->settings; item; item = item->next) {
+        ini_write_key_value(writer, item->key, item->value);
     }
-    return NULL;
+    return 0;
 }
 
 static int
 store_commit(AppStorage *store, const char *label, int flat)
 {
-    char dir[FS_PATH_N], path[PLAT_PATH_N], temp[PLAT_PATH_N], backup[PLAT_PATH_N];
-    const char *file, *backup_name;
+    char dir[FS_PATH_N], path[PLAT_PATH_N], backup[PLAT_PATH_N];
     AppSetting *item;
-    struct stat status;
     unsigned long started;
-    FILE *fp;
     size_t bytes;
-    int error, saved;
+    int error;
 
     if (store_load(store, label, flat)) return -1;
-    file = flat ? "AUDIO.INI" : "SETTINGS.INI";
-    backup_name = flat ? "AUDIO.BAK" : "SETTINGS.BAK";
     bytes = sizeof("[Settings]\r\n");
     for (item = store->settings; item; item = item->next) {
         bytes += strlen(item->key) + strlen(item->value) + 3;
     }
-    if (bytes > 16384) return -1;
+    if (bytes > SETTINGS_MAX_SIZE) return -1;
     started = plat_msec();
     error = flat ? appdata_path(dir, 1) : settings_dir(label, dir, 1);
     if (!error) {
-        error = host_child(dir, file, path);
+        error = host_child(dir, flat ? "AUDIO.INI" : "SETTINGS.INI", path);
     }
     if (!error) {
-        error = host_child(dir, backup_name, backup);
+        error = host_child(dir, flat ? "AUDIO.BAK" : "SETTINGS.BAK", backup);
     }
-    fp = error ? NULL : settings_stage(dir, temp);
-    if (!fp && !error) {
-        error = errno ? errno : EIO;
-    }
-    if (fp) {
-        if (fputs("[Settings]\r\n", fp) == EOF) {
-            error = EIO;
-        }
-        for (item = store->settings; item && !error; item = item->next) {
-            if (fprintf(fp, "%s=%s\r\n", item->key, item->value) < 0) {
-                error = EIO;
-            }
-        }
-        if (fclose(fp) != 0 && !error) {
-            error = errno ? errno : EIO;
-        }
-        saved = 0;
-        if (!error && stat(path, &status) == 0) {
-            if (!S_ISREG(status.st_mode)) {
-                error = EINVAL;
-            } else if (remove(backup) != 0 && errno != ENOENT) {
-                error = errno;
-            } else if (rename(path, backup) != 0) {
-                error = errno;
-            } else {
-                saved = 1;
-            }
-        } else if (!error && errno != ENOENT) {
-            error = errno;
-        }
-        if (!error && rename(temp, path) != 0) {
-            error = errno;
-            if (saved && rename(backup, path) != 0) {
-                plat_log("App %s settings recovery %s: error %d (%s)", label, backup,
-                         errno, fs_err_text(errno));
-            }
-        }
-        if (error) {
-            remove(temp);
-        } else {
-            remove(backup);
-        }
+    if (!error) {
+        error = ini_save(path, backup, 1, write_settings, store);
     }
     plat_log_step(started, "App %s settings save: error %d (%s)", label, error,
                   fs_err_text(error));

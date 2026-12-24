@@ -8,6 +8,7 @@
 #include "finder_app.h"
 #include <mgrx.h>
 #include "ui/finderui.h"
+#include "ui/input_backend.h"
 #include "shell/app.h"
 #include "shell/session.h"
 #include "shell/prefs.h"
@@ -80,8 +81,10 @@ display_did(int outcome)
 static int
 filter_event(GrEvent *ev)
 {
+    UiInputEvent input = ui_input_from_event(ev);
+
     app_selection_observe_event(ev);
-    return help_route(ev);
+    return help_route(&input);
 }
 
 static void

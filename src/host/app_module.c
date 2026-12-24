@@ -1,3 +1,4 @@
+#include "apps/video/decoder.h"
 #include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -26,7 +27,7 @@
 #include "shell/prefs.h"
 #include "shell/window.h"
 #include "apps/mixer/mixer.h"
-#include "apps/editor/pc8x14t.h"
+#include "ui/font_backend.h"
 #include "apps/editor/wrapset.h"
 #include "apps/picture/piccodec.h"
 #include "apps/picture/picmeta.h"
@@ -90,6 +91,7 @@ extern const DfAppApiV1 kyushiki_app_v1;
 extern const DfAppApiV1 picture_app_v1;
 extern const DfAppApiV1 editor_app_v1;
 extern const DfAppApiV1 sound_app_v1;
+extern const DfAppApiV1 video_app_v1;
 extern const DfAppApiV1 cd_app_v1;
 extern const DfAppApiV1 mixer_app_v1;
 #endif
@@ -1076,67 +1078,134 @@ sdk_drop_app(AppInstance *app)
     }
 }
 
+static DfAppHandle audio_owner;
+static const SndClip *opl_clip;
+
+static int
+audio_caller(DfAppHandle app)
+{
+    int i;
+
+    if (!app) return 0;
+    if (g_call) return g_call->id == app;
+    /* Native input and activity callbacks run outside SDK dispatch. */
+    for (i = 0; i < UI_MAX_WINDOWS; ++i) {
+        if (g_slots[i] && g_slots[i]->bound && g_slots[i]->app->id == app) return 1;
+    }
+    return 0;
+}
+
+static int
+owns_pcm(DfAppHandle app)
+{
+    return app == audio_owner && !opl_clip && audio_caller(app);
+}
+
+long
+app_module_audio_position_ms(DfAppHandle app)
+{
+    return owns_pcm(app) ? plat_audio_position_ms() : -1;
+}
+
+static void
+audio_release(DfAppHandle app, int silence)
+{
+    if (!app || audio_owner != app) return;
+    if (opl_clip) {
+        plat_opl_notes_off();
+        opl_clip = NULL;
+    } else if (silence) {
+        plat_audio_silence();
+    } else {
+        plat_audio_close();
+    }
+    audio_owner = 0;
+}
+
+int
+app_module_open_opl(DfAppHandle app, const SndClip *clip)
+{
+    if (!audio_caller(app) || !clip || !clip->direct_opl) return DF_APP_ERROR;
+    if (audio_owner) return DF_APP_AUDIO_BUSY;
+    if (!plat_opl_present()) return PLAT_AUDIO_NOCARD;
+    audio_owner = app;
+    opl_clip = clip;
+    return PLAT_AUDIO_OK;
+}
+
+int
+app_module_owns_opl(const SndClip *clip)
+{
+    return clip && clip == opl_clip;
+}
+
 static int32_t
 host_audio_open(DfAppHandle app, int32_t rate, int32_t channels, int32_t bits,
                 int32_t frames, int32_t *got)
 {
     int n, rc;
 
-    (void)app;
-    if (got == NULL) return DF_APP_ERROR;
+    if (!got) return DF_APP_ERROR;
+    *got = 0;
+    if (!audio_caller(app)) return DF_APP_ERROR;
+    if (audio_owner) return DF_APP_AUDIO_BUSY;
     n = 0;
     rc = plat_audio_open((int)rate, (int)channels, (int)bits, (int)frames, &n);
-    *got = n;
+    if (rc == PLAT_AUDIO_OK) {
+        audio_owner = app;
+        *got = n;
+    }
     return rc;
 }
 
 static void
 host_audio_close(DfAppHandle app)
 {
-    (void)app;
-    plat_audio_close();
+    if (audio_caller(app)) {
+        audio_release(app, FINDER_FALSE);
+    }
 }
 
 static int32_t
 host_audio_ready(DfAppHandle app)
 {
-    (void)app;
-    return plat_audio_ready();
+    return owns_pcm(app) ? plat_audio_ready() : 0;
 }
 
 static int32_t
 host_audio_write(DfAppHandle app, const void *pcm, int32_t bytes)
 {
-    (void)app;
-    return plat_audio_write(pcm, (int)bytes);
+    return owns_pcm(app) ? plat_audio_write(pcm, (int)bytes) : DF_APP_ERROR;
 }
 
 static int32_t
 host_audio_drain(DfAppHandle app)
 {
-    (void)app;
-    return plat_audio_drain();
+    return owns_pcm(app) ? plat_audio_drain() : DF_APP_ERROR;
 }
 
 static void
 host_audio_silence(DfAppHandle app)
 {
-    (void)app;
-    plat_audio_silence();
+    if (audio_caller(app)) {
+        audio_release(app, FINDER_TRUE);
+    }
 }
 
 static void
 host_audio_pause(DfAppHandle app)
 {
-    (void)app;
-    plat_audio_pause();
+    if (owns_pcm(app)) {
+        plat_audio_pause();
+    }
 }
 
 static void
 host_audio_resume(DfAppHandle app)
 {
-    (void)app;
-    plat_audio_resume();
+    if (owns_pcm(app)) {
+        plat_audio_resume();
+    }
 }
 
 static int32_t
@@ -1456,6 +1525,7 @@ static void
 release_instance(AppInstance *app)
 {
     /* An app may register activities before init returns successfully. */
+    audio_release(app->id, FINDER_FALSE);
     sdk_drop_app(app);
     app_storage_dispose(&app->storage);
 #ifdef __DJGPP__
@@ -1500,6 +1570,11 @@ load_provider(AppInstance *app)
     if (strcasecmp(app->entry.id, "EDITOR.APP") == 0) {
         app->image = NULL;
         app->api = &editor_app_v1;
+        return valid_api(app) ? DXE_OK : DXE_BAD;
+    }
+    if (strcasecmp(app->entry.id, "VIDEO.APP") == 0) {
+        app->image = NULL;
+        app->api = &video_app_v1;
         return valid_api(app) ? DXE_OK : DXE_BAD;
     }
     if (strcasecmp(app->entry.id, "SOUND.APP") == 0) {
@@ -2261,11 +2336,43 @@ window_memory(const AppWindow *w)
     return sizeof(*w) + (unsigned long)w->nmenus * sizeof(UiMenu);
 }
 
+static unsigned long
+instance_bytes(AppInstance *app)
+{
+    AppWindow *w;
+    unsigned long bytes;
+    int i;
+
+    bytes = sizeof(*app) + plat_mem_owner_bytes(app->id);
+#ifdef __DJGPP__
+    bytes += dxe_allocated_bytes(app->image);
+#endif
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        w = g_slots[i];
+        if (w && w->app == app) {
+            bytes += window_memory(w) + sizeof(UiWindow);
+        }
+    }
+    for (w = g_closed; w != NULL; w = w->next_closed) {
+        if (w->app == app) {
+            bytes += window_memory(w);
+        }
+    }
+    return bytes;
+}
+
+unsigned long
+app_module_owned_bytes(const char *id)
+{
+    AppInstance *app = find_app(id);
+
+    return app ? instance_bytes(app) : 0;
+}
+
 int
 app_module_memory(MemAppUsage *out, int max)
 {
     AppInstance *app;
-    AppWindow *w;
     unsigned long bytes;
     const UiWindow *windows;
     int i, j, n;
@@ -2273,21 +2380,7 @@ app_module_memory(MemAppUsage *out, int max)
     windows = ui_get()->windows;
     n = 0;
     for (app = g_apps; app != NULL && n < max; app = app->next) {
-        bytes = sizeof(*app) + plat_mem_owner_bytes(app->id);
-#ifdef __DJGPP__
-        bytes += dxe_allocated_bytes(app->image);
-#endif
-        for (i = 0; i < UI_MAX_WINDOWS; i++) {
-            w = g_slots[i];
-            if (w && w->app == app) {
-                bytes += window_memory(w) + sizeof(windows[i]);
-            }
-        }
-        for (w = g_closed; w != NULL; w = w->next_closed) {
-            if (w->app == app) {
-                bytes += window_memory(w);
-            }
-        }
+        bytes = instance_bytes(app);
         snprintf(out[n].name, sizeof(out[n].name), "%s", app->entry.name);
         out[n++].bytes = bytes;
     }

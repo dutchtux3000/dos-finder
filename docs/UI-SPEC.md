@@ -183,7 +183,19 @@ An open Settings list marks the current row with `gfx/glyphs/check.png`, 2 px in
 
 `UiWindow.pop_open` and `pop_dismiss` host the list. `ui_dismiss_popups` closes it. The menu bar, the clock, and a shortcut dismiss it first. Idle mouse moves still reach `event_content` so the loop can wait.
 
-The CD player drive list and track list set `pop_x`, `pop_y`, `pop_w`, `pop_h`, and `draw_popup`. That list is drawn after the window content, clipped to the list plus its 2 px shadow, so it can hang past the frame. The window stays at its closed height. The list opens downward from the button. When the screen ends first, it shifts up and can hang above the window, still under the menu bar. Rows scroll only when the list is taller than that space. A click on the list reaches `event_content` when the point is outside the frame. A click outside the window and outside the list still closes it. Settings draws its list inside the window. The Open/Save picker owns a separate modal surface whose ancestor popup can extend past the picker frame.
+Window pulldowns use `ui_choice_popup_layout` and set `pop_x`, `pop_y`,
+`pop_w`, `pop_h`, and `draw_popup`. Their lists use PC8x14 and paint after
+the window content, clipped to their rectangle plus the 2 px shadow.
+A list opens downward from its button, shifts up when it reaches the
+screen bottom, and can extend beyond the window frame. It stays below
+the menu bar. When the rows exceed the available screen space, the list
+shows whole rows between top and bottom scroll arrows. Click an arrow to
+move one row and keep the list open. At either end its arrow is dotted
+and does nothing. Menu-bar menus and submenus use the same arrow strips.
+A point on the overlay reaches the owning
+window even outside its frame. Escape or an outside click closes it and
+redraws its old rectangle. The Open/Save picker uses the same overlay
+behavior through its separate modal surface.
 
 ### Text field
 
@@ -221,7 +233,7 @@ Track is one horizontal black line, 120 px (`SET_TRACK_W`) in Settings, at `y+10
 
 ### List
 
-White body. Header is 16 px, `PC8x8`, with a 1 px rule under it and vertical rules between columns. The active sort column is underlined and has a 5×3 triangle (up is ascending, down is descending). Rows are 16 px, `PC6x8`, with a 16×16 icon in the name column. Paint the header after the rows, and clip the rows to the body, so a scrolled row cannot cover the titles.
+White body. Header is 16 px, `PC8x8`, with a 1 px rule under it and vertical rules between columns. Underline the full active sort label and draw a 5×3 triangle 4 px inside the column's right edge. The triangle points up for ascending and down for descending. Rows are 16 px, `PC6x8`, with a 16×16 icon in the name column. Paint the header after the rows, and clip the rows to the body, so a scrolled row cannot cover the titles.
 
 A selected row inverts the full row. There is no second focus ring on the row. Clicking a header sorts. The first click on a column sets ascending. The same column toggles direction. Folders stay above files in either direction.
 

@@ -58,7 +58,9 @@ menus_build_finder(void)
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "View");
-    menu_add_item(m, "by Icon", 0, 0, 0, CMD_VIEW_ICON);
+    menu_add_item(m, "Icon view", 0, 0, 0, CMD_VIEW_ICON);
+    menu_add_item(m, "List view", 0, 0, 1, CMD_VIEW_LIST);
+    menu_add_sep(m);
     menu_add_item(m, "by Name", 0, 0, 1, CMD_VIEW_NAME);
     menu_add_item(m, "by Size", 0, 0, 1, CMD_VIEW_SIZE);
     menu_add_item(m, "by Kind", 0, 0, 1, CMD_VIEW_KIND);
@@ -280,19 +282,16 @@ finder_menu_command(int cmd, int front)
         app_clear_sel();
         break;
     case CMD_VIEW_ICON:
-        app_set_view(0, 0);
+        app_set_view(0);
+        break;
+    case CMD_VIEW_LIST:
+        app_set_view(1);
         break;
     case CMD_VIEW_NAME:
-        app_set_view(1, 0);
-        break;
     case CMD_VIEW_SIZE:
-        app_set_view(1, 1);
-        break;
     case CMD_VIEW_KIND:
-        app_set_view(1, 2);
-        break;
     case CMD_VIEW_DATE:
-        app_set_view(1, 3);
+        app_set_sort(cmd - CMD_VIEW_NAME);
         break;
     case CMD_UNDO:
         plat_beep();

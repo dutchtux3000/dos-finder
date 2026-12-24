@@ -317,6 +317,25 @@ fs_is_midi_name(const char *name)
     return plat_pathcasecmp(dot, ".MID") == 0 || plat_pathcasecmp(dot, ".MIDI") == 0;
 }
 
+const char *
+fs_video_kind(const char *name)
+{
+    const char *dot = name ? strrchr(name, '.') : NULL;
+
+    if (!dot) return NULL;
+    if (!plat_pathcasecmp(dot, ".MPG") || !plat_pathcasecmp(dot, ".MPEG")
+        || !plat_pathcasecmp(dot, ".M1V")) {
+        return "MPEG video";
+    }
+    if (!plat_pathcasecmp(dot, ".AVI")) return "AVI movie";
+    if (!plat_pathcasecmp(dot, ".MOV")) return "QuickTime movie";
+    if (!plat_pathcasecmp(dot, ".FLI") || !plat_pathcasecmp(dot, ".FLC")
+        || !plat_pathcasecmp(dot, ".FLX")) {
+        return "FLIC animation";
+    }
+    return NULL;
+}
+
 int
 fs_is_sound_name(const char *name)
 {
@@ -373,6 +392,7 @@ fs_name_kind(const char *name, unsigned attr)
     if (fs_is_image_name(name)) {
         return 4;
     }
+    if (fs_video_kind(name)) return 6;
     if (fs_is_sound_name(name)) {
         return 5;
     }

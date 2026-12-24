@@ -5,6 +5,29 @@
 
 #define PERF_LOOP_STACK 4
 
+static PerfPassTotals pass_totals;
+
+void
+perf_pass_record(int phase, unsigned long start, unsigned long end)
+{
+    unsigned long elapsed = end - start;
+
+    /* Some DOS clocks briefly step backwards. */
+    if (phase < 0 || phase >= PASS_COUNT || elapsed > 0x7ffffffful) return;
+    pass_totals.ms[phase] += elapsed;
+    if (phase == PASS_POLL) {
+        pass_totals.polls++;
+    } else if (phase == PASS_WAIT) {
+        pass_totals.waits++;
+    }
+}
+
+void
+perf_pass_totals(PerfPassTotals *out)
+{
+    *out = pass_totals;
+}
+
 static int g_on;
 static int g_depth[PERF_FRAME_N];
 static unsigned long g_stamp[PERF_FRAME_N];

@@ -15,6 +15,34 @@ static const void *progress_owner;
 static const char *picked_file;
 static int errors;
 
+static GrVideoMode screen = {.width = 640, .height = 480};
+static const struct _GR_driverInfo driver = {.curmode = &screen};
+const struct _GR_driverInfo *const GrDriverInfo = &driver;
+static int popup_draws;
+
+void __wrap_ui_draw_choice_list(int x, int y, int w, int h, int count, int top,
+                                int rows, int selected, int hilite, UiChoiceLabel label,
+                                void *ctx);
+
+void
+__wrap_ui_draw_choice_list(int x, int y, int w, int h, int count, int top, int rows,
+                           int selected, int hilite, UiChoiceLabel label, void *ctx)
+{
+    UiWindow *window;
+
+    window = &state.windows[3];
+    assert(x == window->pop_x && y == window->pop_y && w == window->pop_w);
+    assert(h == TYPE_ROW_H && count == TYPE_COUNT && rows == count && top == 0);
+    assert(selected == 0 && hilite == 0 && strstr(label(ctx, 0), "TLS"));
+    popup_draws++;
+}
+
+void
+ui_invalidate(int x, int y, int w, int h)
+{
+    assert(x >= 0 && y >= 0 && w > 0 && h > 0);
+}
+
 UiState *
 ui_get(void)
 {
@@ -114,12 +142,18 @@ test_type_pulldown(void)
 {
     UiWindow *w;
     GrEvent ev;
+    int cx, cy, cw, ch;
 
     w = &state.windows[3];
+    *w = (UiWindow){.x = 32, .y = 48, .w = MANAGER_W, .h = EDITOR_H};
+    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     memset(&ev, 0, sizeof(ev));
     strcpy(g_draft.type, CONNECTION_TYPE_FTPS);
     ev.p1 = ' ';
     assert(type_key(w, &ev) && w->pop_open && g_type_hilite == 0);
+    assert(w->draw_popup && w->pop_h == TYPE_COUNT * TYPE_ROW_H + 2);
+    w->draw_popup(w);
+    assert(popup_draws == 1);
     ev.p1 = GrKey_Down;
     assert(type_key(w, &ev) && g_type_hilite == 1);
     ev.p1 = GrKey_Escape;
@@ -131,16 +165,16 @@ test_type_pulldown(void)
     assert(state.tracking == UI_TRACK_BTN && state.track_win == 3);
     ev.type = GREV_MOUSE;
     ev.p1 = GRMOUSE_LB_RELEASED;
-    ev.p2 = 105;
-    ev.p3 = 104;
-    type_mouse(w, &ev, 100, 100, 120);
+    ev.p2 = w->pop_x + 5;
+    ev.p3 = w->pop_y + 4;
+    type_mouse(w, &ev, cx + TYPE_X, cy + TYPE_Y, cw - 118);
     assert(w->pop_open && !g_type_armed && !type_blinks);
 
-    ev.p3 = 100 + TYPE_ROW_H + 2;
+    ev.p3 = w->pop_y + TYPE_ROW_H + 2;
     ev.p1 = GRMOUSE_LB_PRESSED;
-    type_mouse(w, &ev, 100, 100, 120);
+    type_mouse(w, &ev, cx + TYPE_X, cy + TYPE_Y, cw - 118);
     ev.p1 = GRMOUSE_LB_RELEASED;
-    type_mouse(w, &ev, 100, 100, 120);
+    type_mouse(w, &ev, cx + TYPE_X, cy + TYPE_Y, cw - 118);
     assert(!w->pop_open && type_row(g_draft.type) == 1 && type_blinks == 1);
     assert(!g_draft.skip_certificate);
 
@@ -150,9 +184,9 @@ test_type_pulldown(void)
     assert(type_key(w, &ev) && !w->pop_open && type_row(g_draft.type) == 0);
     assert(type_blinks == 2);
     type_open(w, 1);
-    ev.p3 = 100 + TYPE_COUNT * TYPE_ROW_H + 3;
+    ev.p3 = w->pop_y + w->pop_h + 1;
     ev.p1 = GRMOUSE_LB_PRESSED;
-    type_mouse(w, &ev, 100, 100, 120);
+    type_mouse(w, &ev, cx + TYPE_X, cy + TYPE_Y, cw - 118);
     assert(!w->pop_open && type_blinks == 2);
     state.tracking = UI_TRACK_NONE;
 }

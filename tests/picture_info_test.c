@@ -38,8 +38,13 @@ ui_window_toggle_fullscreen(UiWindow *w)
 {
     test_ui.fullscreen = test_ui.fullscreen == w ? NULL : w;
 }
+void
+ui_cursor_fullscreen_idle(unsigned long ms)
+{
+    test_ui.fullscreen_pointer_idle_ms = ms;
+}
 long
-GrMsecTime(void)
+ui_now_ms(void)
 {
     return slideshow_now;
 }
@@ -153,10 +158,14 @@ test_slideshow_deadlines(void)
         deadline = slideshow_now + durations[i] * 1000L;
         assert(test_ui.fullscreen == &test_ui.windows[0]);
         assert(picture_slideshow_running());
+        assert(test_ui.fullscreen_pointer_idle_ms == 5000);
         assert(g_slideshow_deadline == (unsigned long)deadline);
         assert(slideshow_can_advance());
         slideshow_now += 20;
     }
+    slideshow_now = -1000L;
+    picture_slideshow_set(5);
+    assert(g_slideshow_deadline == 4000UL);
     test_ui.menu_open = 0;
     assert(!slideshow_can_advance());
     test_ui.menu_open = -1;
@@ -166,6 +175,7 @@ test_slideshow_deadlines(void)
     picture_slideshow_set(0);
     assert(test_ui.fullscreen == &test_ui.windows[0]);
     assert(!picture_slideshow_running());
+    assert(test_ui.fullscreen_pointer_idle_ms == 0);
     picture_slideshow_set(5);
     test_ui.fullscreen = NULL;
     assert(!picture_slideshow_running());
@@ -410,29 +420,75 @@ ui_progress_cancelled(void)
 {
     return 0;
 }
-GrColor
-GrAllocColor(int r, int g, int b)
+int
+ui_color_acquire(int r, int g, int b, GrColor *color)
 {
     (void)r;
     (void)g;
     (void)b;
+    *color = 1;
     return 1;
 }
-GrColor
-GrAllocCell(void)
+int
+ui_palette_reserve(GrColor *cells, int capacity)
 {
-    return GrNOCOLOR;
+    (void)cells;
+    (void)capacity;
+    return 0;
+}
+void
+ui_color_map_rgba(GrColor *dst, const unsigned char *rgba, unsigned count)
+{
+    (void)dst;
+    (void)rgba;
+    (void)count;
+    assert(!"Expected indexed color mapping");
+}
+void
+ui_color_pack_rgba(GrColor *dst, const unsigned char *rgba, unsigned count)
+{
+    (void)dst;
+    (void)rgba;
+    (void)count;
+    assert(!"Expected indexed JPEG pixels");
+}
+void
+ui_color_pack_rgba16(unsigned short *dst, const unsigned char *rgba, unsigned count)
+{
+    (void)dst;
+    (void)rgba;
+    (void)count;
+    assert(!"Expected indexed JPEG pixels");
 }
 GrColor
 icons_ega(int index)
 {
     return (GrColor)index;
 }
-static struct _GR_colorInfo g_colors;
-const struct _GR_colorInfo *const GrColorInfo = &g_colors;
+static UiColorMode g_colors = {.indexed = 1};
+
+int
+ui_get_color_mode(UiColorMode *mode)
+{
+    *mode = g_colors;
+    return 1;
+}
+
 static struct _GR_videoMode g_mode;
 static struct _GR_driverInfo g_driver;
 const struct _GR_driverInfo *const GrDriverInfo = &g_driver;
+
+int
+ui_screen_width(void)
+{
+    return g_mode.width;
+}
+
+int
+ui_screen_height(void)
+{
+    return g_mode.height;
+}
 
 static void
 test_indexed_pixels(void)
@@ -442,7 +498,8 @@ test_indexed_pixels(void)
     JpegPack pack;
     int i, pass;
 
-    g_colors.ncolors = 256;
+    g_colors.colors = 256;
+    assert(!reserve_cells() && g_ncells == 0);
     g_ncells = PIC_PAL_MAX;
     for (i = 0; i < g_ncells; i++) {
         g_cells[i] = (GrColor)(i + 16);
@@ -496,7 +553,7 @@ test_indexed_pixels(void)
     }
     allocate_blocks = 0;
     g_ncells = 0;
-    g_colors.ncolors = 0;
+    g_colors.colors = 0;
 }
 
 static void

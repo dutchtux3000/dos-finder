@@ -18,6 +18,7 @@
 #include "net/profile.h"
 #include "apps/picture/picture.h"
 #include "apps/sound/sndinfo.h"
+#include "apps/video/decoder.h"
 
 #define INFO_TAG     0x494E464F
 #define INFO_MAX     8
@@ -28,7 +29,7 @@
  * so y 60 leaves 12 px under the icon. Rows start at +16 inside the
  * frame. Both stamps use five rows and a 100 px frame. One Date row
  * uses four rows and an 84 px frame.
- * File attributes starts 16 px below General. Image, Sound, or Track
+ * File attributes starts 16 px below General. Image, Video, Sound, or Track
  * follows File attributes or takes its place when hidden.
  * A file is only one of those. Sound is WAV, MP3, MIDI,
  * MOD, S3M, or XM. Track is one audio CD track. */
@@ -45,6 +46,7 @@
 #define INFO_GROUP_H 62
 /* Keep the established clearance between the last group and the frame. */
 #define INFO_BOTTOM_PAD 17
+#define INFO_VIDEO_ROWS 5
 #define INFO_SOUND_BASE_ROWS 2
 #define INFO_SOUND_MAX_ROWS 5
 
@@ -61,6 +63,8 @@ typedef struct {
     int modified_date_only;
     int show_attrs;
     int show_image;
+    VideoInfo video;
+    int show_video;
     int show_sound;
     int show_track;
     PicInfo image;
@@ -209,6 +213,8 @@ fmt_kind(int root, int drive, int is_dir, const char *name, char *out, int n)
         s = "Picture";
     } else if (fs_is_sound_name(name)) {
         s = "Sound";
+    } else if (fs_video_kind(name)) {
+        s = fs_video_kind(name);
     } else {
         s = "Document";
     }
@@ -279,6 +285,7 @@ fill_track(InfoWin *inf, int letter, int number)
     inf->icon = icon_track();
     inf->show_attrs = 0;
     inf->show_image = 0;
+    inf->show_video = 0;
     inf->show_sound = 0;
     inf->show_track = 1;
     inf->attrs = 0;
@@ -322,6 +329,14 @@ fill_remote_info(InfoWin *inf, const char *folder, const FolderRecord *record)
     profile = connection_profile_find(connection_path_id(folder));
     is_dir = (record->attr & FS_ATTR_DIR) != 0;
     inf->remote = 1;
+    inf->show_video = 0;
+    if (!is_dir && fs_video_kind(record->label)) {
+        char logical[FS_PATH_N];
+
+        if (fs_join(logical, sizeof(logical), folder, record->label) == 0) {
+            inf->show_video = video_current_info(logical, &inf->video);
+        }
+    }
     copy_text(inf->path, sizeof(inf->path), folder);
     copy_text(inf->name, sizeof(inf->name), record->label);
     if (profile) {
@@ -467,10 +482,12 @@ fill_info(InfoWin *inf, const char *logical)
     }
 
     inf->show_image = !root && !is_dir && fs_is_image_name(inf->name);
+    inf->show_video = 0;
     inf->show_sound = 0;
     inf->show_track = 0;
     memset(&inf->image, 0, sizeof(inf->image));
     memset(&inf->sound, 0, sizeof(inf->sound));
+    inf->show_video = !root && !is_dir && video_current_info(logical, &inf->video);
     if (inf->show_image) {
         picture_get_info(logical, &inf->image);
     } else if (!root && !is_dir && snd_fmt_from_name(inf->name) != SND_INFO_NONE) {
@@ -520,7 +537,8 @@ info_of(const UiWindow *w)
 {
     InfoWin *inf;
 
-    if (w == NULL) {
+    /* A foreign model can belong to an already unloaded app image. */
+    if (w == NULL || !w->in_use || w->draw_content != draw_info) {
         return NULL;
     }
     inf = (InfoWin *)w->model;
@@ -755,7 +773,9 @@ info_outer_height(const InfoWin *inf)
 {
     int bottom;
 
-    if (inf->show_sound) {
+    if (inf->show_video) {
+        bottom = metadata_group_y(inf) + INFO_FIELDS_HEIGHT(INFO_VIDEO_ROWS);
+    } else if (inf->show_sound) {
         bottom =
             metadata_group_y(inf) + INFO_FIELDS_HEIGHT(sound_fields(&inf->sound).count);
     } else if (inf->show_image || inf->show_track) {
@@ -822,6 +842,64 @@ draw_track(const UiWindow *w, const InfoWin *inf)
     draw_fields(gx, gy, gw, k_track_label, vals, 2);
 }
 
+static const char *
+codec_label(const char *name)
+{
+    static const struct {
+        const char *name, *label;
+    } codecs[] = {{"mpeg1video", "MPEG-1"},
+                  {"mpeg2video", "MPEG-2"},
+                  {"mpeg4", "MPEG-4 Part 2"},
+                  {"cinepak", "Cinepak"},
+                  {"msvideo1", "Microsoft Video 1"},
+                  {"msrle", "Microsoft RLE"},
+                  {"mjpeg", "Motion JPEG"},
+                  {"indeo3", "Indeo 3"},
+                  {"flic", "FLIC"},
+                  {"mp2", "MP2"},
+                  {"pcm_u8", "PCM 8-bit"},
+                  {"pcm_s16le", "PCM 16-bit"},
+                  {"pcm_s24le", "PCM 24-bit"}};
+    unsigned i;
+
+    for (i = 0; i < sizeof(codecs) / sizeof(codecs[0]); i++) {
+        if (!strcmp(name, codecs[i].name)) return codecs[i].label;
+    }
+    return name[0] ? name : "-";
+}
+
+static void
+draw_video_info(const UiWindow *w, const InfoWin *inf)
+{
+    static const char *const labels[INFO_VIDEO_ROWS] = {
+        "Resolution:", "Length:", "Video codec:", "Audio codec:", "FPS:"};
+    const VideoInfo *video = &inf->video;
+    char resolution[32], duration[32] = "-", fps[24] = "-";
+    const char *values[INFO_VIDEO_ROWS] = {resolution, duration, NULL, NULL, fps};
+    int gx, gy, gw, gh;
+
+    if (!inf->show_video) return;
+    snprintf(resolution, sizeof(resolution), "%d x %d", video->width, video->height);
+    if (video->duration) {
+        unsigned long seconds = video->duration / 1000;
+
+        snprintf(duration, sizeof(duration), "%lu:%02lu", seconds / 60, seconds % 60);
+    }
+    values[2] = codec_label(video->codec);
+    values[3] = video->has_audio ? codec_label(video->audio_codec) : "None";
+    if (video->fps_num > 0 && video->fps_den > 0) {
+        int64_t hundredths =
+            ((int64_t)video->fps_num * 100 + video->fps_den / 2) / video->fps_den;
+
+        snprintf(fps, sizeof(fps), "%ld.%02d", (long)(hundredths / 100),
+                 (int)(hundredths % 100));
+    }
+    group_rect(w, metadata_group_y(inf), &gx, &gy, &gw, &gh);
+    ui_draw_group_font(gx, gy, gw, INFO_FIELDS_HEIGHT(INFO_VIDEO_ROWS), "Video",
+                       &GrFont_PC8x8);
+    draw_fields(gx, gy, gw, labels, values, INFO_VIDEO_ROWS);
+}
+
 static void
 draw_info(UiWindow *w)
 {
@@ -879,6 +957,7 @@ draw_info(UiWindow *w)
     draw_attrs(w, inf);
     draw_image(w, inf);
     draw_sound(w, inf);
+    draw_video_info(w, inf);
     draw_track(w, inf);
 }
 

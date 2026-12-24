@@ -23,6 +23,7 @@
 #include "platform/plat.h"
 #include "platform/plat_clip.h"
 #include "ui/finderui.h"
+#include "ui/input_backend.h"
 #include "install_icon.h"
 #include "license_text.h"
 
@@ -1663,12 +1664,14 @@ install_command(int command)
 static int
 install_help_event(GrEvent *ev)
 {
-    if (ui_get()->dialog_open || ui_get()->progress_open) return help_route(ev);
+    UiInputEvent input = ui_input_from_event(ev);
+
+    if (ui_get()->dialog_open || ui_get()->progress_open) return help_route(&input);
     if (ev->type == GREV_KEY && ev->p1 == GrKey_F1) {
         install_command(INSTALL_CMD_HELP);
         return 1;
     }
-    return help_route(ev);
+    return help_route(&input);
 }
 
 static void

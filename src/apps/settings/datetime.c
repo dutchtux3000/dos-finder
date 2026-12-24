@@ -32,6 +32,7 @@ layout_datetime(SetLay *L)
     L->datetime_y = L->py + 16;
     L->time_y = L->datetime_y + 20;
     L->date_y = L->time_y + 32;
+    L->zone_y = L->sec_y + 24;
 }
 
 static int
@@ -46,22 +47,23 @@ hit_datetime(const SetLay *L, int mx, int my, int *idx)
     }
     if (settings_hit_popup(L, mx, my, POP_TIMEFORMAT)) return HIT_TIMEFORMAT;
     if (settings_hit_popup(L, mx, my, POP_DATEFORMAT)) return HIT_DATEFORMAT;
+    if (settings_hit_popup(L, mx, my, POP_TIMEZONE)) return HIT_TIMEZONE;
     return HIT_NONE;
 }
 
 void
 settings_draw_datetime(const SetLay *L, int focus)
 {
-    ui_draw_group(L->gx, L->datetime_y, L->gw, 112, "Date and Time");
-    ui_text(L->gx + SET_IN, L->time_y + (UI_BTN_H - 14) / 2, "Time format", GrBlack(),
-            GrWhite());
+    ui_draw_group(L->gx, L->datetime_y, L->gw, 140, "Date and Time");
+    ui_text(L->gx + SET_IN, L->time_y + (UI_BTN_H - 14) / 2, "Time format",
+            ui_color_black(), ui_color_white());
     if (settings_popup != POP_TIMEFORMAT) {
         ui_draw_popup(L->pop_x, L->time_y, SET_POP_W, UI_BTN_H,
                       settings_draft.hour12 ? "12-hour (AM/PM)" : "24-hour", 0,
                       focus == HIT_TIMEFORMAT);
     }
-    ui_text(L->gx + SET_IN, L->date_y + (UI_BTN_H - 14) / 2, "Date format", GrBlack(),
-            GrWhite());
+    ui_text(L->gx + SET_IN, L->date_y + (UI_BTN_H - 14) / 2, "Date format",
+            ui_color_black(), ui_color_white());
     if (settings_popup != POP_DATEFORMAT) {
         ui_draw_popup(L->pop_x, L->date_y, SET_POP_W, UI_BTN_H,
                       ui_date_format_label(settings_draft.dateformat), 0,
@@ -72,7 +74,15 @@ settings_draw_datetime(const SetLay *L, int focus)
         ui_draw_focus_outline(L->sec_x, L->sec_y + 1, SET_BOX, SET_BOX,
                               UI_DEFAULT_RING);
     }
-    ui_text(L->sec_x + SET_BOX + 8, L->sec_y, "Show seconds", GrBlack(), GrWhite());
+    ui_text(L->sec_x + SET_BOX + 8, L->sec_y, "Show seconds", ui_color_black(),
+            ui_color_white());
+    ui_text(L->gx + SET_IN, L->zone_y + (UI_BTN_H - 14) / 2, "Time zone",
+            ui_color_black(), ui_color_white());
+    if (settings_popup != POP_TIMEZONE) {
+        ui_draw_popup(L->pop_x, L->zone_y, SET_POP_W, UI_BTN_H,
+                      plat_timezone_label(settings_draft.timezone), 0,
+                      focus == HIT_TIMEZONE);
+    }
 }
 
 static void
@@ -80,6 +90,7 @@ defaults_datetime(const FinderPrefs *defaults)
 {
     settings_draft.hour12 = defaults->hour12;
     settings_draft.dateformat = defaults->dateformat;
+    settings_draft.timezone = defaults->timezone;
     settings_draft.seconds = defaults->seconds;
     settings_preview_clock();
 }
@@ -106,6 +117,9 @@ focus_datetime(const SetLay *L, int focus, int *y, int *h)
     case HIT_DATEFORMAT:
         *y = L->date_y;
         break;
+    case HIT_TIMEZONE:
+        *y = L->zone_y;
+        break;
     case HIT_SECONDS:
         *y = L->sec_y;
         break;
@@ -116,11 +130,11 @@ focus_datetime(const SetLay *L, int focus, int *y, int *h)
 }
 
 static const int k_datetime[] = {HIT_PAGES,   HIT_TIMEFORMAT, HIT_DATEFORMAT,
-                                 HIT_SECONDS, HIT_DEFAULTS,   HIT_OK,
-                                 HIT_CANCEL,  HIT_APPLY};
+                                 HIT_SECONDS, HIT_TIMEZONE,   HIT_DEFAULTS,
+                                 HIT_OK,      HIT_CANCEL,     HIT_APPLY};
 
 const SettingsPage settings_datetime = {
-    .height = 128,
+    .height = 156,
     .layout = layout_datetime,
     .hit = hit_datetime,
     .focus_chain = k_datetime,

@@ -14,7 +14,6 @@
  * The time is PC8x8. */
 #include <stdio.h>
 #include <string.h>
-#include <mgrxkeys.h>
 #include "apps/cd/provider.h"
 #include "shell/app.h"
 #include "shell/selection.h"
@@ -112,8 +111,8 @@ static DfAppHandle g_app;
 
 static void draw_cd(UiWindow *w);
 static void draw_pop_list(UiWindow *w);
-static int cd_event(UiWindow *w, GrEvent *ev);
-static int cd_capture(UiWindow *w, GrEvent *ev);
+static int cd_event(UiWindow *w, const UiInputEvent *ev);
+static int cd_capture(UiWindow *w, const UiInputEvent *ev);
 static int cd_wheel(UiWindow *w, int mx, int my, int dx, int dy);
 static void cd_close(UiWindow *w);
 static void cd_pop_dismiss(UiWindow *w);
@@ -555,15 +554,6 @@ fmt_clock(char *dst, int n, unsigned long left, unsigned long right)
     dst[i] = '\0';
 }
 
-static int
-status_text_w(const char *s)
-{
-    if (s == NULL) {
-        return 0;
-    }
-    return GrFontStringWidth(&GrFont_PC8x8, s, (int)strlen(s), GR_BYTE_TEXT);
-}
-
 static void
 draw_cd_popup(int x, int y, int w, int h, const char *label, int pressed, int disabled,
               int focused)
@@ -825,8 +815,8 @@ ensure_window(void)
     w->min_h = CD_H;
     w->context_tag = HELP_CD;
     w->draw_content = draw_cd;
-    w->event_content = cd_event;
-    w->capture_key = cd_capture;
+    ui_window_set_input(w, cd_event);
+    ui_window_set_key_input(w, cd_capture);
     g_focus = g_ndrives > 0 ? 6 : 0;
     w->on_wheel = cd_wheel;
     w->draw_popup = draw_pop_list;
@@ -855,64 +845,31 @@ static void
 pop_place(const UiWindow *w, int *x, int *y, int *pw, int *ph, int *rows)
 {
     CdLay lay;
-    int by, n, need, vis, top, limit, i, width;
+    UiBox box;
+    int i, width;
 
     cd_layout(w, &lay);
     if (g_pop == POP_TRACK) {
-        *x = lay.tpop_x;
-        *pw = lay.tpop_w;
-        by = lay.tpop_y;
+        box.x = lay.tpop_x;
+        box.y = lay.tpop_y;
+        box.w = lay.tpop_w;
     } else {
-        *x = lay.drive_x;
-        *pw = lay.drive_w;
-        by = lay.drive_y;
+        box.x = lay.drive_x;
+        box.y = lay.drive_y;
+        box.w = lay.drive_w;
         for (i = 0; i < g_ndrives; i++) {
             width = ui_text_width(g_drive_label[i]) + ui_check_glyph_w() + 8;
-            if (width > *pw) {
-                *pw = width;
+            if (width > box.w) {
+                box.w = width;
             }
         }
-        if (*pw > UI_SCREEN_W - UI_SHADOW) {
-            *pw = UI_SCREEN_W - UI_SHADOW;
-        }
-        if (*x + *pw + UI_SHADOW > UI_SCREEN_W) {
-            *x = UI_SCREEN_W - *pw - UI_SHADOW;
-        }
-        if (*x < 0) {
-            *x = 0;
-        }
     }
-    n = pop_count();
-    if (n < 1) {
-        n = 1;
-    }
-    top = UI_MENUBAR_H;
-    limit = UI_SCREEN_H - top;
-    if (by < top) {
-        by = top;
-    }
-    need = n * CD_POP_ROW + 2;
-    vis = n;
-    if (need > limit) {
-        vis = (limit - 2) / CD_POP_ROW;
-        if (vis < 1) {
-            vis = 1;
-        }
-        if (vis > n) {
-            vis = n;
-        }
-        need = vis * CD_POP_ROW + 2;
-    }
-    if (by + need <= UI_SCREEN_H) {
-        *y = by;
-    } else {
-        *y = UI_SCREEN_H - need;
-        if (*y < top) {
-            *y = top;
-        }
-    }
-    *ph = need;
-    *rows = vis;
+    *rows =
+        ui_choice_popup_layout(&box, UI_SCREEN_W, UI_SCREEN_H, CD_POP_ROW, pop_count());
+    *x = box.x;
+    *y = box.y;
+    *pw = box.w;
+    *ph = box.h;
 }
 
 static int
@@ -951,7 +908,7 @@ static void
 inval_list(const UiWindow *w)
 {
     if (w != NULL && w->pop_w > 0 && w->pop_h > 0) {
-        ui_invalidate(w->pop_x, w->pop_y, w->pop_w + UI_SHADOW, w->pop_h + UI_SHADOW);
+        ui_popup_invalidate(w);
         return;
     }
     ui_invalidate_window(w);
@@ -997,8 +954,6 @@ pop_arm(UiWindow *w)
 static void
 cd_pop_dismiss(UiWindow *w)
 {
-    int old_h;
-
     if (w == NULL && window_live()) {
         w = &ui_get()->windows[g_win];
     }
@@ -1009,36 +964,13 @@ cd_pop_dismiss(UiWindow *w)
     if (w == NULL) {
         return;
     }
-    old_h = w->pop_h;
-    if (w->pop_w > 0 && old_h > 0) {
-        ui_invalidate(w->pop_x, w->pop_y, w->pop_w + UI_SHADOW, old_h + UI_SHADOW);
-    }
+    ui_popup_invalidate(w);
     w->pop_open = 0;
     w->pop_x = 0;
     w->pop_y = 0;
     w->pop_w = 0;
     w->pop_h = 0;
     ui_invalidate_window(w);
-}
-
-static void
-pop_reveal(const UiWindow *w, int index)
-{
-    int vis;
-
-    if (index < 0) {
-        return;
-    }
-    vis = pop_rows_fit(w);
-    if (index < g_pop_scroll) {
-        g_pop_scroll = index;
-    }
-    if (index >= g_pop_scroll + vis) {
-        g_pop_scroll = index - vis + 1;
-    }
-    if (g_pop_scroll < 0) {
-        g_pop_scroll = 0;
-    }
 }
 
 static int
@@ -1075,26 +1007,12 @@ pop_text(int i)
 static int
 pop_row_at(const UiWindow *w, int mx, int my)
 {
-    int x, y, pw, ph;
+    UiBox box;
+    int rows;
 
-    pop_rect(w, &x, &y, &pw, &ph);
-    return ui_choice_row_at(x, y, pw, CD_POP_ROW, pop_count(), g_pop_scroll,
-                            pop_rows_fit(w), mx, my);
-}
-
-static void
-pop_edge(UiWindow *w, int row)
-{
-    int vis, n;
-
-    n = pop_count();
-    vis = pop_rows_fit(w);
-    if (row >= 0 && row == g_pop_scroll && g_pop_scroll > 0) {
-        g_pop_scroll--;
-    } else if (row >= 0 && vis > 0 && row == g_pop_scroll + vis - 1
-               && g_pop_scroll + vis < n) {
-        g_pop_scroll++;
-    }
+    pop_place(w, &box.x, &box.y, &box.w, &box.h, &rows);
+    return ui_choice_popup_hit(&box, CD_POP_ROW, pop_count(), g_pop_scroll, rows, mx,
+                               my);
 }
 
 static int g_blink_row;
@@ -1175,7 +1093,7 @@ open_pop(UiWindow *w, int which, int opening_press)
     g_pop_hilite = cur;
     w->pop_dismiss = cd_pop_dismiss;
     pop_arm(w);
-    pop_reveal(w, g_pop_hilite);
+    ui_choice_popup_reveal(g_pop_hilite, pop_rows_fit(w), &g_pop_scroll);
     inval_list(w);
     if (opening_press) {
         ui = ui_get();
@@ -1191,18 +1109,18 @@ pop_key(UiWindow *w, long k)
 
     g_pop_skip = 0;
     n = pop_count();
-    if (k == GrKey_Escape || k == 27) {
+    if (k == UI_KEY_ESCAPE || k == 27) {
         cd_pop_dismiss(w);
         return;
     }
     if (ui_choice_navigate(k, n, &g_pop_hilite)) {
         if (n > 0) {
-            pop_reveal(w, g_pop_hilite);
+            ui_choice_popup_reveal(g_pop_hilite, pop_rows_fit(w), &g_pop_scroll);
             inval_list(w);
         }
         return;
     }
-    if ((k == GrKey_Return || k == '\n' || k == '\r') && g_pop_hilite >= 0) {
+    if ((k == UI_KEY_RETURN || k == '\n' || k == '\r') && g_pop_hilite >= 0) {
         pop_choose(w, g_pop_hilite);
     }
 }
@@ -1223,30 +1141,31 @@ pop_on_button(const UiWindow *w, int mx, int my)
 }
 
 static int
-pop_event(UiWindow *w, GrEvent *ev)
+pop_event(UiWindow *w, const UiInputEvent *ev)
 {
     UiState *ui;
     int row, mx, my;
 
-    mx = (int)ev->p2;
-    my = (int)ev->p3;
-    if (ev->type == GREV_KEY) {
-        pop_key(w, (long)ev->p1);
+    mx = (int)ev->x;
+    my = (int)ev->y;
+    if (ev->type == UI_INPUT_KEY) {
+        pop_key(w, (long)ev->key);
         return 1;
     }
-    if (ev->type == GREV_MMOVE) {
+    if (ev->type == UI_INPUT_MOTION) {
         row = pop_row_at(w, mx, my);
-        pop_edge(w, row);
-        row = pop_row_at(w, mx, my);
-        if (row != g_pop_hilite) {
-            g_pop_hilite = row;
-        }
+        g_pop_hilite = row >= 0 ? row : -1;
         inval_list(w);
         return 1;
     }
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
+    if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_DOWN) {
         row = pop_row_at(w, mx, my);
         g_pop_skip = 0;
+        if (ui_choice_popup_scroll(row, pop_count(), pop_rows_fit(w), &g_pop_scroll)) {
+            g_pop_hilite = -1;
+            inval_list(w);
+            return 1;
+        }
         if (row >= 0) {
             g_pop_hilite = row;
         }
@@ -1256,7 +1175,7 @@ pop_event(UiWindow *w, GrEvent *ev)
         inval_list(w);
         return 1;
     }
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+    if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_UP) {
         row = pop_row_at(w, mx, my);
         row = ui_choice_release(row, g_pop_skip, pop_on_button(w, mx, my));
         g_pop_skip = 0;
@@ -1339,15 +1258,16 @@ draw_cd(UiWindow *w)
                       g_focus == 5 && ui_window_front() == g_win);
     label = status_label();
     fmt_clock(clock, (int)sizeof(clock), media_ms(), media_total_ms());
-    tw = status_text_w(clock);
+    tw = ui_text_measure(UI_FONT_PC8X8, clock, (int)strlen(clock));
     clock_x = cx + cw - CD_PAD - tw;
     if (clock_x > lay.label_x + CD_GAP) {
         ui_clip_push(lay.label_x, lay.text_y, clock_x - CD_GAP - 1, lay.text_y + 7);
-        ui_text_font(&GrFont_PC6x8, lay.label_x, lay.text_y, label, GrBlack(),
-                     GrWhite());
+        ui_text_face(UI_FONT_PC6X8, lay.label_x, lay.text_y, label, ui_color_black(),
+                     ui_color_white());
         ui_clip_pop();
     }
-    ui_text_font(&GrFont_PC8x8, clock_x, lay.text_y, clock, GrBlack(), GrWhite());
+    ui_text_face(UI_FONT_PC8X8, clock_x, lay.text_y, clock, ui_color_black(),
+                 ui_color_white());
     /* Refresh the hanging rectangle before its clip is pushed. */
     sync_pop_rect(w);
 }
@@ -1460,9 +1380,9 @@ cd_step(int dir)
 }
 
 static int
-cd_capture(UiWindow *w, GrEvent *ev)
+cd_capture(UiWindow *w, const UiInputEvent *ev)
 {
-    if (g_pop != POP_NONE || (ev->p1 == ' ' && g_focus != 0 && g_focus != 3)) {
+    if (g_pop != POP_NONE || (ev->key == ' ' && g_focus != 0 && g_focus != 3)) {
         return cd_event(w, ev);
     }
     return 0;
@@ -1495,22 +1415,22 @@ cd_focus_step(int direction)
 }
 
 static int
-cd_event(UiWindow *w, GrEvent *ev)
+cd_event(UiWindow *w, const UiInputEvent *ev)
 {
     UiState *ui;
     int hit, mx, my, step;
     unsigned long ms;
 
-    if (ev->type == GREV_KEY) {
+    if (ev->type == UI_INPUT_KEY) {
         if (g_pop != POP_NONE) {
-            pop_key(w, (long)ev->p1);
+            pop_key(w, (long)ev->key);
             return 1;
         }
-        step = ui_tab_direction(ev);
+        step = ui_input_tab_direction(ev);
         ms = media_ms();
         if (step != 0) {
             cd_focus_step(step);
-        } else if ((ev->p1 == GrKey_Return || ev->p1 == ' ') && g_focus != 3) {
+        } else if ((ev->key == UI_KEY_RETURN || ev->key == ' ') && g_focus != 3) {
             switch (g_focus) {
             case 1:
                 press_play();
@@ -1534,7 +1454,7 @@ cd_event(UiWindow *w, GrEvent *ev)
                 return 0;
             }
         } else if (g_focus == 3 && transport_ready()
-                   && ui_slider_key(ev->p1, media_total_ms(), 5000, &ms)) {
+                   && ui_slider_key(ev->key, media_total_ms(), 5000, &ms)) {
             cd_play_from(ms * 75ul / 1000ul);
         } else {
             return 0;
@@ -1542,16 +1462,16 @@ cd_event(UiWindow *w, GrEvent *ev)
         ui_invalidate_window(w);
         return 1;
     }
-    if (ev->type != GREV_MOUSE && ev->type != GREV_MMOVE) {
+    if (ev->type != UI_INPUT_BUTTON && ev->type != UI_INPUT_MOTION) {
         return 0;
     }
     if (g_pop != POP_NONE) {
         return pop_event(w, ev);
     }
-    mx = (int)ev->p2;
-    my = (int)ev->p3;
+    mx = (int)ev->x;
+    my = (int)ev->y;
     hit = hit_control(w, mx, my);
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
+    if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_DOWN) {
         if (hit != 0) {
             g_focus = hit;
         }
@@ -1579,7 +1499,7 @@ cd_event(UiWindow *w, GrEvent *ev)
         ui_invalidate_window(w);
         return 1;
     }
-    if (ev->type == GREV_MMOVE && g_down != 0) {
+    if (ev->type == UI_INPUT_MOTION && g_down != 0) {
         if (g_down == 3) {
             g_drag_ms = drag_ms(w, mx);
         } else {
@@ -1588,7 +1508,7 @@ cd_event(UiWindow *w, GrEvent *ev)
         ui_invalidate_window(w);
         return 1;
     }
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+    if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_UP) {
         if (g_down == 3) {
             g_drag_ms = drag_ms(w, mx);
             g_dragging = 0;

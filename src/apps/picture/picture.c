@@ -10,7 +10,6 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include <mgrxkeys.h>
 #include "apps/picture/provider.h"
 #include "apps/picture/piccodec.h"
 #include "apps/picture/picprog.h"
@@ -25,10 +24,8 @@
 #include "platform/plat.h"
 #include "platform/perf.h"
 
-/* Do not call GrResetColors or GrSetRGBcolorMode. In 256-color mode
- * the 16 EGA colors stay put. The focused picture owns the other
- * palette slots. Switching pictures replaces those slots. They are
- * not mixed together. */
+/* In 256-color mode the 16 EGA colors stay put. The focused picture
+ * owns the other palette slots. Switching pictures replaces those slots. */
 
 #define PIC_PALETTE_CACHE_BITS 13
 #define PIC_PALETTE_CACHE_SIZE (1u << PIC_PALETTE_CACHE_BITS)
@@ -73,18 +70,18 @@ typedef struct {
      * change keep it, so the oldest window stays the oldest. */
     unsigned opened;
     PicRgb pal[PIC_PAL_MAX];
-    GrColor *px;
+    UiColor *px;
     unsigned char *pix8;
-    /* 15- and 16-bit screens. One packed GrColor in the low 16 bits.
+    /* 15- and 16-bit screens. One packed UiColor in the low 16 bits.
      * Zoom and rotation expand it through picture_pixel. */
     unsigned short *pix16;
     unsigned char *mono;
-    GrColor mono_colors[2];
+    UiColor mono_colors[2];
 } Picture;
 
 /* Writable cells past the 16 EGA colors. One bank for every picture.
  * The focused picture's pal[] is written here. */
-static GrColor g_cells[PIC_PAL_MAX];
+static UiColor g_cells[PIC_PAL_MAX];
 #define PIC_SLIDE_TOKEN 1u
 
 static UiWindow *g_slideshow_window;
@@ -271,30 +268,23 @@ alert_err(int err)
 static int
 reserve_cells(void)
 {
-    GrColor c;
+    UiColorMode mode;
 
-    if (GrColorInfo->RGBmode || GrNumColors() != 256) {
+    if (!ui_get_color_mode(&mode) || !mode.indexed || mode.colors != 256) {
         return 0;
     }
     if (g_ncells > 0) {
         return 1;
     }
-    while (g_ncells < PIC_PAL_MAX) {
-        c = GrAllocCell();
-        if (c == GrNOCOLOR) {
-            break;
-        }
-        g_cells[g_ncells] = c;
-        g_ncells++;
-    }
+    g_ncells = ui_palette_reserve(g_cells, PIC_PAL_MAX);
     return g_ncells > 0;
 }
 
-static GrColor
+static UiColor
 nearest_loaded(Picture *p, int r, int g, int b)
 {
     int i, best_e, err, dr, dg, db;
-    GrColor best;
+    UiColor best;
 
     best = icons_ega(0);
     best_e = 255 * 255 * 3 + 1;
@@ -336,12 +326,12 @@ palette_cache_alloc(void)
     return cache;
 }
 
-static GrColor
+static UiColor
 map_one(Picture *p, uint32_t *cache, int r, int g, int b)
 {
     int ei, i;
     uint32_t key, slot;
-    GrColor c;
+    UiColor c;
 
     ei = ega_index(r, g, b);
     if (ei >= 0) {
@@ -366,7 +356,7 @@ map_one(Picture *p, uint32_t *cache, int r, int g, int b)
     slot =
         (uint32_t)((key >> 8) * UINT32_C(2654435761)) >> (32 - PIC_PALETTE_CACHE_BITS);
     if (cache != NULL && (cache[slot] & UINT32_C(0xffffff00)) == key) {
-        return (GrColor)(cache[slot] & 0xffu);
+        return (UiColor)(cache[slot] & 0xffu);
     }
     c = nearest_loaded(p, r, g, b);
     if (cache != NULL) {
@@ -378,13 +368,17 @@ map_one(Picture *p, uint32_t *cache, int r, int g, int b)
 static int
 map_pixels(Picture *p, unsigned char *rgba)
 {
-    long i, n;
-    int r, g, b, mono, cancelled;
+    UiColorMode mode;
+    long i, j, n, end;
+    int mono, cancelled;
     uint32_t *cache;
 
     n = (long)p->w * (long)p->h;
-    p->palette = GrColorInfo->RGBmode ? 0 : 1;
-    if (n <= 0 || (unsigned long)n > (unsigned long)-1 / sizeof(GrColor)) {
+    if (!ui_get_color_mode(&mode)) {
+        return 2;
+    }
+    p->palette = mode.indexed;
+    if (n <= 0 || (unsigned long)n > (unsigned long)-1 / sizeof(UiColor)) {
         return 2;
     }
     mono = p->mono != NULL ? 1 : pic_pack_mono(rgba, p->w, p->h, &p->mono);
@@ -395,8 +389,13 @@ map_pixels(Picture *p, unsigned char *rgba)
         return 2;
     }
     if (mono) {
-        p->mono_colors[0] = p->palette ? icons_ega(0) : GrAllocColor(0, 0, 0);
-        p->mono_colors[1] = p->palette ? icons_ega(15) : GrAllocColor(255, 255, 255);
+        if (p->palette) {
+            p->mono_colors[0] = icons_ega(0);
+            p->mono_colors[1] = icons_ega(15);
+        } else {
+            ui_color_acquire(0, 0, 0, &p->mono_colors[0]);
+            ui_color_acquire(255, 255, 255, &p->mono_colors[1]);
+        }
         pic_load_set_cancelable(1);
         if (pic_load_codec_note(PIC_PHASE_MAP, "Mapping colors", (unsigned long)n,
                                 (unsigned long)n)) {
@@ -417,27 +416,30 @@ map_pixels(Picture *p, unsigned char *rgba)
         }
         cache = palette_cache_alloc();
     } else {
-        p->px = (GrColor *)pic_block_alloc((unsigned long)n * sizeof(GrColor));
+        p->px = (UiColor *)pic_block_alloc((unsigned long)n * sizeof(UiColor));
         if (p->px == NULL) {
             return 2;
         }
     }
     pic_load_set_cancelable(1);
     cancelled = 0;
-    for (i = 0; i < n; i++) {
-        if ((i & 4095L) == 0
-            && pic_load_codec_note(PIC_PHASE_MAP, "Mapping colors", (unsigned long)i,
-                                   (unsigned long)n)) {
+    for (i = 0; i < n; i = end) {
+        if (pic_load_codec_note(PIC_PHASE_MAP, "Mapping colors", (unsigned long)i,
+                                (unsigned long)n)) {
             cancelled = 1;
             break;
         }
-        r = rgba[i * 4];
-        g = rgba[i * 4 + 1];
-        b = rgba[i * 4 + 2];
+        end = i + (n - i < 4096L ? n - i : 4096L);
         if (p->palette) {
-            p->pix8[i] = (unsigned char)map_one(p, cache, r, g, b);
+            for (j = i; j < end; j++) {
+                const unsigned char *pixel;
+
+                pixel = rgba + j * 4;
+                p->pix8[j] =
+                    (unsigned char)map_one(p, cache, pixel[0], pixel[1], pixel[2]);
+            }
         } else {
-            p->px[i] = GrAllocColor(r, g, b);
+            ui_color_map_rgba(p->px + i, rgba + i * 4, (unsigned)(end - i));
         }
     }
     if (!cancelled) {
@@ -489,7 +491,7 @@ pixel_bytes(const Picture *p)
         return n * 2ul;
     }
     if (p->px != NULL) {
-        return n * (unsigned long)sizeof(GrColor);
+        return n * (unsigned long)sizeof(UiColor);
     }
     return 0;
 }
@@ -537,17 +539,19 @@ log_picture_stage(const char *path, const char *stage, unsigned long started,
 #define JPEG_RGB16   1
 #define JPEG_RGB32   2
 
-/* Palette, packed 16-bit, or full GrColor. -1 when graphics are down. */
+/* Palette, packed 16-bit, or full UiColor. -1 when graphics are down. */
 static int
 jpeg_screen_mode(void)
 {
-    if (GrColorInfo == NULL) {
+    UiColorMode mode;
+
+    if (!ui_get_color_mode(&mode)) {
         return -1;
     }
-    if (!GrColorInfo->RGBmode) {
+    if (mode.indexed) {
         return JPEG_PALETTE;
     }
-    if (GrNumColors() > 0 && GrNumColors() <= (GrColor)65536u) {
+    if (mode.colors > 0 && mode.colors <= 65536u) {
         return JPEG_RGB16;
     }
     return JPEG_RGB32;
@@ -567,7 +571,7 @@ jpeg_pack_row(void *user, int y, int width, int height, const unsigned char *rgb
     JpegPack *jp;
     Picture *p;
     unsigned long n, at;
-    int x, r, g, b;
+    int x;
 
     jp = (JpegPack *)user;
     if (jp == NULL || jp->p == NULL || rgba == NULL || width < 1 || height < 1 || y < 0
@@ -606,11 +610,11 @@ jpeg_pack_row(void *user, int y, int width, int height, const unsigned char *rgb
                 return 0;
             }
         } else {
-            if (n > (unsigned long)-1 / (unsigned long)sizeof(GrColor)) {
+            if (n > (unsigned long)-1 / (unsigned long)sizeof(UiColor)) {
                 jp->err = 2;
                 return 0;
             }
-            p->px = (GrColor *)pic_block_alloc(n * (unsigned long)sizeof(GrColor));
+            p->px = (UiColor *)pic_block_alloc(n * (unsigned long)sizeof(UiColor));
             if (p->px == NULL) {
                 jp->err = 2;
                 return 0;
@@ -620,18 +624,18 @@ jpeg_pack_row(void *user, int y, int width, int height, const unsigned char *rgb
                  pic_log_used_kb());
     }
     at = (unsigned long)y * (unsigned long)width;
-    for (x = 0; x < width; x++) {
-        r = rgba[(unsigned long)x * 4ul];
-        g = rgba[(unsigned long)x * 4ul + 1ul];
-        b = rgba[(unsigned long)x * 4ul + 2ul];
-        if (jp->mode == JPEG_RGB16) {
-            p->pix16[at + (unsigned long)x] = (unsigned short)GrAllocColorID(r, g, b);
-        } else if (jp->mode == JPEG_PALETTE) {
+    if (jp->mode == JPEG_RGB16) {
+        ui_color_pack_rgba16(p->pix16 + at, rgba, (unsigned)width);
+    } else if (jp->mode == JPEG_PALETTE) {
+        for (x = 0; x < width; x++) {
+            const unsigned char *pixel;
+
+            pixel = rgba + (unsigned long)x * 4ul;
             p->pix8[at + (unsigned long)x] =
-                (unsigned char)map_one(p, jp->cache, r, g, b);
-        } else {
-            p->px[at + (unsigned long)x] = GrAllocColorID(r, g, b);
+                (unsigned char)map_one(p, jp->cache, pixel[0], pixel[1], pixel[2]);
         }
+    } else {
+        ui_color_pack_rgba(p->px + at, rgba, (unsigned)width);
     }
     if (pic_load_codec_note(PIC_PHASE_MAP, "Mapping colors", (unsigned long)(y + 1),
                             (unsigned long)height)) {
@@ -739,7 +743,7 @@ static int g_restoring;
 static unsigned long
 picture_load_clock(void)
 {
-    return (unsigned long)GrMsecTime();
+    return (unsigned long)ui_now_ms();
 }
 
 static void
@@ -1452,13 +1456,13 @@ sync_picture_size(UiWindow *w)
     clamp_pic_scroll(w);
 }
 
-static GrColor *g_row;
+static UiColor *g_row;
 static int g_row_n;
 
-static GrColor *
+static UiColor *
 row_buf(int n)
 {
-    GrColor *grown;
+    UiColor *grown;
 
     if (n < 1) {
         n = 1;
@@ -1466,7 +1470,7 @@ row_buf(int n)
     if (g_row != NULL && n <= g_row_n) {
         return g_row;
     }
-    grown = (GrColor *)realloc(g_row, (size_t)n * sizeof(GrColor));
+    grown = (UiColor *)realloc(g_row, (size_t)n * sizeof(UiColor));
     if (grown == NULL) {
         return NULL;
     }
@@ -1495,7 +1499,7 @@ picture_close(UiWindow *w)
 }
 
 /* Read through the storage format so zoom and rotation share one path. */
-static GrColor
+static UiColor
 picture_pixel(const Picture *p, int x, int y)
 {
     unsigned long i;
@@ -1505,7 +1509,7 @@ picture_pixel(const Picture *p, int x, int y)
         return p->mono_colors[(p->mono[i >> 3] >> (7ul - (i & 7ul))) & 1u];
     }
     if (p->pix16 != NULL) {
-        return (GrColor)p->pix16[i];
+        return (UiColor)p->pix16[i];
     }
     if (p->pix8 != NULL) {
         return p->pix8[i];
@@ -1517,7 +1521,7 @@ static void
 picture_draw_body(UiWindow *w)
 {
     Picture *p;
-    GrColor *row;
+    UiColor *row;
     const unsigned short *src16;
     const unsigned char *src8;
     int cx, cy, cw, ch;
@@ -1529,7 +1533,7 @@ picture_draw_body(UiWindow *w)
     fullscreen = ui_get()->fullscreen == w;
     if (fullscreen) {
         /* Hardware black. Dark mode must not turn the field white. */
-        GrFilledBox(0, 0, UI_SCREEN_W - 1, UI_SCREEN_H - 1, ui_hw_black());
+        ui_fill_rect(0, 0, UI_SCREEN_W - 1, UI_SCREEN_H - 1, ui_hw_black());
     }
     p = (Picture *)w->model;
     if (p == NULL || !picture_has_pixels(p) || p->w <= 0 || p->h <= 0) {
@@ -1587,7 +1591,7 @@ picture_draw_body(UiWindow *w)
      * a scaled Fit or Fill view. */
     sx0 = cx + ox + (x0 - scroll_x);
     sy0 = cy + oy + (y0 - scroll_y);
-    GrGetClipBox(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
+    ui_clip_get(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
     if (!ui_clip_span(sx0, x0, x1, clip_x1, clip_x2, &x0, &x1)
         || !ui_clip_span(sy0, y0, y1, clip_y1, clip_y2, &y0, &y1)) {
         return;
@@ -1597,8 +1601,7 @@ picture_draw_body(UiWindow *w)
         for (y = y0; y < y1; y++) {
             dx = cx + ox + (x0 - scroll_x);
             dy = cy + oy + (y - scroll_y);
-            GrPutScanline(dx, dx + (x1 - x0) - 1, dy, p->px + (long)y * p->w + x0,
-                          GrWRITE);
+            ui_draw_scanline(dx, dy, p->px + (long)y * p->w + x0, x1 - x0);
         }
         return;
     }
@@ -1622,7 +1625,7 @@ picture_draw_body(UiWindow *w)
             }
             dx = cx + ox + (x0 - scroll_x);
             dy = cy + oy + (y - scroll_y);
-            GrPutScanline(dx, dx + (x1 - x0) - 1, dy, row, GrWRITE);
+            ui_draw_scanline(dx, dy, row, x1 - x0);
         }
         return;
     }
@@ -1663,7 +1666,7 @@ picture_draw_body(UiWindow *w)
         }
         dx = cx + ox + (x0 - scroll_x);
         dy = cy + oy + (y - scroll_y);
-        GrPutScanline(dx, dx + (x1 - x0) - 1, dy, row, GrWRITE);
+        ui_draw_scanline(dx, dy, row, x1 - x0);
     }
 }
 
@@ -1676,60 +1679,61 @@ picture_draw(UiWindow *w)
 }
 
 static int
-picture_event(UiWindow *w, GrEvent *ev)
+picture_event(UiWindow *w, const UiInputEvent *ev)
 {
     Picture *p;
     int k, step, cx, cy, cw, ch;
 
-    if (w == NULL || ev == NULL || ev->type != GREV_KEY || ui_get()->fullscreen == w) {
+    if (w == NULL || ev == NULL || ev->type != UI_INPUT_KEY
+        || ui_get()->fullscreen == w) {
         return 0;
     }
     p = (Picture *)w->model;
     if (p == NULL) {
         return 0;
     }
-    k = (int)ev->p1;
-    if (k == GrKey_Shift_Left) {
-        k = GrKey_Left;
-    } else if (k == GrKey_Shift_Right) {
-        k = GrKey_Right;
-    } else if (k == GrKey_Shift_Up) {
-        k = GrKey_Up;
-    } else if (k == GrKey_Shift_Down) {
-        k = GrKey_Down;
-    } else if (k == GrKey_Shift_PageUp) {
-        k = GrKey_PageUp;
-    } else if (k == GrKey_Shift_PageDown) {
-        k = GrKey_PageDown;
-    } else if (k == GrKey_Shift_Home) {
-        k = GrKey_Home;
-    } else if (k == GrKey_Shift_End) {
-        k = GrKey_End;
+    k = (int)ev->key;
+    if (k == UI_KEY_SHIFT_LEFT) {
+        k = UI_KEY_LEFT;
+    } else if (k == UI_KEY_SHIFT_RIGHT) {
+        k = UI_KEY_RIGHT;
+    } else if (k == UI_KEY_SHIFT_UP) {
+        k = UI_KEY_UP;
+    } else if (k == UI_KEY_SHIFT_DOWN) {
+        k = UI_KEY_DOWN;
+    } else if (k == UI_KEY_SHIFT_PAGE_UP) {
+        k = UI_KEY_PAGE_UP;
+    } else if (k == UI_KEY_SHIFT_PAGE_DOWN) {
+        k = UI_KEY_PAGE_DOWN;
+    } else if (k == UI_KEY_SHIFT_HOME) {
+        k = UI_KEY_HOME;
+    } else if (k == UI_KEY_SHIFT_END) {
+        k = UI_KEY_END;
     }
     sync_picture_size(w);
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     (void)cx;
     (void)cy;
-    if (k == GrKey_Home) {
+    if (k == UI_KEY_HOME) {
         w->scroll_x = 0;
         w->scroll_y = 0;
-    } else if (k == GrKey_End) {
+    } else if (k == UI_KEY_END) {
         w->scroll_x = w->content_w;
         w->scroll_y = w->content_h;
-    } else if (k == GrKey_Left) {
+    } else if (k == UI_KEY_LEFT) {
         w->scroll_x -= 16;
-    } else if (k == GrKey_Right) {
+    } else if (k == UI_KEY_RIGHT) {
         w->scroll_x += 16;
-    } else if (k == GrKey_Up) {
+    } else if (k == UI_KEY_UP) {
         w->scroll_y -= 16;
-    } else if (k == GrKey_Down) {
+    } else if (k == UI_KEY_DOWN) {
         w->scroll_y += 16;
-    } else if (k == GrKey_PageUp || k == GrKey_PageDown) {
+    } else if (k == UI_KEY_PAGE_UP || k == UI_KEY_PAGE_DOWN) {
         step = ch - 16;
         if (step < 16) {
             step = 16;
         }
-        if (k == GrKey_PageUp) {
+        if (k == UI_KEY_PAGE_UP) {
             w->scroll_y -= step;
         } else {
             w->scroll_y += step;
@@ -1813,7 +1817,7 @@ attach_picture(Picture *p)
     w->model = p;
     w->draw_content = picture_draw;
     w->draw_fullscreen = picture_draw;
-    w->event_content = picture_event;
+    ui_window_set_input(w, picture_event);
     w->location = picture_location;
     set_title(w, p->path);
     layout_picture_window(w);
@@ -1965,6 +1969,7 @@ offer_replace_oldest(const char *logical)
 static int
 picture_open_path_impl(const char *logical, uint32_t supplied)
 {
+    UiColorMode mode;
     Picture *p;
     char spill[FS_PATH_N];
     const char *from;
@@ -1978,7 +1983,7 @@ picture_open_path_impl(const char *logical, uint32_t supplied)
         ui_zoom_cancel();
         return -1;
     }
-    if (GrNumColors() < 256) {
+    if (!ui_get_color_mode(&mode) || mode.colors < 256) {
         ui_zoom_cancel();
         ui_error("Pictures need 256 colors or more.");
         return -1;
@@ -2137,6 +2142,7 @@ picture_display_will(void)
 void
 picture_rebind(void)
 {
+    UiColorMode mode;
     UiState *ui;
     UiWindow *w;
     Picture *p, *fresh;
@@ -2163,7 +2169,7 @@ picture_rebind(void)
     if (!any) {
         return;
     }
-    if (GrNumColors() < 256) {
+    if (!ui_get_color_mode(&mode) || mode.colors < 256) {
         for (i = UI_MAX_WINDOWS - 1; i >= 0; i--) {
             if (ui->windows[i].in_use && ui->windows[i].kind == UI_WK_PICTURE) {
                 close_at(i, 0);
@@ -2316,10 +2322,11 @@ picture_front_is(void)
 static void
 picture_sync_palette(void)
 {
+    UiColorMode mode;
     Picture *p;
     int i;
 
-    if (GrColorInfo == NULL || GrColorInfo->RGBmode || GrNumColors() != 256) {
+    if (!ui_get_color_mode(&mode) || !mode.indexed || mode.colors != 256) {
         return;
     }
     p = front_picture(NULL);
@@ -2331,10 +2338,9 @@ picture_sync_palette(void)
     }
     for (i = 0; i < g_ncells; i++) {
         if (i < p->ncolors) {
-            GrSetColor(g_cells[i], (int)p->pal[i].r, (int)p->pal[i].g,
-                       (int)p->pal[i].b);
+            ui_palette_set(g_cells[i], p->pal[i].r, p->pal[i].g, p->pal[i].b);
         } else {
-            GrSetColor(g_cells[i], 0, 0, 0);
+            ui_palette_set(g_cells[i], 0, 0, 0);
         }
     }
     g_shown_serial = p->serial;
@@ -2645,7 +2651,7 @@ picture_replace_path(UiWindow *w, const char *logical)
     err = swap_picture(w, logical, p->zoom, oldpath);
     ui_cursor_end_wait();
     if (err == 0 && w == g_slideshow_window && picture_slideshow_running()) {
-        g_slideshow_deadline = (unsigned long)GrMsecTime() + g_slideshow_interval;
+        g_slideshow_deadline = (unsigned long)ui_now_ms() + g_slideshow_interval;
     }
     if (err < 0) {
         ui_error(fs_err_text(-err));
@@ -2746,6 +2752,9 @@ picture_slideshow_set(int seconds)
     UiWindow *w;
 
     if (seconds == 0) {
+        if (picture_slideshow_running()) {
+            ui_cursor_fullscreen_idle(0);
+        }
         g_slideshow_window = NULL;
         g_slideshow_interval = 0;
         app_module_cancel_id("PICTURE.APP", PIC_SLIDE_TOKEN);
@@ -2761,7 +2770,8 @@ picture_slideshow_set(int seconds)
     if (ui_get()->fullscreen == w) {
         g_slideshow_window = w;
         g_slideshow_interval = (unsigned long)seconds * 1000UL;
-        g_slideshow_deadline = (unsigned long)GrMsecTime() + g_slideshow_interval;
+        g_slideshow_deadline = (unsigned long)ui_now_ms() + g_slideshow_interval;
+        ui_cursor_fullscreen_idle(5000);
         (void)app_module_schedule_id("PICTURE.APP", PIC_SLIDE_TOKEN,
                                      (uint32_t)g_slideshow_interval,
                                      DF_APP_WORK_NORMAL);
@@ -2796,7 +2806,7 @@ picture_slideshow_tick(void)
         return;
     }
     due = g_slideshow_deadline;
-    if (!slideshow_can_advance() || (long)((unsigned long)GrMsecTime() - due) < 0) {
+    if (!slideshow_can_advance() || (long)((unsigned long)ui_now_ms() - due) < 0) {
         return;
     }
     started = plat_msec();
@@ -2999,7 +3009,7 @@ picture_app_loop(void *state, const DfAppWorkEvent *work)
         g_slideshow_window = NULL;
         return;
     }
-    now = (unsigned long)GrMsecTime();
+    now = (unsigned long)ui_now_ms();
     due = g_slideshow_deadline;
     if (!slideshow_can_advance() || (long)(now - due) < 0) {
         if ((long)(now - due) < 0) {
@@ -3015,7 +3025,7 @@ picture_app_loop(void *state, const DfAppWorkEvent *work)
     if (!picture_slideshow_running() || g_slideshow_deadline == due) {
         return;
     }
-    now = (unsigned long)GrMsecTime();
+    now = (unsigned long)ui_now_ms();
     if ((long)(now - g_slideshow_deadline) < 0) {
         delay = g_slideshow_deadline - now;
     } else {
@@ -3037,13 +3047,9 @@ picture_app_closed(void *state, DfAppWindow window, uint32_t reason)
 static void
 picture_app_shutdown(void *state)
 {
-    int i;
-
     (void)state;
     picture_load_close();
-    for (i = 0; i < g_ncells; i++) {
-        GrFreeCell(g_cells[i]);
-    }
+    ui_palette_release(g_cells, g_ncells);
     g_ncells = 0;
     g_shown_serial = 0;
     g_slideshow_window = NULL;

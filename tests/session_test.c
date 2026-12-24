@@ -24,6 +24,18 @@ static char opened[UI_MAX_WINDOWS][UI_PATH_N];
 static char last_log[1024];
 static unsigned long clock_now;
 
+int
+ui_screen_width(void)
+{
+    return mode.width;
+}
+
+int
+ui_screen_height(void)
+{
+    return mode.height;
+}
+
 UiState *
 ui_get(void)
 {

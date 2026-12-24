@@ -247,6 +247,8 @@ int plat_audio_ready(void);
 int plat_audio_write(const void *pcm, int bytes);
 /* Poll the end of a PCM stream. 1 is pending, 0 is done, -1 is failure. */
 int plat_audio_drain(void);
+/* Elapsed PCM stream time, excluding queued frames. Negative if unavailable. */
+long plat_audio_position_ms(void);
 void plat_audio_silence(void);
 /* Freeze the open device without rewinding. Resume continues it.
  * A pause while the device is closed, and a second pause, do nothing.

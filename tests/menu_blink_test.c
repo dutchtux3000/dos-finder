@@ -6,12 +6,21 @@
 #include "ui/finderui.h"
 #include "shell/menus.h"
 #include "platform/plat.h"
+#include "platform/plat_input.h"
 
 static UiState state;
 static int frames, waits, commands, beeps, shortcut;
 static int expected_frames;
 static int phase_ms, phase_ticks, idle_ticks;
-static int blink_probe, probe_inverted;
+static int blink_probe, probe_inverted, slow_yield;
+static unsigned long clock_ms;
+unsigned long __wrap_plat_msec(void);
+
+unsigned long
+__wrap_plat_msec(void)
+{
+    return clock_ms;
+}
 
 GrFont GrFont_PC8x8;
 
@@ -71,6 +80,16 @@ probe_paint(int inverted, void *ctx)
     probe_inverted = inverted;
 }
 
+static void
+check_phase(void)
+{
+    if (slow_yield) {
+        assert(phase_ms == 55 && phase_ticks == 2);
+    } else {
+        assert(phase_ms == 50 && phase_ticks >= 5);
+    }
+}
+
 void
 ui_frame(void)
 {
@@ -82,7 +101,7 @@ ui_frame(void)
         assert(state.menu_hilite == (frames % 2 == 0 ? -1 : 0));
     }
     if (frames > 0) {
-        assert(phase_ms == 50 && phase_ticks >= 5);
+        check_phase();
     } else {
         assert(phase_ms == 0 && phase_ticks == 0);
     }
@@ -98,14 +117,18 @@ ui_idle_tick(void)
     phase_ticks++;
 }
 void
-GrSleep(int msec)
+plat_pause_ms(int msec)
 {
     assert(msec > 0 && msec <= 10);
     assert(state.menu_open == 0 && commands == 0);
     assert(phase_ticks > 0);
+    if (slow_yield) {
+        msec = 55;
+    }
+    clock_ms += msec;
     phase_ms += msec;
     waits++;
-    assert(phase_ms <= 50);
+    assert(phase_ms <= (slow_yield ? 55 : 50));
     assert(waits * 10 <= 300);
 }
 void
@@ -126,7 +149,7 @@ handle_command(int cmd)
     assert(state.menu_open == -1);
     assert(frames == expected_frames);
     if (expected_frames > 0) {
-        assert(phase_ms == 50 && phase_ticks >= 5);
+        check_phase();
     } else {
         assert(phase_ms == 0 && waits == 0 && idle_ticks == 0);
     }
@@ -153,12 +176,75 @@ reset_menu(int count)
     ui_menu_set_blink(count);
 }
 
+static int clock_reads, clock_fail, wall_second, hundredths;
+static long keyboard_deadline;
+
+long
+GrMsecTime(void)
+{
+    return (long)clock_ms;
+}
+
+int
+plat_local_now(int *year, int *month, int *day, int *hour, int *minute, int *second,
+               int *hund)
+{
+    ++clock_reads;
+    if (clock_fail) return -1;
+    *year = 2026;
+    *month = *day = 1;
+    *hour = *minute = 0;
+    *second = wall_second;
+    *hund = hundredths;
+    return 0;
+}
+
+long
+ui_keyboard_wake_ms(long until)
+{
+    return keyboard_deadline && keyboard_deadline < until ? keyboard_deadline : until;
+}
+
+long
+ui_redraw_debug_wake(long until)
+{
+    return until;
+}
+
+static void
+test_clock_wake(void)
+{
+    clock_ms = 1000;
+    wall_second = 58;
+    hundredths = 75;
+    assert(ui_clock_wake_ms() == 2250);
+    clock_ms = 1100;
+    keyboard_deadline = 1150;
+    assert(ui_clock_wake_ms() == keyboard_deadline);
+    keyboard_deadline = 0;
+    assert(ui_clock_wake_ms() == 2250 && clock_reads == 1);
+    clock_ms = 1250;
+    wall_second = 59;
+    hundredths = 0;
+    assert(ui_clock_wake_ms() == 2250 && clock_reads == 2);
+    clock_ms = 2250;
+    clock_fail = 1;
+    assert(ui_clock_wake_ms() == 3250);
+    clock_fail = 0;
+    wall_second = 0;
+    assert(ui_clock_wake_ms() == 62250 && clock_reads == 4);
+    clock_ms = 100;
+    assert(ui_clock_wake_ms() == 60100 && clock_reads == 5);
+    clock_ms = 0;
+}
+
 int
 main(void)
 {
     GrEvent ev;
     int count, mouse, x, y, w, h;
 
+    test_clock_wake();
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_KEY;
     ev.p1 = GrKey_Return;
@@ -223,6 +309,12 @@ main(void)
         }
     }
     blink_probe = 0;
+    reset_menu(3);
+    slow_yield = 1;
+    ev.p1 = GrKey_Return;
+    assert(ui_menu_handle_key(&ev));
+    assert(commands == 1 && waits == frames && idle_ticks == frames * 2);
+    slow_yield = 0;
     reset_menu(0);
     state.nmenus = 2;
     strcpy(state.menus[1].title, "Edit");

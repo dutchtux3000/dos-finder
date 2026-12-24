@@ -24,6 +24,7 @@
 #include "fs/fs.h"
 #include "platform/perf.h"
 #include "platform/plat.h"
+#include "platform/plat_input.h"
 #include "platform/plat_clip.h"
 
 static int g_drop_kind;
@@ -128,6 +129,18 @@ enum {
 static const char *g_ctl_items[CTL_POP_N] = {"Folder", "Document", "Picture",
                                              "Archive"};
 
+static const char *const g_ctl_choices[] = {
+    "Folder",      "Document",    "Picture",       "Archive",      "Text",
+    "Program",     "Batch file",  "Font",          "Palette",      "Bitmap",
+    "JPEG",        "PNG",         "GIF",           "TIFF",         "PCX",
+    "Photo CD",    "Wave audio",  "MP3 audio",     "MIDI",         "Tracker module",
+    "Audio CD",    "ZIP archive", "Disk image",    "Readme",       "Help topic",
+    "License",     "Shortcut",    "Configuration", "Network file", "Printer",
+    "Floppy disk", "Hard disk",   "CD-ROM",        "Application",
+};
+#define CTL_CHOICE_N (sizeof(g_ctl_choices) / sizeof(g_ctl_choices[0]))
+
+static int g_ctl_pop_top;
 static int g_ctl_media_on;
 static int g_ctl_track;
 static int g_ctl_playing;
@@ -585,10 +598,10 @@ static const struct {
 
 #define G_ASSET_GLYPH_N ((int)(sizeof(g_asset_glyphs) / sizeof(g_asset_glyphs[0])))
 #define G_ASSET_GLYPH_ROWS ((G_ASSET_GLYPH_N + 2) / 3)
-#define G_ASSET_ICON_N 29
+#define G_ASSET_ICON_N 30
 #define G_ASSET_ICON_ROWS ((G_ASSET_ICON_N + 5) / 6)
 #define G_ASSET_W 564
-#define G_ASSET_H (184 + G_ASSET_GLYPH_ROWS * 40 + G_ASSET_ICON_ROWS * 78)
+#define G_ASSET_H (228 + G_ASSET_GLYPH_ROWS * 40 + G_ASSET_ICON_ROWS * 78)
 
 static void
 draw_assets(UiWindow *w)
@@ -614,6 +627,11 @@ draw_assets(UiWindow *w)
         g_asset_glyphs[i].draw(gx + 40, gy + 18, 1);
     }
     y += G_ASSET_GLYPH_ROWS * 40 + 12;
+    ui_text(x, y, "List sort arrows", GrBlack(), GrWhite());
+    ui_draw_list_heading(x, y + 20, x + 120, "Ascending", 1, 0);
+    ui_draw_list_heading(x + 132, y + 20, x + 252, "Descending", 1, 1);
+    ui_draw_list_heading(x + 264, y + 20, x + 384, "Unsorted", 0, 0);
+    y += 44;
     ui_text(x, y, "Labels", GrBlack(), GrWhite());
     ui_draw_label(x + 90, y + 18, "Plain", 0);
     ui_draw_label(x + 180, y + 18, "Selected", 1);
@@ -675,6 +693,8 @@ draw_assets(UiWindow *w)
     names[27] = "Network";
     icons[28] = icon_power();
     names[28] = "Computer";
+    icons[29] = icon_movie();
+    names[29] = "Movie";
     for (i = 0; i < G_ASSET_ICON_N; i++) {
         ui_icon_blit(x + (i % 6) * 88, y + (i / 6) * 78, icons[i], 0);
         ui_text_font(&GrFont_PC8x8, x + (i % 6) * 88, y + (i / 6) * 78 + 34, names[i],
@@ -863,56 +883,55 @@ ctl_draw_test(const CtlLay *L)
 static int
 ctl_pop_count(void)
 {
-    return g_ctl_pop ? CTL_POP_N : 0;
+    return g_ctl_pop ? CTL_CHOICE_N : 0;
 }
 
-static void
+static int
 ctl_pop_rect(const CtlLay *L, int *x, int *y, int *pw, int *ph)
 {
-    *x = L->pop_x;
-    *y = L->pop_y;
-    *pw = CTL_POP_W;
-    *ph = CTL_POP_N * CTL_POP_ROW + 2;
-    if (*y + *ph + UI_SHADOW > UI_SCREEN_H) {
-        *y = UI_SCREEN_H - *ph - UI_SHADOW;
-    }
-    if (*y < UI_MENUBAR_H) {
-        *y = UI_MENUBAR_H;
-    }
-    if (*x + *pw + UI_SHADOW > UI_SCREEN_W) {
-        *x = UI_SCREEN_W - *pw - UI_SHADOW;
-    }
-    if (*x < 0) {
-        *x = 0;
-    }
+    UiBox box;
+    int rows;
+
+    box.x = L->pop_x;
+    box.y = L->pop_y;
+    box.w = CTL_POP_W;
+    rows = ui_choice_popup_layout(&box, UI_SCREEN_W, UI_SCREEN_H, CTL_POP_ROW,
+                                  CTL_CHOICE_N);
+    *x = box.x;
+    *y = box.y;
+    *pw = box.w;
+    *ph = box.h;
+    return rows;
 }
 
 static int
 ctl_pop_row(const CtlLay *L, int mx, int my)
 {
-    int x, y, pw, ph;
+    UiBox box;
+    int rows;
 
     if (!g_ctl_pop) return -1;
-    ctl_pop_rect(L, &x, &y, &pw, &ph);
-    return ui_choice_row_at(x, y, pw, CTL_POP_ROW, CTL_POP_N, 0, CTL_POP_N, mx, my);
+    rows = ctl_pop_rect(L, &box.x, &box.y, &box.w, &box.h);
+    return ui_choice_popup_hit(&box, CTL_POP_ROW, CTL_CHOICE_N, g_ctl_pop_top, rows, mx,
+                               my);
 }
 
 static const char *
 choice_label(void *ctx, int index)
 {
     (void)ctx;
-    return g_ctl_items[index];
+    return g_ctl_choices[index];
 }
 
 static void
 ctl_draw_pop(const CtlLay *L)
 {
-    int x, y, pw, ph;
+    int x, y, pw, ph, rows;
 
     if (!g_ctl_pop) return;
-    ctl_pop_rect(L, &x, &y, &pw, &ph);
-    ui_draw_choice_list(x, y, pw, CTL_POP_ROW, CTL_POP_N, 0, CTL_POP_N, g_ctl_choice,
-                        g_ctl_hilite, choice_label, NULL);
+    rows = ctl_pop_rect(L, &x, &y, &pw, &ph);
+    ui_draw_choice_list(x, y, pw, CTL_POP_ROW, CTL_CHOICE_N, g_ctl_pop_top, rows,
+                        g_ctl_choice, g_ctl_hilite, choice_label, NULL);
 }
 
 static void
@@ -1051,8 +1070,8 @@ draw_controls(UiWindow *w)
                  "Progress", GrBlack(), GrWhite());
 
     if (!g_ctl_pop) {
-        ui_draw_popup(L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H, g_ctl_items[g_ctl_choice],
-                      0, focus == CTL_POP);
+        ui_draw_popup(L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H,
+                      g_ctl_choices[g_ctl_choice], 0, focus == CTL_POP);
     }
     ui_field_draw(L.field_x, L.field_y, L.field_w, L.field_h, g_ctl_text, &g_ctl_field);
 
@@ -1172,7 +1191,7 @@ ctl_choose(UiWindow *w, int row)
 {
     char buf[48];
 
-    if (row < 0 || row >= CTL_POP_N) {
+    if (row < 0 || row >= (int)CTL_CHOICE_N) {
         ctl_pop_close(w);
         return;
     }
@@ -1182,7 +1201,7 @@ ctl_choose(UiWindow *w, int row)
     ui_choice_blink(ctl_blink_paint, NULL);
     g_ctl_choice = row;
     ctl_pop_close(w);
-    sprintf(buf, "list %s", g_ctl_items[row]);
+    sprintf(buf, "list %s", g_ctl_choices[row]);
     note(buf);
 }
 
@@ -1191,8 +1210,10 @@ ctl_open_pop(UiWindow *w, int opening_press)
 {
     UiState *ui;
     CtlLay L;
+    int rows;
 
     g_ctl_pop = 1;
+    g_ctl_pop_top = 0;
     g_ctl_hilite = -1;
     g_ctl_arm = g_ctl_skip = opening_press;
     g_ctl_hit = CTL_NONE;
@@ -1201,7 +1222,8 @@ ctl_open_pop(UiWindow *w, int opening_press)
         w->pop_open = 1;
         w->pop_dismiss = ctl_pop_dismiss;
         ctl_lay(w, &L);
-        ctl_pop_rect(&L, &w->pop_x, &w->pop_y, &w->pop_w, &w->pop_h);
+        rows = ctl_pop_rect(&L, &w->pop_x, &w->pop_y, &w->pop_w, &w->pop_h);
+        ui_choice_popup_reveal(g_ctl_choice, rows, &g_ctl_pop_top);
     }
     ui = ui_get();
     if (opening_press) {
@@ -1334,7 +1356,9 @@ ctl_sample(int mx, int my, long t)
 static int
 ctl_pop_key(UiWindow *w, long k)
 {
-    int n, previous = g_ctl_hilite;
+    CtlLay L;
+    UiBox box;
+    int rows, n, previous = g_ctl_hilite;
 
     g_ctl_arm = 0;
     g_ctl_skip = 0;
@@ -1345,6 +1369,9 @@ ctl_pop_key(UiWindow *w, long k)
     }
     if (ui_choice_navigate(k, n, &g_ctl_hilite)) {
         if (previous != g_ctl_hilite) {
+            ctl_lay(w, &L);
+            rows = ctl_pop_rect(&L, &box.x, &box.y, &box.w, &box.h);
+            ui_choice_popup_reveal(g_ctl_hilite, rows, &g_ctl_pop_top);
             ui_mark_dirty();
         }
         return 1;
@@ -1384,11 +1411,18 @@ static void
 ctl_press(UiWindow *w, int mx, int my, long t, int shift)
 {
     CtlLay L;
-    int idx, hit, row;
+    UiBox box;
+    int idx, hit, row, rows;
 
     ctl_lay(w, &L);
     if (g_ctl_pop) {
         row = ctl_pop_row(&L, mx, my);
+        rows = ctl_pop_rect(&L, &box.x, &box.y, &box.w, &box.h);
+        if (ui_choice_popup_scroll(row, CTL_CHOICE_N, rows, &g_ctl_pop_top)) {
+            g_ctl_hilite = -1;
+            ui_popup_invalidate(w);
+            return;
+        }
         if (row >= 0) {
             g_ctl_hilite = row;
             g_ctl_arm = 1;
@@ -1447,9 +1481,10 @@ ctl_move(UiWindow *w, int mx, int my)
     ctl_lay(w, &L);
     if (g_ctl_pop) {
         row = ctl_pop_row(&L, mx, my);
-        if (g_ctl_skip
-            && (row == 0
-                || ui_in_rect(mx, my, L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H))) {
+        if (row < 0
+            || (g_ctl_skip
+                && (row == g_ctl_pop_top
+                    || ui_in_rect(mx, my, L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H)))) {
             row = -1;
         }
         if (row != g_ctl_hilite) {
@@ -1551,10 +1586,11 @@ ctl_release(UiWindow *w, int mx, int my)
         row = ctl_pop_row(&L, mx, my);
         on_btn = ui_in_rect(mx, my, L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H);
         g_ctl_arm = 0;
-        row = ui_choice_release(row, g_ctl_skip, on_btn);
+        row =
+            ui_choice_release(row < 0 ? row : row - g_ctl_pop_top, g_ctl_skip, on_btn);
         g_ctl_skip = 0;
         if (row >= 0) {
-            ctl_choose(w, row);
+            ctl_choose(w, row + g_ctl_pop_top);
         } else if (row != UI_CHOICE_KEEP) {
             ctl_pop_close(w);
         }
@@ -2159,7 +2195,7 @@ pump(int ms)
             return 1;
         }
         slice = ms > 40 ? 40 : ms;
-        GrSleep(slice);
+        plat_pause_ms(slice);
         ms -= slice;
     }
     return ui_progress_cancelled();
@@ -2233,7 +2269,7 @@ demo_wait(void)
     note("wait cursor for 1.5s");
     ui_frame();
     ui_cursor_begin_wait();
-    GrSleep(1500);
+    plat_pause_ms(1500);
     ui_cursor_end_wait();
     note("wait cursor done");
 }

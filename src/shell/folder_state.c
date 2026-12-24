@@ -138,8 +138,9 @@ kind_rank(const FolderRecord *e)
     return fs_name_kind(e->label, e->attr);
 }
 
-static int
-cmp_ent(const FolderRecord *a, const FolderRecord *b, int sort, int dir)
+int
+folder_record_compare(const FolderRecord *a, const FolderRecord *b, int sort,
+                      int descending)
 {
     int r, ka, kb, da, db;
     /* Folders stay above files for every column and both directions. */
@@ -181,7 +182,7 @@ cmp_ent(const FolderRecord *a, const FolderRecord *b, int sort, int dir)
         r = plat_natcasecmp(a->label, b->label);
         break;
     }
-    if (dir) {
+    if (descending) {
         r = -r;
     }
     return r;
@@ -211,7 +212,9 @@ folder_state_sort(FolderView *m)
     }
     for (i = 0; i < m->n; i++) {
         for (j = i + 1; j < m->n; j++) {
-            if (cmp_ent(m->ents[j].file, m->ents[i].file, m->sort, m->sort_dir) < 0) {
+            if (folder_record_compare(m->ents[j].file, m->ents[i].file, m->sort,
+                                      m->sort_dir)
+                < 0) {
                 tmp = m->ents[i];
                 m->ents[i] = m->ents[j];
                 m->ents[j] = tmp;
@@ -239,21 +242,13 @@ folder_state_sort(FolderView *m)
 }
 
 void
-folder_state_choose_column(FolderView *m, int sort, int from_list)
+folder_state_choose_column(FolderView *m, int sort)
 {
     if (m == NULL) {
         return;
     }
-    /* A new folder is already name, ascending. Treating "same column"
-     * as a toggle would turn A-Z into Z-A the first time icon view
-     * becomes a list. */
-    if (from_list && m->sort == sort) {
-        m->sort_dir = !m->sort_dir;
-    } else {
-        m->sort = sort;
-        m->sort_dir = 0;
-    }
-    m->view = 1;
+    m->sort_dir = m->sort == sort && !m->sort_dir;
+    m->sort = sort;
     folder_state_sort(m);
 }
 

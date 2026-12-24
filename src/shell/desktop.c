@@ -9,6 +9,8 @@
 #include "fs/fs.h"
 #include "platform/plat.h"
 
+static int g_desktop_sort, g_desktop_descending;
+
 static void
 add_icon(int x, int y, const UiIcon *ic, const char *label, int vol, int folder,
          int trash, const char *path, int readonly)
@@ -85,13 +87,24 @@ ent_icon(const FolderEntry *e, const char *path)
 static int
 desk_ent_cmp(const FolderEntry *a, const FolderEntry *b)
 {
-    int da, db;
-    da = (a->attr & FS_ATTR_DIR) ? 0 : 1;
-    db = (b->attr & FS_ATTR_DIR) ? 0 : 1;
-    if (da != db) {
-        return da - db;
-    }
-    return plat_natcasecmp(a->label, b->label);
+    FolderRecord first = {a->label, a->size, a->mtime, a->attr};
+    FolderRecord second = {b->label, b->size, b->mtime, b->attr};
+
+    return folder_record_compare(&first, &second, g_desktop_sort, g_desktop_descending);
+}
+
+int
+desktop_sort_column(void)
+{
+    return g_desktop_sort;
+}
+
+void
+desktop_choose_sort(int sort)
+{
+    g_desktop_descending = g_desktop_sort == sort && !g_desktop_descending;
+    g_desktop_sort = sort;
+    desktop_rebuild();
 }
 
 static void

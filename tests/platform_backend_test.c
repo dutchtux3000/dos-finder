@@ -6,6 +6,7 @@
 #include "platform/plat_memory.h"
 #ifdef __DJGPP__
 #include <dpmi.h>
+#include <time.h>
 #endif
 
 static FILE *out;
@@ -13,6 +14,24 @@ static int failures, slept = -1, sleep_calls, mouse_probes;
 #ifdef __DJGPP__
 static int mouse_present = 1, keyboard_calls, hides, shows;
 static unsigned repeat_delay, repeat_rate;
+static uclock_t ticks, step;
+static int yields;
+
+uclock_t backend_clock(void);
+void backend_yield(void);
+
+uclock_t
+backend_clock(void)
+{
+    return ticks;
+}
+
+void
+backend_yield(void)
+{
+    ++yields;
+    ticks += step;
+}
 
 /* Only the test build of plat_input.c substitutes this interrupt transport.
  * Memory allocation uses the real DPMI functions and real guest pages. */
@@ -135,8 +154,29 @@ test_input(void)
     mouse_present = 1;
     expect(plat_mouse_driver_show() && hides == 2 && shows == 2,
            "driver can restore later");
+    step = 100;
     plat_cursor_present();
-    expect(sleep_calls == 1 && slept == 20, "DOS waits one frame before blocking");
+    expect(!sleep_calls && ticks >= UCLOCKS_PER_SEC / 50
+               && ticks < UCLOCKS_PER_SEC / 50 + step,
+           "DOS presents the cursor for 20 ms without GrSleep");
+    ticks = 0;
+    plat_pause_ms(1500);
+    expect(ticks >= UCLOCKS_PER_SEC * 3 / 2 && ticks < UCLOCKS_PER_SEC * 3 / 2 + step,
+           "long waits continue while the clock advances");
+    yields = 0;
+    plat_pause_ms(0);
+    expect(!yields, "zero delay skips DOS polling");
+    step = 0;
+    plat_pause_ms(10);
+    expect(yields > 0 && yields <= 4096, "a stalled DOS clock ends the wait");
+    step = -1;
+    yields = 0;
+    plat_pause_ms(10);
+    expect(yields == 1, "a reversed DOS clock ends the wait");
+    step = UCLOCKS_PER_SEC;
+    yields = 0;
+    plat_pause_ms(10);
+    expect(yields == 1 && !sleep_calls, "DOS waits recover after a clock stall");
 #else
     expect(!plat_keyboard_repeat_is_hardware(), "host repeats use UI filtering");
     plat_keyboard_repeat(500, 10);
@@ -146,6 +186,8 @@ test_input(void)
            "host has no driver cursor probes");
     plat_cursor_present();
     expect(sleep_calls == 1 && slept == 0, "host flushes cursor without a delay");
+    plat_pause_ms(1500);
+    expect(sleep_calls == 2 && slept == 1500, "host preserves the gallery delay");
 #endif
     fputs("Keyboard repeat, driver cursor ownership, and presentation checked\n", out);
 }

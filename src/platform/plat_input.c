@@ -3,6 +3,7 @@
 #include "platform/plat_input.h"
 #ifdef __DJGPP__
 #include <dpmi.h>
+#include <time.h>
 
 static int g_mouse_hidden;
 
@@ -104,10 +105,39 @@ void
 plat_cursor_present(void)
 {
 #ifdef __DJGPP__
-    /* delay(0) cannot present a sprite before the next blocking read. */
-    GrSleep(20);
+    plat_pause_ms(20);
 #else
-    /* X11 GrSleep flushes the display even for zero milliseconds. */
-    GrSleep(0);
+    plat_pause_ms(0);
+#endif
+}
+
+void
+plat_pause_ms(int ms)
+{
+#ifdef __DJGPP__
+    uclock_t start, previous, now, ticks;
+    int stalled = 0;
+
+    /* GrSleep uses a blocking BIOS timer wait on DOS. Bound consecutive
+     * polls without progress, so a fast CPU cannot shorten a long wait. */
+    if (ms <= 0) return;
+    ticks = ((uclock_t)ms * UCLOCKS_PER_SEC + 999) / 1000;
+    previous = start = uclock();
+    do {
+        __dpmi_yield();
+        now = uclock();
+        if (now < previous) return;
+        if (now == previous) {
+            if (++stalled >= 4096) return;
+        } else {
+            stalled = 0;
+        }
+        previous = now;
+    } while (now - start < ticks);
+#else
+    /* X11 also flushes the display for a zero-length pause. */
+    if (ms >= 0) {
+        GrSleep(ms);
+    }
 #endif
 }

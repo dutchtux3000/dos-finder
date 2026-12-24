@@ -1028,7 +1028,7 @@ test_type_to_select(void)
     selection_event(GREV_KEY, 'p', 0, 1850);
     assert(strcmp(v->ents[v->primary].file->label, "Report.txt") == 0);
 
-    folder_state_choose_column(v, 0, 1);
+    folder_state_choose_column(v, 0);
     selection_event(GREV_MOUSE, GRMOUSE_LB_PRESSED, 0, 1900);
     selection_event(GREV_KEY, 'r', 0, 1950);
     assert(v->primary == 0 && strcmp(v->ents[0].file->label, "Report.txt") == 0);
@@ -1765,6 +1765,27 @@ assoc_viewer_available(void)
     return FINDER_TRUE;
 }
 
+static int movie_opens;
+
+void
+assoc_decide_live(const char *filename, AssocDecision *out)
+{
+    assert(strcmp(filename, "A long movie name.MPEG") == 0);
+    memset(out, 0, sizeof(*out));
+    out->kind = ASSOC_OPEN;
+    strcpy(out->app, "VIDEO.APP");
+}
+
+int
+finder_open_app_sized(const char *logical, const char *app_id, unsigned long size,
+                      int remember)
+{
+    assert(strcmp(logical, "@1:/ftp-test/A long movie name.MPEG") == 0);
+    assert(strcmp(app_id, "VIDEO.APP") == 0 && size == 5 && !remember);
+    movie_opens++;
+    return 3;
+}
+
 int
 app_open_with_enabled(void)
 {
@@ -1872,6 +1893,11 @@ test_ftp_open(void)
     assert(fgetc(finder_document_reader_file(reader)) == 'F');
     finder_document_close(reader);
     assert(!fs_exists(transfer_path));
+
+    file.label = "A long movie name.MPEG";
+    copies = ftp_copies;
+    app_connection_open_entry(&view, 0);
+    assert(movie_opens == 1 && ftp_copies == copies);
 
     file.label = "Long Name One.txt";
     app_connection_open_entry(&view, 0);

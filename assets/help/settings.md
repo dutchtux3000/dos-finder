@@ -40,9 +40,9 @@ follows the choice.
 The choice previews immediately. Cancel and the close box restore
 the saved choice. Apply or OK saves it.
 
-In **Files Windows**, **Default view** offers **by Icon**, **by Name**,
-**by Size**, **by Kind**, and **by Date**. Lists start in ascending order.
-Apply or OK sets the view for locations without their own saved choice.
+In **Files Windows**, **Default view** offers **Icon view** and lists
+sorted by Name, Size, Kind, or Date. Each preset starts in ascending
+order. Apply or OK sets the preset for locations without a saved choice.
 See [Folders](folder.md).
 
 Use **Clear saved views...** on the right to choose which locations to
@@ -113,6 +113,18 @@ that field does not require changing a document.
 ## Date and Time
 Choose the clock and date formats and whether the menu-bar clock shows
 seconds. Clicking the clock switches between its time and date displays.
+
+On DOS, **Time zone** below **Show seconds** tells Finder which local time
+the DOS clock shows. Choose a UTC offset. Click the up or down arrow at
+the end of the list to scroll, or use the wheel or Page Up and Page Down.
+
+Choose the current offset for your DOS clock. For Amsterdam, choose
+**UTC +01:00** in winter and **UTC +02:00** in summer. Update the offset
+when the local clocks change. Apply or OK saves your choice. Finder uses
+the converted UTC time when checking FTPS and HTTPS certificates.
+
+**System default** uses the DOS TZ setting if present and UTC otherwise.
+On Linux, Finder gets UTC directly from the system clock.
 
 ## Network
 Choose **Network** to see the MAC address, IPv4 address,

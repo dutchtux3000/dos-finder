@@ -126,7 +126,7 @@ software power-off, verify that the black graphical screen stays up,
 Escape does nothing, and R reboots. Repeat the progress and fallback
 screen checks at 640x480 and at the machine's usual Finder resolution.
 | [Keyboard](../scripts/run-kbd-test.sh) | Staging | Display access and injected interrupt checks |
-| [FTP](../scripts/run-ftp-test.sh) | Staging | NE2000 driver, local server, multiple modes and log assertions |
+| [FTP](../scripts/run-ftp-test.sh) | Staging | NE2000 driver, local FTP, FTPS, and HTTPS fixtures, including certificate validity with the saved time zone |
 
 At inventory time the host had Flatpak DOSBox-X 2026.12.01 and DOSBox
 Staging 0.83.1. Neither dosbox-automation nor dosbox-mcp was found on

@@ -1,6 +1,5 @@
 #include <stdlib.h>
 #include <string.h>
-#include <mgrxkeys.h>
 
 #include "host/app_alloc.h"
 #include "res/resources.h"
@@ -44,6 +43,7 @@ static int g_forward_n;
 static int g_nav_press;
 static int g_nav_over;
 static int g_hilite = -1;
+static int g_popup_top, g_popup_rows;
 static int g_armed;
 static int g_skip_release;
 static UiWindow *g_blink_win;
@@ -173,18 +173,22 @@ glyph(void *ctx, int x, int y, char c, int bold, int kind, int link)
     s[1] = '\0';
     if (link >= 0 && link == g_focus_link) {
         ui_fill_black(p->x + x, y, p->x + x + 7, y + 15);
-        ui_text_font(&GrFont_PC8x14, p->x + x, y, s, GrWhite(), GrNOCOLOR);
+        ui_text_face(UI_FONT_PC8X14, p->x + x, y, s, ui_color_white(),
+                     UI_COLOR_TRANSPARENT);
         if (bold) {
-            ui_text_font(&GrFont_PC8x14, p->x + x + 1, y, s, GrWhite(), GrNOCOLOR);
+            ui_text_face(UI_FONT_PC8X14, p->x + x + 1, y, s, ui_color_white(),
+                         UI_COLOR_TRANSPARENT);
         }
-        GrHLine(p->x + x, p->x + x + 7, y + 14, GrWhite());
+        ui_hline(p->x + x, p->x + x + 7, y + 14, ui_color_white());
     } else {
-        ui_text_font(&GrFont_PC8x14, p->x + x, y, s, GrBlack(), GrNOCOLOR);
+        ui_text_face(UI_FONT_PC8X14, p->x + x, y, s, ui_color_black(),
+                     UI_COLOR_TRANSPARENT);
         if (bold) {
-            ui_text_font(&GrFont_PC8x14, p->x + x + 1, y, s, GrBlack(), GrNOCOLOR);
+            ui_text_face(UI_FONT_PC8X14, p->x + x + 1, y, s, ui_color_black(),
+                         UI_COLOR_TRANSPARENT);
         }
         if (link >= 0) {
-            GrHLine(p->x + x, p->x + x + 7, y + 14, GrBlack());
+            ui_hline(p->x + x, p->x + x + 7, y + 14, ui_color_black());
         }
     }
 }
@@ -199,10 +203,10 @@ draw_table_row(void *ctx, int top, int bottom, int divider, int right, int heade
     bottom += p->y;
     if (bottom < p->top || top >= p->bottom) return;
     right += p->x;
-    GrBox(p->x, top, right, bottom, GrBlack());
-    GrVLine(p->x + divider, top, bottom, GrBlack());
+    ui_rect(p->x, top, right, bottom, ui_color_black());
+    ui_vline(p->x + divider, top, bottom, ui_color_black());
     if (header) {
-        GrHLine(p->x, right, bottom - 1, GrBlack());
+        ui_hline(p->x, right, bottom - 1, ui_color_black());
     }
 }
 
@@ -220,26 +224,15 @@ selector_rect(UiWindow *w, int *x, int *y, int *width)
 static void
 popup_rect(UiWindow *w)
 {
-    int cx, cy, cw, ch, rows;
+    UiBox box;
 
-    ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    rows = help_topic_count();
-    selector_rect(w, &w->pop_x, &w->pop_y, &w->pop_w);
-    w->pop_h = rows * ROW + 2;
-    /* Match Settings: cover the selector and keep the list in the
-     * content pane when it fits. A taller list may hang past the frame. */
-    if (w->pop_y + w->pop_h > cy + ch) {
-        w->pop_y = cy + ch - w->pop_h;
-    }
-    if (w->pop_y < cy) {
-        w->pop_y = cy;
-    }
-    if (w->pop_y + w->pop_h + UI_SHADOW > UI_SCREEN_H) {
-        w->pop_y = UI_SCREEN_H - w->pop_h - UI_SHADOW;
-    }
-    if (w->pop_y < UI_MENUBAR_H) {
-        w->pop_y = UI_MENUBAR_H;
-    }
+    selector_rect(w, &box.x, &box.y, &box.w);
+    g_popup_rows =
+        ui_choice_popup_layout(&box, UI_SCREEN_W, UI_SCREEN_H, ROW, help_topic_count());
+    w->pop_x = box.x;
+    w->pop_y = box.y;
+    w->pop_w = box.w;
+    w->pop_h = box.h;
 }
 
 static const char *
@@ -253,8 +246,8 @@ static void
 popup_draw(UiWindow *w)
 {
     popup_rect(w);
-    ui_draw_choice_list(w->pop_x, w->pop_y, w->pop_w, ROW, help_topic_count(), 0,
-                        help_topic_count(), help_topic_row(g_topic), g_hilite,
+    ui_draw_choice_list(w->pop_x, w->pop_y, w->pop_w, ROW, help_topic_count(),
+                        g_popup_top, g_popup_rows, help_topic_row(g_topic), g_hilite,
                         choice_label, NULL);
 }
 
@@ -262,8 +255,8 @@ static void
 invalidate_help(UiWindow *w)
 {
     ui_invalidate_window(w);
-    if (w->pop_open && w->pop_w > 0 && w->pop_h > 0) {
-        ui_invalidate(w->pop_x, w->pop_y, w->pop_w + UI_SHADOW, w->pop_h + UI_SHADOW);
+    if (w->pop_open) {
+        ui_popup_invalidate(w);
     }
 }
 
@@ -274,7 +267,7 @@ popup_close(UiWindow *w)
 
     selector_rect(w, &x, &y, &width);
     ui_invalidate(x, y, width, UI_BTN_H + 2);
-    ui_invalidate(w->pop_x, w->pop_y, w->pop_w + UI_SHADOW, w->pop_h + UI_SHADOW);
+    ui_popup_invalidate(w);
     w->pop_open = FINDER_FALSE;
     g_hilite = -1;
     g_armed = FINDER_FALSE;
@@ -594,45 +587,48 @@ close_help(UiWindow *w)
 }
 
 static int
-help_event(UiWindow *w, GrEvent *ev)
+help_event(UiWindow *w, const UiInputEvent *ev)
 {
     int cx, cy, cw, ch, k, row, page, sx, sy, sw, step;
+    UiBox box;
 
     ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
-    if (ev->type == GREV_KEY) {
-        k = (int)ev->p1;
+    if (ev->type == UI_INPUT_KEY) {
+        k = (int)ev->key;
         if (w->pop_open) {
-            if (k == GrKey_Escape) {
+            if (k == UI_KEY_ESCAPE) {
                 popup_close(w);
-            } else if (k == GrKey_Return || k == '\r' || k == '\n') {
+            } else if (k == UI_KEY_RETURN || k == '\r' || k == '\n') {
                 if (g_hilite >= 0) {
                     choose(w, g_hilite);
                 }
             } else {
                 ui_choice_navigate(k, help_topic_count(), &g_hilite);
+                ui_choice_popup_reveal(g_hilite, g_popup_rows, &g_popup_top);
             }
             invalidate_help(w);
             return FINDER_TRUE;
         }
-        if (k == GrKey_Escape || k == GrKey_Control_W) {
+        if (k == UI_KEY_ESCAPE || k == UI_KEY_CONTROL_W) {
             ui_close_window((int)(w - ui_get()->windows));
             return FINDER_TRUE;
         }
-        if (k == GrKey_BackSpace || k == GrKey_Alt_Left
-            || (k == GrKey_Left && (ev->kbstat & GRKBS_ALT))) {
+        if (k == UI_KEY_BACKSPACE || k == UI_KEY_ALT_LEFT
+            || (k == UI_KEY_LEFT && (ev->modifiers & UI_MOD_ALT))) {
             back(w);
             return FINDER_TRUE;
         }
-        if (k == GrKey_Alt_Right || (k == GrKey_Right && (ev->kbstat & GRKBS_ALT))) {
+        if (k == UI_KEY_ALT_RIGHT
+            || (k == UI_KEY_RIGHT && (ev->modifiers & UI_MOD_ALT))) {
             forward(w);
             return FINDER_TRUE;
         }
-        step = ui_tab_direction(ev);
+        step = ui_input_tab_direction(ev);
         if (step != 0) {
             focus_link(w, step < 0);
             return FINDER_TRUE;
         }
-        if (k == GrKey_Return || k == ' ') {
+        if (k == UI_KEY_RETURN || k == ' ') {
             if (g_header_focus == 1 && nav_enabled(1)) {
                 back(w);
                 return FINDER_TRUE;
@@ -651,28 +647,30 @@ help_event(UiWindow *w, GrEvent *ev)
         if (page < 16) {
             page = 16;
         }
-        if (k == GrKey_Up) {
+        if (k == UI_KEY_UP) {
             w->scroll_y -= 16;
-        } else if (k == GrKey_Down) {
+        } else if (k == UI_KEY_DOWN) {
             w->scroll_y += 16;
-        } else if (k == GrKey_PageUp) {
+        } else if (k == UI_KEY_PAGE_UP) {
             w->scroll_y -= page;
-        } else if (k == GrKey_PageDown) {
+        } else if (k == UI_KEY_PAGE_DOWN) {
             w->scroll_y += page;
-        } else if (k == GrKey_Left) {
+        } else if (k == UI_KEY_LEFT) {
             w->scroll_x -= 8;
-        } else if (k == GrKey_Right) {
+        } else if (k == UI_KEY_RIGHT) {
             w->scroll_x += 8;
-        } else if (k == GrKey_Home) {
+        } else if (k == UI_KEY_HOME) {
             w->scroll_y = 0;
             w->scroll_x = 0;
-        } else if (k == GrKey_End) {
+        } else if (k == UI_KEY_END) {
             w->scroll_y = w->content_h;
-        } else if ((k == GrKey_Return || (k == ' ' && g_header_focus == 3))
+        } else if ((k == UI_KEY_RETURN || (k == ' ' && g_header_focus == 3))
                    && has_topic_list()) {
             w->pop_open = FINDER_TRUE;
             g_hilite = help_topic_row(g_topic);
             popup_rect(w);
+            g_popup_top = 0;
+            ui_choice_popup_reveal(g_hilite, g_popup_rows, &g_popup_top);
         }
         measure(w);
         ui_invalidate_window(w);
@@ -681,20 +679,20 @@ help_event(UiWindow *w, GrEvent *ev)
     }
     if (w->pop_open) {
         popup_rect(w);
-        row = ui_choice_row_at(w->pop_x, w->pop_y, w->pop_w, ROW, help_topic_count(), 0,
-                               help_topic_count(), (int)ev->p2, (int)ev->p3);
-        if (ev->type == GREV_MMOVE) {
-            if (g_hilite >= 0) {
-                ui_invalidate(w->pop_x + 1, w->pop_y + 1 + g_hilite * ROW, w->pop_w - 2,
-                              ROW);
+        box = (UiBox){.x = w->pop_x, .y = w->pop_y, .w = w->pop_w, .h = w->pop_h};
+        row = ui_choice_popup_hit(&box, ROW, help_topic_count(), g_popup_top,
+                                  g_popup_rows, (int)ev->x, (int)ev->y);
+        if (ev->type == UI_INPUT_MOTION) {
+            if (g_hilite != (row >= 0 ? row : -1)) {
+                g_hilite = row >= 0 ? row : -1;
+                ui_popup_invalidate(w);
             }
-            g_hilite = row;
-            if (row >= 0) {
-                ui_invalidate(w->pop_x + 1, w->pop_y + 1 + row * ROW, w->pop_w - 2,
-                              ROW);
-            }
-        } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
-            if (row < 0) {
+        } else if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_DOWN) {
+            if (ui_choice_popup_scroll(row, help_topic_count(), g_popup_rows,
+                                       &g_popup_top)) {
+                g_hilite = -1;
+                ui_popup_invalidate(w);
+            } else if (row < 0) {
                 popup_close(w);
             } else {
                 g_armed = FINDER_TRUE;
@@ -702,12 +700,12 @@ help_event(UiWindow *w, GrEvent *ev)
                 ui_get()->tracking = UI_TRACK_BTN;
                 ui_get()->track_win = (int)(w - ui_get()->windows);
             }
-        } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+        } else if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_UP) {
             if (g_skip_release || g_armed) {
                 selector_rect(w, &sx, &sy, &sw);
                 row = ui_choice_release(
                     row, g_skip_release,
-                    ui_in_rect((int)ev->p2, (int)ev->p3, sx, sy, sw, UI_BTN_H));
+                    ui_in_rect((int)ev->x, (int)ev->y, sx, sy, sw, UI_BTN_H));
                 if (row >= 0) {
                     choose(w, row);
                 } else if (row != UI_CHOICE_KEEP) {
@@ -719,13 +717,13 @@ help_event(UiWindow *w, GrEvent *ev)
         return FINDER_TRUE;
     }
     if (g_nav_press) {
-        if (ev->type == GREV_MMOVE) {
-            g_nav_over = nav_at(w, (int)ev->p2, (int)ev->p3) == g_nav_press;
+        if (ev->type == UI_INPUT_MOTION) {
+            g_nav_over = nav_at(w, (int)ev->x, (int)ev->y) == g_nav_press;
             ui_invalidate_window(w);
-        } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+        } else if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_UP) {
             row = g_nav_press;
             g_nav_press = g_nav_over = 0;
-            if (nav_at(w, (int)ev->p2, (int)ev->p3) == row && nav_enabled(row)) {
+            if (nav_at(w, (int)ev->x, (int)ev->y) == row && nav_enabled(row)) {
                 if (row == 1) {
                     back(w);
                 } else {
@@ -736,8 +734,8 @@ help_event(UiWindow *w, GrEvent *ev)
         }
         return FINDER_TRUE;
     }
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
-        row = nav_at(w, (int)ev->p2, (int)ev->p3);
+    if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_DOWN) {
+        row = nav_at(w, (int)ev->x, (int)ev->y);
         if (row) {
             if (nav_enabled(row)) {
                 g_header_focus = row;
@@ -752,8 +750,9 @@ help_event(UiWindow *w, GrEvent *ev)
         }
     }
     selector_rect(w, &sx, &sy, &sw);
-    if (has_topic_list() && ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED
-        && ui_in_rect((int)ev->p2, (int)ev->p3, sx, sy, sw, UI_BTN_H)) {
+    if (has_topic_list() && ev->type == UI_INPUT_BUTTON
+        && ev->button == UI_BUTTON_LEFT_DOWN
+        && ui_in_rect((int)ev->x, (int)ev->y, sx, sy, sw, UI_BTN_H)) {
         w->pop_open = FINDER_TRUE;
         g_header_focus = 3;
         g_focus_link = -1;
@@ -762,11 +761,13 @@ help_event(UiWindow *w, GrEvent *ev)
         ui_get()->tracking = UI_TRACK_BTN;
         ui_get()->track_win = (int)(w - ui_get()->windows);
         popup_rect(w);
+        g_popup_top = 0;
+        ui_choice_popup_reveal(g_hilite, g_popup_rows, &g_popup_top);
         invalidate_help(w);
         return FINDER_TRUE;
     }
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
-        g_pressed_link = link_at(w, (int)ev->p2, (int)ev->p3);
+    if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_DOWN) {
+        g_pressed_link = link_at(w, (int)ev->x, (int)ev->y);
         g_focus_link = g_pressed_link;
         g_header_focus = 0;
         if (g_pressed_link >= 0) {
@@ -776,11 +777,11 @@ help_event(UiWindow *w, GrEvent *ev)
         ui_invalidate_window(w);
         return g_pressed_link >= 0;
     }
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED
+    if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_UP
         && g_pressed_link >= 0) {
         row = g_pressed_link;
         g_pressed_link = -1;
-        if (link_at(w, (int)ev->p2, (int)ev->p3) == row) {
+        if (link_at(w, (int)ev->x, (int)ev->y) == row) {
             follow_link(w, row);
         }
         return FINDER_TRUE;
@@ -789,13 +790,13 @@ help_event(UiWindow *w, GrEvent *ev)
 }
 
 static int
-help_capture(UiWindow *w, GrEvent *ev)
+help_capture(UiWindow *w, const UiInputEvent *ev)
 {
-    if (ev->type == GREV_KEY && w->pop_open) return help_event(w, ev);
-    if (ev->type == GREV_KEY && ui_get()->menu_open < 0
-        && (ev->p1 == GrKey_Alt_Left || ev->p1 == GrKey_Alt_Right
-            || ((ev->p1 == GrKey_Left || ev->p1 == GrKey_Right)
-                && (ev->kbstat & GRKBS_ALT)))) {
+    if (ev->type == UI_INPUT_KEY && w->pop_open) return help_event(w, ev);
+    if (ev->type == UI_INPUT_KEY && ui_get()->menu_open < 0
+        && (ev->key == UI_KEY_ALT_LEFT || ev->key == UI_KEY_ALT_RIGHT
+            || ((ev->key == UI_KEY_LEFT || ev->key == UI_KEY_RIGHT)
+                && (ev->modifiers & UI_MOD_ALT)))) {
         return help_event(w, ev);
     }
     return FINDER_FALSE;
@@ -844,8 +845,8 @@ help_show(int topic, int section)
     w->draw_header = draw_help_header;
     w->context_tag = HELP_HELP;
     w->draw_content = draw_help;
-    w->event_content = help_event;
-    w->capture_key = help_capture;
+    ui_window_set_input(w, help_event);
+    ui_window_set_key_input(w, help_capture);
     w->cursor_at = help_cursor;
     w->close_query = close_help;
     w->pop_dismiss = popup_close;
@@ -901,7 +902,7 @@ help_front(void)
 /* Pickers offer events here before their private controls. Overlay input
  * uses normal window dispatch while the modal remains open and drawable. */
 int
-help_route(GrEvent *ev)
+help_route(const UiInputEvent *ev)
 {
     UiState *ui;
     UiWindow *w;
@@ -910,11 +911,11 @@ help_route(GrEvent *ev)
     ui = ui_get();
     if (g_inside) return FINDER_FALSE;
     if (ui->dialog_open || ui->progress_open) {
-        return ev->type == GREV_KEY && ev->p1 == GrKey_F1;
+        return ev->type == UI_INPUT_KEY && ev->key == UI_KEY_F1;
     }
     idx = find_help();
     modal = ui->modal.open;
-    if (ev->type == GREV_KEY && ev->p1 == GrKey_F1) {
+    if (ev->type == UI_INPUT_KEY && ev->key == UI_KEY_F1) {
         if (idx >= 0 && ui->active_win == idx) {
             help_show(HELP_HELP, -1);
         } else if (modal) {
@@ -933,20 +934,20 @@ help_route(GrEvent *ev)
     }
     if (!modal || idx < 0) return FINDER_FALSE;
     w = &ui->windows[idx];
-    if (ev->type == GREV_MOUSE || ev->type == GREV_MMOVE) {
+    if (ev->type == UI_INPUT_BUTTON || ev->type == UI_INPUT_MOTION) {
 #ifndef FINDER_INSTALL
         /* The picker covers background Help, including its hanging list.
          * Keep a gesture with its owner until the button is released. */
         if (ui->active_win != idx && ui->tracking == UI_TRACK_NONE
-            && fileui_picker_hits((int)ev->p2, (int)ev->p3, 1, 1)) {
+            && fileui_picker_hits((int)ev->x, (int)ev->y, 1, 1)) {
             return FINDER_FALSE;
         }
 #endif
-        hit = ui_in_rect((int)ev->p2, (int)ev->p3, w->x, w->y, w->w, w->h)
+        hit = ui_in_rect((int)ev->x, (int)ev->y, w->x, w->y, w->w, w->h)
               || (w->pop_open
-                  && ui_in_rect((int)ev->p2, (int)ev->p3, w->pop_x, w->pop_y, w->pop_w,
+                  && ui_in_rect((int)ev->x, (int)ev->y, w->pop_x, w->pop_y, w->pop_w,
                                 w->pop_h));
-        if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
+        if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_DOWN) {
             if (hit) {
                 ui_window_raise(idx);
             } else if (ui->active_win == idx && ui->tracking == UI_TRACK_NONE) {
@@ -963,17 +964,18 @@ help_route(GrEvent *ev)
         if (!hit && ui->tracking == UI_TRACK_NONE) return FINDER_FALSE;
     }
     if (ui->active_win != idx) return FINDER_FALSE;
-    if (ev->type != GREV_KEY && ev->type != GREV_MOUSE && ev->type != GREV_MMOVE)
+    if (ev->type != UI_INPUT_KEY && ev->type != UI_INPUT_BUTTON
+        && ev->type != UI_INPUT_MOTION)
         return FINDER_FALSE;
-    if (ev->type == GREV_KEY) {
-        if (ui_keyboard_accept(ev)) {
+    if (ev->type == UI_INPUT_KEY) {
+        if (ui_input_keyboard_accept(ev)) {
             ui_keyboard_activity();
             help_event(w, ev);
         }
         return FINDER_TRUE;
     }
     g_inside = FINDER_TRUE;
-    ui_dispatch_overlay(ev);
+    ui_input_dispatch_overlay(ev);
     g_inside = FINDER_FALSE;
     return FINDER_TRUE;
 }

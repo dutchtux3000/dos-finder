@@ -3,8 +3,11 @@
 
 /* Actual framebuffer after GrSetMode. Default request is 640x480;
  * optional VESA 800x600 and 1024x768. */
-#define UI_SCREEN_W          GrScreenX()
-#define UI_SCREEN_H          GrScreenY()
+int ui_screen_width(void);
+int ui_screen_height(void);
+
+#define UI_SCREEN_W          ui_screen_width()
+#define UI_SCREEN_H          ui_screen_height()
 #define UI_MENUBAR_H         20
 #define UI_MENU_PAD_X        8
 /* Title highlight hangs this far past the glyphs. The pulldown shares that left edge. */
@@ -55,6 +58,7 @@
 #define UI_BTN_W             62
 #define UI_DEFAULT_RING      4
 #define UI_MENU_ITEM_H       16
+#define UI_POPUP_SCROLL_H   12
 #define UI_MENU_SEP_H        6
 #define UI_MENU_MIN_W        160
 #define UI_DIALOG_W          420
@@ -110,7 +114,7 @@
 #define UI_LIST_ICON         16
 #define UI_LIST_COL_NAME     200
 #define UI_LIST_COL_SIZE     72
-#define UI_LIST_COL_KIND     88
+#define UI_LIST_COL_KIND     98
 #define UI_LIST_COL_DATE     72
 #define UI_MENU_TITLE_GAP    12
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Local-only FTP and FTPS tests with the actual Finder transport in a DOS guest.
+# Local-only FTP, FTPS, and HTTPS tests with the Finder transport in a DOS guest.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 . "$ROOT/scripts/ne2000-driver.sh"
@@ -139,4 +139,7 @@ if grep -qi 'fixture' "$guest/CONNECT.INI"; then
     echo "Unexpected fixture value in CONNECT.INI" >&2
     exit 1
 fi
-printf 'DOS FTP and FTPS checks passed (%s)\n' "$dir"
+ln -s /dev/urandom "$guest/FINDRNG.BIN"
+printf 'timezone=+02:00\r\n' > "$guest/FINDER.INI"
+run_guest timezone 'TIMEZONE HTTPS OK'
+printf 'DOS FTP, FTPS, and HTTPS checks passed (%s)\n' "$dir"

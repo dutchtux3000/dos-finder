@@ -3,6 +3,7 @@
 #include "ui/finderui.h"
 #include "shell/app.h"
 #include "shell/types.h"
+#include "platform/plat_input.h"
 
 #define BOOT_PAUSE_MS  150
 #define BOOT_STATUS_N  64
@@ -235,7 +236,7 @@ boot_begin_panel(const char *power_title)
     icons_init();
     GrMouseEraseCursor();
     boot_paint_full();
-    GrSleep(BOOT_PAUSE_MS);
+    plat_pause_ms(BOOT_PAUSE_MS);
     boot_pump();
 }
 
@@ -289,7 +290,7 @@ boot_step(const char *status, int done, int total)
     g_total = (total > 0) ? total : 1;
     boot_pump();
     boot_paint_progress();
-    GrSleep(BOOT_PAUSE_MS);
+    plat_pause_ms(BOOT_PAUSE_MS);
     boot_pump();
 }
 

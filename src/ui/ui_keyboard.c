@@ -1,5 +1,6 @@
 #include <string.h>
 #include "ui/finderui.h"
+#include "ui/input_backend.h"
 #include "platform/plat_input.h"
 
 static int g_repeat_preview;
@@ -84,7 +85,7 @@ ui_keyboard_preview(UiWindow *owner, UiTextField *field, int delay, int rate, in
 }
 
 int
-ui_keyboard_accept(const GrEvent *ev)
+ui_input_keyboard_accept(const UiInputEvent *ev)
 {
     int delay, rate, quiet;
     long now;
@@ -98,10 +99,10 @@ ui_keyboard_accept(const GrEvent *ev)
     now = ev->time;
     /* Turning delay Off must not bypass a separately selected rate. */
     quiet = delay == 0 ? 250 : delay;
-    if (ev->p1 != g_key || ev->kbstat != g_mod || now < g_last
+    if (ev->key != g_key || ev->modifiers != g_mod || now < g_last
         || now - g_last > quiet) {
-        g_key = ev->p1;
-        g_mod = ev->kbstat;
+        g_key = ev->key;
+        g_mod = ev->modifiers;
         g_start = g_emit = g_last = now;
         return 1;
     }
@@ -111,6 +112,14 @@ ui_keyboard_accept(const GrEvent *ev)
     }
     g_emit = now;
     return 1;
+}
+
+int
+ui_keyboard_accept(const GrEvent *ev)
+{
+    UiInputEvent input = ui_input_from_event(ev);
+
+    return ui_input_keyboard_accept(&input);
 }
 
 static int

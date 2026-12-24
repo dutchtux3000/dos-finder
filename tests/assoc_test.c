@@ -113,7 +113,7 @@ test_factory(void)
     char ext[APP_EXT_N], app[APP_ID_N], icon[APP_ICON_N];
     int i, pictures, sounds, editors, s;
 
-    assert(assoc_factory_count() == 25);
+    assert(assoc_factory_count() == 33);
     pictures = 0;
     sounds = 0;
     editors = 0;
@@ -125,6 +125,9 @@ test_factory(void)
             assert(strcmp(icon, "image") == 0);
         } else if (strcmp(app, "SOUND.APP") == 0) {
             sounds++;
+        } else if (strcmp(app, "VIDEO.APP") == 0) {
+            assert(strcmp(icon, "movie") == 0);
+            assert(strcmp(ext, "DAT") != 0);
         } else if (strcmp(app, "EDITOR.APP") == 0) {
             editors++;
             assert(strcmp(icon, "document") == 0);

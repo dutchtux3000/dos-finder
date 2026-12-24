@@ -14,7 +14,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
-#include <mgrxkeys.h>
 #include "shell/prefs.h"
 #include "apps/sound/menu.h"
 #include "apps/sound/soundset.h"
@@ -129,8 +128,8 @@ static short g_pcm[SND_MAX * 2];
 static PcmTrace g_trace;
 
 static void draw_sound(UiWindow *w);
-static int sound_event(UiWindow *w, GrEvent *ev);
-static int sound_capture(UiWindow *w, GrEvent *ev);
+static int sound_event(UiWindow *w, const UiInputEvent *ev);
+static int sound_capture(UiWindow *w, const UiInputEvent *ev);
 static void sound_close(UiWindow *w);
 static void hardware_quiet(void);
 static void sound_arm(uint32_t delay);
@@ -262,89 +261,6 @@ sound_activity_sync(void)
     }
 }
 
-static int
-pcm_open(int rate, int channels, int bits, int frames, int *got)
-{
-    int32_t n, rc;
-
-    if (g_host != NULL && g_host->audio_open != NULL) {
-        n = 0;
-        rc = g_host->audio_open(g_app, rate, channels, bits, frames, &n);
-        if (got != NULL) {
-            *got = (int)n;
-        }
-        return (int)rc;
-    }
-    return plat_audio_open(rate, channels, bits, frames, got);
-}
-
-static void
-pcm_close(void)
-{
-    if (g_host != NULL && g_host->audio_close != NULL) {
-        g_host->audio_close(g_app);
-        return;
-    }
-    plat_audio_close();
-}
-
-static int
-pcm_ready(void)
-{
-    if (g_host != NULL && g_host->audio_ready != NULL) {
-        return (int)g_host->audio_ready(g_app);
-    }
-    return plat_audio_ready();
-}
-
-static int
-pcm_write(const void *pcm, int bytes)
-{
-    if (g_host != NULL && g_host->audio_write != NULL) {
-        return (int)g_host->audio_write(g_app, pcm, bytes);
-    }
-    return plat_audio_write(pcm, bytes);
-}
-
-static int
-pcm_drain(void)
-{
-    if (g_host != NULL && g_host->audio_drain != NULL) {
-        return (int)g_host->audio_drain(g_app);
-    }
-    return plat_audio_drain();
-}
-
-static void
-pcm_silence(void)
-{
-    if (g_host != NULL && g_host->audio_silence != NULL) {
-        g_host->audio_silence(g_app);
-        return;
-    }
-    plat_audio_silence();
-}
-
-static void
-pcm_pause(void)
-{
-    if (g_host != NULL && g_host->audio_pause != NULL) {
-        g_host->audio_pause(g_app);
-        return;
-    }
-    plat_audio_pause();
-}
-
-static void
-pcm_resume(void)
-{
-    if (g_host != NULL && g_host->audio_resume != NULL) {
-        g_host->audio_resume(g_app);
-        return;
-    }
-    plat_audio_resume();
-}
-
 static void
 sound_arm(uint32_t delay)
 {
@@ -361,7 +277,7 @@ hardware_quiet(void)
     if (g_playing || g_pcm_on || g_direct_armed) {
         silence_notes();
         if (g_pcm_on) {
-            pcm_silence();
+            g_host->audio_silence(g_app);
             if (g_trace.active) {
                 plat_log_step(g_trace.started,
                               "sound PCM %s: periods=%lu, skipped periods=%lu, "
@@ -373,6 +289,8 @@ hardware_quiet(void)
                 g_trace.active = 0;
             }
             g_pcm_on = 0;
+        } else if (g_clip && g_clip->direct_opl) {
+            g_host->audio_close(g_app);
         }
     }
     g_playing = 0;
@@ -629,7 +547,9 @@ alert_load(const SndLoad *load)
 static void
 alert_device(int rc)
 {
-    if (rc == PLAT_AUDIO_NOCARD) {
+    if (rc == DF_APP_AUDIO_BUSY) {
+        ui_error("Another application is using the sound card.");
+    } else if (rc == PLAT_AUDIO_NOCARD) {
         ui_error("There is no sound card.");
     } else if (rc == PLAT_AUDIO_NOMEM) {
         ui_error("There is not enough memory.");
@@ -660,7 +580,8 @@ static int
 start_play(int from_start)
 {
     unsigned long started;
-    int got, rc;
+    int32_t got;
+    int rc;
 
     hardware_quiet();
     if (from_start) {
@@ -674,8 +595,9 @@ start_play(int from_start)
         return PLAT_AUDIO_NOCARD;
     }
     if (g_clip->direct_opl) {
-        if (!plat_opl_present()) {
-            return PLAT_AUDIO_NOCARD;
+        rc = app_module_open_opl(g_app, g_clip);
+        if (rc != PLAT_AUDIO_OK) {
+            return rc;
         }
         g_playing = 1;
         g_midi_ms = plat_msec();
@@ -687,7 +609,8 @@ start_play(int from_start)
     g_trace.active = plat_log_active();
     started = g_trace.active ? plat_msec() : 0;
     got = 0;
-    rc = pcm_open(g_clip->rate, g_clip->channels, g_clip->bits, SND_WANT, &got);
+    rc = g_host->audio_open(g_app, g_clip->rate, g_clip->channels, g_clip->bits,
+                            SND_WANT, &got);
     if (g_trace.active) {
         plat_log_step(started,
                       "sound PCM open %s: result=%d, %d Hz, %d channels, "
@@ -700,7 +623,7 @@ start_play(int from_start)
         return rc;
     }
     if (got < 1 || got > SND_MAX) {
-        pcm_close();
+        g_host->audio_close(g_app);
         return PLAT_AUDIO_NOCARD;
     }
     g_period = got;
@@ -809,7 +732,7 @@ pump(void)
     }
     if (g_eof_wait) {
         if (g_pcm_on) {
-            wr = pcm_drain();
+            wr = g_host->audio_drain(g_app);
             if (wr > 0) {
                 return;
             }
@@ -843,7 +766,7 @@ pump(void)
         return;
     }
     for (i = 0; i < 4; i++) {
-        if (!pcm_ready()) {
+        if (!g_host->audio_ready(g_app)) {
             return;
         }
         last = 0;
@@ -866,7 +789,7 @@ pump(void)
             pad_to(n * frame, full);
         }
         plat_mixer_scale(g_pcm, full, g_clip->bits, g_clip->midi);
-        wr = pcm_write(g_pcm, full);
+        wr = g_host->audio_write(g_app, g_pcm, full);
         if (g_trace.active) {
             pump_peak(&g_trace.max_submit, submit_at, plat_msec());
         }
@@ -964,8 +887,8 @@ ensure_window(void)
     w->min_h = height;
     w->context_tag = HELP_SOUND;
     w->draw_content = draw_sound;
-    w->event_content = sound_event;
-    w->capture_key = sound_capture;
+    ui_window_set_input(w, sound_event);
+    ui_window_set_key_input(w, sound_capture);
     g_focus = 3;
     w->location = sound_location;
     ui_invalidate_window(w);
@@ -1165,7 +1088,8 @@ draw_glyph_button(int x, int y, int w, int h, int gw, int gh, int pressed, int m
 }
 
 static void
-draw_tag(const SndLay *lay, int *y, const char *prefix, const char *value, GrFont *font)
+draw_tag(const SndLay *lay, int *y, const char *prefix, const char *value,
+         UiFontFace face)
 {
     char line[UI_TITLE_N];
     int n;
@@ -1175,11 +1099,11 @@ draw_tag(const SndLay *lay, int *y, const char *prefix, const char *value, GrFon
     }
     snprintf(line, sizeof(line), "%s%s", prefix, value);
     n = (int)strlen(line);
-    while (n > 3 && GrFontStringWidth(font, line, n, GR_BYTE_TEXT) > lay->track_w) {
+    while (n > 3 && ui_text_measure(face, line, n) > lay->track_w) {
         n--;
         memcpy(line + n - 3, "...", 4);
     }
-    ui_text_font(font, lay->track_x, *y, line, GrBlack(), GrWhite());
+    ui_text_face(face, lay->track_x, *y, line, ui_color_black(), ui_color_white());
     *y += SND_TAG_ROW;
 }
 
@@ -1194,9 +1118,9 @@ draw_sound(UiWindow *w)
     sound_layout(w, &lay);
     if (g_clip != NULL) {
         y = lay.tags_y;
-        draw_tag(&lay, &y, "", g_clip->title, &GrFont_PC8x8);
-        draw_tag(&lay, &y, "by ", g_clip->artist, &GrFont_PC6x8);
-        draw_tag(&lay, &y, "from ", g_clip->album, &GrFont_PC6x8);
+        draw_tag(&lay, &y, "", g_clip->title, UI_FONT_PC8X8);
+        draw_tag(&lay, &y, "by ", g_clip->artist, UI_FONT_PC6X8);
+        draw_tag(&lay, &y, "from ", g_clip->album, UI_FONT_PC6X8);
     }
     if (g_focus == 3 && ui_window_front() == g_win) {
         ui_draw_focus_outline(lay.track_x, lay.track_y, lay.track_w, SND_ROW, 3);
@@ -1220,15 +1144,16 @@ draw_sound(UiWindow *w)
                       g_focus == 2 && ui_window_front() == g_win);
     label = status_label();
     fmt_clock(clock, (int)sizeof(clock), media_ms(), media_total_ms());
-    tw = GrFontStringWidth(&GrFont_PC8x8, clock, (int)strlen(clock), GR_BYTE_TEXT);
+    tw = ui_text_measure(UI_FONT_PC8X8, clock, (int)strlen(clock));
     clock_x = lay.track_x + lay.track_w - tw;
     if (clock_x > lay.label_x + SND_GAP) {
         ui_clip_push(lay.label_x, lay.text_y, clock_x - SND_GAP - 1, lay.text_y + 7);
-        ui_text_font(&GrFont_PC6x8, lay.label_x, lay.text_y, label, GrBlack(),
-                     GrWhite());
+        ui_text_face(UI_FONT_PC6X8, lay.label_x, lay.text_y, label, ui_color_black(),
+                     ui_color_white());
         ui_clip_pop();
     }
-    ui_text_font(&GrFont_PC8x8, clock_x, lay.text_y, clock, GrBlack(), GrWhite());
+    ui_text_face(UI_FONT_PC8X8, clock_x, lay.text_y, clock, ui_color_black(),
+                 ui_color_white());
 }
 
 static void
@@ -1282,33 +1207,33 @@ sound_press_stop(void)
 }
 
 static int
-sound_capture(UiWindow *w, GrEvent *ev)
+sound_capture(UiWindow *w, const UiInputEvent *ev)
 {
-    if (ev->p1 == ' ' && (g_focus == 1 || g_focus == 2)) {
+    if (ev->key == ' ' && (g_focus == 1 || g_focus == 2)) {
         return sound_event(w, ev);
     }
     return 0;
 }
 
 static int
-sound_event(UiWindow *w, GrEvent *ev)
+sound_event(UiWindow *w, const UiInputEvent *ev)
 {
     UiState *ui;
     static const int order[] = {3, 1, 2};
     int hit, mx, my, step;
     unsigned long ms;
 
-    if (ev->type == GREV_KEY) {
-        step = ui_tab_direction(ev);
+    if (ev->type == UI_INPUT_KEY) {
+        step = ui_input_tab_direction(ev);
         ms = media_ms();
         if (step != 0) {
             g_focus = ui_focus_next(order, 3, g_focus, step);
-        } else if ((ev->p1 == GrKey_Return || ev->p1 == ' ') && g_focus == 1) {
+        } else if ((ev->key == UI_KEY_RETURN || ev->key == ' ') && g_focus == 1) {
             press_play();
-        } else if ((ev->p1 == GrKey_Return || ev->p1 == ' ') && g_focus == 2) {
+        } else if ((ev->key == UI_KEY_RETURN || ev->key == ' ') && g_focus == 2) {
             press_stop();
         } else if (g_focus == 3 && media_total_ms() != 0
-                   && ui_slider_key(ev->p1, media_total_ms(), 5000, &ms)) {
+                   && ui_slider_key(ev->key, media_total_ms(), 5000, &ms)) {
             media_seek(ms);
         } else {
             return 0;
@@ -1316,13 +1241,13 @@ sound_event(UiWindow *w, GrEvent *ev)
         ui_invalidate_window(w);
         return 1;
     }
-    if (ev->type != GREV_MOUSE && ev->type != GREV_MMOVE) {
+    if (ev->type != UI_INPUT_BUTTON && ev->type != UI_INPUT_MOTION) {
         return 0;
     }
-    mx = (int)ev->p2;
-    my = (int)ev->p3;
+    mx = (int)ev->x;
+    my = (int)ev->y;
     hit = hit_control(w, mx, my);
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
+    if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_DOWN) {
         g_down = hit;
         if (hit != 0) {
             g_focus = hit;
@@ -1342,7 +1267,7 @@ sound_event(UiWindow *w, GrEvent *ev)
         ui_invalidate_window(w);
         return 1;
     }
-    if (ev->type == GREV_MMOVE && g_down != 0) {
+    if (ev->type == UI_INPUT_MOTION && g_down != 0) {
         if (g_down == 3) {
             g_drag_ms = drag_ms(w, mx);
         } else {
@@ -1351,7 +1276,7 @@ sound_event(UiWindow *w, GrEvent *ev)
         ui_invalidate_window(w);
         return 1;
     }
-    if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+    if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_UP) {
         if (g_down == 3) {
             g_drag_ms = drag_ms(w, mx);
             g_dragging = 0;
@@ -1590,7 +1515,7 @@ sound_pause(void)
     }
     silence_notes();
     if (g_pcm_on) {
-        pcm_pause();
+        g_host->audio_pause(g_app);
         g_trace.pumped = 0;
     }
     g_paused = 1;
@@ -1607,7 +1532,7 @@ sound_resume(void)
     }
     g_paused = 0;
     if (g_pcm_on) {
-        pcm_resume();
+        g_host->audio_resume(g_app);
     }
     g_midi_ms = plat_msec();
     if (g_eof_wait && !g_pcm_on) {
@@ -1651,9 +1576,10 @@ sound_app_init(const DfAppHostApiV1 *host, DfAppHandle app, void **state)
 {
     static const AppBoundHooks hooks = {NULL, apply_focus_hold, NULL};
 
-    if (host == NULL || state == NULL || host->size < sizeof(*host)
-        || host->audio_open == NULL || host->dialog_request == NULL
-        || sound_register_menus() != 0
+    if (host == NULL || state == NULL || host->size < sizeof(*host) || !host->audio_open
+        || !host->audio_close || !host->audio_ready || !host->audio_write
+        || !host->audio_drain || !host->audio_pause || !host->audio_resume
+        || !host->audio_silence || !host->dialog_request || sound_register_menus() != 0
         || app_module_set_bound_close(NULL, sound_close) != 0
         || app_module_set_bound_hooks(&hooks) != 0) {
         return DF_APP_ERROR;

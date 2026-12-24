@@ -2,9 +2,14 @@
 #define FINDER_UI_H
 
 #include "ui/datetime.h"
+#include "ui/input.h"
 
 #include <mgrx.h>
 #include "ui/ui_metrics.h"
+
+/* The toolkit owns display pixels. Their interpretation depends on the mode. */
+typedef unsigned int UiColor;
+#define UI_COLOR_TRANSPARENT ((UiColor)0x01000000u)
 
 #define UI_MAX_WINDOWS          16
 #define UI_MAX_MENUS            8
@@ -61,6 +66,7 @@ typedef struct {
 } UiGlyph;
 
 typedef struct UiWindow UiWindow;
+typedef int (*UiInputHandler)(UiWindow *w, const UiInputEvent *event);
 typedef struct UiTextField UiTextField;
 struct UiWindow {
     int in_use;
@@ -109,8 +115,9 @@ struct UiWindow {
     void (*draw_content)(UiWindow *w);
     /* Optional screen-sized presentation with the frame kept in place. */
     void (*draw_fullscreen)(UiWindow *w);
+    /* Deprecated raw callbacks. Bind new input with ui_window_set_input and
+     * ui_window_set_key_input. Keep these slots for native ABI 1. */
     int (*event_content)(UiWindow *w, GrEvent *ev);
-    /* Focused text controls may consume keys before global shortcuts. */
     int (*capture_key)(UiWindow *w, GrEvent *ev);
     /* The editable field at the current local focus, if there is one. */
     const UiTextField *(*edit_field)(const UiWindow *w);
@@ -191,7 +198,8 @@ struct UiTextField {
     void *accept_ctx;
     int scroll; /* First visible character. */
     int columns;
-    /* NULL face and zero cells keep PC8x14 at 8 by 14. */
+    /* Legacy backend pointer. Use ui_field_set_face in applications.
+     * NULL face and zero cells keep PC8x14 at 8 by 14. */
     GrFont *face;
     int cell_w;
     int cell_h;
@@ -336,6 +344,7 @@ typedef struct {
     int kb_shift;
     /* Desktop Shift-click ranges from this icon. -1 is none. */
     int desk_anchor;
+    unsigned long fullscreen_pointer_idle_ms;
 } UiState;
 
 static inline int
@@ -362,6 +371,12 @@ void ui_shutdown(void);
 int ui_recreate_backbuffer(void);
 void ui_clamp_windows(void);
 void ui_frame(void);
+/* Cumulative Finder frame costs while logging, including overlays. */
+typedef struct {
+    unsigned long paint_ms, transfer_ms, transfers;
+    unsigned long long pixels;
+} UiPaintTotals;
+void ui_paint_totals(UiPaintTotals *totals);
 void ui_dispatch(GrEvent *ev);
 /* Route an overlay gesture without suspending or repainting its modal surface. */
 void ui_dispatch_overlay(GrEvent *ev);
@@ -419,10 +434,33 @@ void ui_set_dark(int on);
 int ui_dark(void);
 /* A mode change restores real black and white. Call before icons_init. */
 void ui_colors_reset(void);
+/* Theme black and white follow the current dark-mode setting. */
+UiColor ui_color_black(void);
+UiColor ui_color_white(void);
 /* Unswapped black and white. XOR outlines use white. The saver uses black.
  * The mouse pointer uses both and does not follow a dark-mode swap. */
-GrColor ui_hw_white(void);
-GrColor ui_hw_black(void);
+UiColor ui_hw_white(void);
+UiColor ui_hw_black(void);
+typedef struct {
+    unsigned colors;
+    int indexed;
+} UiColorMode;
+
+/* Copy the current display mode. Returns zero when graphics are unavailable. */
+int ui_get_color_mode(UiColorMode *mode);
+/* On an indexed display each successful acquisition holds a shared reference. */
+int ui_color_acquire(int r, int g, int b, UiColor *color);
+void ui_color_release(UiColor color);
+/* Writable cells are reserved up to capacity. Release only the returned count. */
+int ui_palette_reserve(UiColor *cells, int capacity);
+void ui_palette_set(UiColor cell, int r, int g, int b);
+void ui_palette_release(const UiColor *cells, int count);
+/* Map RGBA samples in the current direct-color mode, ignoring alpha. */
+void ui_color_map_rgba(UiColor *dst, const unsigned char *rgba, unsigned count);
+/* Pack opaque RGBA rows into display pixels. The 16-bit form needs a 16-bit mode. */
+void ui_color_pack_rgba(UiColor *dst, const unsigned char *rgba, unsigned count);
+void ui_color_pack_rgba16(unsigned short *dst, const unsigned char *rgba,
+                          unsigned count);
 /* Wheel count from a driver: negative is up, positive is down. */
 int ui_wheel_dir(int count);
 /* Move a row list by three rows. enabled 0 leaves top where it is. */
@@ -477,6 +515,8 @@ void ui_window_toggle_fullscreen(UiWindow *w);
 void ui_focus_desktop(void);
 int ui_window_front(void);
 int ui_window_capture_key(GrEvent *ev);
+void ui_window_set_input(UiWindow *w, UiInputHandler callback);
+void ui_window_set_key_input(UiWindow *w, UiInputHandler callback);
 int ui_count_kind(UiWindowKind kind);
 int ui_window_has_scroll(const UiWindow *w);
 void ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch);
@@ -520,8 +560,13 @@ int ui_clock_seconds(void);
 long ui_clock_wake_ms(void);
 /* Blit the clock if its text changed. Does not mark the screen dirty. */
 void ui_clock_refresh(void);
+/* Milliseconds on the event loop's clock, for event and wake deadlines. */
+long ui_now_ms(void);
 /* Wait for an input event, or return GREV_NULL at until_ms. */
 void ui_wait_event(GrEvent *ev, long until_ms);
+/* Read one pending event without blocking. */
+int ui_poll_input(UiInputEvent *event);
+void ui_input_dispatch_overlay(const UiInputEvent *event);
 /* One idle callback, for loops that do not return to the main loop. */
 void ui_idle_tick(void);
 /* Pass until through the idle wake callback. */
@@ -532,21 +577,49 @@ void ui_draw_scrollbars(UiWindow *w);
 void ui_draw_growbox(const UiWindow *w);
 void ui_vscroll_rect(const UiWindow *w, int *x, int *y, int *h);
 
-void ui_text(int x, int y, const char *s, GrColor fg, GrColor bg);
-void ui_text_font(GrFont *font, int x, int y, const char *s, GrColor fg, GrColor bg);
-void ui_text_center(int cx, int y, const char *s, GrColor fg, GrColor bg);
+typedef enum {
+    UI_FONT_PC6X8,
+    UI_FONT_PC8X8,
+    UI_FONT_PC8X14,
+    UI_FONT_PC8X14T
+} UiFontFace;
+
+void ui_field_set_face(UiTextField *field, UiFontFace face);
+void ui_draw_group_face(int x, int y, int w, int h, const char *title, UiFontFace face);
+void ui_draw_button_face(int x, int y, int w, int h, const char *label, int pressed,
+                         int is_default, UiFontFace face);
+void ui_draw_button_face_disabled(int x, int y, int w, int h, const char *label,
+                                  UiFontFace face);
+void ui_text(int x, int y, const char *s, UiColor fg, UiColor bg);
+void ui_text_font(GrFont *font, int x, int y, const char *s, UiColor fg, UiColor bg);
+void ui_text_face(UiFontFace face, int x, int y, const char *s, UiColor fg, UiColor bg);
+void ui_text_center(int cx, int y, const char *s, UiColor fg, UiColor bg);
+/* Measure exactly len bytes of text in the selected bitmap face. */
+int ui_text_measure(UiFontFace face, const char *s, int len);
+/* Draw a list column label and its sort mark. The right edge is exclusive. */
+void ui_draw_list_heading(int x, int y, int right, const char *label, int sorted,
+                          int descending);
 int ui_text_width(const char *s);
 int ui_text_height(void);
+/* Drawing primitives include both endpoints. */
+void ui_fill_rect(int x1, int y1, int x2, int y2, UiColor c);
+/* Copy width display pixels at (x, y), subject to the current clip. */
+void ui_draw_scanline(int x, int y, const UiColor *pixels, int width);
+/* Draw opaque RGBA pixels, ignoring alpha, in a direct-color context. */
+void ui_draw_rgba_row(int x, int y, const unsigned char *rgba, int width);
+void ui_line(int x1, int y1, int x2, int y2, UiColor c);
+void ui_hline(int x1, int x2, int y, UiColor c);
+void ui_vline(int x, int y1, int y2, UiColor c);
 void ui_fill_white(int x1, int y1, int x2, int y2);
 void ui_fill_black(int x1, int y1, int x2, int y2);
 void ui_fill_shadow(int x1, int y1, int x2, int y2);
 void ui_drop_shadow(int x, int y, int w, int h);
 void ui_draw_modal_frame(int x, int y, int w, int h);
-GrColor ui_shadow_color(void);
+UiColor ui_shadow_color(void);
 void ui_fill_desktop(int x1, int y1, int x2, int y2);
 void ui_fill_stripes(int x1, int y1, int x2, int y2);
 void ui_fill_scroll(int x1, int y1, int x2, int y2);
-void ui_rect(int x1, int y1, int x2, int y2, GrColor c);
+void ui_rect(int x1, int y1, int x2, int y2, UiColor c);
 void ui_icon_blit(int x, int y, const UiIcon *ic, int invert);
 void ui_icon_blit16(int x, int y, const UiIcon *ic, int invert);
 void ui_draw_progress(void);
@@ -559,6 +632,7 @@ void ui_keyboard_set(int delay, int rate, int blink);
 void ui_keyboard_preview(UiWindow *owner, UiTextField *field, int delay, int rate,
                          int blink);
 int ui_keyboard_accept(const GrEvent *ev);
+int ui_input_keyboard_accept(const UiInputEvent *event);
 void ui_keyboard_activity(void);
 long ui_keyboard_wake_ms(long until);
 void ui_keyboard_tick(void);
@@ -572,6 +646,7 @@ void ui_field_set(char *text, UiTextField *f, const char *name, int select_all,
 void ui_field_clear_history(UiTextField *f);
 int ui_field_replace_all(char *text, UiTextField *f, const char *value);
 long ui_field_map_nav(long k, int *extend);
+int ui_field_input(char *text, UiTextField *field, const UiInputEvent *event);
 int ui_field_event(char *text, UiTextField *field, const GrEvent *ev);
 int ui_field_key(char *text, UiTextField *f, long k, int extend);
 void ui_field_draw(int x, int y, int w, int h, const char *text, UiTextField *f);
@@ -595,11 +670,23 @@ typedef const char *(*UiChoiceLabel)(void *ctx, int index);
 void ui_draw_focus_outline(int x, int y, int w, int h, int outset);
 int ui_choice_navigate(long key, int count, int *row);
 #define UI_CHOICE_KEEP (-2)
+#define UI_CHOICE_SCROLL_UP (-3)
+#define UI_CHOICE_SCROLL_DOWN (-4)
+
+int ui_popup_scroll_hit(const UiBox *box, int mx, int my);
+void ui_draw_popup_scroll(const UiBox *box, int can_up, int can_down);
+int ui_choice_popup_hit(const UiBox *box, int row_h, int count, int top, int rows,
+                        int mx, int my);
+int ui_choice_popup_scroll(int hit, int count, int rows, int *top);
+void ui_choice_popup_reveal(int row, int rows, int *top);
+
 int ui_choice_release(int row, int opening_press, int over_button);
 int ui_tab_direction(const GrEvent *ev);
+int ui_input_tab_direction(const UiInputEvent *event);
 int ui_focus_next(const int *order, int count, int current, int direction);
 void ui_draw_checkbox(int x, int y, int size, int on, int pressed);
 /* Horizontal: 20 px tall. Vertical: 20 px wide; zero is at the top. */
+int ui_slider_offset(int length, unsigned long value, unsigned long maximum);
 void ui_draw_slider(int x, int y, int length, int vertical, unsigned long value,
                     unsigned long maximum);
 int ui_slider_key(long key, unsigned long maximum, unsigned long step,
@@ -619,6 +706,10 @@ void ui_draw_popup_disabled(int x, int y, int w, int h, const char *label);
 /* Popup choice list with a border, a check column, and a drop shadow. */
 void ui_draw_choice_list(int x, int y, int w, int row_h, int count, int top, int rows,
                          int selected, int hilite, UiChoiceLabel label, void *ctx);
+/* Place a popup from its anchor x, y and desired width. Returns visible rows. */
+int ui_choice_popup_layout(UiBox *box, int screen_w, int screen_h, int row_h,
+                           int count);
+void ui_popup_invalidate(const UiWindow *w);
 /* Embedded choice list with a border and a check column. */
 void ui_draw_inline_choice_list(int x, int y, int w, int row_h, int count, int top,
                                 int rows, int selected, int hilite, UiChoiceLabel label,
@@ -642,6 +733,8 @@ int ui_in_rect(int x, int y, int rx, int ry, int rw, int rh);
 void ui_clip_reset(void);
 void ui_clip_push(int x1, int y1, int x2, int y2);
 void ui_clip_pop(void);
+/* Inclusive bounds of the current drawing context's clip. */
+void ui_clip_get(int *x1, int *y1, int *x2, int *y2);
 /* 1 when the rectangle meets the clip now in force. No clip means yes. */
 int ui_clip_hits(int x1, int y1, int x2, int y2);
 void ui_draw_disabled_text(int x, int y, const char *s);
@@ -678,6 +771,9 @@ void ui_cursors_rebuild(void);
 void ui_cursors_shutdown(void);
 void ui_cursor_set(UiCursorKind k);
 void ui_cursor_update(int mx, int my);
+/* Hide the idle arrow in fullscreen. Zero disables the timeout. */
+void ui_cursor_fullscreen_idle(unsigned long ms);
+long ui_cursor_idle_wake(long until_ms);
 /* Cursor policy without presenting or moving the hardware cursor. */
 UiCursorKind ui_cursor_at(int mx, int my);
 void ui_cursor_begin_wait(void);
@@ -723,6 +819,7 @@ int ui_dialog_handle_key(GrEvent *ev);
 
 void ui_scroll_press(UiWindow *w, int mx, int my);
 int ui_scroll_key(UiWindow *w, GrEvent *ev);
+int ui_input_scroll_key(UiWindow *w, const UiInputEvent *event);
 void ui_scroll_move(int mx, int my);
 void ui_scroll_release(void);
 /* Mouse-up ends a held scrollbar arrow. */

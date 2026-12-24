@@ -223,6 +223,7 @@ Mixer requests the Finder bar through the SDK. Search, Settings, Help,
 About, and Get Info keep the Finder bar. Shared command IDs stay in
 `src/shell/menus.h`. App-specific IDs stay with the app. An application
 includes another application only through that application's public header.
+Keep direct MGRX calls out of `src/apps/` and route them through Finder's host or UI toolkit APIs.
 Do not split these into separate programs unless a later task asks.
 
 UI controls used in more than one place must come from the UI toolkit in
@@ -314,6 +315,29 @@ New names go through `fs_valid_name(dir, name)`: DOS probes `_use_lfn(path)` per
 On DOS, `FindNext` is one global search. `dir_names_load` in `src/fs/ops.c` reads every name and closes the directory before creating or deleting children. Keep progress and cancellation callbacks outside this search. Even a nested `stat` can end it early without an error. `copy_file` opens both sides with `O_BINARY` so a Ctrl-Z byte is kept.
 
 `fs_ensure_desktop` creates `DESKTOP` and does not copy a file into it. `assets/README.TXT` (CRLF, at most 50 columns) is copied to the install directory only.
+
+## INI files
+
+- Use the shared [INI API](src/fs/ini.h) for Finder-owned INI files. Resolve
+  logical paths with `plat_host_path` before passing them to the API. Read
+  with `ini_open` and `ini_read_line`. Use `ini_section` and `ini_value`
+  to split records. Handle read errors separately from EOF and apply the
+  format's policy for malformed and overlong lines.
+- Keep each file's defaults, validation, key and section matching,
+  duplicate handling, and migrations in its owning module. Preserve
+  existing file formats and line endings. Bundle `MANIFEST.INI` files
+  are read-only at runtime. Hosted apps use the SDK settings service for
+  `APPDATA/<app>.APP/SETTINGS.INI`. [Public app SDK](sdk/finder_app.h)
+- Save through `ini_save` with a sibling DOS 8.3 `.BAK` path. In the
+  callback, use `ini_write_section`, `ini_write_key_value`, and
+  `ini_write_int` for records. Use `ini_write_line` for comments and
+  blank lines. The shared writer stages the update, checks writes and close
+  before replacing the live file, and keeps the backup available if rollback
+  fails. Load from the backup only when the primary is missing.
+- For changes to the shared INI code, run `make test-ini` and
+  `make test-ini-dos` along with the affected caller groups. Cover existing
+  file formats, malformed records, and preservation of the prior file when
+  a save fails.
 
 ## Logging
 

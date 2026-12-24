@@ -25,6 +25,27 @@
 
 #define PERF_ROW 72
 
+/* Cumulative main-loop phases for --log, independent of the F11 meter.
+ * A poll starts with work already due. A wait starts before its deadline. */
+enum {
+    PASS_SETUP,
+    PASS_POLL,
+    PASS_WAIT,
+    PASS_INPUT,
+    PASS_WORK,
+    PASS_IDLE,
+    PASS_FRAME,
+    PASS_CLOCK,
+    PASS_COUNT
+};
+typedef struct {
+    unsigned long ms[PASS_COUNT];
+    unsigned long polls, waits;
+} PerfPassTotals;
+
+void perf_pass_record(int phase, unsigned long start, unsigned long end);
+void perf_pass_totals(PerfPassTotals *out);
+
 void perf_set(int on);
 int perf_on(void);
 /* 1 for --perf. On DOS, /perf does the same. */

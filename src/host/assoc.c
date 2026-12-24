@@ -31,7 +31,15 @@ static const struct {
                  {"S3M", "SOUND.APP", "sound"},
                  {"XM", "SOUND.APP", "sound"},
                  {"MID", "SOUND.APP", "midi"},
-                 {"MIDI", "SOUND.APP", "midi"}};
+                 {"MIDI", "SOUND.APP", "midi"},
+                 {"MPG", "VIDEO.APP", "movie"},
+                 {"MPEG", "VIDEO.APP", "movie"},
+                 {"M1V", "VIDEO.APP", "movie"},
+                 {"AVI", "VIDEO.APP", "movie"},
+                 {"MOV", "VIDEO.APP", "movie"},
+                 {"FLI", "VIDEO.APP", "movie"},
+                 {"FLC", "VIDEO.APP", "movie"},
+                 {"FLX", "VIDEO.APP", "movie"}};
 
 #define FACTORY_N ((int)(sizeof(g_factory) / sizeof(g_factory[0])))
 
@@ -309,6 +317,9 @@ assoc_resident_name(const char *id)
     }
     if (same_text(id, "PICTURE.APP")) {
         return "Picture Viewer";
+    }
+    if (same_text(id, "VIDEO.APP")) {
+        return "Video Player";
     }
     if (same_text(id, "SOUND.APP")) {
         return "Sound Player";

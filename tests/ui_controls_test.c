@@ -277,6 +277,10 @@ main(void)
     assert(pixels[7][7] == 0 && pixels[7][8] == 1);
 
     memset(pixels, 1, sizeof(pixels));
+    assert(ui_slider_offset(UI_SLIDER_THUMB + 10, 99, 1000) == 0);
+    assert(ui_slider_offset(UI_SLIDER_THUMB + 10, 100, 1000) == 1);
+    assert(ui_slider_offset(5, 1, 1) == 0);
+    assert(ui_slider_offset(100, 1, 0) == 0);
     ui_draw_slider(10, 30, 100, 0, ULONG_MAX, ULONG_MAX);
     assert(pixels[32][99] == 0 && pixels[47][109] == 0 && pixels[40][10] == 0);
     ui_draw_slider(30, 60, 70, 1, 100, 31);
@@ -305,6 +309,31 @@ main(void)
     assert(pixels[53][40] == 1); /* Long label cannot escape the list. */
     ui_draw_inline_choice_list(10, 50, 30, 18, 9, 3, 2, 4, 3, label, pixels);
     assert(labels == 4 && checks == 2 && shadows == 1 && !depth);
+    {
+        UiBox box = {.x = 560, .y = 410, .w = 160};
+
+        int hit, top = 0;
+
+        assert(ui_choice_popup_layout(&box, 640, 480, 16, 500) == 27);
+        assert(box.x + box.w + UI_SHADOW == 640 && box.y >= UI_MENUBAR_H);
+        assert(box.y + box.h + UI_SHADOW == 480);
+        hit = ui_choice_popup_hit(&box, 16, 500, top, 27, box.x + 5, box.y + 2);
+        assert(hit == UI_CHOICE_SCROLL_UP);
+        assert(ui_choice_popup_scroll(hit, 500, 27, &top) && top == 0);
+        hit = ui_choice_popup_hit(&box, 16, 500, top, 27, box.x + 5, box.y + box.h - 2);
+        assert(hit == UI_CHOICE_SCROLL_DOWN);
+        assert(ui_choice_release(hit, 0, 0) == UI_CHOICE_KEEP);
+        assert(ui_choice_popup_scroll(hit, 500, 27, &top) && top == 1);
+        assert(ui_choice_popup_hit(&box, 16, 500, top, 27, box.x + 5,
+                                   box.y + UI_POPUP_SCROLL_H + 1)
+               == 1);
+        top = 473;
+        assert(ui_choice_popup_scroll(hit, 500, 27, &top) && top == 473);
+        box = (UiBox){.x = 40, .y = 100, .w = 120};
+        assert(ui_choice_popup_layout(&box, 640, 480, 16, 4) == 4);
+        assert(box.x == 40 && box.y == 100 && box.w == 120 && box.h == 66);
+    }
+
     for (y = 50; y < 88; y++) {
         for (x = 10; x < 40; x++) {
             if (x == 10 || x == 39 || y == 50 || y == 87) {

@@ -10,7 +10,7 @@
 #include "platform/plat.h"
 #include "shell/types.h"
 #include "shell/app.h"
-#include "apps/editor/pc8x14t.h"
+#include "ui/font_backend.h"
 #include "license_text.h"
 #include "build_info.h"
 

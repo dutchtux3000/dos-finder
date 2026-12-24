@@ -58,28 +58,29 @@ draw_test(const SetLay *L)
 {
     const char *result;
     int tw;
-    GrColor fg, bg;
+    UiColor fg, bg;
 
     if (g_sample == 2) {
         ui_fill_black(L->test_x, L->test_y, L->test_x + SET_TEST - 1,
                       L->test_y + SET_TEST - 1);
-        fg = GrWhite();
-        bg = GrBlack();
+        fg = ui_color_white();
+        bg = ui_color_black();
         result = "Double-click";
     } else {
         ui_fill_white(L->test_x, L->test_y, L->test_x + SET_TEST - 1,
                       L->test_y + SET_TEST - 1);
-        fg = GrBlack();
-        bg = GrWhite();
+        fg = ui_color_black();
+        bg = ui_color_white();
         result = (g_sample == 1) ? "Click" : "Click twice";
     }
-    GrBox(L->test_x, L->test_y, L->test_x + SET_TEST - 1, L->test_y + SET_TEST - 1,
-          GrBlack());
+    ui_rect(L->test_x, L->test_y, L->test_x + SET_TEST - 1, L->test_y + SET_TEST - 1,
+            ui_color_black());
     tw = settings_font8_width("Test");
-    ui_text_font(&GrFont_PC8x8, L->test_x + (SET_TEST - tw) / 2,
+    ui_text_face(UI_FONT_PC8X8, L->test_x + (SET_TEST - tw) / 2,
                  L->test_y + (SET_TEST - 8) / 2, "Test", fg, bg);
-    ui_text_font(&GrFont_PC8x8, L->test_x + SET_TEST + 12,
-                 L->test_y + (SET_TEST - 8) / 2, result, GrBlack(), GrWhite());
+    ui_text_face(UI_FONT_PC8X8, L->test_x + SET_TEST + 12,
+                 L->test_y + (SET_TEST - 8) / 2, result, ui_color_black(),
+                 ui_color_white());
 }
 
 static void
@@ -190,36 +191,41 @@ settings_draw_mouse(const SetLay *L, int focus)
                               UI_DEFAULT_RING);
     }
     ui_text(L->gx + SET_IN + SET_BOX + 8, L->swap_buttons_y, SET_SWAP_BUTTONS_LBL,
-            GrBlack(), GrWhite());
+            ui_color_black(), ui_color_white());
     settings_draw_check(L->gx + SET_IN, L->wheel_y + 1, settings_draft.wheel,
                         HIT_WHEEL);
     if (focus == HIT_WHEEL) {
         ui_draw_focus_outline(L->gx + SET_IN, L->wheel_y + 1, SET_BOX, SET_BOX,
                               UI_DEFAULT_RING);
     }
-    ui_text(L->gx + SET_IN + SET_BOX + 8, L->wheel_y, SET_WHEEL_LBL, GrBlack(),
-            GrWhite());
-    ui_text(L->gx + SET_IN, L->speed_y - 18, "Speed", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, L->slow_x, L->speed_y + 4, "Slow", GrBlack(),
-                 GrWhite());
+    ui_text(L->gx + SET_IN + SET_BOX + 8, L->wheel_y, SET_WHEEL_LBL, ui_color_black(),
+            ui_color_white());
+    ui_text(L->gx + SET_IN, L->speed_y - 18, "Speed", ui_color_black(),
+            ui_color_white());
+    ui_text_face(UI_FONT_PC8X8, L->slow_x, L->speed_y + 4, "Slow", ui_color_black(),
+                 ui_color_white());
     settings_draw_slider_steps(L->speed_x, L->speed_y, settings_draft.mouse,
                                SET_SLIDER_N);
     if (focus == HIT_SPEED) {
         ui_draw_focus_outline(L->speed_x, L->speed_y, SET_TRACK_W, 20, UI_DEFAULT_RING);
     }
-    ui_text_font(&GrFont_PC8x8, L->fast_x, L->speed_y + 4, "Fast", GrBlack(),
-                 GrWhite());
+    ui_text_face(UI_FONT_PC8X8, L->fast_x, L->speed_y + 4, "Fast", ui_color_black(),
+                 ui_color_white());
 
-    ui_text(L->gx + SET_IN, L->dbl_y - 18, "Double-click", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, L->slow_x, L->dbl_y + 4, "Slow", GrBlack(), GrWhite());
+    ui_text(L->gx + SET_IN, L->dbl_y - 18, "Double-click", ui_color_black(),
+            ui_color_white());
+    ui_text_face(UI_FONT_PC8X8, L->slow_x, L->dbl_y + 4, "Slow", ui_color_black(),
+                 ui_color_white());
     settings_draw_slider_steps(L->speed_x, L->dbl_y,
                                dbl_index(settings_draft.dblclick_ms), SET_SLIDER_N);
     if (focus == HIT_DBL) {
         ui_draw_focus_outline(L->speed_x, L->dbl_y, SET_TRACK_W, 20, UI_DEFAULT_RING);
     }
-    ui_text_font(&GrFont_PC8x8, L->fast_x, L->dbl_y + 4, "Fast", GrBlack(), GrWhite());
+    ui_text_face(UI_FONT_PC8X8, L->fast_x, L->dbl_y + 4, "Fast", ui_color_black(),
+                 ui_color_white());
     sprintf(ms, "%d ms", settings_draft.dblclick_ms);
-    ui_text_font(&GrFont_PC8x8, L->ms_x, L->dbl_y + 4, ms, GrBlack(), GrWhite());
+    ui_text_face(UI_FONT_PC8X8, L->ms_x, L->dbl_y + 4, ms, ui_color_black(),
+                 ui_color_white());
     draw_test(L);
 }
 

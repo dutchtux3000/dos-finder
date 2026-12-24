@@ -48,6 +48,67 @@ dismiss_alert(void)
 }
 
 static void
+wait_for_slideshow_pointer(const char *label)
+{
+    GrEvent ev;
+    long started, until, elapsed;
+
+    started = ui_now_ms();
+    until = started + 7000;
+    do {
+        ui_wait_event(&ev, until);
+    } while (ev.type != GREV_NULL);
+    elapsed = ui_now_ms() - started;
+    check(elapsed >= 4750 && elapsed < 7000 && !GrMouseCursorIsDisplayed(), label);
+}
+
+static UiCursorKind
+slideshow_modal_cursor(int mx, int my)
+{
+    (void)mx;
+    (void)my;
+    return UI_CUR_IBEAM;
+}
+
+static void
+test_slideshow_cursor(void)
+{
+    UiState *ui;
+    GrEvent ev;
+
+    ui = ui_get();
+    menus_handle_command(CMD_PIC_SLIDESHOW_10);
+    ui_frame();
+    check(GrMouseCursorIsDisplayed(), "slideshow starts with a visible pointer");
+    wait_for_slideshow_pointer("the idle pointer hides after about five seconds");
+    ui_mark_dirty();
+    ui_frame();
+    check(!GrMouseCursorIsDisplayed(), "a slideshow redraw keeps the pointer hidden");
+    ui_cursor_begin_wait();
+    check(GrMouseCursorIsDisplayed(), "the busy cursor shows over an idle slideshow");
+    ui_cursor_end_wait();
+    check(!GrMouseCursorIsDisplayed(), "ending the wait hides the idle pointer again");
+    ui->modal.cursor = slideshow_modal_cursor;
+    ui->modal.open = 1;
+    ui_cursor_update(ui->mouse_x, ui->mouse_y);
+    check(GrMouseCursorIsDisplayed(), "an I-beam shows while the pointer is idle");
+    ui->modal.open = 0;
+    ui->modal.cursor = NULL;
+    ui_cursor_update(ui->mouse_x, ui->mouse_y);
+    check(!GrMouseCursorIsDisplayed(), "the arrow hides again after the modal closes");
+    memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_MMOVE;
+    ev.p2 = ui->mouse_x + 1;
+    ev.p3 = ui->mouse_y;
+    ui_dispatch(&ev);
+    check(GrMouseCursorIsDisplayed(), "pointer movement restores the arrow");
+    wait_for_slideshow_pointer("mouse movement starts a fresh idle timeout");
+    menus_handle_command(CMD_PIC_SLIDESHOW_STOP);
+    check(ui->fullscreen != NULL && GrMouseCursorIsDisplayed(),
+          "stopping restores the pointer and leaves the picture fullscreen");
+}
+
+static void
 check_modal_title(void)
 {
     menus_apply_front();
@@ -632,6 +693,7 @@ main(int argc, char **argv)
         menus_apply_front();
         app_module_prepare_frame();
         check(!app_module_inhibits_saver(), "a still picture allows the screensaver");
+        test_slideshow_cursor();
         menus_handle_command(CMD_PIC_SLIDESHOW_5);
         check(app_module_inhibits_saver(), "slideshow inhibits the screensaver");
         menus_handle_command(CMD_PIC_SLIDESHOW_STOP);

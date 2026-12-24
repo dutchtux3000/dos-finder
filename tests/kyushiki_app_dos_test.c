@@ -9,6 +9,7 @@
 #include "host/app_storage.h"
 #include "net/curl_use.h"
 #include "platform/plat.h"
+#include "platform/plat_input.h"
 #include "platform/plat_clip.h"
 #include "platform/plat_memory.h"
 #include "shell/app.h"
@@ -205,7 +206,9 @@ mock_speed_test(void)
     if (speed_unavailable) return CURLE_OK;
     body = kyu_fix_abm3;
     size = sizeof(kyu_fix_abm3);
-    if (step != (speed_apply ? KYU_TYPE_JPEG : KYU_TYPE_PNG)) GrSleep(100);
+    if (step != (speed_apply ? KYU_TYPE_JPEG : KYU_TYPE_PNG)) {
+        plat_pause_ms(100);
+    }
     if (step == KYU_TYPE_ABM) {
         body = kyu_fix_abm;
         size = sizeof(kyu_fix_abm);
@@ -263,7 +266,7 @@ mock_perform(CURL *easy)
         return keys_fail ? CURLE_COULDNT_CONNECT : CURLE_OK;
     }
     if (request_delay) {
-        GrSleep(request_delay);
+        plat_pause_ms(request_delay);
     }
     if (image_request) {
         slices++;
@@ -699,7 +702,7 @@ footer_text(UiWindow *doc, const char *label, int align_right)
 static void
 wait_for_work(int ms)
 {
-    GrSleep(ms);
+    plat_pause_ms(ms);
     app_module_tick(DF_APP_WORK_NORMAL, (unsigned long)GrMsecTime());
 }
 
@@ -749,6 +752,14 @@ test_indexed_repaint(UiWindow *doc)
     check(color_maps == 0 && scanlines == 4 && widest_scanline == 4
               && GrPixel(x, y) == GrBlack() && GrPixel(x + 8, y) == GrWhite(),
           "AB8 repaints from its mapped palette and clips to the dirty region");
+    ui_set_dark(1);
+    ui_invalidate_window(doc);
+    ui_frame();
+    check(GrPixel(x, y) == ui_hw_black() && GrPixel(x + 8, y) == ui_hw_white(),
+          "dark mode preserves the AB8 palette and viewport background");
+    ui_set_dark(0);
+    ui_invalidate_window(doc);
+    ui_frame();
 }
 
 static void
@@ -773,6 +784,16 @@ test_live_scroll(UiWindow *doc)
     ui_frame();
     check(GrPixel(x + 2, y + 127) == GrBlack() && GrPixel(x + 2, y + 128) == GrWhite(),
           "the scroll fixture has a visible bottom edge");
+    ui_set_dark(1);
+    ui_invalidate_window(doc);
+    ui_frame();
+    check(ui_color_black() != ui_hw_black()
+              && GrPixel(x + 2, y + 127) == ui_color_black()
+              && GrPixel(x + 2, y + 128) == ui_hw_white(),
+          "ABM uses theme ink and the viewport keeps hardware white in dark mode");
+    ui_set_dark(0);
+    ui_invalidate_window(doc);
+    ui_frame();
 
     pointer(vx + 2, top_grab, GRMOUSE_LB_PRESSED);
     pointer_move(vx + 2, top_grab + 20);

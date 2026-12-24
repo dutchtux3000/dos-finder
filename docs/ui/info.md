@@ -1,6 +1,6 @@
 # Info
 
-Modeless window in `src/shell/info.c`. File → Get Info (Ctrl+I), File → Image information on a picture, and File → Sound information on a sound window open it for the primary selected file, folder, or volume. The same path raises and refreshes that window. File → Close and the close box dismiss it.
+Modeless window in `src/shell/info.c`. File → Get Info (Ctrl+I), File → Image information on a picture, File → Sound information on a sound window, and File → Video information on a movie open it for the primary selected file, folder, or volume. The same path raises and refreshes that window. File → Close and the close box dismiss it.
 
 `file and folder info.png` is the chrome reference. Version, the comment box, and the old Locked checkbox are omitted.
 
@@ -30,6 +30,18 @@ Checking Read only on an open document sets that editor read-only. Clearing it m
 ## Image group
 
 Shown for a picture. When File attributes is shown, Image sits under that group with 16 px between the frames. When File attributes is hidden, Image uses that group's place, 16 px under General. The window is 400×276 when Created and Modified are both shown, and 400×260 when General shows Date. The Image group is 62 px tall. The title “Image” is `PC8x8`, seated 4 px above the frame. Two rows, same inset and colon column as General: Pixel size (`640 x 480`) and Color depth (`8-bit, palette` or `24-bit`). Labels are `PC8x8`. Values are `PC6x8`. Unknown values are a normal dash (`-`). The numbers come from the source header. Opening Info does not decode the pixels. File → Image information opens this window and leaves the picture open.
+
+## Video group
+
+For the movie open in Video Player, Ctrl+I shows Resolution (width x height),
+Length, Video codec, Audio codec and FPS in a 100 px group. FPS is the
+source rate rounded to two decimal places. Audio codec shows None when
+there is no audio track. A silent playback fallback preserves the source
+codec. Info reads the active movie metadata without opening a decoder.
+
+Video follows Image placement. With both timestamps, the window is 400×392
+with File attributes or 400×314 without them. With Date it is 400×376 or
+400×298 respectively.
 
 ## Sound group
 

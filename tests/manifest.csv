@@ -1,10 +1,10 @@
 target,platform,groups,level,emulator,extras,timeout_s,reports
 test-activity,linux,finder,unit,,,,
 test-app,linux,finder filesystem,integration,,,,
-test-app-memory,linux,memory editor picture viewer,integration,,MGRX-X11 ALSA FTP-libs,,
+test-app-memory,linux,memory editor picture viewer folders,integration,,MGRX-X11 ALSA FTP-libs,,
 test-assoc,linux,finder,unit,,,,
 test-audio,linux,sound,unit,,,,
-test-calc,linux,calculator,unit,,,,
+test-calc,linux,calculator sound sdk,unit,,,,
 test-damage,linux,ui,unit,,,,
 test-document,linux,documents,integration,,,,
 test-editor,linux,editor,integration,,MGRX-X11,,
@@ -18,6 +18,7 @@ test-help,linux,help installer,integration,,,,
 test-kyushiki,linux,kyushiki,unit,,FTP-libs,,
 test-kyushiki-dos,dos,kyushiki,integration,dosbox-x,MGRX-DOS,45,KYUAPP.OUT
 test-help-ui,linux,help ui,integration,,MGRX-X11,,
+test-ini,linux,settings,unit,,,,
 test-install,linux,installer,integration,,MGRX-X11,,
 test-menu,linux,ui,unit,,,,
 test-mixer,linux,mixer sound,integration,,,,
@@ -34,13 +35,14 @@ test-sound-info,linux,sound,integration,,,,
 test-ui-controls,linux,ui,unit,,,,
 test-ui-handlers,linux,ui,integration,,MGRX-X11,,
 test-zip,linux,zip filesystem,integration,,,,
-test-app-memory-dos,dos,memory editor picture viewer,integration,dosbox-x,MGRX-DOS,45,APPMEM.OUT
+test-app-memory-dos,dos,memory editor picture viewer folders,integration,dosbox-x,MGRX-DOS,45,APPMEM.OUT
 test-audio-dos,dos,sound,integration,dosbox-x,,45,AUDIO.OUT
 test-calc-dxe,dos,calculator sdk,integration,dosbox-x,MGRX-DOS,45,CALCDXE.OUT
 test-cd-app-dos,dos,cd,integration,dosbox-x,MGRX-DOS,45,CDAPP.OUT
 test-cd-dos,dos,cd platform,integration,dosbox-x,,45,CD.OUT
 test-editor-app-dos,dos,editor,integration,dosbox-x,MGRX-DOS,45,EDAPP.OUT
 test-ftp-dos,dos,network,integration,staging,NE2000 OpenSSL pyftpdlib,45,RESULT.TXT
+test-ini-dos,dos,settings,integration,dosbox-x,,45,INI.OUT
 test-kbd,dos,keyboard platform,integration,staging,display,90,KBD.OUT
 test-picdxe,dos,picture,integration,dosbox-x,,45,PICDXE.OUT
 test-picture-app-dos,dos,picture viewer,integration,dosbox-x,MGRX-DOS,45,PICAPP.OUT
@@ -57,3 +59,9 @@ test-editor-pilot,dos,editor-pilot,pilot,dosbox-automation,dosbox-mcp Pillow,90,
 test-smoke,dos,smoke,pilot,dosbox-automation,dosbox-mcp Pillow,90,results.json
 test-workflows,dos,workflows,pilot,dosbox-automation,dosbox-mcp Pillow,90,results.json
 test-ui-regression,dos,ui-regression,pilot,dosbox-automation,dosbox-mcp Pillow,90,results.json
+test-video,linux,video,integration,,FFmpeg-5.1.4-source,,
+test-video-audio,linux,video video-audio,integration,,FFmpeg-5.1.4-source,,
+test-video-app,linux,video,integration,,FFmpeg-5.1.4-source MGRX-X11 ALSA FTP-libs,,
+test-video-dos,dos,video,integration,dosbox-x,FFmpeg-5.1.4-source,120,VIDEO.OUT
+test-video-audio-dos,dos,video video-audio,integration,dosbox-x,FFmpeg-5.1.4-source,120,AUDIO.OUT
+test-video-app-dos,dos,video,integration,dosbox-x,FFmpeg-5.1.4-source MGRX-DOS,45,VIDAPP.OUT

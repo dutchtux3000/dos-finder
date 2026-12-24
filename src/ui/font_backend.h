@@ -1,5 +1,5 @@
-#ifndef FINDER_PC8X14T_H
-#define FINDER_PC8X14T_H
+#ifndef FINDER_UI_FONT_BACKEND_H
+#define FINDER_UI_FONT_BACKEND_H
 
 #include <mgrx.h>
 

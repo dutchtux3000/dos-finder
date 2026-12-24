@@ -31,9 +31,11 @@ to the prompt.
   each name is outlined under its icon. Outlines appear only within
   the screen edges. The drop applies to the whole selection.
 - Use **Ctrl+A** to select all items in the focused desktop or folder.
-- Files and folders placed on the desktop follow the same name order
-  as icon view. Digits count as numbers, so 2 comes before 10, and
-  folders come before files.
+- The **View** menu sorts desktop folders and files by Name, Size,
+  Kind, or Date. Choose the active sort again to reverse the order
+  within each group. Folders stay ahead of files. Drives, FTP
+  connections, and Trash keep their places. The desktop starts by Name
+  each time Finder opens. Digits count as numbers, so 2 comes before 10.
 
 Open folders in [folder windows](folder.md). Text, .LOG, and plain-text
 .DOC files open in the [editor](editor.md). Images open in

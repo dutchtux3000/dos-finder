@@ -178,8 +178,9 @@ If Finder reports that it cannot load NETWORK.DXE or CURL.DXE,
 restore those files inside MODULES and try the connection again.
 
 For **FTP (explicit TLS)**, use a CPU with RDRAND or load
-a trusted URANDOM$ driver. Set the DOS date and time for certificate
-verification. Set the DOS TZ variable if the clock uses local time.
-Finder assumes GMT when TZ is unset. The default trust store is the PEM CA bundle CACERT.PEM
+a trusted URANDOM$ driver. Set the DOS date and time and choose your
+**Time zone** under **Settings > Date and Time** so Finder can check
+certificate dates using UTC. See [Settings](settings.md) for choosing the current
+UTC offset. The default trust store is the PEM CA bundle CACERT.PEM
 beside FINDER.EXE. The installer copies that file when it is beside
 the installer. It is optional.

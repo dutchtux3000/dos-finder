@@ -317,3 +317,47 @@ open(path, "w").write(text)
 PY
     echo "patch-mgrx: report CuteMouse wheel notches"
 fi
+
+# GrEventRead polls this driver even when a playback deadline has passed.
+# MGRX delay(1) waits inside INT 15h/AH=86h. A missed timer interrupt can
+# then block the entire event loop. Keep the idle throttle, but bound it
+# independently of the clock and return control to the caller.
+python3 - "$DJ2" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text()
+old = "    if (nev == 0) delay(1); /* yield */"
+new = """    if (nev == 0) {
+        /* finder-idle-poll: avoid a blocking BIOS timer wait. */
+        uclock_t start = uclock();
+        int attempts;
+
+        for (attempts = 0; attempts < 4096; attempts++) {
+            __dpmi_yield();
+            if (uclock() - start >= UCLOCKS_PER_SEC / 1000) break;
+        }
+    }"""
+# Support an existing tree with the previous bounded-yield patch, too.
+entry = "int _GrReadInputs(void)"
+poll = """static int finder_poll;
+
+void GrFinderPoll(GrEvent *event)
+{
+    finder_poll = 1;
+    GrEventRead(event);
+    finder_poll = 0;
+}
+
+""" + entry
+guarded = new.replace("if (nev == 0)", "if (nev == 0 && !finder_poll)")
+if text.count(guarded) == 1 and text.count(poll) == 1:
+    sys.exit(0)
+if text.count(old) == 1 and text.count("#include <dpmi.h>") == 1:
+    text = text.replace("#include <dpmi.h>", "#include <dpmi.h>\n#include <time.h>", 1)
+    text = text.replace(old, new, 1)
+if text.count(new) != 1 or text.count(entry) != 1:
+    sys.exit("patch-mgrx: DOS idle input poll did not match")
+path.write_text(text.replace(entry, poll, 1).replace(new, guarded, 1))
+PY

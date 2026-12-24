@@ -32,6 +32,7 @@ If a later doc disagrees with [DESIGN.md](DESIGN.md) about product behavior, **D
 | [UI-SPEC.md](UI-SPEC.md) | Shared chrome, metrics, and widgets. An agent reads this before drawing. |
 | [UI-AGENT-CONTRACT.md](UI-AGENT-CONTRACT.md) | Agent rules, current UI catalog, and verification checks. |
 | [APPS.md](APPS.md) | Shell and hosted-window boundaries. One program. |
+| [MGRX-APP-INVENTORY.md](MGRX-APP-INVENTORY.md) | Direct MGRX calls in application code and related host dependencies. |
 | [ui/settings.md](ui/settings.md) | Settings window. |
 | [ui/calculator.md](ui/calculator.md) | Calculator window. |
 | [ui/search.md](ui/search.md) | Search window. |

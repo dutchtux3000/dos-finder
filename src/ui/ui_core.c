@@ -3,8 +3,10 @@
 #include <stdio.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
+#include "ui/input_backend.h"
 #include "ui/damage.h"
 #include "platform/plat.h"
+#include "platform/plat_input.h"
 #include "platform/plat_memory.h"
 #include "platform/perf.h"
 #include "platform/memmeter.h"
@@ -701,26 +703,27 @@ zoom_frame(const GrLineOption *opt, int x, int y, int w, int h)
     }
 }
 
-static void
-zoom_wait(unsigned long until)
+/* Compare elapsed time so a wrap is harmless. A stalled or reversed
+ * clock ends the animation, leaving zoom_play to erase the outlines. */
+static int
+zoom_wait(unsigned long base, unsigned long target)
 {
-    unsigned long now;
-    int left, slice;
+    unsigned long elapsed, next;
+    int slice;
 
-    now = plat_msec();
-    while (now < until) {
+    elapsed = plat_msec() - base;
+    while (elapsed < target) {
         ui_idle_tick();
-        left = (int)(until - now);
-        slice = left > 10 ? 10 : left;
-        if (slice < 1) {
-            slice = 1;
-        }
+        slice = (int)(target - elapsed);
         perf_loop_pause();
-        GrSleep(slice);
+        plat_pause_ms(slice > 10 ? 10 : slice);
         perf_loop_resume();
-        now = plat_msec();
+        next = plat_msec() - base;
+        if (next <= elapsed) return 0;
+        elapsed = next;
     }
     ui_idle_tick();
+    return 1;
 }
 
 static void
@@ -734,7 +737,7 @@ zoom_play(int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh, long f
     unsigned long base;
     int i, n;
     int cx1, cy1, cx2, cy2;
-    int mb;
+    int mb, advanced;
 
     for (i = 0; i < 4; i++) {
         q[i].x = q[i].y = q[i].w = q[i].h = 0;
@@ -758,14 +761,18 @@ zoom_play(int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh, long f
         cur.h = zoom_blend(sy + sh, dy + dh, fract) - cur.y;
         cur.on = 1;
         zoom_frame(&opt, cur.x, cur.y, cur.w, cur.h);
-        GrSleep(0);
-        zoom_wait(base + (unsigned long)(n + 1) * 50ul / 3ul);
+        plat_pause_ms(0);
+        advanced = zoom_wait(base, (unsigned long)(n + 1) * 50ul / 3ul);
         if (q[0].on) {
             zoom_frame(&opt, q[0].x, q[0].y, q[0].w, q[0].h);
         }
         q[0] = q[1];
         q[1] = q[2];
         q[2] = cur;
+        if (!advanced) {
+            plat_log("Window animation stopped: clock did not advance");
+            break;
+        }
         fract = zoom_fixmul(fract, factor);
     }
     for (i = 0; i < 3; i++) {
@@ -1267,6 +1274,42 @@ ui_set_handlers(const UiHandlers *handlers)
     }
 }
 
+long
+ui_now_ms(void)
+{
+    return GrMsecTime();
+}
+
+int
+ui_poll_input(UiInputEvent *event)
+{
+    GrEvent raw;
+
+    if (!GrEventCheck()) {
+        return 0;
+    }
+    GrEventRead(&raw);
+    *event = ui_input_from_event(&raw);
+    return 1;
+}
+
+void
+ui_input_dispatch_overlay(const UiInputEvent *event)
+{
+    GrEvent raw = {0};
+
+    if (event->type != UI_INPUT_BUTTON && event->type != UI_INPUT_MOTION) {
+        return;
+    }
+    raw.type = event->type == UI_INPUT_BUTTON ? GREV_MOUSE : GREV_MMOVE;
+    raw.time = event->time;
+    raw.kbstat = event->modifiers;
+    raw.p1 = event->button;
+    raw.p2 = event->x;
+    raw.p3 = event->y;
+    ui_dispatch_overlay(&raw);
+}
+
 void
 ui_idle_tick(void)
 {
@@ -1381,6 +1424,22 @@ norm_box(int x0, int y0, int x1, int y1, int *x, int *y, int *w, int *h)
 
 /* Composite every layer that intersects the rectangle, clipped to it.
  * The backbuffer keeps the pixels outside the clip. */
+/* Window bodies are opaque. Shadows have transparent corners. */
+static int
+inside_window(int x, int y, int w, int h)
+{
+    int i;
+
+    for (i = 0; i < UI_MAX_WINDOWS; ++i) {
+        const UiWindow *win = &g_ui.windows[i];
+
+        if (win->in_use && x >= win->x && y >= win->y && x + w <= win->x + win->w
+            && y + h <= win->y + win->h)
+            return 1;
+    }
+    return 0;
+}
+
 static void
 paint_region(int x, int y, int w, int h)
 {
@@ -1396,7 +1455,7 @@ paint_region(int x, int y, int w, int h)
     if (g_ui.fullscreen != NULL) {
         g_ui.fullscreen->draw_fullscreen(g_ui.fullscreen);
     } else {
-        if (y2 >= UI_MENUBAR_H) {
+        if (y2 >= UI_MENUBAR_H && !inside_window(x, y, w, h)) {
             ui_draw_desktop_in(x, y, w, h);
         }
         ui_draw_windows_in(x, y, w, h);
@@ -1443,9 +1502,18 @@ paint_region(int x, int y, int w, int h)
     ui_clip_pop();
 }
 
-static void
-blit_region(GrContext *saved, int x, int y, int w, int h)
+static UiPaintTotals paint_totals;
+
+void
+ui_paint_totals(UiPaintTotals *totals)
 {
+    *totals = paint_totals;
+}
+
+static void
+blit_region(GrContext *saved, int x, int y, int w, int h, int trace)
+{
+    unsigned long start;
     int mb, x2, y2;
 
     x2 = x + w - 1;
@@ -1454,7 +1522,13 @@ blit_region(GrContext *saved, int x, int y, int w, int h)
     ui_outline_suspend();
     GrSetContext(saved);
     mb = GrMouseBlock(NULL, x, y, x2, y2);
+    start = trace ? plat_msec() : 0;
     GrBitBlt(GrScreenContext(), x, y, g_ui.back, x, y, x2, y2, GrWRITE);
+    if (trace) {
+        paint_totals.transfer_ms += plat_msec() - start;
+        paint_totals.pixels += (unsigned long)w * h;
+        paint_totals.transfers++;
+    }
     GrMouseUnBlock(mb);
     ui_outline_resume();
     GrSetContext(g_ui.back);
@@ -1465,7 +1539,7 @@ ui_frame(void)
 {
     GrContext saved;
     UiDamage local[UI_DAMAGE_MAX];
-    int n, i, all, reason, timing;
+    int n, i, all, reason, timing, trace;
     unsigned long started, paint_ms, blit_ms, area, stamp;
 
     if ((g_ui.hold_frames && !g_ui.dialog_open && !g_ui.progress_open
@@ -1495,7 +1569,8 @@ ui_frame(void)
     g_ui.dirty = 0;
 
     paint_ms = blit_ms = area = 0;
-    timing = g_debug_redraw || perf_on();
+    trace = plat_log_active();
+    timing = trace || g_debug_redraw || perf_on();
     perf_prepare_paint();
     started = timing ? plat_msec() : 0;
     GrSaveContext(&saved);
@@ -1505,7 +1580,7 @@ ui_frame(void)
         paint_region(0, 0, GrScreenX(), GrScreenY());
         stamp = timing ? plat_msec() : 0;
         paint_ms += stamp - started;
-        blit_region(&saved, 0, 0, GrScreenX(), GrScreenY());
+        blit_region(&saved, 0, 0, GrScreenX(), GrScreenY(), trace);
         blit_ms += timing ? plat_msec() - stamp : 0;
         area = (unsigned long)GrScreenX() * GrScreenY();
     } else {
@@ -1514,7 +1589,7 @@ ui_frame(void)
             paint_region(local[i].x, local[i].y, local[i].w, local[i].h);
             stamp = timing ? plat_msec() : 0;
             paint_ms += stamp - started;
-            blit_region(&saved, local[i].x, local[i].y, local[i].w, local[i].h);
+            blit_region(&saved, local[i].x, local[i].y, local[i].w, local[i].h, trace);
             blit_ms += timing ? plat_msec() - stamp : 0;
             area += (unsigned long)local[i].w * local[i].h;
         }
@@ -1522,6 +1597,9 @@ ui_frame(void)
     ui_clip_reset();
     GrSetContext(&saved);
     ui_cursor_update(g_ui.mouse_x, g_ui.mouse_y);
+    if (trace) {
+        paint_totals.paint_ms += paint_ms;
+    }
     if (perf_on()) {
         perf_add(PERF_PAINT, paint_ms);
         perf_add(PERF_BLIT, blit_ms);

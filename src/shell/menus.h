@@ -61,7 +61,8 @@ enum {
     /* The private bundle menus can use up to 199 local action IDs. */
     CMD_VIEWER = CMD_APP_ACTION_BASE + 200,
     CMD_REBOOT,
-    CMD_SHUTDOWN
+    CMD_SHUTDOWN,
+    CMD_VIEW_LIST
 };
 
 void menus_init(void);

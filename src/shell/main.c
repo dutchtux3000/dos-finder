@@ -22,6 +22,7 @@
 #include "shell/menus.h"
 #include "ui/finderui.h"
 #include "platform/plat.h"
+#include "platform/plat_input.h"
 #include "platform/perf.h"
 #include "platform/memmeter.h"
 #include "apps/editor/editor.h"
@@ -148,6 +149,15 @@ power_screen(const char *state, const char *mode)
 }
 #endif
 
+static void
+finish_phase(int phase, unsigned long *start)
+{
+    unsigned long now = (unsigned long)GrMsecTime();
+
+    perf_pass_record(phase, *start, now);
+    *start = now;
+}
+
 int
 main(int argc, char **argv)
 {
@@ -156,7 +166,7 @@ main(int argc, char **argv)
     FinderPrefs saved;
     FinderSaver saver;
     int input, transition, i;
-    int show_perf, show_mem;
+    int show_perf, show_mem, trace;
     int width, height, show_about, video_override, result, resolved;
     unsigned long started;
     const char *open_path;
@@ -314,9 +324,14 @@ main(int argc, char **argv)
     ui_frame();
 
     ui = ui_get();
+    trace = plat_log_active();
     saver_view_init();
     saver_init(&saver, (unsigned long)GrMsecTime());
     for (;;) {
+        unsigned long phase = trace ? (unsigned long)GrMsecTime() : 0;
+        long wake = 0;
+        int poll = FINDER_FALSE;
+
         perf_loop_begin();
         if (app_should_quit() || app_run_pending()) {
             perf_loop_end();
@@ -336,12 +351,12 @@ main(int argc, char **argv)
                     soon = saver_wake_ms(&saver, &saved, (unsigned long)GrMsecTime(),
                                          soon);
                 }
-                ui_wait_event(&ev, soon);
+                wake = soon;
             } else {
-                GrEventRead(&ev);
+                poll = FINDER_TRUE;
             }
         } else {
-            long wake, rep;
+            long rep;
             wake = ui_clock_wake_ms();
             rep = ui_scroll_repeat_ms();
             if (rep >= 0 && (long)(rep - wake) < 0) {
@@ -352,7 +367,19 @@ main(int argc, char **argv)
             wake = menu_shift_wake(wake);
             wake = app_connections_wake(wake);
             wake = app_about_wake(wake);
+        }
+        if (trace) {
+            finish_phase(PASS_SETUP, &phase);
+        }
+        if (poll) {
+            GrEventRead(&ev);
+        } else {
             ui_wait_event(&ev, wake);
+        }
+        if (trace) {
+            int due = poll || (long)(phase - (unsigned long)wake) >= 0;
+
+            finish_phase(due ? PASS_POLL : PASS_WAIT, &phase);
         }
         input = ev.type == GREV_KEY || ev.type == GREV_MOUSE || ev.type == GREV_MMOVE;
         transition = saver_step(&saver, &saved, (unsigned long)GrMsecTime(),
@@ -362,7 +389,7 @@ main(int argc, char **argv)
             app_screensaver_frame(saved.saverstyle, transition, ev.type == GREV_EXPOSE);
             if (app_module_wake(DF_APP_WORK_SCREENSAVER, 0x7fffffffL) == 0x7fffffffL) {
                 perf_loop_pause();
-                GrSleep(10);
+                plat_pause_ms(10);
                 perf_loop_resume();
             }
             perf_loop_end();
@@ -395,16 +422,32 @@ main(int argc, char **argv)
         }
         menus_poll_shift();
         ui_scroll_repeat_tick();
-        app_module_tick(DF_APP_WORK_NORMAL, (unsigned long)GrMsecTime());
+        if (trace) {
+            finish_phase(PASS_INPUT, &phase);
+        }
+        app_module_tick(DF_APP_WORK_NORMAL,
+                        trace ? phase : (unsigned long)GrMsecTime());
+        if (trace) {
+            finish_phase(PASS_WORK, &phase);
+        }
         app_settings_tick();
         app_connections_tick();
         app_about_tick(GrMsecTime());
         app_module_idle();
+        if (trace) {
+            finish_phase(PASS_IDLE, &phase);
+        }
         if (ui->dirty || ui_is_tracking()) {
             ui_frame();
         }
         perf_loop_end();
+        if (trace) {
+            finish_phase(PASS_FRAME, &phase);
+        }
         ui_clock_refresh();
+        if (trace) {
+            finish_phase(PASS_CLOCK, &phase);
+        }
     }
 
     plat_log(app_power_pending() ? "Power request: closing Finder" : "Quit");

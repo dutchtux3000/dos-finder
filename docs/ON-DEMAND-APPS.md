@@ -1,6 +1,6 @@
 # On-demand applications in DOS Finder
 
-DOS Finder ships seven on-demand DOS apps. Calculator, Viewer, Picture Viewer, Text Editor, Sound Player, CD Player, and Sound Mixer all load from their own bundles under `APPS`. Finder owns manifest discovery, DF menu pins, file associations and named icons, Open With, shared document access, and the Save and Save As transactions. Closing the final window releases the app after its callbacks finish.
+DOS Finder ships nine on-demand DOS apps. Calculator, Viewer, Picture Viewer, Text Editor, Sound Player, Video Player, Kyushiki, CD Player, and Sound Mixer all load from their own bundles under `APPS`. Finder owns manifest discovery, DF menu pins, file associations and named icons, Open With, shared document access, and the Save and Save As transactions. Closing the final window releases the app after its callbacks finish.
 
 The [implementation worklist](#implementation-worklist) records the completed milestones. [DOS release verification](#dos-release-verification) covers the bundles, installer upgrade, and DPMI memory release. The [public SDK](../sdk/README.md) uses ABI 1.1 and has been verified with apps built from the exported SDK. The [remaining verification](#remaining-verification) records the outstanding hardware check.
 
@@ -28,11 +28,13 @@ Finder runs native apps cooperatively in one DJGPP/DPMI process. Apps share Find
 The DOS build uses the [page-backed loader](../src/platform/dxe_dos.c) for app images and format DXEs. Viewer, Picture Viewer, Text Editor, Sound Player, and CD Player load their window implementations on demand. These apps register their menus from their bundles through private callbacks for bound windows. Finder supplies DF for every bar and keeps media metadata, shared document services, and the platform audio and disc services.
 
 All DOS app images export `_finder_app_v1` and go through the same
-descriptor validation. The five bound-window apps declare `NativeABI=1`
-in their manifests to use the matching Finder build's internal window
-and media imports. The public SDK import set applies to ordinary SDK
-bundles. When upgrading Finder from a build with the earlier private
-entry points, replace those five bundles along with `FINDUI.EXE`.
+descriptor validation. Viewer, Picture Viewer, Text Editor, Sound Player,
+CD Player, and Kyushiki declare `NativeABI=1` in their manifests and use
+Finder's private window and media imports. Ship those six bundles with
+the matching `FINDUI.EXE`. Their input callbacks use `UiInputEvent`.
+Earlier `NativeABI=1` bundles can still use the deprecated raw callbacks.
+Calculator, Sound Mixer, and other public SDK bundles use the public
+host table. [Input registration and compatibility](APPS.md#sdk-apps)
 
 ## App layout and discovery
 

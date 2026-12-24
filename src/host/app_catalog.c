@@ -5,6 +5,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include "fs/ini.h"
 #include "apps/viewer/viewer.h"
 #include "host/app_module.h"
 #include "host/assoc.h"
@@ -48,6 +49,7 @@ linked_entry(const char *id, FinderAppEntry *out)
         if (!strcasecmp(id, "EDITOR.APP")) name = "Text Editor";
         if (!strcasecmp(id, "PICTURE.APP")) name = "Picture Viewer";
         if (!strcasecmp(id, "SOUND.APP")) name = "Sound Player";
+        if (!strcasecmp(id, "VIDEO.APP")) name = "Video Player";
         if (name) {
             strcpy(out->name, name);
             out->show_label = 1;
@@ -94,7 +96,7 @@ app_catalog_entry(const char *id, FinderAppEntry *out)
     char line[256], *key, *value;
     struct stat status;
     FILE *fp;
-    int section, error;
+    int section, error, result;
 
     memset(out, 0, sizeof(*out));
     if (!app_catalog_id_valid(id) || app_catalog_root(root, sizeof(root)) != 0
@@ -123,26 +125,18 @@ app_catalog_entry(const char *id, FinderAppEntry *out)
         || plat_host_path(path, host, sizeof(host)) != 0) {
         return ENAMETOOLONG;
     }
-    if (stat(host, &status) != 0) return errno;
-    if (!S_ISREG(status.st_mode) || status.st_size > 16384) return EINVAL;
-
-    fp = fopen(host, "r");
-    if (!fp) return errno;
+    error = ini_open(host, NULL, 16384, &fp);
+    if (error) return error;
     section = 0;
-    while (fgets(line, sizeof(line), fp) != NULL) {
-        if (strchr(line, '\n') == NULL && !feof(fp)) {
-            int c;
-
-            do {
-                c = fgetc(fp);
-            } while (c != EOF && c != '\n');
-            continue;
-        }
+    while ((result = ini_read_line(fp, line, sizeof(line))) != 0) {
+        if (result == -ENAMETOOLONG || result == -EINVAL) continue;
+        if (result < 0) break;
         key = trim(line);
         if (key[0] == '[') {
-            if (strcasecmp(key, "[App]") == 0) {
+            value = ini_section(key);
+            if (value != NULL && strcasecmp(value, "App") == 0) {
                 section = 1;
-            } else if (strcasecmp(key, "[Icons]") == 0) {
+            } else if (value != NULL && strcasecmp(value, "Icons") == 0) {
                 section = 2;
             } else {
                 section = 0;
@@ -150,9 +144,8 @@ app_catalog_entry(const char *id, FinderAppEntry *out)
             continue;
         }
         if (!section || key[0] == '#' || key[0] == ';') continue;
-        value = strchr(key, '=');
+        value = ini_value(key);
         if (!value) continue;
-        *value++ = '\0';
         key = trim(key);
         value = trim(value);
         if (section == 2) {
@@ -186,7 +179,7 @@ app_catalog_entry(const char *id, FinderAppEntry *out)
             out->native_abi = strcmp(value, "1") == 0 ? 1 : -1;
         }
     }
-    error = ferror(fp) ? EIO : 0;
+    error = result < 0 ? -result : 0;
     if (fclose(fp) != 0) {
         error = EIO;
     }
@@ -284,6 +277,17 @@ app_catalog_read(FinderAppEntry *entries, int capacity)
             if (strcasecmp(entries[i].id, VIEWER_APP_ID) == 0) break;
         }
         if (i == valid && app_catalog_entry(VIEWER_APP_ID, &entries[valid]) == 0) {
+            valid++;
+            assoc_parse_commit();
+        } else {
+            assoc_parse_abort();
+        }
+    }
+    if (!plat_is_dos() && valid < capacity) {
+        for (i = 0; i < valid; i++) {
+            if (strcasecmp(entries[i].id, "VIDEO.APP") == 0) break;
+        }
+        if (i == valid && app_catalog_entry("VIDEO.APP", &entries[valid]) == 0) {
             valid++;
             assoc_parse_commit();
         } else {

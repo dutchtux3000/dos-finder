@@ -149,22 +149,24 @@ test-save: bin $(ZIP_LINUX_OBJS)
 	$(ROOT)/bin/save_test
 
 .PHONY: test-app
-test-app: bin $(ZIP_LINUX_OBJS) $(ICONS_H)
+test-app: bin $(ZIP_LINUX_OBJS) $(ICONS_H) $(PC8X14T_LINUX_O)
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections,--wrap=plat_eject,--wrap=plat_name_limits -o $(ROOT)/bin/app_commands_test \
 		$(ROOT)/tests/app_commands_test.c $(ROOT)/src/shell/selection.c $(ROOT)/src/shell/desktop_model.c \
 		$(ROOT)/src/shell/file_commands.c $(ROOT)/src/shell/archive_commands.c $(ROOT)/src/shell/file_clipboard.c \
 		$(ROOT)/src/shell/dragdrop.c $(ROOT)/src/shell/connection_files.c $(ROOT)/src/net/profile.c $(ROOT)/src/ui/ui_draw.c \
+		$(ROOT)/src/fs/ini.c \
 		$(ROOT)/src/fileui/icons.c $(ROOT)/src/res/icons.c $(ROOT)/src/shell/menu_state.c \
 		$(ROOT)/src/shell/operation_ui.c $(ROOT)/src/shell/folder_state.c \
 		$(ROOT)/src/host/document.c $(ROOT)/src/host/activity.c $(ROOT)/src/apps/editor/state.c \
-		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
+		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) $(PC8X14T_LINUX_O) -lm
 	$(ROOT)/bin/app_commands_test
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections,--wrap=plat_msec -o $(ROOT)/bin/connection_eject_test \
+		-Wl,--gc-sections,--wrap=plat_msec,--wrap=ui_draw_choice_list -o $(ROOT)/bin/connection_eject_test \
 		$(ROOT)/tests/connection_eject_test.c $(ROOT)/src/shell/desktop_model.c \
 		$(ROOT)/src/ui/ui_controls.c $(ROOT)/src/ui/ui_draw.c $(ROOT)/src/ui/ui_window.c \
-		$(ROOT)/src/ui/ui_scroll.c $(ROOT)/src/ui/ui_wheel.c $(ROOT)/src/platform/plat_common.c
+		$(ROOT)/src/ui/ui_scroll.c $(ROOT)/src/ui/ui_wheel.c $(ROOT)/src/platform/plat_common.c \
+		$(PC8X14T_LINUX_O)
 	$(ROOT)/bin/connection_eject_test
 
 .PHONY: test-activity
@@ -177,7 +179,7 @@ test-activity: bin
 test-folder-state: bin $(ZIP_LINUX_OBJS)
 	$(CC) $(CFLAGS) -Wl,--wrap=plat_block_alloc -o $(ROOT)/bin/folder_state_test \
 		$(ROOT)/tests/folder_state_test.c $(ROOT)/src/shell/folder_state.c \
-		$(ROOT)/src/shell/folder_prefs.c $(ROOT)/src/net/profile.c \
+		$(ROOT)/src/shell/folder_prefs.c $(ROOT)/src/net/profile.c $(ROOT)/src/fs/ini.c \
 		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/folder_state_test
 
@@ -262,9 +264,10 @@ test-settings: bin $(ICONS_H)
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections,--wrap=app_catalog_read -o $(ROOT)/bin/settings_test \
 		$(ROOT)/tests/settings_test.c $(ROOT)/src/shell/prefs.c \
+		$(ROOT)/src/platform/timezone.c \
 		$(ROOT)/src/apps/editor/wrapset.c $(ROOT)/src/apps/sound/soundset.c \
 		$(ROOT)/src/apps/sound/audioset.c \
-		$(ROOT)/src/host/app_storage.c \
+		$(ROOT)/src/host/app_storage.c $(ROOT)/src/fs/ini.c \
 		$(ROOT)/src/host/app_catalog.c \
 		$(ROOT)/src/fs/error.c \
 		$(ROOT)/src/shell/first_use.c \
@@ -293,12 +296,12 @@ test-mixer: bin
 	$(ROOT)/bin/mixer_linux_test
 
 .PHONY: test-calc
-test-calc: bin
+test-calc: bin $(PC8X14T_LINUX_O)
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
 		-Wl,--gc-sections -o $(ROOT)/bin/calc_test $(ROOT)/tests/calc_test.c \
 		$(ROOT)/src/host/activity.c $(ROOT)/src/apps/help/topics.c \
 		$(ROOT)/src/ui/ui_controls.c $(ROOT)/src/ui/ui_draw.c \
-		$(ROOT)/src/ui/damage.c
+		$(ROOT)/src/ui/damage.c $(PC8X14T_LINUX_O)
 	$(ROOT)/bin/calc_test
 
 CALC_TEST_DOS_OBJS := $(filter-out $(ROOT)/build/dos/shell/main.o,$(DOS_OBJS))
@@ -402,18 +405,24 @@ test-editor-app-dos: $(EDITOR_BUNDLE) $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_
 SOUND_APP_TEST := $(ROOT)/build/dos/sound-app-test
 
 .PHONY: test-sound-app-dos
-test-sound-app-dos: $(SOUND_BUNDLE) $(SND_DXES) $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
+test-sound-app-dos: $(CALC_TEST_APPS)/PEER.APP/MAIN.APP $(SOUND_BUNDLE) $(SND_DXES) $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
 	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -Wl,--gc-sections,--wrap=plat_audio_write,--wrap=stat \
 		-o $(ROOT)/bin/SNDAPP.EXE $(ROOT)/tests/sound_app_dos_test.c $(CALC_TEST_DOS_OBJS) \
 		$(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
 	mkdir -p $(SOUND_APP_TEST)/APPS/SOUND.APP
 	cp $(SOUND_BUNDLE) $(SOUND_APP_TEST)/APPS/SOUND.APP/
+	mkdir -p $(SOUND_APP_TEST)/APPS/PEER.APP $(SOUND_APP_TEST)/APPS/OWNER.APP
+	cp $(CALC_TEST_APPS)/PEER.APP/MANIFEST.INI $(CALC_TEST_APPS)/PEER.APP/MAIN.APP $(SOUND_APP_TEST)/APPS/PEER.APP/
+	cp $(CALC_TEST_APPS)/PEER.APP/MANIFEST.INI $(CALC_TEST_APPS)/PEER.APP/MAIN.APP $(SOUND_APP_TEST)/APPS/OWNER.APP/
+	printf X > $(SOUND_APP_TEST)/APPS/PEER.APP/DEMO.TXT
+	printf Y > $(SOUND_APP_TEST)/APPS/OWNER.APP/DEMO.TXT
+	$(PYTHON) -c 'from pathlib import Path; import sys; Path(sys.argv[1]).write_bytes(bytes.fromhex("4d546864000000060000000100604d54726b0000000d00903c648740803c0000ff2f00"))' $(SOUND_APP_TEST)/TONE.MID
 	$(PYTHON) -c 'import math, struct, sys, wave; w = wave.open(sys.argv[1], "wb"); w.setparams((1, 2, 22050, 0, "NONE", "")); w.writeframes(b"".join(struct.pack("<h", int(4000 * math.sin(i * 2 * math.pi / 50))) for i in range(50)) * 4410); w.close()' $(SOUND_APP_TEST)/TONE.WAV
 	# MPEG-1 Layer III silence, 32 kbps mono at 48 kHz, 96-byte frames.
 	$(PYTHON) -c 'from pathlib import Path; import sys; Path(sys.argv[1]).write_bytes((bytes.fromhex("fffb14c4") + bytes(92)) * 8)' $(SOUND_APP_TEST)/RATE48.MP3
 	$(PYTHON) -m zipfile -c $(SOUND_APP_TEST)/TONES.ZIP $(SOUND_APP_TEST)/TONE.WAV
 	DOS_TEST_TARGET=$@ $(ROOT)/scripts/run-platform-test.sh SNDAPP.EXE SNDAPP.OUT "" "" $(SOUND_APP_TEST)/APPS \
-		$(ROOT)/bin/MODULES $(SOUND_APP_TEST)/TONE.WAV $(SOUND_APP_TEST)/TONES.ZIP $(SOUND_APP_TEST)/RATE48.MP3
+		$(ROOT)/bin/MODULES $(SOUND_APP_TEST)/TONE.WAV $(SOUND_APP_TEST)/TONES.ZIP $(SOUND_APP_TEST)/RATE48.MP3 $(SOUND_APP_TEST)/TONE.MID
 
 CD_APP_TEST := $(ROOT)/build/dos/cd-app-test
 
@@ -431,13 +440,13 @@ test-cd-app-dos: $(CD_BUNDLE) $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(
 .PHONY: test-menu
 test-menu: bin
 	$(CC) $(CFLAGS) -O0 -D__XWIN__ -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/menu_blink_test \
+		-Wl,--gc-sections,--wrap=plat_msec -o $(ROOT)/bin/menu_blink_test \
 		$(ROOT)/tests/menu_blink_test.c $(ROOT)/src/ui/ui_menu.c $(ROOT)/src/ui/datetime.c \
 		$(ROOT)/src/platform/perf.c $(ROOT)/src/platform/plat_common.c
 	$(ROOT)/bin/menu_blink_test
 
 # Link the toolkit without Finder, editor, or gallery application stubs.
-UI_HANDLERS_TEST_OBJS := $(filter-out $(ROOT)/build/linux/shell/% $(ROOT)/build/linux/uitest/% $(ROOT)/build/linux/ui/ui_core.o $(ROOT)/build/linux/platform/cpuid_name.o,$(UITEST_LINUX_OBJS))
+UI_HANDLERS_TEST_OBJS := $(filter-out $(ROOT)/build/linux/shell/% $(ROOT)/build/linux/uitest/% $(ROOT)/build/linux/ui/ui_core.o $(ROOT)/build/linux/platform/cpuid_name.o,$(UITEST_LINUX_OBJS)) $(PC8X14T_LINUX_O)
 UI_TOOLKIT_TEST_OBJS := $(filter-out $(ROOT)/build/linux/fileui/% $(ROOT)/build/linux/fs/%,$(UI_HANDLERS_TEST_OBJS))
 .PHONY: test-ui-handlers
 test-ui-handlers: bin $(MGRX_X11_LIB) $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(UI_HANDLERS_TEST_OBJS) $(ZIP_LINUX_OBJS)
@@ -603,11 +612,12 @@ test-platform: bin
 		$(ROOT)/tests/keyboard_backend_test.c $(ROOT)/src/ui/ui_keyboard.c
 	$(ROOT)/bin/keyboard_backend_test
 
-# Intercept only BIOS/mouse calls; allocator uses real guest DPMI services.
+# Mock input interrupts and timing only. The allocator uses real DPMI services.
 .PHONY: test-platform-dos
 test-platform-dos: bin
 	mkdir -p $(ROOT)/build/platform-test-objects
-	$(DJGPP_CC) $(CFLAGS) -D__dpmi_int=backend_test_interrupt -c \
+	$(DJGPP_CC) $(CFLAGS) -D__dpmi_int=backend_test_interrupt \
+		-Duclock=backend_clock -D__dpmi_yield=backend_yield -c \
 		$(ROOT)/src/platform/plat_input.c -o $(ROOT)/build/platform-test-objects/input.o
 	$(DJGPP_CC) $(CFLAGS) -o $(ROOT)/bin/PLATTEST.EXE \
 		$(ROOT)/tests/platform_backend_test.c $(ROOT)/src/platform/plat_memory.c \
@@ -676,7 +686,7 @@ test-kyushiki: bin $(ROOT)/build/ftp-linux/ready
 		tests/kyushiki_test.c \
 		src/apps/kyushiki/proto.c src/apps/kyushiki/picfmt.c src/apps/kyushiki/http.c \
 		src/fs/path.c src/fs/ops.c src/fs/folder.c src/fs/error.c \
-		src/host/app_storage.c src/platform/plat_memory.c \
+		src/host/app_storage.c src/platform/plat_memory.c $(ROOT)/src/fs/ini.c \
 		$(call ftp_libs,linux) -lpthread -lm
 	$(ROOT)/bin/kyushiki_test
 
@@ -728,8 +738,9 @@ test-fileui: bin
 
 .PHONY: test-ftp-dos
 test-ftp-dos: bin $(CWSDPMI) $(NET_DXES) $(PIC_DIR)/STB.DXE $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
-	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) \
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc \
 		-Wl,--gc-sections,--wrap=ui_prompt_field,--wrap=ui_confirm,--wrap=ui_draw_button \
+		-Wl,--wrap=plat_local_now \
 		-o $(ROOT)/bin/FTPTEST.EXE tests/ftp_backend_test.c \
 		$(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
@@ -760,3 +771,112 @@ test-smoke test-workflows test-ui-regression:
 	@test -x $(AUTOMATION_DIR)/venv/bin/dosbox-mcp || { echo "Run make bootstrap-automation first"; exit 1; }
 	$(AUTOMATION_DIR)/venv/bin/python tests/smoke.py $@ \
 	    --emulator $(AUTOMATION_DIR)/dosbox-automation-0.85.1-7567ec4-linux-x86_64/dosbox-automation
+
+INI_TEST_SRCS := $(ROOT)/tests/ini_test.c $(ROOT)/src/fs/ini.c
+INI_TEST_WRAP := -Wl,--wrap=fclose,--wrap=rename
+
+.PHONY: test-ini test-ini-dos
+test-ini: bin
+	$(CC) $(CFLAGS) $(INI_TEST_WRAP) -o $(ROOT)/bin/ini_test $(INI_TEST_SRCS)
+	@dir=$$(mktemp -d) && trap 'rm -rf "$$dir"' EXIT && \
+		cd "$$dir" && $(ROOT)/bin/ini_test
+
+test-ini-dos: $(CWSDPMI) bin
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) $(INI_TEST_WRAP) \
+		-o $(ROOT)/bin/INITEST.EXE $(INI_TEST_SRCS)
+	DOS_TEST_TARGET=$@ $(ROOT)/scripts/run-platform-test.sh INITEST.EXE INI.OUT
+
+# Independent hash probes use the same pinned libraries as Video Player.
+VIDEO_PROBE_BIN := $(ROOT)/bin/video_decode_probe
+
+$(VIDEO_PROBE_BIN): $(ROOT)/tests/video/decode_probe.c $(ROOT)/tests/video/decode_core.c $(ROOT)/tests/video/probe_api.h $(ROOT)/tests/video/probe_alloc.c $(ROOT)/tests/video/probe_alloc.h $(VIDEO_PROBE_FFMPEG)/.ready | bin
+	$(CC) -std=gnu11 -O2 -Wall -Wextra -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Werror=implicit-function-declaration \
+		-I$(ROOT)/third_party/ffmpeg-5.1.4 -I$(VIDEO_PROBE_FFMPEG) \
+		$(ROOT)/tests/video/decode_probe.c $(ROOT)/tests/video/decode_core.c $(ROOT)/tests/video/probe_alloc.c \
+		-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=posix_memalign \
+		$(VIDEO_PROBE_FFMPEG)/libavformat/libavformat.a \
+		$(VIDEO_PROBE_FFMPEG)/libavcodec/libavcodec.a \
+		$(VIDEO_PROBE_FFMPEG)/libavutil/libavutil.a -lm -o $@
+
+.PHONY: test-video
+test-video: $(VIDEO_PROBE_BIN)
+	$(PYTHON) $(ROOT)/tests/video/run_probe.py $(VIDEO_PROBE_BIN)
+
+VIDEO_SRC := $(ROOT)/tests/video
+
+$(VIDEO_DOS)/FFMPEG.DXE: $(VIDEO_AV)/.ready tests/video/decode_core.c tests/video/probe_api.h src/host/video_exports.h scripts/dxe_unres.py tests/tests.mk
+	mkdir -p $(VIDEO_DOS)/link
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -fdata-sections -I$(ROOT)/third_party/ffmpeg-5.1.4 -I$(VIDEO_AV) -c $(VIDEO_SRC)/decode_core.c -o $(VIDEO_DOS)/decode_core.o
+	cd $(VIDEO_DOS)/link && $(DXE_ENV) $(DXE3GEN) -o trial.DXE -U -E _video_probe_api \
+		../decode_core.o ../ffmpeg/libavformat/libavformat.a ../ffmpeg/libavcodec/libavcodec.a ../ffmpeg/libavutil/libavutil.a
+	$(DXE_ENV) $(PYTHON) scripts/dxe_unres.py --dxe3gen $(DXE3GEN) --dxe $(VIDEO_DOS)/link/trial.DXE --export _video_probe_api --host-exports $(ROOT)/src/host/video_exports.h
+	cd $(VIDEO_DOS)/link && $(DXE_ENV) $(DXE3GEN) --show-unres trial.DXE > ../imports.txt
+	mv $(VIDEO_DOS)/link/trial.DXE $@
+
+.PHONY: test-video-dos
+test-video-dos: $(VIDEO_DOS)/FFMPEG.DXE
+	$(DJGPP_CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections \
+		-o $(VIDEO_DOS)/VIDTEST.EXE tests/video/dos_probe.c \
+		src/platform/dxe_dos.c src/platform/plat_memory.c src/platform/plat_common.c src/platform/plat_dos.c -lm
+	sh scripts/run-video-dos.sh
+
+VIDEO_CARD_WRAP := --wrap=plat_audio_position_ms,--wrap=plat_audio_open,--wrap=plat_audio_close,--wrap=plat_audio_ready,--wrap=plat_audio_write,--wrap=plat_audio_drain,--wrap=plat_audio_pause,--wrap=plat_audio_resume
+.PHONY: test-video-app
+test-video-app: $(HELP_ZIP) $(MGRX_X11_LIB) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A)
+	$(CC) $(CFLAGS) -D__XWIN__ -Wl,--wrap=read,--wrap=plat_msec,$(VIDEO_CARD_WRAP),--wrap=GrCreateFrameContext,--wrap=GrSleep,--wrap=XSetSelectionOwner \
+		-o $(ROOT)/bin/video_app_test tests/video_app_test.c \
+		$(filter-out $(ROOT)/build/linux/shell/main.o,$(LINUX_OBJS)) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) \
+		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
+		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lasound $(call ftp_libs,linux) -lpthread -lm
+	dir=$$(mktemp -d $(ROOT)/build/video-app-XXXXXX) && $(PYTHON) -B tests/video/stage_app.py "$$dir/dosroot/C" "$$dir/dosroot/D" && timeout 45 $(ROOT)/bin/video_app_test "$$dir"
+
+
+VIDEO_STAGE := $(ROOT)/build/dos/video-app-test
+.PHONY: test-video-app-dos
+test-video-app-dos: $(VIDEO_BUNDLE) $(VIDEO_DXE) $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -Wl,--gc-sections,--wrap=plat_msec,$(VIDEO_CARD_WRAP),--wrap=__dpmi_int,--wrap=__dpmi_yield \
+		-o $(ROOT)/bin/VIDAPP.EXE tests/video_app_test.c $(CALC_TEST_DOS_OBJS) \
+		$(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
+	mkdir -p $(VIDEO_STAGE)/APPS/VIDEO.APP $(VIDEO_STAGE)/MODULES/VID
+	cp $(VIDEO_BUNDLE) $(VIDEO_STAGE)/APPS/VIDEO.APP/
+	cp $(VIDEO_DXE) $(VIDEO_STAGE)/MODULES/VID/
+	$(PYTHON) -B tests/video/stage_app.py $(VIDEO_STAGE) $(VIDEO_STAGE)/CDROM
+	DOS_TEST_MOUNT_CD=directory DOS_TEST_TARGET=$@ $(ROOT)/scripts/run-platform-test.sh VIDAPP.EXE VIDAPP.OUT "" "" $(VIDEO_STAGE)/*
+
+# Audio experiments have their own FFmpeg configuration. Keep the player silent.
+VIDEO_AUDIO_LINUX := $(VIDEO_PROBE_FFMPEG)-audio
+VIDEO_AUDIO_DOS := $(VIDEO_AV)-audio
+VIDEO_AUDIO_SRC := tests/video/audio_probe.c tests/video/probe_alloc.c
+VIDEO_AUDIO_DEPS := $(VIDEO_AUDIO_SRC) tests/video/probe_alloc.h tests/tests.mk
+VIDEO_AUDIO_WRAP := -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free
+VIDEO_AUDIO_BIN := $(VIDEO_PROBE_BUILD)/audio_probe
+VIDEO_AUDIO_EXE := $(VIDEO_DOS)/AUDPROBE.EXE
+
+$(VIDEO_AUDIO_LINUX)/.ready: scripts/build-video-probe-libs.sh scripts/pins.txt
+	CC="$(CC)" scripts/build-video-probe-libs.sh linux audio
+
+$(VIDEO_AUDIO_DOS)/.ready: scripts/build-video-probe-libs.sh scripts/pins.txt | $(CWSDPMI)
+	scripts/build-video-probe-libs.sh dos audio
+
+$(VIDEO_AUDIO_BIN): $(VIDEO_AUDIO_DEPS) $(VIDEO_AUDIO_LINUX)/.ready
+	$(CC) $(CFLAGS) -I$(ROOT)/third_party/ffmpeg-5.1.4 -I$(VIDEO_AUDIO_LINUX) \
+		-o $@ $(VIDEO_AUDIO_SRC) $(VIDEO_AUDIO_WRAP) -Wl,--wrap=posix_memalign \
+		$(call VIDEO_LIBS,$(VIDEO_AUDIO_LINUX)) -lm
+
+$(VIDEO_AUDIO_EXE): $(VIDEO_AUDIO_DEPS) $(VIDEO_AUDIO_DOS)/.ready
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -I$(ROOT)/third_party/ffmpeg-5.1.4 \
+		-I$(VIDEO_AUDIO_DOS) -nostdlib -r -o $(VIDEO_DOS)/audio.o \
+		tests/video/audio_probe.c $(call VIDEO_LIBS,$(VIDEO_AUDIO_DOS))
+	$(DJGPP_OBJCOPY) --redefine-sym _malloc=___wrap_malloc --redefine-sym _free=___wrap_free \
+		--redefine-sym _calloc=___wrap_calloc --redefine-sym _realloc=___wrap_realloc $(VIDEO_DOS)/audio.o
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -Wl,--gc-sections -o $@ \
+		$(VIDEO_DOS)/audio.o tests/video/probe_alloc.c -lm
+
+.PHONY: test-video-audio test-video-audio-dos
+test-video-audio: $(VIDEO_AUDIO_BIN)
+	$(PYTHON) -B tests/video/audio_cases.py $(VIDEO_PROBE_BUILD)/audio-cases
+	cd $(VIDEO_PROBE_BUILD)/audio-cases && $(VIDEO_AUDIO_BIN) --check > AUDIO.OUT || { cat AUDIO.OUT; exit 1; }
+	cat $(VIDEO_PROBE_BUILD)/audio-cases/AUDIO.OUT
+
+test-video-audio-dos: $(VIDEO_AUDIO_EXE)
+	sh scripts/run-video-audio-dos.sh

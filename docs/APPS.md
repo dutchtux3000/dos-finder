@@ -15,6 +15,7 @@ Desktop and folder windows stay in `src/shell/` with the rest of the shell. The 
 | Viewer | Read-only file inspection in `src/apps/viewer/`. File > View file or F3 bypasses file associations and program launch. DOS loads `APPS/VIEWER.APP/MAIN.APP` on demand. Linux links the same provider. The bundle registers its menus and document callbacks when it initializes. Viewer supports Applications, pins and Open With for any file without claiming default extensions. Viewer supplies mode, wrap and top byte offset for saved local documents. | Bundle callbacks in `src/apps/viewer/menu.c` |
 | Kyushiki | WRP client in `src/apps/kyushiki/`. One window. DOS loads `APPS/KYUSHIKI.APP/MAIN.APP`. Linux links the provider. Settings stay in `APPDATA/KYUSHIKI.APP/SETTINGS.INI`. No file associations and no session restore. | Bundle callbacks in `src/apps/kyushiki/menu.c` |
 | Picture viewer | `src/apps/picture/`. DOS loads `APPS/PICTURE.APP/MAIN.APP` for picture windows. Linux links the provider. The host keeps Get Info and the shared decoder services. | Bundle callbacks in `src/apps/picture/menu.c` |
+| Video Player | `src/apps/video/`, one movie and an optional statistics window. DOS loads `APPS/VIDEO.APP/MAIN.APP` and `MODULES/VID/FFMPEG.DXE` on demand. | Bundle callbacks in `src/apps/video/menu.c` |
 | Sound player | `src/apps/sound/` except the shared volume model | Bundle callbacks in `src/apps/sound/menu.c` |
 | CD player | `src/apps/cd/` | Bundle callbacks in `src/apps/cd/menu.c` |
 | Calculator | `src/apps/calc/`. DOS loads `APPS/CALC.APP/MAIN.APP` on demand. | App-local Edit commands use the public SDK. |
@@ -27,16 +28,55 @@ Get Info stays `src/shell/info.c`. It is a shared inspector, not its own bar. Ab
 
 Search, Settings, the mixer, Help, About, and Get Info do not replace the menu bar.
 
+## Video Player
+
+Launch from **DF > Applications**, **Open With**, or an MPG, MPEG, M1V,
+AVI, MOV, FLI, FLC or FLX file. The player uses the host document service,
+including temporary copies of archive members. It validates the first
+frame before replacing the current movie. Closing the window releases the
+decoder and document. There is no session restore or default pin.
+
+The grow and zoom boxes resize the player. **Controls > Fullscreen** (F4)
+fits the picture to the screen and hides the transport. F4 or Esc restores
+the previous window. Both views preserve the source proportions and scale
+the current frame even while paused.
+
+**Controls > Playback statistics** (Ctrl+T) opens or raises a modeless
+window. By default, playback runs while either Video Player window is
+front. **Controls > Always keep on playing** also allows playback when
+another window is front. Video Player saves `videobg` immediately in
+`APPDATA/VIDEO.APP/SETTINGS.INI`, independently of Sound Player.
+Modal dialogs and file operations still suspend playback.
+
+MP2 and 8-bit or 16-bit PCM tracks use the host's exclusive audio service. Pause
+holds the card. Stop or close releases it. Unsupported tracks and a busy or
+unavailable device leave the movie playing silently. When audio is playing, the host's PCM position governs presentation.
+Early frames wait and late pictures can be skipped. Silent movies use
+the timer. Reset clears the measurements without seeking. Closing the movie
+closes both windows.
+
+Frames up to
+640 by 480 fit a 300 by 225 port. Use at least 15-bit color for movies.
+An 8-bit display supports paletted FLIC only. Container support depends on
+the [compiled codecs](references/videoplay/drilldown.md#formats).
+See the [Video Player shortcuts](../assets/help/video.md#keyboard-shortcuts).
+
 ## SDK apps
 
 Finder discovers installed app directories in the sibling APPS folder.
 Each directory contains MANIFEST.INI and MAIN.APP. The Calculator pilot
 uses the public header in `sdk/finder_app.h`, with a linked provider for
-Linux. Viewer, Picture Viewer, Text Editor, Sound Mixer, Sound Player, CD
-Player, and Kyushiki also load as DOS bundles. Several picture windows share the loaded
+Linux. Viewer, Picture Viewer, Text Editor, Sound Mixer, Sound Player,
+Video Player, CD Player, and Kyushiki also load as DOS bundles. Several picture windows share the loaded
 provider, and its slideshow uses scheduled work. Finder owns menus,
 work scheduling, deferred release, shared document services, Get Info,
 decoder loading, shared audio levels, and the audio and disc backends.
+The host grants exclusive playback to the first successful PCM or direct
+MIDI open. Sound Player uses the SDK audio calls and a private host
+reservation for DOS OPL. Rebuild the native Sound Player with its matching
+host because raw platform audio imports have been removed.
+See [Sound card ownership](../sdk/README.md#sound-card-ownership).
+
 Kyushiki acquires the shared STB decoder on its first GIF, PNG, or JPEG
 slice and releases its reference when the window closes. It displays the
 decoded raster directly. It keeps the previous view until a replacement decodes
@@ -44,11 +84,28 @@ successfully, then frees the previous view.
 See [the app implementation plan](ON-DEMAND-APPS.md).
 
 Every DOS bundle exports `finder_app_v1`. The built-in Viewer, Picture
-Viewer, Text Editor, Sound Player, and CD Player select Finder's
+Viewer, Text Editor, Sound Player, Video Player, CD Player, and Kyushiki select Finder's
 versioned internal imports with `NativeABI=1` in their manifests.
 Their existing MGRX windows and menus still live in their bundles. Apps
 built with the public SDK use the host table and can register an owned
 window's Help topic and local document session state.
+
+Native bundles use `ui_window_set_input` for window content and
+`ui_window_set_key_input` for focused controls that handle keys before menu
+shortcuts. Both callbacks receive `UiInputEvent`. Use `ui_poll_input` when a
+blocking operation needs to read pending input without running normal window
+dispatch. The private
+raw `UiWindow.event_content` and `UiWindow.capture_key` callback slots,
+`GrEventCheck` and `GrEventRead` imports, and raw field, scrolling, and Tab
+helpers are deprecated. Finder retains them for existing `NativeABI=1`
+bundles. Public SDK key and pointer events continue through the public host
+table. [Toolkit input](../src/ui/input.h)
+
+Native bundles use `UiColor` for display pixels and `UiFontFace` for text,
+buttons, group titles, and text fields. `ui_field_set_face` selects a font
+while preserving the field record layout. Raw MGRX font objects and the
+private font-pointer helpers remain available as deprecated imports for
+existing `NativeABI=1` bundles. [Toolkit drawing](../src/ui/finderui.h)
 
 ## App memory
 
@@ -79,6 +136,10 @@ Shared chrome and widgets stay in `src/ui/`. A control used in more than one win
 `src/host/menuutil.c` builds the shared DF menu, the Window menu, and the Help menu. `src/host/menubar.c` chooses the bar and always builds DF in slot zero before the app adds its menus. `src/shell/menu_state.c` enables file, edit, view, and Special rows on the Finder bar and asks each replacing bar for its own check marks.
 
 Shared command IDs stay in `src/shell/menus.h`. Bundle-specific actions use IDs scoped to the active app.
+
+The Finder View menu routes layout changes to the focused folder. Its
+separate sort commands route to that folder or to the desktop when it
+has focus.
 
 The gallery and the installer do not link these applications or `src/host/`. `INSTALL_SRCS` and `UITEST_SRCS` do not gain them.
 

@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <mgrxkeys.h>
 #include "apps/picture/piccodec.h"
+#include "net/curl_use.h"
 #include "net/ftp.h"
 #include "platform/ftp_net.h"
 #include "platform/plat.h"
@@ -22,13 +23,33 @@
 static UiBox connection_button;
 static const char *connection_label;
 static int disconnect_key, disconnect_prompts;
+static struct tm test_clock;
 
+int __real_plat_local_now(int *, int *, int *, int *, int *, int *, int *);
+int __wrap_plat_local_now(int *, int *, int *, int *, int *, int *, int *);
 int __wrap_ui_prompt_field(const char *, const char *, const char *, char *, int,
                            const UiTextField *, int (*)(void *, const char *), void *);
 int __real_ui_confirm(const char *, const char *, const char *);
 int __wrap_ui_confirm(const char *, const char *, const char *);
 void __real_ui_draw_button(int, int, int, int, const char *, int, int);
 void __wrap_ui_draw_button(int, int, int, int, const char *, int, int);
+
+int
+__wrap_plat_local_now(int *year, int *month, int *day, int *hour, int *min, int *sec,
+                      int *hund)
+{
+    if (test_clock.tm_year == 0) {
+        return __real_plat_local_now(year, month, day, hour, min, sec, hund);
+    }
+    if (year) *year = test_clock.tm_year + 1900;
+    if (month) *month = test_clock.tm_mon + 1;
+    if (day) *day = test_clock.tm_mday;
+    if (hour) *hour = test_clock.tm_hour;
+    if (min) *min = test_clock.tm_min;
+    if (sec) *sec = test_clock.tm_sec;
+    if (hund) *hund = 0;
+    return 0;
+}
 
 int
 __wrap_ui_prompt_field(const char *msg, const char *ok, const char *def, char *out,
@@ -330,6 +351,68 @@ test_module_lifetime(void)
     plat_log_close();
 }
 
+static void
+check_timezone_https(const CurlApi *curl, CURLcode expected)
+{
+    CURL *easy;
+    CURLcode result;
+
+    easy = curl->easy_init();
+    assert(easy != NULL);
+    assert(curl->easy_setopt(easy, CURLOPT_URL, "https://10.0.2.2:21212/") == CURLE_OK);
+    assert(curl->easy_setopt(easy, CURLOPT_NOBODY, 1L) == CURLE_OK);
+    assert(curl->easy_setopt(easy, CURLOPT_TIMEOUT, 10L) == CURLE_OK);
+    assert(curl->easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 1L) == CURLE_OK);
+    assert(curl->easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 2L) == CURLE_OK);
+    assert(curl->easy_setopt(easy, CURLOPT_CAINFO, "C:/TZCERT.PEM") == CURLE_OK);
+    result = curl->easy_perform(easy);
+    curl->easy_cleanup(easy);
+    if (result != expected) {
+        printf("HTTPS with test clock: expected %d, got %d (%s)\n", expected, result,
+               curl->easy_strerror(result));
+        fflush(stdout);
+        assert(result == expected);
+    }
+}
+
+static void
+test_timezone_https(void)
+{
+    const CurlApi *curl;
+    FinderPrefs p;
+    time_t stamp;
+    struct tm utc;
+    PlatTimeZone zone;
+
+    zone = plat_timezone_find("+02:00");
+    prefs_load();
+    assert(prefs_get_timezone() == zone);
+
+    test_clock = (struct tm){.tm_year = 126, .tm_mon = 0, .tm_mday = 14, .tm_hour = 14};
+    assert(plat_utc_now(zone, &stamp) == 0);
+    assert(gmtime_r(&stamp, &utc) != NULL && utc.tm_hour == 12);
+
+    /* The fixture is valid only from 12:00 to 12:30 UTC on this July date. */
+    test_clock.tm_mon = 6;
+    test_clock.tm_min = 15;
+    assert(plat_utc_now(zone, &stamp) == 0);
+    assert(gmtime_r(&stamp, &utc) != NULL && utc.tm_hour == 12 && utc.tm_min == 15);
+    check(finder_curl_acquire(&curl));
+    check_timezone_https(curl, CURLE_OK);
+    prefs_get(&p);
+    p.timezone = plat_timezone_find("+01:00");
+    prefs_set(&p);
+    check_timezone_https(curl, CURLE_PEER_FAILED_VERIFICATION);
+    p.timezone = zone;
+    prefs_set(&p);
+    test_clock.tm_hour = 13;
+    check_timezone_https(curl, CURLE_PEER_FAILED_VERIFICATION);
+    test_clock.tm_hour = 14;
+    check_timezone_https(curl, CURLE_OK);
+    finder_curl_release();
+    test_clock.tm_year = 0;
+}
+
 int
 main(int argc, char **argv)
 {
@@ -352,6 +435,11 @@ main(int argc, char **argv)
     network_held = 0;
     plat_set_exe(argv[0]);
     assert(plat_init() == 0);
+    if (argc == 2 && strcmp(argv[1], "timezone") == 0) {
+        test_timezone_https();
+        puts("TIMEZONE HTTPS OK");
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "modules") == 0) {
         test_module_lifetime();
         puts("NETWORK MODULES OK");

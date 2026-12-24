@@ -1,4 +1,5 @@
 #include "res/resources.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +10,8 @@
 #include "apps/editor/wrapset.h"
 #include "apps/sound/soundset.h"
 #include "apps/sound/audioset.h"
+#include "fs/fs.h"
+#include "fs/ini.h"
 #include "platform/plat.h"
 #include "ui/finderui.h"
 
@@ -93,6 +96,7 @@ prefs_defaults(FinderPrefs *p)
     p->hour12 = 0;
     p->dateformat = 0;
     p->seconds = 0;
+    p->timezone = PLAT_ZONE_SYSTEM;
     p->saver = 0;
     p->savermin = 15;
     p->saverstyle = PREFS_SAVER_BLANK;
@@ -198,6 +202,9 @@ prefs_sanitize(FinderPrefs *p)
         p->dateformat = 0;
     }
     p->seconds = p->seconds ? 1 : 0;
+    if (p->timezone < 0 || p->timezone >= plat_timezone_count()) {
+        p->timezone = PLAT_ZONE_SYSTEM;
+    }
     p->wrap = p->wrap ? 1 : 0;
     p->livedrag = p->livedrag ? 1 : 0;
     p->livescroll = p->livescroll ? 1 : 0;
@@ -230,6 +237,12 @@ prefs_get(FinderPrefs *out)
         return;
     }
     *out = g_prefs;
+}
+
+PlatTimeZone
+prefs_get_timezone(void)
+{
+    return g_prefs.timezone;
 }
 
 void
@@ -327,6 +340,10 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
 {
     int n;
 
+    if (key_eq(key, "timezone")) {
+        p->timezone = plat_timezone_find(val);
+        return;
+    }
     if (!parse_int(val, &n)) {
         return;
     }
@@ -414,36 +431,16 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
 }
 
 static int
-ini_host(char *host, int n)
+ini_host(const char *name, char *host, int n)
 {
     char dir[PLAT_PATH_N];
     char logical[PLAT_PATH_N];
-    int len;
 
-    if (host == NULL || n < 4) {
-        return -1;
+    if (plat_install_dir(dir, sizeof(dir)) != 0
+        || fs_join(logical, sizeof(logical), dir, name) != 0) {
+        return EINVAL;
     }
-    if (plat_install_dir(dir, (int)sizeof(dir)) != 0) {
-        return -1;
-    }
-    len = (int)strlen(dir);
-    if (len < 1 || len + 11 >= (int)sizeof(logical)) {
-        return -1;
-    }
-    if (dir[len - 1] != '/' && dir[len - 1] != '\\') {
-        if (len + 1 >= (int)sizeof(dir)) {
-            return -1;
-        }
-        dir[len] = '/';
-        dir[len + 1] = '\0';
-        len++;
-    }
-    if (len + 11 >= (int)sizeof(logical)) {
-        return -1;
-    }
-    memcpy(logical, dir, (size_t)len);
-    memcpy(logical + len, "FINDER.INI", 11);
-    return plat_host_path(logical, host, n);
+    return plat_host_path(logical, host, n) == 0 ? 0 : EINVAL;
 }
 
 static void
@@ -616,130 +613,161 @@ read_assoc(FinderPrefs *prefs, const char *key, const char *value)
     return 1;
 }
 
-void
-prefs_load(void)
+static void
+reset_file_flags(void)
 {
-    FILE *fp;
-    char host[PLAT_PATH_N];
-    char line[96];
-    char *key, *eq, *val;
-    FinderPrefs p;
-
     g_first_help_seen = 0;
     g_wrap_in_file = 0;
     g_soundbg_in_file = 0;
     g_levels_in_file = 0;
-    prefs_defaults(&g_prefs);
-    prefs_defaults(&p);
-    if (ini_host(host, (int)sizeof(host)) != 0) {
-        editor_migrate_wrap();
-        sound_migrate_soundbg();
-        audio_levels_migrate();
-        return;
-    }
-    fp = fopen(host, "r");
-    if (fp == NULL) {
-        editor_migrate_wrap();
-        sound_migrate_soundbg();
-        audio_levels_migrate();
-        return;
-    }
-    while (fgets(line, (int)sizeof(line), fp) != NULL) {
+}
+
+static int
+read_prefs(FILE *fp, FinderPrefs *p)
+{
+    char line[96], *key, *val;
+    int result;
+
+    while ((result = ini_read_line(fp, line, sizeof(line))) != 0) {
+        if (result == -ENAMETOOLONG || result == -EINVAL) continue;
+        if (result < 0) return -result;
+
         rtrim(line);
         key = skip_space(line);
-        if (key[0] == '\0' || key[0] == ';' || key[0] == '#') {
-            continue;
-        }
-        eq = strchr(key, '=');
-        if (eq == NULL) {
-            continue;
-        }
-        *eq = '\0';
-        val = skip_space(eq + 1);
+        if (!key[0] || key[0] == ';' || key[0] == '#') continue;
+        val = ini_value(key);
+        if (val == NULL) continue;
+        val = skip_space(val);
         rtrim(key);
-        if (!read_pin(&p, key, val) && !read_assoc(&p, key, val)) {
-            apply_key(&p, key, val);
+        if (!read_pin(p, key, val) && !read_assoc(p, key, val)) {
+            apply_key(p, key, val);
         }
     }
-    fclose(fp);
-    prefs_sanitize(&p);
-    g_prefs = p;
-    plat_log("DOS Finder: loaded %s (%dx%d, %d-bit)", host, p.width, p.height, p.bpp);
+    return 0;
+}
+
+void
+prefs_load(void)
+{
+    FILE *fp;
+    char host[PLAT_PATH_N], backup[PLAT_PATH_N];
+    FinderPrefs p;
+    int error;
+
+    reset_file_flags();
+    prefs_defaults(&g_prefs);
+    p = g_prefs;
+    error = ini_host("FINDER.INI", host, sizeof(host));
+    if (!error) {
+        error = ini_host("FINDER.BAK", backup, sizeof(backup));
+    }
+    if (!error) {
+        error = ini_open(host, backup, 0, &fp);
+    }
+    if (!error) {
+        error = read_prefs(fp, &p);
+        if (fclose(fp) != 0 && !error) {
+            error = errno ? errno : EIO;
+        }
+        if (!error) {
+            prefs_sanitize(&p);
+            g_prefs = p;
+            plat_log("DOS Finder: loaded %s (%dx%d, %d-bit)", host, p.width, p.height,
+                     p.bpp);
+        } else {
+            reset_file_flags();
+        }
+    }
+    if (error && error != ENOENT) {
+        plat_log("DOS Finder: cannot load settings: %s", strerror(error));
+    }
     editor_migrate_wrap();
     sound_migrate_soundbg();
     audio_levels_migrate();
 }
 
+static int
+write_prefs(IniWriter *writer, void *context)
+{
+    const FinderPrefs *p;
+    char key[24], value[APP_EXT_N + APP_ID_N];
+    int i;
+
+    p = context;
+    ini_write_line(writer, "; DOS Finder settings");
+    ini_write_int(writer, "firsthelp", g_first_help_seen);
+    ini_write_int(writer, "width", p->width);
+    ini_write_int(writer, "height", p->height);
+    ini_write_int(writer, "bpp", p->bpp);
+    ini_write_int(writer, "keydelay", p->keydelay);
+    ini_write_int(writer, "keyrate", p->keyrate);
+    ini_write_int(writer, "blink", p->blink);
+    ini_write_int(writer, "menublink", p->menublink);
+    ini_write_int(writer, "folderview", p->folderview);
+    ini_write_int(writer, "mouse", p->mouse);
+    ini_write_int(writer, "swapbuttons", p->swapbuttons);
+    ini_write_int(writer, "dblclick", p->dblclick_ms);
+    ini_write_int(writer, "color", p->color);
+    ini_write_int(writer, "pattern", p->pattern);
+    ini_write_int(writer, "saver", p->saver);
+    ini_write_int(writer, "savermin", p->savermin);
+    ini_write_int(writer, "saverstyle", p->saverstyle);
+    ini_write_int(writer, "hour12", p->hour12);
+    ini_write_int(writer, "dateformat", p->dateformat);
+    ini_write_int(writer, "seconds", p->seconds);
+    ini_write_key_value(writer, "timezone", plat_timezone_id(p->timezone));
+    if (g_wrap_legacy) {
+        ini_write_int(writer, "wrap", p->wrap);
+    }
+    ini_write_int(writer, "livedrag", p->livedrag);
+    ini_write_int(writer, "livescroll", p->livescroll);
+    if (g_soundbg_legacy) {
+        ini_write_int(writer, "soundbg", p->soundbg);
+    }
+    if (g_levels_legacy) {
+        ini_write_int(writer, "mutemaster", p->mutemaster);
+        ini_write_int(writer, "mutepcm", p->mutepcm);
+        ini_write_int(writer, "mutemidi", p->mutemidi);
+        ini_write_int(writer, "mutecd", p->mutecd);
+        ini_write_int(writer, "volmaster", p->volmaster);
+        ini_write_int(writer, "volpcm", p->volpcm);
+        ini_write_int(writer, "volmidi", p->volmidi);
+        ini_write_int(writer, "volcd", p->volcd);
+    }
+
+    ini_write_int(writer, "wheel", p->wheel);
+    ini_write_int(writer, "dark", p->dark);
+    ini_write_int(writer, "menutitle", p->menutitle);
+    ini_write_int(writer, "app_pin_count", p->app_pin_count);
+    for (i = 0; i < p->app_pin_count; i++) {
+        snprintf(key, sizeof(key), "app_pin%d", i);
+        ini_write_key_value(writer, key, p->app_pins[i]);
+    }
+    ini_write_int(writer, "assoc_count", p->assoc_count);
+    for (i = 0; i < p->assoc_count; i++) {
+        snprintf(key, sizeof(key), "assoc%d", i);
+        snprintf(value, sizeof(value), "%s,%s", p->assoc_ext[i], p->assoc_app[i]);
+        ini_write_key_value(writer, key, value);
+    }
+    return 0;
+}
+
 int
 prefs_save(void)
 {
-    FILE *fp;
-    char host[PLAT_PATH_N];
-    FinderPrefs p;
-    int i;
+    char host[PLAT_PATH_N], backup[PLAT_PATH_N];
+    int error;
 
-    p = g_prefs;
-    prefs_sanitize(&p);
-    g_prefs = p;
-    if (ini_host(host, (int)sizeof(host)) != 0) {
-        return -1;
+    prefs_sanitize(&g_prefs);
+    error = ini_host("FINDER.INI", host, sizeof(host));
+    if (!error) {
+        error = ini_host("FINDER.BAK", backup, sizeof(backup));
     }
-    fp = fopen(host, "w");
-    if (fp == NULL) {
-        return -1;
+    if (!error) {
+        error = ini_save(host, backup, 0, write_prefs, &g_prefs);
     }
-    fprintf(fp, "; DOS Finder settings\n");
-    fprintf(fp, "firsthelp=%d\n", g_first_help_seen);
-    fprintf(fp, "width=%d\n", p.width);
-    fprintf(fp, "height=%d\n", p.height);
-    fprintf(fp, "bpp=%d\n", p.bpp);
-    fprintf(fp, "keydelay=%d\n", p.keydelay);
-    fprintf(fp, "keyrate=%d\n", p.keyrate);
-    fprintf(fp, "blink=%d\n", p.blink);
-    fprintf(fp, "menublink=%d\n", p.menublink);
-    fprintf(fp, "folderview=%d\n", p.folderview);
-    fprintf(fp, "mouse=%d\n", p.mouse);
-    fprintf(fp, "swapbuttons=%d\n", p.swapbuttons);
-    fprintf(fp, "dblclick=%d\n", p.dblclick_ms);
-    fprintf(fp, "color=%d\n", p.color);
-    fprintf(fp, "pattern=%d\n", p.pattern);
-    fprintf(fp, "saver=%d\n", p.saver);
-    fprintf(fp, "savermin=%d\n", p.savermin);
-    fprintf(fp, "saverstyle=%d\n", p.saverstyle);
-    fprintf(fp, "hour12=%d\n", p.hour12);
-    fprintf(fp, "dateformat=%d\n", p.dateformat);
-    fprintf(fp, "seconds=%d\n", p.seconds);
-    if (g_wrap_legacy) {
-        fprintf(fp, "wrap=%d\n", p.wrap);
-    }
-    fprintf(fp, "livedrag=%d\n", p.livedrag);
-    fprintf(fp, "livescroll=%d\n", p.livescroll);
-    if (g_soundbg_legacy) {
-        fprintf(fp, "soundbg=%d\n", p.soundbg);
-    }
-    if (g_levels_legacy) {
-        fprintf(fp, "mutemaster=%d\n", p.mutemaster);
-        fprintf(fp, "mutepcm=%d\n", p.mutepcm);
-        fprintf(fp, "mutemidi=%d\n", p.mutemidi);
-        fprintf(fp, "mutecd=%d\n", p.mutecd);
-        fprintf(fp, "volmaster=%d\n", p.volmaster);
-        fprintf(fp, "volpcm=%d\n", p.volpcm);
-        fprintf(fp, "volmidi=%d\n", p.volmidi);
-        fprintf(fp, "volcd=%d\n", p.volcd);
-    }
-
-    fprintf(fp, "wheel=%d\n", p.wheel);
-    fprintf(fp, "dark=%d\n", p.dark);
-    fprintf(fp, "menutitle=%d\n", p.menutitle);
-    fprintf(fp, "app_pin_count=%d\n", p.app_pin_count);
-    for (i = 0; i < p.app_pin_count; i++) {
-        fprintf(fp, "app_pin%d=%s\n", i, p.app_pins[i]);
-    }
-    fprintf(fp, "assoc_count=%d\n", p.assoc_count);
-    for (i = 0; i < p.assoc_count; i++) {
-        fprintf(fp, "assoc%d=%s,%s\n", i, p.assoc_ext[i], p.assoc_app[i]);
-    }
-    if (fclose(fp) != 0) {
+    if (error) {
+        errno = error;
         return -1;
     }
     if (!g_wrap_legacy) {

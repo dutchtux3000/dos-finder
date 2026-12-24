@@ -57,8 +57,8 @@ def main():
         sys.stderr.write("kbdhook_bytes: binary shorter than the stub\n")
         return 1
     stub = data[:end]
-    if stub[entry:entry + 3] != b"\x80\xfc\x4f":
-        sys.stderr.write("kbdhook_bytes: entry is not cmp ah, 4Fh\n")
+    if stub[entry:entry + 4] != b"\x9c\x80\xfc\x4f":
+        sys.stderr.write("kbdhook_bytes: expected pushf then cmp ah, 4Fh\n")
         return 1
 
     lines = [

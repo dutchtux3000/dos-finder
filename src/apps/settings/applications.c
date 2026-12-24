@@ -162,14 +162,14 @@ draw_row_list(int x, int y, int w, int count, int top, int sel, int focused,
               char labels[][80], int scroll, int part)
 {
     int i, row, iy, text_w;
-    GrColor fg, bg;
+    UiColor fg, bg;
 
     if (w < UI_SCROLL_W + 4) {
         return;
     }
     text_w = w - UI_SCROLL_W;
     ui_fill_white(x, y, x + w - 1, y + SET_LIST_H - 1);
-    GrBox(x, y, x + w - 1, y + SET_LIST_H - 1, GrBlack());
+    ui_rect(x, y, x + w - 1, y + SET_LIST_H - 1, ui_color_black());
     ui_clip_push(x + 1, y + 1, x + text_w - 1, y + SET_LIST_H - 2);
     for (i = 0; i < SET_LIST_VIS; i++) {
         row = top + i;
@@ -178,12 +178,12 @@ draw_row_list(int x, int y, int w, int count, int top, int sel, int focused,
         }
         iy = y + 1 + i * SET_LIST_ROW;
         if (row == sel) {
-            fg = GrWhite();
-            bg = GrBlack();
+            fg = ui_color_white();
+            bg = ui_color_black();
             ui_fill_black(x + 1, iy, x + text_w - 1, iy + SET_LIST_ROW - 1);
         } else {
-            fg = GrBlack();
-            bg = GrWhite();
+            fg = ui_color_black();
+            bg = ui_color_white();
         }
         ui_text(x + 4, iy + (SET_LIST_ROW - ui_text_height()) / 2, labels[row], fg, bg);
     }
@@ -397,7 +397,7 @@ settings_applications_scroll_press(UiWindow *w, int mx, int my)
     if (g_list_part == 1 || g_list_part == 2) {
         list_scroll_to(which,
                        scroll + (g_list_part == 1 ? -SET_LIST_ROW : SET_LIST_ROW));
-        g_list_next = GrMsecTime() + UI_SCROLL_ARROW_DELAY;
+        g_list_next = ui_now_ms() + UI_SCROLL_ARROW_DELAY;
     }
     settings_invalidate(w);
     return 1;
@@ -853,14 +853,14 @@ settings_applications_key(UiWindow *w, int focus, long k)
         top = &g_assoc_top;
         count = g_assoc_n;
     }
-    if (k == GrKey_Up || k == GrKey_Down || k == GrKey_Home || k == GrKey_End) {
+    if (k == UI_KEY_UP || k == UI_KEY_DOWN || k == UI_KEY_HOME || k == UI_KEY_END) {
         ui_choice_navigate(k, count, sel);
         reveal_row(top, *sel, count);
         settings_invalidate(w);
         return 1;
     }
     if (focus == HIT_PIN_LIST
-        && (k == GrKey_Return || k == '\n' || k == '\r' || k == ' ')) {
+        && (k == UI_KEY_RETURN || k == '\n' || k == '\r' || k == ' ')) {
         return 1;
     }
     return 0;

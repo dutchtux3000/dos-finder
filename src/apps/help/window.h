@@ -5,5 +5,5 @@
 
 int help_show(int topic, int section);
 void help_front(void);
-int help_route(GrEvent *ev);
+int help_route(const UiInputEvent *ev);
 #endif

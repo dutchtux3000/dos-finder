@@ -1,7 +1,43 @@
 #include <string.h>
 #include "ui/finderui.h"
+#include "ui/input_backend.h"
 #include "ui/damage.h"
 #include "platform/plat.h"
+
+static UiInputHandler g_window_input[UI_MAX_WINDOWS];
+static UiInputHandler g_window_key_input[UI_MAX_WINDOWS];
+
+static int
+window_input(UiWindow *w, GrEvent *raw)
+{
+    UiInputEvent event = ui_input_from_event(raw);
+    UiInputHandler callback = g_window_input[w - ui_get()->windows];
+
+    return callback && callback(w, &event);
+}
+
+static int
+window_key_input(UiWindow *w, GrEvent *raw)
+{
+    UiInputEvent event = ui_input_from_event(raw);
+    UiInputHandler callback = g_window_key_input[w - ui_get()->windows];
+
+    return callback && callback(w, &event);
+}
+
+void
+ui_window_set_input(UiWindow *w, UiInputHandler callback)
+{
+    g_window_input[w - ui_get()->windows] = callback;
+    w->event_content = callback ? window_input : NULL;
+}
+
+void
+ui_window_set_key_input(UiWindow *w, UiInputHandler callback)
+{
+    g_window_key_input[w - ui_get()->windows] = callback;
+    w->capture_key = callback ? window_key_input : NULL;
+}
 
 /* Open menus and modal dialogs retain their normal keyboard priority. */
 int
@@ -424,6 +460,7 @@ ui_window_end_fullscreen(void)
     ui = ui_get();
     if (ui->fullscreen != NULL) {
         ui->fullscreen = NULL;
+        ui->fullscreen_pointer_idle_ms = 0;
         ui_mark_dirty();
     }
 }
@@ -502,6 +539,8 @@ ui_window_create(UiWindowKind kind, const char *title, int x, int y, int w, int 
         return -1;
     }
 
+    g_window_input[slot] = NULL;
+    g_window_key_input[slot] = NULL;
     memset(&ui->windows[slot], 0, sizeof(ui->windows[slot]));
     ui->windows[slot].in_use = 1;
     ui->windows[slot].context_tag = -1;
@@ -529,6 +568,14 @@ ui_window_create(UiWindowKind kind, const char *title, int x, int y, int w, int 
     }
     ui_invalidate_window(&ui->windows[slot]);
     return slot;
+}
+
+void
+ui_popup_invalidate(const UiWindow *w)
+{
+    if (w != NULL && w->pop_w > 0 && w->pop_h > 0) {
+        ui_invalidate(w->pop_x, w->pop_y, w->pop_w + UI_SHADOW, w->pop_h + UI_SHADOW);
+    }
 }
 
 void
@@ -634,6 +681,8 @@ ui_window_destroy(int idx)
                       ui->windows[idx].pop_h + UI_SHADOW);
     }
     owner = ui->windows[idx].modal_owner;
+    g_window_input[idx] = NULL;
+    g_window_key_input[idx] = NULL;
     ui->windows[idx].in_use = 0;
     if (ui->handlers.window_destroyed) {
         ui->handlers.window_destroyed(idx);
@@ -930,6 +979,17 @@ chrome_pressed(const UiWindow *w, int zoom)
            && ui_hit_closebox(w, ui->mouse_x, ui->mouse_y);
 }
 
+static void
+draw_content_area(UiWindow *w, int cx, int cy, int cw, int ch)
+{
+    ui_fill_white(cx, cy, cx + cw - 1, cy + ch - 1);
+    ui_clip_push(cx, cy, cx + cw - 1, cy + ch - 1);
+    if (w->draw_content) {
+        w->draw_content(w);
+    }
+    ui_clip_pop();
+}
+
 void
 ui_draw_window_chrome(UiWindow *w, int active)
 {
@@ -937,6 +997,19 @@ ui_draw_window_chrome(UiWindow *w, int active)
     int loz_w, loz_x, tw, loz_pad;
     int cx, cy, cw, ch;
     int info_y, sx, sy, sw, sh, header_h, header_w;
+
+    /* An interior clip on a plain window needs only one white fill
+     * and its content. Keep grow boxes and fixed strips on the full path. */
+    if (!w->has_grow && !ui_window_has_scroll(w) && !w->fixed_top && !w->fixed_bottom) {
+        int left, top, right, bottom;
+
+        ui_window_content_rect(w, &cx, &cy, &cw, &ch);
+        ui_clip_get(&left, &top, &right, &bottom);
+        if (left >= cx && top >= cy && right < cx + cw && bottom < cy + ch) {
+            draw_content_area(w, cx, cy, cw, ch);
+            return;
+        }
+    }
 
     tx1 = w->x;
     ty1 = w->y;
@@ -1016,12 +1089,7 @@ ui_draw_window_chrome(UiWindow *w, int active)
     ch = sh;
     /* A scrollbar-only update must not walk the content. */
     if (cw > 0 && ch > 0 && ui_clip_hits(cx, cy, cx + cw - 1, cy + ch - 1)) {
-        ui_fill_white(cx, cy, cx + cw - 1, cy + ch - 1);
-        ui_clip_push(cx, cy, cx + cw - 1, cy + ch - 1);
-        if (w->draw_content) {
-            w->draw_content(w);
-        }
-        ui_clip_pop();
+        draw_content_area(w, cx, cy, cw, ch);
     }
 
     if (w->fixed_bottom > 0) {

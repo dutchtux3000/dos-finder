@@ -4,6 +4,7 @@
 #include "ui/finderui.h"
 #include "platform/perf.h"
 #include "platform/plat.h"
+#include "platform/plat_input.h"
 
 /* Time is the default, using the selected 12/24-hour format.
  * A click switches to the selected date format; the next click switches
@@ -15,9 +16,15 @@ static int g_clock_seconds;
 static int g_clock_date;
 static int g_clock_left = -1;
 static char g_clock_shown[24];
+static struct {
+    int year, month, day, hour, minute, second;
+    unsigned long sampled, valid_ms;
+    int pending;
+} g_clock;
 /* Pixel offset of a pulldown taller than the screen. Short menus stay 0.
  * The default matches 640x480 until the mode is known. */
 static int g_menu_scroll;
+static int g_menu_arrow_pressed;
 static int g_sub_scroll;
 static int g_menu_screen_w = 640;
 static int g_menu_screen_h = 480;
@@ -282,12 +289,24 @@ menu_view_h(UiMenu *m)
     return h;
 }
 
+static int
+menu_scroll_margin(UiMenu *m)
+{
+    return pulldown_height(m) > menu_view_h(m) ? UI_POPUP_SCROLL_H : 0;
+}
+
+static int
+menu_content_h(UiMenu *m)
+{
+    return menu_view_h(m) - 2 * menu_scroll_margin(m);
+}
+
 static void
 clamp_menu_scroll(int *scroll, UiMenu *m)
 {
     int maxs;
 
-    maxs = pulldown_height(m) - menu_view_h(m);
+    maxs = pulldown_height(m) - menu_content_h(m);
     if (maxs < 0) {
         maxs = 0;
     }
@@ -356,24 +375,47 @@ ui_draw_menubar(void)
     ui_clock_paint();
 }
 
+/* Share the wall-clock read between wake calculation and painting. DOS
+ * needs two interrupts for this. Expire at the next second even in minute
+ * mode, and resample if the event clock moves backwards. */
 static int
+clock_sample(unsigned long now)
+{
+    int hund;
+
+    if (now - g_clock.sampled < g_clock.valid_ms) return 1;
+    g_clock.valid_ms = 0;
+    if (plat_local_now(&g_clock.year, &g_clock.month, &g_clock.day, &g_clock.hour,
+                       &g_clock.minute, &g_clock.second, &hund)
+        != 0) {
+        return 0;
+    }
+    if (hund < 0) {
+        hund = 0;
+    } else if (hund > 99) {
+        hund = 99;
+    }
+    if (g_clock.second < 0) {
+        g_clock.second = 0;
+    } else if (g_clock.second > 59) {
+        g_clock.second = 59;
+    }
+    g_clock.sampled = now;
+    g_clock.valid_ms = (100 - hund) * 10;
+    g_clock.pending = 1;
+    return 1;
+}
+
+static void
 clock_format(char *buf, int n)
 {
-    int year, mon, day, hour, min, sec, hund;
-
-    if (buf == NULL || n < 20) {
-        return 0;
-    }
-    if (plat_local_now(&year, &mon, &day, &hour, &min, &sec, &hund) != 0) {
-        return 0;
-    }
-    (void)hund;
     if (g_clock_date) {
-        ui_format_date(buf, n, year, mon, day);
+        ui_format_date(buf, n, g_clock.year, g_clock.month, g_clock.day);
     } else {
-        ui_format_time(buf, n, hour, min, sec, g_clock_seconds);
+        ui_format_time(buf, n, g_clock.hour, g_clock.minute, g_clock.second,
+                       g_clock_seconds);
     }
-    return 1;
+    g_clock.pending = 0;
 }
 
 static void
@@ -442,12 +484,13 @@ ui_clock_paint(void)
 {
     char buf[24];
 
-    if (!clock_format(buf, (int)sizeof(buf))) {
+    if (!clock_sample(GrMsecTime())) {
         if (g_clock_shown[0] != '\0') {
             paint_clock(g_clock_shown);
         }
         return;
     }
+    clock_format(buf, sizeof(buf));
     paint_clock(buf);
 }
 
@@ -460,44 +503,20 @@ ui_clock_seconds(void)
 long
 ui_clock_wake_ms(void)
 {
-    int year, mon, day, hour, min, sec, hund;
-    long now, remain;
+    unsigned long now = GrMsecTime();
+    unsigned long remain;
 
-    now = GrMsecTime();
-    if (plat_local_now(&year, &mon, &day, &hour, &min, &sec, &hund) != 0) {
-        return ui_redraw_debug_wake(ui_keyboard_wake_ms(now + 1000));
+    if (!clock_sample(now)) {
+        return ui_redraw_debug_wake(ui_keyboard_wake_ms((long)(now + 1000)));
     }
-    (void)year;
-    (void)mon;
-    (void)day;
-    (void)hour;
-    (void)min;
-    if (sec < 0) {
-        sec = 0;
-    }
-    if (sec > 59) {
-        sec = 59;
-    }
-    if (hund < 0) {
-        hund = 0;
-    }
-    if (hund > 99) {
-        hund = 99;
-    }
-    /* Date mode changes at midnight, so a minute wake is enough even
-     * when the seconds preference is on. */
-    if (g_clock_seconds && !g_clock_date) {
-        remain = (long)(100 - hund) * 10;
-    } else {
-        remain = (long)(59 - sec) * 1000 + (long)(100 - hund) * 10;
+    remain = g_clock.valid_ms - (now - g_clock.sampled);
+    if (!g_clock_seconds || g_clock_date) {
+        remain += (59 - g_clock.second) * 1000ul;
     }
     if (remain < 20) {
         remain = 20;
     }
-    if (remain > 60000) {
-        remain = 60000;
-    }
-    return ui_redraw_debug_wake(ui_keyboard_wake_ms(now + remain));
+    return ui_redraw_debug_wake(ui_keyboard_wake_ms((long)(now + remain)));
 }
 
 /* Toolkit tests link this file without ui_core.c. The real refresh
@@ -525,9 +544,8 @@ ui_clock_refresh(void)
     if (!ui_menubar_visible(ui)) {
         return;
     }
-    if (!clock_format(buf, (int)sizeof(buf))) {
-        return;
-    }
+    if (!clock_sample(GrMsecTime()) || !g_clock.pending) return;
+    clock_format(buf, sizeof(buf));
     if (strcmp(buf, g_clock_shown) == 0) {
         return;
     }
@@ -565,6 +583,7 @@ ui_clock_set_seconds(int on)
         return;
     }
     g_clock_seconds = on;
+    g_clock.pending = 1;
     /* Drop or add :SS in the menu bar without waiting for a full frame.
      * While the date is showing the text does not change; the next time
      * view picks up the new width. */
@@ -575,6 +594,7 @@ static void
 clock_toggle(void)
 {
     g_clock_date = g_clock_date ? 0 : 1;
+    g_clock.pending = 1;
     ui_clock_refresh();
 }
 
@@ -584,17 +604,20 @@ ui_wait_event(GrEvent *ev, long until_ms)
     if (ev == NULL) {
         return;
     }
-    /* GrEventRead returns at once when nothing is waiting, so this
-     * spins until the deadline. That wait is not loop work. */
+    until_ms = ui_cursor_idle_wake(until_ms);
+    /* Overdue work must still service input, but an empty poll need
+     * not yield. Keep the driver's idle throttle for future deadlines. */
     perf_loop_pause();
-    for (;;) {
-        GrEventRead(ev);
-        if (ev->type != GREV_NULL) {
-            break;
-        }
-        if ((long)(GrMsecTime() - until_ms) >= 0) {
-            break;
-        }
+    if ((long)((unsigned long)GrMsecTime() - (unsigned long)until_ms) >= 0) {
+        plat_event_poll(ev);
+    } else {
+        do {
+            GrEventRead(ev);
+        } while (ev->type == GREV_NULL
+                 && (long)((unsigned long)GrMsecTime() - (unsigned long)until_ms) < 0);
+    }
+    if (ev->type == GREV_NULL && ui_get()->fullscreen_pointer_idle_ms != 0) {
+        ui_cursor_update(ui_get()->mouse_x, ui_get()->mouse_y);
     }
     ui_keyboard_tick();
     perf_loop_resume();
@@ -636,7 +659,8 @@ ui_menu_submenu_rect(int *x, int *y, int *w, int *h)
     ui_menu_pulldown_rect(ui->menu_open, &px, &py, &pw, &ph);
     *w = pulldown_width(active_submenu(ui));
     *h = menu_view_h(active_submenu(ui));
-    row_y = py + row_content_y(parent, ui->menu_sub_item) - g_menu_scroll;
+    row_y = py + row_content_y(parent, ui->menu_sub_item) + menu_scroll_margin(parent)
+            - g_menu_scroll;
     *x = px + pw;
     if (*x + *w > g_menu_screen_w) {
         *x = px - *w;
@@ -743,7 +767,7 @@ reveal_row(UiMenu *m, int index, int *scroll)
     clamp_menu_scroll(scroll, m);
     top = row_content_y(m, index);
     bot = top + row_span(ui_menu_row(m, index));
-    view = menu_view_h(m);
+    view = menu_content_h(m);
     vis_top = 2 + *scroll;
     vis_bot = *scroll + view - 4;
     if (vis_bot < vis_top) {
@@ -762,18 +786,25 @@ draw_panel(UiMenu *m, int x, int y, int w, int h, int scroll, int hilite)
 {
     UiState *ui;
     UiMenuItem *it;
-    int i, iy, itemh, gh, invert;
+    int i, iy, itemh, gh, invert, margin;
+    UiBox box;
 
     ui = ui_get();
     ui_drop_shadow(x, y, w, h);
     ui_fill_white(x, y, x + w - 1, y + h - 1);
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
-    ui_clip_push(x + 1, y + 1, x + w - 2, y + h - 2);
-    iy = y + 2 - scroll;
+    margin = menu_scroll_margin(m);
+    if (margin != 0) {
+        box = (UiBox){.x = x, .y = y, .w = w, .h = h};
+        ui_draw_popup_scroll(&box, scroll > 0,
+                             scroll < pulldown_height(m) - menu_content_h(m));
+    }
+    ui_clip_push(x + 1, y + 1 + margin, x + w - 2, y + h - 2 - margin);
+    iy = y + 2 + margin - scroll;
     for (i = 0; i < m->nitems; i++) {
         it = ui_menu_row(m, i);
         itemh = row_span(it);
-        if (iy + itemh <= y + 1 || iy >= y + h - 1) {
+        if (iy + itemh <= y + 1 + margin || iy >= y + h - 1 - margin) {
             iy += itemh;
             continue;
         }
@@ -809,12 +840,13 @@ draw_panel(UiMenu *m, int x, int y, int w, int h, int scroll, int hilite)
 static int
 hit_rows(UiMenu *m, int x, int y, int w, int h, int scroll, int mx, int my)
 {
-    int i, iy, rh;
+    int i, iy, rh, margin;
 
-    if (!ui_in_rect(mx, my, x, y, w, h)) {
+    margin = menu_scroll_margin(m);
+    if (!ui_in_rect(mx, my, x, y + margin, w, h - 2 * margin)) {
         return -1;
     }
-    iy = y + 2 - scroll;
+    iy = y + 2 + margin - scroll;
     for (i = 0; i < m->nitems; i++) {
         rh = row_span(ui_menu_row(m, i));
         if (my >= iy && my < iy + rh) {
@@ -881,6 +913,7 @@ menu_untrack(void)
 {
     UiState *ui;
     ui = ui_get();
+    g_menu_arrow_pressed = 0;
     if (ui->tracking == UI_TRACK_MENU) {
         ui->tracking = UI_TRACK_NONE;
     }
@@ -917,20 +950,21 @@ inval_pulldown(int idx)
 static void
 inval_visible_row(UiMenu *m, int item, int scroll, int x, int y, int w, int h)
 {
-    int iy, rh, top, bot;
+    int iy, rh, top, bot, margin;
 
     if (m == NULL || item < 0 || item >= m->nitems) {
         return;
     }
-    iy = y + row_content_y(m, item) - scroll;
+    margin = menu_scroll_margin(m);
+    iy = y + margin + row_content_y(m, item) - scroll;
     rh = row_span(ui_menu_row(m, item));
     top = iy;
     bot = iy + rh;
-    if (top < y) {
-        top = y;
+    if (top < y + margin) {
+        top = y + margin;
     }
-    if (bot > y + h) {
-        bot = y + h;
+    if (bot > y + h - margin) {
+        bot = y + h - margin;
     }
     if (bot > top) {
         ui_invalidate(x, top, w, bot - top);
@@ -1038,6 +1072,47 @@ ui_menu_close(void)
     menu_untrack();
 }
 
+static int
+menu_scroll_press(UiState *ui, int mx, int my)
+{
+    UiMenu *m;
+    UiBox box;
+    int hit, *scroll, on_sub, old;
+
+    on_sub = 0;
+    if (ui->menu_sub) {
+        ui_menu_submenu_rect(&box.x, &box.y, &box.w, &box.h);
+        on_sub = ui_in_rect(mx, my, box.x, box.y, box.w, box.h);
+    }
+    if (on_sub) {
+        m = active_submenu(ui);
+        scroll = &g_sub_scroll;
+    } else {
+        m = &ui->menus[ui->menu_open];
+        scroll = &g_menu_scroll;
+        ui_menu_pulldown_rect(ui->menu_open, &box.x, &box.y, &box.w, &box.h);
+    }
+    if (menu_scroll_margin(m) == 0) return 0;
+    hit = ui_popup_scroll_hit(&box, mx, my);
+    if (hit == -1) return 0;
+
+    g_menu_arrow_pressed = 1;
+    ui->tracking = UI_TRACK_MENU;
+    old = *scroll;
+    *scroll += hit == UI_CHOICE_SCROLL_UP ? -UI_MENU_ITEM_H : UI_MENU_ITEM_H;
+    clamp_menu_scroll(scroll, m);
+    if (*scroll == old) return 1;
+    if (on_sub) {
+        ui->menu_sub_hilite = -1;
+        inval_submenu();
+    } else {
+        submenu_close();
+        ui->menu_hilite = -1;
+        inval_pulldown(ui->menu_open);
+    }
+    return 1;
+}
+
 void
 ui_menu_press(int mx, int my)
 {
@@ -1059,6 +1134,8 @@ ui_menu_press(int mx, int my)
     }
     if (ui->menu_open >= 0) {
         int prev, hit;
+
+        if (menu_scroll_press(ui, mx, my)) return;
         if (ui->menu_sub && sub_item_at(mx, my) >= 0) {
             prev = ui->menu_sub_hilite;
             ui->menu_sub_hilite = sub_item_at(mx, my);
@@ -1093,8 +1170,9 @@ void
 ui_menu_move(int mx, int my)
 {
     UiState *ui;
-    int idx, hit;
+    int idx, hit, x, y, w, h;
     ui = ui_get();
+    if (g_menu_arrow_pressed) return;
     if (ui->menu_open < 0) {
         return;
     }
@@ -1103,19 +1181,21 @@ ui_menu_move(int mx, int my)
         ui_menu_open(idx);
         return;
     }
-    if (ui->menu_sub && (sub_item_at(mx, my) >= 0 || in_panel_gap(mx, my))) {
-        int prev, sub;
-        sub = sub_item_at(mx, my);
-        if (sub < 0) {
+    if (ui->menu_sub) {
+        ui_menu_submenu_rect(&x, &y, &w, &h);
+        if (ui_in_rect(mx, my, x, y, w, h)) {
+            int prev, sub;
+
+            prev = ui->menu_sub_hilite;
+            sub = sub_item_at(mx, my);
+            ui->menu_sub_hilite = sub;
+            if (prev != sub) {
+                inval_sub_item(prev);
+                inval_sub_item(sub);
+            }
             return;
         }
-        prev = ui->menu_sub_hilite;
-        ui->menu_sub_hilite = sub;
-        if (prev != sub) {
-            inval_sub_item(prev);
-            inval_sub_item(sub);
-        }
-        return;
+        if (in_panel_gap(mx, my)) return;
     }
     hit = item_at(mx, my);
     if (row_opens_sub(&ui->menus[ui->menu_open], hit)) {
@@ -1335,14 +1415,23 @@ ui_menu_set_blink(int count)
 static void
 blink_wait(void)
 {
+    unsigned long start, elapsed;
     int left, slice;
 
+    start = plat_msec();
     left = BLINK_PHASE_MS;
     while (left > 0) {
+        /* One DOS yield can consume a whole phase. Keep the slice budget
+         * as a fallback if the clock stops advancing. */
+        elapsed = plat_msec() - start;
+        if (elapsed >= BLINK_PHASE_MS) break;
+        if (left > BLINK_PHASE_MS - (int)elapsed) {
+            left = BLINK_PHASE_MS - (int)elapsed;
+        }
         ui_idle_tick();
         slice = left > BLINK_SLICE_MS ? BLINK_SLICE_MS : left;
         perf_loop_pause();
-        GrSleep(slice);
+        plat_pause_ms(slice);
         perf_loop_resume();
         left -= slice;
     }
@@ -1464,6 +1553,10 @@ ui_menu_release(int mx, int my)
 
     ui = ui_get();
     if (ui->menu_open < 0) {
+        return;
+    }
+    if (g_menu_arrow_pressed) {
+        menu_untrack();
         return;
     }
     if (ui->menu_sub) {

@@ -1,9 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __DJGPP__
 #include <unistd.h>
-#endif
 #include <mgrxkeys.h>
 #include "apps/viewer/viewer.h"
 #include "apps/viewer/internal.h"
@@ -21,6 +19,7 @@
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
 #include "shell/app.h"
+#include "shell/desktop_model.h"
 #include "shell/menus.h"
 #include "shell/prefs.h"
 #include "shell/session.h"
@@ -713,6 +712,224 @@ check_viewer(void)
 }
 
 static void
+click_list_header(UiWindow *w, int x, int y)
+{
+    GrEvent ev = {0};
+
+    ev.type = GREV_MOUSE;
+    ev.p1 = GRMOUSE_LB_PRESSED;
+    ev.p2 = x;
+    ev.p3 = y;
+    w->event_content(w, &ev);
+    ui_draw_window_chrome(w, 1);
+}
+
+static int
+sort_triangle_at(int right, int y, int descending)
+{
+    int x, row, half;
+
+    for (row = 0; row < 3; row++) {
+        half = descending ? 2 - row : row;
+        for (x = -2; x <= 2; x++) {
+            if (GrPixel(right - 7 + x, y + 6 + row)
+                != (abs(x) <= half ? GrBlack() : GrWhite())) {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
+static void
+check_list_kind(void)
+{
+    UiWindow *w;
+    int slot, x, y, width, height, date, row, col, clear = 1, match = 1;
+
+    if (fs_mkdir("C:/", "KINDS") || !text_file("C:/KINDS/CLIP.MOV", 1)) {
+        check(0, "create QuickTime list fixture");
+        return;
+    }
+    slot = app_open_folder("C:/KINDS", 20, 32);
+    check(slot >= 0, "open QuickTime list fixture");
+    if (slot < 0) return;
+    w = &ui_get()->windows[slot];
+    menus_handle_command(CMD_VIEW_LIST);
+    menus_handle_command(CMD_VIEW_NAME);
+    ui_window_content_rect(w, &x, &y, &width, &height);
+    ui_draw_window_chrome(w, 1);
+    date = x + width - UI_LIST_COL_DATE;
+    y += UI_LIST_HEADER_H + 4;
+    ui_text_face(UI_FONT_PC6X8, 0, 0, "QuickTime movie", GrBlack(), GrWhite());
+    for (row = y; row < y + 8; row++) {
+        for (col = 0; col < 15 * 6; col++) {
+            if (GrPixel(date - UI_LIST_COL_KIND + 4 + col, row)
+                != GrPixel(col, row - y)) {
+                match = 0;
+            }
+        }
+        for (col = date; col < date + 4; col++) {
+            if (GrPixel(col, row) != (col == date ? GrBlack() : GrWhite())) {
+                clear = 0;
+            }
+        }
+    }
+    check(match, "folder shows the complete QuickTime movie label");
+    check(clear, "QuickTime kind leaves date divider and padding intact");
+    close_app_window(slot);
+}
+
+static void
+check_list_headers(void)
+{
+    UiWindow *w;
+    FolderView *folder;
+    int slot, x, y, width, height, right, name_right, loc, px;
+
+    slot = app_open_folder("C:/", 20, 32);
+    check(slot >= 0, "open a folder to check list headers");
+    if (slot >= 0) {
+        w = &ui_get()->windows[slot];
+        folder = w->model;
+        menus_handle_command(CMD_VIEW_SIZE);
+        check(folder->view == 0 && folder->sort == 1 && folder->sort_dir == 0
+                  && app_view_checked(CMD_VIEW_ICON) && app_view_checked(CMD_VIEW_SIZE),
+              "sorting by Size keeps icon view and checks both active options");
+        menus_handle_command(CMD_VIEW_SIZE);
+        menus_handle_command(CMD_VIEW_LIST);
+        check(folder->view == 1 && folder->sort == 1 && folder->sort_dir == 1
+                  && app_view_checked(CMD_VIEW_LIST) && app_view_checked(CMD_VIEW_SIZE),
+              "switching to List view keeps descending Size order");
+        menus_handle_command(CMD_VIEW_NAME);
+        ui_window_content_rect(w, &x, &y, &width, &height);
+        right = x + width;
+        name_right = right - UI_LIST_COL_SIZE - UI_LIST_COL_KIND - UI_LIST_COL_DATE;
+        ui_draw_window_chrome(w, 1);
+        check(sort_triangle_at(name_right, y, 0), "folder starts with Name ascending");
+        click_list_header(w, right - 7, y + 7);
+        check(sort_triangle_at(right, y, 0)
+                  && GrPixel(name_right - 7, y + 7) == GrWhite()
+                  && GrPixel(x + 4, y + 12) == GrWhite(),
+              "folder moves the sort mark to Date, ascending");
+        click_list_header(w, right - 7, y + 7);
+        check(sort_triangle_at(right, y, 1), "folder reverses Date to descending");
+        menus_handle_command(CMD_VIEW_ICON);
+        check(folder->view == 0 && folder->sort == 3 && folder->sort_dir == 1,
+              "switching to Icon view keeps descending Date order");
+        close_app_window(slot);
+        slot = app_open_folder("C:/", 20, 32);
+        folder = slot >= 0 ? ui_get()->windows[slot].model : NULL;
+        check(folder != NULL && folder->view == 0 && folder->sort == 3
+                  && folder->sort_dir == 1,
+              "reopening the folder restores its icon sort");
+        close_app_window(slot);
+    }
+
+    app_search();
+    slot = ui_window_front();
+    check(slot >= 0, "open Search to check result headers");
+    if (slot < 0) return;
+    w = &ui_get()->windows[slot];
+    w->w = w->min_w;
+    w->h = w->min_h;
+    ui_window_content_rect(w, &x, &y, &width, &height);
+    right = x + width - UI_SCROLL_W;
+    /* Top pad, three form rows, button gap and button, then the list gap. */
+    y += 8 + 3 * 24 + 4 + UI_BTN_H + 16 + 2;
+    click_list_header(w, right - 7, y + 7);
+    loc = right - 1;
+    while (loc > x && GrPixel(loc, y + 1) == GrWhite()) {
+        loc--;
+    }
+    for (px = loc + 4; px < loc + 4 + 8 * 8; px++) {
+        if (GrPixel(px, y + 12) != GrBlack()) break;
+    }
+    check(loc > x && px == loc + 4 + 8 * 8 && GrPixel(px, y + 12) == GrWhite(),
+          "Search underlines all eight letters of Location at minimum width");
+    check(sort_triangle_at(right, y, 0), "Search sorts Location ascending");
+    click_list_header(w, right - 7, y + 7);
+    check(sort_triangle_at(right, y, 1), "Search reverses Location to descending");
+    close_app_window(slot);
+}
+
+static void
+check_desktop_sort(void)
+{
+    char desk[FS_PATH_N], dir2[FS_PATH_N], dir10[FS_PATH_N];
+    char big[FS_PATH_N], small[FS_PATH_N];
+    char *files[] = {big, small, dir2, dir10};
+    UiState *ui = ui_get();
+    const UiMenu *view = NULL;
+    int i, first, drive_x, drive_y, trash_x, trash_y, trash;
+
+    if (fs_desktop_path(desk, sizeof(desk)) != 0
+        || fs_join(dir2, sizeof(dir2), desk, "DIR2") != 0
+        || fs_join(dir10, sizeof(dir10), desk, "DIR10") != 0
+        || fs_join(big, sizeof(big), desk, "A_BIG.TXT") != 0
+        || fs_join(small, sizeof(small), desk, "Z_SMALL.TXT") != 0
+        || fs_ensure_desktop() != 0 || fs_mkdir(desk, "DIR2") != 0
+        || fs_mkdir(desk, "DIR10") != 0 || !text_file(big, 40)
+        || !text_file(small, 3)) {
+        check(0, "create desktop sort fixtures");
+        return;
+    }
+
+    app_focus_desktop();
+    desktop_rebuild();
+    for (i = 0; i < ui->nmenus; i++) {
+        if (strcmp(ui->menus[i].title, "View") == 0) {
+            view = &ui->menus[i];
+            break;
+        }
+    }
+    check(view && view->items[0].command == CMD_VIEW_ICON && view->items[0].disabled
+              && view->items[1].command == CMD_VIEW_LIST && view->items[1].disabled
+              && view->items[2].separator && view->items[3].command == CMD_VIEW_NAME
+              && !view->items[3].disabled && !view->items[4].disabled,
+          "desktop View menu separates layouts from enabled sorts");
+    trash = ui->ndesk - 1;
+    first = trash - 2;
+    if (first < 3) {
+        check(0, "desktop shows a drive, two folders, two files and Trash");
+    } else {
+        drive_x = ui->desk[0].x;
+        drive_y = ui->desk[0].y;
+        trash_x = ui->desk[trash].x;
+        trash_y = ui->desk[trash].y;
+        check(plat_pathcasecmp(app_desktop_item(first - 2)->path, dir2) == 0
+                  && plat_pathcasecmp(app_desktop_item(first - 1)->path, dir10) == 0
+                  && plat_pathcasecmp(app_desktop_item(first)->path, big) == 0,
+              "desktop starts in natural Name order with folders first");
+        ui->desk[first].selected = 1;
+        menus_handle_command(CMD_VIEW_NAME);
+        check(plat_pathcasecmp(app_desktop_item(first - 2)->path, dir10) == 0
+                  && plat_pathcasecmp(app_desktop_item(first - 1)->path, dir2) == 0
+                  && plat_pathcasecmp(app_desktop_item(first)->path, small) == 0
+                  && plat_pathcasecmp(app_desktop_item(first + 1)->path, big) == 0,
+              "desktop reverses both folders and files by Name");
+        menus_handle_command(CMD_VIEW_SIZE);
+        check(app_view_checked(CMD_VIEW_SIZE)
+                  && plat_pathcasecmp(app_desktop_item(first)->path, small) == 0
+                  && plat_pathcasecmp(app_desktop_item(first + 1)->path, big) == 0
+                  && ui->desk[first + 1].selected,
+              "desktop sorts files by Size and preserves the selected file");
+        check(app_desktop_item(0)->volume && ui->desk[0].x == drive_x
+                  && ui->desk[0].y == drive_y && app_desktop_item(trash)->is_trash
+                  && ui->desk[trash].x == trash_x && ui->desk[trash].y == trash_y,
+              "desktop sort keeps the drive and Trash in place");
+        menus_handle_command(CMD_VIEW_SIZE);
+        menus_handle_command(CMD_REFRESH);
+        check(plat_pathcasecmp(app_desktop_item(first)->path, big) == 0
+                  && ui->desk[first].selected
+                  && plat_pathcasecmp(app_desktop_item(first + 1)->path, small) == 0,
+              "desktop reverses Size and keeps the order after Refresh");
+    }
+    check(fs_delete(files, 4, NULL) == 0, "remove desktop sort fixtures");
+    menus_handle_command(CMD_VIEW_NAME);
+}
+
+static void
 check_resident_apps(void)
 {
     int slot;
@@ -747,7 +964,8 @@ main(int argc, char **argv)
     if (plat_init() != 0 || !finder_try_mode_bpp(640, 480, 8)) return 1;
 #else
     report = stdout;
-    if (argc != 2 || plat_init_ex(argv[1]) != 0) {
+    /* app_init() calls plat_init() again. Keep its default dosroot isolated. */
+    if (argc != 2 || chdir(argv[1]) != 0 || plat_init() != 0) {
         fputs("Cannot initialize the Linux test sandbox.\n", stderr);
         return 1;
     }
@@ -775,6 +993,9 @@ main(int argc, char **argv)
     check_editor();
     check_picture();
     check_viewer();
+    check_list_headers();
+    check_list_kind();
+    check_desktop_sort();
     check_resident_apps();
     app_module_shutdown();
     ui_shutdown();

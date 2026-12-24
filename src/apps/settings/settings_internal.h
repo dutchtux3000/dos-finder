@@ -1,9 +1,6 @@
 #ifndef FINDER_SETTINGS_INTERNAL_H
 #define FINDER_SETTINGS_INTERNAL_H
 
-#include <mgrx.h>
-#include <mgrxkeys.h>
-
 #include "platform/plat.h"
 #include "shell/prefs.h"
 #include "ui/finderui.h"
@@ -36,6 +33,7 @@ enum {
     HIT_DARK,
     HIT_TIMEFORMAT,
     HIT_DATEFORMAT,
+    HIT_TIMEZONE,
     HIT_SECONDS,
     HIT_DRAG,
     HIT_FOLDERVIEW,
@@ -64,6 +62,7 @@ enum {
     POP_BPP = 2,
     POP_TIMEFORMAT,
     POP_DATEFORMAT,
+    POP_TIMEZONE,
     POP_FOLDERVIEW,
     POP_SAVERSTYLE
 };
@@ -94,7 +93,7 @@ typedef struct {
     int color_x, color_y, pat_x, pat_y, dark_y;
     int prev_x, prev_y;
     int sec_x, sec_y;
-    int time_y, date_y;
+    int time_y, date_y, zone_y;
     int drag_x, drag_y;
     int files_y, folderview_y, clear_views_x, clear_views_y, remember_y;
     int live_x, live_y;
@@ -171,7 +170,7 @@ const UiTextField *settings_minutes_field(void);
 void settings_minutes_press(const SetLay *L, int idx, int mx, int my, long t,
                             int shift);
 int settings_minutes_move(UiWindow *w, const SetLay *L, int mx);
-int settings_minutes_key(UiWindow *w, GrEvent *ev);
+int settings_minutes_key(UiWindow *w, const UiInputEvent *ev);
 int settings_screen_pop_count(int pop);
 const char *settings_screen_pop_label(int pop, int row);
 int settings_screen_pop_selected(int pop);
@@ -189,7 +188,7 @@ int settings_keyboard_ibeam(UiWindow *w, const SetLay *L, int mx, int my);
 const UiTextField *settings_keyboard_field(void);
 void settings_keyboard_press(const SetLay *L, int mx, int my, long t, int shift);
 void settings_keyboard_move(UiWindow *w, const SetLay *L, int mx);
-int settings_keyboard_test_key(UiWindow *w, GrEvent *ev);
+int settings_keyboard_test_key(UiWindow *w, const UiInputEvent *ev);
 void key_slider_mouse(const SetLay *L, int hit, int mx);
 int settings_key_slider_key(int hit, long k);
 

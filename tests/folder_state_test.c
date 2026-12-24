@@ -336,7 +336,7 @@ test_choose_column(void)
     static FolderModel data;
     static FolderRecord entries[4];
 
-    folder_state_choose_column(NULL, 0, 0);
+    folder_state_choose_column(NULL, 0);
 
     memset(&data, 0, sizeof(data));
     data.listing.ents = entries;
@@ -349,49 +349,36 @@ test_choose_column(void)
     put_ent(&m.ents[2], "A.EXE", 5, 200, 0);
     put_ent(&m.ents[3], "MDIR", 1, 50, 1);
 
-    m.view = 0;
-    m.sort = 0;
-    m.sort_dir = 0;
-    folder_state_choose_column(&m, 0, 0);
-    expect(m.view == 1 && m.sort == 0 && m.sort_dir == 0
+    folder_state_choose_column(&m, 1);
+    expect(m.view == 0 && m.sort == 1 && m.sort_dir == 0
                && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
-           "icon to by Name stays A-Z");
+           "Size starts ascending and keeps icon view");
 
-    folder_state_choose_column(&m, 0, 1);
-    expect(m.view == 1 && m.sort == 0 && m.sort_dir == 1
+    folder_state_choose_column(&m, 1);
+    expect(m.view == 0 && m.sort == 1 && m.sort_dir == 1
                && order_is(&m, "ZDIR", "MDIR", "B.TXT", "A.EXE"),
-           "by Name again in the list reverses");
+           "Size reverses in icon view with folders still first");
 
-    m.view = 0;
-    m.sort = 1;
-    m.sort_dir = 1;
-    folder_state_choose_column(&m, 1, 0);
-    expect(m.view == 1 && m.sort == 1 && m.sort_dir == 0
-               && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
-           "icon to by Size starts at the small end");
-
-    m.view = 0;
-    m.sort = 2;
-    m.sort_dir = 1;
-    folder_state_choose_column(&m, 2, 0);
-    expect(m.view == 1 && m.sort == 2 && m.sort_dir == 0
+    folder_state_choose_column(&m, 2);
+    expect(m.view == 0 && m.sort == 2 && m.sort_dir == 0
                && order_is(&m, "MDIR", "ZDIR", "B.TXT", "A.EXE"),
-           "icon to by Kind starts at the low end");
+           "Kind starts at the low end in icon view");
 
-    m.view = 0;
-    m.sort = 3;
-    m.sort_dir = 1;
-    folder_state_choose_column(&m, 3, 0);
-    expect(m.view == 1 && m.sort == 3 && m.sort_dir == 0
+    folder_state_choose_column(&m, 3);
+    expect(m.view == 0 && m.sort == 3 && m.sort_dir == 0
                && order_is(&m, "MDIR", "ZDIR", "B.TXT", "A.EXE"),
-           "icon to by Date starts at older dates");
+           "Date starts at older dates in icon view");
 
     m.view = 1;
-    m.sort_dir = 1;
-    folder_state_choose_column(&m, 0, 1);
+    folder_state_choose_column(&m, 0);
     expect(m.view == 1 && m.sort == 0 && m.sort_dir == 0
                && order_is(&m, "MDIR", "ZDIR", "A.EXE", "B.TXT"),
            "a different column in the list starts ascending");
+
+    folder_state_choose_column(&m, 0);
+    expect(m.view == 1 && m.sort == 0 && m.sort_dir == 1
+               && order_is(&m, "ZDIR", "MDIR", "B.TXT", "A.EXE"),
+           "Name reverses in list view");
     clear_fixture(&m);
 }
 
@@ -492,27 +479,27 @@ expect_view(char *path, int mode, int sort, int direction)
     FolderView view = {0};
 
     view.path = path;
-    assert(folder_prefs_load(&view, PREFS_FOLDER_VIEW_ICON) == (mode != 0));
+    assert(folder_prefs_load(&view, PREFS_FOLDER_VIEW_ICON)
+           == (mode != 0 || sort != 0 || direction != 0));
     assert(view.view == mode && view.sort == sort && view.sort_dir == direction);
 }
 
 static void
 test_view_prefs(const char *root)
 {
-    char host[4096], temp[4096], backup[4096], long_path[FS_PATH_N];
+    char host[4096], backup[4096], long_path[FS_PATH_N];
     FolderView view = {0};
     FolderView temporary = {0};
     FolderView *listing;
     FILE *fp;
 
     snprintf(host, sizeof(host), "%s/C/VIEWS.INI", root);
-    snprintf(temp, sizeof(temp), "%s/C/VIEWS.TMP", root);
     snprintf(backup, sizeof(backup), "%s/C/VIEWS.BAK", root);
     temporary.path = "C:/TEMP/FTP.ZIP";
     temporary.transient = 1;
     assert(!folder_prefs_load(&temporary, PREFS_FOLDER_VIEW_DATE));
     assert(temporary.view == 1 && temporary.sort == 3 && temporary.sort_dir == 0);
-    folder_state_choose_column(&temporary, 1, 1);
+    folder_state_choose_column(&temporary, 1);
     assert(temporary.sort == 1 && temporary.sort_dir == 0);
     assert(folder_prefs_save(&temporary, PREFS_FOLDER_VIEW_DATE) == 0);
     assert(access(host, F_OK) != 0);
@@ -538,13 +525,14 @@ test_view_prefs(const char *root)
     /* VIEWS.INI is listed as well, so a descending name sort puts it first. */
     assert(strcmp(listing->ents[0].file->label, "VIEWS.INI") == 0);
     assert(folder_state_sel_count(listing) == 0);
-    assert(mkdir(temp, 0700) == 0);
+    assert(mkdir(backup, 0700) == 0);
     assert(folder_prefs_save(listing, PREFS_FOLDER_VIEW_ICON) == 0);
     listing->sort_dir = 0;
     assert(folder_prefs_save(listing, PREFS_FOLDER_VIEW_ICON) != 0);
-    listing->sort_dir = 1;
+    expect_view("C:/", 1, 0, 1);
+    assert(rmdir(backup) == 0);
     assert(folder_prefs_save(listing, PREFS_FOLDER_VIEW_ICON) == 0);
-    assert(rmdir(temp) == 0);
+    expect_view("C:/", 1, 0, 0);
     folder_state_release(listing);
 
     view.path = "C:/Games/One.zip/A = 100%";
@@ -554,7 +542,7 @@ test_view_prefs(const char *root)
     temporary.path = view.path;
     assert(!folder_prefs_load(&temporary, PREFS_FOLDER_VIEW_ICON));
     assert(temporary.view == 0 && temporary.sort == 0 && temporary.sort_dir == 0);
-    folder_state_choose_column(&temporary, 3, 0);
+    folder_state_choose_column(&temporary, 3);
     assert(folder_prefs_save(&temporary, PREFS_FOLDER_VIEW_ICON) == 0);
     expect_view(view.path, 1, 2, 1);
     expect_view("C:/Games/Two.zip/A = 100%", 0, 0, 0);
@@ -577,17 +565,17 @@ test_view_prefs(const char *root)
     assert(fp != NULL);
     assert(fputs("C:/=3,0,0\nC:/MALFORMED=1,8,1\n", fp) != EOF);
     assert(fclose(fp) == 0);
-    expect_view("C:/", 1, 0, 1);
+    expect_view("C:/", 1, 0, 0);
     expect_view("C:/MALFORMED", 0, 0, 0);
     assert(rename(host, backup) == 0);
-    expect_view("C:/", 1, 0, 1);
+    expect_view("C:/", 1, 0, 0);
     view.path = "c:\\";
     folder_prefs_load(&view, PREFS_FOLDER_VIEW_ICON);
     view.view = 0;
-    assert(mkdir(temp, 0700) == 0);
+    assert(mkdir(host, 0700) == 0);
     assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) != 0);
-    expect_view("C:/", 1, 0, 1);
-    assert(rmdir(temp) == 0);
+    assert(rmdir(host) == 0);
+    expect_view("C:/", 1, 0, 0);
     assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0);
     expect_view("C:/", 0, 0, 0);
     expect_view("@1:/Games/Save", 1, 3, 1);
@@ -613,6 +601,17 @@ test_view_prefs(const char *root)
     view.sort_dir = 1;
     assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_DATE) == 0);
     expect_view(view.path, 1, 3, 1);
+
+    view.path = "C:/ICONS";
+    assert(!folder_prefs_load(&view, PREFS_FOLDER_VIEW_ICON));
+    folder_state_choose_column(&view, 1);
+    folder_state_choose_column(&view, 1);
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0);
+    expect_view(view.path, 0, 1, 1);
+    folder_prefs_load(&view, PREFS_FOLDER_VIEW_ICON);
+    folder_state_choose_column(&view, 0);
+    assert(folder_prefs_save(&view, PREFS_FOLDER_VIEW_ICON) == 0);
+    expect_view(view.path, 0, 0, 0);
 
     /* A recorded CD remains identifiable after the drive disappears. */
     fp = fopen(host, "a");
@@ -661,7 +660,7 @@ test_live_listing(void)
     assert(a->capacity == 2 && b->capacity == 2);
     assert(a->longest_label == 5 && b->longest_label == 5);
     folder_state_click_sel(a, 0, 0, 0);
-    folder_state_choose_column(a, 0, 1);
+    folder_state_choose_column(a, 0);
     assert(strcmp(a->ents[0].file->label, "B.TXT") == 0);
     assert(strcmp(b->ents[0].file->label, "A.TXT") == 0);
     assert(strcmp(data->listing.ents[0].label, "A.TXT") == 0);
@@ -671,7 +670,7 @@ test_live_listing(void)
     long_name[sizeof(long_name) - 1] = '\0';
     write_fixture(root, long_name);
     assert(folder_state_reload(a) == 0 && a->n == 3);
-    assert(a->sort_dir == 1 && a->view == 1 && a->primary == -1 && a->anchor == -1
+    assert(a->sort_dir == 1 && a->view == 0 && a->primary == -1 && a->anchor == -1
            && folder_state_sel_count(a) == 0);
     assert(strcmp(a->ents[0].file->label, long_name) == 0
            && strcmp(data->listing.ents[0].label, "A.TXT") == 0);

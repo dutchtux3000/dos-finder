@@ -5,10 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
-#include <mgrxkeys.h>
 #include "apps/editor/editor.h"
 #include "apps/editor/provider.h"
-#include "apps/editor/pc8x14t.h"
 #include "apps/editor/view.h"
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
@@ -232,7 +230,7 @@ attach_window(EditorDoc *d, int x, int y)
     w->has_info = 0;
     w->model = d;
     w->draw_content = editor_draw;
-    w->event_content = editor_event;
+    ui_window_set_input(w, editor_event);
     w->location = editor_location;
     editor_find_mount(w);
     editor_update_content_size(d, w);
@@ -624,7 +622,7 @@ editor_draw(UiWindow *w)
     int clip_x1, clip_y1, clip_x2, clip_y2;
     unsigned start, end, i, lo, hi, pos;
     char chs[2];
-    GrColor fg, bg;
+    UiColor black, white, fg, bg;
     int selected;
 
     d = doc_from_win(w);
@@ -638,7 +636,9 @@ editor_draw(UiWindow *w)
     lo = editor_buffer_sel_lo(&d->text);
     hi = editor_buffer_sel_hi(&d->text);
     editor_buffer_caret_position(&d->text, &col, &row);
-    GrGetClipBox(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
+    ui_clip_get(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
+    black = ui_color_black();
+    white = ui_color_white();
     for (r = 0; r < d->text.nlines; r++) {
         y = cy + r * ED_CHH - d->scroll_y;
         if (y > clip_y2 || y + ED_CHH - 1 < clip_y1) {
@@ -662,15 +662,15 @@ editor_draw(UiWindow *w)
             }
             pos = i;
             selected = (hi > lo && pos >= lo && pos < hi);
-            fg = selected ? GrWhite() : GrBlack();
-            bg = selected ? GrBlack() : GrWhite();
+            fg = selected ? white : black;
+            bg = selected ? black : white;
             if (selected) {
                 ui_fill_black(x, y, x + ED_CHW - 1, y + ED_CHH - 1);
             }
             chs[0] = d->text.buf[i];
             chs[1] = '\0';
             if (chs[0] >= 32 || (unsigned char)chs[0] >= 0x80) {
-                ui_text_font(&GrFont_PC8x14t, x, y, chs, fg, bg);
+                ui_text_face(UI_FONT_PC8X14T, x, y, chs, fg, bg);
             }
         }
     }
@@ -689,7 +689,7 @@ editor_draw(UiWindow *w)
             }
             if (x >= cx && x < cx + cw && y >= cy && caret_h > 0
                 && editor_find_doc_caret(w) && ui_caret_visible(NULL, x, y, caret_h)) {
-                GrVLine(x, y, y + caret_h - 1, GrBlack());
+                ui_vline(x, y, y + caret_h - 1, black);
             }
         }
     }
@@ -946,7 +946,7 @@ select_word(EditorDoc *d)
 }
 
 int
-editor_event(UiWindow *w, GrEvent *ev)
+editor_event(UiWindow *w, const UiInputEvent *ev)
 {
     EditorDoc *d;
     UiState *ui;
@@ -961,23 +961,23 @@ editor_event(UiWindow *w, GrEvent *ev)
     if (editor_find_event(w, ev)) {
         return 1;
     }
-    if (ev->type == GREV_KEY) {
+    if (ev->type == UI_INPUT_KEY) {
         editor_key(d, w, ev);
         return 1;
     }
-    if (ev->type == GREV_MMOVE && ui->tracking == UI_TRACK_CARET) {
+    if (ev->type == UI_INPUT_MOTION && ui->tracking == UI_TRACK_CARET) {
         editor_buffer_undo_break(&d->text);
-        editor_mouse_drag((int)ev->p2, (int)ev->p3);
+        editor_mouse_drag((int)ev->x, (int)ev->y);
         return 1;
     }
-    if (ev->type != GREV_MOUSE || ev->p1 != GRMOUSE_LB_PRESSED) {
+    if (ev->type != UI_INPUT_BUTTON || ev->button != UI_BUTTON_LEFT_DOWN) {
         return 0;
     }
     ed_snap(d, w, &snap);
     editor_buffer_undo_break(&d->text);
-    mx = (int)ev->p2;
-    my = (int)ev->p3;
-    shift = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
+    mx = (int)ev->x;
+    my = (int)ev->y;
+    shift = (ev->modifiers & UI_MOD_SHIFT) ? 1 : 0;
     idx = editor_index_from_xy(d, w, mx, my);
     if (ev->time - ui->last_click_time < (long)ui_dblclick_ms()
         && mx - ui->last_click_x < 4 && mx - ui->last_click_x > -4) {
@@ -1023,26 +1023,26 @@ editor_mouse_drag(int mx, int my)
     editor_damage(d, w, &snap, 0);
 }
 
-/* Linux reports Shift+arrows as GrKey_Shift_*; DOS keeps the plain
- * arrow and sets GRKBS_SHIFT. Both should extend the selection. */
+/* Linux reports Shift+arrows as extended key IDs; DOS keeps the plain
+ * arrow and sets UI_MOD_SHIFT. Both should extend the selection. */
 static int
 key_breaks_undo(long k, int ctrl)
 {
-    if (k == GrKey_Control_Left || k == GrKey_Control_Right) {
+    if (k == UI_KEY_CONTROL_LEFT || k == UI_KEY_CONTROL_RIGHT) {
         return 1;
     }
-    if (ctrl && (k == GrKey_Left || k == GrKey_Right)) {
+    if (ctrl && (k == UI_KEY_LEFT || k == UI_KEY_RIGHT)) {
         return 1;
     }
     switch (k) {
-    case GrKey_Left:
-    case GrKey_Right:
-    case GrKey_Up:
-    case GrKey_Down:
-    case GrKey_Home:
-    case GrKey_End:
-    case GrKey_PageUp:
-    case GrKey_PageDown:
+    case UI_KEY_LEFT:
+    case UI_KEY_RIGHT:
+    case UI_KEY_UP:
+    case UI_KEY_DOWN:
+    case UI_KEY_HOME:
+    case UI_KEY_END:
+    case UI_KEY_PAGE_UP:
+    case UI_KEY_PAGE_DOWN:
         return 1;
     default:
         return 0;
@@ -1053,30 +1053,30 @@ static long
 nav_key(long k, int *extend)
 {
     switch (k) {
-    case GrKey_Shift_Left:
+    case UI_KEY_SHIFT_LEFT:
         *extend = 1;
-        return GrKey_Left;
-    case GrKey_Shift_Right:
+        return UI_KEY_LEFT;
+    case UI_KEY_SHIFT_RIGHT:
         *extend = 1;
-        return GrKey_Right;
-    case GrKey_Shift_Up:
+        return UI_KEY_RIGHT;
+    case UI_KEY_SHIFT_UP:
         *extend = 1;
-        return GrKey_Up;
-    case GrKey_Shift_Down:
+        return UI_KEY_UP;
+    case UI_KEY_SHIFT_DOWN:
         *extend = 1;
-        return GrKey_Down;
-    case GrKey_Shift_Home:
+        return UI_KEY_DOWN;
+    case UI_KEY_SHIFT_HOME:
         *extend = 1;
-        return GrKey_Home;
-    case GrKey_Shift_End:
+        return UI_KEY_HOME;
+    case UI_KEY_SHIFT_END:
         *extend = 1;
-        return GrKey_End;
-    case GrKey_Shift_PageUp:
+        return UI_KEY_END;
+    case UI_KEY_SHIFT_PAGE_UP:
         *extend = 1;
-        return GrKey_PageUp;
-    case GrKey_Shift_PageDown:
+        return UI_KEY_PAGE_UP;
+    case UI_KEY_SHIFT_PAGE_DOWN:
         *extend = 1;
-        return GrKey_PageDown;
+        return UI_KEY_PAGE_DOWN;
     default:
         return k;
     }
@@ -1145,7 +1145,7 @@ move_caret(EditorDoc *d, UiWindow *w, int dcol, int drow, int extend)
 }
 
 void
-editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
+editor_key(EditorDoc *d, UiWindow *w, const UiInputEvent *ev)
 {
     long k;
     int extend, ctrl;
@@ -1156,34 +1156,34 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         return;
     }
     ed_snap(d, w, &snap);
-    k = ev->p1;
-    extend = (ev->kbstat & GRKBS_SHIFT) ? 1 : 0;
-    ctrl = (ev->kbstat & GRKBS_CTRL) ? 1 : 0;
+    k = ev->key;
+    extend = (ev->modifiers & UI_MOD_SHIFT) ? 1 : 0;
+    ctrl = (ev->modifiers & UI_MOD_CTRL) ? 1 : 0;
     /* Special keys (arrows, Home, End, Page Up/Down, Delete) use
-     * p2 == GRKEY_KEYCODE (100). UTF-8 text uses p2 == 2..4. */
-    if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) {
+     * zero text bytes. UTF-8 text uses 2..4 bytes. */
+    if (ev->key_bytes > 1) {
         return;
     }
     k = nav_key(k, &extend);
     if (key_breaks_undo(k, ctrl)) {
         editor_buffer_undo_break(&d->text);
     }
-    /* Linux reports Ctrl+Left as GrKey_Control_Left. DOS does too, and
-     * sets GRKBS_CTRL. Ctrl+Shift keeps that key and sets GRKBS_SHIFT.
-     * A BIOS that sends the plain arrow with GRKBS_CTRL is covered too. */
-    if (k == GrKey_Control_Left || (ctrl && k == GrKey_Left)) {
+    /* Linux reports Ctrl+Left as UI_KEY_CONTROL_LEFT. DOS does too, and
+     * sets UI_MOD_CTRL. Ctrl+Shift keeps that key and sets UI_MOD_SHIFT.
+     * A BIOS that sends the plain arrow with UI_MOD_CTRL is covered too. */
+    if (k == UI_KEY_CONTROL_LEFT || (ctrl && k == UI_KEY_LEFT)) {
         set_caret(d, editor_buffer_word_prev(&d->text, d->text.caret), extend);
         editor_scroll_to_caret(d, w);
         editor_damage(d, w, &snap, 0);
         return;
     }
-    if (k == GrKey_Control_Right || (ctrl && k == GrKey_Right)) {
+    if (k == UI_KEY_CONTROL_RIGHT || (ctrl && k == UI_KEY_RIGHT)) {
         set_caret(d, editor_buffer_word_next(&d->text, d->text.caret), extend);
         editor_scroll_to_caret(d, w);
         editor_damage(d, w, &snap, 0);
         return;
     }
-    if (k == GrKey_Left) {
+    if (k == UI_KEY_LEFT) {
         if (d->text.caret > 0) {
             set_caret(d, d->text.caret - 1, extend);
         } else {
@@ -1193,7 +1193,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         editor_damage(d, w, &snap, 0);
         return;
     }
-    if (k == GrKey_Right) {
+    if (k == UI_KEY_RIGHT) {
         if (d->text.caret < d->text.len) {
             set_caret(d, d->text.caret + 1, extend);
         } else {
@@ -1203,15 +1203,15 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         editor_damage(d, w, &snap, 0);
         return;
     }
-    if (k == GrKey_Up) {
+    if (k == UI_KEY_UP) {
         move_caret(d, w, 0, -1, extend);
         return;
     }
-    if (k == GrKey_Down) {
+    if (k == UI_KEY_DOWN) {
         move_caret(d, w, 0, 1, extend);
         return;
     }
-    if (k == GrKey_Home) {
+    if (k == UI_KEY_HOME) {
         int col, row;
         if (d->text.nlines < 1 || d->text.lines == NULL) {
             return;
@@ -1222,7 +1222,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         editor_damage(d, w, &snap, 0);
         return;
     }
-    if (k == GrKey_End) {
+    if (k == UI_KEY_END) {
         int col, row, nl;
         unsigned start, end;
         if (d->text.nlines < 1 || d->text.lines == NULL) {
@@ -1251,7 +1251,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         editor_damage(d, w, &snap, 0);
         return;
     }
-    if (k == GrKey_PageUp) {
+    if (k == UI_KEY_PAGE_UP) {
         int cx, cy, cw, vh, rows;
         editor_text_rect(w, &cx, &cy, &cw, &vh);
         rows = vh / ED_CHH;
@@ -1261,7 +1261,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         move_caret(d, w, 0, -rows, extend);
         return;
     }
-    if (k == GrKey_PageDown) {
+    if (k == UI_KEY_PAGE_DOWN) {
         int cx, cy, cw, vh, rows;
         editor_text_rect(w, &cx, &cy, &cw, &vh);
         rows = vh / ED_CHH;
@@ -1274,7 +1274,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
     if (d->text.readonly) {
         return;
     }
-    if (k == GrKey_BackSpace) {
+    if (k == UI_KEY_BACKSPACE) {
         lo = editor_buffer_sel_lo(&d->text);
         hi = editor_buffer_sel_hi(&d->text);
         if (hi > lo) {
@@ -1287,7 +1287,7 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         editor_damage(d, w, &snap, 1);
         return;
     }
-    if (k == GrKey_Delete || k == GrKey_Control_Backspace) {
+    if (k == UI_KEY_DELETE || k == UI_KEY_CONTROL_BACKSPACE) {
         lo = editor_buffer_sel_lo(&d->text);
         hi = editor_buffer_sel_hi(&d->text);
         if (hi > lo) {
@@ -1300,12 +1300,12 @@ editor_key(EditorDoc *d, UiWindow *w, GrEvent *ev)
         editor_damage(d, w, &snap, 1);
         return;
     }
-    if (k == GrKey_Return || k == '\n' || k == '\r') {
+    if (k == UI_KEY_RETURN || k == '\n' || k == '\r') {
         editor_buffer_insert(&d->text, "\n", 1);
         editor_damage(d, w, &snap, 1);
         return;
     }
-    if (k == '\t' || k == GrKey_Control_I) {
+    if (k == '\t' || k == UI_KEY_CONTROL_I) {
         editor_buffer_insert(&d->text, "    ", 4);
         editor_damage(d, w, &snap, 1);
         return;

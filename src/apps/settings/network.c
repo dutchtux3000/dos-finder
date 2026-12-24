@@ -34,29 +34,29 @@ settings_draw_network(const SetLay *L, int focus)
                             g_network_info.mask, g_network_info.gateway,
                             g_network_info.dns[0]};
     int x, y, i;
-    GrColor fg, bg;
+    UiColor fg, bg;
 
     x = L->gx + SET_IN;
     y = L->network_y + 20;
-    fg = GrBlack();
-    bg = GrWhite();
+    fg = ui_color_black();
+    bg = ui_color_white();
     ui_draw_group(L->gx, L->network_y, L->gw, L->network_h, "Network");
     ui_icon_blit(x, y, icon_settings(PAGE_NETWORK), 0);
     ui_draw_button(x, L->refresh_y, SET_REFRESH_W, UI_BTN_H, "Refresh",
                    settings_hit == HIT_REFRESH && settings_over, focus == HIT_REFRESH);
     x += ICON_SIZE + SET_IN;
     if (g_network_status) {
-        ui_text_font(&GrFont_PC6x8, x, y, g_network_status, fg, bg);
+        ui_text_face(UI_FONT_PC6X8, x, y, g_network_status, fg, bg);
         return;
     }
     for (i = 0; i < (int)(sizeof(labels) / sizeof(labels[0])); i++) {
-        ui_text_font(&GrFont_PC8x8, x, y, labels[i], fg, bg);
-        ui_text_font(&GrFont_PC6x8, x + 104, y, values[i][0] ? values[i] : "Not set",
+        ui_text_face(UI_FONT_PC8X8, x, y, labels[i], fg, bg);
+        ui_text_face(UI_FONT_PC6X8, x + 104, y, values[i][0] ? values[i] : "Not set",
                      fg, bg);
         y += SET_NETWORK_ROW_H;
     }
     for (i = 1; i < g_network_info.dns_count; i++, y += SET_NETWORK_ROW_H) {
-        ui_text_font(&GrFont_PC6x8, x + 104, y, g_network_info.dns[i], fg, bg);
+        ui_text_face(UI_FONT_PC6X8, x + 104, y, g_network_info.dns[i], fg, bg);
     }
 }
 

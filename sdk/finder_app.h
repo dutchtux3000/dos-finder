@@ -15,6 +15,7 @@ typedef uint32_t DfAppDocument;
 typedef uint32_t DfAppActivity;
 
 enum {
+    DF_APP_AUDIO_BUSY = 3,
     DF_APP_OK = 0,
     DF_APP_ERROR = -1,
     DF_APP_UNHANDLED = 0,
@@ -255,7 +256,9 @@ typedef struct DfAppHostApiV1 {
     void (*activity_unregister)(DfAppHandle, DfAppActivity);
     int32_t (*dialog_request)(DfAppHandle, const DfAppDialogRequest *);
     /* One process-wide PCM stream. audio_open returns 0, 1 when no
-     * device is available, or 2 when memory runs out. got_frames
+     * device is available, 2 when memory runs out, or DF_APP_AUDIO_BUSY while held.
+     * Pause retains ownership. Close, silence and unload release it.
+     * Non-owners get ready=0, write/drain=-1 and no control. got_frames
      * receives the period the device accepted. audio_write takes
      * interleaved bytes. audio_drain returns 1 while the device is
      * still playing, 0 when it has finished, and -1 on failure. */

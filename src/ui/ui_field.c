@@ -1,6 +1,7 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
+#include "ui/input_backend.h"
 #include "text/word.h"
 #include "platform/plat.h"
 #include "platform/plat_clip.h"
@@ -421,17 +422,17 @@ ui_field_map_nav(long k, int *extend)
 }
 
 int
-ui_field_event(char *text, UiTextField *field, const GrEvent *ev)
+ui_field_input(char *text, UiTextField *field, const UiInputEvent *ev)
 {
     long key;
     int extend;
 
-    if (ev->type != GREV_KEY || (ev->kbstat & GRKBS_ALT)) return 0;
-    if (ev->p2 != GRKEY_KEYCODE && ev->p2 > 1) return 1;
-    key = ev->p1;
-    extend = (ev->kbstat & GRKBS_SHIFT) != 0;
+    if (ev->type != UI_INPUT_KEY || (ev->modifiers & GRKBS_ALT)) return 0;
+    if (ev->key_bytes > 1) return 1;
+    key = ev->key;
+    extend = (ev->modifiers & GRKBS_SHIFT) != 0;
     key = ui_field_map_nav(key, &extend);
-    if (ev->kbstat & GRKBS_CTRL) {
+    if (ev->modifiers & GRKBS_CTRL) {
         if (key == GrKey_Left) {
             key = GrKey_Control_Left;
         }
@@ -454,6 +455,14 @@ ui_field_event(char *text, UiTextField *field, const GrEvent *ev)
         }
     }
     return ui_field_key(text, field, key, extend);
+}
+
+int
+ui_field_event(char *text, UiTextField *field, const GrEvent *ev)
+{
+    UiInputEvent input = ui_input_from_event(ev);
+
+    return ui_field_input(text, field, &input);
 }
 
 /* 1 if the field consumed the key. Up and Down return 0.

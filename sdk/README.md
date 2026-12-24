@@ -122,6 +122,23 @@ Validate the state before creating or changing a window and return
 if it should be saved in future sessions. Finder applies the saved
 placement after `open` succeeds.
 
+## Sound card ownership
+
+Call `audio_open` with your own app handle and a writable period output.
+The first successful open gives that app exclusive playback control.
+A failed open leaves the device free. A second open, even by the owner,
+returns `DF_APP_AUDIO_BUSY` (3) and zero frames. Report the conflict and
+let the user retry. Older hosts may lack ownership checks despite using
+the same table layout.
+
+Pause retains ownership. Release the card with `audio_close` or
+`audio_silence` before reopening or changing format. The host releases
+the card on unload, including failed initialization. Other apps get zero
+from `audio_ready`, a negative result from `audio_write` and `audio_drain`,
+and no effect from playback controls. There is no automatic handoff.
+DOS MIDI shares the same reservation. Mixer levels and CD transport
+are independent.
+
 ## Imports and image checks
 
 The [public allowlist](imports.h) lists the available C runtime imports.

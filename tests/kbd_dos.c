@@ -8,7 +8,9 @@
 #include <go32.h>
 #include <pc.h>
 #include <sys/farptr.h>
+#include <sys/movedata.h>
 #include "platform/kbd_dos.h"
+#include "kbdhook_bytes.h"
 
 static int g_fails;
 static FILE *g_out;
@@ -86,6 +88,50 @@ call_15(unsigned char ah, unsigned char al, unsigned short *ax, int *cf)
     *ax = r.x.ax;
     *cf = (r.x.flags & 1) ? 1 : 0;
     return 0;
+}
+
+/* Simulate the BIOS keyboard intercept without replacing any live vector.
+ * The previous handler returns its entry flags in DX (pushf, pop dx, iret). */
+static void
+check_scan_chain(void)
+{
+    static const unsigned char previous[] = {0x9c, 0x5a, 0xcf};
+    static const unsigned char scans[] = {0x1d, 0x9d, 0xe0, 0x14, 0x94, 0x2a,
+                                          0xaa, 0x1e, 0x9e, 0x39, 0xb9};
+    __dpmi_regs regs;
+    unsigned long base;
+    unsigned i;
+    int seg, sel;
+
+    seg = __dpmi_allocate_dos_memory(
+        (sizeof(kbd_hook_stub) + sizeof(previous) + 15) / 16, &sel);
+    if (seg < 0) {
+        note("FAIL allocate keyboard hook test");
+        g_fails++;
+        return;
+    }
+    base = (unsigned long)seg << 4;
+    dosmemput(kbd_hook_stub, sizeof(kbd_hook_stub), base);
+    dosmemput(previous, sizeof(previous), base + sizeof(kbd_hook_stub));
+    _farpokew(_dos_ds, base + KBD_HOOK_OLDVEC, sizeof(kbd_hook_stub));
+    _farpokew(_dos_ds, base + KBD_HOOK_OLDVEC + 2, seg);
+    for (i = 0; i < sizeof(scans); i++) {
+        memset(&regs, 0, sizeof(regs));
+        regs.x.cs = seg;
+        regs.x.ip = KBD_HOOK_ENTRY;
+        regs.x.ax = 0x4f00 | scans[i];
+        regs.x.flags = 1;
+        if (__dpmi_simulate_real_mode_procedure_iret(&regs) || !(regs.x.dx & 1)
+            || regs.x.ax != (0x4f00 | scans[i])) {
+            note("FAIL keyboard chain lost scan or carry");
+            g_fails++;
+            break;
+        }
+    }
+    if (i == sizeof(scans)) {
+        note("ok Ctrl, prefix, T, Shift, A and Space preserve scan and carry");
+    }
+    __dpmi_free_dos_memory(sel);
 }
 
 static void
@@ -208,6 +254,7 @@ main(void)
     note("started");
     g_flags = _farpeekb(_dos_ds, 0x417);
     g_fails = 0;
+    check_scan_chain();
     drain();
     if (call_15(0x88, 0, &before, &cf) != 0) {
         note("FAIL int15 AH=88 before hook");

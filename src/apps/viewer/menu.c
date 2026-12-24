@@ -1,5 +1,4 @@
 #include <string.h>
-#include <mgrxkeys.h>
 #include "internal.h"
 #include "host/app_module.h"
 #include "host/menuutil.h"
@@ -21,20 +20,20 @@ build(void)
     UiMenu *m;
 
     m = new_menu("File");
-    menu_add_item(m, "Open", GrKey_Control_O, 'O', 0, CMD_OPEN);
-    menu_add_item(m, "File information", GrKey_Control_I, 'I', 0, CMD_GET_INFO);
+    menu_add_item(m, "Open", UI_KEY_CONTROL_O, 'O', 0, CMD_OPEN);
+    menu_add_item(m, "File information", UI_KEY_CONTROL_I, 'I', 0, CMD_GET_INFO);
     menu_add_sep(m);
     menu_add_item(m, "Next file", 'N', 0, 0, CMD_VIEWER_NEXT);
     menu_add_item(m, "Previous file", 'P', 0, 0, CMD_VIEWER_PREV);
     menu_add_sep(m);
-    menu_add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
+    menu_add_item(m, "Close", UI_KEY_CONTROL_W, 'W', 0, CMD_CLOSE);
     m = new_menu("Edit");
-    menu_add_item(m, "Copy as Text", GrKey_Control_C, 'C', 0, CMD_COPY);
-    menu_add_item(m, "Select All", GrKey_Control_A, 'A', 0, CMD_SELECT_ALL);
+    menu_add_item(m, "Copy as Text", UI_KEY_CONTROL_C, 'C', 0, CMD_COPY);
+    menu_add_item(m, "Select All", UI_KEY_CONTROL_A, 'A', 0, CMD_SELECT_ALL);
     menu_add_sep(m);
-    menu_add_item(m, "Find", GrKey_Control_F, 'F', 0, CMD_FIND);
+    menu_add_item(m, "Find", UI_KEY_CONTROL_F, 'F', 0, CMD_FIND);
     menu_add_sep(m);
-    menu_add_item(m, "Go to", GrKey_Control_G, 'G', 0, CMD_VIEWER_GOTO);
+    menu_add_item(m, "Go to", UI_KEY_CONTROL_G, 'G', 0, CMD_VIEWER_GOTO);
     m = new_menu("Options");
     menu_add_item(m, "Text view", '1', 0, 0, CMD_VIEWER_TEXT);
     menu_add_item(m, "Binary view", '2', 0, 0, CMD_VIEWER_BINARY);
@@ -79,21 +78,21 @@ static int
 shortcut(int key)
 {
     switch (key) {
-    case GrKey_Control_Q:
+    case UI_KEY_CONTROL_Q:
         return CMD_QUIT;
-    case GrKey_Control_W:
+    case UI_KEY_CONTROL_W:
         return CMD_CLOSE;
-    case GrKey_Control_O:
+    case UI_KEY_CONTROL_O:
         return CMD_OPEN;
-    case GrKey_Control_I:
+    case UI_KEY_CONTROL_I:
         return CMD_GET_INFO;
-    case GrKey_Control_C:
+    case UI_KEY_CONTROL_C:
         return CMD_COPY;
-    case GrKey_Control_A:
+    case UI_KEY_CONTROL_A:
         return CMD_SELECT_ALL;
-    case GrKey_Control_F:
+    case UI_KEY_CONTROL_F:
         return CMD_FIND;
-    case GrKey_Control_G:
+    case UI_KEY_CONTROL_G:
         return CMD_VIEWER_GOTO;
     case 'n':
     case 'N':

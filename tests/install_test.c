@@ -636,6 +636,16 @@ main(void)
            "sound manifest");
     expect(write_logical("C:/APPS/SOUND.APP/MAIN.APP", "sound", 5) == 0, "sound image");
     e = install_copy("C:/", 'G', "NOAPP", NULL, missing, sizeof(missing));
+    expect(e == ENOENT && strcmp(missing, "APPS/VIDEO.APP") == 0
+               && !fs_exists("G:/NOAPP"),
+           "missing Video Player bundle fails before install");
+    expect(fs_mkdir("C:/APPS", "VIDEO.APP") == 0, "Video Player bundle folder");
+    expect(write_logical("C:/APPS/VIDEO.APP/MANIFEST.INI", "[App]\nName=Video Player\n",
+                         (int)strlen("[App]\nName=Video Player\n"))
+               == 0,
+           "video manifest");
+    expect(write_logical("C:/APPS/VIDEO.APP/MAIN.APP", "video", 5) == 0, "video image");
+    e = install_copy("C:/", 'G', "NOAPP", NULL, missing, sizeof(missing));
     expect(e == ENOENT && strcmp(missing, "APPS/CDPLAYER.APP") == 0
                && !fs_exists("G:/NOAPP"),
            "missing CD Player bundle fails before install");
@@ -695,6 +705,8 @@ main(void)
                 "upgraded Text Editor");
     expect_file("F:/MYFIND/APPS/SOUND.APP/MAIN.APP", "sound", 5,
                 "upgraded Sound Player");
+    expect_file("F:/MYFIND/APPS/VIDEO.APP/MAIN.APP", "video", 5,
+                "upgraded Video Player");
     expect_file("F:/MYFIND/APPS/CDPLAYER.APP/MAIN.APP", "cd", 2, "upgraded CD Player");
     expect_file("F:/MYFIND/APPS/VIEWER.APP/MAIN.APP", "viewer", 6, "upgraded Viewer");
     expect_file("F:/MYFIND/APPS/KYUSHIKI.APP/MAIN.APP", "kyu", 3, "upgraded Kyushiki");

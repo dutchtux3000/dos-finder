@@ -1,5 +1,6 @@
 #include "res/resources.h"
 #include <mgrxcolr.h>
+#include <mgrxkeys.h>
 #include "fileui/fileui.h"
 #include "shell/window.h"
 #include <assert.h>
@@ -28,6 +29,31 @@ static char catalog_name[8][64];
 #include "../src/apps/settings/keyboard.c"
 #include "../src/apps/settings/datetime.c"
 #include "../src/apps/settings/network.c"
+#include "ui/input_backend.h"
+
+static int
+raw_settings_event(UiWindow *w, const GrEvent *raw)
+{
+    UiInputEvent event = ui_input_from_event(raw);
+
+    return settings_event(w, &event);
+}
+
+static void
+raw_settings_key(UiWindow *w, const GrEvent *raw)
+{
+    UiInputEvent event = ui_input_from_event(raw);
+
+    settings_key(w, &event);
+}
+
+static int
+raw_settings_capture_key(UiWindow *w, const GrEvent *raw)
+{
+    UiInputEvent event = ui_input_from_event(raw);
+
+    return settings_capture_key(w, &event);
+}
 
 int __wrap_app_catalog_read(FinderAppEntry *entries, int capacity);
 
@@ -320,6 +346,13 @@ ui_text_font(GrFont *font, int x, int y, const char *text, GrColor fg, GrColor b
     network_text[network_text_count++] = text;
 }
 
+void
+ui_text_face(UiFontFace face, int x, int y, const char *text, UiColor fg, UiColor bg)
+{
+    ui_text_font(face == UI_FONT_PC6X8 ? &GrFont_PC6x8 : &GrFont_PC8x8, x, y, text, fg,
+                 bg);
+}
+
 UiState *
 ui_get(void)
 {
@@ -351,6 +384,11 @@ ui_close_window(int idx)
 }
 long
 GrMsecTime(void)
+{
+    return test_now;
+}
+long
+ui_now_ms(void)
 {
     return test_now;
 }
@@ -410,18 +448,140 @@ ui_invalidate(int x, int y, int w, int h)
     damage_w = w;
     damage_h = h;
 }
+void
+ui_drop_shadow(int x, int y, int w, int h)
+{
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+}
+
+void
+ui_clip_push(int x, int y, int x2, int y2)
+{
+    (void)x;
+    (void)y;
+    (void)x2;
+    (void)y2;
+}
+
+void
+ui_clip_pop(void)
+{
+}
+
+void
+GrBox(int x, int y, int x2, int y2, GrColor color)
+{
+    (void)x;
+    (void)y;
+    (void)x2;
+    (void)y2;
+    (void)color;
+}
+
+void
+GrPlot(int x, int y, GrColor color)
+{
+    GrBox(x, y, x, y, color);
+}
+
+void
+GrLine(int x, int y, int x2, int y2, GrColor color)
+{
+    GrBox(x, y, x2, y2, color);
+}
+
+void
+ui_line(int x, int y, int x2, int y2, GrColor color)
+{
+    GrLine(x, y, x2, y2, color);
+}
+
+void
+ui_rect(int x, int y, int x2, int y2, GrColor color)
+{
+    GrBox(x, y, x2, y2, color);
+}
+
+void
+ui_fill_rect(int x, int y, int x2, int y2, GrColor color)
+{
+    GrBox(x, y, x2, y2, color);
+}
+
+void
+ui_fill_black(int x, int y, int x2, int y2)
+{
+    GrBox(x, y, x2, y2, GrBlack());
+}
+
+void
+ui_fill_white(int x, int y, int x2, int y2)
+{
+    GrBox(x, y, x2, y2, GrWhite());
+}
+
+int
+ui_text_height(void)
+{
+    return 14;
+}
+
+static int popup_text_rows;
+
+void
+ui_text(int x, int y, const char *text, GrColor fg, GrColor bg)
+{
+    (void)x;
+    (void)y;
+    (void)text;
+    (void)fg;
+    (void)bg;
+    popup_text_rows++;
+}
+
+int
+ui_check_glyph_w(void)
+{
+    return 10;
+}
+
+int
+ui_check_glyph_h(void)
+{
+    return 10;
+}
+
+void
+ui_draw_check_glyph(int x, int y, int inverted)
+{
+    (void)x;
+    (void)y;
+    (void)inverted;
+}
+
 int
 ui_text_width(const char *s)
 {
     return (int)strlen(s) * 8;
 }
 int
-GrFontStringWidth(const GrFont *font, const void *text, int len, int type)
+ui_screen_width(void)
 {
-    (void)font;
-    (void)text;
-    (void)type;
-    return len * 8;
+    return test_mode.width;
+}
+int
+ui_screen_height(void)
+{
+    return test_mode.height;
+}
+int
+ui_text_measure(UiFontFace face, const char *s, int len)
+{
+    (void)s;
+    return len * (face == UI_FONT_PC6X8 ? 6 : 8);
 }
 int
 ui_in_rect(int x, int y, int rx, int ry, int rw, int rh)
@@ -597,6 +757,27 @@ test_preferences(void)
     assert(p.volmaster == 31 && p.volpcm == 31 && p.volmidi == 31 && p.volcd == 31);
     assert(!p.mutemaster && !p.mutepcm && !p.mutemidi && !p.mutecd);
     plat_host_path("", path, sizeof(path));
+    {
+        char backup[PLAT_PATH_N];
+        int i;
+
+        assert(plat_host_path("C:/FINDER.BAK", backup, sizeof(backup)) == 0);
+        fp = fopen(backup, "wb");
+        assert(fp != NULL);
+        fputs("mouse=3\r\n", fp);
+        for (i = 0; i < 95; i++) {
+            fputc('x', fp);
+        }
+        fputs("mouse=7\r\n", fp);
+        assert(fclose(fp) == 0);
+        prefs_load();
+        prefs_get(&p);
+        assert(p.mouse == 3);
+        assert(prefs_save() == 0 && access(backup, F_OK) != 0);
+        prefs_load();
+        prefs_get(&p);
+        assert(p.mouse == 3);
+    }
     fp = fopen(path, "w");
     assert(fp != NULL);
     fputs("mouse=6\n", fp);
@@ -963,7 +1144,7 @@ test_remember(void)
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_KEY;
     ev.p1 = GrKey_Escape;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(settings_remember && session_enabled() && !w->in_use);
     w->in_use = 1;
     load_draft_from_live();
@@ -1118,21 +1299,21 @@ test_scrolling(void)
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_KEY;
     ev.p1 = GrKey_PageUp;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_scroll[g_page] == 0);
     ev.p1 = GrKey_PageDown;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_scroll[g_page] == maxs);
     scroll_to(w, 0);
     g_focus = HIT_REMEMBER;
     ev.p1 = GrKey_Tab;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_focus == HIT_MENUBLINK && g_scroll[g_page] > 0);
     settings_layout(w, &after);
     assert(after.menu_y >= L.vy && after.menu_y + 20 < L.vy + L.vh);
     assert(hit_test(w, after.key_x + 5, after.menu_y + 5, &idx) == HIT_MENUBLINK);
     ev.p1 = GrKey_Tab;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_focus == HIT_DEFAULTS);
     g_page = PAGE_APPLICATIONS;
     g_scroll[g_page] = 0;
@@ -1141,15 +1322,15 @@ test_scrolling(void)
     settings_layout(w, &after);
     assert(hit_test(w, after.pin_x + 4, after.pin_y + 4, &idx) == HIT_PIN_LIST);
     ev.p1 = GrKey_Tab;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_focus == HIT_PIN_UP);
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_focus == HIT_PIN_DOWN);
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_focus == HIT_PIN_ADD);
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_focus == HIT_PIN_REMOVE);
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_focus == HIT_OPEN_APPS);
     settings_layout(w, &after);
     assert(hit_test(w, after.open_x + 4, after.open_y + 3, &idx) == HIT_OPEN_APPS);
@@ -1160,12 +1341,12 @@ test_scrolling(void)
     catalog_opens = 0;
     focus_activate(w);
     assert(catalog_opens == 1);
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_focus == HIT_ASSOC);
     settings_layout(w, &after);
     assert(hit_test(w, after.assoc_x + 4, after.assoc_y + SET_ASSOC_LIST_DY + 4, &idx)
            == HIT_ASSOC);
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_focus == HIT_DEFAULTS);
     g_page = PAGE_GENERAL;
     scroll_to(w, 0);
@@ -1180,15 +1361,15 @@ test_scrolling(void)
     ev.p1 = GRMOUSE_B5_PRESSED;
     ev.p2 = L.gx + 4;
     ev.p3 = L.vy + 4;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_scroll[g_page] == value);
     /* Each page retains its own offset, and the keyboard field yields page keys. */
     g_page = PAGE_KEYBOARD;
     g_focus = HIT_KEYTEST;
     ev.type = GREV_KEY;
     ev.p1 = GrKey_PageDown;
-    assert(!settings_capture_key(w, &ev));
-    settings_event(w, &ev);
+    assert(!raw_settings_capture_key(w, &ev));
+    raw_settings_event(w, &ev);
     g_page = PAGE_GENERAL;
     assert(g_scroll[g_page] == value);
     memset(g_scroll, 0, sizeof(g_scroll));
@@ -1331,7 +1512,8 @@ test_settings_popup_alignment(void)
                 {PAGE_DATETIME, HIT_DATEFORMAT, POP_DATEFORMAT, "Date format"}};
     UiWindow w = {0};
     SetLay L;
-    int i, x, y, bw, bh, idx, row_y;
+    UiBox box;
+    int i, idx, row_y;
 
     w.w = UI_SETTINGS_W;
     w.h = UI_SETTINGS_H;
@@ -1347,8 +1529,8 @@ test_settings_popup_alignment(void)
         assert(hit_test(&w, L.pop_x + SET_POP_W - 1, row_y + 3, &idx)
                == rows[i].control);
         settings_popup = rows[i].popup;
-        pop_rect(&w, &x, &y, &bw, &bh);
-        assert(x == L.pop_x && y == row_y && bw == SET_POP_W);
+        assert(pop_rect(&w, &box) > 0);
+        assert(box.x == L.pop_x && box.y == row_y && box.w == SET_POP_W);
     }
     settings_popup = POP_NONE;
 }
@@ -1360,6 +1542,7 @@ test_24_bpp(void)
     FinderPrefs p;
     GrEvent ev = {0};
     char path[PLAT_PATH_N];
+    int errors;
 
     memset(&test_ui, 0, sizeof(test_ui));
     w = &test_ui.windows[0];
@@ -1383,9 +1566,9 @@ test_24_bpp(void)
            && !strcmp(pop_label(1), "32-bit"));
     ev.type = GREV_KEY;
     ev.p1 = GrKey_Down;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     ev.p1 = GrKey_Return;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(settings_popup == POP_NONE && !strcmp(bpp_caption(), "24-bit"));
     g_focus = HIT_APPLY;
     focus_activate(w);
@@ -1395,6 +1578,16 @@ test_24_bpp(void)
     assert(p.width == 640 && p.height == 480 && p.bpp == 24);
     load_draft_from_live();
     assert(!strcmp(bpp_caption(), "24-bit"));
+
+    settings_draft.width = 800;
+    settings_draft.height = 600;
+    errors = settings_errors;
+    assert(!commit_draft());
+    assert(settings_errors == errors + 1);
+    assert(settings_draft.width == 640 && settings_draft.height == 480);
+    prefs_get(&p);
+    assert(p.width == 640 && p.height == 480 && p.bpp == 24);
+    settings_errors = errors;
 
     offer_24_bpp = 0;
     test_bpp = 32;
@@ -1494,11 +1687,12 @@ test_app_pins(void)
     g_focus = HIT_PIN_LIST;
     g_pin_sel = 0;
     memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
     ev.p1 = GrKey_Down;
-    settings_key(&w, &ev);
+    raw_settings_key(&w, &ev);
     assert(g_pin_sel == 1 && g_focus == HIT_PIN_LIST);
     ev.p1 = GrKey_Return;
-    settings_key(&w, &ev);
+    raw_settings_key(&w, &ev);
     assert(settings_draft.app_pin_count == 2 && g_focus == HIT_PIN_LIST);
 
     g_assoc_ready = 1;
@@ -1508,7 +1702,7 @@ test_app_pins(void)
     g_focus = HIT_ASSOC;
     edit_ext_calls = 0;
     ev.p1 = GrKey_Return;
-    settings_key(&w, &ev);
+    raw_settings_key(&w, &ev);
     assert(edit_ext_calls == 1);
     assert(strcmp(edit_ext, "TXT") == 0);
 
@@ -1533,8 +1727,9 @@ test_app_pins(void)
     g_focus = HIT_PIN_LIST;
     g_pin_top = 4;
     memset(&ev, 0, sizeof(ev));
+    ev.type = GREV_KEY;
     ev.p1 = GrKey_Down;
-    settings_key(&w, &ev);
+    raw_settings_key(&w, &ev);
     assert(g_pin_sel == 1 && g_pin_top == 1);
 
     g_assoc_ready = 1;
@@ -1666,8 +1861,8 @@ test_pages(void)
     assert(L.clear_views_x + SET_CLEAR_VIEWS_W == L.pop_x + SET_POP_W);
     assert(L.clear_views_x + SET_CLEAR_VIEWS_W + UI_DEFAULT_RING < L.gx + L.gw);
     assert(L.time_y > L.datetime_y && L.time_y + UI_BTN_H < L.date_y);
-    assert(L.date_y + UI_BTN_H < L.sec_y);
-    assert(L.sec_y + 16 < L.datetime_y + 112);
+    assert(L.date_y + UI_BTN_H < L.sec_y && L.sec_y + 16 < L.zone_y);
+    assert(L.zone_y + UI_BTN_H < L.datetime_y + 140);
     assert(L.drag_y + 16 < L.live_y);
     assert(L.live_y + 16 < L.perf_y + SET_PERF_H);
     assert(L.perf_y + SET_PERF_H + 8 == L.py + SET_SCREEN_H);
@@ -1717,6 +1912,13 @@ test_pages(void)
     focus_move(1);
     assert(g_focus == HIT_DATEFORMAT);
     focus_move(1);
+    assert(g_focus == HIT_SECONDS);
+    focus_move(1);
+    assert(g_focus == HIT_TIMEZONE);
+    focus_move(1);
+    assert(g_focus == HIT_DEFAULTS);
+    focus_move(-1);
+    focus_move(-1);
     assert(g_focus == HIT_SECONDS);
     reveal_focus(&w);
     settings_layout(&w, &L);
@@ -1832,6 +2034,7 @@ test_page_defaults(void)
     before.pattern = 2;
     before.hour12 = 1;
     before.dateformat = 3;
+    before.timezone = plat_timezone_find("+01:00");
     before.seconds = 1;
     before.wrap = 1;
     before.livedrag = 1;
@@ -1874,6 +2077,7 @@ test_page_defaults(void)
         } else if (page == PAGE_DATETIME) {
             expected.hour12 = defaults.hour12;
             expected.dateformat = defaults.dateformat;
+            expected.timezone = defaults.timezone;
             expected.seconds = defaults.seconds;
         } else if (page == PAGE_SCREEN) {
             expected.livedrag = defaults.livedrag;
@@ -1968,7 +2172,7 @@ test_keyboard_field_shortcuts(void)
     test_ui.menu_open = -1;
     w = &test_ui.windows[0];
     w->in_use = 1;
-    w->capture_key = settings_capture_key;
+    ui_window_set_key_input(w, settings_capture_key);
     g_page = PAGE_KEYBOARD;
     g_focus = HIT_KEYTEST;
     settings_popup = POP_NONE;
@@ -2254,7 +2458,7 @@ test_saver_settings(void)
     SetLay L;
     GrEvent ev;
     char host[PLAT_PATH_N];
-    int idx, px, py, pw, ph;
+    int idx, px, py;
 
     test_driver.curmode = &test_mode;
     test_mode.width = 640;
@@ -2272,9 +2476,7 @@ test_saver_settings(void)
     g_page = PAGE_SCREEN;
     settings_layout(w, &L);
     assert(L.saver_y > L.screen_y + 96 && L.saver_y + 22 < L.vy + L.vh);
-    assert(L.minutes_unit_x
-               + GrFontStringWidth(&GrFont_PC6x8, SET_MIN_UNIT,
-                                   sizeof(SET_MIN_UNIT) - 1, GR_BYTE_TEXT)
+    assert(L.minutes_unit_x + 6 * (int)(sizeof(SET_MIN_UNIT) - 1)
            == L.pop_x + SET_POP_W);
     assert(hit_test(w, L.minutes_x, L.saver_y, &idx) == HIT_SAVERMIN && idx == -1);
     assert(hit_test(w, L.minutes_field_x, L.saver_y, &idx) == HIT_SAVERMIN && idx == 0);
@@ -2295,63 +2497,63 @@ test_saver_settings(void)
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_KEY;
     ev.p1 = '6';
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     ev.p1 = '0';
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     assert(settings_draft.savermin == 60);
     ev.p1 = GrKey_Up;
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     assert(settings_draft.savermin == 60 && g_focus == HIT_SAVERMIN);
     ev.p1 = GrKey_Down;
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     assert(settings_draft.savermin == 59 && g_focus == HIT_SAVERMIN);
     ev.p1 = '1';
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     ev.p1 = '5';
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     assert(strcmp(g_minutes_text, "15") == 0 && settings_draft.savermin == 15);
     ev.p1 = GrKey_BackSpace;
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     assert(strcmp(g_minutes_text, "1") == 0 && settings_draft.savermin == 1);
     ev.p1 = GrKey_Down;
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     assert(settings_draft.savermin == 1 && g_focus == HIT_SAVERMIN);
     ev.p1 = 'x';
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     assert(strcmp(g_minutes_text, "1") == 0);
     ev.p1 = GrKey_Control_A;
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     ev.p1 = '3';
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     ev.p1 = '0';
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     assert(settings_draft.savermin == 30 && strcmp(g_minutes_text, "30") == 0);
     ev.p1 = GrKey_Home;
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     ev.p1 = GrKey_Delete;
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     assert(strcmp(g_minutes_text, "0") == 0 && settings_draft.savermin == 1);
     ev.p1 = GrKey_Return;
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     assert(strcmp(g_minutes_text, "1") == 0);
     on_press(w, L.minutes_plus_x + 2, L.saver_y, 0, 0);
     on_release(w, L.minutes_plus_x + 2, L.saver_y);
     assert(settings_draft.savermin == 2);
     ev.p1 = GrKey_Tab;
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     assert(g_focus == HIT_SAVERSTYLE);
     ev.p1 = GrKey_BackTab;
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     assert(g_focus == HIT_SAVERMIN);
     ev.p1 = GrKey_Tab;
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     ev.p1 = GrKey_Return;
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     assert(settings_popup == POP_SAVERSTYLE && w->pop_open);
     ev.p1 = GrKey_End;
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     ev.p1 = GrKey_Return;
-    settings_key(w, &ev);
+    raw_settings_key(w, &ev);
     assert(settings_popup == POP_NONE && !w->pop_open
            && settings_draft.saverstyle == PREFS_SAVER_ICONS);
     prefs_get(&p);
@@ -2365,7 +2567,8 @@ test_saver_settings(void)
     on_press(w, L.pop_x + 2, L.saverstyle_y + 2, 0, 0);
     on_release(w, L.pop_x + 2, L.saverstyle_y + 2);
     assert(settings_popup == POP_SAVERSTYLE && w->pop_open);
-    pop_rect(w, &px, &py, &pw, &ph);
+    px = w->pop_x;
+    py = w->pop_y;
     on_press(w, px + 2, py + 2, 0, 0);
     on_release(w, px + 2, py + 2);
     assert(settings_popup == POP_NONE && !w->pop_open
@@ -2380,7 +2583,7 @@ test_saver_settings(void)
     g_focus = HIT_SAVER;
     focus_activate(w);
     ev.p1 = GrKey_Escape;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     prefs_get(&p);
     assert(p.saver && p.savermin == 2 && !w->in_use);
     w->in_use = 1;
@@ -2456,9 +2659,9 @@ test_mouse_settings(void)
     ev.p1 = GRMOUSE_LB_PRESSED;
     ev.p2 = L.gx + SET_IN + SET_BOX + 9;
     ev.p3 = L.swap_buttons_y + 2;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     ev.p1 = GRMOUSE_LB_RELEASED;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_focus == HIT_SWAP_BUTTONS && settings_draft.swapbuttons
            && !applied_swap_buttons);
     focus_move(1);
@@ -2477,7 +2680,7 @@ test_mouse_settings(void)
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_KEY;
     ev.p1 = GrKey_Escape;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(ui_wheel_on() == 1 && !w->in_use);
     w->in_use = 1;
     load_draft_from_live();
@@ -2494,7 +2697,7 @@ test_mouse_settings(void)
     g_focus = HIT_SWAP_BUTTONS;
     ev.type = GREV_KEY;
     ev.p1 = ' ';
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(settings_draft.swapbuttons && !applied_swap_buttons);
     settings_draft.wheel = 0;
     g_focus = HIT_OK;
@@ -2513,6 +2716,54 @@ test_mouse_settings(void)
 }
 
 static void
+test_timezone_conversion(void)
+{
+    static const struct {
+        const char *zone;
+        int month, day, hour, minute, offset;
+    } cases[] = {
+        {"+01:00", 1, 15, 15, 0, 60},    {"+01:00", 3, 29, 2, 0, 60},
+        {"+01:00", 7, 15, 0, 30, 60},    {"+01:00", 10, 25, 2, 0, 60},
+        {"+02:00", 7, 15, 0, 30, 120},   {"+05:45", 7, 15, 0, 0, 345},
+        {"+09:30", 1, 15, 10, 0, 570},   {"+14:00", 1, 1, 0, 0, 840},
+        {"-03:30", 12, 31, 23, 0, -210}, {"-12:00", 12, 31, 23, 0, -720},
+    };
+    struct tm local;
+    time_t naive, stamp, before, after;
+    PlatTimeZone zone, utc;
+    size_t i;
+
+    utc = plat_timezone_find("+00:00");
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        memset(&local, 0, sizeof(local));
+        local.tm_year = 126;
+        local.tm_mon = cases[i].month - 1;
+        local.tm_mday = cases[i].day;
+        local.tm_hour = cases[i].hour;
+        local.tm_min = cases[i].minute;
+        naive = timegm(&local);
+        zone = plat_timezone_find(cases[i].zone);
+        assert(plat_timezone_to_utc(zone, &local, &stamp) == 0);
+        assert(stamp == naive - cases[i].offset * 60L);
+    }
+    local.tm_mon = 1;
+    local.tm_mday = 29;
+    assert(plat_timezone_to_utc(utc, &local, &stamp) == -1);
+    local.tm_year = 124;
+    naive = timegm(&local);
+    assert(plat_timezone_to_utc(utc, &local, &stamp) == 0);
+    assert(stamp == naive);
+
+    local = (struct tm){.tm_year = 70, .tm_mday = 1};
+    assert(plat_timezone_to_utc(plat_timezone_find("+01:00"), &local, &stamp) == -1);
+    assert(plat_timezone_to_utc(utc, &local, &stamp) == 0 && stamp == 0);
+    before = time(NULL);
+    assert(plat_utc_now(plat_timezone_find("+01:00"), &stamp) == 0);
+    after = time(NULL);
+    assert(stamp >= before && stamp <= after);
+}
+
+static void
 test_datetime(void)
 {
     static const char *dates[] = {"09-11-2026", "09/11/2026", "11/09/2026",
@@ -2521,12 +2772,20 @@ test_datetime(void)
     UiWindow *w;
     SetLay L;
     char buf[48], path[PLAT_PATH_N];
-    int i, idx;
+    int i, idx, x, y, zone;
     time_t stamp;
     struct tm parts;
 
+    zone = plat_timezone_find("+01:00");
     prefs_defaults(&p);
     assert(p.hour12 == 0 && p.dateformat == 0);
+    assert(p.timezone == PLAT_ZONE_SYSTEM);
+    assert(plat_timezone_find("Unknown/Zone") == PLAT_ZONE_SYSTEM);
+    assert(strcmp(plat_timezone_id(zone), "+01:00") == 0);
+    for (i = 1; i < plat_timezone_count(); i++) {
+        assert(strlen(plat_timezone_label(i)) == 10);
+        assert(strncmp(plat_timezone_label(i), "UTC ", 4) == 0);
+    }
     p.hour12 = -1;
     p.dateformat = -1;
     prefs_sanitize(&p);
@@ -2611,6 +2870,46 @@ test_datetime(void)
     pop_choose(w, 3);
     ui_format_date(buf, sizeof(buf), 2026, 11, 9);
     assert(strcmp(buf, dates[3]) == 0);
+    focus_move(1);
+    assert(g_focus == HIT_SECONDS);
+    focus_move(1);
+    assert(g_focus == HIT_TIMEZONE);
+    focus_activate(w);
+    assert(settings_popup == POP_TIMEZONE && w->draw_popup && w->pop_open);
+    assert(w->pop_x == L.pop_x && w->pop_w == SET_POP_W);
+    assert(w->pop_y + w->pop_h > w->y + w->h);
+    assert(w->pop_y >= UI_MENUBAR_H && w->pop_y + w->pop_h + UI_SHADOW <= UI_SCREEN_H);
+    popup_text_rows = 0;
+    w->draw_popup(w);
+    assert(popup_text_rows == g_pop_rows);
+    x = w->pop_x + w->pop_w / 2;
+    y = w->pop_y + w->pop_h - 2;
+    on_press(w, x, y, 0, 0);
+    on_release(w, x, y);
+    assert(w->pop_open && g_pop_top == 1
+           && settings_draft.timezone == PLAT_ZONE_SYSTEM);
+    on_press(w, x, w->pop_y + 2, 0, 0);
+    assert(w->pop_open && g_pop_top == 0);
+    on_press(w, x, w->pop_y + 2, 0, 0);
+    assert(w->pop_open && g_pop_top == 0);
+    assert(pop_key(w, GrKey_Home) && g_pop_hilite == 0);
+    assert(pop_key(w, GrKey_PageDown) && g_pop_hilite == g_pop_rows - 1);
+    assert(pop_key(w, GrKey_End) && g_pop_hilite == plat_timezone_count() - 1);
+    assert(g_pop_top + g_pop_rows == plat_timezone_count());
+    assert(pop_key(w, GrKey_Escape) && settings_popup == POP_NONE && w->pop_h == 0);
+    assert(settings_draft.timezone == PLAT_ZONE_SYSTEM);
+    focus_activate(w);
+    assert(settings_wheel(w, w->pop_x + 8, w->pop_y + 8, 0, 1) && g_pop_top == 3);
+    ui_choice_popup_reveal(zone, g_pop_rows, &g_pop_top);
+    x = w->pop_x + 8;
+    y = w->pop_y + UI_POPUP_SCROLL_H + 1 + SET_POP_ROW * (zone - g_pop_top)
+        + SET_POP_ROW / 2;
+    on_press(w, x, y, 0, 0);
+    on_release(w, x, y);
+    assert(settings_popup == POP_NONE && settings_draft.timezone == zone);
+    focus_move(1);
+    assert(g_focus == HIT_DEFAULTS);
+    assert(prefs_get_timezone() == PLAT_ZONE_SYSTEM);
     g_focus = HIT_CANCEL;
     focus_activate(w);
     ui_format_date(buf, sizeof(buf), 2026, 11, 9);
@@ -2621,14 +2920,17 @@ test_datetime(void)
     load_draft_from_live();
     settings_draft.hour12 = 1;
     settings_draft.dateformat = 4;
+    settings_draft.timezone = zone;
     g_focus = HIT_APPLY;
     focus_activate(w);
     prefs_load();
     prefs_get(&p);
     assert(p.hour12 == 1 && p.dateformat == 4);
+    assert(prefs_get_timezone() == zone);
     g_page = PAGE_DATETIME;
     defaults_for_page();
     assert(settings_draft.hour12 == 0 && settings_draft.dateformat == 0);
+    assert(settings_draft.timezone == PLAT_ZONE_SYSTEM);
     close_settings(w);
     ui_format_date(buf, sizeof(buf), 2026, 11, 9);
     assert(strcmp(buf, dates[4]) == 0);
@@ -2680,7 +2982,7 @@ test_network_page(void)
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_KEY;
     ev.p1 = GrKey_Return;
-    settings_event(settings, &ev);
+    raw_settings_event(settings, &ev);
     assert(network_reads == 3 && wait_cursor_depth == 0);
     assert(ui_count_kind(UI_WK_DIALOG) == 1 && test_ui.active_win == 0);
 
@@ -2711,23 +3013,23 @@ test_network_page(void)
     g_network_held = 1;
     g_focus = HIT_PAGES;
     ev.p1 = GrKey_Up;
-    settings_event(settings, &ev);
+    raw_settings_event(settings, &ev);
     assert(!g_network_held);
     ev.p1 = GrKey_Down;
-    settings_event(settings, &ev);
+    raw_settings_event(settings, &ev);
     assert(g_page == PAGE_NETWORK && network_reads == 4);
     ev.p1 = GrKey_Tab;
-    settings_event(settings, &ev);
+    raw_settings_event(settings, &ev);
     assert(g_focus == HIT_REFRESH);
     ev.p1 = ' ';
-    settings_event(settings, &ev);
+    raw_settings_event(settings, &ev);
     assert(network_reads == 5 && g_network_status && !g_network_info.mac[0]);
 
     load_draft_from_live();
     assert(g_page == PAGE_GENERAL && !g_network_held && network_reads == 5);
     g_focus = HIT_PAGES;
     ev.p1 = GrKey_Up;
-    settings_event(settings, &ev);
+    raw_settings_event(settings, &ev);
     assert(g_page == PAGE_NETWORK && !g_network_held && network_reads == 6);
     g_network_held = 1;
     assert(settings_close(settings) && !g_network_held);
@@ -2770,31 +3072,31 @@ test_section_scrolling(void)
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_KEY;
     ev.p1 = GrKey_Up;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_page == PAGE_KEYBOARD);
     ev.p1 = GrKey_Down;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_page == PAGE_DATETIME && settings_draft.hour12 == 1
            && settings_draft.seconds == 1);
     ev.p1 = GrKey_Down;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_page == PAGE_NETWORK && g_page_scroll == maxs);
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_page == PAGE_GENERAL && g_page_scroll == 0);
     ev.p1 = GrKey_Up;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_page == PAGE_NETWORK && g_page_scroll == maxs);
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_page == PAGE_DATETIME);
     ev.p1 = GrKey_Tab;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_focus == HIT_TIMEFORMAT);
     g_focus = HIT_PAGES;
     ev.p1 = GrKey_PageUp;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_page_scroll == 0 && g_page == PAGE_DATETIME);
     ev.p1 = GrKey_PageDown;
-    settings_event(w, &ev);
+    raw_settings_event(w, &ev);
     assert(g_page_scroll == maxs && g_scroll[PAGE_DATETIME] == 0);
 
     /* Both thumb policies operate on the section list, independently of the pane. */
@@ -2871,7 +3173,7 @@ test_local_redraws(void)
         memset(&ev, 0, sizeof(ev));
         ev.type = GREV_KEY;
         ev.p1 = GrKey_Down;
-        settings_event(w, &ev);
+        raw_settings_event(w, &ev);
         assert(g_page == (page + 1) % PAGE_COUNT && full_invalidations == 0);
     }
     g_page = PAGE_SCREEN;
@@ -3325,6 +3627,7 @@ main(void)
     test_saver_settings();
     test_mouse_settings();
     test_datetime();
+    test_timezone_conversion();
     test_section_scrolling();
     test_network_page();
     test_local_redraws();

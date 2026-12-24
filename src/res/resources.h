@@ -58,10 +58,10 @@ int ui_move_down_glyph_w(void);
 int ui_move_down_glyph_h(void);
 void ui_draw_move_down_glyph(int x, int y, int invert);
 void icons_init(void);
-GrColor icon_color(unsigned char pix, int invert);
+UiColor icon_color(unsigned char pix, int invert);
 /* Same as icon_color, then black and white swap while dark mode is on. */
-GrColor glyph_color(unsigned char pix, int invert);
-GrColor icons_ega(int index);
+UiColor glyph_color(unsigned char pix, int invert);
+UiColor icons_ega(int index);
 const UiIcon *icon_folder(void);
 /* APPS directory beside Finder. Another folder named APPS stays icon_folder. */
 const UiIcon *icon_apps(void);
@@ -72,6 +72,7 @@ const UiIcon *icon_document(void);
 const UiIcon *icon_file(void);
 const UiIcon *icon_image(void);
 const UiIcon *icon_sound(void);
+const UiIcon *icon_movie(void);
 const UiIcon *icon_midi(void);
 const UiIcon *icon_zip(void);
 const UiIcon *icon_disk(void);

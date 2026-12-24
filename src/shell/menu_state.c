@@ -10,25 +10,51 @@
 #include "host/assoc.h"
 #include "host/app_module.h"
 
+static void
+reveal_folder_selection(const FolderView *m)
+{
+    if (m->view == 0) {
+        app_icon_reveal();
+    } else {
+        app_list_reveal();
+    }
+}
+
 void
-app_set_view(int view, int sort)
+app_set_view(int view)
 {
     FolderView *m;
+    UiState *ui;
+
     m = app_selection_front_folder();
     if (m == NULL) {
         plat_beep();
         return;
     }
-    if (m->view != view) {
-        UiState *ui;
+    if (m->view == view) return;
+    m->view = view;
+    ui = ui_get();
+    ui->windows[ui->active_win].scroll_x = 0;
+    ui->windows[ui->active_win].scroll_y = 0;
+    reveal_folder_selection(m);
+    app_sync_menus();
+    ui_mark_dirty();
+}
 
-        ui = ui_get();
-        ui->windows[ui->active_win].scroll_x = 0;
-    }
-    if (view == 0) {
-        m->view = 0;
+void
+app_set_sort(int sort)
+{
+    FolderView *m;
+
+    m = app_selection_front_folder();
+    if (m != NULL) {
+        folder_state_choose_column(m, sort);
+        reveal_folder_selection(m);
+    } else if (app_selection_desktop_front()) {
+        desktop_choose_sort(sort);
     } else {
-        folder_state_choose_column(m, sort, m->view == 1);
+        plat_beep();
+        return;
     }
     app_sync_menus();
     ui_mark_dirty();
@@ -50,22 +76,15 @@ app_view_checked(int cmd)
     }
     m = app_selection_front_folder();
     if (cmd == CMD_VIEW_ICON) {
-        return m == NULL || m->view == 0;
+        return m != NULL ? m->view == 0 : app_selection_desktop_front();
     }
-    if (m == NULL || m->view == 0) {
-        return 0;
+    if (cmd == CMD_VIEW_LIST) {
+        return m != NULL && m->view == 1;
     }
-    if (cmd == CMD_VIEW_NAME) {
-        return m->sort == 0;
-    }
-    if (cmd == CMD_VIEW_SIZE) {
-        return m->sort == 1;
-    }
-    if (cmd == CMD_VIEW_KIND) {
-        return m->sort == 2;
-    }
-    if (cmd == CMD_VIEW_DATE) {
-        return m->sort == 3;
+    if (cmd >= CMD_VIEW_NAME && cmd <= CMD_VIEW_DATE) {
+        if (m != NULL) return cmd - CMD_VIEW_NAME == m->sort;
+        return app_selection_desktop_front()
+               && cmd - CMD_VIEW_NAME == desktop_sort_column();
     }
     return 0;
 }
@@ -93,13 +112,14 @@ app_sync_menus(void)
     const UiTextField *field;
     FolderView *m;
     int i, j, files, vols, paste_on, zip_on, compress_on, eject_on;
-    int put_on, empty_on, label_paint, open_with_on;
+    int put_on, empty_on, label_paint, open_with_on, desktop_front;
     const char *extract_label;
     const char *compress_label;
     UiMenu *vm;
     ui = ui_get();
     field = ui_active_edit_field(ui);
     m = app_selection_front_folder();
+    desktop_front = app_selection_desktop_front();
     files = app_selection_copyable(&vols);
     paste_on = app_file_can_paste();
     zip_on = app_selection_has_zip();
@@ -144,14 +164,13 @@ app_sync_menus(void)
             }
         } else if (strcmp(vm->title, "View") == 0) {
             for (j = 0; j < vm->nitems; j++) {
-                if (vm->items[j].command == CMD_VIEW_ICON) {
-                    vm->items[j].disabled = 0;
-                } else if (vm->items[j].command >= CMD_VIEW_NAME
-                           && vm->items[j].command <= CMD_VIEW_DATE) {
+                if (vm->items[j].command == CMD_VIEW_ICON
+                    || vm->items[j].command == CMD_VIEW_LIST) {
                     vm->items[j].disabled = (m == NULL);
-                } else if (vm->items[j].command == CMD_REFRESH) {
-                    vm->items[j].disabled =
-                        (m == NULL && !app_selection_desktop_front());
+                } else if ((vm->items[j].command >= CMD_VIEW_NAME
+                            && vm->items[j].command <= CMD_VIEW_DATE)
+                           || vm->items[j].command == CMD_REFRESH) {
+                    vm->items[j].disabled = m == NULL && !desktop_front;
                 }
             }
         } else if (strcmp(vm->title, "Edit") == 0) {

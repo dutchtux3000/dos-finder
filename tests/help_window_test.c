@@ -10,12 +10,25 @@
 
 /* Use the real toolkit and Help routing with a fixed screen size.
  * Only the redraw regression needs a memory framebuffer. */
+#undef UI_SCREEN_W
+#undef UI_SCREEN_H
+#define UI_SCREEN_W 640
+#define UI_SCREEN_H 480
 #undef GrScreenX
 #undef GrScreenY
-#define GrScreenX() 640
-#define GrScreenY() 480
+#define GrScreenX() UI_SCREEN_W
+#define GrScreenY() UI_SCREEN_H
 #include "../src/ui/ui_core.c"
 #include "../src/apps/help/window.c"
+#include "ui/input_backend.h"
+
+static int
+raw_help_route(GrEvent *raw)
+{
+    UiInputEvent event = ui_input_from_event(raw);
+
+    return help_route(&event);
+}
 
 static long event_time = 1000;
 
@@ -59,7 +72,7 @@ key_event(int key)
     ev.type = GREV_KEY;
     ev.p1 = key;
     ev.time = event_time += 1000;
-    return help_route(&ev);
+    return raw_help_route(&ev);
 }
 
 static void
@@ -413,17 +426,17 @@ test_links(UiWindow *w)
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_KEY;
     ev.p1 = GrKey_BackSpace;
-    help_event(w, &ev);
+    w->event_content(w, &ev);
     assert(g_topic == HELP_DESKTOP && w->scroll_y == old_y);
     assert(g_history_n == 0);
     ev.p1 = '\t';
-    help_event(w, &ev);
+    w->event_content(w, &ev);
     assert(g_focus_link >= 0);
     link = g_focus_link;
     old_y = w->scroll_y;
     target = help_markdown_target(current_text(), link, help_topic_link);
     ev.p1 = GrKey_Return;
-    help_event(w, &ev);
+    w->event_content(w, &ev);
     assert(g_topic == target);
     ev.p1 = GrKey_Alt_Left;
     ev.kbstat = GRKBS_ALT;
@@ -432,7 +445,7 @@ test_links(UiWindow *w)
     ev.kbstat = 0;
     assert(g_topic == HELP_DESKTOP && w->scroll_y == old_y);
     ev.p1 = GrKey_BackTab;
-    help_event(w, &ev);
+    w->event_content(w, &ev);
     assert(g_focus_link > link && w->scroll_y > 0);
     assert(g_history_n == 0);
     choose(w, help_topic_row(HELP_SETTINGS));
@@ -566,19 +579,19 @@ test_picker_overlap(UiWindow *w)
     ev.p1 = GRMOUSE_LB_PRESSED;
     ev.p2 = 1;
     ev.p3 = UI_SCREEN_H - 1;
-    assert(help_route(&ev));
+    assert(raw_help_route(&ev));
     assert(ui->active_win != idx && ui->tracking == UI_TRACK_NONE);
     z = w->z;
     ev.p2 = x;
     ev.p3 = y;
-    assert(!help_route(&ev));
+    assert(!raw_help_route(&ev));
     assert(ui->active_win != idx && w->z == z);
     ev.p1 = GRMOUSE_LB_RELEASED;
-    assert(!help_route(&ev));
+    assert(!raw_help_route(&ev));
     ev.p1 = GRMOUSE_B5_PRESSED;
-    assert(!help_route(&ev));
+    assert(!raw_help_route(&ev));
     ev.type = GREV_MMOVE;
-    assert(!help_route(&ev));
+    assert(!raw_help_route(&ev));
     assert(!key_event(GrKey_Down));
     /* An uncovered title can still raise Help and complete its gesture. */
     y = w->y + UI_FRAME + UI_TITLEBAR_H / 2;
@@ -638,7 +651,7 @@ test_popup_damage(UiWindow *w)
     ev.type = GREV_MMOVE;
     ev.p2 = w->pop_x + 5;
     ev.p3 = w->pop_y + 5;
-    help_event(w, &ev);
+    w->event_content(w, &ev);
     assert(!g_dmg.all && g_dmg.n > 0);
     ui_damage_reset(&g_dmg);
     popup_close(w);
@@ -753,7 +766,7 @@ main(void)
     memset(ui, 0, sizeof(*ui));
     ui->active_win = ui->menu_open = ui->overlay_win = -1;
     memset(&handlers, 0, sizeof(handlers));
-    handlers.event_filter = help_route;
+    handlers.event_filter = raw_help_route;
     ui_set_handlers(&handlers);
     app_window_create(UI_WK_FOLDER, "Files", 100, 100, 300, 200);
     ui->active_win = -1;
@@ -804,10 +817,10 @@ main(void)
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_KEY;
     ev.p1 = GrKey_Return;
-    assert(help_event(w, &ev) && w->pop_open);
+    assert(w->event_content(w, &ev) && w->pop_open);
     assert(ui->tracking == UI_TRACK_NONE);
     ev.p1 = GrKey_Escape;
-    assert(help_event(w, &ev) && !w->pop_open);
+    assert(w->event_content(w, &ev) && !w->pop_open);
     close_help(w);
     ui_window_destroy(idx);
     no_dialog_help(1, 0, 0);

@@ -19,10 +19,10 @@ The window opens on General with the ring on OK. Return or Space runs the focuse
 
 ## Pages
 
-Content heights, from the content origin, are General 400, Applications 364, Screen 312, Mouse 266, Keyboard 256, Date and Time 128, and Network 284. Each page keeps its scroll until the window closes. Tab reveals the focused control. A control clipped by the footer cannot be clicked. Wheel, Page Up, Page Down, arrows, track paging, and the thumb scroll the pane. The thumb follows **Show contents while scrolling**.
+Content heights, from the content origin, are General 400, Applications 364, Screen 312, Mouse 266, Keyboard 256, Date and Time 156, and Network 284. Each page keeps its scroll until the window closes. Tab reveals the focused control. A control clipped by the footer cannot be clicked. Wheel, Page Up, Page Down, arrows, track paging, and the thumb scroll the pane. The thumb follows **Show contents while scrolling**.
 
 Group titles and the checkbox, popup, and slider recipes are the shared ones. Pads inside a group are `SET_IN` (12).
-Settings pulldowns are 144 px wide and align 12 px inside the group's
+Standard Settings pulldowns are 144 px wide and align 12 px inside the group's
 right edge. Their labels start at the left pad, with at least 12 px
 between label and button. Open lists use the same horizontal alignment.
 
@@ -38,7 +38,7 @@ Color swatches are 16×16 (`SET_SW`) in two rows of eight, gap 3. Pattern swatch
 
 **Dark mode** is a checkbox under the pattern swatches. It previews immediately. Cancel, Esc, and the close box restore the saved value. Apply or OK writes `dark` (0 or 1, default 0). Checked, windows, controls, text, and lines swap black and white. Glyphs swap black and white. The DOS Finder mark in the menu bar does not. Icons, shadows, the desktop color and pattern, picture pixels, and the mouse pointer stay. The pointer keeps the hardware black and white from before the swap. The screensaver stays black, and a fullscreen picture stays on a black field. Drag and zoom outlines keep the hardware white XOR pen. The preview's menu strip follows the choice. The desktop sample keeps the chosen color and pattern.
 
-The Default view popup has the five View menu choices in menu order. Its selected value and Remember open windows stay in the draft until OK or Apply. Clear saved views shares the popup's right edge and opens a confirmation with **All**, **Cancel**, and **Remote / Media**. Clearing acts immediately on saved location views. Open Files windows retain their current view, and their pending changes are cleared for the selected locations.
+The Default view popup offers Icon view with Name ascending and four list presets with their chosen sort ascending. Its selected value and Remember open windows stay in the draft until OK or Apply. Clear saved views shares the popup's right edge and opens a confirmation with **All**, **Cancel**, and **Remote / Media**. Clearing acts immediately on saved location views. Open Files windows retain their current view, and their pending changes are cleared for the selected locations.
 
 ### Applications
 
@@ -78,8 +78,23 @@ Menu blinking is the General slider. It is not this blink rate. The same count b
 
 ### Date and Time
 
-Time format offers **24-hour** (default) and **12-hour (AM/PM)**. Date format offers **DD-MM-YYYY** (default), **DD/MM/YYYY**, **MM/DD/YYYY**, **YYYY-MM-DD**, **DD.MM.YYYY**, and **YYYY/MM/DD**. The popups are at 36 and 68 px in the Date and Time group (top 16, height 112) on its own page below Keyboard. Show seconds sits below them at 100 px. Both preview immediately in the menu clock, folder lists, Search, and open Info windows; Cancel restores the saved formats. File timestamps use local time consistently, and unknown dates show `-`. Show seconds controls only the menu clock.
+Time format offers **24-hour** (default) and **12-hour (AM/PM)**. Date
+format offers **DD-MM-YYYY** (default), **DD/MM/YYYY**, **MM/DD/YYYY**,
+**YYYY-MM-DD**, **DD.MM.YYYY**, and **YYYY/MM/DD**. The Date and Time group
+starts at 16 px and is 140 px high. The format popups are at 36 and 68 px.
+They preview immediately in the menu clock, folder lists, Search, and
+open Info windows. File timestamps display in local time and unknown
+dates show `-`.
 
+**Show seconds** at 100 px previews immediately and controls the menu clock.
+**Time zone** at 124 px uses the standard pulldown and PC8x14 overlay.
+It lists **System default** and numeric offsets such as **UTC +01:00**.
+Click the top or bottom scroll arrow to move the list one row. The wheel
+and Page Up/Down also scroll. Home and End go to the ends.
+
+Time zone stays in the draft until OK or Apply. On DOS, choose the current
+UTC offset and update it when the local offset changes. **System default**
+uses DOS `TZ` when present and UTC otherwise. Linux uses the OS clock.
 
 ### Network
 
@@ -109,14 +124,14 @@ One chain per page. It wraps. On a button, popup, or checkbox, Right and Down mo
 | Screen | icon column, Resolution, Colors, Screensaver, minutes, Style, Show window while dragging, Show contents while scrolling, Defaults, OK, Cancel, Apply |
 | Mouse | icon column, Swap left and right mouse buttons, Scroll with the mouse wheel, Speed, Double-click, Defaults, OK, Cancel, Apply |
 | Keyboard | icon column, Delay, Rate, Blink, test field, Defaults, OK, Cancel, Apply |
-| Date and Time | icon column, Time format, Date format, Show seconds, Defaults, OK, Cancel, Apply |
+| Date and Time | icon column, Time format, Date format, Show seconds, Time zone, Defaults, OK, Cancel, Apply |
 | Network | icon column, Refresh, OK, Cancel, Apply |
 
 With the icon column focused, Up and Down cycle through all seven pages and reveal the chosen row. On the pin list and the file-association list, Up, Down, Home, and End move the row. Enter or Space on a file association opens its chooser. Enter or Space on the pin list does nothing. Left and Right leave either list. Page Up and Page Down scroll the section list without changing the selected page; elsewhere they scroll the right pane. A wheel notch over a list that overflows scrolls that list by one row. An open popup consumes keys until dismissed.
 
 ## Commit
 
-**Defaults** loads factory values for the visible page only. General, Screen, and Date and Time controls with live previews apply immediately. Dark mode is one of those General previews, and General Defaults turns it off at once. Applications Defaults restores the factory pins and clears saved file associations. Date and Time Defaults resets only the two formats and Show seconds; General Defaults leaves them alone. Mouse Defaults turns wheel scrolling back on immediately. Button swapping, screen size, keyboard timing, and the screensaver stay in the draft until OK or Apply. Screen Defaults does not change background sound. Cancel still restores the saved values.
+**Defaults** loads factory values for the visible page only. General, Screen, and Date and Time controls with live previews apply immediately. Dark mode is one of those General previews, and General Defaults turns it off at once. Applications Defaults restores the factory pins and clears saved file associations. Date and Time Defaults resets the two formats, time zone, and Show seconds. Mouse Defaults turns wheel scrolling back on immediately. Button swapping, screen size, keyboard timing, and the screensaver stay in the draft until OK or Apply. Screen Defaults does not change background sound. Cancel still restores the saved values.
 
 OK and Apply write `FINDER.INI` and apply. Cancel, the close box, and Esc discard the draft. A failed mode still saves mouse and desktop and leaves the window open.
 
@@ -132,9 +147,10 @@ OK and Apply write `FINDER.INI` and apply. Cancel, the close box, and Esc discar
 | Time format | `hour12` | 0 = 24-hour (default), 1 = 12-hour with AM/PM |
 | Date format | `dateformat` | 0–5 in the order above; missing/invalid values use 0 |
 | Show seconds | `seconds` | 0 or 1 |
+| Time zone | `timezone` | Signed offset such as `+01:00` or `system` (default) |
 | Show window while dragging | `livedrag` | 0 or 1, default 0 |
 | Show contents while scrolling | `livescroll` | 0 or 1, default 1 |
-| Default view | `folderview` | 0–4 in View menu order. Default 0, by Icon |
+| Default view | `folderview` | 0 for Icon view, 1–4 for lists by Name, Size, Kind, and Date. Default 0 |
 | Menu blinking | `menublink` | 0–3, default 3 |
 | Delay, rate, blink | `keydelay`, `keyrate`, `blink` | 0 is Off |
 | Screensaver | `saver`, `savermin`, `saverstyle` | Off by default. Minutes 1–60, default 15. Style 0 for Blank (default), 1 for Random Icons |

@@ -195,6 +195,9 @@ fmt_kind(const FolderItem *e, char *buf)
     case 5:
         strcpy(buf, "Sound");
         break;
+    case 6:
+        strcpy(buf, fs_video_kind(e->file->label));
+        break;
     default:
         strcpy(buf, "Document");
         break;
@@ -262,26 +265,22 @@ list_content_size(UiWindow *w, const FolderView *m, int cw)
 
 /* Header stays fixed. Rows are clipped to the area under it. */
 static void
-draw_list_header(int cx, int cy, int cw, int sx, int kx, int dx, int sort)
+draw_list_header(int cx, int cy, int cw, int sx, int kx, int dx, int sort,
+                 int descending)
 {
+    static const char *const labels[] = {"Name", "Size", "Kind", "Date"};
+    int edges[] = {cx, sx, kx, dx, cx + cw};
+    int i;
+
     ui_fill_white(cx, cy, cx + cw - 1, cy + UI_LIST_HEADER_H - 1);
     GrLine(cx, cy + UI_LIST_HEADER_H - 1, cx + cw - 1, cy + UI_LIST_HEADER_H - 1,
            GrBlack());
     GrLine(sx, cy, sx, cy + UI_LIST_HEADER_H - 1, GrBlack());
     GrLine(kx, cy, kx, cy + UI_LIST_HEADER_H - 1, GrBlack());
     GrLine(dx, cy, dx, cy + UI_LIST_HEADER_H - 1, GrBlack());
-    ui_text_font(&GrFont_PC8x8, cx + 4, cy + 3, "Name", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, sx + 4, cy + 3, "Size", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, kx + 4, cy + 3, "Kind", GrBlack(), GrWhite());
-    ui_text_font(&GrFont_PC8x8, dx + 4, cy + 3, "Date", GrBlack(), GrWhite());
-    if (sort == 0) {
-        GrLine(cx + 4, cy + 12, cx + 4 + 32, cy + 12, GrBlack());
-    } else if (sort == 1) {
-        GrLine(sx + 4, cy + 12, sx + 4 + 32, cy + 12, GrBlack());
-    } else if (sort == 2) {
-        GrLine(kx + 4, cy + 12, kx + 4 + 32, cy + 12, GrBlack());
-    } else {
-        GrLine(dx + 4, cy + 12, dx + 4 + 32, cy + 12, GrBlack());
+    for (i = 0; i < (int)(sizeof(labels) / sizeof(labels[0])); i++) {
+        ui_draw_list_heading(edges[i], cy, edges[i + 1], labels[i], i == sort,
+                             descending);
     }
 }
 
@@ -335,7 +334,9 @@ draw_list_rows(UiWindow *w, FolderView *m, int cx, int cy, int cw, int ch, int s
         fmt_size(e, buf, (int)sizeof(buf));
         ui_text_font(&GrFont_PC6x8, sx + 4, yy + 4, buf, fg, bg);
         fmt_kind(e, kind);
+        ui_clip_push(kx + 1, yy, dx - 1, yy + UI_LIST_ROW_H - 1);
         ui_text_font(&GrFont_PC6x8, kx + 4, yy + 4, kind, fg, bg);
+        ui_clip_pop();
         fmt_date(e, date);
         ui_text_font(&GrFont_PC6x8, dx + 4, yy + 4, date, fg, bg);
     }
@@ -416,7 +417,7 @@ draw_folder(UiWindow *w)
     list_content_size(w, m, cw);
     clamp_scroll(w, cw, ch);
     draw_list_rows(w, m, cx, cy, cw, ch, sx, kx, dx);
-    draw_list_header(cx, cy, cw, sx, kx, dx, m->sort);
+    draw_list_header(cx, cy, cw, sx, kx, dx, m->sort, m->sort_dir);
 }
 
 static UiWindow *
@@ -964,7 +965,7 @@ folder_event(UiWindow *w, GrEvent *ev)
             } else if (mx >= sx) {
                 col = 1;
             }
-            folder_state_choose_column(m, col, 1);
+            folder_state_choose_column(m, col);
             ui_invalidate_window(w);
             return 1;
         }

@@ -24,9 +24,11 @@ RUNTIME_NAMES = ("FINDER.EXE", "FINDUI.EXE", "CWSDPMI.EXE", "HELP.ZIP", "README.
 MODULE_NAMES = {
     "": ("NETWORK.DXE", "CURL.DXE"),
     "SND": ("WAV.DXE", "MP3.DXE", "MOD.DXE", "MIDI.DXE"),
+    "VID": ("FFMPEG.DXE",),
     "PIC": ("STB.DXE", "TIFF.DXE", "PCX.DXE", "PCD.DXE"),
 }
-FTP_LICENSES = (
+THIRD_PARTY_LICENSES = (
+    "third_party/ffmpeg-notices/COPYING.LGPLv2.1",
     "third_party/curl-8.23.0/COPYING",
     "third_party/mbedtls/LICENSE",
     "third_party/watt32/src/copyrigh.h",
@@ -84,7 +86,7 @@ def runtime_modules(root):
                 raise ValueError("missing release file: %s" % path)
             paths[relative] = path
     for app in ("CALC.APP", "MIXER.APP", "PICTURE.APP", "EDITOR.APP",
-                "VIEWER.APP", "SOUND.APP", "CDPLAYER.APP", "KYUSHIKI.APP"):
+                "VIEWER.APP", "SOUND.APP", "VIDEO.APP", "CDPLAYER.APP", "KYUSHIKI.APP"):
         for filename in ("MANIFEST.INI", "MAIN.APP"):
             relative = f"APPS/{app}/{filename}"
             path = root / "bin" / relative
@@ -146,7 +148,7 @@ def package(root):
         temp_freedos = Path(staging) / freedos.name
         license_file = Path(staging) / "LICENSE"
         notices = (root / "LICENSE").read_bytes().rstrip() + b"\n"
-        for name in FTP_LICENSES:
+        for name in THIRD_PARTY_LICENSES:
             notices += b"\n" + name.encode("ascii") + b"\n\n"
             notices += (root / name).read_bytes().rstrip() + b"\n"
         license_file.write_bytes(notices)

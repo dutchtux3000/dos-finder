@@ -27,7 +27,8 @@ plat_mixer_scale(void *pcm, int bytes, int bits, int midi)
 static snd_pcm_t *g_pcm;
 static int g_open;
 static int g_held;
-static int g_frames;
+static int g_frames, g_rate;
+static unsigned long long g_submitted, g_played;
 static int g_channels;
 static int g_bits;
 static int g_logged;
@@ -171,6 +172,8 @@ plat_audio_open(int rate, int channels, int bits, int frames, int *got_frames)
     g_pcm = pcm;
     g_open = 1;
     g_frames = (int)period;
+    g_rate = rate;
+    g_played = g_submitted = 0;
     g_channels = channels;
     g_bits = bits;
     memset(&g_trace, 0, sizeof(g_trace));
@@ -280,11 +283,36 @@ plat_audio_write(const void *pcm, int bytes)
         log_alsa((int)n);
         return -1;
     }
+    g_submitted += n;
     if (g_trace.active && n < frames) {
         g_trace.short_writes++;
         g_trace.missing_frames += (unsigned long)(frames - n);
     }
     return 0;
+}
+
+long
+plat_audio_position_ms(void)
+{
+    snd_pcm_sframes_t delay;
+    int err;
+
+    if (!g_open || !g_pcm) return -1;
+    if (!g_held) {
+        err = snd_pcm_delay(g_pcm, &delay);
+        if (err == -EPIPE) {
+            delay = 0;
+        } else if (err < 0) {
+            return -1;
+        }
+        if (delay < 0) {
+            delay = 0;
+        }
+        if ((unsigned long long)delay < g_submitted - g_played) {
+            g_played = g_submitted - delay;
+        }
+    }
+    return (long)(g_played * 1000 / g_rate);
 }
 
 void
@@ -293,6 +321,7 @@ plat_audio_pause(void)
     if (!g_open || g_pcm == NULL || g_held) {
         return;
     }
+    (void)plat_audio_position_ms();
     snd_pcm_drop(g_pcm);
     g_held = 1;
 }

@@ -45,7 +45,7 @@ if [ ! -f "$HELP_ZIP" ]; then
     echo "run-dosbox: missing $HELP_ZIP (make dos)" >&2
     exit 1
 fi
-for decoder_dir in SND PIC; do
+for decoder_dir in SND PIC VID; do
     if [ ! -d "$MODULES/$decoder_dir" ]; then
         echo "run-dosbox: missing $MODULES/$decoder_dir (make dos)" >&2
         exit 1
@@ -59,7 +59,7 @@ for network_module in NETWORK.DXE CURL.DXE; do
     fi
 done
 
-for app_dir in CALC.APP MIXER.APP PICTURE.APP EDITOR.APP VIEWER.APP SOUND.APP CDPLAYER.APP KYUSHIKI.APP; do
+for app_dir in CALC.APP MIXER.APP PICTURE.APP EDITOR.APP VIEWER.APP SOUND.APP VIDEO.APP CDPLAYER.APP KYUSHIKI.APP; do
     for app_file in MANIFEST.INI MAIN.APP; do
         if [ ! -f "$APPS/$app_dir/$app_file" ]; then
             echo "run-dosbox: missing $APPS/$app_dir/$app_file (make dos)" >&2
@@ -127,7 +127,7 @@ cp "$HELP_ZIP" "$CROOT/HELP.ZIP"
 rm -rf "$CROOT/MODULES"
 cp -a "$MODULES" "$CROOT/MODULES"
 mkdir -p "$CROOT/APPS"
-for app_dir in CALC.APP MIXER.APP PICTURE.APP EDITOR.APP VIEWER.APP SOUND.APP CDPLAYER.APP KYUSHIKI.APP; do
+for app_dir in CALC.APP MIXER.APP PICTURE.APP EDITOR.APP VIEWER.APP SOUND.APP VIDEO.APP CDPLAYER.APP KYUSHIKI.APP; do
     cp -a "$APPS/$app_dir" "$CROOT/APPS/"
 done
 if [ -f "$HELLO_APP/MANIFEST.INI" ] && [ -f "$HELLO_APP/MAIN.APP" ]; then

@@ -1,5 +1,4 @@
 #include <string.h>
-#include <mgrxkeys.h>
 #include "apps/editor/editor.h"
 #include "apps/editor/view.h"
 #include "platform/plat.h"
@@ -77,13 +76,13 @@ pc6_width(const char *s)
     if (s == NULL || s[0] == '\0') {
         return 0;
     }
-    return GrFontStringWidth(&GrFont_PC6x8, s, (int)strlen(s), GR_BYTE_TEXT);
+    return ui_text_measure(UI_FONT_PC6X8, s, (int)strlen(s));
 }
 
 static void
 find_metrics(UiTextField *f)
 {
-    f->face = &GrFont_PC6x8;
+    ui_field_set_face(f, UI_FONT_PC6X8);
     f->cell_w = 6;
     f->cell_h = 8;
     if (f->maxlen < 1) {
@@ -250,12 +249,12 @@ find_focus_set(EditorDoc *d, UiWindow *w, int part)
 }
 
 static int
-find_escape(const GrEvent *ev)
+find_escape(const UiInputEvent *ev)
 {
-    if ((ev->kbstat & (GRKBS_CTRL | GRKBS_ALT)) != 0) {
+    if ((ev->modifiers & (UI_MOD_CTRL | UI_MOD_ALT)) != 0) {
         return 0;
     }
-    return ev->p1 == GrKey_Escape || ev->p1 == 27;
+    return ev->key == UI_KEY_ESCAPE || ev->key == 27;
 }
 
 static void
@@ -429,12 +428,12 @@ find_activate(EditorDoc *d, UiWindow *w, int part)
 static int
 find_arrow(long key)
 {
-    if (key == GrKey_Left || key == GrKey_Up || key == GrKey_Shift_Left
-        || key == GrKey_Shift_Up) {
+    if (key == UI_KEY_LEFT || key == UI_KEY_UP || key == UI_KEY_SHIFT_LEFT
+        || key == UI_KEY_SHIFT_UP) {
         return -1;
     }
-    if (key == GrKey_Right || key == GrKey_Down || key == GrKey_Shift_Right
-        || key == GrKey_Shift_Down) {
+    if (key == UI_KEY_RIGHT || key == UI_KEY_DOWN || key == UI_KEY_SHIFT_RIGHT
+        || key == UI_KEY_SHIFT_DOWN) {
         return 1;
     }
     return 0;
@@ -443,8 +442,8 @@ find_arrow(long key)
 static int
 find_page(long key)
 {
-    return key == GrKey_PageUp || key == GrKey_PageDown || key == GrKey_Shift_PageUp
-           || key == GrKey_Shift_PageDown;
+    return key == UI_KEY_PAGE_UP || key == UI_KEY_PAGE_DOWN
+           || key == UI_KEY_SHIFT_PAGE_UP || key == UI_KEY_SHIFT_PAGE_DOWN;
 }
 
 static int
@@ -525,40 +524,40 @@ editor_find_draw(UiWindow *w)
         d->replace_field.focused = 0;
     }
     if (L.labeled) {
-        ui_text_font(&GrFont_PC6x8, L.search_x, L.label_y, "Search", GrBlack(),
-                     GrWhite());
+        ui_text_face(UI_FONT_PC6X8, L.search_x, L.label_y, "Search", ui_color_black(),
+                     ui_color_white());
     }
     ui_field_draw(L.field_x, L.ctrl_y, L.field_w, L.ctrl_h, d->find_query,
                   &d->find_field);
     if (L.show_repl) {
         if (L.labeled) {
-            ui_text_font(&GrFont_PC6x8, L.repl_x, L.repl_label_y, "Replace", GrBlack(),
-                         GrWhite());
+            ui_text_face(UI_FONT_PC6X8, L.repl_x, L.repl_label_y, "Replace",
+                         ui_color_black(), ui_color_white());
         }
         ui_field_draw(L.field_x, L.repl_y, L.field_w, L.ctrl_h, d->replace_text,
                       &d->replace_field);
-        ui_draw_button_font(L.one_x, L.repl_y, L.one_w, L.ctrl_h, "Replace",
+        ui_draw_button_face(L.one_x, L.repl_y, L.one_w, L.ctrl_h, "Replace",
                             d->find_press == FIND_REPL_ONE && d->find_inside, 0,
-                            &GrFont_PC6x8);
-        ui_draw_button_font(L.all_x, L.repl_y, L.all_w, L.ctrl_h, "Replace All",
+                            UI_FONT_PC6X8);
+        ui_draw_button_face(L.all_x, L.repl_y, L.all_w, L.ctrl_h, "Replace All",
                             d->find_press == FIND_REPL_ALL && d->find_inside, 0,
-                            &GrFont_PC6x8);
+                            UI_FONT_PC6X8);
     }
     d->find_field.focused = show_search;
     d->replace_field.focused = show_repl;
     focused = active ? d->find_focus : FIND_DOC;
-    ui_draw_button_font(L.prev_x, L.ctrl_y, L.prev_w, L.ctrl_h, "Previous",
-                        d->find_press == FIND_PREV && d->find_inside, 0, &GrFont_PC6x8);
-    ui_draw_button_font(L.next_x, L.ctrl_y, L.next_w, L.ctrl_h, "Next",
-                        d->find_press == FIND_NEXT && d->find_inside, 0, &GrFont_PC6x8);
+    ui_draw_button_face(L.prev_x, L.ctrl_y, L.prev_w, L.ctrl_h, "Previous",
+                        d->find_press == FIND_PREV && d->find_inside, 0, UI_FONT_PC6X8);
+    ui_draw_button_face(L.next_x, L.ctrl_y, L.next_w, L.ctrl_h, "Next",
+                        d->find_press == FIND_NEXT && d->find_inside, 0, UI_FONT_PC6X8);
     ui_draw_checkbox(L.case_x, L.ctrl_y, UI_CHECKBOX_SIZE, d->find_case,
                      d->find_press == FIND_CASE && d->find_inside);
-    ui_text_font(&GrFont_PC6x8, L.case_x + UI_CHECKBOX_SIZE + FIND_GAP, L.label_y,
-                 "Match case", GrBlack(), GrWhite());
+    ui_text_face(UI_FONT_PC6X8, L.case_x + UI_CHECKBOX_SIZE + FIND_GAP, L.label_y,
+                 "Match case", ui_color_black(), ui_color_white());
     ui_draw_checkbox(L.word_x, L.ctrl_y, UI_CHECKBOX_SIZE, d->find_word,
                      d->find_press == FIND_WORD && d->find_inside);
-    ui_text_font(&GrFont_PC6x8, L.word_x + UI_CHECKBOX_SIZE + FIND_GAP, L.label_y,
-                 "Whole word", GrBlack(), GrWhite());
+    ui_text_face(UI_FONT_PC6X8, L.word_x + UI_CHECKBOX_SIZE + FIND_GAP, L.label_y,
+                 "Whole word", ui_color_black(), ui_color_white());
     if (focused == FIND_PREV) {
         ui_draw_focus_outline(L.prev_x, L.ctrl_y, L.prev_w, L.ctrl_h, 2);
     } else if (focused == FIND_NEXT) {
@@ -628,14 +627,14 @@ editor_find_ibeam(UiWindow *w, int x, int y)
 }
 
 static int
-editor_find_capture(UiWindow *w, GrEvent *ev)
+editor_find_capture(UiWindow *w, const UiInputEvent *ev)
 {
     EditorDoc *d;
     long key;
     int step;
 
     d = find_doc(w);
-    if (d == NULL || !find_shown(w) || ev->type != GREV_KEY) {
+    if (d == NULL || !find_shown(w) || ev->type != UI_INPUT_KEY) {
         return 0;
     }
     if (find_escape(ev)) {
@@ -645,8 +644,8 @@ editor_find_capture(UiWindow *w, GrEvent *ev)
     if (d->find_focus == FIND_DOC) {
         return 0;
     }
-    key = ev->p1;
-    step = ui_tab_direction(ev);
+    key = ev->key;
+    step = ui_input_tab_direction(ev);
     if (step != 0) {
         find_move(d, w, step);
         return 1;
@@ -662,20 +661,20 @@ editor_find_capture(UiWindow *w, GrEvent *ev)
             field = &d->find_field;
             text = d->find_query;
         }
-        if (find_arrow(key) != 0 && key != GrKey_Left && key != GrKey_Right
-            && key != GrKey_Shift_Left && key != GrKey_Shift_Right) {
+        if (find_arrow(key) != 0 && key != UI_KEY_LEFT && key != UI_KEY_RIGHT
+            && key != UI_KEY_SHIFT_LEFT && key != UI_KEY_SHIFT_RIGHT) {
             find_move(d, w, find_arrow(key));
             return 1;
         }
-        if (key == GrKey_Return || key == '\r' || key == '\n') {
+        if (key == UI_KEY_RETURN || key == '\r' || key == '\n') {
             if (d->find_focus == FIND_REPL) {
                 find_replace_one(d, w);
             } else {
-                find_go(d, w, (ev->kbstat & GRKBS_SHIFT) ? 0 : 1);
+                find_go(d, w, (ev->modifiers & UI_MOD_SHIFT) ? 0 : 1);
             }
             return 1;
         }
-        if (ui_field_event(text, field, ev)) {
+        if (ui_field_input(text, field, ev)) {
             ui_invalidate_window(w);
             return 1;
         }
@@ -684,8 +683,8 @@ editor_find_capture(UiWindow *w, GrEvent *ev)
         }
         return 0;
     }
-    if (key == GrKey_Return || key == '\r' || key == '\n' || key == ' '
-        || key == GrKey_Space) {
+    if (key == UI_KEY_RETURN || key == '\r' || key == '\n' || key == ' '
+        || key == UI_KEY_SPACE) {
         find_activate(d, w, d->find_focus);
         return 1;
     }
@@ -696,14 +695,14 @@ editor_find_capture(UiWindow *w, GrEvent *ev)
     if (find_page(key)) {
         return 1;
     }
-    if (ev->kbstat & (GRKBS_CTRL | GRKBS_ALT)) {
+    if (ev->modifiers & (UI_MOD_CTRL | UI_MOD_ALT)) {
         return 0;
     }
     return 1;
 }
 
 static void
-find_press(EditorDoc *d, UiWindow *w, int part, int mx, int my, GrEvent *ev)
+find_press(EditorDoc *d, UiWindow *w, int part, int mx, int my, const UiInputEvent *ev)
 {
     UiState *ui;
     FindLay L;
@@ -730,7 +729,7 @@ find_press(EditorDoc *d, UiWindow *w, int part, int mx, int my, GrEvent *ev)
         find_focus_set(d, w, part);
         d->find_drag = 1;
         ui_field_press(text, field, mx, my, ui_field_text_x(fx), ev->time,
-                       (ev->kbstat & GRKBS_SHIFT) ? 1 : 0);
+                       (ev->modifiers & UI_MOD_SHIFT) ? 1 : 0);
         ui->tracking = UI_TRACK_CARET;
         ui->track_win = (int)(w - ui->windows);
         return;
@@ -744,7 +743,7 @@ find_press(EditorDoc *d, UiWindow *w, int part, int mx, int my, GrEvent *ev)
 }
 
 int
-editor_find_event(UiWindow *w, GrEvent *ev)
+editor_find_event(UiWindow *w, const UiInputEvent *ev)
 {
     EditorDoc *d;
     UiState *ui;
@@ -759,7 +758,7 @@ editor_find_event(UiWindow *w, GrEvent *ev)
         return 0;
     }
     ui = ui_get();
-    if (ev->type == GREV_MMOVE && ui->tracking == UI_TRACK_CARET && d->find_drag) {
+    if (ev->type == UI_INPUT_MOTION && ui->tracking == UI_TRACK_CARET && d->find_drag) {
         find_layout(w, &L);
         if (d->find_focus == FIND_REPL) {
             field = &d->replace_field;
@@ -769,23 +768,24 @@ editor_find_event(UiWindow *w, GrEvent *ev)
             text = d->find_query;
         }
         fx = ui_field_text_x(L.field_x);
-        ui_field_drag(text, field, (int)ev->p2, fx);
+        ui_field_drag(text, field, (int)ev->x, fx);
         return 1;
     }
-    if (ev->type == GREV_MMOVE && ui->tracking == UI_TRACK_BTN && d->find_press != 0) {
-        inside = find_hit(w, (int)ev->p2, (int)ev->p3) == d->find_press;
+    if (ev->type == UI_INPUT_MOTION && ui->tracking == UI_TRACK_BTN
+        && d->find_press != 0) {
+        inside = find_hit(w, (int)ev->x, (int)ev->y) == d->find_press;
         if (inside != d->find_inside) {
             d->find_inside = inside;
             ui_invalidate_window(w);
         }
         return 1;
     }
-    if (ev->type != GREV_MOUSE) {
+    if (ev->type != UI_INPUT_BUTTON) {
         return 0;
     }
-    mx = (int)ev->p2;
-    my = (int)ev->p3;
-    if (ev->p1 == GRMOUSE_LB_RELEASED) {
+    mx = (int)ev->x;
+    my = (int)ev->y;
+    if (ev->button == UI_BUTTON_LEFT_UP) {
         part = d->find_press;
         if (part == 0) {
             return 0;
@@ -800,7 +800,7 @@ editor_find_event(UiWindow *w, GrEvent *ev)
         }
         return 1;
     }
-    if (ev->p1 != GRMOUSE_LB_PRESSED) {
+    if (ev->button != UI_BUTTON_LEFT_DOWN) {
         return 0;
     }
     if (!find_in_header(w, mx, my)) {
@@ -831,7 +831,7 @@ editor_find_mount(UiWindow *w)
         return;
     }
     w->draw_header = editor_find_draw;
-    w->capture_key = editor_find_capture;
+    ui_window_set_key_input(w, editor_find_capture);
     w->edit_field = editor_find_edit_field;
     w->ibeam_at = editor_find_ibeam;
     d = find_doc(w);

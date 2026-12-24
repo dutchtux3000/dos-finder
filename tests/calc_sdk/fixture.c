@@ -90,6 +90,27 @@ fixture_open(void *state, const DfAppOpenRequest *request)
     host->resource_close(app, file);
     if (bytes != 1) return DF_APP_ERROR;
 
+    /* The sound suite stages this fixture with a one-byte playback request. */
+    if (resource[0] == 'X' || resource[0] == 'Y') {
+        int32_t got, rc;
+
+        rc = host->audio_open(app, 22050, 1, 16, 512, &got);
+        if (resource[0] == 'X') {
+            if (rc != DF_APP_AUDIO_BUSY || got != 0) return DF_APP_ERROR;
+            host->audio_pause(app);
+            host->audio_resume(app);
+            host->audio_silence(app);
+            host->audio_close(app);
+            return !host->audio_ready(app) && host->audio_drain(app) < 0
+                           && host->audio_write(app, "xx", 2) < 0
+                       ? DF_APP_OK
+                       : DF_APP_ERROR;
+        }
+        if (rc != DF_APP_OK || got <= 0) return DF_APP_ERROR;
+        /* Deliberately leave the device open on shutdown. */
+        window = host->window_create(app, "Audio owner", 112, 52);
+        return window ? DF_APP_OK : DF_APP_ERROR;
+    }
     present = host->settings_get(app, "value", saved, sizeof(saved));
     if (present < 0 || (present == 1 && saved[0] != resource[0])) return DF_APP_ERROR;
     resource[1] = 0;

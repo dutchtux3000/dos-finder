@@ -1,4 +1,5 @@
 #include "ui/finderui.h"
+#include "ui/input_backend.h"
 #include "platform/plat.h"
 #include <mgrxkeys.h>
 
@@ -289,19 +290,19 @@ scroll_by_dir(UiWindow *w, int dir)
 }
 
 int
-ui_scroll_key(UiWindow *w, GrEvent *ev)
+ui_input_scroll_key(UiWindow *w, const UiInputEvent *ev)
 {
     int cx, cy, cw, ch, page, x, y;
 
-    if (ev->type != GREV_KEY || !ui_window_has_scroll(w)
-        || (ev->kbstat & (GRKBS_CTRL | GRKBS_ALT))) {
+    if (ev->type != UI_INPUT_KEY || !ui_window_has_scroll(w)
+        || (ev->modifiers & (GRKBS_CTRL | GRKBS_ALT))) {
         return 0;
     }
     ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
     page = ch > 32 ? ch - 16 : 16;
     x = w->scroll_x;
     y = w->scroll_y;
-    switch (ev->p1) {
+    switch (ev->key) {
     case GrKey_Up:
         scroll_by_dir(w, 1);
         break;
@@ -336,6 +337,14 @@ ui_scroll_key(UiWindow *w, GrEvent *ev)
         ui_invalidate_window(w);
     }
     return 1;
+}
+
+int
+ui_scroll_key(UiWindow *w, GrEvent *ev)
+{
+    UiInputEvent input = ui_input_from_event(ev);
+
+    return ui_input_scroll_key(w, &input);
 }
 
 static int

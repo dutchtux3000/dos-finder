@@ -11,6 +11,7 @@
 #include "shell/app.h"
 #include "shell/connections.h"
 #include "host/document.h"
+#include "host/assoc.h"
 #include "shell/menus.h"
 #include "shell/operation_ui.h"
 #include "shell/selection.h"
@@ -323,6 +324,19 @@ open_copy(const char *folder, const char *remote, const FolderRecord *record,
     if (err != 0) return err;
     archive = fs_is_zip_name(record->label);
     image = fs_is_image_name(record->label);
+    /* Resolve the original suffix before a download can shorten it to 8.3.
+     * The selected provider retains the prepared document for playback. */
+    if (fs_video_kind(record->label)) {
+        AssocDecision decision;
+
+        assoc_decide_live(record->label, &decision);
+        if (decision.kind == ASSOC_OPEN) {
+            finder_open_app_sized(location, decision.app, record->size, 0);
+        } else {
+            editor_open_path(location);
+        }
+        return 0;
+    }
     viewer = archive || image || fs_is_sound_name(record->label);
     copy = NULL;
     slot = 0;

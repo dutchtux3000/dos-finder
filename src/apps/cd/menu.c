@@ -1,5 +1,4 @@
 #include <string.h>
-#include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "shell/menus.h"
 #include "apps/cd/cdplay.h"
@@ -299,21 +298,21 @@ cd_build_menu(void)
     strcpy(m->title, "File");
     menu_add_item(m, "Open", 0, 0, 0, CMD_NONE);
     m->items[m->nitems - 1].submenu = 1;
-    menu_add_item(m, "Close", GrKey_Control_W, 'W', 0, CMD_CLOSE);
+    menu_add_item(m, "Close", UI_KEY_CONTROL_W, 'W', 0, CMD_CLOSE);
     menu_add_sep(m);
-    menu_add_item(m, "Track information", GrKey_Control_I, 'I', 0, CMD_CD_INFO);
+    menu_add_item(m, "Track information", UI_KEY_CONTROL_I, 'I', 0, CMD_CD_INFO);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
     strcpy(m->title, "Controls");
-    menu_add_item(m, cd_menu_play_label(), GrKey_Space, 0, cdplay_can_play() ? 0 : 1,
+    menu_add_item(m, cd_menu_play_label(), UI_KEY_SPACE, 0, cdplay_can_play() ? 0 : 1,
                   CMD_CD_PLAY);
-    menu_add_item(m, "Stop", GrKey_Control_S, 'S', cdplay_can_play() ? 0 : 1,
+    menu_add_item(m, "Stop", UI_KEY_CONTROL_S, 'S', cdplay_can_play() ? 0 : 1,
                   CMD_CD_STOP);
     menu_add_sep(m);
-    menu_add_item(m, "Previous", GrKey_Control_Left, 0, cdplay_can_prev() ? 0 : 1,
+    menu_add_item(m, "Previous", UI_KEY_CONTROL_LEFT, 0, cdplay_can_prev() ? 0 : 1,
                   CMD_CD_PREV);
-    menu_add_item(m, "Next", GrKey_Control_Right, 0, cdplay_can_next() ? 0 : 1,
+    menu_add_item(m, "Next", UI_KEY_CONTROL_RIGHT, 0, cdplay_can_next() ? 0 : 1,
                   CMD_CD_NEXT);
 
     m = &ui->menus[ui->nmenus++];
@@ -327,23 +326,23 @@ cd_build_menu(void)
 static int
 cd_shortcut(int key)
 {
-    if (key == GrKey_Space) {
+    if (key == UI_KEY_SPACE) {
         return CMD_CD_PLAY;
     }
-    if (key == GrKey_Control_Left || (ui_get()->kb_ctrl && key == GrKey_Left)) {
+    if (key == UI_KEY_CONTROL_LEFT || (ui_get()->kb_ctrl && key == UI_KEY_LEFT)) {
         return CMD_CD_PREV;
     }
-    if (key == GrKey_Control_Right || (ui_get()->kb_ctrl && key == GrKey_Right)) {
+    if (key == UI_KEY_CONTROL_RIGHT || (ui_get()->kb_ctrl && key == UI_KEY_RIGHT)) {
         return CMD_CD_NEXT;
     }
     switch (key) {
-    case GrKey_Control_W:
+    case UI_KEY_CONTROL_W:
         return CMD_CLOSE;
-    case GrKey_Control_I:
+    case UI_KEY_CONTROL_I:
         return CMD_CD_INFO;
-    case GrKey_Control_S:
+    case UI_KEY_CONTROL_S:
         return CMD_CD_STOP;
-    case GrKey_Control_Q:
+    case UI_KEY_CONTROL_Q:
         return CMD_QUIT;
     default:
         return CMD_NONE;

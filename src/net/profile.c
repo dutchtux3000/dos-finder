@@ -2,10 +2,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "fs/ini.h"
 #include "net/profile.h"
 #include "platform/plat.h"
 
-#define PROFILE_VERSION "version=1"
+#define PROFILE_VERSION "1"
 #define PROFILE_ID_MAX 4294967295UL
 
 static ConnectionProfile *g_profiles;
@@ -200,19 +201,15 @@ static int
 load_profiles(FILE *file)
 {
     ConnectionProfile p;
-    char line[300], *eq, *end;
-    int version, err;
-    size_t n;
+    char line[300], *value, *end;
+    int version, err, result;
 
     memset(&p, 0, sizeof(p));
     version = 0;
-    while (fgets(line, sizeof(line), file)) {
-        n = strcspn(line, "\r\n");
-        if (n == sizeof(line) - 1) return ENAMETOOLONG;
-        line[n] = '\0';
+    while ((result = ini_read_line(file, line, sizeof(line))) > 0) {
         if (!line[0] || line[0] == ';' || line[0] == '#') continue;
         if (!version) {
-            if (strcmp(line, PROFILE_VERSION) != 0) return EINVAL;
+            if (strcmp(line, "version=" PROFILE_VERSION) != 0) return EINVAL;
             version = 1;
         } else if (version == 1) {
             if (strncmp(line, "next=", 5) != 0) return EINVAL;
@@ -223,17 +220,18 @@ load_profiles(FILE *file)
             err = read_profile(&p);
             if (err) return err;
             memset(&p, 0, sizeof(p));
-            p.id = read_id(line + 12, &end);
-            if (!p.id || strcmp(end, "]") != 0) return EINVAL;
+            value = ini_section(line);
+            if (value == NULL) return EINVAL;
+            p.id = read_id(value + 11, &end);
+            if (!p.id || *end) return EINVAL;
         } else {
-            eq = strchr(line, '=');
-            if (!p.id || eq == NULL) return EINVAL;
-            *eq++ = '\0';
-            err = read_field(&p, line, eq);
+            value = ini_value(line);
+            if (!p.id || value == NULL) return EINVAL;
+            err = read_field(&p, line, value);
             if (err) return err;
         }
     }
-    if (ferror(file)) return errno ? errno : EIO;
+    if (result < 0) return -result;
     return version == 2 ? read_profile(&p) : EINVAL;
 }
 
@@ -255,14 +253,13 @@ connection_profiles_load(void)
         err = store_path("CONNECT.BAK", bak);
     }
     if (!err) {
-        file = fopen(path, "r");
-        if (file == NULL && errno == ENOENT) {
-            file = fopen(bak, "r");
-        }
-        if (file != NULL) {
-            err = load_profiles(file);
-            fclose(file);
-        } else if (errno != ENOENT) {
+        err = ini_open(path, bak, 0, &file);
+    }
+    if (err == ENOENT) {
+        err = 0;
+    } else if (!err) {
+        err = load_profiles(file);
+        if (fclose(file) != 0 && !err) {
             err = errno ? errno : EIO;
         }
     }
@@ -278,84 +275,72 @@ connection_profiles_load(void)
     return err;
 }
 
+typedef struct ProfileUpdate {
+    const ConnectionProfile *update;
+    unsigned long remove_id, next;
+} ProfileUpdate;
+
+static int
+encode_profiles(IniWriter *writer, void *context)
+{
+    const ProfileUpdate *change;
+    const ConnectionProfile *p;
+    char text[40];
+    int i, found;
+
+    change = context;
+    ini_write_key_value(writer, "version", PROFILE_VERSION);
+    snprintf(text, sizeof(text), "%lu", change->next);
+    ini_write_key_value(writer, "next", text);
+
+    found = 0;
+    for (i = 0; i <= g_count; i++) {
+        p = connection_profile_at(i);
+        if (p && p->id == change->remove_id) continue;
+        if (change->update && ((p && p->id == change->update->id) || (!p && !found))) {
+            p = change->update;
+            found = 1;
+        }
+        if (p == NULL) continue;
+
+        ini_write_line(writer, "");
+        snprintf(text, sizeof(text), "connection %lu", p->id);
+        ini_write_section(writer, text);
+        ini_write_key_value(writer, "name", p->name);
+        ini_write_key_value(writer, "type", p->type);
+        ini_write_key_value(writer, "host", p->host);
+        snprintf(text, sizeof(text), "%u", p->port);
+        ini_write_key_value(writer, "port", text);
+        ini_write_key_value(writer, "folder", p->folder);
+        ini_write_key_value(writer, "user", p->user);
+        if (p->skip_certificate) {
+            ini_write_int(writer, "skip_certificate", 1);
+        }
+        if (p->certificate[0]) {
+            ini_write_key_value(writer, "certificate", p->certificate);
+        }
+    }
+    return 0;
+}
+
 static int
 write_profiles(const ConnectionProfile *update, unsigned long remove_id,
                unsigned long next)
 {
-    char path[PLAT_PATH_N], tmp[PLAT_PATH_N], bak[PLAT_PATH_N];
-    const ConnectionProfile *p;
-    FILE *file;
-    int i, err, moved, found;
+    char path[PLAT_PATH_N], bak[PLAT_PATH_N];
+    ProfileUpdate change;
+    int err;
 
     err = store_path("CONNECT.INI", path);
-    if (!err) {
-        err = store_path("CONNECT.TMP", tmp);
-    }
     if (!err) {
         err = store_path("CONNECT.BAK", bak);
     }
     if (err) return err;
-    file = fopen(tmp, "w");
-    if (!file) return errno ? errno : EIO;
 
-    err = 0;
-    found = 0;
-    if (fprintf(file, PROFILE_VERSION "\nnext=%lu\n", next) < 0) {
-        err = errno ? errno : EIO;
-    }
-    for (i = 0; i <= g_count && !err; i++) {
-        p = connection_profile_at(i);
-        if (p && p->id == remove_id) continue;
-        if (update && ((p && p->id == update->id) || (!p && !found))) {
-            p = update;
-            found = 1;
-        }
-        if (p
-            && fprintf(file,
-                       "\n[connection %lu]\nname=%s\ntype=%s\nhost=%s\n"
-                       "port=%u\nfolder=%s\nuser=%s\n",
-                       p->id, p->name, p->type, p->host, p->port, p->folder, p->user)
-                   < 0) {
-            err = errno ? errno : EIO;
-        }
-        if (!err && p && p->skip_certificate
-            && fprintf(file, "skip_certificate=1\n") < 0) {
-            err = errno ? errno : EIO;
-        }
-        if (!err && p && p->certificate[0]
-            && fprintf(file, "certificate=%s\n", p->certificate) < 0) {
-            err = errno ? errno : EIO;
-        }
-    }
-    if (fclose(file) != 0 && !err) {
-        err = errno ? errno : EIO;
-    }
-    moved = 0;
-    if (!err) {
-        if (rename(path, bak) == 0) {
-            moved = 1;
-        } else if (errno == EACCES || errno == EEXIST) {
-            if (remove(bak) == 0 && rename(path, bak) == 0) {
-                moved = 1;
-            } else {
-                err = errno ? errno : EIO;
-            }
-        } else if (errno != ENOENT) {
-            err = errno ? errno : EIO;
-        }
-    }
-    if (!err && rename(tmp, path) != 0) {
-        err = errno ? errno : EIO;
-    }
-    if (err) {
-        if (moved) {
-            rename(bak, path);
-        }
-        remove(tmp);
-    } else {
-        remove(bak);
-    }
-    return err;
+    change.update = update;
+    change.remove_id = remove_id;
+    change.next = next;
+    return ini_save(path, bak, 0, encode_profiles, &change);
 }
 
 int

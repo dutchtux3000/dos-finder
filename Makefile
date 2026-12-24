@@ -27,7 +27,9 @@ EDITOR_BUNDLE := $(EDITOR_DIR)/MAIN.APP $(EDITOR_DIR)/MANIFEST.INI
 VIEWER_DIR := $(ROOT)/bin/APPS/VIEWER.APP
 VIEWER_BUNDLE := $(VIEWER_DIR)/MAIN.APP $(VIEWER_DIR)/MANIFEST.INI
 SOUND_DIR := $(ROOT)/bin/APPS/SOUND.APP
+VIDEO_DIR := $(ROOT)/bin/APPS/VIDEO.APP
 SOUND_BUNDLE := $(SOUND_DIR)/MAIN.APP $(SOUND_DIR)/MANIFEST.INI
+VIDEO_BUNDLE := $(VIDEO_DIR)/MAIN.APP $(VIDEO_DIR)/MANIFEST.INI
 CD_DIR := $(ROOT)/bin/APPS/CDPLAYER.APP
 CD_BUNDLE := $(CD_DIR)/MAIN.APP $(CD_DIR)/MANIFEST.INI
 KYU_DIR := $(ROOT)/bin/APPS/KYUSHIKI.APP
@@ -243,6 +245,7 @@ EDITOR_APP_SRCS := $(addprefix src/apps/editor/,editor.c buffer.c commands.c fil
 SETTINGS_SRCS := $(addprefix src/apps/settings/,settings.c general.c applications.c screen.c mouse.c keyboard.c datetime.c network.c)
 
 APP_SRCS := \
+	src/fs/ini.c \
 	src/shell/connections.c \
 	src/shell/connection_files.c \
 	src/net/profile.c \
@@ -303,6 +306,10 @@ APP_SRCS := \
 	src/apps/picture/picprog.c \
 	src/apps/picture/picload.c \
 	src/apps/picture/picdxe.c \
+	src/apps/video/video.c \
+	src/apps/video/menu.c \
+	src/apps/video/stats.c \
+	src/host/video_loader.c \
 	src/apps/sound/sound.c \
 	src/apps/sound/menu.c \
 	src/apps/sound/soundset.c \
@@ -328,6 +335,7 @@ APP_SRCS := \
 	src/ui/ui_core.c \
 	src/ui/damage.c \
 	src/ui/ui_draw.c \
+	src/ui/ui_color.c \
 	src/ui/ui_controls.c \
 	src/ui/ui_field.c \
 	src/ui/ui_keyboard.c \
@@ -360,6 +368,7 @@ APP_SRCS := \
 	src/fs/zipfs.c \
 	src/fs/search.c \
 	src/platform/plat_common.c \
+	src/platform/timezone.c \
 	src/platform/perf.c \
 	src/platform/memmeter.c \
 	src/platform/cpuid_name.c
@@ -372,7 +381,7 @@ LINUX_SRCS := $(APP_SRCS) $(CALC_SRCS) src/apps/mixer/mixer.c $(PIC_CODEC_SRCS) 
 	src/platform/plat_linux.c \
 	src/platform/plat_shift.c \
 	src/platform/plat_audio_linux.c src/apps/sound/opl3.c
-DOS_SRCS   := $(filter-out src/apps/viewer/viewer.c src/apps/viewer/menu.c src/apps/picture/picture.c src/apps/picture/menu.c $(EDITOR_APP_SRCS) src/apps/editor/menu.c src/apps/sound/sound.c src/apps/sound/menu.c src/apps/cd/cdplay.c src/apps/cd/menu.c src/apps/kyushiki/kyushiki.c src/apps/kyushiki/menu.c src/apps/kyushiki/proto.c src/apps/kyushiki/picfmt.c src/apps/kyushiki/http.c,$(APP_SRCS)) \
+DOS_SRCS   := $(filter-out src/apps/video/video.c src/apps/video/menu.c src/apps/video/stats.c src/apps/viewer/viewer.c src/apps/viewer/menu.c src/apps/picture/picture.c src/apps/picture/menu.c $(EDITOR_APP_SRCS) src/apps/editor/menu.c src/apps/sound/sound.c src/apps/sound/menu.c src/apps/cd/cdplay.c src/apps/cd/menu.c src/apps/kyushiki/kyushiki.c src/apps/kyushiki/menu.c src/apps/kyushiki/proto.c src/apps/kyushiki/picfmt.c src/apps/kyushiki/http.c,$(APP_SRCS)) \
 	src/host/picture_bridge.c src/host/editor_bridge.c src/host/sound_bridge.c src/host/cd_bridge.c \
 	src/platform/dxe_dos.c src/platform/net_dxe_host.c \
 	src/platform/plat_dos.c src/platform/kbd_dos.c \
@@ -388,6 +397,7 @@ UITEST_SRCS := \
 	src/ui/ui_core.c \
 	src/ui/damage.c \
 	src/ui/ui_draw.c \
+	src/ui/ui_color.c \
 	src/ui/ui_controls.c \
 	src/ui/ui_field.c \
 	src/ui/ui_keyboard.c \
@@ -477,12 +487,13 @@ INSTALL_SRCS := \
 INSTALL_LINUX_SRCS := $(INSTALL_SRCS) src/platform/plat_linux.c
 INSTALL_DOS_SRCS   := $(INSTALL_SRCS) src/platform/plat_dos.c src/platform/kbd_dos.c
 
-LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(LINUX_SRCS))
+LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(LINUX_SRCS)) $(ROOT)/build/linux/video-decoder.o
+VIDEO_DXE := $(ROOT)/bin/MODULES/VID/FFMPEG.DXE
 DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(DOS_SRCS))
 UITEST_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(UITEST_LINUX_SRCS))
 UITEST_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(UITEST_DOS_SRCS))
-INSTALL_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux-install/%.o,$(INSTALL_LINUX_SRCS))
-INSTALL_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos-install/%.o,$(INSTALL_DOS_SRCS))
+INSTALL_LINUX_OBJS := $(patsubst src/%.c,$(ROOT)/build/linux-install/%.o,$(INSTALL_LINUX_SRCS)) $(PC8X14T_LINUX_O)
+INSTALL_DOS_OBJS   := $(patsubst src/%.c,$(ROOT)/build/dos-install/%.o,$(INSTALL_DOS_SRCS)) $(PC8X14T_DOS_O)
 
 # Rebuild FINDUI objects when DOS_SIZE_FLAGS changes. The recipe leaves
 # the stamp's timestamp alone when the flags are unchanged.
@@ -509,6 +520,7 @@ endef
 $(eval $(call track_app_allocations,editor_alloc_owner,$(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(EDITOR_APP_SRCS)),-DFINDER_APP_ALLOC_BINDING))
 $(eval $(call track_app_allocations,picture_alloc_owner,$(ROOT)/build/linux/apps/picture/picture.o,-DFINDER_APP_ALLOC_BINDING))
 $(eval $(call track_app_allocations,sound_alloc_owner,$(ROOT)/build/linux/apps/sound/sound.o,-DFINDER_APP_ALLOC_BINDING))
+$(eval $(call track_app_allocations,video_alloc_owner,$(ROOT)/build/linux/apps/video/video.o,-DFINDER_APP_ALLOC_BINDING))
 $(eval $(call track_app_allocations,app_module_alloc_owner,$(ROOT)/build/linux/apps/calc/calc.o $(ROOT)/build/linux/apps/mixer/mixer.o))
 $(eval $(call track_app_allocations,cd_alloc_owner,$(ROOT)/build/linux/apps/cd/cdplay.o,-DFINDER_APP_ALLOC_BINDING))
 $(eval $(call track_app_allocations,help_alloc_owner,$(foreach host,linux dos,$(addprefix $(ROOT)/build/$(host)/apps/help/,topics.o window.o)),-DFINDER_APP_ALLOC_BINDING))
@@ -838,6 +850,9 @@ $(EDITOR_BUNDLE) &: FORCE | $(MGRX_DJ_LIB)
 $(VIEWER_BUNDLE) &: FORCE | $(MGRX_DJ_LIB)
 	$(MAKE) -f $(ROOT)/sdk/viewer.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/viewer-sdk BUNDLE_DIR=$(VIEWER_DIR) all
 
+$(VIDEO_BUNDLE) &: FORCE | $(MGRX_DJ_LIB)
+	$(MAKE) -f $(ROOT)/sdk/video.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/video-sdk BUNDLE_DIR=$(VIDEO_DIR) all
+
 $(SOUND_BUNDLE) &: FORCE | $(MGRX_DJ_LIB)
 	$(MAKE) -f $(ROOT)/sdk/sound.mk SDK_DIR=$(ROOT)/sdk DJGPP_ROOT=$(ROOT)/tools/djgpp BUILD_DIR=$(ROOT)/build/dos/sound-sdk BUNDLE_DIR=$(SOUND_DIR) all
 
@@ -1007,7 +1022,7 @@ ifneq ($(wildcard $(HELLO_EXAMPLE)/Makefile),)
 	$(MAKE) dev-hello
 endif
 
-dos-runtime: $(CALC_BUNDLE) $(MIXER_BUNDLE) $(PICTURE_BUNDLE) $(EDITOR_BUNDLE) $(VIEWER_BUNDLE) $(SOUND_BUNDLE) $(CD_BUNDLE) $(KYU_BUNDLE) $(HELP_ZIP) $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(SND_DXES) $(PIC_DXES) $(NET_DXES) $(CPUID_DOS_A) $(README_C) $(ROOT)/bin/INSTALL.EXE
+dos-runtime: $(VIDEO_DXE) $(VIDEO_BUNDLE) $(CALC_BUNDLE) $(MIXER_BUNDLE) $(PICTURE_BUNDLE) $(EDITOR_BUNDLE) $(VIEWER_BUNDLE) $(SOUND_BUNDLE) $(CD_BUNDLE) $(KYU_BUNDLE) $(HELP_ZIP) $(MGRX_DJ_LIB) $(CWSDPMI) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(SND_DXES) $(PIC_DXES) $(NET_DXES) $(CPUID_DOS_A) $(README_C) $(ROOT)/bin/INSTALL.EXE
 	rm -f $(OLD_WELCOME)
 	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -Wl,--gc-sections \
 		-o $(ROOT)/bin/FINDUI.EXE $(DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) \
@@ -1019,7 +1034,7 @@ dos-runtime: $(CALC_BUNDLE) $(MIXER_BUNDLE) $(PICTURE_BUNDLE) $(EDITOR_BUNDLE) $
 	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_pic_codec_(stb|tiff|pcx|pcd)|_TIFFClientOpenExt|_stbi_load_from_memory)$$'; then \
 		echo "FINDUI.EXE still contains a picture decoder"; exit 1; \
 	fi
-	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_finder_app_v1|_(cd|editor|picture|sound|viewer|kyushiki)_app_v1|_(cd|editor|picture|sound|viewer)_register_menus|_kyu_|_editor_buffer_insert)$$'; then \
+	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_video_api|_avcodec_open2|_finder_app_v1|_(cd|editor|picture|sound|video|viewer|kyushiki)_app_v1|_(cd|editor|picture|sound|video|viewer)_register_menus|_kyu_|_editor_buffer_insert)$$'; then \
 		echo "FINDUI.EXE still contains bundled app window or menu code"; exit 1; \
 	fi
 	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_curl_easy_init|_watt_sock_init|_mbedtls_ssl_init)$$'; then \
@@ -1068,6 +1083,8 @@ run-dosbox: dos
 	$(ROOT)/scripts/run-dosbox.sh $(ARGS)
 
 clean:
+	rm -f $(ROOT)/bin/video_decode_probe $(ROOT)/bin/video_app_test $(ROOT)/bin/VIDAPP.EXE
+	rm -rf $(ROOT)/build/video-probe
 	rm -f $(ROOT)/build/finder-*.zip $(ROOT)/build/FINDER.ZIP
 	rm -f $(ROOT)/bin/MEMTEST.EXE $(ROOT)/bin/VOLTEST.EXE $(ROOT)/bin/DRIVTEST.EXE $(ROOT)/bin/CDTEST.EXE $(ROOT)/bin/AUDTEST.EXE $(ROOT)/bin/RESCAN.EXE $(ROOT)/bin/RESCANTEST.EXE $(ROOT)/bin/SAVETEST.EXE $(ROOT)/bin/save_test
 	rm -f $(ROOT)/bin/finder-linux \
@@ -1079,12 +1096,13 @@ clean:
 	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE $(ROOT)/bin/gallery_test $(ROOT)/bin/kyushiki_test
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/FINDUI.EXE $(ROOT)/bin/INSTALL.EXE $(HELP_ZIP) \
 		$(ROOT)/bin/SNDTEST.EXE $(ROOT)/bin/PICTEST.EXE $(ROOT)/bin/CALCTEST.EXE $(ROOT)/bin/PICAPP.EXE $(ROOT)/bin/EDAPP.EXE $(ROOT)/bin/CDAPP.EXE $(ROOT)/bin/KYUAPP.EXE
-	rm -rf $(ROOT)/bin/MODULES $(CALC_DIR) $(MIXER_DIR) $(PICTURE_DIR) $(EDITOR_DIR) $(VIEWER_DIR) $(SOUND_DIR) $(CD_DIR) $(KYU_DIR)
+	rm -rf $(ROOT)/bin/MODULES $(CALC_DIR) $(MIXER_DIR) $(PICTURE_DIR) $(EDITOR_DIR) $(VIEWER_DIR) $(SOUND_DIR) $(VIDEO_DIR) $(CD_DIR) $(KYU_DIR)
 	rm -rf $(ROOT)/build/linux $(ROOT)/build/dos \
 		$(ROOT)/build/linux-install $(ROOT)/build/dos-install \
 		$(ROOT)/build/gen $(ROOT)/build/ftp-sources $(ROOT)/build/ftp-linux $(ROOT)/build/ftp-dos $(ROOT)/build/dosbox-run $(ROOT)/build/platform-test-objects $(ROOT)/build/dos-launch-test
 
 distclean: clean
+	rm -rf $(ROOT)/third_party/ffmpeg-5.1.4
 	rm -rf $(ROOT)/third_party/mgrx-1.5.1 $(ROOT)/third_party/mbedtls \
 		$(ROOT)/third_party/curl-8.23.0 $(ROOT)/third_party/watt32 $(ROOT)/tools/djgpp $(ROOT)/tools/nasm
 	rm -f $(ROOT)/bin/CWSDPMI.EXE
@@ -1100,5 +1118,34 @@ $(HELP_INSTALL_H): $(ROOT)/assets/help/install.md $(ROOT)/scripts/txt2c.py
 	$(PYTHON) $(ROOT)/scripts/txt2c.py --src $< --out $@ --name g_help_install
 
 $(ROOT)/build/linux-install/apps/help/topics.o $(ROOT)/build/dos-install/apps/help/topics.o: $(HELP_INSTALL_H)
+
+# Shared FFmpeg libraries for the player and the native hash probes.
+VIDEO_PROBE_BUILD := $(ROOT)/build/video-probe
+VIDEO_PROBE_FFMPEG := $(VIDEO_PROBE_BUILD)/ffmpeg
+$(VIDEO_PROBE_FFMPEG)/.ready: $(ROOT)/scripts/build-video-probe-libs.sh $(ROOT)/scripts/pins.txt
+	CC="$(CC)" $(ROOT)/scripts/build-video-probe-libs.sh
+
+VIDEO_DOS := $(VIDEO_PROBE_BUILD)/dos
+VIDEO_AV := $(VIDEO_DOS)/ffmpeg
+$(VIDEO_AV)/.ready: scripts/build-video-probe-libs.sh scripts/pins.txt | $(CWSDPMI)
+	$(ROOT)/scripts/build-video-probe-libs.sh dos
+
+
+
+VIDEO_LIBS = $(1)/libavformat/libavformat.a $(1)/libavcodec/libavcodec.a $(1)/libavutil/libavutil.a
+VIDEO_DECODER := src/apps/video/decoder.c src/apps/video/decoder.h
+$(ROOT)/build/linux/video-decoder.o: $(VIDEO_DECODER) $(VIDEO_PROBE_FFMPEG)/.ready
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -I$(ROOT)/third_party/ffmpeg-5.1.4 -I$(VIDEO_PROBE_FFMPEG) -r -o $@ $< $(call VIDEO_LIBS,$(VIDEO_PROBE_FFMPEG))
+	# Limit allocation tracking to the linked FFmpeg objects.
+	objcopy --redefine-sym malloc=video_malloc --redefine-sym free=video_free \
+		--redefine-sym realloc=video_realloc --redefine-sym posix_memalign=video_memalign $@
+
+$(VIDEO_DXE): $(VIDEO_DECODER) $(VIDEO_AV)/.ready src/host/video_exports.h scripts/dxe_unres.py
+	mkdir -p $(@D) $(VIDEO_DOS)/player
+	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) -fdata-sections -I$(ROOT)/third_party/ffmpeg-5.1.4 -I$(VIDEO_AV) -c $< -o $(VIDEO_DOS)/player/decoder.o
+	cd $(VIDEO_DOS)/player && $(DXE_ENV) $(DXE3GEN) -o trial.DXE -U -E _video_api decoder.o $(call VIDEO_LIBS,../ffmpeg)
+	$(DXE_ENV) $(PYTHON) scripts/dxe_unres.py --dxe3gen $(DXE3GEN) --dxe $(VIDEO_DOS)/player/trial.DXE --export _video_api --host-exports src/host/video_exports.h
+	mv $(VIDEO_DOS)/player/trial.DXE $@
 
 include $(ROOT)/tests/tests.mk

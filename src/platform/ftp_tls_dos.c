@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <mbedtls/entropy.h>
 #include <mbedtls/platform_time.h>
+#include <mbedtls/platform_util.h>
 
 int mbedtls_hardware_poll(void *data, unsigned char *out, size_t len, size_t *used);
 
@@ -65,6 +66,13 @@ mbedtls_hardware_poll(void *data, unsigned char *out, size_t len, size_t *used)
     }
     close(fd);
     return *used == len ? 0 : MBEDTLS_ERR_ENTROPY_SOURCE_FAILED;
+}
+
+struct tm *
+mbedtls_platform_gmtime_r(const mbedtls_time_t *stamp, struct tm *result)
+{
+    if (*stamp == (mbedtls_time_t)-1) return NULL;
+    return gmtime_r(stamp, result);
 }
 
 mbedtls_ms_time_t

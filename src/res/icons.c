@@ -26,6 +26,7 @@ static const UiIcon ic_doc = {"document", finder_icon_document,
 static const UiIcon ic_file = {"file", finder_icon_file, finder_icon_file_16};
 static const UiIcon ic_image = {"image", finder_icon_image, finder_icon_image_16};
 static const UiIcon ic_sound = {"sound", finder_icon_sound, finder_icon_sound_16};
+static const UiIcon ic_movie = {"movie", finder_icon_movie, finder_icon_movie_16};
 static const UiIcon ic_midi = {"midi", finder_icon_midi, finder_icon_midi_16};
 static const UiIcon ic_zip = {"zip", finder_icon_zip, finder_icon_zip_16};
 #endif
@@ -164,6 +165,18 @@ ui_dark(void)
 }
 
 GrColor
+ui_color_black(void)
+{
+    return GrBlack();
+}
+
+GrColor
+ui_color_white(void)
+{
+    return GrWhite();
+}
+
+GrColor
 ui_hw_white(void)
 {
     if (!g_hw_ready) {
@@ -253,6 +266,12 @@ icon_image(void)
 {
     return &ic_image;
 }
+const UiIcon *
+icon_movie(void)
+{
+    return &ic_movie;
+}
+
 const UiIcon *
 icon_sound(void)
 {

@@ -20,6 +20,9 @@ CD_MOUNT=
 if [ "${DOS_TEST_MOUNT_CD:-0}" = 1 ]; then
     test -f "$DIR/AUDIO.CUE"
     CD_MOUNT="imgmount D \"$DIR/AUDIO.CUE\" -t iso"
+elif [ "${DOS_TEST_MOUNT_CD:-0}" = directory ]; then
+    test -d "$DIR/CDROM"
+    CD_MOUNT="mount D \"$DIR/CDROM\" -t cdrom"
 fi
 dos_batch RUN "$EXE $ARGS" "$RESULT"
 dos_launch emulator 'call RUN.BAT'

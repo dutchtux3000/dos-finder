@@ -12,6 +12,8 @@ void app_run_shell(void);
 
 void desktop_init(void);
 void desktop_rebuild(void);
+int desktop_sort_column(void);
+void desktop_choose_sort(int sort);
 void app_focus_desktop(void);
 void app_init(void);
 void boot_begin(void);
@@ -104,7 +106,8 @@ void app_deselect_folders(void);
 void app_deselect_desktop(void);
 /* Repaint one folder icon or list row. */
 void app_inval_folder_entry(FolderView *m, int idx);
-void app_set_view(int view, int sort);
+void app_set_view(int view);
+void app_set_sort(int sort);
 void app_sync_menus(void);
 void app_drag_update(int mx, int my);
 void app_drag_drop(int mx, int my, int ctrl);

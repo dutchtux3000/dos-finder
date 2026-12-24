@@ -94,7 +94,12 @@ void app_module_window_destroyed(int slot);
 void app_module_tick(uint32_t context, unsigned long now);
 long app_module_wake(uint32_t context, long until);
 void app_module_collect(void);
+struct SndClip;
+long app_module_audio_position_ms(DfAppHandle app);
+int app_module_open_opl(DfAppHandle app, const struct SndClip *clip);
+int app_module_owns_opl(const struct SndClip *clip);
 struct MemAppUsage;
+unsigned long app_module_owned_bytes(const char *id);
 int app_module_memory(struct MemAppUsage *out, int max);
 /* Ask hosted windows for permission before committing to an orderly shutdown. */
 int app_module_confirm_shutdown(void);

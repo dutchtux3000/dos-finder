@@ -85,6 +85,9 @@ interval. The slideshow waits while a menu or dialog is open. It stops
 if it cannot load another picture. Choose **Stop slideshow** from the
 Slideshow submenu to keep viewing the current picture fullscreen.
 
+The arrow pointer hides after five seconds without mouse movement.
+Move the mouse to bring it back. Other cursor shapes stay visible.
+
 ## Several pictures and archives
 Opening a picture already on screen raises that window. Up to five picture
 windows can be open. Opening a sixth asks whether to close the one opened

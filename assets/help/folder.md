@@ -33,17 +33,18 @@ If nothing matches, the selection stays as it was. Pause for one second
 to start a new search. Press **Enter** to open the selected item.
 
 ## Changing the view
-**View > by Icon** shows icons. **by Name**, **by Size**, **by Kind**, and
-**by Date** show a sorted list. Entering list view starts in ascending order;
-choosing the active sort again reverses it. Clicking a list column header
-also sorts by that column. Folders stay above files. Icon view and
-by Name read a run of digits as a number, so 2 comes before 10.
-That order ignores case. Each folder keeps its own selection, layout,
-and sort choices.
+Choose **View > Icon view** or **View > List view** to change the layout.
+Below the separator, **by Name**, **by Size**, **by Kind**, and **by Date**
+sort either view. A new sort starts ascending. Choosing the active sort
+again reverses it. You can also click a column header in List view.
+The underlined header has an arrow pointing up for ascending or down for
+descending. Folders stay above files. Name order ignores case and reads
+digits as numbers, so 2 comes before 10.
 
-When you close a Files window or quit Finder, a changed view is saved if
-it differs from the default. Finder stores it in VIEWS.INI in the Finder
-folder. Choosing the default again removes that location's saved entry.
+Each folder keeps its own layout and sort choices. Switching layouts keeps
+the current sort. When you close a Files window or quit Finder, Finder
+saves a changed layout or sort in VIEWS.INI if it differs from the
+default. Choosing the default again removes that location's saved entry.
 Set the default or clear saved views from [Settings](settings.md) under
 General > Files Windows. This works with Remember open windows turned off.
 For a temporary ZIP opened from FTP, view changes last until the window

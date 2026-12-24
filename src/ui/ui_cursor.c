@@ -9,6 +9,9 @@ static int g_ready;
 static int g_kind = -1;
 static int g_blank;
 static int g_wait;
+static int g_idle_hidden;
+static int g_idle_x, g_idle_y;
+static unsigned long g_idle_since;
 /* 1 while begin_io is holding a busy cursor. */
 static int g_io;
 static void cursor_draw(UiCursorKind k);
@@ -80,6 +83,7 @@ ui_cursors_shutdown(void)
     g_kind = -1;
     g_blank = 0;
     g_wait = 0;
+    g_idle_hidden = 0;
     g_io = 0;
 }
 
@@ -103,6 +107,7 @@ ui_cursor_blank(int blank)
         GrMouseEraseCursor();
     } else {
         plat_mouse_driver_show();
+        g_idle_hidden = 0;
         cursor_draw(UI_CUR_NORMAL);
     }
     plat_cursor_present();
@@ -173,7 +178,7 @@ ui_cursor_end_wait(void)
     ui = ui_get();
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     /* Showing a driver cursor can paint its arrow. Put ours back. */
-    if (plat_mouse_driver_show() && g_kind >= 0) {
+    if (!g_blank && !g_idle_hidden && plat_mouse_driver_show() && g_kind >= 0) {
         cursor_draw((UiCursorKind)g_kind);
     }
 }
@@ -256,9 +261,66 @@ ui_cursor_at(int mx, int my)
 }
 
 void
+ui_cursor_fullscreen_idle(unsigned long ms)
+{
+    UiState *ui;
+
+    ui = ui_get();
+    ui->fullscreen_pointer_idle_ms = ui->fullscreen != NULL ? ms : 0;
+    g_idle_x = ui->mouse_x;
+    g_idle_y = ui->mouse_y;
+    g_idle_since = (unsigned long)ui_now_ms();
+    ui_cursor_update(g_idle_x, g_idle_y);
+}
+
+long
+ui_cursor_idle_wake(long until_ms)
+{
+    unsigned long ms, deadline;
+
+    ms = ui_get()->fullscreen_pointer_idle_ms;
+    if (ms == 0 || g_blank || g_wait > 0 || g_kind != UI_CUR_NORMAL || g_idle_hidden) {
+        return until_ms;
+    }
+    deadline = g_idle_since + ms;
+    return (long)(deadline - (unsigned long)until_ms) < 0 ? (long)deadline : until_ms;
+}
+
+void
 ui_cursor_update(int mx, int my)
 {
-    if (!g_blank) {
-        ui_cursor_set(ui_cursor_at(mx, my));
+    UiCursorKind kind;
+    unsigned long ms, now;
+
+    if (g_blank) {
+        return;
+    }
+    ms = ui_get()->fullscreen_pointer_idle_ms;
+    kind = ui_cursor_at(mx, my);
+    if (ms != 0) {
+        now = (unsigned long)ui_now_ms();
+        if (mx != g_idle_x || my != g_idle_y) {
+            g_idle_x = mx;
+            g_idle_y = my;
+            g_idle_since = now;
+        }
+        if (kind == UI_CUR_NORMAL && g_wait == 0 && now - g_idle_since >= ms) {
+            if (!g_idle_hidden || GrMouseCursorIsDisplayed()) {
+                plat_mouse_driver_hide();
+                GrMouseEraseCursor();
+                g_idle_hidden = 1;
+                plat_cursor_present();
+            }
+            return;
+        }
+    }
+    if (g_idle_hidden) {
+        g_idle_hidden = 0;
+        if (g_wait == 0) {
+            plat_mouse_driver_show();
+        }
+        cursor_draw(kind);
+    } else {
+        ui_cursor_set(kind);
     }
 }

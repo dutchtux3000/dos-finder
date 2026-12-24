@@ -3,10 +3,10 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#undef GrScreenX
-#undef GrScreenY
-#define GrScreenX() 640
-#define GrScreenY() 480
+#undef UI_SCREEN_W
+#undef UI_SCREEN_H
+#define UI_SCREEN_W 640
+#define UI_SCREEN_H 480
 #include "../src/fileui/picker.c"
 
 static UiState state;

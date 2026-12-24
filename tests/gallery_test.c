@@ -2,10 +2,10 @@
 #include <assert.h>
 #include "ui/finderui.h"
 
-#undef GrScreenX
-#undef GrScreenY
-#define GrScreenX() 640
-#define GrScreenY() 480
+#undef UI_SCREEN_W
+#undef UI_SCREEN_H
+#define UI_SCREEN_W 640
+#define UI_SCREEN_H 480
 
 /* Exercise gallery geometry and event handlers without opening graphics. */
 #define main gallery_main
@@ -132,7 +132,7 @@ test_new_controls(UiWindow *w)
     ctl_lay(w, &L);
     assert(controls_cursor(w, L.field_x + 2, L.field_y + 2) == UI_CUR_IBEAM);
 
-    /* A short window leaves the open list hanging below its frame. */
+    /* The long list hangs above a short window and scrolls from the arrow rows. */
     old_y = w->y;
     old_h = w->h;
     w->y = 280;
@@ -144,8 +144,13 @@ test_new_controls(UiWindow *w)
     assert(w->pop_y + w->pop_h + UI_SHADOW <= UI_SCREEN_H);
     assert(w->pop_y >= UI_MENUBAR_H);
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    assert(w->pop_y + w->pop_h > cy + ch);
-    assert(ctl_pop_row(&L, w->pop_x + 4, w->pop_y + 18) == 1);
+    assert(w->pop_y < w->y);
+    assert(ctl_pop_row(&L, w->pop_x + 4, w->pop_y + 1 + UI_POPUP_SCROLL_H) == 0);
+    click_control(w, w->pop_x + 4, w->pop_y + w->pop_h - 2);
+    assert(w->pop_open && g_ctl_pop_top == 1 && g_ctl_choice == 0);
+    assert(ctl_pop_row(&L, w->pop_x + 4, w->pop_y + 1 + UI_POPUP_SCROLL_H) == 1);
+    click_control(w, w->pop_x + 4, w->pop_y + 2);
+    assert(w->pop_open && g_ctl_pop_top == 0 && g_ctl_choice == 0);
     ctl_pop_key(w, GrKey_Escape);
     assert(!w->pop_open && w->pop_w == 0);
     w->y = old_y;

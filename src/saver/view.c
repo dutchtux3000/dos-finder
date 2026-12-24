@@ -1,6 +1,7 @@
 #include "saver/saver.h"
 #include "saver/styles.h"
 #include "saver/view.h"
+#include "platform/plat_input.h"
 
 void
 saver_view_init(void)
@@ -42,5 +43,5 @@ saver_view_draw(int style, int transition, int exposed)
     }
     GrSetClipBox(x1, y1, x2, y2);
     GrSetContext(&saved);
-    GrSleep(0);
+    plat_pause_ms(0);
 }

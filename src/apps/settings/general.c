@@ -19,7 +19,7 @@
 #define SET_DARK_LBL  "Dark mode"
 
 static const char *const k_folder_views[PREFS_FOLDER_VIEW_N] = {
-    "by Icon", "by Name", "by Size", "by Kind", "by Date"};
+    "Icon view", "List by Name", "List by Size", "List by Kind", "List by Date"};
 /* The compact grids share coordinates for painting and hit-testing. */
 static void
 swatch_xy(const SetLay *L, int pattern, int index, int *x, int *y)
@@ -42,8 +42,8 @@ draw_preview(int x, int y)
     patterns_preview(x + 1, y + 1, x + s - 2, y + s - 2, settings_draft.color,
                      settings_draft.pattern);
     ui_fill_white(x + 1, y + 1, x + s - 2, y + SET_BAR - 1);
-    GrLine(x + 1, y + SET_BAR, x + s - 2, y + SET_BAR, GrBlack());
-    GrBox(x, y, x + s - 1, y + s - 1, GrBlack());
+    ui_line(x + 1, y + SET_BAR, x + s - 2, y + SET_BAR, ui_color_black());
+    ui_rect(x, y, x + s - 1, y + s - 1, ui_color_black());
 }
 
 static void
@@ -139,25 +139,28 @@ settings_draw_general(const SetLay *L, int focus)
     ui_draw_group(L->gx, L->desk_y, L->gw, 176, "Desktop");
     ui_draw_group(L->gx, L->files_y, L->gw, 112, "Files Windows");
     ui_draw_group(L->gx, L->menu_y - 16, L->gw, 48, "Menu blinking");
-    ui_text_font(&GrFont_PC8x8, L->slow_x, L->menu_y + 4, "Off", GrBlack(), GrWhite());
+    ui_text_face(UI_FONT_PC8X8, L->slow_x, L->menu_y + 4, "Off", ui_color_black(),
+                 ui_color_white());
     settings_draw_slider_steps(L->key_x, L->menu_y, settings_draft.menublink, 3);
     if (focus == HIT_MENUBLINK) {
         ui_draw_focus_outline(L->key_x, L->menu_y, SET_TRACK_W, 20, UI_DEFAULT_RING);
     }
-    ui_text_font(&GrFont_PC8x8, L->fast_x, L->menu_y + 4, "3", GrBlack(), GrWhite());
+    ui_text_face(UI_FONT_PC8X8, L->fast_x, L->menu_y + 4, "3", ui_color_black(),
+                 ui_color_white());
     if (settings_draft.menublink == 0) {
         strcpy(ms, "Off");
     } else {
         sprintf(ms, "%d", settings_draft.menublink);
     }
-    ui_text_font(&GrFont_PC8x8, L->ms_x, L->menu_y + 4, ms, GrBlack(), GrWhite());
-    ui_text(L->color_x, L->color_y - 18, "Color", GrBlack(), GrWhite());
+    ui_text_face(UI_FONT_PC8X8, L->ms_x, L->menu_y + 4, ms, ui_color_black(),
+                 ui_color_white());
+    ui_text(L->color_x, L->color_y - 18, "Color", ui_color_black(), ui_color_white());
     for (i = 0; i < 16; i++) {
         swatch_xy(L, 0, i, &sx, &sy);
         ui_draw_swatch(sx, sy, SET_SW, SET_SW, i, -1, i == settings_draft.color,
                        focus == HIT_COLOR && i == settings_draft.color);
     }
-    ui_text(L->pat_x, L->pat_y - 18, "Pattern", GrBlack(), GrWhite());
+    ui_text(L->pat_x, L->pat_y - 18, "Pattern", ui_color_black(), ui_color_white());
     for (i = 0; i < UI_DESK_PATTERNS; i++) {
         swatch_xy(L, 1, i, &sx, &sy);
         ui_draw_swatch(sx, sy, SET_PW, SET_PH, settings_draft.color, i,
@@ -165,18 +168,19 @@ settings_draw_general(const SetLay *L, int focus)
                        focus == HIT_PAT && i == settings_draft.pattern);
     }
     tw = settings_font8_width("Preview");
-    ui_text_font(&GrFont_PC8x8, L->prev_x + (SET_PREV - tw) / 2, L->color_y - 16,
-                 "Preview", GrBlack(), GrWhite());
+    ui_text_face(UI_FONT_PC8X8, L->prev_x + (SET_PREV - tw) / 2, L->color_y - 16,
+                 "Preview", ui_color_black(), ui_color_white());
     draw_preview(L->prev_x, L->prev_y);
     settings_draw_check(L->drag_x, L->dark_y + 1, settings_draft.dark, HIT_DARK);
     if (focus == HIT_DARK) {
         ui_draw_focus_outline(L->drag_x, L->dark_y + 1, SET_BOX, SET_BOX,
                               UI_DEFAULT_RING);
     }
-    ui_text(L->drag_x + SET_BOX + 8, L->dark_y, SET_DARK_LBL, GrBlack(), GrWhite());
+    ui_text(L->drag_x + SET_BOX + 8, L->dark_y, SET_DARK_LBL, ui_color_black(),
+            ui_color_white());
 
     ui_text(L->gx + SET_IN, L->folderview_y + (UI_BTN_H - 14) / 2, "Default view",
-            GrBlack(), GrWhite());
+            ui_color_black(), ui_color_white());
     if (settings_popup != POP_FOLDERVIEW) {
         ui_draw_popup(L->pop_x, L->folderview_y, SET_POP_W, UI_BTN_H,
                       k_folder_views[settings_draft.folderview], 0,
@@ -191,8 +195,8 @@ settings_draw_general(const SetLay *L, int focus)
         ui_draw_focus_outline(L->drag_x, L->remember_y + 1, SET_BOX, SET_BOX,
                               UI_DEFAULT_RING);
     }
-    ui_text(L->drag_x + SET_BOX + 8, L->remember_y, SET_REMEMBER_LBL, GrBlack(),
-            GrWhite());
+    ui_text(L->drag_x + SET_BOX + 8, L->remember_y, SET_REMEMBER_LBL, ui_color_black(),
+            ui_color_white());
 }
 
 static void

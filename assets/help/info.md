@@ -30,8 +30,8 @@ connection, containing folder, and file size. Date is the modification
 time when the server listing includes it, and a dash when it does not.
 A listing that has a day and no time shows that day. Finder uses the
 current listing and does not download the item. Remote folder totals
-appear as dashes. File attributes and media metadata are omitted for
-remote items.
+appear as dashes. Remote items omit file attributes. Media details are available for
+the movie already open in Video Player.
 
 For a picture, the Image group adds available metadata such as dimensions,
 source format, color depth, and compression. These describe the original
@@ -39,6 +39,12 @@ file, even when the [picture viewer](picture.md) is zoomed or rotated.
 A picture inside a zip keeps the archive entry's source identity.
 When File attributes are absent, the Image group sits directly under
 General.
+
+For the movie open in [Video Player](video.md), choose **File > Video
+information** or press **Ctrl+I**. The Video group shows width and height
+together, length, both codecs and the source frame rate in FPS. Audio
+codec shows None when the file has no soundtrack. If the track cannot
+play, Info still shows its codec when known.
 
 For a WAV, MP3, MIDI, MOD, S3M, or XM file, the Sound group adds the
 format stored in the file. WAV shows the rate, channels, and length.

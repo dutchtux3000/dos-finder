@@ -50,7 +50,7 @@ settings_minutes_edit(int value, int select_all)
     sprintf(text, "%d", settings_draft.savermin);
     ui_field_replace_all(g_minutes_text, &g_minutes_field, text);
     if (select_all) {
-        ui_field_key(g_minutes_text, &g_minutes_field, GrKey_Control_A, 0);
+        ui_field_key(g_minutes_text, &g_minutes_field, UI_KEY_CONTROL_A, 0);
     }
 }
 
@@ -193,9 +193,9 @@ layout_screen(SetLay *L)
     L->bpp_y = L->res_y + 32;
     L->saver_y = L->py + 152;
     L->saverstyle_y = L->saver_y + 28;
-    L->minutes_unit_x = (L->gx + L->gw - SET_IN)
-                        - GrFontStringWidth(&GrFont_PC6x8, SET_MIN_UNIT,
-                                            sizeof(SET_MIN_UNIT) - 1, GR_BYTE_TEXT);
+    L->minutes_unit_x =
+        (L->gx + L->gw - SET_IN)
+        - ui_text_measure(UI_FONT_PC6X8, SET_MIN_UNIT, sizeof(SET_MIN_UNIT) - 1);
     L->minutes_plus_x = L->minutes_unit_x - SET_MIN_UNIT_GAP - UI_BTN_H;
     L->minutes_field_x = L->minutes_plus_x - SET_MIN_FIELD_W;
     L->minutes_x = L->minutes_field_x - UI_BTN_H;
@@ -237,14 +237,14 @@ void
 settings_draw_screen(const SetLay *L, int focus)
 {
     ui_draw_group(L->gx, L->screen_y, L->gw, 96, "Screen");
-    ui_text(L->gx + SET_IN, L->res_y + (UI_BTN_H - 14) / 2, "Resolution", GrBlack(),
-            GrWhite());
+    ui_text(L->gx + SET_IN, L->res_y + (UI_BTN_H - 14) / 2, "Resolution",
+            ui_color_black(), ui_color_white());
     if (settings_popup != POP_RES) {
         ui_draw_popup(L->pop_x, L->res_y, SET_POP_W, UI_BTN_H, res_caption(), 0,
                       focus == HIT_RES);
     }
-    ui_text(L->gx + SET_IN, L->bpp_y + (UI_BTN_H - 14) / 2, "Colors", GrBlack(),
-            GrWhite());
+    ui_text(L->gx + SET_IN, L->bpp_y + (UI_BTN_H - 14) / 2, "Colors", ui_color_black(),
+            ui_color_white());
     if (settings_popup != POP_BPP) {
         ui_draw_popup(L->pop_x, L->bpp_y, SET_POP_W, UI_BTN_H, bpp_caption(), 0,
                       focus == HIT_BPP);
@@ -253,8 +253,8 @@ settings_draw_screen(const SetLay *L, int focus)
     ui_draw_group(L->gx, L->py + 128, L->gw, 88, "Screensaver");
     settings_draw_check(L->gx + SET_IN, L->saver_y + 1, settings_draft.saver,
                         HIT_SAVER);
-    ui_text(L->gx + SET_IN + SET_BOX + 8, L->saver_y, "Screensaver", GrBlack(),
-            GrWhite());
+    ui_text(L->gx + SET_IN + SET_BOX + 8, L->saver_y, "Screensaver", ui_color_black(),
+            ui_color_white());
     if (focus == HIT_SAVER) {
         ui_draw_focus_outline(L->gx + SET_IN, L->saver_y + 1, SET_BOX, SET_BOX,
                               UI_DEFAULT_RING);
@@ -264,10 +264,10 @@ settings_draw_screen(const SetLay *L, int focus)
     ui_field_draw(L->minutes_field_x, L->saver_y - 2, SET_MIN_FIELD_W, UI_BTN_H,
                   g_minutes_text, &g_minutes_field);
     ui_draw_button(L->minutes_plus_x, L->saver_y - 2, UI_BTN_H, UI_BTN_H, "+", 0, 0);
-    ui_text_font(&GrFont_PC6x8, L->minutes_unit_x, L->saver_y + 4, SET_MIN_UNIT,
-                 GrBlack(), GrWhite());
-    ui_text(L->gx + SET_IN, L->saverstyle_y + (UI_BTN_H - 14) / 2, "Style", GrBlack(),
-            GrWhite());
+    ui_text_face(UI_FONT_PC6X8, L->minutes_unit_x, L->saver_y + 4, SET_MIN_UNIT,
+                 ui_color_black(), ui_color_white());
+    ui_text(L->gx + SET_IN, L->saverstyle_y + (UI_BTN_H - 14) / 2, "Style",
+            ui_color_black(), ui_color_white());
     if (settings_popup != POP_SAVERSTYLE) {
         ui_draw_popup(L->pop_x, L->saverstyle_y, SET_POP_W, UI_BTN_H,
                       k_saver_styles[settings_draft.saverstyle], 0,
@@ -280,14 +280,16 @@ settings_draw_screen(const SetLay *L, int focus)
         ui_draw_focus_outline(L->drag_x, L->drag_y + 1, SET_BOX, SET_BOX,
                               UI_DEFAULT_RING);
     }
-    ui_text(L->drag_x + SET_BOX + 8, L->drag_y, SET_DRAG_LBL, GrBlack(), GrWhite());
+    ui_text(L->drag_x + SET_BOX + 8, L->drag_y, SET_DRAG_LBL, ui_color_black(),
+            ui_color_white());
     settings_draw_check(L->live_x, L->live_y + 1, settings_draft.livescroll,
                         HIT_SCROLL);
     if (focus == HIT_SCROLL) {
         ui_draw_focus_outline(L->live_x, L->live_y + 1, SET_BOX, SET_BOX,
                               UI_DEFAULT_RING);
     }
-    ui_text(L->live_x + SET_BOX + 8, L->live_y, SET_SCROLL_LBL, GrBlack(), GrWhite());
+    ui_text(L->live_x + SET_BOX + 8, L->live_y, SET_SCROLL_LBL, ui_color_black(),
+            ui_color_white());
 }
 
 static void
@@ -398,18 +400,18 @@ settings_minutes_move(UiWindow *w, const SetLay *L, int mx)
 }
 
 int
-settings_minutes_key(UiWindow *w, GrEvent *ev)
+settings_minutes_key(UiWindow *w, const UiInputEvent *ev)
 {
     long k;
 
-    k = ev->p1;
-    if (k == GrKey_Return || k == '\r' || k == '\n') {
+    k = ev->key;
+    if (k == UI_KEY_RETURN || k == '\r' || k == '\n') {
         settings_minutes_edit(settings_draft.savermin, 1);
-    } else if (k == GrKey_Up || k == GrKey_Down || k == '+' || k == '-') {
+    } else if (k == UI_KEY_UP || k == UI_KEY_DOWN || k == '+' || k == '-') {
         settings_minutes_edit(
-            settings_draft.savermin + ((k == GrKey_Up || k == '+') ? 1 : -1), 1);
+            settings_draft.savermin + ((k == UI_KEY_UP || k == '+') ? 1 : -1), 1);
     } else {
-        if (!ui_field_event(g_minutes_text, &g_minutes_field, ev)) return 0;
+        if (!ui_field_input(g_minutes_text, &g_minutes_field, ev)) return 0;
         settings_draft.savermin = plat_clamp_int(atoi(g_minutes_text), 1, 60);
     }
     settings_invalidate(w);

@@ -2,6 +2,23 @@
 #include <string.h>
 #include <mgrxcolr.h>
 #include "ui/finderui.h"
+#include "ui/font_backend.h"
+
+_Static_assert(__builtin_types_compatible_p(UiColor, GrColor), "Native color ABI");
+_Static_assert(sizeof(UiColor) == 4, "Native color size");
+_Static_assert(UI_COLOR_TRANSPARENT == GrNOCOLOR, "Native transparent pixel");
+
+int
+ui_screen_width(void)
+{
+    return GrScreenX();
+}
+
+int
+ui_screen_height(void)
+{
+    return GrScreenY();
+}
 
 int
 ui_in_rect(int x, int y, int rx, int ry, int rw, int rh)
@@ -129,6 +146,12 @@ ui_clip_pop(void)
                g_clip_x2[g_clip_n - 1], g_clip_y2[g_clip_n - 1]);
 }
 
+void
+ui_clip_get(int *x1, int *y1, int *x2, int *y2)
+{
+    GrGetClipBox(x1, y1, x2, y2);
+}
+
 int
 ui_clip_hits(int x1, int y1, int x2, int y2)
 {
@@ -152,15 +175,29 @@ ui_clip_hits(int x1, int y1, int x2, int y2)
 }
 
 void
+ui_fill_rect(int x1, int y1, int x2, int y2, GrColor c)
+{
+    GrFilledBox(x1, y1, x2, y2, c);
+}
+
+void
+ui_draw_scanline(int x, int y, const GrColor *pixels, int width)
+{
+    if (width > 0) {
+        GrPutScanline(x, x + width - 1, y, pixels, GrWRITE);
+    }
+}
+
+void
 ui_fill_white(int x1, int y1, int x2, int y2)
 {
-    GrFilledBox(x1, y1, x2, y2, GrWhite());
+    ui_fill_rect(x1, y1, x2, y2, GrWhite());
 }
 
 void
 ui_fill_black(int x1, int y1, int x2, int y2)
 {
-    GrFilledBox(x1, y1, x2, y2, GrBlack());
+    ui_fill_rect(x1, y1, x2, y2, GrBlack());
 }
 
 GrColor
@@ -173,7 +210,7 @@ ui_shadow_color(void)
 void
 ui_fill_shadow(int x1, int y1, int x2, int y2)
 {
-    GrFilledBox(x1, y1, x2, y2, ui_shadow_color());
+    ui_fill_rect(x1, y1, x2, y2, ui_shadow_color());
 }
 
 void
@@ -203,6 +240,24 @@ void
 ui_rect(int x1, int y1, int x2, int y2, GrColor c)
 {
     GrBox(x1, y1, x2, y2, c);
+}
+
+void
+ui_line(int x1, int y1, int x2, int y2, GrColor c)
+{
+    GrLine(x1, y1, x2, y2, c);
+}
+
+void
+ui_hline(int x1, int x2, int y, GrColor c)
+{
+    GrHLine(x1, x2, y, c);
+}
+
+void
+ui_vline(int x, int y1, int y2, GrColor c)
+{
+    GrVLine(x, y1, y2, c);
 }
 
 static void
@@ -235,6 +290,96 @@ ui_text(int x, int y, const char *s, GrColor fg, GrColor bg)
     ui_text_font(&GrFont_PC8x14, x, y, s, fg, bg);
 }
 
+static GrFont *
+text_face(UiFontFace face)
+{
+    switch (face) {
+    case UI_FONT_PC6X8:
+        return &GrFont_PC6x8;
+    case UI_FONT_PC8X8:
+        return &GrFont_PC8x8;
+    case UI_FONT_PC8X14:
+        return &GrFont_PC8x14;
+    case UI_FONT_PC8X14T:
+        return &GrFont_PC8x14t;
+    }
+    return &GrFont_PC8x14;
+}
+
+void
+ui_text_face(UiFontFace face, int x, int y, const char *s, UiColor fg, UiColor bg)
+{
+    ui_text_font(text_face(face), x, y, s, fg, bg);
+}
+
+void
+ui_field_set_face(UiTextField *field, UiFontFace face)
+{
+    field->face = text_face(face);
+}
+
+void
+ui_draw_group_face(int x, int y, int w, int h, const char *title, UiFontFace face)
+{
+    ui_draw_group_font(x, y, w, h, title, text_face(face));
+}
+
+void
+ui_draw_button_face(int x, int y, int w, int h, const char *label, int pressed,
+                    int is_default, UiFontFace face)
+{
+    ui_draw_button_font(x, y, w, h, label, pressed, is_default, text_face(face));
+}
+
+void
+ui_draw_button_face_disabled(int x, int y, int w, int h, const char *label,
+                             UiFontFace face)
+{
+    ui_draw_button_font_disabled(x, y, w, h, label, text_face(face));
+}
+
+int
+ui_text_measure(UiFontFace face, const char *s, int len)
+{
+    if (s == NULL || len <= 0) {
+        return 0;
+    }
+    return GrFontStringWidth(text_face(face), s, len, GR_BYTE_TEXT);
+}
+
+void
+ui_draw_list_heading(int x, int y, int right, const char *label, int sorted,
+                     int descending)
+{
+    enum { PAD = 4, ARROW_WIDTH = 5, ARROW_GAP = 3 };
+    int arrow_x, show_arrow, text_x, text_right, width, row, half;
+    GrColor ink;
+
+    ink = GrBlack();
+    arrow_x = right - PAD - ARROW_WIDTH;
+    show_arrow = sorted && arrow_x >= x + PAD;
+    text_x = x + PAD;
+    text_right = show_arrow ? arrow_x - ARROW_GAP : right - PAD;
+    if (text_x < text_right) {
+        ui_clip_push(text_x, y + 3, text_right - 1, y + 12);
+        ui_text_face(UI_FONT_PC8X8, text_x, y + 3, label, ink, GrWhite());
+        if (sorted) {
+            width = ui_text_measure(UI_FONT_PC8X8, label, (int)strlen(label));
+            if (width > 0) {
+                GrLine(text_x, y + 12, text_x + width - 1, y + 12, ink);
+            }
+        }
+        ui_clip_pop();
+    }
+    if (show_arrow) {
+        for (row = 0; row < 3; row++) {
+            half = descending ? 2 - row : row;
+            GrLine(arrow_x + 2 - half, y + 6 + row, arrow_x + 2 + half, y + 6 + row,
+                   ink);
+        }
+    }
+}
+
 void
 ui_text_center(int cx, int y, const char *s, GrColor fg, GrColor bg)
 {
@@ -253,7 +398,7 @@ ui_text_width(const char *s)
     if (s == NULL) {
         return 0;
     }
-    return GrFontStringWidth(&GrFont_PC8x14, s, (int)strlen(s), GR_BYTE_TEXT);
+    return ui_text_measure(UI_FONT_PC8X14, s, (int)strlen(s));
 }
 
 int

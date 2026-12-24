@@ -14,3 +14,5 @@ curl https://curl.se/download/curl-8.23.0.tar.xz 2990916 f28835fef6d894c0559d5db
 mbedtls https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2 5473689 d207524bd8f9dfb5fbf7f4a1997e636f a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6
 watt32 https://codeload.github.com/gvanem/Watt-32/tar.gz/9dab1c237f5e3b2c3139aaf4248236cb6dec570c 15733061 ab4cf593327577c4cedbec87a28df820 dd9e100c594957b6c9781f300eed8cfc51403895c2fa6cc0454b591f06c87daa
 dosbox-automation https://github.com/dosbox-automation/dosbox-automation/releases/download/v0.85.1/dosbox-automation-0.85.1-7567ec4-linux-x86_64.tar.xz 130633980 2cf919bb02f65eacc7453d8a45082f31 d205021daf20435e9bee7c305af08ee30e74717aef6cc3db4144a1e6364207c9
+# FFmpeg 5.1.4 verified by live download for the silent video probe.
+ffmpeg https://ffmpeg.org/releases/ffmpeg-5.1.4.tar.xz 10009968 a79dca39a2a52a295a43954a9ee56a55 54383bb890a1cd62580e9f1eaa8081203196ed53bde9e98fb6b0004423f49063

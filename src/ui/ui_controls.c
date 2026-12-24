@@ -1,15 +1,24 @@
 #include <mgrxkeys.h>
 
 #include "ui/finderui.h"
+#include "ui/input_backend.h"
 #include "res/resources.h"
+
+int
+ui_input_tab_direction(const UiInputEvent *ev)
+{
+    if (ev->modifiers & (GRKBS_CTRL | GRKBS_ALT)) return 0;
+    if (ev->key == GrKey_BackTab) return -1;
+    if (ev->key != GrKey_Tab && ev->key != '\t') return 0;
+    return (ev->modifiers & GRKBS_SHIFT) ? -1 : 1;
+}
 
 int
 ui_tab_direction(const GrEvent *ev)
 {
-    if (ev->kbstat & (GRKBS_CTRL | GRKBS_ALT)) return 0;
-    if (ev->p1 == GrKey_BackTab) return -1;
-    if (ev->p1 != GrKey_Tab && ev->p1 != '\t') return 0;
-    return (ev->kbstat & GRKBS_SHIFT) ? -1 : 1;
+    UiInputEvent input = ui_input_from_event(ev);
+
+    return ui_input_tab_direction(&input);
 }
 
 int
@@ -81,7 +90,10 @@ ui_choice_navigate(long key, int count, int *row)
 int
 ui_choice_release(int row, int opening_press, int over_button)
 {
-    if (opening_press && (over_button || row == 0)) return UI_CHOICE_KEEP;
+    if (row == UI_CHOICE_SCROLL_UP || row == UI_CHOICE_SCROLL_DOWN
+        || (opening_press && (over_button || row == 0))) {
+        return UI_CHOICE_KEEP;
+    }
     return row;
 }
 
@@ -119,20 +131,27 @@ ui_draw_checkbox(int x, int y, int size, int on, int pressed)
     }
 }
 
+int
+ui_slider_offset(int length, unsigned long value, unsigned long maximum)
+{
+    int span;
+
+    if (length <= UI_SLIDER_THUMB || !maximum) return 0;
+    span = length - UI_SLIDER_THUMB;
+    if (value >= maximum) return span;
+    /* Avoid overflow even when unsigned long is 64 bits. */
+    return (int)((long double)value * span / maximum);
+}
+
 void
 ui_draw_slider(int x, int y, int length, int vertical, unsigned long value,
                unsigned long maximum)
 {
-    int span, pos, thumb;
+    int pos, thumb;
 
     if (length < 1) return;
     thumb = length < UI_SLIDER_THUMB ? length : UI_SLIDER_THUMB;
-    span = length - thumb;
-    if (value > maximum) {
-        value = maximum;
-    }
-    /* long double also avoids overflow when host unsigned long is 64 bits. */
-    pos = maximum ? (int)((long double)value * span / maximum) : 0;
+    pos = ui_slider_offset(length, value, maximum);
     if (vertical) {
         GrLine(x + 10, y, x + 10, y + length - 1, GrBlack());
         ui_fill_white(x + 2, y + pos, x + 17, y + pos + thumb - 1);
@@ -268,6 +287,113 @@ ui_draw_popup_disabled(int x, int y, int w, int h, const char *label)
 }
 
 int
+ui_popup_scroll_hit(const UiBox *box, int mx, int my)
+{
+    if (ui_in_rect(mx, my, box->x + 1, box->y + 1, box->w - 2, UI_POPUP_SCROLL_H)) {
+        return UI_CHOICE_SCROLL_UP;
+    }
+    if (ui_in_rect(mx, my, box->x + 1, box->y + box->h - 1 - UI_POPUP_SCROLL_H,
+                   box->w - 2, UI_POPUP_SCROLL_H)) {
+        return UI_CHOICE_SCROLL_DOWN;
+    }
+    return -1;
+}
+
+static void
+draw_scroll_arrow(int x, int center_y, int dir, int enabled)
+{
+    int row, y, px;
+
+    for (row = 0; row < 4; row++) {
+        y = center_y + dir * (row - 2);
+        if (enabled) {
+            GrLine(x - row, y, x + row, y, GrBlack());
+        } else {
+            for (px = x - row; px <= x + row; px++) {
+                if ((px + y) % 2 == 0) GrPlot(px, y, GrBlack());
+            }
+        }
+    }
+}
+
+void
+ui_draw_popup_scroll(const UiBox *box, int can_up, int can_down)
+{
+    int x;
+
+    x = box->x + box->w / 2;
+    draw_scroll_arrow(x, box->y + 1 + UI_POPUP_SCROLL_H / 2, 1, can_up);
+    draw_scroll_arrow(x, box->y + box->h - 1 - UI_POPUP_SCROLL_H / 2, -1, can_down);
+}
+
+int
+ui_choice_popup_scroll(int hit, int count, int rows, int *top)
+{
+    if (hit == UI_CHOICE_SCROLL_UP) {
+        if (*top > 0) (*top)--;
+        return 1;
+    }
+    if (hit == UI_CHOICE_SCROLL_DOWN) {
+        if (*top < count - rows) (*top)++;
+        return 1;
+    }
+    return 0;
+}
+
+void
+ui_choice_popup_reveal(int row, int rows, int *top)
+{
+    if (row < 0 || rows < 1) return;
+    if (row < *top) {
+        *top = row;
+    } else if (row >= *top + rows) {
+        *top = row - rows + 1;
+    }
+}
+
+int
+ui_choice_popup_layout(UiBox *box, int screen_w, int screen_h, int row_h, int count)
+{
+    int right, bottom, rows, reserved;
+
+    right = screen_w - UI_SHADOW;
+    bottom = screen_h - UI_SHADOW;
+    if (row_h < 1 || right < 3 || bottom - UI_MENUBAR_H < row_h + 2 || count < 1) {
+        box->h = 0;
+        return 0;
+    }
+    rows = (bottom - UI_MENUBAR_H - 2) / row_h;
+    reserved = 0;
+    if (count > rows) {
+        reserved = 2 * UI_POPUP_SCROLL_H;
+        rows = (bottom - UI_MENUBAR_H - 2 - reserved) / row_h;
+        if (rows < 1) {
+            box->h = 0;
+            return 0;
+        }
+    } else {
+        rows = count;
+    }
+    if (box->w > right) {
+        box->w = right;
+    }
+    if (box->x > right - box->w) {
+        box->x = right - box->w;
+    }
+    if (box->x < 0) {
+        box->x = 0;
+    }
+    box->h = rows * row_h + 2 + reserved;
+    if (box->y > bottom - box->h) {
+        box->y = bottom - box->h;
+    }
+    if (box->y < UI_MENUBAR_H) {
+        box->y = UI_MENUBAR_H;
+    }
+    return rows;
+}
+
+int
 ui_choice_row_at(int x, int y, int w, int row_h, int count, int top, int rows, int mx,
                  int my)
 {
@@ -279,15 +405,32 @@ ui_choice_row_at(int x, int y, int w, int row_h, int count, int top, int rows, i
     return row < count ? row : -1;
 }
 
+int
+ui_choice_popup_hit(const UiBox *box, int row_h, int count, int top, int rows, int mx,
+                    int my)
+{
+    int y, hit;
+
+    y = box->y;
+    if (count > rows) {
+        hit = ui_popup_scroll_hit(box, mx, my);
+        if (hit != -1) return hit;
+        y += UI_POPUP_SCROLL_H;
+    }
+    return ui_choice_row_at(box->x, y, box->w, row_h, count, top, rows, mx, my);
+}
+
 static void
 draw_choice_list(int x, int y, int w, int row_h, int count, int top, int rows,
                  int selected, int hilite, UiChoiceLabel label, void *ctx, int shadow)
 {
-    int i, iy, h, on, gh, lx;
+    int i, iy, h, on, gh, lx, margin;
+    UiBox box;
     GrColor fg, bg;
 
     if (w < 3 || row_h < 1 || rows < 1 || top < 0) return;
-    h = rows * row_h + 2;
+    margin = shadow && count > rows ? UI_POPUP_SCROLL_H : 0;
+    h = rows * row_h + 2 + 2 * margin;
     if (shadow) {
         ui_drop_shadow(x, y, w, h);
     }
@@ -295,9 +438,13 @@ draw_choice_list(int x, int y, int w, int row_h, int count, int top, int rows,
     GrBox(x, y, x + w - 1, y + h - 1, GrBlack());
     gh = ui_check_glyph_h();
     lx = x + 2 + ui_check_glyph_w() + 2;
-    ui_clip_push(x + 1, y + 1, x + w - 2, y + h - 2);
+    if (margin != 0) {
+        box = (UiBox){.x = x, .y = y, .w = w, .h = h};
+        ui_draw_popup_scroll(&box, top > 0, top < count - rows);
+    }
+    ui_clip_push(x + 1, y + 1 + margin, x + w - 2, y + h - 2 - margin);
     for (i = top; i < count && i - top < rows; i++) {
-        iy = y + 1 + (i - top) * row_h;
+        iy = y + 1 + margin + (i - top) * row_h;
         on = i == hilite;
         fg = on ? GrWhite() : GrBlack();
         bg = on ? GrBlack() : GrWhite();

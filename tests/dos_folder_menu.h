@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include "host/app_module.h"
 #include "platform/plat.h"
+#include "platform/plat_input.h"
 #include "shell/app.h"
 #include "shell/folder_state.h"
 #include "shell/menus.h"
@@ -72,7 +73,7 @@ folder_menu_responsive(FILE *report, int slot)
         ui_frame();
         work = plat_msec() - started;
         if (work > peak) peak = work;
-        GrSleep(8);
+        plat_pause_ms(8);
     }
     open_with = 0;
     for (i = 0; i < menu->nitems; i++) {

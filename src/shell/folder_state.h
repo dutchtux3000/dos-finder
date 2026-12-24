@@ -46,8 +46,10 @@ void folder_state_release(FolderView *v);
 /* Reload clears selection; callers retaining it must snapshot names first. */
 int folder_state_reload(FolderView *v);
 void folder_state_sort(FolderView *v);
-/* Repeated list column reverses direction; entering list starts ascending. */
-void folder_state_choose_column(FolderView *v, int sort, int from_list);
+/* Repeated columns reverse direction in either view. */
+void folder_state_choose_column(FolderView *v, int sort);
+int folder_record_compare(const FolderRecord *a, const FolderRecord *b, int sort,
+                          int descending);
 /* pad_x and pad_y are the first icon's origin. Columns use pad_x. */
 void folder_state_layout_xy(FolderView *v, int pad_x, int pad_y, int cell_w, int cell_h,
                             int content_w);

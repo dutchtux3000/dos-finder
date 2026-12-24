@@ -3,12 +3,12 @@
 #include <string.h>
 #include "shell/folder_prefs.h"
 #include "shell/prefs.h"
+#include "fs/ini.h"
 #include "net/profile.h"
 #include "platform/plat.h"
 
 #define VIEW_KEY_N (3 * FS_PATH_N)
 #define VIEW_LINE_N (VIEW_KEY_N + 10)
-#define VIEW_SECTION "[Views]\n"
 
 static int
 removable_letter(int letter)
@@ -80,52 +80,53 @@ view_value_valid(const char *value)
 /* Stream the INI so memory use stays fixed as more folders are visited.
  * A save removes old entries for its key before writing any replacement. */
 static int
-read_views(FILE *in, FILE *out, const char *key, int remote_removable_only, char *value)
+read_views(FILE *in, IniWriter *out, const char *key, int remote_removable_only,
+           char *value)
 {
-    char line[VIEW_LINE_N], *eq;
-    size_t len, key_len;
-    int c, in_section, match;
+    char line[VIEW_LINE_N], *field;
+    size_t key_len;
+    int result, in_section, match;
 
     key_len = key != NULL ? strlen(key) : 0;
     in_section = 0;
-    while (fgets(line, sizeof(line), in) != NULL) {
-        len = strlen(line);
-        if (len == sizeof(line) - 1 && line[len - 1] != '\n') {
-            while ((c = fgetc(in)) != '\n' && c != EOF) {
-            }
+    while ((result = ini_read_line(in, line, sizeof(line))) != 0) {
+        if (result == -ENAMETOOLONG || result == -EINVAL) continue;
+        if (result < 0) return -result;
+        if (line[0] == '[') {
+            field = ini_section(line);
+            in_section = field != NULL && strcmp(field, "Views") == 0;
             continue;
         }
-        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
-            line[--len] = '\0';
-        }
-        if (line[0] == '[') {
-            in_section = strcmp(line, "[Views]") == 0;
-        }
         if (!in_section || line[0] == ';' || line[0] == '#') continue;
-        eq = strchr(line, '=');
-        if (eq == NULL || !view_value_valid(eq + 1)) continue;
+        field = ini_value(line);
+        if (field == NULL || !line[0] || strchr(line, '\r') != NULL
+            || !view_value_valid(field)) {
+            continue;
+        }
         if (key != NULL) {
-            match = (size_t)(eq - line) == key_len && memcmp(line, key, key_len) == 0;
+            match = (size_t)(field - line - 1) == key_len
+                    && memcmp(line, key, key_len) == 0;
         } else {
-            match = !remote_removable_only || line[0] == '@' || eq[6] == ','
-                    || (eq - line >= 3 && line[1] == ':' && removable_letter(line[0]));
+            match =
+                !remote_removable_only || line[0] == '@' || field[5] == ','
+                || (field - line >= 4 && line[1] == ':' && removable_letter(line[0]));
         }
         if (match) {
             if (value != NULL) {
-                memcpy(value, eq + 1, 5);
+                memcpy(value, field, 5);
                 value[5] = '\0';
             }
-        } else if (out != NULL && fprintf(out, "%s\n", line) < 0) {
-            return errno ? errno : EIO;
+        } else if (out != NULL) {
+            ini_write_key_value(out, line, field);
         }
     }
-    return ferror(in) ? (errno ? errno : EIO) : 0;
+    return 0;
 }
 
 static int
 read_view(const char *path, char *value)
 {
-    char key[VIEW_KEY_N], host[PLAT_PATH_N];
+    char key[VIEW_KEY_N], host[PLAT_PATH_N], backup[PLAT_PATH_N];
     unsigned long started;
     FILE *in;
     int error;
@@ -138,19 +139,16 @@ read_view(const char *path, char *value)
         error = view_host("VIEWS.INI", host);
     }
     if (!error) {
-        in = fopen(host, "r");
-        if (in == NULL && errno == ENOENT) {
-            error = view_host("VIEWS.BAK", host);
-            if (!error) {
-                in = fopen(host, "r");
-            }
-        }
-        if (in != NULL) {
-            error = read_views(in, NULL, key, 0, value);
-            if (fclose(in) != 0 && !error) {
-                error = errno ? errno : EIO;
-            }
-        } else if (!error && errno != ENOENT) {
+        error = view_host("VIEWS.BAK", backup);
+    }
+    if (!error) {
+        error = ini_open(host, backup, 0, &in);
+    }
+    if (error == ENOENT) {
+        error = 0;
+    } else if (!error) {
+        error = read_views(in, NULL, key, 0, value);
+        if (fclose(in) != 0 && !error) {
             error = errno ? errno : EIO;
         }
     }
@@ -185,92 +183,82 @@ folder_prefs_load(FolderView *view, int default_view)
     return found;
 }
 
+typedef struct ViewUpdate {
+    FILE *in;
+    const char *key;
+    const FolderView *view;
+    int remote_removable_only;
+} ViewUpdate;
+
 static int
-write_views(const char *host, const char *temp, const char *backup, const char *key,
+encode_views(IniWriter *out, void *context)
+{
+    ViewUpdate *change;
+    const FolderView *view;
+    char value[48];
+    int error;
+
+    change = context;
+    view = change->view;
+    ini_write_section(out, "Views");
+    error = 0;
+    if (change->in != NULL) {
+        error = read_views(change->in, out, change->key, change->remote_removable_only,
+                           NULL);
+        if (fclose(change->in) != 0 && !error) {
+            error = errno ? errno : EIO;
+        }
+        change->in = NULL;
+    }
+    if (!error && view != NULL) {
+        snprintf(
+            value, sizeof(value), "%d,%d,%d%s", view->view, view->sort, view->sort_dir,
+            change->key[0] != '@' && removable_letter(fs_volume_of(view->path)) ? ",R"
+                                                                                : "");
+        ini_write_key_value(out, change->key, value);
+    }
+    return error;
+}
+
+static int
+write_views(const char *host, const char *backup, const char *key,
             const FolderView *view, int remote_removable_only, int *changed)
 {
-    FILE *in, *out;
+    ViewUpdate change;
     char value[6] = {0};
-    int error, has_primary;
+    int error;
 
-    in = fopen(host, "r");
-    has_primary = in != NULL;
-    if (in == NULL && errno == ENOENT) {
-        in = fopen(backup, "r");
-    }
-    if (in == NULL && errno != ENOENT) return errno ? errno : EIO;
+    error = ini_open(host, backup, 0, &change.in);
+    if (error && error != ENOENT) return error;
     if (view == NULL) {
-        if (in == NULL) return 0;
-        error = read_views(in, NULL, key, remote_removable_only, value);
-        if (!error && value[0] && fseek(in, 0, SEEK_SET) != 0) {
+        if (change.in == NULL) return 0;
+        error = read_views(change.in, NULL, key, remote_removable_only, value);
+        if (!error && value[0] && fseek(change.in, 0, SEEK_SET) != 0) {
             error = errno ? errno : EIO;
         }
         if (error || !value[0]) {
-            if (fclose(in) != 0 && !error) {
+            if (fclose(change.in) != 0 && !error) {
                 error = errno ? errno : EIO;
             }
             return error;
         }
     }
-    out = fopen(temp, "w");
-    if (out == NULL) {
-        error = errno ? errno : EIO;
-        if (in != NULL) {
-            fclose(in);
-        }
-        return error;
-    }
-    error = fputs(VIEW_SECTION, out) == EOF ? (errno ? errno : EIO) : 0;
-    if (in != NULL) {
-        if (!error) {
-            error = read_views(in, out, key, remote_removable_only, NULL);
-        }
-        if (fclose(in) != 0 && !error) {
-            error = errno ? errno : EIO;
-        }
-    }
-    if (!error && view != NULL
-        && fprintf(out, "%s=%d,%d,%d%s\n", key, view->view, view->view ? view->sort : 0,
-                   view->view ? view->sort_dir : 0,
-                   key[0] != '@' && removable_letter(fs_volume_of(view->path)) ? ",R"
-                                                                               : "")
-               < 0) {
-        error = errno ? errno : EIO;
-    }
-    if (fclose(out) != 0 && !error) {
-        error = errno ? errno : EIO;
-    }
 
-    /* DOS rename requires a free destination. Preserve the previous INI
-     * in the backup, which can also be read after an interrupted save. */
-    if (!error && has_primary) {
-        if (remove(backup) != 0 && errno != ENOENT) {
-            error = errno;
-        }
-        if (!error && rename(host, backup) != 0) {
-            error = errno;
-        }
+    change.key = key;
+    change.view = view;
+    change.remote_removable_only = remote_removable_only;
+    error = ini_save(host, backup, 0, encode_views, &change);
+    if (change.in != NULL) {
+        fclose(change.in);
     }
-    if (!error && rename(temp, host) != 0) {
-        error = errno;
-        if (has_primary && rename(backup, host) != 0) {
-            plat_log("folder view rollback %s: error=%d (%s) backup=%s", host, errno,
-                     strerror(errno), backup);
-        }
-    }
-    if (error) {
-        remove(temp);
-    } else {
-        remove(backup);
-        *changed = 1;
-    }
+    *changed = !error;
     return error;
 }
 
 static int
 update_views(const char *path, const FolderView *replacement, int remote_removable_only)
 {
-    char key[VIEW_KEY_N], host[PLAT_PATH_N], temp[PLAT_PATH_N], backup[PLAT_PATH_N];
+    char key[VIEW_KEY_N], host[PLAT_PATH_N], backup[PLAT_PATH_N];
     const char *target;
     unsigned long started;
     int error, changed;
@@ -286,13 +274,10 @@ update_views(const char *path, const FolderView *replacement, int remote_removab
         error = view_host("VIEWS.INI", host);
     }
     if (!error) {
-        error = view_host("VIEWS.TMP", temp);
-    }
-    if (!error) {
         error = view_host("VIEWS.BAK", backup);
     }
     if (!error) {
-        error = write_views(host, temp, backup, path != NULL ? key : NULL, replacement,
+        error = write_views(host, backup, path != NULL ? key : NULL, replacement,
                             remote_removable_only, &changed);
     }
     plat_log_step(started, "folder view update %s: result=%s error=%d (%s)", target,
@@ -306,18 +291,17 @@ update_views(const char *path, const FolderView *replacement, int remote_removab
 int
 folder_prefs_save(const FolderView *view, int default_view)
 {
-    int is_default;
+    int is_default, default_list, default_sort;
 
     if (view->transient) return 0;
-    if (view->view == view->initial_view
-        && (view->view == 0
-            || (view->sort == view->initial_sort
-                && view->sort_dir == view->initial_sort_dir))) {
+    if (view->view == view->initial_view && view->sort == view->initial_sort
+        && view->sort_dir == view->initial_sort_dir) {
         return 0;
     }
-    is_default = view->view == 0 ? default_view == PREFS_FOLDER_VIEW_ICON
-                                 : default_view == view->sort + PREFS_FOLDER_VIEW_NAME
-                                       && view->sort_dir == 0;
+    default_list = default_view != PREFS_FOLDER_VIEW_ICON;
+    default_sort = default_list ? default_view - PREFS_FOLDER_VIEW_NAME : 0;
+    is_default =
+        view->view == default_list && view->sort == default_sort && view->sort_dir == 0;
     return update_views(view->path, is_default ? NULL : view, 0);
 }
 

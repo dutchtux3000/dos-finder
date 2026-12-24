@@ -6,10 +6,10 @@
 #include "ui/finderui.h"
 #include "host/activity.h"
 
-#undef GrScreenX
-#undef GrScreenY
-#define GrScreenX() 640
-#define GrScreenY() 480
+#undef UI_SCREEN_W
+#undef UI_SCREEN_H
+#define UI_SCREEN_W 640
+#define UI_SCREEN_H 480
 static void test_draw_button(int x, int y, int w, int h, const char *label, int pressed,
                              int is_default);
 #define ui_draw_button test_draw_button
@@ -27,6 +27,7 @@ static void test_draw_button(int x, int y, int w, int h, const char *label, int 
 #undef ui_draw_button
 
 const DfAppApiV1 viewer_app_v1 = {0};
+const DfAppApiV1 video_app_v1 = {0};
 const DfAppApiV1 kyushiki_app_v1 = {0};
 
 void
@@ -693,6 +694,11 @@ app_request_quit(void)
 {
 }
 void
+app_request_power(int reboot)
+{
+    (void)reboot;
+}
+void
 app_select_all(void)
 {
 }
@@ -733,9 +739,13 @@ app_clear_sel(void)
 {
 }
 void
-app_set_view(int view, int sort)
+app_set_view(int view)
 {
     (void)view;
+}
+void
+app_set_sort(int sort)
+{
     (void)sort;
 }
 int
@@ -1106,51 +1116,135 @@ plat_log(const char *fmt, ...)
 {
     (void)fmt;
 }
+static int audio_calls, audio_failure;
+
+int
+plat_opl_present(void)
+{
+    audio_calls++;
+    return 1;
+}
+
+void
+plat_opl_notes_off(void)
+{
+    audio_calls++;
+}
+
 int
 plat_audio_open(int rate, int channels, int bits, int frames, int *got)
 {
     (void)rate;
     (void)channels;
     (void)bits;
-    (void)frames;
-    if (got != NULL) {
-        *got = 0;
-    }
-    return 1;
+    audio_calls++;
+    *got = frames;
+    return audio_failure;
 }
+
 void
 plat_audio_close(void)
 {
+    audio_calls++;
 }
+long
+plat_audio_position_ms(void)
+{
+    return 125;
+}
+
 int
 plat_audio_ready(void)
 {
-    return 0;
+    audio_calls++;
+    return 1;
 }
 int
 plat_audio_write(const void *pcm, int bytes)
 {
     (void)pcm;
     (void)bytes;
-    return -1;
+    audio_calls++;
+    return 0;
 }
 int
 plat_audio_drain(void)
 {
-    return 0;
+    audio_calls++;
+    return 1;
 }
 void
 plat_audio_silence(void)
 {
+    audio_calls++;
 }
 void
 plat_audio_pause(void)
 {
+    audio_calls++;
 }
 void
 plat_audio_resume(void)
 {
+    audio_calls++;
 }
+
+static void
+check_audio_ownership(void)
+{
+    AppInstance *first, *second;
+    int32_t got;
+    int before;
+
+    first = calloc(1, sizeof(*first));
+    second = calloc(1, sizeof(*second));
+    assert(first && second);
+    first->id = app_module_new_owner();
+    second->id = app_module_new_owner();
+    g_call = first;
+    audio_failure = PLAT_AUDIO_NOCARD;
+    assert(host_api.audio_open(first->id, 22050, 1, 16, 512, &got)
+           == PLAT_AUDIO_NOCARD);
+    audio_failure = 0;
+    assert(host_api.audio_open(first->id, 22050, 1, 16, 512, &got) == 0 && got == 512);
+    assert(app_module_audio_position_ms(first->id) == 125);
+    host_api.audio_pause(first->id);
+    before = audio_calls;
+    assert(host_api.audio_open(first->id, 22050, 1, 16, 512, &got) == DF_APP_AUDIO_BUSY
+           && got == 0);
+    g_call = second;
+    assert(host_api.audio_open(second->id, 22050, 1, 16, 512, &got) == DF_APP_AUDIO_BUSY
+           && got == 0);
+    assert(app_module_audio_position_ms(first->id) < 0);
+    assert(app_module_audio_position_ms(second->id) < 0);
+    host_api.audio_close(first->id);
+    host_api.audio_close(second->id);
+    host_api.audio_silence(second->id);
+    host_api.audio_pause(second->id);
+    host_api.audio_resume(second->id);
+    assert(!host_api.audio_ready(second->id));
+    assert(host_api.audio_write(second->id, "xx", 2) < 0);
+    assert(host_api.audio_drain(second->id) < 0);
+    assert(audio_calls == before);
+    g_call = first;
+    host_api.audio_resume(first->id);
+    assert(host_api.audio_ready(first->id));
+    assert(host_api.audio_write(first->id, "xx", 2) == 0);
+    assert(host_api.audio_drain(first->id) == 1);
+    host_api.audio_silence(first->id);
+    assert(audio_calls == before + 5);
+    g_call = second;
+    assert(host_api.audio_open(second->id, 22050, 1, 16, 512, &got) == 0);
+    host_api.audio_close(second->id);
+    assert(host_api.audio_open(second->id, 22050, 1, 16, 512, &got) == 0);
+    g_call = NULL;
+    before = audio_calls;
+    release_instance(first);
+    assert(audio_calls == before);
+    release_instance(second);
+    assert(audio_calls == before + 1);
+}
+
 int
 fs_cd_audio(int letter, FsCdTrack *out, int max, int *n)
 {
@@ -2084,10 +2178,10 @@ main(void)
     menus_apply_front();
     assert(strcmp(test_ui.menus[2].title, "Image") == 0);
     assert(!test_ui.menus[2].items[0].disabled && !test_ui.menus[2].items[1].disabled);
-    assert(test_ui.menus[2].items[3].command == CMD_PIC_FULLSCREEN);
-    assert(strcmp(test_ui.menus[2].items[3].label, "Fullscreen") == 0);
-    assert(strcmp(test_ui.menus[2].items[4].label, "Slideshow") == 0);
-    assert(test_ui.menus[2].items[4].submenu && test_ui.submenu.nitems == 6);
+    assert(test_ui.menus[2].items[0].command == CMD_PIC_FULLSCREEN);
+    assert(strcmp(test_ui.menus[2].items[0].label, "Fullscreen") == 0);
+    assert(strcmp(test_ui.menus[2].items[1].label, "Slideshow") == 0);
+    assert(test_ui.menus[2].items[1].submenu && test_ui.submenu.nitems == 6);
     assert(strcmp(test_ui.submenu.items[0].label, "5 sec") == 0);
     assert(strcmp(test_ui.submenu.items[1].label, "10 sec") == 0);
     assert(strcmp(test_ui.submenu.items[2].label, "30 sec") == 0);
@@ -2111,9 +2205,9 @@ main(void)
     menus_handle_command(CMD_PIC_FULLSCREEN);
     assert(test_ui.fullscreen == w);
     menus_apply_front();
-    assert(strcmp(test_ui.menus[2].items[3].label, "Exit fullscreen") == 0);
-    assert(menus_shortcut_command(GrKey_Control_Left) == CMD_PIC_PREV);
-    assert(menus_shortcut_command(GrKey_Control_Right) == CMD_PIC_NEXT);
+    assert(strcmp(test_ui.menus[2].items[0].label, "Exit fullscreen") == 0);
+    assert(menus_shortcut_command('P') == CMD_PIC_PREV);
+    assert(menus_shortcut_command('N') == CMD_PIC_NEXT);
     menus_handle_command(CMD_PIC_PREV);
     assert(test_picture_direction == -1);
     menus_handle_command(CMD_PIC_NEXT);
@@ -2129,6 +2223,7 @@ main(void)
     app_module_collect();
     check_desktop_command();
     assert(test_ui.submenu.nitems == 0);
+    check_audio_ownership();
     puts("Calculator and Finder menu tests passed");
     return 0;
 }

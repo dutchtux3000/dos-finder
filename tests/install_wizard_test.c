@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <unistd.h>
 #include "apps/help/markdown.h"
+#include "ui/font_backend.h"
 
 /* Exercise the real page events without starting graphics or copying files. */
 #define main installer_program_main
@@ -583,6 +584,10 @@ test_drive_scroll(void)
 int
 main(void)
 {
+    UiTextField field = {0};
+
+    ui_field_set_face(&field, UI_FONT_PC8X14T);
+    assert(field.face == &GrFont_PC8x14t);
     test_options();
     test_pages();
     test_license();

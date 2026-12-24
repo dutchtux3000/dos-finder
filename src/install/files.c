@@ -269,6 +269,10 @@ optional_apps(const char *dir, char path[FS_PATH_N], char *missing, int missing_
     if (e != 0) {
         return e;
     }
+    e = require_bundle(path, "VIDEO.APP", "APPS/VIDEO.APP", missing, missing_n);
+    if (e != 0) {
+        return e;
+    }
     e = require_bundle(path, "CDPLAYER.APP", "APPS/CDPLAYER.APP", missing, missing_n);
     if (e != 0) {
         return e;

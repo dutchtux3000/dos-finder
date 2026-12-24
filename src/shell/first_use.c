@@ -29,7 +29,7 @@ first_use_show(void)
     }
     errno = 0;
     result = prefs_mark_first_help_seen();
-    error = errno;
+    error = result != 0 ? errno : 0;
     plat_log_step(started, "first use help: window=%d save FINDER.INI=%d error=%d (%s)",
                   slot, result, error, error != 0 ? strerror(error) : "none");
 }

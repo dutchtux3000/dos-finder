@@ -3,7 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <mgrxkeys.h>
 #include "apps/viewer/viewer.h"
 #include "host/app_module.h"
 #include "internal.h"
@@ -692,20 +691,20 @@ draw_header(UiWindow *w)
     layout(w, b);
     snprintf(percent, sizeof(percent), "%d%%", v->percent);
     if (!v->searching) {
-        ui_text_font(&GrFont_PC6x8, b[PERCENT].x - HEADER_GROUP - 6 * (int)strlen(mode),
-                     b[PERCENT].y + LABEL_Y, mode, GrBlack(), GrWhite());
+        ui_text_face(UI_FONT_PC6X8, b[PERCENT].x - HEADER_GROUP - 6 * (int)strlen(mode),
+                     b[PERCENT].y + LABEL_Y, mode, ui_color_black(), ui_color_white());
     }
     for (i = v->searching ? QUERY : PERCENT; i <= PERCENT; i++) {
         if (i == QUERY) {
-            ui_text_font(&GrFont_PC6x8, b[i].x - HEADER_GAP - 6 * 6, b[i].y + LABEL_Y,
-                         "Search", GrBlack(), GrWhite());
+            ui_text_face(UI_FONT_PC6X8, b[i].x - HEADER_GAP - 6 * 6, b[i].y + LABEL_Y,
+                         "Search", ui_color_black(), ui_color_white());
             v->field.focused = active && v->focus == QUERY;
             ui_field_draw(b[i].x, b[i].y, b[i].width, CONTROL_H, v->query, &v->field);
             v->field.focused = v->focus == QUERY;
             continue;
         }
-        ui_draw_button_font(b[i].x, b[i].y, b[i].width, CONTROL_H, labels[i],
-                            v->pressed == i && v->inside, FINDER_FALSE, &GrFont_PC6x8);
+        ui_draw_button_face(b[i].x, b[i].y, b[i].width, CONTROL_H, labels[i],
+                            v->pressed == i && v->inside, FINDER_FALSE, UI_FONT_PC6X8);
         if (active && v->focus == i) {
             ui_draw_focus_outline(b[i].x, b[i].y, b[i].width, CONTROL_H, 2);
         }
@@ -720,12 +719,14 @@ draw_content(UiWindow *w)
     int x, y, width, height, row, i, c, selected, hex, left, count, px;
     long pos, lo, hi;
     char address[16], pair[3], ch[2];
-    GrColor fg, bg;
+    UiColor black, white, fg, bg;
 
     measure(w);
     ui_window_scroll_rect(w, &x, &y, &width, &height);
+    black = ui_color_black();
+    white = ui_color_white();
     if (v->error) {
-        ui_text(x + PAD, y + 1, "Read failed. Reopen the file.", GrBlack(), GrWhite());
+        ui_text(x + PAD, y + 1, "Read failed. Reopen the file.", black, white);
         return;
     }
     lo = lower(v->anchor, v->caret);
@@ -738,17 +739,17 @@ draw_content(UiWindow *w)
         if (pos >= v->size) break;
         if (hex) {
             snprintf(address, sizeof(address), "%08lX:", (unsigned long)pos);
-            ui_text(x, y + 1, address, GrBlack(), GrWhite());
-            ui_text(x + HEX_MIDDLE * CELL, y + 1, "|", GrBlack(), GrWhite());
-            ui_text(x + HEX_LAST * CELL, y + 1, "|", GrBlack(), GrWhite());
+            ui_text(x, y + 1, address, black, white);
+            ui_text(x + HEX_MIDDLE * CELL, y + 1, "|", black, white);
+            ui_text(x + HEX_LAST * CELL, y + 1, "|", black, white);
         }
         count = lower(v->starts[row + 1] - pos, left + v->cols + 2);
         for (i = left; i < count; i++) {
             c = byte_at(v, pos + i);
             if (c < 0 || (v->mode == CMD_VIEWER_TEXT && newline(c))) break;
             selected = pos + i >= lo && pos + i < hi;
-            fg = selected ? GrWhite() : GrBlack();
-            bg = selected ? GrBlack() : GrWhite();
+            fg = selected ? white : black;
+            bg = selected ? black : white;
             if (hex) {
                 pair[0] = digits[c >> 4];
                 pair[1] = digits[c & 15];
@@ -760,8 +761,8 @@ draw_content(UiWindow *w)
                 if (v->mode == CMD_VIEWER_TEXT && c == '\t') {
                     ui_text(px, y + 1, " ", fg, bg);
                 } else {
-                    GrFilledBox(px, y + 1, px + 7, y + 14, bg);
-                    GrFilledBox(px + 1, y + 4, px + 6, y + 12, fg);
+                    ui_fill_rect(px, y + 1, px + 7, y + 14, bg);
+                    ui_fill_rect(px + 1, y + 4, px + 6, y + 12, fg);
                 }
             } else {
                 ch[0] = (char)c;
@@ -823,10 +824,10 @@ activate(UiWindow *w, int part)
 }
 
 static int
-capture(UiWindow *w, GrEvent *ev)
+capture(UiWindow *w, const UiInputEvent *ev)
 {
     Viewer *v = w->model;
-    int key = ev->p1, step = ui_tab_direction(ev);
+    int key = ev->key, step = ui_input_tab_direction(ev);
     int first = v->searching ? QUERY : PERCENT;
 
     if (step) {
@@ -837,16 +838,16 @@ capture(UiWindow *w, GrEvent *ev)
         } else {
             set_focus(v, v->focus + step);
         }
-    } else if (key == GrKey_Escape && v->searching) {
+    } else if (key == UI_KEY_ESCAPE && v->searching) {
         v->searching = FINDER_FALSE;
         set_focus(v, BODY);
     } else if (v->focus == QUERY) {
-        if (key == GrKey_Return || key == '\n') {
-            find_match(w, ev->kbstat & GRKBS_SHIFT ? -1 : 1);
-        } else if (!ui_field_event(v->query, &v->field, ev)) {
+        if (key == UI_KEY_RETURN || key == '\n') {
+            find_match(w, ev->modifiers & UI_MOD_SHIFT ? -1 : 1);
+        } else if (!ui_field_input(v->query, &v->field, ev)) {
             return FINDER_FALSE;
         }
-    } else if (v->focus != BODY && (key == GrKey_Return || key == GrKey_Space)) {
+    } else if (v->focus != BODY && (key == UI_KEY_RETURN || key == UI_KEY_SPACE)) {
         activate(w, v->focus);
     } else {
         return FINDER_FALSE;
@@ -856,24 +857,24 @@ capture(UiWindow *w, GrEvent *ev)
 }
 
 static int
-events(UiWindow *w, GrEvent *ev)
+events(UiWindow *w, const UiInputEvent *ev)
 {
     Viewer *v = w->model;
     UiState *ui = ui_get();
     Button b[PERCENT + 1];
-    int mx = ev->p2, my = ev->p3, part, x, y, width, height;
+    int mx = ev->x, my = ev->y, part, x, y, width, height;
 
     measure(w);
-    if (ev->type == GREV_KEY) {
-        if (ev->p1 == GrKey_Home || ev->p1 == GrKey_End) {
-            jump(w, ev->p1 == GrKey_End ? v->size : 0, FINDER_FALSE);
+    if (ev->type == UI_INPUT_KEY) {
+        if (ev->key == UI_KEY_HOME || ev->key == UI_KEY_END) {
+            jump(w, ev->key == UI_KEY_END ? v->size : 0, FINDER_FALSE);
             return FINDER_TRUE;
         }
-        return ui_scroll_key(w, ev);
+        return ui_input_scroll_key(w, ev);
     }
     layout(w, b);
     part = hit_button(w, mx, my);
-    if (ev->type == GREV_MMOVE) {
+    if (ev->type == UI_INPUT_MOTION) {
         if (ui->tracking == UI_TRACK_BTN) {
             v->inside = part == v->pressed;
         } else if (v->focus == QUERY) {
@@ -881,7 +882,7 @@ events(UiWindow *w, GrEvent *ev)
         } else {
             v->caret = point(w, mx, my);
         }
-    } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
+    } else if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_DOWN) {
         ui_window_scroll_rect(w, &x, &y, &width, &height);
         if (!part && !ui_in_rect(mx, my, x, y, width, height)) return FINDER_FALSE;
         set_focus(v, part);
@@ -889,10 +890,10 @@ events(UiWindow *w, GrEvent *ev)
         ui->tracking = UI_TRACK_CARET;
         if (part == QUERY) {
             ui_field_press(v->query, &v->field, mx, my, ui_field_text_x(b[QUERY].x),
-                           ev->time, (ev->kbstat & GRKBS_SHIFT) != 0);
+                           ev->time, (ev->modifiers & UI_MOD_SHIFT) != 0);
         } else if (part == BODY) {
             v->caret = point(w, mx, my);
-            if (!(ev->kbstat & GRKBS_SHIFT)) {
+            if (!(ev->modifiers & UI_MOD_SHIFT)) {
                 v->anchor = v->caret;
             }
         } else {
@@ -900,7 +901,7 @@ events(UiWindow *w, GrEvent *ev)
             v->inside = FINDER_TRUE;
             ui->tracking = UI_TRACK_BTN;
         }
-    } else if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_RELEASED) {
+    } else if (ev->type == UI_INPUT_BUTTON && ev->button == UI_BUTTON_LEFT_UP) {
         int pressed = v->pressed;
 
         v->pressed = BODY;
@@ -1029,15 +1030,15 @@ open_window(const char *path, uint32_t doc)
     w->fixed_top = UI_INFOSTRIP_H;
     w->draw_header = draw_header;
     w->draw_content = draw_content;
-    w->event_content = events;
-    w->capture_key = capture;
+    ui_window_set_input(w, events);
+    ui_window_set_key_input(w, capture);
     w->edit_field = edit_field;
     w->ibeam_at = ibeam;
     w->on_wheel = wheel;
     w->step_vertical = step_rows;
     v->wrap = FINDER_TRUE;
     ui_field_set(v->query, &v->field, "", FINDER_FALSE, sizeof(v->query));
-    v->field.face = &GrFont_PC6x8;
+    ui_field_set_face(&v->field, UI_FONT_PC6X8);
     v->field.cell_w = 6;
     v->field.cell_h = 8;
     set_focus(v, BODY);

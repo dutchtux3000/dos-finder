@@ -19,6 +19,7 @@ app.png          app
 document.png     document
 file.png         file
 image.png        image
+movie.png        movie
 sound.png        sound
 midi.png         midi
 zip.png          zip

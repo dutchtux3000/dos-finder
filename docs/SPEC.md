@@ -48,7 +48,7 @@ Authoritative pictures: [references/ui/](references/ui/). Shared chrome and widg
 ### Desktop and windows
 
 - Full-screen desktop (default 50% checkerboard; Settings can change the pattern and background color); 20 px white menu bar with 1 px black rule.
-- Menus: Apple-position original **12×12 DF monogram**, File, Edit, View, Window, and Special. View: by Icon / by Name / by Size / by Kind / by Date (list view per folder window; default icon). Editor frontmost: File, Edit, and Window. A picture in front uses File and Image. A sound window in front uses File and Controls: Play or Pause (Space) and Stop (Ctrl+S). A CD window in front uses File, Controls, and Tracks. File Open lists the CD-ROM drives. Tracks lists the playable tracks of the selected drive. Track information opens Info, including from a folder or from Search. Window lists the open windows and raises the one you choose.
+- Menus: Apple-position original **12×12 DF monogram**, File, Edit, View, Window, and Special. View offers Icon view and List view for folders, followed by a separator and sort commands for either layout or for desktop folders and files. Editor frontmost: File, Edit, and Window. A picture in front uses File and Image. A sound window in front uses File and Controls: Play or Pause (Space) and Stop (Ctrl+S). A CD window in front uses File, Controls, and Tracks. File Open lists the CD-ROM drives. Tracks lists the playable tracks of the selected drive. Track information opens Info, including from a folder or from Search. Window lists the open windows and raises the one you choose.
 - Desktop icons, right column: live volumes labeled from the disk (`C: (MS-DOS)`), `DESKTOP` folder items, Trash at the bottom.
 - Overlapping windows. Active title bar striped; inactive white. Close box, zoom box (folder/document; fills the screen below the menu bar with a 2 px margin, click again restores), grow box, 16 px scrollbars. Title-bar drag and the grow box draw a dotted XOR outline and apply it on release. Finder Settings can show the window itself while it is dragged or resized, and can keep a folder, picture, document, license text, or Open/Save list still until a scrollbar thumb is released.
 - Selected icons: invert 32×32 + invert label (black lozenge, white text). List-view selection inverts the full row.
@@ -56,7 +56,7 @@ Authoritative pictures: [references/ui/](references/ui/). Shared chrome and widg
 
 ### File manager (Step 3)
 
-- Double-click folder or volume → folder window of that path. Default **icon view**; View menu or column headers switch that window to **list view** (Name / Size / Kind / Date).
+- Double-click a folder or volume to open its folder window. The factory default is **Icon view**. Choose **View → List view** for the details list. Click a column header or choose a sort from the View menu to change the order.
 - New Folder: prompt for an 8.3 name, prefilled with `NEWFOLDR`, then create that folder. Cancel or an empty name creates nothing. An existing name Alerts. Select the new icon.
 - Duplicate: `NAME.001`…`999` (files and directories).
 - Rename: File → Rename… (F2). **One** selected file or folder. Prompt dialog with an 8.3 name field (Cancel / Rename). Volumes, Trash, and the Desktop folder cannot be renamed. Existing dest name Alerts; does not overwrite.
