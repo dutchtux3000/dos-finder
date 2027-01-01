@@ -144,6 +144,9 @@ const char *plat_sandbox(void);
 
 int plat_list_drives(char *letters, int max);
 int plat_drive_kind(int letter);
+int plat_local_drive(int letter);
+unsigned long plat_floppy_serial(int letter);
+int plat_find_sidecar(const char *dir, char *spelling);
 /* Open the CD-ROM tray (simulated on Linux), keeping the drive listed.
  * 0 on success, -1 with errno on failure. Never closes the tray. */
 int plat_eject(int letter);
@@ -207,8 +210,10 @@ int plat_media_label(int letter, char *out, int n);
 
 /* 0 on success. *attrs receives PLAT_ATTR_* bits only. */
 int plat_get_attrs(const char *host, int *attrs);
-/* Writes those bits and leaves every other DOS attribute as it was.
- * 0 on success. */
+/* Writes the PLAT_ATTR_* bits in attrs and leaves every other DOS
+ * attribute as it was. Directory, volume, and reserved bits are not
+ * written: MS-DOS and DOSLFN reject the call when they are set, and
+ * the filesystem keeps the directory bit on a folder. 0 on success. */
 int plat_set_attrs(const char *host, int attrs);
 /* 1 when the item is read-only, 0 when it is writable, -1 on error. */
 int plat_readonly(const char *host);

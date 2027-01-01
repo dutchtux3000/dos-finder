@@ -86,3 +86,26 @@ volumes do not offer the same attribute controls as ordinary files.
 Close Info with its close box. Use **F2** in the [folder](folder.md) to
 rename an item, rather than trying to edit an Info label. To inspect another
 item, select it in a folder or [Search](search.md) and request Info again.
+
+## Comments
+
+On hard disks and floppies, click in Comment or use Tab to reach it.
+Press Enter for a new line. Select text to copy, cut or replace it.
+Use Ctrl+Z to undo and Ctrl+Y to redo. Long lines wrap on screen.
+You can see up to six lines at once. Scroll to read longer comments.
+
+Finder saves your changes when you switch to another window, click the
+desktop, close Info or quit. If saving fails, your changes stay in Info.
+Check the disk and try again. Discard drops unsaved changes.
+
+Comments are stored in the containing folder's DESCRIPT.ION file. A
+folder's own comment is in its parent. Finder creates the hidden file
+when needed. Clear the text to remove a comment. Finder removes the
+file when no records or other data remain. [Search](search.md) matches
+these comments in Search in text.
+
+A CD, a file inside a ZIP archive or an FTP folder shows Comment only
+when DESCRIPT.ION is present. You can select and copy these comments.
+Write-protected descriptions and Unicode files marked with a byte order
+mark are also read only. Use DOS text for editing. Some Unicode characters
+appear as question marks.

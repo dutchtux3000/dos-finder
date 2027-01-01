@@ -40,6 +40,27 @@ See [General Shortcuts](shortcuts.md) for shared keys.
 ## Size and navigation
 Use the **Image** menu to choose a display size.
 
+Large JPEGs open in Fit screen. Finder reads a smaller preview first.
+Zoom in to load more detail. Press Esc during loading to keep the
+previous view. If memory runs low, Finder can enlarge the preview
+instead. Image information always shows the original dimensions.
+
+Finder keeps temporary data for one large baseline or progressive JPEG
+so it can show detail just for the area in the window. Scrolling keeps
+the part still in view and loads the newly exposed edges. If you see the
+enlarged preview after memory runs low, choose the size again to retry.
+
+Finder uses RAM first and sets aside 1 MB when calculating how much
+to use. If the data does not fit, Finder uses temporary files.
+When you zoom or scroll, Finder reads the rows it needs and keeps
+recently viewed rows in RAM. The files can be much larger than the JPEG.
+They stay open even at full size. Close the picture to free the space.
+Opening another large JPEG also releases the previous temporary data.
+
+If temporary space runs out, Finder can still open most baseline JPEGs
+and reread the file when you zoom in. For progressive JPEGs, check
+free space and write access in your temporary folder, then try again.
+
 Scrollbars and the wheel move through an image larger than the view.
 Drag the grow box to make the window smaller. It cannot grow past the
 picture at the size you chose. Half size, full size, and double size use

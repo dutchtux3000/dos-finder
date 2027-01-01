@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "apps/kyushiki/kyu_pic.h"
+#include "apps/kyushiki/wrp_picfmt.h"
 
 /* MQ interval lives in the high half of a 32-bit register. Three body
  * bytes are loaded, then shifted up by 8. An LPS renorm starts at Qe. */
@@ -18,7 +18,7 @@ static unsigned char g_lps[94];
 static int g_mq_ready;
 
 static void
-mq_init(void)
+wrp_mq_init(void)
 {
     static const unsigned short st[47][4] = {
         {0x5601, 1, 1, 1},   {0x3401, 2, 6, 0},   {0x1801, 3, 9, 0},
@@ -53,7 +53,7 @@ mq_init(void)
     g_mq_ready = 1;
 }
 
-typedef struct MqDec {
+typedef struct WrpMqDec {
     const unsigned char *in;
     long len;
     long pos;
@@ -62,10 +62,10 @@ typedef struct MqDec {
     int ct;
     int end;
     unsigned char *st;
-} MqDec;
+} WrpMqDec;
 
 static unsigned int
-mq_next(MqDec *d)
+wrp_mq_next(WrpMqDec *d)
 {
     if (d->pos >= d->len) {
         d->end++;
@@ -75,27 +75,27 @@ mq_next(MqDec *d)
 }
 
 static void
-mq_byte_in(MqDec *d)
+wrp_mq_byte_in(WrpMqDec *d)
 {
-    d->c |= mq_next(d) << 8;
+    d->c |= wrp_mq_next(d) << 8;
     d->ct = 8;
 }
 
 static void
-mq_renorm_mps(MqDec *d)
+wrp_mq_renorm_mps(WrpMqDec *d)
 {
     while ((d->a & 0x80000000u) == 0) {
         d->a <<= 1;
         d->c <<= 1;
         d->ct--;
         if (d->ct == 0) {
-            mq_byte_in(d);
+            wrp_mq_byte_in(d);
         }
     }
 }
 
 static int
-mq_shift_count(unsigned short q)
+wrp_mq_shift_count(unsigned short q)
 {
     int n;
 
@@ -108,13 +108,13 @@ mq_shift_count(unsigned short q)
 }
 
 static void
-mq_renorm_lps(MqDec *d, int shifts)
+wrp_mq_renorm_lps(WrpMqDec *d, int shifts)
 {
     while (shifts >= d->ct) {
         d->a <<= (unsigned)d->ct;
         d->c <<= (unsigned)d->ct;
         shifts -= d->ct;
-        mq_byte_in(d);
+        wrp_mq_byte_in(d);
     }
     if (shifts > 0) {
         d->a <<= (unsigned)shifts;
@@ -124,7 +124,7 @@ mq_renorm_lps(MqDec *d, int shifts)
 }
 
 static int
-mq_bit(MqDec *d, int cx)
+wrp_mq_bit(WrpMqDec *d, int cx)
 {
     unsigned char s;
     unsigned int q;
@@ -142,7 +142,7 @@ mq_bit(MqDec *d, int cx)
             out = (s & 1) ^ 1;
         }
         d->a = q;
-        mq_renorm_lps(d, mq_shift_count(g_qe[s]));
+        wrp_mq_renorm_lps(d, wrp_mq_shift_count(g_qe[s]));
     } else {
         d->c -= q;
         if ((d->a & 0x80000000u) != 0) {
@@ -155,32 +155,32 @@ mq_bit(MqDec *d, int cx)
             d->st[cx] = g_mps[s];
             out = s & 1;
         }
-        mq_renorm_mps(d);
+        wrp_mq_renorm_mps(d);
     }
     return out;
 }
 
 static int
-be16(const unsigned char *p)
+wrp_be16(const unsigned char *p)
 {
     return ((int)p[0] << 8) | (int)p[1];
 }
 
 static int
-size_ok(int w, int h)
+wrp_size_ok(int w, int h)
 {
     return w >= 1 && h >= 1 && w <= 4096 && h <= 8192;
 }
 
 static int
-need(const unsigned char *in, long n, long p, long k)
+wrp_need(const unsigned char *in, long n, long p, long k)
 {
     (void)in;
     return p >= 0 && k >= 0 && p <= n && k <= n - p;
 }
 
 void
-kyu_pic_free(KyuPic *pic)
+wrp_pic_free(WrpPic *pic)
 {
     if (pic == NULL) {
         return;
@@ -191,7 +191,7 @@ kyu_pic_free(KyuPic *pic)
 }
 
 static int
-decode_ab8(const unsigned char *in, long n, KyuPic *pic)
+wrp_decode_ab8(const unsigned char *in, long n, WrpPic *pic)
 {
     int w, h, nc, kind, length, dist;
     long p, i, total, k;
@@ -200,10 +200,10 @@ decode_ab8(const unsigned char *in, long n, KyuPic *pic)
     if (n < 10 || in[0] != 'A' || in[1] != 'B' || in[2] != '8' || in[3] != '1') {
         return -1;
     }
-    w = be16(in + 4);
-    h = be16(in + 6);
+    w = wrp_be16(in + 4);
+    h = wrp_be16(in + 6);
     nc = (int)in[8] + 1;
-    if (!size_ok(w, h) || nc < 1 || nc > 256 || !need(in, n, 9, 3L * nc)) {
+    if (!wrp_size_ok(w, h) || nc < 1 || nc > 256 || !wrp_need(in, n, 9, 3L * nc)) {
         return -1;
     }
     total = (long)w * (long)h;
@@ -220,7 +220,7 @@ decode_ab8(const unsigned char *in, long n, KyuPic *pic)
     while (i < total) {
         int c;
 
-        if (!need(in, n, p, 1)) {
+        if (!wrp_need(in, n, p, 1)) {
             free(pix);
             free(pal);
             return -1;
@@ -238,7 +238,7 @@ decode_ab8(const unsigned char *in, long n, KyuPic *pic)
             kind = 1;
             length = (c & 63) + 1;
             if ((c & 63) == 63) {
-                if (!need(in, n, p, 2)) {
+                if (!wrp_need(in, n, p, 2)) {
                     free(pix);
                     free(pal);
                     return -1;
@@ -251,7 +251,7 @@ decode_ab8(const unsigned char *in, long n, KyuPic *pic)
             kind = 2;
             length = (c & 63) + 1;
             if ((c & 63) == 63) {
-                if (!need(in, n, p, 2)) {
+                if (!wrp_need(in, n, p, 2)) {
                     free(pix);
                     free(pal);
                     return -1;
@@ -262,7 +262,7 @@ decode_ab8(const unsigned char *in, long n, KyuPic *pic)
             break;
         default:
             if ((c & 0x20) == 0) {
-                if (!need(in, n, p, 1)) {
+                if (!wrp_need(in, n, p, 1)) {
                     free(pix);
                     free(pal);
                     return -1;
@@ -272,7 +272,7 @@ decode_ab8(const unsigned char *in, long n, KyuPic *pic)
                 dist = (int)in[p] + 1;
                 p++;
             } else {
-                if (!need(in, n, p, 2)) {
+                if (!wrp_need(in, n, p, 2)) {
                     free(pix);
                     free(pal);
                     return -1;
@@ -282,7 +282,7 @@ decode_ab8(const unsigned char *in, long n, KyuPic *pic)
                 dist = ((int)in[p] << 8) + (int)in[p + 1] + 1;
                 p += 2;
                 if ((c & 31) == 31) {
-                    if (!need(in, n, p, 1)) {
+                    if (!wrp_need(in, n, p, 1)) {
                         free(pix);
                         free(pal);
                         return -1;
@@ -299,7 +299,7 @@ decode_ab8(const unsigned char *in, long n, KyuPic *pic)
             return -1;
         }
         if (kind == 0) {
-            if (!need(in, n, p, length)) {
+            if (!wrp_need(in, n, p, length)) {
                 free(pix);
                 free(pal);
                 return -1;
@@ -341,7 +341,7 @@ decode_ab8(const unsigned char *in, long n, KyuPic *pic)
     }
     pic->w = w;
     pic->h = h;
-    pic->kind = KYU_PIC_INDEX;
+    pic->kind = WRP_PIC_INDEX;
     pic->colors = nc;
     pic->pal = pal;
     pic->pix = pix;
@@ -349,7 +349,7 @@ decode_ab8(const unsigned char *in, long n, KyuPic *pic)
 }
 
 static int
-decode_abm(const unsigned char *in, long n, KyuPic *pic)
+wrp_decode_abm(const unsigned char *in, long n, WrpPic *pic)
 {
     int w, h, bpl, kind, length, dist;
     long p, i, total, k;
@@ -359,9 +359,9 @@ decode_abm(const unsigned char *in, long n, KyuPic *pic)
         || in[8] != 1) {
         return -1;
     }
-    w = be16(in + 4);
-    h = be16(in + 6);
-    if (!size_ok(w, h)) {
+    w = wrp_be16(in + 4);
+    h = wrp_be16(in + 6);
+    if (!wrp_size_ok(w, h)) {
         return -1;
     }
     bpl = (w + 7) / 8;
@@ -376,7 +376,7 @@ decode_abm(const unsigned char *in, long n, KyuPic *pic)
     while (i < total) {
         int c;
 
-        if (!need(in, n, p, 1)) {
+        if (!wrp_need(in, n, p, 1)) {
             free(bits);
             return -1;
         }
@@ -399,7 +399,7 @@ decode_abm(const unsigned char *in, long n, KyuPic *pic)
             break;
         default:
             if ((c & 0x20) == 0) {
-                if (!need(in, n, p, 1)) {
+                if (!wrp_need(in, n, p, 1)) {
                     free(bits);
                     return -1;
                 }
@@ -408,7 +408,7 @@ decode_abm(const unsigned char *in, long n, KyuPic *pic)
                 dist = (int)in[p] + 1;
                 p++;
             } else {
-                if (!need(in, n, p, 2)) {
+                if (!wrp_need(in, n, p, 2)) {
                     free(bits);
                     return -1;
                 }
@@ -424,7 +424,7 @@ decode_abm(const unsigned char *in, long n, KyuPic *pic)
             return -1;
         }
         if (kind == 0) {
-            if (!need(in, n, p, length)) {
+            if (!wrp_need(in, n, p, length)) {
                 free(bits);
                 return -1;
             }
@@ -455,14 +455,14 @@ decode_abm(const unsigned char *in, long n, KyuPic *pic)
     }
     pic->w = w;
     pic->h = h;
-    pic->kind = KYU_PIC_BITS;
+    pic->kind = WRP_PIC_BITS;
     pic->colors = 2;
     pic->pix = bits;
     return 0;
 }
 
 static int
-px_at(const unsigned char *row, int w, int x)
+wrp_px_at(const unsigned char *row, int w, int x)
 {
     if (row == NULL || x < 0 || x >= w) {
         return 0;
@@ -471,36 +471,36 @@ px_at(const unsigned char *row, int w, int x)
 }
 
 static int
-pix_ctx(const unsigned char *cur, const unsigned char *up, const unsigned char *up2,
-        int w, int x)
+wrp_pix_ctx(const unsigned char *cur, const unsigned char *up, const unsigned char *up2,
+            int w, int x)
 {
     int c, i, k;
 
     c = 0;
     for (i = 0; i < 4; i++) {
-        c |= px_at(cur, w, x - 1 - i) << i;
+        c |= wrp_px_at(cur, w, x - 1 - i) << i;
     }
     for (k = 0; k < 5; k++) {
-        c |= px_at(up, w, x - 2 + k) << (4 + 2 * k);
-        c |= px_at(up2, w, x - 2 + k) << (5 + 2 * k);
+        c |= wrp_px_at(up, w, x - 2 + k) << (4 + 2 * k);
+        c |= wrp_px_at(up2, w, x - 2 + k) << (5 + 2 * k);
     }
     return c;
 }
 
 static int
-decode_abm3(const unsigned char *in, long n, KyuPic *pic)
+wrp_decode_abm3(const unsigned char *in, long n, WrpPic *pic)
 {
     int w, h, bpl, y, prev, xb, x;
     unsigned char *bits, *zero, *fa, *fc, *up, *up2, *swap;
-    MqDec d;
+    WrpMqDec d;
 
     if (n < 10 || in[0] != 'A' || in[1] != 'B' || in[2] != 'M' || in[3] != '3'
         || in[8] != 1) {
         return -1;
     }
-    w = be16(in + 4);
-    h = be16(in + 6);
-    if (!size_ok(w, h)) {
+    w = wrp_be16(in + 4);
+    h = wrp_be16(in + 6);
+    if (!wrp_size_ok(w, h)) {
         return -1;
     }
     bpl = (w + 7) / 8;
@@ -517,7 +517,7 @@ decode_abm3(const unsigned char *in, long n, KyuPic *pic)
         free(d.st);
         return -1;
     }
-    mq_init();
+    wrp_mq_init();
     memset(fa, 1, (size_t)bpl + 2);
     memset(fc, 1, (size_t)bpl + 2);
     for (x = ABM3_BYTE; x < ABM3_NCTX; x++) {
@@ -530,7 +530,7 @@ decode_abm3(const unsigned char *in, long n, KyuPic *pic)
     d.c = 0;
     d.end = 0;
     for (x = 0; x < 3; x++) {
-        d.c = (d.c << 8) | mq_next(&d);
+        d.c = (d.c << 8) | wrp_mq_next(&d);
     }
     d.c <<= 8;
     d.ct = 8;
@@ -543,7 +543,7 @@ decode_abm3(const unsigned char *in, long n, KyuPic *pic)
         int same, white, bit, cx;
 
         cur = bits + (long)y * bpl;
-        same = mq_bit(&d, ABM3_ROW + prev);
+        same = wrp_mq_bit(&d, ABM3_ROW + prev);
         prev = same;
         if (same == 1) {
             memmove(cur, up, (size_t)bpl);
@@ -551,7 +551,7 @@ decode_abm3(const unsigned char *in, long n, KyuPic *pic)
                 fa[xb] = 1;
             }
         } else {
-            white = mq_bit(&d, ABM3_WHITE);
+            white = wrp_mq_bit(&d, ABM3_WHITE);
             if (white == 1) {
                 for (xb = 1; xb <= bpl; xb++) {
                     fa[xb] = 0;
@@ -564,7 +564,7 @@ decode_abm3(const unsigned char *in, long n, KyuPic *pic)
                     if (up[xb] == 0) {
                         cx |= 2;
                     }
-                    bit = mq_bit(&d, ABM3_BYTE + cx);
+                    bit = wrp_mq_bit(&d, ABM3_BYTE + cx);
                     fc[xb + 1] = (unsigned char)bit;
                     if (bit == 1) {
                         cur[xb] = up[xb];
@@ -575,7 +575,8 @@ decode_abm3(const unsigned char *in, long n, KyuPic *pic)
                         continue;
                     }
                     for (x = xb * 8; x < xb * 8 + 8 && x < w; x++) {
-                        if (mq_bit(&d, ABM3_PIX + pix_ctx(cur, up, up2, w, x)) == 1) {
+                        if (wrp_mq_bit(&d, ABM3_PIX + wrp_pix_ctx(cur, up, up2, w, x))
+                            == 1) {
                             cur[xb] = (unsigned char)(cur[xb] | (0x80 >> (x & 7)));
                         }
                     }
@@ -606,14 +607,14 @@ decode_abm3(const unsigned char *in, long n, KyuPic *pic)
     free(d.st);
     pic->w = w;
     pic->h = h;
-    pic->kind = KYU_PIC_BITS;
+    pic->kind = WRP_PIC_BITS;
     pic->colors = 2;
     pic->pix = bits;
     return 0;
 }
 
 int
-kyu_decode_picture(const unsigned char *in, long n, KyuPic *pic)
+wrp_decode_picture(const unsigned char *in, long n, WrpPic *pic)
 {
     int rc;
 
@@ -625,16 +626,16 @@ kyu_decode_picture(const unsigned char *in, long n, KyuPic *pic)
         return -1;
     }
     if (in[0] == 'A' && in[1] == 'B' && in[2] == '8') {
-        rc = decode_ab8(in, n, pic);
+        rc = wrp_decode_ab8(in, n, pic);
     } else if (in[0] == 'A' && in[1] == 'B' && in[2] == 'M' && in[3] == '3') {
-        rc = decode_abm3(in, n, pic);
+        rc = wrp_decode_abm3(in, n, pic);
     } else if (in[0] == 'A' && in[1] == 'B' && in[2] == 'M') {
-        rc = decode_abm(in, n, pic);
+        rc = wrp_decode_abm(in, n, pic);
     } else {
         rc = -1;
     }
     if (rc != 0) {
-        kyu_pic_free(pic);
+        wrp_pic_free(pic);
     }
     return rc;
 }

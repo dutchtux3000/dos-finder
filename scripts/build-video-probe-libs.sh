@@ -35,13 +35,13 @@ set -- "$@" \
 case "$profile" in
     video)
         set -- "$@" --enable-demuxer=avi,mpegps,mpegvideo,mov,flic \
-            --enable-decoder=mpeg1video,mpeg2video,cinepak,msvideo1,msrle,mjpeg,indeo3,mpeg4,flic,mp2,pcm_s16le,pcm_u8 \
+            --enable-decoder=mpeg1video,mpeg2video,cinepak,msvideo1,msrle,mjpeg,indeo3,mpeg4,flic,mp2,mp3,pcm_s16le,pcm_u8 \
             --enable-parser=mpegvideo,mpeg4video,mpegaudio
         ;;
     audio)
         output=$output-audio
         set -- "$@" --enable-demuxer=avi,mpegps \
-            --enable-decoder=mp2,pcm_s16le,pcm_u8 --enable-parser=mpegaudio
+            --enable-decoder=mp2,mp3,pcm_s16le,pcm_u8 --enable-parser=mpegaudio
         ;;
     *) exit 2 ;;
 esac

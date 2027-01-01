@@ -40,7 +40,7 @@ Source of truth: [DESIGN.md](DESIGN.md) § Key Decisions. Status: **Approved (20
 
 18. **Always generate mouse-move events.** `GrEventGenMmove(GR_GEN_MMOVE_ALWAYS)`.
 
-19. **Budgets and window cap.** Copy 32 KiB; editor `min(512 KiB, remaining/4)`; max 8 folder windows; 9th folder or 17th window Alerts **“Too many windows to open.”** and refuses.
+19. **Budgets and window cap.** Copy 32 KiB; editor `min(512 KiB, remaining/4)`; max 16 folder windows; 17th folder or 33rd window Alerts **“Too many windows to open.”** and refuses.
 
 20. **Application license.** MIT for DOS Finder source. Name MGRX (and CWSDPMI). Third-party libraries keep their own licenses. The About window’s **License and Attribution** button shows `LICENSE`, compiled into the program.
 

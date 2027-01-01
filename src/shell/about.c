@@ -1,6 +1,7 @@
 #include "res/resources.h"
 #include "shell/window.h"
 #include "apps/help/topics.h"
+#include "fs/fs.h"
 #include <stdio.h>
 #include <string.h>
 #include <mgrxkeys.h>
@@ -21,7 +22,7 @@
 #define LIC_TITLE "License and Attribution"
 #define ABOUT_BTN "License and Attribution"
 /* Copyright year in LICENSE. The version line stays PC8x14. */
-#define ABOUT_YEAR     "2026"
+#define ABOUT_YEAR     "2026-2027"
 #define ABOUT_ROW      12
 #define ABOUT_PAD_X    16
 #define ABOUT_ICON_Y   8
@@ -204,22 +205,6 @@ app_about_wake(long until)
     return until;
 }
 
-/* Use Finder's size scale, with a space and an explicit unit. */
-static void
-fmt_mem(unsigned long amount, int in_kb, char *buf, size_t n)
-{
-    char raw[32];
-    int number_len;
-
-    if (in_kb) {
-        fs_format_k(amount, raw, (int)sizeof(raw));
-    } else {
-        fs_format_size(amount, raw, (int)sizeof(raw));
-    }
-    number_len = (int)strspn(raw, "0123456789.");
-    snprintf(buf, n, "%.*s %s", number_len, raw, raw + number_len);
-}
-
 static void
 fmt_video(char *out, size_t n)
 {
@@ -326,10 +311,11 @@ draw_memory(int x, int y, int right, const PlatMemStats *stats)
     char values[3][32];
     int i, width, label_w, value_w, label_right, room;
 
-    fmt_mem(stats->physical_k, 1, values[0], sizeof(values[0]));
-    fmt_mem(stats->used_k, 1, values[1], sizeof(values[1]));
+    fs_format_memory(stats->physical_k, FINDER_TRUE, values[0], sizeof(values[0]));
+    fs_format_memory(stats->used_k, FINDER_TRUE, values[1], sizeof(values[1]));
     if (stats->have_virtual_available) {
-        fmt_mem(stats->virtual_available_k, 1, values[2], sizeof(values[2]));
+        fs_format_memory(stats->virtual_available_k, FINDER_TRUE, values[2],
+                         sizeof(values[2]));
     } else {
         strcpy(values[2], "Unavailable");
     }
@@ -459,7 +445,7 @@ draw_about_apps(UiWindow *w)
 
     ui_window_scroll_rect(w, &x, &y, &width, &height);
     shared = mem_shared_k(g_about_stats.used_k, g_about_apps, g_about_count);
-    fmt_mem(shared, 1, size, sizeof(size));
+    fs_format_memory(shared, FINDER_TRUE, size, sizeof(size));
     draw_app_row(x, y, width, "Finder and shared", size,
                  (unsigned long long)shared * 1024);
     ui_fill_scroll(x, y + UI_LIST_ROW_H - 1, x + width - 1, y + UI_LIST_ROW_H - 1);
@@ -467,7 +453,7 @@ draw_about_apps(UiWindow *w)
     i = w->scroll_y / UI_LIST_ROW_H;
     row_y = y + (i + 1) * UI_LIST_ROW_H - w->scroll_y;
     for (; i < g_about_count && row_y < y + height; i++, row_y += UI_LIST_ROW_H) {
-        fmt_mem(g_about_apps[i].bytes, 0, size, sizeof(size));
+        fs_format_memory(g_about_apps[i].bytes, FINDER_FALSE, size, sizeof(size));
         draw_app_row(x, row_y, width, g_about_apps[i].name, size,
                      g_about_apps[i].bytes);
     }
@@ -782,7 +768,7 @@ app_about(void)
     w->max_w = UI_ABOUT_W;
     w->min_h = UI_FRAME * 2 + UI_TITLEBAR_H + ABOUT_LIST_Y + 3 * UI_LIST_ROW_H;
     w->fixed_top = ABOUT_LIST_Y;
-    w->fixed_top_single_rule = 1;
+    w->fixed_top_rule = UI_HEADER_SINGLE;
     w->context_tag = HELP_ABOUT;
     w->draw_header = draw_about_header;
     w->draw_content = draw_about_apps;

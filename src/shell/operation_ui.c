@@ -105,6 +105,18 @@ hook_overwrite(void *ctx, const char *name, int many)
     return FS_OW_CANCEL;
 }
 
+static int
+hook_description(void *ctx, const char *path)
+{
+    char msg[200], name[FS_NAME_N];
+
+    (void)ctx;
+    if (fs_basename(path, name, sizeof(name))) return 0;
+    snprintf(msg, sizeof(msg),
+             "Replace the existing comment and description data for \"%.120s\"?", name);
+    return ui_confirm(msg, "Cancel", "Replace") == 2;
+}
+
 static void
 hook_moved(void *ctx, const char *from, const char *to)
 {
@@ -126,6 +138,7 @@ app_operation_hooks(void)
     h.update = hook_update;
     h.end = hook_end;
     h.overwrite = hook_overwrite;
+    h.replace_description = hook_description;
     h.blocking = hook_blocking;
     h.moved = hook_moved;
     return h;

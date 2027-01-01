@@ -111,24 +111,24 @@ PY
 fi
 
 # XLookupString turns Ctrl+2 into NUL and Ctrl+3 into ESC, and the
-# control table has no XK_0..XK_4, so those chords never arrive as
-# digits. Pass XK_0..XK_4 through as '0'..'4'. kbstat still has CTRL.
+# control table has no XK_0..XK_9, so those chords never arrive as
+# digits. Pass XK_0..XK_9 through as '0'..'9'. kbstat still has CTRL.
 # Ctrl+[ is also ESC from lookup, and Ctrl+] is 0x1D. Pass the
 # brackets from the keysym so a lookup that returns nothing still
 # delivers them. kbstat still has CTRL, which separates Ctrl+[ from Escape.
 if [ -f "$GREV" ]; then
-    if grep -q 'keysym <= XK_4' "$GREV"; then
+    if grep -q 'keysym <= XK_9' "$GREV"; then
         echo "patch-mgrx: Ctrl+digit keys already mapped"
-    elif grep -q 'keysym <= XK_3' "$GREV"; then
-        sed -i 's/keysym <= XK_3/keysym <= XK_4/g' "$GREV"
-        echo "patch-mgrx: map Ctrl+4 with the digit keys"
+    elif grep -q 'keysym <= XK_[34]' "$GREV"; then
+        sed -i 's/keysym <= XK_[34]/keysym <= XK_9/g' "$GREV"
+        echo "patch-mgrx: map all Ctrl+digit keys"
     else
         tmp=$GREV.tmp
         awk '
             /if \(\(count == 1\) && \(\(state & Mod1Mask\) == 0\)\) \{/ && !latin {
-                print "    /* Ctrl+0..4: pass the digit. X lookup yields NUL and ESC for 2 and 3. */"
+                print "    /* Ctrl+0..9: pass the digit. X lookup yields NUL and ESC for 2 and 3. */"
                 print "    if ((state & ControlMask) != 0 && (state & Mod1Mask) == 0 &&"
-                print "        keysym >= XK_0 && keysym <= XK_4) {"
+                print "        keysym >= XK_0 && keysym <= XK_9) {"
                 print "        *p1 = (long)(0x30 + (keysym - XK_0));"
                 print "        *p2 = 1;"
                 print "        return 1;"
@@ -136,9 +136,9 @@ if [ -f "$GREV" ]; then
                 latin = 1
             }
             /if \(\(\(status == XLookupChars\) \|\| \(status == XLookupBoth\)\)/ && !utf {
-                print "    /* Ctrl+0..4: pass the digit. X lookup yields NUL and ESC for 2 and 3. */"
+                print "    /* Ctrl+0..9: pass the digit. X lookup yields NUL and ESC for 2 and 3. */"
                 print "    if ((state & ControlMask) != 0 && (state & Mod1Mask) == 0 &&"
-                print "        keysym >= XK_0 && keysym <= XK_4) {"
+                print "        keysym >= XK_0 && keysym <= XK_9) {"
                 print "        *p1 = (long)(0x30 + (keysym - XK_0));"
                 print "        *p2 = 1;"
                 print "        return 1;"
@@ -148,7 +148,7 @@ if [ -f "$GREV" ]; then
             { print }
         ' "$GREV" > "$tmp"
         mv "$tmp" "$GREV"
-        echo "patch-mgrx: map Ctrl+0..4 to digit keys"
+        echo "patch-mgrx: map Ctrl+0..9 to digit keys"
     fi
 fi
 
@@ -159,7 +159,7 @@ if [ -f "$GREV" ]; then
         tmp=$GREV.tmp
         awk '
             { print }
-            /keysym <= XK_4\) \{/ { digit = 1; next }
+            /keysym <= XK_9\) \{/ { digit = 1; next }
             digit && /return 1;/ {
                 getline
                 print

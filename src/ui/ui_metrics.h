@@ -116,6 +116,8 @@ int ui_screen_height(void);
 #define UI_LIST_COL_SIZE     72
 #define UI_LIST_COL_KIND     98
 #define UI_LIST_COL_DATE     72
+#define UI_LIST_COMMENT_CHARS 64
+#define UI_LIST_COL_COMMENT  200
 #define UI_MENU_TITLE_GAP    12
 
 #endif

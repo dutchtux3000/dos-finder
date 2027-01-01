@@ -1,6 +1,7 @@
 #ifndef FINDER_APP_WINDOW_H
 #define FINDER_APP_WINDOW_H
 
+#include "fs/fs.h"
 #include "ui/finderui.h"
 #include "shell/types.h"
 
@@ -22,7 +23,7 @@ enum {
     UI_DROP_TRASH,
     UI_DROP_DESKTOP
 };
-#define APP_MAX_FOLDER_WINDOWS 8
+#define APP_MAX_FOLDER_WINDOWS FS_MAX_MODELS
 
 /* Finder window defaults and limits, shared by its installer and gallery. */
 int app_window_create(UiWindowKind kind, const char *title, int x, int y, int w, int h);

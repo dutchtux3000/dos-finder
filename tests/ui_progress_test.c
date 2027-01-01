@@ -1,6 +1,8 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+
+#include "platform/plat_input.h"
 #include "ui/finderui.h"
 
 #undef UI_SCREEN_W
@@ -11,7 +13,91 @@
 #undef GrWhite
 #define GrBlack() 0
 #define GrWhite() 1
+
+/* Distinguish the DOS non-yielding poll from normal MGRX idle reads. */
+static int polls, idle_reads, queued;
+
+static void
+poll_input(GrEvent *ev)
+{
+    polls++;
+    memset(ev, 0, sizeof(*ev));
+    ev->type = GREV_NULL;
+    if (queued) {
+        ev->type = GREV_KEY;
+        queued--;
+        ev->p1 = queued ? 'x' : 27;
+    }
+}
+
+int
+GrEventCheck(void)
+{
+    idle_reads++;
+    return queued != 0;
+}
+
+void
+GrEventRead(GrEvent *ev)
+{
+    idle_reads++;
+    poll_input(ev);
+}
+
+#undef plat_event_poll
+#define plat_event_poll poll_input
 #include "../src/ui/ui_progress.c"
+
+void
+ui_idle_tick(void)
+{
+}
+
+void
+ui_clock_refresh(void)
+{
+}
+
+int
+ui_filter_event(GrEvent *ev)
+{
+    (void)ev;
+    return 0;
+}
+
+int
+ui_perf_key(const GrEvent *ev)
+{
+    (void)ev;
+    return 0;
+}
+
+int
+ui_mem_key(const GrEvent *ev)
+{
+    (void)ev;
+    return 0;
+}
+
+int
+ui_wheel_dispatch(GrEvent *ev)
+{
+    (void)ev;
+    return 0;
+}
+
+void
+ui_pointer_position(int mx, int my)
+{
+    (void)mx;
+    (void)my;
+}
+
+int
+ui_in_rect(int x, int y, int rx, int ry, int rw, int rh)
+{
+    return x >= rx && x < rx + rw && y >= ry && y < ry + rh;
+}
 
 static UiState state;
 static unsigned char pixels[480][640];
@@ -159,6 +245,25 @@ GrMsecTime(void)
     return (long)fake_ms;
 }
 
+static void
+test_input(void)
+{
+    int before;
+
+    assert(ui_progress_message(&state, "Copying", "A.TXT", 0, 1, 0));
+    assert(polls == 1 && idle_reads == 0);
+    before = frames;
+    assert(!ui_progress_cancelled());
+    assert(polls == 2 && idle_reads == 0 && frames == before);
+
+    queued = 2;
+    assert(!ui_progress_cancelled() && queued == 0);
+    queued = 2;
+    assert(ui_progress_input(&state, 1));
+    assert(state.progress.cancelled && queued == 0 && idle_reads == 0);
+    ui_progress_end();
+}
+
 static void test_refresh(void);
 
 int
@@ -220,8 +325,9 @@ main(void)
     p->indeterminate = 1;
     assert(!progress_animate(2100));
     test_refresh();
+    test_input();
     puts(
-        "Progress: striped pixels, timing, rightward motion, fonts, determinate transition, and 500 ms refresh passed");
+        "Progress: striped pixels, timing, rightward motion, fonts, determinate transition, 500 ms refresh and non-blocking input passed");
     return 0;
 }
 

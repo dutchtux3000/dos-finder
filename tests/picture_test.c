@@ -1,3 +1,4 @@
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,12 +7,14 @@
 #include "apps/picture/piccodec.h"
 #include "apps/picture/picfmt.h"
 #include "apps/picture/picmeta.h"
+#include "apps/picture/picprog.h"
 
 #ifndef PCD_EXAMPLE
 #define PCD_EXAMPLE "docs/references/formats/example.pcd"
 #endif
 
 static int g_fail;
+static unsigned long physical_k = 16384, allocated_k = 5120;
 static unsigned long log_clock;
 static int capture_log;
 static char captured_log[4096];
@@ -122,10 +125,10 @@ void
 plat_mem_info(unsigned long *phys_k, unsigned long *used_k)
 {
     if (phys_k != NULL) {
-        *phys_k = 0;
+        *phys_k = physical_k;
     }
     if (used_k != NULL) {
-        *used_k = test_vm_kb();
+        *used_k = phys_k ? allocated_k : test_vm_kb();
     }
 }
 
@@ -730,12 +733,12 @@ expect_jpeg_rows(const unsigned char *data, long n, const unsigned char *rgba, i
     RowGrab grab;
     const PicCodec *codec;
     void *session;
-    unsigned long planes, count;
+    unsigned long count;
     int rw, rh, rc;
 
     memset(&grab, 0, sizeof(grab));
     session = NULL;
-    planes = 0;
+
     rw = 0;
     rh = 0;
     rc = pic_codec_acquire(PIC_FMT_JPG, &codec);
@@ -743,10 +746,10 @@ expect_jpeg_rows(const unsigned char *data, long n, const unsigned char *rgba, i
     if (rc != 0) {
         return;
     }
-    rc = codec->jpeg_decode(data, n, &rw, &rh, &planes, &session);
-    expect(rc == 0 && session != NULL && rw == w && rh == h && planes > 0, msg);
+    rc = codec->jpeg_decode(NULL, data, n, &rw, &rh, &session);
+    expect(rc == 0 && session != NULL && rw == w && rh == h, msg);
     if (rc == 0) {
-        rc = codec->jpeg_emit(session, grab_jpeg_row, &grab);
+        rc = codec->jpeg_emit(session, 8, 1, grab_jpeg_row, &grab);
         expect(rc == 0 && grab.bad == 0 && grab.px != NULL, msg);
         if (rc == 0 && grab.px != NULL && rgba != NULL) {
             count = (unsigned long)w * (unsigned long)h * 4ul;
@@ -888,44 +891,25 @@ test_stb(void)
     capture_log = 0;
     expect(rc == 0 && rgba != NULL, "jpeg memory log decodes");
     {
-        const char *plane;
-        const char *raster;
-        const char *release;
         unsigned long used;
 
-        plane = strstr(captured_log, "picture jpeg plane 0:");
-        raster = strstr(captured_log, "picture jpeg raster:");
-        release = strstr(captured_log, "picture jpeg plane release 0:");
-        expect(plane != NULL && raster != NULL && release != NULL && plane < raster
-                   && raster < release,
-               "jpeg memory steps follow the buffers");
-        expect(strstr(captured_log, "picture jpeg plane 1:") != NULL
-                   && strstr(captured_log, "picture jpeg plane 2:") != NULL,
-               "jpeg logs every color plane");
-        expect(strstr(captured_log, "picture jpeg coefficients") == NULL,
-               "baseline jpeg has no coefficient image");
-        expect(used_after(captured_log, "picture jpeg plane 0:", &used) && used > 0,
-               "jpeg plane step records used memory");
-        expect(used_after(captured_log, "picture jpeg raster:", &used) && used > 0,
-               "jpeg raster step records used memory");
-        expect(used_after(captured_log, "picture jpeg plane release 2:", &used)
-                   && used > 0,
-               "jpeg plane release records used memory");
+        expect(used_after(captured_log, "picture jpeg output:", &used) && used > 0,
+               "jpeg logs scanline memory");
+        expect(strstr(captured_log, "picture jpeg release:") != NULL,
+               "jpeg logs session release");
     }
     pic_rgba_free(rgba);
     {
         const PicCodec *codec;
         void *session;
         int rw, rh;
-        unsigned long planes;
 
         session = NULL;
-        planes = 0;
+
         rc = pic_codec_acquire(PIC_FMT_JPG, &codec);
         expect(rc == 0, "JPEG row decoder available for bad-header check");
         if (rc == 0) {
-            rc =
-                codec->jpeg_decode(png, (long)sizeof(png), &rw, &rh, &planes, &session);
+            rc = codec->jpeg_decode(NULL, png, (long)sizeof(png), &rw, &rh, &session);
             expect(rc != 0 && session == NULL, "png is not a jpeg session");
             codec->jpeg_close(session);
             pic_codec_release(PIC_FMT_JPG);
@@ -2818,6 +2802,406 @@ test_mono(void)
 
 /* Optional local calendar photo. Confirms a progressive file takes the
  * same pixels through the plane path as through the full raster. */
+#ifndef __DJGPP__
+static int full_disk, stores;
+static FILE *backing[4];
+
+static unsigned long backing_bytes;
+static int fail_read;
+
+size_t __real_fread(void *data, size_t size, size_t count, FILE *fp);
+size_t __wrap_fread(void *data, size_t size, size_t count, FILE *fp);
+
+size_t
+__wrap_fread(void *data, size_t size, size_t count, FILE *fp)
+{
+    int i;
+
+    for (i = 0; i < stores; i++) {
+        if (fp == backing[i]) {
+            if (fail_read) return 0;
+            backing_bytes += size * count;
+            break;
+        }
+    }
+    return __real_fread(data, size, count, fp);
+}
+
+FILE *__real_tmpfile(void);
+FILE *__wrap_tmpfile(void);
+int __real_fclose(FILE *fp);
+int __wrap_fclose(FILE *fp);
+
+FILE *
+__wrap_tmpfile(void)
+{
+    FILE *fp;
+
+    fp = full_disk ? fopen("/dev/full", "wb+") : __real_tmpfile();
+    if (fp && stores < 4) {
+        backing[stores++] = fp;
+    }
+    return fp;
+}
+
+int
+__wrap_fclose(FILE *fp)
+{
+    int i;
+
+    for (i = 0; i < stores; i++) {
+        if (fp == backing[i]) {
+            backing[i] = backing[--stores];
+            break;
+        }
+    }
+    return __real_fclose(fp);
+}
+
+static unsigned long
+jpeg_clock(void)
+{
+    return PIC_LOAD_SHOW_MS + 1;
+}
+
+static void
+cancel_jpeg(const PicLoadSnap *snap, int redraw, void *ctx)
+{
+    (void)redraw;
+    (void)ctx;
+    if (snap->cancelable && stores) {
+        pic_load_cancel();
+    }
+}
+
+static void
+check_region(const PicCodec *codec, void *session, int scale, RowGrab *ref, int x,
+             int y, int w, int h)
+{
+    RowGrab crop = {0};
+    int i, rc;
+
+    rc = codec->jpeg_region(session, scale, x, y, w, h, grab_jpeg_row, &crop);
+    expect(!rc && crop.px && crop.w == w && crop.h == h, "JPEG region dimensions");
+    if (!rc && crop.px && crop.w == w && crop.h == h) {
+        for (i = 0; i < h; i++) {
+            if (memcmp(crop.px + 4ul * i * w, ref->px + 4ul * ((i + y) * ref->w + x),
+                       4ul * w))
+                break;
+        }
+        expect(i == h, "JPEG region matches full raster");
+    }
+    pic_block_free(crop.px);
+}
+
+static void
+test_scaled_reuse(const char *path, int baseline, int spill)
+{
+    const PicCodec *codec = &pic_codec_jpeg;
+    FILE *fp;
+    void *session, *fresh;
+    RowGrab cached, reference;
+    int w, h, rc, scale, expected;
+
+    fp = fopen(path, "rb");
+    expect(fp != NULL, "patterned JPEG fixture");
+    if (!fp) return;
+    rc = codec->jpeg_decode(fp, NULL, 0, &w, &h, &session);
+    expect(!rc && w == (spill ? 303 : 53) && h == (spill ? 389 : 35),
+           "odd 4:2:0 JPEG header");
+    if (rc) {
+        fclose(fp);
+        return;
+    }
+    for (scale = 1; scale <= 8; scale++) {
+        memset(&cached, 0, sizeof(cached));
+        memset(&reference, 0, sizeof(reference));
+        expected = scale == 8 ? 0 : PIC_JPEG_REUSABLE;
+        if (scale == 1 && spill) {
+            physical_k = allocated_k + 1024 + 224;
+        }
+        rc = codec->jpeg_emit(session, scale, 1, grab_jpeg_row, &cached);
+        if (scale == 1) {
+            physical_k = 16384;
+            expect(stores == (spill ? 3 : 0), "patterned JPEG storage mode");
+            fclose(fp);
+        }
+        expect(rc == expected && cached.px, "upgrade without an input stream");
+        if (rc != expected || !cached.px) {
+            pic_block_free(cached.px);
+            break;
+        }
+        fp = fopen(path, "rb");
+        expect(fp != NULL, "reopen comparison source");
+        if (!fp) {
+            pic_block_free(cached.px);
+            break;
+        }
+        rc = codec->jpeg_decode(fp, NULL, 0, &w, &h, &fresh);
+        if (!rc) {
+            rc = codec->jpeg_emit(fresh, scale, 0, grab_jpeg_row, &reference);
+        }
+        expect(rc == (baseline ? 0 : expected) && reference.px
+                   && cached.w == reference.w && cached.h == reference.h
+                   && !memcmp(cached.px, reference.px, 4ul * cached.w * cached.h),
+               "reused coefficients match fresh output at every scale");
+        if (scale == 8) {
+            expect(cached.px[0] != cached.px[4 * 7], "AC detail survives 1/8 preview");
+        }
+        if (reference.px) {
+            int rw = reference.w, rh = reference.h;
+
+            check_region(codec, session, scale, &reference, rw - 1, rh - 1, 1, 1);
+            check_region(codec, session, scale, &reference, 1, 1, rw - 2, rh - 2);
+            check_region(codec, session, scale, &reference, rw / 2, rh / 2, rw - rw / 2,
+                         rh - rh / 2);
+            check_region(codec, session, scale, &reference, 0, 0, 2, 2);
+            if (scale == 8) {
+                RowGrab smaller = {0};
+
+                rc =
+                    codec->jpeg_region(session, 4, 2, 1, 7, 5, grab_jpeg_row, &smaller);
+                expect(!rc && smaller.px, "return to half-size after full-size");
+                pic_block_free(smaller.px);
+                check_region(codec, session, 8, &reference, 17, 7, 26, 19);
+            }
+        }
+        codec->jpeg_close(fresh);
+        fclose(fp);
+        pic_block_free(reference.px);
+        pic_block_free(cached.px);
+    }
+    codec->jpeg_close(session);
+}
+
+static void
+test_incremental_reads(void)
+{
+    const PicCodec *codec = &pic_codec_jpeg;
+    RowGrab preview = {0}, crop = {0};
+    FILE *fp = fopen("build/jpeg-test/LARGE.JPG", "rb");
+    void *session;
+    int w, h, rc;
+
+    expect(fp != NULL, "large progressive fixture opens");
+    if (!fp) return;
+    physical_k = 65536;
+    rc = codec->jpeg_decode(fp, NULL, 0, &w, &h, &session);
+    if (!rc) {
+        rc = codec->jpeg_emit(session, 1, 1, grab_jpeg_row, &preview);
+    }
+    fclose(fp);
+    physical_k = 16384;
+    expect(rc == PIC_JPEG_REUSABLE && preview.px && stores == 3,
+           "large progressive cache spills with 64 MiB installed");
+    if (rc == PIC_JPEG_REUSABLE && preview.px) {
+        backing_bytes = 0;
+        rc = codec->jpeg_region(session, 4, 0, 0, 618, 419, grab_jpeg_row, &crop);
+        expect(!rc && crop.px && backing_bytes > 0
+                   && backing_bytes < 15ul * 1024 * 1024,
+               "half-size zoom reads only intersecting coefficient strips");
+        pic_block_free(crop.px);
+        memset(&crop, 0, sizeof(crop));
+        backing_bytes = 0;
+        rc = codec->jpeg_region(session, 4, 0, 419, 618, 32, grab_jpeg_row, &crop);
+        expect(!rc && crop.px && backing_bytes > 0 && backing_bytes < 2ul * 1024 * 1024,
+               "32-row scroll has a small incremental read");
+        pic_block_free(crop.px);
+        memset(&crop, 0, sizeof(crop));
+        backing_bytes = 0;
+        check_region(codec, session, 1, &preview, 1, 0, 300, 112);
+        expect(!backing_bytes, "zooming back reuses previously loaded strips");
+        check_region(codec, session, 1, &preview, 10, 500, 300, 40);
+        expect(backing_bytes && backing_bytes < 7ul * 1024 * 1024,
+               "distant seek skips intervening coefficient rows");
+        backing_bytes = 0;
+        check_region(codec, session, 1, &preview, 0, 0, 300, 112);
+        expect(!backing_bytes, "return after a jump keeps recent rows");
+        fail_read = 1;
+        rc = codec->jpeg_region(session, 8, 0, 3100, 24, 10, grab_jpeg_row, &crop);
+        fail_read = 0;
+        expect(rc == -1 && strstr(pic_fail_text(), "temporary file"),
+               "failed incremental read reports a file error");
+        pic_block_free(crop.px);
+    }
+    codec->jpeg_close(session);
+    pic_block_free(preview.px);
+    expect(!stores, "failed region releases all backing files");
+}
+
+static void
+test_jpeg_budget(void)
+{
+    static const struct {
+        unsigned long physical, used, budget;
+        int files;
+    } cases[] = {
+        {16384, 5120, 10240, 3},
+        {65536, 5120, 59392, 0},
+        {65536, 55296, 9216, 3},
+        {16384, 15360, 0, 3},
+        {16384, 16385, 0, 3},
+        {0, 5120, 0, 3},
+        {ULONG_MAX, 0, LONG_MAX / 1024ul, 0},
+    };
+    const PicCodec *codec = &pic_codec_jpeg;
+    unsigned i;
+
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        RowGrab preview = {0};
+        FILE *fp = fopen("build/jpeg-test/BASE.JPG", "rb");
+        char marker[80];
+        void *session;
+        int w, h, rc;
+
+        expect(fp != NULL, "baseline budget fixture");
+        if (!fp) return;
+        rc = codec->jpeg_decode(fp, NULL, 0, &w, &h, &session);
+        /* Usage can change after the header, e.g. on cache eviction. */
+        physical_k = cases[i].physical;
+        allocated_k = cases[i].used;
+        captured_log[0] = 0;
+        capture_log = 1;
+        if (!rc) {
+            rc = codec->jpeg_emit(session, 2, 1, grab_jpeg_row, &preview);
+        }
+        capture_log = 0;
+        fclose(fp);
+        snprintf(marker, sizeof(marker), "picture jpeg budget: limit=%lukb ",
+                 cases[i].budget);
+        expect(strstr(captured_log, marker) != NULL,
+               "JPEG leaves one MiB of physical RAM");
+        expect(rc == PIC_JPEG_REUSABLE && preview.px && stores == cases[i].files,
+               "baseline storage follows current physical budget");
+        codec->jpeg_close(session);
+        pic_block_free(preview.px);
+        expect(!stores, "budget changes release all backing files");
+    }
+    physical_k = 16384;
+    allocated_k = 5120;
+}
+
+static void
+test_baseline_store(void)
+{
+    const PicCodec *codec = &pic_codec_jpeg;
+    FILE *fp;
+    void *session;
+    int pass, w, h, rc;
+
+    for (pass = 0; pass < 4; pass++) {
+        RowGrab preview = {0};
+
+        fp = fopen("build/jpeg-test/BASE.JPG", "rb");
+        expect(fp != NULL, "baseline fixture opens");
+        if (!fp) return;
+        full_disk = pass < 2;
+        if (pass == 2) {
+            pic_load_begin("cancel.jpg", 0);
+            pic_load_set_hooks(jpeg_clock, cancel_jpeg, NULL);
+            pic_load_set_cancelable(1);
+        }
+        rc = codec->jpeg_decode(fp, NULL, 0, &w, &h, &session);
+        expect(!rc && w == 3073 && h == 2049, "baseline original dimensions");
+        if (!rc) {
+            rc = codec->jpeg_emit(session, 2, pass != 1, grab_jpeg_row, &preview);
+        }
+        fclose(fp);
+        if (!pass) {
+            expect(rc == PIC_JPEG_RETRY_STREAM && stores,
+                   "baseline backing write failure requests a streaming retry");
+        } else if (pass == 1) {
+            expect(!rc && !stores && preview.px && preview.w == 769 && preview.h == 513
+                       && preview.px[0] == 128,
+                   "baseline preview streams with no temporary space");
+        } else if (pass == 2) {
+            expect(rc < 0 && rc != PIC_JPEG_RETRY_STREAM && pic_load_cancelled(),
+                   "baseline cancellation does not trigger a retry");
+            pic_load_end();
+            pic_load_set_hooks(NULL, NULL, NULL);
+        } else {
+            RowGrab edge = {0};
+
+            expect(rc == PIC_JPEG_REUSABLE && stores == 3 && preview.px,
+                   "baseline preview retains disk-backed coefficients");
+            if (rc == PIC_JPEG_REUSABLE) {
+                rc = codec->jpeg_region(session, 8, 3054, 2034, 19, 15, grab_jpeg_row,
+                                        &edge);
+                expect(!rc && edge.px && edge.w == 19 && edge.h == 15
+                           && edge.px[0] == 128 && edge.px[19 * 15 * 4 - 1] == 255,
+                       "baseline bottom right region after source closes");
+                pic_block_free(edge.px);
+                check_region(codec, session, 2, &preview, 1, 0, 9, 7);
+            }
+        }
+        codec->jpeg_close(session);
+        pic_block_free(preview.px);
+        expect(!stores, "baseline releases temporary files");
+    }
+}
+
+static void
+test_jpeg_stream(void)
+{
+    const PicCodec *codec = &pic_codec_jpeg;
+    FILE *fp;
+    void *session;
+    RowGrab grab;
+    int w, h, rc, pass;
+
+    for (pass = 0; pass < 4; pass++) {
+        memset(&grab, 0, sizeof(grab));
+        fp = fopen(pass == 3 ? "build/jpeg-test/RGB.JPG" : "build/jpeg-test/LARGE.JPG",
+                   "rb");
+        expect(fp != NULL, "generated JPEG exists");
+        if (!fp) return;
+        full_disk = pass == 0;
+        if (pass == 1) {
+            pic_load_begin("cancel.jpg", 0);
+            pic_load_set_hooks(jpeg_clock, cancel_jpeg, NULL);
+            pic_load_set_cancelable(1);
+        }
+        rc = codec->jpeg_decode(fp, NULL, 0, &w, &h, &session);
+        expect(!rc && w == (pass == 3 ? 37 : 5464) && h == (pass == 3 ? 19 : 8192),
+               "streaming original dimensions");
+        if (!rc) {
+            rc = codec->jpeg_emit(session, pass == 3 ? 5 : 1, 1, grab_jpeg_row, &grab);
+        }
+        if (full_disk) {
+            expect(rc == -1 && strstr(pic_fail_text(), "temporary file") && !grab.px,
+                   "full temporary disk reports a file error");
+        } else if (pass == 1) {
+            expect(rc && pic_load_cancelled() && !grab.px,
+                   "cancel during progressive input");
+            pic_load_end();
+            pic_load_set_hooks(NULL, NULL, NULL);
+        } else {
+            expect(rc == PIC_JPEG_REUSABLE && grab.px && grab.px[0] == 128
+                       && grab.px[3] == 255 && grab.w == (pass == 3 ? 24 : 683)
+                       && grab.h == (pass == 3 ? 12 : 1024),
+                   "progressive 4:2:0 and 4:4:4 recovery and scale rounding");
+        }
+        if (pass == 2 && rc == PIC_JPEG_REUSABLE) {
+            expect(stores == 3, "reduced preview retains all three backing files");
+            check_region(codec, session, 1, &grab, 681, 1022, 2, 2);
+            check_region(codec, session, 1, &grab, 1, 0, 19, 17);
+            pic_block_free(grab.px);
+            memset(&grab, 0, sizeof(grab));
+            rc = codec->jpeg_emit(session, 2, 1, grab_jpeg_row, &grab);
+            expect(rc == PIC_JPEG_REUSABLE && grab.w == 1366 && grab.h == 2048
+                       && stores == 3,
+                   "upgrade reuses the existing backing files");
+            rc = codec->jpeg_emit(session, 2, 1, grab_jpeg_row, &grab);
+            expect(rc == -1, "reject a repeated scale without allocating more strips");
+        }
+        codec->jpeg_close(session);
+        expect(!stores, "JPEG backing files closed");
+        pic_block_free(grab.px);
+        fclose(fp);
+    }
+}
+#endif
+
 static void
 test_jpeg_calendar(void)
 {
@@ -2864,30 +3248,6 @@ test_jpeg_calendar(void)
     expect(rc == 0 && rgba != NULL && w == 2730 && h == 4096,
            "calendar jpeg full raster");
     if (rc == 0 && rgba != NULL) {
-        unsigned long coeff_used, release_used, raster_used, planes_used;
-        char msg[160];
-
-        coeff_used = 0;
-        release_used = 0;
-        raster_used = 0;
-        planes_used = 0;
-        expect(used_after(captured_log, "picture jpeg coefficients 2:", &coeff_used),
-               "calendar jpeg logs the coefficient image");
-        expect(used_after(captured_log,
-                          "picture jpeg coefficient release 0:", &release_used),
-               "calendar jpeg logs the first coefficient release");
-        snprintf(msg, sizeof(msg),
-                 "releasing coefficients drops used memory (%lukb to %lukb)",
-                 coeff_used, release_used);
-        expect(coeff_used > release_used + 4096ul, msg);
-        expect(used_after(captured_log, "picture jpeg raster:", &raster_used),
-               "calendar jpeg logs the raster");
-        expect(used_after(captured_log, "picture jpeg plane release 2:", &planes_used),
-               "calendar jpeg logs the last plane release");
-        snprintf(msg, sizeof(msg),
-                 "releasing planes drops used memory (%lukb to %lukb)", raster_used,
-                 planes_used);
-        expect(raster_used > planes_used + 4096ul, msg);
         expect_jpeg_rows(data, n, rgba, w, h,
                          "calendar jpeg rows match the full raster");
     }
@@ -2920,9 +3280,19 @@ test_module_lifetime(void)
                && strstr(captured_log, "PCD.DXE") == NULL,
            "PNG loads only STB");
     rc = pic_codec_acquire(PIC_FMT_JPG, &jpeg);
-    expect(rc == 0 && jpeg == png && plat_block_direct_bytes() == stb,
-           "PNG and JPEG share the same decoder image");
+    expect(rc == 0 && jpeg != png && plat_block_direct_bytes() > stb,
+           "JPEG loads independently of PNG");
     if (rc == 0) {
+        const PicCodec *second;
+
+        both = plat_block_direct_bytes();
+        rc = pic_codec_acquire(PIC_FMT_JPG, &second);
+        expect(!rc && second == jpeg && plat_block_direct_bytes() == both,
+               "two JPEG callers share one module");
+        if (!rc) {
+            pic_codec_release(PIC_FMT_JPG);
+        }
+        expect(plat_block_direct_bytes() == both, "first JPEG caller retains module");
         pic_codec_release(PIC_FMT_JPG);
     }
     expect(plat_block_direct_bytes() == stb, "PNG keeps STB loaded");
@@ -2980,6 +3350,16 @@ main(void)
     test_tiff();
     test_tiff_mono();
     test_mono();
+#ifndef __DJGPP__
+    test_jpeg_stream();
+    test_baseline_store();
+    test_jpeg_budget();
+    test_incremental_reads();
+    test_scaled_reuse("build/jpeg-test/DETAIL.JPG", 0, 0);
+    test_scaled_reuse("build/jpeg-test/BDETAIL.JPG", 1, 0);
+    test_scaled_reuse("build/jpeg-test/STRIPS.JPG", 0, 1);
+    test_scaled_reuse("build/jpeg-test/BSTRIPS.JPG", 1, 1);
+#endif
     test_jpeg_calendar();
 #ifdef __DJGPP__
     fputs(g_fail ? "RESULT FAIL\n" : "RESULT OK\n", g_report);

@@ -1,14 +1,21 @@
 #include <stddef.h>
 #include "apps/picture/piccodec.h"
 
-enum { PIC_MODULE_STB, PIC_MODULE_TIFF, PIC_MODULE_PCX, PIC_MODULE_PCD };
+enum {
+    PIC_MODULE_JPEG,
+    PIC_MODULE_STB,
+    PIC_MODULE_TIFF,
+    PIC_MODULE_PCX,
+    PIC_MODULE_PCD
+};
 
 static int
 module_for(int fmt)
 {
     switch (fmt) {
-    case PIC_FMT_BMP:
     case PIC_FMT_JPG:
+        return PIC_MODULE_JPEG;
+    case PIC_FMT_BMP:
     case PIC_FMT_PNG:
     case PIC_FMT_GIF:
     case PIC_FMT_TGA:
@@ -31,6 +38,7 @@ module_for(int fmt)
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
+#include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -59,6 +67,16 @@ DXE_EXPORT(bsearch)
 DXE_EXPORT(calloc)
 DXE_EXPORT(close)
 DXE_EXPORT(errno)
+DXE_EXPORT(fclose)
+DXE_EXPORT(fread)
+DXE_EXPORT(fseek)
+DXE_EXPORT(fwrite)
+DXE_EXPORT(longjmp)
+DXE_EXPORT(memcpy)
+DXE_EXPORT(setjmp)
+DXE_EXPORT(sscanf)
+DXE_EXPORT(strncpy)
+DXE_EXPORT(tmpfile)
 DXE_EXPORT(floor)
 DXE_EXPORT(fprintf)
 DXE_EXPORT(fputs)
@@ -97,6 +115,7 @@ DXE_EXPORT(plat_log)
 DXE_EXPORT(plat_log_active)
 DXE_EXPORT(plat_log_step)
 DXE_EXPORT(plat_msec)
+DXE_EXPORT(plat_mem_info)
 DXE_EXPORT(plat_mem_current_owner)
 DXE_EXPORT(plat_mem_malloc)
 DXE_EXPORT(plat_mem_calloc)
@@ -115,6 +134,7 @@ typedef struct {
 } PicModule;
 
 static PicModule g_modules[] = {
+    [PIC_MODULE_JPEG] = {"MODULES/PIC/JPEG.DXE", "_pic_codec_jpeg", NULL, NULL, 0},
     [PIC_MODULE_STB] = {"MODULES/PIC/STB.DXE", "_pic_codec_stb", NULL, NULL, 0},
     [PIC_MODULE_TIFF] = {"MODULES/PIC/TIFF.DXE", "_pic_codec_tiff", NULL, NULL, 0},
     [PIC_MODULE_PCX] = {"MODULES/PIC/PCX.DXE", "_pic_codec_pcx", NULL, NULL, 0},
@@ -145,9 +165,9 @@ load_module(int id)
         if (rc == DXE_OK) {
             codec = dxe_sym(image, mod->symbol);
             if (codec != NULL && codec->decode != NULL
-                && (id != PIC_MODULE_STB
+                && (id != PIC_MODULE_JPEG
                     || (codec->jpeg_decode != NULL && codec->jpeg_emit != NULL
-                        && codec->jpeg_close != NULL))) {
+                        && codec->jpeg_close != NULL && codec->jpeg_region != NULL))) {
                 mod->codec = codec;
                 mod->image = image;
                 return 0;
@@ -170,7 +190,8 @@ load_module(int id)
 
 #else
 
-static const PicCodec *const g_codecs[] = {[PIC_MODULE_STB] = &pic_codec_stb,
+static const PicCodec *const g_codecs[] = {[PIC_MODULE_JPEG] = &pic_codec_jpeg,
+                                           [PIC_MODULE_STB] = &pic_codec_stb,
                                            [PIC_MODULE_TIFF] = &pic_codec_tiff,
                                            [PIC_MODULE_PCX] = &pic_codec_pcx,
                                            [PIC_MODULE_PCD] = &pic_codec_pcd};

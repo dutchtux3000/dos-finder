@@ -88,8 +88,10 @@ on the right. Choose **Blank** for a black screen or **Random Icons**
 to show one Finder icon at a time on black. Each icon sits on a patch
 of your desktop color and pattern with two pixels of padding on every
 side. Every two seconds a different icon appears at a random position.
-Choose Apply or OK to save. Press a key, click, or move the mouse to
-return to Finder.
+Choose **DVD** to bounce one Finder icon across the black screen.
+The icon changes each time it hits an edge. A white outline, two
+pixels wide, keeps the icon visible. Choose Apply or OK to save.
+Press a key, click, or move the mouse to return to Finder.
 
 In **Performance**, **Show window while dragging** and **Show contents
 while scrolling** control whether windows and their contents move while

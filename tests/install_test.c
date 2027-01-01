@@ -673,12 +673,14 @@ main(void)
            "missing Kyushiki bundle fails before install");
     expect(fs_mkdir("C:/APPS", "KYUSHIKI.APP") == 0, "Kyushiki bundle folder");
     expect(write_logical("C:/APPS/KYUSHIKI.APP/MANIFEST.INI",
-                         "[App]\nName=Kyushiki (WRP client)\n",
-                         (int)strlen("[App]\nName=Kyushiki (WRP client)\n"))
+                         "[App]\nName=Kyushiki (Web renderer)\n",
+                         (int)strlen("[App]\nName=Kyushiki (Web renderer)\n"))
                == 0,
            "Kyushiki manifest");
     expect(write_logical("C:/APPS/KYUSHIKI.APP/MAIN.APP", "kyu", 3) == 0,
            "Kyushiki image");
+    expect(fs_mkdir("C:/MODULES", "PIC") == 0, "picture decoder folder");
+    expect(write_logical("C:/MODULES/PIC/JPEG.DXE", "jpeg", 4) == 0, "JPEG decoder");
     expect(fs_mkdir("F:/MYFIND", "APPS") == 0, "installed apps root");
     expect(fs_mkdir("F:/MYFIND/APPS", "USER.APP") == 0, "third-party bundle");
     expect(write_logical("F:/MYFIND/APPS/USER.APP/MAIN.APP", "user", 4) == 0,
@@ -696,6 +698,7 @@ main(void)
            "seed shared audio levels");
     e = install_copy_to("C:/", "F:/MYFIND", NULL, NULL, missing, sizeof(missing));
     expect(e == 0, "upgrade includes app bundle");
+    expect_file("F:/MYFIND/MODULES/PIC/JPEG.DXE", "jpeg", 4, "upgraded JPEG decoder");
     expect_file("F:/MYFIND/APPS/CALC.APP/MAIN.APP", "calc", 4, "upgraded Calculator");
     expect_file("F:/MYFIND/APPS/MIXER.APP/MAIN.APP", "mixer", 5,
                 "upgraded Sound Mixer");

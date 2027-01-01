@@ -32,6 +32,7 @@ typedef enum {
     HELP_KYUSHIKI,
     HELP_POWER,
     HELP_VIDEO,
+    HELP_BOOKMARKS,
     HELP_INSTALL,
     HELP_COUNT
 } HelpTopic;

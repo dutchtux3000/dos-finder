@@ -96,6 +96,7 @@ fi
 run_guest netstatic 'NETWORK STATIC OK'
 cp "$dir/dhcp.cfg" "$guest/WATTCP.CFG"
 run_guest modules 'NETWORK MODULES OK'
+run_guest websocket "WEBSOCKET OK"
 test "$(grep -Fc 'Watt-32 shutdown: error 0 (ok)' "$guest/NETDXE.LOG")" -eq 2
 grep -Fq 'CURL.DXE: error 1 (missing)' "$guest/NETDXE.LOG"
 grep -Fq 'NETWORK.DXE: error 1 (missing)' "$guest/NETDXE.LOG"

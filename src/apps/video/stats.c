@@ -2,6 +2,7 @@
 #include <string.h>
 #include "apps/help/topics.h"
 #include "apps/video/stats.h"
+#include "fs/fs.h"
 #include "host/app_module.h"
 #include "platform/plat.h"
 #include "shell/window.h"
@@ -97,10 +98,10 @@ stats_presented(uint32_t elapsed)
 static void
 row(int x, int y, int width, const char *label, const char *value)
 {
-    int len = ui_text_measure(UI_FONT_PC8X8, value, (int)strlen(value));
+    int len = ui_text_measure(UI_FONT_PC6X8, value, (int)strlen(value));
 
     ui_text_face(UI_FONT_PC8X8, x + 10, y, label, ui_color_black(), ui_color_white());
-    ui_text_face(UI_FONT_PC8X8, x + width - 10 - len, y, value, ui_color_black(),
+    ui_text_face(UI_FONT_PC6X8, x + width - 10 - len, y, value, ui_color_black(),
                  ui_color_white());
 }
 
@@ -163,7 +164,7 @@ draw_stats(UiWindow *w)
     y += 96;
     ui_draw_group_face(x, y, width, 74, "Memory", UI_FONT_PC8X8);
     for (i = 0; i < 4; i++) {
-        snprintf(buf, sizeof(buf), "%lu KiB", (bytes[i] + 512) / 1024);
+        fs_format_memory(bytes[i], FINDER_FALSE, buf, sizeof(buf));
         row(x, y + 14 + i * 14, width, labels[i], buf);
     }
     reset_position(w, &x, &y);

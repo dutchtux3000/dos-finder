@@ -1,6 +1,8 @@
 #ifndef FINDER_FOLDER_PLACE_H
 #define FINDER_FOLDER_PLACE_H
 
+#include "fs/fs.h"
+
 /* Default folder frame. app_open_folder uses the same width and height.
  * The origin is the Files Window.png inset: 44 px from the left and
  * 42 px from the top (22 px of desktop under the 20 px menu bar).
@@ -12,7 +14,7 @@
 #define FOLDER_PLACE_Y      42
 #define FOLDER_PLACE_DX     24
 #define FOLDER_PLACE_DY     20
-#define FOLDER_PLACE_SLOTS  8
+#define FOLDER_PLACE_SLOTS  FS_MAX_MODELS
 
 /* Next free cascade corner. xs/ys are the top-left of folder and
  * document windows already open (n of them). A negative n is treated

@@ -40,7 +40,7 @@ pinned FFmpeg libraries.
   allocations or file-descriptor growth and stable allocation peaks.
 - Generated real FLI files at 320x200 with changing palette entries and
   image data, checked against independently computed palette/pixel hashes.
-  Timestamps follow the FLI header's 70 Hz clock. A 640x480 file exercises
+  Timestamps follow the FLI header's 70 Hz clock. An 800x600 file exercises
   the accepted size boundary.
 - A 512-frame FLI is over 30 MiB, versus eight frames for the short file.
   The decoder's peak allocated bytes must stay within 256 KiB of the short
@@ -49,7 +49,7 @@ pinned FFmpeg libraries.
   frames, and indexes. This is not process RSS or DOS DPMI memory. FFmpeg
   retains codec reference frames in addition to the probe's output scratch.
 - Invalid data, a truncated header, empty/missing files, unknown AVI codec,
-  width 641, and height 481 must fail and clean up. A valid MPEG decode must
+  width 801, and height 601 must fail and clean up. A valid MPEG decode must
   succeed immediately afterwards in the same process.
 
 The send/receive loop drains each packet and flushes delayed frames at EOF,
@@ -125,11 +125,13 @@ The output is headerless signed 16-bit little-endian PCM. Stereo samples
 alternate left and right. Sample rate and channel count follow the source.
 The report goes to standard error in PCM mode. Use a fresh output filename.
 
-The cases cover fixed-point MP2, PCM signed 16-bit stereo and unsigned
+The cases cover fixed-point MP2 and MP3, PCM signed 16-bit stereo and unsigned
 8-bit mono, a 20-second AVI, 24-bit rejection, silent, malformed and
 missing files, then successful reopens. The checksum covers all output
 bytes. Sample counts are per channel. The MP2 reference comes from an
-independent FFmpeg CLI decode with `-c:a mp2`. Python generates the PCM
+independent FFmpeg CLI decode with `-c:a mp2`. The MP3 AVI pairs the 4x4 Microsoft
+Video 1 pattern from `audio_cases.avi` with a stream copy of `tests/audio/tone.mp3`.
+Its reference uses `-c:a mp3` on the muxed AVI. Python generates the PCM
 patterns and their expected hashes without an external encoder.
 `build/video-probe/audio-cases/AUDIO.OUT` contains the Linux results.
 Use `make test-report` to locate the DOS guest's `AUDIO.OUT`.

@@ -51,6 +51,11 @@ available. See [About](about.md) for the memory figures.
 Click in the text to place the caret and type to insert characters.
 Drag to select text. Typing replaces the selected text.
 
+The **Edit** menu acts on the document or on the Search or Replace
+field that has the caret. Each keeps its own Undo and Redo history.
+Select text to use Cut or Copy. In a read-only document you can copy
+text, but you cannot cut or paste it.
+
 Use the scrollbars or mouse wheel to read elsewhere without changing the
 file. **Edit > Word Wrap** changes how long lines fit in the window;
 wrapping the display does not insert line breaks into the saved text.

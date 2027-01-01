@@ -155,6 +155,7 @@ app_init(void)
     handlers.marquee_end = app_marquee_end;
     handlers.key = app_handle_key;
     fileui_picker_media_handler(media_changed);
+    fileui_picker_hidden_handler(prefs_show_hidden);
     handlers.idle_tick = modal_idle_tick;
     handlers.idle_wake = modal_idle_wake;
     handlers.menu_prepare = app_menu_prepare;
@@ -179,7 +180,7 @@ app_init(void)
 int
 app_confirm_exit(void)
 {
-    return app_module_confirm_shutdown();
+    return app_info_save_all() && app_module_confirm_shutdown();
 }
 
 static void
@@ -297,6 +298,7 @@ app_set_video_impl(int width, int height, int bpp)
     }
 
     display_will();
+    saver_view_shutdown();
     GrMouseEraseCursor();
     ui_cursors_shutdown();
     GrEventUnInit();

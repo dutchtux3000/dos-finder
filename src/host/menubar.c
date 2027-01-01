@@ -17,6 +17,16 @@ menus_init(void)
     menus_build_finder();
 }
 
+static void
+sync_menu_bar(uint32_t owner)
+{
+    if (owner) {
+        app_menu_sync();
+    } else {
+        finder_menu_sync();
+    }
+}
+
 /* Shift alone does not arrive as a key. Sample it while a menu is open
  * so Extract and Compress retitle before the user chooses the row. */
 void
@@ -33,7 +43,7 @@ menus_poll_shift(void)
      * the open row matches the key that will run the command. */
     shift = plat_shift_down() ? 1 : 0;
     ui->kb_shift = shift;
-    app_sync_menus();
+    sync_menu_bar(app_menu_owner());
 }
 
 /* 1 when an enabled flag or a checkmark differs from the last frame.
@@ -115,11 +125,7 @@ menus_apply_front(void)
     }
     remote = !next_owner && app_connection_front();
     if (owner == next_owner && was_remote == remote) {
-        if (owner) {
-            app_menu_sync();
-        } else {
-            finder_menu_sync();
-        }
+        sync_menu_bar(owner);
         /* A highlight already invalidates its row. Repaint the open
          * pulldown only when a check or an enabled flag changed. */
         if (menu_marks_changed()) {

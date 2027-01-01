@@ -366,7 +366,7 @@ check_flic_seek(const char *path)
     w = &ui_get()->windows[slot];
     ui_window_content_rect(w, &x, &y, &width, &height);
     x += width / 2;
-    y += 100;
+    y += 8 + (height - 80) / 2;
     menus_handle_command(CMD_VID_PLAY);
     w->draw_content(w);
     first = GrPixel(x, y);
@@ -380,7 +380,7 @@ check_flic_seek(const char *path)
     click.type = GREV_MOUSE;
     click.p1 = GRMOUSE_LB_PRESSED;
     click.p2 = x;
-    click.p3 = y - 100 + 225 + 24;
+    click.p3 = w->y + w->h - UI_FRAME - UI_GROWBOX - UI_BTN_H - 8 - 10;
     ui_dispatch(&click);
     click.p1 = GRMOUSE_LB_RELEASED;
     ui_dispatch(&click);
@@ -424,7 +424,8 @@ check_raw_mpeg(void)
         check(0, "load raw MPEG decoder");
         return;
     }
-    if (plat_host_path("C:/RAW.M1V", path, sizeof(path)) || api->open(path, &v, NULL)) {
+    if (plat_host_path("C:/RAW.M1V", path, sizeof(path))
+        || api->open(path, &v, NULL, NULL)) {
         check(0, "open raw MPEG");
     } else {
         api->get_info(v, &info);
@@ -466,7 +467,7 @@ check_mpeg_duration(void)
         return;
     }
     if (plat_host_path("C:/SPARSE.MPG", path, sizeof(path))
-        || api->open(path, &v, NULL)) {
+        || api->open(path, &v, NULL, NULL)) {
         check(0, "open sparsely timestamped MPEG");
     } else {
         api->get_info(v, &info);
@@ -505,7 +506,7 @@ check_audio_seek(void)
         return;
     }
     if (!plat_host_path("C:/AUDIO.MPG", path, sizeof(path))
-        && !api->open(path, &v, NULL)) {
+        && !api->open(path, &v, NULL, NULL)) {
         VideoFrame *frame;
         uint32_t hash = UINT32_C(2166136261);
         int i;
@@ -676,6 +677,8 @@ check_video_views(void)
     w = &ui->windows[slot];
     menus_apply_front();
     menus_handle_command(CMD_VID_PLAY);
+    /* Leave room below the centered player for the full grow gesture. */
+    ui_window_set_frame(w, w->x, 50, w->w, w->h);
     ui_window_content_rect(w, &x, &y, &width, &height);
     w->draw_content(w);
     first = GrPixel(x + width / 2, y + 100);
@@ -685,8 +688,8 @@ check_video_views(void)
     ev.p3 = w->y + w->h - 6;
     ui_dispatch(&ev);
     ev.type = GREV_MMOVE;
-    ev.p2 += 100;
-    ev.p3 += 60;
+    ev.p2 += 80;
+    ev.p3 += 85;
     ui_dispatch(&ev);
     ev.type = GREV_MOUSE;
     ev.p1 = GRMOUSE_LB_RELEASED;
@@ -706,6 +709,31 @@ check_video_views(void)
     check(w->zoomed && w->w > 420, "zoom box expands video");
     ui_window_zoom_toggle(w);
     check(w->w == 420 && w->h == 386, "zoom box restores resized frame");
+    ui_window_zoom_toggle(w);
+    check(menus_shortcut_command(0x010b) == CMD_VID_HALF
+              && menus_shortcut_command(0x0102) == CMD_VID_NORMAL
+              && menus_shortcut_command(UI_KEY_CONTROL_AT) == CMD_VID_DOUBLE,
+          "video size shortcuts");
+    menus_handle_command(CMD_VID_HALF);
+    ui_window_content_rect(w, &x, &y, &width, &height);
+    w->draw_content(w);
+    check(!w->zoomed && w->w == 320 && w->h == 201 && paused()
+              && GrPixel(x + width / 2 - 81, y + 8) == ui_hw_black()
+              && GrPixel(x + width / 2 - 80, y + 8) == first
+              && GrPixel(x + width / 2 + 79, y + 107) == first
+              && GrPixel(x + width / 2 + 80, y + 107) == ui_hw_black(),
+          "half size centers 160 by 100 above full-width controls");
+    view_key(GrKey_F4);
+    menus_handle_command(CMD_VID_NORMAL);
+    check(!ui->fullscreen && w->w == 340 && w->h == 301 && paused(),
+          "normal leaves fullscreen at native size");
+    menus_handle_command(CMD_VID_DOUBLE);
+    check(w->x >= 0 && w->y >= UI_MENUBAR_H && w->x + w->w <= UI_SCREEN_W
+              && w->y + w->h <= UI_SCREEN_H
+              && (UI_SCREEN_W == 640 ? w->w == 594 && w->h == 460
+                                     : w->w == 660 && w->h == 501),
+          "double size fits the desktop and keeps controls visible");
+    ui_window_set_frame(w, 10, 30, 420, 386);
     check(menus_shortcut_command(GrKey_F4) != CMD_NONE, "fullscreen shortcut");
     view_key(GrKey_F4);
     check(ui->fullscreen == w && paused(), "F4 enters fullscreen while paused");
@@ -728,6 +756,8 @@ check_video_views(void)
         check(ui->fullscreen == w, "F4 reenters fullscreen");
         view_key(GrKey_F4);
         check(!ui->fullscreen, "F4 toggles back to window");
+        view_key(UI_KEY_CONTROL_AT);
+        check(!paused() && w->w > 420, "double size shortcut keeps playing");
         view_key(GrKey_F4);
     }
     ui_close_window(slot);
@@ -755,6 +785,8 @@ check_frame_damage(void)
         return;
     }
     w = &ui_get()->windows[slot];
+    /* Exercise damage with black bars above and below the movie. */
+    ui_window_set_frame(w, w->x, w->y, 320, 326);
     ui_frame();
     ui_paint_totals(&before);
     app_module_tick(DF_APP_WORK_NORMAL, (unsigned long)GrMsecTime() + 1000);
@@ -783,6 +815,46 @@ check_frame_damage(void)
     app_module_collect();
 }
 
+/* Compare rendered rows with reference text outside the window. */
+static int
+matches_text(GrFont *font, int x, int y, const char *text, int cell)
+{
+    int row, col, width = (int)strlen(text) * cell;
+
+    ui_text_font(font, 0, 0, text, GrBlack(), GrWhite());
+    for (row = 0; row < 8; row++) {
+        for (col = 0; col < width; col++) {
+            if (GrPixel(x + col, y + row) != GrPixel(col, row)) return 0;
+        }
+    }
+    return 1;
+}
+
+static void
+check_stats_memory(UiWindow *panel)
+{
+    static const char *values[] = {"512 B", "1023.50 KB", "0 B", "1.00 MB"};
+    VideoStats *s = panel->model;
+    VideoStats saved = *s;
+    int x, y, width, height, i;
+
+    s->player = 512;
+    s->decoder = 1024 * 1024 - 512;
+    s->shared = 0;
+    panel->draw_content(panel);
+    ui_window_content_rect(panel, &x, &y, &width, &height);
+    x += width - 18;
+    y += 8 + 68 + 96 + 14;
+    for (i = 0; i < 4; ++i) {
+        if (!matches_text(&GrFont_PC6x8, x - 6 * (int)strlen(values[i]), y + i * 14,
+                          values[i], 6)) {
+            break;
+        }
+    }
+    check(i == 4, "statistics memory matches About units, font and alignment");
+    *s = saved;
+}
+
 static void
 check_stats(void)
 {
@@ -799,6 +871,18 @@ check_stats(void)
     if (slot < 0) return;
     player = &ui_get()->windows[slot];
     menus_apply_front();
+    {
+        UiMenu *file = &ui_get()->menus[1], *controls = &ui_get()->menus[2];
+        int i;
+
+        for (i = 0; i < controls->nitems; ++i) {
+            if (controls->items[i].command == CMD_VID_STATS) break;
+        }
+        check(i == controls->nitems && !strcmp(file->title, "File") && file->nitems >= 2
+                  && file->items[file->nitems - 2].command == CMD_VID_INFO
+                  && file->items[file->nitems - 1].command == CMD_VID_STATS,
+              "Playback statistics follows Video information in File only");
+    }
     check(menus_shortcut_command(GrKey_Control_T) == CMD_VID_STATS,
           "statistics shortcut");
     dispatch_ctrl(GrKey_Control_T);
@@ -810,6 +894,7 @@ check_stats(void)
     }
     panel = &ui_get()->windows[idx];
     s = panel->model;
+    check_stats_memory(panel);
     panel->draw_content(panel);
     menus_apply_front();
     dispatch_ctrl(GrKey_Control_T);
@@ -920,7 +1005,7 @@ exercise(void)
             return;
         }
         measure_reads = FINDER_TRUE;
-        check(!video_api.open(path, &decoder, NULL), "open FLIC from header");
+        check(!video_api.open(path, &decoder, NULL, NULL), "open FLIC from header");
         measure_reads = FINDER_FALSE;
         fprintf(report, "FLIC header read %lu bytes\n", startup_bytes);
         check(startup_bytes >= 128 && startup_bytes <= 32768,
@@ -945,7 +1030,8 @@ exercise(void)
     check(slot >= 0 && app_module_loaded("VIDEO.APP"), "open by extension");
     if (slot < 0) return;
     w = &ui_get()->windows[slot];
-    check(w->w == 320 && w->h == 326 && w->has_zoom && w->has_grow, "resizable player");
+    check(w->w == 340 && w->h == 301 && w->has_zoom && w->has_grow,
+          "player opens at Normal size");
     check(video_current_info("C:/TEST.FLI", &info) && info.duration > 0 && info.pal8
               && info.width == 320 && info.height == 200,
           "active file metadata");
@@ -956,8 +1042,9 @@ exercise(void)
     ui_window_content_rect(w, &x, &y, &cw, &ch);
     w->draw_content(w);
     first = GrPixel(x + cw / 2, y + 80);
-    check(GrPixel(x + cw / 2, y + 10) == ui_hw_black() && first != ui_hw_black(),
-          "letterbox and first frame");
+    check(GrPixel(x + 9, y + 8) == first && GrPixel(x + 328, y + 207) == first
+              && first != ui_hw_black(),
+          "first frame fills the native-size port");
 #ifdef __DJGPP__
     /* Poll the real DOS input driver between two frames. A missed BIOS
      * timer interrupt must not block Finder, even on an overdue tick. */
@@ -1055,6 +1142,21 @@ exercise(void)
     check(editor_open_path("C:/BAD.AVI") < 0 && editor_open_path("C:/BIG.FLI") < 0
               && video_current_info("C:/TEST.FLI", &info),
           "failed replacement preserves movie");
+    check(strstr(ui_get()->dialog.message, "BIG.FLI")
+              && strstr(ui_get()->dialog.message, "801 x 200 pixels")
+              && strstr(ui_get()->dialog.message, "800 x 600 pixels"),
+          "oversized video alert identifies file, source size and limit");
+    check(editor_open_path("C:/TALL.FLI") < 0
+              && strstr(ui_get()->dialog.message, "TALL.FLI")
+              && strstr(ui_get()->dialog.message, "320 x 601 pixels")
+              && strstr(ui_get()->dialog.message, "800 x 600 pixels")
+              && video_current_info("C:/TEST.FLI", &info),
+          "height limit reports the new dimensions and preserves the player");
+    check(editor_open_path("C:/LIMIT.FLI") == slot
+              && video_current_info("C:/LIMIT.FLI", &info) && info.width == 800
+              && info.height == 600 && w->x >= 0 && w->y >= UI_MENUBAR_H
+              && w->x + w->w <= UI_SCREEN_W && w->y + w->h <= UI_SCREEN_H,
+          "800 by 600 movie opens on a 640 by 480 desktop after rejection");
     if (mode.indexed) {
         check(editor_open_path("C:/AUDIO.MPG") < 0, "indexed display rejects MPEG");
     } else {
@@ -1069,6 +1171,7 @@ exercise(void)
                   && video_current_info("C:/AUDIO.MPG", &info) && info.has_audio
                   && audio_opens == 1 && !plat_audio_ready(),
               "no card keeps MPEG playing silently");
+        check(w->w == 372 && w->h == 341, "replacement opens at Normal size");
         /* Run the independent decoder probe before starting the simulated
          * card. It can take longer than the stall timeout on DOS. */
         check_raw_mpeg();
@@ -1101,6 +1204,13 @@ exercise(void)
         check(!bad_pcm && writes == 19 && pcm_hash == UINT32_C(0x4ce98b7d) && drains
                   && !card_open,
               "complete MP2 matches PCM reference and drains");
+        drains = 0;
+        credits = 30;
+        check(editor_open_path("C:/MP3.AVI") == slot && card_open, "open MP3 in AVI");
+        pump_audio();
+        check(!bad_pcm && writes == 11 && pcm_hash == UINT32_C(0x1bc89eb6) && drains
+                  && !card_open,
+              "complete MP3 matches PCM reference and drains");
         check(editor_open_path("C:/PCM24.AVI") == slot && !card_open && !paused(),
               "unsupported audio leaves the picture playing");
         expected_channels = 2;
@@ -1270,21 +1380,6 @@ check_background_setting(void)
     app_module_collect();
 }
 
-/* Compare the Info rows with reference text outside the window. */
-static int
-info_text(GrFont *font, int x, int y, const char *text, int cell)
-{
-    int row, col, width = (int)strlen(text) * cell;
-
-    ui_text_font(font, 0, 0, text, GrBlack(), GrWhite());
-    for (row = 0; row < 8; row++) {
-        for (col = 0; col < width; col++) {
-            if (GrPixel(x + col, y + row) != GrPixel(col, row)) return 0;
-        }
-    }
-    return 1;
-}
-
 static void
 check_video_info(const char *path, const char *resolution, const char *duration,
                  const char *video, const char *audio, const char *fps)
@@ -1309,13 +1404,20 @@ check_video_info(const char *path, const char *resolution, const char *duration,
         w = &ui_get()->windows[slot];
         ui_window_content_rect(w, &x, &y, &width, &height);
         w->draw_content(w);
-        /* Five rows in a 100 px group with 17 px below it. */
+        /* Five Video rows above Comment and the 17 px bottom pad. */
         x += 16 + 14 + 12 * 8;
-        y += height - 17 - 100 + 16;
+        {
+            unsigned long created;
+            char host[PLAT_PATH_N];
+            int both = !plat_host_path(path, host, sizeof(host))
+                       && plat_creation_time(host, &created) && created;
+
+            y += 60 + (both ? 100 : 84) + 16 + 62 + 16 + 16;
+        }
         for (i = 0; i < 5; i++, y += 16) {
-            if (!info_text(&GrFont_PC8x8, x - (int)strlen(labels[i]) * 8, y, labels[i],
-                           8)
-                || !info_text(&GrFont_PC6x8, x + 8, y, values[i], 6)) {
+            if (!matches_text(&GrFont_PC8x8, x - (int)strlen(labels[i]) * 8, y,
+                              labels[i], 8)
+                || !matches_text(&GrFont_PC6x8, x + 8, y, values[i], 6)) {
                 break;
             }
         }
@@ -1410,6 +1512,8 @@ main(int argc, char **argv)
     check_flic_seek("C:/LONG.FLC");
     check_flic_seek("C:/LONG.FLX");
     check_video_info("C:/AUDIO.MPG", "352 x 240", "0:00", "MPEG-1", "MP2", "25.00");
+    check_video_info("C:/MP3.AVI", "4 x 4", "0:01", "Microsoft Video 1", "MP3",
+                     "25.00");
     check_video_info("C:/PCM24.AVI", "4 x 4", "0:01", "Microsoft Video 1", "PCM 24-bit",
                      "25.00");
     check_video_info("C:/TEST.FLI", "320 x 200", "0:00", "FLIC", "None", "35.00");

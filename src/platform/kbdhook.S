@@ -1,6 +1,6 @@
-/* Real-mode INT 15h hook. BIOS drops Ctrl+0, Ctrl+1, Ctrl+3, and
- * Ctrl+4 before they reach the keyboard buffer. Ctrl+2 is the one
- * chord it keeps: scan 3, ASCII 0. This stub stores the other four
+/* Real-mode INT 15h hook. Normalize Ctrl+digit scans before the
+ * BIOS can discard them or translate them to control characters.
+ * Ctrl+2 arrives as scan 3, ASCII 0. This stub stores the others
  * the same way and tells the BIOS to ignore the original scan.
  *
  * Ctrl+[ is scan 0x1A and BIOS would store it as Escape (ASCII 27).
@@ -51,11 +51,9 @@ kbd_hook_entry:
     cmp al, 0x02
     je stuff
     cmp al, 0x04
-    je stuff
-    cmp al, 0x05
-    je stuff
+    jb pop_chain
     cmp al, 0x0B
-    je stuff
+    jbe stuff
     cmp al, 0x1A
     je prep_left
     cmp al, 0x1B

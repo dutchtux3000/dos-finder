@@ -45,6 +45,8 @@ enum {
     G_CONFIRM3,
     G_CONFIRM4,
     G_PROMPT,
+    G_AUTHENTICATE,
+    G_OPTIONAL_PROMPT,
     G_FOCUS,
     G_DISABLED,
     G_OPEN,
@@ -93,7 +95,7 @@ static int g_doc_editing = 1;
 #define CTL_SQUARE     44
 #define CTL_SCROLL_H   56
 #define CTL_MIX_H      120
-#define CTL_CONTENT_H  1060
+#define CTL_CONTENT_H  1200
 #define CTL_STATUS_DY  28
 #define CTL_STATUS_W   48
 #define CTL_STATUS_H   12
@@ -123,6 +125,8 @@ enum {
     CTL_VOLUME,
     CTL_MUTE,
     CTL_LINK,
+    CTL_AREA,
+    CTL_READONLY,
     CTL_STATUS_BTN
 };
 
@@ -167,6 +171,7 @@ static int g_ctl_arm;
 static int g_ctl_skip;
 static char g_ctl_text[UI_FIELD_N];
 static UiTextField g_ctl_field;
+static UiTextArea g_areas[2];
 
 typedef struct {
     int check_x, check_y, check_w, check_h;
@@ -594,11 +599,17 @@ static const struct {
                       {"Help back", ui_draw_help_back_glyph},
                       {"Help forward", ui_draw_help_forward_glyph},
                       {"Move up", ui_draw_move_up_glyph},
-                      {"Move down", ui_draw_move_down_glyph}};
+                      {"Move down", ui_draw_move_down_glyph},
+                      {"Reload", ui_draw_reload_glyph},
+                      {"Refresh", ui_draw_refresh_glyph},
+                      {"Bookmark", ui_draw_bookmark_empty_glyph},
+                      {"Bookmarked", ui_draw_bookmark_glyph},
+                      {"Add tab", ui_draw_tab_add_glyph},
+                      {"Close tab", ui_draw_tab_close_glyph}};
 
 #define G_ASSET_GLYPH_N ((int)(sizeof(g_asset_glyphs) / sizeof(g_asset_glyphs[0])))
 #define G_ASSET_GLYPH_ROWS ((G_ASSET_GLYPH_N + 2) / 3)
-#define G_ASSET_ICON_N 30
+#define G_ASSET_ICON_N 32
 #define G_ASSET_ICON_ROWS ((G_ASSET_ICON_N + 5) / 6)
 #define G_ASSET_W 564
 #define G_ASSET_H (228 + G_ASSET_GLYPH_ROWS * 40 + G_ASSET_ICON_ROWS * 78)
@@ -695,11 +706,17 @@ draw_assets(UiWindow *w)
     names[28] = "Computer";
     icons[29] = icon_movie();
     names[29] = "Movie";
+    icons[30] = icon_key();
+    names[30] = "Key";
+    icons[31] = icon_folder();
+    names[31] = "Hidden";
     for (i = 0; i < G_ASSET_ICON_N; i++) {
-        ui_icon_blit(x + (i % 6) * 88, y + (i / 6) * 78, icons[i], 0);
+        ui_icon_draw(x + (i % 6) * 88, y + (i / 6) * 78, icons[i], ICON_SIZE, 0,
+                     i == 31);
         ui_text_font(&GrFont_PC8x8, x + (i % 6) * 88, y + (i / 6) * 78 + 34, names[i],
                      GrBlack(), GrWhite());
-        ui_icon_blit16(x + (i % 6) * 88 + 8, y + (i / 6) * 78 + 48, icons[i], 0);
+        ui_icon_draw(x + (i % 6) * 88 + 8, y + (i / 6) * 78 + 48, icons[i], ICON_SMALL,
+                     0, i == 31);
     }
 
     y += G_ASSET_ICON_ROWS * 78;
@@ -965,12 +982,26 @@ ctl_glyph_button(int x, int y, int hit, int glyph, int gw, int gh, int focus)
                          pressed, !ctl_enabled(hit), focus == hit);
 }
 
+static UiTabHit g_tab_press;
+static int g_tab_selected = 1;
+
+static UiTabs
+ctl_tabs(const CtlLay *l)
+{
+    static const UiTab items[] = {{1, "Protocol"}, {2, "Connection"}, {3, "Dialing"}};
+
+    return (UiTabs){l->media_x, l->volume_y + 209, 420, 120, items,
+                    3,          g_tab_selected,    1,   1,   1};
+}
+
 static void
 ctl_draw_new(const CtlLay *L, int focus)
 {
+    UiTabs tabs = ctl_tabs(L);
     int pressed;
     char text[64];
 
+    ui_draw_tabs(&tabs, g_tab_press);
     ui_draw_group(L->media_x - 16, L->media_y - 24, 576, 90,
                   "Media buttons (simulation)");
     ctl_glyph_button(L->media_x, L->media_y, CTL_PREVIOUS, 6, ui_prev_glyph_w(),
@@ -1028,6 +1059,20 @@ ctl_draw_new(const CtlLay *L, int focus)
     ui_draw_group(L->field_gx, L->volume_y + 104, 284, 84, "Disabled pulldown");
     ui_draw_popup_disabled(L->link_x, L->volume_y + 128, CTL_POP_W, UI_BTN_H,
                            "No items");
+}
+
+static UiBox
+ctl_area_box(const UiWindow *w, int i)
+{
+    UiBox box = {0};
+    int width, height;
+
+    ui_window_content_rect(w, &box.x, &box.y, &width, &height);
+    box.x += 24 + i * 292 - w->scroll_x;
+    box.y += 1128 - w->scroll_y;
+    box.w = 256;
+    box.h = 48;
+    return box;
 }
 
 static void
@@ -1124,6 +1169,13 @@ draw_controls(UiWindow *w)
     }
     ctl_draw_test(&L);
     ctl_draw_new(&L, focus);
+    for (i = 0; i < 2; i++) {
+        UiBox box = ctl_area_box(w, i);
+
+        ui_draw_group(box.x - 12, box.y - 16, 280, 76,
+                      i ? "Read-only text" : "Multiline text");
+        ui_area_draw(&g_areas[i], box, focus == CTL_AREA + i);
+    }
     if (focus == CTL_CHECK) {
         ui_draw_focus_outline(L.box_x, L.box_y, CTL_BOX, CTL_BOX, UI_DEFAULT_RING);
     }
@@ -1400,6 +1452,7 @@ controls_cursor(UiWindow *w, int x, int y)
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     if (w->pop_open || !ui_in_rect(x, y, cx, cy, cw, ch)) return UI_CUR_NORMAL;
     ctl_lay(w, &L);
+    if (ui_area_ibeam(&g_areas[0], ctl_area_box(w, 0), x, y)) return UI_CUR_IBEAM;
     if (ctl_hit(&L, x, y, &idx) == CTL_LINK) return UI_CUR_HAND;
     if (ui_in_rect(x, y, L.field_x, L.field_y, L.field_w, L.field_h)) {
         return UI_CUR_IBEAM;
@@ -1436,6 +1489,17 @@ ctl_press(UiWindow *w, int mx, int my, long t, int shift)
         return;
     }
 
+    {
+        UiTabs tabs = ctl_tabs(&L);
+
+        g_tab_press = ui_tabs_hit(&tabs, mx, my);
+        if (g_tab_press.part) {
+            ctl_blur_field();
+            ctl_track(w);
+            ui_mark_dirty();
+            return;
+        }
+    }
     hit = ctl_hit(&L, mx, my, &idx);
     if (hit != CTL_FIELD) {
         ctl_blur_field();
@@ -1582,6 +1646,18 @@ ctl_release(UiWindow *w, int mx, int my)
     char buf[32];
 
     ctl_lay(w, &L);
+    if (g_tab_press.part) {
+        UiTabs tabs = ctl_tabs(&L);
+        UiTabHit tab = ui_tabs_release(&tabs, &g_tab_press, mx, my);
+
+        if (tab.part == UI_TAB_SELECT) {
+            g_tab_selected = tab.id;
+        } else if (tab.part) {
+            note(tab.part == UI_TAB_ADD ? "Add tab" : "Close tab");
+        }
+        ui_mark_dirty();
+        return;
+    }
     if (g_ctl_pop && g_ctl_arm) {
         row = ctl_pop_row(&L, mx, my);
         on_btn = ui_in_rect(mx, my, L.pop_x, L.pop_y, CTL_POP_W, UI_BTN_H);
@@ -1628,6 +1704,16 @@ ctl_reveal_focus(UiWindow *w)
     ctl_lay(w, &L);
     width = h = UI_BTN_H;
     switch (g_ctl_focus) {
+    case CTL_AREA:
+    case CTL_READONLY: {
+        UiBox b = ctl_area_box(w, g_ctl_focus - CTL_AREA);
+
+        x = b.x;
+        y = b.y;
+        width = b.w;
+        h = b.h;
+        break;
+    }
     case CTL_CHECK:
         x = L.box_x;
         y = L.box_y;
@@ -1741,10 +1827,11 @@ static int
 controls_event(UiWindow *w, GrEvent *ev)
 {
     static const int candidates[] = {
-        CTL_CHECK,    CTL_SLIDER,  CTL_POP,        CTL_FIELD, CTL_COLOR,    CTL_PAT,
-        CTL_BUTTON,   CTL_DEFAULT, CTL_STATUS_BTN, CTL_MINUS, CTL_PLUS,     CTL_LIST,
-        CTL_PREVIOUS, CTL_PLAY,    CTL_STOP,       CTL_NEXT,  CTL_MEDIA_ON, CTL_BACK,
-        CTL_FORWARD,  CTL_BROWSE,  CTL_VOLUME,     CTL_MUTE,  CTL_LINK};
+        CTL_CHECK,  CTL_SLIDER,   CTL_POP,      CTL_FIELD,      CTL_COLOR,
+        CTL_PAT,    CTL_BUTTON,   CTL_DEFAULT,  CTL_STATUS_BTN, CTL_MINUS,
+        CTL_PLUS,   CTL_LIST,     CTL_PREVIOUS, CTL_PLAY,       CTL_STOP,
+        CTL_NEXT,   CTL_MEDIA_ON, CTL_BACK,     CTL_FORWARD,    CTL_BROWSE,
+        CTL_VOLUME, CTL_MUTE,     CTL_LINK,     CTL_AREA,       CTL_READONLY};
     int order[sizeof(candidates) / sizeof(candidates[0])];
     int i, n, step;
     long key;
@@ -1767,6 +1854,9 @@ controls_event(UiWindow *w, GrEvent *ev)
             g_ctl_focus = ui_focus_next(order, n, g_ctl_focus, step);
             g_ctl_field.focused = g_ctl_focus == CTL_FIELD;
             ctl_reveal_focus(w);
+        } else if (g_ctl_focus == CTL_AREA || g_ctl_focus == CTL_READONLY) {
+            i = g_ctl_focus - CTL_AREA;
+            if (!ui_area_event(&g_areas[i], ctl_area_box(w, i), ev)) return 0;
         } else if (g_ctl_field.focused) {
             if (key == GrKey_Escape || key == 27) {
                 ctl_blur_field();
@@ -1806,6 +1896,15 @@ controls_event(UiWindow *w, GrEvent *ev)
         ui_invalidate_window(w);
         return 1;
     }
+    for (i = 0; !g_ctl_pop && i < 2; i++) {
+        if (ui_area_event(&g_areas[i], ctl_area_box(w, i), ev)) {
+            g_ctl_field.focused = 0;
+            g_ctl_focus = CTL_AREA + i;
+            if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) ctl_track(w);
+            ui_invalidate_window(w);
+            return 1;
+        }
+    }
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
         ctl_press(w, (int)ev->p2, (int)ev->p3, ev->time,
                   (ev->kbstat & GRKBS_SHIFT) != 0);
@@ -1826,7 +1925,9 @@ static int
 controls_capture(UiWindow *w, GrEvent *ev)
 {
     if (g_ctl_pop) return controls_event(w, ev);
-    if (!g_ctl_field.focused && (ev->kbstat & (GRKBS_CTRL | GRKBS_ALT))) return 0;
+    if (!g_ctl_field.focused && g_ctl_focus != CTL_AREA && g_ctl_focus != CTL_READONLY
+        && (ev->kbstat & (GRKBS_CTRL | GRKBS_ALT)))
+        return 0;
     return controls_event(w, ev);
 }
 
@@ -1878,6 +1979,10 @@ open_controls(void)
     g_ctl_arm = 0;
     g_ctl_skip = 0;
     memset(&g_ctl_field, 0, sizeof(g_ctl_field));
+    ui_area_set(&g_areas[0], "Edit this text.\nEnter starts a new line.", 0);
+    ui_area_set(&g_areas[1],
+                "Read only\nSelect and copy\nScroll for more\nFourth line\nFifth line",
+                1);
     fileui_field_short_set(g_ctl_text, &g_ctl_field, "NOTE.TXT", 1);
     idx = open_window(UI_WK_FOLDER, "Controls", x, y, CTL_WIN_W, CTL_WIN_H,
                       draw_controls, controls_event, 600, CTL_CONTENT_H,
@@ -2725,6 +2830,27 @@ run_command(int cmd)
     case G_FOCUS:
         open_focus();
         break;
+    case G_AUTHENTICATE: {
+        char user[64], password[64];
+
+        note(ui_authenticate("Authentication required", "Realm: Example account",
+                             "demo", user, sizeof(user), password, sizeof(password),
+                             NULL, NULL)
+                 ? "Login chosen"
+                 : "Login cancelled");
+        memset(user, 0, sizeof(user));
+        memset(password, 0, sizeof(password));
+        break;
+    }
+    case G_OPTIONAL_PROMPT:
+        strcpy(field, "Example");
+        if (ui_question_checked("Optional label\n\nLeave blank for no label.", 1, field,
+                                sizeof(field), NULL, NULL)) {
+            note(*field ? field : "Empty answer accepted");
+        } else {
+            note("prompt cancelled");
+        }
+        break;
     case G_PROMPT:
         field[0] = '\0';
         if (ui_prompt("New name:", "OK", "NOTE.TXT", field, (int)sizeof(field))) {
@@ -2862,6 +2988,8 @@ build_menus(void)
     add_item(m, "Three buttons", 0, 0, 0, G_CONFIRM3);
     add_item(m, "Four buttons", 0, 0, 0, G_CONFIRM4);
     add_item(m, "Prompt", 0, 0, 0, G_PROMPT);
+    add_item(m, "Authenticate", 0, 0, 0, G_AUTHENTICATE);
+    add_item(m, "Optional prompt", 0, 0, 0, G_OPTIONAL_PROMPT);
     add_item(m, "Button focus", 0, 0, 0, G_FOCUS);
     add_sep(m);
     add_item(m, "Disabled item", 0, 0, 1, G_DISABLED);

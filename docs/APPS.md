@@ -13,7 +13,7 @@ Desktop and folder windows stay in `src/shell/` with the rest of the shell. The 
 | Shell | Desktop, folder windows, file commands, drag and drop, connections, Get Info, About, prefs. `src/shell/` | Finder bar, including remote folders. `src/shell/finder_menu.c` |
 | Text editor | `src/apps/editor/`. DOS loads `APPS/EDITOR.APP/MAIN.APP`. Linux links the provider. Finder keeps document and save services and preference migration. | Bundle callbacks in `src/apps/editor/menu.c` |
 | Viewer | Read-only file inspection in `src/apps/viewer/`. File > View file or F3 bypasses file associations and program launch. DOS loads `APPS/VIEWER.APP/MAIN.APP` on demand. Linux links the same provider. The bundle registers its menus and document callbacks when it initializes. Viewer supports Applications, pins and Open With for any file without claiming default extensions. Viewer supplies mode, wrap and top byte offset for saved local documents. | Bundle callbacks in `src/apps/viewer/menu.c` |
-| Kyushiki | WRP client in `src/apps/kyushiki/`. One window. DOS loads `APPS/KYUSHIKI.APP/MAIN.APP`. Linux links the provider. Settings stay in `APPDATA/KYUSHIKI.APP/SETTINGS.INI`. No file associations and no session restore. | Bundle callbacks in `src/apps/kyushiki/menu.c` |
+| Kyushiki | Web renderer in `src/apps/kyushiki/`. One browser with WRP or PRP, an owned Settings dialog and bound Statistics, Debug and Bookmarks windows. DOS loads `APPS/KYUSHIKI.APP/MAIN.APP`. Linux links the provider. Settings stay in `APPDATA/KYUSHIKI.APP/SETTINGS.INI`. WRP and PRP share [bookmarks](KYUSHIKI-BOOKMARKS-DRILLDOWN.md) in sibling `BOOKMARK.INI`. No file associations or Finder startup restore. | Bundle callbacks in `src/apps/kyushiki/menu.c` |
 | Picture viewer | `src/apps/picture/`. DOS loads `APPS/PICTURE.APP/MAIN.APP` for picture windows. Linux links the provider. The host keeps Get Info and the shared decoder services. | Bundle callbacks in `src/apps/picture/menu.c` |
 | Video Player | `src/apps/video/`, one movie and an optional statistics window. DOS loads `APPS/VIDEO.APP/MAIN.APP` and `MODULES/VID/FFMPEG.DXE` on demand. | Bundle callbacks in `src/apps/video/menu.c` |
 | Sound player | `src/apps/sound/` except the shared volume model | Bundle callbacks in `src/apps/sound/menu.c` |
@@ -36,27 +36,33 @@ including temporary copies of archive members. It validates the first
 frame before replacing the current movie. Closing the window releases the
 decoder and document. There is no session restore or default pin.
 
+Each movie opens at **Normal** size, including replacements.
+**Controls** offers **Half size** (Ctrl+0), **Normal** (Ctrl+1) and
+**Double size** (Ctrl+2) relative to the source frame. These commands
+leave fullscreen and zoom, fit the window to the desktop and center
+small pictures above the controls.
+
 The grow and zoom boxes resize the player. **Controls > Fullscreen** (F4)
 fits the picture to the screen and hides the transport. F4 or Esc restores
 the previous window. Both views preserve the source proportions and scale
 the current frame even while paused.
 
-**Controls > Playback statistics** (Ctrl+T) opens or raises a modeless
+**File > Playback statistics** (Ctrl+T) opens or raises a modeless
 window. By default, playback runs while either Video Player window is
 front. **Controls > Always keep on playing** also allows playback when
 another window is front. Video Player saves `videobg` immediately in
 `APPDATA/VIDEO.APP/SETTINGS.INI`, independently of Sound Player.
 Modal dialogs and file operations still suspend playback.
 
-MP2 and 8-bit or 16-bit PCM tracks use the host's exclusive audio service. Pause
+MP2, MP3 and 8-bit or 16-bit PCM tracks use the host's exclusive audio service. Pause
 holds the card. Stop or close releases it. Unsupported tracks and a busy or
 unavailable device leave the movie playing silently. When audio is playing, the host's PCM position governs presentation.
 Early frames wait and late pictures can be skipped. Silent movies use
 the timer. Reset clears the measurements without seeking. Closing the movie
 closes both windows.
 
-Frames up to
-640 by 480 fit a 300 by 225 port. Use at least 15-bit color for movies.
+The player accepts frames up to 800 by 600 in every supported display
+mode and scales them to fit the window. Use at least 15-bit color for movies.
 An 8-bit display supports paletted FLIC only. Container support depends on
 the [compiled codecs](references/videoplay/drilldown.md#formats).
 See the [Video Player shortcuts](../assets/help/video.md#keyboard-shortcuts).
@@ -77,10 +83,38 @@ reservation for DOS OPL. Rebuild the native Sound Player with its matching
 host because raw platform audio imports have been removed.
 See [Sound card ownership](../sdk/README.md#sound-card-ownership).
 
-Kyushiki acquires the shared STB decoder on its first GIF, PNG, or JPEG
-slice and releases its reference when the window closes. It displays the
+Picture Viewer streams JPEGs through `MODULES/PIC/JPEG.DXE` on DOS.
+The [IJG decoder](../third_party/libjpeg/FINDER.md) emits scanlines at
+the selected resolution. The window keeps the original dimensions and
+source document while replacing a preview, including for ZIP entries.
+One baseline or progressive preview can retain its decoder session and
+temporary coefficient files. The viewer keeps the fitted raster and
+reconstructs zoomed detail in a screen-format rectangle. Scrolling reuses
+the overlap. When coefficients spill to disk, the decoder reads strips
+on demand and keeps recently used strips in RAM across zooms and scrolls.
+Close the session and free the rectangle before releasing
+the window's codec reference. An evicted preview stays visible and can
+reload from its source when the user chooses a larger size again.
+
+Kyushiki acquires STB for GIF and PNG and JPEG.DXE for JPEG on first
+use. It releases both references when the window closes. It displays the
 decoded raster directly. It keeps the previous view until a replacement decodes
-successfully, then frees the previous view.
+successfully, then frees the previous view. PRP Level 2
+keeps one picture per page. It stages a replacement or a private copy
+for patches and publishes it at the end of the snapshot. Monochrome
+pictures use one packed bit per pixel until a color patch arrives.
+Level 2 uses the shared tab strip for up to eight pages. File owns New Page
+and Close Page. Navigate owns the Pages submenu. The browser registers
+a pointer callback for gestures, owns Send input
+and keeps Find inside the browser window. Each page retains its own query.
+Level 2 queues Basic challenges and file grants per page.
+The shared authentication dialog and checked Open picker poll a caller
+callback while modal so socket traffic continues. The callback rejects
+a stale request before the app answers or sends a file.
+After unexpected loss, Level 2 can resume once on the same
+renderer endpoint. The token stays in memory. Recovery
+cancels transfers, replaces the scheduled work token and rebuilds
+the page pictures. Closing Kyushiki ends the session.
 See [the app implementation plan](ON-DEMAND-APPS.md).
 
 Every DOS bundle exports `finder_app_v1`. The built-in Viewer, Picture

@@ -11,9 +11,9 @@
 typedef unsigned int UiColor;
 #define UI_COLOR_TRANSPARENT ((UiColor)0x01000000u)
 
-#define UI_MAX_WINDOWS          16
+#define UI_MAX_WINDOWS          32
 #define UI_MAX_MENUS            8
-#define UI_MAX_ITEMS            24
+#define UI_MAX_ITEMS            (UI_MAX_WINDOWS + 3) /* Window commands and separator. */
 #define UI_MAX_DESK_ICONS       32
 #define UI_MAX_MODALS           4
 #define UI_TITLE_N              260
@@ -68,6 +68,8 @@ typedef struct {
 typedef struct UiWindow UiWindow;
 typedef int (*UiInputHandler)(UiWindow *w, const UiInputEvent *event);
 typedef struct UiTextField UiTextField;
+enum { UI_HEADER_DOUBLE, UI_HEADER_SINGLE, UI_HEADER_CUSTOM };
+
 struct UiWindow {
     int in_use;
     int context_tag; /* Opaque application metadata; -1 is unset. */
@@ -90,11 +92,14 @@ struct UiWindow {
     int has_info;
     int has_scroll;
     int scroll_vertical_only;
+    int scroll_horizontal_only;
+    /* Nonzero shares the fixed footer with the horizontal scrollbar. */
+    int footer_scroll_left;
     int wheel_step_x, wheel_step_y;
     UiCursorKind content_cursor;
     /* Fixed content header, including its bottom rule. */
     int fixed_top;
-    int fixed_top_single_rule;
+    int fixed_top_rule; /* UI_HEADER_CUSTOM lets draw_header paint the rule. */
     void (*draw_header)(UiWindow *w);
     /* Fixed footer under the scroll viewport. 0 keeps the page on the frame. */
     int fixed_bottom;
@@ -126,6 +131,7 @@ struct UiWindow {
     /* Optional cursor override, after modal/menu/popup policy. */
     UiCursorKind (*cursor_at)(UiWindow *w, int x, int y);
     int (*close_query)(UiWindow *w);
+    void (*deactivate)(UiWindow *w);
     /* Sticky popup. While set, idle mouse moves reach event_content.
      * A click outside the window calls pop_dismiss, unless it lands
      * in the list rectangle below. */
@@ -177,13 +183,21 @@ typedef struct {
     const UiIcon *icon;
     char label[UI_FIELD_N];
     int selected;
+    int dithered;
     UiGlyph badge; /* Optional mark in the lower right. */
 } UiDeskIcon;
 
 typedef struct {
     char text[UI_FIELD_N];
-    unsigned char caret, sel_a, sel_b;
+    unsigned short caret, sel_a, sel_b;
 } UiFieldSnapshot;
+
+/* Only long fields supply additional undo storage. */
+#define UI_LONG_FIELD_N 512
+#define UI_AREA_N 4097
+typedef struct {
+    char text[UI_FIELD_HISTORY][UI_LONG_FIELD_N];
+} UiLongHistory;
 
 struct UiTextField {
     int x, y, w, h;
@@ -205,6 +219,9 @@ struct UiTextField {
     int cell_h;
     /* Fixed storage keeps edits independent of allocator and window lifetime. */
     UiFieldSnapshot history[UI_FIELD_HISTORY];
+    UiLongHistory *long_history;
+    char (*area_history)[UI_AREA_N];
+    int readonly;
     int undo_count, undo_pos, undo_group, undo_caret;
 };
 
@@ -222,7 +239,7 @@ typedef struct {
     /* Keyboard focus: 1 left, 4 mid-left, 3 mid, 2 right.
      * 0 means the prompt field owns the keys. */
     int focus_btn;
-    int has_field;
+    int has_field, allow_empty;
     char field[UI_FIELD_N];
     UiTextField edit;
     int (*validate)(void *ctx, const char *text);
@@ -249,6 +266,19 @@ typedef struct UiBox {
      * The outline is each opaque pixel that touches transparency. */
     const unsigned char *mask;
 } UiBox;
+
+typedef struct {
+    UiTextField field;
+    char text[UI_AREA_N];
+    char history[UI_FIELD_HISTORY][UI_AREA_N];
+    int top, dragging;
+} UiTextArea;
+
+void ui_area_set(UiTextArea *area, const char *text, int readonly);
+void ui_area_draw(UiTextArea *area, UiBox box, int focus);
+int ui_area_event(UiTextArea *area, UiBox box, GrEvent *ev);
+int ui_area_wheel(UiTextArea *area, UiBox box, int dy);
+int ui_area_ibeam(UiTextArea *area, UiBox box, int x, int y);
 
 /* Application policy is optional. Register after ui_init; NULL clears it.
  * The table is copied. Missing callbacks do nothing; shortcut returns 0
@@ -502,6 +532,18 @@ int ui_confirm3(const char *msg, const char *left, const char *mid, const char *
 /* Left to right. Results are 1, 4, 3, 2. Esc returns 1, Enter returns 2. */
 int ui_confirm4(const char *msg, const char *b0, const char *b1, const char *b2,
                 const char *b3);
+#ifndef FINDER_INSTALL
+/* Optional in/out field accepts an empty answer. Return 1 on OK, 0 on Cancel
+ * or when keep_open withdraws the question during idle. */
+int ui_question_checked(const char *message, int cancel, char *value, int capacity,
+                        int (*keep_open)(void *), void *ctx);
+/* initial_user may be NULL or alias user. Focus starts in Password when
+ * Username is populated, otherwise in Username. Password starts blank and
+ * displays a star per character. Return 1 on Login. Optional keep_open runs during idle. */
+int ui_authenticate(const char *title, const char *description,
+                    const char *initial_user, char *user, int user_n, char *password,
+                    int password_n, int (*keep_open)(void *), void *ctx);
+#endif
 int ui_prompt(const char *msg, const char *ok, const char *def, char *out, int n);
 int ui_prompt_field(const char *msg, const char *ok, const char *def, char *out, int n,
                     const UiTextField *options, int (*validate)(void *, const char *),
@@ -515,6 +557,10 @@ void ui_window_toggle_fullscreen(UiWindow *w);
 void ui_focus_desktop(void);
 int ui_window_front(void);
 int ui_window_capture_key(GrEvent *ev);
+/* Optional raw pointer stream for the active document, including idle
+ * motion and auxiliary buttons. Return zero to use normal chrome routing. */
+void ui_window_set_pointer_input(UiWindow *w, UiInputHandler callback);
+int ui_window_pointer_event(const GrEvent *event);
 void ui_window_set_input(UiWindow *w, UiInputHandler callback);
 void ui_window_set_key_input(UiWindow *w, UiInputHandler callback);
 int ui_count_kind(UiWindowKind kind);
@@ -620,6 +666,8 @@ void ui_fill_desktop(int x1, int y1, int x2, int y2);
 void ui_fill_stripes(int x1, int y1, int x2, int y2);
 void ui_fill_scroll(int x1, int y1, int x2, int y2);
 void ui_rect(int x1, int y1, int x2, int y2, UiColor c);
+/* Use ICON_SIZE or ICON_SMALL. Dithering leaves alternate pixels untouched. */
+void ui_icon_draw(int x, int y, const UiIcon *ic, int size, int invert, int dithered);
 void ui_icon_blit(int x, int y, const UiIcon *ic, int invert);
 void ui_icon_blit16(int x, int y, const UiIcon *ic, int invert);
 void ui_draw_progress(void);
@@ -643,6 +691,8 @@ int ui_caret_visible(const UiTextField *field, int x, int y, int h);
 /* Initialize a plain byte field with an explicit buffer capacity. */
 void ui_field_set(char *text, UiTextField *f, const char *name, int select_all,
                   int capacity);
+void ui_field_set_long(char *text, UiTextField *f, const char *name, int select_all,
+                       int capacity, UiLongHistory *history);
 void ui_field_clear_history(UiTextField *f);
 int ui_field_replace_all(char *text, UiTextField *f, const char *value);
 long ui_field_map_nav(long k, int *extend);
@@ -663,6 +713,7 @@ int ui_progress_show(const void *owner, const char *const *lines, int nlines,
 int ui_progress_message(const void *owner, const char *headline, const char *detail,
                         unsigned long done, unsigned long total, int cancelable);
 int ui_progress_input(const void *owner, int cancelable);
+void ui_progress_dispatch(GrEvent *ev);
 int ui_progress_cancelled(void);
 void ui_progress_end(void);
 /* Shared controls. Callers own values, focus, and activation policy. */
@@ -725,6 +776,27 @@ void ui_draw_button(int x, int y, int w, int h, const char *label, int pressed,
 /* NULL font is PC8x14, the same label as ui_draw_button. */
 void ui_draw_button_font(int x, int y, int w, int h, const char *label, int pressed,
                          int is_default, GrFont *font);
+/* Tab ids belong to the caller. A release must match the stable id and
+ * the part pressed, even if the caller changed the list in between. */
+enum { UI_TAB_H = 20, UI_TAB_NONE = 0, UI_TAB_SELECT, UI_TAB_CLOSE, UI_TAB_ADD };
+typedef struct {
+    int id;
+    const char *label;
+} UiTab;
+typedef struct {
+    int part, id;
+} UiTabHit;
+typedef struct {
+    int x, y, width, max_width;
+    const UiTab *items;
+    int count, selected;
+    int show_close, show_add, allow_add;
+} UiTabs;
+
+void ui_draw_tabs(const UiTabs *tabs, UiTabHit pressed);
+UiTabHit ui_tabs_hit(const UiTabs *tabs, int x, int y);
+UiTabHit ui_tabs_release(const UiTabs *tabs, UiTabHit *pressed, int x, int y);
+
 /* Square pulldown face and focus ring. The down glyph sits on the right. */
 void ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed,
                    int focused);
@@ -833,5 +905,8 @@ int ui_thumb_pos(int track, int thumb, int scroll, int visible, int content);
 /* pressed: 0 none, 1 up arrow, 2 down arrow. That button is filled black. */
 void ui_draw_vscroll(int x, int y, int h, int scroll, int visible, int content,
                      int pressed);
+/* For a bar flush with the right window frame, including an embedded list. */
+void ui_draw_window_vscroll(const UiWindow *w, int x, int y, int h, int scroll,
+                            int visible, int content, int pressed);
 
 #endif

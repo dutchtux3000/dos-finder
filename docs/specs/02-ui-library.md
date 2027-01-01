@@ -24,9 +24,9 @@ Hit-test front-to-back: pulldown → modal → window chrome → content → des
 
 ## Widgets (v1)
 
-Menu bar, pulldown, overlapping `UiWindow`, 16 px Mac scrollbars, grow/close/zoom, desktop `UiDeskIcon`, Alert/Confirm (`UiDialog`), push buttons with default ring. Caps: 16 windows, 8 folder windows, 32 desktop icons.
+Menu bar, pulldown, overlapping `UiWindow`, 16 px Mac scrollbars, grow/close/zoom, desktop `UiDeskIcon`, Alert/Confirm (`UiDialog`), push buttons with default ring. Caps: 32 windows, 16 folder windows, 32 desktop icons.
 
-9th folder or 17th window: Alert **“Too many windows to open.”** and refuse.
+17th folder or 33rd window: Alert **“Too many windows to open.”** and refuse.
 
 ## Keyboard
 

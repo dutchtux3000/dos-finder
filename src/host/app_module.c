@@ -1,5 +1,6 @@
 #include "apps/video/decoder.h"
 #include <errno.h>
+#include <fcntl.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +15,7 @@
 #include "host/app_module.h"
 #include "host/activity.h"
 #include "host/app_storage.h"
+#include "fs/ini.h"
 #include "host/assoc.h"
 #include "host/document.h"
 #include "fileui/fileui.h"

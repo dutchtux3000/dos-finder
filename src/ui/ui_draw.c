@@ -715,6 +715,143 @@ ui_draw_button_font(int x, int y, int w, int h, const char *label, int pressed,
     draw_button_face(x, y, w, h, label, pressed, is_default, w, UI_ROUND_R, font);
 }
 
+enum {
+    TAB_PAD = 4,
+    TAB_GAP = 2,
+    TAB_ADD_W = 20,
+    TAB_ADD_BTN = 16,
+    TAB_CLOSE_W = 18,
+    TAB_CLOSE_INSET = 14
+};
+
+static int
+tab_width(const UiTabs *t)
+{
+    int available = t->width - 2 * TAB_PAD - (t->show_add ? TAB_ADD_W : 0)
+                    - (t->count - 1) * TAB_GAP;
+    int width = t->count > 0 ? available / t->count : 0;
+
+    if (t->max_width > 0 && width > t->max_width) width = t->max_width;
+    return width >= 24 ? width : 0;
+}
+
+static int
+tab_inset(int row)
+{
+    return (UI_TAB_H - 1 - row) / 3;
+}
+
+static int
+tab_add_x(const UiTabs *t)
+{
+    return t->x + t->width - TAB_PAD - TAB_ADD_BTN;
+}
+
+UiTabHit
+ui_tabs_hit(const UiTabs *t, int x, int y)
+{
+    int width = tab_width(t);
+    int dx = x - t->x - TAB_PAD, dy = y - t->y;
+    int stride = width + TAB_GAP;
+    UiTabHit none = {0};
+
+    if (dx < 0 || dx >= t->width - 2 * TAB_PAD || dy < 0 || dy >= UI_TAB_H) return none;
+    if (width && dx / stride < t->count) {
+        int col = dx % stride;
+        int inset = tab_inset(dy);
+        int close = t->show_close && col >= width - TAB_CLOSE_W && dy >= 3;
+
+        if (dy < (t->items[dx / stride].id == t->selected ? 1 : 3) || col < inset
+            || col >= width - inset) {
+            return none;
+        }
+        return (UiTabHit){close ? UI_TAB_CLOSE : UI_TAB_SELECT,
+                          t->items[dx / stride].id};
+    }
+    if (t->show_add && t->allow_add
+        && ui_in_rect(x, y, tab_add_x(t), t->y + 2, TAB_ADD_BTN, TAB_ADD_BTN)) {
+        return (UiTabHit){UI_TAB_ADD, 0};
+    }
+    return none;
+}
+
+UiTabHit
+ui_tabs_release(const UiTabs *t, UiTabHit *pressed, int x, int y)
+{
+    UiTabHit hit = ui_tabs_hit(t, x, y);
+
+    if (hit.part != pressed->part || hit.id != pressed->id) {
+        hit = (UiTabHit){0};
+    }
+    *pressed = (UiTabHit){0};
+    return hit;
+}
+
+void
+ui_draw_tabs(const UiTabs *t, UiTabHit pressed)
+{
+    UiColor black = ui_color_black(), white = ui_color_white(), gray = icons_ega(7);
+    int width = tab_width(t), base = t->y + UI_TAB_H - 1;
+    int i, row, x = t->x;
+
+    if (t->width <= 0) return;
+
+    ui_clip_push(x, t->y, x + t->width - 1, base);
+    ui_fill_rect(x, t->y, x + t->width - 1, base, white);
+    ui_hline(x, x + t->width - 1, base, black);
+    x += TAB_PAD;
+    for (i = 0; width && i < t->count; i++, x += width + TAB_GAP) {
+        const UiTab *item = &t->items[i];
+        int active = item->id == t->selected;
+        int down = pressed.part && pressed.id == item->id;
+        int right = x + width - 1, top = active ? 1 : 3;
+        int label_w = width - (t->show_close ? TAB_CLOSE_W : 0);
+        int pad = label_w >= 26 ? 10 : 6;
+        int cells = (label_w - pad - (t->show_close ? 3 : pad)) / 6;
+        UiColor bg = active ? white : gray, ink = black;
+
+        if (down && pressed.part == UI_TAB_SELECT) {
+            bg = black;
+            ink = white;
+        }
+        for (row = top; row < UI_TAB_H - 1; row++) {
+            int inset = tab_inset(row);
+            int y = t->y + row;
+
+            ui_hline(x + inset, right - inset, y, black);
+            if (row > top) ui_hline(x + inset + 1, right - inset - 1, y, bg);
+        }
+        if (active) ui_hline(x + 1, right - 1, base, bg);
+        if (cells > 0 && item->label) {
+            int n = (int)strlen(item->label);
+            int len = n < cells ? n : cells;
+            int tx = x + pad + (cells - len) * 3;
+
+            ui_clip_push(tx, t->y, tx + len * 6 - 1, base);
+            ui_text_face(UI_FONT_PC6X8, tx, t->y + 7, item->label, ink, bg);
+            ui_clip_pop();
+        }
+        if (t->show_close) {
+            int cx = right - TAB_CLOSE_INSET, cy = t->y + 10;
+
+            if (down && pressed.part == UI_TAB_CLOSE) {
+                ui_fill_rect(cx - 5, cy - 5, cx + 5, cy + 5, ink);
+            }
+            ui_clip_push(cx - 5, cy - 5, cx + 5, cy + 5);
+            ui_draw_tab_close_glyph(cx - ui_tab_close_glyph_w() / 2,
+                                    cy - ui_tab_close_glyph_h() / 2, down);
+            ui_clip_pop();
+        }
+    }
+    if (t->show_add) {
+        ui_draw_glyph_button(tab_add_x(t), t->y + 2, TAB_ADD_BTN, TAB_ADD_BTN,
+                             ui_draw_tab_add_glyph, ui_tab_add_glyph_w(),
+                             ui_tab_add_glyph_h(), pressed.part == UI_TAB_ADD,
+                             !t->allow_add, 0);
+    }
+    ui_clip_pop();
+}
+
 void
 ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int focused)
 {
@@ -733,18 +870,19 @@ ui_draw_popup(int x, int y, int w, int h, const char *label, int pressed, int fo
     }
 }
 
-static void
-icon_blit_px(int x, int y, const unsigned char *px, int n, int invert)
+void
+ui_icon_draw(int x, int y, const UiIcon *ic, int size, int invert, int dithered)
 {
-    int sx, sy;
+    const unsigned char *px;
+    int sx, sy, step = dithered ? 2 : 1;
     unsigned char v;
 
-    if (px == NULL) {
-        return;
-    }
-    for (sy = 0; sy < n; sy++) {
-        for (sx = 0; sx < n; sx++) {
-            v = px[(sy * n) + sx];
+    if (!ic || (size != ICON_SMALL && size != ICON_SIZE)) return;
+    px = size == ICON_SMALL ? ic->px16 : ic->px;
+    if (!px) return;
+    for (sy = 0; sy < size; sy++) {
+        for (sx = dithered ? (sy & 1) : 0; sx < size; sx += step) {
+            v = px[sy * size + sx];
             if (v != 0) {
                 GrPlot(x + sx, y + sy, icon_color(v, invert));
             }
@@ -755,17 +893,11 @@ icon_blit_px(int x, int y, const unsigned char *px, int n, int invert)
 void
 ui_icon_blit16(int x, int y, const UiIcon *ic, int invert)
 {
-    if (ic == NULL) {
-        return;
-    }
-    icon_blit_px(x, y, ic->px16, ICON_SMALL, invert);
+    ui_icon_draw(x, y, ic, ICON_SMALL, invert, 0);
 }
 
 void
 ui_icon_blit(int x, int y, const UiIcon *ic, int invert)
 {
-    if (ic == NULL) {
-        return;
-    }
-    icon_blit_px(x, y, ic->px, ICON_SIZE, invert);
+    ui_icon_draw(x, y, ic, ICON_SIZE, invert, 0);
 }

@@ -20,6 +20,7 @@ typedef struct {
      * 0 directory, 1 list, 2 name (Save), 3 drive, 4 desktop,
      * 5 open/save/select, 6 cancel. */
     int focus;
+    const char *action;
 } UiFilePicker;
 
 static UiFilePicker g_picker;
@@ -171,13 +172,40 @@ reveal_sel(UiFilePicker *p, int vis)
     clamp_top(p, vis);
 }
 
+/* Keep display, navigation and acceptance on the same visible rows. */
+static unsigned short g_pick_rows[FS_MAX_ENTRIES];
+static int g_pick_count;
+static int (*g_show_hidden)(void);
+
+void
+fileui_picker_hidden_handler(int (*show_hidden)(void))
+{
+    g_show_hidden = show_hidden;
+}
+
+static void
+index_picker_rows(void)
+{
+    int i, show = g_show_hidden && g_show_hidden();
+
+    g_pick_count = 0;
+    if (!g_pick_model) return;
+    for (i = 0; i < g_pick_model->listing.n; i++) {
+        if (!show && (g_pick_model->listing.ents[i].attr & FS_ATTR_HIDDEN)) continue;
+        g_pick_rows[g_pick_count++] = i;
+    }
+}
+
+static FolderRecord *
+pick_record(int row)
+{
+    return &g_pick_model->listing.ents[g_pick_rows[row]];
+}
+
 static int
 list_count(void)
 {
-    if (g_pick_model == NULL) {
-        return 0;
-    }
-    return g_pick_model->listing.n;
+    return g_pick_model ? g_pick_count : 0;
 }
 
 static void
@@ -396,11 +424,11 @@ list_arrow_tick(void)
 }
 
 static void
-picker_wait(GrEvent *ev)
+picker_wait(GrEvent *ev, int poll)
 {
     long wake, rep;
 
-    wake = ui_clock_wake_ms();
+    wake = poll ? (long)GrMsecTime() + 40 : ui_clock_wake_ms();
     rep = list_repeat_ms();
     if (rep >= 0 && (long)(rep - wake) < 0) {
         wake = rep;
@@ -549,6 +577,7 @@ reload_pick(void)
                               g_picker.filename, 0, g_picker.dir);
     }
     g_pick_model = fs_model_acquire(g_picker.dir);
+    index_picker_rows();
     if (g_pick_model != NULL && fs_volume_is_removable(fs_volume_of(g_picker.dir))) {
         if (g_media_changed) {
             g_media_changed(fs_volume_of(g_picker.dir));
@@ -998,10 +1027,10 @@ fileui_draw_picker(void)
     if (g_pick_model && ui_clip_hits(g.lx + 1, g.ly + 1, row_r, g.ly + g.lh - 2)) {
         for (i = 0; i < vis; i++) {
             row = p->list_top + i;
-            if (row >= g_pick_model->listing.n) {
+            if (row >= list_count()) {
                 break;
             }
-            e = &g_pick_model->listing.ents[row];
+            e = pick_record(row);
             iy = g.ly + 1 + i * UI_PICKER_LIST_H;
             if (iy + UI_PICKER_LIST_H > g.ly + g.lh) {
                 break;
@@ -1014,13 +1043,13 @@ fileui_draw_picker(void)
             ic = icon_for_name(e->attr & FS_ATTR_DIR, e->label, full);
             if (row == p->list_sel && p->focus == PICK_LIST) {
                 ui_fill_black(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
-                ui_icon_blit16(g.lx + 4, iy, ic, 1);
+                ui_icon_draw(g.lx + 4, iy, ic, ICON_SMALL, 1, e->attr & FS_ATTR_HIDDEN);
                 ui_clip_push(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
                 ui_text_font(&GrFont_PC8x8, g.lx + 24, iy + 4, e->label, GrWhite(),
                              GrBlack());
                 ui_clip_pop();
             } else {
-                ui_icon_blit16(g.lx + 4, iy, ic, 0);
+                ui_icon_draw(g.lx + 4, iy, ic, ICON_SMALL, 0, e->attr & FS_ATTR_HIDDEN);
                 ui_clip_push(g.lx + 1, iy, row_r, iy + UI_PICKER_LIST_H - 1);
                 ui_text_font(&GrFont_PC8x8, g.lx + 24, iy + 4, e->label, GrBlack(),
                              GrWhite());
@@ -1029,8 +1058,8 @@ fileui_draw_picker(void)
         }
     }
     bar_top = list_bar_top(p);
-    ui_draw_vscroll(g.lx + g.lw - UI_SCROLL_W, g.ly, g.lh, bar_top, vis,
-                    g_pick_model ? g_pick_model->listing.n : 0, g_plist_arrow);
+    ui_draw_vscroll(g.lx + g.lw - UI_SCROLL_W, g.ly, g.lh, bar_top, vis, list_count(),
+                    g_plist_arrow);
 
     /* Cached metadata only: painting must not probe removable media. */
     volume = fs_volume_letter(fs_volume_of(p->dir));
@@ -1057,6 +1086,7 @@ fileui_draw_picker(void)
         UI_PICKER_BTN_W, UI_BTN_H,
         (p->save_mode == 1)   ? "Save"
         : (p->save_mode == 2) ? "Select"
+        : p->action           ? p->action
                               : "Open",
         0, p->focus == PICK_ACTION || (p->save_mode == 1 && p->focus == PICK_NAME));
     ui_draw_button(g.x + g.w - 16 - UI_PICKER_BTN_W, g.y + g.h - 16 - UI_BTN_H,
@@ -1148,7 +1178,7 @@ enter_sel(void)
     char next[FS_PATH_N];
     FolderRecord *e;
     if (g_pick_model == NULL || g_picker.list_sel < 0
-        || g_picker.list_sel >= g_pick_model->listing.n) {
+        || g_picker.list_sel >= list_count()) {
         if (g_picker.save_mode == 2) {
             accept_current();
         } else {
@@ -1156,7 +1186,7 @@ enter_sel(void)
         }
         return;
     }
-    e = &g_pick_model->listing.ents[g_picker.list_sel];
+    e = pick_record(g_picker.list_sel);
     if (e->attr & FS_ATTR_DIR) {
         if (fs_join(next, (int)sizeof(next), g_picker.dir, e->label) == 0) {
             strncpy(g_picker.dir, next, FS_PATH_N - 1);
@@ -1338,8 +1368,7 @@ picker_press(int mx, int my, long time, int shift)
     if (ui_in_rect(mx, my, g.lx, g.ly, g.lw - UI_SCROLL_W, g.lh) && g_pick_model) {
         vis = list_vis(&g);
         row = g_picker.list_top + (my - g.ly) / UI_PICKER_LIST_H;
-        if (row >= 0 && row < g_pick_model->listing.n
-            && row < g_picker.list_top + vis) {
+        if (row >= 0 && row < list_count() && row < g_picker.list_top + vis) {
             g_picker.focus = PICK_LIST;
             g_picker.name_field.focused = 0;
             g_picker.list_sel = row;
@@ -1424,7 +1453,7 @@ nav_list(UiFilePicker *p, long k)
     if (g_pick_model == NULL) {
         return;
     }
-    n = g_pick_model->listing.n;
+    n = list_count();
     if (n <= 0) {
         return;
     }
@@ -1508,11 +1537,10 @@ save_name_from_list(UiFilePicker *p)
     if (p->save_mode != 1 || p->name_field.focused) {
         return;
     }
-    if (g_pick_model == NULL || p->list_sel < 0
-        || p->list_sel >= g_pick_model->listing.n) {
+    if (g_pick_model == NULL || p->list_sel < 0 || p->list_sel >= list_count()) {
         return;
     }
-    e = &g_pick_model->listing.ents[p->list_sel];
+    e = pick_record(p->list_sel);
     if (e->attr & FS_ATTR_DIR) {
         return;
     }
@@ -1605,11 +1633,10 @@ sel_kind(void)
     FolderRecord *e;
 
     p = &g_picker;
-    if (g_pick_model == NULL || p->list_sel < 0
-        || p->list_sel >= g_pick_model->listing.n) {
+    if (g_pick_model == NULL || p->list_sel < 0 || p->list_sel >= list_count()) {
         return -1;
     }
-    e = &g_pick_model->listing.ents[p->list_sel];
+    e = pick_record(p->list_sel);
     if (e->attr & FS_ATTR_DIR) {
         return 1;
     }
@@ -1838,7 +1865,7 @@ fileui_pick_folder(char *out, int n)
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (g_pick_result == 0) {
         perf_loop_begin();
-        picker_wait(&ev);
+        picker_wait(&ev, 0);
         if (ui_filter_event(&ev)) {
             /* Help consumed this event; the picker remains open. */
         } else if (ev.type == GREV_NULL) {
@@ -1883,7 +1910,8 @@ fileui_pick_folder_at(const char *start, char *out, int n)
 }
 
 static int
-pick_run(char *out, int n, int mode, const char *defname)
+pick_run(char *out, int n, int mode, const char *defname, int (*keep_open)(void *),
+         void *ctx)
 {
     UiState *ui;
     GrEvent ev;
@@ -1891,6 +1919,9 @@ pick_run(char *out, int n, int mode, const char *defname)
     memset(&g_picker, 0, sizeof(g_picker));
     seed_dir(&g_picker);
     g_picker.save_mode = mode;
+    if (mode == 0) {
+        g_picker.action = defname;
+    }
     if (mode == 1) {
         /* Caret at the end, black text on the white field, as in Save dialog.png. */
         if (defname && defname[0]) {
@@ -1917,7 +1948,12 @@ pick_run(char *out, int n, int mode, const char *defname)
     ui_cursor_update(ui->mouse_x, ui->mouse_y);
     while (g_pick_result == 0) {
         perf_loop_begin();
-        picker_wait(&ev);
+        if (keep_open && !keep_open(ctx)) {
+            g_pick_result = -1;
+            perf_loop_end();
+            break;
+        }
+        picker_wait(&ev, keep_open != NULL);
         if (ui_filter_event(&ev)) {
             /* Help consumed this event; the picker remains open. */
         } else if (ev.type == GREV_NULL) {
@@ -1953,13 +1989,20 @@ pick_run(char *out, int n, int mode, const char *defname)
 int
 fileui_pick_file(char *out, int n)
 {
-    return pick_run(out, n, 0, NULL);
+    return pick_run(out, n, 0, NULL, NULL, NULL);
+}
+
+int
+fileui_pick_file_checked(char *out, int n, const char *action, int (*keep_open)(void *),
+                         void *ctx)
+{
+    return pick_run(out, n, 0, action, keep_open, ctx);
 }
 
 int
 fileui_pick_save(char *out, int n, const char *defname)
 {
-    return pick_run(out, n, 1, defname);
+    return pick_run(out, n, 1, defname, NULL, NULL);
 }
 
 int
@@ -1970,7 +2013,7 @@ fileui_pick_save_at(const char *start, char *out, int n, const char *defname)
         strncpy(g_pick_seed, start, FS_PATH_N - 1);
         g_pick_seed[FS_PATH_N - 1] = '\0';
     }
-    return pick_run(out, n, 1, defname);
+    return pick_run(out, n, 1, defname, NULL, NULL);
 }
 
 static UiCursorKind

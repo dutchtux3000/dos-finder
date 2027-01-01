@@ -86,8 +86,10 @@ the installer stay light.
 | Component | Current rendering and behavior | Implementation |
 | --- | --- | --- |
 | Push button and glyph button | White, rounded face, normally 20 px high. A pressed face inverts. Release inside commits. A default ring uses 4 px of clearance. `ui_draw_button_font` draws that face in a caller font. The editor Search and Replace bar uses `PC6x8` at 12 px and a 2 px dotted focus outline. Disabled variants stipple the text or glyph and their callers suppress the action. | [ui_draw.c](../src/ui/ui_draw.c), [ui_controls.c](../src/ui/ui_controls.c) |
+| Tab strip | Use UiTabs, ui_draw_tabs, ui_tabs_hit and ui_tabs_release. Keep ids stable across press and release. A close click targets its own tab. Inactive tabs are light gray. Anchor Add 4 px inside the right edge of the strip regardless of tab count. Close and add art are `tab_close.png` and `tab_add.png`. Application code owns selection and page lifetime. | [ui_draw.c](../src/ui/ui_draw.c), [gallery.c](../src/uitest/gallery.c) |
 | Popup and choice list | Square face with a down glyph and a single dotted focus outline 2 px outside the face. Opening and choosing are distinct. Settings, CD, and the picker support a drag from the opened list to a row. A chosen row can blink before applying. Escape and an outside click dismiss. The generic row helpers clip labels, reserve a check column, and map visible rows to absolute indices. Window pulldowns use shared screen-bounded overlay placement and PC8x14. The kit draws and hit-tests the top and bottom arrows when the list overflows. Callers supply their anchors and own their selection. The picker uses ancestor icons in its modal overlay. | [ui_draw.c](../src/ui/ui_draw.c), [ui_controls.c](../src/ui/ui_controls.c), [ui_core.c](../src/ui/ui_core.c), [picker.c](../src/fileui/picker.c), [cdplay.c](../src/apps/cd/cdplay.c) |
 | Text field | White with a 1 px border. Holds one line, scrolls horizontally, and inverts the selection while focused. A 1 px caret blinks when the selection is empty. Click places the caret, drag extends the selection, and double-click selects a word. Each caller supplies capacity and optional input validation. NULL `face` and zero `cell_w` and `cell_h` keep `PC8x14` at 8 by 14. The editor Find field sets `PC6x8` at 6 by 8. | [ui_field.c](../src/ui/ui_field.c) |
+| Multiline field | Soft-wrapped PC6x8 text, selection, clipboard, editing history and an internal scrollbar. Read-only fields allow selection and Copy. | [ui_field.c](../src/ui/ui_field.c) |
 | Checkbox | Shared 12×12 X mark. Callers place the label and handle focus, pressed state, and activation. Settings and Info include the label in the hit target. Info inverts the marked box while pressed. | [ui_controls.c](../src/ui/ui_controls.c), [settings.c](../src/apps/settings/settings.c), [info.c](../src/shell/info.c) |
 | Group and slider | The group has a box-aligned dotted frame with a gap for its title. A horizontal slider has a 1 px track and an 11×16 thumb. A vertical slider rotates the thumb. The painter puts zero at the left or top. The mixer inverts the display value so louder is higher. | [ui_draw.c](../src/ui/ui_draw.c), [ui_controls.c](../src/ui/ui_controls.c), [mixer.c](../src/apps/mixer/mixer.c) |
 | List, icon, and caption | Folder and Search detail tables use 16 px rows and headers, 16 px icons, full-row selection, and a sort mark in the header. Folder icon view uses 32 px art centered in 80×64 cells, with the same gap above the icon and to the left of its caption; selected EGA art uses complementary colors and its caption inverts. Those captions stay under the icon and clip with the window. Desktop captions slide so the plate stays on the screen. The dirty rectangle, the click target, and the marquee use that plate, including a two-line caption and the desktop slide. Icon view supports marquee. List view uses row selection. Picker and connection lists have their own layouts and actions. A framed list always reserves a 16 px scrollbar and draws it on every paint, including when every row fits. | [folder_view.c](../src/shell/folder_view.c), [search.c](../src/apps/search/search.c), [ui_icon.c](../src/ui/ui_icon.c), [ui_draw.c](../src/ui/ui_draw.c), [connections.c](../src/shell/connections.c), [install.c](../src/install/install.c) |
@@ -127,10 +129,19 @@ show focus through an inverted selection, such as list rows, need no
 second indicator. Share the dotted outline painter in the toolkit when
 applying this rule.
 
-Choice lists share row navigation and the release decision for opening
-presses. Callers supply rows, marks, viewport geometry, and scrolling.
 Connections uses the standard 20 px push button height. Calculator's
 24 px keypad and spanning keys use the shared painter at its own size.
+
+**Share one 1 px line wherever window scrollbars, the grow box and the
+frame meet.** Use the shared painter in [ui_scroll.c](../src/ui/ui_scroll.c).
+The frame supplies the left and bottom edges of a full horizontal bar,
+the right edge of a vertical bar and the bottom and right edges of the
+grow box. The grow box keeps its top and left edges even when either or
+both scrollbars disappear. Arrows and thumbs share adjoining borders.
+Every thumb shares both sides of its track and the arrow border at
+either end, including Settings, embedded lists and file or folder pickers.
+Use `ui_draw_window_vscroll` for lists flush with the right window frame,
+as Search does. Keep the 16 px reservations and hit areas intact.
 
 **A framed list always draws its scrollbar.** A framed list is a bordered
 set of rows: Manage Connections, the installer drive list, Open/Save,
@@ -147,10 +158,31 @@ control, so Tab stays on the list and the footer. A popup choice list
 and a menu pulldown are not framed lists. A scrolling form, such as the
 Settings page, may omit its bar when the content fits.
 
+### Standard window pulldowns
+
+Use [Finder Settings](../src/apps/settings/settings.c) as the interaction
+reference for window choice lists, including single-choice lists. Keep
+the current choice marked separately from the highlighted row.
+
+- Anchor the overlay at the button's top-left corner so it opens over
+  the face. Use PC8x14 in 16 px rows. Use `ui_choice_popup_layout` for
+  screen bounds and the same rectangle for `ui_draw_choice_list` and
+  `ui_choice_popup_hit`.
+- Open on mouse-down. Track the opening press separately from a later
+  row press. Use `ui_choice_release` so releasing over the button or first
+  visible row on the opening click keeps the list open. Allow dragging
+  directly to another row and releasing to select it. A subsequent click
+  can select any row. Ignore releases without a matching press.
+- Space or Return opens a focused pulldown. While open, route keys to
+  the list first. Use `ui_choice_navigate` for Up, Down, Home and End.
+  Return selects the highlighted row. Use the same `ui_choice_blink`
+  and commit path for keyboard and mouse. Escape or an outside click
+  dismisses the list without changing the value or closing the dialog.
+
 ## 2. Window and component placement
 
 Use `app_window_create` for Finder defaults and limits. The raw toolkit
-has 16 window slots, and Finder allows eight folder windows. Place child
+has 32 window slots, and Finder allows 16 folder windows. Place child
 controls from `ui_window_content_rect` or the actual modal body. The
 content origin includes the 1 px outer frame, 19 px title bar, and optional
 20 px info strip. Window scrollbars reserve 16 px on the right and bottom.
@@ -190,7 +222,7 @@ standard modal recipes for confirmations and prompts.
 | Settings | Centered 448×380. Independently scrolling page selector on the left and controls on the right. Separator and fixed footer, Defaults left and OK, Cancel, Apply right. [Settings layout](ui/settings.md) |
 | Search | Centered 600×420, minimum 360×220. Icon and three label/field rows above Locate and Search on the right. The results table fills the bottom, with the down arrow above the grow box. [Search layout](ui/search.md), [search.c](../src/apps/search/search.c) |
 | Calculator | Centered 146×229. Readout above a four-column, five-row keypad, with wide Zero and tall Plus and Equals. [Calculator layout](ui/calculator.md) |
-| Info | 400×198 with General alone when Created and Modified are both shown, or 400×182 with the Date row. One File attributes, Image, or Track group is 400×276 or 400×260. Image after File attributes is 400×354 or 400×338. Video adds a 100 px group and a 16 px gap for the open movie. Sound is 400×266 or 400×344 with File attributes when both times are shown, and 400×250 or 400×328 with Date, plus 16 px per displayed MP3 tag. Starts centered, then repeats five placements at (+20, +16), clamped to the screen. Icon and name above General, then File attributes when available and Image, Video, Sound, or Track. [Info layout](ui/info.md), [info.c](../src/shell/info.c) |
+| Info | 400×198 with General alone when Created and Modified are both shown, or 400×182 with the Date row. One File attributes, Image, or Track group is 400×276 or 400×260. Image after File attributes is 400×354 or 400×338. Video adds a 100 px group and a 16 px gap for the open movie. Sound is 400×266 or 400×344 with File attributes when both times are shown, and 400×250 or 400×328 with Date, plus 16 px per displayed MP3 tag. Starts centered, then repeats five placements at (+20, +16), clamped to the screen. Icon and name above General, then File attributes when available and Image, Video, Sound, or Track. Comment adds a 16 px gap and an 88 px group with a 10 px bottom inset, reduced in 10 px steps to 48 px when needed. [Info layout](ui/info.md), [info.c](../src/shell/info.c) |
 | About and License | About opens centered at 480×234 with a fixed width. System and memory columns sit above a compact License and Attribution button and a vertically scrolling memory list. The button opens a centered 560×320 scrolling text window. [About layout](ui/about.md) |
 | Help | Centered 560×320, minimum 224×140. Fixed header with Back, Forward, and topic popup above a scrolling article. Help can open over an existing modal. The first-use guide is a Help topic. [window.c](../src/apps/help/window.c) |
 | Sound and CD | Sound opens centered at 320×85, plus 10 px per metadata row and 4 px of clearance when any row is present. CD is 320×113 and starts 16 px right and down from center, clamped to the screen. Sound shows the stored title, artist, and album above the position slider as available. CD puts its drive and track popups above the slider, with a quarter of the usable row for the drive. Below the slider, transport controls lead into status and a right-aligned clock. CD adds Previous and Next around Play/Pause and Stop. Its open lists keep the frame at its closed height. [sound.c](../src/apps/sound/sound.c), [cdplay.c](../src/apps/cd/cdplay.c) |
@@ -207,9 +239,18 @@ Drawing, sort hit testing, and clipping use one geometry calculation.
 
 ## 3. Font usage
 
+**Match About when showing memory in Finder windows.** Use
+[`fs_format_memory`](../src/fs/fs.h) for memory amounts in About, Video
+Player's Playback statistics and future windows. Pass byte counts directly.
+Set `in_kb` only for readings already supplied in kilobytes. Sum the original
+counts before formatting a total. Use Finder's 1024-based scale with one
+space before the unit. Show whole bytes (`0 B`, `512 B`) and truncate larger
+values to two decimal places (`1.50 KB`, `1.00 MB`, `2.00 GB`, `3.99 TB`).
+Keep the diagnostic meter and log formats separate.
+
 **Use `PC8x14` for field labels throughout the application.** This covers
 the caption that identifies a field, including text and numeric inputs
-and form popups. File/Folder Info and the About dialog keep their existing
+and form popups. File/Folder Info, About and Playback statistics use
 `PC8x8` labels and `PC6x8` values. Read-only IP information in Settings →
 Network uses the same pair for MAC address, IP address, subnet mask, gateway, and DNS
 rows. List headers, scale annotations, and status text keep the faces assigned to their roles.
@@ -220,8 +261,8 @@ where needed so the text fits at the smallest supported window size.
 | Face | Current roles |
 | --- | --- |
 | `PC8x14` | Default `ui_text` face. Menu, clock, titles, buttons, general labels, alerts, fields, progress headline, Help article, and installer license. |
-| `PC8x8` | Compact list headers, picker rows and drive line, Settings scale annotations and read-only network labels, Info group titles and labels, About labels, mixer channel captions, Sound titles, and Sound/CD elapsed and total time. |
-| `PC6x8` | Icon captions, folder, Search, and Connections rows, folder info strip, editor Search and Replace bar, progress details, boot status, compact Info/About and read-only network values, Sound artist and album lines, and Sound/CD status. |
+| `PC8x8` | Compact list headers, picker rows and drive line, Settings scale annotations and read-only network labels, Info and Playback statistics group titles and labels, About labels, mixer channel captions, Sound titles, and Sound/CD elapsed and total time. |
+| `PC6x8` | Icon captions, folder, Search, and Connections rows, folder info strip, editor Search and Replace bar, progress details, boot status, compact Info, About, Playback statistics and read-only network values, Sound artist and album lines, and Sound/CD status. |
 | `PC8x14t` | Light 8×14 fixed cells in editor and Finder License text. Generated from the MGRX font. |
 | Gallery font samples | The gallery also previews `PC8x16` and `PX8x18`, `PX11x22`, and `PX14x28`. These are gallery samples. |
 
@@ -342,9 +383,11 @@ global window switching and standard dialogs. An eligible front window's
 `capture_key` gets the key before menu shortcuts when no menu is open.
 Next come menu handling, front-window `event_content`, and finally the
 application key callback. The application callback checks focus before
-running desktop commands. Picker and Progress run their own modal loops
-with the common event filter so Help can use the overlay route. Preserve
-this priority and route only the keys the focused control owns.
+running desktop commands. Picker and Progress use the common event filter.
+Progress stays modal when a job yields to the main loop. Route input through
+the same progress handler between steps, unless a dialog above it owns input.
+Verify that dragging a window is blocked and Cancel and Esc still work.
+Preserve this priority and route only the keys the focused control owns.
 
 | Focus or surface | Current handling |
 | --- | --- |
@@ -356,7 +399,7 @@ this priority and route only the keys the focused control owns.
 | Open, Save, and choose folder | Tab walks directory, list, Save name when present, Drive, Desktop, action, and Cancel, skipping unavailable stops. List arrows and page keys move selection. Return on a folder opens it; the focused Save field keeps the default Save action. Escape dismisses the open popup first. |
 | Editor, License and Help | Editor owns document navigation, selection and editing, with menu shortcuts for file and edit commands. License uses line, page and end navigation. Help walks the available header controls and links with Tab/Shift+Tab. Enter or Space activates the focused control. Backspace or Alt+Left goes back. Escape closes. |
 | Picture, Sound and CD | Picture menus own zoom, rotation, previous/next image, and information shortcuts. Sound and CD expose the position slider and enabled buttons through Tab. Ctrl+S stops playback and CD has Ctrl+Left/Right for tracks. CD also traverses the drive and track popups. |
-| Calculator, Info and About | Calculator captures number and operator input before menus, Return for Equals and Escape for Clear. Info traverses available attributes. Enter or Space opens License from About. |
+| Calculator, Info and About | Calculator captures number and operator input before menus, Return for Equals and Escape for Clear. Info traverses available attributes and Comment. Enter in Comment inserts a line break. Enter or Space opens License from About. |
 | Connections and Compress | Manager Up/Down and Home/End select in the list, and Return on the list invokes Connect or opens the Disconnect confirmation for the selected connected profile. Tab also reaches the footer. The list scrollbar is a pointer control. The editor traverses its fields, protocol-specific controls, then Save and Cancel. Compress has a local chain for browse, password, Cancel, and Compress. |
 | Installer | Tab traverses each page and its footer. Return activates the focused button or the default action from content. Escape initiates quit. License supports line and page navigation, with Space paging down. The drive-list scrollbar is a pointer control. Up and Down still move the selected drive. |
 
@@ -388,7 +431,7 @@ handlers. Check reused surfaces in each mode that changes their controls.
 | Connection editor, Search, and Settings | Check each enabled connection field for each protocol, all three Search fields, and both the Settings keyboard test and screensaver minutes fields. Preserve documented local arrow behavior in the minutes field. |
 | Save picker, standard prompts, and Compress to | Check the Save name, modal name and credential prompts, and the optional compression password. Cover a popup overlapping a field and the masked clipboard rules wherever masking is enabled. |
 | Text editor and installer | Check editing in the document viewport through its own input path, and the installer destination name through the shared field. Preserve the installer's drive-list focus rules and name validation. |
-| UI gallery | Check both the Controls and Focus examples so they demonstrate the same shared field behavior. |
+| UI gallery | Check both the Controls and Focus examples so they demonstrate the same shared field behavior. Check both multiline states in Controls and Info. |
 
 For each new or changed form, verify cursor routing through the window or
 modal at every editable field before clicking it. Check an unfocused or
@@ -426,13 +469,29 @@ review all callers. Verify the changed interaction through the shared
 control and each affected window or modal route. Include the gallery
 and installer wherever they use the control.
 
+For [window pulldowns](#standard-window-pulldowns), add or extend a
+regression test in the calling window. Check the overlay position and
+row height, opening click, second click, drag selection, keyboard
+selection and cancellation. Verify that dismissal leaves the previous
+value intact and focus in the dialog. Cover a single-row list when
+present. See [Kyushiki's DOS checks](../tests/kyushiki_app_dos_test.c)
+for pointer and keyboard examples.
+
 At 640×480, verify that a titleless modal shows both frame lines and
 the shadow, with clear space between the inner line and its controls.
 Check the default button ring, the mouse targets at their painted
 positions, and the full redraw when the modal closes.
 
+For changes to resizable windows or scrollbars, run `make test-ui-handlers`
+and check the calling window at the bottom right. Verify all four grow
+box edges and a single shared line with each adjoining arrow. Check the
+outer frame beside each arrow, track and thumb for duplicate lines. Cover both
+bars, each bar alone, and neither bar in the toolkit. In applications
+with a changing footer, check before and after the horizontal bar appears.
+
 A framed list always draws its scrollbar. Check the bar when every row
-fits and when they overflow, arrow repeat, track paging, both thumb
+fits and when they overflow, single thumb borders at the start, middle
+and end of the track, arrow repeat, track paging, both thumb
 policies, row hits beside the bar, and the wheel: three rows over the
 list and no movement outside it. `make test-app` covers Manage
 Connections. `make test-install` covers the installer drive list. Popup
@@ -444,12 +503,17 @@ Tab reaches them in that order, and Return in the text fields uses Save.
 
 When changing field typography, check every form affected by the change
 for label font, alignment, and clipping at its minimum size. Compare
-File/Folder Info, About, and Settings → Network against their window specs to
+File/Folder Info, About, Playback statistics and Settings → Network to
 confirm that the information rows use `PC8x8` labels and `PC6x8` values.
 
 Review changed application strings and bundled Help for development
 references. Preserve license text verbatim, including when displayed
 in the application.
+
+For memory rows, check zero, sub-kilobyte amounts, unit transitions and
+the sum of unrounded values. Verify that the displayed text fits its column.
+Run `make test-fs` for the shared formatter and `make test-video-app` and
+`make test-video-app-dos` for the rendered Playback statistics rows.
 
 When adding an icon, glyph, or control, build the gallery with
 `make uitest` and verify that the showcase uses the new asset or control.

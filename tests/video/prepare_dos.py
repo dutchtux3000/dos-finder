@@ -22,7 +22,7 @@ def main():
                      facts["has_audio"], facts["first_hash"], facts["last_hash"], facts["hash"]))
     for name, count, width, height in (("SHORT.FLI", 8, 320, 200),
                                       ("LONG.FLI", 512, 320, 200),
-                                      ("LIMIT.FLI", 2, 640, 480)):
+                                      ("LIMIT.FLI", 2, 800, 600)):
         write_fli(destination / name, count, width, height)
         first = fnv(fli_frame(width, height, 0)[1])
         last = fnv(fli_frame(width, height, count - 1)[1])
@@ -33,8 +33,8 @@ def main():
     avi = (fixtures / "cinepak.avi").read_bytes()
     assert b"cvid" in avi
     (destination / "UNKNOWN.AVI").write_bytes(avi.replace(b"cvid", b"ZZZZ"))
-    write_fli(destination / "WIDE.FLI", 2, 641, 200)
-    write_fli(destination / "TALL.FLI", 2, 320, 481)
+    write_fli(destination / "WIDE.FLI", 2, 801, 200)
+    write_fli(destination / "TALL.FLI", 2, 320, 601)
     with (destination / "CASES.TXT").open("w") as stream:
         for row in rows:
             stream.write(" ".join(map(str, row)) + "\n")

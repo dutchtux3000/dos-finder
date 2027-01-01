@@ -19,4 +19,23 @@ typedef struct CurlApi {
 
 extern const CurlApi finder_curl_api;
 
+/* Optional, separately exported so older CURL.DXE tables remain valid. */
+typedef struct CurlWsApi {
+    size_t size;
+    __typeof__(curl_multi_init) *multi_init;
+    __typeof__(curl_multi_cleanup) *multi_cleanup;
+    __typeof__(curl_multi_add_handle) *multi_add_handle;
+    __typeof__(curl_multi_remove_handle) *multi_remove_handle;
+    __typeof__(curl_multi_perform) *multi_perform;
+    __typeof__(curl_multi_info_read) *multi_info_read;
+    __typeof__(curl_ws_send) *ws_send;
+    __typeof__(curl_ws_recv) *ws_recv;
+} CurlWsApi;
+
+#define FINDER_CURL_WS_INIT {sizeof(CurlWsApi), curl_multi_init, curl_multi_cleanup, \
+    curl_multi_add_handle, curl_multi_remove_handle, curl_multi_perform, \
+    curl_multi_info_read, curl_ws_send, curl_ws_recv}
+
+extern const CurlWsApi finder_curl_ws_api;
+
 #endif

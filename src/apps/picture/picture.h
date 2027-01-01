@@ -46,6 +46,7 @@ int picture_front_is(void);
 
 /* 1 when that scale is the one showing. */
 int picture_zoom_matches(int mode);
+int picture_prepare_fullscreen(struct UiWindow *w);
 void picture_set_zoom(int mode);
 
 /* File → Open while a picture is front: pick another picture. */

@@ -35,7 +35,8 @@ static const struct {
              {HELP_VIEWER, "viewer"},
              {HELP_KYUSHIKI, "kyushiki"},
              {HELP_POWER, "power"},
-             {HELP_VIDEO, "video"}};
+             {HELP_VIDEO, "video"},
+             {HELP_BOOKMARKS, "bookmarks"}};
 
 static char drawn[4096];
 static int n, bolds, kinds[6], max_x, max_y;
@@ -136,12 +137,12 @@ static void
 test_topic_order(void)
 {
     static const int expected[] = {
-        HELP_FIRST_USE, HELP_SHORTCUTS, HELP_DESKTOP,  HELP_TRASH,   HELP_CONNECTIONS,
-        HELP_FOLDER,    HELP_OPEN,      HELP_PICKDIR,  HELP_SEARCH,  HELP_INFO,
-        HELP_EDITOR,    HELP_VIEWER,    HELP_KYUSHIKI, HELP_SAVE,    HELP_PICTURE,
-        HELP_SOUND,     HELP_VIDEO,     HELP_CD,       HELP_MIXER,   HELP_CALC,
-        HELP_SETTINGS,  HELP_HELP,      HELP_ABOUT,    HELP_LICENSE, HELP_REDRAW,
-        HELP_PERF,      HELP_MEM,       HELP_POWER};
+        HELP_FIRST_USE, HELP_SHORTCUTS, HELP_DESKTOP,  HELP_TRASH,     HELP_CONNECTIONS,
+        HELP_FOLDER,    HELP_OPEN,      HELP_PICKDIR,  HELP_SEARCH,    HELP_INFO,
+        HELP_EDITOR,    HELP_VIEWER,    HELP_KYUSHIKI, HELP_BOOKMARKS, HELP_SAVE,
+        HELP_PICTURE,   HELP_SOUND,     HELP_VIDEO,    HELP_CD,        HELP_MIXER,
+        HELP_CALC,      HELP_SETTINGS,  HELP_HELP,     HELP_ABOUT,     HELP_LICENSE,
+        HELP_REDRAW,    HELP_PERF,      HELP_MEM,      HELP_POWER};
     int row, topic, j;
     assert(sizeof(expected) / sizeof(expected[0]) == (size_t)help_topic_count());
     for (row = 0; row < help_topic_count(); row++) {
@@ -160,11 +161,11 @@ int
 main(void)
 {
     int i, height, j, links;
-    size_t bytes;
     FILE *f;
-    char path[512], raw[16384], message[128];
+    char path[512], message[128];
     const char *text, *bracket, *close;
     char *loaded;
+
     text = "# Title\n\n## Section\n- A **bold** word\n\nunknown _mark_ and [link]\n";
     height = help_markdown(text, 160, collect, NULL);
     assert(strstr(drawn, "TitleSection") != NULL);
@@ -197,17 +198,15 @@ main(void)
         snprintf(path, sizeof(path), "%s/%s.md", HELP_ASSET_DIR, files[i].file);
         f = fopen(path, "rb");
         assert(f != NULL);
-        bytes = fread(raw, 1, sizeof(raw) - 1, f);
-        assert(!ferror(f) && feof(f));
-        fclose(f);
-        raw[bytes] = '\0';
-        for (j = 0; j < (int)bytes; j++) {
-            assert((unsigned char)raw[j] < 128);
-        }
         loaded = help_topic_load(i, message, sizeof(message));
         assert(loaded != NULL);
         text = loaded;
-        assert(strcmp(raw, text) == 0);
+        for (j = 0; text[j]; j++) {
+            assert((unsigned char)text[j] < 128);
+            assert(fgetc(f) == text[j]);
+        }
+        assert(fgetc(f) == EOF && !ferror(f));
+        fclose(f);
         for (j = 0; j < i; j++) {
             assert(strcmp(help_topic_label(i), help_topic_label(j)) != 0);
         }

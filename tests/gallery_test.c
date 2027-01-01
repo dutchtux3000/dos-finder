@@ -187,6 +187,52 @@ test_power_panel(void)
     assert(GrPixel(320, 266) == GrWhite());
 }
 
+static void
+test_multiline(UiWindow *w)
+{
+    UiTextArea *a = &g_areas[0];
+    GrEvent ev = {0};
+    UiBox box;
+    int x, y, width, height;
+
+    ui_window_content_rect(w, &x, &y, &width, &height);
+    w->scroll_x = 0;
+    w->scroll_y = w->content_h - height;
+    box = ctl_area_box(w, 0);
+    assert(controls_cursor(w, box.x + 5, box.y + 5) == UI_CUR_IBEAM);
+    ev.type = GREV_MOUSE;
+    ev.time = 10000;
+    ev.p1 = GRMOUSE_LB_PRESSED;
+    ev.p2 = box.x + 2;
+    ev.p3 = box.y + 3;
+    assert(controls_event(w, &ev) && g_ctl_focus == CTL_AREA);
+    ev.type = GREV_MMOVE;
+    ev.p2 += 24;
+    assert(controls_event(w, &ev) && a->field.sel_b == 4);
+    ev.type = GREV_MOUSE;
+    ev.p1 = GRMOUSE_LB_RELEASED;
+    assert(controls_event(w, &ev));
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_Return;
+    ev.p2 = GRKEY_KEYCODE;
+    assert(controls_capture(w, &ev) && !strncmp(a->text, "\n this", 6));
+    ev.p1 = GrKey_Control_Z;
+    ev.kbstat = GRKBS_CTRL;
+    assert(controls_capture(w, &ev) && !strncmp(a->text, "Edit", 4));
+    ev.kbstat = 0;
+    ev.p1 = GrKey_Tab;
+    assert(controls_capture(w, &ev) && g_ctl_focus == CTL_READONLY);
+    box = ctl_area_box(w, 1);
+    assert(controls_cursor(w, box.x + 3, box.y + 3) == UI_CUR_NORMAL);
+    ev.p1 = 'x';
+    assert(controls_capture(w, &ev) && g_areas[1].text[0] == 'R');
+    ev.p1 = GrKey_PageDown;
+    assert(controls_capture(w, &ev) && g_areas[1].top == 1);
+    ev.p1 = GrKey_Tab;
+    ev.kbstat = GRKBS_SHIFT;
+    assert(controls_capture(w, &ev) && g_ctl_focus == CTL_AREA);
+}
+
 int
 main(void)
 {
@@ -201,6 +247,12 @@ main(void)
     memset(ui, 0, sizeof(*ui));
     ui->active_win = -1;
     ui->menu_open = -1;
+    build_menus();
+    assert(!strcmp(ui->menus[1].title, "Dialogs"));
+    for (i = 0; i < ui->menus[1].nitems; i++) {
+        if (ui->menus[1].items[i].command == G_OPTIONAL_PROMPT) break;
+    }
+    assert(i < ui->menus[1].nitems && !ui->menus[1].items[i].disabled);
     open_controls();
     idx = find_title("Controls");
     assert(idx >= 0);
@@ -209,6 +261,41 @@ main(void)
     w->scroll_x = 24;
     w->scroll_y = 380;
     ctl_lay(w, &L);
+    {
+        UiTabs tabs = ctl_tabs(&L);
+        UiTab items[10] = {{0}};
+        UiTabHit hit;
+
+        assert(!ui_tabs_hit(&tabs, tabs.x + 3, tabs.y + 17).part);
+        assert(!ui_tabs_hit(&tabs, tabs.x + 124, tabs.y + 17).part);
+        assert(!ui_tabs_hit(&tabs, tabs.x + 125, tabs.y + 17).part);
+        assert(ui_tabs_hit(&tabs, tabs.x + 126, tabs.y + 17).id == 2);
+        ctl_press(w, tabs.x + 140, tabs.y + 10, 1, 0);
+        ctl_release(w, tabs.x + 140, tabs.y + 10);
+        assert(g_tab_selected == 2);
+        hit = ui_tabs_hit(&tabs, tabs.x + 112, tabs.y + 10);
+        assert(hit.part == UI_TAB_CLOSE && hit.id == 1);
+        assert(!ui_tabs_release(&tabs, &hit, tabs.x + 232, tabs.y + 10).part);
+        assert(!ui_tabs_hit(&tabs, tabs.x + 378, tabs.y + 10).part);
+        assert(ui_tabs_hit(&tabs, tabs.x + tabs.width - 12, tabs.y + 10).part
+               == UI_TAB_ADD);
+        assert(!ui_tabs_hit(&tabs, tabs.x + tabs.width - 4, tabs.y + 10).part);
+        tabs.allow_add = 0;
+        assert(!ui_tabs_hit(&tabs, tabs.x + tabs.width - 12, tabs.y + 10).part);
+        tabs.allow_add = 1;
+        tabs.items = items;
+        tabs.count = 10;
+        tabs.width = 314;
+        assert(ui_tabs_hit(&tabs, tabs.x + tabs.width - 12, tabs.y + 10).part
+               == UI_TAB_ADD);
+        for (i = 0; i < 10; i++) {
+            items[i].id = 100 + i;
+            hit = ui_tabs_hit(&tabs, tabs.x + 4 + i * 28 + 6, tabs.y + 10);
+            assert(hit.part == UI_TAB_SELECT && hit.id == 100 + i);
+            hit = ui_tabs_hit(&tabs, tabs.x + 4 + i * 28 + 18, tabs.y + 10);
+            assert(hit.part == UI_TAB_CLOSE && hit.id == 100 + i);
+        }
+    }
     assert(ctl_hit(&L, L.buttons_x + 2, L.buttons_y + 2, &i) == CTL_BUTTON);
     assert(ctl_hit(&L, L.step_x + 82, L.step_y + 2, &i) == CTL_PLUS);
     ctl_press(w, L.step_x + 82, L.step_y + 2, 1, 0);
@@ -229,6 +316,7 @@ main(void)
     assert(controls_ibeam(w, L.field_x + 2, L.field_y + 2));
     assert(!controls_ibeam(w, L.buttons_x, L.buttons_y));
     test_new_controls(w);
+    test_multiline(w);
     ui->tracking = UI_TRACK_NONE;
 
     open_cursors();

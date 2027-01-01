@@ -108,8 +108,8 @@ static void
 search_geom(const UiWindow *w, struct SearchGeom *g)
 {
     /* Fit "1023.99KB" in Size and "Location" with its sort mark in Location. */
-    enum { NAME_MIN = 80, SIZE_MIN = 60, KIND_MIN = 48, DATE_MIN = 68, LOC_MIN = 80 };
-    int size_w, kind_w, date_w, stretch, limit;
+    enum { NAME_MIN = 56, NAME_PREF = 80, SIZE_MIN = 60, DATE_MIN = 48, LOC_MIN = 80 };
+    int size_w, date_w, available;
 
     ui_window_content_rect(w, &g->cx, &g->cy, &g->cw, &g->ch);
     /* 32 px mark to the left of the labels. Art is gfx/icons/search.png. */
@@ -155,18 +155,17 @@ search_geom(const UiWindow *w, struct SearchGeom *g)
         g->sb_h = 1;
     }
     g->rows_w = g->list_w - UI_SCROLL_W;
-    /* Keep the heading labels visible at the smallest supported frame. */
-    limit = (UI_LIST_COL_SIZE - SIZE_MIN) + (UI_LIST_COL_KIND - KIND_MIN)
-            + (UI_LIST_COL_DATE - DATE_MIN) + (SRCH_LOC_W - LOC_MIN);
-    stretch = plat_clamp_int(
-        g->rows_w - NAME_MIN - SIZE_MIN - KIND_MIN - DATE_MIN - LOC_MIN, 0, limit);
-    size_w = SIZE_MIN + stretch * (UI_LIST_COL_SIZE - SIZE_MIN) / limit;
-    kind_w = KIND_MIN + stretch * (UI_LIST_COL_KIND - KIND_MIN) / limit;
-    date_w = DATE_MIN + stretch * (UI_LIST_COL_DATE - DATE_MIN) / limit;
-    g->loc_w = LOC_MIN + stretch * (SRCH_LOC_W - LOC_MIN) / limit;
+    /* Preserve the full Kind label. Restore Date and Size before widening
+     * Location, leaving the remaining space for Name. */
+    available = g->rows_w - UI_LIST_COL_KIND;
+    date_w = plat_clamp_int(available - NAME_MIN - SIZE_MIN - LOC_MIN, DATE_MIN,
+                            UI_LIST_COL_DATE);
+    available -= date_w;
+    size_w = plat_clamp_int(available - NAME_MIN - LOC_MIN, SIZE_MIN, UI_LIST_COL_SIZE);
+    g->loc_w = plat_clamp_int(available - size_w - NAME_PREF, LOC_MIN, SRCH_LOC_W);
     g->loc_x = g->list_x + g->rows_w - g->loc_w;
     g->date_x = g->loc_x - date_w;
-    g->kind_x = g->date_x - kind_w;
+    g->kind_x = g->date_x - UI_LIST_COL_KIND;
     g->size_x = g->kind_x - size_w;
 }
 
@@ -280,43 +279,6 @@ selection_ok(void)
     return g_hits != NULL && g_sel >= 0 && g_sel < g_nhits;
 }
 
-static void
-fmt_size(const FsSearchHit *h, char *buf, int n)
-{
-    if (h->attr & FS_ATTR_DIR) {
-        copy_cap(buf, n, "-");
-        return;
-    }
-    fs_format_size(h->size, buf, n);
-}
-
-static void
-fmt_kind(const FsSearchHit *h, char *buf)
-{
-    FolderEntry ent;
-    int kind;
-
-    memset(&ent, 0, sizeof(ent));
-    copy_cap(ent.label, (int)sizeof(ent.label), h->name);
-    ent.size = h->size;
-    ent.mtime = h->mtime;
-    ent.attr = h->attr;
-    kind = fs_kind(&ent);
-    if (kind == 0) {
-        strcpy(buf, "Folder");
-    } else if (kind == 1) {
-        strcpy(buf, "Text");
-    } else if (kind == 2) {
-        strcpy(buf, "Application");
-    } else if (kind == 4) {
-        strcpy(buf, "Picture");
-    } else if (kind == 5) {
-        strcpy(buf, "Sound");
-    } else {
-        strcpy(buf, "Document");
-    }
-}
-
 /* Share local file-date formatting with folder lists and Info. */
 static void
 fmt_date(unsigned long t, char *buf)
@@ -383,7 +345,7 @@ draw_search(UiWindow *w)
     int fg_i, pressed;
     const FsSearchHit *h;
     const char *labels[3];
-    char sizeb[32], kindb[20], dateb[16], locb[80];
+    char sizeb[32], dateb[16], locb[80];
     UiColor fg, bg;
 
     labels[0] = "Find filename:";
@@ -434,17 +396,18 @@ draw_search(UiWindow *w)
             ui_fill_black(g.list_x, yy, g.list_x + g.rows_w - 1,
                           yy + UI_LIST_ROW_H - 1);
         }
-        ui_icon_blit16(g.list_x + 2, yy, hit_icon(h), fg_i);
+        ui_icon_draw(g.list_x + 2, yy, hit_icon(h), ICON_SMALL, fg_i,
+                     h->attr & FS_ATTR_HIDDEN);
         ui_clip_push(g.list_x + 22, yy, g.size_x - 1, yy + UI_LIST_ROW_H - 1);
         ui_text_face(UI_FONT_PC6X8, g.list_x + 22, yy + 4, h->name, fg, bg);
         ui_clip_pop();
-        fmt_size(h, sizeb, (int)sizeof(sizeb));
+        fs_format_list_size(h->attr, h->size, sizeb, (int)sizeof(sizeb));
         ui_clip_push(g.size_x + 1, yy, g.kind_x - 1, yy + UI_LIST_ROW_H - 1);
         ui_text_face(UI_FONT_PC6X8, g.size_x + 4, yy + 4, sizeb, fg, bg);
         ui_clip_pop();
-        fmt_kind(h, kindb);
         ui_clip_push(g.kind_x + 1, yy, g.date_x - 1, yy + UI_LIST_ROW_H - 1);
-        ui_text_face(UI_FONT_PC6X8, g.kind_x + 4, yy + 4, kindb, fg, bg);
+        ui_text_face(UI_FONT_PC6X8, g.kind_x + 4, yy + 4,
+                     fs_kind_label(h->name, h->attr), fg, bg);
         ui_clip_pop();
         fmt_date(h->mtime, dateb);
         ui_clip_push(g.date_x + 1, yy, g.loc_x - 1, yy + UI_LIST_ROW_H - 1);
@@ -477,7 +440,7 @@ draw_search(UiWindow *w)
     } else if (g_press == PRESS_DOWN) {
         pressed = 2;
     }
-    ui_draw_vscroll(g.sb_x, g.sb_y, g.sb_h, g_top, vis, g_nhits, pressed);
+    ui_draw_window_vscroll(w, g.sb_x, g.sb_y, g.sb_h, g_top, vis, g_nhits, pressed);
 }
 
 static int
@@ -534,17 +497,6 @@ search_end(void *ctx)
     release_search();
 }
 
-static int
-hit_kind_rank(const FsSearchHit *h)
-{
-    FolderEntry ent;
-
-    memset(&ent, 0, sizeof(ent));
-    copy_cap(ent.label, (int)sizeof(ent.label), h->name);
-    ent.attr = h->attr;
-    return fs_kind(&ent);
-}
-
 static void
 hit_parent(const FsSearchHit *h, char *out, int n)
 {
@@ -578,8 +530,8 @@ cmp_hit(const FsSearchHit *a, const FsSearchHit *b)
         }
         break;
     case 2:
-        ka = hit_kind_rank(a);
-        kb = hit_kind_rank(b);
+        ka = fs_name_kind(a->name, a->attr);
+        kb = fs_name_kind(b->name, b->attr);
         if (ka != kb) {
             r = ka - kb;
         } else {

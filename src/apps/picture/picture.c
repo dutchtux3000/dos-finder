@@ -53,11 +53,13 @@ typedef struct {
      * releases it. The viewer does not write the entry back. */
     char temp[UI_PATH_N];
     uint32_t doc;
-    int w, h;
+    int w, h;       /* Stored pixels. JPEG source dimensions live in info. */
+    int jpeg_scale; /* Eighths, or zero for other formats. */
+    int jpeg_cached;
     PicInfo info;
     int codec_fmt;
     int palette;
-    /* PIC_ZOOM_HALF, FULL, DOUBLE, FILL, or FIT. New pictures start at full. */
+    /* PIC_ZOOM_HALF, FULL, DOUBLE, FILL, or FIT. Large JPEGs start fitted. */
     int zoom;
     /* 0 as stored, 1 is 90 degrees clockwise, 2 is 180, 3 is 270
      * clockwise. A new picture, including Previous and Next, starts at 0.
@@ -145,6 +147,38 @@ discard_spill(const char *logical)
     unlink(host);
 }
 
+/* The owner holds the decoder reference. Never retain a session beyond
+ * that reference, or more than one image's coefficient files. */
+typedef struct {
+    Picture *owner;
+    const PicCodec *codec;
+    void *session;
+} JpegCache;
+
+static JpegCache g_jpeg_cache;
+
+/* A rectangle in unrotated output pixels. Keep the preview independent
+ * so that a failed read or allocation always leaves something to paint. */
+typedef struct {
+    int x, y, w, h, scale, bytes;
+    unsigned char *pixels;
+    uint32_t *colors;
+} JpegView;
+
+static JpegView g_view;
+
+static void
+drop_jpeg_cache(void)
+{
+    if (g_jpeg_cache.owner) {
+        pic_block_free(g_view.colors);
+        pic_block_free(g_view.pixels);
+        memset(&g_view, 0, sizeof(g_view));
+        g_jpeg_cache.codec->jpeg_close(g_jpeg_cache.session);
+        memset(&g_jpeg_cache, 0, sizeof(g_jpeg_cache));
+    }
+}
+
 static void
 picture_free(Picture *p, int release_colors)
 {
@@ -152,6 +186,9 @@ picture_free(Picture *p, int release_colors)
         return;
     }
     (void)release_colors;
+    if (g_jpeg_cache.owner == p) {
+        drop_jpeg_cache();
+    }
     if (p->doc != 0) {
         finder_document_release(p->doc);
         p->doc = 0;
@@ -564,7 +601,7 @@ typedef struct {
     int err;
 } JpegPack;
 
-/* One opaque JPEG row. The planes stay allocated until the last row. */
+/* Allocate the final screen buffer only once the first row is ready. */
 static int
 jpeg_pack_row(void *user, int y, int width, int height, const unsigned char *rgba)
 {
@@ -645,50 +682,50 @@ jpeg_pack_row(void *user, int y, int width, int height, const unsigned char *rgb
     return 1;
 }
 
-/* JPEG keeps YCbCr planes only long enough to pack the screen buffer.
- * There is no RGBA raster and no white composite. */
+static void max_picture_content(int *cw, int *ch);
+static void fit_size(int sw, int sh, int vw, int vh, int *dw, int *dh);
+static void cover_size(int sw, int sh, int vw, int vh, int *dw, int *dh);
+
+/* The IJG decoder rounds each output edge up to a whole pixel. */
 static int
-load_jpeg_screen(const char *logical, unsigned char *raw, size_t got,
-                 const PicInfo *info, int mode, const PicCodec *codec, Picture **out)
+jpeg_scale_for(int sw, int sh, int mode, int fullscreen)
 {
-    void *session;
+    int cw, ch, dw, dh, scale;
+
+    if (mode == PIC_ZOOM_HALF) return 4;
+    if (mode == PIC_ZOOM_FULL || mode == PIC_ZOOM_DOUBLE) return 8;
+    if (fullscreen) {
+        cw = UI_SCREEN_W;
+        ch = UI_SCREEN_H;
+    } else {
+        max_picture_content(&cw, &ch);
+    }
+    if (mode < 0 && sw <= 2 * cw && sh <= 2 * ch) return 8;
+    if (mode == PIC_ZOOM_FILL) {
+        cover_size(sw, sh, cw, ch, &dw, &dh);
+    } else {
+        fit_size(sw, sh, cw, ch, &dw, &dh);
+    }
+    for (scale = 1; scale < 8; scale++) {
+        if ((sw * scale + 7) / 8 >= dw && (sh * scale + 7) / 8 >= dh) {
+            break;
+        }
+    }
+    return scale;
+}
+
+/* Consume the session. A successful buffered preview transfers
+ * it to the new picture. Every other outcome closes it here. */
+static int
+render_jpeg(const char *logical, const PicInfo *info, int mode, const PicCodec *codec,
+            void *session, int scale, int cache_baseline, Picture **out)
+{
     Picture *p;
     JpegPack pack;
-    unsigned long started, planes;
-    int dw, dh, dec;
+    unsigned long started;
+    int dec;
 
-    session = NULL;
-    planes = 0;
-    dw = 0;
-    dh = 0;
-    *out = NULL;
     started = plat_msec();
-    plat_log("picture decode begin path=%s format=%d used=%lukb", logical, PIC_FMT_JPG,
-             pic_log_used_kb());
-    dec = codec->jpeg_decode(raw, (long)got, &dw, &dh, &planes, &session);
-    note_decode(started);
-    plat_log_step(
-        started,
-        "picture decode %s: result=%d width=%d height=%d storage=%s bytes=%lu error=%s used=%lukb",
-        logical, pic_load_cancelled() ? 6 : dec, dw, dh, dec == 0 ? "planes" : "none",
-        dec == 0 ? planes : 0ul,
-        pic_load_cancelled()
-            ? "cancelled"
-            : (pic_fail_text()[0] != '\0' ? pic_fail_text()
-                                          : (dec == -2 ? "not enough memory" : "none")),
-        pic_log_used_kb());
-    started = plat_msec();
-    pic_block_free(raw);
-    log_picture_stage(logical, "source release", started, 0, 0, (unsigned long)got);
-    started = plat_msec();
-    log_picture_stage(logical, "composite", started, 0, 0, 0);
-    if (dec != 0) {
-        codec->jpeg_close(session);
-        if (pic_load_cancelled()) {
-            return 6;
-        }
-        return (dec == -2) ? 2 : 3;
-    }
     p = (Picture *)calloc(1, sizeof(*p));
     if (p == NULL) {
         codec->jpeg_close(session);
@@ -697,26 +734,29 @@ load_jpeg_screen(const char *logical, unsigned char *raw, size_t got,
     strncpy(p->path, logical, sizeof(p->path) - 1);
     p->path[sizeof(p->path) - 1] = '\0';
     p->info = *info;
-    if (p->info.width == 0) {
-        p->info.width = (unsigned long)dw;
-        p->info.height = (unsigned long)dh;
-    }
-    p->w = dw;
-    p->h = dh;
-    p->zoom = PIC_ZOOM_FULL;
+    p->jpeg_scale = scale;
+    p->w = (info->width * scale + 7) / 8;
+    p->h = (info->height * scale + 7) / 8;
+    p->zoom = scale < 8 ? PIC_ZOOM_FIT : PIC_ZOOM_FULL;
     p->palette = (mode == JPEG_PALETTE) ? 1 : 0;
     pack.p = p;
     pack.cache = NULL;
     pack.mode = mode;
     pack.err = 0;
-    started = plat_msec();
     pic_load_set_cancelable(1);
-    dec = codec->jpeg_emit(session, jpeg_pack_row, &pack);
+    dec = codec->jpeg_emit(session, scale, cache_baseline, jpeg_pack_row, &pack);
+    note_decode(started);
     pic_load_set_cancelable(0);
     pic_block_free(pack.cache);
-    codec->jpeg_close(session);
+    if (dec == PIC_JPEG_REUSABLE) {
+        p->jpeg_cached = FINDER_TRUE;
+        g_jpeg_cache = (JpegCache){p, codec, session};
+        dec = 0;
+    } else {
+        codec->jpeg_close(session);
+    }
     if (dec != 0 && pack.err == 0) {
-        pack.err = 2;
+        pack.err = dec == -2 ? 2 : 3;
     }
     log_pixel_map(p, dec == 0 ? 0 : pack.err, started);
     if (dec != 0) {
@@ -724,6 +764,7 @@ load_jpeg_screen(const char *logical, unsigned char *raw, size_t got,
         if (pic_load_cancelled()) {
             return 6;
         }
+        if (dec == PIC_JPEG_RETRY_STREAM) return dec;
         return pack.err;
     }
     g_pic_serial++;
@@ -733,6 +774,38 @@ load_jpeg_screen(const char *logical, unsigned char *raw, size_t got,
     p->serial = g_pic_serial;
     *out = p;
     return 0;
+}
+
+static int
+load_jpeg_screen(const char *logical, FILE *fp, PicInfo *info, int mode,
+                 const PicCodec *codec, int scale, Picture **out)
+{
+    void *session;
+    int dw, dh, dec;
+
+    dec = codec->jpeg_decode(fp, NULL, 0, &dw, &dh, &session);
+    if (dec != 0) return dec == -2 ? 2 : 3;
+    info->width = dw;
+    info->height = dh;
+    if (!scale) {
+        scale = jpeg_scale_for(dw, dh, -1, 0);
+    }
+    if (scale < 8) {
+        drop_jpeg_cache();
+    }
+    dec = render_jpeg(logical, info, mode, codec, session, scale, FINDER_TRUE, out);
+    if (dec != PIC_JPEG_RETRY_STREAM) return dec;
+
+    plat_log("picture jpeg cache unavailable, streaming preview");
+    if (fseek(fp, 0, SEEK_SET) != 0) {
+        pic_fail_set("The file could not be read.");
+        return 3;
+    }
+    dec = codec->jpeg_decode(fp, NULL, 0, &dw, &dh, &session);
+    if (dec != 0) return dec == -2 ? 2 : 3;
+    info->width = dw;
+    info->height = dh;
+    return render_jpeg(logical, info, mode, codec, session, scale, FINDER_FALSE, out);
 }
 
 static int g_load_on;
@@ -822,7 +895,7 @@ picture_load_open(const char *logical)
  * 5 too many colors for the 256-color palette, 6 cancelled.
  * On failure *out is NULL. On success the caller owns *out. */
 static int
-load_picture_impl(const char *logical, Picture **out)
+load_picture_impl(const char *logical, Picture **out, int scale)
 {
     char host[PLAT_PATH_N];
     struct stat st;
@@ -883,6 +956,24 @@ load_picture_impl(const char *logical, Picture **out)
             pic_fail_set("The file could not be opened.");
             result = 3;
         }
+        goto load_out;
+    }
+    if (fmt == PIC_FMT_JPG && (jmode = jpeg_screen_mode()) >= 0) {
+        pic_read_info(fp, fmt, &info);
+        dec = pic_codec_acquire(fmt, &codec);
+        if (dec != 0) {
+            result = dec == -2 ? 2 : 3;
+        } else {
+            codec_fmt = fmt;
+            if (fseek(fp, 0, SEEK_SET) != 0) {
+                fclose(fp);
+                pic_fail_set("The file could not be read.");
+                result = 3;
+                goto load_out;
+            }
+            result = load_jpeg_screen(logical, fp, &info, jmode, codec, scale, out);
+        }
+        fclose(fp);
         goto load_out;
     }
     raw = (unsigned char *)pic_block_alloc((unsigned long)st.st_size);
@@ -952,11 +1043,6 @@ load_picture_impl(const char *logical, Picture **out)
         goto load_out;
     }
     codec_fmt = fmt;
-    jmode = jpeg_screen_mode();
-    if (fmt == PIC_FMT_JPG && jmode >= 0) {
-        result = load_jpeg_screen(logical, raw, got, &info, jmode, codec, out);
-        goto load_out;
-    }
     rgba = NULL;
     mono = NULL;
     started = plat_msec();
@@ -1063,15 +1149,21 @@ load_out:
 }
 
 static int
-load_picture(const char *logical, Picture **out)
+load_picture_at(const char *logical, Picture **out, int scale)
 {
     PlatMemOwner previous;
     int result;
 
     previous = APP_ALLOC_SELECT_OWNER();
-    result = load_picture_impl(logical, out);
+    result = load_picture_impl(logical, out, scale);
     APP_ALLOC_RESTORE_OWNER(previous);
     return result;
+}
+
+static int
+load_picture(const char *logical, Picture **out)
+{
+    return load_picture_at(logical, out, 0);
 }
 
 static void
@@ -1175,27 +1267,25 @@ fit_size(int sw, int sh, int vw, int vh, int *dw, int *dh)
 static void
 shown_size(const Picture *p, int *vw, int *vh)
 {
-    if ((p->rot & 1) != 0) {
-        *vw = p->h;
-        *vh = p->w;
-    } else {
-        *vw = p->w;
-        *vh = p->h;
-    }
+    int width = p->jpeg_scale ? (int)p->info.width : p->w;
+    int height = p->jpeg_scale ? (int)p->info.height : p->h;
+
+    *vw = (p->rot & 1) ? height : width;
+    *vh = (p->rot & 1) ? width : height;
 }
 
 /* View pixel (vx, vy) back to the stored pixel. rot 1 is 90 clockwise. */
 static void
-src_of(const Picture *p, int vx, int vy, int *sx, int *sy)
+src_of(int rot, int w, int h, int vx, int vy, int *sx, int *sy)
 {
-    if (p->rot == 1) {
+    if (rot == 1) {
         *sx = vy;
-        *sy = p->h - 1 - vx;
-    } else if (p->rot == 2) {
-        *sx = p->w - 1 - vx;
-        *sy = p->h - 1 - vy;
-    } else if (p->rot == 3) {
-        *sx = p->w - 1 - vy;
+        *sy = h - 1 - vx;
+    } else if (rot == 2) {
+        *sx = w - 1 - vx;
+        *sy = h - 1 - vy;
+    } else if (rot == 3) {
+        *sx = w - 1 - vy;
         *sy = vx;
     } else {
         *sx = vx;
@@ -1517,6 +1607,159 @@ picture_pixel(const Picture *p, int x, int y)
     return p->px[i];
 }
 
+static unsigned char *
+view_at(const JpegView *v, int x, int y)
+{
+    return v->pixels + ((unsigned long)(y - v->y) * v->w + x - v->x) * v->bytes;
+}
+
+typedef struct {
+    JpegView *view;
+    int x, y;
+} JpegBand;
+
+static int
+pack_band(void *user, int y, int width, int height, const unsigned char *rgba)
+{
+    JpegBand *band = user;
+    JpegView *v = band->view;
+    unsigned char *dst = view_at(v, band->x, band->y + y);
+    Picture *p = g_jpeg_cache.owner;
+    int x, n = p->ncolors;
+
+    (void)height;
+    if (p->pix8) {
+        for (x = 0; x < width; x++, rgba += 4) {
+            dst[x] = (unsigned char)map_one(p, v->colors, rgba[0], rgba[1], rgba[2]);
+        }
+        if (p->serial == g_shown_serial && p->serial) {
+            for (; n < p->ncolors; n++) {
+                ui_palette_set(g_cells[n], p->pal[n].r, p->pal[n].g, p->pal[n].b);
+            }
+        }
+    } else if (p->pix16) {
+        ui_color_pack_rgba16((unsigned short *)dst, rgba, width);
+    } else {
+        ui_color_pack_rgba((UiColor *)dst, rgba, width);
+    }
+    return 1;
+}
+
+static int
+read_band(JpegView *v, int left, int top, int right, int bottom)
+{
+    JpegBand band = {v, left, top};
+    JpegCache *cache = &g_jpeg_cache;
+
+    if (left >= right || top >= bottom) return 1;
+    return cache->codec->jpeg_region(cache->session, v->scale, left, top, right - left,
+                                     bottom - top, pack_band, &band)
+           == 0;
+}
+
+/* Reuse the same allocation on scroll. Move rows bottom up if their new
+ * addresses are higher. A resize copies into a different allocation. */
+static int
+fill_view(JpegView *v, const JpegView *old)
+{
+    int right = v->x + v->w, bottom = v->y + v->h;
+    int x0 = v->x > old->x ? v->x : old->x;
+    int y0 = v->y > old->y ? v->y : old->y;
+    int x1 = right < old->x + old->w ? right : old->x + old->w;
+    int y1 = bottom < old->y + old->h ? bottom : old->y + old->h;
+    int i, y;
+
+    if (old->scale != v->scale || x0 >= x1 || y0 >= y1) {
+        return read_band(v, v->x, v->y, right, bottom);
+    }
+    for (i = 0; i < y1 - y0; i++) {
+        y = v->y < old->y ? y1 - 1 - i : y0 + i;
+        memmove(view_at(v, x0, y), view_at(old, x0, y), (x1 - x0) * v->bytes);
+    }
+    return read_band(v, v->x, v->y, right, y0) && read_band(v, v->x, y0, x0, y1)
+           && read_band(v, x1, y0, right, y1) && read_band(v, v->x, y1, right, bottom);
+}
+
+static int
+update_view(Picture *p, JpegView next)
+{
+    JpegView *old = &g_view;
+
+    next.bytes = p->pix8 ? 1 : (p->pix16 ? 2 : sizeof(UiColor));
+    if (next.w == old->w && next.h == old->h) {
+        if (next.x == old->x && next.y == old->y && next.scale == old->scale) return 1;
+        next.pixels = old->pixels;
+    } else {
+        next.pixels = pic_block_alloc((unsigned long)next.w * next.h * next.bytes);
+        if (!next.pixels) return 0;
+    }
+    if (p->pix8 && !old->colors) {
+        old->colors = palette_cache_alloc();
+    }
+    next.colors = old->colors;
+    if (!fill_view(&next, old)) {
+        if (next.pixels != old->pixels) {
+            pic_block_free(next.pixels);
+        }
+        drop_jpeg_cache();
+        return 0;
+    }
+    if (next.pixels != old->pixels) {
+        pic_block_free(old->pixels);
+    }
+    if (old->scale != next.scale) {
+        plat_log("picture jpeg region: scale=%d/8 width=%d height=%d bytes=%lu",
+                 next.scale, next.w, next.h,
+                 (unsigned long)next.w * next.h * next.bytes);
+    }
+    *old = next;
+    return 1;
+}
+
+/* A very narrow image in Fill can have a logical edge much longer
+ * than PIC_MAX_EDGE. Keep ordinary DOS draws on 32-bit arithmetic. */
+static int
+sample_coord(int pos, int samples, int extent)
+{
+    if (pos > 65535) return (int)((long long)pos * samples / extent);
+    return (int)((long)pos * samples / extent);
+}
+
+/* Use the same nearest-neighbor sampling for the viewport corners and
+ * the paint loop. Opposite corners bound all four quarter turns. */
+static JpegView *
+visible_jpeg(Picture *p, int dw, int dh, int x0, int y0, int x1, int y1, int *width,
+             int *height)
+{
+    JpegView next = {0};
+    int sw, sh, vw, vh, ax, ay, bx, by, scale, ok;
+    PlatMemOwner previous;
+
+    if (g_jpeg_cache.owner != p || !g_jpeg_cache.codec->jpeg_region) return NULL;
+    shown_size(p, &sw, &sh);
+    for (scale = p->jpeg_scale; scale < 8; scale++) {
+        if ((sw * scale + 7) / 8 >= dw && (sh * scale + 7) / 8 >= dh) break;
+    }
+    if (scale == p->jpeg_scale) return NULL;
+    next.scale = scale;
+    vw = (sw * next.scale + 7) / 8;
+    vh = (sh * next.scale + 7) / 8;
+    *width = p->rot & 1 ? vh : vw;
+    *height = p->rot & 1 ? vw : vh;
+    src_of(p->rot, *width, *height, sample_coord(x0, vw, dw), sample_coord(y0, vh, dh),
+           &ax, &ay);
+    src_of(p->rot, *width, *height, sample_coord(x1 - 1, vw, dw),
+           sample_coord(y1 - 1, vh, dh), &bx, &by);
+    next.x = ax < bx ? ax : bx;
+    next.y = ay < by ? ay : by;
+    next.w = abs(ax - bx) + 1;
+    next.h = abs(ay - by) + 1;
+    previous = APP_ALLOC_SELECT_OWNER();
+    ok = update_view(p, next);
+    APP_ALLOC_RESTORE_OWNER(previous);
+    return ok ? &g_view : NULL;
+}
+
 static void
 picture_draw_body(UiWindow *w)
 {
@@ -1529,6 +1772,8 @@ picture_draw_body(UiWindow *w)
     int x0, y0, x1, y1, y, x, sx, sy, dx, dy, ox, oy;
     int sx0, sy0, clip_x1, clip_y1, clip_x2, clip_y2;
     int fullscreen, scroll_x, scroll_y;
+    JpegView *view;
+    int width, height, right, bottom;
 
     fullscreen = ui_get()->fullscreen == w;
     if (fullscreen) {
@@ -1591,34 +1836,46 @@ picture_draw_body(UiWindow *w)
      * a scaled Fit or Fill view. */
     sx0 = cx + ox + (x0 - scroll_x);
     sy0 = cy + oy + (y0 - scroll_y);
+    right = x1;
+    bottom = y1;
     ui_clip_get(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
     if (!ui_clip_span(sx0, x0, x1, clip_x1, clip_x2, &x0, &x1)
         || !ui_clip_span(sy0, y0, y1, clip_y1, clip_y2, &y0, &y1)) {
         return;
     }
     perf_picture_clip(x1 - x0, y1 - y0, dw, dh);
-    if (p->px != NULL && p->rot == 0 && dw == p->w && dh == p->h) {
+    view = visible_jpeg(p, dw, dh, scroll_x < 0 ? 0 : scroll_x,
+                        scroll_y < 0 ? 0 : scroll_y, right, bottom, &width, &height);
+    if (!view) {
+        width = p->w;
+        height = p->h;
+    }
+    if (p->px != NULL && p->rot == 0 && dw == width && dh == height) {
         for (y = y0; y < y1; y++) {
             dx = cx + ox + (x0 - scroll_x);
             dy = cy + oy + (y - scroll_y);
-            ui_draw_scanline(dx, dy, p->px + (long)y * p->w + x0, x1 - x0);
+            ui_draw_scanline(dx, dy,
+                             view ? (UiColor *)view_at(view, x0, y)
+                                  : p->px + (long)y * p->w + x0,
+                             x1 - x0);
         }
         return;
     }
-    if ((p->pix8 != NULL || p->pix16 != NULL) && p->rot == 0 && dw == p->w
-        && dh == p->h) {
+    if ((p->pix8 != NULL || p->pix16 != NULL) && p->rot == 0 && dw == width
+        && dh == height) {
         row = row_buf(x1 - x0);
         if (row == NULL) {
             return;
         }
         for (y = y0; y < y1; y++) {
             if (p->pix8 != NULL) {
-                src8 = p->pix8 + (long)y * p->w + x0;
+                src8 = view ? view_at(view, x0, y) : p->pix8 + (long)y * p->w + x0;
                 for (x = 0; x < x1 - x0; x++) {
                     row[x] = src8[x];
                 }
             } else {
-                src16 = p->pix16 + (long)y * p->w + x0;
+                src16 = view ? (unsigned short *)view_at(view, x0, y)
+                             : p->pix16 + (long)y * p->w + x0;
                 for (x = 0; x < x1 - x0; x++) {
                     row[x] = src16[x];
                 }
@@ -1633,36 +1890,23 @@ picture_draw_body(UiWindow *w)
     if (row == NULL) {
         return;
     }
+    /* Map the logical view directly onto the available raster. */
+    vw = (p->rot & 1) ? height : width;
+    vh = (p->rot & 1) ? width : height;
     for (y = y0; y < y1; y++) {
-        vy = (int)(((long)y * vh) / dh);
-        if (vy < 0) {
-            vy = 0;
-        }
-        if (vy >= vh) {
-            vy = vh - 1;
-        }
+        vy = sample_coord(y, vh, dh);
         for (x = x0; x < x1; x++) {
-            vx = (int)(((long)x * vw) / dw);
-            if (vx < 0) {
-                vx = 0;
+            vx = sample_coord(x, vw, dw);
+            src_of(p->rot, width, height, vx, vy, &sx, &sy);
+            if (view) {
+                unsigned char *pixel = view_at(view, sx, sy);
+
+                row[x - x0] =
+                    p->pix8 ? *pixel
+                            : (p->pix16 ? *(unsigned short *)pixel : *(UiColor *)pixel);
+            } else {
+                row[x - x0] = picture_pixel(p, sx, sy);
             }
-            if (vx >= vw) {
-                vx = vw - 1;
-            }
-            src_of(p, vx, vy, &sx, &sy);
-            if (sx < 0) {
-                sx = 0;
-            }
-            if (sy < 0) {
-                sy = 0;
-            }
-            if (sx >= p->w) {
-                sx = p->w - 1;
-            }
-            if (sy >= p->h) {
-                sy = p->h - 1;
-            }
-            row[x - x0] = picture_pixel(p, sx, sy);
         }
         dx = cx + ox + (x0 - scroll_x);
         dy = cy + oy + (y - scroll_y);
@@ -2117,6 +2361,7 @@ picture_display_will(void)
     Picture *p;
     int i;
 
+    drop_jpeg_cache();
     g_ncells = 0;
     g_shown_serial = 0;
     ui = ui_get();
@@ -2147,7 +2392,7 @@ picture_rebind(void)
     UiWindow *w;
     Picture *p, *fresh;
     uint32_t held;
-    int i, any, err, told, zoom, rot, codec_fmt;
+    int i, any, err, told, zoom, rot, codec_fmt, scale;
     unsigned born;
     char path[UI_PATH_N];
     char spill[UI_PATH_N];
@@ -2155,6 +2400,7 @@ picture_rebind(void)
     const char *load_from;
 
     /* The mode reset already dropped the writable picture cells. */
+    drop_jpeg_cache();
     g_ncells = 0;
     g_shown_serial = 0;
     ui = ui_get();
@@ -2192,6 +2438,7 @@ picture_rebind(void)
         }
         p = (Picture *)w->model;
         zoom = p->zoom;
+        scale = p->jpeg_scale;
         rot = p->rot;
         born = p->opened;
         strncpy(path, p->path, sizeof(path) - 1);
@@ -2209,7 +2456,10 @@ picture_rebind(void)
         w->model = NULL;
         fresh = NULL;
         load_from = spill[0] != '\0' ? spill : path;
-        err = load_picture(load_from, &fresh);
+        err = load_picture_at(load_from, &fresh, scale);
+        if (err == 2 && scale > 1) {
+            err = load_picture(load_from, &fresh);
+        }
         pic_codec_release(codec_fmt);
         if (err != 0 || fresh == NULL) {
             if (held != 0) {
@@ -2376,6 +2626,88 @@ center_scroll(UiWindow *w)
     w->scroll_y = maxy / 2;
 }
 
+static int
+upgrade_raster(Picture *old, int scale, Picture **out)
+{
+    const char *path = old->temp[0] ? old->temp : old->path;
+    int mode = jpeg_screen_mode();
+
+    if (g_jpeg_cache.owner == old && mode >= 0) {
+        JpegCache cache = g_jpeg_cache;
+        PlatMemOwner previous;
+        int err;
+
+        memset(&g_jpeg_cache, 0, sizeof(g_jpeg_cache));
+        previous = APP_ALLOC_SELECT_OWNER();
+        pic_fail_clear();
+        picture_load_open(old->path);
+        err = render_jpeg(old->path, &old->info, mode, cache.codec, cache.session,
+                          scale, FINDER_FALSE, out);
+        picture_load_close();
+        APP_ALLOC_RESTORE_OWNER(previous);
+        if (!err) {
+            /* No new module was acquired for this output pass. */
+            (*out)->codec_fmt = old->codec_fmt;
+            old->codec_fmt = 0;
+            return 0;
+        }
+        if (err != 3) return err;
+        /* An unreadable backing file need not prevent a fresh decode. */
+        plat_log("picture jpeg cache read failed, reopening source");
+    }
+    /* Restore an evicted JPEG session at preview size. */
+    return load_picture_at(path, out, old->jpeg_cached ? old->jpeg_scale : scale);
+}
+
+/* Keep the document, spill and current pixels alive until the new raster
+ * is complete. A failed allocation can still magnify the old raster. */
+static int
+jpeg_upgrade(UiWindow *w, int mode, int fullscreen)
+{
+    Picture *old = w->model, *fresh;
+    int sw, sh, scale, err;
+
+    if (!old || !old->jpeg_scale || old->jpeg_scale == 8) return 1;
+    shown_size(old, &sw, &sh);
+    scale = jpeg_scale_for(sw, sh, mode, fullscreen);
+    if (scale <= old->jpeg_scale) return 1;
+    /* The viewport is known only after layout and scroll clamping. */
+    if (g_jpeg_cache.owner == old && g_jpeg_cache.codec->jpeg_region) return 1;
+    ui_cursor_begin_wait();
+    err = upgrade_raster(old, scale, &fresh);
+    ui_cursor_end_wait();
+    if (err == 2) {
+        alert_line("There is not enough memory.", "Showing the enlarged preview.");
+        return 1;
+    }
+    if (err) {
+        alert_err(err);
+        return 0;
+    }
+    if (fresh->info.width != old->info.width
+        || fresh->info.height != old->info.height) {
+        picture_free(fresh, 1);
+        ui_error("The picture size has changed. Open the file again.");
+        return 0;
+    }
+    bind_source(fresh, old->path, old->temp);
+    fresh->doc = old->doc;
+    old->doc = 0;
+    old->temp[0] = 0;
+    fresh->rot = old->rot;
+    fresh->zoom = old->zoom;
+    fresh->opened = old->opened;
+    w->model = fresh;
+    picture_free(old, 1);
+    return 1;
+}
+
+int
+picture_prepare_fullscreen(UiWindow *w)
+{
+    return jpeg_upgrade(w, PIC_ZOOM_FIT, 1);
+}
+
 void
 picture_set_zoom(int mode)
 {
@@ -2391,6 +2723,8 @@ picture_set_zoom(int mode)
     if (mode < PIC_ZOOM_HALF || mode > PIC_ZOOM_FIT) {
         return;
     }
+    if (!jpeg_upgrade(w, mode, 0)) return;
+    p = w->model;
     ui_window_end_fullscreen();
     p->zoom = mode;
     note_picture_aspect(w);
@@ -2473,6 +2807,9 @@ place_loaded(UiWindow *w, Picture *fresh, int zoom, unsigned opened)
     }
     w->model = fresh;
     set_title(w, fresh->path);
+    if (ui_get()->fullscreen != w && !jpeg_upgrade(w, zoom, 0)) {
+        fresh->zoom = zoom = PIC_ZOOM_FIT;
+    }
     if (zoom != PIC_ZOOM_FILL && !w->zoomed) {
         layout_picture_window(w);
     } else {
@@ -2629,6 +2966,9 @@ swap_picture(UiWindow *w, const char *logical, int zoom, const char *oldpath)
     fresh->doc = doc;
     if (olddoc != 0) {
         finder_document_release(olddoc);
+    }
+    if (fresh->jpeg_scale && fresh->jpeg_scale < 8 && zoom == PIC_ZOOM_FULL) {
+        zoom = PIC_ZOOM_FIT;
     }
     place_loaded(w, fresh, zoom, born);
     pic_codec_release(codec_fmt);
@@ -2899,6 +3239,8 @@ picture_restore_session(UiWindow *w, const char *state)
     Picture *p = w->model;
 
     if (!p || !app_module_parse_session_state(state, &scale, 1)) return;
+    if (!jpeg_upgrade(w, (int)scale, 0)) return;
+    p = w->model;
     p->zoom = (int)scale;
     note_picture_limit(w);
     ui_window_clamp_frame(w);

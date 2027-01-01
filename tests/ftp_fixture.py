@@ -6,6 +6,7 @@ from pathlib import Path
 import ssl
 import sys
 from threading import Thread
+from websocket_fixture import start_peer
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -65,6 +66,8 @@ def main():
     FTPHandler.passive_ports = range(21404, 21408)
     FTPServer(("127.0.0.1", 21211), FTPHandler, ioloop=server.ioloop)
     timezone_https(directory)
+    start_peer(21213)
+    start_peer(21214, directory / "server.pem", directory / "server.key")
     (directory / "server.ready").touch()
     server.serve_forever()
 

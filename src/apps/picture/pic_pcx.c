@@ -202,4 +202,4 @@ decode(const unsigned char *data, long n, int fmt, int *w, int *h, unsigned char
     return 0;
 }
 
-const PicCodec pic_codec_pcx = {decode, NULL, NULL, NULL};
+const PicCodec pic_codec_pcx = {.decode = decode};

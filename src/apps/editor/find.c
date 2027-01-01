@@ -675,7 +675,11 @@ editor_find_capture(UiWindow *w, const UiInputEvent *ev)
             return 1;
         }
         if (ui_field_input(text, field, ev)) {
-            ui_invalidate_window(w);
+            FindLay L;
+
+            find_layout(w, &L);
+            ui_invalidate(L.field_x, d->find_focus == FIND_REPL ? L.repl_y : L.ctrl_y,
+                          L.field_w, L.ctrl_h);
             return 1;
         }
         if (find_page(key)) {

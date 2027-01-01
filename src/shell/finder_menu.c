@@ -66,6 +66,9 @@ menus_build_finder(void)
     menu_add_item(m, "by Kind", 0, 0, 1, CMD_VIEW_KIND);
     menu_add_item(m, "by Date", 0, 0, 1, CMD_VIEW_DATE);
     menu_add_sep(m);
+    menu_add_item(m, "Show hidden files", 0, 0, 0, CMD_SHOW_HIDDEN);
+    menu_add_item(m, "Show comments", 0, 0, 0, CMD_SHOW_COMMENTS);
+    menu_add_sep(m);
     menu_add_item(m, "Refresh", GrKey_F5, 0, 0, CMD_REFRESH);
 
     menu_add_window_menu();
@@ -252,6 +255,12 @@ finder_menu_command(int cmd, int front)
         break;
     case CMD_EJECT:
         app_eject_sel();
+        break;
+    case CMD_SHOW_HIDDEN:
+        app_toggle_hidden();
+        break;
+    case CMD_SHOW_COMMENTS:
+        app_toggle_comments();
         break;
     case CMD_REFRESH:
         app_refresh_front();

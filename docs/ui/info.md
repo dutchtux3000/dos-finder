@@ -2,16 +2,18 @@
 
 Modeless window in `src/shell/info.c`. File → Get Info (Ctrl+I), File → Image information on a picture, File → Sound information on a sound window, and File → Video information on a movie open it for the primary selected file, folder, or volume. The same path raises and refreshes that window. File → Close and the close box dismiss it.
 
-`file and folder info.png` is the chrome reference. Version, the comment box, and the old Locked checkbox are omitted.
+`file and folder info.png` is the chrome reference. Version and the old Locked checkbox are omitted. Comment uses the shared multiline field.
 
 Follow [UI-SPEC.md](../UI-SPEC.md) for the group and the checkbox.
 
 ## Frame
 
+All sizes below are base sizes. Add the [Comment group](#comment-group) when present.
+
 The title bar reads `Info: <name>` using the file, folder, or volume name.
 Refreshing an existing Info window also refreshes its title.
 
-`app_window_create(UI_WK_DIALOG, "Info", …)`. Width is `UI_INFO_W` (400). Height follows the last visible group, with 17 px of content padding below it. General is 100 px when Created and Modified are both shown, and 84 px when the group shows Date. That drops every later height by 16 px. With both times, General alone is 400×198. File attributes, Image, or Track alone below General is 400×276. Image below File attributes is 400×354. Sound is 400×344 with File attributes or 400×266 without them. With Date, those heights are 400×182, 400×260, 400×338, 400×328, and 400×250. Sound stays 10 px shorter than a two-row Image or Track group. Each visible MP3 tag adds 16 px. Refreshing Info fits the current rows. The first window is centered. The next one steps 20 px right and 16 px down, clamped to the screen. The placement repeats every five opens. Close box. No grow box, no zoom box, no scrollbars. At most eight Info windows. The ninth alerts “Too many windows to open.”
+`app_window_create(UI_WK_DIALOG, "Info", …)`. Width is `UI_INFO_W` (400). Height follows the last visible group, with 17 px of content padding below it. General is 100 px when Created and Modified are both shown, and 84 px when the group shows Date. That drops every later height by 16 px. With both times, General alone is 400×198. File attributes, Image, or Track alone below General is 400×276. Image below File attributes is 400×354. Sound is 400×344 with File attributes or 400×266 without them. With Date, those heights are 400×182, 400×260, 400×338, 400×328, and 400×250. Sound stays 10 px shorter than a two-row Image or Track group. Each visible MP3 tag adds 16 px. Refreshing Info fits the current rows. The first window is centered. The next one steps 20 px right and 16 px down, clamped to the screen. The placement repeats every five opens. Close box. No grow box, no zoom box, no window scrollbars. At most eight Info windows. The ninth alerts “Too many windows to open.”
 
 ## Rows
 
@@ -58,3 +60,26 @@ Shown for one audio CD track, from File → Get Info in a folder or in Search, o
 Created, Modified, and Date use the selected date and 12/24-hour time formats
 from Settings, in local time. An open Info window follows live format
 previews and Cancel without querying the file again. Unknown dates show `-`.
+
+## Comment group
+
+For a file or folder on a local hard disk or floppy, show Comment even
+when no record exists. Read the parent directory's DESCRIPT.ION. On
+CD-ROM, mapped drives, ZIP members and FTP or FTPS listings, show
+**Comment (read only)** only when the companion file exists. A folder
+inside an archive uses its archive parent. Omit the group for drives and
+audio tracks. See the [format and storage notes](../DESCRIPTION-DRILLDOWN.md).
+
+Place the last group 16 px below its predecessor. Use an 88 px frame
+and a 66 px white field for six lines. Inset the field 12 px from the top
+and 10 px from the sides and bottom. Reduce both heights by 10 px per
+line until the window and shadow fit, down to a 48 px frame and a
+26 px field for two lines. This keeps the tallest 640×480 window
+at 400×456. The field uses PC6x8, wraps long lines and scrolls internally.
+
+Tab and Shift+Tab traverse attributes and the field. Enter inserts a
+line break. Read-only text supports selection, scrolling and Copy.
+A change saves on window deactivation, close or quit. Moving between
+controls or opening a menu keeps the draft. Ctrl+S is an unlisted save
+shortcut. A failed save keeps the draft. A failed close offers Discard,
+Cancel and Retry, with Retry as default.

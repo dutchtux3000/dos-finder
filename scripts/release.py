@@ -25,9 +25,10 @@ MODULE_NAMES = {
     "": ("NETWORK.DXE", "CURL.DXE"),
     "SND": ("WAV.DXE", "MP3.DXE", "MOD.DXE", "MIDI.DXE"),
     "VID": ("FFMPEG.DXE",),
-    "PIC": ("STB.DXE", "TIFF.DXE", "PCX.DXE", "PCD.DXE"),
+    "PIC": ("STB.DXE", "JPEG.DXE", "TIFF.DXE", "PCX.DXE", "PCD.DXE"),
 }
 THIRD_PARTY_LICENSES = (
+    "third_party/libjpeg/README",
     "third_party/ffmpeg-notices/COPYING.LGPLv2.1",
     "third_party/curl-8.23.0/COPYING",
     "third_party/mbedtls/LICENSE",

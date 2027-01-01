@@ -260,7 +260,7 @@ main(void)
     compare(0, 0, 640, 480);
     assert(calls[0] > 0 && pop_calls[1] > 0);
 
-    /* Move, close, focus, offscreen clipping, and fragmented 16-window stacks. */
+    /* Move, close, focus, offscreen clipping, and fragmented full window stacks. */
     for (pass = 0; pass < 12; pass++) {
         reset();
         for (i = 0; i < UI_MAX_WINDOWS; i++) {

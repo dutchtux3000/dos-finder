@@ -38,7 +38,14 @@ Esc closes the pulldown without changing the type.
   username empty for anonymous login.
 - **Edit** changes a saved connection. Eject it before changing its server
   settings. **Delete** removes a saved connection after you eject it.
-- **Connect** asks for the password if a username is set. On success a
+- **Connect** fills in the saved username and puts the caret in
+  **Password**. Type your password and press Enter to log in. To change
+  the username for this session, press Shift+Tab, type the new name,
+  then press Tab to return to **Password**. Esc cancels.
+  If the server rejects the login, choose **Retry** to try again with
+  the last username and a blank password, or **Cancel** to stop.
+  Profiles with no username connect and retry anonymously without a
+  login dialog. On success a
   server-and-globe icon appears below the drives and the starting folder opens.
   Finder stores profiles in CONNECT.INI beside the program and keeps the
   password in memory until disconnect.

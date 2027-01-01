@@ -7,16 +7,56 @@
 #include "platform/perf.h"
 #include "platform/plat_memory.h"
 
+static void
+drop_comments(FolderView *v)
+{
+    plat_block_free(v->comments);
+    v->comments = NULL;
+    v->comment_n = 0;
+    v->comment_file = 0;
+}
+
+/* The shared listing stays complete for Info and other consumers. */
+static void
+fill_items(FolderView *v)
+{
+    FolderRecord *file;
+    int i, len;
+
+    v->n = 0;
+    v->primary = v->anchor = -1;
+    v->longest_label = 0;
+    for (i = 0; i < v->capacity; i++) {
+        file = &v->data->listing.ents[i];
+        if (!v->show_hidden && (file->attr & FS_ATTR_HIDDEN)) continue;
+        v->ents[v->n++].file = file;
+        len = file->label ? (int)strlen(file->label) : 0;
+        if (len > v->longest_label) {
+            v->longest_label = len;
+        }
+    }
+}
+
+void
+folder_state_show_hidden(FolderView *v, int show)
+{
+    if (v->show_hidden == show) return;
+    v->show_hidden = show;
+    if (v->capacity) {
+        memset(v->ents, 0, (size_t)v->capacity * sizeof(*v->ents));
+    }
+    fill_items(v);
+}
+
 /* Rebind only after storage is available. A failed resize leaves no view
  * references into a listing that has just been reloaded. */
 static int
 bind_items(FolderView *v)
 {
     FolderItem *items;
-    int i, n, len, longest;
+    int n;
 
     n = v->data->listing.n;
-    longest = 0;
     items = NULL;
     if (n > 0) {
         items = (FolderItem *)plat_block_alloc((unsigned long)n * sizeof(*items));
@@ -25,21 +65,11 @@ bind_items(FolderView *v)
             return ENOMEM;
         }
         memset(items, 0, (size_t)n * sizeof(*items));
-        for (i = 0; i < n; i++) {
-            items[i].file = &v->data->listing.ents[i];
-            if (items[i].file->label != NULL) {
-                len = (int)strlen(items[i].file->label);
-                if (len > longest) {
-                    longest = len;
-                }
-            }
-        }
     }
     plat_block_free(v->ents);
     v->ents = items;
-    v->n = v->capacity = n;
-    v->longest_label = longest;
-    v->primary = v->anchor = -1;
+    v->capacity = n;
+    fill_items(v);
     return 0;
 }
 
@@ -56,6 +86,7 @@ folder_state_init(FolderView *v, FolderModel *data)
 void
 folder_state_clear(FolderView *v)
 {
+    drop_comments(v);
     plat_block_free(v->ents);
     v->ents = NULL;
     v->n = v->capacity = 0;
@@ -106,6 +137,7 @@ folder_state_reload(FolderView *v)
     if (v == NULL) {
         return -1;
     }
+    drop_comments(v);
     started = 0;
     if (perf_on()) {
         started = plat_msec();

@@ -606,12 +606,13 @@ main(void)
     assert(session_host("FINDER.INI", line) == 0 && access(line, F_OK) != 0);
     assert(unlink(host) == 0 && rmdir(test_root) == 0);
     clear_ui();
+    assert(APP_MAX_FOLDER_WINDOWS == 16 && UI_MAX_WINDOWS == 32);
     for (i = 0; i < APP_MAX_FOLDER_WINDOWS; i++) {
         assert(app_window_create(UI_WK_FOLDER, "Folder", 10, 40, 300, 200) == i);
         assert(test_ui.windows[i].has_info && test_ui.windows[i].has_scroll);
     }
     expected_window_errors = 1;
-    assert(app_window_create(UI_WK_FOLDER, "Ninth folder", 10, 40, 300, 200) == -1);
+    assert(app_window_create(UI_WK_FOLDER, "Extra folder", 10, 40, 300, 200) == -1);
     assert(expected_window_errors == 0);
     for (i = APP_MAX_FOLDER_WINDOWS; i < UI_MAX_WINDOWS; i++) {
         assert(app_window_create(UI_WK_DOCUMENT, "Document", 10, 40, 300, 200) == i);

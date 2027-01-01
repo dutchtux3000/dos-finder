@@ -16,6 +16,13 @@ typedef char finder_icon_size_ok
     [(FINDER_ICON_W == ICON_SIZE && FINDER_ICON_SMALL == ICON_SMALL) ? 1 : -1];
 
 #ifndef FINDER_INSTALL
+static const UiIcon ic_key = {"key", finder_icon_key, finder_icon_key_16};
+const UiIcon *
+icon_key(void)
+{
+    return &ic_key;
+}
+
 static const UiIcon ic_folder = {"folder", finder_icon_folder, finder_icon_folder_16};
 static const UiIcon ic_apps = {"apps", finder_icon_apps, finder_icon_apps_16};
 static const UiIcon ic_program = {"program", finder_icon_program,

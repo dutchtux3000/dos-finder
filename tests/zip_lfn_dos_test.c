@@ -2,7 +2,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include "fs/fs.h"
+#include "fs/description.h"
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
 
@@ -348,6 +350,112 @@ test_read_into(void)
           "caller-owned ZIP buffer returns every independent page");
 }
 
+static void
+test_dir_attrs(void)
+{
+    struct stat st;
+    int attrs, kept;
+
+    check(mkdir("C:/ATTRDIR", 0755) == 0, "create attribute folder");
+    check(!plat_set_attrs("C:/ATTRDIR", PLAT_ATTR_SYSTEM | PLAT_ATTR_ARCH),
+          "set folder system and archive");
+    attrs = 0;
+    kept = !plat_get_attrs("C:/ATTRDIR", &attrs)
+           && (attrs & (PLAT_ATTR_SYSTEM | PLAT_ATTR_ARCH))
+                  == (PLAT_ATTR_SYSTEM | PLAT_ATTR_ARCH)
+           && (attrs & PLAT_ATTR_RDONLY) == 0;
+    check(kept || !plat_get_attrs("C:/ATTRDIR", &attrs),
+          kept ? "folder attributes round trip"
+               : "folder attribute call left the folder readable");
+    check(stat("C:/ATTRDIR", &st) == 0 && S_ISDIR(st.st_mode),
+          "folder remains a folder after attribute change");
+    check(!plat_set_attrs("C:/ATTRDIR", 0), "clear folder attributes");
+    check(rmdir("C:/ATTRDIR") == 0, "remove attribute folder");
+}
+
+static void
+test_comment_search(void)
+{
+    FsSearchHit hits[4];
+    FsDescription d;
+    FILE *fp;
+    int i, n, trunc, err, found;
+
+    /* Long-name and 8.3 runs share the guest. Clear a previous fixture. */
+    plat_set_attrs("C:/CMTSRCH/DESCRIPT.ION", 0);
+    unlink("C:/CMTSRCH/QUIET.TXT");
+    unlink("C:/CMTSRCH/DESCRIPT.ION");
+    rmdir("C:/CMTSRCH");
+    check(mkdir("C:/CMTSRCH", 0755) == 0, "comment search folder");
+    fp = fopen("C:/CMTSRCH/QUIET.TXT", "wb");
+    check(fp != NULL, "comment search file");
+    if (fp == NULL) {
+        return;
+    }
+    fputs("beta", fp);
+    check(fclose(fp) == 0, "close comment search file");
+    check(!desc_load("C:/CMTSRCH/QUIET.TXT", &d) && !d.present
+              && !desc_save("C:/CMTSRCH/QUIET.TXT", &d, "sunset ridge"),
+          "save comment for search");
+    n = 0;
+    trunc = 0;
+    found = 0;
+    err = fs_search("", "C:/CMTSRCH", "SUNSET", hits, 4, &n, &trunc, NULL);
+    for (i = 0; i < n; i++) {
+        if (plat_pathcasecmp(hits[i].path, "C:/CMTSRCH/QUIET.TXT") == 0) {
+            found = 1;
+        }
+    }
+    check(err == 0 && found, "native search matches a comment");
+    n = 0;
+    err = fs_search("SUNSET", "C:/CMTSRCH", "", hits, 4, &n, &trunc, NULL);
+    check(err == 0 && n == 0, "native filename search does not match comments");
+    n = 0;
+    found = 0;
+    err = fs_search("", "C:/CMTSRCH", "beta", hits, 4, &n, &trunc, NULL);
+    for (i = 0; i < n; i++) {
+        if (plat_pathcasecmp(hits[i].path, "C:/CMTSRCH/QUIET.TXT") == 0) {
+            found = 1;
+        }
+    }
+    check(err == 0 && found, "native text search reads file bytes");
+    n = 0;
+    err = fs_search("*.TXT", "C:/CMTSRCH", "", hits, 4, &n, &trunc, NULL);
+    check(err == 0 && n == 1
+              && plat_pathcasecmp(hits[0].path, "C:/CMTSRCH/QUIET.TXT") == 0,
+          "native wildcard search matches the name");
+}
+
+static void
+test_comments(int short_mode)
+{
+    char *item = short_mode ? "C:/SHORT.TXT" : "C:/Trip notes.txt";
+    char *renamed = "C:/MOVED.TXT";
+    FsDescription d;
+    FILE *f = fopen(item, "wb");
+    int attrs, hidden;
+
+    check(f != NULL, "create native description fixture");
+    if (!f) return;
+    fclose(f);
+    /* A host directory mounted in DOSBox can accept the attribute
+     * call without retaining the DOS hidden bit. Probe independently. */
+    hidden = !plat_set_attrs(item, PLAT_ATTR_HIDDEN) && !plat_get_attrs(item, &attrs)
+             && (attrs & PLAT_ATTR_HIDDEN);
+    check(!plat_set_attrs(item, 0), "reset native attribute probe");
+    check(!desc_load(item, &d) && d.editable && !desc_save(item, &d, "A\nC:\\new"),
+          "create multiline description in drive root");
+    check(!plat_get_attrs("C:/DESCRIPT.ION", &attrs)
+              && (!hidden || (attrs & PLAT_ATTR_HIDDEN)),
+          hidden ? "native description is hidden"
+                 : "native description readable on mount without hidden attributes");
+    check(!fs_rename(item, "MOVED.TXT") && !desc_load(renamed, &d)
+              && !strcmp(d.text, "A\nC:\\new"),
+          "native rename carries multiline description");
+    check(!fs_delete(&renamed, 1, NULL) && !fs_exists("C:/DESCRIPT.ION"),
+          "native delete removes last description");
+}
+
 int
 main(int argc, char **argv)
 {
@@ -363,8 +471,11 @@ main(int argc, char **argv)
     plat_set_exe(argv[0]);
     check(plat_init() == 0, "platform init");
     plat_log_open(short_mode ? "SFNTEST.LOG" : "LFNTEST.LOG");
+    test_dir_attrs();
     test_listing_release();
     test_read_into();
+    test_comments(short_mode);
+    test_comment_search();
     if (short_mode) {
         check(!plat_name_limits("C:/", &component, &path),
               "8.3-only destination detected");

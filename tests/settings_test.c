@@ -109,6 +109,7 @@ ui_confirm4(const char *msg, const char *a, const char *b, const char *c, const 
 }
 
 #include "platform/plat_clip.h"
+#include "saver/dvd.h"
 #include "saver/saver.h"
 #include "shell/first_use.h"
 #include "apps/help/window.h"
@@ -786,6 +787,8 @@ test_preferences(void)
     prefs_get(&p);
     assert(p.mouse == 6 && p.keydelay == 250 && p.keyrate == 20 && p.blink == 500);
     assert(p.menublink == 3); /* Missing INI key. */
+    assert(p.showhidden == 0);
+    assert(p.showcomments == 0);
     assert(p.soundbg == 0);
     assert(p.menutitle == 0 && !prefs_menu_title_enabled());
     assert(p.volmaster == 31 && p.volpcm == 31 && p.volmidi == 31 && p.volcd == 31);
@@ -821,6 +824,13 @@ test_preferences(void)
     prefs_load();
     prefs_get(&p);
     assert(p.saver == 0 && p.savermin == 60 && p.saverstyle == PREFS_SAVER_BLANK);
+    fp = fopen(path, "w");
+    assert(fp != NULL);
+    fputs("saver=1\nsaverstyle=2\n", fp);
+    assert(fclose(fp) == 0);
+    prefs_load();
+    prefs_get(&p);
+    assert(p.saver == 1 && p.savermin == 15 && p.saverstyle == PREFS_SAVER_DVD);
     p.saver = 7;
     p.savermin = -1;
     prefs_sanitize(&p);
@@ -880,6 +890,8 @@ test_preferences(void)
     p.wheel = -1;
     prefs_sanitize(&p);
     assert(p.wheel == 1);
+    p.showhidden = 1;
+    p.showcomments = 4;
     p.soundbg = 1;
     p.menutitle = 1;
     p.keydelay = 690;
@@ -887,6 +899,7 @@ test_preferences(void)
     p.blink = 275;
     prefs_sanitize(&p);
     assert(p.keydelay == 750 && p.keyrate == 20 && p.blink == 300);
+    assert(p.showcomments == 1);
     p.keydelay = INT_MIN;
     p.keyrate = INT_MAX;
     p.blink = INT_MIN;
@@ -903,6 +916,8 @@ test_preferences(void)
     prefs_get(&p);
     assert(p.keydelay == 1000 && p.keyrate == 6 && p.blink == 800);
     assert(p.menublink == 2);
+    assert(p.showhidden && prefs_show_hidden());
+    assert(p.showcomments == 1 && prefs_show_comments());
     assert(p.soundbg == 1);
     assert(p.menutitle == 1 && prefs_menu_title_enabled());
     assert(p.volmaster == 7 && p.volpcm == 18 && p.volmidi == 0 && p.volcd == 31);
@@ -2210,6 +2225,36 @@ test_keyboard_field_shortcuts(void)
 }
 
 static void
+test_long_field(void)
+{
+    UiTextField f = {0};
+    UiLongHistory history;
+    char text[480];
+    int i;
+
+    memset(text, 'x', sizeof(text) - 1);
+    text[479] = 0;
+    ui_field_set_long(text, &f, text, 0, sizeof(text), &history);
+    assert(f.caret == 479);
+    ui_field_key(text, &f, 'y', 0);
+    assert(strlen(text) == 479);
+    ui_field_key(text, &f, GrKey_Left, 1);
+    ui_field_key(text, &f, 'z', 0);
+    assert(text[478] == 'z');
+    ui_field_key(text, &f, GrKey_Control_Z, 0);
+    assert(text[478] == 'x' && f.sel_a == 479 && f.sel_b == 478);
+    ui_field_key(text, &f, GrKey_Control_Y, 0);
+    assert(text[478] == 'z');
+    for (i = 0; i < UI_FIELD_HISTORY + 1; i++) {
+        ui_field_key(text, &f, GrKey_BackSpace, 0);
+        ui_field_key(text, &f, 'a' + i, 0);
+    }
+    ui_field_key(text, &f, GrKey_Control_Z, 0);
+    ui_field_key(text, &f, GrKey_Control_Z, 0);
+    assert(text[478] == 'a' + UI_FIELD_HISTORY - 1);
+}
+
+static void
 test_plain_field(void)
 {
     UiTextField f;
@@ -2448,6 +2493,83 @@ test_saver(void)
     assert(saver_remaining(&s, &p, start + 902000UL) == 2000);
     assert(saver_step(&s, &p, start + 904000UL, 1, 0) == SAVER_WAKE);
     assert(!s.active && saver_remaining(&s, &p, start + 904000UL) == 900000);
+
+    p.saverstyle = PREFS_SAVER_DVD;
+    start = 1000;
+    saver_init(&s, start);
+    assert(saver_step(&s, &p, start + 900000UL, 0, 0) == SAVER_START);
+    assert(saver_remaining(&s, &p, start + 900000UL) == SAVER_DVD_FRAME_MS);
+    assert(saver_wake_ms(&s, &p, start + 900000UL, (long)(start + 905000UL))
+           == (long)(start + 900000UL + (unsigned long)SAVER_DVD_FRAME_MS));
+    assert(saver_step(&s, &p,
+                      start + 900000UL + (unsigned long)SAVER_DVD_FRAME_MS - 1UL, 0, 0)
+           == SAVER_UNCHANGED);
+    assert(
+        saver_step(&s, &p, start + 900000UL + (unsigned long)SAVER_DVD_FRAME_MS, 0, 0)
+        == SAVER_FRAME);
+    assert(saver_remaining(&s, &p, start + 900000UL + (unsigned long)SAVER_DVD_FRAME_MS)
+           == SAVER_DVD_FRAME_MS);
+    assert(saver_step(&s, &p, start + 901000UL, 1, 0) == SAVER_WAKE);
+}
+
+static void
+test_dvd(void)
+{
+    SaverDvd d;
+    unsigned char px[9];
+    int i;
+
+    memset(px, 0, sizeof(px));
+    px[4] = 1; /* Icon pixel (1, 1). With a 2 px outline its tile cell is (3, 3). */
+    assert(!saver_dvd_border_pixel(NULL, 3, 2, 2, 2));
+    assert(!saver_dvd_border_pixel(px, 3, 0, 2, 2));
+    assert(!saver_dvd_border_pixel(px, 3, 2, -1, 0));
+    assert(!saver_dvd_border_pixel(px, 3, 2, 3, 3));
+    assert(saver_dvd_border_pixel(px, 3, 2, 2, 3));
+    assert(saver_dvd_border_pixel(px, 3, 2, 1, 3));
+    assert(!saver_dvd_border_pixel(px, 3, 2, 0, 3));
+    assert(saver_dvd_border_pixel(px, 3, 2, 1, 1));
+    assert(!saver_dvd_border_pixel(px, 3, 2, 0, 0));
+    for (i = 0; i < 9; i++) {
+        px[i] = 0;
+    }
+    assert(!saver_dvd_border_pixel(px, 3, 2, 4, 4));
+
+    saver_dvd_place(&d, 10, 10, 1, 1, 0, 4);
+    assert(!saver_dvd_advance(&d, 100, 80, 10, 0));
+    assert(d.x == 10 && d.y == 10 && d.icon == 0);
+    assert(!saver_dvd_advance(&d, 100, 80, 10, 40)); /* 4 px at 100 px/s. */
+    assert(d.x == 14 && d.y == 14 && d.vx == 1 && d.vy == 1 && d.icon == 0);
+    assert(!saver_dvd_advance(&d, 100, 80, 10, 10)); /* 1 px, remainder 0. */
+    assert(d.x == 15 && d.y == 15 && d.x_rem == 0 && d.y_rem == 0);
+
+    saver_dvd_place(&d, 86, 10, 1, 1, 2, 4);
+    assert(saver_dvd_advance(&d, 100, 80, 10, 60)); /* 6 px, hits the right edge. */
+    assert(d.x == 88 && d.vx == -1 && d.y == 16 && d.vy == 1 && d.icon == 3);
+
+    saver_dvd_place(&d, 20, 2, 1, -1, 0, 4);
+    assert(saver_dvd_advance(&d, 100, 80, 10, 60)); /* Hits the top. */
+    assert(d.x == 26 && d.vx == 1 && d.y == 4 && d.vy == 1 && d.icon == 1);
+
+    saver_dvd_place(&d, 2, 66, -1, 1, 1, 4);
+    assert(saver_dvd_advance(&d, 100, 80, 10, 60)); /* Left and bottom together. */
+    assert(d.x == 4 && d.vx == 1 && d.y == 68 && d.vy == -1 && d.icon == 2);
+
+    saver_dvd_place(&d, 0, 0, 1, 1, 3, 4);
+    assert(saver_dvd_advance(&d, 100, 100, 10, 1800)); /* Full round trip, 180 px. */
+    assert(d.x == 0 && d.y == 0 && d.vx == 1 && d.vy == 1 && d.icon == 0);
+
+    saver_dvd_place(&d, 28, 28, 0, 0, 5, 1);
+    assert(d.vx == 1 && d.vy == 1 && d.icon == 0);
+    assert(saver_dvd_advance(&d, 40, 40, 10, 50));
+    assert(d.icon == 0 && d.x == 27 && d.vx == -1 && d.y == 27 && d.vy == -1);
+
+    saver_dvd_place(&d, 80, 80, 1, 1, 0, 0);
+    assert(saver_dvd_advance(&d, 30, 30, 40, 50));
+    assert(d.x == 0 && d.y == 0 && d.icon == 0);
+
+    saver_dvd_place(NULL, 0, 0, 1, 1, 0, 2);
+    assert(!saver_dvd_advance(NULL, 100, 80, 10, 40));
 }
 
 static void
@@ -2550,8 +2672,11 @@ test_saver_settings(void)
     ev.p1 = GrKey_Return;
     raw_settings_key(w, &ev);
     assert(settings_popup == POP_SAVERSTYLE && w->pop_open);
-    ev.p1 = GrKey_End;
+    ev.p1 = GrKey_Down;
     raw_settings_key(w, &ev);
+    ev.p1 = GrKey_Down;
+    raw_settings_key(w, &ev);
+    assert(g_pop_hilite == PREFS_SAVER_ICONS);
     ev.p1 = GrKey_Return;
     raw_settings_key(w, &ev);
     assert(settings_popup == POP_NONE && !w->pop_open
@@ -2597,11 +2722,31 @@ test_saver_settings(void)
     load_draft_from_live();
     settings_draft.saver = 0;
     settings_draft.savermin = 10;
+    g_page = PAGE_SCREEN;
+    g_focus = HIT_SAVERSTYLE;
+    ev.p1 = GrKey_Return;
+    raw_settings_key(w, &ev);
+    assert(settings_popup == POP_SAVERSTYLE && w->pop_open);
+    ev.p1 = GrKey_Down;
+    raw_settings_key(w, &ev);
+    assert(g_pop_hilite == PREFS_SAVER_BLANK);
+    ev.p1 = GrKey_Down;
+    raw_settings_key(w, &ev);
+    assert(g_pop_hilite == PREFS_SAVER_ICONS);
+    ev.p1 = GrKey_End;
+    raw_settings_key(w, &ev);
+    assert(g_pop_hilite == PREFS_SAVER_DVD);
+    ev.p1 = GrKey_Return;
+    raw_settings_key(w, &ev);
+    assert(settings_popup == POP_NONE && !w->pop_open
+           && settings_draft.saverstyle == PREFS_SAVER_DVD);
+    assert(strcmp(settings_screen_pop_label(POP_SAVERSTYLE, PREFS_SAVER_DVD), "DVD")
+           == 0);
     g_focus = HIT_OK;
     focus_activate(w);
     prefs_load();
     prefs_get(&p);
-    assert(!p.saver && p.savermin == 10);
+    assert(!p.saver && p.savermin == 10 && p.saverstyle == PREFS_SAVER_DVD);
     assert(!w->in_use && !settings_errors);
     plat_host_path("C:/FINDER.INI", host, sizeof(host));
     assert(unlink(host) == 0);
@@ -3617,6 +3762,7 @@ main(void)
     test_settings_popup_alignment();
     test_24_bpp();
     test_plain_field();
+    test_long_field();
     test_field_history_and_word_navigation();
     test_lfn_field();
     test_page_defaults();
@@ -3624,6 +3770,7 @@ main(void)
     test_keyboard_field_shortcuts();
     test_keyboard_field_cursor();
     test_saver();
+    test_dvd();
     test_saver_settings();
     test_mouse_settings();
     test_datetime();

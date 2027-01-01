@@ -19,7 +19,9 @@ playing and play.png while it is paused or stopped. stop.png is
 the square. prev.png and next.png are the previous and next
 track marks, drawn only while a disc is loaded. help_back.png and
 help_forward.png are the dedicated Help history arrows.
-move_up.png and move_down.png are the Settings pin-order buttons. The monogram is drawn at y=4 in the 20 px bar and the
+move_up.png and move_down.png are the Settings pin-order buttons.
+tab_add.png and tab_close.png are the tab strip's add and close marks.
+Edit those PNGs and rebuild. The monogram is drawn at y=4 in the 20 px bar and the
 check inside a 16 px row, so a menu glyph taller than 15 px does
 not fit. The button arrow uses that same limit. icon_lock.png may be up to
 32x32. icon_lock_16.png stays inside a 16 px row.

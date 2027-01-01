@@ -598,6 +598,11 @@ void
 picture_show_info(void)
 {
 }
+int
+picture_prepare_fullscreen(UiWindow *w)
+{
+    return w != NULL;
+}
 void
 picture_set_zoom(int mode)
 {

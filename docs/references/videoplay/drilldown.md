@@ -1,6 +1,6 @@
 # Drilldown: Video player
 
-VIDEO.APP plays MP2 and PCM through Finder's exclusive sound card service.
+VIDEO.APP plays MP2, MP3 and PCM through Finder's exclusive sound card service.
 The PCM playback position controls picture timing while the track plays.
 See [First decoder probe](#first-decoder-probe).
 
@@ -136,7 +136,7 @@ picture playing silently. There is no automatic retry while another
 app has the card. Stop and play again to request it. Files without
 audio never request the card.
 
-The same FFmpeg demuxer reads video and audio. The decoder accepts MP2,
+The same FFmpeg demuxer reads video and audio. The decoder accepts MP2, MP3,
 unsigned 8-bit PCM and signed 16-bit little-endian PCM at 8 to 48 kHz.
 It interleaves samples and uses linear interpolation above 44.1 kHz to
 stay within the SB16 rate limit. FLIC stays silent.
@@ -165,7 +165,7 @@ unavailable. The public SDK stays at ABI 1.1.
 - The decoder timestamps the first queued sample relative to the video
   stream origin. An explicit seek flushes both queues and removes preroll.
   MPEG seeks begin up to one second earlier to find a sequence header.
-  A partial MP2 packet can be skipped during that search.
+  A partial MP2 or MP3 packet can be skipped during that search.
 - The player compares picture timestamps with the first sample timestamp
   plus elapsed PCM time. An early frame stays in the codec until due.
   At least one full frame late, the player can skip scaling and presenting
@@ -206,11 +206,11 @@ window sizes.
 
 The layout follows `src/apps/video/video.c`.
 
-- Initial size 320 by 326 with a 300 by 225 port. Minimum size 320 by
-  200. The slider follows the window width and the transport stays at the
-  bottom above the grow box.
-- At 640×480 the menu bar is 20 px, so the window still fits (about 348 px
-  with its shadow).
+- Opening or replacing a movie uses Normal size. A 320 by 200 movie
+  opens in a 340 by 301 window. The minimum window is 320 by 200.
+  The slider follows the window width and the transport stays above
+  the grow box. Half size, Normal and Double size fit the desktop
+  below the menu bar and center small pictures on black.
 - Nearest-neighbor scaling fits the entire frame in the port or screen,
   centered on black. Resizing reuses the current picture while paused.
 - F4 toggles fullscreen. Esc restores the window. Fullscreen hides the
@@ -225,9 +225,11 @@ The layout follows `src/apps/video/video.c`.
 
 While the window is front the bar is DF, File, Controls, Window, and Help.
 
-- File: Open (Ctrl+O), Close (Ctrl+W), Video information (Ctrl+I).
-- Controls offers Play or Pause (Space), Stop (Ctrl+S), Fullscreen (F4)
-  and Playback statistics (Ctrl+T). The Play row reads Pause while a
+- File offers Open (Ctrl+O), Close (Ctrl+W), Video information (Ctrl+I)
+  and Playback statistics (Ctrl+T).
+- Controls offers Play or Pause (Space), Stop (Ctrl+S), Half size (Ctrl+0),
+  Normal (Ctrl+1), Double size (Ctrl+2) and Fullscreen (F4).
+  The Play row reads Pause while a
   frame clock is running. A separator precedes the final checkable row,
   Always keep on playing.
 - Video information opens the normal Info window for the file. The Video
@@ -254,7 +256,8 @@ Pause and Stop preserve the counters.
 - Dropped frames include missed presentation deadlines and pending frames
   overwritten before painting. The percentage uses decoded playback frames.
   Average decode and port drawing times use the host millisecond clock.
-- Memory shows current tracked allocations in KiB. DOS splits decoder
+- Memory uses the same units and precision as About. Playback statistics
+  pairs PC8x8 labels with right-aligned PC6x8 values. DOS splits decoder
   allocations out of the player owner and adds the shared FFmpeg image
   once. Linux measures FFmpeg heap allocations separately and has no DXE.
   These figures exclude untracked library and operating system overhead.
@@ -272,7 +275,9 @@ The shipping mode is 640×480×4 (16 colors). Pictures already refuse that.
 - 15-bit and deeper: every format in the list. The player supplies scaled
   RGBA rows or mapped palette colors to the UI toolkit for drawing.
 
-Source frames larger than 640×480 are rejected. “This video is too large.”
+Source frames wider than 800 pixels or taller than 600 pixels are rejected
+in every screen mode. The alert names the file and shows both the source
+dimensions and the 800×600 limit.
 One frame buffer, allocated through the tracked platform block allocator and charged to the video
 app. The DXE image stays under Finder and shared, same as the picture and
 sound modules.
@@ -478,7 +483,7 @@ current toolkit wrappers below, not direct MGRX calls in app code.
 | `finder_document_open`, `finder_document_prepare`, `finder_document_read_path`, `finder_document_reader_file` | Open by logical path, prepare a source, obtain its prepared path for `video_open`, or borrow a native `FILE *`. None is exposed by the public document API. The path-based decoder needs `finder_document_read_path`; it does not need a borrowed `FILE *`. |
 | `finder_document_info`, `finder_document_retain`, `finder_document_open_read`, `finder_document_close`, `finder_document_release` | Native document operations used by existing bound apps. Public `document_info`, `document_retain`, `document_open_read`, `document_close`, and `document_release` already cover these operations through app-owned handles. |
 | `plat_mem_block_realloc`, `plat_block_free` | Releasable frame storage charged to the app. No public SDK byte-block allocation API. |
-| `video_acquire_api`, `video_release`, `video_publish`, `video_memory` | Private host imports for the module lifetime, memory breakdown and active movie metadata. Private video ABI 6 uses a variable-size `VideoFrame`. Deploy the matching host, player and decoder together. |
+| `video_acquire_api`, `video_release`, `video_publish`, `video_memory` | Private host imports for the module lifetime, memory breakdown and active movie metadata. Private video ABI 7 uses a variable-size `VideoFrame` and returns source dimensions on oversized opens. Deploy the matching host, player and decoder together. |
 
 The bundle build audits its imports against `src/host/native_imports.h`.
 The decoder has its own allowlist in `src/host/video_exports.h`.
@@ -626,7 +631,7 @@ Run `make run-dosbox ARGS=--log` and preserve `dosroot/C/FINDER.LOG`
 before restarting. The `video open` entry gives the file, dimensions
 and elapsed time on success or the reason for failure. The log also
 records decoder errors and failures to schedule playback or rewind.
-Use **Controls > Playback statistics** (Ctrl+T) for frame timing,
+Use **File > Playback statistics** (Ctrl+T) for frame timing,
 dropped frames, late audio and memory usage. Deploy `FINDUI.EXE`,
 `APPS/VIDEO.APP` and `MODULES/VID/FFMPEG.DXE` together. The host now
 exports `cbrt` for the decoder. Always start `FINDER.EXE`.

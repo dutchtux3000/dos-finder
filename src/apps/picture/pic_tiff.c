@@ -773,4 +773,4 @@ decode(const unsigned char *data, long n, int fmt, int *w, int *h, unsigned char
     return decode_and_log(data, n, w, h, rgba, mono);
 }
 
-const PicCodec pic_codec_tiff = {decode, NULL, NULL, NULL};
+const PicCodec pic_codec_tiff = {.decode = decode};

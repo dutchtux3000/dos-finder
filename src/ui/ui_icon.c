@@ -23,7 +23,7 @@ draw_desk_icon(const UiDeskIcon *ic)
         && ui->drop_desk < ui->ndesk && &ui->desk[ui->drop_desk] == ic) {
         inv = 1;
     }
-    ui_icon_blit(ic->x, ic->y, ic->icon, inv);
+    ui_icon_draw(ic->x, ic->y, ic->icon, ICON_SIZE, inv, ic->dithered);
     if (ic->badge.draw && ic->badge.w <= UI_ICON && ic->badge.h <= UI_ICON) {
         ic->badge.draw(ic->x + UI_ICON - ic->badge.w, ic->y + UI_ICON - ic->badge.h,
                        inv);

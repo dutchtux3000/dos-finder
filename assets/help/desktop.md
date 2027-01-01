@@ -31,6 +31,13 @@ to the prompt.
   each name is outlined under its icon. Outlines appear only within
   the screen edges. The drop applies to the whole selection.
 - Use **Ctrl+A** to select all items in the focused desktop or folder.
+- Choose **View > Show hidden files** to show or hide files and folders
+  marked Hidden. Their icons appear dotted. Finder remembers this
+  choice for the desktop, Files windows, and Open and Save dialogs.
+  Drives, connections, and Trash stay visible.
+- Choose **View > Show comments** to show or hide the Comment column in
+  Files windows. The desktop has no Comment column. Finder remembers
+  this choice.
 - The **View** menu sorts desktop folders and files by Name, Size,
   Kind, or Date. Choose the active sort again to reverse the order
   within each group. Folders stay ahead of files. Drives, FTP

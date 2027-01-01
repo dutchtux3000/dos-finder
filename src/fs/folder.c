@@ -17,7 +17,7 @@
 #include "platform/plat_memory.h"
 
 #ifndef FINDER_INSTALL
-static FolderModel g_models[8];
+static FolderModel g_models[FS_MAX_MODELS];
 #endif
 
 static int
@@ -350,7 +350,7 @@ listing_is_root(const char *path)
 
 static int
 fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n,
-              FolderListing *listing)
+              FolderListing *listing, int show_hidden)
 {
     char host[PLAT_PATH_N];
     FolderEntry row, *entry;
@@ -412,7 +412,8 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n,
         }
         for (;;) {
             if (ff.ff_name[0] != '\0' && !is_dot_or_dotdot(ff.ff_name)
-                && (ff.ff_attrib & FA_LABEL) == 0) {
+                && (ff.ff_attrib & FA_LABEL) == 0
+                && (show_hidden || !(ff.ff_attrib & FA_HIDDEN))) {
                 strncpy(shown, ff.ff_name, sizeof(shown) - 1);
                 shown[sizeof(shown) - 1] = '\0';
                 fold_dos_name(shown);
@@ -437,6 +438,9 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n,
                 /* Keep the read-only bit on a file or a folder. */
                 if (ff.ff_attrib & FA_RDONLY) {
                     entry->attr |= FS_ATTR_RDONLY;
+                }
+                if (ff.ff_attrib & FA_HIDDEN) {
+                    entry->attr |= FS_ATTR_HIDDEN;
                 }
                 entry->mtime = fs_fat_mtime(ff.ff_fdate, ff.ff_ftime);
                 if (listing != NULL) {
@@ -466,23 +470,34 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n,
                               listing);
         }
         while ((de = readdir(dp)) != NULL) {
+            int attrs = 0, mapped;
+
             if (is_dot_or_dotdot(de->d_name)) {
                 continue;
             }
             if (hide_book && fs_trash_private_name(de->d_name)) {
                 continue;
             }
+            if (fs_join(child, (int)sizeof(child), logical, de->d_name) != 0) {
+                continue;
+            }
+            mapped = plat_host_path(child, hchild, (int)sizeof(hchild)) == 0;
+            if (mapped) {
+                if (plat_get_attrs(hchild, &attrs) != 0) {
+                    attrs = 0;
+                }
+                if (!show_hidden && (attrs & PLAT_ATTR_HIDDEN)) continue;
+            }
             if (n >= max) {
                 trunc = 1;
                 break;
             }
-            if (fs_join(child, (int)sizeof(child), logical, de->d_name) != 0) {
-                continue;
-            }
             entry = listing != NULL ? &row : &ents[n];
             store_entry_name(entry, de->d_name);
-            if (plat_host_path(child, hchild, (int)sizeof(hchild)) == 0
-                && stat(hchild, &st) == 0) {
+            if (mapped && stat(hchild, &st) == 0) {
+                if (attrs & PLAT_ATTR_HIDDEN) {
+                    entry->attr |= FS_ATTR_HIDDEN;
+                }
                 if (S_ISDIR(st.st_mode)) {
                     entry->attr |= FS_ATTR_DIR;
                 }
@@ -516,10 +531,17 @@ fill_dir_ents(const char *logical, FolderEntry *ents, int max, int *out_n,
 int
 fs_list_dir(const char *logical, FolderEntry *ents, int max, int *n)
 {
-    return fill_dir_ents(logical, ents, max, n, NULL);
+    return fill_dir_ents(logical, ents, max, n, NULL, 1);
 }
 
 #ifndef FINDER_INSTALL
+int
+fs_list_desktop(const char *logical, FolderEntry *ents, int max, int *n,
+                int show_hidden)
+{
+    return fill_dir_ents(logical, ents, max, n, NULL, show_hidden);
+}
+
 static int (*g_provider_matches)(const char *);
 static int (*g_provider_read)(const char *, FolderListing *);
 
@@ -563,7 +585,7 @@ fs_listing_read(FolderListing *listing, const char *logical)
     } else
 #endif
     {
-        err = fill_dir_ents(logical, NULL, FS_MAX_ENTRIES, &n, listing);
+        err = fill_dir_ents(logical, NULL, FS_MAX_ENTRIES, &n, listing, 1);
     }
     if (err != 0 && err != FS_ERR_TOOMANY) {
         fs_listing_clear(listing);
@@ -962,7 +984,7 @@ fs_model_acquire(const char *logical)
         return NULL;
     }
     freei = -1;
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < FS_MAX_MODELS; i++) {
         if (g_models[i].in_use
             && (fs_folder_is_virtual(logical)
                     ? strcmp(g_models[i].path, logical) == 0
@@ -1077,7 +1099,7 @@ fs_is_dir(const char *logical)
  * Bytes stay a whole number. KB and up show two digits after the decimal,
  * truncated. Two remainder steps keep that hundredth exact on 32-bit longs. */
 static void
-format_scaled(unsigned long amount, int unit, char *tmp)
+format_scaled(unsigned long amount, int unit, const char *gap, char *tmp)
 {
     static const char *suffix[] = {"B", "KB", "MB", "GB", "TB"};
     unsigned long rem_hi, rem_lo, sub, frac;
@@ -1097,12 +1119,12 @@ format_scaled(unsigned long amount, int unit, char *tmp)
         unit++;
     }
     if (unit == 0) {
-        sprintf(tmp, "%lu%s", amount, suffix[unit]);
+        sprintf(tmp, "%lu%s%s", amount, gap, suffix[unit]);
         return;
     }
     sub = rem_hi * 1024ul + rem_lo;
     frac = (sub * 100ul) / (1024ul * 1024ul);
-    sprintf(tmp, "%lu.%02lu%s", amount, frac, suffix[unit]);
+    sprintf(tmp, "%lu.%02lu%s%s", amount, frac, gap, suffix[unit]);
 }
 
 static void
@@ -1124,8 +1146,18 @@ fs_format_size(unsigned long bytes, char *buf, int n)
 {
     char tmp[32];
 
-    format_scaled(bytes, 0, tmp);
+    format_scaled(bytes, 0, "", tmp);
     format_copy(tmp, buf, n);
+}
+
+void
+fs_format_list_size(unsigned attr, unsigned long bytes, char *buf, int n)
+{
+    if (attr & FS_ATTR_DIR) {
+        format_copy("-", buf, n);
+        return;
+    }
+    fs_format_size(bytes, buf, n);
 }
 
 void
@@ -1133,6 +1165,15 @@ fs_format_k(unsigned long kb, char *buf, int n)
 {
     char tmp[32];
 
-    format_scaled(kb, 1, tmp);
+    format_scaled(kb, 1, "", tmp);
+    format_copy(tmp, buf, n);
+}
+
+void
+fs_format_memory(unsigned long amount, int in_kb, char *buf, int n)
+{
+    char tmp[32];
+
+    format_scaled(amount, in_kb ? 1 : 0, " ", tmp);
     format_copy(tmp, buf, n);
 }

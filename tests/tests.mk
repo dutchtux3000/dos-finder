@@ -56,6 +56,7 @@ FS_TEST_SRCS := \
 	src/fs/volume.c \
 	src/fs/folder.c \
 	src/fs/cdaudio.c \
+	src/fs/description.c \
 	src/fs/ops.c \
 	src/fs/trash.c \
 	src/fs/zipfs.c \
@@ -73,6 +74,7 @@ INSTALL_TEST_SRCS := \
 	src/fs/volume.c \
 	src/fs/folder.c \
 	src/fs/cdaudio.c \
+	src/fs/description.c \
 	src/fs/ops.c \
 	src/fs/trash.c \
 	src/fs/zipfs.c \
@@ -116,6 +118,7 @@ test-zip: bin $(ZIP_LINUX_OBJS)
 		$(ROOT)/src/fs/volume.c \
 		$(ROOT)/src/fs/folder.c \
 		$(ROOT)/src/fs/cdaudio.c \
+		$(ROOT)/src/fs/description.c \
 		$(ROOT)/src/fs/ops.c \
 		$(ROOT)/src/fs/trash.c \
 		$(ROOT)/src/platform/plat_common.c \
@@ -182,6 +185,14 @@ test-folder-state: bin $(ZIP_LINUX_OBJS)
 		$(ROOT)/src/shell/folder_prefs.c $(ROOT)/src/net/profile.c $(ROOT)/src/fs/ini.c \
 		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
 	$(ROOT)/bin/folder_state_test
+
+.PHONY: test-folder-comments
+test-folder-comments: bin $(ZIP_LINUX_OBJS)
+	$(CC) $(CFLAGS) -o $(ROOT)/bin/folder_comment_test \
+		$(ROOT)/tests/folder_comment_test.c $(ROOT)/src/shell/folder_comments.c \
+		$(ROOT)/src/shell/folder_state.c \
+		$(filter-out tests/fs_test.c,$(FS_TEST_SRCS)) $(ZIP_LINUX_OBJS) -lm
+	$(ROOT)/bin/folder_comment_test
 
 .PHONY: test-folder-place
 test-folder-place: bin
@@ -272,6 +283,7 @@ test-settings: bin $(ICONS_H)
 		$(ROOT)/src/fs/error.c \
 		$(ROOT)/src/shell/first_use.c \
 		$(ROOT)/src/saver/saver.c \
+		$(ROOT)/src/saver/dvd.c \
 		$(ROOT)/src/shell/session.c $(ROOT)/src/fs/path.c \
 		$(ROOT)/src/platform/ftp_net.c $(ROOT)/src/res/icons.c \
 		$(ROOT)/src/platform/plat_common.c $(ROOT)/src/platform/plat_input.c \
@@ -352,11 +364,11 @@ PICTURE_APP_TEST := $(ROOT)/build/dos/picture-app-test
 EDITOR_APP_TEST := $(ROOT)/build/dos/editor-app-test
 
 .PHONY: test-app-memory
-test-app-memory: $(HELP_ZIP) $(MGRX_X11_LIB) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A)
+test-app-memory: $(HELP_ZIP) $(MGRX_X11_LIB) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(JPEG_LINUX_A) $(TIFF_LINUX_A) $(CPUID_LINUX_A)
 	$(CC) $(CFLAGS) -D__XWIN__ -Wl,--wrap=GrCreateFrameContext,--wrap=GrSleep,--wrap=XSetSelectionOwner \
 		-o $(ROOT)/bin/app_memory_test tests/app_memory_test.c \
 		$(filter-out $(ROOT)/build/linux/shell/main.o,$(LINUX_OBJS)) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) \
-		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
+		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(JPEG_LINUX_A) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lasound $(call ftp_libs,linux) -lpthread -lm
 	dir=$$(mktemp -d $(ROOT)/build/app-memory-XXXXXX) && timeout 45 $(ROOT)/bin/app_memory_test "$$dir"
 
@@ -384,9 +396,11 @@ test-picture-app-dos: $(VIEWER_BUNDLE) $(PICTURE_BUNDLE) $(CALC_TEST_APPS)/CHECK
 	cp $(PICTURE_APP_TEST)/LOCAL.PNG $(PICTURE_APP_TEST)/OTHER.PNG
 	$(PYTHON) -m zipfile -c $(PICTURE_APP_TEST)/NESTED.ZIP $(PICTURE_APP_TEST)/LOCAL.PNG
 	$(PYTHON) -m zipfile -c $(PICTURE_APP_TEST)/PICS.ZIP $(PICTURE_APP_TEST)/LOCAL.PNG $(PICTURE_APP_TEST)/NESTED.ZIP
-	DOS_TEST_TARGET=$@ $(ROOT)/scripts/run-platform-test.sh PICAPP.EXE PICAPP.OUT "" "" $(PICTURE_APP_TEST)/APPS \
+	$(PYTHON) tests/jpeg_fixture.py $(PICTURE_APP_TEST)/JPEG
+	$(PYTHON) -m zipfile -c $(PICTURE_APP_TEST)/JPEG/PREVIEW.ZIP $(PICTURE_APP_TEST)/JPEG/GRAY.JPG
+	DOS_PLATFORM_TIMEOUT=240 DOS_TEST_TARGET=$@ $(ROOT)/scripts/run-platform-test.sh PICAPP.EXE PICAPP.OUT "" "" $(PICTURE_APP_TEST)/APPS \
 		$(ROOT)/bin/MODULES $(PICTURE_APP_TEST)/LOCAL.PNG $(PICTURE_APP_TEST)/OTHER.PNG \
-		$(PICTURE_APP_TEST)/PICS.ZIP $(PICTURE_APP_TEST)/ARTVIEW.APP
+		$(PICTURE_APP_TEST)/PICS.ZIP $(PICTURE_APP_TEST)/ARTVIEW.APP $(PICTURE_APP_TEST)/JPEG
 
 .PHONY: test-editor-app-dos
 test-editor-app-dos: $(EDITOR_BUNDLE) $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
@@ -516,7 +530,8 @@ test-audio-dos: $(CWSDPMI) bin $(IBXM_DOS_OBJ) $(ROOT)/build/dos/apps/sound/modd
 	DOS_TEST_TARGET=$@ $(ROOT)/scripts/run-platform-test.sh AUDTEST.EXE AUDIO.OUT
 
 .PHONY: test-picture
-test-picture: bin $(TIFF_LINUX_A)
+test-picture: bin $(JPEG_LINUX_A) $(TIFF_LINUX_A)
+	$(PYTHON) tests/jpeg_fixture.py $(ROOT)/build/jpeg-test
 	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
 		-Wstrict-prototypes -Werror=implicit-function-declaration \
 		-fno-common -O2 -I$(ROOT)/src \
@@ -526,16 +541,16 @@ test-picture: bin $(TIFF_LINUX_A)
 	$(CC) -std=gnu11 -Wall -Wextra -Wshadow -Wmissing-prototypes \
 		-Wstrict-prototypes -Werror=implicit-function-declaration \
 		-fno-common -O2 -I$(ROOT)/src -I$(ROOT)/third_party/stb \
-		-I$(TIFF_COMPAT) -I$(TIFF_DIR) \
+		-I$(JPEG_DIR) -I$(TIFF_COMPAT) -I$(TIFF_DIR) \
 		-DPCD_EXAMPLE=\"$(ROOT)/docs/references/formats/example.pcd\" \
-		-o $(ROOT)/bin/picture_test \
+		-Wl,--wrap=tmpfile,--wrap=fclose,--wrap=fread -o $(ROOT)/bin/picture_test \
 		$(ROOT)/tests/picture_test.c $(ROOT)/src/apps/picture/picload.c \
 		$(ROOT)/src/apps/picture/picdxe.c \
 		$(ROOT)/src/apps/picture/picprog.c \
 		$(ROOT)/src/platform/plat_memory.c \
 		$(ROOT)/src/apps/picture/picmeta.c \
 		$(addprefix $(ROOT)/,$(PIC_CODEC_SRCS)) \
-		$(TIFF_LINUX_A) -lm
+		$(JPEG_LINUX_A) $(TIFF_LINUX_A) -lm
 	$(ROOT)/bin/picture_test
 
 PIC_TEST_DOS_OBJS := $(addprefix $(ROOT)/build/dos/, \
@@ -550,7 +565,7 @@ test-picdxe: $(CWSDPMI) $(PIC_DXES) $(PIC_TEST_DOS_OBJS)
 		$(ROOT)/docs/references/formats/example.pcd $(ROOT)/bin/MODULES
 
 ZIP_LFN_DOS_OBJS := $(addprefix $(ROOT)/build/dos/, \
-    fs/error.o fs/path.o fs/volume.o fs/folder.o fs/cdaudio.o fs/ops.o fs/trash.o fs/zipfs.o fs/search.o \
+    fs/error.o fs/path.o fs/volume.o fs/folder.o fs/cdaudio.o fs/description.o fs/ops.o fs/trash.o fs/zipfs.o fs/search.o \
     platform/plat_common.o platform/perf.o platform/plat_dos.o platform/plat_memory.o platform/kbd_dos.o) $(ZIP_DOS_OBJS)
 
 .PHONY: test-zip-lfn
@@ -679,12 +694,36 @@ test-plat: bin $(CPUID_LINUX_A)
 		$(CPUID_LINUX_A)
 	$(ROOT)/bin/plat_info_test
 
+PRP_TEST_SRCS := $(PRP_SRCS) src/apps/kyushiki/kyu_common.c
+
+.PHONY: test-prp
+test-prp: bin $(ROOT)/build/ftp-linux/ready
+	$(CC) $(CFLAGS) $(FTP_CURL_INC) -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o $(ROOT)/bin/prp_test tests/prp_test.c \
+		$(PRP_TEST_SRCS) src/platform/plat_memory.c
+	$(ROOT)/bin/prp_test
+
+.PHONY: test-websocket
+test-websocket: bin $(ROOT)/build/ftp-linux/ready
+	$(CC) $(CFLAGS) $(FTP_CURL_INC) -ffunction-sections -fdata-sections \
+		-Wl,--gc-sections -o $(ROOT)/bin/websocket_test tests/websocket_test.c $(PRP_TEST_SRCS) \
+		src/net/ftp.c src/platform/ftp_net.c src/platform/plat_common.c src/platform/plat_memory.c \
+		$(call ftp_libs,linux) -lpthread -lm
+	$(PYTHON) tests/websocket_fixture.py $(ROOT)/bin/websocket_test
+
+# The live Level 1 checks use the reference server on loopback only.
+ifeq ($(PRP_REFERENCE),1)
+KYU_REFERENCE := -DPRP_REFERENCE -I$(ROOT)/third_party/stb tests/prp_reference.c \
+    $(addprefix src/apps/picture/,picload.c picprog.c pic_stb.c pic_jpeg.c) -I$(JPEG_DIR) $(JPEG_LINUX_A)
+test-kyushiki: test-prp $(JPEG_LINUX_A)
+endif
+
 .PHONY: test-kyushiki
 test-kyushiki: bin $(ROOT)/build/ftp-linux/ready
 	$(CC) $(CFLAGS) $(FTP_CURL_INC) -DFINDER_INSTALL -ffunction-sections -fdata-sections \
-		-Wl,--gc-sections -o $(ROOT)/bin/kyushiki_test \
-		tests/kyushiki_test.c \
-		src/apps/kyushiki/proto.c src/apps/kyushiki/picfmt.c src/apps/kyushiki/http.c \
+		-Wl,--gc-sections,--wrap=app_storage_commit,--wrap=fwrite,--wrap=fread,--wrap=fclose -o $(ROOT)/bin/kyushiki_test \
+		tests/kyushiki_test.c $(KYU_REFERENCE) \
+		$(KYU_CORE_SRCS) $(PRP_SRCS) src/apps/kyushiki/kyu_profiles.c \
 		src/fs/path.c src/fs/ops.c src/fs/folder.c src/fs/error.c \
 		src/host/app_storage.c src/platform/plat_memory.c $(ROOT)/src/fs/ini.c \
 		$(call ftp_libs,linux) -lpthread -lm
@@ -692,19 +731,31 @@ test-kyushiki: bin $(ROOT)/build/ftp-linux/ready
 
 KYU_APP_TEST := $(ROOT)/build/dos/kyushiki-app-test
 
-.PHONY: test-kyushiki-dos
-test-kyushiki-dos: $(KYU_BUNDLE) $(PIC_DIR)/STB.DXE $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
+.PHONY: test-kyushiki-dos test-kyushiki-swap-dos kyushiki-dos-fixture
+kyushiki-dos-fixture: $(KYU_BUNDLE) $(PIC_DIR)/STB.DXE $(PIC_DIR)/JPEG.DXE $(CWSDPMI) $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
 	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc \
-		-Wl,--gc-sections,--wrap=finder_curl_acquire,--wrap=finder_curl_release \
+		-Wl,--gc-sections,--wrap=finder_curl_acquire,--wrap=finder_curl_release,--wrap=finder_curl_websocket \
 		-Wl,--wrap=GrAllocColor,--wrap=GrPutScanline \
+		-Wl,--wrap=plat_mem_block_realloc,--wrap=pic_decode_view,--wrap=fwrite,--wrap=fread \
 		-o $(ROOT)/bin/KYUAPP.EXE $(ROOT)/tests/kyushiki_app_dos_test.c $(CALC_TEST_DOS_OBJS) \
 		$(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A) -L$(MGRX)/lib/dj2 -lmgrx -lm
 	mkdir -p $(KYU_APP_TEST)/APPS/KYUSHIKI.APP $(KYU_APP_TEST)/MODULES/PIC
 	cp $(KYU_BUNDLE) $(KYU_APP_TEST)/APPS/KYUSHIKI.APP/
-	cp $(PIC_DIR)/STB.DXE $(KYU_APP_TEST)/MODULES/PIC/
+	cp $(PIC_DIR)/STB.DXE $(PIC_DIR)/JPEG.DXE $(KYU_APP_TEST)/MODULES/PIC/
 	cp $(ROOT)/tests/fixtures/desktop-640x480.png $(KYU_APP_TEST)/VIEW.PNG
-	DOS_TEST_TARGET=$@ $(ROOT)/scripts/run-platform-test.sh KYUAPP.EXE KYUAPP.OUT "" "" \
-		$(KYU_APP_TEST)/APPS $(KYU_APP_TEST)/MODULES $(KYU_APP_TEST)/VIEW.PNG
+
+KYU_SWAP_WIDTHS ?= 640 800 1024
+test-kyushiki-swap-dos: kyushiki-dos-fixture
+	$(PYTHON) tests/kyushiki_swap.py $(KYU_APP_TEST)/SWAP $(if $(filter 1,$(KYU_SWAP_LIVE)),--live)
+	set -e; for width in $(KYU_SWAP_WIDTHS); do \
+		DOS_PLATFORM_TIMEOUT=240 DOS_TEST_TARGET=$@ $(ROOT)/scripts/run-platform-test.sh KYUAPP.EXE KYUAPP.OUT "$$width" "" \
+			$(KYU_APP_TEST)/APPS $(KYU_APP_TEST)/MODULES $(KYU_APP_TEST)/SWAP/S$$width.DAT; \
+	done
+
+test-kyushiki-dos: kyushiki-dos-fixture
+	DOS_PLATFORM_TIMEOUT=200 DOS_TEST_TARGET=$@ $(ROOT)/scripts/run-platform-test.sh KYUAPP.EXE KYUAPP.OUT "" "" \
+		$(KYU_APP_TEST)/APPS $(KYU_APP_TEST)/MODULES $(KYU_APP_TEST)/VIEW.PNG \
+		$(ROOT)/tests/fixtures/kyushiki/TESTIMG
 
 .PHONY: test-help
 test-help: $(HELP_ZIP) $(HELP_INSTALL_H) $(ZIP_LINUX_OBJS)
@@ -739,9 +790,9 @@ test-fileui: bin
 .PHONY: test-ftp-dos
 test-ftp-dos: bin $(CWSDPMI) $(NET_DXES) $(PIC_DIR)/STB.DXE $(MGRX_DJ_LIB) $(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A)
 	$(DJGPP_CC) $(call dos_cflags,$(CFLAGS)) $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc \
-		-Wl,--gc-sections,--wrap=ui_prompt_field,--wrap=ui_confirm,--wrap=ui_draw_button \
-		-Wl,--wrap=plat_local_now \
-		-o $(ROOT)/bin/FTPTEST.EXE tests/ftp_backend_test.c \
+		-Wl,--gc-sections,--wrap=ui_confirm,--wrap=ui_draw_button \
+		-Wl,--wrap=plat_local_now,--wrap=dxe_sym_sized \
+		-o $(ROOT)/bin/FTPTEST.EXE tests/ftp_backend_test.c tests/websocket_test.c $(PRP_TEST_SRCS) \
 		$(CALC_TEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) $(CPUID_DOS_A) \
 		-L$(MGRX)/lib/dj2 -lmgrx -lm
 	sh $(ROOT)/scripts/run-ftp-test.sh
@@ -822,11 +873,11 @@ test-video-dos: $(VIDEO_DOS)/FFMPEG.DXE
 
 VIDEO_CARD_WRAP := --wrap=plat_audio_position_ms,--wrap=plat_audio_open,--wrap=plat_audio_close,--wrap=plat_audio_ready,--wrap=plat_audio_write,--wrap=plat_audio_drain,--wrap=plat_audio_pause,--wrap=plat_audio_resume
 .PHONY: test-video-app
-test-video-app: $(HELP_ZIP) $(MGRX_X11_LIB) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A)
+test-video-app: $(HELP_ZIP) $(MGRX_X11_LIB) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(JPEG_LINUX_A) $(TIFF_LINUX_A) $(CPUID_LINUX_A)
 	$(CC) $(CFLAGS) -D__XWIN__ -Wl,--wrap=read,--wrap=plat_msec,$(VIDEO_CARD_WRAP),--wrap=GrCreateFrameContext,--wrap=GrSleep,--wrap=XSetSelectionOwner \
 		-o $(ROOT)/bin/video_app_test tests/video_app_test.c \
 		$(filter-out $(ROOT)/build/linux/shell/main.o,$(LINUX_OBJS)) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) \
-		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
+		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(JPEG_LINUX_A) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lasound $(call ftp_libs,linux) -lpthread -lm
 	dir=$$(mktemp -d $(ROOT)/build/video-app-XXXXXX) && $(PYTHON) -B tests/video/stage_app.py "$$dir/dosroot/C" "$$dir/dosroot/D" && timeout 45 $(ROOT)/bin/video_app_test "$$dir"
 

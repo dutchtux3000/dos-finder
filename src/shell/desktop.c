@@ -6,6 +6,7 @@
 #include "ui/damage.h"
 #include "ui/finderui.h"
 #include "shell/app.h"
+#include "shell/prefs.h"
 #include "fs/fs.h"
 #include "platform/plat.h"
 
@@ -13,7 +14,7 @@ static int g_desktop_sort, g_desktop_descending;
 
 static void
 add_icon(int x, int y, const UiIcon *ic, const char *label, int vol, int folder,
-         int trash, const char *path, int readonly)
+         int trash, const char *path, int attr)
 {
     UiState *ui;
     UiDeskIcon *d;
@@ -34,7 +35,8 @@ add_icon(int x, int y, const UiIcon *ic, const char *label, int vol, int folder,
     if (path) {
         strncpy(app_desktop_data(d)->path, path, UI_PATH_N - 1);
     }
-    if (readonly) {
+    d->dithered = (attr & FS_ATTR_HIDDEN) != 0;
+    if (attr & FS_ATTR_RDONLY) {
         d->badge.draw = ui_draw_icon_lock;
         d->badge.w = ui_icon_lock_w();
         d->badge.h = ui_icon_lock_h();
@@ -132,7 +134,7 @@ desktop_rebuild(void)
     static unsigned long sel_connections[UI_MAX_DESK_ICONS];
     static FolderEntry files[UI_MAX_DESK_ICONS];
     int nsel, trash_sel, i, nf, slots, vkeep, fkeep;
-    int desk_locked, ro;
+    int desk_locked, attr;
     int x_right, y_start, trash_y, cell, col_w, col, x, y, limit_y;
     char desk[FS_PATH_N], path[FS_PATH_N], trash[FS_PATH_N], label[32];
     const UiIcon *tic;
@@ -167,7 +169,7 @@ desktop_rebuild(void)
     desk[0] = '\0';
     desk_locked = 0;
     if (fs_desktop_path(desk, (int)sizeof(desk)) == 0) {
-        fs_list_dir(desk, files, UI_MAX_DESK_ICONS, &nf);
+        fs_list_desktop(desk, files, UI_MAX_DESK_ICONS, &nf, prefs_show_hidden());
         sort_desk_ents(files, nf);
         desk_locked = app_path_is_locked(desk);
     }
@@ -239,12 +241,12 @@ desktop_rebuild(void)
         if (fs_join(path, (int)sizeof(path), desk, files[i].label) != 0) {
             continue;
         }
-        ro = 0;
-        if (!desk_locked && (files[i].attr & FS_ATTR_RDONLY) != 0) {
-            ro = 1;
+        attr = files[i].attr;
+        if (desk_locked) {
+            attr &= ~FS_ATTR_RDONLY;
         }
         add_icon(x, y, ent_icon(&files[i], path), files[i].label, 0,
-                 (files[i].attr & FS_ATTR_DIR) ? 1 : 0, 0, path, ro);
+                 (files[i].attr & FS_ATTR_DIR) ? 1 : 0, 0, path, attr);
         y += cell;
     }
 

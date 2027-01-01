@@ -4,6 +4,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "fs/fs.h"
+#include "fs/description.h"
 #include "platform/plat.h"
 #include "platform/perf.h"
 #include "platform/plat_memory.h"
@@ -445,6 +446,15 @@ free_stack(struct SearchWalk *w)
     w->scap = 0;
 }
 
+struct CommentMark {
+    const FolderRecord *ents;
+    const char *needle;
+    unsigned char *marks;
+    struct SearchWalk *walk;
+    size_t nlen;
+    int n;
+};
+
 static int
 dot_name(const char *name)
 {
@@ -461,14 +471,139 @@ dot_name(const char *name)
 }
 
 static void
+log_comment(const char *dir, int err)
+{
+    char side[FS_PATH_N];
+
+    if (dir != NULL && fs_join(side, (int)sizeof(side), dir, DESC_NAME) == 0) {
+        log_read(side, err);
+        return;
+    }
+    log_read(dir, err);
+}
+
+/* 0 and *name set when the listing has one sidecar file. EEXIST when
+ * more than one spelling is present. */
+static int
+find_listed_sidecar(const FolderRecord *ents, int n, const char **name)
+{
+    int i, found;
+
+    *name = NULL;
+    found = 0;
+    for (i = 0; i < n; i++) {
+        if ((ents[i].attr & FS_ATTR_DIR) != 0) {
+            continue;
+        }
+        if (plat_pathcasecmp(ents[i].label, DESC_NAME) != 0) {
+            continue;
+        }
+        *name = ents[i].label;
+        found++;
+    }
+    if (found > 1) {
+        return EEXIST;
+    }
+    return 0;
+}
+
+static int
+comment_visit(void *ctx, const char *name, const char *text)
+{
+    struct CommentMark *mark;
+    int i;
+
+    mark = (struct CommentMark *)ctx;
+    if (text == NULL
+        || !bytes_match((const unsigned char *)text, strlen(text),
+                        (const unsigned char *)mark->needle, mark->nlen)) {
+        return 0;
+    }
+    for (i = 0; i < mark->n; i++) {
+        if (plat_pathcasecmp(mark->ents[i].label, name) == 0) {
+            mark->marks[i] = 1;
+        }
+    }
+    return 0;
+}
+
+static int
+comment_pump(void *ctx)
+{
+    struct CommentMark *mark;
+
+    mark = (struct CommentMark *)ctx;
+    return pump_cancel(mark->walk->hk);
+}
+
+/* Search in text also matches the comment Get Info shows.
+ * An empty text pattern does not open the sidecar, so a filename
+ * search leaves comments unread. Trash hides DESCRIPT.ION from its
+ * listing, so that folder is resolved even when the name is absent. */
+static unsigned char *
+comment_marks(struct SearchWalk *w, const char *dir, const FolderRecord *ents, int nn,
+              int listing_truncated)
+{
+    struct CommentMark mark;
+    const char *side_name;
+    unsigned char *marks;
+    int err;
+
+    if (nn <= 0 || w->text_pat[0] == '\0') {
+        return NULL;
+    }
+    side_name = NULL;
+    err = find_listed_sidecar(ents, nn, &side_name);
+    if (err != 0) {
+        log_comment(dir, err);
+        return NULL;
+    }
+    if (side_name == NULL && !listing_truncated && !fs_trash_is(dir)) {
+        return NULL;
+    }
+    if (pump_cancel(w->hk)) {
+        w->stop = 2;
+        return NULL;
+    }
+    marks = (unsigned char *)calloc((size_t)nn, 1);
+    if (marks == NULL) {
+        w->stop = 3;
+        return NULL;
+    }
+    memset(&mark, 0, sizeof(mark));
+    mark.ents = ents;
+    mark.n = nn;
+    mark.needle = w->text_pat;
+    mark.nlen = strlen(w->text_pat);
+    mark.marks = marks;
+    mark.walk = w;
+    err = desc_each_comment(dir, side_name, comment_visit, comment_pump, &mark);
+    if (err == FS_ERR_CANCEL || err == ENOMEM) {
+        w->stop = err == FS_ERR_CANCEL ? 2 : 3;
+        free(marks);
+        return NULL;
+    }
+    if (err != 0) {
+        log_comment(dir, err);
+    }
+    return marks;
+}
+
+static void
 process_listing(struct SearchWalk *w, const char *dir, FolderRecord *ents, int nn,
-                int depth)
+                int depth, int listing_truncated)
 {
     FolderRecord *e;
+    unsigned char *marks;
     char child[FS_PATH_N];
     int i, is_dir, is_track, got;
-    int name_ok;
+    int name_ok, comment_ok;
 
+    marks = comment_marks(w, dir, ents, nn, listing_truncated);
+    if (w->stop != 0) {
+        free(marks);
+        return;
+    }
     for (i = 0; i < nn; i++) {
         e = &ents[i];
         if (dot_name(e->label)) {
@@ -476,6 +611,7 @@ process_listing(struct SearchWalk *w, const char *dir, FolderRecord *ents, int n
         }
         if (pump_cancel(w->hk)) {
             w->stop = 2;
+            free(marks);
             return;
         }
         if (fs_join(child, (int)sizeof(child), dir, e->label) != 0) {
@@ -484,27 +620,23 @@ process_listing(struct SearchWalk *w, const char *dir, FolderRecord *ents, int n
         }
         is_dir = (e->attr & FS_ATTR_DIR) != 0;
         is_track = (e->attr & FS_ATTR_TRACK) != 0;
+        comment_ok = marks != NULL && marks[i] != 0;
         name_ok = name_match(e->label, w->name_pat);
-        if (is_dir || is_track) {
-            if (name_ok && w->text_pat[0] == '\0') {
-                if (add_hit(w, e, child)) {
-                    return;
-                }
+        if (name_ok && (w->text_pat[0] == '\0' || comment_ok)) {
+            if (add_hit(w, e, child)) {
+                free(marks);
+                return;
             }
-        } else if (name_ok) {
-            if (w->text_pat[0] == '\0') {
-                if (add_hit(w, e, child)) {
-                    return;
-                }
-            } else {
-                got = file_has(w, child);
-                if (got == READ_CANCEL) {
-                    w->stop = 2;
-                    return;
-                }
-                if (got == READ_MATCH && add_hit(w, e, child)) {
-                    return;
-                }
+        } else if (name_ok && !is_dir && !is_track) {
+            got = file_has(w, child);
+            if (got == READ_CANCEL) {
+                w->stop = 2;
+                free(marks);
+                return;
+            }
+            if (got == READ_MATCH && add_hit(w, e, child)) {
+                free(marks);
+                return;
             }
         }
         if (is_dir && !is_track) {
@@ -522,9 +654,11 @@ process_listing(struct SearchWalk *w, const char *dir, FolderRecord *ents, int n
         tell(w, child);
         if (pump_cancel(w->hk)) {
             w->stop = 2;
+            free(marks);
             return;
         }
     }
+    free(marks);
 }
 
 static int
@@ -590,7 +724,7 @@ search_impl(const char *name_pat, const char *location, const char *text_pat,
         w.truncated = 1;
     }
     tell(&w, NULL);
-    process_listing(&w, loc, listing.ents, listing.n, 0);
+    process_listing(&w, loc, listing.ents, listing.n, 0, list_err == FS_ERR_TOOMANY);
     while (w.stop == 0 && w.sp > 0) {
         w.sp--;
         dir = w.stack[w.sp].path;
@@ -609,7 +743,8 @@ search_impl(const char *name_pat, const char *location, const char *text_pat,
         if (list_err == FS_ERR_TOOMANY) {
             w.truncated = 1;
         }
-        process_listing(&w, dir, listing.ents, listing.n, depth);
+        process_listing(&w, dir, listing.ents, listing.n, depth,
+                        list_err == FS_ERR_TOOMANY);
         free(dir);
     }
     if (w.opened && hk != NULL && hk->end != NULL) {

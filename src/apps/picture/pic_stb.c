@@ -1,5 +1,4 @@
-/* stb_image for BMP, PNG, GIF, TGA, Softimage PIC, and PSD.
- * JPEG shares the STB module and has its own stb_image configuration. */
+/* stb_image for BMP, PNG, GIF, TGA, Softimage PIC, and PSD. */
 #include <stdlib.h>
 #include <string.h>
 #include "apps/picture/piccodec.h"
@@ -390,9 +389,6 @@ decode(const unsigned char *data, long n, int fmt, int *w, int *h, unsigned char
     int rc;
 
     (void)mono;
-    if (fmt == PIC_FMT_JPG) {
-        return pic_decode_jpeg(data, n, w, h, rgba);
-    }
     c = codec_of(fmt);
     if (c == NULL) {
         return -1;
@@ -411,4 +407,4 @@ decode(const unsigned char *data, long n, int fmt, int *w, int *h, unsigned char
     return rc;
 }
 
-const PicCodec pic_codec_stb = {decode, pic_jpeg_decode, pic_jpeg_emit, pic_jpeg_close};
+const PicCodec pic_codec_stb = {.decode = decode};

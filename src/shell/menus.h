@@ -62,7 +62,9 @@ enum {
     CMD_VIEWER = CMD_APP_ACTION_BASE + 200,
     CMD_REBOOT,
     CMD_SHUTDOWN,
-    CMD_VIEW_LIST
+    CMD_VIEW_LIST,
+    CMD_SHOW_HIDDEN,
+    CMD_SHOW_COMMENTS
 };
 
 void menus_init(void);

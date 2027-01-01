@@ -7,6 +7,13 @@ void
 saver_view_init(void)
 {
     saver_random_icons_init();
+    saver_dvd_init();
+}
+
+void
+saver_view_shutdown(void)
+{
+    saver_dvd_init();
 }
 
 int
@@ -38,6 +45,8 @@ saver_view_draw(int style, int transition, int exposed)
     GrResetClipBox();
     if (style == PREFS_SAVER_ICONS) {
         saver_random_icons_draw(transition, exposed);
+    } else if (style == PREFS_SAVER_DVD) {
+        saver_dvd_draw(transition, exposed);
     } else {
         saver_blank_draw();
     }

@@ -20,7 +20,8 @@ enum {
     FTP_ERR_WATT,
     FTP_ERR_CUSTOM_CA,
     FTP_ERR_NETWORK_MODULE,
-    FTP_ERR_CURL_MODULE
+    FTP_ERR_CURL_MODULE,
+    FTP_ERR_LOGIN
 };
 
 int ftp_network_probe(void);

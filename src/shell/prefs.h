@@ -27,7 +27,7 @@ enum {
     PREFS_FOLDER_VIEW_N
 };
 
-enum { PREFS_SAVER_BLANK, PREFS_SAVER_ICONS, PREFS_SAVER_N };
+enum { PREFS_SAVER_BLANK, PREFS_SAVER_ICONS, PREFS_SAVER_DVD, PREFS_SAVER_N };
 
 /* mouse 0 is slowest, 4 is 1:1 (the v1 speed), 8 is fastest.
  * dblclick_ms is snapped to 100 ms steps from 100 to 900. Default 500.
@@ -71,16 +71,18 @@ typedef struct FinderPrefs {
     PlatTimeZone timezone;
     int saver;      /* Off by default; starts after savermin idle minutes. */
     int savermin;   /* 1..60, default 15. */
-    int saverstyle; /* Blank or Random Icons. */
+    int saverstyle; /* Blank, Random Icons, or DVD. */
     int wrap;
     int livedrag;
     int livescroll;
     int keydelay;
     int keyrate;
     int blink;
-    int menublink;  /* Chosen menu row blinks: 0..3, default 3. */
-    int folderview; /* Default Files window layout and initial sort preset. */
-    int soundbg;    /* 1 keeps a file playing when its window is not front. */
+    int menublink;    /* Chosen menu row blinks: 0..3, default 3. */
+    int showhidden;   /* Files windows and file pickers. */
+    int showcomments; /* List-view Comment column. One setting for every window. */
+    int folderview;   /* Default Files window layout and initial sort preset. */
+    int soundbg;      /* 1 keeps a file playing when its window is not front. */
     int mutemaster, mutepcm, mutemidi, mutecd; /* Default off; levels retained. */
     int volmaster, volpcm, volmidi, volcd;     /* 0..31, default full. */
     int wheel;     /* 1 scrolls the view under the pointer. Default 1. */
@@ -118,6 +120,8 @@ int prefs_soundbg_in_file(void);
 void prefs_set_levels_legacy(int keep);
 int prefs_levels_in_file(void);
 int prefs_menu_title_enabled(void);
+int prefs_show_hidden(void);
+int prefs_show_comments(void);
 /* Startup metadata is independent of editable settings and page defaults. */
 int prefs_first_help_seen(void);
 int prefs_mark_first_help_seen(void);

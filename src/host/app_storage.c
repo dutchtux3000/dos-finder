@@ -56,6 +56,13 @@ settings_dir(const char *id, char *out, int create)
     return join_into(out, id);
 }
 
+int
+app_storage_directory(const char *id, char *out, uint32_t size)
+{
+    if (!id || !fs_valid_83(id) || !out || size < FS_PATH_N) return EINVAL;
+    return settings_dir(id, out, 1);
+}
+
 static int
 host_child(const char *dir, const char *name, char *host)
 {

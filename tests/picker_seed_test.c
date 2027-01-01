@@ -100,11 +100,24 @@ fs_zip_stat(const char *path, int *is_dir, unsigned long *size, unsigned long *m
     return 0;
 }
 
+void
+ui_field_clear_history(UiTextField *field)
+{
+    (void)field;
+}
+
+static int
+show_all(void)
+{
+    return 1;
+}
+
 int
 main(void)
 {
     UiFilePicker picker;
     FolderModel listed;
+    FolderRecord rows[3] = {{0}};
     PickGeom geom;
     int slots[8], mode, n;
 
@@ -173,8 +186,31 @@ main(void)
         assert(desk_btn_y(&geom) + UI_BTN_H < geom.y + geom.h - 16 - 2 * UI_BTN_H - 8);
     }
     memset(&listed, 0, sizeof(listed));
-    listed.listing.n = 1;
+    listed.listing.ents = rows;
+    listed.listing.n = 3;
+    rows[0].attr = FS_ATTR_HIDDEN | FS_ATTR_DIR;
+    rows[1].attr = FS_ATTR_HIDDEN;
+    rows[2].label = "KEEP.TXT";
     g_pick_model = &listed;
+    index_picker_rows();
+    assert(list_count() == 1 && pick_record(0) == &rows[2]);
+    g_picker.list_sel = 0;
+    g_picker.save_mode = 0;
+    assert(sel_kind() == 0);
+    g_picker.save_mode = 1;
+    save_name_from_list(&g_picker);
+    assert(strcmp(g_picker.filename, "KEEP.TXT") == 0);
+    fileui_picker_hidden_handler(show_all);
+    index_picker_rows();
+    assert(list_count() == 3 && pick_record(0) == &rows[0]
+           && pick_record(1) == &rows[1]);
+    assert(sel_kind() == 1);
+    fileui_picker_hidden_handler(NULL);
+    listed.listing.n = 2;
+    index_picker_rows();
+    assert(list_count() == 0 && sel_kind() == -1);
+    listed.listing.n = 3;
+    index_picker_rows();
     for (mode = 0; mode <= 2; mode++) {
         picker.save_mode = mode;
         n = pick_chain(&picker, slots);

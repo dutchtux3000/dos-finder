@@ -8,6 +8,7 @@
 #include <mgrxkeys.h>
 #include "apps/picture/piccodec.h"
 #include "net/curl_use.h"
+#include "websocket_test.h"
 #include "net/ftp.h"
 #include "platform/ftp_net.h"
 #include "platform/plat.h"
@@ -20,15 +21,32 @@
 #include "shell/types.h"
 #include "shell/window.h"
 
+/* Emulate both a legacy module and a short extension while FTP owns curl. */
+static int ws_export_mode;
+void *__real_dxe_sym_sized(void *, const char *, unsigned long);
+void *__wrap_dxe_sym_sized(void *, const char *, unsigned long);
+
+void *
+__wrap_dxe_sym_sized(void *image, const char *name, unsigned long bytes)
+{
+    static CurlWsApi short_table;
+
+    if (strcmp(name, "_finder_curl_ws_api") == 0) {
+        if (ws_export_mode == 1) return NULL;
+        if (ws_export_mode == 2) return &short_table;
+    }
+    return __real_dxe_sym_sized(image, name, bytes);
+}
+
 static UiBox connection_button;
 static const char *connection_label;
+static const char *expect_login;
+static int retry_prompts, retry_key, anonymous;
 static int disconnect_key, disconnect_prompts;
 static struct tm test_clock;
 
 int __real_plat_local_now(int *, int *, int *, int *, int *, int *, int *);
 int __wrap_plat_local_now(int *, int *, int *, int *, int *, int *, int *);
-int __wrap_ui_prompt_field(const char *, const char *, const char *, char *, int,
-                           const UiTextField *, int (*)(void *, const char *), void *);
 int __real_ui_confirm(const char *, const char *, const char *);
 int __wrap_ui_confirm(const char *, const char *, const char *);
 void __real_ui_draw_button(int, int, int, int, const char *, int, int);
@@ -51,21 +69,33 @@ __wrap_plat_local_now(int *year, int *month, int *day, int *hour, int *min, int 
     return 0;
 }
 
-int
-__wrap_ui_prompt_field(const char *msg, const char *ok, const char *def, char *out,
-                       int n, const UiTextField *options,
-                       int (*validate)(void *, const char *), void *ctx)
+static void
+queue_login(const char *username, const char *input)
 {
-    assert(strcmp(msg, "Password for Local test:") == 0);
-    assert(strcmp(ok, "Connect") == 0 && !*def && options->masked);
-    assert(n >= (int)sizeof("fixture") && !validate && !ctx);
-    strcpy(out, "fixture");
-    return 1;
+    expect_login = username;
+    while (*input) {
+        GrEventParEnqueue(GREV_KEY, *input++, GRKEY_KEYCODE, 0, 0);
+    }
+    GrEventParEnqueue(GREV_KEY, GrKey_Return, GRKEY_KEYCODE, 0, 0);
 }
 
 int
 __wrap_ui_confirm(const char *msg, const char *cancel, const char *accept)
 {
+    if (!strcmp(accept, "Retry")) {
+        int result;
+
+        assert(!strcmp(msg, ftp_error(FTP_ERR_LOGIN)) && !strcmp(cancel, "Cancel"));
+        assert(!expect_login && !app_connections_active_count());
+        retry_prompts++;
+        GrEventParEnqueue(GREV_KEY, retry_key, GRKEY_KEYCODE, 0, 0);
+        retry_key = GrKey_Escape;
+        result = __real_ui_confirm(msg, cancel, accept);
+        if (result == 2 && !anonymous) {
+            queue_login("finder", "fixture");
+        }
+        return result;
+    }
     assert(strcmp(msg, "Disconnect from Local test?") == 0);
     assert(strcmp(cancel, "Cancel") == 0 && strcmp(accept, "Disconnect") == 0);
     disconnect_prompts++;
@@ -77,6 +107,14 @@ void
 __wrap_ui_draw_button(int x, int y, int w, int h, const char *label, int pressed,
                       int is_default)
 {
+    if (expect_login && strcmp(label, "Login") == 0) {
+        UiDialog *d = &ui_get()->dialog;
+
+        assert(d->has_field == 2 && !d->edit.focused && !d->edit.masked);
+        assert(strcmp(d->field, expect_login) == 0);
+        assert(d->edit.sel_a == 0 && d->edit.sel_b == (int)strlen(expect_login));
+        expect_login = NULL;
+    }
     if (strcmp(label, "Connect") == 0 || strcmp(label, "Disconnect") == 0) {
         connection_label = label;
         connection_button = (UiBox){.x = x, .y = y, .w = w, .h = h};
@@ -111,6 +149,7 @@ test_connection_manager(unsigned long id)
     GrEvent click = {.type = GREV_MOUSE, .p1 = GRMOUSE_LB_PRESSED};
     UiState *ui;
     UiWindow *manager;
+    ConnectionProfile profile;
     int special, manager_idx, folder_idx;
 
     assert(finder_set_mode(640, 480));
@@ -120,6 +159,9 @@ test_connection_manager(unsigned long id)
     assert(ui_init());
     app_init();
     assert(connection_profile_count() > 1);
+    profile = *connection_profile_find(id);
+    strcpy(profile.user, "saved");
+    assert(connection_profile_save(&profile) == 0);
     menus_init();
     ui = ui_get();
     for (special = 0; special < ui->nmenus; special++) {
@@ -135,7 +177,25 @@ test_connection_manager(unsigned long id)
     manager = &ui->windows[manager_idx];
     assert(strcmp(manager->title, "Manage Connections") == 0);
     check_manager_button(manager, "Connect");
+    expect_login = "saved";
+    GrEventParEnqueue(GREV_KEY, GrKey_Escape, GRKEY_KEYCODE, 0, 0);
     manager_key(GrKey_Return);
+    assert(!expect_login && !app_connection_session(id)
+           && ui_window_front() == manager_idx);
+    check_manager_button(manager, "Connect");
+
+    retry_key = GrKey_Escape;
+    queue_login("saved", "wrong");
+    manager_key(GrKey_Return);
+    assert(retry_prompts == 1 && !app_connection_session(id));
+    check_manager_button(manager, "Connect");
+
+    GrEventParEnqueue(GREV_KEY, GrKey_BackTab, GRKEY_KEYCODE, 0, 0);
+    retry_key = GrKey_Return;
+    queue_login("saved", "finder\twrong");
+    manager_key(GrKey_Return);
+    assert(retry_prompts == 2);
+    assert(!expect_login && !strcmp(connection_profile_find(id)->user, "saved"));
     folder_idx = ui_window_front();
     assert(folder_idx >= 0 && ui_get()->windows[folder_idx].kind == UI_WK_FOLDER);
     assert(app_connection_session(id) && disconnect_prompts == 0);
@@ -162,6 +222,15 @@ test_connection_manager(unsigned long id)
     assert(disconnect_prompts == 2 && !app_connection_session(id));
     assert(!ui_get()->windows[folder_idx].in_use && ui_window_front() == manager_idx);
     assert(connection_profile_find(id));
+    check_manager_button(manager, "Connect");
+
+    /* The fixture rejects anonymous access. Retry once without credentials. */
+    profile.user[0] = 0;
+    assert(connection_profile_save(&profile) == 0);
+    anonymous = FINDER_TRUE;
+    retry_key = GrKey_Return;
+    manager_key(GrKey_Return);
+    assert(retry_prompts == 4 && !app_connection_session(id));
     check_manager_button(manager, "Connect");
 
     ui_shutdown();
@@ -435,6 +504,29 @@ main(int argc, char **argv)
     network_held = 0;
     plat_set_exe(argv[0]);
     assert(plat_init() == 0);
+    if (argc == 2 && strcmp(argv[1], "websocket") == 0) {
+        unsigned long baseline = plat_block_direct_bytes(), held;
+
+        memset(&p, 0, sizeof(p));
+        strcpy(p.type, CONNECTION_TYPE_FTP);
+        strcpy(p.host, "ftp-test.invalid");
+        strcpy(p.user, "finder");
+        p.port = 21211;
+        check(ftp_open(&p, "fixture", &session));
+        held = plat_block_direct_bytes();
+        ws_export_mode = 1;
+        assert(!finder_curl_websocket());
+        ws_export_mode = 2;
+        assert(!finder_curl_websocket());
+        ws_export_mode = 0;
+        test_websocket("10.0.2.2", "ftp-test.invalid", 21213, 21214, "C:/CACERT.PEM");
+        assert(plat_block_direct_bytes() == held);
+        printf("Shared module pages: %lu bytes\n", held - baseline);
+        ftp_close(session);
+        assert(plat_block_direct_bytes() == baseline && !finder_curl_websocket());
+        puts("WEBSOCKET OK");
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "timezone") == 0) {
         test_timezone_https();
         puts("TIMEZONE HTTPS OK");

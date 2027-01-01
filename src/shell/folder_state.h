@@ -11,6 +11,15 @@ typedef struct {
     int x, y;
 } FolderItem;
 
+/* One stored comment line. FOLDER_COMMENT_CHARS matches the list column. */
+#define FOLDER_COMMENT_CHARS 64
+#define FOLDER_COMMENT_N     (FOLDER_COMMENT_CHARS + 1)
+
+typedef struct {
+    char text[FOLDER_COMMENT_N];
+    unsigned char seen;
+} FolderCommentSlot;
+
 typedef struct {
     FolderModel *data;
     char *path; /* Alias of data->path, including after a folder rename. */
@@ -18,6 +27,7 @@ typedef struct {
     int n;
     FolderItem *ents;
     int capacity;
+    int show_hidden;
     int longest_label; /* Byte length for the fixed-width list font. */
     int view;          /* 0 icon, 1 list */
     int sort;          /* 0 name, 1 size, 2 kind, 3 date */
@@ -25,6 +35,12 @@ typedef struct {
     int transient; /* Temporary FTP copy, with no on-disk view preferences. */
     int initial_view, initial_sort, initial_sort_dir;
     int primary, anchor;
+    /* First line of a DESCRIPT.ION comment. seen keeps a blank first
+     * line ahead of a later row for the same name. Indexed with the
+     * listing record, not the sorted row. */
+    int comment_file;
+    int comment_n;
+    FolderCommentSlot *comments;
 } FolderView;
 
 static inline void
@@ -43,8 +59,11 @@ int folder_state_init(FolderView *v, FolderModel *data);
 void folder_state_clear(FolderView *v);
 FolderView *folder_state_acquire(const char *logical);
 void folder_state_release(FolderView *v);
-/* Reload clears selection; callers retaining it must snapshot names first. */
+/* Reload clears selection and comment text. Callers retaining a
+ * selection must snapshot names first, then load comments again. */
 int folder_state_reload(FolderView *v);
+/* Rebuild from cached records in listing order, clearing selection. */
+void folder_state_show_hidden(FolderView *v, int show);
 void folder_state_sort(FolderView *v);
 /* Repeated columns reverse direction in either view. */
 void folder_state_choose_column(FolderView *v, int sort);

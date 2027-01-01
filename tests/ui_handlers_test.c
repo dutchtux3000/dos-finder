@@ -3,6 +3,7 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/font_backend.h"
+#include "res/resources.h"
 
 /* Exercise routing without a graphics mode. Include the core so mouse
  * gestures can be tested without invoking the hardware cursor update. */
@@ -277,13 +278,42 @@ test_generic_windows(void)
     lines[1] = "Stage";
     lines[2] = "Details";
     assert(ui_progress_show(&owner, lines, 3, 7, 20, 0, 1));
-    ui->progress.cancelled = 1;
+    ev.p1 = GRMOUSE_LB_PRESSED;
+    ev.p2 = w->x + 50;
+    ev.p3 = w->y + 8;
+    ev.time = 2000;
+    ui_dispatch(&ev);
+    assert(ui->tracking == UI_TRACK_NONE && !ui->progress.cancelled);
+    ev.p1 = GRMOUSE_LB_RELEASED;
+    ui_dispatch(&ev);
+    ev.p2 = ui->progress.x + ui->progress.w - 30;
+    ev.p3 = ui->progress.y + ui->progress.h - 17;
+    ev.p1 = GRMOUSE_LB_PRESSED;
+    ui_dispatch(&ev);
+    assert(ui->progress.cancel_pressed && !ui->progress.cancelled);
+    ev.p1 = GRMOUSE_LB_RELEASED;
+    ui_dispatch(&ev);
+    assert(ui->progress.cancelled);
+    ui->progress.cancelled = 0;
+    ev.type = GREV_KEY;
+    ev.p1 = GrKey_Escape;
+    ui_dispatch(&ev);
+    assert(ui->progress.cancelled);
     assert(!ui_progress_show(&other, lines, 2, 0, 1, 0, 1));
     assert(ui->progress.done == 7 && ui->progress.nlines == 3);
     assert(ui_progress_show(&owner, lines, 2, 10, 20, 1, 0));
     assert(ui->progress.cancelled && ui->progress.nlines == 2);
     assert(ui->progress.indeterminate && ui->progress.cancel_off);
+    ui->progress.cancelled = 0;
+    ui_dispatch(&ev);
+    assert(!ui->progress.cancelled);
     ui_progress_end();
+    ev.type = GREV_MOUSE;
+    ev.p1 = GRMOUSE_B5_PRESSED;
+    ev.p2 = 40;
+    ev.p3 = 90;
+    ui_dispatch(&ev);
+    assert(w->scroll_y == 51);
 }
 
 static void
@@ -644,11 +674,43 @@ test_grow_maximum(void)
 }
 
 static void
+test_list_scrollbar(GrContext *back)
+{
+    int x = 30, y = 60, h = 132;
+    int right = x + UI_SCROLL_W - 1;
+    int track = h - 2 * UI_ARROW;
+    int thumb = ui_thumb_len(track, 10, 50);
+    int scroll, top, bottom;
+
+    GrSetContext(back);
+    for (scroll = 0; scroll <= 40; scroll += 20) {
+        ui_draw_vscroll(x, y, h, scroll, 10, 50, 0);
+        top = y + UI_ARROW + ui_thumb_pos(track, thumb, scroll, 10, 50);
+        bottom = top + thumb - 1;
+        if (scroll == 0) {
+            top--;
+        }
+        if (scroll == 40) {
+            bottom++;
+        }
+        assert(GrPixelC(back, x, top + 2) == GrBlack());
+        assert(GrPixelC(back, right, top + 2) == GrBlack());
+        assert(GrPixelC(back, x + 1, top + 2) == GrWhite());
+        assert(GrPixelC(back, right - 1, top + 2) == GrWhite());
+        assert(GrPixelC(back, x + 4, top) == GrBlack());
+        assert(GrPixelC(back, x + 4, top + 1) == GrWhite());
+        assert(GrPixelC(back, x + 4, bottom) == GrBlack());
+        assert(GrPixelC(back, x + 4, bottom - 1) == GrWhite());
+    }
+    GrSetContext(GrScreenContext());
+}
+
+static void
 test_vertical_scrollbar(GrContext *back)
 {
     UiWindow *w;
     GrEvent ev;
-    int x, y, width, height, vx, vy, vh, track, thumb, live;
+    int x, y, width, height, vx, vy, vh, track, thumb, live, mode;
 
     memset(&g_ui, 0, sizeof(g_ui));
     g_ui.back = back;
@@ -722,6 +784,54 @@ test_vertical_scrollbar(GrContext *back)
     assert(GrPixelC(back, x + 1, y + height - 1) == GrWhite());
     assert(GrPixelC(back, vx, vy + UI_ARROW) == GrBlack());
     assert(GrPixelC(back, vx + 3, vy + UI_ARROW + 4) == GrWhite());
+    w->content_h = 400;
+    /* Both, vertical, horizontal, neither, then a footer with and without
+     * the horizontal bar. */
+    for (mode = 0; mode < 6; mode++) {
+        int gx = vx, gy = vy + vh;
+        int i;
+
+        w->fixed_bottom = mode >= 4 ? UI_SCROLL_W : 0;
+        w->footer_scroll_left = mode >= 4 ? 136 : 0;
+        w->scroll_vertical_only = mode == 1 || mode == 5;
+        w->scroll_horizontal_only = mode == 2;
+        w->has_scroll = mode != 3;
+        ui_draw_window_chrome(w, 1);
+        for (i = 0; i <= UI_GROWBOX; i++) {
+            assert(GrPixelC(back, gx + i, gy) == GrBlack());
+            assert(GrPixelC(back, gx, gy + i) == GrBlack());
+            assert(GrPixelC(back, gx + i, gy + UI_GROWBOX) == GrBlack());
+            assert(GrPixelC(back, gx + UI_GROWBOX, gy + i) == GrBlack());
+        }
+        for (i = 1; i < UI_GROWBOX; i++) {
+            assert(GrPixelC(back, gx + i, gy - 1) == GrWhite());
+            assert(GrPixelC(back, gx - 1, gy + i) == GrWhite());
+            assert(GrPixelC(back, gx + i, gy + UI_GROWBOX - 1) == GrWhite());
+            assert(GrPixelC(back, gx + UI_GROWBOX - 1, gy + i) == GrWhite());
+        }
+        if (w->has_scroll && !w->scroll_horizontal_only) {
+            assert(GrPixelC(back, gx + 1, vy + UI_ARROW) == GrWhite());
+            assert(GrPixelC(back, gx + UI_SCROLL_W - 1, vy + UI_ARROW + 4)
+                   == GrWhite());
+            assert(GrPixelC(back, gx + UI_SCROLL_W - 1, gy - UI_ARROW - 2)
+                   != GrBlack());
+            assert(GrPixelC(back, gx + UI_SCROLL_W, gy - 6) == GrBlack());
+            assert(GrPixelC(back, gx + UI_SCROLL_W - 1, gy - 6) == GrWhite());
+        }
+        if (w->has_scroll && !w->scroll_vertical_only) {
+            int left = w->footer_scroll_left ? x + w->footer_scroll_left : w->x;
+            int start = x + w->footer_scroll_left + UI_ARROW;
+
+            assert(GrPixelC(back, start, gy + 1) == GrWhite());
+            assert(GrPixelC(back, start + 4, gy + UI_SCROLL_W - 1) == GrWhite());
+            assert(GrPixelC(back, gx - UI_ARROW - 2, gy + UI_SCROLL_W - 1)
+                   != GrBlack());
+            assert(GrPixelC(back, left, gy + 6) == GrBlack());
+            assert(GrPixelC(back, left + 1, gy + 6) == GrWhite());
+            assert(GrPixelC(back, gx - 6, gy + UI_SCROLL_W) == GrBlack());
+            assert(GrPixelC(back, gx - 6, gy + UI_SCROLL_W - 1) == GrWhite());
+        }
+    }
     ui_draw_progress_bar(x + 4, y + 4, 100, 25);
     assert(GrPixelC(back, x + 28, y + 8) == GrBlack());
     assert(GrPixelC(back, x + 29, y + 8) == GrWhite());
@@ -958,7 +1068,25 @@ test_input_callbacks(void)
     forward_content(w, GREV_MOUSE, GRMOUSE_B5_PRESSED, 80, 90);
     assert(input_seen.type == UI_INPUT_BUTTON
            && input_seen.button == UI_BUTTON_WHEEL_DOWN);
+    ui_window_set_pointer_input(w, record_input);
+    raw.type = GREV_MOUSE;
+    raw.p1 = GRMOUSE_MB_PRESSED;
+    raw.p2 = 80;
+    raw.p3 = 90;
+    ui_dispatch(&raw);
+    assert(input_seen.button == UI_BUTTON_MIDDLE_DOWN);
+    raw.p1 = GRMOUSE_RB_RELEASED;
+    ui_dispatch(&raw);
+    assert(input_seen.button == UI_BUTTON_RIGHT_UP);
+    raw.type = GREV_MMOVE;
+    ui_dispatch(&raw);
+    assert(input_seen.type == UI_INPUT_MOTION && input_seen.time == 1234);
+    ui->menu_open = 0;
+    assert(!ui_window_pointer_event(&raw));
+    ui->menu_open = -1;
     ui_window_destroy(slot);
+    assert(!ui_window_pointer_event(&raw));
+    raw.type = GREV_KEY;
     assert(ui_window_create(0, "Reused", 40, 40, 160, 100) == slot);
     assert(!ui_window_capture_key(&raw) && w->event_content == NULL);
     ui_window_destroy(slot);
@@ -1128,6 +1256,142 @@ test_display_metrics(void)
     assert(ui_text_measure(UI_FONT_PC6X8, prefix, 0) == 0);
     assert(ui_text_width("Wide") == 32);
     assert(GrSetMode(GR_default_text));
+}
+
+typedef struct {
+    const char *initial, *shown, *result;
+    int replace, cancel;
+} AuthCase;
+
+static int
+auth_probe(void *ctx)
+{
+    UiDialog *d = &g_ui.dialog;
+    GrEvent ev = {0};
+    int x = d->x + UI_DIALOG_TEXT_X + 85, y = d->y + d->h - 90;
+    const AuthCase *test = ctx;
+
+    assert(g_ui.dialog_open && d->icon == icon_key() && d->has_field == 2
+           && d->edit.focused == !*test->shown);
+    assert(!d->edit.masked && !strcmp(d->field, test->shown)
+           && strstr(d->message, "Demo login\nRealm: "));
+    assert(d->edit.sel_a == 0 && d->edit.sel_b == (int)strlen(test->shown));
+    assert(d->y >= 0 && d->y + d->h <= 480 && ui_dialog_ibeam(x, y)
+           && ui_dialog_ibeam(x, y + 26));
+    ev.type = GREV_KEY;
+    ev.p2 = GRKEY_KEYCODE;
+    ev.p1 = GrKey_BackTab;
+    if (*test->shown) {
+        ui_dialog_handle_key(&ev);
+        assert(d->edit.focused);
+    }
+    ui_dialog_handle_key(&ev);
+    assert(d->focus_btn == 2);
+    ev.p1 = GrKey_Tab;
+    ui_dialog_handle_key(&ev);
+    assert(d->edit.focused);
+    if (test->replace) {
+        ev.p1 = 'a';
+        ui_dialog_handle_key(&ev);
+    }
+    ui_dialog_press(x, y + 26, 10, 0);
+    ui_dialog_release(x, y + 26);
+    assert(!d->edit.focused);
+    ev.p1 = 'b';
+    ui_dialog_handle_key(&ev);
+    ev.p1 = ' ';
+    ui_dialog_handle_key(&ev);
+    ev.p1 = ':';
+    ui_dialog_handle_key(&ev);
+    {
+        int col, row, left = d->x + UI_DIALOG_TEXT_X + 80;
+        int top = d->y + d->h - 70;
+
+        ui_draw_dialog();
+        ui_field_draw(0, 0, 60, UI_FIELD_H, "***", NULL);
+        for (row = 1; row < UI_FIELD_H - 1; row++) {
+            for (col = 0; col < 24; col++) {
+                assert(GrPixel(ui_field_text_x(left) + col, top + row)
+                       == GrPixel(ui_field_text_x(0) + col, row));
+            }
+        }
+    }
+    ev.p1 = test->cancel ? GrKey_Escape : GrKey_Return;
+    ui_dialog_handle_key(&ev);
+    return 0;
+}
+
+static int
+question_probe(void *ctx)
+{
+    UiDialog *d = &g_ui.dialog;
+    GrEvent ev = {0};
+    int x = d->x + UI_DIALOG_TEXT_X + 4, y = d->y + d->h - 106;
+    int action = *(int *)ctx;
+
+    assert(g_ui.dialog_open && d->has_field == 1 && d->edit.focused);
+    assert(d->h > UI_DIALOG_H_PROMPT - 2 * UI_DIALOG_FRAME && d->y > 0
+           && d->y + d->h < 480 && !strcmp(d->field, "Demo"));
+    while (y < d->y + d->h && !ui_dialog_ibeam(x, y)) {
+        y++;
+    }
+    assert(y < d->y + d->h - UI_DIALOG_BTN_Y_OFF - UI_FIELD_H);
+    if (!action) return 0;
+    ev.type = GREV_KEY;
+    ev.p2 = GRKEY_KEYCODE;
+    ev.p1 = GrKey_Tab;
+    ui_dialog_handle_key(&ev);
+    assert(d->focus_btn == 1);
+    ev.p1 = GrKey_BackTab;
+    ui_dialog_handle_key(&ev);
+    assert(d->edit.focused);
+    ev.p1 = GrKey_BackSpace;
+    ui_dialog_handle_key(&ev);
+    assert(!*d->field);
+    ev.p1 = action == 1 ? GrKey_Return : GrKey_Escape;
+    ui_dialog_handle_key(&ev);
+    return 0;
+}
+
+static void
+test_question(void)
+{
+    int action;
+
+    for (action = 0; action < 3; action++) {
+        char value[8] = "Demo";
+
+        assert(ui_question_checked("Example\n\nLine one\nLine two", 1, value,
+                                   sizeof(value), question_probe, &action)
+               == (action == 1));
+        assert(!strcmp(value, action == 1 ? "" : "Demo"));
+        assert(!g_ui.dialog_open && !*g_ui.dialog.field);
+    }
+}
+
+static void
+test_authenticate(void)
+{
+    AuthCase cases[] = {{NULL, "", "a", 1, 0},
+                        {"demo", "demo", "", 0, 1},
+                        {"alice", "alice", "a", 1, 0},
+                        {"longname", "longnam", "longnam", 0, 0},
+                        {"", "", "a", 1, 0}};
+    char user[8], pass[8], description[220];
+    size_t i;
+
+    memset(description, 'w', sizeof(description));
+    memcpy(description, "Realm: ", 7);
+    description[sizeof(description) - 1] = 0;
+    for (i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
+        AuthCase *test = &cases[i];
+
+        assert(ui_authenticate("Demo login", description, test->initial, user,
+                               sizeof(user), pass, sizeof(pass), auth_probe, test)
+               == !test->cancel);
+        assert(!g_ui.dialog_open && !*g_ui.dialog.field && !*g_ui.dialog.message);
+        assert(!strcmp(user, test->result) && !strcmp(pass, test->cancel ? "" : "b :"));
+    }
 }
 
 static void
@@ -1398,8 +1662,11 @@ test_redraw_debug(void)
         assert(g_dmg.r[0].x == 180 && g_dmg.r[0].w == 200);
     }
     test_grow_maximum();
+    test_list_scrollbar(back);
     test_vertical_scrollbar(back);
     test_fullscreen(back);
+    test_authenticate();
+    test_question();
     GrSetContext(GrScreenContext());
     GrDestroyContext(back);
     g_ui.back = NULL;

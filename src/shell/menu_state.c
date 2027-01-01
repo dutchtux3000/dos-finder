@@ -1,6 +1,7 @@
 #include <string.h>
 #include "ui/finderui.h"
 #include "shell/app.h"
+#include "shell/prefs.h"
 #include "shell/selection.h"
 #include "shell/connections.h"
 #include "shell/file_clipboard.h"
@@ -75,6 +76,8 @@ app_view_checked(int cmd)
         return ui_window_front() < 0;
     }
     m = app_selection_front_folder();
+    if (cmd == CMD_SHOW_HIDDEN) return prefs_show_hidden();
+    if (cmd == CMD_SHOW_COMMENTS) return prefs_show_comments();
     if (cmd == CMD_VIEW_ICON) {
         return m != NULL ? m->view == 0 : app_selection_desktop_front();
     }
@@ -169,6 +172,8 @@ app_sync_menus(void)
                     vm->items[j].disabled = (m == NULL);
                 } else if ((vm->items[j].command >= CMD_VIEW_NAME
                             && vm->items[j].command <= CMD_VIEW_DATE)
+                           || vm->items[j].command == CMD_SHOW_HIDDEN
+                           || vm->items[j].command == CMD_SHOW_COMMENTS
                            || vm->items[j].command == CMD_REFRESH) {
                     vm->items[j].disabled = m == NULL && !desktop_front;
                 }
@@ -178,14 +183,18 @@ app_sync_menus(void)
                 UiMenuItem *item = &vm->items[j];
 
                 if (item->command == CMD_CUT || item->command == CMD_COPY) {
-                    item->disabled = field != NULL ? field->sel_a == field->sel_b
-                                                         || (item->command == CMD_COPY
-                                                             && field->masked)
-                                                   : files <= 0 && !vols;
+                    item->disabled =
+                        field != NULL
+                            ? (item->command == CMD_CUT && field->readonly)
+                                  || field->sel_a == field->sel_b
+                                  || (item->command == CMD_COPY && field->masked)
+                            : files <= 0 && !vols;
                 } else if (item->command == CMD_PASTE) {
-                    item->disabled = field == NULL && !paste_on;
+                    item->disabled = field ? field->readonly : !paste_on;
                 } else if (item->command == CMD_CLEAR) {
-                    item->disabled = field != NULL && field->sel_a == field->sel_b;
+                    item->disabled =
+                        field != NULL
+                        && (field->readonly || field->sel_a == field->sel_b);
                 } else if (item->command == CMD_UNDO) {
                     item->disabled = field == NULL || field->undo_pos == 0;
                 } else if (item->command == CMD_REDO) {

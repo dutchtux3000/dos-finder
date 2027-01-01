@@ -55,6 +55,7 @@ typedef struct {
 static int
 curl_error(CURLcode code)
 {
+    if (code == CURLE_LOGIN_DENIED) return FTP_ERR_LOGIN;
     if (code == CURLE_ABORTED_BY_CALLBACK) return FS_ERR_CANCEL;
 #ifdef __DJGPP__
     /* Callers may display the error after a failed open has unloaded curl. */
@@ -68,6 +69,7 @@ curl_error(CURLcode code)
 const char *
 ftp_error(int err)
 {
+    if (err == FTP_ERR_LOGIN) return "FTP login failed. The server denied access.";
     if (err == FTP_ERR_NETWORK) return ftp_network_error();
     if (err == FTP_ERR_WATT) {
         return "Watt-32 could not start. Check WATTCP.CFG and restart Finder.";
@@ -239,6 +241,22 @@ finder_curl_acquire(const CurlApi **out)
     }
 #endif
     return 0;
+}
+
+const CurlWsApi *
+finder_curl_websocket(void)
+{
+#ifdef __DJGPP__
+    const CurlWsApi *api;
+
+    if (!g_curl_refs) return NULL;
+    api = dxe_sym_sized(g_curl_image, "_finder_curl_ws_api", sizeof(*api));
+    return api && api->size >= sizeof(*api) ? api : NULL;
+#else
+    static const CurlWsApi api = FINDER_CURL_WS_INIT;
+
+    return &api;
+#endif
 }
 
 void

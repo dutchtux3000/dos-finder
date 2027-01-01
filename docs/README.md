@@ -32,12 +32,18 @@ If a later doc disagrees with [DESIGN.md](DESIGN.md) about product behavior, **D
 | [UI-SPEC.md](UI-SPEC.md) | Shared chrome, metrics, and widgets. An agent reads this before drawing. |
 | [UI-AGENT-CONTRACT.md](UI-AGENT-CONTRACT.md) | Agent rules, current UI catalog, and verification checks. |
 | [APPS.md](APPS.md) | Shell and hosted-window boundaries. One program. |
+| [KYUSHIKI-BOOKMARKS-DRILLDOWN.md](KYUSHIKI-BOOKMARKS-DRILLDOWN.md) | Kyushiki bookmarks editor, shared PRP and WRP list, menu and storage. |
+| [PRP-LEVEL-2-DRILLDOWN.md](PRP-LEVEL-2-DRILLDOWN.md) | Kyushiki PRP Level 2 features, negotiation, recovery and acceptance tests. |
+| [PRP-PAGE-SWAP-DRILLDOWN.md](PRP-PAGE-SWAP-DRILLDOWN.md) | Kyushiki PRP page swapping, recovery and DOS memory measurements. |
+| [PRP-PAGE-SWAP-COMPRESSION.md](PRP-PAGE-SWAP-COMPRESSION.md) | Proposed cache settings, compression measurements and DOS CPU trade-offs. |
+| [PRP-DRILLDOWN.md](PRP-DRILLDOWN.md) | Kyushiki PRP Level 1 support alongside WRP, settings migration and acceptance tests. |
 | [MGRX-APP-INVENTORY.md](MGRX-APP-INVENTORY.md) | Direct MGRX calls in application code and related host dependencies. |
 | [ui/settings.md](ui/settings.md) | Settings window. |
 | [ui/calculator.md](ui/calculator.md) | Calculator window. |
 | [ui/search.md](ui/search.md) | Search window. |
 | [ui/about.md](ui/about.md) | About and License windows. |
 | [ui/info.md](ui/info.md) | Info window. |
+| [DESCRIPTION-DRILLDOWN.md](DESCRIPTION-DRILLDOWN.md) | DESCRIPT.ION comments in Get Info and Total Commander multiline support. |
 | [specs/01-bootstrap.md](specs/01-bootstrap.md) | Step 1 bootstrap MGRX and DJGPP. |
 | [specs/02-ui-library.md](specs/02-ui-library.md) | Step 2 `finderui` (chrome + dummy window). |
 | [specs/03-file-management.md](specs/03-file-management.md) | Step 3 live file manager. |

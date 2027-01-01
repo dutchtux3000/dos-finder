@@ -7,8 +7,10 @@
 #include <errno.h>
 #include <dirent.h>
 #include "fs/fs.h"
+#include "fs/description.h"
 #include "platform/plat.h"
 #include "platform/plat_memory.h"
+#include "shell/types.h"
 
 static int fail_block_growth;
 static unsigned long fail_arena_bytes;
@@ -457,6 +459,25 @@ test_format_size(void)
     char buf[32];
     unsigned long b;
 
+    fs_format_memory(0, FINDER_FALSE, buf, sizeof(buf));
+    expect_fmt("0 B", buf, "empty memory");
+    fs_format_memory(1023, FINDER_FALSE, buf, sizeof(buf));
+    expect_fmt("1023 B", buf, "whole bytes of memory");
+    fs_format_memory(2000, FINDER_FALSE, buf, sizeof(buf));
+    expect_fmt("1.95 KB", buf, "memory truncates hundredths");
+    fs_format_memory(1024, FINDER_TRUE, buf, sizeof(buf));
+    expect_fmt("1.00 MB", buf, "memory supplied in kilobytes");
+    fs_format_memory(4294967295ul, FINDER_TRUE, buf, sizeof(buf));
+    expect_fmt("3.99 TB", buf, "large memory total avoids byte overflow");
+
+    fs_format_list_size(FS_ATTR_DIR, 1024, buf, (int)sizeof(buf));
+    expect_fmt("-", buf, "folder list size");
+    fs_format_list_size(0, 1024, buf, (int)sizeof(buf));
+    expect_fmt("1.00KB", buf, "file list size");
+    expect_fmt("Folder", fs_kind_label("CLIP.MOV", FS_ATTR_DIR),
+               "folder with movie suffix");
+    expect_fmt("AVI movie", fs_kind_label("clip.avi", 0), "movie kind");
+    expect_fmt("Document", fs_kind_label("CLIP.XYZ", 0), "unknown kind");
     fs_format_size(0, buf, (int)sizeof(buf));
     expect_fmt("0B", buf, "0 bytes");
     fs_format_size(1023, buf, (int)sizeof(buf));
@@ -901,6 +922,7 @@ test_attrs(void)
                       == (PLAT_ATTR_SYSTEM | PLAT_ATTR_ARCH)
                && (attrs & PLAT_ATTR_RDONLY) == 0,
            "directory attributes round trip");
+    expect(stat(host, &st) == 0 && S_ISDIR(st.st_mode), "directory stays a directory");
     plat_set_attrs(host, 0);
 
     make_dir("C:/LOCKS");
@@ -1737,6 +1759,253 @@ test_search(void)
         "a DOS install path uses that drive root");
 }
 
+static void
+test_search_comments(void)
+{
+    FsSearchHit hits[16];
+    FsHooks h;
+    char host[PLAT_PATH_N];
+    char *zsrc[2];
+    const char *row;
+    int n, trunc, e;
+
+    make_dir("C:/SRCHCMT");
+    make_dir("C:/SRCHCMT/NEST");
+    write_file("C:/SRCHCMT/HIT.TXT", "Alpha Body");
+    write_file("C:/SRCHCMT/NAMEONLY.TXT", "beta");
+    write_file("C:/SRCHCMT/My Notes.txt", "body");
+    write_file("C:/SRCHCMT/QUIET.TXT", "plain");
+    write_file("C:/SRCHCMT/DUPE.TXT", "d");
+    write_file("C:/SRCHCMT/TAB.TXT", "t");
+    write_file("C:/SRCHCMT/A.TXT", "a");
+    write_file("C:/SRCHCMT/WIDGET.DOC", "plain");
+    write_file("C:/SRCHCMT/NEST/DEEP.TXT", "alpha body");
+    write_file("C:/SRCHCMT/descript.ion", "HIT.TXT also alpha\r\n"
+                                          "NAMEONLY.TXT Sunset ridge\004Aextra\r\n"
+                                          "\"My Notes.txt\" Trip notes\r\n"
+                                          "QUIET.TXT First\\nSecond\004\302\r\n"
+                                          "NEST Vacation photos\r\n"
+                                          "GONE.TXT orphan row\r\n"
+                                          "DUPE.TXT red\r\n"
+                                          "DUPE.TXT blue\r\n"
+                                          "TAB.TXT\tgap word\r\n"
+                                          "WIDGET.DOC special *.TXT token\r\n");
+    write_file("C:/SRCHCMT/NEST/DESCRIPT.ION", "DEEP.TXT buried treasure\r\n");
+    expect(plat_host_path("C:/SRCHCMT/descript.ion", host, (int)sizeof(host)) == 0
+               && plat_set_attrs(host, PLAT_ATTR_HIDDEN) == 0,
+           "hide the comment file");
+
+    n = 0;
+    e = fs_search("", "C:/SRCHCMT", "SUNSET", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHCMT/NAMEONLY.TXT")
+               && hit_has(hits, n, "C:/SRCHCMT/descript.ion"),
+           "a comment match is case insensitive");
+    n = 0;
+    e = fs_search("SUNSET", "C:/SRCHCMT", "", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 0, "a filename search does not match comments");
+    n = 0;
+    e = fs_search("", "C:/SRCHCMT", "extra", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHCMT/descript.ion")
+               && !hit_has(hits, n, "C:/SRCHCMT/NAMEONLY.TXT"),
+           "application data after the comment is not searched");
+    n = 0;
+    e = fs_search("", "C:/SRCHCMT", "trip", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHCMT/My Notes.txt"),
+           "a quoted name's comment matches");
+    n = 0;
+    e = fs_search("", "C:/SRCHCMT", "second", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHCMT/QUIET.TXT"),
+           "a second comment line matches");
+    n = 0;
+    e = fs_search("", "C:/SRCHCMT", "first", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHCMT/QUIET.TXT"),
+           "the first comment line matches");
+    n = 0;
+    e = fs_search("nest", "C:/SRCHCMT", "vacation", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 1 && hit_has(hits, n, "C:/SRCHCMT/NEST")
+               && !hit_has(hits, n, "C:/SRCHCMT/NEST/DEEP.TXT"),
+           "a folder matches its own comment");
+    n = 0;
+    e = fs_search("", "C:/SRCHCMT", "treasure", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHCMT/NEST/DEEP.TXT")
+               && !hit_has(hits, n, "C:/SRCHCMT/NEST"),
+           "a nested folder has its own comments");
+    n = 0;
+    e = fs_search("", "C:/SRCHCMT", "orphan", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && !hit_has(hits, n, "C:/SRCHCMT/GONE.TXT"),
+           "a comment for a missing file is not a hit");
+    n = 0;
+    e = fs_search("", "C:/SRCHCMT", "blue", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHCMT/DUPE.TXT"),
+           "a later comment row still matches");
+    n = 0;
+    e = fs_search("", "C:/SRCHCMT", "red", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHCMT/DUPE.TXT"),
+           "the first of two comment rows matches");
+    n = 0;
+    e = fs_search("", "C:/SRCHCMT", "gap", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHCMT/TAB.TXT"),
+           "a tab separates a name from its comment");
+    n = 0;
+    e = fs_search("", "C:/SRCHCMT", "alpha", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHCMT/HIT.TXT")
+               && hit_has(hits, n, "C:/SRCHCMT/NEST/DEEP.TXT"),
+           "text search matches a comment and file bytes");
+    n = 0;
+    e = fs_search("hit", "C:/SRCHCMT", "alpha", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 1 && hit_has(hits, n, "C:/SRCHCMT/HIT.TXT"),
+           "a name and a comment produce one hit");
+    n = 0;
+    e = fs_search("name", "C:/SRCHCMT", "sunset", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 1 && hit_has(hits, n, "C:/SRCHCMT/NAMEONLY.TXT"),
+           "a comment can satisfy the text when the name also matches");
+    n = 0;
+    e = fs_search("name", "C:/SRCHCMT", "nope", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 0, "a comment has to contain the text");
+    n = 0;
+    e = fs_search("nest", "C:/SRCHCMT", "alpha", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 0, "a folder matches text only through its comment");
+    n = 0;
+    e = fs_search("", "C:/SRCHCMT", "beta", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHCMT/NAMEONLY.TXT")
+               && !hit_has(hits, n, "C:/SRCHCMT/NEST"),
+           "text search still reads file bytes");
+    n = 0;
+    e = fs_search("", "C:/SRCHCMT/NEST", "sunset", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 0, "a comment stays in its own folder");
+    n = 0;
+    e = fs_search("*.txt", "C:/SRCHCMT", "", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 8 && hit_has(hits, n, "C:/SRCHCMT/A.TXT")
+               && hit_has(hits, n, "C:/SRCHCMT/NEST/DEEP.TXT")
+               && hit_has(hits, n, "C:/SRCHCMT/My Notes.txt")
+               && !hit_has(hits, n, "C:/SRCHCMT/WIDGET.DOC")
+               && !hit_has(hits, n, "C:/SRCHCMT/NEST"),
+           "a filename search does not read comments");
+    n = 0;
+    e = fs_search("*.txt", "C:/SRCHCMT", "sunset", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 1 && hit_has(hits, n, "C:/SRCHCMT/NAMEONLY.TXT"),
+           "a wildcard name still requires the text, including a comment");
+
+    plat_log_open("SRCH-CMT.LOG");
+    n = 0;
+    e = fs_search("", "C:/SRCHCMT", "sunset", hits, 16, &n, &trunc, NULL);
+    plat_log_close();
+    expect(e == 0 && n >= 1 && !log_has("C:/SRCH-CMT.LOG", "sunset")
+               && !log_has("C:/SRCH-CMT.LOG", "Sunset"),
+           "a comment search does not log the pattern or the comment");
+
+    make_dir("C:/SRCHBOM");
+    write_file("C:/SRCHBOM/BOM.TXT", "plain");
+    write_file("C:/SRCHBOM/DESCRIPT.ION", "\357\273\277BOM.TXT Cafe\r\n");
+    n = 0;
+    e = fs_search("", "C:/SRCHBOM", "cafe", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHBOM/BOM.TXT"),
+           "a UTF-8 comment file still matches ASCII text");
+
+    make_dir("C:/SRCHZ");
+    make_dir("C:/SRCHZ/SUB");
+    write_file("C:/SRCHZ/NOTE.TXT", "hello zip");
+    write_file("C:/SRCHZ/SUB/IN.TXT", "inner word");
+    zsrc[0] = "C:/SRCHZ/NOTE.TXT";
+    zsrc[1] = "C:/SRCHZ/SUB";
+    expect(fs_zip_compress_at(zsrc, 2, "C:/SRCHZ/PACK.ZIP", 1, NULL) == 0,
+           "comment search archive");
+    remove_file("C:/SRCHZ/NOTE.TXT");
+    row = "NOTE.TXT packed note\r\nSUB inner folder\r\n";
+    expect(
+        fs_zip_write("C:/SRCHZ/PACK.ZIP/DESCRIPT.ION", row, (unsigned long)strlen(row))
+            == 0,
+        "zip comment file");
+    row = "IN.TXT buried line\r\n";
+    expect(fs_zip_write("C:/SRCHZ/PACK.ZIP/SUB/DESCRIPT.ION", row,
+                        (unsigned long)strlen(row))
+               == 0,
+           "nested zip comment file");
+    write_file("C:/SRCHZ/DESCRIPT.ION", "PACK.ZIP archive of notes\r\n");
+    n = 0;
+    e = fs_search("", "C:/SRCHZ", "archive", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHZ/PACK.ZIP"),
+           "a zip file matches the comment beside it");
+    n = 0;
+    e = fs_search("", "C:/SRCHZ", "packed", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && !hit_has(hits, n, "C:/SRCHZ/PACK.ZIP/NOTE.TXT"),
+           "a parent search does not read comments inside a zip");
+    n = 0;
+    e = fs_search("", "C:/SRCHZ/PACK.ZIP", "packed", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHZ/PACK.ZIP/NOTE.TXT"),
+           "a zip comment includes the named entry");
+    n = 0;
+    e = fs_search("", "C:/SRCHZ/PACK.ZIP", "buried", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHZ/PACK.ZIP/SUB/IN.TXT"),
+           "a folder inside a zip has its own comments");
+    n = 0;
+    e = fs_search("sub", "C:/SRCHZ/PACK.ZIP", "inner", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 1 && hit_has(hits, n, "C:/SRCHZ/PACK.ZIP/SUB"),
+           "a zip folder matches its comment");
+    n = 0;
+    e = fs_search("", "C:/SRCHZ/PACK.ZIP", "archive", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 0, "a zip search does not use the parent's comments");
+
+    make_dir("C:/SRCHBAD");
+    write_file("C:/SRCHBAD/KEEP.TXT", "k");
+    write_file("C:/SRCHBAD/LATER.TXT", "l");
+    write_file("C:/SRCHBAD/A.TXT", "a");
+    write_file("C:/SRCHBAD/DESCRIPT.ION",
+               "KEEP.TXT visible\r\n\"broken\r\nLATER.TXT sunrise\r\n");
+    plat_log_open("SRCH-BAD.LOG");
+    n = 0;
+    e = fs_search("", "C:/SRCHBAD", "visible", hits, 16, &n, &trunc, NULL);
+    plat_log_close();
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHBAD/KEEP.TXT")
+               && log_has("C:/SRCH-BAD.LOG", "search read C:/SRCHBAD/DESCRIPT.ION")
+               && !log_has("C:/SRCH-BAD.LOG", "visible")
+               && !log_has("C:/SRCH-BAD.LOG", "sunrise"),
+           "a broken comment file keeps earlier matches and logs the read");
+    n = 0;
+    e = fs_search("", "C:/SRCHBAD", "sunrise", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && !hit_has(hits, n, "C:/SRCHBAD/LATER.TXT"),
+           "rows after a broken comment are not searched");
+    n = 0;
+    e = fs_search("later", "C:/SRCHBAD", "", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && hit_has(hits, n, "C:/SRCHBAD/LATER.TXT"),
+           "a broken comment file still matches names");
+    plat_log_open("SRCH-WILD.LOG");
+    n = 0;
+    e = fs_search("*.txt", "C:/SRCHBAD", "", hits, 16, &n, &trunc, NULL);
+    plat_log_close();
+    expect(e == 0 && n == 3 && !log_has("C:/SRCH-WILD.LOG", "search read"),
+           "a wildcard search does not read comments");
+
+    make_dir("C:/SRCHLOCK");
+    write_file("C:/SRCHLOCK/KEEP.TXT", "k");
+    write_file("C:/SRCHLOCK/DESCRIPT.ION", "KEEP.TXT secret word\r\n");
+    expect(plat_host_path("C:/SRCHLOCK/DESCRIPT.ION", host, (int)sizeof(host)) == 0
+               && chmod(host, 0) == 0,
+           "lock the comment file");
+    plat_log_open("SRCH-LOCK.LOG");
+    n = 0;
+    e = fs_search("keep", "C:/SRCHLOCK", "", hits, 16, &n, &trunc, NULL);
+    expect(e == 0 && n == 1 && hit_has(hits, n, "C:/SRCHLOCK/KEEP.TXT"),
+           "an unreadable comment file still matches names");
+    n = 0;
+    e = fs_search("", "C:/SRCHLOCK", "secret", hits, 16, &n, &trunc, NULL);
+    plat_log_close();
+    chmod(host, 0644);
+    expect(e == 0 && n == 0 && log_has("C:/SRCH-LOCK.LOG", "search read")
+               && !log_has("C:/SRCH-LOCK.LOG", "secret"),
+           "an unreadable comment is skipped and is not logged");
+
+    make_dir("C:/SRCHCAN2");
+    write_file("C:/SRCHCAN2/QUIET.TXT", "q");
+    write_file("C:/SRCHCAN2/DESCRIPT.ION", "QUIET.TXT hidden gem\r\n");
+    srch_reset(1);
+    h = srch_hooks();
+    n = 0;
+    e = fs_search("", "C:/SRCHCAN2", "gem", hits, 16, &n, &trunc, &h);
+    expect(e == FS_ERR_CANCEL && n == 0 && g_srch_ends == 1,
+           "cancel before comment matching adds no hit");
+}
+
 struct DynamicSearchTest {
     FsSearchHit **hits;
     int *capacity;
@@ -1858,7 +2127,7 @@ test_dynamic_search(void)
 static void
 test_model_storage(void)
 {
-    FolderModel *m, *shared, *pool[8];
+    FolderModel *m, *shared, *pool[FS_MAX_MODELS];
     char host[PLAT_PATH_N], logical[FS_PATH_N];
     int i;
 
@@ -1909,15 +2178,15 @@ test_model_storage(void)
     fs_model_release(m);
     expect(m->listing.ents == NULL && m->listing.capacity == 0 && !m->in_use,
            "last reference releases all entry storage");
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < FS_MAX_MODELS; i++) {
         snprintf(logical, sizeof(logical), "C:/MEMPOOL/P%d", i);
         plat_host_path(logical, host, (int)sizeof(host));
         expect(mkdir(host, 0755) == 0, "create pool fixture");
         pool[i] = fs_model_acquire(logical);
-        expect(pool[i] != NULL, "eight listing slots remain available");
+        expect(pool[i] != NULL, "all listing slots remain available");
     }
-    expect(fs_model_acquire("C:/MEMPOOL") == NULL, "ninth listing is rejected");
-    for (i = 0; i < 8; i++) {
+    expect(fs_model_acquire("C:/MEMPOOL") == NULL, "extra listing is rejected");
+    for (i = 0; i < FS_MAX_MODELS; i++) {
         fs_model_release(pool[i]);
     }
 }
@@ -2007,6 +2276,7 @@ test_trash(void)
     write_file("C:/BOX/COPY.TXT", "copy");
     write_file("C:/HOLD/STAY.TXT", "stay");
 
+    write_file("C:/BOX/DESCRIPT.ION", "NOTE.TXT Keep me\004Aextra\r\n");
     plat_log_open("TRASH.LOG");
     one[0] = "C:/BOX/NOTE.TXT";
     e = fs_trash_move(one, 1, NULL);
@@ -2018,6 +2288,21 @@ test_trash(void)
            "the map records the original path");
     expect(!trash_map_exists("C:/TRASH.MAP") && !trash_map_exists("C:/TRASH.TMP"),
            "the map is not written at the disk root");
+    expect(file_is("C:/TRASH/DESCRIPT.ION", "NOTE.TXT Keep me\004Aextra\r\n"),
+           "Trash carries whole comment record");
+    {
+        FsSearchHit shits[4];
+        int sn, strunc;
+
+        sn = 0;
+        strunc = 0;
+        e = fs_search("", "C:/TRASH", "keep", shits, 4, &sn, &strunc, NULL);
+        expect(e == 0 && sn == 1 && hit_has(shits, sn, "C:/TRASH/NOTE.TXT"),
+               "search matches a comment hidden in Trash");
+        sn = 0;
+        e = fs_search("", "C:/TRASH", "extra", shits, 4, &sn, &strunc, NULL);
+        expect(e == 0 && sn == 0, "search ignores application data in a Trash comment");
+    }
     expect(fs_trash_count() == 1, "Trash count is the child that was thrown away");
     {
         FolderEntry ents[4];
@@ -2047,6 +2332,14 @@ test_trash(void)
            "Put Away restores the original file");
     expect(!trash_map_has("C:/TRASH/TRASH.MAP", "NOTE.TXT", "C:/BOX/NOTE.TXT"),
            "Put Away drops the map line");
+    expect(file_is("C:/BOX/DESCRIPT.ION", "NOTE.TXT Keep me\004Aextra\r\n")
+               && !fs_exists("C:/TRASH/DESCRIPT.ION"),
+           "Put Away restores comment");
+    {
+        char *index = "C:/BOX/DESCRIPT.ION";
+
+        expect(!fs_delete(&index, 1, NULL), "remove comment fixture");
+    }
     expect(fs_trash_count() == 0, "Put Away leaves Trash empty");
     write_file("C:/BOX/TRASH.MAP", "mine");
     one[0] = "C:/BOX/TRASH.MAP";
@@ -2394,6 +2687,120 @@ test_dir_usage(void)
            "zip subfolder total is its files");
 }
 
+static int
+replace_description(void *ctx, const char *path)
+{
+    expect(!strcmp(path, "C:/DCOPY/NEW.TXT"), "confirm actual destination");
+    return *(int *)ctx;
+}
+
+static void
+test_descriptions(void)
+{
+    FsDescription d, old;
+    char host[PLAT_PATH_N], data[DESC_LIMIT + 1];
+    const char *item = "C:/DESC/Trip notes.txt";
+    const char *side = "C:/DESC/descript.ion";
+    int attrs;
+    FILE *f;
+
+    expect(fs_mkdir("C:/", "DESC") == 0, "comment folder");
+    write_file(item, "file");
+    expect(!desc_load(item, &d) && d.editable && !d.present, "new comment");
+    expect(!desc_save(item, &d, "One\nTwo C:\\new\n"), "save multiline");
+    plat_host_path("C:/DESC/DESCRIPT.ION", host, sizeof(host));
+    expect(!plat_get_attrs(host, &attrs) && (attrs & PLAT_ATTR_HIDDEN),
+           "hidden on creation");
+    f = fopen(host, "rb");
+    if (f) {
+        data[fread(data, 1, DESC_LIMIT, f)] = 0;
+        fclose(f);
+        expect(!strcmp(data, "\"Trip notes.txt\" One\\nTwo C:\\\\new\\n\004\302\r\n"),
+               "TC bytes");
+    }
+    expect(!desc_load(item, &d) && !strcmp(d.text, "One\nTwo C:\\new\n"), "decode TC");
+    expect(!desc_save(item, &d, "") && access(host, F_OK) != 0, "remove last row");
+    write_file(side,
+               "X foo\r\"TRIP NOTES.TXT\" C:\\new\004Adata\004Bmore\nZ z\032tail");
+    expect(!desc_load(item, &d) && !strcmp(d.text, "C:\\new"), "literal path");
+    old = d;
+    expect(!desc_save(item, &d, "changed"), "update with extensions");
+    expect(desc_save(item, &old, "stale") != 0, "reject stale write");
+    expect(!desc_save(item, &d, ""), "clear text");
+    plat_host_path(side, host, sizeof(host));
+    f = fopen(host, "rb");
+    expect(f != NULL, "keep foreign data");
+    if (f) {
+        data[fread(data, 1, DESC_LIMIT, f)] = 0;
+        fclose(f);
+        expect(!strcmp(data,
+                       "X foo\r\"TRIP NOTES.TXT\" \004Adata\004Bmore\r\nZ z\032tail"),
+               "preserve other bytes");
+    }
+    memset(data, 'a', sizeof(data));
+    data[DESC_LIMIT] = 0;
+    expect(desc_save(item, &d, data) != 0, "reject oversized comment");
+    expect(!desc_save(item, &d, "retry"), "retry after overflow");
+    expect(!fs_rename(item, "NEW.TXT") && !desc_load("C:/DESC/NEW.TXT", &d)
+               && !strcmp(d.text, "retry"),
+           "rename comment");
+    {
+        char *src = "C:/DESC/NEW.TXT", *copy = "C:/DCOPY/NEW.TXT";
+        char *folder = "C:/DESC";
+        const char *notes = "C:/DCOPY/DESCRIPT.ION";
+        int max = DESC_LIMIT - 2 - 8, allow = 0;
+        FsHooks hooks = {0};
+
+        make_dir("C:/DCOPY");
+        write_file(notes, "OTHER one\r\n");
+        expect(
+            !fs_copy(&src, 1, "C:/DCOPY", 0, NULL)
+                && file_is(notes, "OTHER one\r\nNEW.TXT retry\004Adata\004Bmore\r\n"),
+            "copy appends comment and extensions");
+        hooks.ctx = &allow;
+        hooks.replace_description = replace_description;
+        write_file(copy, "old file");
+        write_file(notes, "OTHER one\r\nNEW.TXT old comment\r\n");
+        expect(fs_copy(&src, 1, "C:/DCOPY", 0, &hooks) == FS_ERR_CANCEL
+                   && file_is(copy, "old file")
+                   && file_is(notes, "OTHER one\r\nNEW.TXT old comment\r\n"),
+               "declining replacement preserves the destination and its comment");
+        allow = 1;
+        expect(
+            !fs_copy(&src, 1, "C:/DCOPY", 0, &hooks) && file_is(copy, "file")
+                && file_is(notes, "OTHER one\r\nNEW.TXT retry\004Adata\004Bmore\r\n"),
+            "confirmed replacement carries extensions");
+        expect(!fs_delete(&copy, 1, NULL) && file_is(notes, "OTHER one\r\n"),
+               "delete removes only the target record");
+        expect(!fs_copy(&folder, 1, "C:/DCOPY", 0, NULL)
+                   && file_is("C:/DCOPY/DESC/descript.ion",
+                              "X foo\rNEW.TXT retry\004Adata\004Bmore\r\nZ z\032tail")
+                   && !desc_load("C:/DCOPY/DESC/NEW.TXT", &d)
+                   && !strcmp(d.text, "retry"),
+               "folder copy includes descriptions");
+        write_file("C:/DCOPY/NEW.TXT", "x");
+        expect(!desc_load(copy, &d), "load second item");
+        data[max] = 0;
+        expect(!desc_save(copy, &d, data), "4096 byte record");
+        data[max] = 'a';
+        data[max + 1] = 0;
+        expect(desc_save(copy, &d, data) == EFBIG, "4097 byte record rejected");
+        expect(!desc_save(copy, &d, "ok"), "shorten after rejection");
+        plat_host_path(notes, host, sizeof(host));
+        expect(!plat_get_attrs(host, &attrs) && !(attrs & PLAT_ATTR_HIDDEN),
+               "leave unhidden sidecar visible");
+        expect(!plat_set_readonly(host, 1) && desc_save(copy, &d, "no") == EACCES,
+               "write protection after open");
+        expect(!plat_set_readonly(host, 0) && !desc_save(copy, &d, "yes"),
+               "retry after unlocking");
+        write_file(notes, "NEW.TXT a\nnew.txt b");
+        expect(desc_load(copy, &d) == EEXIST, "duplicate rows refused");
+        write_file(notes, "\357\273\277NEW.TXT One\\nTwo\004\303\202");
+        expect(!desc_load(copy, &d) && !d.editable && !strcmp(d.text, "One\nTwo"),
+               "UTF-8 BOM multiline is read only");
+    }
+}
+
 int
 main(void)
 {
@@ -2419,6 +2826,7 @@ main(void)
     /* The install guide sits beside the program. Creating DESKTOP must not copy it. */
     write_file("C:/README.TXT", "Read me\r\n");
     test_model_storage();
+    test_descriptions();
     expect(fs_refresh_volumes() >= 1, "volumes");
     expect(fs_volume_letter('C') != NULL, "volume C");
     {
@@ -2495,6 +2903,24 @@ main(void)
                    && strcmp(va->label, "TWO") == 0,
                "a missing folder does not clear the disc");
         fs_model_release(miss);
+        {
+            FsDescription d;
+            char *path = "A:/FLOPPY.TXT";
+
+            write_file(path, "file");
+            expect(!desc_load(path, &d) && d.editable && !desc_save(path, &d, "floppy"),
+                   "floppy comments are writable");
+            expect(!rename("dosroot/A", "dosroot/OLD") && !mkdir("dosroot/A", 0755),
+                   "swap floppy");
+            write_file(path, "file");
+            expect(desc_save(path, &d, "wrong disk") == EBUSY
+                       && !fs_exists("A:/DESCRIPT.ION"),
+                   "swapped floppy blocks save");
+            expect(!fs_delete(&path, 1, NULL) && !rmdir(apath)
+                       && !rename("dosroot/OLD", "dosroot/A")
+                       && !fs_delete(&path, 1, NULL),
+                   "clear floppy fixture");
+        }
         expect(rmdir(apath) == 0, "remove floppy root");
         expect(fs_model_reload(ma) != 0, "open with no floppy media fails");
         va = fs_volume_letter('A');
@@ -2542,6 +2968,20 @@ main(void)
         expect(fs_refresh_volumes() >= 1, "volumes after D.CD");
         vd = fs_volume_letter('D');
         expect(vd != NULL && vd->drive == PLAT_DRIVE_CDROM, "D.CD is a CD-ROM");
+        {
+            FsDescription d;
+
+            expect(!desc_load("D:/NOTE.TXT", &d) && !d.present && !d.editable,
+                   "no CD comment without index");
+            write_file("D:/Descript.ion", "SUB Folder");
+            expect(!desc_load("D:/NOTE.TXT", &d) && d.present && !d.editable
+                       && !*d.text,
+                   "unmatched CD comment is blank");
+            expect(!desc_load("D:/SUB", &d) && !strcmp(d.text, "Folder") && !d.editable
+                       && desc_save("D:/SUB", &d, "changed") == EACCES,
+                   "read-only CD folder comment");
+            unlink("dosroot/D/Descript.ion");
+        }
         expect(fs_list_dir("D:/", dents, 8, &nlist) == 0, "list the CD-ROM");
         file = find_listed(dents, nlist, "NOTE.TXT");
         ent = find_listed(dents, nlist, "SUB");
@@ -3103,6 +3543,7 @@ main(void)
     test_copy_buffer();
     test_cd_audio();
     test_search();
+    test_search_comments();
     test_dynamic_search();
     test_trash();
     test_dir_usage();

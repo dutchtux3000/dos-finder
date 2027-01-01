@@ -12,7 +12,7 @@ Contract: [DESIGN.md](../DESIGN.md) § File manager. PRs: [BUILD-PLAN.md](../BUI
 
 ## Folder windows
 
-Live `FolderModel` (max 2048 entries, 8 open folder windows). Default **icon view** on `UI_ICON_GRID_*`. **List view** (PR9) is per-window: columns Name (16×16 + label), Size, Kind (`Folder`/`Text`/`Application`/`Picture`/`Document`), Date `MM/DD/YYYY`; header click sorts; Shift-click is a **range** and Ctrl-click toggles one row; no list-view marquee. Info strip: `n items    xK in disk    yK available`. One window per path (raise if already open).
+Live `FolderModel` (max 2048 entries, 16 open folder windows). Default **icon view** on `UI_ICON_GRID_*`. **List view** (PR9) is per-window: columns Name (16×16 + label), Size, Kind (`Folder`/`Text`/`Application`/`Picture`/`Document`), Date `MM/DD/YYYY`; header click sorts; Shift-click is a **range** and Ctrl-click toggles one row; no list-view marquee. Info strip: `n items    xK in disk    yK available`. One window per path (raise if already open).
 
 Selection: click (single), Shift-click (range from the anchor in icon and list view), Ctrl-click (toggle one item), Ctrl+Shift-click (add the range), marquee on empty icon-view content and on the empty desktop (Shift or Ctrl adds). Double-click: folder/volume opens; documents wait for Step 4 (PR9 Alerts “Not a folder” until PR12).
 
@@ -22,7 +22,7 @@ Open in PR11: **selected folder/volume only**. Empty selection: Alert “Select 
 
 Arrows move the **selection** (inverted icon or list row) on the desktop or the frontmost folder. Shift+arrows extend (icon: union in that direction; list: range). Enter / Ctrl+O opens. Esc **clears selection**. Type-to-select skipped. Tab among windows skipped. Editor owns keys when a document is frontmost. See [DESIGN.md](../DESIGN.md) § Keyboard icon walking.
 
-9th folder window: Alert **“Too many windows to open.”** and refuse.
+17th folder window: Alert **“Too many windows to open.”** and refuse.
 
 ## Naming (8.3 only)
 

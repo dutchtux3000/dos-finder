@@ -2,6 +2,7 @@
 #include <string.h>
 #include <mgrxkeys.h>
 #include <mgrxcolr.h>
+#include "platform/plat_input.h"
 #include "ui/finderui.h"
 #include "ui/progress_fill.h"
 
@@ -265,45 +266,39 @@ progress_animate(unsigned long now)
     return 1;
 }
 
-static void
-progress_take(UiState *ui, GrEvent *ev, int allow_cancel)
+void
+ui_progress_dispatch(GrEvent *ev)
 {
+    UiState *ui = ui_get();
+
     if (ui_filter_event(ev)) {
         return;
     }
-    if (ui->fullscreen != NULL && (ev->type == GREV_MOUSE || ev->type == GREV_MMOVE)) {
+    if (ev->type == GREV_MOUSE || ev->type == GREV_MMOVE) {
         ui_pointer_position((int)ev->p2, (int)ev->p3);
     }
     if (ui_perf_key(ev) || ui_mem_key(ev)) {
         return;
     }
-    if (!ui_wheel_dispatch(ev) && allow_cancel) {
+    if (!ui_wheel_dispatch(ev)) {
         progress_event(ui, ev);
     }
 }
 
-/* Read queued input. allow_cancel is 0 while a step cannot
- * stop: the events are still taken so they do not fall through, and
- * Cancel, Esc, and WMEND do not set cancelled. Enabled meter shortcuts
- * still work. */
+/* Consume input even when progress_event has cancellation disabled. */
 static void
-progress_pump(int allow_cancel)
+progress_pump(void)
 {
-    UiState *ui;
     GrEvent ev;
     int redraw;
 
     ui_idle_tick();
-    ui = ui_get();
     redraw = 0;
-    while (GrEventCheck()) {
-        GrEventRead(&ev);
-        progress_take(ui, &ev, allow_cancel);
-        redraw = 1;
-    }
-    GrEventRead(&ev);
-    if (ev.type != GREV_NULL) {
-        progress_take(ui, &ev, allow_cancel);
+    /* Work is ready to resume. An empty DOS poll must not yield. */
+    for (;;) {
+        plat_event_poll(&ev);
+        if (ev.type == GREV_NULL) break;
+        ui_progress_dispatch(&ev);
         redraw = 1;
     }
     /* Stripe motion is applied on a paint. A fast scan must not redraw
@@ -339,7 +334,7 @@ progress_paint(int moved, int oldx, int oldy, int oldw, int oldh)
 int
 ui_progress_cancelled(void)
 {
-    progress_pump(1);
+    progress_pump();
     return ui_get()->progress.cancelled;
 }
 
@@ -360,7 +355,7 @@ ui_progress_input(const void *owner, int cancelable)
         progress_inval_now();
         ui_frame();
     }
-    progress_pump(cancelable ? 1 : 0);
+    progress_pump();
     return 1;
 }
 

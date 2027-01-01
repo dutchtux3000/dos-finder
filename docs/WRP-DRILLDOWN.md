@@ -80,25 +80,10 @@ The gallery and `INSTALL.EXE` do not link it.
 
 `scripts/build-ftp.sh` builds one static libcurl for Linux and one for
 DOS. The DOS image is `MODULES/CURL.DXE`, loaded with `NETWORK.DXE`.
-The configure step turns protocols off in a loop:
-
-```sh
-for proto in DICT FILE GOPHER HTTP IMAP LDAP LDAPS MQTT POP3 RTSP \
-             SMTP IPFS TELNET TFTP WEBSOCKETS; do
-    set -- "$@" "-DCURL_DISABLE_$proto=ON"
-done
-```
-
-`CURL_DISABLE_HTTP` removes HTTP and HTTPS together. FTP and FTPS stay,
-which is why the FTP client works. Mbed TLS and `CACERT.PEM` are already
-in the build. The easy API in `src/platform/curl_dxe.h` can already set
-options, perform a transfer, read info, and build a header list.
-
-The library change is to drop `HTTP` from that disable list and rebuild
-both libcurl archives and `CURL.DXE`. Proxy, dict, file, mail, and the
-other protocols stay disabled. `CURL_DISABLE_PROXY` stays on. This client
-connects to the WRP host. It does not use `/proxy.pac` and it does not
-act as an HTTP proxy.
+Both builds enable FTP, FTPS, HTTP, HTTPS, WS and WSS. WRP continues to
+use the easy API for HTTP and HTTPS. The [PRP transport](PRP-DRILLDOWN.md)
+has a separate WebSocket API. `CURL_DISABLE_PROXY` stays on. Kyushiki
+connects directly to the WRP server.
 
 FTP already reference-counts `CURL.DXE` inside `src/net/ftp.c`. Kyushiki uses
 that same acquire and release path so a browser session and an FTP
@@ -122,20 +107,10 @@ zoom box, and a vertical scrollbar when the page is taller than the
 body. The first open uses the document size, 440×280, and the shared
 cascade. The minimum stays large enough for the toolbar.
 
-The content header is the same 20 px strip as a folder info strip and
-the Viewer header (`UI_INFOSTRIP_H`). It uses PC6x8, the editor's double
-rule, and compact controls inset 3 px from the top of the strip. Dialog
-buttons are 20 px tall and would consume the strip, so these controls
-stay the compact header size.
-
-Left to right:
-
-1. Back
-2. Stop
-3. Reload
-4. The address field, taking the remaining width
-5. Go
-6. KB, the same 28 px width as Go, immediately to its right
+The 20 px toolbar shares PRP's four 23 by 15 px icon buttons with
+4 px gaps. Back, disabled Forward, Reload and Refresh precede the
+address field, Go and KB. Refresh becomes Stop while loading. WRP
+has no Forward command. The address and both text buttons use PC6x8.
 
 The address field is a normal `UiTextField`. It holds 255 bytes and
 scrolls, the same limit as other Finder name fields. Enter in the field
@@ -298,19 +273,20 @@ Separators sit after Redo and Select All.
 | --- | --- | --- |
 | Settings… | | Opens the Kyushiki settings window. |
 | Image type | | Submenu. The current type is checked. |
-| Colors | | Submenu. The current colors value is checked. Disabled unless the type is GIF or AB8. |
+| Colors | | Submenu. The current colors value is checked. Enabled for GIF, PNG and AB8. |
 | Zoom | | Submenu. The current zoom is checked. |
 | JPEG quality… | | Asks for 1–100. Disabled unless the type is JPEG. |
+| Dither | | None, All or Photos only for GIF, PNG and AB8. |
 | Speed test | | Times the download and decoding of AB8, ABM, ABM3, GIF, PNG, and JPEG. Enabled once a server is saved. |
 
-A separator sits under Settings…. Another sits under JPEG quality….
+A separator sits under Settings…. Another sits under Dither..
 
 Image type rows, in order: AB8, ABM, ABM3, GIF, PNG, JPEG. Stored as
 `type` and sent as `t` and `Accept`.
 
-Colors rows, in order: `2p`, `2d`, `2n`, `16d`, `16n`, `216n`, `256d`.
-Stored as `colors` and sent as `c`. ABM and ABM3 ignore this value
-because they are 1-bit.
+Colors selects 2, 16, 216 or 256. Dither selects n, d or p.
+Save the combined token as wrp_colors and send it as c. Changing
+either menu preserves the other selection. ABM and ABM3 use 2p.
 
 Zoom rows, in order: `0.7`, `0.8`, `0.9`, `1.0`, `1.1`, `1.2`, `1.3`.
 Stored as `zoom` and sent as `z`.
@@ -461,7 +437,7 @@ There is no playback stream.
 | JPEG | `image/jpeg` |
 
 GIF and PNG decode through `pic_codec_acquire` / `pic_decode_view` on
-`STB.DXE`. JPEG uses the JPEG codec. The Kyushiki bundle does not link stb
+`STB.DXE`. JPEG uses `JPEG.DXE`. The Kyushiki bundle does not link stb
 or libjpeg. Those decoder images stay under Finder and shared.
 
 ABM, ABM3, and AB8 are decoded in `src/apps/kyushiki/`. They are not picture

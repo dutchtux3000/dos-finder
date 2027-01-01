@@ -19,7 +19,7 @@ From the content origin:
 - Three `ui_field_draw` fields. Location is shorter so a square browse button fits on its row.
 - The browse button is `UI_BTN_H` × `UI_BTN_H`, square, with the 16×16 folder icon centered. It sits 8 px (`SRCH_PAD`) left of the right edge of the fields above and below. It opens the folder picker, seeded with Location when that path is a folder or a zip folder.
 - Locate, then Search, on the right. The gap from the bottom of the text field to the buttons is 10 px (`SRCH_ROW - SRCH_FIELD_H + SRCH_BTN_GAP`). Each button is `UI_BTN_W`. Locate is dithered until a row is selected.
-- The details list meets the left, right, and bottom of the content. It starts 16 px below the buttons, then a double rule (two 1 px lines, 1 px apart), the same rule as a file-window header. Columns are Name, Size, Kind, Date, and Location. At narrower sizes the columns shrink together so all five headers fit. The Size column keeps room for `1023.99KB` at the minimum window width. Row text clips to its column.
+- The details list meets the left, right, and bottom of the content. It starts 16 px below the buttons, then a double rule (two 1 px lines, 1 px apart), the same rule as a file-window header. Columns are Name, Size, Kind, Date, and Location. Size and Kind use the same labels as a folder list. Kind stays 98 px wide so even QuickTime movie fits. At narrower sizes Name, Location, Size and Date shrink to keep all five headers visible. The Size column keeps room for `1023.99KB` at the minimum window width. Row text clips to its column.
 
 ## Keys
 

@@ -30,6 +30,7 @@ build_video_menu(void)
     menu_add_item(m, "Close", UI_KEY_CONTROL_W, 'W', 0, CMD_CLOSE);
     menu_add_sep(m);
     menu_add_item(m, "Video information", UI_KEY_CONTROL_I, 'I', 0, CMD_VID_INFO);
+    menu_add_item(m, "Playback statistics", UI_KEY_CONTROL_T, 'T', 0, CMD_VID_STATS);
 
     m = &ui->menus[ui->nmenus++];
     memset(m, 0, sizeof(*m));
@@ -37,8 +38,10 @@ build_video_menu(void)
     menu_add_item(m, video_menu_play_label(), UI_KEY_SPACE, 0, 0, CMD_VID_PLAY);
     menu_add_item(m, "Stop", UI_KEY_CONTROL_S, 'S', 0, CMD_VID_STOP);
     menu_add_sep(m);
+    menu_add_item(m, "Half size", 0, '0', 0, CMD_VID_HALF);
+    menu_add_item(m, "Normal", 0, '1', 0, CMD_VID_NORMAL);
+    menu_add_item(m, "Double size", 0, '2', 0, CMD_VID_DOUBLE);
     menu_add_item(m, fullscreen_label(), UI_KEY_F4, 0, 0, CMD_VID_FULLSCREEN);
-    menu_add_item(m, "Playback statistics", UI_KEY_CONTROL_T, 'T', 0, CMD_VID_STATS);
     menu_add_sep(m);
     menu_add_item(m, "Always keep on playing", 0, 0, 0, CMD_VID_BACKGROUND);
 }
@@ -88,6 +91,12 @@ video_shortcut(int key)
     if (key == UI_KEY_SPACE) {
         return CMD_VID_PLAY;
     }
+    /* Match Picture Viewer on both DOS scan codes and Ctrl+digit events. */
+    if (key == 0x010b || (ui_get()->kb_ctrl && key == '0')) return CMD_VID_HALF;
+    if (key == 0x0102 || (ui_get()->kb_ctrl && key == '1')) return CMD_VID_NORMAL;
+    if (key == UI_KEY_CONTROL_AT || (ui_get()->kb_ctrl && key == '2')) {
+        return CMD_VID_DOUBLE;
+    }
     switch (key) {
     case UI_KEY_F4:
         return CMD_VID_FULLSCREEN;
@@ -111,6 +120,11 @@ video_menu_command(int cmd)
         return 0;
     }
     switch (cmd) {
+    case CMD_VID_HALF:
+    case CMD_VID_NORMAL:
+    case CMD_VID_DOUBLE:
+        video_set_size(cmd);
+        return 1;
     case CMD_VID_BACKGROUND:
         video_toggle_background();
         return 1;

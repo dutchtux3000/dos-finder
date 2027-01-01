@@ -458,6 +458,7 @@ main(int argc, char **argv)
         boot_step("Flushing disk buffers...", 3, 4);
         GrSetModeRestore(0);
     }
+    saver_view_shutdown();
     ui_shutdown();
     GrMouseEraseCursor();
     GrEventUnInit();

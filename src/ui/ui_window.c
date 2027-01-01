@@ -4,6 +4,7 @@
 #include "ui/damage.h"
 #include "platform/plat.h"
 
+static UiInputHandler g_pointer_input[UI_MAX_WINDOWS];
 static UiInputHandler g_window_input[UI_MAX_WINDOWS];
 static UiInputHandler g_window_key_input[UI_MAX_WINDOWS];
 
@@ -23,6 +24,36 @@ window_key_input(UiWindow *w, GrEvent *raw)
     UiInputHandler callback = g_window_key_input[w - ui_get()->windows];
 
     return callback && callback(w, &event);
+}
+
+void
+ui_window_set_pointer_input(UiWindow *w, UiInputHandler callback)
+{
+    g_pointer_input[w - ui_get()->windows] = callback;
+}
+
+int
+ui_window_pointer_event(const GrEvent *event)
+{
+    UiState *ui = ui_get();
+    int slot = ui->active_win;
+    UiInputEvent input;
+    UiWindow *w;
+
+    if (slot < 0 || slot >= UI_MAX_WINDOWS || !g_pointer_input[slot]
+        || ui->menu_open >= 0 || ui->dialog_open || ui->progress_open
+        || !ui_window_input_allowed(slot)) {
+        return 0;
+    }
+    w = &ui->windows[slot];
+    if (!w->in_use || w->pop_open) return 0;
+    input = ui_input_from_event(event);
+    if (ui->tracking == UI_TRACK_NONE) {
+        if (ui_window_at(input.x, input.y) != slot) return 0;
+    } else if (ui->tracking != UI_TRACK_BTN || ui->track_win != slot) {
+        return 0;
+    }
+    return g_pointer_input[slot](w, &input);
 }
 
 void
@@ -71,9 +102,9 @@ ui_window_content_rect(const UiWindow *w, int *cx, int *cy, int *cw, int *ch)
     scroll = ui_window_has_scroll(w) ? UI_SCROLL_W : 0;
     *cx = w->x + UI_FRAME;
     *cy = w->y + UI_FRAME + UI_TITLEBAR_H + info;
-    *cw = w->w - 2 * UI_FRAME - scroll;
+    *cw = w->w - 2 * UI_FRAME - (w->scroll_horizontal_only ? 0 : scroll);
     *ch = w->h - 2 * UI_FRAME - UI_TITLEBAR_H - info;
-    if (!w->scroll_vertical_only) {
+    if (!w->scroll_vertical_only && !w->footer_scroll_left) {
         *ch -= scroll;
     }
     if (*cw < 1) {
@@ -251,9 +282,9 @@ ui_window_fit_aspect(const UiWindow *w, int *nw, int *nh)
     ah = w->aspect_h;
     info = w->has_info ? UI_INFOSTRIP_H : 0;
     scroll = w->has_scroll ? UI_SCROLL_W : 0;
-    cw = *nw - 2 * UI_FRAME - scroll;
+    cw = *nw - 2 * UI_FRAME - (w->scroll_horizontal_only ? 0 : scroll);
     ch = *nh - 2 * UI_FRAME - UI_TITLEBAR_H - info;
-    if (!w->scroll_vertical_only) {
+    if (!w->scroll_vertical_only && !w->footer_scroll_left) {
         ch -= scroll;
     }
     if (cw < 1) {
@@ -488,6 +519,9 @@ ui_window_raise(int idx)
     ui_window_end_fullscreen();
     /* The old front loses its stripes. The raised window covers the overlap. */
     if (prev >= 0 && prev < UI_MAX_WINDOWS && ui->windows[prev].in_use) {
+        if (ui->windows[prev].deactivate) {
+            ui->windows[prev].deactivate(&ui->windows[prev]);
+        }
         ui_invalidate_window(&ui->windows[prev]);
     }
     ui_invalidate_window(&ui->windows[idx]);
@@ -539,6 +573,7 @@ ui_window_create(UiWindowKind kind, const char *title, int x, int y, int w, int 
         return -1;
     }
 
+    g_pointer_input[slot] = NULL;
     g_window_input[slot] = NULL;
     g_window_key_input[slot] = NULL;
     memset(&ui->windows[slot], 0, sizeof(ui->windows[slot]));
@@ -564,6 +599,9 @@ ui_window_create(UiWindowKind kind, const char *title, int x, int y, int w, int 
     /* The old front loses its stripes. The new window covers the overlap. */
     if (prev >= 0 && prev < UI_MAX_WINDOWS && prev != slot
         && ui->windows[prev].in_use) {
+        if (ui->windows[prev].deactivate) {
+            ui->windows[prev].deactivate(&ui->windows[prev]);
+        }
         ui_invalidate_window(&ui->windows[prev]);
     }
     ui_invalidate_window(&ui->windows[slot]);
@@ -681,6 +719,7 @@ ui_window_destroy(int idx)
                       ui->windows[idx].pop_h + UI_SHADOW);
     }
     owner = ui->windows[idx].modal_owner;
+    g_pointer_input[idx] = NULL;
     g_window_input[idx] = NULL;
     g_window_key_input[idx] = NULL;
     ui->windows[idx].in_use = 0;
@@ -1070,7 +1109,7 @@ ui_draw_window_chrome(UiWindow *w, int active)
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
     ui_window_scroll_rect(w, &sx, &sy, &sw, &sh);
     header_h = sy - cy;
-    header_w = cw + (ui_window_has_scroll(w) ? UI_SCROLL_W : 0);
+    header_w = w->w - 2 * UI_FRAME;
     if (header_h > 0 && ui_clip_hits(cx, cy, cx + header_w - 1, sy - 1)) {
         ui_fill_white(cx, cy, cx + header_w - 1, sy - 1);
         ui_clip_push(cx, cy, cx + header_w - 1, sy - 1);
@@ -1078,10 +1117,12 @@ ui_draw_window_chrome(UiWindow *w, int active)
             w->draw_header(w);
         }
         ui_clip_pop();
-        if (header_h >= 3 && !w->fixed_top_single_rule) {
+        if (header_h >= 3 && w->fixed_top_rule == UI_HEADER_DOUBLE) {
             GrLine(tx1, sy - 3, tx2, sy - 3, GrBlack());
         }
-        GrLine(tx1, sy - 1, tx2, sy - 1, GrBlack());
+        if (w->fixed_top_rule != UI_HEADER_CUSTOM) {
+            GrLine(tx1, sy - 1, tx2, sy - 1, GrBlack());
+        }
     }
     cx = sx;
     cy = sy;

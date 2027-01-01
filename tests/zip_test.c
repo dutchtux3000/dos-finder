@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "fs/fs.h"
+#include "fs/description.h"
 #include "platform/plat.h"
 #include "zip/zipio.h"
 
@@ -602,6 +603,19 @@ test_archive(void)
                && len == 4 && memcmp(text, "a\r\nb", 4) == 0,
            "CRLF bytes round-trip");
 
+    {
+        FsDescription d;
+        const char *path = "C:/A.ZIP/dir/NEWER.TXT";
+        char *side = "C:/A.ZIP/dir/descript.ion";
+        const char *row = "NEWER.TXT A\\nB\004\302\r\n";
+
+        expect(!desc_load(path, &d) && !d.present && !d.editable, "no ZIP sidecar");
+        expect(!fs_zip_write(side, row, strlen(row)) && !desc_load(path, &d)
+                   && d.present && !d.editable && !strcmp(d.text, "A\nB"),
+               "ZIP comment is read only");
+        expect(desc_save(path, &d, "change") == EACCES, "ZIP comment cannot be saved");
+        expect(!fs_delete(&side, 1, NULL), "remove ZIP comment fixture");
+    }
     expect(fs_mkdir("C:/A.ZIP", "SUB") == 0, "new folder inside the archive");
     expect(fs_is_dir("C:/A.ZIP/SUB") == 1, "new folder is a directory");
     expect(fs_mkdir("C:/A.ZIP", "SUB") == EEXIST, "new folder refuses a duplicate");

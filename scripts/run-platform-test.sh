@@ -8,7 +8,7 @@ ARGS=${3:-}
 COMPANION=${4:-}
 shift "$(( $# < 4 ? $# : 4 ))"
 . "$ROOT/scripts/dos-test.sh"
-dos_begin platform "${EXE%.EXE}${ARGS:+-$ARGS}" dosbox-x 45 platform
+dos_begin platform "${EXE%.EXE}${ARGS:+-$ARGS}" dosbox-x "${DOS_PLATFORM_TIMEOUT:-45}" platform
 cp "$ROOT/bin/$EXE" "$DIR/$EXE"
 if [ -n "$COMPANION" ]; then
     cp "$COMPANION" "$DIR/"
@@ -23,6 +23,10 @@ if [ "${DOS_TEST_MOUNT_CD:-0}" = 1 ]; then
 elif [ "${DOS_TEST_MOUNT_CD:-0}" = directory ]; then
     test -d "$DIR/CDROM"
     CD_MOUNT="mount D \"$DIR/CDROM\" -t cdrom"
+fi
+if [ "$EXE" = PICAPP.EXE ]; then
+    dos_config='[dosbox]
+memsize=64'
 fi
 dos_batch RUN "$EXE $ARGS" "$RESULT"
 dos_launch emulator 'call RUN.BAT'

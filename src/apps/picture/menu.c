@@ -72,7 +72,7 @@ picture_shortcut(int key)
 {
     /* Linux delivers the digit with Ctrl still in kbstat.
      * DOS Ctrl+2 is ASCII 0, scan 3 (UI_KEY_CONTROL_AT). The INT
-     * 15h hook stores Ctrl+0, 1, 3, and 4 the same way, and
+     * 15h hook stores the remaining digits the same way, and
      * getkey() reports those as 0x100 + scan. kbstat is read
      * later, so the scan itself is the chord. */
     if (key == UI_KEY_CONTROL_AT) {
@@ -186,7 +186,8 @@ picture_menu_command(int cmd)
         picture_rotate(1);
         return 1;
     case CMD_PIC_FULLSCREEN:
-        if (front >= 0) {
+        if (front >= 0
+            && (ui->fullscreen || picture_prepare_fullscreen(&ui->windows[front]))) {
             ui_window_toggle_fullscreen(&ui->windows[front]);
         }
         return 1;

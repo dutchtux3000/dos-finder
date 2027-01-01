@@ -20,6 +20,8 @@
  * Those two are drawn only while a disc is loaded.
  * help_back.png and help_forward.png are Help history arrows.
  * move_up.png and move_down.png are the Settings pin-order buttons.
+ * tab_add.png and tab_close.png are the tab strip's add and close marks.
+ * Edit those PNGs and rebuild. The strip draws the baked pixels.
  * An open title, a highlighted row, a pressed button, or a
  * selected icon inverts each opaque pixel to its EGA complement.
  * Dark mode also swaps black and white, except on the menu-bar
@@ -161,6 +163,106 @@ void
 ui_draw_next_glyph(int x, int y, int invert)
 {
     draw_glyph(x, y, finder_next, FINDER_NEXT_W, FINDER_NEXT_H, invert);
+}
+
+int
+ui_reload_glyph_w(void)
+{
+    return FINDER_RELOAD_W;
+}
+
+int
+ui_reload_glyph_h(void)
+{
+    return FINDER_RELOAD_H;
+}
+
+void
+ui_draw_reload_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_reload, FINDER_RELOAD_W, FINDER_RELOAD_H, invert);
+}
+
+int
+ui_tab_add_glyph_w(void)
+{
+    return FINDER_TAB_ADD_W;
+}
+
+int
+ui_tab_add_glyph_h(void)
+{
+    return FINDER_TAB_ADD_H;
+}
+
+void
+ui_draw_tab_add_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_tab_add, FINDER_TAB_ADD_W, FINDER_TAB_ADD_H, invert);
+}
+
+int
+ui_tab_close_glyph_w(void)
+{
+    return FINDER_TAB_CLOSE_W;
+}
+
+int
+ui_tab_close_glyph_h(void)
+{
+    return FINDER_TAB_CLOSE_H;
+}
+
+void
+ui_draw_tab_close_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_tab_close, FINDER_TAB_CLOSE_W, FINDER_TAB_CLOSE_H, invert);
+}
+
+int
+ui_bookmark_glyph_w(void)
+{
+    return FINDER_BOOKMARK_W;
+}
+
+int
+ui_bookmark_glyph_h(void)
+{
+    return FINDER_BOOKMARK_H;
+}
+
+void
+ui_draw_bookmark_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_bookmark, FINDER_BOOKMARK_W, FINDER_BOOKMARK_H, invert);
+}
+
+void
+ui_draw_bookmark_empty_glyph(int x, int y, int invert)
+{
+    _Static_assert(FINDER_BOOKMARK_EMPTY_W == FINDER_BOOKMARK_W
+                       && FINDER_BOOKMARK_EMPTY_H == FINDER_BOOKMARK_H,
+                   "Bookmark states use the same button geometry");
+    draw_glyph(x, y, finder_bookmark_empty, FINDER_BOOKMARK_W, FINDER_BOOKMARK_H,
+               invert);
+}
+
+int
+ui_refresh_glyph_w(void)
+{
+    return FINDER_REFRESH_W;
+}
+
+int
+ui_refresh_glyph_h(void)
+{
+    return FINDER_REFRESH_H;
+}
+
+void
+ui_draw_refresh_glyph(int x, int y, int invert)
+{
+    draw_glyph(x, y, finder_refresh, FINDER_REFRESH_W, FINDER_REFRESH_H, invert);
 }
 
 int

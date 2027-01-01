@@ -1,4 +1,5 @@
 #include "res/resources.h"
+#include <stdio.h>
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
@@ -6,6 +7,11 @@
 #include "platform/plat.h"
 
 static int g_field_drag;
+enum { PASSWORD_FOCUS = 5 };
+static struct {
+    UiTextField edit;
+    char password[UI_FIELD_N];
+} auth;
 
 static void
 dialog_inval(void)
@@ -28,6 +34,13 @@ prompt_field_rect(const UiDialog *d, int *x, int *y, int *w, int *h)
         *w = 8;
     }
     *h = UI_FIELD_H;
+    if (d->has_field == 1) {
+        *y += d->h + 2 * UI_DIALOG_FRAME - UI_DIALOG_H_PROMPT;
+    } else if (d->has_field == 2) {
+        *x += 80;
+        *w -= 80;
+        *y = d->y + d->h - 96;
+    }
 }
 
 int
@@ -46,16 +59,17 @@ ui_dialog_ibeam(int x, int y)
         return 1;
     }
     prompt_field_rect(d, &fx, &fy, &fw, &fh);
-    return ui_in_rect(x, y, fx, fy, fw, fh);
+    return ui_in_rect(x, y, fx, fy, fw, fh)
+           || (d->has_field == 2 && ui_in_rect(x, y, fx, fy + 26, fw, fh));
 }
 
 static int
 field_ready(const UiDialog *d)
 {
-    if (!d->has_field) {
+    if (d->has_field != 1) {
         return 1;
     }
-    if (d->field[0] == '\0') {
+    if (!d->allow_empty && d->field[0] == '\0') {
         return 0;
     }
     return (int)strlen(d->field) <= d->edit.maxlen
@@ -266,8 +280,9 @@ static void
 focus_initial(UiDialog *d)
 {
     if (d->has_field) {
-        d->focus_btn = 0;
-        d->edit.focused = 1;
+        auth.edit.focused = d->has_field == 2 && d->field[0] != 0;
+        d->focus_btn = auth.edit.focused ? PASSWORD_FOCUS : 0;
+        d->edit.focused = !auth.edit.focused;
         return;
     }
     if (d->default_right && d->btn_right[0]) {
@@ -290,7 +305,7 @@ button_ring(const UiDialog *d, int which)
     int id;
 
     id = d->focus_btn;
-    if (id == 0) {
+    if (id == 0 || id == PASSWORD_FOCUS) {
         if (d->default_right && d->btn_right[0]) {
             id = 2;
         } else if (d->btn_left[0]) {
@@ -310,6 +325,14 @@ focus_move(UiDialog *d, int dir, int include_field)
     int ids[5];
     int n;
 
+    if (d->has_field == 2 && include_field) {
+        static const int order[] = {0, PASSWORD_FOCUS, 1, 2};
+
+        d->focus_btn = ui_focus_next(order, 4, d->focus_btn, dir);
+        d->edit.focused = d->focus_btn == 0;
+        auth.edit.focused = d->focus_btn == PASSWORD_FOCUS;
+        return;
+    }
     n = dialog_button_ids(d, ids + 1);
     if (d->has_field && include_field) {
         ids[0] = 0;
@@ -362,6 +385,11 @@ ui_draw_dialog(void)
         int fx, fy, fw, fh;
         prompt_field_rect(d, &fx, &fy, &fw, &fh);
         ui_field_draw(fx, fy, fw, fh, d->field, &d->edit);
+        if (d->has_field == 2) {
+            ui_text(fx - 80, fy + 1, "Username", GrBlack(), GrWhite());
+            ui_text(fx - 80, fy + 27, "Password", GrBlack(), GrWhite());
+            ui_field_draw(fx, fy + 26, fw, fh, auth.password, &auth.edit);
+        }
     }
 
     if (d->btn_left[0]) {
@@ -439,7 +467,19 @@ ui_dialog_press(int mx, int my, long time, int shift)
     }
     if (d->has_field) {
         prompt_field_rect(d, &fx, &fy, &fw, &fh);
+        if (d->has_field == 2 && ui_in_rect(mx, my, fx, fy + 26, fw, fh)) {
+            d->focus_btn = PASSWORD_FOCUS;
+            d->edit.focused = 0;
+            ui_field_press(auth.password, &auth.edit, mx, my, ui_field_text_x(fx), time,
+                           shift);
+            g_field_drag = 1;
+            ui->btn_press = 0;
+            ui->tracking = UI_TRACK_NONE;
+            dialog_inval();
+            return;
+        }
         if (ui_in_rect(mx, my, fx, fy, fw, fh)) {
+            auth.edit.focused = 0;
             d->focus_btn = 0;
             ui_field_press(d->field, &d->edit, mx, my, ui_field_text_x(fx), time,
                            shift);
@@ -454,6 +494,7 @@ ui_dialog_press(int mx, int my, long time, int shift)
     hit = hit_btn(d, mx, my);
     if (hit != 0) {
         d->focus_btn = hit;
+        auth.edit.focused = 0;
         if (d->has_field) {
             d->edit.focused = 0;
         }
@@ -475,7 +516,11 @@ ui_dialog_move(int mx, int my)
     d = &ui->dialog;
     if (g_field_drag && d->has_field) {
         prompt_field_rect(d, &fx, &fy, &fw, &fh);
-        ui_field_drag(d->field, &d->edit, mx, ui_field_text_x(fx));
+        if (d->focus_btn == PASSWORD_FOCUS) {
+            ui_field_drag(auth.password, &auth.edit, mx, ui_field_text_x(fx));
+        } else {
+            ui_field_drag(d->field, &d->edit, mx, ui_field_text_x(fx));
+        }
         return;
     }
     if (ui->tracking != UI_TRACK_BTN) {
@@ -516,7 +561,7 @@ accept_button(const UiDialog *d)
     int which;
 
     which = d->focus_btn;
-    if (which == 0) {
+    if (which == 0 || which == PASSWORD_FOCUS) {
         which = (d->default_right && d->btn_right[0]) ? 2 : 1;
     }
     return which;
@@ -543,7 +588,7 @@ ui_dialog_handle_key(GrEvent *ev)
         return 1;
     }
     if (k == GrKey_Return || k == '\n' || k == '\r'
-        || (k == ' ' && d->focus_btn != 0)) {
+        || (k == ' ' && d->focus_btn != 0 && d->focus_btn != PASSWORD_FOCUS)) {
         int which;
         which = accept_button(d);
         if (which == 2 && !field_ready(d)) {
@@ -563,6 +608,12 @@ ui_dialog_handle_key(GrEvent *ev)
     if (step != 0) {
         focus_move(d, step, 1);
         dialog_inval();
+        return 1;
+    }
+    if (d->has_field == 2 && d->focus_btn == PASSWORD_FOCUS) {
+        if (ui_field_event(auth.password, &auth.edit, ev)) {
+            dialog_inval();
+        }
         return 1;
     }
     if (d->has_field && d->focus_btn == 0) {
@@ -590,7 +641,7 @@ ui_dialog_handle_key(GrEvent *ev)
 }
 
 static void
-modal_run(void)
+modal_run(int (*keep_open)(void *), void *ctx)
 {
     UiState *ui;
     GrEvent ev;
@@ -604,8 +655,16 @@ modal_run(void)
     while (ui->dialog_open) {
         perf_loop_begin();
         ui_idle_tick();
-        ui_wait_event(&ev, ui_idle_wake(ui_clock_wake_ms()));
-        if (ev.type != GREV_NULL) {
+        if (!ui->dialog_open || (keep_open && !keep_open(ctx))) {
+            ui->dialog_open = 0;
+            ui->tracking = UI_TRACK_NONE;
+            ui->btn_press = 0;
+            dialog_inval();
+        } else {
+            ui_wait_event(
+                &ev, ui_idle_wake(keep_open ? GrMsecTime() + 40 : ui_clock_wake_ms()));
+        }
+        if (ui->dialog_open && ev.type != GREV_NULL) {
             ui_dispatch(&ev);
         }
         ui_frame();
@@ -629,7 +688,7 @@ ok_dialog(const char *msg, const UiIcon *icon)
     ui->dialog.default_right = 1;
     ui->dialog.result = 0;
     ui->dialog_open = 1;
-    modal_run();
+    modal_run(NULL, NULL);
 }
 
 void
@@ -643,6 +702,100 @@ ui_error(const char *msg)
 {
     ok_dialog(msg, icon_error());
 }
+
+#ifndef FINDER_INSTALL
+int
+ui_question_checked(const char *message, int cancel, char *value, int capacity,
+                    int (*keep_open)(void *), void *ctx)
+{
+    UiState *ui = ui_get();
+    UiDialog *d = &ui->dialog;
+    int start = 0, end, lines = 0, n, h, extra, accepted;
+
+    if (ui->dialog_open || !message || (value && capacity < 1)) return 0;
+    memset(d, 0, sizeof(*d));
+    snprintf(d->message, sizeof(d->message), "%s", message);
+    h = value ? UI_DIALOG_H_PROMPT : UI_DIALOG_H_CONFIRM;
+    layout_dialog(d, h);
+    n = strlen(d->message);
+    while (start < n) {
+        start = message_break(d->message, n, start, d->w - UI_DIALOG_TEXT_X - 16, &end);
+        lines++;
+    }
+    d->icon = cancel ? icon_alert() : icon_info();
+    if (cancel) {
+        strcpy(d->btn_left, "Cancel");
+    }
+    strcpy(d->btn_right, "OK");
+    d->default_right = 1;
+    if (value) {
+        d->has_field = d->allow_empty = 1;
+        ui_field_set(d->field, &d->edit, value, 1, capacity);
+    }
+    extra = d->y + UI_DIALOG_TEXT_Y + lines * ui_text_height() - message_limit_y(d);
+    if (extra > 0) {
+        h += extra;
+        layout_dialog(d, h < UI_SCREEN_H - 48 ? h : UI_SCREEN_H - 48);
+    }
+    ui->dialog_open = 1;
+    modal_run(keep_open, ctx);
+    accepted = d->result == 2;
+    if (accepted && value) {
+        strcpy(value, d->field);
+    }
+    memset(d, 0, sizeof(*d));
+    return accepted;
+}
+
+int
+ui_authenticate(const char *title, const char *description, const char *initial_user,
+                char *user, int user_n, char *password, int password_n,
+                int (*keep_open)(void *), void *ctx)
+{
+    UiState *ui = ui_get();
+    UiDialog *d = &ui->dialog;
+    int accepted, lines = 0, start = 0, end, n;
+    volatile unsigned char *p;
+    size_t i;
+
+    if (!user || !password || user_n < 1 || password_n < 1 || ui->dialog_open) return 0;
+    memset(d, 0, sizeof(*d));
+    snprintf(d->message, sizeof(d->message), "%s\n%s", title ? title : "",
+             description ? description : "");
+    layout_dialog(d, 208);
+    n = strlen(d->message);
+    while (start < n && lines < 16) {
+        start = message_break(d->message, n, start, d->w - UI_DIALOG_TEXT_X - 16, &end);
+        lines++;
+    }
+    layout_dialog(d, 154 + (lines < 3 ? 3 : lines) * ui_text_height());
+    d->icon = icon_key();
+    strcpy(d->btn_left, "Cancel");
+    strcpy(d->btn_right, "Login");
+    d->default_right = 1;
+    d->has_field = 2;
+    ui_field_set(d->field, &d->edit, initial_user, 1, user_n);
+    user[0] = password[0] = 0;
+    ui_field_set(auth.password, &auth.edit, "", 0, password_n);
+    auth.edit.masked = 1;
+    ui->dialog_open = 1;
+    modal_run(keep_open, ctx);
+    accepted = d->result == 2;
+    if (accepted) {
+        strcpy(user, d->field);
+        strcpy(password, auth.password);
+    }
+    p = (volatile unsigned char *)d;
+    for (i = 0; i < sizeof(*d); i++) {
+        p[i] = 0;
+    }
+    p = (volatile unsigned char *)&auth;
+    for (i = 0; i < sizeof(auth); i++) {
+        p[i] = 0;
+    }
+    return accepted;
+}
+#endif
 
 int
 ui_confirm(const char *msg, const char *cancel, const char *ok)
@@ -658,7 +811,7 @@ ui_confirm(const char *msg, const char *cancel, const char *ok)
     ui->dialog.default_right = 1;
     ui->dialog.result = 0;
     ui->dialog_open = 1;
-    modal_run();
+    modal_run(NULL, NULL);
     return ui->dialog.result;
 }
 
@@ -677,7 +830,7 @@ ui_confirm3(const char *msg, const char *left, const char *mid, const char *righ
     ui->dialog.default_right = 1;
     ui->dialog.result = 0;
     ui->dialog_open = 1;
-    modal_run();
+    modal_run(NULL, NULL);
     return ui->dialog.result;
 }
 
@@ -699,7 +852,7 @@ ui_confirm4(const char *msg, const char *b0, const char *b1, const char *b2,
     ui->dialog.esc_result = 1;
     ui->dialog.result = 0;
     ui->dialog_open = 1;
-    modal_run();
+    modal_run(NULL, NULL);
     return ui->dialog.result;
 }
 
@@ -734,7 +887,7 @@ ui_prompt_field(const char *msg, const char *ok, const char *def, char *out, int
     ui->dialog.validate_ctx = ctx;
     ui->dialog.result = 0;
     ui->dialog_open = 1;
-    modal_run();
+    modal_run(NULL, NULL);
     accepted = ui->dialog.result == 2 && out && n > 0;
     if (accepted) {
         strncpy(out, ui->dialog.field, (size_t)n - 1);

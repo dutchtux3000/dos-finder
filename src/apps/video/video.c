@@ -17,13 +17,13 @@
 #include "platform/perf.h"
 #include "ui/finderui.h"
 
-#define VID_W 320
-#define VID_H 326
+#define VID_MIN_W 320
 #define VID_MIN_H 200
 #define VID_NO_MEMORY (-3)
 #define VID_PAD 8
 #define VID_GAP 8
 #define VID_ROW 20
+#define VID_TRANSPORT_H (UI_GROWBOX + UI_BTN_H + VID_PAD + VID_ROW)
 #define VID_GLYPH_PAD 6
 #define VID_THUMB UI_SLIDER_THUMB
 #define VIDEO_PLAY_TOKEN 1u
@@ -39,6 +39,7 @@ typedef struct {
     VideoInfo info;
     uint32_t doc, pos, seek_target;
     int seek_armed;
+    int preset_w, preset_h, window_w, window_h;
     int skipped, pending;
     uint32_t pending_ms, decode_ms;
     char logical[FS_PATH_N];
@@ -637,10 +638,9 @@ start(Movie *m)
         return -1;
     }
     prev = APP_ALLOC_SELECT_OWNER();
-    rc = m->api->open(path, &m->decoder, plat_log);
+    rc = m->api->open(path, &m->decoder, &m->info, plat_log);
     APP_ALLOC_RESTORE_OWNER(prev);
     if (rc) return rc;
-    m->api->get_info(m->decoder, &m->info);
     if (!m->frame) {
         m->frame = plat_block_realloc(NULL, video_frame_bytes(&m->info));
         if (!m->frame) return VID_NO_MEMORY;
@@ -1022,9 +1022,9 @@ wider_glyph(int a, int b)
 }
 
 static Part
-fit_picture(Part port)
+fit_picture(Part port, const VideoFrame *frame)
 {
-    int width = movie.frame->w, height = movie.frame->h;
+    int width = frame->w, height = frame->h;
     int w = port.w, h = port.h;
 
     if (w * height > h * width) {
@@ -1053,13 +1053,22 @@ video_layout(const UiWindow *w, VidLay *lay)
     }
     lay->track_x = cx + VID_PAD;
     /* Leave the bottom right corner free for the standard grow box. */
-    lay->track_y = cy + ch - UI_GROWBOX - UI_BTN_H - VID_PAD - VID_ROW;
+    lay->track_y = cy + ch - VID_TRANSPORT_H;
     lay->port = (Part){lay->track_x + 1, cy + VID_PAD, inner - 2,
                        lay->track_y - VID_GAP - cy - VID_PAD};
     if (ui_get()->fullscreen == w) {
         lay->port = (Part){0, 0, UI_SCREEN_W, UI_SCREEN_H};
     }
-    lay->picture = fit_picture(lay->port);
+    /* Minimum control width can leave extra space around a small movie.
+     * Manual resizing, zoom and fullscreen use the entire available port. */
+    if (!w->zoomed && ui_get()->fullscreen != w && w->w == movie.window_w
+        && w->h == movie.window_h) {
+        lay->picture = (Part){lay->port.x + (lay->port.w - movie.preset_w) / 2,
+                              lay->port.y + (lay->port.h - movie.preset_h) / 2,
+                              movie.preset_w, movie.preset_h};
+    } else {
+        lay->picture = fit_picture(lay->port, movie.frame);
+    }
     lay->track_w = inner;
     lay->play_y = lay->track_y + VID_ROW + VID_PAD;
     mark = wider_glyph(ui_play_glyph_w(), ui_pause_glyph_w());
@@ -1074,6 +1083,55 @@ video_layout(const UiWindow *w, VidLay *lay)
     lay->clock_x =
         lay->track_x + lay->track_w
         - 8 * (11 + (media_ms() >= 6000000ul) + (media_total_ms() >= 6000000ul));
+}
+
+/* Compute the frame before creating the window so the opening outline
+ * matches the same preset used by the Controls menu. */
+static void
+video_size_preset(Movie *m, int cmd)
+{
+    int extra_w = 2 * (UI_FRAME + VID_PAD + 1);
+    int extra_h = 2 * UI_FRAME + UI_TITLEBAR_H + VID_PAD + VID_GAP + VID_TRANSPORT_H;
+    int scale = cmd == CMD_VID_HALF ? 1 : cmd == CMD_VID_NORMAL ? 2 : 4;
+    Part available = {0, 0, UI_SCREEN_W - extra_w,
+                      UI_SCREEN_H - UI_MENUBAR_H - extra_h};
+
+    m->preset_w = (m->frame->w * scale + 1) / 2;
+    m->preset_h = (m->frame->h * scale + 1) / 2;
+    if (m->preset_w > available.w || m->preset_h > available.h) {
+        Part picture = fit_picture(available, m->frame);
+
+        m->preset_w = picture.w;
+        m->preset_h = picture.h;
+    }
+    m->window_w = m->preset_w + extra_w;
+    m->window_h = m->preset_h + extra_h;
+    if (m->window_w < VID_MIN_W) {
+        m->window_w = VID_MIN_W;
+    }
+    if (m->window_h < VID_MIN_H) {
+        m->window_h = VID_MIN_H;
+    }
+}
+
+static void
+apply_video_size(UiWindow *w)
+{
+    if (ui_get()->fullscreen == w) {
+        ui_window_end_fullscreen();
+    }
+    ui_window_raise(g_win);
+    w->zoomed = FINDER_FALSE;
+    ui_window_set_frame(w, w->x, w->y, movie.window_w, movie.window_h);
+    ui_window_clamp_frame(w);
+    invalidate();
+}
+
+void
+video_set_size(int cmd)
+{
+    video_size_preset(&movie, cmd);
+    apply_video_size(&ui_get()->windows[g_win]);
 }
 
 enum { PLAY, STOP, SLIDER, STATUS, CLOCK, PARTS };
@@ -1438,7 +1496,7 @@ video_open_document(const char *logical, uint32_t supplied)
 {
     Movie next = {0};
     UiColorMode mode;
-    char title[UI_TITLE_N];
+    char title[UI_TITLE_N], size_error[UI_MSG_N];
     int rc, idx = g_win;
     UiWindow *w;
     unsigned long started = plat_msec();
@@ -1469,12 +1527,21 @@ video_open_document(const char *logical, uint32_t supplied)
         why = "Unable to load FFMPEG.DXE.";
         goto fail;
     }
+    if (fs_basename(next.logical, title, sizeof(title))) {
+        strcpy(title, "Video Player");
+    }
     rc = start(&next);
     if (rc) {
         if (rc == VID_NO_MEMORY) {
             why = "There is not enough memory.";
         } else if (rc == VIDEO_TOO_LARGE) {
-            why = "This video is too large.";
+            snprintf(size_error, sizeof(size_error),
+                     "%.26s%s is too large.\n"
+                     "This video is %d x %d pixels.\n"
+                     "The maximum is %d x %d pixels.",
+                     title, strlen(title) > 26 ? "..." : "", next.info.width,
+                     next.info.height, VIDEO_MAX_WIDTH, VIDEO_MAX_HEIGHT);
+            why = size_error;
         }
         goto fail;
     }
@@ -1482,12 +1549,12 @@ video_open_document(const char *logical, uint32_t supplied)
         why = "This video needs 15-bit color or more.";
         goto fail;
     }
-    if (fs_basename(next.logical, title, sizeof(title))) {
-        strcpy(title, "Video Player");
-    }
+    video_size_preset(&next, CMD_VID_NORMAL);
     if (idx < 0) {
-        idx = app_window_create(UI_WK_DIALOG, title, (UI_SCREEN_W - VID_W) / 2,
-                                (UI_SCREEN_H - VID_H) / 2, VID_W, VID_H);
+        idx = app_window_create(UI_WK_DIALOG, title, (UI_SCREEN_W - next.window_w) / 2,
+                                UI_MENUBAR_H
+                                    + (UI_SCREEN_H - UI_MENUBAR_H - next.window_h) / 2,
+                                next.window_w, next.window_h);
         if (idx < 0) goto fail;
         if (app_module_bind_window(idx)) {
             ui_window_destroy(idx);
@@ -1524,7 +1591,7 @@ video_open_document(const char *logical, uint32_t supplied)
     strcpy(w->title, title);
     w->model = &movie;
     w->has_grow = w->has_zoom = FINDER_TRUE;
-    w->min_w = VID_W;
+    w->min_w = VID_MIN_W;
     w->min_h = VID_MIN_H;
     w->context_tag = HELP_VIDEO;
     w->draw_content = draw_video;
@@ -1536,12 +1603,11 @@ video_open_document(const char *logical, uint32_t supplied)
     g_dragging = g_down = g_over = FINDER_FALSE;
     video_publish(movie.logical, &movie.info);
     update_palette();
-    ui_window_raise(idx);
+    apply_video_size(w);
     playing = FINDER_TRUE;
     stopped = FINDER_FALSE;
     running = FINDER_FALSE;
     apply_focus_hold();
-    invalidate();
     ui_cursor_end_wait();
     plat_log_step(started, "video open %s: %dx%d", logical, movie.info.width,
                   movie.info.height);

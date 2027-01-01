@@ -12,6 +12,8 @@ typedef struct {
     int loaded;
 } AppStorage;
 
+/* Resolve and create the bundle AppData directory. */
+int app_storage_directory(const char *id, char *out, uint32_t size);
 int app_storage_get(AppStorage *, const char *, const char *, char *, uint32_t);
 int app_storage_set(AppStorage *, const char *, const char *, const char *);
 int app_storage_commit(AppStorage *, const char *);

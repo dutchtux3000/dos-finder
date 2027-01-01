@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 DOS Finder contributors
+Copyright (c) 2026-2027 DOS Finder contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -74,10 +74,15 @@ library. It is public domain (Unlicense). The notice is in
 third_party/zip/miniz.h.
 
 stb_image 2.30 by Sean Barrett and contributors decodes BMP,
-JPEG, PNG, GIF, and TGA pictures. It is public domain or MIT.
+PNG, GIF, TGA, PIC, and PSD pictures. It is public domain or MIT.
 The notice is third_party/stb/stb_image.h.
 https://github.com/nothings/stb
 PCX pictures are decoded by DOS Finder.
+
+JPEG pictures use IJG libjpeg 10. This software is based in part on
+the work of the Independent JPEG Group.
+See third_party/libjpeg/README for license and warranty terms.
+https://ijg.org/
 
 libtiff 4.7.2 by Sam Leffler and Silicon Graphics decodes TIFF
 pictures (.TIF and .TIFF). The notice, including the LZW

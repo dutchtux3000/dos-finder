@@ -84,7 +84,8 @@ audio_init(Video *p)
     par = p->format->streams[index]->codecpar;
     channels = par->ch_layout.nb_channels;
     rate = par->sample_rate;
-    if ((par->codec_id != AV_CODEC_ID_MP2 && par->codec_id != AV_CODEC_ID_PCM_S16LE
+    if ((par->codec_id != AV_CODEC_ID_MP2 && par->codec_id != AV_CODEC_ID_MP3
+         && par->codec_id != AV_CODEC_ID_PCM_S16LE
          && par->codec_id != AV_CODEC_ID_PCM_U8)
         || channels < 1 || channels > 2 || rate < 8000 || rate > 48000)
         return;
@@ -211,10 +212,12 @@ audio_packet(Video *p, AVPacket *packet)
             av_frame_unref(p->samples);
         }
     }
-    /* An MPEG seek can land in the middle of an MP2 frame. Discard
+    /* An MPEG seek can land in the middle of an MP2 or MP3 frame. Discard
      * only broken leading packets while finding a complete header. */
     if (rc == AVERROR_INVALIDDATA && p->seek_ms && !p->have_origin
-        && p->sound->codec_id == AV_CODEC_ID_MP2 && p->preroll_errors++ < 4) {
+        && (p->sound->codec_id == AV_CODEC_ID_MP2
+            || p->sound->codec_id == AV_CODEC_ID_MP3)
+        && p->preroll_errors++ < 4) {
         avcodec_flush_buffers(p->sound);
         return;
     }
@@ -421,7 +424,8 @@ mpeg_duration(Video *p)
 }
 
 static int
-video_open(const char *path, Video **out, void (*log)(const char *, ...))
+video_open(const char *path, Video **out, VideoInfo *info,
+           void (*log)(const char *, ...))
 {
     const AVCodec *decoder;
     AVStream *stream;
@@ -464,7 +468,10 @@ video_open(const char *path, Video **out, void (*log)(const char *, ...))
     p->info.width = stream->codecpar->width;
     p->info.height = stream->codecpar->height;
     if (p->info.width < 1 || p->info.height < 1) goto fail;
-    if (p->info.width > 640 || p->info.height > 480) {
+    if (p->info.width > VIDEO_MAX_WIDTH || p->info.height > VIDEO_MAX_HEIGHT) {
+        if (info) {
+            *info = p->info;
+        }
         error = VIDEO_TOO_LARGE;
         goto fail;
     }
@@ -500,7 +507,9 @@ video_open(const char *path, Video **out, void (*log)(const char *, ...))
         goto fail;
     }
     p->codec->thread_count = 1;
-    p->codec->max_pixels = 640 * 480;
+    /* FFmpeg checks the stride-aligned width (up to 64 pixels) here.
+     * The source dimensions are checked separately before codec setup. */
+    p->codec->max_pixels = FFALIGN(VIDEO_MAX_WIDTH, 64) * VIDEO_MAX_HEIGHT;
     p->codec->idct_algo = FF_IDCT_SIMPLE;
     p->codec->err_recognition = AV_EF_EXPLODE;
     if (decoder->id == AV_CODEC_ID_MPEG1VIDEO) {
@@ -516,6 +525,9 @@ video_open(const char *path, Video **out, void (*log)(const char *, ...))
 
         snprintf(p->info.audio_codec, sizeof(p->info.audio_codec), "%s",
                  avcodec_get_name(par->codec_id));
+    }
+    if (info) {
+        *info = p->info;
     }
     *out = p;
     return 0;
@@ -562,7 +574,7 @@ convert(Video *p, VideoFrame *out)
 {
     AVFrame *f = p->frame;
     const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(f->format);
-    uint16_t row[3][640];
+    uint16_t row[3][VIDEO_MAX_WIDTH];
     int x, y, c, rgb, pal, full;
     unsigned char *dst = out->pixels;
 

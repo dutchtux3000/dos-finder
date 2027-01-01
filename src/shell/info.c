@@ -12,6 +12,8 @@
 #include <time.h>
 #include "ui/finderui.h"
 #include "fs/fs.h"
+#include "fs/description.h"
+#include "shell/connections.h"
 #include "platform/plat.h"
 #include "shell/app.h"
 #include "apps/editor/editor.h"
@@ -46,6 +48,8 @@
 #define INFO_GROUP_H 62
 /* Keep the established clearance between the last group and the frame. */
 #define INFO_BOTTOM_PAD 17
+#define INFO_COMMENT_TOP 12
+#define INFO_COMMENT_BOTTOM 10
 #define INFO_VIDEO_ROWS 5
 #define INFO_SOUND_BASE_ROWS 2
 #define INFO_SOUND_MAX_ROWS 5
@@ -57,6 +61,13 @@ static const char *k_attr_name[INFO_ATTR_N] = {"Read only", "Hidden", "System",
                                                "Archive"};
 
 typedef struct {
+    FsDescription saved;
+    UiTextArea area;
+    int saving;
+} InfoComment;
+
+typedef struct {
+    InfoComment *comment;
     int tag;
     int in_use;
     int remote;
@@ -293,7 +304,6 @@ fill_track(InfoWin *inf, int letter, int number)
     inf->modified = 0;
     inf->modified_date_only = 0;
     inf->pressed = -1;
-    inf->attr_focus = 0;
     inf->over = 0;
     copy_text(inf->size_line, (int)sizeof(inf->size_line), "-");
     copy_text(inf->track_len, (int)sizeof(inf->track_len), "-");
@@ -769,7 +779,7 @@ sound_fields(const SndInfo *sound)
 }
 
 static int
-info_outer_height(const InfoWin *inf)
+info_base_height(const InfoWin *inf)
 {
     int bottom;
 
@@ -786,6 +796,269 @@ info_outer_height(const InfoWin *inf)
         bottom = INFO_GEN_Y + info_general_h(inf);
     }
     return UI_TITLEBAR_H + 2 * UI_FRAME + bottom + INFO_BOTTOM_PAD;
+}
+
+static int
+remote_description(InfoWin *inf, FsDescription *d)
+{
+    FtpSession *session;
+    FolderModel *model;
+    char remote[FTP_FILE_PATH_N];
+    int i, err = 0;
+
+    session = app_connection_session(connection_path_id(inf->path));
+    if (!session) {
+        return 0;
+    }
+    model = fs_model_acquire(inf->path);
+    if (!model) {
+        return ENOMEM;
+    }
+    for (i = 0; i < model->listing.n; i++) {
+        const FolderRecord *entry = &model->listing.ents[i];
+        FILE *file;
+
+        if ((entry->attr & FS_ATTR_DIR) || plat_pathcasecmp(entry->label, DESC_NAME)) {
+            continue;
+        }
+        d->present = 1;
+        if (entry->size > 1024UL * 1024) {
+            err = EFBIG;
+            break;
+        }
+        if (ftp_child_path(remote, sizeof(remote), connection_path_remote(inf->path),
+                           entry->label)) {
+            err = ENAMETOOLONG;
+            break;
+        }
+        file = tmpfile();
+        if (!file) {
+            err = errno;
+            break;
+        }
+        err = ftp_transfer(session, remote, file, 0, entry->size, DESC_NAME, NULL);
+        if (!err && fseek(file, 0, SEEK_SET)) {
+            err = EIO;
+        }
+        if (!err) {
+            err = desc_read_stream(file, inf->name, d);
+        }
+        fclose(file);
+        break;
+    }
+    fs_model_release(model);
+    return err;
+}
+
+static int
+comment_dirty(const InfoWin *inf)
+{
+    return inf->comment && inf->comment->saved.editable
+           && strcmp(inf->comment->saved.text, inf->comment->area.text);
+}
+
+static void
+load_comment(InfoWin *inf)
+{
+    InfoComment *c;
+    int err;
+
+    if (comment_dirty(inf) || inf->show_track
+        || (!inf->remote
+            && (path_is_root(inf->path)
+                || fs_cd_cached_audio(fs_volume_of(inf->path))))) {
+        return;
+    }
+    c = calloc(1, sizeof(*c));
+    if (!c) {
+        ui_error(fs_err_text(ENOMEM));
+        return;
+    }
+    err = inf->remote ? remote_description(inf, &c->saved)
+                      : desc_load(inf->path, &c->saved);
+    free(inf->comment);
+    inf->comment = NULL;
+    if (err) {
+        c->saved.editable = 0;
+        strcpy(c->saved.text, "Cannot read DESCRIPT.ION.");
+    }
+    if (!c->saved.present && !c->saved.editable
+        && (inf->remote || fs_zip_is_inside(inf->path)
+            || !plat_local_drive(fs_volume_of(inf->path)))) {
+        free(c);
+        inf->attr_focus = 0;
+        return;
+    }
+    inf->comment = c;
+    ui_area_set(&c->area, c->saved.text, !c->saved.editable);
+    if (!inf->show_attrs) {
+        inf->attr_focus = INFO_ATTR_N;
+    }
+}
+
+static int
+save_comment(InfoWin *inf, int closing)
+{
+    int err;
+    InfoComment *c = inf->comment;
+
+    if (!comment_dirty(inf)) {
+        return FINDER_TRUE;
+    }
+    if (c->saving) {
+        return FINDER_FALSE;
+    }
+    c->saving = 1;
+    for (;;) {
+        const char *reason;
+        char msg[192];
+
+        err = desc_save(inf->path, &c->saved, c->area.text);
+        if (!err) {
+            app_folder_entry_changed(inf->path);
+            break;
+        }
+        reason = err == EBUSY   ? "The item or its comment changed."
+                 : err == EFBIG ? "The comment record exceeds 4096 bytes."
+                                : fs_err_text(err);
+
+        snprintf(msg, sizeof(msg), "Cannot save comment for %.50s.\n%.100s", inf->name,
+                 reason);
+        if (closing) {
+            int answer = ui_confirm3(msg, "Discard", "Cancel", "Retry");
+
+            if (answer == 2) {
+                continue;
+            }
+            if (answer == 1) {
+                ui_area_set(&c->area, c->saved.text, 0);
+                err = 0;
+            }
+        } else {
+            ui_error(msg);
+        }
+        break;
+    }
+    c->saving = 0;
+    return !err;
+}
+
+int
+app_info_save_all(void)
+{
+    int i;
+
+    for (i = 0; i < INFO_MAX; i++) {
+        if (g_info[i].in_use && !save_comment(&g_info[i], FINDER_TRUE)) {
+            return FINDER_FALSE;
+        }
+    }
+    return FINDER_TRUE;
+}
+
+static void
+info_deactivate(UiWindow *w)
+{
+    InfoWin *inf = info_of(w);
+
+    if (inf) {
+        save_comment(inf, FINDER_FALSE);
+    }
+}
+
+static int
+comment_height(const InfoWin *inf)
+{
+    int available =
+        UI_SCREEN_H - UI_MENUBAR_H - UI_SHADOW - info_base_height(inf) - INFO_GROUP_GAP;
+    /* Six 10 px rows, with 3 px above and below the text. */
+    int height = INFO_COMMENT_TOP + 6 * 10 + 6 + INFO_COMMENT_BOTTOM;
+
+    while (height > available && height > 48) {
+        height -= 10;
+    }
+    return height;
+}
+
+static int
+info_outer_height(const InfoWin *inf)
+{
+    return info_base_height(inf)
+           + (inf->comment ? INFO_GROUP_GAP + comment_height(inf) : 0);
+}
+
+static UiBox
+comment_box(const UiWindow *w, const InfoWin *inf)
+{
+    int x, y, width, height, h = comment_height(inf);
+    UiBox box = {0};
+
+    ui_window_content_rect(w, &x, &y, &width, &height);
+    box.x = x + INFO_PAD + 10;
+    box.y = y + height - INFO_BOTTOM_PAD - h + INFO_COMMENT_TOP;
+    box.w = width - 2 * (INFO_PAD + 10);
+    box.h = h - INFO_COMMENT_TOP - INFO_COMMENT_BOTTOM;
+    return box;
+}
+
+static int
+info_ibeam(UiWindow *w, int x, int y)
+{
+    InfoWin *inf = info_of(w);
+
+    return inf && inf->comment
+           && ui_area_ibeam(&inf->comment->area, comment_box(w, inf), x, y);
+}
+
+static int
+info_wheel(UiWindow *w, int x, int y, int dx, int dy)
+{
+    InfoWin *inf = info_of(w);
+    UiBox box;
+
+    (void)dx;
+    if (!inf || !inf->comment) {
+        return 0;
+    }
+    box = comment_box(w, inf);
+    if (x < box.x || x >= box.x + box.w || y < box.y || y >= box.y + box.h) {
+        return 0;
+    }
+    ui_area_wheel(&inf->comment->area, box, dy);
+    ui_invalidate_window(w);
+    return 1;
+}
+
+static const UiTextField *
+info_edit_field(const UiWindow *w)
+{
+    InfoWin *inf = info_of(w);
+
+    return inf && inf->comment && inf->attr_focus == INFO_ATTR_N
+               ? &inf->comment->area.field
+               : NULL;
+}
+
+static int
+info_key(UiWindow *w, GrEvent *ev)
+{
+    InfoWin *inf = info_of(w);
+
+    if (!inf || !inf->comment) {
+        return 0;
+    }
+    if (ev->p1 == GrKey_Control_S && !(ev->kbstat & GRKBS_ALT)) {
+        save_comment(inf, FINDER_FALSE);
+        return 1;
+    }
+    if (!info_edit_field(w) || ui_tab_direction(ev)) {
+        return 0;
+    }
+    if (!ui_area_event(&inf->comment->area, comment_box(w, inf), ev)) {
+        return 0;
+    }
+    ui_invalidate_window(w);
+    return 1;
 }
 
 static void
@@ -857,6 +1130,7 @@ codec_label(const char *name)
                   {"indeo3", "Indeo 3"},
                   {"flic", "FLIC"},
                   {"mp2", "MP2"},
+                  {"mp3", "MP3"},
                   {"pcm_u8", "PCM 8-bit"},
                   {"pcm_s16le", "PCM 16-bit"},
                   {"pcm_s24le", "PCM 24-bit"}};
@@ -959,6 +1233,17 @@ draw_info(UiWindow *w)
     draw_sound(w, inf);
     draw_video_info(w, inf);
     draw_track(w, inf);
+    if (inf->comment) {
+        UiBox box = comment_box(w, inf);
+
+        ui_draw_group_font(gx, box.y - INFO_COMMENT_TOP, gw, comment_height(inf),
+                           inf->comment->saved.editable ? "Comment"
+                                                        : "Comment (read only)",
+                           &GrFont_PC8x8);
+        ui_area_draw(&inf->comment->area, box,
+                     info_edit_field(w) != NULL
+                         && ui_window_front() == (int)(w - ui_get()->windows));
+    }
 }
 
 static void
@@ -1013,6 +1298,9 @@ toggle_attr(InfoWin *inf, int which)
         inf->attrs = got & PLAT_ATTR_MASK;
     } else {
         inf->attrs = attrs & PLAT_ATTR_MASK;
+    }
+    if (bit == PLAT_ATTR_HIDDEN) {
+        app_folder_entry_changed(inf->path);
     }
     if (bit == PLAT_ATTR_RDONLY) {
         editor_sync_lock(inf->path, (inf->attrs & PLAT_ATTR_RDONLY) ? 1 : 0);
@@ -1082,16 +1370,28 @@ info_event(UiWindow *w, GrEvent *ev)
     InfoWin *inf;
     int step;
 
+    inf = info_of(w);
+    if (!inf) return 0;
     if (ev->type == GREV_KEY) {
-        inf = info_of(w);
-        if (inf == NULL || !inf->show_attrs) return 1;
+        int count = INFO_ATTR_N + (inf->comment != NULL);
+
+        if (!inf->show_attrs) return 1;
         step = ui_tab_direction(ev);
         if (step != 0) {
-            inf->attr_focus = (inf->attr_focus + step + INFO_ATTR_N) % INFO_ATTR_N;
+            inf->attr_focus = (inf->attr_focus + step + count) % count;
             ui_invalidate_window(w);
         } else if (ev->p1 == ' ' || ev->p1 == GrKey_Return || ev->p1 == '\r') {
             toggle_attr(inf, inf->attr_focus);
         }
+        return 1;
+    }
+    if (inf->comment && ui_area_event(&inf->comment->area, comment_box(w, inf), ev)) {
+        inf->attr_focus = INFO_ATTR_N;
+        if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
+            ui_get()->tracking = UI_TRACK_BTN;
+            ui_get()->track_win = (int)(w - ui_get()->windows);
+        }
+        ui_invalidate_window(w);
         return 1;
     }
     if (ev->type == GREV_MOUSE && ev->p1 == GRMOUSE_LB_PRESSED) {
@@ -1116,6 +1416,9 @@ info_close(UiWindow *w)
 
     inf = info_of(w);
     if (inf != NULL) {
+        if (!save_comment(inf, FINDER_TRUE)) return 0;
+        free(inf->comment);
+        inf->comment = NULL;
         inf->in_use = 0;
         w->model = NULL;
     }
@@ -1140,8 +1443,8 @@ place_info(int *x, int *y, int height)
     if (*x + UI_INFO_W > UI_SCREEN_W) {
         *x = UI_SCREEN_W - UI_INFO_W;
     }
-    if (*y + height > UI_SCREEN_H) {
-        *y = UI_SCREEN_H - height;
+    if (*y + height + UI_SHADOW > UI_SCREEN_H) {
+        *y = UI_SCREEN_H - height - UI_SHADOW;
     }
     if (*x < 0) {
         *x = 0;
@@ -1182,8 +1485,8 @@ refresh_info_frame(UiWindow *w, const InfoWin *inf)
         return;
     }
     y = w->y;
-    if (y + height > UI_SCREEN_H) {
-        y = UI_SCREEN_H - height;
+    if (y + height + UI_SHADOW > UI_SCREEN_H) {
+        y = UI_SCREEN_H - height - UI_SHADOW;
     }
     w->min_h = height;
     ui_window_set_frame(w, w->x, y, w->w, height);
@@ -1222,7 +1525,9 @@ show_info(const char *logical, const FolderRecord *record)
         if (e != 0) {
             ui_zoom_cancel();
             ui_error(fs_err_text(e));
+            if (comment_dirty(inf)) return;
             if (inf != NULL) {
+                free(inf->comment);
                 inf->in_use = 0;
             }
             w->model = NULL;
@@ -1230,6 +1535,7 @@ show_info(const char *logical, const FolderRecord *record)
             return;
         }
         ui_zoom_cancel();
+        load_comment(inf);
         refresh_info_frame(w, inf);
         ui_window_raise(idx);
         ui_invalidate_window(w);
@@ -1249,10 +1555,12 @@ show_info(const char *logical, const FolderRecord *record)
         ui_error(fs_err_text(e));
         return;
     }
+    load_comment(inf);
     height = info_outer_height(inf);
     place_info(&x, &y, height);
     idx = app_window_create(UI_WK_DIALOG, "Info", x, y, UI_INFO_W, height);
     if (idx < 0) {
+        free(inf->comment);
         inf->in_use = 0;
         ui_zoom_cancel();
         return;
@@ -1269,6 +1577,11 @@ show_info(const char *logical, const FolderRecord *record)
     w->draw_content = draw_info;
     w->event_content = info_event;
     w->close_query = info_close;
+    w->deactivate = info_deactivate;
+    w->edit_field = info_edit_field;
+    w->capture_key = info_key;
+    w->ibeam_at = info_ibeam;
+    w->on_wheel = info_wheel;
     w->location = info_location;
     ui_invalidate_window(w);
 }
@@ -1304,6 +1617,7 @@ app_info_refresh_volume(int letter)
         if (fill_info_shown(inf, inf->path) != 0) {
             continue;
         }
+        load_comment(inf);
         refresh_info_frame(&ui->windows[i], inf);
         ui_invalidate_window(&ui->windows[i]);
     }

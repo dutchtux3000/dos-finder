@@ -46,8 +46,9 @@ same. A picture can use more memory than its file takes up on disk.
 Start Finder with **--log** (**/log** on DOS) to write that same
 allocated total into FINDER.LOG at each picture-load step. Each of
 those lines ends with **used=** and the kilobyte count. A JPEG also
-records each large buffer as it is taken and released: the color
-planes, a progressive coefficient image, the screen pixels, and a
-full raster when one is built. Replacing a picture also records the
+records the decoded dimensions, scale, screen buffer size and
+decoder release. Backing file sizes describe temporary disk space
+and do not count toward the memory total. A JPEG reuse line means
+Finder used saved data to zoom without reading the original file again. Replacing a picture also records the
 release of the one on screen before the next file is decoded. The
 on-screen meter is still not copied into the log.

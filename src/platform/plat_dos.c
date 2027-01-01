@@ -188,7 +188,7 @@ plat_init(void)
      * Those read the file or rescan the directory. The root time stays
      * on: Get Info shows it for a drive. */
     _djstat_flags |= _STAT_INODE | _STAT_EXEC_MAGIC | _STAT_DIRSIZE | _STAT_WRITEBIT;
-    /* Ctrl+0, 1, 3, and 4 never reach the BIOS keyboard buffer.
+    /* Normalize Ctrl+0, Ctrl+1 and Ctrl+3 through Ctrl+9.
      * The hook stores them the way Ctrl+2 already arrives.
      * Ctrl+[ and Ctrl+] are stored as scans 0xD0 and 0xD1 so they
      * are not Escape and Alt+]. */
@@ -1097,20 +1097,23 @@ int
 plat_set_attrs(const char *host, int attrs)
 {
 #ifdef __DJGPP__
-    int a;
+    int bits, e;
 
     if (host == NULL) {
         return -1;
     }
-    a = _chmod(host, 0);
-    if (a < 0) {
-        return errno ? errno : -1;
+    /* A folder's current attribute includes the directory bit. Passing
+     * that bit back makes INT 21h AX=4301h and DOSLFN AX=7143h BL=1
+     * fail with access denied. Those calls keep the directory bit when
+     * the request contains only the user bits. */
+    bits = attrs & PLAT_ATTR_MASK;
+    if (_chmod(host, 1, bits) < 0) {
+        e = errno ? errno : -1;
+    } else {
+        e = 0;
     }
-    a = (a & ~PLAT_ATTR_MASK) | (attrs & PLAT_ATTR_MASK);
-    if (_chmod(host, 1, a) < 0) {
-        return errno ? errno : -1;
-    }
-    return 0;
+    plat_log("set attrs %s 0x%02x: %d", host, bits, e);
+    return e;
 #else
     (void)host;
     (void)attrs;
@@ -1811,4 +1814,45 @@ plat_dosbox_rescan(int letter)
     (void)letter;
     return 0;
 #endif
+}
+
+int
+plat_local_drive(int letter)
+{
+    __dpmi_regs regs = {0};
+
+    if (plat_drive_kind(letter) == PLAT_DRIVE_CDROM) return 0;
+    regs.x.ax = 0x4409;
+    regs.h.bl = toupper((unsigned char)letter) - 'A' + 1;
+    __dpmi_int(0x21, &regs);
+    return !(regs.x.flags & 1) && !(regs.x.dx & 0x1000);
+}
+
+int
+plat_find_sidecar(const char *dir, char *spelling)
+{
+    (void)dir;
+    (void)spelling;
+    return 0;
+}
+
+/* DOS 4+ Get Media ID. Unformatted and pre-4.0 volumes may have no ID. */
+unsigned long
+plat_floppy_serial(int letter)
+{
+    __dpmi_regs regs = {0};
+    unsigned long serial = 0;
+    unsigned char record[25] = {0};
+
+    if (letter != 'A' && letter != 'B') return 0;
+    dosmemput(record, sizeof(record), __tb);
+    regs.x.ax = 0x6900;
+    regs.h.bl = letter - 'A' + 1;
+    regs.x.ds = (unsigned short)(__tb >> 4);
+    regs.x.dx = (unsigned short)(__tb & 15);
+    __dpmi_int(0x21, &regs);
+    if (!(regs.x.flags & 1)) {
+        dosmemget(__tb + 2, sizeof(serial), &serial);
+    }
+    return serial;
 }

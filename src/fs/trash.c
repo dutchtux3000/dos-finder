@@ -6,14 +6,15 @@
 #include <string.h>
 #include <sys/stat.h>
 #include "fs/fs.h"
+#include "fs/description.h"
 #include "platform/plat.h"
 
 /* Each connected hard disk can have X:/TRASH. The folder is created at
  * that drive root when an item is placed there, not at startup.
- * TRASH.MAP and TRASH.TMP live in that folder. A folder window, the
- * Trash count, and Empty Trash skip those names. A file already using
- * one of them is kept under another name. Floppy disks and CD-ROM drives
- * have neither. A map left at the disk root is moved into the folder.
+ * TRASH.MAP, TRASH.TMP and an optional DESCRIPT.ION live there. Folder
+ * windows, the Trash count and Empty Trash skip these names. An incoming
+ * file with a reserved name gets another name. Only hard disks have Trash.
+ * A map left at the disk root is moved into the folder.
  * DOS rename does not replace an existing file: the map is written to
  * TRASH.TMP, the old map is removed, then the temp is renamed. */
 
@@ -255,7 +256,8 @@ fs_trash_private_name(const char *name)
 {
     return name != NULL
            && (plat_pathcasecmp(name, "TRASH.MAP") == 0
-               || plat_pathcasecmp(name, "TRASH.TMP") == 0);
+               || plat_pathcasecmp(name, "TRASH.TMP") == 0
+               || plat_pathcasecmp(name, DESC_NAME) == 0);
 }
 
 void

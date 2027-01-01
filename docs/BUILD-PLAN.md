@@ -65,7 +65,7 @@ Step 2 is **chrome**, not a live filesystem. Acceptance: [specs/02-ui-library.md
 
 - **Files:** `src/ui/{ui_window.c,ui_scroll.c}`, optional `ui_cursor.c`
 - **Depends on:** PR4
-- **Done when:** striped vs inactive title, close, grow, thumb formula, dummy content; 9th folder / 17th window Alert “Too many windows to open.”
+- **Done when:** striped vs inactive title, close, grow, thumb formula, dummy content; 17th folder / 33rd window Alert “Too many windows to open.”
 
 ### PR7 — Desktop icon layer
 

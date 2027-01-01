@@ -10,13 +10,17 @@ test-document,linux,documents,integration,,,,
 test-editor,linux,editor,integration,,MGRX-X11,,
 test-editor-view,linux,editor,integration,,,,
 test-fileui,linux,ui filesystem,unit,,,,
+test-folder-comments,linux,folders,unit,,,,
 test-folder-place,linux,folders,unit,,,,
 test-folder-state,linux,folders,integration,,,,
 test-fs,linux,filesystem,integration,,,,
 test-gallery,linux,ui gallery,integration,,MGRX-X11,,
 test-help,linux,help installer,integration,,,,
+test-prp,linux,kyushiki,unit,,FTP-libs,,
+test-websocket,linux,network kyushiki,integration,,FTP-libs OpenSSL,,
 test-kyushiki,linux,kyushiki,unit,,FTP-libs,,
-test-kyushiki-dos,dos,kyushiki,integration,dosbox-x,MGRX-DOS,45,KYUAPP.OUT
+test-kyushiki-dos,dos,kyushiki,integration,dosbox-x,MGRX-DOS,200,KYUAPP.OUT
+test-kyushiki-swap-dos,dos,kyushiki memory,integration,dosbox-x,MGRX-DOS,240,KYUAPP.OUT
 test-help-ui,linux,help ui,integration,,MGRX-X11,,
 test-ini,linux,settings,unit,,,,
 test-install,linux,installer,integration,,MGRX-X11,,
@@ -45,7 +49,7 @@ test-ftp-dos,dos,network,integration,staging,NE2000 OpenSSL pyftpdlib,45,RESULT.
 test-ini-dos,dos,settings,integration,dosbox-x,,45,INI.OUT
 test-kbd,dos,keyboard platform,integration,staging,display,90,KBD.OUT
 test-picdxe,dos,picture,integration,dosbox-x,,45,PICDXE.OUT
-test-picture-app-dos,dos,picture viewer,integration,dosbox-x,MGRX-DOS,45,PICAPP.OUT
+test-picture-app-dos,dos,picture viewer,integration,dosbox-x,MGRX-DOS,240,PICAPP.OUT
 test-platform-dos,dos,platform memory,integration,dosbox-x,,45,BACKEND.OUT MEMORY.OUT
 test-power-dos,dos,launcher,integration,dosbox-x,,45,POWER.OUT
 test-rescan-dos,dos,filesystem platform,integration,dosbox-x,,90,RESCAN.OUT

@@ -48,12 +48,11 @@ dismiss_alert(void)
 }
 
 static void
-wait_for_slideshow_pointer(const char *label)
+wait_for_slideshow_pointer(long started, const char *label)
 {
     GrEvent ev;
-    long started, until, elapsed;
+    long until, elapsed;
 
-    started = ui_now_ms();
     until = started + 7000;
     do {
         ui_wait_event(&ev, until);
@@ -75,12 +74,16 @@ test_slideshow_cursor(void)
 {
     UiState *ui;
     GrEvent ev;
+    long started;
 
     ui = ui_get();
     menus_handle_command(CMD_PIC_SLIDESHOW_10);
+    /* The idle timer is already running while the first frame paints. */
+    started = ui_now_ms();
     ui_frame();
     check(GrMouseCursorIsDisplayed(), "slideshow starts with a visible pointer");
-    wait_for_slideshow_pointer("the idle pointer hides after about five seconds");
+    wait_for_slideshow_pointer(started,
+                               "the idle pointer hides after about five seconds");
     ui_mark_dirty();
     ui_frame();
     check(!GrMouseCursorIsDisplayed(), "a slideshow redraw keeps the pointer hidden");
@@ -101,8 +104,9 @@ test_slideshow_cursor(void)
     ev.p2 = ui->mouse_x + 1;
     ev.p3 = ui->mouse_y;
     ui_dispatch(&ev);
+    started = ui_now_ms();
     check(GrMouseCursorIsDisplayed(), "pointer movement restores the arrow");
-    wait_for_slideshow_pointer("mouse movement starts a fresh idle timeout");
+    wait_for_slideshow_pointer(started, "mouse movement starts a fresh idle timeout");
     menus_handle_command(CMD_PIC_SLIDESHOW_STOP);
     check(ui->fullscreen != NULL && GrMouseCursorIsDisplayed(),
           "stopping restores the pointer and leaves the picture fullscreen");
@@ -668,6 +672,189 @@ main(int argc, char **argv)
         ui_close_window(folder);
     }
     check(app_set_video(640, 480, 8) == FINDER_TRUE, "restore 640x480 for Open With");
+    {
+        const unsigned long target_k = 184ul * 1024;
+        PlatMemStats stats;
+        void *reserve = NULL;
+
+        /* Leave the reported virtual budget of the original DOS case.
+         * The block header fits inside the final page. */
+        plat_mem_stats(&stats);
+        if (stats.have_virtual_available && stats.virtual_available_k > target_k) {
+            reserve = plat_block_alloc_pages(
+                (stats.virtual_available_k - target_k) * 1024ul - 128ul);
+            plat_mem_stats(&stats);
+        }
+        fprintf(report, "JPEG guest RAM %lu KiB, available virtual %lu KiB\n",
+                stats.physical_k, stats.virtual_available_k);
+        check(stats.physical_k == 65536 && stats.have_virtual_available
+                  && stats.virtual_available_k <= target_k,
+              "JPEG opens within the 64 MiB RAM and 184 MiB virtual budget");
+        local = picture_open_path("C:/JPEG/LARGE.JPG");
+        plat_block_free(reserve);
+    }
+    check(window_matches(local, "C:/JPEG/LARGE.JPG", PIC_ZOOM_FIT),
+          "5464 x 8192 progressive JPEG opens fitted");
+    if (local >= 0) {
+        unsigned long started;
+        int hidden, cx, cy, cw, ch;
+        UiWindow *window = &ui->windows[local];
+        unsigned long long before = plat_block_direct_bytes(), after;
+
+        picture_get_info("C:/JPEG/LARGE.JPG", &info);
+        check(info.width == 5464 && info.height == 8192,
+              "preview keeps original dimensions");
+        hidden = rename("C:/JPEG/LARGE.JPG", "C:/JPEG/LARGE.BAK") == 0;
+        check(hidden, "close the source before reusing progressive coefficients");
+        started = plat_msec();
+        picture_set_zoom(PIC_ZOOM_HALF);
+        ui_clip_reset();
+        window->draw_content(window);
+        after = plat_block_direct_bytes();
+        fprintf(report, "Large JPEG half-size with draw %lu ms, extra %ld bytes\n",
+                plat_msec() - started, (long)(after - before));
+        check(after > before && after - before < 2ul * 1024 * 1024,
+              "half-size holds the viewport within two extra MiB");
+        started = plat_msec();
+        window->scroll_y = 32;
+        window->draw_content(window);
+        fprintf(report, "Large JPEG scroll 32 rows with draw %lu ms\n",
+                plat_msec() - started);
+        started = plat_msec();
+        window->scroll_y = 0;
+        window->draw_content(window);
+        fprintf(report, "Large JPEG scroll back with draw %lu ms\n",
+                plat_msec() - started);
+        check(window_matches(local, "C:/JPEG/LARGE.JPG", PIC_ZOOM_HALF)
+                  && ui->windows[local].content_w == 2732
+                  && ui->windows[local].content_h == 4096,
+              "half-size uses disk-backed coefficients without reopening the JPEG");
+        check(plat_block_direct_bytes() == after, "scrolling reuses the viewport");
+        picture_set_zoom(PIC_ZOOM_FULL);
+        ui_window_content_rect(window, &cx, &cy, &cw, &ch);
+        window->scroll_x = window->content_w - cw;
+        window->scroll_y = window->content_h - ch;
+        window->draw_content(window);
+        menus_handle_command(CMD_PIC_ROT_CW);
+        window->draw_content(window);
+        check(window->content_w == 8192 && window->content_h == 5464,
+              "full size rotates while the source is unavailable");
+        menus_handle_command(CMD_PIC_FULLSCREEN);
+        window->draw_content(window);
+        menus_handle_command(CMD_PIC_FULLSCREEN);
+        window->draw_content(window);
+        check(!ui->fullscreen && plat_block_direct_bytes() > before,
+              "fullscreen returns to cached full-size detail");
+        if (hidden) {
+            check(rename("C:/JPEG/LARGE.BAK", "C:/JPEG/LARGE.JPG") == 0,
+                  "restore large JPEG fixture");
+        }
+        ui_close_window(local);
+    }
+    app_module_collect();
+    check(plat_block_direct_bytes() == baseline, "large JPEG releases pages");
+    local = picture_open_path("C:/JPEG/BASE.JPG");
+    check(window_matches(local, "C:/JPEG/BASE.JPG", PIC_ZOOM_FIT),
+          "large baseline JPEG opens fitted");
+    if (local >= 0) {
+        UiWindow *window = &ui->windows[local];
+        unsigned long long before = plat_block_direct_bytes(), after;
+        unsigned long started;
+        int cx, cy, cw, ch;
+        int hidden = rename("C:/JPEG/BASE.JPG", "C:/JPEG/BASE.BAK") == 0;
+
+        /* The padded 4:2:0 coefficients take 18.2 MiB. The 64 MiB guest
+         * can keep them all resident once the large preview is closed. */
+        check(before >= baseline + 18ul * 1024 * 1024,
+              "baseline coefficients use RAM beyond the former 16 MiB limit");
+        check(hidden, "baseline source closes after preview");
+        started = plat_msec();
+        picture_set_zoom(PIC_ZOOM_FULL);
+        ui_clip_reset();
+        window->draw_content(window);
+        after = plat_block_direct_bytes();
+        fprintf(report, "Baseline full-size with draw %lu ms, extra %ld bytes\n",
+                plat_msec() - started, (long)(after - before));
+        check(window_matches(local, "C:/JPEG/BASE.JPG", PIC_ZOOM_FULL)
+                  && window->content_w == 3073 && window->content_h == 2049
+                  && after > before && after - before < 2ul * 1024 * 1024,
+              "baseline zoom uses a viewport without reopening the source");
+        ui_window_content_rect(window, &cx, &cy, &cw, &ch);
+        window->scroll_x = window->content_w - cw;
+        window->scroll_y = window->content_h - ch;
+        window->draw_content(window);
+        window->scroll_x -= 7;
+        window->scroll_y -= 13;
+        window->draw_content(window);
+        check(plat_block_direct_bytes() == after,
+              "baseline edge and diagonal scroll reuse the viewport");
+        if (hidden) {
+            check(rename("C:/JPEG/BASE.BAK", "C:/JPEG/BASE.JPG") == 0,
+                  "restore baseline JPEG fixture");
+        }
+        ui_close_window(local);
+    }
+    app_module_collect();
+    check(plat_block_direct_bytes() == baseline, "baseline JPEG releases pages");
+    local = picture_open_path("C:/JPEG/GRAY.JPG");
+    check(window_matches(local, "C:/JPEG/GRAY.JPG", PIC_ZOOM_FIT),
+          "odd grayscale JPEG opens fitted");
+    if (local >= 0) {
+        unsigned long started;
+        unsigned long long retained = plat_block_direct_bytes();
+
+        /* A second reduced document evicts only the first coefficient set. */
+        zip = picture_open_path("C:/JPEG/PREVIEW.ZIP/GRAY.JPG");
+        check(zip >= 0 && plat_block_direct_bytes() < retained + 1024ul * 1024,
+              "only one grayscale coefficient set stays resident");
+        if (zip >= 0) {
+            ui_close_window(zip);
+        }
+        ui_window_raise(local);
+        picture_set_zoom(PIC_ZOOM_HALF);
+        check(ui->windows[local].content_w == 800
+                  && ui->windows[local].content_h == 450,
+              "half zoom uses original dimensions");
+        started = plat_msec();
+        picture_set_zoom(PIC_ZOOM_FULL);
+        ui->windows[local].draw_content(&ui->windows[local]);
+        fprintf(report, "Gray JPEG full-size after eviction %lu ms\n",
+                plat_msec() - started);
+        check(ui->windows[local].content_w == 1601
+                  && ui->windows[local].content_h == 901,
+              "full zoom upgrades the raster");
+        check(session_save_enabled(1) == 0 && session_save_windows() == 0,
+              "save the upgraded JPEG view");
+        ui_close_window(local);
+        app_module_collect();
+        session_load();
+        session_restore();
+        local = ui_window_front();
+        check(window_matches(local, "C:/JPEG/GRAY.JPG", PIC_ZOOM_FULL)
+                  && ui->windows[local].content_w == 1601,
+              "restore the original JPEG zoom");
+        if (local >= 0) {
+            ui_close_window(local);
+        }
+    }
+    app_module_collect();
+    check(plat_block_direct_bytes() == baseline, "zoomed JPEG releases pages");
+    local = picture_open_path("C:/JPEG/PREVIEW.ZIP/GRAY.JPG");
+    check(window_matches(local, "C:/JPEG/PREVIEW.ZIP/GRAY.JPG", PIC_ZOOM_FIT),
+          "ZIP preview starts fitted");
+    if (local >= 0) {
+        unsigned long started = plat_msec();
+
+        picture_set_zoom(PIC_ZOOM_FULL);
+        ui->windows[local].draw_content(&ui->windows[local]);
+        fprintf(report, "Gray JPEG cached full-size %lu ms\n", plat_msec() - started);
+        check(window_matches(local, "C:/JPEG/PREVIEW.ZIP/GRAY.JPG", PIC_ZOOM_FULL)
+                  && ui->windows[local].content_w == 1601,
+              "upgrade reads the retained spill and keeps the archive identity");
+        ui_close_window(local);
+    }
+    app_module_collect();
+    check(plat_block_direct_bytes() == baseline, "ZIP JPEG releases pages");
     test_missing_picture_bundle();
     test_remote_viewer();
     local = picture_open_path("C:/LOCAL.PNG");

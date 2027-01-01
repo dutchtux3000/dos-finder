@@ -118,7 +118,17 @@ select_topic(UiWindow *w, int row)
     assert(ui_get()->tracking == UI_TRACK_NONE);
     x = w->pop_x + 30;
     assert(help_topic_row(row) >= 0);
-    y = w->pop_y + 1 + help_topic_row(row) * ROW + ROW / 2;
+    while (help_topic_row(row) < g_popup_top
+           || help_topic_row(row) >= g_popup_top + g_popup_rows) {
+        int before = g_popup_top;
+
+        y = w->pop_y + (help_topic_row(row) < g_popup_top ? 5 : w->pop_h - 5);
+        click_at(x, y, 1);
+        click_at(x, y, 0);
+        assert(w->pop_open && before != g_popup_top);
+    }
+    y = w->pop_y + 1 + (help_topic_count() > g_popup_rows ? UI_POPUP_SCROLL_H : 0)
+        + (help_topic_row(row) - g_popup_top) * ROW + ROW / 2;
     assert(ui_cursor_at(x, y) == UI_CUR_NORMAL);
     click_at(x, y, 1);
     assert(ui_get()->tracking == UI_TRACK_BTN);
@@ -650,7 +660,7 @@ test_popup_damage(UiWindow *w)
     memset(&ev, 0, sizeof(ev));
     ev.type = GREV_MMOVE;
     ev.p2 = w->pop_x + 5;
-    ev.p3 = w->pop_y + 5;
+    ev.p3 = w->pop_y + 5 + (help_topic_count() > g_popup_rows ? UI_POPUP_SCROLL_H : 0);
     w->event_content(w, &ev);
     assert(!g_dmg.all && g_dmg.n > 0);
     ui_damage_reset(&g_dmg);

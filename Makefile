@@ -225,10 +225,9 @@ $(ROOT)/build/ftp-dos/ready: $(ROOT)/build/ftp-sources/ready $(FTP_DEP_FILES) $(
 
 $(ROOT)/build/linux/net/ftp.o: CFLAGS += $(FTP_CURL_INC)
 $(ROOT)/build/linux/net/ftp.o: $(ROOT)/build/ftp-linux/ready
-$(ROOT)/build/linux/apps/kyushiki/http.o: CFLAGS += $(FTP_CURL_INC)
-$(ROOT)/build/linux/apps/kyushiki/http.o: $(ROOT)/build/ftp-linux/ready
-$(ROOT)/build/linux/apps/kyushiki/kyushiki.o: CFLAGS += $(FTP_CURL_INC)
-$(ROOT)/build/linux/apps/kyushiki/kyushiki.o: $(ROOT)/build/ftp-linux/ready
+KYU_CURL_OBJS := $(addprefix $(ROOT)/build/linux/apps/kyushiki/,wrp_http.o prp_download.o prp_transport.o kyushiki.o)
+$(KYU_CURL_OBJS): CFLAGS += $(FTP_CURL_INC)
+$(KYU_CURL_OBJS): $(ROOT)/build/ftp-linux/ready
 $(ROOT)/build/dos/net/ftp.o: CFLAGS += $(FTP_CURL_INC) -isystem $(FTP_WATT)/inc
 $(ROOT)/build/dos/net/ftp.o: $(ROOT)/build/ftp-dos/ready
 $(ROOT)/build/dos/platform/network_dxe.o: CFLAGS += -isystem $(FTP_WATT)/inc -isystem $(FTP_WATT)
@@ -243,6 +242,12 @@ CALC_SRCS := src/apps/calc/calc.c src/apps/calc/menu.c
 EDITOR_APP_SRCS := $(addprefix src/apps/editor/,editor.c buffer.c commands.c fileio.c find.c state.c view.c)
 
 SETTINGS_SRCS := $(addprefix src/apps/settings/,settings.c general.c applications.c screen.c mouse.c keyboard.c datetime.c network.c)
+
+PRP_SRCS := $(addprefix src/apps/kyushiki/,prp_proto.c prp_session.c prp_transport.c)
+KYU_CORE_SRCS := $(addprefix src/apps/kyushiki/,kyu_common.c bookmarks.c prp_swap.c wrp_proto.c \
+                 wrp_session.c prp_download.c wrp_download.c wrp_picfmt.c wrp_http.c)
+KYU_SRCS := src/apps/kyushiki/kyushiki.c src/apps/kyushiki/menu.c src/apps/kyushiki/bookmark_ui.c \
+            src/apps/kyushiki/kyu_profiles.c src/apps/kyushiki/kyu_debug.c $(KYU_CORE_SRCS) $(PRP_SRCS)
 
 APP_SRCS := \
 	src/fs/ini.c \
@@ -261,6 +266,7 @@ APP_SRCS := \
 	src/saver/view.c \
 	src/saver/blank.c \
 	src/saver/random_icons.c \
+	src/saver/dvd.c \
 	src/shell/video.c \
 	src/shell/app.c \
 	src/shell/run.c \
@@ -287,6 +293,7 @@ APP_SRCS := \
 	src/shell/folder_prefs.c \
 	src/shell/folder_place.c \
 	src/shell/folder_state.c \
+	src/shell/folder_comments.c \
 	src/shell/about.c \
 	src/shell/info.c \
 	src/shell/prefs.c \
@@ -296,8 +303,7 @@ APP_SRCS := \
 	src/shell/boot.c \
 	$(EDITOR_APP_SRCS) \
 	src/apps/viewer/viewer.c src/apps/viewer/menu.c src/host/viewer_bridge.c \
-	src/apps/kyushiki/kyushiki.c src/apps/kyushiki/menu.c \
-	src/apps/kyushiki/proto.c src/apps/kyushiki/picfmt.c src/apps/kyushiki/http.c \
+	$(KYU_SRCS) \
 	src/apps/editor/menu.c \
 	src/apps/editor/wrapset.c \
 	src/apps/picture/picture.c \
@@ -363,6 +369,7 @@ APP_SRCS := \
 	src/fs/volume.c \
 	src/fs/folder.c \
 	src/fs/cdaudio.c \
+	src/fs/description.c \
 	src/fs/ops.c \
 	src/fs/trash.c \
 	src/fs/zipfs.c \
@@ -381,7 +388,7 @@ LINUX_SRCS := $(APP_SRCS) $(CALC_SRCS) src/apps/mixer/mixer.c $(PIC_CODEC_SRCS) 
 	src/platform/plat_linux.c \
 	src/platform/plat_shift.c \
 	src/platform/plat_audio_linux.c src/apps/sound/opl3.c
-DOS_SRCS   := $(filter-out src/apps/video/video.c src/apps/video/menu.c src/apps/video/stats.c src/apps/viewer/viewer.c src/apps/viewer/menu.c src/apps/picture/picture.c src/apps/picture/menu.c $(EDITOR_APP_SRCS) src/apps/editor/menu.c src/apps/sound/sound.c src/apps/sound/menu.c src/apps/cd/cdplay.c src/apps/cd/menu.c src/apps/kyushiki/kyushiki.c src/apps/kyushiki/menu.c src/apps/kyushiki/proto.c src/apps/kyushiki/picfmt.c src/apps/kyushiki/http.c,$(APP_SRCS)) \
+DOS_SRCS   := $(filter-out src/apps/video/video.c src/apps/video/menu.c src/apps/video/stats.c src/apps/viewer/viewer.c src/apps/viewer/menu.c src/apps/picture/picture.c src/apps/picture/menu.c $(EDITOR_APP_SRCS) src/apps/editor/menu.c src/apps/sound/sound.c src/apps/sound/menu.c src/apps/cd/cdplay.c src/apps/cd/menu.c $(KYU_SRCS),$(APP_SRCS)) \
 	src/host/picture_bridge.c src/host/editor_bridge.c src/host/sound_bridge.c src/host/cd_bridge.c \
 	src/platform/dxe_dos.c src/platform/net_dxe_host.c \
 	src/platform/plat_dos.c src/platform/kbd_dos.c \
@@ -424,6 +431,7 @@ UITEST_SRCS := \
 	src/fs/volume.c \
 	src/fs/folder.c \
 	src/fs/cdaudio.c \
+	src/fs/description.c \
 	src/fs/ops.c \
 	src/fs/trash.c \
 	src/fs/zipfs.c \
@@ -525,7 +533,7 @@ $(eval $(call track_app_allocations,app_module_alloc_owner,$(ROOT)/build/linux/a
 $(eval $(call track_app_allocations,cd_alloc_owner,$(ROOT)/build/linux/apps/cd/cdplay.o,-DFINDER_APP_ALLOC_BINDING))
 $(eval $(call track_app_allocations,help_alloc_owner,$(foreach host,linux dos,$(addprefix $(ROOT)/build/$(host)/apps/help/,topics.o window.o)),-DFINDER_APP_ALLOC_BINDING))
 $(eval $(call track_app_allocations,viewer_alloc_owner,$(ROOT)/build/linux/apps/viewer/viewer.o,-DFINDER_APP_ALLOC_BINDING))
-$(eval $(call track_app_allocations,kyushiki_alloc_owner,$(addprefix $(ROOT)/build/linux/apps/kyushiki/,kyushiki.o menu.o proto.o picfmt.o http.o),-DFINDER_APP_ALLOC_BINDING))
+$(eval $(call track_app_allocations,kyushiki_alloc_owner,$(patsubst src/%.c,$(ROOT)/build/linux/%.o,$(KYU_SRCS)),-DFINDER_APP_ALLOC_BINDING))
 $(eval $(call track_app_allocations,search_alloc_owner,$(foreach host,linux dos,$(ROOT)/build/$(host)/apps/search/search.o),-DFINDER_APP_ALLOC_BINDING))
 $(eval $(call track_app_allocations,settings_alloc_owner,$(foreach host,linux dos,$(ROOT)/build/$(host)/apps/settings/settings.o),-DFINDER_APP_ALLOC_BINDING))
 $(eval $(call track_app_allocations,settings_alloc_owner,$(foreach host,linux dos,$(ROOT)/build/$(host)/apps/settings/applications.o)))
@@ -564,7 +572,7 @@ SND_CODEC_DOS_OBJS := \
 SND_DXES := $(SND_DIR)/WAV.DXE $(SND_DIR)/MP3.DXE $(SND_DIR)/MOD.DXE $(SND_DIR)/MIDI.DXE
 
 PIC_CODEC_DOS_OBJS := $(patsubst src/%.c,$(ROOT)/build/dos/%.o,$(PIC_CODEC_SRCS))
-PIC_DXES := $(PIC_DIR)/STB.DXE $(PIC_DIR)/TIFF.DXE $(PIC_DIR)/PCX.DXE $(PIC_DIR)/PCD.DXE
+PIC_DXES := $(PIC_DIR)/STB.DXE $(PIC_DIR)/JPEG.DXE $(PIC_DIR)/TIFF.DXE $(PIC_DIR)/PCX.DXE $(PIC_DIR)/PCD.DXE
 
 $(DOS_OBJS) $(UITEST_DOS_OBJS) $(PC8X14T_DOS_O) $(ZIP_DOS_OBJS) \
 	$(GM_DOS_OBJ) $(IBXM_DOS_OBJ) $(SND_CODEC_DOS_OBJS) $(PIC_CODEC_DOS_OBJS) \
@@ -592,10 +600,12 @@ bootstrap-djgpp: bootstrap
 	$(ROOT)/scripts/fetch-cwsdpmi.sh
 	$(ROOT)/scripts/build-mgrx-djgpp.sh
 
-$(MGRX_X11_LIB):
+$(MGRX_X11_LIB): $(ROOT)/scripts/patch-mgrx.sh
 	$(MAKE) bootstrap
+	touch $@
 
-$(MGRX_DJ_LIB) $(CWSDPMI):
+# Both bootstraps patch the same MGRX source tree.
+$(MGRX_DJ_LIB) $(CWSDPMI): | $(MGRX_X11_LIB)
 	$(MAKE) bootstrap-djgpp
 
 $(MGRX_DJ_LIB): $(ROOT)/scripts/patch-mgrx.sh
@@ -686,15 +696,35 @@ $(ROOT)/build/dos/apps/picture/pic_stb.o: src/apps/picture/pic_stb.c \
 	mkdir -p $(dir $@)
 	$(DJGPP_CC) $(call dos_cflags,$(C11FLAGS)) $(APP_ALLOC_FLAGS) -MMD -MP -c $< -o $@
 
-$(ROOT)/build/linux/apps/picture/pic_jpeg.o: src/apps/picture/pic_jpeg.c \
-		$(ROOT)/third_party/stb/stb_image.h
+JPEG_DIR := $(ROOT)/third_party/libjpeg
+JPEG_NAMES := $(notdir $(patsubst %.c,%.o,$(wildcard $(JPEG_DIR)/*.c)))
+JPEG_LINUX_A := $(ROOT)/build/linux/libjpeg.a
+JPEG_DOS_A := $(ROOT)/build/dos/libjpeg.a
+
+$(ROOT)/build/linux/libjpeg/%.o: $(JPEG_DIR)/%.c $(wildcard $(JPEG_DIR)/*.h)
 	mkdir -p $(dir $@)
-	$(CC) $(C11FLAGS) $(APP_ALLOC_FLAGS) -D__XWIN__ -MMD -MP -c $< -o $@
+	$(CC) -std=gnu11 -O2 -I$(ROOT)/src -c $< -o $@
+
+$(ROOT)/build/dos/libjpeg/%.o: $(JPEG_DIR)/%.c $(wildcard $(JPEG_DIR)/*.h)
+	mkdir -p $(dir $@)
+	$(DJGPP_CC) -std=gnu11 -O2 -I$(ROOT)/src -c $< -o $@
+
+$(JPEG_LINUX_A): $(addprefix $(ROOT)/build/linux/libjpeg/,$(JPEG_NAMES))
+	$(AR) rcs $@ $^
+
+$(JPEG_DOS_A): $(addprefix $(ROOT)/build/dos/libjpeg/,$(JPEG_NAMES))
+	$(DJGPP_AR) rcs $@ $^
+	$(DJGPP_RANLIB) $@
+
+$(ROOT)/build/linux/apps/picture/pic_jpeg.o: src/apps/picture/pic_jpeg.c \
+		$(JPEG_DIR)/jpeglib.h
+	mkdir -p $(dir $@)
+	$(CC) $(C11FLAGS) $(APP_ALLOC_FLAGS) -I$(JPEG_DIR) -D__XWIN__ -MMD -MP -c $< -o $@
 
 $(ROOT)/build/dos/apps/picture/pic_jpeg.o: src/apps/picture/pic_jpeg.c \
-		$(ROOT)/third_party/stb/stb_image.h
+		$(JPEG_DIR)/jpeglib.h
 	mkdir -p $(dir $@)
-	$(DJGPP_CC) $(call dos_cflags,$(C11FLAGS)) $(APP_ALLOC_FLAGS) -MMD -MP -c $< -o $@
+	$(DJGPP_CC) $(call dos_cflags,$(C11FLAGS)) $(APP_ALLOC_FLAGS) -I$(JPEG_DIR) -MMD -MP -c $< -o $@
 
 # pic_tiff.c includes tiffio.h. The generic rule has no libtiff include path.
 $(ROOT)/build/linux/apps/picture/pic_tiff.o: src/apps/picture/pic_tiff.c \
@@ -899,7 +929,9 @@ $(PIC_DIR)/%.DXE: $(ROOT)/scripts/dxe_unres.py $(ROOT)/src/apps/picture/picdxe.c
 	mv $(PIC_DIR)/build-$*.DXE $@
 
 $(PIC_DIR)/STB.DXE: PIC_EXPORT = _pic_codec_stb
-$(PIC_DIR)/STB.DXE: $(ROOT)/build/dos/apps/picture/pic_stb.o $(ROOT)/build/dos/apps/picture/pic_jpeg.o
+$(PIC_DIR)/STB.DXE: $(ROOT)/build/dos/apps/picture/pic_stb.o
+$(PIC_DIR)/JPEG.DXE: PIC_EXPORT = _pic_codec_jpeg
+$(PIC_DIR)/JPEG.DXE: $(ROOT)/build/dos/apps/picture/pic_jpeg.o $(JPEG_DOS_A)
 $(PIC_DIR)/TIFF.DXE: PIC_EXPORT = _pic_codec_tiff
 $(PIC_DIR)/TIFF.DXE: $(ROOT)/build/dos/apps/picture/pic_tiff.o $(TIFF_DOS_A)
 $(PIC_DIR)/PCX.DXE: PIC_EXPORT = _pic_codec_pcx
@@ -932,11 +964,11 @@ $(NET_DIR)/CURL.DXE: $(ROOT)/build/dos/platform/curl_dxe.o $(NET_DIR)/NETWORK.DX
 	mkdir -p $(ROOT)/build/ftp-dos/curl-dxe
 	ln -sf $(NET_DIR)/NETWORK.DXE $(ROOT)/build/ftp-dos/curl-dxe/NETWORK.DXE
 	cd $(ROOT)/build/ftp-dos/curl-dxe && $(DXE_ENV) $(DXE3GEN) \
-		-o $(NET_DIR)/build-CURL.DXE -U -E _finder_curl_api -P NETWORK.DXE \
+		-o $(NET_DIR)/build-CURL.DXE -U -E _finder_curl_api -E _finder_curl_ws_api -P NETWORK.DXE \
 		$< $(call ftp_libs,dos)
 	$(DXE_ENV) $(PYTHON) $(NET_DXE_CHECK) --dxe3gen $(DXE3GEN) \
 		--dxe $(NET_DIR)/build-CURL.DXE --host-exports $(NET_DXE_EXPORTS) \
-		--export _finder_curl_api --dependency $(NET_DIR)/NETWORK.DXE
+		--export _finder_curl_api --export _finder_curl_ws_api --dependency $(NET_DIR)/NETWORK.DXE
 	mv $(NET_DIR)/build-CURL.DXE $@
 
 $(NET_DXE_OBJS): $(DOS_SIZE_STAMP)
@@ -1011,10 +1043,10 @@ $(README_C): $(README_SRC)
 	cp $(README_SRC) $@
 	rm -f $(OLD_WELCOME)
 
-linux: $(HELP_ZIP) $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) $(README_C) $(ROOT)/bin/install-linux
+linux: $(HELP_ZIP) $(MGRX_X11_LIB) bin $(CURSORS_H) $(ICONS_H) $(GLYPHS_H) $(LICENSE_H) $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) $(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(JPEG_LINUX_A) $(TIFF_LINUX_A) $(CPUID_LINUX_A) $(README_C) $(ROOT)/bin/install-linux
 	rm -f $(OLD_WELCOME)
 	$(CC) $(CFLAGS) -D__XWIN__ -o $(ROOT)/bin/finder-linux $(LINUX_OBJS) $(PC8X14T_LINUX_O) $(ZIP_LINUX_OBJS) \
-		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
+		$(GM_LINUX_OBJ) $(NUKED_OBJ) $(IBXM_LINUX_OBJ) $(JPEG_LINUX_A) $(TIFF_LINUX_A) $(CPUID_LINUX_A) \
 		-L$(MGRX)/lib/unix -lmgrxX -lX11 -lasound $(call ftp_libs,linux) -lpthread -lm
 
 dos: dos-runtime
@@ -1034,7 +1066,7 @@ dos-runtime: $(VIDEO_DXE) $(VIDEO_BUNDLE) $(CALC_BUNDLE) $(MIXER_BUNDLE) $(PICTU
 	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_pic_codec_(stb|tiff|pcx|pcd)|_TIFFClientOpenExt|_stbi_load_from_memory)$$'; then \
 		echo "FINDUI.EXE still contains a picture decoder"; exit 1; \
 	fi
-	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_video_api|_avcodec_open2|_finder_app_v1|_(cd|editor|picture|sound|video|viewer|kyushiki)_app_v1|_(cd|editor|picture|sound|video|viewer)_register_menus|_kyu_|_editor_buffer_insert)$$'; then \
+	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_video_api|_avcodec_open2|_finder_app_v1|_(cd|editor|picture|sound|video|viewer|kyushiki)_app_v1|_(cd|editor|picture|sound|video|viewer)_register_menus|_kyu_.*|_wrp_.*|_prp_.*|_editor_buffer_insert)$$'; then \
 		echo "FINDUI.EXE still contains bundled app window or menu code"; exit 1; \
 	fi
 	@if $(DJGPP_NM) $(ROOT)/bin/FINDUI.EXE | grep -E ' (_curl_easy_init|_watt_sock_init|_mbedtls_ssl_init)$$'; then \
@@ -1093,7 +1125,7 @@ clean:
 		$(ROOT)/bin/ziplfn.exe $(ROOT)/bin/picture_info_test $(ROOT)/bin/sound_info_test $(ROOT)/bin/zip_test $(ROOT)/bin/plat_info_test $(ROOT)/bin/settings_test $(ROOT)/bin/calc_test $(ROOT)/bin/mixer_test $(ROOT)/bin/mixer_linux_test \
 		$(ROOT)/bin/progress_fill_test $(ROOT)/bin/ui_progress_test $(ROOT)/bin/damage_test $(ROOT)/bin/ui_handlers_test $(ROOT)/bin/ui_occlusion_test $(ROOT)/bin/ui_controls_test $(ROOT)/bin/fileui_progress_test $(ROOT)/bin/folder_state_test $(ROOT)/bin/picker_seed_test $(ROOT)/bin/app_commands_test $(ROOT)/bin/platform_backend_test $(ROOT)/bin/PLATTEST.EXE $(ROOT)/bin/keyboard_backend_test
 	rm -f $(ROOT)/bin/connection_eject_test $(ROOT)/bin/FTPTEST.EXE $(ROOT)/bin/session_test $(ROOT)/bin/session_quit_test $(ROOT)/bin/run_test $(ROOT)/bin/LAUNTEST.EXE
-	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE $(ROOT)/bin/gallery_test $(ROOT)/bin/kyushiki_test
+	rm -f $(ROOT)/bin/ui-gallery $(ROOT)/bin/UITEST.EXE $(ROOT)/bin/gallery_test $(ROOT)/bin/kyushiki_test $(ROOT)/bin/websocket_test $(ROOT)/bin/prp_test
 	rm -f $(ROOT)/bin/FINDER.EXE $(ROOT)/bin/FINDUI.EXE $(ROOT)/bin/INSTALL.EXE $(HELP_ZIP) \
 		$(ROOT)/bin/SNDTEST.EXE $(ROOT)/bin/PICTEST.EXE $(ROOT)/bin/CALCTEST.EXE $(ROOT)/bin/PICAPP.EXE $(ROOT)/bin/EDAPP.EXE $(ROOT)/bin/CDAPP.EXE $(ROOT)/bin/KYUAPP.EXE
 	rm -rf $(ROOT)/bin/MODULES $(CALC_DIR) $(MIXER_DIR) $(PICTURE_DIR) $(EDITOR_DIR) $(VIEWER_DIR) $(SOUND_DIR) $(VIDEO_DIR) $(CD_DIR) $(KYU_DIR)

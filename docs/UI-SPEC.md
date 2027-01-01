@@ -34,7 +34,7 @@ Toolkit: custom finderui on MGRX. Do not use GrGUI. Paint with `GrBlack()`, `GrW
 | Calculator | [ui/calculator.md](ui/calculator.md) | `UI_WK_DIALOG` | 146×229, from the keypad constants |
 | Search | [ui/search.md](ui/search.md) | `UI_WK_DIALOG` | 600×420, minimum 360×220, grow and zoom |
 | About, License | [ui/about.md](ui/about.md) | dialog, then `UI_WK_TEXT` | 360×222 (210 without the CPU line); license 560×320 |
-| Info | [ui/info.md](ui/info.md) | `UI_WK_DIALOG` | 400×198 with General alone when Created and Modified are both shown, or 400×182 with the Date row. File attributes, Image, or Track below General is 400×276 or 400×260. File attributes and Image is 400×354 or 400×338. Sound is 10 px shorter at two rows and adds 16 px per MP3 tag shown. |
+| Info | [ui/info.md](ui/info.md) | `UI_WK_DIALOG` | 400×198 with General alone when Created and Modified are both shown, or 400×182 with the Date row. File attributes, Image, or Track below General is 400×276 or 400×260. File attributes and Image is 400×354 or 400×338. Sound is 10 px shorter at two rows and adds 16 px per MP3 tag shown. Comment adds 104 px, reduced in 10 px steps to a minimum of 64 px when needed. |
 
 These windows follow the same primitives. Use a linked layout file when available; otherwise match the source, then the notes in `AGENTS.md`.
 
@@ -71,7 +71,7 @@ Closing a window erases it, then plays that zoom in reverse. Twelve dotted recta
 | `Save dialog.png` | Same navigator, plus the name field |
 | `Scrollbar-display.png` | Idle track is white. Active track is 50% dither. Thumb is white with a black border |
 | `Text Editor Or Viewer.png` | Document window |
-| `file and folder info.png` | Info rows. Version and the comment box are omitted |
+| `file and folder info.png` | Info rows. Omit Version. Use the multiline Comment group |
 | `About Dialog.png` | Historical only. Shipping About is [ui/about.md](ui/about.md) |
 | `Folder structure.png` | Ancestor rows of the directory button |
 
@@ -126,10 +126,10 @@ Logical pixels. `UI_SCREEN_W` and `UI_SCREEN_H` are `GrScreenX()` and `GrScreenY
 | `UI_PICKER_BTN_W` | 80 | |
 | `UI_LIST_ROW_H` / `UI_LIST_HEADER_H` | 16 / 16 | |
 | `UI_LIST_ICON` | 16 | |
-| `UI_LIST_COL_NAME` / `_SIZE` / `_KIND` / `_DATE` | 200 / 72 / 88 / 72 | Date is `MM/DD/YYYY` |
+| `UI_LIST_COL_NAME` / `_SIZE` / `_KIND` / `_DATE` / `_COMMENT` | 200 / 72 / 98 / 72 / 200 | Date is ten characters. Comment is at most 200 px, and is omitted when the row is too narrow |
 | `UI_DESK_PATTERNS` | 10 | |
 
-Document windows open at 440×280. **Edit > Find** shows a 20 px Search bar under the title. **Edit > Replace** adds a second 20 px row, 40 px in all. Find while that row is open returns to the 20 px bar. The scrolling text then starts below that bar. A picture starts with the same frame and sizes it to the image and zoom within the available screen. A folder window opens at 400×280. The first folder or document window opens at (44, 42). Each later folder or document steps 24 px right and 20 px down. They share those steps. A step that already holds one of them, or that would leave that window's frame off the screen, is skipped. At most 16 windows, and at most 8 of those are folders. The next one alerts “Too many windows to open.” and is refused. Info has its own pool of 8, with the same alert.
+Document windows open at 440×280. **Edit > Find** shows a 20 px Search bar under the title. **Edit > Replace** adds a second 20 px row, 40 px in all. Find while that row is open returns to the 20 px bar. The scrolling text then starts below that bar. A picture starts with the same frame and sizes it to the image and zoom within the available screen. A folder window opens at 400×280. The first folder or document window opens at (44, 42). Each later folder or document steps 24 px right and 20 px down. They share those steps. A step that already holds one of them, or that would leave that window's frame off the screen, is skipped. At most 32 windows, and at most 16 of those are folders. The next one alerts “Too many windows to open.” and is refused. Info has its own pool of 8, with the same alert.
 
 Measure the app name's reserved space in the same geometry used for title
 placement, menu hits, and pulldowns.
@@ -140,7 +140,7 @@ Paint black and white for chrome. A desktop color is one of the 16 EGA indexes t
 
 | Face | Where |
 | --- | --- |
-| `GrFont_PC8x14` | `ui_text`. Menus, titles, buttons, dialogs, field text, and field labels. File/Folder Info, About, and the read-only IP information in Settings → Network use `PC8x8` labels and `PC6x8` values |
+| `GrFont_PC8x14` | `ui_text`. Menus, titles, buttons, dialogs, field text, and field labels. File/Folder Info, About, Playback statistics, and the read-only IP information in Settings → Network use `PC8x8` labels and `PC6x8` values |
 | `GrFont_PC8x8` | List headers, picker rows and drive line, About’s labels and year, slider end labels, playback time |
 | `GrFont_PC6x8` | Icon captions, list rows, the folder info strip, the editor Search and Replace bar, progress detail lines, the boot status line, and About’s values. Cell is 6 px wide and 8 px tall |
 | `GrFont_PC8x14t` | Editor and Finder License text. Light 8×14 cells |
@@ -168,6 +168,23 @@ Shared draws are in `src/ui/ui_controls.c`, `ui_draw.c`, `ui_field.c`, and `ui_s
 - `is_default` draws a 3 px black ring and a 1 px white gap (`UI_DEFAULT_RING`). Leave that ring inside the window.
 - The label is `PC8x14`, centered.
 - `ui_draw_button_font` is the same face with a caller-supplied font. A NULL font is `PC8x14`. The editor Search and Replace bar passes `GrFont_PC6x8` and a 12 px height. It leaves `is_default` clear and draws a 2 px dotted outline for focus, because a 4 px default ring does not fit in the 20 px row. The Replace row uses that same button.
+
+### Tab strip
+
+Use `UiTabs` with `ui_draw_tabs`, `ui_tabs_hit` and `ui_tabs_release`.
+The caller supplies stable ids, labels, selected id, a width cap and
+optional close and add actions. Reserve 4 px on each side of the strip,
+2 px between tabs, at least 24 px per tab and 20 px for Add. Leave the
+gaps outside the clickable areas. Inset titles 10 px from the sloped
+sides, reducing the inset to 6 px on narrow tabs.
+The strip is 20 px high. The selected tab has black PC6x8 text on white
+and joins the content below. Inactive tabs sit 2 px lower with black text
+on light gray. Use sloped sides and a single baseline that opens under
+the selected tab. Anchor Add 4 px from the right edge of the strip
+regardless of tab count. Edit the
+artwork in `gfx/glyphs/tab_add.png` and `gfx/glyphs/tab_close.png`.
+Press and release on the same action and id to activate. A drag away
+or removal of that id cancels the gesture. See Controls in the gallery.
 
 ### Popup button
 
@@ -197,6 +214,15 @@ window even outside its frame. Escape or an outside click closes it and
 redraws its old rectangle. The Open/Save picker uses the same overlay
 behavior through its separate modal surface.
 
+### Multiline field
+
+Use `ui_area_draw` and `ui_area_event` for the [Info comment](ui/info.md#comment-group)
+and gallery samples. Use the same border, caret, selection, editing history
+and word navigation as a text field. PC6x8 cells use a 10 px row pitch.
+Reserve 16 px on the right for the vertical scrollbar only on overflow.
+A wrapped row break is visual. Enter inserts an LF. Read-only fields
+permit selection and Copy, with a normal pointer and no insertion caret.
+
 ### Text field
 
 `ui_field_draw`, `ui_field_key`, `ui_field_press`, `ui_field_drag` in `src/ui/ui_field.c`.
@@ -208,7 +234,11 @@ behavior through its separate modal surface.
 - Home/End and Ctrl+Home/End move to the ends of the field. `ui_field_key` returns 0 for Up and Down. The focused window may use those keys for local navigation or ignore them. Desktop navigation requires desktop focus.
 - Drag to select text, double-click to select a word, or extend the selection with Shift+Left/Right or Shift+Home/End. Delete and Backspace remove the selection. Ctrl+A selects all. Ctrl+X, Ctrl+C, and Ctrl+V use the text clipboard (`plat_clip`). Follow the [text editing and keyboard ownership rules](UI-AGENT-CONTRACT.md#5-keyboard-handling) for routing and masked fields.
 - Ctrl+Left/Right uses the text editor's word boundaries. Shift extends the selection with character, word, or endpoint movement. Ctrl+Z undoes an edit in the focused field. Ctrl+Y or Ctrl+Shift+Z redoes it. A field keeps up to eight edit groups and restores the caret and selection with the text.
-- `UI_FIELD_N` is the generic 256-byte ceiling. Each field supplies its buffer capacity to `ui_field_set`; the installer explicitly uses a 13-byte buffer and short-name policy. A name field scrolls horizontally. It does not widen the window.
+- Ordinary fields have a 256-byte ceiling (`UI_FIELD_N`). Each field supplies its buffer capacity to `ui_field_set`; the installer explicitly uses a 13-byte buffer and short-name policy. A name field scrolls horizontally. It does not widen the window.
+- For longer values, `ui_field_set_long` accepts up to `UI_LONG_FIELD_N`
+  (512 bytes including the terminator). Keep a separate `UiLongHistory`
+  alive for each such field. Kyushiki uses 480-byte buffers for its
+  address and bookmark URL. Both retain all eight undo groups.
 - Hover over the visible editing area shows the I-beam before the field has focus. Wire the cursor callback and use the same hit area as caret placement. See [editable field hover](UI-AGENT-CONTRACT.md#4-mouse-cursor-usage).
 
 ### Checkbox
@@ -229,6 +259,8 @@ Track is one horizontal black line, 120 px (`SET_TRACK_W`) in Settings, at `y+10
 
 ### Icon and caption
 
+Hidden files and folders use a 50% checkerboard on both icon sizes in Files windows, on the desktop, in Open and Save lists and in Search results. Draw pixels where the sum of the icon-relative coordinates is even. Leave the other pixels untouched. Invert the drawn pixels on selection as usual. Draw lock badges and text at full strength.
+
 `ui_icon_blit` is 32×32. `ui_icon_blit16` is 16×16. `ui_draw_label` centers a `PC6x8` caption under the bitmap at `UI_ICON + UI_ICON_LABEL_GAP`. A name wider than `UI_ICON_GRID_W` wraps on the first space, or hard-cuts at 15 cells and ends with `...`. The plate always has 4 px horizontal and 2 px vertical padding, selected or not, so the desktop dither does not touch the letters. A desktop caption slides horizontally so the plate stays on the screen. A caption in a window stays under its icon and clips with that window. The icon is centered in its cell, so that caption keeps the same gap on the left as the icon has above it. The dirty rectangle, the click target, and the marquee are the bitmap union that plate, including a two-line caption wider than the icon cell and a desktop caption after it slides.
 
 ### List
@@ -241,15 +273,23 @@ A framed list of rows always reserves the 16 px scrollbar on its right and draws
 
 ### Scrollbar
 
-`ui_draw_vscroll`. Width 16. Arrow buttons are 16 px. The thumb is `max(UI_SCROLL_THUMB_MIN, track * visible / content)`, white with a 1 px black border. When the content fits, the track is white and there is no thumb. When it does not, the track has staggered EGA dark gray dots on EGA light gray. Dots repeat every 4 px horizontally on every row, offset 2 px between adjacent rows (bitmap rows `22 88`).
+`ui_draw_vscroll`. Width 16. Arrow buttons are 16 px. The thumb is `max(UI_SCROLL_THUMB_MIN, track * visible / content)`, white with a 1 px black border. In windows, lists and pickers the thumb shares the track sides and any touching arrow border. When the content fits, the track is white and there is no thumb. When it does not, the track has staggered EGA dark gray dots on EGA light gray. Dots repeat every 4 px horizontally on every row, offset 2 px between adjacent rows (bitmap rows `22 88`).
 
 Page click steps by `visible - 16` on a pixel bar, or by one less than the visible rows on a framed list. Arrow click steps 16 px on a pixel bar, or one row on a framed list. Holding an arrow repeats until that end or the button is released: 250 ms, then every 50 ms. The held arrow is black and its triangle is white. The thumb stays white. A framed list always draws the bar. The Settings page omits its bar when the page fits.
 
 **Show contents while scrolling** (`FINDER.INI` `livescroll`, default on) moves a folder, a picture, a document, the license text, or a framed list with the thumb. That list is Open/Save, Search results, Manage Connections, the installer drive list, or the Settings section list. Off, the thumb moves and the content jumps on release. Arrow clicks and page clicks still move on that click.
 
+A window can opt into movement and three-button events with
+`ui_window_set_pointer_input`. The active window receives events over
+its visible area and during its own button capture. Menus, popups and
+modal input keep priority. Returning zero leaves the event for normal
+Finder handling. Closing the window clears the callback.
+
 **Scroll with the mouse wheel** (`FINDER.INI` `wheel`, default on) is the Mouse-page checkbox under Double-click. One notch scrolls the view under the pointer and does not raise that window. A folder list, Search results, an Open/Save list, Manage Connections, and the installer drive list move three rows when the pointer is over that list. Icon view moves one icon row. A document, a picture, the license window, or the Settings pane moves 48 px. The Settings section list moves one of its rows. The content moves on the notch. Off, a notch does nothing.
 
-The grow box covers the corner where the two bars meet. A window with only a vertical scrollbar can put the grow box directly below the bar, leaving the full height available to the rows beside it. A list drawn inside a dialog stops its down arrow `UI_GROWBOX - UI_FRAME` short of the bottom when that window has a grow box.
+Window controls share a single 1 px line with the outer frame. This applies to the horizontal bar at the left and bottom, the vertical bar at the right and the grow box at the right and bottom. Arrows and thumbs share adjoining borders. The 16 px control areas exclude the outer frame. For an embedded list flush with the right window frame, use `ui_draw_window_vscroll`.
+
+The grow box keeps its full 1 px outline with either, both, or neither scrollbar present. Each adjoining scrollbar shares that outline as its end border. A window with only a vertical scrollbar can put the grow box directly below the bar, leaving the full height available to the rows beside it. A list drawn inside a dialog stops its down arrow `UI_GROWBOX - UI_FRAME` short of the bottom when that window has a grow box.
 
 ## Windows
 
@@ -306,6 +346,17 @@ order. Open/Save/Select file pickers keep their existing button column.
 
 - **Alert** (`ui_alert`, `ui_error`). One default OK. Enter is OK. Information uses `info.png`. An error uses `error.png`. Confirm and Prompt keep `alert.png`.
 - **Confirm** (`ui_confirm`, `ui_confirm3`, `ui_confirm4`). Cancel is the left result. The ring starts on the default, on the right. Tab, Right, and Down move to the next button. Left, Up, and Shift+Tab move to the previous. The row wraps. Return uses the button that has the ring. Esc cancels. A single OK does not move.
+- **Authenticate** (`ui_authenticate`) uses the Confirm frame, fixed
+  yellow key, a title and wrapped description. Username stays visible.
+  Password shows one star per character and blocks copying. The optional
+  third argument, `initial_user`, prefills Username. When it contains text,
+  focus starts in Password. Shift+Tab returns to the selected username.
+  With `NULL` or an empty string, focus starts in Username.
+  Password always opens empty.
+  Tab and Shift+Tab cycle through the two fields, Cancel
+  and Login. Enter in a field chooses Login. Esc cancels. Only Login
+  supplies output. Dismissal clears both fields and their edit history.
+  The optional idle callback returns zero to dismiss a stale request.
 - **Prompt** (`ui_prompt` and the name and volume helpers). Confirm chrome plus a field. The field starts focused and keeps its editing keys. Tab and Shift+Tab walk the field and available buttons. Return in the field accepts a valid name on the default button. Clicking a button focuses that button. Esc cancels. An empty or invalid name beeps and stays open. The field holds one path component and scrolls.
 - **Progress** (`src/ui/ui_progress.c`). Copy, Move, Delete, and Discovering. The headline is the verb plus “N of the M files”. Copy and Move show From and To, with the colons in one column. Those two lines are 12 px apart, and the window grows by that step. Delete and Discovering show one “File :” line. Cancel sits on the bar’s row at the right. Discovering fills the bar with EGA light gray and black 1 px diagonal lines, spaced 8 px apart, moving right by 1 px every 100 ms inside the black frame. All progress detail lines (File, From, To, or load step) use PC6x8; the headline stays PC8x14. The path lines are drawn 1 px to the right of the headline cell so their ink shares the headline’s left edge. Search uses the same window with the headline “Found in N of the M files.” A path wider than the text inset (width minus 24) is cut from the middle. That character budget uses the PC6x8 cell, the same face as From, To, and File. Pump events. Do not call `GrEventWait` with a timeout. Redraw the window when it opens, when the line count, the bar kind, or Cancel changes, when it closes, and at most every 500 ms between those. Every update stores the latest counts and paths; a skipped paint shows them on the next redraw. Discovery stripes still advance 1 px per 100 ms of elapsed time, applied on that redraw, so a 500 ms refresh moves them 5 px. Opening a picture that runs for a second or longer uses this window. The headline is Opening and the file name. The next line is the step (Reading the file, Decoding the picture, Preparing the picture, or Mapping colors). The bar is how far the whole load has gone. Cancel is enabled only while the load can stop. A click, Esc, or closing the window stops that load and leaves the previous picture in place. While the load cannot stop, Cancel is drawn disabled, and those clicks do nothing. A load that finishes sooner keeps the hourglass and does not open the window. A headline wider than the text inset is cut at the end.
 
@@ -358,7 +409,7 @@ frame and dotted focus outline.
 ## Application policy boundary
 
 `UiWindow.kind` and `context_tag` are opaque application values. The
-window defaults and eight-folder limit live in `src/shell/window.c`. The
+window defaults and 16-folder limit live in `src/shell/window.c`. The
 raw toolkit window pool has sixteen slots and returns failure when full;
 the application chooses the error message. `has_scroll`, `has_grow`,
 `has_zoom`, `has_info`, wheel steps, and `content_cursor` explicitly select

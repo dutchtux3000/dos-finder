@@ -60,7 +60,7 @@ ui_thumb_pos(int track, int thumb, int scroll, int visible, int content)
     }
     scroll = plat_clamp_int(scroll, 0, maxs);
     range = track - thumb;
-    return (int)(((long)scroll * (long)range) / (long)maxs);
+    return (int)(((long long)scroll * range) / (long)maxs);
 }
 
 /* White block with a 1 px black border (System 7 thumb). */
@@ -89,19 +89,40 @@ fill_arrow(int x1, int y1, int x2, int y2, int down, GrColor *ink)
 void
 ui_draw_vscroll(int x, int y, int h, int scroll, int visible, int content, int pressed)
 {
+    ui_draw_window_vscroll(NULL, x, y, h, scroll, visible, content, pressed);
+}
+
+/* Extend only the painted borders to adjacent rules. Track lengths and
+ * button hit areas stay inside the window. */
+void
+ui_draw_window_vscroll(const UiWindow *w, int x, int y, int h, int scroll, int visible,
+                       int content, int pressed)
+{
     int track, thumb, pos;
+    int right = x + UI_SCROLL_W - 1, top = y, bottom = y + h - 1;
     GrColor up, dn;
 
     if (h < 2) {
         return;
     }
-    GrBox(x, y, x + UI_SCROLL_W - 1, y + h - 1, GrBlack());
-    ui_fill_white(x + 1, y + 1, x + UI_SCROLL_W - 2, y + h - 2);
+    if (w) {
+        int frame = w->y + w->h - 1;
+
+        right = w->x + w->w - 1;
+        if (y == w->y + UI_FRAME + UI_TITLEBAR_H) {
+            top--;
+        }
+        if (y + h == frame || (w->has_grow && y + h == frame - UI_GROWBOX)) {
+            bottom++;
+        }
+    }
+    GrBox(x, top, right, bottom, GrBlack());
+    ui_fill_white(x + 1, top + 1, right - 1, bottom - 1);
     if (h < 2 * UI_ARROW) {
         return;
     }
-    fill_arrow(x, y, x + UI_SCROLL_W - 1, y + UI_ARROW - 1, pressed == 1, &up);
-    fill_arrow(x, y + h - UI_ARROW, x + UI_SCROLL_W - 1, y + h - 1, pressed == 2, &dn);
+    fill_arrow(x, top, right, y + UI_ARROW - 1, pressed == 1, &up);
+    fill_arrow(x, y + h - UI_ARROW, right, bottom, pressed == 2, &dn);
     /* up caret: peak at top */
     GrLine(x + UI_SCROLL_W / 2, y + 4, x + 4, y + UI_ARROW - 5, up);
     GrLine(x + UI_SCROLL_W / 2, y + 4, x + UI_SCROLL_W - 5, y + UI_ARROW - 5, up);
@@ -115,10 +136,10 @@ ui_draw_vscroll(int x, int y, int h, int scroll, int visible, int content, int p
     track = h - 2 * UI_ARROW;
     thumb = ui_thumb_len(track, visible, content);
     if (thumb > 0) {
-        ui_fill_scroll(x + 1, y + UI_ARROW, x + UI_SCROLL_W - 2, y + h - UI_ARROW - 1);
+        ui_fill_scroll(x + 1, y + UI_ARROW, right - 1, y + h - UI_ARROW - 1);
         pos = ui_thumb_pos(track, thumb, scroll, visible, content);
-        draw_thumb(x + 1, y + UI_ARROW + pos, x + UI_SCROLL_W - 2,
-                   y + UI_ARROW + pos + thumb - 1);
+        draw_thumb(x, y + UI_ARROW + pos - (pos == 0), right,
+                   y + UI_ARROW + pos + thumb - 1 + (pos + thumb == track));
     }
 }
 
@@ -130,6 +151,11 @@ ui_vscroll_rect(const UiWindow *w, int *x, int *y, int *h)
     ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
     (void)cx;
     (void)cw;
+    if (w->scroll_horizontal_only) {
+        *x = -UI_SCROLL_W;
+        *y = *h = 0;
+        return;
+    }
     *x = w->x + w->w - UI_FRAME - UI_SCROLL_W;
     /* The lower rule of an info strip or fixed header is the top edge. */
     if (w->has_info || w->fixed_top > 0) {
@@ -170,10 +196,18 @@ ui_draw_growbox(const UiWindow *w)
     }
     gx = w->x + w->w - UI_FRAME - UI_GROWBOX;
     gy = w->y + w->h - UI_FRAME - UI_GROWBOX;
-    ui_fill_white(gx, gy, gx + UI_GROWBOX - 1, gy + UI_GROWBOX - 1);
-    GrBox(gx, gy, gx + UI_GROWBOX - 1, gy + UI_GROWBOX - 1, GrBlack());
+    ui_fill_white(gx, gy, gx + UI_GROWBOX, gy + UI_GROWBOX);
+    GrBox(gx, gy, gx + UI_GROWBOX, gy + UI_GROWBOX, GrBlack());
     GrLine(gx + 4, gy + UI_GROWBOX - 3, gx + UI_GROWBOX - 3, gy + 4, GrBlack());
     GrLine(gx + 8, gy + UI_GROWBOX - 3, gx + UI_GROWBOX - 3, gy + 8, GrBlack());
+}
+
+/* The track can share a footer. Its width is independent of the body
+ * width used to calculate the scroll range and thumb proportions. */
+static int
+horizontal_width(const UiWindow *w)
+{
+    return w->w - 2 * UI_FRAME - UI_SCROLL_W - w->footer_scroll_left;
 }
 
 void
@@ -187,14 +221,14 @@ ui_draw_scrollbars(UiWindow *w)
     ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
     (void)cy;
     ui_vscroll_rect(w, &vx, &vy, &vh);
-    {
+    if (!w->scroll_horizontal_only) {
         int pressed;
         pressed = 0;
         if (arrow_on(w) && (g_arrow_dir == 1 || g_arrow_dir == 2)) {
             pressed = g_arrow_dir;
         }
-        ui_draw_vscroll(vx, vy, vh, bar_scroll(w, 1, w->scroll_y), ch, w->content_h,
-                        pressed);
+        ui_draw_window_vscroll(w, vx, vy, vh, bar_scroll(w, 1, w->scroll_y), ch,
+                               w->content_h, pressed);
     }
 
     if (w->scroll_vertical_only) {
@@ -202,22 +236,23 @@ ui_draw_scrollbars(UiWindow *w)
         return;
     }
 
-    hx = cx;
+    hx = cx + w->footer_scroll_left;
     hy = w->y + w->h - UI_FRAME - UI_SCROLL_W;
-    hw = cw;
+    hw = horizontal_width(w);
     hh = UI_SCROLL_W;
 
     /* horizontal */
     {
         GrColor lc, rc;
-        int held;
-        held = arrow_on(w);
-        GrBox(hx, hy, hx + hw - 1, hy + hh - 1, GrBlack());
-        ui_fill_white(hx + 1, hy + 1, hx + hw - 2, hy + hh - 2);
-        fill_arrow(hx, hy, hx + UI_ARROW - 1, hy + hh - 1, held && g_arrow_dir == 3,
-                   &lc);
-        fill_arrow(hx + hw - UI_ARROW, hy, hx + hw - 1, hy + hh - 1,
-                   held && g_arrow_dir == 4, &rc);
+        int left = w->footer_scroll_left ? hx : w->x;
+        int right = hx + hw - 1 + (w->has_grow ? 1 : 0);
+        int held = arrow_on(w);
+
+        GrBox(left, hy, right, hy + hh, GrBlack());
+        ui_fill_white(left + 1, hy + 1, right - 1, hy + hh - 1);
+        fill_arrow(left, hy, hx + UI_ARROW - 1, hy + hh, held && g_arrow_dir == 3, &lc);
+        fill_arrow(hx + hw - UI_ARROW, hy, right, hy + hh, held && g_arrow_dir == 4,
+                   &rc);
         GrLine(hx + 4, hy + hh / 2, hx + UI_ARROW - 5, hy + 4, lc);
         GrLine(hx + 4, hy + hh / 2, hx + UI_ARROW - 5, hy + hh - 5, lc);
         GrLine(hx + UI_ARROW - 5, hy + 4, hx + UI_ARROW - 5, hy + hh - 5, lc);
@@ -230,11 +265,12 @@ ui_draw_scrollbars(UiWindow *w)
     if (track > 0) {
         thumb = ui_thumb_len(track, cw, w->content_w);
         if (thumb > 0) {
-            ui_fill_scroll(hx + UI_ARROW, hy + 1, hx + hw - UI_ARROW - 1, hy + hh - 2);
+            ui_fill_scroll(hx + UI_ARROW, hy + 1, hx + hw - UI_ARROW - 1, hy + hh - 1);
             pos = ui_thumb_pos(track, thumb, bar_scroll(w, 0, w->scroll_x), cw,
                                w->content_w);
-            draw_thumb(hx + UI_ARROW + pos, hy + 1, hx + UI_ARROW + pos + thumb - 1,
-                       hy + hh - 2);
+            draw_thumb(hx + UI_ARROW + pos - (pos == 0), hy,
+                       hx + UI_ARROW + pos + thumb - 1 + (pos + thumb == track),
+                       hy + hh);
         }
     }
 
@@ -454,7 +490,7 @@ thumb_scroll(int mouse, int origin, int grab, int track, int thumb, int visible,
     }
     pos = mouse - origin - grab;
     pos = plat_clamp_int(pos, 0, range);
-    *out = plat_clamp_int((int)(((long)pos * (long)maxs) / (long)range), 0, maxs);
+    *out = plat_clamp_int((int)(((long long)pos * maxs) / (long)range), 0, maxs);
     return 1;
 }
 
@@ -490,9 +526,9 @@ ui_scroll_press(UiWindow *w, int mx, int my)
     ui_window_scroll_rect(w, &cx, &cy, &cw, &ch);
     ui_vscroll_rect(w, &vx, &vy, &vh);
     (void)cy;
-    hx = cx;
+    hx = cx + w->footer_scroll_left;
     hy = w->y + w->h - UI_FRAME - UI_SCROLL_W;
-    hw = cw;
+    hw = horizontal_width(w);
     page = ch - 16;
     if (page < 16) {
         page = 16;
@@ -577,10 +613,10 @@ ui_scroll_move(int mx, int my)
         }
         w->scroll_y = pos;
     } else if (ui->tracking == UI_TRACK_SCROLL_H) {
-        track = cw - 2 * UI_ARROW;
+        track = horizontal_width(w) - 2 * UI_ARROW;
         thumb = ui_thumb_len(track, cw, w->content_w);
-        if (!thumb_scroll(mx, cx + UI_ARROW, ui->track_wx, track, thumb, cw,
-                          w->content_w, &pos)) {
+        if (!thumb_scroll(mx, cx + w->footer_scroll_left + UI_ARROW, ui->track_wx,
+                          track, thumb, cw, w->content_w, &pos)) {
             return;
         }
         if (g_hold) {

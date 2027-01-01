@@ -1,4 +1,5 @@
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1185,4 +1186,44 @@ plat_cd_keep_playing(int letter)
     g_cd_pause = 0;
     g_cd_play = 1;
     g_cd_ms = plat_msec();
+}
+
+int
+plat_local_drive(int letter)
+{
+    return plat_drive_kind(letter) != PLAT_DRIVE_CDROM;
+}
+
+/* The host sandbox can contain a DOS companion file with mixed case. */
+int
+plat_find_sidecar(const char *dir, char *spelling)
+{
+    char host[PLAT_PATH_N];
+    struct dirent **entries;
+    int count, i, found = 0;
+
+    if (plat_host_path(dir, host, sizeof(host))) return PLAT_ERR_SANDBOX;
+    count = scandir(host, &entries, NULL, NULL);
+    if (count < 0) return errno;
+    for (i = 0; i < count; i++) {
+        if (!plat_pathcasecmp(entries[i]->d_name, spelling)) {
+            strcpy(spelling, entries[i]->d_name);
+            found++;
+        }
+        free(entries[i]);
+    }
+    free(entries);
+    return found > 1 ? EEXIST : 0;
+}
+
+unsigned long
+plat_floppy_serial(int letter)
+{
+    char root[] = "A:/", host[PLAT_PATH_N];
+    struct stat st;
+
+    if (letter != 'A' && letter != 'B') return 0;
+    root[0] = (char)letter;
+    if (plat_host_path(root, host, sizeof(host)) || stat(host, &st)) return 0;
+    return st.st_ino;
 }

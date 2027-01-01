@@ -55,20 +55,22 @@ main(void)
 
     x = y = 0;
     for (i = 0; i < FOLDER_PLACE_SLOTS; i++) {
-        app_cascade_place(640, 480, 20, FOLDER_PLACE_W, FOLDER_PLACE_H, xs, ys, i, &x,
+        app_cascade_place(1024, 768, 20, FOLDER_PLACE_W, FOLDER_PLACE_H, xs, ys, i, &x,
                           &y);
         assert(x == FOLDER_PLACE_X + i * FOLDER_PLACE_DX);
         assert(y == FOLDER_PLACE_Y + i * FOLDER_PLACE_DY);
-        assert(x + FOLDER_PLACE_W <= 640);
-        assert(y + FOLDER_PLACE_H <= 480);
+        assert(x + FOLDER_PLACE_W <= 1024);
+        assert(y + FOLDER_PLACE_H <= 768);
         xs[i] = x;
         ys[i] = y;
     }
     /* Every step is taken, so the next window returns to the origin. */
-    at(640, 480, FOLDER_PLACE_W, FOLDER_PLACE_H, xs, ys, FOLDER_PLACE_SLOTS,
+    at(1024, 768, FOLDER_PLACE_W, FOLDER_PLACE_H, xs, ys, FOLDER_PLACE_SLOTS,
        FOLDER_PLACE_X, FOLDER_PLACE_Y);
 
-    /* Larger modes keep the same staircase. The first two steps are taken. */
+    /* VGA fits only eight steps. Larger modes keep the same spacing. */
+    at(640, 480, FOLDER_PLACE_W, FOLDER_PLACE_H, xs, ys, 8, FOLDER_PLACE_X,
+       FOLDER_PLACE_Y);
     at(800, 600, FOLDER_PLACE_W, FOLDER_PLACE_H, NULL, NULL, 0, FOLDER_PLACE_X,
        FOLDER_PLACE_Y);
     at(1024, 768, FOLDER_PLACE_W, FOLDER_PLACE_H, xs, ys, 2,

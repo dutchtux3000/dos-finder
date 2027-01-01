@@ -13,7 +13,7 @@ static char last_log[1024];
 static char log_cap[8192];
 static char shown_path[FS_PATH_N];
 static int host_queries, extracts, zip_error, beeps, cap_on;
-static int block_frees;
+static int block_frees, jpeg_oom, jpeg_cancel, preview_alert;
 static int allocate_blocks, cancel_mapping, live_blocks;
 static unsigned long allocation_sizes[2];
 static void *allocations[2];
@@ -206,7 +206,7 @@ pic_codec_acquire(int fmt, const PicCodec **codec)
 {
     (void)fmt;
     *codec = NULL;
-    return -1;
+    return jpeg_oom ? -2 : -1;
 }
 void
 pic_codec_release(int fmt)
@@ -237,8 +237,15 @@ pic_block_free(void *p)
         return;
     }
     if (allocate_blocks) {
-        assert(live_blocks > 0 && p == allocations[live_blocks - 1]);
+        int i;
+
+        for (i = 0; i < live_blocks; i++) {
+            if (allocations[i] == p) break;
+        }
+        assert(i < live_blocks);
         live_blocks--;
+        allocations[i] = allocations[live_blocks];
+        allocation_sizes[i] = allocation_sizes[live_blocks];
         free(p);
     }
     freed_block = p;
@@ -317,7 +324,7 @@ pic_load_cancel(void)
 int
 pic_load_cancelled(void)
 {
-    return 0;
+    return jpeg_cancel;
 }
 int
 pic_load_codec_note(int phase, const char *stage, unsigned long done,
@@ -429,6 +436,16 @@ ui_color_acquire(int r, int g, int b, GrColor *color)
     *color = 1;
     return 1;
 }
+void
+ui_palette_set(UiColor cell, int r, int g, int b)
+{
+    (void)cell;
+    (void)r;
+    (void)g;
+    (void)b;
+    assert(0);
+}
+
 int
 ui_palette_reserve(GrColor *cells, int capacity)
 {
@@ -447,18 +464,19 @@ ui_color_map_rgba(GrColor *dst, const unsigned char *rgba, unsigned count)
 void
 ui_color_pack_rgba(GrColor *dst, const unsigned char *rgba, unsigned count)
 {
-    (void)dst;
-    (void)rgba;
-    (void)count;
-    assert(!"Expected indexed JPEG pixels");
+    unsigned i;
+
+    for (i = 0; i < count; i++) {
+        assert(rgba[4 * i + 3] == 255);
+        dst[i] = rgba[4 * i];
+    }
 }
 void
 ui_color_pack_rgba16(unsigned short *dst, const unsigned char *rgba, unsigned count)
 {
-    (void)dst;
-    (void)rgba;
-    (void)count;
-    assert(!"Expected indexed JPEG pixels");
+    assert(count == 2 && rgba[3] == 255);
+    dst[0] = rgba[0];
+    dst[1] = rgba[4];
 }
 GrColor
 icons_ega(int index)
@@ -477,6 +495,23 @@ ui_get_color_mode(UiColorMode *mode)
 static struct _GR_videoMode g_mode;
 static struct _GR_driverInfo g_driver;
 const struct _GR_driverInfo *const GrDriverInfo = &g_driver;
+
+void
+ui_error(const char *msg)
+{
+    assert(jpeg_oom && strstr(msg, "enlarged preview"));
+    preview_alert++;
+}
+
+void
+ui_cursor_begin_wait(void)
+{
+}
+
+void
+ui_cursor_end_wait(void)
+{
+}
 
 int
 ui_screen_width(void)
@@ -658,6 +693,165 @@ expect_frame(const Picture *p, int ow, int oh)
 
 /* Half, full, double, and fit stop at the displayed picture. Fill does not. */
 static void
+test_jpeg_buffers(void)
+{
+    static const unsigned char row[] = {13, 0, 0, 255, 18, 0, 0, 255};
+    int mode;
+
+    allocate_blocks = 1;
+    for (mode = JPEG_RGB16; mode <= JPEG_RGB32; mode++) {
+        Picture *p = calloc(1, sizeof(*p));
+        JpegPack pack = {.p = p, .mode = mode};
+
+        assert(p);
+        p->w = 2;
+        p->h = 1;
+        p->jpeg_scale = 1;
+        p->info.width = 16;
+        p->info.height = 8;
+        assert(jpeg_pack_row(&pack, 0, 2, 1, row));
+        assert(pixel_bytes(p) == (mode == JPEG_RGB16 ? 4 : 2 * sizeof(UiColor)));
+        assert(picture_pixel(p, 0, 0) == 13 && picture_pixel(p, 1, 0) == 18);
+        picture_free(p, 1);
+        assert(!live_blocks);
+    }
+    allocate_blocks = 0;
+}
+
+static int
+fail_cached_emit(void *session, int scale, int cache_baseline, PicJpegRow row,
+                 void *user)
+{
+    (void)cache_baseline;
+    (void)row;
+    (void)user;
+    assert(session && scale == 8);
+    return jpeg_cancel ? -2 : -1;
+}
+
+static void
+close_cached_session(void *session)
+{
+    int *closed = session;
+
+    (*closed)++;
+}
+
+static int retry_closes;
+
+static int
+retry_header(FILE *fp, const unsigned char *data, long n, int *w, int *h,
+             void **session)
+{
+    assert(!data && !n && !live_blocks && ftell(fp) == 0 && fgetc(fp) == 42);
+    *w = 16;
+    *h = 8;
+    *session = &retry_closes;
+    return 0;
+}
+
+static int
+retry_emit(void *session, int scale, int cache_baseline, PicJpegRow row, void *user)
+{
+    unsigned char rgba[] = {13, 0, 0, 255, 18, 0, 0, 255};
+
+    assert(session == &retry_closes && scale == 1 && cache_baseline == !retry_closes);
+    if (cache_baseline) {
+        rgba[0] = 99;
+    }
+    assert(row(user, 0, 2, 1, rgba));
+    return cache_baseline ? PIC_JPEG_RETRY_STREAM : 0;
+}
+
+static void
+test_baseline_retry(void)
+{
+    static const PicCodec codec = {.jpeg_decode = retry_header,
+                                   .jpeg_emit = retry_emit,
+                                   .jpeg_close = close_cached_session};
+    FILE *fp = tmpfile();
+    Picture *p = NULL;
+    PicInfo info = {0};
+
+    assert(fp && fputc(42, fp) == 42);
+    rewind(fp);
+    allocate_blocks = 1;
+    assert(!load_jpeg_screen("C:/BASE.JPG", fp, &info, JPEG_RGB16, &codec, 1, &p));
+    assert(retry_closes == 2 && !g_jpeg_cache.owner && !p->jpeg_cached);
+    assert(picture_pixel(p, 0, 0) == 13 && picture_pixel(p, 1, 0) == 18);
+    picture_free(p, 1);
+    assert(!live_blocks);
+    allocate_blocks = 0;
+    fclose(fp);
+}
+
+static int decoded_pixels, fail_region;
+
+static int
+mock_region(void *session, int scale, int x, int y, int w, int h, PicJpegRow row,
+            void *user)
+{
+    unsigned char rgba[4 * 32] = {0};
+    int i, j;
+
+    assert(session && scale == 8 && w <= 32);
+    if (fail_region) return -2;
+    decoded_pixels += w * h;
+    for (j = 0; j < h; j++) {
+        for (i = 0; i < w; i++) {
+            rgba[i * 4] = (unsigned char)(x + i + 17 * (y + j));
+            rgba[i * 4 + 3] = 255;
+        }
+        assert(row(user, j, w, h, rgba));
+    }
+    return 0;
+}
+
+static void
+test_visible_jpeg(void)
+{
+    static const PicCodec codec = {.jpeg_region = mock_region,
+                                   .jpeg_close = close_cached_session};
+    Picture p = {.jpeg_scale = 1, .w = 4, .h = 3};
+    int width, height, dw, dh, rot, closed = 0;
+    int i, j, x, y;
+    JpegView *v;
+
+    p.info.width = 31;
+    p.info.height = 23;
+    g_jpeg_cache = (JpegCache){&p, &codec, &closed};
+    assert(!visible_jpeg(&p, 31, 23, 0, 0, 8, 6, &width, &height));
+    assert(!g_view.pixels && !closed);
+    allocate_blocks = 1;
+    for (rot = 0; rot < 4; rot++) {
+        p.rot = rot;
+        shown_size(&p, &dw, &dh);
+        v = visible_jpeg(&p, dw, dh, 0, 0, 8, 6, &width, &height);
+        assert(v && width == 31 && height == 23);
+        decoded_pixels = 0;
+        assert(visible_jpeg(&p, dw, dh, 0, 0, 8, 6, &width, &height));
+        assert(!decoded_pixels);
+        v = visible_jpeg(&p, dw, dh, 2, 1, 10, 7, &width, &height);
+        assert(v && decoded_pixels == 8 * 6 - 6 * 5);
+        for (j = 1; j < 7; j++) {
+            for (i = 2; i < 10; i++) {
+                src_of(rot, width, height, i, j, &x, &y);
+                assert(*(UiColor *)view_at(v, x, y) == (unsigned char)(x + 17 * y));
+            }
+        }
+        decoded_pixels = 0;
+        assert(visible_jpeg(&p, dw, dh, 1, 0, 11, 8, &width, &height));
+        assert(decoded_pixels == 10 * 8 - 8 * 6);
+        assert(visible_jpeg(&p, dw, dh, dw - 8, dh - 6, dw, dh, &width, &height));
+        assert(!visible_jpeg(&p, 3, 3, 0, 0, 3, 3, &width, &height));
+    }
+    fail_region = 1;
+    assert(!visible_jpeg(&p, dw, dh, 0, 0, 8, 6, &width, &height));
+    assert(!live_blocks && closed == 1 && !g_jpeg_cache.owner);
+    fail_region = allocate_blocks = 0;
+}
+
+static void
 test_picture_frame_limit(void)
 {
     Picture p;
@@ -750,6 +944,41 @@ test_picture_frame_limit(void)
     picture_rotate(1);
     assert(p.rot == 1 && win->aspect_w == 160 && win->aspect_h == 200);
 
+    {
+        static const PicCodec codec = {.jpeg_emit = fail_cached_emit,
+                                       .jpeg_close = close_cached_session};
+        int closed = 0, queries;
+        char host[PLAT_PATH_N];
+
+        assert(jpeg_scale_for(5464, 8192, -1, 0) == 1);
+        assert(jpeg_scale_for(640, 480, -1, 0) == 8);
+        assert(jpeg_scale_for(1236, 838, -1, 0) == 8);
+        assert(jpeg_scale_for(1237, 838, -1, 0) == 4);
+        strcpy(p.path, "C:/PREVIEW.ZIP/TEST.JPG");
+        strcpy(p.temp, "C:/SPILL.JPG");
+        write_header(p.temp, sizeof(header));
+        p.info.width = 1600;
+        p.info.height = 1280;
+        p.jpeg_scale = 1;
+        queries = host_queries;
+        g_jpeg_cache = (JpegCache){&p, &codec, &closed};
+        jpeg_cancel = 1;
+        picture_set_zoom(PIC_ZOOM_DOUBLE);
+        assert(closed == 1 && !g_jpeg_cache.owner && host_queries == queries);
+        assert(win->model == &p && p.zoom == PIC_ZOOM_FIT && p.rot == 1);
+        jpeg_cancel = 0;
+        /* A cache read failure reopens the spill. Even if that fails
+         * for lack of memory, the preview can still be magnified. */
+        g_jpeg_cache = (JpegCache){&p, &codec, &closed};
+        jpeg_oom = 1;
+        picture_set_zoom(PIC_ZOOM_FULL);
+        assert(closed == 2 && !g_jpeg_cache.owner && host_queries == queries + 1);
+        assert(preview_alert == 1 && win->model == &p && p.px == (GrColor *)&pixel);
+        assert(win->content_w == 1280 && win->content_h == 1600 && p.jpeg_scale == 1);
+        jpeg_oom = 0;
+        assert(!plat_host_path(p.temp, host, sizeof(host)) && !unlink(host));
+    }
+
     win->model = NULL;
     win->in_use = 0;
     test_ui.active_win = -1;
@@ -787,7 +1016,7 @@ main(void)
         shown_size(&p, &vw, &vh);
         for (y = 0; y < vh; y++) {
             for (x = 0; x < vw; x++) {
-                src_of(&p, x, y, &sx, &sy);
+                src_of(p.rot, p.w, p.h, x, y, &sx, &sy);
                 assert(picture_pixel(&p, sx, sy) == (((sy * 3 + sx) & 1) ? 42u : 23u));
             }
         }
@@ -803,6 +1032,9 @@ main(void)
            && strstr(last_log, strerror(EIO)) && strstr(last_log, "used=1234kb"));
 
     test_indexed_pixels();
+    test_jpeg_buffers();
+    test_visible_jpeg();
+    test_baseline_retry();
     assert(mkdtemp(test_root) != NULL);
     test_ui.active_win = -1;
     write_header("C:/Long image filename.PNG", sizeof(header));

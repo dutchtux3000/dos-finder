@@ -85,11 +85,11 @@ def main():
         short, long, boundary = [directory / name for name in ("short.fli", "long.fli", "limit.fli")]
         write_fli(short, 8)
         write_fli(long, 512)
-        write_fli(boundary, 2, 640, 480)
+        write_fli(boundary, 2, 800, 600)
         short_row, long_row, limit_row = run(binary, [short, long, boundary])
         check_fli(short_row, 8)
         check_fli(long_row, 512)
-        check_fli(limit_row, 2, 640, 480)
+        check_fli(limit_row, 2, 800, 600)
         # Includes FFmpeg's packet buffers, reference frames and demux index.
         # A 32 MB file must not cause comparable retained decoder allocations.
         assert long.stat().st_size > 30 * 1024 * 1024
@@ -102,9 +102,9 @@ def main():
         truncated = directory / "header.fli"
         truncated.write_bytes(short.read_bytes()[:64])
         wide = directory / "wide.fli"
-        write_fli(wide, 2, 641, 200)
+        write_fli(wide, 2, 801, 200)
         tall = directory / "tall.fli"
-        write_fli(tall, 2, 320, 481)
+        write_fli(tall, 2, 320, 601)
         empty = directory / "empty.mpg"
         empty.write_bytes(b"")
         unsupported = directory / "unsupported.avi"
@@ -120,7 +120,7 @@ def main():
     output = ROOT / "build/video-probe/results.json"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + "\n")
-    print("PASS: MPEG-1, Cinepak, audio ignored, FLI palette/timing, 640x480 limit,")
+    print("PASS: MPEG-1, Cinepak, audio ignored, FLI palette/timing, 800x600 limit,")
     print("      reopen cleanup, invalid/missing/oversized input recovery, bounded memory")
     print(f"FLI file {report['long_file_bytes']} bytes; peak allocations "
           f"{short_row['peak_bytes']} -> {long_row['peak_bytes']} bytes")

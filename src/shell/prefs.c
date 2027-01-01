@@ -7,6 +7,7 @@
 #include <mgrx.h>
 
 #include "shell/prefs.h"
+#include "shell/types.h"
 #include "apps/editor/wrapset.h"
 #include "apps/sound/soundset.h"
 #include "apps/sound/audioset.h"
@@ -107,6 +108,8 @@ prefs_defaults(FinderPrefs *p)
     p->keyrate = PREFS_KEY_RATE_DEFAULT;
     p->blink = 500;
     p->menublink = 3;
+    p->showhidden = FINDER_FALSE;
+    p->showcomments = FINDER_FALSE;
     p->folderview = PREFS_FOLDER_VIEW_ICON;
     p->soundbg = 0;
     p->mutemaster = 0;
@@ -189,6 +192,8 @@ prefs_sanitize(FinderPrefs *p)
     if (p->menublink > 3) {
         p->menublink = 3;
     }
+    p->showhidden = p->showhidden != 0;
+    p->showcomments = p->showcomments != 0;
     if (p->folderview < 0 || p->folderview >= PREFS_FOLDER_VIEW_N) {
         p->folderview = PREFS_FOLDER_VIEW_ICON;
     }
@@ -222,6 +227,18 @@ prefs_sanitize(FinderPrefs *p)
     p->dark = p->dark ? 1 : 0;
     p->menutitle = p->menutitle ? 1 : 0;
     sanitize_assoc(p);
+}
+
+int
+prefs_show_hidden(void)
+{
+    return g_prefs.showhidden;
+}
+
+int
+prefs_show_comments(void)
+{
+    return g_prefs.showcomments;
 }
 
 int
@@ -355,6 +372,10 @@ apply_key(FinderPrefs *p, const char *key, const char *val)
         p->keyrate = n;
     } else if (key_eq(key, "menublink")) {
         p->menublink = n;
+    } else if (key_eq(key, "showhidden")) {
+        p->showhidden = n;
+    } else if (key_eq(key, "showcomments")) {
+        p->showcomments = n;
     } else if (key_eq(key, "folderview")) {
         p->folderview = n;
     } else if (key_eq(key, "blink")) {
@@ -703,6 +724,8 @@ write_prefs(IniWriter *writer, void *context)
     ini_write_int(writer, "keyrate", p->keyrate);
     ini_write_int(writer, "blink", p->blink);
     ini_write_int(writer, "menublink", p->menublink);
+    ini_write_int(writer, "showhidden", p->showhidden);
+    ini_write_int(writer, "showcomments", p->showcomments);
     ini_write_int(writer, "folderview", p->folderview);
     ini_write_int(writer, "mouse", p->mouse);
     ini_write_int(writer, "swapbuttons", p->swapbuttons);

@@ -1,7 +1,9 @@
 #ifndef FINDER_VIDEO_DECODER_H
 #define FINDER_VIDEO_DECODER_H
 #include <stdint.h>
-#define VIDEO_ABI 6
+#define VIDEO_ABI 7
+#define VIDEO_MAX_WIDTH 800
+#define VIDEO_MAX_HEIGHT 600
 #define VIDEO_AUDIO_WAIT -2
 #define VIDEO_TOO_LARGE -2
 typedef struct Video Video;
@@ -20,7 +22,7 @@ typedef struct {
 } VideoFrame;
 
 /* One native-size frame, large enough for either RGBA or palette indices.
- * open has already checked the 640 by 480 source limit. */
+ * open has already checked the 800 by 600 source limit. */
 static inline unsigned long
 video_frame_bytes(const VideoInfo *info)
 {
@@ -29,7 +31,10 @@ video_frame_bytes(const VideoInfo *info)
 
 typedef struct {
     int version;
-    int (*open)(const char *, Video **, void (*log)(const char *, ...));
+    /* Optional info receives stream metadata on success and the source
+     * dimensions on VIDEO_TOO_LARGE. No decoder is returned on failure. */
+    int (*open)(const char *, Video **, VideoInfo *info,
+                void (*log)(const char *, ...));
     void (*close)(Video *);
     void (*get_info)(Video *, VideoInfo *);
     /* Decode into the codec's frame. Render or discard it before advancing. */

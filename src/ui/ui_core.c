@@ -1681,6 +1681,9 @@ ui_focus_desktop(void)
     ui_window_end_fullscreen();
     g_ui.active_win = -1;
     if (prev < UI_MAX_WINDOWS && g_ui.windows[prev].in_use) {
+        if (g_ui.windows[prev].deactivate) {
+            g_ui.windows[prev].deactivate(&g_ui.windows[prev]);
+        }
         ui_invalidate_window(&g_ui.windows[prev]);
     }
     ui_invalidate(0, 0, UI_SCREEN_W, UI_MENUBAR_H);
@@ -1826,7 +1829,8 @@ is_scroll_hit(UiWindow *w, int mx, int my)
     if (ui_in_rect(mx, my, vx, vy, UI_SCROLL_W, vh + UI_SCROLL_W)) {
         return 1;
     }
-    if (ui_in_rect(mx, my, cx, hy, cw + UI_SCROLL_W, UI_SCROLL_W)) {
+    if (ui_in_rect(mx, my, cx + w->footer_scroll_left, hy,
+                   w->w - 2 * UI_FRAME - w->footer_scroll_left, UI_SCROLL_W)) {
         return 1;
     }
     return 0;
@@ -2498,6 +2502,12 @@ ui_dispatch(GrEvent *ev)
 {
     int mx, my, front;
 
+    /* Incremental jobs yield to the main loop with progress still open.
+     * Keep any confirmation dialog above progress interactive. */
+    if (g_ui.progress_open && !g_ui.dialog_open && ev->type != GREV_EXPOSE) {
+        ui_progress_dispatch(ev);
+        return;
+    }
     if (ui_filter_event(ev)) return;
     if (ev->type == GREV_WMEND) {
         if (g_ui.handlers.request_quit) {
@@ -2565,6 +2575,11 @@ ui_dispatch(GrEvent *ev)
             ui_cursor_update(mx, my);
             return;
         }
+        if (ev->p1 >= GRMOUSE_LB_PRESSED && ev->p1 <= GRMOUSE_RB_RELEASED
+            && ui_window_pointer_event(ev)) {
+            ui_cursor_update(mx, my);
+            return;
+        }
         if (ev->p1 == GRMOUSE_LB_PRESSED) {
             ui_keyboard_activity();
             handle_mouse_down(mx, my, ev->time, ev->kbstat);
@@ -2578,7 +2593,9 @@ ui_dispatch(GrEvent *ev)
         mx = (int)ev->p2;
         my = (int)ev->p3;
         ui_pointer_position(mx, my);
-        handle_mouse_move(mx, my);
+        if (!ui_window_pointer_event(ev)) {
+            handle_mouse_move(mx, my);
+        }
         ui_cursor_update(mx, my);
         return;
     }

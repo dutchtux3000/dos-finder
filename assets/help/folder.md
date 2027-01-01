@@ -6,8 +6,8 @@ listing; a lock indicates a read-only location. The Trash window, and
 any folder inside Trash, draws a trash can of that same size there.
 See [Trash](trash.md).
 
-Finder opens at most eight folder windows and lists up to 2,048 entries
-per folder. Listing and view storage grow with the current contents and
+Finder can open up to 32 windows, including up to 16 folder windows.
+Each folder lists up to 2,048 entries. Listing and view storage grow with the current contents and
 are released when their last user closes them. Refreshing also reduces oversized storage.
 
 ## Browsing and selecting
@@ -59,6 +59,23 @@ If a name is cut off, use the bottom scrollbar to see the rest of it.
 All names scroll together, so shorter names can move out of view. The icons
 and other columns stay in place. Scroll back to the left to see the start
 of each name again.
+
+By default, the desktop, Files windows, and Open and Save dialogs skip
+files and folders with the Hidden attribute. On the desktop or in a
+Files window, choose **View > Show hidden files** to show them in all
+these places. Hidden items have a dotted icon. You can select and open
+them as usual. Choose the command again to hide them. Finder remembers
+your choice.
+You can change the Hidden attribute in [Get Info](info.md).
+
+Choose **View > Show comments** to show a Comment column in every Files
+window that is in List view. Finder remembers this choice. The column
+appears only when that folder contains a DESCRIPT.ION file, and only
+when the window is wide enough for a 200 px Comment column beside
+Name, Size, Kind, and Date. A narrower window hides the column. The
+column stays 200 px wide. Each cell is the first line of that file's
+comment. A comment with more than one line shows the first line. Open
+[Get Info](info.md) to read or edit the rest.
 
 Choose **View > Refresh** or press **F5** when another program has changed
 the directory and the listing needs to be read again.

@@ -10,7 +10,7 @@
 #include <libavutil/pixdesc.h>
 #include "probe_api.h"
 
-#define FRAME_BYTES (640 * 480 * 4 + 1024)
+#define FRAME_BYTES (800 * 600 * 4 + 1024)
 
 typedef struct Probe {
     AVFormatContext *format;
@@ -43,8 +43,8 @@ receive_frames(Probe *p)
     double pts;
 
     while ((rc = avcodec_receive_frame(p->codec, p->frame)) >= 0) {
-        if (p->frame->width < 1 || p->frame->width > 640 || p->frame->height < 1
-            || p->frame->height > 480) {
+        if (p->frame->width < 1 || p->frame->width > 800 || p->frame->height < 1
+            || p->frame->height > 600) {
             return AVERROR(EINVAL);
         }
         if (p->frames
@@ -106,8 +106,8 @@ run_probe(Probe *p, const char *path)
         }
     }
     stream = p->format->streams[p->stream];
-    if (stream->codecpar->width < 1 || stream->codecpar->width > 640
-        || stream->codecpar->height < 1 || stream->codecpar->height > 480) {
+    if (stream->codecpar->width < 1 || stream->codecpar->width > 800
+        || stream->codecpar->height < 1 || stream->codecpar->height > 600) {
         return AVERROR(EINVAL);
     }
     p->codec = avcodec_alloc_context3(decoder);
@@ -116,7 +116,9 @@ run_probe(Probe *p, const char *path)
     if (rc < 0) return rc;
     p->codec->thread_count = 1;
     p->codec->idct_algo = FF_IDCT_SIMPLE;
-    p->codec->max_pixels = 640 * 480;
+    /* FFmpeg checks the stride-aligned width (up to 64 pixels) here.
+     * The source dimensions are checked separately before codec setup. */
+    p->codec->max_pixels = FFALIGN(800, 64) * 600;
     p->codec->err_recognition = AV_EF_EXPLODE;
     rc = avcodec_open2(p->codec, decoder, NULL);
     if (rc < 0) return rc;

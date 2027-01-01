@@ -10,6 +10,45 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
 
 ## Rendering
 
+- [ ] **Add TrueType (TTF) font rendering.** Finder currently uses bitmap
+      fonts throughout the UI. Look for a TrueType replacement that matches
+      their appearance and spacing, starting with the
+      [Oldschool PC Fonts collection](https://int10h.org/oldschool-pc-fonts/fontlist/).
+      Later, use the renderer to display UTF-8 text in Finder by decoding
+      it to Unicode code points and drawing the corresponding glyphs.
+
+      Compare Finder's current fonts with candidates from the
+      [Ultimate Oldschool PC Font Pack](https://int10h.org/oldschool-pc-fonts/).
+
+      - **`pc8x8` (8×8 grid).** Test at 8, 16 and 24 px.
+        - **Normal.** Try the native 8×8 ROM fonts `Px437_IBM_BIOS.ttf`
+          and `Px437_IBM_CGA.ttf`.
+        - **Light.** Try `Px437_IBM_CGAthin.ttf`.
+        - **Bold.** Try `Px437_Tandy1K-II_200L-2x.ttf` or overstrike
+          the normal glyph one pixel to the right.
+      - **`pc6x8` (6×8 grid).** Native 6×8 VGA fonts are rare because
+        VGA hardware padded six-pixel characters to eight pixels.
+        Try `Px437_Amstrad_PC.ttf` (narrow six-pixel glyphs in an 8×8
+        cell) or `Px437_AT&T_PC6300.ttf`. Check that text still fits
+        at six pixels per character. Another option is to convert the
+        existing `pc6x8` bitmap array directly to a TTF file.
+
+      For 8×16 and 9×16 VGA cells, evaluate these fonts at native size.
+
+      - **Light (Thin-Stroke VGA).** Try `Px437_CompaqThin_8x16.ttf` or
+        `Px437_OlivettiThin_9x16.ttf`. These DOS PC BIOS fonts use
+        single-pixel strokes where IBM VGA uses two-pixel verticals.
+      - **Normal (Standard IBM VGA).** Try `Px437_IBM_VGA_9x16.ttf` for
+        classic 720×400 DOS text mode or `Px437_IBM_VGA_8x16.ttf` for
+        640×480 square-pixel VGA.
+      - **Bold (Heavy VGA).** Try `Px437_CL_Stingray_8x16_bold.ttf` from
+        the Cirrus Logic VGA BIOS. Also test the DOS graphics-mode
+        technique of drawing the normal IBM VGA glyph twice, shifting
+        the second copy one pixel to the right.
+
+      See the [IBM VGA 8×16 specimen](https://int10h.org/oldschool-pc-fonts/fontlist/font?ibm_vga_8x16)
+      and the [FreshPorts package listing](https://www.freshports.org/x11-fonts/oldschool-pc-fonts/).
+
 - [ ] **Optimize transfers from the RAM backbuffer to the VESA framebuffer.**
       Use the existing `GrBitBlt` timings to measure the cost of screen
       copies during windowed and fullscreen video playback on DOS.
@@ -83,6 +122,32 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
       loads a host of its own (`cwsdpmi` with no parameters stays
       resident for one DPMI process).
 
+## Picture Viewer
+
+- [ ] **Keep JPEG coefficients in RAM across progressive scans.**
+      Keep part of each component in RAM and stream the remaining rows
+      through smaller buffers. Preserve the [dynamic memory budget](third_party/libjpeg/FINDER.md#memory-budget)
+      and 1 MiB reserve. After the preview, let the zoom cache reuse those
+      buffers. Save any rows without a backing copy before evicting them.
+      Verify identical pixels across strip boundaries and after eviction.
+
+      On the 5464 x 8192 progressive fixture in 64 MiB DOSBox-X, the
+      prototype reduced temporary-file traffic from 513 to 303 MiB and
+      open time from 69.2 to 42.7 seconds. Retest with a real photo too.
+
+- [ ] **Show a first-scan preview of large progressive JPEGs.**
+      For a 1/8-scale preview, use the first DC scan when it covers all
+      components. Fall back to the current decoder for other scan layouts.
+      The prototype produced mapped pixels in 1.32 seconds on the same
+      fixture. Measure time until the preview is visible and interactive.
+
+- [ ] **Finish progressive JPEG decoding during idle time.**
+      After showing the first scan, process the remaining scans in small
+      steps. Prioritize a pending zoom and replace the preview with the
+      final image without losing zoom, scroll position or rotation.
+      Keep the source available, including ZIP entries. Test cancellation,
+      read errors and cleanup when closing or switching pictures.
+
 ## Hosted applications
 
 - [ ] **Migrate bundled apps to the public SDK.** Move Text Editor, Picture
@@ -99,38 +164,17 @@ or trademarks. Keep the DF monogram (not a fruit) and original icons.
 
 # Done
 
-## Video
+## Features (from the v1 follow-up list)
 
-- [x] **Synchronize video to PCM playback.** The player holds early pictures
-      and skips late ones using the host device position. See the
-      [clock and seek rules](docs/references/videoplay/drilldown.md#audio-and-video-synchronization).
+- [x] **Search file comments.** In addition to file names, match the
+      search text against comments in each folder's `DESCRIPT.ION` file.
+      Include the corresponding files in the search results.
 
-- [x] **Play movie audio through the host.** MP2 and PCM use the exclusive
-      host stream with a 250 ms buffer target and silent fallback. The
-      [playback checks](docs/references/videoplay/drilldown.md#playback-checks)
-      cover the live sound check.
-
-- [x] **Prototype movie audio decoding.** Standalone Linux and DOS probes
-      decode MP2 in MPEG and 8-bit or 16-bit PCM in AVI. See the
-      [measurements](docs/references/videoplay/drilldown.md#audio-decoding-prototype).
-
-- [x] **Show playback statistics.** Ctrl+T opens live frame rates, drops,
-      timing and memory usage. Reset starts a fresh measurement. Linux and
-      DOSBox-X coverage passes in `make test-group GROUP=video`.
-
-- [x] **Integrate silent Video Player.** Finder loads `VIDEO.APP` and
-      `MODULES/VID/FFMPEG.DXE` on demand on DOS. The player tests verify
-      silent playback, focus and operation holds, seeking, replacement,
-      color limits and cleanup. See the [video drilldown](docs/references/videoplay/drilldown.md).
-
-- [x] **Finish silent video probe validation.** The Linux and DOS DXE
-      probes pass `make test-group GROUP=video`. Verified FFmpeg 5.1.4
-      frame hashes, error recovery, bounded allocations, DOS imports and
-      DPMI page release. The formatting check excludes the generated WRP
-      fixture. See [measurements](docs/references/videoplay/drilldown.md#memory-and-the-first-measurement).
-
-- [x] **Give the first app exclusive sound-card playback.** Finder owns
-      PCM and direct DOS MIDI access. Pause keeps the reservation. Stop,
-      close, silence or unload frees it for an explicit retry. Verified
-      competing SDK and Sound Player bundles in DOSBox-X and guarded
-      host calls in the Linux test. See [the ownership rules](docs/references/videoplay/drilldown.md#sound-card).
+- [x] **Show a Comment column in folder windows.** Add a **Show comments**
+      toggle immediately after **Show hidden files** in the View menu.
+      Use one setting for all folder windows. When enabled, show **Comment**
+      as the last column only in folders that contain `DESCRIPT.ION`.
+      Read each file's comment from that folder's `DESCRIPT.ION`.
+      Hide the column when the window is too narrow for a 200 px Comment
+      column beside Name, Size, Kind, and Date. The column is at most
+      200 px wide. A multiline comment shows only its first line.

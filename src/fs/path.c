@@ -399,6 +399,27 @@ fs_name_kind(const char *name, unsigned attr)
     return 3;
 }
 
+const char *
+fs_kind_label(const char *name, unsigned attr)
+{
+    switch (fs_name_kind(name, attr)) {
+    case 0:
+        return "Folder";
+    case 1:
+        return "Text";
+    case 2:
+        return "Application";
+    case 4:
+        return "Picture";
+    case 5:
+        return "Sound";
+    case 6:
+        return fs_video_kind(name);
+    default:
+        return "Document";
+    }
+}
+
 /* DOS LFN syntax also keeps Linux-created names usable on DOS. */
 int
 fs_valid_component(const char *name)

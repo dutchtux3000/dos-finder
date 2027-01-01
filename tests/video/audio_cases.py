@@ -68,15 +68,17 @@ def avi(path, bits, channels, rate, seconds, *, playable=False, gap=0, lead=0):
 def main(directory):
     directory.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(FIXTURES / "audio.mpg", directory / "AUDIO.MPG")
+    shutil.copyfile(FIXTURES / "mp3.avi", directory / "MP3.AVI")
     shutil.copyfile(FIXTURES / "cinepak.avi", directory / "SILENT.AVI")
     (directory / "BAD.MPG").write_bytes(b"not an MPEG stream")
     # Independent reference from ffmpeg -c:a mp2 -i audio.mpg -map 0:a -f s16le -
     mp2 = "AUDIO.MPG 44100 1 21888 4ce98b7d"
+    mp3 = "MP3.AVI 44100 1 12672 1bc89eb6"
     stereo = avi(directory / "STEREO.AVI", 16, 2, 44100, 1)
     mono = avi(directory / "MONO.AVI", 8, 1, 22050, 1)
     long = avi(directory / "LONG.AVI", 16, 2, 44100, 20)
     unsupported = avi(directory / "PCM24.AVI", 24, 2, 44100, 1)
-    rows = [mp2, stereo, mono, long, unsupported, "BAD.MPG 0 0 0 0", "SILENT.AVI 0 0 0 0",
+    rows = [mp2, mp3, stereo, mono, long, unsupported, "BAD.MPG 0 0 0 0", "SILENT.AVI 0 0 0 0",
             "MISSING.AVI 0 0 0 0", mp2, stereo]
     (directory / "CASES.TXT").write_text("\n".join(rows) + "\n", encoding="ascii")
 

@@ -2,6 +2,7 @@
 #include "ui/finderui.h"
 #include "shell/menus.h"
 #include "shell/prefs.h"
+#include "shell/types.h"
 #include "apps/editor/editor.h"
 #include "apps/editor/menu.h"
 #include "host/app_module.h"
@@ -45,25 +46,48 @@ editor_build_menu(void)
 }
 
 static void
-editor_sync_undo(void)
+editor_sync_edit(void)
 {
-    UiState *ui;
-    UiMenu *vm;
-    int i, j, can_undo, can_redo;
+    UiState *ui = ui_get();
+    const UiTextField *field = ui_active_edit_field(ui);
+    EditorDoc *doc = editor_front();
+    int selected, writable, can_undo, can_redo, i, j;
 
-    ui = ui_get();
-    can_undo = editor_can_undo();
-    can_redo = editor_can_redo();
+    if (field) {
+        selected = field->sel_a != field->sel_b;
+        writable = FINDER_TRUE;
+        can_undo = field->undo_pos > 0;
+        can_redo = field->undo_pos < field->undo_count;
+    } else {
+        selected = doc && doc->text.sel_a != doc->text.sel_b;
+        writable = doc && !doc->text.readonly;
+        can_undo = editor_can_undo();
+        can_redo = editor_can_redo();
+    }
     for (i = 0; i < ui->nmenus; i++) {
-        vm = &ui->menus[i];
-        if (strcmp(vm->title, "Edit") != 0) {
-            continue;
-        }
-        for (j = 0; j < vm->nitems; j++) {
-            if (vm->items[j].command == CMD_UNDO) {
-                vm->items[j].disabled = !can_undo;
-            } else if (vm->items[j].command == CMD_REDO) {
-                vm->items[j].disabled = !can_redo;
+        UiMenu *menu = &ui->menus[i];
+
+        if (strcmp(menu->title, "Edit") != 0) continue;
+        for (j = 0; j < menu->nitems; j++) {
+            UiMenuItem *item = &menu->items[j];
+
+            switch (item->command) {
+            case CMD_UNDO:
+                item->disabled = !can_undo;
+                break;
+            case CMD_REDO:
+                item->disabled = !can_redo;
+                break;
+            case CMD_CUT:
+            case CMD_CLEAR:
+                item->disabled = !selected || !writable;
+                break;
+            case CMD_COPY:
+                item->disabled = !selected;
+                break;
+            case CMD_PASTE:
+                item->disabled = !writable;
+                break;
             }
         }
     }
@@ -122,7 +146,7 @@ editor_menu_checked(int cmd)
 int
 editor_register_menus(void)
 {
-    static const AppBoundMenus menus = {editor_build_menu, editor_sync_undo,
+    static const AppBoundMenus menus = {editor_build_menu, editor_sync_edit,
                                         editor_menu_checked, editor_shortcut,
                                         editor_menu_command};
 

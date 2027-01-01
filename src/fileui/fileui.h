@@ -21,7 +21,10 @@ int fileui_prompt_volume(const char *def, char *out, int n);
 
 void fileui_picker_prepare(int mode);
 int fileui_picker_mode(void);
+void fileui_picker_hidden_handler(int (*show_hidden)(void));
 void fileui_picker_media_handler(void (*handler)(int volume));
+int fileui_pick_file_checked(char *out, int n, const char *action,
+                             int (*keep_open)(void *), void *ctx);
 int fileui_pick_file(char *out, int n);
 int fileui_pick_save(char *out, int n, const char *defname);
 int fileui_pick_save_at(const char *start, char *out, int n, const char *defname);

@@ -2,6 +2,7 @@
 #define FINDER_FS_H
 
 #define FS_MAX_VOLS     26
+#define FS_MAX_MODELS   16
 #define FS_MAX_ENTRIES  2048
 #define FS_PATH_N       260
 #define FS_NAME_N       256
@@ -31,6 +32,7 @@
  * lock is the open folder. The icon badge uses this bit on a
  * child when that open folder can still be written. */
 #define FS_ATTR_RDONLY  0x01
+#define FS_ATTR_HIDDEN  0x02
 /* Above the DOS attribute byte. An audio-CD track is not a file. */
 #define FS_ATTR_TRACK   0x100
 /* A listing supplied the modification date without a time of day. */
@@ -116,6 +118,8 @@ typedef struct {
     /* A completed top-level move and its actual destination. */
     void (*moved)(void *ctx, const char *from, const char *to);
     void *ctx;
+    /* Resolve a conflicting DESCRIPT.ION row before replacing the item. */
+    int (*replace_description)(void *ctx, const char *path);
 } FsHooks;
 
 const char *fs_err_text(int err);
@@ -184,6 +188,9 @@ void fs_trash_note_move(const char *src, const char *dest);
 void fs_trash_note_rename(const char *src, const char *new_name);
 void fs_trash_note_delete(const char *src);
 int fs_list_dir(const char *logical, FolderEntry *ents, int max, int *n);
+/* Filter before applying the desktop icon limit. */
+int fs_list_desktop(const char *logical, FolderEntry *ents, int max, int *n,
+                    int show_hidden);
 /* Immediate item count, and the total size of the files inside this
  * folder, including files in folders inside it. files is how many of
  * those are files, including nested ones. A directory's own entry is
@@ -211,8 +218,11 @@ void fs_fit_path(char *out, int n, const char *path, int max_chars);
 /* 1024-based. Bytes stay whole ("123B", "1023B"). KB and up show two digits
  * after the decimal, truncated ("1.50KB", "2.00MB", "1.00GB", "3.99TB").
  * kb is already kilobytes ("0.00KB", "512.00KB", "1.00MB"). buf holds the text. */
+void fs_format_list_size(unsigned attr, unsigned long bytes, char *buf, int n);
 void fs_format_size(unsigned long bytes, char *buf, int n);
 void fs_format_k(unsigned long kb, char *buf, int n);
+/* Memory rows separate the value and unit. Pass bytes unless in_kb is set. */
+void fs_format_memory(unsigned long amount, int in_kb, char *buf, int n);
 int fs_is_text_name(const char *name);
 int fs_is_app_name(const char *name);
 /* .BMP, .PCX, .JPG, .JPEG, .PNG, .GIF, .TGA, .PCD, .TIF, .TIFF,
@@ -229,6 +239,7 @@ int fs_is_zip_name(const char *name);
 const char *fs_video_kind(const char *name);
 int fs_kind(const FolderEntry *e);
 int fs_name_kind(const char *name, unsigned attr);
+const char *fs_kind_label(const char *name, unsigned attr);
 /* Local scratch paths for opening files, with extensions that fit DOS 8.3. */
 void fs_temp_directory(char *dir, int n);
 void fs_temp_extension(const char *name, char *ext, int n);
@@ -325,9 +336,13 @@ typedef struct FsSearchHit {
 } FsSearchHit;
 
 /* Case-insensitive substring of the file or folder name, and of a
- * file's bytes. An empty name matches every name. An empty text
- * pattern does not open files. Folders match by name only. Both
- * empty returns EINVAL and does not walk or log the patterns.
+ * file's bytes or of that item's comment in the folder's DESCRIPT.ION.
+ * The comment is the text Get Info shows. An empty name matches every
+ * name. An empty text pattern does not open files or comment files.
+ * Wildcards apply to the name only. A folder matches by name when the
+ * text pattern is empty, and by its comment when the text is filled in.
+ * Both patterns empty returns EINVAL and does not walk or log the
+ * patterns.
  * Stays inside location. A .ZIP file matches like any other file;
  * its entries are walked only when location is already that zip.
  * *n is the number of hits kept. *truncated is 1 when a directory

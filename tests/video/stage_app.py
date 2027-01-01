@@ -53,7 +53,7 @@ def stage_mpeg(drive):
 
 drive = Path(sys.argv[1])
 drive.mkdir(parents=True, exist_ok=True)
-for name in ("audio.mpg", "cinepak.avi"):
+for name in ("audio.mpg", "cinepak.avi", "mp3.avi"):
     shutil.copyfile(HERE / "fixtures" / name, drive / name.upper())
 avi(drive / "PCM.AVI", 16, 2, 48000, 1, playable=True)
 avi(drive / "EXCESS.AVI", 16, 2, 22050, 2, playable=True, lead=30)
@@ -66,7 +66,9 @@ long_flic(drive / "LONG.FLC", 0xaf12, 8, 100)
 long_flic(drive / "RATE.FLC", 0xaf12, 8, 30)
 long_flic(drive / "LONG.FLX", 0xaf44, 16, 100)
 write_fli(drive / "TEST.FLI", 8)
-write_fli(drive / "BIG.FLI", 2, 641)
+write_fli(drive / "LIMIT.FLI", 2, 800, 600)
+write_fli(drive / "BIG.FLI", 2, 801)
+write_fli(drive / "TALL.FLI", 2, 320, 601)
 (drive / "BAD.AVI").write_bytes(b"not video")
 with zipfile.ZipFile(drive / "FILM.ZIP", "w", zipfile.ZIP_DEFLATED) as archive:
     archive.write(drive / "TEST.FLI", "TEST.FLI")

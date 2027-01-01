@@ -71,7 +71,7 @@ The default video mode is 640×480. **DF → Settings** lists the graphics modes
 
 `--800x600` and `--1024x768` (DOS also accepts `/800` and `/1024`) and `FINDER_RES` override the saved size for that session. They do not add a row to Settings. If a saved or requested mode fails at startup, Finder uses 640×480.
 
-The Screen page has a **Screensaver** checkbox, off by default, and a timeout of 1–60 minutes (default 15). Choose **Blank** for a black screen or **Random Icons** to show an icon at a random spot on black, changing every two seconds. Each icon sits on a patch of the desktop background with two pixels of padding. OK or Apply saves `saver`, `savermin`, and `saverstyle` in `FINDER.INI`. The screensaver hides the pointer. A key, a mouse button, or a mouse move restores the desktop and is consumed. A drag or an open menu keeps the screen awake.
+The Screen page has a **Screensaver** checkbox, off by default, and a timeout of 1–60 minutes (default 15). Choose **Blank** for a black screen, **Random Icons** to show an icon at a random spot on black, changing every two seconds, or **DVD** to bounce one icon across the black screen. Random Icons sits on a patch of the desktop background with two pixels of padding. DVD changes the icon each time it hits an edge and draws a two-pixel white outline so a dark icon stays visible. OK or Apply saves `saver`, `savermin`, and `saverstyle` in `FINDER.INI` (`saverstyle` 0 is Blank, 1 is Random Icons, and 2 is DVD). The screensaver hides the pointer. A key, a mouse button, or a mouse move restores the desktop and is consumed. A drag or an open menu keeps the screen awake.
 
 ### Log
 
@@ -167,7 +167,7 @@ make install-dos        # bin/INSTALL.EXE
 
 The [GitHub Actions release workflow](.github/workflows/release.yml) starts from the Actions tab. Select the tag `v` plus `FINDER_VERSION` on a commit that contains the workflow. The job builds the DOS and FreeDOS archives and exports the [public app SDK](sdk/README.md) with `make app-sdk`. Before publishing, it unpacks the SDK outside the checkout and builds, checks, and packages Calculator with DJGPP. The GitHub Release for that version includes both runtime ZIPs and `finder-app-sdk.zip` as three separate downloads.
 
-Graphics are [MGRX 1.5.1](https://www.fgrim.com/mgrx/). The build leaves GrGUI, JPEG, PNG, and zlib off. Application sources are GNU C11 (`-std=gnu11`).
+Graphics are [MGRX 1.5.1](https://www.fgrim.com/mgrx/). The MGRX build leaves GrGUI, JPEG, PNG, and zlib off. Application sources are GNU C11 (`-std=gnu11`).
 
 ## Development
 
@@ -257,7 +257,8 @@ Third-party libraries keep their own licenses. MGRX (LGPL) and CWSDPMI (GPL) are
 - MPEG Layer III uses [minimp3](https://github.com/lieff/minimp3) by Lieff (CC0). The notice is `third_party/minimp3/LICENSE`
 - Tracker modules (MOD, S3M, and XM) are played with IBXM from [micromod](https://github.com/martincameron/micromod) (BSD-3-Clause). The notice is `third_party/micromod/licence.txt`
 - MIDI instruments are an original General MIDI two-operator bank in `third_party/gm` (CC0). The notice is `third_party/gm/LICENSE`
-- BMP, JPEG, PNG, GIF, TGA, Softimage PIC, and Photoshop PSD are decoded with [stb_image](https://github.com/nothings/stb) v2.30 by Sean Barrett and contributors (public domain or MIT). The notice is in `third_party/stb/stb_image.h`
+- JPEG uses [IJG libjpeg 10](https://ijg.org/). This software is based in part on the work of the Independent JPEG Group. See [the distribution notes](third_party/libjpeg/FINDER.md).
+- BMP, PNG, GIF, TGA, Softimage PIC, and Photoshop PSD are decoded with [stb_image](https://github.com/nothings/stb) v2.30 by Sean Barrett and contributors (public domain or MIT). The notice is in `third_party/stb/stb_image.h`
 - PCX and Kodak Photo CD base (`.PCD`, 768×512, turned upright from the orientation byte) are decoded by DOS Finder
 - TIFF (`.TIF` and `.TIFF`) is the first image, drawn upright, decoded with [libtiff](https://libtiff.gitlab.io/libtiff/) 4.7.2 by Sam Leffler and Silicon Graphics. The notice is `third_party/libtiff/LICENSE.md`
 - Zip archives are read and written with [kuba--/zip](https://github.com/kuba--/zip) v0.3.15 (MIT), which includes miniz 3.1.2 by Rich Geldreich (public domain). The notices are `third_party/zip/LICENSE.txt` and `third_party/zip/miniz.h`

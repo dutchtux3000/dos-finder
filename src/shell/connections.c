@@ -530,8 +530,8 @@ clear_password(char *password, size_t len)
 static int
 connect_profile(const ConnectionProfile *profile, const char *path, int x, int y)
 {
-    char message[UI_MSG_N], password[UI_FIELD_N], start[FS_PATH_N];
-    UiTextField options;
+    char password[UI_FIELD_N], start[FS_PATH_N];
+    ConnectionProfile login;
     FolderListing listing;
     int i, slot, err, idx, restoring_subfolder;
 
@@ -553,53 +553,59 @@ connect_profile(const ConnectionProfile *profile, const char *path, int x, int y
         ui_error(ftp_error(err));
         return -1;
     }
-    if (type_row(profile->type) < 0) {
+    i = type_row(profile->type);
+    if (i < 0) {
         ui_error(ftp_error(FTP_ERR_TYPE));
         return -1;
     }
-    password[0] = '\0';
-    if (profile->user[0]) {
-        memset(&options, 0, sizeof(options));
-        options.maxlen = sizeof(password) - 1;
-        options.masked = 1;
-        snprintf(message, sizeof(message), "Password for %s:", profile->name);
-        if (!ui_prompt_field(message, "Connect", "", password, sizeof(password),
-                             &options, NULL, NULL)) {
+    login = *profile;
+    restoring_subfolder = strcmp(connection_path_remote(path), profile->folder) != 0;
+    for (;;) {
+        password[0] = '\0';
+        if (profile->user[0]
+            && !ui_authenticate(profile->name, type_label(NULL, i), login.user,
+                                login.user, sizeof(login.user), password,
+                                sizeof(password), NULL, NULL)) {
             return -1;
         }
-    }
-    ui_cursor_begin_wait();
-    err = ftp_open(profile, password, &g_live[slot].ftp);
-    clear_password(password, sizeof(password));
-    ui_cursor_end_wait();
-    if (err) {
-        ui_error(ftp_error(err));
-        return -1;
-    }
-    g_live[slot].id = profile->id;
-    g_connecting_id = profile->id;
-    restoring_subfolder = strcmp(connection_path_remote(path), profile->folder) != 0;
-    if (restoring_subfolder) {
-        memset(&listing, 0, sizeof(listing));
-        err = connection_path_make(start, sizeof(start), profile->id, profile->folder);
-        if (!err) {
-            err = app_connection_list(start, &listing);
+        ui_cursor_begin_wait();
+        err = ftp_open(&login, password, &g_live[slot].ftp);
+        clear_password(password, sizeof(password));
+        ui_cursor_end_wait();
+        if (err) {
+            ui_error(ftp_error(err));
+            return -1;
         }
-        fs_listing_clear(&listing);
-        if (err && err != FS_ERR_TOOMANY) {
+        g_live[slot].id = profile->id;
+        g_connecting_id = profile->id;
+        /* Login happens on the first listing. Validate the starting folder
+         * separately when restoring a window deeper in the tree. */
+        if (restoring_subfolder) {
+            memset(&listing, 0, sizeof(listing));
+            err = connection_path_make(start, sizeof(start), profile->id,
+                                       profile->folder);
+            if (!err) {
+                err = app_connection_list(start, &listing);
+            }
+            fs_listing_clear(&listing);
             g_connecting_id = 0;
-            disconnect_slot(slot);
-            if (err != FS_ERR_CANCEL) {
+            if (!err || err == FS_ERR_TOOMANY) {
+                idx = app_open_folder(path, x, y);
+                break;
+            }
+        } else {
+            idx = app_open_folder_checked(path, x, y, &err);
+            g_connecting_id = 0;
+            if (idx >= 0) break;
+        }
+        disconnect_slot(slot);
+        if (err != FTP_ERR_LOGIN) {
+            if (err && err != FS_ERR_CANCEL) {
                 ui_error(ftp_error(err));
             }
             return -1;
         }
-    }
-    idx = app_open_folder(path, x, y);
-    g_connecting_id = 0;
-    if (idx < 0 && !restoring_subfolder) {
-        disconnect_slot(slot);
-        return -1;
+        if (ui_confirm(ftp_error(err), "Cancel", "Retry") != 2) return -1;
     }
     desktop_rebuild();
     ui_mark_dirty();

@@ -3,12 +3,15 @@
 #include "shell/window.h"
 #include "shell/folder_place.h"
 #include "shell/folder_prefs.h"
+#include "shell/folder_comments.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <mgrxkeys.h>
 #include "ui/finderui.h"
 #include "fs/fs.h"
+#include "fs/description.h"
 #include "shell/app.h"
 #include "shell/desktop_model.h"
 #include "shell/prefs.h"
@@ -162,49 +165,6 @@ apply_info(UiWindow *w, FolderView *m)
 }
 
 static void
-fmt_size(const FolderItem *e, char *buf, int n)
-{
-    if (e->file->attr & FS_ATTR_DIR) {
-        strcpy(buf, "--");
-        buf[0] = '-';
-        buf[1] = '-';
-        buf[2] = '\0';
-        /* em dash stand-in */
-        strcpy(buf, "-");
-        return;
-    }
-    fs_format_size(e->file->size, buf, n);
-}
-
-static void
-fmt_kind(const FolderItem *e, char *buf)
-{
-    switch (fs_name_kind(e->file->label, e->file->attr)) {
-    case 0:
-        strcpy(buf, "Folder");
-        break;
-    case 1:
-        strcpy(buf, "Text");
-        break;
-    case 2:
-        strcpy(buf, "Application");
-        break;
-    case 4:
-        strcpy(buf, "Picture");
-        break;
-    case 5:
-        strcpy(buf, "Sound");
-        break;
-    case 6:
-        strcpy(buf, fs_video_kind(e->file->label));
-        break;
-    default:
-        strcpy(buf, "Document");
-        break;
-    }
-}
-
-static void
 fmt_date(const FolderItem *e, char *buf)
 {
     ui_format_timestamp(e->file->mtime, buf, 16, 0);
@@ -227,21 +187,35 @@ ent_icon(const FolderView *m, const FolderItem *e)
     return icon_for_name(e->file->attr & FS_ATTR_DIR, e->file->label, full);
 }
 
-static int
-list_name_column_width(int cw)
-{
-    int width;
-
-    width = cw - UI_LIST_COL_DATE - UI_LIST_COL_KIND - UI_LIST_COL_SIZE;
-    return width < 80 ? 80 : width;
-}
+typedef struct {
+    int size_x, kind_x, date_x, comment_x;
+    int show_comment;
+} ListLayout;
 
 static void
-list_columns(int cx, int cw, int *sx, int *kx, int *dx)
+list_layout(const FolderView *m, int cx, int cw, ListLayout *lay)
 {
-    *sx = cx + list_name_column_width(cw);
-    *kx = *sx + UI_LIST_COL_SIZE;
-    *dx = *kx + UI_LIST_COL_KIND;
+    int name_w, fixed;
+
+    lay->show_comment = 0;
+    if (m != NULL) {
+        lay->show_comment =
+            folder_list_shows_comment(cw, prefs_show_comments(), m->comment_file);
+    }
+    fixed = UI_LIST_COL_SIZE + UI_LIST_COL_KIND + UI_LIST_COL_DATE;
+    if (lay->show_comment) {
+        fixed += UI_LIST_COL_COMMENT;
+    }
+    name_w = cw - fixed;
+    /* Comment already required FOLDER_LIST_NAME_MIN. Raising the name
+     * width here would draw that column past the window. */
+    if (!lay->show_comment && name_w < FOLDER_LIST_NAME_MIN) {
+        name_w = FOLDER_LIST_NAME_MIN;
+    }
+    lay->size_x = cx + name_w;
+    lay->kind_x = lay->size_x + UI_LIST_COL_SIZE;
+    lay->date_x = lay->kind_x + UI_LIST_COL_KIND;
+    lay->comment_x = lay->date_x + UI_LIST_COL_DATE;
 }
 
 static int
@@ -254,43 +228,62 @@ list_name_overflow(int label_len, int text_w)
 }
 
 static void
-list_content_size(UiWindow *w, const FolderView *m, int cw)
+list_content_size(UiWindow *w, const FolderView *m, int cx, int cw)
 {
+    ListLayout lay;
     int text_w;
 
-    text_w = list_name_column_width(cw) - LIST_NAME_TEXT_X;
+    list_layout(m, cx, cw, &lay);
+    text_w = lay.size_x - cx - LIST_NAME_TEXT_X;
     w->content_w = cw + list_name_overflow(m->longest_label, text_w);
     w->content_h = UI_LIST_HEADER_H + m->n * UI_LIST_ROW_H + 8;
 }
 
 /* Header stays fixed. Rows are clipped to the area under it. */
 static void
-draw_list_header(int cx, int cy, int cw, int sx, int kx, int dx, int sort,
+draw_list_header(int cx, int cy, int cw, const ListLayout *lay, int sort,
                  int descending)
 {
-    static const char *const labels[] = {"Name", "Size", "Kind", "Date"};
-    int edges[] = {cx, sx, kx, dx, cx + cw};
-    int i;
+    static const char *const labels[] = {"Name", "Size", "Kind", "Date", "Comment"};
+    int edges[6];
+    int n, i;
 
+    edges[0] = cx;
+    edges[1] = lay->size_x;
+    edges[2] = lay->kind_x;
+    edges[3] = lay->date_x;
+    n = 4;
+    if (lay->show_comment) {
+        edges[4] = lay->comment_x;
+        edges[5] = cx + cw;
+        n = 5;
+    } else {
+        edges[4] = cx + cw;
+    }
     ui_fill_white(cx, cy, cx + cw - 1, cy + UI_LIST_HEADER_H - 1);
     GrLine(cx, cy + UI_LIST_HEADER_H - 1, cx + cw - 1, cy + UI_LIST_HEADER_H - 1,
            GrBlack());
-    GrLine(sx, cy, sx, cy + UI_LIST_HEADER_H - 1, GrBlack());
-    GrLine(kx, cy, kx, cy + UI_LIST_HEADER_H - 1, GrBlack());
-    GrLine(dx, cy, dx, cy + UI_LIST_HEADER_H - 1, GrBlack());
-    for (i = 0; i < (int)(sizeof(labels) / sizeof(labels[0])); i++) {
-        ui_draw_list_heading(edges[i], cy, edges[i + 1], labels[i], i == sort,
+    GrLine(lay->size_x, cy, lay->size_x, cy + UI_LIST_HEADER_H - 1, GrBlack());
+    GrLine(lay->kind_x, cy, lay->kind_x, cy + UI_LIST_HEADER_H - 1, GrBlack());
+    GrLine(lay->date_x, cy, lay->date_x, cy + UI_LIST_HEADER_H - 1, GrBlack());
+    if (lay->show_comment) {
+        GrLine(lay->comment_x, cy, lay->comment_x, cy + UI_LIST_HEADER_H - 1,
+               GrBlack());
+    }
+    for (i = 0; i < n; i++) {
+        ui_draw_list_heading(edges[i], cy, edges[i + 1], labels[i], i < 4 && i == sort,
                              descending);
     }
 }
 
 static void
-draw_list_rows(UiWindow *w, FolderView *m, int cx, int cy, int cw, int ch, int sx,
-               int kx, int dx)
+draw_list_rows(UiWindow *w, FolderView *m, int cx, int cy, int cw, int ch,
+               const ListLayout *lay)
 {
     int i, yy, invert, row_top, row_bot, name_x;
     int clip_x1, clip_y1, clip_x2, clip_y2;
-    char buf[32], kind[20], date[16];
+    char buf[32], date[16];
+    const char *comment;
     const FolderItem *e;
     GrColor fg, bg;
 
@@ -304,9 +297,12 @@ draw_list_rows(UiWindow *w, FolderView *m, int cx, int cy, int cw, int ch, int s
      * inside the damage clip already on the stack. */
     ui_clip_push(cx, row_top, cx + cw - 1, row_bot);
     GrGetClipBox(&clip_x1, &clip_y1, &clip_x2, &clip_y2);
-    GrLine(sx, row_top, sx, row_bot, GrBlack());
-    GrLine(kx, row_top, kx, row_bot, GrBlack());
-    GrLine(dx, row_top, dx, row_bot, GrBlack());
+    GrLine(lay->size_x, row_top, lay->size_x, row_bot, GrBlack());
+    GrLine(lay->kind_x, row_top, lay->kind_x, row_bot, GrBlack());
+    GrLine(lay->date_x, row_top, lay->date_x, row_bot, GrBlack());
+    if (lay->show_comment) {
+        GrLine(lay->comment_x, row_top, lay->comment_x, row_bot, GrBlack());
+    }
     for (i = 0; i < m->n; i++) {
         e = &m->ents[i];
         yy = cy + UI_LIST_HEADER_H + i * UI_LIST_ROW_H - w->scroll_y;
@@ -319,7 +315,8 @@ draw_list_rows(UiWindow *w, FolderView *m, int cx, int cy, int cw, int ch, int s
         if (invert) {
             ui_fill_black(cx, yy, cx + cw - 1, yy + UI_LIST_ROW_H - 1);
         }
-        ui_icon_blit16(cx + 2, yy, ent_icon(m, e), invert);
+        ui_icon_draw(cx + 2, yy, ent_icon(m, e), ICON_SMALL, invert,
+                     e->file->attr & FS_ATTR_HIDDEN);
         if (entry_shows_readonly(m, e)) {
             if (e->file->attr & FS_ATTR_DIR) {
                 ui_draw_folder_lock_badge(cx + 2, yy, UI_LIST_ICON, invert);
@@ -327,18 +324,24 @@ draw_list_rows(UiWindow *w, FolderView *m, int cx, int cy, int cw, int ch, int s
                 ui_draw_icon_lock_badge(cx + 2, yy, UI_LIST_ICON, invert);
             }
         }
-        ui_clip_push(name_x, yy, sx - 1, yy + UI_LIST_ROW_H - 1);
+        ui_clip_push(name_x, yy, lay->size_x - 1, yy + UI_LIST_ROW_H - 1);
         ui_text_font(&GrFont_PC6x8, name_x - w->scroll_x, yy + 4, e->file->label, fg,
                      bg);
         ui_clip_pop();
-        fmt_size(e, buf, (int)sizeof(buf));
-        ui_text_font(&GrFont_PC6x8, sx + 4, yy + 4, buf, fg, bg);
-        fmt_kind(e, kind);
-        ui_clip_push(kx + 1, yy, dx - 1, yy + UI_LIST_ROW_H - 1);
-        ui_text_font(&GrFont_PC6x8, kx + 4, yy + 4, kind, fg, bg);
+        fs_format_list_size(e->file->attr, e->file->size, buf, (int)sizeof(buf));
+        ui_text_font(&GrFont_PC6x8, lay->size_x + 4, yy + 4, buf, fg, bg);
+        ui_clip_push(lay->kind_x + 1, yy, lay->date_x - 1, yy + UI_LIST_ROW_H - 1);
+        ui_text_font(&GrFont_PC6x8, lay->kind_x + 4, yy + 4,
+                     fs_kind_label(e->file->label, e->file->attr), fg, bg);
         ui_clip_pop();
         fmt_date(e, date);
-        ui_text_font(&GrFont_PC6x8, dx + 4, yy + 4, date, fg, bg);
+        ui_text_font(&GrFont_PC6x8, lay->date_x + 4, yy + 4, date, fg, bg);
+        if (lay->show_comment) {
+            comment = folder_comments_text(m, e->file);
+            ui_clip_push(lay->comment_x + 1, yy, cx + cw - 1, yy + UI_LIST_ROW_H - 1);
+            ui_text_font(&GrFont_PC6x8, lay->comment_x + 4, yy + 4, comment, fg, bg);
+            ui_clip_pop();
+        }
     }
     ui_clip_pop();
 }
@@ -381,7 +384,7 @@ draw_folder(UiWindow *w)
 {
     FolderView *m;
     int cx, cy, cw, ch, i, ix, iy, cols;
-    int sx, kx, dx;
+    ListLayout lay;
     const FolderItem *e;
 
     m = (FolderView *)w->model;
@@ -403,7 +406,8 @@ draw_folder(UiWindow *w)
                 || by + bh - 1 < clip_y1) {
                 continue;
             }
-            ui_icon_blit(ix, iy, ent_icon(m, e), e->selected);
+            ui_icon_draw(ix, iy, ent_icon(m, e), ICON_SIZE, e->selected,
+                         e->file->attr & FS_ATTR_HIDDEN);
             if (entry_shows_readonly(m, e)) {
                 ui_draw_icon_lock_badge(ix, iy, UI_ICON, e->selected);
             }
@@ -413,11 +417,11 @@ draw_folder(UiWindow *w)
         return;
     }
     /* list view: titles last, so a scrolled row cannot cover them */
-    list_columns(cx, cw, &sx, &kx, &dx);
-    list_content_size(w, m, cw);
+    list_layout(m, cx, cw, &lay);
+    list_content_size(w, m, cx, cw);
     clamp_scroll(w, cw, ch);
-    draw_list_rows(w, m, cx, cy, cw, ch, sx, kx, dx);
-    draw_list_header(cx, cy, cw, sx, kx, dx, m->sort, m->sort_dir);
+    draw_list_rows(w, m, cx, cy, cw, ch, &lay);
+    draw_list_header(cx, cy, cw, &lay, m->sort, m->sort_dir);
 }
 
 static UiWindow *
@@ -510,9 +514,8 @@ app_list_reveal(void)
         return;
     }
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    (void)cx;
     (void)cy;
-    list_content_size(w, m, cw);
+    list_content_size(w, m, cx, cw);
     /* Body under the fixed header. scroll_y is the first row's offset. */
     vis = ch - UI_LIST_HEADER_H;
     if (vis < 1) {
@@ -568,9 +571,8 @@ app_list_scroll_rows(int delta)
     }
     m = (FolderView *)w->model;
     ui_window_content_rect(w, &cx, &cy, &cw, &ch);
-    (void)cx;
     (void)cy;
-    list_content_size(w, m, cw);
+    list_content_size(w, m, cx, cw);
     w->scroll_y += delta * UI_LIST_ROW_H;
     clamp_scroll(w, cw, ch);
 }
@@ -936,7 +938,8 @@ folder_event(UiWindow *w, GrEvent *ev)
 {
     FolderView *m;
     int cx, cy, cw, ch, hit, mx, my, shift, ctrl;
-    int sx, kx, dx;
+    int col;
+    ListLayout lay;
     UiState *ui;
 
     m = (FolderView *)w->model;
@@ -955,14 +958,17 @@ folder_event(UiWindow *w, GrEvent *ev)
     }
 
     if (m->view == 1) {
-        list_columns(cx, cw, &sx, &kx, &dx);
+        list_layout(m, cx, cw, &lay);
         if (my >= cy && my < cy + UI_LIST_HEADER_H) {
-            int col = 0;
-            if (mx >= dx) {
+            col = 0;
+            if (lay.show_comment && mx >= lay.comment_x) {
+                return 1;
+            }
+            if (mx >= lay.date_x) {
                 col = 3;
-            } else if (mx >= kx) {
+            } else if (mx >= lay.kind_x) {
                 col = 2;
-            } else if (mx >= sx) {
+            } else if (mx >= lay.size_x) {
                 col = 1;
             }
             folder_state_choose_column(m, col);
@@ -1204,8 +1210,133 @@ place_cascade(int *x, int *y)
     app_cascade_point(FOLDER_PLACE_W, FOLDER_PLACE_H, x, y);
 }
 
+static const char *
+listed_sidecar(const FolderView *v)
+{
+    const FolderRecord *file;
+    int i;
+
+    for (i = 0; i < v->data->listing.n; i++) {
+        file = &v->data->listing.ents[i];
+        if (file->label == NULL || (file->attr & FS_ATTR_DIR)) {
+            continue;
+        }
+        if (plat_pathcasecmp(file->label, DESC_NAME) == 0) {
+            return file->label;
+        }
+    }
+    return NULL;
+}
+
+static unsigned long
+listed_sidecar_size(const FolderView *v, const char *spelling)
+{
+    int i;
+
+    for (i = 0; i < v->data->listing.n; i++) {
+        if (v->data->listing.ents[i].label != NULL
+            && strcmp(v->data->listing.ents[i].label, spelling) == 0) {
+            return v->data->listing.ents[i].size;
+        }
+    }
+    return 0;
+}
+
+static void
+log_remote_comments(unsigned long started, const char *label, int err)
+{
+    plat_log_step(started, "read comments %s: 0 rows, error %d", label, err);
+}
+
+/* FTP has no host path. Download the listed sidecar once, then keep
+ * the column when that file exists even if the transfer cannot be read. */
+static void
+sync_remote_comments(FolderView *v)
+{
+    FtpSession *session;
+    FILE *file;
+    const char *spelling;
+    char remote[FTP_FILE_PATH_N];
+    char label[FS_PATH_N];
+    unsigned long started, size;
+    int err;
+
+    spelling = listed_sidecar(v);
+    if (spelling == NULL) {
+        folder_comments_sync(v, 0);
+        return;
+    }
+    if (fs_join(label, (int)sizeof(label), v->path, spelling) != 0) {
+        strncpy(label, v->path, sizeof(label) - 1);
+        label[sizeof(label) - 1] = '\0';
+    }
+    started = plat_msec();
+    size = listed_sidecar_size(v, spelling);
+    session = app_connection_session(connection_path_id(v->path));
+    if (session == NULL || size == 0 || size > 1024UL * 1024UL) {
+        folder_comments_mark_present(v);
+        if (session == NULL) {
+            err = FTP_ERR_CLOSED;
+        } else if (size > 1024UL * 1024UL) {
+            err = EFBIG;
+        } else {
+            err = 0;
+        }
+        log_remote_comments(started, label, err);
+        return;
+    }
+    err = ftp_child_path(remote, sizeof(remote), connection_path_remote(v->path),
+                         spelling);
+    if (err != 0) {
+        folder_comments_mark_present(v);
+        log_remote_comments(started, label, err);
+        return;
+    }
+    file = tmpfile();
+    if (file == NULL) {
+        folder_comments_mark_present(v);
+        log_remote_comments(started, label, errno ? errno : EIO);
+        return;
+    }
+    err = ftp_transfer(session, remote, file, 0, size, spelling, NULL);
+    if (err == 0 && fseek(file, 0, SEEK_SET) != 0) {
+        err = EIO;
+    }
+    if (err != 0) {
+        fclose(file);
+        folder_comments_mark_present(v);
+        log_remote_comments(started, label, err);
+        return;
+    }
+    folder_comments_sync_file(v, file, 1, label);
+    fclose(file);
+}
+
+static void
+sync_folder_comments(FolderView *v)
+{
+    if (v == NULL || v->data == NULL) {
+        return;
+    }
+    if (!prefs_show_comments()) {
+        folder_comments_sync(v, 0);
+        return;
+    }
+    if (connection_path_id(v->path) != 0) {
+        sync_remote_comments(v);
+        return;
+    }
+    folder_comments_sync(v, 1);
+}
+
 int
 app_open_folder(const char *logical, int x, int y)
+{
+    return app_open_folder_checked(logical, x, y, NULL);
+}
+
+int
+app_open_folder_checked(const char *logical, int x, int y, int *load_error)
 {
     UiState *ui;
     FolderView *m;
@@ -1217,6 +1348,9 @@ app_open_folder(const char *logical, int x, int y)
     UiWindow *w;
     char title[FS_PATH_N];
 
+    if (load_error) {
+        *load_error = 0;
+    }
     ui = ui_get();
     connection = connection_path_id(logical);
     for (i = 0; i < UI_MAX_WINDOWS; i++) {
@@ -1232,6 +1366,7 @@ app_open_folder(const char *logical, int x, int y)
                 if (!connection && fs_volume_is_removable(fs_volume_of(logical))) {
                     ui_cursor_begin_wait();
                     folder_state_reload(m);
+                    sync_folder_comments(m);
                     app_refresh_volume_chrome(logical);
                     ui_mark_dirty();
                     ui_frame();
@@ -1259,7 +1394,9 @@ app_open_folder(const char *logical, int x, int y)
         folder_state_release(m);
         ui_cursor_end_wait();
         ui_zoom_cancel();
-        if (zerr != FS_ERR_CANCEL) {
+        if (load_error) {
+            *load_error = zerr;
+        } else if (zerr != FS_ERR_CANCEL) {
             ui_error(connection ? ftp_error(zerr) : fs_err_text(zerr));
         }
         return -1;
@@ -1289,6 +1426,8 @@ app_open_folder(const char *logical, int x, int y)
     }
     w = &ui->windows[idx];
     prefs_get(&prefs);
+    folder_state_show_hidden(m, prefs.showhidden);
+    sync_folder_comments(m);
     m->transient = app_connection_copy_path(m->path);
     folder_prefs_load(m, prefs.folderview);
     w->model = m;
@@ -1332,6 +1471,7 @@ app_refresh_folders(void)
             m = (FolderView *)ui->windows[i].model;
             if (connection_path_id(m->path)) continue;
             folder_state_reload(m);
+            sync_folder_comments(m);
             apply_info(&ui->windows[i], m);
         }
     }
@@ -1437,7 +1577,7 @@ clamp_folder_scroll(UiWindow *w, FolderView *m)
     if (m->view == 0) {
         icon_content_size(w, m, cw, NULL);
     } else {
-        list_content_size(w, m, cw);
+        list_content_size(w, m, cx, cw);
     }
     clamp_scroll(w, cw, ch);
 }
@@ -1479,15 +1619,17 @@ folder_wheel(UiWindow *w, int mx, int my, int dx, int dy)
     return 1;
 }
 
+enum { REFRESH_PARENT, REFRESH_RESCAN, REFRESH_VISIBILITY };
+
 static void
-refresh_folder_window(UiWindow *w)
+refresh_folder_window(UiWindow *w, int mode)
 {
     FolderView *m;
     char *names;
     char primary[FS_NAME_N];
     char anchor[FS_NAME_N];
     char desk[FS_PATH_N];
-    int nsel, i, err, kept;
+    int nsel, i, err, kept, rescan = mode == REFRESH_RESCAN;
 
     m = (FolderView *)w->model;
     nsel = count_sel(m);
@@ -1514,12 +1656,19 @@ refresh_folder_window(UiWindow *w)
         }
     }
     ui_cursor_begin_wait();
-    if (!connection_path_id(m->path)) {
+    if (rescan && !connection_path_id(m->path)) {
         plat_dosbox_rescan(fs_volume_of(m->path));
         fs_refresh_volumes();
         app_catalog_changed(m->path);
     }
-    err = folder_state_reload(m);
+    if (mode == REFRESH_VISIBILITY) {
+        folder_state_show_hidden(m, prefs_show_hidden());
+        folder_state_sort(m);
+        err = 0;
+    } else {
+        err = folder_state_reload(m);
+        sync_folder_comments(m);
+    }
     restore_sel(m, names, kept, primary, anchor);
     if (names != NULL) {
         free(names);
@@ -1533,19 +1682,118 @@ refresh_folder_window(UiWindow *w)
         }
     }
     clamp_folder_scroll(w, m);
-    if (fs_volume_is_removable(fs_volume_of(m->path))) {
+    if (rescan && fs_volume_is_removable(fs_volume_of(m->path))) {
         app_refresh_volume_chrome(m->path);
-    } else if (fs_desktop_path(desk, (int)sizeof(desk)) == 0
+    } else if (rescan && fs_desktop_path(desk, (int)sizeof(desk)) == 0
                && plat_pathcasecmp(m->path, desk) == 0) {
         desktop_rebuild();
     }
     ui_invalidate_window(w);
-    ui_frame();
+    if (rescan) ui_frame();
     ui_cursor_end_wait();
+    if (!rescan) return;
     if (err != 0 && err != FS_ERR_TOOMANY && err != FS_ERR_CANCEL) {
         ui_error(connection_path_id(m->path) ? ftp_error(err) : fs_err_text(err));
     } else if (m->data->listing.truncated) {
         ui_alert(fs_err_text(FS_ERR_TOOMANY));
+    }
+}
+
+void
+app_toggle_hidden(void)
+{
+    FinderPrefs prefs;
+    UiState *ui = ui_get();
+    int i;
+
+    prefs_get(&prefs);
+    prefs.showhidden = !prefs.showhidden;
+    prefs_set(&prefs);
+    if (prefs_save() != 0) {
+        prefs.showhidden = !prefs.showhidden;
+        prefs_set(&prefs);
+        ui_error("Could not save FINDER.INI.");
+        return;
+    }
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        UiWindow *w = &ui->windows[i];
+        FolderView *m;
+        int j;
+
+        if (!w->in_use || w->kind != UI_WK_FOLDER || !w->model) continue;
+        m = w->model;
+        /* Avoid disturbing scroll and selection in unaffected windows. */
+        for (j = 0; j < m->data->listing.n; j++) {
+            if (m->data->listing.ents[j].attr & FS_ATTR_HIDDEN) break;
+        }
+        if (j == m->data->listing.n) {
+            m->show_hidden = prefs.showhidden;
+        } else {
+            refresh_folder_window(w, REFRESH_VISIBILITY);
+        }
+    }
+    desktop_rebuild();
+    app_sync_menus();
+}
+
+void
+app_toggle_comments(void)
+{
+    FinderPrefs prefs;
+    UiState *ui;
+    UiWindow *w;
+    int i, on;
+
+    prefs_get(&prefs);
+    prefs.showcomments = !prefs.showcomments;
+    prefs_set(&prefs);
+    if (prefs_save() != 0) {
+        prefs.showcomments = !prefs.showcomments;
+        prefs_set(&prefs);
+        ui_error("Could not save FINDER.INI.");
+        return;
+    }
+    on = prefs.showcomments;
+    ui = ui_get();
+    if (on) {
+        ui_cursor_begin_wait();
+    }
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        w = &ui->windows[i];
+        if (!w->in_use || w->kind != UI_WK_FOLDER || w->model == NULL) {
+            continue;
+        }
+        sync_folder_comments((FolderView *)w->model);
+        ui_invalidate_window(w);
+    }
+    if (on) {
+        ui_cursor_end_wait();
+    }
+    app_sync_menus();
+}
+
+/* Changes to attributes or comments can affect visible entries. Only reload
+ * matching listings, without rescanning removable drives or opening UI. */
+void
+app_folder_entry_changed(const char *logical)
+{
+    UiState *ui = ui_get();
+    char parent[FS_PATH_N], desk[FS_PATH_N];
+    int i;
+
+    if (fs_parent(logical, parent, sizeof(parent))) return;
+    for (i = 0; i < UI_MAX_WINDOWS; i++) {
+        UiWindow *w = &ui->windows[i];
+        FolderView *m;
+
+        if (!w->in_use || w->kind != UI_WK_FOLDER || !w->model) continue;
+        m = w->model;
+        if (!plat_pathcasecmp(parent, m->path)) {
+            refresh_folder_window(w, REFRESH_PARENT);
+        }
+    }
+    if (!fs_desktop_path(desk, sizeof(desk)) && !plat_pathcasecmp(parent, desk)) {
+        desktop_rebuild();
     }
 }
 
@@ -1563,7 +1811,7 @@ app_connection_refresh_folder(const char *path)
         if (!w->in_use || w->kind != UI_WK_FOLDER || !w->model) continue;
         view = w->model;
         if (strcmp(view->path, path) == 0) {
-            refresh_folder_window(w);
+            refresh_folder_window(w, REFRESH_RESCAN);
             return;
         }
     }
@@ -1586,7 +1834,7 @@ app_refresh_front(void)
         ui_frame();
         ui_cursor_end_wait();
     } else if (app_selection_front_folder()) {
-        refresh_folder_window(&ui->windows[ui->active_win]);
+        refresh_folder_window(&ui->windows[ui->active_win], REFRESH_RESCAN);
     } else {
         plat_beep();
     }

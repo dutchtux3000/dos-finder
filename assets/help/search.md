@@ -14,10 +14,10 @@ folder without losing the other matches.
 See [General Shortcuts](shortcuts.md) for shared keys.
 
 ## Building a search
-**Find filename** is case insensitive. Without wildcards it matches a
-substring: NOTE finds NOTE.TXT and MYNOTES.TXT. With wildcards, the pattern
-matches the whole name: ***.TXT** finds names ending in .TXT, and **?**
-stands for one character.
+**Find filename** is case insensitive. It matches a substring of the name:
+NOTE finds NOTE.TXT and MYNOTES.TXT. With wildcards, the pattern matches
+the whole name: ***.TXT** finds names ending in .TXT, and **?** stands
+for one character.
 
 **Location** is the logical drive and folder to search, for example
 C:/DOCUMENTS. Its folder button opens [Choose a folder](pickdir.md).
@@ -25,14 +25,18 @@ Finder searches that folder and its descendants. The current folder is
 the usual starting location; otherwise Finder uses an available folder
 window or its installation drive.
 
-**Search in text** looks for a case-insensitive substring of file contents.
-It reads files, so it can be slower than a name-only search. A folder can
-match by name, but does not match a text-content condition. When both name
-and content are filled in, a file must satisfy both. At least one of these
-two conditions is required.
+**Search in text** looks for a case-insensitive substring of file contents
+or of the comment. Comments come from the folder's DESCRIPT.ION file, the
+same text shown in [Info](info.md). A match includes that file or folder.
+It reads files, so it can be slower than a name-only search. A folder
+matches by name. With this field filled in, a folder matches when its
+comment contains that text. When both name and content are filled in, an
+item must satisfy both. A comment can satisfy Search in text. At least one
+of these two conditions is required.
 
 ## Examples
 - To list text files, enter ***.TXT** as the filename pattern.
+- To find a file by a word in its comment, put that word in Search in text.
 - To find letters mentioning a name, set Location to their folder and put
   the name in Search in text.
 - To search inside a zip, choose that archive as Location. A zip found
@@ -48,6 +52,7 @@ keeps the matches already found. Results appear during the search. Click
 a column header to sort; choose it again to reverse the order. The
 underlined header marks the active column. Its arrow points up for
 ascending and down for descending.
+Hidden files and folders have dotted icons.
 Name order reads digits as numbers, so 2 comes before 10.
 The list holds up to 2,048 matches. Result storage grows as matches are
 found and is released when Search closes. If memory runs out, the matches

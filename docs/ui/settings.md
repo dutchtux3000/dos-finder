@@ -52,7 +52,7 @@ The page starts at 16. **DOS-finder menu** is a group of height 158. Its list sh
 
 Screen group at 16, height 96. Resolution and Colors are stacked popups (`SET_POP_W` 144), with field labels in `PC8x14`. The lists come from `finder_modes_scan`: modes at least 640×480, smallest first, labeled `640 x 480`. Colors lists only the depths that size has: 16 colors, 256 colors, 16-bit, 24-bit, or 32-bit. Linux keeps 640×480, 800×600, and 1024×768. A size on screen that is missing reads Custom and is not a row. An empty list beeps and does not open. A failed mode restores the previous mode and leaves the window open.
 
-Screensaver group at 128, height 88. An unchecked **Screensaver** checkbox and a minutes field with minus and plus buttons. Align the complete minutes control, including the `min` unit label, to the same right inset as the Screen pulldowns. The field starts at 15, accepts digits, a caret, and Backspace and Delete, and clamps to 1–60. Up and Down change the value without leaving the field. Empty or out-of-range text is normalized on leaving the field or on commit. The **Style** popup is on the next row at 180, aligned with Resolution and Colors. It offers **Blank** and **Random Icons** and can be set while the checkbox is off. Enter or Space opens the focused popup. Arrow keys highlight a choice, Enter selects it, and Esc closes the list.
+Screensaver group at 128, height 88. An unchecked **Screensaver** checkbox and a minutes field with minus and plus buttons. Align the complete minutes control, including the `min` unit label, to the same right inset as the Screen pulldowns. The field starts at 15, accepts digits, a caret, and Backspace and Delete, and clamps to 1–60. Up and Down change the value without leaving the field. Empty or out-of-range text is normalized on leaving the field or on commit. The **Style** popup is on the next row at 180, aligned with Resolution and Colors. It offers **Blank**, **Random Icons**, and **DVD** and can be set while the checkbox is off. Enter or Space opens the focused popup. Arrow keys highlight a choice, Enter selects it, and Esc closes the list. **DVD** bounces one Finder icon on the black screen, changes that icon when it hits an edge, and draws a two-pixel white outline around the icon's opaque pixels.
 
 Performance is at 232, height 72. **Show window while dragging** and **Show contents while scrolling** are 24 px apart. Both preview immediately and roll back on Cancel, Esc, or the close box. Continue playing out of focus is the last row of the sound player Controls menu and saves immediately.
 
@@ -153,7 +153,7 @@ OK and Apply write `FINDER.INI` and apply. Cancel, the close box, and Esc discar
 | Default view | `folderview` | 0 for Icon view, 1–4 for lists by Name, Size, Kind, and Date. Default 0 |
 | Menu blinking | `menublink` | 0–3, default 3 |
 | Delay, rate, blink | `keydelay`, `keyrate`, `blink` | 0 is Off |
-| Screensaver | `saver`, `savermin`, `saverstyle` | Off by default. Minutes 1–60, default 15. Style 0 for Blank (default), 1 for Random Icons |
+| Screensaver | `saver`, `savermin`, `saverstyle` | Off by default. Minutes 1–60, default 15. Style 0 for Blank (default), 1 for Random Icons, 2 for DVD |
 | Remember open windows | `FINDER.WIN` | not `FINDER.INI`. Default off |
 
 Word Wrap stays on the editor Edit menu. The Text Editor saves that value, and Settings does not draw that checkbox.

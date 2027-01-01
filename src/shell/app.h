@@ -21,7 +21,7 @@ void boot_step(const char *status, int done, int total);
 void boot_end(void);
 void boot_power_begin(int reboot);
 void boot_power_result(const char *message, int can_reboot);
-/* Preflight SDK and editor windows before saving a session and exiting. */
+/* Save pending comments and check applications before saving the session. */
 int app_confirm_exit(void);
 void app_request_quit(void);
 void app_request_power(int reboot);
@@ -31,6 +31,8 @@ int app_should_quit(void);
  * share those steps. A saved frame passes its own coordinates and is
  * not moved onto a step. */
 int app_open_folder(const char *logical, int x, int y);
+/* Let the caller handle a listing error instead of showing the folder alert. */
+int app_open_folder_checked(const char *logical, int x, int y, int *load_error);
 /* Next cascade corner for a frame of this size. */
 void app_cascade_point(int frame_w, int frame_h, int *x, int *y);
 /* Folder window title. A zip uses the archive name and the path inside it. */
@@ -56,6 +58,8 @@ typedef struct UiWindow UiWindow;
 void app_arm_zoom_close(UiWindow *w);
 void app_refresh_folders(void);
 /* Reload the front folder window, or the desktop when that is front. */
+void app_toggle_hidden(void);
+void app_toggle_comments(void);
 void app_refresh_front(void);
 void app_open_desk_icon(int idx);
 void app_handle_key(GrEvent *ev);
@@ -88,12 +92,15 @@ void app_file_cut(void);
 void app_file_copy(void);
 void app_file_paste(void);
 void app_get_info(void);
+int app_info_save_all(void);
 void app_info_show(const char *logical);
 void app_info_show_remote(const char *folder, const FolderRecord *record);
 /* Refill open Info windows whose path is on this volume letter. */
 void app_info_refresh_volume(int letter);
 /* Folder strips, the desktop caption, and open Info windows on this path's volume. */
 void app_refresh_volume_chrome(const char *logical);
+/* Reload open parent listings after an attribute or comment change. */
+void app_folder_entry_changed(const char *logical);
 /* The open folder window for this path updates the lock beside its item count. */
 void app_folder_sync_lock(const char *logical);
 /* 1 when this folder or drive cannot be written. */

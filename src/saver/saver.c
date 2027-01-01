@@ -1,6 +1,19 @@
+#include "saver/dvd.h"
 #include "saver/saver.h"
 
 #define SAVER_ICON_MS 2000UL
+
+static unsigned long
+frame_ms(int style)
+{
+    if (style == PREFS_SAVER_ICONS) {
+        return SAVER_ICON_MS;
+    }
+    if (style == PREFS_SAVER_DVD) {
+        return (unsigned long)SAVER_DVD_FRAME_MS;
+    }
+    return 0;
+}
 
 void
 saver_init(FinderSaver *s, unsigned long now)
@@ -17,8 +30,8 @@ saver_remaining(const FinderSaver *s, const FinderPrefs *p, unsigned long now)
 
     if (!p->saver) return -1;
     if (s->active) {
-        if (p->saverstyle != PREFS_SAVER_ICONS) return -1;
-        timeout = SAVER_ICON_MS;
+        timeout = frame_ms(p->saverstyle);
+        if (timeout == 0) return -1;
         elapsed = now - s->frame;
     } else {
         timeout = (unsigned long)p->savermin * 60000UL;
@@ -50,7 +63,10 @@ saver_step(FinderSaver *s, const FinderPrefs *p, unsigned long now, int input, i
         }
     } else if (saver_remaining(s, p, now) == 0) {
         s->frame = now;
-        if (s->active) return SAVER_NEXT_ICON;
+        if (s->active) {
+            if (p->saverstyle == PREFS_SAVER_DVD) return SAVER_FRAME;
+            return SAVER_NEXT_ICON;
+        }
         s->active = 1;
         return SAVER_START;
     }

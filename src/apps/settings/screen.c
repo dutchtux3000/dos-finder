@@ -13,7 +13,8 @@
 #define SET_DRAG_LBL   "Show window while dragging"
 #define SET_SCROLL_LBL "Show contents while scrolling"
 
-static const char *const k_saver_styles[PREFS_SAVER_N] = {"Blank", "Random Icons"};
+static const char *const k_saver_styles[PREFS_SAVER_N] = {"Blank", "Random Icons",
+                                                          "DVD"};
 /* Minutes are a plain field with a caller-defined numeric filter. */
 static char g_minutes_text[13];
 static UiTextField g_minutes_field;

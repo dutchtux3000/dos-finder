@@ -67,7 +67,8 @@ The focused window or control determines what each shortcut does.
 
 - [Text editor](editor.md)
 - [Viewer](viewer.md)
-- [Kyushiki](kyushiki.md), including address editing and paste into a web page.
+- [Kyushiki](kyushiki.md)
+- [Bookmarks](bookmarks.md)
 - [Pictures](picture.md)
 - [Sound](sound.md)
 - [Video Player](video.md)
