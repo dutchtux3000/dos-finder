@@ -3,7 +3,7 @@
 <!-- Keep the newest version first. When tagging a release, replace
      Unreleased with the tag date. -->
 
-## 1.4.0 — Unreleased
+## 1.4.0 — 2027-01-01
 
 ### Files and folders
 
